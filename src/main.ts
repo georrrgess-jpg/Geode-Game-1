@@ -1,0 +1,115 @@
+/** Integration and wiring. Owned by the lead orchestrator. */
+import './fonts.css';
+import './styles.css';
+import { createSound } from './audio/sound';
+import { createEngine } from './game/engine';
+import { createRenderer } from './render/renderer';
+import { createStorage } from './save/storage';
+import { MAX_DT } from './game/balance';
+import { createHud } from './ui/hud';
+import type { GeodeDebug, SaveState } from './shared/types';
+
+interface HotHost {
+  hot?: {
+    snapshot?: (fn: () => unknown) => void;
+    ready?: (fn: (data: unknown) => void) => void;
+    data?: unknown;
+  };
+}
+
+function boot(hotData: unknown): void {
+  const shell = document.getElementById('shell') as HTMLDivElement;
+  const canvas = document.getElementById('stage-canvas') as HTMLCanvasElement;
+  const hudRoot = document.getElementById('hud') as HTMLDivElement;
+
+  const storage = createStorage();
+  // A republished artifact hands the previous page's save across the reload.
+  const carried = (hotData as { save?: SaveState } | undefined)?.save;
+  if (carried) storage.save(carried);
+
+  const engine = createEngine({ storage });
+  const sound = createSound();
+  sound.install(window);
+  sound.setOptions(engine.state().muted, engine.state().music);
+
+  const renderer = createRenderer(canvas);
+  const hud = createHud(hudRoot, engine, sound);
+
+  engine.on((e) => {
+    renderer.handle(e, engine.view());
+    sound.handle(e);
+    hud.handle(e);
+    if (e.type === 'options') sound.setOptions(e.muted, e.music);
+  });
+  renderer.onPickup((kind) => {
+    sound.pickup(kind);
+    hud.bump(kind);
+  });
+
+  let layoutKey = '';
+  const syncLayout = (): void => {
+    const width = shell.clientWidth;
+    const height = shell.clientHeight;
+    if (width === 0 || height === 0) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const insets = hud.insets();
+    const key = [width, height, dpr, insets.safeTop, insets.safeBottom, insets.coinTarget.x, insets.coinTarget.y, insets.gemTarget.x].join();
+    if (key === layoutKey) return;
+    layoutKey = key;
+    renderer.setLayout({ width, height, dpr, ...insets });
+  };
+
+  // Tapping the workbench strikes, unless it lands on a hidden spot.
+  canvas.addEventListener('pointerdown', (ev) => {
+    if (ev.button > 0) return;
+    ev.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const secret = renderer.pointer(ev.clientX - rect.left, ev.clientY - rect.top, engine.view());
+    if (secret) engine.claimSecret(secret);
+    else engine.tap();
+  });
+  window.addEventListener('keydown', (ev) => {
+    if (ev.repeat || (ev.code !== 'Space' && ev.code !== 'Enter')) return;
+    const target = ev.target as HTMLElement | null;
+    if (target && target.closest('button, input, [role="dialog"]')) return;
+    ev.preventDefault();
+    engine.tap();
+  });
+  shell.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') engine.onHidden();
+    else engine.onVisible();
+  });
+  window.addEventListener('pagehide', () => engine.onHidden());
+
+  // Debug / QA hook: the engine publishes game fields, main adds renderer and audio probes.
+  const debug = window.__GEODE_DEBUG__;
+  if (debug) {
+    Object.defineProperties(debug, {
+      particles: { get: () => renderer.particleCount(), enumerable: true, configurable: true },
+      audioState: { get: () => sound.status().state, enumerable: true, configurable: true },
+    } satisfies Partial<Record<keyof GeodeDebug, PropertyDescriptor>>);
+  }
+
+  (window as unknown as { claude?: HotHost }).claude?.hot?.snapshot?.(() => ({ save: engine.state() }));
+
+  let last = performance.now();
+  const frame = (now: number): void => {
+    const dt = Math.min(MAX_DT, Math.max(0, (now - last) / 1000));
+    last = now;
+    syncLayout();
+    const simDt = renderer.update(dt, engine.view());
+    if (simDt > 0) engine.update(simDt);
+    const view = engine.view();
+    hud.update(dt, view);
+    renderer.render(view);
+    requestAnimationFrame(frame);
+  };
+  syncLayout();
+  requestAnimationFrame(frame);
+}
+
+const hot = (window as unknown as { claude?: HotHost }).claude?.hot;
+if (hot?.ready) hot.ready(boot);
+else boot(hot?.data);

@@ -1,0 +1,273 @@
+/** Small DOM, motion and canvas helpers shared by the HUD modules. */
+import type { Engine, SoundSystem } from '../shared/types';
+
+export interface UiContext {
+  engine: Engine;
+  sound: SoundSystem;
+  root: HTMLElement;
+  art: ArtLoop;
+  /** Pause the engine while any named overlay is open. */
+  lock(name: string, on: boolean): void;
+}
+
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K, cls = '', html = '', testid?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (html) node.innerHTML = html;
+  if (testid) node.dataset.testid = testid;
+  return node;
+}
+
+export const reducedMotion = (): boolean =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** WAAPI wrapper that is safe where element.animate is missing. */
+export function animate(
+  node: Element, frames: Keyframe[], options: KeyframeAnimationOptions,
+): Animation | null {
+  // Calm mode: no scripted motion at all; callers clean up straight away when this returns null.
+  if (reducedMotion() || typeof node.animate !== 'function') return null;
+  return node.animate(frames, options);
+}
+
+export function pop(node: Element, scale = 1.18, ms = 320): void {
+  animate(
+    node,
+    [
+      { transform: 'scale(1)' },
+      { transform: `scale(${scale})`, offset: 0.3 },
+      { transform: 'scale(0.95)', offset: 0.65 },
+      { transform: 'scale(1)' },
+    ],
+    { duration: ms, easing: 'ease-out', composite: 'replace' },
+  );
+}
+
+export function shake(node: Element): void {
+  animate(
+    node,
+    [
+      { transform: 'translateX(0)' },
+      { transform: 'translateX(-7px) rotate(-2deg)' },
+      { transform: 'translateX(6px) rotate(2deg)' },
+      { transform: 'translateX(-4px)' },
+      { transform: 'translateX(3px)' },
+      { transform: 'translateX(0)' },
+    ],
+    { duration: 340, easing: 'ease-out' },
+  );
+}
+
+/**
+ * Chunky press-down bevel with a springy release. Also keeps pointer events from
+ * reaching the workbench underneath.
+ */
+export function pressable(node: HTMLElement): void {
+  node.classList.add('pressable');
+  const release = (): void => {
+    if (!node.classList.contains('is-down')) return;
+    node.classList.remove('is-down');
+    animate(
+      node,
+      [{ scale: '0.94' }, { scale: '1.06', offset: 0.45 }, { scale: '0.98', offset: 0.75 }, { scale: '1' }],
+      { duration: 300, easing: 'ease-out' },
+    );
+  };
+  node.addEventListener('pointerdown', (ev) => {
+    ev.stopPropagation();
+    node.classList.add('is-down');
+  });
+  // A mouse click must not leave focus behind, or Space would press this again instead of swinging.
+  node.addEventListener('mousedown', (ev) => ev.preventDefault());
+  node.addEventListener('pointerup', release);
+  node.addEventListener('pointercancel', release);
+  node.addEventListener('pointerleave', release);
+  node.addEventListener('keydown', (ev) => ev.stopPropagation());
+}
+
+export function button(
+  cls: string, html: string, testid: string | undefined, onClick: (ev: MouseEvent) => void,
+): HTMLButtonElement {
+  const b = el('button', cls, html, testid);
+  b.type = 'button';
+  pressable(b);
+  b.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    onClick(ev);
+  });
+  return b;
+}
+
+/** Write text only when it changed. */
+export function setText(node: Element, text: string): boolean {
+  if (node.textContent === text) return false;
+  node.textContent = text;
+  return true;
+}
+
+export function setClass(node: Element, cls: string, on: boolean): void {
+  if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on);
+}
+
+/** Centre of a node in the root's coordinate space (includes transforms). */
+export function centreIn(root: Element, node: Element): { x: number; y: number } {
+  const a = root.getBoundingClientRect();
+  const b = node.getBoundingClientRect();
+  return { x: b.left + b.width / 2 - a.left, y: b.top + b.height / 2 - a.top };
+}
+
+const MAX_SPARKS = 90;
+
+/** DOM particle burst: ring, shards and twinkles flung from a point. */
+export function burst(
+  layer: HTMLElement, x: number, y: number, colors: string[], count = 18, radius = 66,
+): void {
+  if (reducedMotion()) count = Math.ceil(count / 3);
+  const ring = el('i', 'fx-ring');
+  ring.style.left = `${x}px`;
+  ring.style.top = `${y}px`;
+  ring.style.borderColor = colors[0] ?? '#fff';
+  layer.appendChild(ring);
+  const ra = animate(
+    ring,
+    [
+      { transform: 'translate(-50%,-50%) scale(0.2)', opacity: 1 },
+      { transform: `translate(-50%,-50%) scale(${radius / 34})`, opacity: 0 },
+    ],
+    { duration: 420, easing: 'cubic-bezier(.1,.7,.3,1)' },
+  );
+  if (ra) ra.onfinish = () => ring.remove();
+  else ring.remove();
+
+  for (let i = 0; i < count && layer.childElementCount < MAX_SPARKS; i++) {
+    const p = el('i', i % 3 === 0 ? 'fx-bit fx-star' : 'fx-bit');
+    const a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+    const d = radius * (0.55 + Math.random() * 0.65);
+    const size = 6 + Math.random() * 8;
+    p.style.left = `${x}px`;
+    p.style.top = `${y}px`;
+    p.style.width = p.style.height = `${size}px`;
+    p.style.background = colors[i % colors.length] ?? '#fff';
+    layer.appendChild(p);
+    const dx = Math.cos(a) * d;
+    const dy = Math.sin(a) * d - radius * 0.25;
+    const an = animate(
+      p,
+      [
+        { transform: 'translate(-50%,-50%) scale(0.4) rotate(0deg)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${dx * 0.75}px), calc(-50% + ${dy * 0.75}px)) scale(1.1) rotate(160deg)`, opacity: 1, offset: 0.45 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy + 34}px)) scale(0.1) rotate(320deg)`, opacity: 0 },
+      ],
+      { duration: 520 + Math.random() * 280, easing: 'cubic-bezier(.15,.6,.4,1)' },
+    );
+    if (an) an.onfinish = () => p.remove();
+    else p.remove();
+  }
+}
+
+/** A few icons arcing from one point to another (spending coins or gems). */
+export function flyIcons(
+  layer: HTMLElement, from: { x: number; y: number }, to: { x: number; y: number }, html: string, count = 6,
+): void {
+  if (reducedMotion()) return;
+  for (let i = 0; i < count; i++) {
+    const node = el('div', 'fx-fly', html);
+    node.style.left = `${from.x}px`;
+    node.style.top = `${from.y}px`;
+    layer.appendChild(node);
+    const dx = to.x - from.x + (Math.random() - 0.5) * 26;
+    const dy = to.y - from.y + (Math.random() - 0.5) * 18;
+    const side = (Math.random() - 0.5) * 90;
+    const an = animate(
+      node,
+      [
+        { transform: 'translate(-50%,-50%) scale(0.5)', opacity: 0 },
+        { transform: `translate(calc(-50% + ${dx * 0.35 + side}px), calc(-50% + ${dy * 0.3}px)) scale(1.2)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.6)`, opacity: 0.9 },
+      ],
+      { duration: 380 + i * 34, easing: 'cubic-bezier(.5,0,.8,.6)', fill: 'backwards', delay: i * 18 },
+    );
+    if (an) an.onfinish = () => node.remove();
+    else node.remove();
+  }
+}
+
+export type Painter = (ctx: CanvasRenderingContext2D, time: number, w: number, h: number, age: number) => void;
+
+interface ArtItem {
+  canvas: HTMLCanvasElement;
+  paint: Painter;
+  born: number;
+  visible: boolean;
+}
+
+export interface ArtLoop {
+  /** Register an animated canvas. Returns a disposer. */
+  add(canvas: HTMLCanvasElement, paint: Painter): () => void;
+  tick(dt: number): void;
+}
+
+/** Drives menu and card canvases; skips any that are detached, hidden or scrolled out of view. */
+export function createArtLoop(): ArtLoop {
+  const items = new Set<ArtItem>();
+  const byCanvas = new WeakMap<Element, ArtItem>();
+  const io =
+    typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((entries) => {
+          for (const e of entries) {
+            const it = byCanvas.get(e.target);
+            if (it) it.visible = e.isIntersecting;
+          }
+        })
+      : null;
+  let time = 0;
+
+  const drawItem = (it: ArtItem): void => {
+    const c = it.canvas;
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+    if (w < 2 || h < 2) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const bw = Math.round(w * dpr);
+    const bh = Math.round(h * dpr);
+    if (c.width !== bw || c.height !== bh) {
+      c.width = bw;
+      c.height = bh;
+    }
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    try {
+      it.paint(ctx, time, w, h, time - it.born);
+    } catch (err) {
+      console.warn('art preview failed', err);
+      items.delete(it);
+    }
+    ctx.restore();
+  };
+
+  return {
+    add(canvas, paint) {
+      const it: ArtItem = { canvas, paint, born: time, visible: true };
+      items.add(it);
+      byCanvas.set(canvas, it);
+      io?.observe(canvas);
+      // First frame as soon as layout exists.
+      requestAnimationFrame(() => {
+        if (items.has(it) && canvas.isConnected) drawItem(it);
+      });
+      return () => {
+        items.delete(it);
+        io?.unobserve(canvas);
+      };
+    },
+    tick(dt) {
+      time += dt;
+      for (const it of items) if (it.visible && it.canvas.isConnected) drawItem(it);
+    },
+  };
+}

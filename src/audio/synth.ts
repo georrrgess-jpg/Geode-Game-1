@@ -1,0 +1,190 @@
+/**
+ * Tiny offline DSP toolkit. Every cue is rendered once into a mono Float32Array,
+ * so a playing sound costs a single buffer source.
+ */
+
+export const RENDER_RATE = 32000;
+const TAU = Math.PI * 2;
+
+// Sine lookup: several times faster than Math.sin in the render loops.
+const TABLE = 4096;
+const SINE = new Float32Array(TABLE + 1);
+for (let i = 0; i <= TABLE; i++) SINE[i] = Math.sin((TAU * i) / TABLE);
+const sin = (cycles: number): number => SINE[((cycles - Math.floor(cycles)) * TABLE) | 0]!;
+
+export interface Buf {
+  data: Float32Array;
+  rand: () => number;
+}
+
+export function createBuf(seconds: number, seed: number): Buf {
+  let s = seed >>> 0 || 1;
+  const rand = (): number => {
+    s ^= s << 13;
+    s >>>= 0;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    s >>>= 0;
+    return s / 4294967296;
+  };
+  return { data: new Float32Array(Math.ceil(seconds * RENDER_RATE)), rand };
+}
+
+export interface ToneOpts {
+  /** Total length in seconds (defaults to attack + 6 decay constants). */
+  dur?: number;
+  /** Linear attack in seconds. */
+  a?: number;
+  /** Exponential decay constant in seconds. */
+  tau?: number;
+  /** Exponential pitch glide target, reached after `glide` seconds. */
+  to?: number;
+  glide?: number;
+  shape?: 'sine' | 'tri';
+  /** Vibrato [rate Hz, depth as a fraction of pitch]. */
+  vib?: [number, number];
+  /** Tremolo [rate Hz, depth 0..1]. */
+  am?: [number, number];
+}
+
+export function tone(b: Buf, t: number, f: number, amp: number, o: ToneOpts = {}): void {
+  const a = o.a ?? 0.002;
+  const tau = o.tau ?? 0.1;
+  const dur = o.dur ?? a + tau * 6;
+  const start = Math.floor(t * RENDER_RATE);
+  const n = Math.min(b.data.length - start, Math.floor(dur * RENDER_RATE));
+  const to = o.to ?? f;
+  const glide = o.glide ?? dur;
+  const glideSamples = Math.floor(glide * RENDER_RATE);
+  // Pitch glide and decay are exponential, so both advance by a constant factor.
+  const bend = to === f ? 1 : Math.pow(to / f, 1 / Math.max(1, glideSamples));
+  const decay = Math.exp(-1 / (tau * RENDER_RATE));
+  const attack = Math.floor(a * RENDER_RATE);
+  const tail = Math.floor(0.012 * RENDER_RATE);
+  const full = Math.floor(dur * RENDER_RATE);
+  const tri = o.shape === 'tri';
+  const data = b.data;
+  if (bend === 1 && !o.vib && !o.am && !tri) {
+    // Plain decaying partial (most of the work): a two-pole recurrence, no lookups.
+    const w = (TAU * f) / RENDER_RATE;
+    const k = 2 * decay * Math.cos(w);
+    const r2 = decay * decay;
+    const rise = Math.min(n, attack);
+    for (let i = 0; i < rise; i++) data[start + i]! += Math.sin(w * i) * ((amp * i) / attack);
+    let y1 = (amp * Math.sin(w * (rise - 1))) / decay;
+    let y2 = (amp * Math.sin(w * (rise - 2))) / r2;
+    const fadeFrom = full - tail;
+    for (let i = rise; i < n; i++) {
+      const y = k * y1 - r2 * y2;
+      y2 = y1;
+      y1 = y;
+      data[start + i]! += i > fadeFrom ? (y * (full - i)) / tail : y;
+    }
+    return;
+  }
+  let freq = f;
+  let level = amp;
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    let step = freq;
+    if (o.vib) step *= 1 + o.vib[1] * sin((o.vib[0] * i) / RENDER_RATE);
+    if (i < glideSamples) freq *= bend;
+    phase += step / RENDER_RATE;
+    if (phase >= 1) phase -= Math.floor(phase);
+    let env: number;
+    if (i < attack) env = (amp * i) / attack;
+    else {
+      env = level;
+      level *= decay;
+    }
+    if (full - i < tail) env *= (full - i) / tail;
+    if (o.am) env *= 1 - o.am[1] * (0.5 + 0.5 * sin((o.am[0] * i) / RENDER_RATE));
+    data[start + i]! += (tri ? 1 - 4 * Math.abs(phase - 0.5) : SINE[(phase * TABLE) | 0]!) * env;
+  }
+}
+
+export interface NoiseOpts {
+  dur?: number;
+  a?: number;
+  tau?: number;
+  type?: 'lp' | 'hp' | 'bp';
+  f?: number;
+  to?: number;
+  q?: number;
+  am?: [number, number];
+}
+
+/** Filtered white noise (RBJ biquad, coefficients refreshed while the cutoff sweeps). */
+export function noise(b: Buf, t: number, amp: number, o: NoiseOpts = {}): void {
+  const a = o.a ?? 0.001;
+  const tau = o.tau ?? 0.05;
+  const dur = o.dur ?? a + tau * 6;
+  const type = o.type ?? 'bp';
+  const f0 = o.f ?? 1200;
+  const f1 = o.to ?? f0;
+  const q = o.q ?? 0.9;
+  const start = Math.floor(t * RENDER_RATE);
+  const n = Math.min(b.data.length - start, Math.floor(dur * RENDER_RATE));
+  let b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  const decay = Math.exp(-1 / (tau * RENDER_RATE));
+  let level = 1;
+  for (let i = 0; i < n; i++) {
+    const s = i / RENDER_RATE;
+    if (i % 32 === 0) {
+      const f = Math.min(RENDER_RATE * 0.45, f0 * Math.pow(f1 / f0, s / dur));
+      const w = (TAU * f) / RENDER_RATE;
+      const cw = Math.cos(w);
+      const alpha = Math.sin(w) / (2 * q);
+      const a0 = 1 + alpha;
+      if (type === 'bp') {
+        b0 = alpha / a0; b1 = 0; b2 = -alpha / a0;
+      } else if (type === 'lp') {
+        b0 = (1 - cw) / 2 / a0; b1 = (1 - cw) / a0; b2 = b0;
+      } else {
+        b0 = (1 + cw) / 2 / a0; b1 = -(1 + cw) / a0; b2 = b0;
+      }
+      a1 = (-2 * cw) / a0;
+      a2 = (1 - alpha) / a0;
+    }
+    const x = b.rand() * 2 - 1;
+    const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    let env: number;
+    if (s < a) env = s / a;
+    else {
+      env = level;
+      level *= decay;
+    }
+    const left = dur - s;
+    if (left < 0.008) env *= left / 0.008;
+    if (o.am) env *= 1 - o.am[1] * (0.5 + 0.5 * sin(o.am[0] * s));
+    b.data[start + i]! += y * env * amp;
+  }
+}
+
+/** [frequency ratio, relative level, decay constant] */
+export type Partial3 = [number, number, number];
+
+export function partials(b: Buf, t: number, f: number, amp: number, list: Partial3[], a = 0.002): void {
+  for (const [ratio, level, tau] of list) {
+    const freq = f * ratio;
+    if (freq < RENDER_RATE * 0.44) tone(b, t, freq, amp * level, { a, tau, dur: a + tau * 5 });
+  }
+}
+
+/** Scale to a target peak and soften both ends so nothing clicks. */
+export function finish(b: Buf, peak: number): Float32Array {
+  const d = b.data;
+  let max = 0;
+  for (let i = 0; i < d.length; i++) max = Math.max(max, Math.abs(d[i]!));
+  const g = max > 0 ? peak / max : 0;
+  const fadeOut = Math.min(d.length, Math.floor(0.02 * RENDER_RATE));
+  for (let i = 0; i < d.length; i++) {
+    let v = d[i]! * g;
+    if (i < 16) v *= i / 16;
+    const left = d.length - 1 - i;
+    if (left < fadeOut) v *= left / fadeOut;
+    d[i] = v;
+  }
+  return d;
+}
