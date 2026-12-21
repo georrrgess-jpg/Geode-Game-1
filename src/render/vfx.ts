@@ -107,6 +107,9 @@ export interface Bounds {
   height: number;
   /** Centre of the ribbon banner. */
   bannerY: number;
+  /** Left strip covered by HUD buttons, and the y where that strip ends. */
+  railWidth: number;
+  railBottom: number;
 }
 
 const PRISM = ['#FF5D73', '#FFB020', '#FFE45C', '#4BE38A', '#4FB6FF', '#B36BFF'];
@@ -637,8 +640,9 @@ export class Vfx {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    this.drawBanner(ctx, b);
     for (const t of this.texts) if (t.on) this.drawFloater(ctx, t, b);
+    // the headline sits on top: where space is tight it covers text rather than mixing with it
+    this.drawBanner(ctx, b);
     ctx.restore();
   }
 
@@ -651,16 +655,19 @@ export class Vfx {
     let tw = ctx.measureText(t.text).width;
     const icon = t.style === 'coins' || t.style === 'gems' ? size * 0.95 : 0;
     const badgeW = t.badge ? size * 1.5 : 0;
-    const max = b.width - 28;
+    // floating text never slides under the HUD rail
+    const left = t.y - size < b.railBottom ? b.railWidth : 4;
+    const max = b.width - left - 16;
     const total = (): number => tw + icon + badgeW;
-    if (total() * 1.08 > max) {
-      size *= max / (total() * 1.08);
+    // 1.2 is the overshoot of the pop-in, so the text stays inside even at its largest
+    if (total() * 1.2 > max) {
+      size *= max / (total() * 1.2);
       ctx.font = displayFont(size);
       tw = ctx.measureText(t.text).width;
     }
     const full = tw + (icon ? size * 0.95 : 0) + (t.badge ? size * 1.5 : 0);
-    const half = (full / 2) * 1.08 + 6;
-    const x = clamp(t.x, half, b.width - half);
+    const half = (full / 2) * 1.2 + 4;
+    const x = clamp(t.x, left + half, Math.max(left + half, b.width - half));
     const shake = t.style === 'miss' ? Math.sin(t.age * 46) * 5 * Math.max(0, 1 - t.age * 3) : 0;
 
     ctx.save();
@@ -718,16 +725,22 @@ export class Vfx {
     if (!n.on) return;
     const inK = easeOutBack(Math.min(1, n.age / 0.3), 2);
     const outK = clamp((n.age - (n.life - 0.25)) / 0.25, 0, 1);
-    const w = Math.min(b.width - 44, 330);
     const h = n.sub ? 64 : 52;
+    let w = Math.min(b.width - 44, 330);
+    let cx = b.width / 2;
+    // on small screens the ribbon moves aside rather than tuck its end under the HUD rail
+    if (b.bannerY - h / 2 < b.railBottom && cx - w / 2 < b.railWidth) {
+      w = b.width - b.railWidth - 16;
+      cx = b.railWidth + 4 + w / 2;
+    }
     let titleSize = n.sub ? 28 : 31;
     ctx.save();
-    ctx.translate(b.width / 2, b.bannerY);
+    ctx.translate(cx, b.bannerY);
     ctx.globalAlpha = 1 - outK;
     ctx.scale(0.3 + 0.7 * inK, (0.3 + 0.7 * inK) * (1 - outK * 0.5));
     const half = w / 2;
     // folded tails (stay inside the canvas)
-    const tail = Math.min(18, (b.width - w) / 2 - 3);
+    const tail = Math.min(18, b.width - cx - w / 2 - 3);
     ctx.lineWidth = 3;
     ctx.strokeStyle = INK;
     for (const side of [-1, 1]) {

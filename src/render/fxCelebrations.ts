@@ -26,8 +26,12 @@ const CONFETTI = ['#FF5D73', '#FFB020', '#FFE45C', '#4BE38A', '#4FB6FF', '#B36BF
 
 /** Lane positions for floating text; spaced so lines never overlap. */
 export function textLanes(stage: Stage): { status: number; grade: number; gain: number; bonus: number } {
-  const grade = Math.max(stage.floatText.y, stage.y + 94);
-  return { status: grade - 40, grade, gain: grade + 34, bonus: grade + 63 };
+  // Stay under the top HUD row (tier chip, toasts, streak badge), which covers the canvas.
+  const grade = Math.max(stage.floatText.y, stage.y + 110);
+  const gain = grade + 34;
+  // Very short stages (landscape phones) have no room for a second payout row.
+  const bonus = stage.h < 260 ? gain : grade + (stage.h < 420 ? 58 : 63);
+  return { status: grade - 38, grade, gain, bonus };
 }
 
 const count = (s: Scene, n: number): number => Math.max(1, Math.round(s.reduced ? n * 0.4 : n));
@@ -198,8 +202,14 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>, fr
     return;
   }
   const big = e.source === 'recut' || e.source === 'offline';
-  if (coins) vfx.say('gain', `+${formatNum(coins)}`, 'coins', stage.geode.x, lanes.gain, big ? 33 : 27, 1.25);
-  if (gems) vfx.say(coins ? 'bonus' : 'gain', `+${formatNum(gems)}`, 'gems', stage.geode.x, coins ? lanes.bonus : lanes.gain, 22, 1.25);
+  const sideBySide = coins > 0 && gems > 0 && lanes.bonus === lanes.gain;
+  if (coins) {
+    vfx.say('gain', `+${formatNum(coins)}`, 'coins', stage.geode.x - (sideBySide ? 62 : 0), lanes.gain, big ? 33 : 27, 1.25);
+  }
+  if (gems) {
+    vfx.say(coins ? 'bonus' : 'gain', `+${formatNum(gems)}`, 'gems', stage.geode.x + (sideBySide ? 70 : 0),
+      coins ? lanes.bonus : lanes.gain, 22, 1.25);
+  }
 }
 
 // ---------- progression ----------

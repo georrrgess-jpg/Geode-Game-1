@@ -105,11 +105,9 @@ function drawFever(ctx: Ctx, g: Geo, art: FeverArt, t: number, mix: number, calm
   const tm = calm ? t * 0.3 : t;
   const pulse = 0.5 + 0.5 * Math.sin(tm * 6);
   ctx.save();
-  // Warm grade over everything.
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.fillStyle = `rgba(255,170,0,${0.44 * mix})`;
+  // Warm grade over everything. A plain tint: 'overlay' forces phone GPUs to read the frame back.
+  ctx.fillStyle = `rgba(214,124,0,${0.2 * mix})`;
   ctx.fillRect(0, 0, g.W, g.H);
-  ctx.globalCompositeOperation = 'screen';
   // Turning sunburst and heartbeat glow behind the geode.
   ctx.globalCompositeOperation = 'screen';
   ctx.fillStyle = `rgba(196,132,6,${(0.29 + pulse * 0.07) * mix})`;

@@ -38,8 +38,10 @@ export function swingKeys(stage: Stage, faceShare: number, width: number): Swing
     Math.max(geode.y + geode.r * 0.12, lamp.y + lamp.r * 0.6 + L * 1.02),
     bar.y - 10 - L * 0.12,
   );
-  const room = width - 8 - L * 0.33 - pivot.x;
-  const rest: Grip = { x: pivot.x, y: restY, angle: clamp(Math.asin(clamp(room / (L * HEAD), -1, 1)), -0.1, 0.1) };
+  // The whole head must be on screen: on narrow stages it leans, then slides, towards the geode.
+  const headX = Math.min(pivot.x + L * 0.04, width - 5 - (faceShare + 0.05) * L);
+  const angle = clamp(Math.asin(clamp((headX - pivot.x) / (L * HEAD), -1, 1)), -0.15, 0.06);
+  const rest: Grip = { x: headX - Math.sin(angle) * L * HEAD, y: restY, angle };
 
   // Grip position that puts the striking face exactly on the impact point.
   const c = Math.cos(HIT_ANGLE);
@@ -102,7 +104,7 @@ export function twirl(keys: SwingKeys, base: Posed, p: number, turns: number): P
   const L = keys.length;
   const mid = L * 0.5;
   const lift = Math.sin(p * Math.PI);
-  const cx = base.x + Math.sin(base.angle) * mid - lift * L * 0.24;
+  const cx = base.x + Math.sin(base.angle) * mid - lift * L * 0.46;
   const cy = base.y - Math.cos(base.angle) * mid - lift * L * 0.46;
   const angle = base.angle - easeInOut(p) * turns * TAU;
   return { x: cx - Math.sin(angle) * mid, y: cy + Math.cos(angle) * mid, angle, squash: 1 + lift * 0.08 };

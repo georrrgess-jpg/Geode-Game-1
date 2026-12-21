@@ -279,7 +279,7 @@ export class Scene {
     this.buildRays();
     if (era === 2) {
       // Warm cone from the desk lamp down to the work.
-      this.cone = sprite(g.W, g.H, 0, 0, 0.5, (c) => {
+      this.cone = sprite(g.W, Math.min(g.H, g.benchY + 12), 0, 0, 0.5, (c) => {
         const x = g.lamp.x - 8 * s;
         const y = g.lamp.y + 10 * s;
         for (const [spread, a] of [[1.15, 0.08], [0.85, 0.1], [0.55, 0.12]] as const) {
@@ -351,7 +351,9 @@ export class Scene {
     const sets: Array<Array<[x: number, width: number, reach: number]>> = sky
       ? [[[0.02, 34, 0.3], [0.34, 22, 0.66], [0.66, 30, 1.02]], [[0.18, 16, 0.48], [0.5, 26, 0.84], [0.82, 18, 1.14]]]
       : [[[0.06, 20, 0.34], [0.55, 26, 0.72]], [[0.3, 13, 0.55], [0.78, 16, 0.98]]];
-    this.rays = sets.map((beams) => sprite(g.W, g.H, 0, 0, 0.5, (ctx) => {
+    // Only as tall as the beams reach: a full-screen sheet would be blended every frame for nothing.
+    const height = Math.min(g.H, g.benchY + 60 * s);
+    this.rays = sets.map((beams) => sprite(g.W, height, 0, 0, 0.5, (ctx) => {
       for (const [fx, width, reach] of beams) {
         const x0 = sky ? g.W * fx : g.win.x + g.win.w * fx;
         const y0 = sky ? g.top - 10 : g.win.y + g.win.h * 0.3;

@@ -308,7 +308,6 @@ button.pill { color: var(--cream); }
   text-transform: uppercase;
   text-shadow: 0 1.5px 0 var(--ink);
 }
-.rail-btn.is-dim > .ico { filter: grayscale(0.85) brightness(0.9); }
 .rail-btn.has-dot > .ico { animation: nudge 2.4s ease-in-out infinite; }
 @keyframes nudge {
   0%, 70%, 100% { rotate: 0deg; scale: 1; }
@@ -424,7 +423,7 @@ button.pill { color: var(--cream); }
 
 .toasts {
   position: absolute;
-  top: 56px;
+  top: 6px;
   left: 0;
   right: 0;
   display: flex;
@@ -456,8 +455,8 @@ button.pill { color: var(--cream); }
 .toast-body small { font-size: 9.5px; letter-spacing: 0.05em; text-transform: uppercase; color: #ffd98a; }
 .toast-body b { font-family: var(--display); font-weight: 400; font-size: 14px; line-height: 1.15; }
 
-.stage-layer.is-short .toasts { top: 6px; }
-.stage-layer.is-short.toasting .tier-chip { opacity: 0; pointer-events: none; }
+/* Toasts borrow the tier chip's slot, so they never cover the floating strike text below. */
+.stage-layer.toasting .tier-chip { opacity: 0; pointer-events: none; }
 
 .hint {
   position: absolute;
@@ -1451,6 +1450,11 @@ button.pill { color: var(--cream); }
   .crack-text { font-size: 28px; }
   .crack-ico { width: 28px; height: 28px; }
   .crack-sub { right: 6px; top: 4px; translate: none; font-size: 11px; padding: 0 5px; }
+}
+
+@container shell (max-height: 540px) and (min-width: 500px) {
+  /* short and wide: one row of shelf tabs leaves room for the crystals */
+  .tabs { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 
 @container shell (max-height: 540px) {

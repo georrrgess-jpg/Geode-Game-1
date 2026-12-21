@@ -5,12 +5,12 @@
 import { getCrystal } from '../data/catalog';
 import { hammerVisual } from '../game/balance';
 import { drawRecutDial, drawTimingBar } from '../game/timingBar';
-import { computeStage, type Stage } from '../shared/layout';
+import { computeStage, RAIL_WIDTH, type Stage } from '../shared/layout';
 import type {
   GameEvent, GeodeDrawOptions, HitGrade, Layout, Renderer, RenderView, SecretId,
 } from '../shared/types';
 import { createBackground } from './background';
-import { celebrate, onImpact, onPayout, onSplit, pokeFx, type Scene } from './fxCelebrations';
+import { celebrate, onImpact, onPayout, onSplit, pokeFx, textLanes, type Scene } from './fxCelebrations';
 import { clamp, lerp, rand } from './fxMath';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
 import { CHISEL_JIG_TIME, drawChisel } from './hammerChisel';
@@ -26,6 +26,8 @@ const IDLE_TWIRL = 1.15;
 const RAIN_EVERY = 0.075;
 const SHAKE_TIME = 0.26;
 const DEFER_MAX = 8;
+/** How far the HUD rail (Shelf, Shop, Prestige) reaches below the stage top. */
+const RAIL_HEIGHT = 204;
 
 /** Events that are usually raised from a drawer or modal; they play once it closes. */
 const DEFERRABLE: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
@@ -114,7 +116,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       // shrink and lift into the top corner so the re-cut dial has the stage
       pose = {
         ...pose,
-        x: lerp(pose.x, stage.hammer.pivot.x + keys.length * 0.04, tuck),
+        x: lerp(pose.x, keys.rest.x - keys.length * 0.04, tuck),
         y: lerp(pose.y, stage.geode.y - stage.geode.r * 0.12, tuck),
         angle: lerp(pose.angle, 0.05, tuck),
       };
@@ -366,7 +368,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const bounds = {
         width: layout.width,
         height: layout.height,
-        bannerY: Math.min(stage.geode.y + stage.geode.r * 0.5, stage.bar.y - 46),
+        // below the payout text where there is room, never over the timing bar
+      bannerY: Math.min(Math.max(stage.geode.y + stage.geode.r * 0.5, textLanes(stage).bonus + 48), stage.bar.y - 36),
+        railWidth: RAIL_WIDTH,
+        railBottom: stage.y + RAIL_HEIGHT,
       };
       vfx.drawFlash(ctx, bounds);
       vfx.drawCoins(ctx);

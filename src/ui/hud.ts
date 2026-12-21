@@ -362,7 +362,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     recut.style.top = `${stage.pill.y - stage.y}px`;
     // Below the timing bar, but never into the dock.
     hint.style.top = `${Math.min(stage.bar.y + stage.bar.h + 11 - stage.y, stage.h - 34)}px`;
-    setClass(stageLayer, 'is-short', stage.h < 340);
   }
 
   if (typeof ResizeObserver === 'function') {
@@ -559,8 +558,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     dot(shelfBtn, claimReady || newCrystals, claimReady ? '!' : '');
     dot(shopBtn, shopReady);
     dot(prestigeBtn, info.eligible, '!');
-    setClass(prestigeBtn, 'is-dim', !info.unlocked);
+    // Prestige joins the rail only once it can matter, with a little fanfare.
+    if (prestigeBtn.hidden && info.unlocked && railReady) pop(prestigeBtn, 1.35, 600);
+    prestigeBtn.hidden = !info.unlocked;
+    railReady = true;
   }
+  let railReady = false;
 
   function update(dt: number, view: RenderView): void {
     if (!insetCache) measure();
