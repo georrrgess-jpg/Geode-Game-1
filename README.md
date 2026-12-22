@@ -1,6 +1,6 @@
 # Geode Crack
 
-A 9:16 mobile web game: swing a hammer, split geodes, collect 48 crystals, and upgrade your workshop.
+A 9:16 mobile web game: swing a hammer, split geodes, collect 48 crystals and 15 hammer skins, mine the Deep Dig, and upgrade your workshop.
 Vite + TypeScript + Canvas 2D + Web Audio. The art is original 3D rendered from the scripts in `art/`.
 The music and sound effects are original, rendered from the scripts in `music/` and `sfx/` with the FluidR3 GM soundfont (MIT licence).
 
@@ -38,13 +38,18 @@ python3 music/render.py --work /tmp/music
 python3 sfx/render.py
 ```
 
+```bash
+python3 music/takes.py --work /tmp/takes
+```
+
 ## Build
 
 ```bash
 npm run build
 ```
 
-The build is one self-contained file, `dist/index.html`. It can be opened from disk or hosted anywhere.
+The build is `dist/index.html` (scripts, styles, fonts and art inlined) plus `dist/audio/`, which holds the music and
+recorded sound takes. Ship both. Opened from disk, the page plays synthesised sound and fetches nothing.
 
 ## Test
 
@@ -65,6 +70,8 @@ npm run test:e2e
 - Upgrade Power (more coins), Fortune (rarer geodes) and Buddy (chips the waiting rock for bonus pay).
 - Every 10th rock is a Mega Geode, every 20 cracks start Gold Fever, every 60 fill a chest.
 - Some rocks are special: Gem-studded, Volatile (faster needle), Armored (two hits) and Twin (two crystals).
+- Keys earned by playing open the Treasure Vault for hammer skins (Common to Celestial, odds shown in the game).
+- Lanterns open the Deep Dig: tap blocks to mine a floor, find the stairs, then go deeper or bank the haul.
 - Levels earn skill points for the Skills tree (9 skills, 41 ranks). The level cap is 60, then endless Mastery Stars.
 - Each upgrade has a maximum that rises with your rank. Hammers gain mastery and crystals gain stars with use.
 - Nothing is earned while you are away or idle: you do the cracking.
@@ -78,6 +85,7 @@ npm run test:e2e
 | --- | --- |
 | `src/game` | Engine, timing bar, and every economy number (`balance.ts`) |
 | `src/render` | Background, geodes, crystals, hammers, particles |
+| `src/dig`, `src/vault` | The Deep Dig and the Treasure Vault |
 | `src/ui` | HUD, sheets, reveal cards |
 | `src/intro`, `src/tutorial` | Title cinematic, onboarding and tips |
 | `art` | Blender (`bpy`) scripts that render `src/assets/**.webp` |
@@ -86,6 +94,6 @@ npm run test:e2e
 | `src/save` | Save data (`localStorage`) |
 | `src/shared`, `src/data` | Shared types, stage geometry, content tables |
 
-The design is in `docs/DESIGN_V4.md`, on top of `docs/DESIGN_V3.md`, `docs/DESIGN_V2.md` and `docs/CONTRACT.md`;
+The design is in `docs/DESIGN_V6.md`, on top of `docs/DESIGN_V5.md`, `docs/DESIGN_V4.md`, `docs/DESIGN_V3.md`, `docs/DESIGN_V2.md` and `docs/CONTRACT.md`;
 the newest wins where they differ.
 `docs/ANALYSIS.md` is an audit of pacing, accessibility and robustness.
