@@ -6,6 +6,7 @@ import { createSound } from './audio/sound';
 import { createEngine } from './game/engine';
 import { createRenderer } from './render/renderer';
 import { createStorage } from './save/storage';
+import { openCloudBackend, type ClaudeHost } from './save/cloud';
 import { MAX_DT } from './game/balance';
 import { createHud } from './ui/hud';
 import { createIntro } from './intro/intro';
@@ -20,12 +21,12 @@ interface HotHost {
   };
 }
 
-function boot(hotData: unknown): void {
+function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): void {
   const shell = document.getElementById('shell') as HTMLDivElement;
   const canvas = document.getElementById('stage-canvas') as HTMLCanvasElement;
   const hudRoot = document.getElementById('hud') as HTMLDivElement;
 
-  const storage = createStorage();
+  const storage = createStorage(backend);
   // A republished artifact hands the previous page's save across the reload.
   const carried = (hotData as { save?: SaveState } | undefined)?.save;
   if (carried) storage.save(carried);
@@ -146,6 +147,22 @@ function boot(hotData: unknown): void {
   requestAnimationFrame(frame);
 }
 
+/** As an artifact, the save is fetched from the player's account before the game is built. */
+function start(hotData: unknown): void {
+  const claude = (window as unknown as { claude?: ClaudeHost }).claude;
+  if (!claude?.use) return boot(hotData);
+  const note = document.createElement('p');
+  note.textContent = 'Loading your save…';
+  note.style.cssText = 'position:absolute;inset:45% 0 auto;margin:0;text-align:center;color:#fff';
+  document.getElementById('shell')!.append(note);
+  void openCloudBackend(claude, 10_000)
+    .catch(() => undefined)
+    .then((backend) => {
+      note.remove();
+      boot(hotData, backend);
+    });
+}
+
 const hot = (window as unknown as { claude?: HotHost }).claude?.hot;
-if (hot?.ready) hot.ready(boot);
-else boot(hot?.data);
+if (hot?.ready) hot.ready(start);
+else start(hot?.data);

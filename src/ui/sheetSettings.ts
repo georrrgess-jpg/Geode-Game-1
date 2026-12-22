@@ -1,6 +1,7 @@
 /** Sound, feel, your record, how to play and the reset button. */
 import { CRYSTALS } from '../data/catalog';
 import { FEVER_EVERY } from '../game/balance';
+import { savingToAccount } from '../save/cloud';
 import { formatNum } from '../shared/theme';
 import { button, el, shake } from './dom';
 import type { SheetFactory } from './drawers';
@@ -62,7 +63,7 @@ export const settingsSheet: SheetFactory = (ctx) => {
     icon: gearIcon(),
     signature() {
       const s = engine.state();
-      return [s.muted, s.music, s.haptics, s.totalCracks, s.lifetimeCoins, performance.now() < armedUntil].join('|');
+      return [s.muted, s.music, s.haptics, s.totalCracks, s.lifetimeCoins, performance.now() < armedUntil, savingToAccount()].join('|');
     },
     render(root) {
       const s = engine.state();
@@ -128,9 +129,16 @@ export const settingsSheet: SheetFactory = (ctx) => {
         }),
       );
 
+      // ---- where progress is kept ----
+      const where = el('p', '', savingToAccount()
+        ? 'Progress is saved to your account.'
+        : 'Progress is saved in this browser only.', 'save-status');
+      where.style.cssText = 'margin:0;text-align:center;font-size:13px';
+      root.appendChild(where);
+
       // ---- start over ----
       const armed = performance.now() < armedUntil;
-      const danger = el('div', 'st-danger', '<h4>Start over</h4><p>Erases every coin, crystal and level on this device.</p>');
+      const danger = el('div', 'st-danger', '<h4>Start over</h4><p>Erases every coin, crystal and level.</p>');
       const reset = button(
         `btn btn-red reset-btn${armed ? ' is-armed' : ''}`,
         armed ? 'Tap again to erase everything' : 'Reset save',

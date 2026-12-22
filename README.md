@@ -68,6 +68,7 @@ npm run test:e2e
 - Levels earn skill points for the Skills tree (9 skills, 41 ranks). The level cap is 60, then endless Mastery Stars.
 - Each upgrade has a maximum that rises with your rank. Hammers gain mastery and crystals gain stars with use.
 - Nothing is earned while you are away or idle: you do the cracking.
+- Progress saves to your claude.ai account on the artifact (`db` and `user` capabilities), and in `localStorage` everywhere.
 - The level badge opens the Level Road; goals and a daily gift add more rewards.
 - Some things in the workshop react when you tap them.
 
