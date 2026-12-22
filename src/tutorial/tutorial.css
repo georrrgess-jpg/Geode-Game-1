@@ -124,6 +124,49 @@
   .tut-card.is-brief .tut-next { min-width: 60px; padding: 0 10px; }
 }
 
+/* ---------- a one-time tip: a small chip in the news band, closed by a tap anywhere on it ---------- */
+.tut-card.is-chip {
+  min-height: 44px;
+  padding: 3px 22px 4px 9px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 2px #ffc22e, 0 0 0 4px #152425, 0 5px 12px rgba(30, 10, 0, 0.45);
+  transition: none;
+}
+.tut-card.is-chip .tut-say canvas,
+.tut-card.is-chip .tut-skip,
+.tut-card.is-chip .tut-dots { display: none; }
+.tut-card.is-chip .tut-words { text-align: center; }
+.tut-card.is-chip .tut-words b { margin: 0; font-size: 14px; line-height: 1.15; }
+.tut-card.is-chip .tut-words p { font-size: 11px; line-height: 1.15; }
+.tut-card.is-chip .tut-foot { position: absolute; inset: 0; display: block; min-height: 0; margin: 0; }
+.tut-card.is-chip .tut-next {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  box-shadow: none;
+  color: transparent;
+  font-size: 0 !important;
+  text-shadow: none;
+  translate: none;
+}
+.tut-card.is-chip .tut-next::after {
+  content: '\00d7';
+  position: absolute;
+  top: 1px;
+  right: 7px;
+  color: #6b5240;
+  font: 900 17px/1 'Nunito', sans-serif;
+}
+.tut-card.is-chip .tut-next:active { translate: none; box-shadow: none; }
+/* the news is said first, then the tip comes back */
+#shell[data-news] .tut-card.is-chip { visibility: hidden; }
+
 /* ---------- pointing hand: the element's position is the fingertip ---------- */
 .tut-hand { position: absolute; width: 0; height: 0; transition: left 0.3s ease, top 0.3s ease; }
 .tut-hand[hidden] { display: none; }
@@ -274,9 +317,11 @@
 /* ---------- the name plate of a special rock, in the news band ---------- */
 #hud .banner { transition: opacity 0.12s; }
 #shell[data-trait-up] #hud .banner,
+#shell[data-tip-up] #hud .banner,
 #shell[data-nudge-under] #hud .banner { opacity: 0; pointer-events: none; animation: none; }
 /* whatever the stage is saying has the band first */
-#shell[data-news] .trait-tag { visibility: hidden; }
+#shell[data-news] .trait-tag,
+#shell[data-tip-up] .trait-tag { visibility: hidden; }
 .trait-tag {
   --hue: #ffd23f;
   position: absolute;

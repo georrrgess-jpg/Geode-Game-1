@@ -35,6 +35,8 @@ export interface SpotScene {
   keep: Box[];
   /** Preferred height for the card's centre when nothing is lit. */
   at?: number;
+  /** A one-time tip: a small chip that sits exactly here, and a tap anywhere on it closes it. */
+  band?: Box;
 }
 
 export interface Spotlight {
@@ -191,6 +193,10 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
         placeKey = '';
       }
       el.classList.toggle('is-dim', scene.dim);
+      const { band } = scene;
+      card.classList.toggle('is-chip', !!band);
+      // whatever else lives in the band steps aside while a tip is in it
+      root.toggleAttribute('data-tip-up', !!band);
       const heading = scene.tone === 'praise' ? '' : scene.title ?? '';
       const next = `${scene.key}|${heading}|${scene.text}|${scene.next}|${scene.skip}|${scene.step}|${scene.tone}`;
       if (next !== contentKey) {
@@ -218,10 +224,15 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
       syncHoles(scene.holes, dt);
       const W = root.clientWidth;
       const H = root.clientHeight;
-      const where = `${contentKey}|${W}x${H}|${[...scene.holes, ...scene.keep].map((b) => `${Math.round(b.x / 6)},${Math.round(b.y / 6)},${Math.round(b.w / 6)}`).join(';')}|${scene.hand ? Math.round(scene.hand.y / 6) : ''}`;
+      if (band) {
+        card.style.width = `${Math.round(band.w)}px`;
+        card.style.left = `${Math.round(band.x)}px`;
+        card.style.top = `${Math.round(band.y)}px`;
+      } else card.style.width = '';
+      const where = `${!!band}|${contentKey}|${W}x${H}|${[...scene.holes, ...scene.keep].map((b) => `${Math.round(b.x / 6)},${Math.round(b.y / 6)},${Math.round(b.w / 6)}`).join(';')}|${scene.hand ? Math.round(scene.hand.y / 6) : ''}`;
       if (where !== placeKey) {
         placeKey = where;
-        place(scene, W, H);
+        if (!band) place(scene, W, H);
       }
       if (scene.hand) {
         hand.hidden = false;
@@ -243,6 +254,7 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
     },
     hide() {
       el.remove();
+      root.removeAttribute('data-tip-up');
     },
   };
 }

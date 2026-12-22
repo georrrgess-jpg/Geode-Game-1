@@ -119,10 +119,10 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     const info = button(
       'up-info',
       `<span class="up-head"><span class="up-crest"><span class="up-ico">${look.icon()}</span></span><span class="up-name"><b></b><small class="up-lv"><i></i><em></em></small></span></span>
-       <span class="up-vals"></span><span class="up-effect"></span>
+       <span class="up-plate"><span class="up-vals"></span><span class="up-effect"></span>
        ${kind === 'luck' ? '<span class="up-odds"></span>' : ''}
        <span class="up-step"><span class="up-pips">${'<i></i>'.repeat(MILESTONE_EVERY - 1)}</span><span class="up-prize">${gemIcon()}</span></span>
-       <span class="up-unlock"></span><span class="up-q" aria-hidden="true">?</span>`,
+       <span class="up-unlock"></span></span><span class="up-q" aria-hidden="true">?</span>`,
       `upgrade-info-${kind}`,
       (ev) => hooks.info(kind, ev.detail === 0),
     );
@@ -224,9 +224,9 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
 
   let surgedAt = 0;
 
-  /** Rays burst from behind the card and the new level is stamped on top of it. Held buys restart them. */
+  /** Rays, a ring and a big stamp with the new level. Held buys restart them. */
   const boom = (card: Card, kind: UpgradeKind): void => {
-    card.node.querySelectorAll('.up-boom, .up-stamp').forEach((n) => n.remove());
+    card.node.querySelectorAll('.up-boom, .up-ring, .up-stamp').forEach((n) => n.remove());
     const level = upgradeLevel(engine, kind);
     const words = kind === 'chisel' && level === 1 ? 'HIRED!' : atLimit(engine, kind) ? 'MAX!' : `LEVEL ${level}!`;
     const stamp = el('i', 'up-stamp', words);
@@ -234,47 +234,52 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     const stamped = animate(
       stamp,
       [
-        { transform: 'translateY(16px) scale(2)', opacity: 0 },
-        { transform: 'translateY(-12px) scale(0.88)', opacity: 1, offset: 0.2 },
-        { transform: 'translateY(-14px) scale(1.08)', opacity: 1, offset: 0.32 },
-        { transform: 'translateY(-15px) scale(1)', opacity: 1, offset: 0.78 },
-        { transform: 'translateY(-32px) scale(0.9)', opacity: 0 },
+        { transform: 'translateY(26px) scale(2.6) rotate(-9deg)', opacity: 0 },
+        { transform: 'translateY(-22px) scale(0.84) rotate(3deg)', opacity: 1, offset: 0.18 },
+        { transform: 'translateY(-27px) scale(1.18) rotate(-3deg)', opacity: 1, offset: 0.3 },
+        { transform: 'translateY(-28px) scale(1) rotate(0deg)', opacity: 1, offset: 0.8 },
+        { transform: 'translateY(-52px) scale(0.9) rotate(0deg)', opacity: 0 },
       ],
-      { duration: 900, easing: 'ease-out', fill: 'forwards' },
+      { duration: 1250, easing: 'ease-out', fill: 'forwards' },
     );
     if (stamped) stamped.onfinish = () => stamp.remove();
     else window.setTimeout(() => stamp.remove(), 900);
     if (reducedMotion()) return;
-    const rays = el('i', 'up-boom');
-    card.node.appendChild(rays);
-    const burstOut = animate(
-      rays,
-      [
-        { transform: 'scale(0.25) rotate(0deg)', opacity: 0 },
-        { transform: 'scale(0.95) rotate(16deg)', opacity: 1, offset: 0.25 },
-        { transform: 'scale(1.2) rotate(46deg)', opacity: 0 },
-      ],
-      { duration: 700, easing: 'ease-out' },
-    );
-    if (burstOut) burstOut.onfinish = () => rays.remove();
-    else rays.remove();
+    const throwOff = (name: string, frames: Keyframe[], duration: number): void => {
+      const node = el('i', name);
+      card.node.appendChild(node);
+      const run = animate(node, frames, { duration, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'forwards' });
+      if (run) run.onfinish = () => node.remove();
+      else node.remove();
+    };
+    throwOff('up-boom', [
+      { transform: 'scale(0.2) rotate(0deg)', opacity: 0 },
+      { transform: 'scale(0.9) rotate(20deg)', opacity: 1, offset: 0.2 },
+      { transform: 'scale(1.05) rotate(44deg)', opacity: 0.95, offset: 0.55 },
+      { transform: 'scale(1.3) rotate(72deg)', opacity: 0 },
+    ], 1100);
+    throwOff('up-ring', [
+      { transform: 'scale(0.9)', opacity: 1 },
+      { transform: 'scale(1.7, 1.45)', opacity: 0 },
+    ], 650);
   };
 
   const celebrate = (kind: UpgradeKind, gain: string): void => {
     const card = cards[kind];
     const look = UPGRADE_LOOK[kind];
     const at = centreIn(root, card.node);
-    flyIcons(fxLayer, centreIn(root, hooks.coinIcon), centreIn(root, card.buy), coinIcon(), 4);
+    flyIcons(fxLayer, centreIn(root, hooks.coinIcon), centreIn(root, card.buy), coinIcon(), 8);
     card.node.classList.remove('bought');
     void card.node.offsetWidth;
     card.node.classList.add('bought');
     boom(card, kind);
-    pop(card.level, 1.5, 420);
-    pop(card.vals, 1.45, 460);
+    pop(card.level, 1.7, 520);
+    pop(card.vals, 1.7, 600);
     const filled = card.pips.querySelectorAll('.on');
     const last = filled[filled.length - 1];
     if (last) pop(last, 1.9, 480);
-    burst(fxLayer, at.x, at.y - 10, look.burst, 16, 66);
+    burst(fxLayer, at.x, at.y - 10, look.burst, 28, 115);
+    window.setTimeout(() => burst(fxLayer, at.x, at.y - 24, ['#FFF4DC', '#FFD23F', '#FFFFFF'], 16, 80), 190);
     if (atLimit(engine, kind)) {
       // the last level it can take: the seal slams down
       card.node.classList.remove('just-maxed');
@@ -304,9 +309,11 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
        <span class="crack-fever" data-testid="fever-strip"><i></i><span class="crack-count">${flameIcon()}<b></b></span></span>
        <span class="crack-embers">${'<i></i>'.repeat(8)}</span>
        <span class="crack-flash"></span>
+       <span class="crack-tint"></span>
        <span class="crack-main"><span class="crack-ico">${hammerIcon()}</span><span class="crack-text">CRACK!</span></span>
        <span class="crack-boost" hidden><b>${BOOST_MULT}×</b><small></small></span>
-     </span>`,
+     </span>
+     <span class="crack-twinks" aria-hidden="true"><i></i><i></i><i></i></span>`,
     'crack-btn',
   );
   crack.type = 'button';
@@ -512,7 +519,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       crack.classList.add(grade === 'JACKPOT' ? 'hit-jackpot' : 'hit-perfect');
       const at = centreIn(root, crack);
       const jackpot = grade === 'JACKPOT';
-      burst(fxLayer, at.x, at.y, jackpot ? ['#FFF4DC', '#FFD23F', '#FF8AD8', '#7FE9FF'] : ['#FFD23F', '#FFF4DC'], jackpot ? 26 : 12, jackpot ? 150 : 100);
+      burst(fxLayer, at.x, at.y, jackpot ? ['#FFF4DC', '#FFD23F', '#FF9A3C', '#7CF2B0'] : ['#FFD23F', '#FFF4DC'], jackpot ? 26 : 12, jackpot ? 150 : 100);
     },
     chip() {
       const on = cards.chisel.effect.querySelectorAll('.up-chip.on');

@@ -316,7 +316,7 @@ async function expectClean(page: Page, label: string, options: AuditOptions = {}
 /** The resting screen: every control in place, and the fever fill inside the CRACK button. */
 async function expectMainHud(page: Page, label: string): Promise<void> {
   // the place plate steps out of the news band while the stage is saying something there
-  const busy = await page.evaluate(() => document.getElementById('shell')!.matches('[data-news], [data-trait-up], [data-nudge-under]'));
+  const busy = await page.evaluate(() => document.getElementById('shell')!.matches('[data-news], [data-trait-up], [data-nudge-under], [data-tip-up]'));
   const required = busy ? HUD_IDS.filter((id) => id !== 'tier-chip') : HUD_IDS;
   await expectClean(page, label, { required, optional: HUD_OPTIONAL });
   const button = (await page.getByTestId('crack-btn').boundingBox())!;
@@ -1023,6 +1023,45 @@ test('ten keys open ten, summed up at the end', async ({ page }) => {
   await expect(page.getByTestId('vault-keys')).toHaveText('2');
   await press(page.getByTestId('vault-close'));
   await expect(page.getByTestId('vault-screen')).toBeHidden();
+});
+
+test('crafting asks before it spends dust, then forges the skin', async ({ page }) => {
+  await boot(page, { vault: vaultSave({ dust: 2500, dustEarned: 2500 }) });
+  await press(page.getByTestId('vault-btn'));
+  await press(page.getByTestId('vault-card-phoenix'));
+  await press(page.getByTestId('vault-craft'));
+  await expect(page.getByTestId('vault-craft-ask')).toBeVisible();
+  await press(page.getByTestId('vault-craft-cancel'));
+  expect((await readSave(page)).vault.dust).toBe(2500);
+  await press(page.getByTestId('vault-craft'));
+  await press(page.getByTestId('vault-craft-confirm'));
+  expect((await readSave(page)).vault).toMatchObject({ dust: 500, owned: { phoenix: 1 } });
+  await expect(page.getByTestId('vault-result-name')).toHaveText('Phoenix Forge', { timeout: 15000 });
+  await press(page.getByTestId('vault-done'));
+  await expect(page.getByTestId('vault-remove').or(page.getByTestId('vault-wear'))).toBeVisible();
+});
+
+test('a reload in the middle of an opening still says what was won, once', async ({ page }) => {
+  await boot(page, { vault: vaultSave() });
+  await press(page.getByTestId('vault-btn'));
+  await press(page.getByTestId('vault-open-1'));
+  await expect(page.getByTestId('vault-opening')).toBeVisible();
+  expect((await readSave(page)).vault.unseen).toHaveLength(1);
+  await page.reload();
+  await ready(page);
+  await expect(page.getByTestId('vault-found')).toBeVisible({ timeout: 20000 });
+  await press(page.getByTestId('vault-found-ok'));
+  await expect(page.getByTestId('vault-found')).toBeHidden();
+  expect((await readSave(page)).vault.unseen).toEqual([]);
+});
+
+test('the very first opening offers Skip after a moment', async ({ page }) => {
+  await boot(page, { vault: vaultSave({ opens: 0 }) });
+  await press(page.getByTestId('vault-btn'));
+  await press(page.getByTestId('vault-open-1'));
+  await expect(page.getByTestId('vault-skip')).toBeHidden();
+  await press(page.getByTestId('vault-skip'));
+  await expect(page.getByTestId('vault-done')).toBeVisible();
 });
 
 for (const [width, height] of [[320, 568], [390, 844], [430, 932], [844, 390], [1280, 800]] as const) {

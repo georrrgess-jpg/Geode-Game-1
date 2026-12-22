@@ -55,6 +55,8 @@ export interface VaultSave {
   /** The wanted crystal pinned for `wantedDay`. */
   wantedDay: string;
   wantedId: string;
+  /** The last opening's finds until they have been shown, so a reload mid-show can still tell them. */
+  unseen: OpenResult[];
 }
 
 export interface OpenResult {
@@ -76,6 +78,8 @@ export interface VaultView {
   crackMeter: { have: number; need: number };
   /** Today's wanted crystal: finding it pays keys once a day. */
   wanted: { crystalId: string; done: boolean; keys: number } | null;
+  /** The last opening's finds, if they were never shown. */
+  unseen: OpenResult[];
 }
 
 /** Where a key came from. Keys are earned by playing and by nothing else. */
@@ -94,4 +98,6 @@ export interface VaultController {
   open(count: 1 | 10): OpenResult[] | null;
   wear(id: string | null): boolean;
   craft(id: string): boolean;
+  /** The last opening's finds have been seen. */
+  acknowledge(): void;
 }

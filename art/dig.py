@@ -659,27 +659,8 @@ def tiles(*only):
 
 # ---------------------------------------------------------------- what shows in a block
 
-CRYSTAL_TINTS = ['#FFB01E', '#2FE6D0', '#FF5E8A', '#4FA8FF', '#7CE860', '#FF7A2F']
-
-
 def peek(name, size=136, samples=28):
     shoot('peek-' + name, size, size, 2.0, outline=2.2, quality=82, samples=samples)
-
-
-def peek_crystal(i):
-    rig.reset(view=2.0, tilt=8)
-    c = CRYSTAL_TINTS[i]
-    rnd = random.Random(70 + i)
-    for k, (x, z, r, h, tilt) in enumerate(((0.02, -0.5, 0.25, 1.22, 0.04), (-0.3, -0.46, 0.18, 0.82, -0.62),
-                                             (0.34, -0.48, 0.17, 0.78, 0.66), (-0.08, -0.55, 0.13, 0.5, -1.25),
-                                             (0.14, -0.55, 0.12, 0.46, 1.3))):
-        shard(x, -0.2 - k * 0.05, z, r, h * rnd.uniform(0.92, 1.05), c, tilt=tilt, lean=rnd.uniform(-0.15, 0.15), glow=0.07)
-    dark = rig.material('seat', '#3A2A30', rough=0.7)
-    for k in range(5):
-        boulder(80 + k, 0.17, dark, (-0.46 + k * 0.23, -0.35, -0.55), (1.1, 0.8, 0.7), sub=2)
-    point_light(-0.8, -1.6, 0.9, (1, 0.95, 0.9), 34, 0.15)
-    point_light(0.9, -1.0, -0.2, (1, 1, 1), 12, 0.1)
-    peek('crystal-%d' % i)
 
 
 def peek_coins():
@@ -843,9 +824,6 @@ def peeks(*only):
     for name, fn in fns.items():
         if not only or name in only:
             fn()
-    if not only or 'crystal' in only:
-        for i in range(len(CRYSTAL_TINTS)):
-            peek_crystal(i)
 
 
 # ---------------------------------------------------------------- props

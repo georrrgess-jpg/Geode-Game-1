@@ -7,6 +7,7 @@ import type { Stage } from '../shared/layout';
 import type { CrystalDef, GeodeDrawOptions, RenderView } from '../shared/types';
 import { drawSpecimenSprite } from './crystalArt';
 import { clamp, easeInCubic, easeOutCubic, hash, lerp, sparkle, TAU, type Ctx } from './fxMath';
+import { drawBolts, drawCalling, drawGoldRain, drawRankFrame } from './fxRarity';
 import { rankOf, revealColor, type Reveal } from './fxReveal';
 import { FLARE_H, FLARE_W, flareSprite, glowSprite, SPLINTER_H, SPLINTER_W, splinterSprite } from './fxSprites';
 import { drawGeodeExit } from './geodeRenderer';
@@ -36,7 +37,7 @@ export function breakZoom(view: RenderView, r: Reveal | null): number {
   const rank = rankOf(r);
   const scale = view.feverActive ? 0.4 : 1;
   const t = view.split.t;
-  if (t < r.hold) return (0.028 + [0, 0.012, 0.028, 0.045][rank]! * (t / r.hold) ** 2) * scale;
+  if (t < r.hold) return (0.028 + [0, 0.012, 0.028, 0.075][rank]! * (t / r.hold) ** 2) * scale;
   const u = t - r.hold;
   const kick = [0.055, 0.075, 0.1, 0.13][rank]! * Math.exp(-u * 6.5);
   // then a slow lean in on the find, let go before the next rock
@@ -120,16 +121,22 @@ const ringSprite = (color: string): HTMLCanvasElement => rings.get(color, 256, 2
   band(114, 124, '#FFFFFF', 0.85);
 });
 
-/** Behind the stone: the wave along the bench and, for better finds, one through the air. */
+/** Behind the stone: the calling, the lightning, the crystal that erupts and the waves. */
 export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: boolean): void {
   const u = t - r.hold;
-  if (u <= 0 || r.miss) return;
+  if (r.miss) return;
   const rank = rankOf(r);
   const { x, y } = stage.geode;
   const R = stage.geode.r;
   const color = revealColor(r);
   ctx.save();
   const base = ctx.globalAlpha;
+  drawCalling(ctx, stage, r, t, calm);
+  drawBolts(ctx, stage, r, t, calm);
+  if (u <= 0) {
+    ctx.restore();
+    return;
+  }
   ctx.globalCompositeOperation = 'lighter';
   // light pooling on the bench under the find
   const pool = smooth(u / 0.18) * (1 - 0.55 * smooth((u - 0.5) / 0.9));
@@ -142,35 +149,28 @@ export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm
       const w = R * (0.8 + easeOutCubic(k) * (2 + rank * 0.45));
       ctx.globalAlpha = base * (1 - k) ** 2 * 0.75;
       ctx.drawImage(ringSprite(color), x - w, stage.benchY - w * 0.24, w * 2, w * 0.48);
-      ctx.globalAlpha *= 0.6;
-      if (rank >= 1) ctx.drawImage(ringSprite(color), x - w * 0.9, y - w * 0.9, w * 1.8, w * 1.8);
     }
     // the wave through the air takes the rarity's own shape: diamond, hexagon or starburst
-    const s = (u - 0.04) / (0.5 + rank * 0.08);
     const outline = rank > 0 && !r.golden ? rarityOutline(r.rarity) : [];
-    if (outline.length && s > 0 && s < 1) {
+    for (let wave = 0; wave < (outline.length ? rank : 0); wave++) {
+      const s = (u - 0.04 - wave * 0.13) / (0.5 + rank * 0.06);
+      if (s <= 0 || s >= 1) continue;
       const reach = R * (0.9 + easeOutCubic(s) * (1.5 + rank * 0.3));
       ctx.save();
       ctx.translate(x, y - R * 0.1);
-      ctx.rotate(s * 0.5);
+      ctx.rotate((wave % 2 ? -0.5 : 0.5) * s);
       ctx.beginPath();
       outline.forEach(([px, py], i) => (i ? ctx.lineTo(px * reach, py * reach) : ctx.moveTo(px * reach, py * reach)));
       ctx.closePath();
       ctx.lineJoin = 'round';
       ctx.globalAlpha = base * (1 - s) ** 1.4;
-      ctx.strokeStyle = color;
+      ctx.strokeStyle = wave === 2 ? '#FF5FD0' : color;
       ctx.lineWidth = R * 0.16 * (1 - s) + 1.5;
       ctx.stroke();
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = R * 0.04 * (1 - s) + 0.5;
       ctx.stroke();
       ctx.restore();
-    }
-    const k2 = (u - 0.12) / 0.5;
-    if (rank >= 3 && k2 > 0 && k2 < 1) {
-      const w = R * (0.7 + easeOutCubic(k2) * 2.6);
-      ctx.globalAlpha = base * (1 - k2) ** 1.5;
-      ctx.drawImage(ringSprite('#FF5FD0'), x - w, y - w, w * 2, w * 2);
     }
   }
   ctx.restore();
@@ -204,7 +204,7 @@ function flight(t: number, x0: number, y0: number, vx: number, vy: number, floor
 
 /** The burst itself: slabs, the flare across the lens, the dust where the halves land. */
 export function drawBreakFront(
-  ctx: Ctx, stage: Stage, r: Reveal, t: number, tier: number, lean: boolean, calm: boolean,
+  ctx: Ctx, stage: Stage, r: Reveal, t: number, tier: number, lean: boolean, calm: boolean, width: number,
 ): void {
   const u = t - r.hold;
   if (u <= 0) return;
@@ -234,14 +234,6 @@ export function drawBreakFront(
       // solid to the end: they shrink away rather than turning see-through. A few heavy slabs, many crumbs.
       const size = R * (0.07 + h(4) ** 3 * 0.29) * clamp(u / 0.04, 0.5, 1) * (0.4 + 0.6 * fade);
       const tumble = 0.86 + 0.14 * Math.cos(h(5) * TAU + moved * (5 + h(6) * 9));
-      // a short smear behind each while it is still fast
-      if (u < 0.2 && !lean) {
-        const [bx, by] = flight(Math.max(0, tw - 0.035), Math.cos(a) * 0.55, Math.sin(a) * 0.5,
-          Math.cos(a) * speed * 1.15, Math.sin(a) * speed - 0.9, floor + h(3) * 0.14);
-        ctx.globalAlpha = base * 0.32;
-        ctx.drawImage(look, x + bx * R - size * 0.85, y + by * R - size * 0.85, size * 1.7, size * 1.7);
-        ctx.globalAlpha = base;
-      }
       ctx.save();
       ctx.globalAlpha = base * clamp(fade * 4, 0, 1);
       ctx.translate(x + px * R, y + py * R);
@@ -277,6 +269,11 @@ export function drawBreakFront(
       ctx.drawImage(i % 3 ? look : second, -wide / 2, -long / 2, wide, long);
       ctx.restore();
     }
+  }
+
+  if (!r.miss) {
+    drawRankFrame(ctx, stage, width, r, u, calm);
+    drawGoldRain(ctx, stage, width, r, u, calm);
   }
 
   ctx.globalCompositeOperation = 'lighter';

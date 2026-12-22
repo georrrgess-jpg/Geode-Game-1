@@ -531,7 +531,31 @@ def plinth(m):
         set_gem(4.6, 5.6, g, m.gold, at=(x, y, -1), rot=(0, 0, a + 90), claws=4)
 
 
+# ---------------------------------------------------------------- the Celestial's gyroscope
+def orrery(m):
+    """A thin jewelled armillary ring, seen head-on; the game tilts and spins three of them."""
+    white = metal('#FFF4FC', 0.08, coat=1.0)
+    hoop(84, 3.4, m.gold, (0, 0, 0))
+    hoop(76, 1.3, white, (0, 0, 0))
+    for i in range(48):
+        a = math.tau * i / 48
+        tube([(math.cos(a) * 77, 0, math.sin(a) * 77), (math.cos(a) * 82, 0, math.sin(a) * 82)], 0.75, m.pale,
+             smooth=False)
+    stones = (m.rose, m.aqua, m.amethyst, m.diamond)
+    for i in range(8):
+        a = math.tau * i / 8
+        x, z = math.cos(a) * 84, math.sin(a) * 84
+        big = i % 2 == 0
+        disc(9 if big else 6, 5, m.gold, (x, -1, z), 1.6)
+        set_gem(6.6 if big else 4.4, 6.6 if big else 4.4, stones[i % 4], m.pale, at=(x, -5, z), claws=4)
+        if big:
+            for turn in (0, 90, 180, 270):
+                crystal(13 if turn % 180 == 0 else 8, 2.6, stones[i % 4], at=(x, -2, z),
+                        rot=(0, turn + 90 - math.degrees(a), 0))
+
+
 JOBS = {
+    'orrery': lambda: shot('orrery', 512, 512, 196, orrery, outline=1.2, quality=82),
     'door': lambda: shot('door', 312, 724, DH, door, quality=80),
     'surround': lambda: shot('surround', 496, 568, SH, surround, quality=80, outline=1.6),
     'wheel': lambda: shot('wheel', 320, 320, 126, wheel, outline=1.6, quality=82),

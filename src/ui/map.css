@@ -1,160 +1,130 @@
-/* The Map: an expedition. Next destination and route on top, one diorama per place below. */
+/* The Map: one painted world to climb, an expedition bar on top and two field guides at the foot. */
 .sheet-body.jm-body { color: var(--cream); }
 
-/* ====================================================================== the pinned header */
-.jm-top { position: relative; z-index: 3; flex: none; display: flex; flex-direction: column; gap: 9px; padding: 13px 13px 9px; border-bottom: 2px solid var(--ink); background: linear-gradient(180deg, #0f5052, #0a3339); box-shadow: 0 2px 0 var(--kit-gold), 0 3.5px 0 var(--ink), 0 10px 18px rgba(1, 12, 14, 0.55); }
-.jm-dest { position: relative; display: flex; align-items: center; min-height: 116px; padding: 8px 0 8px 13px; overflow: hidden; border-radius: 18px;
-  background:
-    radial-gradient(62% 110% at 80% 55%, color-mix(in srgb, var(--sky) 88%, #fff), transparent 72%),
-    linear-gradient(120deg, #0a3a3c 30%, color-mix(in srgb, var(--sky) 55%, #0a3a3c));
-  box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.55), 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink);
-}
+/* ====================================================================== the expedition bar */
+.jm-top { position: relative; z-index: 3; flex: none; display: flex; flex-direction: column; padding: 11px 12px 10px; border-bottom: 2px solid var(--wood-ink); background: repeating-linear-gradient(90deg, rgba(40, 14, 4, 0.22) 0 2px, transparent 2px 34px), linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: 0 2px 0 var(--brass), 0 3.5px 0 var(--wood-ink), 0 10px 18px rgba(1, 12, 14, 0.55); }
+.jm-dest { display: flex; align-items: center; gap: 9px; min-height: 68px; padding: 4px 8px 4px 4px; border-radius: 40px 18px 18px 40px; background: linear-gradient(90deg, color-mix(in srgb, var(--sky) 65%, #0a3033), #0a3033 70%); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.55), 0 0 0 2px var(--wood-ink); }
 .jm-dest.is-ready { animation: jm-ready 0.9s ease-in-out infinite alternate; }
-@keyframes jm-ready { to { box-shadow: inset 0 0 0 2.5px #fff6c0, 0 0 0 2px var(--ink), 0 0 0 4px var(--kit-gold), 0 0 16px 8px rgba(255, 204, 50, 0.8); } }
-.jm-dest-words { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 6px; width: 60%; min-width: 0; }
-.jm-dest-words > small em { display: none; font-style: normal; letter-spacing: 0; text-transform: none; color: var(--kit-gold-lite); }
-.jm-dest-words > small { font-size: 11px; font-weight: 900; letter-spacing: 0.1em; line-height: 1.1; text-transform: uppercase; color: #8df3ff; }
-.jm-dest-words h3 { font-family: var(--display); font-weight: 400; font-size: clamp(19px, 6.6cqw, 26px); line-height: 1.04; text-shadow: var(--outline), 0 3px 0 var(--ink); }
-.jm-dest-words .kit-bar { margin: 1px 4px 1px 4px; }
-.jm-dest-need, .jm-dest-perk { display: flex; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1.2; }
-.jm-dest-need b { font-family: var(--display); font-weight: 400; font-size: 14px; color: var(--kit-gold-lite); }
-.jm-dest-need .ico { flex: none; width: 17px; height: 17px; }
-.jm-dest-perk { align-self: flex-start; padding: 2px 9px 2px 4px; border-radius: 12px; background: rgba(2, 25, 28, 0.7); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.4); font-size: 11px; font-weight: 900; }
-.jm-dest-perk .ico { flex: none; width: 19px; height: 19px; }
-.jm-dest-go { align-self: flex-start; min-height: 46px; margin: 1px 0 3px 3px; gap: 5px; font-size: 16px; }
-.jm-dest-go .ico { width: 19px; height: 19px; }
-.jm-dest-art { position: absolute; right: -10px; top: 50%; width: 49%; max-width: 180px; aspect-ratio: 1; translate: 0 -50%; }
-.jm-dest-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 8px rgba(2, 19, 21, 0.6)); animation: jm-float 4s ease-in-out infinite; }
-.jm-dest-rays, .jm-rays { position: absolute; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 246, 200, 0.3) 0 8deg, transparent 8deg 22deg); -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent); mask-image: radial-gradient(closest-side, #000 20%, transparent); animation: kit-turn 26s linear infinite; pointer-events: none; }
-.jm-dest-rays { inset: -22%; }
-.jm-dest-lock { position: absolute; right: 16%; bottom: 8%; width: 34px; height: 34px; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6)); }
+@keyframes jm-ready { to { box-shadow: inset 0 0 0 2.5px #fff6c0, 0 0 0 2px var(--wood-ink), 0 0 0 4px var(--kit-gold), 0 0 16px 8px rgba(255, 204, 50, 0.8); } }
+.jm-dest-art { position: relative; flex: none; width: 68px; height: 68px; margin: -4px 0; }
+.jm-dest-pic { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.55)); }
+.jm-dest-lock { position: absolute; right: 0; bottom: 2px; width: 24px; height: 24px; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
 .jm-dest-lock .ico { width: 100%; height: 100%; }
+.jm-dest-words { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.jm-dest-words > small { font-size: 11px; font-weight: 900; letter-spacing: 0.08em; line-height: 1.1; text-transform: uppercase; color: #ffe2a0; }
+.jm-dest-words h3 { font-family: var(--display); font-weight: 400; font-size: clamp(15px, 5.2cqw, 20px); line-height: 1.08; text-shadow: var(--outline); }
+.jm-dest-words .kit-bar { margin: 2px 3px 1px; height: 15px; }
+.jm-cost { display: inline-flex; align-items: center; gap: 3px; }
+.jm-dest-go { flex: none; flex-direction: column; gap: 0; min-width: 84px; min-height: 52px; font-size: 14px; line-height: 1.1; }
+#hud .jm-dest-go { padding: 3px 8px; }
+.jm-dest-go .ico { width: 16px; height: 16px; }
 
-#hud .jm-route { position: relative; z-index: 3; margin-top: 8px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); align-items: center; padding: 0; list-style: none; }
-.jm-route::before, .jm-route::after { content: ''; position: absolute; left: 6.25%; right: 6.25%; top: 50%; height: 5px; margin-top: -2.5px; border-radius: 3px; background: #276365; box-shadow: 0 0 0 1.5px var(--ink); }
-.jm-route::after { right: auto; width: calc(87.5% * var(--done)); background: linear-gradient(180deg, var(--kit-gold-lite), var(--kit-gold)); box-shadow: 0 0 8px rgba(255, 204, 60, 0.9); }
-.jm-route li { position: relative; z-index: 1; display: grid; place-items: center; justify-self: center; width: min(100% - 3px, 36px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--sky) 80%, #fff), color-mix(in srgb, var(--sky) 45%, #0a3a3c) 75%); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4px var(--ink); }
-.jm-route-pic { width: 112%; height: 112%; object-fit: contain; }
-.jm-route li.is-far, .jm-route li.is-next { background: #0f4648; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #3b7b7d, 0 0 0 4px var(--ink); }
-.jm-route li.is-far .jm-route-pic { filter: brightness(0.4) saturate(0.4); }
-.jm-route li.is-next .jm-route-pic { filter: brightness(0.75); }
-.jm-route li.is-next { animation: jm-next-dot 1s ease-in-out infinite alternate; }
-@keyframes jm-next-dot { to { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 12px 6px rgba(255, 204, 60, 0.8); } }
-.jm-route li.is-here { scale: 1.18; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px #5dffab, 0 0 12px 5px rgba(60, 255, 160, 0.7); }
-.jm-route-pin { position: absolute; top: -13px; left: 50%; width: 19px; height: 19px; margin-left: -9.5px; animation: pin-bob 1s ease-in-out infinite; }
-.jm-route-pin .ico { width: 100%; height: 100%; }
+/* ====================================================================== the world */
+.jm-scroll { background: #0e3f36; }
+#hud .jm-world { --isle: min(54cqw, 224px); position: relative; display: flex; flex-direction: column; padding: 0 8px; overflow: hidden; list-style: none; background: var(--backdrop, linear-gradient(180deg, #2a1c5e, #c98a2a 30%, #7a3cb0 55%, #d2762a 72%, #3d8a3a)) center top / cover; }
+.jm-stop, .jm-summit { position: relative; flex: none; width: 100%; max-width: 440px; margin: 0 auto; }
+.jm-stop { display: flex; align-items: center; min-height: 236px; padding: 10px 0; }
+.jm-stop.is-open:not(.is-here) { cursor: pointer; }
+.jm-stop.is-far { min-height: 186px; }
 
-/* ====================================================================== the climb */
-.jm-scroll { background: #0e4042; }
-#hud .jm-journey { position: relative; display: flex; flex-direction: column; align-items: center; padding: 14px 13px 12px; list-style: none; background: linear-gradient(rgba(8, 50, 57, 0.42), rgba(8, 50, 57, 0.42)), var(--backdrop, none) center / 100% 100%; }
-.jm-stop { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 460px; }
-.jm-road { position: relative; z-index: 0; height: 34px; margin: -3px 0; }
-.jm-road svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.jm-road path { fill: none; stroke-linecap: round; }
-.jm-road .bed { stroke: rgba(8, 34, 38, 0.8); stroke-width: 18px; }
-.jm-road .line { stroke: #b6e0d5; stroke-width: 8px; stroke-dasharray: 1 14; }
-.jm-road.is-walked .bed { stroke: #237b7e; }
-.jm-road.is-walked .line { stroke: #ffd23f; animation: jm-walk 1.2s linear infinite; }
+/* the trail */
+.jm-trail { position: absolute; inset: 0; pointer-events: none; }
+.jm-trail svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.jm-trail path { fill: none; stroke-linecap: round; }
+.jm-trail .bed { stroke: rgba(30, 16, 6, 0.55); stroke-width: 19px; }
+.jm-trail .line { stroke: #e8dcc0; stroke-width: 6px; stroke-dasharray: 2 13; }
+.jm-trail .is-walked .bed { stroke: #6b3d17; }
+.jm-trail .is-walked .line { stroke: #ffd96a; stroke-width: 8px; animation: jm-walk 1.2s linear infinite; }
 @keyframes jm-walk { to { stroke-dashoffset: -15; } }
 
-.jm-place { position: relative; z-index: 1; margin: 0 3px; border-radius: 20px; background: #093537; box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--kit-gold), 0 0 0 5.5px var(--ink), 0 9px 16px rgba(1, 12, 14, 0.55); }
-.jm-place.is-open:not(.is-here) { cursor: pointer; }
-.jm-place.is-here { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px #5dffab, 0 0 0 6.5px var(--ink), 0 0 22px 10px rgba(60, 255, 160, 0.55); }
-.jm-place.is-next { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--kit-gold), 0 0 0 6.5px var(--ink), 0 0 20px 9px rgba(255, 196, 50, 0.6); }
-.jm-place.is-far { box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px #409194, 0 0 0 5px var(--ink), 0 9px 16px rgba(1, 12, 14, 0.55); }
-
-/* the diorama: a sky of its own, the island large on one side, the name on the other */
-.jm-scene { --ix: 74%; position: relative; display: flex; align-items: center; min-height: 128px; overflow: hidden; padding: 9px 11px; border-radius: 19px 19px 0 0;
-  background:
-    radial-gradient(58% 100% at var(--ix) 52%, color-mix(in srgb, var(--sky) 85%, #fff), transparent 76%),
-    linear-gradient(180deg, color-mix(in srgb, var(--sky) 58%, #083234), #0b3c3d 96%);
-}
-.art-left .jm-scene { --ix: 26%; justify-content: flex-end; text-align: right; }
-.is-here .jm-scene { min-height: 162px; }
-.is-far .jm-scene { min-height: 104px; border-radius: 19px; background: radial-gradient(55% 100% at var(--ix) 52%, color-mix(in srgb, var(--sky) 38%, #125052), transparent 76%), linear-gradient(180deg, #144d4f, #093137); }
-.jm-rays { width: 260px; height: 260px; left: calc(var(--ix) - 130px); top: calc(50% - 130px); }
-.is-far .jm-rays { display: none; }
-
-.jm-isle { position: absolute; top: 50%; right: -4px; width: 52%; max-width: 210px; aspect-ratio: 1; translate: 0 -50%; }
-.art-left .jm-isle { right: auto; left: -4px; }
-.is-here .jm-isle { width: 58%; }
-.is-far .jm-isle { width: 34%; max-width: 128px; }
-.jm-art { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 10px 8px rgba(4, 25, 28, 0.6)); }
+/* the island on the trail */
+.jm-isle { position: absolute; z-index: 1; width: var(--isle); height: var(--isle); top: calc(62% - var(--isle) * 0.78); }
+.art-left .jm-isle { left: calc(28% - var(--isle) / 2); }
+.art-right .jm-isle { left: calc(72% - var(--isle) / 2); }
+.jm-art { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 12px 9px rgba(5, 10, 14, 0.65)); }
 .is-open .jm-art { animation: jm-float 4s ease-in-out infinite; }
-@keyframes jm-float { 50% { transform: translateY(-5px); } }
+@keyframes jm-float { 50% { transform: translateY(-6px); } }
 .is-next .jm-art { animation: jm-beckon 1.4s ease-in-out infinite alternate; }
-@keyframes jm-beckon { from { filter: drop-shadow(0 0 6px rgba(255, 214, 80, 0.7)) saturate(0.85); } to { filter: drop-shadow(0 0 18px rgba(255, 224, 110, 1)) saturate(1.1); } }
-.is-far .jm-art { filter: brightness(0.5) saturate(0.6) drop-shadow(0 0 8px rgba(158, 227, 209, 0.9)); }
-.jm-geode { position: absolute; right: 2%; bottom: 0; width: 34%; height: 34%; }
-.art-left .jm-geode { right: auto; left: 2%; }
-.jm-lock { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6)); }
-.jm-lock .ico { width: 100%; height: 100%; }
-.is-far .jm-lock { width: 34px; height: 34px; margin: -17px 0 0 -17px; }
+@keyframes jm-beckon { from { filter: drop-shadow(0 0 6px rgba(255, 224, 110, 0.8)) saturate(0.8) brightness(0.85); } to { filter: drop-shadow(0 0 20px rgba(255, 236, 140, 1)) saturate(1.1) brightness(1.05); } }
+.is-far .jm-art { filter: brightness(0.34) saturate(0.45) drop-shadow(0 0 7px rgba(215, 240, 255, 0.85)); }
+.jm-rays { position: absolute; inset: -12%; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 246, 200, 0.42) 0 8deg, transparent 8deg 22deg); -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent); mask-image: radial-gradient(closest-side, #000 30%, transparent); animation: kit-turn 26s linear infinite; pointer-events: none; }
+.is-open:not(.is-here) .jm-rays, .is-far .jm-rays { display: none; }
+.jm-geode { position: absolute; right: 4%; bottom: 8%; width: 28%; height: 28%; }
+.art-left .jm-geode { right: auto; left: 4%; }
+/* mist over what is still far off */
+.jm-cloud { position: absolute; left: -12%; right: -12%; top: 34%; bottom: 12%; pointer-events: none;
+  background: radial-gradient(34% 40% at 22% 66%, rgba(240, 248, 255, 0.72), transparent 100%), radial-gradient(38% 52% at 48% 80%, rgba(230, 240, 255, 0.7), transparent 100%), radial-gradient(32% 40% at 78% 62%, rgba(240, 248, 255, 0.68), transparent 100%), radial-gradient(26% 30% at 62% 36%, rgba(240, 248, 255, 0.4), transparent 100%);
+  animation: jm-drift 7s ease-in-out infinite alternate; }
+@keyframes jm-drift { from { transform: translateX(-6px); } to { transform: translateX(8px); } }
 
-.jm-title { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 54%; min-width: 0; }
-.art-left .jm-title { align-items: flex-end; }
-.is-far .jm-title { width: 64%; gap: 2px; }
-.jm-title > small { display: inline-flex; align-items: center; gap: 3px; min-height: 19px; padding: 0 9px; border-radius: 10px; background: linear-gradient(180deg, #2f6264, #164547); box-shadow: 0 0 0 1.5px var(--ink); font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
-.jm-title > small .ico { width: 15px; height: 15px; }
-.is-here .jm-title > small { padding-left: 4px; background: linear-gradient(180deg, #8dffc2, #15b36c); color: var(--ink); }
-.is-next .jm-title > small { background: linear-gradient(180deg, #ffe987, #f5a31b); color: var(--ink); }
-.jm-title h3 { font-family: var(--display); font-weight: 400; font-size: clamp(19px, 6.4cqw, 25px); line-height: 1.02; text-shadow: var(--outline), 0 3px 0 var(--ink); }
-.is-far .jm-title h3 { font-size: clamp(15px, 4.8cqw, 19px); }
-.jm-title p { font-size: 11.5px; font-weight: 900; line-height: 1.2; text-shadow: 0 1px 0 var(--ink), 0 0 4px var(--ink); }
-.is-far .jm-title p { color: var(--kit-dim); }
-.jm-stars { display: flex; gap: 1px; padding: 2px 6px; border-radius: 12px; background: rgba(3, 28, 32, 0.6); }
-.jm-stars .ico { width: 19px; height: 19px; }
-.jm-price { display: inline-flex; align-items: center; gap: 3px; min-height: 22px; padding: 0 9px 0 4px; border-radius: 12px; background: rgba(2, 25, 28, 0.85); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.45); font-size: 12px; }
-.jm-price .ico { width: 16px; height: 16px; }
-.jm-price b { font-family: var(--display); font-weight: 400; font-size: 13.5px; }
-.jm-far-traits { display: flex; gap: 3px; }
-.jm-far-traits .ico { width: 18px; height: 18px; filter: saturate(0.6); }
+/* the milestone stone where the trail meets the island */
+.jm-stone { position: absolute; z-index: 2; left: 50%; top: 78%; display: grid; place-items: center; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #fff3c0, var(--brass) 55%, var(--brass-deep)); box-shadow: 0 0 0 2px var(--wood-ink), 0 5px 0 rgba(20, 8, 0, 0.55); color: var(--wood-ink); }
+.jm-stone b { font-family: var(--display); font-weight: 400; font-size: 18px; line-height: 1; }
+.jm-stone .ico { width: 23px; height: 23px; }
+.is-far .jm-stone { background: radial-gradient(circle at 40% 30%, #9db4b8, #46666c 60%, #2b444a); }
+.is-next .jm-stone { animation: jm-next-stone 0.9s ease-in-out infinite alternate; }
+@keyframes jm-next-stone { to { transform: scale(1.14); box-shadow: 0 0 0 2px var(--wood-ink), 0 5px 0 rgba(20, 8, 0, 0.55), 0 0 18px 10px rgba(255, 214, 70, 0.85); } }
 
-.jm-twinkle { position: absolute; z-index: 1; width: 13px; height: 13px; background: #fff6c8; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: jm-twinkle 1.8s ease-in-out infinite; pointer-events: none; }
-.jm-twinkle.t0 { left: calc(var(--ix) - 20%); top: 16%; }
-.jm-twinkle.t1 { left: calc(var(--ix) + 17%); top: 36%; animation-delay: 0.6s; }
-.jm-twinkle.t2 { left: calc(var(--ix) - 14%); bottom: 14%; animation-delay: 1.2s; }
-.is-far .jm-twinkle { width: 9px; height: 9px; }
+.jm-twinkle { position: absolute; z-index: 2; width: 13px; height: 13px; background: #fff6c8; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: jm-twinkle 1.8s ease-in-out infinite; pointer-events: none; }
+.jm-twinkle.t0 { left: 12%; top: 26%; }
+.jm-twinkle.t1 { right: 14%; top: 36%; animation-delay: 0.6s; }
+.jm-twinkle.t2 { left: 22%; top: 70%; animation-delay: 1.2s; }
+.is-far .jm-twinkle { display: none; }
 @keyframes jm-twinkle { 0%, 100% { transform: scale(0.2); opacity: 0; } 50% { transform: scale(1); opacity: 1; } }
 
-/* the ledger under the diorama */
-.jm-foot { display: flex; flex-direction: column; gap: 8px; padding: 9px 11px 11px; border-top: 2px solid var(--kit-gold); border-radius: 0 0 19px 19px; background: linear-gradient(180deg, #fffdf4, #fbeac2 70%, #f1d596); color: var(--ink); box-shadow: inset 0 2px 0 var(--ink); }
-.jm-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-.jm-facts > p { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 36px; padding: 2px 8px; border-radius: 11px; background: rgba(150, 100, 20, 0.13); box-shadow: inset 0 1px 3px rgba(100, 60, 0, 0.25); }
-.jm-worth .ico { flex: none; width: 24px; height: 24px; }
-.jm-worth > span { display: flex; flex-direction: column; min-width: 0; }
-.jm-worth b { font-family: var(--display); font-weight: 400; font-size: 16px; line-height: 1.05; }
+/* the signpost beside an island */
+.jm-sign { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 46%; padding: 14px 8px 9px; border-radius: 14px; text-align: center; color: var(--ink); background: linear-gradient(180deg, #fffdf2, var(--parch) 70%, #e9c98c); box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 5px var(--wood), 0 0 0 7px var(--wood-ink), 0 10px 0 4px rgba(10, 6, 2, 0.4); }
+.art-left .jm-sign { margin: 0 3px 0 auto; }
+.art-right .jm-sign { margin: 0 auto 0 3px; }
+.jm-kicker { position: absolute; left: 50%; top: -13px; display: inline-flex; align-items: center; gap: 3px; min-height: 21px; padding: 0 10px; translate: -50% 0; border-radius: 11px; background: linear-gradient(180deg, var(--teal-hi), var(--teal-deep)); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass); color: var(--cream); font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+.jm-kicker .ico { width: 15px; height: 15px; }
+.is-next .jm-kicker { background: linear-gradient(180deg, #ffe987, #f5a31b); color: var(--ink); }
+.is-here .jm-kicker { background: linear-gradient(180deg, #a2ffcc, #17b56e); color: var(--ink); }
+.jm-sign h3 { font-family: var(--display); font-weight: 400; font-size: clamp(14px, 4.7cqw, 19px); line-height: 1.08; text-wrap: balance; }
+.jm-stars { display: flex; gap: 1px; padding: 1px 6px; border-radius: 11px; background: rgba(60, 30, 8, 0.82); }
+.jm-stars .ico { width: 17px; height: 17px; }
+.jm-facts { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
+.jm-worth { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.jm-worth .ico { flex: none; width: 20px; height: 20px; }
+.jm-worth b { font-family: var(--display); font-weight: 400; font-size: 15px; margin-right: 3px; }
 .jm-facts small { font-size: 11px; line-height: 1.1; color: #765a46; }
-#hud .jm-found { flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.jm-found { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 7px; }
 .jm-dots { display: flex; gap: 3px; }
-.jm-dots i { width: 9px; height: 9px; margin: 0 1px; transform: rotate(45deg); border-radius: 2px; border: 1.5px solid var(--ink); background: #c8e0da; box-shadow: 0 0 0 1px var(--rar); }
+.jm-dots i { width: 8px; height: 8px; margin: 0 1px; transform: rotate(45deg); border-radius: 2px; border: 1.5px solid var(--ink); background: #d9c9a8; box-shadow: 0 0 0 1px var(--rar); }
 .jm-dots i.is-found { background: var(--c); }
-.jm-traits { display: flex; align-items: center; gap: 4px; font-size: 11.5px; line-height: 1.2; }
+.jm-traits { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 3px; font-size: 11px; line-height: 1.2; color: #765a46; }
 .jm-traits i { display: flex; }
-.jm-traits .ico { width: 23px; height: 23px; }
-.jm-traits span { min-width: 0; margin-left: 3px; color: #765a46; }
-.jm-traits.is-new span { color: var(--ink); }
-.jm-traits b { display: inline-block; margin-right: 3px; padding: 0 6px; border-radius: 8px; background: linear-gradient(180deg, #ff9aa3, #d3264a); color: var(--cream); font-size: 11px; font-weight: 900; text-transform: uppercase; }
-.jm-foot .kit-bar { margin: 2px 4px; }
-
-.jm-go { width: 100%; min-height: 48px; padding: 3px 6px; gap: 6px; font-size: 17px; }
-#hud .jm-go { margin-bottom: 2px; }
-.jm-go .ico { flex: none; width: 20px; height: 20px; }
-.jm-status { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; border-radius: 12px; background: linear-gradient(180deg, #b6ffd4, #3fd48a); box-shadow: 0 0 0 1.5px var(--ink); color: #07402a; font-family: var(--display); font-size: 15px; }
+.jm-traits .ico { width: 20px; height: 20px; }
+.jm-traits b { display: inline-block; margin-right: 3px; padding: 0 5px; border-radius: 8px; background: linear-gradient(180deg, #ff9a78, #cc3a1c); color: var(--cream); font-size: 11px; font-weight: 900; text-transform: uppercase; }
+.jm-sign .kit-bar { align-self: stretch; margin: 1px 3px; height: 14px; }
+.jm-go { flex-direction: column; gap: 0; width: 100%; min-height: 46px; font-size: 15px; line-height: 1.1; }
+#hud .jm-go { padding: 3px 4px; margin-bottom: 2px; }
+.jm-go .ico { flex: none; width: 17px; height: 17px; }
+.jm-status { display: flex; align-self: stretch; align-items: center; justify-content: center; gap: 6px; min-height: 34px; border-radius: 12px; background: linear-gradient(180deg, #b6ffd4, #3fd48a); box-shadow: 0 0 0 1.5px var(--ink); color: #07402a; font-family: var(--display); font-size: 15px; }
 .jm-status .ico { width: 21px; height: 21px; }
 
-/* a visited place that is not the current one: ledger and button side by side */
-.jm-place.is-open:not(.is-here) .jm-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); align-items: center; gap: 8px; }
-.jm-place.is-open:not(.is-here) .jm-facts { display: contents; }
-.jm-place.is-open:not(.is-here) .jm-worth { order: 1; }
-.jm-place.is-open:not(.is-here) .jm-found { order: 2; }
-.jm-place.is-open:not(.is-here) .kit-bar { order: 3; }
-.jm-place.is-open:not(.is-here) .jm-go { order: 4; }
-.jm-place.is-open:not(.is-here) .jm-traits { display: none; }
+/* far off: a dark weathered sign with little on it */
+.is-far .jm-sign { width: 43%; padding-bottom: 8px; color: var(--cream); background: linear-gradient(180deg, rgba(70, 44, 24, 0.96), rgba(38, 22, 12, 0.96)); box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 4px #7d5a38, 0 0 0 6px var(--wood-ink), 0 8px 0 4px rgba(10, 6, 2, 0.35); }
+.is-far .jm-kicker { background: linear-gradient(180deg, #6c8488, #344d54); }
+.jm-price { display: inline-flex; align-items: center; gap: 3px; min-height: 24px; padding: 0 9px 0 5px; border-radius: 12px; background: rgba(0, 0, 0, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.45); }
+.jm-price .ico { width: 16px; height: 16px; }
+.jm-price b { font-family: var(--display); font-weight: 400; font-size: 14px; }
+.jm-far-traits { display: flex; gap: 3px; }
+.jm-far-traits .ico { width: 18px; height: 18px; }
 
-/* ====================================================================== the summit */
-.jm-stop.is-summit { padding-top: 0; }
-#hud .jm-gate { position: relative; display: flex; align-items: center; gap: 10px; width: calc(100% - 6px); min-height: 92px; margin: 0 3px; padding: 9px 13px 9px 8px; overflow: hidden; border-radius: 20px; text-align: left; color: var(--cream);
+/* the place you are at: the island large in the middle, everything about it underneath */
+.jm-stop.is-here { flex-direction: column; justify-content: flex-start; gap: 0; padding: 4px 0 20px; }
+.is-here .jm-isle { --isle: min(66cqw, 270px); position: relative; flex: none; top: auto; margin: 0 auto calc(var(--isle) * -0.12); }
+.is-here .jm-stone { width: 46px; height: 46px; margin: -23px 0 0 -23px; top: 80%; background: radial-gradient(circle at 40% 30%, #c8ffe2, #22c57a 55%, #0c7a48); animation: pin-bob 1s ease-in-out infinite; }
+.is-here .jm-stone .ico { width: 30px; height: 30px; }
+.is-here .jm-sign { width: calc(100% - 18px); gap: 6px; padding: 16px 12px 11px; box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 5px #3fe29a, 0 0 0 7px var(--wood-ink), 0 0 26px 14px rgba(60, 255, 160, 0.45); }
+.is-here .jm-sign h3 { font-size: clamp(20px, 6.8cqw, 27px); }
+.is-here .jm-stars .ico { width: 22px; height: 22px; }
+.is-here .jm-facts { flex-direction: row; justify-content: center; gap: 16px; }
+
+/* ====================================================================== the summit and the trailhead */
+.jm-summit { padding: 16px 3px 26px; }
+#hud .jm-gate { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; width: calc(100% - 6px); min-height: 92px; margin: 0 3px; padding: 9px 13px 9px 8px; overflow: hidden; border-radius: 46px 46px 16px 16px; text-align: left; color: var(--cream);
   background:
     radial-gradient(1.5px 1.5px at 22% 24%, #fff 60%, transparent), radial-gradient(1.5px 1.5px at 67% 70%, #fff 60%, transparent),
     radial-gradient(1px 1px at 88% 22%, #fff 60%, transparent), radial-gradient(1px 1px at 46% 85%, #fff 60%, transparent),
@@ -172,6 +142,8 @@
 .jm-gate-text em { font-style: normal; font-weight: 900; font-size: 11.5px; color: #ffd98a; }
 .jm-gate-text span { font-size: 11px; color: var(--kit-dim); }
 .jm-gate-go { flex: none; width: 24px; height: 24px; }
+.jm-start { position: relative; z-index: 1; display: flex; justify-content: center; padding: 0 0 20px; }
+.jm-start span { padding: 5px 16px; border-radius: 14px; background: linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass); font-family: var(--display); font-size: 13px; }
 
 /* ====================================================================== the two guides */
 .jm-guide { max-width: 486px; margin: 0 auto; padding: 16px 13px 0; }
@@ -224,63 +196,40 @@
 
 /* ====================================================================== small screens */
 @container shell (max-width: 344px) {
-  .jm-top { padding-left: 10px; padding-right: 10px; }
-  #hud .jm-journey { padding-left: 9px; padding-right: 9px; }
-  .jm-title { width: 58%; }
-  .jm-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr); gap: 6px; }
+  .jm-top { padding-left: 9px; padding-right: 9px; }
+  .jm-dest { gap: 6px; }
+  .jm-dest-art { width: 54px; height: 54px; }
+  .jm-dest-go { min-width: 74px; }
+  #hud .jm-world { padding: 0 6px; }
+  .jm-sign { width: 48%; padding-left: 5px; padding-right: 5px; }
+  .is-far .jm-sign { width: 46%; }
   .jm-guide { padding-left: 9px; padding-right: 9px; }
   .jm-guide-row { gap: 7px; }
   .jm-rocks em { max-width: 62px; }
+  .is-here .jm-facts { gap: 8px; }
 }
-@container shell (max-height: 700px) {
-  .jm-top { gap: 7px; padding-top: 10px; padding-bottom: 7px; }
-  .jm-dest { min-height: 92px; padding-top: 6px; padding-bottom: 6px; }
-  .jm-dest-words { gap: 4px; }
-  .jm-dest-perk { display: none; }
-  .jm-dest-art { max-width: 122px; }
-  .jm-dest-go { min-height: 44px; margin-bottom: 1px; }
-  .jm-route li { width: min(100% - 6px, 28px); }
-  .jm-route-pin { top: -11px; width: 16px; height: 16px; margin-left: -8px; }
-  .jm-scene { min-height: 118px; }
-  .is-here .jm-scene { min-height: 138px; }
-  .is-far .jm-scene { min-height: 98px; }
-}
-/* small phones: the destination folds into one slim row, and the cards close up */
 @container shell (max-height: 600px) and (max-width: 499px) {
-  .jm-top { gap: 0; padding-top: 9px; padding-bottom: 6px; }
-  #hud .jm-route { display: none; }
-  .jm-dest { min-height: 0; padding: 5px 9px; }
-  .jm-dest-words { width: calc(100% - 66px); gap: 3px; }
-  .jm-dest-words > small { font-size: 11px; letter-spacing: 0.02em; white-space: nowrap; }
-  .jm-dest-words > small em { display: inline; }
-  .jm-dest-words h3 { font-size: 17px; }
-  .jm-dest-words .kit-bar { height: 9px; }
-  .jm-dest-words .kit-bar > em, .jm-dest-need { display: none; }
-  .jm-dest.is-ready .jm-dest-words { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
-  .jm-dest.is-ready .jm-dest-words > small, .jm-dest.is-ready .jm-dest-words h3 { grid-column: 1; }
-  .jm-dest.is-ready .jm-dest-words h3 { font-size: 15px; }
-  .jm-dest-go { grid-column: 2; grid-row: 1 / span 2; margin: 0 2px 2px 0; padding: 0 8px; font-size: 13px; }
-  .jm-dest.is-ready .jm-dest-go > span:first-child { display: none; }
-  .jm-dest-art { right: 2px; width: 62px; }
-  .jm-dest-lock { right: 0; bottom: 0; width: 24px; height: 24px; }
-  #hud .jm-journey { padding-top: 9px; }
-  .jm-road { height: 22px; }
-  .jm-scene { min-height: 92px; padding-top: 5px; padding-bottom: 5px; }
-  .is-here .jm-scene { min-height: 104px; }
-  .is-far .jm-scene { min-height: 80px; }
-  .jm-title { gap: 2px; }
-  .jm-title h3 { font-size: 18px; }
-  .jm-title > small { min-height: 17px; }
-  .jm-stars .ico { width: 16px; height: 16px; }
-  .jm-foot { gap: 6px; padding-top: 7px; padding-bottom: 8px; }
-  .jm-facts > p { min-height: 32px; }
-  .jm-traits .ico { width: 19px; height: 19px; }
-  .jm-status { min-height: 28px; }
+  .jm-top { padding-top: 9px; padding-bottom: 7px; }
+  .jm-dest { min-height: 54px; }
+  .jm-dest-art { width: 50px; height: 50px; }
+  .jm-dest-words > small { display: none; }
+  .is-here .jm-isle { --isle: min(52cqw, 190px); }
 }
 
-/* a phone on its side: destination beside the climb */
+/* a phone on its side: the expedition bar stands beside the climb */
 @container shell (max-height: 540px) and (min-width: 500px) {
   .sheet-body.jm-body { flex-direction: row; }
-  .jm-top { width: 45%; justify-content: center; border-bottom: 0; border-right: 2px solid var(--ink); box-shadow: 2px 0 0 var(--kit-gold), 3.5px 0 0 var(--ink); }
+  .jm-top { width: 34%; justify-content: center; border-bottom: 0; border-right: 2px solid var(--wood-ink); box-shadow: 2px 0 0 var(--brass), 3.5px 0 0 var(--wood-ink); }
+  .jm-dest { flex-direction: column; padding: 10px 8px 12px; border-radius: 20px; text-align: center; background: linear-gradient(180deg, color-mix(in srgb, var(--sky) 65%, #0a3033), #0a3033 70%); }
+  .jm-dest-art { width: 92px; height: 92px; }
+  .jm-dest-words { flex: none; align-self: stretch; align-items: center; }
+  .jm-dest-words .kit-bar { align-self: stretch; }
   .jm-scroll { flex: 1; min-width: 0; }
+  #hud .jm-world { --isle: 170px; }
+  .is-here .jm-isle { --isle: 128px; }
+  .jm-stop.is-here { padding-bottom: 14px; }
+  .is-here .jm-sign { gap: 4px; padding-top: 14px; }
+  .is-here .jm-sign h3 { font-size: 19px; }
+  .is-here .jm-stars .ico { width: 17px; height: 17px; }
+  .is-here .jm-status { min-height: 28px; }
 }

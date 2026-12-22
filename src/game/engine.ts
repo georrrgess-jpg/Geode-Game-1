@@ -529,6 +529,9 @@ export function createEngine(deps: EngineDeps): Engine {
       emit({ type: 'vault-craft', id });
       return true;
     }),
+    acknowledge: () => {
+      if (vault.acknowledge()) save();
+    },
   };
 
   // ---------------------------------------------------------------- the Deep Dig

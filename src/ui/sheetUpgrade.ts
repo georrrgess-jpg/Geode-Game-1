@@ -17,7 +17,7 @@ import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Rarity, UpgradeKind } from '../shared/types';
 import './upgrade.css';
 import { glow, pedestalBase, rays, sparkle, spotlight } from './art';
-import { burst, centreIn, el, floatLabel, holdRepeat, pop, reducedMotion, setClass, setText } from './dom';
+import { burst, centreIn, el, flyIcons, holdRepeat, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
 import { checkIcon, coinIcon, gemIcon, lockIcon, toIcon, trophyIcon } from './icons';
 import { bar as kitBar, divider } from './kit';
@@ -349,24 +349,58 @@ export const upgradeSheet: SheetFactory = (ctx) => {
   let cheerTimer = 0;
   let sync: (bought?: boolean) => void = () => {};
 
-  /** The level-up moment on the bench; a bigger one when the level brings a prize. */
+  let lastBuy = -1e9;
+  let combo = 0;
+
+  /**
+   * The level-up moment: the coins pour into the bench, then it goes off (beam, shock waves, shards,
+   * the new level stamped over it). Quick buys build a combo; a level with a prize gets a banner too.
+   */
   const celebrate = (level: number, prize: Mark | undefined): void => {
     const bench = ctx.root.querySelector<HTMLElement>('.sheet .uw-stage');
     if (!bench) return;
-    replay(bench, 'is-bought');
-    const board_ = ctx.root.querySelector('.sheet .uw-board');
-    if (board_) replay(board_, 'is-flash');
-    const at = centreIn(ctx.root, bench);
-    floatLabel(ctx.fx, at.x, at.y + bench.offsetHeight * 0.18, upgradeText(engine, kind).bought, 'gain');
-    if (!reducedMotion()) burst(ctx.fx, at.x, at.y, look.burst, prize ? 36 : 14, prize ? 140 : 80);
-    if (!prize) return;
-    ctx.sound.ui('celebrate');
-    window.clearTimeout(cheerTimer);
-    bench.querySelector('.uw-cheer')?.remove();
-    const cheer = el('div', 'uw-cheer', `<i class="uw-rays"></i><em>Level ${level}!</em><b>${prize.text}</b>`);
-    cheer.setAttribute('aria-live', 'polite');
-    bench.appendChild(cheer);
-    cheerTimer = window.setTimeout(() => cheer.remove(), 1700);
+    const now = performance.now();
+    combo = now - lastBuy < 1200 ? combo + 1 : 1;
+    lastBuy = now;
+    const count = combo;
+    const calm = reducedMotion();
+    const gain = upgradeText(engine, kind).bought;
+    const art = bench.querySelector<HTMLElement>('.uw-art, .uw-geodes') ?? bench;
+    const at = centreIn(ctx.root, art);
+    const buy = ctx.find('detail-buy');
+    if (!calm && buy) flyIcons(ctx.fx, centreIn(ctx.root, buy), at, coinIcon(), Math.min(11, 5 + count));
+
+    const impact = (): void => {
+      if (!bench.isConnected) return;
+      replay(bench, 'is-bought');
+      const table = ctx.root.querySelector('.sheet .uw-board');
+      if (table) replay(table, 'is-flash');
+      const body = bench.closest('.sheet-body');
+      if (body) replay(body, 'is-surge');
+      const button_ = ctx.find('detail-buy');
+      if (button_) replay(button_, 'is-fired');
+      bench.querySelector('.uw-boom')?.remove();
+      const shards = calm ? '' : Array.from({ length: 16 }, (_, i) =>
+        `<i class="uw-shard" style="--a:${i * 22.5 + (i % 3) * 7}deg;--d:${86 + (i % 4) * 30}px;--c:${look.burst[i % look.burst.length]}"></i>`).join('');
+      const boom = el('div', 'uw-boom',
+        `<i class="uw-beam"></i><i class="uw-wave"></i><i class="uw-wave is-late"></i>${shards}` +
+          `<p class="uw-word"><small>${level === 1 && kind === 'chisel' ? 'Hired!' : 'Level up!'}</small><b>${level}</b>${
+            count > 1 ? `<em>x${count} combo</em>` : ''}</p><strong class="uw-gain">${gain}</strong>`);
+      boom.setAttribute('aria-live', 'polite');
+      bench.appendChild(boom);
+      window.setTimeout(() => boom.remove(), 1150);
+      if (!calm) burst(ctx.fx, at.x, at.y, look.burst, Math.min(48, (prize ? 36 : 18) + count * 4), prize ? 190 : 130);
+      if (!prize) return;
+      ctx.sound.ui('celebrate');
+      window.clearTimeout(cheerTimer);
+      bench.querySelector('.uw-cheer')?.remove();
+      const cheer = el('div', 'uw-cheer', `<i class="uw-rays"></i><em>Level ${level}!</em><b>${prize.text}</b>`);
+      cheer.setAttribute('aria-live', 'polite');
+      bench.appendChild(cheer);
+      cheerTimer = window.setTimeout(() => cheer.remove(), 1700);
+    };
+    if (calm) impact();
+    else window.setTimeout(impact, 200);
   };
 
   const purchase = (): boolean => {

@@ -238,37 +238,32 @@
 .is-many .loot b { font-size: 17px; }
 .is-many .loot b.is-long { font-size: 12px; }
 
-/* ---------- the level-up ceremony ---------- */
-.lv-title { position: relative; z-index: 2; display: flex; flex: none; justify-content: center; margin-top: 2px; font-family: var(--display); font-size: clamp(42px, 15cqw, 62px); line-height: 1; text-transform: uppercase; white-space: nowrap; filter: drop-shadow(0 6px 0 rgba(4, 36, 37, 0.65)) drop-shadow(0 0 16px var(--theme)); }
-.lv-title span { display: inline-block; color: #ffe566; -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; animation: lv-letter 0.5s cubic-bezier(0.3, 1.8, 0.5, 1) calc(var(--i) * 0.06s) both, lv-wave 1.8s ease-in-out calc(0.9s + var(--i) * 0.08s) infinite; }
-@keyframes lv-letter { from { opacity: 0; transform: translateY(-70px) scale(2.2) rotate(-18deg); } }
-@keyframes lv-wave { 0%, 40%, 100% { translate: 0 0; color: #ffe566; } 20% { translate: 0 -7px; color: #fffbe0; } }
-.k-level .reveal-col { gap: clamp(8px, 1.5cqh, 15px); animation: reveal-quake 0.45s linear var(--burst); }
-.k-level .reveal-stage { width: min(66cqw, 28cqh, 290px); }
-.k-level .reveal-art { left: -18%; top: -18%; width: 136%; height: 136%; -webkit-mask-image: radial-gradient(50% 50% at 50% 50%, #000 74%, transparent); mask-image: radial-gradient(50% 50% at 50% 50%, #000 74%, transparent); }
-#hud .lv-track { --at: 2; position: relative; z-index: 2; display: grid; flex: none; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; width: 100%; max-width: 360px; height: 46px; margin: 2px 0 6px; }
-.lv-track::before, .lv-track::after { content: ''; position: absolute; left: 10%; top: 50%; height: 12px; margin-top: -6px; border-radius: 6px; background: #07393b; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold-deep); }
-.lv-track::before { right: 10%; }
-.lv-track::after { width: calc(var(--at) * 20%); background: linear-gradient(180deg, #fff6b0, #ff9d0b); box-shadow: 0 0 14px 3px rgba(255, 196, 40, 0.8); animation: lv-climb 0.6s cubic-bezier(0.4, 0, 0.3, 1) calc(var(--burst) - 0.1s) both; }
-@keyframes lv-climb { from { width: calc((var(--at) - 1) * 20%); } }
-.lv-track li { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-self: center; }
-.lv-track b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #175f62; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px #58a8aa; color: #e0cda8; font-family: var(--display); font-weight: 400; font-size: 15px; }
-.lv-track .is-done b { background: linear-gradient(180deg, #4ff0b0, #10975e); box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px #fff0b0; color: #fff; }
-.lv-track .is-now b { width: 46px; height: 46px; background: linear-gradient(180deg, #fff6a8, #ff9d0b); box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 5px #fff, 0 0 20px 8px rgba(255, 205, 60, 0.85); color: var(--ink); font-size: 21px; animation: lv-arrive 0.6s var(--spring) calc(var(--burst) + 0.3s) both; }
-@keyframes lv-arrive { 0% { transform: scale(0.6); filter: grayscale(1) brightness(0.5); } 60% { transform: scale(1.35); } }
-.lv-track .is-rank:not(.is-now) b { border-radius: 9px; rotate: 45deg; width: 28px; height: 28px; }
-.lv-track .is-rank:not(.is-now) b { color: transparent; position: relative; }
-.lv-track .is-rank:not(.is-now)::after { content: '★'; position: absolute; top: 50%; left: 50%; translate: -50% -55%; color: #ffe566; font-size: 17px; line-height: 1; text-shadow: 0 1.5px 0 var(--ink); }
-.lv-track small { position: absolute; top: calc(100% + 1px); font-size: 11px; font-weight: 900; line-height: 1; white-space: nowrap; color: #ffe9a8; text-shadow: 0 1.5px 0 var(--ink); }
-.reveal-text.lv-words { position: relative; z-index: 2; display: flex; flex: none; flex-direction: column; align-items: center; gap: 2px; color: var(--cream); text-align: center; }
-.lv-words .reveal-name { font-size: clamp(24px, 8cqw, 34px); }
+/* ---------- the rank-up ceremony: warm hall, a banner from the rafters, the badge forged (rankUp.ts) ---------- */
+.reveal.k-level { background: #3a1606; }
+.k-level .reveal-col { justify-content: flex-start; gap: clamp(6px, 1.4cqh, 13px); padding-top: env(safe-area-inset-top, 0px); animation: reveal-quake 0.4s linear var(--burst); }
+.rk-banner { position: relative; z-index: 2; display: flex; flex: none; flex-direction: column; align-items: center; width: min(100%, 330px); animation: rk-drop 0.55s cubic-bezier(0.25, 1.45, 0.5, 1) both; }
+@keyframes rk-drop { from { transform: translateY(-110%); } }
+.rk-rod { display: block; width: 100%; height: 13px; border-radius: 7px; background: linear-gradient(180deg, #fff1ae, #f0ae2e 50%, #8a4c08); box-shadow: 0 0 0 2px var(--ink), 0 4px 8px rgba(20, 6, 0, 0.5); }
+.rk-rod::before, .rk-rod::after { content: ''; position: absolute; top: -3px; width: 19px; height: 19px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6c8, #f0a81f 55%, #7a4206); box-shadow: 0 0 0 2px var(--ink); }
+.rk-rod::before { left: -5px; }
+.rk-rod::after { right: -5px; }
+/* crimson cloth with a gold hem, cut to a swallowtail */
+.rk-cloth { position: relative; display: flex; flex-direction: column; align-items: center; width: calc(100% - 34px); margin-top: -2px; padding: 8px 12px 25px; background: linear-gradient(90deg, rgba(0, 0, 0, 0.28), transparent 16%, rgba(255, 190, 120, 0.2) 34%, transparent 52%, rgba(255, 190, 120, 0.16) 74%, rgba(0, 0, 0, 0.3)), linear-gradient(180deg, #e0412c, #a81c1a 62%, #7c0f14); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 17px), 0 100%); }
+.rk-cloth::before { content: ''; position: absolute; inset: 0; border: solid #ffc83d; border-width: 0 5px; }
+.rk-title { font-family: var(--display); font-weight: 400; font-size: clamp(19px, 6cqw, 25px); line-height: 1.1; letter-spacing: 0.14em; color: #ffd966; text-shadow: 0 2px 0 var(--ink); text-transform: uppercase; }
+.rk-banner .reveal-name { margin: 1px 0 0; font-size: clamp(31px, 11cqw, 46px); line-height: 1.02; color: #fff6dc; text-align: center; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; text-shadow: 0 0 18px rgba(255, 214, 110, 0.9); animation: name-in 0.45s var(--spring) var(--burst) both; }
+.k-level .reveal-stage { width: min(84cqw, 36cqh, 340px); margin-top: auto; }
+/* the canvas runs the width of the screen, so the hammer has room to swing */
+.k-level .reveal-art { left: calc(50% - 50cqw); top: -10%; width: 100cqw; height: 120%; }
+.reveal-text.rk-words { position: relative; z-index: 2; flex: none; margin-top: -6px; animation: rise 0.4s var(--spring) var(--burst) both; }
+.rk-words .reveal-line { padding: 3px 18px 4px; border-radius: 14px; background: linear-gradient(180deg, #7a3d14, #4a210a); box-shadow: inset 0 1.5px 0 rgba(255, 214, 150, 0.5), 0 0 0 1.5px var(--ink), 0 0 0 3px #f2b233, 0 0 0 4.5px var(--ink); font-family: var(--display); font-size: 16px; letter-spacing: 0.04em; color: #ffe9a8; }
 .k-level .loot-list { margin: 3px 0; }
-.k-level .is-grid .loot { height: 122px; }
-.k-level .is-grid .loot-seat { height: 68px; }
-.k-level .is-grid .loot-art { width: 56px; height: 56px; }
+.k-level .is-grid .loot { height: 112px; }
+.k-level .is-grid .loot-seat { height: 60px; }
+.k-level .is-grid .loot-art { width: 50px; height: 50px; }
 .k-level .reveal-chips { position: relative; z-index: 2; flex: none; max-width: 360px; gap: 9px; }
-.k-level .reveal-chips .chip { background: linear-gradient(180deg, #62e2e7, #20979b); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4.5px var(--ink); color: var(--cream); text-shadow: 0 1px 0 var(--ink); }
-.k-level .reveal-flash { animation: reveal-flash 0.6s ease-out var(--burst) both; }
+.k-level .reveal-actions { margin-bottom: auto; }
+.k-level .reveal-flash { animation: reveal-flash 0.55s ease-out var(--burst) both; }
 
 /* short phones */
 @container shell (max-height: 660px) {
@@ -302,16 +297,15 @@
   .is-many .loot-art { width: 32px; height: 32px; }
   .is-many .loot b { font-size: 15px; }
 
-  .lv-title { font-size: clamp(34px, 12cqw, 44px); }
+  .rk-cloth { padding: 3px 10px 17px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 11px), 0 100%); }
+  .rk-title { font-size: 16px; }
+  .rk-banner .reveal-name { font-size: 29px; }
+  .rk-rod { height: 10px; }
   .k-level .reveal-col { gap: 7px; }
-  .k-level .reveal-stage { height: 21cqh; }
-  .k-level .reveal-line { display: none; }
-  #hud .lv-track { height: 38px; margin: 0 0 4px; }
-  .lv-track b { width: 28px; height: 28px; font-size: 13px; }
-  .lv-track .is-now b { width: 36px; height: 36px; font-size: 17px; }
-  .lv-track small { display: none; }
+  .k-level .reveal-stage { height: 29cqh; margin-top: auto; }
+  .rk-words .reveal-line { display: block; font-size: 13px; }
   .k-level .loot-list { margin: 0; }
-  .k-level .is-grid .loot { height: 96px; }
+  .k-level .is-grid .loot { height: 90px; }
   .k-level .is-grid .loot-seat { height: 40px; }
   .k-level .is-grid .loot-art { width: 34px; height: 34px; }
   .k-level .is-grid .loot b { font-size: 17px; }
@@ -328,12 +322,14 @@
   .reveal-shelf small { display: none; }
   .reveal-actions .btn { min-height: 46px; }
 
-  /* the level-up: badge on the left, the climb and the prizes on the right */
-  .k-level .reveal-col { grid-template-rows: repeat(6, auto); row-gap: 7px; }
-  .k-level .reveal-stage { grid-row: 1 / 7; width: min(32cqw, 56cqh, 260px); }
-  .k-level .lv-title, .k-level .lv-track, .k-level .lv-words, .k-level .loot-list, .k-level .reveal-chips { grid-column: 2; justify-self: center; }
-  .lv-title { font-size: 30px; }
-  .lv-words, .lv-track small { display: none; }
+  /* the rank-up: the forge on the left, the banner and the prizes on the right */
+  .k-level .reveal-col { grid-template-rows: repeat(5, auto); row-gap: 7px; }
+  .k-level .reveal-stage { grid-row: 1 / 6; width: min(38cqw, 74cqh, 320px); height: auto; margin: 0; }
+  .k-level .rk-banner, .k-level .rk-words, .k-level .loot-list, .k-level .reveal-chips, .k-level .reveal-actions { grid-column: 2; justify-self: center; }
+  .k-level .reveal-art { left: -15%; width: 130%; }
+  .rk-banner { width: 300px; }
+  .rk-words { display: none; }
+  .k-level .reveal-actions { margin: 0; }
   .loot { height: 56px; }
   .loot-art { width: 44px; height: 44px; }
   .loot b { font-size: 26px; }
@@ -342,7 +338,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .reveal-flash { display: none; }
-  .k-level .reveal-col, .lv-title span, .loot-face::after, .loot-seat::before, .loot.is-facedown .loot-flip { animation: none; }
+  .k-level .reveal-col, .rk-banner, .rk-words, .rk-banner .reveal-name, .loot-face::after, .loot-seat::before, .loot.is-facedown .loot-flip { animation: none; }
   .loot.is-facedown .loot-flip { transform: rotateY(180deg); }
   .reveal[data-rarity] .reveal-col,
   .reveal[data-rarity='mythic'] .reveal-ribbon > span,

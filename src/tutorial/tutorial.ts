@@ -11,8 +11,8 @@ import './tutorial.css';
 import { HAMMERS } from '../data/catalog';
 import { TRAITS } from '../data/traits';
 import {
-  buddyChipMax, buddyFullBonus, FEVER_EVERY, FEVER_EVERY_CRUSHER, FEVER_PAYOUT,
-  GOLDEN_MULT, HAMMER_LOOK_EVERY, HAMMER_MASTERY_BONUS, CRYSTAL_STAR_BONUS, MEGA_EVERY, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_FAIL_MULT, RECUT_WIN_MULT,
+  buddyFullBonus, FEVER_PAYOUT,
+  GOLDEN_MULT, HAMMER_MASTERY_BONUS, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_FAIL_MULT, RECUT_WIN_MULT,
   TUTORIAL_DONE,
 } from '../game/balance';
 import { OFFER_REVEAL_SECONDS } from '../game/engine';
@@ -39,7 +39,7 @@ const GOALS = 5;
 const PATIENCE = 22;
 
 /** Sheets and pop-ups: the tutorial steps aside while any of these is open. */
-const OVERLAYS = ['drawer', 'reveal', 'offline-modal', 'chest-modal', 'daily-modal', 'level-road', 'dig-screen', 'vault-screen', 'vault-intro']
+const OVERLAYS = ['drawer', 'reveal', 'offline-modal', 'chest-modal', 'daily-modal', 'level-road', 'dig-screen', 'vault-screen', 'vault-intro', 'vault-found']
   .map((t) => `[data-testid="${t}"]`)
   .join(',');
 
@@ -66,16 +66,17 @@ type TipId =
 const TRAIT_IDS = Object.keys(TRAITS) as RockTrait[];
 /** Tips about the rock in front of you: they cannot wait their turn. */
 const URGENT: ReadonlySet<TipId> = new Set<TipId>(['recut', 'fever', 'mega', 'golden', ...TRAIT_IDS.map((t) => `trait-${t}` as const)]);
-/** Tips that point at a control and let the game carry on. */
-const OPEN_TIPS: ReadonlySet<TipId> = new Set<TipId>([
-  'chest', 'goal', 'road', 'map', 'hammers', 'hire', 'fortune', 'shelf', 'skills', 'mastery', 'stars',
-]);
+/** What a special rock does, short enough for the chip. */
+const TRAIT_TIPS: Record<RockTrait, string> = {
+  studded: 'Hit Good or better to keep the gems.',
+  volatile: 'Perfect pays big. A miss pays less.',
+  armored: 'Two hits to open. It pays more.',
+  twin: 'Two crystals inside one rock!',
+};
 /** Quiet time after one tip before the next one about the menus. */
 const TIP_REST = 14;
 /** Cracks of plain play between a tip (or a pop-up) and the next tip that can wait. */
 const TIP_CRACKS = 6;
-/** Shell height (px) under which cards are slimmed (tutorial.css uses the same limit). */
-const SHORT = 620;
 /** Tips needed to play what is on screen right now: they never wait for the gap. */
 const ESSENTIAL: ReadonlySet<TipId> = new Set<TipId>(['recut', 'mega']);
 const POPUPS = '[data-testid="reveal"], [data-testid="chest-modal"], [data-testid="daily-modal"]';
@@ -177,9 +178,11 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   const protect = (): Box[] => {
     const s = stageNow();
     const heads = [...root.querySelectorAll('.upcard .up-head')].map(boxOf);
+    const hud = [boxOf(root.querySelector('.topbar')), ...['chest-btn', 'dig-btn', 'vault-btn'].map((t) => holeOn(t, 2))];
     // while the game holds still, CRACK is free ground
     // listed twice: covering the play area costs more than covering any control
-    return present(playArea(s), playArea(s), meterHole(s), paused ? null : holeOn('crack-btn', 0), ...heads);
+    // the header and the side buttons count twice over too: the wallet and goal are never covered
+    return present(playArea(s), playArea(s), meterHole(s), paused ? null : holeOn('crack-btn', 0), ...hud, ...hud, ...heads);
   };
   const showClear = (scene: SpotScene, dt: number): void => {
     spot.show({ ...scene, keep: [...scene.keep, ...protect()] }, dt);
@@ -265,8 +268,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     const o = root.getBoundingClientRect();
     const x = ev.clientX - o.left;
     const y = ev.clientY - o.top;
-    // Open tips do not hold the game, so carrying on playing closes them once they have been read.
-    const read = OPEN_TIPS.has(tip.id) && tip.age > 2.5;
+    // No tip holds the game, so carrying on playing closes one once it has been read.
+    const read = tip.age > 2.5;
     if (read || tip.boxes.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) closeTip();
   }, true);
   window.addEventListener('keydown', (ev) => {
@@ -421,88 +424,76 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     return test.find(([id, on]) => due(id) && !seen.includes(id) && on())?.[0] ?? null;
   };
 
+  /**
+   * A tip is a chip in the news band, one short line under its name: it covers no control, rock or
+   * meter, the game carries on behind it and a ring marks what it is about.
+   */
   const tipScene = (id: TipId, v: RenderView): SpotScene | null => {
     const stage = stageNow();
-    const crack = holeOn('crack-btn', 7);
-    const open = OPEN_TIPS.has(id);
-    const say = (title: string, text: string, extra: Partial<SpotScene>): SpotScene =>
+    const say = (title: string, text: string, holes: Box[] = []): SpotScene =>
       base(`tip-${id}`, text, {
-        title, step: null, skip: false, next: 'Got it', dim: !open,
-        // the game carries on behind an open tip, so its card stays off the play controls
-        keep: open ? present(crack, meterHole(stage)) : [],
-        ...extra,
-        // on a short phone the lit ring does the pointing: a hand would take the card's only room
-        ...(open && root.clientHeight <= SHORT ? { hand: null } : null),
+        title, step: null, skip: false, next: 'Got it', dim: false, holes,
+        band: { ...stage.news, r: 0 },
       });
     /** A tip that points at one control. */
     const point = (testid: string, title: string, text: string): SpotScene | null => {
-      const hole = holeOn(testid, 5);
-      return hole ? say(title, text, { holes: [hole], hand: tapAt(hole, 0.6, 0.6) }) : null;
+      const hole = holeOn(testid, 3);
+      return hole ? say(title, text, [hole]) : null;
     };
     switch (id) {
       case 'recut': {
         if (!v.recutOffer || (v.split && v.split.t < OFFER_REVEAL_SECONDS)) return null;
-        const sell = holeOn('recut-sell', 5);
-        const go = holeOn('recut-go', 5);
+        const sell = holeOn('recut-sell', 3);
+        const go = holeOn('recut-go', 3);
         if (!sell || !go) return null;
-        return say('Re-Cut', `Epic and Mythic only: sell now, or win the dial for ${RECUT_WIN_MULT}x coins. Miss and get ${percent(RECUT_FAIL_MULT)}%.`, { holes: [sell, go] });
+        return say('Re-Cut', `Sell, or dial for ${RECUT_WIN_MULT}x. A miss pays ${percent(RECUT_FAIL_MULT)}%.`, [go]);
       }
-      case 'fever': {
+      case 'fever':
         if (!v.feverActive) return null;
-        const every = engine.state().equippedHammer === 'fever' ? FEVER_EVERY_CRUSHER : FEVER_EVERY;
-        return say('Gold Fever!', `Every ${every} cracks: ${FEVER_PAYOUT}x coins for ${Math.round(v.feverDuration)} seconds. Tap fast!`, {
-          holes: present(crack), hand: pointCrack(crack),
-        });
-      }
+        return say('Gold Fever!', `${FEVER_PAYOUT}x coins for ${Math.round(v.feverDuration)} seconds. Tap fast!`);
       case 'mega':
         if (!v.geode.isMega) return null;
-        return say('Mega Geode', `Every ${MEGA_EVERY}th rock is huge. Land ${MEGA_HITS} hits to burst it: big coins and ${MEGA_GEMS} gems.`, { holes: present(geodeHole(stage, 1.18), crack), hand: pointCrack(crack) });
+        return say('Mega Geode', `Land ${MEGA_HITS} hits: big coins and ${MEGA_GEMS} gems.`);
       case 'golden':
         if (!v.geode.isGolden) return null;
-        return say('Golden Geode!', `A lucky find: it pays ${GOLDEN_MULT}x coins. Aim for the middle!`, { holes: present(geodeHole(stage, 1.18), crack), hand: pointCrack(crack) });
-      case 'buddy': {
-        const b = stage.chisel;
-        const level = engine.state().chiselLevel;
-        return say('Meet your buddy', `He chips the waiting rock: ${buddyChipMax(level)} chips pay +${percent(buddyFullBonus(level))}% coins. Only your hit opens it!`, {
-          holes: [circle(b.x, b.y - b.size * 0.5, Math.max(30, b.size * 0.85))],
-        });
-      }
+        return say('Golden Geode!', `Pays ${GOLDEN_MULT}x coins. Aim for the middle!`);
+      case 'buddy':
+        return say('Meet your buddy', `His chips pay up to +${percent(buddyFullBonus(engine.state().chiselLevel))}% coins.`);
       case 'chest':
         if (engine.state().chestsReady <= 0) return null;
-        return point('chest-btn', 'Chest ready!', `${engine.chest().need} cracks filled it. Tap the chest to win three prizes.`);
+        return point('chest-btn', 'Chest ready!', 'Tap the chest for three prizes.');
       case 'goal':
         if (!engine.goals().some((g) => g.done)) return null;
-        return point('goal-pill', 'Goal complete!', 'Tap Claim on the goal bar to take your prize. A new goal takes its place.');
+        return point('goal-pill', 'Goal complete!', 'Tap Claim to take your prize.');
       case 'road':
         if (engine.levelRoad().claimable.length === 0) return null;
-        return point('artisan', 'Level reward', 'A reward waits on your Level Road. Tap your level badge to claim it.');
+        return point('artisan', 'Level reward', 'Tap your level badge to claim it.');
       case 'map':
-        return point('nav-map', 'A new place!', 'You can afford the next dig site. Open the Map: its rocks pay far more.');
+        return point('nav-map', 'A new place!', 'Open the Map: richer rocks.');
       case 'hammers':
-        return point('shop-btn', 'Special hammers', `You can afford one: each changes how you play. Your own also evolves every ${HAMMER_LOOK_EVERY} Power levels.`);
+        return point('shop-btn', 'Special hammers', 'You can afford one now.');
       case 'hire':
         if (engine.state().chiselLevel > 0) return null;
-        return point('upgrade-chisel', 'Hire a buddy', `He chips waiting rocks for up to +${percent(buddyFullBonus(1))}% coins. He never opens them: that is your job.`);
+        return point('upgrade-chisel', 'Hire a buddy', `He adds up to +${percent(buddyFullBonus(1))}% coins.`);
       case 'fortune':
         if (engine.state().luckLevel > 1) return null;
-        return point('upgrade-luck', 'Fortune', 'Makes Rare, Epic and Mythic geodes turn up more often.');
+        return point('upgrade-luck', 'Fortune', 'More Rare and Epic geodes.');
       case 'shelf':
-        return point('shelf-btn', 'Crystal Shelf', 'Every find lands here. Complete a set of six for a lasting coin boost.');
+        return point('shelf-btn', 'Crystal Shelf', 'A set of six boosts your coins.');
       case 'skills':
         if (engine.skills().points <= 0) return null;
-        return point('nav-skills', 'Skill point!', 'Each artisan level gives a point. Spend it on a skill: aim, fortune or workshop.');
+        return point('nav-skills', 'Skill point!', 'Spend it on a skill.');
       case 'mastery':
-        return point('shop-btn', 'Hammer mastery', `Cracking trains your hammer. Each mastery level adds +${percent(HAMMER_MASTERY_BONUS)}% coins while you hold it.`);
+        return point('shop-btn', 'Hammer mastery', `Each level adds +${percent(HAMMER_MASTERY_BONUS)}% coins.`);
       case 'stars':
-        return point('shelf-btn', 'Crystal stars', `Find a crystal 5 and 25 times for silver and gold stars. Every star adds +${CRYSTAL_STAR_BONUS * 100}% coins.`);
+        return point('shelf-btn', 'Crystal stars', 'Repeat finds earn stars and coins.');
       case 'trait-studded':
       case 'trait-volatile':
       case 'trait-armored':
       case 'trait-twin': {
         const trait = id.slice(6) as RockTrait;
         if (v.geode.trait !== trait) return null;
-        const def = TRAITS[trait];
-        return say(`${def.name} rock`, def.tip, { holes: present(geodeHole(stage, 1.18), crack), hand: pointCrack(crack) });
+        return say(`${TRAITS[trait].name} rock`, TRAIT_TIPS[trait]);
       }
     }
   };
@@ -614,8 +605,9 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       return;
     }
 
+    const news = root.hasAttribute('data-news');
     if (!tip) {
-      const id = tipWanted(v, tipRest > 0);
+      const id = news ? null : tipWanted(v, tipRest > 0);
       if (!id) {
         hide();
         return runNudge(dt, v);
@@ -626,18 +618,17 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     }
     nudge.hide();
     idle = 0;
-    tip.age += dt;
+    if (!news) tip.age += dt;
     const scene = tipScene(tip.id, v);
-    // Fever is a rush and pointers can wait: those tips leave on their own.
-    const spent = (tip.id === 'fever' && tip.age > 4.5) || (OPEN_TIPS.has(tip.id) && tip.age > 9);
+    // every tip leaves on its own
+    const spent = tip.age > (tip.id === 'fever' ? 4.5 : tip.id === 'recut' ? 10 : 7);
     if (!scene || spent) {
       endTip();
       return hide();
     }
     tip.boxes = scene.holes;
-    // Open tips ask for a real action, so the game keeps running behind them.
-    setPause(!OPEN_TIPS.has(tip.id));
-    showClear(scene, dt);
+    setPause(false);
+    spot.show(scene, dt);
   };
 
   return {

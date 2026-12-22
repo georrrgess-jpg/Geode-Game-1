@@ -238,8 +238,9 @@
 .dg-chain[hidden] { display: none; }
 .dg-chain b { font: 400 17px/1.05 var(--display); color: #ffa04a; text-shadow: var(--outline); white-space: nowrap; }
 .dg-chain small { font-size: 9.5px; }
-.dg-relics { flex: 1; min-width: 0; display: flex; justify-content: flex-start; gap: 5px; height: 46px; padding: 1px 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; }
+.dg-relics { flex: 1; min-width: 48px; display: flex; justify-content: flex-start; gap: 5px; height: 46px; padding: 1px 2px; }
 .dg-relics > :first-child { margin-left: auto; }
+.dg-chiprelic.is-more b { font: 400 18px/1 var(--display); text-shadow: var(--outline); }
 .dg-chiprelic {
   flex: 0 0 44px;
   width: 44px;
@@ -301,6 +302,37 @@
 .dg-cell:nth-child(3n) .dg-peek { animation-delay: -0.7s; }
 .dg-cell:nth-child(3n + 1) .dg-peek { animation-delay: -1.3s; }
 @keyframes dg-glint { 0%, 60%, 100% { scale: 1; rotate: 0deg; } 70% { scale: 1.13; rotate: -5deg; } 82% { scale: 1.05; rotate: 4deg; } }
+
+/* crystals: big, in their own light, catching it now and then (in reach or not) */
+.dg-cell .dg-glow, .dg-cell .dg-spark { opacity: 0; }
+.dg-cell.has-crystal .dg-peek { inset: -5% -6% -3%; width: 112%; height: 108%; opacity: 1; }
+.dg-cell.has-crystal .dg-glow {
+  z-index: 2;
+  inset: 2%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--tint), transparent);
+  opacity: 0.62;
+}
+.dg-cell.has-crystal.is-shut .dg-dim { background: rgba(30, 12, 4, 0.42); }
+.dg-cell.has-crystal .dg-spark {
+  z-index: 4;
+  inset: auto;
+  left: 17%;
+  top: 8%;
+  width: 38%;
+  height: 38%;
+  background: #fff;
+  clip-path: polygon(50% 0, 57% 43%, 100% 50%, 57% 57%, 50% 100%, 43% 57%, 0 50%, 43% 43%);
+  animation: dg-twinkle 2.6s ease-in-out infinite;
+}
+.dg-cell.is-popping { z-index: 2; }
+.dg-cell:nth-child(3n) .dg-spark { animation-delay: -0.9s; }
+.dg-cell:nth-child(3n + 1) .dg-spark { left: 50%; top: 24%; animation-delay: -1.7s; }
+@keyframes dg-twinkle {
+  0%, 55%, 100% { opacity: 0; scale: 0.2; rotate: 0deg; }
+  72% { opacity: 1; scale: 1.1; rotate: 45deg; }
+  88% { opacity: 0; scale: 0.3; rotate: 90deg; }
+}
 #hud .dg-cell:hover.is-reach img.dg-tile { filter: brightness(1.14); }
 .dg-air { z-index: 3; opacity: 0; }
 .dg-cell.is-draught .dg-air {
@@ -670,6 +702,16 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dg-screen *, .dg-screen, .dg-screen *::after, .dg-entry * { animation: none !important; }
+  .dg-cell.has-crystal .dg-spark { opacity: 0.85; scale: 0.7; }
 }
+/* a narrow row: the chain count alone, so the relic chips keep their room */
+.dg-meters.is-tight .dg-chain small { display: none; }
+.dg-meters.is-tight { gap: 5px; }
+.dg-meters.is-tight .dg-swings { gap: 4px; padding: 0 7px 0 4px; }
+.dg-screen .dg-meters.is-tight .dg-swings img { width: 22px; height: 22px; }
+.dg-meters.is-tight .dg-swings > b { font-size: 26px; }
+.dg-meters.is-tight .dg-swings span { width: 40px; }
+.dg-meters.is-tight .dg-chain { padding: 2px 5px; }
+.dg-meters.is-tight .dg-chain b { font-size: 15px; }
 
 .layer-dig { z-index: 6; }

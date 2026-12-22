@@ -18,7 +18,7 @@ export function defaultVault(): VaultSave {
   return {
     keys: 0, owned: {}, worn: null, sinceEpic: 0, sinceLegendary: 0, sinceCelestial: 0, opens: 0, dust: 0,
     crackMeter: 0, wantedClaimed: '', keysEarned: 0, keysSpent: 0, dustEarned: 0, dustSpent: 0, seed: 0,
-    gifted: false, wantedDay: '', wantedId: '',
+    gifted: false, wantedDay: '', wantedId: '', unseen: [],
   };
 }
 
@@ -31,6 +31,15 @@ const int = (v: unknown, max: number = MAX_COUNT): number =>
 const date = (v: unknown): string => (typeof v === 'string' && DATE.test(v) ? v : '');
 
 const CRYSTAL_IDS = new Set(CRYSTALS.map((c) => c.id));
+
+function sanitizeFinds(raw: unknown, owned: Record<string, number>): OpenResult[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 10).flatMap((find: unknown) => {
+    const skin = isRecord(find) && typeof find.skinId === 'string' ? skinById(find.skinId) : undefined;
+    if (!isRecord(find) || !skin || !owned[skin.id]) return [];
+    return [{ skinId: skin.id, rarity: skin.rarity, duplicate: find.duplicate === true, dust: int(find.dust) }];
+  });
+}
 
 /** Anything at all becomes a valid vault; a save from before the vault gets an empty one. */
 export function sanitizeVault(raw: unknown): VaultSave {
@@ -69,6 +78,7 @@ export function sanitizeVault(raw: unknown): VaultSave {
     gifted: raw.gifted === true,
     wantedDay: date(raw.wantedDay),
     wantedId: typeof raw.wantedId === 'string' && CRYSTAL_IDS.has(raw.wantedId) ? raw.wantedId : '',
+    unseen: sanitizeFinds(raw.unseen, owned),
   };
 }
 
@@ -111,6 +121,7 @@ export function mergeVault(main: VaultSave, other: VaultSave): VaultSave {
     gifted: main.gifted || other.gifted,
     wantedDay: main.wantedDay,
     wantedId: main.wantedId,
+    unseen: far.unseen,
   };
 }
 
@@ -179,6 +190,8 @@ export interface VaultModel {
   open(count: number): OpenResult[] | null;
   wear(id: string | null): boolean;
   craft(id: string): boolean;
+  /** The last opening has been shown. False if there was nothing waiting. */
+  acknowledge(): boolean;
 }
 
 export function createVault(deps: VaultDeps): VaultModel {
@@ -229,6 +242,7 @@ export function createVault(deps: VaultDeps): VaultModel {
       },
       crackMeter: { have: v.crackMeter, need: CRACKS_PER_KEY },
       wanted: id ? { crystalId: id, done: !wantedOpen(), keys: KEY_REWARD.wanted } : null,
+      unseen: v.unseen,
     };
   }
 
@@ -281,7 +295,9 @@ export function createVault(deps: VaultDeps): VaultModel {
       if (!v.seed) v.seed = (Math.floor(deps.rng() * 0x1_0000_0000) >>> 0) || 1;
       v.keys -= count;
       v.keysSpent += count;
-      return Array.from({ length: count }, openOne);
+      const results = Array.from({ length: count }, openOne);
+      v.unseen = results;
+      return results;
     },
     wear(id) {
       const v = deps.data();
@@ -296,6 +312,12 @@ export function createVault(deps: VaultDeps): VaultModel {
       v.dust -= CRAFT_COST[skin.rarity];
       v.dustSpent += CRAFT_COST[skin.rarity];
       v.owned = { ...v.owned, [id]: 1 };
+      return true;
+    },
+    acknowledge() {
+      const v = deps.data();
+      if (!v.unseen.length) return false;
+      v.unseen = [];
       return true;
     },
   };

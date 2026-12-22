@@ -418,13 +418,36 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   setText(coins.node, formatNum(coins.shown));
   setText(gems.node, formatNum(gems.shown));
 
+  /** Shrink a wallet number just enough to sit whole in its well. */
+  const fit = (node: HTMLElement): void => {
+    node.style.fontSize = '';
+    const room = node.clientWidth;
+    if (room > 0 && node.scrollWidth > room) {
+      const base = parseFloat(getComputedStyle(node).fontSize);
+      node.style.fontSize = `${Math.max(11, Math.floor(((base * room) / (node.scrollWidth + 1)) * 2) / 2)}px`;
+    }
+  };
+  // measured only when the number changes shape or the well changes size, never per frame
+  const shapes = new WeakMap<HTMLElement, string>();
+  if (typeof ResizeObserver === 'function') {
+    const wells = new ResizeObserver((list) => list.forEach((e) => fit(e.target as HTMLElement)));
+    wells.observe(coins.node);
+    wells.observe(gems.node);
+  }
+  void document.fonts?.ready.then(() => { fit(coins.node); fit(gems.node); });
+
   function roll(c: Counter, target: number, dt: number): void {
     if (c.shown !== target) {
       c.shown += (target - c.shown) * Math.min(1, dt * 11);
       if (Math.abs(target - c.shown) < 1) c.shown = target;
     }
     const text = formatNum(Math.round(c.shown));
-    if (setText(c.node, text)) setClass(c.node, 'is-long', text.length >= 5 && c.node.clientWidth < 62);
+    if (!setText(c.node, text)) return;
+    const shape = text.replace(/\d/g, '0');
+    if (shapes.get(c.node) !== shape) {
+      shapes.set(c.node, shape);
+      fit(c.node);
+    }
   }
 
   const cache = {

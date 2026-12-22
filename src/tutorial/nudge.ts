@@ -43,14 +43,15 @@ export function createNudge(root: HTMLElement): Nudge {
       ring.style.height = `${target.h + 8}px`;
       ring.style.borderRadius = `${target.r + 4}px`;
       word.textContent = label;
+      // a badge up in the header has the wallet beside it: the ring says it without a word
+      word.hidden = !under && target.y < 20;
+      if (word.hidden) return;
       const half = word.offsetWidth / 2;
       const x = Math.min(W - half - 6, Math.max(half + 6, target.x + target.w / 2));
-      // worn like a badge on the control's edge, so it covers as little as it can
-      let y = !under && target.y > 90 ? target.y - 20 : target.y + target.h - 6;
+      // worn like a badge on the control's edge: low enough to stay off the meter above the dock
+      let y = !under && target.y > 90 ? target.y - 12 : target.y + target.h - 2;
       const covers = clear && x - half < clear.x + clear.w && x + half > clear.x &&
         y < clear.y + clear.h && y + word.offsetHeight > clear.y;
-      // a header badge keeps its word inside the header row, so the goal bar under it stays readable
-      if (target.y < 20 && !under) y = target.y + target.h - word.offsetHeight + 4;
       // fully clear of both: the bob only ever lifts it further away
       if (covers) y = target.y - word.offsetHeight - 6;
       word.style.left = `${x}px`;

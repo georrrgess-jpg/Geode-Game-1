@@ -179,21 +179,38 @@ export class BuddyChips {
     const shown = this.vfx?.headline.text ? 0 : clamp((clock - this.headlineAt) / 0.2, 0, 1);
     if (shown <= 0) return;
     const percent = Math.round(each * chips * 100);
-    const text = `+${percent}% bonus`;
     const age = clock - this.popAt;
     const pop = age >= 0 && age < 0.3 ? 1 + 0.22 * (easeOutBack(age / 0.3) - age / 0.3) : 1;
     const { x, r } = stage.geode;
     const home = stage.buddies[0]!;
     ctx.save();
     ctx.font = displayFont(13);
-    // on a narrow, short screen that spot belongs to the side buttons: the Buddy card has the count
-    if (stage.w < 500 && home.y - home.size - 33 < stage.y + SIDE_COLUMN) return void ctx.restore();
+    // The tag never touches the rock: it takes the first spot that is wide enough beside it, under
+    // the buddy (where the rock curves away) or over its head, and says less where room is short.
     const pips = max > 0 && max <= 8;
-    const w = Math.max(ctx.measureText(text).width + 14, pips ? max * 8 + 12 : 0);
-    const h = pips ? 30 : 21;
-    // over the buddy's head, never onto the rock
-    const cx = Math.max(w / 2 + 5, Math.min(home.x, x - r * 0.92 - w / 2 - 4));
-    const cy = home.y - home.size - h / 2 - 3;
+    const size = (words: string, gap: number): number => Math.max(ctx.measureText(words).width + 12, gap ? max * gap + 8 : 0);
+    const full = `+${percent}% bonus`;
+    const short = `+${percent}%`;
+    const tall = pips ? 30 : 21;
+    const overEdge = x - r * 1.22 - 6;
+    const underEdge = x - r * 1.02 - 6;
+    /** A spot under or over the buddy; `gap` is the pip spacing, 0 for none. */
+    const at = (words: string, gap: number, below: boolean) => {
+      const h = gap ? tall : 20;
+      const cy = below ? home.y + h / 2 + 3 : home.y - home.size - h / 2 - 3;
+      // above the buddy, a narrow short screen gives the space to the side buttons
+      const free = below ? cy + h / 2 <= stage.bar.y - 5 : !(stage.w < 500 && cy - h / 2 < stage.y + SIDE_COLUMN);
+      return { words, gap, h, cy, free, edge: below ? underEdge : overEdge };
+    };
+    const spot = [
+      at(full, pips ? 8 : 0, false), at(full, pips ? 8 : 0, true), at(short, pips ? 6.5 : 0, true),
+      at(short, 0, true), at(short, pips ? 6.5 : 0, false),
+    ].find((s) => s.free && size(s.words, s.gap) + 8 <= s.edge);
+    // no room at all: the Buddy card has the count
+    if (!spot) return void ctx.restore();
+    const { words: text, h, cy } = spot;
+    const w = size(text, spot.gap);
+    const cx = Math.max(w / 2 + 5, Math.min(home.x, spot.edge - w / 2));
     ctx.globalAlpha *= shown;
     ctx.translate(cx, cy);
     ctx.scale(pop, pop);
@@ -222,15 +239,15 @@ export class BuddyChips {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    const ty = pips ? -h / 2 + 11.5 : 1;
+    const ty = spot.gap ? -h / 2 + 11.5 : 1;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.strokeText(text, 0, ty);
     ctx.fillStyle = '#FFF27A';
     ctx.fillText(text, 0, ty);
-    if (pips) {
+    if (spot.gap) {
       for (let i = 0; i < max; i++) {
-        const px = (i - (max - 1) / 2) * 8;
+        const px = (i - (max - 1) / 2) * spot.gap;
         const py = h / 2 - 7;
         ctx.beginPath();
         ctx.moveTo(px, py - 3.6);

@@ -330,8 +330,8 @@ function aura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
     orb(ctx, x, y, r * (1.62 + pulse * 0.1), TONES.EPIC.glow, (0.6 + pulse * 0.2) * a);
     orb(ctx, x, y + r * 0.75, r * 1.25, TONES.EPIC.glow, 0.5 * a, r * 0.32);
   } else if (l.rarity === 'MYTHIC') {
-    beams(ctx, x, y, r * 1.85, 12, time * 0.26, ['#FFC52E', '#FFC52E', '#FFFBE0'], (0.65 + pulse * 0.15) * a);
-    beams(ctx, x, y, r * 1.55, 5, -time * 0.4, PRISM.map((p) => p[0]), 0.45 * a);
+    beams(ctx, x, y, r * 1.55, 12, time * 0.26, ['#FFC52E', '#FFC52E', '#FFFBE0'], (0.65 + pulse * 0.15) * a);
+    beams(ctx, x, y, r * 1.25, 5, -time * 0.4, PRISM.map((p) => p[0]), 0.45 * a);
     orb(ctx, x, y, r * (1.48 + pulse * 0.1), TONES.MYTHIC.glow, (0.72 + pulse * 0.18) * a);
     orb(ctx, x, y + r * 0.78, r * 1.3, [255, 220, 110], 0.6 * a, r * 0.34);
   }
@@ -597,14 +597,16 @@ function splitBack(ctx: Ctx, o: GeodeDrawOptions): void {
   const strength = s.a * (s.miss ? 0.45 : 1);
   const cy = y - r * 0.08;
   const colour = splitTone(o);
-  orb(ctx, x, cy, r * spec.size * (s.jackpot ? 1.1 : 1), colour, (spec.glow + (s.jackpot ? 0.12 : 0)) * strength);
+  // (in play the room behind is already this colour, so the halo stays small: large blends are the cost)
+  orb(ctx, x, cy, r * (s.t > 20 ? spec.size : rank ? 0.95 : 1.15) * (s.jackpot ? 1.1 : 1), colour, (spec.glow + (s.jackpot ? 0.12 : 0)) * strength);
   if (s.miss) return;
   if (spec.pillar) {
     const flare = 1 + clamp(1 - s.t / 0.5) * 0.7;
-    orb(ctx, x, y - r * 0.5, r * 0.5 * flare, colour, spec.pillar * strength, r * 1.7);
+    if (s.t > 20) orb(ctx, x, y - r * 0.5, r * 0.5 * flare, colour, spec.pillar * strength, r * 1.7);
     orb(ctx, x, y - r * 0.5, r * 0.18 * flare, [255, 255, 255], spec.pillar * 0.7 * strength, r * 1.4);
   }
-  if (spec.rays) {
+  // (a still portrait keeps its fan of rays; in play the whole room carries them: see fxRarity)
+  if (spec.rays && s.t > 20) {
     const hex = `#${mixRgb(colour, [255, 255, 255], 0.3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
     beams(ctx, x, cy, r * 1.9 * lerp(0.6, 1, s.a), spec.rays, time * 0.24,
       mythic ? ['#FFD454', PRISM[0]![0], '#FFD454', PRISM[1]![0], '#FFD454', PRISM[3]![0]] : [hex], (rank === 1 ? 0.5 : 0.75) * strength);
@@ -647,8 +649,8 @@ function splitCore(ctx: Ctx, o: GeodeDrawOptions): void {
   const dim = s.miss ? 0.45 : 1;
   // Light welling up out of the break.
   const column = clamp(1 - s.t / 0.6);
-  orb(ctx, x, y, r * 0.6, lit, (0.45 + column * 0.5) * dim, r * 1.35);
-  orb(ctx, x, y + r * 0.12, r * 0.85, mixRgb(rgb(o.crystal.color), [255, 255, 255], 0.2), 0.45 * s.a * dim);
+  orb(ctx, x, y, r * 0.45, lit, (0.45 + column * 0.5) * dim, r * 1.05);
+  orb(ctx, x, y + r * 0.12, r * 0.62, mixRgb(rgb(o.crystal.color), [255, 255, 255], 0.2), 0.45 * s.a * dim);
   // The cluster thrusts up out of the heart of the stone.
   const k = clamp((s.t - 0.04) / 0.42);
   if (k > 0 && !s.miss) {

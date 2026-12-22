@@ -2,9 +2,10 @@
  * The floor: thirty blocks as real buttons, each a few stacked pictures that change only when the block
  * does, and the boss creature laid over the middle of them.
  */
+import { spriteUrl } from '../render/sprites';
 import { animate, el, reducedMotion } from '../ui/dom';
 import { BOSS_CELLS, CELLS, COLS, ROWS, colOf, rowOf } from './data';
-import { BOSS_ART, digUrl, type Mood } from './uiArt';
+import { BOSS_ART, digUrl, VEIN_COLORS, VEIN_CRYSTALS, type Mood } from './uiArt';
 import type { BossView, CellView, DigView } from './types';
 
 export interface Board {
@@ -28,7 +29,8 @@ export interface Board {
 }
 
 const src = (img: HTMLImageElement, name: string): void => {
-  const url = name ? digUrl(name) : '';
+  // the veins show the workshop's own crystals; everything else is the dig's art
+  const url = !name ? '' : name.startsWith('crystal/') ? spriteUrl(name) ?? '' : digUrl(name);
   if (img.dataset.name === name) return;
   img.dataset.name = name;
   if (url) img.src = url;
@@ -45,7 +47,7 @@ const NAMES: Record<string, string> = {
 };
 const KINDS = ['Soil', 'Stone', 'Hard rock'];
 
-export function createBoard(onTap: (cell: number) => void): Board {
+export function createBoard(onTap: (cell: number) => void, onGleam: (cell: number, color: string) => void): Board {
   const node = el('div', 'dg-board', '', 'dig-board');
   node.setAttribute('role', 'group');
   node.setAttribute('aria-label', 'The floor');
@@ -57,6 +59,9 @@ export function createBoard(onTap: (cell: number) => void): Board {
     peek: HTMLImageElement;
     sig: string;
     held: number;
+    /** The floor last painted, and whether a crystal here was within reach. */
+    floor: number;
+    lit: boolean;
   }
   const img = (cls: string): HTMLImageElement => {
     const i = el('img', cls);
@@ -73,7 +78,7 @@ export function createBoard(onTap: (cell: number) => void): Board {
     const tile = img('dg-tile');
     const crack = img('dg-crack');
     const peek = img('dg-peek');
-    btn.append(tile, crack, peek, el('i', 'dg-air'), el('i', 'dg-dim'), el('i', 'dg-lit'));
+    btn.append(tile, crack, el('i', 'dg-glow'), peek, el('i', 'dg-spark'), el('i', 'dg-air'), el('i', 'dg-dim'), el('i', 'dg-lit'));
     btn.addEventListener('pointerdown', (ev) => {
       if (ev.button > 0) return;
       ev.preventDefault();
@@ -86,7 +91,7 @@ export function createBoard(onTap: (cell: number) => void): Board {
       if (ev.detail === 0) onTap(i);
     });
     node.appendChild(btn);
-    return { btn, tile, crack, peek, sig: '', held: 0 };
+    return { btn, tile, crack, peek, sig: '', held: 0, floor: -1, lit: false };
   });
 
   const boss = el('div', 'dg-boss', '<i class="dg-boss-glow"></i>', 'dig-boss-art');
@@ -145,7 +150,8 @@ export function createBoard(onTap: (cell: number) => void): Board {
     const solid = !c.open && !under;
     src(p.tile, c.open && c.show === 'stairs' ? 'stairs' : solid ? `tile-${mood.key}-${c.kind}-${variant}` : `tile-pit-${mood.key}`);
     src(p.crack, solid && c.hp < c.max ? `crack-${c.hp === 1 ? 2 : 1}` : '');
-    const peek = !solid || !c.show ? '' : c.show === 'crystal' ? `peek-crystal-${c.tint}` : PEEKS[c.show] ?? '';
+    const gem = solid && c.show === 'crystal';
+    const peek = !solid || !c.show ? '' : gem ? `crystal/${VEIN_CRYSTALS[c.tint]}` : PEEKS[c.show] ?? '';
     src(p.peek, peek);
     const cl = p.btn.classList;
     cl.toggle('is-open', c.open);
@@ -156,11 +162,31 @@ export function createBoard(onTap: (cell: number) => void): Board {
     cl.toggle('is-stairs', c.open && c.show === 'stairs');
     cl.toggle('is-under', under);
     cl.toggle('has-find', !!peek);
+    cl.toggle('has-crystal', gem);
+    if (gem) p.btn.style.setProperty('--tint', VEIN_COLORS[c.tint]!);
+    // a crystal that has just come within reach jumps out of the rock
+    const lit = gem && c.reach;
+    if (lit && !p.lit && p.floor === floor) {
+      popCrystal(p.btn, p.peek);
+      onGleam(i, VEIN_COLORS[c.tint]!);
+    }
+    p.lit = lit;
+    p.floor = floor;
     p.btn.dataset.find = c.show ?? '';
     p.btn.dataset.reach = c.reach ? '1' : '';
     const what = under ? 'The boss' : c.open ? (c.show === 'stairs' ? 'The stairs down: tap to go deeper' : `Dug out${c.draught ? ', cold air' : ''}`)
       : `${KINDS[c.kind]}, ${c.hp} ${c.hp === 1 ? 'hit' : 'hits'} left${c.show ? `, showing ${NAMES[c.show]}` : ''}${c.reach ? '' : ', out of reach'}`;
     p.btn.setAttribute('aria-label', `Row ${rowOf(i) + 1}, block ${colOf(i) + 1}: ${what}`);
+  }
+
+  function popCrystal(btn: HTMLElement, peek: HTMLElement): void {
+    const run = animate(peek, [
+      { transform: 'scale(0.55)' }, { transform: 'scale(1.5)', offset: 0.45 }, { transform: 'scale(0.9)', offset: 0.75 },
+      { transform: 'scale(1)' },
+    ], { duration: 480, easing: 'ease-out' });
+    if (!run) return;
+    btn.classList.add('is-popping');
+    run.onfinish = run.oncancel = () => btn.classList.remove('is-popping');
   }
 
   function paintBoss(b: BossView | null, v: DigView): void {

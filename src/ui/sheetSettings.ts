@@ -9,7 +9,7 @@ import {
   buddyIcon, chestIcon, coinIcon, crystalsIcon, flameIcon, gearIcon, geodeIcon, goalsIcon, hammerIcon, hapticIcon,
   masteryStarIcon, noteIcon, replayIcon, skillsIcon, soundOffIcon, soundOnIcon, traitIcon, trophyIcon, xpIcon,
 } from './icons';
-import { divider, medal, panel, stat } from './kit';
+import { medal } from './kit';
 import './goals.css';
 
 const RESET_ARM_MS = 3000;
@@ -17,11 +17,12 @@ const RESET_ARM_MS = 3000;
 export const settingsSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
   let armedUntil = 0;
+  let topic = 0;
 
   const toggle = (testid: string, label: string, icon: string, on: boolean, flip: () => void): HTMLButtonElement => {
     const b = button(
-      `st-key${on ? ' is-on' : ''}`,
-      `${icon}<span>${label}</span><em>${on ? 'On' : 'Off'}</em>`,
+      `st-switch${on ? ' is-on' : ''}`,
+      `<i class="st-ico">${icon}</i><span>${label}</span><em><b></b>${on ? 'On' : 'Off'}</em>`,
       testid,
       () => {
         flip();
@@ -33,6 +34,10 @@ export const settingsSheet: SheetFactory = (ctx) => {
     b.setAttribute('aria-checked', String(on));
     return b;
   };
+
+  /** A titled wooden board that holds one group of things. */
+  const group = (cls: string, title: string): HTMLElement =>
+    el('section', `st-group ${cls}`, `<h4>${title}</h4>`);
 
   const slider = (key: 'musicVol' | 'sfxVol', label: string, icon: string): HTMLElement => {
     const value = Math.round((engine.state()[key] ?? 1) * 100);
@@ -63,85 +68,87 @@ export const settingsSheet: SheetFactory = (ctx) => {
     icon: gearIcon(),
     signature() {
       const s = engine.state();
-      return [s.muted, s.music, s.haptics, s.totalCracks, s.lifetimeCoins, performance.now() < armedUntil, savingToAccount()].join('|');
+      return [s.muted, s.music, s.haptics, s.totalCracks, s.lifetimeCoins, performance.now() < armedUntil, savingToAccount(), topic].join('|');
     },
     render(root) {
       const s = engine.state();
 
       // ---- sound and feel ----
-      const deck = panel('kit-framed st-deck');
-      const bars = el('div', `st-eq${s.muted || !s.music ? ' is-still' : ''}`, '<i></i>'.repeat(21));
+      const sounds = group('is-sound', 'Sound and feel');
+      const bars = el('div', `st-eq${s.muted || !s.music ? ' is-still' : ''}`, '<i></i>'.repeat(9));
       bars.setAttribute('aria-hidden', 'true');
-      deck.append(
-        bars,
-        slider('musicVol', 'Music volume', noteIcon()),
-        slider('sfxVol', 'Effects volume', soundOnIcon()),
-      );
-      const keys = el('div', 'st-keys');
-      keys.append(
+      sounds.querySelector('h4')!.appendChild(bars);
+      const list = el('div', 'st-rows');
+      list.append(
         toggle('mute-toggle', 'All sound', s.muted ? soundOffIcon() : soundOnIcon(), !s.muted, () =>
           engine.setOption('muted', !engine.state().muted)),
         toggle('music-toggle', 'Soundtrack', noteIcon(), s.music, () => engine.setOption('music', !engine.state().music)),
       );
       if (typeof navigator.vibrate === 'function') {
-        keys.appendChild(
+        list.appendChild(
           toggle('haptics-toggle', 'Vibration', hapticIcon(), s.haptics, () => engine.setOption('haptics', !engine.state().haptics)),
         );
       }
-      keys.style.setProperty('--cols', String(keys.childElementCount));
-      deck.appendChild(keys);
-      root.appendChild(deck);
+      list.append(slider('musicVol', 'Music volume', noteIcon()), slider('sfxVol', 'Effects volume', soundOnIcon()));
+      sounds.appendChild(list);
 
-      // ---- record ----
-      const found = Object.values(s.discovered).filter((n) => n > 0).length;
-      root.appendChild(divider('Your record'));
-      const stats = el('div', 'kit-stats st-record');
-      stats.append(
-        stat(geodeIcon(), 'Geodes cracked', formatNum(s.totalCracks)),
-        stat(coinIcon(), 'Coins earned', formatNum(s.lifetimeCoins)),
-        stat(crystalsIcon(), 'Crystals found', `${found} / ${CRYSTALS.length}`),
-        stat(trophyIcon(), 'Coin bonus', `×${engine.coinMultiplier().toFixed(2)}`),
-        stat(xpIcon(), 'Artisan level', String(s.artisanLevel)),
-        stat(masteryStarIcon(), 'Mastery Stars', formatNum(s.masteryStars ?? 0)),
-      );
-      root.appendChild(stats);
-
-      // ---- guide ----
+      // ---- field guide: pick a subject, read about it ----
       const how: Array<[icon: string, title: string, text: string]> = [
-        [goalsIcon(), 'Aim', 'Tap CRACK when the marker is in the green. The gold centre pays most.'],
+        [goalsIcon(), 'Aim', 'Tap CRACK while the marker is near the middle. Amber is Good, the green window is Perfect and the gold bar inside it is the Jackpot.'],
         [flameIcon(), 'Streaks', 'Perfect hits in a row multiply your coins.'],
         [hammerIcon(), 'Upgrades', 'Spend coins on Power, Fortune and Buddy. Hold a price to buy many.'],
         [buddyIcon(), 'Buddies', 'They chip the waiting rock for bonus pay. Only your hit opens it.'],
         [crystalsIcon(), 'Crystals', 'The shell shows the rarity before you strike. Collect all six of a place.'],
-        [traitIcon('studded'), 'Special rocks', 'Gem-studded, volatile, armored and twin rocks pay in their own way.'],
+        [traitIcon('studded'), 'Odd rocks', 'Gem-studded, volatile, armored and twin rocks pay in their own way.'],
         [chestIcon(), 'Chests', `Every ${engine.chest().need} cracks fills a chest. Every ${FEVER_EVERY} starts Gold Fever.`],
         [skillsIcon(), 'Levels', 'Levels pay on the Level Road, and the first ones each give a skill point.'],
       ];
-      root.appendChild(divider('How to play'));
-      root.appendChild(el('ul', 'st-guide', how
-        .map(([icon, title, text]) => `<li><span class="kit-medal is-sm">${icon}</span><b>${title}</b><small>${text}</small></li>`)
-        .join('')));
-      root.appendChild(
-        button('btn btn-violet btn-big replay-btn', `${replayIcon()}<span>Replay tutorial</span>`, 'replay-tutorial', () => {
+      const guide = group('is-guide', 'How to play');
+      const tiles = el('div', 'st-topics');
+      how.forEach(([icon, title], i) => {
+        const tile = button(`st-topic${i === topic ? ' is-on' : ''}`, `${icon}<span>${title}</span>`, `help-${i}`, () => {
+          topic = i;
+          sound.ui('tick');
+          ctx.refresh();
+        });
+        tile.setAttribute('aria-pressed', String(i === topic));
+        tiles.appendChild(tile);
+      });
+      const [icon, title, text] = how[topic]!;
+      guide.append(tiles, el('div', 'st-answer', `<i>${icon}</i><p><b>${title}</b>${text}</p>`));
+
+      // ---- record ----
+      const found = Object.values(s.discovered).filter((n) => n > 0).length;
+      const record = group('is-record', 'Your record');
+      const ledger = el('dl', 'st-ledger');
+      const entry = (ico: string, name: string, value: string): string =>
+        `<div>${ico}<dd>${value}</dd><dt>${name}</dt></div>`;
+      ledger.innerHTML =
+        entry(geodeIcon(), 'Geodes', formatNum(s.totalCracks)) +
+        entry(coinIcon(), 'Coins earned', formatNum(s.lifetimeCoins)) +
+        entry(crystalsIcon(), 'Crystals', `${found}/${CRYSTALS.length}`) +
+        entry(trophyIcon(), 'Coin bonus', `×${engine.coinMultiplier().toFixed(2)}`) +
+        entry(xpIcon(), 'Level', String(s.artisanLevel)) +
+        entry(masteryStarIcon(), 'Stars', formatNum(s.masteryStars ?? 0));
+      record.appendChild(ledger);
+
+      // ---- your save ----
+      const save = group('is-save', 'Your save');
+      save.appendChild(el('p', 'st-where', savingToAccount()
+        ? 'Progress is saved to your account.'
+        : 'Progress is saved in this browser only.', 'save-status'));
+      save.appendChild(
+        button('btn btn-plate replay-btn', `${replayIcon()}<span>Replay tutorial</span>`, 'replay-tutorial', () => {
           sound.ui('tap');
           ctx.close();
           engine.setTutorial(0);
         }),
       );
-
-      // ---- where progress is kept ----
-      const where = el('p', '', savingToAccount()
-        ? 'Progress is saved to your account.'
-        : 'Progress is saved in this browser only.', 'save-status');
-      where.style.cssText = 'margin:0;text-align:center;font-size:13px';
-      root.appendChild(where);
-
-      // ---- start over ----
       const armed = performance.now() < armedUntil;
-      const danger = el('div', 'st-danger', '<h4>Start over</h4><p>Erases every coin, crystal and level.</p>');
+      const danger = el('div', 'st-danger', '<p><b>Start over</b>Erases every coin, crystal and level.</p>');
       const reset = button(
         `btn btn-red reset-btn${armed ? ' is-armed' : ''}`,
-        armed ? 'Tap again to erase everything' : 'Reset save',
+        armed ? 'Tap again to erase' : 'Reset save',
         'reset-btn',
         () => {
           if (performance.now() < armedUntil) {
@@ -158,7 +165,11 @@ export const settingsSheet: SheetFactory = (ctx) => {
         },
       );
       danger.appendChild(reset);
-      root.appendChild(danger);
+      save.appendChild(danger);
+
+      const layout = el('div', 'st-layout');
+      layout.append(sounds, guide, record, save);
+      root.appendChild(layout);
     },
   };
 };

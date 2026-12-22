@@ -7,7 +7,8 @@ import { spriteUrl } from '../render/sprites';
 import { animate, button, el, pop, shake, type UiContext } from '../ui/dom';
 import { skinById, SKINS } from './catalog';
 import { art, cardNode, dustImg, img, keyImg, paintSkin, rarityClass, skinPic } from './uiArt';
-import { playOpening, type Opening } from './uiOpening';
+import { foundCard } from './uiEntry';
+import { playOpening, type After, type Opening } from './uiOpening';
 import {
   CRACKS_PER_KEY, CRAFT_COST, KEY_REWARD, PITY, SKIN_RARITIES, SKIN_RARITY,
   type OpenResult, type SkinRarity, type VaultView,
@@ -16,7 +17,7 @@ import './vault.css';
 
 export interface VaultScreen {
   readonly open: boolean;
-  /** An opening is on screen. */
+  /** An opening or a forging is on screen. */
   readonly busy: boolean;
   show(): void;
   hide(): void;
@@ -47,6 +48,53 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
   let selected = '';
   let dispose: (() => void) | null = null;
   let paint: () => void = () => undefined;
+  /** A card over the showroom: the craft question, or finds not yet seen. Escape answers it. */
+  let ask: { node: HTMLElement; close(): void } | null = null;
+
+  function closeAsk(): void {
+    const card = ask;
+    ask = null;
+    card?.node.remove();
+  }
+
+  /** Dust is precious: say what it buys and what is left, and only then spend it. */
+  function confirmCraft(id: string): void {
+    const skin = skinById(id);
+    const v = engine.vault.view();
+    if (!screen || !skin || ask) return;
+    const cost = CRAFT_COST[skin.rarity];
+    const card = el('div', 'vi', '', 'vault-craft-ask');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-label', `Craft ${skin.name}?`);
+    const panel = el('div', 'vi-card');
+    const face = cardNode(el('div', 'vi-craft-card'), skin, false, true);
+    const no = (): void => {
+      sound.ui('close');
+      closeAsk();
+    };
+    const buttons = el('div', 'vi-buttons');
+    buttons.append(
+      button('vi-later', 'Not now', 'vault-craft-cancel', no),
+      button('vi-go', `${dustImg()}<span>Craft it</span>`, 'vault-craft-confirm', () => {
+        closeAsk();
+        void forge(skin.id);
+      }),
+    );
+    panel.append(
+      face,
+      el('h2', '', `Craft ${skin.name}?`),
+      el('p', `vi-rar ${rarityClass(skin.rarity)}`, SKIN_RARITY[skin.rarity].label),
+      el('p', '', `It costs <b>${cost.toLocaleString('en-US')} dust</b>. You will have <b>${(v.dust - cost).toLocaleString('en-US')}</b> left.`),
+      buttons,
+    );
+    card.appendChild(panel);
+    screen.appendChild(card);
+    ask = { node: card, close: no };
+    sound.ui('tap');
+    animate(panel, [{ transform: 'scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+    card.querySelector<HTMLElement>('.vi-later')?.focus({ preventScroll: true });
+  }
 
   /** What to put on the pedestal when the vault is opened. */
   function favourite(v: VaultView): string {
@@ -176,10 +224,8 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
         } else {
           const can = v.dust >= cost;
           const craft = button(`vs-btn is-craft${can ? '' : ' is-off'}`, `${dustImg()}<span>${can ? 'Craft for' : 'Craft:'} ${cost.toLocaleString('en-US')}</span>`, 'vault-craft', () => {
-            if (engine.vault.craft(skin.id)) {
-              sound.ui('forge');
-              paint();
-              pop(stand, 1.25, 500);
+            if (engine.vault.view().dust >= cost) {
+              confirmCraft(skin.id);
               return;
             }
             sound.ui('denied');
@@ -257,32 +303,48 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     return node;
   }
 
+  /** Put a show on over the showroom and wait for the player's choice; null if the vault was shut. */
+  async function stageShow(results: OpenResult[], extra: { first: boolean; forge?: boolean; seen?(): void }): Promise<After | null> {
+    const host = screen!;
+    const own = playOpening(host, ui, results, {
+      ...extra,
+      keys: () => engine.vault.view().keys,
+      worn: () => engine.vault.view().worn,
+    });
+    opening = own;
+    window.setTimeout(() => {
+      if (opening === own) host.classList.add('is-opening');
+    }, 220);
+    const after = await own.done;
+    if (opening !== own) return null;
+    opening = null;
+    host.classList.remove('is-opening');
+    own.close();
+    if (after.kind === 'wear' && engine.vault.wear(after.id)) sound.ui('claim');
+    return after;
+  }
+
   /** Decide and save the result, then put on the show. */
   async function run(count: 1 | 10): Promise<void> {
     if (!screen || opening) return;
     const first = engine.vault.view().opens === 0;
     const results: OpenResult[] | null = engine.vault.open(count);
     if (!results) return;
-    const own = playOpening(screen, ui, results, {
-      first,
-      keys: () => engine.vault.view().keys,
-      worn: () => engine.vault.view().worn,
-    });
-    opening = own;
-    const host = screen;
-    window.setTimeout(() => {
-      if (opening === own) host.classList.add('is-opening');
-    }, 220);
-    const after = await own.done;
-    if (opening !== own) return;
-    const best = results.reduce((a, b) => (tierOf(b.rarity) > tierOf(a.rarity) ? b : a));
-    selected = best.skinId;
-    opening = null;
-    host.classList.remove('is-opening');
-    own.close();
-    if (after.kind === 'wear' && engine.vault.wear(after.id)) sound.ui('claim');
+    const after = await stageShow(results, { first, seen: () => engine.vault.acknowledge() });
+    if (!after) return;
+    selected = results.reduce((a, b) => (tierOf(b.rarity) > tierOf(a.rarity) ? b : a)).skinId;
     paint();
     if (after.kind === 'again') await run(after.count);
+  }
+
+  /** Craft (saved at once), then forge it in front of the player. */
+  async function forge(id: string): Promise<void> {
+    const skin = skinById(id);
+    if (!screen || opening || !skin || !engine.vault.craft(id)) return;
+    selected = id;
+    sound.ui('forge');
+    const after = await stageShow([{ skinId: id, rarity: skin.rarity, duplicate: false, dust: 0 }], { first: false, forge: true });
+    if (after) paint();
   }
 
   const api: VaultScreen = {
@@ -302,12 +364,24 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       sound.ui('open');
       animate(screen, [{ opacity: 0, transform: 'translateY(30px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' });
       screen.querySelector<HTMLElement>('.vs-close')?.focus({ preventScroll: true });
+      const unseen = engine.vault.view().unseen;
+      if (unseen.length) {
+        const ok = (): void => {
+          engine.vault.acknowledge();
+          closeAsk();
+        };
+        const card = foundCard(unseen, { ok });
+        screen.appendChild(card);
+        ask = { node: card, close: ok };
+        card.querySelector<HTMLElement>('.vi-go')?.focus({ preventScroll: true });
+      }
     },
     hide() {
       const node = screen;
       if (!node) return;
       opening?.close();
       opening = null;
+      closeAsk();
       dispose?.();
       dispose = null;
       screen = null;
@@ -320,6 +394,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     },
     escape() {
       if (opening) opening.escape();
+      else if (ask) ask.close();
       else api.hide();
     },
     refresh() {

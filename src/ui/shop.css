@@ -1,37 +1,34 @@
 /* The Hammer Forge: stage, strengths, mastery, armoury. */
 .sheet-body.fg-body { color: var(--cream); }
 
-/* ====================================================================== the stage */
-.fg-showcase { --accent: #ffd23f; flex: none; position: relative; z-index: 2; display: flex; flex-direction: column; border-bottom: 2px solid var(--ink); box-shadow: 0 2px 0 var(--kit-gold), 0 3.5px 0 var(--ink), 0 10px 18px rgba(1, 12, 14, 0.55); }
-.fg-stage { position: relative; overflow: hidden; background:
-    radial-gradient(75% 85% at 50% 72%, color-mix(in srgb, var(--accent) 70%, #113f40), transparent 78%),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 34px),
-    linear-gradient(180deg, #06252a, #145052 70%, #0a3738);
-}
-/* velvet curtains on either side */
-.fg-stage::before, .fg-stage::after { content: ''; position: absolute; top: 0; bottom: 0; width: 13%; z-index: 1; pointer-events: none;
-  background: repeating-linear-gradient(90deg, #0b4a4c 0 5px, #1c7679 9px, #073f41 15px);
-  border-radius: 0 0 100% 0 / 0 0 34% 0; box-shadow: 4px 0 12px rgba(0, 0, 0, 0.55), inset -3px 0 0 var(--kit-gold);
-}
-.fg-stage::before { left: 0; }
-.fg-stage::after { right: 0; transform: scaleX(-1); }
-.fg-art { display: block; width: 100%; height: clamp(150px, 34cqh, 320px); touch-action: pan-y; }
-.fg-stage { touch-action: pan-y; }
-.fg-room { position: absolute; left: 0; top: 0; width: 100%; height: clamp(150px, 34cqh, 320px); }
+/* ====================================================================== the stage: an alcove in the smithy wall */
+.fg-showcase { --accent: #ffd23f; flex: none; position: relative; z-index: 2; display: flex; flex-direction: column; border-bottom: 2px solid var(--wood-ink); box-shadow: 0 2px 0 var(--brass), 0 3.5px 0 var(--wood-ink), 0 10px 18px rgba(1, 12, 14, 0.55); }
+.fg-stage { position: relative; overflow: hidden; touch-action: pan-y; background: #241008; }
+.fg-art { display: block; width: 100%; height: clamp(170px, 36cqh, 330px); touch-action: pan-y; }
+.fg-room { position: absolute; left: 0; top: 0; width: 100%; height: clamp(170px, 36cqh, 330px); }
 .fg-art { position: relative; }
 /* a veil, not a filter: a filter would be worked out again on every frame of the stage */
 .fg-showcase.is-locked .fg-stage > canvas + canvas { opacity: 0.9; }
-.fg-banner { position: absolute; z-index: 2; top: 7px; left: 13%; right: 13%; display: flex; flex-direction: column; align-items: center; pointer-events: none; text-align: center; }
-.fg-banner h3 { font-family: var(--display); font-weight: 400; font-size: clamp(19px, 7.4cqw, 32px); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) 22%, #fff); text-shadow: var(--outline), 0 3px 0 var(--ink), 0 0 14px var(--accent); }
-.fg-banner p { display: flex; align-items: center; gap: 6px; margin-top: 3px; white-space: nowrap; }
-.fg-state { display: flex; align-items: center; gap: 3px; padding: 1px 9px; border-radius: 10px; box-shadow: 0 0 0 1.5px var(--ink); font-style: normal; font-size: 11px; font-weight: 900; line-height: 17px; letter-spacing: 0.06em; text-transform: uppercase; }
+.fg-top { position: absolute; z-index: 2; top: 8px; left: 8px; right: 8px; display: flex; align-items: flex-start; justify-content: flex-start; gap: 6px; pointer-events: none; }
+.fg-state { display: flex; align-items: center; gap: 3px; margin-right: auto; padding: 2px 10px; border-radius: 12px; box-shadow: 0 0 0 1.5px var(--ink); font-style: normal; font-size: 11px; font-weight: 900; line-height: 18px; letter-spacing: 0.06em; text-transform: uppercase; }
 .fg-state .ico { width: 13px; height: 13px; }
 .is-equipped .fg-state { background: linear-gradient(180deg, #8dffc2, #15b36c); color: var(--ink); }
 .is-owned .fg-state { background: linear-gradient(180deg, #fff2a8, #ffb81f); color: var(--ink); }
-.is-locked .fg-state { background: linear-gradient(180deg, #477c7d, #194445); color: #fff; }
-.fg-banner small { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; color: #e4f7f2; text-shadow: 0 1.5px 0 var(--ink); }
-.fg-rank { position: absolute; z-index: 2; left: 50%; bottom: 3px; translate: -50% 0; display: flex; gap: 1px; padding: 1px 8px; border-radius: 12px; background: rgba(2, 25, 28, 0.72); box-shadow: 0 0 0 1.5px var(--kit-gold-deep); pointer-events: none; }
-.fg-rank i { width: 15px; height: 15px; }
+.is-locked .fg-state { background: linear-gradient(180deg, #5d4a3c, #2c2019); color: #fff; }
+/* the strengths hang as little wax seals */
+.fg-chip { display: flex; flex-direction: column; align-items: center; min-width: 56px; padding: 3px 7px 4px; border-radius: 10px 10px 16px 16px; background: linear-gradient(180deg, #fff6c4, #ffc43a 70%, #e8890a); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 4px 8px rgba(0, 0, 0, 0.5); color: var(--ink); line-height: 1.1; text-align: center; }
+.fg-chip b { font-family: var(--display); font-weight: 400; font-size: 14px; white-space: nowrap; }
+.fg-chip small { max-width: 74px; font-size: 11px; line-height: 1.05; }
+/* the engraved name plate */
+.fg-banner { position: absolute; z-index: 2; left: 50%; bottom: 7px; translate: -50% 0; display: flex; flex-direction: column; align-items: center; width: max-content; max-width: calc(100% - 26px); min-width: 62%; padding: 3px 18px 4px; border-radius: 12px; background: linear-gradient(180deg, #ffe9a8, #d99b31 55%, #a86c14); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 3px rgba(110, 66, 8, 0.45), 0 0 0 2px var(--wood-ink), 0 6px 10px rgba(0, 0, 0, 0.55); color: var(--wood-ink); text-align: center; pointer-events: none; }
+.fg-banner::before, .fg-banner::after { content: ''; position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6d0, #7a4c0c 75%); }
+.fg-banner::before { left: 6px; }
+.fg-banner::after { right: 6px; }
+.fg-banner h3 { font-family: var(--display); font-weight: 400; font-size: clamp(18px, 6.6cqw, 27px); line-height: 1.08; white-space: nowrap; }
+.fg-banner p { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.fg-banner small { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; line-height: 1.2; text-transform: uppercase; }
+.fg-rank { display: flex; gap: 1px; padding: 0 5px; border-radius: 10px; background: rgba(46, 22, 4, 0.75); }
+.fg-rank i { width: 13px; height: 13px; }
 .fg-rank .ico { display: block; width: 100%; height: 100%; filter: grayscale(1) brightness(0.45); }
 .fg-rank i.is-on .ico { filter: drop-shadow(0 0 3px #ffc432); }
 #hud .fg-arrow { position: absolute; z-index: 3; top: 56%; width: 46px; height: 46px; margin-top: -23px; padding: 13px; border-radius: 50%; background: linear-gradient(180deg, #fff2a8, #ffb81f); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff0b0, 0 0 0 5px var(--ink), 0 5px 10px rgba(0, 0, 0, 0.5); color: var(--ink); }
@@ -55,18 +52,9 @@
 .fg-btn small { display: flex; align-items: center; justify-content: center; gap: 3px; }
 .fg-btn small .ico { width: 13px; height: 13px; }
 
-/* ====================================================================== strengths */
-.fg-scroll { display: flex; flex-direction: column; gap: 13px; padding: 11px 13px calc(14px + env(safe-area-inset-bottom, 0px)); }
+/* ====================================================================== the wall under the stage */
+.fg-scroll { display: flex; flex-direction: column; gap: 14px; padding: 13px 10px calc(14px + env(safe-area-inset-bottom, 0px)); background: repeating-linear-gradient(90deg, rgba(30, 10, 2, 0.35) 0 2px, rgba(255, 200, 140, 0.07) 2px 4px, transparent 4px 46px), linear-gradient(180deg, #5c2c14, #3a180a); }
 .fg-scroll > * { flex: none; }
-.fg-specs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-.fg-spec { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px 6px 7px; text-align: center; border-radius: 12px; background: linear-gradient(180deg, rgba(49, 157, 161, 0.45), rgba(8, 49, 50, 0.92)); box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1px rgba(200, 234, 225, 0.22); }
-.fg-spec > span:first-child { display: flex; flex-direction: column; white-space: nowrap; line-height: 1.15; }
-.fg-spec small { font-size: 11px; color: var(--kit-dim); }
-.fg-spec b { font-family: var(--display); font-weight: 400; font-size: 13px; color: var(--kit-dim); }
-.fg-spec.is-up { background: linear-gradient(180deg, rgba(190, 120, 30, 0.55), rgba(19, 49, 50, 0.95)); box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px var(--kit-gold), 0 0 12px rgba(255, 196, 50, 0.4); }
-.fg-spec.is-up small { color: var(--cream); }
-.fg-spec.is-up b { color: var(--kit-gold-lite); font-size: 14px; }
-.fg-spec .kit-bar { margin: 0 3px; height: 10px; }
 
 /* ====================================================================== mastery */
 .fg-mastery { margin: 0 3px; padding: 9px 10px 10px; border-radius: 17px; background: var(--kit-lattice), linear-gradient(180deg, #227b7e, #093a3c); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.55), 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink); text-align: center; }
@@ -89,63 +77,58 @@
 .fg-mastery-text { font-size: 11.5px; line-height: 1.3; color: var(--kit-dim); text-wrap: balance; }
 .fg-mastery-text b { font-family: var(--display); font-weight: 400; font-size: 13.5px; color: var(--cream); }
 
-/* ====================================================================== armoury: every hammer at a glance, five by two */
-.fg-armoury, .fg-evo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.fg-armoury { gap: 9px; }
-.fg-rack { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 9px; padding: 3px 4px 4px; }
-#hud .fg-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 0;
-  min-height: 44px;
-  padding: 3px 0 5px;
-  border-radius: 13px;
-  background:
-    linear-gradient(115deg, rgba(255, 255, 255, 0.16) 0 22%, transparent 36%),
-    radial-gradient(90% 62% at 50% 34%, color-mix(in srgb, var(--accent) 60%, transparent), transparent 85%),
-    linear-gradient(180deg, #1b5e61, #083435);
-  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--accent), 0 0 0 4.5px var(--ink), 0 4px 0 4px rgba(2, 25, 28, 0.7);
-  color: var(--cream);
-}
-#hud .fg-card.is-locked { background: linear-gradient(180deg, #12393a, #07282e); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #3b7375, 0 0 0 4.5px var(--ink), 0 4px 0 4px rgba(2, 25, 28, 0.7); }
-#hud .fg-card.is-locked.is-dig { background: repeating-linear-gradient(135deg, rgba(255, 170, 60, 0.12) 0 6px, transparent 6px 13px), linear-gradient(180deg, #132c2d, #061a1d); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #9a6a2a, 0 0 0 4.5px var(--ink), 0 4px 0 4px rgba(2, 25, 28, 0.7); }
-/* pulses fade a ready-made layer in and out, which costs far less than animating a filter or shadow */
-.fg-card.is-can:not(.is-selected)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgba(255, 255, 255, 0.22); opacity: 0; pointer-events: none; animation: fg-pulse 1s ease-in-out infinite alternate; }
-@keyframes fg-pulse { to { opacity: 1; } }
-#hud .fg-card.is-equipped { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px #4ce89a, 0 0 0 5px var(--ink), 0 0 12px 6px rgba(60, 230, 150, 0.45); }
-#hud .fg-card.is-selected { translate: 0 -3px; box-shadow: inset 0 0 0 2px #fff, 0 0 0 1.5px var(--ink), 0 0 0 4.5px var(--kit-gold), 0 0 0 6px var(--ink), 0 0 16px 9px rgba(255, 196, 40, 0.6); }
-.fg-card-art { width: 100%; height: clamp(46px, 8.4cqh, 72px); }
-.fg-card b { max-width: 100%; font-family: var(--display); font-weight: 400; font-size: clamp(11px, 3.1cqw, 13px); line-height: 1.2; white-space: nowrap; }
-.fg-tag { display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 15px; font-size: 11px; font-weight: 900; white-space: nowrap; }
-.fg-tag.is-dig { color: #ffd08a; }
-.fg-tag .ico { width: 12px; height: 12px; }
-.fg-pips { display: flex; align-items: center; justify-content: center; gap: 3.5px; min-height: 15px; }
-.fg-pips i { width: 5px; height: 5px; transform: rotate(45deg); background: #051d20; box-shadow: 0 0 0 1px #49b3b7; }
+/* ====================================================================== the armoury: shelves of hammers, a collection at a time */
+.fg-wall { display: flex; flex-direction: column; min-width: 0; border-radius: 16px; background: radial-gradient(90% 55% at 50% 0%, rgba(255, 214, 140, 0.3), transparent 70%), linear-gradient(180deg, #123b41, #071f25); box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--wood-ink), 0 0 0 4px var(--brass-deep), 0 0 0 6px var(--wood-ink); }
+.fg-wall.is-dug { background: radial-gradient(90% 55% at 50% 0%, rgba(255, 130, 40, 0.3), transparent 70%), repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 8px, transparent 8px 19px), linear-gradient(180deg, #33231f, #170d0b); }
+.fg-wall header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px 5px; border-bottom: 1.5px solid rgba(255, 224, 140, 0.3); }
+.fg-wall h4 { font-family: var(--display); font-weight: 400; font-size: 15px; line-height: 1.2; color: var(--kit-gold-lite); white-space: nowrap; }
+.fg-wall header span { padding: 0 9px; border-radius: 10px; background: rgba(0, 0, 0, 0.45); font-size: 11px; font-weight: 900; line-height: 19px; white-space: nowrap; }
+/* every row of hammers stands on its own plank */
+#hud .fg-shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: var(--row, 146px); padding: 0; list-style: none; }
+.fg-slot { position: relative; display: flex; align-items: flex-end; justify-content: center; padding: 0 5px 11px; }
+.fg-slot::after { content: ''; position: absolute; left: 0; right: 0; bottom: 6px; height: 17px; background: linear-gradient(180deg, #d69a55 0 3px, #9c5c2a 3px 9px, #5f3114 9px 15px, rgba(0, 0, 0, 0.55) 15px); }
+#hud .fg-card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 100%; max-width: 128px; min-width: 0; height: 100%; min-height: 44px; padding: 6px 0 0; border-radius: 40px 40px 6px 6px; background: transparent; box-shadow: none; color: var(--cream); }
+.fg-card-art { width: 100%; flex: 1; min-height: 0; }
+.fg-card b { z-index: 1; min-width: 74%; max-width: 100%; margin-top: -2px; padding: 0 6px; border-radius: 7px; background: linear-gradient(180deg, #ffe9a8, #d99b31 60%, #a86c14); box-shadow: 0 0 0 1.5px var(--wood-ink); color: var(--wood-ink); font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.5cqw, 14px); line-height: 1.35; white-space: nowrap; }
+#hud .fg-card.is-locked b { background: linear-gradient(180deg, #7c8d90, #4d5f63); }
+.fg-tag { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 17px; margin-top: 2px; padding: 0 7px; border-radius: 9px; background: var(--cream); box-shadow: 0 0 0 1.5px var(--wood-ink); color: var(--ink); font-size: 11px; font-weight: 900; white-space: nowrap; rotate: -3deg; }
+.fg-tag.is-dig { background: #ffcf8a; }
+.fg-tag .ico { width: 13px; height: 13px; }
+.fg-pips { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 17px; margin-top: 2px; }
+.fg-pips i { width: 6px; height: 6px; transform: rotate(45deg); background: #051d20; box-shadow: 0 0 0 1px #c99a4a; }
 .fg-pips i.is-on { background: #ffd23f; box-shadow: 0 0 0 1px #fff0b0, 0 0 6px 1px rgba(255, 200, 40, 0.9); }
-.fg-flag { position: absolute; top: -7px; right: -6px; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: linear-gradient(180deg, #8dffc2, #15b36c); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
-.fg-flag .ico { width: 14px; height: 14px; }
-.fg-lock { position: absolute; top: 2px; right: 2px; width: 15px; height: 15px; }
+/* pulses fade a ready-made layer in and out, which costs far less than animating a filter or shadow */
+.fg-card.is-can:not(.is-selected)::after { content: ''; position: absolute; inset: 4px 4px 34px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 226, 130, 0.6), transparent); opacity: 0; pointer-events: none; animation: fg-pulse 1s ease-in-out infinite alternate; }
+@keyframes fg-pulse { to { opacity: 1; } }
+#hud .fg-card.is-equipped { background: radial-gradient(75% 55% at 50% 38%, rgba(70, 240, 165, 0.45), transparent 75%); }
+#hud .fg-card.is-selected { background: radial-gradient(80% 60% at 50% 36%, color-mix(in srgb, var(--accent) 80%, transparent), transparent 75%), linear-gradient(180deg, rgba(255, 244, 200, 0.22), rgba(255, 244, 200, 0.04)); box-shadow: inset 0 0 0 2px var(--kit-gold-lite), 0 0 14px 4px rgba(255, 200, 60, 0.6); }
+.fg-card.is-selected .fg-card-art { animation: fg-hover 1.2s ease-in-out infinite alternate; }
+@keyframes fg-hover { from { transform: translateY(1px); } to { transform: translateY(-5px) rotate(-3deg); } }
+.fg-flag { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: linear-gradient(180deg, #8dffc2, #15b36c); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
+.fg-flag .ico { width: 15px; height: 15px; }
+.fg-lock { position: absolute; top: 6px; right: 8px; width: 19px; height: 19px; }
 .fg-lock .ico { width: 100%; height: 100%; }
 
-/* ====================================================================== evolution and note */
-.fg-evo p { font-size: 12px; line-height: 1.3; text-align: center; }
+/* the trusty hammer's stand: the hammer, and the forms it grows into */
+.fg-stand { display: flex; align-items: stretch; }
+#hud .fg-stand .fg-shelf { flex: none; grid-template-columns: minmax(0, 1fr); width: 33.33%; }
+.fg-evo { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 7px; min-width: 0; padding: 8px 9px 10px 5px; text-align: center; }
+.fg-evo p { font-size: 12px; line-height: 1.25; }
 .fg-evo p b { color: var(--kit-gold-lite); font-weight: 900; }
-.fg-evo > .kit-bar { margin: 0 6px; }
-#hud .fg-track { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; padding: 0 3px; list-style: none; }
-.fg-step { display: flex; flex-direction: column; align-items: center; padding: 3px 0 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2); font-size: 11px; font-weight: 900; }
+.fg-evo > .kit-bar { margin: 0 4px; height: 11px; }
+#hud .fg-track { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 0; list-style: none; }
+.fg-step { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 2px 0 3px; border-radius: 9px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.18); font-size: 11px; font-weight: 900; }
 .fg-step:not(.is-reached) .fg-step-art { filter: brightness(0.35) saturate(0.5); }
-.fg-step.is-reached { background: radial-gradient(90% 60% at 50% 35%, color-mix(in srgb, var(--accent) 55%, transparent), transparent), #0b3537; box-shadow: inset 0 0 0 2px var(--accent); }
-.fg-step.is-now { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--accent), 0 0 12px 4px color-mix(in srgb, var(--accent) 70%, transparent); }
-.fg-step-art { width: 100%; height: 44px; }
-.fg-note { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 11px; line-height: 1.35; color: var(--kit-dim); text-align: center; }
+.fg-step.is-reached { background: #0b3537; box-shadow: inset 0 0 0 2px var(--accent); }
+.fg-step.is-now { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--accent), 0 0 10px 3px color-mix(in srgb, var(--accent) 70%, transparent); }
+.fg-step-art { width: 100%; height: 38px; }
+.fg-note { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; font-size: 11px; line-height: 1.35; color: #f5d9b4; text-align: center; }
 .fg-note .ico { flex: none; width: 18px; height: 18px; }
 
 /* ====================================================================== small screens */
 @container shell (max-width: 344px) {
-  .fg-rack { gap: 11px 8px; padding-left: 3px; padding-right: 3px; }
-  .fg-scroll { padding-left: 9px; padding-right: 9px; }
+  .fg-scroll { padding-left: 8px; padding-right: 8px; }
+  .fg-slot { padding-left: 3px; padding-right: 3px; }
   .fg-btn { min-width: 96px; }
   #hud .fg-btn { padding-left: 7px; padding-right: 7px; }
   .fg-perk { font-size: 12px; }
@@ -153,49 +136,48 @@
   .fg-stars .ico { width: 26px; height: 26px; }
   .fg-stars li.is-won .ico { width: 30px; height: 30px; }
   .fg-stars::before, .fg-stars::after { top: 13px; }
-  .fg-specs { gap: 6px; }
-  .fg-spec { padding-left: 3px; padding-right: 3px; }
   .fg-banner small { display: none; }
+  .fg-evo { padding-left: 2px; padding-right: 6px; }
+  #hud .fg-track { gap: 2px; }
 }
 @container shell (max-height: 700px) {
-  .fg-art, .fg-room { height: 162px; }
+  .fg-art, .fg-room { height: 172px; }
   .fg-foot { padding-top: 6px; padding-bottom: 7px; }
   .fg-perk { font-size: 11.5px; }
   .fg-btn { min-height: 46px; }
-  .fg-armoury > .kit-divider { display: none; }
-  .fg-card-art { height: 44px; }
+  #hud .fg-shelf { --row: 124px; }
 }
 @container shell (max-height: 600px) and (max-width: 499px) {
-  .fg-art, .fg-room { height: 142px; }
-  .fg-banner { top: 5px; }
-  .fg-banner h3 { font-size: 16px; line-height: 1.1; }
-  .fg-banner p { margin-top: 1px; }
-  .fg-state { line-height: 14px; }
-  .fg-rank { display: none; }
-  #hud .fg-arrow { top: 62%; width: 44px; height: 44px; margin-top: -22px; padding: 13px; }
+  .fg-art, .fg-room { height: 146px; }
+  .fg-top { top: 5px; }
+  .fg-chip { min-width: 0; padding: 2px 6px 3px; }
+  .fg-chip b { font-size: 12px; }
+  .fg-chip small { display: none; }
+  .fg-banner { bottom: 4px; padding-top: 1px; padding-bottom: 2px; }
+  .fg-banner h3 { font-size: 15px; }
+  .fg-banner p { display: none; }
+  #hud .fg-arrow { width: 44px; height: 44px; margin-top: -22px; padding: 13px; }
   .fg-foot { gap: 7px; padding: 4px 10px 6px; }
   .fg-perk { font-size: 11px; line-height: 1.2; }
   .fg-save { gap: 2px; }
   .fg-btn { min-height: 44px; min-width: 88px; }
   .fg-cost { font-size: 16px; }
   .fg-scroll { gap: 11px; padding-top: 10px; }
-  .fg-rack { row-gap: 9px; }
-  #hud .fg-card { padding-top: 1px; padding-bottom: 2px; }
-  .fg-card-art { height: 34px; }
-  .fg-pips, .fg-tag { min-height: 13px; }
+  #hud .fg-shelf { --row: 112px; }
 }
 @container shell (max-height: 540px) and (min-width: 500px) {
   .sheet-body.fg-body { flex-direction: row; }
-  .fg-showcase { width: 46%; border-bottom: 0; border-right: 2px solid var(--ink); box-shadow: 2px 0 0 var(--kit-gold), 3.5px 0 0 var(--ink); }
+  .fg-showcase { width: 46%; border-bottom: 0; border-right: 2px solid var(--wood-ink); box-shadow: 2px 0 0 var(--brass), 3.5px 0 0 var(--wood-ink); }
   .fg-stage { flex: 1; min-height: 0; }
   .fg-art, .fg-room { position: absolute; inset: 0; height: 100%; }
-  .fg-banner h3 { font-size: 19px; }
+  .fg-banner h3 { font-size: 17px; }
   .fg-banner small { display: none; }
-  .fg-rank { display: none; }
+  .fg-chip small { display: none; }
   .fg-foot { flex-wrap: wrap; justify-content: center; text-align: center; gap: 4px; padding: 5px 9px 7px; }
   .fg-text { flex-basis: 100%; gap: 3px; }
   .fg-btn { min-height: 44px; }
   .fg-scroll { min-width: 0; }
+  #hud .fg-shelf { --row: 116px; }
 }
 
 /* the workbench is hidden behind the shop: its endless animations wait */

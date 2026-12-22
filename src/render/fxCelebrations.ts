@@ -352,7 +352,6 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
     // the showcase that follows brings its own light and confetti
     s.shake(8);
   } else if (res.rarity === 'EPIC') {
-    vfx.raysAt(x, y, r * 2, RARITY_COLOR.EPIC, 1);
     s.shake(7);
   }
   if (res.isMega) {
@@ -397,8 +396,8 @@ function showFind(s: Scene, res: CrackResult): void {
     sprite: `crystal/${crystal.id}`,
     paint: (ctx, size, time) => drawCrystal(ctx, crystal, 0, 0, size, time, { glow: true }),
     life: level === 3 ? 1.7 : level === 2 ? 1.4 : 1.15,
-    // the break is seen first: the slabs fly, then the find is held up
-    delay: level === 3 ? 0.36 : 0.3,
+    // the break is seen first: the shell strains, bursts and settles, then the find is held up
+    delay: level === 3 ? 1.3 : level === 2 ? 0.8 : 0.95,
     calm: s.reduced,
   });
 }

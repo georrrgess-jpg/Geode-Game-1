@@ -21,6 +21,13 @@ const HUE: Record<SkillBranch, { hue: string; deep: string; burst: string[] }> =
 
 const NS = 'http://www.w3.org/2000/svg';
 
+/** What each skill will do, in three words, so a locked stone still says something. */
+const PROMISE: Record<SkillId, string> = {
+  steady: 'Wider Perfect zone', heavy: 'Bigger Perfect pay', combo: 'Longer streaks',
+  keen: 'More golden rocks', appraiser: 'Repeats pay more', hunter: 'Chests come sooner',
+  scholar: 'Faster XP', fever: 'Longer Gold Fever', trainer: 'Faster buddies',
+};
+
 /** Kept between openings, so the player returns to the skill they were looking at. */
 let lastPicked: SkillId | null = null;
 
@@ -41,6 +48,8 @@ export const skillsSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
   let disarm = 0;
   let cheerTimer = 0;
+  /** Takes down the learning show, if one is up. */
+  let dismiss: (() => void) | null = null;
   let watch: ResizeObserver | null = null;
 
   return {
@@ -91,7 +100,8 @@ export const skillsSheet: SheetFactory = (ctx) => {
             `sk-node row-${r}`,
             `<span class="sk-socket"><i class="sk-rays"></i><i class="sk-bezel"></i><span class="sk-art">${skillIcon(def.id)}</span>` +
               `<i class="sk-flash"></i><i class="sk-lock">${lockIcon()}</i><em class="sk-plus">+</em><em class="sk-crown">MAX</em></span>` +
-              `<span class="sk-pips"></span><span class="sk-name">${def.name}</span>`,
+              `<span class="sk-pips"></span><span class="sk-need">${lockIcon()}Level ${SKILL_ROW_LEVELS[r]}</span>` +
+              `<span class="sk-name">${def.name}</span><span class="sk-promise">${PROMISE[def.id]}</span>`,
             `skill-${def.id}`,
             () => pick(def.id),
           );
@@ -131,9 +141,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
       reset.style.gridArea = '7 / 3';
       grid.append(learned, points, reset);
       tree.appendChild(grid);
-      const cheer = el('div', 'sk-cheer');
-      cheer.setAttribute('aria-live', 'polite');
-      bench.append(tree, cheer);
+      bench.append(tree);
 
       // ---------- the card that explains one ----------
       const detail = el('div', 'sk-detail');
@@ -316,16 +324,63 @@ export const skillsSheet: SheetFactory = (ctx) => {
         }
       }
 
-      /** The big moment, over the bench: the stone, what it is now, what it does. */
-      function celebrate(s: SkillView, first: boolean): void {
+      /**
+       * The big moment: the screen dims, the stone flies out of its setting to the middle and is cut
+       * to light, says what it now does, then flies home. A tap sends it home at once.
+       */
+      function celebrate(s: SkillView, first: boolean, landed: () => void): void {
+        dismiss?.();
         window.clearTimeout(cheerTimer);
         const mastered = s.rank >= s.max;
-        cheer.style.setProperty('--hue', HUE[s.branch].hue);
-        cheer.style.setProperty('--deep', HUE[s.branch].deep);
-        cheer.innerHTML =
-          `<div class="sk-cheer-card${mastered ? ' is-max' : ''}"><span class="sk-cheer-gem"><i class="sk-cheer-rays"></i>${skillIcon(s.id)}</span>` +
-          `<em>${mastered ? 'Mastered!' : first ? 'Learned!' : `Rank ${s.rank}!`}</em><b>${s.name}</b><p>${s.now}</p></div>`;
-        cheerTimer = window.setTimeout(() => (cheer.textContent = ''), mastered ? 2100 : 1700);
+        const calm = reducedMotion();
+        const socket = nodes[s.id].socket;
+        const shards = calm ? '' : Array.from({ length: 18 }, (_, i) =>
+          `<i class="sk-shard" style="--a:${i * 20 + (i % 3) * 6}deg;--d:${118 + (i % 4) * 34}px;--t:${(i % 5) * 40}ms"></i>`).join('');
+        const show = el('div', `sk-take${mastered ? ' is-max' : ''}`,
+          `<div class="sk-take-stage"><i class="sk-take-rays"></i><i class="sk-take-ring"></i><i class="sk-take-ring is-2"></i>` +
+            `<i class="sk-take-ring is-3"></i>${shards}<span class="sk-take-gem"><i></i>${skillIcon(s.id)}</span></div>` +
+            `<div class="sk-take-words"><em>${mastered ? 'Mastered!' : first ? 'Skill learned!' : `Rank ${s.rank}!`}</em>` +
+            `<b>${s.name}</b><p>${s.now}</p><span class="sk-pips">${pipsHtml(s.rank, s.max)}</span></div>`);
+        show.setAttribute('aria-live', 'polite');
+        show.style.setProperty('--hue', HUE[s.branch].hue);
+        show.style.setProperty('--deep', HUE[s.branch].deep);
+        ctx.fx.appendChild(show);
+        const gem = show.querySelector<HTMLElement>('.sk-take-gem')!;
+        /** The way from the middle of the show back to the setting in the tree. */
+        const home = (): string => {
+          const from = centreIn(ctx.root, gem);
+          const to = centreIn(ctx.root, socket);
+          return `translate(${to.x - from.x}px, ${to.y - from.y}px) scale(${socket.offsetWidth / gem.offsetWidth})`;
+        };
+        if (!calm) {
+          animate(gem, [
+            { transform: `${home()} rotate(-200deg)` },
+            { transform: 'translate(0, 0) scale(1.28) rotate(8deg)', offset: 0.72 },
+            { transform: 'translate(0, 0) scale(1) rotate(0deg)' },
+          ], { duration: 520, easing: 'cubic-bezier(.3,.7,.3,1)' });
+        }
+        let gone = false;
+        const close = (): void => {
+          if (gone) return;
+          gone = true;
+          window.clearTimeout(cheerTimer);
+          dismiss = null;
+          show.classList.add('is-leaving');
+          const done = (): void => {
+            show.remove();
+            if (socket.isConnected) landed();
+          };
+          if (calm || !socket.isConnected) return done();
+          animate(gem, [{ transform: 'translate(0, 0) scale(1)' }, { transform: home() }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+          window.setTimeout(done, 265);
+        };
+        dismiss = close;
+        show.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        show.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          close();
+        });
+        cheerTimer = window.setTimeout(close, mastered ? 2300 : 1700);
       }
 
       function learnPicked(): void {
@@ -351,16 +406,19 @@ export const skillsSheet: SheetFactory = (ctx) => {
           if (!node.socket.isConnected) return;
           const after = view(id);
           const mastered = after.rank >= after.max;
-          node.button.classList.remove('just-learned');
-          void node.button.offsetWidth;
-          node.button.classList.add('just-learned');
-          const at = centreIn(ctx.root, node.socket);
-          burst(ctx.fx, at.x, at.y, look.burst, mastered ? 36 : 24, mastered ? 130 : 96);
-          const pip = node.pips.querySelectorAll('.on');
-          const last = pip[pip.length - 1];
-          if (last) pop(last, 2.4, 560);
-          pop(compare, 1.05, 320);
-          celebrate(after, before.rank === 0);
+          /** The setting erupts as the stone drops back into it. */
+          const wake = (): void => {
+            node.button.classList.remove('just-learned');
+            void node.button.offsetWidth;
+            node.button.classList.add('just-learned');
+            const at = centreIn(ctx.root, node.socket);
+            burst(ctx.fx, at.x, at.y, look.burst, mastered ? 44 : 30, mastered ? 150 : 115);
+            const pip = node.pips.querySelectorAll('.on');
+            const last = pip[pip.length - 1];
+            if (last) pop(last, 2.6, 600);
+            pop(compare, 1.06, 340);
+          };
+          celebrate(after, before.rank === 0, wake);
         });
       }
 
@@ -391,7 +449,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
         window.clearTimeout(disarm);
         reset.classList.remove('is-armed');
         if (!engine.respecSkills()) return;
-        cheer.textContent = '';
+        dismiss?.();
         sync();
         if (!reducedMotion()) {
           // every stone lets go of its light and the points fall back into the crystal

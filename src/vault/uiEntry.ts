@@ -2,7 +2,9 @@
 import { TUTORIAL_DONE } from '../game/balance';
 import { BANNER_TOP } from '../shared/layout';
 import { animate, burst, button, centreIn, el, floatLabel, flyIcons, pop, setClass, setText, type UiContext } from '../ui/dom';
-import { art, img, keyImg } from './uiArt';
+import { skinById } from './catalog';
+import { art, cardNode, dustImg, img, keyImg } from './uiArt';
+import { SKIN_RARITY, type OpenResult } from './types';
 import './vault.css';
 
 const INTRO_TIP = 'vault-intro';
@@ -19,6 +21,44 @@ export interface VaultEntry {
   reset(): void;
 }
 
+/**
+ * What the last opening held, for a player who never saw it end (the page was closed or reloaded).
+ * The finds are already theirs; this only says which they are.
+ */
+export function foundCard(finds: OpenResult[], actions: { ok(): void; see?(): void }): HTMLElement {
+  const card = el('div', 'vi', '', 'vault-found');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-label', 'What your last opening held');
+  card.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+  card.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    ev.stopPropagation();
+    actions.ok();
+  }, true);
+  const panel = el('div', 'vi-card');
+  const list = el('ul', finds.length > 1 ? 'vi-finds is-many' : 'vi-finds');
+  for (const find of finds) {
+    const skin = skinById(find.skinId);
+    if (!skin) continue;
+    const row = el('li', `r-${find.rarity.toLowerCase()}`, `<span><b></b><small>${SKIN_RARITY[find.rarity].label}</small><em>${find.duplicate ? `${dustImg()}+${find.dust} dust` : 'NEW'}</em></span>`);
+    row.querySelector('b')!.textContent = skin.name;
+    row.prepend(cardNode(el('i'), skin, false, true));
+    list.appendChild(row);
+  }
+  const buttons = el('div', 'vi-buttons');
+  if (actions.see) buttons.appendChild(button('vi-later', 'See the vault', 'vault-found-see', actions.see));
+  buttons.appendChild(button('vi-go', 'Lovely', 'vault-found-ok', actions.ok));
+  panel.append(
+    el('h2', '', finds.length > 1 ? `Your ${finds.length} finds are safe` : 'Your find is safe'),
+    el('p', '', 'The vault was closed before you could see it. Here is what it held.'),
+    list,
+    buttons,
+  );
+  card.appendChild(panel);
+  return card;
+}
+
 export function createVaultEntry(
   ui: UiContext, layers: { fx: HTMLElement; screen: HTMLElement }, hooks: { open(): void },
 ): VaultEntry {
@@ -28,6 +68,7 @@ export function createVaultEntry(
     `<span class="vb-face"><i class="vb-glow"></i><img class="vb-ico" alt="" src="${art('icon')}"></span><span class="vb-keys">${keyImg()}<b data-testid="vault-btn-keys">0</b></span><small>VAULT</small>`,
     'vault-btn',
     () => {
+      closeFound(false);
       closeIntro();
       hooks.open();
     },
@@ -40,8 +81,36 @@ export function createVaultEntry(
   let pending = 0;
   let shown = -1;
   let intro: HTMLElement | null = null;
+  let found: HTMLElement | null = null;
+
+  function closeFound(seen: boolean): void {
+    const card = found;
+    if (!card) return;
+    found = null;
+    if (seen) engine.vault.acknowledge();
+    ui.lock('vault-intro', false);
+    card.remove();
+  }
+
+  function showFound(finds: OpenResult[]): void {
+    found = foundCard(finds, {
+      ok: () => {
+        sound.ui('close');
+        closeFound(true);
+      },
+      see: () => {
+        closeFound(true);
+        hooks.open();
+      },
+    });
+    layers.screen.appendChild(found);
+    ui.lock('vault-intro', true);
+    sound.ui('claim');
+    found.querySelector<HTMLElement>('.vi-go')?.focus({ preventScroll: true });
+  }
 
   function closeIntro(): void {
+    closeFound(true);
     const card = intro;
     if (!card) return;
     intro = null;
@@ -99,7 +168,8 @@ export function createVaultEntry(
       if (!node.isConnected || node.hidden) return;
       pop(node, 1.3, 520);
       burst(layers.fx, to.x, to.y, ['#FFD23F', '#FFF4DC', '#2CC4B0'], 14, 52);
-      floatLabel(layers.fx, to.x, to.y + 34, amount === 1 ? '+1 key' : `+${amount} keys`, 'vault');
+      // beside and below the button, so the words never sit on it
+      floatLabel(layers.fx, to.x - 84, to.y + 62, amount === 1 ? '+1 key' : `+${amount} keys`, 'vault');
     }, 420);
     sound.ui('claim');
   }
@@ -107,7 +177,7 @@ export function createVaultEntry(
   return {
     node,
     get introOpen() {
-      return !!intro;
+      return !!intro || !!found;
     },
     paid(amount) {
       pending += amount;
@@ -128,7 +198,8 @@ export function createVaultEntry(
         pending = 0;
         showIntro(keys);
       }
-      if (clear && pending > 0 && !intro) {
+      if (calm && !intro && !found && s.vault.unseen.length) showFound(s.vault.unseen);
+      if (clear && pending > 0 && !intro && !found) {
         arrive(pending);
         pending = 0;
       }
@@ -136,6 +207,7 @@ export function createVaultEntry(
     closeIntro,
     reset() {
       pending = 0;
+      closeFound(false);
       closeIntro();
     },
   };

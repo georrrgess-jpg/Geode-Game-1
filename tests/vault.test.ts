@@ -370,3 +370,23 @@ describe('the catalogue', () => {
     for (const r of SKIN_RARITIES) expect(SKINS.some((s) => s.rarity === r)).toBe(true);
   });
 });
+
+describe('finds not yet shown', () => {
+  it('are remembered through a reload until they have been seen', () => {
+    const { vault, save } = withKeys(12);
+    const results = vault.open(10)!;
+    expect(save.unseen).toEqual(results);
+    expect(sanitizeVault(JSON.parse(JSON.stringify(save))).unseen).toEqual(results);
+    expect(vault.acknowledge()).toBe(true);
+    expect(save.unseen).toEqual([]);
+    expect(vault.acknowledge()).toBe(false);
+  });
+
+  it('are cleaned like the rest of the save', () => {
+    const owned = { driftwood: 1 };
+    const unseen = [{ skinId: 'driftwood', rarity: 'CELESTIAL', duplicate: false, dust: -4 }, { skinId: 'nothing' }, { skinId: 'starheart' }, 7];
+    expect(sanitizeVault({ owned, unseen }).unseen).toEqual([{ skinId: 'driftwood', rarity: 'COMMON', duplicate: false, dust: 0 }]);
+    expect(sanitizeVault({ owned, unseen: 'x' }).unseen).toEqual([]);
+  });
+});
+

@@ -1,6 +1,6 @@
 /**
- * The Map: an expedition. The next destination is pinned on top with the whole route under it;
- * below, the climb itself: one diorama card per place, from the riverbank up to the stars.
+ * The Map: one painted world to climb, from the riverbank at the bottom to the stars at the top.
+ * A single trail winds through it, past an island for every place; each has a signpost beside it.
  */
 import { CRYSTALS, getTier, TIERS } from '../data/catalog';
 import { TRAITS, type TraitDef } from '../data/traits';
@@ -37,29 +37,31 @@ function traitLine(tier: number): string {
   const fresh = here.find((t) => t.place === tier);
   const icons = here.map((t) => `<i title="${t.name}">${traitIcon(t.id)}</i>`).join('');
   return `<p class="jm-traits${fresh ? ' is-new' : ''}">${icons}<span>${
-    fresh ? `<b>New here</b> ${fresh.name} rocks` : 'Special rocks'
+    fresh ? `<b>New</b> ${fresh.name} rocks` : 'Special rocks'
   }</span></p>`;
 }
 
 /** The geode that is dug at a place, as a little badge on its island. */
-function geodeBadge(ctx: SheetContext, tier: number, starCount: number, locked: boolean): HTMLCanvasElement {
+function geodeBadge(ctx: SheetContext, tier: number, starCount: number): HTMLCanvasElement {
   return ctx.canvas('jm-geode', (c, time, w, h) => {
-    drawGeodePreview(c, tier, w / 2, h / 2 + 1, Math.min(w, h) * 0.46, starCount, time + tier, { locked });
+    drawGeodePreview(c, tier, w / 2, h / 2 + 1, Math.min(w, h) * 0.46, starCount, time + tier, { locked: false });
   });
 }
 
-/** Which side of its card a place's island stands on. */
-const side = (tier: number): 'left' | 'right' => (tier % 2 === 1 ? 'right' : 'left');
+/** Where a place's island stands: left, right, or (the one you are at) in the middle. */
+const lane = (tier: number, here: boolean): number => (here ? 50 : tier % 2 === 1 ? 72 : 28);
 
-/** A stretch of trail from the card above down to this one. */
-function road(tier: number, walked: boolean): HTMLElement {
-  const b = side(tier) === 'right' ? 70 : 30;
-  const a = tier === TIERS.length ? 50 : 100 - b;
-  const d = `M${a} 0C${a} 65 ${b} 35 ${b} 100`;
+/** The stretch of trail through one stop: in at the top middle, past its island, out at the bottom middle. */
+function trail(x: number, walkedUp: boolean, walkedDown: boolean, first: boolean, last: boolean): HTMLElement {
+  const up = `M50 0C50 24 ${x} 34 ${x} 62`;
+  const down = `M${x} 62C${x} 86 50 80 50 100`;
+  const seg = (d: string, walked: boolean): string =>
+    `<g class="${walked ? 'is-walked' : ''}"><path class="bed" d="${d}" vector-effect="non-scaling-stroke"/>` +
+    `<path class="line" d="${d}" vector-effect="non-scaling-stroke"/></g>`;
   return el(
-    'div', `jm-road${walked ? ' is-walked' : ''}`,
-    `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      <path class="bed" d="${d}" vector-effect="non-scaling-stroke"/><path class="line" d="${d}" vector-effect="non-scaling-stroke"/></svg>`,
+    'div', 'jm-trail',
+    `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${
+      last ? '' : seg(up, walkedUp)}${first ? '' : seg(down, walkedDown)}</svg>`,
   );
 }
 
@@ -72,7 +74,7 @@ export const mapSheet: SheetFactory = (ctx) => {
     ctx.refresh();
     const node = ctx.find(`map-node-${tier}`);
     if (node) {
-      pop(node, 1.04);
+      pop(node.querySelector('.jm-isle') ?? node, 1.12, 420);
       ctx.sparkle(node.querySelector('.jm-isle') ?? node, [getTier(tier).accent, '#FFF4DC', '#FFD23F']);
     }
   };
@@ -85,8 +87,8 @@ export const mapSheet: SheetFactory = (ctx) => {
     ctx.refresh();
   };
 
-  /** At a glance: where to next, and how close. */
-  const destination = (): HTMLElement => {
+  /** The expedition bar: how far you are, what comes next and how close it is. */
+  const compass = (): HTMLElement => {
     const s = engine.state();
     const price = engine.costs().nextTier;
     const done = price === null || s.unlockedTier >= TIERS.length;
@@ -95,62 +97,36 @@ export const mapSheet: SheetFactory = (ctx) => {
     const can = !done && s.coins >= price;
     const box = el('div', `jm-dest${can ? ' is-ready' : ''}`);
     box.style.setProperty('--sky', SKY[tier - 1]!);
+
+    const art = el('div', 'jm-dest-art');
+    art.append(spriteImg(`map/${tier}`, 'jm-dest-pic', mapIcon()));
+    if (!done && !can) art.append(el('span', 'jm-dest-lock', lockIcon()));
+
     const words = el('div', 'jm-dest-words');
     if (done) {
       const have = TIERS.reduce((n, x) => n + masteryProgress(s.tierCracks[x.tier - 1] ?? 0).stars, 0);
       words.innerHTML = `<small>The whole map is yours</small><h3>Master every place</h3>`;
       words.append(bar(have / (TIERS.length * 5), { tone: 'gold', label: `${have} / ${TIERS.length * 5} stars` }).node);
     } else {
-      const fresh = traitsAt(tier).find((x) => x.place === tier);
-      words.innerHTML = `<small>${can ? 'Ready to explore!' : 'Next destination'}${
-        can ? '' : `<em> · ${formatNum(price - s.coins)} to go</em>`}</small><h3>${t.place}</h3>`;
-      if (can) {
-        const go = button(
-          'btn btn-gold can-buy jm-dest-go', `<span>Unlock</span>${coinIcon()}<span>${formatNum(price)}</span>`,
-          undefined, () => unlock(price, go),
-        );
-        words.append(go);
-      } else {
+      words.innerHTML = `<small>${can ? 'Ready to explore' : `Next stop ${tier} of ${TIERS.length}`}</small><h3>${t.place}</h3>`;
+      if (!can) {
         const ratio = Math.min(1, s.coins / Math.max(1, price));
-        words.append(
-          bar(ratio, { tone: 'gold', label: `${Math.floor(ratio * 100)}%` }).node,
-          el('p', 'jm-dest-need', `${coinIcon()}<span><b>${formatNum(price - s.coins)}</b> more to go</span>`),
-        );
+        words.append(bar(ratio, { tone: 'gold', label: `${formatNum(price - s.coins)} to go` }).node);
       }
-      words.append(el(
-        'p', 'jm-dest-perk',
-        fresh
-          ? `${traitIcon(fresh.id)}<span>${fresh.name} rocks appear</span>`
-          : `${coinIcon()}<span>Geodes pay ${formatNum(Math.round(t.baseValue / getTier(s.unlockedTier).baseValue * 10) / 10)}x more</span>`,
-      ));
     }
-    const art = el('div', 'jm-dest-art');
-    art.append(el('i', 'jm-dest-rays'), spriteImg(`map/${tier}`, 'jm-dest-pic', mapIcon()));
-    if (!done && !can) art.append(el('span', 'jm-dest-lock', lockIcon()));
-    box.append(words, art);
+    box.append(art, words);
+    if (can) {
+      const go = button(
+        'btn btn-gold can-buy jm-dest-go', `<span>Unlock</span><span class="jm-cost">${coinIcon()}${formatNum(price)}</span>`,
+        undefined, () => unlock(price, go),
+      );
+      box.append(go);
+    }
     return box;
   };
 
-  /** The whole journey in one line. */
-  const route = (): HTMLElement => {
-    const s = engine.state();
-    const line = el('ol', 'jm-route');
-    line.style.setProperty('--done', String((s.unlockedTier - 1) / (TIERS.length - 1)));
-    line.setAttribute('aria-label', `${s.unlockedTier} of ${TIERS.length} places open`);
-    for (const t of TIERS) {
-      const state = t.tier === s.selectedTier ? 'is-here' : t.tier <= s.unlockedTier ? 'is-open'
-        : t.tier === s.unlockedTier + 1 ? 'is-next' : 'is-far';
-      const li = el('li', state);
-      li.title = t.place;
-      li.style.setProperty('--sky', SKY[t.tier - 1]!);
-      li.append(spriteImg(`map/${t.tier}`, 'jm-route-pic', `<b>${t.tier}</b>`));
-      if (state === 'is-here') li.append(el('span', 'jm-route-pin', pinIcon()));
-      line.appendChild(li);
-    }
-    return line;
-  };
-
-  const place = (tier: number): HTMLElement => {
+  /** The signpost beside an island. */
+  const sign = (tier: number): HTMLElement => {
     const s = engine.state();
     const t = getTier(tier);
     const unlocked = tier <= s.unlockedTier;
@@ -171,16 +147,81 @@ export const mapSheet: SheetFactory = (ctx) => {
       tier, hammerLevel: s.hammerLevel, stars: unlocked ? prog.stars : 1, globalMult: engine.coinMultiplier(),
     }));
 
-    const card = el(
-      'div',
-      `jm-place art-${side(tier)}${here ? ' is-here' : ''}${unlocked ? ' is-open' : next ? ' is-next' : ' is-far'}`,
+    const board = el('div', 'jm-sign');
+    const kicker = here ? 'You are here' : next ? 'Next stop' : `Stop ${tier}`;
+    board.innerHTML = `<small class="jm-kicker">${here ? pinIcon() : ''}${kicker}</small><h3>${t.place}</h3>`;
+
+    if (far) {
+      const danger = traitsAt(tier).map((x) => `<i title="${x.name}">${traitIcon(x.id)}</i>`).join('');
+      board.insertAdjacentHTML(
+        'beforeend',
+        `<span class="jm-price">${lockIcon()}${coinIcon()}<b>${formatNum(t.unlockCost)}</b></span>` +
+          (danger ? `<span class="jm-far-traits">${danger}</span>` : ''),
+      );
+      return board;
+    }
+
+    board.insertAdjacentHTML(
+      'beforeend',
+      (unlocked ? stars(prog.stars) : '') +
+        `<div class="jm-facts"><p class="jm-worth">${coinIcon()}<span><b>${worth}</b><small>a geode</small></span></p>` +
+        `<p class="jm-found"><span class="jm-dots">${gems}</span><small>${
+          unlocked ? `${found}/${t.crystalIds.length} crystals` : `${t.crystalIds.length} crystals`
+        }</small></p></div>` +
+        (here || next ? traitLine(tier) : ''),
+    );
+
+    if (unlocked) {
+      board.append(
+        prog.next === null
+          ? bar(1, { tone: 'gold', label: 'Mastered!' }).node
+          : bar(prog.ratio, { tone: 'gold', label: `${formatNum(prog.next - prog.have)} to star ${prog.stars + 1}` }).node,
+      );
+      board.appendChild(
+        here
+          ? el('div', 'jm-status', `${checkIcon()}<span>Digging here</span>`)
+          : button('btn btn-green jm-go', 'Travel here', undefined, () => travel(tier)),
+      );
+    } else {
+      const price = engine.costs().nextTier ?? t.unlockCost;
+      const can = s.coins >= price;
+      const buy = button(
+        `btn ${can ? 'btn-gold can-buy' : 'btn-slate'} jm-go`,
+        `<span>Unlock</span><span class="jm-cost">${coinIcon()}${formatNum(price)}</span>`,
+        undefined,
+        () => unlock(price, buy),
+      );
+      board.append(
+        bar(s.coins / Math.max(1, price), { tone: 'gold', label: `${Math.floor(Math.min(1, s.coins / Math.max(1, price)) * 100)}% saved` }).node,
+        buy,
+      );
+    }
+    return board;
+  };
+
+  const place = (tier: number): HTMLElement => {
+    const s = engine.state();
+    const t = getTier(tier);
+    const unlocked = tier <= s.unlockedTier;
+    const here = tier === s.selectedTier;
+    const next = tier === s.unlockedTier + 1;
+    const far = !unlocked && !next;
+    const prog = masteryProgress(s.tierCracks[tier - 1] ?? 0);
+    const x = lane(tier, here);
+
+    const stop = el(
+      'li',
+      `jm-stop ${here ? 'is-here' : x < 50 ? 'art-left' : 'art-right'}${unlocked ? ' is-open' : next ? ' is-next' : ' is-far'}`,
       '', `map-node-${tier}`,
     );
-    card.style.setProperty('--sky', SKY[tier - 1]!);
-    if (here) card.dataset.focus = '';
+    stop.style.setProperty('--sky', SKY[tier - 1]!);
+    if (here) stop.dataset.focus = '';
 
-    const scene = el('div', 'jm-scene');
+    const above = tier === TIERS.length ? engine.prestigeInfo().unlocked : tier + 1 <= s.unlockedTier;
+    stop.appendChild(trail(x, above, tier <= s.unlockedTier, tier === 1, false));
+
     const isle = el('div', 'jm-isle');
+    isle.appendChild(el('i', 'jm-rays'));
     isle.appendChild(
       spriteUrl(`map/${tier}`)
         ? spriteImg(`map/${tier}`, 'jm-art')
@@ -189,65 +230,25 @@ export const mapSheet: SheetFactory = (ctx) => {
             drawGeodePreview(c, tier, w / 2, h / 2, w * 0.3, prog.stars, time, { locked: far });
           }),
     );
-    if (!far) isle.appendChild(geodeBadge(ctx, tier, prog.stars, false));
-    if (!unlocked) isle.appendChild(el('span', 'jm-lock', lockIcon()));
-    const kicker = here ? 'You are here' : unlocked ? `Stop ${tier}` : next ? 'Next stop' : `Stop ${tier}`;
-    const title = el(
-      'div', 'jm-title',
-      `<small>${here ? pinIcon() : ''}${kicker}</small><h3>${t.place}</h3>` +
-        `<p>${far ? 'Undiscovered geode' : t.name}</p>` +
-        (unlocked ? stars(prog.stars) : far ? `<span class="jm-price">${lockIcon()}${coinIcon()}<b>${formatNum(t.unlockCost)}</b></span>` : ''),
-    );
-    scene.append(el('i', 'jm-rays'), isle, title);
-    for (let i = 0; i < 3; i++) scene.appendChild(el('i', `jm-twinkle t${i}`));
-    card.appendChild(scene);
+    if (unlocked) isle.appendChild(geodeBadge(ctx, tier, prog.stars));
+    // the stone on the trail: its number, and whether it is done
+    isle.appendChild(el(
+      'span', 'jm-stone',
+      here ? pinIcon('jm-pin') : unlocked ? `<b>${tier}</b>` : lockIcon(),
+    ));
+    if (far) isle.appendChild(el('i', 'jm-cloud'));
+    for (let i = 0; i < 3; i++) isle.appendChild(el('i', `jm-twinkle t${i}`));
+    stop.append(isle, sign(tier));
 
-    if (far) {
-      const danger = traitsAt(tier).map((x) => `<i title="${x.name}">${traitIcon(x.id)}</i>`).join('');
-      title.insertAdjacentHTML('beforeend', `<span class="jm-far-traits">${danger}</span>`);
-      return card;
-    }
-
-    const foot = el('div', 'jm-foot');
-    foot.innerHTML =
-      `<div class="jm-facts">` +
-      `<p class="jm-worth">${coinIcon()}<span><b>${worth}</b><small>a geode</small></span></p>` +
-      `<p class="jm-found"><span class="jm-dots">${gems}</span><small>${
-        unlocked ? `${found}/${t.crystalIds.length} crystals` : `${t.crystalIds.length} crystals`
-      }</small></p></div>` +
-      traitLine(tier);
-
-    if (unlocked) {
-      foot.append(
-        prog.next === null
-          ? bar(1, { tone: 'gold', label: 'Mastered!' }).node
-          : bar(prog.ratio, { tone: 'gold', label: `${formatNum(prog.next - prog.have)} cracks to star ${prog.stars + 1}` }).node,
-      );
-      if (here) {
-        foot.appendChild(el('div', 'jm-status', `${checkIcon()}<span>Digging here</span>`));
-      } else {
-        foot.appendChild(button('btn btn-green jm-go', 'Travel here', undefined, () => travel(tier)));
-        card.addEventListener('click', () => travel(tier));
-      }
-    } else {
-      const price = engine.costs().nextTier ?? t.unlockCost;
-      const can = s.coins >= price;
-      const buy = button(
-        `btn ${can ? 'btn-gold can-buy' : 'btn-slate'} jm-go`,
-        `<span>Unlock</span>${coinIcon()}<span>${formatNum(price)}</span>`,
-        undefined,
-        () => unlock(price, buy),
-      );
-      foot.append(
-        bar(s.coins / Math.max(1, price), { tone: 'gold', label: `${formatNum(Math.min(s.coins, price))} / ${formatNum(price)}` }).node,
-        buy,
-      );
-      card.addEventListener('click', () => {
-        if (engine.state().coins < price) ctx.denied(buy);
+    if (unlocked && !here) stop.addEventListener('click', () => travel(tier));
+    if (next) {
+      stop.addEventListener('click', () => {
+        const price = engine.costs().nextTier ?? t.unlockCost;
+        const buy = stop.querySelector<HTMLElement>('.jm-go');
+        if (buy && engine.state().coins < price) ctx.denied(buy);
       });
     }
-    card.appendChild(foot);
-    return card;
+    return stop;
   };
 
   const rarityGuide = (): HTMLElement => {
@@ -293,6 +294,8 @@ export const mapSheet: SheetFactory = (ctx) => {
 
   const summit = (): HTMLElement => {
     const info = engine.prestigeInfo();
+    const stop = el('li', 'jm-summit');
+    stop.appendChild(trail(50, false, info.unlocked, false, true));
     const gate = button(
       `jm-gate${info.eligible ? ' is-ready' : ''}${info.unlocked ? '' : ' is-locked'}`,
       `<span class="jm-gate-star"><i></i>${shardIcon()}</span><span class="jm-gate-text"><small>The summit</small><b>Starlight Prestige</b><em>${
@@ -306,7 +309,8 @@ export const mapSheet: SheetFactory = (ctx) => {
         ctx.open('prestige');
       },
     );
-    return gate;
+    stop.appendChild(gate);
+    return stop;
   };
 
   return {
@@ -321,27 +325,20 @@ export const mapSheet: SheetFactory = (ctx) => {
         engine.prestigeInfo().shards, next !== null && s.coins >= next, s.hammerLevel, engine.coinMultiplier()].join('|');
     },
     render(root) {
-      const s = engine.state();
       root.classList.add('is-split', 'jm-body');
       const headBox = el('div', 'jm-top');
-      headBox.append(destination(), route());
+      headBox.append(compass());
 
       const scroller = el('div', 'scroller jm-scroll');
       scroller.dataset.scroll = '';
-      const list = el('ol', 'jm-journey');
+      const world = el('ol', 'jm-world');
       const backdrop = spriteUrl('map/backdrop');
-      if (backdrop) list.style.setProperty('--backdrop', `url("${backdrop}")`);
-      const top = el('li', 'jm-stop is-summit');
-      top.appendChild(summit());
-      list.appendChild(top);
+      if (backdrop) world.style.setProperty('--backdrop', `url("${backdrop}")`);
+      world.appendChild(summit());
       // highest first: the player climbs the page
-      for (let tier = TIERS.length; tier >= 1; tier--) {
-        const li = el('li', 'jm-stop');
-        const above = tier === TIERS.length ? engine.prestigeInfo().unlocked : tier + 1 <= s.unlockedTier;
-        li.append(road(tier, above), place(tier));
-        list.appendChild(li);
-      }
-      scroller.append(list, rarityGuide(), rockGuide());
+      for (let tier = TIERS.length; tier >= 1; tier--) world.appendChild(place(tier));
+      world.appendChild(el('li', 'jm-start', '<span>The journey starts here</span>'));
+      scroller.append(world, rarityGuide(), rockGuide());
       root.append(headBox, scroller);
     },
   };

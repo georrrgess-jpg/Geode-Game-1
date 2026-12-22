@@ -2,9 +2,10 @@
 
     logo-a, logo-b   the two words of the logo on one shared canvas (bevelled gold and teal crystal)
     geode, veins     the warm sandstone geode of the story; veins is its glow alone, drawn additively
-    half             one split half showing the agate rim and crystal cavity (mirrored in game)
+    half             one split half showing the agate rim and teal druse (mirrored in game)
     chip, heart      a splinter of shell, and the great crystal that floats out of the split
-    mtn-far/mid/near the mountain at dusk in three planes (the near one holds the lit workshop)
+    mtn-far/mid/near the mountain at dusk in three planes
+    cabin            the lit workshop on the home slope
     cloud            a band of sunset cloud
     ground, lip      where the geode is found: the earth mound, and the stones in front of it
     wall, window, shelf-a, shelf-b, lantern, bench   the workshop, in pieces the canvas composes
@@ -350,14 +351,171 @@ def geode():
 
 
 def half():
-    def job(g):
-        g.build_half(TIER, {'fx': {}, 'outline': {}, 'half': {}})
-        return f'{TIER}-half'
+    """One split half for the title screen: chiselled sandstone, polished agate and a deep teal druse.
 
-    img = _sculptor(job)
+    The stone is geodes.py's stage-3 rock; the cut face, the crystals and the lighting are richer than
+    the game's small sprite, because this one is looked at close up and at rest.
+    """
+    import geodes as g
+    size = 640
+    rig.reset(view=2.6, tilt=12.0)
+    scene = bpy.context.scene
+    for ob in [o for o in scene.collection.objects if o.type == 'LIGHT']:
+        bpy.data.objects.remove(ob)
+    # warm key from high on one side, teal fill from below, two hot rims to cut the shape out
+    rig._area((-3.6, -4.2, 4.6), 430, (1.0, 0.84, 0.64), 1.6)
+    rig._area((4.2, -3.6, -0.6), 90, (0.45, 0.85, 1.0), 3.0)
+    rig._area((-4.2, 2.2, 0.8), 260, (1.0, 0.46, 0.16), 1.2)
+    rig._area((2.6, 3.0, 3.4), 420, (0.55, 0.95, 1.0), 1.2)
+    scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.3
+
+    turn = math.radians(-50)
+    rot = np.array([[math.cos(turn), -math.sin(turn), 0], [math.sin(turn), math.cos(turn), 0], [0, 0, 1]])
+    nrm = np.array([1.0, 0, 0])
+    e1, e2 = np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
+    PHI, rows_n = g.PHI, 190
+    phi = np.linspace(0, math.tau, PHI, endpoint=False)
+    th = np.linspace(0.004, math.pi / 2, rows_n)
+    ring = np.outer(np.cos(phi), e1) + np.outer(np.sin(phi), e2)
+    d = g.normalize(np.concatenate([-nrm * math.cos(t) + ring * math.sin(t) for t in th]))
+    p, paint = g.rock(TIER, d)
+
+    def grid(rows, flip):
+        out = []
+        for r in range(rows - 1):
+            for k in range(PHI):
+                a, b = r * PHI + k, r * PHI + (k + 1) % PHI
+                f = [a, b, b + PHI, a + PHI]
+                out.append(f[::-1] if flip else f)
+        return out
+
+    # the shell: deeper colour, strata that catch the eye, gritty relief
+    strata = np.sin(p[:, 2] * 15 + 2.6 * g.fbm(p, 1.8, 3, 9))
+    paint.put(g.smooth(0.55, 0.9, strata) * 0.75, '#8E3A1C')
+    paint.put(g.smooth(0.72, 0.95, -strata) * 0.8, '#FFD08A')
+    paint.put(g.smooth(0.28, 0.6, g.fbm(p, 7.0, 3, 14)) * 0.7, '#6E2A18')
+    paint.col = np.clip(paint.col ** 1.5 * np.array([0.98, 0.9, 0.9]), 0, 1)
+    paint.rough = np.maximum(paint.rough, 0.46)
+    paint.metal = np.minimum(paint.metal, 0.25)
+    paint.emit = paint.emit * 0.4
+    bumps, _, _, _ = g.voronoi(p, 9.0, 41)
+    shell = p * (1 + (bumps - 0.45) * 0.05 + 0.022 * g.fbm(p, 6.0, 3, 43))[:, None]
+    shell[-PHI:] = p[-PHI:]
+    g.painted('shell', shell @ rot.T, grid(rows_n, False), paint,
+              g.surface_material(grain=0.5, coat=0.22, emit=2.0, bump_scale=26.0))
+
+    # the cut face: rind, bands of agate, a ragged quartz lip and a deep hollow
+    edge = p[-PHI:].copy()
+    edge[:, 0] = 0
+    rind = paint.col[-PHI:]
+    circle = np.stack([np.cos(phi), np.sin(phi), np.zeros(PHI)], 1)
+    w1 = g.fbm(circle, 2.4, 4, 63)
+    w2 = g.fbm(circle, 7.0, 3, 73)
+    lobes = np.abs(np.sin(phi * 8 + 3 * g.fbm(circle, 1.7, 2, 78)))
+    jag = np.abs(g.fbm(circle, 20, 2, 80))
+    CAVE, DEEP = 0.6, 0.56
+    bands = ((0.600, 0.668, '#FFF4E4', 0.16), (0.668, 0.692, '#0E8F86', 0.05), (0.692, 0.712, '#BFF5E8', 0.05),
+             (0.712, 0.752, '#F29A1E', 0.08), (0.752, 0.768, '#FFF0CE', 0.04), (0.768, 0.822, '#D9561A', 0.03),
+             (0.822, 0.838, '#FFD58A', 0.03), (0.838, 0.868, '#8C2C14', 0.0), (0.868, 0.884, '#FFE6B8', 0.02),
+             (0.884, 0.912, '#4A1A10', 0.0))
+    ks = np.concatenate([np.linspace(0.004, CAVE, 80), np.linspace(CAVE, 0.912, 300)[1:], np.linspace(0.912, 1.0, 24)[1:]])
+    verts, cols, rough, metal, emit = [], [], [], [], []
+    for k in ks:
+        swell = g.smooth(0.45, CAVE, k) * (1 - g.smooth(0.9, 1.0, k))
+        near = 1 - g.smooth(CAVE, 0.84, k)
+        pts = edge * (k + (w1 * 0.05 + w2 * 0.016 * math.sin(k * 21) + lobes * 0.032 * near - 0.018) * swell)[:, None]
+        grain = g.fbm(pts, 16, 3, 5)
+        cloud = g.fbm(pts, 5.0, 3, 33)
+        c = np.tile(g.col('#08262E'), (PHI, 1))
+        r_, m_ = np.full(PHI, 0.06), np.full(PHI, 0.1)
+        em = np.zeros((PHI, 3))
+        depth = np.zeros(PHI)
+        if k <= CAVE:
+            t = k / CAVE
+            depth[:] = DEEP * (1 - t ** 2.6)
+            facets, _, ba, _ = g.voronoi(edge * k, 8.0, 6)
+            depth = depth + (facets - 0.5) * 0.1 * (1 - t * 0.6)
+            c = g.mix(g.col('#0B3C48'), g.col('#2FA89E'), g.smooth(0.3, 1.0, ba * 0.55 + t * 0.55))
+            c = c * (1 + grain[:, None] * 0.5)
+            em[:] = g.col('#FF9A28') * max(0.0, 1 - t * 1.7) ** 1.5 * 0.85
+            r_[:], m_[:] = 0.14, 0.55
+        elif k < 0.912:
+            for lo, hi, hue, glow in bands:
+                if lo <= k < hi:
+                    mid = min(k - lo, hi - k) / (hi - lo)
+                    c = np.tile(g.col(hue), (PHI, 1)) * (0.82 + 0.4 * mid)
+                    c = c * (1 + grain[:, None] * 0.22 + cloud[:, None] * 0.42)
+                    em = c * glow
+                    depth[:] = 0.012 if mid < 0.14 else -0.006 * mid
+            if k < 0.668:  # ragged points of quartz at the lip of the hollow
+                depth = depth + (jag * 0.12) * (1 - g.smooth(CAVE, 0.668, k))
+                c = c * (0.8 + jag[:, None] * 1.5)
+        else:
+            t = (k - 0.912) / 0.088
+            c = np.clip(rind * (0.9 + 0.5 * t) + grain[:, None] * 0.34, 0, 1)
+            r_[:], m_[:] = 0.5, 0.05
+            depth[:] = -0.03 * math.sin(math.pi * min(1, t)) + grain * 0.02 * (1 - t)
+            if k > 0.985:
+                c = rind
+        verts.append(pts - nrm * depth[:, None])
+        cols.append(np.clip(c, 0, 1)), rough.append(r_), metal.append(m_), emit.append(em)
+    verts = np.concatenate(verts)
+    face = g.Paint(len(verts), '#000000')
+    face.col = np.concatenate(cols)
+    face.rough, face.metal, face.emit = np.concatenate(rough), np.concatenate(metal), np.concatenate(emit)
+    g.painted('face', verts @ rot.T, grid(len(ks), False), face,
+              g.surface_material(grain=0.08, coat=1.0, emit=2.0, coat_rough=0.015))
+
+    # the druse: big points leaning in from the walls, smaller ones between, an amber heart
+    x = g.Crystals(17)
+    rs = x.rs
+    shades = [('#056C78', '#9CFFF0'), ('#0A8FA8', '#D6FBFF'), ('#07806A', '#C4FFE4'), ('#0B5F86', '#A8ECFF')]
+
+    def at(k, i):
+        t = min(1.0, k / CAVE)
+        return edge[i % PHI] * k - nrm * DEEP * (1 - t ** 2.6)
+
+    def plant(k, i, ln, w, lean, jitter, deep, pale, glow, forward=0.62):
+        inward = -g.normalize(edge[i % PHI])
+        axis = g.normalize(nrm * (forward + rs.rand() * 0.3) + inward * lean + rs.normal(size=3) * jitter)
+        x.add(rot @ (at(k, i) - nrm * 0.025), rot @ axis, ln, w, deep, pale, glow=glow, sides=6, tip=False)
+
+    for i in range(330):
+        k = math.sqrt(rs.rand()) * CAVE * 0.98
+        deep, pale = shades[rs.randint(4)]
+        plant(k, rs.randint(PHI), 0.04 + rs.rand() * 0.06, 0.012 + rs.rand() * 0.014, 0.4, 0.35, deep, pale, 0.07)
+    for row, (k, count, ln, w, lean) in enumerate(((0.56, 17, 0.27, 0.062, 0.85), (0.41, 11, 0.27, 0.064, 0.55),
+                                                   (0.25, 7, 0.22, 0.056, 0.35))):
+        for i in range(count):
+            j = int((i + rs.rand() * 0.6) / count * PHI)
+            amber = row == 2 and i % 2 == 0
+            deep, pale = ('#C85A00', '#FFF0B0') if amber else shades[(i + row) % 4]
+            long = ln * (0.62 + rs.rand() * 0.6)
+            plant(k, j, long, w * (0.7 + rs.rand() * 0.55), lean, 0.14, deep, pale, 0.18 if amber else 0.13)
+    for i, (ln, w) in enumerate(((0.34, 0.085), (0.24, 0.062), (0.2, 0.055))):
+        plant(0.02 + i * 0.07, int(PHI * (0.2 + i * 0.33)), ln, w, -0.1 if i else 0.0, 0.2,
+              '#D86400' if i else '#067A86', '#FFF4C0' if i else '#E4FFFA', 0.14, forward=0.85)
+    # a few points that have broken through the shell
+    for phi0, th0, ln, deep, pale in ((2.2, 1.05, 0.3, '#067A86', '#C8FFF4'), (3.9, 0.95, 0.24, '#C85A00', '#FFE9A0'),
+                                      (1.1, 0.8, 0.22, '#C0205C', '#FFC8DC')):
+        dirn = g.normalize(-nrm * math.cos(th0) + (e1 * math.cos(phi0) + e2 * math.sin(phi0)) * math.sin(th0))
+        base, _ = g.rock(TIER, dirn[None, :])
+        x.cluster(rot @ (base[0] * 0.95), rot @ dirn, ln, ln * 0.24, deep, pale, 3, glow=0.12)
+    x.build(rough=0.05, metal=0.4, bevel=0.006)
+
+    for k, i, energy, colour in ((0.12, 0, 6.0, (1.0, 0.55, 0.15)), (0.34, PHI // 3, 4.0, (0.2, 1.0, 0.85)), (0.34, PHI * 5 // 6, 2.5, (0.55, 0.9, 1.0))):
+        q = rot @ (at(k, i) + nrm * 0.16)
+        point_light(tuple(q), energy, colour, 0.08)
+    img = render_image(size, size, samples=64)
+    img = bloom(keyline(img, 2.2), 0.34, 0.016, 205)
+    a = np.array(img).astype(float)
+    grey = (a[..., :3] @ np.array([0.3, 0.55, 0.15]))[..., None]
+    rgb_ = grey + (a[..., :3] - grey) * 1.14
+    a[..., :3] = np.clip(rgb_ + (rgb_ - 128) * 0.08, 0, 255)
+    img = Image.fromarray((a + 0.5).astype(np.uint8), 'RGBA')
     print('half bbox', img.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox(), img.size, flush=True)
     img = img.resize((480, 480), Image.LANCZOS)
-    save(img, 'half', quality=80, alpha_quality=80)
+    save(img, 'half', quality=84, alpha_quality=85)
 
 
 def chip():
@@ -611,37 +769,212 @@ def mtn_mid():
     save(bloom(img, 0.6, 0.008, 200), 'mtn-mid', quality=76, alpha_quality=80)
 
 
-def cabin(ws, x, y, z, s):
-    """The workshop seen from afar: lamplit windows, a red roof and a smoking chimney."""
-    log = ws.wood('#4A2010', '#8A4420', '#C07038', along='x', fine=12)
-    post = ws.wood('#2E1408', '#5A2C14', '#8A4A22', along='z', fine=10)
-    roof = ws.wood('#54120C', '#9A2E1C', '#C8502C', along='z', fine=16)
-    snowless = ws.mat('#D8A060', rough=0.5)
-    stone = ws.stone('#3A3038', '#6A5A60', '#9A8886', 6)
-    glass = ws.mat('#FFD070', rough=0.3, emit='#FFB030', es=3.2)
-    frame = ws.mat('#3A1A0A', rough=0.7)
-    w, h = 1.5 * s, 0.78 * s
-    ws.box(x, z + h / 2, w, h, log, y=y, d=0.7 * s, bevel=0.02)
-    for i in range(1, 5):
-        ws.box(x, z + h * i / 5, w * 1.02, 0.018 * s, post, y=y - 0.36 * s, d=0.03, bevel=0.005)
-    for dx in (-0.5, 0.5):
-        ws.box(x + dx * w, z + h / 2, 0.08 * s, h, post, y=y - 0.36 * s, d=0.06, bevel=0.015)
-    ws.prism([(x - w * 0.5, z + h), (x + w * 0.5, z + h), (x, z + h + 0.56 * s)], log, y - 0.02, 0.68 * s, 0.01)
-    for side in (-1, 1):
-        ex, ez = x + side * w * 0.62, z + h - 0.08 * s
-        tip = (x, z + h + 0.62 * s)
-        ws.prism([(ex, ez), (ex, ez + 0.13 * s), (tip[0], tip[1] + 0.13 * s), tip], roof, y - 0.05 * s, 0.86 * s, 0.012)
-        ws.tube([(ex, y - 0.49 * s, ez + 0.13 * s), (tip[0], y - 0.49 * s, tip[1] + 0.13 * s)], 0.025 * s, snowless)
-    ws.box(x + w * 0.27, z + h + 0.46 * s, 0.17 * s, 0.42 * s, stone, y=y, d=0.17 * s, bevel=0.015)
-    for dx, ww, wh, dz in ((-0.29, 0.3, 0.3, 0.43), (0.3, 0.3, 0.3, 0.43), (0.0, 0.16, 0.16, 1.05)):
-        cx, cz = x + dx * w, z + dz * h
-        ws.box(cx, cz, ww * s + 0.05 * s, wh * s + 0.05 * s, frame, y=y - 0.37 * s, d=0.04, bevel=0.008)
-        ws.box(cx, cz, ww * s, wh * s, glass, y=y - 0.4 * s, d=0.02, bevel=0.004)
-        ws.box(cx, cz, 0.022 * s, wh * s, frame, y=y - 0.42 * s, d=0.01, bevel=0.002)
-        ws.box(cx, cz, ww * s, 0.022 * s, frame, y=y - 0.42 * s, d=0.01, bevel=0.002)
-    ws.box(x, z + 0.22 * s, 0.24 * s, 0.44 * s, post, y=y - 0.37 * s, d=0.05, bevel=0.02)
-    ws.ball(x + 0.06 * s, z + 0.22 * s, 0.022 * s, ws.gold(), y - 0.42 * s)
-    point_light((x, y - 1.1 * s, z + 0.4 * s), 22 * s * s, (1.0, 0.62, 0.26), 0.3)
+def cabin():
+    """The workshop seen from across the valley: a log cabin with a shingled roof and lit windows.
+
+    A picture of its own (not part of mtn-near) so it stays crisp on a phone.
+    """
+    ws = suns('#46688A', 0.75, [((0.75, -0.62, 0.5), 2.9, (1.0, 0.68, 0.44)), ((-0.85, -0.4, 0.28), 1.0, (0.4, 0.66, 1.0)),
+                                ((0.7, 0.55, 0.45), 3.0, (1.0, 0.5, 0.26))])
+    rnd = random.Random(12)
+    W, D, H, base = 1.5, 1.05, 0.76, 0.12
+    front, side = -D / 2, W / 2
+    logs = [ws.wood('#5A2A10', '#A8541F', '#E08A44', along='x', fine=13),
+            ws.wood('#4A210C', '#8E4218', '#C87436', along='x', fine=11)]
+    cross = [ws.wood('#4A210C', '#96461A', '#CC7838', along='y', fine=12),
+             ws.wood('#3E1C0A', '#7E3A14', '#B4642C', along='y', fine=10)]
+    end = ws.mat('#E8B070', rough=0.6)
+    heart = ws.mat('#A8602C', rough=0.6)
+    beam = ws.wood('#2E1408', '#5C2C12', '#8E4C22', along='z', fine=10)
+    plank = ws.wood('#8A4A1C', '#C47C38', '#EAA860', along='z', fine=18)
+    trim = ws.mat('#FFE4B0', rough=0.45)
+    tiles = [ws.mat(c, rough=0.5, coat=0.25) for c in ('#C23E22', '#A82E1C', '#D85A2C', '#8E2418')]
+    teal = ws.mat('#12968A', rough=0.35, coat=0.4)
+    stones = [ws.stone(a_, b_, c_, 7) for a_, b_, c_ in (('#3E3440', '#7A6670', '#B8A4A0'), ('#4A3A34', '#8E7264', '#C8AC94'))]
+    glass = ws.mat('#FFC860', rough=0.25, emit='#FF9A18', es=1.5)
+    frame = ws.mat('#3A1A0A', rough=0.6)
+    brass = ws.gold()
+
+    def disc(x, y, z, r, m, along='y'):
+        sc = (1, 0.25, 1) if along == 'y' else (0.25, 1, 1)
+        ws.ball(x, z, r, m, y, sc, 3)
+
+    # footing of rounded river stones
+    ws.box(0, base / 2, W * 0.98, base, ws.mat('#2A1C18'), y=0, d=D * 0.98, bevel=0.02)
+    for i in range(12):
+        x = -side + (i + 0.5) * W / 12
+        ws.ball(x, base * 0.5, 0.085, stones[i % 2], front - 0.02 + rnd.uniform(-0.015, 0.015), (1.05, 0.7, 0.8), 3)
+    for i in range(8):
+        y = front + (i + 0.5) * D / 8
+        ws.ball(side + 0.02, base * 0.5, 0.085, stones[(i + 1) % 2], y, (0.7, 1.05, 0.8), 3)
+
+    # log walls, crossing at the corners
+    ws.box(0, base + H / 2, W - 0.1, H, frame, y=0, d=D - 0.1, bevel=0.01)
+    rows, rad = 7, H / 7 / 2
+    for i in range(rows):
+        z = base + rad + i * rad * 2
+        ws.tube([(-side - 0.09, front, z), (side + 0.09, front, z)], rad * 1.04, logs[i % 2])
+        for x in (-side - 0.092, side + 0.092):
+            disc(x, front, z, rad * 0.98, end, 'x')
+        ws.tube([(side, front - 0.09, z + rad), (side, D / 2 + 0.06, z + rad)], rad * 1.04, cross[i % 2])
+        disc(side, front - 0.093, z + rad, rad * 0.98, end)
+        disc(side, front - 0.1, z + rad, rad * 0.5, heart)
+
+    # gables of upright boards
+    peak = base + H + 0.66
+    for y in (front + 0.02, D / 2 - 0.02):
+        ws.prism([(-side, base + H), (side, base + H), (0, peak - 0.03)], plank, y, 0.04, 0.006)
+    for i in range(-5, 6):
+        x = i * 0.13
+        top = base + H + (peak - 0.05 - base - H) * (1 - abs(x) / side)
+        ws.box(x + 0.065, (base + H + top) / 2, 0.012, max(0.02, top - base - H), beam, y=front - 0.004, d=0.012, bevel=0.002)
+    ws.tube([(-side - 0.05, front - 0.04, base + H + 0.03), (side + 0.05, front - 0.04, base + H + 0.03)], 0.04, beam)
+
+    # the roof: rows of shingles down both slopes
+    eave_x, eave_z = side + 0.2, base + H - 0.05
+    slope = math.atan2(peak + 0.03 - eave_z, eave_x)
+    length = math.hypot(eave_x, peak + 0.03 - eave_z)
+    y0, y1 = front - 0.17, D / 2 + 0.14
+    for sgn in (-1, 1):
+        ws.box(sgn * eave_x / 2, (eave_z + peak + 0.03) / 2 - 0.025, length, 0.04, beam, y=(y0 + y1) / 2,
+               d=y1 - y0 - 0.03, bevel=0.01, rot=sgn * slope)
+        nrows = 8
+        for r in range(nrows):
+            t = (r + 0.5) / nrows   # 0 at the eave, 1 at the ridge
+            x = sgn * eave_x * (1 - t)
+            z = eave_z + (peak + 0.03 - eave_z) * t + 0.012
+            y = y0 + (0.06 if r % 2 else 0.0)
+            while y < y1 - 0.02:
+                wide = min(rnd.uniform(0.11, 0.16), y1 - y)
+                ws.box(x + sgn * math.sin(slope) * 0.016, z + math.cos(slope) * 0.016, length / nrows * 1.3, 0.032,
+                       tiles[rnd.randrange(4)], y=y + wide / 2, d=wide - 0.012, bevel=0.01, rot=sgn * (slope - 0.07))
+                y += wide
+        # barge boards along the front gable
+        ws.tube([(sgn * (eave_x + 0.02), y0, eave_z), (0, y0, peak + 0.05)], 0.036, trim)
+        ws.ball(sgn * (eave_x + 0.02), eave_z, 0.05, brass, y0)
+    ws.tube([(0, y0 - 0.02, peak + 0.075), (0, y1, peak + 0.075)], 0.05, beam)
+    ws.ball(0, peak + 0.11, 0.055, brass, y0 - 0.02)
+    ws.crystal(0, peak + 0.13, 0.09, 0.2, ws.gem('#3FF0DC', 1.4), y0 - 0.02)
+
+    # chimney
+    cx, cy = 0.46, 0.16
+    for i in range(9):
+        z = base + H + 0.12 + i * 0.082
+        for j, dx in enumerate((-0.06, 0.06)):
+            off = 0.025 if i % 2 else -0.025
+            ws.box(cx + dx + off * (1 if j else -1) * 0.4, z, 0.125, 0.078, stones[(i + j) % 2], y=cy, d=0.22, bevel=0.022)
+    chimney_top = base + H + 0.12 + 9 * 0.082
+    ws.box(cx, chimney_top, 0.31, 0.06, stones[0], y=cy, d=0.29, bevel=0.015)
+    ws.box(cx, chimney_top + 0.055, 0.13, 0.07, tiles[3], y=cy, d=0.13, bevel=0.015)
+
+    def window(x, z, w, h, shutters=True):
+        y = front - rad
+        ws.box(x, z, w + 0.075, h + 0.075, trim, y=y - 0.005, d=0.045, bevel=0.012)
+        ws.box(x, z, w, h, glass, y=y - 0.03, d=0.02, bevel=0.004)
+        ws.box(x, z, 0.022, h, frame, y=y - 0.045, d=0.012, bevel=0.002)
+        ws.box(x, z, w, 0.022, frame, y=y - 0.045, d=0.012, bevel=0.002)
+        ws.box(x, z - h / 2 - 0.05, w + 0.13, 0.038, beam, y=y - 0.03, d=0.09, bevel=0.01)
+        if shutters:
+            for sgn in (-1, 1):
+                sx = x + sgn * (w / 2 + 0.085)
+                ws.box(sx, z, 0.085, h + 0.04, teal, y=y - 0.025, d=0.03, bevel=0.012)
+                for k in (-0.3, 0, 0.3):
+                    ws.box(sx, z + k * h, 0.062, 0.016, frame, y=y - 0.043, d=0.008, bevel=0.002)
+        green = ws.mat('#2E7A38', rough=0.6)
+        ws.foliage(x, z - h / 2 - 0.035, w * 0.42, green, y - 0.07, n=16, seed=int(x * 50) + 40, size=0.05)
+        for i in range(5):
+            ws.ball(x + (i - 2) * w * 0.2, z - h / 2 - 0.02 + rnd.uniform(-0.012, 0.018), 0.022,
+                    ws.mat(('#FF6A5A', '#FFD060', '#FF9AC0')[i % 3], emit=('#FF6A5A', '#FFD060', '#FF9AC0')[i % 3], es=0.3),
+                    y - 0.11)
+
+    window(-0.46, base + 0.43, 0.27, 0.28)
+    window(0.47, base + 0.43, 0.27, 0.28)
+
+    # the arched door with its step
+    y = front - rad
+    ws.box(0, base + 0.24, 0.31, 0.48, trim, y=y, d=0.05, bevel=0.012)
+    ws.ball(0, base + 0.48, 0.155, trim, y, (1, 0.17, 1))
+    ws.box(0, base + 0.23, 0.24, 0.46, plank, y=y - 0.025, d=0.04, bevel=0.01)
+    ws.ball(0, base + 0.46, 0.12, plank, y - 0.025, (1, 0.17, 1))
+    for dx in (-0.04, 0.04):
+        ws.box(dx, base + 0.24, 0.008, 0.44, frame, y=y - 0.047, d=0.006, bevel=0.001)
+    for dz in (0.12, 0.34):
+        ws.box(-0.02, base + dz, 0.19, 0.028, frame, y=y - 0.05, d=0.01, bevel=0.004)
+    ws.ball(0.07, base + 0.24, 0.024, brass, y - 0.065)
+    ws.ball(0, base + 0.47, 0.055, glass, y - 0.04, (1, 0.3, 1))
+    ws.box(0, base - 0.025, 0.46, 0.06, stones[1], y=y - 0.09, d=0.18, bevel=0.022)
+    ws.box(0, base - 0.085, 0.58, 0.06, stones[0], y=y - 0.16, d=0.18, bevel=0.022)
+
+    # round window in the gable
+    z = base + H + 0.27
+    ws.ball(0, z, 0.115, glass, front - 0.01, (1, 0.25, 1))
+    ws.tube([(0.125 * math.cos(math.tau * i / 24), front - 0.035, z + 0.125 * math.sin(math.tau * i / 24)) for i in range(24)],
+            0.028, trim, closed=True)
+    ws.box(0, z, 0.018, 0.23, frame, y=front - 0.045, d=0.012, bevel=0.002)
+    ws.box(0, z, 0.23, 0.018, frame, y=front - 0.045, d=0.012, bevel=0.002)
+
+    # a side window
+    sx = side + rad
+    ws.box(sx, base + 0.45, 0.045, 0.31, trim, y=0.04, d=0.33, bevel=0.012)
+    ws.box(sx + 0.018, base + 0.45, 0.02, 0.24, glass, y=0.04, d=0.26, bevel=0.004)
+    ws.box(sx + 0.03, base + 0.45, 0.012, 0.24, frame, y=0.04, d=0.022, bevel=0.002)
+    ws.box(sx + 0.03, base + 0.45, 0.012, 0.022, frame, y=0.04, d=0.26, bevel=0.002)
+
+    # lamp post, woodpile, barrel, shrubs and the stones that glow by the door
+    lx, ly = -side - 0.2, front - 0.2
+    ws.tube([(lx, ly, -0.02), (lx, ly, 0.66), (lx + 0.06, ly, 0.74), (lx + 0.16, ly, 0.72)], 0.024, beam)
+    ws.box(lx + 0.16, 0.6, 0.095, 0.12, glass, y=ly, d=0.095, bevel=0.012)
+    ws.prism([(lx + 0.09, 0.66), (lx + 0.23, 0.66), (lx + 0.16, 0.73)], brass, ly, 0.13, 0.008)
+    ws.box(lx + 0.16, 0.53, 0.115, 0.022, brass, y=ly, d=0.115, bevel=0.005)
+    for row, count in enumerate((4, 3, 2)):
+        for i in range(count):
+            px = side + 0.2 + row * 0.055 + i * 0.11
+            pz = 0.06 + row * 0.095
+            ws.tube([(px, -0.33, pz), (px, 0.12, pz)], 0.055, cross[(row + i) % 2])
+            disc(px, -0.335, pz, 0.053, end)
+            disc(px, -0.345, pz, 0.026, heart)
+    ws.lathe(-side - 0.02, 0, [(0.01, 0), (0.1, 0), (0.125, 0.13), (0.1, 0.26), (0.01, 0.26)], plank, front - 0.14, 20)
+    for hz in (0.06, 0.2):
+        ws.lathe(-side - 0.02, hz, [(0.12, 0), (0.127, 0.01), (0.12, 0.025)], frame, front - 0.14, 20)
+    greens = [ws.mat(c, rough=0.7) for c in ('#1F5A36', '#3E8A3C', '#154430')]
+    for i, (px, py, pz, r) in enumerate(((-side - 0.34, 0.05, 0.12, 0.2), (-side - 0.22, -0.2, 0.06, 0.13), (side + 0.58, -0.1, 0.09, 0.17),
+                                         (side + 0.3, 0.3, 0.14, 0.2), (-side - 0.1, 0.4, 0.2, 0.2))):
+        ws.foliage(px, pz, r, greens[i % 3], py, n=46, seed=60 + i, size=0.09)
+    for i, (px, c, ln) in enumerate(((0.25, '#2FE8D0', 0.2), (0.31, '#FFC030', 0.13), (-0.25, '#FF6A8A', 0.14), (-0.7, '#2FE8D0', 0.12))):
+        ws.crystal(px, 0.0, ln * 0.4, ln, ws.gem(c, 0.9), front - 0.22, lean=(px > 0) * 0.3 - 0.15)
+
+    # a low apron of earth and stepping stones, so it sits on the slope
+    ws.ball(0.06, -0.14, 1.0, ws.stone('#14261C', '#24402A', '#3E5A34', 6), 0.0, (1.12, 0.82, 0.14), 5)
+    for i, (px, py) in enumerate(((0.02, -0.82), (0.1, -0.98), (-0.02, -0.7))):
+        ws.ball(px, -0.03 - i * 0.02, 0.075, stones[1], py, (1.4, 1.0, 0.3), 3)
+
+    # turn the whole house to show its side
+    turn = math.radians(-27)
+    spin = Matrix.Rotation(turn, 4, 'Z')
+    bpy.context.view_layer.update()
+    for ob in bpy.context.scene.collection.objects:
+        if ob.type in ('MESH', 'CURVE'):
+            ob.matrix_world = spin @ ob.matrix_world
+
+    def lamp(x, y, z, energy, radius=0.06):
+        point_light(tuple(spin @ Vector((x, y, z))), energy, (1.0, 0.6, 0.22), radius)
+
+    for x in (-0.46, 0.47):
+        lamp(x, front - 0.32, base + 0.38, 3.4)
+    lamp(0, front - 0.3, base + 0.56, 1.6)
+    lamp(side + 0.3, 0.04, base + 0.4, 2.0)
+    lamp(lx + 0.16, ly - 0.12, 0.6, 3.0)
+
+    x0, x1, v0, v1 = -1.4, 1.5, -0.4, 2.1
+    img = shoot_rect(x0, x1, v0, v1, 520)
+    img = bloom(keyline(img, 1.8), 0.45, 0.016, 210)
+    top = spin @ Vector((cx, cy, chimney_top + 0.09))
+    foot = spin @ Vector((0, 0, 0))
+    print('cabin chimney frac', (top.x - x0) / (x1 - x0), 1 - (screen_v(top.y, top.z, 4.0) - v0) / (v1 - v0),
+          'foot', (foot.x - x0) / (x1 - x0), 1 - (screen_v(foot.y, foot.z, 4.0) - v0) / (v1 - v0), flush=True)
+    print('cabin bbox', img.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox(), img.size, flush=True)
+    img = img.resize((440, round(440 * img.height / img.width)), Image.LANCZOS)
+    save(img, 'cabin', quality=84, alpha_quality=85)
 
 
 CABIN = (-1.85, -0.35)
@@ -674,7 +1007,7 @@ def mtn_near():
 
     terrain(g, 'near', -6.2, 6.2, -1.45, 1.0, 560, 150, height, paint)
     cz = float(height(np.array([CABIN[0]]), np.array([CABIN[1]]))[0])
-    cabin(ws, CABIN[0], CABIN[1], cz - 0.05, 0.86)
+    point_light((CABIN[0], CABIN[1] - 0.6, cz + 0.45), 20, (1.0, 0.62, 0.26), 0.3)
     rnd = random.Random(9)
     greens = [rig.material('fir' + str(i), c, rough=0.85) for i, c in enumerate(('#0E2E28', '#153C2C', '#0A2626'))]
     firs = [pine_mesh(greens[i % 3], None, 30 + i) for i in range(6)]
@@ -683,7 +1016,7 @@ def mtn_near():
     for x0, x1, n, s0, s1 in groups:
         for _ in range(n):
             x, y = rnd.uniform(x0, x1), rnd.uniform(-1.0, 0.8)
-            if abs(x - CABIN[0]) < 0.95 and y < 0.2:
+            if abs(x - CABIN[0]) < 1.25 and y < 0.2:
                 y = rnd.uniform(0.3, 0.8)
             z = float(height(np.array([x]), np.array([y]))[0])
             plant(rnd.choice(firs), (x, y, z - 0.06), rnd.uniform(s0, s1), rnd)
@@ -697,8 +1030,7 @@ def mtn_near():
         obj_from('b', d * (1 + 0.35 * g.fbm(d, 2.0, 2, i))[:, None] * np.array([r, r, r * 0.72]) + np.array([x, y, z]), faces, stone)
     img = shoot_rect(-6.0, 6.0, -0.45, 2.75, 1024)
     img = haze(img, '#1C2430', 0.0, 0.55)
-    print('cabin chimney frac', (CABIN[0] + 0.27 * 1.5 * 0.86 + 6) / 12,
-          1 - (screen_v(CABIN[1], cz - 0.05 + (0.78 + 0.67) * 0.86) + 0.45) / 3.2, flush=True)
+    print('cabin ground frac', (CABIN[0] + 6) / 12, 1 - (screen_v(CABIN[1] - 0.3, cz) + 0.45) / 3.2, flush=True)
     save(bloom(img, 0.7, 0.012, 190), 'mtn-near', quality=76, alpha_quality=80)
 
 
@@ -1054,6 +1386,7 @@ JOBS = {
     'mtn-far': mtn_far,
     'mtn-mid': mtn_mid,
     'mtn-near': mtn_near,
+    'cabin': cabin,
     'cloud': cloud,
     'ground': lambda: ground(False),
     'lip': lambda: ground(True),

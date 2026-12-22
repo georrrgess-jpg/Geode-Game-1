@@ -43,6 +43,10 @@ export const GOAL_HEIGHT = 30; // toasts, centred, max width min(260, w - 100)
 export const SIDE_WIDTH = 68; // chest button and streak badge each stay within this from an edge
 /** How far above its centre the tallest geode reaches, in radii. */
 const CROWN = 1.27;
+/** The same margins when every pixel counts: just what the rock itself fills, and a slimmer band. */
+const TIGHT_CROWN = 0.84;
+const TIGHT_ROOTED = 0.98;
+const TIGHT_NEWS = 42;
 /** How far below its centre the rock, its stand and a strip of table reach, in radii. */
 const ROOTED = 1.1;
 /** The news band along the top of the stage: every passing word and ribbon lives here. */
@@ -59,17 +63,27 @@ export function computeStage(l: Layout): Stage {
   const wide = isShortWide(l.width, l.height);
   // A sideways phone can leave less than 200px: lay out what is there, or the meter hides under the dock.
   const h = Math.max(wide ? 140 : 200, l.height - l.safeTop - l.safeBottom);
-  // Only the news band is overhead. Short and wide has room to spare sideways, so nothing is.
-  const clearTop = wide ? 6 : NEWS_TOP + NEWS_HEIGHT - (h < 240 ? 12 : 2);
-  const barH = h < 240 ? 20 : 24;
+  const barH = h < 240 ? 22 : h < 300 ? 26 : 30;
   // the meter sits at the foot of the stage, so the table and the rock get everything above it
-  const barTop = h - barH - (wide ? 12 : h < 240 ? 12 : 17);
+  let barTop = h - barH - (wide ? 12 : h < 240 ? 12 : 17);
+  // Only the news band is overhead. Short and wide has room to spare sideways, so nothing is.
+  let clearTop = wide ? 6 : NEWS_TOP + NEWS_HEIGHT - (h < 240 ? 12 : 2);
+  let [crown, rooted] = [CROWN, ROOTED];
+  let newsH = NEWS_HEIGHT;
+  // When height is what limits the rock (small phones, sideways ones), give up the empty air
+  // round it: the margins close up to what the rock itself fills and the band gets slimmer.
+  if ((barTop - 4 - clearTop) / (CROWN + ROOTED) < w * (wide ? 0.2 : 0.27)) {
+    [crown, rooted] = [TIGHT_CROWN, TIGHT_ROOTED];
+    newsH = TIGHT_NEWS;
+    if (!wide) clearTop = NEWS_TOP + TIGHT_NEWS - 6;
+    barTop = h - barH - 12;
+  }
   const room = barTop - 4 - clearTop;
   // The rock is the star: as big as the width, or the height between the band and the meter, allows.
-  const r = Math.max(wide ? 38 : 44, Math.min(w * 0.315, 170, room / (CROWN + ROOTED)));
+  const r = Math.max(wide ? 38 : 44, Math.min(w * 0.315, 170, room / (crown + rooted)));
   const gx = w / 2;
-  const slack = Math.max(0, room - (CROWN + ROOTED) * r);
-  const gy = y + clearTop + CROWN * r + slack * 0.62;
+  const slack = Math.max(0, room - (crown + rooted) * r);
+  const gy = y + clearTop + crown * r + slack * 0.62;
   const barW = Math.min(w * 0.8, 350);
   const bar = { x: gx - barW / 2, y: y + barTop, w: barW, h: barH };
   const size = r * 0.56;
@@ -89,12 +103,12 @@ export function computeStage(l: Layout): Stage {
     buddies: [
       main,
       { x: Math.min(w - r * 0.24, gx + r * 1.3), y: gy + r * 0.95, size: r * 0.46 },
-      { x: Math.max(24, gx - r * 0.86), y: gy + r * 1.04, size: r * 0.38 },
+      { x: Math.max(24, gx - r * 0.86), y: Math.min(gy + r * 1.04, bar.y - 2), size: r * 0.38 },
     ],
-    floatText: { x: gx, y: gy - r * 1.18 },
+    floatText: { x: gx, y: Math.max(gy - r * 1.18, y + clearTop + 10) },
     news: wide
       ? { x: 6, y: y + h * 0.56, w: Math.min(w * 0.3, gx - r - 16), h: 58 }
-      : { x: SIDE_WIDTH, y: y + NEWS_TOP, w: w - SIDE_WIDTH * 2, h: NEWS_HEIGHT },
+      : { x: SIDE_WIDTH, y: y + NEWS_TOP, w: w - SIDE_WIDTH * 2, h: newsH },
     // the hidden spots flank the crown of the rock, clear of it and of the side buttons
     lamp: wide ? { x: w - 108, y: y + h * 0.28, r: 28 } : { x: w - 88, y: y + Math.min(h * 0.26, 84), r: 26 },
     window: wide ? { x: w * 0.27, y: y + h * 0.3, r: 34 } : { x: Math.max(78, w * 0.21), y: y + Math.min(h * 0.27, 92), r: 24 },

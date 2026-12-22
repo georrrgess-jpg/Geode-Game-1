@@ -625,10 +625,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const options = geodeOptions(view);
       wasOpen = view.split !== null;
       drawGeodeBack(ctx, options);
+      // the greater the find, the higher the stone lifts off the bench before it bursts
+      if (reveal && view.split && !reveal.miss && !reduced) {
+        const late = view.split.t - reveal.hold;
+        const k = late < 0 ? (view.split.t / reveal.hold) ** 2 : clamp(1 - late / 0.14, 0, 1);
+        ctx.translate(0, -stage.geode.r * [0, 0, 0.08, 0.2][rankOf(reveal)]! * k);
+      }
       if (lit) {
         ctx.save();
         ctx.globalAlpha *= revealMix;
-        drawRevealRays(ctx, stage, lit, revealT, clock, reduced);
+        drawRevealRays(ctx, stage, lit, revealT, reduced);
         ctx.restore();
       }
       drawGeodeCore(ctx, options);
@@ -637,7 +643,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.restore();
       if (reveal && view.split) {
         drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
-        drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced);
+        drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced, layout.width);
       }
 
       drawBuddyAt(view, 0);

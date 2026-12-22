@@ -1,6 +1,7 @@
 /**
- * The forging of a hammer, played when one is bought, found or evolves:
- * a sealed shape gathers its element, bursts into the light, strikes the anvil and is raised.
+ * The forging of a hammer, played when one is bought, found or evolves: a bar of hot metal is beaten
+ * into shape on the anvil with three blows, the white-hot shape leaps up and gathers its element,
+ * bursts into the light, then strikes the anvil itself and is raised.
  * One canvas; every glow and particle is painted once into a small sprite and then only blitted.
  */
 import { drawHammer, hammerDesign } from '../render/hammerRenderer';
@@ -10,11 +11,15 @@ import { clamp01, easeOut, easeOutBack } from './art';
 
 type Ctx = CanvasRenderingContext2D;
 
-const REVEAL = 1.9;
-const WIND = 2.3;
-const STRIKE = 2.68;
-const LIFT = 2.82;
-const DONE = 3.35;
+/** The smith's three blows. */
+const BLOWS = [0.75, 1.3, 1.9] as const;
+/** The shaped metal leaves the anvil. */
+const RISE = 2.15;
+const REVEAL = 2.95;
+const WIND = 3.3;
+const STRIKE = 3.68;
+const LIFT = 3.82;
+const DONE = 4.35;
 
 type Mote = 'spark' | 'leaf' | 'chip' | 'bolt' | 'ring' | 'shard' | 'clover' | 'star' | 'coin';
 /** How the element moves once the hammer is out. */
@@ -208,6 +213,102 @@ export function paintElement(ctx: Ctx, visual: HammerVisual, x: number, y: numbe
   }
 }
 
+// ---------- the smithy ----------
+/** An iron anvil on a stone block, its face at (x, y). */
+function anvil(ctx: Ctx, x: number, y: number, R: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#1A0B04';
+  const poly = (pts: number[], fill: string): void => {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 2) ctx.lineTo(pts[i]! * R, pts[i + 1]! * R);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.stroke();
+    ctx.fill();
+  };
+  // the block it stands on
+  poly([-0.62, 0.42, 0.62, 0.42, 0.72, 0.66, -0.72, 0.66], '#5A3A26');
+  poly([-0.62, 0.36, 0.62, 0.36, 0.62, 0.43, -0.62, 0.43], '#8A5B38');
+  // waist and foot
+  poly([-0.34, 0.12, 0.3, 0.12, 0.18, 0.22, 0.46, 0.34, 0.46, 0.38, -0.46, 0.38, -0.46, 0.34, -0.18, 0.22], '#33454F');
+  // the face, with its horn to the left
+  poly([-1.12, 0.02, -0.66, -0.05, 0.72, -0.05, 0.72, 0.1, 0.4, 0.14, -0.4, 0.14, -0.7, 0.1], '#5C737E');
+  ctx.fillStyle = '#C3D8DE';
+  ctx.fillRect(-0.62 * R, -0.05 * R + 1, 1.3 * R, 3);
+  ctx.restore();
+}
+
+/** A shower of sparks from a blow at (x, y), `age` seconds ago. */
+function sparks(ctx: Ctx, x: number, y: number, R: number, age: number, seed: number, n: number): void {
+  if (age < 0 || age > 0.6) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI * (0.02 + noise(seed + i) * 0.96);
+    const v = R * (2 + noise(seed + i + 50) * 4.5);
+    const at = (t: number): [number, number] => [x + Math.cos(a) * v * t, y + Math.sin(a) * v * t * 0.8 + R * 7 * t * t];
+    const [x1, y1] = at(age);
+    const [x0, y0] = at(Math.max(0, age - 0.045));
+    ctx.strokeStyle = i % 4 === 0 ? '#FFFFFF' : i % 2 ? '#FFD45A' : '#FF8A1E';
+    ctx.globalAlpha = clamp01((0.6 - age) / 0.35);
+    ctx.lineWidth = i % 4 === 0 ? 3 : 2;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The smith's own heavy hammer, swinging about its grip. */
+function smithHammer(ctx: Ctx, gx: number, gy: number, dir: number, len: number): void {
+  ctx.save();
+  ctx.translate(gx, gy);
+  ctx.rotate(dir);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#1A0B04';
+  ctx.fillStyle = '#8A5426';
+  ctx.beginPath();
+  ctx.roundRect(-len * 0.12, -len * 0.055, len * 1.08, len * 0.11, len * 0.04);
+  ctx.stroke();
+  ctx.fill();
+  ctx.fillStyle = '#D9A15C';
+  ctx.fillRect(-len * 0.06, -len * 0.035, len * 0.92, len * 0.028);
+  const head = ctx.createLinearGradient(0, -len * 0.36, 0, len * 0.36);
+  head.addColorStop(0, '#D7E6EA');
+  head.addColorStop(0.35, '#7B929C');
+  head.addColorStop(1, '#2C3C46');
+  ctx.fillStyle = head;
+  ctx.beginPath();
+  ctx.roundRect(len * 0.8, -len * 0.36, len * 0.44, len * 0.72, len * 0.1);
+  ctx.stroke();
+  ctx.fill();
+  ctx.fillStyle = '#FFC54A';
+  ctx.fillRect(len * 0.8, -len * 0.13, len * 0.44, len * 0.07);
+  ctx.fillRect(len * 0.8, len * 0.07, len * 0.44, len * 0.07);
+  ctx.restore();
+}
+
+/** Where the smith's hammer points at time t: raised behind, then down onto the metal. */
+function smithSwing(t: number): number {
+  const up = -1.15;
+  const high = -0.8;
+  const down = -3.55;
+  for (const b of BLOWS) {
+    if (t < b - 0.3) return up + Math.sin(t * 5) * 0.04;
+    if (t < b - 0.13) return up + (high - up) * easeOut((t - b + 0.3) / 0.17);
+    if (t < b) return high + (down - high) * ((t - b + 0.13) / 0.13) ** 2;
+    // it lies on the metal for a beat, then lifts
+    if (t < b + 0.1) return down;
+    if (t < b + 0.28) return down + (up - down) * easeOut((t - b - 0.1) / 0.18);
+  }
+  return up;
+}
+
 // ---------- poses ----------
 interface Pose {
   hx: number; // head centre
@@ -258,6 +359,7 @@ export function createForge(o: ForgeOptions): Forge {
     o.cue(name, skipped);
   };
   let age = 0;
+  let struck = 0;
 
   const paint = (ctx: Ctx, time: number, w: number, h: number, real: number): void => {
     age = real;
@@ -265,6 +367,12 @@ export function createForge(o: ForgeOptions): Forge {
     const { x: cx, y: cy, r: R } = o.locate();
     if (!(R > 0)) return;
     if (!skipped) fire('build');
+    if (!skipped) {
+      while (struck < BLOWS.length && t >= BLOWS[struck]!) {
+        struck++;
+        o.cue('strike', false);
+      }
+    }
     if (t >= REVEAL) fire('reveal');
     if (t >= STRIKE && !skipped) fire('strike');
     if (t >= STRIKE + 0.3 && !done) {
@@ -276,40 +384,142 @@ export function createForge(o: ForgeOptions): Forge {
     const s = L / 100;
     const floor = cy + R * 0.92;
     const hitX = cx - R * 0.34;
-    const build = clamp01((t - 0.25) / (REVEAL - 0.25));
+    const build = clamp01((t - RISE) / (REVEAL - RISE));
     const out = t >= REVEAL;
     const since = t - STRIKE;
+    /** Seconds since the smith's latest blow, and how many have fallen. */
+    let blows = 0;
+    let blowAge = -1;
+    for (const b of BLOWS) {
+      if (t >= b) {
+        blows++;
+        blowAge = t - b;
+      }
+    }
+    const metalY = floor - R * 0.13;
 
-    // ---- the whole frame shudders: a rising tremor, then the blow
-    const quake = o.calm ? 0 : !out ? build ** 3 * 4 : since > 0 && since < 0.45 ? (1 - since / 0.45) * 13 : 0;
+    // ---- the whole frame shudders: each blow, the rising tremor, then the strike
+    const jolt = !o.calm && !out && blowAge >= 0 && blowAge < 0.25 ? (1 - blowAge / 0.25) * (5 + blows * 2.5) : 0;
+    const quake = o.calm ? 0 : !out ? build ** 3 * 4 + jolt : since > 0 && since < 0.45 ? (1 - since / 0.45) * 13 : 0;
+    // the camera leans in over the anvil and draws back as the shape leaves it
+    const zoom = o.calm || out ? 1 : 1 + 0.2 * (1 - easeOut(clamp01((t - RISE) / (REVEAL - RISE - 0.1)))) + jolt * 0.004;
     ctx.save();
     ctx.translate(Math.sin(t * 97) * quake, Math.cos(t * 83) * quake);
+    if (zoom !== 1) {
+      ctx.translate(cx, floor);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-cx, -floor);
+    }
 
+    // ---- the furnace behind, breathing
+    if (!out) {
+      const roar = 0.8 + Math.sin(t * 13) * 0.08 + Math.sin(t * 29) * 0.05 + (blowAge >= 0 ? Math.max(0, 0.3 - blowAge) : 0);
+      ctx.globalCompositeOperation = 'lighter';
+      blit(ctx, glowSprite('#FF6A10'), cx, floor - R * 0.2, R * 4.4 * roar, 0.75 * (1 - build * 0.6));
+      blit(ctx, glowSprite('#FFB02E'), cx, floor, R * 2.2 * roar, 0.6 * (1 - build * 0.6));
+      for (let i = 0; i < 22; i++) {
+        const p = (t * (0.3 + noise(i + 120) * 0.4) + noise(i + 121)) % 1;
+        blit(ctx, moteSprite('spark', i % 2 ? '#FFB02E' : '#FF5A10'), cx + (noise(i + 122) - 0.5) * R * 3.4 + Math.sin(t * 2 + i) * 8, floor + R * 0.5 - p * R * 2.9, R * 0.1, Math.sin(p * Math.PI) * (1 - build));
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
     ctx.globalCompositeOperation = 'lighter';
     const reach = Math.max(w, h) * 1.5;
-    blit(ctx, wheelSprite(out ? c1 : '#6A5AC8'), cx, cy, reach * easeOut(out ? (t - REVEAL) / 0.5 : t / 0.8), out ? 0.55 : 0.12 + build * 0.3, time * (out ? 0.16 : 0.6));
+    blit(ctx, wheelSprite(out ? c1 : '#E8893A'), cx, cy, reach * easeOut(out ? (t - REVEAL) / 0.5 : t / 0.8), out ? 0.55 : 0.08 + build * 0.35, time * (out ? 0.16 : 0.6));
     if (out) blit(ctx, wheelSprite(c2), cx, cy, reach * 0.7 * easeOut((t - REVEAL) / 0.6), 0.4, -time * 0.27 + 0.3);
     // heartbeat, quickening
     const beat = out ? 0 : Math.max(0, Math.sin((build * build * 9 + build * 3) * Math.PI)) * build;
-    blit(ctx, glowSprite(c1), cx, cy, R * (out ? 4 : 1.6 + build * 1.6 + beat * 0.7), out ? 0.75 : 0.25 + build * 0.6);
+    blit(ctx, glowSprite(c1), cx, cy, R * (out ? 4 : 1.6 + build * 1.6 + beat * 0.7), out ? 0.75 : build * 0.85);
+    // a column of light and a flare across the frame as it is born
+    if (out) {
+      const u = t - REVEAL;
+      const k = Math.max(0, 1 - u / 1.4);
+      blit(ctx, glowSprite('#FFF4C0'), cx, cy, R * 9 * easeOut(u / 0.2), k * 0.35);
+      if (k > 0) {
+        ctx.globalAlpha = k;
+        ctx.drawImage(glowSprite('#FFFFFF'), cx - w, cy - R * 0.08, w * 2, R * 0.16);
+        ctx.drawImage(glowSprite(c1), cx - R * 0.5 * (1 + k), -h * 0.2, R * (1 + k), h * 1.2);
+        ctx.globalAlpha = 1;
+      }
+    }
     ctx.globalCompositeOperation = 'source-over';
 
-    // ---- the anvil stone
+    // ---- the anvil
     const grow = easeOutBack(clamp01(t / 0.45));
-    ctx.save();
-    ctx.translate(cx, floor);
-    ctx.scale(grow, grow);
-    for (const [dy, rx, fill] of [[R * 0.17, 1.14, '#08031c'], [R * 0.09, 1.1, '#6a3c0a'], [0, 1.1, '#2a1660'], [0, 0.82, '#3b2384']] as const) {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.ellipse(0, dy, R * rx, R * rx * 0.23, 0, 0, Math.PI * 2);
-      ctx.fill();
+    anvil(ctx, cx, floor + R * (1 - grow) * 0.8, R * (0.9 + 0.1 * grow));
+    ctx.globalCompositeOperation = 'lighter';
+    blit(ctx, glowSprite(out ? c1 : '#FF8A1E'), cx, floor + R * 0.05, R * 2.6, out ? 0.4 : 0.2 + blows * 0.1);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // ---- the metal on the anvil: a bar, beaten a little more into the hammer at every blow
+    if (t < RISE + 0.12) {
+      const squash = blowAge >= 0 && blowAge < 0.18 ? (1 - blowAge / 0.18) * 0.35 : 0;
+      const in_ = easeOutBack(clamp01((t - 0.2) / 0.35));
+      const shape = silhouette(o.from ?? o.visual, blows >= 3 ? '#FFD66A' : '#FF9A24');
+      const rim = silhouette(o.from ?? o.visual, '#8A2A00');
+      const mix = blows >= 3 ? 1 : blows === 2 ? 0.75 : 0;
+      const fade = 1 - clamp01((t - RISE) / 0.12);
+      ctx.globalCompositeOperation = 'lighter';
+      blit(ctx, glowSprite('#FF8A1E'), cx, metalY, R * (1.4 + squash * 1.4), 0.5 * fade * clamp01(in_));
+      ctx.globalCompositeOperation = 'source-over';
+      if (mix < 1) {
+        const bw = R * (0.62 + blows * 0.22) * (1 + squash);
+        const bh = R * (0.3 - blows * 0.07) * (1 - squash);
+        ctx.save();
+        ctx.translate(cx - (1 - in_) * R * 2, floor - R * 0.05);
+        ctx.globalAlpha = fade * (1 - mix);
+        ctx.fillStyle = '#FF7A14';
+        ctx.strokeStyle = '#7A2400';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(-bw / 2, -bh, bw, bh, bh * 0.3);
+        ctx.stroke();
+        ctx.fill();
+        ctx.fillStyle = '#FFE9A0';
+        ctx.beginPath();
+        ctx.roundRect(-bw * 0.38, -bh * 0.82, bw * 0.76, bh * 0.5, bh * 0.22);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (mix > 0 && shape && rim) {
+        const k = s * 0.74;
+        ctx.save();
+        ctx.translate(cx + R * 0.08, floor - R * 0.19);
+        ctx.scale(1 + squash * 0.4, (0.62 - squash * 0.25));
+        ctx.rotate(-1.2);
+        ctx.globalAlpha = mix * fade;
+        for (let i = 0; i < 8; i++) ctx.drawImage(rim, -80 * k + Math.cos((i * Math.PI) / 4) * 4, -80 * k + Math.sin((i * Math.PI) / 4) * 4, 160 * k, 160 * k);
+        ctx.drawImage(shape, -80 * k, -80 * k, 160 * k, 160 * k);
+        ctx.restore();
+      }
     }
-    ctx.strokeStyle = c1;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-    blit(ctx, glowSprite(c1), cx, floor, R * 2.4, 0.25 + 0.3 * build);
+
+    // ---- the smith
+    if (t < RISE + 0.2) {
+      ctx.save();
+      ctx.globalAlpha = clamp01((t - 0.15) / 0.25) * (1 - clamp01((t - RISE) / 0.2));
+      smithHammer(ctx, cx + R * 1.02, floor - R * 0.62, smithSwing(t), R * 1.02);
+      ctx.restore();
+    }
+    // sparks, a ring along the face and a wink of light at every blow
+    for (let i = 0; i < BLOWS.length; i++) {
+      const u = t - BLOWS[i]!;
+      if (u < 0 || u > 0.6) continue;
+      ctx.globalCompositeOperation = 'lighter';
+      sparks(ctx, cx, metalY, R, u, i * 101 + 7, 28 + i * 12);
+      blit(ctx, glowSprite('#FFF0B0'), cx, metalY, R * (0.9 + i * 0.3) * (1 + u), 0.8 * (1 - u / 0.18));
+      ctx.globalCompositeOperation = 'source-over';
+      if (u < 0.35) {
+        ctx.save();
+        ctx.globalAlpha = 1 - u / 0.35;
+        ctx.strokeStyle = '#FFF4D0';
+        ctx.lineWidth = 7 * (1 - u / 0.35) + 1;
+        ctx.beginPath();
+        ctx.ellipse(cx, metalY, R * (0.2 + easeOut(u / 0.35) * (1.1 + i * 0.35)), R * (0.07 + easeOut(u / 0.35) * 0.34), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
 
     // ---- cracks of light struck into the stone
     if (since > 0) {
@@ -341,7 +551,7 @@ export function createForge(o: ForgeOptions): Forge {
 
     // ---- the element
     const size = Math.max(10, R * 0.14);
-    if (!out) {
+    if (!out && t >= RISE) {
       // drawn in from every side, faster and thicker as the moment nears
       for (let i = 0; i < 46; i++) {
         const start = noise(i) * 0.75;
@@ -363,7 +573,7 @@ export function createForge(o: ForgeOptions): Forge {
         ctx.stroke();
       }
       ctx.restore();
-    } else {
+    } else if (out) {
       const u = t - REVEAL;
       // thrown out by the burst
       if (u < 1.1) {
@@ -379,31 +589,34 @@ export function createForge(o: ForgeOptions): Forge {
     // ---- the hammer
     const hero: Pose = { hx: cx - R * 0.14, hy: cy - R * 0.22, angle: -0.42 };
     if (!out) {
-      const rise = easeOut((t - 0.1) / 0.8);
-      const turn = o.from ? build ** 3 * Math.PI * 6 : Math.sin(t * 2) * 0.05;
-      const shiver = o.calm ? 0 : Math.sin(t * 61) * build * build * R * 0.035;
-      const gx = cx + shiver;
-      const gy = cy - R * 0.05 + (1 - rise) * R * 0.7;
-      const k = s * (1 - build ** 4 * 0.18);
-      const shown = o.from ?? o.visual;
-      const body = o.from ? sprite(`hammer/${shown}`) : silhouette(shown, '#0B0424');
-      const rim = silhouette(shown, c1);
-      const hot = silhouette(shown, '#FFFFFF');
-      // the sprite's middle sits 54 units above the grip
-      const at = (img: CanvasImageSource, dx: number, dy: number, alpha: number): void => {
-        ctx.save();
-        ctx.globalAlpha = clamp01(alpha);
-        ctx.translate(gx + dx, gy + dy);
-        ctx.rotate(hero.angle + turn);
-        ctx.drawImage(img, -80 * k, -80 * k, 160 * k, 160 * k);
-        ctx.restore();
-      };
-      if (rim) {
-        const spread = 2 + build * 3 + beat * 4;
-        for (let i = 0; i < 8; i++) at(rim, Math.cos((i * Math.PI) / 4) * spread, Math.sin((i * Math.PI) / 4) * spread, rise * (0.25 + build * 0.6));
+      if (t >= RISE) {
+        // the white-hot shape leaps from the anvil, turning, and darkens to a sealed form
+        const rise = easeOut((t - RISE) / 0.45);
+        const turn = o.from ? build ** 2 * Math.PI * 6 : (1 - rise) * -Math.PI * 1.4 + Math.sin(t * 2) * 0.05;
+        const shiver = o.calm ? 0 : Math.sin(t * 61) * build * build * R * 0.035;
+        const gx = cx + shiver;
+        const gy = floor - R * 0.2 + (cy - R * 0.05 - (floor - R * 0.2)) * easeOutBack(clamp01((t - RISE) / 0.55));
+        const k = s * (1 - build ** 4 * 0.18) * (0.96 + 0.04 * rise);
+        const shown = o.from ?? o.visual;
+        const body = o.from ? sprite(`hammer/${shown}`) : silhouette(shown, '#2A0E04');
+        const rim = silhouette(shown, c1);
+        const hot = silhouette(shown, '#FFFFFF');
+        // the sprite's middle sits 54 units above the grip
+        const at = (img: CanvasImageSource, dx: number, dy: number, alpha: number): void => {
+          ctx.save();
+          ctx.globalAlpha = clamp01(alpha);
+          ctx.translate(gx + dx, gy + dy);
+          ctx.rotate(hero.angle + turn);
+          ctx.drawImage(img, -80 * k, -80 * k, 160 * k, 160 * k);
+          ctx.restore();
+        };
+        if (rim) {
+          const spread = 2 + build * 4 + beat * 4;
+          for (let i = 0; i < 8; i++) at(rim, Math.cos((i * Math.PI) / 4) * spread, Math.sin((i * Math.PI) / 4) * spread, 0.3 + build * 0.6);
+        }
+        if (body) at(body, 0, 0, rise);
+        if (hot) at(hot, 0, 0, Math.max(1 - (t - RISE) / 0.4, (build - 0.7) / 0.3));
       }
-      if (body) at(body, 0, 0, rise);
-      if (hot) at(hot, 0, 0, clamp01((build - 0.72) / 0.28));
     } else {
       const back: Pose = { hx: cx + R * 0.28, hy: cy - R * 0.55, angle: 0.55 };
       // at contact the striking face sits exactly on the stone
@@ -499,8 +712,16 @@ export function createForge(o: ForgeOptions): Forge {
     // ---- the flash that hides the change
     const white = o.calm || skipped ? 0 : t < REVEAL ? clamp01((t - REVEAL + 0.14) / 0.14) * 0.85 : 0.85 * (1 - clamp01((t - REVEAL) / 0.3));
     const thump = since >= 0 && since < 0.18 ? 0.35 * (1 - since / 0.18) : 0;
-    if (white + thump > 0.01) {
-      ctx.globalAlpha = Math.max(white, thump);
+    const clang = !o.calm && !out && blowAge >= 0 && blowAge < 0.12 ? (0.14 + blows * 0.05) * (1 - blowAge / 0.12) : 0;
+    // cinema bars while the smith works; they part as the hammer is born
+    const bars = o.calm || skipped ? 0 : easeOut(t / 0.35) * (1 - clamp01((t - REVEAL) / 0.3));
+    if (bars > 0.01) {
+      ctx.fillStyle = '#0A0401';
+      ctx.fillRect(0, 0, w, h * 0.085 * bars);
+      ctx.fillRect(0, h - h * 0.085 * bars, w, h * 0.085 * bars + 1);
+    }
+    if (white + thump + clang > 0.01) {
+      ctx.globalAlpha = Math.max(white, thump, clang);
       ctx.fillStyle = '#FFF8EA';
       ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = 1;

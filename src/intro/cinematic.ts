@@ -58,7 +58,7 @@ export interface Frame {
 
 /** The boulder inside its render: share of the width it fills, and its middle's offset from the picture's. */
 const ROCK = { fill: 0.715, dx: -0.003, dy: 0.1 };
-const HALF = { fill: 0.56, dx: 0, dy: 0.125 };
+const HALF = { fill: 0.58, dx: -0.05, dy: -0.016 };
 /** Where the hammer sprite keeps its grip, and how far its face and head sit from it. */
 const GRIP_Y = 134 / 160;
 const HEAD_UP = 80 / 160;
@@ -71,6 +71,9 @@ const FEET = 0.915;
 const HAND_DX = 0.228;
 /** The window's clear opening inside its frame picture. */
 const WIN = { left: 0.159, right: 0.841, top: 0.121, spring: 0.423, bottom: 0.887, sill: 0.93, aspect: 721 / 640 };
+/** The clearing in the near slope, and where the cabin picture has its footing and chimney mouth. */
+const CLEARING = { x: 0.346, y: 0.7 };
+const CABIN = { units: 2.9 / 12, aspect: 379 / 440, footX: 0.483, footY: 0.84, chimneyX: 0.649, chimneyY: 0.112 };
 /** The line things rest on, down the bench picture. */
 const BENCH_REST = 0.35;
 /** The hollow in the mound, down the ground picture. */
@@ -170,6 +173,7 @@ interface Land {
   mid: { top: number; w: number; h: number };
   near: { x: number; top: number; w: number; h: number };
   glint: { x: number; y: number };
+  cabin: Box;
   chimney: { x: number; y: number };
 }
 
@@ -186,10 +190,18 @@ function landscapeOf(b: Box): Land {
   // on a wide screen the near slope rides higher, so the cabin stays in the picture
   const nx = cx + (tall ? b.w * 0.08 : 0);
   const near = { x: nx, top: Math.max(b.y + b.h * (tall ? 0.94 : 1.06) - nearH, b.y + b.h * (tall ? 0.62 : 0.46)), w: nw, h: nearH };
+  const cw = nw * CABIN.units * 1.08;
+  const ch = cw * CABIN.aspect;
+  const cabin = {
+    x: Math.max(b.x + b.w * 0.045, nx + (CLEARING.x - 0.5) * nw - cw * CABIN.footX),
+    y: Math.min(near.top + nearH * CLEARING.y - ch * CABIN.footY, b.y + b.h * 0.925 - ch * 0.96), // never under the letterbox
+    w: cw,
+    h: ch,
+  };
   return {
-    cx, far, mid, near,
+    cx, far, mid, near, cabin,
     glint: { x: cx + (0.579 - 0.5) * fw, y: mid.top + midH * 0.46 },
-    chimney: { x: nx + (0.375 - 0.5) * nw, y: near.top + nearH * 0.32 },
+    chimney: { x: cabin.x + cw * CABIN.chimneyX, y: cabin.y + ch * CABIN.chimneyY },
   };
 }
 
@@ -274,6 +286,9 @@ function drawVista(ctx: Ctx, b: Box, time: number, late: number, wrap: Wrap, det
     ctx.fillStyle = '#131a20';
     ctx.fillRect(b.x - bleed, foot, b.w + bleed * 2, Math.max(0, b.y + b.h * 1.25 - foot));
     ctx.save();
+    glow(ctx, L.cabin.x + L.cabin.w * 0.5, L.cabin.y + L.cabin.h * 0.82, L.cabin.w * 0.72, '255,160,70', 0.34, 0.42);
+    const house = sprite('intro/cabin');
+    if (house) ctx.drawImage(house, L.cabin.x, L.cabin.y, L.cabin.w, L.cabin.h);
     // smoke from the chimney: someone is home
     for (let i = 0; i < 5; i++) {
       const k = (time * 0.22 + i / 5) % 1;
@@ -281,7 +296,7 @@ function drawVista(ctx: Ctx, b: Box, time: number, late: number, wrap: Wrap, det
         L.near.w * (0.008 + k * 0.022), '226,206,214', 0.55 * (1 - k) * Math.min(1, k * 5));
     }
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, L.chimney.x - L.near.w * 0.022, L.near.top + L.near.h * 0.62, L.near.w * 0.09, '255,160,70', 0.34 + Math.sin(time * 5) * 0.03);
+    glow(ctx, L.cabin.x + L.cabin.w * 0.4, L.cabin.y + L.cabin.h * 0.62, L.cabin.w * 0.5, '255,160,70', 0.14 + Math.sin(time * 5) * 0.03);
     ctx.restore();
   });
 }
@@ -870,14 +885,14 @@ function drawSplit(ctx: Ctx, f: Frame, hero: Stand, age: number): void {
   shadowAt(ctx, hero.x, rest + R * 0.84, R * 2.2, 0.6);
 
   const half = sprite('intro/half');
-  const size = (R * 1.72) / HALF.fill;
+  const size = (R * 1.82) / HALF.fill;
   for (const side of [-1, 1] as const) {
     const x = hero.x + side * R * (0.14 + 0.9 * open);
     const y = rest + Math.sin(time * 1.1 + side) * R * 0.018;
     put(ctx, half, x + side * HALF.dx * size, y - HALF.dy * size, size, size, side * (0.03 + 0.08 * open), side > 0);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, x - side * R * 0.18, y, R * 0.6, '255,190,90', 0.05 + breathe * 0.08 + fresh * 0.14);
+    glow(ctx, x - side * R * 0.12, y, R * 0.5, '120,255,225', 0.04 + breathe * 0.08 + fresh * 0.14);
     for (let i = 0; i < 4; i++) {
       const g = (time * 0.6 + i * 0.25 + (side > 0 ? 0.13 : 0)) % 1;
       if (g > 0.35) continue;

@@ -8,6 +8,7 @@ import { FONT_DISPLAY } from '../shared/theme';
 import type { HammerVisual } from '../shared/types';
 import { reducedMotion } from '../ui/dom';
 import { drawSkinImpact, drawStageHammer } from '../vault/skinArt';
+import { VEIN_COLORS, VEIN_CRYSTALS } from './uiArt';
 
 export interface Spot {
   x: number;
@@ -24,18 +25,24 @@ export interface Fx {
   chips(at: Spot, color: string, count: number, power: number, size: number): void;
   dust(at: Spot, color: string, count: number, size: number): void;
   sparks(at: Spot, color: string, count: number, power: number): void;
-  flash(at: Spot, radius: number, color: string): void;
+  flash(at: Spot, radius: number, color: string, strength?: number): void;
   ring(at: Spot, radius: number, color: string, delay?: number): void;
   beam(at: Spot, width: number, color: string): void;
-  /** A find pops out of a block, hangs a moment and flies home. */
-  loot(at: Spot, to: Spot, name: string, size: number, delay: number, arrive?: () => void): void;
-  word(at: Spot, text: string, size: number, color: string, delay?: number, life?: number): void;
+  /** A find pops out of a block, hangs a moment and flies home. A `hero` find gets rays and glints. */
+  loot(at: Spot, to: Spot, name: string, size: number, delay: number, arrive?: () => void, hero?: boolean): void;
+  /**
+   * One message at a time: a new one takes the old one's place, unless the old one matters more (`rank`)
+   * and has not been up long. `sub` is a smaller second line.
+   */
+  word(at: Spot, text: string, size: number, color: string, delay?: number, life?: number, rank?: number, sub?: string): void;
+  /** Keep the hammer and the words off this box (the card with the objective). */
+  avoid(box: { left: number; top: number; right: number; bottom: number } | null): void;
   rubble(count: number): void;
 }
 
 /** Seconds from a tap to the blow. */
 export const IMPACT = 0.085;
-const SWING_LIFE = 0.46;
+const SWING_LIFE = 0.36;
 const MAX_PARTS = 240;
 
 interface Part {
@@ -54,6 +61,9 @@ interface Part {
   name?: string;
   to?: Spot;
   arrive?: () => void;
+  hero?: boolean;
+  rank?: number;
+  sub?: string;
 }
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -70,6 +80,7 @@ export function createFx(): Fx {
   let parts: Part[] = [];
   let drawn = false;
   let clock = 0;
+  let keepOff: { left: number; top: number; right: number; bottom: number } | null = null;
   let hammer: { at: Spot; size: number; visual: HammerVisual; left: boolean; hard: boolean; t: number } | null = null;
 
   // ---------- pictures made once ----------
@@ -122,7 +133,7 @@ export function createFx(): Fx {
   function drawHammerSwing(g: CanvasRenderingContext2D): void {
     const h = hammer!;
     const t = h.t;
-    const length = h.size * 1.55;
+    const length = h.size * 1.05;
     const s = length / 100;
     // cocked back, whipped down onto the block, a small bounce, then away
     let angle: number;
@@ -143,12 +154,20 @@ export function createFx(): Fx {
       const k = (t - IMPACT) / (SWING_LIFE - IMPACT);
       angle = down + Math.sin(Math.min(1, k * 2.2) * Math.PI / 2) * 0.62;
       squash = k < 0.14 ? 0.82 + k * 1.3 : 1;
-      alpha = k > 0.6 ? Math.max(0, 1 - (k - 0.6) / 0.4) : 1;
+      alpha = k > 0.35 ? Math.max(0, 1 - (k - 0.35) / 0.65) : 1;
     }
     const head = 80 * s;
     // the grip sits where the head meets the middle of the block at the bottom of the swing
     const gx = h.at.x - Math.sin(down) * head + h.size * 0.1 * lift;
-    const gy = h.at.y + Math.cos(down) * head - h.size * 0.55 * lift;
+    const gy = h.at.y + Math.cos(down) * head - h.size * 0.3 * lift;
+    g.save();
+    if (keepOff) {
+      // the hammer passes behind the objective card, never over it
+      g.beginPath();
+      g.rect(0, 0, width, height);
+      g.rect(keepOff.left, keepOff.top, keepOff.right - keepOff.left, keepOff.bottom - keepOff.top);
+      g.clip('evenodd');
+    }
     g.save();
     g.translate(h.at.x, 0);
     if (h.left) g.scale(-1, 1);
@@ -160,11 +179,49 @@ export function createFx(): Fx {
       }
     }
     drawStageHammer(g, h.visual, {
-      x: gx, y: gy, angle, length, squash, electric: h.hard ? 1 : 0, alpha,
-      flash: t >= IMPACT && t < IMPACT + 0.07 ? (h.hard ? 0.9 : 0.5) : 0,
+      x: gx, y: gy, angle, length, squash, electric: h.hard ? 0.4 : 0, alpha,
+      flash: t >= IMPACT && t < IMPACT + 0.06 ? (h.hard ? 0.3 : 0.15) : 0,
     }, clock);
     g.restore();
-    if (t >= IMPACT) drawSkinImpact(g, h.at.x, h.at.y, t - IMPACT, h.size * 0.6);
+    if (t >= IMPACT) {
+      g.globalAlpha = 0.7;
+      drawSkinImpact(g, h.at.x, h.at.y, t - IMPACT, h.size * 0.4);
+    }
+    g.restore();
+  }
+
+  /** Light thrown round a crystal as it comes out, and two or three glints on it. */
+  function rays(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, strength: number): void {
+    g.save();
+    g.translate(x, y);
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.55 * strength;
+    g.drawImage(soft(color), -r, -r, r * 2, r * 2);
+    g.rotate(clock * 1.4);
+    g.fillStyle = color;
+    g.globalAlpha = 0.4 * strength;
+    g.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const len = r * (i % 2 ? 1.25 : 0.95);
+      g.moveTo(0, 0);
+      g.lineTo(Math.cos(a - 0.1) * len, Math.sin(a - 0.1) * len);
+      g.lineTo(Math.cos(a + 0.1) * len, Math.sin(a + 0.1) * len);
+    }
+    g.fill();
+    g.restore();
+  }
+
+  function glint(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+    if (!(r > 0.5)) return;
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const d = i % 2 ? r * 0.18 : r;
+      g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+    }
+    g.fill();
   }
 
   function draw(g: CanvasRenderingContext2D, p: Part): void {
@@ -201,7 +258,7 @@ export function createFx(): Fx {
       }
       case 'flash': {
         const d = p.size * 2 * (0.45 + Math.min(1, k * 3) * 0.55);
-        g.globalAlpha = (1 - k) * 0.95;
+        g.globalAlpha = (1 - k) * (p.spin || 0.5);
         g.globalCompositeOperation = 'lighter';
         g.drawImage(soft(p.color), p.x - d / 2, p.y - d / 2, d, d);
         break;
@@ -226,7 +283,7 @@ export function createFx(): Fx {
       case 'loot': {
         const img = sprite(p.name!);
         if (!img) return;
-        const hang = 0.42; // share of its life spent popping up where it was found
+        const hang = p.hero ? 0.6 : 0.42; // share of its life spent popping up where it was found
         let x: number;
         let y: number;
         let size: number;
@@ -245,6 +302,7 @@ export function createFx(): Fx {
           y = (1 - u) * (1 - u) * sy + 2 * u * (1 - u) * cy + u * u * p.to!.y;
           size = p.size * (1 - u * 0.5);
         }
+        if (p.hero) rays(g, x, y, size * 1.05, p.color, k < hang ? Math.min(1, k * 8) : 1 - (k - hang) / (1 - hang));
         g.globalAlpha = 0.6;
         g.globalCompositeOperation = 'lighter';
         g.drawImage(soft(p.color), x - size * 0.8, y - size * 0.8, size * 1.6, size * 1.6);
@@ -252,6 +310,11 @@ export function createFx(): Fx {
         g.globalAlpha = 1;
         const ratio = img.naturalHeight / img.naturalWidth || 1;
         g.drawImage(img, x - size / 2, y - (size * ratio) / 2, size, size * ratio);
+        if (p.hero && k < hang) {
+          const u = k / hang;
+          glint(g, x - size * 0.22, y - size * 0.26, size * 0.24 * Math.sin(Math.min(1, u * 1.6) * Math.PI));
+          glint(g, x + size * 0.27, y - size * 0.04, size * 0.17 * Math.sin(Math.max(0, u * 1.8 - 0.7) * Math.PI));
+        }
         break;
       }
       case 'word': {
@@ -259,7 +322,11 @@ export function createFx(): Fx {
         const scale = inK < 1 ? 1.9 - 0.9 * ease(inK) : 1;
         g.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : Math.min(1, inK * 1.6);
         g.save();
-        const y = p.y - ease(Math.min(1, k)) * 26;
+        let y = p.y - ease(Math.min(1, k)) * 26;
+        // words stay under the objective card when they would rise into it
+        if (keepOff && p.x > keepOff.left && p.x < keepOff.right && y + p.size > keepOff.top) {
+          if (y - p.size * 0.7 < keepOff.bottom) y = keepOff.bottom + p.size * 0.7;
+        }
         g.translate(p.x, y);
         g.scale(scale, scale);
         g.font = `400 ${p.size}px ${FONT_DISPLAY}`;
@@ -274,6 +341,17 @@ export function createFx(): Fx {
         g.strokeText(p.text!, shift, 0);
         g.fillStyle = p.color;
         g.fillText(p.text!, shift, 0);
+        if (p.sub) {
+          const small = Math.max(13, Math.round(p.size * 0.6));
+          const below = p.size * 0.55 + small * 0.6;
+          g.font = `400 ${small}px ${FONT_DISPLAY}`;
+          const wide = g.measureText(p.sub).width / 2 + 6;
+          const at = Math.max(wide - p.x, Math.min(0, width - wide - p.x));
+          g.lineWidth = Math.max(4, small * 0.26);
+          g.strokeText(p.sub, at, below);
+          g.fillStyle = '#fff1d0';
+          g.fillText(p.sub, at, below);
+        }
         g.restore();
         break;
       }
@@ -379,8 +457,8 @@ export function createFx(): Fx {
         push({ kind: 'spark', x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, color, size: 4, life: rnd(0.2, 0.45) });
       }
     },
-    flash(at, radius, color) {
-      push({ kind: 'flash', x: at.x, y: at.y, size: radius, color, life: 0.28 });
+    flash(at, radius, color, strength = 0.5) {
+      push({ kind: 'flash', x: at.x, y: at.y, size: radius, color, life: 0.26, spin: strength });
     },
     ring(at, radius, color, delay = 0) {
       if (reducedMotion()) return;
@@ -389,18 +467,26 @@ export function createFx(): Fx {
     beam(at, w, color) {
       push({ kind: 'beam', x: at.x, y: at.y, size: w, color, life: 1.3 });
     },
-    loot(at, to, name, size, delay, arrive) {
+    loot(at, to, name, size, delay, arrive, hero = false) {
       if (reducedMotion()) {
         arrive?.();
         return;
       }
+      const tint = VEIN_CRYSTALS.indexOf(name.slice('crystal/'.length) as (typeof VEIN_CRYSTALS)[number]);
       push({
-        kind: 'loot', x: at.x, y: at.y, vx: rnd(-14, 14), name, size, color: name.includes('gem') ? '#4ff0dc' : '#ffd25a',
-        to, life: rnd(0.72, 0.86), t: -delay, arrive,
+        kind: 'loot', x: at.x, y: at.y, vx: rnd(-14, 14), name, size,
+        color: tint >= 0 ? VEIN_COLORS[tint]! : name.includes('gem') ? '#4ff0dc' : '#ffd25a',
+        to, life: hero ? 1.15 : rnd(0.72, 0.86), t: -delay, arrive, hero,
       });
     },
-    word(at, text, size, color, delay = 0, life = 0.9) {
-      push({ kind: 'word', x: at.x, y: at.y, text, size, color, life, t: -delay });
+    word(at, text, size, color, delay = 0, life = 0.9, rank = 4, sub) {
+      const now = parts.find((p) => p.kind === 'word');
+      if (now && (now.rank ?? 0) > rank && now.t < 0.6) return;
+      parts = parts.filter((p) => p.kind !== 'word');
+      push({ kind: 'word', x: at.x, y: at.y, text, size, color, life, t: -delay, rank, sub });
+    },
+    avoid(box) {
+      keepOff = box;
     },
     rubble(count) {
       if (reducedMotion()) return;

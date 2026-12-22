@@ -16,7 +16,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 export const GRADE_COLOR: Record<HitGrade, string> = {
   MISS: '#D2C4AE',
   GOOD: '#F2AC38',
-  PERFECT: '#2FD584',
+  PERFECT: '#6BEA2E',
   JACKPOT: '#FFD84A',
 };
 
@@ -171,39 +171,6 @@ function paintPill(ctx: Ctx, w: number, h: number, z: Zones, fever: boolean): vo
   capsule(ctx, mid - goodW + 0.5, by + 0.5, goodW * 2 - 1, bh - 1);
   ctx.stroke();
 
-  // PERFECT: cut emerald
-  const perfW = band(z.perfectHalf, ['#D2FFDF', '#4BEE8C', '#0BA054', '#35DC7E'], 4, -2);
-  ctx.save();
-  capsule(ctx, mid - perfW, y + 1, perfW * 2, h - 2, 4);
-  ctx.clip();
-  ctx.fillStyle = 'rgba(255,255,255,0.2)';
-  for (let fx = mid - perfW - 6; fx < mid + perfW; fx += 15) {
-    ctx.beginPath();
-    ctx.moveTo(fx, y + h);
-    ctx.lineTo(fx + 8, y);
-    ctx.lineTo(fx + 13, y);
-    ctx.lineTo(fx + 5, y + h);
-    ctx.fill();
-  }
-  ctx.restore();
-  ctx.fillStyle = 'rgba(3,60,34,0.8)';
-  ctx.fillRect(mid - perfW - 1.5, y + 1, 1.5, h - 2);
-  ctx.fillRect(mid + perfW, y + 1, 1.5, h - 2);
-
-  // JACKPOT: the sweet spot, a white-hot gold core
-  const jw = Math.max(6, z.jackpotHalf * travel * 2);
-  const halo = glowSprite('#FFF09A');
-  ctx.drawImage(halo, mid - jw * 2.4, y - 8, jw * 4.8, h + 16);
-  const core = ctx.createLinearGradient(mid - jw / 2, 0, mid + jw / 2, 0);
-  core.addColorStop(0, '#FFC21F');
-  core.addColorStop(0.5, '#FFFFF2');
-  core.addColorStop(1, '#FFC21F');
-  ctx.fillStyle = core;
-  ctx.fillRect(mid - jw / 2, y, jw, h);
-  ctx.fillStyle = '#9A5200';
-  ctx.fillRect(mid - jw / 2 - 1, y, 1, h);
-  ctx.fillRect(mid + jw / 2, y, 1, h);
-
   // glass: inner shadow under the bezel, then a bright gloss across the top
   const inner = ctx.createLinearGradient(0, y, 0, y + 6);
   inner.addColorStop(0, 'rgba(2,16,18,0.55)');
@@ -211,8 +178,8 @@ function paintPill(ctx: Ctx, w: number, h: number, z: Zones, fever: boolean): vo
   ctx.fillStyle = inner;
   ctx.fillRect(x, y, w, 6);
   const gloss = ctx.createLinearGradient(0, y + 2, 0, y + h * 0.48);
-  gloss.addColorStop(0, 'rgba(255,255,255,0.55)');
-  gloss.addColorStop(1, 'rgba(255,255,255,0.06)');
+  gloss.addColorStop(0, 'rgba(255,255,255,0.42)');
+  gloss.addColorStop(1, 'rgba(255,255,255,0.05)');
   ctx.fillStyle = gloss;
   capsule(ctx, x + 6, y + 2.5, w - 12, h * 0.34);
   ctx.fill();
@@ -229,17 +196,49 @@ function paintPill(ctx: Ctx, w: number, h: number, z: Zones, fever: boolean): vo
   // jewelled end caps
   jewel(ctx, x - B - 0.5, y + h / 2, 6, 8.5, '#B4FFF0', '#1FC0AA', '#07625A');
   jewel(ctx, x + w + B + 0.5, y + h / 2, 6, 8.5, '#B4FFF0', '#1FC0AA', '#07625A');
-  // The sweet spot is fixed, so its mark stays quiet: two small notches set into the frame,
-  // nothing that could be taken for the needle.
-  ctx.fillStyle = '#5A2F06';
-  for (const [edge, dir] of [[y - B, 1], [y + h + B, -1]] as const) {
-    ctx.beginPath();
-    ctx.moveTo(mid - 4, edge);
-    ctx.lineTo(mid + 4, edge);
-    ctx.lineTo(mid, edge + dir * B);
-    ctx.closePath();
-    ctx.fill();
-  }
+  perfectWindow(ctx, mid, y, h, z, travel);
+}
+
+/** How far the Perfect window stands proud of the channel, above and below. */
+const PROUD = 4;
+
+/**
+ * PERFECT is a raised window of vivid green in a gold mount, taller than the rest of the meter, so
+ * the place to hit reads at a glance. Its width is the zone's own: nothing here changes the odds.
+ */
+function perfectWindow(ctx: Ctx, mid: number, y: number, h: number, z: Zones, travel: number): void {
+  const hw = Math.min(0.5, Math.max(0, z.perfectHalf)) * travel;
+  const top = y - PROUD;
+  const tall = h + PROUD * 2;
+  ctx.fillStyle = '#241004';
+  capsule(ctx, mid - hw - 3.5, top - 2.5, hw * 2 + 7, tall + 5, 8);
+  ctx.fill();
+  ctx.fillStyle = gold(ctx, top, top + tall, false);
+  capsule(ctx, mid - hw - 2, top - 1, hw * 2 + 4, tall + 2, 7);
+  ctx.fill();
+  const green = ctx.createLinearGradient(0, top + 1, 0, top + tall - 1);
+  green.addColorStop(0, '#D9FF5C');
+  green.addColorStop(0.3, '#63EA1E');
+  green.addColorStop(0.72, '#12A81B');
+  green.addColorStop(1, '#3FD12A');
+  ctx.fillStyle = green;
+  capsule(ctx, mid - hw, top + 1, hw * 2, tall - 2, 5);
+  ctx.fill();
+  // one thin glint along the top: any more would pale the green
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  capsule(ctx, mid - hw + 3, top + 3, Math.max(0, hw * 2 - 6), 2.2);
+  ctx.fill();
+
+  // JACKPOT: the sweet spot, a narrow bar of gold at the heart of the green
+  const jw = Math.max(7, z.jackpotHalf * travel * 2);
+  ctx.fillStyle = '#5A3300';
+  ctx.fillRect(mid - jw / 2 - 1.5, top + 1, jw + 3, tall - 2);
+  const core = ctx.createLinearGradient(mid - jw / 2, 0, mid + jw / 2, 0);
+  core.addColorStop(0, '#FFB400');
+  core.addColorStop(0.5, '#FFF3A0');
+  core.addColorStop(1, '#FFB400');
+  ctx.fillStyle = core;
+  ctx.fillRect(mid - jw / 2, top + 1, jw, tall - 2);
 }
 
 function pillSprite(w: number, h: number, dpr: number, z: Zones, fever: boolean): HTMLCanvasElement {
@@ -512,12 +511,29 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   const zone: HitGrade =
     dist <= z.jackpotHalf ? 'JACKPOT' : dist <= z.perfectHalf ? 'PERFECT' : dist <= z.goodHalf ? 'GOOD' : 'MISS';
   // the band the marker is over lights up, so the reward of a tap reads at a glance
-  if (!held && zone !== 'MISS') {
-    const half = (zone === 'JACKPOT' ? z.jackpotHalf : zone === 'PERFECT' ? z.perfectHalf : z.goodHalf) * travel;
-    ctx.globalAlpha = full * 0.3;
-    ctx.fillStyle = '#FFFFFF';
-    capsule(ctx, mid - half, rect.y + 2, half * 2, h - 4, zone === 'GOOD' ? (h - 4) / 2 : 4);
-    ctx.fill();
+  if (!held && zone === 'GOOD') {
+    // an outline on each side of the Perfect window, which keeps its own colour
+    const good = z.goodHalf * travel;
+    const window = z.perfectHalf * travel + 4;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(mid - good - 2, rect.y, good - window + 2, h);
+    ctx.rect(mid + window, rect.y, good - window + 2, h);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,250,214,0.95)';
+    ctx.lineWidth = 2;
+    capsule(ctx, mid - good, rect.y + 3, good * 2, h - 6);
+    ctx.stroke();
+    ctx.restore();
+  } else if (!held && zone !== 'MISS') {
+    const hw = z.perfectHalf * travel;
+    for (const [grow, width, alpha] of [[5.5, 2.5, 1], [8.5, 4, 0.4]] as const) {
+      ctx.globalAlpha = full * alpha;
+      ctx.strokeStyle = zone === 'JACKPOT' ? '#FFF6B0' : '#C8FF5A';
+      ctx.lineWidth = width;
+      capsule(ctx, mid - hw - grow, rect.y - PROUD - grow, (hw + grow) * 2, h + (PROUD + grow) * 2, 8 + grow);
+      ctx.stroke();
+    }
     ctx.globalAlpha = full;
   }
   // smooth swell of the sweet spot as the marker closes on it
@@ -525,8 +541,8 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   const near = held ? 0 : Math.exp(-d * d);
   if (near > 0.02) {
     const gr = h * (1.15 + (calm ? 0 : near * 0.45));
-    ctx.globalAlpha = full * near * 0.85;
-    ctx.drawImage(glowSprite('#FFF09A'), mid - gr * 1.2, cy - gr, gr * 2.4, gr * 2);
+    ctx.globalAlpha = full * near * 0.4;
+    ctx.drawImage(glowSprite('#FFF09A'), mid - gr * 0.7, cy - gr, gr * 1.4, gr * 2);
     ctx.globalAlpha = full;
   }
   // a glint that now and then crosses the sweet spot
@@ -547,7 +563,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
         : lock.grade === 'PERFECT' ? z.perfectHalf
           : lock.grade === 'GOOD' ? z.goodHalf : 0.5;
     ctx.globalAlpha = full * fade * (lock.grade === 'MISS' ? 0.4 : 0.85);
-    ctx.fillStyle = lock.grade === 'MISS' ? '#FF4F6E' : '#FFFFFF';
+    ctx.fillStyle = lock.grade === 'MISS' ? '#FF4F6E' : lock.grade === 'PERFECT' ? '#F2FF8A' : '#FFFFFF';
     const hw = half * travel + (lock.grade === 'MISS' ? EDGE - 2 : 0);
     capsule(ctx, mid - hw, rect.y + 1, hw * 2, h - 2, 6);
     ctx.fill();
@@ -567,7 +583,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   // the marker: trail, light, needle
   const x = left + travel * view.needle;
   if (!calm && !held) drawTrail(ctx, left, travel, rect.y - 1, h + 2, 1);
-  const tint = zone === 'MISS' ? '#BFF3E8' : zone === 'GOOD' ? '#FFD066' : zone === 'PERFECT' ? '#6BFFC0' : '#FFFBD0';
+  const tint = zone === 'MISS' ? '#BFF3E8' : zone === 'GOOD' ? '#FFD066' : zone === 'PERFECT' ? '#A6FF3D' : '#FFFBD0';
   ctx.globalAlpha = full * (zone === 'MISS' ? 0.55 : 0.9);
   ctx.drawImage(glowSprite(tint), x - 17, cy - h * 1.05, 34, h * 2.1);
   ctx.globalAlpha = full;

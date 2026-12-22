@@ -102,6 +102,36 @@
 @keyframes uw-jump { 0% { transform: scale(1); } 30% { transform: scale(1.14) translateY(-6px); } 62% { transform: scale(0.95) translateY(2px); } 100% { transform: scale(1); } }
 @keyframes uw-flip { 0% { transform: scale(1) rotateY(0deg); } 30% { transform: scale(1.3) rotateY(88deg); } 31% { transform: scale(1.3) rotateY(-88deg); } 70% { transform: scale(1.28) rotateY(0deg); } 100% { transform: scale(1) rotateY(0deg); } }
 
+/* the level-up itself: a beam, two shock waves, flying shards and the new level stamped on top */
+.uw-boom { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.uw-boom::before { content: ''; position: absolute; inset: 0; background: radial-gradient(75% 70% at 50% 50%, transparent 30%, rgba(30, 12, 2, 0.6)); animation: uw-fade 1.15s ease-in both; }
+.uw-beam { position: absolute; left: 50%; bottom: 0; width: 46%; height: 135%; margin-left: -23%; transform-origin: 50% 100%; background: linear-gradient(90deg, transparent, var(--hue) 22%, #fffbe4 50%, var(--hue) 78%, transparent); -webkit-mask-image: linear-gradient(0deg, #000 25%, transparent); mask-image: linear-gradient(0deg, #000 25%, transparent); animation: uw-beam 0.75s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes uw-beam { 0% { transform: scale(0.15, 0); opacity: 1; } 25% { transform: scale(1.25, 1); opacity: 0.95; } 100% { transform: scale(0.1, 1); opacity: 0; } }
+.uw-wave { position: absolute; left: 50%; top: 52%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 8px solid #fff6c0; box-shadow: 0 0 18px var(--hue), inset 0 0 18px var(--hue); animation: uw-ring 0.55s ease-out both; }
+.uw-wave.is-late { border-width: 4px; animation-delay: 0.14s; animation-duration: 0.65s; }
+.uw-shard { position: absolute; left: 50%; top: 52%; width: 9px; height: 20px; margin: -10px 0 0 -4.5px; background: linear-gradient(180deg, #fff, var(--c) 45%); clip-path: polygon(50% 0, 100% 38%, 50% 100%, 0 38%); animation: uw-shard 0.7s cubic-bezier(0.1, 0.8, 0.3, 1) both; }
+@keyframes uw-shard { from { transform: rotate(var(--a)) translateY(0) scale(1.4); opacity: 1; } 70% { opacity: 1; } to { transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) scale(0.4); opacity: 0; } }
+.uw-word { position: absolute; left: 0; right: 0; top: 7%; display: flex; flex-direction: column; align-items: center; line-height: 0.95; text-align: center; animation: uw-word 1.15s both; }
+.uw-word small { font-family: var(--display); font-size: clamp(22px, 8cqw, 34px); color: #ffe566; text-shadow: var(--outline), 0 4px 0 var(--ink); white-space: nowrap; }
+.uw-word b { font-family: var(--display); font-weight: 400; font-size: clamp(44px, 17cqw, 72px); color: #fff; text-shadow: var(--outline), 0 5px 0 var(--ink), 0 0 26px var(--hue); }
+.uw-word em { margin-top: 3px; padding: 2px 11px; border-radius: 12px; background: linear-gradient(180deg, #ff9a58, #d63a12); box-shadow: 0 0 0 2px var(--ink); font-family: var(--display); font-style: normal; font-size: 16px; line-height: 1.2; rotate: -5deg; }
+@keyframes uw-word { 0% { transform: scale(3); opacity: 0; } 18% { transform: scale(0.9); opacity: 1; } 28% { transform: scale(1.08); } 36%, 78% { transform: scale(1); opacity: 1; } 100% { transform: translateY(-22px) scale(0.9); opacity: 0; } }
+.uw-gain { position: absolute; left: 50%; bottom: 9px; max-width: 92%; padding: 8px 18px; translate: -50% 0; border-radius: 14px; background: linear-gradient(180deg, #2fd584, #0b7f4a); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #b8ffd8, 0 6px 14px rgba(0, 0, 0, 0.55); font-family: var(--display); font-weight: 400; font-size: 17px; line-height: 1.2; white-space: nowrap; text-shadow: 0 2px 0 var(--ink); animation: uw-gain 1.15s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes uw-gain { 0% { transform: translateY(30px) scale(0.3); opacity: 0; } 24% { transform: none; opacity: 1; } 80% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+@keyframes uw-fade { 0% { opacity: 0; } 12%, 65% { opacity: 1; } 100% { opacity: 0; } }
+
+/* the whole sheet takes the hit, and light sweeps across what got better */
+.sheet-body.up-body { position: relative; }
+.sheet-body.up-body::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; box-shadow: inset 0 0 34px 12px #ffe27a, inset 0 0 90px 20px rgba(255, 170, 40, 0.55); }
+.sheet-body.up-body.is-surge { animation: uw-quake 0.36s linear; }
+.sheet-body.up-body.is-surge::after { animation: uw-flash 0.7s ease-out; }
+@keyframes uw-quake { 15% { transform: translate(-5px, 4px); } 30% { transform: translate(5px, -3px); } 48% { transform: translate(-3px, -2px); } 66% { transform: translate(3px, 2px); } 82% { transform: translate(-1px, 0); } }
+.uw-board .uw-stat { position: relative; overflow: hidden; }
+.uw-board.is-flash .uw-stat:not(.is-same)::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; pointer-events: none; background: linear-gradient(100deg, transparent, rgba(255, 214, 60, 0.75), transparent); animation: uw-glint 0.6s ease-out both; }
+@keyframes uw-glint { from { transform: translateX(-100%); } to { transform: translateX(330%); } }
+.uw-buy-btn.is-fired { animation: uw-fired 0.32s cubic-bezier(0.2, 1.8, 0.4, 1); }
+@keyframes uw-fired { 30% { transform: scale(0.9, 0.82); } 65% { transform: scale(1.07, 1.1); } }
+
 .uw-cheer { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden; padding: 0 12px; background: rgba(46, 22, 11, 0.84); pointer-events: none; animation: uw-cheer 1.7s cubic-bezier(0.25, 1, 0.4, 1) both; }
 .uw-rays { position: absolute; left: 50%; top: 50%; width: 460px; height: 460px; margin: -230px 0 0 -230px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 224, 130, 0.45) 0 9deg, transparent 9deg 24deg); -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent); mask-image: radial-gradient(closest-side, #000 20%, transparent); animation: uw-turn 6s linear infinite; }
 .uw-cheer em { position: relative; font-family: var(--display); font-size: clamp(28px, 10cqw, 40px); font-style: normal; line-height: 1; color: #ffe566; text-shadow: var(--outline); animation: uw-slam 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.5) both; }
@@ -222,5 +252,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .is-maxed .uw-seal, .uw-stage.is-bought::before, .uw-stage.is-bought::after, .uw-stage.is-bought .uw-art, .uw-stage.is-bought .uw-geodes,
-  .uw-stage.is-bought .uw-plate, .uw-rays, .uw-cheer em, .uw-board.is-flash .uw-stat b, .uw-cells i.just-filled, .uw-cells i.is-next::after { animation: none !important; }
+  .uw-stage.is-bought .uw-plate, .uw-rays, .uw-cheer em, .sheet-body.up-body.is-surge, .uw-buy-btn.is-fired, .uw-word, .uw-gain, .uw-board.is-flash .uw-stat b, .uw-cells i.just-filled, .uw-cells i.is-next::after { animation: none !important; }
 }

@@ -2,7 +2,7 @@
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier } from '../data/catalog';
 import { BUDDY_FORMS, levelRewards } from '../data/rewards';
 import {
-  ARTISAN_MAX, buddyCount, buddyForm, CRYSTAL_STAR_BONUS, crackWorth, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS,
+  buddyCount, buddyForm, CRYSTAL_STAR_BONUS, crackWorth, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS,
   MASTERY_STAR_BONUS, masteryStars, MILESTONE_EVERY, MILESTONE_GEMS, SHARD_BONUS, shardMult, SHELF_BONUS, SHELF_GEMS,
 } from '../game/balance';
 import { drawEraPreview } from '../render/background';
@@ -12,14 +12,15 @@ import { drawGeodePreview } from '../render/geodeRenderer';
 import { drawHammerPreview } from '../render/hammerRenderer';
 import { drawSprite, sprite, spriteUrl } from '../render/sprites';
 import './celebrate.css';
-import { CREAM, displayFont, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
+import { CREAM, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { EquippedHammer, HammerId, HammerVisual, Reward } from '../shared/types';
 import { clamp01, easeOut, easeOutBack, flash, glow, pedestalBase, rays, sparkle, spring, spriteImg } from './art';
 import { button, centreIn, el, reducedMotion, type Painter, type UiContext } from './dom';
 import { createForge, type Forge } from './forge';
 import { checkIcon, coinIcon, crystalStarIcon, gemIcon, masteryStarIcon, starIcon, toIcon, trophyIcon } from './icons';
 import './kit';
-import { ALL_RANKS, powerCredit, rankAt, rankSprite, unlocksAt } from './sheetRoad';
+import { paintRankHall, RANK_STRIKE, rankBanner, rankForge } from './rankUp';
+import { ALL_RANKS, powerCredit, rankAt, unlocksAt } from './sheetRoad';
 import { rewardTile } from './text';
 
 export type Reveal =
@@ -87,45 +88,6 @@ function bigStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
   ctx.stroke();
   ctx.restore();
   sparkle(ctx, x - r * 0.22, y - r * 0.3, r * 0.2, '#FFFDF0');
-}
-
-/** The hexagonal rank medal, matching the one in the menus. */
-function medal(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, level: number): void {
-  const rank = rankAt(level);
-  const hex = (rr: number, fill: string, line: number): void => {
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI) / 3;
-      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-    }
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.lineWidth = line;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-  };
-  ctx.save();
-  ctx.lineJoin = 'round';
-  hex(r, rank.deep, 4.5);
-  hex(r * 0.8, rank.hue, 3);
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.beginPath();
-  ctx.moveTo(x, y - r * 0.8);
-  ctx.lineTo(x + r * 0.69, y - r * 0.4);
-  ctx.lineTo(x, y);
-  ctx.lineTo(x - r * 0.69, y - r * 0.4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = displayFont(r * 0.82);
-  ctx.lineWidth = Math.max(4, r * 0.11);
-  ctx.strokeStyle = INK;
-  ctx.strokeText(String(level), x, y + r * 0.04);
-  ctx.fillStyle = CREAM;
-  ctx.fillText(String(level), x, y + r * 0.04);
-  ctx.restore();
 }
 
 /** The rendered hammer when it is ready, the painted one until then. */
@@ -426,23 +388,6 @@ function shelfRow(tier: number, id: string, ui: UiContext): string {
   return `<div class="reveal-shelf"><small>${getTier(tier).place}: ${have} of ${set.length}</small><ol>${seats}</ol></div>`;
 }
 
-/** When the falling badge strikes. */
-const LEVEL_IMPACT = 0.55;
-
-/** The climb: two levels behind, this one, two ahead, with the light running up to where you are. */
-function levelTrack(level: number): HTMLElement {
-  const last = ALL_RANKS.length ? ARTISAN_MAX : level;
-  const from = Math.max(1, Math.min(level - 2, last - 4));
-  const track = el('ol', 'lv-track');
-  track.style.setProperty('--at', String(level - from));
-  for (let l = from; l < from + 5; l++) {
-    const rank = ALL_RANKS.some((x) => x.level === l);
-    track.appendChild(el('li', `${l < level ? 'is-done' : l === level ? 'is-now' : ''}${rank ? ' is-rank' : ''}`,
-      `<b>${l}</b>${rank && l !== level ? `<small>${rankAt(l).name}</small>` : ''}`));
-  }
-  return track;
-}
-
 function describe(r: Reveal, ctxUi: UiContext): Spec {
   switch (r.kind) {
     case 'tier': {
@@ -706,56 +651,17 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
     }
     case 'level': {
       const rank = rankAt(r.level);
-      const fresh = ALL_RANKS.some((x) => x.level === r.level);
       return {
-        ribbon: fresh ? 'New Rank!' : 'Level Up!',
-        name: fresh ? rank.name : `Level ${r.level}`,
-        line: fresh ? `You reached level ${r.level}.` : rank.name,
+        ribbon: 'New Rank!',
+        name: rank.name,
+        line: `Level ${r.level} reached`,
         chips: unlocksAt(r.level, powerCredit(ctxUi.engine)).map((u) => `${u.icon}<span>${u.text}</span>`),
         level: r.level,
         loot: levelRewards(r.level),
         color: rank.hue,
-        burstAt: LEVEL_IMPACT,
+        burstAt: RANK_STRIKE,
         grand: true,
-        art: (ctx, time, w, h, age) => {
-          const calm = reducedMotion();
-          const cx = w / 2;
-          const R = Math.min(w, h) * 0.34;
-          const after = age - LEVEL_IMPACT;
-          const hit = calm || after >= 0;
-          // the old badge falls from the flies, strikes, and becomes the new one
-          const fall = calm ? 1 : clamp01(age / LEVEL_IMPACT);
-          const cy = h / 2 - (1 - fall * fall * fall) * h * 0.8;
-          const squash = hit && !calm ? Math.exp(-6 * after) * Math.sin(after * 24) : 0;
-          const shown = hit ? r.level : Math.max(1, r.level - 1);
-          if (hit) {
-            rays(ctx, cx, cy, R * 1.9 * easeOut(after / 0.4 + (calm ? 1 : 0)), 12, time * 0.5, rank.hue, 0.8);
-            rays(ctx, cx, cy, R * 1.45 * easeOut(after / 0.5 + (calm ? 1 : 0)), 8, -time * 0.8, '#FFF4C8', 0.5);
-          }
-          glow(ctx, cx, cy, R * 1.6, rank.hue, hit ? 0.9 : 0.4);
-          ctx.save();
-          ctx.translate(cx, cy + (hit ? Math.sin(time * 2) * 4 : 0));
-          ctx.rotate(hit ? Math.sin(time * 1.3) * 0.04 : (1 - fall) * -0.9);
-          ctx.scale(1 + squash * 0.22, 1 - squash * 0.22);
-          if (drawSprite(ctx, rankSprite(shown), 0, 0, R * 2.8)) {
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.lineJoin = 'round';
-            ctx.font = displayFont(R * 0.8);
-            ctx.lineWidth = Math.max(5, R * 0.16);
-            ctx.strokeStyle = INK;
-            ctx.strokeText(String(shown), 0, R * 0.07);
-            ctx.fillStyle = CREAM;
-            ctx.fillText(String(shown), 0, R * 0.07);
-          } else medal(ctx, 0, 0, R, shown);
-          ctx.restore();
-          if (!hit) return;
-          for (let i = 0; i < 8; i++) {
-            const a = time * 0.9 + (i / 8) * Math.PI * 2;
-            sparkle(ctx, cx + Math.cos(a) * R * 1.32, cy + Math.sin(a) * R * 1.32, (7 + 5 * Math.sin(time * 4 + i)) * easeOut(after), '#FFF8DC');
-          }
-          flash(ctx, cx, cy, R * 1.3, after);
-        },
+        art: rankForge(ctxUi, r.level, reducedMotion()),
       };
     }
     case 'buddy': {
@@ -959,32 +865,33 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     const col = el('div', 'reveal-col');
     const ladder = spec.level !== undefined;
     const ribbon = ladder
-      // the level-up shouts its title, one letter at a time
-      ? el('div', 'lv-title', [...spec.ribbon].map((ch, i) => `<span style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join(''))
+      // a new rank has its own ceremony: the title and the name ride a banner from the rafters
+      ? rankBanner(spec.ribbon, spec.name)
       : el('div', 'reveal-ribbon', `<i></i><span>${spec.ribbon}</span>`);
     const stage = el('div', 'reveal-stage');
     const art = el('canvas', 'reveal-art');
     if (!spec.forge) stage.appendChild(art);
-    const text = el('div', ladder ? 'reveal-text lv-words' : 'reveal-text kit-framed');
+    const text = el('div', ladder ? 'reveal-text rk-words' : 'reveal-text kit-framed');
     const name = el('h2', 'reveal-name');
     name.textContent = spec.name;
     const line = el('p', 'reveal-line');
     line.textContent = spec.line;
     const chips = el('div', 'reveal-chips', spec.chips.map((c) => `<span class="chip">${c}</span>`).join(''));
-    text.append(name, line);
+    if (ladder) text.appendChild(line);
+    else text.append(name, line);
     if (spec.chips.length && !ladder) text.appendChild(chips);
     if (spec.extra) text.insertAdjacentHTML('beforeend', spec.extra);
     const actionsRow = el('div', 'reveal-actions');
     const artStops: Array<() => void> = [];
     col.append(ribbon, stage);
     if (ladder) {
-      col.append(levelTrack(spec.level!), text);
+      col.append(text);
       const loot = spec.loot ?? [];
       if (loot.length) {
         const list = el('div', `loot-list${loot.length > 1 ? ' is-grid' : ''}`);
         list.style.setProperty('--n', String(Math.min(3, loot.length)));
         const tier = ui.engine.state().selectedTier;
-        loot.forEach((x, i) => list.appendChild(lootCard(x, tier, LEVEL_IMPACT + 0.25 + i * 0.28, ui, artStops).node));
+        loot.forEach((x, i) => list.appendChild(lootCard(x, tier, RANK_STRIKE + 0.2 + i * 0.16, ui, artStops).node));
         col.appendChild(list);
       }
       if (spec.chips.length) col.appendChild(chips);
@@ -1062,6 +969,11 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       node.addEventListener('pointerdown', () => forge?.skip());
     } else {
       ui.sound.ui('celebrate');
+      if (ladder) {
+        window.setTimeout(() => {
+          if (current?.node === node) ui.sound.ui('introImpact');
+        }, RANK_STRIKE * 1000);
+      }
       arm();
     }
 
@@ -1108,6 +1020,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
     stops.push(ui.art.add(bg, (ctx, time, w, h, age) => {
       const c = locate();
+      if (ladder) return paintRankHall(ctx, w, h, { ...c, time, age, calm });
       paintTheatre(ctx, w, h, {
         x: c.x, y: c.y, r: c.r, hue: spec.color, time, age, burstAt: spec.burstAt, prism: spec.rarity === 'mythic',
       });
@@ -1116,7 +1029,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     stops.push(ui.art.add(art, spec.art));
 
     const confetti: Confetto[] = [];
-    const palette = [spec.color, '#FFD23F', CREAM, '#2FE6C8', '#FF6B9D'];
+    const palette = ladder ? ['#FFD23F', CREAM, '#FFA31F', spec.color, '#E8452F'] : [spec.color, '#FFD23F', CREAM, '#2FE6C8', '#FF6B9D'];
     let burstDone = false;
     let lastAge = 0;
     let drizzle = 0;

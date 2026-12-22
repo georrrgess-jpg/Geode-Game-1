@@ -84,7 +84,12 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
   const bossState = bossBar.querySelector('em')!;
   const bossHpFill = bossBar.querySelector<HTMLElement>('.dg-bosshp i')!;
 
-  const board = createBoard(tap);
+  const board = createBoard(tap, (cell, color) => {
+    // a crystal just came within reach
+    const at = cellSpot(cell);
+    fx.sparks(at, color, 9, 260);
+    fx.ring(at, cellSize * 0.8, color);
+  });
   const wrap = el('div', 'dg-wrap');
   wrap.appendChild(board.node);
   board.node.addEventListener('keydown', (ev) => ev.stopPropagation());
@@ -109,6 +114,8 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
   let stop: Stop = 'camp';
   /** An effect is playing; the next card (and the next tap) waits until this moment. */
   let holdUntil = 0;
+  let beatUntil = 0; // a moment to watch before a card may open; taps still work
+  let relicRoom = 0;
   let lastTap = 0;
   let inbox: DigEvent[] = [];
   let timeline: Array<{ at: number; run: () => void }> = [];
@@ -125,6 +132,9 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
   let overlayShown = '';
   let veinNow = false;
   let bossNow = false;
+  let bossHitNow = false;
+  let powerNow = false;
+  let rubbleNow = false;
 
   const later = (at: number, run: () => void): void => void timeline.push({ at, run });
   const holdFor = (ms: number): void => {
@@ -165,6 +175,14 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     const k = a.width ? screen.clientWidth / a.width : 1;
     return { x: (b.left + b.width / 2 - a.left) * k, y: (b.top + b.height / 2 - a.top) * k };
   };
+  const boxOf = (node: Element): { left: number; top: number; right: number; bottom: number } => {
+    const c = spotOf(node);
+    const el_ = node as HTMLElement;
+    return {
+      left: c.x - el_.offsetWidth / 2, top: c.y - el_.offsetHeight / 2,
+      right: c.x + el_.offsetWidth / 2, bottom: c.y + el_.offsetHeight / 2,
+    };
+  };
   const cellSpot = (i: number): Spot => spotOf(board.cell(i));
   const centre = (): Spot => spotOf(wrap);
 
@@ -195,6 +213,8 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     back.style.setProperty('--tile', `${Math.ceil((w * 16) / 9)}px`);
     back.style.setProperty('--tall', `${h + Math.ceil((w * 16) / 9)}px`);
     cellSize = board.fit(wrap.clientWidth, wrap.clientHeight);
+    meters.classList.toggle('is-tight', meters.clientWidth < 370);
+    relicRoom = relicRow.clientWidth - 4;
   }
 
   // ------------------------------------------------------------ keeping the floor's words and numbers
@@ -230,24 +250,44 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       if (chain) pop(chainChip, 1.25, 300);
     }
 
-    const relics = `${v.perk.hammer}|${run.relics.join()}|${hammerLook(engine.state(), v.perk.hammer)}`;
+    // only whole chips: as many as the row holds, the older ones behind "+N"
+    const slots = Math.max(1, Math.floor((relicRoom + 5) / 49));
+    const relics = `${slots}|${v.perk.hammer}|${run.relics.join()}|${hammerLook(engine.state(), v.perk.hammer)}`;
     if (relicRow.dataset.sig !== relics) {
       relicRow.dataset.sig = relics;
       relicRow.innerHTML = '';
+      const chips: { name: string; text: string; make: () => HTMLButtonElement }[] = [];
       if (v.perk.hammer !== 'standard') {
-        const b = button('dg-chiprelic is-hammer', `<img class="ico" src="${hammerUrl(engine.state(), v.perk.hammer)}" alt="">`,
-          'dig-floor-perk', () => say(v.perk.name, v.perk.text));
-        b.setAttribute('aria-label', `${v.perk.name}: ${v.perk.text}`);
-        relicRow.appendChild(b);
+        chips.push({
+          name: v.perk.name, text: v.perk.text,
+          make: () => button('dg-chiprelic is-hammer', `<img class="ico" src="${hammerUrl(engine.state(), v.perk.hammer)}" alt="">`,
+            'dig-floor-perk', () => say(v.perk.name, v.perk.text)),
+        });
       }
       for (const id of run.relics) {
         const r = v.relics.find((x) => x.id === id);
         if (!r) continue;
-        const b = button(`dg-chiprelic is-${r.rarity.toLowerCase()}`, relicImg(id), undefined, () => say(r.name, r.text, 2600));
-        b.setAttribute('aria-label', `${r.name}: ${r.text}`);
+        chips.push({
+          name: r.name, text: r.text,
+          make: () => button(`dg-chiprelic is-${r.rarity.toLowerCase()}`, relicImg(id), undefined, () => say(r.name, r.text, 2600)),
+        });
+      }
+      const shown = chips.length <= slots ? chips.length : slots - 1;
+      const hidden = chips.slice(0, chips.length - shown);
+      if (hidden.length) {
+        let next = 0;
+        const more = button('dg-chiprelic is-more', `<b>+${hidden.length}</b>`, 'dig-relic-more', () => {
+          const c = hidden[next++ % hidden.length]!;
+          say(c.name, c.text, 2600);
+        });
+        more.setAttribute('aria-label', `${hidden.length} more: ${hidden.map((c) => c.name).join(', ')}`);
+        relicRow.appendChild(more);
+      }
+      for (const c of chips.slice(chips.length - shown)) {
+        const b = c.make();
+        b.setAttribute('aria-label', `${c.name}: ${c.text}`);
         relicRow.appendChild(b);
       }
-      relicRow.scrollLeft = relicRow.scrollWidth;
     }
 
     bossBar.hidden = !boss;
@@ -317,12 +357,12 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     }
 
     // ---- the two ways out ----
-    const can = found && run.phase === 'floor';
+    const can = found && run.phase === 'floor' && performance.now() >= holdUntil;
     bankBtn.disabled = downBtn.disabled = !can;
     setClass(bankBtn, 'can-buy', can);
     setClass(downBtn, 'can-buy', can && left > 0);
     setClass(actions, 'is-ready', can);
-    const waiting = found ? 'Pick your relic first' : 'Find the stairs first';
+    const waiting = !found ? 'Find the stairs first' : run.phase !== 'floor' ? 'Pick your relic first' : 'One moment';
     setText(bankBtn.querySelector('small')!, can ? 'Keep it all' : waiting);
     const bonus = 3 + (run.relics.includes('pendulum') ? 2 : 0) +
       (run.relics.includes('pendulum') && run.relics.includes('lens') ? 3 : 0);
@@ -334,7 +374,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     sound.ui('denied');
     board.jolt(i, false);
     const at = cellSpot(i);
-    fx.word({ x: at.x, y: at.y - cellSize * 0.2 }, text, 16, '#ffd9c0', 0, 0.8);
+    fx.word({ x: at.x, y: at.y - cellSize * 0.2 }, text, 16, '#ffd9c0', 0, 0.8, 5);
   }
 
   function tap(i: number): void {
@@ -365,7 +405,20 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     }
     const events = inbox.splice(0);
     const power = events.some((e) => e.type === 'swing' && e.power);
-    fx.swing(cellSpot(i), cellSize, hammerLook(engine.state(), v.perk.hammer), colOf(i) >= 3, power);
+    // beside the thing being hit, never on top of it: a block's upper corner, or the creature's flank
+    const at = cellSpot(i);
+    let spot: Spot;
+    let fromLeft: boolean;
+    if (c.boss) {
+      const mid = cellSpot(BOSS_HEART);
+      fromLeft = colOf(i) === 1;
+      spot = { x: mid.x + (fromLeft ? -1 : 1) * cellSize * 1.42, y: Math.max(at.y, mid.y) };
+    } else {
+      fromLeft = colOf(i) >= 3;
+      spot = { x: at.x + (fromLeft ? -1 : 1) * cellSize * 0.22, y: at.y - cellSize * 0.14 };
+    }
+    fx.avoid(boxOf(goal));
+    fx.swing(spot, cellSize, hammerLook(engine.state(), v.perk.hammer), fromLeft, power);
     play(events, impactAt, moodOf(run.floor));
   }
 
@@ -385,8 +438,10 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
   }
 
   /** A find flies from a block to where it is kept. */
-  function fly(from: Spot, name: string, to: Spot, gain: Partial<DigHaul>, count: number, delay: number): void {
-    const size = Math.max(26, cellSize * 0.56);
+  function fly(
+    from: Spot, name: string, to: Spot, gain: Partial<DigHaul>, count: number, delay: number, big = 0, hero = false,
+  ): void {
+    const size = big || Math.max(26, cellSize * 0.56);
     for (let k = 0; k < count; k++) {
       const share = {
         coins: k === 0 ? gain.coins ?? 0 : 0, gems: k === 0 ? gain.gems ?? 0 : 0, ore: k === 0 ? gain.ore ?? 0 : 0,
@@ -397,7 +452,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         inFlight = { coins: inFlight.coins - share.coins, gems: inFlight.gems - share.gems, ore: inFlight.ore - share.ore };
         flying--;
         if (k === 0) pop(haulPill, 1.12, 240);
-      });
+      }, hero);
     }
   }
 
@@ -407,6 +462,9 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     let last = start;
     veinNow = events.some((e) => e.type === 'vein');
     bossNow = events.some((e) => e.type === 'boss-down');
+    bossHitNow = events.some((e) => e.type === 'boss-hit');
+    powerNow = events.some((e) => e.type === 'swing' && e.power);
+    rubbleNow = events.some((e) => e.type === 'boss-quake');
     for (const e of events) {
       let at = start;
       if (e.type === 'blast') origin = e.cell;
@@ -431,13 +489,16 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       case 'swing': {
         const at = cellSpot(e.cell);
         board.jolt(e.cell, e.broke || e.power);
-        fx.flash(at, s * (e.power ? 0.9 : 0.55), '#fff0c8');
-        fx.sparks(at, e.power ? '#ffe27a' : '#fff4dc', e.power ? 12 : 5, e.power ? 340 : 220);
-        if (e.power) {
-          fx.ring(at, s, '#ffd45a');
-          fx.word({ x: at.x, y: at.y + s * 0.55 }, 'POWER!', 21, '#ffd23f', 0, 0.65);
-          quake(5);
-        } else quake(2);
+        fx.sparks(at, e.power ? '#ffe27a' : '#fff4dc', e.power ? 10 : 5, e.power ? 320 : 220);
+        // on the creature the damage number says it all; no flash over its face
+        if (!bossHitNow) {
+          fx.flash(at, s * (e.power ? 0.7 : 0.45), '#fff0c8', 0.35);
+          if (e.power) {
+            fx.ring(at, s, '#ffd45a');
+            fx.word({ x: at.x, y: at.y + s * 0.55 }, 'POWER!', 21, '#ffd23f', 0, 0.65, 2);
+          }
+        }
+        quake(e.power ? 5 : 2);
         if (!e.broke) {
           sound.ui('mineHit');
           const view = engine.dig.view();
@@ -456,15 +517,15 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
           sound.ui('mineBreak');
           fx.ring(at, s * 0.7, '#ffe9c0');
         }
-        const up = { x: at.x, y: at.y - s * 0.42 };
         const haul = spotOf(haulPill);
         const delay = e.blast ? 0.05 : 0.02;
         if (e.find === 'coins') {
           fly(at, 'icon/coin', haul, { coins: e.coins }, 4, delay);
         } else if (e.find === 'crystal') {
-          fx.flash(at, s, VEIN_COLORS[e.tint]!);
-          fx.sparks(at, VEIN_COLORS[e.tint]!, 10, 300);
-          fly(at, `crystal/${VEIN_CRYSTALS[e.tint]}`, haul, { coins: e.coins }, 1, delay);
+          // the crystal itself comes out big, in its own light
+          fx.sparks(at, VEIN_COLORS[e.tint]!, 16, 380);
+          fx.ring(at, s * 1.15, VEIN_COLORS[e.tint]!);
+          fly(at, `crystal/${VEIN_CRYSTALS[e.tint]}`, haul, { coins: e.coins }, 1, delay, s * 1.15, true);
         } else if (e.find === 'ore') {
           fly(at, 'dig/ore', haul, { ore: e.ore, coins: e.coins }, 2, delay);
         } else if (e.find === 'gem') {
@@ -475,28 +536,40 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         }
         if (e.swings) {
           fx.loot(at, spotOf(swingsNum), e.find === 'swings' ? 'dig/peek-swings' : 'icon/boost', s * 0.6, delay, () => pop(swings, 1.18, 260));
-          fx.word(up, e.find === 'swings' ? `+${e.swings} swings!` : `+${e.swings}`, 19, '#8ff0c0', 0.05);
         }
-        if (e.find && e.find !== 'gas' && e.find !== 'stairs' && e.find !== 'tnt') {
-          later(performance.now() + 90, () => sound.ui('mineFind'));
-          const text = e.find === 'gem' ? `+${e.gems} ${e.gems === 1 ? 'GEM' : 'GEMS'}!` : e.find === 'ore' ? `+${e.ore} ore`
-            : e.find === 'coins' || e.find === 'crystal' ? `+${formatNum(e.coins)}` : '';
-          if (text) fx.word(up, text, e.find === 'gem' ? 22 : 18, e.find === 'gem' ? '#7ff6e4' : '#ffe58a', 0.04);
-          // a cleared vein has its own, bigger words
-          if (e.chain >= 2 && !veinNow) fx.word({ x: at.x, y: at.y + s * 0.05 }, `CHAIN x${e.chain}`, Math.min(24, 14 + e.chain * 2), '#ff9a4a', 0.12, 0.8);
+        const found = !!e.find && e.find !== 'gas' && e.find !== 'stairs' && e.find !== 'tnt';
+        if (found) later(performance.now() + 90, () => sound.ui('mineFind'));
+        let text = !found ? '' : e.find === 'gem' ? `+${e.gems} ${e.gems === 1 ? 'GEM' : 'GEMS'}!`
+          : e.find === 'ore' ? `+${e.ore} ore` : e.find === 'coins' || e.find === 'crystal' ? `+${formatNum(e.coins)}` : '';
+        let ink = e.find === 'gem' ? '#7ff6e4' : '#ffe58a';
+        // a cleared vein has its own words
+        let under = found && e.chain >= 2 && !veinNow ? `Chain x${e.chain}` : undefined;
+        if (e.swings) {
+          const more = `+${e.swings} ${e.swings === 1 ? 'swing' : 'swings'}`;
+          if (text) under = more;
+          else {
+            text = e.find === 'swings' ? `${more}!` : more;
+            ink = '#8ff0c0';
+          }
+        }
+        if (text) {
+          if (powerNow && !under) under = 'Power!';
+          // under a crystal, which rises; over everything else
+          const y = e.find === 'crystal' ? at.y + s * 0.8 : at.y - s * 0.42;
+          fx.word({ x: at.x, y }, text, e.find === 'gem' ? 22 : 19, ink, 0.04, 0.9, e.find === 'gem' ? 5 : 4, under);
         }
         break;
       }
       case 'blast': {
         const at = cellSpot(e.cell);
         sound.ui('introImpact');
-        fx.flash(at, s * 3, '#ffb040');
-        fx.flash(at, s * 1.6, '#fff6d0');
+        fx.flash(at, s * 2.6, '#ffb040', 0.7);
+        fx.flash(at, s * 1.3, '#fff6d0', 0.6);
         fx.ring(at, s * 2.6, '#ffd070');
         fx.ring(at, s * 1.8, '#ffffff', 0.06);
         fx.sparks(at, '#ffc040', 36, 620);
         fx.dust(at, '#7a6050', 10, s * 1.7);
-        fx.word({ x: at.x, y: at.y - s * 0.6 }, 'BOOM!', 34, '#ffb03a', 0, 0.9);
+        fx.word({ x: at.x, y: at.y - s * 0.6 }, 'BOOM!', 34, '#ffb03a', 0, 0.9, 6);
         quake(13);
         break;
       }
@@ -504,8 +577,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         const at = cellSpot(e.cell);
         sound.ui('reward');
         const mid = centre();
-        fx.word({ x: mid.x, y: mid.y - s * 0.3 }, 'VEIN CLEARED!', 30, '#9ff4ff', 0.2, 1.3);
-        fx.word({ x: mid.x, y: mid.y + s * 0.3 }, `+${formatNum(e.coins)} bonus`, 21, '#ffe58a', 0.34, 1.2);
+        fx.word({ x: mid.x, y: mid.y - s * 0.2 }, 'VEIN CLEARED!', 30, '#9ff4ff', 0.2, 1.3, 7, `+${formatNum(e.coins)} bonus`);
         fly(at, 'icon/coin', spotOf(haulPill), { coins: e.coins }, 6, 0.2);
         break;
       }
@@ -513,7 +585,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         const at = cellSpot(e.cell);
         sound.ui('denied');
         fx.dust(at, '#8fce4a', 12, s);
-        fx.word(at, e.lost ? `GAS! -${e.lost} swings` : 'Gas: no harm', 20, e.lost ? '#c8f070' : '#d8ffd0', 0, 1.1);
+        fx.word(at, e.lost ? `GAS! -${e.lost} swings` : 'Gas: no harm', 20, e.lost ? '#c8f070' : '#d8ffd0', 0, 1.1, 5);
         if (e.lost) animate(swings, [{ translate: '0' }, { translate: '-6px 0' }, { translate: '6px 0' }, { translate: '0' }], { duration: 260 });
         break;
       }
@@ -528,8 +600,8 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         if (bossNow) later(performance.now() + 1350, light);
         else light();
         // under a beaten boss the kill has the words
-        if (!bossNow) fx.word({ x: at.x, y: at.y - s * 0.55 }, 'STAIRS!', 30, '#ffe06a', 0.05, 1.2);
-        holdFor(320);
+        if (!bossNow) fx.word({ x: at.x, y: at.y - s * 0.55 }, 'STAIRS!', 30, '#ffe06a', 0.05, 1.2, 6);
+        if (!reducedMotion()) beatUntil = performance.now() + 600;
         break;
       }
       case 'draught': {
@@ -538,7 +610,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         fx.dust(at, '#cfeaff', 3, s * 0.7);
         if (v.save.run && coldFloor !== v.save.run.floor) {
           coldFloor = v.save.run.floor;
-          fx.word({ x: at.x, y: at.y + s * 0.3 }, 'Cold air!', 20, '#cfeeff', 0.2, 1.2);
+          fx.word({ x: at.x, y: at.y + s * 0.3 }, 'Cold air!', 20, '#cfeeff', 0.2, 1.2, 1);
         }
         break;
       }
@@ -549,7 +621,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         if (!bossNow) {
           fx.flash(at, s * 2, '#ffd060');
           fx.sparks(at, '#ffe08a', 24, 420);
-          fx.word({ x: at.x, y: at.y - s * 0.6 }, 'RELIC!', 28, '#ffd23f');
+          fx.word({ x: at.x, y: at.y - s * 0.6 }, 'RELIC!', 28, '#ffd23f', 0, 0.9, 6);
         }
         holdFor(560);
         break;
@@ -557,10 +629,14 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       case 'boss-hit': {
         const at = cellSpot(e.cell);
         board.bossHit(e.strong);
-        if (!bossNow) fx.word({ x: at.x, y: at.y - s * 0.2 }, `-${e.damage}`, e.strong ? 32 : 22, e.strong ? '#ffd23f' : '#ffffff', 0, 0.8);
+        if (!bossNow) {
+          const mid = cellSpot(BOSS_HEART);
+          const also = rubbleNow ? 'Rubble!' : powerNow ? 'Power!' : e.strong ? 'Strong hit!' : undefined;
+          // over its head, clear of its face
+          fx.word({ x: mid.x, y: mid.y - s * 1.6 }, `-${e.damage}`, e.strong ? 30 : 22, e.strong ? '#ffd23f' : '#ffffff', 0, 0.8, 3, also);
+        }
         if (e.strong) {
-          fx.ring(at, s * 1.3, '#ffd45a');
-          fx.sparks(at, '#ffe27a', 18, 420);
+          fx.sparks(at, '#ffe27a', 12, 380);
           quake(8);
         }
         break;
@@ -572,7 +648,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         quake(14);
         for (let k = 0; k < 6; k++) fx.chips({ x: at.x, y: at.y - s * (1 + k * 0.25) }, mood.chips[1]!, 1, 30, s * 0.26);
         fx.dust(at, mood.chips[1]!, 6, s);
-        fx.word(at, 'RUBBLE!', 20, '#ffb070');
+        if (!bossHitNow) fx.word(at, 'RUBBLE!', 20, '#ffb070', 0, 0.9, 5);
         break;
       }
       case 'boss-down': {
@@ -583,26 +659,25 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         BOSS_CELLS.forEach((c, k) => {
           const p = cellSpot(c);
           later(performance.now() + k * 55, () => {
-            if (c !== BOSS_HEART && k % 2 === 0) fx.flash(p, s * 0.8, '#ffd060');
+            if (c !== BOSS_HEART && k % 2 === 0) fx.flash(p, s * 0.7, '#ffd060', 0.35);
             fx.chips(p, mood.chips[2]!, 5, 340, s * 0.2);
           });
         });
         fx.ring(at, s * 3.4, '#ffe08a');
         quake(18);
-        fx.word({ x: at.x, y: at.y - s * 1.75 }, 'BOSS DOWN!', 36, '#ffd23f', 0.25, 1.5);
+        fx.word({ x: at.x, y: at.y - s * 1.8 }, 'BOSS DOWN!', 36, '#ffd23f', 0.25, 1.7, 9,
+          `+${KEY_REWARD.boss} vault keys, +${e.swings} swings`);
         const haul = spotOf(haulPill);
         fly(at, 'icon/coin', haul, { coins: e.gained.coins }, 10, 0.3);
         fly(at, 'icon/gem', haul, { gems: e.gained.gems }, Math.min(6, e.gained.gems), 0.45);
         fly(at, 'dig/ore', haul, { ore: e.gained.ore }, 4, 0.55);
-        fx.word({ x: at.x, y: at.y + s * 1.55 }, `+${KEY_REWARD.boss} VAULT KEYS`, 22, '#8ff0c0', 0.45, 1.5);
         say('Boss beaten!', `+${KEY_REWARD.boss} vault keys. Now bank it or go deeper.`, 3600, 'is-found');
-        fx.word({ x: at.x, y: at.y + s * 2.15 }, `+${e.swings} swings`, 18, '#8ff0c0', 1, 1.4);
         holdFor(1900);
         break;
       }
       case 'wind':
         sound.ui('reward');
-        fx.word(centre(), `SECOND WIND! +${e.swings}`, 28, '#cfeeff', 0, 1.3);
+        fx.word(centre(), 'SECOND WIND!', 28, '#cfeeff', 0, 1.3, 8, `+${e.swings} swings`);
         break;
       case 'milestone':
         milestone = e.label;
@@ -626,7 +701,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         quake(20);
         fx.rubble(54);
         fx.dust(centre(), '#7a5a44', 14, s * 3);
-        fx.word(centre(), 'CAVE-IN!', 44, '#ff8a5a', 0.1, 1.5);
+        fx.word(centre(), 'CAVE-IN!', 44, '#ff8a5a', 0.1, 1.5, 9);
         holdFor(1500);
         break;
       case 'banked': {
@@ -911,6 +986,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       resizer = new ResizeObserver(fit);
       resizer.observe(screen);
       resizer.observe(wrap);
+      resizer.observe(relicRow);
     }
     sound.ui('open');
     fit();
@@ -943,7 +1019,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       if (!open) return false;
       const now = performance.now();
       // a blow still in the air counts too: nothing may cut in before its effects are seen
-      if (now < holdUntil || now < hudHeld || timeline.length || stop === 'relic') return true;
+      if (now < holdUntil || now < beatUntil || now < hudHeld || timeline.length || stop === 'relic') return true;
       return stop === 'floor' && engine.dig.view().stairs === null;
     },
     show,

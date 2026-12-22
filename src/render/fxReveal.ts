@@ -11,6 +11,7 @@ import { drawRarityBadge } from './rarity';
 import { displayFont } from '../shared/theme';
 import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
 import { drawStrain } from './fxBreak';
+import { drawSpikes, gradeOf, ROOM_ALPHA, roomSprite } from './fxRarity';
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { backingSprite, glowSprite, shaftSprite, spotSprite } from './fxSprites';
 
@@ -28,7 +29,7 @@ export interface Reveal {
 export function splitHold(rarity: Rarity, golden: boolean, auto: boolean, fever: boolean): number {
   if (auto) return 0;
   // the rarer the find, the longer the shell strains; common ones give at once
-  const base = golden ? 0.3 : { COMMON: 0.06, RARE: 0.16, EPIC: 0.3, MYTHIC: 0.46 }[rarity];
+  const base = golden ? 0.3 : { COMMON: 0.06, RARE: 0.16, EPIC: 0.34, MYTHIC: 0.62 }[rarity];
   return fever ? Math.min(0.05, base) : base;
 }
 
@@ -44,31 +45,40 @@ export function revealColor(r: Reveal): string {
 
 export const rankOf = (r: Reveal): number => (r.golden ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[r.rarity]);
 
-const PRISM = ['#FF5D9E', '#FFC82E', '#5CF09A', '#4FC6FF', '#B36BFF'];
-
-/** Behind everything: the room dims and a spotlight finds the rock. */
+/** Behind everything: the room takes the find's colour and a spotlight finds the rock. */
 export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal, t: number): void {
   if (r.miss) return;
-  const rank = rankOf(r);
-  const a = [0.46, 0.58, 0.68, 0.76][rank]! * clamp(t / 0.09, 0, 1);
+  const grade = gradeOf(r);
+  // a great find darkens the room slowly, so the wait itself says something is coming
+  const a = ROOM_ALPHA[grade] * clamp(t / (grade === 'MYTHIC' ? 0.3 : 0.09), 0, 1);
   const { x, y } = stage.geode;
-  const size = Math.max(layout.width * 2.2, stage.geode.r * 8.4);
+  const size = Math.max(layout.width * 2.3, stage.geode.r * 8.4);
   // only the stage band is ever seen, so only that band is blended
-  const img = spotSprite();
+  const img = grade === 'COMMON' ? spotSprite() : roomSprite(grade);
   const left = Math.max(0, x - size / 2);
   const right = Math.min(layout.width, x + size / 2);
   const top = Math.max(y - size / 2, stage.y - 24);
   const foot = Math.min(y + size / 2, stage.y + stage.h + 24);
-  const k = img.width / size;
   ctx.save();
   ctx.globalAlpha *= a;
-  ctx.drawImage(img, (left - x + size / 2) * k, (top - y + size / 2) * k, (right - left) * k, (foot - top) * k,
-    left, top, right - left, foot - top);
+  if (grade === 'EPIC' || grade === 'MYTHIC' || grade === 'GOLDEN') {
+    // the fan turns slowly behind the find
+    ctx.beginPath();
+    ctx.rect(left, top, right - left, foot - top);
+    ctx.clip();
+    ctx.translate(x, y);
+    ctx.rotate(t * 0.32);
+    ctx.drawImage(img, -size * 0.55, -size * 0.55, size * 1.1, size * 1.1);
+  } else {
+    const k = img.width / size;
+    ctx.drawImage(img, (left - x + size / 2) * k, (top - y + size / 2) * k, (right - left) * k, (foot - top) * k,
+      left, top, right - left, foot - top);
+  }
   ctx.restore();
 }
 
-/** Behind the crystal, over the stone's own glow: the fan of rays that lifts it. */
-export function drawRevealRays(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: number, calm: boolean): void {
+/** Behind the crystal, over the stone's own glow: the column of light the find rides up. */
+export function drawRevealRays(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: boolean): void {
   const u = t - r.hold;
   if (u <= 0 || r.miss) return;
   const rank = rankOf(r);
@@ -77,28 +87,12 @@ export function drawRevealRays(ctx: Ctx, stage: Stage, r: Reveal, t: number, tim
   const color = revealColor(r);
   const rise = easeOutCubic(clamp((u - 0.05) / 0.55, 0, 1));
   const foot = y + R * 0.42 - rise * R * 0.34;
+  // over the stone's glow and behind its halves
+  drawSpikes(ctx, stage, r, u, calm);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const base = ctx.globalAlpha;
-  const n = [0, 5, 7, 9][rank]!;
-  for (let i = 0; i < n; i++) {
-    const own = easeOutBack(clamp((u - 0.02 - i * 0.012) / 0.34, 0, 1), 1.4);
-    if (own <= 0) continue;
-    const k = n === 1 ? 0.5 : i / (n - 1);
-    const sway = calm ? 0 : Math.sin(time * 1.4 + i * 2.3) * 0.07;
-    const angle = (k - 0.5) * (rank === 3 ? 3.5 : 2.5) + sway;
-    const len = R * (1.35 + rank * 0.28 + (i % 2 ? 0 : 0.45)) * own;
-    const w = R * (i % 2 ? 0.34 : 0.55);
-    ctx.save();
-    ctx.translate(x, foot);
-    ctx.rotate(angle);
-    ctx.globalAlpha = base * (i % 2 ? 0.5 : 0.72) * (1 - 0.25 * clamp(u - 0.5, 0, 1));
-    ctx.drawImage(shaftSprite(rank === 3 ? PRISM[i % PRISM.length]! : color), -w / 2, -len, w, len);
-    ctx.restore();
-  }
-  // the column the find rides up
   const pillar = clamp(u / 0.2, 0, 1) * (1 - 0.4 * clamp(u - 0.6, 0, 1));
-  ctx.globalAlpha = base * pillar * (0.45 + rank * 0.12);
+  ctx.globalAlpha *= pillar * (0.45 + rank * 0.12);
   ctx.drawImage(glowSprite(color), x - R * 0.55, foot - R * 2.3, R * 1.1, R * 3);
   ctx.restore();
 }
