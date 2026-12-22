@@ -302,12 +302,16 @@ export function shardSprite(tier: number, rarity: Rarity, golden: boolean, i: nu
   if (!img) return null;
   return shards.get(shardKey(tier, rarity, golden, i), SHARD_PX, SHARD_PX, (c) => {
     const r = rng(tier * 131 + i * 29 + 3);
-    const n = 6 + (i % 3);
-    // lumpy but full, so it reads as rock and never as a sliver
+    const n = 7 + (i % 3);
+    // jagged and uneven, some long and some squat, so it reads as broken rock and never as a token
+    const squash = 0.62 + r() * 0.38;
+    const turn = r() * TAU;
     const pts: Pt[] = Array.from({ length: n }, (_, j) => {
-      const a = ((j + r() * 0.5) / n) * TAU;
-      const d = 29 + r() * 11;
-      return [45 + Math.cos(a) * d, 43 + Math.sin(a) * d * 0.86] as Pt;
+      const a = ((j + r() * 0.8) / n) * TAU;
+      const d = j % 2 ? 20 + r() * 12 : 31 + r() * 12;
+      const lx = Math.cos(a) * d;
+      const ly = Math.sin(a) * d * squash;
+      return [45 + lx * Math.cos(turn) - ly * Math.sin(turn), 43 + lx * Math.sin(turn) + ly * Math.cos(turn)] as Pt;
     });
     const trace = (list: Pt[]): void => {
       c.beginPath();
@@ -342,8 +346,20 @@ export function shardSprite(tier: number, rarity: Rarity, golden: boolean, i: nu
     }
     c.restore();
     trace(pts);
-    c.strokeStyle = '#1c0d26';
-    c.lineWidth = 3.5;
+    c.strokeStyle = 'rgba(40,20,14,0.55)';
+    c.lineWidth = 2;
+    c.stroke();
+    // the fresh break catches the light along its upper lip
+    c.beginPath();
+    for (let j = 0; j < n; j++) {
+      const p = pts[j]!;
+      const q = pts[(j + 1) % n]!;
+      if ((p[0] + q[0]) / 2 + (p[1] + q[1]) / 2 > 84) continue;
+      c.moveTo(p[0], p[1]);
+      c.lineTo(q[0], q[1]);
+    }
+    c.strokeStyle = 'rgba(255,246,226,0.8)';
+    c.lineWidth = 2;
     c.stroke();
   });
 }

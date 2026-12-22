@@ -370,10 +370,10 @@ export const prestigeSheet: SheetFactory = (ctx) => {
           for (let i = 0; i < 28; i++) {
             const x = ((i * 97) % 101) / 101 * w;
             const y = ((i * 53) % 89) / 89 * h;
-            sparkle(c, x, y, 1.5 + 2.5 * Math.abs(Math.sin(time * 1.3 + i)), 'rgba(230,220,255,0.75)');
+            sparkle(c, x, y, 1.5 + 2.5 * Math.abs(Math.sin(time * 1.3 + i)), 'rgba(220,255,245,0.75)');
           }
-          rays(c, cx, cy, R * 2.5, 16, time * 0.14, info.eligible ? '#FFE16E' : '#AA96E6', 0.4);
-          glow(c, cx, cy, R * 1.6, info.eligible ? '#FFE16E' : '#AA96E6', info.eligible ? 0.85 : 0.5);
+          rays(c, cx, cy, R * 2.5, 16, time * 0.14, info.eligible ? '#FFE16E' : '#7FD6C8', 0.4);
+          glow(c, cx, cy, R * 1.6, info.eligible ? '#FFE16E' : '#7FD6C8', info.eligible ? 0.85 : 0.5);
           c.save();
           c.translate(cx, cy + Math.sin(time * 1.7) * 3);
           c.rotate(Math.sin(time * 0.8) * 0.12);
@@ -384,7 +384,7 @@ export const prestigeSheet: SheetFactory = (ctx) => {
             return [Math.cos(a) * r, Math.sin(a) * r];
           };
           for (let i = 0; i < 10; i++) {
-            c.fillStyle = info.eligible ? (i % 2 ? '#F59E0B' : '#FFE680') : i % 2 ? '#7C6BB0' : '#B9A9E8';
+            c.fillStyle = info.eligible ? (i % 2 ? '#F59E0B' : '#FFE680') : i % 2 ? '#3E8A84' : '#A6DCD2';
             c.beginPath();
             c.moveTo(0, 0);
             c.lineTo(...pt(i));

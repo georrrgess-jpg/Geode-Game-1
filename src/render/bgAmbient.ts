@@ -104,7 +104,7 @@ export class Ambient {
           ctx.moveTo(x - 5 * s, y - flap);
           ctx.quadraticCurveTo(x - 2 * s, y - 2 * s, x, y);
           ctx.quadraticCurveTo(x + 2 * s, y - 2 * s, x + 5 * s, y - flap);
-          ink(ctx, 1.6 * s, 'rgba(45,25,50,0.85)');
+          ink(ctx, 1.6 * s, 'rgba(52,30,14,0.85)');
         }
       }
     }

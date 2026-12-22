@@ -167,7 +167,7 @@ export interface Note {
   vel: number;
 }
 
-export type Scene = 'title' | 'game';
+export type Scene = 'title' | 'game' | 'dig';
 type Comp = 'held' | 'charleston' | 'offbeat' | 'none';
 type Arp = 'guitar' | 'kalimba' | 'none';
 type Bass = 'held' | 'two' | 'walk' | 'drive' | 'none';
@@ -186,7 +186,7 @@ export interface Arrangement {
   sparkle: number;
 }
 
-export const TEMPO = { title: 80, game: 84, fever: 116 } as const;
+export const TEMPO = { title: 80, game: 84, dig: 76, fever: 116 } as const;
 
 // ---------- Theory ----------
 
@@ -596,9 +596,6 @@ export const PLACES: readonly Place[] = [
   { order: [['rest', 1], ['bench', 1], ['grotto', 2]], lowpass: 7000, highpass: 60, hall: 0.38, echo: 0.28, echoBeats: 1.5, motif: 'stars' },
 ];
 
-/** The interlude between recordings: twelve slow bars. */
-export const REST = { bpm: 72, meter: 4, chart: 'Fmaj7|C/E|Dm7|Cmaj7|Fmaj7|Em7|Dm7|G7sus|Am7|Fmaj7|Dm7|G' } as const;
-
 export interface LayerNote {
   inst: InstrumentName;
   midi: number;
@@ -638,10 +635,6 @@ export function layerNotes(
   const add = (inst: InstrumentName, midi: number, beats: number, vel: number, late = 0): void => {
     out.push({ inst, midi, beats, vel, late });
   };
-  if (rest && beat === 0) {
-    for (const m of tones(chord, 53)) add('pad', m, meter * 1.15, 1.5);
-    add('bass', tones(chord, 40)[0]!, meter * 0.8, 0.35);
-  }
   if (resting) return out;
   const high = tones(chord, 72);
   const mid = tones(chord, 60);

@@ -1,5 +1,5 @@
 /*
- * The UI kit: "jeweller's vault". Midnight velvet, gold mouldings, ivory and enamel cards, cut stones.
+ * The UI kit: "gem workshop". Deep teal velvet, honey wood and brass, ivory and enamel cards, cut stones.
  * Classes and helpers are listed at the top of kit.ts. The --kit-img-* variables are set there
  * (art/kit.py renders them), so the art is inlined into the build only once.
  */
@@ -7,23 +7,23 @@
   --kit-gold: #ffcb52;
   --kit-gold-lite: #fff0b0;
   --kit-gold-deep: #a8620c;
-  --kit-night: #150a38;
-  --kit-night-2: #2a1466;
-  --kit-night-3: #4a2aa0;
-  --kit-dim: #cbbcf6;
+  --kit-night: #092f35;
+  --kit-night-2: #0f5052;
+  --kit-night-3: #217e81;
+  --kit-dim: #c8eae1;
   --kit-ivory: #fff8e6;
-  /* the faint jeweller's lattice on every velvet surface */
+  /* the faint brass lattice on every velvet surface */
   --kit-lattice:
-    repeating-linear-gradient(45deg, rgba(190, 160, 255, 0.055) 0 1px, transparent 1px 17px),
-    repeating-linear-gradient(-45deg, rgba(190, 160, 255, 0.055) 0 1px, transparent 1px 17px);
+    repeating-linear-gradient(45deg, rgba(255, 214, 140, 0.05) 0 1px, transparent 1px 17px),
+    repeating-linear-gradient(-45deg, rgba(255, 214, 140, 0.05) 0 1px, transparent 1px 17px);
   --kit-velvet:
     var(--kit-lattice),
-    radial-gradient(130% 55% at 50% 0%, rgba(128, 80, 230, 0.6), transparent 70%),
-    linear-gradient(180deg, #2b1568, #190b46 45%, #100629);
+    radial-gradient(130% 55% at 50% 0%, rgba(52, 196, 176, 0.55), transparent 70%),
+    linear-gradient(180deg, #11615f, #0a4044 48%, #07282d);
   /* a raised card's edges: highlight, gold hairline, keyline, lip */
   --kit-lift:
     inset 0 2px 0 rgba(255, 255, 255, 0.75), inset 0 -3px 0 rgba(120, 70, 10, 0.22),
-    0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4.5px var(--ink), 0 4px 0 4px #7a4a10, 0 9px 14px rgba(3, 0, 16, 0.45);
+    0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4.5px var(--ink), 0 4px 0 4px #7a4a10, 0 9px 14px rgba(1, 12, 14, 0.45);
 }
 
 /* ====================================================================== panels and cards */
@@ -31,8 +31,8 @@
   position: relative;
   padding: 14px 13px;
   border-radius: 17px;
-  background: var(--kit-lattice), linear-gradient(180deg, rgba(104, 66, 196, 0.62), rgba(34, 16, 82, 0.92));
-  box-shadow: inset 0 0 22px rgba(10, 2, 40, 0.55), 0 0 0 2px var(--ink), 0 6px 14px rgba(3, 0, 16, 0.45);
+  background: var(--kit-lattice), linear-gradient(180deg, rgba(49, 157, 161, 0.62), rgba(12, 64, 66, 0.92));
+  box-shadow: inset 0 0 22px rgba(3, 32, 37, 0.55), 0 0 0 2px var(--ink), 0 6px 14px rgba(1, 12, 14, 0.45);
   color: var(--cream);
 }
 /* the rendered gold moulding with its four corner stones, laid over any box */
@@ -63,21 +63,21 @@
   box-shadow: var(--kit-lift);
 }
 .kit-card.is-dark {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), transparent 42%), linear-gradient(180deg, #4b2c9c, #221054);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), transparent 42%), linear-gradient(180deg, #227b7e, #0c4244);
   color: var(--cream);
 }
 .kit-card.is-gold { background: linear-gradient(180deg, #fff4b0, #ffc93c 60%, #f49f12); }
 .kit-card.is-ready { animation: kit-ready 0.9s ease-in-out infinite alternate; }
 .kit-card.is-selected { box-shadow: var(--kit-lift), 0 0 0 7px #35e0ff, 0 0 18px 8px rgba(53, 224, 255, 0.55); }
-.kit-card.is-locked { background: linear-gradient(180deg, #6b5f92, #453a6c); color: #e6def8; filter: saturate(0.6); }
+.kit-card.is-locked { background: linear-gradient(180deg, #4c7475, #2e5557); color: #e3f3ef; filter: saturate(0.6); }
 /* rarity: set --rar (RARITY_COLOR) */
 .kit-card.is-rarity {
   background:
     linear-gradient(115deg, rgba(255, 255, 255, 0.16) 0 22%, transparent 34%),
     radial-gradient(90% 70% at 50% 24%, color-mix(in srgb, var(--rar) 46%, transparent), transparent 78%),
-    linear-gradient(180deg, #3a2378, #1a0c44);
+    linear-gradient(180deg, #1b5e61, #093537);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rar) 60%, #fff), 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--rar),
-    0 0 0 5px var(--ink), 0 8px 14px rgba(3, 0, 16, 0.45);
+    0 0 0 5px var(--ink), 0 8px 14px rgba(1, 12, 14, 0.45);
   color: var(--cream);
 }
 @keyframes kit-ready {
@@ -88,7 +88,7 @@
 .kit-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .kit-row-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .kit-title { font-family: var(--display); font-weight: 400; font-size: 16px; line-height: 1.12; }
-.kit-sub { font-size: 11px; line-height: 1.25; color: #765a86; }
+.kit-sub { font-size: 11px; line-height: 1.25; color: #486a6c; }
 .kit-panel:not(.is-ivory):not(.is-gold) .kit-sub, .kit-card.is-dark .kit-sub,
 .kit-card.is-rarity .kit-sub, .kit-card.is-locked .kit-sub { color: var(--kit-dim); }
 .kit-list { display: flex; flex-direction: column; gap: 14px; }
@@ -115,7 +115,7 @@
   height: var(--size);
   padding: calc(var(--size) * 0.19);
   background: var(--kit-img-medal) center / contain no-repeat;
-  filter: drop-shadow(0 4px 3px rgba(3, 0, 16, 0.5));
+  filter: drop-shadow(0 4px 3px rgba(1, 12, 14, 0.5));
 }
 .kit-medal.is-sm { --size: 42px; padding: 7px; }
 .kit-medal.is-lg { --size: 92px; }
@@ -133,10 +133,10 @@
   padding: 12px 14px;
   border-radius: 18px;
   background:
-    radial-gradient(60% 130% at 14% 50%, color-mix(in srgb, var(--hue, #b47bff) 70%, transparent), transparent 75%),
-    linear-gradient(180deg, #4b2aa4, #1d0d4c);
+    radial-gradient(60% 130% at 14% 50%, color-mix(in srgb, var(--hue, #99e1ce) 70%, transparent), transparent 75%),
+    linear-gradient(180deg, #218184, #0a3c3d);
   box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.55), 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold),
-    0 0 0 5px var(--ink), 0 8px 14px rgba(3, 0, 16, 0.45);
+    0 0 0 5px var(--ink), 0 8px 14px rgba(1, 12, 14, 0.45);
   color: var(--cream);
 }
 /* slow rays behind the medallion */
@@ -194,7 +194,7 @@
   border-width: 0 22px;
   border-color: transparent;
   border-image: var(--kit-img-plaque) 0 58 fill stretch;
-  filter: drop-shadow(0 3px 3px rgba(3, 0, 16, 0.5));
+  filter: drop-shadow(0 3px 3px rgba(1, 12, 14, 0.5));
 }
 
 .kit-divider {
@@ -237,7 +237,7 @@
   border-radius: 11px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0.08) 48%, transparent 50%),
     linear-gradient(180deg, var(--a), var(--b));
-  box-shadow: 0 0 0 1.5px var(--ink), 0 2px 0 1.5px rgba(10, 4, 30, 0.55);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 2px 0 1.5px rgba(4, 25, 28, 0.55);
   color: var(--ink);
   font-family: var(--display);
   font-size: 12px;
@@ -246,10 +246,10 @@
 }
 .kit-badge .ico { width: 15px; height: 15px; }
 .kit-badge.is-green { --a: #8dffc2; --b: #15b36c; }
-.kit-badge.is-violet { --a: #cfa2ff; --b: #7a37cf; color: var(--cream); text-shadow: 0 1px 0 var(--ink); }
+.kit-badge.is-violet { --a: #b7eadc; --b: #27a6aa; color: var(--cream); text-shadow: 0 1px 0 var(--ink); }
 .kit-badge.is-red { --a: #ff9aa3; --b: #d3264a; color: var(--cream); text-shadow: 0 1px 0 var(--ink); }
 .kit-badge.is-blue { --a: #a5ecff; --b: #2a8fe6; }
-.kit-badge.is-slate { --a: #4a3c7c; --b: #2a1c58; color: var(--cream); }
+.kit-badge.is-slate { --a: #2f6264; --b: #164547; color: var(--cream); }
 /* hangs over the top edge of a positioned card */
 .kit-flag { position: absolute; top: -11px; left: 10px; z-index: 4; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; }
 .kit-flag.is-right { left: auto; right: 10px; }
@@ -264,7 +264,7 @@
   display: block;
   height: 13px;
   border-radius: 8px;
-  background: linear-gradient(180deg, #0c0522, #2b1a5c);
+  background: linear-gradient(180deg, #051d20, #14484a);
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold-deep), 0 0 0 4px var(--ink);
 }
 .kit-bar > i {
@@ -284,7 +284,7 @@
 .kit-bar.is-empty > i { display: none; }
 .kit-bar.is-gold { --a: #fff6a8; --b: #f29a14; --glow: rgba(255, 196, 40, 0.8); }
 .kit-bar.is-xp { --a: #b8f6ff; --b: #2a85ea; --glow: rgba(70, 190, 255, 0.8); }
-.kit-bar.is-violet { --a: #eacaff; --b: #8a3fe0; --glow: rgba(190, 110, 255, 0.8); }
+.kit-bar.is-violet { --a: #d6f3eb; --b: #1ec2c7; --glow: rgba(143, 222, 201, 0.8); }
 .kit-bar.is-lg { height: 19px; border-radius: 11px; }
 .kit-bar.is-lg > i { border-radius: 9px; }
 .kit-bar > em {
@@ -319,7 +319,7 @@
   margin: 0 4px;
   padding: 4px;
   border-radius: 17px;
-  background: linear-gradient(180deg, #0e0528, #22104f);
+  background: linear-gradient(180deg, #052226, #0c3e40);
   box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.55), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold-deep), 0 0 0 4.5px var(--ink);
 }
 #hud .kit-tab {
@@ -365,14 +365,14 @@
   gap: 6px;
   padding: 18px 16px;
   border-radius: 18px;
-  background: var(--kit-lattice), rgba(10, 3, 34, 0.55);
-  box-shadow: inset 0 0 0 2px rgba(203, 188, 246, 0.28), inset 0 6px 16px rgba(0, 0, 0, 0.35);
+  background: var(--kit-lattice), rgba(3, 28, 32, 0.55);
+  box-shadow: inset 0 0 0 2px rgba(200, 234, 225, 0.28), inset 0 6px 16px rgba(0, 0, 0, 0.35);
   color: var(--cream);
   text-align: center;
 }
 .kit-locked b, .kit-empty b { font-family: var(--display); font-weight: 400; font-size: 17px; line-height: 1.15; }
 .kit-locked small, .kit-empty small { max-width: 30ch; font-size: 11.5px; line-height: 1.35; color: var(--kit-dim); text-wrap: balance; }
-.kit-locked .kit-medal { filter: grayscale(0.55) brightness(0.85) drop-shadow(0 4px 3px rgba(3, 0, 16, 0.5)); }
+.kit-locked .kit-medal { filter: grayscale(0.55) brightness(0.85) drop-shadow(0 4px 3px rgba(1, 12, 14, 0.5)); }
 .kit-empty .kit-medal { animation: kit-float 2.8s ease-in-out infinite; }
 @keyframes kit-float {
   50% { translate: 0 -6px; }
@@ -380,7 +380,7 @@
 
 /* ====================================================================== the sheet shell */
 .drawer-layer .scrim {
-  background: radial-gradient(90% 60% at 50% 20%, rgba(60, 28, 130, 0.62), rgba(8, 3, 24, 0.86));
+  background: radial-gradient(90% 60% at 50% 20%, rgba(110, 56, 18, 0.66), rgba(24, 9, 2, 0.88));
 }
 .sheet {
   position: absolute;
@@ -392,7 +392,7 @@
   max-height: calc(100% - 42px - env(safe-area-inset-top, 0px));
   border-radius: 24px 24px 0 0;
   background: var(--kit-velvet);
-  box-shadow: 0 0 0 2px var(--ink), 0 -6px 40px 4px rgba(150, 90, 255, 0.45), 0 -16px 40px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 2px var(--ink), 0 -6px 40px 4px rgba(255, 166, 60, 0.4), 0 -16px 40px rgba(0, 0, 0, 0.55);
   outline: none;
 }
 /* the gold frame, over everything but the header's ornaments */
@@ -432,10 +432,10 @@
   z-index: -2;
   border-radius: 21px 21px 0 0;
   background:
-    linear-gradient(105deg, transparent 38%, rgba(255, 240, 200, 0.28) 47%, transparent 56%) no-repeat 180% 0 / 250% 100%,
-    repeating-conic-gradient(from 3deg at 50% 118%, rgba(255, 224, 150, 0.14) 0 5deg, transparent 5deg 14deg),
-    radial-gradient(60% 130% at 50% 100%, rgba(186, 122, 255, 0.55), transparent 75%),
-    linear-gradient(180deg, #4a27a8, #2a1270);
+    linear-gradient(105deg, transparent 38%, rgba(255, 240, 200, 0.4) 47%, transparent 56%) no-repeat 180% 0 / 250% 100%,
+    radial-gradient(60% 130% at 50% 100%, rgba(255, 196, 100, 0.5), transparent 75%),
+    linear-gradient(180deg, rgba(255, 224, 170, 0.18), rgba(46, 18, 4, 0.3)),
+    var(--kit-img-wood, linear-gradient(180deg, #b0682f, #9c5a2a)) 0 0 / 256px 128px repeat;
   animation: kit-sweep 0.9s 0.16s ease-out both;
 }
 .sheet-head::after {
@@ -448,7 +448,7 @@
   height: 6px;
   border-radius: 3px;
   background: linear-gradient(180deg, var(--kit-gold-lite), var(--kit-gold) 45%, var(--kit-gold-deep));
-  box-shadow: 0 0 0 1.5px var(--ink), 0 6px 12px rgba(3, 0, 16, 0.55);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 6px 12px rgba(1, 12, 14, 0.55);
 }
 @keyframes kit-sweep {
   from { background-position: -60% 0, 0 0, 0 0, 0 0; }
@@ -462,7 +462,7 @@
   height: 36px;
   margin-left: -48px;
   background: var(--kit-img-crest) center / contain no-repeat;
-  filter: drop-shadow(0 3px 3px rgba(3, 0, 16, 0.6));
+  filter: drop-shadow(0 3px 3px rgba(1, 12, 14, 0.6));
   animation: kit-drop 0.45s 0.12s var(--spring) both;
 }
 @keyframes kit-drop {
@@ -480,7 +480,7 @@
   height: 76px;
   padding: 15px;
   background: var(--kit-img-medal) center / contain no-repeat;
-  filter: drop-shadow(0 5px 4px rgba(3, 0, 16, 0.6));
+  filter: drop-shadow(0 5px 4px rgba(1, 12, 14, 0.6));
   animation: kit-medal-in 0.5s 0.08s var(--spring) both;
 }
 @keyframes kit-medal-in {
@@ -527,7 +527,7 @@
   height: 32px;
   padding: 0 9px 0 5px;
   border-radius: 16px;
-  background: linear-gradient(180deg, #0d0426, #2a1668);
+  background: linear-gradient(180deg, #042024, #115254);
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.6), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4.5px var(--ink);
   font-family: var(--display);
   font-size: 15px;
@@ -544,7 +544,7 @@
   border-radius: 50%;
   background: var(--kit-img-close) center / contain no-repeat;
   box-shadow: none;
-  filter: drop-shadow(0 4px 3px rgba(3, 0, 16, 0.6));
+  filter: drop-shadow(0 4px 3px rgba(1, 12, 14, 0.6));
 }
 #hud .close-btn.is-down { filter: brightness(1.15); }
 

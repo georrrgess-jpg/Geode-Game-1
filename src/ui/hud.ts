@@ -1,7 +1,11 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
+import './chrome.css';
 import { getCrystal, getTier, HAMMERS } from '../data/catalog';
 import { createDigScreen } from '../dig/ui';
 import { createDigEntry } from '../dig/uiEntry';
+import { setWornSkin } from '../vault/skinArt';
+import { createVaultScreen } from '../vault/ui';
+import { createVaultEntry } from '../vault/uiEntry';
 import {
   BOOST_MULT, buddyCount, buddyForm, HAMMER_LOOK_LEVELS, RECUT_WIN_MULT, masteryProgress, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
@@ -241,7 +245,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   dock.node.append(recut);
 
   const digLayer = el('div', 'layer layer-dig');
-  root.append(stageLayer, topbar, dock.node, drawerLayer, digLayer, revealLayer, fxLayer);
+  const vaultLayer = el('div', 'layer layer-vault');
+  root.append(stageLayer, topbar, dock.node, drawerLayer, digLayer, vaultLayer, revealLayer, fxLayer);
 
   const rewards = createRewardModals(revealLayer, fxLayer, ui, { coins: () => coinIco, gems: () => gemIco });
   const drawers = createDrawers(drawerLayer, fxLayer, ui, rewards);
@@ -261,6 +266,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     news: (title, text) => icoToast('dig', lanternIcon(), title, text),
   });
   stageLayer.append(digEntry.node);
+  setWornSkin(engine.state().vault.worn);
+  const vaultScreen = createVaultScreen(vaultLayer, ui);
+  const vaultEntry = createVaultEntry(ui, { fx: fxLayer, screen: vaultLayer }, { open: () => vaultScreen.show() });
+  stageLayer.append(vaultEntry.node);
 
   let newCrystals = false;
   let dailyPending = false;
@@ -287,7 +296,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (celebrations.active) celebrations.dismiss();
     else if (rewards.active) {
       if (!rewards.holding) rewards.close();
-    } else if (digScreen.open) digScreen.hide();
+    } else if (vaultScreen.open) vaultScreen.escape();
+    else if (vaultEntry.introOpen) vaultEntry.closeIntro();
+    else if (digScreen.open) digScreen.hide();
     else if (drawers.kind) drawers.close();
   });
 
@@ -320,7 +331,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   /** Announcements wait while something else has the player's attention. */
   const covered = (): boolean =>
-    !!drawers.kind || digScreen.open || rewards.active || celebrations.active || titleUp() ||
+    !!drawers.kind || digScreen.open || vaultScreen.open || vaultEntry.introOpen || rewards.active || celebrations.active || titleUp() ||
     engine.state().tutorial < TUTORIAL_DONE;
 
   /** News that waited behind a pop-up may no longer be true: the chest was opened, the goal claimed. */
@@ -534,7 +545,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     breather = rewards.active ? BETWEEN_SCREENS : Math.max(0, breather - dt);
     const hold = title || breather > 0;
     const calm =
-      !hold && !drawers.kind && !digScreen.open && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
+      !hold && !drawers.kind && !digScreen.open && !vaultScreen.open && !vaultEntry.introOpen && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
       !view.recutOffer && !view.recut && !view.feverActive;
     calmFor = calm ? calmFor + dt : 0;
     if (celebrations.active || rewards.active) sinceScreen = 0;
@@ -578,6 +589,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     syncDots();
     digEntry.update();
     digScreen.update(dt);
+    // the keys fly once nothing stands in front of the button; the unlock card waits for a quiet bench
+    const clear = !covered();
+    vaultEntry.update(clear, clear && calmFor >= CALM_SECONDS && !celebrations.active && !dailyPending);
     if (dugUp.length && !digScreen.busy) celebrations.push({ kind: 'hammer', id: dugUp.shift()! }, true);
     popups(dt, view);
     drawers.update();
@@ -713,8 +727,16 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       case 'fever-start':
         dock.pulseFever();
         break;
+      case 'vault-keys':
+        vaultEntry.paid(e.amount);
+        vaultScreen.refresh();
+        break;
+      case 'vault-wear':
+        setWornSkin(e.id);
+        break;
       case 'prestige':
         digScreen.hide();
+        vaultScreen.hide();
         drawers.close();
         celebrations.clear();
         seenLook = 1;
@@ -723,6 +745,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'reset':
         digScreen.hide();
+        vaultScreen.hide();
+        vaultEntry.reset();
+        setWornSkin(null);
         dugUp.length = 0;
         drawers.close();
         rewards.close();

@@ -22,9 +22,10 @@ import {
   celebrate, flourish, headlineSpot, onBreak, onImpact, onPayout, pokeFx, type Scene,
 } from './fxCelebrations';
 import { clamp, lerp, rand, TAU } from './fxMath';
-import { drawHero, drawRevealDim, drawRevealFront, drawRevealRays, rankOf, splitHold, warpSplit, type Reveal } from './fxReveal';
+import { drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, rankOf, splitHold, warpSplit, type Reveal } from './fxReveal';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
-import { drawHammer, hammerDesign } from './hammerRenderer';
+import { drawSkinImpact, drawStageHammer, skinOwnsTrail } from '../vault/skinArt';
+import { hammerDesign } from './hammerRenderer';
 import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
   type Grip, type Posed, type SwingKeys,
@@ -43,8 +44,8 @@ const FLAME_EVERY = 0.085;
 const DEFER_MAX = 12;
 /** With no tap for this long the buddies are working alone, and spawns stay quiet. */
 const AWAY_AFTER = 6;
-/** Extra room the resting hammer head leaves under the lamp, so the bulb stays in view. */
-const LAMP_CLEARANCE = 30;
+/** How long after a blow the worn skin's burst is still asked to draw. */
+const SKIN_IMPACT = 1.5;
 /** How far painting reaches under the header and dock, past their trim and rounded corners. */
 const HIDDEN_BLEED = 24;
 
@@ -65,7 +66,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     coinTarget: { x: 60, y: 24 }, gemTarget: { x: 180, y: 24 },
   };
   let stage: Stage = computeStage(layout);
-  let spot = headlineSpot(stage, layout.width);
+  let spot = headlineSpot(stage);
   let pickup: (kind: 'coin' | 'gem') => void = () => {};
   vfx.onArrive = (kind) => pickup(kind);
 
@@ -84,6 +85,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let freeze = 0;
   /** The next frame covers the whole canvas; the rest only the part the HUD leaves in view. */
   let repaintAll = true;
+  const shell = canvas.parentElement;
+  let newsShown = false;
   canvas.addEventListener?.('contextrestored', () => {
     repaintAll = true;
   });
@@ -156,7 +159,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   const setStage = (l: Layout): void => {
     layout = l;
     stage = computeStage(l);
-    spot = headlineSpot(stage, l.width);
+    spot = headlineSpot(stage);
     keys = null;
     lastGrip = null;
   };
@@ -166,8 +169,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     const visual = visualOf(view);
     if (!keys || visual !== keysVisual) {
       keysVisual = visual;
-      const lamp = { ...stage.lamp, y: stage.lamp.y + LAMP_CLEARANCE };
-      keys = swingKeys({ ...stage, lamp }, hammerDesign(visual).face / 100, layout.width);
+      keys = swingKeys(stage, hammerDesign(visual).face / 100, layout.width);
     }
     return keys;
   };
@@ -495,9 +497,6 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       deniedAge += step;
       vfx.headline.calm = vfx.calm = reduced;
       vfx.hushed = paused;
-      // short phones have no room above the rock: the grade leaves once the find is up
-      const since = view.split && reveal && !reveal.miss ? view.split.t - reveal.hold : 0;
-      if (stage.h < 330 && !view.feverActive && since > 0.25 && since < 0.35) vfx.headline.hurry(2);
       vfx.holdBanner = !!view.split && view.split.t < Math.min(1.1, view.split.duration * 0.75);
       vfx.update(step, dt);
       if (breaking && (!view.split || view.split.t >= (reveal?.hold ?? 0))) {
@@ -651,20 +650,22 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const visual = keysVisual!;
       const style = visual === 'cosmic' ? 'comet' : view.streak >= 5 ? 'gold' : 'white';
       const smearTime = style === 'comet' ? COMET_TIME : SMEAR_TIME;
-      if (view.swing && !view.swing.isAuto) {
+      // a skin with a trail of its own replaces the smear and the after-images
+      const ownTrail = skinOwnsTrail();
+      if (!ownTrail && view.swing && !view.swing.isAuto) {
         const t = view.swing.t;
         const sk = clamp((t - ANTICIPATION) / (1 - ANTICIPATION), 0, 1) ** 3;
         ctx.save();
         drawSmear(ctx, k, Math.max(0, sk - 0.72), sk, clamp(sk * 3, 0, 1), style, clock);
         ctx.restore();
-      } else if (impactAge < smearTime) {
+      } else if (!ownTrail && impactAge < smearTime) {
         const p = impactAge / smearTime;
         ctx.save();
         drawSmear(ctx, k, (style === 'comet' ? 0 : 0.12) + p * 0.8, 1, 1 - p * p, style, clock);
         ctx.restore();
       }
       // after-images of the metal along the arc, while it is moving fast
-      if (!reduced && !view.recut) {
+      if (!ownTrail && !reduced && !view.recut) {
         let lead = -1;
         let fade = 0;
         if (view.swing && !view.swing.isAuto && view.swing.t > ANTICIPATION + 0.12) {
@@ -678,12 +679,18 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           const t = lead - j * 0.075;
           if (t <= ANTICIPATION) continue;
           const ghost = swingPose(k, swingFrom ?? k.rest, t);
-          drawHammer(ctx, visual, {
+          drawStageHammer(ctx, visual, {
             ...ghost, length: poseLength(k, ghost), electric: 0, ghost: true, alpha: (0.46 - j * 0.11) * fade,
           }, clock);
         }
       }
-      drawHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
+      drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
+      // the worn skin's own burst where the head landed
+      if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
+        ctx.save();
+        drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r);
+        ctx.restore();
+      }
       // the right-hand helper stands in front of the resting handle
       drawBuddyAt(view, 1);
       // nothing stands in front of the find
@@ -697,7 +704,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.setTransform(d, 0, 0, d, 0, 0);
       drawMoodEdges(ctx, stage, layout, heat, feverMix, clock, reduced);
       if (view.recut) drawRecutDial(ctx, stage.dial, view, d, stage.y + stage.h, stage.y);
-      else if (!view.recutOffer) drawTimingBar(ctx, stage.bar, view, d);
+      else if (!view.recutOffer) {
+        drawTimingBar(ctx, stage.bar, view, d);
+        // the find's name takes the resting meter's place, so it never hides the rock
+        if (reveal && view.split) drawRevealPlate(ctx, stage, reveal, view.split.t, reduced);
+      }
 
       worldTransform(ox, oy, mag);
       pushIn();
@@ -705,11 +716,17 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.setTransform(d, 0, 0, d, 0, 0);
       vfx.drawFlash(ctx, layout.width, layout.height);
       vfx.drawCoins(ctx);
-      // one thing at a time in the space above the rock: the grade, then the news
+      // one thing at a time in the news band: the grade, then the news
       if (!view.recut && !vfx.showcasing && !vfx.hushed && !vfx.headline.busy) {
-        vfx.banner.draw(ctx, spot.x, spot.y + 8, spot.maxWidth, d, reduced);
+        vfx.banner.draw(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, d, reduced);
       }
-      vfx.drawText(ctx, spot.x, spot.y, spot.maxWidth, layout.width, d);
+      vfx.drawText(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, layout.width, d);
+      // the place plate steps out of the band while something is being said there
+      const news = vfx.newsUp && !view.recut;
+      if (news !== newsShown) {
+        newsShown = news;
+        shell?.toggleAttribute('data-news', news);
+      }
       ctx.restore();
     },
 

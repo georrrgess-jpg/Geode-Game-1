@@ -18,9 +18,16 @@ export function createNudge(root: HTMLElement): Nudge {
   const word = document.createElement('b');
   el.append(ring, word);
   let shown = '';
+  const hide = (): void => {
+    el.remove();
+    root.removeAttribute('data-nudge-under');
+  };
 
   return {
     show(target, label, under = false, clear = null) {
+      // a word hung from the goal bar takes the news band: a rock's name plate comes first
+      if (under && root.hasAttribute('data-trait-up')) return hide();
+      root.toggleAttribute('data-nudge-under', under);
       const W = root.clientWidth;
       const H = root.clientHeight;
       const key = `${label}|${Math.round(target.x)},${Math.round(target.y)},${Math.round(target.w)}|${W}x${H}`;
@@ -49,8 +56,6 @@ export function createNudge(root: HTMLElement): Nudge {
       word.style.left = `${x}px`;
       word.style.top = `${Math.min(H - 34, y)}px`;
     },
-    hide() {
-      el.remove();
-    },
+    hide,
   };
 }

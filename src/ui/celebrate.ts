@@ -202,7 +202,7 @@ function shaftWheel(which: 'near' | 'far', hue: string, prism: boolean, hollow: 
   return canvas;
 }
 
-/** Night sky, slow shafts of light, a gilded dais under the art, rings and drifting motes. */
+/** A deep teal night, slow shafts of light, a gilded dais under the art, rings and drifting motes. */
 export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number, s: Scene): void {
   const calm = reducedMotion();
   const t = calm ? 0 : s.time;
@@ -211,10 +211,10 @@ export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number
   const floor = s.y + s.r * 0.98;
 
   const sky = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, reach);
-  sky.addColorStop(0, tint(s.hue, '#2a1466', 0.35));
-  sky.addColorStop(0.3, tint(s.hue, '#22104f', 0.78));
-  sky.addColorStop(0.65, '#120732');
-  sky.addColorStop(1, '#05021a');
+  sky.addColorStop(0, tint(s.hue, '#135a58', 0.35));
+  sky.addColorStop(0.3, tint(s.hue, '#0c3c3e', 0.78));
+  sky.addColorStop(0.65, '#07232a');
+  sky.addColorStop(1, '#140a04');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
 
@@ -272,12 +272,12 @@ export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number
   side.addColorStop(0.5, '#fff6c8');
   side.addColorStop(0.7, '#d99220');
   side.addColorStop(1, '#4a2a06');
-  disc(ry * 0.5, 1, side, '#1b0f30');
-  disc(ry * 0.16, 1, side, '#1b0f30');
+  disc(ry * 0.5, 1, side, '#2e160b');
+  disc(ry * 0.16, 1, side, '#2e160b');
   const top = ctx.createRadialGradient(s.x, floor, 0, s.x, floor, Math.max(1, rx));
   top.addColorStop(0, tint(s.hue, '#ffffff', 0.45));
-  top.addColorStop(0.45, tint(s.hue, '#3a2378', 0.55));
-  top.addColorStop(1, '#1a0c44');
+  top.addColorStop(0.45, tint(s.hue, '#9c5a2a', 0.55));
+  top.addColorStop(1, '#3a1d0c');
   disc(0, 0.95, top, '#fff0b0');
   disc(0, 0.68, 'rgba(0,0,0,0)', tint(s.hue, '#ffffff', 0.5, 0.9));
   ctx.restore();
@@ -324,10 +324,10 @@ export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.restore();
 
   const shade = ctx.createLinearGradient(0, 0, 0, h);
-  shade.addColorStop(0, 'rgba(4,1,20,0.55)');
-  shade.addColorStop(0.18, 'rgba(4,1,20,0)');
-  shade.addColorStop(0.72, 'rgba(4,1,20,0)');
-  shade.addColorStop(1, 'rgba(4,1,20,0.7)');
+  shade.addColorStop(0, 'rgba(10,6,2,0.55)');
+  shade.addColorStop(0.18, 'rgba(10,6,2,0)');
+  shade.addColorStop(0.72, 'rgba(10,6,2,0)');
+  shade.addColorStop(1, 'rgba(10,6,2,0.7)');
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, w, h);
 }
@@ -859,7 +859,7 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         name: `${formatNum(r.stars)} ${r.stars === 1 ? 'Star' : 'Stars'}`,
         line: 'Past the last level, your craft still grows. Every star pays for ever.',
         chips: [`${masteryStarIcon()}<span>+${percent(r.stars * MASTERY_STAR_BONUS)}% coins</span>`],
-        color: '#C79BFF',
+        color: '#FFD27A',
         burstAt: 0.7,
         grand: true,
         art: (ctx, time, w, h, age) => {
@@ -867,7 +867,7 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
           const cy = h / 2;
           const size = Math.min(w, h) * 0.72;
           const k = easeOutBack(clamp01(age / 0.7));
-          glow(ctx, cx, cy, size * 0.75, '#C79BFF', 0.85);
+          glow(ctx, cx, cy, size * 0.75, '#FFD27A', 0.85);
           ctx.save();
           ctx.translate(cx, cy + Math.sin(time * 2) * 4);
           ctx.rotate((1 - k) * 4 + Math.sin(time * 1.2) * 0.07);
@@ -1041,8 +1041,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     extras.forEach((b) => (b.disabled = true));
     actionsRow.append(...extras, cont);
     node.addEventListener('click', (ev) => {
-      // A tap on the backdrop dismisses, a little later than the button does.
-      if (current && ev.target === node && performance.now() > current.readyAt + 300) close();
+      // One tap anywhere that is not a button sends it away.
+      if (current && !(ev.target as Element).closest('button') && performance.now() > current.readyAt) close();
     });
 
     host.appendChild(node);
@@ -1187,6 +1187,10 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
   const api: Celebrations = {
     push(reveal, urgent = false) {
+      // The whole screen is for the rare moments only. An ordinary level-up is told by the badge
+      // and a note on the goal bar, and an Epic find by its showcase on the stage.
+      if (reveal.kind === 'level' && !ALL_RANKS.some((x) => x.level === reveal.level)) return;
+      if (reveal.kind === 'crystal' && getCrystal(reveal.id).rarity !== 'MYTHIC') return;
       // Only the newest level-up (or Mastery Star) is worth showing.
       if (reveal.kind === 'level' || reveal.kind === 'mastery-star') {
         const old = queue.findIndex((q) => q.reveal.kind === reveal.kind);

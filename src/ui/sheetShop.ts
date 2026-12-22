@@ -192,7 +192,7 @@ function thumbnail(
     drawHammerPreview(c, visual, w / 2, h / 2, Math.min(w, h) * scale, 0.7);
     if (dim) {
       c.globalCompositeOperation = 'source-atop';
-      c.fillStyle = `rgba(20, 8, 52, ${dim})`;
+      c.fillStyle = `rgba(4, 30, 34, ${dim})`;
       c.fillRect(0, 0, w, h);
     }
   });

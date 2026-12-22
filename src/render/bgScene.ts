@@ -18,7 +18,7 @@ function lifted(ctx: Ctx, s: number, draw: () => void): void {
   const m = ctx.getTransform();
   const k = Math.hypot(m.a, m.b);
   ctx.save();
-  ctx.shadowColor = 'rgba(10,2,18,0.55)';
+  ctx.shadowColor = 'rgba(22,9,2,0.55)';
   ctx.shadowBlur = 12 * s * k;
   ctx.shadowOffsetX = 5 * s * k;
   ctx.shadowOffsetY = 7 * s * k;

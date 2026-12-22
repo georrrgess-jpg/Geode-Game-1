@@ -1,19 +1,21 @@
 /**
- * The soundtrack player. Four composed pieces (music/compose.py, rendered by music/render.py)
- * are decoded on demand and looped through Web Audio: the title theme, two workshop themes that
- * take turns, and the Gold Fever piece. Changes crossfade, and each theme remembers its place
- * through fever, pauses and the music switch. The eight places (`setPlace`, see score.ts) each
- * order the workshop themes and quiet interludes their own way, colour the room and add a
- * sparse synthesised layer on the recording's chords. If decoding ever fails, the synthesised band in
- * score.ts takes over: `schedule` then returns its notes for the caller to play.
+ * The soundtrack player. Six composed pieces (music/compose.py, rendered by music/render.py) are
+ * fetched from audio/music/ on demand and looped through Web Audio: the title theme, two workshop
+ * themes and a quiet interlude that take turns, the Deep Dig and the Gold Fever piece. Changes
+ * crossfade (the old piece keeps playing until the new one is in), and each theme remembers its
+ * place through fever, pauses and the music switch. The eight places (`setPlace`, see score.ts)
+ * each order the workshop pieces their own way, colour the room and add a sparse synthesised layer
+ * on the recording's chords. A piece that cannot be loaded is stood in for by the synthesised band
+ * in score.ts: `schedule` then returns its notes for the caller to play.
  *
  * The caller owns volume, ducking and mute (the node passed to `attach` and what follows it),
  * calls `schedule` on a short timer while music is wanted and `reset` when it is not.
  */
 import { LOOP_START, TRACKS, type TrackId } from '../assets/music/tracks';
+import { decodeAudio, fetchAudio } from './files';
 import { INSTRUMENTS, renderInstrument, zoneFor, type InstrumentName } from './instruments';
 import {
-  layerNotes, PLACES, REST, SynthArranger, type Motif, type Note, type Place, type Scene,
+  layerNotes, PLACES, SynthArranger, type Motif, type Note, type Place, type Scene,
 } from './score';
 import { RENDER_RATE } from './synth';
 
@@ -21,21 +23,21 @@ export type { Note, Scene };
 
 /** Decoding at the files' own rate keeps the buffers a third smaller. */
 const DECODE_RATE = 32000;
-type PieceId = TrackId | 'rest';
-const REST_BARS = REST.chart.split('|').length;
-/** Length of an interlude in seconds. */
-const REST_LOOP = (REST_BARS * REST.meter * 60) / REST.bpm;
+/** A piece that failed to load is asked for again after this long. */
+const RETRY = 30;
+const PIECES: Record<TrackId, { file: string; loop: number; meter?: number; chart?: string }> = TRACKS;
 /** Level of each place's synthesised layer against the recordings, evened out by ear-weight. */
 const LAYER: Record<Motif, number> = {
   drops: 1.1, drone: 0.7, strum: 2.2, glass: 1.6, frost: 0.65, embers: 1.2, court: 1.55, stars: 0.65,
 };
 /** Crossfade lengths in seconds. */
-const FADE = { resume: 1.2, scene: 1.8, rotate: 4.5, toFever: 0.8, fromFever: 2, stop: 0.25 };
+const FADE = { resume: 1.2, scene: 2.2, rotate: 5, toFever: 0.8, fromFever: 2.2, stop: 0.25 };
+/** Level at the middle of a fade: two pieces crossing keep the loudness even. */
+const HALF = 0.71;
 
 interface Deck {
-  id: PieceId;
-  /** Null during an interlude, which is all synthesised. */
-  src: AudioBufferSourceNode | null;
+  id: TrackId;
+  src: AudioBufferSourceNode;
   gain: GainNode;
   startAt: number;
   /** Position in the loop at `startAt`. */
@@ -105,30 +107,16 @@ function buildRoom(ctx: BaseAudioContext, out: AudioNode): Room {
   return { input, low, high, hall, echo, delay };
 }
 
-function bytes(url: string): Promise<ArrayBuffer> {
-  // The build inlines the files; fetch() of a data URI may be blocked, atob never is.
-  if (!url.startsWith('data:')) return fetch(url).then((r) => r.arrayBuffer());
-  return new Promise((resolve) => {
-    const text = atob(url.slice(url.indexOf(',') + 1));
-    const out = new Uint8Array(text.length);
-    for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
-    resolve(out.buffer);
-  });
-}
-
 async function decode(ctx: BaseAudioContext, id: TrackId): Promise<AudioBuffer> {
-  const data = await bytes(TRACKS[id].url);
+  const data = await fetchAudio(PIECES[id].file);
   let decoder: BaseAudioContext = ctx;
   try {
     decoder = new OfflineAudioContext(2, 1, DECODE_RATE);
   } catch {
     // Some browsers refuse the low rate: the live context decodes instead, at its own.
   }
-  const buffer = await new Promise<AudioBuffer>((resolve, reject) => {
-    // Older Safari only knows the callback form.
-    decoder.decodeAudioData(data, resolve, reject)?.catch(reject);
-  });
-  if (buffer.duration < LOOP_START + TRACKS[id].loop) throw new Error(`short track ${id}`);
+  const buffer = await decodeAudio(decoder, data);
+  if (buffer.duration < LOOP_START + PIECES[id].loop) throw new Error(`short track ${id}`);
   return buffer;
 }
 
@@ -140,8 +128,11 @@ export class Arranger {
   private deck: Deck | null = null;
   /** Decoded tracks; null while one is being decoded. */
   private readonly buffers = new Map<TrackId, AudioBuffer | null>();
-  private readonly positions = new Map<PieceId, number>();
-  private failed = false;
+  private readonly positions = new Map<TrackId, number>();
+  /** Pieces that would not load, and when they last failed (context time). */
+  private readonly broken = new Map<TrackId, number>();
+  /** The first piece, fetched and decoded before there is a context to play it. */
+  private early: { id: TrackId; buffer: Promise<AudioBuffer> } | null = null;
   private room: Room | null = null;
   private place = 0;
   /** Which entry of the place's order is playing. */
@@ -164,6 +155,7 @@ export class Arranger {
     this.out = out;
     this.deck = null;
     this.buffers.clear();
+    this.broken.clear();
     this.samples.clear();
     try {
       this.room = buildRoom(ctx, out);
@@ -172,6 +164,23 @@ export class Arranger {
       this.room = null; // plays dry
     }
     this.load(this.wanted());
+  }
+
+  /**
+   * Get the first piece ready before the first gesture, so it starts with the tap that unlocks
+   * audio. Decoding on an offline context needs no gesture and makes no sound.
+   */
+  preload(): void {
+    if (this.ctx || typeof OfflineAudioContext !== 'function') return;
+    const id = this.wanted();
+    if (this.early?.id === id) return;
+    try {
+      this.early = { id, buffer: decode(new OfflineAudioContext(2, 1, DECODE_RATE), id) };
+      // Reported (and stood in for) when the player asks for it.
+      this.early.buffer.catch(() => {});
+    } catch {
+      this.early = null;
+    }
   }
 
   /** The place (tier 1..8) the player is working in: order, room and layer follow it. */
@@ -195,12 +204,14 @@ export class Arranger {
 
   setScene(scene: Scene): void {
     if (scene === this.scene) return;
-    if (this.ctx) this.stop(this.ctx.currentTime, FADE.scene + 0.4);
     this.scene = scene;
-    this.fever = false;
+    // A fever pauses with the workshop and is still on afterwards; a new session starts without.
+    if (scene === 'title') this.fever = false;
     this.fadeIn = FADE.scene;
     this.synth.setScene(scene);
     if (scene === 'title') this.positions.delete('title');
+    if (scene === 'dig') this.positions.delete('dig');
+    // The piece playing now carries on until the new one has arrived (see `schedule`).
     if (this.ctx) this.load(this.wanted());
   }
 
@@ -214,33 +225,39 @@ export class Arranger {
     this.fever = on;
     this.positions.delete('fever');
     this.fadeIn = on ? FADE.toFever : FADE.fromFever;
-    if (!this.ctx || this.failed) return at;
+    if (!this.ctx) return at;
     // Only a playing soundtrack changes over now; a silent one waits for `schedule`.
     const id = this.wanted();
-    if (this.deck && (id === 'rest' || this.buffers.get(id))) {
+    if (this.deck && this.deck.id !== id && this.buffers.get(id)) {
       this.stop(from, on ? FADE.toFever : FADE.fromFever);
       this.start(id, from);
     }
-    return from;
+    return this.broken.has(id) ? at : from;
   }
 
   get sectionId(): string {
-    if (this.fever) return 'fever';
+    if (this.fever && this.scene === 'game') return 'fever';
     return this.deck?.id ?? this.synth.sectionId;
   }
 
   /** Keep the right piece playing. Returns notes only when the synthesised band is standing in. */
   schedule(now: number, until: number): Note[] {
-    if (!this.ctx || this.failed) return this.synth.schedule(now, until);
+    if (!this.ctx) return this.synth.schedule(now, until);
     const id = this.wanted();
-    if (id !== 'rest' && !this.buffers.get(id)) {
+    if (!this.buffers.get(id)) {
       this.load(id);
+      if (this.broken.has(id)) {
+        if (this.deck) this.stop(now, FADE.stop);
+        return this.synth.schedule(now, until);
+      }
     } else if (this.deck?.id !== id) {
       this.stop(now, this.fadeIn);
       this.start(id, now + 0.03);
     } else if (this.scene === 'game' && !this.fever) {
       this.load('fever'); // ready before it is needed
       this.takeTurns(now);
+    } else if (this.scene === 'title') {
+      this.load(this.setting.order[this.step]![0]); // so the workshop follows the title at once
     }
     this.writeLayer(now, until);
     return [];
@@ -250,9 +267,10 @@ export class Arranger {
     return PLACES[this.place]!;
   }
 
-  private wanted(): PieceId {
-    if (this.fever) return 'fever';
-    return this.scene === 'title' ? 'title' : this.setting.order[this.step]![0];
+  private wanted(): TrackId {
+    if (this.scene === 'title') return 'title';
+    if (this.scene === 'dig') return 'dig';
+    return this.fever ? 'fever' : this.setting.order[this.step]![0];
   }
 
   /** Move on along the place's order once the current turn has had its time. */
@@ -260,18 +278,17 @@ export class Arranger {
     const deck = this.deck!;
     const { order } = this.setting;
     const [id, times] = order[this.step]!;
-    const length = times * (id === 'rest' ? REST_LOOP : TRACKS[id].loop);
+    const length = times * PIECES[id].loop;
     const played = this.heard + now - deck.since;
     const after = (this.step + 1) % order.length;
     const next = order[after]![0];
-    const soon = next === 'rest' ? order[(after + 1) % order.length]![0] : next;
-    if (played > length - 20 && soon !== 'rest') this.load(soon);
-    if (played < length - FADE.rotate / 2 || (next !== 'rest' && !this.buffers.get(next))) return;
+    if (played > length - 20) this.load(next);
+    if (played < length - FADE.rotate / 2 || !this.buffers.get(next)) return;
     this.stop(now, FADE.rotate);
     this.step = after;
     this.turn++;
     this.heard = 0;
-    if (next !== 'rest') this.positions.delete(next); // each turn starts from the top
+    this.positions.delete(next); // each turn starts from the top
     this.fadeIn = FADE.rotate;
     this.start(next, now);
   }
@@ -310,10 +327,10 @@ export class Arranger {
     const deck = this.deck;
     if (!deck || (deck.id !== 'rest' && deck.id !== 'bench' && deck.id !== 'grotto')) return;
     const rest = deck.id === 'rest';
-    const track = deck.id === 'rest' ? null : TRACKS[deck.id];
-    const chart = (track ? track.chart : REST.chart).split('|');
-    const meter = track ? track.meter : REST.meter;
-    const loop = track ? track.loop : REST_LOOP;
+    const track = PIECES[deck.id];
+    const chart = track.chart!.split('|');
+    const meter = track.meter!;
+    const loop = track.loop;
     const beatLength = loop / (chart.length * meter);
     const position = (t: number): number => deck.offset + t - deck.startAt;
     // After a stalled timer, skip what was missed instead of playing it in a burst.
@@ -364,53 +381,57 @@ export class Arranger {
     src.stop(at + Math.max(attack, length) + release * 2);
   }
 
-  private load(id: PieceId): void {
+  private load(id: TrackId): void {
     const ctx = this.ctx;
-    if (id === 'rest' || !ctx || this.failed || this.buffers.has(id)) return;
+    if (!ctx || this.buffers.has(id)) return;
+    const failedAt = this.broken.get(id);
+    if (failedAt !== undefined && ctx.currentTime - failedAt < RETRY) return;
     this.buffers.set(id, null);
-    decode(ctx, id).then(
+    const ready = this.early?.id === id ? this.early.buffer : decode(ctx, id);
+    if (this.early?.id === id) this.early = null;
+    ready.then(
       (buffer) => {
-        if (this.ctx === ctx && this.buffers.has(id)) this.buffers.set(id, buffer);
+        if (this.ctx !== ctx || !this.buffers.has(id)) return;
+        this.broken.delete(id);
+        this.buffers.set(id, buffer);
       },
       () => {
-        this.stop(ctx.currentTime, FADE.stop);
-        this.failed = true;
-        this.buffers.clear();
+        if (this.ctx !== ctx) return;
+        this.buffers.delete(id);
+        this.broken.set(id, ctx.currentTime);
       },
     );
   }
 
-  private start(id: PieceId, at: number): void {
+  private start(id: TrackId, at: number): void {
     const ctx = this.ctx!;
-    const loop = id === 'rest' ? REST_LOOP : TRACKS[id].loop;
+    const loop = PIECES[id].loop;
     const offset = (this.positions.get(id) ?? 0) % loop;
     try {
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(HALF, at + this.fadeIn / 2);
       gain.gain.linearRampToValueAtTime(1, at + this.fadeIn);
-      // Title and fever play as mastered; the workshop goes through the place's room.
-      const dry = id === 'title' || id === 'fever' || !this.room;
-      gain.connect(dry ? this.out! : this.room!.input);
-      let src: AudioBufferSourceNode | null = null;
-      if (id !== 'rest') {
-        src = ctx.createBufferSource();
-        src.buffer = this.buffers.get(id)!;
-        src.loop = true;
-        src.loopStart = LOOP_START;
-        src.loopEnd = LOOP_START + loop;
-        src.connect(gain);
-        const source = src;
-        source.onended = () => {
-          source.disconnect();
-          gain.disconnect();
-        };
-        source.start(at, LOOP_START + offset);
-      }
+      // The workshop pieces go through the place's room; the others play as mastered.
+      const own = id === 'title' || id === 'fever' || id === 'dig' || !this.room;
+      gain.connect(own ? this.out! : this.room!.input);
+      const src = ctx.createBufferSource();
+      src.buffer = this.buffers.get(id)!;
+      src.loop = true;
+      src.loopStart = LOOP_START;
+      src.loopEnd = LOOP_START + loop;
+      src.connect(gain);
+      src.onended = () => {
+        src.disconnect();
+        gain.disconnect();
+      };
+      src.start(at, LOOP_START + offset);
       this.deck = { id, src, gain, startAt: at, offset, since: at, beat: 0 };
       this.fadeIn = FADE.resume;
       this.trim();
     } catch {
-      this.failed = true;
+      this.buffers.delete(id);
+      this.broken.set(id, ctx.currentTime);
     }
   }
 
@@ -420,8 +441,7 @@ export class Arranger {
     if (!deck) return;
     this.deck = null;
     const ran = Math.max(0, at - deck.startAt);
-    const loop = deck.id === 'rest' ? REST_LOOP : TRACKS[deck.id].loop;
-    this.positions.set(deck.id, (deck.offset + ran) % loop);
+    this.positions.set(deck.id, (deck.offset + ran) % PIECES[deck.id].loop);
     if (deck.id === this.setting.order[this.step]![0]) this.heard += Math.max(0, at - deck.since);
     try {
       const g = deck.gain.gain;
@@ -429,8 +449,9 @@ export class Arranger {
       // Anchor the fade here: without an event at `at`, the ramp would start from the last one.
       g.cancelScheduledValues(at);
       g.setValueAtTime(value, at);
+      g.linearRampToValueAtTime(value * HALF, at + fade / 2);
       g.linearRampToValueAtTime(0, at + fade);
-      deck.src?.stop(at + fade + 0.05);
+      deck.src.stop(at + fade + 0.05);
     } catch {
       // A source that already ended needs nothing.
     }
@@ -438,18 +459,13 @@ export class Arranger {
 
   /** Decoded audio is large: keep only what is playing or may be needed next. */
   private trim(): void {
-    const keep = new Set<PieceId>([this.wanted()]);
+    const keep = new Set<TrackId>([this.wanted()]);
+    const { order } = this.setting;
+    if (this.scene !== 'dig') keep.add(order[this.step]![0]);
     if (this.scene === 'game') {
       keep.add('fever');
       // The recording this turn leads to is kept too.
-      const { order } = this.setting;
-      for (let i = this.step; i < this.step + order.length; i++) {
-        const id = order[i % order.length]![0];
-        if (id !== 'rest') {
-          keep.add(id);
-          break;
-        }
-      }
+      keep.add(order[(this.step + 1) % order.length]![0]);
     }
     for (const [id, buffer] of this.buffers) if (buffer && !keep.has(id)) this.buffers.delete(id);
   }

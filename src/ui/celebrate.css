@@ -5,7 +5,7 @@
   overflow: hidden;
   overflow: clip;
   pointer-events: auto;
-  background: #0d0528;
+  background: #052829;
   animation: fade 0.22s both;
   outline: none;
 }
@@ -58,7 +58,7 @@
   border-width: 0 32px;
   border-color: transparent;
   border-image: var(--kit-img-plaque) 0 58 fill stretch;
-  filter: drop-shadow(0 6px 8px rgba(3, 0, 16, 0.65)) drop-shadow(0 0 16px color-mix(in srgb, var(--theme) 80%, transparent));
+  filter: drop-shadow(0 6px 8px rgba(2, 14, 15, 0.65)) drop-shadow(0 0 16px color-mix(in srgb, var(--theme) 80%, transparent));
 }
 .reveal-ribbon > i { position: absolute; top: -17px; left: 50%; width: 30px; height: 30px; margin-left: -15px; background: var(--kit-img-gem) center / contain no-repeat; filter: drop-shadow(0 0 8px var(--theme)); }
 .reveal-ribbon > span { -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
@@ -80,8 +80,8 @@
   max-width: 380px;
   padding: 17px 17px 18px;
   border-radius: 18px;
-  background: var(--kit-lattice), linear-gradient(180deg, color-mix(in srgb, var(--theme) 30%, rgba(44, 22, 108, 0.94)), rgba(18, 8, 52, 0.95) 62%);
-  box-shadow: 0 12px 26px rgba(3, 0, 16, 0.6), 0 0 34px 2px color-mix(in srgb, var(--theme) 45%, transparent);
+  background: var(--kit-lattice), linear-gradient(180deg, color-mix(in srgb, var(--theme) 30%, rgba(22, 107, 110, 0.94)), rgba(8, 52, 53, 0.95) 62%);
+  box-shadow: 0 12px 26px rgba(2, 14, 15, 0.6), 0 0 34px 2px color-mix(in srgb, var(--theme) 45%, transparent);
   color: var(--cream);
   text-align: center;
   animation: reveal-card 0.5s var(--spring) calc(var(--burst) * 0.6) both;
@@ -97,7 +97,7 @@
   animation: name-in 0.5s var(--spring) var(--burst) both;
 }
 @keyframes name-in { from { opacity: 0; transform: scale(0.3); } }
-.reveal-line { max-width: 320px; font-size: 12.5px; line-height: 1.38; color: #e7dcff; text-wrap: balance; text-shadow: 0 1.5px 0 var(--ink); }
+.reveal-line { max-width: 320px; font-size: 12.5px; line-height: 1.38; color: #fff3dc; text-wrap: balance; text-shadow: 0 1.5px 0 var(--ink); }
 
 .reveal-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .reveal-chips .chip {
@@ -124,9 +124,9 @@
 .reveal-shelf { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 2px; }
 .reveal-shelf small { font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.07em; color: #ffdf94; }
 #hud .reveal-shelf ol { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-.reveal-shelf li { --rar: #ccc; position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 11px; background: #0d0426; box-shadow: inset 0 0 0 1.5px rgba(203, 188, 246, 0.25), inset 0 4px 8px rgba(0, 0, 0, 0.6); }
-.reveal-shelf li img { width: 92%; height: 92%; object-fit: contain; filter: brightness(0) invert(0.35) sepia(1) hue-rotate(210deg) saturate(1.5); opacity: 0.45; }
-.reveal-shelf li.is-got { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rar) 55%, #1d0d4c), #12063a 80%); box-shadow: inset 0 0 0 1.5px var(--rar); }
+.reveal-shelf li { --rar: #ccc; position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 11px; background: #042527; box-shadow: inset 0 0 0 1.5px rgba(246, 227, 188, 0.25), inset 0 4px 8px rgba(0, 0, 0, 0.6); }
+.reveal-shelf li img { width: 92%; height: 92%; object-fit: contain; filter: brightness(0) invert(0.35) sepia(1) saturate(1.5); opacity: 0.45; }
+.reveal-shelf li.is-got { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rar) 55%, #0d4b4e), #07393b 80%); box-shadow: inset 0 0 0 1.5px var(--rar); }
 .reveal-shelf li.is-got img { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5)); opacity: 1; }
 .reveal-shelf li.is-new { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--rar), 0 0 14px 5px color-mix(in srgb, var(--rar) 75%, transparent); animation: reveal-seat 0.9s ease-in-out infinite alternate; }
 @keyframes reveal-seat { to { transform: translateY(-4px) scale(1.08); } }
@@ -147,9 +147,9 @@
 
 /* ---------- discovery fanfare: the extra shine a great find gets ---------- */
 .reveal[data-rarity] .reveal-ribbon { min-height: 64px; font-size: clamp(24px, 8.6cqw, 38px); color: #fff; }
-.reveal[data-rarity='epic'] .reveal-ribbon > span { color: #f3d6ff; text-shadow: 0 0 14px #d06cff; }
+.reveal[data-rarity='epic'] .reveal-ribbon > span { color: #fff1d6; text-shadow: 0 0 14px #81edf1; }
 .reveal[data-rarity='mythic'] .reveal-ribbon > span {
-  background: linear-gradient(100deg, #ff6ab4, #ffc23d 22%, #fff58a 40%, #3dffc0 58%, #52e6ff 74%, #c77bff 90%, #ff6ab4);
+  background: linear-gradient(100deg, #ff6ab4, #ffc23d 22%, #fff58a 40%, #3dffc0 58%, #52e6ff 74%, #ffd37b 90%, #ff6ab4);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -176,7 +176,7 @@
 /* ---------- prize cards: broad banners that fly in face down and turn over ---------- */
 .loot-list { --n: 3; display: flex; flex: none; flex-direction: column; align-items: center; gap: 15px; width: 100%; max-width: 372px; padding: 0 6px; }
 .loot { --r: #35b4ff; --d: 0s; position: relative; z-index: 2; flex: none; width: 100%; height: 88px; perspective: 800px; animation: loot-fly 0.55s cubic-bezier(0.3, 1.25, 0.5, 1) var(--d) both; }
-.loot.is-epic { --r: #c65cff; }
+.loot.is-epic { --r: #73ebef; }
 .loot.is-legend { --r: #ffbe1f; }
 @keyframes loot-fly {
   0% { opacity: 0; transform: translate(var(--fx, 0px), var(--fy, 130px)) scale(0.15) rotate(-40deg); }
@@ -192,7 +192,7 @@
   padding: 0 10px 0 4px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 38%),
-    linear-gradient(100deg, color-mix(in srgb, var(--r) 88%, #fff) 0 88px, color-mix(in srgb, var(--r) 58%, #1a0a45) 106px, #170a40 100%);
+    linear-gradient(100deg, color-mix(in srgb, var(--r) 88%, #fff) 0 88px, color-mix(in srgb, var(--r) 58%, #0a4446) 106px, #0a3f41 100%);
   box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--r) 45%, #fff), 0 0 0 2px var(--ink), 0 0 0 6px var(--r), 0 0 0 7.5px var(--ink), 0 0 28px 11px color-mix(in srgb, var(--r) 60%, transparent);
   color: var(--cream);
   text-align: center;
@@ -201,14 +201,14 @@
 @keyframes loot-shine { 0% { transform: translateX(-220%) skewX(-18deg); } 45%, 100% { transform: translateX(560%) skewX(-18deg); } }
 .loot-seat { position: relative; display: grid; flex: none; place-items: center; width: 84px; height: 100%; isolation: isolate; }
 .loot-seat::before { content: ''; position: absolute; left: 50%; top: 50%; z-index: -1; width: 160px; height: 160px; margin: -80px 0 0 -80px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 255, 255, 0.55) 0 9deg, transparent 9deg 24deg); -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent); mask-image: radial-gradient(closest-side, #000 25%, transparent); animation: kit-turn 12s linear infinite; }
-.loot-art { display: block; width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 5px 4px rgba(3, 0, 16, 0.55)); }
+.loot-art { display: block; width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 5px 4px rgba(2, 14, 15, 0.55)); }
 .loot-art > .ico, .loot-art > img { width: 100%; height: 100%; object-fit: contain; }
 .loot-words { display: flex; flex: 1; flex-direction: column; align-items: center; min-width: 0; }
 .loot b { max-width: 100%; color: #fff3a8; font-family: var(--display); font-weight: 400; font-size: clamp(31px, 11.6cqw, 46px); line-height: 1; white-space: nowrap; text-shadow: var(--outline), 0 0 18px var(--r); }
 .loot b.is-long { font-size: clamp(22px, 8cqw, 31px); line-height: 1.1; }
-.loot small { font-size: 12.5px; font-weight: 900; line-height: 1.15; text-transform: uppercase; letter-spacing: 0.06em; color: #f1e9ff; text-shadow: 0 1.5px 0 var(--ink); text-wrap: balance; }
+.loot small { font-size: 12.5px; font-weight: 900; line-height: 1.15; text-transform: uppercase; letter-spacing: 0.06em; color: #fff8e9; text-shadow: 0 1.5px 0 var(--ink); text-wrap: balance; }
 /* the back of the card: a gem on velvet, until it turns */
-.loot-back { display: grid; place-items: center; transform: rotateY(180deg); background: var(--kit-lattice), radial-gradient(60% 90% at 50% 50%, #8c4fe8, #3b1a86 60%, #1c0a4a); box-shadow: inset 0 0 0 3px #fff0b0, 0 0 0 2px var(--ink), 0 0 0 6px var(--kit-gold), 0 0 0 7.5px var(--ink), 0 0 22px 8px rgba(255, 196, 60, 0.5); }
+.loot-back { display: grid; place-items: center; transform: rotateY(180deg); background: var(--kit-lattice), radial-gradient(60% 90% at 50% 50%, #55e4e9, #1b8589 60%, #0a494b); box-shadow: inset 0 0 0 3px #fff0b0, 0 0 0 2px var(--ink), 0 0 0 6px var(--kit-gold), 0 0 0 7.5px var(--ink), 0 0 22px 8px rgba(255, 196, 60, 0.5); }
 .loot-back i { width: 46px; height: 46px; background: var(--kit-img-gem) center / contain no-repeat; filter: drop-shadow(0 0 10px #fff0b0); }
 .loot.is-facedown, .loot.is-preview { animation: loot-land 0.45s var(--spring) both; }
 .loot.is-facedown .loot-flip { transform: rotateY(180deg); animation: loot-tease 1.6s ease-in-out infinite; }
@@ -221,7 +221,7 @@
 /* several small wins: tall cards side by side */
 .loot-list.is-grid { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 17px 14px; }
 .is-grid .loot { flex: 0 0 calc((100% - (var(--n) - 1) * 14px) / var(--n)); height: 138px; }
-.is-grid .loot-face { flex-direction: column; gap: 0; padding: 0 3px 6px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 30%), linear-gradient(180deg, color-mix(in srgb, var(--r) 88%, #fff) 0 40%, color-mix(in srgb, var(--r) 55%, #1a0a45) 62%, #170a40 100%); }
+.is-grid .loot-face { flex-direction: column; gap: 0; padding: 0 3px 6px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 30%), linear-gradient(180deg, color-mix(in srgb, var(--r) 88%, #fff) 0 40%, color-mix(in srgb, var(--r) 55%, #0a4446) 62%, #0a3f41 100%); }
 .is-grid .loot-seat { width: 100%; height: 78px; }
 .is-grid .loot-art { width: 62px; height: 62px; }
 .is-grid .loot-words { justify-content: center; }
@@ -239,7 +239,7 @@
 .is-many .loot b.is-long { font-size: 12px; }
 
 /* ---------- the level-up ceremony ---------- */
-.lv-title { position: relative; z-index: 2; display: flex; flex: none; justify-content: center; margin-top: 2px; font-family: var(--display); font-size: clamp(42px, 15cqw, 62px); line-height: 1; text-transform: uppercase; white-space: nowrap; filter: drop-shadow(0 6px 0 rgba(10, 0, 40, 0.65)) drop-shadow(0 0 16px var(--theme)); }
+.lv-title { position: relative; z-index: 2; display: flex; flex: none; justify-content: center; margin-top: 2px; font-family: var(--display); font-size: clamp(42px, 15cqw, 62px); line-height: 1; text-transform: uppercase; white-space: nowrap; filter: drop-shadow(0 6px 0 rgba(4, 36, 37, 0.65)) drop-shadow(0 0 16px var(--theme)); }
 .lv-title span { display: inline-block; color: #ffe566; -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; animation: lv-letter 0.5s cubic-bezier(0.3, 1.8, 0.5, 1) calc(var(--i) * 0.06s) both, lv-wave 1.8s ease-in-out calc(0.9s + var(--i) * 0.08s) infinite; }
 @keyframes lv-letter { from { opacity: 0; transform: translateY(-70px) scale(2.2) rotate(-18deg); } }
 @keyframes lv-wave { 0%, 40%, 100% { translate: 0 0; color: #ffe566; } 20% { translate: 0 -7px; color: #fffbe0; } }
@@ -247,12 +247,12 @@
 .k-level .reveal-stage { width: min(66cqw, 28cqh, 290px); }
 .k-level .reveal-art { left: -18%; top: -18%; width: 136%; height: 136%; -webkit-mask-image: radial-gradient(50% 50% at 50% 50%, #000 74%, transparent); mask-image: radial-gradient(50% 50% at 50% 50%, #000 74%, transparent); }
 #hud .lv-track { --at: 2; position: relative; z-index: 2; display: grid; flex: none; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; width: 100%; max-width: 360px; height: 46px; margin: 2px 0 6px; }
-.lv-track::before, .lv-track::after { content: ''; position: absolute; left: 10%; top: 50%; height: 12px; margin-top: -6px; border-radius: 6px; background: #14073a; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold-deep); }
+.lv-track::before, .lv-track::after { content: ''; position: absolute; left: 10%; top: 50%; height: 12px; margin-top: -6px; border-radius: 6px; background: #07393b; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold-deep); }
 .lv-track::before { right: 10%; }
 .lv-track::after { width: calc(var(--at) * 20%); background: linear-gradient(180deg, #fff6b0, #ff9d0b); box-shadow: 0 0 14px 3px rgba(255, 196, 40, 0.8); animation: lv-climb 0.6s cubic-bezier(0.4, 0, 0.3, 1) calc(var(--burst) - 0.1s) both; }
 @keyframes lv-climb { from { width: calc((var(--at) - 1) * 20%); } }
 .lv-track li { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-self: center; }
-.lv-track b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #2a1760; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px #6a55a8; color: #b6a8e0; font-family: var(--display); font-weight: 400; font-size: 15px; }
+.lv-track b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #175f62; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px #58a8aa; color: #e0cda8; font-family: var(--display); font-weight: 400; font-size: 15px; }
 .lv-track .is-done b { background: linear-gradient(180deg, #4ff0b0, #10975e); box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px #fff0b0; color: #fff; }
 .lv-track .is-now b { width: 46px; height: 46px; background: linear-gradient(180deg, #fff6a8, #ff9d0b); box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 5px #fff, 0 0 20px 8px rgba(255, 205, 60, 0.85); color: var(--ink); font-size: 21px; animation: lv-arrive 0.6s var(--spring) calc(var(--burst) + 0.3s) both; }
 @keyframes lv-arrive { 0% { transform: scale(0.6); filter: grayscale(1) brightness(0.5); } 60% { transform: scale(1.35); } }
@@ -267,7 +267,7 @@
 .k-level .is-grid .loot-seat { height: 68px; }
 .k-level .is-grid .loot-art { width: 56px; height: 56px; }
 .k-level .reveal-chips { position: relative; z-index: 2; flex: none; max-width: 360px; gap: 9px; }
-.k-level .reveal-chips .chip { background: linear-gradient(180deg, #9a5ce6, #4f1f98); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4.5px var(--ink); color: var(--cream); text-shadow: 0 1px 0 var(--ink); }
+.k-level .reveal-chips .chip { background: linear-gradient(180deg, #62e2e7, #20979b); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4.5px var(--ink); color: var(--cream); text-shadow: 0 1px 0 var(--ink); }
 .k-level .reveal-flash { animation: reveal-flash 0.6s ease-out var(--burst) both; }
 
 /* short phones */
@@ -350,14 +350,14 @@
 }
 
 /* ---------- the forging of a hammer (forge.ts): words stay unseen until it is raised ---------- */
-.reveal.is-forge { background: radial-gradient(90% 60% at 50% 34%, color-mix(in srgb, var(--theme) 34%, #170a40), #07021c 72%); }
+.reveal.is-forge { background: radial-gradient(90% 60% at 50% 34%, color-mix(in srgb, var(--theme) 34%, #0a3f41), #031b1c 72%); }
 .reveal.is-forge:not(.is-revealed) :is(.reveal-ribbon, .reveal-text.kit-framed, .reveal-actions, .reveal-name, .reveal-chips .chip) { visibility: hidden; animation: none; }
 .reveal.is-forge .reveal-text.kit-framed { animation-delay: 0s; }
 .reveal.is-forge .reveal-name { animation-delay: 0.12s; }
 .reveal.is-forge .reveal-chips .chip { animation-delay: 0.3s; }
 .reveal.is-forge .reveal-stage { width: min(70cqw, 32cqh, 300px); }
 .reveal.is-forge .reveal-col { gap: clamp(8px, 2.6cqh, 26px); }
-#hud .reveal-skip { position: absolute; z-index: 3; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; min-height: 44px; padding: 0 22px; border-radius: 22px; background: rgba(8, 2, 30, 0.6); box-shadow: inset 0 0 0 1.5px rgba(255, 244, 220, 0.45); color: #e7dcff; font-size: 12px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; pointer-events: auto; }
+#hud .reveal-skip { position: absolute; z-index: 3; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; min-height: 44px; padding: 0 22px; border-radius: 22px; background: rgba(3, 29, 29, 0.6); box-shadow: inset 0 0 0 1.5px rgba(255, 244, 220, 0.45); color: #fff3dc; font-size: 12px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; pointer-events: auto; }
 @container shell (max-height: 540px) and (min-width: 500px) {
   .reveal.is-forge .reveal-col { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto; align-content: center; column-gap: 18px; }
   .reveal.is-forge .reveal-ribbon { grid-column: 2; margin-top: 0; }

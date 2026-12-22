@@ -1,10 +1,11 @@
-/** The camp at the mouth of the mine: lanterns, gear, depth milestones, the relic collection. */
+/** The camp at the mouth of the mine: lanterns, gear, the way down with its prizes, the relic collection. */
 import { formatNum } from '../shared/theme';
 import { spriteUrl } from '../render/sprites';
-import { burst, button, centreIn, el, pop, type UiContext } from '../ui/dom';
-import { checkIcon, closeIcon, gemIcon, lanternIcon, lockIcon } from '../ui/icons';
-import { digImg, gearArt, hammerUrl, oreIcon, relicImg } from './uiArt';
-import type { DigView, GearId, RelicId } from './types';
+import { button, el, pop, type UiContext } from '../ui/dom';
+import { checkIcon, closeIcon, coinIcon, gemIcon, lanternIcon, lockIcon } from '../ui/icons';
+import { bossFor, DIG_PERKS } from './data';
+import { BOSS_ART, digImg, digUrl, gearArt, haulHtml, hammerUrl, oreIcon, relicImg } from './uiArt';
+import type { DigView, RelicId } from './types';
 
 export type CampTab = 'gear' | 'depths' | 'relics';
 
@@ -13,11 +14,16 @@ export interface CampState {
   relic: RelicId | null;
 }
 
-const HAMMER_AT: Record<number, string> = { 5: 'drill', 10: 'ember', 15: 'starfall' };
+export interface CampHooks {
+  close(): void;
+  start(): void;
+  redraw(): void;
+  sparks(node: Element, color: string): void;
+}
 
-export function renderCamp(
-  ui: UiContext, v: DigView, state: CampState, on: { close(): void; start(): void; redraw(): void },
-): HTMLElement {
+const HAMMER_AT: Record<number, 'drill' | 'ember' | 'starfall'> = { 5: 'drill', 10: 'ember', 15: 'starfall' };
+
+export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: CampHooks): HTMLElement {
   const { engine, sound } = ui;
   const save = v.save;
   const node = el('div', 'dg-camp');
@@ -28,18 +34,19 @@ export function renderCamp(
   head.append(
     close,
     el('h2', 'dg-title', 'Deep Dig'),
-    el('span', 'dg-ore', `${oreIcon()}<b data-testid="dig-ore">${formatNum(save.ore)}</b>`),
+    el('span', 'dg-ore', `${oreIcon()}<span><b data-testid="dig-ore">${formatNum(save.ore)}</b><small>ore</small></span>`),
   );
 
   const full = save.lanterns >= v.maxLanterns;
   const lamps = Array.from({ length: v.maxLanterns }, (_, i) =>
     `<span class="dg-lamp${i < save.lanterns ? ' on' : ''}">${lanternIcon()}</span>`).join('');
   const hero = el('div', 'dg-mouth', `
-    <div class="dg-mouthart">${digImg('mouth', 'dg-mouthimg')}${save.bestFloor ? `<span class="dg-best"><small>Best</small><b>Floor ${save.bestFloor}</b></span>` : ''}</div>
-    <div class="dg-lamps" role="img" aria-label="${save.lanterns} of ${v.maxLanterns} lanterns" data-testid="dig-lanterns">${lamps}</div>
-    <div class="dg-charge"><i style="transform:scaleX(${full ? 1 : (save.charge / v.needCharge).toFixed(3)})"></i><span>${
-      full ? 'Lanterns full' : `${v.needCharge - save.charge} cracks to the next lantern`}${
-      save.bestFloor ? `<em> · best ${save.bestFloor}</em>` : ''}</span></div>`);
+    <div class="dg-mouthart">${digImg('mouth', 'dg-mouthimg')}${save.bestFloor ? `<span class="dg-best"><small>Deepest</small><b>Floor ${save.bestFloor}</b></span>` : ''}</div>
+    <div class="dg-lanternbox">
+      <div class="dg-lamps" role="img" aria-label="${save.lanterns} of ${v.maxLanterns} lanterns" data-testid="dig-lanterns">${lamps}</div>
+      <div class="dg-charge"><i style="transform:scaleX(${full ? 1 : (save.charge / v.needCharge).toFixed(3)})"></i><span>${
+        full ? 'Lanterns full: go dig!' : `${v.needCharge - save.charge} rocks to the next lantern`}</span></div>
+    </div>`);
 
   const tabs = el('div', 'dg-tabs');
   tabs.setAttribute('role', 'tablist');
@@ -59,6 +66,17 @@ export function renderCamp(
   const body = el('div', `dg-body is-${state.tab}`);
   body.dataset.scroll = '';
 
+  if (save.returned) {
+    const back = el('div', 'dg-returned', `<span><b>The Deep Dig was rebuilt.</b><small>Your old dig was banked for you:</small>
+      <span class="dg-sum">${haulHtml(save.returned) || 'nothing to carry'}</span></span>`, 'dig-returned');
+    back.appendChild(button('btn btn-green btn-sm', '<b>Nice</b>', 'dig-returned-ok', () => {
+      sound.ui('claim');
+      engine.dig.seenReturn();
+      on.redraw();
+    }));
+    body.appendChild(back);
+  }
+
   if (state.tab === 'gear') {
     for (const g of v.gear) {
       const maxed = g.cost === null;
@@ -74,26 +92,35 @@ export function renderCamp(
           if (!engine.dig.buyGear(g.id)) return sound.ui('denied');
           sound.ui('buy');
           on.redraw();
-          const fresh = node.parentElement?.querySelector<HTMLElement>(`[data-gear="${g.id}"]`);
-          if (fresh) flare(ui, fresh, g.id);
+          const fresh = document.querySelector<HTMLElement>(`.dg-screen [data-gear="${g.id}"]`);
+          if (fresh) {
+            pop(fresh, 1.05, 360);
+            on.sparks(fresh, g.id === 'lamp' ? '#ffd23f' : '#7cf0a0');
+          }
         });
       buy.setAttribute('aria-label', maxed ? `${g.name} is at its maximum` : `Upgrade ${g.name} for ${g.cost} ore`);
       card.dataset.gear = g.id;
       card.appendChild(buy);
       body.appendChild(card);
     }
-    body.appendChild(el('p', 'dg-note', 'Ore comes from the floors you dig.'));
+    body.appendChild(el('p', 'dg-note', 'Ore comes from the ore blocks and bosses below.'));
   } else if (state.tab === 'depths') {
+    const way = el('div', 'dg-way');
+    const next = v.milestones.find((m) => !m.paid);
     for (const m of v.milestones) {
       const hammer = HAMMER_AT[m.floor];
       const url = hammer ? spriteUrl(`hammer/${hammer}`) : undefined;
-      body.appendChild(el('div', `dg-mile${m.paid ? ' is-paid' : ''}`, `
+      const boss = bossFor(m.floor)!;
+      way.appendChild(el('div', `dg-mile${m.paid ? ' is-paid' : ''}${m === next ? ' is-next' : ''}`, `
         <span class="dg-floorno"><small>Floor</small><b>${m.floor}</b></span>
         <span class="dg-mileart">${url ? `<img class="ico" src="${url}" alt="">` : gemIcon()}</span>
-        <span class="dg-miletext">${m.label}</span>
+        <span class="dg-miletext"><b>${hammer ? `${hammer[0]!.toUpperCase()}${hammer.slice(1)} hammer` : 'Treasure'}</b>
+          <small>${hammer ? DIG_PERKS[hammer].text : m.label}</small></span>
+        <span class="dg-mileboss" title="${boss.name}"><img src="${digUrl(BOSS_ART[boss.id])}" alt="${boss.name}"></span>
         <span class="dg-milemark">${m.paid ? checkIcon() : lockIcon()}</span>`));
     }
-    body.appendChild(el('p', 'dg-note', 'Boss rocks guard every fifth floor. The shaft changes after each one.'));
+    body.appendChild(way);
+    body.appendChild(el('p', 'dg-note', 'A boss waits on every fifth floor. Beat it for coins, gems and vault keys.'));
   } else {
     const seen = new Set(save.relicsSeen);
     const grid = el('div', 'dg-grid');
@@ -111,18 +138,16 @@ export function renderCamp(
     const picked = v.relics.find((r) => r.id === state.relic);
     const info = el('div', 'dg-relicinfo');
     if (picked && seen.has(picked.id)) {
-      const combo = v.combos?.find((c) => c.relics.includes(picked.id));
+      const combo = v.combos.find((c) => c.relics.includes(picked.id));
       info.innerHTML = `<b>${picked.name} <em class="is-${picked.rarity.toLowerCase()}">${picked.rarity}</em></b><small>${picked.text}</small>${
         combo ? `<small class="dg-combo">With ${v.relics.find((r) => r.id === combo.relics.find((x) => x !== picked.id))?.name}: ${combo.text}</small>` : ''}`;
-    } else if (picked) info.innerHTML = '<b>???</b><small>Carry it once in a dig to learn what it does.</small>';
-    else info.innerHTML = `<b>${seen.size} of ${v.relics.length} found</b><small>Tap a relic to read it.</small>`;
+    } else if (picked) info.innerHTML = '<b>???</b><small>Open relic chests below to find it.</small>';
+    else info.innerHTML = `<b>${seen.size} of ${v.relics.length} relics found</b><small>Relics come from chests below and last one dig. Tap one to read it.</small>`;
     body.append(info, grid);
     const set = v.collection;
-    if (set) {
-      body.appendChild(el('div', `dg-set${set.paid ? ' is-paid' : ''}`, `
-        <span class="dg-mileart">${set.paid ? checkIcon() : gemIcon()}</span>
-        <span class="dg-miletext"><b>${set.paid ? 'Collection complete' : `Find all ${set.total} relics (${set.found}/${set.total})`}</b><br>${set.label}</span>`, 'dig-collection'));
-    }
+    body.appendChild(el('div', `dg-set${set.paid ? ' is-paid' : ''}`, `
+      <span class="dg-mileart">${set.paid ? checkIcon() : coinIcon()}</span>
+      <span class="dg-miletext"><b>${set.paid ? 'Collection complete' : `Find all ${set.total} (${set.found}/${set.total})`}</b><small>${set.label}</small></span>`, 'dig-collection'));
   }
 
   const foot = el('div', 'dg-campfoot');
@@ -130,30 +155,18 @@ export function renderCamp(
   const ready = resting || save.lanterns > 0;
   const go = button(
     `btn btn-big ${ready ? 'btn-gold can-buy' : 'btn-slate'} dg-go`,
-    resting ? '<b>Continue the dig</b>' : ready
-      ? `<b>Descend</b><small>${lanternIcon()} spend 1 lantern</small>`
+    resting ? `<b>Continue the dig</b><small>Floor ${save.run!.floor} · ${save.run!.swings} swings left</small>` : ready
+      ? `<b>Descend</b><small>${lanternIcon()} 1 lantern · ${v.startSwings} swings</small>`
       : `<b>No lanterns</b><small>Crack ${v.needCharge - save.charge} more rocks</small>`,
     'dig-start', () => {
       if (!ready) return sound.ui('denied');
       on.start();
     });
   const perk = v.perk;
-  if (perk) {
-    foot.appendChild(el('div', `dg-perk${perk.hammer === 'standard' ? ' is-none' : ''}`, `<img class="ico" src="${hammerUrl(engine.state(), perk.hammer)}" alt="">
-      <span><b>${perk.name}</b> ${perk.text}</span>`, 'dig-perk'));
-  }
+  foot.appendChild(el('div', `dg-perk${perk.hammer === 'standard' ? ' is-none' : ''}`, `<img class="ico" src="${hammerUrl(engine.state(), perk.hammer)}" alt="">
+    <span><b>${perk.name}</b> ${perk.text}</span>`, 'dig-perk'));
   foot.appendChild(go);
 
   node.append(head, hero, tabs, body, foot);
   return node;
-}
-
-function flare(ui: UiContext, card: HTMLElement, id: GearId): void {
-  const host = card.closest<HTMLElement>('.dg-screen');
-  if (!host) return;
-  const layer = host.querySelector<HTMLElement>('.dg-fx')!;
-  const at = centreIn(layer, card);
-  pop(card, 1.06, 360);
-  burst(layer, at.x, at.y, id === 'lamp' ? ['#FFD23F', '#FFF4DC'] : ['#7CF29C', '#41F5E3', '#FFF4DC'], 22, 110);
-  void ui;
 }

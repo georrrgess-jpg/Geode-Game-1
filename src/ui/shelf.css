@@ -1,240 +1,191 @@
-/* The Crystal Museum: collection ring, wing selector, lit display cases, close-up. */
+/* The Crystals menu: wanted poster, the places, the display case, the set and the collection tally. */
 .sheet.sheet-shelf .sheet-body { color: var(--cream); }
+.sheet-shelf .sheet-body > * { flex: none; }
+.sheet-shelf .sheet-body > * + * { margin-top: 10px; }
+.rar-ico { display: inline-block; flex: none; width: 18px; height: 18px; overflow: visible; }
+.mu-key { flex: none; width: 20px; height: 20px; }
 
-/* ====================================================================== the collection */
-.mu-summary { display: flex; align-items: center; gap: 13px; margin: 0 4px; padding: 6px 12px; border-radius: 19px;
-  background: radial-gradient(60% 130% at 14% 50%, rgba(80, 220, 255, 0.45), transparent 75%), var(--kit-lattice), linear-gradient(180deg, #4b2aa4, #1d0d4c);
-  box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.55), 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink), 0 8px 14px rgba(3, 0, 16, 0.45);
+/* rarity tokens: the case, the seats and the poster all take their frame from these */
+.mu-case, .mu-seat, .mu-wanted { --frame: #cfd9ea; --frame-deep: #66748f; --well: #3a4357; }
+.r-rare { --frame: #6cc6ff !important; --frame-deep: #0d5fb0 !important; --well: #0c3563 !important; }
+.r-epic { --frame: #d58cff !important; --frame-deep: #6a1fb0 !important; --well: #34105a !important; }
+.r-mythic { --frame: #ffd34d !important; --frame-deep: #c46a00 !important; --well: #5a2a06 !important; }
+
+/* ====================================================================== wanted today */
+#hud .mu-wanted { display: flex; align-items: center; gap: 9px; min-height: 60px; margin-left: 4px; margin-right: 4px; padding: 4px 10px 4px 4px; border-radius: 15px; text-align: left; color: var(--ink);
+  background: repeating-linear-gradient(92deg, rgba(120, 70, 20, 0.07) 0 3px, transparent 3px 11px), linear-gradient(180deg, #fff6dc, #f6d99a 70%, #e9bd6c);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.75), 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink), 0 4px 0 4px #7a4a10, 0 9px 12px rgba(1, 12, 14, 0.4); }
+.mu-wanted-art { flex: none; width: 56px; height: 56px; border-radius: 12px; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--well) 60%, #2cc4b0), var(--well) 75%); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--frame); margin-left: 2px; }
+.mu-wanted-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; margin-left: 3px; }
+.mu-wanted-words small { font-size: 11px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #a33b12; }
+.mu-wanted-words b { font-family: var(--display); font-weight: 400; font-size: 17px; line-height: 1.05; }
+.mu-wanted-words span { display: flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 800; line-height: 1.15; }
+.mu-wanted-words .rar-ico { width: 14px; height: 14px; }
+.mu-wanted-pay { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(180deg, #0f7a73, #084246); box-shadow: 0 0 0 1.5px var(--ink); color: var(--cream); }
+.mu-wanted-pay b { font-family: var(--display); font-weight: 400; font-size: 14px; line-height: 1; }
+.mu-wanted-pay .ico { width: 30px; height: 30px; }
+#hud .mu-wanted.is-done { filter: saturate(0.6); }
+
+/* ====================================================================== the places */
+.mu-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 4px; }
+#hud .mu-tab { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 44px; padding: 0 3px; border-radius: 22px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 45%), #0a3c40; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px rgba(255, 214, 140, 0.3), 0 3px 0 1.5px rgba(3, 24, 26, 0.7); color: var(--cream); }
+#hud .mu-tab.is-active { background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent 48%), linear-gradient(180deg, #ffe478, #f29d14); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3px #fff0b0, 0 0 0 4.5px var(--ink), 0 0 13px 5px rgba(255, 196, 50, 0.55); color: var(--ink); }
+.mu-tab-ring { --p: 0; position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: conic-gradient(#5dffab calc(var(--p) * 1turn), #1d5c5c 0); box-shadow: 0 0 0 1.5px var(--ink); }
+.mu-tab-ring::before { content: ''; position: absolute; inset: 3.5px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 45%, #14605c), #06262a); }
+.mu-tab.is-full .mu-tab-ring { background: #ffd23f; box-shadow: 0 0 0 1.5px var(--ink), 0 0 8px 2px rgba(255, 210, 60, 0.8); }
+.mu-tab-pic { position: relative; width: 30px; height: 30px; object-fit: contain; }
+.mu-tab-count { min-width: 21px; font-family: var(--display); font-size: 12px; line-height: 1; text-align: center; }
+.mu-tab-count .ico { width: 20px; height: 20px; }
+.mu-tab.is-locked .mu-tab-pic { filter: brightness(0.4) saturate(0.5); }
+.mu-tab-lock { position: absolute; left: 50%; top: 50%; width: 19px; height: 19px; margin: -10px 0 0 -10px; }
+.mu-tab-lock .ico { width: 100%; height: 100%; }
+.mu-tab-wanted { position: absolute; top: -6px; left: -3px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #0c5f5b; box-shadow: 0 0 0 1.5px var(--ink); }
+.mu-tab-wanted .mu-key { width: 15px; height: 15px; }
+
+/* ====================================================================== the display case */
+.mu-case { position: relative; margin-left: 5px; margin-right: 5px; padding: 6px 7px 9px; border-radius: 22px;
+  background: var(--kit-lattice), linear-gradient(180deg, var(--well), #07282d 88%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35), 0 0 0 2px var(--ink), 0 0 0 6px var(--frame), 0 0 0 7.5px var(--ink), 0 12px 18px rgba(1, 12, 14, 0.5); }
+/* rarer cases are framed twice and give off their own light */
+.mu-case.r-rare { box-shadow: inset 0 0 0 2px var(--frame), inset 0 0 18px var(--frame-deep), 0 0 0 2px var(--ink), 0 0 0 6px var(--frame), 0 0 0 7.5px var(--ink), 0 0 0 9px var(--frame-deep), 0 12px 18px rgba(1, 12, 14, 0.5); }
+.mu-case.r-epic { box-shadow: inset 0 0 0 2px var(--frame), inset 0 0 28px var(--frame-deep), 0 0 0 2px var(--ink), 0 0 0 6px var(--frame), 0 0 0 7.5px var(--ink), 0 0 18px 10px rgba(196, 96, 255, 0.55); }
+.mu-case.r-mythic { box-shadow: inset 0 0 0 2px #fff3b0, inset 0 0 30px #c46a00, 0 0 0 2px var(--ink), 0 0 0 7px var(--frame), 0 0 0 8.5px var(--ink), 0 0 0 10px #fff0b0, 0 0 22px 12px rgba(255, 176, 32, 0.6); }
+.mu-case-head { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.mu-rank { display: inline-flex; align-items: center; gap: 6px; padding: 2px 13px 3px 5px; border-radius: 15px; background: linear-gradient(180deg, color-mix(in srgb, var(--frame) 40%, var(--frame-deep)), var(--frame-deep)); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 0 0 1.5px var(--ink); }
+.mu-rank b { font-family: var(--display); font-weight: 400; font-size: 16px; letter-spacing: 0.07em; text-transform: uppercase; color: #fff; text-shadow: 0 1.5px 0 var(--ink); }
+.mu-rank .rar-ico { width: 24px; height: 24px; }
+.mu-found { padding: 2px 10px 3px; border-radius: 12px; background: rgba(3, 22, 24, 0.75); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.45); font-size: 11.5px; font-weight: 900; white-space: nowrap; }
+
+.mu-stage { position: relative; overflow: hidden; margin: 5px 0 6px; border-radius: 45% 45% 14px 14px / 56px 56px 14px 14px;
+  background: radial-gradient(70% 72% at 50% 46%, color-mix(in srgb, var(--gem) 38%, var(--well)), #04191d 100%);
+  box-shadow: inset 0 0 22px color-mix(in srgb, var(--frame) 55%, transparent), 0 0 0 1.5px var(--ink); }
+.mu-case.is-locked .mu-stage { background: radial-gradient(70% 72% at 50% 46%, color-mix(in srgb, var(--frame) 26%, #0a3438), #031417 100%); }
+/* a lamp from above */
+.mu-stage::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 66%; background: linear-gradient(180deg, rgba(255, 244, 205, 0.3), rgba(255, 244, 205, 0)); clip-path: polygon(43% 0, 57% 0, 88% 100%, 12% 100%); pointer-events: none; }
+/* slow sunburst behind the great ones */
+.mu-sun { position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1; margin: -75% 0 0 -75%; border-radius: 50%; opacity: 0.55; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--frame) 55%, transparent) 0 7deg, transparent 7deg 22.5deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent 68%); mask-image: radial-gradient(closest-side, #000 20%, transparent 68%); animation: mu-turn 26s linear infinite; }
+.r-mythic .mu-sun { opacity: 0.85; animation-duration: 18s; }
+@keyframes mu-turn { to { transform: rotate(1turn); } }
+.mu-hero { position: relative; z-index: 1; display: block; width: 100%; height: clamp(150px, 24.5cqh, 290px); }
+#hud .mu-step { position: absolute; z-index: 2; top: 50%; width: 44px; height: 44px; margin-top: -22px; padding: 12px; border-radius: 50%; background: linear-gradient(180deg, #fff2a8, #ffb81f); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3px #fff0b0, 0 0 0 4.5px var(--ink); color: var(--ink); }
+.mu-step .ico { display: block; width: 100%; height: 100%; }
+.mu-step.is-prev { left: 7px; }
+.mu-step.is-prev .ico { transform: scaleX(-1); }
+.mu-step.is-next { right: 7px; }
+
+.mu-plate { position: relative; padding: 4px 8px 5px; border-radius: 11px; text-align: center; color: var(--ink); background: linear-gradient(180deg, #fffdf4, #f4d99a); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--frame), 0 0 0 4.5px var(--ink); }
+.mu-plate h3 { font-family: var(--display); font-weight: 400; font-size: clamp(20px, 6.6cqw, 27px); line-height: 1.1; }
+.mu-plate p { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 4px; font-size: 11.5px; font-weight: 700; line-height: 1.3; color: #5a3b26; text-wrap: balance; }
+.mu-plate p b { font-weight: 900; color: var(--ink); }
+.mu-plate .ico { flex: none; width: 15px; height: 15px; }
+
+.mu-starline { display: flex; align-items: center; gap: 10px; margin-top: 7px; padding: 0 2px; }
+.mu-stars { display: flex; flex: none; gap: 1px; }
+.mu-stars .ico { width: 27px; height: 27px; }
+.mu-stars .is-off { filter: grayscale(1) brightness(0.45); }
+.mu-next { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.mu-next .kit-bar { height: 10px; margin: 0 3px; }
+.mu-next small { font-size: 11px; font-weight: 900; line-height: 1.2; color: var(--kit-dim); text-align: center; }
+.mu-next small.is-max { color: var(--kit-gold-lite); font-size: 12px; }
+
+/* ====================================================================== the set */
+.mu-set { position: relative; margin-left: 4px; margin-right: 4px; padding: 7px 8px 9px; border-radius: 17px;
+  background: repeating-linear-gradient(90deg, rgba(40, 16, 6, 0.16) 0 2px, transparent 2px 26px), linear-gradient(180deg, var(--wood), var(--wood-deep));
+  box-shadow: inset 0 1.5px 0 rgba(255, 214, 160, 0.45), 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink), 0 8px 12px rgba(1, 12, 14, 0.4); }
+.sheet-shelf .sheet-body > .mu-set { margin-top: 12px; }
+.mu-set-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 3px 5px; }
+.mu-set-head h3 { font-family: var(--display); font-weight: 400; font-size: 16px; line-height: 1.1; text-shadow: 0 1.5px 0 var(--ink); }
+.mu-set-head b { font-family: var(--display); font-weight: 400; font-size: 16px; color: var(--kit-gold-lite); text-shadow: 0 1.5px 0 var(--ink); }
+.mu-seats { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 7px; }
+/* six in a row only while each is still a whole tap target (44px); otherwise two rows of three */
+.mu-set { container: muset / inline-size; }
+@container muset (max-width: 299px) {
+  .mu-seats { grid-template-columns: repeat(3, minmax(44px, 1fr)); row-gap: 13px; }
 }
-.mu-ring { --p: 0; flex: none; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: conic-gradient(#7ff6ff calc(var(--p) * 1turn), #ffd23f 0 calc(var(--p) * 1turn), #0c0522 0); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--kit-gold), 0 0 0 5.5px var(--ink), 0 0 16px 4px rgba(90, 220, 255, 0.45); }
-.mu-ring > span { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #4b2c9c, #16093c 75%); box-shadow: 0 0 0 2px var(--ink); line-height: 1; }
-.mu-ring b { font-family: var(--display); font-weight: 400; font-size: 20px; }
-.mu-ring small { display: none; }
+@container muset (max-width: 327px) and (min-width: 300px) {
+  .mu-seats { gap: 5px; }
+}
+#hud .mu-seat { position: relative; display: block; min-width: 0; height: 62px; padding: 1px; border-radius: 11px; background: radial-gradient(90% 75% at 50% 55%, color-mix(in srgb, var(--frame) 45%, transparent), transparent), var(--well); box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2px var(--frame); }
+#hud .mu-seat.r-epic:not(.is-locked) { box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2px var(--frame), inset 0 0 12px var(--frame); }
+#hud .mu-seat.r-mythic:not(.is-locked) { box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2.5px var(--frame), inset 0 0 14px #ffb020, 0 0 9px 3px rgba(255, 184, 32, 0.6); }
+#hud .mu-seat.is-locked { background: var(--kit-lattice), #05222a; }
+#hud .mu-seat.is-active { box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2.5px #fff, 0 0 0 3.5px var(--frame), 0 0 0 5px var(--ink), 0 0 12px 6px rgba(255, 240, 180, 0.6); }
+.mu-seat-art { display: block; width: 100%; height: 100%; }
+.mu-seat-rank { position: absolute; left: 50%; bottom: -8px; margin-left: -9px; line-height: 0; pointer-events: none; }
+.mu-seat-wanted { position: absolute; top: -7px; right: -5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #0c5f5b; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }
+.mu-seat-wanted .mu-key { width: 15px; height: 15px; }
+
+.mu-reward { display: flex; align-items: center; gap: 10px; margin-top: 13px; padding: 6px 8px 6px 10px; border-radius: 13px; background: linear-gradient(180deg, #fffdf4, #fbeac2 70%, #f1d596); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
+.mu-set.is-ready .mu-reward { background: linear-gradient(180deg, #fff4b0, #ffc93c 60%, #f49f12); animation: kit-ready 0.9s ease-in-out infinite alternate; }
+.mu-reward-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mu-reward-info strong { font-family: var(--display); font-weight: 400; font-size: 13.5px; line-height: 1.15; }
+.mu-reward-info .kit-bar { height: 9px; margin: 2px 3px 1px; }
+.mu-prize { display: flex; flex-wrap: wrap; gap: 2px 9px; font-size: 11.5px; }
+.mu-prize b { display: inline-flex; align-items: center; gap: 3px; }
+.mu-prize .ico { width: 16px; height: 16px; }
+.mu-claim { flex: none; min-width: 84px; min-height: 46px; }
+
+/* ====================================================================== the whole collection */
+.mu-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; margin-left: 4px; margin-right: 4px; margin-bottom: 4px; padding: 9px 12px; border-radius: 17px;
+  background: var(--kit-lattice), linear-gradient(180deg, #11615f, #07282d);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.5), 0 0 0 1.5px var(--ink); }
+.mu-ring { --p: 0; flex: none; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: conic-gradient(#ffd23f calc(var(--p) * 1turn), #06262a 0); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--kit-gold), 0 0 0 5.5px var(--ink); }
+.mu-ring > span { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #14706a, #06262a 75%); box-shadow: 0 0 0 2px var(--ink); line-height: 1; }
+.mu-ring b { font-family: var(--display); font-weight: 400; font-size: 18px; }
+.mu-ring small { font-size: 11px; font-weight: 800; color: var(--kit-dim); }
 .mu-sum-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-.mu-sum-main h3 { display: none; }
 .mu-tally { display: flex; gap: 7px; }
-.mu-tally span { display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 52px; padding: 1px 8px 1px 3px; border-radius: 14px; background: rgba(8, 2, 30, 0.7); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.4); }
-.mu-tally .ico { width: 23px; height: 23px; }
+.mu-tally span { display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 52px; padding: 1px 8px 1px 3px; border-radius: 14px; background: rgba(3, 22, 24, 0.7); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.4); }
+.mu-tally .ico { width: 22px; height: 22px; }
 .mu-tally b { font-family: var(--display); font-weight: 400; font-size: 15px; }
 .mu-bonus { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--kit-dim); white-space: nowrap; }
 .mu-bonus .ico { flex: none; width: 16px; height: 16px; }
 .mu-bonus b { font-weight: 900; color: #8dffc2; }
 .mu-bonus i { width: 4px; height: 4px; margin: 0 2px; transform: rotate(45deg); background: var(--kit-gold); }
-
-/* ====================================================================== the wings */
-.mu-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px 8px; padding: 0 4px; }
-#hud .mu-tab { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 48px; padding: 0 3px; border-radius: 24px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 45%), #1c0d48; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px rgba(203, 188, 246, 0.3), 0 3px 0 1.5px rgba(8, 2, 30, 0.7); color: var(--cream); }
-#hud .mu-tab.is-active { background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent 48%), linear-gradient(180deg, #ffe478, #f29d14); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff0b0, 0 0 0 5px var(--ink), 0 0 16px 7px rgba(255, 196, 50, 0.6); color: var(--ink); }
-.mu-tab.is-active::after { content: ''; position: absolute; bottom: -13px; left: 50%; width: 15px; height: 15px; margin-left: -7.5px; background: var(--kit-img-gem) center / contain no-repeat; }
-.mu-tab-ring { --p: 0; position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: conic-gradient(#5dffab calc(var(--p) * 1turn), #43317d 0); box-shadow: 0 0 0 1.5px var(--ink); }
-.mu-tab-ring::before { content: ''; position: absolute; inset: 3.5px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 45%, #3a2378), #16093c); }
-.mu-tab.is-full .mu-tab-ring { background: #ffd23f; box-shadow: 0 0 0 1.5px var(--ink), 0 0 8px 2px rgba(255, 210, 60, 0.8); }
-.mu-tab-pic { position: relative; width: 34px; height: 34px; object-fit: contain; }
-.mu-tab-count { min-width: 22px; font-family: var(--display); font-size: 12.5px; line-height: 1; text-align: center; }
-.mu-tab-count .ico { width: 20px; height: 20px; }
-.mu-tab.is-locked .mu-tab-pic { filter: brightness(0.4) saturate(0.5); }
-.mu-tab-lock { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; }
-.mu-tab-lock .ico { width: 100%; height: 100%; }
-
-/* ====================================================================== the hall */
-.sheet-body > .mu-tabs + *, .sheet-body > .mu-reward + .mu-cabinet, .sheet-body > .mu-cabinet + .mu-reward { margin-top: 17px; }
-.mu-cabinet { position: relative; margin: 0 4px; overflow: hidden; border-radius: 20px;
-  background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.045) 0 2px, transparent 2px 30px),
-    linear-gradient(180deg, color-mix(in srgb, var(--accent) 34%, #2c1366), #170932 62%, color-mix(in srgb, var(--accent) 22%, #170932));
-  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4.5px var(--kit-gold), 0 0 0 6px var(--ink), 0 10px 18px rgba(3, 0, 16, 0.5);
-}
-/* a window onto the place itself */
-.mu-scene { position: relative; display: flex; align-items: center; min-height: 112px; overflow: hidden; padding: 8px 12px; background-color: #3b2a70; background-size: 165% auto; background-position-x: center; border-bottom: 3px solid var(--kit-gold); box-shadow: 0 3px 0 var(--ink); }
-.mu-scene::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14, 4, 40, 0.9), rgba(14, 4, 40, 0.6) 48%, transparent 75%); }
-.mu-scene-isle { position: absolute; right: -6px; top: 50%; width: 46%; max-width: 172px; aspect-ratio: 1; translate: 0 -50%; object-fit: contain; filter: drop-shadow(0 8px 8px rgba(5, 0, 24, 0.7)); animation: mu-float 4s ease-in-out infinite; }
-@keyframes mu-float { 50% { transform: translateY(-4px); } }
-.mu-scene.is-locked .mu-scene-isle { filter: brightness(0.45) saturate(0.5) drop-shadow(0 0 8px rgba(170, 130, 255, 0.9)); }
-.mu-scene-words { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 60%; min-width: 0; }
-.mu-scene-words small { font-size: 11px; font-weight: 900; letter-spacing: 0.1em; line-height: 1.15; text-transform: uppercase; color: #8df3ff; }
-.mu-scene-words h3 { font-family: var(--display); font-weight: 400; font-size: clamp(18px, 6.2cqw, 24px); line-height: 1.05; text-shadow: var(--outline), 0 3px 0 var(--ink); }
-.mu-set, .mu-set-stars { display: flex; align-items: center; gap: 6px; }
-.mu-set > span { display: flex; gap: 5px; padding: 3px 4px; }
-.mu-set i { width: 11px; height: 11px; transform: rotate(45deg); border-radius: 2px; background: rgba(8, 2, 30, 0.85); box-shadow: 0 0 0 1.5px var(--rar); }
-.mu-set i.is-found { background: var(--rar); box-shadow: 0 0 0 1.5px #fff, 0 0 7px 2px var(--rar); }
-.mu-set b, .mu-set-stars b { font-family: var(--display); font-weight: 400; font-size: 13.5px; text-shadow: 0 1px 0 var(--ink); }
-.mu-set-stars { align-self: stretch; }
-.mu-set-stars .ico { flex: none; width: 20px; height: 20px; }
-.mu-set-stars > span { flex: 1; min-width: 0; display: flex; }
-.mu-set-stars .kit-bar { flex: 1; height: 10px; margin: 0 3px; }
-.mu-hint { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 900; color: #ffd98a; }
-.mu-hint .ico { flex: none; width: 17px; height: 17px; }
-
-/* one centrepiece, two tall cases, three small ones */
-.mu-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 8px; padding: 12px 8px 10px; }
-#hud .mu-card { position: relative; grid-column: span 2; display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; color: var(--cream); }
-#hud .mu-card.is-mid { grid-column: span 3; }
-#hud .mu-card.is-hero { grid-column: 1 / -1; flex-direction: row; }
-.mu-glass { position: relative; display: block; min-width: 0; overflow: hidden; padding: 3px 2px 17px; border-radius: 50% 50% 4px 4px / 30px 30px 4px 4px;
-  background:
-    linear-gradient(115deg, rgba(255, 255, 255, 0.2) 0 16%, transparent 17% 24%, rgba(255, 255, 255, 0.09) 25% 30%, transparent 31%),
-    radial-gradient(75% 22% at 50% 84%, color-mix(in srgb, var(--rar) 90%, #fff), transparent 100%),
-    radial-gradient(90% 62% at 50% 46%, color-mix(in srgb, var(--rar) 55%, transparent), transparent 85%),
-    linear-gradient(180deg, #2d1a60, #110628);
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45), inset 0 0 12px color-mix(in srgb, var(--rar) 60%, transparent), 0 0 0 1.5px var(--ink);
-}
-/* the lamp at the top of the case */
-.mu-glass::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 80%; background: linear-gradient(180deg, rgba(255, 248, 215, 0.55), rgba(255, 248, 215, 0.02)); clip-path: polygon(42% 0, 58% 0, 94% 100%, 6% 100%); pointer-events: none; }
-.mu-art { position: relative; display: block; width: 100%; height: clamp(72px, 10cqh, 104px); }
-.is-mid .mu-art { height: clamp(94px, 13.4cqh, 140px); }
-.is-hero .mu-glass { flex: 1.2; border-radius: 40px 4px 4px 40px / 50% 4px 4px 50%; }
-.is-hero .mu-art { height: clamp(128px, 17cqh, 180px); }
-.mu-rar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 1px 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--rar) 55%, #12062c) 22% 78%, transparent); color: #fff; font-size: 11px; font-weight: 900; letter-spacing: 0.06em; line-height: 1.25; text-transform: uppercase; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); white-space: nowrap; }
-.mu-rar .mu-pips { display: none; }
-.is-hero .mu-rar .mu-pips { display: inline-flex; }
-.mu-plinth { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; margin: 0 -2px; padding: 3px 3px 5px; border-radius: 3px 3px 10px 10px; border-top: 3px solid var(--rar); background: linear-gradient(180deg, #5a3f96, #2a1762); box-shadow: 0 0 0 1.5px var(--ink), inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 5px 8px rgba(0, 0, 0, 0.45); }
-.is-hero .mu-plinth { gap: 6px; margin: 0; padding: 8px 10px; border-top: 0; border-left: 3px solid var(--rar); border-radius: 3px 14px 14px 3px; }
-.mu-name { display: flex; align-items: center; justify-content: center; min-height: 26px; font-size: 11.5px; font-weight: 900; line-height: 1.1; text-align: center; }
-.is-mid .mu-name { min-height: 18px; font-size: 13px; }
-.is-hero .mu-name { min-height: 0; font-family: var(--display); font-weight: 400; font-size: clamp(16px, 5.6cqw, 22px); text-shadow: var(--outline); }
-.mu-stars { display: flex; justify-content: center; gap: 1px; min-height: 18px; }
-.mu-stars .ico { width: 18px; height: 18px; }
-.is-mid .mu-stars .ico { width: 22px; height: 22px; }
-.is-hero .mu-stars .ico { width: 32px; height: 32px; }
-.mu-stars .is-off { filter: grayscale(1) brightness(0.42); }
-.mu-next { display: flex; flex-direction: column; align-items: stretch; gap: 2px; align-self: stretch; min-width: 0; text-align: center; }
-.mu-next .kit-bar { height: 7px; margin: 2px 8px 1px; }
-.mu-next small { font-size: 11px; font-weight: 900; line-height: 1.15; color: var(--kit-dim); white-space: nowrap; }
-.mu-next small.is-max { color: var(--kit-gold-lite); }
-.is-hero .mu-next small { white-space: normal; }
-.is-small .mu-next { flex-direction: row; align-items: center; justify-content: center; gap: 3px; min-height: 13px; }
-.is-small .mu-next .kit-bar { flex: 1; margin: 0 3px; }
-.mu-count { position: absolute; top: 24px; right: 3px; padding: 0 5px; border-radius: 9px; background: var(--kit-ivory); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); font-size: 11px; font-weight: 900; line-height: 16px; }
-.is-hero .mu-count { top: 8px; right: 8px; font-size: 13px; line-height: 19px; }
-/* rarity: silver, sapphire, violet fire, gold */
-#hud .mu-card.r-rare:not(.is-locked) .mu-glass { box-shadow: inset 0 0 0 2px var(--rar), inset 0 0 14px var(--rar), 0 0 0 1.5px var(--ink); }
-#hud .mu-card.r-epic:not(.is-locked) .mu-glass { box-shadow: inset 0 0 0 2.5px var(--rar), inset 0 0 20px var(--rar), 0 0 0 1.5px var(--ink), 0 0 14px 4px rgba(200, 107, 255, 0.7); }
-#hud .mu-card.r-mythic:not(.is-locked) .mu-glass { background: radial-gradient(70% 70% at 50% 50%, rgba(255, 196, 60, 0.6), transparent 85%), linear-gradient(180deg, #4a2a5c, #2a0f1c); box-shadow: inset 0 0 0 3px #ffd23f, inset 0 0 24px #ffb020, 0 0 0 1.5px var(--ink); }
-#hud .mu-card.r-mythic:not(.is-locked) { filter: drop-shadow(0 0 9px rgba(255, 184, 32, 0.85)); }
-#hud .mu-card.r-mythic:not(.is-locked) .mu-plinth { background: linear-gradient(180deg, #a9701a, #4a2410); }
-#hud .mu-card.r-mythic:not(.is-locked) .mu-next small { color: var(--cream); }
-.mu-card.is-locked .mu-glass { background: linear-gradient(115deg, rgba(255, 255, 255, 0.14) 0 16%, transparent 31%), linear-gradient(180deg, #2c1a5a, #150a34); }
-.mu-card.is-locked .mu-plinth { background: linear-gradient(180deg, #3b2c6c, #1c1040); }
-.mu-card.is-locked .mu-name { color: var(--kit-dim); }
-
-/* ====================================================================== shelf reward */
-.mu-reward { position: relative; display: flex; align-items: center; gap: 11px; margin: 0 4px 3px; padding: 7px 11px; border-radius: 17px; background: linear-gradient(180deg, #fffdf4, #fbeac2 70%, #f1d596); box-shadow: var(--kit-lift); color: var(--ink); }
-.mu-reward.is-ready { background: linear-gradient(180deg, #fff4b0, #ffc93c 60%, #f49f12); animation: kit-ready 0.9s ease-in-out infinite alternate; }
-.mu-reward-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.mu-reward-info strong { font-family: var(--display); font-weight: 400; font-size: 14px; line-height: 1.15; }
-.mu-reward-info .kit-bar { height: 10px; margin: 2px 4px 1px; }
-.mu-prize { display: flex; flex-wrap: wrap; gap: 3px 9px; font-size: 11.5px; }
-.mu-prize b { display: inline-flex; align-items: center; gap: 3px; }
-.mu-prize .ico { width: 16px; height: 16px; }
-.mu-claim { flex: none; min-width: 92px; min-height: 48px; }
-
-/* ====================================================================== close-up */
-.mu-detail { display: flex; flex-direction: column; align-items: center; gap: 12px; min-height: 100%; padding: 0 4px; text-align: center; }
-.mu-title { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.mu-rank { gap: 6px; padding: 2px 12px; text-transform: uppercase; letter-spacing: 0.07em; }
-.kit-badge.mu-rank.is-slate { --a: color-mix(in srgb, var(--rar) 70%, #2a1c58); --b: color-mix(in srgb, var(--rar) 35%, #1a0c44); text-shadow: 0 1px 0 var(--ink); }
-.mu-pips { display: inline-flex; gap: 3px; }
-.mu-pips i { width: 6px; height: 6px; transform: rotate(45deg); background: #fff; box-shadow: 0 0 4px var(--rar); }
-.mu-title h3 { font-family: var(--display); font-weight: 400; font-size: clamp(23px, 8cqw, 33px); line-height: 1.05; text-shadow: var(--outline), 0 3px 0 var(--ink), 0 0 18px var(--rar); }
-.mu-stage { position: relative; align-self: stretch; overflow: hidden; border-radius: 50% 50% 18px 18px / 70px 70px 18px 18px;
-  background:
-    linear-gradient(115deg, rgba(255, 255, 255, 0.13) 0 14%, transparent 15% 22%, rgba(255, 255, 255, 0.06) 23% 28%, transparent 29%),
-    radial-gradient(70% 70% at 50% 48%, color-mix(in srgb, var(--gem) 45%, #2b1650), #10062a);
-  box-shadow: inset 0 0 26px color-mix(in srgb, var(--rar) 55%, transparent), 0 0 0 2px var(--ink), 0 0 0 5px var(--kit-gold), 0 0 0 6.5px var(--ink), 0 12px 20px rgba(3, 0, 16, 0.55);
-}
-.mu-stage::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 74%; background: linear-gradient(180deg, rgba(255, 248, 215, 0.4), rgba(255, 248, 215, 0)); clip-path: polygon(44% 0, 56% 0, 90% 100%, 10% 100%); pointer-events: none; }
-.mu-hero { position: relative; display: block; width: 100%; height: clamp(140px, 31cqh, 300px); }
-#hud .mu-step { position: absolute; z-index: 2; top: 50%; width: 46px; height: 46px; margin-top: -23px; padding: 13px; border-radius: 50%; background: linear-gradient(180deg, #fff2a8, #ffb81f); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff0b0, 0 0 0 5px var(--ink); color: var(--ink); }
-.mu-step .ico { display: block; width: 100%; height: 100%; }
-.mu-step.is-prev { left: 8px; }
-.mu-step.is-prev .ico { transform: scaleX(-1); }
-.mu-step.is-next { right: 8px; }
-
-.mu-track { align-self: stretch; padding: 8px 8px 9px; border-radius: 17px; background: var(--kit-lattice), linear-gradient(180deg, #4b2c9c, #1d0c4a); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.55), 0 0 0 1.5px var(--ink); }
-#hud .mu-marks { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 5px; list-style: none; }
-.mu-marks::before, .mu-marks::after { content: ''; position: absolute; left: 0; top: 17px; height: 9px; border-radius: 5px; }
-.mu-marks::before { right: 16.66%; background: #0c0522; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.7), 0 0 0 1.5px var(--kit-gold-deep), 0 0 0 2.5px var(--ink); }
-.mu-marks::after { width: min(var(--fill), 83.34%); background: linear-gradient(180deg, #fff6a8, #f29a14); box-shadow: 0 0 9px rgba(255, 196, 40, 0.9); }
-.mu-marks li { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.mu-marks i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #4a3c7c, #1a0c44); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #6a54b4, 0 0 0 4px var(--ink); }
-.mu-marks .ico { width: 34px; height: 34px; filter: grayscale(1) brightness(0.45); }
-.mu-marks li.is-won i { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold-lite), 0 0 0 4px var(--ink), 0 0 12px 4px rgba(255, 196, 50, 0.65); }
-.mu-marks li.is-won .ico { width: 40px; height: 40px; filter: none; }
-.mu-marks li.is-next i { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4px var(--ink); }
-.mu-marks li.is-next .ico { filter: grayscale(0.6) brightness(0.8); }
-.mu-marks span { font-size: 11px; font-weight: 900; color: var(--kit-dim); }
-.mu-marks li.is-won span { color: var(--kit-gold-lite); }
-.mu-track p { font-size: 11.5px; line-height: 1.3; color: var(--kit-dim); text-wrap: balance; }
-.mu-track p b { color: var(--cream); font-weight: 900; }
-
-#hud .mu-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; align-self: stretch; }
-.mu-facts > div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; padding: 5px 4px 6px; border-radius: 13px; background: linear-gradient(180deg, #fffdf4, #f4d99a); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4.5px var(--ink); color: var(--ink); }
-.mu-facts dt { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; color: #7a5c46; }
-#hud .mu-facts dd { font-family: var(--display); font-size: 13.5px; line-height: 1.1; }
-.mu-tip { font-size: 11.5px; line-height: 1.35; color: var(--kit-dim); text-wrap: balance; }
-.mu-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; align-self: stretch; }
-#hud .mu-thumb { display: block; min-width: 0; height: 52px; padding: 1px; border-radius: 12px; background: radial-gradient(90% 70% at 50% 60%, color-mix(in srgb, var(--rar) 45%, transparent), transparent), #1a0b40; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px color-mix(in srgb, var(--rar) 70%, transparent); }
-#hud .mu-thumb.is-active { box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2px #fff, 0 0 0 3.5px var(--kit-gold), 0 0 12px 5px rgba(255, 196, 50, 0.6); }
-.mu-thumb-art { display: block; width: 100%; height: 100%; }
-.mu-back { align-self: stretch; min-height: 50px; }
-#hud .mu-back { margin: auto 3px 3px; }
+#hud .mu-rarities { display: grid; flex-basis: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; list-style: none; }
+.mu-rarities li { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 4px 2px; border-radius: 10px; background: rgba(3, 22, 24, 0.6); line-height: 1.15; }
+.mu-rarities .rar-ico { width: 22px; height: 22px; }
+.mu-rarities b { font-family: var(--display); font-weight: 400; font-size: 13px; }
+.mu-rarities small { font-size: 11px; font-weight: 800; color: var(--kit-dim); }
 
 /* ====================================================================== small screens */
 @container shell (max-width: 344px) {
-  .mu-summary { gap: 10px; padding: 8px 9px; }
-  .mu-tally { gap: 5px; }
-  .mu-tally span { min-width: 46px; }
   .mu-tabs { gap: 8px 6px; }
   #hud .mu-tab { gap: 2px; }
-  .mu-tab-ring { width: 36px; height: 36px; }
-  .mu-tab-pic { width: 30px; height: 30px; }
-  .mu-tab-count { min-width: 19px; font-size: 11px; }
-  .mu-scene { padding-left: 9px; padding-right: 9px; }
-  .mu-grid { gap: 9px 6px; padding-left: 6px; padding-right: 6px; }
-  .mu-stars .ico { width: 16px; height: 16px; }
-  .is-mid .mu-stars .ico { width: 20px; height: 20px; }
-  .is-hero .mu-stars .ico { width: 28px; height: 28px; }
-  .is-hero .mu-plinth { gap: 4px; padding: 6px 6px; }
-  .mu-strip { gap: 4px; }
-  .mu-facts dt { letter-spacing: 0; }
-  #hud .mu-facts { gap: 7px; }
+  .mu-tab-ring { width: 34px; height: 34px; }
+  .mu-tab-pic { width: 28px; height: 28px; }
+  .mu-tab-count { min-width: 18px; font-size: 11px; }
+  #hud .mu-seat { height: 52px; }
+  .mu-stars .ico { width: 25px; height: 25px; }
+  .mu-starline { gap: 6px; }
+  #hud .mu-wanted { gap: 6px; padding-right: 7px; }
+  .mu-wanted-art { width: 42px; height: 42px; }
+  .mu-wanted-words b { font-size: 15px; }
+  .mu-wanted-words span { font-size: 11px; letter-spacing: -0.01em; }
+  .mu-wanted-pay { min-width: 38px; }
+  .mu-rank b { font-size: 14px; }
+  .mu-claim { min-width: 74px; }
+  .mu-sum-main { flex-basis: 150px; }
 }
 @container shell (max-height: 700px) {
-  #hud .mu-tab { height: 44px; }
-  .mu-tab-ring { width: 36px; height: 36px; }
-  .mu-tab-pic { width: 30px; height: 30px; }
-  .mu-scene { min-height: 86px; padding-top: 5px; padding-bottom: 5px; }
-  .mu-scene-isle { max-width: 112px; }
-  .mu-scene-words { gap: 1px; }
-  .mu-scene-words small { display: none; }
-  .mu-grid { padding-top: 9px; }
-  .is-hero .mu-art { height: 112px; }
-  .is-mid .mu-art { height: 84px; }
-  .mu-art { height: 62px; }
-  .mu-detail { gap: 9px; }
-  .mu-hero { height: 136px; }
-  .mu-stage { border-radius: 50% 50% 16px 16px / 40px 40px 16px 16px; }
-  .mu-tip { display: none; }
+  .mu-hero { height: 150px; }
+  #hud .mu-wanted { min-height: 52px; }
+  .mu-wanted-art { width: 46px; height: 46px; }
 }
-/* very short: the collection tally is in the header's count, so the gallery comes up */
-@container shell (max-height: 600px) {
-  .mu-summary { display: none; }
-  .sheet-body > .mu-summary + .mu-tabs { margin-top: 0; }
-  .sheet-body > .mu-tabs + * { margin-top: 15px; }
-}
+/* short and wide: the case on the left, the rest beside it */
 @container shell (max-height: 540px) and (min-width: 500px) {
-  .mu-tabs { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-  .mu-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-  #hud .mu-card, #hud .mu-card.is-mid { grid-column: span 2; }
-  #hud .mu-card.is-hero { grid-column: 1 / -1; }
-  .mu-art, .is-mid .mu-art { height: 66px; }
-  .is-hero .mu-art { height: 120px; }
-  .is-mid .mu-name { min-height: 26px; font-size: 11.5px; }
-  .is-mid .mu-stars .ico { width: 18px; height: 18px; }
-  .is-mid .mu-next { flex-direction: row; align-items: center; justify-content: center; gap: 3px; }
-  .is-mid .mu-next .kit-bar { flex: 1; margin: 0 3px; }
-  .mu-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; column-gap: 16px; }
-  .mu-stage { grid-column: 1; grid-row: 1 / span 5; justify-self: stretch; align-self: start; }
-  .mu-title, .mu-track, .mu-facts, .mu-strip, .mu-back { grid-column: 2; justify-self: stretch; }
-  .mu-hero { height: 240px; }
+  .sheet-shelf .sheet-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; column-gap: 16px; }
+  /* the case holds still while the column beside it scrolls */
+  .sheet-shelf .sheet-body > .mu-case { grid-column: 1; grid-row: 1 / span 6; align-self: start; position: sticky; top: 0; margin-top: 8px; }
+  .sheet-shelf .sheet-body > .mu-wanted, .sheet-shelf .sheet-body > .mu-tabs,
+  .sheet-shelf .sheet-body > .mu-set, .sheet-shelf .sheet-body > .mu-summary { grid-column: 2; }
+  .mu-hero { height: clamp(92px, 33cqh, 220px); }
+  .mu-stage { margin: 3px 0 4px; }
+  .mu-starline { margin-top: 5px; }
+  .mu-plate h3 { font-size: 19px; }
+  #hud .mu-wanted { gap: 6px; }
+  .mu-wanted-art { width: 44px; height: 44px; }
+  .mu-wanted-words span { font-size: 11px; }
 }

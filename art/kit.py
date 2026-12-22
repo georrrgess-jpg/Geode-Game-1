@@ -143,7 +143,7 @@ def pale():
     return rig.gold('pg', '#FFE59A', 0.14)
 
 
-def enamel(color='#2A1260'):
+def enamel(color='#063A40'):
     return rig.material('e', color, metal=0.0, rough=0.55, coat=0.06)
 
 
@@ -175,7 +175,7 @@ def save(name, w, h, span, outline=1.6, quality=86):
 def frame():
     """The sheet's gold frame: 256px, 9-slice at 72px. Ornate top corners, plain rails."""
     rig.reset(tilt=0)
-    g, p, dark = gold(), pale(), enamel('#1B0B45')
+    g, p, dark = gold(), pale(), enamel('#04262B')
     # 128 px = 1 unit; rails run past the bottom so the sheet's feet stay straight
     outer = rrect(0.94, 1.3, 0.2, cz=-0.36)
     tube(outer, 0.05, g)
@@ -188,7 +188,7 @@ def frame():
         slab([(cx - 0.135, cz - 0.135), (cx + 0.135, cz - 0.135), (cx + 0.135, cz + 0.135),
               (cx - 0.135, cz + 0.135)], 0.07, p, y=-0.07, bevel=0.03)
         ball(cx, cz, 0.108, g, y=-0.1, squash=0.6)
-        jewel(cx, cz, 0.082, '#FF4F9A', y=-0.17)
+        jewel(cx, cz, 0.082, '#FF7A1E', y=-0.17)
         for dx, dz in ((-s, 0), (0, -1)):
             tip = (cx + dx * 0.3, cz + dz * 0.3)
             ball(tip[0] + (0 if dx else s * 0.14), tip[1] + (0.14 if dx else 0), 0.034, p, y=-0.06)
@@ -220,13 +220,13 @@ def medal():
     def at(r):
         return [(x * r, z * r) for x, z in ring]
 
-    slab(at(0.82), 0.1, enamel('#1C0852'), y=0.1, bevel=0.04)
+    slab(at(0.82), 0.1, enamel('#07393F'), y=0.1, bevel=0.04)
     tube(at(0.83), 0.1, g)
     tube(at(0.715), 0.026, p, y=-0.05)
     for i in range(16):
         a = TAU * (i + 0.5) / 16
         ball(math.cos(a) * 0.83, math.sin(a) * 0.83, 0.036, p, y=-0.11)
-    for i, color in enumerate(('#58E8FF', '#FF4F9A', '#58E8FF', '#FF4F9A')):
+    for i, color in enumerate(('#58E8FF', '#FF8A2A', '#58E8FF', '#FF8A2A')):
         a = TAU * i / 4 + TAU / 8
         x, z = math.cos(a) * 0.85, math.sin(a) * 0.85
         ball(x, z, 0.12, g, y=-0.08, squash=0.55)
@@ -247,7 +247,7 @@ def plaque():
 
     # 320 x 96 px over 2.0 units: 160 px a unit, so half height 0.27
     slab(shape(0.74, 0.262, 0.17, 0.085), 0.08, g, y=0.06, bevel=0.028)
-    slab(shape(0.72, 0.205, 0.14, 0.06), 0.08, enamel('#27096B'), y=0.0, bevel=0.022)
+    slab(shape(0.72, 0.205, 0.14, 0.06), 0.08, enamel('#0A5B5E'), y=0.0, bevel=0.022)
     tube(shape(0.702, 0.183, 0.118, 0.052), 0.01, p, y=-0.05)
     for s in (-1, 1):
         ball(s * 0.89, 0, 0.078, g, y=-0.03, squash=0.6)
@@ -268,7 +268,7 @@ def crest():
         ball(s * 0.3, -0.14, 0.05, p, y=-0.05)
     slab([(-0.27, 0), (0, 0.33), (0.27, 0), (0, -0.33)], 0.1, g, y=-0.06, bevel=0.045)
     slab([(-0.18, 0), (0, 0.23), (0.18, 0), (0, -0.23)], 0.08, p, y=-0.11, bevel=0.03)
-    jewel(0, 0, 0.15, '#FF4F9A', y=-0.18, tall=1.25)
+    jewel(0, 0, 0.15, '#FF7A1E', y=-0.18, tall=1.25)
     save('crest', 256, 96, 2.05)
 
 
@@ -295,7 +295,52 @@ def close():
     save('close', 112, 112, 2.04)
 
 
-PIECES = {f.__name__: f for f in (frame, panel, medal, plaque, crest, gem, close)}
+def wood():
+    """Honey-wood planks behind the top bar, dock and sheet headers: 384 x 192, tiles both ways.
+
+    Painted rather than rendered: every wave fits the tile a whole number of times, so it repeats
+    without a seam."""
+    import numpy as np
+    w, h = 384, 192
+    rng = np.random.default_rng(11)
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    u, v = x / w * TAU, y / h * TAU
+
+    def waves(n, fx, fy, seed):
+        r = np.random.default_rng(seed)
+        out = np.zeros((h, w))
+        for _ in range(n):
+            a, b = r.integers(-fx, fx + 1), r.integers(-fy, fy + 1)
+            out += np.sin(a * u + b * v + r.random() * TAU) / (1 + abs(a) * 0.6 + abs(b) * 0.04)
+        return out / max(1e-6, np.abs(out).max())
+
+    planks = 3
+    ph = h // planks
+    row = (y // ph).astype(int)
+    base = np.array([(176, 104, 48), (190, 116, 54), (166, 96, 44)], float)[row]
+    # long grain: lines that run with the plank and wander a little
+    wander = waves(14, 4, 3, 3) * 5.0 + waves(10, 2, 1, 5) * 8.0
+    grain = np.sin((y + wander + row * 17) / h * TAU * 34)
+    fine = waves(60, 6, 70, 9)
+    streak = waves(24, 3, 26, 21)
+    tone = 1.0 + 0.085 * np.clip(grain, -1, 0.4) + 0.09 * fine + 0.09 * streak + 0.05 * waves(8, 2, 3, 31)
+    img = base * tone[..., None]
+    # seams: a dark groove with a lit edge under it, and one butt joint a plank
+    local = (y % ph)
+    img[local < 2] *= 0.48
+    img[(local >= 2) & (local < 4)] *= 1.22
+    img[local >= ph - 2] *= 0.8
+    for i, jx in enumerate((70, 265, 170)):
+        sel = (row == i) & (np.abs(x - jx) < 1.5)
+        img[sel] *= 0.55
+        img[(row == i) & (x >= jx + 1.5) & (x < jx + 3.5)] *= 1.18
+    img += rng.normal(0, 2.2, (h, w))[..., None]
+    path = os.path.join(rig.ASSETS, 'kit', 'wood.webp')
+    Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), 'RGB').save(path, 'WEBP', quality=78, method=6)
+    print('wood', os.path.getsize(path))
+
+
+PIECES = {f.__name__: f for f in (frame, panel, medal, plaque, crest, gem, close, wood)}
 
 if __name__ == '__main__':
     for name in sys.argv[1:] or PIECES:

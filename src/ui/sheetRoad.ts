@@ -1,20 +1,22 @@
 /**
- * The Level Road: the face of level scaling. Where you are and what you hold up top, a jump grid of
- * the twelve ranks under it, and one rank's levels at a time below: what each pays and unlocks.
- * Past the last level, Mastery Stars.
+ * The Level Road: the face of level scaling. All twelve ranks sit in one list, each with what it
+ * pays in full, so what is coming can be read at a glance; a rank opens into its levels. Where you
+ * are stays on top, "Jump to me" and "Claim all" stay under the thumb. Past the last level, Mastery
+ * Stars. Styles: road.css.
  */
 import { levelRewards, rewardLabel } from '../data/rewards';
 import * as B from '../game/balance';
 import { drawHammerPreview } from '../render/hammerRenderer';
 import { spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
-import type { Engine, Reward } from '../shared/types';
-import { button, el } from './dom';
+import type { Engine, LevelRoadInfo, Reward } from '../shared/types';
+import { burst, button, centreIn, el, pop, reducedMotion, setClass } from './dom';
 import type { SheetFactory } from './drawers';
-import { checkIcon, chestIcon, hammerIcon, lockIcon, masteryStarIcon, skillsIcon, starIcon, trophyIcon } from './icons';
-import { badge, bar, medal } from './kit';
+import { checkIcon, chestIcon, chevronIcon, hammerIcon, lockIcon, masteryStarIcon, pinIcon, skillsIcon, trophyIcon } from './icons';
+import { bar, medal } from './kit';
 import { type Rank, rankEmblem, RANKS, rewardTile, rankFor } from './text';
 import './goals.css';
+import './road.css';
 
 // ---------- ranks and unlocks (also used by Goals and the level-up reveal) ----------
 /** All twelve ranks (text.ts carries the v4 three). */
@@ -71,48 +73,52 @@ export function mergeRewards(list: Reward[]): Reward[] {
   return [...by.values()];
 }
 
+/** Everything a whole rank opens, said once each. */
+function rankUnlocks(from: number, to: number, credit: number): Unlock[] {
+  const out: Unlock[] = [];
+  const cap = B.powerCap(to);
+  if (from === 1 || cap > B.powerCap(from - 1)) {
+    out.push({ key: 'power', icon: hammerIcon(), text: Number.isFinite(cap) ? `Power max ${cap + credit}` : 'Power: no limit' });
+  }
+  let points = 0;
+  let row = false;
+  for (let l = from; l <= to; l++) {
+    for (const u of unlocksAt(l, credit)) {
+      if (u.key === 'skill') points++;
+      if (u.key === 'row') row = true;
+    }
+  }
+  if (row) out.push({ key: 'row', icon: skillsIcon(), text: 'New skill row' });
+  if (points) out.push({ key: 'skill', icon: skillsIcon(), text: `+${points} skill ${points === 1 ? 'point' : 'points'}` });
+  if (to >= B.ARTISAN_MAX) out.push({ key: 'mastery', icon: masteryStarIcon(), text: 'Mastery Stars' });
+  return out;
+}
+
 export const roadSheet: SheetFactory = (ctx) => {
   const { engine } = ctx;
-  /** The rank page on show; null until the first render has picked it. */
-  let page: number | null = null;
-  let turned = false;
-
-  /** Too short to pin the badge grid above the road (phones on their side have it beside the road). */
-  const tight = (): boolean => {
-    const h = ctx.root.clientHeight;
-    return h > 0 && h <= 660 && !(h <= 540 && ctx.root.clientWidth >= 500);
-  };
+  /** The ranks folded out; null until the first render has picked them. Kept across redraws. */
+  let open: Set<number> | null = null;
 
   const range = (i: number, max: number): [number, number] => [
     ALL_RANKS[i]!.level,
     Math.min(max, i + 1 < ALL_RANKS.length ? ALL_RANKS[i + 1]!.level - 1 : max),
   ];
 
-  const turn = (i: number): void => {
-    if (i === page) return;
-    page = i;
-    turned = true;
-    ctx.sound.ui('tick');
-    ctx.refresh(true);
-    const list = ctx.find('level-road');
-    if (!list) return;
-    const here = list.querySelector<HTMLElement>('[data-focus]');
-    list.scrollTop = 0;
-    if (here) {
-      const t = here.getBoundingClientRect();
-      const s = list.getBoundingClientRect();
-      list.scrollTop = Math.max(0, t.top - s.top - (s.height - t.height) / 2);
-    }
+  const spray = (node: Element, count: number): void => {
+    if (reducedMotion()) return;
+    const at = centreIn(ctx.root, node);
+    burst(ctx.fx, at.x, at.y, ['#FFD23F', '#FFF4DC', '#7CF0A0', '#FFB347'], count, 90);
   };
 
-  const claim = (level: number): void => {
+  const claim = (level: number, from: Element): void => {
     const got = engine.claimLevel(level);
     if (!got) return;
+    spray(from, 22);
     ctx.refresh();
     ctx.rewards.granted(`Level ${level} reward`, got);
   };
 
-  const claimAll = (): void => {
+  const claimAll = (from: Element): void => {
     const all: Reward[] = [];
     let count = 0;
     for (const level of engine.levelRoad().claimable) {
@@ -122,12 +128,13 @@ export const roadSheet: SheetFactory = (ctx) => {
       all.push(...got);
     }
     if (!count) return;
+    spray(from, 34);
     ctx.refresh();
     ctx.rewards.granted(`${count} level rewards`, mergeRewards(all));
   };
 
-  const tiles = (rewards: Reward[], tier: number): HTMLElement => {
-    const box = el('div', 'rd-tiles');
+  const tiles = (rewards: Reward[], tier: number, cls = ''): HTMLElement => {
+    const box = el('span', `rd-tiles ${cls}`);
     for (const x of rewards) {
       const t = rewardTile(x, tier);
       const tile = el('span', 'rd-tile', `<b>${t.short}</b>`);
@@ -145,14 +152,42 @@ export const roadSheet: SheetFactory = (ctx) => {
   const chips = (unlocks: Unlock[]): string =>
     unlocks.map((u) => `<span class="rd-unlock is-${u.key}">${u.icon}<span>${u.text}</span></span>`).join('');
 
+  /** One level on an open rank. */
+  const levelRow = (level: number, info: LevelRoadInfo, tier: number, credit: number): HTMLElement => {
+    const max = info.maxLevel ?? B.ARTISAN_MAX;
+    const reached = level <= info.level;
+    const claimable = info.claimable.includes(level);
+    const claimed = info.claimed.includes(level);
+    const now = level === info.level;
+    const rewards = levelRewards(level);
+    const li = el('li', `rd-lvl${reached ? ' is-reached' : ''}${claimable ? ' is-claimable' : ''}` +
+      `${claimed ? ' is-claimed' : ''}${now ? ' is-now' : ''}${level === info.level + 1 ? ' is-next' : ''}${level === max ? ' is-last' : ''}`);
+    li.dataset.level = String(level);
+    if (now) li.dataset.focus = '';
+    li.appendChild(el('span', 'rd-node', `<b>${level}</b>`));
+    const card = el('div', 'rd-card');
+    const body = el('div', 'rd-card-body');
+    if (now) body.appendChild(el('span', 'rd-you', `${pinIcon()}<span>You are here</span>`));
+    if (rewards.length) body.appendChild(tiles(rewards, tier));
+    else if (level === 1) body.appendChild(el('span', 'rd-start', 'Your journey begins here'));
+    const unlocks = unlocksAt(level, credit);
+    if (unlocks.length) body.appendChild(el('div', 'rd-unlocks', chips(unlocks)));
+    card.appendChild(body);
+    if (claimable) {
+      const b = button('btn btn-gold can-buy rd-claim', 'Claim', `level-claim-${level}`, () => claim(level, b));
+      card.appendChild(b);
+    } else if (claimed) card.appendChild(el('span', 'rd-state is-done', `${checkIcon()}<small>Claimed</small>`));
+    else if (!reached) card.appendChild(el('span', 'rd-state', `${lockIcon()}<small>${level - info.level} to go</small>`));
+    li.appendChild(card);
+    return li;
+  };
+
   return {
     title: 'Level Road',
     icon: trophyIcon(),
     signature() {
       const i = engine.levelRoad();
-      return [
-        i.level, i.xp, i.claimed.length, i.claimable.join(), i.masteryStars ?? 0, engine.state().selectedTier, page, tight(),
-      ].join('|');
+      return [i.level, i.xp, i.claimed.length, i.claimable.join(), i.masteryStars ?? 0, engine.state().selectedTier].join('|');
     },
     render(root) {
       const info = engine.levelRoad();
@@ -160,27 +195,25 @@ export const roadSheet: SheetFactory = (ctx) => {
       const max = info.maxLevel ?? B.ARTISAN_MAX;
       const stars = info.masteryStars ?? 0;
       const topped = info.level >= max;
+      const credit = powerCredit(engine);
       const rank = rankAt(info.level);
       const here = ALL_RANKS.indexOf(rank);
       const nextRank = ALL_RANKS[here + 1];
-      if (page === null) {
-        const [from, to] = range(here, max);
+      if (open === null) {
+        open = new Set([here]);
+        // the oldest rank with something still waiting opens too
         const waiting = info.claimable[0];
-        page = waiting !== undefined && !info.claimable.some((l) => l >= from && l <= to)
-          ? ALL_RANKS.indexOf(rankAt(waiting)) : here;
+        if (waiting !== undefined) open.add(ALL_RANKS.indexOf(rankAt(waiting)));
       }
+      const opened = open;
       root.classList.add('is-split', 'rd-body');
 
       // ---- where you are ----
       const head = el('div', 'rd-head');
       head.style.setProperty('--hue', rank.hue);
-      head.style.setProperty('--deep', rank.deep);
-      const hero = el('div', 'rd-hero');
-      const toRank = nextRank ? nextRank.level - info.level : 0;
-      hero.innerHTML =
-        rankBadge(info.level, 'is-hero', true) +
-        `<div class="rd-hero-text"><small class="rd-kicker">Artisan level ${info.level}</small><h3>${rank.name}</h3></div>`;
-      const words = hero.querySelector('.rd-hero-text')!;
+      head.innerHTML = rankBadge(info.level, 'is-hero', true);
+      const words = el('div', 'rd-hero-text',
+        `<small class="rd-kicker">Artisan level ${info.level}<i> · Rank ${here + 1} of ${ALL_RANKS.length}</i></small><h3>${rank.name}</h3>`);
       words.appendChild(
         bar(info.xp / Math.max(1, info.xpNeeded), {
           tone: topped ? 'violet' : 'xp',
@@ -188,139 +221,126 @@ export const roadSheet: SheetFactory = (ctx) => {
         }).node,
       );
       words.appendChild(el('small', 'rd-goal',
-        topped ? `${masteryStarIcon()}<span>Next Mastery Star: +1% coins</span>`
-          : nextRank ? `<span>${nextRank.name} in ${toRank} ${toRank === 1 ? 'level' : 'levels'}</span>`
+        topped ? `${masteryStarIcon()}<span>${stars ? `${formatNum(stars)} ${stars === 1 ? 'star' : 'stars'}: +${formatNum(stars)}% coins` : 'Next Mastery Star: +1% coins'}</span>`
+          : nextRank ? `<span>Next rank: <b>${nextRank.name}</b> at level ${nextRank.level}</span>`
             : `<span>Top rank. Level ${max} opens Mastery Stars</span>`));
-      head.appendChild(hero);
-
-      // ---- what you hold ----
-      const perks = el('div', 'rd-perks');
-      let points = 0;
-      try {
-        points = engine.skills?.().points ?? 0;
-      } catch {
-        points = 0;
-      }
-      let cap = Infinity;
-      try {
-        cap = engine.upgradeLimit?.('hammer').cap ?? Infinity;
-      } catch {
-        cap = Infinity;
-      }
-      const perk = (cls: string, icon: string, value: string, label: string): HTMLElement =>
-        el('div', `rd-perk ${cls}`, `${icon}<span><b>${value}</b><small>${label}</small></span>`);
-      perks.append(
-        perk(points ? 'is-hot' : '', skillsIcon(), String(points), points === 1 ? 'Skill point' : 'Skill points'),
-        perk('', hammerIcon(), Number.isFinite(cap) ? String(cap) : 'No cap', 'Power max'),
-      );
-      if (info.claimable.length > 1) {
-        const all = button('btn btn-gold can-buy rd-all', `<span>Claim all</span><i>${info.claimable.length}</i>`, 'level-claim-all', claimAll);
-        perks.appendChild(all);
-      } else perks.appendChild(perk(stars ? 'is-hot' : '', stars ? masteryStarIcon() : starIcon(), stars ? String(stars) : `${info.level} / ${max}`, stars ? `+${stars}% coins` : 'Levels'));
-      head.appendChild(perks);
-
-      // ---- jump to a rank ----
-      const ranks = el('div', 'rd-ranks');
-      ranks.setAttribute('aria-label', 'Ranks');
-      ALL_RANKS.forEach((r, i) => {
-        const [from, to] = range(i, max);
-        const waiting = info.claimable.some((l) => l >= from && l <= to);
-        const b = button(
-          `rd-rank${info.level >= from ? ' is-reached' : ''}${i === here ? ' is-here' : ''}${i === page ? ' is-open' : ''}`,
-          `${rankBadge(from)}<small>${from}</small>${waiting ? '<i class="rd-dot"></i>' : ''}`,
-          `road-rank-${i + 1}`,
-          () => turn(i),
-        );
-        b.style.setProperty('--hue', r.hue);
-        b.setAttribute('aria-label', `${r.name}, levels ${from} to ${to}${waiting ? ', reward waiting' : ''}`);
-        b.setAttribute('aria-pressed', String(i === page));
-        ranks.appendChild(b);
-      });
-      // a short phone cannot keep the badge grid up there: it rides at the top of the road and scrolls away
-      const rolls = tight();
-      if (!rolls) head.appendChild(ranks);
+      head.appendChild(words);
+      const track = el('div', 'rd-track', ALL_RANKS.map((r, i) =>
+        `<i class="${i < here ? 'is-past' : i === here ? 'is-here' : ''}" style="--hue:${r.hue}"></i>`).join(''));
+      track.setAttribute('aria-hidden', 'true');
+      head.appendChild(track);
       root.appendChild(head);
 
-      // ---- the rank on show ----
-      const shown = ALL_RANKS[page]!;
-      const [from, to] = range(page, max);
-      const scroller = el('div', 'scroller', '', 'level-road');
+      // ---- the road ----
+      const scroller = el('div', 'scroller rd-road', '', 'level-road');
       scroller.dataset.scroll = '';
-      scroller.setAttribute('aria-label', `Level road, ${shown.name}, levels ${from} to ${to}`);
-      if (rolls) scroller.appendChild(ranks);
-      const sheetPage = el('div', `rd-page${turned ? ' is-turned' : ''}`);
-      turned = false;
-      sheetPage.style.setProperty('--hue', shown.hue);
-      sheetPage.style.setProperty('--deep', shown.deep);
+      scroller.setAttribute('aria-label', 'All ranks and their rewards');
+      const chapters = el('ol', 'rd-chapters');
 
-      const reachedRank = info.level >= from;
-      const credit = powerCredit(engine);
-      const opens = unlocksAt(from, credit).filter((u) => u.key !== 'skill' && u.key !== 'mastery');
-      const capEnd = B.powerCap?.(to);
-      if (from === 1 && capEnd !== undefined) opens.push({ key: 'power', icon: hammerIcon(), text: `Power max ${capEnd + credit}` });
-      const banner = el('div', `rd-banner${reachedRank ? ' is-reached' : ''}`,
-        `${rankBadge(from, 'is-banner')}<div class="rd-banner-text"><small>Rank ${page + 1} of ${ALL_RANKS.length} · Levels ${from} to ${to}</small>` +
-          `<h4>${shown.name}</h4><p>${chips(opens)}</p></div><span class="rd-mark">${reachedRank ? checkIcon() : lockIcon()}</span>`);
-      sheetPage.appendChild(banner);
-
-      const list = el('ol', 'rd-levels');
-      for (let level = from; level <= to; level++) {
-        const reached = level <= info.level;
-        const claimable = info.claimable.includes(level);
-        const claimed = info.claimed.includes(level);
-        const rewards = levelRewards(level);
-        const li = el('li', `rd-lvl${reached ? ' is-reached' : ''}${claimable ? ' is-claimable' : ''}` +
-          `${claimed ? ' is-claimed' : ''}${level === info.level ? ' is-now' : ''}${level === info.level + 1 ? ' is-next' : ''}` +
-          `${level === from && level > 1 ? ' is-big' : ''}${level === max ? ' is-big' : ''}`);
-        if (level === info.level) li.dataset.focus = '';
-        li.appendChild(el('span', 'rd-node', `<b>${level}</b>`));
-        const card = el('div', 'rd-card');
-        const body = el('div', 'rd-card-body');
-        if (rewards.length) body.appendChild(tiles(rewards, tier));
-        else if (level === 1) body.appendChild(el('span', 'rd-start', 'Your journey begins here'));
-        const unlocks = unlocksAt(level, credit);
-        if (unlocks.length) body.appendChild(el('div', 'rd-unlocks', chips(unlocks)));
-        card.appendChild(body);
-        if (claimable) card.appendChild(button('btn btn-gold can-buy rd-claim', 'Claim', `level-claim-${level}`, () => claim(level)));
-        else if (claimed) card.appendChild(el('span', 'rd-state is-done', `${checkIcon()}<small>Claimed</small>`));
-        else if (rewards.length) {
-          card.appendChild(el('span', 'rd-state', reached ? '' : `${lockIcon()}<small>${level - info.level} to go</small>`));
+      const fill = (ch: HTMLElement, i: number, fresh: boolean): void => {
+        if (ch.querySelector('.rd-levels')) return;
+        const [from, to] = range(i, max);
+        const list = el('ol', `rd-levels${fresh ? ' is-unfolding' : ''}`);
+        for (let level = from; level <= to; level++) {
+          const row = levelRow(level, info, tier, credit);
+          row.style.setProperty('--i', String(level - from));
+          list.appendChild(row);
         }
-        if (level === info.level) li.appendChild(el('span', 'rd-you', 'You are here'));
-        li.appendChild(card);
-        list.appendChild(li);
-      }
-      sheetPage.appendChild(list);
+        ch.appendChild(list);
+      };
 
-      if (page === ALL_RANKS.length - 1) {
-        const m = el('div', `rd-mastery${topped ? ' is-open' : ''}`);
-        m.append(
-          medal(masteryStarIcon(), 'lg', topped ? 'is-lit' : 'is-off'),
-          el('div', '', `<h4>Mastery Stars${stars ? `\u00a0×\u00a0${formatNum(stars)}` : ''}</h4>` +
-            `<p>Past level ${max}, every ${formatNum(B.xpForLevel(max))} XP earns a star: <b>+1% coins</b>, without end.</p>`),
-          el('span', 'rd-mastery-chest', chestIcon()),
+      const setOpen = (ch: HTMLElement, i: number, on: boolean, fresh: boolean): void => {
+        if (on) {
+          opened.add(i);
+          fill(ch, i, fresh);
+        } else {
+          opened.delete(i);
+          ch.querySelector('.rd-levels')?.remove();
+        }
+        setClass(ch, 'is-open', on);
+        ch.querySelector('.rd-ch-head')!.setAttribute('aria-expanded', String(on));
+      };
+
+      ALL_RANKS.forEach((r, i) => {
+        const [from, to] = range(i, max);
+        const waiting = info.claimable.filter((l) => l >= from && l <= to).length;
+        const reached = info.level >= from;
+        const state = i === here ? 'is-here' : reached ? 'is-done' : i === here + 1 ? 'is-next is-ahead' : 'is-ahead';
+        const ch = el('li', `rd-ch ${state}${waiting ? ' has-prize' : ''}`);
+        ch.style.setProperty('--hue', r.hue);
+        ch.style.setProperty('--deep', r.deep);
+
+        const status = waiting ? `<em class="rd-status is-claim">Claim ${waiting}</em>`
+          : i === here ? `<em class="rd-status is-you">${pinIcon()}You</em>`
+            : reached ? `<em class="rd-status is-done">${checkIcon()}Done</em>`
+              : `<em class="rd-status">${lockIcon()}${from - info.level} ${from - info.level === 1 ? 'level' : 'levels'}</em>`;
+        const headBtn = button(
+          'rd-ch-head',
+          `${rankBadge(from, 'is-chapter')}<span class="rd-ch-words"><small>Levels ${from} to ${to}</small><b>${r.name}</b>${status}</span>` +
+            `<span class="rd-fold">${chevronIcon()}</span>`,
+          `road-rank-${i + 1}`,
+          () => {
+            ctx.sound.ui('tick');
+            setOpen(ch, i, !opened.has(i), true);
+          },
         );
-        sheetPage.appendChild(m);
-      }
+        headBtn.setAttribute('aria-label', `${r.name}, levels ${from} to ${to}${waiting ? `, ${waiting} rewards waiting` : ''}`);
+        ch.appendChild(headBtn);
 
-      const nav = el('div', 'rd-nav');
-      for (const [dir, id] of [[-1, 'road-prev'], [1, 'road-next']] as const) {
-        const i = page + dir;
-        const r = ALL_RANKS[i];
-        if (!r) {
-          nav.appendChild(el('span', ''));
-          continue;
-        }
-        const art = rankBadge(r.level);
-        const label = `<span><small>${dir < 0 ? 'Previous rank' : 'Next rank'}</small><b>${r.name}</b></span>`;
-        const b = button(`rd-turn is-${dir < 0 ? 'prev' : 'next'}`, dir < 0 ? art + label : label + art, id, () => turn(i));
-        b.style.setProperty('--hue', r.hue);
-        nav.appendChild(b);
-      }
-      sheetPage.appendChild(nav);
-      if (info.level === 1 && page === 0) sheetPage.appendChild(el('p', 'rd-hint', badge('Tip', 'violet').outerHTML + ' Crack geodes to earn XP and climb.'));
-      scroller.appendChild(sheetPage);
+        // the whole rank's takings, readable without opening it
+        const all: Reward[] = [];
+        for (let l = from; l <= to; l++) all.push(...levelRewards(l));
+        const sum = el('div', 'rd-sum');
+        if (all.length) sum.appendChild(tiles(mergeRewards(all), tier, 'is-sum'));
+        sum.appendChild(el('div', 'rd-unlocks', chips(rankUnlocks(from, to, credit))));
+        ch.appendChild(sum);
+        chapters.appendChild(ch);
+        setOpen(ch, i, opened.has(i), false);
+      });
+      scroller.appendChild(chapters);
+
+      const mastery = el('div', `rd-mastery${topped ? ' is-open' : ''}`);
+      mastery.append(
+        medal(masteryStarIcon(), 'lg', topped ? 'is-lit' : 'is-off'),
+        el('div', '', `<h4>Mastery Stars${stars ? `\u00a0×\u00a0${formatNum(stars)}` : ''}</h4>` +
+          `<p>Past level ${max}, every ${formatNum(B.xpForLevel(max))} XP earns a star: <b>+1% coins</b>, without end.</p>`),
+        el('span', 'rd-mastery-chest', chestIcon()),
+      );
+      scroller.appendChild(mastery);
       root.appendChild(scroller);
+
+      // ---- under the thumb ----
+      const foot = el('div', 'rd-foot');
+      const jump = button('btn btn-plate rd-jump', `${pinIcon()}<span>Jump to me</span>`, 'road-jump', () => {
+        const ch = chapters.children[here] as HTMLElement;
+        setOpen(ch, here, true, false);
+        const row = ch.querySelector<HTMLElement>(`[data-level="${info.level}"]`);
+        if (!row) return;
+        const t = row.getBoundingClientRect();
+        const s = scroller.getBoundingClientRect();
+        scroller.scrollTo({
+          top: scroller.scrollTop + t.top - s.top - Math.max(0, (s.height - t.height) / 2),
+          behavior: reducedMotion() ? 'auto' : 'smooth',
+        });
+        pop(row, 1.04, 520);
+      });
+      foot.appendChild(jump);
+      if (info.claimable.length) {
+        const n = info.claimable.length;
+        const all = button('btn btn-gold can-buy rd-all', `<span>${n > 1 ? 'Claim all' : 'Claim'}</span><i>${n}</i>`, 'level-claim-all', () => claimAll(all));
+        foot.appendChild(all);
+      } else {
+        const gives = topped ? [] : levelRewards(info.level + 1);
+        const next = el('div', 'rd-next-prize', `<span><small>${topped ? 'Road complete' : `Level ${info.level + 1} pays`}</small></span>`);
+        if (gives.length) {
+          next.querySelector('span')!.insertAdjacentHTML('beforeend', `<b>${gives.map((x) => {
+            const t = rewardTile(x, tier);
+            return `<span>${t.icon}${t.short}</span>`;
+          }).join('')}</b>`);
+        }
+        foot.appendChild(next);
+      }
+      root.appendChild(foot);
     },
   };
 };

@@ -95,7 +95,7 @@ export function pedestalBase(ctx: Ctx, x: number, y: number, rx: number): void {
   };
   disc(ry * 0.9, '#8A5A12');
   disc(ry * 0.35, '#D99A2B');
-  disc(0, '#3A2A58');
+  disc(0, '#0F4247');
   ctx.strokeStyle = 'rgba(255,226,150,0.85)';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -262,8 +262,8 @@ function vectorChest(ctx: Ctx, open: boolean): void {
   gold.addColorStop(0, '#FFE58A');
   gold.addColorStop(1, '#C8861A');
   const body = ctx.createLinearGradient(0, -4, 0, 54);
-  body.addColorStop(0, '#9A4FC9');
-  body.addColorStop(1, '#4B1F78');
+  body.addColorStop(0, '#C9702F');
+  body.addColorStop(1, '#6B3216');
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3.5;
   ctx.lineJoin = 'round';

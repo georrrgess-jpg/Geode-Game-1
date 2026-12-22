@@ -3,11 +3,14 @@
  * the gouges they leave and the "+X% bonus" tag. Buddies never swing the hammer.
  */
 import { getCrystal, getTier } from '../data/catalog';
-import { BANNER_HEIGHT, BANNER_TOP, type Stage } from '../shared/layout';
+import type { Stage } from '../shared/layout';
 import { displayFont, INK } from '../shared/theme';
 import type { RenderView } from '../shared/types';
 import { clamp, easeInOut, easeOutBack, hash, shade, TAU, type Ctx } from './fxMath';
 import type { Vfx } from './vfx';
+
+/** How far down the stage the left-hand buttons (chest, then Deep Dig) reach. */
+const SIDE_COLUMN = 136;
 
 /** Seconds a buddy takes to hop in before its blow lands. */
 export const APPROACH = 0.2;
@@ -131,7 +134,7 @@ export class BuddyChips {
         ctx.strokeStyle = 'rgba(255,248,230,0.55)';
         ctx.lineWidth = 1.2;
         trace(0.9, 1.1);
-        ctx.strokeStyle = 'rgba(30,8,44,0.8)';
+        ctx.strokeStyle = 'rgba(46,22,8,0.85)';
         ctx.lineWidth = 1.5;
         trace(0, 0);
       }
@@ -151,7 +154,7 @@ export class BuddyChips {
       ctx.fillStyle = 'rgba(255,250,235,0.75)';
       ctx.fill();
       bite(1.05, 0, 0);
-      ctx.fillStyle = '#2A0E3C';
+      ctx.fillStyle = '#06383A';
       ctx.fill();
       bite(0.58, k * 0.1, k * 0.16);
       ctx.fillStyle = inside;
@@ -164,8 +167,8 @@ export class BuddyChips {
   }
 
   /**
-   * The running bonus, pinned to the rock's left shoulder, with one pip per chip. Hidden while
-   * a headline is up, then faded back in.
+   * The running bonus, over the buddy at the left edge and clear of the rock, with one pip per
+   * chip. Hidden while a headline is up, then faded back in.
    */
   drawTag(ctx: Ctx, view: RenderView, stage: Stage, clock: number): void {
     let chips = view.buddyChips ?? 0;
@@ -179,15 +182,18 @@ export class BuddyChips {
     const text = `+${percent}% bonus`;
     const age = clock - this.popAt;
     const pop = age >= 0 && age < 0.3 ? 1 + 0.22 * (easeOutBack(age / 0.3) - age / 0.3) : 1;
-    const { x, y, r } = stage.geode;
+    const { x, r } = stage.geode;
+    const home = stage.buddies[0]!;
     ctx.save();
-    ctx.font = displayFont(14);
-    const pips = max > 0 && max <= 10;
-    const w = Math.max(ctx.measureText(text).width + 18, pips ? max * 9 + 14 : 0);
-    const h = pips ? 31 : 22;
-    // beside the shoulder of the rock, and below the banner row on short screens
-    const cx = Math.max(w / 2 + 72, Math.min(x - r * 0.98, x - r * 0.55 - w / 2));
-    const cy = Math.max(y - r * 0.86, stage.y + BANNER_TOP + BANNER_HEIGHT + h / 2 + 5);
+    ctx.font = displayFont(13);
+    // on a narrow, short screen that spot belongs to the side buttons: the Buddy card has the count
+    if (stage.w < 500 && home.y - home.size - 33 < stage.y + SIDE_COLUMN) return void ctx.restore();
+    const pips = max > 0 && max <= 8;
+    const w = Math.max(ctx.measureText(text).width + 14, pips ? max * 8 + 12 : 0);
+    const h = pips ? 30 : 21;
+    // over the buddy's head, never onto the rock
+    const cx = Math.max(w / 2 + 5, Math.min(home.x, x - r * 0.92 - w / 2 - 4));
+    const cy = home.y - home.size - h / 2 - 3;
     ctx.globalAlpha *= shown;
     ctx.translate(cx, cy);
     ctx.scale(pop, pop);
@@ -202,15 +208,15 @@ export class BuddyChips {
       ctx.closePath();
     };
     pill(3.5);
-    ctx.fillStyle = 'rgba(28,6,48,0.85)';
+    ctx.fillStyle = 'rgba(46,22,8,0.9)';
     ctx.fill();
     pill(2);
     ctx.fillStyle = '#FFCB45';
     ctx.fill();
     pill(0);
     const bg = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-    bg.addColorStop(0, '#8A3FE0');
-    bg.addColorStop(1, '#3B147A');
+    bg.addColorStop(0, '#1A9C90');
+    bg.addColorStop(1, '#0A4F52');
     ctx.fillStyle = bg;
     ctx.fill();
     ctx.textAlign = 'center';
@@ -224,7 +230,7 @@ export class BuddyChips {
     ctx.fillText(text, 0, ty);
     if (pips) {
       for (let i = 0; i < max; i++) {
-        const px = (i - (max - 1) / 2) * 9;
+        const px = (i - (max - 1) / 2) * 8;
         const py = h / 2 - 7;
         ctx.beginPath();
         ctx.moveTo(px, py - 3.6);

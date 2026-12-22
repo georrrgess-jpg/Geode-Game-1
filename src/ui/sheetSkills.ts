@@ -1,23 +1,25 @@
 /**
- * The Skills screen: three branches, three rows, one point per artisan level. Pick a gem in the
- * tree, read what it does now and next, learn it. Everything updates in place, so the unlock
- * animation is never cut off by a re-render. Styles: skills.css.
+ * The Skills screen: a jeweller's bench with a tree of set stones. Skill points are cut into the
+ * crystal at the root; brass wire runs from it up three branches. Pick a setting, read what it does
+ * now and next, learn it, and a spark runs up the wire to wake the stone. Everything updates in
+ * place, so the animation is never cut off by a redraw. Styles: skills.css.
  */
 import './skills.css';
 import { SKILL_BRANCHES, SKILLS } from '../data/skills';
 import { SKILL_POINTS_MAX, SKILL_ROW_LEVELS, xpForLevel } from '../game/balance';
 import { formatNum } from '../shared/theme';
 import type { SkillBranch, SkillId, SkillsInfo, SkillView } from '../shared/types';
-import { animate, burst, button, centreIn, el, floatLabel, orb, pop, reducedMotion, setClass, setText, shake } from './dom';
+import { animate, burst, button, centreIn, el, floatLabel, pop, reducedMotion, setClass, setText, shake } from './dom';
 import type { SheetFactory } from './drawers';
-import { checkIcon, gemIcon, lockIcon, skillIcon, skillsIcon } from './icons';
-import { bar, medal } from './kit';
+import { checkIcon, gemIcon, lockIcon, skillIcon, skillsIcon, toIcon } from './icons';
 
 const HUE: Record<SkillBranch, { hue: string; deep: string; burst: string[] }> = {
-  strike: { hue: '#ff8a4c', deep: '#8c2a12', burst: ['#FF9A4D', '#FFD23F', '#FFF4DC'] },
-  fortune: { hue: '#44e08c', deep: '#0d5c3f', burst: ['#7CF29C', '#FFD23F', '#FFF4DC'] },
-  workshop: { hue: '#55c2ff', deep: '#153f8c', burst: ['#7FE9FF', '#C98BFF', '#FFF4DC'] },
+  strike: { hue: '#ff9440', deep: '#8f300d', burst: ['#FF9A4D', '#FFD23F', '#FFF4DC'] },
+  fortune: { hue: '#4fe396', deep: '#0c6139', burst: ['#7CF29C', '#FFD23F', '#FFF4DC'] },
+  workshop: { hue: '#4fd8ec', deep: '#0b5a74', burst: ['#7FE9FF', '#FFE27A', '#FFF4DC'] },
 };
+
+const NS = 'http://www.w3.org/2000/svg';
 
 /** Kept between openings, so the player returns to the skill they were looking at. */
 let lastPicked: SkillId | null = null;
@@ -27,15 +29,19 @@ const pipsHtml = (rank: number, max: number): string =>
 
 interface Node {
   button: HTMLButtonElement;
-  orb: HTMLElement;
+  socket: HTMLElement;
   pips: HTMLElement;
-  /** The line running down to this gem from the one above (rows 2 and 3). */
-  link: HTMLElement | null;
+  /** The wire that feeds this setting from below. */
+  wire: SVGGElement;
+  row: number;
+  col: number;
 }
 
 export const skillsSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
   let disarm = 0;
+  let cheerTimer = 0;
+  let watch: ResizeObserver | null = null;
 
   return {
     title: 'Skills',
@@ -46,88 +52,137 @@ export const skillsSheet: SheetFactory = (ctx) => {
     render(root) {
       root.classList.add('is-split', 'skills-body');
       window.clearTimeout(disarm);
+      window.clearTimeout(cheerTimer);
+      watch?.disconnect();
 
       let info: SkillsInfo = engine.skills();
       const view = (id: SkillId): SkillView => info.skills.find((s) => s.id === id)!;
       let picked: SkillId =
         lastPicked ?? info.skills.find((s) => s.canLearn)?.id ?? info.skills.find((s) => s.rank > 0)?.id ?? 'steady';
 
-      // ---------- points and reset ----------
-      const top = el('div', 'sk-top');
-      const points = el('div', 'sk-points', `<b></b>`, 'skill-points');
-      const words = el('div', 'sk-words', '<b></b><small></small>');
-      const spent = bar(0, { tone: 'gold' });
-      words.appendChild(spent.node);
-      const reset = button('sk-reset', '', 'skills-reset', () => askReset());
-      top.append(points, words, reset);
-
-      // ---------- the tree ----------
+      // ---------- the bench and its tree ----------
+      const bench = el('div', 'sk-bench');
       const tree = el('div', 'sk-tree scroller');
       tree.dataset.scroll = '';
       const grid = el('div', 'sk-grid');
+      const wires = document.createElementNS(NS, 'svg');
+      wires.setAttribute('class', 'sk-wires');
+      wires.setAttribute('aria-hidden', 'true');
+      grid.appendChild(wires);
+
       const heads = {} as Record<SkillBranch, HTMLElement>;
-      SKILL_BRANCHES.forEach((b) => {
+      SKILL_BRANCHES.forEach((b, col) => {
         const head = el('div', `sk-branch is-${b.id}`, `<b>${b.name}</b><small></small>`);
         head.style.setProperty('--hue', HUE[b.id].hue);
         head.style.setProperty('--deep', HUE[b.id].deep);
+        head.style.gridArea = `1 / ${col + 1}`;
         head.title = b.blurb;
         heads[b.id] = head;
         grid.appendChild(head);
       });
 
+      // the tree grows upward: the first row sits just above the root
+      const gridRow = [6, 4, 2];
       const nodes = {} as Record<SkillId, Node>;
-      const gates: HTMLElement[] = [];
-      for (let r = 0; r < 3; r++) {
-        if (r > 0) {
-          const gate = el('div', 'sk-gate');
-          for (const b of SKILL_BRANCHES) {
-            const link = el('i', 'sk-link');
-            link.style.setProperty('--hue', HUE[b.id].hue);
-            gate.appendChild(link);
-          }
-          gate.appendChild(el('span', 'sk-lockline'));
-          gates.push(gate);
-          grid.appendChild(gate);
-        }
-        SKILL_BRANCHES.forEach((b, col) => {
+      SKILL_BRANCHES.forEach((b, col) => {
+        for (let r = 0; r < 3; r++) {
           const def = SKILLS.find((s) => s.branch === b.id && s.row === r)!;
           const node = button(
             `sk-node row-${r}`,
-            `<span class="sk-orb"><span class="sk-art">${skillIcon(def.id)}</span><i class="sk-lock">${lockIcon()}</i>` +
-              `<em class="sk-plus">+</em><em class="sk-crown">MAX</em></span>` +
+            `<span class="sk-socket"><i class="sk-rays"></i><i class="sk-bezel"></i><span class="sk-art">${skillIcon(def.id)}</span>` +
+              `<i class="sk-flash"></i><i class="sk-lock">${lockIcon()}</i><em class="sk-plus">+</em><em class="sk-crown">MAX</em></span>` +
               `<span class="sk-pips"></span><span class="sk-name">${def.name}</span>`,
             `skill-${def.id}`,
             () => pick(def.id),
           );
           node.style.setProperty('--hue', HUE[b.id].hue);
           node.style.setProperty('--deep', HUE[b.id].deep);
+          node.style.gridArea = `${gridRow[r]} / ${col + 1}`;
           grid.appendChild(node);
+          const wire = document.createElementNS(NS, 'g');
+          wire.setAttribute('class', 'sk-wire');
+          wire.style.setProperty('--hue', HUE[b.id].hue);
+          wire.innerHTML = '<path class="w-case"/><path class="w-core"/><path class="w-glow"/><path class="w-lit"/>';
+          wires.appendChild(wire);
           nodes[def.id] = {
             button: node,
-            orb: node.querySelector('.sk-orb')!,
+            socket: node.querySelector('.sk-socket')!,
             pips: node.querySelector('.sk-pips')!,
-            link: r > 0 ? (gates[r - 1]!.children[col] as HTMLElement) : null,
+            wire,
+            row: r,
+            col,
           };
-        });
-      }
-      tree.appendChild(grid);
+        }
+      });
 
-      // ---------- the detail card ----------
+      const gates = [1, 2].map((r) => {
+        const gate = el('div', 'sk-gate', '<span class="sk-gatetag"></span>');
+        gate.style.gridArea = `${r === 1 ? 5 : 3} / 1 / auto / -1`;
+        grid.appendChild(gate);
+        return gate;
+      });
+
+      // ---------- the root: what there is to spend ----------
+      const learned = el('div', 'sk-learned', '<b></b><small></small>');
+      const points = el('div', 'sk-points', '<i class="sk-gemcut"></i><b></b><small></small>', 'skill-points');
+      const reset = button('sk-reset', '', 'skills-reset', () => askReset());
+      learned.style.gridArea = '7 / 1';
+      points.style.gridArea = '7 / 2';
+      reset.style.gridArea = '7 / 3';
+      grid.append(learned, points, reset);
+      tree.appendChild(grid);
+      const cheer = el('div', 'sk-cheer');
+      cheer.setAttribute('aria-live', 'polite');
+      bench.append(tree, cheer);
+
+      // ---------- the card that explains one ----------
       const detail = el('div', 'sk-detail');
       const dHead = el('div', 'sk-d-head');
-      const dMedal = medal('', 'md');
-      const dName = el('div', 'sk-d-name', '<b></b><small></small><span class="sk-pips is-big"></span>');
-      dHead.append(dMedal, dName);
+      const dGem = el('span', 'sk-d-gem');
+      const dName = el('div', 'sk-d-name', '<b></b><small></small>');
+      const dPips = el('span', 'sk-pips is-big');
+      dHead.append(dGem, dName, dPips);
       const compare = el('div', 'sk-compare');
       const nowBox = el('div', 'sk-now', '<small>Now</small><p></p>');
-      const nextBox = el('div', 'sk-next', '<small>Next rank</small><p></p>');
-      compare.append(nowBox, nextBox);
+      const nextBox = el('div', 'sk-next', '<small></small><p></p>');
+      compare.append(nowBox, el('span', 'sk-arrow', toIcon()), nextBox);
       const learn = button('btn sk-learn', '', 'skill-learn', () => learnPicked());
       detail.append(dHead, compare, learn);
 
-      const main = el('div', 'sk-main');
-      main.append(top, tree);
-      root.append(main, detail);
+      root.append(bench, detail);
+
+      // ---------- the brass wire ----------
+      const centre = (node: HTMLElement, inner: HTMLElement): { x: number; y: number } => ({
+        x: node.offsetLeft + inner.offsetLeft + inner.offsetWidth / 2,
+        y: node.offsetTop + inner.offsetTop + inner.offsetHeight / 2,
+      });
+      const rootPoint = (): { x: number; y: number } => ({
+        x: points.offsetLeft + points.offsetWidth / 2,
+        y: points.offsetTop + points.offsetHeight * 0.28,
+      });
+      const draw = (): void => {
+        if (!grid.isConnected || !grid.offsetWidth) return;
+        wires.setAttribute('viewBox', `0 0 ${grid.offsetWidth} ${grid.offsetHeight}`);
+        wires.setAttribute('width', String(grid.offsetWidth));
+        wires.setAttribute('height', String(grid.offsetHeight));
+        const from = rootPoint();
+        for (const n of Object.values(nodes)) {
+          const to = centre(n.button, n.socket);
+          let d: string;
+          if (n.row === 0) {
+            // out of the crystal, sideways first, then up into the setting
+            const side = n.col - 1;
+            d = side === 0
+              ? `M${from.x} ${from.y}L${to.x} ${to.y}`
+              : `M${from.x + side * 18} ${from.y + 4}C${to.x - side * 6} ${from.y + 2} ${to.x} ${from.y - 6} ${to.x} ${to.y}`;
+          } else {
+            const below = Object.values(nodes).find((o) => o.col === n.col && o.row === n.row - 1)!;
+            const at = centre(below.button, below.socket);
+            d = `M${at.x} ${at.y}L${to.x} ${to.y}`;
+          }
+          for (const p of n.wire.children) p.setAttribute('d', d);
+        }
+      };
 
       // ---------- keeping it in step ----------
       const syncDetail = (): void => {
@@ -135,18 +190,19 @@ export const skillsSheet: SheetFactory = (ctx) => {
         const branch = SKILL_BRANCHES.find((b) => b.id === s.branch)!;
         detail.style.setProperty('--hue', HUE[s.branch].hue);
         detail.style.setProperty('--deep', HUE[s.branch].deep);
-        if (dMedal.dataset.id !== s.id) {
-          dMedal.dataset.id = s.id;
-          dMedal.innerHTML = skillIcon(s.id);
+        if (dGem.dataset.id !== s.id) {
+          dGem.dataset.id = s.id;
+          dGem.innerHTML = skillIcon(s.id);
         }
         dName.querySelector('b')!.textContent = s.name;
         dName.querySelector('small')!.textContent = `${branch.name} · Rank ${s.rank} of ${s.max}`;
-        dName.querySelector('.sk-pips')!.innerHTML = pipsHtml(s.rank, s.max);
+        dPips.innerHTML = pipsHtml(s.rank, s.max);
         setClass(detail, 'is-max', s.rank >= s.max);
         nowBox.querySelector('p')!.textContent = s.now;
         nextBox.querySelector('small')!.textContent = s.next === null ? 'Mastered' : 'Next rank';
-        nextBox.querySelector('p')!.innerHTML = s.next === null ? `${checkIcon()} Nothing left to learn` : '';
-        if (s.next !== null) nextBox.querySelector('p')!.textContent = s.next;
+        const next = nextBox.querySelector('p')!;
+        if (s.next === null) next.innerHTML = `${checkIcon()} Nothing left to learn`;
+        else next.textContent = s.next;
 
         let tone = 'btn-slate';
         let html: string;
@@ -174,12 +230,11 @@ export const skillsSheet: SheetFactory = (ctx) => {
         info = engine.skills();
         const level = engine.state().artisanLevel;
         setText(points.querySelector('b')!, String(info.points));
+        setText(points.querySelector('small')!, info.points === 1 ? 'point' : 'points');
         setClass(points, 'is-ready', info.points > 0);
         points.setAttribute('aria-label', `${info.points} skill points to spend`);
-        words.querySelector('b')!.textContent = info.points === 1 ? 'point to spend' : 'points to spend';
-        words.querySelector('small')!.textContent =
-          info.spent >= SKILL_POINTS_MAX ? 'Every skill mastered!' : `${info.spent} of ${SKILL_POINTS_MAX} learned · 1 per level`;
-        spent.set(info.spent / SKILL_POINTS_MAX);
+        learned.querySelector('b')!.textContent = `${info.spent}/${SKILL_POINTS_MAX}`;
+        learned.querySelector('small')!.textContent = info.spent >= SKILL_POINTS_MAX ? 'all mastered' : 'learned';
 
         for (const b of SKILL_BRANCHES) {
           const own = info.skills.filter((s) => s.branch === b.id);
@@ -201,19 +256,16 @@ export const skillsSheet: SheetFactory = (ctx) => {
             'aria-label',
             `${s.name}, rank ${s.rank} of ${s.max}. ${s.lockedReason ?? (s.canLearn ? 'Can be learned.' : '')}`,
           );
-          n.orb.style.setProperty('--p', (s.rank / s.max).toFixed(3));
           const pips = pipsHtml(s.rank, s.max);
           if (n.pips.innerHTML !== pips) n.pips.innerHTML = pips;
-          if (n.link) {
-            setClass(n.link, 'is-open', !locked);
-            setClass(n.link, 'is-live', !locked && s.rank > 0);
-          }
+          n.wire.classList.toggle('is-open', !locked);
+          n.wire.classList.toggle('is-live', s.rank > 0);
         }
         gates.forEach((gate, i) => {
           const need = SKILL_ROW_LEVELS[i + 1]!;
           const open = level >= need;
           setClass(gate, 'is-open', open);
-          gate.querySelector('.sk-lockline')!.innerHTML = open
+          gate.querySelector('.sk-gatetag')!.innerHTML = open
             ? `${checkIcon()}<span>Level ${need}</span>`
             : `${lockIcon()}<span>Artisan level ${need}</span>`;
         });
@@ -232,8 +284,48 @@ export const skillsSheet: SheetFactory = (ctx) => {
         sound.ui('tap');
         picked = lastPicked = id;
         sync();
-        pop(nodes[id].orb, 1.16, 300);
-        pop(detail, 1.025, 240);
+        pop(nodes[id].socket, 1.14, 300);
+        pop(detail, 1.02, 240);
+      }
+
+      /** A spark that runs from the root up the wire into the setting. */
+      function spark(id: SkillId, done: () => void): void {
+        const target = nodes[id];
+        const chain = Object.values(nodes)
+          .filter((n) => n.col === target.col && n.row <= target.row)
+          .sort((a, b) => a.row - b.row)
+          .map((n) => n.wire.lastElementChild as SVGPathElement);
+        const spots: Array<{ x: number; y: number }> = [];
+        for (const path of chain) {
+          const len = path.getTotalLength?.() ?? 0;
+          for (let i = 0; len && i <= 10; i++) spots.push(path.getPointAtLength((len * i) / 10));
+        }
+        if (reducedMotion() || spots.length < 2) return done();
+        const frames = spots.map((p) => ({ transform: `translate(${p.x}px, ${p.y}px)` }));
+        const time = 300 + target.row * 130;
+        for (let i = 0; i < 5; i++) {
+          const dot = el('i', `sk-spark${i ? ' is-tail' : ''}`);
+          dot.style.setProperty('--hue', HUE[view(id).branch].hue);
+          dot.style.setProperty('--s', String(1 - i * 0.16));
+          grid.appendChild(dot);
+          const run = dot.animate(frames, { duration: time, delay: i * 34, easing: 'cubic-bezier(.45,.05,.7,.6)', fill: 'both' });
+          run.onfinish = () => {
+            dot.remove();
+            if (i === 0) done();
+          };
+        }
+      }
+
+      /** The big moment, over the bench: the stone, what it is now, what it does. */
+      function celebrate(s: SkillView, first: boolean): void {
+        window.clearTimeout(cheerTimer);
+        const mastered = s.rank >= s.max;
+        cheer.style.setProperty('--hue', HUE[s.branch].hue);
+        cheer.style.setProperty('--deep', HUE[s.branch].deep);
+        cheer.innerHTML =
+          `<div class="sk-cheer-card${mastered ? ' is-max' : ''}"><span class="sk-cheer-gem"><i class="sk-cheer-rays"></i>${skillIcon(s.id)}</span>` +
+          `<em>${mastered ? 'Mastered!' : first ? 'Learned!' : `Rank ${s.rank}!`}</em><b>${s.name}</b><p>${s.now}</p></div>`;
+        cheerTimer = window.setTimeout(() => (cheer.textContent = ''), mastered ? 2100 : 1700);
       }
 
       function learnPicked(): void {
@@ -249,25 +341,26 @@ export const skillsSheet: SheetFactory = (ctx) => {
           return;
         }
         lastPicked = id;
-        const from = centreIn(ctx.root, learn);
         const node = nodes[id];
         sync();
-        pop(points, 1.35, 420);
+        pop(points, 1.22, 380);
+        const from = centreIn(ctx.root, points);
+        floatLabel(ctx.fx, from.x + 26, from.y - 18, '-1', 'gain');
         const look = HUE[before.branch];
-        // a spark carries the point from the button into the gem, then the gem wakes up
-        orb(ctx.fx, from, centreIn(ctx.root, node.orb), look.hue, () => {
-          if (!node.orb.isConnected) return;
-          const at = centreIn(ctx.root, node.orb);
-          const mastered = view(id).rank >= view(id).max;
+        spark(id, () => {
+          if (!node.socket.isConnected) return;
+          const after = view(id);
+          const mastered = after.rank >= after.max;
           node.button.classList.remove('just-learned');
           void node.button.offsetWidth;
           node.button.classList.add('just-learned');
-          burst(ctx.fx, at.x, at.y, look.burst, mastered ? 34 : 20, mastered ? 110 : 76);
-          floatLabel(ctx.fx, at.x, at.y - 24, mastered ? 'Mastered!' : before.rank === 0 ? 'Learned!' : `Rank ${before.rank + 1}!`, 'gain');
+          const at = centreIn(ctx.root, node.socket);
+          burst(ctx.fx, at.x, at.y, look.burst, mastered ? 36 : 24, mastered ? 130 : 96);
           const pip = node.pips.querySelectorAll('.on');
           const last = pip[pip.length - 1];
-          if (last) pop(last, 2.2, 520);
-          pop(detail.querySelector('.sk-compare')!, 1.05, 320);
+          if (last) pop(last, 2.4, 560);
+          pop(compare, 1.05, 320);
+          celebrate(after, before.rank === 0);
         });
       }
 
@@ -280,7 +373,8 @@ export const skillsSheet: SheetFactory = (ctx) => {
         if (engine.state().gems < info.respecCost) {
           shake(reset);
           sound.ui('denied');
-          floatLabel(ctx.fx, centreIn(ctx.root, reset).x, centreIn(ctx.root, reset).y + 34, `Needs ${info.respecCost} gems`, 'gain');
+          const at = centreIn(ctx.root, reset);
+          floatLabel(ctx.fx, at.x - 24, at.y - 30, `Needs ${info.respecCost} gems`, 'gain');
           return;
         }
         if (!reset.classList.contains('is-armed')) {
@@ -297,19 +391,26 @@ export const skillsSheet: SheetFactory = (ctx) => {
         window.clearTimeout(disarm);
         reset.classList.remove('is-armed');
         if (!engine.respecSkills()) return;
+        cheer.textContent = '';
         sync();
         if (!reducedMotion()) {
-          // every gem lets go of its light and the points fly home
+          // every stone lets go of its light and the points fall back into the crystal
           for (const n of Object.values(nodes)) {
-            animate(n.orb, [{ filter: 'brightness(2.2)', scale: '1.1' }, { filter: 'brightness(1)', scale: '1' }], { duration: 480, easing: 'ease-out' });
+            animate(n.socket, [{ transform: 'scale(1.16)', opacity: 0.4 }, { transform: 'scale(1)', opacity: 1 }], { duration: 480, easing: 'ease-out' });
           }
         }
         const at = centreIn(ctx.root, points);
-        burst(ctx.fx, at.x, at.y, ['#C98BFF', '#FFD23F', '#FFF4DC'], 26, 90);
-        pop(points, 1.5, 520);
+        burst(ctx.fx, at.x, at.y, ['#4FD8EC', '#FFD23F', '#FFF4DC'], 28, 100);
+        pop(points, 1.4, 520);
       }
 
       sync();
+      // the wire follows the settings wherever the layout puts them
+      if (typeof ResizeObserver === 'function') {
+        watch = new ResizeObserver(() => draw());
+        watch.observe(grid);
+      }
+      requestAnimationFrame(draw);
     },
   };
 };

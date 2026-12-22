@@ -1,6 +1,6 @@
 /**
  * The sweep meter and the re-cut dial. Owned by the STAGE agent.
- * A jewelled gold meter: three enamel bands around a white-hot sweet spot, and a pink pointer
+ * A jewelled gold meter: amber, jade and white-gold bands in a deep teal channel, and a coral pointer
  * with a soft trail. Static art is cached offscreen, so a frame is a few sprite blits.
  */
 import { glowSprite } from '../render/fxSprites';
@@ -14,7 +14,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 
 /** Band colours. Grade words elsewhere use the same ones, so colour teaches the meter. */
 export const GRADE_COLOR: Record<HitGrade, string> = {
-  MISS: '#B9B2D0',
+  MISS: '#D2C4AE',
   GOOD: '#F2AC38',
   PERFECT: '#2FD584',
   JACKPOT: '#FFD84A',
@@ -116,7 +116,7 @@ function paintPill(ctx: Ctx, w: number, h: number, z: Zones, fever: boolean): vo
 
   // soft drop shadow (cheap passes, no blur)
   for (const [grow, dy, a] of [[8, 6, 0.14], [4, 5, 0.2], [1, 3, 0.3]] as const) {
-    ctx.fillStyle = `rgba(20,4,34,${a})`;
+    ctx.fillStyle = `rgba(34,14,2,${a})`;
     capsule(ctx, x - B - grow, y - B + dy, w + (B + grow) * 2, h + B * 2 + grow / 2);
     ctx.fill();
   }
@@ -142,9 +142,9 @@ function paintPill(ctx: Ctx, w: number, h: number, z: Zones, fever: boolean): vo
   ctx.fillStyle = '#2A0F12';
   ctx.fill();
   const body = ctx.createLinearGradient(0, y, 0, y + h);
-  body.addColorStop(0, '#120628');
-  body.addColorStop(0.55, '#2C1260');
-  body.addColorStop(1, '#48208C');
+  body.addColorStop(0, '#02171A');
+  body.addColorStop(0.55, '#063338');
+  body.addColorStop(1, '#0D5754');
   ctx.fillStyle = body;
   capsule(ctx, x, y, w, h);
   ctx.fill();
@@ -165,14 +165,14 @@ function paintPill(ctx: Ctx, w: number, h: number, z: Zones, fever: boolean): vo
     return hw;
   };
   // GOOD: amber enamel
-  const goodW = band(z.goodHalf, ['#FFE08A', '#FFAE24', '#E86A0C', '#FF9A2A'], bh / 2, 0);
+  const goodW = band(z.goodHalf, ['#FFE79A', '#FFB62C', '#EE7A0A', '#FFA424'], bh / 2, 0);
   ctx.strokeStyle = 'rgba(255,244,190,0.75)';
   ctx.lineWidth = 1;
   capsule(ctx, mid - goodW + 0.5, by + 0.5, goodW * 2 - 1, bh - 1);
   ctx.stroke();
 
   // PERFECT: cut emerald
-  const perfW = band(z.perfectHalf, ['#B8FFD9', '#2BE58C', '#069A58', '#24D384'], 4, -2);
+  const perfW = band(z.perfectHalf, ['#D2FFDF', '#4BEE8C', '#0BA054', '#35DC7E'], 4, -2);
   ctx.save();
   capsule(ctx, mid - perfW, y + 1, perfW * 2, h - 2, 4);
   ctx.clip();
@@ -206,8 +206,8 @@ function paintPill(ctx: Ctx, w: number, h: number, z: Zones, fever: boolean): vo
 
   // glass: inner shadow under the bezel, then a bright gloss across the top
   const inner = ctx.createLinearGradient(0, y, 0, y + 6);
-  inner.addColorStop(0, 'rgba(10,0,24,0.55)');
-  inner.addColorStop(1, 'rgba(10,0,24,0)');
+  inner.addColorStop(0, 'rgba(2,16,18,0.55)');
+  inner.addColorStop(1, 'rgba(2,16,18,0)');
   ctx.fillStyle = inner;
   ctx.fillRect(x, y, w, 6);
   const gloss = ctx.createLinearGradient(0, y + 2, 0, y + h * 0.48);
@@ -227,8 +227,8 @@ function paintPill(ctx: Ctx, w: number, h: number, z: Zones, fever: boolean): vo
   ctx.stroke();
 
   // jewelled end caps
-  jewel(ctx, x - B - 0.5, y + h / 2, 6, 8.5, '#FF9DB4', '#F0285A', '#8E0A32');
-  jewel(ctx, x + w + B + 0.5, y + h / 2, 6, 8.5, '#FF9DB4', '#F0285A', '#8E0A32');
+  jewel(ctx, x - B - 0.5, y + h / 2, 6, 8.5, '#B4FFF0', '#1FC0AA', '#07625A');
+  jewel(ctx, x + w + B + 0.5, y + h / 2, 6, 8.5, '#B4FFF0', '#1FC0AA', '#07625A');
   // The sweet spot is fixed, so its mark stays quiet: two small notches set into the frame,
   // nothing that could be taken for the needle.
   ctx.fillStyle = '#5A2F06';
@@ -270,7 +270,7 @@ let needle: HTMLCanvasElement | null = null;
 let needleKey = '';
 
 /**
- * One big hot-pink pointer riding above the meter on a white stem. Its colour and lopsided
+ * One big coral-red pointer riding above the meter on a cream stem. Its colour and lopsided
  * shape appear nowhere else on the bar, so the eye never loses the moving part.
  */
 function needleSprite(h: number, dpr: number): HTMLCanvasElement {
@@ -282,10 +282,10 @@ function needleSprite(h: number, dpr: number): HTMLCanvasElement {
       const c = NEEDLE_W / 2;
       ctx.lineJoin = 'round';
       // stem, with a round foot
-      ctx.fillStyle = '#22062E';
+      ctx.fillStyle = '#2A0904';
       capsule(ctx, c - 4.5, 12, 9, H - 13);
       ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = '#FFFBEF';
       capsule(ctx, c - 2.5, 14, 5, H - 17);
       ctx.fill();
       // head: a rounded arrow pointing down at the bar
@@ -299,13 +299,13 @@ function needleSprite(h: number, dpr: number): HTMLCanvasElement {
         ctx.closePath();
       };
       head();
-      ctx.strokeStyle = '#22062E';
+      ctx.strokeStyle = '#2A0904';
       ctx.lineWidth = 4;
       ctx.stroke();
       const g = ctx.createLinearGradient(0, 2, 0, NEEDLE_TOP + 5);
-      g.addColorStop(0, '#FF8FC4');
-      g.addColorStop(0.45, '#FF2E88');
-      g.addColorStop(1, '#C4005C');
+      g.addColorStop(0, '#FF9C86');
+      g.addColorStop(0.45, '#F5362B');
+      g.addColorStop(1, '#A80A18');
       ctx.fillStyle = g;
       ctx.fill();
       ctx.strokeStyle = '#FFFFFF';
@@ -326,8 +326,8 @@ function trailSprite(): HTMLCanvasElement {
     trail = makeSprite(64, 32, 1, (ctx) => {
       const g = ctx.createLinearGradient(0, 0, 64, 0);
       g.addColorStop(0, 'rgba(255,255,255,0.95)');
-      g.addColorStop(0.4, 'rgba(176,228,255,0.55)');
-      g.addColorStop(1, 'rgba(150,200,255,0)');
+      g.addColorStop(0.4, 'rgba(255,240,200,0.55)');
+      g.addColorStop(1, 'rgba(255,224,160,0)');
       ctx.fillStyle = g;
       // two nested wedges give a soft edge without a blur
       for (const [half, a] of [[14, 0.45], [9, 0.6], [4.5, 0.8]] as const) {
@@ -511,6 +511,15 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   const dist = Math.abs(view.needle - 0.5);
   const zone: HitGrade =
     dist <= z.jackpotHalf ? 'JACKPOT' : dist <= z.perfectHalf ? 'PERFECT' : dist <= z.goodHalf ? 'GOOD' : 'MISS';
+  // the band the marker is over lights up, so the reward of a tap reads at a glance
+  if (!held && zone !== 'MISS') {
+    const half = (zone === 'JACKPOT' ? z.jackpotHalf : zone === 'PERFECT' ? z.perfectHalf : z.goodHalf) * travel;
+    ctx.globalAlpha = full * 0.3;
+    ctx.fillStyle = '#FFFFFF';
+    capsule(ctx, mid - half, rect.y + 2, half * 2, h - 4, zone === 'GOOD' ? (h - 4) / 2 : 4);
+    ctx.fill();
+    ctx.globalAlpha = full;
+  }
   // smooth swell of the sweet spot as the marker closes on it
   const d = (view.needle - 0.5) / Math.max(0.01, z.jackpotHalf * 2.6);
   const near = held ? 0 : Math.exp(-d * d);
@@ -558,7 +567,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   // the marker: trail, light, needle
   const x = left + travel * view.needle;
   if (!calm && !held) drawTrail(ctx, left, travel, rect.y - 1, h + 2, 1);
-  const tint = zone === 'MISS' ? '#C9B8FF' : zone === 'GOOD' ? '#FFD066' : zone === 'PERFECT' ? '#6BFFC0' : '#FFFBD0';
+  const tint = zone === 'MISS' ? '#BFF3E8' : zone === 'GOOD' ? '#FFD066' : zone === 'PERFECT' ? '#6BFFC0' : '#FFFBD0';
   ctx.globalAlpha = full * (zone === 'MISS' ? 0.55 : 0.9);
   ctx.drawImage(glowSprite(tint), x - 17, cy - h * 1.05, 34, h * 2.1);
   ctx.globalAlpha = full;
@@ -618,10 +627,10 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     if (rest > 0.01) {
       const lw = (w - 40) * rest;
       ctx.fillStyle = '#4A1A02';
-      capsule(ctx, mid - lw / 2 - 1, rect.y + h + 13, lw + 2, 6);
+      capsule(ctx, mid - lw / 2 - 1, rect.y + h + 7, lw + 2, 6);
       ctx.fill();
       ctx.fillStyle = '#FFC02E';
-      capsule(ctx, mid - lw / 2, rect.y + h + 14, lw, 4);
+      capsule(ctx, mid - lw / 2, rect.y + h + 8, lw, 4);
       ctx.fill();
     }
   }
@@ -629,11 +638,12 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   // blows landed on a Mega-Geode
   const g = view.geode;
   if (g.isMega && !split) {
-    const y = rect.y + h + (view.feverActive ? 27 : 20);
+    // under the meter; above its left end while the fever countdown has that strip
+    const y = view.feverActive ? rect.y - 15 : rect.y + h + (h <= 20 ? 9 : 11);
     for (let i = 0; i < g.hitsNeeded; i++) {
-      const px = mid + (i - (g.hitsNeeded - 1) / 2) * 20;
-      if (i < g.hitsDone) jewel(ctx, px, y, 6, 6.5, '#FFFFFF', '#FFD84A', '#D98200');
-      else jewel(ctx, px, y, 6, 6.5, '#8D79C8', '#553F94', '#33205F');
+      const px = view.feverActive ? rect.x + 12 + i * 17 : mid + (i - (g.hitsNeeded - 1) / 2) * 19;
+      if (i < g.hitsDone) jewel(ctx, px, y, 5.5, 6, '#FFFFFF', '#FFD84A', '#D98200');
+      else jewel(ctx, px, y, 5.5, 6, '#6FB8AE', '#23706A', '#0B3F3C');
     }
   }
   ctx.restore();
@@ -678,13 +688,13 @@ function ringSprite(R: number, dpr: number): HTMLCanvasElement {
         ctx.arc(c, c + dy, r, 0, TAU);
         ctx.stroke();
       };
-      circle(R, 5, TRACK * 2 + 14, 'rgba(20,4,34,0.22)');
-      circle(R, 3, TRACK * 2 + 10, 'rgba(20,4,34,0.3)');
+      circle(R, 5, TRACK * 2 + 14, 'rgba(34,14,2,0.22)');
+      circle(R, 3, TRACK * 2 + 10, 'rgba(34,14,2,0.3)');
       circle(R, 0, TRACK * 2 + 11, '#3A1C04');
       circle(R, 0, TRACK * 2 + 8, gold(ctx, c - R - TRACK - 4, c + R + TRACK + 4, false));
       circle(R, 0, TRACK * 2 - 1, '#2A0F12');
-      circle(R, 0, TRACK * 2 - 3, '#2A1160');
-      circle(R + 3, 0, 4, 'rgba(150,110,255,0.22)');
+      circle(R, 0, TRACK * 2 - 3, '#063A3E');
+      circle(R + 3, 0, 4, 'rgba(80,230,205,0.22)');
       // glass gloss along the top of the ring
       ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(255,255,255,0.3)';
@@ -715,8 +725,8 @@ function captionSprite(dpr: number, short: boolean): HTMLCanvasElement {
     ctx.fill();
     capsule(ctx, 2.5, 2.5, CAPTION_W - 5, h - 5, short ? 12 : 17);
     const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#3A1D7A');
-    bg.addColorStop(1, '#1B0B3E');
+    bg.addColorStop(0, '#0F5F5C');
+    bg.addColorStop(1, '#04262A');
     ctx.fillStyle = bg;
     ctx.fill();
     ctx.textAlign = 'center';
@@ -797,26 +807,26 @@ export function drawRecutDial(
     ctx.lineCap = 'butt';
     for (let i = 0; i < n; i++) {
       const k = 1 - i / n;
-      arc(d.angle - sweep * ((i + 1) / n), d.angle - sweep * (i / n) + 0.004, 4 + 13 * k, `rgba(210,238,255,${0.6 * k * k})`);
+      arc(d.angle - sweep * ((i + 1) / n), d.angle - sweep * (i / n) + 0.004, 4 + 13 * k, `rgba(255,240,205,${0.6 * k * k})`);
     }
   }
   const cos = Math.cos(d.angle);
   const sin = Math.sin(d.angle);
   const mx = x + cos * R;
   const my = y + sin * R;
-  const glow = result === 'miss' ? '#FF6B86' : result === 'win' ? '#FFF09A' : lit ? '#6BFFC0' : '#E6DCFF';
+  const glow = result === 'miss' ? '#FF6B86' : result === 'win' ? '#FFF09A' : lit ? '#6BFFC0' : '#DFF8F0';
   ctx.drawImage(glowSprite(glow), mx - 26, my - 26, 52, 52);
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(x + cos * (R - TRACK - 6), y + sin * (R - TRACK - 6));
   ctx.lineTo(x + cos * (R + TRACK + 5), y + sin * (R + TRACK + 5));
-  ctx.strokeStyle = 'rgba(28,6,48,0.9)';
+  ctx.strokeStyle = 'rgba(40,18,4,0.9)';
   ctx.lineWidth = 8.5;
   ctx.stroke();
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 4.5;
   ctx.stroke();
-  jewel(ctx, x + cos * (R + TRACK + 7), y + sin * (R + TRACK + 7), 6.5, 6.5, '#FFFFFF', '#9BE9FF', '#2C8FE0');
+  jewel(ctx, x + cos * (R + TRACK + 7), y + sin * (R + TRACK + 7), 6.5, 6.5, '#FFFFFF', '#B4FFF0', '#139C8C');
 
   if (result === null) {
     const remaining = RECUT_TIMEOUT - age;

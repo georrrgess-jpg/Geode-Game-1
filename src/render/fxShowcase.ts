@@ -6,6 +6,7 @@
 import { displayFont, INK } from '../shared/theme';
 import { clamp, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
 import { drawBurstRays, glowSprite } from './fxSprites';
+import { drawRarityBadge } from './rarity';
 import { sharpSprite } from './sprites';
 
 export interface ShowcaseSpec {
@@ -31,6 +32,16 @@ export interface ShowcaseSpec {
 
 const BITS = ['#FF4F9E', '#FFB400', '#FFF27A', '#19F0B4', '#1FDCFF', '#B44DFF', '#FFF4DC'];
 
+/** Never longer than this, however grand the find. */
+const MAX_LIFE = 1.45;
+/** When the player last tapped or pressed a key: one tap sends the show away. */
+let tapped = 0;
+if (typeof window !== 'undefined') {
+  const note = (): void => { tapped = performance.now(); };
+  window.addEventListener('pointerdown', note, true);
+  window.addEventListener('keydown', note, true);
+}
+
 function word(
   ctx: Ctx, text: string, x: number, y: number, size: number, colors: readonly string[], maxWidth: number,
 ): void {
@@ -55,6 +66,9 @@ function word(
 
 export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
   const { box, level, calm } = s;
+  const shown = performance.now() - age * 1000;
+  // (the spec is the one vfx holds, so shortening it here ends the show for everyone)
+  s.life = Math.min(s.life, MAX_LIFE, tapped > shown + 150 ? (tapped - shown) / 1000 + 0.14 : MAX_LIFE);
   const fade = clamp(age / 0.14, 0, 1) * clamp((s.life - age) / 0.25, 0, 1);
   if (fade <= 0) return;
   // The place banner sits over the top of the stage and the re-cut choice may cover its foot,
@@ -88,7 +102,7 @@ export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
 
   // Night falls around the find.
   ctx.globalAlpha = fade * (level === 3 ? 0.78 : level === 2 ? 0.6 : 0.5);
-  ctx.fillStyle = '#14053c';
+  ctx.fillStyle = '#04181a';
   ctx.fillRect(box.x - 20, box.y - 20, box.w + 40, box.h + 40);
 
   // Rays and light.
@@ -146,12 +160,19 @@ export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
     ctx.translate(tx, titleY);
     ctx.scale(slam, slam);
     word(ctx, s.title, 0, 0, big, s.colors, tw);
+    // the rank's own shape either side of the word
+    if (level !== 2) {
+      const reachOut = ctx.measureText(s.title).width / 2 + big * 0.55;
+      if (reachOut + big * 0.36 < tw / 2) {
+        for (const side of [-1, 1]) drawRarityBadge(ctx, level === 3 ? 'MYTHIC' : 'EPIC', side * reachOut, 0, big * 0.36);
+      }
+    }
     ctx.restore();
   }
   const nameY = wide ? box.y + box.h * 0.55 : foot - nameSize * (s.reward ? 1.75 : 0.6);
   if (age > 0.3) {
     ctx.globalAlpha = fade * clamp((age - 0.3) / 0.15, 0, 1);
-    word(ctx, s.name, tx, nameY, nameSize, ['#FFFFFF', '#E9D6FF'], tw);
+    word(ctx, s.name, tx, nameY, nameSize, ['#FFFFFF', '#FFF0CE'], tw);
     if (s.tag) word(ctx, s.tag, tx, nameY - nameSize * 1.1, nameSize * 0.62, ['#D5FFE9', '#19F0B4'], tw);
     if (s.reward) word(ctx, s.reward, tx, nameY + nameSize * 1.2, nameSize * 1.08, ['#FFF6C4', '#FFC22E'], tw);
     ctx.globalAlpha = fade;

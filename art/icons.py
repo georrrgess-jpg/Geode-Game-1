@@ -56,7 +56,7 @@ def wood():
     return L.grain(L.mottled('wood', '#6E3210', '#C9803C', scale=3.0, rough=0.38, relief=0.3), 30, 0.22)
 
 
-def stone(name='st', a='#4C3A6C', b='#A993BE'):
+def stone(name='st', a='#54402F', b='#BBA48C'):
     return L.mottled(name, a, b, scale=3.6, rough=0.58, relief=1.0)
 
 
@@ -287,8 +287,8 @@ def xp():
             L.pillow(pts, 0.14, L.candy(col, 0.14, 0.14, 0.6), y=0.16 + i * 0.03, bulge=0.12, width=0.14)
     rim = L.gold('#FFC031', 0.17, 0.08)
     L.pillow(L.ngon(6, 1.2, rad(90)), 0.34, rim, bulge=0.1, width=0.16)
-    L.extrude(L.ngon(6, 0.99, rad(90)), 0.06, L.mat('#3A1280', rough=0.3), y=-0.27, bev=0.02)
-    face = L.jewel('xpf', '#2A0F86', '#6A36F0', '#B89BFF', glow=0.42, cells=2.2)
+    L.extrude(L.ngon(6, 0.99, rad(90)), 0.06, L.mat('#06464A', rough=0.3), y=-0.27, bev=0.02)
+    face = L.jewel('xpf', '#04514E', '#12B5A5', '#A8FFF0', glow=0.42, cells=2.2)
     L.cut(L.ngon(6, 0.93, rad(90)), 0.13, face, y=-0.3, table=0.8, seed=8, back=0.0)
     for x, z in L.ngon(6, 1.08, rad(90)):
         L.ball((x, -0.27, z), 0.085, pale_gold())
@@ -439,10 +439,10 @@ def map():
 @icon((0.2, 0.18, 0.09), (0.84, 0.24, 0.07))
 def hammers():
     """Two chunky jewelled mallets, crossed, big enough to read on the nav key."""
-    ruby = L.jewel('hm', '#7A0830', '#FF2E68', '#FFB0C8', glow=0.6)
-    a = hammer(gold(), enamel('#E0306A', 0.2), wood(), length=2.5, head_w=1.2, head_h=0.86, jewel=ruby, y=0.2)
+    ruby = L.jewel('hm', '#7A2408', '#FF6A1E', '#FFD0A8', glow=0.6)
+    a = hammer(gold(), enamel('#E84A1C', 0.2), wood(), length=2.5, head_w=1.2, head_h=0.86, jewel=ruby, y=0.2)
     L.turn(a, rad(44))
-    b = hammer(L.silver('#8FB4FF', 0.2), gold(), wood(), length=2.5, head_w=1.2, head_h=0.86,
+    b = hammer(L.silver('#7FD8D8', 0.2), gold(), wood(), length=2.5, head_w=1.2, head_h=0.86,
                jewel=L.gemmat('#19E0E8', glow=0.7), y=-0.42)
     L.turn(b, rad(-44))
     L.pillow(L.star_pts(5, 0.44, 0.2, cz=-0.12), 0.14, L.candy('#FFE45A', 0.6), y=-0.95, bulge=0.18, width=0.14,
@@ -452,7 +452,7 @@ def hammers():
 @icon((0.38, 0.14, 0.11), (0.82, 0.46, 0.07), (0.16, 0.5, 0.05), glow=((150, 90, 255), 0.55))
 def crystals():
     vio, blue, pink, teal = crystal_mats()
-    L.rock((0, 0.02, -0.96), 0.66, L.mottled('cr', '#3A2858', '#8D74A8', scale=3.5, rough=0.6), seed=3, rough=0.18,
+    L.rock((0, 0.02, -0.96), 0.66, L.mottled('cr', '#4A3426', '#A98D74', scale=3.5, rough=0.6), seed=3, rough=0.18,
            sub=4, scale=(1.8, 1.0, 0.5))
     L.point_crystal((-0.5, 0.0, -0.78), 1.42, 0.33, blue, lean=rad(-32), seed=5, spin=0.45)
     L.point_crystal((0.5, 0.0, -0.78), 1.28, 0.32, pink, lean=rad(34), seed=9, spin=0.5)
@@ -494,29 +494,23 @@ def goals():
     burst(0.02, 0.0, 0.34, 0.1, 6, '#FFF2A0', -0.5, 1.2, rad(12))
 
 
-@icon((0.22, 0.16, 0.1), (0.8, 0.62, 0.06))
+@icon((0.2, 0.16, 0.11), (0.8, 0.7, 0.07), (0.84, 0.24, 0.05), glow=((60, 230, 200), 0.5))
 def skills():
-    """A talent tree: a star node above two gem nodes, linked in gold."""
-    link = gold()
-    top, left, right = (0.0, 0.62), (-0.76, -0.62), (0.76, -0.62)
-    for a, b in ((top, left), (top, right), (left, right)):
-        L.tube([(a[0], 0.2, a[1]), (b[0], 0.2, b[1])], 0.12, link, smooth=False)
-    brilliant_node(top, 0.66, '#FFB400', star=True)
-    brilliant_node(left, 0.5, '#F0264E')
-    brilliant_node(right, 0.5, '#149CFF')
+    """A skill crest: a teal enamel shield in gold, a big star on it and a chevron that says "up"."""
+    def shield(k, cz=0.0):
+        pts = curve((0, 1.16), ((0.36, 0.94), (0.72, 0.9), (1.06, 0.94)), ((1.14, 0.1), (0.9, -0.66), (0, -1.2)),
+                    ((-0.9, -0.66), (-1.14, 0.1), (-1.06, 0.94)), ((-0.72, 0.9), (-0.36, 0.94), (0, 1.16)), steps=12)
+        return [(x * k, z * k + cz) for x, z in pts]
 
-
-def brilliant_node(at, r, color, star=False):
-    x, z = at
-    disc(r, 0.3, gold(), bev=0.12, x=x, z=z)
-    L.ring((x, -0.17, z), r * 0.82, r * 0.15, pale_gold())
-    if star:
-        disc(r * 0.72, 0.08, enamel('#5A22C8', 0.2), y=-0.17, x=x, z=z, bev=0.02)
-        L.pillow(L.star_pts(5, r * 0.78, r * 0.36, cx=x, cz=z - r * 0.03), 0.1, L.candy('#FFD83A', 0.55, 0.08, 0.3),
-                 y=-0.3, bulge=0.2, width=0.16)
-    else:
-        L.cut(L.ngon(8, r * 0.7, rad(22.5), x, z), r * 0.45, L.gemmat(color, glow=0.55), y=-0.2, table=0.52,
-              seed=int(r * 100))
+    L.pillow(shield(1.08), 0.36, deep_gold(), bulge=0.08, width=0.14)
+    L.pillow(shield(0.94), 0.14, gold(), y=-0.2, bulge=0.05, width=0.1)
+    L.pillow(shield(0.79), 0.1, enamel('#0E9C92', 0.22), y=-0.3, bulge=0.14, width=0.34)
+    L.pillow(L.star_pts(5, 0.7, 0.33, cz=0.2), 0.2, L.candy('#FFD83A', 0.5, 0.08, 0.35), y=-0.52, bulge=0.26,
+             width=0.2, step=0.04)
+    chevron = [(-0.5, -0.66), (0.0, -0.34), (0.5, -0.66), (0.5, -0.45), (0.0, -0.13), (-0.5, -0.45)]
+    L.pillow(chevron, 0.14, L.candy('#5CF28C', 0.5, 0.1, 0.3), y=-0.55, bulge=0.1, width=0.08, step=0.03)
+    for x, z in ((-0.8, 0.74), (0.8, 0.74), (0.0, -0.96)):
+        L.ball((x, -0.34, z), 0.095, pale_gold())
 
 
 @icon((0.2, 0.3, 0.1), (0.72, 0.72, 0.05))
@@ -582,15 +576,15 @@ def chest():
 
 @icon((0.2, 0.42, 0.1), (0.82, 0.18, 0.08), (0.7, 0.72, 0.05), size=192, glow=((255, 210, 90), 0.7))
 def gift():
-    boxm = enamel('#7C2CE8', 0.1)
-    lid = enamel('#A247FF', 0.14)
+    boxm = enamel('#0C8C84', 0.1)
+    lid = enamel('#18B4A4', 0.14)
     rib = gold()
     before = L.names()
     L.box((0, 0, -0.66), (1.72, 1.14, 1.02), boxm, bev=0.13)
     L.box((0, -0.02, -0.66), (0.36, 1.24, 1.04), rib, bev=0.06)
     L.box((0, 0, -0.13), (1.6, 1.0, 0.06), L.candy('#FFF0A0', 2.0, 0.3, 0.0), bev=0.01)
     for x, z in [(-0.5, -0.48), (0.54, -0.82), (-0.5, -0.94), (0.54, -0.42)]:
-        L.pillow(L.star_pts(4, 0.17, 0.06, cx=x, cz=z), 0.04, L.candy('#FFE4FF', 0.6), y=-0.6, bulge=0.04,
+        L.pillow(L.star_pts(4, 0.17, 0.06, cx=x, cz=z), 0.04, L.candy('#E4FFF8', 0.6), y=-0.6, bulge=0.04,
                  width=0.06, step=0.025)
     grouped(before, rad(-14), 'Z')
     for x, z, s, c in [(-0.62, 0.02, 0.19, '#14D8F0'), (0.02, 0.14, 0.23, '#FF3E82'), (0.64, 0.0, 0.17, '#1EE07C')]:
@@ -893,7 +887,7 @@ def workshop():
 
 @icon((0.62, 0.3, 0.1), (0.3, 0.76, 0.05), glow=((170, 90, 255), 0.55))
 def geode():
-    shell = stone('gs', '#453364', '#AC94BE')
+    shell = stone('gs', '#54402F', '#BBA48C')
     rnd = random.Random(4)
     outline = []
     for i in range(18):
@@ -926,7 +920,7 @@ def geode():
 @icon((0.66, 0.5, 0.15), (0.22, 0.18, 0.07), glow=((255, 180, 60), 0.6))
 def crack():
     """The hammer lands, the rock splits and light pours out."""
-    shell = stone('rk', '#4A3670', '#AF98C4')
+    shell = stone('rk', '#54402F', '#BFA88E')
     rnd = random.Random(11)
     seam = [(0.0, -0.06), (-0.16, -0.34), (0.08, -0.56), (-0.1, -0.84), (0.0, -1.16)]
     for s in (-1, 1):
@@ -1140,7 +1134,7 @@ def skill_trainer():
 # ---------- rock traits ----------
 
 
-def pebble(r=0.95, seed=6, colors=('#4A3670', '#A891C0'), scale=(1.06, 0.8, 0.94), y=0.1):
+def pebble(r=0.95, seed=6, colors=('#54402F', '#BBA48C'), scale=(1.06, 0.8, 0.94), y=0.1):
     return L.rock((0, y, 0), r, stone('pb%d' % seed, *colors), seed=seed, rough=0.14, sub=4, scale=scale)
 
 
@@ -1259,7 +1253,7 @@ def close():
 
 @icon(name='help', **dict(GLYPH, size=128))
 def help_():
-    button_disc('#7A3AE8')
+    button_disc('#0E9C92')
     hook = [(-0.38, 0.3), (-0.33, 0.55), (-0.08, 0.68), (0.2, 0.64), (0.38, 0.44), (0.35, 0.2), (0.12, 0.02),
             (0.02, -0.12), (0.02, -0.26)]
     glyph_stroke(hook, 0.27, y=-0.44, bulge=0.14)

@@ -98,7 +98,7 @@ function lanterns(ctx: Ctx, g: Geo, era: number): void {
       else ctx.moveTo(x, y);
     }
     ctx.lineWidth = 1.5 * s;
-    ctx.strokeStyle = 'rgba(48,14,30,0.9)';
+    ctx.strokeStyle = 'rgba(52,26,8,0.9)';
     ctx.stroke();
     for (let i = 0; i < 5; i++) {
       const [x, y] = at(0.1 + i * 0.19);

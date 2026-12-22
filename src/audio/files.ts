@@ -1,0 +1,109 @@
+/**
+ * Audio ships as files beside index.html (audio/**, see vite.config.ts) and is fetched only when
+ * wanted. Anything that cannot be had (a page opened from disk, a sandbox, a lost connection)
+ * rejects here, and the caller falls back to synthesis.
+ */
+import { TAKES } from '../assets/sfx/takes';
+
+export async function fetchAudio(path: string): Promise<ArrayBuffer> {
+  // fetch() refuses file: URLs, noisily; do not even ask.
+  if (typeof location !== 'undefined' && location.protocol === 'file:') throw new Error('no files from disk');
+  const url = typeof document === 'undefined' ? `audio/${path}` : new URL(`audio/${path}`, document.baseURI).href;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`audio ${res.status}: ${path}`);
+  return res.arrayBuffer();
+}
+
+export function decodeAudio(ctx: BaseAudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise((resolve, reject) => {
+    // Older Safari only knows the callback form; newer browsers report through both.
+    ctx.decodeAudioData(data, resolve, reject)?.catch(reject);
+  });
+}
+
+/**
+ * Round robin without repeats: every index is used once before any comes back, in a fresh order
+ * each round, and a round never opens on the one that closed the last.
+ */
+export function createBag(size: number, rand: () => number = Math.random): () => number {
+  let left: number[] = [];
+  let last = -1;
+  return () => {
+    if (size <= 1) return 0;
+    if (!left.length) {
+      left = Array.from({ length: size }, (_, i) => i);
+      for (let i = left.length - 1; i > 0; i--) {
+        const k = Math.floor(rand() * (i + 1));
+        [left[i], left[k]] = [left[k]!, left[i]!];
+      }
+      // Taken from the end.
+      if (left[left.length - 1] === last) left.unshift(left.pop()!);
+    }
+    last = left.pop()!;
+    return last;
+  };
+}
+
+export interface Take {
+  buffer: AudioBuffer;
+  /** Silence the MP3 codec put in front: playback starts after it, so hits land on time. */
+  offset: number;
+}
+
+export type TakeGroup = (typeof TAKES)[keyof typeof TAKES]['group'];
+
+export interface TakeLibrary {
+  /** Fetch and decode a group once; a take that fails just leaves its cue synthesised. */
+  load(group: TakeGroup): void;
+  /** The next recorded take of a cue, or null while there is none. */
+  pick(cue: string): Take | null;
+}
+
+/** Takes are kept at this rate, whatever the speakers run at. */
+const TAKE_RATE = 32000;
+
+function leadIn(buffer: AudioBuffer): number {
+  const d = buffer.getChannelData(0);
+  const limit = Math.min(d.length, buffer.sampleRate * 0.1);
+  let i = 0;
+  while (i < limit && Math.abs(d[i]!) < 0.002) i++;
+  return i < limit ? Math.max(0, i / buffer.sampleRate - 0.002) : 0;
+}
+
+export function createTakeLibrary(): TakeLibrary {
+  const ready = new Map<string, { takes: Take[]; next: () => number }>();
+  const started = new Set<TakeGroup>();
+  return {
+    load(group) {
+      if (started.has(group) || typeof OfflineAudioContext !== 'function') return;
+      let decoder: BaseAudioContext;
+      try {
+        decoder = new OfflineAudioContext(2, 1, TAKE_RATE);
+      } catch {
+        return;
+      }
+      started.add(group);
+      const cues = Object.entries(TAKES).filter(([, t]) => t.group === group);
+      // One cue after another: the network and the decoder are shared with the music.
+      void cues.reduce(
+        (before, [cue, { count }]) => before.then(async () => {
+          try {
+            const takes = await Promise.all(Array.from({ length: count }, async (_, i) => {
+              const buffer = await decodeAudio(decoder, await fetchAudio(`takes/${cue}_${i}.mp3`));
+              return { buffer, offset: leadIn(buffer) };
+            }));
+            ready.set(cue, { takes, next: createBag(takes.length) });
+          } catch {
+            // Synthesised instead. A later load of the group tries again.
+            started.delete(group);
+          }
+        }),
+        Promise.resolve(),
+      );
+    },
+    pick(cue) {
+      const set = ready.get(cue);
+      return set ? set.takes[set.next()]! : null;
+    },
+  };
+}

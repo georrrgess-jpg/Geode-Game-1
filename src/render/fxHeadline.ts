@@ -1,6 +1,7 @@
 /**
  * The one big message on screen. Only one headline ever shows: a newer or more important
  * one replaces it, a delayed one (the reward after the grade) takes its place in turn.
+ * It lives entirely inside the stage's news band, so it never covers the rock or the hammer.
  * The words are painted once into an offscreen canvas, so a frame is a single blit.
  */
 import { bodyFont, displayFont, INK } from '../shared/theme';
@@ -36,7 +37,7 @@ interface Waiting {
 }
 
 const FILL: Record<Tone, readonly string[]> = {
-  miss: ['#EDEAF8', '#9E96BE'],
+  miss: ['#FBF3E4', '#B8A892'],
   good: ['#FFEBB8', '#F2A428'],
   perfect: ['#D4FFE8', '#27CE7C'],
   jackpot: ['#FFFDF0', '#FFC82E'],
@@ -53,6 +54,8 @@ const MAX_WAITING = 3;
 /** A headline is left alone at least this long before a delayed equal takes over. */
 const MIN_SHOW = 0.4;
 const OVERSHOOT = 1.25;
+/** The words are painted no larger than this: the band they live in is short. */
+const MAX_SIZE = 33;
 
 export class Headline {
   private current: HeadlineSpec | null = null;
@@ -134,8 +137,8 @@ export class Headline {
     this.paintedDpr = dpr;
     const c = (this.canvas ??= document.createElement('canvas'));
     let ctx = c.getContext('2d')!;
-    const size = spec.size;
-    const subSize = Math.max(13, size * 0.44);
+    const size = Math.min(spec.size, MAX_SIZE);
+    const subSize = 15;
     ctx.font = displayFont(size);
     const tw = ctx.measureText(spec.text).width;
     const icon = spec.coin ? size * 0.98 : 0;
@@ -143,8 +146,8 @@ export class Headline {
     const subIcon = spec.gemSub ? subSize * 1.25 : 0;
     const sw = spec.sub ? ctx.measureText(spec.sub).width + subIcon : 0;
     const w = Math.ceil(Math.max(tw + icon, sw) + size * (spec.splash ? 1.5 : 1));
-    const main = size * (spec.splash ? 1.75 : 1.55);
-    const h = Math.ceil(main + (spec.sub ? subSize * 1.6 : 0));
+    const main = size * 1.22;
+    const h = Math.ceil(main + (spec.sub ? subSize * 1.15 : 0));
     this.w = w;
     this.h = h;
     this.originY = main / 2;
@@ -163,7 +166,7 @@ export class Headline {
       // a spiky burst behind the word, flattened to its shape
       ctx.save();
       ctx.translate(w / 2, cy);
-      ctx.scale(Math.min(w * 0.49, tw * 0.66 + size * 0.5) / size, 0.84);
+      ctx.scale(Math.min(w * 0.49, tw * 0.66 + size * 0.5) / size, 0.6);
       ctx.beginPath();
       starPath(ctx, 0, 0, size, size * 0.6, 14, 0.12);
       ctx.restore();
@@ -174,7 +177,7 @@ export class Headline {
       ctx.fill();
       ctx.save();
       ctx.translate(w / 2, cy);
-      ctx.scale(Math.min(w * 0.4, tw * 0.56 + size * 0.3) / size, 0.62);
+      ctx.scale(Math.min(w * 0.4, tw * 0.56 + size * 0.3) / size, 0.45);
       ctx.beginPath();
       starPath(ctx, 0, 0, size, size * 0.66, 14, 0.34);
       ctx.restore();
@@ -208,7 +211,7 @@ export class Headline {
     ctx.restore();
 
     if (spec.sub) {
-      const sy = main + subSize * 0.45;
+      const sy = main + subSize * 0.5;
       const sx = w / 2 + subIcon / 2;
       ctx.font = bodyFont(subSize, 900);
       if (spec.gemSub) {
@@ -222,24 +225,24 @@ export class Headline {
     }
   }
 
-  /** (x, y) is the centre of the main line; the headline never gets wider than maxWidth. */
-  draw(ctx: Ctx, x: number, y: number, maxWidth: number, screenWidth: number, dpr: number): void {
+  /** (x, y) is the centre of the band; the headline never outgrows maxWidth x maxHeight. */
+  draw(ctx: Ctx, x: number, y: number, maxWidth: number, maxHeight: number, screenWidth: number, dpr: number): void {
     const spec = this.current;
     if (!spec) return;
     if (this.painted !== spec || this.paintedDpr !== dpr) this.paint(spec, dpr);
     const life = spec.life ?? 1;
     const k = this.age / life;
-    const fit = Math.min(1, maxWidth / (this.w * (spec.splash ? 0.98 : 1.04)));
+    const fit = Math.min(1, maxWidth / (this.w * (spec.splash ? 0.98 : 1.04)), maxHeight / this.h);
     // slam: falls in from large, lands flat and wide, springs back
     const t = this.age;
     let pop = 1;
     let wide = 1;
     let tall = 1;
     if (this.calm) pop = 0.85 + 0.15 * easeOutCubic(Math.min(1, t / 0.2));
-    else if (t < 0.1) pop = 1 + 1.15 * (1 - t / 0.1) ** 2;
+    else if (t < 0.1) pop = 1 + 0.28 * (1 - t / 0.1) ** 2;
     else {
       const q = t - 0.1;
-      const wobble = Math.exp(-q * 13) * Math.cos(q * 30) * 0.2;
+      const wobble = Math.exp(-q * 13) * Math.cos(q * 30) * 0.12;
       wide = 1 + wobble;
       tall = 1 - wobble * 1.2;
     }
@@ -249,14 +252,15 @@ export class Headline {
     const half = (this.w * fit) / 2;
     const cx = clamp(x, half + 4, Math.max(half + 4, screenWidth - half - 4));
     const shake = spec.tone === 'miss' ? Math.sin(this.age * 46) * 5 * Math.max(0, 1 - this.age * 3) : 0;
-    const cy = y - easeOutCubic(k) * 8 - out * 10;
+    // the block (main line and second line) sits centred in the band
+    const cy = y - (this.h / 2 - this.originY) * fit - easeOutCubic(k) * 2 - out * 6;
     ctx.globalAlpha = Math.min(1, this.age / 0.07 + 0.35) * (1 - out);
     // rays fan out behind the loudest words as they land
     if (SHINY.has(spec.tone) && !this.calm && t < 0.6) {
       const alpha = ctx.globalAlpha;
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.scale(this.w * fit * 0.7, spec.size * 1.9);
+      ctx.scale(this.w * fit * 0.6, this.h * fit * 0.7);
       ctx.rotate(t * 0.9);
       ctx.globalAlpha = alpha * 0.75 * (1 - t / 0.6);
       ctx.globalCompositeOperation = 'lighter';
@@ -274,7 +278,7 @@ export class Headline {
       for (let i = 0; i < 3; i++) {
         const p = (t * 1.5 + i * 0.34) % 1;
         const sx = cx + ((i * 0.37 + 0.12 + Math.floor(t * 1.5 + i * 0.34) * 0.23) % 1 - 0.5) * this.w * s * 0.85;
-        sparkle(ctx, sx, cy - spec.size * 0.3 + i * spec.size * 0.28, 8 * Math.sin(p * Math.PI), '#FFFFFF');
+        sparkle(ctx, sx, cy - this.originY * fit * 0.4 + i * this.originY * fit * 0.4, 7 * Math.sin(p * Math.PI), '#FFFFFF');
       }
     }
     ctx.globalAlpha = 1;

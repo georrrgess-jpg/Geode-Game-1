@@ -1,11 +1,12 @@
-/** The Deep Dig: the run rules, its economy, its saving and its place in the engine. */
+/** The Deep Dig: the rules of the mine, its economy, its saving and its place in the engine. */
 import { describe, expect, it } from 'vitest';
 import * as D from '../src/dig/data';
-import { createDig, defaultDig, offerFor, sanitizeDig, type DigModel } from '../src/dig/model';
-import type { DigEvent, DigRun, DigSave } from '../src/dig/types';
+import { createDig, defaultDig, makeFloor, offerFor, sanitizeDig, type DigModel } from '../src/dig/model';
+import type { DigCell, DigController, DigEvent, DigRun, DigSave } from '../src/dig/types';
 import { ALL_HAMMERS } from '../src/data/catalog';
 import { sanitizeSave } from '../src/save/storage';
 import type { EquippedHammer } from '../src/shared/types';
+import { botStep } from './digBot';
 import { crack, setup } from './harness';
 
 const WORTH = 1000;
@@ -14,7 +15,8 @@ function make(patch: Partial<DigSave> = {}, cracks = 100, seed = 7) {
   let s = seed;
   const h = {
     save: { ...defaultDig(), opened: true, lanterns: 5, ...patch } as DigSave,
-    cracks, hammer: 'standard' as EquippedHammer, clock: 0, coins: 0, gems: 0, hammers: [] as string[], saves: 0, events: [] as DigEvent[],
+    cracks, hammer: 'standard' as EquippedHammer, coins: 0, gems: 0, xp: 0, hammers: [] as string[], saves: 0,
+    events: [] as DigEvent[],
   };
   const dig = createDig({
     data: () => h.save,
@@ -23,41 +25,41 @@ function make(patch: Partial<DigSave> = {}, cracks = 100, seed = 7) {
     rng: () => (s = (s * 16807) % 2147483647) / 2147483647,
     pay: (c, g) => { h.coins += c; h.gems += g; },
     grantHammer: (id) => { if (!h.hammers.includes(id)) h.hammers.push(id); },
+    grantXp: (xp) => { h.xp += xp; },
     save: () => { h.saves++; },
-    grantXp: () => {},
     equippedHammer: () => h.hammer,
-    now: () => h.clock,
   });
   dig.on((e) => h.events.push(e));
   return { h, dig };
 }
 
-type Aim = 'perfect' | 'good' | 'miss';
-function hit(dig: DigModel, aim: Aim = 'perfect'): void {
-  for (let i = 0; i < 4000; i++) {
-    dig.tick(0.004);
-    const v = dig.view();
-    const n = v.needle;
-    const perfect = n > v.zones.perfect[0] && n < v.zones.perfect[1];
-    const good = n >= v.zones.good[0] && n <= v.zones.good[1];
-    const want = aim === 'perfect' ? perfect : aim === 'good' ? good && !perfect : !good;
-    if (want && dig.strike()) return;
-  }
-  throw new Error('no strike landed');
+const of = <T extends DigEvent['type']>(events: DigEvent[], type: T) =>
+  events.filter((e): e is Extract<DigEvent, { type: T }> => e.type === type);
+
+/** A floor of one-hit soil with nothing in it but the stairs, so each rule can be set up by hand. */
+function bare(run: DigRun, put: Record<number, Partial<DigCell>> = {}): void {
+  run.cells = Array.from({ length: D.CELLS }, (_, i): DigCell => ({ k: 0, hp: 1, q: 0.99, ...put[i] }));
+  if (!run.cells.some((c) => c.f === 'stairs')) run.cells[D.CELLS - 1]!.f = 'stairs';
+  run.boss = null;
+  run.fresh = false;
 }
 
-/** Perfect play down to `floor`, leaving the run at the bank-or-descend choice. */
-function clearTo(dig: DigModel, floor: number): void {
+/** Play with a bot down to `floor`, leaving the run with its stairs found. Swings never run out. */
+function clearTo(dig: DigController, floor: number): void {
   if (!dig.view().save.run) expect(dig.start()).toBe(true);
-  for (;;) {
+  for (let i = 0; i < 20_000; i++) {
     const v = dig.view();
     const run = v.save.run!;
     if (v.phase === 'relic') dig.pickRelic(run.offer[0]!);
-    else if (v.phase === 'choice') {
+    else if (v.stairs !== null) {
       if (run.floor >= floor) return;
       dig.descend();
-    } else hit(dig);
+    } else {
+      run.swings = 99;
+      expect(botStep(dig, { rng: () => 0.5 })).not.toBeNull();
+    }
   }
+  throw new Error(`never reached floor ${floor}`);
 }
 
 describe('lanterns', () => {
@@ -78,42 +80,99 @@ describe('lanterns', () => {
     expect(h.save).toMatchObject({ lanterns: 5, charge: 0 });
   });
 
-  it('spends one a run and starts no second run over a live one', () => {
+  it('spends one a dig and starts no second dig over a live one', () => {
     const { h, dig } = make({ lanterns: 1 });
     expect(dig.start()).toBe(true);
     expect(h.save).toMatchObject({ lanterns: 0, runs: 1 });
-    expect(h.save.run).toMatchObject({ floor: 1, stability: 3, phase: 'floor', rockHp: D.hpFor(1) });
+    expect(h.save.run).toMatchObject({ floor: 1, swings: D.START_SWINGS, phase: 'floor' });
     expect(dig.start()).toBe(false);
   });
 });
 
-describe('a run', () => {
-  it('grades strikes, builds a combo and costs stability on a miss', () => {
-    const { h, dig } = make();
-    dig.start();
-    hit(dig, 'good');
-    expect(h.events.at(-1)).toMatchObject({ type: 'strike', grade: 'GOOD', damage: 10, combo: 0 });
-    expect(dig.strike(), 'no double tap').toBe(false);
-    dig.tick(0.05);
-    hit(dig, 'miss');
-    expect(h.save.run!.stability).toBe(2);
+describe('a floor', () => {
+  it('always holds one way down, deep enough to be a search', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      for (const floor of [1, 2, 3, 7, 14]) {
+        const { cells } = makeFloor(seed * 2654435761, floor);
+        const stairs = cells.map((c, i) => (c.f === 'stairs' ? i : -1)).filter((i) => i >= 0);
+        expect(stairs).toHaveLength(1);
+        expect(D.rowOf(stairs[0]!)).toBeGreaterThanOrEqual(floor >= 3 ? 3 : 2);
+        expect(cells.filter((c) => c.f === 'chest')).toHaveLength(floor % 2 === 0 ? 1 : 0);
+        expect(cells.every((c) => c.hp === c.k + 1)).toBe(true);
+      }
+    }
   });
 
-  it('clears floors into an unbanked haul, offers relics on every second one and banks it', () => {
+  it('spends a swing a tap, only on blocks a way leads to', () => {
     const { h, dig } = make();
-    clearTo(dig, 1);
-    expect(h.save.run!.haul).toEqual({ coins: Math.round(0.6 * D.DIG_PAY * D.CRACK_AVG_START * WORTH), gems: 0, ore: 2 });
-    expect(h.coins).toBe(0);
-    dig.descend();
-    while (dig.view().phase === 'floor') hit(dig);
-    expect(dig.view().phase).toBe('relic');
-    const offer = h.save.run!.offer;
-    expect(new Set(offer).size).toBe(3);
+    dig.start();
+    const run = h.save.run!;
+    bare(run, { 2: { k: 1, hp: 2 } });
+    expect(dig.view().cells.filter((c) => c.reach).map((_, i) => i)).toHaveLength(D.COLS);
+    expect(dig.mine(12)).toBe(false);
+    expect(dig.mine(-1)).toBe(false);
+    expect(dig.mine(2.5)).toBe(false);
+    expect(run.swings).toBe(D.START_SWINGS);
+    dig.mine(0);
+    expect(dig.view().cells[D.COLS]!.reach).toBe(true);
+    expect(dig.mine(0), 'already dug').toBe(false);
+    dig.mine(2);
+    expect(run.swings).toBe(D.START_SWINGS - 2);
+    expect(of(h.events, 'swing').at(-1)).toMatchObject({ cell: 2 });
+  });
+
+  it('pays finds into an unbanked haul, more for a chain and a cleared vein', () => {
+    const { h, dig } = make();
+    dig.start();
+    bare(h.save.run!, {
+      0: { f: 'crystal', v: 1, t: 2 }, 1: { f: 'crystal', v: 1, t: 2 }, 2: { f: 'ore' }, 3: { f: 'gem' }, 4: { f: 'swings' },
+    });
+    for (const i of [0, 1, 2, 3, 4]) dig.mine(i);
+    const breaks = of(h.events, 'break');
+    expect(breaks.map((e) => e.chain)).toEqual([1, 2, 3, 4, 5]);
+    expect(breaks[1]!.coins).toBeGreaterThan(breaks[0]!.coins);
+    expect(of(h.events, 'vein')).toHaveLength(1);
+    expect(h.save.run!.haul).toMatchObject({ gems: 1, ore: 1 });
+    expect(h.save.run!.haul.coins).toBe(breaks[0]!.coins + breaks[1]!.coins + of(h.events, 'vein')[0]!.coins);
+    expect(h.save.run!.swings).toBe(D.START_SWINGS - 5 + D.FLASK_SWINGS);
+    expect([h.coins, h.gems, h.save.ore]).toEqual([0, 0, 0]);
+  });
+
+  it('blows a square open with dynamite, and gas eats swings', () => {
+    const { h, dig } = make();
+    dig.start();
+    bare(h.save.run!, { 1: { f: 'tnt' }, 3: { f: 'gas' }, 6: { f: 'coins' } });
+    dig.mine(1);
+    expect(of(h.events, 'blast')).toHaveLength(1);
+    expect([0, 1, 2, 5, 6, 7].every((i) => h.save.run!.cells[i]!.hp === 0)).toBe(true);
+    expect(h.save.run!.haul.coins).toBeGreaterThan(0);
+    const before = h.save.run!.swings;
+    dig.mine(3);
+    expect(h.save.run!.swings).toBe(before - 1 - D.GAS_SWINGS);
+  });
+
+  it('breathes cold air next to the stairs, and offers the way out once they are found', () => {
+    const { h, dig } = make();
+    dig.start();
+    bare(h.save.run!, { 6: { f: 'stairs' } });
     expect(dig.bank()).toBe(false);
-    expect(dig.pickRelic('nothing')).toBe(false);
-    expect(dig.pickRelic(offer[1]!)).toBe(true);
-    expect(h.save.relicsSeen).toEqual([offer[1]]);
+    expect(dig.descend()).toBe(false);
+    dig.mine(1);
+    expect(of(h.events, 'draught')).toHaveLength(1);
+    expect(dig.view().cells[1]!.draught).toBe(true);
+    dig.mine(6);
+    expect(dig.view().stairs).toBe(6);
+    expect(h.save.bestFloor).toBe(1);
+    expect(h.xp).toBe(D.floorXp(1));
+  });
+});
+
+describe('the end of a dig', () => {
+  it('banks the whole haul once', () => {
+    const { h, dig } = make();
+    clearTo(dig, 3);
     const haul = h.save.run!.haul;
+    expect(haul.coins).toBeGreaterThan(0);
     expect(dig.bank()).toBe(true);
     expect([h.coins, h.gems, h.save.ore]).toEqual([haul.coins, haul.gems, haul.ore]);
     expect(dig.view().phase).toBe('over');
@@ -122,79 +181,126 @@ describe('a run', () => {
     expect(dig.view().phase).toBe('idle');
   });
 
-  it('caves in at no stability, keeping only the satchel share', () => {
+  it('caves in when the swings run out, keeping only the satchel share', () => {
     for (const [satchel, share] of [[0, 0.25], [5, 0.75]] as const) {
       const { h, dig } = make({ gear: { picks: 0, lamp: 0, satchel, rope: 0, assay: 0 } });
-      clearTo(dig, 3);
-      h.save.run!.relics = [];
-      const haul = h.save.run!.haul;
-      dig.descend();
-      while (dig.view().phase === 'floor') hit(dig, 'miss');
-      expect(h.coins).toBe(Math.floor(haul.coins * share));
-      expect(h.events.at(-1)!.type).toBe('collapse');
+      dig.start();
+      const run = h.save.run!;
+      bare(run);
+      run.haul = { coins: 1000, gems: 8, ore: 20 };
+      run.swings = 1;
+      dig.mine(0);
+      expect(h.coins).toBe(Math.floor(1000 * share));
       expect(h.save.run).toMatchObject({ phase: 'over', outcome: 'collapsed' });
-      expect(h.save.run!.haul.coins + h.save.run!.lost!.coins).toBe(haul.coins);
+      expect(h.save.run!.haul.coins + h.save.run!.lost!.coins).toBe(1000);
+      expect(h.events.at(-1)!.type).toBe('collapse');
     }
   });
 
-  it('pays each depth milestone once, with its hammer', () => {
-    const { h, dig } = make();
-    clearTo(dig, 15);
-    expect(h.hammers).toEqual(['drill', 'ember', 'starfall']);
-    expect(h.events.filter((e) => e.type === 'milestone')).toHaveLength(3);
-    expect(h.save.milestones).toEqual([5, 10, 15]);
-    expect(h.gems).toBe(235);
-    dig.bank();
-    dig.close();
-    clearTo(dig, 5);
-    expect(h.events.filter((e) => e.type === 'milestone')).toHaveLength(3);
-  });
-
-  it('puts a different trick on each boss', () => {
-    expect([5, 10, 15, 20].map((f) => D.bossFor(f)!.id)).toEqual(['shifter', 'shell', 'tremor', 'shifter']);
-    const { h, dig } = make();
-    clearTo(dig, 4);
-    dig.descend();
-    expect(dig.view().boss!.id).toBe('shifter');
-    const before = dig.view().zones.good[0];
-    for (let i = 0; i < 10; i++) dig.tick(0.05);
-    expect(dig.view().zones.good[0]).not.toBe(before);
-    expect(h.save.run!.boss).toBe(true);
-    const shell = make();
-    clearTo(shell.dig, 9);
-    shell.dig.descend();
-    shell.h.save.run!.relics = [];
-    shell.dig.tick(0.05);
-    hit(shell.dig, 'good');
-    expect(shell.h.events.at(-1)).toMatchObject({ damage: 4 }); // 10 x 0.35
-  });
-
-  it('lets relics combine', () => {
-    const run = (relics: string[]) => {
-      const { h, dig } = make();
-      clearTo(dig, 3);
-      dig.descend();
-      h.save.run!.relics = relics;
-      h.save.run!.rockHp = h.save.run!.rockMaxHp = 10_000;
-      for (let i = 0; i < 4; i++) {
-        dig.tick(0.05);
-        hit(dig);
-      }
-      return 10_000 - h.save.run!.rockHp;
-    };
-    expect(run([])).toBe(22 + 24 + 26 + 28);
-    expect(run(['powder', 'echo'])).toBeGreaterThan(run(['powder']) + run(['echo']) - run([]));
-  });
-
-  it('spends Second Wind once', () => {
+  it('does not cave in once the stairs are found, even on the last swing', () => {
     const { h, dig } = make();
     dig.start();
-    h.save.run!.relics = ['wind'];
-    for (let i = 0; i < 3; i++) { dig.tick(0.05); hit(dig, 'miss'); }
-    expect(h.save.run).toMatchObject({ stability: 1, phase: 'floor', spent: ['wind'] });
-    dig.tick(0.05);
-    hit(dig, 'miss');
-    expect(dig.view().phase).toBe('over');
+    bare(h.save.run!, { 0: { f: 'stairs' } });
+    h.save.run!.swings = 1;
+    dig.mine(0);
+    expect(h.save.run!.phase).toBe('floor');
+    expect(dig.view().cells.some((c) => c.reach)).toBe(false);
+    expect(dig.bank()).toBe(true);
+  });
+
+  it('goes a floor deeper with a few more swings', () => {
+    const { h, dig } = make();
+    clearTo(dig, 1);
+    const swings = h.save.run!.swings;
+    expect(dig.descend()).toBe(true);
+    expect(h.save.run).toMatchObject({ floor: 2, swings: swings + D.DESCEND_SWINGS, chain: 0 });
+    expect(dig.view().stairs).toBeNull();
+  });
+});
+
+describe('bosses', () => {
+  const boss = (floor: number) => {
+    const t = make({}, 100, 11);
+    clearTo(t.dig, floor - 1);
+    t.h.save.run!.relics = [];
+    t.dig.descend();
+    const run = t.h.save.run!;
+    // open the row above the creature, so it can be reached; no Power Swings in the sums
+    for (const i of [6, 7, 8]) run.cells[i]!.hp = 0;
+    run.swings = 99;
+    const hit = (cell: number): number => {
+      for (;;) {
+        const before = run.boss!.hp;
+        const n = t.h.events.length;
+        const hp = run.boss!.cracked.slice();
+        expect(t.dig.mine(cell)).toBe(true);
+        const swing = of(t.h.events.slice(n), 'swing')[0]!;
+        if (!swing.power) return before - run.boss!.hp;
+        run.boss!.hp = before;
+        run.boss!.cracked = hp;
+        run.boss!.beat--;
+      }
+    };
+    return { ...t, run, hit };
+  };
+
+  it('puts one creature on every fifth floor, each with its own trick', () => {
+    expect([5, 10, 15, 20, 25].map((f) => D.bossFor(f)!.id)).toEqual(['drifter', 'shell', 'tremor', 'eye', 'drifter']);
+    expect(dig5().dig.view().boss).toMatchObject({ id: 'drifter', hp: D.bossHp(5), reach: true });
+    function dig5() { return boss(5); }
+  });
+
+  it('pays triple for the glowing spot, a second blow on a plate, and an open eye', () => {
+    const drifter = boss(5);
+    const weak = drifter.run.boss!.weak;
+    const other = D.BOSS_CELLS.find((c) => c !== weak && c !== D.BOSS_HEART)!;
+    expect(drifter.hit(other)).toBe(D.BOSS_HIT);
+    expect(drifter.hit(drifter.run.boss!.weak)).toBe(D.BOSS_HIT * D.BOSS_STRONG);
+    const shell = boss(10);
+    expect(shell.hit(11)).toBe(D.BOSS_HIT);
+    expect(shell.hit(11)).toBe(D.BOSS_HIT * D.BOSS_STRONG);
+    const eye = boss(20);
+    expect(eye.dig.view().boss!.eyeOpen).toBe(true);
+    expect(eye.hit(11)).toBe(D.BOSS_HIT * D.BOSS_STRONG);
+    expect(eye.dig.view().boss!.eyeOpen).toBe(false);
+    expect(eye.hit(11)).toBe(1);
+  });
+
+  it('drops rubble back into the pit on every third swing', () => {
+    const t = boss(15);
+    for (let i = 0; i < D.QUAKE_EVERY; i++) t.hit(11);
+    expect(of(t.h.events, 'boss-quake')).toHaveLength(1);
+  });
+
+  it('leaves the stairs, the loot and a relic behind, and counts the kill for the vault', () => {
+    const t = boss(5);
+    t.run.boss!.hp = 1;
+    const gems = t.run.haul.gems;
+    t.dig.mine(11);
+    expect(of(t.h.events, 'boss-down')).toHaveLength(1);
+    expect(t.h.save.bossKills).toBe(1);
+    expect(t.run.haul.gems).toBeGreaterThan(gems);
+    expect(t.run.phase).toBe('relic');
+    t.dig.pickRelic(t.run.offer[0]!);
+    expect(t.dig.view().stairs).toBe(D.BOSS_HEART);
+    expect(t.h.save.milestones).toContain(5);
+    expect(t.h.hammers).toEqual(['drill']);
+  });
+});
+
+describe('relics and gear', () => {
+  it('offers three relics from a chest and waits for the choice', () => {
+    const { h, dig } = make();
+    dig.start();
+    bare(h.save.run!, { 0: { f: 'chest' } });
+    dig.mine(0);
+    const offer = h.save.run!.offer;
+    expect(dig.view().phase).toBe('relic');
+    expect(new Set(offer).size).toBe(3);
+    expect(dig.mine(1)).toBe(false);
+    expect(dig.pickRelic('nothing')).toBe(false);
+    expect(dig.pickRelic(offer[1]!)).toBe(true);
+    expect(h.save.relicsSeen).toEqual([offer[1]]);
   });
 
   it('offers the same relics after a reload, never one already carried', () => {
@@ -202,50 +308,90 @@ describe('a run', () => {
     for (let seed = 0; seed < 200; seed++) expect(offerFor(seed, 6, ['fang', 'vein'])).not.toContain('fang');
   });
 
-  it('sells gear only between runs', () => {
-    const { h, dig } = make({ ore: 100 });
+  it('spends Second Wind once', () => {
+    const { h, dig } = make();
+    dig.start();
+    bare(h.save.run!);
+    h.save.run!.relics = ['wind'];
+    h.save.run!.swings = 1;
+    dig.mine(0);
+    expect(h.save.run).toMatchObject({ swings: D.WIND_SWINGS, phase: 'floor', spent: ['wind'] });
+    h.save.run!.swings = 1;
+    dig.mine(1);
+    expect(dig.view().phase).toBe('over');
+  });
+
+  it('rewards the whole relic collection once', () => {
+    const { h, dig } = make({ relicsSeen: D.RELICS.map((r) => r.id).slice(1) });
+    dig.start();
+    bare(h.save.run!, { 0: { f: 'chest' } });
+    dig.mine(0);
+    h.save.run!.offer = [D.RELICS[0]!.id];
+    dig.pickRelic(D.RELICS[0]!.id);
+    expect(of(h.events, 'collection')).toHaveLength(1);
+    expect(h.gems).toBe(D.COLLECTION.gems);
+    expect(dig.view().collection).toMatchObject({ found: 17, total: 17, paid: true });
+  });
+
+  it('sells gear only between digs, and Assay Scales for ever', () => {
+    const { h, dig } = make({ ore: 1e9 });
     expect(dig.buyGear('picks')).toBe(true);
-    expect(h.save).toMatchObject({ ore: 40, gear: { picks: 1 } });
+    const prices: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      prices.push(dig.view().gear.find((g) => g.id === 'assay')!.cost!);
+      expect(dig.buyGear('assay')).toBe(true);
+    }
+    expect([...prices].sort((a, b) => a - b)).toEqual(prices);
+    for (let i = 0; i < 3; i++) dig.buyGear('rope');
     expect(dig.buyGear('rope')).toBe(false);
     dig.start();
+    expect(h.save.run!.swings).toBe(D.START_SWINGS + 3 * D.ROPE_SWINGS);
     expect(dig.buyGear('satchel')).toBe(false);
   });
-});
 
-describe('the economy of a run', () => {
-  it('is worth about 6 cracks banked at floor 6 and 20 at floor 12', () => {
-    for (const [floor, lo, hi] of [[6, 5.5, 8], [12, 18, 27]] as const) {
-      let total = 0;
-      const n = 30;
-      for (let seed = 1; seed <= n; seed++) {
-        const { h, dig } = make({}, 100, seed * 977);
-        clearTo(dig, floor);
-        dig.bank();
-        total += h.coins / (WORTH * D.CRACK_AVG_START * D.DIG_PAY);
-      }
-      expect(total / n).toBeGreaterThan(lo);
-      expect(total / n).toBeLessThan(hi);
-    }
-    const sum = (f: number) => Array.from({ length: f }, (_, i) => D.floorCracks(i + 1)).reduce((a, b) => a + b);
-    expect(sum(6)).toBeCloseTo(6);
-    expect(sum(12)).toBeCloseTo(20);
-  });
-});
-
-describe('the price of a floor', () => {
-  it('banks an early floor 5 for a handful of the cracks this player makes', () => {
-    for (let seed = 1; seed <= 20; seed++) {
-      const { h, dig } = make({}, 41, seed * 31);
-      for (let i = 0; i < 40; i++) dig.crack(3);
-      clearTo(dig, 5);
-      dig.bank();
-      const cracks = h.coins / (h.save.crackAvg! * WORTH); // 5 floor-cracks, a tenth over, plus relics
-      expect(cracks).toBeGreaterThan(4.5);
-      expect(cracks).toBeLessThan(9);
+  it('gives each hammer its perk, fixed for the dig', () => {
+    const coins = (hammer: EquippedHammer) => {
+      const { h, dig } = make();
+      h.hammer = hammer;
+      dig.start();
+      bare(h.save.run!, { 0: { f: 'coins' } });
+      dig.mine(0);
+      return h.save.run!.haul.coins;
+    };
+    expect(coins('magnet')).toBeGreaterThan(coins('standard'));
+    const { h, dig } = make();
+    h.hammer = 'starfall';
+    dig.start();
+    h.hammer = 'standard';
+    expect(h.save.run!.swings).toBe(D.START_SWINGS + D.DIG_PERKS.starfall.swings!);
+    expect(dig.view().perk.hammer).toBe('starfall');
+    const guard = make();
+    guard.h.hammer = 'guard';
+    guard.dig.start();
+    bare(guard.h.save.run!, { 0: { f: 'gas' } });
+    guard.dig.mine(0);
+    expect(guard.h.save.run!.swings).toBe(D.START_SWINGS - 1);
+    for (const id of ['standard', ...ALL_HAMMERS.map((x) => x.id)] as EquippedHammer[]) {
+      expect(D.DIG_PERKS[id].text.length).toBeGreaterThan(0);
     }
   });
+});
 
-  it('follows the recent average, and one freak rock cannot run away with it', () => {
+describe('the long game', () => {
+  it('pays each depth milestone once, with its hammer', () => {
+    const { h, dig } = make();
+    clearTo(dig, 15);
+    expect(h.hammers).toEqual(['drill', 'ember', 'starfall']);
+    expect(of(h.events, 'milestone')).toHaveLength(3);
+    expect(h.save.milestones).toEqual([5, 10, 15]);
+    expect(h.gems).toBe(235);
+    dig.bank();
+    dig.close();
+    clearTo(dig, 5);
+    expect(of(h.events, 'milestone')).toHaveLength(3);
+  });
+
+  it('follows the recent average rock, and one freak cannot run away with it', () => {
     const { h, dig } = make();
     for (let i = 0; i < 600; i++) dig.crack(12);
     expect(h.save.crackAvg).toBeCloseTo(12, 0);
@@ -259,103 +405,6 @@ describe('the price of a floor', () => {
     expect(h.engine.state().dig.crackSamples).toBe(4);
     expect(h.engine.state().dig.crackAvg).toBeGreaterThan(2);
     expect(h.engine.state().dig.crackAvg).toBeLessThan(12);
-  });
-});
-
-describe('coming back to a floor', () => {
-  it('moves the needle off the target and holds it before anything counts', () => {
-    for (let seed = 1; seed <= 60; seed++) {
-      const { h, dig } = make({}, 100, seed * 13);
-      dig.start();
-      // stop with the needle on the Perfect zone, then leave and come back
-      for (let i = 0; i < 4000; i++) {
-        dig.tick(0.004);
-        const v = dig.view();
-        if (v.needle > v.zones.perfect[0] && v.needle < v.zones.perfect[1] && i > 80) break;
-      }
-      dig.resume();
-      const v = dig.view();
-      expect(v.resumeIn).toBeCloseTo(D.RESUME_HOLD);
-      expect(v.needle < v.zones.good[0] || v.needle > v.zones.good[1]).toBe(true);
-      expect(dig.strike()).toBe(false);
-      dig.tick(0.05);
-      expect(dig.view().needle).toBe(v.needle);
-      expect(h.save.run!.strikes).toBe(0);
-    }
-  });
-
-  it('does so by itself after a gap, or for a run found on the save', () => {
-    const { h, dig } = make();
-    dig.start();
-    for (let i = 0; i < 20; i++) dig.tick(0.05);
-    h.clock += 5000;
-    expect(dig.strike()).toBe(false);
-    expect(dig.view().resumeIn).toBeGreaterThan(0);
-    const reloaded = make({ run: h.save.run }).dig;
-    expect(reloaded.strike()).toBe(false);
-  });
-});
-
-describe('the long game', () => {
-  it('pays the deeper milestones', () => {
-    const { h, dig } = make({ gear: { picks: 6, lamp: 5, satchel: 0, rope: 3, assay: 0 } });
-    clearTo(dig, 30);
-    expect(h.save.milestones).toEqual([5, 10, 15, 20, 25, 30]);
-    expect(h.hammers).toHaveLength(3);
-    expect(dig.view().milestones.every((m) => m.paid)).toBe(true);
-  });
-
-  it('keeps selling Assay Scales, dearer each time, for more coins', () => {
-    const { h, dig } = make({ ore: 1e9 });
-    const prices: number[] = [];
-    for (let i = 0; i < 20; i++) {
-      prices.push(dig.view().gear.find((g) => g.id === 'assay')!.cost!);
-      expect(dig.buyGear('assay')).toBe(true);
-    }
-    expect([...prices].sort((a, b) => a - b)).toEqual(prices);
-    clearTo(dig, 1);
-    expect(h.save.run!.haul.coins).toBe(Math.round(0.6 * (1 + 20 * D.ASSAY_STEP) * D.DIG_PAY * D.CRACK_AVG_START * WORTH));
-  });
-
-  it('rewards the whole relic collection once', () => {
-    const { h, dig } = make({ relicsSeen: D.RELICS.map((r) => r.id).slice(1) });
-    clearTo(dig, 1);
-    dig.descend();
-    while (dig.view().phase === 'floor') hit(dig);
-    h.save.run!.offer = [D.RELICS[0]!.id];
-    dig.pickRelic(D.RELICS[0]!.id);
-    expect(h.events.filter((e) => e.type === 'collection')).toHaveLength(1);
-    expect(h.gems).toBe(D.COLLECTION.gems);
-    expect(dig.view().collection).toMatchObject({ found: 17, total: 17, paid: true });
-  });
-});
-
-describe('hammers below', () => {
-  it('gives each its perk, fixed for the run', () => {
-    const haul = (hammer: EquippedHammer) => {
-      const { h, dig } = make();
-      h.hammer = hammer;
-      clearTo(dig, 1);
-      return h.save.run!.haul.coins;
-    };
-    expect(haul('magnet')).toBeGreaterThan(haul('standard'));
-    const { h, dig } = make();
-    h.hammer = 'starfall';
-    dig.start();
-    h.hammer = 'standard';
-    expect(h.save.run!.stability).toBe(4);
-    expect(dig.view().perk!.hammer).toBe('starfall');
-    const guard = make();
-    guard.h.hammer = 'guard';
-    guard.dig.start();
-    hit(guard.dig, 'miss');
-    expect(guard.h.save.run!.stability).toBe(3);
-  });
-
-  it('has a perk for every hammer', () => {
-    for (const id of ['standard', ...ALL_HAMMERS.map((h) => h.id)] as EquippedHammer[]) {
-      expect(D.DIG_PERKS[id].text.length).toBeGreaterThan(0);
-    }
   });
 });
 
@@ -377,24 +426,61 @@ describe('saving the dig', () => {
       ...defaultDig(), lanterns: 5, gear: { picks: 6, lamp: 2, satchel: 0, rope: 0, assay: 0 }, relicsSeen: ['fang'],
       milestones: [10],
     });
-    for (const run of [5, {}, { phase: 'floor' }, { phase: 'floor', floor: 3, stability: 0 }]) {
+    for (const run of [5, {}, { phase: 'floor' }, { phase: 'over', floor: 3 }]) {
       expect(sanitizeDig({ run }).run).toBeNull();
     }
-    const run = sanitizeDig({ run: { phase: 'relic', floor: 5.5, offer: ['junk'], haul: { coins: -1 }, rockHp: 1e30 } }).run!;
-    expect(run).toMatchObject({ phase: 'choice', floor: 5, boss: true, offer: [], haul: { coins: 0, gems: 0, ore: 0 } });
-    expect(run.rockHp).toBeLessThanOrEqual(run.rockMaxHp);
   });
 
-  it('round-trips a run in every phase', () => {
+  it('round-trips a dig in every phase', () => {
     const { h, dig } = make();
     const same = () => expect(sanitizeDig(JSON.parse(JSON.stringify(h.save)))).toEqual(h.save);
     dig.start();
-    hit(dig);
+    dig.mine(0);
     same();
     clearTo(dig, 3);
     same();
     dig.bank();
     same();
+    dig.close();
+    clearTo(dig, 4);
+    dig.descend();
+    same();
+    h.save.run!.boss!.cracked = [11];
+    same();
+  });
+
+  it('never rerolls after a reload', () => {
+    const play = (reload: boolean) => {
+      let t = make({}, 100, 5);
+      clearTo(t.dig, 4);
+      if (reload) t = make(sanitizeDig(JSON.parse(JSON.stringify(t.h.save))), 100, 999);
+      t.dig.descend();
+      for (let i = 0; i < 40; i++) if (botStep(t.dig, { rng: () => 0.5 }) === null) break;
+      return t.h.save.run;
+    };
+    expect(play(true)).toEqual(play(false));
+  });
+
+  it('banks a dig left over from the old needle mode, whole and only once', () => {
+    const old = {
+      phase: 'choice', floor: 7, stability: 2, rockHp: 3, rockMaxHp: 90, strikes: 12,
+      haul: { coins: 5000, gems: 12, ore: 40 },
+    };
+    const clean = sanitizeDig({ opened: true, ore: 5, run: old });
+    expect(clean.run).toMatchObject({ legacy: true, haul: old.haul });
+    // still waiting to be paid if the game closes before it is
+    expect(sanitizeDig(JSON.parse(JSON.stringify(clean))).run).toMatchObject({ legacy: true, haul: old.haul });
+    const { h, dig } = make(clean);
+    expect(dig.view().phase).toBe('idle');
+    dig.sync();
+    dig.sync();
+    expect([h.coins, h.gems, h.save.ore]).toEqual([5000, 12, 45]);
+    expect(h.save.run).toBeNull();
+    expect(h.save.returned).toEqual(old.haul);
+    dig.seenReturn();
+    expect(h.save.returned).toBeUndefined();
+    // an old dig that had already ended has nothing left to pay
+    expect(sanitizeDig({ run: { ...old, phase: 'over' } }).run).toBeNull();
   });
 });
 
@@ -407,12 +493,14 @@ describe('the dig in the engine', () => {
     expect(h.engine.state().dig.charge).toBe(1);
   });
 
-  it('pays through the engine, grants the hammer, and keeps a run over a reload', () => {
+  it('pays through the engine, grants the hammer and vault keys, and keeps a dig over a reload', () => {
     const h = setup({ totalCracks: 200 });
-    const dig = h.engine.dig as unknown as DigModel;
-    clearTo(dig, 5);
+    const keys = h.engine.state().vault.keys;
+    clearTo(h.engine.dig, 5);
     expect(h.engine.state().ownedHammers).toContain('drill');
     expect(h.of('buy-hammer')).toHaveLength(1);
+    expect(h.of('vault-keys').filter((e) => e.source === 'boss')).toHaveLength(1);
+    expect(h.engine.state().vault.keys).toBeGreaterThanOrEqual(keys + 2);
     const run = h.engine.state().dig.run as DigRun;
     h.reload();
     expect(h.engine.state().dig.run).toEqual(run);
@@ -422,6 +510,13 @@ describe('the dig in the engine', () => {
     expect(h.engine.state().coins).toBe(coins + run.haul.coins);
     expect(h.of('payout').at(-1)).toMatchObject({ source: 'dig', coins: run.haul.coins });
     expect(h.stored().dig.run!.phase).toBe('over');
+  });
+
+  it('pays an old needle dig on loading', () => {
+    const run = { phase: 'floor', floor: 3, stability: 3, haul: { coins: 700, gems: 2, ore: 9 } };
+    const h = setup({ totalCracks: 200, dig: { ...defaultDig(), opened: true, run: run as unknown as DigRun } });
+    expect(h.engine.state().coins).toBe(700);
+    expect(h.engine.state().dig).toMatchObject({ run: null, ore: 9, returned: run.haul });
   });
 
   it('never sells a dig hammer for gems', () => {
@@ -434,5 +529,17 @@ describe('the dig in the engine', () => {
     h.engine.dig.start();
     h.engine.resetSave();
     expect(h.engine.state().dig).toEqual(defaultDig());
+  });
+
+  it('lets the bot play a model to the end without sticking', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = seed;
+      const rng = () => (s = (s * 48271) % 2147483647) / 2147483647;
+      const { h, dig } = make({}, 100, seed * 131);
+      (dig as DigModel).start();
+      let steps = 0;
+      while (botStep(dig, { rng }) !== null) expect(++steps).toBeLessThan(4000);
+      expect(h.save.run!.phase).toBe('over');
+    }
   });
 });

@@ -1,6 +1,7 @@
-"""Deep Dig art: src/assets/dig/*.webp (shaft walls, rocks, boss rocks, props, relic icons).
+"""Deep Dig art: src/assets/dig/*.webp (shaft walls, floor blocks and what shows in them, boss rocks,
+stairs, props, relic icons).
 
-    python art/dig.py [walls|rocks|props|relics|mouth]
+    python art/dig.py [walls|bosses|props|relics|mouth|tiles|peeks|stairs|cracks]
 
 Walls are seen dead on and repeat vertically: every object is placed again one tile above and
 below, and the back plane's noise is built from whole waves of the tile height.
@@ -369,36 +370,6 @@ def rubble(rnd, mat):
         round_stone(rnd.randrange(10 ** 6), rnd.uniform(0.17, 0.28), mat, (x, -0.55, -0.82), (1.1, 1, 0.8), sub=3)
 
 
-def rock(mood, shape):
-    m = ROCKS[mood]
-    rig.reset(view=2.6, tilt=10)
-    rnd = random.Random(sum(map(ord, mood)) + 31 * shape)
-    body = stone('body', m['body'], m['dark'])
-    dark = stone('dark', m['dark'], m['dark'], rough=0.4)
-    seed = rnd.randrange(10 ** 6)
-    if shape == 0:  # a fat round one
-        parts = [round_stone(seed, 0.98, body, (0, 0, 0.02), (1.08, 0.9, 0.93))]
-    elif shape == 1:  # a tall peak
-        parts = [round_stone(seed, 0.86, body, (-0.08, 0, 0.02), (0.92, 0.88, 1.22), rough=0.24, cuts=12),
-                 round_stone(seed + 1, 0.46, body, (0.62, -0.2, -0.38), (1, 0.9, 1.1))]
-    else:  # a wide double hump
-        parts = [round_stone(seed, 0.76, body, (-0.38, 0, -0.04), (1.05, 0.9, 1.0)),
-                 round_stone(seed + 5, 0.64, body, (0.48, -0.08, -0.16), (1.02, 0.9, 1.0))]
-    rubble(rnd, dark)
-    # one great cluster breaking out of the top and a few studs on the face
-    top = [(-0.45, 0.72, -0.5), (0.02, 1.0, 0.1), (0.55, 0.55, 0.65)][shape]
-    cluster(seed, top[0], -0.45, top[1] - 0.12, m['gem'][shape % 2], 1.9, n=4, aim=top[2] * 0.8, glow=0.45)
-    i = 0
-    for part in parts:
-        for p, nm in surface_points(part, seed + 3, 5 if len(parts) == 1 else 3):
-            color = m['gem'][i % 2]
-            stud(p, nm, 0.11, 0.3, color, 0.5)
-            stud(p + Vector((0.11, 0, -0.06)), nm, 0.065, 0.19, color, 0.5)
-            i += 1
-    point_light(-0.9, -1.6, 0.9, (1.0, 0.95, 0.85), 18, 0.3)
-    shoot('rock-%s-%d' % (mood, shape), 360, 360, 2.6, outline=2.0, quality=80, samples=44)
-
-
 def orb(x, y, z, r, mat, sx=1.0, sz=1.0, ry=0.0):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=40, v_segments=24, radius=r)
@@ -506,13 +477,373 @@ def boss(mood):
     shoot('boss-' + mood, 420, 420, 3.0, outline=2.0, quality=82, samples=44)
 
 
-def rocks(*only):
+def bosses(*only):
     for mood in ROCKS:
         if only and mood not in only:
             continue
-        for shape in range(3):
-            rock(mood, shape)
         boss(mood)
+
+
+# ---------------------------------------------------------------- the blocks of the floor
+
+# soil (one hit), stone (two), hard rock (three): told apart by build as much as by colour
+TILES = {
+    'soil': dict(soil=['#A8653A', '#7A4526', '#C98A52'], stone=['#B89A78', '#A08466', '#CDB08A'], stoneGap='#5A3A28',
+                 hard=['#5E4A46', '#43332F'], metal='#C9A05A', pebble=['#D9B88C', '#8E6A50'], pit='#3A2214'),
+    'crystal': dict(soil=['#3E7C78', '#2A5A60', '#5AA79A'], stone=['#7FA9B8', '#64909F', '#9CC3CC'], stoneGap='#1E3A48',
+                    hard=['#2F4866', '#203450'], metal='#9FD8E0', pebble=['#BDF0E8', '#4A8A90'], pit='#102A36'),
+    'magma': dict(soil=['#8A3E2C', '#5E261C', '#B0583A'], stone=['#8C6A64', '#72544F', '#A8847A'], stoneGap='#2E1412',
+                  hard=['#3A2A30', '#271C22'], metal='#FF8A2A', pebble=['#E8A070', '#5A2A22'], pit='#2A0E0C'),
+    'abyss': dict(soil=['#4A4FA0', '#323676', '#6A70C0'], stone=['#8A86B8', '#6E6A9E', '#A8A4D0'], stoneGap='#201C48',
+                  hard=['#2C2458', '#1E1842'], metal='#FFD36A', pebble=['#C8C4FF', '#4A4490'], pit='#141036'),
+}
+
+
+def slab(seed, mat, size=1.9, depth=0.7, y=0.0, bevel=0.22, rough=0.07, freq=1.7, cuts=40):
+    """A square block seen face on: a subdivided cube with a lumpy front."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
+    off = Vector((seed * 0.37 % 7, seed * 0.91 % 5, seed * 0.53 % 9))
+    half = size / 2
+    for v in bm.verts:
+        v.co.x *= size
+        v.co.z *= size
+        v.co.y *= depth
+        # round the corners of the square
+        cx = max(0.0, abs(v.co.x) - (half - bevel))
+        cz = max(0.0, abs(v.co.z) - (half - bevel))
+        d = math.hypot(cx, cz)
+        if d > bevel:
+            k = bevel / d
+            v.co.x = math.copysign(half - bevel + cx * k, v.co.x)
+            v.co.z = math.copysign(half - bevel + cz * k, v.co.z)
+        if v.co.y < 0:
+            edge = max(abs(v.co.x), abs(v.co.z)) / half
+            v.co.y *= 1 - 0.55 * max(0.0, edge - 0.7) / 0.3
+            v.co.y -= rough * noise.noise(Vector((v.co.x * freq, v.co.z * freq, 0)) + off) \
+                + rough * 0.45 * noise.noise(Vector((v.co.x * freq * 3.1, v.co.z * freq * 3.1, 2)) + off)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return mesh_obj(bm, mat, (0, y, 0), smooth=True)
+
+
+def tile_shot(name, size=152, samples=24):
+    shoot('tile-' + name, size, size, 2.02, outline=0.0, quality=78, samples=samples)
+
+
+def tile_reset():
+    rig.reset(view=2.02, tilt=7)
+    for o in bpy.context.scene.objects:
+        if o.type == 'LIGHT':
+            o.data.energy *= 0.8
+    bpy.context.scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.7
+
+
+def soil_tile(mood, n):
+    t = TILES[mood]
+    tile_reset()
+    rnd = random.Random(sum(map(ord, mood)) + 7 * n)
+    mat = stone('soil', t['soil'][0], t['soil'][1], rough=0.85, coat=0.0, bump=1.0)
+    slab(rnd.randrange(1000), mat, rough=0.13, freq=2.2)
+    clods = stone('clod', t['soil'][2], t['soil'][0], rough=0.8, coat=0.0, bump=0.8)
+    pebbles = [rig.material('p%d' % i, c, rough=0.45, coat=0.2) for i, c in enumerate(t['pebble'])]
+    spots = []
+    for i in range(26):
+        for _ in range(20):
+            x, z = rnd.uniform(-0.75, 0.75), rnd.uniform(-0.75, 0.75)
+            if all((x - a) ** 2 + (z - b) ** 2 > 0.07 for a, b in spots):
+                break
+        spots.append((x, z))
+        big = i < 4
+        m = pebbles[i % 2] if i % 5 == 0 else clods
+        boulder(rnd.randrange(10 ** 6), rnd.uniform(0.13, 0.2) if big else rnd.uniform(0.05, 0.11), m,
+                (x, -0.37 - (0.03 if big else 0.0), z), (1, 0.55, 0.85), rough=0.3, sub=3, cuts=6)
+    tile_shot('%s-0-%d' % (mood, n))
+
+
+def stone_tile(mood, n):
+    t = TILES[mood]
+    tile_reset()
+    rnd = random.Random(sum(map(ord, mood)) + 31 * n + 3)
+    gap = rig.material('gap', t['stoneGap'], rough=0.9)
+    slab(rnd.randrange(1000), gap, depth=0.4, rough=0.02, cuts=10)
+    mats = [stone('s%d' % i, c, t['stone'][(i + 1) % 3], rough=0.55, coat=0.15, bump=0.45)
+            for i, c in enumerate(t['stone'])]
+    # fitted cobbles: a few big ones in two layouts
+    layout = [
+        [(-0.42, 0.44, 0.5, 0.44), (0.5, 0.5, 0.4, 0.38), (-0.52, -0.42, 0.38, 0.46), (0.36, -0.28, 0.52, 0.5),
+         (0.0, -0.78, 0.3, 0.16), (0.03, 0.05, 0.16, 0.18)],
+        [(-0.5, 0.36, 0.4, 0.52), (0.36, 0.5, 0.54, 0.38), (-0.36, -0.5, 0.54, 0.38), (0.54, -0.33, 0.37, 0.52),
+         (0.04, 0.0, 0.22, 0.2), (-0.72, -0.05, 0.14, 0.14)],
+    ][n]
+    for i, (x, z, sx, sz) in enumerate(layout):
+        o = boulder(rnd.randrange(10 ** 6), 1.0, mats[i % 3], (x, -0.22, z), (sx, 0.34, sz), rough=0.16, sub=4, cuts=10)
+        o.rotation_euler = (0, rnd.uniform(-0.2, 0.2), 0)
+        for poly_ in o.data.polygons:
+            poly_.use_smooth = True
+        mod = o.modifiers.new('s', 'SMOOTH')
+        mod.factor, mod.iterations = 0.5, 3
+    tile_shot('%s-1-%d' % (mood, n))
+
+
+def hard_tile(mood, n):
+    t = TILES[mood]
+    tile_reset()
+    rnd = random.Random(sum(map(ord, mood)) + 57 * n + 9)
+    body = stone('hard', t['hard'][0], t['hard'][1], rough=0.34, coat=0.45, bump=0.5)
+    slab(rnd.randrange(1000), rig.material('dk', t['hard'][1], rough=0.6), depth=0.45, rough=0.02, cuts=8)
+    # one massive faceted stone
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+    for v in bm.verts:
+        d = v.co.normalized()
+        k = max(abs(d.x), abs(d.z), abs(d.y) * 1.25)
+        p = d / k * 0.82
+        p *= 1 + rnd.uniform(-0.09, 0.09)
+        v.co = Vector((p.x, p.y * 0.55, p.z))
+    o = mesh_obj(bm, body, (0, -0.2, 0))
+    mod = o.modifiers.new('b', 'BEVEL')
+    mod.width, mod.segments, mod.limit_method = 0.035, 2, 'ANGLE'
+    metal = rig.gold('band', t['metal'], 0.28) if mood != 'magma' else rig.material(
+        'hot', t['metal'], emit=t['metal'], emit_strength=2.2)
+    # iron corners with rivets: this one takes three hits
+    iron = rig.steel('iron', '#8D8A92', 0.3)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            box(sx * 0.72, -0.62, sz * 0.72, 0.34, 0.16, 0.12, iron, ry=sx * sz * math.radians(45), bevel=0.04)
+            orb(sx * 0.72, -0.72, sz * 0.72, 0.075, metal)
+    if mood == 'magma':
+        for k in range(2):
+            pts = []
+            x, z = rnd.uniform(-0.5, 0.5), 0.6
+            for s_ in range(6):
+                pts.append((x, -0.72, z))
+                x += rnd.uniform(-0.22, 0.22)
+                z -= 0.24
+            vein(pts, 0.022, t['metal'], 2.4)
+    else:
+        for i in range(5):
+            x, z = rnd.uniform(-0.45, 0.45), rnd.uniform(-0.45, 0.45)
+            boulder(rnd.randrange(10 ** 6), rnd.uniform(0.04, 0.085), metal, (x, -0.64, z), (1, 0.5, 1), sub=1, cuts=4)
+    tile_shot('%s-2-%d' % (mood, n))
+
+
+def pit_tile(mood):
+    t = TILES[mood]
+    tile_reset()
+    rnd = random.Random(sum(map(ord, mood)) + 401)
+    floor_ = stone('pit', t['pit'], t['pit'], rough=0.95, coat=0.0, bump=0.9)
+    slab(rnd.randrange(1000), floor_, size=2.06, depth=0.3, bevel=0.05, rough=0.06, freq=2.0, cuts=24)
+    grit = stone('grit', t['soil'][1], t['pit'], rough=0.9, coat=0.0)
+    for i in range(11):
+        x, z = rnd.uniform(-0.8, 0.8), rnd.uniform(-0.85, -0.35) if i % 3 else rnd.uniform(-0.7, 0.7)
+        boulder(rnd.randrange(10 ** 6), rnd.uniform(0.035, 0.1), grit, (x, -0.17, z), (1, 0.5, 0.75), sub=2, cuts=5)
+    for o in bpy.context.scene.objects:
+        if o.type == 'LIGHT':
+            o.data.energy *= 0.45
+    tile_shot('pit-%s' % mood, 144, 20)
+
+
+def tiles(*only):
+    for mood in TILES:
+        if only and mood not in only:
+            continue
+        for n in range(2):
+            soil_tile(mood, n)
+            stone_tile(mood, n)
+            hard_tile(mood, n)
+        pit_tile(mood)
+
+
+# ---------------------------------------------------------------- what shows in a block
+
+CRYSTAL_TINTS = ['#FFB01E', '#2FE6D0', '#FF5E8A', '#4FA8FF', '#7CE860', '#FF7A2F']
+
+
+def peek(name, size=136, samples=28):
+    shoot('peek-' + name, size, size, 2.0, outline=2.2, quality=82, samples=samples)
+
+
+def peek_crystal(i):
+    rig.reset(view=2.0, tilt=8)
+    c = CRYSTAL_TINTS[i]
+    rnd = random.Random(70 + i)
+    for k, (x, z, r, h, tilt) in enumerate(((0.02, -0.5, 0.25, 1.22, 0.04), (-0.3, -0.46, 0.18, 0.82, -0.62),
+                                             (0.34, -0.48, 0.17, 0.78, 0.66), (-0.08, -0.55, 0.13, 0.5, -1.25),
+                                             (0.14, -0.55, 0.12, 0.46, 1.3))):
+        shard(x, -0.2 - k * 0.05, z, r, h * rnd.uniform(0.92, 1.05), c, tilt=tilt, lean=rnd.uniform(-0.15, 0.15), glow=0.07)
+    dark = rig.material('seat', '#3A2A30', rough=0.7)
+    for k in range(5):
+        boulder(80 + k, 0.17, dark, (-0.46 + k * 0.23, -0.35, -0.55), (1.1, 0.8, 0.7), sub=2)
+    point_light(-0.8, -1.6, 0.9, (1, 0.95, 0.9), 34, 0.15)
+    point_light(0.9, -1.0, -0.2, (1, 1, 1), 12, 0.1)
+    peek('crystal-%d' % i)
+
+
+def peek_coins():
+    rig.reset(view=2.0, tilt=8)
+    g = gold()
+    for k, (x, z, ry, r) in enumerate(((-0.24, -0.16, -0.3, 0.44), (0.3, 0.16, 0.25, 0.4), (0.18, -0.38, 0.05, 0.34))):
+        pts = [(math.cos(TAU * i / 36) * r, math.sin(TAU * i / 36) * r) for i in range(36)]
+        o = poly(pts, 0.15, g, y=-0.1 * k - 0.1, bevel=0.035)
+        o.location = (x, 0, z)
+        o.rotation_euler = (0, ry, 0)
+        st = poly(star_pts(5, r * 0.55, r * 0.24), 0.08, rig.gold('pg', '#FFE59A', 0.14), y=-0.1 * k - 0.2, bevel=0.015)
+        st.location = (x, 0, z)
+        st.rotation_euler = (0, ry, 0)
+    point_light(-0.8, -1.6, 0.9, (1, 0.95, 0.85), 16, 0.3)
+    peek('coins')
+
+
+def peek_ore():
+    rig.reset(view=2.0, tilt=8)
+    lead = rig.material('ore', '#5F6E9A', metal=0.85, rough=0.24, coat=0.3)
+    silver = rig.steel('silver', '#D6E4FF', 0.2)
+    for k, (x, z, r, m) in enumerate(((-0.24, -0.1, 0.42, lead), (0.3, 0.2, 0.33, silver), (0.26, -0.34, 0.3, lead),
+                                      (-0.3, 0.38, 0.2, silver))):
+        boulder(11 + k * 5, r, m, (x, -0.2 - k * 0.05, z), rough=0.2, sub=2, cuts=14)
+    point_light(-0.9, -1.6, 0.9, (1, 0.95, 0.9), 18, 0.3)
+    peek('ore')
+
+
+def peek_gem():
+    rig.reset(view=2.0, tilt=8)
+    poly([(-0.36, 0.55), (0.36, 0.55), (0.72, 0.16), (0, -0.66), (-0.72, 0.16)], 0.34, gem('#14C8AE', 0.04), bevel=0.26)
+    poly([(-0.2, 0.34), (0.2, 0.34), (0.4, 0.14), (0, -0.26), (-0.4, 0.14)], 0.2, gem('#8CFFEA', 0.2), y=-0.22,
+         bevel=0.09)
+    point_light(-0.7, -1.4, 0.8, (1, 1, 1), 16, 0.2)
+    peek('gem')
+
+
+def peek_tnt():
+    rig.reset(view=2.0, tilt=8)
+    red = rig.material('red', '#E5342C', rough=0.35, coat=0.45)
+    cap = rig.material('cap', '#8E1A16', rough=0.4, coat=0.3)
+    for k, x in enumerate((-0.36, 0.0, 0.36)):
+        y = -0.1 - (0.16 if k == 1 else 0)
+        box(x, y, -0.14, 0.33, 0.33, 1.14, red, bevel=0.15)
+        box(x, y, 0.47, 0.25, 0.25, 0.1, cap, bevel=0.05)
+    band = rig.material('band', '#3A2A22', rough=0.5)
+    for z in (0.14, -0.44):
+        box(0, -0.2, z, 1.16, 0.5, 0.15, band, bevel=0.05)
+    box(0, -0.48, -0.15, 0.46, 0.06, 0.3, rig.material('tag', '#FFF1CC', rough=0.5), bevel=0.03)
+    for i, x in enumerate((-0.13, 0.0, 0.13)):
+        box(x, -0.53, -0.15, 0.06, 0.03, 0.18, cap, bevel=0.01)
+    vein([(0.0, -0.3, 0.5), (0.04, -0.3, 0.7), (0.24, -0.32, 0.8), (0.44, -0.34, 0.74)], 0.03, '#C9A06A', 0.4)
+    poly(star_pts(7, 0.27, 0.1), 0.14, gem('#FFC21E', 2.6), y=-0.4, bevel=0.02).location = (0.5, -0.4, 0.74)
+    point_light(0.5, -0.9, 0.75, (1.0, 0.6, 0.15), 10, 0.1)
+    peek('tnt')
+
+
+def peek_swings():
+    """A brass oil flask: more swings."""
+    rig.reset(view=2.0, tilt=8)
+    brass = rig.gold('brass', '#FFB93A', 0.22)
+    glass = rig.material('oil', '#1FD6A8', metal=0.2, rough=0.06, coat=0.8, emit='#14C89A', emit_strength=0.55)
+    ball(0, -0.18, 0.52, glass, sx=1.0, sz=0.92)
+    ring(0, -0.18, 0.54, 0.075, brass, y=-0.1)
+    box(0, -0.05, 0.42, 0.3, 0.3, 0.34, brass, bevel=0.07)
+    box(0, -0.05, 0.66, 0.42, 0.36, 0.13, brass, bevel=0.05)
+    box(0, -0.05, 0.82, 0.2, 0.2, 0.22, wood(), bevel=0.07)
+    white = glow_mat('#FFFFFF', 2.2)
+    for x, z, sx, sz in ((0, -0.18, 0.34, 0.09), (0, -0.18, 0.09, 0.34)):
+        box(x, -0.74, z, sx, 0.06, sz, white, bevel=0.03)
+    point_light(-0.8, -1.5, 0.8, (1, 0.95, 0.85), 15, 0.3)
+    peek('swings')
+
+
+def peek_chest():
+    rig.reset(view=2.0, tilt=14)
+    body = rig.material('w', '#9A4E22', rough=0.45, coat=0.25)
+    g = gold()
+    box(0, 0, -0.28, 1.34, 0.72, 0.62, body, bevel=0.09)
+    lid = [(-0.67, 0.03), (-0.67, 0.22), (-0.55, 0.42), (-0.3, 0.52), (0.3, 0.52), (0.55, 0.42), (0.67, 0.22), (0.67, 0.03)]
+    poly(lid, 0.72, body, bevel=0.07)
+    for x in (-0.5, 0.5):
+        box(x, -0.03, -0.28, 0.16, 0.78, 0.66, g, bevel=0.03)
+        box(x, -0.03, 0.26, 0.16, 0.78, 0.46, g, bevel=0.03)
+    box(0, -0.4, -0.02, 1.38, 0.07, 0.11, g, bevel=0.02)
+    box(0, -0.45, -0.1, 0.3, 0.1, 0.34, g, bevel=0.06)
+    ball(0, -0.1, 0.07, rig.material('k', '#2A1408', rough=0.6), y=-0.52)
+    point_light(-0.8, -1.5, 0.9, (1, 0.9, 0.75), 18, 0.3)
+    point_light(0, -0.9, 0.0, (1, 0.75, 0.25), 6, 0.1)
+    peek('chest')
+
+
+def stairs():
+    """Stone steps going down into warm light."""
+    rig.reset(view=2.02, tilt=0)
+    scene = bpy.context.scene
+    dark = stone('d', '#6E4A34', '#45291C', rough=0.7, coat=0.05)
+    slab(5, rig.material('hole', '#160804', rough=1.0), depth=0.2, y=0.5, rough=0.0, cuts=4, size=2.06, bevel=0.05)
+    # the frame of the hole
+    for x in (-0.86, 0.86):
+        box(x, -0.1, 0, 0.3, 0.5, 2.02, dark, bevel=0.1)
+    box(0, -0.1, 0.86, 1.46, 0.5, 0.3, dark, bevel=0.1)
+    # steps, nearer at the bottom, sinking and narrowing towards the top
+    cols = ['#F0D2A0', '#D2A874', '#AA7E52', '#7E5638', '#543626']
+    for i, c in enumerate(cols):
+        w = 1.44 - i * 0.13
+        z = -0.82 + i * 0.36
+        m = stone('st%d' % i, c, c, rough=0.6, coat=0.1, bump=0.3)
+        box(0, -0.28 + i * 0.12, z, w, 0.3, 0.2, m, bevel=0.05)
+        box(0, -0.14 + i * 0.12, z + 0.16, w - 0.1, 0.2, 0.16, rig.material('r%d' % i, '#2A150C', rough=0.9), bevel=0.02)
+    point_light(0, 0.05, 0.75, (1.0, 0.55, 0.15), 30, 0.25)
+    for o in scene.objects:
+        if o.type == 'LIGHT' and o.data.type == 'AREA':
+            o.data.energy *= 0.55
+    shoot('stairs', 144, 144, 2.02, outline=0.0, quality=82, samples=32)
+
+
+def cracks():
+    """Damage laid over a block: dark fissures with a lit lower lip."""
+    from PIL import ImageDraw
+    size = 152 * 3
+    for level in (1, 2):
+        rnd = random.Random(5)
+        img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+        dark = ImageDraw.Draw(img)
+        lit = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+        hi = ImageDraw.Draw(lit)
+        cx, cy = size * 0.48, size * 0.44
+        arms = 3 if level == 1 else 6
+        for a in range(arms):
+            ang = a * TAU / arms + rnd.uniform(-0.4, 0.4) + (0.5 if a >= 3 else 0)
+            x, y = cx, cy
+            pts = [(x, y)]
+            steps = 4 if level == 1 else 6
+            for _ in range(steps):
+                ang += rnd.uniform(-0.7, 0.7)
+                step = size * rnd.uniform(0.06, 0.1)
+                x += math.cos(ang) * step
+                y += math.sin(ang) * step
+                pts.append((x, y))
+            for i in range(len(pts) - 1):
+                w = int((12 if level == 2 else 9) * (1 - i / len(pts)) + 2)
+                hi.line([(pts[i][0] + 3, pts[i][1] + 6), (pts[i + 1][0] + 3, pts[i + 1][1] + 6)], fill=(255, 236, 200, 150), width=w)
+                dark.line([pts[i], pts[i + 1]], fill=(24, 10, 6, 235), width=w)
+                dark.ellipse([pts[i + 1][0] - w / 2, pts[i + 1][1] - w / 2, pts[i + 1][0] + w / 2, pts[i + 1][1] + w / 2], fill=(24, 10, 6, 235))
+        if level == 2:  # a few bites out of it
+            for bx, by, r in ((0.2, 0.22, 0.05), (0.78, 0.72, 0.062), (0.74, 0.19, 0.035)):
+                pts = [(bx * size + math.cos(TAU * i / 8) * r * size * rnd.uniform(0.5, 1.2),
+                        by * size + math.sin(TAU * i / 8) * r * size * rnd.uniform(0.5, 1.2)) for i in range(8)]
+                hi.polygon([(p[0] + 3, p[1] + 7) for p in pts], fill=(255, 236, 200, 150))
+                dark.polygon(pts, fill=(24, 10, 6, 215))
+        lit.alpha_composite(img)
+        out = lit.resize((152, 152), Image.LANCZOS)
+        out.save(os.path.join(OUT, 'crack-%d.webp' % level), 'WEBP', quality=80, method=6)
+        print('crack', level)
+
+
+def peeks(*only):
+    fns = {'coins': peek_coins, 'ore': peek_ore, 'gem': peek_gem, 'tnt': peek_tnt, 'swings': peek_swings,
+           'chest': peek_chest}
+    for name, fn in fns.items():
+        if not only or name in only:
+            fn()
+    if not only or 'crystal' in only:
+        for i in range(len(CRYSTAL_TINTS)):
+            peek_crystal(i)
 
 
 # ---------------------------------------------------------------- props
@@ -822,8 +1153,8 @@ def relics(*only):
 def mouth():
     rig.reset(tilt=10)
     rnd = random.Random(11)
-    mats = [rig.material('r%d' % i, c, rough=0.55, coat=0.15) for i, c in
-            enumerate(['#7A5578', '#8E6478', '#62466E', '#A0746C'])]
+    mats = [stone('r%d' % i, c, d, rough=0.6, coat=0.15, bump=0.8) for i, (c, d) in
+            enumerate((('#9A6842', '#6A422A'), ('#B08055', '#7E5436'), ('#7E5238', '#4E3022'), ('#C49A6E', '#8A6444')))]
     # an arch of boulders round a dark opening
     for i in range(17):
         a = math.pi * (i / 16)
@@ -832,10 +1163,10 @@ def mouth():
             z = math.sin(a) * r * 0.86 - 0.55 + rnd.uniform(-0.07, 0.07)
             if r > 1.5 and (i % 2):
                 continue
-            boulder(rnd.randrange(10 ** 6), size * rnd.uniform(0.85, 1.15), rnd.choice(mats), (x, rnd.uniform(0, 0.3), z))
+            boulder(rnd.randrange(10 ** 6), size * rnd.uniform(0.85, 1.15), rnd.choice(mats), (x, rnd.uniform(0, 0.3), z), sub=4)
     poly([(-1.3, -0.95)] + [(math.cos(math.pi * (1 - i / 20)) * 1.3, math.sin(math.pi * (1 - i / 20)) * 1.12 - 0.55)
                             for i in range(21)] + [(1.3, -0.95)], 0.1,
-         rig.material('hole', '#12061F', rough=1.0), y=0.55, bevel=0)
+         rig.material('hole', '#1C0C06', rough=1.0), y=0.55, bevel=0)
     w = wood()
     for s in (-1, 1):
         box(s * 1.02, -0.3, -0.28, 0.24, 0.26, 1.45, w, ry=s * 0.04, bevel=0.06)
@@ -859,22 +1190,29 @@ def mouth():
         t = i / 5
         box(0, -1.15 + t * 1.5, -1.17 + t * 0.4, 1.35 - t * 0.6, 0.16, 0.08, w, bevel=0.02)
     for s in (-1, 1):
-        cluster(40 + s, s * 1.72, -0.5, -0.95, '#3FE6FF' if s < 0 else '#FF6FD8', 2.3, n=5, aim=s * 0.35, glow=0.8)
-        # hanging lanterns
-        ball(s * 0.72, 0.02, 0.12, rig.material('l', '#FFC04A', emit='#FF9A1E', emit_strength=4), y=-0.55, sz=1.25)
-        box(s * 0.72, -0.55, 0.2, 0.03, 0.03, 0.22, steel(), bevel=0.005)
+        cluster(40 + s, s * 1.72, -0.5, -0.95, '#2FE6C8' if s < 0 else '#FFB01E', 2.3, n=5, aim=s * 0.35, glow=0.8)
+        # hanging lanterns in brass cages
+        ball(s * 0.72, 0.0, 0.12, rig.material('l', '#FFC04A', emit='#FF9A1E', emit_strength=3), y=-0.55, sz=1.25)
+        box(s * 0.72, -0.55, 0.23, 0.02, 0.02, 0.18, steel(), bevel=0.004)
+        brass = rig.gold('lb', '#D89A34', 0.3)
+        box(s * 0.72, -0.55, 0.16, 0.26, 0.24, 0.07, brass, bevel=0.025)
+        box(s * 0.72, -0.55, -0.18, 0.24, 0.22, 0.06, brass, bevel=0.02)
+        for dx in (-0.11, 0.11):
+            box(s * 0.72 + dx, -0.68, -0.01, 0.022, 0.022, 0.32, brass, bevel=0.004)
         point_light(s * 0.72, -0.9, 0.02, (1.0, 0.6, 0.2), 12)
     point_light(0, 0.2, -0.3, (1.0, 0.45, 0.1), 6)
-    shoot('mouth', 520, 340, 4.5, outline=2.0, quality=80, samples=40)
+    shoot('mouth', 600, 368, 4.95, outline=2.0, quality=80, samples=36)
 
 
 if __name__ == '__main__':
-    what = sys.argv[1:] or ['walls', 'rocks', 'props', 'relics', 'mouth']
-    if what[0] in ('relics', 'rocks'):
-        {'relics': relics, 'rocks': rocks}[what[0]](*what[1:])
+    what = sys.argv[1:] or ['walls', 'bosses', 'props', 'relics', 'mouth', 'tiles', 'peeks', 'stairs', 'cracks']
+    with_names = {'relics': relics, 'bosses': bosses, 'tiles': tiles, 'peeks': peeks}
+    if what[0] in with_names:
+        with_names[what[0]](*what[1:])
     else:
         for part in what:
             if part.startswith('wall-'):
                 wall(part[5:])
             else:
-                {'walls': walls, 'rocks': rocks, 'props': props, 'relics': relics, 'mouth': mouth}[part]()
+                {'walls': walls, 'bosses': bosses, 'props': props, 'relics': relics, 'mouth': mouth, 'tiles': tiles,
+                 'peeks': peeks, 'stairs': stairs, 'cracks': cracks}[part]()

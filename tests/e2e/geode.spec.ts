@@ -65,7 +65,8 @@ function today(): string {
  * Unless told otherwise the player has finished the tutorial and already had today's gift.
  */
 async function seed(page: Page, save: Partial<SaveState>): Promise<void> {
-  const json = JSON.stringify({ ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), ...save });
+  // the vault's unlock card has had its moment; its own test brings it back
+  const json = JSON.stringify({ ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), tips: ['vault-intro'], ...save });
   await page.addInitScript(
     ([key, value]) => {
       if (sessionStorage.getItem('e2e-seeded')) return;
@@ -116,6 +117,8 @@ async function dismissOne(page: Page): Promise<boolean> {
       await page.waitForTimeout(1000);
     }
     if (await isShown(page, 'reveal-continue')) await press(page.getByTestId('reveal-continue'));
+  } else if (await isShown(page, 'vault-intro')) {
+    await press(page.getByTestId('vault-intro-later'));
   } else if (await isShown(page, 'tutorial-next')) {
     await press(page.getByTestId('tutorial-next'));
   } else if (await isShown(page, 'tutorial-skip')) {
@@ -211,7 +214,7 @@ interface AuditOptions {
 }
 
 const HUD_IDS = [
-  'coins', 'gems', 'artisan', 'settings-btn', 'tier-chip', 'chest-btn', 'goal-pill',
+  'coins', 'gems', 'artisan', 'settings-btn', 'tier-chip', 'chest-btn', 'vault-btn', 'goal-pill',
   'upgrade-hammer', 'upgrade-luck', 'upgrade-chisel', 'crack-btn', 'nav-map', 'shop-btn', 'nav-skills', 'shelf-btn', 'nav-goals',
 ];
 /** fever-strip is not listed: it is the fill inside the CRACK button and is checked separately. */
@@ -312,7 +315,10 @@ async function expectClean(page: Page, label: string, options: AuditOptions = {}
 
 /** The resting screen: every control in place, and the fever fill inside the CRACK button. */
 async function expectMainHud(page: Page, label: string): Promise<void> {
-  await expectClean(page, label, { required: HUD_IDS, optional: HUD_OPTIONAL });
+  // the place plate steps out of the news band while the stage is saying something there
+  const busy = await page.evaluate(() => document.getElementById('shell')!.matches('[data-news], [data-trait-up], [data-nudge-under]'));
+  const required = busy ? HUD_IDS.filter((id) => id !== 'tier-chip') : HUD_IDS;
+  await expectClean(page, label, { required, optional: HUD_OPTIONAL });
   const button = (await page.getByTestId('crack-btn').boundingBox())!;
   const fill = await page.getByTestId('fever-strip').evaluate((el) => {
     const inside = el.closest('[data-testid="crack-btn"]') !== null;
@@ -965,3 +971,73 @@ test('short and wide: a compact dock, whole tap targets and a nudge clear of CRA
   const crack = (await page.getByTestId('crack-btn').boundingBox())!;
   expect(word.y + word.height <= crack.y || word.x + word.width <= crack.x || word.x >= crack.x + crack.width).toBe(true);
 });
+
+// ---------- the Treasure Vault ----------
+
+/** A save with keys in the vault and nothing opened yet but the very first. */
+const vaultSave = (extra: Partial<SaveState['vault']> = {}): SaveState['vault'] => ({
+  ...defaultSave().vault, keys: 12, keysEarned: 12, opens: 1, seed: 4242, gifted: true, ...extra,
+});
+
+test('the vault unlocks for a returning player with the welcome keys', async ({ page }) => {
+  await boot(page, { tips: [] });
+  await expect(page.getByTestId('vault-intro')).toBeVisible();
+  await press(page.getByTestId('vault-intro-open'));
+  await expect(page.getByTestId('vault-screen')).toBeVisible();
+  await expect(page.getByTestId('vault-keys')).toHaveText('3');
+  await expect(page.getByTestId('vault-odds')).toContainText('0.5%');
+  await expect(page.getByTestId('vault-pity')).toContainText('within 200 keys');
+});
+
+test('a key opens a skin that is saved before the show and can be worn', async ({ page }) => {
+  await boot(page, { vault: vaultSave() });
+  await press(page.getByTestId('vault-btn'));
+  await press(page.getByTestId('vault-open-1'));
+  // the result is already in the save while the doors are still shut
+  const saved = (await readSave(page)).vault;
+  expect(saved.keys).toBe(11);
+  expect(Object.keys(saved.owned)).toHaveLength(1);
+  await press(page.getByTestId('vault-skip'));
+  await expect(page.getByTestId('vault-result-name')).toBeVisible();
+  await page.screenshot({ path: shot('20_vault_reveal.png') });
+  await press(page.getByTestId('vault-wear-won'));
+  expect((await readSave(page)).vault.worn).toBe(Object.keys(saved.owned)[0]);
+  await expect(page.getByTestId('vault-remove')).toBeVisible();
+  await page.reload();
+  await ready(page);
+  expect((await readSave(page)).vault).toMatchObject({ keys: 11, owned: saved.owned });
+});
+
+test('ten keys open ten, summed up at the end', async ({ page }) => {
+  await boot(page, { vault: vaultSave() });
+  await press(page.getByTestId('vault-btn'));
+  await press(page.getByTestId('vault-open-10'));
+  await press(page.getByTestId('vault-skip'));
+  await expect(page.getByTestId('vault-done')).toBeVisible();
+  await expect(page.getByTestId('vault-summary').locator('.vo-slot')).toHaveCount(10);
+  await expect(page.getByTestId('vault-summary').locator('.r-epic, .r-legendary, .r-celestial').first()).toBeVisible();
+  await page.waitForTimeout(700); // the buttons rise into place
+  await expectClean(page, 'ten finds', { required: ['vault-done'] });
+  await page.screenshot({ path: shot('22_vault_ten.png') });
+  await press(page.getByTestId('vault-done'));
+  await expect(page.getByTestId('vault-keys')).toHaveText('2');
+  await press(page.getByTestId('vault-close'));
+  await expect(page.getByTestId('vault-screen')).toBeHidden();
+});
+
+for (const [width, height] of [[320, 568], [390, 844], [430, 932], [844, 390], [1280, 800]] as const) {
+  test(`the vault fits at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await boot(page, { vault: vaultSave() });
+    await press(page.getByTestId('vault-btn'));
+    await expect(page.getByTestId('vault-screen')).toBeVisible();
+    await page.waitForTimeout(400);
+    await expectClean(page, 'showroom', { required: ['vault-close'] });
+    await page.screenshot({ path: shot(`21_vault_${width}x${height}.png`) });
+    await press(page.getByTestId('vault-open-1'));
+    await press(page.getByTestId('vault-skip'));
+    await expect(page.getByTestId('vault-done')).toBeVisible();
+    await page.waitForTimeout(800);
+    await expectClean(page, 'reveal', { required: ['vault-done', 'vault-again'] });
+  });
+}

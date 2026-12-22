@@ -135,7 +135,7 @@ export class Lamp {
     if (lit < 0.7) {
       ctx.globalAlpha = A * (0.7 - lit);
       oval(ctx, 0, 5 * s, 20 * s, 17 * s);
-      ctx.fillStyle = '#1a0f1c';
+      ctx.fillStyle = '#1f1006';
       ctx.fill();
     }
     ctx.restore();

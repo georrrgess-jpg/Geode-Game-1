@@ -4,6 +4,7 @@
  */
 
 import type { DigController, DigSave } from '../dig/types';
+import type { KeySource, OpenResult, VaultController, VaultSave } from '../vault/types';
 
 export type GamePhase = 'IDLE' | 'SWINGING' | 'SPLITTING' | 'RECUT' | 'FEVER' | 'OFFLINE_CLAIM';
 export type HitGrade = 'MISS' | 'GOOD' | 'PERFECT' | 'JACKPOT';
@@ -153,6 +154,8 @@ export interface SaveState {
   powerCredit: number;
   // ---- v5 ----
   dig: DigSave;
+  // ---- v6 ----
+  vault: VaultSave;
 }
 
 export type RewardKind =
@@ -303,7 +306,14 @@ export type GameEvent =
   | { type: 'hammer-mastery'; id: EquippedHammer; level: number }
   /** Silver (2) or gold (3); the bronze of a first find is told by 'new-crystal'. */
   | { type: 'crystal-star'; crystalId: string; stars: number }
-  | { type: 'mastery-star'; stars: number };
+  | { type: 'mastery-star'; stars: number }
+  // ---- v6: the Treasure Vault ----
+  /** Keys earned; `keys` is the balance afterwards. */
+  | { type: 'vault-keys'; amount: number; source: KeySource; keys: number }
+  /** Sent once the outcome is decided and saved. */
+  | { type: 'vault-opened'; results: OpenResult[] }
+  | { type: 'vault-wear'; id: string | null }
+  | { type: 'vault-craft'; id: string };
 
 /** Alias kept for the spec's naming. */
 export type RenderEvent = GameEvent;
@@ -442,6 +452,8 @@ export interface Engine {
   upgradeLimit(kind: UpgradeKind): UpgradeLimit;
   // ---- v5 ----
   readonly dig: DigController;
+  // ---- v6 ----
+  readonly vault: VaultController;
 }
 
 export interface Point {
@@ -520,6 +532,7 @@ export interface Renderer {
 export type UiSound =
   | 'tap' | 'open' | 'close' | 'denied' | 'claim' | 'buy' | 'celebrate' | 'tick'
   | 'press' | 'chestShake' | 'chestOpen' | 'reward' | 'step' | 'introRise' | 'introImpact' | 'logo' | 'forge'
+  | 'introDusk' | 'introFlash' | 'introSweep'
   | 'vaultKey' | 'vaultDoor' | 'reelTick' | 'reelStop'
   | 'skinCommon' | 'skinRare' | 'skinEpic' | 'skinLegendary' | 'skinCelestial'
   | 'mineHit' | 'mineBreak' | 'mineFind' | 'mineStairs' | 'mineBoss';
@@ -532,7 +545,7 @@ export interface SoundSystem {
   setVolumes(music: number, sfx: number): void;
   setHaptics(on: boolean): void;
   /** Which soundtrack to play. */
-  setScene(scene: 'title' | 'game'): void;
+  setScene(scene: 'title' | 'game' | 'dig'): void;
   ui(kind: UiSound): void;
   pickup(kind: 'coin' | 'gem'): void;
   status(): { state: AudioContextState | 'none'; voices: number };

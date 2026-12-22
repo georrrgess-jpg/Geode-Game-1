@@ -1,5 +1,5 @@
 /** Shared visual tokens used by both canvas art and DOM UI. Frozen contract. */
-export const INK = '#1E1B2E';
+export const INK = '#2B1A14';
 export const CREAM = '#FFF4DC';
 export const PARCHMENT = '#F6E3BC';
 export const COIN_GOLD = '#FFC93C';

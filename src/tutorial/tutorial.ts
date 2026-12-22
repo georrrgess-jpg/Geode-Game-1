@@ -39,7 +39,7 @@ const GOALS = 5;
 const PATIENCE = 22;
 
 /** Sheets and pop-ups: the tutorial steps aside while any of these is open. */
-const OVERLAYS = ['drawer', 'reveal', 'offline-modal', 'chest-modal', 'daily-modal', 'level-road', 'dig-screen']
+const OVERLAYS = ['drawer', 'reveal', 'offline-modal', 'chest-modal', 'daily-modal', 'level-road', 'dig-screen', 'vault-screen', 'vault-intro']
   .map((t) => `[data-testid="${t}"]`)
   .join(',');
 
@@ -166,12 +166,20 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   const pointCrack = (crack: Box | null): SpotScene['hand'] => tapAt(crack, 0.79, 0.42, 'above');
   const present = (...boxes: Array<Box | null>): Box[] => boxes.filter((b): b is Box => b !== null);
 
-  /** What a card should stay off whatever it is saying: the rock, the meter, CRACK and the upgrade headings. */
+  /** The rock, the hammer beside it and the meter below: one block that no card may sit on. */
+  const playArea = (s: Stage): Box => {
+    const x = Math.max(0, s.geode.x - s.geode.r * 1.1);
+    const y = s.geode.y - s.geode.r * 1.15;
+    return { x, y, w: s.w - x, h: s.bar.y + s.bar.h + 6 - y, r: 0 };
+  };
+
+  /** What a card should stay off whatever it is saying: the play area, CRACK and the upgrade headings. */
   const protect = (): Box[] => {
     const s = stageNow();
     const heads = [...root.querySelectorAll('.upcard .up-head')].map(boxOf);
     // while the game holds still, CRACK is free ground
-    return present(geodeHole(s, 1.1), meterHole(s), paused ? null : holeOn('crack-btn', 0), ...heads);
+    // listed twice: covering the play area costs more than covering any control
+    return present(playArea(s), playArea(s), meterHole(s), paused ? null : holeOn('crack-btn', 0), ...heads);
   };
   const showClear = (scene: SpotScene, dt: number): void => {
     spot.show({ ...scene, keep: [...scene.keep, ...protect()] }, dt);
@@ -197,6 +205,10 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       bit.style.setProperty('--dx', `${Math.cos(a) * (120 + (i % 3) * 26)}px`);
       bit.style.setProperty('--dy', `${Math.sin(a) * (70 + (i % 4) * 16)}px`);
     });
+    // it celebrates from the news band, not over the rock
+    const { news } = stageNow();
+    banner.style.left = `${news.x + news.w / 2}px`;
+    banner.style.top = `${news.y + news.h / 2}px`;
     root.appendChild(banner);
     sound.ui('reward');
     setTimeout(() => banner.remove(), 2100);
@@ -283,9 +295,9 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
           return 'wait';
         }
         const text = misses === 0
-          ? 'Tap CRACK when the white marker is in the green.'
+          ? 'Tap CRACK when the red pointer is in the green.'
           : misses === 1
-            ? 'So close! Wait for the marker to reach the green, then tap.'
+            ? 'So close! Wait for the pointer to reach the green, then tap.'
             : 'Watch it slide, and tap as it crosses the middle.';
         return base('strike', text, {
           holes: present(meterHole(stage), geodeHole(stage), crack), hand: pointCrack(crack), next: patience(),
@@ -332,14 +344,14 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         const rarity = v.geode.rarity;
         if (!readOnlyRarity && rarity !== 'COMMON') {
           return base(`rare-${v.geode.id}`, RARE_LINE[rarity], {
-            holes: present(geodeHole(stage, 1.35), crack), hand: pointCrack(crack), next: patience(),
+            holes: present(geodeHole(stage, 1.18), crack), hand: pointCrack(crack), next: patience(),
           });
         }
         if (readOnlyRarity || sawRare || cracks >= 5 || age > 40) {
           if (!ready && !paused) return 'wait';
           readOnlyRarity = true;
           return base('rare-told', `The shell shows the prize: blue is Rare (${RARITY_MULT.RARE}x), violet Epic (${RARITY_MULT.EPIC}x), gold Mythic (${RARITY_MULT.MYTHIC}x).`, {
-            holes: [geodeHole(stage, 1.35)], next: 'Next',
+            holes: [geodeHole(stage, 1.18)], next: 'Next',
           });
         }
         return base('rare-wait', 'Keep cracking. A shinier shell is on its way.', {
@@ -444,10 +456,10 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       }
       case 'mega':
         if (!v.geode.isMega) return null;
-        return say('Mega Geode', `Every ${MEGA_EVERY}th rock is huge. Land ${MEGA_HITS} hits to burst it: big coins and ${MEGA_GEMS} gems.`, { holes: present(geodeHole(stage, 1.4), crack), hand: pointCrack(crack) });
+        return say('Mega Geode', `Every ${MEGA_EVERY}th rock is huge. Land ${MEGA_HITS} hits to burst it: big coins and ${MEGA_GEMS} gems.`, { holes: present(geodeHole(stage, 1.18), crack), hand: pointCrack(crack) });
       case 'golden':
         if (!v.geode.isGolden) return null;
-        return say('Golden Geode!', `A lucky find: it pays ${GOLDEN_MULT}x coins. Aim for the middle!`, { holes: present(geodeHole(stage, 1.4), crack), hand: pointCrack(crack) });
+        return say('Golden Geode!', `A lucky find: it pays ${GOLDEN_MULT}x coins. Aim for the middle!`, { holes: present(geodeHole(stage, 1.18), crack), hand: pointCrack(crack) });
       case 'buddy': {
         const b = stage.chisel;
         const level = engine.state().chiselLevel;
@@ -490,7 +502,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         const trait = id.slice(6) as RockTrait;
         if (v.geode.trait !== trait) return null;
         const def = TRAITS[trait];
-        return say(`${def.name} rock`, def.tip, { holes: present(geodeHole(stage, 1.4), crack), hand: pointCrack(crack) });
+        return say(`${def.name} rock`, def.tip, { holes: present(geodeHole(stage, 1.18), crack), hand: pointCrack(crack) });
       }
     }
   };

@@ -71,13 +71,10 @@ export function anchors(s: Scene): { chest: Point; streak: Point; goal: Point; l
   };
 }
 
-/** The single spot every headline uses: above the rock, below the place banner and its news. */
-export function headlineSpot(stage: Stage, width: number): { x: number; y: number; maxWidth: number } {
-  // short landscape: there is no room above the rock, but plenty beside it
-  if (stage.h < 300 && width > stage.h * 2) return { x: width * 0.2, y: stage.y + stage.h * 0.68, maxWidth: width * 0.32 };
-  // the top of the stage, just under the location banner: the rock and the find stay clear
-  const clear = BANNER_TOP + BANNER_HEIGHT + 42 * clamp(stage.geode.r / 96, 0.6, 1.15);
-  return { x: width / 2, y: stage.y + clear, maxWidth: width - 28 };
+/** The single spot every headline and ribbon uses: the middle of the stage's news band. */
+export function headlineSpot(stage: Stage): { x: number; y: number; maxWidth: number; maxHeight: number } {
+  const n = stage.news;
+  return { x: n.x + n.w / 2, y: n.y + n.h / 2, maxWidth: n.w - 4, maxHeight: n.h };
 }
 
 const count = (s: Scene, n: number): number => Math.max(1, Math.round(s.reduced ? n * 0.4 : s.lean ? n * 0.6 : n));
@@ -368,8 +365,6 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
     s.shake(9);
   }
   if (res.rarity === 'MYTHIC' || golden) s.cheer();
-  // a twin's second crystal that is a first find says so, unless the showcase has the floor
-  if (res.isNewTwin && !showcased(s, res)) vfx.tag('NEW CRYSTAL!', '#8CFFC0', x + r, y + r * 0.2);
   showFind(s, res);
 }
 
@@ -386,14 +381,8 @@ const showcased = (s: Scene, res: CrackResult): boolean =>
 function showFind(s: Scene, res: CrackResult): void {
   const mythic = res.rarity === 'MYTHIC';
   const golden = s.last.golden;
-  if (!showcased(s, res)) {
-    if (res.isNewCrystal) {
-      const { x, y, r } = s.stage.geode;
-      // under the find: the grade has the space above it
-      s.vfx.tag('NEW CRYSTAL!', '#8CFFC0', x, y + r * 1.02);
-    }
-    return;
-  }
+  // (a first find of a plainer crystal is announced on the goal bar, clear of the play)
+  if (!showcased(s, res)) return;
   const crystal = getCrystal(res.crystalId);
   const look = SHOW_LOOK[mythic ? 'MYTHIC' : golden ? 'GOLDEN' : 'EPIC'];
   const level = mythic ? 3 : golden ? 2 : 1;
@@ -447,7 +436,7 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
 
   if (auto) {
     const c = stage.buddies[0]!;
-    if (coins) vfx.tag(`+${formatNum(coins)}`, '#FFD75E', c.x + r * 0.1, c.y - c.size * 1.3);
+    if (coins) vfx.tag(`+${formatNum(coins)}`, '#FFD75E', c.x, c.y - c.size * 1.1);
     return;
   }
   if (e.source === 'secret') {
@@ -673,7 +662,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
         color: shade(getTier(s.tier).shell, 0.2),
       });
       vfx.ring(hitX, hitY, r * 0.26, '#7FE9FF', 0.32, 0.45);
-      vfx.tag(`Chip bonus +${Math.round(e.bonus * 100)}%`, '#9DEEFF', Math.max(64, c.x), c.y - c.size * 1.35);
+      vfx.tag(`+${Math.round(e.bonus * 100)}% chips`, '#9DEEFF', c.x, c.y - c.size * 1.1);
       break;
     }
     case 'milestone': {
@@ -784,9 +773,9 @@ export function celebrate(s: Scene, e: GameEvent): void {
     case 'mastery-star': {
       vfx.banner.show({
         key: 'mastery', icon: 'star', title: `MASTERY STAR ${e.stars}`, sub: `+${e.stars}% coins, forever`,
-        color: '#8A4BE8', deep: '#2E1070',
+        color: '#D94F5C', deep: '#6E1426',
       });
-      ascend(s, x, '#C79BFF', 3);
+      ascend(s, x, '#FFB7A8', 3);
       const to = anchors(s).level;
       vfx.stream(x, y - r * 0.5, to.x, to.y, count(s, 12), '#FFE45C', 0.25);
       vfx.ring(to.x, to.y, 58, '#FFE45C', 0.55, 0.85);

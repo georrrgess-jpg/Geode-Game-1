@@ -144,11 +144,12 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   // Find and prize screens and the Deep Dig are solid and fill the shell: nothing drawn behind them is seen.
   const covers = shell.getElementsByClassName('reveal');
   const digs = shell.getElementsByClassName('dg-screen');
+  const vaults = shell.getElementsByClassName('vault-screen');
   const solid = (found: HTMLCollectionOf<Element>): boolean => found.length > 0 && !found[0]!.classList.contains('leaving');
   // The Hammer Shop covers all but a dim strip of the bench, so the bench holds its last picture.
   const forges = shell.getElementsByClassName('sheet-shop');
   const shopUp = (): boolean => forges.length > 0 && !forges[0]!.closest('.closing');
-  const hidden = (): boolean => solid(covers) || solid(digs) || shopUp();
+  const hidden = (): boolean => solid(covers) || solid(digs) || solid(vaults) || shopUp();
 
   let last = performance.now();
   const frame = (now: number): void => {
@@ -163,6 +164,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     if (view.phase === 'IDLE') quality.settle();
     hud.update(dt, view);
     if (!titleUp) {
+      sound.setScene(solid(digs) ? 'dig' : 'game'); // the Deep Dig has its own music
       tutorial.update(dt, view);
       if (!hidden()) renderer.render(view);
     }

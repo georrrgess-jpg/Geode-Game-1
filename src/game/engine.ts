@@ -11,6 +11,8 @@ import { SKILLS } from '../data/skills';
 import { DIG_HAMMERS, DIG_UNLOCK_CRACKS, MAX_LANTERNS } from '../dig/data';
 import { createDig, type DigModel } from '../dig/model';
 import type { DigController } from '../dig/types';
+import { createVault } from '../vault/model';
+import type { KeySource, VaultController } from '../vault/types';
 import {
   chestRewards, dailyRewards, goalFor, levelRewards, setWorthSource, type PinnedGoal,
 } from '../data/rewards';
@@ -345,6 +347,7 @@ export function createEngine(deps: EngineDeps): Engine {
       const era = B.eraForLevel(state.artisanLevel);
       state.artisanLevel++;
       emit({ type: 'level-up', level: state.artisanLevel });
+      payKeys('rank');
       const nextEra = B.eraForLevel(state.artisanLevel);
       if (nextEra !== era) emit({ type: 'era-up', era: nextEra });
     }
@@ -481,6 +484,53 @@ export function createEngine(deps: EngineDeps): Engine {
     return false;
   }
 
+  // ---------------------------------------------------------------- the Treasure Vault
+
+  const vault = createVault({
+    data: () => state.vault,
+    unlocked: () => !inTutorial(),
+    unlockedTier: () => state.unlockedTier,
+    today,
+    rng,
+  });
+
+  function payKeys(source: KeySource): void {
+    const amount = vault.earn(source);
+    if (amount > 0) emit({ type: 'vault-keys', amount, source, keys: state.vault.keys });
+  }
+
+  /**
+   * The welcome keys, once the tutorial is behind the player (old saves included). Written with the
+   * next save; until then a reload simply hands them over again. The HUD finds them in the view.
+   */
+  function welcomeKeys(): void {
+    vault.welcome();
+  }
+
+  /** Every change is saved before anyone hears of it, so no animation can be undone by a reload. */
+  const vaultControls: VaultController = {
+    view: () => vault.view(),
+    open: (count) => op(() => {
+      const results = vault.open(count);
+      if (!results) return refuse();
+      save();
+      emit({ type: 'vault-opened', results });
+      return results;
+    }),
+    wear: (id) => op(() => {
+      if (!vault.wear(id)) return deny();
+      save();
+      emit({ type: 'vault-wear', id });
+      return true;
+    }),
+    craft: (id) => op(() => {
+      if (!vault.craft(id)) return deny();
+      save();
+      emit({ type: 'vault-craft', id });
+      return true;
+    }),
+  };
+
   // ---------------------------------------------------------------- the Deep Dig
 
   const dig: DigModel = createDig({
@@ -488,7 +538,6 @@ export function createEngine(deps: EngineDeps): Engine {
     totalCracks: () => state.totalCracks,
     crackWorth: () => worthAt(),
     equippedHammer: () => state.equippedHammer,
-    now,
     rng,
     pay: (coins, gems) => {
       state.gems += gems;
@@ -504,18 +553,24 @@ export function createEngine(deps: EngineDeps): Engine {
     save,
   });
 
+  // A Deep Dig boss pays vault keys.
+  dig.on((e) => {
+    if (e.type !== 'boss-down') return;
+    payKeys('boss');
+    save();
+  });
+
   /** The dig as the screen sees it: every action also delivers the game events it caused. */
   const digControls: DigController = {
     view: () => dig.view(),
-    tick: (dt) => dig.tick(dt),
-    resume: () => dig.resume(),
     start: () => op(() => dig.start()),
-    strike: () => op(() => dig.strike()),
+    mine: (cell) => op(() => dig.mine(cell)),
     pickRelic: (id) => op(() => dig.pickRelic(id)),
     descend: () => op(() => dig.descend()),
     bank: () => op(() => dig.bank()),
     close: () => op(() => dig.close()),
     buyGear: (id) => op(() => dig.buyGear(id)),
+    seenReturn: () => dig.seenReturn(),
     on: (fn) => dig.on(fn),
   };
 
@@ -753,7 +808,11 @@ export function createEngine(deps: EngineDeps): Engine {
     if (seen <= 0) {
       gain(B.DISCOVERY_GEMS[crystal.rarity]);
       emit({ type: 'new-crystal', crystalId: id });
-      if (shelfFull(crystal.tier)) emit({ type: 'shelf-complete', tier: crystal.tier });
+      if (crystal.rarity === 'EPIC' || crystal.rarity === 'MYTHIC') payKeys('crystal');
+      if (shelfFull(crystal.tier)) {
+        emit({ type: 'shelf-complete', tier: crystal.tier });
+        payKeys('shelf');
+      }
       return true;
     }
     const stars = B.crystalStarsFor(seen + 1);
@@ -803,6 +862,10 @@ export function createEngine(deps: EngineDeps): Engine {
     // 1. discovery and crystal stars
     const isNew = collect(crystal.id, gain);
     const isNewTwin = twin ? collect(twin.id, gain) : false;
+    // the key meter, and today's wanted crystal
+    for (const paid of vault.crack(crystals.map((c) => c.id))) {
+      emit({ type: 'vault-keys', amount: paid.keys, source: paid.source, keys: state.vault.keys });
+    }
 
     // 2. mastery of the place and of the hammer
     const before = state.tierCracks[tier - 1] ?? 0;
@@ -1055,6 +1118,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }
     save();
     announceDaily();
+    welcomeKeys();
   }
 
   // ---------------------------------------------------------------- QA hook
@@ -1175,6 +1239,7 @@ export function createEngine(deps: EngineDeps): Engine {
         geode.spawnedAt = time; // drop in now, not behind the title screen
         emit({ type: 'spawn', geode });
         announceDaily();
+        welcomeKeys();
         commit();
       }
       time += d;
@@ -1388,6 +1453,7 @@ export function createEngine(deps: EngineDeps): Engine {
       state.chestsReady--;
       const rewards = chestRewards(state.selectedTier, [rng(), rng(), rng()], worthAt());
       const paid = grant(rewards, 'chest', (list) => ({ type: 'chest-opened', rewards: list }));
+      payKeys('chest');
       save();
       return paid;
     }),
@@ -1400,6 +1466,7 @@ export function createEngine(deps: EngineDeps): Engine {
       state.dailyCount++;
       const rewards = dailyRewards(info.day, state.selectedTier, worthAt());
       const paid = grant(rewards, 'daily', (list) => ({ type: 'daily-claimed', day: info.day, rewards: list }));
+      payKeys('daily');
       save();
       return paid;
     }),
@@ -1419,7 +1486,6 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
     onVisible: () => op(() => {
       hidden = false;
-      dig.resume();
       announceDaily();
       save();
     }),
@@ -1457,6 +1523,7 @@ export function createEngine(deps: EngineDeps): Engine {
     crystalStars: (crystalId) => B.crystalStarsFor(state.discovered[crystalId] ?? 0),
     upgradeLimit,
     dig: digControls,
+    vault: vaultControls,
   };
 
   // ---------------------------------------------------------------- skills, mastery, limits

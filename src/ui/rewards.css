@@ -1,5 +1,5 @@
 /* Chest opening, level reward and daily gift: the theatre (celebrate.ts), gilded loot cards, the calendar. */
-.rw-modal { position: absolute; inset: 0; display: flex; overflow: hidden; pointer-events: auto; background: #0d0528; animation: fade 0.22s both; }
+.rw-modal { position: absolute; inset: 0; display: flex; overflow: hidden; pointer-events: auto; background: #140a04; animation: fade 0.22s both; }
 .rw-modal.leaving { pointer-events: none; animation: fade-out 0.19s ease-in both; }
 .rw-bg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .rw-flash { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 42%, #fff, #ffe28a 45%, transparent 80%); }
@@ -20,8 +20,9 @@
 /* once open, the chest settles under its prizes */
 .chest-modal.is-open .rw-stage { height: min(31cqh, 76cqw, 300px); margin: -2px 0 -8px; }
 .chest-modal.is-open .rw-col { animation: rw-quake 0.55s linear; }
-.chest-modal:not(.is-open) .rw-bg { filter: brightness(0.62) saturate(1.1); animation: rw-dim 1.6s ease-in both; }
-@keyframes rw-dim { from { filter: brightness(1); } to { filter: brightness(0.42) saturate(1.2); } }
+.chest-modal .rw-bg { transition: opacity 0.12s ease-out; }
+.chest-modal:not(.is-open) .rw-bg { opacity: 0.45; animation: rw-dim 1.6s ease-in both; }
+@keyframes rw-dim { from { opacity: 1; } to { opacity: 0.4; } }
 @keyframes rw-quake {
   0%, 100% { translate: 0 0; }
   12% { translate: -13px 7px; }
@@ -40,7 +41,7 @@
 .is-crowded .rw-stage.is-small { width: min(44cqw, 15cqh, 150px); }
 .rw-trophy { width: 52%; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.45)); animation: rw-trophy 0.6s var(--spring) both; pointer-events: none; }
 @keyframes rw-trophy { from { opacity: 0; transform: scale(0.2) rotate(-30deg); } }
-.rw-hint { position: relative; z-index: 2; padding: 6px 18px 7px; border-radius: 17px; background: rgba(8, 2, 34, 0.72); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.65); color: var(--cream); font-size: 14px; animation: throb 0.7s ease-in-out infinite; }
+.rw-hint { position: relative; z-index: 2; padding: 6px 18px 7px; border-radius: 17px; background: rgba(38, 16, 6, 0.82); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.65); color: var(--cream); font-size: 14px; animation: throb 0.7s ease-in-out infinite; }
 .rw-actions { position: relative; z-index: 2; display: flex; flex: none; justify-content: center; min-height: 62px; }
 .rw-actions .btn { min-width: 220px; }
 
@@ -54,18 +55,18 @@
 .rw-prize .loot-list { gap: 12px; }
 .rw-prize .loot { height: 76px; }
 .rw-prize .loot-art { width: 60px; height: 60px; }
-.rw-next { padding: 1px 14px 2px; border-radius: 10px; background: #0d0426; box-shadow: 0 0 0 1.5px var(--kit-gold-deep); color: #ffdf94; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; }
+.rw-next { padding: 1px 14px 2px; border-radius: 10px; background: #2e160b; box-shadow: 0 0 0 1.5px var(--kit-gold-deep); color: #ffdf94; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; }
 .rw-close { position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); right: 8px; z-index: 5; }
 #hud .rw-close { width: 46px; height: 46px; padding: 13px; border-radius: 50%; background: var(--kit-img-close) center / contain no-repeat; box-shadow: none; filter: drop-shadow(0 4px 3px rgba(3, 0, 16, 0.6)); }
 #hud .rw-week { position: relative; display: grid; flex: none; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; width: 100%; max-width: 400px; margin: 8px 0 4px; }
-.rw-week::before { content: ''; position: absolute; left: 7%; right: 7%; top: 36px; height: 8px; border-radius: 4px; background: #180a44; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold-deep); }
+.rw-week::before { content: ''; position: absolute; left: 7%; right: 7%; top: 36px; height: 8px; border-radius: 4px; background: #2e160b; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold-deep); }
 .rw-day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; color: var(--cream); }
-.rw-day small { position: relative; z-index: 1; font-size: 11px; font-weight: 900; line-height: 14px; white-space: nowrap; color: #cbbcf6; text-shadow: 0 1.5px 0 var(--ink); }
-.rw-node { position: relative; display: grid; place-items: center; width: min(100%, 44px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #6a48c4, #1f0e56 75%); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #7a63c0, 0 0 0 4.5px var(--ink); }
+.rw-day small { position: relative; z-index: 1; font-size: 11px; font-weight: 900; line-height: 14px; white-space: nowrap; color: #ffe2ae; text-shadow: 0 1.5px 0 var(--ink); }
+.rw-node { position: relative; display: grid; place-items: center; width: min(100%, 44px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #1c857c, #063538 75%); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #d9a54e, 0 0 0 4.5px var(--ink); }
 .rw-node-art { display: block; width: 74%; height: 74%; object-fit: contain; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.45)); }
 .rw-node-art > .ico, .rw-node-art > img { width: 100%; height: 100%; object-fit: contain; }
 .rw-day b { font-family: var(--display); font-weight: 400; font-size: 11.5px; line-height: 1.1; white-space: nowrap; text-shadow: 0 1.5px 0 var(--ink); }
-.rw-day.is-grand .rw-node { background: radial-gradient(circle at 50% 30%, #ff9ae0, #6a1a90 75%); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink), 0 0 14px 6px rgba(214, 130, 255, 0.7); }
+.rw-day.is-grand .rw-node { background: radial-gradient(circle at 50% 30%, #ffc078, #9a2e0c 75%); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink), 0 0 14px 6px rgba(255, 150, 60, 0.75); }
 .rw-day.is-grand small, .rw-day.is-grand b { color: #fff0a8; }
 .rw-day.is-got .rw-node { background: radial-gradient(circle at 50% 30%, #2f8a72, #0a3a34 75%); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #4fe0a8, 0 0 0 4.5px var(--ink); }
 .rw-day.is-today .rw-node { background: radial-gradient(circle at 50% 30%, #fff, #ffd034 55%, #f08a10); box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px #fff3a0, 0 0 0 6.5px var(--ink), 0 0 20px 10px rgba(255, 205, 50, 0.85); animation: rw-today 0.7s ease-in-out infinite alternate; }
@@ -111,7 +112,7 @@
   .rw-stage.is-small { width: min(30cqw, 22cqh); height: auto; margin: 0; }
   :is(.chest-modal, .granted-modal) .loot-list:not(.is-many) { flex-direction: row; justify-content: center; max-width: 620px; gap: 16px; }
   :is(.chest-modal, .granted-modal) .loot-list:not(.is-many) .loot { flex: 0 1 180px; height: 104px; }
-  :is(.chest-modal, .granted-modal) .loot-list:not(.is-many) .loot-face { flex-direction: column; gap: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--r) 88%, #fff) 0 40%, color-mix(in srgb, var(--r) 55%, #1a0a45) 62%, #170a40); }
+  :is(.chest-modal, .granted-modal) .loot-list:not(.is-many) .loot-face { flex-direction: column; gap: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--r) 88%, #fff) 0 40%, color-mix(in srgb, var(--r) 55%, #3a1c0a) 62%, #241006); }
   :is(.chest-modal, .granted-modal) .loot-list:not(.is-many) .loot-seat { width: 100%; height: 56px; }
   :is(.chest-modal, .granted-modal) .loot-list:not(.is-many) .loot-art { width: 46px; height: 46px; }
   .rw-col .loot b { font-size: 22px; }

@@ -1,6 +1,6 @@
 /**
- * The opening's set: the screen layout that canvas and DOM share, a small film camera over
- * layered 3D-rendered planes, and the lights, dust and lens effects drawn between them.
+ * The opening's kit: the screen layout that canvas and DOM share, a small film camera over
+ * layered 3D-rendered planes, and the lights and dust drawn between them.
  */
 import { sprite } from '../render/sprites';
 
@@ -45,7 +45,8 @@ export interface TitleLayout {
 
 export function computeTitleLayout(w: number, h: number): TitleLayout {
   const landscape = w > h * 1.1;
-  const stage = { x: w / 2, y: h * (landscape ? 0.57 : 0.535), r: Math.min(w * 0.31, h * (landscape ? 0.225 : 0.18), 170) };
+  // the geode of the story: small enough that the smith can carry it overhead on every screen
+  const stage = { x: w / 2, y: h * (landscape ? 0.6 : 0.545), r: Math.min(w * 0.265, h * (landscape ? 0.17 : 0.155), 150) };
   const bar = Math.round(h * (landscape ? 0.1 : 0.105));
   if (landscape) {
     const cx = w * 0.29;
@@ -123,33 +124,15 @@ export function canvasOf(w: number, h: number): HTMLCanvasElement {
 
 const variants = new Map<string, HTMLCanvasElement>();
 
-/** Let go of the shaded and blurred copies once the title is gone. */
+/** Let go of the blurred copies once the title is gone. */
 export const releaseVariants = (): void => variants.clear();
-
-/** A sprite sunk into shadow (its shape kept), for crossfading from unlit to lit. */
-export function shaded(name: string): HTMLCanvasElement | null {
-  const key = `dark:${name}`;
-  let c = variants.get(key);
-  if (!c) {
-    const img = sprite(name);
-    if (!img) return null;
-    c = canvasOf(img.naturalWidth / 2, img.naturalHeight / 2);
-    const g = c.getContext('2d')!;
-    g.drawImage(img, 0, 0, c.width, c.height);
-    g.globalCompositeOperation = 'source-atop';
-    g.fillStyle = 'rgba(12,4,40,0.86)';
-    g.fillRect(0, 0, c.width, c.height);
-    variants.set(key, c);
-  }
-  return c;
-}
 
 /**
  * An out-of-focus copy, for rack focus. Halving and doubling in steps gives a smooth blur
  * everywhere (canvas filters are missing on some phones).
  */
-export function blurred(name: string): HTMLCanvasElement | null {
-  const key = `blur:${name}`;
+export function blurred(name: string, soft: readonly number[] = [6, 12, 20, 12, 7, 4]): HTMLCanvasElement | null {
+  const key = `blur:${name}:${soft.length}`;
   let c = variants.get(key);
   if (!c) {
     const img = sprite(name);
@@ -164,7 +147,7 @@ export function blurred(name: string): HTMLCanvasElement | null {
     const W = img.naturalWidth;
     const H = img.naturalHeight;
     let out = step(img, W / 3, H / 3);
-    for (const k of [6, 12, 20, 12, 7, 4]) out = step(out, W / k, H / k);
+    for (const k of soft) out = step(out, W / k, H / k);
     c = out;
     variants.set(key, c);
   }
@@ -311,7 +294,7 @@ export function shaft(ctx: Ctx, x: number, top: number, bottom: number, width: n
   ctx.restore();
 }
 
-/** Dust hanging in the air at one depth: nearer motes are larger, softer and quicker. */
+/** Motes and fireflies at one depth: nearer ones are larger, softer and quicker. */
 export function drawDust(ctx: Ctx, w: number, h: number, time: number, energy: number, count: number, near: boolean): void {
   if (energy <= 0.01) return;
   ctx.save();
@@ -323,11 +306,11 @@ export function drawDust(ctx: Ctx, w: number, h: number, time: number, energy: n
     const y = ((((hash(i + seed + 23) * h - time * (near ? 16 : 5) * depth) % h) + h) % h);
     const a = energy * depth * (0.55 + 0.45 * Math.sin(time * (0.7 + hash(i + seed)) + i * 2.4));
     if (a <= 0.02) continue;
-    const warm = i % 3 === 0;
-    if (near) glow(ctx, x, y, 5 + depth * 9, warm ? '255,206,140' : '176,150,255', a * 0.45);
+    const cool = i % 4 === 0;
+    if (near) glow(ctx, x, y, 5 + depth * 9, cool ? '150,240,215' : '255,200,120', a * 0.4);
     else {
-      glow(ctx, x, y, 2 + depth * 3.4, warm ? '255,214,150' : '196,182,255', a);
-      if (i % 11 === 0) twinkle(ctx, x, y, 3 + depth * 6, warm ? '#FFE6B0' : '#E2D6FF', a * 0.9);
+      glow(ctx, x, y, 2 + depth * 3.4, cool ? '180,250,228' : '255,214,140', a);
+      if (i % 11 === 0) twinkle(ctx, x, y, 3 + depth * 6, cool ? '#D8FFF0' : '#FFE6B0', a * 0.9);
     }
   }
   ctx.restore();

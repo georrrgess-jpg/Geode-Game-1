@@ -51,7 +51,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
     const rewards = engine.claimGoal(slot);
     if (!rewards) return;
     sound.ui('claim');
-    burst(ctx.fx, from.x, from.y, ['#FFD23F', '#FFF4DC', '#7CF29C', '#FF6AD5'], 34, 120);
+    burst(ctx.fx, from.x, from.y, ['#FFD23F', '#FFF4DC', '#7CF29C', '#FFB347'], 34, 120);
     floatLabel(ctx.fx, from.x - 30, from.y, 'Goal complete!');
     const wallet = ctx.root.querySelector('.sheet .wallet');
     if (wallet && rewards.some((r) => r.kind === 'gems')) flyIcons(ctx.fx, from, centreIn(ctx.root, wallet), gemIcon(), 8);
@@ -59,14 +59,17 @@ export const goalsSheet: SheetFactory = (ctx) => {
     if (coins && rewards.some((r) => r.kind === 'coins')) flyIcons(ctx.fx, from, centreIn(ctx.root, coins), coinIcon(), 9);
     ctx.refresh();
     const fresh = ctx.find(`goal-claim-${slot}`)?.closest('.gq-card');
-    if (fresh) pop(fresh, 1.04, 420);
+    if (fresh) {
+      fresh.classList.add('is-fresh');
+      pop(fresh, 1.05, 420);
+    }
   };
 
   const questCard = (goal: GoalView, lead: boolean, tier: number): HTMLElement => {
     const ratio = ratioOf(goal);
     const have = Math.min(goal.progress, goal.def.target);
     const li = el('li', `gq-card${goal.done ? ' is-done' : ''}${lead ? ' is-lead' : ''}`);
-    if (lead) li.appendChild(badge(goal.done ? 'Reward ready' : 'Do this next', goal.done ? 'red' : 'blue', 'kit-flag'));
+    if (lead) li.appendChild(badge(goal.done ? 'Reward ready' : 'Do this next', goal.done ? 'red' : 'green', 'kit-flag'));
     const dial = el('span', 'gq-dial');
     dial.style.setProperty('--p', `${ratio * 360}deg`);
     dial.appendChild(medal(GOAL_ICON[goal.def.type](), 'md', goal.done ? 'is-lit' : ''));
@@ -123,7 +126,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       pips.appendChild(el('li', `${got ? 'is-got' : ''}${day === daily.day && daily.claimable ? ' is-today' : ''}`));
     }
     const art = el('span', 'gt-pic', giftIcon());
-    const act = button(`btn ${daily.claimable ? 'btn-gold can-buy' : 'btn-violet'} gt-go`, daily.claimable ? 'Open' : 'See week', undefined,
+    const act = button(`btn ${daily.claimable ? 'btn-gold can-buy' : 'btn-plate'} gt-go`, daily.claimable ? 'Open' : 'See week', undefined,
       () => ctx.rewards.daily());
     return treasure('is-daily', 'Daily Gift', art,
       daily.claimable ? `Day ${daily.day}: ${today.short} waiting` : `Day ${daily.day} done`, pips, act, daily.claimable);
@@ -148,7 +151,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
     const meter = bar(road.xp / Math.max(1, road.xpNeeded), { tone: 'xp' }).node;
     meter.title = `${formatNum(Math.floor(road.xp))} / ${formatNum(road.xpNeeded)} XP`;
     const gives = levelRewards(waiting ? road.claimable[0]! : road.level + 1);
-    const act = button(`btn ${waiting ? 'btn-gold can-buy' : 'btn-violet'} gt-go`, 'View', undefined, () => ctx.open('road'));
+    const act = button(`btn ${waiting ? 'btn-gold can-buy' : 'btn-plate'} gt-go`, 'View', undefined, () => ctx.open('road'));
     const box = treasure('is-road', 'Level Road', art,
       waiting ? `${waiting} ${waiting === 1 ? 'reward' : 'rewards'} to claim` : gives.length ? 'Next level gives' : rankAt(road.level).name,
       meter, act, waiting > 0);

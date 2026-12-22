@@ -30,12 +30,12 @@ R = D / 2  # the lid is a half barrel
 
 class Mats:
     def __init__(self):
-        self.gold = metal('#FFD238', 0.18, coat=0.5)
-        self.pale = metal('#FFE98C', 0.09, coat=0.6)
+        self.gold = metal('#FFBE1E', 0.2, coat=0.4)
+        self.pale = metal('#FFDF6E', 0.11, coat=0.5)
         self.deep = metal('#C9820E', 0.34, 'hammered', 0.4)
-        self.wood = L.wood('#3A0214', '#9E0A30', axis='x', scale=0.8, rough=0.42)
+        self.wood = L.wood('#2C0D02', '#7E340A', axis='x', scale=0.8, rough=0.42)
         self.wood.node_tree.nodes['Principled BSDF'].inputs['Coat Weight'].default_value = 0.15
-        self.velvet = rig.material('velvet', '#4A1680', rough=0.7, emit='#4A1680', emit_strength=0.08)
+        self.velvet = rig.material('velvet', '#0B5C60', rough=0.7, emit='#0B5C60', emit_strength=0.1)
         self.ruby = rig.gem('ruby', '#F0103C', glow=0.3)
         self.sapphire = rig.gem('sapphire', '#1668FF', glow=0.4)
         self.emerald = rig.gem('emerald', '#08D870', glow=0.35)
@@ -230,7 +230,7 @@ def chest(state):
     scene = rig.reset(view=VIEW * U, tilt=21.0)
     m = Mats()
     # a low front softbox, so the flat front gold reads yellow rather than reflecting the orange horizon
-    rig._area((1.5, -6, -0.5), 130, (1.0, 0.98, 0.9), 4.0).name = 'front'
+    rig._area((1.5, -6, -0.5), 62, (1.0, 0.95, 0.84), 4.0).name = 'front'
     angle = dict(closed=0.0, ajar=-19.0, open=-108.0)[state]
 
     def body():
@@ -263,7 +263,7 @@ def chest(state):
         post = lambda img: spill(L.bloom(img, 0.5, 0.022, 215), (190, 196), (236, 30), 4.0, 215)  # noqa: E731
     elif state == 'open':
         post = lambda img: spill(L.bloom(img, 0.4, 0.022, 215), (210, 214), (210, 62), 0.0, 120)  # noqa: E731
-    path, img = L.finish('chest/' + state, SIZE, outline=1.8, quality=82, samples=56, post=post)
+    path, img = L.finish('chest/' + state, SIZE, outline=1.8, quality=82, samples=40, post=post)
     print('CHEST', state, img.getchannel('A').point(lambda v: 255 if v > 120 else 0).getbbox(),
           os.path.getsize(path), flush=True)
 

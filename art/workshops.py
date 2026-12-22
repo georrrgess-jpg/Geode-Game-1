@@ -50,8 +50,8 @@ def reset(tilt=8.0, ambient=0.55, samples=28, key=2.6, rims=True):
     sun((-0.55, -0.65, 0.6), key, (1.0, 0.92, 0.8), 0.25)
     sun((0.8, -0.55, 0.05), key * 0.3, (0.6, 0.72, 1.0), 0.6)
     if rims:
-        sun((0.95, 0.1, 0.35), key * 0.35, (1.0, 0.4, 0.8), 0.1)
-        sun((-0.95, 0.1, -0.1), key * 0.25, (0.35, 0.8, 1.0), 0.1)
+        sun((0.95, 0.1, 0.35), key * 0.35, (1.0, 0.55, 0.22), 0.1)
+        sun((-0.95, 0.1, -0.1), key * 0.25, (0.25, 0.9, 0.85), 0.1)
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
     scene.cycles.samples = samples
@@ -106,7 +106,7 @@ def render(name, x0, x1, v0, v1, px, outline=0.0, quality=72, soft=0.0, opaque=F
     if outline > 0:
         k = int(outline * 2) | 1
         grown = img.getchannel('A').filter(ImageFilter.MaxFilter(max(3, k))).filter(ImageFilter.GaussianBlur(0.6))
-        under = Image.new('RGBA', img.size, (44, 14, 52, 0))
+        under = Image.new('RGBA', img.size, (46, 22, 8, 0))
         under.putalpha(grown.point(lambda a: int(a * 0.85)))
         under.alpha_composite(img)
         img = under
@@ -403,10 +403,11 @@ def pot(x, z, w, h, m, y=0.0):
 
 # wall (dark, base, light), wainscot wood, frame wood, trim metal, mat field, bench wood, front wood, jewels
 ERA = [
-    dict(wall=('#4A1626', '#8E3430', '#C05C3A'), wain=('#3A1018', '#6E2420', '#A04630'),
-         frame=('#4C1410', '#96421F', '#D8793A'), trim='#D98A2B', mat=('#06505C', '#12808C', '#2AAAB0'),
-         bench=('#6E2814', '#C97C34', '#F2B668'), front=('#3C0E1C', '#7C2C28', '#AE5034'),
-         jewels=('#FFB02E', '#FF4C70', '#2FE0D0')),
+    # honey crate wood with deep teal paintwork: the warm workshop the player starts in
+    dict(wall=('#6A3010', '#B46A22', '#E8A450'), wain=('#04363A', '#0E6C66', '#259E90'),
+         frame=('#4C1E08', '#9A4E18', '#E08C38'), trim='#F2A62C', mat=('#06505C', '#12808C', '#2AAAB0'),
+         bench=('#7A3A0C', '#D08A34', '#FFC974'), front=('#3A1806', '#7C3C14', '#B8682A'),
+         jewels=('#FFB02E', '#FF6A4C', '#2FE0D0')),
     dict(wall=('#0C6074', '#1E9C9C', '#5ACCB4'), wain=('#702C08', '#B45A18', '#E8963C'),
          frame=('#6A2406', '#BE601A', '#F4A640'), trim='#FFB428', mat=('#7C0C24', '#C4243C', '#EA5058'),
          bench=('#8A3C08', '#E09030', '#FFCB74'), front=('#561A06', '#A8481A', '#DC7C2E'),
@@ -415,18 +416,18 @@ ERA = [
          frame=('#3E0C0C', '#8C3616', '#CC5E28'), trim='#F7B524', mat=('#044C40', '#0A8466', '#1CB88C'),
          bench=('#541206', '#AC4C18', '#E8823C'), front=('#300806', '#6E2410', '#A8421C'),
          jewels=('#3CF0A0', '#FFD23F', '#FF6A5C')),
-    dict(wall=('#10145C', '#1C4A9C', '#2C7CC0'), wain=('#30041C', '#701030', '#B02C4C'),
-         frame=('#3A0424', '#8C1840', '#D03A62'), trim='#FFC232', mat=('#7A0430', '#BC0C50', '#E83478'),
-         bench=('#3E0618', '#8C2036', '#CC4C52'), front=('#28020E', '#5E0C2C', '#94203E'),
-         jewels=('#FF3D7F', '#FFD23F', '#4FD6FF')),
+    dict(wall=('#043438', '#0A6A66', '#1E9C8C'), wain=('#3A0806', '#7C1C14', '#BC4430'),
+         frame=('#440C04', '#94300E', '#D86428'), trim='#FFC232', mat=('#7A0C10', '#BC2420', '#E85440'),
+         bench=('#42100A', '#8C2C18', '#D06038'), front=('#2A0604', '#5E1408', '#94301C'),
+         jewels=('#FF5A4C', '#FFD23F', '#4FE0D0')),
     dict(wall=('#8FB8A8', '#D8E8D4', '#F4F8E8'), wain=('#8A3420', '#BC583C', '#E08A64'),
          frame=('#B0A488', '#EEE6CE', '#FFFDF2'), trim='#F0B830', mat=('#066458', '#10968A', '#3CC4AA'),
          bench=('#C4AE84', '#F0E2C4', '#B89060'), front=('#064630', '#1A8058', '#34B47C'),
          jewels=('#FF6FA8', '#FFD23F', '#4FC8FF')),
-    dict(wall=('#14044C', '#32189C', '#6038D0'), wain=('#10023C', '#28107C', '#4C2CB4'),
-         frame=('#8A5612', '#EAB448', '#FFF2B0'), trim='#F7C24E', mat=('#34087C', '#6418C8', '#9040F0'),
-         bench=('#1C085C', '#46249C', '#A080F0'), front=('#12024A', '#2E1484', '#5028BC'),
-         jewels=('#FF5CF0', '#4FF0FF', '#FFD650')),
+    dict(wall=('#02262C', '#07525A', '#14887E'), wain=('#021C22', '#0A4248', '#1A706C'),
+         frame=('#8A5612', '#EAB448', '#FFF2B0'), trim='#F7C24E', mat=('#04484A', '#0A7A72', '#22B29E'),
+         bench=('#042C30', '#0E5A58', '#54B4A0'), front=('#021A1E', '#063A3E', '#10605C'),
+         jewels=('#FF7A5C', '#4FF0E0', '#FFD650')),
 ]
 
 
@@ -490,7 +491,7 @@ def lantern_niche(era, x, z):
     arch = [(x - 0.55, z), (x - 0.55, z + 1.3)] + [
         (x - 0.55 * math.cos(PI * i / 12), z + 1.3 + 0.55 * math.sin(PI * i / 12)) for i in range(1, 12)
     ] + [(x + 0.55, z + 1.3), (x + 0.55, z)]
-    prism(arch, mat('#0C0338', rough=0.6), -0.06, 0.06, 0.01)
+    prism(arch, mat('#021A1E', rough=0.6), -0.06, 0.06, 0.01)
     flat_tube(arch, 0.07, g, -0.18, True)
     color = ERA[era]['jewels'][0 if x < 0 else 1]
     crystal(x, z + 0.34, 0.34, 1.05, gem(color, 0.9), y=-0.24, lean=0.02)
@@ -504,8 +505,8 @@ def wall_crate():
     p = ERA[0]
     rand = random.Random(3)
     planks = [wood(*p['wall'], along='z', fine=f) for f in (9, 11, 13)]
-    tints = wood('#3C1030', '#7A2A40', '#A84C48', along='z', fine=10)
-    iron = mat('#4A3C48', rough=0.38, metal=0.9)
+    tints = wood('#06383A', '#12756C', '#2FA898', along='z', fine=10)
+    iron = mat('#4E4036', rough=0.38, metal=0.9)
     n = 13
     w = T / n
     for i in range(n):
@@ -520,7 +521,7 @@ def wall_crate():
         for z in (split - 0.2, split + 0.2):
             nail(x - w * 0.22, z, 0.035, iron, -0.14)
             nail(x + w * 0.22, z, 0.035, iron, -0.14)
-    box(0, 0, T, 6, mat('#160410', rough=0.9), y=0.16, d=0.1)
+    box(0, 0, T, 6, mat('#1C0C04', rough=0.9), y=0.16, d=0.1)
     rail = wood(*p['frame'], along='x', fine=9)
     for z in (1.5, 4.25):
         box(0, z, T, 0.3, rail, y=-0.22, d=0.2, bevel=0.06)
@@ -548,7 +549,7 @@ def wall_crate():
     lathe(-2.1, 0, [(0.01, 0), (0.4, 0.04), (0.46, 0.3), (0.3, 0.68), (0.1, 0.76), (0.17, 0.95), (0.01, 0.9)], burlap, -0.55)
     flat_tube([(-2.24, 0.74), (-2.1, 0.71), (-1.96, 0.75)], 0.035, mat('#5A2A10'), -0.75)
     for i, (dx, dz) in enumerate(((0, 0), (0.26, -0.02), (0.12, 0.17))):
-        rock(-3.2 + dx, 1.25 + dz, 0.17, stone('#3C3040', '#8A7480', '#C0A8A8'), -0.6, seed=i + 2)
+        rock(-3.2 + dx, 1.25 + dz, 0.17, stone('#3E342C', '#8A7A68', '#C4B49C'), -0.6, seed=i + 2)
     # a coil of rope and a pick on the wall
     rope = velvet('#8A5A20', '#C89850', '#ECC880')
     for k in range(5):
@@ -643,7 +644,7 @@ def wall_brass():
 def wall_velvet():
     p = ERA[3]
     box(0, 2.8, T, 5.8, velvet(*p['wall']), y=0.12, d=0.2)
-    raised = rig.material('damask', '#3A8AD8', metal=0.45, rough=0.34)
+    raised = rig.material('damask', '#28B4A0', metal=0.45, rough=0.34)
     dim = gold('#B88A3C', 0.4)
     dx, dz = 1.0, 1.24
     for row in range(5):
@@ -747,7 +748,7 @@ def wall_garden():
 def wall_hall():
     p = ERA[5]
     w = T / 6
-    slabs = [marble(p['wall'][1], p['wall'][0], '#6C48C8', 0.14), marble('#2A1488', '#1A086C', '#3C68B8', 0.14)]
+    slabs = [marble(p['wall'][1], p['wall'][0], '#4FC0B0', 0.14), marble('#083C44', '#042A32', '#2C948C', 0.14)]
     g = gold(p['trim'], 0.16)
     for i in range(6):
         for row in range(3):
@@ -762,7 +763,7 @@ def wall_hall():
             prism([(x, z - 0.14), (x + 0.1, z), (x, z + 0.14), (x - 0.1, z)], g, -0.14, 0.06, 0.015)
     panels(5, 1.35, 6)
     # fluted columns with gilded capitals
-    stem = marble('#8468E0', '#5438B8', '#E0D0FF', 0.12)
+    stem = marble('#2C9C90', '#14645E', '#E0FFF4', 0.12)
     for x in (-3.55, 3.55):
         lathe(x, 1.35, [(0.3, 0), (0.3, 3.3)], stem, -0.35)
         for k in range(-2, 3):
@@ -831,11 +832,11 @@ def hillside(z, amp, phase, m, y):
 def view(era):
     reset(tilt=0, ambient=0.6, samples=24, key=2.2, rims=False)
     if era == 0:
-        sky_bands(['#2C1C5C', '#7A3878', '#E06458', '#FFB25C', '#FFD888'])
+        sky_bands(['#14667A', '#4AA69A', '#F4C878', '#FF9C4A', '#FFD888'])
         disc(0.68, 0.42, 0.1, glow_mat('#FFE6A0', 1.3), 1.5, 0.02)
-        house(0.17, 0.0, 0.34, 0.3, ('#2C1038', '#4C2050', '#6C3466'), ('#1C0828', '#3C1444', '#5C2458'))
-        house(0.52, -0.05, 0.28, 0.2, ('#20082C', '#38143C', '#502050'), ('#180620', '#2E0E34', '#44184A'), 0.3, False)
-        house(0.83, 0.0, 0.3, 0.25, ('#2C1038', '#4C2050', '#6C3466'), ('#40101C', '#6C2030', '#94384C'))
+        house(0.17, 0.0, 0.34, 0.3, ('#0C2E30', '#17464A', '#27665E'), ('#06201E', '#0E3634', '#1C524A'))
+        house(0.52, -0.05, 0.28, 0.2, ('#08262A', '#103A3E', '#1C5450'), ('#041A1C', '#0A2C2C', '#144440'), 0.3, False)
+        house(0.83, 0.0, 0.3, 0.25, ('#0C2E30', '#17464A', '#27665E'), ('#4A1C08', '#7C340E', '#AC541C'))
         box(0.83 + 0.0, 0.42, 0.07, 0.2, stone('#40101C', '#70242C', '#9C4040', 20), y=0.05, d=0.08, bevel=0.01)
     elif era == 1:
         sky_bands(['#2C90E8', '#6CC0F4', '#B8E8F8', '#FFF0C0'])
@@ -852,20 +853,20 @@ def view(era):
     elif era == 2:
         sky_bands(['#3C78C8', '#8CB4DC', '#FFD498', '#FFA454'])
         rand = random.Random(8)
-        for row, (z, cols) in enumerate(((0.26, ('#7C3C5C', '#A85C70', '#C8808C')), (0.04, ('#40204C', '#663458', '#8C4C6C')))):
+        for row, (z, cols) in enumerate(((0.26, ('#8C4A34', '#B86C4C', '#D89068')), (0.04, ('#4A241C', '#70382A', '#96523C')))):
             x = -0.05
             while x < 1.05:
                 w = rand.uniform(0.15, 0.25)
                 house(x + w / 2, -0.05, w, z + rand.uniform(0.02, 0.14), cols,
                       ('#5A1C24', '#9C3830', '#CC6048'), 0.5 - row * 0.5, rand.random() < 0.6)
                 x += w
-        box(0.76, 0.33, 0.14, 0.66, stone('#7C3C4C', '#B06464', '#D89080', 14), y=-0.2, d=0.12, bevel=0.01)
+        box(0.76, 0.33, 0.14, 0.66, stone('#7C3C2C', '#B06A50', '#D89478', 14), y=-0.2, d=0.12, bevel=0.01)
         prism([(0.67, 0.66), (0.85, 0.66), (0.76, 0.86)], gold('#2C9A8C', 0.35), -0.22, 0.15, 0.01)
         disc(0.76, 0.56, 0.052, glow_mat('#FFF2C0', 1.2), -0.29, 0.02)
-        flat_tube([(0.76, 0.6), (0.76, 0.56), (0.79, 0.555)], 0.007, mat('#3A1020'), -0.32)
+        flat_tube([(0.76, 0.6), (0.76, 0.56), (0.79, 0.555)], 0.007, mat('#3A1808'), -0.32)
         ball(0.76, 0.875, 0.018, gold(), -0.22)
     elif era == 3:
-        sky_bands(['#080C34', '#181C5C', '#382C80', '#7458A8'])
+        sky_bands(['#031822', '#08323E', '#125A60', '#3C9084'])
         rand = random.Random(12)
         for _ in range(46):
             ball(rand.random(), rand.uniform(0.45, 1.18), rand.uniform(0.004, 0.009), glow_mat('#FFF4E0', 1.6), 1.8, sub=2)
@@ -873,14 +874,14 @@ def view(era):
         for dx, dz, r in ((-0.04, 0.03, 0.028), (0.045, -0.045, 0.022), (0.05, 0.05, 0.014), (-0.03, -0.06, 0.012)):
             ball(0.7 + dx, 0.9 + dz, r, mat('#C8C0AC', 0.7, emit='#C8C0AC', es=0.45), 1.1, (1, 0.25, 1), 3)
         point((0.4, -0.2, 1.2), 3, (0.6, 0.7, 1.0))
-        hillside(0.36, 0.12, 2.2, stone('#1C1450', '#3C2C80', '#5C48A8', 7), 0.7)
-        hillside(0.19, 0.08, 4.4, mat('#171140', 0.8), 0.3)
+        hillside(0.36, 0.12, 2.2, stone('#08343A', '#12565A', '#24807A', 7), 0.7)
+        hillside(0.19, 0.08, 4.4, mat('#062A2E', 0.8), 0.3)
         for i in range(9):
             x = 0.04 + i * 0.115
             h = 0.12 + (i * 37 % 5) * 0.025
             for k in range(3):
                 prism([(x - 0.06 + k * 0.012, 0.05 + k * h * 0.28), (x + 0.06 - k * 0.012, 0.05 + k * h * 0.28),
-                       (x, 0.05 + k * h * 0.28 + h * 0.55)], mat('#0C0A30', 0.9), 0, 0.05, 0.005)
+                       (x, 0.05 + k * h * 0.28 + h * 0.55)], mat('#04181C', 0.9), 0, 0.05, 0.005)
     elif era == 4:
         sky_bands(['#3CA0E8', '#8CD0F4', '#CCF0EC', '#FFF4C8'])
         hillside(0.52, 0.06, 1.1, mat('#98D890', 0.8), 0.9)
@@ -903,15 +904,15 @@ def view(era):
             ball(rand.random(), rand.uniform(0.01, 0.13), rand.uniform(0.012, 0.024),
                  mat(['#FF5C94', '#FFD02C', '#FFFFFF'][i % 3], 0.4, emit=['#FF5C94', '#FFD02C', '#FFFFFF'][i % 3], es=0.2), -0.15, sub=2)
     else:
-        sky_bands(['#06041C', '#141050', '#2C1C78', '#7C40A8'])
+        sky_bands(['#02121A', '#062E3C', '#0E5662', '#E0A860'])
         rand = random.Random(14)
         for _ in range(60):
             ball(rand.random(), rand.uniform(0.35, 1.18), rand.uniform(0.003, 0.009),
                  glow_mat(['#FFFFFF', '#B0F4FF', '#FFD0F4'][_ % 3], 1.8), 1.8, sub=2)
-        for i, (x, w, h, c) in enumerate(((0.08, 0.2, 0.38, '#7C4CF0'), (0.3, 0.14, 0.24, '#38C8F0'), (0.55, 0.24, 0.52, '#A050F8'),
-                                          (0.74, 0.14, 0.26, '#FF50D0'), (0.92, 0.22, 0.42, '#48B0F8'))):
+        for i, (x, w, h, c) in enumerate(((0.08, 0.2, 0.38, '#2CC8B0'), (0.3, 0.14, 0.24, '#38C8F0'), (0.55, 0.24, 0.52, '#F0A038'),
+                                          (0.74, 0.14, 0.26, '#FF6A58'), (0.92, 0.22, 0.42, '#48B0F8'))):
             crystal(x, -0.02, w, h, gem(c, 0.3), y=0.3 + (i % 2) * 0.2, lean=(i % 3 - 1) * 0.12)
-        hillside(0.07, 0.03, 1.0, stone('#140850', '#281078', '#4428A8', 12), 0)
+        hillside(0.07, 0.03, 1.0, stone('#032428', '#074044', '#12665E', 12), 0)
     render(f'view-{era}', 0, 1, 0, 1.2, 190, quality=76, soft=0.5, opaque=True)
 
 
@@ -966,7 +967,7 @@ def window(era):
                 fw if horiz else abs(a[1] - b[1]) + fw, across if horiz else timber, y=-0.05 - (0.01 if horiz else 0), d=0.16,
                 bevel=0.028)
         for x, z in ((-fw / 2, -fw / 2), (GW + fw / 2, -fw / 2), (-fw / 2, GH + fw / 2), (GW + fw / 2, GH + fw / 2)):
-            nail(x, z, 0.026, mat('#4A3C48', 0.35, metal=0.9), -0.15)
+            nail(x, z, 0.026, mat('#4E4036', 0.35, metal=0.9), -0.15)
     else:
         flat_tube(closed, fw * 0.55, surround, -0.05, True)
         flat_tube(glass_outline(era, fw), fw * 0.22, timber if era != 4 else g, -0.09)
@@ -992,7 +993,7 @@ def window(era):
     if era >= 2:
         box(0.5, -0.172, GW + 0.3, 0.016, g, y=-0.34, d=0.04, bevel=0.006)
     if era == 0:
-        iron_m = mat('#4A3C48', 0.35, metal=0.9)
+        iron_m = mat('#4E4036', 0.35, metal=0.9)
         board = wood('#5A200C', '#A45424', '#D8843C', along='x', fine=16)
         box(0.5, 0.2, GW + 0.34, 0.14, board, y=-0.16, d=0.07, rot=-0.18, bevel=0.025)
         for d in (-1, 1):
@@ -1126,7 +1127,7 @@ def shelf(era):
         lathe(b, 0, [(0.01, 0), (0.085, 0), (0.13, 0.035), (0.11, 0.035), (0.01, 0.018)], pewter, -0.1)
         flat_tube([(b + 0.12, 0.028), (b + 0.17, 0.05), (b + 0.14, 0.085), (b + 0.105, 0.048)], 0.012, pewter, -0.1, False, True)
         candle(b, 0.018, 0.23, 0.046)
-        rock(c, 0.085, 0.12, stone('#3C2C40', '#8A7078', '#BCA0A0', 9), -0.08, seed=6)
+        rock(c, 0.085, 0.12, stone('#3E342C', '#8A7A68', '#BCAC94', 9), -0.08, seed=6)
         for dx, h, lean, col in ((-0.02, 0.2, -0.2, '#A868FF'), (0.05, 0.15, 0.45, '#FF68B0'), (-0.07, 0.11, -0.65, '#58D8FF')):
             crystal(c + dx, 0.09, 0.06, h, gem(col, 0.35), y=-0.19, lean=lean)
         # rope ties
@@ -1253,13 +1254,13 @@ def bench_make(era):
     p = ERA[era]
     rand = random.Random(40 + era)
     g = gold(p['trim'], 0.2)
-    dark = mat('#14040C', 0.9)
-    iron = mat('#4A3C48', 0.35, metal=0.9)
+    dark = mat('#180A02', 0.9)
+    iron = mat('#4E4036', 0.35, metal=0.9)
     # ---- beam band: z 3.72..4.2
     if era == 4:
         beam = marble('#FFF8E4', '#DCD0B0', '#B8A47C')
     elif era == 5:
-        beam = marble('#6448C8', '#38208C', '#D8C0FF')
+        beam = marble('#1E7A74', '#0C4C4C', '#E0FFF4')
     else:
         beam = wood(*p['frame'], along='x', fine=12)
     box(0, 3.96, BT, 0.46, beam, y=0, d=0.3, bevel=0.1)
@@ -1275,7 +1276,7 @@ def bench_make(era):
     # ---- top band: z 1.9..3.7 (far edge at the top)
     box(0, 2.8, BT, 1.8, dark, y=0.16, d=0.1, bevel=0)
     if era >= 4:
-        veins = (p['bench'][1], p['bench'][0], p['bench'][2]) if era == 4 else ('#40249C', '#2E1880', '#6448BC')
+        veins = (p['bench'][1], p['bench'][0], p['bench'][2]) if era == 4 else ('#0E5A58', '#08423F', '#2E8C80')
         stones = [marble(*veins) for _ in range(2)]
         for i in range(4):
             x = -BT / 2 + (i + 0.5) * BT / 4
@@ -1367,7 +1368,7 @@ def plinth(era):
     p = ERA[era]
     g = gold(p['trim'], 0.17)
     side = [wood(*p['frame'], along='x', fine=12), wood(*p['frame'], along='x', fine=12), g, g,
-            marble('#F6F0DC', '#D8CCAC', '#A89470'), marble('#6448C8', '#38208C', '#E0D0FF')][era]
+            marble('#F6F0DC', '#D8CCAC', '#A89470'), marble('#1E7A74', '#0C4C4C', '#E0FFF4')][era]
     lathe(0, 0, [(0.01, -0.19), (1.07, -0.19), (1.085, -0.165), (1.06, -0.14), (0.99, -0.125), (0.975, -0.07),
                  (1.02, -0.045), (1.04, -0.015), (1.015, 0.006), (0.92, 0.008), (0.9, -0.012), (0.01, -0.012)], side, 0, 96)
     lathe(0, 0, [(1.0, -0.004), (1.0, 0.018), (0.95, 0.026), (0.91, 0.012), (0.9, -0.004)], g, 0, 96)

@@ -130,7 +130,9 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     buy.type = 'button';
     pressable(buy);
     holdRepeat(buy, () => purchase(kind));
-    card.append(info, buy, el('i', 'up-shine'), el('i', 'up-seal', 'MAX'));
+    // the passing shine is clipped by its own box, so the card itself can let its halo and stamps out
+    const shine = el('span', 'up-glint', '<i class="up-shine"></i>');
+    card.append(info, buy, shine, el('i', 'up-seal', 'MAX'));
     cardsRow.appendChild(card);
     cards[kind] = {
       node: card,
@@ -193,7 +195,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       card.vals.innerHTML = t.next === null
         ? `<b>${t.now}</b>`
         : `<span>${t.now}</span>${toIcon('to')}<b>${t.next}</b>`;
-      setClass(card.vals, 'is-long', t.now.length + (t.next?.length ?? 0) > 8);
+      setClass(card.vals, 'is-long', t.now.length + (t.next?.length ?? 0) > 7);
       // Fortune's odds as a picture: this level above, the next one below
       const odds = card.info.querySelector('.up-odds');
       if (odds) odds.innerHTML = oddsBar(t.level, hammer) + (maxed ? '' : oddsBar(t.level + 1, hammer));
@@ -222,6 +224,42 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
 
   let surgedAt = 0;
 
+  /** Rays burst from behind the card and the new level is stamped on top of it. Held buys restart them. */
+  const boom = (card: Card, kind: UpgradeKind): void => {
+    card.node.querySelectorAll('.up-boom, .up-stamp').forEach((n) => n.remove());
+    const level = upgradeLevel(engine, kind);
+    const words = kind === 'chisel' && level === 1 ? 'HIRED!' : atLimit(engine, kind) ? 'MAX!' : `LEVEL ${level}!`;
+    const stamp = el('i', 'up-stamp', words);
+    card.node.appendChild(stamp);
+    const stamped = animate(
+      stamp,
+      [
+        { transform: 'translateY(16px) scale(2)', opacity: 0 },
+        { transform: 'translateY(-12px) scale(0.88)', opacity: 1, offset: 0.2 },
+        { transform: 'translateY(-14px) scale(1.08)', opacity: 1, offset: 0.32 },
+        { transform: 'translateY(-15px) scale(1)', opacity: 1, offset: 0.78 },
+        { transform: 'translateY(-32px) scale(0.9)', opacity: 0 },
+      ],
+      { duration: 900, easing: 'ease-out', fill: 'forwards' },
+    );
+    if (stamped) stamped.onfinish = () => stamp.remove();
+    else window.setTimeout(() => stamp.remove(), 900);
+    if (reducedMotion()) return;
+    const rays = el('i', 'up-boom');
+    card.node.appendChild(rays);
+    const burstOut = animate(
+      rays,
+      [
+        { transform: 'scale(0.25) rotate(0deg)', opacity: 0 },
+        { transform: 'scale(0.95) rotate(16deg)', opacity: 1, offset: 0.25 },
+        { transform: 'scale(1.2) rotate(46deg)', opacity: 0 },
+      ],
+      { duration: 700, easing: 'ease-out' },
+    );
+    if (burstOut) burstOut.onfinish = () => rays.remove();
+    else rays.remove();
+  };
+
   const celebrate = (kind: UpgradeKind, gain: string): void => {
     const card = cards[kind];
     const look = UPGRADE_LOOK[kind];
@@ -230,9 +268,9 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     card.node.classList.remove('bought');
     void card.node.offsetWidth;
     card.node.classList.add('bought');
-    pop(card.node, 1.09, 380);
-    pop(card.level, 1.7, 420);
-    pop(card.vals, 1.35, 460);
+    boom(card, kind);
+    pop(card.level, 1.5, 420);
+    pop(card.vals, 1.45, 460);
     const filled = card.pips.querySelectorAll('.on');
     const last = filled[filled.length - 1];
     if (last) pop(last, 1.9, 480);

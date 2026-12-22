@@ -5,6 +5,10 @@
  * sfx/render.py: FluidR3 instruments and synthesised rock, metal and air) plus a little live
  * synthesis. A cue is mixed once into a mono buffer, so playing it costs one source.
  *
+ * The cues listed in assets/sfx/takes.ts (breaks, strikes, the vault and the mine) also have
+ * several richer recorded takes (music/takes.py). Those play once they have been fetched; the
+ * recipe here covers for them until then, and wherever files cannot be loaded.
+ *
  * Loudness is written down, not left to chance: `lufs` is the loudest 400 ms (K-weighted) the
  * cue should reach at the speaker with the effects slider full. The ladder:
  * ticks, pickups and taps -39 to -34, interface -33 to -30, strikes miss < good < perfect <
@@ -17,11 +21,14 @@ import {
 
 export type BusName = 'perc' | 'chime' | 'ui';
 
-export type StemName =
-  | 'crackA' | 'crackB' | 'crackC' | 'break' | 'debrisA' | 'debrisB' | 'thudA' | 'thudB' | 'thudC'
-  | 'boom' | 'whoosh' | 'knock' | 'coinA' | 'coinB' | 'anvil' | 'shatter' | 'fizz' | 'blast'
-  | 'sparkle' | 'riser' | 'celesta72' | 'celesta84' | 'vibes60' | 'harp60' | 'harp72' | 'marimba72'
-  | 'bell72' | 'horns' | 'stab' | 'choir' | 'strings' | 'gliss' | 'timp' | 'roll' | 'cymbal';
+export const STEM_NAMES = [
+  'crackA', 'crackB', 'crackC', 'break', 'debrisA', 'debrisB', 'thudA', 'thudB', 'thudC',
+  'boom', 'whoosh', 'knock', 'coinA', 'coinB', 'anvil', 'shatter', 'fizz', 'blast',
+  'sparkle', 'riser', 'celesta72', 'celesta84', 'vibes60', 'harp60', 'harp72', 'marimba72',
+  'bell72', 'horns', 'stab', 'choir', 'strings', 'gliss', 'timp', 'roll', 'cymbal',
+] as const;
+
+export type StemName = (typeof STEM_NAMES)[number];
 
 export interface CueDef {
   dur: number;
@@ -211,6 +218,39 @@ export const CUES = {
       s(b, 'roll', 1.85, 0.28, 0, { a: 0.5 });
     },
   },
+  /** The film opens outdoors: a low wind, a few crickets and one far-off warm note. */
+  introDusk: {
+    dur: 3.1, lufs: -32, prio: 3, bus: 'chime', lp: 6500,
+    render: (b) => {
+      noise(b, 0, 0.5, { type: 'lp', f: 380, to: 620, q: 0.8, a: 1.1, tau: 0.7, dur: 3.1, am: [0.45, 0.45] });
+      for (const [at, f] of [[0.35, 4200], [0.95, 4650], [1.5, 4200], [2.15, 4650]] as const) {
+        tone(b, at, f, 0.035, { a: 0.02, tau: 0.09, dur: 0.24, am: [31, 1] });
+      }
+      s(b, 'choir', 0.2, 0.16, -5, { a: 1.2, dur: 2.7 });
+      note(b, 'vibes', G4, 0.9, 0.14);
+    },
+  },
+  /** Rushing in, then light: the flash lands 0.35 s after the cue starts. */
+  introFlash: {
+    dur: 1.4, lufs: -21, prio: 4, bus: 'perc', lp: 6500,
+    render: (b) => {
+      noise(b, 0, 0.6, { type: 'bp', f: 280, to: 5200, q: 1.1, a: 0.34, tau: 0.05, dur: 0.6 });
+      s(b, 'whoosh', 0.1, 0.5, -3);
+      s(b, 'thudB', 0.35, 0.45, -5);
+      s(b, 'sparkle', 0.35, 0.4);
+      note(b, 'celesta', C7, 0.36, 0.2);
+      note(b, 'celesta', G6, 0.39, 0.22);
+    },
+  },
+  /** The workshop opening up: air moving aside and a quiet run up the harp. */
+  introSweep: {
+    dur: 1.2, lufs: -27, prio: 3, bus: 'chime', lp: 5200,
+    render: (b) => {
+      noise(b, 0, 0.3, { type: 'bp', f: 500, to: 2400, q: 0.9, a: 0.3, tau: 0.14, dur: 0.9 });
+      s(b, 'whoosh', 0.05, 0.35, -6);
+      run(b, 'harp', 0.12, [C5, E5, G5, A5, C6], 0.07, 0.3);
+    },
+  },
   introImpact: {
     dur: 3.4, lufs: -10, prio: 5, bus: 'chime', duck: 2.6,
     render: (b) => {
@@ -366,7 +406,7 @@ export const CUES = {
     },
   },
   good: {
-    dur: 0.8, lufs: -21, prio: 3, bus: 'perc', variants: 4, lp: 5600,
+    dur: 0.8, lufs: -21, prio: 3, bus: 'perc', variants: 4, lp: 5600, jitter: 0.02,
     render: (b, v) => {
       s(b, crackOf(v), 0, 0.6, -1 + b.rand() * 2);
       s(b, thudOf(v), 0, 0.8, -1 + b.rand() * 2);
@@ -424,7 +464,7 @@ export const CUES = {
     },
   },
   splitStone: {
-    dur: 0.95, lufs: -24, prio: 3, bus: 'perc', variants: 4, lp: 4800,
+    dur: 0.95, lufs: -21, prio: 3, bus: 'perc', variants: 4, lp: 4800, jitter: 0.045,
     render: (b, v) => {
       s(b, 'whoosh', 0, 0.16, -6);
       s(b, 'break', 0.085, 0.55, [-2, 1, 3, 0][v % 4]!);
@@ -433,7 +473,7 @@ export const CUES = {
     },
   },
   splitBig: {
-    dur: 2.0, lufs: -13, prio: 5, bus: 'perc', duck: 1,
+    dur: 2.0, lufs: -13, prio: 5, bus: 'perc', duck: 1, jitter: 0.03,
     render: (b) => {
       s(b, 'boom', 0, 0.75);
       s(b, 'timp', 0, 0.5);
@@ -446,8 +486,23 @@ export const CUES = {
     },
   },
   // Break-open stings, one per rarity.
+  /** A few loose pebbles after a break, at their own moment. */
+  splitTail: {
+    dur: 0.6, lufs: -31, prio: 1, bus: 'perc', variants: 4, lp: 4500, jitter: 0.07,
+    render: (b, v) => {
+      s(b, v % 2 ? 'debrisA' : 'debrisB', 0, 0.8, -1 + v, { dur: 0.45 });
+    },
+  },
+  splitCommon: {
+    dur: 0.8, lufs: -25, prio: 3, bus: 'chime', variants: 3, lp: 6000, jitter: 0.004,
+    render: (b, v) => {
+      const [a, c] = [[C6, G6], [E6, A6], [D6, G6]][v % 3]!;
+      note(b, 'celesta', a!, 0, 0.5, { dur: 0.5 });
+      note(b, 'celesta', c!, 0.055, 0.4, { dur: 0.6 });
+    },
+  },
   splitRare: {
-    dur: 1.1, lufs: -23, prio: 3, bus: 'chime', lp: 6000,
+    dur: 1.1, lufs: -20, prio: 3, bus: 'chime', lp: 6000, jitter: 0.004, duck: 0.6, duckTo: 0.6,
     render: (b) => {
       run(b, 'celesta', 0, [E6, A6], 0.075, 0.5, { dur: 0.9 });
       note(b, 'harp', E5, 0, 0.4);
@@ -455,7 +510,7 @@ export const CUES = {
     },
   },
   splitEpic: {
-    dur: 1.9, lufs: -18, prio: 4, bus: 'chime',
+    dur: 1.9, lufs: -16, prio: 4, bus: 'chime', jitter: 0.004, duck: 1.6, duckTo: 0.4,
     render: (b) => {
       s(b, 'cymbal', 0, 0.16, 0, { from: 1.0 });
       s(b, 'gliss', 0.04, 0.5);
@@ -465,7 +520,7 @@ export const CUES = {
     },
   },
   splitMythic: {
-    dur: 3.0, lufs: -12, prio: 5, bus: 'chime', duck: 2.2, duckTo: 0.25,
+    dur: 3.0, lufs: -12, prio: 5, bus: 'chime', duck: 2.8, duckTo: 0.22, jitter: 0.004,
     render: (b) => {
       s(b, 'boom', 0, 0.45);
       s(b, 'gliss', 0.02, 0.55);
@@ -481,7 +536,7 @@ export const CUES = {
     },
   },
   splitGold: {
-    dur: 2.8, lufs: -12, prio: 5, bus: 'chime', duck: 2.2, duckTo: 0.28, lp: 6000,
+    dur: 2.8, lufs: -12, prio: 5, bus: 'chime', duck: 2.4, duckTo: 0.25, lp: 6000, jitter: 0.006,
     render: (b) => {
       s(b, 'boom', 0, 0.45, 3);
       coins(b, 0.04, 0.3, 46, 1.6);
@@ -1159,6 +1214,156 @@ export const CUES = {
       note(b, 'celesta', G6, 0.19, 0.55);
       note(b, 'harp', C6, 0.19, 0.5);
       s(b, 'sparkle', 0.24, 0.18, 0, { dur: 0.7 });
+    },
+  },
+
+  // ----- Treasure Vault -----
+  vaultKey: {
+    dur: 0.9, lufs: -19, prio: 4, bus: 'ui', variants: 2, lp: 5500, jitter: 0.01,
+    render: (b, v) => {
+      ratchet(b, 0, 4, 0.45, 0.07, 1);
+      s(b, 'knock', 0.32, 0.9, -7 + v);
+      s(b, 'thudA', 0.34, 0.5, -2);
+      note(b, 'celesta', E6, 0.4, 0.2, { dur: 0.45 });
+    },
+  },
+  vaultDoor: {
+    dur: 3.0, lufs: -15, prio: 5, bus: 'perc', duck: 3.4, duckTo: 0.3, jitter: 0,
+    render: (b) => {
+      ratchet(b, 0, 16, 0.4, 0.035, 1.03);
+      for (const [at, semi] of [[0.95, -3], [1.1, -5], [1.25, -7]] as const) {
+        s(b, 'knock', at, 0.9, semi);
+        s(b, 'anvil', at, 0.2, semi - 10, { dur: 0.3 });
+      }
+      noise(b, 1.4, 0.3, { type: 'lp', f: 220, to: 600, q: 1.2, a: 0.4, tau: 0.3, am: [23, 0.7] });
+      s(b, 'thudB', 2.2, 0.8, -5);
+      s(b, 'choir', 1.8, 0.35, 0, { a: 0.4, dur: 1.2 });
+      s(b, 'sparkle', 2.25, 0.3);
+    },
+  },
+  /** One cell passing the reel's pointer: fires many times a second. */
+  reelTick: {
+    dur: 0.07, lufs: -31, prio: 1, bus: 'ui', variants: 4, lp: 4500, jitter: 0.02,
+    render: (b, v) => { s(b, 'knock', 0, 1, [12, 11, 13, 12][v % 4]!, { dur: 0.05 }); },
+  },
+  reelStop: {
+    dur: 0.8, lufs: -18, prio: 4, bus: 'ui', variants: 2, lp: 6000, jitter: 0.006,
+    render: (b, v) => {
+      s(b, 'knock', 0, 0.8, -6);
+      s(b, 'thudA', 0.01, 0.5, 2);
+      note(b, 'celesta', v ? A5 : G5, 0.03, 0.55, { dur: 0.6 });
+      note(b, 'celesta', v ? E6 : D6, 0.08, 0.4, { dur: 0.6 });
+    },
+  },
+  // Skin reveals: each rarity is longer, fuller and louder than the one below.
+  skinCommon: {
+    dur: 0.9, lufs: -21, prio: 4, bus: 'chime', variants: 2, lp: 6000, jitter: 0.004,
+    render: (b, v) => {
+      note(b, 'harp', v ? D5 : C5, 0, 0.6);
+      note(b, 'harp', v ? A5 : G5, 0.09, 0.6);
+    },
+  },
+  skinRare: {
+    dur: 1.5, lufs: -18, prio: 4, bus: 'chime', variants: 2, lp: 6500, jitter: 0.004, duck: 1.2, duckTo: 0.45,
+    render: (b) => {
+      run(b, 'celesta', 0, [C5, E5, G5, C6], 0.075, 0.55);
+      run(b, 'harp', 0, [C5, E5, G5, C6], 0.075, 0.4);
+      s(b, 'sparkle', 0.24, 0.2);
+    },
+  },
+  skinEpic: {
+    dur: 2.6, lufs: -15, prio: 5, bus: 'chime', variants: 2, jitter: 0.004, duck: 2.4, duckTo: 0.3,
+    render: (b) => {
+      s(b, 'gliss', 0, 0.5);
+      s(b, 'choir', 0.25, 0.5, 0, { a: 0.15 });
+      s(b, 'thudB', 0.28, 0.6);
+      run(b, 'celesta', 0.3, [C5, E5, A5, C6, E6, A6], 0.075, 0.45);
+      s(b, 'sparkle', 0.5, 0.35);
+    },
+  },
+  skinLegendary: {
+    dur: 3.8, lufs: -12.5, prio: 5, bus: 'chime', jitter: 0.004, duck: 3.8, duckTo: 0.18,
+    render: (b) => {
+      s(b, 'roll', 0, 0.4, 0, { dur: 0.5 });
+      s(b, 'boom', 0.45, 0.6);
+      s(b, 'timp', 0.45, 0.6);
+      s(b, 'stab', 0.45, 0.55);
+      s(b, 'stab', 0.62, 0.55, 2);
+      s(b, 'horns', 0.8, 0.8);
+      s(b, 'choir', 0.8, 0.55);
+      coins(b, 0.85, 0.16, 30, 1.5);
+      run(b, 'celesta', 0.9, [C6, E6, G6, C7], 0.095, 0.38);
+      s(b, 'sparkle', 1.0, 0.35);
+      s(b, 'sparkle', 2.0, 0.2, -5);
+    },
+  },
+  skinCelestial: {
+    dur: 6.5, lufs: -10.5, prio: 5, bus: 'chime', jitter: 0, duck: 7, duckTo: 0.08,
+    render: (b) => {
+      s(b, 'boom', 0, 0.6);
+      s(b, 'bell72', 0, 0.45);
+      s(b, 'choir', 0.05, 0.3, 0, { a: 0.2 });
+      run(b, 'harp', 0.25, [C4, E4, G4, A4, C5, E5, G5, A5, C6, E6, G6], 0.11, 0.4);
+      s(b, 'riser', 0, 0.45, 0, { from: 1.2 });
+      s(b, 'boom', 1.5, 0.9);
+      s(b, 'timp', 1.5, 0.8);
+      s(b, 'stab', 1.5, 0.6);
+      s(b, 'horns', 1.55, 0.85);
+      s(b, 'horns', 2.45, 0.75, 7);
+      s(b, 'choir', 1.5, 0.7, 0, { a: 0.1 });
+      s(b, 'choir', 3.0, 0.6, 5, { a: 0.3 });
+      s(b, 'strings', 1.6, 0.6, 0);
+      s(b, 'gliss', 1.5, 0.45);
+      coins(b, 1.6, 0.13, 40, 2.4);
+      run(b, 'celesta', 1.6, [C6, E6, G6, C7, A6, C7], 0.24, 0.45);
+      for (const [at, semi] of [[1.6, 0], [2.5, -5], [3.5, 3], [4.4, -2]] as const) s(b, 'sparkle', at, 0.35, semi);
+    },
+  },
+
+  // ----- Deep Dig -----
+  mineHit: {
+    dur: 0.35, lufs: -22, prio: 3, bus: 'perc', variants: 4, lp: 5000, jitter: 0.04,
+    render: (b, v) => {
+      s(b, thudOf(v), 0, 0.8, 1 + b.rand() * 2);
+      s(b, 'anvil', 0, 0.14, [10, 12, 9, 14][v % 4]!, { dur: 0.14 });
+      s(b, crackOf(v), 0.004, 0.3, 3, { dur: 0.1 });
+    },
+  },
+  mineBreak: {
+    dur: 0.8, lufs: -20, prio: 3, bus: 'perc', variants: 4, lp: 4500, jitter: 0.045,
+    render: (b, v) => {
+      s(b, crackOf(v), 0, 0.6, -4);
+      s(b, thudOf(v + 1), 0, 0.8, -2);
+      s(b, v % 2 ? 'debrisA' : 'debrisB', 0.05, 0.55, -3 + v, { dur: 0.55 });
+    },
+  },
+  mineFind: {
+    dur: 0.8, lufs: -20, prio: 4, bus: 'chime', variants: 3, lp: 6000, jitter: 0.006,
+    render: (b, v) => {
+      run(b, 'celesta', 0, [[A5, C6, E6], [G5, C6, G6], [C6, E6, A6]][v % 3]!, 0.06, 0.55, { dur: 0.5 });
+      s(b, 'sparkle', 0.1, 0.15, 0, { dur: 0.45 });
+    },
+  },
+  mineStairs: {
+    dur: 2.0, lufs: -17, prio: 5, bus: 'chime', jitter: 0.004, duck: 1.6, duckTo: 0.45,
+    render: (b) => {
+      for (let i = 0; i < 4; i++) s(b, thudOf(i), i * 0.13, 0.5, -2 * i, { dur: 0.18 });
+      run(b, 'harp', 0.05, [E5, C5, A4, E4], 0.13, 0.5);
+      s(b, 'choir', 0.55, 0.35, -3, { a: 0.15, dur: 1.3 });
+      note(b, 'celesta', E6, 0.65, 0.35);
+    },
+  },
+  mineBoss: {
+    dur: 2.4, lufs: -13, prio: 5, bus: 'perc', jitter: 0.004, duck: 2.2, duckTo: 0.3, lp: 5000,
+    render: (b) => {
+      for (const at of [0, 0.42]) {
+        s(b, 'boom', at, 0.7, -2);
+        s(b, 'timp', at, 0.7, -4);
+      }
+      s(b, 'horns', 0.42, 0.6, -12, { dur: 0.55 });
+      s(b, 'horns', 0.98, 0.5, -11);
+      noise(b, 0, 0.3, { type: 'lp', f: 180, q: 1, a: 0.3, tau: 0.45, am: [19, 0.6] });
+      s(b, 'debrisB', 0.5, 0.3, -5);
     },
   },
 } satisfies Record<string, CueDef>;

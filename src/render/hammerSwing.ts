@@ -25,7 +25,7 @@ const HEAD = 0.8; // head centre distance along the handle, as a share of length
 const HIT_ANGLE = -1.29;
 const BACK_ANGLE = 0.64;
 /** The hammer is drawn smaller while it waits, so it stays off the geode. */
-const REST_SCALE = 0.78;
+const REST_SCALE = 0.6;
 /** Share of the swing spent winding up. */
 export const ANTICIPATION = 0.5;
 export const SMEAR_TIME = 0.2;
@@ -36,13 +36,11 @@ export const RECOIL_TIME = 0.62;
 export function swingKeys(stage: Stage, faceShare: number, width: number): SwingKeys {
   const L = stage.hammer.length;
   const { pivot, impact } = stage.hammer;
-  const { geode, lamp, bar } = stage;
+  const { geode, bar } = stage;
 
-  // Resting upright to the right of the geode, below the lamp and above the timing bar.
-  const restY = Math.min(
-    Math.max(geode.y + geode.r * 0.02, lamp.y + lamp.r * 0.6 + L * 0.9),
-    bar.y - 10 - L * 0.12,
-  );
+  // Resting upright to the right of the geode: low enough that the head stays under the side
+  // buttons and beside the widest part of the rock, and clear of the timing bar.
+  const restY = Math.min(geode.y + geode.r * 1.02, bar.y - 4 - L * 0.06);
   // The whole head must be on screen: on narrow stages it leans, then slides, towards the geode.
   const R = L * REST_SCALE;
   const headX = Math.min(pivot.x + L * 0.14, width - 5 - Math.max(faceShare + 0.02, 0.48) * R);

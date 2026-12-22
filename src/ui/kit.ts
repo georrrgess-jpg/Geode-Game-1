@@ -3,7 +3,7 @@
  * Art: art/kit.py. Import what you need from here; importing also loads the CSS and the art.
  *
  * The sheet shell (drawers.ts) already gives each sheet the frame, crest, icon medallion, title
- * plaque, wallet and close button. A sheet only fills `root` (the velvet body, cream page).
+ * plaque, wallet and close button. A sheet only fills `root` (the deep teal velvet body, cream page).
  * Text colour inside a sheet is dark ink unless a surface sets it: anything written straight on
  * the velvet must be cream (every helper here already is).
  *
@@ -38,7 +38,7 @@ import { spriteUrl } from '../render/sprites';
 import { button, el } from './dom';
 import { lockIcon } from './icons';
 
-const ART = ['frame', 'panel', 'medal', 'plaque', 'crest', 'gem', 'close'];
+const ART = ['frame', 'panel', 'medal', 'plaque', 'crest', 'gem', 'close', 'wood'];
 if (typeof document !== 'undefined') {
   for (const name of ART) {
     const url = spriteUrl(`kit/${name}`);

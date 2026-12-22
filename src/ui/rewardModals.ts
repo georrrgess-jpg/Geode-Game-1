@@ -1,6 +1,7 @@
 /** The reward sequences: opening a geode chest, the seven-day gift calendar and claimed level rewards. */
 import { dailyRewards, rewardLabel } from '../data/rewards';
 import { rewardCoins } from '../game/balance';
+import { puffSprite, shaftSprite } from '../render/fxSprites';
 import { drawSprite } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Reward } from '../shared/types';
@@ -31,29 +32,29 @@ export interface WalletTargets {
 
 const CARD_STEP = 0.34;
 /** The chest builds up for this long before it bursts by itself; the lid cracks part way. */
-const AJAR_AT = 0.7;
+const AJAR_AT = 0.9;
 const OPEN_AT = 1.6;
+/** It drops in, lands, then heaves three times, each harder than the last. */
+const DROP = 0.3;
+const KNOCKS = [0.6, 0.9, 1.15] as const;
+const HEAVE = 0.24;
 
 /** Light forcing its way out of something about to burst: flickering shafts, longer as `c` rises. */
 function leak(ctx: CanvasRenderingContext2D, x: number, y: number, reach: number, c: number, time: number, hue: string): void {
+  const shaft = shaftSprite(hue);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const n = 3 + Math.floor(c * 11);
+  ctx.globalAlpha = 0.3 + 0.6 * c;
+  const n = 3 + Math.floor(c * 9);
   for (let i = 0; i < n; i++) {
     const a = -Math.PI * (0.05 + 0.9 * ((i * 0.618) % 1)) + (i % 5 === 4 ? Math.PI : 0) + Math.sin(time * 9 + i * 4) * 0.05;
-    const half = 0.025 + 0.055 * Math.abs(Math.sin(i * 5.3));
     const long = reach * (0.25 + 0.75 * c) * (0.6 + 0.4 * Math.abs(Math.sin(time * 14 + i * 2.1)));
-    const g = ctx.createRadialGradient(x, y, 0, x, y, Math.max(1, long));
-    g.addColorStop(0, `rgba(255,252,225,${0.95 * c})`);
-    g.addColorStop(0.4, hue);
-    g.addColorStop(1, 'rgba(255,200,60,0)');
-    ctx.globalAlpha = 0.35 + 0.65 * c;
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.arc(x, y, Math.max(1, long), a - half, a + half);
-    ctx.closePath();
-    ctx.fill();
+    const wide = long * (0.08 + 0.18 * Math.abs(Math.sin(i * 5.3)));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.drawImage(shaft, -wide / 2, -long, wide, long);
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -68,11 +69,13 @@ function chargeRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: numb
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.stroke();
   const to = -Math.PI / 2 + Math.PI * 2 * c;
-  ctx.shadowColor = '#FFC93C';
-  ctx.shadowBlur = 18;
-  ctx.strokeStyle = '#FFE680';
   ctx.beginPath();
   ctx.arc(x, y, r, -Math.PI / 2, to);
+  ctx.strokeStyle = 'rgba(255,190,50,0.35)';
+  ctx.lineWidth = 17;
+  ctx.stroke();
+  ctx.strokeStyle = '#FFE680';
+  ctx.lineWidth = 7;
   ctx.stroke();
   ctx.restore();
   sparkle(ctx, x + Math.cos(to) * r, y + Math.sin(to) * r, 12 + Math.sin(time * 20) * 3, '#FFFFFF');
@@ -82,6 +85,66 @@ function chargeRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: numb
     const a = i * 2.4 + time * 0.6;
     sparkle(ctx, x + Math.cos(a) * r * (1.25 - p), y + Math.sin(a) * r * (1.25 - p), 2 + 7 * p * c, i % 2 ? '#FFD23F' : '#FFF8DC');
   }
+}
+
+/** How the chest is thrown about at time `a`: lift (art units, up is negative), squash, tilt. */
+function chestHeave(a: number): { lift: number; sx: number; sy: number; tilt: number } {
+  if (a < DROP) {
+    const k = a / DROP;
+    // (the canvas has only so much room above the chest: it fades in as it starts to fall)
+    return { lift: -(1 - k * k) * 62, sx: 1 - 0.1 * k, sy: 1 + 0.14 * k, tilt: 0 };
+  }
+  const settle = (t: number, force: number): number => (t < 0 || t > 0.3 ? 0 : force * Math.exp(-11 * t) * Math.cos(24 * t));
+  let lift = 0;
+  let tilt = 0;
+  let squash = settle(a - DROP, 0.24);
+  KNOCKS.forEach((at, i) => {
+    const p = (a - at) / HEAVE;
+    if (p > 0 && p < 1) {
+      lift -= Math.sin(p * Math.PI) * (10 + i * 9);
+      tilt += Math.sin(p * Math.PI * 2) * (0.06 + i * 0.03) * (i % 2 ? -1 : 1);
+      squash -= Math.sin(p * Math.PI) * 0.07;
+    }
+    squash += settle(a - at - HEAVE, 0.11 + i * 0.045);
+  });
+  // a last breath in before it goes
+  squash += 0.15 * clamp01((a - (OPEN_AT - 0.18)) / 0.18);
+  return { lift, sx: 1 + squash, sy: 1 - squash, tilt };
+}
+
+/** Dust kicked out along the floor by a landing `t` seconds ago. */
+function dust(ctx: CanvasRenderingContext2D, x: number, floor: number, s: number, t: number, force: number): void {
+  if (t < 0 || t > 0.5) return;
+  const k = t / 0.5;
+  const puff = puffSprite('#E9D3A6');
+  ctx.save();
+  ctx.globalAlpha = (1 - k) * 0.85 * Math.min(1, force);
+  for (let i = 0; i < 8; i++) {
+    const side = i % 2 ? 1 : -1;
+    const reach = (50 + ((i * 29) % 46) * force) * easeOut(k) + 34;
+    const size = (22 + ((i * 17) % 16)) * (0.6 + k) * force * s;
+    ctx.drawImage(puff, x + side * reach * s - size / 2, floor - size * 0.6 - ((i >> 1) % 4) * 4 * k * s, size, size * 0.75);
+  }
+  ctx.restore();
+}
+
+/** A ring of light racing out across the floor. */
+function floorRing(ctx: CanvasRenderingContext2D, x: number, floor: number, s: number, t: number): void {
+  if (t < 0 || t > 0.55) return;
+  const k = t / 0.55;
+  const r = (50 + 190 * easeOut(k)) * s;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 1 - k;
+  ctx.beginPath();
+  ctx.ellipse(x, floor, r, r * 0.22, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = '#FFC23D';
+  ctx.lineWidth = 16 * (1 - k) + 2;
+  ctx.stroke();
+  ctx.strokeStyle = '#FFF6D0';
+  ctx.lineWidth = 5 * (1 - k) + 1;
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui: UiContext, wallet: WalletTargets): RewardModals {
@@ -251,34 +314,50 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     stops.push(ui.art.add(stage, (ctx, _time, w, h, a) => {
       age = a;
       const opened = openedAt >= 0;
+      const since = opened ? a - openedAt : -1;
       const calm = reducedMotion();
       const room = 0.9;
       const s = Math.min(w / 190, h / 160) * room;
       const x = w / 2;
       const y = h / 2 - 4 * s;
+      const floor = h / 2 + 68 * s;
       const c = opened ? 1 : clamp01(a / OPEN_AT);
       ctx.save();
       if (!opened) {
         chargeRing(ctx, x, h / 2 + 4 * s, Math.min(w * 0.46, h * 0.47), c, a);
-        leak(ctx, x, y, Math.max(w, h) * 0.62, 0.25 * c + 0.75 * c * c, a, 'rgba(255,190,50,0.7)');
-        if (!calm) {
-          // a heartbeat, and a rattle that grows into a fight to get out
-          const beat = 1 + 0.09 * c * Math.max(0, Math.sin(a * a * 10));
-          ctx.translate(x + Math.sin(a * 73) * c * c * 9, y + Math.cos(a * 59) * c * c * 6);
-          ctx.rotate(Math.sin(a * 31) * c * c * 0.09);
-          ctx.scale(beat, beat);
-          ctx.translate(-x, -y);
-        }
+        // (no further than the canvas reaches, or the shafts end on a hard edge)
+        leak(ctx, x, y, Math.min(w, h) * 0.5, 0.25 * c + 0.75 * c * c, a, '#FFBE32');
+      }
+      if (!calm) {
+        // it falls in, heaves and lands; once open it leaps and settles
+        const move = opened
+          ? { lift: -Math.sin(Math.min(1, since / 0.34) * Math.PI) * 30, sx: 1, sy: 1, tilt: 0 }
+          : chestHeave(a);
+        if (!opened) floorRing(ctx, x, floor, s, a - DROP);
+        if (!opened) ctx.globalAlpha = clamp01(a / (DROP * 0.6));
+        ctx.translate(x + (opened ? 0 : Math.sin(a * 73) * c * c * 5), floor + move.lift * s);
+        ctx.rotate(move.tilt);
+        ctx.scale(move.sx, move.sy);
+        ctx.translate(-x, -floor);
       }
       paintChest(ctx, w, h, {
         age: a,
-        since: opened ? a - openedAt : -1,
-        shake: opened ? null : 0.2 + 0.8 * c,
+        since,
+        shake: opened ? null : a < DROP ? 0 : 0.15 + 0.6 * c * c,
         ajar: !opened && a >= AJAR_AT,
         fountain: true,
         room,
       });
       ctx.restore();
+      if (!calm) {
+        if (opened) {
+          floorRing(ctx, x, floor, s, since);
+          dust(ctx, x, floor, s, since - 0.34, 1.3);
+        } else {
+          dust(ctx, x, floor, s, a - DROP, 1.2);
+          KNOCKS.forEach((at, i) => dust(ctx, x, floor, s, a - at - HEAVE, 0.6 + i * 0.2));
+        }
+      }
       if (!opened) {
         // the seam blazes
         ctx.save();
@@ -289,7 +368,6 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
         ctx.restore();
       }
     }));
-    sound.ui('chestShake');
     const open = (): void => {
       if (openedAt >= 0 || node !== n) return;
       holding = true;
@@ -317,6 +395,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       offer(actions, rewards, list, 'chest-claim', done);
     };
     stage.addEventListener('click', open);
+    later(DROP * 1000, () => sound.ui('chestShake'));
     later(AJAR_AT * 1000, () => {
       n.classList.add('is-ajar');
       sound.ui('chestShake');
@@ -337,7 +416,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     if (rewards.length > 3) n.classList.add('is-crowded');
     col.append(el('div', 'rw-ribbon', `<i></i><span>${title}</span>`), emblem, list, actions);
     n.appendChild(col);
-    backdrop(n, emblem, '#9B5CFF', 0.34)();
+    backdrop(n, emblem, '#2FBFA8', 0.34)();
     stops.push(ui.art.add(stage, (ctx, time, w, h, age) => {
       const cx = w / 2;
       const cy = h / 2;
@@ -413,8 +492,8 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       if (since < 0) {
         const hop = calm || !info.claimable ? 0 : Math.max(0, Math.sin(a * 3.4));
         const rattle = info.claimable && !calm ? clamp01(Math.sin(a * 1.7) * 3 - 1.6) : 0;
-        if (info.claimable) leak(ctx, cx, cy, size * 0.95, 0.45 + 0.3 * rattle, a, 'rgba(255,110,190,0.5)');
-        glow(ctx, cx, cy, size * 0.66, '#FF7AC0', info.claimable ? 0.8 : 0.35);
+        if (info.claimable) leak(ctx, cx, cy, size * 0.95, 0.45 + 0.3 * rattle, a, '#FFB040');
+        glow(ctx, cx, cy, size * 0.66, '#FFB84D', info.claimable ? 0.8 : 0.35);
         ctx.save();
         ctx.translate(cx + Math.sin(a * 47) * rattle * 6, cy + size * 0.4 - hop * size * 0.07);
         ctx.rotate(Math.sin(a * 39) * rattle * 0.08);
@@ -424,7 +503,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       } else {
         const k = clamp01(since / 0.35);
         rays(ctx, cx, cy, size * 0.95 * easeOut(since / 0.4), 14, a * 0.7, '#FFE28A', 0.95);
-        rays(ctx, cx, cy, size * 0.7 * easeOut(since / 0.5), 9, -a, '#FF8AD8', 0.6);
+        rays(ctx, cx, cy, size * 0.7 * easeOut(since / 0.5), 9, -a, '#6FF0D4', 0.6);
         glow(ctx, cx, cy, size * 0.7, '#FFD23F', 0.9);
         if (k < 1) {
           ctx.save();
@@ -498,7 +577,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     claim.disabled = !info.claimable;
     col.append(title, sub, stage, prize, week, claim);
     n.append(col, x);
-    const shockwave = backdrop(n, stage, '#E0489A', 0.34);
+    const shockwave = backdrop(n, stage, '#F08A2A', 0.34);
     sound.ui('open');
   };
 

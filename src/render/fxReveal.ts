@@ -7,8 +7,11 @@ import { RARITY_COLOR } from '../shared/theme';
 import type { Stage } from '../shared/layout';
 import type { CrystalDef, Layout, Rarity } from '../shared/types';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
+import { drawRarityBadge } from './rarity';
+import { displayFont } from '../shared/theme';
 import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
 import { drawStrain } from './fxBreak';
+import { CRYSTAL_TIPS } from './crystalMeta';
 import { backingSprite, glowSprite, shaftSprite, spotSprite } from './fxSprites';
 
 export interface Reveal {
@@ -25,7 +28,7 @@ export interface Reveal {
 export function splitHold(rarity: Rarity, golden: boolean, auto: boolean, fever: boolean): number {
   if (auto) return 0;
   // the rarer the find, the longer the shell strains; common ones give at once
-  const base = golden ? 0.26 : { COMMON: 0.06, RARE: 0.13, EPIC: 0.22, MYTHIC: 0.32 }[rarity];
+  const base = golden ? 0.3 : { COMMON: 0.06, RARE: 0.16, EPIC: 0.3, MYTHIC: 0.46 }[rarity];
   return fever ? Math.min(0.05, base) : base;
 }
 
@@ -221,10 +224,91 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
   ctx.scale(Math.max(0.5, Math.abs(Math.cos(spin * TAU))), 1);
   drawSpecimenSprite(ctx, r.crystal, 0, 0, size, rest, false);
   ctx.restore();
-  // a single glint as it arrives
-  const g = (u - 0.42) / 0.4;
-  if (g > 0 && g < 1) sparkle(ctx, x + size * 0.17, cy - size * 0.24, R * 0.3 * Math.sin(g * Math.PI), '#FFFFFF');
+  // glints as it arrives, one after another on its points
+  const tips = CRYSTAL_TIPS[r.crystal.id];
+  const glints = 1 + rankOf(r);
+  for (let i = 0; i < glints; i++) {
+    const g = (u - 0.4 - i * 0.11) / 0.36;
+    if (g <= 0 || g >= 1) continue;
+    const spot = tips?.[i % tips.length] ?? [0.34, -0.48];
+    sparkle(ctx, x + spot[0] * size / 2, cy + spot[1] * size / 2, R * 0.3 * Math.sin(g * Math.PI), '#FFFFFF');
+  }
   if (r.twin && u > 0.2) drawTwin(ctx, stage, r.twin, u - 0.2, time, calm);
+  ctx.restore();
+}
+
+const plates = new Map<string, HTMLCanvasElement>();
+
+/** The find's rank and name on one line, painted once: the rarity's shape, colour and word together. */
+function plateSprite(c: CrystalDef, width: number, h: number, dpr: number): HTMLCanvasElement {
+  const key = `${c.id}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
+  let canvas = plates.get(key);
+  if (canvas) return canvas;
+  canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+  const pad = 3;
+  canvas.width = Math.ceil((width + pad * 2) * dpr);
+  canvas.height = Math.ceil((h + pad * 2) * dpr);
+  ctx.scale(dpr, dpr);
+  ctx.translate(pad, pad);
+  const colour = RARITY_COLOR[c.rarity];
+  ctx.beginPath();
+  ctx.roundRect(0, 0, width, h, h / 2);
+  ctx.fillStyle = '#220f08';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = colour;
+  ctx.stroke();
+  drawRarityBadge(ctx, c.rarity, h * 0.56, h / 2, h * 0.56);
+  let size = h * 0.5;
+  const small = (): string => displayFont(size * 0.74);
+  const room = width - h * 1.5;
+  const measure = (): [number, number] => {
+    ctx.font = small();
+    const rank = ctx.measureText(c.rarity).width;
+    ctx.font = displayFont(size);
+    return [rank, ctx.measureText(c.name).width];
+  };
+  let [rank, name] = measure();
+  const gap = h * 0.28;
+  if (rank + gap + name > room) {
+    size *= room / (rank + gap + name);
+    [rank, name] = measure();
+  }
+  const left = h + (width - h * 1.2 - rank - gap - name) / 2;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = colour;
+  ctx.font = small();
+  ctx.fillText(c.rarity, left, h * 0.54);
+  ctx.font = displayFont(size);
+  ctx.fillStyle = '#FFF4DC';
+  ctx.fillText(c.name, left + rank + gap, h * 0.53);
+  if (plates.size >= 8) plates.clear();
+  plates.set(key, canvas);
+  return canvas;
+}
+
+/**
+ * The find's name, once it has risen. It takes the place of the resting sweep meter (drawn after
+ * it, in stage coordinates), so nothing of the opened rock or the crystal is ever covered.
+ */
+export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: boolean): void {
+  if (r.miss) return;
+  const k = clamp((t - r.hold - 0.26) / 0.2, 0, 1);
+  if (k <= 0) return;
+  const dpr = ctx.getTransform().a;
+  const { x, y, w, h } = stage.bar;
+  // a touch larger than the meter, so its needle and end studs do not peep out round the edges
+  const width = Math.min(w + 26, stage.w - 10);
+  const tall = h + 16;
+  const img = plateSprite(r.crystal, width, tall, dpr);
+  const pop = calm ? 1 : easeOutBack(k, 2);
+  ctx.save();
+  ctx.globalAlpha = clamp(k * 2, 0, 1);
+  ctx.translate(x + w / 2, y + h / 2 - 3);
+  ctx.scale(pop, pop);
+  ctx.drawImage(img, -img.width / dpr / 2, -img.height / dpr / 2, img.width / dpr, img.height / dpr);
   ctx.restore();
 }
 

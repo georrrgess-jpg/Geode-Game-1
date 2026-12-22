@@ -26,6 +26,8 @@ export interface Stage {
   buddies: Array<{ x: number; y: number; size: number }>;
   /** Anchor for rising grade and coin text. */
   floatText: Point;
+  /** The reserved band for passing words and ribbons: never over the rock, hammer or meter. */
+  news: { x: number; y: number; w: number; h: number };
   /** Hidden-secret hotspots (circles). */
   lamp: { x: number; y: number; r: number };
   window: { x: number; y: number; r: number };
@@ -41,8 +43,11 @@ export const GOAL_HEIGHT = 30; // toasts, centred, max width min(260, w - 100)
 export const SIDE_WIDTH = 68; // chest button and streak badge each stay within this from an edge
 /** How far above its centre the tallest geode reaches, in radii. */
 const CROWN = 1.27;
-/** Room below the geode for the sweep meter. */
-const METER_ROOM = 54;
+/** How far below its centre the rock, its stand and a strip of table reach, in radii. */
+const ROOTED = 1.1;
+/** The news band along the top of the stage: every passing word and ribbon lives here. */
+export const NEWS_TOP = 2;
+export const NEWS_HEIGHT = 46;
 
 /** A short landscape shell (styles.css uses the same limits). */
 export const isShortWide = (width: number, height: number): boolean => width >= 500 && height <= 540;
@@ -54,44 +59,46 @@ export function computeStage(l: Layout): Stage {
   const wide = isShortWide(l.width, l.height);
   // A sideways phone can leave less than 200px: lay out what is there, or the meter hides under the dock.
   const h = Math.max(wide ? 140 : 200, l.height - l.safeTop - l.safeBottom);
-  // Only the banner row is overhead, so the rock gets the rest of the stage. On very short stages
-  // its crystal tips may tuck a little under the banner to keep the rock a decent size.
-  const tight = h < 240;
-  // Short and wide has room to spare sideways: the banner sits beside the chest, nothing is overhead.
-  const clearTop = wide ? 8 : BANNER_TOP + BANNER_HEIGHT + (tight ? -8 : 2);
-  const room = tight ? METER_ROOM - 4 : METER_ROOM;
-  // Tall shells (crystal tips reach CROWN x r) must fit between the overlays and the sweep meter.
-  const fit = (h - room - clearTop) / (CROWN + 1.08);
-  // A short stage gives the rock a bigger share of it; `fit` still keeps it clear.
-  const r = Math.max(wide ? 38 : 44, Math.min(w * 0.27, h * (wide || tight ? 0.28 : 0.235), 150, fit));
+  // Only the news band is overhead. Short and wide has room to spare sideways, so nothing is.
+  const clearTop = wide ? 6 : NEWS_TOP + NEWS_HEIGHT - (h < 240 ? 12 : 2);
+  const barH = h < 240 ? 20 : 24;
+  // the meter sits at the foot of the stage, so the table and the rock get everything above it
+  const barTop = h - barH - (wide ? 12 : h < 240 ? 12 : 17);
+  const room = barTop - 4 - clearTop;
+  // The rock is the star: as big as the width, or the height between the band and the meter, allows.
+  const r = Math.max(wide ? 38 : 44, Math.min(w * 0.315, 170, room / (CROWN + ROOTED)));
   const gx = w / 2;
-  const gy = y + Math.min(Math.max(h * 0.53, clearTop + r * CROWN), h - room - r);
-  const barW = Math.min(w * 0.78, 340);
-  const barH = 24;
-  const barY = Math.min(y + h - 48, gy + r + Math.max(18, h * 0.085));
-  const bar = { x: gx - barW / 2, y: barY, w: barW, h: barH };
-  const main = { x: Math.max(32, gx - r - r * 0.38), y: gy + r * 0.82, size: r * 0.7 };
+  const slack = Math.max(0, room - (CROWN + ROOTED) * r);
+  const gy = y + clearTop + CROWN * r + slack * 0.62;
+  const barW = Math.min(w * 0.8, 350);
+  const bar = { x: gx - barW / 2, y: y + barTop, w: barW, h: barH };
+  const size = r * 0.56;
+  const main = { x: Math.max(size * 0.5, gx - r * 1.32), y: gy + r * 0.86, size };
   return {
     x, y, w, h,
     geode: { x: gx, y: gy, r },
     benchY: gy + r * 0.82,
     bar,
-    dial: { x: gx, y: gy, r: r * 1.3 },
+    dial: { x: gx, y: gy, r: r * 1.16 },
     hammer: {
-      pivot: { x: Math.min(w - 22, gx + r * 1.55), y: gy - r * 0.45 },
-      impact: { x: gx + r * 0.08, y: gy - r * 0.86 },
-      length: r * 1.5,
+      pivot: { x: Math.min(w - 22, gx + r * 1.5), y: gy - r * 0.4 },
+      impact: { x: gx + r * 0.08, y: gy - r * 0.84 },
+      length: r * 1.34,
     },
     chisel: main,
     buddies: [
       main,
-      { x: Math.min(w - 30, gx + r + r * 0.36), y: gy + r * 0.92, size: r * 0.56 },
-      { x: Math.max(26, gx - r * 0.98), y: gy + r * 1.08, size: r * 0.46 },
+      { x: Math.min(w - r * 0.24, gx + r * 1.3), y: gy + r * 0.95, size: r * 0.46 },
+      { x: Math.max(24, gx - r * 0.86), y: gy + r * 1.04, size: r * 0.38 },
     ],
     floatText: { x: gx, y: gy - r * 1.18 },
-    lamp: { x: w - 44, y: y + h * 0.28, r: 30 },
-    window: { x: w * 0.27, y: y + h * 0.3, r: 34 },
+    news: wide
+      ? { x: 6, y: y + h * 0.56, w: Math.min(w * 0.3, gx - r - 16), h: 58 }
+      : { x: SIDE_WIDTH, y: y + NEWS_TOP, w: w - SIDE_WIDTH * 2, h: NEWS_HEIGHT },
+    // the hidden spots flank the crown of the rock, clear of it and of the side buttons
+    lamp: wide ? { x: w - 108, y: y + h * 0.28, r: 28 } : { x: w - 88, y: y + Math.min(h * 0.26, 84), r: 26 },
+    window: wide ? { x: w * 0.27, y: y + h * 0.3, r: 34 } : { x: Math.max(78, w * 0.21), y: y + Math.min(h * 0.27, 92), r: 24 },
     // Where the meter reaches the corner, the cat peeks over its top instead of hiding behind it.
-    cat: bar.x + bar.w > w - 70 ? { x: w - 32, y: bar.y - 30, r: 30 } : { x: w - 34, y: y + h - 22, r: 30 },
+    cat: bar.x + bar.w > w - 70 ? { x: w - 30, y: bar.y - 30, r: 28 } : { x: w - 34, y: y + h - 22, r: 30 },
   };
 }

@@ -277,6 +277,49 @@ export function shaftSprite(color: string): HTMLCanvasElement {
   return c;
 }
 
+const splinters = new Map<string, HTMLCanvasElement>();
+export const SPLINTER_W = 28;
+export const SPLINTER_H = 56;
+
+/** A sliver of cut crystal: four facets, a bright ridge and a soft glow of its own colour. */
+export function splinterSprite(color: string): HTMLCanvasElement {
+  let c = splinters.get(color);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = SPLINTER_W;
+    c.height = SPLINTER_H;
+    const ctx = c.getContext('2d')!;
+    const glow = ctx.createRadialGradient(14, 28, 0, 14, 28, 28);
+    glow.addColorStop(0, withAlpha(color, 0.55));
+    glow.addColorStop(1, withAlpha(color, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, SPLINTER_W, SPLINTER_H);
+    const tip = [14, 4];
+    const foot = [13, 52];
+    const left = [6, 30];
+    const right = [22, 24];
+    const mid = [14.5, 27];
+    const face = (a: number[], b: number[], d: number[], fill: string): void => {
+      ctx.beginPath();
+      poly(ctx, [a[0]!, a[1]!, b[0]!, b[1]!, d[0]!, d[1]!]);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    face(tip, left, mid, '#FFFFFF');
+    face(tip, right, mid, shade(color, 0.45));
+    face(foot, left, mid, color);
+    face(foot, right, mid, shade(color, -0.35));
+    ctx.beginPath();
+    poly(ctx, [tip[0]!, tip[1]!, right[0]!, right[1]!, foot[0]!, foot[1]!, left[0]!, left[1]!]);
+    ctx.strokeStyle = shade(color, -0.55);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    if (splinters.size >= 24) splinters.clear();
+    splinters.set(color, c);
+  }
+  return c;
+}
+
 const edges = new Map<string, [HTMLCanvasElement, HTMLCanvasElement]>();
 
 /** One-pixel gradients (opaque at 0), for tinting the screen edges cheaply: [left-to-right, top-to-bottom]. */

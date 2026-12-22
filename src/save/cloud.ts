@@ -5,6 +5,8 @@
  * The one rule: the account copy is never written before it has been read, so a slow or failed read
  * can not replace real progress with an empty workshop.
  */
+import { mergeVault, sanitizeVault } from '../vault/model';
+import type { VaultSave } from '../vault/types';
 import { SAVE_KEY } from './storage';
 
 interface Snapshot {
@@ -59,6 +61,31 @@ function newest(a: string | null, b: string | null): string | null {
   return pb.lastSeen > pa.lastSeen ? b : a;
 }
 
+/** The vault of a stored save, or null where there is none to speak of. */
+function vaultOf(json: string | null): VaultSave | null {
+  if (json === null) return null;
+  try {
+    const raw = (JSON.parse(json) as { vault?: unknown }).vault;
+    return raw === undefined ? null : sanitizeVault(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** `json` with the other copy's vault merged in: skins from both, and no key twice. */
+export function withVault(json: string | null, other: VaultSave | null): string | null {
+  if (json === null || !other) return json;
+  try {
+    const save = JSON.parse(json) as { vault?: unknown };
+    const mine = sanitizeVault(save.vault);
+    const merged = JSON.stringify(mergeVault(mine, other));
+    if (save.vault !== undefined && merged === JSON.stringify(mine)) return json;
+    return JSON.stringify({ ...save, vault: JSON.parse(merged) as VaultSave });
+  } catch {
+    return json;
+  }
+}
+
 function localCopy(): Backend | null {
   try {
     return window.localStorage ?? null;
@@ -102,6 +129,9 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
   let timer = 0;
   let lastWrite = 0;
   let started = false;
+  /** The account copy's vault, folded into every write of this visit so its skins cannot be lost. */
+  let theirVault: VaultSave | null = null;
+  let wiped = false;
 
   const push = async (): Promise<void> => {
     window.clearTimeout(timer);
@@ -131,11 +161,14 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
     .then((account) => {
       if (!account) return;
       if (!started) {
-        current = newest(current, account.json);
+        const picked = newest(current, account.json);
+        current = withVault(picked, vaultOf(picked === current ? account.json : current));
       } else {
         // The game is already running. If the account is further along, leave it for the next visit.
         const theirs = progress(account.json);
         if (theirs && theirs.totalCracks > (progress(current)?.totalCracks ?? 0)) return;
+        if (!wiped) theirVault = vaultOf(account.json);
+        current = withVault(current, theirVault);
       }
       doc = account.doc;
       written = account.json;
@@ -150,15 +183,18 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
   return {
     getItem: () => current,
     setItem(_key: string, value: string): void {
-      current = value;
+      current = withVault(value, theirVault) ?? value;
       try {
-        local?.setItem(SAVE_KEY, value);
+        local?.setItem(SAVE_KEY, current);
       } catch {
         // full or blocked: the account and memory still hold it
       }
       schedule();
     },
     removeItem(): void {
+      // Starting over is meant: nothing from before may be folded back in.
+      wiped = true;
+      theirVault = null;
       current = null;
       try {
         local?.removeItem(SAVE_KEY);

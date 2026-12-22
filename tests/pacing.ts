@@ -6,10 +6,10 @@
  */
 import { HAMMERS } from '../src/data/catalog';
 import * as B from '../src/game/balance';
-import { RELICS, speedFor } from '../src/dig/data';
 import { createEngine } from '../src/game/engine';
 import { createStorage } from '../src/save/storage';
 import type { GameEvent, SkillsInfo, SkillView } from '../src/shared/types';
+import { botStep } from './digBot';
 
 export interface SimOptions {
   hours: number;
@@ -78,6 +78,9 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
   });
   const engine = createEngine({ storage, rng, now: () => clock });
   engine.setTutorial(B.TUTORIAL_DONE);
+  // the dig bot's guesses have their own dice, so they never shift the game's
+  let guess = seed + 7;
+  const digRng = (): number => (guess = (guess * 16807) % 2147483647) / 2147483647;
 
   let t = 0;
   let lastWorth = 0;
@@ -161,39 +164,10 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     for (const g of engine.dig.view().gear) if (g.cost !== null) engine.dig.buyGear(g.id);
     if (!engine.dig.start()) return;
     report.dig.runs++;
-    let off: number | null = null;
-    let pause = 0.6;
-    for (;;) {
-      const v = engine.dig.view();
-      const run = v.save.run!;
-      if (v.phase === 'over') break;
-      if (v.phase === 'relic') {
-        const rarity = (id: string): number => ['COMMON', 'RARE', 'EPIC'].indexOf(RELICS.find((r) => r.id === id)!.rarity);
-        engine.dig.pickRelic([...run.offer].sort((a, b) => rarity(b) - rarity(a))[0]!);
-        pass(2);
-        continue;
-      }
-      if (v.phase === 'choice') {
-        // Banks with one stability left, or after the floor 15 rock.
-        if (run.stability <= 1 || run.floor >= 15) engine.dig.bank();
-        else engine.dig.descend();
-        pass(1.2);
-        off = null;
-        pause = 0.4;
-        continue;
-      }
-      // The aim slips by time, so a faster needle lands further off.
-      off ??= gauss() * aim * 0.36 * (speedFor(run.floor) / speedFor(1));
-      const [lo, hi] = v.zones.perfect;
-      const gap = Math.abs(v.needle - Math.max(0.01, Math.min(0.99, (lo + hi) / 2 + off)));
-      const dt = pause > 0 ? 0.05 : Math.max(0.004, Math.min(0.05, gap * 0.5));
-      engine.dig.tick(dt);
-      pass(dt);
-      pause -= dt;
-      if (pause <= 0 && gap < 0.015 && engine.dig.strike()) {
-        off = null;
-        pause = 0.45;
-      }
+    pass(2);
+    // about a second a swing, longer over a relic draft or a flight of stairs
+    for (let step = botStep(engine.dig, { rng: digRng }); step; step = botStep(engine.dig, { rng: digRng })) {
+      pass(step === 'mine' ? 0.9 : 2);
     }
     engine.dig.close();
     pass(2);

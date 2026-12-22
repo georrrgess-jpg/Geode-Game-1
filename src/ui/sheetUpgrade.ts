@@ -1,8 +1,12 @@
-/** Upgrade details: what it does, what you get next, and the next big unlock. */
+/**
+ * Upgrade details for Power, Fortune and Buddy: the thing itself on the workbench, what it does now
+ * against next level, the short track to the next prize, what comes after, and one big button.
+ * Buying updates everything in place, so the animation is never cut off. Styles: upgrade.css.
+ */
 import { BUDDY_FORMS, UPGRADE_INFO } from '../data/rewards';
 import {
   buddyChipMax, buddyCount, buddyForm, buddyFullBonus, chiselInterval, GRADE_MULT, HAMMER_LOOK_LEVELS,
-  hammerLookForLevel, heavyMult, LUCK_MAX, MILESTONE_EVERY, MILESTONE_GEMS, niceCoins, nextMilestone, POWER_CAPS, POWER_STEP,
+  hammerLookForLevel, heavyMult, LUCK_MAX, MILESTONE_EVERY, MILESTONE_GEMS, niceCoins, POWER_CAPS, POWER_STEP,
   POWER_SURGE_EVERY, POWER_SURGE_MULT, RARITY_MULT,
   rarePercent, rarityOdds, upgradeCap,
 } from '../game/balance';
@@ -13,9 +17,9 @@ import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Rarity, UpgradeKind } from '../shared/types';
 import './upgrade.css';
 import { glow, pedestalBase, rays, sparkle, spotlight } from './art';
-import { centreIn, el, floatLabel, holdRepeat, pop, setClass } from './dom';
+import { burst, centreIn, el, floatLabel, holdRepeat, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
-import { checkIcon, coinIcon, gemIcon, lockIcon, trophyIcon } from './icons';
+import { checkIcon, coinIcon, gemIcon, lockIcon, toIcon, trophyIcon } from './icons';
 import { bar as kitBar, divider } from './kit';
 import { atLimit, bonusText, coinsPerCrack, levelOfMax, oddsBar, percentText, secondsText, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
 
@@ -37,97 +41,112 @@ const EXPLAIN: Record<UpgradeKind, string> = {
     'Only your hit opens it, and nothing is earned while you are away.',
 };
 
-/** The buddy rule in one picture: chips on a rock add up to bonus pay. */
-function chipDemo(level: number): HTMLElement {
-  const at = Math.max(1, level);
-  const max = buddyChipMax(at);
-  return el(
-    'div', 'chip-demo',
-    `<span class="chip-row">${'<i class="up-chip on"></i>'.repeat(max)}</span>` +
-      `<b>${max} chips = ${bonusText(buddyFullBonus(at))} pay</b>`,
-  );
+// ---------- the workbench ----------
+
+/** The next new look (a hammer or a buddy form) after `level`, if there is one. */
+function nextForm(kind: UpgradeKind, level: number): { level: number; name: string } | undefined {
+  if (kind === 'hammer') return HAMMER_LOOK_LEVELS.find((l) => l.level > level);
+  if (kind === 'chisel') return BUDDY_FORMS.find((f) => f.level > level);
+  return undefined;
 }
 
-function hero(ctx: SheetContext, kind: UpgradeKind): HTMLElement {
+function formName(kind: UpgradeKind, level: number): string {
+  if (kind === 'hammer') return [...HAMMER_LOOK_LEVELS].reverse().find((l) => level >= l.level)?.name ?? HAMMER_LOOK_LEVELS[0]!.name;
+  return BUDDY_FORMS[buddyForm(level)]!.name;
+}
+
+/** The upgrade in the flesh. The pictures read the level as they draw, so buying changes them at once. */
+function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(): void } {
   const { engine } = ctx;
-  const s = engine.state();
-  const level = upgradeLevel(engine, kind);
-  const box = el('div', `up-hero up-${kind}`);
   const look = UPGRADE_LOOK[kind];
-  box.style.setProperty('--hue', look.hue);
+  const node = el('div', `uw-stage is-${kind}`);
+  node.style.setProperty('--hue', look.hue);
+  node.style.setProperty('--deep', look.deep);
+  const plate = el('div', 'uw-plate', '<small>Level</small><b></b>');
+  const seal = el('i', 'uw-seal', 'MAX');
 
   if (kind === 'luck') {
-    const odds = rarityOdds(level, s.equippedHammer);
-    const after = rarityOdds(level + 1, s.equippedHammer);
-    const row = el('div', 'rarity-row');
+    const row = el('div', 'uw-geodes');
     for (const r of RARITIES) {
-      const cell = el('div', 'rarity-cell');
+      const cell = el('div', 'uw-geode');
       cell.style.setProperty('--rar', RARITY_COLOR[r]);
       cell.append(
-        ctx.canvas('rarity-art', (c, time, w, h) => {
-          const opts = { rarity: r, locked: false };
-          drawGeodePreview(c, s.selectedTier, w / 2, h / 2 + 2, Math.min(w, h) * 0.42, 1, time, opts);
+        ctx.canvas('uw-geode-art', (c, time, w, h) => {
+          const tier = engine.state().selectedTier;
+          drawGeodePreview(c, tier, w / 2, h / 2 + 2, Math.min(w, h) * 0.42, 1, time, { rarity: r, locked: false });
         }),
         el('b', '', RARITY_LABEL[r]),
-        el('span', 'rarity-pay', `${coinIcon()}×${RARITY_MULT[r]}`),
-        el('small', '', atLimit(engine, kind) ? percentText(odds[r]) : `${percentText(odds[r]).slice(0, -1)}→${percentText(after[r])}`),
+        el('span', 'uw-pay', `${coinIcon()}×${RARITY_MULT[r]}`),
       );
       row.appendChild(cell);
     }
-    // the whole spread at a glance: this level, then the next
-    const line = (at: number, label: string): string =>
-      `<div class="odds-line"><span><b>${label}</b><small>${percentText(1 - rarityOdds(at, s.equippedHammer).COMMON)} rare or better</small></span>${oddsBar(at, s.equippedHammer)}</div>`;
-    box.appendChild(el('div', 'odds-full', line(level, `Now · Lv ${level}`) + (atLimit(engine, kind) ? '' : line(level + 1, `Next · Lv ${level + 1}`))));
-    box.appendChild(row);
-    return box;
+    node.append(row, plate, seal);
+  } else {
+    const paint = kind === 'hammer'
+      ? (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
+        const size = Math.min(w * 0.52, h * 0.88);
+        spotlight(c, w, w / 2, h * 0.88, size * 0.85, look.hue, time);
+        pedestalBase(c, w / 2, h * 0.88, size * 0.42);
+        drawHammerPreview(c, hammerLookForLevel(upgradeLevel(engine, kind)), w / 2, h * 0.88 - size * 0.52 + Math.sin(time * 2) * 3, size, time);
+      }
+      : (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
+        const size = Math.min(w * 0.46, h * 0.76);
+        rays(c, w / 2, h / 2, size, 12, time * 0.25, look.hue, 0.45);
+        glow(c, w / 2, h / 2, size * 0.8, look.hue, 0.6);
+        pedestalBase(c, w / 2, h * 0.86, size * 0.55);
+        drawBuddyPreview(c, BUDDY_FORMS[buddyForm(upgradeLevel(engine, kind))]!.form, w / 2, h * 0.86 - size / 2, size, time);
+        for (let i = 0; i < 5; i++) {
+          const a = time * 0.8 + i * 1.26;
+          sparkle(c, w / 2 + Math.cos(a) * size * 0.8, h / 2 + Math.sin(a) * size * 0.34, 3 + 3 * Math.abs(Math.sin(time * 3 + i)), '#FFF8DC');
+        }
+      };
+    const art = ctx.canvas('uw-art', paint);
+    // the next look waits in the corner
+    const goal = el('div', 'uw-goal', '<small></small>');
+    goal.prepend(ctx.canvas('uw-goal-art', (c, time, w, h) => {
+      const next = nextForm(kind, upgradeLevel(engine, kind));
+      if (!next) return;
+      if (kind === 'hammer') {
+        drawHammerPreview(c, HAMMER_LOOK_LEVELS.find((l) => l.level === next.level)!.visual, w / 2, h / 2, Math.min(w, h) * 0.95, time);
+      } else drawBuddyPreview(c, BUDDY_FORMS.find((f) => f.level === next.level)!.form, w / 2, h / 2, Math.min(w, h) * 0.92, time);
+    }));
+    const caption = el('div', 'uw-caption', '<b></b><small></small>');
+    node.append(art, plate, goal, seal, caption);
   }
 
-  let title: string;
-  let sub: string;
-  let paint: (c: CanvasRenderingContext2D, time: number, w: number, h: number) => void;
-  if (kind === 'hammer') {
-    const next = HAMMER_LOOK_LEVELS.find((l) => l.level > level);
-    const shown = next?.visual ?? hammerLookForLevel(level);
-    title = next ? next.name : HAMMER_LOOK_LEVELS[HAMMER_LOOK_LEVELS.length - 1]!.name;
-    sub = next ? `New hammer at Power ${next.level}` : 'The finest hammer there is';
-    paint = (c, time, w, h) => {
-      const size = Math.min(w * 0.5, h * 0.9);
-      spotlight(c, w, w / 2, h * 0.86, size * 0.8, look.hue, time);
-      pedestalBase(c, w / 2, h * 0.86, size * 0.42);
-      drawHammerPreview(c, shown, w / 2, h * 0.86 - size * 0.52 + Math.sin(time * 2) * 3, size, time);
-    };
-  } else {
-    const form = BUDDY_FORMS[buddyForm(level)]!;
-    title = form.name;
-    sub = level === 0 ? 'Joins at Buddy 1' : BUDDY_FORMS.some((f) => f.level > level) ? 'On your bench now' : 'Fully grown';
-    paint = (c, time, w, h) => {
-      const size = Math.min(w * 0.45, h * 0.74);
-      rays(c, w / 2, h / 2, size, 12, time * 0.25, look.hue, 0.45);
-      glow(c, w / 2, h / 2, size * 0.8, look.hue, 0.6);
-      pedestalBase(c, w / 2, h * 0.84, size * 0.55);
-      drawBuddyPreview(c, form.form, w / 2, h * 0.84 - size / 2, size, time);
-      for (let i = 0; i < 5; i++) {
-        const a = time * 0.8 + i * 1.26;
-        sparkle(c, w / 2 + Math.cos(a) * size * 0.8, h / 2 + Math.sin(a) * size * 0.34, 3 + 3 * Math.abs(Math.sin(time * 3 + i)), '#FFF8DC');
-      }
-    };
-  }
-  box.append(ctx.canvas('up-art', paint), el('div', 'up-caption', `<b>${title}</b><small>${sub}</small>`));
-  if (kind === 'chisel') {
-    const next = level === 0 ? undefined : BUDDY_FORMS.find((f) => f.level > level);
-    if (next) {
-      const card = el('div', 'up-next', `<span><em>Next form</em><b>${next.name}</b><small>at Buddy ${next.level}</small></span>`);
-      card.prepend(ctx.canvas('up-next-art', (c, time, w, h) => drawBuddyPreview(c, next.form, w / 2, h / 2, Math.min(w, h) * 0.92, time)));
-      box.appendChild(card);
-    }
-    box.appendChild(chipDemo(level));
-  }
-  return box;
+  return {
+    node,
+    sync() {
+      const level = upgradeLevel(engine, kind);
+      setText(plate.querySelector('b')!, String(level));
+      if (kind === 'luck') return;
+      const next = nextForm(kind, level);
+      const goal = node.querySelector<HTMLElement>('.uw-goal')!;
+      goal.hidden = !next;
+      if (next) goal.querySelector('small')!.textContent = `New at ${next.level}`;
+      node.querySelector('.uw-caption b')!.textContent = formName(kind, level);
+      node.querySelector('.uw-caption small')!.textContent =
+        kind === 'chisel' && level === 0 ? `Joins at Buddy 1`
+          : next ? `Next: ${next.name}` : kind === 'hammer' ? 'The finest hammer there is' : 'Fully grown';
+    },
+  };
 }
 
-function statRows(ctx: SheetContext, kind: UpgradeKind): Array<[string, string, string | null]> {
+// ---------- now against next ----------
+
+interface Stat {
+  label: string;
+  now: string;
+  /** Null when this level changes nothing. */
+  next: string | null;
+  hue?: string;
+}
+
+function stats(ctx: SheetContext, kind: UpgradeKind): Stat[] {
   const { engine } = ctx;
   const level = upgradeLevel(engine, kind);
+  const max = atLimit(engine, kind);
+  const row = (label: string, now: string, next: string, hue?: string): Stat => ({ label, now, next: max || now === next ? null : next, hue });
   if (kind === 'hammer') {
     const good = coinsPerCrack(engine, level);
     const next = coinsPerCrack(engine, level + 1);
@@ -136,77 +155,138 @@ function statRows(ctx: SheetContext, kind: UpgradeKind): Array<[string, string, 
     const perfect = GRADE_MULT.PERFECT * heavyMult(heavy, 'PERFECT');
     const jackpot = GRADE_MULT.JACKPOT * heavyMult(heavy, 'JACKPOT');
     return [
-      ['Good hit pays', formatNum(good), formatNum(next)],
-      ['Perfect hit pays', formatNum(niceCoins(good * perfect)), formatNum(niceCoins(next * perfect))],
-      ['Jackpot pays', formatNum(niceCoins(good * jackpot)), formatNum(niceCoins(next * jackpot))],
+      row('Good hit pays', formatNum(good), formatNum(next)),
+      row('Perfect hit', formatNum(niceCoins(good * perfect)), formatNum(niceCoins(next * perfect))),
+      row('Jackpot', formatNum(niceCoins(good * jackpot)), formatNum(niceCoins(next * jackpot))),
     ];
   }
   if (kind === 'luck') {
-    const t = upgradeText(engine, kind);
-    return [['Chance of rare or better', t.now, t.next]];
+    const hammer = engine.state().equippedHammer;
+    const now = rarityOdds(level, hammer);
+    const next = rarityOdds(level + 1, hammer);
+    return [
+      row('Rare or better', percentText(1 - now.COMMON), percentText(1 - next.COMMON)),
+      ...(['RARE', 'EPIC', 'MYTHIC'] as Rarity[]).map((r) =>
+        row(`${RARITY_LABEL[r]} geodes`, percentText(now[r]), percentText(next[r]), RARITY_COLOR[r])),
+    ];
   }
-  const max = atLimit(engine, kind);
-  const step = (now: string, next: string): [string, string | null] => [now, max || now === next ? null : next];
   const off = level === 0;
   const trainer = engine.state().skills.trainer ?? 0;
   return [
-    ['Full chip bonus', ...step(off ? 'Off' : bonusText(buddyFullBonus(level)), bonusText(buddyFullBonus(level + 1)))],
-    ['Chips on a rock', ...step(String(buddyChipMax(level)), String(buddyChipMax(level + 1)))],
-    ['A chip every', ...step(off ? 'Off' : secondsText(chiselInterval(level, trainer)), secondsText(chiselInterval(level + 1, trainer)))],
-    ['Buddies on the bench', ...step(String(buddyCount(level)), String(buddyCount(level + 1)))],
+    row('Full chip bonus', off ? 'Off' : bonusText(buddyFullBonus(level)), bonusText(buddyFullBonus(level + 1))),
+    row('Chips on a rock', String(buddyChipMax(level)), String(buddyChipMax(level + 1))),
+    row('A chip every', off ? 'Off' : secondsText(chiselInterval(level, trainer)), secondsText(chiselInterval(level + 1, trainer))),
+    row('Buddies', String(buddyCount(level)), String(buddyCount(level + 1))),
   ];
 }
 
-/** The next few big moments for this upgrade. */
-function milestones(ctx: SheetContext, kind: UpgradeKind): HTMLElement {
-  const level = upgradeLevel(ctx.engine, kind);
-  const marks: Array<{ level: number; text: string }> = [];
+function board(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(): void } {
+  const { engine } = ctx;
+  const node = el('div', 'uw-board');
+  return {
+    node,
+    sync() {
+      const level = upgradeLevel(engine, kind);
+      const max = atLimit(engine, kind);
+      const arrow = `<i class="uw-arrow">${toIcon()}</i>`;
+      node.innerHTML =
+        `<div class="uw-board-head"><span>Now · Lv ${level}</span><span>${max ? 'Maxed out' : `Next · Lv ${level + 1}`}</span></div>` +
+        stats(ctx, kind)
+          .map((s, i) =>
+            `<div class="uw-stat${i === 0 ? ' is-lead' : ''}${s.next === null ? ' is-same' : ''}"${s.hue ? ` style="--rar:${s.hue}"` : ''}>` +
+              `<small>${s.hue ? '<u></u>' : ''}${s.label}</small><span>${s.now}</span>${arrow}<b>${max ? 'MAX' : s.next ?? s.now}</b></div>`)
+          .join('') +
+        // the whole spread at a glance: this level, then the next
+        (kind === 'luck'
+          ? `<div class="uw-odds">${oddsBar(level, engine.state().equippedHammer)}${max ? '' : oddsBar(level + 1, engine.state().equippedHammer)}</div>`
+          : '');
+    },
+  };
+}
+
+// ---------- the road to the next prize ----------
+
+interface Mark {
+  level: number;
+  text: string;
+}
+
+/** Every level that brings something, from the last one reached onwards. */
+function marks(level: number, kind: UpgradeKind): Mark[] {
+  const out: Mark[] = [];
   if (kind === 'chisel') {
     for (let l = 1; l <= BUDDY_CAP; l++) {
       const form = BUDDY_FORMS.find((f) => f.level === l);
       const count = l > 1 && buddyCount(l) > buddyCount(l - 1);
       const chips = l > 1 && buddyChipMax(l) > buddyChipMax(l - 1);
-      const bits = [form ? form.name : '', count ? `${buddyCount(l)} buddies` : '', chips ? `${buddyChipMax(l)} chips` : ''].filter(Boolean);
-      if (bits.length) marks.push({ level: l, text: bits.join(', ') });
+      const bits = [form ? form.name : '', count ? `${buddyCount(l)} buddies` : '', chips ? `${buddyChipMax(l)} chips` : '']
+        .filter(Boolean);
+      if (l % MILESTONE_EVERY === 0) bits.push(`${MILESTONE_GEMS} gems`);
+      if (bits.length) out.push({ level: l, text: bits.join(', ') });
     }
-  } else {
-    const cap = upgradeCap(kind);
-    const lastMark = Math.floor(cap / MILESTONE_EVERY) * MILESTONE_EVERY;
-    const start = Math.max(MILESTONE_EVERY, Math.min(nextMilestone(level) - MILESTONE_EVERY, lastMark - MILESTONE_EVERY * 2));
-    for (let l = start; marks.length < 5 && l <= cap; l += MILESTONE_EVERY) {
-      const look = kind === 'hammer' ? HAMMER_LOOK_LEVELS.find((x) => x.level === l) : undefined;
-      const surge = kind === 'hammer' && l % POWER_SURGE_EVERY === 0;
-      const prize = `${MILESTONE_GEMS} gems`;
-      marks.push({ level: l, text: surge ? `${look ? `${look.name}, pay` : 'Pay'} ×${POWER_SURGE_MULT} and ${prize}` : `${MILESTONE_GEMS} bonus gems` });
-    }
-    // Fortune's cap falls between milestones: it is its own last mark
-    if (marks[marks.length - 1]?.level === lastMark && lastMark < cap) marks.push({ level: cap, text: 'Fully lucky' });
+    return out;
   }
-  const box = el('div', 'milestones');
-  box.appendChild(divider('Big unlocks'));
-  const list = el('ol');
-  const next = marks.find((m) => m.level > level);
-  // keep it short: the last one reached and what is ahead
-  const from = Math.max(0, marks.findIndex((m) => m.level > level) - 1);
-  for (const m of marks.slice(next ? from : marks.length - 3, (next ? from : marks.length - 3) + 4)) {
-    const done = level >= m.level;
-    list.appendChild(
-      el(
-        'li', `mile${done ? ' is-done' : ''}${m === next ? ' is-next' : ''}`,
-        `<span class="mile-lv">${m.level}</span><span class="mile-text">${m.text}</span><span class="mile-state">${done ? checkIcon() : gemIcon()}</span>`,
-      ),
-    );
+  const cap = upgradeCap(kind);
+  const lastMark = Math.floor(cap / MILESTONE_EVERY) * MILESTONE_EVERY;
+  const reached = Math.floor(level / MILESTONE_EVERY) * MILESTONE_EVERY;
+  const start = Math.max(MILESTONE_EVERY, Math.min(reached, lastMark - MILESTONE_EVERY * 2));
+  for (let l = start; out.length < 6 && l <= cap; l += MILESTONE_EVERY) {
+    const form = kind === 'hammer' ? HAMMER_LOOK_LEVELS.find((x) => x.level === l) : undefined;
+    const surge = kind === 'hammer' && l % POWER_SURGE_EVERY === 0;
+    const bits = [form?.name ?? '', surge ? `Pay ×${POWER_SURGE_MULT}` : '', `${MILESTONE_GEMS} gems`].filter(Boolean);
+    out.push({ level: l, text: bits.join(', ') });
   }
-  box.appendChild(list);
-  return box;
+  // Fortune's cap falls between milestones: it is its own last mark
+  if (out[out.length - 1]?.level === lastMark && lastMark < cap) out.push({ level: cap, text: 'Fully lucky' });
+  return out;
+}
+
+function track(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(bought: boolean): void } {
+  const { engine } = ctx;
+  const node = el('div', 'uw-road');
+  const short = el('div', 'uw-track');
+  const later = el('div', 'uw-later');
+  node.append(short, later);
+  return {
+    node,
+    sync(bought) {
+      const level = upgradeLevel(engine, kind);
+      const all = marks(level, kind);
+      const at = all.findIndex((m) => m.level > level);
+      const next = at < 0 ? undefined : all[at];
+      if (!next) {
+        short.innerHTML = `<div class="uw-track-head">${trophyIcon()}<span><small>Every prize collected</small><b>Nothing left to unlock</b></span></div>`;
+        later.replaceChildren();
+        return;
+      }
+      const from = at > 0 ? all[at - 1]!.level : 0;
+      let cells = '';
+      for (let l = from + 1; l <= next.level; l++) {
+        const done = l <= level;
+        cells += `<i class="${done ? 'is-done' : ''}${l === level && bought ? ' just-filled' : ''}${l === level + 1 ? ' is-next' : ''}` +
+          `${l === next.level ? ' is-prize' : ''}">${l === next.level ? gemIcon() : ''}<span>${l}</span></i>`;
+      }
+      const left = next.level - level;
+      short.innerHTML =
+        `<div class="uw-track-head">${gemIcon()}<span><small>${left} ${left === 1 ? 'level' : 'levels'} to Lv ${next.level}</small><b>${next.text}</b></span></div>` +
+        `<div class="uw-cells">${cells}</div>`;
+      const rest = all.slice(at + 1, at + 4);
+      later.replaceChildren();
+      if (!rest.length) return;
+      later.appendChild(divider('After that'));
+      const list = el('ol');
+      for (const m of rest) list.appendChild(el('li', '', `<b>${m.level}</b><span>${m.text}</span>`));
+      later.appendChild(list);
+    },
+  };
 }
 
 /** "Where is the ceiling?": the road to the current maximum, and what lifts it. */
 function capCard(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(): void } {
   const { engine } = ctx;
-  const node = el('div', 'up-cap', `<div class="up-cap-top"><small>Level</small><b></b><span></span></div>`);
+  const node = el('div', 'uw-cap', `<div class="uw-cap-top"><small>Level</small><b></b><span></span></div>`);
   const meter = kitBar(0, { tone: 'gold', large: true });
-  const note = el('p', 'up-cap-note');
+  const note = el('p', 'uw-cap-note');
   node.append(meter.node, note);
   return {
     node,
@@ -237,7 +317,7 @@ function capCard(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; syn
 /** Power only: every rank's maximum on one board, with where you stand. */
 function capLadder(ctx: SheetContext): HTMLElement {
   const { artisanLevel: at, powerCredit } = ctx.engine.state();
-  const box = el('div', 'up-ladder');
+  const box = el('div', 'uw-ladder');
   box.appendChild(divider('Maximum by artisan level'));
   const grid = el('ol');
   const here = [...POWER_CAPS].reverse().find((c) => at >= c.level);
@@ -255,10 +335,39 @@ function capLadder(ctx: SheetContext): HTMLElement {
   return box;
 }
 
+/** Restarts a CSS animation class. */
+function replay(node: Element, cls: string): void {
+  node.classList.remove(cls);
+  void (node as HTMLElement).offsetWidth;
+  node.classList.add(cls);
+}
+
 export const upgradeSheet: SheetFactory = (ctx) => {
   const { engine } = ctx;
   const kind: UpgradeKind = ctx.opts.upgrade ?? 'hammer';
   const look = UPGRADE_LOOK[kind];
+  let cheerTimer = 0;
+  let sync: (bought?: boolean) => void = () => {};
+
+  /** The level-up moment on the bench; a bigger one when the level brings a prize. */
+  const celebrate = (level: number, prize: Mark | undefined): void => {
+    const bench = ctx.root.querySelector<HTMLElement>('.sheet .uw-stage');
+    if (!bench) return;
+    replay(bench, 'is-bought');
+    const board_ = ctx.root.querySelector('.sheet .uw-board');
+    if (board_) replay(board_, 'is-flash');
+    const at = centreIn(ctx.root, bench);
+    floatLabel(ctx.fx, at.x, at.y + bench.offsetHeight * 0.18, upgradeText(engine, kind).bought, 'gain');
+    if (!reducedMotion()) burst(ctx.fx, at.x, at.y, look.burst, prize ? 36 : 14, prize ? 140 : 80);
+    if (!prize) return;
+    ctx.sound.ui('celebrate');
+    window.clearTimeout(cheerTimer);
+    bench.querySelector('.uw-cheer')?.remove();
+    const cheer = el('div', 'uw-cheer', `<i class="uw-rays"></i><em>Level ${level}!</em><b>${prize.text}</b>`);
+    cheer.setAttribute('aria-live', 'polite');
+    bench.appendChild(cheer);
+    cheerTimer = window.setTimeout(() => cheer.remove(), 1700);
+  };
 
   const purchase = (): boolean => {
     const level = upgradeLevel(engine, kind);
@@ -269,63 +378,44 @@ export const upgradeSheet: SheetFactory = (ctx) => {
       if (node) ctx.denied(node);
       return false;
     }
+    const prize = marks(level, kind).find((m) => m.level === level + 1);
     const ok = kind === 'hammer' ? engine.buyHammer() : kind === 'luck' ? engine.buyLuck() : engine.buyChisel();
     if (!ok) return false;
-    const sheet = node?.closest('.sheet');
-    const stats = sheet?.querySelector('.up-table');
-    if (stats) pop(stats, 1.05, 280);
-    const cap = sheet?.querySelector('.up-cap');
-    if (cap) pop(cap, 1.04, 300);
     if (node) ctx.sparkle(node, look.burst);
-    const picture = sheet?.querySelector('.up-hero');
-    if (picture) {
-      pop(picture, 1.05, 320);
-      ctx.sparkle(picture, look.burst);
-      const at = centreIn(ctx.root, picture);
-      floatLabel(ctx.fx, at.x, at.y, upgradeText(engine, kind).bought, 'gain');
-    }
     // Update in place so a held button survives.
-    sync();
-    if (atLimit(engine, kind)) {
-      ctx.sound.ui('celebrate');
-      if (cap) ctx.sparkle(cap, ['#FFF4DC', '#FFD23F', '#FF9D0B']);
-      return false;
-    }
+    sync(true);
+    celebrate(level + 1, prize);
+    if (atLimit(engine, kind)) return false;
+    // a held button stops at every prize, so it can be seen
     return (level + 1) % MILESTONE_EVERY !== 0;
   };
-
-  let sync: () => void = () => {};
 
   return {
     title: UPGRADE_INFO[kind].name,
     icon: look.icon(),
     wallet: () => `${coinIcon()}<span>${formatNum(engine.state().coins)}</span>`,
     signature() {
-      // Levels and coins are refreshed in place; only a new form redraws the whole sheet.
-      const level = upgradeLevel(engine, kind);
+      // Levels and coins are refreshed in place.
       const s = engine.state();
-      return [kind, Math.floor(level / MILESTONE_EVERY), level > 0, s.equippedHammer, s.selectedTier, s.artisanLevel].join('|');
+      return [kind, s.equippedHammer, s.selectedTier, s.artisanLevel].join('|');
     },
     render(root) {
       root.classList.add('is-split', 'up-body');
+      window.clearTimeout(cheerTimer);
       const scroller = el('div', 'scroller');
       scroller.dataset.scroll = '';
-      const heroBox = hero(ctx, kind);
-      heroBox.style.setProperty('--hue', look.hue);
-      const plate = el('div', 'up-plate', '<small>Lv</small><b></b>');
-      const seal = el('i', 'up-seal', 'MAX');
-      heroBox.append(plate, seal);
+      const bench = stage(ctx, kind);
+      const table = board(ctx, kind);
+      const road = track(ctx, kind);
       const cap = capCard(ctx, kind);
-      const intro = el('p', 'up-explain', EXPLAIN[kind]);
-      const table = el('div', 'up-table');
-      const miles = el('div');
-      scroller.append(heroBox, cap.node, table, miles);
+      const intro = el('p', 'uw-explain', EXPLAIN[kind]);
+      scroller.append(bench.node, table.node, road.node, cap.node);
       if (kind === 'hammer') scroller.append(capLadder(ctx));
       scroller.append(intro);
 
-      const bar = el('div', 'up-buy');
-      const info = el('div', 'up-buy-info');
-      const buy = el('button', 'btn btn-big up-buy-btn', '', 'detail-buy');
+      const bar = el('div', 'uw-buy');
+      const info = el('div', 'uw-buy-info');
+      const buy = el('button', 'btn btn-big uw-buy-btn', '', 'detail-buy');
       buy.type = 'button';
       buy.classList.add('pressable');
       buy.addEventListener('pointerdown', (ev) => {
@@ -338,7 +428,7 @@ export const upgradeSheet: SheetFactory = (ctx) => {
       root.append(scroller, bar);
 
       let shown = '';
-      sync = () => {
+      sync = (bought = false) => {
         const level = upgradeLevel(engine, kind);
         const max = atLimit(engine, kind);
         const cost = engine.costs()[kind];
@@ -346,24 +436,20 @@ export const upgradeSheet: SheetFactory = (ctx) => {
         const key = `${level}|${can}|${cost}|${max}`;
         if (key === shown) return;
         shown = key;
-        plate.querySelector('b')!.textContent = String(level);
         setClass(root, 'is-maxed', max);
+        bench.sync();
+        table.sync();
+        road.sync(bought);
         cap.sync();
-        const rows = statRows(ctx, kind);
-        table.innerHTML =
-          `<div class="up-th"><span></span><span>Now</span><span>${max ? 'Next' : `Lv ${level + 1}`}</span></div>` +
-          rows
-            .map(([label, now, next]) => `<div><span>${label}</span><span>${now}</span><b${next && !max ? '' : ' class="is-same"'}>${max ? 'MAX' : next ?? now}</b></div>`)
-            .join('');
-        miles.replaceChildren(milestones(ctx, kind));
         const t = upgradeText(engine, kind);
         const limit = engine.upgradeLimit(kind);
         const lifts = limit.rankCap && limit.nextCapLevel !== null;
         info.innerHTML = `<b>${level === 0 ? 'Not yet hired' : `Level ${levelOfMax(engine, kind)}`}</b>` +
           `<small>${max ? (lifts ? `Artisan level ${limit.nextCapLevel} lifts it` : 'All done') : t.gain}</small>`;
-        buy.className = `btn btn-big up-buy-btn pressable ${max ? 'btn-gold is-maxed' : can ? 'btn-green can-buy' : 'btn-slate'}`;
+        buy.className = `btn btn-big uw-buy-btn pressable ${max ? 'btn-gold is-maxed' : can ? 'btn-green can-buy' : 'btn-slate'}`;
         buy.innerHTML = max ? 'MAX' : `<small>${level === 0 ? 'Hire' : 'Upgrade'}</small><span>${coinIcon()}${formatNum(cost)}</span>`;
         buy.disabled = max;
+        if (bought) pop(info, 1.08, 260);
       };
       // Play is paused while the sheet is open, so coins and levels only change through this button.
       sync();

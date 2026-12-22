@@ -102,7 +102,7 @@ export function oval(ctx: Ctx, x: number, y: number, rx: number, ry: number, rot
 }
 
 /** Plum rather than black, so outlines sit softly behind the rendered rock and hammer. */
-const OUTLINE = 'rgba(48,10,58,0.66)';
+const OUTLINE = 'rgba(52,24,8,0.66)';
 
 export function ink(ctx: Ctx, width = 2.5, color: string = OUTLINE): void {
   ctx.lineWidth = width;
@@ -148,14 +148,14 @@ export function shadow(ctx: Ctx, x: number, y: number, rx: number, ry: number, a
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(1, ry / rx);
-  glow(ctx, 0, 0, rx * 1.15, '20,10,22', a * 1.3);
+  glow(ctx, 0, 0, rx * 1.15, '26,12,4', a * 1.3);
   ctx.restore();
 }
 
 /** Domed metal nail / rivet / knob head. */
 export function stud(ctx: Ctx, x: number, y: number, r: number, base: string, lightC: string, outline = 1.5): void {
   circle(ctx, x + r * 0.25, y + r * 0.45, r);
-  ctx.fillStyle = 'rgba(20,10,20,0.35)';
+  ctx.fillStyle = 'rgba(26,12,4,0.35)';
   ctx.fill();
   const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
   g.addColorStop(0, '#ffffff');
@@ -204,9 +204,9 @@ export function ao(ctx: Ctx, x: number, y: number, w: number, h: number, from: '
   const [x0, y0, x1, y1] = from === 'top' ? [x, y, x, y + h] : from === 'bottom' ? [x, y + h, x, y]
     : from === 'left' ? [x, y, x + w, y] : [x + w, y, x, y];
   const g = ctx.createLinearGradient(x0!, y0!, x1!, y1!);
-  g.addColorStop(0, `rgba(16,8,20,${a})`);
-  g.addColorStop(0.4, `rgba(16,8,20,${a * 0.45})`);
-  g.addColorStop(1, 'rgba(16,8,20,0)');
+  g.addColorStop(0, `rgba(22,10,4,${a})`);
+  g.addColorStop(0.4, `rgba(22,10,4,${a * 0.45})`);
+  g.addColorStop(1, 'rgba(22,10,4,0)');
   ctx.fillStyle = g;
   ctx.fillRect(x, y, w, h);
 }

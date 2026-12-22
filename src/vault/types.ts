@@ -42,6 +42,19 @@ export interface VaultSave {
   crackMeter: number;
   /** Local date (YYYY-MM-DD) on which the wanted crystal was last found. */
   wantedClaimed: string;
+  // Running totals. They only ever grow, so two copies of a save merge without paying anything twice:
+  // keys = keysEarned - keysSpent, dust = dustEarned - dustSpent.
+  keysEarned: number;
+  keysSpent: number;
+  dustEarned: number;
+  dustSpent: number;
+  /** Fixes the outcome of open number n, so a reload can never roll it again. 0 until first needed. */
+  seed: number;
+  /** The welcome keys have been handed over. */
+  gifted: boolean;
+  /** The wanted crystal pinned for `wantedDay`. */
+  wantedDay: string;
+  wantedId: string;
 }
 
 export interface OpenResult {
@@ -64,6 +77,16 @@ export interface VaultView {
   /** Today's wanted crystal: finding it pays keys once a day. */
   wanted: { crystalId: string; done: boolean; keys: number } | null;
 }
+
+/** Where a key came from. Keys are earned by playing and by nothing else. */
+export type KeySource =
+  | 'welcome' | 'cracks' | 'rank' | 'chest' | 'daily' | 'boss' | 'crystal' | 'shelf' | 'wanted';
+
+/** Keys paid by each source; `cracks` once per CRACKS_PER_KEY. */
+export const KEY_REWARD: Record<KeySource, number> = {
+  welcome: 3, cracks: 1, rank: 1, chest: 1, daily: 2, boss: 2, crystal: 1, shelf: 3, wanted: 3,
+};
+export const CRACKS_PER_KEY = 25;
 
 export interface VaultController {
   view(): VaultView;

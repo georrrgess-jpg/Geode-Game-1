@@ -143,6 +143,11 @@ export class Vfx {
     this.show = { spec, start: performance.now() + (spec.delay ?? 0) * 1000 };
   }
 
+  /** A word or a ribbon is in the news band right now. */
+  get newsUp(): boolean {
+    return !this.hushed && (this.showcasing || this.headline.text !== null || this.banner.text !== null);
+  }
+
   get showcasing(): boolean {
     return this.show !== null && this.showAge() < this.show.spec.life;
   }
@@ -367,7 +372,7 @@ export class Vfx {
       if (t.age >= 0.95) t.on = false;
     }
     if (!this.hushed) this.headline.update(real);
-    // ribbons take turns with the grade words for the one spot at the top
+    // ribbons take turns with the grade words for the one band at the top
     if (!this.showcasing && !this.hushed) this.banner.update(real, !this.holdBanner && !this.headline.busy);
     if (this.show && this.showAge() >= this.show.spec.life) this.show = null;
     for (const r of this.rays) {
@@ -695,7 +700,7 @@ export class Vfx {
   }
 
   /** The small tags, then the headline, or the showcase that takes its place. */
-  drawText(ctx: Ctx, x: number, y: number, maxWidth: number, width: number, dpr: number): void {
+  drawText(ctx: Ctx, x: number, y: number, maxWidth: number, maxHeight: number, width: number, dpr: number): void {
     const age = this.showAge();
     const showing = this.show !== null && age >= 0 && age < this.show.spec.life;
     if (showing) drawShowcase(ctx, this.show!.spec, age);
@@ -703,18 +708,21 @@ export class Vfx {
       if (!t.on) continue;
       const k = t.age / 0.95;
       ctx.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
-      ctx.font = displayFont(17);
+      ctx.font = displayFont(15);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
-      const ty = t.y - easeOutCubic(k) * 14;
+      const ty = t.y - easeOutCubic(k) * 10;
+      // a tag beside something at the edge of the screen stays whole
+      const half = ctx.measureText(t.text).width / 2 + 3;
+      const tx = Math.min(Math.max(t.x, half), Math.max(half, width - half));
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
-      ctx.strokeText(t.text, t.x, ty);
+      ctx.lineWidth = 3.5;
+      ctx.strokeText(t.text, tx, ty);
       ctx.fillStyle = t.color;
-      ctx.fillText(t.text, t.x, ty);
+      ctx.fillText(t.text, tx, ty);
     }
     ctx.globalAlpha = 1;
-    if (!showing && !this.hushed) this.headline.draw(ctx, x, y, maxWidth, width, dpr);
+    if (!showing && !this.hushed) this.headline.draw(ctx, x, y, maxWidth, maxHeight, width, dpr);
   }
 }

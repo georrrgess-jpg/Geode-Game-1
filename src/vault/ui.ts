@@ -1,0 +1,330 @@
+/**
+ * The Treasure Vault showroom: the worn skin large and alive, the keys, the guarantees and odds in
+ * plain sight, the whole collection, and how keys are earned. Also the unlock moment.
+ */
+import { getCrystal, getTier } from '../data/catalog';
+import { spriteUrl } from '../render/sprites';
+import { animate, button, el, pop, shake, type UiContext } from '../ui/dom';
+import { skinById, SKINS } from './catalog';
+import { art, cardNode, dustImg, img, keyImg, paintSkin, rarityClass, skinPic } from './uiArt';
+import { playOpening, type Opening } from './uiOpening';
+import {
+  CRACKS_PER_KEY, CRAFT_COST, KEY_REWARD, PITY, SKIN_RARITIES, SKIN_RARITY,
+  type OpenResult, type SkinRarity, type VaultView,
+} from './types';
+import './vault.css';
+
+export interface VaultScreen {
+  readonly open: boolean;
+  /** An opening is on screen. */
+  readonly busy: boolean;
+  show(): void;
+  hide(): void;
+  escape(): void;
+  /** The vault's numbers changed under the screen. */
+  refresh(): void;
+}
+
+const pct = (r: SkinRarity): string => `${+(SKIN_RARITY[r].odds * 100).toFixed(1)}%`;
+
+const tierOf = (r: SkinRarity): number => SKIN_RARITIES.indexOf(r);
+
+const EARN: Array<[number, string]> = [
+  [KEY_REWARD.cracks, `every ${CRACKS_PER_KEY} geodes you crack`],
+  [KEY_REWARD.rank, 'every artisan level'],
+  [KEY_REWARD.chest, 'every geode chest'],
+  [KEY_REWARD.daily, 'every daily reward'],
+  [KEY_REWARD.boss, 'every Deep Dig boss'],
+  [KEY_REWARD.crystal, 'a new Epic or Mythic crystal'],
+  [KEY_REWARD.shelf, 'a full shelf'],
+  [KEY_REWARD.wanted, "today's wanted crystal"],
+];
+
+export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScreen {
+  const { engine, sound } = ui;
+  let screen: HTMLElement | null = null;
+  let opening: Opening | null = null;
+  let selected = '';
+  let dispose: (() => void) | null = null;
+  let paint: () => void = () => undefined;
+
+  /** What to put on the pedestal when the vault is opened. */
+  function favourite(v: VaultView): string {
+    if (v.worn) return v.worn;
+    const mine = SKINS.filter((s) => v.owned[s.id]);
+    if (!mine.length) return 'starheart';
+    return mine.reduce((a, b) => (tierOf(b.rarity) > tierOf(a.rarity) ? b : a)).id;
+  }
+
+  function build(): HTMLElement {
+    const node = el('div', 'vault-screen', '', 'vault-screen');
+    node.setAttribute('role', 'dialog');
+    node.setAttribute('aria-modal', 'true');
+    node.setAttribute('aria-label', 'Treasure Vault');
+    node.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    node.style.setProperty('--room', `url(${art('room')})`);
+    // caught on the way down: a focused button keeps its own key presses from reaching the window
+    node.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape') return;
+      ev.stopPropagation();
+      api.escape();
+    }, true);
+
+    const close = button('vs-close', '<span aria-hidden="true">&times;</span>', 'vault-close', () => {
+      sound.ui('close');
+      api.hide();
+    });
+    close.setAttribute('aria-label', 'Close the vault');
+    const head = el('header', 'vs-head');
+    const keys = el('span', 'vs-pill is-keys', `${keyImg()}<b data-testid="vault-keys">0</b>`);
+    const dust = el('span', 'vs-pill is-dust', `${dustImg()}<b data-testid="vault-dust">0</b>`);
+    head.append(close, el('h1', '', 'Treasure Vault'), keys, dust);
+
+    // the pedestal
+    const show = el('section', 'vs-show');
+    const stand = el('div', 'vs-stand');
+    const canvas = el('canvas', 'vs-portrait');
+    canvas.setAttribute('aria-hidden', 'true');
+    // a skin not yet found stands there as a still shadow, rimmed in its rarity's light
+    const shadow = img(skinPic('starheart'), 'vs-shadow');
+    stand.append(el('i', 'vs-rays'), el('i', 'vs-halo'), img(art('plinth'), 'vs-plinth'), canvas, shadow, el('b', 'vs-unknown', '?'));
+    const plate = el('div', 'vs-plate', '<p class="vs-rarity"></p><h2 data-testid="vault-selected"></h2><p class="vs-blurb"></p>');
+    const action = el('div', 'vs-action');
+    show.append(stand, plate, action);
+
+    // opening
+    const opens = el('section', 'vs-opens');
+    const openOne = button('vs-open is-one', '', 'vault-open-1', () => void start(1, openOne));
+    const openTen = button('vs-open is-ten', '', 'vault-open-10', () => void start(10, openTen));
+    const note = el('p', 'vs-note', '', 'vault-note');
+    note.setAttribute('role', 'status');
+    opens.append(openOne, openTen, note);
+
+    const meter = el('section', 'vs-panel vs-meter', '<div><b></b><small></small></div><span class="vs-bar"><i></i></span>');
+    const wanted = el('section', 'vs-panel vs-wanted', '', 'vault-wanted');
+    const pity = el('section', 'vs-panel vs-pity', '<h3>Guaranteed</h3><ul></ul>', 'vault-pity');
+    const odds = el('section', 'vs-panel vs-odds', '<h3>Odds for every key</h3><ul></ul>', 'vault-odds');
+    for (const r of SKIN_RARITIES) {
+      odds.lastElementChild!.appendChild(el('li', rarityClass(r), `<i></i><span>${SKIN_RARITY[r].label}</span><b>${pct(r)}</b>`));
+    }
+    odds.appendChild(el('p', '', 'A duplicate turns into gilding dust. Dust crafts any skin you are missing.'));
+    const how = el('section', 'vs-panel vs-how', '<h3>How to earn keys</h3><ul></ul><p>Keys come from playing, and from nothing else.</p>');
+    for (const [n, text] of EARN) how.querySelector('ul')!.appendChild(el('li', '', `<b>${keyImg()}${n}</b><span>${text}</span>`));
+
+    const collection = el('section', 'vs-collection', '<h3><span>Collection</span><b></b></h3>');
+    const grid = el('div', 'vs-grid');
+    collection.appendChild(grid);
+    const cards = new Map<string, HTMLButtonElement>();
+    // finest first: that is what there is to dream about
+    for (const skin of [...SKINS].reverse()) {
+      const card = cardNode(button('vs-card', '', `vault-card-${skin.id}`, () => {
+        sound.ui('tap');
+        selected = skin.id;
+        paint();
+        scroll.scrollTo({ top: 0, behavior: 'smooth' });
+        animate(stand, [{ transform: 'scale(0.85)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+      }), skin);
+      card.append(el('em', 'vs-count'), el('em', 'vs-worn', 'WORN'));
+      cards.set(skin.id, card);
+      grid.appendChild(card);
+    }
+
+    const scroll = el('div', 'vs-scroll');
+    const side = el('div', 'vs-main');
+    const info = el('div', 'vs-info');
+    info.append(meter, wanted, pity, odds);
+    side.append(opens, info, collection, how);
+    scroll.append(show, side);
+    node.append(head, scroll);
+
+    dispose = ui.art.add(canvas, (ctx, time, w, h) => {
+      if (opening || show.classList.contains('is-locked')) return;
+      paintSkin(ctx, selected, w / 2, h / 2, Math.min(w, h), time);
+    }, 1.5);
+
+    let actionKey = '';
+    paint = () => {
+      const v = engine.vault.view();
+      keys.querySelector('b')!.textContent = String(v.keys);
+      dust.querySelector('b')!.textContent = v.dust.toLocaleString('en-US');
+
+      const skin = skinById(selected) ?? SKINS[0]!;
+      const owned = !!v.owned[skin.id];
+      const worn = v.worn === skin.id;
+      show.className = `vs-show ${rarityClass(skin.rarity)}${owned ? '' : ' is-locked'}`;
+      if (!owned && shadow.getAttribute('src') !== skinPic(skin.id)) shadow.src = skinPic(skin.id);
+      plate.querySelector('.vs-rarity')!.textContent = `${SKIN_RARITY[skin.rarity].label}${owned ? '' : ' · not yet found'}`;
+      plate.querySelector('h2')!.textContent = skin.name;
+      plate.querySelector('.vs-blurb')!.textContent = skin.blurb;
+
+      const cost = CRAFT_COST[skin.rarity];
+      const key = `${skin.id}|${owned}|${worn}|${v.dust >= cost}|${v.dust}`;
+      if (key !== actionKey) {
+        actionKey = key;
+        action.replaceChildren();
+        if (worn) {
+          action.appendChild(button('vs-btn is-remove', 'Take it off', 'vault-remove', () => {
+            if (engine.vault.wear(null)) sound.ui('close');
+            paint();
+          }));
+        } else if (owned) {
+          action.appendChild(button('vs-btn is-wear', 'Wear it', 'vault-wear', () => {
+            if (engine.vault.wear(skin.id)) sound.ui('claim');
+            paint();
+            pop(stand, 1.12, 360);
+          }));
+        } else {
+          const can = v.dust >= cost;
+          const craft = button(`vs-btn is-craft${can ? '' : ' is-off'}`, `${dustImg()}<span>${can ? 'Craft for' : 'Craft:'} ${cost.toLocaleString('en-US')}</span>`, 'vault-craft', () => {
+            if (engine.vault.craft(skin.id)) {
+              sound.ui('forge');
+              paint();
+              pop(stand, 1.25, 500);
+              return;
+            }
+            sound.ui('denied');
+            shake(craft);
+            say(`${(cost - engine.vault.view().dust).toLocaleString('en-US')} more dust needed. Duplicates make dust.`);
+          });
+          craft.setAttribute('aria-disabled', String(!can));
+          action.appendChild(craft);
+        }
+      }
+
+      openOne.innerHTML = `<b>Open 1</b><span>${keyImg()}1 key</span>`;
+      openTen.innerHTML = `<b>Open 10</b><span>${keyImg()}10 keys</span><em>Epic or better inside</em>`;
+      for (const [b, n] of [[openOne, 1], [openTen, 10]] as const) {
+        b.classList.toggle('is-off', v.keys < n);
+        b.setAttribute('aria-disabled', String(v.keys < n));
+      }
+      openOne.classList.toggle('is-ready', v.keys >= 1);
+
+      const left = v.crackMeter.need - v.crackMeter.have;
+      meter.querySelector('b')!.textContent = `Next key in ${left} ${left === 1 ? 'crack' : 'cracks'}`;
+      meter.querySelector('small')!.textContent = `${v.crackMeter.have}/${v.crackMeter.need}`;
+      (meter.querySelector('i') as HTMLElement).style.transform = `scaleX(${v.crackMeter.have / v.crackMeter.need})`;
+
+      wanted.hidden = !v.wanted;
+      if (v.wanted) {
+        const crystal = getCrystal(v.wanted.crystalId);
+        wanted.classList.toggle('is-done', v.wanted.done);
+        wanted.innerHTML = `<img alt="" src="${spriteUrl(`crystal/${crystal.id}`) ?? ''}"><div><h3>Wanted today</h3><b></b><small></small></div><span>${v.wanted.done ? 'Found' : `${keyImg()}+${v.wanted.keys}`}</span>`;
+        wanted.querySelector('b')!.textContent = crystal.name;
+        wanted.querySelector('small')!.textContent = v.wanted.done ? 'A new one is wanted tomorrow' : `Crack one from the ${getTier(crystal.tier).name}`;
+      }
+
+      pity.querySelector('ul')!.innerHTML = ([
+        ['EPIC', v.pity.epic, PITY.EPIC, 'Epic or better'],
+        ['LEGENDARY', v.pity.legendary, PITY.LEGENDARY, 'Legendary or better'],
+        ['CELESTIAL', v.pity.celestial, PITY.CELESTIAL, 'Celestial'],
+      ] as const)
+        .map(([r, n, of, label]) => `<li class="${rarityClass(r)}"><span>${label}</span><b>${n === 1 ? 'next key' : `within ${n} keys`}</b><span class="vs-bar"><i style="transform:scaleX(${(of - n) / of})"></i></span></li>`)
+        .join('');
+
+      collection.querySelector('h3 b')!.textContent = `${SKINS.filter((s) => v.owned[s.id]).length}/${SKINS.length}`;
+      for (const [id, card] of cards) {
+        const times = v.owned[id] ?? 0;
+        card.classList.toggle('is-locked', !times);
+        card.classList.toggle('is-selected', id === selected);
+        card.classList.toggle('is-worn', v.worn === id);
+        card.querySelector('.vs-count')!.textContent = times > 1 ? `×${times}` : '';
+        const s = skinById(id)!;
+        card.setAttribute('aria-label', `${s.name}, ${SKIN_RARITY[s.rarity].label}, ${times ? 'owned' : 'not yet found'}`);
+      }
+    };
+
+    let noteTimer = 0;
+    function say(text: string): void {
+      note.textContent = text;
+      window.clearTimeout(noteTimer);
+      noteTimer = window.setTimeout(() => (note.textContent = ''), 2600);
+      animate(note, [{ transform: 'scale(0.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220 });
+    }
+
+    async function start(count: 1 | 10, from: HTMLElement): Promise<void> {
+      if (opening) return;
+      const have = engine.vault.view().keys;
+      if (have < count) {
+        sound.ui('denied');
+        shake(from);
+        const more = count - have;
+        say(`${more} more ${more === 1 ? 'key' : 'keys'} needed. Crack geodes to earn them.`);
+        return;
+      }
+      await run(count);
+    }
+
+    return node;
+  }
+
+  /** Decide and save the result, then put on the show. */
+  async function run(count: 1 | 10): Promise<void> {
+    if (!screen || opening) return;
+    const first = engine.vault.view().opens === 0;
+    const results: OpenResult[] | null = engine.vault.open(count);
+    if (!results) return;
+    const own = playOpening(screen, ui, results, {
+      first,
+      keys: () => engine.vault.view().keys,
+      worn: () => engine.vault.view().worn,
+    });
+    opening = own;
+    const host = screen;
+    window.setTimeout(() => {
+      if (opening === own) host.classList.add('is-opening');
+    }, 220);
+    const after = await own.done;
+    if (opening !== own) return;
+    const best = results.reduce((a, b) => (tierOf(b.rarity) > tierOf(a.rarity) ? b : a));
+    selected = best.skinId;
+    opening = null;
+    host.classList.remove('is-opening');
+    own.close();
+    if (after.kind === 'wear' && engine.vault.wear(after.id)) sound.ui('claim');
+    paint();
+    if (after.kind === 'again') await run(after.count);
+  }
+
+  const api: VaultScreen = {
+    get open() {
+      return !!screen;
+    },
+    get busy() {
+      return !!opening;
+    },
+    show() {
+      if (screen) return;
+      selected = favourite(engine.vault.view());
+      screen = build();
+      layer.appendChild(screen);
+      ui.lock('vault', true);
+      paint();
+      sound.ui('open');
+      animate(screen, [{ opacity: 0, transform: 'translateY(30px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' });
+      screen.querySelector<HTMLElement>('.vs-close')?.focus({ preventScroll: true });
+    },
+    hide() {
+      const node = screen;
+      if (!node) return;
+      opening?.close();
+      opening = null;
+      dispose?.();
+      dispose = null;
+      screen = null;
+      ui.lock('vault', false);
+      node.classList.add('leaving');
+      node.inert = true;
+      const fade = animate(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+      if (fade) fade.onfinish = () => node.remove();
+      else node.remove();
+    },
+    escape() {
+      if (opening) opening.escape();
+      else api.hide();
+    },
+    refresh() {
+      if (screen && !opening) paint();
+    },
+  };
+  return api;
+}

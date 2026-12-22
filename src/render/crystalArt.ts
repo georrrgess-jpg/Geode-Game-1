@@ -4,13 +4,14 @@
  * still decoding.
  */
 import type { CrystalDef } from '../shared/types';
-import { INK, displayFont } from '../shared/theme';
+import { INK, RARITY_COLOR, displayFont } from '../shared/theme';
 import {
   TAU, type Ctx, type Pt, type RGB, SpriteCache, alpha, bucket, clamp, css, dprOf, fillPoly, glint,
-  glow, hsl, mixRgb, orb, rays, rgb, rng, strokeLine, tracePoly,
+  glow, hsl, mixRgb, orb, rays, reducedMotion, rgb, rng, strokeLine, tracePoly,
 } from './geodeUtil';
 import { getTier } from '../data/catalog';
 import { MATERIALS, shadeOf } from './geodeShell';
+import { CRYSTAL_TIPS } from './crystalMeta';
 import { preloadSprites, sharpSprite, sprite } from './sprites';
 
 void preloadSprites('crystal/');
@@ -645,14 +646,14 @@ const cacheKey = (c: CrystalDef, px: number, base: boolean, look: Look, art: HTM
 
 function lockedFill(ctx: Ctx, px: number): CanvasGradient {
   const grad = ctx.createLinearGradient(0, 0, px, px);
-  grad.addColorStop(0, '#4A3D72');
-  grad.addColorStop(0.45, '#2A2148');
-  grad.addColorStop(1, '#150F28');
+  grad.addColorStop(0, '#1F5A5E');
+  grad.addColorStop(0.45, '#0D2F35');
+  grad.addColorStop(1, '#06161B');
   return grad;
 }
 
-/** An undiscovered crystal from its render: a dark shape with a faint violet rim. */
-function paintSilhouette(ctx: Ctx, art: HTMLImageElement, px: number): void {
+/** An undiscovered crystal from its render: a dark shape with a rim in its rarity's colour. */
+function paintSilhouette(ctx: Ctx, art: HTMLImageElement, px: number, rim: string): void {
   scratch ??= document.createElement('canvas');
   scratch.width = px;
   scratch.height = px;
@@ -664,13 +665,19 @@ function paintSilhouette(ctx: Ctx, art: HTMLImageElement, px: number): void {
   cut.globalCompositeOperation = 'destination-in';
   for (let i = 0; i < 5; i++) cut.drawImage(art, 0, 0, px, px);
   cut.globalCompositeOperation = 'source-in';
-  cut.fillStyle = '#8E76D6';
+  cut.fillStyle = rim;
   cut.fillRect(0, 0, px, px);
-  const edge = Math.max(1, px * 0.012);
+  const edge = Math.max(1, px * 0.016);
   for (let i = 0; i < 8; i++) ctx.drawImage(scratch, Math.cos((i / 8) * TAU) * edge, Math.sin((i / 8) * TAU) * edge);
   cut.fillStyle = lockedFill(cut, px);
   cut.fillRect(0, 0, px, px);
   ctx.drawImage(scratch, 0, 0);
+  // a ghost of the facets inside the shadow: enough to make you want to see it lit
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.globalAlpha = 0.09;
+  ctx.drawImage(art, 0, 0, px, px);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 /** Cached sprite of a specimen, square, about `px` wide. Unit space [-1,1] maps to the full sprite. */
@@ -681,7 +688,7 @@ function specimen(c: CrystalDef, px: number, cssSize: number, base: boolean, loo
     if (art) {
       ctx.imageSmoothingQuality = 'high';
       if (look === 'locked') {
-        paintSilhouette(ctx, art, size);
+        paintSilhouette(ctx, art, size, RARITY_COLOR[c.rarity]);
         return;
       }
       ctx.drawImage(art, 0, 0, size, size);
@@ -747,36 +754,63 @@ function flourishBack(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number, 
   }
 }
 
-const GLINTS: Array<[number, number]> = [[-0.68, -0.52], [0.7, -0.3], [0.44, -0.74], [-0.72, 0.16], [0.66, 0.36]];
+const GLINTS: Array<[number, number]> = [[-0.55, -0.45], [0.55, -0.25], [0.2, -0.7], [-0.6, 0.1], [0.5, 0.3]];
 const GLINT_COUNT: Record<CrystalDef['rarity'], number> = { COMMON: 1, RARE: 2, EPIC: 3, MYTHIC: 5 };
+/** Seconds between sweeps of light across a stone: the rarer it is, the more often it shines. */
+const SHINE_EVERY: Record<CrystalDef['rarity'], number> = { COMMON: 5.2, RARE: 3.8, EPIC: 2.8, MYTHIC: 2.1 };
+const SHINE_FOR = 0.7;
 
+let shine: HTMLCanvasElement | null = null;
+
+/** A band of light sliding across the stone itself. Only drawn while it is actually crossing. */
+function sweep(ctx: Ctx, c: CrystalDef, img: HTMLCanvasElement, x: number, y: number, size: number, time: number): void {
+  const every = SHINE_EVERY[c.rarity];
+  const t = (time + c.tier * 0.53 + c.slot * 0.91) % every;
+  if (t > SHINE_FOR) return;
+  const px = Math.min(img.width, 384);
+  shine ??= document.createElement('canvas');
+  if (shine.width !== px || shine.height !== px) shine.width = shine.height = px;
+  const s = shine.getContext('2d');
+  if (!s) return;
+  const at = (t / SHINE_FOR) * 2.4 - 0.7;
+  const band = s.createLinearGradient((at - 0.22) * px, (at - 0.22) * px * 0.45, (at + 0.22) * px, (at + 0.22) * px * 0.45);
+  band.addColorStop(0, 'rgba(255,255,255,0)');
+  band.addColorStop(0.5, c.rarity === 'MYTHIC' ? 'rgba(255,240,170,0.95)' : 'rgba(255,255,255,0.85)');
+  band.addColorStop(1, 'rgba(255,255,255,0)');
+  s.globalCompositeOperation = 'source-over';
+  s.clearRect(0, 0, px, px);
+  s.drawImage(img, 0, 0, px, px);
+  s.globalCompositeOperation = 'source-in';
+  s.fillStyle = band;
+  s.fillRect(0, 0, px, px);
+  const was = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(shine, x - size / 2, y - size / 2, size, size);
+  ctx.globalCompositeOperation = was;
+}
+
+/** Twinkles that come and go on the stone's own points, and motes circling the great ones. */
 function flourishFront(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number, time: number): void {
+  const tips = CRYSTAL_TIPS[c.id];
+  const spots = tips && tips.length ? tips : GLINTS;
   const n = GLINT_COUNT[c.rarity];
   const tint = c.rarity === 'MYTHIC' ? '#FFF3B0' : '#FFFFFF';
   for (let i = 0; i < n; i++) {
-    const [gx, gy] = GLINTS[(i + c.slot + c.tier) % GLINTS.length]!;
-    const wave = Math.sin(time * 2.4 + i * 2.1 + c.tier + c.slot * 0.7);
-    const a = clamp(wave * 1.5 - 0.35);
-    glint(ctx, x + gx * h, y + gy * h, h * 0.13 * (0.5 + a * 0.6), tint, a);
+    const clock = time * 0.62 + i * 0.37 + c.tier * 0.13 + c.slot * 0.29;
+    const k = clock % 1;
+    if (k > 0.55) continue;
+    const spot = spots[(i + Math.floor(clock)) % spots.length]!;
+    const a = Math.sin((k / 0.55) * Math.PI);
+    glint(ctx, x + spot[0] * h, y + spot[1] * h, h * (0.1 + 0.13 * a), tint, a);
   }
   if (c.rarity === 'EPIC' || c.rarity === 'MYTHIC') {
-    const count = c.rarity === 'MYTHIC' ? 4 : 3;
+    const count = c.rarity === 'MYTHIC' ? 5 : 3;
     for (let i = 0; i < count; i++) {
       const a = time * 0.9 + (i * TAU) / count;
-      const ox = x + Math.cos(a) * h * 0.82;
-      const oy = y - h * 0.1 + Math.sin(a) * h * 0.26 + Math.sin(time * 2 + i) * h * 0.05;
+      const ox = x + Math.cos(a) * h * 0.86;
+      const oy = y - h * 0.08 + Math.sin(a) * h * 0.28 + Math.sin(time * 2 + i) * h * 0.05;
       const s = h * 0.075 * (1 + Math.sin(a) * 0.3);
-      const hue = c.rarity === 'MYTHIC' ? hsl(time * 70 + i * 90, 95, 70) : c.color2;
-      if (artFor(c)) {
-        // beside a rendered gem the orbiting motes are light, not outlined shapes
-        glint(ctx, ox, oy, s * 1.6, hue, 0.95);
-        continue;
-      }
-      fillPoly(ctx, [[ox, oy - s * 1.4], [ox + s * 0.8, oy], [ox, oy + s * 1.4], [ox - s * 0.8, oy]],
-        hue);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = Math.max(0.75, h * 0.018);
-      ctx.stroke();
+      glint(ctx, ox, oy, s * 1.6, c.rarity === 'MYTHIC' ? hsl(time * 70 + i * 72, 95, 70) : '#E7B4FF', 0.95);
     }
   }
 }
@@ -797,10 +831,16 @@ export function drawCrystal(
   ctx.lineCap = 'round';
   if (opts?.locked) {
     const pulse = 0.5 + 0.5 * Math.sin(time * 1.6 + crystal.slot);
-    orb(ctx, x, y, h, [150, 122, 225], 0.3 + pulse * 0.14);
+    const tone = rgb(RARITY_COLOR[crystal.rarity]);
+    orb(ctx, x, y, h * 1.02, tone, 0.28 + pulse * 0.2);
     const img = specimen(crystal, px, size, true, 'locked');
     ctx.drawImage(img, x - h, y - h, size, size);
-    orb(ctx, x, y - h * 0.06, h * 0.46, [190, 160, 255], 0.42);
+    // motes of its colour rising from the unknown stone
+    for (let i = 0; i < 4 && size > 56; i++) {
+      const p = (time * 0.28 + i * 0.27 + crystal.slot * 0.13) % 1;
+      glint(ctx, x + Math.sin(i * 2.4 + crystal.tier) * h * 0.62, y + h * 0.5 - p * h * 1.3,
+        h * 0.075, RARITY_COLOR[crystal.rarity], Math.sin(p * Math.PI));
+    }
     ctx.font = displayFont(size * 0.36);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -808,13 +848,14 @@ export function drawCrystal(
     ctx.lineWidth = Math.max(2, size * 0.05);
     ctx.strokeStyle = alpha(INK, 0.85);
     ctx.strokeText('?', x, qy);
-    ctx.fillStyle = `rgba(232,220,255,${(0.78 + pulse * 0.2).toFixed(3)})`;
+    ctx.fillStyle = `rgba(255,244,214,${(0.8 + pulse * 0.2).toFixed(3)})`;
     ctx.fillText('?', x, qy);
   } else {
     flourishBack(ctx, crystal, x, y, h, time, opts?.glow ?? false);
     const img = specimen(crystal, px, size, true, 'full');
     ctx.drawImage(img, x - h, y - h, size, size);
-    flourishFront(ctx, crystal, x, y, h, time);
+    if (size >= 56 && !reducedMotion()) sweep(ctx, crystal, img, x, y, size, time);
+    flourishFront(ctx, crystal, x, y, h, reducedMotion() ? 0.2 : time);
   }
   ctx.restore();
 }

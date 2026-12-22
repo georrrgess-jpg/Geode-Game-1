@@ -5,18 +5,22 @@
  *                                                                               > limiter -> mute -> out
  *   effects     -> perc/chime/ui buses (+ room) -> sfx volume -> compressor ---/
  *
- * The effects are layered in cues.ts from the small recorded stems in assets/sfx/, decoded once
- * from their inlined base64 (no network, no fetch).
+ * The effects are layered in cues.ts from the small recorded stems in assets/sfx/; breaks,
+ * strikes, the vault and the mine also have recorded takes that rotate without repeating. All of
+ * it is fetched from audio/ beside the page (files.ts), with synthesis standing in when it cannot.
  *
  * Long sessions come first: frequent sounds are quiet, varied and rationed; rare moments are
  * loud, full and push the music and the small sounds out of the way.
  */
 import { getCrystal } from '../data/catalog';
+import { TAKES } from '../assets/sfx/takes';
 import { RECUT_TIMEOUT } from '../game/balance';
 import type { GameEvent, Rarity, RockTrait, SoundSystem, UiSound } from '../shared/types';
-import { CUES, renderCue, setStem, type BusName, type CueDef, type CueName, type StemName } from './cues';
+import { CUES, renderCue, setStem, STEM_NAMES, type BusName, type CueDef, type CueName } from './cues';
+import { createBag, createTakeLibrary, decodeAudio, fetchAudio } from './files';
 import { INSTRUMENTS, INSTRUMENT_NAMES, renderInstrument, zoneFor, type InstrumentName } from './instruments';
 import { Arranger, type Note, type Scene } from './music';
+import { standIn } from './standins';
 import { RENDER_RATE } from './synth';
 
 export const MAX_VOICES = 16;
@@ -36,12 +40,12 @@ const UI_CUE: Record<UiSound, CueName> = {
   claim: 'claim', buy: 'buy', celebrate: 'celebrate', tick: 'uiTick',
   press: 'uiPress', chestShake: 'chestShake', chestOpen: 'chestOpen', reward: 'reward',
   step: 'step', introRise: 'introRise', introImpact: 'introImpact', logo: 'logo',
+  introDusk: 'introDusk', introFlash: 'introFlash', introSweep: 'introSweep',
   forge: 'buyHammer',
-  // temporary stand-ins until the audio pass gives these their own cues
-  vaultKey: 'uiTap', vaultDoor: 'chestOpen', reelTick: 'uiTick', reelStop: 'claim',
-  skinCommon: 'crystalCommon', skinRare: 'crystalRare', skinEpic: 'crystalEpic',
-  skinLegendary: 'crystalMythic', skinCelestial: 'crystalMythic',
-  mineHit: 'uiTap', mineBreak: 'step', mineFind: 'claim', mineStairs: 'reward', mineBoss: 'introImpact',
+  vaultKey: 'vaultKey', vaultDoor: 'vaultDoor', reelTick: 'reelTick', reelStop: 'reelStop',
+  skinCommon: 'skinCommon', skinRare: 'skinRare', skinEpic: 'skinEpic',
+  skinLegendary: 'skinLegendary', skinCelestial: 'skinCelestial',
+  mineHit: 'mineHit', mineBreak: 'mineBreak', mineFind: 'mineFind', mineStairs: 'mineStairs', mineBoss: 'mineBoss',
 };
 /** A coin or gem fountain sounds at most this many notes, however many icons fly. */
 const PICKUP_NOTES = { coin: 4, gem: 3 } as const;
@@ -51,6 +55,9 @@ const UNDER_FANFARE = 0.45;
 const UI_BUZZ: Partial<Record<UiSound, number | number[]>> = {
   press: 9, buy: 14, claim: 12, reward: 14, denied: [12, 50, 12],
   chestShake: [14, 45, 14, 45, 20], chestOpen: [20, 30, 25, 30, 55], introImpact: [45, 35, 70],
+  vaultKey: 14, vaultDoor: [20, 60, 25, 60, 45], reelStop: 22, skinRare: 18, skinEpic: [20, 40, 35],
+  skinLegendary: [30, 40, 30, 40, 70], skinCelestial: [40, 40, 40, 40, 70, 60, 130],
+  mineHit: 10, mineBreak: 16, mineFind: 14, mineStairs: [20, 50, 30], mineBoss: [50, 60, 80],
 };
 const CRYSTAL_CUE: Record<Rarity, CueName> = {
   COMMON: 'crystalCommon', RARE: 'crystalRare', EPIC: 'crystalEpic', MYTHIC: 'crystalMythic',
@@ -58,8 +65,9 @@ const CRYSTAL_CUE: Record<Rarity, CueName> = {
 const SPAWN_CUE: Record<Rarity, CueName | null> = {
   COMMON: null, RARE: 'spawnRare', EPIC: 'spawnEpic', MYTHIC: 'spawnMythic',
 };
-const SPLIT_CUE: Record<Rarity, CueName | null> = {
-  COMMON: null, RARE: 'splitRare', EPIC: 'splitEpic', MYTHIC: 'splitMythic',
+/** The crystal's bloom over the stone, by rarity. */
+const SPLIT_CUE: Record<Rarity, CueName> = {
+  COMMON: 'splitCommon', RARE: 'splitRare', EPIC: 'splitEpic', MYTHIC: 'splitMythic',
 };
 const LADDER: CueName[] = ['ladder0', 'ladder1', 'ladder2', 'ladder3', 'ladder4', 'ladder5'];
 const TRAIT_SPAWN: Record<RockTrait, CueName> = {
@@ -78,6 +86,8 @@ const COOLDOWN: Partial<Record<CueName, number>> = {
   armorBreak: 0.3, crystalStar: 0.3, skillLearn: 0.12, denied: 0.45, uiTap: 0.06, uiPress: 0.07, uiTick: 0.07, thud: 0.1, buddyChip: 0.3, claim: 0.15,
   buy: 0.1, celebrate: 0.4, chestOpen: 1.2, chestShake: 0.2, goalTick: 4, dailyReady: 2,
   chestReady: 1, introRise: 2, introImpact: 0.6, logo: 0.8,
+  vaultKey: 0.25, vaultDoor: 1.5, reelTick: 0.028, reelStop: 0.2, mineHit: 0.05, mineBreak: 0.05,
+  mineFind: 0.12, mineStairs: 0.8, mineBoss: 1.5,
 };
 /** Plain button rewards that step aside when the matching game fanfare is playing. */
 const GENERIC: ReadonlySet<CueName> = new Set<CueName>(['buy', 'claim', 'celebrate']);
@@ -86,15 +96,19 @@ const SPECIFIC: ReadonlySet<CueName> = new Set<CueName>([
   'levelReward', 'goalClaim', 'dailyClaim', 'chestOpen', 'shelfClaim', 'prestige',
   'levelUp', 'eraUp', 'shelfComplete', 'crystalEpic', 'crystalMythic',
   'skillLearn', 'skillsReset', 'masteryUp', 'crystalStar', 'masteryStar',
+  'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial',
 ]);
 /** A cue that ends another's build-up: the chest stops rattling, the intro stops rising. */
-const CUTS: Partial<Record<CueName, CueName>> = {
-  chestOpen: 'chestShake', introImpact: 'introRise', logo: 'introRise',
+const CUTS: Partial<Record<CueName, CueName[]>> = {
+  chestOpen: ['chestShake'], introImpact: ['introRise'], logo: ['introRise', 'introDusk'],
+  // A reveal ends the door that led up to it (a skipped animation must not leave it grinding).
+  reelStop: ['vaultDoor'], skinCommon: ['vaultDoor'], skinRare: ['vaultDoor'], skinEpic: ['vaultDoor'],
+  skinLegendary: ['vaultDoor'], skinCelestial: ['vaultDoor'],
 };
 const OWN_FANFARE: CueName[] = ['dailyClaim', 'levelReward', 'goalClaim'];
 /** Cues needed in the first seconds are mixed before the rest. */
 const FIRST_CUES: CueName[] = [
-  'introRise', 'introImpact', 'logo',
+  'introDusk', 'introFlash', 'introSweep', 'introRise', 'introImpact', 'logo',
   'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'good', 'perfect', 'miss', 'splitStone', 'coin',
   'buddyChip',
 ];
@@ -260,17 +274,6 @@ export function buildMix(ctx: BaseAudioContext, level: { master: number; sfx: nu
 
 // ---------- Stems ----------
 
-const STEM_URLS = import.meta.glob('../assets/sfx/*.mp3', { eager: true, query: '?inline', import: 'default' }) as
-  Record<string, string>;
-
-/** The bytes of a `data:...;base64,` URL (fetch() of one may be blocked in a sandbox). */
-function bytes(url: string): ArrayBuffer {
-  const raw = atob(url.slice(url.indexOf(',') + 1));
-  const out = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out.buffer;
-}
-
 /** Decoded samples at RENDER_RATE, whatever rate the decoding context runs at. */
 function atRenderRate(buf: AudioBuffer): Float32Array {
   const src = buf.getChannelData(0);
@@ -286,34 +289,28 @@ function atRenderRate(buf: AudioBuffer): Float32Array {
 }
 
 const stemsDone = new Set<string>();
-let stemsReady = Object.keys(STEM_URLS).length === 0;
+let stemsReady = false;
+let stemsLoading: Promise<void> | null = null;
 const stemWaiters: Array<() => void> = [];
 
-/** Decode every stem that is not in yet. Safe to call again with another context. */
+/**
+ * Fetch and decode every stem once. One that cannot be had is synthesised instead, so this always
+ * ends with a full set. Safe to call again with another context.
+ */
 export function loadStems(ctx: BaseAudioContext): Promise<void> {
-  const jobs = Object.entries(STEM_URLS).map(([path, url]) => {
-    const name = path.slice(path.lastIndexOf('/') + 1, -4) as StemName;
-    if (stemsDone.has(name)) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      const done = (buf: AudioBuffer): void => {
-        setStem(name, atRenderRate(buf));
-        stemsDone.add(name);
-        resolve();
-      };
-      try {
-        // Callbacks for older Safari; the promise (where there is one) reports the same failure.
-        ctx.decodeAudioData(bytes(url), done, () => resolve())?.catch(() => {});
-      } catch {
-        resolve();
-      }
-    });
-  });
-  return Promise.all(jobs).then(() => {
-    // One that would not decode just leaves its layer out; it is tried again with the next context.
-    if (stemsReady || stemsDone.size === 0) return;
+  stemsLoading ??= Promise.all(STEM_NAMES.map(async (name) => {
+    if (stemsDone.has(name)) return;
+    try {
+      setStem(name, atRenderRate(await decodeAudio(ctx, await fetchAudio(`stems/${name}.mp3`))));
+    } catch {
+      setStem(name, standIn(name));
+    }
+    stemsDone.add(name);
+  })).then(() => {
     stemsReady = true;
     stemWaiters.splice(0).forEach((fn) => fn());
   });
+  return stemsLoading;
 }
 
 export function createSound(): SoundSystem {
@@ -359,6 +356,14 @@ export function createSound(): SoundSystem {
   /** Rendered samples waiting for a context to turn them into buffers. */
   const rendered = new Map<string, Float32Array>();
   const arranger = new Arranger();
+  const library = createTakeLibrary();
+  /** Round robin over the synthesised takes of a cue. */
+  const bags = new Map<CueName, () => number>();
+  const variantOf = (cue: CueName, count: number): number => {
+    let next = bags.get(cue);
+    if (!next) bags.set(cue, next = createBag(count));
+    return next();
+  };
 
   // ---------- Context ----------
 
@@ -378,6 +383,9 @@ export function createSound(): SoundSystem {
     // The recorded soundtrack plays straight into the music volume (it is mastered already).
     arranger.attach(ctx, mix.musicVol);
     void loadStems(ctx);
+    library.load('core');
+    // The vault's takes follow once the first seconds are over, so they are in before it is opened.
+    setTimeout(() => library.load('vault'), 5000);
     return { ctx, ...mix };
   }
 
@@ -442,6 +450,9 @@ export function createSound(): SoundSystem {
     const queue: Array<() => void> = [];
     const cueJobs = (name: CueName): void => {
       const def: CueDef = CUES[name];
+      // Cues with recorded takes are only synthesised if asked for before those arrive, unless
+      // the page was opened from disk and they never will.
+      if (name in TAKES && typeof location !== 'undefined' && location.protocol !== 'file:') return;
       for (let v = 0; v < (def.variants ?? 1); v++) {
         const key = `${name}:${v}`;
         queue.push(() => {
@@ -469,8 +480,11 @@ export function createSound(): SoundSystem {
     if (stemsReady) begin();
     else stemWaiters.push(begin);
     try {
-      // Decoding needs no gesture on an offline context.
-      if (typeof OfflineAudioContext === 'function') void loadStems(new OfflineAudioContext(1, 1, RENDER_RATE));
+      // Fetching and decoding need no gesture on an offline context.
+      if (typeof OfflineAudioContext === 'function') {
+        void loadStems(new OfflineAudioContext(1, 1, RENDER_RATE));
+        library.load('core');
+      }
     } catch {
       // The live context decodes them after the first tap instead.
     }
@@ -538,10 +552,6 @@ export function createSound(): SoundSystem {
 
   function play(cue: CueName, opts: PlayOpts = {}): void {
     if (!live() || sfxLevel <= 0) return;
-    if (!stemsReady) {
-      waiting = { cue, opts, asked: Date.now() };
-      return;
-    }
     const { ctx, buses } = graph!;
     const def: CueDef = CUES[cue];
     const now = ctx.currentTime;
@@ -551,35 +561,41 @@ export function createSound(): SoundSystem {
     if (GENERIC.has(cue) && now - specificAt < (cue === 'celebrate' ? 1.5 : 0.15)) return;
     // A reveal screen's generic cheer never piles on top of the moment's own fanfare.
     if (cue === 'celebrate' && now < fanfareUntil) return;
+    const take = library.pick(cue);
+    if (!take && !stemsReady) {
+      waiting = { cue, opts, asked: Date.now() };
+      return;
+    }
     if (!claimSlot(cue, def.prio)) return;
     if (SPECIFIC.has(cue)) {
       specificAt = now;
       for (const v of voices.filter((x) => GENERIC.has(x.cue) && now - x.startAt < 0.15)) kill(v);
     }
     const cut = CUTS[cue];
-    if (cut) for (const v of voices.filter((x) => x.cue === cut)) kill(v, 0.16);
+    if (cut) for (const v of voices.filter((x) => cut.includes(x.cue))) kill(v, 0.16);
     lastStart.set(cue, at);
     const variants = def.variants ?? 1;
-    const buf = buffer(cue, variants > 1 ? Math.floor(Math.random() * variants) : 0);
+    const buf = take ? take.buffer : buffer(cue, variants > 1 ? variantOf(cue, variants) : 0);
+    const offset = take ? take.offset : 0;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     let rate = opts.rate ?? 1;
     let vol = opts.vol ?? 1;
     // Repeating sounds never come out twice at quite the same pitch or weight.
-    if (variants > 1) {
+    if (take || variants > 1) {
       const spread = def.jitter ?? 0.025;
       rate *= 1 - spread + Math.random() * spread * 2;
-      vol *= 0.88 + Math.random() * 0.12;
+      vol *= 0.84 + Math.random() * 0.16;
     }
     src.playbackRate.value = rate;
     const gain = ctx.createGain();
     gain.gain.value = vol;
     src.connect(gain);
     gain.connect(buses[def.bus]);
-    const voice: Voice = { cue, src, gain, prio: def.prio, startAt: at, endAt: at + buf.duration / rate };
+    const voice: Voice = { cue, src, gain, prio: def.prio, startAt: at, endAt: at + (buf.duration - offset) / rate };
     voices.push(voice);
     src.onended = () => release(voice);
-    src.start(at);
+    src.start(at, offset);
     src.stop(voice.endAt + 0.02);
     if (def.duck) duck(def.duck, def.duckTo ?? 0.42, at - now);
     if (def.prio >= 5 && def.duck) fanfareUntil = Math.max(fanfareUntil, at + Math.min(1.6, def.dur));
@@ -835,9 +851,12 @@ export function createSound(): SoundSystem {
       case 'split': {
         const r = e.result;
         if (r.isAuto) break;
-        play(r.isMega ? 'splitBig' : 'splitStone', { delay: 0.03 });
-        const cue = goldenOnBench ? 'splitGold' : SPLIT_CUE[r.rarity];
-        if (cue) play(cue, { delay: 0.16, vol: fever ? 0.75 : 1 });
+        // Three layers, each from its own rotation and at its own moment: stone, crystal, pebbles.
+        play(r.isMega ? 'splitBig' : 'splitStone', { delay: 0.02 + Math.random() * 0.015 });
+        play(goldenOnBench ? 'splitGold' : SPLIT_CUE[r.rarity], {
+          delay: 0.09 + Math.random() * 0.04, vol: fever ? 0.75 : 1,
+        });
+        play('splitTail', { delay: 0.2 + Math.random() * 0.14, vol: fever ? 0.6 : 1 });
         // What the special rock does when it opens.
         if (r.trait === 'volatile') {
           if (r.grade === 'MISS') play('volatileFizz', { delay: 0.14 });
@@ -1064,7 +1083,11 @@ export function createSound(): SoundSystem {
           hidden = doc.visibilityState === 'hidden';
           doc.addEventListener('visibilitychange', () => onVisibility(doc));
         }
-        prewarm();
+        // After this turn, so the scene and the saved place are known: the first piece goes first.
+        setTimeout(() => {
+          if (music && musicLevel > 0 && !muted) arranger.preload();
+          prewarm();
+        }, 0);
       } catch {
         // No DOM events: stay silent.
       }
@@ -1127,11 +1150,12 @@ export function createSound(): SoundSystem {
     setScene(scene: Scene): void {
       try {
         if (scene === arranger.scene) return;
+        if (scene === 'dig') library.load('mine');
         if (graph) {
           cutMusic(graph.ctx.currentTime, 0.9);
           musicHold = graph.ctx.currentTime + 0.5;
         }
-        fever = false;
+        if (scene === 'title') fever = false;
         arranger.setScene(scene);
       } catch {
         // Ignore.
@@ -1141,6 +1165,9 @@ export function createSound(): SoundSystem {
     ui(kind: UiSound): void {
       try {
         buzz(UI_BUZZ[kind]);
+        // Takes for a part of the game are fetched when it is first heard from.
+        if (kind.startsWith('mine')) library.load('mine');
+        else if (kind.startsWith('vault')) library.load('vault');
         if (!graph) return;
         // Claim screens borrow the chest sound; skip it when that claim has its own fanfare.
         if (kind === 'chestOpen') {

@@ -1,6 +1,7 @@
 /**
  * The name plate of a special rock: what it is and what its trait does, for as long as it
- * waits on the bench. One line under the sweep meter. Takes no input. Styles: tutorial.css.
+ * waits on the bench. It sits in the stage's news band, in place of the place plate, so it
+ * covers neither the rock nor the meter. Takes no input. Styles: tutorial.css.
  */
 import { TRAITS } from '../data/traits';
 import { ARMORED_MULT, STUDDED_GEMS_MAX, VOLATILE_WIN_MULT } from '../game/balance';
@@ -35,6 +36,7 @@ export function createTraitLabel(root: HTMLElement): TraitLabel {
   const hide = (): void => {
     if (!node.isConnected) return;
     node.remove();
+    root.removeAttribute('data-trait-up');
     shown = placed = '';
   };
 
@@ -45,7 +47,10 @@ export function createTraitLabel(root: HTMLElement): TraitLabel {
       if (!trait || !stage || !waiting) return hide();
       const broken = trait === 'armored' && view.geode.hitsDone > 0;
       const key = `${view.geode.id}|${broken}`;
-      if (!node.isConnected) root.appendChild(node);
+      if (!node.isConnected) {
+        root.appendChild(node);
+        root.setAttribute('data-trait-up', '');
+      }
       if (key !== shown) {
         shown = key;
         placed = '';
@@ -61,14 +66,10 @@ export function createTraitLabel(root: HTMLElement): TraitLabel {
       if (where === placed) return;
       placed = where;
       const s = stage();
-      // in the strip under the meter, so it covers neither the rock nor the sweep
-      const barFoot = s.bar.y + s.bar.h;
-      const floor = s.y + s.h;
-      node.classList.toggle('tight', floor - barFoot < 36);
-      const height = node.offsetHeight;
-      const top = Math.min(floor - height - 1, barFoot + Math.max(5, (floor - barFoot - height + 4) / 2));
-      node.style.left = `${s.geode.x}px`;
-      node.style.top = `${Math.round(top)}px`;
+      const { news } = s;
+      node.style.maxWidth = `${news.w}px`;
+      node.style.left = `${news.x + news.w / 2}px`;
+      node.style.top = `${Math.round(news.y + Math.max(0, (news.h - node.offsetHeight) / 2))}px`;
     },
   };
 }

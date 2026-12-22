@@ -8,10 +8,11 @@ import type { CrystalDef, GeodeDrawOptions, RenderView } from '../shared/types';
 import { drawSpecimenSprite } from './crystalArt';
 import { clamp, easeInCubic, easeOutCubic, hash, lerp, sparkle, TAU, type Ctx } from './fxMath';
 import { rankOf, revealColor, type Reveal } from './fxReveal';
-import { FLARE_H, FLARE_W, flareSprite, glowSprite } from './fxSprites';
+import { FLARE_H, FLARE_W, flareSprite, glowSprite, SPLINTER_H, SPLINTER_W, splinterSprite } from './fxSprites';
 import { drawGeodeExit } from './geodeRenderer';
 import { shardSprite, SHARDS } from './geodeSprites';
 import { SpriteCache } from './geodeUtil';
+import { rarityOutline } from './rarity';
 
 const smooth = (t: number): number => {
   const k = clamp(t, 0, 1);
@@ -144,6 +145,27 @@ export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm
       ctx.globalAlpha *= 0.6;
       if (rank >= 1) ctx.drawImage(ringSprite(color), x - w * 0.9, y - w * 0.9, w * 1.8, w * 1.8);
     }
+    // the wave through the air takes the rarity's own shape: diamond, hexagon or starburst
+    const s = (u - 0.04) / (0.5 + rank * 0.08);
+    const outline = rank > 0 && !r.golden ? rarityOutline(r.rarity) : [];
+    if (outline.length && s > 0 && s < 1) {
+      const reach = R * (0.9 + easeOutCubic(s) * (1.5 + rank * 0.3));
+      ctx.save();
+      ctx.translate(x, y - R * 0.1);
+      ctx.rotate(s * 0.5);
+      ctx.beginPath();
+      outline.forEach(([px, py], i) => (i ? ctx.lineTo(px * reach, py * reach) : ctx.moveTo(px * reach, py * reach)));
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = base * (1 - s) ** 1.4;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = R * 0.16 * (1 - s) + 1.5;
+      ctx.stroke();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = R * 0.04 * (1 - s) + 0.5;
+      ctx.stroke();
+      ctx.restore();
+    }
     const k2 = (u - 0.12) / 0.5;
     if (rank >= 3 && k2 > 0 && k2 < 1) {
       const w = R * (0.7 + easeOutCubic(k2) * 2.6);
@@ -209,15 +231,50 @@ export function drawBreakFront(
       );
       const look = shardSprite(tier, r.golden ? 'COMMON' : r.rarity, r.golden, i % SHARDS);
       if (!look) break;
-      // solid to the end: they shrink away rather than turning see-through
-      const size = R * (0.12 + h(4) * h(4) * 0.22) * clamp(u / 0.04, 0.5, 1) * (0.4 + 0.6 * fade);
+      // solid to the end: they shrink away rather than turning see-through. A few heavy slabs, many crumbs.
+      const size = R * (0.07 + h(4) ** 3 * 0.29) * clamp(u / 0.04, 0.5, 1) * (0.4 + 0.6 * fade);
       const tumble = 0.86 + 0.14 * Math.cos(h(5) * TAU + moved * (5 + h(6) * 9));
+      // a short smear behind each while it is still fast
+      if (u < 0.2 && !lean) {
+        const [bx, by] = flight(Math.max(0, tw - 0.035), Math.cos(a) * 0.55, Math.sin(a) * 0.5,
+          Math.cos(a) * speed * 1.15, Math.sin(a) * speed - 0.9, floor + h(3) * 0.14);
+        ctx.globalAlpha = base * 0.32;
+        ctx.drawImage(look, x + bx * R - size * 0.85, y + by * R - size * 0.85, size * 1.7, size * 1.7);
+        ctx.globalAlpha = base;
+      }
       ctx.save();
       ctx.globalAlpha = base * clamp(fade * 4, 0, 1);
       ctx.translate(x + px * R, y + py * R);
       ctx.rotate(h(7) * TAU + moved * (h(8) - 0.5) * 13);
       ctx.scale(tumble, 1);
       ctx.drawImage(look, -size, -size, size * 2, size * 2);
+      ctx.restore();
+    }
+  }
+
+  // slivers of the crystal itself fly further and faster than the stone, flashing as they turn
+  if (!calm && !r.miss && u < 0.9) {
+    const n = Math.round([7, 11, 16, 24][rank]! * (lean ? 0.55 : 1));
+    const floor = (stage.benchY - y) / R + 0.06;
+    const tw = breakClock(u, rank);
+    const fade = 1 - smooth((u - 0.6) / 0.3);
+    const look = splinterSprite(r.golden ? '#FFC82E' : r.crystal.color);
+    const second = splinterSprite(color);
+    for (let i = 0; i < n; i++) {
+      const h = (j: number): number => hash(r.seed + i * 7.9 + j * 5.3);
+      const a = -Math.PI / 2 + ((i + h(1)) / n - 0.5) * Math.PI * 1.9;
+      const speed = 3.6 + h(2) * 2.6 + rank * 0.3;
+      const vx = Math.cos(a) * speed;
+      const vy = Math.sin(a) * speed - 0.6;
+      const [px, py, moved] = flight(tw, Math.cos(a) * 0.3, Math.sin(a) * 0.3, vx, vy, floor + h(3) * 0.12);
+      const long = R * (0.2 + h(4) * 0.2) * fade;
+      if (long < 1) continue;
+      const wide = long * (SPLINTER_W / SPLINTER_H) * (0.35 + 0.65 * Math.abs(Math.cos(moved * 11 + i)));
+      ctx.save();
+      ctx.translate(x + px * R, y + py * R);
+      // pointing along the way it flies, then tumbling to rest
+      ctx.rotate(Math.atan2(vy + GRAVITY * moved, vx) + Math.PI / 2 + moved * moved * (h(5) - 0.5) * 9);
+      ctx.drawImage(i % 3 ? look : second, -wide / 2, -long / 2, wide, long);
       ctx.restore();
     }
   }
