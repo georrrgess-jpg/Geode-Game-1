@@ -2,7 +2,7 @@
  * The floor: thirty blocks as real buttons, each a few stacked pictures that change only when the block
  * does, and the boss creature laid over the middle of them.
  */
-import { animate, el } from '../ui/dom';
+import { animate, el, reducedMotion } from '../ui/dom';
 import { BOSS_CELLS, CELLS, COLS, ROWS, colOf, rowOf } from './data';
 import { BOSS_ART, digUrl, type Mood } from './uiArt';
 import type { BossView, CellView, DigView } from './types';
@@ -17,7 +17,12 @@ export interface Board {
   cell(i: number): HTMLButtonElement;
   /** A blow lands: the block jumps. */
   jolt(i: number, hard: boolean): void;
-  shakeBoss(hard: boolean): void;
+  /** The boss flinches. */
+  bossHit(hard: boolean): void;
+  /** The Tremor brings its fists down. */
+  bossSlam(): void;
+  /** The beaten boss shows it, sinks and is gone. */
+  bossDown(): void;
   /** Size the blocks to the room there is. */
   fit(width: number, height: number): number;
 }
@@ -98,6 +103,38 @@ export function createBoard(onTap: (cell: number) => void): Board {
   node.appendChild(boss);
   let bossSig = '';
 
+  // ---- the creature's moods: which picture it wears from one moment to the next
+  let live: BossView | null = null;
+  let hurtUntil = 0;
+  let raiseUntil = 0;
+  let blinkUntil = 0;
+  let nextBlink = 0;
+  let gone = 0; // the timer that clears a beaten boss away
+  let fall: Animation | null = null;
+
+  /** idle, or the reaction of the moment (art/dig_bosses.py renders one picture for each). */
+  function face(now: number): void {
+    const b = live;
+    if (!b || gone) return;
+    if (now >= nextBlink) {
+      if (nextBlink && !reducedMotion()) blinkUntil = now + 140;
+      nextBlink = now + 2200 + Math.random() * 2600;
+    }
+    const wound = b.id === 'tremor' && b.reach && b.quakeIn === 1;
+    const pose = now < raiseUntil ? '-raise' : now < hurtUntil ? '-hurt' : wound ? '-raise'
+      : b.id === 'eye' ? (b.eyeOpen ? '' : '-shut') : now < blinkUntil ? '-blink' : '';
+    src(bossImg, BOSS_ART[b.id] + pose);
+    boss.classList.toggle('is-wound', wound);
+  }
+
+  function clearDown(): void {
+    window.clearTimeout(gone);
+    gone = 0;
+    fall?.cancel();
+    fall = null;
+    boss.classList.remove('is-down');
+  }
+
   function paintCell(i: number, c: CellView, mood: Mood, floor: number, found: boolean): void {
     const p = parts[i]!;
     const under = c.boss;
@@ -127,15 +164,22 @@ export function createBoard(onTap: (cell: number) => void): Board {
   }
 
   function paintBoss(b: BossView | null, v: DigView): void {
-    const sig = b ? `${b.id}|${b.weak}|${b.cracked.join()}|${b.eyeOpen}|${b.reach}|${v.cells.length}` : '';
+    const sig = b ? `${b.id}|${b.weak}|${b.cracked.join()}|${b.eyeOpen}|${b.reach}|${b.quakeIn}|${v.cells.length}` : '';
     if (sig === bossSig) return;
     bossSig = sig;
+    live = b;
+    if (b) clearDown();
+    else {
+      hurtUntil = raiseUntil = blinkUntil = 0;
+      // a beaten boss stays for its fall
+      if (gone) return;
+    }
     boss.hidden = !b;
     if (!b) return;
-    src(bossImg, BOSS_ART[b.id]);
     boss.dataset.boss = b.id;
     boss.classList.toggle('is-far', !b.reach);
     boss.classList.toggle('is-shut', b.id === 'eye' && !b.eyeOpen);
+    face(performance.now());
     boss.classList.toggle('is-gaze', b.id === 'eye' && b.eyeOpen);
     weak.hidden = b.weak < 0;
     if (b.weak >= 0) {
@@ -156,6 +200,7 @@ export function createBoard(onTap: (cell: number) => void): Board {
       });
       node.style.setProperty('--glow', mood.glow);
       if (!BOSS_CELLS.some((i) => parts[i]!.held > now)) paintBoss(v.boss, v);
+      face(now);
     },
     hold(cells, until) {
       for (const i of cells) parts[i]!.held = Math.max(parts[i]!.held, until);
@@ -173,7 +218,10 @@ export function createBoard(onTap: (cell: number) => void): Board {
         { transform: `scale(${hard ? 1.09 : 1.05}) rotate(${i % 2 ? 2 : -2}deg)`, offset: 0.55 }, { transform: 'scale(1)' },
       ], { duration: 240, easing: 'ease-out' });
     },
-    shakeBoss(hard) {
+    bossHit(hard) {
+      if (gone) return;
+      hurtUntil = performance.now() + (hard ? 620 : 420);
+      face(performance.now());
       const d = hard ? 9 : 5;
       animate(bossImg, [
         { transform: 'translate(0,0) scale(1)', filter: 'brightness(2.4)' },
@@ -181,6 +229,41 @@ export function createBoard(onTap: (cell: number) => void): Board {
         { transform: `translate(${d * 0.7}px,0) scale(0.97, 1.03)`, filter: 'brightness(1)', offset: 0.6 },
         { transform: 'translate(0,0) scale(1)' },
       ], { duration: 280, easing: 'ease-out' });
+    },
+    bossSlam() {
+      if (gone) return;
+      raiseUntil = performance.now() + 260;
+      hurtUntil = 0;
+      face(performance.now());
+      animate(bossImg, [
+        { transform: 'translateY(0) scale(1)' },
+        { transform: 'translateY(-9%) scale(0.97, 1.06)', offset: 0.4 },
+        { transform: 'translateY(6%) scale(1.14, 0.86)', offset: 0.62 },
+        { transform: 'translateY(0) scale(1)' },
+      ], { duration: 480, easing: 'cubic-bezier(.4,0,.2,1)' });
+    },
+    bossDown() {
+      const id = (boss.dataset.boss ?? 'drifter') as BossView['id'];
+      clearDown();
+      boss.hidden = false;
+      boss.classList.remove('is-far', 'is-shut', 'is-gaze', 'is-wound');
+      boss.classList.add('is-down');
+      weak.hidden = true;
+      plates.forEach((p) => src(p, ''));
+      src(bossImg, `${BOSS_ART[id]}-down`);
+      fall = animate(bossImg, [
+        { transform: 'translate(0,0) rotate(0) scale(1)', opacity: 1, filter: 'brightness(2.8)' },
+        { transform: 'translate(-7%,0) rotate(-7deg) scale(1.08)', opacity: 1, filter: 'brightness(1.6)', offset: 0.1 },
+        { transform: 'translate(7%,0) rotate(7deg) scale(1.04)', opacity: 1, filter: 'brightness(1)', offset: 0.2 },
+        { transform: 'translate(-4%,1%) rotate(-4deg) scale(1)', opacity: 1, offset: 0.3 },
+        { transform: 'translate(0,5%) rotate(0) scale(1.08, 0.9)', opacity: 1, offset: 0.44 },
+        { transform: 'translate(0,5%) rotate(0) scale(1.06, 0.92)', opacity: 1, offset: 0.7 },
+        { transform: 'translate(0,24%) rotate(12deg) scale(0.45)', opacity: 0 },
+      ], { duration: 1700, easing: 'ease-in-out', fill: 'forwards' });
+      gone = window.setTimeout(() => {
+        if (!live) boss.hidden = true;
+        clearDown();
+      }, 1700);
     },
     fit(width, height) {
       const gap = width < 340 ? 2 : 3;

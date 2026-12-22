@@ -157,8 +157,13 @@ export function fleck(ctx: Ctx, kind: SparkKind, x: number, y: number, r: number
     const a = seed * 5 + k * 4;
     ctx.fillStyle = color;
     ctx.beginPath();
-    if (kind === 'petal') ctx.ellipse(x, y, r * 1.3, r * 0.65, a, 0, TAU);
-    else if (kind === 'brass') {
+    if (kind === 'petal') {
+      const ax = Math.cos(a) * r * 1.6;
+      const ay = Math.sin(a) * r * 1.6;
+      ctx.moveTo(x - ax, y - ay);
+      ctx.quadraticCurveTo(x - ay * 0.85, y + ax * 0.85, x + ax, y + ay);
+      ctx.quadraticCurveTo(x + ay * 0.3, y - ax * 0.3, x - ax, y - ay);
+    } else if (kind === 'brass') {
       for (let i = 0; i < 16; i++) {
         const b = a + (i * TAU) / 16;
         const rr = r * (i % 4 < 2 ? 1.25 : 0.85);
@@ -173,6 +178,7 @@ export function fleck(ctx: Ctx, kind: SparkKind, x: number, y: number, r: number
     ctx.closePath();
     ctx.fill();
     soft(ctx, x, y, r * 2, color, 0.45);
+    if (kind === 'petal') soft(ctx, x, y, r * 0.8, '#fff4c0', 0.8);
   } else if (kind === 'flame') {
     soft(ctx, x, y, r * 2.6 * k + r, color, 0.85);
     soft(ctx, x, y, r * (0.6 + k), '#fff3a0', 0.95);
@@ -205,13 +211,9 @@ export function drawTrail(ctx: Ctx, style: TrailStyle, x: number, y: number, ang
   for (let i = 1; i < h.length; i++) {
     const a = h[i - 1]!;
     const b = h[i]!;
-    const move =
-      Math.hypot(
-        b.x + Math.sin(b.angle) * b.len * 0.8 - (a.x + Math.sin(a.angle) * a.len * 0.8),
-        b.y - Math.cos(b.angle) * b.len * 0.8 - (a.y - Math.cos(a.angle) * a.len * 0.8),
-      ) / Math.max(1, b.len);
-    const speed = move / Math.max(0.008, b.t - a.t);
-    const power = clamp((speed - 1.2) / 2.2, 0, 1);
+    // only a turning hammer trails: one that is merely carried back to rest would draw a stick
+    const turn = Math.abs(b.angle - a.angle) / Math.max(0.008, b.t - a.t);
+    const power = clamp((turn - 2.6) / 4.5, 0, 1);
     fast = Math.max(fast, power);
     const steps = 4;
     for (let s = i === 1 ? 0 : 1; s <= steps; s++) {
@@ -234,27 +236,41 @@ export function drawTrail(ctx: Ctx, style: TrailStyle, x: number, y: number, ang
   const tail = pts[0]!;
   const base = ctx.globalAlpha;
   const n = style.bands.length;
+  // full width where the head has just been, drawn out to a point along the outside of the arc
+  const edge = (p: (typeof pts)[number], at: number, half: number): void => {
+    const w = Math.sqrt(p.fresh);
+    const k = lerp(0.86, at, w) + half * w;
+    ctx.lineTo(p.ix + (p.ox - p.ix) * k, p.iy + (p.oy - p.iy) * k);
+  };
+  const ribbon = (at: number, half: number): void => {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) edge(pts[i]!, at, half);
+    for (let i = pts.length - 1; i >= 0; i--) edge(pts[i]!, at, -half);
+    ctx.closePath();
+  };
   for (let b = 0; b < n; b++) {
     // each band is a slimmer ribbon nested inside the last
     const from = b / (n + 0.6);
     const to = 1 - b / (n * 2 + 1);
     const color = style.bands[b]!;
-    ctx.beginPath();
-    // full width where the head has just been, drawn out to a point along the outside of the arc
-    const edge = (p: (typeof pts)[number], side: number): void => {
-      const w = Math.sqrt(p.fresh);
-      const mid = lerp(0.86, (from + to) / 2, w);
-      const k = mid + side * ((to - from) / 2) * w;
-      ctx.lineTo(p.ix + (p.ox - p.ix) * k, p.iy + (p.oy - p.iy) * k);
-    };
-    for (let i = 0; i < pts.length; i++) edge(pts[i]!, 1);
-    for (let i = pts.length - 1; i >= 0; i--) edge(pts[i]!, -1);
-    ctx.closePath();
     const grad = ctx.createLinearGradient(tail.ox, tail.oy, head.ox, head.oy);
     grad.addColorStop(0, withAlpha(color, 0));
-    grad.addColorStop(0.45, withAlpha(color, 0.55));
-    grad.addColorStop(1, withAlpha(color, 0.92));
+    grad.addColorStop(0.45, withAlpha(color, 0.36));
+    grad.addColorStop(1, withAlpha(color, 0.66));
     ctx.fillStyle = grad;
+    // two passes, wide then narrow, so the colours melt into one another instead of striping
+    for (const spread of [1.3, 0.72]) {
+      ribbon((from + to) / 2, ((to - from) / 2) * spread);
+      ctx.fill();
+    }
+  }
+  // thin bright threads of speed along the arc
+  const thread = ctx.createLinearGradient(tail.ox, tail.oy, head.ox, head.oy);
+  thread.addColorStop(0, 'rgba(255,255,255,0)');
+  thread.addColorStop(1, 'rgba(255,255,255,0.9)');
+  ctx.fillStyle = thread;
+  for (const [at, half] of [[1.0, 0.022], [0.72, 0.014], [0.42, 0.009]] as const) {
+    ribbon(at, half);
     ctx.fill();
   }
   const L = h[h.length - 1]!.len;
@@ -295,12 +311,18 @@ export function rays(ctx: Ctx, x: number, y: number, r0: number, r1: number, n: 
   if (!(alpha > 0.01)) return;
   const base = ctx.globalAlpha;
   ctx.globalAlpha = base * Math.min(1, alpha);
-  ctx.fillStyle = color;
+  // light dies away along each spike, so a burst never reads as a cut-out wheel
+  const grad = ctx.createRadialGradient(x, y, r0, x, y, Math.max(r0 + 1, r1));
+  grad.addColorStop(0, withAlpha(color, 0));
+  grad.addColorStop(0.28, withAlpha(color, 0.9));
+  grad.addColorStop(0.6, withAlpha(color, 0.45));
+  grad.addColorStop(1, withAlpha(color, 0));
+  ctx.fillStyle = grad;
   ctx.beginPath();
   for (let i = 0; i < n; i++) {
     const a = spin + (i * TAU) / n;
     const far = r1 * (i % 2 ? 0.68 : 1);
-    const w = 0.09;
+    const w = 0.065;
     ctx.moveTo(x + Math.cos(a - w) * r0, y + Math.sin(a - w) * r0);
     ctx.lineTo(x + Math.cos(a) * far, y + Math.sin(a) * far);
     ctx.lineTo(x + Math.cos(a + w) * r0, y + Math.sin(a + w) * r0);

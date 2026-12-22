@@ -234,7 +234,8 @@
 .dg-swings.is-low { box-shadow: inset 0 0 0 2px #ff7a5a, 0 0 0 2px var(--ink), 0 0 14px 2px #ff4a26; animation: dg-urge 0.55s ease-in-out infinite; }
 .dg-swings.is-low > b { color: #ff9a80; }
 .dg-swings.is-low i i { background: #ff5a3a; }
-.dg-chain { flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1.05; text-shadow: 0 1px 3px #000, 0 0 5px #000; }
+.dg-chain { flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1.05; text-shadow: 0 1px 3px #000, 0 0 5px #000; padding: 2px 8px; border-radius: 10px; background: rgba(22, 8, 2, 0.6); }
+.dg-chain[hidden] { display: none; }
 .dg-chain b { font: 400 17px/1.05 var(--display); color: #ffa04a; text-shadow: var(--outline); white-space: nowrap; }
 .dg-chain small { font-size: 9.5px; }
 .dg-relics { flex: 1; min-width: 0; display: flex; justify-content: flex-start; gap: 5px; height: 46px; padding: 1px 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; }
@@ -257,6 +258,8 @@
 .dg-bossbar span { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .dg-bossbar b { font: 400 15px/1.1 var(--display); text-shadow: var(--outline); white-space: nowrap; }
 .dg-bossbar em { font-style: normal; font-size: 12px; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 4px #000; }
+/* a lantern may hang right behind the words */
+.dg-bossbar b, .dg-bossbar em { padding: 0 6px; border-radius: 6px; background: rgba(22, 8, 2, 0.66); }
 .dg-bossbar.is-alert em { color: #ffd23f; font: 400 14px/1.1 var(--display); text-shadow: var(--outline); }
 .dg-bosshp { display: block; height: 11px; overflow: hidden; border-radius: 6px; background: rgba(20, 8, 2, 0.9); box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px rgba(255, 203, 82, 0.65); }
 .dg-bosshp i { display: block; height: 100%; transform-origin: left; background: linear-gradient(#ff9a7a, #d31e24); transition: transform 0.3s; }
@@ -328,10 +331,20 @@
   pointer-events: none;
 }
 .dg-boss-glow { position: absolute; inset: -12%; border-radius: 50%; background: radial-gradient(closest-side, var(--glow, #ffb04a), transparent); opacity: 0.4; animation: dg-breathe 1.6s ease-in-out infinite alternate; }
-.dg-boss-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; animation: dg-bulk 2.4s ease-in-out infinite; }
+.dg-boss-img { position: absolute; inset: -3%; width: 106%; height: 106%; object-fit: contain; animation: dg-bulk 2.4s ease-in-out infinite; }
+/* each has its own way of standing still */
 @keyframes dg-bulk { 50% { scale: 1.035 0.975; } }
+.dg-boss[data-boss='drifter'] .dg-boss-img { animation: dg-float 3s ease-in-out infinite; }
+.dg-boss[data-boss='shell'] .dg-boss-img { animation: dg-scuttle 2.6s ease-in-out infinite; }
+.dg-boss[data-boss='eye'] .dg-boss-img { animation: dg-float 3.6s ease-in-out infinite; }
+.dg-boss.is-wound .dg-boss-img { animation: dg-tremble 0.22s linear infinite !important; }
+.dg-boss.is-down .dg-boss-img { animation: none !important; }
+.dg-boss.is-down .dg-boss-glow { animation: none; opacity: 0; }
+@keyframes dg-float { 50% { translate: 0 -4%; rotate: 1.5deg; } }
+@keyframes dg-scuttle { 0%, 100% { translate: -2% 0; rotate: -1.5deg; } 50% { translate: 2% 0; rotate: 1.5deg; scale: 1.02 0.98; } }
+@keyframes dg-tremble { 25% { translate: -1.5% 0; } 75% { translate: 1.5% 0; } }
 .dg-boss.is-far { opacity: 0.8; }
-.dg-boss.is-shut .dg-boss-img { filter: brightness(0.6) saturate(0.6); }
+.dg-boss.is-shut .dg-boss-img { filter: brightness(0.82) saturate(0.85); }
 .dg-boss.is-gaze .dg-boss-glow { opacity: 0.95; background: radial-gradient(closest-side, #fff2a0, transparent); }
 .dg-plate-crack { position: absolute; width: 33.4%; height: 33.4%; }
 .dg-weak {

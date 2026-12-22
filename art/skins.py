@@ -1870,7 +1870,7 @@ def starheart_ring2():
     goldm, pale, night, rose, aqua, violet, white = _star()
     # soft satin: mirror stripes on a thin hoop turn to speckle once it is tipped
     satin = mat('#E0B8FF', metal=0.6, rough=0.42, coat=0.4, emit='#B060F0', strength=0.9)
-    torus(57, 1.5, satin, rot=(90, 0, 0))
+    torus(57, 2.3, satin, rot=(90, 0, 0))
     for i in range(6):
         a = TAU * i / 6
         plate(star_outline(5.0, 1.9, 4), 3, white if i % 2 else pale, at=(57 * math.cos(a), -2, 57 * math.sin(a)), bevel=1.0)

@@ -616,7 +616,7 @@ const LOOKS: Record<string, Look> = {
       at(p, 'haft');
       head(p, () => headPart(p, 4.2));
       if (p.ghost) return;
-      additive(c, () => soft(c, 2, -78, 30, '#ffc850', 0.2 * flicker));
+      additive(c, () => soft(c, 2, -78, 26, '#ff8020', 0.14 * flicker));
       swim(0, true);
       swim(1, true);
       drift(p, 8, 0, -66, 100, 40, 46, 0.22, '#ffcc50', 1.5, 27);
@@ -787,13 +787,12 @@ const LOOKS: Record<string, Look> = {
         at(p, 'pearl');
         heat(p, 'pearl');
         if (!p.ghost) {
-          additive(c, () => {
-            soft(c, 0, -80, 40 + 3 * breath, '#b8fff4', 0.2 + 0.12 * breath);
-            // colour swimming inside the pearl
-            const a = run * 1.1;
-            soft(c, Math.cos(a) * 11, -80 + Math.sin(a * 1.4) * 10, 14, '#ff80d0', 0.4);
-            soft(c, Math.cos(a + 3) * 12, -80 + Math.sin(a * 1.4 + 2) * 10, 14, '#60ffe8', 0.4);
-          });
+          additive(c, () => soft(c, 0, -80, 40 + 3 * breath, '#40e8d8', 0.1 + 0.08 * breath));
+          // colour swimming inside the pearl
+          const a = run * 1.1;
+          soft(c, Math.cos(a) * 11, -80 + Math.sin(a * 1.4) * 10, 15, '#ff60c0', 0.5);
+          soft(c, Math.cos(a + 3) * 12, -80 + Math.sin(a * 1.4 + 2) * 10, 15, '#30d8e8', 0.5);
+          soft(c, Math.cos(a + 1.6) * 8, -80 + Math.sin(a * 1.1 + 4) * 12, 12, '#8a70ff', 0.4);
           shine(p, 'pearl', 2.8);
         }
         swung(p, 'neck', 2.3, -120, Math.sin(run * 1.7) * 0.045, 1, 1, 0, breath * 1.2);
@@ -847,10 +846,8 @@ const LOOKS: Record<string, Look> = {
       if (!p.ghost) {
         // a deep pool of night first, so the curtains keep their colour on a warm, pale room
         soft(c, 0, -94, 104 * wide, '#120c5c', 0.78);
-        veil(p, -6, -124, 200 * wide, 122, 0, 1, false);
-        veil(p, -6, -124, 200 * wide, 122, 0, 0.55);
-        veil(p, 14, -96, 156 * wide, 84, 2.6, 0.9);
-        veil(p, -18, -74, 132 * wide, 60, 4.4, 0.45);
+        veil(p, -6, -122, 196 * wide, 118, 0, 1, false);
+        veil(p, 12, -96, 154 * wide, 84, 2.6, 0.95);
       }
       const shard = (i: number, front: boolean): void => {
         const a = run * 0.8 + (i * TAU) / 5 + 0.5;
@@ -928,8 +925,7 @@ const LOOKS: Record<string, Look> = {
       };
       if (!p.ghost) {
         // deep space first, so the star burns against the dark even on the pale bench
-        soft(c, 0, -84, 84 + 4 * throb, '#1a0650', 0.8);
-        soft(c, 0, -84, 56, '#3a0a78', 0.55);
+        soft(c, 0, -84, 82 + 4 * throb, '#220660', 0.9);
         additive(c, () => {
           nebula(c, 0.6 + 0.1 * throb);
           rays(c, 0, -80, 18, 100 + 8 * throb, 8, '#ffc040', 0.4, run * 0.22);
@@ -963,19 +959,19 @@ const LOOKS: Record<string, Look> = {
       glints(p, [[-33, -105], [35, -103], [-50, -52], [48, -50], [0, -128], [-14, -34]], 9.5, '#ffd870');
     },
     impact(c, id, age, u) {
-      slam(c, age, u, '#ffc040', 150);
+      slam(c, age, u, '#ffa020', 118);
       if (age < 0.85) {
         const k = 1 - age / 0.85;
         const out = 1 - (1 - Math.min(1, age / 0.85)) ** 3;
         additive(c, () => {
-          soft(c, 0, 0, u * (50 + 130 * out), '#fff0b0', Math.max(0, 1 - age * 3));
+          soft(c, 0, 0, u * (40 + 100 * out), '#ffd860', Math.max(0, 0.85 - age * 3));
           soft(c, 0, 0, u * (80 + 190 * out), '#c030ff', k * 0.7);
           rays(c, 0, 0, u * 16, u * (90 + 230 * out), 10, '#ffd050', k, age * 1.4);
           rays(c, 0, 0, u * 16, u * (60 + 180 * out), 10, '#ff40a0', k, -age * 1.8 + 0.3);
           if (age < 0.24) {
             const base = c.globalAlpha;
-            c.globalAlpha = base * (1 - age / 0.24) * 0.75;
-            sparkle(c, 0, 0, u * 165, '#fff0c8', 0);
+            c.globalAlpha = base * (1 - age / 0.24) * 0.7;
+            sparkle(c, 0, 0, u * 130, '#ffe8a8', age * 2);
             c.globalAlpha = base;
           }
         });
@@ -997,6 +993,10 @@ const LOOKS: Record<string, Look> = {
 };
 
 // ---------------------------------------------------------------- stage
+/** Size on the bench by rarity: a Legendary or Celestial is visibly the bigger tool. */
+const STAGE_SIZE: Record<SkinRarity, number> = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12 };
+const GROW_FROM = 18;
+
 /** A streak charge on a skin: a gold halo and crackling arcs round the head. */
 function charge(c: Ctx, k: number, time: number): void {
   additive(c, () => {
@@ -1047,7 +1047,8 @@ export function drawStageHammer(
   const still = calm();
   const ghost = !!pose.ghost;
   const b = meta.parts.head ?? meta.parts.body!;
-  const { spread, shift } = fit(ctx, pose, look.half ?? b[0] + b[2]);
+  const big = STAGE_SIZE[look.rarity];
+  const { spread, shift } = fit(ctx, pose, (look.half ?? b[0] + b[2]) * big);
   ctx.save();
   ctx.globalAlpha *= pose.alpha ?? 1;
   ctx.imageSmoothingQuality = 'medium'; // the parts are drawn near their own size
@@ -1058,7 +1059,11 @@ export function drawStageHammer(
   ctx.scale(s / Math.sqrt(long), s * long);
   // Heads differ in reach. Slide along the face so it meets the rock where the hammer would
   // (only as the swing comes down: at rest the grip stays where the hand is).
-  ctx.translate(clamp(-pose.angle / 1.29, 0, 1) * (meta.face - hammerDesign(visual).face), 0);
+  ctx.translate(clamp(-pose.angle / 1.29, 0, 1) * (meta.face * big - hammerDesign(visual).face), 0);
+  // the finer skins are bigger in the hand, growing upward so the pommel stays where it was
+  ctx.translate(0, GROW_FROM);
+  ctx.scale(big, big);
+  ctx.translate(0, -GROW_FROM);
   if (pose.electric > 0.01 && !ghost) charge(ctx, pose.electric, time);
   look.draw({
     ctx, id, meta,

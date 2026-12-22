@@ -258,7 +258,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         : boss.id === 'tremor' ? (boss.quakeIn === 1 ? 'Rubble next swing!' : `Rubble in ${boss.quakeIn}`)
           : `${boss.hp} / ${boss.max}`;
       setText(bossState, state);
-      setClass(bossBar, 'is-alert', (boss.id === 'eye' && boss.eyeOpen) || (boss.id === 'tremor' && boss.quakeIn === 1));
+      setClass(bossBar, 'is-alert', boss.reach && ((boss.id === 'eye' && boss.eyeOpen) || (boss.id === 'tremor' && boss.quakeIn === 1)));
       bossHpFill.style.transform = `scaleX(${(boss.hp / boss.max).toFixed(3)})`;
     }
 
@@ -414,6 +414,8 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       else if (origin >= 0 && e.type !== 'blast' && e.type !== 'break' && e.type !== 'swing') at = last;
       last = Math.max(last, at);
       if (e.type === 'break' && e.blast) board.hold([e.cell], at);
+      // the creature stays put until the blow that beats it arrives
+      if (e.type === 'boss-down') board.hold(BOSS_CELLS, at);
       later(at, () => {
         if (e.type === 'break') board.release(e.cell);
         react(e, mood);
@@ -517,10 +519,14 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       }
       case 'stairs': {
         const at = cellSpot(e.cell);
-        sound.ui('mineStairs');
-        fx.beam(at, s * 1.15, '#ffc94a');
-        fx.ring(at, s * 1.4, '#ffe08a', 0.05);
-        fx.sparks(at, '#ffe08a', 22, 380);
+        const light = (): void => {
+          sound.ui('mineStairs');
+          fx.beam(at, s * 1.15, '#ffc94a');
+          fx.ring(at, s * 1.4, '#ffe08a', 0.05);
+          fx.sparks(at, '#ffe08a', 22, 380);
+        };
+        if (bossNow) later(performance.now() + 1350, light);
+        else light();
         // under a beaten boss the kill has the words
         if (!bossNow) fx.word({ x: at.x, y: at.y - s * 0.55 }, 'STAIRS!', 30, '#ffe06a', 0.05, 1.2);
         holdFor(320);
@@ -539,16 +545,19 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       case 'chest': {
         const at = cellSpot(e.cell);
         sound.ui('chestOpen');
-        fx.flash(at, s * 2, '#ffd060');
-        fx.sparks(at, '#ffe08a', 24, 420);
-        fx.word({ x: at.x, y: at.y - s * 0.6 }, 'RELIC!', 28, '#ffd23f');
+        // a beaten boss has the words and the light; its draft follows anyway
+        if (!bossNow) {
+          fx.flash(at, s * 2, '#ffd060');
+          fx.sparks(at, '#ffe08a', 24, 420);
+          fx.word({ x: at.x, y: at.y - s * 0.6 }, 'RELIC!', 28, '#ffd23f');
+        }
         holdFor(560);
         break;
       }
       case 'boss-hit': {
         const at = cellSpot(e.cell);
-        board.shakeBoss(e.strong);
-        fx.word({ x: at.x, y: at.y - s * 0.2 }, `-${e.damage}`, e.strong ? 32 : 22, e.strong ? '#ffd23f' : '#ffffff', 0, 0.8);
+        board.bossHit(e.strong);
+        if (!bossNow) fx.word({ x: at.x, y: at.y - s * 0.2 }, `-${e.damage}`, e.strong ? 32 : 22, e.strong ? '#ffd23f' : '#ffffff', 0, 0.8);
         if (e.strong) {
           fx.ring(at, s * 1.3, '#ffd45a');
           fx.sparks(at, '#ffe27a', 18, 420);
@@ -559,6 +568,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       case 'boss-quake': {
         const at = cellSpot(e.cell);
         sound.ui('mineBoss');
+        board.bossSlam();
         quake(14);
         for (let k = 0; k < 6; k++) fx.chips({ x: at.x, y: at.y - s * (1 + k * 0.25) }, mood.chips[1]!, 1, 30, s * 0.26);
         fx.dust(at, mood.chips[1]!, 6, s);
@@ -567,25 +577,26 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       }
       case 'boss-down': {
         const at = cellSpot(BOSS_HEART);
+        board.bossDown();
         sound.ui('mineBoss');
         later(performance.now() + 420, () => sound.ui('celebrate'));
         BOSS_CELLS.forEach((c, k) => {
           const p = cellSpot(c);
           later(performance.now() + k * 55, () => {
-            fx.flash(p, s, k % 2 ? '#ffd060' : '#ffffff');
+            if (c !== BOSS_HEART && k % 2 === 0) fx.flash(p, s * 0.8, '#ffd060');
             fx.chips(p, mood.chips[2]!, 5, 340, s * 0.2);
           });
         });
         fx.ring(at, s * 3.4, '#ffe08a');
         quake(18);
-        fx.word({ x: at.x, y: at.y - s }, 'BOSS DOWN!', 36, '#ffd23f', 0.25, 1.5);
+        fx.word({ x: at.x, y: at.y - s * 1.75 }, 'BOSS DOWN!', 36, '#ffd23f', 0.25, 1.5);
         const haul = spotOf(haulPill);
         fly(at, 'icon/coin', haul, { coins: e.gained.coins }, 10, 0.3);
         fly(at, 'icon/gem', haul, { gems: e.gained.gems }, Math.min(6, e.gained.gems), 0.45);
         fly(at, 'dig/ore', haul, { ore: e.gained.ore }, 4, 0.55);
-        fx.word({ x: at.x, y: at.y }, `+${KEY_REWARD.boss} VAULT KEYS`, 22, '#8ff0c0', 0.45, 1.5);
+        fx.word({ x: at.x, y: at.y + s * 1.55 }, `+${KEY_REWARD.boss} VAULT KEYS`, 22, '#8ff0c0', 0.45, 1.5);
         say('Boss beaten!', `+${KEY_REWARD.boss} vault keys. Now bank it or go deeper.`, 3600, 'is-found');
-        fx.word({ x: at.x, y: at.y + s * 0.6 }, `+${e.swings} swings`, 18, '#8ff0c0', 1, 1.4);
+        fx.word({ x: at.x, y: at.y + s * 2.15 }, `+${e.swings} swings`, 18, '#8ff0c0', 1, 1.4);
         holdFor(1900);
         break;
       }
@@ -692,14 +703,16 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     board.hold(Array.from({ length: v.cells.length }, (_, k) => k), performance.now() + (reducedMotion() ? 0 : RIDE * 0.42));
     hudHeld = performance.now() + (reducedMotion() ? 0 : RIDE * 0.42);
     inbox = [];
+    // descend() moves the run on in place, so take the number first
+    const to = run.floor + 1;
     if (!engine.dig.descend()) return;
     inbox = [];
     milestone = '';
     fx.clear();
     inFlight = { coins: 0, gems: 0, ore: 0 };
     flying = 0;
-    setMood(moodOf(run.floor + 1));
-    ride(run.floor + 1);
+    setMood(moodOf(to));
+    ride(to);
   }
 
   // ------------------------------------------------------------ cards
