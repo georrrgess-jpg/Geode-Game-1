@@ -9,6 +9,7 @@ import {
 } from './fxMath';
 import { Headline } from './fxHeadline';
 import { coinSprite, drawBurstRays, gemSprite, glowSprite } from './fxSprites';
+import { drawShowcase, type ShowcaseSpec } from './fxShowcase';
 
 export const PARTICLE_CAP = 180;
 const COIN_POOL = 28;
@@ -96,6 +97,8 @@ export class Vfx {
     on: false, x: 0, y: 0, radius: 100, color: null as string | null, age: 0, life: 1,
   }));
   readonly headline = new Headline();
+  /** Timed by the wall clock: the slow-motion beat slows the world, not the fanfare. */
+  private show: { spec: ShowcaseSpec; start: number } | null = null;
   private cursor = 0;
   private time = 0;
   private flashColor = '#FFFFFF';
@@ -113,6 +116,27 @@ export class Vfx {
     for (const r of this.rays) r.on = false;
     this.headline.clear();
     this.flashLife = 0;
+    this.show = null;
+  }
+
+  /** The big moment: the find held up over a darkened stage. A bigger one replaces a smaller. */
+  showcase(spec: ShowcaseSpec): void {
+    const age = this.showAge();
+    if (this.show && age < this.show.spec.life * 0.6 && this.show.spec.level > spec.level) return;
+    this.show = { spec, start: performance.now() + (spec.delay ?? 0) * 1000 };
+  }
+
+  get showcasing(): boolean {
+    return this.show !== null && this.showAge() < this.show.spec.life;
+  }
+
+  private showAge(): number {
+    return this.show ? (performance.now() - this.show.start) / 1000 : 0;
+  }
+
+  /** Put the reward under the showcase, so it never fights the headline for the same spot. */
+  showcaseReward(text: string): void {
+    if (this.show) this.show.spec.reward = text;
   }
 
   count(): number {
@@ -299,6 +323,7 @@ export class Vfx {
       if (t.age >= 0.95) t.on = false;
     }
     this.headline.update(dt);
+    if (this.show && this.showAge() >= this.show.spec.life) this.show = null;
     for (const r of this.rays) {
       if (!r.on) continue;
       r.age += dt;
@@ -566,8 +591,11 @@ export class Vfx {
     ctx.restore();
   }
 
-  /** The small tags, then the headline on top. */
+  /** The small tags, then the headline, or the showcase that takes its place. */
   drawText(ctx: Ctx, x: number, y: number, maxWidth: number, width: number, dpr: number): void {
+    const age = this.showAge();
+    const showing = this.show !== null && age >= 0 && age < this.show.spec.life;
+    if (showing) drawShowcase(ctx, this.show!.spec, age);
     for (const t of this.tags) {
       if (!t.on) continue;
       const k = t.age / 0.95;
@@ -584,6 +612,6 @@ export class Vfx {
       ctx.fillText(t.text, t.x, ty);
     }
     ctx.globalAlpha = 1;
-    this.headline.draw(ctx, x, y, maxWidth, width, dpr);
+    if (!showing) this.headline.draw(ctx, x, y, maxWidth, width, dpr);
   }
 }

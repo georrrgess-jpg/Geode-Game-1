@@ -1,19 +1,30 @@
 /**
- * One era composed for one geometry: a cached painting of the room, plus a light live layer
- * (window scenery, sunbeam, ambient life and the lamp).
+ * One era composed for one geometry: a cached picture of the room built from rendered pieces, plus
+ * a light live layer (window scenery, sunbeam, ambient life and the lamp).
  */
 import { type Ctx, type Geo, ao, glow, makeCanvas, poly, vGrad } from './bgPaint';
 import { Ambient } from './bgAmbient';
+import { FRAMES, art, glassPath, place, roomPieces, shelfSpot } from './bgArt';
 import { paintBench } from './bgBench';
-import { SHELF } from './bgDecor';
-import { paintFrame } from './bgFrame';
+import { paintFrame, paintTrimmings } from './bgFrame';
 import { Lamp, type LampState, flicker } from './bgLamp';
 import { type Sprite, put, sprite } from './bgSprite';
-import { paintWall } from './bgWalls';
-import { glassPath, paintWindowFrame, paintWindowShadow, paintWindowView } from './bgWindow';
 import { ERA_PALETTES, type EraPalette } from './palettes';
 
 export type { LampState } from './bgLamp';
+
+/** Throw a soft shadow down and right from whatever `draw` puts on the wall. */
+function lifted(ctx: Ctx, s: number, draw: () => void): void {
+  const m = ctx.getTransform();
+  const k = Math.hypot(m.a, m.b);
+  ctx.save();
+  ctx.shadowColor = 'rgba(10,2,18,0.55)';
+  ctx.shadowBlur = 12 * s * k;
+  ctx.shadowOffsetX = 5 * s * k;
+  ctx.shadowOffsetY = 7 * s * k;
+  draw();
+  ctx.restore();
+}
 
 export class Scene {
   private base: HTMLCanvasElement;
@@ -23,52 +34,128 @@ export class Scene {
   private lamp: Lamp;
   private life: Ambient;
   private pal: EraPalette;
+  /** False while some picture was still loading when the room was baked. */
+  private complete = false;
 
-  constructor(readonly geo: Geo, readonly era: number, dpr: number) {
+  constructor(readonly geo: Geo, readonly era: number, private readonly dpr: number) {
     const g = geo;
-    const s = g.s;
     this.pal = ERA_PALETTES[era]!;
-
-    const [base, ctx] = makeCanvas(g.W, g.H, dpr);
+    const [base] = makeCanvas(g.W, g.H, dpr);
     this.base = base;
-    paintWall(ctx, g, era);
-    paintWindowShadow(ctx, g, era);
-    paintWindowView(ctx, g, era);
-    paintWindowFrame(ctx, g, era);
-    SHELF[era]!(ctx, g);
-    this.calmZone(ctx);
-    paintBench(ctx, g, era);
-    paintFrame(ctx, g, era);
-    this.lighting(ctx);
-
     const r = g.win;
-    this.panes = sprite(r.w, r.h, -r.x, -r.y, dpr, (c) => {
-      glassPath(c, r, era, -1);
-      c.clip();
-      paintWindowFrame(c, g, era);
-      // Match the edge darkening baked into the room.
-      this.vignette(c);
-    });
+    this.panes = sprite(r.w, r.h, -r.x, -r.y, dpr, () => {});
     this.panes.ax = 0;
     this.panes.ay = 0;
-
-    this.beams = this.buildBeams(s);
-    this.lamp = new Lamp(g, era, dpr);
+    this.bake();
+    this.beams = this.buildBeams(g.s);
+    this.lamp = new Lamp(g, era);
     this.life = new Ambient(g, era, dpr);
+  }
+
+  private ready(): boolean {
+    return roomPieces(this.era).map(art).every(Boolean);
+  }
+
+  /** Paint the still parts of the room, back to front. */
+  private bake(): void {
+    const g = this.geo;
+    const ctx = this.base.getContext('2d')!;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.complete = this.ready();
+    this.wall(ctx);
+    this.window(ctx);
+    this.shelf(ctx);
+    this.calmZone(ctx);
+    paintBench(ctx, g, this.era);
+    paintFrame(ctx, g, this.era);
+    paintTrimmings(ctx, g, this.era);
+    this.lighting(ctx);
+    this.glazing();
+  }
+
+  /** The back wall, tiled along the bench, and put slightly out of focus behind the rock. */
+  private wall(ctx: Ctx): void {
+    const g = this.geo;
+    ctx.fillStyle = vGrad(ctx, 0, g.backY, [[0, this.pal.wall[1]], [1, this.pal.wall[0]]]);
+    ctx.fillRect(0, 0, g.W, g.H);
+    const img = art(`wall-${this.era}`);
+    if (!img) return;
+    const h = Math.ceil(Math.max(g.backY, Math.min(g.W * 0.34, g.backY * 1.35)));
+    const w = Math.ceil(h * (img.naturalWidth / img.naturalHeight));
+    ctx.imageSmoothingQuality = 'high';
+    let x = Math.round(g.cx - w / 2);
+    while (x > 0) x -= w;
+    for (; x < g.W; x += w) ctx.drawImage(img, x, g.backY - h + 1, w + 0.5, h);
+
+    // Depth of field: a small copy of the wall, stretched back over the middle.
+    const reach = g.r * 1.9;
+    const [small, sc] = makeCanvas(g.W / 4, g.backY / 4, 1);
+    sc.imageSmoothingQuality = 'high';
+    sc.drawImage(this.base, 0, 0, g.W * this.dpr, g.backY * this.dpr, 0, 0, small.width, small.height);
+    const [soft, fc] = makeCanvas(reach * 2, reach * 2, 1);
+    fc.imageSmoothingQuality = 'high';
+    fc.drawImage(small, reach - g.cx, reach - g.gy, small.width * 4, small.height * 4);
+    fc.globalCompositeOperation = 'destination-in';
+    const mask = fc.createRadialGradient(reach, reach, reach * 0.4, reach, reach, reach);
+    mask.addColorStop(0, 'rgba(0,0,0,0.92)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    fc.fillStyle = mask;
+    fc.fillRect(0, 0, reach * 2, reach * 2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, g.W, g.backY);
+    ctx.clip();
+    ctx.drawImage(soft, g.cx - reach, g.gy - reach, reach * 2, reach * 2);
+    ctx.restore();
+  }
+
+  private window(ctx: Ctx): void {
+    const g = this.geo;
+    const r = g.win;
+    ctx.save();
+    glassPath(ctx, r, this.era, 1);
+    ctx.clip();
+    const view = art(`view-${this.era}`);
+    if (view) ctx.drawImage(view, r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+    // Recess shade from the upper left.
+    ao(ctx, r.x, r.y, r.w, 14 * g.s, 'top', 0.4);
+    ao(ctx, r.x, r.y, 11 * g.s, r.h, 'left', 0.35);
+    ctx.restore();
+    lifted(ctx, g.s, () => place(ctx, art(`window-${this.era}`), FRAMES.window, r.x, r.y + r.h, r.w));
+  }
+
+  private shelf(ctx: Ctx): void {
+    const g = this.geo;
+    const s = g.s;
+    const { x, y, u } = shelfSpot(g);
+    if (this.era === 0) {
+      // Hung on two ropes off the beam.
+      for (const rx of [x, x + u]) {
+        ctx.beginPath();
+        ctx.moveTo(rx, g.top);
+        ctx.lineTo(rx, y);
+        ctx.lineCap = 'round';
+        for (const [w, color] of [[4.6, '#4a2410'], [3, '#b98a48'], [1, '#f2d298']] as const) {
+          ctx.lineWidth = w * s;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+        }
+      }
+    }
+    lifted(ctx, s, () => place(ctx, art(`shelf-${this.era}`), FRAMES.shelf, x, y, u));
   }
 
   /** A soft pool of shade behind the geode, ringed with warm light, so shells and crystals pop. */
   private calmZone(ctx: Ctx): void {
     const g = this.geo;
-    const rgb = this.era === 4 ? '18,62,58' : this.pal.shade;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, g.W, g.backY);
     ctx.clip();
     ctx.globalCompositeOperation = 'screen';
-    glow(ctx, g.cx, g.gy - g.r * 0.15, g.r * 2.1, this.pal.glow, 0.17);
+    glow(ctx, g.cx, g.gy - g.r * 0.15, g.r * 2.3, this.pal.glow, 0.2);
     ctx.globalCompositeOperation = 'source-over';
-    glow(ctx, g.cx, g.gy, g.r * 1.55, rgb, this.era === 4 ? 0.46 : 0.48);
+    glow(ctx, g.cx, g.gy, g.r * 1.55, this.era === 4 ? '18,62,58' : this.pal.shade, this.era === 4 ? 0.36 : 0.42);
     ctx.restore();
   }
 
@@ -86,7 +173,7 @@ export class Scene {
     ctx.fillRect(0, 0, g.W, g.H);
   }
 
-  /** Lamp pool, corner occlusion and edge darkening, baked into the painting. */
+  /** Lamp pool, corner occlusion and edge darkening, baked into the picture. */
   private lighting(ctx: Ctx): void {
     const g = this.geo;
     const p = this.pal;
@@ -102,6 +189,31 @@ export class Scene {
       ctx.fillRect(0, 0, g.W, g.top + 26 * s);
     }
     if (g.H > g.bottom) ao(ctx, 0, g.bottom - 16 * s, g.W, g.H - g.bottom + 16 * s, 'bottom', 0.6);
+  }
+
+  private glazing(): void {
+    const r = this.geo.win;
+    const c = this.panes.c.getContext('2d')!;
+    c.setTransform(this.dpr, 0, 0, this.dpr, -r.x * this.dpr, -r.y * this.dpr);
+    c.save();
+    glassPath(c, r, this.era, 1);
+    c.clip();
+    place(c, art(`window-${this.era}`), FRAMES.window, r.x, r.y + r.h, r.w);
+    // Match the edge darkening baked into the room.
+    c.globalCompositeOperation = 'source-atop';
+    this.vignette(c);
+    c.globalCompositeOperation = 'source-over';
+    // A sheen across the glass.
+    c.strokeStyle = 'rgba(255,255,255,0.14)';
+    c.lineCap = 'round';
+    for (const [dx, len, lw] of [[0.16, 0.3, 7], [0.3, 0.17, 3]] as const) {
+      c.lineWidth = lw * this.geo.s;
+      c.beginPath();
+      c.moveTo(r.x + r.w * dx, r.y + r.h * 0.78);
+      c.lineTo(r.x + r.w * (dx + len), r.y + r.h * 0.78 - r.w * len * 1.5);
+      c.stroke();
+    }
+    c.restore();
   }
 
   /** The key light: soft shafts from the window down to the bench, cached at half resolution. */
@@ -143,6 +255,7 @@ export class Scene {
     const g = this.geo;
     const A = ctx.globalAlpha;
     const tm = lamp.calm ? t * 0.35 : t;
+    if (!this.complete && this.ready()) this.bake();
     ctx.drawImage(this.base, 0, 0, g.W, g.H);
 
     ctx.save();

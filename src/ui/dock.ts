@@ -3,15 +3,15 @@ import {
   BOOST_MULT, FEVER_EVERY, FEVER_EVERY_CRUSHER, FEVER_PAYOUT, isMilestone, MILESTONE_EVERY,
 } from '../game/balance';
 import { formatNum } from '../shared/theme';
-import type { RenderView, UpgradeKind } from '../shared/types';
+import type { HitGrade, RenderView, UpgradeKind } from '../shared/types';
 import {
-  animate, burst, button, centreIn, el, floatLabel, flyIcons, holdRepeat, pop, pressable, reducedMotion, setClass,
-  setText, shake, type UiContext,
+  animate, burst, button, centreIn, el, floatLabel, flyIcons, holdRepeat, orb, pop, pressable, reducedMotion, setClass,
+  setText, shake, surge, type SurgeKind, type UiContext,
 } from './dom';
 import {
   coinIcon, crystalsIcon, flameIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, mapIcon, toIcon,
 } from './icons';
-import { isMaxed, UPGRADE_KINDS, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
+import { isMaxed, oddsBar, UPGRADE_KINDS, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
 
 export type NavKey = 'map' | 'shop' | 'shelf' | 'goals';
 
@@ -21,6 +21,8 @@ export interface DockHooks {
   /** Where the coins come from when you spend them. */
   coinIcon: Element;
   coinPill: HTMLElement;
+  /** Where on the stage an upgrade shows: the hammer, the geode or the buddy. */
+  stageSpot(kind: UpgradeKind): { x: number; y: number; r: number };
 }
 
 export interface Dock {
@@ -30,6 +32,12 @@ export interface Dock {
   celebrate(kind: UpgradeKind, gain: string): void;
   dot(key: NavKey, on: boolean, text?: string): void;
   pulseFever(): void;
+  /** While a sell or re-cut offer covers the cards and CRACK, neither takes input. */
+  offer(on: boolean): void;
+  /** The CRACK button answers the player's own hit. */
+  impact(grade: HitGrade): void;
+  /** A buddy added a chip to the waiting rock. */
+  chip(): void;
 }
 
 interface Card {
@@ -40,6 +48,7 @@ interface Card {
   effect: HTMLElement;
   vals: HTMLElement;
   pips: HTMLElement;
+  step: HTMLElement;
   unlock: HTMLElement;
   price: HTMLElement;
   fill: HTMLElement;
@@ -56,6 +65,10 @@ const NAV: Array<{ key: NavKey; label: string; icon: string; testid: string }> =
 
 /** The shortest time the CRACK button stays down, so even the quickest tap reads. */
 const MIN_PRESS_MS = 85;
+/** Held purchases come fast: the stage flare does not need to restart for every one. */
+const SURGE_GAP_MS = 320;
+
+const SURGE: Record<UpgradeKind, SurgeKind> = { hammer: 'power', luck: 'luck', chisel: 'buddy' };
 
 export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks): Dock {
   const { engine, sound, root } = ui;
@@ -105,7 +118,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       'up-info',
       `<span class="up-head"><span class="up-ico">${look.icon()}</span><span class="up-name"><b></b><small></small></span></span>
        <span class="up-effect"></span><span class="up-vals"></span>
-       <span class="up-pips">${'<i></i>'.repeat(MILESTONE_EVERY - 1)}<i class="up-prize">${gemIcon()}</i></span>
+       ${kind === 'luck' ? '<span class="up-odds"></span>' : ''}
+       <span class="up-step"><span class="up-pips">${'<i></i>'.repeat(MILESTONE_EVERY - 1)}</span><span class="up-prize">${gemIcon()}</span></span>
        <span class="up-unlock"></span><span class="up-q" aria-hidden="true">?</span>`,
       `upgrade-info-${kind}`,
       (ev) => hooks.info(kind, ev.detail === 0),
@@ -124,6 +138,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       effect: info.querySelector('.up-effect')!,
       vals: info.querySelector('.up-vals')!,
       pips: info.querySelector('.up-pips')!,
+      step: info.querySelector('.up-step')!,
       unlock: info.querySelector('.up-unlock')!,
       price: buy.querySelector('.up-price')!,
       fill: buy.querySelector('.up-fill')!,
@@ -133,7 +148,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     info.querySelector('.up-name b')!.textContent = upgradeText(engine, kind).name;
   }
 
-  const syncCards = (): void => {
+  const syncCards = (view: RenderView): void => {
     const coins = engine.state().coins;
     const costs = engine.costs();
     for (const kind of UPGRADE_KINDS) {
@@ -147,20 +162,34 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
         card.ratio = ratio;
         card.fill.style.transform = `scaleX(${ratio})`;
       }
-      const sig = `${t.level}|${t.now}|${t.next}|${price}|${can}|${t.unlockAt}|${t.unlock}`;
+      // the buddy card also shows how many chips the waiting rock has on it
+      const chips = kind === 'chisel' && view.buddyChipMax > 0 ? `${view.buddyChips}/${view.buddyChipMax}` : '';
+      const hammer = engine.state().equippedHammer;
+      const sig = `${t.level}|${t.now}|${t.next}|${price}|${can}|${t.unlockAt}|${t.unlock}|${chips}|${hammer}`;
       if (sig === card.cache) continue;
       card.cache = sig;
       setClass(card.node, 'can-buy', can);
       setClass(card.node, 'is-max', maxed);
       setClass(card.node, 'is-new', t.level === 0);
       setText(card.level, t.level === 0 ? 'Not hired' : `Lv ${t.level}`);
-      setText(card.effect, t.effect);
+      if (chips) {
+        card.effect.innerHTML = Array.from(
+          { length: view.buddyChipMax }, (_, i) => `<i class="up-chip${i < view.buddyChips ? ' on' : ''}"></i>`,
+        ).join('') + `<span>${view.buddyChips ? `+${Math.round(view.buddyBonus * 100)}%` : 'chips'}</span>`;
+        card.effect.title = `${chips} chips on this rock`;
+      } else setText(card.effect, t.effect);
+      setClass(card.effect, 'is-chips', !!chips);
       card.vals.innerHTML = t.next === null
         ? `<b>${t.now}</b>`
         : `<span>${t.now}</span>${toIcon('to')}<b>${t.next}</b>`;
       setClass(card.vals, 'is-long', t.now.length + (t.next?.length ?? 0) > 8);
+      // Fortune's odds as a picture: this level above, the next one below
+      const odds = card.info.querySelector('.up-odds');
+      if (odds) odds.innerHTML = oddsBar(t.level, hammer) + (maxed ? '' : oddsBar(t.level + 1, hammer));
       const pips = card.pips.children;
       for (let i = 0; i < pips.length; i++) setClass(pips[i]!, 'on', maxed || i < t.pips);
+      // one purchase away from the next big step
+      setClass(card.step, 'is-close', !maxed && t.pips >= MILESTONE_EVERY - 1);
       card.unlock.textContent = maxed ? t.unlock : t.level === 0 ? t.unlock : `Lv ${t.unlockAt}: ${t.unlock}`;
       card.price.innerHTML = maxed ? 'MAX' : `${coinIcon()}<b>${formatNum(price)}</b>`;
       card.info.setAttribute(
@@ -174,28 +203,44 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     }
   };
 
+  let surgedAt = 0;
+
   const celebrate = (kind: UpgradeKind, gain: string): void => {
     const card = cards[kind];
+    const look = UPGRADE_LOOK[kind];
     const at = centreIn(root, card.node);
     flyIcons(fxLayer, centreIn(root, hooks.coinIcon), centreIn(root, card.buy), coinIcon(), 4);
     card.node.classList.remove('bought');
     void card.node.offsetWidth;
     card.node.classList.add('bought');
-    pop(card.node, 1.07, 360);
-    pop(card.level, 1.6, 420);
-    pop(card.vals, 1.3, 460);
+    pop(card.node, 1.09, 380);
+    pop(card.level, 1.7, 420);
+    pop(card.vals, 1.35, 460);
     const filled = card.pips.querySelectorAll('.on');
     const last = filled[filled.length - 1];
-    if (last) pop(last, 2.2, 480);
-    burst(fxLayer, at.x, at.y - 10, UPGRADE_LOOK[kind].burst, 14, 58);
-    floatLabel(fxLayer, Math.max(70, Math.min(root.clientWidth - 70, at.x)), at.y - card.node.offsetHeight / 2 + 8, gain);
+    if (last) pop(last, 1.9, 480);
+    burst(fxLayer, at.x, at.y - 10, look.burst, 16, 66);
+    // what you bought, in big letters at the top of the dock, clear of the sweep bar
+    floatLabel(fxLayer, at.x, node.offsetTop + 40, gain, 'gain');
+    // ... and the thing on the bench lights up
+    const now = performance.now();
+    if (now - surgedAt < SURGE_GAP_MS) return;
+    surgedAt = now;
+    orb(fxLayer, centreIn(root, card.buy), hooks.stageSpot(kind), look.hue, () => {
+      const spot = hooks.stageSpot(kind);
+      surge(fxLayer, spot.x, spot.y, spot.r, look.hue, SURGE[kind]);
+      burst(fxLayer, spot.x, spot.y, look.burst, 14, spot.r * 1.2);
+    });
   };
 
   // ------------------------------------------------------------ CRACK
   const crack = el(
     'button', 'crack',
-    `<span class="crack-face">
+    `<span class="crack-glow"></span>
+     <span class="crack-face">
        <span class="crack-fever" data-testid="fever-strip"><i></i><span class="crack-count">${flameIcon()}<b></b></span></span>
+       <span class="crack-embers">${'<i></i>'.repeat(8)}</span>
+       <span class="crack-flash"></span>
        <span class="crack-main"><span class="crack-ico">${hammerIcon()}</span><span class="crack-text">CRACK!</span></span>
        <span class="crack-boost" hidden><b>${BOOST_MULT}×</b><small></small></span>
      </span>`,
@@ -209,6 +254,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   const crackIco = crack.querySelector<HTMLElement>('.crack-ico')!;
   const boost = crack.querySelector<HTMLElement>('.crack-boost')!;
   const boostLeft = boost.querySelector('small')!;
+  const flashNode = crack.querySelector<HTMLElement>('.crack-flash')!;
 
   let downAt = 0;
   let releaseTimer = 0;
@@ -266,13 +312,24 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     releaseTimer = 0;
     crack.classList.add('is-down');
     shockwave();
+    // light spills out from under the finger
+    const box = crack.getBoundingClientRect();
+    const shell = root.getBoundingClientRect();
+    flashNode.style.left = `${x === undefined ? box.width / 2 : x + shell.left - box.left}px`;
+    flashNode.style.top = `${y === undefined ? box.height / 2 : y + shell.top - box.top}px`;
+    animate(
+      flashNode,
+      [{ transform: 'translate(-50%,-50%) scale(0.15)', opacity: 1 }, { transform: 'translate(-50%,-50%) scale(1.5)', opacity: 0 }],
+      { duration: 360, easing: 'cubic-bezier(.1,.7,.3,1)' },
+    );
+    animate(crackText, [{ scale: '1' }, { scale: '1.2', offset: 0.25 }, { scale: '1' }], { duration: 260, easing: 'ease-out' });
     animate(
       crackIco,
-      [{ transform: 'rotate(-46deg) scale(1.1)' }, { transform: 'rotate(38deg) scale(1.3)', offset: 0.34 }, { transform: 'rotate(0)' }],
-      { duration: 280, easing: 'ease-out' },
+      [{ transform: 'rotate(-52deg) scale(1.15)' }, { transform: 'rotate(42deg) scale(1.45)', offset: 0.34 }, { transform: 'rotate(0)' }],
+      { duration: 300, easing: 'ease-out' },
     );
     const c = x === undefined || y === undefined ? centreIn(root, crack) : { x, y };
-    burst(fxLayer, c.x, c.y, ['#FFFFFF', '#FFD23F', '#C9FFE0', '#FF8A4C'], 12, 58);
+    burst(fxLayer, c.x, c.y, ['#FFFFFF', '#FFD23F', '#C9FFE0', '#FF8A4C'], 14, 72);
   };
   crack.addEventListener('pointerdown', (ev) => {
     ev.stopPropagation();
@@ -318,9 +375,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     if (boost.hidden === boosted) boost.hidden = !boosted;
     if (boosted) setText(boostLeft, `${view.boostCracks} left`);
 
-    const offer = view.recutOffer;
-    const mega = view.geode.isMega && !offer && !view.recut;
-    const label = view.recut ? 'STOP!' : offer ? 'SELL' : mega ? `SMASH ${view.geode.hitsDone}/${view.geode.hitsNeeded}` : view.feverActive ? `CRACK ×${FEVER_PAYOUT}` : 'CRACK!';
+    const mega = view.geode.isMega && !view.recutOffer && !view.recut;
+    const label = view.recut ? 'STOP!' : mega ? `SMASH ${view.geode.hitsDone}/${view.geode.hitsNeeded}` : view.feverActive ? `CRACK ×${FEVER_PAYOUT}` : 'CRACK!';
     if (label !== labelCache) {
       labelCache = label;
       crackText.textContent = label;
@@ -348,7 +404,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   return {
     node,
     update(view) {
-      syncCards();
+      syncCards(view);
       syncCrack(view);
     },
     celebrate,
@@ -360,10 +416,29 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       d.textContent = text;
       setClass(b, 'has-dot', on);
     },
+    offer(on) {
+      cardsRow.inert = on;
+      crack.inert = on;
+    },
     pulseFever() {
-      pop(crack, 1.06, 480);
+      pop(crack, 1.09, 560);
+      shockwave();
       const at = centreIn(root, crack);
-      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FF8A4C', '#FFF4DC'], 30, 130);
+      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FF8A4C', '#FFF4DC'], 36, 150);
+    },
+    impact(grade) {
+      if (grade !== 'PERFECT' && grade !== 'JACKPOT') return;
+      crack.classList.remove('hit-perfect', 'hit-jackpot');
+      void crack.offsetWidth;
+      crack.classList.add(grade === 'JACKPOT' ? 'hit-jackpot' : 'hit-perfect');
+      const at = centreIn(root, crack);
+      const jackpot = grade === 'JACKPOT';
+      burst(fxLayer, at.x, at.y, jackpot ? ['#FFF4DC', '#FFD23F', '#FF8AD8', '#7FE9FF'] : ['#FFD23F', '#FFF4DC'], jackpot ? 26 : 12, jackpot ? 150 : 100);
+    },
+    chip() {
+      const on = cards.chisel.effect.querySelectorAll('.up-chip.on');
+      const last = on[on.length - 1];
+      if (last) pop(last, 2, 420);
     },
   };
 }

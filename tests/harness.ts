@@ -1,6 +1,6 @@
 /**
  * Test harness for the engine: an in-memory save, a fixed random value and a settable wall clock.
- * rng 0.99 rolls a COMMON crystal; rng 0.02 an EPIC one (golden too from the 8th rock on).
+ * rng 0.99 rolls a COMMON crystal; rng 0.01 an EPIC one (golden too from the 8th rock on).
  */
 import * as B from '../src/game/balance';
 import { createEngine } from '../src/game/engine';
@@ -11,7 +11,7 @@ export const T0 = 1_750_000_000_000;
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 export const COMMON = 0.99;
-export const EPIC = 0.02;
+export const EPIC = 0.01;
 export const FINE = 1 / 240; // small enough not to step over the jackpot core
 
 export type Of<T extends GameEvent['type']> = Extract<GameEvent, { type: T }>;

@@ -119,7 +119,7 @@ export function twirl(keys: SwingKeys, base: Posed, p: number, turns: number): P
   const mid = L * 0.5;
   const lift = Math.sin(p * Math.PI);
   const cx = base.x + Math.sin(base.angle) * mid - lift * L * 0.46;
-  const cy = base.y - Math.cos(base.angle) * mid - lift * L * 0.46;
+  const cy = base.y - Math.cos(base.angle) * mid - lift * L * 0.24;
   const angle = base.angle - easeInOut(p) * turns * TAU;
   return { x: cx - Math.sin(angle) * mid, y: cy + Math.cos(angle) * mid, angle, squash: 1 + lift * 0.08 };
 }

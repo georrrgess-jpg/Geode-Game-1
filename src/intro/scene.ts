@@ -2,6 +2,7 @@
  * The crystal cavern behind the cinematic and title menu: cached parallax layers,
  * drifting motes, light rays and the screen layout that both canvas and DOM use.
  */
+import { drawSprite } from '../render/sprites';
 import { INK } from '../shared/theme';
 
 export type Ctx = CanvasRenderingContext2D;
@@ -20,6 +21,19 @@ export const hash = (n: number): number => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
+
+/** A rendered sprite centred on (x, y); `fallback` draws until (or unless) it is ready. */
+export function art(
+  ctx: Ctx, name: string, x: number, y: number, size: number, rot = 0, fallback?: () => void, flip = false,
+): void {
+  if (size < 1) return;
+  ctx.save();
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  if (flip) ctx.scale(-1, 1);
+  if (!drawSprite(ctx, name, 0, 0, size)) fallback?.();
+  ctx.restore();
+}
 
 export function canvasOf(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -80,11 +94,11 @@ export interface Tones {
   glow: string; // "r,g,b"
 }
 
-export const VIOLET: Tones = { light: '#E7C2FF', mid: '#A45BEB', dark: '#5B2A9E', glow: '176,104,255' };
-export const CYAN: Tones = { light: '#D2FBFF', mid: '#45CFE8', dark: '#19688F', glow: '80,214,240' };
-export const ROSE: Tones = { light: '#FFD6E6', mid: '#FF6FA5', dark: '#A52D68', glow: '255,110,170' };
-export const AMBER: Tones = { light: '#FFF2B8', mid: '#FFB52E', dark: '#B0600C', glow: '255,184,60' };
-export const TEAL: Tones = { light: '#CCFFEF', mid: '#2FE6C8', dark: '#0C8274', glow: '60,235,205' };
+export const VIOLET: Tones = { light: '#F1CCFF', mid: '#B44DFF', dark: '#5A17C4', glow: '190,90,255' };
+export const CYAN: Tones = { light: '#DAFFFF', mid: '#1FDCFF', dark: '#0667C2', glow: '40,220,255' };
+export const ROSE: Tones = { light: '#FFD9EC', mid: '#FF4F9E', dark: '#B5126A', glow: '255,80,160' };
+export const AMBER: Tones = { light: '#FFF7B8', mid: '#FFB400', dark: '#D45A00', glow: '255,180,20' };
+export const TEAL: Tones = { light: '#D5FFE9', mid: '#19F0B4', dark: '#04876F', glow: '30,245,180' };
 export const GEM_TONES = [VIOLET, CYAN, ROSE, AMBER, TEAL];
 
 /** A faceted crystal spike standing on (x, y), pointing along `angle` (0 = up). */
@@ -95,7 +109,7 @@ export function prism(ctx: Ctx, x: number, y: number, w: number, h: number, angl
   ctx.lineJoin = 'round';
   const hw = w / 2;
   const sh = -h * 0.74;
-  const face = (pts: number[], fill: string): void => {
+  const face = (pts: number[], fill: string | CanvasGradient): void => {
     ctx.beginPath();
     ctx.moveTo(pts[0]!, pts[1]!);
     for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i]!, pts[i + 1]!);
@@ -103,7 +117,11 @@ export function prism(ctx: Ctx, x: number, y: number, w: number, h: number, angl
     ctx.fillStyle = fill;
     ctx.fill();
   };
-  face([-hw, 0, -hw, sh, 0, -h, hw, sh, hw, 0], c.mid);
+  const body = ctx.createLinearGradient(0, -h, 0, 0);
+  body.addColorStop(0, c.light);
+  body.addColorStop(0.45, c.mid);
+  body.addColorStop(1, c.dark);
+  face([-hw, 0, -hw, sh, 0, -h, hw, sh, hw, 0], body);
   face([-hw, 0, -hw, sh, 0, -h, -hw * 0.34, sh * 0.9, -hw * 0.34, 0], c.light);
   face([hw * 0.4, 0, hw * 0.4, sh * 0.92, 0, -h, hw, sh, hw, 0], c.dark);
   face([-hw * 0.34, sh * 0.9, 0, -h, hw * 0.4, sh * 0.92], 'rgba(255,255,255,0.34)');
@@ -164,7 +182,7 @@ export function computeTitleLayout(w: number, h: number): TitleLayout {
       logo: { x: cx, y: Math.max(lh / 2 + 10, h * 0.3), w: lw, h: lh },
       hero,
       ledgeY,
-      buddy: { x: Math.min(w - r * 0.6, hero.x + r * 1.25), y: ledgeY + 2, size: r * 1.02 },
+      buddy: { x: Math.min(w - r * 0.66, hero.x + r * 1.55), y: ledgeY + 2, size: r * 1.15 },
       play: { x: cx, y: playY, w: Math.min(w * 0.38, 270), h: ph },
       line: { x: cx, y: playY + ph / 2 + 28, w: w * 0.5 },
       toggles: { x: cx, y: h - 30 },
@@ -187,7 +205,7 @@ export function computeTitleLayout(w: number, h: number): TitleLayout {
     logo: { x: w / 2, y: logoY, w: lw, h: lh },
     hero,
     ledgeY,
-    buddy: { x: Math.min(w - r * 0.62, hero.x + r * 1.55), y: ledgeY + 2, size: clamp(r * 0.98, 40, 100) },
+    buddy: { x: Math.min(w - r * 0.66, hero.x + r * 1.62), y: ledgeY + 2, size: clamp(r * 1.12, 46, 112) },
     play: { x: w / 2, y: playY, w: Math.min(w * 0.72, 310), h: ph },
     line: { x: w / 2, y: lineY, w: w - 24 },
     toggles: { x: w / 2, y: togglesY },
@@ -263,15 +281,42 @@ export function buildLayers(l: TitleLayout, dpr: number): Layers {
   // ----- back -----
   const [back, b] = make();
   const sky = b.createLinearGradient(0, -PAD, 0, h + PAD);
-  sky.addColorStop(0, '#120a24');
-  sky.addColorStop(0.42, '#2d1650');
-  sky.addColorStop(0.68, '#4a1f4e');
-  sky.addColorStop(1, '#2a1018');
+  sky.addColorStop(0, '#1a0f6b');
+  sky.addColorStop(0.3, '#4a18b0');
+  sky.addColorStop(0.55, '#a41fae');
+  sky.addColorStop(0.74, '#ff4f7d');
+  sky.addColorStop(0.86, '#ff9a3c');
+  sky.addColorStop(1, '#7a2350');
   b.fillStyle = sky;
   b.fillRect(-PAD, -PAD, w + PAD * 2, h + PAD * 2);
   b.globalCompositeOperation = 'lighter';
-  glow(b, l.hero.x, l.hero.y, Math.max(w, h) * 0.55, '150,80,210', 0.42);
-  glow(b, l.hero.x, l.hero.y + l.hero.r * 0.6, l.hero.r * 3.4, '255,150,70', 0.34);
+  glow(b, w * 0.08, h * 0.12, unit * 0.9, '0,190,255', 0.5);
+  glow(b, w * 0.95, h * 0.3, unit * 0.8, '255,40,190', 0.38);
+  glow(b, l.hero.x, l.hero.y, Math.max(w, h) * 0.5, '150,80,255', 0.3);
+  glow(b, l.hero.x, l.hero.y + l.hero.r * 0.6, l.hero.r * 3.2, '255,190,70', 0.42);
+  // Fixed shafts of light and soft bokeh.
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + 0.3;
+    const reach = Math.max(w, h);
+    const fan = b.createRadialGradient(l.hero.x, l.hero.y, 0, l.hero.x, l.hero.y, reach * 0.8);
+    fan.addColorStop(0, 'rgba(255,230,190,0.16)');
+    fan.addColorStop(1, 'rgba(255,230,190,0)');
+    b.fillStyle = fan;
+    b.beginPath();
+    b.moveTo(l.hero.x, l.hero.y);
+    b.lineTo(l.hero.x + Math.cos(a - 0.13) * reach, l.hero.y + Math.sin(a - 0.13) * reach);
+    b.lineTo(l.hero.x + Math.cos(a + 0.13) * reach, l.hero.y + Math.sin(a + 0.13) * reach);
+    b.closePath();
+    b.fill();
+  }
+  for (let i = 0; i < 34; i++) {
+    const r = 2 + hash(i + 900) * unit * 0.035;
+    glow(b, hash(i + 910) * w, hash(i + 920) * h * 0.85, r * 2, i % 2 ? '255,214,160' : '160,220,255', 0.35);
+  }
+  for (let i = 0; i < 60; i++) {
+    b.fillStyle = `rgba(255,255,255,${0.25 + hash(i + 940) * 0.6})`;
+    b.fillRect(hash(i + 950) * w, hash(i + 960) * h * 0.4, 1.4, 1.4);
+  }
   b.globalCompositeOperation = 'source-over';
 
   // Far arches: two ranges of soft rock.
@@ -285,11 +330,14 @@ export function buildLayers(l: TitleLayout, dpr: number): Layers {
     }
     pts.push([w + PAD, base - h * 0.14], [w + PAD, h + PAD]);
     rockPath(b, pts);
-    b.fillStyle = layer ? '#2a1440' : '#371a58';
+    const ridge = b.createLinearGradient(0, base - h * 0.2, 0, l.ledgeY + h * 0.05);
+    ridge.addColorStop(0, layer ? '#4a1786' : '#7426a8');
+    ridge.addColorStop(1, layer ? '#2a0f5c' : '#551b85');
+    b.fillStyle = ridge;
     b.fill();
   }
   b.save();
-  b.globalAlpha = 0.62;
+  b.globalAlpha = 0.85;
   for (let i = 0; i < 12; i++) {
     const x = hash(i + 3) * w;
     const y = l.ledgeY - h * 0.02 - hash(i + 9) * h * 0.11;
@@ -304,7 +352,7 @@ export function buildLayers(l: TitleLayout, dpr: number): Layers {
     const len = h * (0.025 + hash(i + 60) * 0.05) * (0.5 + edge);
     const half = unit * (0.028 + hash(i + 70) * 0.025);
     rockPath(b, [[x - half, -PAD], [x + half, -PAD], [x + (hash(i) - 0.5) * half, len]]);
-    b.fillStyle = '#170c2b';
+    b.fillStyle = '#24105c';
     b.fill();
   }
 
@@ -312,7 +360,7 @@ export function buildLayers(l: TitleLayout, dpr: number): Layers {
   const c = b;
   const depth = l.landscape ? w * 0.075 : w * 0.095;
   for (const side of [-1, 1] as const) {
-    wall(c, w, h, side, depth * 1.55, '#2b1546', 'rgba(150,96,205,0.3)', side * 17 + 30);
+    wall(c, w, h, side, depth * 1.55, '#3b1780', 'rgba(150,120,255,0.42)', side * 17 + 30);
     const clusters: Array<[number, Tones, number]> = side < 0
       ? [[0.2, CYAN, 0.8], [0.57, VIOLET, 1.15], [0.86, AMBER, 0.95]]
       : [[0.12, VIOLET, 0.9], [0.46, ROSE, 0.85], [0.79, TEAL, 1.1]];
@@ -321,7 +369,7 @@ export function buildLayers(l: TitleLayout, dpr: number): Layers {
       const y = h * at;
       const s = unit * 0.105 * scale;
       c.globalCompositeOperation = 'lighter';
-      glow(c, x, y - s * 0.4, s * 2.3, tones.glow, 0.34);
+      glow(c, x, y - s * 0.4, s * 2.5, tones.glow, 0.55);
       c.globalCompositeOperation = 'source-over';
       const lean = -side * 0.85;
       prism(c, x, y, s * 0.34, s * 0.95, lean - 0.55, tones);
@@ -331,7 +379,7 @@ export function buildLayers(l: TitleLayout, dpr: number): Layers {
         x: x + Math.sin(lean) * s * 1.2, y: y - Math.cos(lean) * s * 1.2, r: s * 0.2, phase: k * 2.1 + side,
       });
     });
-    wall(c, w, h, side, depth * 0.62, '#1a0d30', 'rgba(120,70,170,0.24)', side * 29 + 90);
+    wall(c, w, h, side, depth * 0.62, '#22095c', 'rgba(120,90,220,0.34)', side * 29 + 90);
   }
 
   // ----- ledge -----
@@ -342,9 +390,9 @@ export function buildLayers(l: TitleLayout, dpr: number): Layers {
   lip.push([w + PAD, top + 14]);
   rockPath(g, [...lip, [w + PAD, h + PAD], [-PAD, h + PAD]]);
   const stone = g.createLinearGradient(0, top, 0, h);
-  stone.addColorStop(0, '#5a3550');
-  stone.addColorStop(0.16, '#3b2038');
-  stone.addColorStop(1, '#170a18');
+  stone.addColorStop(0, '#8a3f8f');
+  stone.addColorStop(0.14, '#4c1f6e');
+  stone.addColorStop(1, '#190a3c');
   g.fillStyle = stone;
   g.fill();
   g.strokeStyle = INK;
@@ -352,8 +400,8 @@ export function buildLayers(l: TitleLayout, dpr: number): Layers {
   g.stroke();
   g.beginPath();
   lip.forEach(([x, y], i) => (i ? g.lineTo(x, y + 3) : g.moveTo(x, y + 3)));
-  g.strokeStyle = 'rgba(255,196,140,0.55)';
-  g.lineWidth = 2;
+  g.strokeStyle = '#ffd36a';
+  g.lineWidth = 3.5;
   g.stroke();
   // Carved seams.
   for (let i = 0; i < 9; i++) {

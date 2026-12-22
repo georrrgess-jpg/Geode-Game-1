@@ -1,0 +1,56 @@
+/** "What now?": after a quiet spell the best next move is ringed and named. Takes no input. */
+import type { Box } from './spotlight';
+
+export interface Nudge {
+  /**
+   * `under` hangs the word from the target's foot, for targets with something vital above them.
+   * A word that would then cover `clear` stands above the target instead.
+   */
+  show(target: Box, label: string, under?: boolean, clear?: Box | null): void;
+  hide(): void;
+}
+
+export function createNudge(root: HTMLElement): Nudge {
+  const el = document.createElement('div');
+  el.className = 'tut-nudge';
+  el.dataset.testid = 'nudge';
+  const ring = document.createElement('i');
+  const word = document.createElement('b');
+  el.append(ring, word);
+  let shown = '';
+
+  return {
+    show(target, label, under = false, clear = null) {
+      const W = root.clientWidth;
+      const H = root.clientHeight;
+      const key = `${label}|${Math.round(target.x)},${Math.round(target.y)},${Math.round(target.w)}|${W}x${H}`;
+      if (!el.isConnected) {
+        root.appendChild(el);
+        shown = '';
+      }
+      if (key === shown) return;
+      shown = key;
+      ring.style.left = `${target.x - 4}px`;
+      ring.style.top = `${target.y - 4}px`;
+      ring.style.width = `${target.w + 8}px`;
+      ring.style.height = `${target.h + 8}px`;
+      ring.style.borderRadius = `${target.r + 4}px`;
+      word.textContent = label;
+      const half = word.offsetWidth / 2;
+      const x = Math.min(W - half - 6, Math.max(half + 6, target.x + target.w / 2));
+      // worn like a badge on the control's edge, so it covers as little as it can
+      let y = !under && target.y > 90 ? target.y - 20 : target.y + target.h - 6;
+      const covers = clear && x - half < clear.x + clear.w && x + half > clear.x &&
+        y < clear.y + clear.h && y + word.offsetHeight > clear.y;
+      // a header badge keeps its word inside the header row, so the goal bar under it stays readable
+      if (target.y < 20 && !under) y = target.y + target.h - word.offsetHeight + 4;
+      // fully clear of both: the bob only ever lifts it further away
+      if (covers) y = target.y - word.offsetHeight - 6;
+      word.style.left = `${x}px`;
+      word.style.top = `${Math.min(H - 34, y)}px`;
+    },
+    hide() {
+      el.remove();
+    },
+  };
+}

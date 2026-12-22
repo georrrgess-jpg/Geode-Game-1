@@ -34,14 +34,14 @@ describe('Level Road', () => {
     const h = setup({ artisanLevel: 7 });
     expect(h.engine.levelRoad().claimable).toEqual([2, 3, 4, 5, 6, 7]);
     const paid = h.engine.claimLevel(2)!;
-    expect(paid).toEqual([{ kind: 'coins', amount: B.rewardCoins(100, 1) }]);
-    expect(h.engine.state().coins).toBe(500);
+    expect(paid).toEqual([{ kind: 'coins', amount: 300 }]); // 30 cracks of a 10-coin rock
+    expect(h.engine.state().coins).toBe(300);
     expect(h.of('level-reward')).toEqual([{ type: 'level-reward', level: 2, rewards: paid }]);
-    expect(h.of('payout').at(-1)).toEqual({ type: 'payout', coins: 500, gems: 0, source: 'level' });
+    expect(h.of('payout').at(-1)).toEqual({ type: 'payout', coins: 300, gems: 0, source: 'level' });
     expect(h.engine.claimLevel(2)).toBeNull();
     h.reload();
     expect(h.engine.claimLevel(2)).toBeNull();
-    expect(h.engine.state().coins).toBe(500);
+    expect(h.engine.state().coins).toBe(300);
     expect(h.engine.levelRoad().claimed).toEqual([2]);
   });
 
@@ -52,12 +52,12 @@ describe('Level Road', () => {
   });
 
   it('gives free upgrade levels, with milestone gems on the way', () => {
-    const h = setup({ artisanLevel: 40, hammerLevel: 4 });
+    const h = setup({ artisanLevel: 40, hammerLevel: 9 });
     h.engine.claimLevel(5); // +2 Power
-    expect(h.engine.state().hammerLevel).toBe(6);
-    expect(h.of('upgrade')).toEqual([{ type: 'upgrade', kind: 'hammer', level: 6 }]);
+    expect(h.engine.state().hammerLevel).toBe(11);
+    expect(h.of('upgrade')).toEqual([{ type: 'upgrade', kind: 'hammer', level: 11 }]);
     expect(h.of('hammer-evolve')).toEqual([{ type: 'hammer-evolve', visual: 'iron' }]);
-    expect(h.of('milestone')).toEqual([{ type: 'milestone', kind: 'hammer', level: 5, gems: B.MILESTONE_GEMS }]);
+    expect(h.of('milestone')).toEqual([{ type: 'milestone', kind: 'hammer', level: 10, gems: B.MILESTONE_GEMS }]);
     expect(h.engine.state().gems).toBe(B.MILESTONE_GEMS);
     h.engine.claimLevel(9); // +2 Fortune
     expect(h.engine.state().luckLevel).toBe(3);
@@ -148,8 +148,8 @@ describe('goals', () => {
     expect(h.of('goal-done').filter((e) => e.slot === 0)).toHaveLength(1);
     expect(h.of('goal-progress').filter((e) => e.slot === 0)).toHaveLength(5);
     const coins = h.engine.state().coins;
-    // 20 cracks' worth is lifted to the 50-crack floor, both as shown and as paid.
-    const reward = [{ kind: 'coins' as const, amount: B.rewardCoins(goalFor(0, 1).rewards[0]!.amount, 1) }];
+    // 30 cracks' worth, both as shown and as paid
+    const reward = [{ kind: 'coins' as const, amount: 300 }];
     expect(h.engine.goals()[0]!.def.rewards).toEqual(reward);
     expect(h.engine.claimGoal(0)).toEqual(reward);
     expect(h.engine.state().coins).toBe(coins + reward[0]!.amount);
@@ -221,8 +221,50 @@ describe('goals', () => {
     });
     h.engine.prestige();
     const [coinGoal, finished] = h.engine.goals();
-    expect(coinGoal).toMatchObject({ done: false, def: { target: goalFor(index, 1).target } });
-    expect(finished).toMatchObject({ done: true, def: { rewards: [{ kind: 'coins', amount: goalFor(0, 8).rewards[0]!.amount }] } });
+    // back at the Riverbank with a fresh hammer: a crack is worth about 10 coins again
+    const worth = B.crackWorth({ tier: 1, hammerLevel: 1, stars: 1, globalMult: h.engine.coinMultiplier() });
+    expect(coinGoal).toMatchObject({ done: false, def: { target: B.crackReward(150, worth) } });
+    expect(finished).toMatchObject({ done: true, def: { rewards: [{ kind: 'coins', amount: B.crackReward(30, worth) }] } });
+  });
+});
+
+describe('coin rewards follow what a crack pays', () => {
+  const rich: Partial<SaveState> = {
+    hammerLevel: 60, unlockedTier: 4, selectedTier: 4, artisanLevel: 40, chestsReady: 1, ownedHammers: ['magnet'],
+    equippedHammer: 'magnet', tierCracks: [0, 0, 0, 120, 0, 0, 0, 0], ...known,
+  };
+  const worthOf = (h: Harness): number => B.crackWorth({
+    tier: 4, hammerLevel: h.engine.state().hammerLevel, stars: 3, globalMult: h.engine.coinMultiplier(),
+  });
+
+  it('pays level, goal, chest and daily coins in cracks of the current place and upgrades', () => {
+    const h = setup({ ...rich, goals: [goal(0, 5, 1), goal(900), goal(901)] });
+    const worth = worthOf(h);
+    expect(worth).toBeGreaterThan(10_000);
+    // the screens preview with the same numbers that are paid
+    expect(levelRewards(11)).toEqual([{ kind: 'coins', amount: B.crackReward(100, worth) }]);
+    expect(h.engine.claimLevel(11)).toEqual(levelRewards(11));
+    expect(h.engine.claimGoal(0)).toEqual([{ kind: 'coins', amount: B.crackReward(30, worth) }]);
+    expect(h.engine.claimDaily()).toEqual(dailyRewards(1, 4));
+    expect(dailyRewards(1, 4)[0]!.amount).toBe(B.crackReward(50, worth));
+    const chest = h.engine.openChest()!;
+    expect(chest[0]!.amount / worth).toBeGreaterThanOrEqual(35);
+    expect(chest[0]!.amount / worth).toBeLessThanOrEqual(90);
+  });
+
+  it('grows an unclaimed reward with Power but leaves a coin goal target where it was', () => {
+    const index = indexOf('coins');
+    const h = setup({ ...rich, coins: 1e12, goals: [goal(index, 0, 4), goal(0, 5, 4), goal(901)] });
+    const before = h.engine.goals();
+    expect(before[0]!.def.target).toBe(B.crackReward(150, worthOf(h)));
+    for (let i = 0; i < 10; i++) h.engine.buyHammer();
+    const after = h.engine.goals();
+    expect(after[1]!.def.rewards[0]!.amount).toBeGreaterThan(before[1]!.def.rewards[0]!.amount);
+    expect(after[0]!.def.target).toBe(before[0]!.def.target);
+    expect(after[0]!.def.title).toBe(before[0]!.def.title);
+    h.engine.flush();
+    h.reload();
+    expect(h.engine.goals()[0]!.def.target).toBe(before[0]!.def.target);
   });
 });
 
@@ -236,15 +278,15 @@ describe('chests and boost', () => {
     expect(h.of('chest-ready')).toEqual([{ type: 'chest-ready', ready: 1 }]);
   });
 
-  /** A chest as the player gets it: the coin roll is never under 50 cracks' worth. */
-  const chestAt = (roll: number) =>
-    chestRewards(1, [roll, roll, roll]).map((r) => (r.kind === 'coins' ? { ...r, amount: B.rewardCoins(r.amount, 1) } : r));
+  /** A chest as a new player gets it, at 10 coins a crack. */
+  const chestAt = (roll: number) => chestRewards(1, [roll, roll, roll], 10);
 
   it('opens a chest once, with three rewards', () => {
     const h = setup({ chestsReady: 1 });
     expect(h.engine.openChest()).toEqual(chestAt(COMMON));
-    expect(h.engine.state().coins).toBe(700);
-    expect(h.engine.state().gems).toBe(12 + 20);
+    expect(h.engine.state().coins).toBe(800); // about 80 cracks, as a round number
+    expect(h.engine.state().gems).toBe(8);
+    expect(h.engine.state().hammerLevel).toBe(2); // the rare tenth slot: a free Power level
     expect(h.of('chest-opened')).toHaveLength(1);
     expect(h.of('payout').at(-1)!.source).toBe('chest');
     expect(h.engine.openChest()).toBeNull();
@@ -275,7 +317,7 @@ describe('daily gift', () => {
     const h = setup();
     expect(h.of('daily-ready')).toEqual([{ type: 'daily-ready', day: 1 }]);
     expect(h.engine.daily()).toEqual({ claimable: true, day: 1 });
-    expect(h.engine.claimDaily()).toEqual(dailyRewards(1, 1));
+    expect(h.engine.claimDaily()).toEqual([{ kind: 'coins', amount: 500 }]);
     expect(h.engine.daily()).toEqual({ claimable: false, day: 1 });
     expect(h.engine.claimDaily()).toBeNull();
     h.reload();
@@ -407,10 +449,10 @@ describe('tutorial', () => {
   it('makes the buddy wait', () => {
     const h = fresh({ chiselLevel: 5 });
     h.step(20);
-    expect(h.of('swing')).toHaveLength(0);
+    expect(h.of('buddy-chip')).toHaveLength(0);
     h.engine.setTutorial(B.TUTORIAL_DONE);
     h.step(20);
-    expect(h.of('swing').length).toBeGreaterThan(0);
+    expect(h.of('buddy-chip').length).toBeGreaterThan(0);
   });
 
   it('records its step and can be replayed', () => {
@@ -451,7 +493,7 @@ describe('pausing and the opening events', () => {
     expect(h.events.filter((e) => e.type !== 'payout')).toEqual([]);
     h.engine.setPaused(false, 'title');
     h.step(0.1);
-    expect(h.events.map((e) => e.type)).toEqual(['spawn', 'offline-ready', 'daily-ready']);
+    expect(h.events.map((e) => e.type)).toEqual(['spawn', 'daily-ready']);
     expect(h.engine.view().time - h.engine.view().geode.spawnedAt).toBeLessThan(0.2);
   });
 

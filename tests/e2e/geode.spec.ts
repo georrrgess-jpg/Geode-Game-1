@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HAMMERS, getTier } from '../../src/data/catalog';
 import { goalFor, levelRewards } from '../../src/data/rewards';
-import { TUTORIAL_DONE, hammerCost, luckCost, rewardCoins } from '../../src/game/balance';
+import { TUTORIAL_DONE, hammerCost, luckCost, rewardCoins, FEVER_EVERY, PRESTIGE_DIVISOR } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { GeodeDebug, SaveState } from '../../src/shared/types';
 
@@ -102,9 +102,7 @@ async function press(target: Locator): Promise<void> {
 
 /** Closes whichever modal, sheet, tip or offer is blocking play. */
 async function dismissOne(page: Page): Promise<boolean> {
-  if (await isShown(page, 'offline-claim')) {
-    await press(page.getByTestId('offline-claim'));
-  } else if (await isShown(page, 'chest-modal')) {
+  if (await isShown(page, 'chest-modal')) {
     // The chest opens by itself, then offers its Collect button.
     await expect(page.getByTestId('chest-claim')).toBeVisible();
     await press(page.getByTestId('chest-claim'));
@@ -391,7 +389,7 @@ async function playFromTitle(page: Page): Promise<void> {
 /** A real mouse press at the middle of a control, so anything covering it receives the tap instead. */
 async function tapAt(page: Page, id: string): Promise<void> {
   const box = await page.getByTestId(id).boundingBox();
-  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.3); // on the geode
 }
 
 test('a new player goes through the title screen and the whole tutorial with the real buttons', async ({ page }) => {
@@ -523,7 +521,7 @@ test('the daily gift is offered once a day', async ({ page }) => {
 });
 
 test('the Map sells the next place and travels between places', async ({ page }) => {
-  await boot(page, { coins: 20_000 });
+  await boot(page, { coins: getTier(2).unlockCost + 5_000 });
   await press(page.getByTestId('tier-chip'));
   await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'map');
   await page.waitForTimeout(700);
@@ -531,7 +529,7 @@ test('the Map sells the next place and travels between places', async ({ page })
   await expect.poll(async () => (await readSave(page)).unlockedTier).toBe(2);
   expect((await readSave(page)).selectedTier).toBe(2);
   await settle(page); // the new place is celebrated
-  expect(await dbg(page, 'coins')).toBe(20_000 - getTier(2).unlockCost);
+  expect(await dbg(page, 'coins')).toBe(5_000);
   await press(page.getByTestId('nav-map'));
   await press(page.getByTestId('map-node-1').locator('button'));
   await expect.poll(() => dbg(page, 'tier')).toBe(1);
@@ -545,7 +543,7 @@ test('the first pointerdown unlocks audio and a tap on the workbench strikes', a
   expect(await dbg(page, 'audioState')).toBe('none');
   await page.screenshot({ path: shot('01_initial_t1.png') });
   const box = (await page.locator('#shell').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.3); // on the geode
   await expect.poll(() => dbg(page, 'audioState')).toBe('running');
   await expect.poll(() => dbg(page, 'totalCracks')).toBe(1);
 });
@@ -607,7 +605,7 @@ test('desktop shows a centred portrait card and nothing scrolls, even in short l
 });
 
 test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and reload', async ({ page }) => {
-  await boot(page);
+  await boot(page, { feverCharge: FEVER_EVERY - 10 }); // Gold Fever due after ten cracks
   await press(page.getByTestId('crack-btn')); // a real gesture first, to unlock audio
   await expect.poll(() => dbg(page, 'totalCracks')).toBe(1);
 
@@ -744,21 +742,17 @@ test('a forced Mega-Geode takes three swings and particles stay capped', async (
   expect(peak).toBeLessThanOrEqual(180);
 });
 
-test('offline earnings wait in a chest until claimed', async ({ page }) => {
+test('nothing is earned while the player is away, even with a buddy', async ({ page }) => {
   await boot(page, { chiselLevel: 3, lastSeen: Date.now() - 2 * 3_600_000 });
-  await expect(page.getByTestId('offline-modal')).toBeVisible();
-  await page.waitForTimeout(700);
-  await expectClean(page, 'offline modal', { required: ['offline-claim'] });
+  await page.waitForTimeout(1_500);
+  await expect(page.getByTestId('offline-modal')).toHaveCount(0);
   expect(await dbg(page, 'coins')).toBe(0);
-  await press(page.getByTestId('offline-claim'));
-  await expect(page.getByTestId('offline-modal')).toBeHidden();
-  await expect.poll(() => dbg(page, 'coins')).toBeGreaterThan(0);
-  await settle(page);
+  expect(await dbg(page, 'phase')).toBe('IDLE');
 });
 
 test('prestige waits at the end of the Map once T6 is unlocked and fits the small screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
-  await boot(page, { unlockedTier: 6, selectedTier: 6, lifetimeCoins: 800_000_000, artisanLevel: 26, gems: 500 });
+  await boot(page, { unlockedTier: 6, selectedTier: 6, lifetimeCoins: 16 * PRESTIGE_DIVISOR, artisanLevel: 26, gems: 500 });
   await settle(page);
   await expectMainHud(page, 'late game');
   await openDrawer(page, 'nav-map', 'map', MAP_IDS);
@@ -782,4 +776,187 @@ test('still plays when storage is blocked, as in a sandboxed frame', async ({ pa
   await crackOne(page);
   await crackOne(page);
   expect(await dbg(page, 'totalCracks')).toBe(2);
+});
+
+// ---------- scrolling ----------
+
+/** A late game, so every menu has as much to show as it ever will. */
+const LONG_MENUS: Partial<SaveState> = {
+  coins: 5_000_000, gems: 500, lifetimeCoins: 16 * PRESTIGE_DIVISOR, hammerLevel: 12, luckLevel: 6, chiselLevel: 4,
+  unlockedTier: 6, selectedTier: 6, artisanLevel: 55, claimedLevels: [2, 3],
+  tips: ['recut', 'fever', 'mega', 'golden', 'buddy', 'chest', 'goal', 'road', 'map', 'hammers', 'hire', 'fortune', 'shelf'],
+};
+
+/** Every sheet, by the taps that reach it. */
+const SCROLL_PATHS: Array<[name: string, taps: string[]]> = [
+  ...SHEETS.map(([opener, kind]): [string, string[]] => [opener.startsWith('upgrade-') ? opener : kind, [opener]]),
+  ['prestige', ['nav-map', 'prestige-btn']],
+  ['crystal close-up', ['shelf-btn', 'pedestal']],
+];
+
+interface ScrollBox {
+  height: number;
+  max: number;
+  top: number;
+  sideways: number;
+  /** Empty space under the last thing in the list. */
+  blank: number;
+  x: number;
+  y: number;
+}
+
+/** The scrolling boxes of the open sheet. */
+const scrollBoxes = (page: Page): Promise<ScrollBox[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid="drawer"] *')]
+      .filter((n) => /(auto|scroll)/.test(getComputedStyle(n).overflowY))
+      .map((n) => {
+        const box = n.getBoundingClientRect();
+        const ends = [...n.querySelectorAll('*')].map((k) => k.getBoundingClientRect()).filter((r) => r.height > 0);
+        const last = Math.max(box.top, ...ends.map((r) => r.bottom));
+        return {
+          height: n.scrollHeight,
+          max: n.scrollHeight - n.clientHeight,
+          top: n.scrollTop,
+          sideways: n.scrollWidth - n.clientWidth,
+          blank: n.scrollHeight - (last - box.top + n.scrollTop),
+          x: box.left + box.width / 2,
+          y: box.top + box.height / 2,
+        };
+      }),
+  );
+
+/** Everything that must never move: the window and the fixed frames around the game. */
+const pageOffsets = (page: Page): Promise<number[]> =>
+  page.evaluate(() => [
+    scrollX,
+    scrollY,
+    ...['html', 'body', '#app', '#shell', '#hud'].map((s) => document.querySelector(s)!.scrollTop),
+    document.documentElement.scrollHeight - innerHeight,
+  ]);
+const AT_REST = [0, 0, 0, 0, 0, 0, 0, 0];
+
+/** A real finger drag (Playwright's touchscreen only taps). */
+async function swipe(page: Page, x: number, fromY: number, toY: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number): Promise<unknown> =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] });
+  await touch('touchStart', fromY);
+  for (let i = 1; i <= 8; i++) {
+    await touch('touchMove', fromY + ((toY - fromY) * i) / 8);
+    await page.waitForTimeout(16);
+  }
+  await touch('touchEnd');
+  await cdp.detach();
+}
+
+test.describe('scrolling', () => {
+  test.use({ hasTouch: true });
+
+  for (const [width, height] of [[320, 568], [844, 390]] as const) {
+    test(`every menu has a fixed length, an end, and keeps the page still at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await boot(page, LONG_MENUS);
+      await settle(page);
+
+      for (const [name, taps] of SCROLL_PATHS) {
+        for (const id of taps) {
+          await press(page.getByTestId(id).first());
+          await page.waitForTimeout(700); // sheet spring and entrance
+        }
+        const heights = async (): Promise<number[]> => (await scrollBoxes(page)).map((b) => b.height);
+        const first = await heights();
+        for (let i = 0; i < 3; i++) {
+          await page.waitForTimeout(400);
+          expect(await heights(), `${name}: length while idle`).toEqual(first);
+        }
+
+        for (const [i, box] of (await scrollBoxes(page)).entries()) {
+          const now = async (): Promise<ScrollBox> => (await scrollBoxes(page))[i]!;
+          expect(box.sideways, `${name}: sideways`).toBeLessThanOrEqual(1);
+          if (box.max <= 1) continue;
+
+          // A finger moves it.
+          await swipe(page, box.x, box.y + 40, box.y - 40);
+          await expect.poll(async () => (await now()).top, { message: `${name}: swipe` }).toBeGreaterThan(0);
+          await page.waitForTimeout(400); // let the fling stop
+
+          // The wheel reaches the end, and pushing on past it changes nothing.
+          await page.mouse.move(box.x, box.y);
+          await page.mouse.wheel(0, 20_000);
+          await expect.poll(async () => (await now()).max - (await now()).top, { message: `${name}: end` }).toBeLessThanOrEqual(1);
+          await page.mouse.wheel(0, 2_000);
+          await swipe(page, box.x, box.y + 40, box.y - 40);
+          await page.waitForTimeout(600);
+          const end = await now();
+          expect(end.height, `${name}: length after scrolling`).toBe(box.height);
+          expect(end.max - end.top, `${name}: stays at the end`).toBeLessThanOrEqual(1);
+          expect(end.blank, `${name}: blank tail`).toBeLessThanOrEqual(32);
+        }
+        expect(await pageOffsets(page), `${name}: the page moved`).toEqual(AT_REST);
+        await closeDrawer(page);
+      }
+    });
+  }
+
+  test('wheel and swipes over the game never scroll the page that embeds it', async ({ page, baseURL }) => {
+    const host = `<body style="margin:0"><div style="height:200px"></div>
+      <iframe src="/" style="display:block;border:0;width:390px;height:700px"></iframe><div style="height:3000px"></div></body>`;
+    await page.route(`${baseURL}/embed-host`, (route) => route.fulfill({ contentType: 'text/html', body: host }));
+    await seed(page, LONG_MENUS);
+    await skipIntro(page);
+    await page.goto('/embed-host');
+    const game = page.frameLocator('iframe');
+    await expect(game.getByTestId('crack-btn')).toBeVisible();
+    await page.waitForTimeout(1_000);
+
+    const hostTop = (): Promise<number> => page.evaluate(() => Math.round(scrollY));
+    const drag = async (label: string): Promise<void> => {
+      // top bar, middle, lower down and the very bottom of the frame
+      for (const y of [30, 320, 560, 670]) {
+        for (const dir of [1, -1]) {
+          await page.evaluate(() => scrollTo(0, 200));
+          await page.mouse.move(195, y);
+          await page.mouse.wheel(0, 600 * dir);
+          await swipe(page, 195, y, Math.max(5, Math.min(695, y - 160 * dir)));
+          await page.waitForTimeout(250);
+          expect(await hostTop(), `${label}: host moved from y=${y}`).toBe(200);
+        }
+      }
+    };
+    await drag('workbench');
+    for (const opener of ['nav-goals', 'upgrade-info-luck', 'settings-btn']) {
+      await page.evaluate(() => scrollTo(0, 200));
+      await game.getByTestId(opener).click({ force: true });
+      await page.waitForTimeout(700);
+      await drag(opener);
+      // a drag on the header may have pulled the sheet down and closed it
+      const close = game.getByTestId('drawer-close');
+      if (await close.count()) await close.click({ force: true });
+      await page.waitForTimeout(300);
+    }
+
+    // The host does scroll where the game is not, so the checks above mean something.
+    await page.evaluate(() => scrollTo(0, 200));
+    await page.mouse.move(195, 780);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(hostTop).toBeGreaterThan(200);
+  });
+});
+
+test('short and wide: a compact dock, whole tap targets and a nudge clear of CRACK', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await boot(page, {
+    ...LONG_MENUS,
+    goals: [{ index: 0, tier: 1, progress: goalFor(0, 1).target }, { index: 1, tier: 1, progress: 1 }, { index: 2, tier: 1, progress: 0 }],
+    nextGoalIndex: 3,
+  });
+  await settle(page);
+  await expectMainHud(page, 'short and wide');
+  const nudge = page.getByTestId('nudge').locator('b');
+  await expect(nudge).toHaveText('Claim your prize!', { timeout: 20_000 });
+  await page.waitForTimeout(600);
+  const word = (await nudge.boundingBox())!;
+  const crack = (await page.getByTestId('crack-btn').boundingBox())!;
+  expect(word.y + word.height <= crack.y || word.x + word.width <= crack.x || word.x >= crack.x + crack.width).toBe(true);
 });

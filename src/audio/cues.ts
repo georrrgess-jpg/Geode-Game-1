@@ -1,7 +1,13 @@
 /**
  * The sound palette: warm wood, stone, brass and crystal. No samples, no assets.
+ *
+ * Loudness ladder (max 400 ms K-weighted, measured through the mix): ticks, pickups and taps
+ * about -40 LUFS, other interface -37 to -33, strikes miss < good < perfect < jackpot (-32 to
+ * -12), claims and small rewards -20 to -12, rare moments -13 to -10. Peaks follow the same
+ * order, so the reward is what you hear.
+ * The more often a cue fires, the quieter, rounder and more varied it is.
  */
-import { createBuf, finish, fm, noise, partials, pluck, tone, type Buf } from './synth';
+import { createBuf, finish, fm, noise, partials, pluck, tone, RENDER_RATE, type Buf } from './synth';
 
 export type BusName = 'perc' | 'chime' | 'ui';
 
@@ -13,6 +19,10 @@ export interface CueDef {
   prio: number;
   /** Seconds the music steps back while this plays. */
   duck?: number;
+  /** How far it steps back (music gain while ducked). */
+  duckTo?: number;
+  /** Top-end roll-off in Hz (default 8000): lower for anything that rings in the 2-6 kHz band. */
+  lp?: number;
   bus: BusName;
   /** Number of differently seeded takes, to stop repeats sounding mechanical. */
   variants?: number;
@@ -156,7 +166,7 @@ function choir(b: Buf, t: number, notes: number[], amp: number, dur: number, a =
 function coinSpill(b: Buf, t: number, amp: number, count: number, spread: number): void {
   for (let i = 0; i < count; i++) {
     const at = t + Math.pow(i / count, 1.4) * spread + b.rand() * 0.025;
-    const f = 2100 + b.rand() * 1700;
+    const f = 1400 + b.rand() * 1200;
     partials(b, at, f, amp * (1 - (i / count) * 0.55), [[1, 1, 0.028], [1.47, 0.45, 0.02], [2.3, 0.2, 0.012]], 0.001);
   }
 }
@@ -186,11 +196,22 @@ function debris(b: Buf, t: number, amp: number, count: number, spread: number): 
   }
 }
 
+/** Warm low swell under the biggest moments: a soft hit and a held fifth. */
+function crown(b: Buf, t: number, amp: number, dur: number): void {
+  tone(b, t, 98, amp * 0.5, { to: 65.4, glide: 0.2, tau: 0.3, a: 0.008 });
+  pad(b, t, [C3, G3, C4], amp * 0.13, dur, 0.05);
+}
+
+/** Held brass chord. */
+function fanfare(b: Buf, t: number, notes: number[], amp: number, len: number): void {
+  notes.forEach((f, i) => horn(b, t, f, amp * (1 - i * 0.14), len));
+}
+
 // ---------- Cue table ----------
 
 function ladder(f: number): CueDef {
   return {
-    dur: 0.8, peak: 0.34, prio: 3, bus: 'chime',
+    dur: 0.8, peak: 0.216, prio: 3, bus: 'chime', lp: 5000,
     render: (b) => {
       chime(b, 0, f, 1, 0.2);
       chime(b, 0.05, f * 2, 0.18, 0.12);
@@ -201,24 +222,27 @@ function ladder(f: number): CueDef {
 export const CUES = {
   // ----- Interface -----
   uiTap: {
-    dur: 0.12, peak: 0.24, prio: 2, bus: 'ui',
+    dur: 0.12, peak: 0.2, prio: 2, bus: 'ui', variants: 3, lp: 4200,
     render: (b) => {
-      wood(b, 0, 660, 0.8);
-      tone(b, 0, 330, 0.5, { to: 250, glide: 0.04, tau: 0.022 });
+      const f = 560 + b.rand() * 60;
+      tone(b, 0, f, 0.7, { to: f * 0.78, glide: 0.04, a: 0.004, tau: 0.022 });
+      tone(b, 0, f / 2, 0.45, { a: 0.004, tau: 0.02 });
+      noise(b, 0, 0.12, { type: 'bp', f: 1400, q: 1, a: 0.002, tau: 0.005 });
     },
   },
   /** The big chunky button: click, body and a tiny upward bounce. */
   uiPress: {
-    dur: 0.22, peak: 0.4, prio: 3, bus: 'ui', variants: 3,
+    dur: 0.24, peak: 0.3, prio: 3, bus: 'ui', variants: 4, lp: 5000,
     render: (b) => {
-      noise(b, 0, 0.45, { type: 'bp', f: 2600 + b.rand() * 500, q: 1.1, tau: 0.004 });
-      tone(b, 0, 250, 1, { to: 118, glide: 0.05, tau: 0.034, a: 0.002 });
-      wood(b, 0.004, 430 + b.rand() * 40, 0.5);
-      tone(b, 0.035, 310, 0.3, { to: 470, glide: 0.05, a: 0.008, tau: 0.028 });
+      // A cushioned "clunk-pop": body first, hardly any click.
+      noise(b, 0, 0.16, { type: 'bp', f: 1500 + b.rand() * 400, q: 0.9, a: 0.002, tau: 0.006 });
+      tone(b, 0, 230 + b.rand() * 30, 1, { to: 112, glide: 0.05, tau: 0.036, a: 0.004 });
+      tone(b, 0.004, 420 + b.rand() * 40, 0.3, { to: 330, glide: 0.04, a: 0.004, tau: 0.024 });
+      tone(b, 0.035, 300, 0.32, { to: 455, glide: 0.05, a: 0.01, tau: 0.03 });
     },
   },
   uiOpen: {
-    dur: 0.34, peak: 0.23, prio: 2, bus: 'ui',
+    dur: 0.34, peak: 0.22, prio: 2, bus: 'ui',
     render: (b) => {
       noise(b, 0, 0.45, { type: 'bp', f: 500, to: 2100, q: 1.2, a: 0.05, tau: 0.05 });
       wood(b, 0, 420, 0.55);
@@ -227,7 +251,7 @@ export const CUES = {
     },
   },
   uiClose: {
-    dur: 0.3, peak: 0.2, prio: 2, bus: 'ui',
+    dur: 0.3, peak: 0.16, prio: 2, bus: 'ui',
     render: (b) => {
       noise(b, 0, 0.4, { type: 'bp', f: 1800, to: 450, q: 1.2, a: 0.03, tau: 0.05 });
       pluck(b, 0, A5, 0.35, 0.25, 0.4);
@@ -235,16 +259,16 @@ export const CUES = {
       wood(b, 0.08, 360, 0.55);
     },
   },
-  uiTick: { dur: 0.14, peak: 0.13, prio: 1, bus: 'ui', render: (b) => { wood(b, 0, 1150, 1); } },
+  uiTick: { dur: 0.14, peak: 0.14, prio: 1, bus: 'ui', lp: 3500, render: (b) => { wood(b, 0, 820, 1); } },
   step: {
-    dur: 0.6, peak: 0.26, prio: 3, bus: 'chime',
+    dur: 0.6, peak: 0.327, prio: 3, bus: 'chime',
     render: (b) => {
       strum(b, 0, [G5, C6], 0.075, 0.7, 0.5);
       chime(b, 0.075, C6, 0.35, 0.13);
     },
   },
   reward: {
-    dur: 0.75, peak: 0.36, prio: 4, bus: 'chime',
+    dur: 0.75, peak: 0.4, prio: 4, bus: 'chime', lp: 5000,
     render: (b) => {
       tone(b, 0, C5, 0.35, { to: C6, glide: 0.05, a: 0.004, tau: 0.04 });
       glass(b, 0.04, C6, 0.6, 0.18);
@@ -255,7 +279,7 @@ export const CUES = {
 
   // ----- Cinematic -----
   introRise: {
-    dur: 3.2, peak: 0.42, prio: 5, bus: 'chime', duck: 3.2,
+    dur: 3.2, peak: 0.466, prio: 5, bus: 'chime', duck: 3.2,
     render: (b) => {
       tone(b, 0, 65.4, 0.35, { to: C3, glide: 2.8, a: 2.4, tau: 0.18, shape: 'tri' });
       tone(b, 0, C3, 0.22, { to: C4, glide: 2.8, a: 2.6, tau: 0.14 });
@@ -270,7 +294,7 @@ export const CUES = {
     },
   },
   introImpact: {
-    dur: 2.8, peak: 0.66, prio: 5, bus: 'chime', duck: 2.2,
+    dur: 2.8, peak: 0.95, prio: 5, bus: 'chime', duck: 2.2,
     render: (b) => {
       boom(b, 0, 1);
       crack(b, 0, 0.75, 2200, 16, 0.2);
@@ -281,7 +305,7 @@ export const CUES = {
     },
   },
   logo: {
-    dur: 2.4, peak: 0.46, prio: 5, bus: 'chime', duck: 2,
+    dur: 2.4, peak: 0.534, prio: 5, bus: 'chime', duck: 2,
     render: (b) => {
       // The first four notes of the title theme.
       [C5, F5, G5, A5].forEach((f, i) => {
@@ -293,15 +317,16 @@ export const CUES = {
     },
   },
   denied: {
-    dur: 0.32, peak: 0.3, prio: 2, bus: 'ui',
+    dur: 0.3, peak: 0.15, prio: 2, bus: 'ui', variants: 2, lp: 2400,
     render: (b) => {
-      wood(b, 0, 235, 1);
-      wood(b, 0.11, 196, 0.9);
-      tone(b, 0.11, 147, 0.25, { tau: 0.05, shape: 'tri' });
+      // Two soft, round "bup"s: "not yet", never a buzzer.
+      const f = 262 + b.rand() * 8;
+      tone(b, 0, f, 0.8, { to: f * 0.92, glide: 0.06, a: 0.012, tau: 0.035 });
+      tone(b, 0.1, f * 0.84, 0.65, { to: f * 0.78, glide: 0.08, a: 0.012, tau: 0.045 });
     },
   },
   claim: {
-    dur: 0.9, peak: 0.36, prio: 4, bus: 'chime',
+    dur: 0.9, peak: 0.44, prio: 4, bus: 'chime', lp: 5000,
     render: (b) => {
       wood(b, 0, 500, 0.5);
       arp(b, 0.02, [G5, C6, E6], 0.065, 0.6, 0.2);
@@ -309,7 +334,7 @@ export const CUES = {
     },
   },
   buy: {
-    dur: 0.5, peak: 0.3, prio: 3, bus: 'ui',
+    dur: 0.5, peak: 0.4, prio: 3, bus: 'ui', lp: 4500,
     render: (b) => {
       wood(b, 0, 520, 0.7);
       clank(b, 0.04, 1480, 0.35, 0.07);
@@ -327,17 +352,17 @@ export const CUES = {
 
   // ----- Workbench -----
   thud: {
-    dur: 0.4, peak: 0.55, prio: 2, bus: 'perc', variants: 3,
+    dur: 0.4, peak: 0.36, prio: 2, bus: 'perc', variants: 4, lp: 4500,
     render: (b) => {
-      const f = 112 + b.rand() * 22;
+      const f = 104 + b.rand() * 30;
       thump(b, 0, 0.9, f);
-      wood(b, 0.004, 290 + b.rand() * 60, 0.32);
-      crack(b, 0.012, 0.16, 1500, 4, 0.08);
-      thump(b, 0.11 + b.rand() * 0.02, 0.2, f * 1.15);
+      wood(b, 0.006, 260 + b.rand() * 80, 0.2);
+      debris(b, 0.02, 0.08, 3, 0.09);
+      thump(b, 0.11 + b.rand() * 0.02, 0.18, f * 1.15);
     },
   },
   megaThud: {
-    dur: 0.9, peak: 0.66, prio: 4, bus: 'perc',
+    dur: 0.9, peak: 0.6, prio: 4, bus: 'perc',
     render: (b) => {
       thump(b, 0, 1, 92);
       wood(b, 0.01, 210, 0.35);
@@ -356,7 +381,7 @@ export const CUES = {
     },
   },
   spawnEpic: {
-    dur: 1.4, peak: 0.34, prio: 4, bus: 'chime',
+    dur: 1.4, peak: 0.453, prio: 4, bus: 'chime',
     render: (b) => {
       noise(b, 0, 0.14, { type: 'bp', f: 260, to: 2600, q: 2, a: 0.3, tau: 0.08 });
       choir(b, 0.1, [A3, E4], 0.05, 1.2, 0.3);
@@ -365,8 +390,9 @@ export const CUES = {
     },
   },
   spawnMythic: {
-    dur: 2.2, peak: 0.48, prio: 5, bus: 'chime', duck: 1.6,
+    dur: 2.4, peak: 0.718, prio: 5, bus: 'chime', duck: 2, duckTo: 0.28, lp: 6500,
     render: (b) => {
+      crown(b, 0.42, 0.7, 1.8);
       noise(b, 0, 0.14, { type: 'bp', f: 400, to: 6000, q: 2, a: 0.45, tau: 0.09 });
       choir(b, 0.15, [C4, G4, E5], 0.05, 1.9, 0.3);
       brassBell(b, 0.42, C5, 0.3, 0.6);
@@ -375,7 +401,7 @@ export const CUES = {
     },
   },
   spawnGold: {
-    dur: 2.2, peak: 0.52, prio: 5, bus: 'chime', duck: 1.7,
+    dur: 2.2, peak: 0.815, prio: 5, bus: 'chime', duck: 1.9, duckTo: 0.28, lp: 5500,
     render: (b) => {
       strum(b, 0, [C5, E5, G5, C6, E6, G6], 0.045, 0.4, 1.0);
       choir(b, 0.12, [G4, C5, E5], 0.05, 1.8, 0.2);
@@ -385,28 +411,29 @@ export const CUES = {
     },
   },
   whoosh: {
-    dur: 0.2, peak: 0.26, prio: 2, bus: 'perc', variants: 3,
+    dur: 0.2, peak: 0.2, prio: 2, bus: 'perc', variants: 4, lp: 3200,
     render: (b) => {
-      const top = 1500 + b.rand() * 500;
-      noise(b, 0, 1, { type: 'bp', f: 320, to: top, q: 1.6, a: 0.085, tau: 0.025 });
-      noise(b, 0.02, 0.35, { type: 'lp', f: 600, to: 300, a: 0.06, tau: 0.03 });
+      // Soft air moved by the swing: no hiss on top.
+      const top = 900 + b.rand() * 400;
+      noise(b, 0, 0.8, { type: 'bp', f: 260, to: top, q: 1.3, a: 0.09, tau: 0.028 });
+      noise(b, 0.02, 0.5, { type: 'lp', f: 520, to: 280, a: 0.07, tau: 0.03 });
     },
   },
   miss: {
-    dur: 0.32, peak: 0.38, prio: 3, bus: 'perc', variants: 3,
+    dur: 0.32, peak: 0.34, prio: 3, bus: 'perc', variants: 4, lp: 3000,
     render: (b) => {
       // A dull, soft "tock": clearly weaker, never scolding.
-      tone(b, 0, 190 + b.rand() * 20, 0.8, { to: 120, glide: 0.08, tau: 0.045, a: 0.003 });
-      noise(b, 0, 0.7, { type: 'lp', f: 1100 + b.rand() * 250, q: 0.9, tau: 0.02 });
-      wood(b, 0.002, 250, 0.4);
-      debris(b, 0.04, 0.16, 4, 0.14);
+      tone(b, 0, 180 + b.rand() * 30, 0.8, { to: 118, glide: 0.08, tau: 0.045, a: 0.004 });
+      noise(b, 0, 0.45, { type: 'lp', f: 850 + b.rand() * 250, q: 0.8, a: 0.003, tau: 0.02 });
+      wood(b, 0.002, 235, 0.3);
+      debris(b, 0.04, 0.1, 3, 0.14);
     },
   },
   good: {
-    dur: 0.7, peak: 0.52, prio: 3, bus: 'perc', variants: 3,
+    dur: 0.7, peak: 0.62, prio: 3, bus: 'perc', variants: 4, lp: 4800,
     render: (b) => {
-      noise(b, 0, 0.5, { type: 'hp', f: 3500, tau: 0.003 });
-      crack(b, 0, 0.75, 2000 + b.rand() * 500, 5, 0.05);
+      noise(b, 0, 0.08, { type: 'hp', f: 3000, a: 0.002, tau: 0.003 });
+      crack(b, 0, 0.4, 1800 + b.rand() * 400, 5, 0.05);
       thump(b, 0, 0.75, 140 + b.rand() * 18);
       wood(b, 0.003, 330 + b.rand() * 40, 0.35);
       glass(b, 0.014, E6, 0.17, 0.12);
@@ -415,10 +442,10 @@ export const CUES = {
     },
   },
   perfect: {
-    dur: 1.4, peak: 0.63, prio: 4, bus: 'perc', variants: 2,
+    dur: 1.4, peak: 0.8, prio: 4, bus: 'perc', variants: 3, lp: 6500,
     render: (b) => {
-      noise(b, 0, 0.7, { type: 'hp', f: 4200, tau: 0.003 });
-      crack(b, 0, 0.85, 2600, 9, 0.08);
+      noise(b, 0, 0.3, { type: 'hp', f: 3600, a: 0.002, tau: 0.003 });
+      crack(b, 0, 0.7, 2200 + b.rand() * 300, 8, 0.08);
       thump(b, 0, 0.95, 128);
       tone(b, 0, 78, 0.45, { to: 50, glide: 0.2, tau: 0.12 });
       glass(b, 0.012, C6, 0.3, 0.3);
@@ -430,11 +457,13 @@ export const CUES = {
     },
   },
   jackpot: {
-    dur: 2.3, peak: 0.68, prio: 5, bus: 'perc', duck: 1.2,
+    dur: 2.3, peak: 0.95, prio: 5, bus: 'perc', duck: 1.4, duckTo: 0.3, lp: 6500,
     render: (b) => {
       noise(b, 0, 0.7, { type: 'hp', f: 4200, tau: 0.003 });
       crack(b, 0, 0.8, 3000, 10, 0.09);
       boom(b, 0, 0.8);
+      crown(b, 0.05, 0.7, 1.7);
+      fanfare(b, 0.3, [C5, E5, G5, C6], 0.11, 1.1);
       noise(b, 0.02, 0.16, { type: 'bp', f: 500, to: 6000, q: 1.4, a: 0.3, tau: 0.12 });
       strum(b, 0.04, [C5, E5, G5, C6, E6, G6], 0.045, 0.3, 1.0);
       arp(b, 0.05, [C5, E5, G5, C6, D6, E6, G6], 0.055, 0.2, 0.42);
@@ -451,7 +480,7 @@ export const CUES = {
   ladder4: ladder(A5),
   ladder5: ladder(C6),
   megaHit: {
-    dur: 0.5, peak: 0.45, prio: 3, bus: 'perc',
+    dur: 0.5, peak: 0.46, prio: 3, bus: 'perc',
     render: (b) => {
       thump(b, 0, 0.8, 100);
       crack(b, 0.01, 0.6, 1600, 8, 0.14);
@@ -459,7 +488,7 @@ export const CUES = {
     },
   },
   splitStone: {
-    dur: 0.7, peak: 0.4, prio: 3, bus: 'perc', variants: 3,
+    dur: 0.7, peak: 0.357, prio: 3, bus: 'perc', variants: 4, lp: 4500,
     render: (b) => {
       noise(b, 0, 0.5, { type: 'bp', f: 600, to: 1500, q: 1, a: 0.015, tau: 0.05 });
       wood(b, 0.09, 290 + b.rand() * 50, 0.6);
@@ -470,7 +499,7 @@ export const CUES = {
     },
   },
   splitBig: {
-    dur: 1.7, peak: 0.64, prio: 5, bus: 'perc', duck: 1,
+    dur: 1.7, peak: 0.8, prio: 5, bus: 'perc', duck: 1,
     render: (b) => {
       boom(b, 0, 0.7);
       debris(b, 0.15, 0.3, 26, 0.9);
@@ -483,7 +512,7 @@ export const CUES = {
   },
   // Break-open stings, one per rarity.
   splitRare: {
-    dur: 1.0, peak: 0.3, prio: 3, bus: 'chime',
+    dur: 1.0, peak: 0.34, prio: 3, bus: 'chime', lp: 5000,
     render: (b) => {
       arp(b, 0, [E5, A5, E6], 0.06, 0.45, 0.2);
       glass(b, 0.12, A6, 0.18, 0.2);
@@ -491,7 +520,7 @@ export const CUES = {
     },
   },
   splitEpic: {
-    dur: 1.5, peak: 0.42, prio: 4, bus: 'chime',
+    dur: 1.5, peak: 0.66, prio: 4, bus: 'chime',
     render: (b) => {
       noise(b, 0, 0.1, { type: 'bp', f: 800, to: 5000, q: 1.6, a: 0.18, tau: 0.06 });
       strum(b, 0.04, [A4, C5, E5, A5, C6, E6], 0.04, 0.4, 1.1);
@@ -500,9 +529,11 @@ export const CUES = {
     },
   },
   splitMythic: {
-    dur: 2.6, peak: 0.56, prio: 5, bus: 'chime', duck: 1.8,
+    dur: 2.6, peak: 0.93, prio: 5, bus: 'chime', duck: 2.2, duckTo: 0.25, lp: 6500,
     render: (b) => {
       boom(b, 0, 0.45);
+      crown(b, 0.2, 0.9, 2.2);
+      fanfare(b, 0.34, [C5, E5, G5], 0.11, 1.5);
       strum(b, 0.02, [C4, G4, C5, E5, G5, C6, E6, G6], 0.038, 0.32, 1.5);
       choir(b, 0.2, [C4, G4, E5, A5], 0.035, 2.2, 0.2);
       brassBell(b, 0.34, C6, 0.22, 0.7);
@@ -511,7 +542,7 @@ export const CUES = {
     },
   },
   splitGold: {
-    dur: 2.4, peak: 0.6, prio: 5, bus: 'chime', duck: 1.8,
+    dur: 2.4, peak: 0.95, prio: 5, bus: 'chime', duck: 2.2, duckTo: 0.28, lp: 5000,
     render: (b) => {
       boom(b, 0, 0.5);
       coinSpill(b, 0.04, 0.2, 46, 1.6);
@@ -526,30 +557,36 @@ export const CUES = {
 
   // ----- Pickups and ticks -----
   coin: {
-    dur: 0.2, peak: 0.19, prio: 1, bus: 'ui',
+    dur: 0.2, peak: 0.228, prio: 1, bus: 'ui', variants: 4, lp: 4000,
     render: (b) => {
-      partials(b, 0, C7, 1, [[1, 1, 0.028], [1.5, 0.3, 0.018], [2.4, 0.12, 0.01]], 0.001);
-      tone(b, 0.022, E7, 0.6, { tau: 0.026 });
-      noise(b, 0, 0.15, { type: 'hp', f: 6000, tau: 0.002 });
+      // A small warm "plink" an octave under a real coin's ring, so a long fountain stays easy.
+      const f = E6 * (0.99 + b.rand() * 0.02);
+      tone(b, 0, f, 0.8, { a: 0.003, tau: 0.03 });
+      tone(b, 0, f * 1.5, 0.2, { a: 0.003, tau: 0.018 });
+      tone(b, 0.022, f * 2, 0.16, { a: 0.003, tau: 0.02 });
+      tone(b, 0, f / 2, 0.25, { a: 0.003, tau: 0.02 });
     },
   },
   gem: {
-    dur: 0.55, peak: 0.24, prio: 2, bus: 'chime',
+    dur: 0.55, peak: 0.162, prio: 2, bus: 'chime', variants: 3, lp: 4500,
     render: (b) => {
-      chime(b, 0, E6, 0.7, 0.09);
-      chime(b, 0.045, A6, 0.55, 0.11);
-      tone(b, 0.08, E7, 0.18, { tau: 0.07 });
+      const f = C6 * (0.995 + b.rand() * 0.01);
+      chime(b, 0, f, 0.7, 0.09);
+      chime(b, 0.045, f * 1.5, 0.4, 0.11);
+      tone(b, 0.08, f * 2, 0.1, { a: 0.006, tau: 0.07 });
     },
   },
-  chiselTick: {
-    dur: 0.13, peak: 0.14, prio: 1, bus: 'perc', variants: 3,
+  /** A buddy chips the waiting rock: a pebble-sized "tk", felt more than heard. */
+  buddyChip: {
+    dur: 0.1, peak: 0.186, prio: 1, bus: 'perc', variants: 4, lp: 3500,
     render: (b) => {
-      wood(b, 0, 760 + b.rand() * 160, 1);
-      clank(b, 0.002, 2300 + b.rand() * 200, 0.18, 0.012);
+      const f = 620 + b.rand() * 220;
+      tone(b, 0, f, 1, { to: f * 0.8, glide: 0.03, a: 0.004, tau: 0.014 });
+      noise(b, 0.002, 0.2, { type: 'bp', f: 1500 + b.rand() * 500, q: 2, a: 0.002, tau: 0.004 });
     },
   },
   recutTick: {
-    dur: 0.1, peak: 0.17, prio: 2, bus: 'ui',
+    dur: 0.1, peak: 0.263, prio: 2, bus: 'ui', lp: 3500,
     render: (b) => {
       wood(b, 0, 880, 1);
       tone(b, 0, 1760, 0.2, { tau: 0.014 });
@@ -563,7 +600,7 @@ export const CUES = {
     },
   },
   recutWin: {
-    dur: 1.6, peak: 0.55, prio: 5, bus: 'chime', duck: 1.3,
+    dur: 1.6, peak: 0.442, prio: 5, bus: 'chime', duck: 1.3, lp: 5000,
     render: (b) => {
       clank(b, 0, 2100, 0.45, 0.1);
       arp(b, 0.04, [G5, C6, E6, G6, C7], 0.065, 0.4, 0.28);
@@ -573,7 +610,7 @@ export const CUES = {
     },
   },
   recutFail: {
-    dur: 0.7, peak: 0.4, prio: 4, bus: 'perc',
+    dur: 0.7, peak: 0.36, prio: 4, bus: 'perc',
     render: (b) => {
       crack(b, 0, 0.8, 1300, 6, 0.1);
       wood(b, 0.02, 220, 0.6);
@@ -583,7 +620,7 @@ export const CUES = {
 
   // ----- Fever and streak -----
   feverStart: {
-    dur: 2.2, peak: 0.64, prio: 5, bus: 'chime', duck: 1.3,
+    dur: 2.2, peak: 0.597, prio: 5, bus: 'chime', duck: 1.4, lp: 6000,
     render: (b) => {
       brassBell(b, 0, C5, 0.6, 0.7);
       brassBell(b, 0.16, G5, 0.48, 0.6);
@@ -596,14 +633,14 @@ export const CUES = {
     },
   },
   feverEnd: {
-    dur: 1.1, peak: 0.28, prio: 4, bus: 'chime',
+    dur: 1.1, peak: 0.255, prio: 4, bus: 'chime',
     render: (b) => {
       arp(b, 0, [C6, A5, G5, E5], 0.1, 0.35, 0.2);
       brassBell(b, 0.4, C5, 0.25, 0.3);
     },
   },
   streakSaved: {
-    dur: 0.9, peak: 0.36, prio: 4, bus: 'chime',
+    dur: 0.9, peak: 0.409, prio: 4, bus: 'chime',
     render: (b) => {
       clank(b, 0, 1180, 0.7, 0.18);
       chime(b, 0.07, E6, 0.4, 0.18);
@@ -611,7 +648,7 @@ export const CUES = {
     },
   },
   streakLost: {
-    dur: 0.55, peak: 0.19, prio: 2, bus: 'chime',
+    dur: 0.55, peak: 0.167, prio: 2, bus: 'chime',
     render: (b) => {
       tone(b, 0, E5, 0.6, { tau: 0.09, a: 0.01, shape: 'tri' });
       tone(b, 0.12, C5, 0.6, { to: C5 * 0.94, glide: 0.2, tau: 0.11, a: 0.01, shape: 'tri' });
@@ -620,7 +657,7 @@ export const CUES = {
 
   // ----- Upgrades and unlocks -----
   upHammer: {
-    dur: 0.9, peak: 0.45, prio: 4, bus: 'perc',
+    dur: 0.9, peak: 0.62, prio: 4, bus: 'perc', lp: 5500,
     render: (b) => {
       thump(b, 0, 0.5, 160);
       clank(b, 0, 880, 0.8, 0.14);
@@ -630,7 +667,7 @@ export const CUES = {
     },
   },
   upLuck: {
-    dur: 1.0, peak: 0.36, prio: 4, bus: 'chime',
+    dur: 1.0, peak: 0.413, prio: 4, bus: 'chime', lp: 5000,
     render: (b) => {
       wood(b, 0, 480, 0.4);
       arp(b, 0.02, [G5, A5, C6, D6, E6, A6], 0.042, 0.32, 0.16);
@@ -638,7 +675,7 @@ export const CUES = {
     },
   },
   upChisel: {
-    dur: 0.9, peak: 0.42, prio: 4, bus: 'perc',
+    dur: 0.9, peak: 0.586, prio: 4, bus: 'perc', lp: 5000,
     render: (b) => {
       ratchet(b, 0, 9, 0.6, 0.05, 0.88);
       clank(b, 0.33, 1320, 0.75, 0.12);
@@ -646,7 +683,7 @@ export const CUES = {
     },
   },
   milestone: {
-    dur: 2.2, peak: 0.6, prio: 5, bus: 'chime', duck: 1.6,
+    dur: 2.2, peak: 0.6, prio: 5, bus: 'chime', duck: 1.6, lp: 5500,
     render: (b) => {
       thump(b, 0, 0.6, 130);
       horn(b, 0, G4, 0.18, 0.2);
@@ -662,7 +699,7 @@ export const CUES = {
     },
   },
   hammerEvolve: {
-    dur: 2.0, peak: 0.6, prio: 5, bus: 'chime', duck: 1.5,
+    dur: 2.0, peak: 0.828, prio: 5, bus: 'chime', duck: 1.5,
     render: (b) => {
       noise(b, 0, 0.2, { type: 'bp', f: 400, to: 5200, q: 2, a: 0.4, tau: 0.06 });
       tone(b, 0, C4, 0.18, { to: C5, glide: 0.42, a: 0.35, tau: 0.08, shape: 'tri' });
@@ -674,22 +711,24 @@ export const CUES = {
     },
   },
   unlockTier: {
-    dur: 2.0, peak: 0.6, prio: 5, bus: 'chime', duck: 1.3,
+    dur: 2.8, peak: 0.95, prio: 5, bus: 'chime', duck: 2.4, duckTo: 0.25, lp: 6500,
     render: (b) => {
-      // Stone door grinding open, then a fanfare.
-      noise(b, 0, 0.5, { type: 'lp', f: 260, to: 700, q: 1.3, a: 0.12, tau: 0.16, am: [27, 0.7] });
+      // Stone door grinding open, then a fanfare into the new place.
+      noise(b, 0, 0.45, { type: 'lp', f: 260, to: 700, q: 1.3, a: 0.12, tau: 0.16, am: [27, 0.7] });
       thump(b, 0.34, 0.6, 105);
       horn(b, 0.36, G4, 0.2, 0.28);
       horn(b, 0.52, C5, 0.2, 0.28);
-      horn(b, 0.68, E5, 0.18, 1.1);
-      horn(b, 0.68, G5, 0.14, 1.1);
-      horn(b, 0.68, C5, 0.14, 1.1);
-      brassBell(b, 0.68, C6, 0.16, 0.45);
-      shimmer(b, 0.75, 0.09, 20, 0.85);
+      boom(b, 0.68, 0.45);
+      crown(b, 0.68, 0.9, 2);
+      fanfare(b, 0.68, [C5, E5, G5, C6], 0.19, 1.6);
+      choir(b, 0.7, [C4, G4, E5], 0.033, 2, 0.14);
+      brassBell(b, 0.68, C6, 0.16, 0.6);
+      arp(b, 0.86, [G5, C6, E6, G6], 0.085, 0.18, 0.34);
+      shimmer(b, 0.9, 0.08, 26, 1.4);
     },
   },
   selectTier: {
-    dur: 0.45, peak: 0.34, prio: 2, bus: 'perc',
+    dur: 0.45, peak: 0.373, prio: 2, bus: 'perc',
     render: (b) => {
       noise(b, 0, 0.45, { type: 'lp', f: 700, to: 350, a: 0.04, tau: 0.04 });
       wood(b, 0.1, 260, 0.8);
@@ -698,18 +737,23 @@ export const CUES = {
     },
   },
   buyHammer: {
-    dur: 1.6, peak: 0.55, prio: 5, bus: 'chime', duck: 1.3,
+    dur: 2.4, peak: 0.95, prio: 5, bus: 'chime', duck: 2, duckTo: 0.25, lp: 6000,
     render: (b) => {
-      clank(b, 0, 740, 0.8, 0.2);
-      thump(b, 0, 0.5, 140);
-      arp(b, 0.12, [E5, G5, C6, E6], 0.07, 0.34, 0.26);
-      horn(b, 0.36, C5, 0.12, 0.9);
-      horn(b, 0.36, G5, 0.09, 0.9);
-      shimmer(b, 0.4, 0.1, 18, 0.7);
+      // Two blows on the anvil, then the new hammer is raised.
+      clank(b, 0, 740, 0.7, 0.22);
+      thump(b, 0, 0.6, 140);
+      clank(b, 0.19, 988, 0.6, 0.26);
+      thump(b, 0.19, 0.5, 130);
+      boom(b, 0.4, 0.55);
+      crown(b, 0.4, 0.9, 1.9);
+      fanfare(b, 0.4, [C5, E5, G5, C6], 0.18, 1.5);
+      arp(b, 0.42, [E5, G5, C6, E6, G6], 0.065, 0.24, 0.3);
+      choir(b, 0.44, [C4, G4, E5], 0.032, 1.8, 0.14);
+      shimmer(b, 0.55, 0.09, 26, 1.3, 0.11);
     },
   },
   equipHammer: {
-    dur: 0.45, peak: 0.34, prio: 3, bus: 'ui',
+    dur: 0.45, peak: 0.293, prio: 3, bus: 'ui', lp: 4500,
     render: (b) => {
       noise(b, 0, 0.4, { type: 'bp', f: 600, to: 2400, q: 1.4, a: 0.06, tau: 0.02 });
       clank(b, 0.09, 960, 0.6, 0.08);
@@ -719,18 +763,18 @@ export const CUES = {
 
   // ----- Discoveries and progress -----
   crystalCommon: {
-    dur: 0.7, peak: 0.28, prio: 3, bus: 'chime',
+    dur: 0.7, peak: 0.36, prio: 3, bus: 'chime',
     render: (b) => { arp(b, 0, [G5, C6], 0.09, 0.6, 0.16); },
   },
   crystalRare: {
-    dur: 1.0, peak: 0.36, prio: 4, bus: 'chime',
+    dur: 1.0, peak: 0.46, prio: 4, bus: 'chime',
     render: (b) => {
       arp(b, 0, [E5, A5, C6, E6], 0.072, 0.45, 0.22);
       shimmer(b, 0.24, 0.1, 8, 0.3);
     },
   },
   crystalEpic: {
-    dur: 1.7, peak: 0.48, prio: 5, bus: 'chime', duck: 1.3,
+    dur: 1.7, peak: 0.66, prio: 5, bus: 'chime', duck: 1.8, duckTo: 0.3, lp: 6000,
     render: (b) => {
       arp(b, 0, [A4, C5, E5, A5, C6, E6], 0.065, 0.32, 0.34);
       pad(b, 0.3, [A4, E5, C6], 0.08, 1.2);
@@ -738,8 +782,12 @@ export const CUES = {
     },
   },
   crystalMythic: {
-    dur: 2.6, peak: 0.6, prio: 5, bus: 'chime', duck: 1.3,
+    dur: 3, peak: 0.95, prio: 5, bus: 'chime', duck: 2.6, duckTo: 0.22, lp: 6500,
     render: (b) => {
+      boom(b, 0, 0.5);
+      crown(b, 0.45, 1, 2.4);
+      fanfare(b, 0.62, [C5, E5, G5, C6], 0.14, 1.6);
+      choir(b, 0.5, [C4, G4, E5, C6], 0.035, 2.4, 0.2);
       brassBell(b, 0, C5, 0.28, 0.65);
       noise(b, 0, 0.1, { type: 'bp', f: 700, to: 7000, q: 2, a: 0.45, tau: 0.12 });
       arp(b, 0.08, [C5, D5, E5, G5, A5, C6, D6, E6, G6, A6, C7], 0.05, 0.18, 0.4);
@@ -748,7 +796,7 @@ export const CUES = {
     },
   },
   starUp: {
-    dur: 1.1, peak: 0.38, prio: 4, bus: 'chime',
+    dur: 1.1, peak: 0.478, prio: 4, bus: 'chime', lp: 5000,
     render: (b) => {
       tone(b, 0, G5, 0.3, { to: G6, glide: 0.14, a: 0.01, tau: 0.08 });
       brassBell(b, 0.14, G6, 0.4, 0.3);
@@ -756,18 +804,21 @@ export const CUES = {
     },
   },
   levelUp: {
-    dur: 1.3, peak: 0.44, prio: 4, bus: 'chime', duck: 1.3,
+    dur: 2.3, peak: 0.95, prio: 5, bus: 'chime', duck: 1.8, duckTo: 0.28, lp: 6500,
     render: (b) => {
-      horn(b, 0, C5, 0.25, 0.16);
-      horn(b, 0.11, E5, 0.25, 0.16);
-      horn(b, 0.22, G5, 0.25, 0.16);
-      horn(b, 0.34, C6, 0.22, 0.75);
-      chime(b, 0.34, E6, 0.24, 0.3);
-      shimmer(b, 0.45, 0.09, 12, 0.45);
+      horn(b, 0, C5, 0.24, 0.18);
+      horn(b, 0.11, E5, 0.24, 0.18);
+      horn(b, 0.22, G5, 0.24, 0.18);
+      crown(b, 0.34, 0.9, 1.7);
+      fanfare(b, 0.34, [C5, E5, G5, C6], 0.19, 1.4);
+      strum(b, 0.34, [C4, G4, C5, E5, G5, C6], 0.028, 0.24, 1.3);
+      brassBell(b, 0.36, C6, 0.16, 0.6);
+      choir(b, 0.4, [C4, G4, E5], 0.028, 1.6, 0.15);
+      shimmer(b, 0.5, 0.08, 22, 1.2);
     },
   },
   eraUp: {
-    dur: 2.6, peak: 0.55, prio: 5, bus: 'chime', duck: 1.3,
+    dur: 2.6, peak: 0.576, prio: 5, bus: 'chime', duck: 1.3,
     render: (b) => {
       pad(b, 0, [C4, G4, E5], 0.1, 2.4, 0.35);
       noise(b, 0, 0.12, { type: 'bp', f: 300, to: 3200, q: 1.3, a: 0.6, tau: 0.2 });
@@ -791,7 +842,7 @@ export const CUES = {
     },
   },
   shelfClaim: {
-    dur: 1.6, peak: 0.52, prio: 5, bus: 'chime', duck: 1.3,
+    dur: 1.6, peak: 0.52, prio: 5, bus: 'chime', duck: 1.3, lp: 4500,
     render: (b) => {
       wood(b, 0, 300, 0.6);
       noise(b, 0.04, 0.2, { type: 'bp', f: 600, to: 2500, q: 2, a: 0.07, tau: 0.03 });
@@ -802,7 +853,7 @@ export const CUES = {
     },
   },
   prestige: {
-    dur: 3.4, peak: 0.66, prio: 5, bus: 'chime', duck: 1.3,
+    dur: 3.4, peak: 0.95, prio: 5, bus: 'chime', duck: 2.8, duckTo: 0.22, lp: 6500,
     render: (b) => {
       noise(b, 0, 0.2, { type: 'bp', f: 200, to: 6500, q: 1.8, a: 0.9, tau: 0.08 });
       tone(b, 0, C4, 0.15, { to: C5 * 2, glide: 0.95, a: 0.8, tau: 0.08, shape: 'tri' });
@@ -817,7 +868,7 @@ export const CUES = {
 
   // ----- Reward loops -----
   levelReward: {
-    dur: 1.6, peak: 0.52, prio: 5, bus: 'chime', duck: 1,
+    dur: 1.6, peak: 0.625, prio: 5, bus: 'chime', duck: 1.2, lp: 5500,
     render: (b) => {
       wood(b, 0, 420, 0.5);
       strum(b, 0.02, [G4, C5, E5, G5, C6], 0.04, 0.45, 1.0);
@@ -829,11 +880,11 @@ export const CUES = {
   },
   /** Barely-there nudge when a goal moves on. */
   goalTick: {
-    dur: 0.2, peak: 0.08, prio: 1, bus: 'chime',
-    render: (b) => { chime(b, 0, A6, 1, 0.035); },
+    dur: 0.2, peak: 0.0973, prio: 1, bus: 'chime', lp: 3500,
+    render: (b) => { chime(b, 0, E6, 1, 0.035); },
   },
   goalDone: {
-    dur: 1.3, peak: 0.42, prio: 4, bus: 'chime',
+    dur: 1.3, peak: 0.374, prio: 4, bus: 'chime',
     render: (b) => {
       strum(b, 0, [E5, G5, C6], 0.08, 0.55, 0.9);
       chime(b, 0.24, E6, 0.4, 0.3);
@@ -842,7 +893,7 @@ export const CUES = {
     },
   },
   goalClaim: {
-    dur: 1.2, peak: 0.46, prio: 5, bus: 'chime',
+    dur: 1.2, peak: 0.55, prio: 5, bus: 'chime', duck: 0.8, lp: 4500,
     render: (b) => {
       wood(b, 0, 500, 0.5);
       arp(b, 0.02, [C6, E6, G6, C7], 0.055, 0.4, 0.2);
@@ -860,7 +911,7 @@ export const CUES = {
     },
   },
   chestShake: {
-    dur: 0.75, peak: 0.42, prio: 3, bus: 'perc', variants: 2,
+    dur: 0.75, peak: 0.493, prio: 3, bus: 'perc', variants: 2,
     render: (b) => {
       for (let i = 0; i < 7; i++) {
         const at = i * 0.085 + b.rand() * 0.015;
@@ -872,11 +923,13 @@ export const CUES = {
     },
   },
   chestOpen: {
-    dur: 2.5, peak: 0.66, prio: 5, bus: 'chime', duck: 2,
+    dur: 2.5, peak: 0.95, prio: 5, bus: 'chime', duck: 2.3, duckTo: 0.25, lp: 5500,
     render: (b) => {
       clank(b, 0, 900, 0.6, 0.1);
       tone(b, 0.02, 170, 0.18, { to: 340, glide: 0.18, a: 0.04, tau: 0.07, shape: 'tri', am: [33, 0.9] });
       boom(b, 0.17, 0.75);
+      crown(b, 0.2, 0.85, 2);
+      fanfare(b, 0.22, [C5, E5, G5, C6], 0.13, 1.4);
       choir(b, 0.2, [C4, G4, C5, E5], 0.035, 2.1, 0.12);
       strum(b, 0.2, [C5, E5, G5, C6, E6, G6], 0.04, 0.3, 1.2);
       coinSpill(b, 0.22, 0.14, 34, 1.3);
@@ -885,14 +938,14 @@ export const CUES = {
     },
   },
   dailyReady: {
-    dur: 1.2, peak: 0.3, prio: 3, bus: 'chime',
+    dur: 1.2, peak: 0.241, prio: 3, bus: 'chime',
     render: (b) => {
       strum(b, 0, [C5, G5, E6], 0.12, 0.5, 1.0);
       chime(b, 0.36, C6, 0.3, 0.3);
     },
   },
   dailyClaim: {
-    dur: 1.8, peak: 0.52, prio: 5, bus: 'chime', duck: 1.1,
+    dur: 1.8, peak: 0.56, prio: 5, bus: 'chime', duck: 1.3, lp: 5000,
     render: (b) => {
       strum(b, 0, [F4, A4, C5, F5, A5], 0.045, 0.45, 1.2);
       glass(b, 0.2, C6, 0.3, 0.3);
@@ -902,7 +955,7 @@ export const CUES = {
     },
   },
   boostStart: {
-    dur: 1.2, peak: 0.44, prio: 4, bus: 'chime',
+    dur: 1.2, peak: 0.44, prio: 4, bus: 'chime', lp: 4500,
     render: (b) => {
       noise(b, 0, 0.3, { type: 'bp', f: 300, to: 4500, q: 1.8, a: 0.34, tau: 0.04 });
       tone(b, 0, C4, 0.3, { to: C5, glide: 0.34, a: 0.3, tau: 0.05, shape: 'tri' });
@@ -911,13 +964,13 @@ export const CUES = {
     },
   },
   boostEnd: {
-    dur: 0.8, peak: 0.22, prio: 3, bus: 'chime',
+    dur: 0.8, peak: 0.169, prio: 3, bus: 'chime',
     render: (b) => { arp(b, 0, [G5, E5, C5], 0.1, 0.5, 0.16); },
   },
 
   // ----- Hidden delights -----
   catPurr: {
-    dur: 2.0, peak: 0.36, prio: 4, bus: 'ui',
+    dur: 2.0, peak: 0.276, prio: 4, bus: 'ui',
     render: (b) => {
       // "Mrrp": a nasal glide up and down.
       for (const [h, level] of [[1, 1], [2, 0.6], [3, 0.42], [4, 0.2], [5, 0.08]] as const) {
@@ -933,7 +986,7 @@ export const CUES = {
     },
   },
   lampClink: {
-    dur: 1.2, peak: 0.3, prio: 3, bus: 'chime',
+    dur: 1.2, peak: 0.261, prio: 3, bus: 'chime', lp: 3500,
     render: (b) => {
       partials(b, 0, 1870, 1, [[1, 1, 0.14], [1.41, 0.5, 0.1], [2.63, 0.3, 0.06]], 0.001);
       partials(b, 0.13, 1980, 0.45, [[1, 1, 0.1], [1.52, 0.4, 0.07]], 0.001);
@@ -944,7 +997,7 @@ export const CUES = {
     },
   },
   butterfly: {
-    dur: 1.8, peak: 0.24, prio: 3, bus: 'chime',
+    dur: 1.8, peak: 0.155, prio: 3, bus: 'chime', lp: 3500,
     render: (b) => {
       [E6, G6, A6, D7, C7, A6, E7].forEach((f, i) => {
         tone(b, i * 0.14 + b.rand() * 0.02, f, 0.45, { a: 0.03, tau: 0.13, am: [14, 0.75], vib: [5, 0.006] });
@@ -953,7 +1006,7 @@ export const CUES = {
     },
   },
   gearSpin: {
-    dur: 1.1, peak: 0.36, prio: 3, bus: 'perc',
+    dur: 1.1, peak: 0.283, prio: 3, bus: 'perc', lp: 3800,
     render: (b) => {
       ratchet(b, 0, 16, 0.6, 0.075, 0.91);
       noise(b, 0, 0.14, { type: 'bp', f: 500, to: 1500, q: 4, a: 0.4, tau: 0.15, am: [30, 0.6] });
@@ -962,7 +1015,7 @@ export const CUES = {
     },
   },
   gemSpark: {
-    dur: 0.8, peak: 0.26, prio: 3, bus: 'chime',
+    dur: 0.8, peak: 0.229, prio: 3, bus: 'chime', lp: 4500,
     render: (b) => {
       arp(b, 0, [C6, G6, C7], 0.07, 0.5, 0.16);
       shimmer(b, 0.15, 0.12, 6, 0.2);
@@ -971,7 +1024,7 @@ export const CUES = {
 
   // ----- Money and housekeeping -----
   sell: {
-    dur: 0.8, peak: 0.4, prio: 4, bus: 'ui',
+    dur: 0.8, peak: 0.307, prio: 4, bus: 'ui', lp: 3800,
     render: (b) => {
       wood(b, 0, 450, 0.7);
       clank(b, 0.05, 1975, 0.45, 0.06);
@@ -979,18 +1032,8 @@ export const CUES = {
       chime(b, 0.17, C7, 0.35, 0.18);
     },
   },
-  offline: {
-    dur: 1.7, peak: 0.5, prio: 5, bus: 'chime', duck: 1.3,
-    render: (b) => {
-      // Chest lid creak, latch, coin spill.
-      tone(b, 0, 180, 0.2, { to: 320, glide: 0.2, a: 0.05, tau: 0.08, shape: 'tri', am: [31, 0.9] });
-      wood(b, 0.2, 260, 0.8);
-      for (let i = 0; i < 18; i++) clank(b, 0.25 + i * 0.038 + b.rand() * 0.02, 2000 + b.rand() * 1600, 0.13, 0.03);
-      arp(b, 0.34, [C6, E6, G6, C7], 0.1, 0.3, 0.3);
-    },
-  },
   reset: {
-    dur: 0.7, peak: 0.32, prio: 4, bus: 'ui',
+    dur: 0.7, peak: 0.347, prio: 4, bus: 'ui',
     render: (b) => {
       noise(b, 0, 0.6, { type: 'bp', f: 2600, to: 250, q: 1.4, a: 0.08, tau: 0.12 });
       wood(b, 0.38, 200, 0.8);
@@ -1000,6 +1043,23 @@ export const CUES = {
 
 export type CueName = keyof typeof CUES;
 
+/** 12 dB/octave low-pass, run over the finished take. */
+function rollOff(d: Float32Array, hz: number): void {
+  const w = (2 * Math.PI * hz) / RENDER_RATE;
+  const alpha = Math.sin(w) / (2 * Math.SQRT1_2);
+  const cw = Math.cos(w);
+  const b0 = (1 - cw) / 2 / (1 + alpha);
+  const a1 = (-2 * cw) / (1 + alpha);
+  const a2 = (1 - alpha) / (1 + alpha);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < d.length; i++) {
+    const x = d[i]!;
+    const y = b0 * (x + 2 * x1 + x2) - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    d[i] = y;
+  }
+}
+
 /** Render one take of a cue into samples at RENDER_RATE. */
 export function renderCue(name: CueName, variant = 0): Float32Array {
   const def: CueDef = CUES[name];
@@ -1007,5 +1067,6 @@ export function renderCue(name: CueName, variant = 0): Float32Array {
   for (let i = 0; i < name.length; i++) seed = Math.imul(seed ^ name.charCodeAt(i), 16777619);
   const b = createBuf(def.dur, (seed + variant * 7919) >>> 0);
   def.render(b);
+  rollOff(b.data, def.lp ?? 8000);
   return finish(b, def.peak);
 }

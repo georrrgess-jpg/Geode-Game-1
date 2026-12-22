@@ -1,20 +1,22 @@
 /** Gentle life in each era: what moves outside the window and what stirs in the room. */
 import {
-  type Ctx, type Geo, circle, clamp, glow, ink, leaf, makeCanvas, oval, paint, rng, sparkle,
+  type Ctx, type Geo, circle, clamp, glow, ink, leaf, makeCanvas, oval, rng, sparkle,
 } from './bgPaint';
-import { clockCentre, flames, itemScale, shelfCrystal, slots } from './bgDecor';
+import { FRAMES, art, clockCentre, flames, place, shelfSpot, slots } from './bgArt';
+import { drawSprite } from './sprites';
 import { type Sprite, put, sprite } from './bgSprite';
 import { ERA_PALETTES } from './palettes';
 
 const frac = (v: number): number => v - Math.floor(v);
+
+/** The collection crystals that hover in the Grand Hall. */
+const HOVERING = ['arctic-nova', 'orchid-prism', 'sun-topaz'];
 
 export class Ambient {
   private dot: Sprite;
   private cloud: Sprite;
   private flame: Sprite;
   private halo: Sprite;
-  private strands: Sprite[] = [];
-  private crystals: Sprite[] = [];
   private motes: Array<{ x: number; y: number; ph: number; sp: number; r: number }> = [];
 
   constructor(private readonly g: Geo, private readonly era: number, dpr: number) {
@@ -39,52 +41,27 @@ export class Ambient {
       c.drawImage(cv, -40, -18, 80, 36);
     });
     this.flame = sprite(20, 30, 10, 24, dpr, (c) => {
-      c.beginPath();
-      c.moveTo(0, -19);
-      c.bezierCurveTo(4, -12, 7, -8, 6, -3);
-      c.bezierCurveTo(5, 4, -5, 4, -6, -3);
-      c.bezierCurveTo(-7, -8, -3, -11, 0, -19);
-      paint(c, '#ffb13c', 1.4);
-      oval(c, 0, -3, 2.8, 5.4);
-      c.fillStyle = '#fff6c8';
-      c.fill();
+      const teardrop = (w: number, h: number, fill: CanvasGradient | string): void => {
+        c.beginPath();
+        c.moveTo(0, -h);
+        c.bezierCurveTo(w * 0.5, -h * 0.6, w, -h * 0.3, w * 0.86, 0);
+        c.bezierCurveTo(w * 0.7, 4, -w * 0.7, 4, -w * 0.86, 0);
+        c.bezierCurveTo(-w, -h * 0.3, -w * 0.4, -h * 0.6, 0, -h);
+        c.fillStyle = fill;
+        c.fill();
+      };
+      const g = c.createLinearGradient(0, -20, 0, 3);
+      g.addColorStop(0, 'rgba(255,110,30,0.6)');
+      g.addColorStop(0.5, '#ffb02c');
+      g.addColorStop(1, '#ffdc6a');
+      teardrop(6.6, 21, g);
+      teardrop(3.4, 11, '#fff8d8');
     });
     this.halo = sprite(64, 64, 32, 32, 1, (c) => glow(c, 0, 0, 32, era === 5 ? '170,190,255' : '255,190,90', 0.75));
-    if (era === 4) this.buildStrands(dpr);
-    if (era === 5) {
-      for (let i = 0; i < 3; i++) this.crystals.push(sprite(44, 50, 22, 42, dpr, (c) => shelfCrystal(c, i)));
-    }
     const rand = rng(900 + era);
     const n = g.W < 300 ? 8 : 16;
     for (let i = 0; i < n; i++) {
       this.motes.push({ x: rand(), y: rand(), ph: rand() * 6.283, sp: 0.35 + rand() * 0.8, r: (1.4 + rand() * 2.8) * s });
-    }
-  }
-
-  private buildStrands(dpr: number): void {
-    const s = this.g.s;
-    for (let k = 0; k < 3; k++) {
-      const len = [96, 62, 78][k]! * s;
-      this.strands.push(sprite(60 * s, len + 30 * s, 30 * s, 4 * s, dpr, (ctx) => {
-        const rand = rng(40 + k);
-        const at = (t: number): [number, number] => [Math.sin(t * 5 + k) * 6 * s * t, t * len];
-        ctx.beginPath();
-        for (let i = 0; i <= 14; i++) {
-          const [x, y] = at(i / 14);
-          if (i) ctx.lineTo(x, y);
-          else ctx.moveTo(x, y);
-        }
-        ink(ctx, 2.4 * s, '#2b5c37');
-        const count = Math.round(len / (9 * s));
-        for (let i = 0; i < count; i++) {
-          const [x, y] = at((i + 0.5) / count);
-          const side = i % 2 ? 1 : -1;
-          leaf(ctx, x, y, (10 + rand() * 8) * s, Math.PI / 2 - side * (0.75 + rand() * 0.5),
-            ['#3f9050', '#5cae58', '#82c964'][Math.floor(rand() * 3)]!, 1.4);
-        }
-        const [x, y] = at(1);
-        leaf(ctx, x, y, 12 * s, Math.PI / 2, '#82c964', 1.4);
-      }));
     }
   }
 
@@ -135,11 +112,14 @@ export class Ambient {
       // A hot-air balloon drifting over the roofs.
       const x = drift(0.009, 0.62);
       const y = r.y + r.h * 0.26 + Math.sin(t * 0.6) * 4 * s;
-      oval(ctx, x, y, 9 * s, 11 * s);
-      paint(ctx, '#d9534a', 1.4);
-      oval(ctx, x, y, 3.6 * s, 11 * s);
-      ctx.fillStyle = '#ffe08a';
-      ctx.fill();
+      for (const [rx, light, body] of [[9, '#ff9a80', '#a81c2c'], [3.6, '#fff6c0', '#e89a20']] as const) {
+        const shine = ctx.createRadialGradient(x - 3 * s, y - 5 * s, 0, x, y, 13 * s);
+        shine.addColorStop(0, light);
+        shine.addColorStop(1, body);
+        oval(ctx, x, y, rx * s, 11 * s);
+        ctx.fillStyle = shine;
+        ctx.fill();
+      }
       ctx.beginPath();
       ctx.moveTo(x - 4 * s, y + 10 * s);
       ctx.lineTo(x - 2.4 * s, y + 16 * s);
@@ -237,40 +217,10 @@ export class Ambient {
     const peck = cycle < 0.3 && frac(t * 1.6) < 0.22 ? 0.55 : 0;
     const face = move > 0 ? (hop ? -1 : 1) : frac(t / 4.3) < 0.5 ? 1 : -1;
     ctx.save();
-    ctx.translate(x, win.y + win.h + 2 * s - lift);
-    ctx.scale(s * face, s);
-    for (const d of [-2, 2]) {
-      ctx.beginPath();
-      ctx.moveTo(d, -4);
-      ctx.lineTo(d + 1, 0);
-      ink(ctx, 1.4);
-    }
-    ctx.beginPath();
-    ctx.moveTo(-7, -9);
-    ctx.lineTo(-15, -14);
-    ctx.lineTo(-13, -8);
-    ctx.closePath();
-    paint(ctx, '#6d4a34', 1.6);
-    oval(ctx, -1, -9, 9, 7, -0.15);
-    paint(ctx, '#a9754c', 2);
-    oval(ctx, 1, -7, 5.5, 4);
-    ctx.fillStyle = '#f0d8b4';
-    ctx.fill();
-    ctx.translate(4, -13);
-    ctx.rotate(peck);
-    circle(ctx, 2, -1, 5.6);
-    paint(ctx, '#8a5a3a', 1.8);
-    ctx.beginPath();
-    ctx.moveTo(6.5, -2.5);
-    ctx.lineTo(11.5, -0.5);
-    ctx.lineTo(6.5, 1.5);
-    ctx.closePath();
-    paint(ctx, '#f5b43c', 1.2);
-    circle(ctx, 3.6, -2.4, 1.3);
-    ctx.fillStyle = '#1E1B2E';
-    ctx.fill();
-    oval(ctx, -5, 5, 5.5, 3.2, 0.3 + Math.sin(t * 2) * 0.05);
-    paint(ctx, '#6d4a34', 1.4);
+    ctx.translate(x, win.y + win.h + win.w * 0.09 - lift);
+    ctx.scale(face, 1);
+    ctx.rotate(peck * 0.6 + Math.sin(t * 2) * 0.02);
+    place(ctx, art('sparrow'), FRAMES.sparrow, 0, 0, s * 1.05);
     ctx.restore();
   }
 
@@ -284,7 +234,8 @@ export class Ambient {
     const flap = 0.25 + 0.75 * Math.abs(Math.sin(t * 23));
     for (const d of [-1, 1]) {
       oval(ctx, x + d * 3.4 * s * flap, y - s, 3.8 * s * flap, 2.8 * s, d * -0.5);
-      paint(ctx, '#f4e6c8', 1);
+      ctx.fillStyle = 'rgba(250,236,204,0.9)';
+      ctx.fill();
     }
     oval(ctx, x, y, 1.4 * s, 3 * s);
     ctx.fillStyle = '#4a3526';
@@ -319,23 +270,25 @@ export class Ambient {
     if (era === 3) {
       // Glints on the dome and the jewels.
       const [a, , c] = slots(g);
-      const k = itemScale(g);
-      [[a + 7 * k, g.shelf.y - 30 * k], [c - 6 * k, g.shelf.y - 21 * k], [c + 8 * k, g.shelf.y - 20 * k]].forEach(([x, y], i) => {
+      const { y, u } = shelfSpot(g);
+      [[a + 0.05 * u, y - 0.29 * u], [c - 0.05 * u, y - 0.19 * u], [c + 0.07 * u, y - 0.17 * u]].forEach(([x, yy], i) => {
         const p = Math.max(0, Math.sin(t * 1.7 + i * 2.2));
-        sparkle(ctx, x!, y!, p * p * p * 7 * s, '#ffffff');
+        sparkle(ctx, x!, yy!, p * p * p * 7 * s, '#ffffff');
       });
     }
-    if (this.crystals.length) {
-      const k = itemScale(g);
+    if (era === 5) {
+      // Three great crystals float over their gold cups.
+      const { y: top, u } = shelfSpot(g);
+      const size = u * 0.34;
       slots(g).forEach((x, i) => {
-        const bob = Math.sin(t * 1.5 + i * 2.1) * 3.4 * k;
-        const y = g.shelf.y - 15 * k + bob;
+        const bob = Math.sin(t * 1.5 + i * 2.1) * u * 0.028;
+        const y = top - u * 0.13 - size * 0.46 + bob;
         ctx.globalAlpha = A * (0.55 + 0.2 * Math.sin(t * 2 + i));
-        put(ctx, this.halo, x, y - 14 * k, k * 1.2);
+        put(ctx, this.halo, x, y, (size * 1.3) / 64);
         ctx.globalAlpha = A;
-        put(ctx, this.crystals[i]!, x, y, k);
+        drawSprite(ctx, `crystal/${HOVERING[i]}`, x, y, size);
         const p = Math.max(0, Math.sin(t * 2.3 + i * 1.9));
-        sparkle(ctx, x + 9 * k, y - 26 * k, p * p * 5 * k, '#ffffff');
+        sparkle(ctx, x + size * 0.25, y - size * 0.3, p * p * size * 0.14, '#ffffff');
       });
       for (let i = 0; i < 7; i++) {
         const cyc = frac(t * 0.55 + i * 0.37);
@@ -346,21 +299,22 @@ export class Ambient {
         sparkle(ctx, x, y, Math.sin(cyc * Math.PI) * 5.5 * s, '#ffffff');
       }
     }
-    if (this.strands.length) {
-      const anchors = [20 * s, 44 * s, g.W - 24 * s];
-      this.strands.forEach((strand, i) => {
+    if (era === 4) {
+      const ivy = art('ivy');
+      for (const [i, x, len] of [[0, 20 * s, 96], [1, 44 * s, 62], [2, g.W - 24 * s, 78]] as const) {
         ctx.save();
-        ctx.translate(anchors[i]!, g.top + 4 * s);
+        ctx.translate(x, g.top + 4 * s);
         ctx.rotate(Math.sin(t * (0.75 + i * 0.13) + i * 1.9) * 0.05);
-        put(ctx, strand, 0, 0);
+        if (i === 1) ctx.scale(-1, 1);
+        place(ctx, ivy, FRAMES.ivy, 0, 0, (s * len) / 96);
         ctx.restore();
-      });
+      }
       for (let i = 0; i < 5; i++) {
         const k = frac(t * (0.035 + i * 0.004) + i * 0.23);
         const x = g.W * frac(i * 0.37 + 0.08) + Math.sin(t * 1.1 + i * 2) * 20 * s;
         const y = g.top + k * (g.backY - g.top);
         ctx.globalAlpha = A * Math.min(1, Math.min(k, 1 - k) * 8) * 0.9;
-        leaf(ctx, x, y, 8 * s, t * 1.4 + i, i % 2 ? '#ffb3c6' : '#fff3e0', 1);
+        leaf(ctx, x, y, 8 * s, t * 1.4 + i, i % 2 ? '#ff9cc0' : '#fff3e0', 0);
       }
       ctx.globalAlpha = A;
     }

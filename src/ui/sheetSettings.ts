@@ -5,7 +5,7 @@ import { formatNum } from '../shared/theme';
 import { button, el, shake } from './dom';
 import type { SheetFactory } from './drawers';
 import {
-  chestIcon, crystalsIcon, flameIcon, gearIcon, goalsIcon, hammerIcon, hapticIcon, noteIcon, replayIcon, soundOffIcon,
+  buddyIcon, chestIcon, crystalsIcon, flameIcon, gearIcon, goalsIcon, hammerIcon, hapticIcon, noteIcon, replayIcon, soundOffIcon,
   soundOnIcon, trophyIcon,
 } from './icons';
 
@@ -88,6 +88,7 @@ export const settingsSheet: SheetFactory = (ctx) => {
         [goalsIcon(), 'Tap CRACK when the white marker is in the green. The gold centre pays most.'],
         [flameIcon(), 'Perfect hits in a row build a streak that multiplies your coins.'],
         [hammerIcon(), 'Spend coins on Power, Fortune and Buddy. Hold a price to buy many.'],
+        [buddyIcon(), 'Buddies chip the waiting rock for bonus pay. Only your hit opens it.'],
         [crystalsIcon(), 'The shell shows the rarity before you strike. Collect all six of a place.'],
         [chestIcon(), `Every ${CHEST_EVERY} cracks fills a chest. Every ${FEVER_EVERY} starts Gold Fever.`],
         [trophyIcon(), 'Each level has its own reward on the Level Road.'],

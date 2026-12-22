@@ -194,25 +194,94 @@ export function flyIcons(
   }
 }
 
-/** A short label that rises from a point and fades (what an upgrade just gave you). */
-export function floatLabel(layer: HTMLElement, x: number, y: number, text: string): void {
-  const node = el('div', 'fx-label');
+/**
+ * A short label that rises from a point and fades (what an upgrade just gave you).
+ * With `tag`, a newer label of the same tag replaces the old one, and it stays inside the layer.
+ */
+export function floatLabel(layer: HTMLElement, x: number, y: number, text: string, tag = ''): void {
+  if (tag) layer.querySelectorAll(`.fx-label[data-tag="${tag}"]`).forEach((n) => n.remove());
+  const node = el('div', `fx-label${tag ? ' is-big' : ''}`);
+  if (tag) node.dataset.tag = tag;
   node.textContent = text;
   node.style.left = `${x}px`;
   node.style.top = `${y}px`;
   layer.appendChild(node);
+  const half = node.offsetWidth / 2 + 8;
+  if (half * 2 < layer.clientWidth) node.style.left = `${Math.max(half, Math.min(layer.clientWidth - half, x))}px`;
   const a = animate(
     node,
     [
       { transform: 'translate(-50%,-30%) scale(0.5)', opacity: 0 },
-      { transform: 'translate(-50%,-110%) scale(1.12)', opacity: 1, offset: 0.2 },
-      { transform: 'translate(-50%,-130%) scale(1)', opacity: 1, offset: 0.75 },
-      { transform: 'translate(-50%,-175%) scale(0.95)', opacity: 0 },
+      { transform: 'translate(-50%,-110%) scale(1.14)', opacity: 1, offset: 0.18 },
+      { transform: 'translate(-50%,-130%) scale(1)', opacity: 1, offset: 0.78 },
+      { transform: 'translate(-50%,-180%) scale(0.95)', opacity: 0 },
     ],
-    { duration: 1100, easing: 'ease-out' },
+    { duration: tag ? 1300 : 1100, easing: 'ease-out' },
   );
   if (a) a.onfinish = () => node.remove();
   else window.setTimeout(() => node.remove(), 900);
+}
+
+export type SurgeKind = 'power' | 'luck' | 'buddy';
+
+/** A flare over something on the stage (the hammer, the geode, a buddy): it just got better. */
+export function surge(layer: HTMLElement, x: number, y: number, r: number, hue: string, kind: SurgeKind): void {
+  layer.querySelectorAll(`.fx-surge.is-${kind}`).forEach((n) => n.remove());
+  const node = el('div', `fx-surge is-${kind}`, `<i class="surge-halo"></i><i class="surge-ring"></i>${'<i class="surge-rise"></i>'.repeat(7)}`);
+  node.style.left = `${x}px`;
+  node.style.top = `${y}px`;
+  node.style.setProperty('--r', `${r}px`);
+  node.style.setProperty('--hue', hue);
+  node.querySelectorAll<HTMLElement>('.surge-rise').forEach((bit, i) => {
+    bit.style.setProperty('--x', `${((i - 3) / 3) * r * 0.95}px`);
+    bit.style.setProperty('--y', `${(i % 3) * r * 0.24}px`);
+    bit.style.animationDelay = `${(i % 4) * 55}ms`;
+  });
+  layer.appendChild(node);
+  window.setTimeout(() => node.remove(), reducedMotion() ? 200 : 950);
+}
+
+/** A glowing orb that carries a purchase from its card to what it improves. */
+export function orb(
+  layer: HTMLElement, from: { x: number; y: number }, to: { x: number; y: number }, hue: string, arrive: () => void,
+): void {
+  if (reducedMotion()) return arrive();
+  const node = el('i', 'fx-orb');
+  node.style.left = `${from.x}px`;
+  node.style.top = `${from.y}px`;
+  node.style.setProperty('--hue', hue);
+  layer.appendChild(node);
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const side = from.x < to.x ? -50 : 50;
+  const a = animate(
+    node,
+    [
+      { transform: 'translate(-50%,-50%) scale(0.5)' },
+      { transform: `translate(calc(-50% + ${dx * 0.4 + side}px), calc(-50% + ${dy * 0.55}px)) scale(1.5)`, offset: 0.5 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.8)` },
+    ],
+    { duration: 340, easing: 'cubic-bezier(.45,.05,.55,1)' },
+  );
+  const done = (): void => {
+    node.remove();
+    arrive();
+  };
+  if (a) a.onfinish = done;
+  else done();
+}
+
+/** The big moment across the stage: a milestone. Never blocks play. */
+export function stamp(layer: HTMLElement, y: number, title: string, sub: string, icon: string, hue: string): void {
+  layer.querySelectorAll('.fx-stamp').forEach((n) => n.remove());
+  const node = el('div', 'fx-stamp', `<i class="stamp-rays"></i><span class="stamp-card"><span class="stamp-ico">${icon}</span><span><b></b><small></small></span></span>`);
+  node.style.top = `${y}px`;
+  node.style.setProperty('--hue', hue);
+  node.querySelector('b')!.textContent = title;
+  node.querySelector('small')!.textContent = sub;
+  node.setAttribute('role', 'status');
+  layer.appendChild(node);
+  window.setTimeout(() => node.remove(), 1900);
 }
 
 /**

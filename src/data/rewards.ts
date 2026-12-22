@@ -1,15 +1,30 @@
 /** Level Road, goals, chests and daily gifts. Pure data and pure functions; owned by the lead. */
-import type { GoalDef, GoalType, Reward } from '../shared/types';
-import { niceCoins, ROAD_MAX_LEVEL } from '../game/balance';
+import type { GoalDef, GoalState, GoalType, Reward } from '../shared/types';
+import { crackReward, ROAD_MAX_LEVEL } from '../game/balance';
 import { ERAS, getHammer, getTier } from './catalog';
 
 const r = (kind: Reward['kind'], amount = 1, extra: Partial<Reward> = {}): Reward => ({ kind, amount, ...extra });
 const gems = (n: number): Reward => r('gems', n);
-const coins = (n: number): Reward => r('coins', n);
+/** In the tables below a coin amount is a number of cracks; priced() turns it into coins. */
+const coins = (cracks: number): Reward => r('coins', cracks);
 const workshop = (era: number): Reward => r('workshop', 1, { era });
 
+// ---------- What a crack is worth ----------
+let worthSource = (tier?: number): number => getTier(tier ?? 1).baseValue;
+
+/**
+ * The running engine says what a crack pays at a place (the current one when `tier` is left out).
+ * The functions below use it by default, so screens that preview a reward show what will be paid.
+ */
+export function setWorthSource(source: (tier?: number) => number): void {
+  worthSource = source;
+}
+
+const priced = (reward: Reward, worth: number): Reward =>
+  reward.kind === 'coins' ? { ...reward, amount: crackReward(reward.amount, worth) } : reward;
+
 const ROAD: Record<number, Reward[]> = {
-  2: [coins(100)],
+  2: [coins(30)],
   3: [r('buddy', 1)],
   4: [workshop(1), gems(10)],
   5: [r('power', 2)],
@@ -18,7 +33,7 @@ const ROAD: Record<number, Reward[]> = {
   8: [workshop(2), r('chest', 1)],
   9: [r('fortune', 2)],
   10: [r('hammer', 1, { hammer: 'magnet' }), gems(10)],
-  11: [coins(5_000)],
+  11: [coins(100)],
   12: [r('fever', 1), gems(10)],
   13: [workshop(3), gems(25)],
   14: [r('buddy', 2)],
@@ -28,7 +43,7 @@ const ROAD: Record<number, Reward[]> = {
   18: [r('boost', 40)],
   19: [workshop(4), gems(30)],
   20: [r('hammer', 1, { hammer: 'guard' }), r('chest', 1)],
-  21: [coins(50_000)],
+  21: [coins(150)],
   22: [r('fortune', 3)],
   23: [r('chest', 2)],
   24: [gems(40)],
@@ -36,12 +51,12 @@ const ROAD: Record<number, Reward[]> = {
   26: [r('power', 3)],
   27: [r('boost', 50)],
   28: [r('buddy', 2)],
-  29: [coins(250_000)],
+  29: [coins(200)],
   30: [r('hammer', 1, { hammer: 'prism' }), r('chest', 2)],
   31: [gems(50)],
   32: [r('power', 4)],
   33: [r('chest', 3)],
-  34: [coins(1_000_000)],
+  34: [coins(250)],
   35: [r('hammer', 1, { hammer: 'lucky' }), gems(30)],
   36: [r('fortune', 4)],
   37: [r('boost', 80)],
@@ -51,32 +66,35 @@ const ROAD: Record<number, Reward[]> = {
 };
 
 /** Rewards for reaching an artisan level. Past the end of the road: a steady gem gift. */
-export function levelRewards(level: number): Reward[] {
+export function levelRewards(level: number, worth: number = worthSource()): Reward[] {
   if (level < 2) return [];
   if (level > ROAD_MAX_LEVEL) return level % 5 === 0 ? [r('chest', 2), gems(30)] : [gems(20)];
-  return ROAD[level]!;
+  return ROAD[level]!.map((x) => priced(x, worth));
 }
 
 // ---------- Goals ----------
 interface Template { type: GoalType; target: number; gems?: number; coinCracks?: number }
 
+/** A coin goal remembers what a crack was worth when it was handed out, so its target stays put. */
+export type PinnedGoal = GoalState & { worth?: number };
+
 const FIRST: Template[] = [
-  { type: 'crack', target: 5, coinCracks: 20 },
+  { type: 'crack', target: 5, coinCracks: 30 },
   { type: 'perfect', target: 3, gems: 5 },
   { type: 'upgrade', target: 1, gems: 5 },
 ];
 const CYCLE: Template[] = [
-  { type: 'rare', target: 2, gems: 8 },
-  { type: 'streak', target: 3, gems: 8 },
+  { type: 'rare', target: 3, gems: 3 },
+  { type: 'streak', target: 3, gems: 2 },
   { type: 'crack', target: 20, coinCracks: 40 },
-  { type: 'upgrade', target: 3, gems: 6 },
-  { type: 'jackpot', target: 1, gems: 10 },
-  { type: 'mega', target: 1, gems: 10 },
-  { type: 'perfect', target: 8, gems: 10 },
-  { type: 'fever', target: 1, gems: 10 },
-  { type: 'coins', target: 100, gems: 8 },
-  { type: 'recut', target: 1, gems: 10 },
-  { type: 'streak', target: 5, gems: 15 },
+  { type: 'upgrade', target: 2, gems: 2 },
+  { type: 'jackpot', target: 2, gems: 4 },
+  { type: 'mega', target: 1, gems: 3 },
+  { type: 'perfect', target: 10, gems: 3 },
+  { type: 'fever', target: 1, gems: 3 },
+  { type: 'coins', target: 150, gems: 2 }, // the target is in cracks
+  { type: 'recut', target: 1, gems: 4 },
+  { type: 'streak', target: 5, gems: 5 },
   { type: 'crack', target: 40, coinCracks: 60 },
 ];
 
@@ -95,39 +113,46 @@ function goalTitle(type: GoalType, n: number): string {
   }
 }
 
-/** Goal number `index` (0, 1, 2 ...) as handed out at `tier`. Deterministic. */
-export function goalFor(index: number, tier: number): GoalDef {
+/**
+ * Goal number `index` (0, 1, 2 ...) as handed out at `tier`. `aim` is the crack worth a coin goal's
+ * target is set by (the one at hand-out), `pay` the one a coin reward is paid at (the current one).
+ */
+export function goalFor(
+  index: number, tier: number, aim: number = worthSource(tier), pay: number = worthSource(),
+): GoalDef {
   const lap = index < FIRST.length ? 0 : Math.floor((index - FIRST.length) / CYCLE.length);
   const t = index < FIRST.length ? FIRST[index]! : CYCLE[(index - FIRST.length) % CYCLE.length]!;
-  const base = getTier(tier).baseValue;
   // Streak targets stay reachable; counts grow each lap.
   const target =
-    t.type === 'coins' ? niceCoins(base * 100 * (1 + lap))
+    t.type === 'coins' ? crackReward(t.target * (1 + Math.min(3, lap)), aim)
     : t.type === 'streak' ? Math.min(8, t.target + lap)
     : t.type === 'mega' || t.type === 'fever' || t.type === 'recut' ? t.target + Math.min(2, lap)
+    : t.type === 'upgrade' ? t.target // upgrades get dearer, so this one never grows
     : t.target * (1 + Math.min(3, lap));
-  const rewards: Reward[] = t.coinCracks ? [coins(niceCoins(base * t.coinCracks))] : [gems((t.gems ?? 5) + lap * 2)];
+  const rewards: Reward[] = t.coinCracks ? [priced(coins(t.coinCracks), pay)] : [gems((t.gems ?? 5) + Math.min(2, lap))];
   return { type: t.type, target, title: goalTitle(t.type, target), rewards };
 }
 
 // ---------- Chest ----------
 /** Three rewards. `rolls` are three numbers in [0,1). */
-export function chestRewards(tier: number, rolls: [number, number, number]): Reward[] {
-  const base = getTier(tier).baseValue;
-  const bonus: Reward[] = [r('boost', 20), r('power', 1), r('fortune', 1), r('fever', 1), gems(20)];
+export function chestRewards(
+  tier: number, rolls: [number, number, number], worth: number = worthSource(tier),
+): Reward[] {
+  // Ten equal slots: free upgrade levels are the rare prize (one chest in ten).
+  const boost = r('boost', 15);
+  const bonus: Reward[] = [boost, boost, boost, boost, gems(8), gems(8), gems(8), r('fever', 1), r('fever', 1), r('power', 1)];
   return [
-    coins(niceCoins(base * (30 + 40 * rolls[0]))),
-    gems(5 + Math.floor(rolls[1] * 8)),
+    priced(coins(40 + 40 * rolls[0]), worth),
+    gems(3 + Math.floor(rolls[1] * 6)),
     bonus[Math.min(bonus.length - 1, Math.floor(rolls[2] * bonus.length))]!,
   ];
 }
 
 // ---------- Daily gift ----------
 /** day is 1..7. */
-export function dailyRewards(day: number, tier: number): Reward[] {
-  const base = getTier(tier).baseValue;
+export function dailyRewards(day: number, tier: number, worth: number = worthSource(tier)): Reward[] {
   const week: Reward[][] = [
-    [coins(niceCoins(base * 50))],
+    [priced(coins(50), worth)],
     [gems(10)],
     [r('boost', 30)],
     [gems(15)],
@@ -160,7 +185,7 @@ export function rewardLabel(x: Reward): string {
 export const UPGRADE_INFO = {
   hammer: { name: 'Power', tagline: 'Every crack pays more', effect: 'Coins per crack' },
   luck: { name: 'Fortune', tagline: 'More rare geodes', effect: 'Rare chance' },
-  chisel: { name: 'Buddy', tagline: 'Cracks geodes for you', effect: 'Cracks every' },
+  chisel: { name: 'Buddy', tagline: 'Chips rocks for a bonus', effect: 'Chips every' },
 } as const;
 
 export const BUDDY_FORMS = [

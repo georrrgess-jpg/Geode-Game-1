@@ -1,8 +1,10 @@
 /** Upgrade details: what it does, what you get next, and the next big unlock. */
 import { BUDDY_FORMS, UPGRADE_INFO } from '../data/rewards';
 import {
-  buddyCount, chiselInterval, GRADE_MULT, HAMMER_LOOK_LEVELS, hammerLookForLevel, MILESTONE_EVERY,
-  MILESTONE_GEMS, niceCoins, nextMilestone, offlineCapHours, RARITY_MULT, rarityOdds,
+  buddyChipMax, buddyCount, buddyForm, buddyFullBonus, chiselInterval, GRADE_MULT, HAMMER_LOOK_LEVELS,
+  hammerLookForLevel, LUCK_MAX, MILESTONE_EVERY, MILESTONE_GEMS, niceCoins, nextMilestone, POWER_STEP,
+  POWER_SURGE_EVERY, POWER_SURGE_MULT, RARITY_MULT,
+  rarePercent, rarityOdds, upgradeCap,
 } from '../game/balance';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawGeodePreview } from '../render/geodeRenderer';
@@ -10,18 +12,39 @@ import { drawHammerPreview } from '../render/hammerRenderer';
 import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Rarity, UpgradeKind } from '../shared/types';
 import { glow, pedestalBase, rays, sparkle, spotlight } from './art';
-import { el, holdRepeat, pop } from './dom';
+import { centreIn, el, floatLabel, holdRepeat, pop } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
 import { checkIcon, coinIcon, gemIcon, toIcon } from './icons';
-import { coinsPerCrack, isMaxed, secondsText, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
+import { bonusText, coinsPerCrack, isMaxed, oddsBar, percentText, secondsText, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
 
 const RARITIES: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
 
+const BUDDY_CAP = upgradeCap('chisel');
+const EVOLVE_AT = HAMMER_LOOK_LEVELS.slice(1).map((l) => l.level);
+
 const EXPLAIN: Record<UpgradeKind, string> = {
-  hammer: 'A stronger hammer. Every geode you crack pays more coins, and Perfect hits pay three times as much.',
-  luck: 'More Rare, Epic and Mythic geodes. You can spot them by their shell before you strike.',
-  chisel: 'A little helper that cracks geodes by itself, even while you are away.',
+  hammer:
+    `Each level adds ${Math.round(POWER_STEP * 100)}% of this place's base pay, and every ${POWER_SURGE_EVERY}th level ` +
+    `multiplies all of it by ${POWER_SURGE_MULT}. The hammer evolves at Power ${EVOLVE_AT.join(', ')}.`,
+  luck:
+    `Each level adds more Rare, Epic and Mythic geodes, from ${rarePercent(1)}% up to ${rarePercent(LUCK_MAX)}%. ` +
+    `They pay ${RARITY_MULT.RARE}×, ${RARITY_MULT.EPIC}× and ${RARITY_MULT.MYTHIC}×.`,
+  chisel:
+    `Buddies chip the waiting rock: ${buddyChipMax(1)} to ${buddyChipMax(BUDDY_CAP)} chips, worth ` +
+    `${bonusText(buddyFullBonus(1))} to ${bonusText(buddyFullBonus(BUDDY_CAP))} more pay on that rock. ` +
+    'Only your hit opens it, and nothing is earned while you are away.',
 };
+
+/** The buddy rule in one picture: chips on a rock add up to bonus pay. */
+function chipDemo(level: number): HTMLElement {
+  const at = Math.max(1, level);
+  const max = buddyChipMax(at);
+  return el(
+    'div', 'chip-demo',
+    `<span class="chip-row">${'<i class="up-chip on"></i>'.repeat(max)}</span>` +
+      `<b>${max} chips = ${bonusText(buddyFullBonus(at))} pay</b>`,
+  );
+}
 
 function hero(ctx: SheetContext, kind: UpgradeKind): HTMLElement {
   const { engine } = ctx;
@@ -38,7 +61,6 @@ function hero(ctx: SheetContext, kind: UpgradeKind): HTMLElement {
     for (const r of RARITIES) {
       const cell = el('div', 'rarity-cell');
       cell.style.setProperty('--rar', RARITY_COLOR[r]);
-      const fmt = (v: number): string => `${v >= 0.1 ? Math.round(v * 100) : (v * 100).toFixed(1)}%`;
       cell.append(
         ctx.canvas('rarity-art', (c, time, w, h) => {
           const opts = { rarity: r, locked: false };
@@ -46,10 +68,14 @@ function hero(ctx: SheetContext, kind: UpgradeKind): HTMLElement {
         }),
         el('b', '', RARITY_LABEL[r]),
         el('span', 'rarity-pay', `${coinIcon()}×${RARITY_MULT[r]}`),
-        el('small', '', r === 'COMMON' ? fmt(odds[r]) : `${fmt(odds[r]).slice(0, -1)}→${fmt(after[r])}`),
+        el('small', '', isMaxed(kind, level) ? percentText(odds[r]) : `${percentText(odds[r]).slice(0, -1)}→${percentText(after[r])}`),
       );
       row.appendChild(cell);
     }
+    // the whole spread at a glance: this level, then the next
+    const line = (at: number, label: string): string =>
+      `<div class="odds-line"><span><b>${label}</b><small>${percentText(1 - rarityOdds(at, s.equippedHammer).COMMON)} rare or better</small></span>${oddsBar(at, s.equippedHammer)}</div>`;
+    box.appendChild(el('div', 'odds-full', line(level, `Now · Lv ${level}`) + (isMaxed(kind, level) ? '' : line(level + 1, `Next · Lv ${level + 1}`))));
     box.appendChild(row);
     return box;
   }
@@ -69,10 +95,9 @@ function hero(ctx: SheetContext, kind: UpgradeKind): HTMLElement {
       drawHammerPreview(c, shown, w / 2, h * 0.86 - size * 0.52 + Math.sin(time * 2) * 3, size, time);
     };
   } else {
-    const next = BUDDY_FORMS.find((f) => f.level > level);
-    const form = next ?? BUDDY_FORMS[BUDDY_FORMS.length - 1]!;
+    const form = BUDDY_FORMS[buddyForm(level)]!;
     title = form.name;
-    sub = level === 0 ? 'Joins at Buddy 1' : next ? `New form at Buddy ${next.level}` : 'Fully grown';
+    sub = level === 0 ? 'Joins at Buddy 1' : BUDDY_FORMS.some((f) => f.level > level) ? 'On your bench now' : 'Fully grown';
     paint = (c, time, w, h) => {
       const size = Math.min(w * 0.45, h * 0.74);
       rays(c, w / 2, h / 2, size, 12, time * 0.25, look.hue, 0.45);
@@ -86,6 +111,15 @@ function hero(ctx: SheetContext, kind: UpgradeKind): HTMLElement {
     };
   }
   box.append(ctx.canvas('up-art', paint), el('div', 'up-caption', `<b>${title}</b><small>${sub}</small>`));
+  if (kind === 'chisel') {
+    const next = level === 0 ? undefined : BUDDY_FORMS.find((f) => f.level > level);
+    if (next) {
+      const card = el('div', 'up-next', `<span><em>Next form</em><b>${next.name}</b><small>at Buddy ${next.level}</small></span>`);
+      card.prepend(ctx.canvas('up-next-art', (c, time, w, h) => drawBuddyPreview(c, next.form, w / 2, h / 2, Math.min(w, h) * 0.92, time)));
+      box.appendChild(card);
+    }
+    box.appendChild(chipDemo(level));
+  }
   return box;
 }
 
@@ -106,12 +140,12 @@ function statRows(ctx: SheetContext, kind: UpgradeKind): Array<[string, string, 
     return [['Chance of rare or better', t.now, t.next]];
   }
   const max = isMaxed(kind, level);
-  const interval = level > 0 ? secondsText(chiselInterval(level)) : 'Off';
-  const hours = `${offlineCapHours(level)}h`;
   const step = (now: string, next: string): [string, string | null] => [now, max || now === next ? null : next];
+  const off = level === 0;
   return [
-    ['Cracks every', ...step(interval, secondsText(chiselInterval(level + 1)))],
-    ['Earns while away', ...step(level > 0 ? `up to ${hours}` : 'Off', `up to ${offlineCapHours(level + 1)}h`)],
+    ['Full chip bonus', ...step(off ? 'Off' : bonusText(buddyFullBonus(level)), bonusText(buddyFullBonus(level + 1)))],
+    ['Chips on a rock', ...step(String(buddyChipMax(level)), String(buddyChipMax(level + 1)))],
+    ['A chip every', ...step(off ? 'Off' : secondsText(chiselInterval(level)), secondsText(chiselInterval(level + 1)))],
     ['Buddies on the bench', ...step(String(buddyCount(level)), String(buddyCount(level + 1)))],
   ];
 }
@@ -121,18 +155,25 @@ function milestones(ctx: SheetContext, kind: UpgradeKind): HTMLElement {
   const level = upgradeLevel(ctx.engine, kind);
   const marks: Array<{ level: number; text: string }> = [];
   if (kind === 'chisel') {
-    for (const l of [1, 5, 8, 10, 15, 20]) {
+    for (let l = 1; l <= BUDDY_CAP; l++) {
       const form = BUDDY_FORMS.find((f) => f.level === l);
-      const count = buddyCount(l) > buddyCount(l - 1) && l > 1;
-      const bits = [count ? `${buddyCount(l)} buddies` : '', form ? form.name : ''].filter(Boolean);
-      marks.push({ level: l, text: bits.join(', ') });
+      const count = l > 1 && buddyCount(l) > buddyCount(l - 1);
+      const chips = l > 1 && buddyChipMax(l) > buddyChipMax(l - 1);
+      const bits = [form ? form.name : '', count ? `${buddyCount(l)} buddies` : '', chips ? `${buddyChipMax(l)} chips` : ''].filter(Boolean);
+      if (bits.length) marks.push({ level: l, text: bits.join(', ') });
     }
   } else {
-    const start = Math.max(MILESTONE_EVERY, nextMilestone(level) - MILESTONE_EVERY);
-    for (let l = start; marks.length < 5; l += MILESTONE_EVERY) {
+    const cap = upgradeCap(kind);
+    const lastMark = Math.floor(cap / MILESTONE_EVERY) * MILESTONE_EVERY;
+    const start = Math.max(MILESTONE_EVERY, Math.min(nextMilestone(level) - MILESTONE_EVERY, lastMark - MILESTONE_EVERY * 2));
+    for (let l = start; marks.length < 5 && l <= cap; l += MILESTONE_EVERY) {
       const look = kind === 'hammer' ? HAMMER_LOOK_LEVELS.find((x) => x.level === l) : undefined;
-      marks.push({ level: l, text: look ? `${look.name} and ${MILESTONE_GEMS} gems` : `${MILESTONE_GEMS} bonus gems` });
+      const surge = kind === 'hammer' && l % POWER_SURGE_EVERY === 0;
+      const prize = `${MILESTONE_GEMS} gems`;
+      marks.push({ level: l, text: surge ? `${look ? `${look.name}, ` : ''}pay ×${POWER_SURGE_MULT} and ${prize}` : `${MILESTONE_GEMS} bonus gems` });
     }
+    // Fortune's cap falls between milestones: it is its own last mark
+    if (marks[marks.length - 1]?.level === lastMark && lastMark < cap) marks.push({ level: cap, text: 'Fully lucky' });
   }
   const box = el('div', 'milestones', `<h4>Big unlocks</h4>`);
   const list = el('ol');
@@ -168,9 +209,17 @@ export const upgradeSheet: SheetFactory = (ctx) => {
     }
     const ok = kind === 'hammer' ? engine.buyHammer() : kind === 'luck' ? engine.buyLuck() : engine.buyChisel();
     if (!ok) return false;
-    const stats = node?.closest('.sheet')?.querySelector('.up-stats');
-    if (stats) pop(stats, 1.04, 280);
+    const sheet = node?.closest('.sheet');
+    const stats = sheet?.querySelector('.up-stats');
+    if (stats) pop(stats, 1.05, 280);
     if (node) ctx.sparkle(node, look.burst);
+    const picture = sheet?.querySelector('.up-hero');
+    if (picture) {
+      pop(picture, 1.05, 320);
+      ctx.sparkle(picture, look.burst);
+      const at = centreIn(ctx.root, picture);
+      floatLabel(ctx.fx, at.x, at.y, upgradeText(engine, kind).bought, 'gain');
+    }
     // Update in place so a held button survives.
     sync();
     return (level + 1) % MILESTONE_EVERY !== 0;

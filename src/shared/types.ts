@@ -226,7 +226,10 @@ export type GameEvent =
   | { type: 'daily-claimed'; day: number; rewards: Reward[] }
   | { type: 'boost-start'; cracks: number }
   | { type: 'boost-end' }
-  | { type: 'milestone'; kind: UpgradeKind; level: number; gems: number };
+  | { type: 'milestone'; kind: UpgradeKind; level: number; gems: number }
+  // ---- v3 ----
+  /** A buddy chipped the waiting rock. Chips add a payout bonus; they never open it. */
+  | { type: 'buddy-chip'; chips: number; max: number; bonus: number };
 
 /** Alias kept for the spec's naming. */
 export type RenderEvent = GameEvent;
@@ -277,6 +280,10 @@ export interface RenderView {
   tutorial: number;
   buddyForm: number; // 0..4
   buddyCount: number; // 0..3
+  // ---- v3 ----
+  buddyChips: number; // chips on the current rock
+  buddyChipMax: number; // 0 while there is no buddy
+  buddyBonus: number; // extra payout those chips have earned, 0.2 = +20%
 }
 
 export interface PrestigeInfo {
@@ -313,7 +320,7 @@ export interface Engine {
   view(): RenderView;
   state(): Readonly<SaveState>;
   on(fn: (e: GameEvent) => void): () => void;
-  /** One strike: swing when ready, resolve the dial in RECUT, sell-and-continue while an offer is up. */
+  /** One strike: swing when ready, resolve the dial in RECUT. Ignored while a sell or re-cut offer is up. */
   tap(): void;
   buyHammer(): boolean;
   buyLuck(): boolean;

@@ -1,10 +1,10 @@
 /**
  * The sweep meter and the re-cut dial. Owned by the STAGE agent.
- * One dark pill, three bands, one white marker. All static art is cached offscreen,
- * so a frame is a sprite blit plus a glow and a capsule.
+ * A jewelled gold meter: three enamel bands around a white-hot sweet spot, and a pink pointer
+ * with a soft trail. Static art is cached offscreen, so a frame is a few sprite blits.
  */
 import { glowSprite } from '../render/fxSprites';
-import { bodyFont, CREAM, displayFont, INK } from '../shared/theme';
+import { bodyFont, CREAM, displayFont } from '../shared/theme';
 import type { HitGrade, RenderView, Zones } from '../shared/types';
 import { RECUT_FAIL_MULT, RECUT_TIMEOUT, RECUT_WIN_MULT } from './balance';
 import { inArc, TAU, type RecutDialState } from './dialState';
@@ -20,11 +20,14 @@ export const GRADE_COLOR: Record<HitGrade, string> = {
   JACKPOT: '#FFD84A',
 };
 
-/** Space between the pill's end and the travel of the marker. */
+/** Space between the meter's end and the travel of the marker. */
 const EDGE = 9;
-const PAD = 16; // sprite bleed for shadow and glow
-const FLASH_SECONDS = 0.38;
+const PAD = 20; // sprite bleed for shadow, bezel and gems
+const BEZEL = 5; // gold frame around the channel
+const FLASH_SECONDS = 0.55;
 const GHOST_SECONDS = 0.5;
+/** The soft trail covers where the marker was over this long. */
+const TRAIL_SECONDS = 0.18;
 
 let motionQuery: MediaQueryList | null | undefined;
 function reducedMotion(): boolean {
@@ -45,6 +48,50 @@ function capsule(ctx: Ctx, x: number, y: number, w: number, h: number, r = h / 2
   ctx.closePath();
 }
 
+function diamond(ctx: Ctx, x: number, y: number, w: number, h: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - h);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x, y + h);
+  ctx.lineTo(x - w, y);
+  ctx.closePath();
+}
+
+/** A faceted jewel in a gold claw: the meter's studs. */
+function jewel(ctx: Ctx, x: number, y: number, w: number, h: number, light: string, base: string, deep: string): void {
+  diamond(ctx, x, y, w + 2, h + 2);
+  ctx.fillStyle = '#5A2F06';
+  ctx.fill();
+  diamond(ctx, x, y, w + 1, h + 1);
+  ctx.fillStyle = '#FFD567';
+  ctx.fill();
+  const facet = (pts: Array<[number, number]>, fill: string): void => {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i ? ctx.lineTo(x + px * w, y + py * h) : ctx.moveTo(x + px * w, y + py * h)));
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  };
+  facet([[0, -0.78], [-0.78, 0], [0, 0]], light);
+  facet([[0, -0.78], [0.78, 0], [0, 0]], base);
+  facet([[-0.78, 0], [0, 0.78], [0, 0]], base);
+  facet([[0.78, 0], [0, 0.78], [0, 0]], deep);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(x - w * 0.24, y - h * 0.24, Math.max(0.7, w * 0.14), 0, TAU);
+  ctx.fill();
+}
+
+function gold(ctx: Ctx, y0: number, y1: number, hot: boolean): CanvasGradient {
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, '#FFF8C9');
+  g.addColorStop(0.22, hot ? '#FFC53D' : '#FFD45C');
+  g.addColorStop(0.55, hot ? '#E0620C' : '#C9810F');
+  g.addColorStop(0.8, hot ? '#FFA62B' : '#F2B233');
+  g.addColorStop(1, hot ? '#8A2E05' : '#7A4706');
+  return g;
+}
+
 function makeSprite(w: number, h: number, dpr: number, paint: (ctx: Ctx) => void, into?: HTMLCanvasElement) {
   const c = into ?? document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w * dpr));
@@ -55,7 +102,7 @@ function makeSprite(w: number, h: number, dpr: number, paint: (ctx: Ctx) => void
   return c;
 }
 
-// ------------------------------------------------------------------ pill sprite
+// ------------------------------------------------------------------ meter sprite
 
 let pill: HTMLCanvasElement | null = null;
 const pillKey = { w: 0, h: 0, dpr: 0, j: 0, p: 0, g: 0, fever: false };
@@ -65,66 +112,134 @@ function paintPill(ctx: Ctx, w: number, h: number, z: Zones, fever: boolean): vo
   const y = PAD;
   const travel = w - EDGE * 2;
   const mid = x + w / 2;
+  const B = BEZEL;
 
-  // soft shadow (two cheap passes, no blur)
-  ctx.fillStyle = 'rgba(12,8,20,0.22)';
-  capsule(ctx, x - 3, y + 1, w + 6, h + 7);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(12,8,20,0.28)';
-  capsule(ctx, x - 1, y + 2, w + 2, h + 3);
-  ctx.fill();
+  // soft drop shadow (cheap passes, no blur)
+  for (const [grow, dy, a] of [[8, 6, 0.14], [4, 5, 0.2], [1, 3, 0.3]] as const) {
+    ctx.fillStyle = `rgba(20,4,34,${a})`;
+    capsule(ctx, x - B - grow, y - B + dy, w + (B + grow) * 2, h + B * 2 + grow / 2);
+    ctx.fill();
+  }
   if (fever) {
-    ctx.strokeStyle = 'rgba(255,190,40,0.35)';
-    ctx.lineWidth = 9;
-    capsule(ctx, x, y, w, h);
-    ctx.stroke();
+    for (const [lw, a] of [[12, 0.18], [6, 0.35]] as const) {
+      ctx.strokeStyle = `rgba(255,150,30,${a})`;
+      ctx.lineWidth = lw;
+      capsule(ctx, x - B, y - B, w + B * 2, h + B * 2);
+      ctx.stroke();
+    }
   }
 
+  // gold bezel
+  capsule(ctx, x - B - 1.5, y - B - 1.5, w + B * 2 + 3, h + B * 2 + 3);
+  ctx.fillStyle = '#3A1C04';
+  ctx.fill();
+  capsule(ctx, x - B, y - B, w + B * 2, h + B * 2);
+  ctx.fillStyle = gold(ctx, y - B, y + h + B, fever);
+  ctx.fill();
+
+  // deep glass channel
+  capsule(ctx, x - 1, y - 1, w + 2, h + 2);
+  ctx.fillStyle = '#2A0F12';
+  ctx.fill();
   const body = ctx.createLinearGradient(0, y, 0, y + h);
-  body.addColorStop(0, '#1B1629');
-  body.addColorStop(1, '#2E2745');
+  body.addColorStop(0, '#120628');
+  body.addColorStop(0.55, '#2C1260');
+  body.addColorStop(1, '#48208C');
   ctx.fillStyle = body;
   capsule(ctx, x, y, w, h);
   ctx.fill();
-  ctx.strokeStyle = fever ? '#FFC83A' : INK;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,244,220,0.16)';
-  ctx.lineWidth = 1;
-  capsule(ctx, x + 1.5, y + 1.5, w - 3, h - 3);
-  ctx.stroke();
 
-  const bh = h - 10;
-  const by = y + 5;
-  const band = (half: number, top: string, bottom: string, radius: number, grow = 0): void => {
+  ctx.save();
+  capsule(ctx, x, y, w, h);
+  ctx.clip();
+
+  const bh = h - 6;
+  const by = y + 3;
+  const band = (half: number, stops: string[], radius: number, inset: number): number => {
     const hw = Math.min(0.5, Math.max(0, half)) * travel;
-    const g = ctx.createLinearGradient(0, by - grow, 0, by + bh + grow);
-    g.addColorStop(0, top);
-    g.addColorStop(1, bottom);
+    const g = ctx.createLinearGradient(0, by + inset, 0, by + bh - inset);
+    stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
     ctx.fillStyle = g;
-    capsule(ctx, mid - hw, by - grow, hw * 2, bh + grow * 2, radius);
+    capsule(ctx, mid - hw, by + inset, hw * 2, bh - inset * 2, radius);
     ctx.fill();
+    return hw;
   };
-  band(z.goodHalf, '#FFC862', '#D98F27', bh / 2);
-  band(z.perfectHalf, '#5BF0A6', '#1BAA64', 4, 1);
+  // GOOD: amber enamel
+  const goodW = band(z.goodHalf, ['#FFE08A', '#FFAE24', '#E86A0C', '#FF9A2A'], bh / 2, 0);
+  ctx.strokeStyle = 'rgba(255,244,190,0.75)';
+  ctx.lineWidth = 1;
+  capsule(ctx, mid - goodW + 0.5, by + 0.5, goodW * 2 - 1, bh - 1);
+  ctx.stroke();
 
-  // the gold heart: a small glow and a bright core
-  const jw = Math.max(5, z.jackpotHalf * travel * 2);
-  const halo = glowSprite('#FFE680');
-  ctx.drawImage(halo, mid - jw * 2.1, y - 9, jw * 4.2, h + 18);
-  ctx.drawImage(halo, mid - jw * 1.2, y - 3, jw * 2.4, h + 6);
-  const gold = ctx.createLinearGradient(0, y + 3, 0, y + h - 3);
-  gold.addColorStop(0, '#FFFBE0');
-  gold.addColorStop(0.5, '#FFDD55');
-  gold.addColorStop(1, '#F0A81C');
-  ctx.fillStyle = gold;
-  capsule(ctx, mid - jw / 2, y + 3, jw, h - 6, 3);
-  ctx.fill();
-
-  // one quiet gloss line
+  // PERFECT: cut emerald
+  const perfW = band(z.perfectHalf, ['#B8FFD9', '#2BE58C', '#069A58', '#24D384'], 4, -2);
+  ctx.save();
+  capsule(ctx, mid - perfW, y + 1, perfW * 2, h - 2, 4);
+  ctx.clip();
   ctx.fillStyle = 'rgba(255,255,255,0.2)';
-  capsule(ctx, mid - z.goodHalf * travel + 4, by + 1.5, z.goodHalf * travel * 2 - 8, 2.5);
+  for (let fx = mid - perfW - 6; fx < mid + perfW; fx += 15) {
+    ctx.beginPath();
+    ctx.moveTo(fx, y + h);
+    ctx.lineTo(fx + 8, y);
+    ctx.lineTo(fx + 13, y);
+    ctx.lineTo(fx + 5, y + h);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.fillStyle = 'rgba(3,60,34,0.8)';
+  ctx.fillRect(mid - perfW - 1.5, y + 1, 1.5, h - 2);
+  ctx.fillRect(mid + perfW, y + 1, 1.5, h - 2);
+
+  // JACKPOT: the sweet spot, a white-hot gold core
+  const jw = Math.max(6, z.jackpotHalf * travel * 2);
+  const halo = glowSprite('#FFF09A');
+  ctx.drawImage(halo, mid - jw * 2.4, y - 8, jw * 4.8, h + 16);
+  const core = ctx.createLinearGradient(mid - jw / 2, 0, mid + jw / 2, 0);
+  core.addColorStop(0, '#FFC21F');
+  core.addColorStop(0.5, '#FFFFF2');
+  core.addColorStop(1, '#FFC21F');
+  ctx.fillStyle = core;
+  ctx.fillRect(mid - jw / 2, y, jw, h);
+  ctx.fillStyle = '#9A5200';
+  ctx.fillRect(mid - jw / 2 - 1, y, 1, h);
+  ctx.fillRect(mid + jw / 2, y, 1, h);
+
+  // glass: inner shadow under the bezel, then a bright gloss across the top
+  const inner = ctx.createLinearGradient(0, y, 0, y + 6);
+  inner.addColorStop(0, 'rgba(10,0,24,0.55)');
+  inner.addColorStop(1, 'rgba(10,0,24,0)');
+  ctx.fillStyle = inner;
+  ctx.fillRect(x, y, w, 6);
+  const gloss = ctx.createLinearGradient(0, y + 2, 0, y + h * 0.48);
+  gloss.addColorStop(0, 'rgba(255,255,255,0.55)');
+  gloss.addColorStop(1, 'rgba(255,255,255,0.06)');
+  ctx.fillStyle = gloss;
+  capsule(ctx, x + 6, y + 2.5, w - 12, h * 0.34);
   ctx.fill();
+  ctx.restore();
+
+  // bezel shine
+  ctx.strokeStyle = 'rgba(255,255,240,0.75)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 4, y - B + 1.4);
+  ctx.lineTo(x + w - 4, y - B + 1.4);
+  ctx.stroke();
+
+  // jewelled end caps
+  jewel(ctx, x - B - 0.5, y + h / 2, 6, 8.5, '#FF9DB4', '#F0285A', '#8E0A32');
+  jewel(ctx, x + w + B + 0.5, y + h / 2, 6, 8.5, '#FF9DB4', '#F0285A', '#8E0A32');
+  // The sweet spot is fixed, so its mark stays quiet: two small notches set into the frame,
+  // nothing that could be taken for the needle.
+  ctx.fillStyle = '#5A2F06';
+  for (const [edge, dir] of [[y - B, 1], [y + h + B, -1]] as const) {
+    ctx.beginPath();
+    ctx.moveTo(mid - 4, edge);
+    ctx.lineTo(mid + 4, edge);
+    ctx.lineTo(mid, edge + dir * B);
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 function pillSprite(w: number, h: number, dpr: number, z: Zones, fever: boolean): HTMLCanvasElement {
@@ -143,6 +258,182 @@ function pillSprite(w: number, h: number, dpr: number, z: Zones, fever: boolean)
     pill = makeSprite(w + PAD * 2, h + PAD * 2, dpr, (ctx) => paintPill(ctx, w, h, z, fever), pill ?? undefined);
   }
   return pill;
+}
+
+// ------------------------------------------------------------------ needle and trail
+
+const NEEDLE_W = 26;
+/** How far the needle stands above and below the meter. */
+const NEEDLE_TOP = 19;
+const NEEDLE_FOOT = 8;
+let needle: HTMLCanvasElement | null = null;
+let needleKey = '';
+
+/**
+ * One big hot-pink pointer riding above the meter on a white stem. Its colour and lopsided
+ * shape appear nowhere else on the bar, so the eye never loses the moving part.
+ */
+function needleSprite(h: number, dpr: number): HTMLCanvasElement {
+  const key = `${h}|${dpr}`;
+  if (!needle || key !== needleKey) {
+    needleKey = key;
+    const H = h + NEEDLE_TOP + NEEDLE_FOOT;
+    needle = makeSprite(NEEDLE_W, H, dpr, (ctx) => {
+      const c = NEEDLE_W / 2;
+      ctx.lineJoin = 'round';
+      // stem, with a round foot
+      ctx.fillStyle = '#22062E';
+      capsule(ctx, c - 4.5, 12, 9, H - 13);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      capsule(ctx, c - 2.5, 14, 5, H - 17);
+      ctx.fill();
+      // head: a rounded arrow pointing down at the bar
+      const head = (): void => {
+        ctx.beginPath();
+        ctx.moveTo(c, NEEDLE_TOP + 5);
+        ctx.lineTo(c - 9.5, 10);
+        ctx.arcTo(c - 12, 2, c, 2, 6);
+        ctx.arcTo(c + 12, 2, c + 9.5, 10, 6);
+        ctx.lineTo(c + 9.5, 10);
+        ctx.closePath();
+      };
+      head();
+      ctx.strokeStyle = '#22062E';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      const g = ctx.createLinearGradient(0, 2, 0, NEEDLE_TOP + 5);
+      g.addColorStop(0, '#FF8FC4');
+      g.addColorStop(0.45, '#FF2E88');
+      g.addColorStop(1, '#C4005C');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      capsule(ctx, c - 6, 4.5, 12, 3);
+      ctx.fill();
+    }, needle ?? undefined);
+  }
+  return needle;
+}
+
+/** A comet tail: solid and full height at the left, thinning to nothing at the right. */
+let trail: HTMLCanvasElement | null = null;
+function trailSprite(): HTMLCanvasElement {
+  if (!trail) {
+    trail = makeSprite(64, 32, 1, (ctx) => {
+      const g = ctx.createLinearGradient(0, 0, 64, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0.95)');
+      g.addColorStop(0.4, 'rgba(176,228,255,0.55)');
+      g.addColorStop(1, 'rgba(150,200,255,0)');
+      ctx.fillStyle = g;
+      // two nested wedges give a soft edge without a blur
+      for (const [half, a] of [[14, 0.45], [9, 0.6], [4.5, 0.8]] as const) {
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.moveTo(0, 16 - half);
+        ctx.quadraticCurveTo(24, 16 - half * 0.45, 64, 15);
+        ctx.lineTo(64, 17);
+        ctx.quadraticCurveTo(24, 16 + half * 0.45, 0, 16 + half);
+        ctx.closePath();
+        ctx.fill();
+      }
+    });
+  }
+  return trail;
+}
+
+/**
+ * How fast and which way the marker is going, read back from the needle the engine grades,
+ * so the trail stays true at any frame rate and through the bounce at either end.
+ */
+const motionOf = { at: -1, pos: 0.5, speed: 0, dir: 1, geode: -1 };
+
+function trackMotion(view: RenderView): void {
+  const m = motionOf;
+  const dt = view.time - m.at;
+  if (dt === 0 && m.geode === view.geode.id) return;
+  if (view.lockedNeedle !== null || m.geode !== view.geode.id || dt < 0 || dt > 0.2) {
+    m.speed = 0;
+  } else {
+    const expected = m.pos + m.dir * m.speed * dt;
+    const d = view.needle - m.pos;
+    let inst = Math.abs(d) / dt;
+    if (m.speed > 0 && expected > 1) {
+      m.dir = -1;
+      inst = (2 - m.pos - view.needle) / dt;
+    } else if (m.speed > 0 && expected < 0) {
+      m.dir = 1;
+      inst = (m.pos + view.needle) / dt;
+    } else if (Math.abs(d) > 1e-6) m.dir = d > 0 ? 1 : -1;
+    m.speed = m.speed === 0 ? inst : m.speed + (inst - m.speed) * Math.min(1, dt * 14);
+  }
+  m.at = view.time;
+  m.pos = view.needle;
+  m.geode = view.geode.id;
+}
+
+/** The streak behind the marker. Where it has just bounced, the older part folds back off the wall. */
+function drawTrail(ctx: Ctx, left: number, travel: number, y: number, h: number, alpha: number): void {
+  const m = motionOf;
+  const len = Math.min(0.24, m.speed * TRAIL_SECONDS);
+  if (len * travel < 2) return;
+  const img = trailSprite();
+  const wall = m.dir > 0 ? m.pos : 1 - m.pos; // distance already covered since the last bounce
+  const near = Math.min(len, wall);
+  const base = ctx.globalAlpha;
+  // one strip from the head (distance a behind) to distance b behind, along direction `dir`
+  const strip = (from: number, to: number, a: number, b: number, dir: number): void => {
+    const x0 = left + travel * from;
+    const x1 = left + travel * to;
+    const w = Math.abs(x1 - x0);
+    if (w < 0.5) return;
+    const sx = (64 * a) / len;
+    const sw = Math.max(0.5, (64 * (b - a)) / len);
+    ctx.save();
+    ctx.translate(x0, y);
+    ctx.scale(-dir, 1); // the sprite's solid end sits at `from`, nearest the head
+    ctx.drawImage(img, sx, 0, sw, 32, 0, 0, w, h);
+    ctx.restore();
+  };
+  ctx.globalAlpha = base * alpha;
+  // the part since the bounce (or all of it), ending at the head
+  strip(m.pos, m.pos - m.dir * near, 0, near, m.dir);
+  if (len > near) {
+    const end = m.dir > 0 ? 0 : 1;
+    strip(end, end + m.dir * (len - near), near, len, -m.dir);
+  }
+  ctx.globalAlpha = base;
+}
+
+/** Deterministic scatter for strike sparks. */
+const jitter = (n: number): number => {
+  const v = Math.sin(n * 91.7 + 4.1) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** Sparks thrown from the strike point; no state, so nothing is allocated or left behind. */
+function sparks(ctx: Ctx, x: number, y: number, age: number, n: number, color: string, reach: number): void {
+  const life = 0.45;
+  if (age >= life) return;
+  const k = age / life;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i / n - 0.5) * Math.PI * 1.7 + (jitter(i) - 0.5) * 0.4 + (i % 4 === 0 ? Math.PI : 0);
+    const v = reach * (0.55 + jitter(i + 7) * 0.75);
+    const out = v * (1 - (1 - k) ** 3);
+    const px = x + Math.cos(a) * out * 1.25;
+    const py = y + Math.sin(a) * out * 0.8 + 26 * k * k;
+    const tail = 7 * (1 - k) + 1;
+    ctx.strokeStyle = i % 3 === 0 ? '#FFFFFF' : color;
+    ctx.lineWidth = 3 * (1 - k) + 0.6;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px - Math.cos(a) * tail, py - Math.sin(a) * tail);
+    ctx.stroke();
+  }
 }
 
 // ------------------------------------------------------------------ lock memory
@@ -178,97 +469,137 @@ function trackLock(view: RenderView): void {
 
 // ------------------------------------------------------------------ meter
 
+const STRIKE_SPARKS: Record<HitGrade, number> = { MISS: 0, GOOD: 8, PERFECT: 14, JACKPOT: 22 };
+
 /** The sweep meter inside rect. No words: the grade is announced once, by the stage. */
 export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): void {
   const { w, h } = rect;
   if (w <= 0 || h <= 0) return;
   trackLock(view);
+  trackMotion(view);
   const calm = reducedMotion();
   const z = view.zones;
   const travel = w - EDGE * 2;
+  const left = rect.x + EDGE;
   const mid = rect.x + w / 2;
   const cy = rect.y + h / 2;
   const base = ctx.globalAlpha;
   // step back while the reward plays out
   const split = view.split;
   const quiet = split ? 1 - 0.45 * Math.min(1, Math.max(0, (split.t - 0.4) / 0.3)) : 1;
-  ctx.globalAlpha = base * quiet;
+  const full = base * quiet;
+  ctx.save();
+  ctx.globalAlpha = full;
+
+  const held = view.lockedNeedle !== null;
+  const age = locked ? view.time - lock.at : 99;
+  const striking = locked && lock.releasedAt === null && age < FLASH_SECONDS;
+
+  // the whole meter punches on a strike and shudders on a miss
+  if (striking && !calm && age < 0.24) {
+    const k = age / 0.24;
+    const force = lock.grade === 'JACKPOT' ? 1.5 : lock.grade === 'PERFECT' ? 1 : 0.55;
+    const punch = Math.sin(Math.PI * k) * (1 - k * 0.5) * force;
+    ctx.translate(mid + (lock.grade === 'MISS' ? Math.sin(age * 90) * 4 * (1 - k) : 0), cy);
+    ctx.scale(1 + 0.025 * punch, 1 + 0.16 * punch);
+    ctx.translate(-mid, -cy);
+  }
 
   ctx.drawImage(pillSprite(w, h, dpr, z, view.feverActive), rect.x - PAD, rect.y - PAD, w + PAD * 2, h + PAD * 2);
 
-  const held = view.lockedNeedle !== null;
-  // soft pulse while the marker crosses the gold
-  let near = 0;
-  if (!held) {
-    const d = (view.needle - 0.5) / Math.max(0.01, z.jackpotHalf * 2.4);
-    near = Math.exp(-d * d);
-    if (near > 0.02) {
-      const gr = h * (1.05 + (calm ? 0 : near * 0.45));
-      ctx.globalAlpha = base * quiet * near * 0.8;
-      ctx.drawImage(glowSprite('#FFE680'), mid - gr * 1.25, cy - gr, gr * 2.5, gr * 2);
-      ctx.globalAlpha = base * quiet;
+  // what a tap right now would earn, shown as the colour of the marker's light
+  const dist = Math.abs(view.needle - 0.5);
+  const zone: HitGrade =
+    dist <= z.jackpotHalf ? 'JACKPOT' : dist <= z.perfectHalf ? 'PERFECT' : dist <= z.goodHalf ? 'GOOD' : 'MISS';
+  // smooth swell of the sweet spot as the marker closes on it
+  const d = (view.needle - 0.5) / Math.max(0.01, z.jackpotHalf * 2.6);
+  const near = held ? 0 : Math.exp(-d * d);
+  if (near > 0.02) {
+    const gr = h * (1.15 + (calm ? 0 : near * 0.45));
+    ctx.globalAlpha = full * near * 0.85;
+    ctx.drawImage(glowSprite('#FFF09A'), mid - gr * 1.2, cy - gr, gr * 2.4, gr * 2);
+    ctx.globalAlpha = full;
+  }
+  // a glint that now and then crosses the sweet spot
+  if (!calm && !held) {
+    const g = (view.time % 1.7) / 0.5;
+    if (g < 1) {
+      const r = 6.5 * Math.sin(Math.PI * g);
+      glint(ctx, mid + 4, cy - h * 0.22, r);
     }
   }
 
-  // one clean flash on strike
-  const age = locked ? view.time - lock.at : 99;
-  if (locked && age < FLASH_SECONDS) {
+  // band flash
+  if (striking) {
     const k = age / FLASH_SECONDS;
-    const fade = (1 - k) * (1 - k);
+    const fade = (1 - k) ** 2;
     const half =
       lock.grade === 'JACKPOT' ? Math.max(z.jackpotHalf, 0.03)
         : lock.grade === 'PERFECT' ? z.perfectHalf
           : lock.grade === 'GOOD' ? z.goodHalf : 0.5;
-    ctx.globalAlpha = base * quiet * fade * (lock.grade === 'MISS' ? 0.25 : 0.7);
-    ctx.fillStyle = lock.grade === 'MISS' ? '#FF7A8C' : '#FFFFFF';
-    const hw = half * travel + (lock.grade === 'MISS' ? EDGE - 3 : 0);
-    capsule(ctx, mid - hw, rect.y + 3, hw * 2, h - 6, 6);
+    ctx.globalAlpha = full * fade * (lock.grade === 'MISS' ? 0.4 : 0.85);
+    ctx.fillStyle = lock.grade === 'MISS' ? '#FF4F6E' : '#FFFFFF';
+    const hw = half * travel + (lock.grade === 'MISS' ? EDGE - 2 : 0);
+    capsule(ctx, mid - hw, rect.y + 1, hw * 2, h - 2, 6);
     ctx.fill();
-    if (!calm) {
-      const px = rect.x + EDGE + travel * lock.pos;
-      const big = lock.grade === 'JACKPOT' ? 1.5 : lock.grade === 'PERFECT' ? 1.2 : 0.8;
-      const grow = 1 - (1 - k) ** 3;
-      ctx.globalAlpha = base * quiet * (1 - k);
-      ctx.strokeStyle = GRADE_COLOR[lock.grade];
-      ctx.lineWidth = 3.5 * (1 - k) + 0.5;
-      ctx.beginPath();
-      ctx.ellipse(px, cy, 8 + 34 * grow * big, 10 + 15 * grow * big, 0, 0, TAU);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = base * quiet;
+    ctx.globalAlpha = full;
   }
 
   // ghost of the last strike, once the needle is moving again (Mega-Geode)
   if (locked && lock.releasedAt !== null) {
     const k = Math.min(1, (view.time - lock.releasedAt) / GHOST_SECONDS);
-    ctx.globalAlpha = base * quiet * 0.5 * (1 - k);
+    ctx.globalAlpha = full * 0.55 * (1 - k);
     ctx.fillStyle = GRADE_COLOR[lock.grade];
-    capsule(ctx, rect.x + EDGE + travel * lock.pos - 2.5, rect.y - 3, 5, h + 6);
+    capsule(ctx, left + travel * lock.pos - 3, rect.y - 4, 6, h + 8);
     ctx.fill();
-    ctx.globalAlpha = base * quiet;
+    ctx.globalAlpha = full;
   }
 
-  // the marker
-  const x = rect.x + EDGE + travel * view.needle;
-  const pop = calm ? 0 : held ? 4 * Math.max(0, 1 - age / 0.2) : near * 2;
-  const mh = h + 10 + pop * 2;
-  const mw = 5 + pop * 0.4;
-  ctx.globalAlpha = base * quiet * (0.35 + 0.45 * near);
-  ctx.drawImage(glowSprite('#FFF8E6'), x - 11, cy - mh * 0.7, 22, mh * 1.4);
-  ctx.globalAlpha = base * quiet;
-  ctx.fillStyle = 'rgba(24,18,38,0.75)';
-  capsule(ctx, x - mw / 2 - 1.5, cy - mh / 2 - 1.5, mw + 3, mh + 3);
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  capsule(ctx, x - mw / 2, cy - mh / 2, mw, mh);
-  ctx.fill();
+  // the marker: trail, light, needle
+  const x = left + travel * view.needle;
+  if (!calm && !held) drawTrail(ctx, left, travel, rect.y - 1, h + 2, 1);
+  const tint = zone === 'MISS' ? '#C9B8FF' : zone === 'GOOD' ? '#FFD066' : zone === 'PERFECT' ? '#6BFFC0' : '#FFFBD0';
+  ctx.globalAlpha = full * (zone === 'MISS' ? 0.55 : 0.9);
+  ctx.drawImage(glowSprite(tint), x - 17, cy - h * 1.05, 34, h * 2.1);
+  ctx.globalAlpha = full;
+  const pop = striking && !calm ? Math.max(0, 1 - age / 0.22) : 0;
+  const grow = 1 + pop * 0.22;
+  const nw = NEEDLE_W * grow;
+  const nh = (h + NEEDLE_TOP + NEEDLE_FOOT) * grow;
+  ctx.drawImage(needleSprite(h, dpr), x - nw / 2, cy - (h / 2 + NEEDLE_TOP) * grow, nw, nh);
+
+  // strike: light beam, shock ring and sparks in the grade's colour
+  if (striking && !calm) {
+    const k = age / FLASH_SECONDS;
+    const px = left + travel * lock.pos;
+    const color = lock.grade === 'MISS' ? '#FF6B86' : GRADE_COLOR[lock.grade];
+    const big = lock.grade === 'JACKPOT' ? 1.6 : lock.grade === 'PERFECT' ? 1.25 : 0.85;
+    if (lock.grade !== 'MISS') {
+      ctx.globalAlpha = full * (1 - k) ** 1.5;
+      ctx.drawImage(glowSprite(color), px - 11 * big, cy - 62 * big, 22 * big, 124 * big);
+      ctx.drawImage(glowSprite('#FFFFFF'), px - 26 * big, cy - 20 * big, 52 * big, 40 * big);
+    }
+    const grow = 1 - (1 - k) ** 3;
+    ctx.globalAlpha = full * (1 - k);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4 * (1 - k) + 0.5;
+    ctx.beginPath();
+    ctx.ellipse(px, cy, 8 + 36 * grow * big, 12 + 17 * grow * big, 0, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = full * Math.min(1, (1 - k) * 2);
+    sparks(ctx, px, cy, age, STRIKE_SPARKS[lock.grade], color, 46 * big);
+    ctx.globalAlpha = full;
+  }
 
   if (view.feverActive) {
-    const left = Math.max(0, Math.min(1, view.feverTimeLeft / Math.max(0.01, view.feverDuration)));
-    if (left > 0.01) {
-      ctx.fillStyle = '#FFB52E';
-      const lw = (w - 40) * left;
-      capsule(ctx, mid - lw / 2, rect.y + h + 7, lw, 4);
+    const rest = Math.max(0, Math.min(1, view.feverTimeLeft / Math.max(0.01, view.feverDuration)));
+    if (rest > 0.01) {
+      const lw = (w - 40) * rest;
+      ctx.fillStyle = '#4A1A02';
+      capsule(ctx, mid - lw / 2 - 1, rect.y + h + 13, lw + 2, 6);
+      ctx.fill();
+      ctx.fillStyle = '#FFC02E';
+      capsule(ctx, mid - lw / 2, rect.y + h + 14, lw, 4);
       ctx.fill();
     }
   }
@@ -276,33 +607,40 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   // blows landed on a Mega-Geode
   const g = view.geode;
   if (g.isMega && !split) {
-    const y = rect.y + h + (view.feverActive ? 20 : 14);
+    const y = rect.y + h + (view.feverActive ? 27 : 20);
     for (let i = 0; i < g.hitsNeeded; i++) {
-      const px = mid + (i - (g.hitsNeeded - 1) / 2) * 17;
-      ctx.fillStyle = INK;
-      ctx.beginPath();
-      ctx.arc(px, y, 6, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = i < g.hitsDone ? '#FFD84A' : '#5B5078';
-      ctx.beginPath();
-      ctx.arc(px, y, 4, 0, TAU);
-      ctx.fill();
+      const px = mid + (i - (g.hitsNeeded - 1) / 2) * 20;
+      if (i < g.hitsDone) jewel(ctx, px, y, 6, 6.5, '#FFFFFF', '#FFD84A', '#D98200');
+      else jewel(ctx, px, y, 6, 6.5, '#8D79C8', '#553F94', '#33205F');
     }
   }
-  ctx.globalAlpha = base;
+  ctx.restore();
+}
+
+/** Four-point star of light. */
+function glint(ctx: Ctx, x: number, y: number, r: number): void {
+  if (r <= 0.3) return;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.quadraticCurveTo(x, y, x, y + r);
+  ctx.quadraticCurveTo(x, y, x - r, y);
+  ctx.quadraticCurveTo(x, y, x, y - r);
+  ctx.fill();
 }
 
 // ------------------------------------------------------------------ dial
 
 const DIAL_PAD = 30;
-const TRACK = 11; // half thickness of the ring
+const TRACK = 12; // half thickness of the ring
 let ring: HTMLCanvasElement | null = null;
 let ringKey = '';
 const captions: Array<{ key: string; canvas: HTMLCanvasElement } | undefined> = [];
-const CAPTION_W = 190;
-const CAPTION_H = 46;
+const CAPTION_W = 196;
+const CAPTION_H = 48;
 /** One line only, for short screens where two would run under the dock. */
-const CAPTION_SHORT = 28;
+const CAPTION_SHORT = 30;
 
 function ringSprite(R: number, dpr: number): HTMLCanvasElement {
   const key = `${R}|${dpr}`;
@@ -311,22 +649,32 @@ function ringSprite(R: number, dpr: number): HTMLCanvasElement {
     const size = (R + DIAL_PAD) * 2;
     ring = makeSprite(size, size, dpr, (ctx) => {
       const c = R + DIAL_PAD;
-      const circle = (dy: number, width: number, style: string): void => {
+      const circle = (r: number, dy: number, width: number, style: string | CanvasGradient): void => {
         ctx.strokeStyle = style;
         ctx.lineWidth = width;
         ctx.beginPath();
-        ctx.arc(c, c + dy, R, 0, TAU);
+        ctx.arc(c, c + dy, r, 0, TAU);
         ctx.stroke();
       };
-      circle(4, TRACK * 2 + 6, 'rgba(12,8,20,0.28)');
-      circle(0, TRACK * 2 + 4, INK);
-      circle(0, TRACK * 2, '#2A2340');
-      for (const rim of [R - TRACK + 1.5, R + TRACK - 1.5]) {
-        ctx.strokeStyle = 'rgba(255,244,220,0.16)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(c, c, rim, 0, TAU);
-        ctx.stroke();
+      circle(R, 5, TRACK * 2 + 14, 'rgba(20,4,34,0.22)');
+      circle(R, 3, TRACK * 2 + 10, 'rgba(20,4,34,0.3)');
+      circle(R, 0, TRACK * 2 + 11, '#3A1C04');
+      circle(R, 0, TRACK * 2 + 8, gold(ctx, c - R - TRACK - 4, c + R + TRACK + 4, false));
+      circle(R, 0, TRACK * 2 - 1, '#2A0F12');
+      circle(R, 0, TRACK * 2 - 3, '#2A1160');
+      circle(R + 3, 0, 4, 'rgba(150,110,255,0.22)');
+      // glass gloss along the top of the ring
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(c, c, R + TRACK * 0.42, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+      circle(R - TRACK - 2.6, 0, 1, 'rgba(255,255,240,0.7)');
+      // jewels set around the frame
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + Math.PI / 8;
+        jewel(ctx, c + Math.cos(a) * (R + TRACK + 3), c + Math.sin(a) * (R + TRACK + 3), 3.6, 4.4, '#FF9DB4', '#F0285A', '#8E0A32');
       }
     }, ring ?? undefined);
   }
@@ -340,18 +688,24 @@ function captionSprite(dpr: number, short: boolean): HTMLCanvasElement {
   if (had && had.key === key) return had.canvas;
   const h = short ? CAPTION_SHORT : CAPTION_H;
   const canvas = makeSprite(CAPTION_W, h, dpr, (ctx) => {
-    ctx.fillStyle = 'rgba(27,22,41,0.92)';
-    capsule(ctx, 1, 1, CAPTION_W - 2, h - 2, short ? 13 : 18);
+    capsule(ctx, 0, 0, CAPTION_W, h, short ? 14 : 19);
+    ctx.fillStyle = gold(ctx, 0, h, false);
+    ctx.fill();
+    capsule(ctx, 2.5, 2.5, CAPTION_W - 5, h - 5, short ? 12 : 17);
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#3A1D7A');
+    bg.addColorStop(1, '#1B0B3E');
+    ctx.fillStyle = bg;
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = displayFont(short ? 15 : 17);
-    ctx.fillStyle = '#7CF5B4';
-    ctx.fillText('Tap on the green', CAPTION_W / 2, short ? h / 2 : 16);
+    ctx.fillStyle = '#7CFFC0';
+    ctx.fillText('Tap on the green', CAPTION_W / 2, short ? h / 2 : 17);
     if (short) return;
     ctx.font = bodyFont(12, 900);
     ctx.fillStyle = CREAM;
-    ctx.fillText(`Hit x${RECUT_WIN_MULT}  \u00B7  Miss x${RECUT_FAIL_MULT}`, CAPTION_W / 2, 33);
+    ctx.fillText(`Hit x${RECUT_WIN_MULT}  \u00B7  Miss x${RECUT_FAIL_MULT}`, CAPTION_W / 2, 34);
   }, had?.canvas);
   captions[i] = { key, canvas };
   return canvas;
@@ -364,7 +718,8 @@ export function drawRecutDial(
   const d = view.recut as (Partial<RecutDialState> & NonNullable<RenderView['recut']>) | null;
   if (!d) return;
   const { x, y } = dial;
-  const R = dial.r;
+  // short screens draw the ring a little tighter so the caption fits under it
+  const R = Math.round(Math.max(dial.r * 0.86, Math.min(dial.r, floor - y - TRACK - CAPTION_SHORT - 14)));
   const age = d.t ?? view.phaseTime;
   const result = d.result ?? null;
   const resultT = d.resultT ?? 0;
@@ -373,72 +728,95 @@ export function drawRecutDial(
   const end = d.windowStart + d.windowSize;
   const base = ctx.globalAlpha;
   // once resolved the dial steps back so the result can be read
-  const alpha = base * (result === null ? Math.min(1, age / 0.15 + 0.2) : 1 - 0.65 * Math.min(1, resultT / 0.35));
-  ctx.globalAlpha = alpha;
+  const alpha = base * (result === null ? Math.min(1, age / 0.15 + 0.2) : 1 - 0.65 * Math.min(1, resultT / 0.45));
   ctx.save();
-  if (!calm && result === null && age < 0.25) {
-    const k = 1 - (1 - age / 0.25) ** 3;
+  ctx.globalAlpha = alpha;
+  // opening spring, and a punch when it resolves
+  let scale = 1;
+  if (!calm && result === null && age < 0.25) scale = 0.86 + 0.14 * (1 - (1 - age / 0.25) ** 3);
+  else if (!calm && result !== null && resultT < 0.22) scale = 1 + 0.06 * Math.sin((Math.PI * resultT) / 0.22);
+  if (scale !== 1) {
     ctx.translate(x, y);
-    ctx.scale(0.86 + 0.14 * k, 0.86 + 0.14 * k);
+    ctx.scale(scale, scale);
     ctx.translate(-x, -y);
   }
 
   const size = (R + DIAL_PAD) * 2;
   ctx.drawImage(ringSprite(R, dpr), x - size / 2, y - size / 2, size, size);
 
-  const arc = (from: number, to: number, width: number, style: string): void => {
+  const arc = (from: number, to: number, width: number, style: string, r = R): void => {
     ctx.strokeStyle = style;
     ctx.lineWidth = width;
     ctx.beginPath();
-    ctx.arc(x, y, R, from, to);
+    ctx.arc(x, y, r, from, to);
     ctx.stroke();
   };
 
-  // the target
+  // the target: a cut emerald band capped with gold
   const lit = inside && result === null;
   const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(view.time * 5);
   ctx.lineCap = 'round';
-  arc(d.windowStart, end, TRACK * 2 + (lit ? 14 : 8), lit ? 'rgba(95,240,166,0.4)' : `rgba(95,240,166,${0.12 + 0.12 * pulse})`);
-  arc(d.windowStart, end, TRACK * 2 - 3, INK);
-  arc(d.windowStart, end, TRACK * 2 - 7, lit ? '#8CFFC4' : '#2FD584');
+  arc(d.windowStart, end, TRACK * 2 + (lit ? 18 : 11), lit ? 'rgba(95,255,176,0.45)' : `rgba(95,255,176,${0.14 + 0.14 * pulse})`);
+  ctx.lineCap = 'butt';
+  arc(d.windowStart, end, TRACK * 2 - 3, '#06492B');
+  arc(d.windowStart, end, TRACK * 2 - 6, lit ? '#5CFFB0' : '#12C877');
+  arc(d.windowStart, end, 5, lit ? '#E8FFF4' : '#8CFFC6', R + TRACK * 0.35);
+  for (const a of [d.windowStart, end]) {
+    jewel(ctx, x + Math.cos(a) * R, y + Math.sin(a) * R, 5.5, 5.5, '#FFFFFF', '#FFE266', '#E58A00');
+  }
 
-  // short trail, then the white marker
+  // smooth trail: many thin slices of the angle just travelled
   if (result === null && !calm) {
-    const sweep = Math.min(0.7, age * 2.6);
+    const sweep = Math.min(0.62, age * 3);
+    const n = 14;
     ctx.lineCap = 'butt';
-    for (let i = 0; i < 4; i++) {
-      arc(d.angle - sweep * ((i + 1) / 4), d.angle - sweep * (i / 4), 7 - i, `rgba(255,248,230,${0.34 - i * 0.08})`);
+    for (let i = 0; i < n; i++) {
+      const k = 1 - i / n;
+      arc(d.angle - sweep * ((i + 1) / n), d.angle - sweep * (i / n) + 0.004, 4 + 13 * k, `rgba(210,238,255,${0.6 * k * k})`);
     }
   }
   const cos = Math.cos(d.angle);
   const sin = Math.sin(d.angle);
+  const mx = x + cos * R;
+  const my = y + sin * R;
+  const glow = result === 'miss' ? '#FF6B86' : result === 'win' ? '#FFF09A' : lit ? '#6BFFC0' : '#E6DCFF';
+  ctx.drawImage(glowSprite(glow), mx - 26, my - 26, 52, 52);
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(x + cos * (R - TRACK - 5), y + sin * (R - TRACK - 5));
+  ctx.moveTo(x + cos * (R - TRACK - 6), y + sin * (R - TRACK - 6));
   ctx.lineTo(x + cos * (R + TRACK + 5), y + sin * (R + TRACK + 5));
-  ctx.strokeStyle = 'rgba(24,18,38,0.8)';
-  ctx.lineWidth = 9;
+  ctx.strokeStyle = 'rgba(28,6,48,0.9)';
+  ctx.lineWidth = 8.5;
   ctx.stroke();
   ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 5.5;
+  ctx.lineWidth = 4.5;
   ctx.stroke();
+  jewel(ctx, x + cos * (R + TRACK + 7), y + sin * (R + TRACK + 7), 6.5, 6.5, '#FFFFFF', '#9BE9FF', '#2C8FE0');
 
   if (result === null) {
     const remaining = RECUT_TIMEOUT - age;
-    if (remaining < 3) countdown(ctx, x, y, R - TRACK - 9, Math.max(0.001, remaining / 3));
-    const want = y + R + TRACK + 30;
+    if (remaining < 3) countdown(ctx, x, y, R - TRACK - 12, Math.max(0.001, remaining / 3));
+    const want = y + R + TRACK + 34;
     const short = want + CAPTION_H / 2 > floor;
     const h = short ? CAPTION_SHORT : CAPTION_H;
-    const cy = Math.min(want, floor - h / 2 - 2);
+    const cy = Math.min(short ? y + R + TRACK + h / 2 + 9 : want, floor - h / 2 - 1);
     ctx.drawImage(captionSprite(dpr, short), x - CAPTION_W / 2, cy - h / 2, CAPTION_W, h);
-  } else if (!calm && resultT < 0.5) {
-    const p = resultT / 0.5;
+  } else if (!calm && resultT < 0.6) {
+    const p = resultT / 0.6;
+    const win = result === 'win';
     ctx.globalAlpha = base * (1 - p);
-    ctx.strokeStyle = result === 'win' ? '#FFE680' : '#FF8095';
-    ctx.lineWidth = 8 * (1 - p) + 1;
+    ctx.strokeStyle = win ? '#FFE680' : '#FF8095';
+    ctx.lineWidth = 10 * (1 - p) + 1;
     ctx.beginPath();
-    ctx.arc(x, y, R + 34 * (1 - (1 - p) ** 3), 0, TAU);
+    ctx.arc(x, y, R + 36 * (1 - (1 - p) ** 3), 0, TAU);
     ctx.stroke();
+    if (win) {
+      sparks(ctx, mx, my, resultT * 0.75, 18, '#FFD84A', 80);
+      for (let i = 0; i < 8; i++) {
+        const a = d.windowStart + (i / 7) * d.windowSize;
+        glint(ctx, x + Math.cos(a) * (R + 14 * p), y + Math.sin(a) * (R + 14 * p), 11 * Math.sin(Math.PI * p));
+      }
+    }
   }
   ctx.restore();
   ctx.globalAlpha = base;
@@ -447,7 +825,7 @@ export function drawRecutDial(
 /** The thin countdown shown when an ignored dial is about to give up. */
 function countdown(ctx: Ctx, x: number, y: number, r: number, left: number): void {
   ctx.strokeStyle = '#FF9A4A';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
   ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * left);
   ctx.stroke();

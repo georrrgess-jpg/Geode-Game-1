@@ -1,4 +1,5 @@
 /** Pre-rendered sprites (flying coins, gems, soft glows) so busy moments stay cheap. */
+import { sprite } from './sprites';
 import { COIN_DEEP, COIN_GOLD, GEM_DEEP, GEM_TEAL, INK } from '../shared/theme';
 import { poly, sparkle, starPath, TAU, withAlpha, type Ctx } from './fxMath';
 
@@ -17,7 +18,9 @@ function make(size: number, paint: (ctx: Ctx) => void): HTMLCanvasElement {
   return c;
 }
 
-export function coinSprite(): HTMLCanvasElement {
+export function coinSprite(): HTMLCanvasElement | HTMLImageElement {
+  const art = sprite('icon/coin');
+  if (art) return art;
   coin ??= make(SPRITE, (ctx) => {
     const m = SPRITE / 2;
     ctx.fillStyle = INK;
@@ -50,7 +53,9 @@ export function coinSprite(): HTMLCanvasElement {
   return coin;
 }
 
-export function gemSprite(): HTMLCanvasElement {
+export function gemSprite(): HTMLCanvasElement | HTMLImageElement {
+  const art = sprite('icon/gem');
+  if (art) return art;
   gem ??= make(SPRITE, (ctx) => {
     const outer = [18, 9, 54, 9, 69, 27, 36, 67, 3, 27];
     ctx.lineJoin = 'round';

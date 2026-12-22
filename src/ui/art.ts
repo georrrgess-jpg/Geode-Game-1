@@ -1,8 +1,21 @@
-/** Canvas painters shared by the menus and reward sequences. */
+/** Canvas painters and picture helpers shared by the menus and reward sequences. */
+import { drawSprite, spriteUrl } from '../render/sprites';
 import { INK } from '../shared/theme';
-import { reducedMotion } from './dom';
+import { el, reducedMotion } from './dom';
 
 type Ctx = CanvasRenderingContext2D;
+
+/** A rendered sprite as an <img>, or the fallback markup while there is none. */
+export function spriteImg(name: string, cls: string, fallback = ''): HTMLElement {
+  const url = spriteUrl(name);
+  if (!url) return el('span', cls, fallback);
+  const img = el('img', cls);
+  img.src = url;
+  img.alt = '';
+  img.draggable = false;
+  img.decoding = 'async';
+  return img;
+}
 
 export const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 export const easeOut = (k: number): number => 1 - Math.pow(1 - clamp01(k), 3);
@@ -154,123 +167,125 @@ export interface ChestPose {
   since: number;
   /** 0..1 violence of the shake while it builds up; null = idle hop. */
   shake: number | null;
+  /** The lid has cracked and light is spilling out. */
+  ajar?: boolean;
   fountain?: boolean;
+  /** Below 1 leaves room round the chest for the light and the coins to fly. */
+  room?: number;
 }
 
 /** The treasure chest, centred in a w x h box. */
 export function paintChest(ctx: Ctx, w: number, h: number, pose: ChestPose): void {
-  const { age, since, shake } = pose;
-  const s = Math.min(w / 190, h / 160);
+  const { age, since, shake, ajar } = pose;
+  const s = Math.min(w / 190, h / 160) * (pose.room ?? 1);
   ctx.save();
   ctx.translate(w / 2, h / 2 + 10 * s);
   ctx.scale(s, s);
+  const calm = reducedMotion();
   const cycle = age % 2.2;
-  const hop = since < 0 && shake === null && cycle < 0.5 ? Math.sin((cycle / 0.5) * Math.PI) : 0;
-  const peek = since >= 0 ? Math.min(1, since / 0.18) : shake !== null ? shake * 0.16 : hop * 0.22;
+  const hop = !calm && since < 0 && shake === null && cycle < 0.5 ? Math.sin((cycle / 0.5) * Math.PI) : 0;
 
-  if (since >= 0) rays(ctx, 0, -8, 80 * easeOut(since / 0.35), 12, age * 0.5, '#FFE28A', 0.95);
-  glow(ctx, 0, -8, 70 + peek * 9, '#FFE078', 0.4 + peek * 0.5);
+  if (since >= 0) {
+    rays(ctx, 0, -12, 110 * easeOut(since / 0.35), 14, age * 0.45, '#FFE28A', 0.95);
+    rays(ctx, 0, -12, 90 * easeOut(since / 0.5), 9, -age * 0.7, '#FF8AD8', 0.55);
+  } else if (ajar) {
+    rays(ctx, 0, -4, 92, 9, age * 1.6, '#FFF0A8', 0.75);
+  }
+  const heat = since >= 0 || ajar ? 1 : shake ?? hop * 0.6;
+  glow(ctx, 0, -10, 72 + heat * 22, '#FFD95A', 0.35 + heat * 0.5);
 
-  ctx.fillStyle = 'rgba(10,6,24,0.45)';
+  ctx.fillStyle = 'rgba(10,6,24,0.42)';
   ctx.beginPath();
-  ctx.ellipse(0, 58, 74 - hop * 6, 11, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 56, 70 - hop * 6, 11, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const jitter = shake !== null && since < 0 && !reducedMotion() ? shake : 0;
-  ctx.translate(Math.sin(age * 61) * jitter * 5, -hop * 10 - Math.abs(Math.sin(age * 27)) * jitter * 5);
-  ctx.rotate(hop * Math.sin(age * 34) * 0.04 + Math.sin(age * 47) * jitter * 0.07);
-  ctx.lineJoin = 'round';
-
-  for (let i = 0; i < 11; i++) coin(ctx, -48 + i * 9.6, -8 - Math.sin((i / 10) * Math.PI) * 14 - (i % 3) * 3, 10);
-
-  const wood = ctx.createLinearGradient(0, -4, 0, 54);
-  wood.addColorStop(0, '#C9813F');
-  wood.addColorStop(1, '#7A441C');
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3.5;
-  ctx.fillStyle = wood;
-  ctx.beginPath();
-  ctx.roundRect(-62, -4, 124, 58, [4, 4, 14, 14]);
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = '#5E3214';
-  ctx.lineWidth = 2;
-  for (const y of [17, 35]) {
-    ctx.beginPath();
-    ctx.moveTo(-60, y);
-    ctx.lineTo(60, y);
-    ctx.stroke();
-  }
-  const brass = ctx.createLinearGradient(0, -6, 0, 56);
-  brass.addColorStop(0, '#FFE58A');
-  brass.addColorStop(1, '#C8861A');
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3;
-  ctx.fillStyle = brass;
-  for (const x of [-46, 34]) {
-    ctx.beginPath();
-    ctx.rect(x, -4, 12, 58);
-    ctx.fill();
-    ctx.stroke();
-  }
-
+  const jitter = shake !== null && since < 0 && !calm ? shake : 0;
   ctx.save();
-  ctx.translate(0, -6 - (since >= 0 ? peek * 42 : peek * 34));
-  ctx.scale(1, since >= 0 ? 1 - peek * 0.4 : 1);
-  ctx.lineWidth = 3.5;
-  ctx.fillStyle = wood;
-  ctx.beginPath();
-  ctx.moveTo(-66, 2);
-  ctx.quadraticCurveTo(-64, -40, -30, -42);
-  ctx.lineTo(30, -42);
-  ctx.quadraticCurveTo(64, -40, 66, 2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(255,230,180,0.3)';
-  ctx.beginPath();
-  ctx.ellipse(-26, -30, 26, 7, -0.12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = brass;
-  ctx.lineWidth = 3;
-  for (const x of [-46, 34]) {
-    ctx.beginPath();
-    ctx.rect(x, -41, 12, 43);
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.roundRect(-67, -3, 134, 9, 3);
-  ctx.fill();
-  ctx.stroke();
-  if (since < 0) {
-    ctx.beginPath();
-    ctx.roundRect(-13, -6, 26, 28, 7);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.arc(0, 5, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(-2, 6, 4, 9);
-  }
+  ctx.translate(Math.sin(age * 61) * jitter * 5, -hop * 10 - Math.abs(Math.sin(age * 27)) * jitter * 6);
+  ctx.rotate(hop * Math.sin(age * 34) * 0.04 + Math.sin(age * 47) * jitter * 0.07);
+  // squash, then a springy pop when it bursts
+  const pop = since >= 0 && !calm ? Math.exp(-7 * since) * Math.sin(since * 22) : 0;
+  ctx.scale(1 - pop * 0.12, 1 + pop * 0.16);
+  const name = since >= 0 ? 'chest/open' : ajar ? 'chest/ajar' : 'chest/closed';
+  if (!drawSprite(ctx, name, 0, -6, 158)) vectorChest(ctx, since >= 0 || !!ajar);
   ctx.restore();
 
-  if (since >= 0 && pose.fountain && !reducedMotion()) {
-    for (let i = 0; i < 22; i++) {
-      const t = since - (i % 8) * 0.03;
-      if (t < 0 || t > 1.4) continue;
-      const vx = ((i * 47) % 23) / 23 - 0.5;
-      const vy = 190 + ((i * 31) % 90);
-      coin(ctx, vx * 300 * t, -14 - vy * t + 320 * t * t, 8, Math.abs(Math.cos(t * 14 + i)) * 0.8 + 0.2);
+  if (since >= 0 && pose.fountain && !calm) {
+    for (let i = 0; i < 40; i++) {
+      const t = since - (i % 10) * 0.035;
+      if (t < 0 || t > 1.5) continue;
+      const vx = ((i * 47) % 29) / 29 - 0.5;
+      const vy = 180 + ((i * 31) % 130);
+      const px = vx * 290 * t;
+      const py = -20 - vy * t + 300 * t * t;
+      if (i % 4 === 0) jewel(ctx, px, py, 8, ['#2FE6C8', '#FF6AD5', '#7DB4FF'][i % 3]!, t * 6 + i);
+      else coin(ctx, px, py, 8, Math.abs(Math.cos(t * 14 + i)) * 0.8 + 0.2);
     }
   }
 
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     const p = (age * 0.7 + i * 0.21) % 1;
-    const x = [-84, 78, -60, 66, 6][i]!;
-    const y = [-30, -38, 24, 30, -66][i]!;
+    const x = [-84, 78, -60, 66, 6, -36, 44][i]!;
+    const y = [-30, -38, 24, 30, -66, -56, -54][i]!;
     sparkle(ctx, x, y, Math.sin(p * Math.PI) * 8, '#FFFDF0');
   }
   ctx.restore();
+}
+
+export function jewel(ctx: Ctx, x: number, y: number, r: number, color: string, rot = 0): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  const path = (k: number): void => {
+    ctx.beginPath();
+    ctx.moveTo(0, -r * k);
+    ctx.lineTo(r * 0.78 * k, -r * 0.2 * k);
+    ctx.lineTo(0, r * k);
+    ctx.lineTo(-r * 0.78 * k, -r * 0.2 * k);
+    ctx.closePath();
+  };
+  path(1);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  path(0.45);
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Plain drawn chest for the moment before the rendered sprites have decoded. */
+function vectorChest(ctx: Ctx, open: boolean): void {
+  const gold = ctx.createLinearGradient(0, -44, 0, 54);
+  gold.addColorStop(0, '#FFE58A');
+  gold.addColorStop(1, '#C8861A');
+  const body = ctx.createLinearGradient(0, -4, 0, 54);
+  body.addColorStop(0, '#9A4FC9');
+  body.addColorStop(1, '#4B1F78');
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.5;
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.roundRect(-60, -4, 120, 56, [4, 4, 14, 14]);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = open ? '#FFF3A8' : body;
+  ctx.beginPath();
+  ctx.roundRect(-64, open ? -60 : -40, 128, open ? 26 : 40, [24, 24, 3, 3]);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = gold;
+  for (const x of [-46, 34]) {
+    ctx.beginPath();
+    ctx.rect(x, -4, 12, 56);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.roundRect(-13, -8, 26, 28, 7);
+  ctx.fill();
+  ctx.stroke();
 }

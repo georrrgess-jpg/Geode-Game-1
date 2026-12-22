@@ -1,23 +1,28 @@
 /**
- * Hammer drawing: the eleven designs, the posed in-game hammer and the portrait used by
- * the shop and reveal cards. drawHammerPreview's signature is used by the HUD.
+ * Hammer drawing: the posed in-game hammer and the portrait used by the shop and reveal
+ * cards. The art is one rendered sprite per hammer (art/hammers.py), sliced into head,
+ * shaft and grip so the head can squash on impact and portraits can use a shorter haft.
  */
 import type { HammerVisual } from '../shared/types';
-import { INK } from '../shared/theme';
-import { glow, hash, inkStroke, poly, sparkle, TAU, type Ctx } from './fxMath';
-import {
-  cached, HANDLE_BOX, HEAD_Y, liveHandle, paintHandle, UNIT_LENGTH, type Box, type HammerDesign,
-} from './hammerParts';
-import { STANDARD_DESIGNS } from './hammerStandard';
-import { SPECIAL_DESIGNS } from './hammerSpecial';
+import { glow, hash, inkStroke, poly, roundRect, sparkle, TAU, type Ctx } from './fxMath';
+import { HAMMER_DESIGNS, type HammerDesign } from './hammerDesigns';
 import { setTrailVisual } from './hammerSwing';
+import { sprite } from './sprites';
 
-const DESIGNS: Record<HammerVisual, HammerDesign> = { ...STANDARD_DESIGNS, ...SPECIAL_DESIGNS };
+export const hammerDesign = (visual: HammerVisual): HammerDesign => HAMMER_DESIGNS[visual] ?? HAMMER_DESIGNS.wood;
 
-export const hammerDesign = (visual: HammerVisual): HammerDesign => DESIGNS[visual] ?? DESIGNS.wood;
-
-/** Head-local bounds of every static head. */
-const HEAD_BOX: Box = [-56, -54, 112, 98];
+// Design space: grip at (0,0), y down. UNIT_LENGTH units map to stage.hammer.length.
+const HEAD_Y = -80;
+const UNIT_LENGTH = 100;
+/** The sprite covers x -80..80, y -134..26. */
+const LEFT = -80;
+const TOP = -134;
+const SPAN = 160;
+/** Head slice, relative to the head centre. */
+const HEAD_TOP = TOP - HEAD_Y;
+const HEAD_BOTTOM = 28;
+/** Everything below this is the grip and pommel. */
+const GRIP_TOP = -36;
 
 export interface HammerPose {
   x: number; // grip position, CSS px
@@ -26,100 +31,306 @@ export interface HammerPose {
   length: number;
   /** Head squash along the strike axis: > 1 stretched, < 1 squashed. */
   squash: number;
-  /** 0..1 electric-gold charge (streak >= 5). */
+  /** 0..1 streak charge (streak >= 5): a halo and crawling arcs. */
   electric: number;
   alpha?: number;
 }
 
-function electricBack(ctx: Ctx, d: HammerDesign, lw: number, time: number, k: number): void {
-  const flick = 0.85 + 0.15 * Math.sin(time * 23);
-  glow(ctx, 0, 0, 66 * flick, '#FFD21F', 0.8 * k);
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  d.outline(ctx);
-  ctx.strokeStyle = `rgba(255,186,20,${0.75 * k})`;
-  ctx.lineWidth = lw * 5.2 * flick;
-  ctx.stroke();
-  ctx.strokeStyle = `rgba(255,248,180,${0.95 * k})`;
-  ctx.lineWidth = lw * 2.8;
-  ctx.stroke();
-  ctx.restore();
-}
-
-function bolts(ctx: Ctx, time: number, k: number): void {
-  const frame = Math.floor(time * 14);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (let i = 0; i < 4; i++) {
-    const seed = frame * 7 + i * 31;
-    const a = hash(seed) * Math.PI * 2;
-    let x = Math.cos(a) * 32;
-    let y = Math.sin(a) * 21;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    for (let j = 1; j <= 3; j++) {
-      x += Math.cos(a) * 7 + (hash(seed + j) - 0.5) * 14;
-      y += Math.sin(a) * 7 + (hash(seed + j * 5) - 0.5) * 14;
-      ctx.lineTo(x, y);
-    }
-    ctx.globalAlpha = k;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 4.4;
-    ctx.stroke();
-    ctx.strokeStyle = '#FFE234';
-    ctx.lineWidth = 2.6;
-    ctx.stroke();
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
-    if (i < 2) sparkle(ctx, x, y, 5, '#FFF7B0');
-  }
-  ctx.globalAlpha = 1;
-}
-
-function paintHammer(
-  ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: number, headY: number, portrait = false,
+/** Copy the sprite rows covering design y0..y1 into the box (x, dy, SPAN, dh). */
+function slice(
+  ctx: Ctx, img: CanvasImageSource & { width: number }, y0: number, y1: number, dy: number, dh: number,
 ): void {
+  const q = img.width / SPAN;
+  ctx.drawImage(img, 0, (y0 - TOP) * q, img.width, (y1 - y0) * q, LEFT, dy, SPAN, dh);
+}
+
+const headSlice = (ctx: Ctx, img: CanvasImageSource & { width: number }, dx = 0, dy = 0): void => {
+  ctx.translate(dx, dy);
+  slice(ctx, img, TOP, HEAD_Y + HEAD_BOTTOM, HEAD_TOP, HEAD_BOTTOM - HEAD_TOP);
+  ctx.translate(-dx, -dy);
+};
+
+// ---------- tinted silhouettes and shine ----------
+const tints = new Map<string, HTMLCanvasElement>();
+
+/** The sprite's silhouette filled with one colour. */
+function tinted(visual: HammerVisual, img: HTMLImageElement, color: string): HTMLCanvasElement | null {
+  const key = `${visual}:${color}`;
+  let c = tints.get(key);
+  if (!c) {
+    if (typeof document === 'undefined') return null;
+    c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    tints.set(key, c);
+  }
+  return c;
+}
+
+let shineCanvas: HTMLCanvasElement | null = null;
+const SHINE_PX = 224;
+
+/** A diagonal shine that crosses the head every `period` seconds, masked by the sprite. */
+function shine(ctx: Ctx, img: HTMLImageElement, t: number, period: number, alpha: number): void {
+  const p = (((t % period) + period) % period) / period;
+  if (p > 0.3 || typeof document === 'undefined') return;
+  if (!shineCanvas) {
+    shineCanvas = document.createElement('canvas');
+    shineCanvas.width = shineCanvas.height = SHINE_PX;
+  }
+  const g = shineCanvas.getContext('2d');
+  if (!g) return;
+  const k = SHINE_PX / SPAN;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, SHINE_PX, SHINE_PX);
+  g.drawImage(img, 0, 0, SHINE_PX, SHINE_PX);
+  g.globalCompositeOperation = 'source-in';
+  g.setTransform(k, 0, 0, k, -LEFT * k, -TOP * k);
+  const x = -90 + (p / 0.3) * 180;
+  const grad = g.createLinearGradient(x - 16, HEAD_Y - 8, x + 16, HEAD_Y + 8);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.5, `rgba(255,255,255,${alpha})`);
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(LEFT, TOP, SPAN, SPAN);
+  headSlice(ctx, shineCanvas);
+}
+
+// ---------- electric charge ----------
+/**
+ * The streak charge, painted once per hammer: a soft halo that sits behind the head and a
+ * few frames of fine arcs that crawl round its edge. The art itself is never tinted, and a
+ * frame costs two blits.
+ */
+interface Charge {
+  halo: HTMLCanvasElement;
+  arcs: HTMLCanvasElement[];
+  /** Box both layers cover, in head-local design units. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const charges = new Map<HammerVisual, Charge>();
+const HALO_Q = 1;
+const ARC_Q = 2.5;
+const ARC_FRAMES = 4;
+const MARGIN = 18;
+const RAYS = 48;
+
+type Pt = [number, number];
+
+/** The head's bounding box and edge points, read once from the sprite's alpha. */
+function outline(img: HTMLImageElement): { box: [number, number, number, number]; edge: Pt[] } | null {
+  const w = SPAN;
+  const h = HEAD_BOTTOM - HEAD_TOP;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  if (!g) return null;
+  g.translate(-LEFT, -HEAD_TOP);
+  headSlice(g, img);
+  const a = g.getImageData(0, 0, w, h).data;
+  const solid = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && a[((y | 0) * w + (x | 0)) * 4 + 3]! > 140;
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!solid(x, y)) continue;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x + 1);
+      y1 = Math.max(y1, y + 1);
+    }
+  }
+  if (x1 <= x0) return null;
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const edge: Pt[] = [];
+  for (let i = 0; i < RAYS; i++) {
+    const dx = Math.cos((i * TAU) / RAYS);
+    const dy = Math.sin((i * TAU) / RAYS);
+    let far = 4;
+    for (let r = 4; r < w; r++) if (solid(cx + dx * r, cy + dy * r)) far = r;
+    edge.push([cx + dx * far + LEFT, cy + dy * far + HEAD_TOP]);
+  }
+  return { box: [x0 + LEFT, y0 + HEAD_TOP, x1 + LEFT, y1 + HEAD_TOP], edge };
+}
+
+function layer(w: number, h: number): [HTMLCanvasElement, Ctx] | null {
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w);
+  c.height = Math.ceil(h);
+  const g = c.getContext('2d');
+  return g ? [c, g] : null;
+}
+
+/** One forked thread of lightning hugging the edge from point `from` over `span` points. */
+function arc(g: Ctx, edge: Pt[], from: number, span: number, seed: number): void {
+  const mid: Pt = edge.reduce<Pt>((m, p) => [m[0] + p[0] / RAYS, m[1] + p[1] / RAYS], [0, 0]);
+  const out = (p: Pt, d: number): Pt => {
+    const len = Math.hypot(p[0] - mid[0], p[1] - mid[1]) || 1;
+    return [p[0] + ((p[0] - mid[0]) / len) * d, p[1] + ((p[1] - mid[1]) / len) * d];
+  };
+  const pts: Pt[] = [];
+  const steps = span * 2;
+  for (let i = 0; i <= steps; i++) {
+    const u = i / 2;
+    const a = edge[(from + Math.floor(u)) % RAYS]!;
+    const b = edge[(from + Math.ceil(u)) % RAYS]!;
+    const t = u - Math.floor(u);
+    const lift = 1.5 + Math.sin((i / steps) * Math.PI) * 3 + (hash(seed + i * 3.1) - 0.5) * 6;
+    pts.push(out([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], lift));
+  }
+  const fork = pts[Math.floor(steps * 0.55)]!;
+  const tip = out(fork, 4 + hash(seed + 5) * 4);
+  const trace = (): void => {
+    g.beginPath();
+    pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.moveTo(fork[0], fork[1]);
+    g.lineTo((fork[0] + tip[0]) / 2 + (hash(seed + 9) - 0.5) * 6, (fork[1] + tip[1]) / 2 + (hash(seed + 11) - 0.5) * 6);
+    g.lineTo(tip[0], tip[1]);
+  };
+  for (const [color, width, alpha] of [['#2FA8FF', 6, 0.22], ['#59D6FF', 3, 0.55], ['#C8F6FF', 1.6, 0.95], ['#FFFFFF', 0.7, 1]] as const) {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.globalAlpha = alpha;
+    trace();
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  for (const p of [pts[0]!, pts[pts.length - 1]!]) sparkle(g, p[0], p[1], 3.4, '#E9FCFF');
+}
+
+function chargeOf(visual: HammerVisual, img: HTMLImageElement): Charge | null {
+  const have = charges.get(visual);
+  if (have || typeof document === 'undefined') return have ?? null;
+  const shape = outline(img);
+  if (!shape) return null;
+  const [x0, y0, x1, y1] = shape.box;
+  const x = x0 - MARGIN;
+  const y = y0 - MARGIN;
+  const w = x1 - x0 + MARGIN * 2;
+  const h = y1 - y0 + MARGIN * 2;
+
+  const halo = layer(w * HALO_Q, h * HALO_Q);
+  if (!halo) return null;
+  const [haloCanvas, g] = halo;
+  g.setTransform(HALO_Q, 0, 0, HALO_Q, -x * HALO_Q, -y * HALO_Q);
+  // rings of faint silhouettes add up to a soft falloff; a tight bright lip finishes it
+  for (const [color, r, alpha] of [
+    ['#FF8A14', 11, 0.035], ['#FFA51E', 8.5, 0.05], ['#FFC22E', 6, 0.075], ['#FFD84A', 4, 0.11], ['#FFF6C8', 1.7, 0.5],
+  ] as const) {
+    const sil = tinted(visual, img, color);
+    if (!sil) return null;
+    g.globalAlpha = alpha;
+    for (let i = 0; i < 16; i++) headSlice(g, sil, Math.cos((i * TAU) / 16) * r, Math.sin((i * TAU) / 16) * r);
+  }
+  tints.clear();
+
+  const arcs: HTMLCanvasElement[] = [];
+  for (let f = 0; f < ARC_FRAMES; f++) {
+    const frame = layer(w * ARC_Q, h * ARC_Q);
+    if (!frame) return null;
+    const [c, a] = frame;
+    a.setTransform(ARC_Q, 0, 0, ARC_Q, -x * ARC_Q, -y * ARC_Q);
+    a.lineCap = 'round';
+    a.lineJoin = 'round';
+    for (let i = 0; i < 3; i++) {
+      const seed = f * 37 + i * 11 + 3;
+      // spread round the head, never the stretch where the handle joins
+      const from = Math.floor(i * (RAYS / 3) + f * 5 + hash(seed) * 6) % RAYS;
+      arc(a, shape.edge, from, 5 + Math.floor(hash(seed + 1) * 4), seed);
+    }
+    arcs.push(c);
+  }
+  const charge = { halo: haloCanvas, arcs, x, y, w, h };
+  charges.set(visual, charge);
+  return charge;
+}
+
+function chargeLayer(ctx: Ctx, c: Charge, img: HTMLCanvasElement, alpha: number): void {
+  const base = ctx.globalAlpha;
+  const quality = ctx.imageSmoothingQuality;
+  ctx.globalAlpha = base * alpha;
+  ctx.imageSmoothingQuality = 'low'; // soft light needs no costly resampling
+  ctx.drawImage(img, c.x, c.y, c.w, c.h);
+  ctx.imageSmoothingQuality = quality;
+  ctx.globalAlpha = base;
+}
+
+/** Shown for the few milliseconds before the sprite has decoded. */
+function placeholder(ctx: Ctx, d: HammerDesign, headY: number): void {
+  ctx.beginPath();
+  roundRect(ctx, -5.5, headY, 11, 16 - headY, 5);
+  ctx.fillStyle = '#8A5A34';
+  ctx.fill();
+  inkStroke(ctx, 2.6);
+  ctx.beginPath();
+  roundRect(ctx, -d.face, headY - 22, d.face + 36, 44, 11);
+  ctx.fillStyle = d.accent;
+  ctx.fill();
+  inkStroke(ctx, 2.6);
+}
+
+function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: number, headY: number): void {
   const d = hammerDesign(visual);
   const s = pose.length / UNIT_LENGTH;
   if (!(s > 0)) return;
-  const lw = Math.min(4.2, Math.max(1.7, 2.9 / s));
-  const lwKey = (Math.round(lw * 4) / 4).toFixed(2);
+  const img = sprite(`hammer/${visual}`);
+  const sq = pose.squash;
   ctx.save();
-  ctx.globalAlpha = pose.alpha ?? 1;
+  ctx.globalAlpha *= pose.alpha ?? 1;
   ctx.translate(pose.x, pose.y);
   ctx.rotate(pose.angle);
   ctx.scale(s, s);
-  ctx.lineJoin = 'round';
+  ctx.imageSmoothingQuality = 'high';
 
-  if (d.aura) glow(ctx, 0, headY, 54 + Math.sin(time * 2.6) * 3, d.aura, 0.4);
+  if (d.aura) glow(ctx, 0, headY, 60 + Math.sin(time * 2.6) * 3, d.aura, 0.42);
 
-  cached(ctx, `handle:${visual}:${lwKey}:${headY}`, HANDLE_BOX, (c) => paintHandle(c, d.handle, lw, headY));
-  // a dangling tassel would poke out of a portrait's box
-  liveHandle(ctx, portrait ? { ...d.handle, tassel: undefined } : d.handle, lw, time, headY);
+  const k = pose.electric > 0.01 ? pose.electric : 0;
+  const charge = k && img ? chargeOf(visual, img) : null;
+  const stretch = 1 / Math.sqrt(sq);
+  // the halo goes behind the whole hammer, so the art stays clean on top of it
+  if (charge) {
+    ctx.translate(0, headY);
+    ctx.scale(sq, stretch);
+    chargeLayer(ctx, charge, charge.halo, k * (0.86 + 0.14 * Math.sin(time * 9)));
+    ctx.scale(1 / sq, 1 / stretch);
+    ctx.translate(0, -headY);
+  }
+
+  if (img) {
+    // shaft from under the (possibly squashed) head down to the grip
+    const bottom = headY + HEAD_BOTTOM * stretch;
+    if (bottom < GRIP_TOP) slice(ctx, img, HEAD_Y + HEAD_BOTTOM, GRIP_TOP, bottom - 1, GRIP_TOP - bottom + 1.5);
+    slice(ctx, img, GRIP_TOP, TOP + SPAN, GRIP_TOP, TOP + SPAN - GRIP_TOP);
+  }
 
   ctx.translate(0, headY);
-  const sq = pose.squash;
-  ctx.scale(sq, 1 / Math.sqrt(sq));
-  if (pose.electric > 0.01) electricBack(ctx, d, lw, time, pose.electric);
-  d.under?.(ctx, lw, time);
-  cached(ctx, `head:${visual}:${lwKey}`, HEAD_BOX, (c) => d.head(c, lw));
-  d.live?.(ctx, lw, time);
-  if (pose.electric > 0.01) {
-    // warm gold wash over the head
-    ctx.save();
-    ctx.beginPath();
-    d.outline(ctx);
-    ctx.clip();
-    ctx.globalCompositeOperation = 'color';
-    ctx.fillStyle = `rgba(255,196,0,${0.74 * pose.electric})`;
-    ctx.fillRect(-60, -54, 120, 98);
-    ctx.globalCompositeOperation = 'screen';
-    ctx.fillStyle = `rgba(255,170,0,${0.34 * pose.electric})`;
-    ctx.fillRect(-60, -54, 120, 98);
-    ctx.restore();
-    bolts(ctx, time, pose.electric);
+  ctx.scale(sq, stretch);
+  d.under?.(ctx, time);
+  if (img) {
+    headSlice(ctx, img);
+    if (d.grade > 0) shine(ctx, img, time, d.grade === 2 ? 2.6 : 3.4, 0.75);
+  } else {
+    ctx.translate(0, -headY);
+    placeholder(ctx, d, headY);
+    ctx.translate(0, headY);
+  }
+  d.live?.(ctx, time);
+  if (charge) {
+    // a crackle: the arcs jump to a new shape, and dim between some jumps
+    const step = Math.floor(time * 11);
+    chargeLayer(ctx, charge, charge.arcs[step % ARC_FRAMES]!, k * (hash(step) > 0.22 ? 1 : 0.4));
   }
   ctx.restore();
 }
@@ -140,11 +351,12 @@ function backdrop(ctx: Ctx, d: HammerDesign, size: number, time: number): void {
     glow(ctx, 0, 0, r, d.accent, 0.3);
     return;
   }
-  glow(ctx, 0, 0, r, d.accent, d.grade === 2 ? 0.6 : 0.45);
+  glow(ctx, 0, 0, r, d.accent, d.grade === 2 ? 0.65 : 0.48);
   if (d.grade === 2) {
+    const base = ctx.globalAlpha;
     ctx.save();
     ctx.rotate(time * 0.25);
-    ctx.globalAlpha *= 0.2;
+    ctx.globalAlpha = base * 0.2;
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
     for (let i = 0; i < 9; i++) {
@@ -155,9 +367,9 @@ function backdrop(ctx: Ctx, d: HammerDesign, size: number, time: number): void {
     ctx.restore();
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.82, 0, TAU);
-    ctx.globalAlpha *= 0.35;
+    ctx.globalAlpha = base * 0.35;
     inkStroke(ctx, Math.max(0.8, size * 0.008), d.accent);
-    ctx.globalAlpha /= 0.35;
+    ctx.globalAlpha = base;
   }
 }
 
@@ -169,20 +381,14 @@ export function drawHammerPreview(
   const d = hammerDesign(visual);
   const s = size / 137;
   const angle = PORTRAIT_TILT + Math.sin(time * 1.6) * 0.045;
-  const bob = Math.sin(time * 2.1) * size * 0.012 + size * 0.02;
+  const bob = Math.sin(time * 2.1) * size * 0.012;
   ctx.save();
   ctx.translate(x, y);
   backdrop(ctx, d, size, time);
-  // put a point just below the head centre at the middle of the box
-  const reach = -PORTRAIT_HEAD_Y * 0.8;
   paintHammer(
     ctx, visual,
-    {
-      x: -reach * Math.sin(angle) * s + size * 0.025,
-      y: reach * Math.cos(angle) * s + bob,
-      angle, length: UNIT_LENGTH * s, squash: 1, electric: 0,
-    },
-    time, PORTRAIT_HEAD_Y, true,
+    { x: 37 * s, y: 46 * s + bob, angle, length: UNIT_LENGTH * s, squash: 1, electric: 0 },
+    time, PORTRAIT_HEAD_Y,
   );
   if (d.grade === 2) {
     for (let i = 0; i < 3; i++) {

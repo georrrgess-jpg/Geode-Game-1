@@ -1,5 +1,6 @@
 /** Integration and wiring. Owned by the lead orchestrator. */
 import './fonts.css';
+import { preloadSprites } from './render/sprites';
 import './styles.css';
 import { createSound } from './audio/sound';
 import { createEngine } from './game/engine';
@@ -29,6 +30,7 @@ function boot(hotData: unknown): void {
   const carried = (hotData as { save?: SaveState } | undefined)?.save;
   if (carried) storage.save(carried);
 
+  void preloadSprites();
   const engine = createEngine({ storage });
   const sound = createSound();
   sound.install(window);

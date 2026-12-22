@@ -2,11 +2,13 @@
 import { getHammer, getTier } from '../data/catalog';
 import { BUDDY_FORMS, rewardLabel, UPGRADE_INFO } from '../data/rewards';
 import {
-  BOOST_MULT, buddyCount, chiselInterval, HAMMER_LOOK_LEVELS, hammerValueMult, MILESTONE_EVERY, MILESTONE_GEMS, masteryMult,
-  masteryStars, nextMilestone, niceCoins, offlineCapHours, rarePercent, rarityOdds, rewardCoins,
+  BOOST_MULT, buddyChipMax, buddyCount, buddyFullBonus, HAMMER_LOOK_LEVELS, hammerValueMult, MILESTONE_EVERY, MILESTONE_GEMS,
+  masteryMult, masteryStars, nextMilestone, niceCoins, POWER_SURGE_EVERY, POWER_SURGE_MULT, rarePercent, rarityOdds, rewardCoins,
+  upgradeCap,
 } from '../game/balance';
-import { formatNum } from '../shared/theme';
-import type { Engine, Reward, UpgradeKind } from '../shared/types';
+import { spriteUrl } from '../render/sprites';
+import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
+import type { Engine, EquippedHammer, Rarity, Reward, UpgradeKind } from '../shared/types';
 import {
   boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, hammerIcon, hammersIcon, workshopIcon,
 } from './icons';
@@ -19,18 +21,15 @@ export const UPGRADE_LOOK: Record<UpgradeKind, { icon: () => string; hue: string
   chisel: { icon: buddyIcon, hue: '#48B4F5', deep: '#1D62B8', burst: ['#5CC8FF', '#F2C14E', '#FFF4DC'] },
 };
 
-/** Past this level a buddy gains nothing new: top speed, all friends, final form. */
-export const BUDDY_MAX = BUDDY_FORMS[BUDDY_FORMS.length - 1]!.level;
-
 /** The buddy level that brings the second helper (usually between two milestones). */
-const SECOND_BUDDY = Array.from({ length: BUDDY_MAX }, (_, i) => i + 1).find((l) => buddyCount(l) > 1) ?? BUDDY_MAX;
+const SECOND_BUDDY = Array.from({ length: upgradeCap('chisel') }, (_, i) => i + 1).find((l) => buddyCount(l) > 1) ?? upgradeCap('chisel');
 
 export const upgradeLevel = (engine: Engine, kind: UpgradeKind): number => {
   const s = engine.state();
   return kind === 'hammer' ? s.hammerLevel : kind === 'luck' ? s.luckLevel : s.chiselLevel;
 };
 
-export const isMaxed = (kind: UpgradeKind, level: number): boolean => kind === 'chisel' && level >= BUDDY_MAX;
+export const isMaxed = (kind: UpgradeKind, level: number): boolean => level >= upgradeCap(kind);
 
 export function coinsPerCrack(engine: Engine, hammerLevel: number): number {
   const s = engine.state();
@@ -42,6 +41,7 @@ export function coinsPerCrack(engine: Engine, hammerLevel: number): number {
 }
 
 export const secondsText = (v: number): string => `${Number(v.toFixed(2))}s`;
+export const bonusText = (v: number): string => `+${Math.round(v * 100)}%`;
 
 export interface UpgradeText {
   name: string;
@@ -56,67 +56,87 @@ export interface UpgradeText {
   /** The next big unlock, short, and the level it arrives at (usually the milestone). */
   unlock: string;
   unlockAt: number;
+  /** What the next purchase adds. */
   gain: string;
+  /** What the purchase that reached this level added: said out loud, in big letters. */
+  bought: string;
 }
 
 export function upgradeText(engine: Engine, kind: UpgradeKind): UpgradeText {
   const level = upgradeLevel(engine, kind);
   const s = engine.state();
-  const milestone = nextMilestone(level);
-  const pips = level - (milestone - MILESTONE_EVERY);
+  const maxed = isMaxed(kind, level);
+  const cap = upgradeCap(kind);
+  const milestone = Math.min(cap, nextMilestone(level));
+  // a cap between milestones (Fortune's) is the last step: it fills as the cap closes in
+  const lastStretch = nextMilestone(level) > cap;
+  const pips = Math.max(0, lastStretch ? MILESTONE_EVERY - (cap - level) : level - (nextMilestone(level) - MILESTONE_EVERY));
   const base = { name: UPGRADE_INFO[kind].name, level, pips, milestone, unlockAt: milestone };
   if (kind === 'hammer') {
     const now = coinsPerCrack(engine, level);
     const next = coinsPerCrack(engine, level + 1);
+    const before = coinsPerCrack(engine, Math.max(1, level - 1));
     const look = HAMMER_LOOK_LEVELS.find((l) => l.level === milestone);
     return {
       ...base,
       effect: 'Coins per crack',
       now: formatNum(now),
       next: formatNum(next),
-      unlock: look ? look.name : `+${MILESTONE_GEMS} gems`,
-      gain: `+${formatNum(Math.max(1, next - now))} coins a crack`,
+      unlock: look ? look.name : milestone % POWER_SURGE_EVERY === 0 ? `Pay ×${POWER_SURGE_MULT}` : `+${MILESTONE_GEMS} gems`,
+      gain: next > now ? `+${formatNum(next - now)} coins a crack` : 'Stronger hits',
+      bought: now > before ? `+${formatNum(now - before)} coins per crack` : `${formatNum(now)} coins per crack`,
     };
   }
   if (kind === 'luck') {
-    let now = String(rarePercent(level, s.equippedHammer));
-    let next = String(rarePercent(level + 1, s.equippedHammer));
-    // late levels add less than a whole percent: show the tenth so the purchase reads as a gain
-    if (now === next) {
-      const exact = (l: number): string => ((1 - rarityOdds(l, s.equippedHammer).COMMON) * 100).toFixed(1);
-      now = exact(level);
-      next = exact(level + 1);
-    }
+    const percent = (l: number): number => rarePercent(l, s.equippedHammer);
+    const now = percent(level);
+    const next = percent(level + 1);
     return {
       ...base,
-      effect: 'Rare chance',
+      effect: 'Rare geodes',
       now: `${now}%`,
-      next: `${next}%`,
-      unlock: `+${MILESTONE_GEMS} gems`,
-      gain: 'Luckier geodes',
+      next: maxed ? null : `${next}%`,
+      unlock: maxed ? 'Fully lucky' : lastStretch ? 'Max luck' : `+${MILESTONE_GEMS} gems`,
+      gain: maxed ? 'As lucky as it gets' : `+${next - now}% rare geodes`,
+      bought: `+${now - percent(Math.max(1, level - 1))}% rare geodes`,
     };
   }
-  const maxed = isMaxed(kind, level);
-  const interval = chiselInterval(level);
-  const after = chiselInterval(level + 1);
-  const form = BUDDY_FORMS.find((f) => f.level === milestone);
-  const friends = buddyCount(level + 1) > buddyCount(level) && level > 0;
   if (level === 0) {
-    return { ...base, effect: 'Cracks for you', now: 'Off', next: `${secondsText(after)}`, unlock: 'Meet Pip', gain: 'Pip joins you' };
+    return {
+      ...base, effect: 'Bonus pay', now: 'Off', next: bonusText(buddyFullBonus(1)), unlock: 'Meet Pip',
+      gain: 'Pip chips rocks for you', bought: '',
+    };
   }
-  const faster = after < interval;
+  const full = buddyFullBonus(level);
+  const form = BUDDY_FORMS.find((f) => f.level === milestone);
   const second = level < SECOND_BUDDY && milestone > SECOND_BUDDY;
-  const morePocket = offlineCapHours(level + 1) > offlineCapHours(level);
+  const moreChips = buddyChipMax(level) > buddyChipMax(level - 1);
+  const joined = level === 1 || buddyCount(level) > buddyCount(level - 1);
   return {
     ...base,
-    effect: 'Cracks every',
-    now: secondsText(interval),
-    next: maxed || !faster ? null : secondsText(after),
+    effect: 'Chip bonus',
+    now: bonusText(full),
+    next: maxed ? null : bonusText(buddyFullBonus(level + 1)),
     unlock: maxed ? 'Fully grown' : second ? '2nd buddy' : form ? form.name : `+${MILESTONE_GEMS} gems`,
     unlockAt: second ? SECOND_BUDDY : milestone,
-    gain: friends ? 'A new buddy joins' : faster ? 'Buddy is faster' : morePocket ? 'Longer offline' : 'Buddy level up',
+    gain: maxed ? 'Fully grown' : `Chip bonus ${bonusText(buddyFullBonus(level + 1))}`,
+    bought: level === 1 ? 'Pip joins you!' : joined ? 'A new buddy joins!' : moreChips ? '+1 chip per rock!' : `Chip bonus ${bonusText(full)}`,
   };
 }
+
+// ---------- Fortune's odds ----------
+const ODDS_ORDER: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
+
+/** One bar split into the four rarities by their real chances (a sliver keeps Mythic visible). */
+export function oddsBar(level: number, hammer: EquippedHammer): string {
+  const odds = rarityOdds(level, hammer);
+  const parts = ODDS_ORDER.map(
+    (r) => `<i style="flex-grow:${(odds[r] * 1000).toFixed(1)};background:${RARITY_COLOR[r]}" title="${RARITY_LABEL[r]} ${percentText(odds[r])}"></i>`,
+  );
+  return `<span class="odds-bar">${parts.join('')}</span>`;
+}
+
+export const percentText = (v: number): string => `${v >= 0.1 ? Math.round(v * 100) : Number((v * 100).toFixed(v >= 0.01 ? 1 : 2))}%`;
 
 // ---------- ranks ----------
 export interface Rank {
@@ -144,17 +164,23 @@ export const rankFor = (level: number): Rank => {
   return r;
 };
 
-/** A hexagonal rank medal with the level in the middle. */
+/** The rendered badge for a level's rank, once that art exists. */
+export const rankArt = (level: number): string | undefined => spriteUrl(`rank/${RANKS.indexOf(rankFor(level)) + 1}`);
+
+/** A rank medal with the level on it: the rendered badge, or a drawn hexagon until then. */
 export function rankEmblem(level: number, cls = '', showLevel = true): string {
   const r = rankFor(level);
   const tiers = RANKS.indexOf(r);
+  const art = rankArt(level);
+  const number = showLevel ? `<b>${level}</b>` : '';
+  if (art) return `<span class="emblem has-art ${cls}" style="--hue:${r.hue};--deep:${r.deep}"><img class="ico" alt="" src="${art}">${number}</span>`;
   return `<span class="emblem ${cls}" style="--hue:${r.hue};--deep:${r.deep}">
     <svg class="ico" viewBox="0 0 48 52" aria-hidden="true" focusable="false">
       <path d="M24 2l20 11.500v25L24 50 4 38.500v-25z" fill="var(--deep)" stroke="#1E1B2E" stroke-width="2.8" stroke-linejoin="round"/>
       <path d="M24 7l15.500 9v20L24 45 8.500 36V16z" fill="var(--hue)" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/>
       <path d="M24 7l15.500 9L24 26 8.500 16z" fill="#fff" opacity="0.38"/>
       ${tiers >= 4 ? '<path d="M24 1l3 5.500h-6zM45 38l-6 .5 3-5.500zM3 38l6 .5-3-5.500z" fill="#FFF4DC" stroke="#1E1B2E" stroke-width="1.4" stroke-linejoin="round"/>' : ''}
-    </svg>${showLevel ? `<b>${level}</b>` : ''}</span>`;
+    </svg>${number}</span>`;
 }
 
 // ---------- rewards ----------

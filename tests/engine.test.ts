@@ -93,6 +93,13 @@ describe('start and striking', () => {
     expect(h.engine.view().zones.perfectHalf).toBeCloseTo(before + B.MISS_ASSIST_BONUS);
   });
 
+  it('never sells a level past the Fortune or Buddy cap', () => {
+    const h = setup({ coins: 1e15, luckLevel: B.LUCK_MAX, chiselLevel: B.CHISEL_MAX });
+    expect(h.engine.buyLuck()).toBe(false);
+    expect(h.engine.buyChisel()).toBe(false);
+    expect(h.engine.state().coins).toBe(1e15);
+  });
+
   it('pays gems for a JACKPOT', () => {
     const h = setup({ discovered: { 'chalk-quartz': 1, 'pebble-agate': 1 } });
     const split = crack(h, 'JACKPOT');
@@ -142,8 +149,8 @@ describe('progress', () => {
     expect(h.engine.claimShelf(2)).toBe(false);
   });
 
-  it('gives a mastery star at 10 cracks on a tier', () => {
-    const h = setup({ tierCracks: [9, 0, 0, 0, 0, 0, 0, 0] });
+  it('gives a mastery star at 25 cracks on a tier', () => {
+    const h = setup({ tierCracks: [24, 0, 0, 0, 0, 0, 0, 0] });
     crack(h);
     expect(h.of('star-up')).toEqual([{ type: 'star-up', tier: 1, stars: 2 }]);
   });
@@ -250,6 +257,16 @@ describe('Gold Fever', () => {
 });
 
 describe('Re-Cut offer', () => {
+  it.each([[0.001, 'MYTHIC', 1], [0.01, 'EPIC', 1], [0.1, 'RARE', 0]] as const)(
+    'is made for Epic and Mythic only (%f is %s)', (roll, rarity, offers) => {
+      const h = setup({}, roll);
+      expect(h.engine.view().geode.rarity).toBe(rarity);
+      crack(h, 'GOOD');
+      h.step(0.2);
+      expect(h.of('recut-offer')).toHaveLength(offers);
+    },
+  );
+
   const offer = (): { h: Harness; value: number } => {
     const h = setup({}, EPIC);
     crack(h, 'GOOD');
@@ -286,18 +303,28 @@ describe('Re-Cut offer', () => {
     expect(h.engine.state().coins).toBe(value);
   });
 
-  it('ignores the tail of a double tap', () => {
-    const { h } = offer();
-    h.engine.tap();
+  it('does nothing on tap while the offer is open, so rhythm tapping cannot sell', () => {
+    const { h, value } = offer();
+    const rock = h.engine.view().geode.id;
+    const swings = h.of('swing').length;
+    for (let t = 0.1; t < B.RECUT_OFFER_SECONDS - 1; t += 0.4) {
+      h.engine.tap();
+      h.step(0.4);
+    }
     expect(h.engine.state().coins).toBe(0);
-    expect(h.engine.view().recutOffer).not.toBeNull();
+    expect(h.engine.view().recutOffer?.value).toBe(value);
+    expect(h.engine.view().geode.id).toBe(rock);
+    expect(h.of('swing')).toHaveLength(swings);
   });
 
-  it('sells on tap', () => {
-    const { h, value } = offer();
-    h.step(B.RECUT_OFFER_ARM + 0.05);
+  it('taps on as usual once the offer is sold', () => {
+    const { h } = offer();
+    const rock = h.engine.view().geode.id;
+    h.engine.sellOffer();
+    h.until(() => h.engine.view().geode.id !== rock, B.SPLIT_TIME + 0.5);
+    h.until(() => isReady(h.engine.view()), 3);
     h.engine.tap();
-    expect(h.engine.state().coins).toBe(value);
+    expect(h.of('swing')).toHaveLength(2);
   });
 
   it('sells itself after RECUT_OFFER_SECONDS', () => {
@@ -343,7 +370,7 @@ describe('Re-Cut offer', () => {
 
 describe('purchases', () => {
   it('buys hammer, luck and chisel levels at the listed price and saves at once', () => {
-    const h = setup({ coins: 1000 });
+    const h = setup({ coins: 5000 });
     expect(h.engine.costs()).toEqual({
       hammer: B.hammerCost(1), luck: B.luckCost(1), chisel: B.chiselCost(1), nextTier: getTier(2).unlockCost,
     });
@@ -351,8 +378,8 @@ describe('purchases', () => {
     expect(h.engine.buyLuck()).toBe(true);
     expect(h.engine.buyChisel()).toBe(true);
     const spent = B.hammerCost(1) + B.luckCost(1) + B.chiselCost(1);
-    expect(h.engine.state().coins).toBe(1000 - spent);
-    expect(h.stored()).toMatchObject({ coins: 1000 - spent, hammerLevel: 2, luckLevel: 2, chiselLevel: 1 });
+    expect(h.engine.state().coins).toBe(5000 - spent);
+    expect(h.stored()).toMatchObject({ coins: 5000 - spent, hammerLevel: 2, luckLevel: 2, chiselLevel: 1 });
     expect(h.of('upgrade').map((e) => e.kind)).toEqual(['hammer', 'luck', 'chisel']);
   });
 
@@ -366,8 +393,8 @@ describe('purchases', () => {
     expect(h.engine.state()).toMatchObject({ coins: 0, hammerLevel: 1, luckLevel: 1, chiselLevel: 0, unlockedTier: 1 });
   });
 
-  it('evolves the hammer look at level 5', () => {
-    const h = setup({ coins: 1000, hammerLevel: 4 });
+  it('evolves the hammer look at level 10', () => {
+    const h = setup({ coins: B.hammerCost(9), hammerLevel: 9 });
     h.engine.buyHammer();
     expect(h.of('hammer-evolve')).toEqual([{ type: 'hammer-evolve', visual: 'iron' }]);
   });
@@ -404,68 +431,57 @@ describe('purchases', () => {
   });
 });
 
-describe('Auto-Chisel', () => {
-  it('cracks on its own with a GOOD, leaving streak and offers alone', () => {
-    const h = setup({ chiselLevel: 1 }, EPIC);
-    h.step(B.chiselInterval(1) * 3);
-    expect(h.of('swing').length).toBeGreaterThanOrEqual(2);
-    expect(h.of('swing').every((e) => e.isAuto && e.grade === 'GOOD')).toBe(true);
-    expect(h.of('split').length).toBeGreaterThanOrEqual(1);
-    expect(h.of('recut-offer')).toHaveLength(0);
+describe('buddy chips', () => {
+  it('chips the waiting rock up to a cap and never strikes it', () => {
+    const h = setup({ chiselLevel: 1 });
+    h.step(B.chiselInterval(1) * 6);
+    expect(h.of('buddy-chip').map((e) => [e.chips, e.max])).toEqual([[1, 3], [2, 3], [3, 3]]);
+    expect(h.of('buddy-chip').at(-1)!.bonus).toBeCloseTo(B.buddyFullBonus(1));
+    expect(h.engine.view()).toMatchObject({ buddyChips: 3, buddyChipMax: 3, chiselProgress: 0 });
+    expect(h.engine.view().buddyBonus).toBeCloseTo(0.11);
+    expect(h.of('swing')).toHaveLength(0);
+    expect(h.of('split')).toHaveLength(0);
+    expect(h.engine.state()).toMatchObject({ coins: 0, totalCracks: 0, artisanXp: 0 });
     expect(h.engine.view().streak).toBe(0);
-    expect(h.engine.state().coins).toBeGreaterThan(0);
+  });
+
+  it('adds the chips to what the player is paid, then starts the next rock clean', () => {
+    const plain = crack(setup({ hammerLevel: 30 }), 'GOOD').result.coins;
+    const h = setup({ hammerLevel: 30, chiselLevel: 20 });
+    h.step(B.chiselInterval(20) * 8);
+    expect(h.engine.view().buddyChips).toBe(6);
+    expect(crack(h, 'GOOD').result.coins).toBe(B.niceCoins(plain * 1.3));
+    h.until(() => h.of('spawn').length === 2, 3);
+    expect(h.engine.view().buddyChips).toBe(0);
+  });
+
+  it('has nothing to show without a buddy', () => {
+    const h = setup();
+    h.step(10);
+    expect(h.of('buddy-chip')).toHaveLength(0);
+    expect(h.engine.view()).toMatchObject({ buddyChips: 0, buddyChipMax: 0, buddyBonus: 0 });
   });
 });
 
-describe('offline earnings', () => {
-  const away = { chiselLevel: 1, lastSeen: T0 - 3 * HOUR };
-  const expected = B.offlineEarnings({
-    chiselLevel: 1, elapsedMs: 3 * HOUR, tier: 1, hammerLevel: 1, stars: 1, globalMult: 1,
-  });
-
-  it('offers the capped amount and pays it once', () => {
-    const h = setup(away);
-    expect(h.engine.view().phase).toBe('OFFLINE_CLAIM');
-    expect(h.of('offline-ready')).toEqual([{ type: 'offline-ready', coins: expected }]);
-    expect(h.engine.pendingOffline()).toBe(expected);
-    h.step(1);
-    h.engine.tap();
-    expect(h.of('swing')).toHaveLength(0);
-    expect(h.engine.claimOffline()).toBe(expected);
-    expect(h.engine.state().coins).toBe(expected);
+describe('time away', () => {
+  it.each([0, 1, 20])('earns nothing with a level %i buddy', (chiselLevel) => {
+    const h = setup({ chiselLevel, lastSeen: T0 - 3 * HOUR });
+    h.engine.onHidden();
+    h.clock += 8 * HOUR;
+    h.engine.onVisible();
+    h.step(0.1);
+    expect(h.of('offline-ready')).toHaveLength(0);
     expect(h.engine.view().phase).toBe('IDLE');
     expect(h.engine.pendingOffline()).toBe(0);
     expect(h.engine.claimOffline()).toBe(0);
-    expect(h.stored().lastSeen).toBe(T0);
-  });
-
-  it('keeps lastSeen until the coins are claimed', () => {
-    const h = setup(away);
-    h.step(B.AUTOSAVE_SECONDS + 1);
-    h.engine.flush();
-    expect(h.stored().lastSeen).toBe(T0 - 3 * HOUR);
-  });
-
-  it('offers nothing without a chisel', () => {
-    const h = setup({ lastSeen: T0 - 3 * HOUR });
-    expect(h.engine.view().phase).toBe('IDLE');
-    expect(h.engine.pendingOffline()).toBe(0);
-  });
-
-  it('computes again when the page comes back', () => {
-    const h = setup({ chiselLevel: 1 });
-    h.engine.onHidden();
-    h.clock += HOUR;
-    h.engine.onVisible();
-    h.step(0.1);
-    expect(h.engine.pendingOffline()).toBeGreaterThan(0);
-    expect(h.engine.view().phase).toBe('OFFLINE_CLAIM');
+    expect(h.engine.state().coins).toBe(0);
+    expect(h.stored().lastSeen).toBe(h.clock);
   });
 });
 
 describe('Starlight Prestige', () => {
   const veteran: Partial<SaveState> = {
-    coins: 999, gems: 50, lifetimeCoins: 16 * B.PRESTIGE_DIVISOR, hammerLevel: 9, luckLevel: 5, chiselLevel: 3,
+    coins: 999, gems: 50, lifetimeCoins: 256 * B.PRESTIGE_DIVISOR, hammerLevel: 9, luckLevel: 5, chiselLevel: 3,
     unlockedTier: 6, selectedTier: 6, artisanLevel: 7, tierCracks: [40, 5, 0, 0, 0, 0, 0, 0],
     ownedHammers: ['magnet'], equippedHammer: 'magnet', discovered: { 'chalk-quartz': 4 }, shelfClaimed: [1],
   };
@@ -478,8 +494,8 @@ describe('Starlight Prestige', () => {
 
   it('projects shards and the new multiplier', () => {
     expect(setup(veteran).engine.prestigeInfo()).toEqual({
-      unlocked: true, eligible: true, shards: 4, totalShards: 0, multiplier: 1, nextMultiplier: 3,
-      nextShardAt: 25 * B.PRESTIGE_DIVISOR,
+      unlocked: true, eligible: true, shards: 4, totalShards: 0, multiplier: 1, nextMultiplier: 1.8,
+      nextShardAt: 625 * B.PRESTIGE_DIVISOR,
     });
   });
 
@@ -488,7 +504,7 @@ describe('Starlight Prestige', () => {
     expect(h.engine.prestige()).toBe(true);
     expect(h.engine.state()).toMatchObject({
       coins: 0, hammerLevel: 1, luckLevel: 1, chiselLevel: 0, unlockedTier: 1, selectedTier: 1,
-      gems: 50, lifetimeCoins: 16 * B.PRESTIGE_DIVISOR, artisanLevel: 7, totalShards: 4, ownedHammers: ['magnet'],
+      gems: 50, lifetimeCoins: 256 * B.PRESTIGE_DIVISOR, artisanLevel: 7, totalShards: 4, ownedHammers: ['magnet'],
       equippedHammer: 'magnet', discovered: { 'chalk-quartz': 4 }, shelfClaimed: [1],
     });
     expect(h.engine.state().tierCracks[0]).toBe(40);

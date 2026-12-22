@@ -1,0 +1,109 @@
+/* Crystal museum: dark velvet hall, gold plaques, rarity-framed cases. */
+.sheet.sheet-shelf { background: radial-gradient(120% 45% at 50% 0%, #5d34a8, transparent 70%), linear-gradient(180deg, #2a1656, #130929); }
+.mu-meter { display: block; height: 11px; overflow: hidden; border-radius: 6px; border: 2px solid var(--ink); background: #2c1d4c; }
+.mu-meter i { display: block; height: 100%; background: linear-gradient(180deg, #9ff4ff, #2f9ae8); transition: width 0.45s; }
+.mu-meter.is-gold i { background: linear-gradient(180deg, #fff09a, #f29a14); }
+
+.mu-summary { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin-left: 4px; margin-right: 4px; border-radius: 16px; background: linear-gradient(180deg, #fff3c8, #f2c25c); box-shadow: 0 0 0 2.5px var(--ink), inset 0 2px 0 #fff, inset 0 0 0 3px #d99a2b; color: var(--ink); }
+.mu-trophy { flex: none; width: 44px; height: 44px; }
+.mu-sum-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mu-sum-main h3 { font-family: var(--display); font-weight: 400; font-size: 17px; line-height: 1.1; }
+.mu-sum-main p { font-size: 11px; line-height: 1.3; }
+.mu-sum-main p b { color: #0b6b3f; font-weight: 900; }
+
+.sheet-body > .mu-tabs + .mu-cabinet, .sheet-body > .mu-cabinet + .mu-reward { margin-top: 17px; }
+.mu-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px 8px; padding: 0 3px; }
+#hud .mu-tab { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; height: 62px; padding: 1px 2px 2px; border-radius: 14px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, #4a2f80), #26154a); box-shadow: 0 0 0 2px var(--ink), 0 4px 0 2px var(--ink); color: var(--cream); }
+#hud .mu-tab.is-active { background: linear-gradient(180deg, #fff1b0, #f7b32b); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4.5px #fff6c8, 0 0 16px 6px rgba(255, 196, 40, 0.6); color: var(--ink); }
+.mu-tab-pic { flex: 1; min-height: 0; width: 100%; height: 42px; object-fit: contain; }
+.mu-tab-count { font-size: 11px; font-weight: 900; line-height: 1.2; }
+.mu-tab.is-full .mu-tab-count { color: #7cf29c; }
+.mu-tab.is-active.is-full .mu-tab-count { color: #0b6b3f; }
+.mu-tab.is-locked .mu-tab-pic { filter: brightness(0.45) saturate(0.6); }
+.mu-tab-lock { position: absolute; left: 50%; top: 9px; width: 22px; height: 22px; margin-left: -11px; }
+
+.mu-cabinet { margin-left: 4px; margin-right: 4px; padding: 9px 8px 11px; border-radius: 20px; background: radial-gradient(100% 45% at 50% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 75%), linear-gradient(180deg, #43256f, #1d0f38); box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.45), 0 0 0 2.5px var(--ink), 0 0 0 5px var(--brass), 0 0 0 7px var(--ink); color: var(--cream); }
+.mu-plaque { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; padding: 4px 12px 5px; border-radius: 12px; background: linear-gradient(180deg, #ffe9a0, #d99a2b); box-shadow: 0 0 0 2px var(--ink), inset 0 1px 0 #fff; color: var(--ink); }
+.mu-plaque small { display: block; font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: #7a4100; }
+.mu-plaque h3 { font-family: var(--display); font-weight: 400; font-size: 18px; line-height: 1.1; }
+.mu-plaque b { font-family: var(--display); font-weight: 400; font-size: 20px; }
+.mu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 8px; }
+#hud .mu-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 4px 3px 5px;
+  border-radius: 14px;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.22) 0 18%, transparent 34%),
+    radial-gradient(90% 62% at 50% 44%, color-mix(in srgb, var(--rar) 62%, transparent), transparent 82%),
+    linear-gradient(180deg, #2b1a52, #180d32);
+  box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2.5px var(--rar), 0 4px 0 2px var(--ink);
+  color: var(--cream);
+}
+#hud .mu-card.r-epic:not(.is-locked) { box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 3px var(--rar), 0 0 12px 3px rgba(200, 107, 255, 0.65); }
+#hud .mu-card.r-mythic:not(.is-locked) { box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 3px #ffd23f, 0 0 16px 5px rgba(255, 176, 32, 0.75); animation: mu-mythic 1.6s ease-in-out infinite alternate; }
+@keyframes mu-mythic { to { filter: brightness(1.22) saturate(1.15); } }
+#hud .mu-card.is-locked { background: radial-gradient(80% 60% at 50% 45%, color-mix(in srgb, var(--rar) 24%, transparent), transparent 80%), linear-gradient(180deg, #221544, #140a2a); box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px color-mix(in srgb, var(--rar) 45%, transparent), 0 4px 0 2px var(--ink); }
+.mu-rar { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rar); white-space: nowrap; line-height: 1.2; text-shadow: 0 1px 0 var(--ink); }
+.mu-pips { display: none; gap: 2px; }
+.mu-pips i { width: 6px; height: 6px; transform: rotate(45deg); background: var(--rar); border: 1px solid var(--ink); }
+.mu-art { width: 100%; height: clamp(60px, 12cqh, 112px); }
+.mu-name { display: flex; align-items: center; justify-content: center; min-height: 27px; font-size: 11.5px; line-height: 1.15; text-align: center; }
+.mu-count { position: absolute; top: 19px; right: 3px; padding: 0 5px; border-radius: 8px; border: 1.5px solid var(--ink); background: var(--cream); color: var(--ink); font-size: 11px; line-height: 15px; }
+.mu-card.is-locked .mu-name { opacity: 0.6; }
+.mu-hint { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 11px; color: #ffd98a; text-align: center; }
+#hud .mu-hint { margin-top: 9px; }
+.mu-hint .ico, .mu-hint img { flex: none; width: 17px; height: 17px; }
+
+.mu-reward { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 10px; margin-left: 4px; margin-right: 4px; margin-bottom: 3px; padding: 8px 10px; border-radius: 16px; background: var(--cream); box-shadow: 0 0 0 2.5px var(--ink), 0 4px 0 2.5px var(--ink); color: var(--ink); }
+.mu-reward.is-ready { background: linear-gradient(180deg, #fff3b8, #ffd45c); animation: beckon-gold 1s ease-in-out infinite alternate; }
+.mu-reward-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mu-reward-info strong { font-family: var(--display); font-weight: 400; font-size: 14px; line-height: 1.15; }
+.mu-prize { display: flex; flex-wrap: wrap; gap: 3px 9px; font-size: 11.5px; }
+.mu-prize b { display: inline-flex; align-items: center; gap: 3px; }
+.mu-prize .ico, .mu-prize img { width: 16px; height: 16px; }
+.mu-claim { flex: none; min-width: 90px; }
+
+.mu-detail { display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 100%; padding: 0 3px; color: var(--cream); text-align: center; }
+.mu-title .mu-rar { font-size: 13px; }
+.mu-title .mu-pips { display: flex; }
+.mu-title h3 { font-family: var(--display); font-weight: 400; font-size: clamp(23px, 7.6cqw, 32px); line-height: 1.1; text-shadow: var(--outline); }
+.mu-stage { position: relative; align-self: stretch; overflow: hidden; border-radius: 22px; background: radial-gradient(70% 70% at 50% 50%, color-mix(in srgb, var(--gem) 40%, #2b1650), #170b30); box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 5.5px var(--rar), 0 0 0 8px var(--ink); margin: 6px 5px; }
+.mu-hero { display: block; width: 100%; height: clamp(150px, 36cqh, 320px); }
+#hud .mu-step { position: absolute; top: 50%; width: 44px; height: 44px; margin-top: -22px; padding: 12px; }
+.mu-step.is-prev { left: 6px; }
+.mu-step.is-prev .ico { transform: scaleX(-1); }
+.mu-step.is-next { right: 6px; }
+#hud .mu-facts { display: flex; flex-direction: column; gap: 5px; align-self: stretch; }
+.mu-facts > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; padding: 3px 12px; border-radius: 11px; background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0 0 1.5px rgba(255, 214, 120, 0.4); }
+.mu-facts dt { font-size: 11.5px; color: #ffd98a; }
+#hud .mu-facts dd { font-family: var(--display); font-size: 15px; text-align: right; }
+.mu-tip { font-size: 12px; line-height: 1.4; text-wrap: balance; }
+.mu-back { align-self: stretch; min-height: 50px; }
+#hud .mu-back { margin: auto 4px 4px; }
+
+@container shell (max-height: 700px) {
+  .mu-summary { display: none; }
+  .mu-reward { position: static; }
+  .mu-plaque { margin-bottom: 6px; padding-top: 2px; padding-bottom: 2px; }
+  .mu-plaque small { display: none; }
+  .mu-art { height: 50px; }
+  .mu-name { min-height: 24px; font-size: 11px; }
+  #hud .mu-tab { height: 50px; }
+  .mu-tab-pic { height: 30px; }
+  .mu-hero { height: 150px; }
+}
+@container shell (max-height: 540px) and (min-width: 500px) {
+  .sheet-body > .mu-tabs + .mu-cabinet, .sheet-body > .mu-cabinet + .mu-reward { margin-top: 17px; }
+.mu-tabs { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .mu-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .mu-art { height: 62px; }
+  .mu-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; column-gap: 16px; }
+  .mu-title { grid-column: 2; }
+  .mu-stage { grid-column: 1; grid-row: 1 / span 4; justify-self: stretch; }
+  .mu-facts, .mu-tip, .mu-back { grid-column: 2; }
+  .mu-hero { height: 220px; }
+}

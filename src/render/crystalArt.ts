@@ -1,4 +1,8 @@
-/** The 48 crystal specimens: faceted, glossy gems with inner fire, on a plinth that shows their rarity. */
+/**
+ * The 48 crystal specimens: jewels on a small base that shows their rarity. They are pre-rendered
+ * 3D sprites (art/crystals.py); the painted version below stands in while a sprite is missing or
+ * still decoding.
+ */
 import type { CrystalDef } from '../shared/types';
 import { INK, displayFont } from '../shared/theme';
 import {
@@ -7,6 +11,9 @@ import {
 } from './geodeUtil';
 import { getTier } from '../data/catalog';
 import { MATERIALS, shadeOf } from './geodeShell';
+import { preloadSprites, sharpSprite, sprite } from './sprites';
+
+void preloadSprites('crystal/');
 
 const sprites = new SpriteCache(72, 5_000_000);
 
@@ -623,27 +630,76 @@ function paintSpecimen(ctx: Ctx, c: CrystalDef, lw: number, base: boolean): void
   if (base) paintChips(g);
 }
 
-/** Cached sprite of a specimen, square, `px` wide. Unit space [-1,1] maps to the full sprite. */
-function specimen(c: CrystalDef, px: number, cssSize: number, base: boolean, look: 'full' | 'dim' | 'locked'): HTMLCanvasElement {
-  return sprites.get(`${c.id}|${px}|${base ? 1 : 0}|${look}`, px, px, (ctx) => {
-    const lwCss = clamp(cssSize * 0.018, 1.15, 3.6);
-    ctx.setTransform(px / 2, 0, 0, px / 2, px / 2, px / 2);
-    paintSpecimen(ctx, c, lwCss / (cssSize / 2), base);
+type Look = 'full' | 'dim' | 'locked';
+
+/** The render for a `px` wide specimen: Epic and Mythic stones have a larger one for close-ups. */
+const artFor = (c: CrystalDef, px = 0): HTMLImageElement | null =>
+  px > 0 ? sharpSprite(`crystal/${c.id}`, px) : sprite(`crystal/${c.id}`);
+
+/** Caching a render any larger than it was made only costs memory. */
+const cachedSize = (px: number, art: HTMLImageElement | null): number => (art ? Math.min(px, art.naturalWidth) : px);
+
+/** The rendered and painted versions cache apart, so the render takes over once it has decoded. */
+const cacheKey = (c: CrystalDef, px: number, base: boolean, look: Look, art: HTMLImageElement | null): string =>
+  `${c.id}|${cachedSize(px, art)}|${base ? 1 : 0}|${look}|${art ? 'a' : 'p'}`;
+
+function lockedFill(ctx: Ctx, px: number): CanvasGradient {
+  const grad = ctx.createLinearGradient(0, 0, px, px);
+  grad.addColorStop(0, '#4A3D72');
+  grad.addColorStop(0.45, '#2A2148');
+  grad.addColorStop(1, '#150F28');
+  return grad;
+}
+
+/** An undiscovered crystal from its render: a dark shape with a faint violet rim. */
+function paintSilhouette(ctx: Ctx, art: HTMLImageElement, px: number): void {
+  scratch ??= document.createElement('canvas');
+  scratch.width = px;
+  scratch.height = px;
+  const cut = scratch.getContext('2d');
+  if (!cut) return;
+  cut.imageSmoothingQuality = 'high';
+  cut.drawImage(art, 0, 0, px, px);
+  // Multiplying the alpha by itself drops the soft halo, which would blur the shape into a cloud.
+  cut.globalCompositeOperation = 'destination-in';
+  for (let i = 0; i < 5; i++) cut.drawImage(art, 0, 0, px, px);
+  cut.globalCompositeOperation = 'source-in';
+  cut.fillStyle = '#8E76D6';
+  cut.fillRect(0, 0, px, px);
+  const edge = Math.max(1, px * 0.012);
+  for (let i = 0; i < 8; i++) ctx.drawImage(scratch, Math.cos((i / 8) * TAU) * edge, Math.sin((i / 8) * TAU) * edge);
+  cut.fillStyle = lockedFill(cut, px);
+  cut.fillRect(0, 0, px, px);
+  ctx.drawImage(scratch, 0, 0);
+}
+
+/** Cached sprite of a specimen, square, about `px` wide. Unit space [-1,1] maps to the full sprite. */
+function specimen(c: CrystalDef, px: number, cssSize: number, base: boolean, look: Look): HTMLCanvasElement {
+  const art = base ? artFor(c, px) : null;
+  const size = cachedSize(px, art);
+  return sprites.get(cacheKey(c, px, base, look, art), size, size, (ctx) => {
+    if (art) {
+      ctx.imageSmoothingQuality = 'high';
+      if (look === 'locked') {
+        paintSilhouette(ctx, art, size);
+        return;
+      }
+      ctx.drawImage(art, 0, 0, size, size);
+    } else {
+      const lwCss = clamp(cssSize * 0.018, 1.15, 3.6);
+      ctx.setTransform(size / 2, 0, 0, size / 2, size / 2, size / 2);
+      paintSpecimen(ctx, c, lwCss / (cssSize / 2), base);
+    }
     if (look === 'full') return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-atop';
     if (look === 'dim') {
       ctx.fillStyle = 'rgba(38,28,52,0.34)';
-      ctx.fillRect(0, 0, px, px);
     } else {
-      const grad = ctx.createLinearGradient(0, 0, px, px);
-      grad.addColorStop(0, '#4A3D72');
-      grad.addColorStop(0.45, '#2A2148');
-      grad.addColorStop(1, '#150F28');
-      ctx.fillStyle = grad;
+      ctx.fillStyle = lockedFill(ctx, size);
       ctx.globalAlpha = 0.97;
-      ctx.fillRect(0, 0, px, px);
     }
+    ctx.fillRect(0, 0, size, size);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   });
@@ -664,7 +720,7 @@ export function drawSpecimenSprite(
 /** Internal: paint a specimen sprite ahead of time. Returns true if it had to paint. */
 export function warmSpecimen(ctx: Ctx, c: CrystalDef, rest: number): boolean {
   const px = bucket(rest * dprOf(ctx));
-  if (sprites.has(`${c.id}|${px}|1|full`)) return false;
+  if (sprites.has(cacheKey(c, px, true, 'full', artFor(c, px)))) return false;
   specimen(c, px, rest, true, 'full');
   return true;
 }
@@ -710,8 +766,14 @@ function flourishFront(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number,
       const ox = x + Math.cos(a) * h * 0.82;
       const oy = y - h * 0.1 + Math.sin(a) * h * 0.26 + Math.sin(time * 2 + i) * h * 0.05;
       const s = h * 0.075 * (1 + Math.sin(a) * 0.3);
+      const hue = c.rarity === 'MYTHIC' ? hsl(time * 70 + i * 90, 95, 70) : c.color2;
+      if (artFor(c)) {
+        // beside a rendered gem the orbiting motes are light, not outlined shapes
+        glint(ctx, ox, oy, s * 1.6, hue, 0.95);
+        continue;
+      }
       fillPoly(ctx, [[ox, oy - s * 1.4], [ox + s * 0.8, oy], [ox, oy + s * 1.4], [ox - s * 0.8, oy]],
-        c.rarity === 'MYTHIC' ? hsl(time * 70 + i * 90, 95, 70) : c.color2);
+        hue);
       ctx.strokeStyle = INK;
       ctx.lineWidth = Math.max(0.75, h * 0.018);
       ctx.stroke();

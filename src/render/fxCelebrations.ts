@@ -4,10 +4,11 @@
  * menus already announce them.
  */
 import { getCrystal, getHammer, getTier, TIERS } from '../data/catalog';
-import { GOLDEN_MULT, SPAWN_TIME, streakMult } from '../game/balance';
-import { BANNER_HEIGHT, BANNER_TOP, GOAL_HEIGHT, GOAL_TOP, SIDE_WIDTH, isShortWide, type Stage } from '../shared/layout';
+import { drawCrystal } from './crystalArt';
+import { BOOST_MULT, FEVER_PAYOUT, GOLDEN_MULT, SPAWN_TIME, streakMult } from '../game/balance';
+import { BANNER_HEIGHT, BANNER_TOP, SIDE_WIDTH, type Stage } from '../shared/layout';
 import { COIN_GOLD, EMBER, EMERALD, formatNum, GEM_TEAL, RARITY_COLOR } from '../shared/theme';
-import type { ActiveGeode, GameEvent, HitGrade, Layout, Point, Rarity, SecretId } from '../shared/types';
+import type { ActiveGeode, CrackResult, GameEvent, HitGrade, Layout, Point, Rarity, SecretId } from '../shared/types';
 import { clamp, rand, shade, TAU } from './fxMath';
 import type { Tone } from './fxHeadline';
 import type { Vfx } from './vfx';
@@ -45,25 +46,23 @@ const P_REWARD = 2;
 const P_SPAWN = 3;
 const P_EVENT = 4;
 
-/** Where the DOM badges sit, so effects can point at them. */
+/** Where the DOM badges sit, so effects can point at them. The goal bar tops the dock. */
 export function anchors(s: Scene): { chest: Point; streak: Point; goal: Point; level: Point } {
   const y = s.stage.y + BANNER_TOP + BANNER_HEIGHT / 2;
   return {
     chest: { x: SIDE_WIDTH / 2, y },
     streak: { x: s.layout.width - SIDE_WIDTH / 2, y },
-    goal: isShortWide(s.layout.width, s.layout.height)
-      ? { x: s.layout.width / 4 - 40, y: s.stage.y + 84 }
-      : { x: s.layout.width / 2, y: s.stage.y + GOAL_TOP + GOAL_HEIGHT / 2 },
+    goal: { x: s.layout.width / 2, y: s.layout.height - s.layout.safeBottom + 22 },
     level: { x: 30, y: Math.max(14, s.layout.safeTop - 30) },
   };
 }
 
-/** The single spot every headline uses: above the rock, below the DOM banner and goal pill. */
+/** The single spot every headline uses: above the rock, below the place banner and its news. */
 export function headlineSpot(stage: Stage, width: number): { x: number; y: number; maxWidth: number } {
   // short landscape: there is no room above the rock, but plenty beside it
   if (stage.h < 300 && width > stage.h * 2) return { x: width * 0.2, y: stage.y + stage.h * 0.68, maxWidth: width * 0.32 };
-  // far enough down that the news pill in the goal slot never covers the words
-  const clear = GOAL_TOP + GOAL_HEIGHT + 20 + 34 * clamp(stage.geode.r / 96, 0.6, 1.15);
+  // far enough down that the news pill under the banner never covers the words
+  const clear = BANNER_TOP + BANNER_HEIGHT + 34 + 34 * clamp(stage.geode.r / 96, 0.6, 1.15);
   return { x: width / 2, y: Math.max(stage.floatText.y, stage.y + clear), maxWidth: width - 28 };
 }
 
@@ -163,7 +162,12 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
   s.shake(finale ? 11 : { MISS: 2, GOOD: 4, PERFECT: 6.5, JACKPOT: 9 }[e.grade]);
   if (finale || e.grade === 'JACKPOT') s.hitStop(0.06);
   else if (e.grade === 'PERFECT') s.hitStop(0.045);
-  if (e.grade === 'JACKPOT') vfx.flash('#FFF4B0', 0.4, 0.3);
+  if (e.grade === 'JACKPOT') {
+    vfx.flash('#FFF4B0', 0.55, 0.34);
+    vfx.raysAt(s.stage.geode.x, s.stage.geode.y, r * 2.4, COIN_GOLD, 1);
+    confetti(s, x, y, 22, -Math.PI / 2, Math.PI * 1.3, GOLD_BITS);
+    vfx.ring(x, y, r * 2, '#FFF2A8', 0.55, 0.08);
+  }
 
   const [text, tone, size] = GRADE_TEXT[e.grade];
   const mult = streakMult(e.streak);
@@ -233,6 +237,50 @@ export function onSplit(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
     s.shake(8);
   }
   if (res.rarity === 'MYTHIC' || s.last.golden) s.cheer();
+  showFind(s, res);
+}
+
+const SHOW_LOOK = {
+  EPIC: { title: 'EPIC!', colors: ['#FFFFFF', '#E3B8FF', '#A637FF'], glow: '#C86BFF' },
+  GOLDEN: { title: 'GOLDEN!', colors: ['#FFFFF0', '#FFE14D', '#FF9D00'], glow: '#FFC22E' },
+  MYTHIC: { title: 'MYTHIC!', colors: ['#FFFFFF', '#FFF07A', '#FF9A3C', '#FF3D9A'], glow: '#FFB020' },
+} as const;
+
+/** The loudest moments hold the crystal up: every Mythic, Golden rocks and new Epics. */
+function showFind(s: Scene, res: CrackResult): void {
+  const mythic = res.rarity === 'MYTHIC';
+  const golden = s.last.golden;
+  const epic = res.rarity === 'EPIC' && res.isNewCrystal;
+  if (!mythic && !golden && !epic) {
+    if (res.isNewCrystal) {
+      const { x, y, r } = s.stage.geode;
+      s.vfx.tag('NEW CRYSTAL!', '#8CFFC0', x, y - r * 0.95);
+      twinkles(s, x, y - r * 0.3, r, 10, '#D5FFE9', 0.6);
+    }
+    return;
+  }
+  const crystal = getCrystal(res.crystalId);
+  const look = SHOW_LOOK[mythic ? 'MYTHIC' : golden ? 'GOLDEN' : 'EPIC'];
+  const level = mythic ? 3 : golden ? 2 : 1;
+  // a slow-motion beat on the blow, longer the rarer the find
+  s.hitStop(level === 3 ? 0.4 : level === 2 ? 0.26 : 0.16);
+  s.shake(level === 3 ? 13 : 8);
+  s.vfx.flash('#FFFFFF', level === 3 ? 0.5 : 0.35, level === 3 ? 0.2 : 0.16);
+  s.vfx.headline.clear();
+  s.vfx.showcase({
+    level,
+    box: { x: 0, y: s.stage.y, w: s.layout.width, h: s.stage.h },
+    title: look.title,
+    colors: look.colors,
+    glow: look.glow,
+    name: crystal.name,
+    tag: res.isNewCrystal ? 'NEW CRYSTAL' : golden ? `${GOLDEN_MULT}x COINS` : undefined,
+    sprite: `crystal/${crystal.id}`,
+    paint: (ctx, size, time) => drawCrystal(ctx, crystal, 0, 0, size, time, { glow: true }),
+    life: level === 3 ? 1.9 : level === 2 ? 1.6 : 1.3,
+    delay: 0.04,
+    calm: s.reduced,
+  });
 }
 
 // ---------- payouts ----------
@@ -280,8 +328,12 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
   let sub = '';
   if (gems) sub = `+${formatNum(gems)}`;
   else if (s.last.golden) sub = `Golden x${GOLDEN_MULT}`;
-  else if (s.boost) sub = '2x boost';
+  else if (s.boost) sub = `${BOOST_MULT}x boost`;
   const big = e.source === 'recut' || s.last.golden;
+  if (vfx.showcasing && e.source !== 'recut') {
+    vfx.showcaseReward(`+${formatNum(coins)} coins`);
+    return;
+  }
   vfx.headline.show({
     text: `+${formatNum(coins)}`, tone: s.last.golden ? 'gold' : 'coins', coin: true, sub, gemSub: gems > 0,
     size: textSize(s, big ? 42 : 34), delay: wait, prio: P_REWARD, life: e.source === 'recut' ? 1.3 : 0.95,
@@ -372,6 +424,29 @@ function milestoneBurst(s: Scene, at: Point): void {
   confetti(s, at.x, at.y, 20, -Math.PI / 2, Math.PI * 1.3);
 }
 
+const UPGRADE_FX = {
+  hammer: { color: '#FFC22E', light: '#FFF2A8', text: 'POWER UP!', tone: 'gold' },
+  luck: { color: '#19F08C', light: '#C8FFE0', text: 'FORTUNE UP!', tone: 'perfect' },
+  chisel: { color: '#3FC8FF', light: '#D5F4FF', text: 'BUDDY UP!', tone: 'rare' },
+} as const;
+
+/** A column of light, rings and the words, so no purchase goes unseen. */
+function upgradeFanfare(s: Scene, kind: keyof typeof UPGRADE_FX, level: number): void {
+  const { x, y, r } = s.stage.geode;
+  const fx = UPGRADE_FX[kind];
+  const at = kind === 'chisel' ? { x: s.stage.buddies[0]!.x, y: s.stage.buddies[0]!.y - s.stage.buddies[0]!.size * 0.5 } : { x, y };
+  s.vfx.ring(at.x, at.y, r * 1.5, fx.color, 0.55);
+  s.vfx.ring(at.x, at.y, r * 1.05, fx.light, 0.45, 0.08);
+  for (let i = 0; i < count(s, 16); i++) {
+    s.vfx.emit('mote', at.x + rand(-r * 0.7, r * 0.7), at.y + rand(-r * 0.1, r * 0.8), {
+      vy: rand(-260, -130), drag: 0.8, size: rand(3, 6), life: rand(0.6, 1), delay: rand(0, 0.25), color: fx.color,
+    });
+  }
+  s.vfx.headline.show({
+    text: fx.text, tone: fx.tone, size: textSize(s, 34), sub: `Level ${level}`, prio: P_GRADE, life: 0.8,
+  });
+}
+
 export function celebrate(s: Scene, e: GameEvent): void {
   const { stage, layout, vfx } = s;
   const { x, y, r } = stage.geode;
@@ -385,6 +460,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
       break;
     }
     case 'upgrade': {
+      upgradeFanfare(s, e.kind, e.level);
       if (e.kind === 'hammer') {
         s.spinHammer(1, 0.7);
         hammerSparks(s, '#FFD24A', 16);
@@ -408,6 +484,20 @@ export function celebrate(s: Scene, e: GameEvent): void {
         vfx.ring(c.x, cy, r * 0.7, '#FFD24A');
         twinkles(s, c.x, cy, r * 0.6, 8, '#FFF0B0');
       }
+      break;
+    }
+    case 'buddy-chip': {
+      const c = stage.buddies[0]!;
+      const cy = c.y - c.size * 0.6;
+      const hitX = x - r * 0.62;
+      const hitY = y + r * 0.18;
+      vfx.stream(c.x, cy, hitX, hitY, count(s, 3), '#7FE9FF');
+      vfx.spray('chip', hitX, hitY, count(s, 4), {
+        angle: -Math.PI * 0.72, spread: Math.PI * 0.8, speed: [70, 180], g: 800, size: 4, life: 0.55,
+        color: shade(getTier(s.tier).shell, 0.2),
+      });
+      vfx.ring(hitX, hitY, r * 0.26, '#7FE9FF', 0.32, 0.45);
+      vfx.tag(`Chip bonus +${Math.round(e.bonus * 100)}%`, '#9DEEFF', Math.max(64, c.x), c.y - c.size * 1.35);
       break;
     }
     case 'milestone': {
@@ -604,7 +694,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
       s.shake(8);
       s.cheer();
       vfx.headline.show({
-        text: 'GOLD FEVER!', tone: 'fever', size: textSize(s, 42), sub: 'Triple coins', prio: P_EVENT, life: 1.2,
+        text: 'GOLD FEVER!', tone: 'fever', size: textSize(s, 42), sub: `${FEVER_PAYOUT}x coins`, prio: P_EVENT, life: 1.2,
       });
       break;
     }

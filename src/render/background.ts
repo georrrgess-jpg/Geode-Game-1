@@ -1,11 +1,12 @@
 /** The workshop behind the geode: six evolving eras, Gold Fever wash and hidden delights. */
 import type { BackgroundView, Layout, SecretId } from '../shared/types';
 import type { Stage } from '../shared/layout';
-import {
-  type Ctx, type Geo, circle, clamp, crystal, glow, makeCanvas, paint, poly, rng, shadow, sparkle,
-} from './bgPaint';
+import { type Ctx, type Geo, clamp, glow, makeCanvas, rng, shadow, sparkle } from './bgPaint';
+import { GLASS_ASPECT } from './bgArt';
 import { BUTTERFLY_TIME, CatVisits, drawButterfly, drawCat } from './bgCritters';
 import { Scene } from './bgScene';
+import { blit, shellName } from './geodeSprites';
+import { preloadSprites, sprite } from './sprites';
 
 export interface BackgroundArt {
   /** Paint the whole canvas (the full shell, behind the HUD), workshop era, props and fever wash. */
@@ -29,8 +30,8 @@ function stageGeo(stage: Stage, layout: Layout): Geo {
   const r = geode.r;
   const s = clamp(r / 97.5, 0.7, 1.45);
   const top = stage.y;
-  const winW = clamp(r * 1.22, 76, layout.width * 0.33);
-  const winH = clamp(winW * 1.28, 90, stage.h * 0.32);
+  const winH = clamp(clamp(r * 1.22, 76, layout.width * 0.33) * GLASS_ASPECT, 90, stage.h * 0.32);
+  const winW = winH / GLASS_ASPECT;
   const winY = Math.max(stage.window.y - winH / 2, top + 58 * s);
   const win = { x: stage.window.x - winW / 2, y: winY, w: winW, h: winH };
   const backY = benchY - r * 0.56;
@@ -193,6 +194,7 @@ export function createBackground(): BackgroundArt {
   let flights: Array<{ at: number; variant: number }> = [];
   let flightCount = 0;
   const cat = new CatVisits();
+  void preloadSprites('workshop/');
   const calm = reducedMotion();
 
   const catScale = (stage: Stage): number =>
@@ -269,7 +271,7 @@ export function createBackground(): BackgroundArt {
         // Sits a little proud of the dock so the basket shows, and stays clear of the screen edge.
         const k = catScale(stage);
         const x = Math.min(stage.cat.x, geo.W - 39 * k);
-        drawCat(ctx, x, geo.bottom - 15 * k, k, rise, time, cat.since(time), era, cat.age(time));
+        drawCat(ctx, x, stage.cat.y + 7 * k, k, rise, time, cat.since(time), era, cat.age(time));
       }
     },
 
@@ -302,7 +304,8 @@ function previewGeo(w: number, h: number): Geo {
   const s = clamp(Math.min(h / 300, w / 460), 0.2, 1.4);
   const r = h * 0.17;
   const benchY = h * 0.75;
-  const win = { x: w * 0.09, y: h * 0.16, w: w * 0.18, h: h * 0.37 };
+  const winH = h * 0.37;
+  const win = { x: w * 0.18 - winH / GLASS_ASPECT / 2, y: h * 0.17, w: winH / GLASS_ASPECT, h: winH };
   return {
     W: w,
     H: h,
@@ -325,29 +328,16 @@ function previewGeo(w: number, h: number): Geo {
   };
 }
 
-/** A little geode on the thumbnail bench. */
-function previewGeode(ctx: Ctx, g: Geo): void {
+/** A little geode on the thumbnail bench, finer stone for each workshop. */
+function previewGeode(ctx: Ctx, g: Geo, era: number): void {
   const { cx, gy, r } = g;
+  const img = sprite(shellName(era + 2, 'RARE', false));
+  if (!img) return;
   shadow(ctx, cx + r * 0.1, gy + r * 0.86, r * 1.05, r * 0.24, 0.45);
-  const pts: Array<[number, number]> = [
-    [-1, 0.25], [-0.82, -0.45], [-0.28, -0.86], [0.42, -0.8], [0.94, -0.28], [0.98, 0.42], [0.5, 0.86], [-0.52, 0.84],
-  ];
-  poly(ctx, pts.map(([x, y]) => [cx + x * r, gy + y * r] as const));
-  const grad = ctx.createLinearGradient(cx - r, gy - r, cx + r, gy + r);
-  grad.addColorStop(0, '#d6d3da');
-  grad.addColorStop(0.5, '#8f8a9c');
-  grad.addColorStop(1, '#4b4660');
-  paint(ctx, grad, 2.2);
-  poly(ctx, [[cx - r * 0.52, gy - r * 0.3], [cx + r * 0.08, gy - r * 0.56], [cx + r * 0.62, gy - r * 0.08],
-    [cx + r * 0.36, gy + r * 0.5], [cx - r * 0.34, gy + r * 0.46]]);
-  paint(ctx, '#3a1f5c', 1.8);
-  crystal(ctx, cx - r * 0.18, gy + r * 0.38, r * 0.25, r * 0.62, -0.3, '#b07bff');
-  crystal(ctx, cx + r * 0.24, gy + r * 0.36, r * 0.22, r * 0.54, 0.36, '#5fd8ff');
-  crystal(ctx, cx + r * 0.03, gy + r * 0.42, r * 0.28, r * 0.76, 0.03, '#ff8fd0');
-  sparkle(ctx, cx + r * 0.02, gy - r * 0.26, r * 0.2, '#ffffff');
-  circle(ctx, cx - r * 0.55, gy - r * 0.5, r * 0.07);
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.fill();
+  ctx.save();
+  ctx.translate(cx, gy);
+  blit(ctx, img, r * 1.08);
+  ctx.restore();
 }
 
 /** Small scene thumbnail of an era, for reveal cards and menus. */
@@ -375,6 +365,6 @@ export function drawEraPreview(
   ctx.translate(x, y);
   ctx.scale(w / cw, h / ch);
   scene.draw(ctx, time, { poked: null, calm: reducedMotion() });
-  previewGeode(ctx, scene.geo);
+  previewGeode(ctx, scene.geo, idx);
   ctx.restore();
 }

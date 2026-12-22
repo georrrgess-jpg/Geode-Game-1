@@ -7,10 +7,12 @@
  * listener may safely call back into the engine.
  */
 import { getCrystal, getHammer, getTier, MAX_TIER } from '../data/catalog';
-import { chestRewards, dailyRewards, goalFor, levelRewards } from '../data/rewards';
+import {
+  chestRewards, dailyRewards, goalFor, levelRewards, setWorthSource, type PinnedGoal,
+} from '../data/rewards';
 import { MAX_AMOUNT, MAX_BOOST, MAX_CHESTS, MAX_LEVEL } from '../save/storage';
 import type {
-  ActiveGeode, CrackResult, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase, GoalState,
+  ActiveGeode, CrackResult, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase,
   GoalType, HitGrade, PrestigeInfo, Rarity, RenderView, Reward, SaveState, UpgradeKind,
 } from '../shared/types';
 import * as B from './balance';
@@ -34,10 +36,10 @@ const CLOCK_SLACK_MS = 2 * 86_400_000;
 const LEVEL_KEY = { hammer: 'hammerLevel', luck: 'luckLevel', chisel: 'chiselLevel' } as const;
 const REWARD_UPGRADE = { power: 'hammer', fortune: 'luck', buddy: 'chisel' } as const;
 
-type Mode = 'ready' | 'swing' | 'split' | 'recut' | 'offline';
+type Mode = 'ready' | 'swing' | 'split' | 'recut';
 type PayoutSource = Extract<GameEvent, { type: 'payout' }>['source'];
 
-const levelCap = (kind: UpgradeKind): number => (kind === 'chisel' ? B.CHISEL_MAX : MAX_LEVEL);
+const levelCap = (kind: UpgradeKind): number => Math.min(MAX_LEVEL, B.upgradeCap(kind));
 
 export function createEngine(deps: EngineDeps): Engine {
   const rng = deps.rng ?? Math.random;
@@ -66,7 +68,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let needlePhase = 0.11;
   let locked: number | null = null;
   let recover = 0; // Mega-Geode pause between hits
-  const swing = { t: 0, grade: 'GOOD' as HitGrade, isAuto: false, fever: false };
+  const swing = { t: 0, grade: 'GOOD' as HitGrade, fever: false };
   let split: { t: number; result: CrackResult; duration: number } | null = null;
   let offer: { value: number; timeLeft: number; duration: number } | null = null;
   let dial: RecutDialState | null = null;
@@ -79,7 +81,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let hitGrades: HitGrade[] = [];
   let crackGems = 0; // every gem this geode awarded
   let unpaidGems = 0; // credited but not yet announced with a payout
-  let playerStruck = false;
+  let chips = 0; // buddy chips on the rock on the bench
 
   // ----- session state -----
   let feverActive = false;
@@ -88,9 +90,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let missStreak = 0;
   let guardReadyAt = 0;
   let chiselTimer = 0;
-  let lastTapAt = -Infinity; // play clock
   let catReadyAt = 0; // engine clock
-  let pendingOfflineCoins = 0;
   let dailyAnnounced = ''; // the day 'daily-ready' was last sent for
   let lessonRock = 0; // rocks on the bench since the tutorial began
   let lessonRareDone = false;
@@ -109,6 +109,14 @@ export function createEngine(deps: EngineDeps): Engine {
   const globalMult = (): number =>
     B.globalCoinMult({ shelfCount: state.shelfClaimed.length, totalShards: state.totalShards, hammer: state.equippedHammer });
 
+  /** What a crack pays right now at a place; coin rewards are priced by it. */
+  const worthAt = (tier: number = state.selectedTier): number =>
+    B.crackWorth({
+      tier, hammerLevel: state.hammerLevel, stars: B.masteryStars(state.tierCracks[tier - 1] ?? 0),
+      globalMult: globalMult(),
+    });
+  setWorthSource(worthAt);
+
   const feverNeed = (): number => (state.equippedHammer === 'fever' ? B.FEVER_EVERY_CRUSHER : B.FEVER_EVERY);
 
   const inTutorial = (): boolean => state.tutorial < B.TUTORIAL_DONE;
@@ -122,8 +130,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function sync(): void {
     const phase: GamePhase =
-      mode === 'offline' ? 'OFFLINE_CLAIM'
-        : mode === 'swing' ? 'SWINGING'
+      mode === 'swing' ? 'SWINGING'
           : mode === 'split' ? 'SPLITTING'
             : mode === 'recut' ? 'RECUT'
               : feverActive ? 'FEVER' : 'IDLE';
@@ -145,7 +152,7 @@ export function createEngine(deps: EngineDeps): Engine {
     if (mode === 'swing') {
       viewSwing.t = Math.min(1, swing.t);
       viewSwing.grade = swing.grade;
-      viewSwing.isAuto = swing.isAuto;
+      viewSwing.isAuto = false; // only the player swings
       view.swing = viewSwing;
     } else view.swing = null;
     if (split) {
@@ -159,7 +166,12 @@ export function createEngine(deps: EngineDeps): Engine {
     view.luckLevel = state.luckLevel;
     view.chiselLevel = state.chiselLevel;
     view.chiselInterval = B.chiselInterval(state.chiselLevel);
-    view.chiselProgress = state.chiselLevel > 0 ? Math.min(1, chiselTimer / view.chiselInterval) : 0;
+    view.buddyChips = chips;
+    view.buddyChipMax = B.buddyChipMax(state.chiselLevel);
+    view.buddyBonus = B.buddyBonus(state.chiselLevel, chips);
+    // Progress toward the next chip; a fully chipped rock leaves the buddies resting.
+    view.chiselProgress =
+      state.chiselLevel > 0 && chips < view.buddyChipMax ? Math.min(1, chiselTimer / view.chiselInterval) : 0;
     view.equippedHammer = state.equippedHammer;
     view.artisanLevel = state.artisanLevel;
     view.era = B.eraForLevel(state.artisanLevel);
@@ -201,10 +213,8 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function save(): void {
     saveTimer = 0;
-    // While an offline chest is unopened the old timestamp must survive a reload.
-    // A hidden page was already stamped when it left the screen; stamping again
-    // (say, on closing a background tab) would wipe the time spent away.
-    if (pendingOfflineCoins <= 0 && !hidden) state.lastSeen = now();
+    // A hidden page was already stamped when it left the screen.
+    if (!hidden) state.lastSeen = now();
     // Held coins are written as if sold, so a killed tab cannot lose them.
     const snapshot = held > 0
       ? { ...state, coins: state.coins + held, lifetimeCoins: state.lifetimeCoins + held }
@@ -223,16 +233,25 @@ export function createEngine(deps: EngineDeps): Engine {
     state.lifetimeCoins = Math.min(MAX_AMOUNT, state.lifetimeCoins + amount);
     if (amount > 0 || gems > 0) emit({ type: 'payout', coins: amount, gems, source });
     // Only coins earned by cracking count toward a coin goal, not ones handed out as rewards.
-    if (source === 'crack' || source === 'sell' || source === 'recut' || source === 'offline') {
+    if (source === 'crack' || source === 'sell' || source === 'recut') {
       bumpGoals('coins', amount);
     }
   }
 
   // ---------------------------------------------------------------- goals
 
-  const newGoal = (): GoalState => ({ index: state.nextGoalIndex++, tier: state.selectedTier, progress: 0 });
+  const goalDef = (goal: PinnedGoal) => goalFor(goal.index, goal.tier, goal.worth, worthAt());
+
+  /** Fix a coin goal's target at today's crack worth. */
+  const pinned = (goal: PinnedGoal): PinnedGoal => {
+    if (goal.worth === undefined && goalDef(goal).type === 'coins') goal.worth = worthAt(goal.tier);
+    return goal;
+  };
+
+  const newGoal = (): PinnedGoal => pinned({ index: state.nextGoalIndex++, tier: state.selectedTier, progress: 0 });
 
   function fillGoals(): void {
+    state.goals.forEach(pinned);
     while (state.goals.length < B.GOAL_SLOTS) state.goals.push(newGoal());
   }
 
@@ -240,7 +259,7 @@ export function createEngine(deps: EngineDeps): Engine {
   function bumpGoals(type: GoalType, n: number, best = false): void {
     if (!(n > 0)) return;
     state.goals.forEach((goal, slot) => {
-      const def = goalFor(goal.index, goal.tier);
+      const def = goalDef(goal);
       if (def.type !== type || goal.progress >= def.target) return;
       const next = Math.min(def.target, best ? Math.max(goal.progress, n) : goal.progress + n);
       if (next === goal.progress) return;
@@ -285,13 +304,6 @@ export function createEngine(deps: EngineDeps): Engine {
     }
     state.artisanXp = Math.min(state.artisanXp, B.xpForLevel(state.artisanLevel) - 1);
   }
-
-  /**
-   * Coin rewards are never tiny: at least 50 cracks' worth of the place the player is at. Applied to
-   * what is shown (goals) and what is paid, so the two always agree with the UI's reward tiles.
-   */
-  const priced = (rewards: Reward[]): Reward[] =>
-    rewards.map((r) => (r.kind === 'coins' ? { ...r, amount: B.rewardCoins(r.amount, state.selectedTier) } : r));
 
   /**
    * Hand out a reward list. Anything that cannot be given turns into gems, so the returned list is
@@ -466,7 +478,7 @@ export function createEngine(deps: EngineDeps): Engine {
     hitGrades = [];
     crackGems = 0;
     unpaidGems = 0;
-    playerStruck = false;
+    chips = 0;
   }
 
   /** Put a brand new rock on the bench. */
@@ -482,7 +494,7 @@ export function createEngine(deps: EngineDeps): Engine {
     emit({ type: 'spawn', geode });
   }
 
-  const untouched = (): boolean => (mode === 'ready' || mode === 'offline') && geode.hitsDone === 0;
+  const untouched = (): boolean => mode === 'ready' && geode.hitsDone === 0;
 
   /**
    * Swap the untouched rock for one of the current tier. What shows on the shell (rarity, gold,
@@ -521,17 +533,25 @@ export function createEngine(deps: EngineDeps): Engine {
 
   // ---------------------------------------------------------------- strikes
 
-  function startSwing(isAuto: boolean): void {
+  function startSwing(): void {
     refreshZones();
     const needle = B.needleAt(needlePhase);
     swing.t = 0;
-    swing.isAuto = isAuto;
     swing.fever = feverActive;
-    swing.grade = isAuto ? 'GOOD' : B.gradeForNeedle(needle, zones);
-    locked = isAuto ? null : needle;
+    swing.grade = B.gradeForNeedle(needle, zones);
+    locked = needle;
     recover = 0;
     mode = 'swing';
-    emit({ type: 'swing', grade: swing.grade, duration: B.SWING_TIME, isAuto, needle });
+    emit({ type: 'swing', grade: swing.grade, duration: B.SWING_TIME, isAuto: false, needle });
+  }
+
+  /** A buddy strike: one more chip and a bigger payout, never a hit that opens the rock. */
+  function chip(): void {
+    chips++;
+    chiselTimer = 0;
+    emit({
+      type: 'buddy-chip', chips, max: B.buddyChipMax(state.chiselLevel), bonus: B.buddyBonus(state.chiselLevel, chips),
+    });
   }
 
   function scoreStreak(grade: HitGrade): void {
@@ -552,29 +572,26 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   function impact(): void {
-    const { grade, isAuto, fever } = swing;
+    const { grade, fever } = swing;
     geode.hitsDone++;
     hitAge = 0;
     lastGrade = grade;
     hitGrades.push(grade);
-    if (!isAuto) {
-      playerStruck = true;
-      scoreStreak(grade);
-      if (grade === 'PERFECT' || grade === 'JACKPOT') bumpGoals('perfect', 1);
-      bumpGoals('streak', streak, true);
-      if (grade === 'JACKPOT') {
-        bumpGoals('jackpot', 1);
-        const gems = B.JACKPOT_GEMS + (state.equippedHammer === 'prism' ? B.PRISM_BONUS_GEMS : 0);
-        state.gems += gems;
-        crackGems += gems;
-        unpaidGems += gems;
-      }
+    scoreStreak(grade);
+    if (grade === 'PERFECT' || grade === 'JACKPOT') bumpGoals('perfect', 1);
+    bumpGoals('streak', streak, true);
+    if (grade === 'JACKPOT') {
+      bumpGoals('jackpot', 1);
+      const gems = B.JACKPOT_GEMS + (state.equippedHammer === 'prism' ? B.PRISM_BONUS_GEMS : 0);
+      state.gems += gems;
+      crackGems += gems;
+      unpaidGems += gems;
     }
     emit({
       type: 'impact', grade, hit: geode.hitsDone, hitsNeeded: geode.hitsNeeded,
-      streak, isAuto, isMega: geode.isMega,
+      streak, isAuto: false, isMega: geode.isMega,
     });
-    if (geode.hitsDone >= geode.hitsNeeded) finalImpact(grade, isAuto, fever);
+    if (geode.hitsDone >= geode.hitsNeeded) finalImpact(grade, fever);
     else {
       mode = 'ready';
       recover = B.HIT_RECOVER_TIME;
@@ -583,7 +600,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }
   }
 
-  function finalImpact(grade: HitGrade, isAuto: boolean, fever: boolean): void {
+  function finalImpact(grade: HitGrade, fever: boolean): void {
     const tier = geode.tier;
     const crystal = getCrystal(geode.crystalId);
     // Averaging the per-hit values is the same as averaging their grade multipliers.
@@ -592,11 +609,12 @@ export function createEngine(deps: EngineDeps): Engine {
     for (const g of hitGrades) {
       sum += B.crackValue({
         tier, hammerLevel: state.hammerLevel, grade: g, rarity: geode.rarity, stars: geode.stars,
-        streak: playerStruck ? streak : 0, globalMult: globalMult(), fever, mega: geode.isMega,
+        streak, globalMult: globalMult(), fever, mega: geode.isMega,
         golden: geode.isGolden, boost,
       });
     }
-    const value = Math.max(1, B.niceCoins(sum / Math.max(1, hitGrades.length)));
+    const chipped = 1 + B.buddyBonus(state.chiselLevel, chips);
+    const value = Math.max(1, B.niceCoins((sum / Math.max(1, hitGrades.length)) * chipped));
     const gain = (gems: number): void => {
       state.gems += gems;
       crackGems += gems;
@@ -642,14 +660,14 @@ export function createEngine(deps: EngineDeps): Engine {
     // 5. split
     const result: CrackResult = {
       grade, tier, crystalId: crystal.id, rarity: geode.rarity, coins: value, gems: crackGems,
-      isMega: geode.isMega, isAuto, isNewCrystal: isNew, streak, fever,
+      isMega: geode.isMega, isAuto: false, isNewCrystal: isNew, streak, fever,
     };
     split = { t: 0, result, duration: fever || feverActive ? B.FEVER_SPLIT_TIME : B.SPLIT_TIME };
     mode = 'split';
     emit({ type: 'split', result });
 
     // 6. offer or pay
-    if (!isAuto && geode.rarity !== 'COMMON' && !fever && !feverActive && !inTutorial()) {
+    if (B.offersRecut(geode.rarity) && !fever && !feverActive && !inTutorial()) {
       held = value;
       offer = { value, timeLeft: B.RECUT_OFFER_SECONDS, duration: B.RECUT_OFFER_SECONDS };
       payout(0, unpaidGems, 'crack');
@@ -690,7 +708,6 @@ export function createEngine(deps: EngineDeps): Engine {
       save();
       announceDaily(); // the date may have rolled over while playing
     }
-    if (mode === 'offline') return;
     // A fever charge handed out as a reward starts on the rock already waiting.
     if (
       mode === 'ready' && recover <= 0 && !feverActive && state.feverCharge >= feverNeed() &&
@@ -722,15 +739,13 @@ export function createEngine(deps: EngineDeps): Engine {
             recover = 0;
             locked = null;
           }
-        } else if (
+        }
+        if (
           interval > 0 &&
           chiselTimer >= interval - EPSILON &&
-          play - lastTapAt >= B.CHISEL_PLAYER_GRACE &&
+          chips < B.buddyChipMax(state.chiselLevel) &&
           time - geode.spawnedAt >= B.SPAWN_TIME
-        ) {
-          chiselTimer = 0;
-          startSwing(true);
-        }
+        ) chip();
         break;
       case 'swing':
         swing.t += dt / B.SWING_TIME;
@@ -772,21 +787,16 @@ export function createEngine(deps: EngineDeps): Engine {
   // ---------------------------------------------------------------- actions
 
   function tap(): void {
-    if (pauses.size > 0 || mode === 'offline') return;
-    lastTapAt = play;
+    if (pauses.size > 0) return;
     switch (mode) {
       case 'ready':
         if (recover > 0 || time - geode.spawnedAt < B.SPAWN_TIME / 2) return;
-        startSwing(false);
+        startSwing();
         return;
       case 'split':
-        if (!split) return;
-        if (offer) {
-          // The tail of a fast double tap must not sell an offer nobody has read yet.
-          if (split.t < B.RECUT_OFFER_ARM) return;
-          sellHeldCoins();
-          save();
-        }
+        // An open offer is decided by its own Sell and Re-cut buttons only (or its timer), so
+        // tapping in rhythm can never sell by accident.
+        if (!split || offer) return;
         if (split.t >= SKIP_AFTER) spawnNext();
         return;
       case 'recut':
@@ -816,31 +826,6 @@ export function createEngine(deps: EngineDeps): Engine {
     return true;
   }
 
-  function claimOffline(): number {
-    const coins = pendingOfflineCoins;
-    if (coins <= 0) return 0;
-    pendingOfflineCoins = 0;
-    if (mode === 'offline') {
-      mode = 'ready';
-      lastTapAt = play;
-    }
-    payout(coins, 0, 'offline');
-    save();
-    return coins;
-  }
-
-  function computeOffline(): number {
-    const coins = B.offlineEarnings({
-      chiselLevel: state.chiselLevel,
-      elapsedMs: now() - state.lastSeen,
-      tier: state.selectedTier,
-      hammerLevel: state.hammerLevel,
-      stars: B.masteryStars(state.tierCracks[state.selectedTier - 1] ?? 0),
-      globalMult: globalMult(),
-    });
-    return Number.isFinite(coins) && coins >= B.OFFLINE_MIN_CLAIM ? coins : 0;
-  }
-
   function prestigeInfo(): PrestigeInfo {
     const unlocked = state.unlockedTier >= B.PRESTIGE_TIER;
     const shards = B.prestigeShards(state.lifetimeCoins, state.totalShards);
@@ -867,10 +852,11 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** Coin goals handed out at a later place would be out of reach after starting over. */
   function rescaleGoals(): void {
-    for (const goal of state.goals) {
-      if (goal.progress >= goalFor(goal.index, goal.tier).target) continue;
+    for (const goal of state.goals as PinnedGoal[]) {
+      if (goal.progress >= goalDef(goal).target) continue;
       goal.tier = 1;
-      goal.progress = Math.min(goal.progress, goalFor(goal.index, 1).target - 1);
+      if (goal.worth !== undefined) goal.worth = worthAt(1);
+      goal.progress = Math.min(goal.progress, goalDef(goal).target - 1);
     }
   }
 
@@ -892,18 +878,16 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** Get back to an untouched, ready rock. */
   function readyUp(): void {
-    claimOffline();
     if (mode === 'swing') impact();
     releaseHeld();
     if (mode !== 'ready') spawnNext();
-    lastTapAt = play;
     recover = 0;
     locked = null;
     hitGrades = [];
-    playerStruck = false;
   }
 
   function rigGeode(patch: Partial<ActiveGeode>): void {
+    chips = 0;
     geode = { ...geode, id: nextGeodeId++, hitsDone: 0, spawnedAt: time - B.SPAWN_TIME, ...patch };
     hitAge = null;
     emit({ type: 'spawn', geode });
@@ -930,7 +914,6 @@ export function createEngine(deps: EngineDeps): Engine {
     needle: () => view.needle,
     audioState: () => 'none',
     forceFever: () => op(() => {
-      claimOffline();
       releaseHeld();
       startFever();
       if (mode === 'ready' && geode.isMega && geode.hitsDone === 0) rigGeode({ isMega: false, hitsNeeded: 1 });
@@ -982,8 +965,6 @@ export function createEngine(deps: EngineDeps): Engine {
   if (inTutorial()) lessonRock = state.rockCount;
   fillGoals();
   spawnNext();
-  pendingOfflineCoins = computeOffline();
-  if (pendingOfflineCoins > 0) mode = 'offline';
   queue.length = 0; // nobody is listening yet: the opening events go out with the first unpaused update
   sync();
 
@@ -994,7 +975,6 @@ export function createEngine(deps: EngineDeps): Engine {
         booted = true;
         geode.spawnedAt = time; // drop in now, not behind the title screen
         emit({ type: 'spawn', geode });
-        if (pendingOfflineCoins > 0) emit({ type: 'offline-ready', coins: pendingOfflineCoins });
         announceDaily();
         commit();
       }
@@ -1069,14 +1049,12 @@ export function createEngine(deps: EngineDeps): Engine {
 
     sellOffer: () => op(() => {
       if (mode !== 'split' || !offer || !split) return;
-      lastTapAt = play;
       sellHeldCoins();
       save();
       if (split.t >= SKIP_AFTER) spawnNext();
     }),
     startRecut: () => op(() => {
       if (mode !== 'split' || !offer) return;
-      lastTapAt = play;
       offer = null;
       mode = 'recut';
       dialStart = rng() * TAU;
@@ -1102,13 +1080,13 @@ export function createEngine(deps: EngineDeps): Engine {
       return true;
     }),
 
-    pendingOffline: () => pendingOfflineCoins,
-    claimOffline: () => op(claimOffline),
+    // Nothing is earned while away (v3). Kept because the shared Engine contract still names them.
+    pendingOffline: () => 0,
+    claimOffline: () => 0,
 
     prestigeInfo,
     prestige: () => op(() => {
       if (!prestigeInfo().eligible) return deny();
-      claimOffline();
       if (held > 0) sellHeldCoins();
       const shards = prestigeInfo().shards; // after the sale, which can only add
       resetSession();
@@ -1177,22 +1155,22 @@ export function createEngine(deps: EngineDeps): Engine {
         !Number.isInteger(level) || level < 2 || level > state.artisanLevel || state.claimedLevels.includes(level)
       ) return refuse();
       state.claimedLevels = [...state.claimedLevels, level].sort((a, b) => a - b);
-      const paid = grant(priced(levelRewards(level)), 'level', (list) => ({ type: 'level-reward', level, rewards: list }));
+      const paid = grant(levelRewards(level, worthAt()), 'level', (list) => ({ type: 'level-reward', level, rewards: list }));
       save();
       return paid;
     }),
 
     goals: () => state.goals.map((goal, slot) => {
-      const def = goalFor(goal.index, goal.tier);
-      return { slot, def: { ...def, rewards: priced(def.rewards) }, progress: goal.progress, done: goal.progress >= def.target };
+      const def = goalDef(goal);
+      return { slot, def, progress: goal.progress, done: goal.progress >= def.target };
     }),
     claimGoal: (slot: number) => op(() => {
       const goal = state.goals[slot];
       if (!goal) return refuse();
-      const def = goalFor(goal.index, goal.tier);
+      const def = goalDef(goal);
       if (goal.progress < def.target) return refuse();
       state.goals[slot] = newGoal();
-      const paid = grant(priced(def.rewards), 'goal', (list) => ({ type: 'goal-claimed', slot, rewards: list }));
+      const paid = grant(def.rewards, 'goal', (list) => ({ type: 'goal-claimed', slot, rewards: list }));
       save();
       return paid;
     }),
@@ -1201,7 +1179,7 @@ export function createEngine(deps: EngineDeps): Engine {
     openChest: () => op(() => {
       if (state.chestsReady <= 0) return refuse();
       state.chestsReady--;
-      const rewards = priced(chestRewards(state.selectedTier, [rng(), rng(), rng()]));
+      const rewards = chestRewards(state.selectedTier, [rng(), rng(), rng()], worthAt());
       const paid = grant(rewards, 'chest', (list) => ({ type: 'chest-opened', rewards: list }));
       save();
       return paid;
@@ -1213,7 +1191,7 @@ export function createEngine(deps: EngineDeps): Engine {
       if (!info.claimable) return refuse();
       state.dailyLast = today();
       state.dailyCount++;
-      const rewards = priced(dailyRewards(info.day, state.selectedTier));
+      const rewards = dailyRewards(info.day, state.selectedTier, worthAt());
       const paid = grant(rewards, 'daily', (list) => ({ type: 'daily-claimed', day: info.day, rewards: list }));
       save();
       return paid;
@@ -1235,23 +1213,13 @@ export function createEngine(deps: EngineDeps): Engine {
     onVisible: () => op(() => {
       hidden = false;
       announceDaily();
-      if (mode === 'offline') return;
-      const coins = computeOffline();
-      if (coins > 0) {
-        if (mode === 'swing') impact();
-        releaseHeld();
-        if (mode === 'split') spawnNext();
-        pendingOfflineCoins = coins;
-        mode = 'offline';
-        if (booted) emit({ type: 'offline-ready', coins }); // else the first update announces it
-      } else save();
+      save();
     }),
 
     resetSave: () => op(() => {
       if (held > 0) sellHeldCoins();
       const { muted, music, musicVol, sfxVol, haptics } = state;
       resetSession();
-      pendingOfflineCoins = 0;
       catReadyAt = 0;
       try {
         storage.clear();

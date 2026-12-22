@@ -4,6 +4,9 @@
  *   music notes -> instrument strips (+ hall) -> tone -> music volume -> duck --\
  *                                                                               > limiter -> mute -> out
  *   effects     -> perc/chime/ui buses (+ room) -> sfx volume -> compressor ---/
+ *
+ * Long sessions come first: frequent sounds are quiet, varied and rationed; rare moments are
+ * loud, full and push the music and the small sounds out of the way.
  */
 import { getCrystal } from '../data/catalog';
 import { RECUT_TIMEOUT } from '../game/balance';
@@ -17,7 +20,7 @@ export const MAX_VOICES = 16;
 export const MAX_MUSIC_VOICES = 44;
 const PICKUP_VOICES = 4;
 const MASTER_GAIN = 0.92;
-const MUSIC_GAIN = 1.1;
+const MUSIC_GAIN = 0.9;
 const SFX_GAIN = 0.8;
 const TICK_MS = 80;
 const LOOKAHEAD = 0.45;
@@ -30,6 +33,11 @@ const UI_CUE: Record<UiSound, CueName> = {
   press: 'uiPress', chestShake: 'chestShake', chestOpen: 'chestOpen', reward: 'reward',
   step: 'step', introRise: 'introRise', introImpact: 'introImpact', logo: 'logo',
 };
+/** A coin or gem fountain sounds at most this many notes, however many icons fly. */
+const PICKUP_NOTES = { coin: 4, gem: 3 } as const;
+const PICKUP_GAP = { coin: 0.11, gem: 0.13 } as const;
+/** Level of the small sounds while a rare moment is playing. */
+const UNDER_FANFARE = 0.45;
 const UI_BUZZ: Partial<Record<UiSound, number | number[]>> = {
   press: 9, buy: 14, claim: 12, reward: 14, denied: [12, 50, 12],
   chestShake: [14, 45, 14, 45, 20], chestOpen: [20, 30, 25, 30, 55], introImpact: [45, 35, 70],
@@ -48,8 +56,8 @@ const LADDER: CueName[] = ['ladder0', 'ladder1', 'ladder2', 'ladder3', 'ladder4'
 const REWARD_STEPS = [0, 2, 4, 7, 9, 12];
 /** Minimum gap between two starts of the same cue (seconds). */
 const COOLDOWN: Partial<Record<CueName, number>> = {
-  denied: 0.2, uiTap: 0.04, uiPress: 0.05, uiTick: 0.05, thud: 0.08, chiselTick: 0.12, claim: 0.15,
-  buy: 0.1, celebrate: 0.4, chestOpen: 1.2, chestShake: 0.2, goalTick: 1.5, dailyReady: 2,
+  denied: 0.45, uiTap: 0.06, uiPress: 0.07, uiTick: 0.07, thud: 0.1, buddyChip: 0.3, claim: 0.15,
+  buy: 0.1, celebrate: 0.4, chestOpen: 1.2, chestShake: 0.2, goalTick: 4, dailyReady: 2,
   chestReady: 1, introRise: 2, introImpact: 0.6, logo: 0.8,
 };
 /** Plain button rewards that step aside when the matching game fanfare is playing. */
@@ -57,11 +65,13 @@ const GENERIC: ReadonlySet<CueName> = new Set<CueName>(['buy', 'claim', 'celebra
 const SPECIFIC: ReadonlySet<CueName> = new Set<CueName>([
   'upHammer', 'upLuck', 'upChisel', 'milestone', 'hammerEvolve', 'unlockTier', 'buyHammer',
   'levelReward', 'goalClaim', 'dailyClaim', 'chestOpen', 'shelfClaim', 'prestige',
+  'levelUp', 'eraUp', 'shelfComplete', 'crystalEpic', 'crystalMythic',
 ]);
 const OWN_FANFARE: CueName[] = ['dailyClaim', 'levelReward', 'goalClaim'];
 /** Cues needed in the first seconds are rendered before the band. */
 const FIRST_CUES: CueName[] = [
   'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'good', 'perfect', 'miss', 'splitStone', 'coin',
+  'buddyChip',
   'introRise', 'introImpact', 'logo',
 ];
 
@@ -133,15 +143,18 @@ export function createSound(): SoundSystem {
   let recutGap = 0.42;
   let nextJingle = 0;
   let duckUntil = 0;
+  let duckLevel = 1;
   let musicHold = 0;
   let bandReady = false;
   let lastPickup = -1;
   const lastKind = { coin: -1, gem: -1 };
-  let coinRun = 0;
+  const pickupRun = { coin: 0, gem: 0 };
+  /** Context time until which a rare moment owns the mix. */
+  let fanfareUntil = 0;
+  let deniedAt = -10;
   let rewardRun = 0;
   let rewardAt = -10;
   let specificAt = -10;
-  let autoStrike = false;
   let goldenOnBench = false;
   const voices: Voice[] = [];
   let band: MusicVoice[] = [];
@@ -197,9 +210,10 @@ export function createSound(): SoundSystem {
     }
 
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -15;
-    comp.knee.value = 10;
-    comp.ratio.value = 3.5;
+    // Gentle: the loudness ladder between small and rare sounds has to survive it.
+    comp.threshold.value = -10;
+    comp.knee.value = 8;
+    comp.ratio.value = 2.5;
     comp.attack.value = 0.003;
     comp.release.value = 0.2;
     comp.connect(sum);
@@ -214,7 +228,7 @@ export function createSound(): SoundSystem {
     // Rounds off the top end so hours of listening stay comfortable.
     const soft = ctx.createBiquadFilter();
     soft.type = 'lowpass';
-    soft.frequency.value = 10500;
+    soft.frequency.value = 8000;
     soft.Q.value = 0.5;
     soft.connect(musicVol);
 
@@ -423,6 +437,8 @@ export function createSound(): SoundSystem {
     const last = lastStart.get(cue);
     if (last !== undefined && Math.abs(at - last) < (COOLDOWN[cue] ?? 0.025)) return;
     if (GENERIC.has(cue) && now - specificAt < (cue === 'celebrate' ? 1.5 : 0.15)) return;
+    // A reveal screen's generic cheer never piles on top of the moment's own fanfare.
+    if (cue === 'celebrate' && now < fanfareUntil) return;
     if (!claimSlot(cue, def.prio)) return;
     if (SPECIFIC.has(cue)) {
       specificAt = now;
@@ -434,10 +450,15 @@ export function createSound(): SoundSystem {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     let rate = opts.rate ?? 1;
-    if (variants > 1) rate *= 0.975 + Math.random() * 0.05;
+    let vol = opts.vol ?? 1;
+    // Repeating sounds never come out twice at quite the same pitch or weight.
+    if (variants > 1) {
+      rate *= 0.965 + Math.random() * 0.07;
+      vol *= 0.86 + Math.random() * 0.14;
+    }
     src.playbackRate.value = rate;
     const gain = ctx.createGain();
-    gain.gain.value = opts.vol ?? 1;
+    gain.gain.value = vol;
     src.connect(gain);
     gain.connect(buses[def.bus]);
     const voice: Voice = { cue, src, gain, prio: def.prio, startAt: at, endAt: at + buf.duration / rate };
@@ -445,7 +466,8 @@ export function createSound(): SoundSystem {
     src.onended = () => release(voice);
     src.start(at);
     src.stop(voice.endAt + 0.02);
-    if (def.duck) duck(def.duck, 0.42, at - now);
+    if (def.duck) duck(def.duck, def.duckTo ?? 0.42, at - now);
+    if (def.prio >= 5 && def.duck) fanfareUntil = Math.max(fanfareUntil, at + Math.min(1.6, def.dur));
   }
 
   /** Celebrations that arrive together are played one after another. */
@@ -463,9 +485,16 @@ export function createSound(): SoundSystem {
   function duck(seconds: number, level: number, delay = 0): void {
     if (!graph) return;
     const now = graph.ctx.currentTime;
-    const until = now + delay + seconds;
-    if (until < duckUntil) return;
+    let until = now + delay + seconds;
+    // A shorter duck only matters when it digs deeper; a deeper one in progress is kept.
+    const active = now < duckUntil;
+    if (active && until < duckUntil && level >= duckLevel) return;
+    if (active) {
+      until = Math.max(until, duckUntil);
+      level = Math.min(level, duckLevel);
+    }
     duckUntil = until;
+    duckLevel = level;
     const g = graph.duck.gain;
     g.cancelScheduledValues(now);
     g.setTargetAtTime(level, now + delay, 0.07);
@@ -622,12 +651,21 @@ export function createSound(): SoundSystem {
 
   // ---------- Events ----------
 
+  /** Tapping something unaffordable again and again gets quieter, not louder. */
+  function denied(): void {
+    const now = graph?.ctx.currentTime ?? 0;
+    const again = now - deniedAt < 2.5;
+    deniedAt = now;
+    play('denied', { vol: again ? 0.55 : 1 });
+    if (!again) buzz([12, 50, 12]);
+  }
+
   function route(e: GameEvent): void {
     switch (e.type) {
       case 'spawn': {
         const g = e.geode;
         goldenOnBench = g.isGolden;
-        const soft = autoStrike ? 0.45 : fever ? 0.6 : 1;
+        const soft = fever ? 0.6 : 1;
         if (g.isMega) play('megaThud', { delay: 0.13 });
         else play('thud', { delay: 0.12, vol: soft });
         if (g.isGolden) {
@@ -640,14 +678,16 @@ export function createSound(): SoundSystem {
         break;
       }
       case 'swing':
-        autoStrike = e.isAuto;
         if (!e.isAuto) play('whoosh');
         break;
-      case 'impact': {
-        if (e.isAuto) {
-          play('chiselTick');
-          break;
+      case 'buddy-chip':
+        // Climbs a little as the chips add up; silent under a rare moment.
+        if (graph && graph.ctx.currentTime >= fanfareUntil) {
+          play('buddyChip', { rate: 1 + 0.22 * Math.min(1, e.chips / Math.max(1, e.max)) });
         }
+        break;
+      case 'impact': {
+        if (e.isAuto) break; // buddies only chip, and that has its own event
         const final = e.hit >= e.hitsNeeded;
         if (e.grade === 'MISS') {
           play('miss');
@@ -664,17 +704,14 @@ export function createSound(): SoundSystem {
         }
         if (!final) play('megaHit', { rate: 1 + 0.13 * (e.hit - 1) });
         if ((e.grade === 'PERFECT' || e.grade === 'JACKPOT') && e.streak > 0) {
-          play(LADDER[Math.min(LADDER.length, e.streak) - 1]!, { delay: 0.07 });
+          // Past the top of the ladder the note stays, but steps back.
+          play(LADDER[Math.min(LADDER.length, e.streak) - 1]!, { delay: 0.07, vol: e.streak > LADDER.length ? 0.6 : 1 });
         }
         break;
       }
       case 'split': {
         const r = e.result;
-        if (r.isAuto) {
-          play('splitStone', { delay: 0.02, vol: 0.22 });
-          if (goldenOnBench) play('splitGold', { delay: 0.05, vol: 0.5 });
-          break;
-        }
+        if (r.isAuto) break;
         play(r.isMega ? 'splitBig' : 'splitStone', { delay: 0.03 });
         const cue = goldenOnBench ? 'splitGold' : SPLIT_CUE[r.rarity];
         if (cue) play(cue, { delay: 0.16, vol: fever ? 0.75 : 1 });
@@ -685,7 +722,6 @@ export function createSound(): SoundSystem {
         // A dial that timed out sells without a result event: end the ticking.
         if (recutUntil > 0 && (e.source === 'sell' || e.source === 'recut')) stopRecut();
         if (e.source === 'sell') play('sell');
-        else if (e.source === 'offline') play('offline');
         else if (e.source === 'secret' && e.gems > 0) play('gemSpark', { delay: 0.45 });
         break;
       case 'recut-offer':
@@ -775,7 +811,7 @@ export function createSound(): SoundSystem {
         play('shelfClaim');
         break;
       case 'goal-progress':
-        if (!autoStrike) play('goalTick', { delay: 0.45 });
+        play('goalTick', { delay: 0.45 });
         break;
       case 'goal-done':
         jingle('goalDone', 0.6);
@@ -814,12 +850,12 @@ export function createSound(): SoundSystem {
         play(e.id === 'cat' ? 'catPurr' : e.id === 'lamp' ? 'lampClink' : e.id === 'window' ? 'butterfly' : 'gearSpin');
         break;
       case 'denied':
-        play('denied');
-        buzz([12, 50, 12]);
+        denied();
         break;
       case 'reset':
         setFever(false);
         nextJingle = 0;
+        fanfareUntil = 0;
         specificAt = -10;
         goldenOnBench = false;
         stopRecut();
@@ -827,7 +863,7 @@ export function createSound(): SoundSystem {
         play('reset');
         break;
       default:
-        break; // offline-ready waits for the claim; options arrive through setOptions.
+        break; // options arrive through setOptions.
     }
   }
 
@@ -955,6 +991,10 @@ export function createSound(): SoundSystem {
           const now = graph.ctx.currentTime;
           if (OWN_FANFARE.some((c) => now - (lastStart.get(c) ?? -10) < 0.4)) return;
         }
+        if (kind === 'denied') {
+          denied();
+          return;
+        }
         let rate = 1;
         if (kind === 'reward') {
           const now = graph.ctx.currentTime;
@@ -973,14 +1013,22 @@ export function createSound(): SoundSystem {
         if (!live()) return;
         const now = graph!.ctx.currentTime;
         const gap = now - lastPickup;
-        if (gap < 0.036 || now - lastKind[kind] < (kind === 'coin' ? 0.048 : 0.085)) return;
-        // A fountain of coins climbs the scale, then starts over.
-        coinRun = gap > 0.35 ? 0 : coinRun + 1;
+        // A fountain is a short rising flourish, not one tick for every icon that lands.
+        if (gap > 0.35) pickupRun.coin = pickupRun.gem = 0;
+        const run = pickupRun[kind];
+        if (run >= PICKUP_NOTES[kind] || gap < 0.05) {
+          if (gap <= 0.35) lastPickup = now;
+          return;
+        }
+        if (now - lastKind[kind] < PICKUP_GAP[kind]) return;
+        pickupRun[kind] = run + 1;
         lastPickup = now;
         lastKind[kind] = now;
-        const steps = [0, 2, 4, 7, 9, 12];
-        const semi = steps[kind === 'coin' ? coinRun % steps.length : coinRun % 3]!;
-        play(kind, { rate: Math.pow(2, (kind === 'coin' ? semi - 5 : semi) / 12), vol: 0.85 + Math.random() * 0.15 });
+        const semi = [0, 2, 4, 7][run % 4]!;
+        play(kind, {
+          rate: Math.pow(2, (kind === 'coin' ? semi - 5 : semi) / 12),
+          vol: now < fanfareUntil ? UNDER_FANFARE : 1,
+        });
       } catch {
         // Ignore.
       }

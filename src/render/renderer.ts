@@ -1,6 +1,7 @@
 /**
- * CanvasRenderer facade. Layers: background, geode back, crystal core, geode front/split,
- * buddies, hammer, right-hand buddy, sweep meter or re-cut dial, particles, coins, then the one headline.
+ * CanvasRenderer facade. Layers: background, geode back, crystal core, geode front/split, chip marks,
+ * buddies, hammer, right-hand buddy, bonus tag, sweep meter or re-cut dial, particles, coins, then
+ * the one headline.
  */
 import { getCrystal } from '../data/catalog';
 import { hammerVisual } from '../game/balance';
@@ -11,6 +12,7 @@ import type {
   Renderer, RenderView, SecretId,
 } from '../shared/types';
 import { createBackground } from './background';
+import { BuddyChips, APPROACH } from './bgChips';
 import { drawBuddy } from './buddyArt';
 import {
   celebrate, flourish, headlineSpot, onImpact, onPayout, onSplit, pokeFx, type Scene,
@@ -35,8 +37,6 @@ const DEFER_MAX = 12;
 const AWAY_AFTER = 6;
 /** Extra room the resting hammer head leaves under the lamp, so the bulb stays in view. */
 const LAMP_CLEARANCE = 30;
-/** Helpers swing just after the main buddy. */
-const JOIN_DELAY = [0, 0.14, 0.27];
 
 /** Events usually raised from a sheet or modal; they play once it closes. */
 const DEFERRABLE: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
@@ -46,7 +46,8 @@ const DEFERRABLE: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
 ]);
 
 export function createRenderer(canvas: HTMLCanvasElement): Renderer {
-  const ctx = canvas.getContext('2d')!;
+  // the background paints every pixel, so the canvas never needs to blend with the page
+  const ctx = canvas.getContext('2d', { alpha: false })!;
   const bg = createBackground();
   const vfx = new Vfx();
   let layout: Layout = {
@@ -85,7 +86,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let blazeTimer = 0;
   let shimmerTimer = 0;
   let swingFrom: Grip | null = null;
-  let autoSwing = false;
+  const chips = new BuddyChips();
   let impactGrade: HitGrade | null = null;
   let lastViewTime = -1;
   let lastPhaseTime = -1;
@@ -266,21 +267,29 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   function drawBuddyAt(view: RenderView, i: number): void {
     if (i >= view.buddyCount || i >= stage.buddies.length) return;
     const b = stage.buddies[i]!;
-    buddy.x = b.x;
+    // it hops in to reach the rock, strikes, and hops home
+    const dash = reducedPose(chips.dash(i, clock));
+    buddy.x = b.x + chips.reach(i, stage) * dash;
     buddy.y = b.y;
     buddy.size = b.size;
     buddy.form = view.buddyForm;
     buddy.slot = i;
     buddy.time = clock + i * 0.9;
-    // the engine resets its timer as the swing starts: hold the windup until each has struck
-    buddy.charge = view.swing?.isAuto || clock < struck[i]! ? 1 : view.chiselProgress;
+    // the engine resets its timer as it chips: hold the windup until the blow lands, and rest
+    // once the rock holds every chip it can
+    const full = (view.buddyChipMax ?? 0) > 0 && (view.buddyChips ?? 0) >= view.buddyChipMax;
+    buddy.charge = clock < struck[i]! ? 1 : full ? 0 : view.chiselProgress;
     buddy.strikeAge = since(struck[i]!);
     buddy.pokeAge = since(poked[i]!);
     buddy.cheerAge = since(cheered[i]!);
     ctx.save();
+    ctx.translate(0, -Math.sin(Math.PI * dash) * b.size * 0.22);
     drawBuddy(ctx, buddy);
     ctx.restore();
   }
+
+  /** Reduced motion keeps buddies on their spot; the chips and marks still tell the story. */
+  const reducedPose = (dash: number): number => (reduced ? 0 : dash);
 
   function worldTransform(ox: number, oy: number, mag: number): void {
     const d = layout.dpr;
@@ -351,6 +360,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       deniedAge += step;
       vfx.update(step);
       boostLive = view.boostCracks > 0;
+      chips.update(view, stage, clock, vfx, reduced);
 
       if (!paused) {
         if (deferred.length > 0) for (const e of deferred.splice(0, deferred.length)) apply(e);
@@ -420,6 +430,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       drawGeodeBack(ctx, options);
       drawGeodeCore(ctx, options);
       drawGeodeFront(ctx, options);
+      if (!view.split) chips.drawMarks(ctx, view, stage, clock, options.spawnAge);
       ctx.restore();
 
       drawBuddyAt(view, 0);
@@ -438,7 +449,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         ctx.save();
         drawSmear(ctx, k, Math.max(0, sk - 0.72), sk, clamp(sk * 3, 0, 1), style, clock);
         ctx.restore();
-      } else if (impactAge < smearTime && !autoSwing) {
+      } else if (impactAge < smearTime) {
         const p = impactAge / smearTime;
         ctx.save();
         drawSmear(ctx, k, (style === 'comet' ? 0 : 0.12) + p * 0.8, 1, 1 - p * p, style, clock);
@@ -447,6 +458,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       drawHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
       // the right-hand helper stands in front of the resting handle
       drawBuddyAt(view, 1);
+      if (!view.recut && !view.recutOffer) chips.drawTag(ctx, view, stage, clock);
 
       // instruments stay steady
       ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -465,7 +477,6 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       current = view;
       switch (e.type) {
         case 'swing':
-          autoSwing = e.isAuto;
           if (!e.isAuto) {
             lastActive = lastPlayed = clock;
             swingFrom = lastGrip ? { x: lastGrip.x, y: lastGrip.y, angle: lastGrip.angle } : null;
@@ -476,11 +487,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           return;
         case 'impact':
           impactGrade = e.grade;
-          if (e.isAuto) {
-            for (let i = 0; i < 3; i++) struck[i] = clock + JOIN_DELAY[i]!;
-          } else {
+          if (!e.isAuto) {
             impactAge = 0;
-            autoSwing = false;
             cometTrail(view);
           }
           onImpact(scene, e);
@@ -501,6 +509,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         case 'denied':
           deniedAge = 0;
           return;
+        case 'buddy-chip': {
+          // handled here rather than as a celebration: it is quiet and leaves idle time alone
+          const slot = chips.strike(e.chips, view.buddyCount, clock);
+          struck[slot] = clock + APPROACH;
+          return;
+        }
         case 'reset':
           vfx.clear();
           deferred.length = 0;
@@ -508,6 +522,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           scene.note = '';
           impactAge = deniedAge = 99;
           struck.fill(-99);
+          chips.reset();
           poked.fill(-99);
           cheered.fill(-99);
           spinDur = 0;

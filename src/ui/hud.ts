@@ -1,26 +1,26 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
 import { getCrystal, getTier, HAMMERS } from '../data/catalog';
 import {
-  BOOST_MULT, buddyCount, buddyForm, HAMMER_LOOK_LEVELS, RECUT_WIN_MULT, masteryProgress, TUTORIAL_DONE, xpForLevel,
+  BOOST_MULT, buddyCount, buddyForm, HAMMER_LOOK_LEVELS, POWER_SURGE_EVERY, POWER_SURGE_MULT, RECUT_WIN_MULT, masteryProgress, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
 import { drawCrystal } from '../render/crystalArt';
 import { drawGeodePreview } from '../render/geodeRenderer';
-import { BANNER_TOP, computeStage, GOAL_TOP } from '../shared/layout';
+import { spriteUrl } from '../render/sprites';
+import { BANNER_TOP, computeStage, type Stage } from '../shared/layout';
 import { formatNum, RARITY_LABEL } from '../shared/theme';
 import type { Engine, GameEvent, Hud, Point, RenderView, SoundSystem, UpgradeKind } from '../shared/types';
 import { createCelebrations } from './celebrate';
 import { createDock, type NavKey } from './dock';
 import {
-  animate, burst, button, centreIn, createArtLoop, el, pop, setClass, setText, type UiContext,
+  burst, button, centreIn, createArtLoop, el, floatLabel, flyIcons, pop, setClass, setText, stamp, type UiContext,
 } from './dom';
 import { createDrawers, type DrawerKind, type OpenOptions } from './drawers';
 import {
   chestIcon, coinIcon, flameIcon, gearIcon, gemIcon, installIconDefs, starIcon, trophyIcon, boostIcon,
 } from './icons';
-import { createOfflineModal } from './offline';
+import { createObjective, type ObjectiveKind } from './objective';
 import { createRewardModals } from './rewardModals';
-import { GOAL_ICON } from './sheetGoals';
-import { rankFor, upgradeText, UPGRADE_LOOK } from './text';
+import { rankArt, rankFor, rewardTile, upgradeText, UPGRADE_LOOK } from './text';
 
 interface Counter {
   node: HTMLElement;
@@ -60,7 +60,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       if (on) locks.add(name);
       else locks.delete(name);
       // "+30 coins a crack" must not float over the card that just took over the screen
-      if (on && name !== 'drawer') fxLayer.querySelectorAll('.fx-label').forEach((n) => n.remove());
+      if (on && name !== 'drawer') fxLayer.querySelectorAll('.fx-label, .fx-surge, .fx-stamp, .fx-orb').forEach((n) => n.remove());
       const covered = locks.size > 0;
       engine.setPaused(covered, 'hud');
       // Keyboard and screen readers stay inside whatever is on top.
@@ -72,7 +72,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   // ------------------------------------------------------------ layers
   const stageLayer = el('div', 'stage-layer');
   const drawerLayer = el('div', 'layer layer-drawer');
-  const modalLayer = el('div', 'layer layer-modal');
   const revealLayer = el('div', 'layer layer-reveal');
   const fxLayer = el('div', 'layer layer-fx');
 
@@ -80,12 +79,13 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const topbar = el('header', 'topbar');
   const artisan = button(
     'artisan',
-    `<span class="artisan-ring"><span class="artisan-core"><small>LV</small><b>1</b></span></span><i class="dot" hidden></i>`,
+    `<span class="artisan-ring"><span class="artisan-core"><img class="artisan-art" alt="" hidden><small>LV</small><b>1</b></span></span><i class="dot" hidden></i>`,
     'artisan',
     (ev) => open('road', {}, ev.detail === 0),
   );
   const artisanRing = artisan.querySelector<HTMLElement>('.artisan-ring')!;
   const artisanLevel = artisan.querySelector('b')!;
+  const artisanArt = artisan.querySelector<HTMLImageElement>('.artisan-art')!;
   const artisanDot = artisan.querySelector<HTMLElement>('.dot')!;
 
   const coinPill = el('div', 'pill coin-pill', `<span class="pill-ico">${coinIcon()}</span><span class="pill-val" data-testid="coins">0</span>`);
@@ -117,9 +117,14 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const bannerBar = banner.querySelector<HTMLElement>('.banner-bar > i')!;
   const bannerDot = banner.querySelector<HTMLElement>('.dot')!;
 
+  /** The rendered chest when it exists: ajar, light spilling out, once one is ready. */
+  const chestPicture = (ready: boolean): string => {
+    const url = spriteUrl(ready ? 'chest/ajar' : 'chest/closed') ?? spriteUrl('chest/closed');
+    return url ? `<img class="ico" alt="" src="${url}">` : chestIcon();
+  };
   const chestBtn = button(
     'chest-btn',
-    `<span class="chest-ring"><span class="chest-ico">${chestIcon()}</span></span><small></small><i class="dot" hidden></i>`,
+    `<span class="chest-ring"><span class="chest-ico">${chestPicture(false)}</span></span><small></small><i class="dot" hidden></i>`,
     'chest-btn',
     () => {
       const c = engine.chest();
@@ -128,42 +133,59 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         return;
       }
       sound.ui('tap');
-      toast('chest', `<span class="toast-ico">${chestIcon()}</span>`, 'Geode Chest', `${c.need - c.charge} more ${c.need - c.charge === 1 ? 'crack' : 'cracks'} to open`);
+      toast('chest', `<span class="toast-ico">${chestPicture(false)}</span>`, 'Geode Chest', `${c.need - c.charge} more ${c.need - c.charge === 1 ? 'crack' : 'cracks'} to open`);
     },
   );
   const chestRing = chestBtn.querySelector<HTMLElement>('.chest-ring')!;
   const chestText = chestBtn.querySelector('small')!;
+  const chestIco = chestBtn.querySelector<HTMLElement>('.chest-ico')!;
+  let chestShown = false;
   const chestDot = chestBtn.querySelector<HTMLElement>('.dot')!;
 
   const streak = el('div', 'streak', `${flameIcon('streak-flame')}<b>×0</b><small>streak</small>`, 'streak');
   const streakValue = streak.querySelector('b')!;
 
-  const goalPill = button(
-    'goal-pill',
-    `<span class="goal-face"><span class="goal-pill-ico"></span><span class="goal-pill-text"></span><b></b><span class="goal-pill-bar"><i></i></span></span>`,
-    'goal-pill',
-    (ev) => open('goals', {}, ev.detail === 0),
-  );
-  const goalIco = goalPill.querySelector<HTMLElement>('.goal-pill-ico')!;
-  const goalText = goalPill.querySelector<HTMLElement>('.goal-pill-text')!;
-  const goalCount = goalPill.querySelector('b')!;
-  const goalBar = goalPill.querySelector<HTMLElement>('.goal-pill-bar > i')!;
-
-  // Announcements take over the goal pill itself, so two things can never stack in that slot.
-  const toastHost = el('span', 'toasts');
-  toastHost.setAttribute('aria-live', 'polite');
-  goalPill.appendChild(toastHost);
   for (const n of [banner, chestBtn, streak]) n.style.top = `${BANNER_TOP}px`;
-  /** News is wider than the goal, so it sits a little lower to clear the chest and streak. It stays
-   *  slim so the grade and reward words drawn on the canvas below it are never covered. */
-  const setNews = (on: boolean): void => {
-    setClass(goalPill, 'is-news', on);
-    // the goal pill's touch area is 44px tall around a 30px face
-    goalPill.style.top = `${on ? GOAL_TOP + 5 : GOAL_TOP - 4}px`;
-  };
-  setNews(false);
+
+  const objective = createObjective(ui, {
+    open(kind, fromKeyboard) {
+      const sheets: Partial<Record<ObjectiveKind, DrawerKind>> = {
+        goal: 'goals', claim: 'goals', place: 'map', level: 'road', shelf: 'shelf', hammer: 'shop',
+      };
+      const sheet = sheets[kind];
+      if (sheet) open(sheet, {}, fromKeyboard);
+      else if (kind === 'chest') rewards.chest();
+      else rewards.daily();
+    },
+    act(kind, from, slot) {
+      if (kind === 'claim') claimGoal(from, slot);
+      else if (kind === 'level') {
+        const level = engine.levelRoad().claimable[0];
+        const got = level === undefined ? null : engine.claimLevel(level);
+        if (got) rewards.granted(`Level ${level} reward`, got);
+      } else this.open(kind, false);
+    },
+    giftDue: () => !newcomer || sessionAge >= NEWCOMER_SECONDS,
+  });
+  const toastHost = objective.toasts;
+
+  /** Claiming from the bar pays out right there: sparks, icons into the wallet, the amount in big letters. */
+  function claimGoal(button: Element, slot: number): void {
+    const from = centreIn(root, button);
+    const got = engine.claimGoal(slot);
+    if (!got) return;
+    sound.ui('claim');
+    burst(fxLayer, from.x, from.y, ['#FFD23F', '#FFF4DC', '#7CF29C'], 24, 90);
+    for (const r of got) {
+      if (r.kind === 'gems') flyIcons(fxLayer, from, centreIn(root, gemIco), gemIcon(), 7);
+      else if (r.kind === 'coins') flyIcons(fxLayer, from, centreIn(root, coinIco), coinIcon(), 8);
+    }
+    const words = got.map((r) => (r.kind === 'coins' || r.kind === 'gems' ? `+${formatNum(r.amount)} ${r.kind}` : rewardTile(r, engine.state().selectedTier).label));
+    floatLabel(fxLayer, from.x - 40, from.y + 46, words.join(' · '), 'gain');
+  }
 
   const recut = el('div', 'recut');
+  const recutPick = el('div', 'recut-pick', '<b class="recut-title">A great find! Choose:</b>');
   const recutRow = el('div', 'recut-row');
   const sell = button('btn btn-gold recut-btn', `<small>Sell now</small><span>${coinIcon()}<b></b></span>`, 'recut-sell', () => {
     engine.sellOffer();
@@ -177,20 +199,45 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   recutRow.append(sell, go);
   const recutTimer = el('div', 'recut-timer', '<i></i>');
   const recutFill = recutTimer.firstElementChild as HTMLElement;
-  recut.append(recutRow, recutTimer);
+  // The buttons sit where the cards were; CRACK's place only holds the clock, so a tap in rhythm lands on nothing.
+  const recutFoot = el('div', 'recut-foot', '<small>No pick? It sells when the bar runs out.</small>');
+  recutFoot.prepend(recutTimer);
+  recutPick.append(recutRow);
+  recut.append(recutPick, recutFoot);
   recut.addEventListener('pointerdown', (ev) => ev.stopPropagation());
 
-  stageLayer.append(banner, chestBtn, streak, goalPill, recut);
+  stageLayer.append(banner, chestBtn, streak);
 
   // ------------------------------------------------------------ dock and overlays
+  /** The stage as it is laid out right now, in HUD coordinates. */
+  const stageNow = (): Stage => {
+    const none = { x: 0, y: 0 };
+    return computeStage({
+      width: root.clientWidth, height: root.clientHeight, dpr: 1,
+      safeTop: topbar.offsetHeight, safeBottom: dock.node.offsetHeight, coinTarget: none, gemTarget: none,
+    });
+  };
+
   const dock = createDock(ui, fxLayer, {
     coinIcon: coinIco,
     coinPill,
+    stageSpot(kind) {
+      const stage = stageNow();
+      const { x, y, r } = stage.geode;
+      if (kind === 'hammer') return { x: x + r * 0.85, y: y - r * 0.6, r: r * 0.8 };
+      if (kind === 'luck') return { x, y, r };
+      return { x: stage.chisel.x, y: stage.chisel.y - stage.chisel.size * 0.5, r: stage.chisel.size * 0.8 };
+    },
     info: (kind, fromKeyboard) => open('upgrade', { upgrade: kind }, fromKeyboard),
     nav: (key: NavKey, fromKeyboard) => open(key, {}, fromKeyboard),
   });
 
-  root.append(stageLayer, topbar, dock.node, drawerLayer, modalLayer, revealLayer, fxLayer);
+  // The goal bar is the header's second row, directly under the wallet.
+  topbar.append(objective.node);
+  // The sell or re-cut offer stands over the upgrade cards and CRACK, clear of the new crystal.
+  dock.node.append(recut);
+
+  root.append(stageLayer, topbar, dock.node, drawerLayer, revealLayer, fxLayer);
 
   const rewards = createRewardModals(revealLayer, fxLayer, ui, { coins: () => coinIco, gems: () => gemIco });
   const drawers = createDrawers(drawerLayer, fxLayer, ui, rewards);
@@ -201,7 +248,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       if (got) rewards.granted(`Level ${level} reward`, got);
     },
   });
-  const offline = createOfflineModal(modalLayer, fxLayer, ui, () => coinIco);
 
   let newCrystals = false;
   let dailyPending = false;
@@ -216,6 +262,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   function open(kind: DrawerKind, opts: OpenOptions, fromKeyboard: boolean): void {
     if (kind === 'shelf') newCrystals = false;
+    if (kind === 'shop') objective.sawShop();
     drawers.open(kind, { ...opts, fromKeyboard });
   }
 
@@ -253,20 +300,19 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     node.classList.add('leaving');
     window.setTimeout(() => {
       node.remove();
-      if (!toastNode) setNews(false);
+      if (!toastNode) setClass(objective.node, 'is-news', false);
     }, 200);
   }
 
   /** Announcements wait while something else has the player's attention. */
   const covered = (): boolean =>
-    !!drawers.kind || rewards.active || celebrations.active || offline.open || titleUp() ||
+    !!drawers.kind || rewards.active || celebrations.active || titleUp() ||
     engine.state().tutorial < TUTORIAL_DONE;
 
   /** News that waited behind a pop-up may no longer be true: the chest was opened, the goal claimed. */
   const stale = (key: string): boolean => {
     const [kind, id] = key.split(':');
-    if (kind === 'chest') return id === 'ready' && engine.chest().ready <= 0;
-    return kind === 'goal' && !engine.goals()[Number(id)]?.done;
+    return kind === 'chest' && id === 'ready' && engine.chest().ready <= 0;
   };
 
   function runToasts(dt: number): void {
@@ -291,7 +337,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const canvas = toastNode.querySelector('canvas');
     if (canvas) next.paint?.(canvas);
     toastLeft = TOAST_SECONDS;
-    setNews(true);
+    setClass(objective.node, 'is-news', true);
   }
 
   function dropToasts(key: string): void {
@@ -300,6 +346,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   }
   const icoToast = (key: string, icon: string, title: string, text: string): void =>
     toast(key, `<span class="toast-ico">${icon}</span>`, title, text);
+
+  function burstAt(node: Element, colors: string[]): void {
+    const at = centreIn(root, node);
+    burst(fxLayer, at.x, at.y, colors, 16, 56);
+  }
 
   // ------------------------------------------------------------ measuring
   let insetCache: { safeTop: number; safeBottom: number; coinTarget: Point; gemTarget: Point } | null = null;
@@ -323,14 +374,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const safeBottom = dock.node.offsetHeight;
     if (!width || !height || !safeTop || !safeBottom) return;
     insetCache = { safeTop, safeBottom, coinTarget: offsetIn(coinIco), gemTarget: offsetIn(gemIco) };
-    const stage = computeStage({
-      width, height, dpr: 1, safeTop, safeBottom,
-      coinTarget: insetCache.coinTarget, gemTarget: insetCache.gemTarget,
-    });
     stageLayer.style.top = `${safeTop}px`;
     stageLayer.style.bottom = `${safeBottom}px`;
-    // covers the meter; on short stages it rides a little higher so the dock never cuts it off
-    recut.style.top = `${Math.min(stage.pill.y - stage.y, stage.h - (height <= 600 ? 41 : 48))}px`;
   }
 
   if (typeof ResizeObserver === 'function') {
@@ -358,7 +403,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   }
 
   const cache = {
-    banner: '', bannerBar: -1, streak: -1, level: -1, xp: -1, offer: false, chest: '', goal: '', dots: '',
+    banner: '', bannerBar: -1, streak: -1, level: -1, xp: -1, offer: false, chest: '', dots: '',
   };
   let seenLook = engine.state().hammerLevel;
   let seenBuddy = engine.state().chiselLevel;
@@ -417,39 +462,26 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       setClass(chestBtn, 'is-ready', ready);
       chestDot.hidden = chest.ready < 1;
       chestDot.textContent = ready ? String(chest.ready) : '';
+      if (ready !== chestShown) {
+        chestShown = ready;
+        chestIco.innerHTML = chestPicture(ready);
+      }
       chestBtn.setAttribute('aria-label', ready ? `Open your geode chest, ${chest.ready} ready` : `Geode chest, ${chest.need - chest.charge} cracks to go`);
     }
 
-    syncGoal();
+    objective.update();
 
     const offer = view.recutOffer;
     if (!!offer !== cache.offer) {
       cache.offer = !!offer;
       setClass(recut, 'on', cache.offer);
+      dock.offer(cache.offer);
       if (offer) {
         setText(sellValue, `+${formatNum(offer.value)}`);
         pop(recutRow, 1.1, 380);
       }
     }
     if (offer) recutFill.style.transform = `scaleX(${Math.max(0, offer.timeLeft / Math.max(0.1, offer.duration)).toFixed(3)})`;
-  }
-
-  function syncGoal(): void {
-    const goals = engine.goals();
-    let best = goals[0];
-    const score = (g: (typeof goals)[number]): number => (g.done ? 2 : g.progress / Math.max(1, g.def.target));
-    for (const g of goals) if (score(g) > score(best!)) best = g;
-    const key = best ? `${best.slot}|${best.def.title}|${best.progress}|${best.done}` : '';
-    if (key === cache.goal) return;
-    cache.goal = key;
-    goalPill.hidden = !best;
-    if (!best) return;
-    goalIco.innerHTML = best.done ? gemIcon() : GOAL_ICON[best.def.type]();
-    goalText.textContent = best.done ? 'Goal done! Claim it' : best.def.title;
-    goalCount.textContent = best.done ? '' : `${formatNum(Math.min(best.progress, best.def.target))}/${formatNum(best.def.target)}`;
-    goalBar.style.transform = `scaleX(${Math.min(1, best.progress / Math.max(1, best.def.target)).toFixed(3)})`;
-    setClass(goalPill, 'is-done', best.done);
-    goalPill.setAttribute('aria-label', `Goal: ${best.def.title}. Open goals.`);
   }
 
   function syncDots(): void {
@@ -482,16 +514,13 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   /** Popups take turns, and never interrupt a strike, a choice, fever, the title or the tutorial. */
   function popups(dt: number, view: RenderView): void {
     const title = titleUp();
-    if (!title && view.phase === 'OFFLINE_CLAIM' && !offline.open && engine.pendingOffline() > 0) {
-      offline.show(engine.pendingOffline());
-    }
     breather = rewards.active ? BETWEEN_SCREENS : Math.max(0, breather - dt);
-    const hold = title || offline.open || breather > 0;
+    const hold = title || breather > 0;
     const calm =
       !hold && !drawers.kind && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
       !view.recutOffer && !view.recut && !view.feverActive;
     calmFor = calm ? calmFor + dt : 0;
-    if (celebrations.active || rewards.active || offline.open) sinceScreen = 0;
+    if (celebrations.active || rewards.active) sinceScreen = 0;
     else sinceScreen += dt;
     celebrations.update(calmFor >= CALM_SECONDS && sinceScreen >= REVEAL_GAP, hold);
     // the level-up card says it all
@@ -518,6 +547,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       setText(artisanLevel, String(s.artisanLevel));
       artisanRing.style.setProperty('--p', Math.min(1, s.artisanXp / xpForLevel(s.artisanLevel)).toFixed(3));
       const rank = rankFor(s.artisanLevel);
+      const badge = rankArt(s.artisanLevel);
+      if (badge && artisanArt.getAttribute('src') !== badge) artisanArt.src = badge;
+      artisanArt.hidden = !badge;
+      setClass(artisan, 'has-art', !!badge);
       artisan.style.setProperty('--hue', rank.hue);
       artisan.style.setProperty('--deep', rank.deep);
       artisan.setAttribute('aria-label', `Level ${s.artisanLevel}, ${rank.name}. Open the Level Road.`);
@@ -548,8 +581,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         const kind: UpgradeKind = e.kind;
         if (!inMenu && !fromReward) {
           const t = upgradeText(engine, kind);
-          const gain = kind === 'hammer' ? `${t.now} coins a crack!` : kind === 'luck' ? `${t.now} rare!` : e.level === 1 ? 'Pip joins!' : 'Buddy up!';
-          dock.celebrate(kind, gain);
+          dock.celebrate(kind, t.bought);
         }
         if (kind === 'chisel') {
           const before = seenBuddy;
@@ -563,7 +595,17 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       }
       case 'milestone': {
         const t = upgradeText(engine, e.kind);
-        icoToast(`milestone:${e.kind}`, UPGRADE_LOOK[e.kind].icon(), `${t.name} milestone`, `Level ${e.level}: +${e.gems} gems`);
+        const stage = stageNow();
+        const look = HAMMER_LOOK_LEVELS.find((l) => e.kind === 'hammer' && l.level === e.level);
+        stamp(
+          // the canvas already shouts "POWER UP!": this says what the milestone paid
+          fxLayer, stage.geode.y - stage.geode.r * 0.35, `+${e.gems} gems!`,
+          look ? `${look.name} unlocked`
+            : e.kind === 'hammer' && e.level % POWER_SURGE_EVERY === 0 ? `All pay ×${POWER_SURGE_MULT} from now`
+            : `${t.name} ${e.level} milestone`,
+          gemIcon(), UPGRADE_LOOK[e.kind].hue,
+        );
+        flyIcons(fxLayer, { x: stage.geode.x, y: stage.geode.y }, centreIn(root, gemIco), gemIcon(), 6);
         sound.ui('reward');
         break;
       }
@@ -622,15 +664,21 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         pop(banner, 1.14);
         break;
       case 'goal-progress':
-        animate(goalPill.firstElementChild!, [{ transform: 'scale(1)' }, { transform: 'scale(1.1)' }, { transform: 'scale(1)' }], { duration: 300 });
+        objective.bump();
         break;
+      // the objective bar and the chest button say it themselves; nothing should cover their buttons
       case 'goal-done':
-        icoToast(`goal:${e.slot}`, trophyIcon(), 'Goal complete', 'Tap Goals to claim it');
         sound.ui('reward');
         break;
       case 'chest-ready':
-        icoToast('chest:ready', chestIcon(), 'Chest ready!', 'Tap the chest to open it');
-        pop(chestBtn, 1.18, 600);
+        pop(chestBtn, 1.3, 700);
+        burstAt(chestBtn, ['#FFD23F', '#FFF4DC', '#C98BFF']);
+        break;
+      case 'buddy-chip':
+        dock.chip();
+        break;
+      case 'impact':
+        if (!e.isAuto) dock.impact(e.grade);
         break;
       case 'daily-ready':
         dailyPending = true;
@@ -662,7 +710,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'reset':
         drawers.close();
-        offline.close();
         rewards.close();
         celebrations.clear();
         toastQueue.length = 0;
@@ -673,6 +720,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         dailyPending = false;
         newcomer = true;
         sessionAge = 0;
+        objective.reset();
         coins.shown = engine.state().coins;
         gems.shown = engine.state().gems;
         cache.level = cache.xp = -1;

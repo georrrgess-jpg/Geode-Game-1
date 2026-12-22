@@ -1,0 +1,60 @@
+/* Discovery fanfare: the extra shine a great find gets on top of the shared reveal card. */
+.reveal[data-rarity] .reveal-ribbon {
+  padding: 6px 30px 9px;
+  font-size: clamp(22px, 8cqw, 36px);
+  color: #fff;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  white-space: nowrap;
+}
+.reveal[data-rarity='epic'] { background: radial-gradient(90% 60% at 50% 40%, rgba(120, 30, 190, 0.96), rgba(22, 6, 52, 0.98)); }
+.reveal[data-rarity='epic'] .reveal-ribbon { background: linear-gradient(180deg, #f0ccff, #b23cff 55%, #7a18c9); }
+.reveal[data-rarity='mythic'] { background: radial-gradient(90% 60% at 50% 40%, rgba(176, 44, 130, 0.96), rgba(28, 6, 64, 0.98)); }
+.reveal[data-rarity='mythic'] .reveal-ribbon {
+  background: linear-gradient(100deg, #ff3d9a, #ffb020 25%, #fff07a 40%, #19f0b4 58%, #1fdcff 74%, #b44dff 90%, #ff3d9a);
+  background-size: 200% 100%;
+  box-shadow: 0 0 0 3px #ffe48a, 0 6px 0 3px var(--ink), 0 0 36px 8px rgba(255, 205, 80, 0.75);
+  animation: ribbon-in 0.55s var(--spring) var(--burst) both, rarity-shine 2.4s linear infinite;
+}
+.reveal[data-rarity='mythic'] .reveal-name {
+  font-size: clamp(28px, 9.6cqw, 46px);
+  color: #fff3b0;
+}
+.reveal[data-rarity] .reveal-stage { width: min(84cqw, 41cqh, 360px); }
+.reveal-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: #fff;
+  opacity: 0;
+  animation: reveal-flash 0.6s ease-out var(--burst) both;
+}
+.reveal[data-rarity='mythic'] .reveal-col { animation: reveal-quake 0.5s linear var(--burst); }
+@keyframes reveal-flash {
+  0% { opacity: 0; }
+  8% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+@keyframes reveal-quake {
+  0%, 100% { translate: 0 0; }
+  15% { translate: -9px 4px; }
+  30% { translate: 8px -5px; }
+  45% { translate: -6px 3px; }
+  60% { translate: 5px -2px; }
+  80% { translate: -2px 1px; }
+}
+@keyframes rarity-shine {
+  to { background-position: -200% 0; }
+}
+
+@container shell (max-height: 540px) {
+  .reveal[data-rarity] .reveal-stage { width: min(38cqw, 68cqh, 300px); }
+  .reveal[data-rarity] .reveal-ribbon { font-size: clamp(18px, 4.4cqw, 28px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-flash { display: none; }
+  .reveal[data-rarity] .reveal-col,
+  .reveal[data-rarity='mythic'] .reveal-ribbon { animation: none; }
+}

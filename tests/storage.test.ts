@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goalFor } from '../src/data/rewards';
-import { CHEST_EVERY, xpForLevel } from '../src/game/balance';
+import { CHEST_EVERY, FEVER_EVERY, xpForLevel } from '../src/game/balance';
 import { SAVE_KEY, createStorage, defaultSave, sanitizeSave } from '../src/save/storage';
 import type { SaveState } from '../src/shared/types';
 
@@ -71,7 +71,7 @@ describe('sanitizeSave', () => {
       },
       NOW,
     );
-    expect(s).toEqual({ ...defaultSave(NOW), unlockedTier: 8, rockCount: 4, feverCharge: 10, tutorial: 99 });
+    expect(s).toEqual({ ...defaultSave(NOW), unlockedTier: 8, rockCount: 4, feverCharge: FEVER_EVERY, tutorial: 99 });
   });
 
   it('keeps levels finite and XP inside the current level', () => {
@@ -169,6 +169,15 @@ describe('v2 fields', () => {
       NOW,
     );
     expect([s.chestCharge, s.chestsReady, s.boostCracks, s.dailyLast, s.dailyCount]).toEqual([CHEST_EVERY - 1, 0, 100_000, '', 3]);
+  });
+});
+
+describe('saves from before v3', () => {
+  it('keeps levels, hammers, places and coins, even past the new Fortune cap', () => {
+    const old = { ...v1Save(), hammerLevel: 60, luckLevel: 45, chiselLevel: 20, unlockedTier: 8, coins: 2e10 };
+    expect(sanitizeSave(old, NOW)).toMatchObject({
+      hammerLevel: 60, luckLevel: 45, chiselLevel: 20, unlockedTier: 8, coins: 2e10, ownedHammers: ['magnet'],
+    });
   });
 });
 

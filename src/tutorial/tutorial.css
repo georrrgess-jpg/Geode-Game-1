@@ -24,33 +24,46 @@
 /* ---------- speech card ---------- */
 .tut-card {
   position: absolute;
-  width: min(312px, calc(100% - 16px));
-  padding: 9px 10px 7px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #fffaec, #f6e3bc);
+  width: min(318px, calc(100% - 16px));
+  padding: 10px 11px 7px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff, #fff3d6 55%, #ffe4ae);
   box-shadow:
-    inset 0 -3px 0 #e4c794,
-    0 0 0 3px #1e1b2e,
-    0 6px 0 3px #1e1b2e,
-    0 16px 30px rgba(0, 0, 0, 0.4);
+    inset 0 -3px 0 #f0c568,
+    0 0 0 3px #ffc22e,
+    0 0 0 5.5px #1e1b2e,
+    0 6px 0 5.5px #1e1b2e,
+    0 16px 34px rgba(20, 0, 60, 0.55);
   pointer-events: auto;
   transition: top 0.3s cubic-bezier(0.3, 1.3, 0.5, 1), left 0.3s cubic-bezier(0.3, 1.3, 0.5, 1);
 }
 .tut-card.pop { animation: tut-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-.tut-say { display: flex; align-items: center; gap: 9px; }
+.tut-say { display: flex; align-items: center; gap: 10px; }
 .tut-say canvas {
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 30%, #8b62c9, #3a2460);
-  box-shadow: 0 0 0 2.5px #1e1b2e;
+  background: radial-gradient(circle at 40% 28%, #c98bff, #7a2fd0 55%, #35106e);
+  box-shadow: 0 0 0 2.5px #ffc22e, 0 0 0 4.5px #1e1b2e;
 }
-.tut-say p { flex: 1; min-width: 0; margin: 0; font-size: 14.5px; text-wrap: balance; }
+.tut-words { flex: 1; min-width: 0; }
+.tut-words b {
+  display: block;
+  margin-bottom: 1px;
+  font-family: 'Lilita One', 'Nunito', sans-serif;
+  font-weight: 400;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+  color: #6b1fb8;
+}
+.tut-words b[hidden] { display: none; }
+.tut-words p { margin: 0; font-size: 14px; text-wrap: pretty; }
 .tut-card.is-praise {
-  background: linear-gradient(180deg, #e2ffec, #a9efc4);
-  box-shadow: inset 0 -3px 0 #6fd39a, 0 0 0 3px #1e1b2e, 0 6px 0 3px #1e1b2e, 0 0 34px 6px rgba(60, 230, 140, 0.45);
+  background: linear-gradient(180deg, #f2fff6, #c4f8d8 55%, #9af0bd);
+  box-shadow: inset 0 -3px 0 #5fd693, 0 0 0 3px #19c46c, 0 0 0 5.5px #1e1b2e, 0 6px 0 5.5px #1e1b2e, 0 0 40px 10px rgba(60, 230, 140, 0.55);
 }
+.tut-card.is-praise .tut-words p { font-size: 15px; }
 
 .tut-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; min-height: 44px; }
 .tut-foot[hidden] { display: none; }
@@ -92,6 +105,24 @@
 .tut-dots i { width: 8px; height: 8px; border-radius: 50%; background: #d3b47e; transition: width 0.25s; }
 .tut-dots i.done { background: #17a862; }
 .tut-dots i.on { width: 18px; border-radius: 4px; background: #e8930c; }
+
+/* short phones: a slimmer card, so it fits beside what it explains */
+@container shell (max-height: 620px) {
+  .tut-card { padding: 6px 9px 2px; border-radius: 16px; }
+  .tut-say { gap: 8px; }
+  .tut-say canvas { width: 40px; height: 40px; }
+  .tut-words b { font-size: 14px; }
+  .tut-words p, .tut-card.is-praise .tut-words p { font-size: 12.5px; line-height: 1.22; }
+  .tut-foot { margin-top: 3px; }
+  .tut-card.is-praise .tut-foot { min-height: 14px; margin-top: 3px; padding-bottom: 4px; justify-content: center; }
+  .tut-card.is-praise button { display: none; }
+  .tut-card.is-brief { display: flex; align-items: center; gap: 7px; padding: 6px 9px; }
+  .tut-card.is-brief .tut-say { flex: 1; min-width: 0; }
+  .tut-card.is-brief canvas { display: none; }
+  .tut-card.is-brief .tut-foot { flex: none; min-height: 0; margin: 0; }
+  .tut-card.is-brief .tut-skip, .tut-card.is-brief .tut-dots { display: none; }
+  .tut-card.is-brief .tut-next { min-width: 60px; padding: 0 10px; }
+}
 
 /* ---------- pointing hand: the element's position is the fingertip ---------- */
 .tut-hand { position: absolute; width: 0; height: 0; transition: left 0.3s ease, top 0.3s ease; }
@@ -197,4 +228,46 @@
   .tut-hand > div { transform: rotate(var(--turn)); }
   .tut-ready i { display: none; }
   .tut-ready { animation: tut-fade 0.3s both; }
+}
+
+/* ---------- the idle nudge: a tapping hand and a short word ---------- */
+.tut-nudge {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  overflow: hidden;
+  overflow: clip;
+  pointer-events: none;
+}
+.tut-nudge i {
+  position: absolute;
+  border-radius: 16px;
+  border: 3px solid #ffd23f;
+  box-shadow: 0 0 14px 3px rgba(255, 196, 60, 0.85);
+  animation: tut-nudge 1.1s ease-in-out infinite;
+}
+.tut-nudge b {
+  position: absolute;
+  translate: -50% 0;
+  padding: 4px 12px 5px;
+  border-radius: 999px;
+  border: 2.5px solid #1e1b2e;
+  background: linear-gradient(180deg, #fff09a, #ffb52e);
+  box-shadow: 0 4px 0 #1e1b2e, 0 0 20px rgba(255, 196, 60, 0.7);
+  color: #1e1b2e;
+  font-family: 'Lilita One', 'Nunito', sans-serif;
+  font-weight: 400;
+  font-size: 14px;
+  white-space: nowrap;
+  animation: tut-bob 1.1s ease-in-out infinite;
+}
+@keyframes tut-nudge {
+  50% { transform: scale(1.04); opacity: 0.55; }
+}
+@keyframes tut-bob {
+  50% { transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tut-nudge i,
+  .tut-nudge b { animation: none; }
 }

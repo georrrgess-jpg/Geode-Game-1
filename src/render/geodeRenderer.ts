@@ -1,51 +1,35 @@
 /**
  * The hero art: eight places, four rarity dressings and the golden geode, with drop-in,
- * tremble, Mega-Geode and split states. Static art is painted once into sprites; only light
- * and motion run per frame.
+ * tremble, Mega-Geode and split states. The stones are 3D renders (art/geodes.py); light,
+ * cracks and motion run per frame.
  */
 import type { CrystalDef, GeodeDrawOptions, Rarity } from '../shared/types';
 import { displayFont, INK } from '../shared/theme';
 import { CRYSTALS, getTier } from '../data/catalog';
 import { SPAWN_TIME } from '../game/balance';
 import {
-  TAU, type Ctx, type Pt, type RGB, SpriteCache, alpha, bucket, clamp, css, dprOf, easeOutBack, easeOutCubic,
+  TAU, type Ctx, type Pt, type RGB, alpha, bucket, clamp, css, dprOf, easeOutBack, easeOutCubic,
   fillPoly, glint, glow, hsl, lerp, mixRgb, orb, reducedMotion, rgb, rng, strokeLine,
 } from './geodeUtil';
 import {
-  type Geometry, type Material, FLOOR, GOLD, MATERIALS, buildGeometry, inkOutline, metalVein, paintRock,
-  paintShade, rockCells, speckle, tracePath, wander, wedge,
+  type Geometry, type Material, FLOOR, GOLD, MATERIALS, buildGeometry, pairs, tracePath, wedge,
 } from './geodeShell';
-import { LOOKS, obsidianCracks } from './geodeDetail';
+import { PRISM, RANK, TONES } from './geodeRarity';
 import {
-  type Dressing, PRISM, TONES, buildDressing, mythicOrbit, paintRarityBack, paintRarityFace, paintRarityFront,
-  paintRarityGlow, rarityLive,
-} from './geodeRarity';
-import { CAVITY, paintBurst, paintCutFace } from './geodeCut';
+  BOX_TOP, BOX_W, BOX_X, BURST_ROOT, type HalfLook, beamSprite, blit, burstSprite, chunkSprite, halfSprite, hasBurst,
+  hasHalf, lockedSprite, shellName,
+} from './geodeSprites';
+import { META } from './geodeMeta';
+import { preloadSprites, sprite } from './sprites';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
 
-const shellSprites = new SpriteCache(24, 4_500_000);
-const glowSprites = new SpriteCache(12, 1_200_000);
-const cutSprites = new SpriteCache(10, 2_600_000);
 const geometries = new Map<string, Geometry>();
-const dressings = new Map<string, Dressing>();
-
-// Sprite box for the shell, in units of the radius.
-const BOX_X = 1.5;
-const BOX_TOP = 1.55;
-const BOX_W = BOX_X * 2;
-const BOX_H = BOX_TOP + 1.04;
 
 // Split pose. Widest point stays about 1.6 r, including the spring overshoot.
-const HALF_SPREAD = 0.73;
-const HALF_TILT = 0.11;
-const BOWL_SX = 0.58;
-const BOWL_SHIFT = 0.11;
-const CUT_SX = 0.5;
-const CUT_SY = 0.96;
+const HALF_SPREAD = 0.84;
+const HALF_TILT = 0.09;
 /** Resting size of the specimen between the halves, in radii. */
-const HERO = 1.32;
-/** Unit of the erupting cluster, in radii. */
-const BURST = 1.2;
+const HERO = 1.24;
 
 interface Look {
   tier: number;
@@ -59,160 +43,93 @@ const lookOf = (o: GeodeDrawOptions): Look => ({
   tier: o.tier, seed: o.seed, stars: o.stars, rarity: o.rarity ?? o.teaser ?? 'COMMON', golden: o.golden ?? false,
 });
 
-function remember<T>(map: Map<string, T>, key: string, make: () => T): T {
-  let v = map.get(key);
-  if (v === undefined) {
-    v = make();
-    map.set(key, v);
-    if (map.size > 32) map.delete(map.keys().next().value as string);
+function geometry(tier: number, seed: number): Geometry {
+  const key = `${tier}|${seed}`;
+  let v = geometries.get(key);
+  if (!v) {
+    v = buildGeometry(getTier(tier).silhouette, getTier(tier).tier, seed);
+    geometries.set(key, v);
+    if (geometries.size > 32) geometries.delete(geometries.keys().next().value as string);
   }
   return v;
 }
-
-const geometry = (tier: number, seed: number): Geometry =>
-  remember(geometries, `${tier}|${seed}`, () => buildGeometry(getTier(tier).silhouette, getTier(tier).tier, seed));
-
-const dressing = (l: Look): Dressing =>
-  remember(dressings, `${l.tier}|${l.seed}|${l.rarity}`, () => buildDressing(geometry(l.tier, l.seed), l.seed, l.rarity));
 
 const materialOf = (l: Look): Material => (l.golden ? GOLD : MATERIALS[getTier(l.tier).silhouette]);
 
 const previewSeed = (tier: number): number => tier * 7919 + 17;
 
-const inkWidth = (r: number): number => clamp(r * 0.034, 2, 4.2) / r;
-
-// ---------- Static shell ----------
-/** Engraved gold in place of the tier's surface. */
-function gilding(ctx: Ctx, r: () => number): void {
-  for (let i = 0; i < 5; i++) {
-    const v = wander(r, -1.0 + r() * 0.5, -0.6 + i * 0.3, -0.2 + (r() - 0.5) * 0.5, 7, 0.24, 0.7);
-    metalVein(ctx, v, 0.026);
+// ---------- The rendered shell ----------
+/** The stone itself, around the current origin. A plain shaded stand-in until it has loaded. */
+function paintShell(ctx: Ctx, l: Look, r: number): void {
+  const img = sprite(shellName(l.tier, l.rarity, l.golden));
+  if (img) {
+    ctx.imageSmoothingQuality = 'high';
+    blit(ctx, img, r);
+    return;
   }
-  speckle(ctx, r, 130, ['#FFF6B8', '#FFD84A', 'rgba(150,80,0,0.6)'], 0.005, 0.022);
-  for (let i = 0; i < 9; i++) glint(ctx, (r() - 0.5) * 1.4, (r() - 0.6) * 1.3, 0.05 + r() * 0.07, '#FFFFFF', 1);
-}
-
-/** A sunburst star struck into the face of a plain golden geode. */
-function emblem(ctx: Ctx): void {
-  const star = (k: number): Pt[] => Array.from({ length: 16 }, (_, i) => {
-    const a = (i / 16) * TAU - Math.PI / 2;
-    const d = k * (i % 2 ? 0.45 : i % 4 ? 0.7 : 1);
-    return [Math.cos(a) * d, 0.04 + Math.sin(a) * d] as Pt;
-  });
-  glow(ctx, 0, 0.04, 0.55, [255, 250, 200], 0.8);
-  fillPoly(ctx, star(0.4).map(([x, y]) => [x + 0.018, y + 0.026] as Pt), '#8A4B0A');
-  const pts = star(0.4);
-  for (let i = 0; i < 16; i++) fillPoly(ctx, [[0, 0.04], pts[i]!, pts[(i + 1) % 16]!], i % 2 ? '#FFD84A' : '#FFF8C4');
-  strokeLine(ctx, [...pts, pts[0]!], '#9A5608', 0.022);
-}
-
-function goldFront(ctx: Ctx, r: () => number, lw: number): void {
-  // Nuggets and coins spilled at its feet.
-  for (const [x, y, s] of [[-0.82, FLOOR - 0.02, 0.1], [-0.64, FLOOR + 0.03, 0.065], [0.76, FLOOR - 0.01, 0.085], [0.93, FLOOR + 0.03, 0.055]] as const) {
-    const pts: Pt[] = Array.from({ length: 7 }, (_, i) => {
-      const a = (i / 7) * TAU;
-      const d = s * (0.8 + r() * 0.4);
-      return [x + Math.cos(a) * d * 1.2, y + Math.sin(a) * d * 0.85] as Pt;
-    });
-    fillPoly(ctx, pts, '#E09A0C');
-    fillPoly(ctx, [pts[3]!, pts[4]!, pts[5]!, pts[6]!, [x, y]], '#FFD640');
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = lw * 0.75;
-    ctx.beginPath();
-    ctx.moveTo(pts[0]![0], pts[0]![1]);
-    for (const [px, py] of pts) ctx.lineTo(px, py);
-    ctx.closePath();
-    ctx.stroke();
-    glint(ctx, x - s * 0.3, y - s * 0.4, s * 0.7, '#FFFFFF', 1);
-  }
-}
-
-function paintShell(ctx: Ctx, l: Look, lw: number): void {
-  const geo = geometry(l.tier, l.seed);
-  const look = LOOKS[geo.kind];
   const mat = materialOf(l);
-  const dress = dressing(l);
-  const seq = (salt: number): (() => number) => rng(l.seed ^ salt);
-
-  if (!l.golden) look.back?.(ctx, geo, seq(0x2b1), lw);
-  paintRarityBack(ctx, geo, dress, lw);
-
   ctx.save();
+  ctx.scale(r, r);
+  const g = ctx.createRadialGradient(-0.35, -0.4, 0.05, 0, 0, 1.15);
+  g.addColorStop(0, mat.hi);
+  g.addColorStop(0.35, mat.light);
+  g.addColorStop(0.7, mat.base);
+  g.addColorStop(1, mat.deep);
   ctx.beginPath();
-  tracePath(ctx, geo);
-  ctx.fillStyle = mat.base;
-  ctx.fill();
-  ctx.clip();
-  const style = l.golden ? { cells: 22, rough: 0.55, facet: 0.92, bevel: 1.2 } : look.rock;
-  const cells = rockCells(geo, seq(0x51f15e), style);
-  paintRock(ctx, geo, mat, cells, style);
-  if (l.golden) gilding(ctx, seq(0x77));
-  else look.face(ctx, geo, seq(0xface), lw);
-  paintShade(ctx, geo, l.golden ? '#FFFCE0' : look.rim, l.golden ? '#FFE066' : look.bounce, l.golden ? 0.42 : 1);
-  if (l.golden && l.rarity === 'COMMON') emblem(ctx);
-  paintRarityFace(ctx, geo, dress, l.seed, lw, l.golden);
-  // Polish: sharp catch-lights on the brightest planes. Mastery adds more.
-  const bright = cells.filter((c) => c.seed[1] < 0.1 && c.seed[0] < 0.2).sort((a, b) => b.k - a.k);
-  const shines = l.golden ? 4 : l.stars >= 3 ? 4 : l.stars >= 2 ? 3 : 2;
-  for (let i = 0; i < shines; i++) {
-    const c = bright[i];
-    if (c) glint(ctx, c.seed[0] - 0.05, c.seed[1] - 0.07, i ? 0.06 : 0.12, '#FFFFFF', i ? 0.85 : 1);
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.beginPath();
-  ctx.ellipse(-0.47, -0.45, 0.095, 0.032, -0.68, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(-0.57, -0.33, 0.018, 0, TAU);
+  tracePath(ctx, geometry(l.tier, l.seed));
+  ctx.fillStyle = g;
   ctx.fill();
   ctx.restore();
-
-  inkOutline(ctx, geo, lw);
-  if (l.golden) goldFront(ctx, seq(0x90), lw);
-  else look.front?.(ctx, geo, seq(0xf40), lw);
-  paintRarityFront(ctx, geo, dress, l.seed, lw);
 }
 
-function shellSprite(ctx: Ctx, l: Look, r: number, locked = false): HTMLCanvasElement {
-  const px = bucket(r * dprOf(ctx));
-  const key = `${l.tier}|${l.seed}|${l.stars}|${l.rarity}|${l.golden ? 1 : 0}|${px}|${locked ? 1 : 0}`;
-  return shellSprites.get(key, BOX_W * px, BOX_H * px, (c) => {
-    c.setTransform(px, 0, 0, px, BOX_X * px, BOX_TOP * px);
-    paintShell(c, l, inkWidth(r));
-    if (!locked) return;
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.globalCompositeOperation = 'source-atop';
-    const g = c.createLinearGradient(0, 0, c.canvas.width, c.canvas.height);
-    g.addColorStop(0.15, 'rgba(78,62,120,0.94)');
-    g.addColorStop(0.5, 'rgba(42,32,74,0.95)');
-    g.addColorStop(0.9, 'rgba(18,12,32,0.97)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, c.canvas.width, c.canvas.height);
-    c.globalCompositeOperation = 'source-over';
-  });
-}
-
-const blit = (ctx: Ctx, img: HTMLCanvasElement, r: number): void => {
-  ctx.drawImage(img, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_H * r);
-};
-
-/** The light-giving parts of a shell, painted at half size: it is soft anyway. */
-function glowSprite(ctx: Ctx, l: Look, r: number): HTMLCanvasElement | null {
+/** Glowing seams breathe and carry sparks; crystal tips twinkle. */
+function shellLife(ctx: Ctx, o: GeodeDrawOptions, l: Look): void {
+  const fx = META.fx[`${l.tier}-${l.golden ? 'golden' : l.rarity.toLowerCase()}`];
+  if (!fx) return;
+  const calm = reducedMotion();
+  const t = o.time;
+  ctx.save();
+  ctx.scale(o.r, o.r);
+  ctx.globalCompositeOperation = 'lighter';
   const kind = getTier(l.tier).silhouette;
-  const lava = kind === 'obsidian' && !l.golden;
-  if (l.rarity === 'COMMON' && !lava) return null;
-  const px = Math.max(16, Math.round(bucket(r * dprOf(ctx)) / 2));
-  return glowSprites.get(`${l.tier}|${l.seed}|${l.rarity}|${l.golden ? 1 : 0}|${px}`, BOX_W * px, BOX_H * px, (c) => {
-    c.setTransform(px, 0, 0, px, BOX_X * px, BOX_TOP * px);
-    const geo = geometry(l.tier, l.seed);
-    if (lava) {
-      for (const v of obsidianCracks(rng(l.seed ^ 0xface))) {
-        strokeLine(c, v, 'rgba(255,90,10,0.3)', 0.15);
-        strokeLine(c, v, 'rgba(255,170,40,0.55)', 0.06);
+  if (l.rarity === 'COMMON' && !l.golden && (kind === 'obsidian' || kind === 'meteor' || kind === 'frost')) {
+    const beat = calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * 2);
+    orb(ctx, 0, 0.05, 0.8, rgb(MATERIALS[kind].energy), 0.06 + beat * 0.12);
+  }
+  if (!l.golden && l.rarity !== 'COMMON') {
+    const tone = TONES[l.rarity];
+    const beat = calm ? 0.4 : Math.pow(0.5 + 0.5 * Math.sin(t * (l.rarity === 'RARE' ? 2.2 : 3)), 1.6);
+    const veins = fx.veins.map(pairs);
+    for (const v of veins) {
+      strokeLine(ctx, v, css(tone.glow, 0.05 + beat * 0.2), 0.085);
+      strokeLine(ctx, v, css(tone.glow, 0.08 + beat * 0.32), 0.032);
+    }
+    if (!calm) {
+      for (let i = 0; i < veins.length; i += 2) {
+        const v = veins[i]!;
+        const k = ((t * 0.55 + i * 0.29) % 1.5) * (v.length - 1);
+        const a = v[Math.floor(k)];
+        const b = v[Math.floor(k) + 1];
+        if (!a || !b) continue;
+        const x = lerp(a[0], b[0], k % 1);
+        const y = lerp(a[1], b[1], k % 1);
+        orb(ctx, x, y, 0.15, tone.glow, 0.85);
+        glint(ctx, x, y, 0.07, '#FFFFFF', 0.9);
       }
     }
-    paintRarityGlow(c, geo, dressing(l), l.seed);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  pairs(fx.tips).forEach(([x, y], i) => {
+    const a = calm ? 0 : clamp(Math.sin(t * 2.3 + i * 2.1) * 2.2 - 1.2);
+    glint(ctx, x, y, 0.15 * (0.4 + a * 0.6), '#FFFFFF', a);
   });
+  if (l.golden) {
+    for (let i = 0; i < 6; i++) {
+      const a = clamp(Math.sin(t * 2.7 + i * 1.9) * 1.8 - 0.7);
+      glint(ctx, Math.sin(i * 7.3) * 0.72, Math.cos(i * 4.1) * 0.55, 0.17 * (0.5 + a * 0.6), '#FFFDF0', a);
+    }
+  }
+  ctx.restore();
 }
 
 // ---------- Motion ----------
@@ -289,25 +206,16 @@ const rainbow = (time: number, offset = 0): string => hsl(time * 90 + offset, 95
 
 const GOLD_GLOW: RGB = [255, 196, 40];
 
-/** Flat beams of light turning behind the stone. */
-function beams(ctx: Ctx, x: number, y: number, radius: number, count: number, spin: number, color: (i: number) => string, a: number): void {
+/** Soft beams of light turning behind the stone. */
+function beams(ctx: Ctx, x: number, y: number, radius: number, count: number, spin: number, colors: readonly string[], a: number): void {
   if (a <= 0.01) return;
-  const prev = ctx.globalAlpha;
-  const half = (Math.PI / count) * 0.4;
-  for (let i = 0; i < count; i++) {
-    const ang = spin + (i * TAU) / count;
-    const len = radius * (i % 2 ? 0.8 : 1);
-    ctx.fillStyle = color(i);
-    for (const [k, w, s] of [[1, 1, 0.5], [0.74, 0.55, 0.9]] as const) {
-      ctx.globalAlpha = prev * a * s;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(ang - half * w) * len * k, y + Math.sin(ang - half * w) * len * k);
-      ctx.lineTo(x + Math.cos(ang + half * w) * len * k, y + Math.sin(ang + half * w) * len * k);
-      ctx.fill();
-    }
-  }
-  ctx.globalAlpha = prev;
+  const img = beamSprite(count, colors);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(spin);
+  ctx.globalAlpha *= clamp(a);
+  ctx.drawImage(img, -radius, -radius, radius * 2, radius * 2);
+  ctx.restore();
 }
 
 /** The light a dressed geode gives off behind itself. */
@@ -318,7 +226,7 @@ function aura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
   const pulse = calm ? 0.6 : 0.5 + 0.5 * Math.sin(time * 2.4);
   if (l.golden) {
     orb(ctx, x, y, r * (1.6 + pulse * 0.08), GOLD_GLOW, (0.62 + pulse * 0.16) * a);
-    beams(ctx, x, y, r * 1.55, 9, time * 0.22, (i) => (i % 2 ? '#FFF3B0' : '#FFC52E'), 0.24 * a);
+    beams(ctx, x, y, r * 1.7, 10, time * 0.22, ['#FFC52E', '#FFF3B0'], 0.5 * a);
   }
   if (l.rarity === 'RARE') {
     orb(ctx, x, y, r * (1.42 + pulse * 0.06), TONES.RARE.glow, (0.5 + pulse * 0.18) * a);
@@ -326,8 +234,8 @@ function aura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
     orb(ctx, x, y, r * (1.62 + pulse * 0.1), TONES.EPIC.glow, (0.6 + pulse * 0.2) * a);
     orb(ctx, x, y + r * 0.75, r * 1.25, TONES.EPIC.glow, 0.5 * a, r * 0.32);
   } else if (l.rarity === 'MYTHIC') {
-    beams(ctx, x, y, r * 1.65, 10, time * 0.26, (i) => (i % 3 === 0 ? '#FFFBE0' : '#FFC52E'), (0.34 + pulse * 0.08) * a);
-    beams(ctx, x, y, r * 1.4, 5, -time * 0.4, (i) => rainbow(time, i * 70), 0.24 * a);
+    beams(ctx, x, y, r * 1.85, 12, time * 0.26, ['#FFC52E', '#FFC52E', '#FFFBE0'], (0.65 + pulse * 0.15) * a);
+    beams(ctx, x, y, r * 1.55, 5, -time * 0.4, PRISM.map((p) => p[0]), 0.45 * a);
     orb(ctx, x, y, r * (1.48 + pulse * 0.1), TONES.MYTHIC.glow, (0.72 + pulse * 0.18) * a);
     orb(ctx, x, y + r * 0.78, r * 1.3, [255, 220, 110], 0.6 * a, r * 0.34);
   }
@@ -359,28 +267,20 @@ function masteryRing(ctx: Ctx, o: GeodeDrawOptions, a: number): void {
 
 /** Little rocks circling the floating meteor. */
 function satellites(ctx: Ctx, o: GeodeDrawOptions, front: boolean): void {
-  const mat = MATERIALS.meteor;
+  const img = sprite('geode/8-common');
+  if (!img) return;
   for (let i = 0; i < 3; i++) {
     const a = o.time * 0.75 + (i * TAU) / 3 + (o.seed % 7);
     const s = Math.sin(a);
     if (s >= 0 !== front) continue;
     const x = o.x + Math.cos(a) * o.r * 1.24;
     const y = o.y - o.r * 0.06 + s * o.r * 0.28 - Math.cos(a) * o.r * 0.24;
-    const size = o.r * (0.085 - i * 0.016) * (1 + s * 0.2);
-    const pts: Pt[] = Array.from({ length: 6 }, (_, j) => {
-      const b = a * 1.7 + (j / 6) * TAU;
-      const d = size * (j % 2 ? 0.78 : 1.12);
-      return [x + Math.cos(b) * d, y + Math.sin(b) * d] as Pt;
-    });
-    fillPoly(ctx, pts, mat.light);
-    fillPoly(ctx, [[x, y], pts[1]!, pts[2]!, pts[3]!], mat.base);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(1, o.r * 0.018);
-    ctx.beginPath();
-    ctx.moveTo(pts[0]![0], pts[0]![1]);
-    for (const [px, py] of pts) ctx.lineTo(px, py);
-    ctx.closePath();
-    ctx.stroke();
+    const size = o.r * (0.34 - i * 0.06) * (1 + s * 0.2);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a * 1.3);
+    ctx.drawImage(img, -size / 2, -size * (BOX_TOP / BOX_W), size, size);
+    ctx.restore();
   }
 }
 
@@ -452,21 +352,26 @@ function megaBands(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
         ctx.lineWidth = w;
         ctx.stroke();
       };
-      path(0.02, INK, 0.19);
-      path(0, '#5C6478', 0.14);
-      path(-0.035, '#B9C2D6', 0.035);
+      // A rounded iron band: drop shadow, dark edges, rolled highlight.
+      path(0.06, 'rgba(14,4,30,0.4)', 0.165);
+      path(0.006, '#120F20', 0.155);
+      path(0, '#343A55', 0.125);
+      path(-0.01, '#565F82', 0.082);
+      path(-0.026, '#98A3C6', 0.032);
+      path(-0.031, '#F2F6FF', 0.01);
+      path(0.04, 'rgba(255,170,70,0.6)', 0.012);
       for (let k = 1; k < 8; k++) {
         const t = k / 8;
         const u = 1 - t;
         const x = u * u * x0 + 2 * u * t * mx + t * t * x1;
         const y = u * u * y0 + 2 * u * t * my + t * t * y1;
-        ctx.beginPath();
-        ctx.arc(x, y, 0.036, 0, TAU);
-        ctx.fillStyle = '#FFD24A';
-        ctx.fill();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 0.016;
-        ctx.stroke();
+        for (const [dx, dy, rad, col] of [[0.008, 0.014, 0.048, 'rgba(14,4,30,0.6)'], [0, 0, 0.042, '#B8720A'],
+          [-0.006, -0.007, 0.032, '#FFC52E'], [-0.012, -0.014, 0.014, '#FFF8D0']] as const) {
+          ctx.beginPath();
+          ctx.arc(x + dx, y + dy, rad, 0, TAU);
+          ctx.fillStyle = col;
+          ctx.fill();
+        }
       }
     });
   });
@@ -566,7 +471,6 @@ function splitState(o: GeodeDrawOptions): SplitState {
   };
 }
 
-const RANK: Record<Rarity, number> = { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 };
 /** How the light escalates with rarity. */
 const BLAZE = [
   { glow: 0.42, size: 1.5, rays: 0, sparks: 5, chips: 6, pillar: 0 },
@@ -604,12 +508,12 @@ function splitBack(ctx: Ctx, o: GeodeDrawOptions): void {
     orb(ctx, x, y - r * 0.5, r * 0.18 * flare, [255, 255, 255], spec.pillar * 0.7 * strength, r * 1.4);
   }
   if (spec.rays) {
-    const tint = css(mixRgb(colour, [255, 255, 255], 0.3));
-    beams(ctx, x, cy, r * 1.65 * lerp(0.6, 1, s.a), spec.rays, time * 0.24,
-      (i) => (mythic ? (i % 2 ? '#FFD454' : rainbow(time, i * 40)) : tint), (rank === 1 ? 0.24 : 0.36) * strength);
+    const hex = `#${mixRgb(colour, [255, 255, 255], 0.3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+    beams(ctx, x, cy, r * 1.9 * lerp(0.6, 1, s.a), spec.rays, time * 0.24,
+      mythic ? ['#FFD454', PRISM[0]![0], '#FFD454', PRISM[1]![0], '#FFD454', PRISM[3]![0]] : [hex], (rank === 1 ? 0.5 : 0.75) * strength);
   }
   if (s.jackpot) {
-    beams(ctx, x, cy, r * 1.65 * lerp(0.5, 1, s.a), 14, -time * 0.5, (i) => (i % 2 ? '#FFFBE8' : '#FFD84A'), 0.34 * s.a);
+    beams(ctx, x, cy, r * 1.9 * lerp(0.5, 1, s.a), 14, -time * 0.5, ['#FFD84A', '#FFFBE8'], 0.7 * s.a);
   }
   // Shock rings at the moment of the break.
   for (let i = 0; i < Math.max(0, rank); i++) {
@@ -635,22 +539,9 @@ function splitBack(ctx: Ctx, o: GeodeDrawOptions): void {
   }
 }
 
-/** Unit box of the erupting cluster sprite. */
-const BX = 1.4;
-const BT = 1.35;
-const BB = 0.6;
-
-function burstSprite(ctx: Ctx, o: GeodeDrawOptions): { key: string; paint: () => HTMLCanvasElement } {
-  const px = bucket(o.r * BURST * dprOf(ctx));
-  const key = `burst|${o.crystal.id}|${px}`;
-  return {
-    key,
-    paint: () => cutSprites.get(key, BX * 2 * px, (BT + BB) * px, (c) => {
-      c.setTransform(px, 0, 0, px, BX * px, BT * px);
-      paintBurst(c, o.crystal, o.crystal.rarity, inkWidth(o.r) / BURST);
-    }),
-  };
-}
+/** Radii per unit of the rendered cluster: rarer finds throw up a bigger fan. */
+const burstUnit = (o: GeodeDrawOptions): number => o.r * (0.86 + RANK[o.crystal.rarity] * 0.07);
+const burstPx = (ctx: Ctx, o: GeodeDrawOptions): number => bucket(o.r * dprOf(ctx));
 
 function splitCore(ctx: Ctx, o: GeodeDrawOptions): void {
   const s = splitState(o);
@@ -664,88 +555,87 @@ function splitCore(ctx: Ctx, o: GeodeDrawOptions): void {
   // The cluster thrusts up out of the heart of the stone.
   const k = clamp((s.t - 0.04) / 0.42);
   if (k > 0 && !s.miss) {
-    const unit = r * BURST * easeOutBack(k, 2) * (s.jackpot ? 1.07 : 1);
-    const img = burstSprite(ctx, o).paint();
-    ctx.drawImage(img, x - BX * unit, y + r * 0.34 - 0.34 * unit - BT * unit, BX * 2 * unit, (BT + BB) * unit);
+    const unit = burstUnit(o) * easeOutBack(k, 2) * (s.jackpot ? 1.07 : 1);
+    const img = burstSprite(o.crystal, burstPx(ctx, o));
+    if (img) ctx.drawImage(img, x - BOX_X * unit, y + r * 0.34 - (BOX_TOP + BURST_ROOT) * unit, BOX_W * unit, BOX_W * unit);
   }
   if (s.jackpot) orb(ctx, x, y, r * 0.95, [255, 246, 200], 0.7 * s.a);
 }
 
-const CUT_W = 2.5 * CUT_SX;
-const CUT_H = 2.3;
-
-function cutKey(ctx: Ctx, o: GeodeDrawOptions, side: -1 | 1, miss: boolean): { key: string; px: number } {
-  const px = bucket(o.r * dprOf(ctx));
+const halfLook = (o: GeodeDrawOptions, miss: boolean): HalfLook => {
   const l = lookOf(o);
-  return { px, key: `${o.tier}|${o.seed}|${o.crystal.id}|${o.stars}|${l.rarity}|${l.golden ? 1 : 0}|${px}|${side}|${miss ? 1 : 0}` };
-}
+  return { tier: o.tier, rarity: l.rarity, golden: l.golden, stars: o.stars, crystal: o.crystal, miss };
+};
 
-function cutSprite(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry, side: -1 | 1, miss: boolean): HTMLCanvasElement {
-  const { key, px } = cutKey(ctx, o, side, miss);
-  const l = lookOf(o);
-  return cutSprites.get(key, CUT_W * px, CUT_H * px, (c) => {
-    c.setTransform(px, 0, 0, px, (CUT_W / 2) * px, (CUT_H / 2) * px);
-    paintCutFace(c, geo, o.crystal, o.stars, o.seed + side, CUT_SX, CUT_SY, inkWidth(o.r), side, miss, materialOf(l), l.rarity);
-  });
-}
+/** Pale crystals are already bright: give them less added light so the points stay visible. */
+const glowRoom = (hex: string): number => {
+  const [cr, cg, cb] = rgb(hex);
+  return 1 - 0.8 * clamp((cr * 0.3 + cg * 0.55 + cb * 0.15) / 255);
+};
 
 /** Paint the split art one piece per frame while the geode waits, so the break never hitches. */
-function prewarm(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
+function prewarm(ctx: Ctx, o: GeodeDrawOptions): void {
   if (o.seed === previewSeed(o.tier) || o.spawnAge < SPAWN_TIME + 0.2 || (o.hitAge !== null && o.hitAge < 0.4)) return;
-  for (const side of [-1, 1] as const) {
-    if (!cutSprites.has(cutKey(ctx, o, side, false).key)) {
-      cutSprite(ctx, o, geo, side, false);
-      return;
-    }
-  }
-  const burst = burstSprite(ctx, o);
-  if (!cutSprites.has(burst.key)) burst.paint();
+  const px = bucket(o.r * dprOf(ctx));
+  const look = halfLook(o, false);
+  if (!hasHalf(look, px)) halfSprite(look, px);
+  else if (!hasBurst(o.crystal, burstPx(ctx, o))) burstSprite(o.crystal, burstPx(ctx, o));
   else warmSpecimen(ctx, o.crystal, o.r * HERO);
 }
 
-function halfOfShell(
-  ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1, geo: Geometry, shell: HTMLCanvasElement,
-): void {
+function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1, geo: Geometry): void {
   const { r } = o;
   const q = s.q;
+  const face = halfSprite(halfLook(o, s.miss), bucket(r * dprOf(ctx)));
   ctx.save();
-  ctx.translate(o.x + side * r * HALF_SPREAD * s.p, o.y + r * 0.055 * q);
+  ctx.translate(o.x + side * r * HALF_SPREAD * s.p, o.y + r * 0.02 * q);
   ctx.rotate(side * HALF_TILT * s.p);
 
-  // Outer bowl: the shell turns from a clipped half into a foreshortened back.
-  ctx.save();
-  ctx.translate(side * r * BOWL_SHIFT * q, 0);
-  ctx.scale(lerp(1, BOWL_SX, q), lerp(1, 0.95, q));
-  if (q < 0.999) {
-    const edge = geo.split.map(([px, py]) => [(px - side * q * 1.6) * r, py * r] as Pt);
+  // The outer face of this half, giving way as the stone turns to show its inside.
+  const outer = face ? clamp(1.35 - q * 1.7) : 1;
+  if (outer > 0.02) {
+    ctx.save();
+    ctx.globalAlpha *= outer;
+    ctx.scale(lerp(1, 0.72, q), 1);
+    const edge = geo.split.map(([px, py]) => [px * r, py * r] as Pt);
     ctx.beginPath();
     ctx.moveTo(side * r * 2, -r * 1.7);
     for (const [px, py] of edge) ctx.lineTo(px, py);
     ctx.lineTo(side * r * 2, r * 1.4);
     ctx.closePath();
     ctx.clip();
-    blit(ctx, shell, r);
-    // Ink the broken edge while the half still shows its outer face.
+    paintShell(ctx, lookOf(o), r);
+    // A bright seam along the fresh break.
+    ctx.save();
     ctx.scale(r, r);
     ctx.beginPath();
     tracePath(ctx, geo);
     ctx.clip();
-    strokeLine(ctx, geo.split.map(([px, py]) => [px - side * q * 1.6, py] as Pt), INK, inkWidth(r) * 2);
-  } else {
-    blit(ctx, shell, r);
+    strokeLine(ctx, geo.split, 'rgba(255,246,214,0.6)', 0.05);
+    ctx.restore();
+    ctx.restore();
   }
-  ctx.restore();
 
-  // Cut face turning into view.
-  if (q > 0.02) {
-    const face = cutSprite(ctx, o, geo, side, s.miss);
+  // The opened half turning into view, mirrored for the right side.
+  if (face && q > 0.02) {
     ctx.save();
-    ctx.scale(q, 1);
-    ctx.drawImage(face, (-CUT_W / 2) * r, (-CUT_H / 2) * r, CUT_W * r, CUT_H * r);
-    const pulse = 0.82 + 0.18 * Math.sin(o.time * 3 + side);
-    ctx.globalCompositeOperation = 'lighter';
-    orb(ctx, 0, r * 0.12, r * CUT_SX * CAVITY * 1.3, rgb(o.crystal.color),
-      (s.miss ? 0.07 : s.jackpot ? 0.46 : 0.24) * pulse, r * CAVITY * 1.0);
+    ctx.scale(-side * lerp(0.45, 1, q), 1);
+    ctx.globalAlpha *= clamp(q * 2.2);
+    blit(ctx, face, r);
+    const mid = META.half[String(o.tier)]?.mid;
+    if (mid) {
+      const pulse = 0.82 + 0.18 * Math.sin(o.time * 3 + side);
+      ctx.globalCompositeOperation = 'lighter';
+      orb(ctx, mid[0]! * r, mid[1]! * r + r * 0.06, r * 0.48, rgb(o.crystal.color),
+        (s.miss ? 0.05 : s.jackpot ? 0.4 : 0.2) * pulse * glowRoom(o.crystal.color), r * 0.55);
+      if (!s.miss) {
+        for (let i = 0; i < (o.stars >= 2 ? 6 : 4); i++) {
+          const a = clamp(Math.sin(o.time * 2.9 + i * 2.3 + side) * 2 - 0.9);
+          glint(ctx, (mid[0]! + Math.sin(i * 5.3 + side) * 0.22) * r, (mid[1]! + Math.cos(i * 3.7) * 0.3) * r,
+            r * 0.09 * (0.5 + a * 0.5), '#FFFFFF', a);
+        }
+      }
+    }
     ctx.restore();
   }
   ctx.restore();
@@ -772,41 +662,48 @@ function chips(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, count: number): voi
     ctx.globalAlpha = fade;
     fillPoly(ctx, pts, gem[0]);
     fillPoly(ctx, [pts[0]!, pts[1]!, pts[2]!], gem[1]);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(0.8, o.r * 0.012);
-    ctx.stroke();
+    strokeLine(ctx, [pts[0]!, [x, y], pts[2]!], 'rgba(255,255,255,0.85)', Math.max(0.8, size * 0.18));
     ctx.globalAlpha = 1;
   }
 }
 
-/** Little broken stones on the bench. */
+/** Broken pieces of the stone on the bench. */
 function rubble(ctx: Ctx, o: GeodeDrawOptions, s: SplitState): void {
-  const mat = materialOf(lookOf(o));
+  const golden = lookOf(o).golden;
   const r = rng(o.seed ^ 0xc41b);
   const count = s.miss ? 11 : 6;
   const floor = o.y + o.r * (FLOOR + 0.04);
   for (let i = 0; i < count; i++) {
     const side = i % 2 ? 1 : -1;
     const tx = side * (0.14 + r() * (s.miss ? 1.25 : 0.62));
-    const size = o.r * (0.035 + r() * 0.055) * (s.miss ? 1.15 : 1);
+    const size = o.r * (0.09 + r() * 0.13) * (s.miss ? 1.15 : 1);
     const k = clamp(s.t / (0.3 + r() * 0.18));
     const x = o.x + tx * o.r * easeOutCubic(k);
     const y = lerp(o.y, floor + (r() - 0.5) * o.r * 0.1, k * k) - Math.sin(k * Math.PI) * o.r * 0.34;
-    const spin = r() * TAU + (1 - k) * 5 * side;
-    const pts: Pt[] = Array.from({ length: 5 }, (_, j) => {
-      const a = spin + (j / 5) * TAU;
-      const d = size * (0.7 + r() * 0.5);
-      return [x + Math.cos(a) * d, y + Math.sin(a) * d * 0.75] as Pt;
-    });
-    fillPoly(ctx, pts, mat.base);
-    fillPoly(ctx, [pts[2]!, pts[3]!, pts[4]!], mat.light);
-    ctx.beginPath();
-    ctx.moveTo(pts[0]![0], pts[0]![1]);
-    for (const [px, py] of pts) ctx.lineTo(px, py);
-    ctx.closePath();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(1, o.r * 0.018);
-    ctx.stroke();
+    const spin = (r() - 0.5) * 0.9 + (1 - k) * 5 * side;
+    const img = chunkSprite(o.tier, golden, i);
+    if (!img) continue;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(spin);
+    ctx.drawImage(img, -size, -size, size * 2, size * 2);
+    ctx.restore();
+  }
+}
+
+/** Prism lights circling a Mythic stone, in unit space. */
+function mythicOrbit(ctx: Ctx, time: number, front: boolean): void {
+  for (let i = 0; i < 7; i++) {
+    const a = time * 0.8 + (i * TAU) / 7;
+    if (Math.sin(a) >= 0 !== front) continue;
+    const col = rgb(PRISM[i % 5]![0]);
+    for (let k = 3; k >= 0; k--) {
+      const b = a - k * 0.1;
+      const x = Math.cos(b) * 1.16;
+      const y = -0.06 + Math.sin(b) * 0.3 - Math.cos(b) * 0.14;
+      orb(ctx, x, y, 0.13 - k * 0.022, col, 0.9 - k * 0.2);
+      if (!k) glint(ctx, x, y, 0.09, '#FFFFFF', 0.95);
+    }
   }
 }
 
@@ -820,7 +717,6 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
   const s = splitState(o);
   const l = lookOf(o);
   const geo = geometry(o.tier, o.seed);
-  const shell = shellSprite(ctx, l, o.r);
   const { x, y, r, time } = o;
   const rarity = o.crystal.rarity;
   const rank = RANK[rarity];
@@ -835,8 +731,8 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
     mythicOrbit(ctx, time, false);
     ctx.restore();
   }
-  halfOfShell(ctx, o, s, -1, geo, shell);
-  halfOfShell(ctx, o, s, 1, geo, shell);
+  halfOfShell(ctx, o, s, -1, geo);
+  halfOfShell(ctx, o, s, 1, geo);
 
   // The specimen pops up out of the heart of the stone.
   const c = clamp((s.t - 0.1) / 0.46);
@@ -964,42 +860,21 @@ export function drawGeodeFront(ctx: CanvasRenderingContext2D, o: GeodeDrawOption
   }
   const l = lookOf(o);
   const geo = geometry(o.tier, o.seed);
-  const shell = shellSprite(ctx, l, o.r);
-  // Painted a few frames after the shell so a spawn never does both at once.
-  const light = o.spawnAge > SPAWN_TIME * 0.7 ? glowSprite(ctx, l, o.r) : null;
   ctx.save();
   applyPose(ctx, o, p);
-  blit(ctx, shell, o.r);
-  if (light) {
-    const beat = reducedMotion() ? 0.4 : Math.pow(0.5 + 0.5 * Math.sin(o.time * (l.rarity === 'RARE' ? 2.2 : 3)), 1.6);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha *= 0.05 + beat * 0.42;
-    blit(ctx, light, o.r);
-    ctx.restore();
-  }
+  paintShell(ctx, l, o.r);
   gleam(ctx, o, l, geo);
+  if (o.spawnAge > SPAWN_TIME * 0.6) shellLife(ctx, o, l);
   megaBands(ctx, o, geo);
   megaCracks(ctx, o, l, geo);
-  if (o.spawnAge > SPAWN_TIME * 0.6) {
-    ctx.save();
-    ctx.scale(o.r, o.r);
-    rarityLive(ctx, dressing(l), o.time, reducedMotion());
-    if (l.golden) {
-      for (let i = 0; i < 6; i++) {
-        const a = clamp(Math.sin(o.time * 2.7 + i * 1.9) * 1.8 - 0.7);
-        const at: Pt = [Math.sin(i * 7.3) * 0.9, -0.2 + Math.cos(i * 4.1) * 0.7];
-        glint(ctx, at[0], at[1], 0.17 * (0.5 + a * 0.6), '#FFFDF0', a);
-      }
-    }
-    ctx.restore();
-  }
   ctx.restore();
   if (geo.kind === 'meteor' && o.spawnAge > SPAWN_TIME) satellites(ctx, o, true);
   tierMotes(ctx, o);
   ctx.restore();
-  prewarm(ctx, o, geo);
+  prewarm(ctx, o);
 }
+
+const waiting = new WeakSet<CanvasRenderingContext2D>();
 
 const SLOT_FOR: Record<Rarity, number> = { COMMON: 0, RARE: 2, EPIC: 4, MYTHIC: 5 };
 
@@ -1009,10 +884,28 @@ export function drawGeodePreview(
   time: number, opts?: { open?: boolean; locked?: boolean; rarity?: Rarity; golden?: boolean },
 ): void {
   const def = getTier(tier);
+  const golden = opts?.golden ?? false;
+  const rarity = opts?.rarity ?? 'COMMON';
+  // Some callers paint once: repaint when a picture that was still decoding arrives.
+  const needed = opts?.locked ? [shellName(def.tier, 'COMMON', false)]
+    : [shellName(def.tier, rarity, golden), ...(opts?.open ? [`geode/${def.tier}-half`, 'geode/burst'] : [])];
+  if (needed.some((n) => !sprite(n)) && !waiting.has(ctx)) {
+    waiting.add(ctx);
+    const at = ctx.getTransform();
+    const fade = ctx.globalAlpha;
+    void Promise.all(needed.map((n) => preloadSprites(n))).then(() => {
+      waiting.delete(ctx);
+      if (needed.some((n) => !sprite(n))) return;
+      ctx.save();
+      ctx.setTransform(at);
+      ctx.globalAlpha = fade;
+      ctx.clearRect(x - r * 1.35, y - r * 1.35, r * 2.7, r * 2.7);
+      drawGeodePreview(ctx, tier, x, y, r, stars, time, opts);
+      ctx.restore();
+    });
+  }
   const seed = previewSeed(def.tier);
   const s = clamp(Math.round(stars) || 1, 1, 5);
-  const rarity = opts?.rarity ?? 'COMMON';
-  const golden = opts?.golden ?? false;
   if (opts?.locked) {
     const rr = r * 0.92;
     ctx.save();
@@ -1020,7 +913,8 @@ export function drawGeodePreview(
     orb(ctx, x, y, r, [140, 112, 220], 0.34 + pulse * 0.14);
     contactShadow(ctx, x, y + rr * FLOOR, rr * 0.9, 0.5);
     ctx.translate(x, y);
-    blit(ctx, shellSprite(ctx, { tier: def.tier, seed, stars: 1, rarity: 'COMMON', golden: false }, rr, true), rr);
+    const img = lockedSprite(def.tier, bucket(rr * dprOf(ctx)));
+    if (img) blit(ctx, img, rr);
     orb(ctx, 0, -rr * 0.05, rr * 0.55, [190, 160, 255], 0.4);
     ctx.font = displayFont(r * 0.82);
     ctx.textAlign = 'center';
@@ -1037,7 +931,7 @@ export function drawGeodePreview(
   }
   const open = opts?.open ?? false;
   const plain = rarity === 'COMMON' && !golden;
-  const rr = open ? r * 0.62 : r * (plain ? 0.88 : 0.78);
+  const rr = open ? r * 0.62 : r * (plain ? 0.9 : 0.8);
   const slot = opts?.rarity ? SLOT_FOR[rarity] : 4;
   const crystal: CrystalDef = CRYSTALS.find((c) => c.tier === def.tier && c.slot === slot) ?? CRYSTALS[0]!;
   const o: GeodeDrawOptions = {

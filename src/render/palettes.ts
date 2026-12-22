@@ -1,18 +1,12 @@
-/** Colour sets for the six workshop eras. Owned by the WORKSHOPS agent (background art). */
+/** Colour sets for the six workshop eras: the light and the accents laid over the rendered rooms. */
 
 export interface EraPalette {
-  /** Wall base, darker shade, lighter shade. */
+  /** Wall base, darker shade, lighter shade (seen only while its picture loads). */
   wall: [string, string, string];
-  /** Structural timber / stone / metal of posts, beam, frames and shelf: base, dark, light. */
-  frame: [string, string, string];
-  /** Bench top base, grain (dark), sheen (light). */
+  /** Bench top dark, base and light, for its edges. */
   bench: [string, string, string];
-  /** Bench front base, grain (dark), sheen (light). */
+  /** Bench front dark, base and light. */
   front: [string, string, string];
-  /** Metal / trim accent and its highlight. */
-  trim: [string, string];
-  /** Work mat under the geode: field, border. */
-  mat: [string, string];
   /** Lamp glow, sunbeam and mote colours as "r,g,b". */
   glow: string;
   ray: string;
@@ -23,73 +17,65 @@ export interface EraPalette {
   /** Edge darkening "r,g,b" and strength. */
   shade: string;
   shadeAlpha: number;
+  /** Coloured light from the left and right that keeps the room saturated. */
+  tint: [string, string];
+  /** Jewel colours for string lights and inlays. */
+  jewels: [string, string, string];
 }
 
 export const ERA_PALETTES: EraPalette[] = [
-  { // Splintered Crate: weathered umber, one warm bulb.
-    wall: ['#584034', '#33221e', '#7a5a45'],
-    frame: ['#5d3c29', '#2a1a12', '#93694a'],
-    bench: ['#a5754a', '#5a3820', '#d3a26c'],
-    front: ['#654330', '#342016', '#8a603f'],
-    trim: ['#8d8a86', '#d4cfc7'],
-    mat: ['#8c7356', '#c4a67c'],
-    glow: '255,170,80', ray: '255,168,100', mote: '255,208,150',
-    rayAlpha: 0.55, glowAlpha: 0.8,
-    shade: '14,6,14', shadeAlpha: 0.7,
+  { // Splintered Crate: cherry crate wood under a plum dusk, one warm bulb.
+    wall: ['#9a3f3c', '#4a1c48', '#d0704a'],
+    bench: ['#7a2c16', '#c97c34', '#ffc872'],
+    front: ['#3c0e1c', '#7c2c28', '#c4603a'],
+    glow: '255,166,70', ray: '255,150,110', mote: '255,208,150',
+    rayAlpha: 0.6, glowAlpha: 0.85,
+    shade: '40,4,52', shadeAlpha: 0.56,
+    tint: ['#ff2f8e', '#ff9a1f'], jewels: ['#ffb02e', '#ff5c7a', '#3fe0d0'],
   },
-  { // Oak Workbench: honey oak, cream plaster, teal enamel.
-    wall: ['#b98f66', '#8a6444', '#d8b488'],
-    frame: ['#96582a', '#4f2a12', '#d0914f'],
-    bench: ['#c4843f', '#7a431b', '#eeb66c'],
-    front: ['#86491f', '#4b260f', '#b06c34'],
-    trim: ['#2f8f86', '#9fe0d2'],
-    mat: ['#713a26', '#d19a5c'],
-    glow: '255,212,135', ray: '255,230,165', mote: '255,242,205',
-    rayAlpha: 0.85, glowAlpha: 0.55,
-    shade: '40,18,20', shadeAlpha: 0.52,
+  { // Oak Workbench: honey oak against sunny turquoise plaster.
+    wall: ['#22a6a4', '#0f5f7c', '#72dcc4'],
+    bench: ['#8a3c08', '#e09030', '#ffd488'],
+    front: ['#561a06', '#a8481a', '#ee8a34'],
+    glow: '255,212,120', ray: '255,230,150', mote: '255,242,195',
+    rayAlpha: 0.9, glowAlpha: 0.6,
+    shade: '44,10,46', shadeAlpha: 0.42,
+    tint: ['#00c8ff', '#ffb000'], jewels: ['#ff4f6d', '#ffd23f', '#38e8ff'],
   },
-  { // Brass Pegboard: hunter green, walnut, brass.
-    wall: ['#31574a', '#1b362e', '#4a7562'],
-    frame: ['#633a20', '#32190c', '#9a633a'],
-    bench: ['#8b5128', '#4a2510', '#ba7a43'],
-    front: ['#57311a', '#2c1509', '#7f4c2b'],
-    trim: ['#d6a23c', '#ffe69c'],
-    mat: ['#1f6a55', '#e3bb59'],
-    glow: '255,196,100', ray: '255,218,145', mote: '255,226,160',
-    rayAlpha: 0.65, glowAlpha: 0.8,
-    shade: '10,16,18', shadeAlpha: 0.58,
+  { // Brass Pegboard: emerald boards, mahogany, bright brass.
+    wall: ['#128258', '#043a36', '#20c07c'],
+    bench: ['#541206', '#ac4c18', '#fa9648'],
+    front: ['#300806', '#6e2410', '#b84c22'],
+    glow: '255,196,80', ray: '255,218,130', mote: '255,226,150',
+    rayAlpha: 0.7, glowAlpha: 0.85,
+    shade: '4,14,40', shadeAlpha: 0.48,
+    tint: ['#00e6a0', '#ffa818'], jewels: ['#3cf0a0', '#ffd23f', '#ff6a5c'],
   },
-  { // Velvet Jeweler Mat: deep teal damask, mahogany, gold.
-    wall: ['#155661', '#0a2d3b', '#22798a'],
-    frame: ['#57211f', '#26090b', '#93443a'],
-    bench: ['#6b2a22', '#33100e', '#9e4a39'],
-    front: ['#4a1a19', '#210a0b', '#73302a'],
-    trim: ['#e3b347', '#fff0ae'],
-    mat: ['#98183c', '#f2ca66'],
-    glow: '255,184,110', ray: '176,196,255', mote: '255,216,150',
-    rayAlpha: 0.55, glowAlpha: 0.7,
-    shade: '10,6,24', shadeAlpha: 0.62,
+  { // Velvet Jeweler Mat: sapphire damask, crimson mahogany, gold.
+    wall: ['#1c5cae', '#14186a', '#2ca6d8'],
+    bench: ['#3e0618', '#8c2036', '#e05656'],
+    front: ['#28020e', '#5e0c2c', '#a8244a'],
+    glow: '255,180,110', ray: '176,196,255', mote: '255,216,150',
+    rayAlpha: 0.62, glowAlpha: 0.75,
+    shade: '14,2,48', shadeAlpha: 0.5,
+    tint: ['#c43bff', '#19c2ff'], jewels: ['#ff3d7f', '#ffd23f', '#4fd6ff'],
   },
   { // Sunlit Conservatory: sky, white iron, marble, leaf green.
-    wall: ['#9fd3d6', '#5f9fa4', '#e6f6e6'],
-    frame: ['#e9e2cd', '#9c9178', '#fffdf2'],
-    bench: ['#e4d9c2', '#b3a183', '#fffaee'],
-    front: ['#47785f', '#284c3b', '#69997c'],
-    trim: ['#d6a94a', '#ffeaa8'],
-    mat: ['#4f8d74', '#f0d488'],
-    glow: '255,224,145', ray: '255,244,190', mote: '255,250,212',
-    rayAlpha: 0.9, glowAlpha: 0.5,
-    shade: '18,46,46', shadeAlpha: 0.4,
+    wall: ['#8fe0e6', '#3fa6c4', '#eafce8'],
+    bench: ['#b89060', '#f0e2c4', '#fffcf2'],
+    front: ['#064630', '#1a8058', '#46cc8e'],
+    glow: '255,224,135', ray: '255,244,180', mote: '255,250,212',
+    rayAlpha: 0.95, glowAlpha: 0.5,
+    shade: '10,52,66', shadeAlpha: 0.32,
+    tint: ['#ff7ab8', '#ffd23f'], jewels: ['#ff6fa8', '#ffd23f', '#4fc8ff'],
   },
-  { // Crystal Grand Hall: indigo marble, gilding, violet light.
-    wall: ['#2b2267', '#130d38', '#47399a'],
-    frame: ['#e0b04c', '#8a601c', '#fff0b4'],
-    bench: ['#3b2f74', '#1a1242', '#6c5cb4'],
-    front: ['#261b59', '#100a2e', '#3f307f'],
-    trim: ['#eec059', '#fff3bd'],
-    mat: ['#3d2485', '#f0c25a'],
+  { // Crystal Grand Hall: violet marble, gilding, cyan light.
+    wall: ['#3c1ea8', '#160458', '#8040e8'],
+    bench: ['#1c085c', '#46249c', '#a080f0'],
+    front: ['#12024a', '#2e1484', '#5428c0'],
     glow: '188,206,255', ray: '190,196,255', mote: '222,232,255',
-    rayAlpha: 0.7, glowAlpha: 0.75,
-    shade: '7,3,26', shadeAlpha: 0.62,
+    rayAlpha: 0.75, glowAlpha: 0.8,
+    shade: '10,0,44', shadeAlpha: 0.5,
+    tint: ['#ff2fd0', '#14d8ff'], jewels: ['#ff5cf0', '#4ff0ff', '#ffd650'],
   },
 ];

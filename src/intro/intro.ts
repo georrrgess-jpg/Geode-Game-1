@@ -3,8 +3,9 @@
  * five seconds, and the living title menu it settles into. Owned by the OPENING agent.
  */
 import './intro.css';
-import { buddyForm, hammerVisual } from '../game/balance';
+import { preloadSprites } from '../render/sprites';
 import { formatNum } from '../shared/theme';
+import { coinIcon } from '../ui/icons';
 import type { Engine, SoundSystem } from '../shared/types';
 import { BEAT, drawPicture, HIT_STOP, RAW_END, storyTime, type Picture } from './cinematic';
 import { buildLogo } from './logo';
@@ -27,12 +28,11 @@ const ICONS = {
   soundOff: svg(`${SPEAKER}<path d="m16.5 9.5 5 5m0-5-5 5"/>`),
   musicOn: svg('<path d="M9 17V5l11-2v12"/><circle cx="6" cy="17" r="3" fill="currentColor"/><circle cx="17" cy="15" r="3" fill="currentColor"/>'),
   musicOff: svg('<path d="M9 17V5l11-2v12"/><circle cx="6" cy="17" r="3"/><circle cx="17" cy="15" r="3"/><path d="M3 3l18 18"/>'),
-  coin: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFC93C" stroke="#1E1B2E" stroke-width="2.4"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="#E8930C" stroke-width="2.2"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 19.5 12 7 19.5z" fill="#FFF4DC" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/></svg>',
 };
 
 /** Where a returning player's cinematic starts, and how fast it runs. */
-const RETURN_FROM = 1.3;
+const RETURN_FROM = 1.35;
 const RETURN_RATE = 1.2;
 
 function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () => void): void {
@@ -75,11 +75,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
   let key = '';
   let picture: Picture | null = null;
   let fontReady = false;
-  const look = {
-    heroTier: Math.max(4, Math.min(8, save.unlockedTier)),
-    buddyForm: buddyForm(save.chiselLevel),
-    hammer: returning ? hammerVisual(save.hammerLevel, save.equippedHammer) : ('gold' as const),
-  };
+  let artReady = false; // the layers are rebuilt once the rendered art has decoded
 
   const place = (node: HTMLElement, x: number, y: number, w?: number, h?: number): void => {
     node.style.left = `${x}px`;
@@ -93,14 +89,14 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
     const h = root.clientHeight;
     if (!w || !h) return;
     const nextDpr = Math.min(2, window.devicePixelRatio || 1);
-    const nextKey = `${w}x${h}@${nextDpr}:${fontReady}`;
+    const nextKey = `${w}x${h}@${nextDpr}:${fontReady}:${artReady}`;
     if (nextKey === key) return;
     key = nextKey;
     dpr = nextDpr;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     const l = computeTitleLayout(w, h);
-    picture = { layout: l, layers: buildLayers(l, dpr), logo: buildLogo(l.logo.w, dpr), ...look };
+    picture = { layout: l, layers: buildLayers(l, dpr), logo: buildLogo(l.logo.w, dpr) };
     place(play, l.play.x, l.play.y, l.play.w, l.play.h);
     play.style.fontSize = `${Math.round(l.play.h * 0.56)}px`;
     place(line, l.line.x, l.line.y);
@@ -113,8 +109,8 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
   const refreshText = (): void => {
     const s = engine.state();
     line.innerHTML = returning
-      ? `<span>Continue: <b>Lv ${s.artisanLevel}</b></span><i></i>${ICONS.coin}<span><b>${formatNum(s.coins)}</b> coins</span>`
-      : '<span>Swing the hammer. Find the crystals.</span>';
+      ? `<span>Continue: <b>Lv ${s.artisanLevel}</b></span><i></i>${coinIcon()}<span><b>${formatNum(s.coins)}</b> coins</span>`
+      : '<span>Crack geodes. Collect 48 crystals.</span>';
     for (const b of toggles.querySelectorAll<HTMLButtonElement>('button')) {
       const sfx = b.dataset.opt === 'muted';
       const on = sfx ? !s.muted : s.music;
@@ -305,6 +301,10 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
       fontReady = true;
     })
     .catch(() => {});
+
+  void preloadSprites('geode/', 'crystal/', 'hammer/', 'chest/', 'buddy/4', 'icon/coin', 'icon/gem').then(() => {
+    artReady = true;
+  });
 
   refreshText();
   // Audio can only start from a gesture: ask for one unless it is already running or off.

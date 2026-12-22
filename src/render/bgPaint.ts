@@ -101,7 +101,10 @@ export function oval(ctx: Ctx, x: number, y: number, rx: number, ry: number, rot
   ctx.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), rot, 0, Math.PI * 2);
 }
 
-export function ink(ctx: Ctx, width = 2.5, color: string = INK): void {
+/** Plum rather than black, so outlines sit softly behind the rendered rock and hammer. */
+const OUTLINE = 'rgba(48,10,58,0.66)';
+
+export function ink(ctx: Ctx, width = 2.5, color: string = OUTLINE): void {
   ctx.lineWidth = width;
   ctx.strokeStyle = color;
   ctx.lineJoin = 'round';
@@ -109,7 +112,7 @@ export function ink(ctx: Ctx, width = 2.5, color: string = INK): void {
   ctx.stroke();
 }
 
-/** Fill the current path then outline it. */
+/** Fill the current path then outline it (width 0 for no outline). */
 export function paint(ctx: Ctx, fill: string | CanvasGradient | CanvasPattern, width = 2.5): void {
   ctx.fillStyle = fill;
   ctx.fill();
@@ -149,87 +152,6 @@ export function shadow(ctx: Ctx, x: number, y: number, rx: number, ry: number, a
   ctx.restore();
 }
 
-export interface WoodOptions {
-  base: string;
-  dark: string;
-  light: string;
-  seed: number;
-  /** Grain runs vertically instead of horizontally. */
-  vertical?: boolean;
-  knots?: number;
-  /** Multiplier on grain contrast. */
-  grain?: number;
-}
-
-/** Fill a rectangle with hand-painted wood grain (no outline). */
-export function wood(ctx: Ctx, x: number, y: number, w: number, h: number, o: WoodOptions): void {
-  if (w <= 0 || h <= 0) return;
-  const rand = rng(o.seed);
-  const g = o.grain ?? 1;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  ctx.fillStyle = o.base;
-  ctx.fillRect(x, y, w, h);
-  if (o.vertical) {
-    ctx.translate(x + w, y);
-    ctx.rotate(Math.PI / 2);
-    [w, h] = [h, w];
-    x = 0;
-    y = 0;
-  }
-  // Broad painterly bands.
-  for (let i = 0; i < 6; i++) {
-    const by = y + rand() * h;
-    ctx.fillStyle = rgba(rand() < 0.5 ? o.dark : o.light, (0.08 + rand() * 0.12) * g);
-    oval(ctx, x + rand() * w, by, w * (0.3 + rand() * 0.5), Math.max(2, h * (0.04 + rand() * 0.14)));
-    ctx.fill();
-  }
-  const knots: Array<[number, number, number]> = [];
-  for (let i = 0; i < (o.knots ?? 0); i++) {
-    knots.push([x + w * (0.12 + rand() * 0.76), y + h * (0.2 + rand() * 0.6), 2.5 + rand() * 4]);
-  }
-  const lines = Math.max(3, Math.round(h / 5.5));
-  for (let i = 0; i < lines; i++) {
-    const ly = y + ((i + rand() * 0.8) / lines) * h;
-    const amp = 0.6 + rand() * 1.8;
-    const freq = 0.012 + rand() * 0.02;
-    const ph = rand() * 7;
-    ctx.beginPath();
-    for (let px = -4; px <= w + 8; px += 8) {
-      let py = ly + Math.sin(px * freq + ph) * amp;
-      for (const [kx, ky, kr] of knots) {
-        const dx = (x + px - kx) / (kr * 3.4);
-        const dy = py - ky;
-        const push = Math.exp(-dx * dx) * kr * 1.6;
-        if (Math.abs(dy) < kr * 3) py += dy >= 0 ? push : -push;
-      }
-      if (px === -4) ctx.moveTo(x + px, py);
-      else ctx.lineTo(x + px, py);
-    }
-    const isLight = rand() < 0.3;
-    ctx.strokeStyle = rgba(isLight ? o.light : o.dark, (0.16 + rand() * 0.34) * g);
-    ctx.lineWidth = 0.6 + rand() * 1.5;
-    ctx.stroke();
-  }
-  for (const [kx, ky, kr] of knots) {
-    ctx.fillStyle = rgba(o.dark, 0.75 * g);
-    oval(ctx, kx, ky, kr * 1.5, kr * 0.8);
-    ctx.fill();
-    for (let k = 1; k <= 2; k++) {
-      oval(ctx, kx, ky, kr * (1.5 + k * 0.9), kr * (0.8 + k * 0.5));
-      ctx.strokeStyle = rgba(o.dark, (0.4 / k) * g);
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-    ctx.fillStyle = rgba(o.light, 0.35);
-    oval(ctx, kx - kr * 0.4, ky - kr * 0.25, kr * 0.4, kr * 0.18);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
 /** Domed metal nail / rivet / knob head. */
 export function stud(ctx: Ctx, x: number, y: number, r: number, base: string, lightC: string, outline = 1.5): void {
   circle(ctx, x + r * 0.25, y + r * 0.45, r);
@@ -241,22 +163,6 @@ export function stud(ctx: Ctx, x: number, y: number, r: number, base: string, li
   g.addColorStop(1, base);
   circle(ctx, x, y, r);
   paint(ctx, g, outline);
-}
-
-/** A standing crystal point rooted at (x, y), leaning by `lean` radians. */
-export function crystal(ctx: Ctx, x: number, y: number, w: number, h: number, lean: number, color: string): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(lean);
-  poly(ctx, [[-w / 2, 0], [-w / 2, -h * 0.72], [0, -h], [w / 2, -h * 0.72], [w / 2, 0]]);
-  paint(ctx, color, 2);
-  poly(ctx, [[-w / 2 + 1.5, -1], [-w / 2 + 1.5, -h * 0.71], [0, -h + 2.5], [-w * 0.05, -h * 0.66], [-w * 0.05, -1]]);
-  ctx.fillStyle = tone(color, 0.5);
-  ctx.fill();
-  poly(ctx, [[w * 0.22, -1], [w * 0.22, -h * 0.68], [w / 2 - 1.5, -h * 0.71], [w / 2 - 1.5, -1]]);
-  ctx.fillStyle = rgba('#1E1B2E', 0.22);
-  ctx.fill();
-  ctx.restore();
 }
 
 /** Four-point sparkle. */
@@ -303,27 +209,4 @@ export function ao(ctx: Ctx, x: number, y: number, w: number, h: number, from: '
   g.addColorStop(1, 'rgba(16,8,20,0)');
   ctx.fillStyle = g;
   ctx.fillRect(x, y, w, h);
-}
-
-/** A bevelled slab lit from the upper left, with an ink outline. */
-export function slab(
-  ctx: Ctx, x: number, y: number, w: number, h: number, r: number, base: string, outline = 2.5, lift = 0.22,
-): void {
-  if (w <= 0 || h <= 0) return;
-  rr(ctx, x, y, w, h, r);
-  ctx.fillStyle = vGrad(ctx, y, y + h, [[0, tone(base, lift)], [0.5, base], [1, tone(base, -0.28)]]);
-  ctx.fill();
-  if (h > 6 && w > 6) {
-    ctx.beginPath();
-    ctx.moveTo(x + Math.max(2, r * 0.6), y + outline * 0.5 + 1);
-    ctx.lineTo(x + w - Math.max(2, r * 0.6), y + outline * 0.5 + 1);
-    ink(ctx, 1.3, 'rgba(255,240,215,0.45)');
-  }
-  rr(ctx, x, y, w, h, r);
-  if (outline > 0) ink(ctx, outline);
-}
-
-/** Polished metal gradient running left to right. */
-export function metal(ctx: Ctx, x0: number, x1: number, base: string, hi: string): CanvasGradient {
-  return hGrad(ctx, x0, x1, [[0, tone(base, -0.3)], [0.28, hi], [0.55, base], [0.8, hi], [1, tone(base, -0.38)]]);
 }

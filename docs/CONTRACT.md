@@ -36,7 +36,7 @@ Stage overlay reservations (DOM, owned by Agent 6; canvas art must stay readable
 - Top centre: geode tier chip (max width `w - 2*76`), 40px tall at stage top + 6.
 - Top right, within 70px of the right edge: streak badge.
 - Under the chip: toasts (must end above `geode.y - geode.r`).
-- Over the timing bar (`stage.pill`): the Sell / Re-Cut pill while an offer is up.
+- While an offer is up the timing bar is hidden; the Sell / Re-Cut panel stands over the dock's upgrade cards and CRACK.
 - Below the bar: first-time hint, leaving the bottom-right 70px free for the cat.
 
 ## Canvas layer order (Agent 3 coordinates)
@@ -49,7 +49,7 @@ Background, geode back, crystal core, geode front/split, auto-chisel, hammer, ti
 - Start: `storage.load()`, compute offline earnings from `lastSeen`. If at least `OFFLINE_MIN_CLAIM`, phase is `OFFLINE_CLAIM` and `offline-ready` is emitted on the first `update()` (listeners attach after creation). Also emit `spawn` for the first geode then.
 - Ready phase is `IDLE`, or `FEVER` while Gold Fever is on. `view.phase` reports that.
 - Spawn: `rockCount++`; every `MEGA_EVERY`th rock is a Mega-Geode (never during fever). Rarity is rolled at spawn with `rarityOdds`; teaser if non-common and `rng < teaserChance`. Changing tier or hammer while ready and unhit re-rolls the current geode without counting a new rock.
-- `tap()`: ignored when paused, in `OFFLINE_CLAIM`, mid-swing, or before half of `SPAWN_TIME`. In `RECUT` it resolves the dial. With an offer up it sells and continues. After 0.45s of a split with no offer, it skips ahead to the next geode. Otherwise it swings.
+- `tap()`: ignored when paused, in `OFFLINE_CLAIM`, mid-swing, or before half of `SPAWN_TIME`. In `RECUT` it resolves the dial. With an offer up it does nothing: only `sellOffer()`, `startRecut()` or the offer's timer decide. After 0.45s of a split with no offer, it skips ahead to the next geode. Otherwise it swings.
 - Swing: grade locked from the needle at the instant of the tap; `swing` event; impact `SWING_TIME` later.
 - Streak (player strikes only): PERFECT/JACKPOT add 1; GOOD/MISS break it unless Streak-Guard saves it (`GUARD_COOLDOWN`). Misses in a row widen the Perfect zone (`zonesFor`). JACKPOT gives gems per hit.
 - Mega: 3 hits, needle `MEGA_SPEEDUP` faster each hit, `HIT_RECOVER_TIME` between; payout uses the average grade multiplier of the three hits times `MEGA_BURST`, plus `MEGA_GEMS`.

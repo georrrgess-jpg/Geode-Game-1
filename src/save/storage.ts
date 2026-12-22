@@ -2,8 +2,8 @@
  * Persistence (Agent 7). Every localStorage access is guarded: in a sandboxed frame even reading
  * `window.localStorage` can throw, and then the save lives in memory for the rest of the session.
  */
-import { CRYSTALS, HAMMERS, MAX_TIER } from '../data/catalog';
-import { goalFor } from '../data/rewards';
+import { CRYSTALS, getTier, HAMMERS, MAX_TIER } from '../data/catalog';
+import { goalFor, type PinnedGoal } from '../data/rewards';
 import { CHEST_EVERY, FEVER_EVERY, GOAL_SLOTS, TUTORIAL_DONE, xpForLevel } from '../game/balance';
 import type { EquippedHammer, GoalState, HammerId, SaveState, SaveStorage } from '../shared/types';
 
@@ -50,14 +50,16 @@ const unit = (v: unknown, fallback: number): number =>
 
 /** The goals that are still usable, at most one per slot and never the same goal twice. */
 function goalList(v: unknown): GoalState[] {
-  const goals: GoalState[] = [];
+  const goals: PinnedGoal[] = [];
   for (const g of list(v)) {
     if (goals.length >= GOAL_SLOTS) break;
     if (!isRecord(g) || typeof g.index !== 'number' || !Number.isFinite(g.index)) continue;
     const index = int(g.index, 0, MAX_GOAL_INDEX);
     if (goals.some((other) => other.index === index)) continue;
     const tier = int(g.tier, 1, MAX_TIER);
-    goals.push({ index, tier, progress: int(g.progress, 0, goalFor(index, tier).target) });
+    const worth = int(g.worth, 0, MAX_AMOUNT);
+    const { target } = goalFor(index, tier, worth || getTier(tier).baseValue);
+    goals.push({ index, tier, progress: int(g.progress, 0, target), ...(worth ? { worth } : {}) });
   }
   return goals;
 }

@@ -4,6 +4,7 @@
  * taught is never blocked.
  */
 import { drawBuddyPreview } from '../render/buddyArt';
+import { drawSprite } from '../render/sprites';
 
 export interface Box {
   x: number;
@@ -17,6 +18,8 @@ export interface Box {
 export interface SpotScene {
   /** Changes whenever the card should pop in again. */
   key: string;
+  /** Short heading above the words. */
+  title?: string;
   text: string;
   holes: Box[];
   /** Fingertip position and where the hand comes from. */
@@ -77,7 +80,7 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
   card.setAttribute('role', 'status');
   card.setAttribute('aria-live', 'polite');
   card.innerHTML = `
-    <div class="tut-say"><canvas width="88" height="88" aria-hidden="true"></canvas><p></p></div>
+    <div class="tut-say"><canvas width="112" height="112" aria-hidden="true"></canvas><div class="tut-words"><b></b><p></p></div></div>
     <div class="tut-foot">
       <button type="button" class="tut-skip" data-testid="tutorial-skip">Skip</button>
       <span class="tut-dots" aria-hidden="true"></span>
@@ -85,6 +88,7 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
     </div>`;
   const face = card.querySelector('canvas')!.getContext('2d')!;
   const words = card.querySelector('p')!;
+  const title = card.querySelector<HTMLElement>('.tut-words b')!;
   const foot = card.querySelector<HTMLElement>('.tut-foot')!;
   const dots = card.querySelector<HTMLElement>('.tut-dots')!;
   const nextBtn = card.querySelector<HTMLButtonElement>('.tut-next')!;
@@ -187,12 +191,17 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
         placeKey = '';
       }
       el.classList.toggle('is-dim', scene.dim);
-      const next = `${scene.key}|${scene.text}|${scene.next}|${scene.skip}|${scene.step}|${scene.tone}`;
+      const heading = scene.tone === 'praise' ? '' : scene.title ?? '';
+      const next = `${scene.key}|${heading}|${scene.text}|${scene.next}|${scene.skip}|${scene.step}|${scene.tone}`;
       if (next !== contentKey) {
         const popped = contentKey.split('|')[0] !== scene.key;
         contentKey = next;
         words.textContent = scene.text;
+        title.textContent = heading;
+        title.hidden = !heading;
         card.classList.toggle('is-praise', scene.tone === 'praise');
+        // one button and no progress: short phones set it beside the words
+        card.classList.toggle('is-brief', scene.step === null && !scene.skip && scene.next !== null);
         nextBtn.hidden = scene.next === null;
         nextBtn.textContent = scene.next ?? '';
         skipBtn.hidden = !scene.skip;
@@ -221,11 +230,12 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
         hand.style.left = `${scene.hand.x}px`;
         hand.style.top = `${scene.hand.y}px`;
       } else hand.hidden = true;
-      face.clearRect(0, 0, 88, 88);
+      face.clearRect(0, 0, 112, 112);
       face.save();
       face.scale(2, 2);
       try {
-        drawBuddyPreview(face, 0, 21, 22, 50, time);
+        const blink = time % 3.4 < 0.14 && drawSprite(face, 'buddy/0-blink', 28, 29, 60);
+        if (!blink && !drawSprite(face, 'buddy/0-idle', 28, 29, 60)) drawBuddyPreview(face, 0, 27, 28, 62, time);
       } catch {
         // The card works without its mascot.
       }

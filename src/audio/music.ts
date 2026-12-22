@@ -35,7 +35,7 @@ export interface Arrangement {
   sparkle: number;
 }
 
-export const TEMPO = { title: 80, game: 90, fever: 118 } as const;
+export const TEMPO = { title: 80, game: 84, fever: 116 } as const;
 
 // ---------- Theory ----------
 
@@ -102,7 +102,7 @@ const TITLE_FORM: Arrangement[] = [
 ];
 
 const B = BENCH;
-/** Six movements of an arc: settle in, get going, open out, lift, glow, rest. */
+/** Six movements of an arc: settle in, get going, open out, lift, glow, rest. Most end with air. */
 const MOVEMENTS: Arrangement[][] = [
   [
     a(B.workbench, 'kalimba', 'held', 'none', 'held', 'none'),
@@ -110,18 +110,20 @@ const MOVEMENTS: Arrangement[][] = [
   ],
   [
     a(B.river, 'ep', 'none', 'guitar', 'two', 'brush'),
-    a(B.workbench, 'flute', 'charleston', 'none', 'walk', 'brush'),
-    a(B.breather, null, 'held', 'guitar', 'held', 'light', { sparkle: 0.14 }),
+    a(B.workbench, 'flute', 'charleston', 'none', 'two', 'light'),
+    a(B.breather, null, 'held', 'guitar', 'held', 'none', { sparkle: 0.1 }),
   ],
   [
     a(B.stroll, 'kalimba', 'charleston', 'none', 'two', 'brush'),
     a(B.grotto, 'flute', 'held', 'kalimba', 'held', 'light'),
     a(B.river, 'guitar', 'held', 'none', 'two', 'light'),
+    a(B.breather, null, 'held', 'none', 'held', 'none', { sparkle: 0.08 }),
   ],
   [
     a(B.sunny, 'kalimba', 'offbeat', 'guitar', 'walk', 'brush'),
     a(B.sunny, 'flute', 'offbeat', 'guitar', 'walk', 'full', { double: 'bell' }),
-    a(B.stroll, 'ep', 'none', 'guitar', 'walk', 'brush'),
+    a(B.stroll, 'ep', 'none', 'guitar', 'two', 'light'),
+    a(B.breather, null, 'held', 'kalimba', 'held', 'none', { sparkle: 0.08 }),
   ],
   [
     a(B.lantern, 'bell', 'held', 'none', 'held', 'none'),
@@ -244,7 +246,8 @@ export class Arranger {
         return {
           ...arr,
           lead: pool[Math.floor(this.rand() * pool.length)]!,
-          drums: arr.drums !== 'none' && this.rand() < 0.2 ? 'light' : arr.drums,
+          drums: arr.drums !== 'none' && this.rand() < 0.3 ? 'none' : arr.drums,
+          arp: this.rand() < 0.25 ? 'none' : arr.arp,
           comp: arr.comp === 'offbeat' && this.rand() < 0.4 ? 'charleston' : arr.comp,
         };
       });
@@ -314,7 +317,8 @@ export class Arranger {
       const tones = [...base, base[0]! + 12, base[1]! + 12];
       const shape = this.fever ? [0, 1, 2, 3, 4, 3, 2, 1] : index % 2 ? [0, 2, 1, 3, 2, 4, 3, 1] : [0, 1, 2, 3, 4, 2, 3, 1];
       shape.forEach((t, i) => {
-        if (!this.fever && i > 0 && rand() < 0.1) return;
+        // At the bench the broken chords leave gaps.
+        if (!this.fever && i > 0 && rand() < (i % 2 ? 0.45 : 0.12)) return;
         add(arr.arp as InstrumentName, tones[t % tones.length]!, i * 0.5, 0.9, (i % 2 ? 0.42 : 0.56) * (arr.arp === 'kalimba' ? 0.6 : 1));
       });
     }
@@ -342,15 +346,16 @@ export class Arranger {
     // Percussion.
     const hit = (inst: InstrumentName, beat: number, vel: number): void => add(inst, 60, beat, 0.5, vel);
     if (arr.drums === 'light') {
-      for (let i = 0; i < 8; i++) if (i % 2) hit('shaker', i * 0.5, 0.55);
-      hit('rim', 3, 0.5);
+      hit('shaker', 1.5, 0.45);
+      hit('shaker', 3.5, 0.5);
+      hit('rim', 3, 0.42);
     } else if (arr.drums === 'brush' || arr.drums === 'full') {
       const full = arr.drums === 'full';
       hit('kick', 0, 0.85);
       hit('kick', 2.5, 0.55);
       hit(full ? 'brush' : 'rim', 1, 0.7);
       hit(full ? 'brush' : 'rim', 3, 0.75);
-      for (let i = 0; i < 8; i++) hit('shaker', i * 0.5, i % 2 ? 0.75 : 0.4);
+      for (let i = 0; i < 4; i++) hit('shaker', i + 0.5, 0.6);
       if (full) hit('rim', 3.75, 0.3);
       if (index === chords.length - 1) {
         hit('brush', 3.5, 0.5);
@@ -360,7 +365,7 @@ export class Arranger {
       for (let i = 0; i < 4; i++) hit('kick', i, 0.9);
       hit('clap', 1, 0.8);
       hit('clap', 3, 0.85);
-      for (let i = 0; i < 16; i++) hit('shaker', i * 0.25, i % 4 === 2 ? 1 : 0.5);
+      for (let i = 0; i < 8; i++) hit('shaker', i * 0.5, i % 2 ? 0.85 : 0.45);
       if (index === 0) hit('ting', 0, 1);
     }
 
