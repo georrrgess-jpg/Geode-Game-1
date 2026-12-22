@@ -8,6 +8,7 @@ import {
   HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS, hammerCoinMult, hammerLookForLevel, LUCKY_ODDS_BONUS, STARFALL_GOLDEN_MULT,
 } from '../game/balance';
 import { drawHammerPreview } from '../render/hammerRenderer';
+import { sprite } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { EquippedHammer, HammerId, HammerVisual, MasteryInfo } from '../shared/types';
 import { clamp01, easeOut, glow, pedestalBase, rays, sparkle, spotlight } from './art';
@@ -27,24 +28,62 @@ const SHORT: Record<HammerId, string> = {
   drill: 'Drill', ember: 'Ember', starfall: 'Starfall',
 };
 
-/** Forge light, spotlight, plinth and a hammer that lifts and slams down every few seconds. */
+/*
+ * The showroom is painted in two layers to stay cheap on phones: the lit room (rays, spotlight,
+ * plinth, halo) once into a still canvas, and above it only what moves. The hammer and every
+ * thumbnail are cached as bitmaps.
+ */
+const STAGE_DPR = 1.5;
+/** How often the hammer's own lights and effects are redrawn; between times its bitmap is moved. */
+const HAMMER_FPS = 15;
+
+function stageLayout(w: number, h: number): { cx: number; floor: number; size: number; mid: number; plinth: number } {
+  const low = h < 175; // a small phone: the stage is only as tall as the hammer
+  const floor = h * (low ? 0.9 : 0.86);
+  const size = Math.max(1, Math.min((h - (low ? 36 : 68)) * 0.98, w * 0.66)); // the name plate keeps the top of the stage
+  return { cx: w / 2, floor, size, mid: floor - size * 0.5, plinth: Math.min(w * 0.24, size * 0.44) };
+}
+
+/** Everything on the stage that holds still. */
+function paintRoom(c: CanvasRenderingContext2D, accent: string, grade: number, w: number, h: number): void {
+  const { cx, floor, size, mid, plinth } = stageLayout(w, h);
+  rays(c, cx, mid, Math.max(w, h) * 0.66, 16, 0.2, accent, 0.18 + grade * 0.04);
+  if (grade >= 3) rays(c, cx, mid, Math.max(w, h) * 0.5, 9, 0, '#FFF1B0', 0.24);
+  spotlight(c, w, cx, floor, Math.min(w * 0.36, h * 0.7), accent, 0);
+  pedestalBase(c, cx, floor, plinth);
+  glow(c, cx, mid, size * 0.62, accent, 0.6);
+}
+
+/** A hammer portrait redrawn a few times a second into its own canvas. */
+function hammerSprite(visual: HammerVisual): (time: number, size: number, dpr: number) => HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  let drawn = -1;
+  return (time, size, dpr) => {
+    const px = Math.max(1, Math.round(size * 1.3 * dpr));
+    const frame = Math.floor(time * HAMMER_FPS);
+    if (c.width !== px || frame !== drawn) {
+      if (c.width !== px) c.width = c.height = px;
+      drawn = frame;
+      const g = c.getContext('2d');
+      if (g) {
+        g.setTransform(dpr, 0, 0, dpr, px / 2, px / 2);
+        g.clearRect(-px, -px, px * 2, px * 2);
+        drawHammerPreview(g, visual, 0, 0, size, time);
+      }
+    }
+    return c;
+  };
+}
+
+/** The hammer lifting and slamming down every few seconds, its element and the rune ring. */
 function paintShowcase(
-  c: CanvasRenderingContext2D, visual: HammerVisual, accent: string, grade: number,
-  time: number, w: number, h: number, age: number,
+  c: CanvasRenderingContext2D, visual: HammerVisual, portrait: ReturnType<typeof hammerSprite>, accent: string,
+  grade: number, time: number, w: number, h: number, age: number,
   /** Just equipped: the slam comes at once. */
   eager: boolean,
 ): void {
-  const cx = w / 2;
-  const low = h < 175; // a small phone: the stage is only as tall as the hammer
-  const floor = h * (low ? 0.9 : 0.86);
-  const size = Math.min((h - (low ? 36 : 68)) * 0.98, w * 0.66); // the name plate keeps the top of the stage
+  const { cx, floor, size, mid, plinth } = stageLayout(w, h);
   const calm = reducedMotion();
-  const mid = floor - size * 0.5;
-  rays(c, cx, mid, Math.max(w, h) * 0.66, 16, calm ? 0.2 : time * 0.12, accent, 0.18 + grade * 0.04);
-  if (grade >= 3) rays(c, cx, mid, Math.max(w, h) * 0.5, 9, calm ? 0 : -time * 0.2, '#FFF1B0', 0.24);
-  spotlight(c, w, cx, floor, Math.min(w * 0.36, h * 0.7), accent, time);
-  const plinth = Math.min(w * 0.24, size * 0.44);
-  pedestalBase(c, cx, floor, plinth);
   // a turning ring of runes round the plinth
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + (calm ? 0 : time * 0.35);
@@ -72,17 +111,16 @@ function paintShowcase(
       lift += size * 0.08 * (1 - easeOut(k));
     }
   }
-  const enter = easeOut(age / 0.35);
-  glow(c, cx, mid, size * 0.62, accent, 0.6);
   c.save();
   c.translate(cx + size * 0.06, floor - size * 0.47 + lift);
   // swing about the grip, low and to the right
   c.translate(size * 0.24, size * 0.3);
   c.rotate(angle);
   c.translate(-size * 0.24, -size * 0.3);
-  const s = 0.6 + 0.4 * enter;
-  c.scale(s, s);
-  drawHammerPreview(c, visual, 0, 0, size, time);
+  const s = 0.6 + 0.4 * easeOut(age / 0.35);
+  const img = portrait(time, size, Math.min(STAGE_DPR, window.devicePixelRatio || 1));
+  const side = size * 1.3 * s;
+  c.drawImage(img, -side / 2, -side / 2, side, side);
   c.restore();
   paintElement(c, visual, cx, mid, Math.max(size * 0.72, 40), calm ? 0 : time, 8 + Math.min(10, grade * 2));
   if (hit >= 0 && hit < 0.4) {
@@ -101,6 +139,63 @@ function paintShowcase(
     }
     c.restore();
   }
+}
+
+/** Finished still pictures, kept between redraws of the sheet. */
+const stills = new Map<string, HTMLCanvasElement>();
+
+/**
+ * A canvas painted once, as soon as it has a size and the art it needs has decoded. It is not on
+ * the animation loop.
+ */
+function still(
+  cls: string, key: string, needs: string, paint: (c: CanvasRenderingContext2D, w: number, h: number) => void,
+): HTMLCanvasElement {
+  const canvas = el('canvas', cls);
+  let tries = 0;
+  const draw = (): void => {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const ready = w > 1 && h > 1 && (!needs || sprite(needs));
+    if (!ready) {
+      if (tries++ < 90) requestAnimationFrame(draw);
+      return;
+    }
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const full = `${key}|${canvas.width}x${canvas.height}`;
+    let picture = stills.get(full);
+    if (!picture) {
+      if (stills.size > 60) stills.clear();
+      picture = document.createElement('canvas');
+      picture.width = canvas.width;
+      picture.height = canvas.height;
+      const g = picture.getContext('2d');
+      if (!g) return;
+      g.scale(dpr, dpr);
+      paint(g, w, h);
+      stills.set(full, picture);
+    }
+    canvas.getContext('2d')?.drawImage(picture, 0, 0);
+  };
+  requestAnimationFrame(draw);
+  return canvas;
+}
+
+/** A thumbnail for the armoury and the evolution track. A locked one is dimmed in the picture. */
+function thumbnail(
+  cls: string, visual: HammerVisual, accent: string, scale: number, halo: number, dim: number,
+): HTMLCanvasElement {
+  return still(cls, `${visual}|${accent}|${scale}|${halo}|${dim}`, `hammer/${visual}`, (c, w, h) => {
+    if (halo) glow(c, w / 2, h / 2, Math.min(w, h) * 0.58, accent, halo);
+    drawHammerPreview(c, visual, w / 2, h / 2, Math.min(w, h) * scale, 0.7);
+    if (dim) {
+      c.globalCompositeOperation = 'source-atop';
+      c.fillStyle = `rgba(20, 8, 52, ${dim})`;
+      c.fillRect(0, 0, w, h);
+    }
+  });
 }
 
 const IDS: EquippedHammer[] = ['standard', ...ALL_HAMMERS.map((h) => h.id)];
@@ -174,7 +269,11 @@ export const shopSheet: SheetFactory = (ctx) => {
     const stage = el('div', 'fg-stage');
     const slam = eager;
     eager = false;
-    stage.appendChild(ctx.canvas('fg-art', (c, time, w, h, age) => paintShowcase(c, visual, accent, grade, time, w, h, age, slam)));
+    stage.appendChild(still('fg-room', `room|${accent}|${grade}`, '', (c, w, h) => paintRoom(c, accent, grade, w, h)));
+    const portrait = hammerSprite(visual);
+    stage.appendChild(ctx.canvas(
+      'fg-art', (c, time, w, h, age) => paintShowcase(c, visual, portrait, accent, grade, time, w, h, age, slam), STAGE_DPR,
+    ));
     stage.appendChild(el('div', 'fg-banner', `<h3>${name}</h3><p><em class="fg-state">${
       equipped ? checkIcon() : owned ? '' : lockIcon()}${state}</em><small>${kind}</small></p>`));
     const m = mastery(id);
@@ -307,7 +406,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     const wrap = el('section', 'fg-armoury');
     wrap.appendChild(divider(`Armoury ${collected()}/${ALL_HAMMERS.length}`));
     const grid = el('div', 'fg-rack');
-    IDS.forEach((id, i) => {
+    IDS.forEach((id) => {
       const def = id === 'standard' ? null : getHammer(id);
       const owned = owns(id);
       const equipped = s.equippedHammer === id;
@@ -332,12 +431,7 @@ export const shopSheet: SheetFactory = (ctx) => {
       );
       card.style.setProperty('--accent', accent);
       card.setAttribute('aria-pressed', String(selected === id));
-      card.prepend(
-        ctx.canvas('fg-card-art', (c, time, w, h) => {
-          glow(c, w / 2, h / 2, Math.min(w, h) * 0.58, accent, owned ? 0.75 : 0.3);
-          drawHammerPreview(c, visual, w / 2, h / 2, Math.min(w, h) * 1.08, time + i * 0.7);
-        }),
-      );
+      card.prepend(thumbnail('fg-card-art', visual, accent, 1.08, owned ? 0.75 : 0.3, owned || can ? 0 : 0.34));
       if (equipped) card.appendChild(el('span', 'fg-flag', checkIcon()));
       if (!owned && !can) card.appendChild(el('span', 'fg-lock', lockIcon()));
       grid.appendChild(card);
@@ -359,9 +453,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     HAMMER_LOOK_LEVELS.forEach((step, i) => {
       const li = el('li', `fg-step${i <= now ? ' is-reached' : ''}${i === now ? ' is-now' : ''}`);
       li.style.setProperty('--accent', LOOK_ACCENT[step.visual] ?? '#FFD23F');
-      li.appendChild(
-        ctx.canvas('fg-step-art', (c, time, w, h) => drawHammerPreview(c, step.visual, w / 2, h / 2, Math.min(w, h) * 1.08, time + i)),
-      );
+      li.appendChild(thumbnail('fg-step-art', step.visual, LOOK_ACCENT[step.visual] ?? '#FFD23F', 1.08, 0, 0));
       li.appendChild(el('span', '', `Lv ${step.level}`));
       li.title = step.name;
       list.appendChild(li);

@@ -28,7 +28,7 @@ import { heartbeat, traitAura, traitFront, traitSkin, traitSplit, warmTrait } fr
 const geometries = new Map<string, Geometry>();
 
 // Split pose. Widest point stays about 1.6 r, including the spring overshoot.
-const HALF_SPREAD = 0.84;
+const HALF_SPREAD = 0.9;
 const HALF_TILT = 0.09;
 /** Resting size of the specimen between the halves, in radii. */
 const HERO = 1.24;
@@ -714,7 +714,7 @@ function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1,
   ctx.rotate(side * (HALF_TILT * s.p + rock * heft));
 
   // The outer face of this half, giving way as the stone turns to show its inside.
-  const outer = face ? clamp(1.35 - q * 1.7) : 1;
+  const outer = face ? clamp((0.6 - q) * 4) : 1;
   if (outer > 0.02) {
     ctx.save();
     ctx.globalAlpha *= outer;
@@ -742,7 +742,7 @@ function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1,
   if (face && q > 0.02) {
     ctx.save();
     ctx.scale(-side * lerp(0.45, 1, q), 1);
-    ctx.globalAlpha *= clamp(q * 2.2);
+    ctx.globalAlpha *= clamp(q * 5);
     blit(ctx, face, r);
     const mid = META.half[String(o.tier)]?.mid;
     if (mid && !reducedMotion()) {

@@ -70,11 +70,18 @@ export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
   const nameSize = Math.min(box.w * 0.075, box.h * (wide ? 0.12 : 0.072), 28);
   // there, the crystal takes exactly what the words leave
   const fit = Math.max(72, room - big - nameSize * (s.reward ? 3 : 2));
-  const size = wide
+  let size = wide
     ? Math.min(box.h * 0.78, box.w * 0.3, 210)
     : short ? Math.min(box.w * 0.66, fit * 1.12)
       : Math.min(box.w * 0.66, Math.max(room * (level === 3 ? 0.78 : 0.68), box.h * (level === 3 ? 0.5 : 0.42)), 270);
-  const cy = wide ? box.y + box.h * 0.46 : short ? top + big + fit * 0.48 : top + room * 0.52;
+  let cy = box.y + box.h * 0.46;
+  if (!wide) {
+    // the crystal lives between the big word and its name: neither is ever printed across it
+    const under = top + big * 1.15;
+    const over = foot - nameSize * (s.reward ? 1.75 : 0.6) - nameSize * 0.6;
+    size = Math.max(56, Math.min(size, over - under));
+    cy = under + Math.max(size, over - under) / 2;
+  }
   const tx = box.x + box.w * (wide ? 0.79 : 0.5);
   const tw = box.w * (wide ? 0.36 : 0.92);
   ctx.save();
@@ -115,7 +122,7 @@ export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
   // The find itself: faces us from its first frame, swells up, then sways in the light.
   const sway = calm ? 0 : Math.sin(age * 3.2);
   const turn = 1 - 0.07 * Math.abs(sway);
-  const pop = 0.45 + 0.55 * easeOutBack(clamp(age / 0.34, 0, 1), 2.2);
+  const pop = 0.45 + 0.55 * easeOutBack(clamp(age / 0.34, 0, 1), 1.2);
   // picked by the size it settles at, so the sharp render is asked for from the first frame
   const img = sharpSprite(s.sprite, size * ctx.getTransform().a);
   ctx.save();

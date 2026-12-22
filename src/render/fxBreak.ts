@@ -209,13 +209,14 @@ export function drawBreakFront(
       );
       const look = shardSprite(tier, r.golden ? 'COMMON' : r.rarity, r.golden, i % SHARDS);
       if (!look) break;
-      const size = R * (0.2 + h(4) * h(4) * 0.34) * clamp(u / 0.04, 0.5, 1);
-      const flip = Math.cos(h(5) * TAU + moved * (5 + h(6) * 9));
+      // solid to the end: they shrink away rather than turning see-through
+      const size = R * (0.12 + h(4) * h(4) * 0.22) * clamp(u / 0.04, 0.5, 1) * (0.4 + 0.6 * fade);
+      const tumble = 0.86 + 0.14 * Math.cos(h(5) * TAU + moved * (5 + h(6) * 9));
       ctx.save();
-      ctx.globalAlpha = base * fade * (r.miss ? 0.85 : 1);
+      ctx.globalAlpha = base * clamp(fade * 4, 0, 1);
       ctx.translate(x + px * R, y + py * R);
       ctx.rotate(h(7) * TAU + moved * (h(8) - 0.5) * 13);
-      ctx.scale(Math.abs(flip) < 0.3 ? 0.3 : flip, 1);
+      ctx.scale(tumble, 1);
       ctx.drawImage(look, -size, -size, size * 2, size * 2);
       ctx.restore();
     }
@@ -228,7 +229,7 @@ export function drawBreakFront(
     if (k < 1) {
       const w = R * (3.2 + rank * 0.9) * (0.55 + 0.45 * easeOutCubic(clamp(u / 0.07, 0, 1)));
       const hh = w * (FLARE_H / FLARE_W) * (1.3 - k);
-      ctx.globalAlpha = base * (1 - k * k);
+      ctx.globalAlpha = base * clamp((1 - k) * 4, 0, 1);
       ctx.drawImage(flareSprite(color), x - w / 2, y - hh / 2, w, hh);
     }
     // glitter drifting down through the light afterwards
@@ -278,7 +279,7 @@ export function drawBreakNear(ctx: Ctx, stage: Stage, r: Reveal, t: number, tier
     // out to the sides and downwards, never across the find
     const a = [0.25, 2.8, 0.95, 2.1, -0.15][i]! + (hash(r.seed + i * 5) - 0.5) * 0.3;
     const d = R * (0.8 + k * (2.4 + hash(i + r.seed) * 1.2));
-    const size = R * (0.2 + k * k * 0.5 + k * 0.15);
+    const size = R * (0.13 + k * k * 0.3 + k * 0.1);
     ctx.save();
     ctx.globalAlpha = base * (1 - k * k);
     ctx.translate(x + Math.cos(a) * d, y + Math.sin(a) * d);
@@ -305,10 +306,10 @@ export function drawExit(ctx: Ctx, stage: Stage, e: Exit, calm: boolean): void {
   if (!e.crystal) return;
   const { x, y } = stage.geode;
   const R = stage.geode.r;
-  const size = R * 1.8 * (1 - 0.8 * easeInCubic(k));
+  const size = R * 1.6 * (1 - 0.8 * easeInCubic(k));
   const py = y - R * 0.16 - (y - stage.y) * easeInCubic(k);
   ctx.save();
   ctx.globalAlpha *= 1 - easeInCubic(k);
-  drawSpecimenSprite(ctx, e.crystal, x - R * 0.9 * k * k, py, size, R * 1.8, false);
+  drawSpecimenSprite(ctx, e.crystal, x - R * 0.9 * k * k, py, size, R * 1.6, false);
   ctx.restore();
 }

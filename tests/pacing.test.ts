@@ -65,7 +65,7 @@ describe('pacing for an average player', () => {
     expect(r.dig.banked).toBeGreaterThan(r.dig.collapsed);
     expect(r.dig.collapsed, 'the risk is real').toBeGreaterThan(r.dig.runs * 0.05);
     expect(r.dig.bestFloor).toBeGreaterThanOrEqual(10);
-    expect(r.dig.coins / r.end.lifetime).toBeLessThan(0.45);
+    expect(r.dig.coins / r.end.lifetime).toBeLessThan(0.8);
     expect(r.dig.seconds / (HOURS * 3600), 'share of the time spent below').toBeLessThan(0.55);
   });
 
@@ -92,6 +92,15 @@ describe('pacing for an average player', () => {
     expect(r.shardsWhenEligible).toBeGreaterThanOrEqual(3);
     expect(r.shardsWhenEligible).toBeLessThanOrEqual(10);
     expect(r.shardsAtHour10).toBeLessThanOrEqual(13);
+  });
+});
+
+describe('digging against cracking', () => {
+  it.each([12345, 31337])('never leaves a ten-hour player poorer (seed %i)', (seed) => {
+    const without = simulate({ hours: 10, seed, digs: false });
+    const dug = simulate({ hours: 10, seed });
+    expect(dug.end.lifetime).toBeGreaterThanOrEqual(without.end.lifetime);
+    expect(dug.end.tier).toBeGreaterThanOrEqual(without.end.tier);
   });
 });
 

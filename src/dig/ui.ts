@@ -6,7 +6,7 @@ import './dig.css';
 import { preloadSprites } from '../render/sprites';
 import { animate, burst, button, centreIn, el, flyIcons, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
 import { closeIcon, coinIcon, gemIcon } from '../ui/icons';
-import { digImg, digSounds, haulHtml, moodOf, oreIcon, relicImg } from './uiArt';
+import { digImg, digSounds, hammerUrl, haulHtml, moodOf, oreIcon, relicImg } from './uiArt';
 import { renderCamp, type CampState } from './uiCamp';
 import { createScene } from './uiScene';
 import type { DigEvent, DigHaul, DigView, RelicDef } from './types';
@@ -63,11 +63,16 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
   const strikeBtn = el('button', 'btn btn-red btn-big dg-strike', '<b>STRIKE!</b>', 'dig-strike');
   strikeBtn.type = 'button';
   foot.append(meter, strikeBtn);
+  const ready = el('div', 'dg-ready', '<b>Get ready</b><i></i>', 'dig-countdown');
+  const readyBar = ready.querySelector('i')!;
+  scene.stage.appendChild(ready);
+  /** The first-run lesson, over the floor; the needle holds still behind it. */
+  const coach = el('div', 'dg-coach');
   play.append(top, info, ladder, scene.stage, hp, foot, tip);
 
   const campHost = el('div', 'dg-camphost');
   const card = el('div', 'dg-overlay');
-  screen.append(scene.back, play, campHost, card, scene.fx);
+  screen.append(scene.back, play, campHost, card, coach, scene.fx);
 
   let open = false;
   let stop: Stop = 'camp';
@@ -78,8 +83,51 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
   let meterKey = '';
   let tipTimer = 0;
   let milestone = '';
+  let coaching = '';
+  let counting = false;
+  let wasHalted = false;
+
+  const taught = (id: string): boolean => engine.state().tips.includes(id);
+  /** The lesson is for the very first dig only. */
+  const firstDig = (v: DigView): boolean => v.save.runs <= 1 && v.save.run?.floor === 1;
+
+  const LESSONS = [
+    { id: 'dig-aim', title: 'Time your strike', text: 'Tap STRIKE while the needle is in the green. Gold is Perfect and bites far deeper.', at: 'aim' },
+    { id: 'dig-hearts', title: 'Mind your hearts', text: 'A miss costs a heart. Lose them all and the shaft caves in on your haul.', at: 'hearts' },
+  ] as const;
+
+  function endCoach(): void {
+    coaching = '';
+    coach.className = 'dg-coach';
+    coach.innerHTML = '';
+    delete screen.dataset.coach;
+  }
+
+  function teach(): void {
+    const lesson = LESSONS.find((l) => !taught(l.id));
+    if (!lesson) {
+      endCoach();
+      engine.dig.resume();
+      return;
+    }
+    coaching = lesson.id;
+    screen.dataset.coach = lesson.at;
+    coach.className = `dg-coach is-on at-${lesson.at}`;
+    coach.innerHTML = '';
+    const box = el('div', 'dg-coachbox', `<b>${lesson.title}</b><small>${lesson.text}</small>`, 'dig-coach');
+    box.appendChild(button('btn btn-green dg-coachok', '<b>Got it</b>', 'dig-coach-ok', () => {
+      sound.ui('tap');
+      engine.markTip(lesson.id);
+      teach();
+    }));
+    coach.appendChild(box);
+  }
 
   const say = (title: string, text: string, ms = 2400, cls = ''): void => {
+    // under the floor ladder; held sideways, the style sheet places it over the rock
+    const wide = screen.clientHeight <= 540 && screen.clientWidth >= 500;
+    // (measured a frame on, when the hearts and relics above the ladder are filled in)
+    requestAnimationFrame(() => (tip.style.top = wide ? '' : `${ladder.offsetTop + ladder.offsetHeight + 8}px`));
     tip.className = `dg-tip is-on ${cls}`;
     tip.innerHTML = `<b></b><small></small>`;
     tip.querySelector('b')!.textContent = title;
@@ -113,10 +161,18 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       hearts.setAttribute('aria-label', `Stability ${run.stability} of ${run.maxStability}`);
     }
     setClass(screen, 'is-danger', run.stability <= 1 && run.phase !== 'over');
-    const relics = run.relics.join();
+    const url = hammerUrl(engine.state(), v.perk?.hammer);
+    scene.setHammer(url);
+    const relics = `${url.length}${v.perk?.hammer}|${run.relics.join()}`;
     if (relicRow.dataset.sig !== relics) {
       relicRow.dataset.sig = relics;
       relicRow.innerHTML = '';
+      const perk = v.perk;
+      if (perk && perk.hammer !== 'standard') {
+        const b = button('dg-chiprelic is-hammer', `<img class="ico" src="${url}" alt="">`, 'dig-floor-perk', () => say(perk.name, perk.text));
+        b.setAttribute('aria-label', `${perk.name}: ${perk.text}`);
+        relicRow.appendChild(b);
+      }
       for (const id of run.relics) {
         const r = v.relics.find((x) => x.id === id);
         if (!r) continue;
@@ -162,7 +218,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     const run = v.save.run!;
     const mood = moodOf(run.floor);
     scene.setMood(mood);
-    scene.setRock(mood, run.boss, run.seed + run.floor * 977, 1 - run.rockHp / Math.max(1, run.rockMaxHp), drop);
+    scene.setRock(mood, run.boss, run.floor, run.seed + run.floor * 977, 1 - run.rockHp / Math.max(1, run.rockMaxHp), drop);
     shownFloor = run.floor;
     if (run.boss && drop && v.boss) {
       say(v.boss.name, v.boss.text, 3200, 'is-boss');
@@ -173,7 +229,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
 
   // ------------------------------------------------------------ strikes
   function strike(): void {
-    if (stop !== 'floor' || blocked() || performance.now() < holdUntil) return;
+    if (stop !== 'floor' || coaching || blocked() || performance.now() < holdUntil) return;
     if (!engine.dig.strike()) return;
     pop(strikeBtn, 1.07, 220);
   }
@@ -216,7 +272,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         break;
       }
       case 'floor-clear': {
-        wait(e.boss ? 1350 : 900);
+        wait(e.boss ? 1050 : 750);
         sfx.shatter(e.boss);
         scene.shatter(mood, e.boss);
         window.setTimeout(() => {
@@ -233,6 +289,8 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       }
       case 'milestone':
         milestone = e.label;
+        // the banner is read first, then any new hammer is forged, then the draft
+        wait(1900);
         window.setTimeout(() => {
           if (!open) return;
           sfx.milestone();
@@ -248,6 +306,15 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         break;
       case 'banked':
         sfx.banked();
+        break;
+      case 'collection':
+        wait(2200);
+        window.setTimeout(() => {
+          if (!open) return;
+          sfx.milestone();
+          say('Every relic found!', e.label, 3200, 'is-prize');
+          burst(scene.fx, scene.fx.clientWidth / 2, scene.fx.clientHeight * 0.3, ['#FF6FD8', '#FFD23F', '#7FE9FF'], 36, 170);
+        }, 900);
         break;
     }
   }
@@ -289,7 +356,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
           box.classList.add('is-taken');
           const at = centreIn(scene.fx, b);
           burst(scene.fx, at.x, at.y, ['#FFF4DC', '#FFD23F', '#7FE9FF'], 24, 130);
-          wait(480);
+          wait(420);
           engine.dig.pickRelic(id);
           if (combo) window.setTimeout(() => open && say(`Combo: ${combo.name}`, combo.text, 2800, 'is-prize'), 500);
         },
@@ -315,11 +382,16 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       </ul>
       ${boss ? `<p class="dg-warn">${digImg('relic-skull')}<span>A boss rock waits on floor ${next}</span></p>` : ''}
       ${prize ? `<p class="dg-warn is-prize">${digImg('relic-hammer')}<span>Floor ${next} pays: ${prize.label}</span></p>` : ''}`;
+    const lesson = firstDig(v) && !taught('dig-bank');
+    if (lesson) {
+      box.appendChild(el('p', 'dg-lesson', '<b>Bank it</b> to keep the whole haul, or <b>go deeper</b> for more. A cave-in loses most of it.', 'dig-coach'));
+    }
     let chosen = false;
     const row = el('div', 'dg-choices');
     const bank = button('btn btn-gold btn-big can-buy', '<b>Bank it</b><small>Keep it all</small>', 'dig-bank', () => {
       if (chosen) return;
       chosen = true;
+      if (lesson) engine.markTip('dig-bank');
       wait(250);
       engine.dig.bank();
     });
@@ -327,11 +399,11 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       'dig-descend', () => {
         if (chosen) return;
         chosen = true;
+        if (lesson) engine.markTip('dig-bank');
         sound.ui('step');
         hideCard();
         scene.clearRock();
-        scene.descend();
-        wait(950);
+        ride(next);
         engine.dig.descend();
       });
     row.append(bank, down);
@@ -379,7 +451,16 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
   }
 
   // ------------------------------------------------------------ moving between screens
+  const RIDE = 700;
+  /** Down the shaft, with the next floor's number filling it on the way. */
+  function ride(floor: number): void {
+    scene.descend(RIDE);
+    scene.title(`Floor ${floor}`, floor % 5 === 0 ? 'Something big is waiting' : moodOf(floor).name, RIDE);
+    wait(RIDE - 100);
+  }
+
   function render(next: Stop): void {
+    endCoach();
     stop = next;
     pending = null;
     screen.dataset.stop = next;
@@ -437,8 +518,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     screen.dataset.stop = 'floor';
     milestone = '';
     scene.clearRock();
-    scene.descend();
-    wait(850);
+    ride(1);
     shownFloor = 0;
     syncHud(engine.dig.view());
   }
@@ -453,6 +533,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       stop = 'floor';
       screen.dataset.stop = 'floor';
       hideCard();
+      engine.dig.resume();
       placeRock(v, true);
       syncHud(v);
       syncMeter(v);
@@ -491,10 +572,27 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     resizer?.disconnect();
     screen.classList.add('leaving');
     sound.ui('close');
+    endCoach();
     ui.lock('dig', false);
     window.setTimeout(() => {
       if (!open) screen.remove();
     }, reducedMotion() ? 0 : 220);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (open && document.visibilityState === 'visible') engine.dig.resume();
+  });
+
+  /** The countdown after a pause, and STRIKE looking dead whenever it is. */
+  function syncLive(v: DigView): void {
+    const run = v.save.run!;
+    const riding = performance.now() < holdUntil;
+    setClass(screen, 'is-between', run.phase !== 'floor' || riding);
+    const left = stop === 'floor' && run.phase === 'floor' && !riding && !coaching ? v.resumeIn ?? 0 : 0;
+    setClass(ready, 'is-on', left > 0);
+    if (left > 0) readyBar.style.transform = `scaleX(${(left / 0.6).toFixed(3)})`;
+    else if (counting && !riding) scene.title('GO!', '', 380);
+    counting = left > 0;
   }
 
   return {
@@ -502,26 +600,32 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
       return open;
     },
     get busy() {
-      return open && (stop === 'floor' || stop === 'relic' || performance.now() < holdUntil);
+      return open && (performance.now() < holdUntil || (stop === 'floor' && engine.dig.view().phase === 'floor'));
     },
     show,
     hide,
     update(dt) {
       if (!open || stop === 'camp') return;
       const halted = blocked();
-      if (stop === 'floor' && !halted && performance.now() >= holdUntil) engine.dig.tick(dt);
+      if (stop === 'floor' && wasHalted && !halted) engine.dig.resume();
+      wasHalted = halted;
+      // the needle also runs under the ride down, so arriving costs no pause
+      if (stop === 'floor' && !halted && !coaching) engine.dig.tick(dt);
       const v = engine.dig.view();
       const run = v.save.run;
       if (!run) return render('camp');
       const phase = run.phase;
       if (stop === 'floor' && phase === 'floor') {
         // a new rock drops in once the ride down is over
-        if (shownFloor !== run.floor && performance.now() >= holdUntil - 250) placeRock(v, true);
+        if (shownFloor !== run.floor && performance.now() >= holdUntil - 330) placeRock(v, true);
         syncHud(v);
         syncMeter(v);
+        syncLive(v);
+        if (!coaching && performance.now() >= holdUntil && firstDig(v) && LESSONS.some((l) => !taught(l.id))) teach();
         return;
       }
       syncHud(v);
+      syncLive(v);
       if (phase === stop) return;
       if (phase === 'floor') {
         stop = 'floor';
@@ -530,7 +634,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         return;
       }
       pending = phase;
-      if (performance.now() >= holdUntil) render(pending);
+      if (performance.now() >= holdUntil && !blocked()) render(pending);
     },
   };
 }

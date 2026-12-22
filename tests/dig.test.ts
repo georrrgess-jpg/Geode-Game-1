@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import * as D from '../src/dig/data';
 import { createDig, defaultDig, offerFor, sanitizeDig, type DigModel } from '../src/dig/model';
 import type { DigEvent, DigRun, DigSave } from '../src/dig/types';
+import { ALL_HAMMERS } from '../src/data/catalog';
 import { sanitizeSave } from '../src/save/storage';
+import type { EquippedHammer } from '../src/shared/types';
 import { crack, setup } from './harness';
 
 const WORTH = 1000;
@@ -12,7 +14,7 @@ function make(patch: Partial<DigSave> = {}, cracks = 100, seed = 7) {
   let s = seed;
   const h = {
     save: { ...defaultDig(), opened: true, lanterns: 5, ...patch } as DigSave,
-    cracks, coins: 0, gems: 0, hammers: [] as string[], saves: 0, events: [] as DigEvent[],
+    cracks, hammer: 'standard' as EquippedHammer, clock: 0, coins: 0, gems: 0, hammers: [] as string[], saves: 0, events: [] as DigEvent[],
   };
   const dig = createDig({
     data: () => h.save,
@@ -23,6 +25,8 @@ function make(patch: Partial<DigSave> = {}, cracks = 100, seed = 7) {
     grantHammer: (id) => { if (!h.hammers.includes(id)) h.hammers.push(id); },
     save: () => { h.saves++; },
     grantXp: () => {},
+    equippedHammer: () => h.hammer,
+    now: () => h.clock,
   });
   dig.on((e) => h.events.push(e));
   return { h, dig };
@@ -98,7 +102,7 @@ describe('a run', () => {
   it('clears floors into an unbanked haul, offers relics on every second one and banks it', () => {
     const { h, dig } = make();
     clearTo(dig, 1);
-    expect(h.save.run!.haul).toEqual({ coins: Math.round(0.6 * D.CRACK_VALUE * WORTH), gems: 0, ore: 2 });
+    expect(h.save.run!.haul).toEqual({ coins: Math.round(0.6 * D.DIG_PAY * D.CRACK_AVG_START * WORTH), gems: 0, ore: 2 });
     expect(h.coins).toBe(0);
     dig.descend();
     while (dig.view().phase === 'floor') hit(dig);
@@ -120,7 +124,7 @@ describe('a run', () => {
 
   it('caves in at no stability, keeping only the satchel share', () => {
     for (const [satchel, share] of [[0, 0.25], [5, 0.75]] as const) {
-      const { h, dig } = make({ gear: { picks: 0, lamp: 0, satchel, rope: 0 } });
+      const { h, dig } = make({ gear: { picks: 0, lamp: 0, satchel, rope: 0, assay: 0 } });
       clearTo(dig, 3);
       h.save.run!.relics = [];
       const haul = h.save.run!.haul;
@@ -217,7 +221,7 @@ describe('the economy of a run', () => {
         const { h, dig } = make({}, 100, seed * 977);
         clearTo(dig, floor);
         dig.bank();
-        total += h.coins / (WORTH * D.CRACK_VALUE);
+        total += h.coins / (WORTH * D.CRACK_AVG_START * D.DIG_PAY);
       }
       expect(total / n).toBeGreaterThan(lo);
       expect(total / n).toBeLessThan(hi);
@@ -225,6 +229,133 @@ describe('the economy of a run', () => {
     const sum = (f: number) => Array.from({ length: f }, (_, i) => D.floorCracks(i + 1)).reduce((a, b) => a + b);
     expect(sum(6)).toBeCloseTo(6);
     expect(sum(12)).toBeCloseTo(20);
+  });
+});
+
+describe('the price of a floor', () => {
+  it('banks an early floor 5 for a handful of the cracks this player makes', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { h, dig } = make({}, 41, seed * 31);
+      for (let i = 0; i < 40; i++) dig.crack(3);
+      clearTo(dig, 5);
+      dig.bank();
+      const cracks = h.coins / (h.save.crackAvg! * WORTH); // 5 floor-cracks, a tenth over, plus relics
+      expect(cracks).toBeGreaterThan(4.5);
+      expect(cracks).toBeLessThan(9);
+    }
+  });
+
+  it('follows the recent average, and one freak rock cannot run away with it', () => {
+    const { h, dig } = make();
+    for (let i = 0; i < 600; i++) dig.crack(12);
+    expect(h.save.crackAvg).toBeCloseTo(12, 0);
+    dig.crack(1e9);
+    expect(h.save.crackAvg).toBeLessThan(13.5);
+  });
+
+  it('averages the real cracks at the bench', () => {
+    const h = setup({ totalCracks: 200 });
+    for (let i = 0; i < 4; i++) crack(h);
+    expect(h.engine.state().dig.crackSamples).toBe(4);
+    expect(h.engine.state().dig.crackAvg).toBeGreaterThan(2);
+    expect(h.engine.state().dig.crackAvg).toBeLessThan(12);
+  });
+});
+
+describe('coming back to a floor', () => {
+  it('moves the needle off the target and holds it before anything counts', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const { h, dig } = make({}, 100, seed * 13);
+      dig.start();
+      // stop with the needle on the Perfect zone, then leave and come back
+      for (let i = 0; i < 4000; i++) {
+        dig.tick(0.004);
+        const v = dig.view();
+        if (v.needle > v.zones.perfect[0] && v.needle < v.zones.perfect[1] && i > 80) break;
+      }
+      dig.resume();
+      const v = dig.view();
+      expect(v.resumeIn).toBeCloseTo(D.RESUME_HOLD);
+      expect(v.needle < v.zones.good[0] || v.needle > v.zones.good[1]).toBe(true);
+      expect(dig.strike()).toBe(false);
+      dig.tick(0.05);
+      expect(dig.view().needle).toBe(v.needle);
+      expect(h.save.run!.strikes).toBe(0);
+    }
+  });
+
+  it('does so by itself after a gap, or for a run found on the save', () => {
+    const { h, dig } = make();
+    dig.start();
+    for (let i = 0; i < 20; i++) dig.tick(0.05);
+    h.clock += 5000;
+    expect(dig.strike()).toBe(false);
+    expect(dig.view().resumeIn).toBeGreaterThan(0);
+    const reloaded = make({ run: h.save.run }).dig;
+    expect(reloaded.strike()).toBe(false);
+  });
+});
+
+describe('the long game', () => {
+  it('pays the deeper milestones', () => {
+    const { h, dig } = make({ gear: { picks: 6, lamp: 5, satchel: 0, rope: 3, assay: 0 } });
+    clearTo(dig, 30);
+    expect(h.save.milestones).toEqual([5, 10, 15, 20, 25, 30]);
+    expect(h.hammers).toHaveLength(3);
+    expect(dig.view().milestones.every((m) => m.paid)).toBe(true);
+  });
+
+  it('keeps selling Assay Scales, dearer each time, for more coins', () => {
+    const { h, dig } = make({ ore: 1e9 });
+    const prices: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      prices.push(dig.view().gear.find((g) => g.id === 'assay')!.cost!);
+      expect(dig.buyGear('assay')).toBe(true);
+    }
+    expect([...prices].sort((a, b) => a - b)).toEqual(prices);
+    clearTo(dig, 1);
+    expect(h.save.run!.haul.coins).toBe(Math.round(0.6 * (1 + 20 * D.ASSAY_STEP) * D.DIG_PAY * D.CRACK_AVG_START * WORTH));
+  });
+
+  it('rewards the whole relic collection once', () => {
+    const { h, dig } = make({ relicsSeen: D.RELICS.map((r) => r.id).slice(1) });
+    clearTo(dig, 1);
+    dig.descend();
+    while (dig.view().phase === 'floor') hit(dig);
+    h.save.run!.offer = [D.RELICS[0]!.id];
+    dig.pickRelic(D.RELICS[0]!.id);
+    expect(h.events.filter((e) => e.type === 'collection')).toHaveLength(1);
+    expect(h.gems).toBe(D.COLLECTION.gems);
+    expect(dig.view().collection).toMatchObject({ found: 17, total: 17, paid: true });
+  });
+});
+
+describe('hammers below', () => {
+  it('gives each its perk, fixed for the run', () => {
+    const haul = (hammer: EquippedHammer) => {
+      const { h, dig } = make();
+      h.hammer = hammer;
+      clearTo(dig, 1);
+      return h.save.run!.haul.coins;
+    };
+    expect(haul('magnet')).toBeGreaterThan(haul('standard'));
+    const { h, dig } = make();
+    h.hammer = 'starfall';
+    dig.start();
+    h.hammer = 'standard';
+    expect(h.save.run!.stability).toBe(4);
+    expect(dig.view().perk!.hammer).toBe('starfall');
+    const guard = make();
+    guard.h.hammer = 'guard';
+    guard.dig.start();
+    hit(guard.dig, 'miss');
+    expect(guard.h.save.run!.stability).toBe(3);
+  });
+
+  it('has a perk for every hammer', () => {
+    for (const id of ['standard', ...ALL_HAMMERS.map((h) => h.id)] as EquippedHammer[]) {
+      expect(D.DIG_PERKS[id].text.length).toBeGreaterThan(0);
+    }
   });
 });
 
@@ -243,7 +374,7 @@ describe('saving the dig', () => {
       relicsSeen: ['fang', 'fang', 'junk', 4], milestones: [10, 7, 10, '5'], run: { phase: 'idle', floor: 2 },
     });
     expect(s).toEqual({
-      ...defaultDig(), lanterns: 5, gear: { picks: 6, lamp: 2, satchel: 0, rope: 0 }, relicsSeen: ['fang'],
+      ...defaultDig(), lanterns: 5, gear: { picks: 6, lamp: 2, satchel: 0, rope: 0, assay: 0 }, relicsSeen: ['fang'],
       milestones: [10],
     });
     for (const run of [5, {}, { phase: 'floor' }, { phase: 'floor', floor: 3, stability: 0 }]) {

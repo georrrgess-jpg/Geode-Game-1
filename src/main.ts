@@ -145,7 +145,10 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const covers = shell.getElementsByClassName('reveal');
   const digs = shell.getElementsByClassName('dg-screen');
   const solid = (found: HTMLCollectionOf<Element>): boolean => found.length > 0 && !found[0]!.classList.contains('leaving');
-  const hidden = (): boolean => solid(covers) || solid(digs);
+  // The Hammer Shop covers all but a dim strip of the bench, so the bench holds its last picture.
+  const forges = shell.getElementsByClassName('sheet-shop');
+  const shopUp = (): boolean => forges.length > 0 && !forges[0]!.closest('.closing');
+  const hidden = (): boolean => solid(covers) || solid(digs) || shopUp();
 
   let last = performance.now();
   const frame = (now: number): void => {

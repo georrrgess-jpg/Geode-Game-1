@@ -1,5 +1,5 @@
 /** Content and numbers of the Deep Dig: relics, their combinations, gear, bosses, milestones and curves. */
-import type { HammerId } from '../shared/types';
+import type { EquippedHammer, HammerId } from '../shared/types';
 import type { DigHaul, GearDef, GearId, RelicDef, RelicId } from './types';
 
 export const DIG_UNLOCK_CRACKS = 40;
@@ -23,6 +23,11 @@ export const COMBO_DAMAGE = 2;
 export const COMBO_CAP = 6;
 /** Seconds after a strike, or after a new rock, in which a tap is ignored. */
 export const STRIKE_RECOVER = 0.28;
+/** After a pause the needle waits this long, at least RESUME_GAP outside the target. */
+export const RESUME_HOLD = 0.6;
+export const RESUME_GAP = 0.12;
+/** Ticks further apart than this mean the game was not running. */
+export const TICK_GAP_MS = 400;
 
 export const isBossFloor = (floor: number): boolean => floor > 0 && floor % BOSS_EVERY === 0;
 export const hpFor = (floor: number): number => (20 + 3 * (floor - 1)) * (isBossFloor(floor) ? 2 : 1);
@@ -54,10 +59,16 @@ export const TREMOR_RATE = 3.2; // rad/s
  */
 const FLOOR_CRACKS = [0.6, 0.7, 0.8, 0.9, 2, 1, 1.6, 1.8, 2.1, 4, 2.1, 2.4];
 /**
- * An ordinary crack at the bench is worth far more than one Good common hit (Perfects, streaks, rare finds):
- * this many of them, which keeps an hour below about as rich as an hour at the bench.
+ * Floor coins are counted in the player's own recent average crack (Perfects, streaks, fever and rare finds
+ * included), so a floor-6 bank is six of the cracks this player has really been making.
  */
-export const CRACK_VALUE = 18;
+/** A floor takes longer per crack's worth than the bench does, so each is paid a tenth over. */
+export const DIG_PAY = 1.1;
+// The average is kept in plain Good common cracks, so it follows upgrades and places at once.
+export const CRACK_AVG_START = 4;
+export const CRACK_AVG_WINDOW = 100;
+/** One freak rock cannot move the average by more than this. */
+export const CRACK_SAMPLE_CAP = 90;
 export const floorCracks = (floor: number): number =>
   FLOOR_CRACKS[floor - 1] ?? Math.min(5, 2.4 + 0.2 * (floor - FLOOR_CRACKS.length)) * (isBossFloor(floor) ? 2 : 1);
 /** Digging is work too: artisan XP per cracks' worth of a floor (a Perfect crack is 8, and a bench crack often brings more). */
@@ -114,13 +125,21 @@ export const GEAR: readonly GearDef[] = [
   { id: 'lamp', name: 'Lamp', text: '+7% wider target zones per level.', maxLevel: 5 },
   { id: 'satchel', name: 'Satchel', text: 'Keep 10% more of the haul in a cave-in per level.', maxLevel: 5 },
   { id: 'rope', name: 'Rope', text: '+1 stability per level.', maxLevel: 3 },
+  { id: 'assay', name: 'Assay Scales', text: '+2% coins from every floor, level after level.', maxLevel: 999, repeatable: true },
 ];
+export const ASSAY_STEP = 0.02;
 export const GEAR_COSTS: Record<GearId, readonly number[]> = {
   picks: [60, 180, 450, 1000, 2200, 4500],
   lamp: [80, 240, 600, 1400, 3200],
   satchel: [50, 150, 400, 900, 2000],
   rope: [200, 800, 2800],
+  assay: [],
 };
+/** The price of a gear's next level, or null at its maximum. The repeatable one climbs without end. */
+export function gearCost(id: GearId, level: number): number | null {
+  if (id === 'assay') return level >= 999 ? null : Math.min(1e15, Math.round((200 * 1.15 ** level) / 10) * 10);
+  return GEAR_COSTS[id]?.[level] ?? null;
+}
 export const PICKS_STEP = 0.12;
 export const LAMP_STEP = 0.07;
 export const BASE_KEPT = 0.25;
@@ -129,8 +148,42 @@ export const SAFETY_KEPT = 0.25;
 
 // ---------- Depth milestones, each paid once ----------
 export const DIG_HAMMERS: readonly HammerId[] = ['drill', 'ember', 'starfall'];
-export const MILESTONES: ReadonlyArray<{ floor: number; hammer: HammerId; gems: number; ore: number; label: string }> = [
+export const MILESTONES: ReadonlyArray<{ floor: number; hammer?: HammerId; gems: number; ore: number; label: string }> = [
   { floor: 5, hammer: 'drill', gems: 25, ore: 30, label: 'Drill hammer, 25 gems, 30 ore' },
   { floor: 10, hammer: 'ember', gems: 60, ore: 80, label: 'Ember hammer, 60 gems, 80 ore' },
   { floor: 15, hammer: 'starfall', gems: 150, ore: 200, label: 'Starfall hammer, 150 gems, 200 ore' },
+  { floor: 20, gems: 200, ore: 500, label: '200 gems, 500 ore' },
+  { floor: 25, gems: 300, ore: 900, label: '300 gems, 900 ore' },
+  { floor: 30, gems: 500, ore: 1500, label: '500 gems, 1,500 ore' },
 ];
+
+// ---------- Every relic found, paid once ----------
+export const COLLECTION = { gems: 250, ore: 600, coins: 0.15, label: '250 gems, 600 ore and 15% more dig coins for good' } as const;
+
+// ---------- What each equipped hammer does below ----------
+export interface DigPerk {
+  name: string;
+  text: string;
+  coins?: number; // extra share of floor coins
+  zones?: number; // extra width of both zones
+  perfectZone?: number; // extra width of the Perfect zone
+  damage?: number; // extra share of all strike damage
+  perfect?: number; // extra share of Perfect damage
+  opener?: number; // extra share of the first strike on a rock
+  combo?: number; // extra share of combo damage
+  luck?: number; // extra weight of rare relics
+  guard?: boolean; // the first miss of a run costs nothing
+  stability?: number;
+}
+export const DIG_PERKS: Record<EquippedHammer, DigPerk> = {
+  standard: { name: 'Trusty', text: 'No perk below. Special hammers each have one.' },
+  magnet: { name: 'Lodestone Head', text: '15% more coins from every floor.', coins: 0.15 },
+  guard: { name: 'Guard', text: 'The first miss of a run costs no stability.', guard: true },
+  fever: { name: 'Hot Streak', text: 'Perfect combos build 50% more damage.', combo: 0.5 },
+  prism: { name: 'Keen Edge', text: 'The Perfect zone is 15% wider.', perfectZone: 0.15 },
+  lucky: { name: 'Relic Sense', text: 'Rare relics are offered more often.', luck: 0.8 },
+  cosmic: { name: 'Cosmic Reach', text: '10% more coins and 8% wider zones.', coins: 0.1, zones: 0.08 },
+  drill: { name: 'Bore', text: 'Your first strike on each rock deals 75% more damage.', opener: 0.75 },
+  ember: { name: 'Searing', text: 'Perfect strikes deal 25% more damage.', perfect: 0.25 },
+  starfall: { name: 'Falling Star', text: '1 extra stability and 15% more coins.', stability: 1, coins: 0.15 },
+};

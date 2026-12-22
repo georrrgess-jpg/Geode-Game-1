@@ -29,7 +29,7 @@ export interface SheetContext extends UiContext {
   rewards: RewardModals;
   opts: OpenOptions;
   /** An animated canvas that stops when the sheet re-renders or closes. */
-  canvas(cls: string, painter: Painter): HTMLCanvasElement;
+  canvas(cls: string, painter: Painter, maxDpr?: number): HTMLCanvasElement;
   /** Re-render if the signature changed (or always, with force). */
   refresh(force?: boolean): void;
   open(kind: DrawerKind, opts?: OpenOptions): void;
@@ -157,9 +157,9 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
       fx: fxLayer,
       rewards,
       opts,
-      canvas(cls, painter) {
+      canvas(cls, painter, maxDpr) {
         const c = el('canvas', cls);
-        stops.push(ui.art.add(c, painter));
+        stops.push(ui.art.add(c, painter, maxDpr));
         return c;
       },
       refresh(force) {

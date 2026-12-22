@@ -2,7 +2,7 @@
  * The Deep Dig as pure logic: no DOM, no timers, all chance from the host's rng. A run draws from its own
  * seed, so reloading never changes where the next target sits or which relics are offered.
  */
-import type { HammerId } from '../shared/types';
+import type { EquippedHammer, HammerId } from '../shared/types';
 import * as D from './data';
 import type {
   DigController, DigEvent, DigHaul, DigRun, DigSave, DigView, GearId, RelicId,
@@ -13,8 +13,11 @@ export interface DigHost {
   /** The live save; read afresh every time, since a save reset replaces it. */
   data(): DigSave;
   totalCracks(): number;
-  /** Coins an ordinary crack pays right now. */
+  /** Coins a plain Good common crack pays right now; the dig scales it by the player's recent average. */
   crackWorth(): number;
+  equippedHammer(): EquippedHammer;
+  /** Milliseconds; only used to notice that ticking stopped for a while. */
+  now(): number;
   rng(): number;
   pay(coins: number, gems: number): void;
   grantHammer(id: HammerId): void;
@@ -24,8 +27,8 @@ export interface DigHost {
 }
 
 export interface DigModel extends DigController {
-  /** One ordinary rock was cracked. */
-  crack(): void;
+  /** One ordinary rock was cracked; `worths` is what it paid, in plain Good common cracks. */
+  crack(worths?: number): void;
   /** After loading: open the dig for a player already past the unlock, and hand over owed hammers. */
   sync(): void;
   /** End a live run keeping the whole haul (the workshop is being started over). */
@@ -33,8 +36,8 @@ export interface DigModel extends DigController {
 }
 
 export const defaultDig = (): DigSave => ({
-  lanterns: 0, charge: 0, ore: 0, gear: { picks: 0, lamp: 0, satchel: 0, rope: 0 }, bestFloor: 0, runs: 0,
-  relicsSeen: [], milestones: [], run: null, opened: false,
+  lanterns: 0, charge: 0, ore: 0, gear: { picks: 0, lamp: 0, satchel: 0, rope: 0, assay: 0 }, bestFloor: 0, runs: 0,
+  relicsSeen: [], milestones: [], run: null, opened: false, crackSamples: 0, collectionPaid: false,
 });
 
 // ---------------------------------------------------------------- loading
@@ -82,6 +85,8 @@ function sanitizeRun(v: unknown): DigRun | null {
     floorMisses: int(v.floorMisses, 0, 1e9),
     floorStrikes: int(v.floorStrikes, 0, 1e9),
     spent: relicList(v.spent),
+    hammer: typeof v.hammer === 'string' && Object.hasOwn(D.DIG_PERKS, v.hammer) ? v.hammer : 'standard',
+    guarded: v.guarded === true,
   };
   if (v.outcome === 'banked' || v.outcome === 'collapsed') {
     run.outcome = v.outcome;
@@ -106,6 +111,11 @@ export function sanitizeDig(raw: unknown): DigSave {
   save.milestones = D.MILESTONES.map((m) => m.floor).filter((f) => paid.includes(f));
   save.run = sanitizeRun(raw.run);
   save.opened = raw.opened === true;
+  save.crackSamples = int(raw.crackSamples, 0, MAX_COUNT);
+  if (typeof raw.crackAvg === 'number' && Number.isFinite(raw.crackAvg) && raw.crackAvg > 0) {
+    save.crackAvg = Math.min(D.CRACK_SAMPLE_CAP, raw.crackAvg);
+  }
+  save.collectionPaid = raw.collectionPaid === true;
   return save;
 }
 
@@ -120,9 +130,9 @@ function roll(seed: number, a: number, b: number): number {
 }
 
 /** Up to three relics not carried yet, rarer ones a little likelier the deeper the floor. */
-export function offerFor(seed: number, floor: number, carried: readonly RelicId[]): RelicId[] {
+export function offerFor(seed: number, floor: number, carried: readonly RelicId[], luck = 0): RelicId[] {
   const pool = D.RELICS.filter((r) => !carried.includes(r.id));
-  const deeper = 1 + floor / 15 + (D.isBossFloor(floor) ? 1 : 0);
+  const deeper = 1 + floor / 15 + (D.isBossFloor(floor) ? 1 : 0) + luck;
   const out: RelicId[] = [];
   for (let k = 0; k < D.OFFER_SIZE && pool.length > 0; k++) {
     const weights = pool.map((r) => D.RARITY_WEIGHT[r.rarity] * (r.rarity === 'COMMON' ? 1 : deeper));
@@ -142,6 +152,10 @@ export function createDig(host: DigHost): DigModel {
   let phase = 0; // needle, in cycles
   let clock = 0; // drives the boss tricks
   let recover = D.STRIKE_RECOVER;
+
+  let hold = 0; // seconds of stillness left after a resume
+  let stale = true; // a run found on the save has not been looked at yet
+  let lastTick: number | null = null;
 
   const emit = (e: DigEvent): void => void queue.push(e);
   /** Persist, then tell listeners, who may call straight back in. */
@@ -173,14 +187,34 @@ export function createDig(host: DigHost): DigModel {
     return p < 0.5 ? p * 2 : 2 - p * 2;
   }
 
+  const perkOf = (run: DigRun): D.DigPerk => D.DIG_PERKS[(run.hammer ?? 'standard') as EquippedHammer] ?? D.DIG_PERKS.standard;
+
+  /** Move the needle somewhere well away from the target and hold it, so a pause buys nothing. */
+  function resume(): void {
+    const run = host.data().run;
+    stale = false;
+    lastTick = null;
+    if (run?.phase !== 'floor') return;
+    hold = D.RESUME_HOLD;
+    const [lo, hi] = zones(run).good;
+    const left = (lo + hi) / 2 >= 0.5;
+    const room = Math.max(0, (left ? lo : 1 - hi) - D.RESUME_GAP);
+    const at = left ? host.rng() * room : 1 - host.rng() * room;
+    phase = host.rng() < 0.5 ? at / 2 : 1 - at / 2;
+  }
+  /** True when the run must be resumed before anything else happens to it. */
+  const interrupted = (): boolean => stale || (lastTick !== null && host.now() - lastTick > D.TICK_GAP_MS);
+
   function zones(run: DigRun | null): DigView['zones'] {
     if (!run) return { good: [0.33, 0.67], perfect: [0.44, 0.56] };
     const boss = D.bossFor(run.floor)?.id;
-    const wide = (1 + D.LAMP_STEP * host.data().gear.lamp) * (has(run, 'tallow') ? 1.15 : 1);
+    const perk = perkOf(run);
+    const wide = (1 + D.LAMP_STEP * host.data().gear.lamp) * (has(run, 'tallow') ? 1.15 : 1) * (1 + (perk.zones ?? 0));
     const good = Math.min(0.3, D.goodHalfFor(run.floor) * wide);
     const perfect = Math.min(
       good * 0.8,
-      good * D.perfectShare * (has(run, 'lens') ? 1.4 : 1) * (boss === 'shell' ? D.SHELL_PERFECT_WIDTH : 1),
+      good * D.perfectShare * (has(run, 'lens') ? 1.4 : 1) * (boss === 'shell' ? D.SHELL_PERFECT_WIDTH : 1) *
+        (1 + (perk.perfectZone ?? 0)),
     );
     const edge = good + 0.02;
     let centre = edge + roll(run.seed, run.floor, run.strikes ?? 0) * (1 - 2 * edge);
@@ -201,14 +235,18 @@ export function createDig(host: DigHost): DigModel {
     run.phase = 'floor';
     recover = D.STRIKE_RECOVER;
     clock = 0;
+    hold = 0;
+    stale = false;
+    lastTick = null;
   }
 
   function coinMult(run: DigRun): number {
     return 1 + (has(run, 'purse') ? 0.25 : 0) + (has(run, 'daredevil') ? 0.6 : 0) +
-      (has(run, 'lodestone') ? 0.08 * run.relics.length : 0);
+      (has(run, 'lodestone') ? 0.08 * run.relics.length : 0) + (perkOf(run).coins ?? 0) +
+      D.ASSAY_STEP * host.data().gear.assay + (host.data().collectionPaid ? D.COLLECTION.coins : 0);
   }
 
-  const coinsFor = (cracks: number): number => Math.max(0, Math.round(cracks * D.CRACK_VALUE * host.crackWorth()));
+  const coinsFor = (cracks: number): number => Math.max(0, Math.round(D.DIG_PAY * cracks * (host.data().crackAvg ?? D.CRACK_AVG_START) * host.crackWorth()));
 
   function payMilestones(floor: number): void {
     const s = host.data();
@@ -216,7 +254,7 @@ export function createDig(host: DigHost): DigModel {
       if (floor < m.floor || s.milestones.includes(m.floor)) continue;
       s.milestones = [...s.milestones, m.floor].sort((a, b) => a - b);
       s.ore += m.ore;
-      host.grantHammer(m.hammer);
+      if (m.hammer) host.grantHammer(m.hammer);
       host.pay(0, m.gems);
       emit({ type: 'milestone', floor: m.floor, label: m.label });
     }
@@ -242,8 +280,17 @@ export function createDig(host: DigHost): DigModel {
     host.grantXp(D.floorXp(floor));
     emit({ type: 'floor-clear', floor, gained, boss: run.boss });
     payMilestones(floor);
-    run.offer = floor % D.RELIC_EVERY === 0 ? offerFor(run.seed, floor, run.relics) : [];
+    run.offer = floor % D.RELIC_EVERY === 0 ? offerFor(run.seed, floor, run.relics, perkOf(run).luck) : [];
     run.phase = run.offer.length ? 'relic' : 'choice';
+  }
+
+  function payCollection(): void {
+    const s = host.data();
+    if (s.collectionPaid || s.relicsSeen.length < D.RELICS.length) return;
+    s.collectionPaid = true;
+    s.ore += D.COLLECTION.ore;
+    host.pay(0, D.COLLECTION.gems);
+    emit({ type: 'collection', label: D.COLLECTION.label });
   }
 
   /** Pay out a share of the haul and end the run. */
@@ -270,7 +317,10 @@ export function createDig(host: DigHost): DigModel {
 
   function strike(): boolean {
     const run = host.data().run;
-    if (!run || run.phase !== 'floor' || recover > 0) return false;
+    if (!run || run.phase !== 'floor') return false;
+    if (interrupted()) resume();
+    if (recover > 0 || hold > 0) return false;
+    const perk = perkOf(run);
     const z = zones(run);
     const at = needle();
     const inside = (r: [number, number]): boolean => at >= r[0] && at <= r[1];
@@ -283,7 +333,8 @@ export function createDig(host: DigHost): DigModel {
     if (grade === 'MISS') {
       run.combo = 0;
       run.floorMisses = (run.floorMisses ?? 0) + 1;
-      run.stability--;
+      if (perk.guard && !run.guarded) run.guarded = true;
+      else run.stability--;
       emit({ type: 'strike', grade, damage: 0, combo: 0 });
       if (run.stability <= 0) {
         if (has(run, 'wind') && !run.spent?.includes('wind')) {
@@ -297,9 +348,11 @@ export function createDig(host: DigHost): DigModel {
     run.combo = grade === 'PERFECT' ? run.combo + 1 : 0;
     let damage: number = grade === 'PERFECT' ? D.PERFECT_DAMAGE : D.GOOD_DAMAGE;
     if (grade === 'PERFECT') {
-      damage += D.COMBO_DAMAGE * (has(run, 'echo') ? 2 : 1) * Math.min(D.COMBO_CAP, run.combo - 1);
+      damage += D.COMBO_DAMAGE * (has(run, 'echo') ? 2 : 1) * (1 + (perk.combo ?? 0)) * Math.min(D.COMBO_CAP, run.combo - 1);
+      damage *= 1 + (perk.perfect ?? 0);
     }
-    damage *= 1 + D.PICKS_STEP * host.data().gear.picks;
+    damage *= (1 + D.PICKS_STEP * host.data().gear.picks) * (1 + (perk.damage ?? 0));
+    if (first) damage *= 1 + (perk.opener ?? 0);
     if (has(run, 'whetstone')) damage *= 1.25;
     if (first && has(run, 'flint')) damage *= 2;
     if (grade === 'PERFECT') {
@@ -323,6 +376,7 @@ export function createDig(host: DigHost): DigModel {
       const open = unlocked();
       const run = s.run;
       const boss = run && run.phase !== 'over' ? D.bossFor(run.floor) : null;
+      const hammer = run && run.phase !== 'over' ? ((run.hammer ?? 'standard') as EquippedHammer) : host.equippedHammer();
       return {
         unlocked: open,
         unlockHint: open ? '' : `Crack ${D.DIG_UNLOCK_CRACKS} rocks to open the Deep Dig (${host.totalCracks()}/${D.DIG_UNLOCK_CRACKS})`,
@@ -333,18 +387,31 @@ export function createDig(host: DigHost): DigModel {
         needle: needle(),
         zones: zones(run),
         relics: D.RELICS as DigView['relics'],
-        gear: D.GEAR.map((g) => ({ ...g, level: s.gear[g.id], cost: D.GEAR_COSTS[g.id][s.gear[g.id]] ?? null })),
+        gear: D.GEAR.map((g) => ({ ...g, level: s.gear[g.id], cost: D.gearCost(g.id, s.gear[g.id]) })),
         milestones: D.MILESTONES.map((m) => ({ floor: m.floor, label: m.label, paid: s.milestones.includes(m.floor) })),
         boss: boss ? { ...boss } : null,
         combos: D.COMBOS.map((c) => ({ ...c, active: !!run && D.comboActive(c, run.relics) })),
         keptShare: run ? keptShare(run) : D.BASE_KEPT + D.SATCHEL_STEP * s.gear.satchel,
+        resumeIn: hold,
+        perk: { hammer, name: D.DIG_PERKS[hammer].name, text: D.DIG_PERKS[hammer].text },
+        collection: {
+          found: s.relicsSeen.length, total: D.RELICS.length, paid: !!s.collectionPaid, label: D.COLLECTION.label,
+        },
       };
     },
 
     tick(dt: number): void {
       const run = host.data().run;
       if (!(dt > 0) || run?.phase !== 'floor') return;
-      const d = Math.min(dt, 0.05);
+      if (interrupted()) resume();
+      lastTick = host.now();
+      let d = Math.min(dt, 0.05);
+      if (hold > 0) {
+        const still = Math.min(hold, d);
+        hold -= still;
+        d -= still;
+        if (d <= 0) return;
+      }
       clock += d;
       recover = Math.max(0, recover - d);
       let speed = D.speedFor(run.floor) * (has(run, 'pendulum') ? 0.85 : 1);
@@ -357,11 +424,12 @@ export function createDig(host: DigHost): DigModel {
       if (!unlocked() || live() || s.lanterns <= 0) return false;
       s.lanterns--;
       s.runs++;
-      const stability = D.BASE_STABILITY + s.gear.rope;
+      const hammer = host.equippedHammer();
+      const stability = D.BASE_STABILITY + s.gear.rope + (D.DIG_PERKS[hammer].stability ?? 0);
       s.run = {
         seed: Math.floor(host.rng() * 0x100000000) >>> 0, floor: 1, stability, maxStability: stability,
         rockHp: 1, rockMaxHp: 1, boss: false, haul: D.emptyHaul(), relics: [], offer: [], combo: 0, phase: 'floor',
-        strikes: 0, spent: [],
+        strikes: 0, spent: [], hammer, guarded: false,
       };
       newFloor(s.run, 1);
       phase = host.rng();
@@ -369,6 +437,7 @@ export function createDig(host: DigHost): DigModel {
     },
 
     strike,
+    resume,
 
     pickRelic(id: RelicId): boolean {
       const run = host.data().run;
@@ -385,6 +454,7 @@ export function createDig(host: DigHost): DigModel {
       }
       const s = host.data();
       if (!s.relicsSeen.includes(id)) s.relicsSeen = [...s.relicsSeen, id];
+      payCollection();
       return done();
     },
 
@@ -412,8 +482,8 @@ export function createDig(host: DigHost): DigModel {
     buyGear(id: GearId): boolean {
       const s = host.data();
       if (!unlocked() || live()) return false;
-      const cost = D.GEAR_COSTS[id]?.[s.gear[id]];
-      if (cost === undefined || s.ore < cost) return false;
+      const cost = D.GEAR.some((g) => g.id === id) ? D.gearCost(id, s.gear[id]) : null;
+      if (cost === null || s.ore < cost) return false;
       s.ore -= cost;
       s.gear = { ...s.gear, [id]: s.gear[id] + 1 };
       return done();
@@ -427,8 +497,14 @@ export function createDig(host: DigHost): DigModel {
       };
     },
 
-    crack(): void {
+    crack(worths?: number): void {
       const s = host.data();
+      // Counted from the first rock, so the average is already the player's own when the dig opens.
+      if (worths !== undefined && Number.isFinite(worths) && worths > 0) {
+        const n = (s.crackSamples = (s.crackSamples ?? 0) + 1);
+        const avg = s.crackAvg ?? D.CRACK_AVG_START;
+        s.crackAvg = avg + (Math.min(D.CRACK_SAMPLE_CAP, worths) - avg) / Math.min(D.CRACK_AVG_WINDOW, n + 10);
+      }
       if (!unlocked()) return;
       if (!s.opened) {
         s.opened = true;
@@ -445,7 +521,7 @@ export function createDig(host: DigHost): DigModel {
         s.opened = true;
         s.lanterns = Math.min(D.MAX_LANTERNS, s.lanterns + D.FIRST_LANTERNS);
       }
-      for (const m of D.MILESTONES) if (s.milestones.includes(m.floor)) host.grantHammer(m.hammer);
+      for (const m of D.MILESTONES) if (m.hammer && s.milestones.includes(m.floor)) host.grantHammer(m.hammer);
     },
 
     forceBank(): void {

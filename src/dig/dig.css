@@ -139,8 +139,11 @@
   padding: 8px 10px max(12px, env(safe-area-inset-bottom));
 }
 .dg-screen[data-stop='camp'] .dg-play { display: none; }
-.dg-screen:not([data-stop='floor']) .dg-play > .dg-foot,
-.dg-screen:not([data-stop='floor']) .dg-play > .dg-hp { visibility: hidden; }
+.dg-screen:not([data-stop='floor']) .dg-play > :is(.dg-foot, .dg-hp, .dg-info, .dg-ladder) { visibility: hidden; }
+/* between rocks nothing pretends to be live */
+.dg-screen.is-between .dg-hp { visibility: hidden; }
+.dg-screen.is-between .dg-foot { opacity: 0.35; filter: grayscale(0.8); pointer-events: none; }
+.dg-foot { transition: opacity 0.2s; }
 
 .dg-head { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; min-height: 46px; flex: none; }
 .dg-x {
@@ -152,11 +155,13 @@
   background: linear-gradient(#6b4bb0, #2c1760) !important;
   box-shadow: 0 0 0 2px var(--brass), 0 0 0 4px var(--ink), 0 4px 0 4px var(--ink);
 }
-.dg-plate { display: flex; flex-direction: column; min-width: 0; }
+.dg-plate { flex: none; display: flex; flex-direction: column; }
 .dg-plate b { font: 400 clamp(20px, 6.4cqw, 26px)/1.05 var(--display); text-shadow: var(--outline); white-space: nowrap; }
 .dg-plate small { font-size: 11px; color: var(--glow, #ffd23f); white-space: nowrap; text-shadow: 0 1px 2px #000; }
 .dg-plate.is-boss small { color: #ff7d8c; }
 .dg-haul {
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -173,18 +178,26 @@
 .dg-empty { font-size: 11px; opacity: 0.65; }
 
 .dg-info { z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin-top: 5px; flex: none; }
-.dg-hearts { display: flex; gap: 2px; flex-wrap: wrap; }
-.dg-hearts span { width: 24px; height: 24px; }
-.dg-hearts span:not(.on) { filter: grayscale(1) brightness(0.4); scale: 0.8; transition: scale 0.3s var(--spring), filter 0.3s; }
-.dg-relics { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 0; }
+/* hearts on one row, relics on the next: neither has to wrap or shrink to nothing */
+.dg-info { flex-direction: column; align-items: flex-start; gap: 3px; }
+.dg-hearts { max-width: 100%; }
+.dg-hearts { display: flex; gap: 2px; flex: 0 1 auto; min-width: 0; }
+.dg-hearts span { position: relative; flex: 0 1 24px; min-width: 0; aspect-ratio: 1; width: 24px; }
+/* a lost heart stays readable: a pale ghost, struck through */
+.dg-hearts span:not(.on) { scale: 0.86; transition: scale 0.3s var(--spring); }
+.dg-hearts span:not(.on) img { filter: grayscale(1) brightness(1.15) drop-shadow(0 0 2px #fff); opacity: 0.55; }
+.dg-hearts span:not(.on)::after { content: ''; position: absolute; left: 4%; right: 4%; top: calc(50% - 2px); height: 4px; border-radius: 2px; background: #ff4d63; box-shadow: 0 0 0 1.5px var(--ink); rotate: -40deg; }
+.dg-relics { display: flex; gap: 4px; width: 100%; min-width: 0; min-height: 28px; }
 .dg-chiprelic {
-  width: 28px;
-  height: 28px;
+  flex: 0 1 28px;
+  min-width: 0;
+  aspect-ratio: 1;
   padding: 2px !important;
   border-radius: 9px;
   background: rgba(18, 9, 38, 0.85) !important;
   box-shadow: 0 0 0 1.5px var(--rar), 0 0 8px var(--rar);
 }
+.is-hammer { --rar: #ffcb52; }
 .is-common { --rar: #9fb4d8; }
 .is-rare { --rar: #3fc8ff; }
 .is-epic { --rar: #d86bff; }
@@ -331,6 +344,35 @@
 .dg-word.is-good { color: #8dffb5; }
 .dg-word.is-miss { color: #ff8b98; }
 .dg-word.is-dmg { font-size: 24px; color: #fff; }
+.dg-word.is-boss { font-size: clamp(34px, 12cqw, 52px); color: #ffd23f; }
+.dg-ring { position: absolute; border-radius: 50%; border: 6px solid var(--glow, #ffd23f); box-shadow: 0 0 18px var(--glow, #ffd23f), inset 0 0 18px var(--glow, #ffd23f); opacity: 0; }
+.dg-burst { position: absolute; width: 700px; height: 700px; border-radius: 50%; opacity: 0; background: repeating-conic-gradient(var(--glow, #ffd23f) 0 6deg, transparent 6deg 20deg); -webkit-mask: radial-gradient(closest-side, #000 20%, transparent); mask: radial-gradient(closest-side, #000 20%, transparent); }
+.dg-ride { position: absolute; display: flex; flex-direction: column; align-items: center; white-space: nowrap; opacity: 0; }
+.dg-ride b { font: 400 clamp(40px, 14cqw, 58px)/1 var(--display); text-shadow: var(--outline); }
+.dg-ride small { font-size: 13px; color: var(--glow, #ffd23f); text-shadow: 0 1px 3px #000; }
+.dg-rockhold[data-wear='2'] .dg-rockimg:not(.dg-white), .dg-rockhold[data-wear='2'] .dg-cracks { animation: dg-tremble 0.9s linear infinite; }
+.dg-rockhold[data-wear='2'] .dg-halo { animation-duration: 0.6s; scale: 1.15; }
+@keyframes dg-tremble { 0%, 70%, 100% { translate: 0 0; } 76% { translate: -3px 1px; } 82% { translate: 3px -1px; } 88% { translate: -2px 0; } 94% { translate: 2px 0; } }
+
+/* ---------- the countdown after a pause ---------- */
+.dg-ready { position: absolute; left: 50%; bottom: 2px; translate: -50%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 18px 8px; border-radius: 14px; background: rgba(20, 9, 42, 0.94); box-shadow: 0 0 0 2px var(--brass), 0 0 0 4px var(--ink); white-space: nowrap; opacity: 0; pointer-events: none; }
+.dg-ready.is-on { opacity: 1; }
+.dg-ready b { font: 400 18px/1 var(--display); color: var(--gold); }
+.dg-ready i { width: 100px; height: 5px; border-radius: 3px; background: var(--gold); transform-origin: left; }
+
+/* ---------- the first dig's lesson ---------- */
+.dg-coach { position: absolute; inset: 0; z-index: 4; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 16px; background: rgba(8, 3, 20, 0.66); }
+.dg-coach.is-on { display: flex; animation: dg-fade 0.25s ease-out; }
+.dg-coachbox { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(100%, 300px); padding: 12px 16px 16px; border-radius: 18px; background: linear-gradient(#fffdf2, #ffe6a8); color: var(--ink); text-align: center; box-shadow: 0 0 0 3px var(--ink), 0 7px 0 3px var(--ink), 0 14px 30px rgba(0, 0, 0, 0.5); animation: dg-drop 0.4s var(--spring) backwards; }
+.dg-coachbox b { font: 400 21px/1.15 var(--display); color: #5b2bb5; }
+.dg-coachbox small { font-size: 13px; line-height: 1.35; }
+.dg-coachok { min-width: 130px; min-height: 42px; margin-top: 4px; }
+.dg-screen[data-coach='aim'] .dg-foot, .dg-screen[data-coach='hearts'] .dg-info { z-index: 6; pointer-events: none; }
+.dg-screen[data-coach='aim'] .dg-meter, .dg-screen[data-coach='hearts'] .dg-hearts { animation: dg-look 0.7s ease-in-out infinite alternate; }
+@keyframes dg-look { to { filter: drop-shadow(0 0 10px #ffe27a) brightness(1.2); } }
+.dg-coach.at-hearts { justify-content: flex-start; padding-top: 112px; }
+.dg-lesson { margin: 0; padding: 9px 12px; border-radius: 14px; background: linear-gradient(#fffdf2, #ffe6a8); color: var(--ink); font-size: 12.5px; line-height: 1.35; box-shadow: 0 0 0 3px var(--ink); }
+.dg-lesson b { color: #5b2bb5; }
 
 /* ---------- cards: relics, choice, endings ---------- */
 .dg-overlay { z-index: 5; display: none; flex-direction: column; justify-content: center; align-items: center; padding: 58px 14px 14px; }
@@ -474,6 +516,15 @@
 .dg-gearbody { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dg-gearbody b { font: 400 16px/1.1 var(--display); }
 .dg-gearbody small { font-size: 11px; line-height: 1.25; opacity: 0.88; }
+.dg-level { margin-top: 2px; font: 400 12px/1.2 var(--display); color: #8dffb5; }
+.dg-set { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 15px; background: rgba(92, 58, 6, 0.92); box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 2px var(--ink); }
+.dg-set.is-paid { background: rgba(20, 80, 46, 0.92); box-shadow: inset 0 0 0 2px #4dff9a, 0 0 0 2px var(--ink); }
+.dg-set .dg-mileart { width: 34px; height: 34px; }
+.dg-set b { font: 400 13px var(--display); }
+.dg-perk { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; padding: 3px 10px 3px 6px; border-radius: 12px; background: rgba(18, 9, 38, 0.88); box-shadow: inset 0 0 0 1.5px var(--brass-deep); font-size: 11px; line-height: 1.25; }
+.dg-perk .ico { flex: none; width: 34px; height: 34px; }
+.dg-perk b { color: var(--gold); margin-right: 3px; }
+.dg-charge em { font-style: normal; color: var(--gold); }
 .dg-pips { display: flex; gap: 3px; margin-top: 4px; }
 .dg-pips i { width: 14px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.5); box-shadow: 0 0 0 1px var(--ink); }
 .dg-pips i.on { background: #5dffa0; box-shadow: 0 0 6px #2fe67a; }
@@ -525,6 +576,23 @@
   .dg-entry { top: 68px; left: 6px; }
   .dg-entry-ring { width: 46px; height: 46px; }
   .dg-entry-ico { width: 31px; height: 31px; }
+  .dg-perk { margin-bottom: 6px; font-size: 10px; }
+  .dg-perk .ico { width: 26px; height: 26px; }
+  .dg-tab { height: 30px; }
+  .dg-gear { padding-top: 5px; padding-bottom: 5px; }
+  .dg-coach.at-hearts { padding-top: 100px; }
+}
+@container shell (max-width: 359px) {
+  .dg-haul { font-size: 12px; gap: 5px; }
+}
+/* the smallest phones give the lists the room the picture had */
+@container shell (max-height: 600px) and (max-width: 499px) {
+  .dg-mouthart { display: none; }
+  .dg-perk.is-none { display: none; }
+}
+@container shell (max-height: 540px) and (min-width: 500px) {
+  .dg-coach, .dg-coach.at-hearts { align-items: flex-start; justify-content: center; padding: 12px 0 12px 10%; }
+  .dg-haul { font-size: 12px; gap: 5px; }
 }
 
 /* ---------- a phone held sideways: two columns ---------- */

@@ -1,6 +1,7 @@
 /** Art, sound and small helpers shared by the Deep Dig screen (art: art/dig.py). */
+import { hammerLookForLevel } from '../game/balance';
 import { spriteUrl } from '../render/sprites';
-import type { CrackResult, HitGrade, SoundSystem } from '../shared/types';
+import type { CrackResult, HitGrade, SaveState, SoundSystem } from '../shared/types';
 import { formatNum } from '../shared/theme';
 import { coinIcon, gemIcon, lanternIcon } from '../ui/icons';
 import type { DigHaul, GearId, RelicId } from './types';
@@ -8,6 +9,9 @@ import type { DigHaul, GearId, RelicId } from './types';
 export const digUrl = (name: string): string => spriteUrl(`dig/${name}`) ?? '';
 export const digImg = (name: string, cls = 'ico'): string =>
   `<img class="${cls}" src="${digUrl(name)}" alt="" draggable="false">`;
+/** The picture of the hammer doing the digging; the plain one looks as its level has made it. */
+export const hammerUrl = (s: Readonly<SaveState>, hammer: string = s.equippedHammer): string =>
+  spriteUrl(`hammer/${hammer === 'standard' ? hammerLookForLevel(s.hammerLevel) : hammer}`) ?? digUrl('pick');
 export const oreIcon = (): string => digImg('ore');
 
 export interface Mood {
@@ -36,7 +40,7 @@ const RELIC_ART: Record<string, string> = {
 };
 export const relicImg = (id: RelicId, cls = 'ico'): string => digImg(`relic-${RELIC_ART[id] ?? 'gem'}`, cls);
 
-const GEAR_ART: Record<Exclude<GearId, 'lamp'>, string> = { picks: 'pick', satchel: 'relic-shield', rope: 'relic-rope' };
+const GEAR_ART: Record<Exclude<GearId, 'lamp'>, string> = { picks: 'pick', satchel: 'relic-shield', rope: 'relic-rope', assay: 'relic-scales' };
 export const gearArt = (id: GearId): string => (id === 'lamp' ? lanternIcon() : digImg(GEAR_ART[id]));
 
 /** Coins, gems and ore as pills; zero entries are left out unless `all`. */

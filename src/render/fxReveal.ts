@@ -191,7 +191,7 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
   if (r.miss) return;
   const { x, y } = stage.geode;
   const R = stage.geode.r;
-  const rest = R * 1.8;
+  const rest = R * 1.6;
   if (u <= 0.08) {
     warmSpecimen(ctx, r.crystal, rest); // paint it before it is needed, not on its first frame
     return;
@@ -204,11 +204,12 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
   const back = clamp((u - 0.08) / 0.12, 0, 1);
   ctx.save();
   const base = ctx.globalAlpha;
-  const br = R * (0.82 + 0.36 * rise);
-  ctx.globalAlpha = base * back;
+  // a soft shade under the find only: the opened halves beside it stay solid
+  const br = R * (0.62 + 0.18 * rise);
+  ctx.globalAlpha = base * back * 0.6;
   ctx.drawImage(backingSprite(), x - br, cy - br, br * 2, br * 2);
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = base * back * 0.55;
+  ctx.globalAlpha = base * back * 0.3;
   const halo = size * 0.66;
   ctx.drawImage(glowSprite(revealColor(r)), x - halo, cy - halo, halo * 2, halo * 2);
   ctx.globalCompositeOperation = 'source-over';

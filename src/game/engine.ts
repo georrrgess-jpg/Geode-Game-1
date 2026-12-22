@@ -487,6 +487,8 @@ export function createEngine(deps: EngineDeps): Engine {
     data: () => state.dig,
     totalCracks: () => state.totalCracks,
     crackWorth: () => worthAt(),
+    equippedHammer: () => state.equippedHammer,
+    now,
     rng,
     pay: (coins, gems) => {
       state.gems += gems;
@@ -506,6 +508,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const digControls: DigController = {
     view: () => dig.view(),
     tick: (dt) => dig.tick(dt),
+    resume: () => dig.resume(),
     start: () => op(() => dig.start()),
     strike: () => op(() => dig.strike()),
     pickRelic: (id) => op(() => dig.pickRelic(id)),
@@ -794,7 +797,7 @@ export function createEngine(deps: EngineDeps): Engine {
       gain(traitGems);
     }
     state.totalCracks++;
-    dig.crack();
+    dig.crack(value / worthAt(tier));
     if (trait === 'studded' && !state.tips.includes(B.STUDDED_INTRO_DONE)) state.tips.push(B.STUDDED_INTRO_DONE);
 
     // 1. discovery and crystal stars
@@ -1416,6 +1419,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
     onVisible: () => op(() => {
       hidden = false;
+      dig.resume();
       announceDaily();
       save();
     }),

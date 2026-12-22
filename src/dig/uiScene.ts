@@ -14,9 +14,13 @@ export interface Scene {
   fx: HTMLElement;
   setMood(mood: Mood): void;
   /** Scroll one tile down the shaft. */
-  descend(): void;
+  descend(ms: number): void;
+  /** The floor's number, large in the empty shaft while riding down to it. */
+  title(text: string, sub: string, ms: number): void;
+  /** The hammer that does the striking. */
+  setHammer(url: string): void;
   /** Put a rock in place. `drop` lets it fall in. */
-  setRock(mood: Mood, boss: boolean, seed: number, damage: number, drop: boolean): void;
+  setRock(mood: Mood, boss: boolean, floor: number, seed: number, damage: number, drop: boolean): void;
   setDamage(damage: number): void;
   clearRock(): void;
   strike(grade: 'MISS' | 'GOOD' | 'PERFECT', damage: number, combo: number, mood: Mood): void;
@@ -57,6 +61,7 @@ export function createScene(): Scene {
   picture.draggable = white.draggable = false;
   rock.append(picture, cracks, white);
   const pick = el('div', 'dg-pick', digImg('pick'));
+  const hammer = pick.querySelector('img')!;
   hold.append(halo, rock, pick);
   stage.append(hold);
 
@@ -65,6 +70,10 @@ export function createScene(): Scene {
   let rockName = '';
   let seed = 1;
   let damage = 0;
+  let wear = 0;
+  /** Which third of its life the rock is in: each one looks worse. */
+  const wearOf = (d: number): number => (d >= 0.66 ? 2 : d >= 0.33 ? 1 : 0);
+  let dropTimer = 0;
 
   const drawCracks = (): void => {
     const size = 420;
@@ -111,6 +120,33 @@ export function createScene(): Scene {
     ctx.globalAlpha = 1;
     pass('#1e0f26', 9);
     pass(glow, 3.5 + damage * 3);
+    // splinters broken away show the burning heart of the stone; kept off the middle, where a boss has its face
+    const holes = random(seed ^ 0x5eed);
+    for (let i = 0; i < wearOf(damage) * 2; i++) {
+      const at = (i / 4) * Math.PI * 2 + 0.6 + holes() * 0.7;
+      const reach = size * (0.2 + holes() * 0.07);
+      const hx = size / 2 + Math.cos(at) * reach;
+      const hy = size / 2 + Math.sin(at) * reach * 0.85;
+      const hr = size * (0.034 + holes() * 0.022);
+      const lean = holes() * Math.PI;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const d = hr * (k % 2 ? 0.35 + holes() * 0.3 : 0.8 + holes() * 0.7);
+        const x = Math.cos(a) * d * 1.5;
+        const y = Math.sin(a) * d * 0.7;
+        ctx[k ? 'lineTo' : 'moveTo'](hx + x * Math.cos(lean) - y * Math.sin(lean), hy + x * Math.sin(lean) + y * Math.cos(lean));
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#2a0d24';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#1e0f26';
+      ctx.stroke();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = glow;
+      ctx.stroke();
+    }
     // only on the stone
     ctx.globalCompositeOperation = 'destination-in';
     ctx.drawImage(picture, 0, 0, size, size);
@@ -180,6 +216,25 @@ export function createScene(): Scene {
     }
   };
 
+  const ring = (x: number, y: number, size: number, ms: number): void => {
+    const r = el('i', 'dg-ring');
+    r.style.cssText = `left:${x}px;top:${y}px;width:${size}px;height:${size}px`;
+    fx.appendChild(r);
+    const an = animate(r, [
+      { transform: 'translate(-50%,-50%) scale(0.15)', opacity: 1 },
+      { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 },
+    ], { duration: ms, easing: 'cubic-bezier(.1,.7,.3,1)' });
+    if (an) an.onfinish = () => r.remove();
+    else r.remove();
+  };
+
+  /** Where the middle of the stage is, even while there is no rock in it. */
+  const middle = (): { x: number; y: number } => {
+    const a = fx.getBoundingClientRect();
+    const b = stage.getBoundingClientRect();
+    return { x: b.left + b.width / 2 - a.left, y: b.top + b.height / 2 - a.top };
+  };
+
   return {
     back,
     stage,
@@ -206,18 +261,46 @@ export function createScene(): Scene {
       back.style.setProperty('--tile', `${tile}px`);
       back.style.setProperty('--tall', `${height + tile}px`);
     },
-    descend() {
+    setHammer(url) {
+      if (hammer.getAttribute('src') !== url) hammer.src = url;
+    },
+    title(text, sub, ms) {
+      fx.querySelectorAll('.dg-ride').forEach((n) => n.remove());
+      if (reducedMotion()) return;
+      const t = el('div', 'dg-ride', '<b></b><small></small>');
+      t.querySelector('b')!.textContent = text;
+      t.querySelector('small')!.textContent = sub;
+      const c = middle();
+      t.style.cssText = `left:${c.x}px;top:${c.y}px`;
+      fx.appendChild(t);
+      const an = animate(t, [
+        { transform: 'translate(-50%,60%) scale(0.8)', opacity: 0 },
+        { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: 0.3 },
+        { transform: 'translate(-50%,-60%) scale(1)', opacity: 1, offset: 0.7 },
+        { transform: 'translate(-50%,-190%) scale(0.9)', opacity: 0 },
+      ], { duration: ms, easing: 'ease-out' });
+      if (an) an.onfinish = () => t.remove();
+      else t.remove();
+      for (let i = 0; i < 12; i++) {
+        chip(Math.random() * fx.clientWidth, fx.clientHeight * (0.55 + Math.random() * 0.4), (Math.random() - 0.5) * 40,
+          -90 - Math.random() * 160, 6 + Math.random() * 12, ms * 0.8, Math.random() * 180);
+      }
+    },
+    descend(ms) {
       const tile = back.style.getPropertyValue('--tile') || '0px';
       for (const w of walls) {
         animate(w, [{ transform: 'translateY(0)' }, { transform: `translateY(-${tile})` }],
-          { duration: 950, easing: 'cubic-bezier(.55,.05,.25,1)' });
+          { duration: ms, easing: 'cubic-bezier(.5,.05,.3,1)' });
       }
-      animate(speed, [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: 950 });
+      animate(speed, [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: ms });
     },
-    setRock(mood, boss, s, dmg, drop) {
-      const name = `${boss ? 'boss' : 'rock'}-${mood.key}`;
+    setRock(mood, boss, floor, s, dmg, drop) {
+      const name = boss ? `boss-${mood.key}` : `rock-${mood.key}-${(floor - 1) % 3}`;
       seed = s;
       damage = dmg;
+      wear = wearOf(dmg);
+      hold.dataset.wear = String(wear);
+      window.clearTimeout(dropTimer);
       if (name !== rockName) {
         rockName = name;
         picture.src = white.src = digUrl(name);
@@ -226,22 +309,53 @@ export function createScene(): Scene {
       rock.classList.remove('is-gone');
       drawCracks();
       if (!drop) return;
-      animate(rock, [
+      animate(rock, boss ? [
+        // a shadow looms, it slams down, then it rears up and roars
+        { transform: 'translateY(-95%) scale(1.3)', opacity: 0, filter: 'brightness(0)' },
+        { transform: 'translateY(-60%) scale(1.25)', opacity: 1, filter: 'brightness(0)', offset: 0.22 },
+        { transform: 'translateY(0) scale(1.22, 0.74)', opacity: 1, filter: 'brightness(1.8)', offset: 0.42 },
+        { transform: 'translateY(-6%) scale(0.94, 1.08)', filter: 'brightness(1)', offset: 0.54 },
+        { transform: 'translateY(0) scale(1)', offset: 0.64 },
+        { transform: 'scale(1.16) rotate(-4deg)', offset: 0.74 },
+        { transform: 'scale(1.14) rotate(4deg)', offset: 0.82 },
+        { transform: 'scale(1.15) rotate(-3deg)', offset: 0.9 },
+        { transform: 'translateY(0) scale(1)', opacity: 1 },
+      ] : [
         { transform: 'translateY(-70%) scale(0.7)', opacity: 0 },
         { transform: 'translateY(0) scale(1.12, 0.86)', opacity: 1, offset: 0.55 },
         { transform: 'translateY(-5%) scale(0.95, 1.06)', offset: 0.75 },
         { transform: 'translateY(0) scale(1)', opacity: 1 },
-      ], { duration: boss ? 760 : 460, delay: boss ? 280 : 0, easing: 'ease-in', fill: 'backwards' });
-      window.setTimeout(() => {
+      ], { duration: boss ? 1150 : 380, easing: boss ? 'ease-in-out' : 'ease-in', fill: 'backwards' });
+      dropTimer = window.setTimeout(() => {
         if (!rock.isConnected) return;
         const c = centre();
-        for (let i = 0; i < 6; i++) chip(c.x + (i - 2.5) * c.r * 0.3, c.y + c.r * 0.75, (i - 2.5) * 30, -20 - Math.random() * 20, 10 + Math.random() * 8, 520);
-        if (boss) quake(10);
-      }, boss ? 700 : 250);
+        const n = boss ? 16 : 6;
+        for (let i = 0; i < n; i++) {
+          const k = i - (n - 1) / 2;
+          chip(c.x + k * c.r * (boss ? 0.14 : 0.3), c.y + c.r * 0.75, k * (boss ? 22 : 30), -20 - Math.random() * (boss ? 70 : 20), 10 + Math.random() * (boss ? 18 : 8), 560);
+        }
+        if (!boss) return;
+        quake(16);
+        ring(c.x, c.y + c.r * 0.5, c.r * 4, 620);
+        flash(c.x, c.y, c.r * 3.4, mood.glow, 520);
+      }, boss ? 480 : 210);
     },
     setDamage(dmg) {
       damage = dmg;
       drawCracks();
+      const next = wearOf(dmg);
+      if (next <= wear) return;
+      wear = next;
+      hold.dataset.wear = String(wear);
+      window.setTimeout(() => {
+        const c = centre();
+        for (let i = 0; i < 12; i++) {
+          const a = Math.random() * Math.PI * 2;
+          chip(c.x + Math.cos(a) * c.r * 0.6, c.y + Math.sin(a) * c.r * 0.5, Math.cos(a) * c.r, Math.sin(a) * c.r * 0.5 - 30,
+            14 + Math.random() * 24, 700);
+        }
+        ring(c.x, c.y, c.r * 2.8, 420);
+      }, reducedMotion() ? 0 : 100);
     },
     clearRock() {
       rock.classList.add('is-gone');
@@ -282,6 +396,12 @@ export function createScene(): Scene {
       }, reducedMotion() ? 0 : 80);
     },
     shatter(mood, boss) {
+      if (boss) {
+        // it shudders and whitens before it goes
+        animate(white, [{ opacity: 0 }, { opacity: 0.8, offset: 0.3 }, { opacity: 0.3, offset: 0.5 }, { opacity: 1 }], { duration: 330 });
+        animate(rock, [{ translate: '0' }, { translate: '-9px 0' }, { translate: '9px -3px' }, { translate: '-8px 2px' },
+          { translate: '8px 0' }, { translate: '-5px 0' }, { translate: '0' }], { duration: 330 });
+      }
       window.setTimeout(() => {
         const c = centre();
         rock.classList.add('is-gone');
@@ -295,8 +415,20 @@ export function createScene(): Scene {
           chip(c.x + Math.cos(a) * c.r * 0.3, c.y + Math.sin(a) * c.r * 0.3, Math.cos(a) * d * 1.4,
             Math.sin(a) * d * 0.8 - c.r * 0.4, (i % 4 === 0 ? c.r * 0.45 : 12 + Math.random() * 18), 640 + Math.random() * 380);
         }
-        quake(boss ? 14 : 8);
-      }, reducedMotion() ? 0 : 150);
+        quake(boss ? 18 : 8);
+        ring(c.x, c.y, c.r * (boss ? 6 : 3.4), boss ? 700 : 420);
+        if (!boss) return;
+        const rays = el('i', 'dg-burst');
+        rays.style.cssText = `left:${c.x}px;top:${c.y}px`;
+        fx.appendChild(rays);
+        const an = animate(rays, [
+          { transform: 'translate(-50%,-50%) scale(0.2) rotate(0deg)', opacity: 1 },
+          { transform: 'translate(-50%,-50%) scale(1.2) rotate(40deg)', opacity: 0 },
+        ], { duration: 900, easing: 'ease-out' });
+        if (an) an.onfinish = () => rays.remove();
+        else rays.remove();
+        word('BOSS DOWN!', c.x, c.y, 'is-boss');
+      }, reducedMotion() ? 0 : boss ? 330 : 120);
     },
     rubble(count) {
       const w = fx.clientWidth;

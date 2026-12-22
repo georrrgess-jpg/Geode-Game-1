@@ -253,14 +253,14 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     },
   });
 
-  const digScreen = createDigScreen(digLayer, ui, () => celebrations.active || rewards.active);
+  /** Hammers found underground wait for the rock in front of the player, and the draft waits for them. */
+  const dugUp: HammerId[] = [];
+  const digScreen = createDigScreen(digLayer, ui, () => celebrations.active || rewards.active || dugUp.length > 0);
   const digEntry = createDigEntry(ui, fxLayer, {
     open: () => digScreen.show(),
     news: (title, text) => icoToast('dig', lanternIcon(), title, text),
   });
   stageLayer.append(digEntry.node);
-  /** Hammers found underground wait until the rock in front of the player is dealt with. */
-  const dugUp: HammerId[] = [];
 
   let newCrystals = false;
   let dailyPending = false;

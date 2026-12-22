@@ -2,8 +2,8 @@
 import { formatNum } from '../shared/theme';
 import { spriteUrl } from '../render/sprites';
 import { burst, button, centreIn, el, pop, type UiContext } from '../ui/dom';
-import { checkIcon, closeIcon, lanternIcon, lockIcon } from '../ui/icons';
-import { digImg, gearArt, oreIcon, relicImg } from './uiArt';
+import { checkIcon, closeIcon, gemIcon, lanternIcon, lockIcon } from '../ui/icons';
+import { digImg, gearArt, hammerUrl, oreIcon, relicImg } from './uiArt';
 import type { DigView, GearId, RelicId } from './types';
 
 export type CampTab = 'gear' | 'depths' | 'relics';
@@ -38,7 +38,8 @@ export function renderCamp(
     <div class="dg-mouthart">${digImg('mouth', 'dg-mouthimg')}${save.bestFloor ? `<span class="dg-best"><small>Best</small><b>Floor ${save.bestFloor}</b></span>` : ''}</div>
     <div class="dg-lamps" role="img" aria-label="${save.lanterns} of ${v.maxLanterns} lanterns" data-testid="dig-lanterns">${lamps}</div>
     <div class="dg-charge"><i style="transform:scaleX(${full ? 1 : (save.charge / v.needCharge).toFixed(3)})"></i><span>${
-      full ? 'Lanterns full' : `${v.needCharge - save.charge} cracks to the next lantern`}</span></div>`);
+      full ? 'Lanterns full' : `${v.needCharge - save.charge} cracks to the next lantern`}${
+      save.bestFloor ? `<em> · best ${save.bestFloor}</em>` : ''}</span></div>`);
 
   const tabs = el('div', 'dg-tabs');
   tabs.setAttribute('role', 'tablist');
@@ -64,7 +65,8 @@ export function renderCamp(
       const card = el('div', 'dg-gear');
       card.innerHTML = `<span class="dg-gearico">${gearArt(g.id)}</span>
         <span class="dg-gearbody"><b>${g.name}</b><small>${g.text}</small>
-        <span class="dg-pips">${Array.from({ length: g.maxLevel }, (_, i) => `<i class="${i < g.level ? 'on' : ''}"></i>`).join('')}</span></span>`;
+        ${g.repeatable ? `<span class="dg-level">Level ${g.level}</span>`
+          : `<span class="dg-pips">${Array.from({ length: g.maxLevel }, (_, i) => `<i class="${i < g.level ? 'on' : ''}"></i>`).join('')}</span>`}</span>`;
       const buy = button(
         `btn ${maxed ? 'btn-slate' : 'btn-green'} dg-buy${!maxed && save.ore >= g.cost! ? ' can-buy' : ' is-short'}`,
         maxed ? 'MAX' : `${oreIcon()}<b>${formatNum(g.cost!)}</b>`, `dig-gear-${g.id}`, () => {
@@ -87,7 +89,7 @@ export function renderCamp(
       const url = hammer ? spriteUrl(`hammer/${hammer}`) : undefined;
       body.appendChild(el('div', `dg-mile${m.paid ? ' is-paid' : ''}`, `
         <span class="dg-floorno"><small>Floor</small><b>${m.floor}</b></span>
-        <span class="dg-mileart">${url ? `<img class="ico" src="${url}" alt="">` : digImg('relic-hammer')}</span>
+        <span class="dg-mileart">${url ? `<img class="ico" src="${url}" alt="">` : gemIcon()}</span>
         <span class="dg-miletext">${m.label}</span>
         <span class="dg-milemark">${m.paid ? checkIcon() : lockIcon()}</span>`));
     }
@@ -115,6 +117,12 @@ export function renderCamp(
     } else if (picked) info.innerHTML = '<b>???</b><small>Carry it once in a dig to learn what it does.</small>';
     else info.innerHTML = `<b>${seen.size} of ${v.relics.length} found</b><small>Tap a relic to read it.</small>`;
     body.append(info, grid);
+    const set = v.collection;
+    if (set) {
+      body.appendChild(el('div', `dg-set${set.paid ? ' is-paid' : ''}`, `
+        <span class="dg-mileart">${set.paid ? checkIcon() : gemIcon()}</span>
+        <span class="dg-miletext"><b>${set.paid ? 'Collection complete' : `Find all ${set.total} relics (${set.found}/${set.total})`}</b><br>${set.label}</span>`, 'dig-collection'));
+    }
   }
 
   const foot = el('div', 'dg-campfoot');
@@ -129,6 +137,11 @@ export function renderCamp(
       if (!ready) return sound.ui('denied');
       on.start();
     });
+  const perk = v.perk;
+  if (perk) {
+    foot.appendChild(el('div', `dg-perk${perk.hammer === 'standard' ? ' is-none' : ''}`, `<img class="ico" src="${hammerUrl(engine.state(), perk.hammer)}" alt="">
+      <span><b>${perk.name}</b> ${perk.text}</span>`, 'dig-perk'));
+  }
   foot.appendChild(go);
 
   node.append(head, hero, tabs, body, foot);

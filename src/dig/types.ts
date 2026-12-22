@@ -10,7 +10,7 @@ export type DigPhase =
   | 'over'; // run ended (banked or collapsed): summary
 
 export type RelicId = string;
-export type GearId = 'picks' | 'lamp' | 'satchel' | 'rope';
+export type GearId = 'picks' | 'lamp' | 'satchel' | 'rope' | 'assay';
 
 export interface RelicDef {
   id: RelicId;
@@ -24,6 +24,7 @@ export interface GearDef {
   name: string;
   text: string;
   maxLevel: number;
+  repeatable?: boolean; // no real maximum: show the level as a number, not as pips
 }
 
 /** Saved with the game (SaveState.dig). */
@@ -38,6 +39,9 @@ export interface DigSave {
   milestones: number[]; // floor milestones already paid
   run: DigRun | null; // a run survives a reload
   opened?: boolean; // the first two lanterns have been handed out
+  crackAvg?: number; // recent average crack payout, in plain Good cracks; prices the floor coins
+  crackSamples?: number;
+  collectionPaid?: boolean; // the reward for finding every relic
 }
 
 export interface DigHaul {
@@ -65,6 +69,8 @@ export interface DigRun {
   spent?: RelicId[]; // one-use relics already used
   outcome?: 'banked' | 'collapsed'; // set when phase is 'over'; haul is then what was paid
   lost?: DigHaul; // what a cave-in took
+  hammer?: string; // the hammer equipped when the run began; its perk holds for the run
+  guarded?: boolean; // the Streak-Guard's free miss is used up
 }
 
 export interface DigView {
@@ -82,6 +88,9 @@ export interface DigView {
   boss?: { id: string; name: string; text: string } | null; // the boss rock being faced
   combos?: { id: string; name: string; text: string; relics: [RelicId, RelicId]; active: boolean }[];
   keptShare?: number; // 0..1 of the haul a cave-in leaves
+  resumeIn?: number; // seconds left of the hold after resume(): needle still, strikes ignored
+  perk?: { hammer: string; name: string; text: string } | null; // the hammer's dig perk (run's, else equipped)
+  collection?: { found: number; total: number; paid: boolean; label: string };
 }
 
 export type DigEvent =
@@ -89,12 +98,18 @@ export type DigEvent =
   | { type: 'floor-clear'; floor: number; gained: DigHaul; boss: boolean }
   | { type: 'collapse'; floor: number; lost: DigHaul; kept: DigHaul }
   | { type: 'banked'; floor: number; haul: DigHaul }
-  | { type: 'milestone'; floor: number; label: string };
+  | { type: 'milestone'; floor: number; label: string }
+  | { type: 'collection'; label: string }; // every relic found
 
 export interface DigController {
   view(): DigView;
   /** Advance the needle; the dig screen calls this each frame while it is open. */
   tick(dt: number): void;
+  /**
+   * Call on reopening the screen or after any pause during a floor: the needle moves somewhere outside
+   * the target and holds for a moment (view().resumeIn). The model also does this itself after a gap in ticks.
+   */
+  resume(): void;
   start(): boolean;
   strike(): boolean;
   pickRelic(id: RelicId): boolean;

@@ -296,52 +296,54 @@ const shardKey = (tier: number, rarity: Rarity, golden: boolean, i: number): str
 export const hasShard = (tier: number, rarity: Rarity, golden: boolean, i: number): boolean =>
   shards.has(shardKey(tier, rarity, golden, i));
 
-/** A curved slab of this very shell, with a thick broken edge. Null until the stone has loaded. */
+/** A chunk of this very shell: solid, faceted, with a thick broken side. Null until the stone has loaded. */
 export function shardSprite(tier: number, rarity: Rarity, golden: boolean, i: number): HTMLCanvasElement | null {
   const img = sprite(shellName(tier, rarity, golden));
   if (!img) return null;
   return shards.get(shardKey(tier, rarity, golden, i), SHARD_PX, SHARD_PX, (c) => {
     const r = rng(tier * 131 + i * 29 + 3);
-    const n = 4 + (i % 3);
+    const n = 6 + (i % 3);
+    // lumpy but full, so it reads as rock and never as a sliver
     const pts: Pt[] = Array.from({ length: n }, (_, j) => {
-      const a = ((j + r() * 0.6) / n) * TAU;
-      // long and short corners, so no two pieces read as tiles
-      const d = 15 + (j % 2 ? r() * 12 : 16 + r() * 15);
-      return [46 + Math.cos(a) * d, 45 + Math.sin(a) * d * 0.72] as Pt;
+      const a = ((j + r() * 0.5) / n) * TAU;
+      const d = 29 + r() * 11;
+      return [45 + Math.cos(a) * d, 43 + Math.sin(a) * d * 0.86] as Pt;
     });
-    const trace = (dx: number, dy: number): void => {
+    const trace = (list: Pt[]): void => {
       c.beginPath();
-      tracePoly(c, pts.map(([x, y]) => [x + dx, y + dy] as Pt));
+      tracePoly(c, list);
     };
-    // the thickness of the slab, seen along its lower edge
-    for (const [d, fill] of [[7, '#1c0d26'], [5, '#7a5568'], [3, '#a47e86']] as const) {
-      trace(d * 0.7, d);
-      c.fillStyle = fill;
+    // the depth of the chunk, seen along its lower side
+    for (let d = 10; d > 0; d -= 2) {
+      trace(pts.map(([x, y]) => [x + d * 0.6, y + d] as Pt));
+      c.fillStyle = d === 10 ? '#1c0d26' : d > 4 ? '#4a3242' : '#6b4c56';
       c.fill();
     }
     c.save();
-    trace(0, 0);
+    trace(pts);
     c.clip();
-    // a patch from around the stone, well inside its silhouette
+    // a patch from well inside the stone's silhouette
     const a = (i / SHARDS) * TAU;
-    const sx = SRC * (0.5 + Math.cos(a) * 0.17);
-    const sy = SRC * (0.6 + Math.sin(a) * 0.12);
-    const cut = SRC * 0.24;
+    const sx = SRC * (0.5 + Math.cos(a) * 0.15);
+    const sy = SRC * (0.6 + Math.sin(a) * 0.1);
+    const cut = SRC * 0.22;
     c.drawImage(img, sx - cut / 2, sy - cut / 2, cut, cut, 0, 0, SHARD_PX, SHARD_PX);
-    const g = c.createLinearGradient(14, 10, 80, 84);
-    g.addColorStop(0, 'rgba(255,255,255,0.25)');
-    g.addColorStop(0.45, 'rgba(255,255,255,0.04)');
-    g.addColorStop(1, 'rgba(20,8,36,0.62)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, SHARD_PX, SHARD_PX);
+    // broken faces round a peak: lit from the upper left
+    const peak: Pt = [40 + r() * 10, 37 + r() * 10];
+    for (let j = 0; j < n; j++) {
+      const p = pts[j]!;
+      const q = pts[(j + 1) % n]!;
+      const mx = (p[0] + q[0]) / 2 - peak[0];
+      const my = (p[1] + q[1]) / 2 - peak[1];
+      const lit = -(mx + my) / (Math.hypot(mx, my) * 1.42 || 1);
+      trace([peak, p, q]);
+      c.fillStyle = lit > 0 ? `rgba(255,244,222,${(lit * 0.34).toFixed(2)})` : `rgba(24,8,34,${(-lit * 0.55).toFixed(2)})`;
+      c.fill();
+    }
     c.restore();
-    trace(0, 0);
+    trace(pts);
     c.strokeStyle = '#1c0d26';
     c.lineWidth = 3.5;
-    c.stroke();
-    trace(1, 1.5);
-    c.strokeStyle = 'rgba(255,246,220,0.85)';
-    c.lineWidth = 1.5;
     c.stroke();
   });
 }
