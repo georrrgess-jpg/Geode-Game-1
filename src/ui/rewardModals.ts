@@ -472,6 +472,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
           return;
         }
         claim.disabled = true;
+        claim.textContent = 'Collected';
         openedAt = age;
         n.classList.add('is-open');
         shockwave();
