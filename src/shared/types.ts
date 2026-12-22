@@ -519,7 +519,10 @@ export interface Renderer {
 
 export type UiSound =
   | 'tap' | 'open' | 'close' | 'denied' | 'claim' | 'buy' | 'celebrate' | 'tick'
-  | 'press' | 'chestShake' | 'chestOpen' | 'reward' | 'step' | 'introRise' | 'introImpact' | 'logo' | 'forge';
+  | 'press' | 'chestShake' | 'chestOpen' | 'reward' | 'step' | 'introRise' | 'introImpact' | 'logo' | 'forge'
+  | 'vaultKey' | 'vaultDoor' | 'reelTick' | 'reelStop'
+  | 'skinCommon' | 'skinRare' | 'skinEpic' | 'skinLegendary' | 'skinCelestial'
+  | 'mineHit' | 'mineBreak' | 'mineFind' | 'mineStairs' | 'mineBoss';
 
 export interface SoundSystem {
   /** Attach the capture-phase pointerdown/keydown listeners that create and resume the AudioContext. */

@@ -1,7 +1,22 @@
 /* GEODE CRACK UI. Indigo lacquer chrome, brass rims, parchment sheets, jewel-bright actions. */
 :root {
   color-scheme: only light;
-  --ink: #1e1b2e;
+  /* Warm gem workshop: honey wood, brass, cream and deep teal. New chrome uses these. */
+  --wood-hi: #d8924a;
+  --wood: #9c5a2a;
+  --wood-deep: #5c2f17;
+  --wood-ink: #2e160b;
+  --teal-hi: #2cc4b0;
+  --teal: #12857d;
+  --teal-deep: #0a4f52;
+  --teal-ink: #05282e;
+  --ember-hi: #ffb347;
+  --ember: #f5761f;
+  --ember-deep: #b8430f;
+  --jade-hi: #7cf0a0;
+  --jade: #22b866;
+  --jade-deep: #0d7340;
+  --ink: #2b1a14;
   --cream: #fff4dc;
   --parch: #f8ead0;
   --night-1: #6237b4;
