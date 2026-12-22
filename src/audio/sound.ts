@@ -37,6 +37,11 @@ const UI_CUE: Record<UiSound, CueName> = {
   press: 'uiPress', chestShake: 'chestShake', chestOpen: 'chestOpen', reward: 'reward',
   step: 'step', introRise: 'introRise', introImpact: 'introImpact', logo: 'logo',
   forge: 'buyHammer',
+  // temporary stand-ins until the audio pass gives these their own cues
+  vaultKey: 'uiTap', vaultDoor: 'chestOpen', reelTick: 'uiTick', reelStop: 'claim',
+  skinCommon: 'crystalCommon', skinRare: 'crystalRare', skinEpic: 'crystalEpic',
+  skinLegendary: 'crystalMythic', skinCelestial: 'crystalMythic',
+  mineHit: 'uiTap', mineBreak: 'step', mineFind: 'claim', mineStairs: 'reward', mineBoss: 'introImpact',
 };
 /** A coin or gem fountain sounds at most this many notes, however many icons fly. */
 const PICKUP_NOTES = { coin: 4, gem: 3 } as const;
