@@ -16,7 +16,8 @@ import { CREAM, displayFont, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '
 import type { EquippedHammer, HammerId, HammerVisual, Reward } from '../shared/types';
 import { clamp01, easeOut, easeOutBack, flash, glow, pedestalBase, rays, sparkle, spring, spriteImg } from './art';
 import { button, centreIn, el, reducedMotion, type Painter, type UiContext } from './dom';
-import { checkIcon, coinIcon, crystalStarIcon, gemIcon, masteryStarIcon, starIcon, toIcon } from './icons';
+import { createForge, type Forge } from './forge';
+import { checkIcon, coinIcon, crystalStarIcon, gemIcon, masteryStarIcon, starIcon, toIcon, trophyIcon } from './icons';
 import './kit';
 import { ALL_RANKS, powerCredit, rankAt, rankSprite, unlocksAt } from './sheetRoad';
 import { rewardTile } from './text';
@@ -405,6 +406,8 @@ interface Spec {
   burstAt: number;
   grand: boolean;
   art: Painter;
+  /** A hammer is not just shown: it is forged, in a sequence of its own (see forge.ts). */
+  forge?: { visual: HammerVisual; from?: HammerVisual };
 }
 
 /** 0.001 -> "0.1", without the float noise. */
@@ -494,39 +497,18 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
     case 'hammer': {
       const hm = getHammer(r.id);
       return {
-        ribbon: 'New Hammer',
+        ribbon: hm.digFloor ? 'Deep Dig Treasure' : 'New Hammer',
         name: hm.name,
         line: hm.perk,
-        chips: ctxUi.engine.state().equippedHammer === hm.id ? ['Special hammer', `${checkIcon()}<span>Equipped</span>`] : ['Special hammer'],
+        chips: [
+          hm.digFloor ? `${trophyIcon()}<span>Floor ${hm.digFloor}</span>` : 'Special hammer',
+          ...(ctxUi.engine.state().equippedHammer === hm.id ? [`${checkIcon()}<span>Equipped</span>`] : []),
+        ],
         color: hm.accent,
-        burstAt: 0.55,
+        burstAt: 0.75,
         grand: true,
-        art: (ctx, time, w, h, age) => {
-          const cx = w / 2;
-          const cy = h / 2;
-          const size = Math.min(w, h) * 0.74;
-          const k = clamp01(age / 0.55);
-          const e = easeOutBack(k);
-          const idle = clamp01((age - 0.7) / 0.4);
-          glow(ctx, cx, cy, size * 0.68, hm.accent, 0.75 * k);
-          const paint = (rot: number, scale: number, alpha: number): void => {
-            ctx.save();
-            ctx.globalAlpha = alpha;
-            ctx.translate(cx, cy + Math.sin(time * 2.4) * 5 * idle);
-            ctx.rotate(rot + Math.sin(time * 1.6) * 0.07 * idle);
-            ctx.scale(scale, scale);
-            hammerArt(ctx, hm.id, size, time);
-            ctx.restore();
-          };
-          if (age < 0.5) {
-            for (let i = 3; i >= 1; i--) {
-              const g = easeOutBack(clamp01((age - i * 0.05) / 0.55));
-              paint((1 - g) * -3.4, 0.3 + 0.7 * g, 0.16);
-            }
-          }
-          paint((1 - e) * -3.4, 0.3 + 0.7 * e, 1);
-          flash(ctx, cx, cy, size * 0.45, age - 0.55);
-        },
+        art: () => {},
+        forge: { visual: hm.id },
       };
     }
     case 'evolve': {
@@ -540,41 +522,10 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         line: 'Your trusty hammer has a mighty new form.',
         chips: [`Power ${Math.max(r.level, look.level)}`, `${gemIcon()}<span>+${MILESTONE_GEMS} gems</span>`],
         color,
-        burstAt: 0.85,
+        burstAt: 0.75,
         grand: true,
-        art: (ctx, time, w, h, age) => {
-          const cx = w / 2;
-          const cy = h / 2;
-          const size = Math.min(w, h) * 0.74;
-          const after = age - 0.85;
-          if (after < 0) {
-            const k = clamp01(age / 0.85);
-            glow(ctx, cx, cy, size * (0.35 + 0.35 * k), '#FFFFFF', k);
-            ctx.save();
-            ctx.translate(cx, cy);
-            ctx.rotate(k * k * k * Math.PI * 6);
-            const s = 1 - 0.55 * Math.pow(k, 4);
-            ctx.scale(s, s);
-            hammerArt(ctx, old.visual, size, time);
-            ctx.restore();
-            // motes spiralling into the hammer
-            for (let n = 0; n < 12; n++) {
-              const p = (k * 1.6 + n / 12) % 1;
-              const a = n * 2.4 + k * 5;
-              sparkle(ctx, cx + Math.cos(a) * (1 - p) * size * 0.65, cy + Math.sin(a) * (1 - p) * size * 0.65, 4 + 5 * p, color);
-            }
-          } else {
-            const s = 1 + 0.35 * Math.exp(-6 * after) * Math.cos(13 * after);
-            glow(ctx, cx, cy, size * 0.68, color, 0.85);
-            ctx.save();
-            ctx.translate(cx, cy + Math.sin(time * 2.4) * 5 * clamp01(after));
-            ctx.rotate(Math.sin(time * 1.6) * 0.07);
-            ctx.scale(s, s);
-            hammerArt(ctx, look.visual, size, time);
-            ctx.restore();
-          }
-          flash(ctx, cx, cy, size * 0.55, after);
-        },
+        art: () => {},
+        forge: { visual: look.visual, from: old.visual },
       };
     }
     case 'era': {
@@ -1013,7 +964,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       : el('div', 'reveal-ribbon', `<i></i><span>${spec.ribbon}</span>`);
     const stage = el('div', 'reveal-stage');
     const art = el('canvas', 'reveal-art');
-    stage.appendChild(art);
+    if (!spec.forge) stage.appendChild(art);
     const text = el('div', ladder ? 'reveal-text lv-words' : 'reveal-text kit-framed');
     const name = el('h2', 'reveal-name');
     name.textContent = spec.name;
@@ -1039,12 +990,20 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       if (spec.chips.length) col.appendChild(chips);
     } else col.appendChild(text);
     col.appendChild(actionsRow);
-    node.append(bg, col, fx);
+    node.append(bg, col);
+    if (!spec.forge) node.appendChild(fx);
     if (spec.rarity || ladder) node.appendChild(el('i', 'reveal-flash'));
 
     const stops: Array<() => void> = [...artStops];
     const extras: HTMLButtonElement[] = [];
+    let forge: Forge | null = null;
+    let skipper: HTMLButtonElement | null = null;
     const close = (): void => {
+      // during the forging a dismissal only hurries it along; clear() (readyAt 0) still closes
+      if (current && forge && !forge.done && current.readyAt > 0) {
+        forge.skip();
+        return;
+      }
       if (!current || performance.now() < current.readyAt) return;
       current = null;
       ui.sound.ui('close');
@@ -1089,12 +1048,22 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     host.appendChild(node);
     current = { node, close, readyAt: performance.now() + IGNORE_MS, kind: reveal.kind };
     ui.lock('reveal', true);
-    ui.sound.ui('celebrate');
-    window.setTimeout(() => {
-      cont.disabled = false;
-      extras.forEach((b) => (b.disabled = false));
-      if (node.isConnected && !node.classList.contains('leaving')) cont.focus({ preventScroll: true });
-    }, IGNORE_MS);
+    const arm = (): void => {
+      window.setTimeout(() => {
+        cont.disabled = false;
+        extras.forEach((b) => (b.disabled = false));
+        if (node.isConnected && !node.classList.contains('leaving')) cont.focus({ preventScroll: true });
+      }, IGNORE_MS);
+    };
+    if (spec.forge) {
+      node.classList.add('is-forge');
+      skipper = button('reveal-skip', 'Tap to skip', 'reveal-skip', () => forge?.skip());
+      node.appendChild(skipper);
+      node.addEventListener('pointerdown', () => forge?.skip());
+    } else {
+      ui.sound.ui('celebrate');
+      arm();
+    }
 
     // ---------- backdrop + confetti ----------
     let centre: { x: number; y: number; r: number } | null = null;
@@ -1110,6 +1079,32 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     };
     window.addEventListener('resize', onResize);
     stops.push(() => window.removeEventListener('resize', onResize));
+
+    if (spec.forge) {
+      const evolving = !!spec.forge.from;
+      forge = createForge({
+        ...spec.forge,
+        accent: spec.color,
+        calm: reducedMotion(),
+        locate,
+        cue(name) {
+          // an evolution brings its own fanfare with the event (sound.ts)
+          if (name === 'build') ui.sound.ui('introRise');
+          else if (name === 'strike') ui.sound.ui('introImpact');
+          else if (!evolving) ui.sound.ui('forge');
+        },
+        revealed() {
+          node.classList.add('is-revealed');
+          skipper?.remove();
+          // the tap that skipped must not also dismiss
+          if (current?.node === node) current.readyAt = performance.now() + IGNORE_MS;
+          arm();
+        },
+      });
+      // the title and the words are laid out, only unseen, so the hammer knows where to stand
+      stops.push(ui.art.add(bg, forge.paint, BACKDROP_DPR));
+      return;
+    }
 
     stops.push(ui.art.add(bg, (ctx, time, w, h, age) => {
       const c = locate();

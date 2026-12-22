@@ -60,6 +60,15 @@ describe('pacing for an average player', () => {
     expect(r.crystalStars).toBeGreaterThan(100);
   });
 
+  it('digs as lanterns fill, without the dig taking over the economy', () => {
+    expect(r.dig.runs / HOURS).toBeGreaterThan(20);
+    expect(r.dig.banked).toBeGreaterThan(r.dig.collapsed);
+    expect(r.dig.collapsed, 'the risk is real').toBeGreaterThan(r.dig.runs * 0.05);
+    expect(r.dig.bestFloor).toBeGreaterThanOrEqual(10);
+    expect(r.dig.coins / r.end.lifetime).toBeLessThan(0.45);
+    expect(r.dig.seconds / (HOURS * 3600), 'share of the time spent below').toBeLessThan(0.55);
+  });
+
   it('meets every kind of special rock often', () => {
     for (const trait of ['studded', 'volatile', 'armored', 'twin']) {
       expect((r.traits[trait] ?? 0) / HOURS, `${trait} per hour`).toBeGreaterThan(10);

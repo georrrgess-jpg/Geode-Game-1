@@ -367,7 +367,12 @@ export const SHELF_BONUS = 0.1;
 export const shelfMult = (claimed: number): number => 1 + SHELF_BONUS * claimed;
 export const SHARD_BONUS = 0.2;
 export const shardMult = (totalShards: number): number => 1 + SHARD_BONUS * totalShards;
-export const hammerCoinMult = (h: EquippedHammer): number => (h === 'magnet' ? 1.25 : h === 'cosmic' ? 1.5 : 1);
+const HAMMER_COINS: Partial<Record<EquippedHammer, number>> = { magnet: 1.25, cosmic: 1.5, drill: 1.3, ember: 1.4, starfall: 1.7 };
+export const hammerCoinMult = (h: EquippedHammer): number => HAMMER_COINS[h] ?? 1;
+/** Perks of the Deep Dig hammers. */
+export const DRILL_CHEST_STEP = 10;
+export const EMBER_FEVER_BONUS = 4; // seconds
+export const STARFALL_GOLDEN_MULT = 2;
 
 export function globalCoinMult(o: {
   shelfCount: number; totalShards: number; hammer: EquippedHammer;
@@ -456,11 +461,14 @@ export const TRAINER_STEP = 0.1; // shorter time between chips
 
 export const heavyMult = (rank: number, grade: HitGrade): number =>
   grade === 'PERFECT' || grade === 'JACKPOT' ? 1 + HEAVY_STEP * rank : 1;
-export const goldenChance = (keen: number): number => GOLDEN_CHANCE * (1 + KEEN_STEP * keen);
+export const goldenChance = (keen: number, hammer: EquippedHammer = 'standard'): number =>
+  GOLDEN_CHANCE * (1 + KEEN_STEP * keen) * (hammer === 'starfall' ? STARFALL_GOLDEN_MULT : 1);
 export const appraiserMult = (rank: number, repeat: boolean): number => (repeat ? 1 + APPRAISER_STEP * rank : 1);
-export const chestNeed = (hunter: number): number => CHEST_EVERY - HUNTER_STEP * hunter;
+export const chestNeed = (hunter: number, hammer: EquippedHammer = 'standard'): number =>
+  CHEST_EVERY - HUNTER_STEP * hunter - (hammer === 'drill' ? DRILL_CHEST_STEP : 0);
 export const xpMult = (scholar: number): number => 1 + SCHOLAR_STEP * scholar;
-export const feverDuration = (rank: number): number => FEVER_DURATION + FEVER_HEART_STEP * rank;
+export const feverDuration = (rank: number, hammer: EquippedHammer = 'standard'): number =>
+  FEVER_DURATION + FEVER_HEART_STEP * rank + (hammer === 'ember' ? EMBER_FEVER_BONUS : 0);
 
 // ---------- Special rocks ----------
 export const TRAIT_CHANCE = 1 / 9;

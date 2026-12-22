@@ -175,6 +175,9 @@ const TRAILS: Record<HammerVisual, { rgb: Trail; kind: SparkKind; color: string 
   prism: { rgb: ['230,40,140', '150,130,255', '255,235,250'], kind: 'shard', color: '#FF9AD6' },
   lucky: { rgb: ['110,40,220', '80,230,140', '255,245,190'], kind: 'clover', color: '#5CF09A' },
   cosmic: { rgb: ['120,50,255', '40,210,255', '255,250,215'], kind: 'star', color: '#C9F6FF' },
+  drill: { rgb: ['150,60,0', '255,150,20', '255,240,190'], kind: 'chip', color: '#FFC24A' },
+  ember: { rgb: ['120,0,20', '255,70,0', '255,210,90'], kind: 'ember', color: '#FF6A1A' },
+  starfall: { rgb: ['60,60,200', '150,200,255', '255,250,225'], kind: 'star', color: '#FFF3B0' },
 };
 
 let trailVisual: HammerVisual = 'wood';
@@ -256,7 +259,7 @@ export function drawSmear(
 
   const look = TRAILS[visual] ?? TRAILS.wood;
   const rgb: Trail = style === 'gold' ? ['255,150,0', '255,205,40', '255,248,190'] : look.rgb;
-  const wide = style === 'comet' ? 0.72 : style === 'gold' ? 0.58 : 0.54;
+  const wide = style === 'comet' || visual === 'starfall' || visual === 'ember' ? 0.72 : style === 'gold' ? 0.58 : 0.54;
   crescent(wide, rgb[0]);
   crescent(wide * 0.68, rgb[1]);
   crescent(wide * 0.32, rgb[2]);
@@ -297,6 +300,27 @@ export function drawSmear(
   for (let i = 3; i <= N; i++) {
     const pt = headPoint(downswing(keys, lerp(k0, k1, i / N)), L, HEAD + Math.sin(i * 7 + time * 20) * 0.26);
     ornament(ctx, look.kind, pt.x, pt.y, 2.5 + i * 0.55, style === 'gold' ? '#FFF7C0' : look.color, time * 6 + i);
+  }
+  if (visual === 'drill') {
+    // the bit leaves a corkscrew behind it
+    ctx.beginPath();
+    for (let i = 0; i <= N * 3; i++) {
+      const u = i / (N * 3);
+      const pt = headPoint(downswing(keys, lerp(k0, k1, u)), L, HEAD + Math.sin(i * 1.4 - time * 40) * 0.2 * u);
+      if (i) ctx.lineTo(pt.x, pt.y);
+      else ctx.moveTo(pt.x, pt.y);
+    }
+    ctx.strokeStyle = '#FFF4DC';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  } else if (visual === 'ember' || visual === 'starfall') {
+    // cinders, or small stars, shaken loose behind the arc
+    for (let i = 1; i <= N; i += 2) {
+      const pt = headPoint(downswing(keys, lerp(k0, k1, i / N)), L, HEAD + 0.34);
+      const fall = (1 - i / N) * L * 0.34;
+      if (visual === 'ember') disc(ctx, pt.x, pt.y - fall * 0.6, 2 + i * 0.2, i % 4 === 1 ? '#FFD040' : '#FF5A14');
+      else sparkle(ctx, pt.x + fall * 0.3, pt.y + fall, 3 + i * 0.5, i % 4 === 1 ? '#FFF3B0' : '#BFD8FF', time * 4 + i);
+    }
   }
   ctx.restore();
 }

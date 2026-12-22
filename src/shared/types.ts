@@ -3,6 +3,8 @@
  * Owned by the lead orchestrator; the engine agent may extend it, others must not edit.
  */
 
+import type { DigController, DigSave } from '../dig/types';
+
 export type GamePhase = 'IDLE' | 'SWINGING' | 'SPLITTING' | 'RECUT' | 'FEVER' | 'OFFLINE_CLAIM';
 export type HitGrade = 'MISS' | 'GOOD' | 'PERFECT' | 'JACKPOT';
 export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'MYTHIC';
@@ -37,7 +39,7 @@ export interface CrystalDef {
   shape: CrystalShape;
 }
 
-export type HammerId = 'magnet' | 'guard' | 'fever' | 'prism' | 'lucky' | 'cosmic';
+export type HammerId = 'magnet' | 'guard' | 'fever' | 'prism' | 'lucky' | 'cosmic' | 'drill' | 'ember' | 'starfall';
 export type EquippedHammer = HammerId | 'standard';
 /** Which hammer to draw: a level look (standard) or a special hammer. */
 export type HammerVisual = 'wood' | 'iron' | 'brass' | 'gold' | 'plasma' | HammerId;
@@ -45,7 +47,10 @@ export type HammerVisual = 'wood' | 'iron' | 'brass' | 'gold' | 'plasma' | Hamme
 export interface HammerDef {
   id: HammerId;
   name: string;
+  /** Infinity for a hammer that cannot be bought. */
   gemCost: number;
+  /** Deep Dig floor that grants it. */
+  digFloor?: number;
   perk: string;
   accent: string;
 }
@@ -146,6 +151,8 @@ export interface SaveState {
   masteryStars: number; // earned past the level cap
   /** Power levels carried over from before v4: they count toward neither the price nor the rank maximum. */
   powerCredit: number;
+  // ---- v5 ----
+  dig: DigSave;
 }
 
 export type RewardKind =
@@ -249,7 +256,7 @@ export type GameEvent =
   | { type: 'impact'; grade: HitGrade; hit: number; hitsNeeded: number; streak: number; isAuto: boolean; isMega: boolean }
   | { type: 'split'; result: CrackResult }
   /** Coins/gems were credited. The renderer flies icons to the HUD. */
-  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' }
+  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' | 'dig' }
   | { type: 'recut-offer'; value: number; crystalId: string }
   | { type: 'recut-start' }
   | { type: 'recut-result'; success: boolean; coins: number }
@@ -433,6 +440,8 @@ export interface Engine {
   hammerMastery(id: EquippedHammer): MasteryInfo;
   crystalStars(crystalId: string): number; // 0..3
   upgradeLimit(kind: UpgradeKind): UpgradeLimit;
+  // ---- v5 ----
+  readonly dig: DigController;
 }
 
 export interface Point {
@@ -510,7 +519,7 @@ export interface Renderer {
 
 export type UiSound =
   | 'tap' | 'open' | 'close' | 'denied' | 'claim' | 'buy' | 'celebrate' | 'tick'
-  | 'press' | 'chestShake' | 'chestOpen' | 'reward' | 'step' | 'introRise' | 'introImpact' | 'logo';
+  | 'press' | 'chestShake' | 'chestOpen' | 'reward' | 'step' | 'introRise' | 'introImpact' | 'logo' | 'forge';
 
 export interface SoundSystem {
   /** Attach the capture-phase pointerdown/keydown listeners that create and resume the AudioContext. */
@@ -560,6 +569,8 @@ export interface GeodeDebug {
   grantXp(n: number): void;
   /** The waiting rock gets this trait. */
   forceTrait(trait: RockTrait): void;
+  /** Open the Deep Dig with full lanterns, plus this much ore. */
+  openDig(ore?: number): void;
 }
 
 declare global {

@@ -8,6 +8,9 @@
  */
 import { getCrystal, getHammer, getTier, MAX_TIER } from '../data/catalog';
 import { SKILLS } from '../data/skills';
+import { DIG_HAMMERS, DIG_UNLOCK_CRACKS, MAX_LANTERNS } from '../dig/data';
+import { createDig, type DigModel } from '../dig/model';
+import type { DigController } from '../dig/types';
 import {
   chestRewards, dailyRewards, goalFor, levelRewards, setWorthSource, type PinnedGoal,
 } from '../data/rewards';
@@ -139,7 +142,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const price = (kind: UpgradeKind, ahead = 0): number =>
     B.upgradeCost(kind, state[LEVEL_KEY[kind]] + ahead - (kind === 'hammer' ? state.powerCredit : 0));
 
-  const chestNeed = (): number => B.chestNeed(rank('hunter'));
+  const chestNeed = (): number => B.chestNeed(rank('hunter'), state.equippedHammer);
 
   /** What a crack pays right now at a place; coin rewards are priced by it. */
   const worthAt = (tier: number = state.selectedTier): number =>
@@ -183,7 +186,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view.streak = streak;
     view.feverActive = feverActive;
     view.feverTimeLeft = feverLeft;
-    view.feverDuration = feverActive ? feverLength : B.feverDuration(rank('fever'));
+    view.feverDuration = feverActive ? feverLength : B.feverDuration(rank('fever'), state.equippedHammer);
     if (mode === 'swing') {
       viewSwing.t = Math.min(1, swing.t);
       viewSwing.grade = swing.grade;
@@ -478,11 +481,46 @@ export function createEngine(deps: EngineDeps): Engine {
     return false;
   }
 
+  // ---------------------------------------------------------------- the Deep Dig
+
+  const dig: DigModel = createDig({
+    data: () => state.dig,
+    totalCracks: () => state.totalCracks,
+    crackWorth: () => worthAt(),
+    rng,
+    pay: (coins, gems) => {
+      state.gems += gems;
+      payout(coins, gems, 'dig');
+    },
+    grantXp: (xp) => gainXp(xp),
+    grantHammer: (id) => {
+      if (state.ownedHammers.includes(id)) return;
+      state.ownedHammers.push(id);
+      emit({ type: 'buy-hammer', id });
+      if (state.equippedHammer === 'standard') equip(id);
+    },
+    save,
+  });
+
+  /** The dig as the screen sees it: every action also delivers the game events it caused. */
+  const digControls: DigController = {
+    view: () => dig.view(),
+    tick: (dt) => dig.tick(dt),
+    start: () => op(() => dig.start()),
+    strike: () => op(() => dig.strike()),
+    pickRelic: (id) => op(() => dig.pickRelic(id)),
+    descend: () => op(() => dig.descend()),
+    bank: () => op(() => dig.bank()),
+    close: () => op(() => dig.close()),
+    buyGear: (id) => op(() => dig.buyGear(id)),
+    on: (fn) => dig.on(fn),
+  };
+
   // ---------------------------------------------------------------- fever
 
   function startFever(): void {
     feverActive = true;
-    feverLength = B.feverDuration(rank('fever'));
+    feverLength = B.feverDuration(rank('fever'), state.equippedHammer);
     feverLeft = feverLength;
     state.feverCharge = 0;
     emit({ type: 'fever-start', duration: feverLength });
@@ -534,7 +572,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const intro = !introduced && !mega && !inTutorial() && state.totalCracks >= B.STUDDED_INTRO_CRACKS;
     const isGolden =
       !intro && !mega && !inTutorial() && state.rockCount >= B.GOLDEN_AFTER_ROCKS &&
-      rng() < B.goldenChance(rank('keen'));
+      rng() < B.goldenChance(rank('keen'), state.equippedHammer);
     const seed = Math.floor(rng() * 0x1_0000_0000) >>> 0;
     // A special rock: never a Mega or golden one, and none during the lesson.
     let trait: RockTrait | null = null;
@@ -756,6 +794,7 @@ export function createEngine(deps: EngineDeps): Engine {
       gain(traitGems);
     }
     state.totalCracks++;
+    dig.crack();
     if (trait === 'studded' && !state.tips.includes(B.STUDDED_INTRO_DONE)) state.tips.push(B.STUDDED_INTRO_DONE);
 
     // 1. discovery and crystal stars
@@ -1102,6 +1141,13 @@ export function createEngine(deps: EngineDeps): Engine {
       state.lifetimeCoins += n;
       save();
     }),
+    openDig: (ore?: number) => op(() => {
+      state.totalCracks = Math.max(state.totalCracks, DIG_UNLOCK_CRACKS);
+      dig.sync();
+      state.dig.lanterns = MAX_LANTERNS;
+      if (ore && Number.isFinite(ore) && ore > 0) state.dig.ore += Math.floor(ore);
+      save();
+    }),
     grantGems: (n: number) => op(() => {
       if (!Number.isFinite(n) || n <= 0) return;
       state.gems += Math.floor(n);
@@ -1113,6 +1159,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   if (inTutorial()) lessonRock = state.rockCount;
   fillGoals();
+  dig.sync(); // before anyone listens: nothing to celebrate on load
   spawnNext();
   queue.length = 0; // nobody is listening yet: the opening events go out with the first unpaused update
   sync();
@@ -1180,7 +1227,9 @@ export function createEngine(deps: EngineDeps): Engine {
 
     purchaseSpecialHammer: (id) => op(() => {
       const def = getHammer(id);
-      if (!def || state.ownedHammers.includes(id) || !(state.gems >= def.gemCost)) return deny();
+      // Deep Dig hammers are earned by depth, never bought.
+      if (!def || DIG_HAMMERS.includes(id)) return deny();
+      if (state.ownedHammers.includes(id) || !(state.gems >= def.gemCost)) return deny();
       state.gems -= def.gemCost;
       state.ownedHammers.push(id);
       emit({ type: 'buy-hammer', id });
@@ -1237,6 +1286,7 @@ export function createEngine(deps: EngineDeps): Engine {
     prestige: () => op(() => {
       if (!prestigeInfo().eligible) return deny();
       if (held > 0) sellHeldCoins();
+      dig.forceBank(); // a haul found before starting over cannot be carried past it
       const shards = prestigeInfo().shards; // after the sale, which can only add
       resetSession();
       state.totalShards += shards;
@@ -1381,6 +1431,7 @@ export function createEngine(deps: EngineDeps): Engine {
         console.warn('clear failed', err);
       }
       Object.assign(state, storage.load(), { muted, music, musicVol, sfxVol, haptics });
+      dig.sync();
       dailyAnnounced = '';
       lessonRock = 0;
       lessonRareDone = false;
@@ -1401,6 +1452,7 @@ export function createEngine(deps: EngineDeps): Engine {
     hammerMastery,
     crystalStars: (crystalId) => B.crystalStarsFor(state.discovered[crystalId] ?? 0),
     upgradeLimit,
+    dig: digControls,
   };
 
   // ---------------------------------------------------------------- skills, mastery, limits

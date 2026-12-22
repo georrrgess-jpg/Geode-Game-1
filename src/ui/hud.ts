@@ -1,5 +1,7 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
 import { getCrystal, getTier, HAMMERS } from '../data/catalog';
+import { createDigScreen } from '../dig/ui';
+import { createDigEntry } from '../dig/uiEntry';
 import {
   BOOST_MULT, buddyCount, buddyForm, HAMMER_LOOK_LEVELS, RECUT_WIN_MULT, masteryProgress, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
@@ -9,7 +11,7 @@ import { drawGeodePreview } from '../render/geodeRenderer';
 import { spriteUrl } from '../render/sprites';
 import { BANNER_TOP, computeStage, type Stage } from '../shared/layout';
 import { formatNum, RARITY_LABEL } from '../shared/theme';
-import type { Engine, GameEvent, Hud, Point, RenderView, SoundSystem, UpgradeKind } from '../shared/types';
+import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, SoundSystem, UpgradeKind } from '../shared/types';
 import { createCelebrations } from './celebrate';
 import { createDock, type NavKey } from './dock';
 import {
@@ -17,7 +19,7 @@ import {
 } from './dom';
 import { createDrawers, type DrawerKind, type OpenOptions } from './drawers';
 import {
-  chestIcon, coinIcon, flameIcon, gearIcon, gemIcon, installIconDefs, starIcon, trophyIcon, boostIcon,
+  chestIcon, coinIcon, flameIcon, gearIcon, gemIcon, installIconDefs, lanternIcon, starIcon, trophyIcon, boostIcon,
 } from './icons';
 import { createObjective, type ObjectiveKind } from './objective';
 import { createRewardModals } from './rewardModals';
@@ -238,7 +240,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   // The sell or re-cut offer stands over the upgrade cards and CRACK, clear of the new crystal.
   dock.node.append(recut);
 
-  root.append(stageLayer, topbar, dock.node, drawerLayer, revealLayer, fxLayer);
+  const digLayer = el('div', 'layer layer-dig');
+  root.append(stageLayer, topbar, dock.node, drawerLayer, digLayer, revealLayer, fxLayer);
 
   const rewards = createRewardModals(revealLayer, fxLayer, ui, { coins: () => coinIco, gems: () => gemIco });
   const drawers = createDrawers(drawerLayer, fxLayer, ui, rewards);
@@ -249,6 +252,15 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       if (got) rewards.granted(`Level ${level} reward`, got);
     },
   });
+
+  const digScreen = createDigScreen(digLayer, ui, () => celebrations.active || rewards.active);
+  const digEntry = createDigEntry(ui, fxLayer, {
+    open: () => digScreen.show(),
+    news: (title, text) => icoToast('dig', lanternIcon(), title, text),
+  });
+  stageLayer.append(digEntry.node);
+  /** Hammers found underground wait until the rock in front of the player is dealt with. */
+  const dugUp: HammerId[] = [];
 
   let newCrystals = false;
   let dailyPending = false;
@@ -275,7 +287,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (celebrations.active) celebrations.dismiss();
     else if (rewards.active) {
       if (!rewards.holding) rewards.close();
-    } else if (drawers.kind) drawers.close();
+    } else if (digScreen.open) digScreen.hide();
+    else if (drawers.kind) drawers.close();
   });
 
   // ------------------------------------------------------------ toasts
@@ -307,7 +320,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   /** Announcements wait while something else has the player's attention. */
   const covered = (): boolean =>
-    !!drawers.kind || rewards.active || celebrations.active || titleUp() ||
+    !!drawers.kind || digScreen.open || rewards.active || celebrations.active || titleUp() ||
     engine.state().tutorial < TUTORIAL_DONE;
 
   /** News that waited behind a pop-up may no longer be true: the chest was opened, the goal claimed. */
@@ -521,7 +534,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     breather = rewards.active ? BETWEEN_SCREENS : Math.max(0, breather - dt);
     const hold = title || breather > 0;
     const calm =
-      !hold && !drawers.kind && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
+      !hold && !drawers.kind && !digScreen.open && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
       !view.recutOffer && !view.recut && !view.feverActive;
     calmFor = calm ? calmFor + dt : 0;
     if (celebrations.active || rewards.active) sinceScreen = 0;
@@ -563,6 +576,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     syncStage(view);
     dock.update(view);
     syncDots();
+    digEntry.update();
+    digScreen.update(dt);
+    if (dugUp.length && !digScreen.busy) celebrations.push({ kind: 'hammer', id: dugUp.shift()! }, true);
     popups(dt, view);
     drawers.update();
     runToasts(dt);
@@ -611,7 +627,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         pop(banner, 1.12);
         break;
       case 'buy-hammer':
-        celebrations.push({ kind: 'hammer', id: e.id }, !fromReward);
+        if (digScreen.open) dugUp.push(e.id);
+        else celebrations.push({ kind: 'hammer', id: e.id }, !fromReward);
         break;
       case 'hammer-evolve': {
         const look = HAMMER_LOOK_LEVELS.find((l) => l.visual === e.visual);
@@ -697,6 +714,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         dock.pulseFever();
         break;
       case 'prestige':
+        digScreen.hide();
         drawers.close();
         celebrations.clear();
         seenLook = 1;
@@ -704,6 +722,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         celebrations.push({ kind: 'prestige', shards: e.shards, total: engine.state().totalShards }, true);
         break;
       case 'reset':
+        digScreen.hide();
+        dugUp.length = 0;
         drawers.close();
         rewards.close();
         celebrations.clear();

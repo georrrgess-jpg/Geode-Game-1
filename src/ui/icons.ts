@@ -43,6 +43,8 @@ export const shardIcon = (cls = ''): string => art('shard', cls);
 export const hammerIcon = (cls = ''): string => art('power', cls);
 export const cloverIcon = (cls = ''): string => art('fortune', cls);
 export const buddyIcon = (cls = ''): string => art('buddy', cls);
+/** A Deep Dig lantern: the ticket for one run. */
+export const lanternIcon = (cls = ''): string => art('lantern', cls);
 
 // ---------- places and screens ----------
 export const mapIcon = (cls = ''): string => art('map', cls);

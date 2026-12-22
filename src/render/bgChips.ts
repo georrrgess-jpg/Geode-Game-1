@@ -186,7 +186,7 @@ export class BuddyChips {
     const w = Math.max(ctx.measureText(text).width + 18, pips ? max * 9 + 14 : 0);
     const h = pips ? 31 : 22;
     // beside the shoulder of the rock, and below the banner row on short screens
-    const cx = Math.max(w / 2 + 6, Math.min(x - r * 0.98, x - r * 0.55 - w / 2));
+    const cx = Math.max(w / 2 + 72, Math.min(x - r * 0.98, x - r * 0.55 - w / 2));
     const cy = Math.max(y - r * 0.86, stage.y + BANNER_TOP + BANNER_HEIGHT + h / 2 + 5);
     ctx.globalAlpha *= shown;
     ctx.translate(cx, cy);

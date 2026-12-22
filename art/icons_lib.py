@@ -680,14 +680,51 @@ def _tint(mask, color, k):
     return Image.composite(solid, black, mask.point(lambda v: min(255, int(v * k))))
 
 
+def gloss_sheen(rgb, a, k):
+    """The toy-gloss pass: a curved window reflection over the top half, a lit lip on every upper edge,
+    a violet shade pooling underneath."""
+    s = rgb.width
+    box_ = a.point(lambda v: 255 if v > 12 else 0).getbbox() or (0, 0, s, s)
+    x0, y0, x1, y1 = box_
+    w, h = x1 - x0, y1 - y0
+    ramp = Image.linear_gradient('L').resize((s, max(1, int(h * 0.56))))
+    fade = Image.new('L', (s, s), 0)
+    fade.paste(ramp.point(lambda v: int((255 - v) * 0.75 + 40)), (0, y0))
+    dome = Image.new('L', (s, s), 0)
+    ImageDraw.Draw(dome).ellipse([x0 - w * 0.25, y0 - h * 0.5, x1 + w * 0.25, y0 + h * 0.46], fill=255)
+    shine = ImageChops.multiply(ImageChops.multiply(dome.filter(ImageFilter.GaussianBlur(s * 0.006)), fade), a)
+    rgb = ImageChops.screen(rgb, _tint(shine, (255, 250, 255), 0.42 * k))
+    d = max(2, round(s / 64))
+    lip = ImageChops.subtract(a, ImageChops.offset(a, 0, d)).filter(ImageFilter.GaussianBlur(d * 0.35))
+    rgb = ImageChops.screen(rgb, _tint(ImageChops.multiply(lip, a), (255, 255, 255), 0.75 * k))
+    low = Image.new('L', (s, s), 0)
+    low.paste(Image.linear_gradient('L').resize((s, max(1, int(h * 0.42)))), (0, y1 - int(h * 0.42)))
+    shade = ImageChops.multiply(low, a).point(lambda v: int(v * 0.34 * k))
+    return Image.composite(ImageChops.multiply(rgb, Image.new('RGB', rgb.size, (132, 84, 190))), rgb, shade)
+
+
+def extruded(img, px):
+    """Stack darkened copies of the sprite below itself, so it stands up like a moulded token."""
+    a = img.getchannel('A')
+    side = ImageChops.multiply(img.convert('RGB'), Image.new('RGB', img.size, (130, 72, 104)))
+    side.putalpha(a)
+    out = Image.new('RGBA', img.size, (0, 0, 0, 0))
+    for i in range(px, 0, -1):
+        layer = Image.new('RGBA', img.size, (0, 0, 0, 0))
+        layer.paste(side, (0, i))
+        out.alpha_composite(layer)
+    out.alpha_composite(img)
+    return out
+
+
 def finish(img, size, margin=5, bounce=(130, 225, 255), rim=0.6, bloom=0.5, line=3.6, sparks=(), glow=None,
-           sat=1.18, contrast=1.1, crop=True):
+           sat=1.18, contrast=1.1, crop=True, gloss=0.0, thick=0.0):
     """Fit, grade, add edge light and bloom, ink the silhouette, drop a soft shadow and scale down.
 
     crop=False keeps the camera's framing (the rank medals must stay dead centre)."""
     s = size * 2
     pad = int((margin + line) * 2)
-    img = fit(img, s, pad) if crop else img.resize((s, s), Image.LANCZOS)
+    img = fit(img, s, pad + round(s * thick * 0.6)) if crop else img.resize((s, s), Image.LANCZOS)
     img = grade(img, sat=sat, contrast=contrast, bright=1.01)
     a = img.getchannel('A')
     d = max(2, round(s / 80))
@@ -698,10 +735,16 @@ def finish(img, size, margin=5, bounce=(130, 225, 255), rim=0.6, bloom=0.5, line
     hot = rgb.convert('L').point(lambda v: max(0, min(255, (v - 218) * 7)))
     hot = ImageChops.multiply(hot, a).filter(ImageFilter.GaussianBlur(s * 0.02))
     rgb = ImageChops.screen(rgb, _tint(hot, (255, 240, 210), bloom))
+    if gloss:
+        rgb = gloss_sheen(rgb, a, gloss)
     rgb.putalpha(a)
+    if thick:
+        rgb = extruded(rgb, round(s * thick))
     img = keyline(rgb, line * 2)
     under = Image.new('RGBA', (s, s), (16, 8, 34, 0))
-    under.putalpha(ImageChops.offset(img.getchannel('A'), 0, round(s * 0.022))
+    drop = Image.new('L', (s, s), 0)
+    drop.paste(img.getchannel('A'), (0, round(s * 0.022)))  # pasted, not offset: offset wraps to the top edge
+    under.putalpha(drop
                    .filter(ImageFilter.GaussianBlur(s * 0.014)).point(lambda v: int(v * 0.5)))
     under.alpha_composite(img)
     img = under

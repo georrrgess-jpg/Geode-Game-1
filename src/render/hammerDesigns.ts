@@ -18,6 +18,8 @@ export interface HammerDesign {
   under?(ctx: Ctx, t: number): void;
   /** Animated art over the head. */
   live?(ctx: Ctx, t: number): void;
+  /** The blow landing, `k` running from 1 at contact down to 0. */
+  strike?(ctx: Ctx, k: number): void;
 }
 
 /** Additive soft dot. */
@@ -83,6 +85,15 @@ function sunburst(ctx: Ctx, t: number, n: number, radius: number, color: string)
   }
   ctx.fill();
   ctx.restore();
+}
+
+/** Spokes flying out from the striking face. */
+function burstOut(ctx: Ctx, face: number, k: number, n: number, reach: number, paint: (x: number, y: number, i: number) => void): void {
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI + (i / (n - 1) - 0.5) * 2.6;
+    const d = (1 - k) * reach * (0.7 + 0.3 * ((i * 7) % 3) / 2) + 6;
+    paint(-face + Math.cos(a) * d, Math.sin(a) * d, i);
+  }
 }
 
 /** Objects circling the head, split into the half behind it and the half in front. */
@@ -265,6 +276,96 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
       twinkles(ctx, t, [[-4, -10], [18, 8], [-8, 14], [22, -12], [-28, -44], [30, -42]], 9);
       orbit(ctx, t, 6, true, (x, y, i) => sparkle(ctx, x, y, 6, i % 2 ? '#C9F6FF' : '#FFD8F8', t * 2 + i));
       rising(ctx, t, 4, ['#7CF6FF', '#C9A6FF'], 0.36, 1.2);
+    },
+  },
+  drill: {
+    face: 56, accent: '#FF9A1A', aura: '#FF9A1A', grade: 2,
+    under(ctx, t) {
+      // a great cog turning behind the head
+      ctx.save();
+      ctx.rotate(t * 0.8);
+      ctx.fillStyle = 'rgba(255,170,60,0.28)';
+      ctx.beginPath();
+      for (let i = 0; i < 40; i++) {
+        const r = i % 4 < 2 ? 56 : 47;
+        const a = (i / 40) * TAU;
+        if (i) ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.moveTo(r, 0);
+      }
+      ctx.arc(0, 0, 36, 0, TAU, true);
+      ctx.fill();
+      ctx.restore();
+    },
+    live(ctx, t) {
+      // light racing down the flutes of the bit
+      for (let i = 0; i < 3; i++) {
+        const p = (t * 1.6 + i / 3) % 1;
+        const x = -18 - p * 34;
+        const half = 17 * (1 - p) + 2;
+        ctx.globalAlpha = Math.sin(p * Math.PI) * 0.8;
+        ctx.strokeStyle = '#FFF4C8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 4, 3 - half);
+        ctx.lineTo(x - 4, 3 + half);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      glow(ctx, -6, -23, 12, '#FFF2A0', 0.4 + 0.4 * beat(t, 3));
+      for (let i = 0; i < 3; i++) {
+        const p = (t * 0.9 + i / 3) % 1;
+        ctx.globalAlpha = (1 - p) * 0.6;
+        disc(ctx, 19 + p * 12, -37 - p * 20, 2.5 + p * 4, '#E8E4F4');
+      }
+      ctx.globalAlpha = 1;
+    },
+    strike(ctx, k) {
+      burstOut(ctx, 56, k, 11, 46, (x, y, i) => shard(ctx, x, y, 6 * k, i % 2 ? '#FFC24A' : '#FF7A10'));
+    },
+  },
+  ember: {
+    face: 50, accent: '#FF5A2A', aura: '#FF3A08', grade: 2,
+    under(ctx, t) {
+      sunburst(ctx, t * 0.5, 10, 62, 'rgba(255,90,30,0.3)');
+      orbit(ctx, t, 6, false, (x, y, i) => shard(ctx, x, y, 4, i % 2 ? '#FFB02E' : '#FF4A10'));
+    },
+    live(ctx, t) {
+      glow(ctx, 7, 0, 22, '#FFB020', 0.25 + 0.4 * beat(t, 4));
+      rising(ctx, t, 10, ['#FFB02E', '#FF4A10', '#FFE27A'], 0.7, 1.5);
+      orbit(ctx, t, 6, true, (x, y, i) => shard(ctx, x, y, 5, i % 2 ? '#FFB02E' : '#FF4A10'));
+    },
+    strike(ctx, k) {
+      glow(ctx, -50, 0, 34 * (1.4 - k), '#FF7A10', k);
+      burstOut(ctx, 50, k, 13, 52, (x, y, i) => ember(ctx, x, y - (1 - k) * 8, 4.5 * k, i % 2 ? '#FFD040' : '#FF4A10', k));
+    },
+  },
+  starfall: {
+    face: 51, accent: '#9CB8FF', aura: '#7C8CFF', grade: 2,
+    under(ctx, t) {
+      sunburst(ctx, t * 0.4, 10, 66, 'rgba(190,200,255,0.28)');
+      // shooting stars crossing behind
+      for (let i = 0; i < 3; i++) {
+        const p = (t * 0.55 + i / 3) % 1;
+        const x = 52 - p * 100 + i * 8;
+        const y = -56 + p * 74;
+        ctx.globalAlpha = Math.sin(p * Math.PI);
+        ctx.strokeStyle = '#CFE0FF';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 14, y - 10);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        sparkle(ctx, x, y, 6, '#FFF3B0');
+      }
+      ctx.globalAlpha = 1;
+    },
+    live(ctx, t) {
+      glow(ctx, 7, 0, 22, '#FFD0F4', 0.16 + 0.3 * beat(t, 2.2));
+      twinkles(ctx, t, [[-44, -22], [42, -26], [8, -48], [-20, 14], [34, 18], [-50, 8]], 11, '#FFF8D0');
+      orbit(ctx, t, 5, true, (x, y, i) => sparkle(ctx, x, y, 5, i % 2 ? '#FFF3B0' : '#BFD8FF', t + i));
+    },
+    strike(ctx, k) {
+      burstOut(ctx, 51, k, 9, 56, (x, y, i) => sparkle(ctx, x, y, 12 * k, i % 2 ? '#FFFFFF' : '#FFF3B0', (1 - k) * 3 + i));
     },
   },
 };

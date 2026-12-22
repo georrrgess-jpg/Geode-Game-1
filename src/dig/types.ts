@@ -37,6 +37,7 @@ export interface DigSave {
   relicsSeen: RelicId[]; // the collection
   milestones: number[]; // floor milestones already paid
   run: DigRun | null; // a run survives a reload
+  opened?: boolean; // the first two lanterns have been handed out
 }
 
 export interface DigHaul {
@@ -58,6 +59,12 @@ export interface DigRun {
   offer: RelicId[]; // while phase is 'relic'
   combo: number;
   phase: Exclude<DigPhase, 'idle'>;
+  strikes?: number; // strikes this run; fixes where the next target sits
+  floorStrikes?: number; // strikes on this rock
+  floorMisses?: number; // misses on this rock
+  spent?: RelicId[]; // one-use relics already used
+  outcome?: 'banked' | 'collapsed'; // set when phase is 'over'; haul is then what was paid
+  lost?: DigHaul; // what a cave-in took
 }
 
 export interface DigView {
@@ -69,9 +76,12 @@ export interface DigView {
   maxLanterns: number;
   needle: number; // 0..1, only moving on 'floor'
   zones: { good: [number, number]; perfect: [number, number] };
-  relics: RelicDef[];
+  relics: RelicDef[]; // every relic there is; run.relics and run.offer are ids into this
   gear: (GearDef & { level: number; cost: number | null })[];
   milestones: { floor: number; label: string; paid: boolean }[];
+  boss?: { id: string; name: string; text: string } | null; // the boss rock being faced
+  combos?: { id: string; name: string; text: string; relics: [RelicId, RelicId]; active: boolean }[];
+  keptShare?: number; // 0..1 of the haul a cave-in leaves
 }
 
 export type DigEvent =

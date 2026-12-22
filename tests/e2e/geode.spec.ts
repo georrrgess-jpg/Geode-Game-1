@@ -111,6 +111,10 @@ async function dismissOne(page: Page): Promise<boolean> {
     await press((await close.isVisible()) ? close : page.getByTestId('daily-claim'));
   } else if (await isShown(page, 'reveal')) {
     await page.waitForTimeout(500); // reveal cards ignore dismiss taps for 450ms
+    if (await isShown(page, 'reveal-skip')) {
+      await press(page.getByTestId('reveal-skip')); // a hammer is still being forged
+      await page.waitForTimeout(1000);
+    }
     if (await isShown(page, 'reveal-continue')) await press(page.getByTestId('reveal-continue'));
   } else if (await isShown(page, 'tutorial-next')) {
     await press(page.getByTestId('tutorial-next'));

@@ -165,8 +165,9 @@ body {
 .ico { display: block; width: 100%; height: 100%; overflow: visible; }
 img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 
-.pressable { pointer-events: auto; transition: translate 70ms ease-out, filter 120ms; }
-.pressable.is-down:not(:disabled) { translate: 0 3px; filter: brightness(0.93); }
+/* press: sinks fast, springs back */
+.pressable { pointer-events: auto; transition: translate 90ms ease-out, scale 0.3s var(--spring), filter 140ms; }
+.pressable.is-down:not(:disabled) { translate: 0 3px; scale: 0.965; filter: brightness(0.93); transition-duration: 50ms; }
 
 .dot {
   position: absolute;
@@ -2003,6 +2004,46 @@ div.up-buy {
 
 @container shell (max-height: 540px) {
   div.up-buy { padding-top: 7px; padding-bottom: calc(9px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ---------- finish: depth, hover and type ---------- */
+#hud { text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+#hud :is(h2, h3, h4) { text-wrap: balance; }
+#hud p { text-wrap: pretty; }
+
+@media (hover: hover) and (pointer: fine) {
+  #hud :is(.btn, .nav-btn, .icon-btn, .pill, .close-btn).pressable:hover:not(:disabled, .is-down) { translate: 0 -1px; filter: brightness(1.08); }
+}
+
+/* a light catch along the lower lip and a deeper cast shadow */
+#hud .btn:not(.is-down) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(255, 255, 255, 0.38), inset 0 -6px 8px rgba(60, 10, 40, 0.3),
+    0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink), 0 4px 0 2.5px var(--edge), 0 5px 0 3.5px var(--ink),
+    0 10px 14px 2px rgba(4, 0, 20, 0.42);
+}
+.btn { letter-spacing: 0.015em; }
+.btn .ico { width: 22px; height: 22px; margin-block: -1px; filter: drop-shadow(0 1px 1px rgba(20, 4, 40, 0.45)); }
+
+/* nav keys: each icon stands on a lit dais, proud of the key's face */
+#hud .nav-btn {
+  background:
+    radial-gradient(42% 14% at 50% 66%, rgba(8, 0, 34, 0.6), transparent 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 40%, transparent 42%),
+    radial-gradient(70% 55% at 50% 32%, rgba(206, 160, 255, 0.85), transparent 80%),
+    linear-gradient(180deg, #6a41cc, #22105a 88%, #3a2086);
+}
+#hud .nav-btn.is-down {
+  background:
+    radial-gradient(70% 55% at 50% 42%, rgba(255, 214, 130, 0.75), transparent 80%),
+    linear-gradient(180deg, #4a289c, #1c0c4c);
+}
+.nav-ico { width: calc(var(--nav-ico) + 4px); height: calc(var(--nav-ico) + 4px); margin-top: -4px; }
+.nav-label { letter-spacing: 0.04em; }
+
+#hud .icon-btn:not(.settings-btn, .close-btn) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 46%), linear-gradient(180deg, #9568e6, #4a2896);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.28), 0 0 0 1.5px var(--ink),
+    0 0 0 3px var(--kit-gold), 0 0 0 4.5px var(--ink), 0 4px 0 3px var(--ink), 0 8px 12px rgba(4, 0, 20, 0.4);
 }
 
 /* ---------- calm mode ---------- */

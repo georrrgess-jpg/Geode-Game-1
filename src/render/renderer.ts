@@ -15,13 +15,14 @@ import type {
 } from '../shared/types';
 import { createBackground } from './background';
 import { BuddyChips, APPROACH } from './bgChips';
+import { breakZoom, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
 import { drawBuddy } from './buddyArt';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
 import {
   celebrate, flourish, headlineSpot, onBreak, onImpact, onPayout, pokeFx, type Scene,
 } from './fxCelebrations';
 import { clamp, lerp, rand, TAU } from './fxMath';
-import { drawHero, drawRevealDim, drawRevealFront, drawRevealRays, splitHold, warpSplit, type Reveal } from './fxReveal';
+import { drawHero, drawRevealDim, drawRevealFront, drawRevealRays, rankOf, splitHold, warpSplit, type Reveal } from './fxReveal';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
 import { drawHammer, hammerDesign } from './hammerRenderer';
 import {
@@ -111,6 +112,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let revealT = 0;
   let revealMix = 0;
   let breaking: Extract<GameEvent, { type: 'split' }> | null = null;
+  /** How far the camera has pushed in on the rock. */
+  let cam = 0;
+  /** The last opened rock, on its way out. */
+  let exit: Exit | null = null;
+  /** Whether the previous frame showed an opened rock (geodeOpts still holds it). */
+  let wasOpen = false;
   // mood
   let heat = 0;
   let feverMix = 0;
@@ -284,6 +291,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     lastViewTime = view.time;
     lastPhaseTime = view.phaseTime;
     lastPhase = view.phase;
+  }
+
+  /** Zoom about the rock, on top of whatever the shake set up. Words and coins stay put. */
+  function pushIn(): void {
+    if (cam < 0.001) return;
+    const { x, y, r } = stage.geode;
+    ctx.translate(x, y - r * 0.2);
+    ctx.scale(1 + cam, 1 + cam);
+    ctx.translate(-x, r * 0.2 - y);
   }
 
   function geodeOptions(view: RenderView): GeodeDrawOptions {
@@ -490,6 +506,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         onBreak(scene, e);
       }
       if (view.split) revealT = view.split.t;
+      const zoom = reduced ? 0 : breakZoom(view, reveal) * (layout.lean ? 0.6 : 1);
+      // quick on the way in, gentle on the way out
+      cam += (zoom - cam) * Math.min(1, dt * (zoom > cam ? 30 : 11));
+      if (exit) {
+        exit.t += dt;
+        if (exit.t >= exit.life) exit = null;
+      }
       revealMix = clamp(revealMix + (view.split ? dt * 30 : -dt * 6), 0, 1);
       const target = view.streak >= 8 ? 1 : view.streak >= 5 ? 0.65 : view.streak >= 3 ? 0.32 : 0;
       heat += clamp(target - heat, -dt * 2, dt * 2.5);
@@ -553,6 +576,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       repaintAll = false;
       worldTransform(ox, oy, mag);
+      pushIn();
       bgView.era = view.era;
       bgView.time = view.time;
       bgView.feverActive = view.feverActive;
@@ -567,6 +591,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         ctx.restore();
       }
       vfx.drawRays(ctx);
+      if (lit && view.split) drawBreakBack(ctx, stage, lit, view.split.t, reduced);
+      if (exit) drawExit(ctx, stage, exit, reduced);
 
       // geode: wiggles with the idle twirl, and crouches under a falling hammer
       ctx.save();
@@ -589,10 +615,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         ctx.translate(-stage.geode.x, -stage.benchY);
       }
       if (reveal && view.split && !reveal.miss && view.split.t < reveal.hold && !reduced) {
-        // the shell strains before it gives
-        ctx.translate(Math.sin(clock * 140) * stage.geode.r * 0.028, 0);
+        // the shell strains and swells before it gives, harder for the rare ones
+        const k = view.split.t / reveal.hold;
+        const rank = rankOf(reveal);
+        const swell = 1 + k * k * (0.04 + rank * 0.025);
+        ctx.translate(stage.geode.x + Math.sin(clock * 140) * stage.geode.r * (0.02 + rank * 0.012) * (0.4 + k), stage.benchY);
+        ctx.scale(swell, swell);
+        ctx.translate(-stage.geode.x, -stage.benchY);
       }
       const options = geodeOptions(view);
+      wasOpen = view.split !== null;
       drawGeodeBack(ctx, options);
       if (lit) {
         ctx.save();
@@ -604,7 +636,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       drawGeodeFront(ctx, options);
       if (!view.split) chips.drawMarks(ctx, view, stage, clock, options.spawnAge);
       ctx.restore();
-      if (reveal && view.split) drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
+      if (reveal && view.split) {
+        drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
+        drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced);
+      }
 
       drawBuddyAt(view, 0);
       drawBuddyAt(view, 2);
@@ -652,7 +687,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       // the right-hand helper stands in front of the resting handle
       drawBuddyAt(view, 1);
       // nothing stands in front of the find
-      if (reveal && view.split) drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
+      if (reveal && view.split) {
+        drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
+        if (!layout.lean) drawBreakNear(ctx, stage, reveal, view.split.t, geodeOpts.tier, reduced);
+      }
       if (!view.recut && !view.recutOffer) chips.drawTag(ctx, view, stage, clock);
 
       // instruments stay steady
@@ -662,6 +700,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       else if (!view.recutOffer) drawTimingBar(ctx, stage.bar, view, d);
 
       worldTransform(ox, oy, mag);
+      pushIn();
       vfx.drawParticles(ctx);
       ctx.setTransform(d, 0, 0, d, 0, 0);
       vfx.drawFlash(ctx, layout.width, layout.height);
@@ -712,6 +751,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           breaking = e;
           return;
         case 'spawn':
+          // geodeOpts still describes the rock that is leaving
+          if (wasOpen && reveal && !paused) {
+            exit = { o: { ...geodeOpts }, crystal: reveal.miss ? null : reveal.crystal, t: 0, life: 0.3 };
+          }
+          wasOpen = false;
           impactGrade = null;
           traitTimer = 0.6;
           scene.note = '';
@@ -744,6 +788,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           impactGrade = null;
           reveal = null;
           breaking = null;
+          exit = null;
+          cam = 0;
+          wasOpen = false;
           revealMix = heat = feverMix = 0;
           punchAge = 9;
           return;

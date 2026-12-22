@@ -426,29 +426,27 @@ def map():
                 smooth=False, loc=(x, -0.37, z))
     for x, z in [(0.6, -0.42), (0.84, -0.5), (0.74, -0.22)]:
         L.lathe([(0, 0), (0.14, 0), (0, 0.4)], enamel('#0E6E38'), seg=8, smooth=False, loc=(x, -0.36, z))
-    for i, (x, z) in enumerate([(-0.8, -0.56), (-0.57, -0.44), (-0.34, -0.38), (-0.12, -0.46), (0.1, -0.34),
-                                (0.2, -0.14)]):
-        L.ball((x, -0.32, z), 0.072, enamel('#E0301C', 0.2))
-    red = enamel('#F5302A', 0.16)
-    pin = [(math.cos(a) * 0.42 + 0.44, math.sin(a) * 0.42 + 0.7) for a in [rad(d) for d in range(-40, 221, 10)]]
-    pin.append((0.44, -0.06))
-    L.pillow(pin, 0.2, red, y=-0.52, bulge=0.2, width=0.3)
-    L.ring((0.44, -0.82, 0.7), 0.17, 0.055, pale_gold())
-    L.ball((0.44, -0.8, 0.7), 0.15, L.candy('#FFF4DC', 0.45))
+    for i, (x, z) in enumerate([(-0.78, -0.54), (-0.46, -0.42), (-0.14, -0.44), (0.14, -0.26)]):
+        L.ball((x, -0.34, z), 0.11, enamel('#F0301C', 0.3))
+    red = enamel('#FF2E2A', 0.2)
+    pin = [(math.cos(a) * 0.62 + 0.42, math.sin(a) * 0.62 + 0.74) for a in [rad(d) for d in range(-40, 221, 10)]]
+    pin.append((0.42, -0.34))
+    L.pillow(pin, 0.26, red, y=-0.56, bulge=0.3, width=0.45)
+    L.ring((0.42, -1.0, 0.76), 0.26, 0.08, pale_gold())
+    L.ball((0.42, -0.98, 0.76), 0.23, L.candy('#FFF8E4', 0.55))
 
 
 @icon((0.2, 0.18, 0.09), (0.84, 0.24, 0.07))
 def hammers():
-    shield = curve((0, 1.06), ((0.34, 0.86), (0.72, 0.86), (0.98, 0.8)), ((1.02, -0.1), (0.7, -0.7), (0, -1.14)),
-                   ((-0.7, -0.7), (-1.02, -0.1), (-0.98, 0.8)), ((-0.72, 0.86), (-0.34, 0.86), (0, 1.06)))
-    L.pillow(shield, 0.2, gold(), y=0.62, bulge=0.1, width=0.14)
-    L.pillow([(x * 0.82, z * 0.82 - 0.01) for x, z in shield], 0.08, enamel('#5A2AC0', 0.12), y=0.44, bulge=0.18,
-             width=0.5)
-    a = hammer(gold(), enamel('#E0306A'), wood(), length=2.6, head_w=1.02, head_h=0.64, y=0.02)
-    L.turn(a, rad(43))
-    b = hammer(steel(), gold(), wood(), length=2.6, head_w=1.02, head_h=0.64,
-               jewel=L.gemmat('#19C8E8', glow=0.55), y=-0.42)
-    L.turn(b, rad(-43))
+    """Two chunky jewelled mallets, crossed, big enough to read on the nav key."""
+    ruby = L.jewel('hm', '#7A0830', '#FF2E68', '#FFB0C8', glow=0.6)
+    a = hammer(gold(), enamel('#E0306A', 0.2), wood(), length=2.5, head_w=1.2, head_h=0.86, jewel=ruby, y=0.2)
+    L.turn(a, rad(44))
+    b = hammer(L.silver('#8FB4FF', 0.2), gold(), wood(), length=2.5, head_w=1.2, head_h=0.86,
+               jewel=L.gemmat('#19E0E8', glow=0.7), y=-0.42)
+    L.turn(b, rad(-44))
+    L.pillow(L.star_pts(5, 0.44, 0.2, cz=-0.12), 0.14, L.candy('#FFE45A', 0.6), y=-0.95, bulge=0.18, width=0.14,
+             step=0.03)
 
 
 @icon((0.38, 0.14, 0.11), (0.82, 0.46, 0.07), (0.16, 0.5, 0.05), glow=((150, 90, 255), 0.55))
@@ -1156,7 +1154,7 @@ def trait_studded():
 
 @icon((0.74, 0.16, 0.09), name='trait-volatile', glow=((255, 80, 20), 0.95), bounce=(255, 190, 60))
 def trait_volatile():
-    pebble(0.98, 8, ('#2E0C18', '#7A2430'))
+    pebble(0.98, 8, ('#5A1626', '#C8483C'))
     lava = L.candy('#FF7A0A', 2.0, 0.3, 0.0)
     hot = L.candy('#FFE45A', 2.4, 0.3, 0.0)
     cracks = [[(0.04, 0.86), (-0.12, 0.42), (0.14, 0.12), (-0.08, -0.28), (0.1, -0.56), (-0.04, -0.9)],
@@ -1205,13 +1203,39 @@ def trait_twin():
     brilliant(0, -0.66, 0.22, '#FFB400', y=-0.76, frame=False, glow=0.7)
 
 
+# ---------- deep dig ----------
+
+
+@icon((0.2, 0.28, 0.11), (0.8, 0.62, 0.07), glow=((255, 190, 60), 0.85), bounce=(255, 210, 110), size=176)
+def lantern():
+    """A brass miner's lantern with a live flame: one fills every few cracks and pays for a Deep Dig."""
+    brass, dark, pale = gold(), deep_gold(), pale_gold()
+    L.ring((0, 0.1, 1.16), 0.42, 0.085, brass)  # carry ring
+    L.lathe([(0, 0.62), (0.78, 0.62), (0.7, 0.8), (0.34, 1.02), (0.16, 1.14), (0, 1.16)], brass, seg=48)
+    L.lathe([(0, 0.5), (0.82, 0.5), (0.86, 0.6), (0.82, 0.68), (0, 0.68)], dark, seg=48)
+    # the glass: a glowing amber chimney with a flame standing in front of it
+    L.lathe([(0, -0.72), (0.5, -0.72), (0.68, -0.4), (0.7, 0.0), (0.56, 0.42), (0.44, 0.52), (0, 0.52)],
+            L.candy('#FF9A0E', 0.85, 0.05), seg=48)
+    flame = curve((0.04, 0.4), ((0.1, 0.08), (0.42, -0.04), (0.42, -0.3)), ((0.42, -0.56), (0.22, -0.66), (0, -0.66)),
+                  ((-0.22, -0.66), (-0.42, -0.56), (-0.4, -0.3)), ((-0.38, -0.04), (-0.04, 0.06), (0.04, 0.4)))
+    L.pillow(flame, 0.06, L.candy('#FFE23A', 1.2, 0.1), y=-0.74, bulge=0.12, width=0.2, step=0.035)
+    L.pillow([(x * 0.55, z * 0.55 - 0.24) for x, z in flame], 0.05, L.candy('#FFFBE0', 1.8, 0.1), y=-0.9,
+             bulge=0.08, width=0.12, step=0.025)
+    for x, y in ((-0.66, -0.36), (0.66, -0.36)):  # cage bars
+        L.tube([(x * 0.9, y, -0.74), (x * 1.16, y - 0.06, -0.1), (x * 0.8, y, 0.56)], 0.085, brass)
+    L.lathe([(0, -1.14), (0.82, -1.14), (0.9, -1.02), (0.78, -0.9), (0.62, -0.72), (0, -0.72)], brass, seg=48)
+    L.ring((0, 0, -0.74), 0.62, 0.075, pale, rot=(0, 0, 0))
+    L.ring((0, 0, 0.52), 0.6, 0.065, pale, rot=(0, 0, 0))
+    brilliant(0, -0.95, 0.15, '#19E0E8', y=-0.92, frame=True, glow=0.7)
+
+
 # ---------- control glyphs ----------
 
-GLYPH = dict(size=96, line=4.6, rim=0.45, bloom=0.1, sat=1.1)
+GLYPH = dict(size=96, line=4.6, rim=0.45, bloom=0.1, sat=1.14, gloss=0.6, thick=0.045)
 
 
 def cream():
-    return L.candy('#F3D49C', 0.07, 0.2, 0.05)
+    return L.candy('#FFE6AE', 0.12, 0.12, 0.05)
 
 
 def button_disc(color, r=1.22):
@@ -1353,11 +1377,13 @@ def main(wanted):
         scene = rig.reset(view=3.8, tilt=12)
         L.studio()
         scene.view_settings.exposure = -0.26
-        scene.cycles.samples = 32
+        scene.cycles.samples = 48
         fn()
+        size = int(size * 1.1)
         img = L.shoot(int(size * 2.6))
+        opt = {'gloss': 0.85, 'thick': 0.022, 'margin': 3, 'sat': 1.24, 'contrast': 1.13, **opt}
         img = L.finish(img, size, **opt)
-        L.save(img, 'icon/' + name, quality=74, alpha_quality=80)
+        L.save(img, 'icon/' + name, quality=78, alpha_quality=84)
         print('icon', name, flush=True)
 
 

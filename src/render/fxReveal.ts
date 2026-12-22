@@ -8,6 +8,7 @@ import type { Stage } from '../shared/layout';
 import type { CrystalDef, Layout, Rarity } from '../shared/types';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
 import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
+import { drawStrain } from './fxBreak';
 import { backingSprite, glowSprite, shaftSprite, spotSprite } from './fxSprites';
 
 export interface Reveal {
@@ -23,7 +24,8 @@ export interface Reveal {
 
 export function splitHold(rarity: Rarity, golden: boolean, auto: boolean, fever: boolean): number {
   if (auto) return 0;
-  const base = golden ? 0.11 : { COMMON: 0.06, RARE: 0.08, EPIC: 0.1, MYTHIC: 0.12 }[rarity];
+  // the rarer the find, the longer the shell strains; common ones give at once
+  const base = golden ? 0.26 : { COMMON: 0.06, RARE: 0.13, EPIC: 0.22, MYTHIC: 0.32 }[rarity];
   return fever ? Math.min(0.05, base) : base;
 }
 
@@ -37,7 +39,7 @@ export function revealColor(r: Reveal): string {
   return r.rarity === 'COMMON' ? r.crystal.color2 : RARITY_COLOR[r.rarity];
 }
 
-const rankOf = (r: Reveal): number => (r.golden ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[r.rarity]);
+export const rankOf = (r: Reveal): number => (r.golden ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[r.rarity]);
 
 const PRISM = ['#FF5D9E', '#FFC82E', '#5CF09A', '#4FC6FF', '#B36BFF'];
 
@@ -152,6 +154,8 @@ export function drawRevealFront(ctx: Ctx, stage: Stage, r: Reveal, t: number, ti
     seam(R * (0.04 + 0.11 * k));
     ctx.fillStyle = '#FFFFFF';
     seam(R * (0.015 + 0.06 * k));
+    ctx.globalAlpha = 1;
+    drawStrain(ctx, x, y, R, color, rank, k, fade, r.seed, calm);
   }
 
   const u = t - r.hold;
@@ -209,7 +213,13 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
   ctx.drawImage(glowSprite(revealColor(r)), x - halo, cy - halo, halo * 2, halo * 2);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = base;
-  drawSpecimenSprite(ctx, r.crystal, x, cy, size, rest, false);
+  // it turns once on its way up, catching the light
+  const spin = calm ? 1 : easeOutCubic(clamp((u - 0.08) / 0.46, 0, 1));
+  ctx.save();
+  ctx.translate(x, cy);
+  ctx.scale(Math.max(0.5, Math.abs(Math.cos(spin * TAU))), 1);
+  drawSpecimenSprite(ctx, r.crystal, 0, 0, size, rest, false);
+  ctx.restore();
   // a single glint as it arrives
   const g = (u - 0.42) / 0.4;
   if (g > 0 && g < 1) sparkle(ctx, x + size * 0.17, cy - size * 0.24, R * 0.3 * Math.sin(g * Math.PI), '#FFFFFF');

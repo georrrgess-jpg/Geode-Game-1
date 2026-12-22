@@ -17,11 +17,12 @@ import {
 import { PRISM, RANK, TONES } from './geodeRarity';
 import {
   BOX_TOP, BOX_W, BOX_X, BURST_ROOT, type HalfLook, beamSprite, blit, burstSprite, chunkSprite, halfSprite, hasBurst,
-  hasHalf, lockedSprite, shellName,
+  hasHalf, hasShard, lockedSprite, shardSprite, SHARDS, shellName,
 } from './geodeSprites';
 import { META } from './geodeMeta';
 import { preloadSprites, sprite } from './sprites';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
+import { breakClock } from './fxBreak';
 import { heartbeat, traitAura, traitFront, traitSkin, traitSplit, warmTrait } from './geodeTraits';
 
 const geometries = new Map<string, Geometry>();
@@ -558,7 +559,8 @@ function splitState(o: GeodeDrawOptions): SplitState {
   const t = o.splitAge ?? 0;
   return {
     t,
-    p: easeOutBack(clamp(t / 0.52), 1.1),
+    // they burst apart fast, overshoot and rock back
+    p: easeOutBack(clamp(t / 0.46), 1.5),
     q: easeOutCubic(clamp((t - 0.03) / 0.36)),
     a: easeOutCubic(clamp((t - 0.06) / 0.4)),
     miss: o.grade === 'MISS',
@@ -676,6 +678,13 @@ const glowRoom = (hex: string): number => {
   return 1 - 0.8 * clamp((cr * 0.3 + cg * 0.55 + cb * 0.15) / 255);
 };
 
+/** The first piece of this shell still to be cut, or -1. */
+function nextShard(o: GeodeDrawOptions): number {
+  const l = lookOf(o);
+  for (let i = 0; i < SHARDS; i++) if (!hasShard(o.tier, l.rarity, l.golden, i)) return i;
+  return -1;
+}
+
 /** Paint the split art one piece per frame while the geode waits, so the break never hitches. */
 function prewarm(ctx: Ctx, o: GeodeDrawOptions): void {
   warmTrait(o);
@@ -686,6 +695,7 @@ function prewarm(ctx: Ctx, o: GeodeDrawOptions): void {
   if (!hasHalf(look, px)) halfSprite(look, px);
   else if (o.trait === 'twin' && !hasHalf(halfLook(o, false, 1), px)) halfSprite(halfLook(o, false, 1), px);
   else if (!hasBurst(o.crystal, burstPx(ctx, o))) burstSprite(o.crystal, burstPx(ctx, o));
+  else if (nextShard(o) >= 0) shardSprite(o.tier, look.rarity, look.golden, nextShard(o));
   // a missed swing shows a duller half, which would otherwise be painted as the rock breaks
   else if (!warmSpecimen(ctx, o.crystal, o.r * HERO) && !hasHalf(halfLook(o, true), px)) halfSprite(halfLook(o, true), px);
 }
@@ -696,8 +706,12 @@ function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1,
   const found = halfCrystal(o, side);
   const face = halfSprite(halfLook(o, s.miss, side), bucket(r * dprOf(ctx)));
   ctx.save();
-  ctx.translate(o.x + side * r * HALF_SPREAD * s.p, o.y + r * 0.02 * q);
-  ctx.rotate(side * HALF_TILT * s.p);
+  // a heavy hop off the bench, one small bounce, and a rocking settle
+  const heft = reducedMotion() ? 0 : s.miss ? 0.45 : 1;
+  const hop = s.t < 0.34 ? Math.sin((s.t / 0.34) * Math.PI) * 0.24 : s.t < 0.52 ? Math.sin(((s.t - 0.34) / 0.18) * Math.PI) * 0.05 : 0;
+  const rock = Math.sin(s.t * 15) * Math.exp(-s.t * 6) * 0.3;
+  ctx.translate(o.x + side * r * HALF_SPREAD * s.p, o.y + r * (0.02 * q - hop * heft));
+  ctx.rotate(side * (HALF_TILT * s.p + rock * heft));
 
   // The outer face of this half, giving way as the stone turns to show its inside.
   const outer = face ? clamp(1.35 - q * 1.7) : 1;
@@ -876,7 +890,7 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
     drawSpecimenSprite(ctx, o.crystal, x, cy, size, r * HERO, s.miss);
   }
   rubble(ctx, o, s);
-  chips(ctx, o, s, spec.chips);
+  chips(ctx, o, { ...s, t: breakClock(s.t, s.miss ? 0 : rank) }, spec.chips);
 
   // Sparkle glints.
   const count = s.miss ? 2 : Math.min(SPARKS.length, Math.round(spec.sparks * (s.jackpot || l.golden ? 1.5 : 1)));
@@ -919,6 +933,24 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
     ctx.restore();
   }
   ctx.restore();
+}
+
+/** The opened halves of the last rock sliding off and fading as the next one drops. k is 0..1. */
+export function drawGeodeExit(ctx: CanvasRenderingContext2D, o: GeodeDrawOptions, k: number): void {
+  const px = bucket(o.r * dprOf(ctx));
+  for (const side of [-1, 1] as const) {
+    const look = halfLook(o, o.grade === 'MISS', side);
+    if (!hasHalf(look, px)) continue;
+    const face = halfSprite(look, px);
+    if (!face) continue;
+    ctx.save();
+    ctx.globalAlpha *= (1 - k) * (1 - k);
+    ctx.translate(o.x + side * o.r * (HALF_SPREAD + k * 0.75), o.y + o.r * k * k * 0.5);
+    ctx.rotate(side * (HALF_TILT + k * 0.5));
+    ctx.scale(-side, 1);
+    blit(ctx, face, o.r);
+    ctx.restore();
+  }
 }
 
 // ---------- Public layers ----------

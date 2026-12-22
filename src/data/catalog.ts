@@ -144,7 +144,17 @@ export const HAMMERS: HammerDef[] = [
   { id: 'cosmic', name: 'Cosmic Breaker', gemCost: 5500, perk: '+50% coins and 20% wider Perfect zone', accent: '#00E5FF' },
 ];
 
-export const getHammer = (id: HammerId): HammerDef => HAMMERS.find((h) => h.id === id)!;
+/** Earned in the Deep Dig, never bought: each is granted at its floor. */
+export const DIG_HAMMER_DEFS: HammerDef[] = [
+  { id: 'drill', name: 'Depth Drill', gemCost: Infinity, digFloor: 5, perk: '+30% coins, geode chests fill 10 cracks sooner', accent: '#FF9A1A' },
+  { id: 'ember', name: 'Ember Maul', gemCost: Infinity, digFloor: 10, perk: '+40% coins, Gold Fever burns 4s longer', accent: '#FF5A2A' },
+  { id: 'starfall', name: 'Starfall', gemCost: Infinity, digFloor: 15, perk: '+70% coins and twice as many golden geodes', accent: '#9CB8FF' },
+];
+
+/** Gem shop hammers, then the Deep Dig ones. */
+export const ALL_HAMMERS: HammerDef[] = [...HAMMERS, ...DIG_HAMMER_DEFS];
+
+export const getHammer = (id: HammerId): HammerDef => ALL_HAMMERS.find((h) => h.id === id)!;
 
 export const ERAS: WorkshopEraDef[] = [
   { index: 0, name: 'Splintered Crate', minLevel: 1, maxLevel: 3, blurb: 'Rough pine planks under a single warm bulb.' },

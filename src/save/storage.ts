@@ -9,6 +9,8 @@ import {
   SKILL_ROW_LEVELS, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
 import { getSkill } from '../data/skills';
+import { DIG_HAMMERS } from '../dig/data';
+import { defaultDig, sanitizeDig } from '../dig/model';
 import type { EquippedHammer, GoalState, HammerId, SaveState, SaveStorage, SkillId } from '../shared/types';
 
 export const SAVE_KEY = 'geode_crack_v2';
@@ -23,7 +25,7 @@ const MAX_TIPS = 64;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const CRYSTAL_IDS = new Set(CRYSTALS.map((c) => c.id));
-const HAMMER_IDS = new Set<string>(HAMMERS.map((h) => h.id));
+const HAMMER_IDS = new Set<string>([...HAMMERS.map((h) => h.id), ...DIG_HAMMERS]);
 
 export function defaultSave(now: number = Date.now()): SaveState {
   return {
@@ -33,7 +35,7 @@ export function defaultSave(now: number = Date.now()): SaveState {
     totalCracks: 0, rockCount: 0, feverCharge: 0, muted: false, music: true, lastSeen: now,
     claimedLevels: [], goals: [], nextGoalIndex: 0, chestCharge: 0, chestsReady: 0, boostCracks: 0,
     dailyLast: '', dailyCount: 0, tutorial: 0, tips: [], musicVol: 0.8, sfxVol: 1, haptics: true,
-    skills: {}, hammerCracks: {}, masteryStars: 0, powerCredit: 0,
+    skills: {}, hammerCracks: {}, masteryStars: 0, powerCredit: 0, dig: defaultDig(),
   };
 }
 
@@ -195,6 +197,7 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     hammerCracks: hammerCrackCounts(raw.hammerCracks),
     masteryStars: int(raw.masteryStars, 0, MAX_AMOUNT),
     powerCredit: 0,
+    dig: sanitizeDig(raw.dig),
   };
   // A save without the v4 fields is from before it (see legacyPowerCredit).
   save.powerCredit = raw.powerCredit === undefined && raw.skills === undefined

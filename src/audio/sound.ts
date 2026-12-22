@@ -36,6 +36,7 @@ const UI_CUE: Record<UiSound, CueName> = {
   claim: 'claim', buy: 'buy', celebrate: 'celebrate', tick: 'uiTick',
   press: 'uiPress', chestShake: 'chestShake', chestOpen: 'chestOpen', reward: 'reward',
   step: 'step', introRise: 'introRise', introImpact: 'introImpact', logo: 'logo',
+  forge: 'buyHammer',
 };
 /** A coin or gem fountain sounds at most this many notes, however many icons fly. */
 const PICKUP_NOTES = { coin: 4, gem: 3 } as const;
@@ -909,7 +910,7 @@ export function createSound(): SoundSystem {
         play('selectTier');
         break;
       case 'buy-hammer':
-        jingle('buyHammer', 0);
+        // the fanfare plays when the forging scene reveals the hammer (ui 'forge')
         buzz([20, 40, 40]);
         break;
       case 'equip-hammer': {

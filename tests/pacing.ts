@@ -6,6 +6,7 @@
  */
 import { HAMMERS } from '../src/data/catalog';
 import * as B from '../src/game/balance';
+import { RELICS, speedFor } from '../src/dig/data';
 import { createEngine } from '../src/game/engine';
 import { createStorage } from '../src/save/storage';
 import type { GameEvent, SkillsInfo, SkillView } from '../src/shared/types';
@@ -17,6 +18,8 @@ export interface SimOptions {
   /** An upgrade is bought when it costs at most this share of the next place. */
   thrift?: number;
   seed?: number;
+  /** Lanterns are spent on Deep Dig runs as soon as they fill (false: the dig is ignored). */
+  digs?: boolean;
 }
 
 export interface SimReport {
@@ -53,6 +56,7 @@ export interface SimReport {
   shardsAtEnd: number;
   /** Shards a first prestige would give at hour ten. */
   shardsAtHour10: number;
+  dig: { runs: number; banked: number; collapsed: number; bestFloor: number; floors: number; seconds: number; coins: number; gems: number; gearLevels: number };
   end: { level: number; power: number; fortune: number; buddy: number; tier: number; coins: number; lifetime: number };
 }
 
@@ -61,7 +65,7 @@ export function pickSkill(info: SkillsInfo): SkillView | undefined {
   return info.skills.filter((s) => s.canLearn).sort((a, b) => a.rank / a.max - b.rank / b.max || a.row - b.row)[0];
 }
 
-export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: SimOptions): SimReport {
+export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs = true }: SimOptions): SimReport {
   let state = seed;
   const rng = (): number => (state = (state * 16807) % 2147483647) / 2147483647;
   const gauss = (): number => Math.sqrt(-2 * Math.log(rng())) * Math.cos(2 * Math.PI * rng());
@@ -83,7 +87,8 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
     tierAt: {}, lifetimeAtTier: {}, levelAt: {}, hammerAt: {}, first5: { upgrades: 0, level: 1 }, longestLull: 0,
     longestBroke: 0, brokeEndedAt: 0, brokeBeforeLastPlace: 0, brokeByHour11: 0, capped: { total: 0, longest: 0, times: 0 },
     skillsMaxedAt: 0, masteryStars: 0, hammerMastery: 0, crystalStars: 0, traits: {}, gemsBy: {}, cracks: 0, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, shardsWhenEligible: 0,
-    shardsAtEnd: 0, shardsAtHour10: 0, end: { level: 1, power: 1, fortune: 1, buddy: 0, tier: 1, coins: 0, lifetime: 0 },
+    shardsAtEnd: 0, shardsAtHour10: 0,
+    dig: { runs: 0, banked: 0, collapsed: 0, bestFloor: 0, floors: 0, seconds: 0, coins: 0, gems: 0, gearLevels: 0 }, end: { level: 1, power: 1, fortune: 1, buddy: 0, tier: 1, coins: 0, lifetime: 0 },
   };
   const worth = (): void => {
     if (t > 300) report.longestLull = Math.max(report.longestLull, (t - Math.max(300, lastWorth)) / 60);
@@ -130,6 +135,69 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
         break;
     }
   });
+
+  engine.dig.on((e) => {
+    if (e.type === 'floor-clear') report.dig.floors++;
+    else if (e.type === 'banked') {
+      report.dig.banked++;
+      report.dig.coins += e.haul.coins;
+      report.dig.gems += e.haul.gems;
+      worth();
+    } else if (e.type === 'collapse') {
+      report.dig.collapsed++;
+      report.dig.coins += e.kept.coins;
+      report.dig.gems += e.kept.gems;
+      worth(); // the share kept, the floors' XP and the milestones are still a reward
+    }
+  });
+
+  /** One whole run, the time it takes counted as play. */
+  const pass = (seconds: number): void => {
+    t += seconds;
+    clock += seconds * 1000;
+    report.dig.seconds += seconds;
+  };
+  const delve = (): void => {
+    for (const g of engine.dig.view().gear) if (g.cost !== null) engine.dig.buyGear(g.id);
+    if (!engine.dig.start()) return;
+    report.dig.runs++;
+    let off: number | null = null;
+    let pause = 0.6;
+    for (;;) {
+      const v = engine.dig.view();
+      const run = v.save.run!;
+      if (v.phase === 'over') break;
+      if (v.phase === 'relic') {
+        const rarity = (id: string): number => ['COMMON', 'RARE', 'EPIC'].indexOf(RELICS.find((r) => r.id === id)!.rarity);
+        engine.dig.pickRelic([...run.offer].sort((a, b) => rarity(b) - rarity(a))[0]!);
+        pass(2);
+        continue;
+      }
+      if (v.phase === 'choice') {
+        // Banks with one stability left, or after the floor 15 rock.
+        if (run.stability <= 1 || run.floor >= 15) engine.dig.bank();
+        else engine.dig.descend();
+        pass(1.2);
+        off = null;
+        pause = 0.4;
+        continue;
+      }
+      // The aim slips by time, so a faster needle lands further off.
+      off ??= gauss() * aim * 0.36 * (speedFor(run.floor) / speedFor(1));
+      const [lo, hi] = v.zones.perfect;
+      const gap = Math.abs(v.needle - Math.max(0.01, Math.min(0.99, (lo + hi) / 2 + off)));
+      const dt = pause > 0 ? 0.05 : Math.max(0.004, Math.min(0.05, gap * 0.5));
+      engine.dig.tick(dt);
+      pass(dt);
+      pause -= dt;
+      if (pause <= 0 && gap < 0.015 && engine.dig.strike()) {
+        off = null;
+        pause = 0.45;
+      }
+    }
+    engine.dig.close();
+    pass(2);
+  };
 
   const shop = (): void => {
     for (const level of engine.levelRoad().claimable) engine.claimLevel(level);
@@ -210,6 +278,8 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
       shopIn = 1;
       const opened = engine.state().unlockedTier;
       shop();
+      const phase = engine.view().phase;
+      if (digs && (phase === 'IDLE' || phase === 'FEVER') && !engine.view().recutOffer && engine.dig.view().save.lanterns > 0) delve();
       const atCap = engine.state().hammerLevel >= engine.upgradeLimit('hammer').cap;
       if (atCap) {
         if (cappedFor === 0) report.capped.times++;
@@ -231,6 +301,8 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
   }
 
   const s = engine.state();
+  report.dig.bestFloor = s.dig.bestFloor;
+  report.dig.gearLevels = Object.values(s.dig.gear).reduce((n, l) => n + l, 0);
   report.masteryStars = s.masteryStars;
   report.hammerMastery = engine.hammerMastery(s.equippedHammer).level;
   report.crystalStars = Object.keys(s.discovered).reduce((n, id) => n + engine.crystalStars(id), 0);

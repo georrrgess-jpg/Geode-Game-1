@@ -23,6 +23,7 @@ const halves = new SpriteCache(10, 2_700_000);
 const bursts = new SpriteCache(5, 1_400_000);
 const misc = new SpriteCache(64, 1_800_000);
 const tints = new SpriteCache(4, 1_100_000);
+const shards = new SpriteCache(30, 280_000);
 
 /** Draw a box-sized picture at radius r around the current origin. */
 export function blit(ctx: Ctx, img: CanvasImageSource, r: number): void {
@@ -283,5 +284,64 @@ export function beamSprite(count: number, colors: readonly string[]): HTMLCanvas
         c.fill();
       }
     }
+  });
+}
+
+/** Different pieces the shell breaks into. */
+export const SHARDS = 10;
+const SHARD_PX = 96;
+
+const shardKey = (tier: number, rarity: Rarity, golden: boolean, i: number): string => `${shellName(tier, rarity, golden)}|${i}`;
+
+export const hasShard = (tier: number, rarity: Rarity, golden: boolean, i: number): boolean =>
+  shards.has(shardKey(tier, rarity, golden, i));
+
+/** A curved slab of this very shell, with a thick broken edge. Null until the stone has loaded. */
+export function shardSprite(tier: number, rarity: Rarity, golden: boolean, i: number): HTMLCanvasElement | null {
+  const img = sprite(shellName(tier, rarity, golden));
+  if (!img) return null;
+  return shards.get(shardKey(tier, rarity, golden, i), SHARD_PX, SHARD_PX, (c) => {
+    const r = rng(tier * 131 + i * 29 + 3);
+    const n = 4 + (i % 3);
+    const pts: Pt[] = Array.from({ length: n }, (_, j) => {
+      const a = ((j + r() * 0.6) / n) * TAU;
+      // long and short corners, so no two pieces read as tiles
+      const d = 15 + (j % 2 ? r() * 12 : 16 + r() * 15);
+      return [46 + Math.cos(a) * d, 45 + Math.sin(a) * d * 0.72] as Pt;
+    });
+    const trace = (dx: number, dy: number): void => {
+      c.beginPath();
+      tracePoly(c, pts.map(([x, y]) => [x + dx, y + dy] as Pt));
+    };
+    // the thickness of the slab, seen along its lower edge
+    for (const [d, fill] of [[7, '#1c0d26'], [5, '#7a5568'], [3, '#a47e86']] as const) {
+      trace(d * 0.7, d);
+      c.fillStyle = fill;
+      c.fill();
+    }
+    c.save();
+    trace(0, 0);
+    c.clip();
+    // a patch from around the stone, well inside its silhouette
+    const a = (i / SHARDS) * TAU;
+    const sx = SRC * (0.5 + Math.cos(a) * 0.17);
+    const sy = SRC * (0.6 + Math.sin(a) * 0.12);
+    const cut = SRC * 0.24;
+    c.drawImage(img, sx - cut / 2, sy - cut / 2, cut, cut, 0, 0, SHARD_PX, SHARD_PX);
+    const g = c.createLinearGradient(14, 10, 80, 84);
+    g.addColorStop(0, 'rgba(255,255,255,0.25)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.04)');
+    g.addColorStop(1, 'rgba(20,8,36,0.62)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, SHARD_PX, SHARD_PX);
+    c.restore();
+    trace(0, 0);
+    c.strokeStyle = '#1c0d26';
+    c.lineWidth = 3.5;
+    c.stroke();
+    trace(1, 1.5);
+    c.strokeStyle = 'rgba(255,246,220,0.85)';
+    c.lineWidth = 1.5;
+    c.stroke();
   });
 }

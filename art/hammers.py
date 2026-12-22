@@ -1,4 +1,4 @@
-"""The eleven hammers: src/assets/hammer/<visual>.webp.
+"""The fourteen hammers: src/assets/hammer/<visual>.webp.
 
 The sprite covers x -80..80, y -134..26 in the game's hammer design space (grip at 0,0,
 head centre at 0,-80, striking face towards -x), so src/render/hammerRenderer.ts can slice
@@ -585,11 +585,147 @@ def cosmic():
                 stone=cyan, rings=glow('#3DF5FF', 3.0), spiral=pale)
 
 
+# ---------------------------------------------------------------- Deep Dig hammers
+def drill():
+    steel = metal('#C4CEE0', 0.18, coat=0.4)
+    gun = metal('#3C465E', 0.34, 'hammered', 0.3)
+    orange = L.enamel('#FF8A0A', rough=0.12, emit=0.08)
+    brass_m = metal('#FFC24A', 0.2, coat=0.4)
+    lamp = glow('#FFF2A0', 4.0)
+    amber = rig.gem('amber', '#FFB000', glow=0.8)
+
+    def cone(x0, x1, r0, r1, mat):
+        return cyl(r0, abs(x1 - x0), mat, at=((x0 + x1) / 2, 0, 0), rot=(0, -90, 0), r2=r1, sides=48, bevel=0.6)
+
+    # the great fluted bit, biting towards -x
+    cone(-24, -60, 20.5, 1.2, steel)
+    for phase in (0, math.tau / 2):
+        pts, radii = [], []
+        for i in range(60):
+            k = i / 59
+            a = phase + k * math.tau * 1.9
+            r = 21.0 * (1 - k) + 2.2 * k
+            pts.append((-24 - 34 * k, r * math.cos(a), r * math.sin(a)))
+            radii.append(1.0 - 0.6 * k)
+        tube(pts, 3.4, brass_m, radii=radii)
+    bar(-22, 24, 6, gun, bevel=1.8)
+    ring_studs(brass_m, -22, 24.2, 10, 2.0)
+    # motor housing
+    bar(0, 20, 40, orange, bevel=3)
+    for x in (-11, 11):
+        torus(20.4, 2.2, gun, at=(x, 0, 0), rot=(0, 90, 0))
+    for x in (-6, 0, 6):
+        box(2.6, 2, 15, gun, at=(x, -20, -5), bevel=0.8)
+    bar(24, 23, 9, gun, bevel=2.6)
+    ring_studs(brass_m, 24, 23.4, 8, 2.1)
+    bar(33, 15, 10, steel, bevel=2)
+    gear(14, 9, 5, brass_m, at=(43, 0, 0), rot=(0, 0, 90))
+    for x in (13, 25):
+        cyl(3.8, 17, steel, at=(x, 2, 25), bevel=1)
+        torus(3.9, 1.3, gun, at=(x, 2, 33.5))
+    # the miner's lamp
+    cyl(9.5, 8, brass_m, at=(-9, -8, 24), rot=(90, 0, 0), bevel=2)
+    ball(7.0, lamp, at=(-9, -12.5, 24), scale=(1, 0.55, 1))
+    torus(8.0, 1.5, gun, at=(-9, -12.6, 24), rot=(90, 0, 0))
+    set_gem(7.2, 7.2, amber, brass_m, at=(3, -21.5, 4), claws=4)
+    socket(gun, brass_m, 10.5, -16, -27)
+    return dict(shaft=steel, wrap=L.leather('#4A3A2A'), cord=metal('#FF9A1A', 0.25), cap=brass_m, pommel='gem',
+                stone=amber, rings=orange)
+
+
+def ember():
+    basalt = metal('#2A1D24', 0.55, 'hammered', 0.9)
+    iron = metal('#4A3840', 0.32, 'hammered', 0.35)
+    gold = metal('#FF9E30', 0.22, coat=0.4)
+    lava = glow('#FF6A00', 4.2)
+    hot = glow('#FFD040', 5.0)
+    ruby = rig.gem('ruby', '#FF2A10', glow=0.9)
+    rnd = L.seeded(5)
+
+    # a slab of cooled magma, broad at both faces
+    body = [(-36, 25), (-13, 20), (12, 24), (36, 27), (41, 6), (37, -22), (12, -20), (-14, -24), (-37, -22), (-42, 2)]
+    extrude(body, 38, basalt, bevel=5.5)
+    # molten seams
+    for pts, r in (([(-33, -20, 17), (-22, -20, 7), (-26, -20, -3), (-15, -20, -12), (-17, -20, -21)], 2.1),
+                   ([(-22, -20, 7), (-9, -20, 10), (-4, -20, 21)], 1.5),
+                   ([(33, -20, 22), (21, -20, 10), (27, -20, -2), (16, -20, -10), (20, -20, -19)], 2.1),
+                   ([(21, -20, 10), (10, -20, 4)], 1.4),
+                   ([(-15, -20, -12), (-4, -20, -16), (4, -20, -21)], 1.4)):
+        tube(pts, r, lava, radii=[1.0, 1.1, 0.9, 0.8, 0.45][:len(pts)], smooth=False)
+    # iron jaws on both faces
+    for s in (-1, 1):
+        bar(s * 38, 25, 10, iron, sides=8, bevel=3)
+        torus(20, 2.0, lava, at=(s * 43.4, 0, 0), rot=(0, 90, 0))
+        bar(s * 44, 16, 4, iron, sides=8, bevel=1.4)
+        ring_studs(gold, s * 38, 25.2, 8, 2.2)
+    # the burning heart
+    torus(13.5, 3.4, gold, at=(0, -20.5, 2), rot=(90, 0, 0))
+    ball(11, lava, at=(0, -19, 2), scale=(1, 0.6, 1))
+    ball(6, hot, at=(0, -24, 2), scale=(1, 0.6, 1))
+    for i in range(8):
+        a = math.tau * i / 8
+        tube([(14 * math.cos(a), -21, 2 + 14 * math.sin(a)), (21 * math.cos(a), -20, 2 + 21 * math.sin(a))], 2.4, gold,
+             radii=[1.1, 0.2])
+    # crown of fire crystals
+    for x, a, l, w in ((-24, -34, 20, 6), (-11, -15, 29, 7.5), (4, 3, 33, 8.5), (18, 20, 27, 7), (29, 40, 18, 5.5)):
+        crystal(l, w, ruby if abs(x) > 15 or rnd.random() > 2 else lava, at=(x, 2, 19), rot=(0, a, 0), tip=0.5)
+    for x, a, l in ((-5, -8, 20), (11, 14, 18)):
+        crystal(l, 4.5, hot, at=(x, -10, 20), rot=(0, a, 0), tip=0.6)
+    socket(iron, gold, 11, -17, -27)
+    return dict(shaft=metal('#2E2026', 0.4, 'hammered', 0.4), wrap=L.leather('#9A1E0A'), cord=gold, cap=iron,
+                pommel='spike', spiral=lava)
+
+
+def starfall():
+    silver = metal('#E8EEFF', 0.1, coat=0.6)
+    au = metal('#FFD24A', 0.13, coat=0.5)
+    night = L.enamel('#1A2478', rough=0.06, emit=0.1)
+    L.mottled(night, '#0C1048', '#3A2CB0', scale=2.6)
+    ice = rig.gem('ice', '#9CD8FF', glow=0.75)
+    rose = rig.gem('star', '#FF9AE0', glow=0.7)
+    white = glow('#FFFDE8', 4.5)
+
+    def star(r0, r1, n=5, spin=0.0):
+        pts = []
+        for i in range(n * 2):
+            a = math.tau * i / (n * 2) + math.pi / 2 + spin
+            r = r0 if i % 2 == 0 else r1
+            pts.append((r * math.cos(a), r * math.sin(a)))
+        return pts
+
+    # a midnight barrel between a silver striking face and a comet tail
+    bar(0, 17, 54, night, bevel=2.4)
+    for x in (-24, 24):
+        torus(17.6, 2.2, au, at=(x, 0, 0), rot=(0, 90, 0))
+    bar(-32, 21, 11, silver, sides=10, bevel=3)
+    bar(-40, 24.5, 6, au, sides=10, bevel=2)
+    set_gem(10, 10, ice, silver, at=(-44, 0, 0), rot=(0, 0, -90), claws=5)
+    bar(30, 20, 8, silver, sides=10, bevel=2.4)
+    for i, (zz, l, w) in enumerate(((13, 27, 6.5), (1, 34, 7.5), (-11, 24, 6))):
+        crystal(l, w, ice if i != 1 else rose, at=(31, 1, zz), rot=(0, 90 - zz * 1.4, 0), tip=0.7)
+    # the fallen star
+    extrude(star(35, 16), 12, au, at=(0, -17, 4), bevel=3.2, taper=0.9)
+    extrude(star(26, 12), 8, silver, at=(0, -24, 4), bevel=2.6, taper=0.82)
+    set_gem(9.5, 9.5, rose, au, at=(0, -30, 4), claws=5)
+    for i in range(5):
+        a = math.tau * i / 5 + math.pi / 2
+        ball(2.6, white, at=(31 * math.cos(a), -24, 4 + 31 * math.sin(a)), detail=3)
+    # a halo ring and two little companions
+    torus(36, 1.4, silver, at=(0, -6, 3), rot=(80, 24, 0), scale=(1.1, 0.78, 1))
+    for x, zz, r in ((-30, 34, 7), (27, 33, 5.5)):
+        extrude(star(r, r * 0.42), 3.5, white, at=(x, -6, zz), bevel=1)
+    socket(silver, au, 10.5, -17, -27)
+    return dict(shaft=silver, wrap=L.leather('#1E2478'), cord=au, cap=au, pommel='gem', stone=rose, rings=au,
+                spiral=glow('#8FD0FF', 2.0))
+
+
 HAMMERS = dict(wood=wood, iron=iron, brass=brass, gold=gold, plasma=plasma, magnet=magnet, guard=guard,
-               fever=fever, prism=prism, lucky=lucky, cosmic=cosmic)
+               fever=fever, prism=prism, lucky=lucky, cosmic=cosmic,
+               drill=drill, ember=ember, starfall=starfall)
 
 # which hammers get a baked halo around their glowing parts
-BLOOM = dict(iron=0.35, plasma=0.42, magnet=0.3, fever=0.6, prism=0.22, cosmic=0.45, guard=0.18, lucky=0.18)
+BLOOM = dict(iron=0.35, plasma=0.42, magnet=0.3, fever=0.6, prism=0.22, cosmic=0.45, guard=0.18, lucky=0.18,
+             drill=0.2, ember=0.55, starfall=0.45)
 
 
 def build(name):

@@ -329,7 +329,8 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
   const miss = res.grade === 'MISS';
 
   // everything leaves from the rim: the middle belongs to the crystal
-  debris(s, x, y, Math.round(6 * k), shell, 500, r * 0.09, r * 0.95);
+  // (the shell's own slabs are thrown by fxBreak; this is the grit between them)
+  debris(s, x, y, Math.round(4 * k), shell, 520, r * 0.075, r * 0.95);
   billow(s, x - r * 1.05, stage.benchY, Math.round(2 * k), DUST, r * 0.24, 220);
   billow(s, x + r * 1.05, stage.benchY, Math.round(2 * k), DUST, r * 0.24, 220);
   if (res.isAuto) return;
@@ -348,6 +349,7 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
   const rank = golden ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[res.rarity];
   s.punch(x, y, 0.018 + rank * 0.012);
   // the rarer the find, the more the room answers: always behind or around it, never across it
+  if (rank >= 2) vfx.flash(color, rank === 3 ? 0.28 : 0.14, 0.3);
   if (rank) twinkles(s, x, y - r * 0.2, r * 1.5, 2 + rank * 3, color, 0.6);
   if (res.rarity === 'MYTHIC') {
     // the showcase that follows brings its own light and confetti
@@ -405,9 +407,9 @@ function showFind(s: Scene, res: CrackResult): void {
     tag: res.isNewCrystal ? 'NEW CRYSTAL' : golden ? `${GOLDEN_MULT}x COINS` : undefined,
     sprite: `crystal/${crystal.id}`,
     paint: (ctx, size, time) => drawCrystal(ctx, crystal, 0, 0, size, time, { glow: true }),
-    life: level === 3 ? 1.9 : level === 2 ? 1.55 : 1.3,
-    // the reveal comes first and fast: the halves are still parting as it is held up
-    delay: level === 3 ? 0.04 : 0.08,
+    life: level === 3 ? 1.7 : level === 2 ? 1.4 : 1.15,
+    // the break is seen first: the slabs fly, then the find is held up
+    delay: level === 3 ? 0.36 : 0.3,
     calm: s.reduced,
   });
 }

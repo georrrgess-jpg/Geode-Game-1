@@ -15,16 +15,22 @@
 }
 .fg-stage::before { left: 0; }
 .fg-stage::after { right: 0; transform: scaleX(-1); }
-.fg-art { display: block; width: 100%; height: clamp(120px, 25cqh, 260px); }
-.fg-stage.is-unowned .fg-art { filter: saturate(0.75) brightness(0.88); }
-.fg-banner { position: absolute; z-index: 2; top: 6px; left: 14%; right: 14%; display: flex; flex-direction: column; align-items: center; pointer-events: none; text-align: center; }
-.fg-banner h3 { font-family: var(--display); font-weight: 400; font-size: clamp(19px, 6.8cqw, 28px); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) 22%, #fff); text-shadow: var(--outline), 0 3px 0 var(--ink), 0 0 14px var(--accent); }
-.fg-banner small { margin-top: 2px; padding: 1px 10px; border-radius: 9px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 55%, #fff), var(--accent)); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
-.fg-rank { position: absolute; z-index: 2; left: 15%; bottom: 7px; display: flex; align-items: center; gap: 2px; padding: 1px 9px 1px 4px; border-radius: 14px; background: rgba(8, 2, 30, 0.82); box-shadow: 0 0 0 1.5px var(--kit-gold); pointer-events: none; }
-.fg-rank .ico { width: 21px; height: 21px; }
-.fg-rank b { font-family: var(--display); font-weight: 400; font-size: 15px; }
-.fg-shut { position: absolute; z-index: 2; right: 15%; bottom: 8px; width: 34px; height: 34px; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.6)); pointer-events: none; }
-.fg-shut .ico { width: 100%; height: 100%; }
+.fg-art { display: block; width: 100%; height: clamp(150px, 34cqh, 320px); touch-action: pan-y; }
+.fg-stage { touch-action: pan-y; }
+.fg-showcase.is-locked .fg-art { filter: saturate(0.8) brightness(0.92); }
+.fg-banner { position: absolute; z-index: 2; top: 7px; left: 13%; right: 13%; display: flex; flex-direction: column; align-items: center; pointer-events: none; text-align: center; }
+.fg-banner h3 { font-family: var(--display); font-weight: 400; font-size: clamp(19px, 7.4cqw, 32px); line-height: 1.05; white-space: nowrap; color: color-mix(in srgb, var(--accent) 22%, #fff); text-shadow: var(--outline), 0 3px 0 var(--ink), 0 0 14px var(--accent); }
+.fg-banner p { display: flex; align-items: center; gap: 6px; margin-top: 3px; white-space: nowrap; }
+.fg-state { display: flex; align-items: center; gap: 3px; padding: 1px 9px; border-radius: 10px; box-shadow: 0 0 0 1.5px var(--ink); font-style: normal; font-size: 11px; font-weight: 900; line-height: 17px; letter-spacing: 0.06em; text-transform: uppercase; }
+.fg-state .ico { width: 13px; height: 13px; }
+.is-equipped .fg-state { background: linear-gradient(180deg, #8dffc2, #15b36c); color: var(--ink); }
+.is-owned .fg-state { background: linear-gradient(180deg, #fff2a8, #ffb81f); color: var(--ink); }
+.is-locked .fg-state { background: linear-gradient(180deg, #6a5a9c, #2e2056); color: #fff; }
+.fg-banner small { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; color: #e7dcff; text-shadow: 0 1.5px 0 var(--ink); }
+.fg-rank { position: absolute; z-index: 2; left: 50%; bottom: 3px; translate: -50% 0; display: flex; gap: 1px; padding: 1px 8px; border-radius: 12px; background: rgba(8, 2, 30, 0.72); box-shadow: 0 0 0 1.5px var(--kit-gold-deep); pointer-events: none; }
+.fg-rank i { width: 15px; height: 15px; }
+.fg-rank .ico { display: block; width: 100%; height: 100%; filter: grayscale(1) brightness(0.45); }
+.fg-rank i.is-on .ico { filter: drop-shadow(0 0 3px #ffc432); }
 #hud .fg-arrow { position: absolute; z-index: 3; top: 56%; width: 46px; height: 46px; margin-top: -23px; padding: 13px; border-radius: 50%; background: linear-gradient(180deg, #fff2a8, #ffb81f); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff0b0, 0 0 0 5px var(--ink), 0 5px 10px rgba(0, 0, 0, 0.5); color: var(--ink); }
 .fg-arrow .ico { display: block; width: 100%; height: 100%; }
 .fg-arrow.is-prev { left: 9px; }
@@ -43,6 +49,8 @@
 .fg-btn .ico { width: 20px; height: 20px; }
 .fg-cost { display: flex; align-items: center; gap: 4px; font-size: 20px; }
 .fg-cost .ico { width: 21px; height: 21px; }
+.fg-btn small { display: flex; align-items: center; justify-content: center; gap: 3px; }
+.fg-btn small .ico { width: 13px; height: 13px; }
 
 /* ====================================================================== strengths */
 .fg-scroll { display: flex; flex-direction: column; gap: 13px; padding: 11px 13px calc(14px + env(safe-area-inset-bottom, 0px)); }
@@ -78,44 +86,46 @@
 .fg-mastery-text { font-size: 11.5px; line-height: 1.3; color: var(--kit-dim); text-wrap: balance; }
 .fg-mastery-text b { font-family: var(--display); font-weight: 400; font-size: 13.5px; color: var(--cream); }
 
-/* ====================================================================== armoury */
+/* ====================================================================== armoury: every hammer at a glance, five by two */
 .fg-armoury, .fg-evo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.fg-rack { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px 10px; padding: 0 4px 4px; }
+.fg-armoury { gap: 9px; }
+.fg-rack { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 9px; padding: 3px 4px 4px; }
 #hud .fg-card {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   min-width: 0;
-  padding: 4px 2px 6px;
-  border-radius: 14px;
+  min-height: 44px;
+  padding: 3px 0 5px;
+  border-radius: 13px;
   background:
     linear-gradient(115deg, rgba(255, 255, 255, 0.16) 0 22%, transparent 36%),
     radial-gradient(90% 62% at 50% 34%, color-mix(in srgb, var(--accent) 60%, transparent), transparent 85%),
     linear-gradient(180deg, #3b2378, #190b42);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, #fff), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--accent), 0 0 0 4.5px var(--ink), 0 4px 0 4.5px rgba(8, 2, 30, 0.7);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--accent), 0 0 0 4.5px var(--ink), 0 4px 0 4px rgba(8, 2, 30, 0.7);
   color: var(--cream);
 }
+#hud .fg-card.is-locked { background: linear-gradient(180deg, #221748, #0f0730); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #5b4a92, 0 0 0 4.5px var(--ink), 0 4px 0 4px rgba(8, 2, 30, 0.7); }
+.fg-card.is-locked .fg-card-art { filter: saturate(0.6) brightness(0.74); }
+#hud .fg-card.is-locked.is-dig { background: repeating-linear-gradient(135deg, rgba(255, 170, 60, 0.12) 0 6px, transparent 6px 13px), linear-gradient(180deg, #2a1838, #10061f); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #9a6a2a, 0 0 0 4.5px var(--ink), 0 4px 0 4px rgba(8, 2, 30, 0.7); }
+#hud .fg-card.is-can .fg-card-art { filter: none; }
 #hud .fg-card.is-can:not(.is-selected) { animation: fg-can 1s ease-in-out infinite alternate; }
 @keyframes fg-can { to { filter: brightness(1.3); } }
-#hud .fg-card.is-selected { box-shadow: inset 0 0 0 2px #fff, 0 0 0 1.5px var(--ink), 0 0 0 4.5px var(--kit-gold), 0 0 0 6px var(--ink), 0 0 16px 9px rgba(255, 196, 40, 0.6); }
-.fg-card-art { width: 100%; height: clamp(54px, 9cqh, 78px); }
-.fg-card b { font-family: var(--display); font-weight: 400; font-size: 13px; line-height: 1.2; }
-.fg-tag { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 15px; font-size: 11px; font-weight: 900; white-space: nowrap; }
-.fg-tag .ico { width: 13px; height: 13px; }
-.fg-near { display: block; width: 78%; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(0, 0, 0, 0.55); }
-.fg-near i { display: block; height: 100%; background: linear-gradient(90deg, #8a3fe0, #eacaff); }
-.fg-pips { display: flex; align-items: center; gap: 4px; min-height: 19px; }
-.fg-pips i { width: 7px; height: 7px; transform: rotate(45deg); background: #0c0522; box-shadow: 0 0 0 1px #8b78c8; }
+#hud .fg-card.is-equipped { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px #4ce89a, 0 0 0 5px var(--ink), 0 0 12px 6px rgba(60, 230, 150, 0.45); }
+#hud .fg-card.is-selected { translate: 0 -3px; box-shadow: inset 0 0 0 2px #fff, 0 0 0 1.5px var(--ink), 0 0 0 4.5px var(--kit-gold), 0 0 0 6px var(--ink), 0 0 16px 9px rgba(255, 196, 40, 0.6); }
+.fg-card-art { width: 100%; height: clamp(46px, 8.4cqh, 72px); }
+.fg-card b { max-width: 100%; font-family: var(--display); font-weight: 400; font-size: clamp(11px, 3.1cqw, 13px); line-height: 1.2; white-space: nowrap; }
+.fg-tag { display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 15px; font-size: 11px; font-weight: 900; white-space: nowrap; }
+.fg-tag.is-dig { color: #ffd08a; }
+.fg-tag .ico { width: 12px; height: 12px; }
+.fg-pips { display: flex; align-items: center; justify-content: center; gap: 3.5px; min-height: 15px; }
+.fg-pips i { width: 5px; height: 5px; transform: rotate(45deg); background: #0c0522; box-shadow: 0 0 0 1px #8b78c8; }
 .fg-pips i.is-on { background: #ffd23f; box-shadow: 0 0 0 1px #fff0b0, 0 0 6px 1px rgba(255, 200, 40, 0.9); }
-.fg-flag { position: absolute; top: -9px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 2px; padding: 0 7px 0 4px; border-radius: 9px; background: linear-gradient(180deg, #8dffc2, #15b36c); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); font-size: 11px; font-weight: 900; line-height: 16px; white-space: nowrap; }
-.fg-flag .ico { width: 13px; height: 13px; }
-.fg-lock { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; }
+.fg-flag { position: absolute; top: -7px; right: -6px; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: linear-gradient(180deg, #8dffc2, #15b36c); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
+.fg-flag .ico { width: 14px; height: 14px; }
+.fg-lock { position: absolute; top: 2px; right: 2px; width: 15px; height: 15px; }
 .fg-lock .ico { width: 100%; height: 100%; }
-.fg-count { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; padding: 4px 2px; border-radius: 14px; background: var(--kit-lattice), rgba(10, 3, 34, 0.6); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.45); text-align: center; }
-.fg-count .ico { width: 34px; height: 34px; }
-.fg-count b { font-family: var(--display); font-weight: 400; font-size: 18px; line-height: 1.1; color: var(--kit-gold-lite); }
-.fg-count small { font-size: 11px; line-height: 1.15; color: var(--kit-dim); }
 
 /* ====================================================================== evolution and note */
 .fg-evo p { font-size: 12px; line-height: 1.3; text-align: center; }
@@ -132,9 +142,9 @@
 
 /* ====================================================================== small screens */
 @container shell (max-width: 344px) {
-  .fg-rack { gap: 12px 8px; padding: 0 2px 4px; }
-  .fg-scroll { padding-left: 10px; padding-right: 10px; }
-  .fg-btn { min-width: 100px; }
+  .fg-rack { gap: 11px 8px; padding-left: 3px; padding-right: 3px; }
+  .fg-scroll { padding-left: 9px; padding-right: 9px; }
+  .fg-btn { min-width: 96px; }
   #hud .fg-btn { padding-left: 7px; padding-right: 7px; }
   .fg-perk { font-size: 12px; }
   .fg-stars i { width: 34px; height: 34px; }
@@ -143,47 +153,34 @@
   .fg-stars::before, .fg-stars::after { top: 13px; }
   .fg-specs { gap: 6px; }
   .fg-spec { padding-left: 3px; padding-right: 3px; }
-}
-/* short screens: the armoury comes straight after the stage */
-@container shell (max-height: 700px) {
-  .fg-art { height: 132px; }
   .fg-banner small { display: none; }
+}
+@container shell (max-height: 700px) {
+  .fg-art { height: 162px; }
   .fg-foot { padding-top: 6px; padding-bottom: 7px; }
   .fg-perk { font-size: 11.5px; }
   .fg-btn { min-height: 46px; }
-  .fg-armoury { order: -1; }
   .fg-armoury > .kit-divider { display: none; }
-  .fg-card-art { height: 50px; }
+  .fg-card-art { height: 44px; }
 }
 @container shell (max-height: 600px) and (max-width: 499px) {
-  .fg-art { height: 104px; }
-  .fg-banner { top: 8px; }
+  .fg-art { height: 142px; }
+  .fg-banner { top: 5px; }
   .fg-banner h3 { font-size: 16px; line-height: 1.1; }
-  .fg-rank, .fg-shut { display: none; }
-  #hud .fg-arrow { top: 58%; width: 44px; height: 44px; margin-top: -22px; padding: 13px; }
+  .fg-banner p { margin-top: 1px; }
+  .fg-state { line-height: 14px; }
+  .fg-rank { display: none; }
+  #hud .fg-arrow { top: 62%; width: 40px; height: 40px; margin-top: -20px; padding: 11px; }
   .fg-foot { gap: 7px; padding: 4px 10px 6px; }
   .fg-perk { font-size: 11px; line-height: 1.2; }
   .fg-save { gap: 2px; }
-  .fg-btn { min-height: 44px; min-width: 96px; }
+  .fg-btn { min-height: 44px; min-width: 88px; }
   .fg-cost { font-size: 16px; }
-  .fg-scroll { gap: 11px; padding-top: 11px; }
-  .fg-rack { row-gap: 10px; }
-  #hud .fg-card { padding-top: 2px; padding-bottom: 3px; }
-  .fg-card-art { height: 38px; }
-  .fg-card b { font-size: 12px; }
-  .fg-pips { min-height: 14px; }
-  .fg-count { gap: 0; padding: 2px; }
-  .fg-count .ico { width: 24px; height: 24px; }
-  .fg-count b { font-size: 15px; }
-  .fg-mastery { order: -1; padding-top: 5px; padding-bottom: 6px; }
-  .fg-armoury { order: -2; }
-  .fg-mastery-head h4 { font-size: 13px; }
-  #hud .fg-stars { margin: 4px 0 1px; }
-  .fg-stars i { width: 28px; height: 28px; }
-  .fg-stars .ico { width: 21px; height: 21px; }
-  .fg-stars li.is-won .ico { width: 25px; height: 25px; }
-  .fg-stars::before, .fg-stars::after { top: 10px; height: 8px; }
-  .fg-stars span { margin-top: 1px; }
+  .fg-scroll { gap: 11px; padding-top: 10px; }
+  .fg-rack { row-gap: 9px; }
+  #hud .fg-card { padding-top: 1px; padding-bottom: 2px; }
+  .fg-card-art { height: 34px; }
+  .fg-pips, .fg-tag { min-height: 13px; }
 }
 @container shell (max-height: 540px) and (min-width: 500px) {
   .sheet-body.fg-body { flex-direction: row; }
@@ -191,6 +188,8 @@
   .fg-stage { flex: 1; min-height: 0; }
   .fg-art { position: absolute; inset: 0; height: 100%; }
   .fg-banner h3 { font-size: 19px; }
+  .fg-banner small { display: none; }
+  .fg-rank { display: none; }
   .fg-foot { flex-wrap: wrap; justify-content: center; text-align: center; gap: 4px; padding: 5px 9px 7px; }
   .fg-text { flex-basis: 100%; gap: 3px; }
   .fg-btn { min-height: 44px; }

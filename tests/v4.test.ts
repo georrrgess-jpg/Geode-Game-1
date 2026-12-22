@@ -525,7 +525,7 @@ describe('sanitising the v4 fields', () => {
   });
 
   it('keeps only real hammers and whole, positive counts', () => {
-    expect(sanitizeSave({ hammerCracks: { standard: 12.7, cosmic: -3, fever: 'no', drill: 9, prism: 4 } }, T0).hammerCracks)
+    expect(sanitizeSave({ hammerCracks: { standard: 12.7, cosmic: -3, fever: 'no', anvil: 9, prism: 4 } }, T0).hammerCracks)
       .toEqual({ standard: 12, prism: 4 });
     expect(sanitizeSave({ masteryStars: -2, powerCredit: 99, hammerLevel: 5, skills: {} }, T0))
       .toMatchObject({ masteryStars: 0, powerCredit: 4 });

@@ -141,9 +141,11 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
       });
   } else sound.setScene('game');
 
-  // Find and prize screens are solid and fill the shell: nothing drawn behind them is seen.
+  // Find and prize screens and the Deep Dig are solid and fill the shell: nothing drawn behind them is seen.
   const covers = shell.getElementsByClassName('reveal');
-  const hidden = (): boolean => covers.length > 0 && !covers[0]!.classList.contains('leaving');
+  const digs = shell.getElementsByClassName('dg-screen');
+  const solid = (found: HTMLCollectionOf<Element>): boolean => found.length > 0 && !found[0]!.classList.contains('leaving');
+  const hidden = (): boolean => solid(covers) || solid(digs);
 
   let last = performance.now();
   const frame = (now: number): void => {

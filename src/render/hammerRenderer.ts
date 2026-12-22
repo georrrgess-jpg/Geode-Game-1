@@ -341,6 +341,7 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
     ctx.translate(0, headY);
   }
   if (!pose.ghost) d.live?.(ctx, time);
+  if (!pose.ghost && (pose.flash ?? 0) > 0.02) d.strike?.(ctx, Math.min(1, pose.flash!));
   if (charge) {
     // a crackle: the arcs jump to a new shape, and dim between some jumps
     const step = Math.floor(time * 11);
