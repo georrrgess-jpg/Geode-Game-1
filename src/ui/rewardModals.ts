@@ -5,7 +5,7 @@ import { drawSprite } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Reward } from '../shared/types';
 import { clamp01, coin, easeOut, easeOutBack, flash, glow, jewel, paintChest, rays, sparkle, spriteImg } from './art';
-import { lootCard, paintTheatre } from './celebrate';
+import { BACKDROP_DPR, lootCard, paintTheatre } from './celebrate';
 import { animate, burst, button, centreIn, el, flyIcons, reducedMotion, type UiContext } from './dom';
 import { checkIcon, closeIcon, coinIcon, gemIcon, trophyIcon } from './icons';
 import './kit';
@@ -152,7 +152,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       y += (c.y - y) * ease;
       h += (on.offsetHeight - h) * ease;
       paintTheatre(ctx, w, height, { x, y, r: h * size, hue, time, age, burstAt });
-    }));
+    }, BACKDROP_DPR));
     return () => {
       burstAt = now;
     };

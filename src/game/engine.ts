@@ -22,7 +22,7 @@ import { installDebugHook } from './debugHook';
 import { inArc, TAU, type RecutDialState } from './dialState';
 
 /** A tap this long into a split (with nothing on offer) jumps to the next rock. */
-const SKIP_AFTER = 0.45;
+const SKIP_AFTER = 0.34;
 /** The find is shown first: the Sell or Re-cut choice appears, and its clock starts, this long into a split. */
 export const OFFER_REVEAL_SECONDS = 0.9;
 /** Dial taps this soon after the dial opens are treated as the tail of a double tap. */

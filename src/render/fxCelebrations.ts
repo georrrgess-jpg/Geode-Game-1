@@ -25,6 +25,7 @@ export interface Scene {
   stage: Stage;
   layout: Layout;
   reduced: boolean;
+  readonly lean: boolean;
   tier: number;
   /** The rock on the bench: its rarity colours the blows, its trait changes them. */
   rarity: Rarity;
@@ -79,7 +80,7 @@ export function headlineSpot(stage: Stage, width: number): { x: number; y: numbe
   return { x: width / 2, y: stage.y + clear, maxWidth: width - 28 };
 }
 
-const count = (s: Scene, n: number): number => Math.max(1, Math.round(s.reduced ? n * 0.4 : n));
+const count = (s: Scene, n: number): number => Math.max(1, Math.round(s.reduced ? n * 0.4 : s.lean ? n * 0.6 : n));
 const textSize = (s: Scene, size: number): number => Math.round(size * clamp(s.stage.geode.r / 96, 0.76, 1.15));
 
 function confetti(

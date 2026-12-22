@@ -2014,3 +2014,10 @@ div.up-buy {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- while a rock is breaking, looping decoration holds still so the frames go to the break ---------- */
+#hud.is-striking :is(.btn.can-buy, .dot, .artisan-ring, .banner.can-unlock, .chest-ring, .chest-ico, .streak-flame, .goal-face, .up-crest, .up-prize, .up-chip, .upcard.can-buy, .nav-ico, .claim-bar),
+#hud.is-striking :is(.btn.can-buy, .up-crest)::before,
+#hud.is-striking :is(.btn.can-buy, .crack-face)::after,
+#hud.is-striking .up-shine { animation-play-state: paused; }
+#hud.is-striking .upcard.bought, #hud.is-striking .upcard.bought .up-shine { animation-play-state: running; }

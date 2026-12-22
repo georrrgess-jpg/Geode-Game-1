@@ -679,13 +679,15 @@ const glowRoom = (hex: string): number => {
 /** Paint the split art one piece per frame while the geode waits, so the break never hitches. */
 function prewarm(ctx: Ctx, o: GeodeDrawOptions): void {
   warmTrait(o);
-  if (o.seed === previewSeed(o.tier) || o.spawnAge < SPAWN_TIME + 0.2 || (o.hitAge !== null && o.hitAge < 0.4)) return;
+  // start as soon as the rock has landed: a quick player breaks it well under a second later
+  if (o.seed === previewSeed(o.tier) || o.spawnAge < SPAWN_TIME * 0.5 || (o.hitAge !== null && o.hitAge < 0.4)) return;
   const px = bucket(o.r * dprOf(ctx));
   const look = halfLook(o, false);
   if (!hasHalf(look, px)) halfSprite(look, px);
   else if (o.trait === 'twin' && !hasHalf(halfLook(o, false, 1), px)) halfSprite(halfLook(o, false, 1), px);
   else if (!hasBurst(o.crystal, burstPx(ctx, o))) burstSprite(o.crystal, burstPx(ctx, o));
-  else warmSpecimen(ctx, o.crystal, o.r * HERO);
+  // a missed swing shows a duller half, which would otherwise be painted as the rock breaks
+  else if (!warmSpecimen(ctx, o.crystal, o.r * HERO) && !hasHalf(halfLook(o, true), px)) halfSprite(halfLook(o, true), px);
 }
 
 function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1, geo: Geometry): void {

@@ -44,6 +44,8 @@ const DEFER_MAX = 12;
 const AWAY_AFTER = 6;
 /** Extra room the resting hammer head leaves under the lamp, so the bulb stays in view. */
 const LAMP_CLEARANCE = 30;
+/** How far painting reaches under the header and dock, past their trim and rounded corners. */
+const HIDDEN_BLEED = 24;
 
 /** Events usually raised from a sheet or modal; they play once it closes. */
 const DEFERRABLE: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
@@ -79,6 +81,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let lastActive = 0;
   let lastPlayed = 0;
   let freeze = 0;
+  /** The next frame covers the whole canvas; the rest only the part the HUD leaves in view. */
+  let repaintAll = true;
+  canvas.addEventListener?.('contextrestored', () => {
+    repaintAll = true;
+  });
   let shakeAmp = 0;
   let shakeAge = SHAKE_TIME;
   let spinAge = 0;
@@ -193,6 +200,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     get stage() { return stage; },
     get layout() { return layout; },
     get reduced() { return reduced; },
+    get lean() { return !!layout.lean; },
     get inFever() { return current?.feverActive ?? false; },
     get tier() { return current?.geode.tier ?? 1; },
     get rarity() { return current?.geode.rarity ?? 'COMMON'; },
@@ -456,6 +464,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       setStage(l);
       canvas.width = Math.round(l.width * l.dpr);
       canvas.height = Math.round(l.height * l.dpr);
+      repaintAll = true;
     },
 
     update(dt, view) {
@@ -533,6 +542,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
+      // the header and dock are solid, so nothing painted behind them is ever seen
+      ctx.save();
+      if (!repaintAll) {
+        const top = layout.safeTop - HIDDEN_BLEED;
+        ctx.setTransform(d, 0, 0, d, 0, 0);
+        ctx.beginPath();
+        ctx.rect(0, top, layout.width, layout.height - layout.safeBottom + HIDDEN_BLEED - top);
+        ctx.clip();
+      }
+      repaintAll = false;
       worldTransform(ox, oy, mag);
       bgView.era = view.era;
       bgView.time = view.time;
@@ -652,6 +671,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         vfx.banner.draw(ctx, spot.x, spot.y + 8, spot.maxWidth, d, reduced);
       }
       vfx.drawText(ctx, spot.x, spot.y, spot.maxWidth, layout.width, d);
+      ctx.restore();
     },
 
     handle(e, view) {

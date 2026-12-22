@@ -5,6 +5,7 @@ import './styles.css';
 import { createSound } from './audio/sound';
 import { createEngine } from './game/engine';
 import { createRenderer } from './render/renderer';
+import { createQuality } from './render/quality';
 import { createStorage } from './save/storage';
 import { openCloudBackend, type ClaudeHost } from './save/cloud';
 import { MAX_DT } from './game/balance';
@@ -63,16 +64,28 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   });
 
   let layoutKey = '';
+  const quality = createQuality();
+  // The shell's size is read when it changes, not every frame: reading it can force a relayout.
+  let width = 0;
+  let height = 0;
+  const measureShell = (): void => {
+    width = shell.clientWidth;
+    height = shell.clientHeight;
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(measureShell).observe(shell);
+  window.addEventListener('resize', measureShell);
+  measureShell();
   const syncLayout = (): void => {
-    const width = shell.clientWidth;
-    const height = shell.clientHeight;
-    if (width === 0 || height === 0) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (width === 0 || height === 0) {
+      measureShell();
+      if (width === 0 || height === 0) return;
+    }
+    const dpr = Math.min(quality.maxDpr, window.devicePixelRatio || 1);
     const insets = hud.insets();
     const key = [width, height, dpr, insets.safeTop, insets.safeBottom, insets.coinTarget.x, insets.coinTarget.y, insets.gemTarget.x].join();
     if (key === layoutKey) return;
     layoutKey = key;
-    renderer.setLayout({ width, height, dpr, ...insets });
+    renderer.setLayout({ width, height, dpr, lean: quality.lean, ...insets });
   };
 
   // Tapping the workbench strikes, unless it lands on a hidden spot.
@@ -128,18 +141,25 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
       });
   } else sound.setScene('game');
 
+  // Find and prize screens are solid and fill the shell: nothing drawn behind them is seen.
+  const covers = shell.getElementsByClassName('reveal');
+  const hidden = (): boolean => covers.length > 0 && !covers[0]!.classList.contains('leaving');
+
   let last = performance.now();
   const frame = (now: number): void => {
     const dt = Math.min(MAX_DT, Math.max(0, (now - last) / 1000));
+    if (!titleUp && document.visibilityState !== 'hidden') quality.sample(now - last);
     last = now;
     syncLayout();
     const simDt = renderer.update(dt, engine.view());
     if (simDt > 0) engine.update(simDt);
     const view = engine.view();
+    // Resolution only changes between rocks, where the repaint it costs goes unnoticed.
+    if (view.phase === 'IDLE') quality.settle();
     hud.update(dt, view);
     if (!titleUp) {
       tutorial.update(dt, view);
-      renderer.render(view);
+      if (!hidden()) renderer.render(view);
     }
     requestAnimationFrame(frame);
   };

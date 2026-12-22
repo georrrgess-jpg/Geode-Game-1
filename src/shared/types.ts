@@ -492,6 +492,8 @@ export interface Layout {
   safeBottom: number; // height covered by the bottom dock
   coinTarget: Point; // centre of the coin pill icon
   gemTarget: Point; // centre of the gem pill icon
+  /** Set on a device that is struggling: fewer particles. */
+  lean?: boolean;
 }
 
 export interface Renderer {

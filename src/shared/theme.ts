@@ -31,11 +31,14 @@ export const displayFont = (px: number): string => `400 ${Math.round(px)}px ${FO
 export const bodyFont = (px: number, weight: 700 | 800 | 900 = 800): string =>
   `${weight} ${Math.round(px)}px ${FONT_BODY}`;
 
+/** Built once: the HUD formats numbers every frame. */
+const GROUPED = new Intl.NumberFormat('en-US');
+
 /** 1234 -> "1,234", 25000 -> "25.0K", 3.2e6 -> "3.20M". Never longer than 6-7 characters. */
 export function formatNum(n: number): string {
   if (!Number.isFinite(n)) return '0';
   const v = Math.floor(Math.max(0, n));
-  if (v < 10_000) return v.toLocaleString('en-US');
+  if (v < 10_000) return GROUPED.format(v);
   const units = ['K', 'M', 'B', 'T', 'Qa', 'Qi'];
   let x = v;
   let i = -1;

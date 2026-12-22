@@ -158,6 +158,49 @@ export interface Scene {
   prism?: boolean;
 }
 
+const WHEEL_RADIUS = 384;
+/** The theatre behind a find is all soft light, so it is painted smaller and scaled up. */
+export const BACKDROP_DPR = 1.25;
+const wheels = new Map<string, HTMLCanvasElement>();
+
+/**
+ * One turn of light shafts, painted once and then only rotated: thirty gradient fills over the
+ * whole screen every frame is more than a phone can keep up with.
+ */
+function shaftWheel(which: 'near' | 'far', hue: string, prism: boolean, hollow: number): HTMLCanvasElement {
+  const inner = Math.round(Math.min(0.6, Math.max(0.02, hollow)) * 20) / 20;
+  const key = which === 'near' ? `near|${inner}` : `far|${hue}|${prism}|${inner}`;
+  const hit = wheels.get(key);
+  if (hit) return hit;
+  if (wheels.size >= 6) wheels.clear();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = WHEEL_RADIUS * 2;
+  wheels.set(key, canvas);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.globalCompositeOperation = 'lighter';
+  const R = WHEEL_RADIUS;
+  const [n, alpha, width, color]: [number, number, number, (i: number) => string] =
+    which === 'near' ? [9, 0.14, 0.05, () => '#fff4dc']
+      : prism ? [18, 0.3, 0.1, (i) => PRISM[i % PRISM.length]!]
+        : [13, 0.24, 0.115, () => hue];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + Math.sin(i * 7.3) * 0.12;
+    const half = width * (0.45 + 0.55 * Math.abs(Math.sin(i * 3.7)));
+    const long = R * (0.55 + 0.45 * Math.abs(Math.cos(i * 2.9)));
+    const g = ctx.createRadialGradient(R, R, R * inner, R, R, Math.max(R * inner + 1, long));
+    g.addColorStop(0, tint(color(i), '#ffffff', 0.25, alpha));
+    g.addColorStop(1, tint(color(i), '#ffffff', 0, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(R, R);
+    ctx.arc(R, R, long, a - half, a + half);
+    ctx.closePath();
+    ctx.fill();
+  }
+  return canvas;
+}
+
 /** Night sky, slow shafts of light, a gilded dais under the art, rings and drifting motes. */
 export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number, s: Scene): void {
   const calm = reducedMotion();
@@ -177,25 +220,17 @@ export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number
   // shafts of light, uneven on purpose, turning slowly both ways
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const shafts = (n: number, spin: number, alpha: number, width: number, color: (i: number) => string): void => {
-    for (let i = 0; i < n; i++) {
-      const a = spin + (i / n) * Math.PI * 2 + Math.sin(i * 7.3) * 0.12;
-      const half = width * (0.45 + 0.55 * Math.abs(Math.sin(i * 3.7)));
-      const long = reach * (0.55 + 0.45 * Math.abs(Math.cos(i * 2.9))) * k;
-      const g = ctx.createRadialGradient(s.x, s.y, s.r * 0.35, s.x, s.y, Math.max(s.r * 0.36, long));
-      g.addColorStop(0, tint(color(i), '#ffffff', 0.25, alpha));
-      g.addColorStop(1, tint(color(i), '#ffffff', 0, 0));
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(s.x, s.y);
-      ctx.arc(s.x, s.y, Math.max(1, long), a - half, a + half);
-      ctx.closePath();
-      ctx.fill();
-    }
+  const wheel = (which: 'near' | 'far', spin: number): void => {
+    const size = reach * k;
+    if (size < 1) return;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(spin);
+    ctx.drawImage(shaftWheel(which, s.hue, !!s.prism, (s.r * 0.35) / reach), -size, -size, size * 2, size * 2);
+    ctx.restore();
   };
-  if (s.prism) shafts(18, t * 0.09, 0.3, 0.1, (i) => PRISM[i % PRISM.length]!);
-  else shafts(13, t * 0.09, 0.24, 0.115, () => s.hue);
-  shafts(9, -t * 0.14 + 0.4, 0.14, 0.05, () => '#fff4dc');
+  wheel('far', t * 0.09);
+  wheel('near', -t * 0.14 + 0.4);
 
   // a spotlight from the flies
   const beam = ctx.createLinearGradient(0, 0, 0, floor);
@@ -1081,7 +1116,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       paintTheatre(ctx, w, h, {
         x: c.x, y: c.y, r: c.r, hue: spec.color, time, age, burstAt: spec.burstAt, prism: spec.rarity === 'mythic',
       });
-    }));
+    }, BACKDROP_DPR));
 
     stops.push(ui.art.add(art, spec.art));
 

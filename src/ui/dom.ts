@@ -324,11 +324,12 @@ interface ArtItem {
   paint: Painter;
   born: number;
   visible: boolean;
+  maxDpr: number;
 }
 
 export interface ArtLoop {
-  /** Register an animated canvas. Returns a disposer. */
-  add(canvas: HTMLCanvasElement, paint: Painter): () => void;
+  /** Register an animated canvas. Soft pictures pass a lower `maxDpr`. Returns a disposer. */
+  add(canvas: HTMLCanvasElement, paint: Painter, maxDpr?: number): () => void;
   tick(dt: number): void;
 }
 
@@ -352,7 +353,7 @@ export function createArtLoop(): ArtLoop {
     const w = c.clientWidth;
     const h = c.clientHeight;
     if (w < 2 || h < 2) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(it.maxDpr, window.devicePixelRatio || 1);
     const bw = Math.round(w * dpr);
     const bh = Math.round(h * dpr);
     if (c.width !== bw || c.height !== bh) {
@@ -374,8 +375,8 @@ export function createArtLoop(): ArtLoop {
   };
 
   return {
-    add(canvas, paint) {
-      const it: ArtItem = { canvas, paint, born: time, visible: true };
+    add(canvas, paint, maxDpr = 2) {
+      const it: ArtItem = { canvas, paint, born: time, visible: true, maxDpr };
       items.add(it);
       byCanvas.set(canvas, it);
       io?.observe(canvas);
