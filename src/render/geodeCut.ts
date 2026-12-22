@@ -1,10 +1,11 @@
-/** The cut face of an opened half: rind, pale rim, agate bands and a crystal-lined cavity. */
-import type { CrystalDef } from '../shared/types';
+/** The cut face of an opened half: rind, layered agate and a glowing crystal cavern. Plus the burst cluster. */
+import type { CrystalDef, Rarity } from '../shared/types';
 import { INK } from '../shared/theme';
 import {
-  TAU, type Ctx, type Pt, css, fillPoly, glint, glow, mix, mixRgb, rgb, rng, strokeLine, tracePoly, traceSmooth,
+  TAU, type Ctx, type Pt, alpha, css, fillPoly, glint, glow, mix, mixRgb, rgb, rng, strokeLine, tracePoly, traceSmooth,
 } from './geodeUtil';
-import { type Geometry, MATERIALS, miniPoint } from './geodeShell';
+import { type Geometry, type Material, shard } from './geodeShell';
+import { PRISM, TONES } from './geodeRarity';
 
 /** Where the cavity sits inside the cross-section, as a fraction of the outline. */
 export const CAVITY = 0.57;
@@ -43,9 +44,8 @@ function resample(pts: Pt[], n: number): Pt[] {
  */
 export function paintCutFace(
   ctx: Ctx, geo: Geometry, crystal: CrystalDef, stars: number, seed: number,
-  sx: number, sy: number, lw: number, side: -1 | 1, miss: boolean,
+  sx: number, sy: number, lw: number, side: -1 | 1, miss: boolean, mat: Material, rarity: Rarity,
 ): void {
-  const mat = MATERIALS[geo.kind];
   const r = rng(seed ^ 0xa9a7e);
   const m = side === -1 ? 1 : -1;
   const map = ([x, y]: Pt): Pt => [x * m * sx, y * sy];
@@ -92,13 +92,36 @@ export function paintCutFace(
 
   const stone = mix(mat.hi, '#FFF4DC', 0.6);
   fillRing(ring(0.875, 0.012, r() * TAU), stone, INK, lw * 0.5);
-  fillRing(ring(0.825, 0.018, r() * TAU), mix(mat.light, '#F6E3BC', 0.5), 'rgba(110,70,60,0.4)');
-  fillRing(ring(0.785, 0.03, r() * TAU), mix(crystal.color, '#22103C', 0.42));
-  fillRing(ring(0.745, 0.036, r() * TAU), mix(crystal.color2, '#FFFFFF', 0.15), 'rgba(255,255,255,0.7)');
-  fillRing(ring(0.71, 0.038, r() * TAU), crystal.color);
-  fillRing(ring(0.675, 0.042, r() * TAU), mix(crystal.color2, crystal.color, 0.45), 'rgba(40,16,56,0.35)');
-  fillRing(ring(0.645, 0.04, r() * TAU), '#FFF6E4');
-  fillRing(ring(0.615, 0.036, r() * TAU), mix(crystal.color, '#22103C', 0.2), 'rgba(255,255,255,0.45)');
+  // The stone wears its rarity inside too.
+  if (rarity !== 'COMMON') {
+    const t = TONES[rarity];
+    fillRing(ring(0.852, 0.014, r() * TAU), rarity === 'MYTHIC' ? '#FFC52E' : t.body, t.pale, 0.012);
+  }
+  // Agate: many thin, uneven layers, alternating milky, deep and vivid.
+  const c1 = crystal.color;
+  const c2 = crystal.color2;
+  const layers: Array<[number, string, string?]> = [
+    [0.822, mix(mat.light, '#F6E3BC', 0.55), 'rgba(110,70,60,0.45)'],
+    [0.8, mix(c1, '#22103C', 0.5)],
+    [0.778, mix(c2, '#FFFFFF', 0.35), 'rgba(255,255,255,0.8)'],
+    [0.754, mix(c1, c2, 0.3)],
+    [0.738, mix(c1, '#22103C', 0.28)],
+    [0.714, c1, alpha(c2, 0.9)],
+    [0.692, mix(c2, c1, 0.4)],
+    [0.672, '#FFF8EA'],
+    [0.652, mix(c1, '#FFFFFF', 0.18), 'rgba(40,16,56,0.4)'],
+    [0.63, mix(c1, '#22103C', 0.35)],
+    [0.605, mix(c2, '#FFFFFF', 0.45), 'rgba(255,255,255,0.75)'],
+  ];
+  layers.forEach(([k, fill, line], i) => fillRing(ring(k, 0.016 + (i % 3) * 0.012 + i * 0.0016, r() * TAU), fill, line));
+  // Fine growth lines and a few inclusions in the bands.
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    traceSmooth(ctx, ring(0.625 + i * 0.052, 0.03, r() * TAU));
+    ctx.strokeStyle = i % 2 ? 'rgba(255,255,255,0.4)' : 'rgba(34,16,60,0.3)';
+    ctx.lineWidth = 0.007;
+    ctx.stroke();
+  }
 
   // Cavity: dark at the walls, light welling up from inside.
   const hollow = ring(CAVITY, 0.035, 1.7);
@@ -155,16 +178,24 @@ export function paintCutFace(
   const cluster = (at: number, len: number, spread: number): void => {
     const p = wall(at, 0.06);
     const toward = Math.atan2(hy - p[1], -p[0] * 1.6) + Math.PI / 2;
-    for (const [turn, k] of [[-spread, 0.66], [spread, 0.74], [0, 1]] as const) {
-      miniPoint(ctx, p[0], p[1], toward + turn + (r() - 0.5) * 0.2, len * k, len * 0.2 * (0.6 + k * 0.4), crystal.color, lit, lw * 0.45);
+    for (const [turn, k] of [[-spread * 1.7, 0.45], [spread * 1.6, 0.5], [-spread, 0.7], [spread, 0.78], [0, 1]] as const) {
+      shard(ctx, p[0], p[1], toward + turn + (r() - 0.5) * 0.2, len * k * 1.12, len * 0.19 * (0.55 + k * 0.45), crystal.color, lit, lw * 0.4);
     }
   };
   // Index 22 of 44 is the floor of the cavity.
-  cluster(22, 0.23, 0.62);
-  cluster(side === -1 ? 30 : 14, 0.17, 0.55);
-  if (stars >= 2) {
-    cluster(side === -1 ? 11 : 33, 0.15, 0.55);
-    cluster(side === -1 ? 39 : 5, 0.12, 0.5);
+  cluster(22, 0.26, 0.55);
+  cluster(side === -1 ? 30 : 14, 0.2, 0.5);
+  cluster(side === -1 ? 11 : 33, 0.17, 0.5);
+  if (stars >= 2 || rarity !== 'COMMON') cluster(side === -1 ? 39 : 5, 0.15, 0.5);
+  if (rarity === 'EPIC' || rarity === 'MYTHIC') {
+    cluster(side === -1 ? 25 : 19, 0.2, 0.5);
+    cluster(side === -1 ? 3 : 41, 0.14, 0.5);
+  }
+  if (rarity === 'MYTHIC') {
+    for (let i = 0; i < 6; i++) {
+      const p = wall((i * 7 + 3) % 44, 0.1);
+      glow(ctx, p[0], p[1], 0.14, rgb(PRISM[i % 5]![0]), 0.75);
+    }
   }
   glow(ctx, 0, 0.02 * sy, sx * 0.34, rgb(crystal.color2), 0.34, sx * 0.5);
   for (let i = 0; i < (stars >= 2 ? 9 : 5); i++) {
@@ -182,7 +213,7 @@ export function paintCutFace(
       ctx.stroke();
     }
   }
-  if (stars >= 4) {
+  if (stars >= 4 || rarity === 'MYTHIC') {
     ctx.beginPath();
     traceSmooth(ctx, ring(0.875, 0.012, 0.4));
     ctx.strokeStyle = '#FFC52E';
@@ -218,4 +249,26 @@ export function paintCutFace(
   ctx.strokeStyle = INK;
   ctx.lineWidth = lw * 1.1;
   ctx.stroke();
+}
+
+/**
+ * The dense cluster that erupts out of the break, painted into unit space around (0,0) with its
+ * root at the bottom. Rarer geodes throw up a taller, wider fan.
+ */
+export function paintBurst(ctx: Ctx, crystal: CrystalDef, rarity: Rarity, lw: number): void {
+  const rank = rarity === 'COMMON' ? 0 : rarity === 'RARE' ? 1 : rarity === 'EPIC' ? 2 : 3;
+  const count = [7, 9, 12, 15][rank]!;
+  const reach = [0.86, 1.0, 1.14, 1.24][rank]!;
+  const r = rng(crystal.tier * 131 + crystal.slot * 17 + 5);
+  const lit = css(mixRgb(rgb(crystal.color2), [255, 255, 255], 0.35));
+  const order = Array.from({ length: count }, (_, i) => i)
+    .sort((a, b) => Math.abs(b - (count - 1) / 2) - Math.abs(a - (count - 1) / 2));
+  glow(ctx, 0, 0.1, reach, rgb(crystal.color2), 0.6);
+  for (const i of order) {
+    const t = i / (count - 1) - 0.5;
+    const angle = t * (1.8 + rank * 0.26) + (r() - 0.5) * 0.16;
+    const len = reach * (1 - Math.abs(t) * 0.5) * (i % 2 ? 0.72 : 0.96) * (0.88 + r() * 0.22);
+    const colour = rarity === 'MYTHIC' && i % 2 ? PRISM[(i >> 1) % 5]! : [crystal.color, lit] as const;
+    shard(ctx, t * 0.34, 0.34, angle, len, 0.055 + len * 0.1, colour[0], colour[1], lw);
+  }
 }

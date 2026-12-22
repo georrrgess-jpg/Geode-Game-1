@@ -3,14 +3,20 @@
  * `window.localStorage` can throw, and then the save lives in memory for the rest of the session.
  */
 import { CRYSTALS, HAMMERS, MAX_TIER } from '../data/catalog';
-import { FEVER_EVERY, xpForLevel } from '../game/balance';
-import type { EquippedHammer, HammerId, SaveState, SaveStorage } from '../shared/types';
+import { goalFor } from '../data/rewards';
+import { CHEST_EVERY, FEVER_EVERY, GOAL_SLOTS, TUTORIAL_DONE, xpForLevel } from '../game/balance';
+import type { EquippedHammer, GoalState, HammerId, SaveState, SaveStorage } from '../shared/types';
 
 export const SAVE_KEY = 'geode_crack_v2';
 
 /** Ceilings that only a corrupted or hand-edited save can reach. */
-const MAX_AMOUNT = 1e18;
-const MAX_LEVEL = 999;
+export const MAX_AMOUNT = 1e18;
+export const MAX_LEVEL = 999;
+export const MAX_CHESTS = 999;
+export const MAX_BOOST = 100_000;
+const MAX_GOAL_INDEX = 1_000_000;
+const MAX_TIPS = 64;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const CRYSTAL_IDS = new Set(CRYSTALS.map((c) => c.id));
 const HAMMER_IDS = new Set<string>(HAMMERS.map((h) => h.id));
@@ -21,6 +27,8 @@ export function defaultSave(now: number = Date.now()): SaveState {
     unlockedTier: 1, selectedTier: 1, artisanLevel: 1, artisanXp: 0, tierCracks: [0, 0, 0, 0, 0, 0, 0, 0],
     discovered: {}, shelfClaimed: [], ownedHammers: [], equippedHammer: 'standard', totalShards: 0,
     totalCracks: 0, rockCount: 0, feverCharge: 0, muted: false, music: true, lastSeen: now,
+    claimedLevels: [], goals: [], nextGoalIndex: 0, chestCharge: 0, chestsReady: 0, boostCracks: 0,
+    dailyLast: '', dailyCount: 0, tutorial: 0, tips: [], musicVol: 0.8, sfxVol: 1, haptics: true,
   };
 }
 
@@ -36,6 +44,28 @@ function int(v: unknown, min: number, max: number, fallback: number = min): numb
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+const unit = (v: unknown, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
+
+/** The goals that are still usable, at most one per slot and never the same goal twice. */
+function goalList(v: unknown): GoalState[] {
+  const goals: GoalState[] = [];
+  for (const g of list(v)) {
+    if (goals.length >= GOAL_SLOTS) break;
+    if (!isRecord(g) || typeof g.index !== 'number' || !Number.isFinite(g.index)) continue;
+    const index = int(g.index, 0, MAX_GOAL_INDEX);
+    if (goals.some((other) => other.index === index)) continue;
+    const tier = int(g.tier, 1, MAX_TIER);
+    goals.push({ index, tier, progress: int(g.progress, 0, goalFor(index, tier).target) });
+  }
+  return goals;
+}
+
+/** A save with anything achieved in it, which must never be sent back to the tutorial. */
+const hasProgress = (s: SaveState): boolean =>
+  s.totalCracks > 0 || s.lifetimeCoins > 0 || s.coins > 0 || s.gems > 0 || s.hammerLevel > 1 ||
+  s.luckLevel > 1 || s.chiselLevel > 0 || s.unlockedTier > 1 || s.artisanLevel > 1 || s.totalShards > 0;
 
 /** Turns anything at all into a valid SaveState, keeping every field that is still usable. */
 export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState {
@@ -66,7 +96,15 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
   const seen = raw.lastSeen;
   const lastSeen = typeof seen === 'number' && Number.isFinite(seen) && seen > 0 ? Math.min(seen, now) : now;
 
-  return {
+  const claimedLevels = [...new Set(list(raw.claimedLevels))]
+    .filter((l): l is number => typeof l === 'number' && Number.isInteger(l) && l >= 2 && l <= MAX_LEVEL)
+    .sort((a, b) => a - b);
+  const goals = goalList(raw.goals);
+  const tips = [...new Set(list(raw.tips))]
+    .filter((t): t is string => typeof t === 'string' && t.length > 0 && t.length <= 40)
+    .slice(0, MAX_TIPS);
+
+  const save: SaveState = {
     version: 2,
     coins: int(raw.coins, 0, MAX_AMOUNT),
     gems: int(raw.gems, 0, MAX_AMOUNT),
@@ -90,7 +128,23 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     muted: bool(raw.muted, base.muted),
     music: bool(raw.music, base.music),
     lastSeen,
+    claimedLevels,
+    goals,
+    nextGoalIndex: Math.max(int(raw.nextGoalIndex, 0, MAX_GOAL_INDEX), ...goals.map((g) => g.index + 1)),
+    chestCharge: int(raw.chestCharge, 0, CHEST_EVERY - 1),
+    chestsReady: int(raw.chestsReady, 0, MAX_CHESTS),
+    boostCracks: int(raw.boostCracks, 0, MAX_BOOST),
+    dailyLast: typeof raw.dailyLast === 'string' && DATE.test(raw.dailyLast) ? raw.dailyLast : '',
+    dailyCount: int(raw.dailyCount, 0, MAX_AMOUNT),
+    tutorial: int(raw.tutorial, 0, TUTORIAL_DONE),
+    tips,
+    musicVol: unit(raw.musicVol, base.musicVol),
+    sfxVol: unit(raw.sfxVol, base.sfxVol),
+    haptics: bool(raw.haptics, base.haptics),
   };
+  // A save from before the tutorial existed: only a player with nothing yet needs it.
+  if (typeof raw.tutorial !== 'number' && hasProgress(save)) save.tutorial = TUTORIAL_DONE;
+  return save;
 }
 
 type Backend = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;

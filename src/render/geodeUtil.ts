@@ -111,7 +111,7 @@ export function glow(ctx: Ctx, x: number, y: number, radius: number, color: RGB,
 
 /** Four-point twinkle. */
 export function glint(ctx: Ctx, x: number, y: number, size: number, color: string, a = 1): void {
-  if (a <= 0.02 || size <= 0.2) return;
+  if (a <= 0.02 || size <= 0.001) return;
   const prev = ctx.globalAlpha;
   ctx.globalAlpha = prev * clamp(a);
   const w = size * 0.16;
@@ -152,6 +152,31 @@ export function rays(
       ctx.fill();
     }
   }
+  ctx.globalAlpha = prev;
+}
+
+// ---------- Pre-rendered glow ----------
+const orbs = new Map<string, HTMLCanvasElement>();
+
+/**
+ * The same soft light as `glow`, blitted from a small cached sprite: far cheaper per frame
+ * than building a radial gradient.
+ */
+export function orb(ctx: Ctx, x: number, y: number, rx: number, color: RGB, a: number, ry = rx): void {
+  if (a <= 0.008 || rx <= 0) return;
+  const key = `${color[0] >> 3},${color[1] >> 3},${color[2] >> 3}`;
+  let img = orbs.get(key);
+  if (!img) {
+    img = document.createElement('canvas');
+    img.width = img.height = 96;
+    const c = img.getContext('2d');
+    if (c) glow(c, 48, 48, 48, color, 1);
+    orbs.set(key, img);
+    if (orbs.size > 96) orbs.delete(orbs.keys().next().value as string);
+  }
+  const prev = ctx.globalAlpha;
+  ctx.globalAlpha = prev * clamp(a);
+  ctx.drawImage(img, x - rx, y - ry, rx * 2, ry * 2);
   ctx.globalAlpha = prev;
 }
 

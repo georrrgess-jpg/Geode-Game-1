@@ -82,6 +82,35 @@ export function gemSprite(): HTMLCanvasElement {
   return gem;
 }
 
+const PRISM = ['#FF5D73', '#FFB020', '#FFE45C', '#4BE38A', '#4FB6FF', '#B36BFF'];
+const rayFills = new Map<string, CanvasGradient>();
+
+function rayFill(ctx: Ctx, color: string): CanvasGradient {
+  let g = rayFills.get(color);
+  if (!g) {
+    g = ctx.createRadialGradient(0, 0, 0.15, 0, 0, 1);
+    g.addColorStop(0, withAlpha(color, 1));
+    g.addColorStop(1, withAlpha(color, 0));
+    if (rayFills.size >= 24) rayFills.clear();
+    rayFills.set(color, g);
+  }
+  return g;
+}
+
+/** A sunburst of light wedges of radius 1 at the origin (null = prismatic). Scale to size. */
+export function drawBurstRays(ctx: Ctx, color: string | null): void {
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    const half = i % 2 === 0 ? 0.12 : 0.075;
+    ctx.fillStyle = rayFill(ctx, color ?? PRISM[i % PRISM.length]!);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 1, a - half, a + half);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 /** Soft radial glow of a colour; draw it scaled with drawImage. */
 export function glowSprite(color: string): HTMLCanvasElement {
   let g = glows.get(color);

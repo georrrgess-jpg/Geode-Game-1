@@ -1,0 +1,200 @@
+/* Onboarding: dimmed stage, lit controls, a tapping hand and Pip's speech card. */
+.tut {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  overflow: clip;
+  pointer-events: none;
+  font-family: 'Nunito', 'Trebuchet MS', sans-serif;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #1e1b2e;
+}
+.tut-dim { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tut-dim .shade { fill: #10081e; opacity: 0; transition: opacity 0.28s ease; }
+.tut.is-dim .shade { opacity: 0.66; animation: tut-fade 0.3s ease-out; }
+.tut-dim .ring {
+  fill: none;
+  stroke: #ffd23f;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 7px rgba(255, 196, 60, 0.95));
+}
+
+/* ---------- speech card ---------- */
+.tut-card {
+  position: absolute;
+  width: min(312px, calc(100% - 16px));
+  padding: 9px 10px 7px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffaec, #f6e3bc);
+  box-shadow:
+    inset 0 -3px 0 #e4c794,
+    0 0 0 3px #1e1b2e,
+    0 6px 0 3px #1e1b2e,
+    0 16px 30px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  transition: top 0.3s cubic-bezier(0.3, 1.3, 0.5, 1), left 0.3s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.tut-card.pop { animation: tut-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.tut-say { display: flex; align-items: center; gap: 9px; }
+.tut-say canvas {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #8b62c9, #3a2460);
+  box-shadow: 0 0 0 2.5px #1e1b2e;
+}
+.tut-say p { flex: 1; min-width: 0; margin: 0; font-size: 14.5px; text-wrap: balance; }
+.tut-card.is-praise {
+  background: linear-gradient(180deg, #e2ffec, #a9efc4);
+  box-shadow: inset 0 -3px 0 #6fd39a, 0 0 0 3px #1e1b2e, 0 6px 0 3px #1e1b2e, 0 0 34px 6px rgba(60, 230, 140, 0.45);
+}
+
+.tut-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; min-height: 44px; }
+.tut-foot[hidden] { display: none; }
+.tut-card button {
+  font: inherit;
+  margin: 0;
+  min-width: 64px;
+  height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.tut-card button[hidden] { display: block; visibility: hidden; }
+.tut-skip {
+  border: 0;
+  padding: 0 4px;
+  background: none;
+  color: #6b5240;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tut-next {
+  padding: 0 16px;
+  border: 2.5px solid #1e1b2e;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #6fe8a0, #17a862);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 4px 0 #1e1b2e;
+  color: #fff4dc;
+  font-family: 'Lilita One', 'Nunito', sans-serif !important;
+  font-size: 16px !important;
+  text-shadow: 0 2px 0 #1e1b2e;
+  white-space: nowrap;
+  translate: 0 -2px;
+}
+.tut-next:active { translate: 0 1px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 1px 0 #1e1b2e; }
+.tut-dots { display: flex; gap: 5px; }
+.tut-dots i { width: 8px; height: 8px; border-radius: 50%; background: #d3b47e; transition: width 0.25s; }
+.tut-dots i.done { background: #17a862; }
+.tut-dots i.on { width: 18px; border-radius: 4px; background: #e8930c; }
+
+/* ---------- pointing hand: the element's position is the fingertip ---------- */
+.tut-hand { position: absolute; width: 0; height: 0; transition: left 0.3s ease, top 0.3s ease; }
+.tut-hand[hidden] { display: none; }
+.tut-hand > div {
+  position: absolute;
+  left: -20px;
+  top: -3px;
+  width: 52px;
+  height: 65px;
+  transform-origin: 20px 3px;
+  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.45));
+  animation: tut-tap 1.05s ease-in-out infinite;
+  --turn: -22deg;
+}
+.tut-hand.from-above > div { --turn: 158deg; }
+.tut-hand.lean-left > div { --turn: 26deg; }
+.tut-hand.from-above.lean-left > div { --turn: 202deg; }
+.tut-hand svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tut-hand > i {
+  position: absolute;
+  left: -17px;
+  top: -17px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid #fff4dc;
+  animation: tut-ripple 1.05s ease-out infinite;
+}
+@keyframes tut-tap {
+  0%, 100% { transform: rotate(var(--turn)) translate(0, 14px) scale(1.04); }
+  45% { transform: rotate(var(--turn)) translate(0, 0) scale(0.94); }
+  60% { transform: rotate(var(--turn)) translate(0, 1px) scale(0.96); }
+}
+@keyframes tut-ripple {
+  0%, 40% { transform: scale(0.2); opacity: 0; }
+  48% { opacity: 1; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+@keyframes tut-pop {
+  from { scale: 0.7; opacity: 0; }
+  to { scale: 1; opacity: 1; }
+}
+@keyframes tut-fade {
+  from { opacity: 0; }
+}
+
+/* The step-by-step guide replaces the HUD's own first-crack hint. */
+#shell.tut-on .hint { display: none; }
+
+/* ---------- graduation ---------- */
+.tut-ready {
+  position: absolute;
+  left: 50%;
+  top: 36%;
+  z-index: 40;
+  translate: -50% -50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 12px 26px 14px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffe58a, #ffb52e);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.6), 0 0 0 3px #1e1b2e, 0 7px 0 3px #1e1b2e, 0 0 50px 8px rgba(255, 196, 60, 0.55);
+  color: #1e1b2e;
+  text-align: center;
+  pointer-events: none;
+  animation: tut-ready 2.1s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.tut-ready b,
+.tut-ready small { position: relative; z-index: 1; }
+.tut-ready b { display: block; font-family: 'Lilita One', 'Nunito', sans-serif; font-weight: 400; font-size: 32px; line-height: 1.1; }
+.tut-ready small { display: block; font: 800 14px 'Nunito', sans-serif; }
+.tut-ready i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  width: 13px;
+  height: 13px;
+  margin: -6px;
+  background: #7ff0ff;
+  border: 2px solid #1e1b2e;
+  animation: tut-bit 0.8s cubic-bezier(0.15, 0.7, 0.4, 1) 0.1s both;
+}
+.tut-ready i:nth-of-type(3n) { background: #d79bff; }
+.tut-ready i:nth-of-type(3n + 1) { background: #ffd23f; }
+@keyframes tut-ready {
+  0% { scale: 0.4; opacity: 0; }
+  18% { scale: 1; opacity: 1; }
+  84% { scale: 1; opacity: 1; }
+  100% { scale: 0.92; opacity: 0; }
+}
+@keyframes tut-bit {
+  from { transform: translate(calc(var(--dx) * 0.7), calc(var(--dy) * 0.7)) rotate(45deg); opacity: 1; }
+  to { transform: translate(var(--dx), var(--dy)) rotate(340deg) scale(0.5); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tut *,
+  .tut-card.pop,
+  .tut.is-dim .shade { animation: none !important; transition: none !important; }
+  .tut-hand > i { display: none; }
+  .tut-hand > div { transform: rotate(var(--turn)); }
+  .tut-ready i { display: none; }
+  .tut-ready { animation: tut-fade 0.3s both; }
+}

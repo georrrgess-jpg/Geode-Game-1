@@ -1,185 +1,355 @@
-/** Hand-drawn SVG icons: ink outlines, cel shading, one light from the upper left. */
+/**
+ * The GEODE CRACK icon set: 48px grid, ink outline, one warm light from the upper left.
+ * Gradients live in one hidden sprite (installIconDefs) and are shared by every icon.
+ */
 import { INK } from '../shared/theme';
 
-const svg = (body: string, cls = '', box = '0 0 32 32'): string =>
+const svg = (body: string, cls = '', box = '0 0 48 48'): string =>
   `<svg class="ico ${cls}" viewBox="${box}" aria-hidden="true" focusable="false">${body}</svg>`;
 
-const s = `stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"`;
+const s = `stroke="${INK}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`;
+const thin = `stroke="${INK}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"`;
+const g = (id: string): string => `url(#gc-${id})`;
+const glint = (d: string, w = 2.6, o = 0.9): string =>
+  `<path d="${d}" fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round" opacity="${o}"/>`;
+
+const RAMPS: Record<string, [string, string, string]> = {
+  gold: ['#FFF3A8', '#FFC93C', '#E8860C'],
+  steel: ['#F4F8FF', '#B9C6DC', '#6C7896'],
+  wood: ['#E9AE6A', '#B06D34', '#74401B'],
+  gem: ['#C8FFF4', '#2FE6C8', '#0B8F83'],
+  red: ['#FF9C8A', '#F0503F', '#A8202F'],
+  green: ['#B8F7A8', '#41CF6B', '#147A45'],
+  blue: ['#BDEBFF', '#43A9F5', '#1D55B8'],
+  violet: ['#E9C8FF', '#A55BF0', '#57239E'],
+  cream: ['#FFFFFF', '#FFF1D2', '#DDBD86'],
+  stone: ['#D3C8C4', '#9A8D8C', '#5C5260'],
+  ember: ['#FFE08A', '#FF8A34', '#D43A1F'],
+};
+
+/** Add the shared gradients to the document (once per HUD root). */
+export function installIconDefs(root: HTMLElement): void {
+  const defs = Object.entries(RAMPS)
+    .map(
+      ([id, [a, b, c]]) =>
+        `<linearGradient id="gc-${id}" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="0.5" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`,
+    )
+    .join('');
+  const holder = document.createElement('div');
+  holder.className = 'icon-defs';
+  holder.setAttribute('aria-hidden', 'true');
+  holder.innerHTML = `<svg width="0" height="0" focusable="false"><defs>${defs}</defs></svg>`;
+  root.appendChild(holder);
+}
 
 export const coinIcon = (cls = ''): string =>
   svg(
-    `<circle cx="16" cy="16" r="13" fill="#FFC93C" ${s}/>
-     <circle cx="16" cy="16" r="8.6" fill="#FFB020" stroke="#C9750A" stroke-width="1.6"/>
-     <path d="M16 10.2l4.6 5.8-4.6 5.8-4.6-5.8z" fill="#FFE58A" stroke="#C9750A" stroke-width="1.4" stroke-linejoin="round"/>
-     <path d="M7 12.5a10 10 0 0 1 6-6" fill="none" stroke="#FFF7D6" stroke-width="2.4" stroke-linecap="round"/>`,
+    `<circle cx="24" cy="24" r="20" fill="${g('gold')}" ${s}/>
+     <circle cx="24" cy="24" r="13.5" fill="#FFB526" stroke="#C4700A" stroke-width="2"/>
+     <path d="M24 14l7 10-7 10-7-10z" fill="#FFE98F" stroke="#C4700A" stroke-width="1.8" stroke-linejoin="round"/>
+     <path d="M24 14v20l-7-10z" fill="#FFF6C4"/>
+     ${glint('M10 19a15 15 0 0 1 9-9', 3.4)}`,
     cls,
   );
 
 export const gemIcon = (cls = ''): string =>
   svg(
-    `<path d="M9 5h14l6 8-13 15L3 13z" fill="#2FE6C8" ${s}/>
-     <path d="M3 13h26L16 28z" fill="#12B39F"/>
-     <path d="M11 13l5 15 5-15z" fill="#22D0BA"/>
-     <path d="M9 5l2 8 5-8 5 8 2-8M3 13h26" fill="none" stroke="#0A6F66" stroke-width="1.2" stroke-linejoin="round"/>
-     <path d="M9 5h14l6 8-13 15L3 13z" fill="none" ${s}/>
-     <path d="M8 11l3-4" stroke="#E9FFFB" stroke-width="2.2" stroke-linecap="round"/>`,
+    `<path d="M13 8h22l9 12-20 22L4 20z" fill="${g('gem')}" ${s}/>
+     <path d="M4 20h40L24 42z" fill="#12B8A2" opacity="0.75"/>
+     <path d="M16 20l8 22 8-22-8-12z" fill="#43F0D4" opacity="0.8"/>
+     <path d="M13 8l3 12 8-12 8 12 3-12M4 20h40M16 20l8 22 8-22" fill="none" stroke="#08665E" stroke-width="1.5" stroke-linejoin="round"/>
+     <path d="M13 8h22l9 12-20 22L4 20z" fill="none" ${s}/>
+     ${glint('M11 17l4-5', 3)}`,
     cls,
   );
 
 export const hammerIcon = (cls = ''): string =>
   svg(
-    `<g transform="rotate(40 16 16)">
-       <rect x="13.4" y="10" width="5.4" height="20" rx="2.4" fill="#B9773D" ${s}/>
-       <path d="M14.8 16v11" stroke="#E2AE6C" stroke-width="1.6" stroke-linecap="round"/>
-       <rect x="5" y="3" width="22" height="10.6" rx="3" fill="#C9D2E0" ${s}/>
-       <path d="M6.5 9.6h19v2.4h-19z" fill="#8792A8"/>
-       <path d="M7.6 5.6h9" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-       <path d="M22 3.6v9.6" stroke="#8792A8" stroke-width="1.6"/>
+    `<g transform="rotate(42 24 24)">
+       <rect x="20" y="17" width="8" height="29" rx="3.4" fill="${g('wood')}" ${s}/>
+       <path d="M20 32h8M20 36.5h8M20 41h8" stroke="${INK}" stroke-width="1.6"/>
+       <rect x="8" y="4" width="32" height="17" rx="4.5" fill="${g('steel')}" ${s}/>
+       <path d="M13 4.5v16M35 4.5v16" stroke="#5B668A" stroke-width="2.4"/>
+       <rect x="19" y="7" width="10" height="11" rx="2.5" fill="${g('gold')}" ${thin}/>
+       ${glint('M15 8h3M11 8v6', 2.4)}
      </g>`,
-    cls,
-  );
-
-export const geodeIcon = (cls = ''): string =>
-  svg(
-    `<path d="M4 20l1.6-9L12 5l9-.6 6.4 6.2L29 20l-6 7.4-13 .4z" fill="#A99C93" ${s}/>
-     <path d="M4 20l6 7.8 13-.4 6-7.4-8 3z" fill="#7C706A"/>
-     <path d="M8.6 18.6l1.6-6.4 5-3.8 7 .4 3 5.4-1.6 6.6-7 3.2z" fill="#5B21B6" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>
-     <path d="M11.6 19l2.2-8 3 8.6zM16 21l3.4-10 2.6 9z" fill="#C86BFF"/>
-     <path d="M13 17l.9-4.6M18.6 18l1-4.4" stroke="#F3D9FF" stroke-width="1.4" stroke-linecap="round"/>`,
     cls,
   );
 
 export const cloverIcon = (cls = ''): string =>
   svg(
-    `<path d="M16 17c2 5 2 8 6 11" fill="none" stroke="${INK}" stroke-width="4.6" stroke-linecap="round"/>
-     <path d="M16 17c2 5 2 8 6 11" fill="none" stroke="#2F9E57" stroke-width="2" stroke-linecap="round"/>
-     <g fill="#5FD97E" ${s}>
-       <path d="M15.4 14.6C6 14 3.6 9.4 6.4 7c.5-3.6 5.6-4.4 9 7.6z"/>
-       <path d="M16.6 14.6C16 5.200000 20.600 2.800 23 5.6c3.600.5 4.400 5.600-6.4 9z"/>
-       <path d="M16.6 15.8c9.400.6 11.800 5.200 9 7.600-.500 3.600-5.600 4.400-9-7.600z"/>
-       <path d="M15.400 15.8c.600 9.400-4.600 11.800-7 9-3.600-.500-4.400-5.600 7-9z"/>
+    `<path d="M25 26c2 8 5 12 11 17" fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round"/>
+     <path d="M25 26c2 8 5 12 11 17" fill="none" stroke="#2F9E57" stroke-width="3" stroke-linecap="round"/>
+     <g fill="${g('green')}" ${s}>
+       <path d="M23 22C11 22 6 16 9 12c-1-6 8-8 14 10z"/>
+       <path d="M25 22C24 10 30 5 34 8c6-1 8 8-9 14z"/>
+       <path d="M25 24c12 0 17 6 14 10 1 6-8 8-14-10z"/>
+       <path d="M23 24c1 12-5 17-9 14-6 1-8-8 9-14z"/>
      </g>
-     <path d="M7.6 8.8c1-1.6 2.4-2 3.6-1.4M19 6.6c1.2-1 2.6-.8 3.4.2" fill="none" stroke="#D8FFE2" stroke-width="1.6" stroke-linecap="round"/>`,
+     <path d="M23 22l-8-7M25 22l7-8M25 24l8 7M23 24l-7 8" stroke="#146B3B" stroke-width="1.6" stroke-linecap="round"/>
+     ${glint('M11 12c1-2 4-3 6-1M29 9c2-2 4-1 5 0', 2.2)}`,
     cls,
   );
 
-export const chiselIcon = (cls = ''): string =>
+export const buddyIcon = (cls = ''): string =>
   svg(
-    `<g transform="rotate(42 16 16)">
-       <rect x="12.2" y="2" width="7.6" height="11.5" rx="3" fill="#C9813F" ${s}/>
-       <path d="M14.4 4.5v6" stroke="#F0BC7C" stroke-width="1.6" stroke-linecap="round"/>
-       <rect x="11" y="12.5" width="10" height="4" rx="1.4" fill="#F2C14E" ${s}/>
-       <path d="M13.4 16.5h5.2v9l1.6 4.5h-8.4l1.6-4.5z" fill="#D5DEEA" ${s}/>
-       <path d="M15 18v9" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>
+    `<path d="M24 11V5" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
+     <circle cx="24" cy="5.5" r="3.4" fill="${g('ember')}" ${thin}/>
+     <rect x="3" y="21" width="7" height="12" rx="3" fill="${g('steel')}" ${s}/>
+     <rect x="38" y="21" width="7" height="12" rx="3" fill="${g('steel')}" ${s}/>
+     <path d="M8 24c0-9 7-14 16-14s16 5 16 14v10c0 5-4 9-9 9H17c-5 0-9-4-9-9z" fill="${g('gold')}" ${s}/>
+     <rect x="12.5" y="19" width="23" height="15" rx="7.5" fill="#2A2350" ${s}/>
+     <circle cx="19" cy="26.5" r="3.6" fill="#7FF6FF"/><circle cx="29" cy="26.5" r="3.6" fill="#7FF6FF"/>
+     <circle cx="18" cy="25.3" r="1.2" fill="#fff"/><circle cx="28" cy="25.3" r="1.2" fill="#fff"/>
+     <path d="M19 38.5h10" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>
+     ${glint('M12 20c2-4 6-6 10-6', 2.4)}`,
+    cls,
+  );
+
+export const geodeIcon = (cls = ''): string =>
+  svg(
+    `<path d="M5 30l2-14L17 6l15-1 10 10 3 15-9 12-21 1z" fill="${g('stone')}" ${s}/>
+     <path d="M13 28l2-11 8-6 11 1 5 9-3 11-11 6z" fill="#3D1670" ${s}/>
+     <path d="M17 29l4-14 4 16zM24 33l6-19 4 17z" fill="${g('violet')}" ${thin}/>
+     ${glint('M20 26l1.5-7M29 27l1.5-8M9 18l6-8', 2)}`,
+    cls,
+  );
+
+export const mapIcon = (cls = ''): string =>
+  svg(
+    `<path d="M5 11l12-5 14 6 12-5v30l-12 5-14-6-12 5z" fill="${g('cream')}" ${s}/>
+     <path d="M17 6v30l14 6V12z" fill="#E8CB93" opacity="0.75"/>
+     <path d="M17 6v30M31 12v30" stroke="${INK}" stroke-width="1.6"/>
+     <path d="M9 33c4-2 3-7 8-8s5 4 9 2" fill="none" stroke="#C4451F" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.5 5"/>
+     <path d="M34 9c5 0 8 3.6 8 7.6 0 5-8 13-8 13s-8-8-8-13c0-4 3-7.6 8-7.6z" fill="${g('red')}" ${s}/>
+     <circle cx="34" cy="17" r="3" fill="#FFF4DC" ${thin}/>`,
+    cls,
+  );
+
+export const hammersIcon = (cls = ''): string =>
+  svg(
+    `<g transform="rotate(-42 24 24)">
+       <rect x="21" y="14" width="6.5" height="30" rx="3" fill="${g('wood')}" ${s}/>
+       <rect x="12" y="4" width="24" height="13" rx="4" fill="${g('gold')}" ${s}/>
+       <path d="M17 5v11M31 5v11" stroke="#B5720D" stroke-width="2"/>
      </g>
-     <g transform="translate(8.4 23.4)">
-       <path d="M-1.6-6.4h3.2l.5 2 1.8.8 1.8-1.1 2.2 2.2-1.1 1.8.8 1.8 2 .5v3.2l-2 .5-.8 1.8 1.1 1.8-2.2 2.2-1.8-1.1-1.8.8-.5 2h-3.2l-.5-2-1.8-.8-1.8 1.1-2.2-2.2 1.1-1.8-.8-1.8-2-.5v-3.2l2-.5.8-1.8-1.1-1.8 2.2-2.2 1.8 1.1 1.8-.8z" transform="scale(.72)" fill="#F2C14E" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
-       <circle r="1.7" fill="#7A4A12"/>
+     <g transform="rotate(42 24 24)">
+       <rect x="21" y="14" width="6.5" height="30" rx="3" fill="${g('wood')}" ${s}/>
+       <rect x="11" y="3" width="26" height="14" rx="4" fill="${g('steel')}" ${s}/>
+       <path d="M16 4v12M32 4v12" stroke="#5B668A" stroke-width="2"/>
+       ${glint('M19 7h5', 2.2)}
      </g>`,
     cls,
   );
 
-export const shelfIcon = (cls = ''): string =>
+export const crystalsIcon = (cls = ''): string =>
   svg(
-    `<rect x="3.5" y="3.5" width="25" height="25" rx="3.5" fill="#8B5A2B" ${s}/>
-     <rect x="6.5" y="6.5" width="19" height="19" rx="1.5" fill="#3A1F45"/>
-     <path d="M9 15l2-6 2.6 2.4L13 15z" fill="#4FB6FF" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>
-     <path d="M17.6 15l3-7 3 7z" fill="#FFB020" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>
-     <path d="M9.4 24l-.6-4 3-2 2.4 3.4-.8 2.6z" fill="#FF6B9D" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>
-     <path d="M18 24v-4.6l2.6-2 2.6 2V24z" fill="#2FE6C8" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>
-     <path d="M5 16h22" stroke="#E2AE6C" stroke-width="2.4"/>`,
+    `<path d="M5 40l3-17 7-5 6 8v14z" fill="${g('blue')}" ${s}/>
+     <path d="M27 40l1-16 8-7 7 8-4 15z" fill="${g('red')}" ${s}/>
+     <path d="M15 40V14l9-10 9 10v26z" fill="${g('violet')}" ${s}/>
+     <path d="M24 5v34M15 14l9 5 9-5" fill="none" stroke="#3E1670" stroke-width="1.5" stroke-linejoin="round"/>
+     <ellipse cx="24" cy="41" rx="21" ry="4.5" fill="${g('stone')}" ${s}/>
+     ${glint('M18.5 17v14M9.5 26l-1 8', 2.4)}`,
     cls,
   );
 
-export const shopIcon = (cls = ''): string =>
+export const goalsIcon = (cls = ''): string =>
   svg(
-    `<path d="M6 13h20v15H6z" fill="#F6E3BC" ${s}/>
-     <path d="M12.5 28v-9h7v9" fill="#8B5A2B" ${s}/>
-     <path d="M3.5 11.5L7 4h18l3.5 7.5c0 2.6-1.8 4-4.1 4s-4.2-1.4-4.2-4c0 2.6-1.9 4-4.200 4s-4.200-1.400-4.200-4c0 2.600-1.900 4-4.200 4s-4.100-1.400-4.100-4z" fill="#FF6B4A" ${s}/>
-     <path d="M11.800 11.500L13 4h6l1.200 7.500c0 2.600-1.900 4-4.200 4s-4.200-1.400-4.200-4z" fill="#FFF4DC" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`,
+    `<circle cx="22" cy="26" r="18" fill="${g('red')}" ${s}/>
+     <circle cx="22" cy="26" r="12.5" fill="#FFF4DC" ${thin}/>
+     <circle cx="22" cy="26" r="7" fill="${g('red')}" ${thin}/>
+     <circle cx="22" cy="26" r="2.4" fill="#FFF4DC"/>
+     <path d="M22 26L38 10" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>
+     <path d="M22 26L38 10" stroke="#FFC93C" stroke-width="2" stroke-linecap="round"/>
+     <path d="M34 8l2-5 4 5 5 4-5 2-4 0-2-2z" fill="${g('gold')}" ${thin}/>
+     ${glint('M9 20a14 14 0 0 1 7-7', 2.6, 0.8)}`,
     cls,
   );
 
-export const starIcon = (cls = '', fill = '#FFD23F', shade = '#F59E0B'): string =>
+export const chestIcon = (cls = ''): string =>
   svg(
-    `<path d="M16 3l3.900 8 8.800 1.200-6.400 6.200 1.600 8.800L16 23l-7.900 4.200 1.600-8.800-6.400-6.200L12.100 11z" fill="${fill}" ${s}/>
-     <path d="M16 23l7.900 4.200-1.600-8.800 6.400-6.200L16 17z" fill="${shade}"/>
-     <path d="M16 3l3.900 8 8.800 1.200-6.400 6.200 1.600 8.800L16 23l-7.900 4.200 1.600-8.800-6.400-6.200L12.100 11z" fill="none" ${s}/>
-     <path d="M11 13.6l3-.5 1.6-3.400" fill="none" stroke="#FFF9D9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<path d="M5 22c0-9 6-13 12-13h14c6 0 12 4 12 13z" fill="${g('wood')}" ${s}/>
+     <rect x="5" y="22" width="38" height="19" rx="3.5" fill="${g('wood')}" ${s}/>
+     <path d="M12 11v30M36 11v30" stroke="${INK}" stroke-width="7"/>
+     <path d="M12 11v30M36 11v30" stroke="#FFC93C" stroke-width="3.4"/>
+     <path d="M5 22.5h38" stroke="${INK}" stroke-width="3"/>
+     <rect x="18.5" y="18" width="11" height="12" rx="3" fill="${g('gold')}" ${s}/>
+     <path d="M24 22.5v3.5" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
+     ${glint('M17 12.5h10M8 19c.5-3 1.5-4 2.5-5', 2.2, 0.7)}`,
+    cls,
+  );
+
+export const giftIcon = (cls = ''): string =>
+  svg(
+    `<rect x="8" y="22" width="32" height="20" rx="3" fill="${g('violet')}" ${s}/>
+     <rect x="5" y="15" width="38" height="9" rx="3" fill="${g('violet')}" ${s}/>
+     <path d="M20.5 15h7v27h-7z" fill="${g('gold')}" ${thin}/>
+     <path d="M24 15c-3-7-13-10-12-4 .5 3 6 4 12 4zM24 15c3-7 13-10 12-4-.5 3-6 4-12 4z" fill="${g('gold')}" ${s}/>
+     ${glint('M9 19h7M12 27v8', 2.2, 0.75)}`,
+    cls,
+  );
+
+export const calendarIcon = (cls = ''): string =>
+  svg(
+    `<rect x="6" y="10" width="36" height="32" rx="6" fill="${g('cream')}" ${s}/>
+     <path d="M6 16c0-4 2-6 6-6h24c4 0 6 2 6 6v5H6z" fill="${g('red')}" ${s}/>
+     <path d="M15 5v10M33 5v10" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>
+     <path d="M15 6v8M33 6v8" stroke="#B9C6DC" stroke-width="2" stroke-linecap="round"/>
+     <path d="M24 23l2.6 5.2 5.800.8-4.200 4 1 5.800L24 36l-5.200 2.800 1-5.800-4.200-4 5.800-.8z" fill="${g('gold')}" ${thin}/>`,
+    cls,
+  );
+
+export const boostIcon = (cls = ''): string =>
+  svg(
+    `<circle cx="24" cy="24" r="20" fill="${g('blue')}" ${s}/>
+     <path d="M27 6L12 27h10l-3 15 17-23H25z" fill="${g('gold')}" ${s}/>
+     ${glint('M9 18a16 16 0 0 1 8-9', 3, 0.8)}`,
+    cls,
+  );
+
+export const flameIcon = (cls = ''): string =>
+  svg(
+    `<path d="M26 3c1 9 15 13 15 27a17 17 0 0 1-34 0c0-8 5-12 8-15 0 5 2 7 4 9-2-7 0-15 7-21z" fill="${g('ember')}" ${s}/>
+     <path d="M25 20c2 6 9 8 9 16a10 10 0 0 1-20 0c0-4.500 2.500-7 4.300-8.600.3 2.6 1.6 4.100 3 4.700-.6-4.500.5-8.700 3.700-12.100z" fill="#FFC93C"/>
+     <path d="M24 31c1.300 3 4.300 4 4.3 7.3a4.300 4.300 0 0 1-8.600 0c0-3.300 3-4.300 4.300-7.3z" fill="#FFF3B0"/>`,
+    cls,
+  );
+
+export const starIcon = (cls = '', off = false): string =>
+  svg(
+    off
+      ? `<path d="M24 4l6 12 13 2-9.500 9.300L36 41l-12-6.300L12 41l2.500-13.700L5 18l13-2z" fill="#B7A48A" stroke="#5C4A52" stroke-width="3" stroke-linejoin="round"/>`
+      : `<path d="M24 4l6 12 13 2-9.500 9.300L36 41l-12-6.300L12 41l2.500-13.700L5 18l13-2z" fill="${g('gold')}" ${s}/>
+         <path d="M24 34.700L36 41l-2.500-13.700L43 18l-19 6z" fill="#F59E0B" opacity="0.7"/>
+         <path d="M24 4l6 12 13 2-9.500 9.300L36 41l-12-6.300L12 41l2.500-13.700L5 18l13-2z" fill="none" ${s}/>
+         ${glint('M16 19l5-1 2.5-6', 2.6)}`,
+    cls,
+  );
+
+export const shardIcon = (cls = ''): string =>
+  svg(
+    `<path d="M24 2l7 15 15 7-15 7-7 15-7-15-15-7 15-7z" fill="${g('violet')}" ${s}/>
+     <path d="M24 12l4 8 8 4-8 4-4 8-4-8-8-4 8-4z" fill="${g('gold')}" ${thin}/>
+     <circle cx="21" cy="21" r="2.4" fill="#fff"/>`,
+    cls,
+  );
+
+export const crownIcon = (cls = ''): string =>
+  svg(
+    `<path d="M5 13l10 9 9-15 9 15 10-9-4 25H9z" fill="${g('gold')}" ${s}/>
+     <rect x="9" y="36" width="30" height="7" rx="2.500" fill="#E8930C" ${s}/>
+     <circle cx="24" cy="29" r="4" fill="${g('red')}" ${thin}/>
+     <circle cx="14.500" cy="31" r="2.400" fill="${g('blue')}" ${thin}/><circle cx="33.500" cy="31" r="2.400" fill="${g('gem')}" ${thin}/>
+     ${glint('M10 20l1.500 9', 2.4)}`,
     cls,
   );
 
 export const lockIcon = (cls = ''): string =>
   svg(
-    `<path d="M10 15v-4a6 6 0 0 1 12 0v4" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>
-     <path d="M10 15v-4a6 6 0 0 1 12 0v4" fill="none" stroke="#D5DEEA" stroke-width="2.400" stroke-linecap="round"/>
-     <rect x="6.500" y="14" width="19" height="14" rx="4" fill="#F2C14E" ${s}/>
-     <path d="M8 23h16v2.200c0 .9-.9 1.400-1.800 1.400H9.800c-.9 0-1.800-.5-1.800-1.400z" fill="#C98A1C"/>
-     <circle cx="16" cy="20" r="2.300" fill="${INK}"/><path d="M16 21v3" stroke="${INK}" stroke-width="2.200" stroke-linecap="round"/>`,
-    cls,
-  );
-
-const speakerBody = `<path d="M4 12h5.500L17 5.500v21L9.500 20H4z" fill="#FFF4DC" ${s}/>`;
-
-export const soundOnIcon = (cls = ''): string =>
-  svg(
-    `${speakerBody}<path d="M21 11.500c2.400 2.600 2.400 6.400 0 9M24.500 8c4.400 4.600 4.400 11.400 0 16" fill="none" stroke="#FFF4DC" stroke-width="2.600" stroke-linecap="round"/>`,
-    cls,
-  );
-
-export const soundOffIcon = (cls = ''): string =>
-  svg(
-    `${speakerBody}<path d="M21 12l8 8M29 12l-8 8" fill="none" stroke="#FF8A70" stroke-width="3.200" stroke-linecap="round"/>`,
+    `<path d="M14 23v-7a10 10 0 0 1 20 0v7" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>
+     <path d="M14 23v-7a10 10 0 0 1 20 0v7" fill="none" stroke="#C9D4E8" stroke-width="4" stroke-linecap="round"/>
+     <rect x="9" y="21" width="30" height="22" rx="6" fill="${g('gold')}" ${s}/>
+     <circle cx="24" cy="30.500" r="3.400" fill="${INK}"/><path d="M24 32v5" stroke="${INK}" stroke-width="3.200" stroke-linecap="round"/>
+     ${glint('M13 27v7', 2.6)}`,
     cls,
   );
 
 export const gearIcon = (cls = ''): string =>
   svg(
-    `<path d="M13.600 3h4.800l.7 3.400 2.500 1.100 2.900-1.900 3.400 3.400-1.900 2.900 1 2.500 3.500.7v4.800l-3.500.7-1 2.500 1.900 2.900-3.400 3.400-2.900-1.900-2.500 1-.7 3.500h-4.800l-.7-3.500-2.5-1-2.900 1.900-3.400-3.400 1.900-2.9-1-2.500-3.500-.7v-4.800L5 14.400l1-2.500L4.100 9l3.400-3.400 2.900 1.9 2.500-1.100z" transform="translate(16 16) scale(.93) translate(-16 -17)" fill="#FFF4DC" ${s}/>
-     <circle cx="16" cy="15.200" r="4.600" fill="#8B5A2B" stroke="${INK}" stroke-width="2"/>`,
+    `<path d="M20 4h8l1.200 5.200 4 1.700 4.600-2.800 5.600 5.600-2.800 4.600 1.700 4L47.500 23l-.001 8-5.200 1.200-1.700 4 2.800 4.600-5.600 5.600-4.600-2.800-4 1.700L28 50.500h-8l-1.200-5.200-4-1.700-4.600 2.800-5.600-5.600 2.800-4.600-1.700-4L.5 31v-8l5.200-1.200 1.700-4-2.800-4.600 5.600-5.600 4.600 2.800 4-1.700z" transform="translate(24 24) scale(0.86) translate(-24 -27)" fill="${g('cream')}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+     <circle cx="24" cy="24" r="7" fill="${g('wood')}" ${s}/>`,
     cls,
   );
 
 export const closeIcon = (cls = ''): string =>
-  svg(`<path d="M9 9l14 14M23 9L9 23" fill="none" stroke="#FFF4DC" stroke-width="5" stroke-linecap="round"/>`, cls);
-
-export const checkIcon = (cls = ''): string =>
   svg(
-    `<path d="M6 17l7 7 13-15" fill="none" stroke="${INK}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-     <path d="M6 17l7 7 13-15" fill="none" stroke="#8DF0B4" stroke-width="3.800" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<path d="M13 13l22 22M35 13L13 35" fill="none" stroke="${INK}" stroke-width="11" stroke-linecap="round"/>
+     <path d="M13 13l22 22M35 13L13 35" fill="none" stroke="#FFF4DC" stroke-width="5.500" stroke-linecap="round"/>`,
     cls,
   );
 
-export const upIcon = (cls = ''): string =>
-  svg(`<path d="M16 3.500L28 17h-7v11H11V17H4z" fill="#7CF29C" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`, cls);
+export const checkIcon = (cls = ''): string =>
+  svg(
+    `<path d="M8 26l11 11 21-24" fill="none" stroke="${INK}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+     <path d="M8 26l11 11 21-24" fill="none" stroke="#8DF5B0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`,
+    cls,
+  );
 
 export const toIcon = (cls = ''): string =>
-  svg(`<path d="M7 16h15M16 8l8 8-8 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`, cls);
+  svg(`<path d="M8 24h29M25 11l13 13-13 13" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`, cls);
 
 export const chevronIcon = (cls = ''): string =>
-  svg(`<path d="M7 12l9 9 9-9" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`, cls);
+  svg(`<path d="M17 9l15 15-15 15" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`, cls);
 
-export const flameIcon = (cls = ''): string =>
+export const infoIcon = (cls = ''): string =>
   svg(
-    `<path class="flame-out" d="M17 2c1 6 10 9 10 18a11 11 0 0 1-22 0c0-5 3-8 5-10 0 3 1 5 3 6-1-5 0-10 4-14z" fill="#FF7A2F" ${s}/>
-     <path class="flame-mid" d="M16.500 13c1 4 6 5 6 10.500a6.500 6.500 0 0 1-13 0c0-3 1.600-4.600 2.800-5.600.2 1.700 1 2.700 2 3.100-.4-3 .3-5.800 2.200-8z" fill="#FFC93C"/>
-     <path d="M16 21c.8 2 2.800 2.600 2.800 4.800a2.800 2.800 0 0 1-5.600 0c0-2.200 2-2.800 2.800-4.800z" fill="#FFF3B0"/>`,
+    `<circle cx="24" cy="24" r="20" fill="${g('cream')}" ${s}/>
+     <path d="M24 22v13" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><circle cx="24" cy="13.500" r="3.800" fill="${INK}"/>`,
+    cls,
+  );
+
+export const soundOnIcon = (cls = ''): string =>
+  svg(
+    `<path d="M5 17h9l12-10v34L14 31H5z" fill="${g('cream')}" ${s}/>
+     <path d="M32 17c3.500 4 3.500 10 0 14M37 11c7 7 7 19 0 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>`,
+    cls,
+  );
+
+export const soundOffIcon = (cls = ''): string =>
+  svg(
+    `<path d="M5 17h9l12-10v34L14 31H5z" fill="${g('cream')}" ${s}/>
+     <path d="M32 18l12 12M44 18L32 30" fill="none" stroke="#FF7B66" stroke-width="5" stroke-linecap="round"/>`,
     cls,
   );
 
 export const noteIcon = (cls = ''): string =>
   svg(
-    `<path d="M12 23V7l15-3v16" fill="none" stroke="${INK}" stroke-width="2.600" stroke-linejoin="round"/>
-     <path d="M12 7l15-3v5L12 12z" fill="#C86BFF" ${s}/>
-     <ellipse cx="8.500" cy="24" rx="5" ry="4" fill="#C86BFF" ${s}/><ellipse cx="23.500" cy="21" rx="5" ry="4" fill="#C86BFF" ${s}/>`,
+    `<path d="M18 34V11l22-5v23" fill="none" stroke="${INK}" stroke-width="3.400" stroke-linejoin="round"/>
+     <path d="M18 11l22-5v7l-22 5z" fill="${g('violet')}" ${s}/>
+     <ellipse cx="12.500" cy="35" rx="7.500" ry="6" fill="${g('violet')}" ${s}/><ellipse cx="34.500" cy="30" rx="7.500" ry="6" fill="${g('violet')}" ${s}/>`,
     cls,
   );
 
-export const targetIcon = (cls = ''): string =>
+export const hapticIcon = (cls = ''): string =>
   svg(
-    `<rect x="2.500" y="11" width="27" height="10" rx="5" fill="#FF8A70" ${s}/>
-     <rect x="8" y="11" width="16" height="10" fill="#FFD23F"/><rect x="12.500" y="11" width="7" height="10" fill="#3FDD8A"/>
-     <rect x="2.500" y="11" width="27" height="10" rx="5" fill="none" ${s}/>
-     <path d="M16 4v24" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`,
+    `<rect x="15" y="6" width="18" height="36" rx="5" fill="${g('steel')}" ${s}/>
+     <rect x="18.500" y="12" width="11" height="22" rx="2" fill="#2A2350"/>
+     <path d="M8 16v16M3 20v8M40 16v16M45 20v8" stroke="currentColor" stroke-width="3.600" stroke-linecap="round"/>`,
+    cls,
+  );
+
+export const replayIcon = (cls = ''): string =>
+  svg(
+    `<path d="M10 24a14 14 0 1 0 5-11" fill="none" stroke="${INK}" stroke-width="10" stroke-linecap="round"/>
+     <path d="M10 24a14 14 0 1 0 5-11" fill="none" stroke="#8DF5B0" stroke-width="5" stroke-linecap="round"/>
+     <path d="M8 4l2 16 15-4z" fill="#8DF5B0" ${s}/>`,
+    cls,
+  );
+
+export const trophyIcon = (cls = ''): string =>
+  svg(
+    `<path d="M13 10H5c0 8 4 13 11 13M35 10h8c0 8-4 13-11 13" fill="none" stroke="${INK}" stroke-width="6"/>
+     <path d="M13 10H5c0 8 4 13 11 13M35 10h8c0 8-4 13-11 13" fill="none" stroke="#FFC93C" stroke-width="2.400"/>
+     <path d="M13 6h22v13c0 8-5 13-11 13s-11-5-11-13z" fill="${g('gold')}" ${s}/>
+     <path d="M21 31h6v6h-6z" fill="#E8930C" ${thin}/>
+     <rect x="13" y="36" width="22" height="7" rx="2.500" fill="${g('wood')}" ${s}/>
+     ${glint('M18 11v9', 3)}`,
+    cls,
+  );
+
+export const workshopIcon = (cls = ''): string =>
+  svg(
+    `<path d="M8 21h32v21H8z" fill="${g('cream')}" ${s}/>
+     <path d="M3 22L24 5l21 17z" fill="${g('red')}" ${s}/>
+     <path d="M19 42V30a5 5 0 0 1 10 0v12z" fill="${g('wood')}" ${s}/>
+     <rect x="11" y="26" width="6" height="7" rx="1" fill="#7FE9FF" ${thin}/><rect x="31" y="26" width="6" height="7" rx="1" fill="#7FE9FF" ${thin}/>
+     ${glint('M11 18l8-7', 2.6, 0.7)}`,
+    cls,
+  );
+
+export const moonIcon = (cls = ''): string =>
+  svg(
+    `<path d="M30 5a19 19 0 1 0 13 31A17 17 0 0 1 30 5z" fill="${g('gold')}" ${s}/>
+     <path d="M36 8l2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#fff" ${thin}/>`,
     cls,
   );

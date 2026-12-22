@@ -8,11 +8,11 @@ type CrystalRow = [name: string, color: string, color2: string, shape: CrystalSh
 const SLOT_RARITY: Rarity[] = ['COMMON', 'COMMON', 'RARE', 'RARE', 'EPIC', 'MYTHIC'];
 
 const TIER_ROWS: Array<{
-  name: string; unlockCost: number; baseValue: number; shell: string; accent: string;
+  name: string; place: string; unlockCost: number; baseValue: number; shell: string; accent: string;
   silhouette: Silhouette; crystals: CrystalRow[];
 }> = [
   {
-    name: 'River Pebble', unlockCost: 0, baseValue: 12, shell: '#9CA3AF', accent: '#E5E7EB', silhouette: 'pebble',
+    name: 'River Pebble', place: 'Riverbank', unlockCost: 0, baseValue: 10, shell: '#9CA3AF', accent: '#E5E7EB', silhouette: 'pebble',
     crystals: [
       ['Chalk Quartz', '#E8E6E1', '#FFFFFF', 'point'],
       ['Pebble Agate', '#B98E6B', '#F2D9B8', 'nugget'],
@@ -23,7 +23,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Basalt Cobble', unlockCost: 250, baseValue: 32, shell: '#475569', accent: '#F59E0B', silhouette: 'cobble',
+    name: 'Basalt Cobble', place: 'Basalt Cliffs', unlockCost: 15_000, baseValue: 30, shell: '#475569', accent: '#F59E0B', silhouette: 'cobble',
     crystals: [
       ['Smoky Quartz', '#8D7B74', '#D8C8BD', 'point'],
       ['Golden Citrine', '#F7C325', '#FFF0A8', 'cluster'],
@@ -34,7 +34,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Sunlit Sandstone', unlockCost: 1_100, baseValue: 85, shell: '#D97706', accent: '#10B981', silhouette: 'sandstone',
+    name: 'Sunlit Sandstone', place: 'Sandstone Canyon', unlockCost: 400_000, baseValue: 80, shell: '#D97706', accent: '#10B981', silhouette: 'sandstone',
     crystals: [
       ['Desert Rose', '#E89B8B', '#FFD3C4', 'cluster'],
       ['Moss Jasper', '#6E8B3D', '#B7CF7A', 'nugget'],
@@ -45,7 +45,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Deep Amethyst', unlockCost: 4_200, baseValue: 220, shell: '#3B2F4A', accent: '#D946EF', silhouette: 'slate',
+    name: 'Deep Amethyst', place: 'Amethyst Grotto', unlockCost: 5_000_000, baseValue: 200, shell: '#3B2F4A', accent: '#D946EF', silhouette: 'slate',
     crystals: [
       ['Plum Quartz', '#8E4A8E', '#D9A3D9', 'point'],
       ['Lilac Cluster', '#B99BF0', '#EBDFFF', 'cluster'],
@@ -56,7 +56,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Frost Geode', unlockCost: 16_000, baseValue: 580, shell: '#334155', accent: '#00E5FF', silhouette: 'frost',
+    name: 'Frost Geode', place: 'Frozen Cavern', unlockCost: 50_000_000, baseValue: 500, shell: '#334155', accent: '#00E5FF', silhouette: 'frost',
     crystals: [
       ['Ice Shard', '#BDEBFF', '#FFFFFF', 'shard'],
       ['Glacier Quartz', '#8AD0E8', '#E0F8FF', 'point'],
@@ -67,7 +67,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Obsidian Magma', unlockCost: 60_000, baseValue: 1_500, shell: '#18181B', accent: '#F97316', silhouette: 'obsidian',
+    name: 'Obsidian Magma', place: 'Magma Rift', unlockCost: 400_000_000, baseValue: 1_500, shell: '#18181B', accent: '#F97316', silhouette: 'obsidian',
     crystals: [
       ['Charred Glass', '#4B4453', '#FF9A5A', 'shard'],
       ['Ember Flint', '#C2501F', '#FFB36B', 'nugget'],
@@ -78,7 +78,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Gilded Royal', unlockCost: 220_000, baseValue: 4_000, shell: '#44403C', accent: '#FACC15', silhouette: 'royal',
+    name: 'Gilded Royal', place: 'Royal Vault', unlockCost: 3_000_000_000, baseValue: 4_000, shell: '#44403C', accent: '#FACC15', silhouette: 'royal',
     crystals: [
       ['Gilt Calcite', '#EBC85E', '#FFF3BF', 'cluster'],
       ['Pearl Drop', '#F4ECE3', '#FFD9E8', 'drop'],
@@ -89,7 +89,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Cosmic Meteor', unlockCost: 800_000, baseValue: 11_000, shell: '#1E1B4B', accent: '#A855F7', silhouette: 'meteor',
+    name: 'Cosmic Meteor', place: 'Meteor Crater', unlockCost: 20_000_000_000, baseValue: 10_000, shell: '#1E1B4B', accent: '#A855F7', silhouette: 'meteor',
     crystals: [
       ['Dust Fragment', '#9A8FB8', '#E5DCFF', 'nugget'],
       ['Moon Quartz', '#DCE3F5', '#FFFFFF', 'point'],
@@ -119,6 +119,7 @@ export const CRYSTALS: CrystalDef[] = TIER_ROWS.flatMap((row, t) =>
 export const TIERS: GeodeTierDef[] = TIER_ROWS.map((row, t) => ({
   tier: t + 1,
   name: row.name,
+  place: row.place,
   unlockCost: row.unlockCost,
   baseValue: row.baseValue,
   shell: row.shell,
@@ -135,12 +136,12 @@ export const getTier = (tier: number): GeodeTierDef =>
   TIERS[Math.min(MAX_TIER, Math.max(1, Math.round(tier))) - 1]!;
 
 export const HAMMERS: HammerDef[] = [
-  { id: 'magnet', name: 'Magnet Mallet', gemCost: 25, perk: '+25% coins from every crack', accent: '#3B82F6' },
-  { id: 'guard', name: 'Streak-Guard Hammer', gemCost: 50, perk: 'Saves a broken streak once every 20s', accent: '#10B981' },
-  { id: 'fever', name: 'Fever Crusher', gemCost: 80, perk: 'Gold Fever every 7 cracks instead of 10', accent: '#F59E0B' },
-  { id: 'prism', name: 'Prism Cutter', gemCost: 120, perk: '35% wider Jackpot core, +1 gem per Jackpot', accent: '#EC4899' },
-  { id: 'lucky', name: 'Lucky Gavel', gemCost: 175, perk: '+20% rare crystal odds, +10% teasers', accent: '#8B5CF6' },
-  { id: 'cosmic', name: 'Cosmic Breaker', gemCost: 260, perk: '+50% coins and 20% wider Perfect zone', accent: '#00E5FF' },
+  { id: 'magnet', name: 'Magnet Mallet', gemCost: 250, perk: '+25% coins from every crack', accent: '#3B82F6' },
+  { id: 'guard', name: 'Streak-Guard Hammer', gemCost: 600, perk: 'Saves a broken streak once every 20s', accent: '#10B981' },
+  { id: 'fever', name: 'Fever Crusher', gemCost: 1200, perk: 'Gold Fever every 7 cracks, not 10', accent: '#F59E0B' },
+  { id: 'prism', name: 'Prism Cutter', gemCost: 2000, perk: '35% wider Jackpot core, +1 gem per Jackpot', accent: '#EC4899' },
+  { id: 'lucky', name: 'Lucky Gavel', gemCost: 3000, perk: '+20% more rare geodes', accent: '#8B5CF6' },
+  { id: 'cosmic', name: 'Cosmic Breaker', gemCost: 5000, perk: '+50% coins and 20% wider Perfect zone', accent: '#00E5FF' },
 ];
 
 export const getHammer = (id: HammerId): HammerDef => HAMMERS.find((h) => h.id === id)!;

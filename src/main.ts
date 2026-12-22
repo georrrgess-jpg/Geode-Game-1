@@ -7,6 +7,8 @@ import { createRenderer } from './render/renderer';
 import { createStorage } from './save/storage';
 import { MAX_DT } from './game/balance';
 import { createHud } from './ui/hud';
+import { createIntro } from './intro/intro';
+import { createTutorial } from './tutorial/tutorial';
 import type { GeodeDebug, SaveState } from './shared/types';
 
 interface HotHost {
@@ -32,14 +34,24 @@ function boot(hotData: unknown): void {
   sound.install(window);
   sound.setOptions(engine.state().muted, engine.state().music);
 
+  const save = engine.state();
+  sound.setVolumes(save.musicVol ?? 0.8, save.sfxVol ?? 1);
+  sound.setHaptics(save.haptics ?? true);
+
   const renderer = createRenderer(canvas);
   const hud = createHud(hudRoot, engine, sound);
+  const tutorial = createTutorial(shell, engine, sound);
 
   engine.on((e) => {
     renderer.handle(e, engine.view());
     sound.handle(e);
     hud.handle(e);
-    if (e.type === 'options') sound.setOptions(e.muted, e.music);
+    tutorial.handle(e);
+    if (e.type === 'options') {
+      sound.setOptions(e.muted, e.music);
+      sound.setVolumes(e.musicVol, e.sfxVol);
+      sound.setHaptics(e.haptics);
+    }
   });
   renderer.onPickup((kind) => {
     sound.pickup(kind);
@@ -92,7 +104,25 @@ function boot(hotData: unknown): void {
     } satisfies Partial<Record<keyof GeodeDebug, PropertyDescriptor>>);
   }
 
-  (window as unknown as { claude?: HotHost }).claude?.hot?.snapshot?.(() => ({ save: engine.state() }));
+  (window as unknown as { claude?: HotHost }).claude?.hot?.snapshot?.(() => {
+    engine.flush(); // bank coins held on a re-cut offer before handing the save over
+    return { save: engine.state() };
+  });
+
+  // The title screen covers the workbench; the game holds still until Play.
+  let titleUp = false;
+  if (!window.__SKIP_INTRO__) {
+    titleUp = true;
+    engine.setPaused(true, 'title');
+    sound.setScene('title');
+    void createIntro(shell, engine, sound)
+      .show()
+      .finally(() => {
+        titleUp = false;
+        engine.setPaused(false, 'title');
+        sound.setScene('game');
+      });
+  } else sound.setScene('game');
 
   let last = performance.now();
   const frame = (now: number): void => {
@@ -103,7 +133,10 @@ function boot(hotData: unknown): void {
     if (simDt > 0) engine.update(simDt);
     const view = engine.view();
     hud.update(dt, view);
-    renderer.render(view);
+    if (!titleUp) {
+      tutorial.update(dt, view);
+      renderer.render(view);
+    }
     requestAnimationFrame(frame);
   };
   syncLayout();

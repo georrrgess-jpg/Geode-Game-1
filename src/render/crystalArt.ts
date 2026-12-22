@@ -1,10 +1,12 @@
-/** The 48 crystal specimens: faceted, glossy gems on little stone bases. */
+/** The 48 crystal specimens: faceted, glossy gems with inner fire, on a plinth that shows their rarity. */
 import type { CrystalDef } from '../shared/types';
 import { INK, displayFont } from '../shared/theme';
 import {
   TAU, type Ctx, type Pt, type RGB, SpriteCache, alpha, bucket, clamp, css, dprOf, fillPoly, glint,
-  glow, hsl, mixRgb, rays, rgb, rng, strokeLine, tracePoly,
+  glow, hsl, mixRgb, orb, rays, rgb, rng, strokeLine, tracePoly,
 } from './geodeUtil';
+import { getTier } from '../data/catalog';
+import { MATERIALS, shadeOf } from './geodeShell';
 
 const sprites = new SpriteCache(72, 5_000_000);
 
@@ -24,7 +26,7 @@ interface Gem {
 function makeTone(color: string, color2: string): (k: number) => RGB {
   const base = rgb(color);
   const light = rgb(color2);
-  const deep = mixRgb(base, rgb('#1C0F3D'), 0.62);
+  const deep = mixRgb(shadeOf(base), rgb('#1C0F3D'), 0.22);
   const white = rgb('#FFFFFF');
   return (k) => {
     if (k <= 0) return mixRgb(base, deep, -k);
@@ -46,6 +48,15 @@ function facet(g: Gem, pts: Pt[], k: number, edge = 0.42): void {
   grad.addColorStop(0, css(g.tone(k + 0.2)));
   grad.addColorStop(1, css(g.tone(k - 0.16)));
   fillPoly(ctx, pts, grad);
+  // An inner reflection: each face shows a sliver of the facets behind it.
+  if (pts.length >= 3) {
+    const a = pts[0]!;
+    const b = pts[1]!;
+    const c = pts[pts.length - 1]!;
+    const mid = (p: Pt, q: Pt, t: number): Pt => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    const far = pts[Math.floor(pts.length / 2)]!;
+    fillPoly(ctx, [mid(a, b, 0.12), mid(a, far, 0.62), mid(a, c, 0.55)], css(g.tone(Math.max(-1, Math.min(1, k + (k > 0.2 ? -0.42 : 0.5)))), 0.34));
+  }
   ctx.strokeStyle = css(g.tone(Math.min(1, k + 0.55)), edge);
   ctx.lineWidth = g.lw * 0.38;
   ctx.stroke();
@@ -486,27 +497,129 @@ const SHAPES: Record<CrystalDef['shape'], (g: Gem) => void> = {
   leaf: shapeLeaf,
 };
 
+/** The plinth: rough stone, silver-bound stone, rune-lit obsidian or a jewelled golden dais. */
 function paintBase(g: Gem): void {
-  const stone: Gem = { ...g, tone: makeTone('#75625F', '#BCA596') };
+  const { ctx, c } = g;
+  const mat = MATERIALS[getTier(c.tier).silhouette];
+  const stoneColours: Record<CrystalDef['rarity'], [string, string]> = {
+    COMMON: [mat.base, mat.hi],
+    RARE: [mat.base, mat.hi],
+    EPIC: ['#3A1F5C', '#B78CE8'],
+    MYTHIC: ['#E8A012', '#FFF4B0'],
+  };
+  const stone: Gem = { ...g, tone: makeTone(...stoneColours[c.rarity]) };
   const edge: Pt[] = [
-    [-0.76, 0.8], [-0.63, 0.6], [-0.3, 0.5], [0.18, 0.53], [0.6, 0.58], [0.78, 0.79], [0.54, 0.94], [-0.52, 0.95],
+    [-0.78, 0.79], [-0.65, 0.6], [-0.3, 0.5], [0.18, 0.53], [0.62, 0.58], [0.8, 0.78], [0.56, 0.95], [-0.54, 0.96],
   ];
   const table: Pt[] = [
-    [-0.55, 0.72], [-0.44, 0.64], [-0.2, 0.58], [0.14, 0.61], [0.42, 0.65], [0.56, 0.74], [0.36, 0.8], [-0.36, 0.8],
+    [-0.57, 0.72], [-0.46, 0.64], [-0.2, 0.58], [0.14, 0.61], [0.44, 0.65], [0.58, 0.74], [0.38, 0.8], [-0.38, 0.8],
   ];
   cutStone(stone, edge, table, 0.06, 0.62);
+  const band = (color: string, lit: string): void => {
+    strokeLine(ctx, [[-0.7, 0.81], [-0.4, 0.875], [0.4, 0.875], [0.71, 0.8]], INK, 0.1);
+    strokeLine(ctx, [[-0.7, 0.81], [-0.4, 0.875], [0.4, 0.875], [0.71, 0.8]], color, 0.066);
+    strokeLine(ctx, [[-0.68, 0.795], [-0.4, 0.858], [0.38, 0.858]], lit, 0.018);
+  };
+  const stud = (x: number, y: number, s: number, color: string, pale: string): void => {
+    const d: Pt[] = [[x, y - s], [x + s, y], [x, y + s], [x - s, y]];
+    fillPoly(ctx, d, color);
+    fillPoly(ctx, [d[3]!, d[0]!, [x, y]], pale);
+    ctx.beginPath();
+    tracePoly(ctx, d);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = g.lw * 0.6;
+    ctx.stroke();
+  };
+  if (c.rarity === 'RARE') {
+    band('#B9D2F0', '#FFFFFF');
+    stud(0, 0.875, 0.085, '#1C8CFF', '#BDE6FF');
+  } else if (c.rarity === 'EPIC') {
+    band('#A64BF0', '#F2C8FF');
+    stud(0, 0.875, 0.095, '#E05BFF', '#FBD8FF');
+    stud(-0.42, 0.87, 0.06, '#E05BFF', '#FBD8FF');
+    stud(0.42, 0.87, 0.06, '#E05BFF', '#FBD8FF');
+  } else if (c.rarity === 'MYTHIC') {
+    band('#FFD23A', '#FFFBD0');
+    stud(0, 0.87, 0.115, '#FF3D7F', '#FFC2D8');
+    stud(-0.4, 0.875, 0.07, '#19C8E8', '#C8FAFF');
+    stud(0.4, 0.875, 0.07, '#22C873', '#CCFFE2');
+  }
 }
 
+/** Little points crowding the foot of the specimen; rarer stones gather more. */
 function paintChips(g: Gem): void {
-  point(g, -0.54, 0.78, 0.22, 0.07, -0.5, 0.1);
-  point(g, 0.54, 0.8, 0.2, 0.07, 0.55, -0.05);
-  point(g, 0.4, 0.84, 0.15, 0.055, 0.15, 0.2);
+  point(g, -0.54, 0.78, 0.24, 0.072, -0.5, 0.1);
+  point(g, 0.54, 0.8, 0.22, 0.072, 0.55, -0.05);
+  point(g, 0.4, 0.84, 0.16, 0.055, 0.15, 0.2);
+  if (g.c.rarity === 'COMMON') return;
+  point(g, -0.36, 0.84, 0.17, 0.056, -0.2, 0.22);
+  if (g.c.rarity !== 'MYTHIC') return;
+  point(g, -0.66, 0.77, 0.3, 0.07, -0.85, 0.12);
+  point(g, 0.67, 0.77, 0.28, 0.07, 0.9, 0);
 }
+
+/** Fire inside the stone, a cool lower edge, a polished sheen and inclusions. Gem pixels only. */
+function paintInner(g: Gem): void {
+  const { ctx, c } = g;
+  ctx.globalCompositeOperation = 'source-atop';
+  glow(ctx, 0.04, 0.26, 0.56, g.tone(0.5), 0.45);
+  glow(ctx, -0.22, -0.38, 0.34, [255, 255, 255], 0.16);
+  const fall = ctx.createLinearGradient(-0.3, -0.3, 0.8, 0.8);
+  fall.addColorStop(0, 'rgba(28,15,61,0)');
+  fall.addColorStop(1, 'rgba(28,15,61,0.34)');
+  ctx.fillStyle = fall;
+  ctx.fillRect(-1, -1, 2, 2);
+  fillPoly(ctx, [[-1, -0.02], [1, -0.86], [1, -0.72], [-1, 0.12]], 'rgba(255,255,255,0.12)');
+  // Inclusions, different for every stone.
+  const r = rng(c.tier * 1009 + c.slot * 131 + 7);
+  const starry = c.tier === 8 || c.shape === 'orb' || c.shape === 'star';
+  for (let i = 0; i < (starry ? 26 : 9); i++) {
+    const x = (r() - 0.5) * 1.3;
+    const y = (r() - 0.55) * 1.4;
+    const s = 0.007 + r() * r() * 0.02;
+    ctx.fillStyle = i % 3 === 0 ? css(g.tone(1), 0.85) : i % 3 === 1 ? 'rgba(255,255,255,0.6)' : css(g.tone(-0.5), 0.4);
+    ctx.beginPath();
+    ctx.arc(x, y, s, 0, TAU);
+    ctx.fill();
+  }
+  if (c.rarity !== 'COMMON') glint(ctx, (r() - 0.5) * 0.6, (r() - 0.3) * 0.7, 0.06, '#FFFFFF', 0.85);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+let scratch: HTMLCanvasElement | null = null;
+let shadow: HTMLCanvasElement | null = null;
 
 function paintSpecimen(ctx: Ctx, c: CrystalDef, lw: number, base: boolean): void {
   const g: Gem = { ctx, tone: makeTone(c.color, c.color2), c, lw };
   if (base) paintBase(g);
-  SHAPES[c.shape](g);
+  // The gem is built apart so its inner light never spills onto the plinth.
+  scratch ??= document.createElement('canvas');
+  scratch.width = ctx.canvas.width;
+  scratch.height = ctx.canvas.height;
+  const layer = scratch.getContext('2d');
+  if (!layer) return;
+  layer.lineJoin = 'round';
+  layer.lineCap = 'round';
+  layer.setTransform(ctx.getTransform());
+  const gem: Gem = { ...g, ctx: layer };
+  SHAPES[c.shape](gem);
+  paintInner(gem);
+  // A heavy ink edge round the whole gem: its silhouette, stamped a little off in every direction.
+  shadow ??= document.createElement('canvas');
+  shadow.width = scratch.width;
+  shadow.height = scratch.height;
+  const dark = shadow.getContext('2d');
+  if (!dark) return;
+  dark.drawImage(scratch, 0, 0);
+  dark.globalCompositeOperation = 'source-in';
+  dark.fillStyle = INK;
+  dark.fillRect(0, 0, shadow.width, shadow.height);
+  const edge = lw * Math.abs(ctx.getTransform().a) * 0.62;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (let i = 0; i < 8; i++) ctx.drawImage(shadow, Math.cos((i / 8) * TAU) * edge, Math.sin((i / 8) * TAU) * edge);
+  ctx.drawImage(scratch, 0, 0);
+  ctx.restore();
   if (base) paintChips(g);
 }
 
@@ -559,30 +672,21 @@ export function warmSpecimen(ctx: Ctx, c: CrystalDef, rest: number): boolean {
 function flourishBack(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number, time: number, strong: boolean): void {
   const col = rgb(c.color);
   const cy = y - h * 0.08;
-  if (strong) glow(ctx, x, cy, h, [255, 236, 180], 0.55);
+  if (strong) orb(ctx, x, cy, h * 1.05, [255, 236, 180], 0.55);
   switch (c.rarity) {
     case 'COMMON':
-      glow(ctx, x, cy, h * 0.82, mixRgb(col, [255, 255, 255], 0.4), 0.22);
+      orb(ctx, x, cy, h * 0.82, mixRgb(col, [255, 255, 255], 0.4), 0.24);
       break;
     case 'RARE':
-      glow(ctx, x, cy, h * 0.95, mixRgb(col, rgb('#4FB6FF'), 0.5), 0.46);
+      orb(ctx, x, cy, h, mixRgb(col, rgb('#4FB6FF'), 0.6), 0.55);
       break;
     case 'EPIC':
-      glow(ctx, x, cy, h, mixRgb(col, rgb('#C86BFF'), 0.5), 0.6);
-      rays(ctx, x, cy, h * 0.98, 8, -time * 0.22, () => '#E7B4FF', 0.2);
+      orb(ctx, x, cy, h * 1.04, mixRgb(col, rgb('#C86BFF'), 0.6), 0.7);
+      rays(ctx, x, cy, h * 0.98, 8, -time * 0.22, () => '#E7B4FF', 0.24);
       break;
     case 'MYTHIC':
-      glow(ctx, x, cy, h, rgb('#FFB020'), 0.6);
-      rays(ctx, x, cy, h * 1.0, 12, time * 0.3, (i) => (i % 2 ? '#FFE27A' : hsl(time * 40 + i * 30, 95, 68)), 0.34);
-      ctx.beginPath();
-      ctx.ellipse(x, y + h * 0.66, h * 0.86, h * 0.2, 0, 0, TAU);
-      {
-        const ring = ctx.createLinearGradient(x - h, 0, x + h, 0);
-        for (let i = 0; i <= 4; i++) ring.addColorStop(i / 4, hsl(time * 70 + i * 62, 95, 70, 0.8));
-        ctx.strokeStyle = ring;
-      }
-      ctx.lineWidth = Math.max(1, h * 0.035);
-      ctx.stroke();
+      orb(ctx, x, cy, h * 1.06, rgb('#FFB020'), 0.75);
+      rays(ctx, x, cy, h * 1.02, 12, time * 0.3, (i) => (i % 2 ? '#FFE27A' : hsl(time * 40 + i * 30, 95, 68)), 0.38);
       break;
   }
 }
@@ -631,10 +735,10 @@ export function drawCrystal(
   ctx.lineCap = 'round';
   if (opts?.locked) {
     const pulse = 0.5 + 0.5 * Math.sin(time * 1.6 + crystal.slot);
-    glow(ctx, x, y, h, [150, 122, 225], 0.3 + pulse * 0.14);
+    orb(ctx, x, y, h, [150, 122, 225], 0.3 + pulse * 0.14);
     const img = specimen(crystal, px, size, true, 'locked');
     ctx.drawImage(img, x - h, y - h, size, size);
-    glow(ctx, x, y - h * 0.06, h * 0.46, [190, 160, 255], 0.42);
+    orb(ctx, x, y - h * 0.06, h * 0.46, [190, 160, 255], 0.42);
     ctx.font = displayFont(size * 0.36);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

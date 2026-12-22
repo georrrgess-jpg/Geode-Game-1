@@ -1,101 +1,13 @@
 /**
- * Engine behaviour through the public Engine interface only (docs/CONTRACT.md, "Engine rules").
+ * Engine behaviour through the public Engine interface only (docs/CONTRACT.md, "Engine rules",
+ * as changed by docs/DESIGN_V2.md). The v2 reward loops are covered in rewards.test.ts.
  * Time is driven by update(), randomness by a fixed value and the wall clock by a variable.
- * rng 0.99 rolls a COMMON crystal with no teaser; rng 0.02 rolls an EPIC one.
  */
 import { describe, expect, it } from 'vitest';
+import { getHammer, getTier } from '../src/data/catalog';
 import * as B from '../src/game/balance';
-import { createEngine } from '../src/game/engine';
-import { SAVE_KEY, createStorage, defaultSave } from '../src/save/storage';
-import type { Engine, GameEvent, HitGrade, RenderView, SaveState } from '../src/shared/types';
-
-const T0 = 1_750_000_000_000;
-const HOUR = 3_600_000;
-const COMMON = 0.99;
-const EPIC = 0.02;
-const FINE = 1 / 240; // small enough not to step over the jackpot core
-
-type Of<T extends GameEvent['type']> = Extract<GameEvent, { type: T }>;
-
-interface Harness {
-  engine: Engine;
-  events: GameEvent[];
-  rng: number;
-  clock: number;
-  of<T extends GameEvent['type']>(type: T): Array<Of<T>>;
-  stored(): SaveState;
-  step(seconds: number, dt?: number): void;
-  until(done: () => boolean, maxSeconds?: number, dt?: number): void;
-}
-
-function setup(save: Partial<SaveState> = {}, rng: number = COMMON): Harness {
-  const data = new Map<string, string>();
-  data.set(SAVE_KEY, JSON.stringify({ ...defaultSave(T0), ...save }));
-  const storage = createStorage({
-    getItem: (k) => data.get(k) ?? null,
-    setItem: (k, v) => void data.set(k, v),
-    removeItem: (k) => void data.delete(k),
-  });
-  const events: GameEvent[] = [];
-  const h = {
-    events,
-    rng,
-    clock: T0,
-    of: <T extends GameEvent['type']>(type: T) => events.filter((e): e is Of<T> => e.type === type),
-    stored: () => storage.load(),
-    step(seconds: number, dt = 1 / 60) {
-      for (let t = 0; t < seconds; t += dt) h.engine.update(dt);
-    },
-    until(done: () => boolean, maxSeconds = 20, dt = 1 / 60) {
-      for (let t = 0; !done(); t += dt) {
-        if (t > maxSeconds) throw new Error(`condition not reached within ${maxSeconds}s (phase ${h.engine.view().phase})`);
-        h.engine.update(dt);
-      }
-    },
-  } as Harness;
-  h.engine = createEngine({ storage, rng: () => h.rng, now: () => h.clock });
-  h.engine.on((e) => events.push(e));
-  h.engine.update(1 / 60);
-  return h;
-}
-
-const isReady = (v: RenderView): boolean =>
-  (v.phase === 'IDLE' || v.phase === 'FEVER') &&
-  !v.swing && !v.split && !v.recutOffer &&
-  v.time - v.geode.spawnedAt >= B.SPAWN_TIME &&
-  v.geode.hitsDone < v.geode.hitsNeeded;
-
-function needleFits(v: RenderView, grade: HitGrade): boolean {
-  const d = Math.abs(v.needle - 0.5);
-  const z = v.zones;
-  if (grade === 'JACKPOT') return d <= z.jackpotHalf * 0.8;
-  if (grade === 'PERFECT') return d > z.jackpotHalf * 1.2 && d <= z.perfectHalf * 0.85;
-  if (grade === 'GOOD') return d > z.perfectHalf * 1.15 && d <= z.goodHalf * 0.85;
-  return d > z.goodHalf * 1.1;
-}
-
-/** Waits for a ready geode and the right needle position, swings once and waits for the impact. */
-function strike(h: Harness, grade: HitGrade = 'PERFECT'): Of<'impact'> {
-  const swings = h.of('swing').length;
-  const impacts = h.of('impact').length;
-  h.until(() => {
-    const v = h.engine.view();
-    if (isReady(v) && needleFits(v, grade)) h.engine.tap();
-    return h.of('swing').length > swings;
-  }, 30, FINE);
-  h.until(() => h.of('impact').length > impacts, 2);
-  return h.of('impact')[impacts]!;
-}
-
-/** Strikes until the current geode splits, then returns the split. */
-function crack(h: Harness, grade: HitGrade = 'PERFECT'): Of<'split'> {
-  const splits = h.of('split').length;
-  for (let i = 0; i < B.MEGA_HITS && h.of('split').length === splits; i++) strike(h, grade);
-  h.until(() => h.of('split').length > splits, 2);
-  return h.of('split')[splits]!;
-}
-
-const lastPayout = (h: Harness): Of<'payout'> => h.of('payout').at(-1)!;
+import type { RenderView, SaveState } from '../src/shared/types';
+import { EPIC, FINE, HOUR, T0, crack, isReady, lastPayout, setup, strike, type Harness } from './harness';
 
 describe('start and striking', () => {
   it('starts idle with a tier 1 geode announced on the first update', () => {
@@ -247,21 +159,22 @@ describe('progress', () => {
 });
 
 describe('Mega-Geodes', () => {
-  it('makes every 5th rock a three-hit Mega-Geode', () => {
+  it('makes every MEGA_EVERY-th rock a three-hit Mega-Geode', () => {
     const h = setup();
     const seen: boolean[] = [];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < B.MEGA_EVERY * 2; i++) {
       h.until(() => isReady(h.engine.view()), 10);
       const geode = h.engine.view().geode;
       seen.push(geode.isMega);
       expect(geode.hitsNeeded).toBe(geode.isMega ? B.MEGA_HITS : 1);
       expect(crack(h).result.isMega).toBe(geode.isMega);
     }
-    expect(seen).toEqual([false, false, false, false, true, false, false, false, false, true]);
+    expect(seen).toEqual(seen.map((_, i) => (i + 1) % B.MEGA_EVERY === 0));
+    expect(seen.filter(Boolean)).toHaveLength(2);
   });
 
   it('splits only on the third hit and pays the Mega gems', () => {
-    const h = setup({ rockCount: 4, discovered: { 'chalk-quartz': 1, 'pebble-agate': 1 } });
+    const h = setup({ rockCount: B.MEGA_EVERY - 1, discovered: { 'chalk-quartz': 1, 'pebble-agate': 1 } });
     expect(h.engine.view().geode.isMega).toBe(true);
     for (let hit = 1; hit < B.MEGA_HITS; hit++) {
       strike(h);
@@ -274,7 +187,7 @@ describe('Mega-Geodes', () => {
   });
 
   it('speeds the needle up after each hit', () => {
-    const h = setup({ rockCount: 4 });
+    const h = setup({ rockCount: B.MEGA_EVERY - 1 });
     const speed = (): number => {
       let top = 0;
       for (let i = 0; i < 300; i++) {
@@ -320,7 +233,8 @@ describe('Gold Fever', () => {
   });
 
   it('has no megas, no offers and no charging while it lasts', () => {
-    const h = setup({ feverCharge: B.FEVER_EVERY - 1, rockCount: 2 });
+    // Started three rocks short of a Mega, so one would fall inside the fever.
+    const h = setup({ feverCharge: B.FEVER_EVERY - 1, rockCount: B.MEGA_EVERY - 3 });
     crack(h);
     h.rng = EPIC;
     toFever(h);
@@ -408,7 +322,7 @@ describe('Re-Cut offer', () => {
     h.step(B.RECUT_RESULT_TIME + 0.2);
     const result = h.of('recut-result')[0]!;
     expect(result.success).toBe(success);
-    expect(Math.abs(result.coins - value * mult)).toBeLessThanOrEqual(1);
+    expect(result.coins).toBe(B.niceCoins(value * mult));
     expect(h.engine.state().coins).toBe(result.coins);
   });
 
@@ -431,7 +345,7 @@ describe('purchases', () => {
   it('buys hammer, luck and chisel levels at the listed price and saves at once', () => {
     const h = setup({ coins: 1000 });
     expect(h.engine.costs()).toEqual({
-      hammer: B.hammerCost(1), luck: B.luckCost(1), chisel: B.chiselCost(1), nextTier: 250,
+      hammer: B.hammerCost(1), luck: B.luckCost(1), chisel: B.chiselCost(1), nextTier: getTier(2).unlockCost,
     });
     expect(h.engine.buyHammer()).toBe(true);
     expect(h.engine.buyLuck()).toBe(true);
@@ -459,10 +373,10 @@ describe('purchases', () => {
   });
 
   it('unlocks and switches tiers without counting a new rock', () => {
-    const h = setup({ coins: 1000 });
+    const h = setup({ coins: getTier(2).unlockCost + 500 });
     expect(h.engine.selectTier(2)).toBe(false);
     expect(h.engine.unlockNextTier()).toBe(true);
-    expect(h.engine.state().coins).toBe(750);
+    expect(h.engine.state().coins).toBe(500);
     expect(h.engine.state().unlockedTier).toBe(2);
     h.engine.selectTier(1);
     h.engine.selectTier(2);
@@ -476,7 +390,7 @@ describe('purchases', () => {
   });
 
   it('buys and equips a special hammer with gems', () => {
-    const h = setup({ gems: 100 });
+    const h = setup({ gems: getHammer('magnet').gemCost + 75 });
     expect(h.engine.equipHammer('magnet')).toBe(false);
     expect(h.engine.purchaseSpecialHammer('magnet')).toBe(true);
     expect(h.engine.state().gems).toBe(75);
@@ -551,7 +465,7 @@ describe('offline earnings', () => {
 
 describe('Starlight Prestige', () => {
   const veteran: Partial<SaveState> = {
-    coins: 999, gems: 50, lifetimeCoins: 4_000_000, hammerLevel: 9, luckLevel: 5, chiselLevel: 3,
+    coins: 999, gems: 50, lifetimeCoins: 16 * B.PRESTIGE_DIVISOR, hammerLevel: 9, luckLevel: 5, chiselLevel: 3,
     unlockedTier: 6, selectedTier: 6, artisanLevel: 7, tierCracks: [40, 5, 0, 0, 0, 0, 0, 0],
     ownedHammers: ['magnet'], equippedHammer: 'magnet', discovered: { 'chalk-quartz': 4 }, shelfClaimed: [1],
   };
@@ -574,7 +488,7 @@ describe('Starlight Prestige', () => {
     expect(h.engine.prestige()).toBe(true);
     expect(h.engine.state()).toMatchObject({
       coins: 0, hammerLevel: 1, luckLevel: 1, chiselLevel: 0, unlockedTier: 1, selectedTier: 1,
-      gems: 50, lifetimeCoins: 4_000_000, artisanLevel: 7, totalShards: 4, ownedHammers: ['magnet'],
+      gems: 50, lifetimeCoins: 16 * B.PRESTIGE_DIVISOR, artisanLevel: 7, totalShards: 4, ownedHammers: ['magnet'],
       equippedHammer: 'magnet', discovered: { 'chalk-quartz': 4 }, shelfClaimed: [1],
     });
     expect(h.engine.state().tierCracks[0]).toBe(40);
@@ -606,7 +520,9 @@ describe('secrets, options and reset', () => {
     h.engine.setOption('music', false);
     h.engine.flush();
     expect(h.stored()).toMatchObject({ muted: true, music: false });
-    expect(h.of('options').at(-1)).toEqual({ type: 'options', muted: true, music: false });
+    expect(h.of('options').at(-1)).toEqual({
+      type: 'options', muted: true, music: false, musicVol: 0.8, sfxVol: 1, haptics: true,
+    });
   });
 
   it('wipes the save on reset', () => {

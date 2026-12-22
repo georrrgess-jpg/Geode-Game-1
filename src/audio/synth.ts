@@ -172,6 +172,110 @@ export function partials(b: Buf, t: number, f: number, amp: number, list: Partia
   }
 }
 
+export interface FmOpts {
+  /** Modulator frequency as a multiple of the carrier. */
+  ratio?: number;
+  /** Modulation index at the start, decaying toward `floor`. */
+  index?: number;
+  floor?: number;
+  indexTau?: number;
+  a?: number;
+  tau?: number;
+  dur?: number;
+}
+
+/** Two-operator FM: electric piano, glassy bells. */
+export function fm(b: Buf, t: number, f: number, amp: number, o: FmOpts = {}): void {
+  const ratio = o.ratio ?? 1;
+  const floor = o.floor ?? 0.15;
+  const a = o.a ?? 0.003;
+  const tau = o.tau ?? 0.6;
+  const dur = o.dur ?? a + tau * 5;
+  const start = Math.floor(t * RENDER_RATE);
+  const n = Math.min(b.data.length - start, Math.floor(dur * RENDER_RATE));
+  const step = f / RENDER_RATE;
+  const decay = Math.exp(-1 / (tau * RENDER_RATE));
+  const iDecay = Math.exp(-1 / ((o.indexTau ?? 0.12) * RENDER_RATE));
+  const attack = Math.max(1, Math.floor(a * RENDER_RATE));
+  const tail = Math.floor(0.015 * RENDER_RATE);
+  let level = 1;
+  let index = (o.index ?? 1.4) - floor;
+  for (let i = 0; i < n; i++) {
+    const p = step * i;
+    let env: number;
+    if (i < attack) env = i / attack;
+    else {
+      env = level;
+      level *= decay;
+    }
+    if (n - i < tail) env *= (n - i) / tail;
+    const mod = sin(p * ratio) * ((floor + index) / TAU);
+    index *= iDecay;
+    b.data[start + i]! += sin(p + mod) * env * amp;
+  }
+}
+
+/** Karplus-Strong plucked string. `t60` is the ring time, `bright` the pick hardness (0..1). */
+export function pluck(b: Buf, t: number, f: number, amp: number, t60 = 1.6, bright = 0.5): void {
+  const start = Math.floor(t * RENDER_RATE);
+  const n = b.data.length - start;
+  const delay = RENDER_RATE / f - 0.5;
+  const size = Math.ceil(delay) + 3;
+  const line = new Float32Array(size);
+  const loss = Math.pow(0.001, 1 / (f * t60));
+  const burst = Math.ceil(delay);
+  const excite = new Float32Array(burst);
+  let low = 0;
+  let mean = 0;
+  for (let i = 0; i < burst; i++) {
+    low += (0.15 + 0.8 * bright) * (b.rand() * 2 - 1 - low);
+    excite[i] = low;
+    mean += low / burst;
+  }
+  const whole = Math.floor(delay);
+  const frac = delay - whole;
+  let w = 0;
+  for (let i = 0; i < n; i++) {
+    const r = (w - whole + size) % size;
+    const r1 = (r - 1 + size) % size;
+    const r2 = (r - 2 + size) % size;
+    const x0 = line[r]! + (line[r1]! - line[r]!) * frac;
+    const x1 = line[r1]! + (line[r2]! - line[r1]!) * frac;
+    const y = (i < burst ? excite[i]! - mean : 0) + loss * 0.5 * (x0 + x1);
+    line[w] = y;
+    w = (w + 1) % size;
+    b.data[start + i]! += y * amp;
+  }
+}
+
+/**
+ * One partial of a seamless loop covering the whole buffer: the pitch (and any vibrato) is
+ * rounded to whole cycles, so the end meets the start without a click.
+ */
+export function loopPartial(
+  b: Buf, f: number, amp: number, phase = 0, vib?: [rate: number, depth: number],
+): void {
+  const n = b.data.length;
+  const seconds = n / RENDER_RATE;
+  const cycles = Math.max(1, Math.round(f * seconds));
+  if (cycles / seconds > RENDER_RATE * 0.44) return;
+  const vibCycles = vib ? Math.max(1, Math.round(vib[0] * seconds)) : 0;
+  const swing = vib ? (vib[1] * cycles) / (TAU * vibCycles) : 0;
+  for (let i = 0; i < n; i++) {
+    const x = i / n;
+    b.data[i]! += sin(phase + cycles * x + (swing ? swing * sin(vibCycles * x) : 0)) * amp;
+  }
+}
+
+/** Scale to a target peak without touching the ends (for loops). */
+export function normalise(data: Float32Array, peak: number): Float32Array {
+  let max = 0;
+  for (let i = 0; i < data.length; i++) max = Math.max(max, Math.abs(data[i]!));
+  const g = max > 0 ? peak / max : 0;
+  for (let i = 0; i < data.length; i++) data[i]! *= g;
+  return data;
+}
+
 /** Scale to a target peak and soften both ends so nothing clicks. */
 export function finish(b: Buf, peak: number): Float32Array {
   const d = b.data;

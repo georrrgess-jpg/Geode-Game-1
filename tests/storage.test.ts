@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { xpForLevel } from '../src/game/balance';
+import { goalFor } from '../src/data/rewards';
+import { CHEST_EVERY, xpForLevel } from '../src/game/balance';
 import { SAVE_KEY, createStorage, defaultSave, sanitizeSave } from '../src/save/storage';
 import type { SaveState } from '../src/shared/types';
 
@@ -29,7 +30,19 @@ const rich = (): SaveState => ({
   unlockedTier: 4, selectedTier: 3, artisanLevel: 5, artisanXp: 12, tierCracks: [31, 4, 2, 0, 0, 0, 0, 0],
   discovered: { 'chalk-quartz': 3, 'dawn-star': 1 }, shelfClaimed: [1], ownedHammers: ['magnet', 'cosmic'],
   equippedHammer: 'cosmic', totalShards: 2, totalCracks: 37, rockCount: 38, feverCharge: 7,
-  muted: true, music: false,
+  muted: true, music: false, claimedLevels: [2, 3, 5], nextGoalIndex: 6,
+  goals: [{ index: 3, tier: 4, progress: 1 }, { index: 4, tier: 4, progress: 3 }, { index: 5, tier: 2, progress: 0 }],
+  chestCharge: 11, chestsReady: 2, boostCracks: 14, dailyLast: '2025-06-14', dailyCount: 9, tutorial: 3,
+  tips: ['recut', 'fever'], musicVol: 0.25, sfxVol: 0, haptics: false,
+});
+
+/** A save written by v1: every v1 field, none of the v2 ones. */
+const v1Save = () => ({
+  version: 2, coins: 5321, gems: 140, lifetimeCoins: 90_000, hammerLevel: 12, luckLevel: 6, chiselLevel: 4,
+  unlockedTier: 4, selectedTier: 4, artisanLevel: 11, artisanXp: 30, tierCracks: [80, 40, 20, 9, 0, 0, 0, 0],
+  discovered: { 'chalk-quartz': 12, 'royal-amethyst': 2 }, shelfClaimed: [1], ownedHammers: ['magnet'],
+  equippedHammer: 'magnet', totalShards: 1, totalCracks: 149, rockCount: 160, feverCharge: 4, muted: false,
+  music: true, lastSeen: NOW - 60_000,
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -45,7 +58,8 @@ describe('sanitizeSave', () => {
 
   it('fills every missing field', () => {
     expect(sanitizeSave({}, NOW)).toEqual(defaultSave(NOW));
-    expect(sanitizeSave({ coins: 80 }, NOW)).toEqual({ ...defaultSave(NOW), coins: 80 });
+    // Coins are progress, so this player is not sent to the tutorial.
+    expect(sanitizeSave({ coins: 80 }, NOW)).toEqual({ ...defaultSave(NOW), coins: 80, tutorial: 99 });
   });
 
   it('clamps NaN, negative, infinite and wrong-typed numbers', () => {
@@ -57,7 +71,7 @@ describe('sanitizeSave', () => {
       },
       NOW,
     );
-    expect(s).toEqual({ ...defaultSave(NOW), unlockedTier: 8, rockCount: 4, feverCharge: 10 });
+    expect(s).toEqual({ ...defaultSave(NOW), unlockedTier: 8, rockCount: 4, feverCharge: 10, tutorial: 99 });
   });
 
   it('keeps levels finite and XP inside the current level', () => {
@@ -100,6 +114,61 @@ describe('sanitizeSave', () => {
     for (const lastSeen of [NOW + 1e9, -4, 0, Number.NaN, 'yesterday', undefined]) {
       expect(sanitizeSave({ lastSeen }, NOW).lastSeen).toBe(NOW);
     }
+  });
+});
+
+describe('v2 fields', () => {
+  it('loads a v1 save with its progress intact and no tutorial', () => {
+    const old = v1Save();
+    const s = sanitizeSave(old, NOW);
+    expect(s).toEqual({ ...defaultSave(NOW), ...old, tutorial: 99 });
+    expect(createStorage(mapBackend(JSON.stringify(old))).load()).toMatchObject({ coins: 5321, tutorial: 99 });
+  });
+
+  it('still teaches a player who never cracked anything', () => {
+    expect(sanitizeSave({ rockCount: 1, muted: true }, NOW).tutorial).toBe(0);
+    expect(sanitizeSave({ totalCracks: 1 }, NOW).tutorial).toBe(99);
+    expect(sanitizeSave({ totalCracks: 1, tutorial: 2 }, NOW).tutorial).toBe(2);
+  });
+
+  it('cleans up the Level Road, tips and volumes', () => {
+    const s = sanitizeSave(
+      {
+        claimedLevels: [5, 2, 2, 1, -3, 2.5, '4', 1e9, null], tips: ['fever', 'fever', '', 7, 'x'.repeat(80)],
+        musicVol: 3, sfxVol: -1, haptics: 'no', tutorial: 500,
+      },
+      NOW,
+    );
+    expect(s.claimedLevels).toEqual([2, 5]);
+    expect(s.tips).toEqual(['fever']);
+    expect([s.musicVol, s.sfxVol, s.haptics, s.tutorial]).toEqual([1, 0, true, 99]);
+    expect(sanitizeSave({ musicVol: Number.NaN, sfxVol: 'loud' }, NOW)).toMatchObject({ musicVol: 0.8, sfxVol: 1 });
+  });
+
+  it('keeps only usable goals, at most three, and never reuses a goal number', () => {
+    const s = sanitizeSave(
+      {
+        nextGoalIndex: 1,
+        goals: [
+          null, { index: 'a' }, { index: 7, tier: 99, progress: 1e9 }, { index: 7, tier: 1, progress: 0 },
+          { index: 1, tier: 1, progress: -4 }, { index: 2 }, { index: 9 },
+        ],
+      },
+      NOW,
+    );
+    expect(s.goals.map((g) => g.index)).toEqual([7, 1, 2]);
+    expect(s.goals[0]).toEqual({ index: 7, tier: 8, progress: goalFor(7, 8).target });
+    expect(s.goals[1]).toEqual({ index: 1, tier: 1, progress: 0 });
+    expect(s.nextGoalIndex).toBe(8);
+    expect(sanitizeSave({ goals: 'none' }, NOW).goals).toEqual([]);
+  });
+
+  it('bounds the chest, boost and daily fields', () => {
+    const s = sanitizeSave(
+      { chestCharge: 500, chestsReady: -2, boostCracks: 1e12, dailyLast: 'yesterday', dailyCount: 3.7 },
+      NOW,
+    );
+    expect([s.chestCharge, s.chestsReady, s.boostCracks, s.dailyLast, s.dailyCount]).toEqual([CHEST_EVERY - 1, 0, 100_000, '', 3]);
   });
 });
 

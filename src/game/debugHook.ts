@@ -10,7 +10,7 @@ export function installDebugHook(src: DebugSource): void {
   if (typeof window === 'undefined') return;
   const hook = {} as Record<string, unknown>;
   for (const [key, value] of Object.entries(src)) {
-    const isAction = key.startsWith('force') || key.startsWith('grant');
+    const isAction = /^(force|grant|skip)/.test(key);
     Object.defineProperty(
       hook,
       key,

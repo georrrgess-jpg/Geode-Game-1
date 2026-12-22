@@ -1,11 +1,16 @@
-/** Turns game events and secret pokes into particles, text, banners and hammer/chisel flourishes. */
+/**
+ * Turns game events and secret pokes into one readable sequence: impact and grade, the split,
+ * then the reward and coins flying to the bank. Progression events are effects only where the
+ * menus already announce them.
+ */
 import { getCrystal, getHammer, getTier, TIERS } from '../data/catalog';
-import { LEVEL_UP_GEMS, SPAWN_TIME, streakMult } from '../game/balance';
-import type { Stage } from '../shared/layout';
+import { GOLDEN_MULT, SPAWN_TIME, streakMult } from '../game/balance';
+import { BANNER_HEIGHT, BANNER_TOP, GOAL_HEIGHT, GOAL_TOP, SIDE_WIDTH, isShortWide, type Stage } from '../shared/layout';
 import { COIN_GOLD, EMBER, EMERALD, formatNum, GEM_TEAL, RARITY_COLOR } from '../shared/theme';
-import type { GameEvent, HitGrade, Layout, SecretId } from '../shared/types';
-import { rand, shade, TAU } from './fxMath';
-import type { TextStyle, Vfx } from './vfx';
+import type { ActiveGeode, GameEvent, HitGrade, Layout, Point, Rarity, SecretId } from '../shared/types';
+import { clamp, rand, shade, TAU } from './fxMath';
+import type { Tone } from './fxHeadline';
+import type { Vfx } from './vfx';
 
 /** What the celebrations need from the renderer. */
 export interface Scene {
@@ -14,35 +19,66 @@ export interface Scene {
   layout: Layout;
   reduced: boolean;
   tier: number;
+  /** 2x coins are running. */
+  boost: boolean;
+  /** What the last split was, for the reward that follows it. */
+  last: { auto: boolean; fever: boolean; golden: boolean };
+  /** News to put under the next grade word. */
+  note: string;
   /** Current head position of the hammer. */
   hammerHead(): { x: number; y: number };
   spinHammer(turns: number, seconds: number): void;
-  jigChisel(): void;
+  /** Every buddy on the bench does a little cheer. */
+  cheer(): void;
+  /** One buddy was tapped. */
+  pokeBuddy(slot: number): void;
   shake(px: number): void;
   hitStop(seconds: number): void;
 }
 
 const CONFETTI = ['#FF5D73', '#FFB020', '#FFE45C', '#4BE38A', '#4FB6FF', '#B36BFF', '#FFF4DC'];
+const GOLD_BITS = ['#FFF2A8', '#FFD24A', '#FFB31F', '#FFFFFF'];
 
-/** Lane positions for floating text; spaced so lines never overlap. */
-export function textLanes(stage: Stage): { status: number; grade: number; gain: number; bonus: number } {
-  // Stay under the top HUD row (tier chip, toasts, streak badge), which covers the canvas.
-  const grade = Math.max(stage.floatText.y, stage.y + 110);
-  const gain = grade + 34;
-  // Very short stages (landscape phones) have no room for a second payout row.
-  const bonus = stage.h < 260 ? gain : grade + (stage.h < 420 ? 58 : 63);
-  return { status: grade - 38, grade, gain, bonus };
+/** Headline priorities: the newest of equals wins. */
+const P_GRADE = 2;
+const P_REWARD = 2;
+const P_SPAWN = 3;
+const P_EVENT = 4;
+
+/** Where the DOM badges sit, so effects can point at them. */
+export function anchors(s: Scene): { chest: Point; streak: Point; goal: Point; level: Point } {
+  const y = s.stage.y + BANNER_TOP + BANNER_HEIGHT / 2;
+  return {
+    chest: { x: SIDE_WIDTH / 2, y },
+    streak: { x: s.layout.width - SIDE_WIDTH / 2, y },
+    goal: isShortWide(s.layout.width, s.layout.height)
+      ? { x: s.layout.width / 4 - 40, y: s.stage.y + 84 }
+      : { x: s.layout.width / 2, y: s.stage.y + GOAL_TOP + GOAL_HEIGHT / 2 },
+    level: { x: 30, y: Math.max(14, s.layout.safeTop - 30) },
+  };
+}
+
+/** The single spot every headline uses: above the rock, below the DOM banner and goal pill. */
+export function headlineSpot(stage: Stage, width: number): { x: number; y: number; maxWidth: number } {
+  // short landscape: there is no room above the rock, but plenty beside it
+  if (stage.h < 300 && width > stage.h * 2) return { x: width * 0.2, y: stage.y + stage.h * 0.68, maxWidth: width * 0.32 };
+  // far enough down that the news pill in the goal slot never covers the words
+  const clear = GOAL_TOP + GOAL_HEIGHT + 20 + 34 * clamp(stage.geode.r / 96, 0.6, 1.15);
+  return { x: width / 2, y: Math.max(stage.floatText.y, stage.y + clear), maxWidth: width - 28 };
 }
 
 const count = (s: Scene, n: number): number => Math.max(1, Math.round(s.reduced ? n * 0.4 : n));
+const textSize = (s: Scene, size: number): number => Math.round(size * clamp(s.stage.geode.r / 96, 0.76, 1.15));
 
-function confetti(s: Scene, x: number, y: number, n: number, angle = -Math.PI / 2, spread = Math.PI): void {
+function confetti(
+  s: Scene, x: number, y: number, n: number, angle = -Math.PI / 2, spread = Math.PI, colors = CONFETTI,
+): void {
   for (let i = 0; i < count(s, n); i++) {
     const a = angle + rand(-spread / 2, spread / 2);
     const v = rand(150, 420);
     s.vfx.emit('confetti', x, y, {
       vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 420, drag: 1.7, size: rand(7, 12),
-      life: rand(1.1, 1.8), color: CONFETTI[i % CONFETTI.length]!, vr: rand(-10, 10),
+      life: rand(1.1, 1.8), color: colors[i % colors.length]!, vr: rand(-10, 10),
     });
   }
 }
@@ -64,10 +100,6 @@ function chips(s: Scene, x: number, y: number, n: number, color: string, speed: 
   });
 }
 
-function status(s: Scene, text: string, style: TextStyle = 'status', size = 23): void {
-  s.vfx.say('status', text, style, s.stage.geode.x, textLanes(s.stage).status, size, 1.35);
-}
-
 function hammerSparks(s: Scene, color: string, n: number): void {
   const h = s.hammerHead();
   s.vfx.spray('spark', h.x, h.y, count(s, n), { speed: [140, 320], g: 500, drag: 2, size: 4, life: 0.55, color });
@@ -75,26 +107,35 @@ function hammerSparks(s: Scene, color: string, n: number): void {
   s.vfx.ring(h.x, h.y, s.stage.geode.r * 0.75, color, 0.45);
 }
 
+/** Sparks arc up to a DOM badge and ring it, so the eye follows. */
+function beckon(s: Scene, to: Point, color: string, n = 7): void {
+  const { x, y, r } = s.stage.geode;
+  s.vfx.stream(x, y - r * 0.4, to.x, to.y, count(s, n), color);
+  s.vfx.ring(to.x, to.y, 52, color, 0.5, 0.55);
+  s.vfx.ring(to.x, to.y, 40, '#FFF4DC', 0.45, 0.66);
+}
+
 // ---------- impacts and splits ----------
 
-const GRADE_TEXT: Record<HitGrade, [string, TextStyle, number]> = {
-  MISS: ['MISS', 'miss', 26],
-  GOOD: ['GOOD', 'good', 29],
-  PERFECT: ['PERFECT!', 'perfect', 37],
-  JACKPOT: ['JACKPOT!', 'jackpot', 43],
+const GRADE_TEXT: Record<HitGrade, [string, Tone, number]> = {
+  MISS: ['MISS', 'miss', 28],
+  GOOD: ['GOOD', 'good', 31],
+  PERFECT: ['PERFECT!', 'perfect', 38],
+  JACKPOT: ['JACKPOT!', 'jackpot', 44],
 };
+
+const trimMult = (m: number): string => (Number.isInteger(m) ? String(m) : m.toFixed(2).replace(/0$/, ''));
 
 export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): void {
   const { stage, vfx } = s;
   const r = stage.geode.r;
-  const tier = getTier(s.tier);
-  const shell = shade(tier.shell, 0.14);
+  const shell = shade(getTier(s.tier).shell, 0.14);
   const final = e.hit >= e.hitsNeeded;
 
   if (e.isAuto) {
     const x = stage.geode.x - r * 0.84;
     const y = stage.geode.y + r * 0.45;
-    vfx.burst(x, y, r * 0.24, '#8CFFC0');
+    vfx.burst(x, y, r * 0.22, '#8CFFC0');
     vfx.spray('chip', x, y, count(s, 4), {
       angle: -Math.PI * 0.75, spread: Math.PI * 0.8, speed: [80, 210], g: 800, size: 4, life: 0.55, color: shell,
     });
@@ -103,32 +144,49 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
 
   const { x, y } = stage.hammer.impact;
   const big = e.grade === 'PERFECT' || e.grade === 'JACKPOT';
-  const burstSize = r * ({ MISS: 0.24, GOOD: 0.36, PERFECT: 0.5, JACKPOT: 0.62 }[e.grade]);
+  const burstSize = r * { MISS: 0.24, GOOD: 0.36, PERFECT: 0.5, JACKPOT: 0.62 }[e.grade];
   vfx.burst(x, y, burstSize, e.grade === 'MISS' ? '#C9C3DD' : '#FFE45C');
-  chips(s, x, y, { MISS: 4, GOOD: 8, PERFECT: 13, JACKPOT: 18 }[e.grade], shell, big ? 360 : 260, r * 0.062);
+  chips(s, x, y, { MISS: 4, GOOD: 8, PERFECT: 12, JACKPOT: 16 }[e.grade], shell, big ? 360 : 260, r * 0.062);
   for (const side of [-1, 1]) {
     vfx.emit('dust', x + side * r * 0.35, y + 6, { vx: side * 70, drag: 3, size: r * 0.24, life: 0.45, color: '#E9D3AE' });
   }
   if (big) {
-    vfx.ring(x, y, r * (e.grade === 'JACKPOT' ? 1.5 : 1.1), e.grade === 'JACKPOT' ? '#FFE45C' : '#FFC86B');
+    const color = e.grade === 'JACKPOT' ? '#FFE45C' : '#5BF0A6';
+    vfx.ring(x, y, r * (e.grade === 'JACKPOT' ? 1.5 : 1.1), color);
     vfx.spray('spark', x, y, count(s, e.grade === 'JACKPOT' ? 14 : 8), {
-      speed: [220, 460], drag: 3.5, size: 4.5, life: 0.4, color: '#FFF3B0',
+      speed: [220, 460], drag: 3.5, size: 4.5, life: 0.4, color: e.grade === 'JACKPOT' ? '#FFF3B0' : '#C8FFE2',
     });
+    s.cheer();
   }
 
   const finale = e.isMega && final;
   s.shake(finale ? 11 : { MISS: 2, GOOD: 4, PERFECT: 6.5, JACKPOT: 9 }[e.grade]);
   if (finale || e.grade === 'JACKPOT') s.hitStop(0.06);
   else if (e.grade === 'PERFECT') s.hitStop(0.045);
-  if (e.grade === 'JACKPOT') vfx.flash('#FFF4B0', 0.45, 0.3);
+  if (e.grade === 'JACKPOT') vfx.flash('#FFF4B0', 0.4, 0.3);
 
-  const [text, style, size] = GRADE_TEXT[e.grade];
+  const [text, tone, size] = GRADE_TEXT[e.grade];
   const mult = streakMult(e.streak);
-  const badge = big && mult > 1 ? `x${Number.isInteger(mult) ? mult : mult.toFixed(2).replace(/0$/, '')}` : '';
-  vfx.say('grade', text, style, stage.geode.x, textLanes(stage).grade, size, 1.05, badge);
+  let sub = '';
+  if (e.isMega && !final) sub = `${e.hitsNeeded - e.hit} more!`;
+  else if (big && e.streak === 8) sub = `UNSTOPPABLE!  x${trimMult(mult)}`;
+  else if (big && e.streak === 5) sub = `ON FIRE!  x${trimMult(mult)}`;
+  else if (big && mult > 1) sub = `Streak x${trimMult(mult)}`;
+  else sub = s.note;
+  s.note = '';
+  vfx.headline.clear(); // this blow is the news now
+  vfx.headline.show({ text, tone, size: textSize(s, size), sub, prio: P_GRADE, life: final ? 0.85 : 0.7 });
 
-  if (e.isMega && !final) {
-    vfx.say('status', `${e.hitsNeeded - e.hit} MORE!`, 'status', stage.geode.x, textLanes(stage).status, 22, 0.8);
+  // streak escalation: a burst of fire that climbs to the streak badge
+  if (big && (e.streak === 5 || e.streak === 8)) {
+    const hot = e.streak === 8;
+    beckon(s, anchors(s).streak, hot ? '#FF5D4D' : EMBER, hot ? 11 : 7);
+    vfx.ring(stage.geode.x, stage.geode.y, r * (hot ? 2 : 1.6), EMBER, 0.6, 0.06);
+    hammerSparks(s, hot ? '#FF6B4A' : '#FFB020', hot ? 18 : 12);
+    if (hot) {
+      vfx.raysAt(stage.geode.x, stage.geode.y, r * 2.2, EMBER, 1);
+      confetti(s, stage.geode.x, stage.geode.y, 14, -Math.PI / 2, Math.PI, ['#FF5D4D', '#FFB020', '#FFE45C']);
+    }
   }
 }
 
@@ -137,22 +195,21 @@ export function onSplit(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
   const { x, y, r } = stage.geode;
   const res = e.result;
   const crystal = getCrystal(res.crystalId);
-  const tier = getTier(res.tier);
-  const shell = shade(tier.shell, 0.14);
-  const k = res.isAuto ? 0.35 : res.fever ? 0.7 : res.isMega ? 1.7 : 1;
+  const shell = shade(getTier(res.tier).shell, 0.14);
+  const k = res.isAuto ? 0.35 : res.fever ? 0.7 : res.isMega ? 1.6 : 1;
 
-  chips(s, x, y - r * 0.2, Math.round(11 * k), shell, 390, r * 0.075);
-  vfx.spray('shard', x, y - r * 0.15, count(s, 13 * k), {
+  chips(s, x, y - r * 0.2, Math.round(10 * k), shell, 390, r * 0.075);
+  vfx.spray('shard', x, y - r * 0.15, count(s, 12 * k), {
     angle: -Math.PI / 2, spread: Math.PI * 1.25, speed: [160, 430], g: 700, drag: 0.8,
     size: r * 0.075, life: 0.9, color: crystal.color, color2: crystal.color2,
   });
-  twinkles(s, x, y, r * 1.1, Math.round(9 * k), crystal.color2);
+  twinkles(s, x, y, r * 1.1, Math.round(8 * k), crystal.color2);
   if (res.isAuto) return;
 
-  vfx.ring(x, y, r * 1.55, crystal.color, 0.5);
+  if (res.rarity !== 'COMMON') vfx.ring(x, y, r * 1.55, crystal.color, 0.5);
   if (res.rarity === 'MYTHIC') {
     vfx.raysAt(x, y, r * 2.7, null, 1.35);
-    vfx.flash('#FFF4DC', 0.55, 0.4);
+    vfx.flash('#FFF4DC', 0.5, 0.4);
     vfx.ring(x, y, r * 2, '#FF7AD9', 0.65, 0.08);
     vfx.ring(x, y, r * 2.3, '#4FB6FF', 0.75, 0.16);
     confetti(s, x, y, 24, -Math.PI / 2, TAU);
@@ -166,53 +223,154 @@ export function onSplit(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
   if (res.isMega) {
     vfx.raysAt(x, y, r * 2.4, COIN_GOLD, 1.2);
     vfx.ring(x, y, r * 2.2, COIN_GOLD, 0.7, 0.05);
-    vfx.flash('#FFD76A', 0.4, 0.35);
-    vfx.banner({ title: 'MEGA GEODE!', color: '#FF8A3D', color2: '#C23B22', life: 1.2 });
+    vfx.flash('#FFD76A', 0.35, 0.35);
+    confetti(s, x, y, 18, -Math.PI / 2, Math.PI * 1.4, GOLD_BITS);
   }
+  if (s.last.golden) {
+    vfx.raysAt(x, y, r * 2.6, COIN_GOLD, 1.3);
+    confetti(s, x, y, 30, -Math.PI / 2, Math.PI * 1.5, GOLD_BITS);
+    vfx.flash('#FFE27A', 0.4, 0.35);
+    s.shake(8);
+  }
+  if (res.rarity === 'MYTHIC' || s.last.golden) s.cheer();
 }
 
 // ---------- payouts ----------
 
-export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>, fromAuto: boolean): void {
+export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): void {
   const { stage, layout, vfx } = s;
-  const lanes = textLanes(stage);
-  let ox = stage.geode.x;
-  let oy = stage.geode.y;
-  let spread = stage.geode.r * 0.9;
+  const { x, y, r } = stage.geode;
+  const coins = Math.max(0, e.coins);
+  const gems = Math.max(0, e.gems);
+  const auto = e.source === 'crack' && s.last.auto;
+  const nCoins = coins > 0 ? Math.min(14, Math.max(3, Math.round(2 + Math.log10(coins + 1) * 3))) : 0;
+
+  // when the words appear, the coins leave: grade first, reward second
+  const wait =
+    e.source === 'crack' && coins > 0 && !auto ? (s.last.fever ? 0.26 : 0.55)
+      : e.source === 'recut' ? 0.55 : 0;
+
+  let ox = x;
+  let oy = y;
+  let spread = r * 0.9;
   if (e.source === 'secret') {
     ox = stage.cat.x - 12;
     oy = stage.cat.y - 20;
     spread = 50;
   }
-  const auto = e.source === 'crack' && fromAuto;
-  const coins = Math.max(0, e.coins);
-  const gems = Math.max(0, e.gems);
-  const nCoins = coins > 0 ? Math.min(14, Math.max(3, Math.round(2 + Math.log10(coins + 1) * 3))) : 0;
-  if (nCoins) vfx.fly('coin', auto ? 3 : count(s, nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread);
-  if (gems) vfx.fly('gem', Math.min(gems, count(s, 8)), ox, oy, layout.gemTarget.x, layout.gemTarget.y, spread * 0.8);
+  if (nCoins) {
+    vfx.fly('coin', auto ? 3 : count(s, nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait);
+  }
+  if (gems) {
+    vfx.fly('gem', Math.min(gems, count(s, 8)), ox, oy, layout.gemTarget.x, layout.gemTarget.y, spread * 0.8, wait);
+  }
 
   if (auto) {
-    if (coins) vfx.say('gain', `+${formatNum(coins)}`, 'coins', stage.chisel.x + stage.geode.r * 0.15,
-      stage.chisel.y - stage.chisel.size * 1.55, 18, 0.85);
+    const c = stage.buddies[0]!;
+    if (coins) vfx.tag(`+${formatNum(coins)}`, '#FFD75E', c.x + r * 0.1, c.y - c.size * 1.3);
     return;
   }
   if (e.source === 'secret') {
-    // clear of the timing bar, which sits just above the cat
-    if (gems) vfx.say('gain', `+${gems}`, 'gems', stage.cat.x - 26, stage.bar.y - 22, 24, 1.2);
+    if (gems) vfx.tag(`+${gems}`, '#8CFFE8', stage.cat.x - 20, stage.cat.y - 46);
     return;
   }
-  const big = e.source === 'recut' || e.source === 'offline';
-  const sideBySide = coins > 0 && gems > 0 && lanes.bonus === lanes.gain;
-  if (coins) {
-    vfx.say('gain', `+${formatNum(coins)}`, 'coins', stage.geode.x - (sideBySide ? 62 : 0), lanes.gain, big ? 33 : 27, 1.25);
+  // claims, chests and gifts are spelled out by their own cards: here the coins just fly home
+  if (e.source !== 'crack' && e.source !== 'sell' && e.source !== 'recut') return;
+  if (!coins) return;
+  let sub = '';
+  if (gems) sub = `+${formatNum(gems)}`;
+  else if (s.last.golden) sub = `Golden x${GOLDEN_MULT}`;
+  else if (s.boost) sub = '2x boost';
+  const big = e.source === 'recut' || s.last.golden;
+  vfx.headline.show({
+    text: `+${formatNum(coins)}`, tone: s.last.golden ? 'gold' : 'coins', coin: true, sub, gemSub: gems > 0,
+    size: textSize(s, big ? 42 : 34), delay: wait, prio: P_REWARD, life: e.source === 'recut' ? 1.3 : 0.95,
+  });
+}
+
+// ---------- new geode ----------
+
+const FLOURISH: Record<Exclude<Rarity, 'COMMON'>, { text: string; tone: Tone; size: number }> = {
+  RARE: { text: 'RARE!', tone: 'rare', size: 33 },
+  EPIC: { text: 'EPIC!', tone: 'epic', size: 39 },
+  MYTHIC: { text: 'MYTHIC!', tone: 'mythic', size: 45 },
+};
+
+/** The new rock has landed: say what it is. quiet keeps only the effects (buddy at work). */
+export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
+  const { stage, vfx } = s;
+  const { x, y, r } = stage.geode;
+  const delay = SPAWN_TIME * 0.55;
+  const rarity = g.rarity === 'COMMON' ? null : g.rarity;
+  if (!rarity && !g.isGolden && !g.isMega) return;
+
+  if (rarity) {
+    const color = RARITY_COLOR[rarity];
+    vfx.ring(x, y, r * 1.45, color, 0.55, delay);
+    twinkles(s, x, y, r * 1.3, rarity === 'RARE' ? 7 : 11, rarity === 'MYTHIC' ? '#FFE9A8' : color, 0.6);
+    if (rarity === 'EPIC') {
+      vfx.raysAt(x, y, r * 1.9, color, 1.1);
+      vfx.spray('spark', x, y, count(s, 10), { speed: [160, 320], drag: 3, size: 4, life: 0.5, delay, color });
+      s.shake(3);
+    } else if (rarity === 'MYTHIC') {
+      vfx.raysAt(x, y, r * 2.5, null, 1.4);
+      vfx.ring(x, y, r * 1.8, '#FF7AD9', 0.65, delay + 0.08);
+      vfx.ring(x, y, r * 2.1, '#4FB6FF', 0.75, delay + 0.16);
+      vfx.flash('#FFF4DC', 0.3, 0.35);
+      confetti(s, x, y - r * 0.5, 16, -Math.PI / 2, TAU);
+      s.shake(6);
+      s.cheer();
+    }
   }
-  if (gems) {
-    vfx.say(coins ? 'bonus' : 'gain', `+${formatNum(gems)}`, 'gems', stage.geode.x + (sideBySide ? 70 : 0),
-      coins ? lanes.bonus : lanes.gain, 22, 1.25);
+  if (g.isGolden) {
+    vfx.raysAt(x, y, r * 2.4, COIN_GOLD, 1.3);
+    vfx.ring(x, y, r * 1.9, COIN_GOLD, 0.7, delay);
+    twinkles(s, x, y, r * 1.3, 14, '#FFF2A8', 0.8);
+    s.shake(5);
+    s.cheer();
   }
+  if (g.isMega) {
+    vfx.ring(x, y, r * 1.7, '#FFB020', 0.6, delay + 0.05);
+    s.shake(5);
+  }
+  if (quiet && !g.isGolden && rarity !== 'MYTHIC') return;
+
+  let text: string;
+  let tone: Tone;
+  let size: number;
+  let sub = '';
+  if (g.isGolden) {
+    text = 'GOLDEN!';
+    tone = 'gold';
+    size = 44;
+    sub = `${GOLDEN_MULT}x coins`;
+  } else if (g.isMega) {
+    text = 'MEGA GEODE!';
+    tone = 'fever';
+    size = 36;
+    sub = rarity ? `${FLOURISH[rarity].text.slice(0, -1)}  \u00B7  ${g.hitsNeeded} hits` : `${g.hitsNeeded} hits`;
+  } else {
+    ({ text, tone, size } = FLOURISH[rarity!]);
+  }
+  vfx.headline.show({ text, tone, size: textSize(s, size), sub, delay, prio: P_SPAWN, life: 1 });
 }
 
 // ---------- progression ----------
+
+/** A burst of festivity centred on whatever just reached a milestone. */
+function milestoneBurst(s: Scene, at: Point): void {
+  const { vfx } = s;
+  const r = s.stage.geode.r;
+  vfx.raysAt(at.x, at.y, r * 1.9, COIN_GOLD, 1.2);
+  vfx.ring(at.x, at.y, r * 1.1, COIN_GOLD, 0.6);
+  vfx.ring(at.x, at.y, r * 1.45, GEM_TEAL, 0.7, 0.12);
+  for (let i = 0; i < 5; i++) {
+    vfx.emit('star5', at.x + (i - 2) * r * 0.3, at.y - r * 0.45 + Math.abs(i - 2) * r * 0.09, {
+      size: r * 0.12, life: 1.2, delay: 0.08 * i, color: '#FFC22E', vy: -14,
+    });
+  }
+  confetti(s, at.x, at.y, 20, -Math.PI / 2, Math.PI * 1.3);
+}
 
 export function celebrate(s: Scene, e: GameEvent): void {
   const { stage, layout, vfx } = s;
@@ -224,14 +382,12 @@ export function celebrate(s: Scene, e: GameEvent): void {
           vx: side * 80, drag: 3.5, size: r * 0.3, life: 0.5, delay: SPAWN_TIME * 0.4, color: '#E9D3AE',
         });
       }
-      if (e.geode.isMega) status(s, 'MEGA GEODE!  3 HITS', 'perfect', 24);
       break;
     }
     case 'upgrade': {
       if (e.kind === 'hammer') {
         s.spinHammer(1, 0.7);
         hammerSparks(s, '#FFD24A', 16);
-        status(s, `HAMMER Lv.${e.level}`, 'gold', 24);
       } else if (e.kind === 'luck') {
         for (let i = 0; i < count(s, 12); i++) {
           vfx.emit('clover', x, y + r * 0.35, {
@@ -240,21 +396,29 @@ export function celebrate(s: Scene, e: GameEvent): void {
           });
         }
         vfx.ring(x, y, r * 1.5, EMERALD, 0.6);
-        twinkles(s, x, y, r * 1.3, 12, '#B9FFD3', 0.8);
-        status(s, `LUCK Lv.${e.level}`, 'shield', 24);
+        twinkles(s, x, y, r * 1.3, 10, '#B9FFD3', 0.8);
       } else {
-        s.jigChisel();
-        const cx = stage.chisel.x;
-        const cy = stage.chisel.y - stage.chisel.size * 0.5;
-        vfx.spray('gear', cx, cy, count(s, 9), {
+        s.cheer();
+        const c = stage.buddies[0]!;
+        const cy = c.y - c.size * 0.5;
+        vfx.spray('gear', c.x, cy, count(s, 9), {
           angle: -Math.PI / 2, spread: Math.PI * 1.3, speed: [130, 300], g: 650, size: r * 0.085,
           life: 1, color: '#F2BC4E',
         });
-        vfx.ring(cx, cy, r * 0.7, '#FFD24A');
-        twinkles(s, cx, cy, r * 0.6, 8, '#FFF0B0');
-        if (e.level === 1) vfx.banner({ title: 'AUTO-CHISEL!', sub: 'Your little helper is on the job', color: '#2FB8A6', color2: '#136B63' });
-        else status(s, `CHISEL Lv.${e.level}`, 'status', 24);
+        vfx.ring(c.x, cy, r * 0.7, '#FFD24A');
+        twinkles(s, c.x, cy, r * 0.6, 8, '#FFF0B0');
       }
+      break;
+    }
+    case 'milestone': {
+      s.cheer();
+      if (e.kind === 'hammer') {
+        s.spinHammer(2, 1.1);
+        milestoneBurst(s, s.hammerHead());
+      } else if (e.kind === 'chisel') {
+        const c = stage.buddies[0]!;
+        milestoneBurst(s, { x: c.x, y: c.y - c.size * 0.5 });
+      } else milestoneBurst(s, { x, y });
       break;
     }
     case 'hammer-evolve': {
@@ -276,10 +440,8 @@ export function celebrate(s: Scene, e: GameEvent): void {
       break;
     }
     case 'equip-hammer': {
-      const color = e.id === 'standard' ? '#FFD24A' : getHammer(e.id).accent;
       s.spinHammer(1, 0.75);
-      hammerSparks(s, color, 14);
-      status(s, e.id === 'standard' ? 'CLASSIC HAMMER' : getHammer(e.id).name.toUpperCase(), 'status', 21);
+      hammerSparks(s, e.id === 'standard' ? '#FFD24A' : getHammer(e.id).accent, 14);
       break;
     }
     case 'unlock-tier': {
@@ -304,16 +466,60 @@ export function celebrate(s: Scene, e: GameEvent): void {
         const off = i - (n - 1) / 2;
         const sx = x + off * gap;
         const sy = y + r * 0.02 - r * 0.2 + off * off * r * 0.045;
-        vfx.emit('star5', sx, sy, { size: r * 0.155, life: 1.6, delay: i * 0.11, color: '#FFC22E', vy: -10 });
-        vfx.emit('twinkle', sx, sy - r * 0.14, { size: 11, life: 0.45, delay: i * 0.11 + 0.2, color: '#FFF3B0' });
+        vfx.emit('star5', sx, sy, { size: r * 0.155, life: 1.4, delay: 0.3 + i * 0.09, color: '#FFC22E', vy: -10 });
       }
       break;
     }
     case 'level-up': {
-      confetti(s, 12, stage.benchY + r * 0.4, 16, -Math.PI * 0.34, 0.8);
-      confetti(s, layout.width - 12, stage.benchY + r * 0.4, 16, -Math.PI * 0.66, 0.8);
+      confetti(s, 12, stage.benchY + r * 0.4, 14, -Math.PI * 0.34, 0.8);
+      confetti(s, layout.width - 12, stage.benchY + r * 0.4, 14, -Math.PI * 0.66, 0.8);
       vfx.ring(x, y, r * 1.7, GEM_TEAL, 0.7);
-      vfx.banner({ title: `LEVEL ${e.level}!`, sub: `+${LEVEL_UP_GEMS} gems`, color: '#21C7A8', color2: '#0C6F68' });
+      beckon(s, anchors(s).level, GEM_TEAL, 8);
+      s.cheer();
+      break;
+    }
+    case 'level-reward': {
+      vfx.raysAt(x, y, r * 2, GEM_TEAL, 1);
+      confetti(s, x, y, 18, -Math.PI / 2, Math.PI * 1.2);
+      break;
+    }
+    case 'goal-done': {
+      beckon(s, anchors(s).goal, EMERALD);
+      s.cheer();
+      break;
+    }
+    case 'goal-claimed': {
+      const g = anchors(s).goal;
+      confetti(s, g.x, g.y + 20, 20, Math.PI / 2, Math.PI * 1.4);
+      vfx.ring(x, y, r * 1.5, EMERALD, 0.55);
+      break;
+    }
+    case 'chest-ready': {
+      beckon(s, anchors(s).chest, COIN_GOLD, 10);
+      s.cheer();
+      break;
+    }
+    case 'chest-opened':
+    case 'daily-claimed': {
+      vfx.raysAt(x, y, r * 2.2, COIN_GOLD, 1.2);
+      vfx.ring(x, y, r * 1.6, COIN_GOLD, 0.6);
+      confetti(s, x, y, 26, -Math.PI / 2, Math.PI * 1.4);
+      s.cheer();
+      break;
+    }
+    case 'boost-start': {
+      vfx.ring(x, y, r * 1.9, COIN_GOLD, 0.7);
+      vfx.ring(x, y, r * 2.2, '#FFF2A8', 0.8, 0.12);
+      for (let i = 0; i < count(s, 18); i++) {
+        vfx.emit('rain', rand(20, layout.width - 20), stage.y + rand(0, 30), {
+          vy: rand(160, 280), g: 140, size: rand(5, 8), life: rand(0.8, 1.3), delay: rand(0, 0.45),
+        });
+      }
+      s.cheer();
+      break;
+    }
+    case 'boost-end': {
+      twinkles(s, x, y, r * 1.3, 7, '#C9C3DD', 0.4);
       break;
     }
     case 'era-up': {
@@ -326,8 +532,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
       break;
     }
     case 'new-crystal': {
-      const c = getCrystal(e.crystalId);
-      twinkles(s, x, y - r * 0.2, r, 14, c.color2, 0.8);
+      twinkles(s, x, y - r * 0.2, r, 12, getCrystal(e.crystalId).color2, 0.8);
       break;
     }
     case 'shelf-complete': {
@@ -364,54 +569,57 @@ export function celebrate(s: Scene, e: GameEvent): void {
       break;
     }
     case 'recut-offer': {
-      const c = getCrystal(e.crystalId);
-      twinkles(s, x, y, r * 0.95, 9, c.color2, 0.9);
+      twinkles(s, x, y, r * 0.95, 9, getCrystal(e.crystalId).color2, 0.9);
       break;
     }
     case 'recut-start': {
+      vfx.headline.clear();
       vfx.ring(x, y, stage.dial.r, '#FFD24A', 0.4);
       break;
     }
     case 'recut-result': {
+      vfx.headline.clear();
       if (e.success) {
         vfx.burst(x, y, r * 0.6);
         vfx.raysAt(x, y, r * 2.3, COIN_GOLD, 1.2);
-        vfx.flash('#FFE27A', 0.45, 0.35);
+        vfx.flash('#FFE27A', 0.4, 0.35);
         confetti(s, x, y, 24, -Math.PI / 2, Math.PI * 1.5);
         twinkles(s, x, y, r * 1.4, 14, '#FFF3B0', 0.6);
-        vfx.say('grade', 'FLAWLESS CUT!', 'jackpot', x, textLanes(stage).grade, 34, 1.3);
+        vfx.headline.show({ text: 'CLEAN CUT!', tone: 'jackpot', size: textSize(s, 40), prio: P_EVENT, life: 0.8 });
         s.shake(7);
+        s.cheer();
       } else {
         chips(s, x, y, 9, '#9A93AE', 240, r * 0.06);
         vfx.burst(x, y, r * 0.3, '#C9C3DD');
-        vfx.say('grade', 'CHIPPED', 'miss', x, textLanes(stage).grade, 30, 1.1);
+        vfx.headline.show({ text: 'CHIPPED', tone: 'miss', size: textSize(s, 32), prio: P_EVENT, life: 0.8 });
         s.shake(3);
       }
       break;
     }
     case 'fever-start': {
-      vfx.flash('#FFD34D', 0.55, 0.5);
+      vfx.flash('#FFD34D', 0.5, 0.5);
       vfx.ring(x, y, r * 2.1, COIN_GOLD, 0.7);
       vfx.ring(x, y, r * 2.4, EMBER, 0.8, 0.12);
-      confetti(s, x, stage.benchY, 18, -Math.PI / 2, Math.PI);
+      confetti(s, x, stage.benchY, 18, -Math.PI / 2, Math.PI, GOLD_BITS);
       s.shake(8);
-      vfx.banner({ title: 'GOLD FEVER!', sub: 'Triple coins', color: '#FFC22E', color2: '#E0560C' });
+      s.cheer();
+      vfx.headline.show({
+        text: 'GOLD FEVER!', tone: 'fever', size: textSize(s, 42), sub: 'Triple coins', prio: P_EVENT, life: 1.2,
+      });
       break;
     }
     case 'fever-end': {
-      status(s, 'FEVER OVER', 'status', 20);
       twinkles(s, x, y, r * 1.4, 7, '#FFD24A', 0.4);
       break;
     }
     case 'streak-saved': {
-      status(s, 'STREAK SAVED', 'shield', 27);
+      s.note = 'Streak saved!';
       vfx.ring(x, y, r * 1.45, EMERALD, 0.55);
-      vfx.ring(x, y, r * 1.2, '#B9FFD3', 0.45, 0.1);
-      twinkles(s, x, y, r * 1.2, 9, '#B9FFD3', 0.3);
+      beckon(s, anchors(s).streak, '#5BF0A6', 6);
       break;
     }
     case 'streak-lost': {
-      if (e.from >= 3) status(s, 'STREAK LOST', 'miss', 19);
+      if (e.from >= 3) s.note = 'Streak lost';
       break;
     }
     default:
@@ -419,8 +627,8 @@ export function celebrate(s: Scene, e: GameEvent): void {
   }
 }
 
-/** Reaction to poking a hidden spot. */
-export function pokeFx(s: Scene, id: SecretId): void {
+/** Reaction to poking a hidden spot. buddy is the slot tapped when id is 'chisel'. */
+export function pokeFx(s: Scene, id: SecretId, buddy = 0): void {
   const { stage, vfx } = s;
   if (id === 'lamp') {
     const l = stage.lamp;
@@ -446,14 +654,14 @@ export function pokeFx(s: Scene, id: SecretId): void {
         delay: i * 0.09, color: i % 2 ? '#FF6F91' : '#FF9BB5',
       });
     }
-    vfx.say('status', 'purrr', 'status', c.x - 34, stage.bar.y - 54, 18, 1.1);
+    vfx.tag('purrr', '#FFD98A', c.x - 34, c.y - 58);
   } else {
-    s.jigChisel();
-    const x = stage.chisel.x;
-    const y = stage.chisel.y - stage.chisel.size * 0.6;
-    vfx.spray('gear', x, y, count(s, 4), {
+    s.pokeBuddy(buddy);
+    const c = stage.buddies[buddy] ?? stage.buddies[0]!;
+    const cy = c.y - c.size * 0.6;
+    vfx.spray('gear', c.x, cy, count(s, 4), {
       angle: -Math.PI / 2, spread: 2, speed: [120, 220], g: 620, size: stage.geode.r * 0.07, life: 0.8, color: '#F2BC4E',
     });
-    twinkles(s, x, y, stage.chisel.size * 0.7, 7, '#FFF0B0', 0.4);
+    twinkles(s, c.x, cy, c.size * 0.7, 7, '#FFF0B0', 0.4);
   }
 }

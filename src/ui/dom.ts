@@ -194,6 +194,60 @@ export function flyIcons(
   }
 }
 
+/** A short label that rises from a point and fades (what an upgrade just gave you). */
+export function floatLabel(layer: HTMLElement, x: number, y: number, text: string): void {
+  const node = el('div', 'fx-label');
+  node.textContent = text;
+  node.style.left = `${x}px`;
+  node.style.top = `${y}px`;
+  layer.appendChild(node);
+  const a = animate(
+    node,
+    [
+      { transform: 'translate(-50%,-30%) scale(0.5)', opacity: 0 },
+      { transform: 'translate(-50%,-110%) scale(1.12)', opacity: 1, offset: 0.2 },
+      { transform: 'translate(-50%,-130%) scale(1)', opacity: 1, offset: 0.75 },
+      { transform: 'translate(-50%,-175%) scale(0.95)', opacity: 0 },
+    ],
+    { duration: 1100, easing: 'ease-out' },
+  );
+  if (a) a.onfinish = () => node.remove();
+  else window.setTimeout(() => node.remove(), 900);
+}
+
+/**
+ * Tap to act once, hold to repeat. `act` returns false to stop repeating.
+ * The click that follows a hold is swallowed, so a hold never buys one extra.
+ */
+export function holdRepeat(node: HTMLElement, act: () => boolean): void {
+  let timer = 0;
+  let repeated = false;
+  const stop = (): void => {
+    window.clearTimeout(timer);
+    timer = 0;
+  };
+  node.addEventListener('pointerdown', (ev) => {
+    if (ev.button > 0) return;
+    repeated = false;
+    let wait = 190;
+    const run = (): void => {
+      repeated = true;
+      if (!node.isConnected || !act()) return stop();
+      wait = Math.max(85, wait * 0.86);
+      timer = window.setTimeout(run, wait);
+    };
+    timer = window.setTimeout(run, 380);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) node.addEventListener(type, stop);
+  node.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    stop();
+    // detail 0 is a keyboard activation, which never follows a hold.
+    if (repeated && ev.detail !== 0) repeated = false;
+    else act();
+  });
+}
+
 export type Painter = (ctx: CanvasRenderingContext2D, time: number, w: number, h: number, age: number) => void;
 
 interface ArtItem {

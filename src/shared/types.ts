@@ -13,6 +13,7 @@ export type Silhouette =
 export interface GeodeTierDef {
   tier: number; // 1..8
   name: string;
+  place: string; // where it is dug, for the Map
   unlockCost: number;
   baseValue: number;
   shell: string; // hex
@@ -81,6 +82,72 @@ export interface SaveState {
   muted: boolean;
   music: boolean;
   lastSeen: number; // epoch ms
+  // ---- v2 ----
+  claimedLevels: number[]; // Level Road levels already claimed
+  goals: GoalState[]; // exactly GOAL_SLOTS entries once initialised
+  nextGoalIndex: number; // index of the next goal to hand out
+  chestCharge: number; // cracks toward the next chest
+  chestsReady: number;
+  boostCracks: number; // cracks left with 2x coins
+  dailyLast: string; // local YYYY-MM-DD of the last daily claim ('' never)
+  dailyCount: number; // daily gifts claimed so far
+  tutorial: number; // onboarding step; TUTORIAL_DONE when finished or skipped
+  tips: string[]; // one-time tips already shown
+  musicVol: number; // 0..1
+  sfxVol: number; // 0..1
+  haptics: boolean;
+}
+
+export type RewardKind =
+  | 'coins' | 'gems' | 'power' | 'fortune' | 'buddy' | 'boost' | 'chest' | 'hammer' | 'fever' | 'workshop';
+
+export interface Reward {
+  kind: RewardKind;
+  amount: number; // coins, gems, levels, boost cracks or chests; 1 for one-offs
+  hammer?: HammerId; // kind 'hammer'
+  era?: number; // kind 'workshop'
+}
+
+export type GoalType =
+  | 'crack' | 'perfect' | 'jackpot' | 'rare' | 'streak' | 'upgrade' | 'mega' | 'fever' | 'recut' | 'coins';
+
+export interface GoalDef {
+  type: GoalType;
+  target: number;
+  title: string; // plain words, e.g. "Land 5 Perfect hits"
+  rewards: Reward[];
+}
+
+export interface GoalState {
+  index: number; // goal number, fed to goalFor()
+  tier: number; // tier when handed out (scales coin goals)
+  progress: number;
+}
+
+export interface GoalView {
+  slot: number;
+  def: GoalDef;
+  progress: number;
+  done: boolean;
+}
+
+export interface LevelRoadInfo {
+  level: number;
+  xp: number;
+  xpNeeded: number;
+  claimed: number[];
+  claimable: number[]; // reached and not yet claimed, ascending
+}
+
+export interface ChestInfo {
+  ready: number;
+  charge: number;
+  need: number;
+}
+
+export interface DailyInfo {
+  claimable: boolean;
+  day: number; // 1..7, the day that is (or was last) claimable
 }
 
 export interface ActiveGeode {
@@ -90,7 +157,8 @@ export interface ActiveGeode {
   seed: number; // uint32, stable procedural shape
   crystalId: string;
   rarity: Rarity;
-  isTeaser: boolean;
+  isTeaser: boolean; // true for every non-common geode: rarity shows on the shell
+  isGolden: boolean; // rare surprise, pays GOLDEN_MULT
   isMega: boolean;
   hitsNeeded: number; // 1, or 3 for Mega
   hitsDone: number;
@@ -121,7 +189,7 @@ export type GameEvent =
   | { type: 'impact'; grade: HitGrade; hit: number; hitsNeeded: number; streak: number; isAuto: boolean; isMega: boolean }
   | { type: 'split'; result: CrackResult }
   /** Coins/gems were credited. The renderer flies icons to the HUD. */
-  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' }
+  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' }
   | { type: 'recut-offer'; value: number; crystalId: string }
   | { type: 'recut-start' }
   | { type: 'recut-result'; success: boolean; coins: number }
@@ -145,8 +213,20 @@ export type GameEvent =
   | { type: 'offline-ready'; coins: number }
   | { type: 'secret'; id: SecretId }
   | { type: 'denied' }
-  | { type: 'options'; muted: boolean; music: boolean }
-  | { type: 'reset' };
+  | { type: 'options'; muted: boolean; music: boolean; musicVol: number; sfxVol: number; haptics: boolean }
+  | { type: 'reset' }
+  // ---- v2 ----
+  | { type: 'level-reward'; level: number; rewards: Reward[] }
+  | { type: 'goal-progress'; slot: number }
+  | { type: 'goal-done'; slot: number }
+  | { type: 'goal-claimed'; slot: number; rewards: Reward[] }
+  | { type: 'chest-ready'; ready: number }
+  | { type: 'chest-opened'; rewards: Reward[] }
+  | { type: 'daily-ready'; day: number }
+  | { type: 'daily-claimed'; day: number; rewards: Reward[] }
+  | { type: 'boost-start'; cracks: number }
+  | { type: 'boost-end' }
+  | { type: 'milestone'; kind: UpgradeKind; level: number; gems: number };
 
 /** Alias kept for the spec's naming. */
 export type RenderEvent = GameEvent;
@@ -192,6 +272,11 @@ export interface RenderView {
   artisanLevel: number;
   era: number; // 0..5
   selectedTier: number;
+  // ---- v2 ----
+  boostCracks: number;
+  tutorial: number;
+  buddyForm: number; // 0..4
+  buddyCount: number; // 0..3
 }
 
 export interface PrestigeInfo {
@@ -248,8 +333,20 @@ export interface Engine {
   claimSecret(id: SecretId): number;
   costs(): UpgradeCosts;
   coinMultiplier(): number; // global multiplier: shelf x prestige x hammer perk
-  setPaused(paused: boolean): void;
-  setOption(key: 'muted' | 'music', value: boolean): void;
+  /** The engine stays paused while any reason is set. */
+  setPaused(paused: boolean, reason?: string): void;
+  setOption(key: 'muted' | 'music' | 'haptics', value: boolean): void;
+  setVolume(key: 'musicVol' | 'sfxVol', value: number): void;
+  levelRoad(): LevelRoadInfo;
+  claimLevel(level: number): Reward[] | null;
+  goals(): GoalView[];
+  claimGoal(slot: number): Reward[] | null;
+  chest(): ChestInfo;
+  openChest(): Reward[] | null;
+  daily(): DailyInfo;
+  claimDaily(): Reward[] | null;
+  setTutorial(step: number): void;
+  markTip(id: string): void;
   onHidden(): void; // page hidden: stamp lastSeen and save
   onVisible(): void; // page visible again: compute offline earnings
   resetSave(): void;
@@ -279,6 +376,22 @@ export interface GeodeDrawOptions {
   splitAge: number | null; // null while intact; seconds since the final impact once split
   grade: HitGrade | null; // grade of the latest impact
   fever: boolean;
+  rarity: Rarity; // drives the shell's look
+  golden: boolean;
+}
+
+/** Input to drawBuddy (buddyArt.ts). */
+export interface BuddyDrawOptions {
+  x: number; // centre
+  y: number; // feet (bench line)
+  size: number; // height in px
+  form: number; // 0..4
+  slot: number; // 0 main buddy, 1 and 2 helpers
+  time: number;
+  charge: number; // 0..1 toward the next strike
+  strikeAge: number | null; // seconds since its last auto strike
+  pokeAge: number | null; // seconds since the player tapped it
+  cheerAge: number | null; // seconds since something worth cheering
 }
 
 export interface BackgroundView {
@@ -310,13 +423,19 @@ export interface Renderer {
   particleCount(): number;
 }
 
-export type UiSound = 'tap' | 'open' | 'close' | 'denied' | 'claim' | 'buy' | 'celebrate' | 'tick';
+export type UiSound =
+  | 'tap' | 'open' | 'close' | 'denied' | 'claim' | 'buy' | 'celebrate' | 'tick'
+  | 'press' | 'chestShake' | 'chestOpen' | 'reward' | 'step' | 'introRise' | 'introImpact' | 'logo';
 
 export interface SoundSystem {
   /** Attach the capture-phase pointerdown/keydown listeners that create and resume the AudioContext. */
   install(target: Window): void;
   handle(e: GameEvent): void;
   setOptions(muted: boolean, music: boolean): void;
+  setVolumes(music: number, sfx: number): void;
+  setHaptics(on: boolean): void;
+  /** Which soundtrack to play. */
+  setScene(scene: 'title' | 'game'): void;
   ui(kind: UiSound): void;
   pickup(kind: 'coin' | 'gem'): void;
   status(): { state: AudioContextState | 'none'; voices: number };
@@ -349,10 +468,17 @@ export interface GeodeDebug {
   grantCoins(n: number): void;
   grantGems(n: number): void;
   forceMega(): void;
+  forceGolden(): void;
+  forceChest(): void;
+  forceRarity(r: Rarity): void;
+  skipTutorial(): void;
+  grantXp(n: number): void;
 }
 
 declare global {
   interface Window {
     __GEODE_DEBUG__?: GeodeDebug;
+    /** Set before load (tests) to go straight to the workbench. */
+    __SKIP_INTRO__?: boolean;
   }
 }

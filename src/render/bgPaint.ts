@@ -25,6 +25,10 @@ export interface Geo {
   win: Rect;
   lamp: { x: number; y: number; r: number };
   shelf: { x0: number; x1: number; y: number };
+  /** Top of the wainscot that runs along the back of the bench. */
+  wainY: number;
+  /** Work mat under the geode: centre, half-width at the front, back and front edges. */
+  mat: { cx: number; half: number; y0: number; y1: number };
   /** Timing-bar rectangle to keep calm, or null (thumbnails). */
   bar: Rect | null;
 }
@@ -239,18 +243,6 @@ export function stud(ctx: Ctx, x: number, y: number, r: number, base: string, li
   paint(ctx, g, outline);
 }
 
-/** Faceted gem seen front-on. */
-export function gem(ctx: Ctx, x: number, y: number, r: number, color: string, outline = 1.6): void {
-  poly(ctx, [[x, y - r], [x + r * 0.8, y - r * 0.2], [x, y + r], [x - r * 0.8, y - r * 0.2]]);
-  paint(ctx, color, outline);
-  poly(ctx, [[x, y - r * 0.82], [x + r * 0.55, y - r * 0.18], [x, y + r * 0.1], [x - r * 0.55, y - r * 0.18]]);
-  ctx.fillStyle = tone(color, 0.45);
-  ctx.fill();
-  poly(ctx, [[x, y - r * 0.82], [x - r * 0.55, y - r * 0.18], [x, y + r * 0.1]]);
-  ctx.fillStyle = tone(color, 0.7);
-  ctx.fill();
-}
-
 /** A standing crystal point rooted at (x, y), leaning by `lean` radians. */
 export function crystal(ctx: Ctx, x: number, y: number, w: number, h: number, lean: number, color: string): void {
   ctx.save();
@@ -298,4 +290,40 @@ export function leaf(ctx: Ctx, x: number, y: number, len: number, angle: number,
   ctx.lineWidth = 1.2;
   ctx.stroke();
   ctx.restore();
+}
+
+/** Soft ambient occlusion: a band that is darkest on the given side and fades across. */
+export function ao(ctx: Ctx, x: number, y: number, w: number, h: number, from: 'top' | 'bottom' | 'left' | 'right', a: number): void {
+  if (w <= 0 || h <= 0) return;
+  const [x0, y0, x1, y1] = from === 'top' ? [x, y, x, y + h] : from === 'bottom' ? [x, y + h, x, y]
+    : from === 'left' ? [x, y, x + w, y] : [x + w, y, x, y];
+  const g = ctx.createLinearGradient(x0!, y0!, x1!, y1!);
+  g.addColorStop(0, `rgba(16,8,20,${a})`);
+  g.addColorStop(0.4, `rgba(16,8,20,${a * 0.45})`);
+  g.addColorStop(1, 'rgba(16,8,20,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x, y, w, h);
+}
+
+/** A bevelled slab lit from the upper left, with an ink outline. */
+export function slab(
+  ctx: Ctx, x: number, y: number, w: number, h: number, r: number, base: string, outline = 2.5, lift = 0.22,
+): void {
+  if (w <= 0 || h <= 0) return;
+  rr(ctx, x, y, w, h, r);
+  ctx.fillStyle = vGrad(ctx, y, y + h, [[0, tone(base, lift)], [0.5, base], [1, tone(base, -0.28)]]);
+  ctx.fill();
+  if (h > 6 && w > 6) {
+    ctx.beginPath();
+    ctx.moveTo(x + Math.max(2, r * 0.6), y + outline * 0.5 + 1);
+    ctx.lineTo(x + w - Math.max(2, r * 0.6), y + outline * 0.5 + 1);
+    ink(ctx, 1.3, 'rgba(255,240,215,0.45)');
+  }
+  rr(ctx, x, y, w, h, r);
+  if (outline > 0) ink(ctx, outline);
+}
+
+/** Polished metal gradient running left to right. */
+export function metal(ctx: Ctx, x0: number, x1: number, base: string, hi: string): CanvasGradient {
+  return hGrad(ctx, x0, x1, [[0, tone(base, -0.3)], [0.28, hi], [0.55, base], [0.8, hi], [1, tone(base, -0.38)]]);
 }

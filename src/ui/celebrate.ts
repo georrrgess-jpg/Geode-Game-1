@@ -1,16 +1,21 @@
 /** Full-screen reveal celebrations: sunburst, confetti, item art and a queue. */
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier } from '../data/catalog';
+import { BUDDY_FORMS, levelRewards } from '../data/rewards';
 import {
-  DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, hammerValueMult, SHARD_BONUS, shardMult, SHELF_BONUS, SHELF_GEMS,
+  buddyCount, buddyForm, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, MILESTONE_EVERY, MILESTONE_GEMS, SHARD_BONUS, shardMult,
+  SHELF_BONUS, SHELF_GEMS,
 } from '../game/balance';
 import { drawEraPreview } from '../render/background';
+import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
 import { drawGeodePreview } from '../render/geodeRenderer';
 import { drawHammerPreview } from '../render/hammerRenderer';
-import { CREAM, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
-import type { HammerId, HammerVisual, RenderView } from '../shared/types';
+import { CREAM, displayFont, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
+import type { HammerId, HammerVisual } from '../shared/types';
+import { clamp01, easeOut, easeOutBack, flash, glow, pedestalBase, rays, sparkle, spring } from './art';
 import { button, centreIn, el, reducedMotion, type Painter, type UiContext } from './dom';
 import { checkIcon, coinIcon, gemIcon, starIcon, toIcon } from './icons';
+import { RANKS, rankFor, rewardTile } from './text';
 
 export type Reveal =
   | { kind: 'tier'; tier: number }
@@ -20,83 +25,28 @@ export type Reveal =
   | { kind: 'crystal'; id: string }
   | { kind: 'shelf-complete'; tier: number }
   | { kind: 'shelf-claim'; tier: number }
-  | { kind: 'prestige'; shards: number; total: number };
+  | { kind: 'prestige'; shards: number; total: number }
+  | { kind: 'level'; level: number }
+  | { kind: 'buddy'; level: number; joined: boolean };
 
 export interface Celebrations {
   /** urgent: the player caused it from a menu, so show it at once. */
   push(reveal: Reveal, urgent?: boolean): void;
-  update(dt: number, view: RenderView): void;
+  /** `calm`: nothing is going on, so passive reveals may interrupt. `hold`: show nothing at all. */
+  update(calm: boolean, hold: boolean): void;
   dismiss(): void;
   clear(): void;
   readonly active: boolean;
+  /** The kind of reveal on screen, if any. */
+  readonly kind: Reveal['kind'] | null;
 }
 
 interface Actions {
   openShelf(tier: number): void;
+  claimLevel(level: number): void;
 }
 
 const IGNORE_MS = 450;
-
-// ---------- easing ----------
-const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
-const easeOut = (k: number): number => 1 - Math.pow(1 - clamp01(k), 3);
-const easeOutBack = (k: number): number => {
-  const t = clamp01(k) - 1;
-  return 1 + 2.7 * t * t * t + 1.7 * t * t;
-};
-const spring = (t: number): number => (t <= 0 ? 0 : 1 - Math.exp(-7 * t) * Math.cos(13 * t));
-
-// ---------- drawing bits ----------
-function sparkle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, rot = 0): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(rot);
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(0, -r);
-  ctx.quadraticCurveTo(r * 0.14, -r * 0.14, r, 0);
-  ctx.quadraticCurveTo(r * 0.14, r * 0.14, 0, r);
-  ctx.quadraticCurveTo(-r * 0.14, r * 0.14, -r, 0);
-  ctx.quadraticCurveTo(-r * 0.14, -r * 0.14, 0, -r);
-  ctx.fill();
-  ctx.restore();
-}
-
-function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, alpha: number): void {
-  if (alpha <= 0 || r <= 0) return;
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, alpha);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function rays(
-  ctx: CanvasRenderingContext2D, x: number, y: number, r: number, n: number, rot: number, color: string, alpha: number,
-): void {
-  const g = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  for (let i = 0; i < n; i++) {
-    const a = rot + (i / n) * Math.PI * 2;
-    const half = (Math.PI / n) * 0.46;
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(a - half) * r, y + Math.sin(a - half) * r);
-    ctx.lineTo(x + Math.cos(a + half) * r, y + Math.sin(a + half) * r);
-    ctx.closePath();
-  }
-  ctx.fill();
-  ctx.restore();
-}
 
 function bigStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number): void {
   const pts: Array<[number, number]> = [];
@@ -128,31 +78,43 @@ function bigStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
   sparkle(ctx, x - r * 0.22, y - r * 0.3, r * 0.2, '#FFFDF0');
 }
 
-function pedestalBase(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number): void {
-  const ry = rx * 0.34;
+/** The hexagonal rank medal, matching the one in the menus. */
+function medal(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, level: number): void {
+  const rank = rankFor(level);
+  const hex = (rr: number, fill: string, line: number): void => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 3;
+      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = line;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+  };
   ctx.save();
-  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  hex(r, rank.deep, 4.5);
+  hex(r * 0.8, rank.hue, 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 0.8);
+  ctx.lineTo(x + r * 0.69, y - r * 0.4);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x - r * 0.69, y - r * 0.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = displayFont(r * 0.82);
+  ctx.lineWidth = Math.max(4, r * 0.11);
   ctx.strokeStyle = INK;
-  ctx.fillStyle = '#B7791F';
-  ctx.beginPath();
-  ctx.ellipse(x, y + ry * 0.7, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#8E2A55';
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(255,200,220,0.35)';
-  ctx.beginPath();
-  ctx.ellipse(x - rx * 0.18, y - ry * 0.18, rx * 0.55, ry * 0.45, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.strokeText(String(level), x, y + r * 0.04);
+  ctx.fillStyle = CREAM;
+  ctx.fillText(String(level), x, y + r * 0.04);
   ctx.restore();
-}
-
-function flash(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, since: number): void {
-  if (since < 0 || since > 0.4) return;
-  glow(ctx, x, y, r * (0.5 + since * 2), '#FFFFFF', 1 - since / 0.4);
 }
 
 // ---------- content ----------
@@ -173,10 +135,10 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
       const t = getTier(r.tier);
       const prev = getTier(Math.max(1, r.tier - 1));
       return {
-        ribbon: 'New Geode Tier',
-        name: t.name,
-        line: 'A tougher shell hiding six brand new crystals.',
-        chips: [`Tier ${t.tier}`, `${coinIcon()}<span>${formatNum(prev.baseValue)}</span>${toIcon('to')}<span>${formatNum(t.baseValue)}</span>`],
+        ribbon: 'New Place Unlocked',
+        name: t.place,
+        line: `Home of the ${t.name}: richer geodes and six new crystals.`,
+        chips: ['Worth', `${coinIcon()}<span>${formatNum(prev.baseValue)}</span>${toIcon('to')}<span>${formatNum(t.baseValue)}</span>`],
         color: t.accent,
         burstAt: 0.9,
         grand: true,
@@ -246,7 +208,7 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         ribbon: 'Hammer Evolved',
         name: look.name,
         line: 'Your trusty hammer has a mighty new form.',
-        chips: [`Level ${Math.max(r.level, look.level)}`, `${coinIcon()}<span>×${hammerValueMult(Math.max(r.level, look.level)).toFixed(2)} value</span>`],
+        chips: [`Power ${Math.max(r.level, look.level)}`, `${gemIcon()}<span>+${MILESTONE_GEMS} gems</span>`],
         color,
         burstAt: 0.85,
         grand: true,
@@ -440,6 +402,74 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         },
       };
     }
+    case 'level': {
+      const rank = rankFor(r.level);
+      const rewards = levelRewards(r.level);
+      const tier = ctxUi.engine.state().selectedTier;
+      const fresh = RANKS.some((x) => x.level === r.level);
+      return {
+        ribbon: fresh ? 'New Rank' : 'Level Up',
+        name: fresh ? rank.name : `Level ${r.level}`,
+        line: fresh ? `You reached level ${r.level}. Your reward is waiting.` : `${rank.name}. Your reward is waiting.`,
+        chips: rewards.map((x) => {
+          const tile = rewardTile(x, tier);
+          return `${tile.icon}<span>${tile.label}</span>`;
+        }),
+        color: rank.hue,
+        burstAt: 0.45,
+        grand: true,
+        art: (ctx, time, w, h, age) => {
+          const cx = w / 2;
+          const cy = h / 2;
+          const R = Math.min(w, h) * 0.34;
+          const s = spring(age);
+          glow(ctx, cx, cy, R * 1.5, rank.hue, 0.8);
+          ctx.save();
+          ctx.translate(cx, cy + Math.sin(time * 2) * 4);
+          ctx.rotate((1 - easeOut(age / 0.7)) * -1.2 + Math.sin(time * 1.3) * 0.04);
+          ctx.scale(s, s);
+          medal(ctx, 0, 0, R, r.level);
+          ctx.restore();
+          for (let i = 0; i < 6; i++) {
+            const a = time * 0.9 + (i / 6) * Math.PI * 2;
+            sparkle(ctx, cx + Math.cos(a) * R * 1.25, cy + Math.sin(a) * R * 1.25, (6 + 4 * Math.sin(time * 4 + i)) * easeOut(age - 0.3), '#FFF8DC');
+          }
+          flash(ctx, cx, cy, R, age - 0.45);
+        },
+      };
+    }
+    case 'buddy': {
+      const count = buddyCount(r.level);
+      const form = buddyForm(r.level);
+      const def = BUDDY_FORMS[form]!;
+      const newForm = !r.joined || r.level === 1 || def.level === r.level;
+      return {
+        ribbon: r.level === 1 ? 'Meet Your Buddy' : r.joined ? 'A Friend Joins' : 'Buddy Evolved',
+        name: newForm ? def.name : `${count} buddies`,
+        line: r.level === 1
+          ? 'Pip cracks geodes for you, even while you rest.'
+          : r.joined ? 'Another little helper takes a place on your bench.' : 'A mighty new shape for your little helper.',
+        chips: [`Buddy ${r.level}`, ...(r.level % MILESTONE_EVERY === 0 ? [`${gemIcon()}<span>+${MILESTONE_GEMS} gems</span>`] : [])],
+        color: '#48B4F5',
+        burstAt: 0.6,
+        grand: true,
+        art: (ctx, time, w, h, age) => {
+          const cx = w / 2;
+          const cy = h / 2;
+          const size = Math.min(w, h) * 0.66;
+          const s = spring(age - 0.1);
+          rays(ctx, cx, cy, size * 0.95, 10, time * 0.4, '#BDEBFF', 0.6);
+          glow(ctx, cx, cy, size * 0.8, '#48B4F5', 0.75);
+          pedestalBase(ctx, cx, cy + size * 0.52, size * 0.45);
+          ctx.save();
+          ctx.translate(cx, cy + size * 0.52);
+          ctx.scale(s, s);
+          drawBuddyPreview(ctx, form, 0, -size * 0.52, size, time);
+          ctx.restore();
+          flash(ctx, cx, cy, size * 0.55, age - 0.6);
+        },
+      };
+    }
     case 'prestige': {
       return {
         ribbon: 'Starlight Prestige',
@@ -487,7 +517,7 @@ interface Confetto {
 
 export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Actions): Celebrations {
   const queue: Array<{ reveal: Reveal; urgent: boolean }> = [];
-  let current: { node: HTMLElement; close: () => void; readyAt: number } | null = null;
+  let current: { node: HTMLElement; close: () => void; readyAt: number; kind: Reveal['kind'] } | null = null;
 
   const dispose = (node: HTMLElement, stop: Array<() => void>): void => {
     node.removeAttribute('data-testid');
@@ -514,7 +544,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     const bg = el('canvas', 'reveal-bg');
     const fx = el('canvas', 'reveal-fx');
     const col = el('div', 'reveal-col');
-    const ribbon = el('div', 'reveal-ribbon', `<span>${spec.ribbon}</span>`);
+    const ribbon = el('div', 'ribbon reveal-ribbon', spec.ribbon);
     const stage = el('div', 'reveal-stage');
     const art = el('canvas', 'reveal-art');
     stage.appendChild(art);
@@ -556,7 +586,15 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         actions.openShelf(tier);
       }));
     }
-    const cont = button('btn btn-emerald reveal-continue', 'Continue', 'reveal-continue', close);
+    if (reveal.kind === 'level') {
+      const level = reveal.level;
+      extras.push(button('btn btn-gold reveal-extra', 'Claim reward', undefined, () => {
+        if (performance.now() < (current?.readyAt ?? 0)) return;
+        close();
+        actions.claimLevel(level);
+      }));
+    }
+    const cont = button('btn btn-green reveal-continue', reveal.kind === 'level' ? 'Later' : 'Continue', 'reveal-continue', close);
     cont.disabled = true;
     extras.forEach((b) => (b.disabled = true));
     actionsRow.append(...extras, cont);
@@ -566,7 +604,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     });
 
     host.appendChild(node);
-    current = { node, close, readyAt: performance.now() + IGNORE_MS };
+    current = { node, close, readyAt: performance.now() + IGNORE_MS, kind: reveal.kind };
     ui.lock('reveal', true);
     ui.sound.ui('celebrate');
     window.setTimeout(() => {
@@ -687,13 +725,22 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
   return {
     push(reveal, urgent = false) {
+      // Only the newest level-up is worth showing.
+      if (reveal.kind === 'level') {
+        const old = queue.findIndex((q) => q.reveal.kind === 'level');
+        if (old >= 0) queue.splice(old, 1);
+      }
       if (queue.length >= 8) queue.shift();
       if (urgent) queue.unshift({ reveal, urgent });
       else queue.push({ reveal, urgent });
     },
-    update(_dt, view) {
-      if (current || queue.length === 0) return;
-      const calm = view.phase === 'IDLE' && !view.recutOffer && !view.recut && !view.feverActive;
+    update(calm, hold) {
+      if (hold || current || queue.length === 0) return;
+      // A level that was already claimed from the Level Road needs no announcement.
+      for (let q = queue.length - 1; q >= 0; q--) {
+        const r = queue[q]!.reveal;
+        if (r.kind === 'level' && ui.engine.state().claimedLevels.includes(r.level)) queue.splice(q, 1);
+      }
       const i = queue.findIndex((q) => q.urgent || calm);
       if (i < 0) return;
       const [next] = queue.splice(i, 1);
@@ -719,6 +766,9 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     },
     get active() {
       return current !== null;
+    },
+    get kind() {
+      return current?.kind ?? null;
     },
   };
 }

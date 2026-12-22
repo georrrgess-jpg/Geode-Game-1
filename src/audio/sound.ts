@@ -1,38 +1,69 @@
 /**
  * Procedural Web Audio for GEODE CRACK.
- * Graph: voices -> buses (+ a small room reverb) -> compressor -> master -> destination.
+ *
+ *   music notes -> instrument strips (+ hall) -> tone -> music volume -> duck --\
+ *                                                                               > limiter -> mute -> out
+ *   effects     -> perc/chime/ui buses (+ room) -> sfx volume -> compressor ---/
  */
 import { getCrystal } from '../data/catalog';
 import { RECUT_TIMEOUT } from '../game/balance';
 import type { GameEvent, Rarity, SoundSystem, UiSound } from '../shared/types';
 import { CUES, renderCue, type BusName, type CueDef, type CueName } from './cues';
-import { MusicBox } from './music';
+import { INSTRUMENTS, INSTRUMENT_NAMES, renderInstrument, zoneFor, type InstrumentName } from './instruments';
+import { Arranger, type Note, type Scene } from './music';
 import { RENDER_RATE } from './synth';
 
-export const MAX_VOICES = 14;
-const MUSIC_VOICES = 6;
+export const MAX_VOICES = 16;
+export const MAX_MUSIC_VOICES = 44;
 const PICKUP_VOICES = 4;
-const MASTER_GAIN = 0.75;
-/** The music box sits well underneath the effects. */
-const MUSIC_GAIN = 0.5;
-const TICK_MS = 100;
-const LOOKAHEAD = 0.3;
+const MASTER_GAIN = 0.92;
+const MUSIC_GAIN = 1.1;
+const SFX_GAIN = 0.8;
+const TICK_MS = 80;
+const LOOKAHEAD = 0.45;
 
-const BUS_SEND: Record<BusName, number> = { perc: 0.14, chime: 0.3, ui: 0.05, music: 0.42 };
+const BUS_SEND: Record<BusName, number> = { perc: 0.13, chime: 0.3, ui: 0.05 };
 
 const UI_CUE: Record<UiSound, CueName> = {
   tap: 'uiTap', open: 'uiOpen', close: 'uiClose', denied: 'denied',
   claim: 'claim', buy: 'buy', celebrate: 'celebrate', tick: 'uiTick',
+  press: 'uiPress', chestShake: 'chestShake', chestOpen: 'chestOpen', reward: 'reward',
+  step: 'step', introRise: 'introRise', introImpact: 'introImpact', logo: 'logo',
+};
+const UI_BUZZ: Partial<Record<UiSound, number | number[]>> = {
+  press: 9, buy: 14, claim: 12, reward: 14, denied: [12, 50, 12],
+  chestShake: [14, 45, 14, 45, 20], chestOpen: [20, 30, 25, 30, 55], introImpact: [45, 35, 70],
 };
 const CRYSTAL_CUE: Record<Rarity, CueName> = {
   COMMON: 'crystalCommon', RARE: 'crystalRare', EPIC: 'crystalEpic', MYTHIC: 'crystalMythic',
 };
-const TEASER_RATE: Record<Rarity, number> = { COMMON: 1, RARE: 1, EPIC: 1.122, MYTHIC: 1.335 };
+const SPAWN_CUE: Record<Rarity, CueName | null> = {
+  COMMON: null, RARE: 'spawnRare', EPIC: 'spawnEpic', MYTHIC: 'spawnMythic',
+};
+const SPLIT_CUE: Record<Rarity, CueName | null> = {
+  COMMON: null, RARE: 'splitRare', EPIC: 'splitEpic', MYTHIC: 'splitMythic',
+};
 const LADDER: CueName[] = ['ladder0', 'ladder1', 'ladder2', 'ladder3', 'ladder4', 'ladder5'];
+/** Successive reward reveals climb a chord. */
+const REWARD_STEPS = [0, 2, 4, 7, 9, 12];
 /** Minimum gap between two starts of the same cue (seconds). */
 const COOLDOWN: Partial<Record<CueName, number>> = {
-  denied: 0.2, uiTap: 0.04, uiTick: 0.05, thud: 0.08, chiselTick: 0.12, claim: 0.15, buy: 0.1, celebrate: 0.4,
+  denied: 0.2, uiTap: 0.04, uiPress: 0.05, uiTick: 0.05, thud: 0.08, chiselTick: 0.12, claim: 0.15,
+  buy: 0.1, celebrate: 0.4, chestOpen: 1.2, chestShake: 0.2, goalTick: 1.5, dailyReady: 2,
+  chestReady: 1, introRise: 2, introImpact: 0.6, logo: 0.8,
 };
+/** Plain button rewards that step aside when the matching game fanfare is playing. */
+const GENERIC: ReadonlySet<CueName> = new Set<CueName>(['buy', 'claim', 'celebrate']);
+const SPECIFIC: ReadonlySet<CueName> = new Set<CueName>([
+  'upHammer', 'upLuck', 'upChisel', 'milestone', 'hammerEvolve', 'unlockTier', 'buyHammer',
+  'levelReward', 'goalClaim', 'dailyClaim', 'chestOpen', 'shelfClaim', 'prestige',
+]);
+const OWN_FANFARE: CueName[] = ['dailyClaim', 'levelReward', 'goalClaim'];
+/** Cues needed in the first seconds are rendered before the band. */
+const FIRST_CUES: CueName[] = [
+  'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'good', 'perfect', 'miss', 'splitStone', 'coin',
+  'introRise', 'introImpact', 'logo',
+];
 
 interface Voice {
   cue: CueName;
@@ -43,9 +74,20 @@ interface Voice {
   endAt: number;
 }
 
+interface MusicVoice {
+  src: AudioBufferSourceNode;
+  gain: GainNode;
+  startAt: number;
+  endAt: number;
+}
+
 interface Graph {
   ctx: AudioContext;
   buses: Record<BusName, GainNode>;
+  strips: Record<InstrumentName, GainNode>;
+  musicVol: GainNode;
+  duck: GainNode;
+  sfxVol: GainNode;
   master: GainNode;
 }
 
@@ -56,11 +98,32 @@ interface PlayOpts {
   vol?: number;
 }
 
+/** Perceptual slider curve. */
+const curve = (v: number): number => Math.pow(v, 1.6);
+const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+
+/** Transparent up to -2.5 dB, then rounds off: nothing can ever hard-clip. */
+function limiterCurve(): Float32Array<ArrayBuffer> {
+  const n = 2048;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    const a = Math.abs(x);
+    out[i] = Math.sign(x) * (a <= 0.75 ? a : 0.75 + 0.22 * Math.tanh((a - 0.75) / 0.22));
+  }
+  return out;
+}
+
 export function createSound(): SoundSystem {
   let graph: Graph | null = null;
   let installed = false;
   let muted = false;
   let music = true;
+  let musicLevel = 0.8;
+  let sfxLevel = 1;
+  let haptics = true;
+  let gestured = false;
+  let lastBuzz = 0;
   let hidden = false;
   let fever = false;
   let resumeAskedAt = -1e9;
@@ -69,15 +132,43 @@ export function createSound(): SoundSystem {
   let recutNext = 0;
   let recutGap = 0.42;
   let nextJingle = 0;
+  let duckUntil = 0;
+  let musicHold = 0;
+  let bandReady = false;
   let lastPickup = -1;
   const lastKind = { coin: -1, gem: -1 };
   let coinRun = 0;
+  let rewardRun = 0;
+  let rewardAt = -10;
+  let specificAt = -10;
+  let autoStrike = false;
+  let goldenOnBench = false;
   const voices: Voice[] = [];
+  let band: MusicVoice[] = [];
   const lastStart = new Map<CueName, number>();
   const cache = new Map<string, AudioBuffer>();
-  const musicBox = new MusicBox();
+  /** Rendered samples waiting for a context to turn them into buffers. */
+  const rendered = new Map<string, Float32Array>();
+  const arranger = new Arranger();
 
   // ---------- Context ----------
+
+  function impulse(ctx: AudioContext, seconds: number, damping: number, preDelay: number): AudioBuffer {
+    const length = Math.floor(ctx.sampleRate * seconds);
+    const skip = Math.floor(ctx.sampleRate * preDelay);
+    const ir = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      let low = 0;
+      for (let i = skip; i < length; i++) {
+        const t = (i - skip) / (length - skip);
+        // The tail darkens as it dies, like a real room.
+        low += damping * (1 - 0.6 * t) * (Math.random() * 2 - 1 - low);
+        d[i] = low * Math.pow(1 - t, 3) * Math.min(1, (i - skip) / 300);
+      }
+    }
+    return ir;
+  }
 
   function build(): Graph | null {
     const w = typeof window === 'undefined' ? undefined : (window as unknown as {
@@ -87,62 +178,99 @@ export function createSound(): SoundSystem {
     const Ctor = w?.AudioContext ?? w?.webkitAudioContext;
     if (!Ctor) return null;
     const ctx = new Ctor();
-
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.knee.value = 10;
-    comp.ratio.value = 4;
-    comp.attack.value = 0.003;
-    comp.release.value = 0.22;
-    const master = ctx.createGain();
-    master.gain.value = muted ? 0 : MASTER_GAIN;
-    comp.connect(master);
-    master.connect(ctx.destination);
-
-    // A short, dark room tail: warmth without wash.
-    let reverb: ConvolverNode | null = null;
-    try {
-      const length = Math.floor(ctx.sampleRate * 1.1);
-      const ir = ctx.createBuffer(2, length, ctx.sampleRate);
-      for (let c = 0; c < 2; c++) {
-        const d = ir.getChannelData(c);
-        let low = 0;
-        for (let i = 0; i < length; i++) {
-          const t = i / length;
-          low += 0.45 * (Math.random() * 2 - 1 - low);
-          d[i] = low * Math.pow(1 - t, 3) * (i < 240 ? i / 240 : 1);
-        }
-      }
-      reverb = ctx.createConvolver();
-      reverb.buffer = ir;
-      const wet = ctx.createGain();
-      wet.gain.value = 0.8;
-      reverb.connect(wet);
-      wet.connect(comp);
-    } catch {
-      reverb = null;
-    }
-
-    const bus = (name: BusName): GainNode => {
+    const gainNode = (value: number): GainNode => {
       const g = ctx.createGain();
-      if (name === 'music') g.gain.value = MUSIC_GAIN;
-      g.connect(comp);
-      if (reverb) {
-        const send = ctx.createGain();
-        send.gain.value = BUS_SEND[name];
-        g.connect(send);
-        send.connect(reverb);
-      }
+      g.gain.value = value;
       return g;
     };
-    return { ctx, master, buses: { perc: bus('perc'), chime: bus('chime'), ui: bus('ui'), music: bus('music') } };
+
+    const master = gainNode(muted ? 0 : MASTER_GAIN);
+    master.connect(ctx.destination);
+    const sum = gainNode(1);
+    try {
+      const limiter = ctx.createWaveShaper();
+      limiter.curve = limiterCurve();
+      sum.connect(limiter);
+      limiter.connect(master);
+    } catch {
+      sum.connect(master);
+    }
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -15;
+    comp.knee.value = 10;
+    comp.ratio.value = 3.5;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.2;
+    comp.connect(sum);
+
+    const sfxVol = gainNode(curve(sfxLevel) * SFX_GAIN);
+    sfxVol.connect(comp);
+
+    const duck = gainNode(1);
+    duck.connect(sum);
+    const musicVol = gainNode(curve(musicLevel) * MUSIC_GAIN);
+    musicVol.connect(duck);
+    // Rounds off the top end so hours of listening stay comfortable.
+    const soft = ctx.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = 10500;
+    soft.Q.value = 0.5;
+    soft.connect(musicVol);
+
+    const reverb = (seconds: number, damping: number, preDelay: number, wet: number, out: AudioNode): AudioNode | null => {
+      try {
+        const node = ctx.createConvolver();
+        node.buffer = impulse(ctx, seconds, damping, preDelay);
+        const g = gainNode(wet);
+        node.connect(g);
+        g.connect(out);
+        return node;
+      } catch {
+        return null;
+      }
+    };
+    const room = reverb(1.0, 0.45, 0.004, 0.8, sfxVol);
+    const hall = reverb(2.4, 0.35, 0.018, 0.9, soft);
+
+    const sendTo = (from: AudioNode, to: AudioNode | null, amount: number): void => {
+      if (!to) return;
+      const s = gainNode(amount);
+      from.connect(s);
+      s.connect(to);
+    };
+    const bus = (name: BusName): GainNode => {
+      const g = gainNode(1);
+      g.connect(sfxVol);
+      sendTo(g, room, BUS_SEND[name]);
+      return g;
+    };
+    const strips = {} as Record<InstrumentName, GainNode>;
+    for (const name of INSTRUMENT_NAMES) {
+      const inst = INSTRUMENTS[name];
+      const g = gainNode(inst.level);
+      let out: AudioNode = g;
+      if (typeof ctx.createStereoPanner === 'function') {
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = inst.pan;
+        g.connect(pan);
+        out = pan;
+      }
+      out.connect(soft);
+      sendTo(out, hall, inst.send);
+      strips[name] = g;
+    }
+    return {
+      ctx, master, musicVol, duck, sfxVol, strips,
+      buses: { perc: bus('perc'), chime: bus('chime'), ui: bus('ui') },
+    };
   }
 
   /** Called from a user gesture: create the context and ask it to run. */
   function unlock(): void {
+    gestured = true;
     try {
       if (hidden) return;
-      const first = !graph;
       if (!graph) graph = build();
       if (!graph) return;
       const { ctx } = graph;
@@ -156,7 +284,6 @@ export function createSound(): SoundSystem {
         src.onended = () => src.disconnect();
         src.start(0);
       }
-      if (first) prewarm();
       syncTimer();
     } catch {
       // Audio is optional; the game must never break because of it.
@@ -173,11 +300,11 @@ export function createSound(): SoundSystem {
 
   // ---------- Buffers ----------
 
-  function buffer(name: CueName, variant: number): AudioBuffer {
-    const key = `${name}:${variant}`;
+  function buffered(key: string, render: () => Float32Array): AudioBuffer {
     let buf = cache.get(key);
     if (!buf) {
-      const data = renderCue(name, variant);
+      const data = rendered.get(key) ?? render();
+      rendered.delete(key);
       buf = graph!.ctx.createBuffer(1, data.length, RENDER_RATE);
       buf.getChannelData(0).set(data);
       cache.set(key, buf);
@@ -185,26 +312,49 @@ export function createSound(): SoundSystem {
     return buf;
   }
 
-  /** Render the remaining cues in small slices so the first use never stutters. */
+  const buffer = (name: CueName, variant: number): AudioBuffer =>
+    buffered(`${name}:${variant}`, () => renderCue(name, variant));
+
+  const sample = (name: InstrumentName, zone: number): AudioBuffer =>
+    buffered(`@${name}:${zone}`, () => renderInstrument(name, zone));
+
+  /**
+   * Render everything in small slices, starting before the first gesture, so neither the
+   * first tap nor the first bar of music ever stutters.
+   */
   function prewarm(): void {
-    const queue: Array<[CueName, number]> = [];
-    for (const name of Object.keys(CUES) as CueName[]) {
+    const queue: Array<() => void> = [];
+    const job = (key: string, render: () => Float32Array): void => {
+      queue.push(() => {
+        if (!cache.has(key) && !rendered.has(key)) rendered.set(key, render());
+      });
+    };
+    const cueJobs = (name: CueName): void => {
       const def: CueDef = CUES[name];
-      for (let v = 0; v < (def.variants ?? 1); v++) queue.push([name, v]);
+      for (let v = 0; v < (def.variants ?? 1); v++) job(`${name}:${v}`, () => renderCue(name, v));
+    };
+    FIRST_CUES.forEach(cueJobs);
+    for (const name of INSTRUMENT_NAMES) {
+      for (const zone of INSTRUMENTS[name].zones) job(`@${name}:${zone}`, () => renderInstrument(name, zone));
     }
+    queue.push(() => {
+      bandReady = true;
+    });
+    for (const name of Object.keys(CUES) as CueName[]) if (!FIRST_CUES.includes(name)) cueJobs(name);
     const step = (): void => {
       try {
         const start = Date.now();
-        while (queue.length && Date.now() - start < 6) buffer(...queue.shift()!);
-        if (queue.length) setTimeout(step, 30);
+        while (queue.length && Date.now() - start < 8) queue.shift()!();
+        if (queue.length) setTimeout(step, 24);
       } catch {
         // Rendering on demand still works.
+        bandReady = true;
       }
     };
-    setTimeout(step, 60);
+    setTimeout(step, 30);
   }
 
-  // ---------- Voices ----------
+  // ---------- Effect voices ----------
 
   function release(v: Voice): void {
     const i = voices.indexOf(v);
@@ -244,15 +394,13 @@ export function createSound(): SoundSystem {
     for (let i = voices.length - 1; i >= 0; i--) {
       if (voices[i]!.endAt < now - 0.02) release(voices[i]!);
     }
+    band = band.filter((v) => v.endAt >= now - 0.02);
   }
 
   /** Make room for a voice of the given priority, or report that there is none. */
   function claimSlot(cue: CueName, prio: number): boolean {
     prune();
-    const bus = CUES[cue].bus;
-    if (bus === 'music') {
-      if (voices.filter((v) => v.prio === 0).length >= MUSIC_VOICES) return false;
-    } else if (cue === 'coin' || cue === 'gem') {
+    if (cue === 'coin' || cue === 'gem') {
       const same = voices.filter((v) => v.cue === 'coin' || v.cue === 'gem');
       if (same.length >= PICKUP_VOICES) kill(same[0]!);
     }
@@ -261,22 +409,25 @@ export function createSound(): SoundSystem {
     for (const v of voices) {
       if (!victim || v.prio < victim.prio || (v.prio === victim.prio && v.startAt < victim.startAt)) victim = v;
     }
-    if (!victim || victim.prio > prio || prio === 0) return false;
+    if (!victim || victim.prio > prio) return false;
     kill(victim);
     return true;
   }
 
   function play(cue: CueName, opts: PlayOpts = {}): void {
-    if (!live()) return;
+    if (!live() || sfxLevel <= 0) return;
     const { ctx, buses } = graph!;
     const def: CueDef = CUES[cue];
-    const at = opts.at ?? ctx.currentTime + (opts.delay ?? 0);
-    const gap = COOLDOWN[cue] ?? 0.025;
-    if (def.prio > 0) {
-      const last = lastStart.get(cue);
-      if (last !== undefined && Math.abs(at - last) < gap) return;
-    }
+    const now = ctx.currentTime;
+    const at = opts.at ?? now + (opts.delay ?? 0);
+    const last = lastStart.get(cue);
+    if (last !== undefined && Math.abs(at - last) < (COOLDOWN[cue] ?? 0.025)) return;
+    if (GENERIC.has(cue) && now - specificAt < (cue === 'celebrate' ? 1.5 : 0.15)) return;
     if (!claimSlot(cue, def.prio)) return;
+    if (SPECIFIC.has(cue)) {
+      specificAt = now;
+      for (const v of voices.filter((x) => GENERIC.has(x.cue) && now - x.startAt < 0.15)) kill(v);
+    }
     lastStart.set(cue, at);
     const variants = def.variants ?? 1;
     const buf = buffer(cue, variants > 1 ? Math.floor(Math.random() * variants) : 0);
@@ -294,21 +445,122 @@ export function createSound(): SoundSystem {
     src.onended = () => release(voice);
     src.start(at);
     src.stop(voice.endAt + 0.02);
+    if (def.duck) duck(def.duck, 0.42, at - now);
   }
 
   /** Celebrations that arrive together are played one after another. */
   function jingle(cue: CueName, delay: number): void {
     if (!live()) return;
     const now = graph!.ctx.currentTime;
-    const at = Math.min(now + 2.4, Math.max(now + delay, nextJingle));
-    nextJingle = at + 0.38;
+    const at = Math.min(now + 2.6, Math.max(now + delay, nextJingle));
+    nextJingle = at + 0.5;
     play(cue, { at });
   }
 
-  // ---------- Scheduler: music box and re-cut tension ----------
+  // ---------- Music ----------
+
+  /** Step the music back for a moment so a big sound has room. */
+  function duck(seconds: number, level: number, delay = 0): void {
+    if (!graph) return;
+    const now = graph.ctx.currentTime;
+    const until = now + delay + seconds;
+    if (until < duckUntil) return;
+    duckUntil = until;
+    const g = graph.duck.gain;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(level, now + delay, 0.07);
+    g.setTargetAtTime(1, until, 0.55);
+  }
+
+  function playNote(n: Note): void {
+    const { ctx, strips } = graph!;
+    if (band.length >= MAX_MUSIC_VOICES) return;
+    const inst = INSTRUMENTS[n.inst];
+    const zone = zoneFor(n.inst, n.midi);
+    const buf = sample(n.inst, zone);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const rate = Math.pow(2, (n.midi - zone) / 12);
+    src.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    const g = gain.gain;
+    const at = Math.max(n.at, ctx.currentTime);
+    let end: number;
+    if (inst.loop) {
+      src.loop = true;
+      const attack = Math.min(inst.attack, n.dur * 0.6);
+      g.setValueAtTime(0, at);
+      g.linearRampToValueAtTime(n.vel, at + attack);
+      g.setValueAtTime(n.vel, at + n.dur);
+      g.setTargetAtTime(0, at + n.dur, inst.release / 2);
+      end = at + n.dur + inst.release * 3;
+    } else {
+      end = at + buf.duration / rate;
+      g.setValueAtTime(n.vel, at);
+      if (inst.release > 0 && at + n.dur < end) {
+        g.setTargetAtTime(0, at + n.dur, inst.release / 2);
+        end = Math.min(end, at + n.dur + inst.release * 3);
+      }
+    }
+    src.connect(gain);
+    gain.connect(strips[n.inst]);
+    const voice: MusicVoice = { src, gain, startAt: at, endAt: end };
+    band.push(voice);
+    src.onended = () => {
+      src.disconnect();
+      gain.disconnect();
+      const i = band.indexOf(voice);
+      if (i >= 0) band.splice(i, 1);
+    };
+    src.start(at);
+    src.stop(end);
+  }
+
+  /** Let go of every music voice still sounding at `at`. */
+  function cutMusic(at: number, fade: number): void {
+    if (!graph) return;
+    const now = graph.ctx.currentTime;
+    const from = Math.max(at, now);
+    for (const v of [...band]) {
+      try {
+        if (v.startAt >= from - 0.001 || graph.ctx.state !== 'running' || fade <= 0) {
+          v.src.stop();
+          v.src.disconnect();
+          v.gain.disconnect();
+          band.splice(band.indexOf(v), 1);
+          continue;
+        }
+        if (v.endAt <= from) continue;
+        const g = v.gain.gain as AudioParam & { cancelAndHoldAtTime?: (t: number) => void };
+        if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(from);
+        else g.cancelScheduledValues(from);
+        g.setTargetAtTime(0, from, fade / 4);
+        v.endAt = Math.min(v.endAt, from + fade);
+        v.src.stop(v.endAt);
+      } catch {
+        // A voice that already ended needs nothing.
+      }
+    }
+  }
+
+  function stopMusic(fade: number): void {
+    cutMusic(graph?.ctx.currentTime ?? 0, fade);
+    arranger.reset();
+  }
+
+  function setFever(on: boolean): void {
+    fever = on;
+    const from = graph ? graph.ctx.currentTime + 0.08 : 0;
+    const at = arranger.setFever(on, from);
+    cutMusic(at, 0.25);
+  }
+
+  // ---------- Scheduler: music and re-cut tension ----------
+
+  const musicWanted = (): boolean => music && musicLevel > 0;
 
   function syncTimer(): void {
-    const wanted = !!graph && !muted && !hidden && (music || recutUntil > 0);
+    const wanted = !!graph && !muted && !hidden && (musicWanted() || recutUntil > 0);
     if (wanted && timer === null) {
       timer = setInterval(tick, TICK_MS);
       tick();
@@ -334,10 +586,9 @@ export function createSound(): SoundSystem {
           }
         }
       }
-      if (music) {
-        for (const n of musicBox.schedule(now, now + LOOKAHEAD, fever)) {
-          play(n.cue, { at: n.at, rate: n.rate, vol: n.vol });
-        }
+      if (musicWanted() && bandReady && now >= musicHold) {
+        prune();
+        for (const n of arranger.schedule(now, now + LOOKAHEAD)) playNote(n);
       }
     } catch {
       // Never let the scheduler throw.
@@ -350,9 +601,23 @@ export function createSound(): SoundSystem {
     syncTimer();
   }
 
-  function stopMusic(fade: number): void {
-    for (const v of voices.filter((x) => x.prio === 0)) kill(v, fade);
-    musicBox.reset();
+  // ---------- Haptics ----------
+
+  function buzz(pattern: number | number[] | undefined): void {
+    if (!pattern || !haptics || !gestured || hidden) return;
+    try {
+      const nav = typeof navigator === 'undefined' ? undefined : navigator;
+      if (!nav || typeof nav.vibrate !== 'function') return;
+      // Chrome refuses (and logs) vibration before a real activation.
+      const activation = (nav as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+      if (activation && !activation.hasBeenActive) return;
+      const now = Date.now();
+      if (now - lastBuzz < 60) return;
+      lastBuzz = now;
+      nav.vibrate(pattern);
+    } catch {
+      // Sandboxed frames may forbid it.
+    }
   }
 
   // ---------- Events ----------
@@ -361,12 +626,21 @@ export function createSound(): SoundSystem {
     switch (e.type) {
       case 'spawn': {
         const g = e.geode;
+        goldenOnBench = g.isGolden;
+        const soft = autoStrike ? 0.45 : fever ? 0.6 : 1;
         if (g.isMega) play('megaThud', { delay: 0.13 });
-        else play('thud', { delay: 0.12, vol: fever ? 0.6 : 1 });
-        if (g.isTeaser) play('teaser', { delay: 0.34, rate: TEASER_RATE[g.rarity] });
+        else play('thud', { delay: 0.12, vol: soft });
+        if (g.isGolden) {
+          jingle('spawnGold', 0.28);
+          buzz([15, 40, 15, 40, 30]);
+        } else {
+          const cue = SPAWN_CUE[g.rarity];
+          if (cue) play(cue, { delay: 0.3, vol: fever ? 0.6 : 1 });
+        }
         break;
       }
       case 'swing':
+        autoStrike = e.isAuto;
         if (!e.isAuto) play('whoosh');
         break;
       case 'impact': {
@@ -375,10 +649,19 @@ export function createSound(): SoundSystem {
           break;
         }
         const final = e.hit >= e.hitsNeeded;
-        if (e.grade === 'MISS') play('miss');
-        else if (e.grade === 'GOOD') play('good');
-        else if (e.grade === 'PERFECT') play('perfect', { vol: fever ? 0.85 : 1 });
-        else play('jackpot');
+        if (e.grade === 'MISS') {
+          play('miss');
+          buzz(8);
+        } else if (e.grade === 'GOOD') {
+          play('good');
+          buzz(14);
+        } else if (e.grade === 'PERFECT') {
+          play('perfect', { vol: fever ? 0.85 : 1 });
+          buzz(24);
+        } else {
+          play('jackpot');
+          buzz([25, 45, 45]);
+        }
         if (!final) play('megaHit', { rate: 1 + 0.13 * (e.hit - 1) });
         if ((e.grade === 'PERFECT' || e.grade === 'JACKPOT') && e.streak > 0) {
           play(LADDER[Math.min(LADDER.length, e.streak) - 1]!, { delay: 0.07 });
@@ -387,11 +670,15 @@ export function createSound(): SoundSystem {
       }
       case 'split': {
         const r = e.result;
-        if (r.isAuto) play('splitStone', { delay: 0.02, vol: 0.22 });
-        else {
-          play(r.isMega ? 'splitBig' : 'splitStone', { delay: 0.03 });
-          if (r.rarity !== 'COMMON' && !r.isNewCrystal) play('rareGlint', { delay: 0.18 });
+        if (r.isAuto) {
+          play('splitStone', { delay: 0.02, vol: 0.22 });
+          if (goldenOnBench) play('splitGold', { delay: 0.05, vol: 0.5 });
+          break;
         }
+        play(r.isMega ? 'splitBig' : 'splitStone', { delay: 0.03 });
+        const cue = goldenOnBench ? 'splitGold' : SPLIT_CUE[r.rarity];
+        if (cue) play(cue, { delay: 0.16, vol: fever ? 0.75 : 1 });
+        if (goldenOnBench || r.isMega) buzz([30, 40, 30, 40, 60]);
         break;
       }
       case 'payout':
@@ -402,7 +689,7 @@ export function createSound(): SoundSystem {
         else if (e.source === 'secret' && e.gems > 0) play('gemSpark', { delay: 0.45 });
         break;
       case 'recut-offer':
-        play('recutOffer', { delay: 0.45 });
+        play('recutOffer', { delay: 0.6 });
         break;
       case 'recut-start':
         if (graph) {
@@ -410,19 +697,22 @@ export function createSound(): SoundSystem {
           recutNext = graph.ctx.currentTime + 0.08;
           recutGap = 0.42;
           play('equipHammer', { vol: 0.6 });
+          duck(2.5, 0.5);
           syncTimer();
         }
         break;
       case 'recut-result':
         stopRecut();
         play(e.success ? 'recutWin' : 'recutFail');
+        buzz(e.success ? [20, 40, 20, 40, 50] : 20);
         break;
       case 'fever-start':
-        fever = true;
-        jingle('feverStart', 0.12);
+        setFever(true);
+        jingle('feverStart', 0.05);
+        buzz([40, 40, 40, 40, 60]);
         break;
       case 'fever-end':
-        fever = false;
+        setFever(false);
         play('feverEnd');
         break;
       case 'streak-saved':
@@ -434,19 +724,26 @@ export function createSound(): SoundSystem {
       case 'upgrade': {
         const cue: CueName = e.kind === 'hammer' ? 'upHammer' : e.kind === 'luck' ? 'upLuck' : 'upChisel';
         play(cue, { rate: 1 + Math.min(0.14, e.level * 0.005) });
+        buzz(18);
         break;
       }
+      case 'milestone':
+        jingle('milestone', 0.4);
+        buzz([20, 50, 20, 50, 45]);
+        break;
       case 'hammer-evolve':
         jingle('hammerEvolve', 0.35);
         break;
       case 'unlock-tier':
         jingle('unlockTier', 0.05);
+        buzz([30, 50, 50]);
         break;
       case 'select-tier':
         play('selectTier');
         break;
       case 'buy-hammer':
         jingle('buyHammer', 0);
+        buzz([20, 40, 40]);
         break;
       case 'equip-hammer': {
         // Buying a hammer equips it too; the purchase fanfare covers both.
@@ -459,12 +756,17 @@ export function createSound(): SoundSystem {
         break;
       case 'level-up':
         jingle('levelUp', 0.5);
+        buzz([20, 60, 35]);
+        break;
+      case 'level-reward':
+        play('levelReward');
+        buzz([15, 40, 30]);
         break;
       case 'era-up':
         jingle('eraUp', 0.7);
         break;
       case 'new-crystal':
-        jingle(CRYSTAL_CUE[getCrystal(e.crystalId).rarity], 0.22);
+        jingle(CRYSTAL_CUE[getCrystal(e.crystalId).rarity], 0.6);
         break;
       case 'shelf-complete':
         jingle('shelfComplete', 0.6);
@@ -472,8 +774,39 @@ export function createSound(): SoundSystem {
       case 'shelf-claim':
         play('shelfClaim');
         break;
+      case 'goal-progress':
+        if (!autoStrike) play('goalTick', { delay: 0.45 });
+        break;
+      case 'goal-done':
+        jingle('goalDone', 0.6);
+        break;
+      case 'goal-claimed':
+        play('goalClaim');
+        buzz(18);
+        break;
+      case 'chest-ready':
+        jingle('chestReady', 0.7);
+        break;
+      case 'chest-opened':
+        // The chest screen may already have played this through ui('chestOpen').
+        play('chestOpen');
+        buzz([20, 30, 25, 30, 55]);
+        break;
+      case 'daily-ready':
+        jingle('dailyReady', 0.5);
+        break;
+      case 'daily-claimed':
+        play('dailyClaim');
+        buzz([15, 40, 30]);
+        break;
+      case 'boost-start':
+        jingle('boostStart', 0.3);
+        break;
+      case 'boost-end':
+        play('boostEnd', { delay: 0.3 });
+        break;
       case 'prestige':
-        fever = false;
+        setFever(false);
         stopRecut();
         jingle('prestige', 0);
         break;
@@ -482,13 +815,15 @@ export function createSound(): SoundSystem {
         break;
       case 'denied':
         play('denied');
+        buzz([12, 50, 12]);
         break;
       case 'reset':
-        fever = false;
+        setFever(false);
         nextJingle = 0;
+        specificAt = -10;
+        goldenOnBench = false;
         stopRecut();
         stopAll();
-        musicBox.reset();
         play('reset');
         break;
       default:
@@ -501,7 +836,7 @@ export function createSound(): SoundSystem {
       hidden = doc.visibilityState === 'hidden';
       if (hidden) {
         stopAll(0);
-        musicBox.reset();
+        stopMusic(0);
         nextJingle = 0;
         syncTimer();
         if (graph && graph.ctx.state === 'running') void graph.ctx.suspend().catch(() => {});
@@ -513,6 +848,13 @@ export function createSound(): SoundSystem {
     } catch {
       // Ignore: the next gesture will resume.
     }
+  }
+
+  function setGain(node: GainNode | undefined, value: number): void {
+    if (!node || !graph) return;
+    const now = graph.ctx.currentTime;
+    node.gain.cancelScheduledValues(now);
+    node.gain.setTargetAtTime(value, now, 0.03);
   }
 
   return {
@@ -530,6 +872,7 @@ export function createSound(): SoundSystem {
           hidden = doc.visibilityState === 'hidden';
           doc.addEventListener('visibilitychange', () => onVisibility(doc));
         }
+        prewarm();
       } catch {
         // No DOM events: stay silent.
       }
@@ -550,15 +893,13 @@ export function createSound(): SoundSystem {
       music = nextMusic;
       try {
         if (graph) {
-          const now = graph.ctx.currentTime;
-          graph.master.gain.cancelScheduledValues(now);
-          graph.master.gain.setTargetAtTime(muted ? 0 : MASTER_GAIN, now, 0.012);
+          setGain(graph.master, muted ? 0 : MASTER_GAIN);
           if (muteOn) {
             stopAll(0.03);
-            musicBox.reset();
+            stopMusic(0.05);
             nextJingle = 0;
           } else if (musicOff) {
-            stopMusic(0.25);
+            stopMusic(0.3);
           }
         }
         syncTimer();
@@ -567,9 +908,61 @@ export function createSound(): SoundSystem {
       }
     },
 
+    setVolumes(nextMusic: number, nextSfx: number): void {
+      const silenced = musicLevel > 0 && clamp01(nextMusic) === 0;
+      musicLevel = clamp01(nextMusic);
+      sfxLevel = clamp01(nextSfx);
+      try {
+        setGain(graph?.musicVol, curve(musicLevel) * MUSIC_GAIN);
+        setGain(graph?.sfxVol, curve(sfxLevel) * SFX_GAIN);
+        if (silenced) stopMusic(0.1);
+        if (sfxLevel === 0) stopAll(0.03);
+        syncTimer();
+      } catch {
+        // Levels are applied when the context exists.
+      }
+    },
+
+    setHaptics(on: boolean): void {
+      haptics = on;
+      try {
+        if (!on && gestured && typeof navigator !== 'undefined') navigator.vibrate?.(0);
+      } catch {
+        // Ignore.
+      }
+    },
+
+    setScene(scene: Scene): void {
+      try {
+        if (scene === arranger.scene) return;
+        if (graph) {
+          cutMusic(graph.ctx.currentTime, 0.9);
+          musicHold = graph.ctx.currentTime + 0.5;
+        }
+        fever = false;
+        arranger.setScene(scene);
+      } catch {
+        // Ignore.
+      }
+    },
+
     ui(kind: UiSound): void {
       try {
-        play(UI_CUE[kind]);
+        buzz(UI_BUZZ[kind]);
+        if (!graph) return;
+        // Claim screens borrow the chest sound; skip it when that claim has its own fanfare.
+        if (kind === 'chestOpen') {
+          const now = graph.ctx.currentTime;
+          if (OWN_FANFARE.some((c) => now - (lastStart.get(c) ?? -10) < 0.4)) return;
+        }
+        let rate = 1;
+        if (kind === 'reward') {
+          const now = graph.ctx.currentTime;
+          rewardRun = now - rewardAt < 1.8 ? rewardRun + 1 : 0;
+          rewardAt = now;
+          rate = Math.pow(2, REWARD_STEPS[Math.min(rewardRun, REWARD_STEPS.length - 1)]! / 12);
+        }
+        play(UI_CUE[kind], { rate });
       } catch {
         // Ignore.
       }
@@ -595,7 +988,7 @@ export function createSound(): SoundSystem {
 
     status() {
       prune();
-      return { state: graph ? graph.ctx.state : ('none' as const), voices: voices.length };
+      return { state: graph ? graph.ctx.state : ('none' as const), voices: voices.length + band.length };
     },
   };
 }

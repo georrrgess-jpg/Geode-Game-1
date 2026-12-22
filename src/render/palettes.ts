@@ -1,17 +1,19 @@
-/** Colour sets for the six workshop eras. Owned by Agent 1 (background art). */
+/** Colour sets for the six workshop eras. Owned by the WORKSHOPS agent (background art). */
 
 export interface EraPalette {
   /** Wall base, darker shade, lighter shade. */
   wall: [string, string, string];
-  /** Window frame base and highlight. */
-  frame: [string, string];
+  /** Structural timber / stone / metal of posts, beam, frames and shelf: base, dark, light. */
+  frame: [string, string, string];
   /** Bench top base, grain (dark), sheen (light). */
   bench: [string, string, string];
   /** Bench front base, grain (dark), sheen (light). */
   front: [string, string, string];
   /** Metal / trim accent and its highlight. */
   trim: [string, string];
-  /** Lamp glow and sunbeam colours as "r,g,b". */
+  /** Work mat under the geode: field, border. */
+  mat: [string, string];
+  /** Lamp glow, sunbeam and mote colours as "r,g,b". */
   glow: string;
   ray: string;
   mote: string;
@@ -24,64 +26,70 @@ export interface EraPalette {
 }
 
 export const ERA_PALETTES: EraPalette[] = [
-  {
-    wall: ['#6b4b37', '#4a3228', '#8a664a'],
-    frame: ['#6e4e34', '#9b7450'],
-    bench: ['#b98a55', '#6d4526', '#e0b678'],
-    front: ['#7a5232', '#432a1a', '#9d7045'],
-    trim: ['#8d8a86', '#cfcac2'],
-    glow: '255,178,84', ray: '255,170,96', mote: '255,208,150',
-    rayAlpha: 0.45, glowAlpha: 0.75,
-    shade: '14,7,16', shadeAlpha: 0.72,
+  { // Splintered Crate: weathered umber, one warm bulb.
+    wall: ['#584034', '#33221e', '#7a5a45'],
+    frame: ['#5d3c29', '#2a1a12', '#93694a'],
+    bench: ['#a5754a', '#5a3820', '#d3a26c'],
+    front: ['#654330', '#342016', '#8a603f'],
+    trim: ['#8d8a86', '#d4cfc7'],
+    mat: ['#8c7356', '#c4a67c'],
+    glow: '255,170,80', ray: '255,168,100', mote: '255,208,150',
+    rayAlpha: 0.55, glowAlpha: 0.8,
+    shade: '14,6,14', shadeAlpha: 0.7,
   },
-  {
-    wall: ['#dcb47c', '#b98a55', '#f0d3a0'],
-    frame: ['#a8662f', '#d79a57'],
-    bench: ['#cf8c45', '#8a4f22', '#f4bd73'],
-    front: ['#8f5529', '#57301a', '#b4753c'],
-    trim: ['#8f9aa6', '#e3edf5'],
-    glow: '255,214,135', ray: '255,233,170', mote: '255,244,205',
-    rayAlpha: 0.85, glowAlpha: 0.5,
-    shade: '58,28,22', shadeAlpha: 0.42,
+  { // Oak Workbench: honey oak, cream plaster, teal enamel.
+    wall: ['#b98f66', '#8a6444', '#d8b488'],
+    frame: ['#96582a', '#4f2a12', '#d0914f'],
+    bench: ['#c4843f', '#7a431b', '#eeb66c'],
+    front: ['#86491f', '#4b260f', '#b06c34'],
+    trim: ['#2f8f86', '#9fe0d2'],
+    mat: ['#713a26', '#d19a5c'],
+    glow: '255,212,135', ray: '255,230,165', mote: '255,242,205',
+    rayAlpha: 0.85, glowAlpha: 0.55,
+    shade: '40,18,20', shadeAlpha: 0.52,
   },
-  {
-    wall: ['#47604f', '#2f4238', '#5c7864'],
-    frame: ['#c6913a', '#f6d283'],
-    bench: ['#8d5530', '#502b18', '#b87a48'],
-    front: ['#633820', '#371c10', '#86522f'],
-    trim: ['#d9a441', '#ffe39a'],
-    glow: '255,196,104', ray: '255,222,150', mote: '255,226,160',
-    rayAlpha: 0.6, glowAlpha: 0.8,
-    shade: '24,18,20', shadeAlpha: 0.55,
+  { // Brass Pegboard: hunter green, walnut, brass.
+    wall: ['#31574a', '#1b362e', '#4a7562'],
+    frame: ['#633a20', '#32190c', '#9a633a'],
+    bench: ['#8b5128', '#4a2510', '#ba7a43'],
+    front: ['#57311a', '#2c1509', '#7f4c2b'],
+    trim: ['#d6a23c', '#ffe69c'],
+    mat: ['#1f6a55', '#e3bb59'],
+    glow: '255,196,100', ray: '255,218,145', mote: '255,226,160',
+    rayAlpha: 0.65, glowAlpha: 0.8,
+    shade: '10,16,18', shadeAlpha: 0.58,
   },
-  {
-    wall: ['#17545a', '#0d363f', '#23737a'],
-    frame: ['#d9a53f', '#ffe08c'],
-    bench: ['#5c2620', '#2f100f', '#8d4334'],
-    front: ['#451a19', '#230b0c', '#6b2e28'],
-    trim: ['#e6b64c', '#fff0ae'],
-    glow: '255,188,112', ray: '255,205,140', mote: '255,216,150',
-    rayAlpha: 0.6, glowAlpha: 0.65,
-    shade: '14,8,26', shadeAlpha: 0.6,
+  { // Velvet Jeweler Mat: deep teal damask, mahogany, gold.
+    wall: ['#155661', '#0a2d3b', '#22798a'],
+    frame: ['#57211f', '#26090b', '#93443a'],
+    bench: ['#6b2a22', '#33100e', '#9e4a39'],
+    front: ['#4a1a19', '#210a0b', '#73302a'],
+    trim: ['#e3b347', '#fff0ae'],
+    mat: ['#98183c', '#f2ca66'],
+    glow: '255,184,110', ray: '176,196,255', mote: '255,216,150',
+    rayAlpha: 0.55, glowAlpha: 0.7,
+    shade: '10,6,24', shadeAlpha: 0.62,
   },
-  {
-    wall: ['#bfe6ee', '#8fc9d6', '#f6f2d4'],
-    frame: ['#eee3c8', '#fffdf2'],
-    bench: ['#e9ddc6', '#b8a488', '#fffaf0'],
-    front: ['#4f8068', '#2f5445', '#6fa386'],
-    trim: ['#d6a94a', '#ffe9a6'],
-    glow: '255,226,150', ray: '255,246,190', mote: '255,250,210',
-    rayAlpha: 1, glowAlpha: 0.45,
-    shade: '22,48,44', shadeAlpha: 0.34,
+  { // Sunlit Conservatory: sky, white iron, marble, leaf green.
+    wall: ['#9fd3d6', '#5f9fa4', '#e6f6e6'],
+    frame: ['#e9e2cd', '#9c9178', '#fffdf2'],
+    bench: ['#e4d9c2', '#b3a183', '#fffaee'],
+    front: ['#47785f', '#284c3b', '#69997c'],
+    trim: ['#d6a94a', '#ffeaa8'],
+    mat: ['#4f8d74', '#f0d488'],
+    glow: '255,224,145', ray: '255,244,190', mote: '255,250,212',
+    rayAlpha: 0.9, glowAlpha: 0.5,
+    shade: '18,46,46', shadeAlpha: 0.4,
   },
-  {
-    wall: ['#2e2468', '#171140', '#4a3a96'],
-    frame: ['#e9b94e', '#fff0b4'],
-    bench: ['#3a2f6e', '#1c1542', '#6a5bb0'],
-    front: ['#241a50', '#120c30', '#3b2d7a'],
-    trim: ['#f0c25a', '#fff3bd'],
-    glow: '190,214,255', ray: '190,200,255', mote: '222,232,255',
-    rayAlpha: 0.7, glowAlpha: 0.7,
-    shade: '8,4,28', shadeAlpha: 0.6,
+  { // Crystal Grand Hall: indigo marble, gilding, violet light.
+    wall: ['#2b2267', '#130d38', '#47399a'],
+    frame: ['#e0b04c', '#8a601c', '#fff0b4'],
+    bench: ['#3b2f74', '#1a1242', '#6c5cb4'],
+    front: ['#261b59', '#100a2e', '#3f307f'],
+    trim: ['#eec059', '#fff3bd'],
+    mat: ['#3d2485', '#f0c25a'],
+    glow: '188,206,255', ray: '190,196,255', mote: '222,232,255',
+    rayAlpha: 0.7, glowAlpha: 0.75,
+    shade: '7,3,26', shadeAlpha: 0.62,
   },
 ];

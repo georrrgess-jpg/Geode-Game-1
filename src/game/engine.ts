@@ -1,5 +1,5 @@
 /**
- * Core loop and state machine. Owned by Agent 4.
+ * Core loop and state machine. Owned by the ENGINE agent.
  *
  * Driven only by update(dt) and the public actions: no timers, and all chance
  * and wall-clock time come from the injected rng/now. Events are queued while an
@@ -7,9 +7,11 @@
  * listener may safely call back into the engine.
  */
 import { getCrystal, getHammer, getTier, MAX_TIER } from '../data/catalog';
+import { chestRewards, dailyRewards, goalFor, levelRewards } from '../data/rewards';
+import { MAX_AMOUNT, MAX_BOOST, MAX_CHESTS, MAX_LEVEL } from '../save/storage';
 import type {
-  ActiveGeode, CrackResult, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase, HitGrade,
-  PrestigeInfo, RenderView, SaveState,
+  ActiveGeode, CrackResult, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase, GoalState,
+  GoalType, HitGrade, PrestigeInfo, Rarity, RenderView, Reward, SaveState, UpgradeKind,
 } from '../shared/types';
 import * as B from './balance';
 import { installDebugHook } from './debugHook';
@@ -22,9 +24,20 @@ const DIAL_ARM = 0.18;
 /** A tap may dismiss the dial result after this long. */
 const RESULT_SKIP_AFTER = 0.35;
 const EPSILON = 1e-9;
+/** Gems paid instead of a reward that cannot be given (an owned hammer pays its full gem price). */
+const SPARE_LEVEL_GEMS = 5;
+const SPARE_FEVER_GEMS = 20;
+const SPARE_CHEST_GEMS = 10;
+/** A last daily claim dated further ahead than this means the device clock was wrong then. */
+const CLOCK_SLACK_MS = 2 * 86_400_000;
+
+const LEVEL_KEY = { hammer: 'hammerLevel', luck: 'luckLevel', chisel: 'chiselLevel' } as const;
+const REWARD_UPGRADE = { power: 'hammer', fortune: 'luck', buddy: 'chisel' } as const;
 
 type Mode = 'ready' | 'swing' | 'split' | 'recut' | 'offline';
 type PayoutSource = Extract<GameEvent, { type: 'payout' }>['source'];
+
+const levelCap = (kind: UpgradeKind): number => (kind === 'chisel' ? B.CHISEL_MAX : MAX_LEVEL);
 
 export function createEngine(deps: EngineDeps): Engine {
   const rng = deps.rng ?? Math.random;
@@ -43,7 +56,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let play = 0; // advances only while unpaused
   let phaseTime = 0;
   let saveTimer = 0;
-  let paused = false;
+  const pauses = new Set<string>(); // paused while any reason is set
   let hidden = false; // the page is in the background
 
   // ----- strike state -----
@@ -78,6 +91,9 @@ export function createEngine(deps: EngineDeps): Engine {
   let lastTapAt = -Infinity; // play clock
   let catReadyAt = 0; // engine clock
   let pendingOfflineCoins = 0;
+  let dailyAnnounced = ''; // the day 'daily-ready' was last sent for
+  let lessonRock = 0; // rocks on the bench since the tutorial began
+  let lessonRareDone = false;
 
   const view = {} as RenderView;
   const viewSwing = { t: 0, grade: 'GOOD' as HitGrade, isAuto: false };
@@ -94,6 +110,8 @@ export function createEngine(deps: EngineDeps): Engine {
     B.globalCoinMult({ shelfCount: state.shelfClaimed.length, totalShards: state.totalShards, hammer: state.equippedHammer });
 
   const feverNeed = (): number => (state.equippedHammer === 'fever' ? B.FEVER_EVERY_CRUSHER : B.FEVER_EVERY);
+
+  const inTutorial = (): boolean => state.tutorial < B.TUTORIAL_DONE;
 
   function refreshZones(): void {
     Object.assign(
@@ -146,6 +164,10 @@ export function createEngine(deps: EngineDeps): Engine {
     view.artisanLevel = state.artisanLevel;
     view.era = B.eraForLevel(state.artisanLevel);
     view.selectedTier = state.selectedTier;
+    view.boostCracks = state.boostCracks;
+    view.tutorial = state.tutorial;
+    view.buddyForm = B.buddyForm(state.chiselLevel);
+    view.buddyCount = B.buddyCount(state.chiselLevel);
   }
 
   /** Bring the view up to date, then deliver queued events in order. */
@@ -194,11 +216,193 @@ export function createEngine(deps: EngineDeps): Engine {
     }
   }
 
+  /** Credit coins and announce them with gems the caller has already added. */
   function payout(coins: number, gems: number, source: PayoutSource): void {
     const amount = Number.isFinite(coins) && coins > 0 ? Math.floor(coins) : 0;
-    state.coins = Math.min(Number.MAX_VALUE, state.coins + amount);
-    state.lifetimeCoins = Math.min(Number.MAX_VALUE, state.lifetimeCoins + amount);
+    state.coins = Math.min(MAX_AMOUNT, state.coins + amount);
+    state.lifetimeCoins = Math.min(MAX_AMOUNT, state.lifetimeCoins + amount);
     if (amount > 0 || gems > 0) emit({ type: 'payout', coins: amount, gems, source });
+    // Only coins earned by cracking count toward a coin goal, not ones handed out as rewards.
+    if (source === 'crack' || source === 'sell' || source === 'recut' || source === 'offline') {
+      bumpGoals('coins', amount);
+    }
+  }
+
+  // ---------------------------------------------------------------- goals
+
+  const newGoal = (): GoalState => ({ index: state.nextGoalIndex++, tier: state.selectedTier, progress: 0 });
+
+  function fillGoals(): void {
+    while (state.goals.length < B.GOAL_SLOTS) state.goals.push(newGoal());
+  }
+
+  /** Count n toward every unfinished goal of this type; `best` keeps the highest value instead of adding. */
+  function bumpGoals(type: GoalType, n: number, best = false): void {
+    if (!(n > 0)) return;
+    state.goals.forEach((goal, slot) => {
+      const def = goalFor(goal.index, goal.tier);
+      if (def.type !== type || goal.progress >= def.target) return;
+      const next = Math.min(def.target, best ? Math.max(goal.progress, n) : goal.progress + n);
+      if (next === goal.progress) return;
+      goal.progress = next;
+      emit({ type: 'goal-progress', slot });
+      if (next >= def.target) emit({ type: 'goal-done', slot });
+    });
+  }
+
+  // ---------------------------------------------------------------- upgrades, XP and rewards
+
+  /** Add upgrade levels and announce them. Returns the milestone gems added. */
+  function raise(kind: UpgradeKind, levels: number): number {
+    const key = LEVEL_KEY[kind];
+    const from = state[key];
+    const to = from + levels;
+    if (kind === 'chisel' && from === 0) chiselTimer = 0;
+    state[key] = to;
+    emit({ type: 'upgrade', kind, level: to });
+    if (kind === 'hammer' && B.hammerLookForLevel(to) !== B.hammerLookForLevel(from)) {
+      emit({ type: 'hammer-evolve', visual: B.hammerLookForLevel(to) });
+    }
+    let gems = 0;
+    for (let level = from + 1; level <= to; level++) {
+      if (!B.isMilestone(level)) continue;
+      gems += B.MILESTONE_GEMS;
+      emit({ type: 'milestone', kind, level, gems: B.MILESTONE_GEMS });
+    }
+    state.gems += gems;
+    return gems;
+  }
+
+  function gainXp(xp: number): void {
+    state.artisanXp += xp;
+    while (state.artisanLevel < MAX_LEVEL && state.artisanXp >= B.xpForLevel(state.artisanLevel)) {
+      state.artisanXp -= B.xpForLevel(state.artisanLevel);
+      const era = B.eraForLevel(state.artisanLevel);
+      state.artisanLevel++;
+      emit({ type: 'level-up', level: state.artisanLevel });
+      const nextEra = B.eraForLevel(state.artisanLevel);
+      if (nextEra !== era) emit({ type: 'era-up', era: nextEra });
+    }
+    state.artisanXp = Math.min(state.artisanXp, B.xpForLevel(state.artisanLevel) - 1);
+  }
+
+  /**
+   * Coin rewards are never tiny: at least 50 cracks' worth of the place the player is at. Applied to
+   * what is shown (goals) and what is paid, so the two always agree with the UI's reward tiles.
+   */
+  const priced = (rewards: Reward[]): Reward[] =>
+    rewards.map((r) => (r.kind === 'coins' ? { ...r, amount: B.rewardCoins(r.amount, state.selectedTier) } : r));
+
+  /**
+   * Hand out a reward list. Anything that cannot be given turns into gems, so the returned list is
+   * what was really paid. `announce` is delivered ahead of the events the rewards cause.
+   * The caller has already marked the source as used, and saves afterwards.
+   */
+  function grant(rewards: Reward[], source: PayoutSource, announce: (paid: Reward[]) => GameEvent): Reward[] {
+    const at = queue.length;
+    const paid: Reward[] = [];
+    let coins = 0;
+    let gems = 0; // credited below
+    let shown = 0; // already credited by raise()
+    const spare = (n: number): void => {
+      gems += n;
+      paid.push({ kind: 'gems', amount: n });
+    };
+    for (const reward of rewards) {
+      const { kind, amount } = reward;
+      switch (kind) {
+        case 'coins':
+          coins += amount;
+          paid.push({ ...reward });
+          break;
+        case 'gems':
+          spare(amount);
+          break;
+        case 'power':
+        case 'fortune':
+        case 'buddy': {
+          const upgrade = REWARD_UPGRADE[kind];
+          const levels = Math.max(0, Math.min(amount, levelCap(upgrade) - state[LEVEL_KEY[upgrade]]));
+          if (levels > 0) {
+            shown += raise(upgrade, levels);
+            paid.push({ kind, amount: levels });
+          }
+          if (levels < amount) spare((amount - levels) * SPARE_LEVEL_GEMS);
+          break;
+        }
+        case 'boost':
+          state.boostCracks = Math.min(MAX_BOOST, state.boostCracks + amount);
+          emit({ type: 'boost-start', cracks: state.boostCracks });
+          paid.push({ ...reward });
+          break;
+        case 'chest': {
+          const chests = Math.max(0, Math.min(amount, MAX_CHESTS - state.chestsReady));
+          if (chests > 0) {
+            state.chestsReady += chests;
+            emit({ type: 'chest-ready', ready: state.chestsReady });
+            paid.push({ kind, amount: chests });
+          }
+          if (chests < amount) spare((amount - chests) * SPARE_CHEST_GEMS);
+          break;
+        }
+        case 'fever':
+          // A full meter ignites on the next ready rock; a second charge cannot be stored.
+          if (state.feverCharge >= feverNeed()) spare(SPARE_FEVER_GEMS);
+          else {
+            state.feverCharge = feverNeed();
+            paid.push({ ...reward });
+          }
+          break;
+        case 'hammer': {
+          const id = reward.hammer;
+          if (!id) break;
+          if (state.ownedHammers.includes(id)) spare(getHammer(id).gemCost);
+          else {
+            state.ownedHammers.push(id);
+            emit({ type: 'buy-hammer', id });
+            if (state.equippedHammer === 'standard') equip(id);
+            paid.push({ ...reward });
+          }
+          break;
+        }
+        case 'workshop':
+          // Reaching the level already moved the player in; this only celebrates it.
+          paid.push({ ...reward });
+          break;
+      }
+    }
+    queue.splice(at, 0, announce(paid));
+    state.gems += gems;
+    payout(coins, gems + shown, source);
+    return paid;
+  }
+
+  // ---------------------------------------------------------------- daily gift
+
+  /** The player's local calendar day, or '' if the clock is unreadable. */
+  function today(): string {
+    const d = new Date(now());
+    if (Number.isNaN(d.getTime())) return '';
+    const two = (n: number): string => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  }
+
+  function daily(): DailyInfo {
+    const day = today();
+    const last = state.dailyLast;
+    const claimable =
+      !inTutorial() && day !== '' &&
+      (last === '' || day > last || Date.parse(last) - Date.parse(day) > CLOCK_SLACK_MS);
+    const count = claimable ? state.dailyCount : Math.max(0, state.dailyCount - 1);
+    return { claimable, day: (count % 7) + 1 };
+  }
+
+  function announceDaily(): void {
+    if (!booted) return;
+    const info = daily();
+    if (!info.claimable || dailyAnnounced === today()) return;
+    dailyAnnounced = today();
+    emit({ type: 'daily-ready', day: info.day });
   }
 
   function deny(): false {
@@ -213,6 +417,7 @@ export function createEngine(deps: EngineDeps): Engine {
     feverLeft = B.FEVER_DURATION;
     state.feverCharge = 0;
     emit({ type: 'fever-start', duration: B.FEVER_DURATION });
+    bumpGoals('fever', 1);
   }
 
   function endFever(): void {
@@ -224,11 +429,17 @@ export function createEngine(deps: EngineDeps): Engine {
 
   // ---------------------------------------------------------------- geodes
 
+  const crystalFor = (tier: number, rarity: Rarity, rand: number): string =>
+    getTier(tier).crystalIds[B.rollSlot(rarity, rand)]!;
+
   function makeGeode(tier: number, mega: boolean): ActiveGeode {
-    const rarity = B.rollRarity(rng(), B.rarityOdds(state.luckLevel, state.equippedHammer));
+    let rarity = B.rollRarity(rng(), B.rarityOdds(state.luckLevel, state.equippedHammer));
+    // The tutorial needs one coloured shell to point at, and plain rock before it so it stands out.
+    if (inTutorial() && !lessonRareDone) rarity = lessonRock >= B.TUTORIAL_RARE_ROCK ? 'RARE' : 'COMMON';
     const def = getTier(tier);
-    const crystalId = def.crystalIds[B.rollSlot(rarity, rng())]!;
-    const teaser = rng();
+    const crystalId = crystalFor(def.tier, rarity, rng());
+    const isGolden =
+      !mega && !inTutorial() && state.rockCount >= B.GOLDEN_AFTER_ROCKS && rng() < B.GOLDEN_CHANCE;
     return {
       id: nextGeodeId++,
       tier: def.tier,
@@ -236,7 +447,8 @@ export function createEngine(deps: EngineDeps): Engine {
       seed: Math.floor(rng() * 0x1_0000_0000) >>> 0,
       crystalId,
       rarity,
-      isTeaser: rarity !== 'COMMON' && teaser < B.teaserChance(state.equippedHammer),
+      isTeaser: rarity !== 'COMMON',
+      isGolden,
       isMega: mega,
       hitsNeeded: mega ? B.MEGA_HITS : 1,
       hitsDone: 0,
@@ -263,15 +475,30 @@ export function createEngine(deps: EngineDeps): Engine {
     clearStrikeState();
     mode = 'ready';
     state.rockCount++;
+    if (inTutorial()) lessonRock++;
     if (booted && !feverActive && state.feverCharge >= feverNeed()) startFever();
-    geode = makeGeode(state.selectedTier, !feverActive && state.rockCount % B.MEGA_EVERY === 0);
+    const mega = !feverActive && !inTutorial() && state.rockCount % B.MEGA_EVERY === 0;
+    geode = makeGeode(state.selectedTier, mega);
     emit({ type: 'spawn', geode });
   }
 
-  /** Swap the untouched rock for one matching the current tier and hammer. */
-  function rerollIfUntouched(): void {
-    if ((mode !== 'ready' && mode !== 'offline') || geode.hitsDone > 0) return;
-    geode = makeGeode(state.selectedTier, geode.isMega);
+  const untouched = (): boolean => (mode === 'ready' || mode === 'offline') && geode.hitsDone === 0;
+
+  /**
+   * Swap the untouched rock for one of the current tier. What shows on the shell (rarity, gold,
+   * Mega) is kept, so switching places back and forth cannot fish for a better geode.
+   */
+  function moveToSelectedTier(): void {
+    if (!untouched()) return;
+    const tier = getTier(state.selectedTier).tier;
+    geode = {
+      ...geode,
+      id: nextGeodeId++,
+      tier,
+      stars: B.masteryStars(state.tierCracks[tier - 1] ?? 0),
+      crystalId: crystalFor(tier, geode.rarity, rng()),
+      spawnedAt: time,
+    };
     emit({ type: 'spawn', geode });
   }
 
@@ -333,7 +560,10 @@ export function createEngine(deps: EngineDeps): Engine {
     if (!isAuto) {
       playerStruck = true;
       scoreStreak(grade);
+      if (grade === 'PERFECT' || grade === 'JACKPOT') bumpGoals('perfect', 1);
+      bumpGoals('streak', streak, true);
       if (grade === 'JACKPOT') {
+        bumpGoals('jackpot', 1);
         const gems = B.JACKPOT_GEMS + (state.equippedHammer === 'prism' ? B.PRISM_BONUS_GEMS : 0);
         state.gems += gems;
         crackGems += gems;
@@ -358,13 +588,15 @@ export function createEngine(deps: EngineDeps): Engine {
     const crystal = getCrystal(geode.crystalId);
     // Averaging the per-hit values is the same as averaging their grade multipliers.
     let sum = 0;
+    const boost = state.boostCracks > 0;
     for (const g of hitGrades) {
       sum += B.crackValue({
         tier, hammerLevel: state.hammerLevel, grade: g, rarity: geode.rarity, stars: geode.stars,
         streak: playerStruck ? streak : 0, globalMult: globalMult(), fever, mega: geode.isMega,
+        golden: geode.isGolden, boost,
       });
     }
-    const value = Math.max(1, Math.floor(sum / Math.max(1, hitGrades.length)));
+    const value = Math.max(1, B.niceCoins(sum / Math.max(1, hitGrades.length)));
     const gain = (gems: number): void => {
       state.gems += gems;
       crackGems += gems;
@@ -389,21 +621,23 @@ export function createEngine(deps: EngineDeps): Engine {
     const stars = B.masteryStars(before + 1);
     if (stars > B.masteryStars(before)) emit({ type: 'star-up', tier, stars });
 
-    // 3. artisan XP
-    for (const g of hitGrades) state.artisanXp += B.GRADE_XP[g];
-    while (state.artisanXp >= B.xpForLevel(state.artisanLevel)) {
-      state.artisanXp -= B.xpForLevel(state.artisanLevel);
-      const era = B.eraForLevel(state.artisanLevel);
-      state.artisanLevel++;
-      state.gems += B.LEVEL_UP_GEMS;
-      emit({ type: 'level-up', level: state.artisanLevel });
-      const nextEra = B.eraForLevel(state.artisanLevel);
-      if (nextEra !== era) emit({ type: 'era-up', era: nextEra });
-      payout(0, B.LEVEL_UP_GEMS, 'level');
-    }
+    // 3. artisan XP (Level Road rewards are claimed by hand)
+    gainXp(hitGrades.reduce((xp, g) => xp + B.GRADE_XP[g], 0));
 
     // 4. fever charge (a full charge ignites when the next rock lands)
     if (!fever) state.feverCharge = Math.min(feverNeed(), state.feverCharge + 1);
+
+    // chest meter and goals
+    state.chestCharge++;
+    if (state.chestCharge >= B.CHEST_EVERY) {
+      state.chestCharge = 0;
+      state.chestsReady = Math.min(MAX_CHESTS, state.chestsReady + 1);
+      emit({ type: 'chest-ready', ready: state.chestsReady });
+    }
+    bumpGoals('crack', 1);
+    if (geode.rarity !== 'COMMON') bumpGoals('rare', 1);
+    if (geode.isMega) bumpGoals('mega', 1);
+    if (inTutorial() && lessonRock >= B.TUTORIAL_RARE_ROCK && geode.rarity !== 'COMMON') lessonRareDone = true;
 
     // 5. split
     const result: CrackResult = {
@@ -415,13 +649,18 @@ export function createEngine(deps: EngineDeps): Engine {
     emit({ type: 'split', result });
 
     // 6. offer or pay
-    if (!isAuto && geode.rarity !== 'COMMON' && !fever && !feverActive) {
+    if (!isAuto && geode.rarity !== 'COMMON' && !fever && !feverActive && !inTutorial()) {
       held = value;
       offer = { value, timeLeft: B.RECUT_OFFER_SECONDS, duration: B.RECUT_OFFER_SECONDS };
       payout(0, unpaidGems, 'crack');
       emit({ type: 'recut-offer', value, crystalId: crystal.id });
     } else payout(value, unpaidGems, 'crack');
     unpaidGems = 0;
+
+    if (boost) {
+      state.boostCracks--;
+      if (state.boostCracks <= 0) emit({ type: 'boost-end' });
+    }
   }
 
   function shelfFull(tier: number): boolean {
@@ -431,12 +670,13 @@ export function createEngine(deps: EngineDeps): Engine {
   function resolveDial(): void {
     if (!dial) return;
     const success = inArc(dial.angle, dial.windowStart, dial.windowSize);
-    const coins = Math.max(1, Math.floor(held * (success ? B.RECUT_WIN_MULT : B.RECUT_FAIL_MULT)));
+    const coins = Math.max(1, B.niceCoins(held * (success ? B.RECUT_WIN_MULT : B.RECUT_FAIL_MULT)));
     held = 0;
     dial.result = success ? 'win' : 'miss';
     dial.resultT = 0;
     emit({ type: 'recut-result', success, coins });
     payout(coins, 0, 'recut');
+    if (success) bumpGoals('recut', 1);
     save();
   }
 
@@ -446,8 +686,16 @@ export function createEngine(deps: EngineDeps): Engine {
     play += dt;
     phaseTime += dt;
     saveTimer += dt;
-    if (saveTimer >= B.AUTOSAVE_SECONDS) save();
+    if (saveTimer >= B.AUTOSAVE_SECONDS) {
+      save();
+      announceDaily(); // the date may have rolled over while playing
+    }
     if (mode === 'offline') return;
+    // A fever charge handed out as a reward starts on the rock already waiting.
+    if (
+      mode === 'ready' && recover <= 0 && !feverActive && state.feverCharge >= feverNeed() &&
+      geode.hitsDone === 0 && !geode.isMega
+    ) startFever();
 
     if (feverActive) {
       feverLeft -= dt;
@@ -458,10 +706,12 @@ export function createEngine(deps: EngineDeps): Engine {
       const speed =
         B.needleSpeed(geode.tier) *
         Math.pow(B.MEGA_SPEEDUP, Math.min(geode.hitsDone, B.MEGA_HITS - 1)) *
-        (feverActive ? B.FEVER_NEEDLE_SPEED : 1);
+        (feverActive ? B.FEVER_NEEDLE_SPEED : 1) *
+        (inTutorial() ? B.TUTORIAL_NEEDLE_SPEED : 1);
       needlePhase = (needlePhase + dt * speed) % 1;
     }
-    const interval = B.chiselInterval(state.chiselLevel);
+    // Buddies wait out the tutorial so every strike in it is the player's own.
+    const interval = inTutorial() ? 0 : B.chiselInterval(state.chiselLevel);
     if (interval > 0) chiselTimer = Math.min(interval, chiselTimer + dt);
 
     switch (mode) {
@@ -522,7 +772,7 @@ export function createEngine(deps: EngineDeps): Engine {
   // ---------------------------------------------------------------- actions
 
   function tap(): void {
-    if (paused || mode === 'offline') return;
+    if (pauses.size > 0 || mode === 'offline') return;
     lastTapAt = play;
     switch (mode) {
       case 'ready':
@@ -550,15 +800,19 @@ export function createEngine(deps: EngineDeps): Engine {
     }
   }
 
-  function upgraded(kind: 'hammer' | 'luck' | 'chisel', level: number): true {
-    emit({ type: 'upgrade', kind, level });
-    save();
-    return true;
-  }
-
   function spend(cost: number): boolean {
     if (!(state.coins >= cost)) return deny();
     state.coins -= cost;
+    return true;
+  }
+
+  function buy(kind: UpgradeKind): boolean {
+    const level = state[LEVEL_KEY[kind]];
+    if (level >= levelCap(kind)) return deny();
+    if (!spend(B.upgradeCost(kind, level))) return false;
+    payout(0, raise(kind, 1), 'level');
+    bumpGoals('upgrade', 1);
+    save();
     return true;
   }
 
@@ -611,6 +865,29 @@ export function createEngine(deps: EngineDeps): Engine {
     lastGrade = null;
   }
 
+  /** Coin goals handed out at a later place would be out of reach after starting over. */
+  function rescaleGoals(): void {
+    for (const goal of state.goals) {
+      if (goal.progress >= goalFor(goal.index, goal.tier).target) continue;
+      goal.tier = 1;
+      goal.progress = Math.min(goal.progress, goalFor(goal.index, 1).target - 1);
+    }
+  }
+
+  function setTutorial(step: number): void {
+    if (!Number.isFinite(step)) return;
+    const was = inTutorial();
+    state.tutorial = Math.max(0, Math.min(B.TUTORIAL_DONE, Math.floor(step)));
+    if (!was && inTutorial()) {
+      // A replay: count rocks afresh and clear anything the lesson must not show.
+      lessonRock = 1;
+      lessonRareDone = false;
+      if (untouched() && (geode.isMega || geode.isGolden)) rigGeode({ isMega: false, isGolden: false, hitsNeeded: 1 });
+    }
+    save();
+    announceDaily();
+  }
+
   // ---------------------------------------------------------------- QA hook
 
   /** Get back to an untouched, ready rock. */
@@ -630,6 +907,13 @@ export function createEngine(deps: EngineDeps): Engine {
     geode = { ...geode, id: nextGeodeId++, hitsDone: 0, spawnedAt: time - B.SPAWN_TIME, ...patch };
     hitAge = null;
     emit({ type: 'spawn', geode });
+  }
+
+  function rigRarity(rarity: Rarity): void {
+    rigGeode({
+      rarity, crystalId: crystalFor(geode.tier, rarity, 0), isTeaser: rarity !== 'COMMON',
+      isGolden: false, isMega: false, hitsNeeded: 1,
+    });
   }
 
   installDebugHook({
@@ -654,12 +938,31 @@ export function createEngine(deps: EngineDeps): Engine {
     forceRecut: () => op(() => {
       readyUp();
       endFever();
-      rigGeode({ rarity: 'EPIC', crystalId: getTier(geode.tier).crystalIds[4]!, isMega: false, hitsNeeded: 1 });
+      rigRarity('EPIC');
     }),
     forceMega: () => op(() => {
       readyUp();
       endFever();
-      rigGeode({ isMega: true, hitsNeeded: B.MEGA_HITS });
+      rigGeode({ isMega: true, isGolden: false, hitsNeeded: B.MEGA_HITS });
+    }),
+    forceGolden: () => op(() => {
+      readyUp();
+      rigGeode({ isGolden: true, isMega: false, hitsNeeded: 1 });
+    }),
+    forceRarity: (rarity) => op(() => {
+      readyUp();
+      rigRarity(rarity);
+    }),
+    forceChest: () => op(() => {
+      state.chestsReady = Math.min(MAX_CHESTS, state.chestsReady + 1);
+      emit({ type: 'chest-ready', ready: state.chestsReady });
+      save();
+    }),
+    skipTutorial: () => op(() => setTutorial(B.TUTORIAL_DONE)),
+    grantXp: (n: number) => op(() => {
+      if (!Number.isFinite(n) || n <= 0) return;
+      gainXp(Math.floor(n));
+      save();
     }),
     grantCoins: (n: number) => op(() => {
       if (!Number.isFinite(n) || n <= 0) return;
@@ -676,25 +979,27 @@ export function createEngine(deps: EngineDeps): Engine {
 
   // ---------------------------------------------------------------- boot
 
+  if (inTutorial()) lessonRock = state.rockCount;
+  fillGoals();
   spawnNext();
   pendingOfflineCoins = computeOffline();
   if (pendingOfflineCoins > 0) mode = 'offline';
+  queue.length = 0; // nobody is listening yet: the opening events go out with the first unpaused update
   sync();
 
   return {
     update(dt: number): void {
       const d = dt > 0 ? Math.min(dt, B.MAX_DT) : 0;
-      if (!booted) {
-        // Listeners attach after creation, so the opening events go out now.
+      if (!booted && pauses.size === 0) {
         booted = true;
-        const boot: GameEvent[] = [{ type: 'spawn', geode }];
-        if (pendingOfflineCoins > 0) boot.push({ type: 'offline-ready', coins: pendingOfflineCoins });
-        queue.length = 0;
-        queue.push(...boot);
+        geode.spawnedAt = time; // drop in now, not behind the title screen
+        emit({ type: 'spawn', geode });
+        if (pendingOfflineCoins > 0) emit({ type: 'offline-ready', coins: pendingOfflineCoins });
+        announceDaily();
         commit();
       }
       time += d;
-      if (!paused && d > 0) step(d);
+      if (pauses.size === 0 && d > 0) step(d);
       commit();
     },
     view: () => view,
@@ -708,26 +1013,9 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     tap: () => op(tap),
 
-    buyHammer: () => op(() => {
-      if (!spend(B.hammerCost(state.hammerLevel))) return false;
-      const look = B.hammerLookForLevel(state.hammerLevel);
-      state.hammerLevel++;
-      upgraded('hammer', state.hammerLevel);
-      const next = B.hammerLookForLevel(state.hammerLevel);
-      if (next !== look) emit({ type: 'hammer-evolve', visual: next });
-      return true;
-    }),
-    buyLuck: () => op(() => {
-      if (!spend(B.luckCost(state.luckLevel))) return false;
-      state.luckLevel++;
-      return upgraded('luck', state.luckLevel);
-    }),
-    buyChisel: () => op(() => {
-      if (!spend(B.chiselUpgradeCost(state.chiselLevel))) return false;
-      if (state.chiselLevel === 0) chiselTimer = 0;
-      state.chiselLevel++;
-      return upgraded('chisel', state.chiselLevel);
-    }),
+    buyHammer: () => op(() => buy('hammer')),
+    buyLuck: () => op(() => buy('luck')),
+    buyChisel: () => op(() => buy('chisel')),
 
     unlockNextTier: () => op(() => {
       if (state.unlockedTier >= MAX_TIER) return deny();
@@ -742,7 +1030,7 @@ export function createEngine(deps: EngineDeps): Engine {
       emit({ type: 'unlock-tier', tier });
       emit({ type: 'select-tier', tier });
       if (hadOffer && mode === 'split') spawnNext();
-      else rerollIfUntouched();
+      else moveToSelectedTier();
       save();
       return true;
     }),
@@ -756,7 +1044,7 @@ export function createEngine(deps: EngineDeps): Engine {
       emit({ type: 'select-tier', tier });
       // releaseHeld already spawned on the new tier if it came off the dial.
       if (hadOffer && mode === 'split') spawnNext();
-      else rerollIfUntouched();
+      else moveToSelectedTier();
       save();
       return true;
     }),
@@ -831,7 +1119,8 @@ export function createEngine(deps: EngineDeps): Engine {
       state.chiselLevel = 0;
       state.unlockedTier = 1;
       state.selectedTier = 1;
-      state.feverCharge = Math.min(state.feverCharge, feverNeed() - 1);
+      state.feverCharge = Math.min(state.feverCharge, feverNeed());
+      rescaleGoals();
       emit({ type: 'prestige', shards });
       spawnNext();
       save();
@@ -856,12 +1145,84 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
     coinMultiplier: globalMult,
 
-    setPaused(p: boolean): void {
-      paused = p;
+    setPaused(paused: boolean, reason = 'default'): void {
+      if (paused) pauses.add(reason);
+      else pauses.delete(reason);
     },
     setOption: (key, value) => op(() => {
       state[key] = value;
-      emit({ type: 'options', muted: state.muted, music: state.music });
+      announceOptions();
+    }),
+    setVolume: (key, value) => op(() => {
+      if (!Number.isFinite(value)) return;
+      state[key] = Math.max(0, Math.min(1, value));
+      announceOptions();
+    }),
+
+    levelRoad: () => {
+      const claimable: number[] = [];
+      for (let level = 2; level <= state.artisanLevel; level++) {
+        if (!state.claimedLevels.includes(level)) claimable.push(level);
+      }
+      return {
+        level: state.artisanLevel,
+        xp: state.artisanXp,
+        xpNeeded: B.xpForLevel(state.artisanLevel),
+        claimed: [...state.claimedLevels],
+        claimable,
+      };
+    },
+    claimLevel: (level: number) => op(() => {
+      if (
+        !Number.isInteger(level) || level < 2 || level > state.artisanLevel || state.claimedLevels.includes(level)
+      ) return refuse();
+      state.claimedLevels = [...state.claimedLevels, level].sort((a, b) => a - b);
+      const paid = grant(priced(levelRewards(level)), 'level', (list) => ({ type: 'level-reward', level, rewards: list }));
+      save();
+      return paid;
+    }),
+
+    goals: () => state.goals.map((goal, slot) => {
+      const def = goalFor(goal.index, goal.tier);
+      return { slot, def: { ...def, rewards: priced(def.rewards) }, progress: goal.progress, done: goal.progress >= def.target };
+    }),
+    claimGoal: (slot: number) => op(() => {
+      const goal = state.goals[slot];
+      if (!goal) return refuse();
+      const def = goalFor(goal.index, goal.tier);
+      if (goal.progress < def.target) return refuse();
+      state.goals[slot] = newGoal();
+      const paid = grant(priced(def.rewards), 'goal', (list) => ({ type: 'goal-claimed', slot, rewards: list }));
+      save();
+      return paid;
+    }),
+
+    chest: () => ({ ready: state.chestsReady, charge: state.chestCharge, need: B.CHEST_EVERY }),
+    openChest: () => op(() => {
+      if (state.chestsReady <= 0) return refuse();
+      state.chestsReady--;
+      const rewards = priced(chestRewards(state.selectedTier, [rng(), rng(), rng()]));
+      const paid = grant(rewards, 'chest', (list) => ({ type: 'chest-opened', rewards: list }));
+      save();
+      return paid;
+    }),
+
+    daily,
+    claimDaily: () => op(() => {
+      const info = daily();
+      if (!info.claimable) return refuse();
+      state.dailyLast = today();
+      state.dailyCount++;
+      const rewards = priced(dailyRewards(info.day, state.selectedTier));
+      const paid = grant(rewards, 'daily', (list) => ({ type: 'daily-claimed', day: info.day, rewards: list }));
+      save();
+      return paid;
+    }),
+
+    setTutorial: (step: number) => op(() => setTutorial(step)),
+    markTip: (id: string) => op(() => {
+      if (typeof id !== 'string' || !id || state.tips.includes(id)) return;
+      state.tips.push(id);
       save();
     }),
 
@@ -873,6 +1234,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
     onVisible: () => op(() => {
       hidden = false;
+      announceDaily();
       if (mode === 'offline') return;
       const coins = computeOffline();
       if (coins > 0) {
@@ -881,13 +1243,13 @@ export function createEngine(deps: EngineDeps): Engine {
         if (mode === 'split') spawnNext();
         pendingOfflineCoins = coins;
         mode = 'offline';
-        emit({ type: 'offline-ready', coins });
+        if (booted) emit({ type: 'offline-ready', coins }); // else the first update announces it
       } else save();
     }),
 
     resetSave: () => op(() => {
       if (held > 0) sellHeldCoins();
-      const { muted, music } = state;
+      const { muted, music, musicVol, sfxVol, haptics } = state;
       resetSession();
       pendingOfflineCoins = 0;
       catReadyAt = 0;
@@ -896,7 +1258,11 @@ export function createEngine(deps: EngineDeps): Engine {
       } catch (err) {
         console.warn('clear failed', err);
       }
-      Object.assign(state, storage.load(), { muted, music });
+      Object.assign(state, storage.load(), { muted, music, musicVol, sfxVol, haptics });
+      dailyAnnounced = '';
+      lessonRock = 0;
+      lessonRareDone = false;
+      fillGoals();
       emit({ type: 'reset' });
       spawnNext();
       save();
@@ -908,11 +1274,23 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
   };
 
+  /** A claim that cannot be made. */
+  function refuse(): null {
+    deny();
+    return null;
+  }
+
+  function announceOptions(): void {
+    const { muted, music, musicVol, sfxVol, haptics } = state;
+    emit({ type: 'options', muted, music, musicVol, sfxVol, haptics });
+    save();
+  }
+
   function equip(id: EquippedHammer): void {
+    const full = state.feverCharge >= feverNeed();
     state.equippedHammer = id;
-    // A shorter fever threshold must not leave the meter over-full.
-    state.feverCharge = Math.min(state.feverCharge, feverNeed() - 1);
+    // A shorter fever threshold must not leave the meter over-full, and a full one stays full.
+    state.feverCharge = full ? feverNeed() : Math.min(state.feverCharge, feverNeed() - 1);
     emit({ type: 'equip-hammer', id });
-    rerollIfUntouched();
   }
 }

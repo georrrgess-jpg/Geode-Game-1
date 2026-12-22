@@ -1,0 +1,548 @@
+/**
+ * The v2 reward loops and onboarding rules (docs/DESIGN_V2.md): Level Road, goals, chests, coin
+ * boost, daily gift, milestones, golden geodes, tutorial gating and pause reasons.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getHammer } from '../src/data/catalog';
+import { chestRewards, dailyRewards, goalFor, levelRewards } from '../src/data/rewards';
+import * as B from '../src/game/balance';
+import type { GeodeDebug, SaveState } from '../src/shared/types';
+import { COMMON, DAY, EPIC, FINE, HOUR, T0, crack, isReady, setup, strike, type Harness } from './harness';
+
+afterEach(() => vi.unstubAllGlobals());
+
+/** Skip the first-discovery gems so gem totals are about rewards only. */
+const known = { discovered: { 'chalk-quartz': 1, 'pebble-agate': 1 } };
+const goal = (index: number, progress = 0, tier = 1) => ({ index, tier, progress });
+/** Three goals of one kind: 'crack' first, the other two out of the way. */
+const goals = (first: ReturnType<typeof goal>) => [first, goal(900), goal(901)];
+/** Goal number of the first goal of a type in the repeating cycle. */
+const indexOf = (type: string): number => {
+  for (let i = 0; ; i++) if (goalFor(i, 1).type === type) return i;
+};
+
+describe('Level Road', () => {
+  it('pays nothing on its own when the level rises', () => {
+    const h = setup({ ...known, artisanXp: B.xpForLevel(1) - 1 });
+    crack(h, 'GOOD');
+    expect(h.of('level-up')).toHaveLength(1);
+    expect(h.engine.state().gems).toBe(0);
+    expect(h.engine.levelRoad()).toMatchObject({ level: 2, claimed: [], claimable: [2] });
+  });
+
+  it('claims each reached level exactly once, even across a reload', () => {
+    const h = setup({ artisanLevel: 7 });
+    expect(h.engine.levelRoad().claimable).toEqual([2, 3, 4, 5, 6, 7]);
+    const paid = h.engine.claimLevel(2)!;
+    expect(paid).toEqual([{ kind: 'coins', amount: B.rewardCoins(100, 1) }]);
+    expect(h.engine.state().coins).toBe(500);
+    expect(h.of('level-reward')).toEqual([{ type: 'level-reward', level: 2, rewards: paid }]);
+    expect(h.of('payout').at(-1)).toEqual({ type: 'payout', coins: 500, gems: 0, source: 'level' });
+    expect(h.engine.claimLevel(2)).toBeNull();
+    h.reload();
+    expect(h.engine.claimLevel(2)).toBeNull();
+    expect(h.engine.state().coins).toBe(500);
+    expect(h.engine.levelRoad().claimed).toEqual([2]);
+  });
+
+  it('refuses levels not reached and nonsense', () => {
+    const h = setup({ artisanLevel: 4 });
+    for (const level of [1, 5, 2.5, -1, Number.NaN]) expect(h.engine.claimLevel(level)).toBeNull();
+    expect(h.of('denied')).toHaveLength(5);
+  });
+
+  it('gives free upgrade levels, with milestone gems on the way', () => {
+    const h = setup({ artisanLevel: 40, hammerLevel: 4 });
+    h.engine.claimLevel(5); // +2 Power
+    expect(h.engine.state().hammerLevel).toBe(6);
+    expect(h.of('upgrade')).toEqual([{ type: 'upgrade', kind: 'hammer', level: 6 }]);
+    expect(h.of('hammer-evolve')).toEqual([{ type: 'hammer-evolve', visual: 'iron' }]);
+    expect(h.of('milestone')).toEqual([{ type: 'milestone', kind: 'hammer', level: 5, gems: B.MILESTONE_GEMS }]);
+    expect(h.engine.state().gems).toBe(B.MILESTONE_GEMS);
+    h.engine.claimLevel(9); // +2 Fortune
+    expect(h.engine.state().luckLevel).toBe(3);
+    h.engine.claimLevel(3); // a buddy level
+    expect(h.engine.state().chiselLevel).toBe(1);
+    expect(h.engine.view()).toMatchObject({ buddyCount: 1, buddyForm: 0 });
+    expect(h.of('level-reward')[0]!.level).toBe(5);
+    // the claim is announced before what it causes
+    expect(h.events.findIndex((e) => e.type === 'level-reward')).toBeLessThan(h.events.findIndex((e) => e.type === 'upgrade'));
+  });
+
+  it('gives boost, chests, workshop and a free hammer', () => {
+    const h = setup({ artisanLevel: 40 });
+    h.engine.claimLevel(6);
+    expect(h.engine.view().boostCracks).toBe(20);
+    expect(h.of('boost-start')).toEqual([{ type: 'boost-start', cracks: 20 }]);
+    expect(h.engine.claimLevel(8)).toEqual([{ kind: 'workshop', amount: 1, era: 2 }, { kind: 'chest', amount: 1 }]);
+    expect(h.engine.chest().ready).toBe(1);
+    expect(h.of('chest-ready')).toEqual([{ type: 'chest-ready', ready: 1 }]);
+    h.engine.claimLevel(10);
+    expect(h.engine.state()).toMatchObject({ ownedHammers: ['magnet'], equippedHammer: 'magnet', gems: 10 });
+    expect(h.of('buy-hammer')).toEqual([{ type: 'buy-hammer', id: 'magnet' }]);
+  });
+
+  it('turns a hammer already owned into its price in gems', () => {
+    const h = setup({ artisanLevel: 40, ownedHammers: ['magnet'] });
+    expect(h.engine.claimLevel(10)).toEqual([
+      { kind: 'gems', amount: getHammer('magnet').gemCost }, { kind: 'gems', amount: 10 },
+    ]);
+    expect(h.engine.state()).toMatchObject({ gems: getHammer('magnet').gemCost + 10, ownedHammers: ['magnet'], equippedHammer: 'standard' });
+    expect(h.of('buy-hammer')).toHaveLength(0);
+  });
+
+  it('turns upgrade levels that do not fit into gems', () => {
+    const h = setup({ artisanLevel: 40, hammerLevel: 999 });
+    const paid = h.engine.claimLevel(5)!;
+    expect(paid.map((r) => r.kind)).toEqual(['gems']);
+    expect(h.engine.state().hammerLevel).toBe(999);
+    expect(h.engine.state().gems).toBe(paid[0]!.amount);
+    expect(h.engine.buyHammer()).toBe(false);
+  });
+
+  it('starts a gifted Gold Fever on the waiting rock, and gems if one is already stored', () => {
+    const h = setup({ artisanLevel: 40 });
+    h.engine.setPaused(true);
+    h.engine.claimLevel(12);
+    expect(h.engine.state().feverCharge).toBe(B.FEVER_EVERY);
+    expect(h.of('fever-start')).toHaveLength(0);
+    h.engine.setPaused(false);
+    h.step(0.05);
+    expect(h.engine.view().feverActive).toBe(true);
+    // Paused before the first update, so the stored charge has not ignited yet.
+    const full = setup({ artisanLevel: 40, feverCharge: B.FEVER_EVERY }, COMMON, false);
+    full.engine.setPaused(true);
+    expect(full.engine.claimLevel(12)!.every((r) => r.kind === 'gems')).toBe(true);
+    expect(full.engine.state().gems).toBe(30);
+  });
+
+  it('keeps paying past the end of the road', () => {
+    const h = setup({ artisanLevel: 45 });
+    expect(h.engine.claimLevel(45)).toEqual(levelRewards(45));
+    expect(h.engine.levelRoad().claimable).toHaveLength(43);
+  });
+
+  it('can claim every level of a veteran save without error', () => {
+    const h = setup({ artisanLevel: 42 });
+    for (const level of h.engine.levelRoad().claimable) expect(h.engine.claimLevel(level)!.length).toBeGreaterThan(0);
+    expect(h.engine.levelRoad().claimable).toEqual([]);
+    expect(h.engine.state().ownedHammers).toHaveLength(5);
+  });
+});
+
+describe('goals', () => {
+  it('starts with three goals and counts only from then on', () => {
+    const h = setup({ totalCracks: 500 });
+    expect(h.engine.goals().map((g) => [g.slot, g.def.type, g.progress, g.done])).toEqual([
+      [0, 'crack', 0, false], [1, 'perfect', 0, false], [2, 'upgrade', 0, false],
+    ]);
+    expect(h.stored().goals).toHaveLength(0); // saved with the next autosave
+    h.step(B.AUTOSAVE_SECONDS + 0.1);
+    expect(h.stored().goals).toHaveLength(3);
+  });
+
+  it('announces completion once, pays once and hands out the next goal', () => {
+    const h = setup(known);
+    for (let i = 0; i < 6; i++) crack(h, 'PERFECT');
+    expect(h.engine.goals()[0]).toMatchObject({ progress: 5, done: true });
+    expect(h.of('goal-done').filter((e) => e.slot === 0)).toHaveLength(1);
+    expect(h.of('goal-progress').filter((e) => e.slot === 0)).toHaveLength(5);
+    const coins = h.engine.state().coins;
+    // 20 cracks' worth is lifted to the 50-crack floor, both as shown and as paid.
+    const reward = [{ kind: 'coins' as const, amount: B.rewardCoins(goalFor(0, 1).rewards[0]!.amount, 1) }];
+    expect(h.engine.goals()[0]!.def.rewards).toEqual(reward);
+    expect(h.engine.claimGoal(0)).toEqual(reward);
+    expect(h.engine.state().coins).toBe(coins + reward[0]!.amount);
+    expect(h.of('goal-claimed')).toEqual([{ type: 'goal-claimed', slot: 0, rewards: reward }]);
+    expect(h.engine.goals()[0]).toMatchObject({ progress: 0, done: false, def: { title: goalFor(3, 1).title } });
+    expect(h.engine.claimGoal(0)).toBeNull();
+    expect(h.engine.claimGoal(7)).toBeNull();
+    h.reload();
+    expect(h.engine.claimGoal(0)).toBeNull();
+    expect(h.engine.goals()[0]!.def.title).toBe(goalFor(3, 1).title);
+    expect(h.engine.state().nextGoalIndex).toBe(4);
+  });
+
+  it('counts purchases as upgrades', () => {
+    const h = setup({ coins: 1000 });
+    h.engine.buyLuck();
+    expect(h.engine.goals()[2]).toMatchObject({ done: true });
+  });
+
+  it.each([
+    ['jackpot', 'JACKPOT', 1], ['perfect', 'JACKPOT', 1], ['streak', 'PERFECT', 2],
+  ] as const)('tracks %s goals from player strikes', (type, grade, cracks) => {
+    const h = setup({ goals: goals(goal(indexOf(type))), nextGoalIndex: 902 });
+    for (let i = 0; i < cracks; i++) crack(h, grade);
+    expect(h.engine.goals()[0]!.progress).toBe(cracks);
+  });
+
+  it('tracks rare, mega, fever and coin goals', () => {
+    const rare = setup({ goals: goals(goal(indexOf('rare'))) }, EPIC);
+    crack(rare, 'GOOD');
+    expect(rare.engine.goals()[0]!.progress).toBe(1);
+
+    const mega = setup({ goals: goals(goal(indexOf('mega'))), rockCount: B.MEGA_EVERY - 1 });
+    crack(mega, 'GOOD');
+    expect(mega.engine.goals()[0]!.done).toBe(true);
+
+    const fever = setup({ goals: goals(goal(indexOf('fever'))), feverCharge: B.FEVER_EVERY });
+    fever.step(0.1);
+    expect(fever.engine.goals()[0]!.done).toBe(true);
+
+    const coins = setup({ goals: goals(goal(indexOf('coins'))), artisanLevel: 5 });
+    coins.engine.claimLevel(2); // reward coins do not count
+    expect(coins.engine.goals()[0]!.progress).toBe(0);
+    const split = crack(coins, 'GOOD');
+    expect(coins.engine.goals()[0]!.progress).toBe(split.result.coins);
+  });
+
+  it('tracks a won re-cut', () => {
+    const h = setup({ goals: goals(goal(indexOf('recut'))) }, EPIC);
+    crack(h, 'GOOD');
+    h.until(() => h.engine.view().recutOffer !== null, 2);
+    h.engine.startRecut();
+    h.until(() => {
+      const v = h.engine.view();
+      const turn = Math.PI * 2;
+      const past = (((v.recut!.angle - v.recut!.windowStart) % turn) + turn) % turn;
+      if (past < v.recut!.windowSize * 0.8) h.engine.tap();
+      return h.of('recut-result').length > 0;
+    }, 6, FINE);
+    expect(h.of('recut-result')[0]!.success).toBe(true);
+    expect(h.engine.goals()[0]!.done).toBe(true);
+    expect(h.stored().goals[0]!.progress).toBe(1);
+  });
+
+  it('brings unfinished coin goals back into reach after prestige', () => {
+    const index = indexOf('coins');
+    const h = setup({
+      unlockedTier: 8, selectedTier: 8, lifetimeCoins: 16 * B.PRESTIGE_DIVISOR, goals: [goal(index, 900_000, 8), goal(0, 5, 8), goal(901)],
+    });
+    h.engine.prestige();
+    const [coinGoal, finished] = h.engine.goals();
+    expect(coinGoal).toMatchObject({ done: false, def: { target: goalFor(index, 1).target } });
+    expect(finished).toMatchObject({ done: true, def: { rewards: [{ kind: 'coins', amount: goalFor(0, 8).rewards[0]!.amount }] } });
+  });
+});
+
+describe('chests and boost', () => {
+  it('fills a chest every CHEST_EVERY cracks', () => {
+    const h = setup({ chestCharge: B.CHEST_EVERY - 2 });
+    crack(h);
+    expect(h.engine.chest()).toEqual({ ready: 0, charge: B.CHEST_EVERY - 1, need: B.CHEST_EVERY });
+    crack(h);
+    expect(h.engine.chest()).toEqual({ ready: 1, charge: 0, need: B.CHEST_EVERY });
+    expect(h.of('chest-ready')).toEqual([{ type: 'chest-ready', ready: 1 }]);
+  });
+
+  /** A chest as the player gets it: the coin roll is never under 50 cracks' worth. */
+  const chestAt = (roll: number) =>
+    chestRewards(1, [roll, roll, roll]).map((r) => (r.kind === 'coins' ? { ...r, amount: B.rewardCoins(r.amount, 1) } : r));
+
+  it('opens a chest once, with three rewards', () => {
+    const h = setup({ chestsReady: 1 });
+    expect(h.engine.openChest()).toEqual(chestAt(COMMON));
+    expect(h.engine.state().coins).toBe(700);
+    expect(h.engine.state().gems).toBe(12 + 20);
+    expect(h.of('chest-opened')).toHaveLength(1);
+    expect(h.of('payout').at(-1)!.source).toBe('chest');
+    expect(h.engine.openChest()).toBeNull();
+    h.reload();
+    expect(h.engine.openChest()).toBeNull();
+  });
+
+  it.each([0, 0.25, 0.45, 0.65, 0.85])('pays whatever bonus is rolled (%f)', (roll) => {
+    const h = setup({ chestsReady: 1 });
+    h.rng = roll;
+    expect(h.engine.openChest()).toEqual(chestAt(roll));
+  });
+
+  it('doubles coins for the boosted cracks, then ends', () => {
+    const plain = crack(setup(), 'GOOD').result.coins;
+    const h = setup({ boostCracks: 2 });
+    expect(crack(h, 'GOOD').result.coins).toBe(plain * 2);
+    expect(h.of('boost-end')).toHaveLength(0);
+    expect(crack(h, 'GOOD').result.coins).toBe(plain * 2);
+    expect(h.of('boost-end')).toHaveLength(1);
+    expect(h.engine.view().boostCracks).toBe(0);
+    expect(crack(h, 'GOOD').result.coins).toBe(plain);
+  });
+});
+
+describe('daily gift', () => {
+  it('can be claimed once per calendar day', () => {
+    const h = setup();
+    expect(h.of('daily-ready')).toEqual([{ type: 'daily-ready', day: 1 }]);
+    expect(h.engine.daily()).toEqual({ claimable: true, day: 1 });
+    expect(h.engine.claimDaily()).toEqual(dailyRewards(1, 1));
+    expect(h.engine.daily()).toEqual({ claimable: false, day: 1 });
+    expect(h.engine.claimDaily()).toBeNull();
+    h.reload();
+    expect(h.engine.claimDaily()).toBeNull();
+    expect(h.of('daily-ready')).toHaveLength(1);
+    h.clock += DAY;
+    expect(h.engine.daily()).toEqual({ claimable: true, day: 2 });
+  });
+
+  it('walks a seven-day week that missing days never resets', () => {
+    const h = setup();
+    for (let i = 1; i <= 8; i++) {
+      const day = ((i - 1) % 7) + 1;
+      expect(h.engine.daily()).toEqual({ claimable: true, day });
+      expect(h.engine.claimDaily()!.length).toBeGreaterThan(0);
+      expect(h.of('daily-claimed').at(-1)!.day).toBe(day);
+      h.clock += 3 * DAY;
+    }
+    expect(h.engine.state().dailyCount).toBe(8);
+  });
+
+  it('is not paid again when the clock is turned back a day, but survives a badly wrong one', () => {
+    const h = setup();
+    h.engine.claimDaily();
+    h.clock -= DAY;
+    expect(h.engine.daily().claimable).toBe(false);
+    h.clock -= 30 * DAY;
+    expect(h.engine.daily().claimable).toBe(true);
+  });
+
+  it('announces a new day during play and on return', () => {
+    const h = setup({ dailyLast: '2000-01-01' });
+    h.engine.claimDaily();
+    h.clock += DAY;
+    h.step(B.AUTOSAVE_SECONDS + 0.2);
+    expect(h.of('daily-ready')).toHaveLength(2);
+    h.step(B.AUTOSAVE_SECONDS + 0.2);
+    h.engine.onVisible();
+    expect(h.of('daily-ready')).toHaveLength(2);
+  });
+
+  it('waits for the tutorial to end', () => {
+    const h = setup({ tutorial: 0 });
+    expect(h.engine.daily().claimable).toBe(false);
+    expect(h.engine.claimDaily()).toBeNull();
+    expect(h.of('daily-ready')).toHaveLength(0);
+    h.engine.setTutorial(B.TUTORIAL_DONE);
+    expect(h.of('daily-ready')).toHaveLength(1);
+  });
+});
+
+describe('milestones', () => {
+  it('pays gems on every fifth purchased level', () => {
+    const h = setup({ coins: 100_000, hammerLevel: 9, chiselLevel: 3 });
+    h.engine.buyHammer();
+    h.engine.buyChisel();
+    expect(h.of('milestone')).toEqual([{ type: 'milestone', kind: 'hammer', level: 10, gems: B.MILESTONE_GEMS }]);
+    expect(h.engine.state().gems).toBe(B.MILESTONE_GEMS);
+    expect(h.of('payout').at(-1)).toEqual({ type: 'payout', coins: 0, gems: B.MILESTONE_GEMS, source: 'level' });
+  });
+});
+
+describe('golden geodes', () => {
+  const rockAfter = (rockCount: number) => setup({ rockCount }, EPIC).engine.view().geode;
+
+  it('never appear before the 8th rock or as a Mega-Geode', () => {
+    expect(rockAfter(B.GOLDEN_AFTER_ROCKS - 3).isGolden).toBe(false);
+    expect(rockAfter(B.MEGA_EVERY - 1)).toMatchObject({ isMega: true, isGolden: false });
+    expect(rockAfter(B.GOLDEN_AFTER_ROCKS).isGolden).toBe(true);
+    expect(setup({ rockCount: 20 }, COMMON).engine.view().geode.isGolden).toBe(false);
+  });
+
+  it('pay GOLDEN_MULT', () => {
+    const plain = crack(setup({ rockCount: 1 }, EPIC), 'GOOD').result.coins;
+    const gold = crack(setup({ rockCount: 8 }, EPIC), 'GOOD').result.coins;
+    expect(gold).toBe(plain * B.GOLDEN_MULT);
+  });
+
+  it('keep their shell when the player changes place', () => {
+    const h = setup({ rockCount: 8, unlockedTier: 3 }, EPIC);
+    h.rng = COMMON;
+    h.engine.selectTier(3);
+    expect(h.engine.view().geode).toMatchObject({ tier: 3, rarity: 'EPIC', isGolden: true, isTeaser: true });
+    h.engine.selectTier(1);
+    expect(h.engine.view().geode).toMatchObject({ tier: 1, rarity: 'EPIC', isGolden: true });
+    expect(h.engine.state().rockCount).toBe(9);
+  });
+
+  it('marks every non-common geode as showing its rarity', () => {
+    expect(setup({}, EPIC).engine.view().geode.isTeaser).toBe(true);
+    expect(setup({}, COMMON).engine.view().geode.isTeaser).toBe(false);
+  });
+});
+
+describe('tutorial', () => {
+  const fresh = (save: Partial<SaveState> = {}, rng = COMMON): Harness => setup({ tutorial: 1, ...save }, rng);
+
+  it('offers no re-cut and pays at once', () => {
+    const h = fresh({}, EPIC);
+    const split = crack(h, 'GOOD');
+    expect(h.of('recut-offer')).toHaveLength(0);
+    expect(h.engine.state().coins).toBe(split.result.coins);
+  });
+
+  it('has no Mega or golden geodes and a Rare 4th one', () => {
+    const h = fresh();
+    const rocks: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      h.until(() => isReady(h.engine.view()), 5);
+      const g = h.engine.view().geode;
+      expect(g.isMega).toBe(false);
+      expect(g.isGolden).toBe(false);
+      rocks.push(g.rarity);
+      crack(h, 'GOOD');
+    }
+    expect(rocks).toEqual(rocks.map((_, i) => (i === B.TUTORIAL_RARE_ROCK - 1 ? 'RARE' : 'COMMON')));
+    expect(fresh({ rockCount: 40 }, EPIC).engine.view().geode.isGolden).toBe(false);
+  });
+
+  it('keeps the needle slower', () => {
+    const travel = (h: Harness): number => {
+      const before = h.engine.view().needle;
+      h.step(0.1, FINE);
+      return Math.abs(h.engine.view().needle - before);
+    };
+    expect(travel(fresh()) / travel(setup())).toBeCloseTo(B.TUTORIAL_NEEDLE_SPEED, 1);
+  });
+
+  it('makes the buddy wait', () => {
+    const h = fresh({ chiselLevel: 5 });
+    h.step(20);
+    expect(h.of('swing')).toHaveLength(0);
+    h.engine.setTutorial(B.TUTORIAL_DONE);
+    h.step(20);
+    expect(h.of('swing').length).toBeGreaterThan(0);
+  });
+
+  it('records its step and can be replayed', () => {
+    const h = setup({ rockCount: 30 }, EPIC);
+    expect(h.engine.view().geode.isGolden).toBe(true);
+    h.rng = COMMON;
+    h.engine.setTutorial(1);
+    expect(h.engine.view().geode.isGolden).toBe(false);
+    expect(h.engine.view().tutorial).toBe(1);
+    expect(h.stored().tutorial).toBe(1);
+    h.engine.setTutorial(500);
+    expect(h.stored().tutorial).toBe(B.TUTORIAL_DONE);
+    h.engine.setTutorial(Number.NaN);
+    expect(h.stored().tutorial).toBe(B.TUTORIAL_DONE);
+  });
+
+  it('starts for a new player and not for a returning one', () => {
+    expect(fresh({ tutorial: 0 }).engine.view().tutorial).toBe(0);
+    expect(setup().engine.view().tutorial).toBe(B.TUTORIAL_DONE);
+  });
+
+  it('shows each one-time tip once', () => {
+    const h = setup();
+    h.engine.markTip('fever');
+    h.engine.markTip('fever');
+    h.engine.markTip('');
+    expect(h.stored().tips).toEqual(['fever']);
+  });
+});
+
+describe('pausing and the opening events', () => {
+  it('holds the opening events until the first unpaused update', () => {
+    const h = setup({ chiselLevel: 1, lastSeen: T0 - HOUR }, COMMON, false);
+    h.engine.setPaused(true, 'title');
+    h.step(2);
+    h.engine.onHidden();
+    h.engine.onVisible();
+    expect(h.events.filter((e) => e.type !== 'payout')).toEqual([]);
+    h.engine.setPaused(false, 'title');
+    h.step(0.1);
+    expect(h.events.map((e) => e.type)).toEqual(['spawn', 'offline-ready', 'daily-ready']);
+    expect(h.engine.view().time - h.engine.view().geode.spawnedAt).toBeLessThan(0.2);
+  });
+
+  it('stays paused while any reason is left', () => {
+    const h = setup();
+    h.engine.setPaused(true, 'title');
+    h.engine.setPaused(true);
+    h.engine.setPaused(false, 'title');
+    const { needle } = h.engine.view();
+    h.step(0.5);
+    expect(h.engine.view().needle).toBe(needle);
+    h.engine.setPaused(false);
+    h.engine.setPaused(false);
+    h.step(0.5);
+    expect(h.engine.view().needle).not.toBe(needle);
+  });
+});
+
+describe('options and reset', () => {
+  it('saves volumes and haptics', () => {
+    const h = setup();
+    h.engine.setVolume('musicVol', 0.3);
+    h.engine.setVolume('sfxVol', 9);
+    h.engine.setVolume('sfxVol', Number.NaN);
+    h.engine.setOption('haptics', false);
+    expect(h.stored()).toMatchObject({ musicVol: 0.3, sfxVol: 1, haptics: false });
+    expect(h.of('options').at(-1)).toMatchObject({ musicVol: 0.3, sfxVol: 1, haptics: false });
+  });
+
+  it('starts over completely but keeps the sound settings', () => {
+    const h = setup({ artisanLevel: 9, claimedLevels: [2], chestsReady: 3, tips: ['fever'], musicVol: 0.1, nextGoalIndex: 40 });
+    h.engine.resetSave();
+    expect(h.engine.state()).toMatchObject({
+      claimedLevels: [], chestsReady: 0, tips: [], musicVol: 0.1, tutorial: 0, artisanLevel: 1,
+    });
+    expect(h.engine.goals().map((g) => g.def.type)).toEqual(['crack', 'perfect', 'upgrade']);
+    expect(h.engine.view().tutorial).toBe(0);
+  });
+});
+
+describe('nothing is lost', () => {
+  it('saves coins on offer as if sold, so a killed tab keeps them', () => {
+    const h = setup({}, EPIC);
+    crack(h, 'GOOD');
+    h.until(() => h.of('recut-offer').length === 1, 2);
+    const { value } = h.of('recut-offer')[0]!;
+    h.step(B.AUTOSAVE_SECONDS + 0.2);
+    expect(h.engine.view().recutOffer).not.toBeNull();
+    h.reload();
+    expect(h.engine.state().coins).toBe(value);
+  });
+
+  it('keeps chest progress, boost and a finished goal across a reload', () => {
+    const h = setup({ chestCharge: 3, boostCracks: 9 });
+    for (let i = 0; i < 2; i++) strike(h, 'PERFECT');
+    h.engine.flush();
+    const before = structuredClone(h.engine.state());
+    h.reload();
+    const after = h.engine.state();
+    for (const key of ['coins', 'chestCharge', 'boostCracks', 'goals', 'artisanXp'] as const) {
+      expect(after[key], key).toEqual(before[key]);
+    }
+  });
+});
+
+describe('QA hook', () => {
+  const hooked = (save: Partial<SaveState> = {}): { h: Harness; debug: GeodeDebug } => {
+    const win: { __GEODE_DEBUG__?: GeodeDebug } = {};
+    vi.stubGlobal('window', win);
+    const h = setup(save);
+    return { h, debug: win.__GEODE_DEBUG__! };
+  };
+
+  it('forces golden, rarity, chest and XP', () => {
+    const { h, debug } = hooked();
+    debug.forceGolden();
+    expect(h.engine.view().geode.isGolden).toBe(true);
+    debug.forceRarity('MYTHIC');
+    expect(h.engine.view().geode).toMatchObject({ rarity: 'MYTHIC', isGolden: false, isTeaser: true });
+    debug.forceRarity('COMMON');
+    expect(h.engine.view().geode.isTeaser).toBe(false);
+    debug.forceChest();
+    expect(h.engine.chest().ready).toBe(1);
+    debug.grantXp(B.xpForLevel(1) + B.xpForLevel(2));
+    expect(debug.artisanLevel).toBe(3);
+    expect(h.of('level-up')).toHaveLength(2);
+  });
+
+  it('skips the tutorial', () => {
+    const { h, debug } = hooked({ tutorial: 0 });
+    debug.skipTutorial();
+    expect(h.engine.view().tutorial).toBe(B.TUTORIAL_DONE);
+  });
+});

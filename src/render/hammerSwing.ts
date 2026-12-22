@@ -4,7 +4,8 @@
  */
 import type { Stage } from '../shared/layout';
 import { INK } from '../shared/theme';
-import { clamp, easeInCubic, easeInOut, easeOutBack, easeOutCubic, lerp, sparkle, TAU, type Ctx } from './fxMath';
+import type { HammerVisual } from '../shared/types';
+import { clamp, disc, easeInCubic, easeInOut, easeOutBack, easeOutCubic, lerp, poly, sparkle, TAU, type Ctx } from './fxMath';
 
 export interface Grip {
   x: number;
@@ -22,6 +23,8 @@ export interface SwingKeys {
 
 const HEAD = 0.8; // head centre distance along the handle, as a share of length
 const HIT_ANGLE = -1.29;
+/** The hammer is drawn smaller while it waits, so it stays off the geode. */
+const REST_SCALE = 0.78;
 const ANTICIPATION = 0.36;
 export const SMEAR_TIME = 0.17;
 export const COMET_TIME = 0.3;
@@ -35,13 +38,14 @@ export function swingKeys(stage: Stage, faceShare: number, width: number): Swing
 
   // Resting upright to the right of the geode, below the lamp and above the timing bar.
   const restY = Math.min(
-    Math.max(geode.y + geode.r * 0.12, lamp.y + lamp.r * 0.6 + L * 1.02),
+    Math.max(geode.y + geode.r * 0.02, lamp.y + lamp.r * 0.6 + L * 0.9),
     bar.y - 10 - L * 0.12,
   );
   // The whole head must be on screen: on narrow stages it leans, then slides, towards the geode.
-  const headX = Math.min(pivot.x + L * 0.04, width - 5 - (faceShare + 0.05) * L);
-  const angle = clamp(Math.asin(clamp((headX - pivot.x) / (L * HEAD), -1, 1)), -0.15, 0.06);
-  const rest: Grip = { x: headX - Math.sin(angle) * L * HEAD, y: restY, angle };
+  const R = L * REST_SCALE;
+  const headX = Math.min(pivot.x + L * 0.14, width - 5 - Math.max(faceShare + 0.02, 0.48) * R);
+  const angle = clamp(Math.asin(clamp((headX - pivot.x) / (R * HEAD), -1, 1)), -0.15, 0.06);
+  const rest: Grip = { x: headX - Math.sin(angle) * R * HEAD, y: restY - (L - R) * HEAD * 0.6, angle };
 
   // Grip position that puts the striking face exactly on the impact point.
   const c = Math.cos(HIT_ANGLE);
@@ -50,9 +54,19 @@ export function swingKeys(stage: Stage, faceShare: number, width: number): Swing
   const fy = -HEAD * L;
   const hit: Grip = { x: impact.x - (fx * c - fy * s), y: impact.y - (fx * s + fy * c), angle: HIT_ANGLE };
 
-  const back: Grip = { x: rest.x - L * 0.2, y: rest.y - L * 0.16, angle: 0.46 };
+  // the wind-up tips the head right, so pull the grip in far enough to keep it on screen
+  const backX = Math.min(rest.x - L * 0.2, width - 4 - L * 0.5 - Math.sin(0.46) * L * HEAD);
+  const back: Grip = { x: backX, y: rest.y - L * 0.16, angle: 0.46 };
   const recoil: Grip = { x: hit.x + L * 0.04, y: hit.y - L * 0.03, angle: HIT_ANGLE + 0.55 };
   return { rest, back, hit, recoil, length: L };
+}
+
+/** Drawn length for a pose: small at rest, full size from the top of the wind-up onwards. */
+export function poseLength(keys: SwingKeys, pose: Grip): number {
+  const dist = (a: Grip, b: Grip): number =>
+    Math.hypot(a.x - b.x, a.y - b.y) + Math.abs(a.angle - b.angle) * keys.length * 0.5;
+  const away = clamp(dist(pose, keys.rest) / Math.max(1, dist(keys.back, keys.rest)), 0, 1);
+  return keys.length * lerp(REST_SCALE, 1, away);
 }
 
 const mix = (a: Grip, b: Grip, t: number): Grip => ({
@@ -115,12 +129,69 @@ export function headPoint(g: Grip, length: number, reach = HEAD): { x: number; y
   return { x: g.x + Math.sin(g.angle) * length * reach, y: g.y - Math.cos(g.angle) * length * reach };
 }
 
+type Trail = readonly [string, string, string];
+type SparkKind = 'glint' | 'ember' | 'bolt' | 'shard' | 'clover' | 'star' | 'chip';
+
+/** Each hammer leaves its own trail: colours (outer to core), ornament and ornament colour. */
+const TRAILS: Record<HammerVisual, { rgb: Trail; kind: SparkKind; color: string }> = {
+  wood: { rgb: ['190,120,50', '240,190,110', '255,246,220'], kind: 'chip', color: '#F0BE78' },
+  iron: { rgb: ['70,120,190', '150,200,245', '245,252,255'], kind: 'glint', color: '#E6F4FF' },
+  brass: { rgb: ['190,110,20', '255,196,80', '255,246,205'], kind: 'ember', color: '#FFC54A' },
+  gold: { rgb: ['230,130,0', '255,205,40', '255,252,210'], kind: 'glint', color: '#FFF0A0' },
+  plasma: { rgb: ['150,70,255', '60,220,255', '240,255,255'], kind: 'bolt', color: '#7CF6FF' },
+  magnet: { rgb: ['30,80,220', '70,180,255', '235,250,255'], kind: 'bolt', color: '#6FD6FF' },
+  guard: { rgb: ['0,150,110', '70,240,170', '235,255,245'], kind: 'shard', color: '#8CFFC8' },
+  fever: { rgb: ['190,20,0', '255,110,10', '255,236,140'], kind: 'ember', color: '#FF8A1F' },
+  prism: { rgb: ['230,40,140', '150,130,255', '255,235,250'], kind: 'shard', color: '#FF9AD6' },
+  lucky: { rgb: ['110,40,220', '80,230,140', '255,245,190'], kind: 'clover', color: '#5CF09A' },
+  cosmic: { rgb: ['120,50,255', '40,210,255', '255,250,215'], kind: 'star', color: '#C9F6FF' },
+};
+
+let trailVisual: HammerVisual = 'wood';
+/** Called by drawHammer so the trail matches the hammer on screen. */
+export function setTrailVisual(visual: HammerVisual): void {
+  trailVisual = visual;
+}
+
+function ornament(ctx: Ctx, kind: SparkKind, x: number, y: number, r: number, color: string, seed: number): void {
+  if (kind === 'glint') sparkle(ctx, x, y, r, color, seed);
+  else if (kind === 'star') sparkle(ctx, x, y, r * 1.35, color, seed * 0.5);
+  else if (kind === 'ember') {
+    disc(ctx, x, y, r * 0.62, color);
+    disc(ctx, x, y, r * 0.3, '#FFF3B0');
+  } else if (kind === 'clover') {
+    for (let i = 0; i < 4; i++) {
+      const a = seed + (i * TAU) / 4;
+      disc(ctx, x + Math.cos(a) * r * 0.45, y + Math.sin(a) * r * 0.45, r * 0.42, color);
+    }
+  } else if (kind === 'bolt') {
+    ctx.beginPath();
+    ctx.moveTo(x - r, y - r);
+    ctx.lineTo(x + r * 0.25, y - r * 0.15);
+    ctx.lineTo(x - r * 0.25, y + r * 0.15);
+    ctx.lineTo(x + r, y + r);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    poly(ctx, [
+      x + Math.cos(seed) * r, y + Math.sin(seed) * r,
+      x + Math.cos(seed + 2.3) * r * 0.55, y + Math.sin(seed + 2.3) * r * 0.55,
+      x + Math.cos(seed + 3.9) * r * 0.75, y + Math.sin(seed + 3.9) * r * 0.75,
+    ]);
+    ctx.fill();
+  }
+}
+
 /**
- * Comic smear behind the downswing, covering k0..k1 of the arc. comet draws the golden
- * trail of the Cosmic Breaker; electric tints it gold for a hot streak.
+ * Comic smear behind the downswing, covering k0..k1 of the arc, in the hammer's own colours.
+ * comet draws the long trail of the Cosmic Breaker; gold marks a hot streak.
  */
 export function drawSmear(
   ctx: Ctx, keys: SwingKeys, k0: number, k1: number, alpha: number, style: 'white' | 'gold' | 'comet', time: number,
+  visual: HammerVisual = trailVisual,
 ): void {
   if (alpha <= 0.02 || k1 - k0 < 0.03) return;
   const L = keys.length;
@@ -153,16 +224,12 @@ export function drawSmear(
     ctx.fill();
   };
 
-  if (style === 'comet') {
-    crescent(0.56, '255,98,12');
-    crescent(0.38, '255,190,24');
-    crescent(0.18, '255,250,205');
-  } else if (style === 'gold') {
-    crescent(0.38, '255,170,10');
-    crescent(0.2, '255,240,130');
-  } else {
-    crescent(0.32, '255,255,255');
-  }
+  const look = TRAILS[visual] ?? TRAILS.wood;
+  const rgb: Trail = style === 'gold' ? ['255,150,0', '255,205,40', '255,248,190'] : look.rgb;
+  const wide = style === 'comet' ? 0.56 : style === 'gold' ? 0.42 : 0.4;
+  crescent(wide, rgb[0]);
+  crescent(wide * 0.68, rgb[1]);
+  crescent(wide * 0.32, rgb[2]);
 
   // speed lines
   ctx.lineCap = 'round';
@@ -173,22 +240,20 @@ export function drawSmear(
       if (i === 2) ctx.moveTo(pt.x, pt.y);
       else ctx.lineTo(pt.x, pt.y);
     }
-    ctx.strokeStyle = style === 'white' ? INK : '#B86A00';
+    ctx.strokeStyle = INK;
     ctx.lineWidth = w + 2;
-    ctx.globalAlpha = alpha * 0.35;
+    ctx.globalAlpha = alpha * 0.3;
     ctx.stroke();
-    ctx.strokeStyle = style === 'white' ? '#FFFFFF' : '#FFE680';
+    ctx.strokeStyle = `rgb(${rgb[2]})`;
     ctx.lineWidth = w;
     ctx.globalAlpha = alpha * 0.9;
     ctx.stroke();
   }
 
-  if (style !== 'white') {
-    ctx.globalAlpha = alpha;
-    for (let i = 3; i <= N; i += 2) {
-      const pt = headPoint(downswing(keys, lerp(k0, k1, i / N)), L, HEAD + Math.sin(i * 7 + time * 20) * 0.22);
-      sparkle(ctx, pt.x, pt.y, 4 + i * 0.6, style === 'comet' ? '#FFF2A8' : '#FFF7C0', time * 6 + i);
-    }
+  ctx.globalAlpha = alpha;
+  for (let i = 3; i <= N; i++) {
+    const pt = headPoint(downswing(keys, lerp(k0, k1, i / N)), L, HEAD + Math.sin(i * 7 + time * 20) * 0.26);
+    ornament(ctx, look.kind, pt.x, pt.y, 2.5 + i * 0.55, style === 'gold' ? '#FFF7C0' : look.color, time * 6 + i);
   }
   ctx.restore();
 }

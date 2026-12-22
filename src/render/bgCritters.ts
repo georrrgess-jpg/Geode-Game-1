@@ -54,6 +54,11 @@ export class CatVisits {
     this.next = Math.max(this.next, this.end + GAP_MIN);
   }
 
+  /** Seconds since this visit began. */
+  age(time: number): number {
+    return this.start < 0 ? 0 : time - this.start;
+  }
+
   since(time: number): number | null {
     const a = time - this.pokedAt;
     return a >= 0 && a < PURR ? a : null;
@@ -100,6 +105,7 @@ function basket(ctx: Ctx): void {
 /** Draw the cat peeking over the bottom edge of the stage at (x, baseY). */
 export function drawCat(
   ctx: Ctx, x: number, baseY: number, s: number, rise: number, time: number, purr: number | null, era: number,
+  age = 99,
 ): void {
   if (rise <= 0) return;
   const lift = (1 - rise) * 76 * s;
@@ -256,7 +262,14 @@ export function drawCat(
   ctx.clip();
   ctx.translate(x + buzz, baseY + lift - 1 * s);
   ctx.scale(s, s);
-  paw(ctx, -17, -1);
+  // A little hello on the way up: the left paw lifts off the rim and waves.
+  const hello = clamp((age - 0.7) / 1.8, 0, 1);
+  const wave = purr === null ? Math.sin(hello * Math.PI) : 0;
+  ctx.save();
+  ctx.translate(-17 - wave * 9, -1 - wave * 24);
+  ctx.rotate(wave * (-0.35 + Math.sin(age * 13) * 0.4));
+  paw(ctx, 0, 0);
+  ctx.restore();
   paw(ctx, 17, -1);
   ctx.restore();
 

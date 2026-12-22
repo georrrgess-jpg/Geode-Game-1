@@ -46,5 +46,5 @@ export function formatNum(n: number): string {
   // Truncate (never round up) so a price never reads as affordable when it is not.
   const digits = x >= 100 ? 0 : x >= 10 ? 1 : 2;
   const f = 10 ** digits;
-  return (Math.floor(x * f) / f).toFixed(digits) + units[i];
+  return String(Math.floor(x * f + 1e-9) / f) + units[i]; // no trailing zeros: 22K, 1.5M
 }

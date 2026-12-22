@@ -23,18 +23,24 @@ function reducedMotion(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** One camera for every era: the same window, shelf, bench plane and work mat. */
 function stageGeo(stage: Stage, layout: Layout): Geo {
   const { geode, benchY, bar } = stage;
   const r = geode.r;
   const s = clamp(r / 97.5, 0.7, 1.45);
   const top = stage.y;
-  const winW = clamp(r * 1.2, 76, layout.width * 0.33);
-  const winH = clamp(winW * 1.34, 90, stage.h * 0.31);
-  const win = { x: stage.window.x - winW / 2, y: stage.window.y - winH / 2 + 2, w: winW, h: winH };
+  const winW = clamp(r * 1.22, 76, layout.width * 0.33);
+  const winH = clamp(winW * 1.28, 90, stage.h * 0.32);
+  const winY = Math.max(stage.window.y - winH / 2, top + 58 * s);
+  const win = { x: stage.window.x - winW / 2, y: winY, w: winW, h: winH };
   const backY = benchY - r * 0.56;
-  const frontY = Math.min(benchY + r * 0.4, bar.y - 12);
-  const x0 = Math.max(win.x + win.w + 22 * s, geode.x - r * 0.12);
-  const x1 = Math.max(x0 + 60, stage.lamp.x - stage.lamp.r - 12 * s);
+  const frontY = Math.min(benchY + r * 0.4, bar.y - 14);
+  const lipH = clamp(bar.y - frontY - 6, 5, 13 * s);
+  // On a wide, short shell the shelf moves out past the hammer instead of hiding behind the geode.
+  const wide = layout.width > stage.h * 1.6;
+  const x0 = Math.max(win.x + win.w + 15 * s, wide ? geode.x + r * 2.5 : geode.x - r * 0.14);
+  const x1 = clamp(stage.lamp.x - stage.lamp.r - 6 * s, x0 + 84 * s, x0 + 170 * s);
+  const wainH = clamp(backY - (win.y + win.h) - 16 * s, 22 * s, 58 * s);
   return {
     W: layout.width,
     H: layout.height,
@@ -47,10 +53,16 @@ function stageGeo(stage: Stage, layout: Layout): Geo {
     backY,
     benchY,
     frontY,
-    lipH: Math.min(13 * s, Math.max(5, bar.y - frontY - 6)),
+    lipH,
     win,
-    lamp: stage.lamp,
-    shelf: { x0, x1, y: Math.max(top + stage.h * 0.3, top + 96 * s) },
+    // Hung a little above its tap spot so the resting hammer does not cover it.
+    lamp: { x: stage.lamp.x, y: stage.lamp.y - 22 * s, r: stage.lamp.r },
+    shelf: { x0, x1, y: Math.max(top + stage.h * 0.25, top + 134 * s) },
+    wainY: backY - wainH,
+    mat: {
+      cx: geode.x, half: Math.min(layout.width * 0.4, r * 1.22),
+      y0: Math.max(backY + 8 * s, benchY - r * 0.3), y1: frontY - 5 * s,
+    },
     bar,
   };
 }
@@ -105,15 +117,12 @@ function drawFever(ctx: Ctx, g: Geo, art: FeverArt, t: number, mix: number, calm
   const tm = calm ? t * 0.3 : t;
   const pulse = 0.5 + 0.5 * Math.sin(tm * 6);
   ctx.save();
-  // Warm grade over everything. A plain tint: 'overlay' forces phone GPUs to read the frame back.
-  ctx.fillStyle = `rgba(214,124,0,${0.2 * mix})`;
-  ctx.fillRect(0, 0, g.W, g.H);
-  // Turning sunburst and heartbeat glow behind the geode.
-  ctx.globalCompositeOperation = 'screen';
-  ctx.fillStyle = `rgba(196,132,6,${(0.29 + pulse * 0.07) * mix})`;
+  // Warm grade over everything: a plain tint, plus the only two 'screen' draws of the fever.
+  ctx.fillStyle = `rgba(228,138,0,${(0.24 + pulse * 0.05) * mix})`;
   ctx.fillRect(0, 0, g.W, g.H);
   const R = g.r * 3;
-  for (const [spin, a, k] of [[0.34, 0.85, 1], [-0.22, 0.6, 0.82]] as const) {
+  ctx.globalCompositeOperation = 'screen';
+  for (const [spin, a, k] of [[0.34, 0.8, 1]] as const) {
     ctx.save();
     ctx.translate(g.cx, g.gy);
     ctx.rotate(tm * spin);
@@ -121,9 +130,11 @@ function drawFever(ctx: Ctx, g: Geo, art: FeverArt, t: number, mix: number, calm
     ctx.drawImage(art.burst, -R * k, -R * k, R * 2 * k, R * 2 * k);
     ctx.restore();
   }
-  ctx.globalAlpha = mix * 0.55;
-  const halo = g.r * (1.85 + pulse * 0.2);
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = mix * 0.7;
+  const halo = g.r * (2 + pulse * 0.2);
   ctx.drawImage(art.halo, g.cx - halo, g.gy - halo, halo * 2, halo * 2);
+  ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = mix * (0.62 + 0.3 * pulse);
   ctx.drawImage(art.edge, 0, 0, g.W, g.H);
   // Rising gold glitter.
@@ -239,6 +250,8 @@ export function createBackground(): BackgroundArt {
           glow(ctx, stage.window.x, stage.window.y, geo.win.w * 0.8, '255,246,200', 0.6 * (1 - age / 0.5));
           ctx.restore();
         }
+        // A small friend follows the first one across.
+        drawButterfly(ctx, geo.win, geo.s * 0.6, age - 0.5, f.variant + 2);
         drawButterfly(ctx, geo.win, geo.s, age, f.variant);
       }
 
@@ -252,7 +265,12 @@ export function createBackground(): BackgroundArt {
 
       cat.tick(time);
       const rise = cat.rise(time);
-      if (rise > 0) drawCat(ctx, stage.cat.x, geo.bottom, catScale(stage), rise, time, cat.since(time), era);
+      if (rise > 0) {
+        // Sits a little proud of the dock so the basket shows, and stays clear of the screen edge.
+        const k = catScale(stage);
+        const x = Math.min(stage.cat.x, geo.W - 39 * k);
+        drawCat(ctx, x, geo.bottom - 15 * k, k, rise, time, cat.since(time), era, cat.age(time));
+      }
     },
 
     hitTest(x, y, stage, view) {
@@ -284,6 +302,7 @@ function previewGeo(w: number, h: number): Geo {
   const s = clamp(Math.min(h / 300, w / 460), 0.2, 1.4);
   const r = h * 0.17;
   const benchY = h * 0.75;
+  const win = { x: w * 0.09, y: h * 0.16, w: w * 0.18, h: h * 0.37 };
   return {
     W: w,
     H: h,
@@ -295,11 +314,13 @@ function previewGeo(w: number, h: number): Geo {
     r,
     backY: h * 0.65,
     benchY,
-    frontY: h * 0.85,
+    frontY: h * 0.86,
     lipH: 10 * s,
-    win: { x: w * 0.06, y: h * 0.16, w: w * 0.18, h: h * 0.37 },
-    lamp: { x: w * 0.855, y: h * 0.25, r: h * 0.1 },
-    shelf: { x0: w * 0.37, x1: w * 0.69, y: h * 0.35 },
+    win,
+    lamp: { x: w * 0.85, y: h * 0.25, r: h * 0.1 },
+    shelf: { x0: w * 0.37, x1: w * 0.69, y: h * 0.33 },
+    wainY: h * 0.54,
+    mat: { cx: w / 2, half: r * 1.7, y0: h * 0.69, y1: h * 0.84 },
     bar: null,
   };
 }

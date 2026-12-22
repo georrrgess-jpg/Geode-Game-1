@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CRYSTALS, ERAS, HAMMERS, MAX_TIER, TIERS, getCrystal, getTier } from '../src/data/catalog';
+import { chestRewards, dailyRewards, goalFor, levelRewards, rewardLabel } from '../src/data/rewards';
 import * as B from '../src/game/balance';
 import { formatNum } from '../src/shared/theme';
 import type { Rarity } from '../src/shared/types';
@@ -19,11 +20,38 @@ const RARITIES: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
 
 describe('cost curves', () => {
   it('follows the hammer, luck and chisel formulas', () => {
-    expect([1, 2, 3, 4, 5].map(B.hammerCost)).toEqual([40, 54, 73, 100, 136]);
-    expect([1, 2, 3, 4].map(B.luckCost)).toEqual([75, 106, 151, 214]);
-    expect([1, 2, 3, 4].map(B.chiselCost)).toEqual([150, 225, 337, 506]);
-    expect(B.chiselUpgradeCost(0)).toBe(150);
-    expect(B.chiselUpgradeCost(1)).toBe(225);
+    expect([1, 2, 3, 4, 5].map(B.hammerCost)).toEqual([50, 60, 80, 120, 150]);
+    expect([1, 2, 3, 4].map(B.luckCost)).toEqual([100, 150, 200, 300]);
+    expect([1, 2, 3, 4].map(B.chiselCost)).toEqual([200, 300, 500, 800]);
+    expect(B.chiselUpgradeCost(0)).toBe(200);
+    expect(B.chiselUpgradeCost(1)).toBe(300);
+    expect(B.upgradeCost('hammer', 2)).toBe(B.hammerCost(2));
+    expect(B.upgradeCost('luck', 2)).toBe(B.luckCost(2));
+    expect(B.upgradeCost('chisel', 0)).toBe(200);
+  });
+
+  it('only ever asks a round price', () => {
+    const tag = (n: number): boolean => B.nice(n) === n;
+    for (let L = 1; L <= 60; L++) {
+      for (const cost of [B.hammerCost(L), B.luckCost(L), B.chiselCost(L), B.xpForLevel(L)]) {
+        expect(tag(cost), `price ${cost}`).toBe(true);
+      }
+    }
+    for (const t of TIERS) expect(tag(t.unlockCost) || t.unlockCost === 0).toBe(true);
+    expect([1_782, 1_400, 47, 0, -5].map(B.nice)).toEqual([2_000, 1_500, 50, 0, 0]);
+  });
+
+  it('rounds coin awards to readable numbers', () => {
+    expect([0, 0.2, 7.4, 19, 47, 99, 101, 1_782, 123_456].map(B.niceCoins)).toEqual(
+      [0, 1, 7, 19, 45, 100, 100, 1_800, 120_000],
+    );
+  });
+
+  it('marks every fifth level as a milestone and grows the buddy', () => {
+    expect([0, 1, 5, 9, 10].map(B.isMilestone)).toEqual([false, false, true, false, true]);
+    expect([0, 4, 5].map(B.nextMilestone)).toEqual([5, 5, 10]);
+    expect([0, 4, 5, 10, 15, 20, 90].map(B.buddyForm)).toEqual([0, 0, 1, 2, 3, 4, 4]);
+    expect([0, 1, 7, 8, 14, 15].map(B.buddyCount)).toEqual([0, 1, 1, 2, 2, 3]);
   });
 
   it('rises strictly with level', () => {
@@ -37,12 +65,12 @@ describe('cost curves', () => {
 
   it('scales hammer value, chisel speed and XP', () => {
     expect(B.hammerValueMult(1)).toBe(1);
-    expect(B.hammerValueMult(6)).toBeCloseTo(2.4);
+    expect(B.hammerValueMult(6)).toBeCloseTo(2.25);
     expect(B.chiselInterval(0)).toBe(0);
-    expect(B.chiselInterval(1)).toBeCloseTo(4.2);
-    expect(B.chiselInterval(50)).toBeCloseTo(0.9);
-    expect(B.xpForLevel(1)).toBe(60);
-    expect(B.xpForLevel(2)).toBe(78);
+    expect(B.chiselInterval(1)).toBeCloseTo(4);
+    expect(B.chiselInterval(50)).toBeCloseTo(1);
+    expect(B.xpForLevel(1)).toBe(40);
+    expect(B.xpForLevel(2)).toBe(50);
   });
 });
 
@@ -86,8 +114,10 @@ describe('rarity', () => {
     expect(B.rollSlot('MYTHIC', 0.3)).toBe(5);
   });
 
-  it('gives the Lucky Gavel more teasers', () => {
-    expect(B.teaserChance('lucky')).toBeGreaterThan(B.teaserChance('standard'));
+  it('shows the Fortune card the whole-number chance of a non-common geode', () => {
+    expect(B.rarePercent(1)).toBe(24);
+    expect(B.rarePercent(10)).toBeGreaterThan(B.rarePercent(1));
+    expect(B.rarePercent(1, 'lucky')).toBeGreaterThan(B.rarePercent(1));
   });
 });
 
@@ -115,19 +145,21 @@ describe('streak, grades and values', () => {
   });
 
   it('uses the grade and rarity multipliers', () => {
-    expect(B.GRADE_MULT).toEqual({ MISS: 0.25, GOOD: 1, PERFECT: 3, JACKPOT: 6 });
-    expect(B.RARITY_MULT).toEqual({ COMMON: 1, RARE: 2.2, EPIC: 4.5, MYTHIC: 10 });
-    expect(B.GRADE_XP).toEqual({ MISS: 2, GOOD: 6, PERFECT: 12, JACKPOT: 24 });
+    expect(B.GRADE_MULT).toEqual({ MISS: 0.5, GOOD: 1, PERFECT: 3, JACKPOT: 5 });
+    expect(B.RARITY_MULT).toEqual({ COMMON: 1, RARE: 2, EPIC: 5, MYTHIC: 10 });
+    expect(B.GRADE_XP).toEqual({ MISS: 3, GOOD: 5, PERFECT: 8, JACKPOT: 12 });
   });
 
   it('combines every multiplier in a crack value', () => {
     const base = {
       tier: 1, hammerLevel: 1, grade: 'GOOD', rarity: 'COMMON', stars: 1, streak: 0, globalMult: 1,
     } as const;
-    expect(B.crackValue(base)).toBe(12);
-    expect(B.crackValue({ ...base, grade: 'PERFECT', streak: 5 })).toBe(180);
-    expect(B.crackValue({ ...base, fever: true })).toBe(36);
-    expect(B.crackValue({ ...base, mega: true })).toBe(42);
+    expect(B.crackValue(base)).toBe(10);
+    expect(B.crackValue({ ...base, grade: 'PERFECT', streak: 5 })).toBe(150);
+    expect(B.crackValue({ ...base, fever: true })).toBe(30);
+    expect(B.crackValue({ ...base, mega: true })).toBe(40);
+    expect(B.crackValue({ ...base, golden: true })).toBe(50);
+    expect(B.crackValue({ ...base, boost: true })).toBe(20);
     expect(B.crackValue({ ...base, grade: 'MISS', globalMult: 0.001 })).toBe(1);
   });
 
@@ -144,8 +176,8 @@ describe('timing zones', () => {
 
   it('starts at the base widths and nests jackpot inside perfect inside good', () => {
     const z = zones();
-    expect(z.jackpotHalf).toBeCloseTo(0.014);
-    expect(z.perfectHalf).toBeCloseTo(0.055);
+    expect(z.jackpotHalf).toBeCloseTo(0.022);
+    expect(z.perfectHalf).toBeCloseTo(0.075);
     expect(z.goodHalf).toBeCloseTo(0.3);
     for (let L = 1; L <= 60; L++) {
       for (const fever of [false, true]) {
@@ -158,17 +190,17 @@ describe('timing zones', () => {
   });
 
   it('widens Perfect with level (capped), fever, Cosmic Breaker and miss assist', () => {
-    expect(zones({ hammerLevel: 6 }).perfectHalf).toBeCloseTo(0.075);
-    expect(zones({ hammerLevel: 500 }).perfectHalf).toBeCloseTo(0.16);
-    expect(zones({ fever: true }).perfectHalf).toBeCloseTo(0.11);
-    expect(zones({ hammer: 'cosmic' }).perfectHalf).toBeCloseTo(0.066);
-    expect(zones({ missStreak: 2 }).perfectHalf).toBeCloseTo(0.055);
-    expect(zones({ missStreak: 3 }).perfectHalf).toBeCloseTo(0.055 + B.MISS_ASSIST_BONUS);
+    expect(zones({ hammerLevel: 6 }).perfectHalf).toBeCloseTo(0.09);
+    expect(zones({ hammerLevel: 500 }).perfectHalf).toBeCloseTo(0.15);
+    expect(zones({ fever: true }).perfectHalf).toBeCloseTo(0.15);
+    expect(zones({ hammer: 'cosmic' }).perfectHalf).toBeCloseTo(0.09);
+    expect(zones({ missStreak: 2 }).perfectHalf).toBeCloseTo(0.075);
+    expect(zones({ missStreak: 3 }).perfectHalf).toBeCloseTo(0.075 + B.MISS_ASSIST_BONUS);
   });
 
   it('widens the Jackpot core with level and the Prism Cutter', () => {
-    expect(zones({ hammerLevel: 500 }).jackpotHalf).toBeCloseTo(0.032);
-    expect(zones({ hammer: 'prism' }).jackpotHalf).toBeCloseTo(0.014 * 1.35);
+    expect(zones({ hammerLevel: 500 }).jackpotHalf).toBeCloseTo(0.036);
+    expect(zones({ hammer: 'prism' }).jackpotHalf).toBeCloseTo(0.022 * 1.35);
   });
 
   it('grades the needle by its distance from the centre', () => {
@@ -203,7 +235,7 @@ describe('offline earnings', () => {
   });
 
   it('grows with time away and stops at the cap', () => {
-    expect(earn(1, hour)).toBe(Math.floor((3600 / 4.2) * 12 * B.OFFLINE_EFFICIENCY));
+    expect(earn(1, hour)).toBe(B.niceCoins((3600 / 4) * 10 * B.OFFLINE_EFFICIENCY));
     expect(earn(1, 2 * hour)).toBeGreaterThan(earn(1, hour));
     expect(earn(1, 100 * hour)).toBe(earn(1, 2 * hour));
     expect(earn(13, 100 * hour)).toBe(earn(13, 8 * hour));
@@ -211,21 +243,23 @@ describe('offline earnings', () => {
 });
 
 describe('prestige shards', () => {
-  it('is floor(sqrt(lifetime / 250000)) minus the shards already owned', () => {
+  it('is floor(sqrt(lifetime / PRESTIGE_DIVISOR)) minus the shards already owned', () => {
     expect(B.prestigeShards(0, 0)).toBe(0);
-    expect(B.prestigeShards(249_999, 0)).toBe(0);
-    expect(B.prestigeShards(250_000, 0)).toBe(1);
-    expect(B.prestigeShards(4_000_000, 0)).toBe(4);
-    expect(B.prestigeShards(4_000_000, 3)).toBe(1);
-    expect(B.prestigeShards(4_000_000, 9)).toBe(0);
+    const d = B.PRESTIGE_DIVISOR;
+    expect(B.prestigeShards(d - 1, 0)).toBe(0);
+    expect(B.prestigeShards(d, 0)).toBe(1);
+    expect(B.prestigeShards(16 * d, 0)).toBe(4);
+    expect(B.prestigeShards(16 * d, 3)).toBe(1);
+    expect(B.prestigeShards(16 * d, 9)).toBe(0);
     expect(B.prestigeShards(-5, 0)).toBe(0);
   });
 
   it('gives +50% per shard and knows where the next one is', () => {
     expect(B.shardMult(3)).toBe(2.5);
-    expect(B.nextShardAt(0, 0)).toBe(250_000);
-    expect(B.nextShardAt(4_000_000, 0)).toBe(25 * 250_000);
-    for (const [life, owned] of [[1_000_000, 0], [9_000_000, 2], [100, 4]] as const) {
+    const d = B.PRESTIGE_DIVISOR;
+    expect(B.nextShardAt(0, 0)).toBe(d);
+    expect(B.nextShardAt(16 * d, 0)).toBe(25 * d);
+    for (const [life, owned] of [[4 * d, 0], [36 * d, 2], [100, 4]] as const) {
       const at = B.nextShardAt(life, owned);
       expect(B.prestigeShards(at, owned)).toBe(B.prestigeShards(life, owned) + 1);
     }
@@ -237,8 +271,9 @@ describe('catalog integrity', () => {
     expect(TIERS).toHaveLength(8);
     expect(MAX_TIER).toBe(8);
     expect(TIERS.map((t) => t.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 250, 1100, 4200, 16000, 60000, 220000, 800000]);
-    expect(TIERS.map((t) => t.baseValue)).toEqual([12, 32, 85, 220, 580, 1500, 4000, 11000]);
+    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 15e3, 4e5, 5e6, 5e7, 4e8, 3e9, 2e10]);
+    expect(TIERS.map((t) => t.baseValue)).toEqual([10, 30, 80, 200, 500, 1500, 4000, 10000]);
+    expect(new Set(TIERS.map((t) => t.place)).size).toBe(8);
     expect(new Set(TIERS.map((t) => t.silhouette)).size).toBe(8);
   });
 
@@ -261,7 +296,7 @@ describe('catalog integrity', () => {
 
   it('has the six special hammers with their gem prices', () => {
     expect(HAMMERS.map((h) => [h.id, h.gemCost])).toEqual([
-      ['magnet', 25], ['guard', 50], ['fever', 80], ['prism', 120], ['lucky', 175], ['cosmic', 260],
+      ['magnet', 250], ['guard', 600], ['fever', 1200], ['prism', 2000], ['lucky', 3000], ['cosmic', 5000],
     ]);
   });
 
@@ -286,11 +321,63 @@ describe('catalog integrity', () => {
   });
 });
 
+describe('reward tables', () => {
+  it('has a reward on every Level Road level and a gem gift past its end', () => {
+    expect(levelRewards(1)).toEqual([]);
+    for (let L = 2; L <= B.ROAD_MAX_LEVEL; L++) expect(levelRewards(L).length, `level ${L}`).toBeGreaterThan(0);
+    expect(levelRewards(B.ROAD_MAX_LEVEL + 1)).toEqual([{ kind: 'gems', amount: 20 }]);
+    const all = Array.from({ length: B.ROAD_MAX_LEVEL }, (_, i) => levelRewards(i + 1)).flat();
+    expect(new Set(all.map((r) => r.kind)).size).toBe(10);
+    // Every special hammer but the Fever Crusher, which is only sold in the shop.
+    expect(all.filter((r) => r.kind === 'hammer').map((r) => r.hammer).sort()).toEqual(
+      HAMMERS.map((h) => h.id).filter((id) => id !== 'fever').sort(),
+    );
+    for (const r of all) {
+      expect(rewardLabel(r)).toBeTruthy();
+      if (r.kind === 'workshop') expect(ERAS[r.era!]!.minLevel).toBeGreaterThan(1);
+    }
+  });
+
+  it('never offers a tiny coin reward', () => {
+    expect(B.rewardCoins(100, 1)).toBe(500);
+    expect(B.rewardCoins(100, 8)).toBe(500_000);
+    expect(B.rewardCoins(1_000_000, 1)).toBe(1_000_000);
+  });
+
+  it('hands out goals with round targets and a reward, the same for the same number', () => {
+    expect([0, 1, 2].map((i) => goalFor(i, 1).type)).toEqual(['crack', 'perfect', 'upgrade']);
+    for (let i = 0; i < 60; i++) {
+      for (const tier of [1, 8]) {
+        const goal = goalFor(i, tier);
+        expect(goal).toEqual(goalFor(i, tier));
+        expect(goal.target).toBeGreaterThan(0);
+        expect(goal.rewards.length).toBeGreaterThan(0);
+        expect(goal.title).toBeTruthy();
+        if (goal.type === 'streak') expect(goal.target).toBeLessThanOrEqual(8);
+      }
+    }
+  });
+
+  it('fills a chest with coins, gems and a bonus, and a week of daily gifts', () => {
+    for (const roll of [0, 0.5, 0.999]) {
+      const chest = chestRewards(3, [roll, roll, roll]);
+      expect(chest).toHaveLength(3);
+      expect(chest[0]!.kind).toBe('coins');
+      expect(chest[1]!.kind).toBe('gems');
+      for (const r of chest) expect(r.amount).toBeGreaterThan(0);
+    }
+    for (let day = 1; day <= 7; day++) expect(dailyRewards(day, 2).length).toBeGreaterThan(0);
+    expect(dailyRewards(8, 2)).toEqual(dailyRewards(1, 2));
+  });
+});
+
 describe('number formatting', () => {
   it('stays short and never rounds up', () => {
     expect(formatNum(999)).toBe('999');
     expect(formatNum(9_999)).toBe('9,999');
-    expect(formatNum(10_000)).toBe('10.0K');
+    expect(formatNum(10_000)).toBe('10K');
+    expect(formatNum(22_500)).toBe('22.5K');
+    expect(formatNum(1_500_000)).toBe('1.5M');
     expect(formatNum(999_999)).toBe('999K');
     expect(formatNum(Number.NaN)).toBe('0');
     for (const n of [1, 12_345, 7_654_321, 9.99e11, 3.3e15, 1e18]) {

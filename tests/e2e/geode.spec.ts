@@ -1,12 +1,14 @@
 /**
  * End-to-end verification against the production build (vite preview), driven through the DOM test
- * ids and window.__GEODE_DEBUG__ from docs/CONTRACT.md. Writes the five review screenshots.
+ * ids and window.__GEODE_DEBUG__ from docs/CONTRACT.md and docs/DESIGN_V2.md. Writes the review
+ * screenshots. Most tests start as a returning player with the title screen skipped.
  */
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { HAMMERS } from '../../src/data/catalog';
-import { hammerCost, luckCost } from '../../src/game/balance';
+import { HAMMERS, getTier } from '../../src/data/catalog';
+import { goalFor, levelRewards } from '../../src/data/rewards';
+import { TUTORIAL_DONE, hammerCost, luckCost, rewardCoins } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { GeodeDebug, SaveState } from '../../src/shared/types';
 
@@ -51,14 +53,19 @@ async function ready(page: Page): Promise<void> {
   await page.waitForTimeout(600); // first geode lands, HUD entrance finishes
 }
 
-async function boot(page: Page): Promise<void> {
-  await page.goto('/');
-  await ready(page);
+/** The local calendar day, as the game writes it in `dailyLast`. */
+function today(): string {
+  const d = new Date();
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
-/** Puts a save in place before the game's first load only, so a later reload keeps real progress. */
+/**
+ * Puts a save in place before the game's first load only, so a later reload keeps real progress.
+ * Unless told otherwise the player has finished the tutorial and already had today's gift.
+ */
 async function seed(page: Page, save: Partial<SaveState>): Promise<void> {
-  const json = JSON.stringify({ ...defaultSave(), ...save });
+  const json = JSON.stringify({ ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), ...save });
   await page.addInitScript(
     ([key, value]) => {
       if (sessionStorage.getItem('e2e-seeded')) return;
@@ -67,6 +74,19 @@ async function seed(page: Page, save: Partial<SaveState>): Promise<void> {
     },
     [SAVE_KEY, json],
   );
+}
+
+const skipIntro = (page: Page): Promise<unknown> =>
+  page.addInitScript(() => {
+    window.__SKIP_INTRO__ = true;
+  });
+
+/** Straight to the workbench with a seeded save. */
+async function boot(page: Page, save: Partial<SaveState> = {}): Promise<void> {
+  await seed(page, save);
+  await skipIntro(page);
+  await page.goto('/');
+  await ready(page);
 }
 
 const isShown = (page: Page, id: string): Promise<boolean> => page.getByTestId(id).first().isVisible();
@@ -80,13 +100,24 @@ async function press(target: Locator): Promise<void> {
   }
 }
 
-/** Closes whichever modal, sheet or offer is blocking play. */
+/** Closes whichever modal, sheet, tip or offer is blocking play. */
 async function dismissOne(page: Page): Promise<boolean> {
   if (await isShown(page, 'offline-claim')) {
     await press(page.getByTestId('offline-claim'));
+  } else if (await isShown(page, 'chest-modal')) {
+    // The chest opens by itself, then offers its Collect button.
+    await expect(page.getByTestId('chest-claim')).toBeVisible();
+    await press(page.getByTestId('chest-claim'));
+  } else if (await isShown(page, 'daily-modal')) {
+    const close = page.getByTestId('daily-close');
+    await press((await close.isVisible()) ? close : page.getByTestId('daily-claim'));
   } else if (await isShown(page, 'reveal')) {
     await page.waitForTimeout(500); // reveal cards ignore dismiss taps for 450ms
     if (await isShown(page, 'reveal-continue')) await press(page.getByTestId('reveal-continue'));
+  } else if (await isShown(page, 'tutorial-next')) {
+    await press(page.getByTestId('tutorial-next'));
+  } else if (await isShown(page, 'tutorial-skip')) {
+    await press(page.getByTestId('tutorial-skip'));
   } else if (await isShown(page, 'drawer')) {
     await press(page.getByTestId('drawer-close').first());
   } else if (await isShown(page, 'recut-sell')) {
@@ -178,10 +209,11 @@ interface AuditOptions {
 }
 
 const HUD_IDS = [
-  'coins', 'gems', 'artisan', 'mute-btn', 'settings-btn', 'tier-chip', 'shelf-btn', 'shop-btn',
-  'fever-strip', 'upgrade-hammer', 'upgrade-geode', 'upgrade-luck', 'upgrade-chisel', 'crack-btn',
+  'coins', 'gems', 'artisan', 'settings-btn', 'tier-chip', 'chest-btn', 'goal-pill',
+  'upgrade-hammer', 'upgrade-luck', 'upgrade-chisel', 'crack-btn', 'nav-map', 'shop-btn', 'shelf-btn', 'nav-goals',
 ];
-const HUD_OPTIONAL = ['streak', 'prestige-btn'];
+/** fever-strip is not listed: it is the fill inside the CRACK button and is checked separately. */
+const HUD_OPTIONAL = ['streak', 'mute-btn'];
 
 /** Returns a description of every layout fault currently on screen. */
 function audit(page: Page, o: AuditOptions = {}): Promise<string[]> {
@@ -244,7 +276,7 @@ function audit(page: Page, o: AuditOptions = {}): Promise<string[]> {
     if (touchTargets) {
       for (const el of document.querySelectorAll<HTMLElement>('button, [role="button"]')) {
         if (!shown(el)) continue;
-        const min = el.dataset.testid === 'tier-chip' ? 40 : 44; // the contract fixes the chip at 40px tall
+        const min = 44;
         // offset sizes ignore transforms, so a pulsing button is measured at rest.
         if (el.offsetWidth < min - 0.5 || el.offsetHeight < min - 0.5) {
           faults.push(`${name(el)} is only ${el.offsetWidth}x${el.offsetHeight}px`);
@@ -276,8 +308,22 @@ async function expectClean(page: Page, label: string, options: AuditOptions = {}
   expect.soft(await audit(page, options), `layout: ${label}`).toEqual([]);
 }
 
-const expectMainHud = (page: Page, label: string): Promise<void> =>
-  expectClean(page, label, { required: HUD_IDS, optional: HUD_OPTIONAL });
+/** The resting screen: every control in place, and the fever fill inside the CRACK button. */
+async function expectMainHud(page: Page, label: string): Promise<void> {
+  await expectClean(page, label, { required: HUD_IDS, optional: HUD_OPTIONAL });
+  const button = (await page.getByTestId('crack-btn').boundingBox())!;
+  const fill = await page.getByTestId('fever-strip').evaluate((el) => {
+    const inside = el.closest('[data-testid="crack-btn"]') !== null;
+    const r = el.getBoundingClientRect();
+    return { inside, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+  });
+  expect.soft(fill.inside, `${label}: fever-strip is part of the CRACK button`).toBe(true);
+  expect.soft(
+    fill.left >= button.x - 1 && fill.right <= button.x + button.width + 1 &&
+    fill.top >= button.y - 1 && fill.bottom <= button.y + button.height + 1,
+    `${label}: fever-strip stays within the CRACK button`,
+  ).toBe(true);
+}
 
 /** Opens a bottom sheet, audits it and returns a screenshot of it. */
 async function openDrawer(page: Page, opener: string, kind: string, contents: string[]): Promise<Buffer> {
@@ -305,10 +351,194 @@ async function closeDrawer(page: Page): Promise<void> {
 
 const SHELF_IDS = ['pedestal', ...Array.from({ length: 8 }, (_, i) => `shelf-tab-${i + 1}`)];
 const SHOP_IDS = HAMMERS.map((h) => `hammer-card-${h.id}`);
-const TIER_IDS = Array.from({ length: 8 }, (_, i) => `tier-row-${i + 1}`);
+const MAP_IDS = [...Array.from({ length: 8 }, (_, i) => `map-node-${i + 1}`), 'prestige-btn'];
+const GOAL_IDS = ['goal-claim-0', 'goal-claim-1', 'goal-claim-2'];
 const SETTINGS_IDS = ['mute-toggle', 'music-toggle', 'reset-btn'];
 
-// ---------- tests ----------
+/** Every sheet reachable from the resting screen: opener, data-drawer, what it must hold. */
+const SHEETS: Array<[opener: string, kind: string, contents: string[]]> = [
+  ['shelf-btn', 'shelf', SHELF_IDS],
+  ['shop-btn', 'shop', SHOP_IDS],
+  ['nav-map', 'map', MAP_IDS],
+  ['nav-goals', 'goals', GOAL_IDS],
+  ['artisan', 'road', ['level-road']],
+  ['upgrade-info-hammer', 'upgrade', []],
+  ['upgrade-info-luck', 'upgrade', []],
+  ['upgrade-info-chisel', 'upgrade', []],
+  ['settings-btn', 'settings', SETTINGS_IDS],
+];
+
+// ---------- the title screen and onboarding ----------
+
+/** Sees the cinematic through with real taps and leaves the title screen by its Play button. */
+async function playFromTitle(page: Page): Promise<void> {
+  const title = page.getByTestId('title-screen');
+  await expect(title).toBeVisible();
+  const play = page.getByTestId('title-play');
+  const usable = (): Promise<boolean> =>
+    play.evaluate((el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+  for (let i = 0; i < 20 && !(await usable()); i++) {
+    await page.mouse.click(12, 90); // begins, then skips, the cinematic
+    await page.waitForTimeout(500);
+  }
+  await page.waitForTimeout(500);
+  await expectClean(page, 'title screen', { required: ['title-play'] });
+  await page.screenshot({ path: shot('00_title.png') });
+  await press(play);
+  await expect(title).toBeHidden();
+}
+
+/** A real mouse press at the middle of a control, so anything covering it receives the tap instead. */
+async function tapAt(page: Page, id: string): Promise<void> {
+  const box = await page.getByTestId(id).boundingBox();
+  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+test('a new player goes through the title screen and the whole tutorial with the real buttons', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.waitForTimeout(800);
+  expect(await dbg(page, 'totalCracks')).toBe(0);
+  await playFromTitle(page);
+  await expect(page.getByTestId('tutorial')).toBeVisible();
+  await expect(page.getByTestId('tutorial-skip')).toBeVisible();
+  await page.waitForTimeout(700);
+  await expectClean(page, 'tutorial, first step', { required: ['tutorial-skip', 'crack-btn'] });
+  await page.screenshot({ path: shot('06_tutorial.png') });
+
+  const deadline = Date.now() + 100_000;
+  const stepNow = async (): Promise<number> => (await readSave(page))?.tutorial ?? 0;
+  let turn = 0;
+  while ((await stepNow()) < TUTORIAL_DONE) {
+    expect(Date.now(), `tutorial stuck at step ${await stepNow()}`).toBeLessThan(deadline);
+    turn++;
+    const save = await readSave(page);
+    if (await isShown(page, 'tutorial-next')) await press(page.getByTestId('tutorial-next'));
+    else if (await isShown(page, 'reveal-continue')) await press(page.getByTestId('reveal-continue'));
+    else if (await isShown(page, 'drawer')) await tapAt(page, 'drawer-close');
+    else if ((save?.hammerLevel ?? 1) === 1 && (await dbg(page, 'coins')) >= hammerCost(1) && turn % 2 === 0) {
+      await tapAt(page, 'upgrade-hammer');
+    } else if (turn % 9 === 0) await tapAt(page, turn % 18 === 0 ? 'nav-goals' : 'artisan');
+    else {
+      await page.waitForFunction(
+        () => Math.abs(window.__GEODE_DEBUG__!.needle - 0.5) < 0.08, undefined, { timeout: 5_000 },
+      ).catch(() => undefined);
+      await tapAt(page, 'crack-btn');
+    }
+    await page.waitForTimeout(450);
+  }
+  expect(await dbg(page, 'totalCracks')).toBeGreaterThan(0);
+  await settle(page);
+  await expectMainHud(page, 'after the tutorial');
+});
+
+test('the tutorial can be skipped, stays skipped and can be replayed from settings', async ({ page }) => {
+  await boot(page, { tutorial: 0, dailyLast: '' });
+  await expect(page.getByTestId('tutorial')).toBeVisible();
+  await press(page.getByTestId('tutorial-skip'));
+  await expect.poll(async () => (await readSave(page)).tutorial).toBe(TUTORIAL_DONE);
+  await page.reload();
+  await ready(page);
+  await settle(page);
+  await expect(page.getByTestId('tutorial-skip')).toBeHidden();
+
+  await press(page.getByTestId('settings-btn'));
+  await press(page.getByTestId('replay-tutorial'));
+  await expect.poll(async () => (await readSave(page)).tutorial).toBeLessThan(TUTORIAL_DONE);
+  await expect(page.getByTestId('tutorial')).toBeVisible();
+  await press(page.getByTestId('tutorial-skip'));
+  await expect.poll(async () => (await readSave(page)).tutorial).toBe(TUTORIAL_DONE);
+});
+
+// ---------- rewards ----------
+
+test('the Level Road pays a reached level once', async ({ page }) => {
+  await boot(page, { artisanLevel: 3 });
+  await press(page.getByTestId('artisan'));
+  await expect(page.getByTestId('level-road')).toBeVisible();
+  await page.waitForTimeout(700);
+  await expectClean(page, 'level road', { required: ['drawer-close', 'level-claim-2'] });
+  await page.screenshot({ path: shot('07_level_road.png') });
+  await press(page.getByTestId('level-claim-2'));
+  const coins = rewardCoins(levelRewards(2)[0]!.amount, 1);
+  await expect.poll(() => dbg(page, 'coins')).toBe(coins);
+  await expect(page.getByTestId('level-claim-2')).toHaveCount(0);
+  await settle(page);
+  await page.reload();
+  await ready(page);
+  expect((await readSave(page)).claimedLevels).toEqual([2]);
+  await press(page.getByTestId('artisan'));
+  await expect(page.getByTestId('level-claim-3')).toBeVisible();
+  await expect(page.getByTestId('level-claim-2')).toHaveCount(0);
+  expect(await dbg(page, 'coins')).toBe(coins);
+});
+
+test('a finished goal is claimed from the goals sheet and replaced', async ({ page }) => {
+  await boot(page, {
+    goals: [{ index: 0, tier: 1, progress: goalFor(0, 1).target }, { index: 1, tier: 1, progress: 1 }, { index: 2, tier: 1, progress: 0 }],
+    nextGoalIndex: 3,
+  });
+  await press(page.getByTestId('goal-pill'));
+  await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'goals');
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId('goal-claim-1')).toBeDisabled();
+  await press(page.getByTestId('goal-claim-0'));
+  await expect.poll(() => dbg(page, 'coins')).toBe(rewardCoins(goalFor(0, 1).rewards[0]!.amount, 1));
+  await expect.poll(async () => (await readSave(page)).goals[0]!.index).toBe(3);
+  await expect(page.getByTestId('goal-claim-0')).toBeDisabled();
+  await closeDrawer(page);
+});
+
+test('a ready chest opens into three rewards', async ({ page }) => {
+  await boot(page, { chestsReady: 1 });
+  await press(page.getByTestId('chest-btn'));
+  await expect(page.getByTestId('chest-modal')).toBeVisible();
+  await expect(page.getByTestId('chest-claim')).toBeVisible();
+  await page.waitForTimeout(500);
+  await expectClean(page, 'chest modal', { required: ['chest-claim'] });
+  await page.screenshot({ path: shot('08_chest.png') });
+  await press(page.getByTestId('chest-claim'));
+  await expect(page.getByTestId('chest-modal')).toBeHidden();
+  const save = await readSave(page);
+  expect(save.chestsReady).toBe(0);
+  expect(save.coins).toBeGreaterThanOrEqual(getTier(1).baseValue * 30);
+  expect(save.gems).toBeGreaterThanOrEqual(5);
+  await settle(page);
+});
+
+test('the daily gift is offered once a day', async ({ page }) => {
+  await boot(page, { dailyLast: '' });
+  await expect(page.getByTestId('daily-modal')).toBeVisible();
+  await page.waitForTimeout(700);
+  await expectClean(page, 'daily gift', { required: ['daily-claim'] });
+  await press(page.getByTestId('daily-claim'));
+  await expect.poll(async () => (await readSave(page)).dailyCount).toBe(1);
+  await expect.poll(() => dbg(page, 'coins')).toBeGreaterThan(0);
+  await expect(page.getByTestId('daily-modal')).toBeHidden();
+  await page.reload();
+  await ready(page);
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId('daily-modal')).toBeHidden();
+  expect((await readSave(page)).dailyCount).toBe(1);
+});
+
+test('the Map sells the next place and travels between places', async ({ page }) => {
+  await boot(page, { coins: 20_000 });
+  await press(page.getByTestId('tier-chip'));
+  await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'map');
+  await page.waitForTimeout(700);
+  await press(page.getByTestId('map-node-2').locator('button'));
+  await expect.poll(async () => (await readSave(page)).unlockedTier).toBe(2);
+  expect((await readSave(page)).selectedTier).toBe(2);
+  await settle(page); // the new place is celebrated
+  expect(await dbg(page, 'coins')).toBe(20_000 - getTier(2).unlockCost);
+  await press(page.getByTestId('nav-map'));
+  await press(page.getByTestId('map-node-1').locator('button'));
+  await expect.poll(() => dbg(page, 'tier')).toBe(1);
+  await settle(page);
+});
+
+// ---------- play and layout ----------
 
 test('the first pointerdown unlocks audio and a tap on the workbench strikes', async ({ page }) => {
   await boot(page);
@@ -320,23 +550,20 @@ test('the first pointerdown unlocks audio and a tap on the workbench strikes', a
   await expect.poll(() => dbg(page, 'totalCracks')).toBe(1);
 });
 
-for (const [width, height] of [[390, 844], [360, 640]] as const) {
+for (const [width, height] of [[390, 844], [360, 640], [320, 568], [430, 932]] as const) {
   test(`layout holds at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await boot(page);
+    await boot(page, { artisanLevel: 3, chiselLevel: 1 });
+    await settle(page);
     await expectMainHud(page, 'first screen');
     const crack = (await page.getByTestId('crack-btn').boundingBox())!;
     expect(crack.height).toBeGreaterThanOrEqual(60);
 
-    await openDrawer(page, 'shelf-btn', 'shelf', SHELF_IDS);
-    expect(await page.getByTestId('pedestal').count()).toBe(6);
-    await closeDrawer(page);
-    await openDrawer(page, 'shop-btn', 'shop', SHOP_IDS);
-    await closeDrawer(page);
-    await openDrawer(page, 'upgrade-geode', 'tiers', TIER_IDS); // unaffordable, so it opens the list
-    await closeDrawer(page);
-    await openDrawer(page, 'settings-btn', 'settings', SETTINGS_IDS);
-    await closeDrawer(page);
+    for (const [opener, kind, contents] of SHEETS) {
+      await openDrawer(page, opener, kind, contents);
+      if (kind === 'shelf') expect(await page.getByTestId('pedestal').count()).toBe(6);
+      await closeDrawer(page);
+    }
 
     await crackOne(page);
     await settle(page);
@@ -373,6 +600,10 @@ test('desktop shows a centred portrait card and nothing scrolls, even in short l
   await page.waitForTimeout(600);
   await expectClean(page, 'short landscape', { touchTargets: false });
   await expect(page.getByTestId('crack-btn')).toBeInViewport();
+  for (const [opener, kind, contents] of SHEETS) {
+    await openDrawer(page, opener, kind, contents);
+    await closeDrawer(page);
+  }
 });
 
 test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and reload', async ({ page }) => {
@@ -422,11 +653,13 @@ test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and r
   // Shelf and shop, side by side in one review image.
   const shelf = await openDrawer(page, 'shelf-btn', 'shelf', SHELF_IDS);
   await closeDrawer(page);
-  await page.evaluate(() => window.__GEODE_DEBUG__!.grantGems(100));
+  await page.evaluate(() => window.__GEODE_DEBUG__!.grantGems(400));
   await openDrawer(page, 'shop-btn', 'shop', SHOP_IDS);
   const card = page.getByTestId('hammer-card-magnet');
   const buy = card.locator('button');
   await press((await buy.count()) ? buy.first() : card);
+  const action = page.getByTestId('hammer-action'); // the card selects, the showcase button buys
+  if (await action.isVisible()) await press(action);
   await expect.poll(async () => (await readSave(page)).ownedHammers).toContain('magnet');
   await page.waitForTimeout(600);
   if (await isShown(page, 'reveal')) await dismissOne(page);
@@ -443,7 +676,10 @@ test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and r
   await settle(page);
 
   // Persistence across a reload.
-  await press(page.getByTestId('mute-btn'));
+  await settle(page);
+  await press(page.getByTestId('settings-btn'));
+  await press(page.getByTestId('mute-toggle'));
+  await closeDrawer(page);
   const before = {
     coins: await dbg(page, 'coins'),
     gems: await dbg(page, 'gems'),
@@ -509,8 +745,7 @@ test('a forced Mega-Geode takes three swings and particles stay capped', async (
 });
 
 test('offline earnings wait in a chest until claimed', async ({ page }) => {
-  await seed(page, { chiselLevel: 3, lastSeen: Date.now() - 2 * 3_600_000 });
-  await boot(page);
+  await boot(page, { chiselLevel: 3, lastSeen: Date.now() - 2 * 3_600_000 });
   await expect(page.getByTestId('offline-modal')).toBeVisible();
   await page.waitForTimeout(700);
   await expectClean(page, 'offline modal', { required: ['offline-claim'] });
@@ -521,12 +756,12 @@ test('offline earnings wait in a chest until claimed', async ({ page }) => {
   await settle(page);
 });
 
-test('prestige appears once T6 is unlocked and its sheet fits the small screen', async ({ page }) => {
+test('prestige waits at the end of the Map once T6 is unlocked and fits the small screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
-  await seed(page, { unlockedTier: 6, selectedTier: 6, lifetimeCoins: 4_000_000, artisanLevel: 26, gems: 500 });
-  await boot(page);
+  await boot(page, { unlockedTier: 6, selectedTier: 6, lifetimeCoins: 800_000_000, artisanLevel: 26, gems: 500 });
   await settle(page);
-  await expectClean(page, 'late game', { required: [...HUD_IDS, 'prestige-btn'], optional: ['streak'] });
+  await expectMainHud(page, 'late game');
+  await openDrawer(page, 'nav-map', 'map', MAP_IDS);
   await openDrawer(page, 'prestige-btn', 'prestige', ['prestige-go']);
   await closeDrawer(page);
 });
@@ -540,7 +775,10 @@ test('still plays when storage is blocked, as in a sandboxed frame', async ({ pa
       },
     });
   });
-  await boot(page);
+  await skipIntro(page);
+  await page.goto('/');
+  await ready(page);
+  await page.evaluate(() => window.__GEODE_DEBUG__!.skipTutorial());
   await crackOne(page);
   await crackOne(page);
   expect(await dbg(page, 'totalCracks')).toBe(2);
