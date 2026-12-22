@@ -24,8 +24,6 @@ export interface ObjectiveHooks {
 
 export interface Objective {
   node: HTMLElement;
-  /** The host announcements are shown in. */
-  toasts: HTMLElement;
   update(): void;
   /** Nudge it: goal progress was made. */
   bump(): void;
@@ -64,9 +62,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   );
   const act = button('btn btn-gold obj-act can-buy', '', 'goal-bar-claim', () => hooks.act(kind, act, slot));
   act.hidden = true;
-  const toasts = el('span', 'toasts');
-  toasts.setAttribute('aria-live', 'polite');
-  node.append(main, act, toasts);
+  node.append(main, act);
 
   const ico = main.querySelector<HTMLElement>('.obj-ico')!;
   const label = main.querySelector('small')!;
@@ -180,7 +176,6 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
 
   return {
     node,
-    toasts,
     update,
     bump() {
       pop(main.firstElementChild!, 1.05, 300);

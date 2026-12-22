@@ -1,8 +1,9 @@
-"""The treasure chest in three states: src/assets/chest/{closed,ajar,open}.webp.
+"""The treasure chest, as frames of its lid swinging: src/assets/chest/<state>.webp.
 
-All three share one camera and one footing, so swapping them reads as the lid moving.
+They share one camera and one footing, so showing them one after another is the lid moving:
+closed, peek (the lid hopping), ajar, swing, high, open and over (past open, before it settles).
 
-    python art/chests.py [closed ajar open]
+    python art/chests.py [closed ajar open ...]
 """
 import math
 import os
@@ -20,6 +21,7 @@ from hammers_lib import (U, V, ball, box, crystal, cyl, extrude, glow, group, je
                          set_gem, torus, tube)
 
 SIZE = 384
+ANGLES = dict(closed=0.0, peek=-7.0, ajar=-19.0, swing=-50.0, high=-82.0, open=-108.0, over=-122.0)
 VIEW = 152
 SCRATCH = os.environ.get('GEAR_SCRATCH', '/tmp/claude-0/s/834942362517/scratchpad/v3/gear')
 
@@ -231,26 +233,27 @@ def chest(state):
     m = Mats()
     # a low front softbox, so the flat front gold reads yellow rather than reflecting the orange horizon
     rig._area((1.5, -6, -0.5), 62, (1.0, 0.95, 0.84), 4.0).name = 'front'
-    angle = dict(closed=0.0, ajar=-19.0, open=-108.0)[state]
+    angle = ANGLES[state]
+    low = state in ('peek', 'ajar')  # only a crack of the hoard shows
 
     def body():
         base(m)
         if state != 'closed':
-            treasure(m, 4 if state == 'ajar' else 13)
+            treasure(m, 4 if low else 13)
         parts = lid(m)
         group(parts, at=(0, R, RIM), rot=(angle, 0, 0))
         if state != 'closed':
-            shine = glow('#FFC02A', 2.6 if state == 'ajar' else 1.1)
+            shine = glow('#FFC02A', 2.6 if low else 1.1)
             box(W - 18, D - 18, 3, shine, at=(0, 0, RIM - 9), bevel=0.5)
-            if state == 'ajar':
+            if low:
                 # a bar of light in the gap under the lid
                 tube([(-W / 2 + 10, -R + 8, RIM + 1.5), (W / 2 - 10, -R + 8, RIM + 1.5)], 1.5, glow('#FFE060', 2.6))
             lamp = bpy.data.lights.new('inner', 'POINT')
-            lamp.energy = 14 if state == 'ajar' else 26
+            lamp.energy = dict(peek=9, ajar=14, swing=22).get(state, 26)
             lamp.color = (1.0, 0.72, 0.25)
             lamp.shadow_soft_size = 0.4
             o = L.link(bpy.data.objects.new('inner', lamp))
-            o.location = V(0, -6, RIM + (5 if state == 'ajar' else 30))
+            o.location = V(0, -6, RIM + (5 if low else 30))
 
     parts = L.collect(body)
     # the lamp is not an empty's child: it already sits over the mouth
@@ -259,17 +262,19 @@ def chest(state):
         if o.parent is None and o.type != 'CAMERA' and o.type != 'LIGHT':
             o.location.z += 1 * U
     post = None
-    if state == 'ajar':
-        post = lambda img: spill(L.bloom(img, 0.5, 0.022, 215), (190, 196), (236, 30), 4.0, 215)  # noqa: E731
-    elif state == 'open':
-        post = lambda img: spill(L.bloom(img, 0.4, 0.022, 215), (210, 214), (210, 62), 0.0, 120)  # noqa: E731
+    spills = dict(peek=(0.4, (190, 200), (232, 16), 4.0, 170), ajar=(0.5, (190, 196), (236, 30), 4.0, 215),
+                  swing=(0.5, (202, 190), (224, 86), 4.0, 185), high=(0.45, (208, 196), (214, 92), 2.0, 150),
+                  open=(0.4, (210, 214), (210, 62), 0.0, 120), over=(0.4, (212, 214), (206, 58), 0.0, 120))
+    if state in spills:
+        bloom, at, size, tilt, strength = spills[state]
+        post = lambda img: spill(L.bloom(img, bloom, 0.022, 215), at, size, tilt, strength)  # noqa: E731
     path, img = L.finish('chest/' + state, SIZE, outline=1.8, quality=82, samples=40, post=post)
     print('CHEST', state, img.getchannel('A').point(lambda v: 255 if v > 120 else 0).getbbox(),
           os.path.getsize(path), flush=True)
 
 
 if __name__ == '__main__':
-    for s in sys.argv[1:] or ['closed', 'ajar', 'open']:
+    for s in sys.argv[1:] or list(ANGLES):
         chest(s)
     have = [os.path.join(rig.ASSETS, 'chest', n + '.webp') for n in ('closed', 'ajar', 'open')]
     L.sheet([p for p in have if os.path.exists(p)], os.path.join(SCRATCH, 'chests.png'), cell=384, cols=3)

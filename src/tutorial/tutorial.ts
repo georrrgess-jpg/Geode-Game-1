@@ -605,7 +605,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       return;
     }
 
-    const news = root.hasAttribute('data-news');
+    // an announcement has the band first too
+    const news = root.hasAttribute('data-news') || root.hasAttribute('data-toast');
     if (!tip) {
       const id = news ? null : tipWanted(v, tipRest > 0);
       if (!id) {

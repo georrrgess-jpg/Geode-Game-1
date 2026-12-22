@@ -26,7 +26,7 @@ export function createNudge(root: HTMLElement): Nudge {
   return {
     show(target, label, under = false, clear = null) {
       // a word hung from the goal bar takes the news band: a rock's name plate comes first
-      if (under && root.hasAttribute('data-trait-up')) return hide();
+      if (under && (root.hasAttribute('data-trait-up') || root.hasAttribute('data-toast'))) return hide();
       root.toggleAttribute('data-nudge-under', under);
       const W = root.clientWidth;
       const H = root.clientHeight;

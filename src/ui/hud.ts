@@ -174,7 +174,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     },
     giftDue: () => !newcomer || sessionAge >= NEWCOMER_SECONDS,
   });
-  const toastHost = objective.toasts;
+  // One-time announcements: a small chip in the stage's news band, so the goal stays readable.
+  const toastHost = el('div', 'toasts');
+  toastHost.setAttribute('aria-live', 'polite');
+  const shell = root.parentElement ?? root;
 
   /** Claiming from the bar pays out right there: sparks, icons into the wallet, the amount in big letters. */
   function claimGoal(button: Element, slot: number): void {
@@ -246,7 +249,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   const digLayer = el('div', 'layer layer-dig');
   const vaultLayer = el('div', 'layer layer-vault');
-  root.append(stageLayer, topbar, dock.node, drawerLayer, digLayer, vaultLayer, revealLayer, fxLayer);
+  root.append(stageLayer, topbar, toastHost, dock.node, drawerLayer, digLayer, vaultLayer, revealLayer, fxLayer);
 
   const rewards = createRewardModals(revealLayer, fxLayer, ui, { coins: () => coinIco, gems: () => gemIco });
   const drawers = createDrawers(drawerLayer, fxLayer, ui, rewards);
@@ -325,7 +328,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     node.classList.add('leaving');
     window.setTimeout(() => {
       node.remove();
-      if (!toastNode) setClass(objective.node, 'is-news', false);
+      if (!toastNode) shell.removeAttribute('data-toast');
     }, 200);
   }
 
@@ -342,14 +345,17 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   function runToasts(dt: number): void {
     const hidden = covered();
+    // one voice at a time in the band: the grade and ribbons, and a tip already up, go first
+    const spoken = shell.hasAttribute('data-news');
     if (toastNode) {
+      if (spoken && !hidden) return;
       toastLeft -= dt;
       // cut off before it could be read: say it again afterwards
       if (hidden && toastLeft > 0.8 && toastItem) toastQueue.unshift(toastItem);
       if (hidden || toastLeft <= 0) clearToast();
       return;
     }
-    if (hidden) return;
+    if (hidden || spoken || shell.hasAttribute('data-tip-up')) return;
     let next = toastQueue.shift();
     while (next && stale(next.key)) next = toastQueue.shift();
     if (!next) return;
@@ -362,7 +368,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const canvas = toastNode.querySelector('canvas');
     if (canvas) next.paint?.(canvas);
     toastLeft = TOAST_SECONDS;
-    setClass(objective.node, 'is-news', true);
+    const { news } = stageNow();
+    toastHost.style.left = `${news.x}px`;
+    toastHost.style.top = `${news.y}px`;
+    toastHost.style.width = `${news.w}px`;
+    toastHost.style.height = `${news.h}px`;
+    shell.setAttribute('data-toast', '');
   }
 
   function dropToasts(key: string): void {
@@ -693,11 +704,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         else {
           toast(`crystal:${c.id}`, '<canvas class="toast-art"></canvas>', `New ${RARITY_LABEL[c.rarity]} crystal`, c.name, (canvas) => {
             const dpr = Math.min(2, window.devicePixelRatio || 1);
-            canvas.width = canvas.height = 34 * dpr;
+            canvas.width = canvas.height = 30 * dpr;
             const ctx = canvas.getContext('2d');
             if (!ctx) return;
             ctx.scale(dpr, dpr);
-            drawCrystal(ctx, c, 17, 17, 32, 0.5);
+            drawCrystal(ctx, c, 15, 15, 28, 0.5);
           });
         }
         break;

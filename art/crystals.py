@@ -709,6 +709,332 @@ SHAPES = dict(point=s_point, cluster=s_cluster, nugget=s_nugget, prism=s_prism, 
               crown=s_crown, heart=s_heart, needle=s_needle, orb=s_orb, drop=s_drop, leaf=s_leaf)
 
 
+# ---------- one of a kind ----------
+# The catalog gives only twelve shape names to forty-eight stones, so the ones that looked alike
+# each get a silhouette of their own here.
+
+
+def solid(gem, rings, seg=8, y=0.0, seed=1, flat=0.8, turn=0.0, loc=(0, 0, 0), rot=(0, 0, 0), tips=(), bev=0.011,
+          center=(0, 0.3)):
+    """A faceted body of revolution: (radius, z) rows from bottom to top; a zero radius is a point,
+    a wide last or first row is closed flat."""
+    verts, rows = [], []
+    for k, (r, z) in enumerate(rings):
+        start = len(verts)
+        if r <= 0:
+            verts.append((0, y, z))
+            rows.append([start])
+            continue
+        half = (k % 2) * math.pi / seg + turn
+        verts += [(math.cos(i * TAU / seg + half - math.pi / 2) * r,
+                   y + math.sin(i * TAU / seg + half - math.pi / 2) * r * flat, z) for i in range(seg)]
+        rows.append(list(range(start, start + seg)))
+    faces = []
+    for k in range(len(rows) - 1):
+        a, b = rows[k], rows[k + 1]
+        if len(a) == 1:
+            faces += [[b[(i + 1) % seg], b[i], a[0]] for i in range(seg)]
+        elif len(b) == 1:
+            faces += [[a[i], a[(i + 1) % seg], b[0]] for i in range(seg)]
+        else:
+            for i in range(seg):
+                j = (i + 1) % seg
+                if k % 2 == 0:
+                    faces += [[a[i], a[j], b[i]], [a[j], b[j], b[i]]]
+                else:
+                    faces += [[a[i], b[j], b[i]], [a[i], a[j], b[j]]]
+    if len(rows[0]) > 1:
+        faces.append(list(reversed(rows[0])))
+    if len(rows[-1]) > 1:
+        faces.append(list(rows[-1]))
+    zs = [z for _, z in rings]
+    mid = (min(zs) + max(zs)) / 2
+
+    def core(v):
+        return max(0.0, 1 - math.hypot(v.x - 0.08, v.z - (mid - 0.2)) * 1.5)
+
+    return gem_obj(verts, faces, gem, loc=loc, rot=rot, seed=seed, bev=bev, core=core, tips=[verts[i] for i in tips],
+                   contrast=1.1)
+
+
+def chips_at(c, side, deep, spec):
+    for i, (x, ln, lean, y) in enumerate(spec):
+        pt(deep if i % 2 else side, x, BASE_Z - 0.12, ln, ln * 0.24, lean=lean, y=y, seed=c['seed'] + 20 + i)
+
+
+def v_dew(c, m, side, deep):
+    """One long prism lying across on the slant, hung with round drops of dew."""
+    s = c['seed']
+    a = 56
+    length = 2.3
+    x, z = -math.sin(rad(a)) * length / 2, 0.34 - math.cos(rad(a)) * length / 2
+    crystal(m, x, z, length, 0.36, lean=a, y=-0.05, seed=s, double=True, tip=0.55)
+    for i, (dx, dz, r) in enumerate([(-0.5, 0.86, 0.23), (0.62, -0.22, 0.17), (-0.82, 0.34, 0.11), (0.2, 1.28, 0.09)]):
+        solid(side, [(0, -r), (r * 0.82, -r * 0.55), (r, 0), (r * 0.7, r * 0.6), (r * 0.25, r * 1.2), (0, r * 1.6)],
+              seg=9, y=-0.2, seed=s + i, flat=0.9, loc=(dx, 0, dz), tips=())
+    chips_at(c, side, deep, [(-0.3, 0.55, -16, -0.3), (0.34, 0.62, 22, -0.25)])
+
+
+def v_emerald_cut(c, m, side, deep):
+    """A tall step-cut block: eight straight sides and a broad table."""
+    s = c['seed']
+    w, h, cz, k = 0.6, 0.92, 0.38, 0.24
+    outline = [(-w + k, cz + h), (-w, cz + h - k), (-w, cz), (-w, cz - h + k), (-w + k, cz - h), (w - k, cz - h),
+               (w, cz - h + k), (w, cz), (w, cz + h - k), (w - k, cz + h)]
+    brilliant(m, outline, 0.34, seed=s, table=0.6, back=0.7, glint=(0, 9, 7))
+    chips_at(c, side, deep, [(-0.66, 0.86, -38, -0.1), (0.66, 0.7, 40, -0.05), (-0.3, 0.4, -12, -0.45),
+                             (0.4, 0.34, 20, -0.45)])
+
+
+def v_columns(c, m, side, deep):
+    """Flat-topped six-sided columns standing together, like beryl grows."""
+    s = c['seed']
+    z = BASE_Z - 0.2
+    for i, (x, height, r, y, lean, g) in enumerate([(-0.52, 1.25, 0.23, 0.12, -9, deep), (0.5, 1.02, 0.23, 0.08, 10, side),
+                                                    (0.02, 1.86, 0.33, 0.0, 2, m), (-0.3, 0.72, 0.17, -0.38, -6, side),
+                                                    (0.36, 0.52, 0.15, -0.4, 8, m)]):
+        solid(g, [(r, 0), (r, height * 0.5), (r * 1.02, height - r * 0.3), (r * 0.74, height)], seg=6, y=0, seed=s + i,
+              flat=0.92, turn=rad(9), loc=(x, y, z), rot=(0, rad(lean), 0), tips=(12,) if i < 3 else ())
+
+
+def almond(x, z, length, width, angle, n=7):
+    right = [(math.sin(math.pi * i / n) ** 0.9 * width, length * i / n) for i in range(n + 1)]
+    left = [(-px, pz) for px, pz in reversed(right[1:-1])]
+    return spun(right + left, x, z, angle)
+
+
+def v_bloom(c, m, side, deep):
+    """Three pointed petals cut as marquise stones, opened like an orchid."""
+    s = c['seed']
+    cx, cz = 0.0, 0.08
+    for i, (angle, ln, w, g, y) in enumerate([(-68, 1.14, 0.34, side, 0.06), (68, 1.14, 0.34, side, 0.06),
+                                              (0, 1.34, 0.42, m, -0.04), (-138, 0.8, 0.24, deep, 0.14),
+                                              (138, 0.8, 0.24, deep, 0.14)]):
+        o = almond(cx, cz, ln, w, angle)
+        brilliant(g, o, 0.2, y=y, seed=s + i, table=0.46, bev=0.009, glint=(7,) if i < 3 else ())
+    brilliant(Gem('heart', c['color2'], '#FFFFFF', lift=0.1), L.ngon(8, 0.23, rad(90), cx, cz), 0.16, y=-0.34,
+              seed=s + 9, bev=0.006)
+
+
+def v_octahedron(c, m, side, deep):
+    """A great double pyramid, with two small ones floating beside it."""
+    s = c['seed']
+    solid(m, [(0, -0.72), (0.74, 0.34), (0, 1.56)], seg=4, seed=s, flat=0.85, turn=rad(28), tips=())
+    TIPS.append(Vector((0, 0, 1.56)))
+    TIPS.append(Vector((-0.55, -0.4, 0.34)))
+    for i, (x, z, r) in enumerate([(-0.84, 0.9, 0.2), (0.86, 0.02, 0.24), (0.66, 1.18, 0.11)]):
+        solid(side if i != 1 else deep, [(0, -r * 1.55), (r, 0), (0, r * 1.55)], seg=4, seed=s + i + 1,
+              turn=rad(20 + i * 17), loc=(x, 0, z))
+    chips_at(c, side, deep, [(-0.4, 0.5, -30, -0.2), (0.42, 0.42, 34, -0.2)])
+
+
+def v_wings(c, m, side, deep):
+    """A drop of fire between two great wings of blades."""
+    s = c['seed']
+
+    def feather(gem, x, z, ln, w, angle, y, seed):
+        def bent(px, t):
+            return (px * w + t ** 2.2 * ln * 0.66 * (1 if angle < 0 else -1), t * ln)
+
+        steps = [(0.0, 0.55), (0.2, 0.92), (0.42, 1.0), (0.64, 0.8), (0.84, 0.48)]
+        outline = [bent(-wide, t) for t, wide in steps] + [bent(0, 1.0)] + [bent(wide, t) for t, wide in reversed(steps)]
+        ridge = [bent(0, t) for t in (0.18, 0.4, 0.62, 0.82)]
+        ridge_blade(gem, spun(outline, x, z, angle), spun(ridge, x, z, angle), w * 0.55, y=y, seed=seed, tips=(5,))
+
+    for d in (-1, 1):
+        feather(deep, d * 0.26, -0.34, 2.0, 0.27, d * 66, 0.14, s + 2 + d)
+        feather(side, d * 0.22, -0.56, 1.34, 0.22, d * 100, 0.04, s + 5 + d)
+    solid(m, [(0, -0.6), (0.44, -0.4), (0.58, -0.02), (0.46, 0.5), (0.26, 1.04), (0, 1.66)], seg=9, y=-0.3, seed=s,
+          flat=0.74, tips=())
+    TIPS.append(Vector((0, -0.3, 1.66)))
+    TIPS.append(Vector((-0.24, -0.6, -0.1)))
+
+
+def v_trillion(c, m, side, deep):
+    """A great three-cornered stone standing on its base."""
+    s = c['seed']
+    a, b, t = (-1.06, -0.4), (1.06, -0.4), (0.0, 1.46)
+    outline = []
+    for p, q in ((a, b), (b, t), (t, a)):
+        for i in range(4):
+            k = i / 4
+            x, z = p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k
+            bulge = math.sin(k * math.pi) * 0.1
+            dx, dz = x, z - 0.22
+            d = math.hypot(dx, dz) or 1
+            outline.append((x + dx / d * bulge, z + dz / d * bulge))
+    brilliant(m, outline, 0.38, seed=s, table=0.46, center=(0, 0.2), back=0.7, glint=(8, 0, 4))
+    chips_at(c, side, deep, [(-0.7, 0.5, -52, -0.3), (0.72, 0.46, 54, -0.3), (0.0, 0.3, 4, -0.55)])
+
+
+def v_diamond(c, m, side, deep):
+    """The diamond every child draws, seen side on and floating: flat crown, long point below."""
+    s = c['seed']
+    solid(m, [(0, -0.62), (0.54, 0.02), (1.08, 0.68), (1.06, 0.76), (0.84, 1.04), (0.54, 1.26)], seg=10, seed=s,
+          flat=0.7, turn=rad(8))
+    for p in ((-1.0, -0.3, 0.72), (0.4, -0.3, 1.26), (0.0, -0.3, -0.6)):
+        TIPS.append(Vector(p))
+    for i, (x, z, r) in enumerate([(-0.98, 1.36, 0.14), (0.96, 0.0, 0.17), (1.02, 1.4, 0.09)]):
+        solid(side, [(0, -r), (r, r * 0.25), (r * 0.6, r * 0.75)], seg=6, seed=s + i + 1, loc=(x, 0, z))
+    chips_at(c, side, deep, [(-0.56, 0.5, -44, -0.15), (0.56, 0.5, 44, -0.15), (-0.2, 0.3, -12, -0.45),
+                             (0.24, 0.26, 16, -0.45)])
+
+
+def v_obelisk(c, m, side, deep):
+    """A tall four-sided needle of gold threaded through a tilted ring of crown metal."""
+    s = c['seed']
+    solid(m, [(0.34, -0.64), (0.27, 1.0), (0, 1.66)], seg=4, seed=s, flat=0.92, turn=rad(45 + 12), tips=())
+    TIPS.append(Vector((0, -0.1, 1.66)))
+    gold = L.gold('#FFC22E', 0.16, 0.12)
+    ring = [(math.cos(a) * 0.86, math.sin(a) * 0.5, 0.42 + math.cos(a) * 0.34)
+            for a in [i * TAU / 40 for i in range(41)]]
+    L.tube(ring, 0.06, gold)
+    for i, a in enumerate((0.15, 2.25, 3.9, 5.2)):
+        x, y, z = math.cos(a) * 0.86, math.sin(a) * 0.5, 0.42 + math.cos(a) * 0.34
+        solid(side if i % 2 else deep, [(0, -0.2), (0.13, 0), (0, 0.2)], seg=6, seed=s + i + 1, loc=(x, y - 0.02, z))
+    TIPS.append(Vector((-0.86, 0, 0.08)))
+    TIPS.append(Vector((0.86, 0, 0.76)))
+
+
+def v_oval(c, m, side, deep):
+    """A wide domed oval, set low and broad."""
+    s = c['seed']
+    outline = [(math.cos(i * TAU / 14) * 1.08, 0.04 + math.sin(i * TAU / 14) * 0.62) for i in range(14)]
+    brilliant(m, outline, 0.44, seed=s, table=0.48, back=0.7, glint=(5, 1))
+    chips_at(c, side, deep, [(-0.8, 0.42, -58, -0.3), (0.8, 0.4, 60, -0.3)])
+
+
+def v_boulder(c, m, side, deep):
+    """A lumpy tumbled stone cut in odd flats, taller on one shoulder."""
+    s = c['seed']
+    outline = [(-0.82, -0.52), (-0.94, 0.02), (-0.72, 0.5), (-0.36, 0.56), (-0.14, 1.08), (0.28, 1.3), (0.66, 1.02),
+               (0.7, 0.5), (0.96, 0.14), (0.88, -0.42), (0.36, -0.6), (-0.3, -0.58)]
+    brilliant(m, outline, 0.42, seed=s, table=0.56, back=0.7, glint=(5, 2))
+    chips_at(c, side, deep, [(-0.7, 0.62, -30, -0.35), (0.6, 0.38, 46, -0.42)])
+
+
+def v_arrowhead(c, m, side, deep):
+    """A knapped flint arrowhead, barbed, standing on its tang."""
+    s = c['seed']
+    outline = [(-0.2, -0.56), (-0.24, -0.1), (-0.86, -0.3), (-0.66, 0.24), (-0.72, 0.4), (-0.44, 0.72), (-0.42, 0.9),
+               (0.0, 1.56), (0.4, 0.94), (0.46, 0.74), (0.72, 0.42), (0.64, 0.22), (0.86, -0.3), (0.24, -0.1),
+               (0.2, -0.56)]
+    ridge_blade(m, outline, [(0, -0.3), (0, 0.16), (-0.04, 0.6), (0.02, 1.04)], 0.26, seed=s, tips=(7, 2, 12))
+    chips_at(c, side, deep, [(-0.62, 0.46, -44, -0.25), (0.6, 0.6, 36, -0.2), (0.34, 0.28, 18, -0.42)])
+
+
+def v_fragments(c, m, side, deep):
+    """Three broken pieces hanging apart in the air."""
+    s = c['seed']
+    for i, (g, cx, cz, rx, rz, turn, n) in enumerate([(m, -0.24, 0.3, 0.62, 0.72, 14, 6), (side, 0.66, 0.96, 0.34, 0.42, -28, 5),
+                                                      (deep, 0.6, -0.14, 0.44, 0.34, 40, 5)]):
+        rnd = random.Random(s + i)
+        pts = [(math.cos(k * TAU / n) * rx * rnd.uniform(0.72, 1.18), math.sin(k * TAU / n) * rz * rnd.uniform(0.72, 1.18))
+               for k in range(n)]
+        brilliant(g, spun(pts, cx, cz, turn), 0.24 if i == 0 else 0.16, y=-0.02 * i, seed=s + i, table=0.5,
+                  back=0.8, glint=(1,))
+    for i, (x, z, r) in enumerate([(-0.86, 1.14, 0.12), (0.1, 1.34, 0.08), (-0.9, -0.12, 0.09)]):
+        solid(side, [(0, -r), (r, 0), (0, r * 1.3)], seg=3, seed=s + 7 + i, loc=(x, 0, z))
+
+
+def v_cathedral(c, m, side, deep):
+    """A tight wall of amethyst points, tall in the middle, like a split geode's floor."""
+    s = c['seed']
+    z = BASE_Z - 0.16
+    for i, (x, ln, w, y, lean, g) in enumerate([
+            (-0.82, 0.74, 0.17, 0.04, -12, deep), (-0.55, 1.16, 0.19, 0.12, -6, side), (-0.26, 1.52, 0.21, 0.14, -2, deep),
+            (0.04, 1.96, 0.26, 0.06, 0, m), (0.34, 1.42, 0.21, 0.12, 4, side), (0.62, 1.04, 0.19, 0.1, 8, deep),
+            (0.86, 0.66, 0.16, 0.02, 14, side), (-0.42, 0.72, 0.17, -0.34, -8, m), (0.3, 0.84, 0.18, -0.34, 7, m),
+            (-0.03, 0.46, 0.16, -0.5, -3, side)]):
+        pt(g, x, z, ln, w, lean=lean, y=y, seed=s + i, glint=i in (1, 3, 4, 8))
+
+
+def v_ice(c, m, side, deep):
+    """A tall sword of ice crossed by shorter ones, like one arm of a snowflake."""
+    s = c['seed']
+
+    def lance(gem, cx, cz, length, width, angle, y, seed, glint=True):
+        a = rad(angle)
+        crystal(gem, cx - math.sin(a) * length / 2, cz - math.cos(a) * length / 2, length, width, lean=angle, y=y,
+                seed=seed, double=True, tip=width * 2.6, glint=glint)
+
+    lance(m, 0.0, 0.52, 2.34, 0.24, 0, -0.1, s)
+    lance(side, 0.0, 0.66, 1.72, 0.14, 62, 0.04, s + 1)
+    lance(side, 0.0, 0.66, 1.72, 0.14, -62, 0.06, s + 2)
+    for i, (d, z) in enumerate([(-1, 1.24), (1, 1.24)]):
+        lance(deep, d * 0.2, z, 0.5, 0.075, d * 48, 0.0, s + 3 + i, False)
+    chips_at(c, side, deep, [(-0.44, 0.52, -26, -0.3), (0.46, 0.44, 30, -0.3)])
+
+
+def v_pane(c, m, side, deep):
+    """Broken dark glass: two flat jagged panes leaning on each other."""
+    s = c['seed']
+    big = [(-0.72, -0.6), (-0.98, 0.1), (-0.56, 0.2), (-0.7, 1.42), (-0.16, 0.86), (0.06, 1.08), (0.16, 0.3),
+           (0.46, -0.6)]
+    ridge_blade(m, big, [(-0.44, -0.16), (-0.42, 0.34), (-0.36, 0.82)], 0.15, seed=s, tips=(3, 5))
+    small = [(0.1, -0.6), (0.3, 0.14), (0.16, 0.5), (0.94, 0.94), (0.7, 0.36), (1.02, 0.08), (0.84, -0.6)]
+    ridge_blade(side, small, [(0.5, -0.2), (0.52, 0.24)], 0.14, y=-0.24, seed=s + 1, tips=(3,))
+    chips_at(c, side, deep, [(-0.72, 0.4, -54, -0.34), (0.2, 0.34, 8, -0.5)])
+
+
+def v_crescent(c, m, side, deep):
+    """A curved blade like a new moon, cradling a spark."""
+    s = c['seed']
+    n = 11
+    outer, inner, ridge = [], [], []
+    for i in range(n):
+        a = rad(62 + i / (n - 1) * 262)
+        thick = math.sin(i / (n - 1) * math.pi) ** 0.8
+        outer.append((math.cos(a) * 1.04, 0.42 + math.sin(a) * 1.04))
+        inner.append((math.cos(a) * (1.0 - 0.56 * thick) + 0.06 * thick, 0.42 + math.sin(a) * (1.0 - 0.56 * thick)))
+    for i in (1, 3, 5, 7, 9):
+        ridge.append(((outer[i][0] + inner[i][0]) / 2, (outer[i][1] + inner[i][1]) / 2))
+    ridge_blade(m, outer + list(reversed(inner[1:-1])), ridge, 0.26, seed=s, tips=(0, n - 1, 4))
+    core = Gem('core', c['color2'], '#FFFFFF', lift=0.16, core=0.5)
+    brilliant(core, L.star_pts(4, 0.4, 0.14, math.pi / 2, 0.2, 0.52), 0.14, y=-0.2, seed=s + 5, bev=0.006, glint=(0,))
+    chips_at(c, side, deep, [(-0.3, 0.42, -20, -0.3), (0.4, 0.5, 28, -0.25)])
+
+
+def v_twins(c, m, side, deep):
+    """Two great points grown apart from one root, a broad V."""
+    s = c['seed']
+    z = BASE_Z - 0.14
+    pt(m, -0.1, z, 1.86, 0.34, lean=-27, y=0.0, seed=s)
+    pt(side, 0.12, z, 1.56, 0.32, lean=31, y=0.04, seed=s + 1)
+    pt(deep, -0.5, z, 0.5, 0.15, lean=-56, y=-0.2, seed=s + 2)
+    pt(deep, 0.56, z, 0.46, 0.14, lean=58, y=-0.2, seed=s + 3)
+    pt(side, 0.0, z, 0.44, 0.14, lean=2, y=-0.46, seed=s + 4)
+
+
+def v_stubs(c, m, side, deep):
+    """Three short, very thick points shoulder to shoulder."""
+    s = c['seed']
+    z = BASE_Z - 0.14
+    pt(deep, -0.56, z, 0.98, 0.34, lean=-22, y=0.1, seed=s + 1, tip=0.42)
+    pt(side, 0.58, z, 1.14, 0.34, lean=20, y=0.08, seed=s + 2, tip=0.42)
+    pt(m, -0.02, z, 1.44, 0.5, lean=-3, y=-0.12, seed=s, tip=0.56)
+    pt(side, -0.36, z, 0.4, 0.14, lean=-20, y=-0.56, seed=s + 3)
+
+
+def v_stair(c, m, side, deep):
+    """A stair of points climbing to one side, the tallest at the end."""
+    s = c['seed']
+    z = BASE_Z - 0.14
+    for i, (x, ln, w, y, lean) in enumerate([(-0.78, 0.58, 0.17, -0.24, -8), (-0.44, 0.9, 0.2, -0.1, -2),
+                                             (-0.06, 1.24, 0.23, 0.0, 3), (0.36, 1.62, 0.27, 0.06, 8),
+                                             (0.78, 2.04, 0.3, 0.1, 13)]):
+        pt([side, deep, m, side, m][i], x, z, ln, w, lean=lean, y=y, seed=s + i)
+
+
+VARIANTS = {
+    'dew-prism': v_dew, 'sun-topaz': v_emerald_cut, 'mint-beryl': v_columns, 'orchid-prism': v_bloom,
+    'cryo-sapphire': v_octahedron, 'phoenix-ruby': v_wings, 'imperial-topaz': v_trillion, 'void-diamond': v_diamond,
+    'sovereign-prism': v_obelisk, 'tiger-eye': v_oval, 'moss-jasper': v_boulder, 'ember-flint': v_arrowhead,
+    'dust-fragment': v_fragments, 'royal-amethyst': v_cathedral, 'ice-shard': v_ice, 'charred-glass': v_pane,
+    'nebula-shard': v_crescent, 'smoky-quartz': v_twins, 'plum-quartz': v_stubs, 'glacier-quartz': v_stair,
+}
+
+
 # ---------- bases ----------
 
 
@@ -889,7 +1215,7 @@ def render(c, size=256, folder='crystal/', quality=80, preview=None):
     scene.cycles.samples = 14
     m, side, deep = jewels(c)
     base(c, m, side)
-    SHAPES[c['shape']](c, m, side, deep)
+    VARIANTS.get(c['id'], SHAPES[c['shape']])(c, m, side, deep)
     mythic = c['rarity'] == 'MYTHIC'
     big = round(size * (1.3 if size <= 256 else 1.15))
     points = project(scene, big)

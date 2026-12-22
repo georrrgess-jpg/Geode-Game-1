@@ -316,7 +316,7 @@ async function expectClean(page: Page, label: string, options: AuditOptions = {}
 /** The resting screen: every control in place, and the fever fill inside the CRACK button. */
 async function expectMainHud(page: Page, label: string): Promise<void> {
   // the place plate steps out of the news band while the stage is saying something there
-  const busy = await page.evaluate(() => document.getElementById('shell')!.matches('[data-news], [data-trait-up], [data-nudge-under], [data-tip-up]'));
+  const busy = await page.evaluate(() => document.getElementById('shell')!.matches('[data-news], [data-toast], [data-trait-up], [data-nudge-under], [data-tip-up]'));
   const required = busy ? HUD_IDS.filter((id) => id !== 'tier-chip') : HUD_IDS;
   await expectClean(page, label, { required, optional: HUD_OPTIONAL });
   const button = (await page.getByTestId('crack-btn').boundingBox())!;

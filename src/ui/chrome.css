@@ -173,7 +173,7 @@
 .gem-pill .pill-ico { animation: coin-turn 6s ease-in-out 3s infinite; }
 @keyframes coin-turn {
   0%, 86%, 100% { transform: rotateY(0deg) scale(1); }
-  93% { transform: rotateY(180deg) scale(1.14); }
+  93% { transform: rotateY(180deg) scale(1.05); }
 }
 /* the little plus: gems lead to the Hammer Shop */
 #hud .gem-pill::after {
@@ -479,25 +479,27 @@
 .objective .obj-act { flex: none; min-width: 68px; height: 100%; min-height: 44px; padding: 0 9px; font-size: 17px; }
 #hud .objective .obj-act.pressable.is-down { translate: 0 3px; }
 
-/* announcements flip into the objective bar */
-.toasts { position: absolute; inset: 0; z-index: 3; display: flex; justify-content: center; pointer-events: none; }
-.objective.is-act .toasts { right: 77px; }
+/* announcements: a small chip in the stage's news band; the goal bar stays as it is */
+.toasts { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .toast {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
-  padding: 0 12px 0 6px;
-  overflow: hidden;
-  border-radius: 15px;
-  background: linear-gradient(180deg, #17968c, #06393f);
   position: relative;
-  box-shadow: inset 0 0 0 1.5px var(--brass-hi), 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--brass-mid), 0 0 0 5px var(--ink), 0 4px 0 4px #5c2f17;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 8px);
+  min-height: 38px;
+  padding: 3px 14px 3px 6px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #17968c, #06393f);
+  box-shadow: inset 0 0 0 1.5px var(--brass-hi), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--brass-mid), 0 0 0 4.5px var(--ink), 0 4px 8px 3px rgba(20, 6, 0, 0.45);
   color: var(--cream);
   animation: toast-in 0.4s var(--spring) both;
 }
+/* the place plate, a rock's name and a tip chip step out of the band meanwhile */
+#shell[data-toast] .trait-tag,
+#shell[data-toast] .tut-card.is-chip { visibility: hidden; }
+#shell[data-toast] #hud .banner { opacity: 0; pointer-events: none; animation: none; }
+#shell[data-news] .toast { visibility: hidden; }
 .toast.leaving { animation: toast-out 0.2s ease-in both; }
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(14px) scale(0.7); }
@@ -505,9 +507,9 @@
 @keyframes toast-out {
   to { opacity: 0; transform: scale(0.85); }
 }
-.toast-art, .toast-ico { flex: none; width: 34px; height: 34px; }
+.toast-art, .toast-ico { flex: none; width: 30px; height: 30px; }
 .toast-body { display: flex; flex-direction: column; min-width: 0; text-align: left; }
-.toast-body small { font-size: 11px; line-height: 1.1; letter-spacing: 0.06em; text-transform: uppercase; color: #ffd98a; }
+.toast-body small { font-size: 11px; line-height: 1.1; letter-spacing: 0.01em; text-transform: uppercase; color: #ffd98a; }
 .toast-body b { font-family: var(--display); font-weight: 400; font-size: 13.5px; line-height: 1.1; }
 .toast-milestone, .toast-goal, .toast-level, .toast-chest, .toast-claim { background: linear-gradient(180deg, #fff08a, #ff9d0b); color: var(--ink); }
 .toast-milestone small, .toast-goal small, .toast-level small, .toast-chest small, .toast-claim small { color: #7a3d00; }
@@ -1306,6 +1308,10 @@
 }
 
 /* ---------- narrow phones ---------- */
+/* phones: the word sits a little left so the flame counter keeps its corner */
+@container shell (max-width: 429px) {
+  .crack-main { padding-right: 26px; }
+}
 @container shell (max-width: 379px) {
   .pill, #hud button.pill { gap: 2px; padding-right: 4px; }
   .pill-val { font-size: 16px; }
@@ -1335,7 +1341,8 @@
   .obj-reward > span + span { display: none; }
   .objective { gap: 8px; }
   .objective .obj-act { min-width: 60px; padding: 0 6px; font-size: 15px; }
-  .objective.is-act .toasts { right: 68px; }
+  .crack-main { gap: 6px; }
+  .toast-body small { font-size: 10px; letter-spacing: 0; }
   .crack-ico { width: 34px; height: 34px; }
   .crack-count { right: 10px; padding: 0 6px 0 3px; font-size: 12px; }
   .crack-boost { left: 9px; min-width: 36px; padding: 1px 4px 2px; }
@@ -1365,7 +1372,6 @@
   .topbar .objective { gap: 7px; }
   .topbar .objective.is-act .obj-top { display: none; }
   .topbar .objective .obj-act { min-width: 48px; padding: 0 4px; font-size: 14px; }
-  .topbar .objective.is-act .toasts { right: 55px; }
   /* the banner steps aside, so the rock stands tall in the middle */
   .banner, #hud .banner { right: auto; left: 72px; margin: 0; max-width: max(170px, calc(50% - 140px)); gap: 5px; padding-right: 8px; }
   .banner-art { width: 30px; height: 30px; }
@@ -1409,8 +1415,8 @@
   #hud .up-info { padding-bottom: 0; }
   .crack, #hud .crack { grid-area: crack; align-self: stretch; height: auto; min-height: 56px; }
   .crack-main { gap: 4px; padding-bottom: 14px; }
-  .crack-ico { width: 26px; height: 26px; }
-  .crack-text { font-size: 28px; }
+  .crack-ico { width: 24px; height: 24px; }
+  .crack-text { font-size: 26px; }
   .crack.is-long .crack-text { font-size: 21px; }
   .crack-count { right: 50%; top: auto; bottom: 13px; translate: 50% 0; height: 18px; font-size: 11px; }
   .crack-count .ico { width: 13px; height: 13px; }
