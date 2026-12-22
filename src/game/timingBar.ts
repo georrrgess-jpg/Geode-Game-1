@@ -735,13 +735,16 @@ function captionSprite(dpr: number, short: boolean): HTMLCanvasElement {
 
 /** Circular re-cut dial around the geode. Call only when view.recut is set. */
 export function drawRecutDial(
-  ctx: Ctx, dial: { x: number; y: number; r: number }, view: RenderView, dpr = 2, floor = Infinity,
+  ctx: Ctx, dial: { x: number; y: number; r: number }, view: RenderView, dpr = 2, floor = Infinity, ceiling = -Infinity,
 ): void {
   const d = view.recut as (Partial<RecutDialState> & NonNullable<RenderView['recut']>) | null;
   if (!d) return;
   const { x, y } = dial;
   // short screens draw the ring a little tighter so the caption fits under it
-  const R = Math.round(Math.max(dial.r * 0.86, Math.min(dial.r, floor - y - TRACK - CAPTION_SHORT - 14)));
+  const R = Math.round(Math.min(
+    Math.max(dial.r * 0.86, Math.min(dial.r, floor - y - TRACK - CAPTION_SHORT - 14)),
+    y - ceiling - TRACK - 16, // the marker's jewel rides outside the ring
+  ));
   const age = d.t ?? view.phaseTime;
   const result = d.result ?? null;
   const resultT = d.resultT ?? 0;

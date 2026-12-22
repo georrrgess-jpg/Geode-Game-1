@@ -1266,6 +1266,9 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 .crack.is-recut .crack-face { background: linear-gradient(180deg, #e0b8ff, #a05cf0 40%, #6a2bb8); }
 .crack.is-recut .crack-fever, .crack.is-recut .crack-boost { display: none; }
 
+/* the re-cut dial has the whole stage */
+#hud .is-recutting > .banner, #hud .is-recutting > .chest-btn, #hud .is-recutting > .streak { opacity: 0; visibility: hidden; pointer-events: none; }
+
 /* bottom nav: raised glossy keys, the icons standing proud of them */
 .navbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; min-width: 0; margin-top: 2px; padding: 0 2px; }
 .nav-btn {

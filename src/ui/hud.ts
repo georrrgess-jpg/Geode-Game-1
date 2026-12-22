@@ -471,6 +471,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     }
 
     objective.update();
+    setClass(stageLayer, 'is-recutting', !!view.recut);
 
     // the find is shown before the choice about it is asked
     const offer = view.split && view.split.t < OFFER_REVEAL_SECONDS ? null : view.recutOffer;

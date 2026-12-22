@@ -639,7 +639,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       // instruments stay steady
       ctx.setTransform(d, 0, 0, d, 0, 0);
       drawMoodEdges(ctx, stage, layout, heat, feverMix, clock, reduced);
-      if (view.recut) drawRecutDial(ctx, stage.dial, view, d, stage.y + stage.h);
+      if (view.recut) drawRecutDial(ctx, stage.dial, view, d, stage.y + stage.h, stage.y);
       else if (!view.recutOffer) drawTimingBar(ctx, stage.bar, view, d);
 
       worldTransform(ox, oy, mag);
