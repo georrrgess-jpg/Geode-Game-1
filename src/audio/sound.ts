@@ -1,17 +1,20 @@
 /**
- * Procedural Web Audio for GEODE CRACK.
+ * Web Audio for GEODE CRACK.
  *
  *   music notes -> instrument strips (+ hall) -> tone -> music volume -> duck --\
  *                                                                               > limiter -> mute -> out
  *   effects     -> perc/chime/ui buses (+ room) -> sfx volume -> compressor ---/
+ *
+ * The effects are layered in cues.ts from the small recorded stems in assets/sfx/, decoded once
+ * from their inlined base64 (no network, no fetch).
  *
  * Long sessions come first: frequent sounds are quiet, varied and rationed; rare moments are
  * loud, full and push the music and the small sounds out of the way.
  */
 import { getCrystal } from '../data/catalog';
 import { RECUT_TIMEOUT } from '../game/balance';
-import type { GameEvent, Rarity, SoundSystem, UiSound } from '../shared/types';
-import { CUES, renderCue, type BusName, type CueDef, type CueName } from './cues';
+import type { GameEvent, Rarity, RockTrait, SoundSystem, UiSound } from '../shared/types';
+import { CUES, renderCue, setStem, type BusName, type CueDef, type CueName, type StemName } from './cues';
 import { INSTRUMENTS, INSTRUMENT_NAMES, renderInstrument, zoneFor, type InstrumentName } from './instruments';
 import { Arranger, type Note, type Scene } from './music';
 import { RENDER_RATE } from './synth';
@@ -25,7 +28,8 @@ const SFX_GAIN = 0.8;
 const TICK_MS = 80;
 const LOOKAHEAD = 0.45;
 
-const BUS_SEND: Record<BusName, number> = { perc: 0.13, chime: 0.3, ui: 0.05 };
+// The stems carry their own room; the shared one only glues the layers together.
+const BUS_SEND: Record<BusName, number> = { perc: 0.09, chime: 0.18, ui: 0.04 };
 
 const UI_CUE: Record<UiSound, CueName> = {
   tap: 'uiTap', open: 'uiOpen', close: 'uiClose', denied: 'denied',
@@ -52,11 +56,20 @@ const SPLIT_CUE: Record<Rarity, CueName | null> = {
   COMMON: null, RARE: 'splitRare', EPIC: 'splitEpic', MYTHIC: 'splitMythic',
 };
 const LADDER: CueName[] = ['ladder0', 'ladder1', 'ladder2', 'ladder3', 'ladder4', 'ladder5'];
-/** Successive reward reveals climb a chord. */
-const REWARD_STEPS = [0, 2, 4, 7, 9, 12];
+const TRAIT_SPAWN: Record<RockTrait, CueName> = {
+  studded: 'spawnStudded', volatile: 'spawnVolatile', armored: 'spawnArmored', twin: 'spawnTwin',
+};
+// Pitch steps are fourths and fifths (or the pentatonic), so tuned layers stay in C / F major.
+/** Successive reward reveals climb. */
+const REWARD_STEPS = [0, 5, 7, 12];
+/** Upgrades bought in quick succession climb too. */
+const UPGRADE_STEPS = [0, 5, 7];
+const PICKUP_STEPS = { coin: [-7, -4, -2, 0], gem: [-5, 0, 2] } as const;
+/** Bronze, silver, gold. */
+const STAR_STEPS = [0, 5, 7];
 /** Minimum gap between two starts of the same cue (seconds). */
 const COOLDOWN: Partial<Record<CueName, number>> = {
-  denied: 0.45, uiTap: 0.06, uiPress: 0.07, uiTick: 0.07, thud: 0.1, buddyChip: 0.3, claim: 0.15,
+  armorBreak: 0.3, crystalStar: 0.3, skillLearn: 0.12, denied: 0.45, uiTap: 0.06, uiPress: 0.07, uiTick: 0.07, thud: 0.1, buddyChip: 0.3, claim: 0.15,
   buy: 0.1, celebrate: 0.4, chestOpen: 1.2, chestShake: 0.2, goalTick: 4, dailyReady: 2,
   chestReady: 1, introRise: 2, introImpact: 0.6, logo: 0.8,
 };
@@ -66,13 +79,18 @@ const SPECIFIC: ReadonlySet<CueName> = new Set<CueName>([
   'upHammer', 'upLuck', 'upChisel', 'milestone', 'hammerEvolve', 'unlockTier', 'buyHammer',
   'levelReward', 'goalClaim', 'dailyClaim', 'chestOpen', 'shelfClaim', 'prestige',
   'levelUp', 'eraUp', 'shelfComplete', 'crystalEpic', 'crystalMythic',
+  'skillLearn', 'skillsReset', 'masteryUp', 'crystalStar', 'masteryStar',
 ]);
+/** A cue that ends another's build-up: the chest stops rattling, the intro stops rising. */
+const CUTS: Partial<Record<CueName, CueName>> = {
+  chestOpen: 'chestShake', introImpact: 'introRise', logo: 'introRise',
+};
 const OWN_FANFARE: CueName[] = ['dailyClaim', 'levelReward', 'goalClaim'];
-/** Cues needed in the first seconds are rendered before the band. */
+/** Cues needed in the first seconds are mixed before the rest. */
 const FIRST_CUES: CueName[] = [
+  'introRise', 'introImpact', 'logo',
   'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'good', 'perfect', 'miss', 'splitStone', 'coin',
   'buddyChip',
-  'introRise', 'introImpact', 'logo',
 ];
 
 interface Voice {
@@ -124,6 +142,174 @@ function limiterCurve(): Float32Array<ArrayBuffer> {
   return out;
 }
 
+type Mix = Omit<Graph, 'ctx'>;
+
+function impulse(ctx: BaseAudioContext, seconds: number, damping: number, preDelay: number): AudioBuffer {
+  const length = Math.floor(ctx.sampleRate * seconds);
+  const skip = Math.floor(ctx.sampleRate * preDelay);
+  const ir = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    let low = 0;
+    for (let i = skip; i < length; i++) {
+      const t = (i - skip) / (length - skip);
+      // The tail darkens as it dies, like a real room.
+      low += damping * (1 - 0.6 * t) * (Math.random() * 2 - 1 - low);
+      d[i] = low * Math.pow(1 - t, 3) * Math.min(1, (i - skip) / 300);
+    }
+  }
+  return ir;
+}
+
+/** The mixing desk. Exported so the loudness check can render cues through the real chain. */
+export function buildMix(ctx: BaseAudioContext, level: { master: number; sfx: number; music: number }): Mix {
+  const gainNode = (value: number): GainNode => {
+    const g = ctx.createGain();
+    g.gain.value = value;
+    return g;
+  };
+
+  const master = gainNode(level.master);
+  master.connect(ctx.destination);
+  const sum = gainNode(1);
+  try {
+    const limiter = ctx.createWaveShaper();
+    limiter.curve = limiterCurve();
+    sum.connect(limiter);
+    limiter.connect(master);
+  } catch {
+    sum.connect(master);
+  }
+
+  const comp = ctx.createDynamicsCompressor();
+  // Gentle: the loudness ladder between small and rare sounds has to survive it.
+  comp.threshold.value = -10;
+  comp.knee.value = 8;
+  comp.ratio.value = 2.5;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.2;
+  comp.connect(sum);
+
+  const sfxVol = gainNode(level.sfx);
+  sfxVol.connect(comp);
+
+  const duck = gainNode(1);
+  duck.connect(sum);
+  const musicVol = gainNode(level.music);
+  musicVol.connect(duck);
+  // Rounds off the top end of the synthesised band so hours of listening stay comfortable.
+  const soft = ctx.createBiquadFilter();
+  soft.type = 'lowpass';
+  soft.frequency.value = 8000;
+  soft.Q.value = 0.5;
+  soft.connect(musicVol);
+
+  const reverb = (seconds: number, damping: number, preDelay: number, wet: number, out: AudioNode): AudioNode | null => {
+    try {
+      const node = ctx.createConvolver();
+      node.buffer = impulse(ctx, seconds, damping, preDelay);
+      const g = gainNode(wet);
+      node.connect(g);
+      g.connect(out);
+      return node;
+    } catch {
+      return null;
+    }
+  };
+  const room = reverb(1.0, 0.45, 0.004, 0.8, sfxVol);
+  const hall = reverb(2.4, 0.35, 0.018, 0.9, soft);
+
+  const sendTo = (from: AudioNode, to: AudioNode | null, amount: number): void => {
+    if (!to) return;
+    const s = gainNode(amount);
+    from.connect(s);
+    s.connect(to);
+  };
+  const bus = (name: BusName): GainNode => {
+    const g = gainNode(1);
+    g.connect(sfxVol);
+    sendTo(g, room, BUS_SEND[name]);
+    return g;
+  };
+  const strips = {} as Record<InstrumentName, GainNode>;
+  for (const name of INSTRUMENT_NAMES) {
+    const inst = INSTRUMENTS[name];
+    const g = gainNode(inst.level);
+    let out: AudioNode = g;
+    if (typeof ctx.createStereoPanner === 'function') {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = inst.pan;
+      g.connect(pan);
+      out = pan;
+    }
+    out.connect(soft);
+    sendTo(out, hall, inst.send);
+    strips[name] = g;
+  }
+  return {
+    master, musicVol, duck, sfxVol, strips,
+    buses: { perc: bus('perc'), chime: bus('chime'), ui: bus('ui') },
+  };
+}
+
+// ---------- Stems ----------
+
+const STEM_URLS = import.meta.glob('../assets/sfx/*.mp3', { eager: true, query: '?inline', import: 'default' }) as
+  Record<string, string>;
+
+/** The bytes of a `data:...;base64,` URL (fetch() of one may be blocked in a sandbox). */
+function bytes(url: string): ArrayBuffer {
+  const raw = atob(url.slice(url.indexOf(',') + 1));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out.buffer;
+}
+
+/** Decoded samples at RENDER_RATE, whatever rate the decoding context runs at. */
+function atRenderRate(buf: AudioBuffer): Float32Array {
+  const src = buf.getChannelData(0);
+  if (buf.sampleRate === RENDER_RATE) return src.slice();
+  const step = buf.sampleRate / RENDER_RATE;
+  const out = new Float32Array(Math.floor((src.length - 1) / step));
+  for (let i = 0; i < out.length; i++) {
+    const p = i * step;
+    const k = p | 0;
+    out[i] = src[k]! + (src[k + 1]! - src[k]!) * (p - k);
+  }
+  return out;
+}
+
+const stemsDone = new Set<string>();
+let stemsReady = Object.keys(STEM_URLS).length === 0;
+const stemWaiters: Array<() => void> = [];
+
+/** Decode every stem that is not in yet. Safe to call again with another context. */
+export function loadStems(ctx: BaseAudioContext): Promise<void> {
+  const jobs = Object.entries(STEM_URLS).map(([path, url]) => {
+    const name = path.slice(path.lastIndexOf('/') + 1, -4) as StemName;
+    if (stemsDone.has(name)) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = (buf: AudioBuffer): void => {
+        setStem(name, atRenderRate(buf));
+        stemsDone.add(name);
+        resolve();
+      };
+      try {
+        // Callbacks for older Safari; the promise (where there is one) reports the same failure.
+        ctx.decodeAudioData(bytes(url), done, () => resolve())?.catch(() => {});
+      } catch {
+        resolve();
+      }
+    });
+  });
+  return Promise.all(jobs).then(() => {
+    // One that would not decode just leaves its layer out; it is tried again with the next context.
+    if (stemsReady || stemsDone.size === 0) return;
+    stemsReady = true;
+    stemWaiters.splice(0).forEach((fn) => fn());
+  });
+}
+
 export function createSound(): SoundSystem {
   let graph: Graph | null = null;
   let installed = false;
@@ -145,7 +331,11 @@ export function createSound(): SoundSystem {
   let duckUntil = 0;
   let duckLevel = 1;
   let musicHold = 0;
-  let bandReady = false;
+  let benchTrait: RockTrait | null = null;
+  let upgradeRun = 0;
+  let upgradeAt = -10;
+  /** The one cue asked for while the stems were still decoding. */
+  let waiting: { cue: CueName; opts: PlayOpts; asked: number } | null = null;
   let lastPickup = -1;
   const lastKind = { coin: -1, gem: -1 };
   const pickupRun = { coin: 0, gem: 0 };
@@ -166,23 +356,6 @@ export function createSound(): SoundSystem {
 
   // ---------- Context ----------
 
-  function impulse(ctx: AudioContext, seconds: number, damping: number, preDelay: number): AudioBuffer {
-    const length = Math.floor(ctx.sampleRate * seconds);
-    const skip = Math.floor(ctx.sampleRate * preDelay);
-    const ir = ctx.createBuffer(2, length, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = ir.getChannelData(c);
-      let low = 0;
-      for (let i = skip; i < length; i++) {
-        const t = (i - skip) / (length - skip);
-        // The tail darkens as it dies, like a real room.
-        low += damping * (1 - 0.6 * t) * (Math.random() * 2 - 1 - low);
-        d[i] = low * Math.pow(1 - t, 3) * Math.min(1, (i - skip) / 300);
-      }
-    }
-    return ir;
-  }
-
   function build(): Graph | null {
     const w = typeof window === 'undefined' ? undefined : (window as unknown as {
       AudioContext?: typeof AudioContext;
@@ -191,93 +364,15 @@ export function createSound(): SoundSystem {
     const Ctor = w?.AudioContext ?? w?.webkitAudioContext;
     if (!Ctor) return null;
     const ctx = new Ctor();
-    const gainNode = (value: number): GainNode => {
-      const g = ctx.createGain();
-      g.gain.value = value;
-      return g;
-    };
-
-    const master = gainNode(muted ? 0 : MASTER_GAIN);
-    master.connect(ctx.destination);
-    const sum = gainNode(1);
-    try {
-      const limiter = ctx.createWaveShaper();
-      limiter.curve = limiterCurve();
-      sum.connect(limiter);
-      limiter.connect(master);
-    } catch {
-      sum.connect(master);
-    }
-
-    const comp = ctx.createDynamicsCompressor();
-    // Gentle: the loudness ladder between small and rare sounds has to survive it.
-    comp.threshold.value = -10;
-    comp.knee.value = 8;
-    comp.ratio.value = 2.5;
-    comp.attack.value = 0.003;
-    comp.release.value = 0.2;
-    comp.connect(sum);
-
-    const sfxVol = gainNode(curve(sfxLevel) * SFX_GAIN);
-    sfxVol.connect(comp);
-
-    const duck = gainNode(1);
-    duck.connect(sum);
-    const musicVol = gainNode(curve(musicLevel) * MUSIC_GAIN);
-    musicVol.connect(duck);
-    // Rounds off the top end so hours of listening stay comfortable.
-    const soft = ctx.createBiquadFilter();
-    soft.type = 'lowpass';
-    soft.frequency.value = 8000;
-    soft.Q.value = 0.5;
-    soft.connect(musicVol);
-
-    const reverb = (seconds: number, damping: number, preDelay: number, wet: number, out: AudioNode): AudioNode | null => {
-      try {
-        const node = ctx.createConvolver();
-        node.buffer = impulse(ctx, seconds, damping, preDelay);
-        const g = gainNode(wet);
-        node.connect(g);
-        g.connect(out);
-        return node;
-      } catch {
-        return null;
-      }
-    };
-    const room = reverb(1.0, 0.45, 0.004, 0.8, sfxVol);
-    const hall = reverb(2.4, 0.35, 0.018, 0.9, soft);
-
-    const sendTo = (from: AudioNode, to: AudioNode | null, amount: number): void => {
-      if (!to) return;
-      const s = gainNode(amount);
-      from.connect(s);
-      s.connect(to);
-    };
-    const bus = (name: BusName): GainNode => {
-      const g = gainNode(1);
-      g.connect(sfxVol);
-      sendTo(g, room, BUS_SEND[name]);
-      return g;
-    };
-    const strips = {} as Record<InstrumentName, GainNode>;
-    for (const name of INSTRUMENT_NAMES) {
-      const inst = INSTRUMENTS[name];
-      const g = gainNode(inst.level);
-      let out: AudioNode = g;
-      if (typeof ctx.createStereoPanner === 'function') {
-        const pan = ctx.createStereoPanner();
-        pan.pan.value = inst.pan;
-        g.connect(pan);
-        out = pan;
-      }
-      out.connect(soft);
-      sendTo(out, hall, inst.send);
-      strips[name] = g;
-    }
-    return {
-      ctx, master, musicVol, duck, sfxVol, strips,
-      buses: { perc: bus('perc'), chime: bus('chime'), ui: bus('ui') },
-    };
+    const mix = buildMix(ctx, {
+      master: muted ? 0 : MASTER_GAIN,
+      sfx: curve(sfxLevel) * SFX_GAIN,
+      music: curve(musicLevel) * MUSIC_GAIN,
+    });
+    // The recorded soundtrack plays straight into the music volume (it is mastered already).
+    arranger.attach(ctx, mix.musicVol);
+    void loadStems(ctx);
+    return { ctx, ...mix };
   }
 
   /** Called from a user gesture: create the context and ask it to run. */
@@ -329,43 +424,50 @@ export function createSound(): SoundSystem {
   const buffer = (name: CueName, variant: number): AudioBuffer =>
     buffered(`${name}:${variant}`, () => renderCue(name, variant));
 
+  /** Only used by the synthesised band, should the recordings fail to decode. */
   const sample = (name: InstrumentName, zone: number): AudioBuffer =>
     buffered(`@${name}:${zone}`, () => renderInstrument(name, zone));
 
   /**
-   * Render everything in small slices, starting before the first gesture, so neither the
-   * first tap nor the first bar of music ever stutters.
+   * Decode the stems, then mix every cue in small slices, starting before the first gesture,
+   * so neither the first tap nor the first big moment ever stutters.
    */
   function prewarm(): void {
     const queue: Array<() => void> = [];
-    const job = (key: string, render: () => Float32Array): void => {
-      queue.push(() => {
-        if (!cache.has(key) && !rendered.has(key)) rendered.set(key, render());
-      });
-    };
     const cueJobs = (name: CueName): void => {
       const def: CueDef = CUES[name];
-      for (let v = 0; v < (def.variants ?? 1); v++) job(`${name}:${v}`, () => renderCue(name, v));
+      for (let v = 0; v < (def.variants ?? 1); v++) {
+        const key = `${name}:${v}`;
+        queue.push(() => {
+          if (!cache.has(key) && !rendered.has(key)) rendered.set(key, renderCue(name, v));
+        });
+      }
     };
     FIRST_CUES.forEach(cueJobs);
-    for (const name of INSTRUMENT_NAMES) {
-      for (const zone of INSTRUMENTS[name].zones) job(`@${name}:${zone}`, () => renderInstrument(name, zone));
-    }
-    queue.push(() => {
-      bandReady = true;
-    });
     for (const name of Object.keys(CUES) as CueName[]) if (!FIRST_CUES.includes(name)) cueJobs(name);
     const step = (): void => {
       try {
         const start = Date.now();
         while (queue.length && Date.now() - start < 8) queue.shift()!();
-        if (queue.length) setTimeout(step, 24);
+        if (queue.length) setTimeout(step, 36);
       } catch {
-        // Rendering on demand still works.
-        bandReady = true;
+        // Mixing on demand still works.
       }
     };
-    setTimeout(step, 30);
+    const begin = (): void => {
+      const w = waiting;
+      waiting = null;
+      if (w && Date.now() - w.asked < 700) play(w.cue, w.opts);
+      setTimeout(step, 30);
+    };
+    if (stemsReady) begin();
+    else stemWaiters.push(begin);
+    try {
+      // Decoding needs no gesture on an offline context.
+      if (typeof OfflineAudioContext === 'function') void loadStems(new OfflineAudioContext(1, 1, RENDER_RATE));
+    } catch {
+      // The live context decodes them after the first tap instead.
+    }
   }
 
   // ---------- Effect voices ----------
@@ -430,6 +532,10 @@ export function createSound(): SoundSystem {
 
   function play(cue: CueName, opts: PlayOpts = {}): void {
     if (!live() || sfxLevel <= 0) return;
+    if (!stemsReady) {
+      waiting = { cue, opts, asked: Date.now() };
+      return;
+    }
     const { ctx, buses } = graph!;
     const def: CueDef = CUES[cue];
     const now = ctx.currentTime;
@@ -444,6 +550,8 @@ export function createSound(): SoundSystem {
       specificAt = now;
       for (const v of voices.filter((x) => GENERIC.has(x.cue) && now - x.startAt < 0.15)) kill(v);
     }
+    const cut = CUTS[cue];
+    if (cut) for (const v of voices.filter((x) => x.cue === cut)) kill(v, 0.16);
     lastStart.set(cue, at);
     const variants = def.variants ?? 1;
     const buf = buffer(cue, variants > 1 ? Math.floor(Math.random() * variants) : 0);
@@ -453,8 +561,9 @@ export function createSound(): SoundSystem {
     let vol = opts.vol ?? 1;
     // Repeating sounds never come out twice at quite the same pitch or weight.
     if (variants > 1) {
-      rate *= 0.965 + Math.random() * 0.07;
-      vol *= 0.86 + Math.random() * 0.14;
+      const spread = def.jitter ?? 0.025;
+      rate *= 1 - spread + Math.random() * spread * 2;
+      vol *= 0.88 + Math.random() * 0.12;
     }
     src.playbackRate.value = rate;
     const gain = ctx.createGain();
@@ -471,12 +580,12 @@ export function createSound(): SoundSystem {
   }
 
   /** Celebrations that arrive together are played one after another. */
-  function jingle(cue: CueName, delay: number): void {
+  function jingle(cue: CueName, delay: number, rate = 1): void {
     if (!live()) return;
     const now = graph!.ctx.currentTime;
     const at = Math.min(now + 2.6, Math.max(now + delay, nextJingle));
     nextJingle = at + 0.5;
-    play(cue, { at });
+    play(cue, { at, rate });
   }
 
   // ---------- Music ----------
@@ -615,7 +724,7 @@ export function createSound(): SoundSystem {
           }
         }
       }
-      if (musicWanted() && bandReady && now >= musicHold) {
+      if (musicWanted() && now >= musicHold) {
         prune();
         for (const n of arranger.schedule(now, now + LOOKAHEAD)) playNote(n);
       }
@@ -664,7 +773,10 @@ export function createSound(): SoundSystem {
     switch (e.type) {
       case 'spawn': {
         const g = e.geode;
+        arranger.setPlace(g.tier);
         goldenOnBench = g.isGolden;
+        benchTrait = g.trait ?? null;
+        if (benchTrait) play(TRAIT_SPAWN[benchTrait], { delay: 0.34, vol: fever ? 0.6 : 1 });
         const soft = fever ? 0.6 : 1;
         if (g.isMega) play('megaThud', { delay: 0.13 });
         else play('thud', { delay: 0.12, vol: soft });
@@ -702,7 +814,12 @@ export function createSound(): SoundSystem {
           play('jackpot');
           buzz([25, 45, 45]);
         }
-        if (!final) play('megaHit', { rate: 1 + 0.13 * (e.hit - 1) });
+        if (!final) {
+          if (benchTrait === 'armored') {
+            play('armorBreak', { delay: 0.015 });
+            buzz([30, 30, 40]);
+          } else play('megaHit', { rate: 1 + 0.13 * (e.hit - 1) });
+        }
         if ((e.grade === 'PERFECT' || e.grade === 'JACKPOT') && e.streak > 0) {
           // Past the top of the ladder the note stays, but steps back.
           play(LADDER[Math.min(LADDER.length, e.streak) - 1]!, { delay: 0.07, vol: e.streak > LADDER.length ? 0.6 : 1 });
@@ -715,6 +832,16 @@ export function createSound(): SoundSystem {
         play(r.isMega ? 'splitBig' : 'splitStone', { delay: 0.03 });
         const cue = goldenOnBench ? 'splitGold' : SPLIT_CUE[r.rarity];
         if (cue) play(cue, { delay: 0.16, vol: fever ? 0.75 : 1 });
+        // What the special rock does when it opens.
+        if (r.trait === 'volatile') {
+          if (r.grade === 'MISS') play('volatileFizz', { delay: 0.14 });
+          else if (r.grade !== 'GOOD') {
+            play('volatileBlast', { delay: 0.04 });
+            buzz([30, 30, 70]);
+          }
+        } else if (r.trait === 'studded') {
+          if (r.grade !== 'MISS') play('studdedBurst', { delay: 0.22 });
+        } else if (r.trait === 'twin') play('twinSplit', { delay: 0.3 });
         if (goldenOnBench || r.isMega) buzz([30, 40, 30, 40, 60]);
         break;
       }
@@ -759,7 +886,10 @@ export function createSound(): SoundSystem {
         break;
       case 'upgrade': {
         const cue: CueName = e.kind === 'hammer' ? 'upHammer' : e.kind === 'luck' ? 'upLuck' : 'upChisel';
-        play(cue, { rate: 1 + Math.min(0.14, e.level * 0.005) });
+        const now = graph?.ctx.currentTime ?? 0;
+        upgradeRun = now - upgradeAt < 1.6 ? upgradeRun + 1 : 0;
+        upgradeAt = now;
+        play(cue, { rate: Math.pow(2, UPGRADE_STEPS[upgradeRun % UPGRADE_STEPS.length]! / 12) });
         buzz(18);
         break;
       }
@@ -775,6 +905,7 @@ export function createSound(): SoundSystem {
         buzz([30, 50, 50]);
         break;
       case 'select-tier':
+        arranger.setPlace(e.tier);
         play('selectTier');
         break;
       case 'buy-hammer':
@@ -852,12 +983,31 @@ export function createSound(): SoundSystem {
       case 'denied':
         denied();
         break;
+      case 'skill-learned':
+        play('skillLearn');
+        buzz(18);
+        break;
+      case 'skills-reset':
+        play('skillsReset');
+        break;
+      case 'hammer-mastery':
+        jingle('masteryUp', 0.7);
+        buzz([20, 50, 35]);
+        break;
+      case 'crystal-star':
+        jingle('crystalStar', 0.9, Math.pow(2, STAR_STEPS[Math.min(2, Math.max(0, e.stars - 1))]! / 12));
+        break;
+      case 'mastery-star':
+        jingle('masteryStar', 0.6);
+        buzz([20, 60, 20, 60, 45]);
+        break;
       case 'reset':
         setFever(false);
         nextJingle = 0;
         fanfareUntil = 0;
         specificAt = -10;
         goldenOnBench = false;
+        benchTrait = null;
         stopRecut();
         stopAll();
         play('reset');
@@ -1024,9 +1174,9 @@ export function createSound(): SoundSystem {
         pickupRun[kind] = run + 1;
         lastPickup = now;
         lastKind[kind] = now;
-        const semi = [0, 2, 4, 7][run % 4]!;
+        const steps = PICKUP_STEPS[kind];
         play(kind, {
-          rate: Math.pow(2, (kind === 'coin' ? semi - 5 : semi) / 12),
+          rate: Math.pow(2, steps[run % steps.length]! / 12),
           vol: now < fanfareUntil ? UNDER_FANFARE : 1,
         });
       } catch {

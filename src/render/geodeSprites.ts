@@ -14,14 +14,15 @@ export const BOX_X = 1.3;
 export const BOX_TOP = 1.55;
 export const BOX_W = 2.6;
 /** Source pixels per side. */
-const SRC = 448;
+const SRC = 512;
 
 export const shellName = (tier: number, rarity: Rarity, golden: boolean): string =>
   `geode/${tier}-${golden ? 'golden' : rarity.toLowerCase()}`;
 
-const halves = new SpriteCache(8, 1_700_000);
-const bursts = new SpriteCache(5, 1_100_000);
-const misc = new SpriteCache(64, 1_600_000);
+const halves = new SpriteCache(8, 2_200_000);
+const bursts = new SpriteCache(5, 1_400_000);
+const misc = new SpriteCache(64, 1_800_000);
+const tints = new SpriteCache(4, 1_100_000);
 
 /** Draw a box-sized picture at radius r around the current origin. */
 export function blit(ctx: Ctx, img: CanvasImageSource, r: number): void {
@@ -214,7 +215,8 @@ export function chunkSprite(tier: number, golden: boolean, index: number): HTMLC
     // A patch from the heart of the stone.
     const sx = SRC * (0.34 + (i % 3) * 0.12);
     const sy = SRC * (0.5 + ((i / 3) | 0) * 0.12);
-    c.drawImage(img, sx - 40, sy - 40, 80, 80, 0, 0, 56, 56);
+    const cut = SRC * 0.18;
+    c.drawImage(img, sx - cut / 2, sy - cut / 2, cut, cut, 0, 0, 56, 56);
     const g = c.createLinearGradient(8, 8, 48, 50);
     g.addColorStop(0, 'rgba(255,255,255,0.35)');
     g.addColorStop(0.45, 'rgba(255,255,255,0)');
@@ -227,6 +229,36 @@ export function chunkSprite(tier: number, golden: boolean, index: number): HTMLC
     c.strokeStyle = 'rgba(30,16,46,0.8)';
     c.lineWidth = 2;
     c.stroke();
+  });
+}
+
+/** The stone's own picture washed for a special rock: scorched for volatile, two-coloured for twin. */
+export function tintSprite(tier: number, rarity: Rarity, golden: boolean, kind: 'volatile' | 'twin', px: number): HTMLCanvasElement | null {
+  const name = shellName(tier, rarity, golden);
+  const img = sprite(name);
+  if (!img) return null;
+  const size = side(px);
+  return tints.get(`${kind}|${name}|${size}`, size, size, (c) => {
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, 0, 0, size, size);
+    const g = c.createLinearGradient(size * 0.24, 0, size * 0.76, 0);
+    if (kind === 'volatile') {
+      g.addColorStop(0, '#7A1420');
+      g.addColorStop(1, '#8A1A14');
+    } else {
+      g.addColorStop(0, '#00C8F0');
+      g.addColorStop(0.42, '#1896F0');
+      g.addColorStop(0.58, '#E01C9C');
+      g.addColorStop(1, '#FF2E86');
+    }
+    c.fillStyle = g;
+    for (const [mode, a] of kind === 'volatile' ? [['color', 0.7], ['multiply', 0.45]] as const : [['color', 0.85], ['soft-light', 0.8]] as const) {
+      c.globalCompositeOperation = mode;
+      c.globalAlpha = a;
+      c.fillRect(0, 0, size, size);
+    }
+    c.globalAlpha = 1;
+    cutBack(c, img, size);
   });
 }
 

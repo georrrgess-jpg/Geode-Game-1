@@ -1,12 +1,14 @@
 /**
- * CanvasRenderer facade. Layers: background, geode back, crystal core, geode front/split, chip marks,
- * buddies, hammer, right-hand buddy, bonus tag, sweep meter or re-cut dial, particles, coins, then
- * the one headline.
+ * CanvasRenderer facade. Layers: background, mood light, reveal dim, geode back, reveal rays, crystal
+ * core, geode front/split, chip marks, reveal front, buddies, hammer and after-images, right-hand
+ * buddy, bonus tag, mood edges, sweep meter or re-cut dial, particles, coins, milestone ribbon,
+ * then the one headline.
  */
 import { getCrystal } from '../data/catalog';
 import { hammerVisual } from '../game/balance';
 import { drawRecutDial, drawTimingBar } from '../game/timingBar';
 import { computeStage, type Stage } from '../shared/layout';
+import { RARITY_COLOR } from '../shared/theme';
 import type {
   ActiveGeode, BackgroundView, BuddyDrawOptions, GameEvent, GeodeDrawOptions, HammerVisual, HitGrade, Layout,
   Renderer, RenderView, SecretId,
@@ -14,14 +16,16 @@ import type {
 import { createBackground } from './background';
 import { BuddyChips, APPROACH } from './bgChips';
 import { drawBuddy } from './buddyArt';
+import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
 import {
-  celebrate, flourish, headlineSpot, onImpact, onPayout, onSplit, pokeFx, type Scene,
+  celebrate, flourish, headlineSpot, onBreak, onImpact, onPayout, pokeFx, type Scene,
 } from './fxCelebrations';
-import { clamp, lerp, rand } from './fxMath';
+import { clamp, lerp, rand, TAU } from './fxMath';
+import { drawHero, drawRevealDim, drawRevealFront, drawRevealRays, splitHold, warpSplit, type Reveal } from './fxReveal';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
 import { drawHammer, hammerDesign } from './hammerRenderer';
 import {
-  COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
+  ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
   type Grip, type Posed, type SwingKeys,
 } from './hammerSwing';
 import { Vfx } from './vfx';
@@ -31,7 +35,10 @@ const IDLE_TWIRL = 1.15;
 const RAIN_EVERY = 0.09;
 const BLAZE_EVERY = 0.16;
 const SHIMMER_EVERY = 0.4;
-const SHAKE_TIME = 0.26;
+const SHAKE_TIME = 0.3;
+/** The swing is drawn out so the wind-up can be seen; the grade was fixed at the tap. */
+const SWING_PACE = 0.85;
+const FLAME_EVERY = 0.085;
 const DEFER_MAX = 12;
 /** With no tap for this long the buddies are working alone, and spawns stay quiet. */
 const AWAY_AFTER = 6;
@@ -42,7 +49,7 @@ const LAMP_CLEARANCE = 30;
 const DEFERRABLE: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
   'hammer-evolve', 'buy-hammer', 'equip-hammer', 'unlock-tier', 'select-tier', 'shelf-claim', 'prestige', 'payout',
   'upgrade', 'milestone', 'level-up', 'level-reward', 'goal-done', 'goal-claimed', 'chest-ready', 'chest-opened',
-  'daily-claimed', 'boost-start',
+  'daily-claimed', 'boost-start', 'hammer-mastery', 'mastery-star', 'crystal-star', 'skill-learned',
 ]);
 
 export function createRenderer(canvas: HTMLCanvasElement): Renderer {
@@ -87,7 +94,25 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let shimmerTimer = 0;
   let swingFrom: Grip | null = null;
   const chips = new BuddyChips();
+  // camera shove towards the last blow
+  let punchAmp = 0;
+  let punchAge = 9;
+  let punchX = 0;
+  let punchY = 0;
+  // the staged split
+  let reveal: Reveal | null = null;
+  let revealT = 0;
+  let revealMix = 0;
+  let breaking: Extract<GameEvent, { type: 'split' }> | null = null;
+  // mood
+  let heat = 0;
+  let feverMix = 0;
+  let flameTimer = 0;
+  let traitTimer = 0;
+  let glimmerTimer = 0;
   let impactGrade: HitGrade | null = null;
+  /** The grade of the blow still ringing through the rock (kept past the next spawn). */
+  let lastHitGrade: HitGrade | null = null;
   let lastViewTime = -1;
   let lastPhaseTime = -1;
   let lastPhase = '';
@@ -148,6 +173,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         y: k.rest.y + Math.sin(clock * 2.1) * k.length * 0.018 * bob,
         angle: k.rest.angle + Math.sin(clock * 1.55) * 0.03 * bob,
         squash: 1,
+        stretch: 1,
+        flash: 0,
       };
     }
     if (!swinging && spinDur > 0 && spinAge < spinDur) pose = twirl(k, pose, spinAge / spinDur, spinTurns);
@@ -166,7 +193,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     get stage() { return stage; },
     get layout() { return layout; },
     get reduced() { return reduced; },
+    get inFever() { return current?.feverActive ?? false; },
     get tier() { return current?.geode.tier ?? 1; },
+    get rarity() { return current?.geode.rarity ?? 'COMMON'; },
+    get trait() { return current?.geode.trait ?? null; },
     get boost() { return boostLive; },
     last: { auto: false, fever: false, golden: false },
     note: '',
@@ -198,6 +228,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     hitStop(seconds) {
       freeze = Math.max(freeze, reduced ? seconds * 0.5 : seconds);
     },
+    punch(x, y, amount) {
+      if (reduced || amount <= 0) return;
+      const left = punchAmp * Math.exp(-punchAge * 9);
+      punchAmp = Math.max(left, amount);
+      punchAge = 0;
+      punchX = x;
+      punchY = y;
+    },
   };
 
   /** Golden stardust left hanging along the Cosmic Breaker's arc. */
@@ -206,7 +244,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     const k = keysFor(view);
     const n = reduced ? 4 : 12;
     for (let i = 0; i < n; i++) {
-      const g = swingPose(k, k.rest, 0.36 + 0.64 * (i / n));
+      const g = swingPose(k, k.rest, ANTICIPATION + (1 - ANTICIPATION) * (i / n));
       const h = headPoint(g, k.length, 0.8 + rand(-0.16, 0.2));
       vfx.emit(i % 3 === 0 ? 'twinkle' : 'mote', h.x, h.y, {
         vx: rand(-25, 25), vy: rand(-10, 45), size: i % 3 === 0 ? rand(7, 12) : rand(3, 5.5),
@@ -256,7 +294,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     o.hitsDone = g.hitsDone;
     o.hitsNeeded = g.hitsNeeded;
     o.hitAge = view.hitAge;
-    o.splitAge = view.split?.t ?? null;
+    o.splitAge = view.split ? warpSplit(view.split.t, reveal?.hold ?? 0) : null;
+    o.trait = g.trait;
     o.grade = view.split?.result.grade ?? impactGrade ?? view.lastGrade;
     o.fever = view.feverActive;
     o.rarity = g.rarity;
@@ -293,15 +332,63 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   function worldTransform(ox: number, oy: number, mag: number): void {
     const d = layout.dpr;
-    if (mag <= 0.05) {
+    const zoom = punchAge < 0.6 ? punchAmp * Math.exp(-punchAge * 9) : 0;
+    if (mag <= 0.05 && zoom <= 0.001) {
       ctx.setTransform(d, 0, 0, d, 0, 0);
       return;
     }
-    // zoom slightly so a shaken frame never shows its edges
+    // zoom slightly so a shaken frame never shows its edges, and shove towards a heavy blow
     const s = 1 + (2.2 * mag) / layout.width;
+    const z = 1 + zoom;
     const cx = layout.width / 2;
     const cy = layout.height / 2;
-    ctx.setTransform(d * s, 0, 0, d * s, d * (cx - cx * s + ox), d * (cy - cy * s + oy));
+    ctx.setTransform(
+      d * s * z, 0, 0, d * s * z,
+      d * (cx - cx * s + ox + s * punchX * (1 - z)), d * (cy - cy * s + oy + s * punchY * (1 - z)),
+    );
+  }
+
+  /** Sparks off a volatile rock, glints off studs and plates, and light leaking from great ones. */
+  function rockLife(view: RenderView, step: number): void {
+    if (view.phase !== 'IDLE' || view.split || view.recut || view.time - view.geode.spawnedAt < 0.7) return;
+    const { x, y, r } = stage.geode;
+    const g = view.geode;
+    if (g.trait) {
+      traitTimer -= step;
+      if (traitTimer <= 0) {
+        const a = rand(0, TAU);
+        const px = x + Math.cos(a) * r * rand(0.45, 0.9);
+        const py = y + Math.sin(a) * r * rand(0.35, 0.8);
+        if (g.trait === 'volatile') {
+          traitTimer = rand(0.14, 0.34);
+          vfx.spray('spark', px, py, 4, {
+            angle: Math.atan2(py - y, px - x), spread: 1.6, speed: [80, 210], g: 260, size: 3.5, life: 0.35, color: '#FFB03A',
+          });
+          vfx.emit('flame', px, py, { vy: -55, size: r * 0.07, life: 0.5, color: '#FF6A1F' });
+        } else if (g.trait === 'studded') {
+          traitTimer = rand(0.35, 0.7);
+          vfx.emit('twinkle', px, py, { size: r * rand(0.1, 0.17), life: 0.55, color: '#7CFFE6' });
+        } else if (g.trait === 'armored') {
+          traitTimer = rand(0.8, 1.5);
+          vfx.flare(px, py, r * 0.5, '#AFC4FF', 0.35);
+        } else {
+          traitTimer = 0.22;
+          const t = clock * 2.6;
+          for (const side of [0, Math.PI]) {
+            vfx.emit('mote', x + Math.cos(t + side) * r * 1.08, y + Math.sin(t + side) * r * 0.34, {
+              size: r * 0.045, life: 0.55, color: side ? '#FF8AD0' : '#6FD6FF',
+            });
+          }
+        }
+      }
+    }
+    if (g.rarity === 'EPIC' || g.rarity === 'MYTHIC' || g.isGolden) {
+      glimmerTimer -= step;
+      if (glimmerTimer <= 0) {
+        glimmerTimer = rand(0.7, 1.3);
+        vfx.shafts(x, y, 2, r * 1.6, g.isGolden ? '#FFC82E' : RARITY_COLOR[g.rarity], -Math.PI / 2, Math.PI * 1.5, 0.8);
+      }
+    }
   }
 
   /** Ongoing states: golden rain in fever, a blazing hammer on a long streak, boost shimmer. */
@@ -319,6 +406,28 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         });
       }
     } else rainTimer = 0;
+    rockLife(view, step);
+    const blaze = view.feverActive ? 1 : view.streak >= 8 ? 0.9 : view.streak >= 5 ? 0.55 : 0;
+    if (blaze > 0 && !view.recut && !view.split) {
+      flameTimer += step * blaze;
+      while (flameTimer >= FLAME_EVERY) {
+        flameTimer -= FLAME_EVERY;
+        // fire licking up from both corners of the bench, and the odd ember drifting high
+        const left = Math.random() < 0.5;
+        const reach = layout.width * 0.17;
+        const x = left ? rand(0, reach) : layout.width - rand(0, reach);
+        vfx.emit('flame', x, stage.bar.y - rand(10, 30), {
+          vy: rand(-110, -50), size: rand(6, 13), life: rand(0.45, 0.8),
+          color: view.feverActive ? '#FFA21F' : '#FF4A1F',
+        });
+        if (Math.random() < 0.4) {
+          vfx.emit('mote', rand(10, layout.width - 10), stage.bar.y - 30, {
+            vy: rand(-150, -70), vx: rand(-22, 22), size: rand(2, 4), life: rand(0.9, 1.5),
+            color: view.feverActive ? '#FFD24A' : '#FF7A2F',
+          });
+        }
+      }
+    }
     if (view.streak >= 8 && !view.recut) {
       blazeTimer += step;
       if (blazeTimer >= BLAZE_EVERY) {
@@ -352,13 +461,30 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     update(dt, view) {
       current = view;
       track(view, dt);
-      const step = freeze > 0 ? dt * 0.12 : dt;
+      const step = freeze > 0 ? dt * 0.22 : dt;
       clock += dt;
       shakeAge += step;
+      punchAge += step;
       spinAge += step;
       impactAge += step;
       deniedAge += step;
-      vfx.update(step);
+      vfx.headline.calm = vfx.calm = reduced;
+      vfx.hushed = paused;
+      // short phones have no room above the rock: the grade leaves once the find is up
+      const since = view.split && reveal && !reveal.miss ? view.split.t - reveal.hold : 0;
+      if (stage.h < 330 && !view.feverActive && since > 0.25 && since < 0.35) vfx.headline.hurry(2);
+      vfx.holdBanner = !!view.split && view.split.t < Math.min(1.1, view.split.duration * 0.75);
+      vfx.update(step, dt);
+      if (breaking && (!view.split || view.split.t >= (reveal?.hold ?? 0))) {
+        const e = breaking;
+        breaking = null;
+        onBreak(scene, e);
+      }
+      if (view.split) revealT = view.split.t;
+      revealMix = clamp(revealMix + (view.split ? dt * 30 : -dt * 6), 0, 1);
+      const target = view.streak >= 8 ? 1 : view.streak >= 5 ? 0.65 : view.streak >= 3 ? 0.32 : 0;
+      heat += clamp(target - heat, -dt * 2, dt * 2.5);
+      feverMix += clamp((view.feverActive ? 1 : 0) - feverMix, -dt * 2.5, dt * 3);
       boostLive = view.boostCracks > 0;
       chips.update(view, stage, clock, vfx, reduced);
 
@@ -389,12 +515,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
       }
 
+      const pace = view.swing && !view.swing.isAuto && !reduced ? SWING_PACE : 1;
       if (freeze > 0) {
         const used = Math.min(dt, freeze);
         freeze -= used;
-        return dt - used;
+        return (dt - used) * pace;
       }
-      return dt;
+      return dt * pace;
     },
 
     render(view) {
@@ -411,6 +538,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       bgView.time = view.time;
       bgView.feverActive = view.feverActive;
       bg.draw(ctx, stage, bgView, layout);
+      drawMoodBack(ctx, stage, layout, heat, feverMix, clock, reduced);
+      const lit = reveal && revealMix > 0.01 && !view.recut ? reveal : null;
+      // (Gold Fever has already dimmed the room)
+      if (lit && !view.feverActive) {
+        ctx.save();
+        ctx.globalAlpha = revealMix * (1 - 0.35 * clamp(revealT - 1.2, 0, 1));
+        drawRevealDim(ctx, stage, layout, lit, revealT);
+        ctx.restore();
+      }
       vfx.drawRays(ctx);
 
       // geode: wiggles with the idle twirl, and crouches under a falling hammer
@@ -423,15 +559,33 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       } else if (view.swing && !view.swing.isAuto && !view.split && !reduced) {
         const t = view.swing.t * view.swing.t;
         ctx.translate(stage.geode.x, stage.benchY);
-        ctx.scale(1 + 0.025 * t, 1 - 0.035 * t);
+        ctx.scale(1 + 0.03 * t, 1 - 0.045 * t);
         ctx.translate(-stage.geode.x, -stage.benchY);
+      } else if (!reduced && impactAge < 0.3 && lastHitGrade !== 'MISS') {
+        // squash under the blow, then a jelly bounce back
+        const force = lastHitGrade === 'JACKPOT' ? 0.15 : lastHitGrade === 'PERFECT' ? 0.11 : 0.07;
+        const q = force * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
+        ctx.translate(stage.geode.x, stage.benchY);
+        ctx.scale(1 + q, 1 - q);
+        ctx.translate(-stage.geode.x, -stage.benchY);
+      }
+      if (reveal && view.split && !reveal.miss && view.split.t < reveal.hold && !reduced) {
+        // the shell strains before it gives
+        ctx.translate(Math.sin(clock * 140) * stage.geode.r * 0.028, 0);
       }
       const options = geodeOptions(view);
       drawGeodeBack(ctx, options);
+      if (lit) {
+        ctx.save();
+        ctx.globalAlpha *= revealMix;
+        drawRevealRays(ctx, stage, lit, revealT, clock, reduced);
+        ctx.restore();
+      }
       drawGeodeCore(ctx, options);
       drawGeodeFront(ctx, options);
       if (!view.split) chips.drawMarks(ctx, view, stage, clock, options.spawnAge);
       ctx.restore();
+      if (reveal && view.split) drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
 
       drawBuddyAt(view, 0);
       drawBuddyAt(view, 2);
@@ -445,7 +599,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const smearTime = style === 'comet' ? COMET_TIME : SMEAR_TIME;
       if (view.swing && !view.swing.isAuto) {
         const t = view.swing.t;
-        const sk = clamp((t - 0.36) / 0.64, 0, 1) ** 3;
+        const sk = clamp((t - ANTICIPATION) / (1 - ANTICIPATION), 0, 1) ** 3;
         ctx.save();
         drawSmear(ctx, k, Math.max(0, sk - 0.72), sk, clamp(sk * 3, 0, 1), style, clock);
         ctx.restore();
@@ -455,13 +609,36 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         drawSmear(ctx, k, (style === 'comet' ? 0 : 0.12) + p * 0.8, 1, 1 - p * p, style, clock);
         ctx.restore();
       }
+      // after-images of the metal along the arc, while it is moving fast
+      if (!reduced && !view.recut) {
+        let lead = -1;
+        let fade = 0;
+        if (view.swing && !view.swing.isAuto && view.swing.t > ANTICIPATION + 0.12) {
+          lead = view.swing.t;
+          fade = 1;
+        } else if (!view.swing && impactAge < 0.08) {
+          lead = 1;
+          fade = 1 - impactAge / 0.08;
+        }
+        for (let j = 3; j >= 1 && lead > 0; j--) {
+          const t = lead - j * 0.075;
+          if (t <= ANTICIPATION) continue;
+          const ghost = swingPose(k, swingFrom ?? k.rest, t);
+          drawHammer(ctx, visual, {
+            ...ghost, length: poseLength(k, ghost), electric: 0, ghost: true, alpha: (0.46 - j * 0.11) * fade,
+          }, clock);
+        }
+      }
       drawHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
       // the right-hand helper stands in front of the resting handle
       drawBuddyAt(view, 1);
+      // nothing stands in front of the find
+      if (reveal && view.split) drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
       if (!view.recut && !view.recutOffer) chips.drawTag(ctx, view, stage, clock);
 
       // instruments stay steady
       ctx.setTransform(d, 0, 0, d, 0, 0);
+      drawMoodEdges(ctx, stage, layout, heat, feverMix, clock, reduced);
       if (view.recut) drawRecutDial(ctx, stage.dial, view, d, stage.y + stage.h);
       else if (!view.recutOffer) drawTimingBar(ctx, stage.bar, view, d);
 
@@ -470,6 +647,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.setTransform(d, 0, 0, d, 0, 0);
       vfx.drawFlash(ctx, layout.width, layout.height);
       vfx.drawCoins(ctx);
+      // one thing at a time in the space above the rock: the grade, then the news
+      if (!view.recut && !vfx.showcasing && !vfx.hushed && !vfx.headline.busy) {
+        vfx.banner.draw(ctx, spot.x, spot.y + 8, spot.maxWidth, d, reduced);
+      }
       vfx.drawText(ctx, spot.x, spot.y, spot.maxWidth, layout.width, d);
     },
 
@@ -487,6 +668,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           return;
         case 'impact':
           impactGrade = e.grade;
+          if (!e.isAuto) lastHitGrade = e.grade;
           if (!e.isAuto) {
             impactAge = 0;
             cometTrail(view);
@@ -497,10 +679,21 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           scene.last.auto = e.result.isAuto;
           scene.last.fever = e.result.fever;
           scene.last.golden = view.geode.isGolden;
-          onSplit(scene, e);
+          reveal = {
+            rarity: e.result.rarity,
+            golden: view.geode.isGolden,
+            miss: e.result.grade === 'MISS' || e.result.isAuto,
+            hold: splitHold(e.result.rarity, view.geode.isGolden, e.result.isAuto, e.result.fever),
+            seed: view.geode.seed,
+            crystal: getCrystal(e.result.crystalId),
+            twin: e.result.twinCrystalId ? getCrystal(e.result.twinCrystalId) : null,
+          };
+          revealT = 0;
+          breaking = e;
           return;
         case 'spawn':
           impactGrade = null;
+          traitTimer = 0.6;
           scene.note = '';
           celebrate(scene, e);
           if (paused) pendingSpawn = e.geode;
@@ -529,9 +722,19 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           shakeAge = SHAKE_TIME;
           freeze = 0;
           impactGrade = null;
+          reveal = null;
+          breaking = null;
+          revealMix = heat = feverMix = 0;
+          punchAge = 9;
           return;
         default:
           break;
+      }
+      if (e.type === 'skills-reset') {
+        // nothing left to announce about skills that were just handed back
+        for (let i = deferred.length - 1; i >= 0; i--) if (deferred[i]!.type === 'skill-learned') deferred.splice(i, 1);
+        vfx.banner.drop('skill');
+        return;
       }
       if (paused && DEFERRABLE.has(e.type)) {
         if (deferred.length >= DEFER_MAX) deferred.shift();

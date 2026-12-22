@@ -1,13 +1,14 @@
 /**
  * A simulated active player on the real engine, used by pacing.test.ts to guard the economy
- * targets of docs/DESIGN_V3.md. The player aims at the bar centre with some spread, claims
- * everything, saves up for the next place and buys upgrades that are cheap next to it.
+ * targets of docs/DESIGN_V3.md and DESIGN_V4.md. The player aims at the bar centre with some spread,
+ * claims everything, spends every skill point, saves up for the next place and buys upgrades that are
+ * cheap next to it, as far as the rank maximums allow.
  */
 import { HAMMERS } from '../src/data/catalog';
 import * as B from '../src/game/balance';
 import { createEngine } from '../src/game/engine';
 import { createStorage } from '../src/save/storage';
-import type { GameEvent } from '../src/shared/types';
+import type { GameEvent, SkillsInfo, SkillView } from '../src/shared/types';
 
 export interface SimOptions {
   hours: number;
@@ -27,9 +28,20 @@ export interface SimReport {
   first5: { upgrades: number; level: number };
   /** Longest wait (min) after minute 5 for an upgrade, level, goal or chest. */
   longestLull: number;
-  /** Longest stretch (min) in which nothing was bought and nothing could be. */
+  /** Longest stretch (min) in which nothing was bought and nothing could be: a wall. */
   longestBroke: number;
   brokeEndedAt: number;
+  /** The same, counting only the stretches that ended before the last place opened. */
+  brokeBeforeLastPlace: number;
+  /** The same, up to hour eleven (the stretch in which the places open). */
+  brokeByHour11: number;
+  /** Power at its rank maximum: minutes in total, the longest stretch, and how many separate times. */
+  capped: { total: number; longest: number; times: number };
+  skillsMaxedAt: number;
+  masteryStars: number;
+  hammerMastery: number;
+  crystalStars: number;
+  traits: Record<string, number>;
   gemsBy: Record<string, number>;
   cracks: number;
   mythics: number;
@@ -42,6 +54,11 @@ export interface SimReport {
   /** Shards a first prestige would give at hour ten. */
   shardsAtHour10: number;
   end: { level: number; power: number; fortune: number; buddy: number; tier: number; coins: number; lifetime: number };
+}
+
+/** A player who spreads points: the learnable skill that is furthest from its maximum. */
+export function pickSkill(info: SkillsInfo): SkillView | undefined {
+  return info.skills.filter((s) => s.canLearn).sort((a, b) => a.rank / a.max - b.rank / b.max || a.row - b.row)[0];
 }
 
 export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: SimOptions): SimReport {
@@ -64,7 +81,8 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
   const minutes = (): number => t / 60;
   const report: SimReport = {
     tierAt: {}, lifetimeAtTier: {}, levelAt: {}, hammerAt: {}, first5: { upgrades: 0, level: 1 }, longestLull: 0,
-    longestBroke: 0, brokeEndedAt: 0, gemsBy: {}, cracks: 0, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, shardsWhenEligible: 0,
+    longestBroke: 0, brokeEndedAt: 0, brokeBeforeLastPlace: 0, brokeByHour11: 0, capped: { total: 0, longest: 0, times: 0 },
+    skillsMaxedAt: 0, masteryStars: 0, hammerMastery: 0, crystalStars: 0, traits: {}, gemsBy: {}, cracks: 0, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, shardsWhenEligible: 0,
     shardsAtEnd: 0, shardsAtHour10: 0, end: { level: 1, power: 1, fortune: 1, buddy: 0, tier: 1, coins: 0, lifetime: 0 },
   };
   const worth = (): void => {
@@ -79,6 +97,7 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
         break;
       case 'split':
         if (e.result.rarity === 'MYTHIC') report.mythics++;
+        if (e.result.trait) report.traits[e.result.trait] = (report.traits[e.result.trait] ?? 0) + 1;
         break;
       case 'payout':
         report.gemsEarned += e.gems;
@@ -114,6 +133,9 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
 
   const shop = (): void => {
     for (const level of engine.levelRoad().claimable) engine.claimLevel(level);
+    for (let skill = pickSkill(engine.skills()); skill; skill = pickSkill(engine.skills())) engine.learnSkill(skill.id);
+    const skills = engine.skills();
+    if (!report.skillsMaxedAt && skills.skills.every((k) => k.rank === k.max)) report.skillsMaxedAt = minutes();
     for (const goal of engine.goals()) if (goal.done) engine.claimGoal(goal.slot);
     while (engine.chest().ready > 0) engine.openChest();
     if (engine.daily().claimable) engine.claimDaily();
@@ -130,9 +152,9 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
         continue;
       }
       const options = [
-        { price: c.hammer, buy: engine.buyHammer },
-        { price: s.luckLevel < B.LUCK_MAX ? c.luck : Infinity, buy: engine.buyLuck },
-        { price: s.chiselLevel < B.CHISEL_MAX ? c.chisel : Infinity, buy: engine.buyChisel },
+        { price: s.hammerLevel < engine.upgradeLimit('hammer').cap ? c.hammer : Infinity, buy: engine.buyHammer },
+        { price: s.luckLevel < engine.upgradeLimit('luck').cap ? c.luck : Infinity, buy: engine.buyLuck },
+        { price: s.chiselLevel < engine.upgradeLimit('chisel').cap ? c.chisel : Infinity, buy: engine.buyChisel },
       ].sort((a, b) => a.price - b.price);
       const best = options[0]!;
       if (s.coins >= Math.min(best.price, c.nextTier ?? Infinity)) lastAffordable = t;
@@ -143,10 +165,12 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
   };
 
   let target = 0.5;
+  let spread = 0; // how far off centre the player means to tap next, before the rock has its say
   let wait = 0.5;
   let shopIn = 0;
   let recutWins: boolean | null = null;
   let dialAge = 0;
+  let cappedFor = 0; // seconds of the stretch Power has been at its maximum
   const end = hours * 3600;
   while (t < end) {
     const v = engine.view();
@@ -175,16 +199,30 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
       }
     } else if ((v.phase === 'IDLE' || v.phase === 'FEVER') && wait <= 0 && Math.abs(v.needle - target) < 0.015) {
       engine.tap();
-      target = Math.max(0.02, Math.min(0.98, 0.5 + gauss() * aim));
+      spread = gauss() * aim;
+      target = Math.max(0.02, Math.min(0.98, 0.5 + spread));
       wait = 0.45 + rng() * 0.3;
-    }
+    } else if (v.geode.trait === 'volatile') {
+      // the same slip in time lands further off on a faster needle
+      target = Math.max(0.02, Math.min(0.98, 0.5 + spread * B.VOLATILE_SPEED));
+    } else target = Math.max(0.02, Math.min(0.98, 0.5 + spread));
     if (shopIn <= 0) {
       shopIn = 1;
+      const opened = engine.state().unlockedTier;
       shop();
+      const atCap = engine.state().hammerLevel >= engine.upgradeLimit('hammer').cap;
+      if (atCap) {
+        if (cappedFor === 0) report.capped.times++;
+        cappedFor += 1;
+        report.capped.total += 1 / 60;
+        report.capped.longest = Math.max(report.capped.longest, cappedFor / 60);
+      } else cappedFor = 0;
+      if (opened < 8) report.brokeBeforeLastPlace = Math.max(report.brokeBeforeLastPlace, (t - lastAffordable) / 60);
       if ((t - lastAffordable) / 60 > report.longestBroke) {
         report.longestBroke = (t - lastAffordable) / 60;
         report.brokeEndedAt = minutes();
       }
+      if (t <= 39_600) report.brokeByHour11 = report.longestBroke;
       const info = engine.prestigeInfo();
       if (info.eligible && report.shardsWhenEligible === 0) report.shardsWhenEligible = info.shards;
       if (t <= 36_000) report.shardsAtHour10 = info.shards;
@@ -193,6 +231,9 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345 }: Sim
   }
 
   const s = engine.state();
+  report.masteryStars = s.masteryStars;
+  report.hammerMastery = engine.hammerMastery(s.equippedHammer).level;
+  report.crystalStars = Object.keys(s.discovered).reduce((n, id) => n + engine.crystalStars(id), 0);
   report.cracks = s.totalCracks;
   report.shardsAtEnd = engine.prestigeInfo().shards;
   report.end = {

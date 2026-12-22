@@ -23,11 +23,13 @@ export interface SwingKeys {
 
 const HEAD = 0.8; // head centre distance along the handle, as a share of length
 const HIT_ANGLE = -1.29;
+const BACK_ANGLE = 0.64;
 /** The hammer is drawn smaller while it waits, so it stays off the geode. */
 const REST_SCALE = 0.78;
-const ANTICIPATION = 0.36;
-export const SMEAR_TIME = 0.17;
-export const COMET_TIME = 0.3;
+/** Share of the swing spent winding up. */
+export const ANTICIPATION = 0.5;
+export const SMEAR_TIME = 0.2;
+export const COMET_TIME = 0.34;
 export const RECOIL_TIME = 0.62;
 
 /** Key poses for the current stage and hammer (faceShare = striking-face offset / length). */
@@ -55,9 +57,9 @@ export function swingKeys(stage: Stage, faceShare: number, width: number): Swing
   const hit: Grip = { x: impact.x - (fx * c - fy * s), y: impact.y - (fx * s + fy * c), angle: HIT_ANGLE };
 
   // the wind-up tips the head right, so pull the grip in far enough to keep it on screen
-  const backX = Math.min(rest.x - L * 0.2, width - 4 - L * 0.5 - Math.sin(0.46) * L * HEAD);
-  const back: Grip = { x: backX, y: rest.y - L * 0.16, angle: 0.46 };
-  const recoil: Grip = { x: hit.x + L * 0.04, y: hit.y - L * 0.03, angle: HIT_ANGLE + 0.55 };
+  const backX = Math.min(rest.x - L * 0.24, width - 4 - L * 0.5 - Math.sin(BACK_ANGLE) * L * HEAD);
+  const back: Grip = { x: backX, y: rest.y - L * 0.27, angle: BACK_ANGLE };
+  const recoil: Grip = { x: hit.x + L * 0.09, y: hit.y - L * 0.11, angle: HIT_ANGLE + 0.74 };
   return { rest, back, hit, recoil, length: L };
 }
 
@@ -84,32 +86,58 @@ function downswing(keys: SwingKeys, k: number): Grip {
 
 export interface Posed extends Grip {
   squash: number;
+  /** Length of the haft, stretched by speed (1 = true size). */
+  stretch: number;
+  /** 0..1 white heat on the head, at the instant of contact. */
+  flash: number;
 }
 
+/** Wind up past the top, hang for a beat, then fall faster and faster. */
 export function swingPose(keys: SwingKeys, from: Grip, t: number): Posed {
   if (t < ANTICIPATION) {
-    const k = easeOutCubic(t / ANTICIPATION);
-    return { ...mix(from, keys.back, k), squash: 1 };
+    const u = clamp(t / (ANTICIPATION * 0.86), 0, 1);
+    const k = easeOutBack(u, 1.5);
+    const dip = Math.sin(u * Math.PI) * keys.length * 0.05; // the grip sinks as the head is hauled back
+    const g = mix(from, keys.back, k);
+    g.y += dip;
+    return { ...g, squash: 1 - 0.12 * Math.sin(u * Math.PI), stretch: 1 + 0.04 * u, flash: 0 };
   }
   const k = easeInCubic((t - ANTICIPATION) / (1 - ANTICIPATION));
-  return { ...downswing(keys, k), squash: 1 + 0.24 * k };
+  return {
+    ...downswing(keys, k),
+    squash: 1 + 0.34 * k,
+    stretch: 1.04 + 0.13 * Math.sin(k * Math.PI * 0.8),
+    flash: 0,
+  };
 }
 
-/** Pose after the impact: hold and squash, bounce up, settle back to rest. */
+/** Pose after the impact: bite and shudder, spring up hard, settle back to rest. */
 export function recoilPose(keys: SwingKeys, age: number): Posed {
-  const HOLD = 0.075;
-  const UP = 0.25;
+  const HOLD = 0.09;
+  const UP = 0.27;
   const q = Math.max(0, age - HOLD);
-  const squash = age < HOLD ? 0.66 : 1 - 0.34 * Math.exp(-q * 11) * Math.cos(q * 26);
-  if (age < HOLD) return { ...keys.hit, squash };
-  if (age < UP) return { ...mix(keys.hit, keys.recoil, easeOutCubic((age - HOLD) / (UP - HOLD))), squash };
+  const squash = age < HOLD ? 0.58 : 1 - 0.42 * Math.exp(-q * 10) * Math.cos(q * 24);
+  const flash = clamp(1 - age / 0.11, 0, 1);
+  if (age < HOLD) {
+    const shudder = Math.sin(age * 190) * 0.028 * (1 - age / HOLD);
+    return {
+      ...keys.hit, angle: keys.hit.angle - 0.04 + shudder, squash,
+      stretch: 0.94, flash,
+    };
+  }
+  if (age < UP) {
+    const k = easeOutCubic((age - HOLD) / (UP - HOLD));
+    return { ...mix(keys.hit, keys.recoil, k), squash, stretch: lerp(0.94, 1.05, k), flash };
+  }
   const k = clamp((age - UP) / (RECOIL_TIME - UP), 0, 1);
   const pos = easeInOut(k);
   return {
     x: lerp(keys.recoil.x, keys.rest.x, pos),
     y: lerp(keys.recoil.y, keys.rest.y, pos),
-    angle: lerp(keys.recoil.angle, keys.rest.angle, easeOutBack(k, 1.1)),
+    angle: lerp(keys.recoil.angle, keys.rest.angle, easeOutBack(k, 1.5)),
     squash,
+    stretch: lerp(1.05, 1, pos),
+    flash,
   };
 }
 
@@ -121,7 +149,9 @@ export function twirl(keys: SwingKeys, base: Posed, p: number, turns: number): P
   const cx = base.x + Math.sin(base.angle) * mid - lift * L * 0.46;
   const cy = base.y - Math.cos(base.angle) * mid - lift * L * 0.24;
   const angle = base.angle - easeInOut(p) * turns * TAU;
-  return { x: cx - Math.sin(angle) * mid, y: cy + Math.cos(angle) * mid, angle, squash: 1 + lift * 0.08 };
+  return {
+    x: cx - Math.sin(angle) * mid, y: cy + Math.cos(angle) * mid, angle, squash: 1 + lift * 0.08, stretch: 1, flash: 0,
+  };
 }
 
 /** Position of the head centre for a pose. */
@@ -226,10 +256,23 @@ export function drawSmear(
 
   const look = TRAILS[visual] ?? TRAILS.wood;
   const rgb: Trail = style === 'gold' ? ['255,150,0', '255,205,40', '255,248,190'] : look.rgb;
-  const wide = style === 'comet' ? 0.56 : style === 'gold' ? 0.42 : 0.4;
+  const wide = style === 'comet' ? 0.72 : style === 'gold' ? 0.58 : 0.54;
   crescent(wide, rgb[0]);
   crescent(wide * 0.68, rgb[1]);
   crescent(wide * 0.32, rgb[2]);
+  // a white-hot leading edge along the outside of the arc
+  ctx.beginPath();
+  for (let i = 3; i <= N; i++) {
+    const u = i / N;
+    const pt = headPoint(downswing(keys, lerp(k0, k1, u)), L, HEAD + wide * 0.75 * u);
+    if (i === 3) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  }
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
 
   // speed lines
   ctx.lineCap = 'round';

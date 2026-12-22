@@ -29,10 +29,11 @@ export interface Harness {
   reload(): void;
 }
 
-/** A player who has finished the tutorial, unless `save` says otherwise. */
+/** A player who has finished the tutorial and met the first gem rock, unless `save` says otherwise. */
 export function setup(save: Partial<SaveState> = {}, rng: number = COMMON, start = true): Harness {
   const data = new Map<string, string>();
-  data.set(SAVE_KEY, JSON.stringify({ ...defaultSave(T0), tutorial: B.TUTORIAL_DONE, ...save }));
+  const base = { ...defaultSave(T0), tutorial: B.TUTORIAL_DONE, tips: [B.STUDDED_INTRO_DONE] };
+  data.set(SAVE_KEY, JSON.stringify({ ...base, ...save }));
   const storage = createStorage({
     getItem: (k) => data.get(k) ?? null,
     setItem: (k, v) => void data.set(k, v),

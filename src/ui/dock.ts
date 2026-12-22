@@ -9,11 +9,11 @@ import {
   setText, shake, surge, type SurgeKind, type UiContext,
 } from './dom';
 import {
-  coinIcon, crystalsIcon, flameIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, mapIcon, toIcon,
+  coinIcon, crystalsIcon, flameIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, lockIcon, mapIcon, skillsIcon, toIcon,
 } from './icons';
-import { isMaxed, oddsBar, UPGRADE_KINDS, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
+import { atLimit, levelOfMax, oddsBar, UPGRADE_KINDS, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
 
-export type NavKey = 'map' | 'shop' | 'shelf' | 'goals';
+export type NavKey = 'map' | 'shop' | 'skills' | 'shelf' | 'goals';
 
 export interface DockHooks {
   info(kind: UpgradeKind, fromKeyboard: boolean): void;
@@ -45,6 +45,7 @@ interface Card {
   buy: HTMLButtonElement;
   info: HTMLButtonElement;
   level: HTMLElement;
+  lvText: HTMLElement;
   effect: HTMLElement;
   vals: HTMLElement;
   pips: HTMLElement;
@@ -59,6 +60,7 @@ interface Card {
 const NAV: Array<{ key: NavKey; label: string; icon: string; testid: string }> = [
   { key: 'map', label: 'Map', icon: mapIcon(), testid: 'nav-map' },
   { key: 'shop', label: 'Hammers', icon: hammersIcon(), testid: 'shop-btn' },
+  { key: 'skills', label: 'Skills', icon: skillsIcon(), testid: 'nav-skills' },
   { key: 'shelf', label: 'Crystals', icon: crystalsIcon(), testid: 'shelf-btn' },
   { key: 'goals', label: 'Goals', icon: goalsIcon(), testid: 'nav-goals' },
 ];
@@ -92,7 +94,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   const purchase = (kind: UpgradeKind): boolean => {
     const level = upgradeLevel(engine, kind);
     const card = cards[kind];
-    if (isMaxed(kind, level)) {
+    if (atLimit(engine, kind)) {
       pop(card.node, 1.05);
       sound.ui('tap');
       return false;
@@ -116,8 +118,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     card.style.setProperty('--deep', look.deep);
     const info = button(
       'up-info',
-      `<span class="up-head"><span class="up-ico">${look.icon()}</span><span class="up-name"><b></b><small></small></span></span>
-       <span class="up-effect"></span><span class="up-vals"></span>
+      `<span class="up-head"><span class="up-crest"><span class="up-ico">${look.icon()}</span></span><span class="up-name"><b></b><small class="up-lv"><i></i><em></em></small></span></span>
+       <span class="up-vals"></span><span class="up-effect"></span>
        ${kind === 'luck' ? '<span class="up-odds"></span>' : ''}
        <span class="up-step"><span class="up-pips">${'<i></i>'.repeat(MILESTONE_EVERY - 1)}</span><span class="up-prize">${gemIcon()}</span></span>
        <span class="up-unlock"></span><span class="up-q" aria-hidden="true">?</span>`,
@@ -128,13 +130,14 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     buy.type = 'button';
     pressable(buy);
     holdRepeat(buy, () => purchase(kind));
-    card.append(info, buy, el('i', 'up-shine'));
+    card.append(info, buy, el('i', 'up-shine'), el('i', 'up-seal', 'MAX'));
     cardsRow.appendChild(card);
     cards[kind] = {
       node: card,
       buy,
       info,
-      level: info.querySelector('.up-name small')!,
+      level: info.querySelector('.up-lv')!,
+      lvText: info.querySelector('.up-lv em')!,
       effect: info.querySelector('.up-effect')!,
       vals: info.querySelector('.up-vals')!,
       pips: info.querySelector('.up-pips')!,
@@ -154,7 +157,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     for (const kind of UPGRADE_KINDS) {
       const card = cards[kind];
       const t = upgradeText(engine, kind);
-      const maxed = isMaxed(kind, t.level);
+      const limit = engine.upgradeLimit(kind);
+      const maxed = t.level >= limit.cap;
       const price = costs[kind];
       const can = !maxed && coins >= price;
       const ratio = (maxed ? 1 : Math.min(1, coins / Math.max(1, price))).toFixed(2);
@@ -165,13 +169,20 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       // the buddy card also shows how many chips the waiting rock has on it
       const chips = kind === 'chisel' && view.buddyChipMax > 0 ? `${view.buddyChips}/${view.buddyChipMax}` : '';
       const hammer = engine.state().equippedHammer;
-      const sig = `${t.level}|${t.now}|${t.next}|${price}|${can}|${t.unlockAt}|${t.unlock}|${chips}|${hammer}`;
+      const sig = `${t.level}|${t.now}|${t.next}|${price}|${can}|${t.unlockAt}|${t.unlock}|${chips}|${hammer}|${limit.cap}|${limit.nextCapLevel}`;
       if (sig === card.cache) continue;
       card.cache = sig;
       setClass(card.node, 'can-buy', can);
       setClass(card.node, 'is-max', maxed);
       setClass(card.node, 'is-new', t.level === 0);
-      setText(card.level, t.level === 0 ? 'Not hired' : `Lv ${t.level}`);
+      setText(card.lvText, t.level === 0 ? 'Not hired' : `Lv ${levelOfMax(engine, kind)}`);
+      // the level plate is also the road to the maximum
+      const road = Number.isFinite(limit.cap) ? t.level / limit.cap : 1;
+      card.level.style.setProperty('--p', road.toFixed(3));
+      setClass(card.level, 'is-open', !Number.isFinite(limit.cap));
+      // close enough to the ceiling that the player should know what lifts it
+      const lifts = limit.rankCap && limit.nextCapLevel !== null;
+      const nearCap = lifts && !maxed && limit.cap - t.level <= 3;
       if (chips) {
         card.effect.innerHTML = Array.from(
           { length: view.buddyChipMax }, (_, i) => `<i class="up-chip${i < view.buddyChips ? ' on' : ''}"></i>`,
@@ -190,15 +201,21 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       for (let i = 0; i < pips.length; i++) setClass(pips[i]!, 'on', maxed || i < t.pips);
       // one purchase away from the next big step
       setClass(card.step, 'is-close', !maxed && t.pips >= MILESTONE_EVERY - 1);
-      card.unlock.textContent = maxed ? t.unlock : t.level === 0 ? t.unlock : `Lv ${t.unlockAt}: ${t.unlock}`;
-      card.price.innerHTML = maxed ? 'MAX' : `${coinIcon()}<b>${formatNum(price)}</b>`;
+      card.unlock.innerHTML = maxed
+        ? lifts ? `${lockIcon()}<span>Artisan ${limit.nextCapLevel} lifts max</span>` : `<span>${t.unlock}</span>`
+        : nearCap ? `<span>Max ${limit.cap}: artisan ${limit.nextCapLevel} lifts it</span>`
+        : `<span>${t.level === 0 ? t.unlock : `Lv ${t.unlockAt}: ${t.unlock}`}</span>`;
+      setClass(card.unlock, 'is-cap', (maxed && lifts) || nearCap);
+      card.price.innerHTML = maxed
+        ? `<span class="up-maxed"><b>MAXED</b>${lifts ? `<small>till artisan ${limit.nextCapLevel}</small>` : ''}</span>`
+        : `${coinIcon()}<b>${formatNum(price)}</b>`;
       card.info.setAttribute(
         'aria-label',
-        `${t.name}, level ${t.level}. ${t.effect}: ${t.now}${t.next ? `, next ${t.next}` : ''}. Details.`,
+        `${t.name}, level ${t.level}${Number.isFinite(limit.cap) ? ` of ${limit.cap}` : ''}. ${t.effect}: ${t.now}${t.next ? `, next ${t.next}` : ''}. Details.`,
       );
       card.buy.setAttribute(
         'aria-label',
-        maxed ? `${t.name} is at its best` : `Upgrade ${t.name} for ${formatNum(price)} coins${can ? '' : ', not enough coins yet'}. Hold to buy more.`,
+        maxed ? `${t.name} is at its maximum` : `Upgrade ${t.name} for ${formatNum(price)} coins${can ? '' : ', not enough coins yet'}. Hold to buy more.`,
       );
     }
   };
@@ -220,6 +237,14 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     const last = filled[filled.length - 1];
     if (last) pop(last, 1.9, 480);
     burst(fxLayer, at.x, at.y - 10, look.burst, 16, 66);
+    if (atLimit(engine, kind)) {
+      // the last level it can take: the seal slams down
+      card.node.classList.remove('just-maxed');
+      void card.node.offsetWidth;
+      card.node.classList.add('just-maxed');
+      burst(fxLayer, at.x, at.y, ['#FFF4DC', '#FFD23F', '#FF9D0B'], 28, 110);
+      sound.ui('celebrate');
+    }
     // what you bought, in big letters at the top of the dock, clear of the sweep bar
     floatLabel(fxLayer, at.x, node.offsetTop + 40, gain, 'gain');
     // ... and the thing on the bench lights up
@@ -401,11 +426,27 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
 
   node.append(cardsRow, crack, nav);
 
+  let skillKey = '';
+  const syncSkills = (): void => {
+    const s = engine.state();
+    const key = `${s.artisanLevel}|${Object.entries(s.skills).join()}`;
+    if (key === skillKey) return;
+    skillKey = key;
+    const { points } = engine.skills();
+    const b = navNodes.skills;
+    const d = b.querySelector<HTMLElement>('.dot')!;
+    d.hidden = points <= 0;
+    d.textContent = points > 0 ? String(points) : '';
+    setClass(b, 'has-dot', points > 0);
+    b.setAttribute('aria-label', points > 0 ? `Skills, ${points} ${points === 1 ? 'point' : 'points'} to spend` : 'Skills');
+  };
+
   return {
     node,
     update(view) {
       syncCards(view);
       syncCrack(view);
+      syncSkills();
     },
     celebrate,
     dot(key, on, text = '') {

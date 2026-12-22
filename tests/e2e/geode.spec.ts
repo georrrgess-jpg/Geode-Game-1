@@ -208,7 +208,7 @@ interface AuditOptions {
 
 const HUD_IDS = [
   'coins', 'gems', 'artisan', 'settings-btn', 'tier-chip', 'chest-btn', 'goal-pill',
-  'upgrade-hammer', 'upgrade-luck', 'upgrade-chisel', 'crack-btn', 'nav-map', 'shop-btn', 'shelf-btn', 'nav-goals',
+  'upgrade-hammer', 'upgrade-luck', 'upgrade-chisel', 'crack-btn', 'nav-map', 'shop-btn', 'nav-skills', 'shelf-btn', 'nav-goals',
 ];
 /** fever-strip is not listed: it is the fill inside the CRACK button and is checked separately. */
 const HUD_OPTIONAL = ['streak', 'mute-btn'];
@@ -500,7 +500,7 @@ test('a ready chest opens into three rewards', async ({ page }) => {
   const save = await readSave(page);
   expect(save.chestsReady).toBe(0);
   expect(save.coins).toBeGreaterThanOrEqual(getTier(1).baseValue * 30);
-  expect(save.gems).toBeGreaterThanOrEqual(5);
+  expect(save.gems).toBeGreaterThanOrEqual(3); // a chest always holds at least three
   await settle(page);
 });
 
@@ -621,6 +621,7 @@ test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and r
       await page.screenshot({ path: shot('02_perfect_split.png') });
     }
     if (!sawFever && (await dbg(page, 'totalCracks')) >= 10) {
+      await settle(page); // a re-cut offer holds back the next rock, and the fever with it
       await expect.poll(() => dbg(page, 'feverActive'), { timeout: 8_000 }).toBe(true);
       sawFever = true;
       await page.waitForTimeout(700); // banner and golden rain
@@ -784,7 +785,7 @@ test('still plays when storage is blocked, as in a sandboxed frame', async ({ pa
 const LONG_MENUS: Partial<SaveState> = {
   coins: 5_000_000, gems: 500, lifetimeCoins: 16 * PRESTIGE_DIVISOR, hammerLevel: 12, luckLevel: 6, chiselLevel: 4,
   unlockedTier: 6, selectedTier: 6, artisanLevel: 55, claimedLevels: [2, 3],
-  tips: ['recut', 'fever', 'mega', 'golden', 'buddy', 'chest', 'goal', 'road', 'map', 'hammers', 'hire', 'fortune', 'shelf'],
+  tips: ['recut', 'fever', 'mega', 'golden', 'buddy', 'chest', 'goal', 'road', 'map', 'hammers', 'hire', 'fortune', 'shelf', 'skills', 'mastery', 'stars', 'trait-studded', 'trait-volatile', 'trait-armored', 'trait-twin'],
 };
 
 /** Every sheet, by the taps that reach it. */

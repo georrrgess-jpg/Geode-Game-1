@@ -271,3 +271,43 @@
   .tut-nudge i,
   .tut-nudge b { animation: none; }
 }
+
+/* ---------- the name plate under a special rock ---------- */
+.trait-tag {
+  --hue: #ffd23f;
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  translate: -50% 0;
+  padding: 2px 12px 3px 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 45%), linear-gradient(180deg, #38207c, #150a38);
+  box-shadow: 0 0 0 1.5px #1e1b2e, 0 0 0 3.5px var(--hue), 0 0 0 5px #1e1b2e, 0 0 16px 6px color-mix(in srgb, var(--hue) 55%, transparent);
+  color: #fff4dc;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.trait-tag[data-trait='studded'] { --hue: #2fe6c8; }
+.trait-tag[data-trait='volatile'] { --hue: #ff6a2c; }
+.trait-tag[data-trait='armored'] { --hue: #b9cbe8; }
+.trait-tag[data-trait='twin'] { --hue: #5cc8ff; }
+.trait-tag.pop { animation: trait-in 0.5s 0.15s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.trait-ico { display: block; flex: none; width: 28px; height: 28px; margin: -4px 0; filter: drop-shadow(0 2px 2px rgba(3, 0, 16, 0.6)); }
+.trait-ico > * { width: 100%; height: 100%; }
+.trait-text { display: flex; align-items: baseline; gap: 7px; line-height: 1.1; }
+.trait-text b { color: var(--hue); font-family: 'Lilita One', 'Nunito', sans-serif; font-weight: 400; font-size: 14px; letter-spacing: 0.04em; text-shadow: 0 1.5px 0 #1e1b2e; }
+.trait-text small { font-size: 11px; font-weight: 900; }
+@keyframes trait-in {
+  from { opacity: 0; scale: 0.4; }
+}
+/* a shallow strip under the meter: a slimmer plate, name and rule both kept */
+.trait-tag.tight { gap: 4px; height: 18px; padding: 0 8px 0 2px; box-shadow: 0 0 0 1.5px var(--hue), 0 0 0 3px #1e1b2e; }
+.trait-tag.tight .trait-ico { width: 20px; height: 20px; margin: -2px 0; }
+.trait-tag.tight .trait-text { gap: 5px; }
+.trait-tag.tight b { font-size: 12px; letter-spacing: 0.02em; }
+.trait-tag.tight small { font-size: 10.5px; }
+@media (prefers-reduced-motion: reduce) {
+  .trait-tag.pop { animation: none; }
+}

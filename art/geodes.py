@@ -1,11 +1,14 @@
 """3D-rendered geodes: eight places x (common, rare, epic, mythic, golden), one opened half per
-place and a neutral crystal burst. Also writes src/render/geodeMeta.ts (silhouettes, glowing
-veins, crystal tips and cut-face shapes) so the live effects line up with the pictures.
+place, a neutral crystal burst and the overlays of the special rocks. Also writes
+src/render/geodeMeta.ts (silhouettes, veins, windows, glint spots, cut-face and armour shapes) so
+the live effects line up with the pictures.
 
     python art/geodes.py                     # everything
     python art/geodes.py 1 4                 # places 1 and 4
     python art/geodes.py 2:epic 3:half burst # single sprites
+    python art/geodes.py armor studded twin  # special-rock overlays
 """
+import fcntl
 import json
 import math
 import os
@@ -21,7 +24,7 @@ from PIL import Image, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rig  # noqa: E402
 
-SIZE = 448
+SIZE = 512
 VIEW = 2.6
 TILT = math.radians(12.0)
 TOP = 1.55          # canvas units above the geode centre covered by the sprite
@@ -151,10 +154,64 @@ def body_radius(tier, d):
     return s * lean * SCALE[tier - 1]
 
 
+# ---------- sculpted facets: the stone is chiselled by planes, so it has crisp faces and lit ridges
+#          count, cut depth (lo, hi), normal jitter, stretch, ridge light, ridge colour, lump noise kept
+FACETS = {
+    1: (24, 0.88, 0.975, 0.22, (1, 1, 1.25), 0.42, '#FFF6E6', 0.4),
+    2: (30, 0.86, 0.965, 0.28, (1, 1, 0.55), 0.65, '#B9CCF2', 0.35),
+    3: (26, 0.86, 0.965, 0.22, (0.85, 0.85, 1.6), 0.6, '#FFE9B0', 0.5),
+    4: (36, 0.81, 0.955, 0.34, (1.3, 1.1, 0.6), 0.85, '#D9B8FF', 0.3),
+    5: (38, 0.84, 0.96, 0.30, (1, 1, 1), 0.85, '#E8FBFF', 0.3),
+    6: (30, 0.80, 0.955, 0.34, (1, 1, 0.8), 0.8, '#A98CFF', 0.25),
+    7: (32, 0.905, 0.945, 0.0, (1, 1, 1), 0.95, '#FFD24A', 0.15),
+    8: (30, 0.84, 0.96, 0.30, (1, 1, 1), 0.75, '#A8B0FF', 0.45),
+}
+_PLANES = {}
+
+
+def facet_planes(tier):
+    if tier not in _PLANES:
+        count, lo, hi, jitter, stretch = FACETS[tier][:5]
+        rs = np.random.RandomState(1000 + tier)
+        i = np.arange(count) + 0.5
+        z = 1 - 2 * i / count
+        a = i * 2.399963 + tier
+        nrm = np.stack([np.cos(a) * np.sqrt(1 - z * z), np.sin(a) * np.sqrt(1 - z * z), z], 1)
+        if tier == 7:  # cut like a jewel: the faces of an icosidodecahedron, turned a little
+            g = (1 + 5 ** 0.5) / 2
+            v = [(0, s, t * g) for s in (-1, 1) for t in (-1, 1)]
+            ico_v = v + [(y, z_, x) for x, y, z_ in v] + [(z_, x, y) for x, y, z_ in v]
+            dod = [(x, y, z_) for x in (-1, 1) for y in (-1, 1) for z_ in (-1, 1)]
+            w = [(0, s / g, t * g) for s in (-1, 1) for t in (-1, 1)]
+            dod += w + [(y, z_, x) for x, y, z_ in w] + [(z_, x, y) for x, y, z_ in w]
+            c, sn = math.cos(0.21), math.sin(0.21)
+            nrm = normalize(np.array(ico_v + dod, float)) @ np.array([[c, -sn, 0], [sn, c, 0], [0, 0, 1]])
+        nrm = normalize((nrm + rs.normal(size=nrm.shape) * jitter) * np.array(stretch))
+        h = body_radius(tier, nrm) * rs.uniform(lo, hi, len(nrm))
+        _PLANES[tier] = (nrm, h, rs.uniform(0.8, 1.22, len(nrm) + 1))
+    return _PLANES[tier]
+
+
+def chisel(tier, d):
+    """Radius after the cuts, the face each direction lies on and how close it is to a ridge."""
+    nrm, h, _ = facet_planes(tier)
+    r = body_radius(tier, d)
+    dots = d @ nrm.T
+    t = np.where(dots > 0.3, h / np.maximum(dots, 0.3), 9.0)
+    allt = np.concatenate([r[:, None], t], 1)
+    two = np.argpartition(allt, 1, axis=1)[:, :2]
+    val = np.take_along_axis(allt, two, 1)
+    first = np.argmin(val, 1)
+    face = two[np.arange(len(d)), first]
+    gap = np.abs(val[:, 0] - val[:, 1])
+    return val.min(1), face, 1 - smooth(0.004, 0.03, gap)
+
+
 def rock(tier, d):
     """Surface points and paint for unit directions d."""
     n = len(d)
-    base = d * body_radius(tier, d)[:, None]
+    radius, face, edge_m = chisel(tier, d)
+    base = d * radius[:, None]
     p = base.copy()
     disp = 0.085 * fbm(d, 1.35, 3, tier)          # big lumps
     fine = 0.012 * fbm(base, 9.0, 3, tier + 5)     # grain
@@ -292,12 +349,12 @@ def rock(tier, d):
     elif tier == 7:  # royal: polished imperial marble veined with gold
         warp = np.stack([fbm(base, 1.6, 4, s) for s in (13, 14, 15)], 1)
         marble = fbm(base + warp * 0.7, 2.0, 4, 16)
-        paint = Paint(n, '#3A2350', rough=0.14, metal=0.2)
-        paint.put(smooth(-0.25, 0.45, marble), '#6B3560')
-        paint.put(smooth(0.25, 0.65, fbm(base, 2.7, 4, 17)), '#241636')
+        paint = Paint(n, '#2C1450', rough=0.3, metal=0.1)
+        paint.put(smooth(-0.25, 0.45, marble), '#57206A')
+        paint.put(smooth(0.25, 0.65, fbm(base, 2.7, 4, 17)), '#170C30')
         cream = 1 - smooth(0.01, 0.09, np.abs(marble - 0.12))
-        paint.put(cream * 0.85, '#F4DCC6', rough=0.1)
-        gv = 1 - smooth(0.012, 0.045, np.abs(fbm(base + warp * 0.5, 1.5, 4, 44) + 0.02))
+        paint.put(cream * 0.55, '#C9A8E0', rough=0.2)
+        gv = 1 - smooth(0.008, 0.028, np.abs(fbm(base + warp * 0.5, 1.5, 4, 44) + 0.02))
         paint.put(gv, '#FFC93C', rough=0.16, metal=1.0)
         g1, _, ga, _ = voronoi(base, 24, 6)
         paint.put((g1 < 0.26) & (ga > 0.85), '#FFE38A', rough=0.1, metal=1.0)
@@ -329,8 +386,32 @@ def rock(tier, d):
         g1, _, ga, _ = voronoi(base, 26, 11)
         paint.put((g1 < 0.24) & (ga > 0.84), '#E4F0FF', rough=0.08, metal=1.0)
         fine = fine * 1.5
+    # sculpted facets: each face catches its own shade, ridges are worn bright, hollows sit dark
+    _, _, _, _, _, ridge, ridge_col, keep = FACETS[tier]
+    disp = disp * keep
+    tint = facet_planes(tier)[2][face]
+    paint.col = np.clip(paint.col * (1 + (tint - 1) * 1.15)[:, None], 0, 1)
+    worn = edge_m * ridge * (0.65 + 0.35 * smooth(-0.3, 0.3, fbm(base, 5, 2, 90)))
+    paint.put(worn, ridge_col, rough=0.12, metal=1.0 if tier == 7 else 0.3)
+    if tier == 7:
+        disp = disp + edge_m * 0.016
+    if tier == 5:  # the snow cap lies over the cut faces: white, soft and with a proud lip
+        paint.put(snow * 0.92, mix(col('#A9C6EE'), col('#FFFFFF'), smooth(-0.35, 0.4, fbm(base, 3.6, 4, 2))), rough=0.42,
+                  metal=0.05)
+        disp = disp + snow * 0.035 + lip * snow * 0.045
+    # strata: fine sediment lines wandering round every stone
+    s_ = base[:, 2] * 1.0 + base[:, 0] * 0.22 + 0.13 * fbm(base, 2.1, 3, tier + 80)
+    band = np.sin(s_ * 34 + 2.5 * np.sin(s_ * 11))
+    paint.col = np.clip(paint.col * (1 + 0.09 * smooth(0.3, 1.0, band) - 0.13 * smooth(0.55, 1.0, -band))[:, None], 0, 1)
+    disp = disp - smooth(0.7, 1.0, -band) * 0.006 * keep
+    # mineral speckle: dark grains, then bright metallic flecks
+    s1, _, a1, _ = voronoi(base, 24, tier + 20)
+    paint.put((s1 < 0.3) & (a1 > 0.83), paint.col * 0.45)
+    s2, _, a2, _ = voronoi(base, 19, tier + 40)
+    fleck = (s2 < 0.2) & (a2 > 0.9)
+    paint.put(fleck, mix_hex(ridge_col, '#FFFFFF', 0.55), rough=0.05, metal=0.9)
     # shade the hollows and lift the ridges a little, so relief reads at small sizes
-    rel = np.clip(disp * 3.2, -0.3, 0.22)
+    rel = np.clip(disp * 4.2, -0.38, 0.26)
     paint.col = np.clip(paint.col * (1 + rel)[:, None], 0, 1)
     p = base * (1 + (disp + fine) / np.maximum(np.linalg.norm(base, axis=1), 0.3))[:, None]
     low = -0.7 * SCALE[tier - 1]
@@ -660,12 +741,12 @@ def dress_tier(tier, x, shift):
             lat = 0.47 + 0.24 * fbm((dirn * 0.9)[None, :], 2.6, 3, 15)[0] + 0.09 * math.sin(math.atan2(dirn[0], -dirn[1]) * 9)
             d = normalize(dirn * math.sqrt(max(0.05, 1 - lat * lat)) + np.array([0, 0, lat + 0.02]))
             at = surf(5, d)[0]
-            top = at + d * 0.012 + np.array([0, 0, 0.03])
+            top = at - d * 0.012 + np.array([0, 0, 0.05])
             ln, w = 0.14 + rs.rand() * 0.2, 0.03 + rs.rand() * 0.016
             line = [top + np.array([0, -0.02 * k, -ln * k]) for k in np.linspace(0, 1, 9)]
             tube(line, lambda t: w * (1 - t) ** 0.8 + 0.003, '#BFEAFF', rough=0.06, metal=0.45, emit='#3AA8E8')
     if tier == 7:  # gold bands and set jewels
-        for tilt, lift, seed in ((0.34, -0.12, 1), (-0.5, -0.02, 2)):
+        for tilt, lift, seed in ((0.3, -0.04, 1),):
             a = np.linspace(-1.9, 1.9, 90)
             d = normalize(np.stack([np.sin(a), -np.cos(a), np.sin(a) * tilt + lift], 1))
             at = surf(7, d) + d * 0.006
@@ -871,11 +952,129 @@ def render_sprite(name, bloom=1.0, outline=1.4, quality=84):
     print('wrote', path, os.path.getsize(path) // 1024, 'KB', flush=True)
 
 
+# ====================================================================== the crystal window
+# a dressed geode has a break in its crust: banded agate round a lit pocket. Common stones have
+# none, so that a pocket (and its colour) always means something
+WIN_AT = {1: (238, 1.15), 2: (305, 1.2), 3: (232, 1.25), 4: (298, 1.3), 5: (240, 1.45), 6: (302, 1.2),
+          7: (270, 1.5), 8: (262, 1.6)}
+WIN_X = {1: ('#2E86C8', '#E6F8FF'), 2: ('#E07800', '#FFF0B0'), 3: ('#0C9C70', '#C8FFE8'), 4: ('#8A2BE0', '#F6D8FF'),
+         5: ('#0AA8E0', '#E4FFFF'), 6: ('#E84000', '#FFDC80'), 7: ('#D89000', '#FFF6C0'), 8: ('#8840F0', '#E8D0FF')}
+
+
+def window_spec(tier, rarity):
+    """Where the window sits, how wide it is and what grows inside."""
+    if rarity in ('rare', 'epic', 'mythic'):  # the veins pour out of it
+        rs = np.random.RandomState(tier * 13 + 2)
+        hub = normalize(np.array([rs.uniform(-0.26, 0.22), -1.0, rs.uniform(-0.3, -0.06)]))
+        rad = {'rare': 0.33, 'epic': 0.37, 'mythic': 0.39}[rarity]
+        deep, pale = {'rare': RARE_X, 'epic': EPIC_X, 'mythic': ('#F08C00', '#FFF9C8')}[rarity]
+        return hub, rad, deep, pale
+    deg, front = WIN_AT[tier]
+    deep, pale = ('#C06800', '#FFF2A0') if rarity == 'golden' else WIN_X[tier]
+    return screen_dir(deg, front), 0.33, deep, pale
+
+
+def window_k(d, spec, tier):
+    c, rad = spec[0], spec[1]
+    u, v, _ = basis(c)
+    rel = d - c
+    # a slanted, ragged oval, wider than tall
+    a, b = rel @ u, rel @ v
+    a2, b2 = a * 0.94 + b * 0.34, b * 0.94 - a * 0.34
+    k = np.sqrt((a2 / 1.12) ** 2 + (b2 / 0.9) ** 2 + (rel @ c) ** 2) / rad
+    return k + 0.2 * fbm(d, 5.5, 3, tier + 90) + 0.07 * fbm(d, 15, 2, tier + 91)
+
+
+def carve(tier, rarity, d, p, paint=None):
+    """Sink the pocket into the surface and paint its agate rim."""
+    spec = window_spec(tier, rarity)
+    k = window_k(d, spec, tier)
+    inside = 1 - smooth(0.93, 1.02, k)
+    depth = 0.19 * (1 - smooth(0.45, 1.02, k))
+    lip = np.exp(-((k - 1.13) / 0.11) ** 2)
+    out = p * (1 + (lip * 0.028 - depth) / np.maximum(np.linalg.norm(p, axis=1), 0.3))[:, None]
+    if paint is not None:
+        deep, pale = col(spec[2]), col(spec[3])
+        ag = [col(c) for c in AGATE[tier]]
+        if rarity == 'golden':
+            ag = [col(c) for c in ('#FFF8D0', '#C88000', '#FFE070', '#FFFFFF', '#E8A010', '#9A5A00')]
+        rim = (1 - smooth(1.3, 1.42, k)) * (1 - inside)
+        for lo, hi, c in ((1.3, 1.42, ag[5]), (1.2, 1.3, ag[1]), (1.15, 1.2, ag[0]), (1.07, 1.15, ag[4]),
+                          (0.99, 1.07, col('#FFFFFF') * 0.55 + pale * 0.45)):
+            m = ((k >= lo) & (k < hi)) * rim
+            paint.put(m, c, rough=0.07, metal=0.15)
+            paint.put(m, emit=c, strength=0.06)
+        t = np.clip(k, 0, 1)
+        floor = mix(deep * 0.95, deep * 0.3, smooth(0.2, 0.9, t))
+        paint.put(inside, floor, rough=0.16, metal=0.4)
+        paint.emit = paint.emit * (1 - inside[:, None]) + (mix(pale, deep, smooth(0.0, 0.55, t))
+                                                          * (inside * (1 - 0.72 * t))[:, None] * 0.95)
+    return out
+
+
+def window_crystals(tier, rarity, x, p_fn):
+    """A druse of small points crowding the pocket, leaning to its heart."""
+    c, rad, deep, pale = window_spec(tier, rarity)
+    u, v, _ = basis(c)
+    rs = np.random.RandomState(tier * 57 + len(rarity))
+    count = 58
+    for i in range(count):
+        a = i * 2.399963 + rs.rand() * 0.6
+        q = math.sqrt((i + 0.5) / count) * 0.86
+        side = u * math.cos(a) + v * math.sin(a)
+        dd = normalize(c + side * rad * q)
+        at = p_fn(dd[None, :])[0]
+        axis = normalize(c * (0.9 - q * 0.45) - side * (0.25 + q * 0.95) + rs.normal(size=3) * 0.16)
+        ln = (0.085 + 0.1 * (1 - q) * (0.5 + rs.rand())) * (rad / 0.33)
+        x.add(at * 0.975, axis, ln, 0.026 + 0.026 * rs.rand(), deep, pale, glow=0.5, tip=False)
+
+
+def seam_colors(tier, rarity):
+    """Common stones carry plain milky quartz; only dressed ones carry colour."""
+    return ('#77726E', '#D9D3C8') if rarity == 'common' else WIN_X[tier]
+
+
+def mineral_seam(tier, rarity, d, paint):
+    """A quartz vein crossing the stone, with tiny points standing along it."""
+    rs = np.random.RandomState(tier * 41 + 3)
+    start = screen_dir([150, 30, 160, 25, 200, 140, 35, 155][tier - 1], 0.55)
+    heading = np.array([1.0 if start[0] < 0 else -1.0, -0.1, rs.uniform(0.15, 0.6)])
+    path = walk(rs, start, heading, 6, 0.15, 0.8)
+    jag = d + 0.016 * np.stack([noise(d, 12, s) for s in (4, 5, 6)], 1)
+    dist, where = path_distance(jag, path)
+    w = 0.034 * (1 - 0.7 * where)
+    body = 1 - smooth(w * 0.6, w, dist)
+    lip = (1 - smooth(w, w * 2.0, dist)) * (1 - body)
+    deep, pale = seam_colors(tier, rarity)
+    deep, pale = col(deep), col(pale)
+    paint.put(lip, paint.col * 0.5)
+    paint.put(body, mix(pale, np.ones(3), 0.4), rough=0.06 if rarity != 'common' else 0.3, metal=0.35)
+    if rarity != 'common':
+        paint.put(body * 0.5, emit=deep * 0.5 + pale * 0.5, strength=0.45)
+    return path
+
+
+def seam_crystals(tier, rarity, path, x, p_fn):
+    rs = np.random.RandomState(tier * 43 + 9)
+    deep, pale = seam_colors(tier, rarity)
+    for i in range(len(path) - 2):
+        for j in range(3):
+            t = (j + rs.rand()) / 3
+            dd = normalize(path[i] * (1 - t) + path[i + 1] * t + rs.normal(size=3) * 0.02)
+            at = p_fn(dd[None, :])[0]
+            axis = normalize(dd + rs.normal(size=3) * 0.55 + np.array([0, 0, 0.25]))
+            x.add(at * 0.985, axis, (0.05 + 0.055 * rs.rand()) * (1 - i * 0.09), 0.016 + 0.012 * rs.rand(), deep,
+                  pale, glow=0.3 if rarity != 'common' else 0.0, tip=False)
+
+
 # ====================================================================== intact geodes
 def build_rock(tier, rarity, meta):
     setup()
     d, faces = sphere(8)
     p, paint = rock(tier, d)
+    seam = None
+    if rarity != 'golden':
+        seam = mineral_seam(tier, rarity, d, paint)
     veins = []
     if rarity in ('rare', 'epic', 'mythic'):
         veins = vein_set(tier * 13 + 2, rarity)
@@ -900,16 +1099,26 @@ def build_rock(tier, rarity, meta):
         p = p + normalize(p) * lift[:, None]
     if rarity == 'golden':
         gild(tier, d, paint)
+    pocket = rarity != 'common'
+    if pocket:
+        p = carve(tier, rarity, d, p, paint)
     painted('rock', p, faces, paint,
-            surface_material(grain=0.12 if rarity == 'golden' else 0.34, coat=0.3 if tier not in (6, 7) else 0.6,
+            surface_material(grain=0.12 if rarity == 'golden' else 0.34, coat=0.6 if tier == 6 else 0.3,
                              emit=2.0))
     x = Crystals(tier * 101 + len(rarity))
     if rarity != 'golden':
         dress_tier(tier, x, 0)
     else:
         golden_trim(tier, x)
-    tier_tips = len(x.tips)
     dress_rarity(tier, rarity, x)
+
+    def on_skin(dirs):
+        return carve(tier, rarity, dirs, surf(tier, dirs)) if pocket else surf(tier, dirs)
+
+    if pocket:
+        window_crystals(tier, rarity, x, on_skin)
+    if seam is not None:
+        seam_crystals(tier, rarity, seam, x, on_skin)
     x.build()
     # drop the whole model so it rests on the floor line
     lowest = float((p @ UP).min())
@@ -936,11 +1145,28 @@ def build_rock(tier, rarity, meta):
         for i in order:
             if all(np.hypot(*(xy[i] - np.array(t))) > 0.17 for t in tips) and len(tips) < 8:
                 tips.append([float(xy[i][0]), float(xy[i][1])])
-    meta['fx'][f'{tier}-{rarity}'] = {'veins': lines, 'tips': [round(v, 3) for t in tips for v in t]}
+    spec = window_spec(tier, rarity)
+    heart = surf(tier, spec[0][None, :])[0]
+    wx, wy = project(heart * 0.93 + off)[0]
+    wr = spec[1] * float(np.linalg.norm(heart))
+    win = [round(float(wx), 3), round(float(wy), 3), round(wr * 1.05, 3), round(wr * 0.85, 3)] if pocket else []
+    # bright places on the facet ridges, where a glint can catch
+    _, _, ridge = chisel(tier, d)
+    normal_ok = (d @ TOCAM > 0.45) & (ridge > 0.85) & ((window_k(d, spec, tier) > 1.45) | (not pocket))
+    cand = project(p[normal_ok] + off)
+    spots = []
+    rs = np.random.RandomState(tier)
+    for i in rs.permutation(len(cand)):
+        q = cand[i]
+        if all(np.hypot(*(q - np.array(t))) > 0.3 for t in spots):
+            spots.append([float(q[0]), float(q[1])])
+        if len(spots) >= 12:
+            break
+    meta['fx'][f'{tier}-{rarity}'] = {'veins': lines, 'tips': [round(v, 3) for t in tips for v in t], 'win': win,
+                                      'spots': [round(v, 3) for t in spots for v in t]}
     if rarity == 'common':
         o = radial_outline(project(p + off))
         meta['outline'][str(tier)] = [round(float(v), 3) for v in o.ravel()]
-    del tier_tips
 
 
 # ====================================================================== opened half
@@ -954,17 +1180,39 @@ AGATE = {
     7: ['#FFF4D0', '#8A2F52', '#FFD24A', '#FFF8E8', '#C98A1C', '#4A1E44'],
     8: ['#E8DCFF', '#3C2C9C', '#7FE8FF', '#B45CF0', '#5A3AC0', '#160F40'],
 }
-PHI = 420
-CAVE = 0.6
+PHI = 480
+CAVE = 0.63
+DEPTH = 0.46
+
+
+def agate_bands(tier):
+    """Many thin concentric layers from the quartz ring to the rind: (lo, hi, colour, glow)."""
+    rs = np.random.RandomState(tier * 19 + 2)
+    pal = [col(c) for c in AGATE[tier]]
+    white = col('#FFFFFF')
+    order = [0, 1, 2, 5, 3, 4, 1, 0, 5, 2, 4, 1, 3, 5]
+    out = [(CAVE, 0.668, white * 0.62 + pal[0] * 0.38, 0.12)]  # the milky quartz ring
+    k, i = 0.668, 0
+    while k < 0.905:
+        wide = 0.012 + rs.rand() * 0.022
+        c = pal[order[i % len(order)]]
+        glow = 0.2 * (1 - smooth(0.66, 0.86, k)) + 0.02
+        out.append((k, min(k + wide, 0.905), c, glow))
+        k += wide
+        hair = 0.0042
+        out.append((k, k + hair, white if i % 2 == 0 else c * 0.35, glow * 0.7))
+        k += hair
+        i += 1
+    return out
 
 
 def build_half(tier, meta):
     scene = setup()
-    turn = math.radians(-44)
+    turn = math.radians(-40)
     rot = np.array([[math.cos(turn), -math.sin(turn), 0], [math.sin(turn), math.cos(turn), 0], [0, 0, 1]])
     nrm = np.array([1.0, 0, 0])
     e1, e2 = np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
-    thetas = 150
+    thetas = 170
     phi = np.linspace(0, math.tau, PHI, endpoint=False)
     th = np.linspace(0.004, math.pi / 2, thetas)
     ring = np.outer(np.cos(phi), e1) + np.outer(np.sin(phi), e2)
@@ -981,92 +1229,110 @@ def build_half(tier, meta):
                 out.append(f[::-1] if flip else f)
         return out
 
+    # seen edge-on, a polished facet can mirror the whole sky: keep this shell satin
+    paint.rough = np.maximum(paint.rough, 0.42)
+    paint.metal = np.minimum(paint.metal, 0.35)
+    if tier == 7:
+        paint.metal *= 0.0
+        paint.rough[:] = 0.7
     painted('shell', p @ rot.T, grid_faces(thetas, False), paint,
-            surface_material(grain=0.34, coat=0.3 if tier not in (6, 7) else 0.6, emit=2.0))
+            surface_material(grain=0.34, coat={6: 0.6, 7: 0.0}.get(tier, 0.3), emit=2.0), shade_smooth=True)
 
-    # the cut face: rind, agate bands and the hollow, sharing the shell's rim
+    # the cut face: polished rind, banded agate, a quartz ring and a deep hollow, sharing the shell's rim
     edge = p[-PHI:].copy()
     edge[:, 0] = 0
-    ks = np.concatenate([np.linspace(0.004, CAVE, 70), np.linspace(CAVE, 0.9, 120)[1:], np.linspace(0.9, 1.0, 12)[1:]])
+    ks = np.concatenate([np.linspace(0.004, CAVE, 90), np.linspace(CAVE, 0.91, 230)[1:], np.linspace(0.91, 1.0, 16)[1:]])
     colors, rough, metal, verts, emit = [], [], [], [], []
     pal = [col(c) for c in AGATE[tier]]
     rind = paint.col[-PHI:]
     circle = np.stack([np.cos(phi), np.sin(phi), np.zeros(PHI)], 1)
-    w1 = fbm(circle, 3.1, 4, tier + 60)
+    w1 = fbm(circle, 2.6, 4, tier + 60)
     w2 = fbm(circle, 6.5, 3, tier + 70)
-    # band edges between the hollow and the rind
-    bands = [(0.6, 0.632, 0), (0.632, 0.665, 1), (0.665, 0.684, 2), (0.684, 0.72, 3), (0.72, 0.733, 0),
-             (0.733, 0.772, 4), (0.772, 0.79, 2), (0.79, 0.832, 5), (0.832, 0.85, 3)]
+    lobes = np.abs(np.sin(phi * 9 + 3 * fbm(circle, 1.7, 2, tier + 75)))  # rounded, grape-like growth
+    jag = np.abs(fbm(circle, 22, 2, tier + 77))
+    bands = agate_bands(tier)
     for k in ks:
-        wave = w1 * 0.05 + w2 * 0.022 * math.sin(k * 23)
-        kk = k + wave * (smooth(0.45, CAVE, k) * (1 - smooth(0.93, 1.0, k)))
+        swell = smooth(0.45, CAVE, k) * (1 - smooth(0.9, 1.0, k))
+        near = 1 - smooth(CAVE, 0.86, k)
+        kk = k + (w1 * 0.045 + w2 * 0.014 * math.sin(k * 19) + lobes * 0.03 * near - 0.018) * swell
         pts = edge * kk[:, None]
         grainy = fbm(pts, 14, 3, 5)
+        cloud = fbm(pts, 4.5, 3, tier + 30)
         c = np.tile(col('#2A2440'), (PHI, 1))
-        r_ = np.full(PHI, 0.3)
-        m_ = np.full(PHI, 0.2)
+        r_ = np.full(PHI, 0.05)
+        m_ = np.full(PHI, 0.12)
         em = np.zeros((PHI, 3))
         depth = np.zeros(PHI)
         if k <= CAVE:
             t = k / CAVE
-            depth[:] = 0.3 * (1 - t ** 2.6)
-            c = np.tile(col('#4A4360') * (1 - t) + col('#1C1830') * t, (PHI, 1))
-            c = c * (1 + grainy[:, None] * 0.5)
-            em[:] = col('#B9AEE0') * 0.14 * (1 - t)
+            depth[:] = DEPTH * (1 - t ** 3.0)
+            bumps, _, ba, _ = voronoi(edge * k, 7.5, tier + 3)
+            depth = depth + (bumps - 0.5) * 0.09 * (1 - t)
+            c = mix(col('#D6CEF2'), col('#3A3060'), smooth(0.15, 0.85, ba * 0.6 + (1 - t) * 0.55))
+            c = c * (1 + grainy[:, None] * 0.4)
+            em[:] = col('#C8B8F8') * (0.34 * (1 - t) ** 1.3 + 0.02)
+            r_[:], m_[:] = 0.18, 0.5
         else:
-            for lo, hi, i in bands:
+            for lo, hi, bc, glow in bands:
                 if lo <= k < hi:
-                    c = np.tile(pal[i], (PHI, 1))
-                    r_[:], m_[:] = 0.07, 0.12
-                    depth[:] = -0.004 * (i % 3) + (0.02 if k < lo + 0.008 else 0)
-                    edge_t = min(k - lo, hi - k) / (hi - lo)
-                    c = c * (0.86 + 0.3 * edge_t) * (1 + grainy[:, None] * 0.16)
-                    em = c * 0.035
-            if k >= 0.85:
-                t = smooth(0.85, 0.9, k)
-                stone = np.clip(rind * 1.08 + 0.08 + grainy[:, None] * 0.28, 0, 1)
+                    mid = min(k - lo, hi - k) / (hi - lo)
+                    c = np.tile(bc, (PHI, 1)) * (0.9 + 0.24 * mid)
+                    c = c * (1 + grainy[:, None] * 0.18 + cloud[:, None] * 0.34)
+                    em = c * glow
+                    depth[:] = 0.004 if mid < 0.12 else 0.0
+            if k < 0.668:  # ragged points of quartz at the lip of the hollow
+                depth = depth + (jag * 0.09) * (1 - smooth(CAVE, 0.668, k))
+                c = c * (0.85 + jag[:, None] * 1.3)
+            if k >= 0.905:
+                stone = np.clip(rind * 1.1 + 0.06 + grainy[:, None] * 0.3, 0, 1)
                 c = stone
-                r_[:], m_[:] = 0.42, 0.05
-                depth[:] = -0.012 * math.sin(math.pi * min(1, (k - 0.85) / 0.15))
+                r_[:], m_[:] = 0.34, 0.08
+                depth[:] = -0.014 * math.sin(math.pi * min(1, (k - 0.905) / 0.095))
+                em = np.zeros((PHI, 3))
                 if k > 0.975:
                     c = rind
-            depth = depth - (0.02 if abs(k - CAVE) < 0.02 else 0.0)
         verts.append(pts - nrm * depth[:, None])
-        colors.append(c), rough.append(r_), metal.append(m_), emit.append(em)
+        colors.append(np.clip(c, 0, 1)), rough.append(r_), metal.append(m_), emit.append(em)
     verts = np.concatenate(verts)
     face_paint = Paint(len(verts), '#000000')
     face_paint.col = np.clip(np.concatenate(colors), 0, 1)
     face_paint.rough, face_paint.metal = np.concatenate(rough), np.concatenate(metal)
     face_paint.emit = np.concatenate(emit)
     painted('face', verts @ rot.T, grid_faces(len(ks), False), face_paint,
-            surface_material(grain=0.1, coat=0.9, emit=2.0, coat_rough=0.02))
+            surface_material(grain=0.06, coat=1.0, emit=2.0, coat_rough=0.015))
 
-    # druzy: a carpet of points lining the hollow, long ones leaning in from the walls
+    # druse: three sizes of points crowding the hollow, the big ones leaning in from the walls
     x = Crystals(tier * 5 + 3)
     rs = x.rs
-    rim_r = np.linalg.norm(edge, axis=1)
 
     def at(k, i):
         q = edge[i % PHI] * k
         t = min(1.0, k / CAVE)
-        return q - nrm * 0.3 * (1 - t ** 2.6)
+        return q - nrm * DEPTH * (1 - t ** 3.0)
 
-    def world(v):
-        return rot @ v
+    def plant(k, i, ln, w, lean, jitter, deep, pale, glow):
+        base = at(k, i)
+        inward = -normalize(edge[i % PHI]) if k > 0.02 else np.zeros(3)
+        axis = normalize(nrm * (0.7 + rs.rand() * 0.35) + inward * (lean * k / CAVE) + rs.normal(size=3) * jitter)
+        x.add(rot @ (base - nrm * 0.02), rot @ axis, ln, w, deep, pale, glow=glow, sides=6, tip=False)
 
-    for row, (k, count, ln, w, dim) in enumerate([(0.545, 34, 0.15, 0.05, 0), (0.465, 27, 0.15, 0.052, 1),
-                                                  (0.36, 20, 0.14, 0.05, 0), (0.25, 14, 0.13, 0.048, 1),
-                                                  (0.13, 8, 0.13, 0.046, 0), (0.0, 1, 0.19, 0.055, 0)]):
+    shades = [('#7A70A8', '#FFFFFF'), ('#4C4478', '#D8CCF8'), ('#A498C8', '#FFFFFF'), ('#5A4C90', '#EDE4FF')]
+    for i in range(520):  # carpet
+        k = math.sqrt(rs.rand()) * CAVE * 0.99
+        deep, pale = shades[rs.randint(4)]
+        plant(k, rs.randint(PHI), 0.04 + rs.rand() * 0.05, 0.013 + rs.rand() * 0.012, 0.75, 0.3, deep, pale, 0.08)
+    for row, (k, count, ln, w) in enumerate([(0.585, 30, 0.14, 0.04), (0.47, 19, 0.16, 0.046), (0.3, 11, 0.13, 0.042),
+                                             (0.12, 5, 0.12, 0.04)]):
         for i in range(count):
-            j = int((i + rs.rand() * 0.4) / count * PHI)
-            kk = k * (0.94 + rs.rand() * 0.1)
-            base = at(kk, j)
-            inward = -normalize(edge[j % PHI]) if kk > 0.02 else np.zeros(3)
-            axis = normalize(nrm * (0.75 + rs.rand() * 0.3) + inward * (0.85 * kk / CAVE) + rs.normal(size=3) * 0.16)
-            deep, pale = ('#8C84AA', '#F6F3FF') if dim == 0 else ('#6E6692', '#DDD6F4')
-            x.add(world(base - nrm * 0.02), world(axis), ln * (0.65 + rs.rand() * 0.7), w * (0.75 + rs.rand() * 0.5),
-                  deep, pale, glow=0.07, tip=False)
-    x.build('druzy', metal=0.55, rough=0.06, bevel=0.005)
+            j = int((i + rs.rand() * 0.7) / count * PHI)
+            deep, pale = shades[(i + row) % 4]
+            plant(k * (0.92 + rs.rand() * 0.12), j, ln * (0.6 + rs.rand() * 0.8), w * (0.7 + rs.rand() * 0.6), 0.95,
+                  0.13, deep, pale, 0.11)
+    for i in range(7):  # a few proud points standing out of the heart
+        j = int((i + rs.rand() * 0.5) / 7 * PHI)
+        plant(0.16 + 0.3 * rs.rand(), j, 0.19 + rs.rand() * 0.09, 0.048 + rs.rand() * 0.02, 0.35, 0.1, '#8478B0',
+              '#FFFFFF', 0.16)
+    x.build('druzy', metal=0.55, rough=0.045, bevel=0.004)
 
     shell_w = p @ rot.T
     lowest = float((shell_w @ UP).min())
@@ -1075,17 +1341,16 @@ def build_half(tier, meta):
     for obj in scene.collection.objects:
         if obj.type == 'MESH':
             obj.location = Vector(off)
-    render_sprite(f'{tier}-half', bloom=0.35)
+    render_sprite(f'{tier}-half', bloom=0.34, quality=80)
 
-    def poly(k, count=48):
+    def poly(k, count=56):
         idx = (np.arange(count) * PHI // count) % PHI
         xy = project((edge[idx] * k) @ rot.T + off)
         return [round(float(v), 3) for v in xy.ravel()]
 
-    mid = project(world(np.zeros(3) - nrm * 0.12) + off)[0]
-    meta['half'][str(tier)] = {'face': poly(0.93), 'cave': poly(CAVE + 0.012),
+    mid = project(rot @ (-nrm * 0.2) + off)[0]
+    meta['half'][str(tier)] = {'face': poly(0.93), 'cave': poly(CAVE + 0.018),
                                'mid': [round(float(mid[0]), 3), round(float(mid[1]), 3)]}
-    del rim_r
 
 
 def build_burst():
@@ -1094,16 +1359,270 @@ def build_burst():
     x = Crystals(5)
     rs = x.rs
     root = np.array([0.0, 0.0, -0.62])
-    count = 15
-    for i in sorted(range(count), key=lambda i: -abs(i - 7)):
+    count = 17
+    for i in sorted(range(count), key=lambda i: -abs(i - count // 2)):
         t = i / (count - 1) - 0.5
-        ang = t * 1.95 + rs.uniform(-0.08, 0.08)
-        ln = 1.45 * (1 - abs(t) * 0.55) * (0.74 if i % 2 else 1.0) * rs.uniform(0.9, 1.08)
-        front = -0.12 if i % 2 else 0.1
-        x.add(root + np.array([t * 0.38, front, 0]), (math.sin(ang), front, math.cos(ang)), ln, 0.075 + ln * 0.055,
-              '#8F86B4', '#F8F6FF', glow=0.1)
-    x.build('burst', metal=0.55, rough=0.06, bevel=0.014)
+        ang = t * 2.05 + rs.uniform(-0.08, 0.08)
+        ln = 1.45 * (1 - abs(t) * 0.55) * (0.7 if i % 2 else 1.0) * rs.uniform(0.9, 1.08)
+        front = -0.14 if i % 2 else 0.1
+        x.add(root + np.array([t * 0.4, front, 0]), (math.sin(ang), front, math.cos(ang)), ln, 0.066 + ln * 0.05,
+              '#7E74AC', '#FBFAFF', glow=0.12)
+    for i in range(34):  # splinters crowding the root
+        t = rs.uniform(-0.5, 0.5)
+        ang = t * 2.4 + rs.uniform(-0.2, 0.2)
+        x.add(root + np.array([t * 0.62, -0.16 + rs.uniform(-0.04, 0.04), rs.uniform(-0.08, 0.04)]),
+              (math.sin(ang), rs.uniform(-0.45, -0.1), math.cos(ang)), 0.2 + rs.rand() * 0.34, 0.03 + rs.rand() * 0.035,
+              '#6C629C', '#EEE9FF', glow=0.1, tip=False)
+    x.build('burst', metal=0.55, rough=0.045, bevel=0.012)
     render_sprite('burst', bloom=0.6)
+
+
+# ====================================================================== special-rock overlays
+# drawn over the finished stone: they are modelled on an average body and fitted to each place
+# at run time (META.trait.box is that body's silhouette)
+GEN = (0.95, 0.83, 0.87, 2.2)
+GEN_SCALE = 0.95
+
+
+def gen_radius(d):
+    a, b, c, e = GEN
+    return GEN_SCALE * (np.abs(d[:, 0] / a) ** e + np.abs(d[:, 1] / b) ** e + np.abs(d[:, 2] / c) ** e) ** (-1 / e)
+
+
+def gen_surf(d, lift=0.0):
+    d = normalize(np.atleast_2d(np.asarray(d, float)))
+    return d * (gen_radius(d) + lift)[:, None]
+
+
+def gen_frame():
+    """The average body's offset onto the bench and its silhouette box."""
+    d, _ = sphere(5)
+    p = gen_surf(d)
+    low = -0.7 * GEN_SCALE
+    p[:, 2] = np.where(p[:, 2] < low, low + (p[:, 2] - low) * 0.22, p[:, 2])
+    off = np.array([0, 0, (-FLOOR * 0.985 - float((p @ UP).min())) / UP[2]])
+    xy = project(p + off)
+    box = [float(xy[:, 0].min()), float(xy[:, 1].min()), float(xy[:, 0].max()), float(xy[:, 1].max())]
+    return off, [round(v, 3) for v in box]
+
+
+def hull(pts):
+    pts = sorted(set(map(tuple, np.round(pts, 3).tolist())))
+
+    def half_hull(seq):
+        out = []
+        for p in seq:
+            while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                    - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out[:-1]
+
+    return half_hull(pts) + half_hull(pts[::-1])
+
+
+def lonlat(lon, lat):
+    return np.stack([np.sin(lon) * np.cos(lat), -np.cos(lon) * np.cos(lat), np.sin(lat)], -1)
+
+
+def plate(dirs, lift=0.085, color='#8796B8', trim='#D9A441', rivets=(), name='plate'):
+    """A thick domed metal plate over a grid of directions (rows x cols x 3); returns its outline."""
+    rows, cols, _ = dirs.shape
+    flat = dirs.reshape(-1, 3)
+    u = np.linspace(-1, 1, cols)[None, :].repeat(rows, 0)
+    v = np.linspace(-1, 1, rows)[:, None].repeat(cols, 1)
+    rim = np.maximum(np.abs(u), np.abs(v)).ravel()
+    dome = (1 - rim ** 6) * 0.03
+    outer = gen_surf(flat, lift + dome)
+    inner = gen_surf(flat, 0.005)
+    faces = []
+    for r in range(rows - 1):
+        for c in range(cols - 1):
+            i = r * cols + c
+            faces.append([i, i + 1, i + cols + 1, i + cols])
+    edge = ([c for c in range(cols)] + [r * cols + cols - 1 for r in range(1, rows)]
+            + [(rows - 1) * cols + c for c in range(cols - 2, -1, -1)] + [r * cols for r in range(rows - 2, 0, -1)])
+    base = len(outer)
+    wall = []
+    for j, i in enumerate(edge):
+        nxt = edge[(j + 1) % len(edge)]
+        wall.append([i, base + j, base + (j + 1) % len(edge), nxt])
+    verts = np.concatenate([outer, inner[edge]])
+    paint = Paint(len(verts), color, rough=0.27, metal=1.0)
+    brushed = fbm(verts * np.array([1.0, 1.0, 5.0]), 7, 3, 4)
+    paint.col = np.clip(paint.col * (1 + brushed * 0.35)[:, None], 0, 1)
+    worn = np.zeros(len(verts))
+    worn[:base] = smooth(0.72, 0.93, rim)
+    paint.put(worn, '#D5E0FA', rough=0.16)
+    dent, _, da, _ = voronoi(verts, 9, 8)
+    paint.put((dent < 0.24) & (da > 0.8), '#424C68', rough=0.5)
+    painted(name, verts, faces + wall, paint, surface_material(grain=0.1, coat=0.4, emit=1.0))
+    loop = list(edge) + [edge[0]]
+    tube(gen_surf(flat[loop], lift + 0.008), 0.024, trim, rough=0.2, sides=10)
+    for ru, rv in rivets:
+        dd = dirs[int((rv + 1) / 2 * (rows - 1)), int((ru + 1) / 2 * (cols - 1))]
+        at = gen_surf(dd, lift + 0.028)[0]
+        ball(at, 0.042, '#FFD060', rough=0.14, metal=1.0, squash=0.7, axis=dd, emit=0.02)
+    return gen_surf(flat[edge], lift + 0.035)
+
+
+def build_armor(meta):
+    setup()
+    off, box = gen_frame()
+    polys = []
+
+    def rect(lon0, lon1, lat0, lat1, rivets, chamfer=0.16, **kw):
+        rows, cols = 18, 30
+        lat = np.linspace(lat0, lat1, rows)[:, None].repeat(cols, 1)
+        v = np.linspace(-1, 1, rows)[:, None]
+        cut = chamfer * np.abs(v) ** 6
+        lon = (lon0 + cut) + np.linspace(0, 1, cols)[None, :] * (lon1 - lon0 - 2 * cut)
+        polys.append(plate(lonlat(lon, lat), rivets=rivets, **kw))
+
+    four = ((-0.8, -0.62), (0.8, -0.62), (-0.8, 0.62), (0.8, 0.62))
+    rect(-1.5, 1.5, 0.52, 1.38, ((-0.82, -0.6), (-0.3, -0.62), (0.3, -0.62), (0.82, -0.6)), chamfer=0.3)
+    rect(-1.6, -0.06, 0.04, 0.45, four)
+    rect(0.06, 1.6, 0.04, 0.45, four)
+    rect(-1.55, -0.42, -0.66, -0.05, four, color='#74829F')
+    rect(0.42, 1.55, -0.66, -0.05, four, color='#74829F')
+    # the clasp in the middle: a round boss with a slot
+    c = lonlat(np.array(0.0), np.array(-0.3))
+    u, v, w = basis(c)
+    n = 25
+    g = np.linspace(-1, 1, n)
+    gu, gv = np.meshgrid(g, g)
+    # square grid mapped onto a disc
+    du, dv = gu * np.sqrt(1 - gv ** 2 / 2), gv * np.sqrt(1 - gu ** 2 / 2)
+    dirs = normalize(c[None, None, :] + 0.3 * (du[..., None] * u + dv[..., None] * v))
+    if np.dot(np.cross(dirs[0, -1] - dirs[0, 0], dirs[-1, 0] - dirs[0, 0]), c) < 0:
+        dirs = dirs[:, ::-1]
+    polys.append(plate(dirs, lift=0.12, color='#9AA8C8', rivets=()))
+    ring = [gen_surf(c + 0.17 * (u * math.cos(t) + v * math.sin(t)), 0.16)[0] for t in np.linspace(0, math.tau, 48)]
+    tube(ring, 0.028, '#FFC850', sides=10)
+    ball(gen_surf(c, 0.145)[0], 0.085, '#171426', rough=0.3, metal=0.6, squash=0.4, axis=c, emit=0.0)
+    ball(gen_surf(c + v * 0.02, 0.178)[0], 0.032, '#FF7A30', rough=0.2, metal=0.2, squash=0.6, axis=c, emit=1.2)
+    for obj in bpy.context.scene.collection.objects:
+        if obj.type == 'MESH':
+            obj.location = Vector(off)
+    render_sprite('trait-armor', bloom=0.3, outline=2.2, quality=80)
+    meta['trait']['box'] = box
+    meta['trait']['armor'] = [[v for q in hull(project(p + off)) for v in q] for p in polys]
+
+
+def cut_gem(at, axis, r, color, sides, stretch, spin, seed):
+    """A faceted stone: every facet has its own vertices and its own shade, so it flashes."""
+    u, v, w = basis(axis)
+    rs = np.random.RandomState(seed)
+    deep, pale = col(color), col(mix_hex(color, '#FFFFFF', 0.72))
+
+    def ring(n, rad, h, turn):
+        out = []
+        for i in range(n):
+            a = spin + turn + i * math.tau / n
+            x, y = math.cos(a) * rad * stretch, math.sin(a) * rad
+            out.append(at + u * x + v * y + w * h)
+        return out
+
+    girdle = ring(sides * 2, r, 0.0, 0)
+    mid = ring(sides, r * 0.84, r * 0.3, math.pi / sides / 2)
+    table = ring(sides, r * 0.52, r * 0.46, 0)
+    tris = []
+    for i in range(sides):
+        j = (i + 1) % sides
+        g0, g1, g2 = girdle[2 * i], girdle[2 * i + 1], girdle[(2 * i + 2) % (2 * sides)]
+        tris += [(g0, g1, mid[i]), (g1, g2, mid[i]), (g2, mid[j], mid[i]), (mid[i], mid[j], table[j]),
+                 (mid[i], table[j], table[i])]
+    top = at + w * r * 0.5
+    for i in range(sides):
+        tris.append((table[i], table[(i + 1) % sides], top))
+    verts, faces, colors, emit = [], [], [], []
+    for n, tri in enumerate(tris):
+        shade = rs.choice([0.0, 0.12, 0.3, 0.55, 0.9], p=[0.28, 0.25, 0.22, 0.15, 0.1])
+        c = deep * (1 - shade) + pale * shade
+        start = len(verts)
+        verts += list(tri)
+        faces.append([start, start + 1, start + 2])
+        colors += [c] * 3
+        emit += [c * (0.14 + 0.3 * (shade > 0.5))] * 3
+    paint = Paint(len(verts), '#000000', rough=0.03, metal=0.55)
+    paint.col, paint.emit = np.array(colors), np.array(emit)
+    painted('gem', verts, faces, paint, surface_material(grain=0.0, coat=1.0, emit=1.5, coat_rough=0.02),
+            shade_smooth=False)
+
+
+GEMS = [  # screen x, screen up, radius, colour, sides, stretch
+    (0.02, 0.06, 0.2, '#F0143C', 8, 1.0), (-0.48, 0.34, 0.135, '#1466F0', 8, 1.0), (0.47, 0.37, 0.145, '#0CB86A', 4, 1.3),
+    (-0.55, -0.22, 0.125, '#9A24E8', 4, 1.3), (0.55, -0.2, 0.12, '#FFA000', 8, 1.0), (0.04, 0.58, 0.11, '#BFEFFF', 8, 1.0),
+    (-0.2, -0.45, 0.11, '#0CB86A', 8, 1.0), (0.3, -0.42, 0.095, '#1466F0', 6, 1.0), (-0.74, 0.08, 0.075, '#FF4FA0', 6, 1.0),
+    (0.75, 0.1, 0.075, '#F0143C', 6, 1.0),
+]
+
+
+def build_studded(meta):
+    setup()
+    off, box = gen_frame()
+    out = []
+    for i, (sx, sz, r, color, sides, stretch) in enumerate(GEMS):
+        sx, sz = sx * 1.1, sz * 1.1
+        d = normalize(np.array([sx, -math.sqrt(max(0.12, 1 - sx * sx - sz * sz)), sz]))
+        at = gen_surf(d, 0.02)[0]
+        u, v, _ = basis(d)
+        spin = 0.4 if sides != 4 else math.pi / 4
+        ball(at - d * 0.012, r * 1.34 * (stretch ** 0.5), '#1C1020', rough=0.55, metal=0.2, squash=0.22, axis=d, emit=0.0)
+        rim = [at + d * 0.03 + u * math.cos(t) * r * 1.13 * stretch + v * math.sin(t) * r * 1.13
+               for t in np.linspace(0, math.tau, 40)]
+        tube(rim, r * 0.2, '#FFCB45', rough=0.13, sides=10)
+        cut_gem(at + d * 0.045, d, r, color, sides, stretch, spin, 100 + i)
+        for k in range(4):
+            t = k * math.tau / 4 + math.pi / 4
+            q = at + d * 0.075 + u * math.cos(t) * r * 1.02 * stretch + v * math.sin(t) * r * 1.02
+            ball(q, r * 0.17, '#FFE9A0', rough=0.1, metal=1.0, emit=0.05)
+        xy = project(at + d * (0.05 + r * 0.45) + off)[0]
+        out += [round(float(xy[0]), 3), round(float(xy[1]), 3), round(r, 3)]
+    for obj in bpy.context.scene.collection.objects:
+        if obj.type == 'MESH':
+            obj.location = Vector(off)
+    render_sprite('trait-studded', bloom=0.35, outline=1.6, quality=82)
+    meta['trait']['box'] = box
+    meta['trait']['gems'] = out
+
+
+TWIN = (('#0072E0', '#9FFBFF'), ('#D8006C', '#FFB8E4'))
+
+
+def build_twin(meta):
+    setup()
+    off, box = gen_frame()
+    x = Crystals(23)
+    for side, deg, front, lean, ln, w, count in (
+            (0, 150, 0.2, 148, 0.56, 0.125, 6), (0, 112, -0.1, 108, 0.4, 0.09, 4), (0, 208, 0.6, 196, 0.34, 0.085, 5),
+            (1, 30, 0.2, 32, 0.56, 0.125, 6), (1, 68, -0.1, 72, 0.4, 0.09, 4), (1, 332, 0.6, 344, 0.34, 0.085, 5)):
+        d = screen_dir(deg, front)
+        x.cluster(gen_surf(d)[0] * 0.9, screen_dir(lean, front * 0.6), ln, w, *TWIN[side], count, glow=0.42)
+    rs = x.rs
+    seam = []
+    for i, t in enumerate(np.linspace(0, 1, 13)):
+        sz = 0.9 - 1.6 * t
+        sx = 0.13 * math.sin(t * math.tau * 1.05) + (0.035 if i % 2 else -0.035)
+        seam.append(normalize(np.array([sx, -math.sqrt(max(0.1, 1 - sx * sx - sz * sz)), sz])))
+    seam = np.array(seam)
+    pts = gen_surf(seam, 0.03)
+    tube(pts, lambda t: 0.008 + 0.014 * math.sin(math.pi * t), '#FFFFFF', rough=0.1, metal=0.2, emit='#FFF2D0')
+    for side, sgn in ((0, -1), (1, 1)):
+        line = gen_surf(seam + np.array([sgn * 0.055, 0, 0]), 0.022)
+        tube(line, lambda t: 0.005 + 0.012 * math.sin(math.pi * t), TWIN[side][0], rough=0.1, metal=0.2,
+             emit=TWIN[side][0])
+        for i in range(1, 12, 2):
+            d = normalize(seam[i] + np.array([sgn * 0.09, 0, rs.uniform(-0.05, 0.05)]))
+            x.add(gen_surf(d)[0] * 0.99, normalize(d + np.array([sgn * 0.9, 0, 0.3])), 0.09 + rs.rand() * 0.06,
+                  0.028, *TWIN[side], glow=0.45, tip=False)
+    x.build()
+    for obj in bpy.context.scene.collection.objects:
+        if obj.type == 'MESH':
+            obj.location = Vector(off)
+    render_sprite('trait-twin', bloom=0.9, outline=1.4, quality=82)
+    meta['trait']['box'] = box
+    meta['trait']['seam'] = [round(float(v), 3) for v in project(pts + off).ravel()]
 
 
 # ====================================================================== meta
@@ -1112,35 +1631,49 @@ def load_meta():
         m = re.search(r'= (\{.*\});', open(META_PATH).read(), re.S)
         if m:
             return json.loads(m.group(1))
-    return {'outline': {}, 'fx': {}, 'half': {}}
+    return {'outline': {}, 'fx': {}, 'half': {}, 'trait': {}}
 
 
-def save_meta(meta):
-    body = json.dumps(meta, separators=(',', ':'), sort_keys=True)
-    with open(META_PATH, 'w') as f:
-        f.write('/* Generated by art/geodes.py: do not edit. Canvas units are geode radii, origin at the centre. */\n')
-        f.write('export interface GeodeMeta {\n'
-                '  outline: Record<string, number[]>;\n'
-                '  fx: Record<string, { veins: number[][]; tips: number[] }>;\n'
-                '  half: Record<string, { face: number[]; cave: number[]; mid: number[] }>;\n'
-                '}\n')
-        f.write(f'export const META: GeodeMeta = {body};\n')
+def save_meta(fresh):
+    """Merge this job's entries into the file; several jobs may run side by side."""
+    with open(os.path.join(tempfile.gettempdir(), 'geode-meta.lock'), 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        meta = load_meta()
+        for section, entries in fresh.items():
+            meta.setdefault(section, {}).update(entries)
+        body = json.dumps(meta, separators=(',', ':'), sort_keys=True)
+        with open(META_PATH, 'w') as f:
+            f.write('/* Generated by art/geodes.py: do not edit. Canvas units are geode radii, origin at the centre. */\n')
+            f.write('export interface GeodeMeta {\n'
+                    '  outline: Record<string, number[]>;\n'
+                    '  /** win: centre and half-size of the crystal window; spots: ridge points that catch the light. */\n'
+                    '  fx: Record<string, { veins: number[][]; tips: number[]; win: number[]; spots: number[] }>;\n'
+                    '  half: Record<string, { face: number[]; cave: number[]; mid: number[] }>;\n'
+                    '  /** The average body the special-rock overlays are modelled on. */\n'
+                    '  trait: { box: number[]; armor: number[][]; gems: number[]; seam: number[] };\n'
+                    '}\n')
+            f.write(f'export const META: GeodeMeta = {body};\n')
+
+
+TRAITS = {'armor': build_armor, 'studded': build_studded, 'twin': build_twin}
 
 
 def main(args):
     jobs = []
-    for a in args or [str(t) for t in range(1, 9)] + ['burst']:
-        if a == 'burst':
-            jobs.append((0, 'burst'))
+    for a in args or [str(t) for t in range(1, 9)] + ['burst'] + list(TRAITS):
+        if a == 'burst' or a in TRAITS:
+            jobs.append((0, a))
         elif ':' in a:
             t, r = a.split(':')
             jobs.append((int(t), r))
         else:
             jobs += [(int(a), r) for r in RARITIES + ['half']]
-    meta = load_meta()
     for tier, kind in jobs:
+        meta = {'outline': {}, 'fx': {}, 'half': {}, 'trait': {}}
         if kind == 'burst':
             build_burst()
+        elif kind in TRAITS:
+            TRAITS[kind](meta)
         elif kind == 'half':
             build_half(tier, meta)
         else:

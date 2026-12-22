@@ -34,6 +34,12 @@ export interface HammerPose {
   /** 0..1 streak charge (streak >= 5): a halo and crawling arcs. */
   electric: number;
   alpha?: number;
+  /** 0..1 white heat on the head. */
+  flash?: number;
+  /** An after-image: just the metal, no lights or charge. */
+  ghost?: boolean;
+  /** Length along the haft, stretched by speed (1 = true size). */
+  stretch?: number;
 }
 
 /** Copy the sprite rows covering design y0..y1 into the box (x, dy, SPAN, dh). */
@@ -291,12 +297,13 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
   ctx.globalAlpha *= pose.alpha ?? 1;
   ctx.translate(pose.x, pose.y);
   ctx.rotate(pose.angle);
-  ctx.scale(s, s);
+  const long = pose.stretch ?? 1;
+  ctx.scale(s / Math.sqrt(long), s * long);
   ctx.imageSmoothingQuality = 'high';
 
-  if (d.aura) glow(ctx, 0, headY, 60 + Math.sin(time * 2.6) * 3, d.aura, 0.42);
+  if (d.aura && !pose.ghost) glow(ctx, 0, headY, 60 + Math.sin(time * 2.6) * 3, d.aura, 0.42);
 
-  const k = pose.electric > 0.01 ? pose.electric : 0;
+  const k = pose.electric > 0.01 && !pose.ghost ? pose.electric : 0;
   const charge = k && img ? chargeOf(visual, img) : null;
   const stretch = 1 / Math.sqrt(sq);
   // the halo goes behind the whole hammer, so the art stays clean on top of it
@@ -317,16 +324,23 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
 
   ctx.translate(0, headY);
   ctx.scale(sq, stretch);
-  d.under?.(ctx, time);
+  if (!pose.ghost) d.under?.(ctx, time);
   if (img) {
     headSlice(ctx, img);
-    if (d.grade > 0) shine(ctx, img, time, d.grade === 2 ? 2.6 : 3.4, 0.75);
+    if (d.grade > 0 && !pose.ghost) shine(ctx, img, time, d.grade === 2 ? 2.6 : 3.4, 0.75);
+    const white = (pose.flash ?? 0) > 0.02 ? tinted(visual, img, '#FFFFFF') : null;
+    if (white) {
+      const base = ctx.globalAlpha;
+      ctx.globalAlpha = base * Math.min(1, pose.flash!) * 0.85;
+      headSlice(ctx, white);
+      ctx.globalAlpha = base;
+    }
   } else {
     ctx.translate(0, -headY);
     placeholder(ctx, d, headY);
     ctx.translate(0, headY);
   }
-  d.live?.(ctx, time);
+  if (!pose.ghost) d.live?.(ctx, time);
   if (charge) {
     // a crackle: the arcs jump to a new shape, and dim between some jumps
     const step = Math.floor(time * 11);

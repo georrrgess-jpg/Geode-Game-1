@@ -1,9 +1,12 @@
 /**
- * Every economy and feel number in the game (v3: paced for about ten hours, see docs/DESIGN_V3.md).
+ * Every economy and feel number in the game (v4: places open over about ten hours, artisan level 60 takes
+ * about a day of play; see docs/DESIGN_V4.md).
  * Modules import from here; no magic numbers elsewhere. tests/pacing.test.ts guards the pacing.
  */
 import { ERAS, getTier, MAX_TIER } from '../data/catalog';
-import type { EquippedHammer, HammerVisual, HitGrade, Rarity, UpgradeKind, Zones } from '../shared/types';
+import type {
+  EquippedHammer, HammerVisual, HitGrade, Rarity, RockTrait, SkillId, UpgradeKind, Zones,
+} from '../shared/types';
 
 // ---------- Rounding ----------
 const LADDER = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3, 3.5, 4, 4.5, 5, 5.5, 6, 7, 8, 9];
@@ -40,17 +43,26 @@ function twoFigures(n: number, prev: number): number {
   return Math.max(Math.round(n / step(n)) * step(n), prev + step(prev));
 }
 
-/** A strictly increasing series of price tags; past `knee` steps it climbs by `late` instead. */
-function priceSeries(first: number, growth: number, knee = 999, late = growth): (step: number) => number {
+/**
+ * A strictly increasing series of price tags that grows by `growth` a step. From each knee on it grows
+ * by that knee's rate instead, in two-figure prices.
+ */
+function priceSeries(first: number, growth: number, knees: Array<[step: number, growth: number]> = []): (step: number) => number {
   const cache: number[] = [nice(first)];
+  let raw = first;
   return (step) => {
     const n = Math.max(1, Math.min(999, Math.floor(step)));
     while (cache.length < n) {
       const prev = cache[cache.length - 1]!;
-      const raw = first * Math.pow(growth, Math.min(cache.length, knee - 1)) * Math.pow(late, Math.max(0, cache.length - knee + 1));
-      cache.push(
-        cache.length < knee ? Math.max(nice(raw), niceAbove(prev)) : twoFigures(raw, prev),
-      );
+      let rate = growth;
+      let fine = false;
+      for (const [from, late] of knees) {
+        if (cache.length + 1 < from) break;
+        rate = late;
+        fine = true;
+      }
+      raw *= rate;
+      cache.push(fine ? twoFigures(raw, prev) : Math.max(nice(raw), niceAbove(prev)));
     }
     return cache[n - 1]!;
   };
@@ -92,10 +104,38 @@ export const RECUT_TIMEOUT = 8; // dial ignored this long -> sells at face value
 export const RECUT_RESULT_TIME = 1.0;
 
 // ---------- Upgrades ----------
-/** The first buys are cheap (the tutorial needs one), then 23% a level up to Power 60 and 7.5% after. */
+/**
+ * The first buys are cheap (the tutorial needs one), then 23% a level up to Power 15. From there the
+ * curve runs through these prices, one at each rank maximum, so Power reaches its maximum now and then
+ * and not all the time. Past the last maximum it grows 4.5% a level.
+ */
 const EARLY_POWER = [60, 120, 250, 400];
-const powerPrice = priceSeries(300, 1.23, 60, 1.075);
+const POWER_ANCHORS: Array<[level: number, price: number]> = [
+  [15, 6_000], [25, 200_000], [35, 3e6], [45, 5e7], [55, 5e8], [65, 2.4e9], [75, 1.5e10], [90, 6e10],
+];
+export const POWER_LATE_GROWTH = 1.045;
+const powerPrice = priceSeries(300, 1.23, [
+  ...POWER_ANCHORS.slice(1).map(([level, price], i): [number, number] => {
+    const [from, low] = POWER_ANCHORS[i]!;
+    return [from + 1, (price / low) ** (1 / (level - from))];
+  }),
+  [POWER_ANCHORS[POWER_ANCHORS.length - 1]![0] + 1, POWER_LATE_GROWTH],
+]);
 export const hammerCost = (level: number): number => EARLY_POWER[Math.max(1, Math.floor(level)) - 1] ?? powerPrice(level);
+
+/** The price curve before v4: 23% a level to Power 60, then 7.5%. Only used to carry old saves over. */
+const v3PowerPrice = priceSeries(300, 1.23, [[61, 1.075]]);
+/**
+ * Power is dearer per level since v4. A save from before keeps every level, and this many of them are
+ * left out of the price and of the rank maximum, so its next level costs about what it did before.
+ */
+export function legacyPowerCredit(level: number): number {
+  if (level <= EARLY_POWER.length) return 0;
+  const was = v3PowerPrice(level);
+  let same = 1;
+  while (same < level && hammerCost(same + 1) <= was) same++;
+  return level - same;
+}
 /** Each Power level adds this share of the place's base value. */
 export const POWER_STEP = 0.2;
 /** Every tenth Power level also multiplies the pay by this: a jump you can feel. The first four bring a new hammer. */
@@ -114,21 +154,27 @@ export const hammerEvolutions = (L: number): number =>
 export const hammerValueMult = (L: number): number =>
   (1 + POWER_STEP * (L - 1)) * POWER_SURGE_MULT ** Math.floor(Math.max(0, L) / POWER_SURGE_EVERY);
 
-export const luckCost = priceSeries(600, 1.55);
-export const chiselCost = priceSeries(1_500, 1.8);
+/** Fortune and Buddy turn steeper part of the way up, so there is still something to save for late on. */
+export const luckCost = priceSeries(600, 1.55, [[13, 1.76]]);
+export const chiselCost = priceSeries(1_500, 1.8, [[9, 2]]);
 /** Price of the upgrade from the current level (level 0 buys the unlock). */
 export const chiselUpgradeCost = (current: number): number => chiselCost(current + 1);
 
 // ---------- Buddies: they chip the waiting rock, only the player's hit opens it ----------
 /** Past this level a buddy would gain nothing, so no more are sold. */
 export const CHISEL_MAX = 20;
-/** Seconds between chips: 3.0s at level 1, a tenth faster every level. */
-export const chiselInterval = (L: number): number =>
-  L <= 0 ? 0 : (31 - Math.min(CHISEL_MAX, L)) / 10;
+/** Seconds between chips: 3.0s at level 1, a tenth faster every level; Buddy Trainer shortens it further. */
+export const chiselInterval = (L: number, trainer = 0): number =>
+  L <= 0 ? 0 : ((31 - Math.min(CHISEL_MAX, L)) / 10) * (1 - TRAINER_STEP * trainer);
 /** Most chips one rock can hold: 3, then one more at levels 5, 10 and 15. */
 export const buddyChipMax = (L: number): number => (L <= 0 ? 0 : Math.min(6, 3 + Math.floor(L / 5)));
-/** Extra payout of a fully chipped rock: +11% at level 1, one point per level, +30% at level 20. */
-export const buddyFullBonus = (L: number): number => (L <= 0 ? 0 : (10 + Math.min(CHISEL_MAX, L)) / 100);
+/**
+ * Extra payout of a fully chipped rock: +11% at level 1, one point a level to +18% at level 8, then two
+ * points a level (the prices are steeper there) to +42% at level 20.
+ */
+export const BUDDY_BIG_STEP_AFTER = 8;
+export const buddyFullBonus = (L: number): number =>
+  L <= 0 ? 0 : (10 + Math.min(CHISEL_MAX, L) + Math.max(0, Math.min(CHISEL_MAX, L) - BUDDY_BIG_STEP_AFTER)) / 100;
 /** Extra payout for this many chips, 0.2 = +20%. */
 export const buddyBonus = (L: number, chips: number): number => {
   const max = buddyChipMax(L);
@@ -141,7 +187,22 @@ export const isMilestone = (level: number): boolean => level > 0 && level % MILE
 export const nextMilestone = (level: number): number => (Math.floor(level / MILESTONE_EVERY) + 1) * MILESTONE_EVERY;
 export const upgradeCost = (kind: UpgradeKind, level: number): number =>
   kind === 'hammer' ? hammerCost(level) : kind === 'luck' ? luckCost(level) : chiselUpgradeCost(level);
-/** Highest level that can be bought (Infinity for Power). */
+/**
+ * Power's maximum rises with the artisan's rank: from `level` on, Power can be bought up to `cap`.
+ * The last entry lifts the limit for good.
+ */
+export const POWER_CAPS: ReadonlyArray<{ level: number; cap: number }> = [
+  { level: 1, cap: 15 }, { level: 5, cap: 25 }, { level: 10, cap: 35 }, { level: 15, cap: 45 },
+  { level: 20, cap: 55 }, { level: 25, cap: 65 }, { level: 30, cap: 75 }, { level: 35, cap: 90 },
+  { level: 40, cap: Infinity },
+];
+export function powerCap(artisanLevel: number): number {
+  let cap = POWER_CAPS[0]!.cap;
+  for (const c of POWER_CAPS) if (artisanLevel >= c.level) cap = c.cap;
+  return cap;
+}
+
+/** The highest level there is at any rank (Infinity for Power; see powerCap for the rank limit). */
 export const upgradeCap = (kind: UpgradeKind): number =>
   kind === 'chisel' ? CHISEL_MAX : kind === 'luck' ? LUCK_MAX : Infinity;
 
@@ -155,8 +216,11 @@ export const MISS_ASSIST_AFTER = 3;
 export const MISS_ASSIST_BONUS = 0.025;
 export const PERFECT_CAP = 0.24;
 
-export function perfectHalf(L: number, opts: { fever?: boolean; hammer?: EquippedHammer; missStreak?: number } = {}): number {
+export function perfectHalf(
+  L: number, opts: { fever?: boolean; hammer?: EquippedHammer; missStreak?: number; steady?: number } = {},
+): number {
   let half = Math.min(0.15, 0.075 + 0.003 * (L - 1));
+  half *= 1 + STEADY_STEP * (opts.steady ?? 0);
   if (opts.hammer === 'cosmic') half *= 1.2;
   if ((opts.missStreak ?? 0) >= MISS_ASSIST_AFTER) half += MISS_ASSIST_BONUS;
   if (opts.fever) half *= FEVER_ZONE_MULT;
@@ -168,7 +232,9 @@ export function jackpotHalf(L: number, hammer: EquippedHammer = 'standard'): num
   return hammer === 'prism' ? half * 1.35 : half;
 }
 
-export function zonesFor(opts: { hammerLevel: number; hammer: EquippedHammer; fever: boolean; missStreak: number }): Zones {
+export function zonesFor(
+  opts: { hammerLevel: number; hammer: EquippedHammer; fever: boolean; missStreak: number; steady?: number },
+): Zones {
   const perfect = perfectHalf(opts.hammerLevel, opts);
   return {
     jackpotHalf: jackpotHalf(opts.hammerLevel, opts.hammer),
@@ -200,7 +266,9 @@ export const GOLDEN_MULT = 5;
 export const GOLDEN_AFTER_ROCKS = 8;
 export const BOOST_MULT = 2;
 
-export function streakMult(streak: number): number {
+export function streakMult(streak: number, combo = 0): number {
+  // Combo Master adds a step past x2 per rank: x2.25 at 10 in a row, x2.5 at 12, x2.75 at 14.
+  for (let r = Math.min(SKILL_MAX.combo, combo); r > 0; r--) if (streak >= 8 + 2 * r) return 2 + COMBO_STEP * r;
   if (streak >= 8) return 2;
   return [1, 1.1, 1.2, 1.3, 1.5, 1.5, 1.5, 1.5][Math.max(0, streak)]!;
 }
@@ -264,9 +332,18 @@ export function rollSlot(rarity: Rarity, rand: number): number {
 }
 
 // ---------- Artisan ----------
-/** XP to go from `level` to the next: 100, 270, 440 ... a straight line, so late levels stay reachable. */
-export const xpForLevel = (level: number): number => 100 + 170 * (Math.max(1, Math.floor(level)) - 1);
-export const ROAD_MAX_LEVEL = 40;
+export const ARTISAN_MAX = 60;
+/**
+ * XP to go from `level` to the next: a straight line, so late levels stay reachable.
+ * From ARTISAN_MAX on it is the price of each Mastery Star.
+ */
+export const XP_FIRST = 100;
+export const XP_STEP = 200;
+export const xpForLevel = (level: number): number =>
+  XP_FIRST + XP_STEP * (Math.min(ARTISAN_MAX, Math.max(1, Math.floor(level))) - 1);
+export const ROAD_MAX_LEVEL = ARTISAN_MAX;
+/** Coins added by each Mastery Star, without end. */
+export const MASTERY_STAR_BONUS = 0.01;
 /**
  * Coin rewards are counted in cracks (src/data/rewards.ts) and priced at what a crack is worth now,
  * so none is ever tiny. REWARD_FLOOR is the fewest cracks any of them is worth, before rounding.
@@ -292,8 +369,14 @@ export const SHARD_BONUS = 0.2;
 export const shardMult = (totalShards: number): number => 1 + SHARD_BONUS * totalShards;
 export const hammerCoinMult = (h: EquippedHammer): number => (h === 'magnet' ? 1.25 : h === 'cosmic' ? 1.5 : 1);
 
-export function globalCoinMult(o: { shelfCount: number; totalShards: number; hammer: EquippedHammer }): number {
-  return shelfMult(o.shelfCount) * shardMult(o.totalShards) * hammerCoinMult(o.hammer);
+export function globalCoinMult(o: {
+  shelfCount: number; totalShards: number; hammer: EquippedHammer;
+  hammerMastery?: number; crystalStars?: number; masteryStars?: number;
+}): number {
+  return shelfMult(o.shelfCount) * shardMult(o.totalShards) * hammerCoinMult(o.hammer) *
+    (1 + HAMMER_MASTERY_BONUS * (o.hammerMastery ?? 0)) *
+    (1 + CRYSTAL_STAR_BONUS * (o.crystalStars ?? 0)) *
+    (1 + MASTERY_STAR_BONUS * (o.masteryStars ?? 0));
 }
 
 export function crackValue(o: {
@@ -301,6 +384,10 @@ export function crackValue(o: {
   streak: number; globalMult: number; fever?: boolean; mega?: boolean; golden?: boolean; boost?: boolean;
   /** Overrides GRADE_MULT[grade], used for the Mega-Geode average. */
   gradeMult?: number;
+  /** Combo Master rank. */
+  combo?: number;
+  /** Any further multiplier: skills, special rocks. */
+  bonus?: number;
 }): number {
   const v =
     getTier(o.tier).baseValue *
@@ -308,7 +395,8 @@ export function crackValue(o: {
     (o.gradeMult ?? GRADE_MULT[o.grade]) *
     RARITY_MULT[o.rarity] *
     masteryMult(o.stars) *
-    streakMult(o.streak) *
+    streakMult(o.streak, o.combo) *
+    (o.bonus ?? 1) *
     o.globalMult *
     (o.fever ? FEVER_PAYOUT : 1) *
     (o.mega ? MEGA_BURST : 1) *
@@ -346,3 +434,66 @@ export const CAT_GEMS = 1;
 export const CAT_COOLDOWN = 300; // seconds
 export const CHEST_EVERY = 60;
 export const GOAL_SLOTS = 3;
+
+// ---------- Skills ----------
+export const SKILL_MAX: Record<SkillId, number> = {
+  steady: 5, heavy: 5, combo: 3, keen: 5, appraiser: 5, hunter: 5, scholar: 5, fever: 5, trainer: 3,
+};
+/** Points that can ever be spent; one is earned per artisan level from 2 until then. */
+export const SKILL_POINTS_MAX = Object.values(SKILL_MAX).reduce((a, b) => a + b, 0);
+/** Artisan level that opens each row. */
+export const SKILL_ROW_LEVELS = [1, 10, 20];
+export const RESPEC_GEMS = 100;
+export const STEADY_STEP = 0.04; // wider Perfect zone per rank
+export const HEAVY_STEP = 0.04; // Perfect and Jackpot pay
+export const COMBO_STEP = 0.25; // streak bonus per extra step
+export const KEEN_STEP = 0.1; // more golden geodes
+export const APPRAISER_STEP = 0.03; // repeat crystals
+export const HUNTER_STEP = 3; // cracks off each chest
+export const SCHOLAR_STEP = 0.04; // XP
+export const FEVER_HEART_STEP = 0.6; // seconds of Gold Fever
+export const TRAINER_STEP = 0.1; // shorter time between chips
+
+export const heavyMult = (rank: number, grade: HitGrade): number =>
+  grade === 'PERFECT' || grade === 'JACKPOT' ? 1 + HEAVY_STEP * rank : 1;
+export const goldenChance = (keen: number): number => GOLDEN_CHANCE * (1 + KEEN_STEP * keen);
+export const appraiserMult = (rank: number, repeat: boolean): number => (repeat ? 1 + APPRAISER_STEP * rank : 1);
+export const chestNeed = (hunter: number): number => CHEST_EVERY - HUNTER_STEP * hunter;
+export const xpMult = (scholar: number): number => 1 + SCHOLAR_STEP * scholar;
+export const feverDuration = (rank: number): number => FEVER_DURATION + FEVER_HEART_STEP * rank;
+
+// ---------- Special rocks ----------
+export const TRAIT_CHANCE = 1 / 9;
+export const TRAIT_PLACE: Record<RockTrait, number> = { studded: 1, volatile: 3, armored: 4, twin: 5 };
+/**
+ * The first gem-studded rock is not left to chance: it is the first ordinary rock after this many
+ * cracks. The first place has no special rocks before it.
+ */
+export const STUDDED_INTRO_CRACKS = 15;
+/** Kept in SaveState.tips once that rock has been cracked. */
+export const STUDDED_INTRO_DONE = 'seen-studded';
+export const traitsAt = (tier: number): RockTrait[] =>
+  (Object.keys(TRAIT_PLACE) as RockTrait[]).filter((t) => tier >= TRAIT_PLACE[t]);
+export const STUDDED_GEMS_MAX = 3;
+export const VOLATILE_WIN_MULT = 3;
+export const VOLATILE_MISS_MULT = 0.5;
+/** A volatile rock is harder to hit: the needle sweeps this much faster while it waits. */
+export const VOLATILE_SPEED = 1.35;
+export const ARMORED_HITS = 2;
+export const ARMORED_MULT = 2.5;
+export const traitMult = (trait: RockTrait | null, grade: HitGrade): number => {
+  if (trait === 'armored') return ARMORED_MULT;
+  if (trait !== 'volatile') return 1;
+  if (grade === 'MISS') return VOLATILE_MISS_MULT;
+  return grade === 'GOOD' ? 1 : VOLATILE_WIN_MULT;
+};
+
+// ---------- Hammer mastery and crystal stars ----------
+/** Cracks made with a hammer at which it reaches mastery level 1 to 5. */
+export const HAMMER_MASTERY_AT = [50, 150, 400, 1000, 2500];
+export const HAMMER_MASTERY_BONUS = 0.02;
+export const hammerMasteryLevel = (cracks: number): number => HAMMER_MASTERY_AT.filter((n) => cracks >= n).length;
+/** Finds of one crystal at which it earns its bronze, silver and gold star. */
+export const CRYSTAL_STAR_AT = [1, 5, 25];
+export const CRYSTAL_STAR_BONUS = 0.001;
+export const crystalStarsFor = (finds: number): number => CRYSTAL_STAR_AT.filter((n) => finds >= n).length;

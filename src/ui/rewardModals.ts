@@ -1,10 +1,15 @@
 /** The reward sequences: opening a geode chest, the seven-day gift calendar and claimed level rewards. */
 import { dailyRewards, rewardLabel } from '../data/rewards';
-import { drawHammerPreview } from '../render/hammerRenderer';
+import { rewardCoins } from '../game/balance';
+import { drawSprite } from '../render/sprites';
+import { formatNum } from '../shared/theme';
 import type { Reward } from '../shared/types';
-import { glow, paintChest, rays, sparkle, spriteImg } from './art';
+import { clamp01, coin, easeOut, easeOutBack, flash, glow, jewel, paintChest, rays, sparkle, spriteImg } from './art';
+import { lootCard, paintTheatre } from './celebrate';
 import { animate, burst, button, centreIn, el, flyIcons, reducedMotion, type UiContext } from './dom';
-import { checkIcon, closeIcon, coinIcon, gemIcon, giftIcon, trophyIcon } from './icons';
+import { checkIcon, closeIcon, coinIcon, gemIcon, trophyIcon } from './icons';
+import './kit';
+import { mergeRewards } from './sheetRoad';
 import { rewardTile } from './text';
 import './rewards.css';
 
@@ -24,10 +29,60 @@ export interface WalletTargets {
   gems(): Element;
 }
 
-const CARD_STEP = 0.24;
+const CARD_STEP = 0.34;
 /** The chest builds up for this long before it bursts by itself; the lid cracks part way. */
-const AJAR_AT = 0.75;
-const OPEN_AT = 1.5;
+const AJAR_AT = 0.7;
+const OPEN_AT = 1.6;
+
+/** Light forcing its way out of something about to burst: flickering shafts, longer as `c` rises. */
+function leak(ctx: CanvasRenderingContext2D, x: number, y: number, reach: number, c: number, time: number, hue: string): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const n = 3 + Math.floor(c * 11);
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI * (0.05 + 0.9 * ((i * 0.618) % 1)) + (i % 5 === 4 ? Math.PI : 0) + Math.sin(time * 9 + i * 4) * 0.05;
+    const half = 0.025 + 0.055 * Math.abs(Math.sin(i * 5.3));
+    const long = reach * (0.25 + 0.75 * c) * (0.6 + 0.4 * Math.abs(Math.sin(time * 14 + i * 2.1)));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, Math.max(1, long));
+    g.addColorStop(0, `rgba(255,252,225,${0.95 * c})`);
+    g.addColorStop(0.4, hue);
+    g.addColorStop(1, 'rgba(255,200,60,0)');
+    ctx.globalAlpha = 0.35 + 0.65 * c;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, Math.max(1, long), a - half, a + half);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** A ring that fills as the moment comes. */
+function chargeRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, c: number, time: number): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,240,190,0.16)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  const to = -Math.PI / 2 + Math.PI * 2 * c;
+  ctx.shadowColor = '#FFC93C';
+  ctx.shadowBlur = 18;
+  ctx.strokeStyle = '#FFE680';
+  ctx.beginPath();
+  ctx.arc(x, y, r, -Math.PI / 2, to);
+  ctx.stroke();
+  ctx.restore();
+  sparkle(ctx, x + Math.cos(to) * r, y + Math.sin(to) * r, 12 + Math.sin(time * 20) * 3, '#FFFFFF');
+  // sparks drawn inward, faster and faster
+  for (let i = 0; i < 18; i++) {
+    const p = (time * (0.6 + c * 1.4) + i * 0.618) % 1;
+    const a = i * 2.4 + time * 0.6;
+    sparkle(ctx, x + Math.cos(a) * r * (1.25 - p), y + Math.sin(a) * r * (1.25 - p), 2 + 7 * p * c, i % 2 ? '#FFD23F' : '#FFF8DC');
+  }
+}
 
 export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui: UiContext, wallet: WalletTargets): RewardModals {
   const { engine, sound } = ui;
@@ -65,7 +120,6 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
   const shell = (cls: string, testid: string, label: string): HTMLElement => {
     close();
     const n = el('div', `rw-modal ${cls}`, '', testid);
-    n.appendChild(el('i', 'rw-beams'));
     n.appendChild(el('i', 'rw-flash'));
     n.setAttribute('role', 'dialog');
     n.setAttribute('aria-modal', 'true');
@@ -77,33 +131,88 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     return n;
   };
 
-  const rewardArt = (x: Reward, tier: number): HTMLElement => {
-    if (x.kind === 'hammer') {
-      const c = el('canvas', 'rw-card-art');
-      stops.push(ui.art.add(c, (ctx, time, w, h) => drawHammerPreview(ctx, x.hammer!, w / 2, h / 2, Math.min(w, h), time)));
-      return c;
-    }
-    if (x.kind === 'chest') return spriteImg('chest/closed', 'rw-card-art', rewardTile(x, tier).icon);
-    return el('span', 'rw-card-art', rewardTile(x, tier).icon);
+  /**
+   * The theatre behind a sequence, aimed at `on`. `size` is the radius of what stands there, as a
+   * share of the target's height. Returns a way to set off the shockwave.
+   */
+  const backdrop = (n: HTMLElement, on: HTMLElement, hue: string, size: number): (() => void) => {
+    const bg = el('canvas', 'rw-bg');
+    n.prepend(bg);
+    let now = 0;
+    let burstAt: number | undefined;
+    let x = 0;
+    let y = 0;
+    let h = 0;
+    stops.push(ui.art.add(bg, (ctx, time, w, height, age) => {
+      now = age;
+      // the target moves while cards arrive under it, so follow it
+      const c = centreIn(n, on);
+      const ease = h ? 0.2 : 1;
+      x += (c.x - x) * ease;
+      y += (c.y - y) * ease;
+      h += (on.offsetHeight - h) * ease;
+      paintTheatre(ctx, w, height, { x, y, r: h * size, hue, time, age, burstAt });
+    }));
+    return () => {
+      burstAt = now;
+    };
   };
 
-  /** Reward cards that flip in one after another. Returns when the last one has landed (ms). */
-  const deal = (row: HTMLElement, rewards: Reward[]): number => {
-    const tier = engine.state().selectedTier;
-    rewards.forEach((x, i) => {
-      const tile = rewardTile(x, tier);
-      const card = el('div', `rw-card is-${x.kind}`);
-      card.style.setProperty('--hue', tile.hue);
-      card.style.animationDelay = `${i * CARD_STEP}s`;
-      card.append(rewardArt(x, tier), el('b', '', tile.label));
-      row.appendChild(card);
-      later(i * CARD_STEP * 1000 + 200, () => {
-        sound.ui('reward');
-        const at = centreIn(ui.root, card);
-        burst(fxLayer, at.x, at.y, [tile.hue, '#FFF4DC', '#FFD23F'], 10, 46);
-      });
+  /** Coins and gems count up as their card lands. */
+  const countUp = (node: HTMLElement, to: number, delay: number): void => {
+    if (reducedMotion() || !(to > 1)) return;
+    const final = node.textContent ?? '';
+    node.textContent = '0';
+    later(delay, () => {
+      const from = performance.now();
+      let frame = 0;
+      const step = (): void => {
+        const k = Math.min(1, (performance.now() - from) / 620);
+        node.textContent = k < 1 ? formatNum(Math.floor(to * (1 - Math.pow(1 - k, 3)))) : final;
+        if (k < 1) frame = requestAnimationFrame(step);
+      };
+      step();
+      stops.push(() => cancelAnimationFrame(frame));
     });
-    return rewards.length * CARD_STEP * 1000 + 250;
+  };
+
+  /**
+   * Put the prizes in `list` as cards: they fly out of `from`, land face down and turn over one by
+   * one. Returns when the last has turned (ms).
+   */
+  const deal = (list: HTMLElement, rewards: Reward[], from: Element | null, start: number): number => {
+    const tier = engine.state().selectedTier;
+    const gap = Math.min(CARD_STEP, 1.6 / Math.max(1, rewards.length));
+    const cards = rewards.map((x, i) => {
+      const at = start + i * gap;
+      const card = lootCard(x, tier, at, ui, stops);
+      list.appendChild(card.node);
+      if (x.kind === 'coins') countUp(card.figure, rewardCoins(x.amount, tier), at * 1000 + 620);
+      else if (x.kind === 'gems') countUp(card.figure, x.amount, at * 1000 + 620);
+      later(at * 1000 + 560, () => {
+        sound.ui('reward');
+        const c = centreIn(ui.root, card.node);
+        burst(fxLayer, c.x, c.y, [rewardTile(x, tier).hue, '#FFF4DC', '#FFD23F'], 16, 76);
+      });
+      return card.node;
+    });
+    if (from) {
+      const origin = centreIn(ui.root, from);
+      for (const c of cards) {
+        // measured from the layout box, so the flight's own scale does not matter
+        const r = centreIn(ui.root, c);
+        c.style.setProperty('--fx', `${origin.x - r.x}px`);
+        c.style.setProperty('--fy', `${origin.y - r.y}px`);
+      }
+    }
+    return (start + rewards.length * gap) * 1000 + 560;
+  };
+
+  /** A list of prize cards: broad banners, or a grid once there are many. */
+  const lootList = (count: number): HTMLElement => {
+    const list = el('div', `loot-list${count > 3 ? ' is-grid' : ''}${count > 6 ? ' is-many' : ''}`);
+    list.style.setProperty('--n', String(count > 6 ? 4 : count === 4 ? 2 : 3));
+    return list;
   };
 
   /** Coins and gems leap from the cards into the wallet, then the modal leaves. */
@@ -116,14 +225,9 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     close();
   };
 
-  const rewardsStage = (
-    n: HTMLElement, rewards: Reward[], actions: HTMLElement, testid: string,
-  ): void => {
-    const row = el('div', 'rw-cards');
-    n.querySelector('.rw-col')!.insertBefore(row, actions);
-    const done = deal(row, rewards);
-    later(done, () => {
-      const ok = button('btn btn-green btn-big can-buy', 'Collect', testid, () => collect(rewards, row));
+  const offer = (actions: HTMLElement, rewards: Reward[], from: Element, testid: string, after: number): void => {
+    later(after, () => {
+      const ok = button('btn btn-green btn-big can-buy', rewards.length > 3 ? 'Collect all' : 'Collect', testid, () => collect(rewards, from));
       actions.appendChild(ok);
       animate(ok, [{ transform: 'scale(0.4)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)' }], { duration: 300 });
       ok.focus({ preventScroll: true });
@@ -137,63 +241,110 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const stage = el('canvas', 'rw-stage');
     const actions = el('div', 'rw-actions');
     const hint = el('p', 'rw-hint', 'Tap the chest to open it');
-    col.append(el('div', 'rw-ribbon', 'Geode Chest'), stage, hint, actions);
-    n.appendChild(col);
+    const title = el('div', 'rw-ribbon', '<i></i><span>Geode Chest</span>');
+    col.append(title, stage, hint, actions);
+    const pillar = el('i', 'rw-pillar');
+    n.append(pillar, col);
+    const shockwave = backdrop(n, stage, '#FFB83D', 0.3);
     let age = 0;
     let openedAt = -1;
     stops.push(ui.art.add(stage, (ctx, _time, w, h, a) => {
       age = a;
       const opened = openedAt >= 0;
+      const calm = reducedMotion();
+      const room = 0.9;
+      const s = Math.min(w / 190, h / 160) * room;
+      const x = w / 2;
+      const y = h / 2 - 4 * s;
+      const c = opened ? 1 : clamp01(a / OPEN_AT);
+      ctx.save();
+      if (!opened) {
+        chargeRing(ctx, x, h / 2 + 4 * s, Math.min(w * 0.46, h * 0.47), c, a);
+        leak(ctx, x, y, Math.max(w, h) * 0.62, 0.25 * c + 0.75 * c * c, a, 'rgba(255,190,50,0.7)');
+        if (!calm) {
+          // a heartbeat, and a rattle that grows into a fight to get out
+          const beat = 1 + 0.09 * c * Math.max(0, Math.sin(a * a * 10));
+          ctx.translate(x + Math.sin(a * 73) * c * c * 9, y + Math.cos(a * 59) * c * c * 6);
+          ctx.rotate(Math.sin(a * 31) * c * c * 0.09);
+          ctx.scale(beat, beat);
+          ctx.translate(-x, -y);
+        }
+      }
       paintChest(ctx, w, h, {
         age: a,
         since: opened ? a - openedAt : -1,
-        shake: opened ? null : 0.15 + 0.85 * Math.min(1, a / OPEN_AT),
+        shake: opened ? null : 0.2 + 0.8 * c,
         ajar: !opened && a >= AJAR_AT,
         fountain: true,
-        room: 0.8,
+        room,
       });
+      ctx.restore();
+      if (!opened) {
+        // the seam blazes
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(x, y);
+        ctx.scale(1, 0.13);
+        glow(ctx, 0, 0, (30 + 90 * c) * s, '#FFF1A8', c * c);
+        ctx.restore();
+      }
     }));
     sound.ui('chestShake');
     const open = (): void => {
       if (openedAt >= 0 || node !== n) return;
       holding = true;
-      const rewards = engine.openChest();
-      if (!rewards) {
+      const got = engine.openChest();
+      if (!got) {
         close();
         return;
       }
+      // two lots of gems are one prize
+      const rewards = mergeRewards(got);
       openedAt = age;
       n.classList.add('is-open');
+      shockwave();
       sound.ui('chestOpen');
       hint.remove();
+      const list = lootList(rewards.length);
+      col.insertBefore(list, stage);
+      const done = deal(list, rewards, stage, 0.4);
       const at = centreIn(ui.root, stage);
-      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8'], 34, 140);
-      later(140, () => burst(fxLayer, at.x, at.y - 30, ['#FF6AD5', '#B78CFF', '#FFFFFF'], 22, 100));
-      later(520, () => rewardsStage(n, rewards, actions, 'chest-claim'));
+      const mouth = centreIn(n, stage);
+      pillar.style.left = `${mouth.x}px`;
+      pillar.style.height = `${mouth.y}px`;
+      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8'], 46, 190);
+      later(140, () => burst(fxLayer, at.x, at.y - 30, ['#FF6AD5', '#B78CFF', '#FFFFFF'], 30, 130));
+      offer(actions, rewards, list, 'chest-claim', done);
     };
     stage.addEventListener('click', open);
-    later(AJAR_AT * 1000, () => n.classList.add('is-ajar'));
+    later(AJAR_AT * 1000, () => {
+      n.classList.add('is-ajar');
+      sound.ui('chestShake');
+    });
     later(OPEN_AT * 1000, open);
   };
 
-  const granted = (title: string, rewards: Reward[]): void => {
+  const granted = (title: string, got: Reward[]): void => {
     holding = true;
+    const rewards = mergeRewards(got);
     const n = shell('granted-modal is-open', 'reveal', title);
     const col = el('div', 'rw-col');
     const stage = el('canvas', 'rw-stage is-small');
     const actions = el('div', 'rw-actions');
     const emblem = el('div', 'rw-emblem');
     emblem.append(stage, spriteImg('icon/trophy', 'rw-trophy', trophyIcon()));
-    col.append(el('div', 'rw-ribbon', title), emblem, actions);
+    const list = lootList(rewards.length);
+    if (rewards.length > 3) n.classList.add('is-crowded');
+    col.append(el('div', 'rw-ribbon', `<i></i><span>${title}</span>`), emblem, list, actions);
     n.appendChild(col);
+    backdrop(n, emblem, '#9B5CFF', 0.34)();
     stops.push(ui.art.add(stage, (ctx, time, w, h, age) => {
       const cx = w / 2;
       const cy = h / 2;
       const R = Math.min(w, h) * 0.5;
       const turn = reducedMotion() ? 0 : time;
-      rays(ctx, cx, cy, R * Math.min(1, age * 3), 14, turn * 0.3, '#FFE28A', 0.85);
-      rays(ctx, cx, cy, R * 0.82 * Math.min(1, age * 2), 9, -turn * 0.5, '#FF8AD8', 0.55);
-      glow(ctx, cx, cy, R * 0.8, '#FFD23F', 0.85);
+      rays(ctx, cx, cy, R * Math.min(1, age * 3), 14, turn * 0.3, '#FFE28A', 0.75);
+      glow(ctx, cx, cy, R * 0.82, '#FFD23F', 0.8);
       for (let i = 0; i < 11; i++) {
         const a = turn * 0.8 + (i / 11) * Math.PI * 2;
         sparkle(ctx, cx + Math.cos(a) * R * 0.74, cy + Math.sin(a) * R * 0.74, 5 + 5 * Math.abs(Math.sin(time * 3 + i)), '#FFF8DC');
@@ -204,44 +355,109 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       const at = centreIn(ui.root, stage);
       burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF6AD5', '#2FE6C8'], 30, 120);
     });
-    rewardsStage(n, rewards, actions, 'reveal-continue');
+    offer(actions, rewards, list, 'reveal-continue', deal(list, rewards, emblem, 0.25));
   };
 
   const daily = (): void => {
     const info = engine.daily();
+    const tier = engine.state().selectedTier;
     const n = shell('daily-modal', 'daily-modal', 'Daily gift');
     const col = el('div', 'rw-col');
-    const panel = el('div', 'rw-daily');
     const x = button('icon-btn rw-close', closeIcon(), 'daily-close', close);
     x.setAttribute('aria-label', 'Close');
-    const head = el('div', 'rw-daily-head');
-    head.append(
-      spriteImg('icon/gift', 'rw-gift', giftIcon()),
-      el('div', '', '<h2>Daily Gift</h2><p>A new present each day you visit. Missed days never reset it.</p>'),
-    );
-    panel.append(head, x);
-    const grid = el('ol', 'rw-week');
-    const tier = engine.state().selectedTier;
+    const title = el('div', 'rw-ribbon', '<i></i><span>Daily Gift</span>');
+    const sub = el('p', 'rw-sub', `<b>Day ${info.day} of 7</b><span>Missed days never reset it.</span>`);
+    const stage = el('canvas', 'rw-gift');
+    stage.setAttribute('aria-hidden', 'true');
+
+    // the prize, face down until it is claimed
+    const todays = dailyRewards(info.claimable ? info.day : (info.day % 7) + 1, tier);
+    const prize = el('div', 'rw-prize');
+    const list = lootList(todays.length);
+    const cards = todays.map((r) => {
+      const card = lootCard(r, tier, 0, ui, stops);
+      card.node.classList.add(info.claimable ? 'is-facedown' : 'is-preview');
+      list.appendChild(card.node);
+      return { r, ...card };
+    });
+    if (!info.claimable) prize.appendChild(el('small', 'rw-next', 'Tomorrow'));
+    prize.appendChild(list);
+
+    // the week as a trail of seven stops
+    const week = el('ol', 'rw-week');
     for (let day = 1; day <= 7; day++) {
       const got = day < info.day || (day === info.day && !info.claimable);
       const today = day === info.day && info.claimable;
       const li = el('li', `rw-day${got ? ' is-got' : ''}${today ? ' is-today' : ''}${day === 7 ? ' is-grand' : ''}`);
       const rewards = dailyRewards(day, tier);
-      const pics = el('span', 'rw-day-icons');
-      for (const r of rewards) {
-        const icon = rewardTile(r, tier).icon;
-        pics.appendChild(r.kind === 'chest' ? spriteImg('chest/closed', 'rw-day-chest', icon) : el('span', 'rw-day-ico', icon));
-      }
-      li.append(
-        el('small', '', today ? 'Today' : `Day ${day}`),
-        pics,
-        el('b', '', rewards.map((r) => rewardTile(r, tier).short).join(' + ')),
-        el('i', 'rw-stamp', checkIcon()),
-      );
+      const main = rewards[rewards.length - 1]!;
+      const tile = rewardTile(main, tier);
+      const short = day === 7 ? 'Grand' : main.kind === 'power' ? `+${main.amount}` : main.kind === 'boost' ? '2×' : tile.short;
+      const node_ = el('span', 'rw-node');
+      node_.appendChild(main.kind === 'chest' ? spriteImg('chest/closed', 'rw-node-art', tile.icon) : el('span', 'rw-node-art', tile.icon));
+      node_.appendChild(el('i', 'rw-stamp', checkIcon()));
+      li.append(el('small', '', today ? 'Today' : `Day ${day}`), node_, el('b', '', short));
       li.setAttribute('aria-label', `Day ${day}: ${rewards.map(rewardLabel).join(' and ')}${got ? ', claimed' : ''}`);
-      grid.appendChild(li);
+      week.appendChild(li);
     }
-    panel.appendChild(grid);
+
+    let age = 0;
+    let openedAt = -1;
+    stops.push(ui.art.add(stage, (ctx, _time, w, h, a) => {
+      age = a;
+      const calm = reducedMotion();
+      const cx = w / 2;
+      const cy = h * 0.53;
+      const size = Math.min(w, h) * 0.78;
+      const since = openedAt >= 0 ? a - openedAt : -1;
+      if (since < 0) {
+        const hop = calm || !info.claimable ? 0 : Math.max(0, Math.sin(a * 3.4));
+        const rattle = info.claimable && !calm ? clamp01(Math.sin(a * 1.7) * 3 - 1.6) : 0;
+        if (info.claimable) leak(ctx, cx, cy, size * 0.95, 0.45 + 0.3 * rattle, a, 'rgba(255,110,190,0.5)');
+        glow(ctx, cx, cy, size * 0.66, '#FF7AC0', info.claimable ? 0.8 : 0.35);
+        ctx.save();
+        ctx.translate(cx + Math.sin(a * 47) * rattle * 6, cy + size * 0.4 - hop * size * 0.07);
+        ctx.rotate(Math.sin(a * 39) * rattle * 0.08);
+        ctx.scale(1 + (1 - hop) * 0.04, 1 - (1 - hop) * 0.04);
+        drawSprite(ctx, 'icon/gift', 0, -size * 0.4, size);
+        ctx.restore();
+      } else {
+        const k = clamp01(since / 0.35);
+        rays(ctx, cx, cy, size * 0.95 * easeOut(since / 0.4), 14, a * 0.7, '#FFE28A', 0.95);
+        rays(ctx, cx, cy, size * 0.7 * easeOut(since / 0.5), 9, -a, '#FF8AD8', 0.6);
+        glow(ctx, cx, cy, size * 0.7, '#FFD23F', 0.9);
+        if (k < 1) {
+          ctx.save();
+          ctx.globalAlpha = 1 - k;
+          drawSprite(ctx, 'icon/gift', cx, cy, size * (1 + k * 0.8));
+          ctx.restore();
+        }
+        // what was inside, leaping up
+        todays.forEach((r, i) => {
+          const s = size * 0.62 * easeOutBack(clamp01((since - 0.1 - i * 0.12) / 0.4));
+          if (s <= 0) return;
+          const px = cx + (i - (todays.length - 1) / 2) * size * 0.56;
+          const art = r.kind === 'coins' ? 'icon/coin' : r.kind === 'gems' ? 'icon/gem' : r.kind === 'chest' ? 'chest/closed'
+            : r.kind === 'boost' ? 'icon/boost' : r.kind === 'power' ? 'icon/power' : 'icon/star';
+          drawSprite(ctx, art, px, cy + Math.sin(a * 3 + i) * 5, s);
+        });
+        for (let i = 0; i < 30 && !calm; i++) {
+          const t = since - (i % 8) * 0.03;
+          if (t < 0 || t > 1.4) continue;
+          const px = cx + (((i * 47) % 29) / 29 - 0.5) * size * 2.6 * t;
+          const py = cy - (size * (0.9 + ((i * 31) % 100) / 120)) * t + size * 1.6 * t * t;
+          if (i % 3 === 0) jewel(ctx, px, py, 8, ['#2FE6C8', '#FF6AD5', '#7DB4FF'][i % 9 / 3]!, t * 6 + i);
+          else coin(ctx, px, py, 8, Math.abs(Math.cos(t * 14 + i)) * 0.8 + 0.2);
+        }
+        flash(ctx, cx, cy, size * 0.8, since);
+      }
+      for (let i = 0; i < 8; i++) {
+        const p = (a * 0.6 + i * 0.27) % 1;
+        const ang = i * 2.39;
+        sparkle(ctx, cx + Math.cos(ang) * size * 0.62, cy + Math.sin(ang) * size * 0.48, Math.sin(p * Math.PI) * 9, '#FFFDF0');
+      }
+    }));
+
     const claim = button(
       `btn btn-big rw-claim ${info.claimable ? 'btn-gold can-buy' : 'btn-slate'}`,
       info.claimable ? 'Claim today' : 'Come back tomorrow',
@@ -256,19 +472,32 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
           return;
         }
         claim.disabled = true;
+        openedAt = age;
         n.classList.add('is-open');
-        const today = grid.querySelector<HTMLElement>('.is-today') ?? grid;
-        today.classList.add('is-got', 'just-got');
+        shockwave();
+        const today = week.querySelector<HTMLElement>('.is-today');
+        today?.classList.add('is-got', 'just-got');
         sound.ui('chestOpen');
-        const at = centreIn(ui.root, today);
-        burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#C98BFF', '#2FE6C8'], 34, 120);
-        later(750, () => collect(rewards, today));
+        const at = centreIn(ui.root, stage);
+        burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#C98BFF', '#2FE6C8'], 40, 150);
+        cards.forEach((c, i) => {
+          c.node.style.setProperty('--d', `${0.2 + i * CARD_STEP}s`);
+          c.node.classList.replace('is-facedown', 'is-turning');
+          if (c.r.kind === 'coins') countUp(c.figure, rewardCoins(c.r.amount, tier), 250 + i * CARD_STEP * 1000);
+          else if (c.r.kind === 'gems') countUp(c.figure, c.r.amount, 250 + i * CARD_STEP * 1000);
+          later(420 + i * CARD_STEP * 1000, () => {
+            sound.ui('reward');
+            const p = centreIn(ui.root, c.node);
+            burst(fxLayer, p.x, p.y, [rewardTile(c.r, tier).hue, '#FFF4DC'], 18, 90);
+          });
+        });
+        later(1700, () => collect(rewards, list));
       },
     );
     claim.disabled = !info.claimable;
-    panel.appendChild(claim);
-    col.appendChild(panel);
-    n.appendChild(col);
+    col.append(title, sub, stage, prize, week, claim);
+    n.append(col, x);
+    const shockwave = backdrop(n, stage, '#E0489A', 0.34);
     sound.ui('open');
   };
 

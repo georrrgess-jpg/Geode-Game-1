@@ -1,0 +1,238 @@
+/**
+ * The staged split. First the shell holds while light blades out of the seam; then the halves
+ * part; then the find rises inside a fan of rays in its rarity's colour. A twin rock's second
+ * crystal climbs out after the first. Everything is a function of the split's age.
+ */
+import { RARITY_COLOR } from '../shared/theme';
+import type { Stage } from '../shared/layout';
+import type { CrystalDef, Layout, Rarity } from '../shared/types';
+import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
+import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
+import { backingSprite, glowSprite, shaftSprite, spotSprite } from './fxSprites';
+
+export interface Reveal {
+  rarity: Rarity;
+  golden: boolean;
+  miss: boolean;
+  /** Seconds the shell holds before it parts. */
+  hold: number;
+  seed: number;
+  crystal: CrystalDef;
+  twin: CrystalDef | null;
+}
+
+export function splitHold(rarity: Rarity, golden: boolean, auto: boolean, fever: boolean): number {
+  if (auto) return 0;
+  const base = golden ? 0.11 : { COMMON: 0.06, RARE: 0.08, EPIC: 0.1, MYTHIC: 0.12 }[rarity];
+  return fever ? Math.min(0.05, base) : base;
+}
+
+/** The split age handed to the geode art: null (still whole) while the shell holds. */
+export function warpSplit(t: number, hold: number): number | null {
+  return t < hold ? null : t - hold;
+}
+
+export function revealColor(r: Reveal): string {
+  if (r.golden) return '#FFC82E';
+  return r.rarity === 'COMMON' ? r.crystal.color2 : RARITY_COLOR[r.rarity];
+}
+
+const rankOf = (r: Reveal): number => (r.golden ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[r.rarity]);
+
+const PRISM = ['#FF5D9E', '#FFC82E', '#5CF09A', '#4FC6FF', '#B36BFF'];
+
+/** Behind everything: the room dims and a spotlight finds the rock. */
+export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal, t: number): void {
+  if (r.miss) return;
+  const rank = rankOf(r);
+  const a = [0.46, 0.58, 0.68, 0.76][rank]! * clamp(t / 0.09, 0, 1);
+  const { x, y } = stage.geode;
+  const size = Math.max(layout.width * 2.2, stage.geode.r * 8.4);
+  // only the stage band is ever seen, so only that band is blended
+  const img = spotSprite();
+  const left = Math.max(0, x - size / 2);
+  const right = Math.min(layout.width, x + size / 2);
+  const top = Math.max(y - size / 2, stage.y - 24);
+  const foot = Math.min(y + size / 2, stage.y + stage.h + 24);
+  const k = img.width / size;
+  ctx.save();
+  ctx.globalAlpha *= a;
+  ctx.drawImage(img, (left - x + size / 2) * k, (top - y + size / 2) * k, (right - left) * k, (foot - top) * k,
+    left, top, right - left, foot - top);
+  ctx.restore();
+}
+
+/** Behind the crystal, over the stone's own glow: the fan of rays that lifts it. */
+export function drawRevealRays(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: number, calm: boolean): void {
+  const u = t - r.hold;
+  if (u <= 0 || r.miss) return;
+  const rank = rankOf(r);
+  const { x, y } = stage.geode;
+  const R = stage.geode.r;
+  const color = revealColor(r);
+  const rise = easeOutCubic(clamp((u - 0.05) / 0.55, 0, 1));
+  const foot = y + R * 0.42 - rise * R * 0.34;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const base = ctx.globalAlpha;
+  const n = [0, 5, 7, 9][rank]!;
+  for (let i = 0; i < n; i++) {
+    const own = easeOutBack(clamp((u - 0.02 - i * 0.012) / 0.34, 0, 1), 1.4);
+    if (own <= 0) continue;
+    const k = n === 1 ? 0.5 : i / (n - 1);
+    const sway = calm ? 0 : Math.sin(time * 1.4 + i * 2.3) * 0.07;
+    const angle = (k - 0.5) * (rank === 3 ? 3.5 : 2.5) + sway;
+    const len = R * (1.35 + rank * 0.28 + (i % 2 ? 0 : 0.45)) * own;
+    const w = R * (i % 2 ? 0.34 : 0.55);
+    ctx.save();
+    ctx.translate(x, foot);
+    ctx.rotate(angle);
+    ctx.globalAlpha = base * (i % 2 ? 0.5 : 0.72) * (1 - 0.25 * clamp(u - 0.5, 0, 1));
+    ctx.drawImage(shaftSprite(rank === 3 ? PRISM[i % PRISM.length]! : color), -w / 2, -len, w, len);
+    ctx.restore();
+  }
+  // the column the find rides up
+  const pillar = clamp(u / 0.2, 0, 1) * (1 - 0.4 * clamp(u - 0.6, 0, 1));
+  ctx.globalAlpha = base * pillar * (0.45 + rank * 0.12);
+  ctx.drawImage(glowSprite(color), x - R * 0.55, foot - R * 2.3, R * 1.1, R * 3);
+  ctx.restore();
+}
+
+/** In front: the straining seam, the break, and what drifts up afterwards. */
+export function drawRevealFront(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: number, calm: boolean): void {
+  const { x, y } = stage.geode;
+  const R = stage.geode.r;
+  const color = revealColor(r);
+  const rank = rankOf(r);
+  ctx.save();
+  if (!r.miss && r.hold > 0 && t < r.hold + 0.14) {
+    // a jagged blade of light down the middle, swelling until the shell gives
+    const k = clamp(t / r.hold, 0, 1);
+    const fade = t > r.hold ? 1 - (t - r.hold) / 0.14 : 1;
+    const top = y - R * (0.7 + 0.55 * easeOutCubic(k));
+    const foot = y + R * (0.6 + 0.25 * easeOutCubic(k));
+    const seam = (width: number): void => {
+      ctx.beginPath();
+      const steps = 8;
+      for (let i = 0; i <= steps; i++) {
+        const v = i / steps;
+        const w = Math.sin(v * Math.PI) * width + 0.5;
+        const px = x + (hash(r.seed + i * 3.7) - 0.5) * R * 0.2 * Math.sin(v * Math.PI);
+        if (i === 0) ctx.moveTo(px, top);
+        else ctx.lineTo(px - w, top + (foot - top) * v);
+      }
+      for (let i = steps - 1; i >= 0; i--) {
+        const v = i / steps;
+        const w = Math.sin(v * Math.PI) * width + 0.5;
+        const px = x + (hash(r.seed + i * 3.7) - 0.5) * R * 0.2 * Math.sin(v * Math.PI);
+        ctx.lineTo(px + w, top + (foot - top) * v);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = fade * 0.55;
+    const wide = R * (0.2 + 0.3 * k);
+    ctx.drawImage(glowSprite(color), x - wide, top, wide * 2, foot - top);
+    // for the great ones, blades of light squeeze out to both sides
+    const img = shaftSprite(color);
+    for (let i = 0; i < (rank >= 2 ? 6 : 0); i++) {
+      const side = i % 2 ? 1 : -1;
+      const len = R * (0.7 + hash(r.seed + i) * 1.1) * easeInCubic(clamp(k * 1.5 - hash(r.seed + i * 9) * 0.4, 0, 1));
+      if (len < 1) continue;
+      ctx.save();
+      ctx.translate(x, y + (hash(r.seed + i * 5) - 0.6) * R * 1.3);
+      ctx.rotate(side * (Math.PI / 2) + (hash(r.seed + i * 13) - 0.5) * 1.1);
+      ctx.drawImage(img, -R * 0.14, -len, R * 0.28, len);
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = color;
+    seam(R * (0.04 + 0.11 * k));
+    ctx.fillStyle = '#FFFFFF';
+    seam(R * (0.015 + 0.06 * k));
+  }
+
+  const u = t - r.hold;
+  if (u > 0 && !r.miss) {
+    // motes of the find's colour streaming upwards
+    if (!calm) {
+      const n = [0, 4, 7, 10][rank]!;
+      ctx.globalCompositeOperation = 'lighter';
+      const img = glowSprite(color);
+      for (let i = 0; i < n; i++) {
+        const phase = (u * (0.55 + hash(i + r.seed) * 0.5) + hash(i * 7.3)) % 1;
+        const side = hash(i * 3.1 + r.seed) - 0.5;
+        const px = x + (side + Math.sign(side) * 0.45) * R * 1.7 + Math.sin(time * 2 + i) * R * 0.07;
+        const py = y + R * 0.6 - phase * R * 2.3;
+        const s = R * (0.06 + hash(i * 5.9) * 0.07);
+        ctx.globalAlpha = Math.sin(phase * Math.PI) * clamp(u / 0.3, 0, 1);
+        ctx.drawImage(img, px - s, py - s * 1.6, s * 2, s * 3.2);
+        sparkle(ctx, px, py, s * 0.55, '#FFFFFF');
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * The star of the moment: the find grows out of the stone and is held above it on a dark
+ * backing, so it reads on any rock, ice included. It covers the smaller one the art draws.
+ */
+export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: number, calm: boolean): void {
+  const u = t - r.hold;
+  if (r.miss) return;
+  const { x, y } = stage.geode;
+  const R = stage.geode.r;
+  const rest = R * 1.8;
+  if (u <= 0.08) {
+    warmSpecimen(ctx, r.crystal, rest); // paint it before it is needed, not on its first frame
+    return;
+  }
+  const rise = easeOutCubic(clamp((u - 0.08) / 0.4, 0, 1));
+  const grow = easeOutBack(clamp((u - 0.08) / 0.34, 0, 1), 1.9);
+  const bob = calm ? 0 : Math.sin(time * 2.1) * R * 0.025 * clamp((u - 0.6) / 0.3, 0, 1);
+  const cy = y + R * 0.4 - rise * R * 0.56 + bob;
+  const size = rest * grow;
+  const back = clamp((u - 0.08) / 0.12, 0, 1);
+  ctx.save();
+  const base = ctx.globalAlpha;
+  const br = R * (0.82 + 0.36 * rise);
+  ctx.globalAlpha = base * back;
+  ctx.drawImage(backingSprite(), x - br, cy - br, br * 2, br * 2);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = base * back * 0.55;
+  const halo = size * 0.66;
+  ctx.drawImage(glowSprite(revealColor(r)), x - halo, cy - halo, halo * 2, halo * 2);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = base;
+  drawSpecimenSprite(ctx, r.crystal, x, cy, size, rest, false);
+  // a single glint as it arrives
+  const g = (u - 0.42) / 0.4;
+  if (g > 0 && g < 1) sparkle(ctx, x + size * 0.17, cy - size * 0.24, R * 0.3 * Math.sin(g * Math.PI), '#FFFFFF');
+  if (r.twin && u > 0.2) drawTwin(ctx, stage, r.twin, u - 0.2, time, calm);
+  ctx.restore();
+}
+
+/** The second crystal of a twin rock: flies up out of the heart and hangs over the right half. */
+function drawTwin(ctx: Ctx, stage: Stage, c: CrystalDef, u: number, time: number, calm: boolean): void {
+  const { x, y } = stage.geode;
+  const R = stage.geode.r;
+  const k = easeOutCubic(clamp(u / 0.4, 0, 1));
+  const px = x + R * 1.18 * k;
+  const py = y - R * 0.62 * k - Math.sin(k * Math.PI) * R * 0.45 + (calm ? 0 : Math.sin(time * 2.4) * R * 0.03 * k);
+  const size = R * 0.86 * easeOutBack(clamp(u / 0.35, 0, 1), 2.4);
+  if (size < 2) return;
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(glowSprite(c.color2), px - size * 0.8, py - size * 0.8, size * 1.6, size * 1.6);
+  ctx.globalCompositeOperation = 'source-over';
+  drawSpecimenSprite(ctx, c, px, py, size, R * 0.86, false);
+  for (let i = 0; i < 3; i++) {
+    const a = time * 2.2 + (i * TAU) / 3;
+    sparkle(ctx, px + Math.cos(a) * size * 0.55, py + Math.sin(a) * size * 0.35, size * 0.09, '#FFFFFF');
+  }
+}

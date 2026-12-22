@@ -7,8 +7,12 @@ import {
   clamp, easeInCubic, easeOutBack, easeOutCubic, gearPath, heartPath, lerp, poly, rand,
   sparkle, starPath, TAU, type Ctx,
 } from './fxMath';
+import { Banner } from './fxBanner';
 import { Headline } from './fxHeadline';
-import { coinSprite, drawBurstRays, gemSprite, glowSprite } from './fxSprites';
+import {
+  coinSprite, drawBurstRays, FLARE_H, FLARE_W, flareSprite, gemSprite, glowSprite, puffSprite, rockSprite,
+  shaftSprite,
+} from './fxSprites';
 import { drawShowcase, type ShowcaseSpec } from './fxShowcase';
 
 export const PARTICLE_CAP = 180;
@@ -19,7 +23,9 @@ const RAY_POOL = 3;
 
 export type ParticleKind =
   | 'chip' | 'shard' | 'spark' | 'twinkle' | 'burst' | 'ring' | 'dust' | 'mote'
-  | 'confetti' | 'clover' | 'gear' | 'heart' | 'rain' | 'star5' | 'wisp';
+  | 'confetti' | 'clover' | 'gear' | 'heart' | 'rain' | 'star5' | 'wisp'
+  /** v4: heavy debris that bounces, billowing dust, a ground shock, a lens glint, a light blade, a flame. */
+  | 'rock' | 'puff' | 'shock' | 'flare' | 'shaft' | 'flame';
 
 export interface ParticleOpts {
   vx?: number;
@@ -38,6 +44,8 @@ export interface ParticleOpts {
   angV?: number;
   rad?: number;
   radV?: number;
+  /** Debris bounces on this y (0 = falls away). */
+  floor?: number;
 }
 
 interface Particle extends Required<ParticleOpts> {
@@ -85,7 +93,7 @@ interface Ray {
 export class Vfx {
   private readonly parts: Particle[] = Array.from({ length: PARTICLE_POOL }, () => ({
     on: false, kind: 'chip' as ParticleKind, x: 0, y: 0, age: 0, vx: 0, vy: 0, g: 0, drag: 0, rot: 0, vr: 0,
-    size: 1, life: 1, delay: 0, color: '#fff', color2: '#fff', ang: 0, angV: 0, rad: 0, radV: 0,
+    size: 1, life: 1, delay: 0, color: '#fff', color2: '#fff', ang: 0, angV: 0, rad: 0, radV: 0, floor: 0,
   }));
   private readonly coins: Coin[] = Array.from({ length: COIN_POOL }, () => ({
     on: false, gem: false, sx: 0, sy: 0, mx: 0, my: 0, tx: 0, ty: 0, age: 0, dur: 1, size: 20,
@@ -97,6 +105,14 @@ export class Vfx {
     on: false, x: 0, y: 0, radius: 100, color: null as string | null, age: 0, life: 1,
   }));
   readonly headline = new Headline();
+  /** Milestone ribbons, shown one after another near the bench. */
+  readonly banner = new Banner();
+  /** Set by the renderer while a split is opening, so ribbons never cover the find. */
+  holdBanner = false;
+  /** The game is paused for a tip or a sheet: words wait, unseen, until it closes. */
+  hushed = false;
+  /** Reduced motion: whole-screen flashes are turned well down. */
+  calm = false;
   /** Timed by the wall clock: the slow-motion beat slows the world, not the fanfare. */
   private show: { spec: ShowcaseSpec; start: number } | null = null;
   private cursor = 0;
@@ -115,6 +131,7 @@ export class Vfx {
     for (const t of this.tags) t.on = false;
     for (const r of this.rays) r.on = false;
     this.headline.clear();
+    this.banner.clear();
     this.flashLife = 0;
     this.show = null;
   }
@@ -180,6 +197,24 @@ export class Vfx {
     slot.angV = o.angV ?? 0;
     slot.rad = o.rad ?? 0;
     slot.radV = o.radV ?? 0;
+    slot.floor = o.floor ?? 0;
+  }
+
+  /** A lens glint. size is its half width. */
+  flare(x: number, y: number, size: number, color: string, life = 0.34, delay = 0): void {
+    this.emit('flare', x, y, { size, color, life, delay: delay - 0.03, rot: 0 });
+  }
+
+  /** Blades of light out of a crack, fanned around `angle`. */
+  shafts(x: number, y: number, n: number, length: number, color: string, angle: number, spread: number, life: number, delay = 0): void {
+    for (let i = 0; i < n; i++) {
+      const a = angle + ((i + rand(0.2, 0.8)) / n - 0.5) * spread;
+      // rooted a little way out along its own direction, so many blades never pile into a white blot
+      this.emit('shaft', x + Math.cos(a) * length * 0.2, y + Math.sin(a) * length * 0.2, {
+        rot: a, size: length * rand(0.65, 1.15), color, life: life * rand(0.8, 1.15), delay: delay + rand(0, 0.05),
+        vr: rand(-0.35, 0.35),
+      });
+    }
   }
 
   // ---------- composite emitters ----------
@@ -219,7 +254,7 @@ export class Vfx {
 
   flash(color: string, peak: number, life: number): void {
     this.flashColor = color;
-    this.flashPeak = peak;
+    this.flashPeak = this.calm ? peak * 0.4 : peak;
     this.flashLife = life;
     this.flashAge = 0;
   }
@@ -282,9 +317,10 @@ export class Vfx {
     if (launched === 0 && n > 0) this.onArrive(kind);
   }
 
-  update(dt: number): void {
+  /** dt is the world's time (slowed by hit-stop); real is the wall's, for words and flashes. */
+  update(dt: number, real: number = dt): void {
     this.time += dt;
-    this.flashAge += dt;
+    this.flashAge += real;
     for (const p of this.parts) {
       if (!p.on) continue;
       const before = p.age;
@@ -297,6 +333,13 @@ export class Vfx {
       }
       if (p.kind === 'wisp') continue; // vx/vy hold its destination
       p.vy += p.g * step;
+      if (p.floor > 0 && p.vy > 0 && p.y >= p.floor) {
+        p.y = p.floor;
+        p.vy *= -0.42;
+        p.vx *= 0.62;
+        p.vr *= 0.55;
+        if (p.vy > -40) p.vy = p.vx = p.vr = p.g = 0; // settled
+      }
       if (p.drag > 0) {
         const k = Math.max(0, 1 - p.drag * step);
         p.vx *= k;
@@ -313,7 +356,8 @@ export class Vfx {
       c.age += dt;
       if (c.age >= c.dur) {
         c.on = false;
-        this.emit('twinkle', c.tx, c.ty, { size: 12, life: 0.25, color: c.gem ? '#BFFFF3' : '#FFF3B0' });
+        this.emit('twinkle', c.tx, c.ty, { size: 17, life: 0.3, color: c.gem ? '#BFFFF3' : '#FFF3B0' });
+        this.ring(c.tx, c.ty, 24, c.gem ? '#5CF5D8' : '#FFD452', 0.25);
         this.onArrive(c.gem ? 'gem' : 'coin');
       }
     }
@@ -322,7 +366,9 @@ export class Vfx {
       t.age += dt;
       if (t.age >= 0.95) t.on = false;
     }
-    this.headline.update(dt);
+    if (!this.hushed) this.headline.update(real);
+    // ribbons take turns with the grade words for the one spot at the top
+    if (!this.showcasing && !this.hushed) this.banner.update(real, !this.holdBanner && !this.headline.busy);
     if (this.show && this.showAge() >= this.show.spec.life) this.show = null;
     for (const r of this.rays) {
       if (!r.on) continue;
@@ -366,24 +412,63 @@ export class Vfx {
     const s = p.size;
     ctx.globalAlpha = clamp(fade, 0, 1);
     switch (p.kind) {
-      case 'chip': {
+      case 'chip':
+      case 'rock': {
+        const half = s * (p.kind === 'rock' ? 1.2 : 1.12);
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
-        ctx.beginPath();
-        poly(ctx, [-s, -s * 0.3, -s * 0.2, -s * 0.85, s * 0.9, -s * 0.35, s * 0.55, s * 0.7, -s * 0.55, s * 0.62]);
-        ctx.fillStyle = p.color;
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.32)';
-        ctx.beginPath();
-        poly(ctx, [-s, -s * 0.3, -s * 0.2, -s * 0.85, s * 0.9, -s * 0.35, -s * 0.1, -s * 0.1]);
-        ctx.fill();
-        ctx.beginPath();
-        poly(ctx, [-s, -s * 0.3, -s * 0.2, -s * 0.85, s * 0.9, -s * 0.35, s * 0.55, s * 0.7, -s * 0.55, s * 0.62]);
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
+        ctx.drawImage(rockSprite(p.color, Math.round(p.size * 7 + p.life * 31)), -half, -half, half * 2, half * 2);
         ctx.restore();
+        break;
+      }
+      case 'puff': {
+        const r = s * (0.55 + 0.95 * easeOutCubic(k));
+        ctx.globalAlpha = (1 - k) * (1 - k) * 0.9;
+        ctx.drawImage(puffSprite(p.color), p.x - r, p.y - r * 0.82, r * 2, r * 1.64);
+        break;
+      }
+      case 'shock': {
+        const r = s * (0.3 + 0.7 * easeOutCubic(k));
+        ctx.globalAlpha = (1 - k) * (1 - k * 0.3);
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, r, r * 0.27, 0, 0, TAU);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.5 + 8 * (1 - k);
+        ctx.stroke();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1 + 2.5 * (1 - k);
+        ctx.stroke();
+        break;
+      }
+      case 'flare': {
+        const grow = easeOutBack(Math.min(1, p.age / 0.09), 2);
+        const w = s * 2 * grow * (1 - 0.25 * k);
+        const h = w * (FLARE_H / FLARE_W) * (1 - 0.5 * k);
+        ctx.globalAlpha = 1 - easeInCubic(k);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(flareSprite(p.color), p.x - w / 2, p.y - h / 2, w, h);
+        ctx.globalCompositeOperation = 'source-over';
+        break;
+      }
+      case 'shaft': {
+        const len = s * easeOutCubic(Math.min(1, k * 3.2));
+        const w = s * 0.34 * (1 - 0.5 * k);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot + p.vr * p.age + Math.PI / 2);
+        ctx.globalAlpha = 0.8 * Math.min(1, k * 10) * (1 - easeInCubic(k));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(shaftSprite(p.color), -w / 2, -len, w, len);
+        ctx.restore();
+        break;
+      }
+      case 'flame': {
+        const r = s * (1 - 0.65 * k) * easeOutBack(Math.min(1, p.age / 0.12));
+        const x = p.x + Math.sin(p.age * 13 + p.rot) * r * 0.35;
+        ctx.globalAlpha = Math.min(1, (1 - k) * 1.6);
+        ctx.drawImage(glowSprite(p.color), x - r * 1.5, p.y - r * 2.4, r * 3, r * 4);
+        ctx.drawImage(glowSprite('#FFF0A0'), x - r * 0.55, p.y - r * 0.7, r * 1.1, r * 1.5);
         break;
       }
       case 'shard': {
@@ -438,7 +523,8 @@ export class Vfx {
         break;
       }
       case 'ring': {
-        const r = s * easeOutCubic(k);
+        // born around the blow, never as a small target on top of the find
+        const r = s * (0.3 + 0.7 * easeOutCubic(k));
         ctx.globalAlpha = 1 - k;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 1.5 + 7 * (1 - k);
@@ -572,13 +658,30 @@ export class Vfx {
   drawCoins(ctx: Ctx): void {
     for (const c of this.coins) {
       if (!c.on || c.age < 0) continue;
+      const img = c.gem ? gemSprite() : coinSprite();
       const u = c.age / c.dur;
-      const t = u * u * (1.6 - 0.6 * u); // burst out, then magnetise in
-      const x = lerp(lerp(c.sx, c.mx, t), lerp(c.mx, c.tx, t), t);
-      const y = lerp(lerp(c.sy, c.my, t), lerp(c.my, c.ty, t), t);
-      const size = c.size * easeOutBack(Math.min(1, u * 5)) * (u > 0.82 ? 1 - (u - 0.82) * 1.6 : 1);
+      const at = (v: number): [number, number] => {
+        const t = v * v * (1.6 - 0.6 * v); // burst out, then magnetise in
+        return [
+          lerp(lerp(c.sx, c.mx, t), lerp(c.mx, c.tx, t), t),
+          lerp(lerp(c.sy, c.my, t), lerp(c.my, c.ty, t), t),
+        ];
+      };
+      const size = c.size * 1.08 * easeOutBack(Math.min(1, u * 5)) * (u > 0.82 ? 1 - (u - 0.82) * 1.6 : 1);
       const flip = c.gem ? 1 : Math.abs(Math.cos(c.age * 11)) * 0.7 + 0.3;
-      ctx.drawImage(c.gem ? gemSprite() : coinSprite(), x - (size * flip) / 2, y - size / 2, size * flip, size);
+      const [x, y] = at(u);
+      // a streak of light behind the fast part of the flight
+      if (u > 0.3) {
+        const glow = glowSprite(c.gem ? '#4FF0D0' : '#FFC93C');
+        for (let i = 3; i >= 1; i--) {
+          const [gx, gy] = at(u - i * 0.055);
+          const w = size * (1.15 - i * 0.2);
+          ctx.globalAlpha = 0.75 - i * 0.17;
+          ctx.drawImage(glow, gx - w / 2, gy - w / 2, w, w);
+        }
+        ctx.globalAlpha = 1;
+      }
+      ctx.drawImage(img, x - (size * flip) / 2, y - size / 2, size * flip, size);
     }
   }
 
@@ -612,6 +715,6 @@ export class Vfx {
       ctx.fillText(t.text, t.x, ty);
     }
     ctx.globalAlpha = 1;
-    if (!showing) this.headline.draw(ctx, x, y, maxWidth, width, dpr);
+    if (!showing && !this.hushed) this.headline.draw(ctx, x, y, maxWidth, width, dpr);
   }
 }

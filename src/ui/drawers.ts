@@ -1,4 +1,8 @@
-/** The bottom-sheet shell: one sheet at a time, internal scroll only, always a close button. */
+/**
+ * The bottom-sheet shell: one sheet at a time, internal scroll only, always a close button.
+ * Its look and motion (frame, crest, medallion, title plaque) come from the kit: see kit.ts.
+ */
+import './kit';
 import type { UpgradeKind } from '../shared/types';
 import { animate, burst, button, centreIn, el, shake, type Painter, type UiContext } from './dom';
 import { closeIcon } from './icons';
@@ -9,9 +13,10 @@ import { roadSheet } from './sheetRoad';
 import { settingsSheet } from './sheetSettings';
 import { shelfSheet } from './sheetShelf';
 import { shopSheet } from './sheetShop';
+import { skillsSheet } from './sheetSkills';
 import { upgradeSheet } from './sheetUpgrade';
 
-export type DrawerKind = 'map' | 'shop' | 'shelf' | 'goals' | 'road' | 'upgrade' | 'settings' | 'prestige';
+export type DrawerKind = 'map' | 'shop' | 'shelf' | 'goals' | 'road' | 'upgrade' | 'settings' | 'prestige' | 'skills';
 
 export interface OpenOptions {
   tier?: number;
@@ -56,6 +61,7 @@ const FACTORIES: Record<DrawerKind, SheetFactory> = {
   upgrade: upgradeSheet,
   settings: settingsSheet,
   prestige: prestigeSheet,
+  skills: skillsSheet,
 };
 
 export interface Drawers {
@@ -212,15 +218,16 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
     sound.ui('open');
     update();
     section.focus({ preventScroll: true });
+    // rise with a little stretch, overshoot, settle; the header's ornaments follow (kit.css)
     animate(
       section,
       [
-        { transform: 'translateY(104%)' },
-        { transform: 'translateY(-10px)', offset: 0.7 },
-        { transform: 'translateY(3px)', offset: 0.86 },
-        { transform: 'translateY(0)' },
+        { transform: 'translateY(104%) scale(0.94, 1.03)' },
+        { transform: 'translateY(-12px) scale(1.012, 0.99)', offset: 0.68 },
+        { transform: 'translateY(4px) scale(0.997, 1.004)', offset: 0.85 },
+        { transform: 'translateY(0) scale(1)' },
       ],
-      { duration: 380, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      { duration: 430, easing: 'cubic-bezier(.2,.8,.3,1)' },
     );
   };
 

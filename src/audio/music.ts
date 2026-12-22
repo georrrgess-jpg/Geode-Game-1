@@ -1,406 +1,456 @@
 /**
- * The arranger. It turns the written sections into notes one bar at a time: each pass picks
- * who carries the tune, how the chords are played and how busy the percussion is, so a long
- * session never hears the same half minute twice in a row.
+ * The soundtrack player. Four composed pieces (music/compose.py, rendered by music/render.py)
+ * are decoded on demand and looped through Web Audio: the title theme, two workshop themes that
+ * take turns, and the Gold Fever piece. Changes crossfade, and each theme remembers its place
+ * through fever, pauses and the music switch. The eight places (`setPlace`, see score.ts) each
+ * order the workshop themes and quiet interludes their own way, colour the room and add a
+ * sparse synthesised layer on the recording's chords. If decoding ever fails, the synthesised band in
+ * score.ts takes over: `schedule` then returns its notes for the caller to play.
+ *
+ * The caller owns volume, ducking and mute (the node passed to `attach` and what follows it),
+ * calls `schedule` on a short timer while music is wanted and `reset` when it is not.
  */
-import type { InstrumentName } from './instruments';
-import { BENCH, FEVER, TITLE_A, TITLE_B, type Section } from './score';
+import { LOOP_START, TRACKS, type TrackId } from '../assets/music/tracks';
+import { INSTRUMENTS, renderInstrument, zoneFor, type InstrumentName } from './instruments';
+import {
+  layerNotes, PLACES, REST, SynthArranger, type Motif, type Note, type Place, type Scene,
+} from './score';
+import { RENDER_RATE } from './synth';
 
-export interface Note {
-  inst: InstrumentName;
-  midi: number;
-  /** Context time. */
-  at: number;
-  /** Written length in seconds. */
-  dur: number;
-  vel: number;
-}
+export type { Note, Scene };
 
-export type Scene = 'title' | 'game';
-type Comp = 'held' | 'charleston' | 'offbeat' | 'none';
-type Arp = 'guitar' | 'kalimba' | 'none';
-type Bass = 'held' | 'two' | 'walk' | 'drive' | 'none';
-type Drums = 'none' | 'light' | 'brush' | 'full' | 'fever';
-
-export interface Arrangement {
-  section: Section;
-  lead: InstrumentName | null;
-  double?: InstrumentName;
-  comp: Comp;
-  arp: Arp;
-  bass: Bass;
-  drums: Drums;
-  pad: boolean;
-  /** Extra bell glints in the gaps. */
-  sparkle: number;
-}
-
-export const TEMPO = { title: 80, game: 84, fever: 116 } as const;
-
-// ---------- Theory ----------
-
-const PITCH: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const QUALITY: Record<string, number[]> = {
-  '': [0, 4, 7], m: [0, 3, 7], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], m9: [0, 3, 10, 14],
-  '7': [0, 4, 7, 10], '6': [0, 4, 7, 9], m6: [0, 3, 7, 9], '7sus': [0, 5, 7, 10],
+/** Decoding at the files' own rate keeps the buffers a third smaller. */
+const DECODE_RATE = 32000;
+type PieceId = TrackId | 'rest';
+const REST_BARS = REST.chart.split('|').length;
+/** Length of an interlude in seconds. */
+const REST_LOOP = (REST_BARS * REST.meter * 60) / REST.bpm;
+/** Level of each place's synthesised layer against the recordings, evened out by ear-weight. */
+const LAYER: Record<Motif, number> = {
+  drops: 1.1, drone: 0.7, strum: 2.2, glass: 1.6, frost: 0.65, embers: 1.2, court: 1.55, stars: 0.65,
 };
+/** Crossfade lengths in seconds. */
+const FADE = { resume: 1.2, scene: 1.8, rotate: 4.5, toFever: 0.8, fromFever: 2, stop: 0.25 };
 
-export interface Chord {
-  root: number; // pitch class
-  bass: number; // pitch class
-  steps: number[];
+interface Deck {
+  id: PieceId;
+  /** Null during an interlude, which is all synthesised. */
+  src: AudioBufferSourceNode | null;
+  gain: GainNode;
+  startAt: number;
+  /** Position in the loop at `startAt`. */
+  offset: number;
+  /** When its time towards the current turn started counting. */
+  since: number;
+  /** Next beat of the piece the place layer has to write. */
+  beat: number;
 }
 
-function pitchClass(name: string): number {
-  return (PITCH[name[0]!]! + (name[1] === '#' ? 1 : name[1] === 'b' ? 11 : 0)) % 12;
+/** Tone, hall and echo that the workshop pieces are heard through. */
+interface Room {
+  input: GainNode;
+  low: BiquadFilterNode;
+  high: BiquadFilterNode;
+  hall: GainNode;
+  echo: GainNode;
+  delay: DelayNode;
 }
 
-export function parseChord(name: string): Chord {
-  const [body, slash] = name.split('/') as [string, string?];
-  const m = /^([A-G][#b]?)(.*)$/.exec(body)!;
-  const root = pitchClass(m[1]!);
-  return { root, bass: slash ? pitchClass(slash) : root, steps: QUALITY[m[2]!] ?? QUALITY['']! };
+function hallImpulse(ctx: BaseAudioContext): AudioBuffer {
+  const length = Math.floor(ctx.sampleRate * 2.6);
+  const ir = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    let low = 0;
+    for (let i = 0; i < length; i++) {
+      const t = i / length;
+      // The tail darkens as it dies.
+      low += (0.45 - 0.3 * t) * (Math.random() * 2 - 1 - low);
+      d[i] = low * Math.pow(1 - t, 3) * Math.min(1, i / (ctx.sampleRate * 0.03));
+    }
+  }
+  return ir;
 }
 
-export function parseNote(token: string): number | null {
-  if (token === 'R') return null;
-  const m = /^([A-G][#b]?)(\d)$/.exec(token)!;
-  const name = m[1]!;
-  return 12 * (Number(m[2]) + 1) + PITCH[name[0]!]! + (name[1] === '#' ? 1 : name[1] === 'b' ? -1 : 0);
+function buildRoom(ctx: BaseAudioContext, out: AudioNode): Room {
+  const input = ctx.createGain();
+  const high = ctx.createBiquadFilter();
+  high.type = 'highpass';
+  high.Q.value = 0.5;
+  high.frequency.value = 20;
+  const low = ctx.createBiquadFilter();
+  low.type = 'lowpass';
+  low.Q.value = 0.5;
+  low.frequency.value = 16000;
+  input.connect(high);
+  high.connect(low);
+  low.connect(out);
+  const hall = ctx.createGain();
+  hall.gain.value = 0;
+  const convolver = ctx.createConvolver();
+  convolver.buffer = hallImpulse(ctx);
+  low.connect(convolver);
+  convolver.connect(hall);
+  hall.connect(out);
+  const delay = ctx.createDelay(2);
+  const feedback = ctx.createGain();
+  feedback.gain.value = 0.3;
+  const echo = ctx.createGain();
+  echo.gain.value = 0;
+  low.connect(delay);
+  delay.connect(feedback);
+  feedback.connect(delay);
+  delay.connect(echo);
+  echo.connect(out);
+  return { input, low, high, hall, echo, delay };
 }
 
-export function parseBar(bar: string): Array<{ midi: number | null; beats: number }> {
-  return bar.split(' ').map((t) => {
-    const [n, d] = t.split(':') as [string, string];
-    return { midi: parseNote(n), beats: Number(d) };
+function bytes(url: string): Promise<ArrayBuffer> {
+  // The build inlines the files; fetch() of a data URI may be blocked, atob never is.
+  if (!url.startsWith('data:')) return fetch(url).then((r) => r.arrayBuffer());
+  return new Promise((resolve) => {
+    const text = atob(url.slice(url.indexOf(',') + 1));
+    const out = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
+    resolve(out.buffer);
   });
 }
 
-/** Chord tones folded into one octave starting at `floor`, lowest first. */
-export function voicing(chord: Chord, floor: number, key: number): number[] {
-  // Four-note chords drop the fifth, which the bass already implies.
-  const steps = chord.steps.length > 3 ? chord.steps.filter((s) => s !== 7) : chord.steps;
-  return steps
-    .map((s) => floor + ((((chord.root + s + key - floor) % 12) + 12) % 12))
-    .sort((a, b) => a - b);
+async function decode(ctx: BaseAudioContext, id: TrackId): Promise<AudioBuffer> {
+  const data = await bytes(TRACKS[id].url);
+  let decoder: BaseAudioContext = ctx;
+  try {
+    decoder = new OfflineAudioContext(2, 1, DECODE_RATE);
+  } catch {
+    // Some browsers refuse the low rate: the live context decodes instead, at its own.
+  }
+  const buffer = await new Promise<AudioBuffer>((resolve, reject) => {
+    // Older Safari only knows the callback form.
+    decoder.decodeAudioData(data, resolve, reject)?.catch(reject);
+  });
+  if (buffer.duration < LOOP_START + TRACKS[id].loop) throw new Error(`short track ${id}`);
+  return buffer;
 }
-
-// ---------- Form ----------
-
-const a = (
-  section: Section, lead: InstrumentName | null, comp: Comp, arp: Arp, bass: Bass, drums: Drums,
-  extra: Partial<Arrangement> = {},
-): Arrangement => ({ section, lead, comp, arp, bass, drums, pad: true, sparkle: 0.06, ...extra });
-
-const TITLE_FORM: Arrangement[] = [
-  a(TITLE_A, 'bell', 'held', 'guitar', 'held', 'none'),
-  a(TITLE_B, 'kalimba', 'held', 'guitar', 'two', 'light'),
-  a(TITLE_A, 'flute', 'charleston', 'guitar', 'two', 'brush', { double: 'bell' }),
-  a(TITLE_B, 'flute', 'charleston', 'guitar', 'walk', 'brush', { double: 'kalimba' }),
-  a(TITLE_A, null, 'held', 'kalimba', 'held', 'none', { sparkle: 0.2 }),
-  a(TITLE_B, 'ep', 'held', 'guitar', 'two', 'light'),
-];
-
-const B = BENCH;
-/** Six movements of an arc: settle in, get going, open out, lift, glow, rest. Most end with air. */
-const MOVEMENTS: Arrangement[][] = [
-  [
-    a(B.workbench, 'kalimba', 'held', 'none', 'held', 'none'),
-    a(B.workbench, 'kalimba', 'held', 'guitar', 'two', 'light'),
-  ],
-  [
-    a(B.river, 'ep', 'none', 'guitar', 'two', 'brush'),
-    a(B.workbench, 'flute', 'charleston', 'none', 'two', 'light'),
-    a(B.breather, null, 'held', 'guitar', 'held', 'none', { sparkle: 0.1 }),
-  ],
-  [
-    a(B.stroll, 'kalimba', 'charleston', 'none', 'two', 'brush'),
-    a(B.grotto, 'flute', 'held', 'kalimba', 'held', 'light'),
-    a(B.river, 'guitar', 'held', 'none', 'two', 'light'),
-    a(B.breather, null, 'held', 'none', 'held', 'none', { sparkle: 0.08 }),
-  ],
-  [
-    a(B.sunny, 'kalimba', 'offbeat', 'guitar', 'walk', 'brush'),
-    a(B.sunny, 'flute', 'offbeat', 'guitar', 'walk', 'full', { double: 'bell' }),
-    a(B.stroll, 'ep', 'none', 'guitar', 'two', 'light'),
-    a(B.breather, null, 'held', 'kalimba', 'held', 'none', { sparkle: 0.08 }),
-  ],
-  [
-    a(B.lantern, 'bell', 'held', 'none', 'held', 'none'),
-    a(B.grotto, 'ep', 'none', 'guitar', 'two', 'light'),
-    a(B.lantern, 'flute', 'held', 'kalimba', 'held', 'light'),
-  ],
-  [
-    a(B.river, 'kalimba', 'held', 'guitar', 'held', 'light'),
-    a(B.breather, null, 'held', 'kalimba', 'held', 'none', { sparkle: 0.18 }),
-  ],
-];
-
-/** Who may take over a tune on later rounds. */
-const UNDERSTUDY: Partial<Record<InstrumentName, InstrumentName[]>> = {
-  kalimba: ['kalimba', 'ep', 'guitar', 'bell'],
-  ep: ['ep', 'kalimba', 'flute'],
-  flute: ['flute', 'bell', 'ep'],
-  guitar: ['guitar', 'kalimba', 'ep'],
-  bell: ['bell', 'ep', 'flute'],
-};
-/** Keys (semitones) that keep the pentatonic effects consonant. */
-const KEYS = [0, 0, -5, 0, -5];
-
-const SWING = 0.09; // beats the off-beat eighth is late by, at the bench
 
 export class Arranger {
   scene: Scene = 'game';
   private fever = false;
-  private pending: Note[] = [];
-  private barAt = 0; // start of the next bar to write
-  private lastBar = 0; // start of the bar written last
-  private spb = 60 / TEMPO.game;
-  private bar = 0;
-  private slot = 0;
-  private round = 0;
-  private movement = 0;
-  private queue: Arrangement[] = [];
-  private current: Arrangement | null = null;
-  private feverBar = 0;
-  private readonly rand: () => number;
+  private ctx: BaseAudioContext | null = null;
+  private out: AudioNode | null = null;
+  private deck: Deck | null = null;
+  /** Decoded tracks; null while one is being decoded. */
+  private readonly buffers = new Map<TrackId, AudioBuffer | null>();
+  private readonly positions = new Map<PieceId, number>();
+  private failed = false;
+  private room: Room | null = null;
+  private place = 0;
+  /** Which entry of the place's order is playing. */
+  private step = 0;
+  /** Turns taken so far: it varies the layer from one visit to the next. */
+  private turn = 0;
+  /** Seconds the current turn has been heard before this deck. */
+  private heard = 0;
+  private readonly samples = new Map<string, AudioBuffer>();
+  private fadeIn = FADE.resume;
+  private readonly synth: SynthArranger;
 
   constructor(rand: () => number = Math.random) {
-    this.rand = rand;
+    this.synth = new SynthArranger(rand);
   }
 
-  /** Forget scheduled notes; the next call starts a fresh bar (the form position is kept). */
+  /** Give the player its context and the node to play into. Call once per context. */
+  attach(ctx: BaseAudioContext, out: AudioNode): void {
+    this.ctx = ctx;
+    this.out = out;
+    this.deck = null;
+    this.buffers.clear();
+    this.samples.clear();
+    try {
+      this.room = buildRoom(ctx, out);
+      this.colour(ctx.currentTime, 0.01);
+    } catch {
+      this.room = null; // plays dry
+    }
+    this.load(this.wanted());
+  }
+
+  /** The place (tier 1..8) the player is working in: order, room and layer follow it. */
+  setPlace(tier: number): void {
+    const place = Math.min(PLACES.length, Math.max(1, Math.round(tier) || 1)) - 1;
+    if (place === this.place) return;
+    this.place = place;
+    this.step = 0;
+    this.heard = 0;
+    if (this.deck) this.deck.since = this.ctx!.currentTime;
+    if (this.scene === 'game' && !this.fever) this.fadeIn = FADE.rotate;
+    if (this.ctx) this.colour(this.ctx.currentTime, 4);
+  }
+
+  /** Stop (music off, muted or hidden); the next `schedule` picks up where this left off. */
   reset(): void {
-    this.pending = [];
-    this.barAt = 0;
-    this.lastBar = 0;
+    this.synth.reset();
+    if (this.ctx) this.stop(this.ctx.currentTime, FADE.stop);
+    this.fadeIn = FADE.resume;
   }
 
   setScene(scene: Scene): void {
     if (scene === this.scene) return;
+    if (this.ctx) this.stop(this.ctx.currentTime, FADE.scene + 0.4);
     this.scene = scene;
     this.fever = false;
-    this.current = null;
-    this.queue = [];
-    this.bar = 0;
-    this.slot = 0;
-    this.movement = 0;
-    this.reset();
+    this.fadeIn = FADE.scene;
+    this.synth.setScene(scene);
+    if (scene === 'title') this.positions.delete('title');
+    if (this.ctx) this.load(this.wanted());
   }
 
   /**
-   * Switch to or from the fever tune on the next beat after `from`.
-   * Returns that moment, so sustained voices can be let go there.
+   * Switch to or from the fever piece at `from`. Returns the moment the change happens, so the
+   * caller can let go of synthesised voices there.
    */
   setFever(on: boolean, from: number): number {
+    const at = this.synth.setFever(on, from);
     if (on === this.fever) return from;
     this.fever = on;
-    this.feverBar = 0;
-    if (this.barAt <= 0) return from;
-    const anchor = this.lastBar;
-    const beat = anchor + Math.ceil(Math.max(0, from - anchor) / this.spb) * this.spb;
-    this.pending = this.pending.filter((n) => n.at < beat);
-    this.barAt = beat;
-    // The interrupted section starts over from its current bar afterwards.
-    if (on && this.current && this.bar > 0) this.bar--;
-    return beat;
+    this.positions.delete('fever');
+    this.fadeIn = on ? FADE.toFever : FADE.fromFever;
+    if (!this.ctx || this.failed) return at;
+    // Only a playing soundtrack changes over now; a silent one waits for `schedule`.
+    const id = this.wanted();
+    if (this.deck && (id === 'rest' || this.buffers.get(id))) {
+      this.stop(from, on ? FADE.toFever : FADE.fromFever);
+      this.start(id, from);
+    }
+    return from;
   }
 
   get sectionId(): string {
-    return this.fever ? 'fever' : (this.current?.section.id ?? '');
+    if (this.fever) return 'fever';
+    return this.deck?.id ?? this.synth.sectionId;
   }
 
-  /** Every note that starts before `until`, in time order. */
+  /** Keep the right piece playing. Returns notes only when the synthesised band is standing in. */
   schedule(now: number, until: number): Note[] {
-    if (this.barAt < now - 0.3) {
-      // First call, or the timer slept: start again just ahead rather than in a burst.
-      this.pending = [];
-      this.barAt = now + 0.12;
+    if (!this.ctx || this.failed) return this.synth.schedule(now, until);
+    const id = this.wanted();
+    if (id !== 'rest' && !this.buffers.get(id)) {
+      this.load(id);
+    } else if (this.deck?.id !== id) {
+      this.stop(now, this.fadeIn);
+      this.start(id, now + 0.03);
+    } else if (this.scene === 'game' && !this.fever) {
+      this.load('fever'); // ready before it is needed
+      this.takeTurns(now);
     }
-    while (this.barAt < until) this.writeBar();
-    let n = 0;
-    while (n < this.pending.length && this.pending[n]!.at < until) n++;
-    return this.pending.splice(0, n);
+    this.writeLayer(now, until);
+    return [];
   }
 
-  // ---------- Bars ----------
+  private get setting(): Place {
+    return PLACES[this.place]!;
+  }
 
-  private nextArrangement(): Arrangement {
-    if (this.scene === 'title') return TITLE_FORM[this.slot++ % TITLE_FORM.length]!;
-    if (!this.queue.length) {
-      if (this.movement >= MOVEMENTS.length) {
-        this.movement = 0;
-        this.round++;
+  private wanted(): PieceId {
+    if (this.fever) return 'fever';
+    return this.scene === 'title' ? 'title' : this.setting.order[this.step]![0];
+  }
+
+  /** Move on along the place's order once the current turn has had its time. */
+  private takeTurns(now: number): void {
+    const deck = this.deck!;
+    const { order } = this.setting;
+    const [id, times] = order[this.step]!;
+    const length = times * (id === 'rest' ? REST_LOOP : TRACKS[id].loop);
+    const played = this.heard + now - deck.since;
+    const after = (this.step + 1) % order.length;
+    const next = order[after]![0];
+    const soon = next === 'rest' ? order[(after + 1) % order.length]![0] : next;
+    if (played > length - 20 && soon !== 'rest') this.load(soon);
+    if (played < length - FADE.rotate / 2 || (next !== 'rest' && !this.buffers.get(next))) return;
+    this.stop(now, FADE.rotate);
+    this.step = after;
+    this.turn++;
+    this.heard = 0;
+    if (next !== 'rest') this.positions.delete(next); // each turn starts from the top
+    this.fadeIn = FADE.rotate;
+    this.start(next, now);
+  }
+
+  /** Set the room for the place (title and fever bypass it). */
+  private colour(at: number, seconds: number): void {
+    const room = this.room;
+    if (!room) return;
+    const p = this.setting;
+    const to = (param: AudioParam, value: number): void => {
+      param.cancelScheduledValues(at);
+      param.setTargetAtTime(value, at, seconds / 3);
+    };
+    to(room.low.frequency, p.lowpass);
+    to(room.high.frequency, p.highpass);
+    to(room.hall.gain, p.hall);
+    to(room.echo.gain, p.echo);
+    // Echo time follows the music's pulse (the bench plays at 88 to the minute, the grotto 100).
+    to(room.delay.delayTime, (p.echoBeats * 60) / 94);
+  }
+
+  private sample(name: InstrumentName, zone: number): AudioBuffer {
+    const key = `${name}:${zone}`;
+    let buffer = this.samples.get(key);
+    if (!buffer) {
+      const data = renderInstrument(name, zone);
+      buffer = this.ctx!.createBuffer(1, data.length, RENDER_RATE);
+      buffer.getChannelData(0).set(data);
+      this.samples.set(key, buffer);
+    }
+    return buffer;
+  }
+
+  /** The place's sparse notes, on the beat grid and chords of the piece that is playing. */
+  private writeLayer(now: number, until: number): void {
+    const deck = this.deck;
+    if (!deck || (deck.id !== 'rest' && deck.id !== 'bench' && deck.id !== 'grotto')) return;
+    const rest = deck.id === 'rest';
+    const track = deck.id === 'rest' ? null : TRACKS[deck.id];
+    const chart = (track ? track.chart : REST.chart).split('|');
+    const meter = track ? track.meter : REST.meter;
+    const loop = track ? track.loop : REST_LOOP;
+    const beatLength = loop / (chart.length * meter);
+    const position = (t: number): number => deck.offset + t - deck.startAt;
+    // After a stalled timer, skip what was missed instead of playing it in a burst.
+    deck.beat = Math.max(deck.beat, Math.ceil(position(now) / beatLength));
+    for (; deck.beat * beatLength < position(until); deck.beat++) {
+      const at = deck.startAt + deck.beat * beatLength - deck.offset;
+      const bar = Math.floor(deck.beat / meter) % chart.length;
+      const beat = deck.beat % meter;
+      const names = chart[bar]!.split(' ');
+      const chord = names[Math.floor((beat / meter) * names.length)]!;
+      for (const n of layerNotes(this.setting.motif, chord, bar, beat, meter, this.turn, rest)) {
+        this.pluck(deck.gain, n.inst, n.midi, at + n.late * beatLength, n.beats * beatLength, n.vel);
       }
-      const list = MOVEMENTS[this.movement++]!.slice();
-      if (this.round > 0) {
-        // Later rounds: new running order, new soloists, sometimes a part left out.
-        for (let i = list.length - 1; i > 0; i--) {
-          const j = Math.floor(this.rand() * (i + 1));
-          [list[i], list[j]] = [list[j]!, list[i]!];
-        }
-      }
-      this.queue = list.map((arr) => {
-        if (this.round === 0 || !arr.lead) return arr;
-        const pool = UNDERSTUDY[arr.lead] ?? [arr.lead];
-        return {
-          ...arr,
-          lead: pool[Math.floor(this.rand() * pool.length)]!,
-          drums: arr.drums !== 'none' && this.rand() < 0.3 ? 'none' : arr.drums,
-          arp: this.rand() < 0.25 ? 'none' : arr.arp,
-          comp: arr.comp === 'offbeat' && this.rand() < 0.4 ? 'charleston' : arr.comp,
+    }
+  }
+
+  private pluck(out: AudioNode, name: InstrumentName, midi: number, at: number, length: number, vel: number): void {
+    const ctx = this.ctx!;
+    const inst = INSTRUMENTS[name];
+    const zone = zoneFor(name, midi);
+    const buffer = this.sample(name, zone);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = !!inst.loop;
+    src.playbackRate.value = Math.pow(2, (midi - zone) / 12);
+    const gain = ctx.createGain();
+    const level = vel * inst.level * LAYER[this.setting.motif];
+    const attack = Math.max(0.005, Math.min(inst.attack, length * 0.5));
+    const release = Math.max(0.3, inst.release);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(level, at + attack);
+    gain.gain.setValueAtTime(level, at + Math.max(attack, length));
+    gain.gain.setTargetAtTime(0, at + Math.max(attack, length), release / 3);
+    src.connect(gain);
+    let tail: AudioNode = gain;
+    if (typeof ctx.createStereoPanner === 'function') {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = inst.pan;
+      gain.connect(pan);
+      tail = pan;
+    }
+    tail.connect(out);
+    src.onended = () => {
+      src.disconnect();
+      tail.disconnect();
+    };
+    src.start(at);
+    src.stop(at + Math.max(attack, length) + release * 2);
+  }
+
+  private load(id: PieceId): void {
+    const ctx = this.ctx;
+    if (id === 'rest' || !ctx || this.failed || this.buffers.has(id)) return;
+    this.buffers.set(id, null);
+    decode(ctx, id).then(
+      (buffer) => {
+        if (this.ctx === ctx && this.buffers.has(id)) this.buffers.set(id, buffer);
+      },
+      () => {
+        this.stop(ctx.currentTime, FADE.stop);
+        this.failed = true;
+        this.buffers.clear();
+      },
+    );
+  }
+
+  private start(id: PieceId, at: number): void {
+    const ctx = this.ctx!;
+    const loop = id === 'rest' ? REST_LOOP : TRACKS[id].loop;
+    const offset = (this.positions.get(id) ?? 0) % loop;
+    try {
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(1, at + this.fadeIn);
+      // Title and fever play as mastered; the workshop goes through the place's room.
+      const dry = id === 'title' || id === 'fever' || !this.room;
+      gain.connect(dry ? this.out! : this.room!.input);
+      let src: AudioBufferSourceNode | null = null;
+      if (id !== 'rest') {
+        src = ctx.createBufferSource();
+        src.buffer = this.buffers.get(id)!;
+        src.loop = true;
+        src.loopStart = LOOP_START;
+        src.loopEnd = LOOP_START + loop;
+        src.connect(gain);
+        const source = src;
+        source.onended = () => {
+          source.disconnect();
+          gain.disconnect();
         };
-      });
+        source.start(at, LOOP_START + offset);
+      }
+      this.deck = { id, src, gain, startAt: at, offset, since: at, beat: 0 };
+      this.fadeIn = FADE.resume;
+      this.trim();
+    } catch {
+      this.failed = true;
     }
-    return this.queue.shift()!;
   }
 
-  private writeBar(): void {
-    const notes: Note[] = [];
-    const start = this.barAt;
-    let arr: Arrangement;
-    let index: number;
-    let key = 0;
-    if (this.fever) {
-      this.spb = 60 / TEMPO.fever;
-      index = this.feverBar++ % FEVER.chords.length;
-      arr = a(FEVER, 'brass', 'offbeat', 'kalimba', 'drive', 'fever', { double: 'bell', sparkle: 0 });
-    } else {
-      this.spb = 60 / TEMPO[this.scene];
-      if (!this.current || this.bar >= this.current.section.chords.length) {
-        this.current = this.nextArrangement();
-        this.bar = 0;
-      }
-      arr = this.current;
-      index = this.bar++;
-      if (this.scene === 'game') key = KEYS[this.round % KEYS.length]!;
+  /** Fade the playing piece out from `at`, remembering where it was. */
+  private stop(at: number, fade: number): void {
+    const deck = this.deck;
+    if (!deck) return;
+    this.deck = null;
+    const ran = Math.max(0, at - deck.startAt);
+    const loop = deck.id === 'rest' ? REST_LOOP : TRACKS[deck.id].loop;
+    this.positions.set(deck.id, (deck.offset + ran) % loop);
+    if (deck.id === this.setting.order[this.step]![0]) this.heard += Math.max(0, at - deck.since);
+    try {
+      const g = deck.gain.gain;
+      const value = g.value;
+      // Anchor the fade here: without an event at `at`, the ramp would start from the last one.
+      g.cancelScheduledValues(at);
+      g.setValueAtTime(value, at);
+      g.linearRampToValueAtTime(0, at + fade);
+      deck.src?.stop(at + fade + 0.05);
+    } catch {
+      // A source that already ended needs nothing.
     }
-    const chords = arr.section.chords;
-    const chord = parseChord(chords[index]!);
-    const next = parseChord(chords[(index + 1) % chords.length]!);
-    const spb = this.spb;
-    const swing = this.scene === 'game' && !this.fever ? SWING : 0;
-    const rand = this.rand;
+  }
 
-    const add = (inst: InstrumentName, midi: number, beat: number, beats: number, vel: number, loose = true): void => {
-      const late = Math.abs((beat % 1) - 0.5) < 0.01 ? swing : 0;
-      const jitter = loose ? (rand() - 0.5) * 0.012 : 0;
-      notes.push({
-        inst, midi,
-        at: Math.max(start, start + (beat + late) * spb + jitter),
-        dur: beats * spb,
-        vel: vel * (loose ? 0.92 + rand() * 0.14 : 1),
-      });
-    };
-
-    const low = voicing(chord, 53, key);
-    if (arr.pad) for (const m of low) add('pad', m, 0, 4, 0.8, false);
-
-    // Chords.
-    const comp = voicing(chord, 57, key);
-    const strike = (beat: number, beats: number, vel: number): void => {
-      comp.forEach((m, i) => add('ep', m, beat + i * 0.025, beats, vel));
-    };
-    if (arr.comp === 'held') strike(0, 3.6, 0.75);
-    else if (arr.comp === 'charleston') {
-      strike(0, 1.2, 0.72);
-      strike(1.5, 1.8, 0.58);
-    } else if (arr.comp === 'offbeat') {
-      strike(1.5, 0.4, 0.62);
-      strike(3.5, 0.4, 0.55);
-      if (rand() < 0.5) strike(0, 0.8, 0.55);
-    }
-
-    // Broken chords.
-    if (arr.arp !== 'none') {
-      const base = voicing(chord, arr.arp === 'guitar' ? 50 : 67, key);
-      const tones = [...base, base[0]! + 12, base[1]! + 12];
-      const shape = this.fever ? [0, 1, 2, 3, 4, 3, 2, 1] : index % 2 ? [0, 2, 1, 3, 2, 4, 3, 1] : [0, 1, 2, 3, 4, 2, 3, 1];
-      shape.forEach((t, i) => {
-        // At the bench the broken chords leave gaps.
-        if (!this.fever && i > 0 && rand() < (i % 2 ? 0.45 : 0.12)) return;
-        add(arr.arp as InstrumentName, tones[t % tones.length]!, i * 0.5, 0.9, (i % 2 ? 0.42 : 0.56) * (arr.arp === 'kalimba' ? 0.6 : 1));
-      });
-    }
-
-    // Bass.
-    const root = 33 + ((((chord.bass + key - 33) % 12) + 12) % 12);
-    const fifth = root + (chord.bass === chord.root ? 7 : 5);
-    const toward = 33 + ((((next.bass + key - 33) % 12) + 12) % 12);
-    const approach = toward > root ? toward - 2 : toward + 2;
-    if (arr.bass === 'held') add('bass', root, 0, 3.7, 0.8);
-    else if (arr.bass === 'two') {
-      add('bass', root, 0, 1.7, 0.85);
-      add('bass', fifth, 2, 1.3, 0.65);
-      if (rand() < 0.45) add('bass', approach, 3.5, 0.4, 0.5);
-    } else if (arr.bass === 'walk') {
-      add('bass', root, 0, 1.2, 0.88);
-      add('bass', root, 1.5, 0.4, 0.55);
-      add('bass', fifth, 2, 0.9, 0.7);
-      add('bass', rand() < 0.5 ? root + 12 : fifth, 3, 0.4, 0.5);
-      add('bass', approach, 3.5, 0.45, 0.55);
-    } else if (arr.bass === 'drive') {
-      for (let i = 0; i < 8; i++) add('bass', i % 2 ? root + 12 : root, i * 0.5, 0.35, i % 2 ? 0.55 : 0.85, false);
-    }
-
-    // Percussion.
-    const hit = (inst: InstrumentName, beat: number, vel: number): void => add(inst, 60, beat, 0.5, vel);
-    if (arr.drums === 'light') {
-      hit('shaker', 1.5, 0.45);
-      hit('shaker', 3.5, 0.5);
-      hit('rim', 3, 0.42);
-    } else if (arr.drums === 'brush' || arr.drums === 'full') {
-      const full = arr.drums === 'full';
-      hit('kick', 0, 0.85);
-      hit('kick', 2.5, 0.55);
-      hit(full ? 'brush' : 'rim', 1, 0.7);
-      hit(full ? 'brush' : 'rim', 3, 0.75);
-      for (let i = 0; i < 4; i++) hit('shaker', i + 0.5, 0.6);
-      if (full) hit('rim', 3.75, 0.3);
-      if (index === chords.length - 1) {
-        hit('brush', 3.5, 0.5);
-        hit('ting', 0, 0.7);
-      }
-    } else if (arr.drums === 'fever') {
-      for (let i = 0; i < 4; i++) hit('kick', i, 0.9);
-      hit('clap', 1, 0.8);
-      hit('clap', 3, 0.85);
-      for (let i = 0; i < 8; i++) hit('shaker', i * 0.5, i % 2 ? 0.85 : 0.45);
-      if (index === 0) hit('ting', 0, 1);
-    }
-
-    // The tune.
-    const line = arr.section.melody;
-    if (line && arr.lead) {
-      const lead = arr.lead;
-      // Bell and flute read an octave above the guitar and electric piano's comfortable range.
-      const octave = lead === 'guitar' ? -12 : 0;
-      let beat = 0;
-      for (const n of parseBar(line[index]!)) {
-        if (n.midi !== null) {
-          const midi = n.midi + key + octave;
-          const accent = beat % 2 === 0 ? 1 : beat % 1 === 0 ? 0.9 : 0.8;
-          add(lead, midi, beat, n.beats * 0.96, 0.88 * accent);
-          if (arr.double) add(arr.double, midi + (arr.double === 'bell' ? 12 : 0), beat, n.beats * 0.96, 0.4 * accent);
-          // A quick grace note now and then, once the tune is familiar.
-          if (this.round > 0 && n.beats >= 1.5 && beat >= 0.25 && rand() < 0.18) add(lead, midi - 2, beat - 0.17, 0.15, 0.4);
+  /** Decoded audio is large: keep only what is playing or may be needed next. */
+  private trim(): void {
+    const keep = new Set<PieceId>([this.wanted()]);
+    if (this.scene === 'game') {
+      keep.add('fever');
+      // The recording this turn leads to is kept too.
+      const { order } = this.setting;
+      for (let i = this.step; i < this.step + order.length; i++) {
+        const id = order[i % order.length]![0];
+        if (id !== 'rest') {
+          keep.add(id);
+          break;
         }
-        beat += n.beats;
       }
     }
-
-    // Glints.
-    if (arr.sparkle > 0 && rand() < arr.sparkle * 4) {
-      const high = voicing(chord, 79, key);
-      const beat = 1 + Math.floor(rand() * 5) * 0.5;
-      add('bell', high[Math.floor(rand() * high.length)]!, beat, 1, 0.35);
-      if (rand() < 0.5) add('bell', high[Math.floor(rand() * high.length)]!, beat + 0.5, 1, 0.25);
-    }
-
-    notes.sort((x, y) => x.at - y.at);
-    this.pending.push(...notes);
-    this.pending.sort((x, y) => x.at - y.at);
-    this.lastBar = start;
-    this.barAt = start + 4 * spb;
+    for (const [id, buffer] of this.buffers) if (buffer && !keep.has(id)) this.buffers.delete(id);
   }
 }

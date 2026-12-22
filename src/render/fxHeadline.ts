@@ -4,8 +4,8 @@
  * The words are painted once into an offscreen canvas, so a frame is a single blit.
  */
 import { bodyFont, displayFont, INK } from '../shared/theme';
-import { coinSprite, gemSprite } from './fxSprites';
-import { clamp, easeOutBack, easeOutCubic, sparkle, type Ctx } from './fxMath';
+import { coinSprite, drawBurstRays, gemSprite } from './fxSprites';
+import { clamp, easeOutCubic, sparkle, starPath, type Ctx } from './fxMath';
 
 export type Tone =
   | 'miss' | 'good' | 'perfect' | 'jackpot' | 'coins' | 'gold' | 'rare' | 'epic' | 'mythic' | 'fever';
@@ -25,6 +25,8 @@ export interface HeadlineSpec {
   delay?: number;
   /** Higher wins. */
   prio: number;
+  /** A comic splash behind the word, in this colour: the great blows. */
+  splash?: string;
 }
 
 interface Waiting {
@@ -50,7 +52,7 @@ const SHINY: ReadonlySet<Tone> = new Set<Tone>(['jackpot', 'gold', 'mythic', 'fe
 const MAX_WAITING = 3;
 /** A headline is left alone at least this long before a delayed equal takes over. */
 const MIN_SHOW = 0.4;
-const OVERSHOOT = 1.15;
+const OVERSHOOT = 1.25;
 
 export class Headline {
   private current: HeadlineSpec | null = null;
@@ -62,10 +64,17 @@ export class Headline {
   private w = 0;
   private h = 0;
   private originY = 0;
+  /** Reduced motion: no slam, no tilt. */
+  calm = false;
 
   /** The text on screen right now, for tests. */
   get text(): string | null {
     return this.current?.text ?? null;
+  }
+
+  /** Something is being said, or is about to be. */
+  get busy(): boolean {
+    return this.current !== null || this.waiting.length > 0;
   }
 
   clear(): void {
@@ -88,9 +97,15 @@ export class Headline {
     if (this.waiting.length > MAX_WAITING) this.waiting.shift();
   }
 
+  /** Send the words at or below this priority on their way now: something needs the room. */
+  hurry(prio: number): void {
+    const c = this.current;
+    if (c && c.prio <= prio) this.age = Math.max(this.age, (c.life ?? 1) * 0.82);
+  }
+
   private start(spec: HeadlineSpec): void {
     this.current = spec;
-    this.age = 0.05; // already readable while a hit-stop holds the frame
+    this.age = 0.03; // already readable while a hit-stop holds the frame
   }
 
   update(dt: number): void {
@@ -127,8 +142,8 @@ export class Headline {
     ctx.font = bodyFont(subSize, 900);
     const subIcon = spec.gemSub ? subSize * 1.25 : 0;
     const sw = spec.sub ? ctx.measureText(spec.sub).width + subIcon : 0;
-    const w = Math.ceil(Math.max(tw + icon, sw) + size * 0.8);
-    const main = size * 1.45;
+    const w = Math.ceil(Math.max(tw + icon, sw) + size * (spec.splash ? 1.5 : 1));
+    const main = size * (spec.splash ? 1.75 : 1.55);
     const h = Math.ceil(main + (spec.sub ? subSize * 1.6 : 0));
     this.w = w;
     this.h = h;
@@ -144,11 +159,37 @@ export class Headline {
 
     const cy = main / 2;
     const cx = w / 2 + icon / 2;
+    if (spec.splash) {
+      // a spiky burst behind the word, flattened to its shape
+      ctx.save();
+      ctx.translate(w / 2, cy);
+      ctx.scale(Math.min(w * 0.49, tw * 0.66 + size * 0.5) / size, 0.84);
+      ctx.beginPath();
+      starPath(ctx, 0, 0, size, size * 0.6, 14, 0.12);
+      ctx.restore();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.fillStyle = spec.splash;
+      ctx.fill();
+      ctx.save();
+      ctx.translate(w / 2, cy);
+      ctx.scale(Math.min(w * 0.4, tw * 0.56 + size * 0.3) / size, 0.62);
+      ctx.beginPath();
+      starPath(ctx, 0, 0, size, size * 0.66, 14, 0.34);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fill();
+    }
     ctx.font = displayFont(size);
     if (spec.coin) ctx.drawImage(coinSprite(), cx - tw / 2 - icon, cy - size * 0.46, size * 0.9, size * 0.9);
+    // a solid block of depth below, then the ink, a light keyline and the face
+    const depth = Math.max(3, size * 0.13);
     ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(4, size * 0.2);
-    ctx.strokeText(spec.text, cx, cy + size * 0.1);
+    ctx.lineWidth = Math.max(5, size * 0.27);
+    for (let d = depth; d >= 0; d -= 1.5) ctx.strokeText(spec.text, cx, cy + d);
+    ctx.lineWidth = Math.max(2, size * 0.085);
+    ctx.strokeStyle = '#FFF9E4';
     ctx.strokeText(spec.text, cx, cy);
     const stops = FILL[spec.tone];
     const g = spec.tone === 'mythic'
@@ -157,6 +198,14 @@ export class Headline {
     stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col));
     ctx.fillStyle = g;
     ctx.fillText(spec.text, cx, cy);
+    // gloss on the upper half of the letters
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, cy - size * 0.62, w, size * 0.55);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.38)';
+    ctx.fillText(spec.text, cx, cy);
+    ctx.restore();
 
     if (spec.sub) {
       const sy = main + subSize * 0.45;
@@ -180,16 +229,46 @@ export class Headline {
     if (this.painted !== spec || this.paintedDpr !== dpr) this.paint(spec, dpr);
     const life = spec.life ?? 1;
     const k = this.age / life;
-    const fit = Math.min(1, maxWidth / (this.w * 1.04));
-    const pop = 0.6 + 0.4 * easeOutBack(Math.min(1, this.age / 0.22), 2.2);
+    const fit = Math.min(1, maxWidth / (this.w * (spec.splash ? 0.98 : 1.04)));
+    // slam: falls in from large, lands flat and wide, springs back
+    const t = this.age;
+    let pop = 1;
+    let wide = 1;
+    let tall = 1;
+    if (this.calm) pop = 0.85 + 0.15 * easeOutCubic(Math.min(1, t / 0.2));
+    else if (t < 0.1) pop = 1 + 1.15 * (1 - t / 0.1) ** 2;
+    else {
+      const q = t - 0.1;
+      const wobble = Math.exp(-q * 13) * Math.cos(q * 30) * 0.2;
+      wide = 1 + wobble;
+      tall = 1 - wobble * 1.2;
+    }
     const s = fit * pop;
+    const lean = this.calm || spec.tone === 'miss' ? 0 : -0.045 + Math.sin(t * 7) * 0.012 * Math.max(0, 1 - t);
     const out = clamp((k - 0.78) / 0.22, 0, 1);
     const half = (this.w * fit) / 2;
     const cx = clamp(x, half + 4, Math.max(half + 4, screenWidth - half - 4));
     const shake = spec.tone === 'miss' ? Math.sin(this.age * 46) * 5 * Math.max(0, 1 - this.age * 3) : 0;
     const cy = y - easeOutCubic(k) * 8 - out * 10;
-    ctx.globalAlpha = Math.min(1, this.age / 0.07 + 0.25) * (1 - out);
-    ctx.drawImage(this.canvas!, cx + shake - (this.w / 2) * s, cy - this.originY * s, this.w * s, this.h * s);
+    ctx.globalAlpha = Math.min(1, this.age / 0.07 + 0.35) * (1 - out);
+    // rays fan out behind the loudest words as they land
+    if (SHINY.has(spec.tone) && !this.calm && t < 0.6) {
+      const alpha = ctx.globalAlpha;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(this.w * fit * 0.7, spec.size * 1.9);
+      ctx.rotate(t * 0.9);
+      ctx.globalAlpha = alpha * 0.75 * (1 - t / 0.6);
+      ctx.globalCompositeOperation = 'lighter';
+      drawBurstRays(ctx, FILL[spec.tone][1]!);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(cx + shake, cy);
+    ctx.rotate(lean);
+    ctx.scale(s * wide, s * tall);
+    ctx.drawImage(this.canvas!, -this.w / 2, -this.originY, this.w, this.h);
+    ctx.restore();
     if (SHINY.has(spec.tone) && out === 0) {
       const t = this.age;
       for (let i = 0; i < 3; i++) {

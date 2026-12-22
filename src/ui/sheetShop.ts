@@ -1,13 +1,20 @@
-/** The Hammer Forge: a lit stage for one hammer, and every hammer in the armoury below. */
+/**
+ * The Hammer Forge: a showroom. One hammer on a great lit stage with its strengths as bars and its
+ * mastery track, and every hammer in the armoury below.
+ */
 import { getHammer, HAMMERS } from '../data/catalog';
-import { HAMMER_LOOK_LEVELS, hammerLookForLevel } from '../game/balance';
+import {
+  FEVER_EVERY, FEVER_EVERY_CRUSHER, GUARD_COOLDOWN, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS,
+  hammerCoinMult, hammerLookForLevel, LUCKY_ODDS_BONUS,
+} from '../game/balance';
 import { drawHammerPreview } from '../render/hammerRenderer';
 import { formatNum } from '../shared/theme';
-import type { EquippedHammer, HammerId, HammerVisual } from '../shared/types';
+import type { EquippedHammer, HammerId, HammerVisual, MasteryInfo } from '../shared/types';
 import { clamp01, easeOut, glow, pedestalBase, rays, sparkle, spotlight } from './art';
-import { button, el, reducedMotion } from './dom';
+import { button, el, pop, reducedMotion } from './dom';
 import type { SheetFactory } from './drawers';
-import { checkIcon, gemIcon, hammersIcon, lockIcon } from './icons';
+import { checkIcon, gemIcon, hammersIcon, lockIcon, masteryStarIcon, toIcon, trophyIcon } from './icons';
+import { badge, bar, divider } from './kit';
 import { coinsPerCrack } from './text';
 import './shop.css';
 
@@ -24,8 +31,9 @@ function paintShowcase(
   time: number, w: number, h: number, age: number,
 ): void {
   const cx = w / 2;
-  const floor = h * 0.83;
-  const size = Math.min(h * 0.72, w * 0.64);
+  const low = h < 115; // a small phone: the stage is only as tall as the hammer
+  const floor = h * (low ? 0.9 : 0.86);
+  const size = Math.min((h - (low ? 28 : 44)) * 0.94, w * 0.66); // the name plate keeps the top of the stage
   const calm = reducedMotion();
   const mid = floor - size * 0.5;
   rays(c, cx, mid, Math.max(w, h) * 0.66, 16, calm ? 0.2 : time * 0.12, accent, 0.18 + grade * 0.04);
@@ -88,6 +96,9 @@ function paintShowcase(
   }
 }
 
+const IDS: EquippedHammer[] = ['standard', ...HAMMERS.map((h) => h.id)];
+const short = (n: number): string => (n >= 1000 ? `${n / 1000}K` : String(n));
+
 export const shopSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
   let selected: EquippedHammer = engine.state().equippedHammer;
@@ -102,7 +113,17 @@ export const shopSheet: SheetFactory = (ctx) => {
       ? HAMMER_LOOK_LEVELS.findIndex((l) => l.visual === visualOf(id))
       : HAMMERS.findIndex((h) => h.id === id);
   const lookName = (): string => HAMMER_LOOK_LEVELS.find((l) => l.visual === visualOf('standard'))?.name ?? 'Hammer';
-  const collected = (): number => HAMMERS.filter((h) => engine.state().ownedHammers.includes(h.id)).length;
+  const owns = (id: EquippedHammer): boolean => id === 'standard' || engine.state().ownedHammers.includes(id);
+  const collected = (): number => HAMMERS.filter((h) => owns(h.id)).length;
+  const mastery = (id: EquippedHammer): MasteryInfo | null =>
+    typeof engine.hammerMastery === 'function' ? engine.hammerMastery(id) : null;
+
+  const select = (id: EquippedHammer): void => {
+    if (selected === id) return;
+    selected = id;
+    sound.ui('tick');
+    ctx.refresh();
+  };
 
   const buy = (id: HammerId, node: HTMLElement): void => {
     if (engine.state().gems < getHammer(id).gemCost || !engine.purchaseSpecialHammer(id)) {
@@ -117,7 +138,7 @@ export const shopSheet: SheetFactory = (ctx) => {
   const showcase = (): HTMLElement => {
     const s = engine.state();
     const id = selected;
-    const owned = id === 'standard' || s.ownedHammers.includes(id);
+    const owned = owns(id);
     const equipped = s.equippedHammer === id;
     const visual = visualOf(id);
     const accent = accentOf(id);
@@ -131,14 +152,28 @@ export const shopSheet: SheetFactory = (ctx) => {
 
     const box = el('div', 'fg-showcase');
     box.style.setProperty('--accent', accent);
-    const stage = el('div', 'fg-stage');
+    const stage = el('div', `fg-stage${owned ? '' : ' is-unowned'}`);
     stage.appendChild(ctx.canvas('fg-art', (c, time, w, h, age) => paintShowcase(c, visual, accent, grade, time, w, h, age)));
-    stage.appendChild(el('div', 'fg-banner', `<small>${kind}</small><h3>${name}</h3>`));
+    stage.appendChild(el('div', 'fg-banner', `<h3>${name}</h3><small>${kind}</small>`));
+    const m = mastery(id);
+    if (m && m.level > 0) stage.appendChild(el('span', 'fg-rank', `${masteryStarIcon()}<b>${m.level}</b>`));
+    if (!owned) stage.appendChild(el('span', 'fg-shut', lockIcon()));
+    for (const d of [-1, 1]) {
+      const arrow = button(`fg-arrow ${d < 0 ? 'is-prev' : 'is-next'}`, toIcon(), undefined, () => {
+        select(IDS[(IDS.indexOf(selected) + d + IDS.length) % IDS.length]!);
+      });
+      arrow.setAttribute('aria-label', d < 0 ? 'Previous hammer' : 'Next hammer');
+      stage.appendChild(arrow);
+    }
+
     const foot = el('div', 'fg-foot', `<div class="fg-text"><p class="fg-perk">${perk}</p></div>`);
     const text = foot.querySelector('.fg-text')!;
     let action: HTMLButtonElement;
     if (equipped) {
-      action = button('btn btn-slate fg-btn', `${checkIcon()}<span>Equipped</span>`, 'hammer-action', () => sound.ui('tap'));
+      action = button('btn btn-slate fg-btn', `${checkIcon()}<span>Equipped</span>`, 'hammer-action', () => {
+        sound.ui('tap');
+        pop(stage, 1.03);
+      });
     } else if (owned) {
       action = button('btn btn-green fg-btn can-buy', '<span>Equip</span>', 'hammer-action', () => {
         if (!engine.equipHammer(id)) return;
@@ -158,57 +193,113 @@ export const shopSheet: SheetFactory = (ctx) => {
         () => buy(hammer, action),
       );
       text.appendChild(
-        el('div', 'fg-save', `<span class="fg-meter"><i style="width:${Math.min(100, (s.gems / cost) * 100)}%"></i></span>` +
-          `<small>${can ? 'You can afford it!' : `${formatNum(cost - s.gems)} more gems to go`}</small>`),
+        el('div', 'fg-save', can
+          ? '<small>You can afford it!</small>'
+          : `<small>${formatNum(cost - s.gems)} more gems to go</small>`),
       );
+      text.querySelector('.fg-save')!.prepend(bar(s.gems / cost, { tone: 'violet' }).node);
     }
     foot.appendChild(action);
     box.append(stage, foot);
     return box;
   };
 
+  /** What this hammer is good at, against the others. */
+  const specs = (): HTMLElement => {
+    const id = selected;
+    const bonus = mastery(id)?.bonus ?? 0;
+    const coins = hammerCoinMult(id) * (1 + bonus) - 1;
+    const rows: Array<[label: string, value: string, ratio: number, boosted: boolean]> = [
+      ['Coins', coins > 0.001 ? `+${Math.round(coins * 100)}%` : 'Base', 0.34 + coins * 0.8, coins > 0.001],
+      ['Jackpot zone', id === 'prism' ? '+35%' : 'Base', id === 'prism' ? 1 : 0.34, id === 'prism'],
+      ['Perfect zone', id === 'cosmic' ? '+20%' : 'Base', id === 'cosmic' ? 1 : 0.34, id === 'cosmic'],
+      ['Rare luck', id === 'lucky' ? `+${Math.round((LUCKY_ODDS_BONUS - 1) * 100)}%` : 'Base', id === 'lucky' ? 1 : 0.34, id === 'lucky'],
+      ['Gold Fever', `every ${id === 'fever' ? FEVER_EVERY_CRUSHER : FEVER_EVERY}`, id === 'fever' ? 1 : 0.34, id === 'fever'],
+      ['Streak save', id === 'guard' ? `per ${GUARD_COOLDOWN}s` : 'None', id === 'guard' ? 1 : 0, id === 'guard'],
+    ];
+    const box = el('section', 'fg-specs');
+    for (const [label, value, ratio, boosted] of rows) {
+      const cell = el('div', `fg-spec${boosted ? ' is-up' : ''}`, `<span><small>${label}</small><b>${value}</b></span>`);
+      cell.appendChild(bar(ratio, { tone: boosted ? 'gold' : 'xp' }).node);
+      box.appendChild(cell);
+    }
+    return box;
+  };
+
+  /** Five stars earned by cracking with this hammer. */
+  const track = (): HTMLElement | null => {
+    const id = selected;
+    const m = mastery(id);
+    if (!m) return null;
+    const box = el('section', 'fg-mastery');
+    const head = el('div', 'fg-mastery-head', '<h4>Hammer mastery</h4>');
+    head.appendChild(
+      m.level > 0
+        ? badge(`+${Math.round(m.bonus * 100)}% coins`, 'green')
+        : badge(`+${Math.round(HAMMER_MASTERY_BONUS * 100)}% coins a star`, 'slate'),
+    );
+    const steps = HAMMER_MASTERY_AT.slice(0, m.max);
+    const from = m.level > 0 ? steps[m.level - 1]! : 0;
+    const part = m.need === null ? 0 : Math.max(0, Math.min(1, (m.cracks - from) / Math.max(1, m.need - from)));
+    // the stars stand at 10, 30, 50, 70 and 90 per cent of the track
+    const width = m.need === null ? 100 : m.level === 0 ? part * 10 : 10 + 20 * (m.level - 1) + 20 * part;
+    const list = el('ol', 'fg-stars');
+    list.style.setProperty('--fill', `${width}%`);
+    steps.forEach((at, i) => {
+      list.appendChild(el(
+        'li', i < m.level ? 'is-won' : i === m.level ? 'is-next' : '',
+        `<i>${masteryStarIcon()}</i><span>${short(at)}</span>`,
+      ));
+    });
+    box.append(head, list, el('p', 'fg-mastery-text', !owns(id)
+      ? 'Buy it, then crack geodes with it to earn its stars'
+      : m.need === null
+        ? `Mastered with ${formatNum(m.cracks)} cracks`
+        : `<b>${formatNum(m.need - m.cracks)}</b> more cracks with it for star ${m.level + 1}`));
+    return box;
+  };
+
   const rack = (): HTMLElement => {
     const s = engine.state();
     const wrap = el('section', 'fg-armoury');
-    wrap.appendChild(el('h4', 'fg-title', `<span>Armoury</span><b>${collected()}/${HAMMERS.length} special</b>`));
+    wrap.appendChild(divider('Armoury'));
     const grid = el('div', 'fg-rack');
-    const ids: EquippedHammer[] = ['standard', ...HAMMERS.map((h) => h.id)];
-    ids.forEach((id, i) => {
-      const owned = id === 'standard' || s.ownedHammers.includes(id);
+    IDS.forEach((id, i) => {
+      const owned = owns(id);
       const equipped = s.equippedHammer === id;
       const visual = visualOf(id);
       const accent = accentOf(id);
       const cost = id === 'standard' ? 0 : getHammer(id).gemCost;
       const can = !owned && s.gems >= cost;
       const name = id === 'standard' ? 'Trusty' : SHORT[id];
-      const tag = equipped
-        ? `<span class="fg-tag on">${checkIcon()}In use</span>`
-        : owned
-          ? '<span class="fg-tag">Owned</span>'
-          : `<span class="fg-tag price">${gemIcon()}${formatNum(cost)}</span>` +
-            `<span class="fg-near"><i style="width:${Math.min(100, (s.gems / cost) * 100)}%"></i></span>`;
+      const level = mastery(id)?.level ?? 0;
+      const tag = owned
+        ? `<span class="fg-pips" aria-label="${level} of ${HAMMER_MASTERY_AT.length} mastery stars">${
+          HAMMER_MASTERY_AT.map((_, k) => `<i class="${k < level ? 'is-on' : ''}"></i>`).join('')}</span>`
+        : `<span class="fg-tag">${gemIcon()}${formatNum(cost)}</span>` +
+          `<span class="fg-near"><i style="width:${Math.min(100, (s.gems / cost) * 100)}%"></i></span>`;
       const card = button(
         `fg-card${selected === id ? ' is-selected' : ''}${equipped ? ' is-equipped' : ''}${owned ? ' is-owned' : ''}${can ? ' is-can' : ''}`,
         `<b>${name}</b>${tag}`,
         `hammer-card-${id}`,
-        () => {
-          if (selected === id) return;
-          selected = id;
-          sound.ui('tick');
-          ctx.refresh();
-        },
+        () => select(id),
       );
       card.style.setProperty('--accent', accent);
       card.setAttribute('aria-pressed', String(selected === id));
       card.prepend(
         ctx.canvas('fg-card-art', (c, time, w, h) => {
-          glow(c, w / 2, h / 2, Math.min(w, h) * 0.58, accent, owned ? 0.65 : 0.4);
+          glow(c, w / 2, h / 2, Math.min(w, h) * 0.58, accent, owned ? 0.75 : 0.35);
           drawHammerPreview(c, visual, w / 2, h / 2, Math.min(w, h) * 1.04, time + i * 0.7);
         }),
       );
+      if (equipped) card.appendChild(el('span', 'fg-flag', `${checkIcon()}In use`));
       if (!owned && !can) card.appendChild(el('span', 'fg-lock', lockIcon()));
       grid.appendChild(card);
     });
+    grid.appendChild(el(
+      'div', 'fg-count',
+      `${trophyIcon()}<b>${collected()}/${HAMMERS.length}</b><small>special hammers</small>`,
+    ));
     wrap.appendChild(grid);
     return wrap;
   };
@@ -219,10 +310,9 @@ export const shopSheet: SheetFactory = (ctx) => {
     const next = HAMMER_LOOK_LEVELS[now + 1];
     const box = el('section', 'fg-evo');
     const from = HAMMER_LOOK_LEVELS[now]!.level;
-    box.innerHTML =
-      '<h4 class="fg-title"><span>Hammer evolution</span></h4>' +
-      `<p>${next ? `<b>${next.name}</b> arrives at Power ${next.level}` : 'Your trusty hammer is fully evolved'}</p>` +
-      `<span class="fg-meter is-gold"><i style="width:${next ? clamp01((level - from) / (next.level - from)) * 100 : 100}%"></i></span>`;
+    box.appendChild(divider('Evolution'));
+    box.appendChild(el('p', '', next ? `<b>${next.name}</b> arrives at Power ${next.level}` : 'Your trusty hammer is fully evolved'));
+    box.appendChild(bar(next ? clamp01((level - from) / (next.level - from)) : 1, { tone: 'gold' }).node);
     const list = el('ol', 'fg-track');
     HAMMER_LOOK_LEVELS.forEach((step, i) => {
       const li = el('li', `fg-step${i <= now ? ' is-reached' : ''}${i === now ? ' is-now' : ''}`);
@@ -244,16 +334,16 @@ export const shopSheet: SheetFactory = (ctx) => {
     wallet: () => `${gemIcon()}<span>${formatNum(engine.state().gems)}</span>`,
     signature() {
       const s = engine.state();
-      return [selected, s.gems, s.ownedHammers.join(), s.equippedHammer, s.hammerLevel].join('|');
+      return [selected, s.gems, s.ownedHammers.join(), s.equippedHammer, s.hammerLevel,
+        IDS.map((id) => mastery(id)?.level ?? 0).join(), mastery(selected)?.cracks].join('|');
     },
     render(root) {
       root.classList.add('is-split', 'fg-body');
       const scroller = el('div', 'scroller fg-scroll');
       scroller.dataset.scroll = '';
-      scroller.append(
-        evolution(), rack(),
-        el('p', 'fg-note', `${gemIcon()}<span>Earn gems from goals, chests, levels and full crystal shelves</span>`),
-      );
+      const mine = track();
+      scroller.append(specs(), ...(mine ? [mine] : []), rack(), ...(selected === 'standard' ? [evolution()] : []),
+        el('p', 'fg-note', `${gemIcon()}<span>Earn gems from goals, chests, levels and full crystal shelves</span>`));
       root.append(showcase(), scroller);
     },
   };

@@ -1,15 +1,15 @@
 /**
- * The opening: "tap to begin" (audio needs a gesture), a skippable cinematic of about
- * five seconds, and the living title menu it settles into. Owned by the OPENING agent.
+ * The opening: "tap to begin" (audio needs a gesture) over a sleeping cavern, a skippable
+ * cinematic of about eight seconds, and the living title menu it settles into.
  */
 import './intro.css';
 import { preloadSprites } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import { coinIcon } from '../ui/icons';
 import type { Engine, SoundSystem } from '../shared/types';
-import { BEAT, drawPicture, HIT_STOP, RAW_END, storyTime, type Picture } from './cinematic';
+import { BEAT, clusters, drawPicture, HIT_STOP, RAW_END, storyTime, type Picture } from './cinematic';
 import { buildLogo } from './logo';
-import { buildLayers, computeTitleLayout } from './scene';
+import { computeTitleLayout, releaseVariants } from './scene';
 
 export interface Intro {
   /** Play the cinematic, show the title menu, resolve when the player chooses Play. */
@@ -28,12 +28,17 @@ const ICONS = {
   soundOff: svg(`${SPEAKER}<path d="m16.5 9.5 5 5m0-5-5 5"/>`),
   musicOn: svg('<path d="M9 17V5l11-2v12"/><circle cx="6" cy="17" r="3" fill="currentColor"/><circle cx="17" cy="15" r="3" fill="currentColor"/>'),
   musicOff: svg('<path d="M9 17V5l11-2v12"/><circle cx="6" cy="17" r="3"/><circle cx="17" cy="15" r="3"/><path d="M3 3l18 18"/>'),
-  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 19.5 12 7 19.5z" fill="#FFF4DC" stroke="#1E1B2E" stroke-width="2.6" stroke-linejoin="round"/></svg>',
+  headphones: svg('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.6" fill="currentColor"/><rect x="17" y="14" width="4" height="6" rx="1.6" fill="currentColor"/>'),
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 19.5 12 7 19.5z" fill="#FFF8E6" stroke="#0E3B2A" stroke-width="2.4" stroke-linejoin="round"/></svg>',
+  // a cut gem, the mark on the gate button
+  gem: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 9h20l10 12-20 21L4 21z" fill="#7fe4ff"/><path d="M14 9 4 21h12zM34 9l10 12H32z" fill="#b98bff"/><path d="M14 9l2 12 8-12zm20 0-2 12-8-12z" fill="#e8fbff"/><path d="M16 21h16L24 42z" fill="#4fb6f5"/><path d="M4 21h12l8 21zm40 0H32l-8 21z" fill="#7a46d8"/><path d="M14 9h20l10 12-20 21L4 21zM4 21h40M14 9l2 12 8 21 8-21 2-12M16 21l8-12 8 12" fill="none" stroke="#1E1B2E" stroke-width="1.8" stroke-linejoin="round"/></svg>',
 };
 
 /** Where a returning player's cinematic starts, and how fast it runs. */
-const RETURN_FROM = 1.35;
-const RETURN_RATE = 1.2;
+const RETURN_FROM = 0.3;
+const RETURN_RATE = 1.15;
+/** How long the clock will wait for the renders to decode before going ahead without them. */
+const ART_WAIT = 1.5;
 
 function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () => void): void {
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -48,7 +53,11 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
   el.innerHTML = `
     <canvas aria-hidden="true"></canvas>
     <i class="intro-vignette" aria-hidden="true"></i>
-    <p class="intro-tap"><b>Tap to begin</b><small>Best with sound on</small></p>
+    <div class="intro-tap">
+      <span class="intro-orb">${ICONS.gem}</span>
+      <b><i></i>TAP TO BEGIN<i></i></b>
+      <small>${ICONS.headphones}<span>Best with sound on</span></small>
+    </div>
     <p class="intro-skip">Tap to skip</p>
     <div class="intro-ui">
       <button type="button" class="intro-play" data-testid="title-play"><i></i>${ICONS.play}<span>PLAY</span></button>
@@ -71,11 +80,10 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
   root.appendChild(el);
 
   // ---------- picture ----------
-  let dpr = 1;
   let key = '';
   let picture: Picture | null = null;
   let fontReady = false;
-  let artReady = false; // the layers are rebuilt once the rendered art has decoded
+  let artReady = false; // the logo is rebuilt once the rendered art has decoded
 
   const place = (node: HTMLElement, x: number, y: number, w?: number, h?: number): void => {
     node.style.left = `${x}px`;
@@ -88,21 +96,21 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
     const w = root.clientWidth;
     const h = root.clientHeight;
     if (!w || !h) return;
-    const nextDpr = Math.min(2, window.devicePixelRatio || 1);
-    const nextKey = `${w}x${h}@${nextDpr}:${fontReady}:${artReady}`;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const nextKey = `${w}x${h}@${dpr}:${fontReady}:${artReady}`;
     if (nextKey === key) return;
     key = nextKey;
-    dpr = nextDpr;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     const l = computeTitleLayout(w, h);
-    picture = { layout: l, layers: buildLayers(l, dpr), logo: buildLogo(l.logo.w, dpr) };
+    picture = { layout: l, logo: buildLogo(l.logo.w, dpr), dpr };
     place(play, l.play.x, l.play.y, l.play.w, l.play.h);
     play.style.fontSize = `${Math.round(l.play.h * 0.56)}px`;
     place(line, l.line.x, l.line.y);
     line.style.maxWidth = `${l.line.w}px`;
     place(toggles, l.toggles.x, l.toggles.y);
-    place(tapPrompt, w / 2, h * 0.43 + l.stage.r * 1.95);
+    place(tapPrompt, w / 2, l.landscape ? h - l.bar * 0.8 - 46 : Math.min(h * 0.775, h - l.bar - 62));
+    el.classList.toggle('is-wide', l.landscape);
   };
 
   // ---------- words ----------
@@ -110,7 +118,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
     const s = engine.state();
     line.innerHTML = returning
       ? `<span>Continue: <b>Lv ${s.artisanLevel}</b></span><i></i>${coinIcon()}<span><b>${formatNum(s.coins)}</b> coins</span>`
-      : '<span>Crack geodes. Collect 48 crystals.</span>';
+      : '<span>Crack geodes. Collect <b>48 crystals</b>.</span>';
     for (const b of toggles.querySelectorAll<HTMLButtonElement>('button')) {
       const sfx = b.dataset.opt === 'muted';
       const on = sfx ? !s.muted : s.music;
@@ -126,8 +134,11 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
   let raw = 0;
   let rate = 1;
   let menuAt = -1;
-  let pokedAt = -99;
+  let flareAt = -99;
+  let flareIndex = -1;
   let leaving = false;
+  let cue = 0; // crystals already heard waking
+  let risePlayed = false;
   let impactPlayed = false;
   let logoPlayed = false;
   const tilt = { x: 0, y: 0 };
@@ -148,7 +159,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
     el.classList.remove('is-gate');
     if (calm) {
       raw = RAW_END;
-      startedAt = time - 2; // no gate crystal hand-off in calm mode
+      startedAt = time - 2;
       el.classList.add('is-fading');
       impactPlayed = logoPlayed = true;
       sound.ui('logo');
@@ -158,48 +169,62 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
     el.classList.add('is-cine');
     raw = returning ? RETURN_FROM : 0;
     rate = returning ? RETURN_RATE : 1;
-    sound.ui('introRise');
+    sound.ui('step');
   };
 
   const skip = (): void => {
     if (menuAt >= 0 || !started || time - startedAt < 0.3) return;
     raw = RAW_END;
     startedAt = time - 2;
-    impactPlayed = true;
+    cue = BEAT.lights.length;
+    risePlayed = impactPlayed = true;
     if (!logoPlayed) sound.ui('logo');
     logoPlayed = true;
     el.classList.add('is-skipped');
     showMenu();
   };
 
+  /** The soundtrack of the film: each cue fires once, as its moment arrives. */
+  const score = (u: number): void => {
+    if (cue < BEAT.lights.length && u >= BEAT.lights[cue]!) {
+      cue++;
+      sound.ui('reward'); // successive calls climb a chord, one note per crystal
+    }
+    if (!risePlayed && u >= BEAT.riser) {
+      risePlayed = true;
+      sound.ui('introRise');
+    }
+    if (!impactPlayed && raw >= BEAT.impact) {
+      impactPlayed = true;
+      sound.ui('introImpact');
+    }
+    if (!logoPlayed && u >= BEAT.logoIn + 0.35) {
+      logoPlayed = true;
+      sound.ui('logo');
+    }
+  };
+
   const frame = (dt: number): void => {
     time += dt;
     layout();
     if (!picture) return;
-    if (started) raw = Math.min(RAW_END, raw + dt * rate);
+    if (started && (artReady || time - startedAt > ART_WAIT)) raw = Math.min(RAW_END, raw + dt * rate);
     const u = started ? storyTime(raw) : 0;
     if (started) {
-      if (!impactPlayed && raw >= BEAT.impact) {
-        impactPlayed = true;
-        sound.ui('introImpact');
-      }
-      if (!logoPlayed && u >= BEAT.lock - 0.1) {
-        logoPlayed = true;
-        sound.ui('logo');
-      }
+      score(u);
       if (raw >= BEAT.ui + HIT_STOP) showMenu();
     }
     tilt.x += (aim.x - tilt.x) * Math.min(1, dt * 4);
     tilt.y += (aim.y - tilt.y) * Math.min(1, dt * 4);
-    const poke = time - pokedAt;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(picture.dpr, 0, 0, picture.dpr, 0, 0);
     drawPicture(ctx, picture, {
-      time,
+      // with reduced motion the idle life holds still
+      time: calm ? 2 : time,
       u,
       menu: menuAt < 0 ? 0 : time - menuAt,
       started: started ? time - startedAt : -1,
       tilt,
-      poke: poke < 1.2 ? poke : null,
+      flare: { index: flareIndex, age: time - flareAt },
       calm,
     });
   };
@@ -226,11 +251,16 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
     if (!started) return start();
     if (menuAt < 0) return skip();
     if (!picture) return;
+    // the menu answers to touch: a crystal flares
     const rect = el.getBoundingClientRect();
-    const b = picture.layout.buddy;
-    if (Math.hypot(ev.clientX - rect.left - b.x, ev.clientY - rect.top - (b.y - b.size / 2)) < b.size * 0.75) {
-      pokedAt = time;
-      sound.ui('tap');
+    const x = ev.clientX - rect.left;
+    const y = ev.clientY - rect.top;
+    if ((ev.target as Element).closest('button')) return;
+    const hit = clusters(picture.layout, 1).findIndex((c) => Math.hypot(x - c.x, y - c.y) < Math.max(26, c.size * 0.45));
+    if (hit >= 0) {
+      flareIndex = hit;
+      flareAt = time;
+      sound.ui('reward');
     }
   };
   const onMove = (ev: PointerEvent): void => {
@@ -275,6 +305,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
     setTimeout(() => {
       cancelAnimationFrame(raf);
       el.remove();
+      releaseVariants();
     }, calm ? 250 : 560);
   };
 
@@ -302,7 +333,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, resolve: () 
     })
     .catch(() => {});
 
-  void preloadSprites('geode/', 'crystal/', 'hammer/', 'chest/', 'buddy/4', 'icon/coin', 'icon/gem').then(() => {
+  void preloadSprites('intro/','icon/coin', 'icon/gem').then(() => {
     artReady = true;
   });
 

@@ -2,22 +2,24 @@
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier } from '../data/catalog';
 import { BUDDY_FORMS, levelRewards } from '../data/rewards';
 import {
-  buddyCount, buddyForm, crackWorth, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, masteryStars, MILESTONE_EVERY, MILESTONE_GEMS, SHARD_BONUS, shardMult,
-  SHELF_BONUS, SHELF_GEMS,
+  ARTISAN_MAX, buddyCount, buddyForm, CRYSTAL_STAR_BONUS, crackWorth, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS,
+  MASTERY_STAR_BONUS, masteryStars, MILESTONE_EVERY, MILESTONE_GEMS, SHARD_BONUS, shardMult, SHELF_BONUS, SHELF_GEMS,
 } from '../game/balance';
 import { drawEraPreview } from '../render/background';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
 import { drawGeodePreview } from '../render/geodeRenderer';
 import { drawHammerPreview } from '../render/hammerRenderer';
-import { drawSprite, sprite } from '../render/sprites';
+import { drawSprite, sprite, spriteUrl } from '../render/sprites';
 import './celebrate.css';
 import { CREAM, displayFont, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
-import type { HammerId, HammerVisual } from '../shared/types';
-import { clamp01, easeOut, easeOutBack, flash, glow, pedestalBase, rays, sparkle, spring } from './art';
+import type { EquippedHammer, HammerId, HammerVisual, Reward } from '../shared/types';
+import { clamp01, easeOut, easeOutBack, flash, glow, pedestalBase, rays, sparkle, spring, spriteImg } from './art';
 import { button, centreIn, el, reducedMotion, type Painter, type UiContext } from './dom';
-import { checkIcon, coinIcon, gemIcon, starIcon, toIcon } from './icons';
-import { RANKS, rankFor, rewardTile } from './text';
+import { checkIcon, coinIcon, crystalStarIcon, gemIcon, masteryStarIcon, starIcon, toIcon } from './icons';
+import './kit';
+import { ALL_RANKS, powerCredit, rankAt, rankSprite, unlocksAt } from './sheetRoad';
+import { rewardTile } from './text';
 
 export type Reveal =
   | { kind: 'tier'; tier: number }
@@ -29,7 +31,10 @@ export type Reveal =
   | { kind: 'shelf-claim'; tier: number }
   | { kind: 'prestige'; shards: number; total: number }
   | { kind: 'level'; level: number }
-  | { kind: 'buddy'; level: number; joined: boolean };
+  | { kind: 'buddy'; level: number; joined: boolean }
+  | { kind: 'hammer-mastery'; id: EquippedHammer; level: number }
+  | { kind: 'crystal-star'; id: string; stars: number }
+  | { kind: 'mastery-star'; stars: number };
 
 export interface Celebrations {
   /** urgent: the player caused it from a menu, so show it at once. */
@@ -85,7 +90,7 @@ function bigStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
 
 /** The hexagonal rank medal, matching the one in the menus. */
 function medal(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, level: number): void {
-  const rank = rankFor(level);
+  const rank = rankAt(level);
   const hex = (rr: number, fill: string, line: number): void => {
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
@@ -127,6 +132,227 @@ function hammerArt(ctx: CanvasRenderingContext2D, id: HammerVisual, size: number
   if (!drawSprite(ctx, `hammer/${id}`, 0, 0, size)) drawHammerPreview(ctx, id, 0, 0, size, time);
 }
 
+// ---------- the theatre: the stage every big moment (reveals and reward sequences) is played on ----------
+const rgb = (hex: string): [number, number, number] => {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h.slice(0, 6), 16);
+  return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [255, 210, 63];
+};
+const tint = (hex: string, toward: string, k: number, alpha = 1): string => {
+  const a = rgb(hex);
+  const b = rgb(toward);
+  return `rgba(${a.map((v, i) => Math.round(v + (b[i]! - v) * k)).join(',')},${alpha})`;
+};
+
+export interface Scene {
+  /** Centre and radius of whatever stands on the stage. */
+  x: number;
+  y: number;
+  r: number;
+  hue: string;
+  time: number;
+  age: number;
+  /** When the thing on stage bursts into view; rings ripple out from then. */
+  burstAt?: number;
+  /** Extra colours for the rarest finds. */
+  prism?: boolean;
+}
+
+/** Night sky, slow shafts of light, a gilded dais under the art, rings and drifting motes. */
+export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number, s: Scene): void {
+  const calm = reducedMotion();
+  const t = calm ? 0 : s.time;
+  const k = easeOut(s.age / 0.7);
+  const reach = Math.hypot(w, h) * 0.7;
+  const floor = s.y + s.r * 0.98;
+
+  const sky = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, reach);
+  sky.addColorStop(0, tint(s.hue, '#2a1466', 0.35));
+  sky.addColorStop(0.3, tint(s.hue, '#22104f', 0.78));
+  sky.addColorStop(0.65, '#120732');
+  sky.addColorStop(1, '#05021a');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // shafts of light, uneven on purpose, turning slowly both ways
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const shafts = (n: number, spin: number, alpha: number, width: number, color: (i: number) => string): void => {
+    for (let i = 0; i < n; i++) {
+      const a = spin + (i / n) * Math.PI * 2 + Math.sin(i * 7.3) * 0.12;
+      const half = width * (0.45 + 0.55 * Math.abs(Math.sin(i * 3.7)));
+      const long = reach * (0.55 + 0.45 * Math.abs(Math.cos(i * 2.9))) * k;
+      const g = ctx.createRadialGradient(s.x, s.y, s.r * 0.35, s.x, s.y, Math.max(s.r * 0.36, long));
+      g.addColorStop(0, tint(color(i), '#ffffff', 0.25, alpha));
+      g.addColorStop(1, tint(color(i), '#ffffff', 0, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.arc(s.x, s.y, Math.max(1, long), a - half, a + half);
+      ctx.closePath();
+      ctx.fill();
+    }
+  };
+  if (s.prism) shafts(18, t * 0.09, 0.3, 0.1, (i) => PRISM[i % PRISM.length]!);
+  else shafts(13, t * 0.09, 0.24, 0.115, () => s.hue);
+  shafts(9, -t * 0.14 + 0.4, 0.14, 0.05, () => '#fff4dc');
+
+  // a spotlight from the flies
+  const beam = ctx.createLinearGradient(0, 0, 0, floor);
+  beam.addColorStop(0, 'rgba(255,246,214,0.2)');
+  beam.addColorStop(1, 'rgba(255,246,214,0.02)');
+  ctx.fillStyle = beam;
+  for (const wide of [1.35, 0.8]) {
+    ctx.beginPath();
+    ctx.moveTo(s.x - s.r * 0.12, 0);
+    ctx.lineTo(s.x + s.r * 0.12, 0);
+    ctx.lineTo(s.x + s.r * wide, floor);
+    ctx.lineTo(s.x - s.r * wide, floor);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // the dais
+  const rx = Math.min(w * 0.46, s.r * 1.12);
+  const ry = rx * 0.24;
+  const grow = easeOut(s.age / 0.45);
+  const disc = (dy: number, scale: number, fill: string | CanvasGradient, line = ''): void => {
+    ctx.beginPath();
+    ctx.ellipse(s.x, floor + dy, rx * scale * grow, ry * scale * grow, 0, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (line) {
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  };
+  ctx.save();
+  disc(ry * 0.85, 1.1, 'rgba(0,0,0,0.45)');
+  const side = ctx.createLinearGradient(s.x - rx, 0, s.x + rx, 0);
+  side.addColorStop(0, '#5a3408');
+  side.addColorStop(0.35, '#ffd66a');
+  side.addColorStop(0.5, '#fff6c8');
+  side.addColorStop(0.7, '#d99220');
+  side.addColorStop(1, '#4a2a06');
+  disc(ry * 0.5, 1, side, '#1b0f30');
+  disc(ry * 0.16, 1, side, '#1b0f30');
+  const top = ctx.createRadialGradient(s.x, floor, 0, s.x, floor, Math.max(1, rx));
+  top.addColorStop(0, tint(s.hue, '#ffffff', 0.45));
+  top.addColorStop(0.45, tint(s.hue, '#3a2378', 0.55));
+  top.addColorStop(1, '#1a0c44');
+  disc(0, 0.95, top, '#fff0b0');
+  disc(0, 0.68, 'rgba(0,0,0,0)', tint(s.hue, '#ffffff', 0.5, 0.9));
+  ctx.restore();
+  // studs round the rim
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + t * 0.25;
+    sparkle(ctx, s.x + Math.cos(a) * rx * 0.82 * grow, floor + Math.sin(a) * ry * 0.82 * grow,
+      (Math.sin(a) > 0 ? 5 : 3.5) * grow, i % 3 ? '#fff4c8' : tint(s.hue, '#ffffff', 0.4));
+  }
+
+  glow(ctx, s.x, s.y, s.r * 1.5, s.hue, 0.42 * k);
+
+  // halo rings, and the shock of the burst
+  ctx.save();
+  ctx.strokeStyle = tint(s.hue, '#ffffff', 0.55, 1);
+  for (let i = 0; i < 3 && !calm; i++) {
+    const p = (s.age * 0.42 + i / 3) % 1;
+    ctx.globalAlpha = 0.26 * (1 - p) * k;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r * (0.7 + p * 1.5), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 3 && s.burstAt !== undefined; i++) {
+    const since = s.age - s.burstAt - i * 0.13;
+    if (since <= 0 || since > 0.75) continue;
+    ctx.globalAlpha = 1 - since / 0.75;
+    ctx.lineWidth = 14 * (1 - since / 0.75) + 1;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r * 0.45 + since * s.r * 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // motes of light rising through the whole house
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 34; i++) {
+    const p = (t * (0.028 + (i % 5) * 0.009) + i * 0.618) % 1;
+    const x = ((i * 0.3819) % 1) * w + Math.sin(t * 0.7 + i) * 14;
+    const size = 1.5 + (i % 4) * 1.4;
+    glow(ctx, x, h * (1.02 - p * 1.05), size * 3, i % 3 ? s.hue : '#fff4dc', Math.sin(p * Math.PI) * 0.75);
+  }
+  ctx.restore();
+
+  const shade = ctx.createLinearGradient(0, 0, 0, h);
+  shade.addColorStop(0, 'rgba(4,1,20,0.55)');
+  shade.addColorStop(0.18, 'rgba(4,1,20,0)');
+  shade.addColorStop(0.72, 'rgba(4,1,20,0)');
+  shade.addColorStop(1, 'rgba(4,1,20,0.7)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, w, h);
+}
+
+// ---------- prize cards: every reward in the game is dealt as one of these ----------
+export type LootRarity = 'rare' | 'epic' | 'legend';
+
+export const lootRarity = (x: Reward): LootRarity =>
+  x.kind === 'hammer' || x.kind === 'workshop' || (x.kind === 'gems' && x.amount >= 10) ? 'legend'
+    : x.kind === 'gems' || x.kind === 'boost' || x.kind === 'fever' || x.kind === 'chest' ? 'epic' : 'rare';
+
+/** The big figure and the word under it. */
+export function lootWording(x: Reward, tier: number): [figure: string, word: string] {
+  const tile = rewardTile(x, tier);
+  const some = (one: string, many: string): string => (x.amount === 1 ? one : many);
+  switch (x.kind) {
+    case 'coins': return [tile.short, 'Coins'];
+    case 'gems': return [tile.short, 'Gems'];
+    case 'power': return [`+${x.amount}`, some('Power level', 'Power levels')];
+    case 'fortune': return [`+${x.amount}`, some('Fortune level', 'Fortune levels')];
+    case 'buddy': return [`+${x.amount}`, some('Buddy level', 'Buddy levels')];
+    case 'boost': return ['2× coins', `for ${x.amount} cracks`];
+    case 'chest': return [`×${x.amount}`, some('Geode chest', 'Geode chests')];
+    case 'hammer': return ['New!', tile.label];
+    case 'fever': return ['Fever', 'Gold Fever'];
+    case 'workshop': return ['New room', tile.label];
+  }
+}
+
+export function lootArt(x: Reward, tier: number, ui: UiContext, stops: Array<() => void>): HTMLElement {
+  if (x.kind === 'hammer') {
+    const c = el('canvas', 'loot-art');
+    stops.push(ui.art.add(c, (ctx, time, w, h) => drawHammerPreview(ctx, x.hammer!, w / 2, h / 2, Math.min(w, h), time)));
+    return c;
+  }
+  if (x.kind === 'chest') return spriteImg('chest/closed', 'loot-art', rewardTile(x, tier).icon);
+  return el('span', 'loot-art', rewardTile(x, tier).icon);
+}
+
+/** A card that flies in face down and turns over. `delay` is in seconds. */
+export function lootCard(
+  x: Reward, tier: number, delay: number, ui: UiContext, stops: Array<() => void>,
+): { node: HTMLElement; figure: HTMLElement } {
+  const [figure, word] = lootWording(x, tier);
+  const node = el('div', `loot is-${lootRarity(x)} is-${x.kind}`);
+  node.setAttribute('role', 'img');
+  node.setAttribute('aria-label', rewardTile(x, tier).label);
+  node.style.setProperty('--d', `${delay}s`);
+  const seat = el('span', 'loot-seat');
+  seat.appendChild(lootArt(x, tier, ui, stops));
+  const big = el('b', figure.length > 6 ? 'is-long' : '', figure);
+  const words = el('span', 'loot-words');
+  words.append(big, el('small', '', word));
+  const face = el('span', 'loot-face');
+  face.append(seat, words);
+  const flip = el('span', 'loot-flip');
+  flip.append(face, el('span', 'loot-back', '<i></i>'));
+  node.appendChild(flip);
+  return { node, figure: big };
+}
+
 // ---------- content ----------
 interface Spec {
   /** 'mythic' | 'epic' turns the card into a full discovery fanfare. */
@@ -135,10 +361,48 @@ interface Spec {
   name: string;
   line: string;
   chips: string[];
+  /** A level-up: its own ceremony, with the climb shown and the loot dealt as cards. */
+  level?: number;
+  loot?: Reward[];
+  /** Further markup under the chips. */
+  extra?: string;
   color: string;
   burstAt: number;
   grand: boolean;
   art: Painter;
+}
+
+/** 0.001 -> "0.1", without the float noise. */
+const percent = (v: number): number => Math.round(v * 1000) / 10;
+
+/** The six crystals of a place as little velvet seats: what is in, what is still missing. */
+function shelfRow(tier: number, id: string, ui: UiContext): string {
+  const found = ui.engine.state().discovered;
+  const set = CRYSTALS.filter((c) => c.tier === tier).sort((a, b) => a.slot - b.slot);
+  const have = set.filter((c) => (found[c.id] ?? 0) > 0 || c.id === id).length;
+  const seats = set.map((c) => {
+    const url = spriteUrl(`crystal/${c.id}`);
+    const got = (found[c.id] ?? 0) > 0 || c.id === id;
+    return `<li class="${got ? 'is-got' : ''}${c.id === id ? ' is-new' : ''}" style="--rar:${RARITY_COLOR[c.rarity]}">${url ? `<img alt="" src="${url}">` : ''}</li>`;
+  }).join('');
+  return `<div class="reveal-shelf"><small>${getTier(tier).place}: ${have} of ${set.length}</small><ol>${seats}</ol></div>`;
+}
+
+/** When the falling badge strikes. */
+const LEVEL_IMPACT = 0.55;
+
+/** The climb: two levels behind, this one, two ahead, with the light running up to where you are. */
+function levelTrack(level: number): HTMLElement {
+  const last = ALL_RANKS.length ? ARTISAN_MAX : level;
+  const from = Math.max(1, Math.min(level - 2, last - 4));
+  const track = el('ol', 'lv-track');
+  track.style.setProperty('--at', String(level - from));
+  for (let l = from; l < from + 5; l++) {
+    const rank = ALL_RANKS.some((x) => x.level === l);
+    track.appendChild(el('li', `${l < level ? 'is-done' : l === level ? 'is-now' : ''}${rank ? ' is-rank' : ''}`,
+      `<b>${l}</b>${rank && l !== level ? `<small>${rankAt(l).name}</small>` : ''}`));
+  }
+  return track;
 }
 
 function describe(r: Reveal, ctxUi: UiContext): Spec {
@@ -347,7 +611,12 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         ribbon: mythic ? 'MYTHIC FIND!' : epic ? 'EPIC FIND!' : `${RARITY_LABEL[c.rarity]} Discovery`,
         name: c.name,
         line: `${mythic ? 'The rarest treasure of' : 'A new treasure from'} the ${getTier(c.tier).name}. It now rests on your Crystal Shelf.`,
-        chips: [RARITY_LABEL[c.rarity], `${gemIcon()}<span>+${DISCOVERY_GEMS[c.rarity]} gems</span>`],
+        chips: [
+          RARITY_LABEL[c.rarity],
+          `${gemIcon()}<span>+${DISCOVERY_GEMS[c.rarity]} gems</span>`,
+          `${crystalStarIcon(1)}<span>+${percent(CRYSTAL_STAR_BONUS)}% coins</span>`,
+        ],
+        extra: shelfRow(c.tier, c.id, ctxUi),
         color: RARITY_COLOR[c.rarity],
         burstAt: burst,
         grand: mythic || epic,
@@ -450,48 +719,56 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
       };
     }
     case 'level': {
-      const rank = rankFor(r.level);
-      const rewards = levelRewards(r.level);
-      const tier = ctxUi.engine.state().selectedTier;
-      const fresh = RANKS.some((x) => x.level === r.level);
+      const rank = rankAt(r.level);
+      const fresh = ALL_RANKS.some((x) => x.level === r.level);
       return {
-        ribbon: fresh ? 'New Rank' : 'Level Up',
+        ribbon: fresh ? 'New Rank!' : 'Level Up!',
         name: fresh ? rank.name : `Level ${r.level}`,
-        line: fresh ? `You reached level ${r.level}. Your reward is waiting.` : `${rank.name}. Your reward is waiting.`,
-        chips: rewards.map((x) => {
-          const tile = rewardTile(x, tier);
-          return `${tile.icon}<span>${tile.label}</span>`;
-        }),
+        line: fresh ? `You reached level ${r.level}.` : rank.name,
+        chips: unlocksAt(r.level, powerCredit(ctxUi.engine)).map((u) => `${u.icon}<span>${u.text}</span>`),
+        level: r.level,
+        loot: levelRewards(r.level),
         color: rank.hue,
-        burstAt: 0.45,
+        burstAt: LEVEL_IMPACT,
         grand: true,
         art: (ctx, time, w, h, age) => {
+          const calm = reducedMotion();
           const cx = w / 2;
-          const cy = h / 2;
           const R = Math.min(w, h) * 0.34;
-          const s = spring(age);
-          glow(ctx, cx, cy, R * 1.5, rank.hue, 0.8);
+          const after = age - LEVEL_IMPACT;
+          const hit = calm || after >= 0;
+          // the old badge falls from the flies, strikes, and becomes the new one
+          const fall = calm ? 1 : clamp01(age / LEVEL_IMPACT);
+          const cy = h / 2 - (1 - fall * fall * fall) * h * 0.8;
+          const squash = hit && !calm ? Math.exp(-6 * after) * Math.sin(after * 24) : 0;
+          const shown = hit ? r.level : Math.max(1, r.level - 1);
+          if (hit) {
+            rays(ctx, cx, cy, R * 1.9 * easeOut(after / 0.4 + (calm ? 1 : 0)), 12, time * 0.5, rank.hue, 0.8);
+            rays(ctx, cx, cy, R * 1.45 * easeOut(after / 0.5 + (calm ? 1 : 0)), 8, -time * 0.8, '#FFF4C8', 0.5);
+          }
+          glow(ctx, cx, cy, R * 1.6, rank.hue, hit ? 0.9 : 0.4);
           ctx.save();
-          ctx.translate(cx, cy + Math.sin(time * 2) * 4);
-          ctx.rotate((1 - easeOut(age / 0.7)) * -1.2 + Math.sin(time * 1.3) * 0.04);
-          ctx.scale(s, s);
-          if (drawSprite(ctx, `rank/${RANKS.indexOf(rank) + 1}`, 0, 0, R * 2.7)) {
+          ctx.translate(cx, cy + (hit ? Math.sin(time * 2) * 4 : 0));
+          ctx.rotate(hit ? Math.sin(time * 1.3) * 0.04 : (1 - fall) * -0.9);
+          ctx.scale(1 + squash * 0.22, 1 - squash * 0.22);
+          if (drawSprite(ctx, rankSprite(shown), 0, 0, R * 2.8)) {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.lineJoin = 'round';
-            ctx.font = displayFont(R * 0.66);
-            ctx.lineWidth = Math.max(4, R * 0.13);
+            ctx.font = displayFont(R * 0.8);
+            ctx.lineWidth = Math.max(5, R * 0.16);
             ctx.strokeStyle = INK;
-            ctx.strokeText(String(r.level), 0, R * 0.06);
+            ctx.strokeText(String(shown), 0, R * 0.07);
             ctx.fillStyle = CREAM;
-            ctx.fillText(String(r.level), 0, R * 0.06);
-          } else medal(ctx, 0, 0, R, r.level);
+            ctx.fillText(String(shown), 0, R * 0.07);
+          } else medal(ctx, 0, 0, R, shown);
           ctx.restore();
-          for (let i = 0; i < 6; i++) {
-            const a = time * 0.9 + (i / 6) * Math.PI * 2;
-            sparkle(ctx, cx + Math.cos(a) * R * 1.25, cy + Math.sin(a) * R * 1.25, (6 + 4 * Math.sin(time * 4 + i)) * easeOut(age - 0.3), '#FFF8DC');
+          if (!hit) return;
+          for (let i = 0; i < 8; i++) {
+            const a = time * 0.9 + (i / 8) * Math.PI * 2;
+            sparkle(ctx, cx + Math.cos(a) * R * 1.32, cy + Math.sin(a) * R * 1.32, (7 + 5 * Math.sin(time * 4 + i)) * easeOut(after), '#FFF8DC');
           }
-          flash(ctx, cx, cy, R, age - 0.45);
+          flash(ctx, cx, cy, R * 1.3, after);
         },
       };
     }
@@ -529,6 +806,96 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         },
       };
     }
+    case 'hammer-mastery': {
+      const look = [...HAMMER_LOOK_LEVELS].reverse().find((l) => ctxUi.engine.state().hammerLevel >= l.level) ?? HAMMER_LOOK_LEVELS[0]!;
+      const visual: HammerVisual = r.id === 'standard' ? look.visual : r.id;
+      const hm = r.id === 'standard' ? null : getHammer(r.id);
+      const color = hm?.accent ?? '#FFC93C';
+      return {
+        ribbon: r.level >= HAMMER_MASTERY_AT.length ? 'Hammer Mastered' : 'Hammer Mastery',
+        name: hm?.name ?? 'Trusty Hammer',
+        line: `Mastery ${r.level} of ${HAMMER_MASTERY_AT.length}: it pays more for as long as you hold it.`,
+        chips: [`${coinIcon()}<span>+${percent(r.level * HAMMER_MASTERY_BONUS)}% coins while equipped</span>`],
+        extra: `<div class="reveal-pips">${HAMMER_MASTERY_AT.map((_, i) => `<span class="${i < r.level ? 'is-on' : ''}">${starIcon('', i >= r.level)}</span>`).join('')}</div>`,
+        color,
+        burstAt: 0.55,
+        grand: true,
+        art: (ctx, time, w, h, age) => {
+          const size = Math.min(w, h) * 0.72;
+          const k = easeOutBack(clamp01(age / 0.55));
+          glow(ctx, w / 2, h / 2, size * 0.7, color, 0.8);
+          ctx.save();
+          ctx.translate(w / 2, h / 2 + Math.sin(time * 2.2) * 5);
+          ctx.rotate((1 - k) * -3 + Math.sin(time * 1.5) * 0.06);
+          ctx.scale(k, k);
+          hammerArt(ctx, visual, size, time);
+          ctx.restore();
+          flash(ctx, w / 2, h / 2, size * 0.5, age - 0.55);
+        },
+      };
+    }
+    case 'crystal-star': {
+      const c = getCrystal(r.id);
+      const metal = ['#E89A5A', '#CFE0F5', '#FFD23F'][Math.max(0, Math.min(2, r.stars - 1))]!;
+      const metalName = ['Bronze', 'Silver', 'Gold'][Math.max(0, Math.min(2, r.stars - 1))]!;
+      return {
+        ribbon: `${metalName} Star`,
+        name: c.name,
+        line: `Found again and again: your ${c.name} now wears a ${metalName.toLowerCase()} star.`,
+        chips: [`${crystalStarIcon(r.stars)}<span>+${percent(CRYSTAL_STAR_BONUS)}% coins, forever</span>`],
+        extra: shelfRow(c.tier, c.id, ctxUi),
+        color: metal,
+        burstAt: 0.6,
+        grand: true,
+        art: (ctx, time, w, h, age) => {
+          const size = Math.min(w, h) * 0.6;
+          const cy = h * 0.52;
+          glow(ctx, w / 2, cy, size * 0.8, RARITY_COLOR[c.rarity], 0.85);
+          ctx.save();
+          ctx.translate(w / 2, cy + Math.sin(time * 2) * 4);
+          const k = spring(age);
+          ctx.scale(k, k);
+          if (!drawSprite(ctx, `crystal/${c.id}`, 0, 0, size)) drawCrystal(ctx, c, 0, 0, size, time, { glow: true });
+          ctx.restore();
+          const drop = easeOutBack(clamp01((age - 0.35) / 0.45));
+          if (drop > 0) {
+            const sx = w / 2 + size * 0.42;
+            const sy = cy - size * 0.42;
+            if (!drawSprite(ctx, `icon/cstar-${Math.max(1, Math.min(3, r.stars))}`, sx, sy, size * 0.5 * drop)) bigStar(ctx, sx, sy, size * 0.22 * drop, 0);
+          }
+          flash(ctx, w / 2, cy, size * 0.6, age - 0.6);
+        },
+      };
+    }
+    case 'mastery-star': {
+      return {
+        ribbon: 'Mastery Star',
+        name: `${formatNum(r.stars)} ${r.stars === 1 ? 'Star' : 'Stars'}`,
+        line: 'Past the last level, your craft still grows. Every star pays for ever.',
+        chips: [`${masteryStarIcon()}<span>+${percent(r.stars * MASTERY_STAR_BONUS)}% coins</span>`],
+        color: '#C79BFF',
+        burstAt: 0.7,
+        grand: true,
+        art: (ctx, time, w, h, age) => {
+          const cx = w / 2;
+          const cy = h / 2;
+          const size = Math.min(w, h) * 0.72;
+          const k = easeOutBack(clamp01(age / 0.7));
+          glow(ctx, cx, cy, size * 0.75, '#C79BFF', 0.85);
+          ctx.save();
+          ctx.translate(cx, cy + Math.sin(time * 2) * 4);
+          ctx.rotate((1 - k) * 4 + Math.sin(time * 1.2) * 0.07);
+          ctx.scale(k, k);
+          if (!drawSprite(ctx, 'icon/mastery-star', 0, 0, size)) bigStar(ctx, 0, 0, size * 0.45, 0);
+          ctx.restore();
+          for (let i = 0; i < 8; i++) {
+            const a = time * 0.9 + (i / 8) * Math.PI * 2;
+            sparkle(ctx, cx + Math.cos(a) * size * 0.56, cy + Math.sin(a) * size * 0.56, (6 + 4 * Math.sin(time * 4 + i)) * easeOut(age - 0.4), '#FFF8DC');
+          }
+          flash(ctx, cx, cy, size * 0.55, age - 0.7);
+        },
+      };
+    }
     case 'prestige': {
       return {
         ribbon: 'Starlight Prestige',
@@ -536,7 +903,7 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         line: `The workshop begins anew, shining brighter. Each shard adds +${Math.round(SHARD_BONUS * 100)}% coins.`,
         chips: [
           `${starIcon()}<span>${formatNum(r.total)} owned</span>`,
-          `${coinIcon()}<span>×${shardMult(r.total).toFixed(1)} coins</span>`,
+          `${coinIcon()}<span>×${shardMult(Math.max(0, r.total - r.shards)).toFixed(1)}</span>${toIcon('to')}<span>×${shardMult(r.total).toFixed(1)} coins</span>`,
         ],
         color: '#FFD23F',
         burstAt: 1.15,
@@ -604,23 +971,43 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     const bg = el('canvas', 'reveal-bg');
     const fx = el('canvas', 'reveal-fx');
     const col = el('div', 'reveal-col');
-    const ribbon = el('div', 'ribbon reveal-ribbon', spec.ribbon);
+    const ladder = spec.level !== undefined;
+    const ribbon = ladder
+      // the level-up shouts its title, one letter at a time
+      ? el('div', 'lv-title', [...spec.ribbon].map((ch, i) => `<span style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join(''))
+      : el('div', 'reveal-ribbon', `<i></i><span>${spec.ribbon}</span>`);
     const stage = el('div', 'reveal-stage');
     const art = el('canvas', 'reveal-art');
     stage.appendChild(art);
-    const text = el('div', 'reveal-text');
+    const text = el('div', ladder ? 'reveal-text lv-words' : 'reveal-text kit-framed');
     const name = el('h2', 'reveal-name');
     name.textContent = spec.name;
     const line = el('p', 'reveal-line');
     line.textContent = spec.line;
     const chips = el('div', 'reveal-chips', spec.chips.map((c) => `<span class="chip">${c}</span>`).join(''));
-    text.append(name, line, chips);
+    text.append(name, line);
+    if (spec.chips.length && !ladder) text.appendChild(chips);
+    if (spec.extra) text.insertAdjacentHTML('beforeend', spec.extra);
     const actionsRow = el('div', 'reveal-actions');
-    col.append(ribbon, stage, text, actionsRow);
+    const artStops: Array<() => void> = [];
+    col.append(ribbon, stage);
+    if (ladder) {
+      col.append(levelTrack(spec.level!), text);
+      const loot = spec.loot ?? [];
+      if (loot.length) {
+        const list = el('div', `loot-list${loot.length > 1 ? ' is-grid' : ''}`);
+        list.style.setProperty('--n', String(Math.min(3, loot.length)));
+        const tier = ui.engine.state().selectedTier;
+        loot.forEach((x, i) => list.appendChild(lootCard(x, tier, LEVEL_IMPACT + 0.25 + i * 0.28, ui, artStops).node));
+        col.appendChild(list);
+      }
+      if (spec.chips.length) col.appendChild(chips);
+    } else col.appendChild(text);
+    col.appendChild(actionsRow);
     node.append(bg, col, fx);
-    if (spec.rarity) node.appendChild(el('i', 'reveal-flash'));
+    if (spec.rarity || ladder) node.appendChild(el('i', 'reveal-flash'));
 
-    const stops: Array<() => void> = [];
+    const stops: Array<() => void> = [...artStops];
     const extras: HTMLButtonElement[] = [];
     const close = (): void => {
       if (!current || performance.now() < current.readyAt) return;
@@ -691,30 +1078,9 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
     stops.push(ui.art.add(bg, (ctx, time, w, h, age) => {
       const c = locate();
-      const reach = Math.max(w, h) * 0.75;
-      const k = easeOut(age / 0.6);
-      const spin = calm ? 0 : time * 0.22;
-      glow(ctx, c.x, c.y, c.r * 2.3, spec.color, 0.55 * k);
-      const hot = spec.rarity === 'mythic';
-      if (hot) {
-        // prismatic fan behind the rarest finds
-        PRISM.forEach((col, i) => rays(ctx, c.x, c.y, reach * k, 4, spin + (i * Math.PI) / 12, col, 0.3));
-      }
-      rays(ctx, c.x, c.y, reach * k, 16, spin, spec.color, hot ? 0.3 : 0.42);
-      rays(ctx, c.x, c.y, reach * 0.72 * k, 11, -spin * 1.5, CREAM, 0.2);
-      for (let i = 0; i < 2; i++) {
-        const since = age - spec.burstAt - i * 0.14;
-        if (since > 0 && since < 0.7) {
-          ctx.strokeStyle = i ? CREAM : spec.color;
-          ctx.globalAlpha = 1 - since / 0.7;
-          ctx.lineWidth = 10 * (1 - since / 0.7) + 1;
-          ctx.beginPath();
-          ctx.arc(c.x, c.y, c.r * 0.5 + since * c.r * 3.2, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        }
-      }
-      glow(ctx, c.x, c.y, c.r * 1.15, '#FFFFFF', 0.28 * k);
+      paintTheatre(ctx, w, h, {
+        x: c.x, y: c.y, r: c.r, hue: spec.color, time, age, burstAt: spec.burstAt, prism: spec.rarity === 'mythic',
+      });
     }));
 
     stops.push(ui.art.add(art, spec.art));
@@ -789,11 +1155,11 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     }));
   };
 
-  return {
+  const api: Celebrations = {
     push(reveal, urgent = false) {
-      // Only the newest level-up is worth showing.
-      if (reveal.kind === 'level') {
-        const old = queue.findIndex((q) => q.reveal.kind === 'level');
+      // Only the newest level-up (or Mastery Star) is worth showing.
+      if (reveal.kind === 'level' || reveal.kind === 'mastery-star') {
+        const old = queue.findIndex((q) => q.reveal.kind === reveal.kind);
         if (old >= 0) queue.splice(old, 1);
       }
       if (queue.length >= 8) queue.shift();
@@ -846,4 +1212,17 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       return current?.kind ?? null;
     },
   };
+
+  // The great milestones of the long game get the whole screen, once things are calm. The small
+  // steps between them are told by the banners over the stage.
+  let seenStars = ui.engine.state().masteryStars ?? 0;
+  ui.engine.on((e) => {
+    if (e.type === 'hammer-mastery' && e.level >= HAMMER_MASTERY_AT.length) api.push({ kind: 'hammer-mastery', id: e.id, level: e.level });
+    else if (e.type === 'crystal-star' && e.stars >= 3) api.push({ kind: 'crystal-star', id: e.crystalId, stars: e.stars });
+    else if (e.type === 'mastery-star') {
+      if (seenStars === 0 || Math.floor(e.stars / 5) > Math.floor(seenStars / 5)) api.push({ kind: 'mastery-star', stars: e.stars });
+      seenStars = e.stars;
+    } else if (e.type === 'reset') seenStars = 0;
+  });
+  return api;
 }

@@ -116,7 +116,7 @@ describe('Level Road', () => {
     expect(full.engine.state().gems).toBe(30);
   });
 
-  it('keeps paying past the end of the road', () => {
+  it('keeps paying past level 40', () => {
     const h = setup({ artisanLevel: 45 });
     expect(h.engine.claimLevel(45)).toEqual(levelRewards(45));
     expect(h.engine.levelRoad().claimable).toHaveLength(43);
@@ -285,8 +285,7 @@ describe('chests and boost', () => {
     const h = setup({ chestsReady: 1 });
     expect(h.engine.openChest()).toEqual(chestAt(COMMON));
     expect(h.engine.state().coins).toBe(800); // about 80 cracks, as a round number
-    expect(h.engine.state().gems).toBe(8);
-    expect(h.engine.state().hammerLevel).toBe(2); // the rare tenth slot: a free Power level
+    expect(h.engine.state().gems).toBe(8 + 12); // and the rare tenth slot: a big gem find
     expect(h.of('chest-opened')).toHaveLength(1);
     expect(h.of('payout').at(-1)!.source).toBe('chest');
     expect(h.engine.openChest()).toBeNull();
@@ -479,7 +478,7 @@ describe('tutorial', () => {
     h.engine.markTip('fever');
     h.engine.markTip('fever');
     h.engine.markTip('');
-    expect(h.stored().tips).toEqual(['fever']);
+    expect(h.stored().tips).toEqual([B.STUDDED_INTRO_DONE, 'fever']);
   });
 });
 

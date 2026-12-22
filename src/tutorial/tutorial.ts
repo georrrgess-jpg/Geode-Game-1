@@ -9,15 +9,18 @@
  */
 import './tutorial.css';
 import { HAMMERS } from '../data/catalog';
+import { TRAITS } from '../data/traits';
 import {
-  buddyChipMax, buddyFullBonus, CHEST_EVERY, FEVER_DURATION, FEVER_EVERY, FEVER_EVERY_CRUSHER, FEVER_PAYOUT,
-  GOLDEN_MULT, HAMMER_LOOK_EVERY, MEGA_EVERY, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_FAIL_MULT, RECUT_WIN_MULT,
+  buddyChipMax, buddyFullBonus, FEVER_EVERY, FEVER_EVERY_CRUSHER, FEVER_PAYOUT,
+  GOLDEN_MULT, HAMMER_LOOK_EVERY, HAMMER_MASTERY_BONUS, CRYSTAL_STAR_BONUS, MEGA_EVERY, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_FAIL_MULT, RECUT_WIN_MULT,
   TUTORIAL_DONE,
 } from '../game/balance';
+import { OFFER_REVEAL_SECONDS } from '../game/engine';
 import { computeStage, type Stage } from '../shared/layout';
-import type { Engine, GameEvent, Rarity, RenderView, SoundSystem } from '../shared/types';
+import type { Engine, GameEvent, Rarity, RenderView, RockTrait, SoundSystem } from '../shared/types';
 import { createNudge } from './nudge';
 import { createSpotlight, type Box, type SpotScene } from './spotlight';
+import { createTraitLabel } from './traitLabel';
 
 export interface Tutorial {
   update(dt: number, view: RenderView): void;
@@ -57,13 +60,15 @@ const RARE_LINE: Record<Exclude<Rarity, 'COMMON'>, string> = {
 
 type TipId =
   | 'recut' | 'fever' | 'mega' | 'golden' | 'buddy' | 'chest'
-  | 'goal' | 'road' | 'map' | 'hammers' | 'hire' | 'fortune' | 'shelf';
+  | 'goal' | 'road' | 'map' | 'hammers' | 'hire' | 'fortune' | 'shelf'
+  | 'skills' | 'mastery' | 'stars' | `trait-${RockTrait}`;
 
+const TRAIT_IDS = Object.keys(TRAITS) as RockTrait[];
 /** Tips about the rock in front of you: they cannot wait their turn. */
-const URGENT: ReadonlySet<TipId> = new Set<TipId>(['recut', 'fever', 'mega', 'golden']);
+const URGENT: ReadonlySet<TipId> = new Set<TipId>(['recut', 'fever', 'mega', 'golden', ...TRAIT_IDS.map((t) => `trait-${t}` as const)]);
 /** Tips that point at a control and let the game carry on. */
 const OPEN_TIPS: ReadonlySet<TipId> = new Set<TipId>([
-  'chest', 'goal', 'road', 'map', 'hammers', 'hire', 'fortune', 'shelf',
+  'chest', 'goal', 'road', 'map', 'hammers', 'hire', 'fortune', 'shelf', 'skills', 'mastery', 'stars',
 ]);
 /** Quiet time after one tip before the next one about the menus. */
 const TIP_REST = 14;
@@ -93,6 +98,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   let offered = 0; // seconds a sell-or-re-cut choice has been waiting
 
   const nudge = createNudge(root);
+  const traitLabel = createTraitLabel(root);
   const spot = createSpotlight(root, () => next(), () => skip());
 
   const setPause = (on: boolean): void => {
@@ -351,7 +357,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         if (!ready && !paused) return 'wait';
         const goal = holeOn('goal-pill', 5);
         const chest = holeOn('chest-btn', 5);
-        return base('goals', `This bar always shows your next goal. Every ${CHEST_EVERY} cracks also fill a prize chest!`, {
+        return base('goals', `This bar always shows your next goal. Every ${engine.chest().need} cracks also fill a prize chest!`, {
           holes: present(goal, chest), hand: tapAt(goal, 0.3, 0.5), next: 'Start cracking', skip: false,
         });
       }
@@ -377,10 +383,18 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       ['fever', () => v.feverActive],
       ['mega', () => ready && v.geode.isMega && v.geode.hitsDone === 0],
       ['golden', () => ready && v.geode.isGolden],
+      // a special rock is introduced once it has landed and can be looked at
+      ...TRAIT_IDS.map((t): [TipId, () => boolean] => [
+        `trait-${t}`, () => ready && v.geode.trait === t && v.geode.hitsDone === 0 && v.time - v.geode.spawnedAt > 0.7,
+      ]),
       ['buddy', () => ready && s.chiselLevel > 0],
       ['chest', () => ready && s.chestsReady > 0],
       ['goal', () => calm && engine.goals().some((g) => g.done)],
       ['road', () => calm && engine.levelRoad().claimable.length > 0],
+      ['skills', () => calm && engine.skills().points > 0 && engine.skills().spent === 0],
+      ['mastery', () => calm && engine.hammerMastery(s.equippedHammer).level > 0],
+      // bronze comes with the find itself: explain stars at the first silver
+      ['stars', () => calm && Object.keys(s.discovered).some((id) => engine.crystalStars(id) >= 2)],
       ['map', () => {
         const next = engine.costs().nextTier;
         return calm && next !== null && s.coins >= next;
@@ -415,7 +429,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     };
     switch (id) {
       case 'recut': {
-        if (!v.recutOffer) return null;
+        if (!v.recutOffer || (v.split && v.split.t < OFFER_REVEAL_SECONDS)) return null;
         const sell = holeOn('recut-sell', 5);
         const go = holeOn('recut-go', 5);
         if (!sell || !go) return null;
@@ -424,7 +438,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       case 'fever': {
         if (!v.feverActive) return null;
         const every = engine.state().equippedHammer === 'fever' ? FEVER_EVERY_CRUSHER : FEVER_EVERY;
-        return say('Gold Fever!', `Every ${every} cracks: ${FEVER_PAYOUT}x coins for ${FEVER_DURATION} seconds. Tap fast!`, {
+        return say('Gold Fever!', `Every ${every} cracks: ${FEVER_PAYOUT}x coins for ${Math.round(v.feverDuration)} seconds. Tap fast!`, {
           holes: present(crack), hand: pointCrack(crack),
         });
       }
@@ -443,7 +457,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       }
       case 'chest':
         if (engine.state().chestsReady <= 0) return null;
-        return point('chest-btn', 'Chest ready!', `${CHEST_EVERY} cracks filled it. Tap the chest to win three prizes.`);
+        return point('chest-btn', 'Chest ready!', `${engine.chest().need} cracks filled it. Tap the chest to win three prizes.`);
       case 'goal':
         if (!engine.goals().some((g) => g.done)) return null;
         return point('goal-pill', 'Goal complete!', 'Tap Claim on the goal bar to take your prize. A new goal takes its place.');
@@ -462,6 +476,22 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         return point('upgrade-luck', 'Fortune', 'Makes Rare, Epic and Mythic geodes turn up more often.');
       case 'shelf':
         return point('shelf-btn', 'Crystal Shelf', 'Every find lands here. Complete a set of six for a lasting coin boost.');
+      case 'skills':
+        if (engine.skills().points <= 0) return null;
+        return point('nav-skills', 'Skill point!', 'Each artisan level gives a point. Spend it on a skill: aim, fortune or workshop.');
+      case 'mastery':
+        return point('shop-btn', 'Hammer mastery', `Cracking trains your hammer. Each mastery level adds +${percent(HAMMER_MASTERY_BONUS)}% coins while you hold it.`);
+      case 'stars':
+        return point('shelf-btn', 'Crystal stars', `Find a crystal 5 and 25 times for silver and gold stars. Every star adds +${CRYSTAL_STAR_BONUS * 100}% coins.`);
+      case 'trait-studded':
+      case 'trait-volatile':
+      case 'trait-armored':
+      case 'trait-twin': {
+        const trait = id.slice(6) as RockTrait;
+        if (v.geode.trait !== trait) return null;
+        const def = TRAITS[trait];
+        return say(`${def.name} rock`, def.tip, { holes: present(geodeHole(stage, 1.4), crack), hand: pointCrack(crack) });
+      }
     }
   };
 
@@ -474,7 +504,14 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     if (engine.levelRoad().claimable.length > 0) return ['artisan', 'Level reward!'];
     if (costs.nextTier !== null && s.coins >= costs.nextTier) return ['nav-map', 'New place!'];
     const upgrades: Array<[string, number]> = [['upgrade-hammer', costs.hammer], ['upgrade-luck', costs.luck]];
-    const can = upgrades.filter(([, cost]) => s.coins >= cost).sort((a, b) => a[1] - b[1])[0];
+    const can = upgrades
+      .filter(([id, cost]) => {
+        const kind = id === 'upgrade-hammer' ? 'hammer' : 'luck';
+        const level = kind === 'hammer' ? s.hammerLevel : s.luckLevel;
+        return s.coins >= cost && level < engine.upgradeLimit(kind).cap;
+      })
+      .sort((a, b) => a[1] - b[1])[0];
+    if (engine.skills().points > 0) return ['nav-skills', 'Skill point!'];
     if (can) return [can[0], 'Upgrade ready!'];
     return ['crack-btn', 'Tap when it is green!'];
   };
@@ -494,6 +531,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     || [...root.querySelectorAll(OVERLAYS)].some((n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden');
 
   const update = (dt: number, v: RenderView): void => {
+    traitLabel.update(v, blocked(v) || finishing > 0 ? null : stageNow);
     const s = engine.state();
     const now = s.tutorial ?? TUTORIAL_DONE;
     const running = now < TUTORIAL_DONE;
@@ -511,7 +549,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     if (!running || now === STRIKE) sawRare = false;
     if (running && now > GOALS) return goto(TUTORIAL_DONE);
     tipRest = Math.max(0, tipRest - dt);
-    offered = v.recutOffer ? offered + dt : 0;
+    offered = v.recutOffer && !(v.split && v.split.t < OFFER_REVEAL_SECONDS) ? offered + dt : 0;
 
     if (finishing > 0) {
       finishing -= dt;

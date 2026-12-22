@@ -3,7 +3,7 @@
  * tremble, Mega-Geode and split states. The stones are 3D renders (art/geodes.py); light,
  * cracks and motion run per frame.
  */
-import type { CrystalDef, GeodeDrawOptions, Rarity } from '../shared/types';
+import type { CrystalDef, GeodeDrawOptions, Rarity, RockTrait } from '../shared/types';
 import { displayFont, INK } from '../shared/theme';
 import { CRYSTALS, getTier } from '../data/catalog';
 import { SPAWN_TIME } from '../game/balance';
@@ -22,6 +22,7 @@ import {
 import { META } from './geodeMeta';
 import { preloadSprites, sprite } from './sprites';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
+import { heartbeat, traitAura, traitFront, traitSkin, traitSplit, warmTrait } from './geodeTraits';
 
 const geometries = new Map<string, Geometry>();
 
@@ -82,6 +83,92 @@ function paintShell(ctx: Ctx, l: Look, r: number): void {
   ctx.restore();
 }
 
+/** A Mega-Geode is the one held by straps; an armoured rock also takes two hits but is not one. */
+const isMega = (o: GeodeDrawOptions): boolean => o.hitsNeeded > 1 && o.trait !== 'armored';
+
+/** The colour of the light inside a geode. */
+const innerTone = (l: Look): RGB =>
+  l.golden ? GOLD_GLOW : l.rarity === 'COMMON' ? rgb(materialOf(l).energy) : TONES[l.rarity].glow;
+
+/** The pocket of crystals breathes with light, and glints drift about inside it. */
+function windowLight(ctx: Ctx, o: GeodeDrawOptions, l: Look, win: readonly number[]): void {
+  const [x, y, rx, ry] = win as [number, number, number, number];
+  const calm = reducedMotion();
+  const t = o.time + (o.seed % 13);
+  const beat = calm ? 0.5 : Math.pow(0.5 + 0.5 * Math.sin(t * 1.9), 1.4);
+  const tone = innerTone(l);
+  const boost = l.rarity === 'COMMON' && !l.golden ? 1 : 1.3;
+  orb(ctx, x, y, rx * 1.75, tone, (0.12 + beat * 0.34) * boost, ry * 1.75);
+  orb(ctx, x, y, rx * 0.75, mixRgb(tone, [255, 255, 255], 0.6), 0.08 + beat * 0.4, ry * 0.75);
+  for (let i = 0; i < 3; i++) {
+    const a = calm ? (i ? 0 : 0.7) : clamp(Math.sin(t * 2.6 + i * 2.2) * 1.7 - 0.6);
+    glint(ctx, x + Math.sin(t * 0.5 + i * 2.4) * rx * 0.62, y + Math.cos(t * 0.7 + i * 1.7) * ry * 0.55,
+      0.085 * (0.5 + a * 0.5), '#FFFFFF', a);
+  }
+}
+
+/** Glints catch the facet ridges one after another, and now and then one runs over the crown. */
+function travellingGlints(ctx: Ctx, o: GeodeDrawOptions, l: Look, spots: readonly number[]): void {
+  if (reducedMotion()) return;
+  const tint = l.golden ? '#FFF6C8' : '#FFFFFF';
+  const n = spots.length >> 1;
+  for (let j = 0; j < 3 && n; j++) {
+    const clock = o.time * 0.85 + j * 0.37;
+    const i = (Math.floor(clock) * 5 + j * 4 + (o.seed % 11)) % n;
+    const a = Math.pow(Math.sin((clock % 1) * Math.PI), 3);
+    const x = spots[i * 2]!;
+    const y = spots[i * 2 + 1]!;
+    orb(ctx, x, y, 0.13, [255, 250, 235], a * 0.55);
+    glint(ctx, x, y, 0.16 * (0.45 + a * 0.55), tint, a);
+  }
+}
+
+/** A star of light sliding along the upper rim. */
+function rimRunner(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void {
+  if (reducedMotion() || isMega(o)) return;
+  const k = ((o.time + (o.seed % 53) / 11) % 4.4) / 1.3;
+  if (k >= 1) return;
+  const rim = geo.outline.filter((p) => p[1] < 0.05).sort((a, b) => a[0] - b[0]);
+  if (rim.length < 2) return;
+  const at = (u: number): Pt => {
+    const f = clamp(u) * (rim.length - 1);
+    const a = rim[Math.floor(f)]!;
+    const b = rim[Math.min(rim.length - 1, Math.floor(f) + 1)]!;
+    return [lerp(a[0], b[0], f % 1) * 0.95, lerp(a[1], b[1], f % 1) * 0.95];
+  };
+  const fade = Math.sin(k * Math.PI);
+  const colour = l.golden ? '#FFE48A' : l.rarity === 'COMMON' ? '#FFFFFF' : TONES[l.rarity].pale;
+  strokeLine(ctx, [at(k - 0.2), at(k - 0.13), at(k - 0.06), at(k)], alpha(colour, fade * 0.7), 0.028);
+  const [x, y] = at(k);
+  orb(ctx, x, y, 0.2, innerTone(l), fade * 0.8);
+  glint(ctx, x, y, 0.19 * fade, '#FFFFFF', fade);
+}
+
+const MOTES: Record<Rarity, number> = { COMMON: 0, RARE: 7, EPIC: 11, MYTHIC: 16 };
+
+/** Motes of light drifting up around the rarer stones. */
+function rarityMotes(ctx: Ctx, o: GeodeDrawOptions, l: Look): void {
+  const count = Math.max(MOTES[l.rarity], l.golden ? 12 : 0);
+  if (!count || o.spawnAge < SPAWN_TIME) return;
+  const calm = reducedMotion();
+  const tone = innerTone(l);
+  const fadeIn = clamp((o.spawnAge - SPAWN_TIME) / 0.5);
+  const r = rng(o.seed ^ 0x40735);
+  for (let i = 0; i < count; i++) {
+    const speed = 0.11 + r() * 0.12;
+    const start = r();
+    const phase = calm ? start : (o.time * speed + start) % 1;
+    const side = i % 2 ? 1 : -1;
+    const x = o.x + side * o.r * (0.5 + r() * 0.82) + Math.sin(o.time * (calm ? 0 : 1.1) + i * 2.1) * o.r * 0.09;
+    const y = o.y + o.r * (0.78 - phase * 1.95);
+    const a = Math.sin(phase * Math.PI) * fadeIn;
+    const colour = l.rarity === 'MYTHIC' && i % 2 ? rgb(PRISM[i % 5]![0]) : tone;
+    const size = o.r * (0.02 + r() * 0.03);
+    orb(ctx, x, y, size * 3.6, colour, a * 0.85);
+    glint(ctx, x, y, size * (i % 3 ? 1.1 : 2.2), '#FFFFFF', a);
+  }
+}
+
 /** Glowing seams breathe and carry sparks; crystal tips twinkle. */
 function shellLife(ctx: Ctx, o: GeodeDrawOptions, l: Look): void {
   const fx = META.fx[`${l.tier}-${l.golden ? 'golden' : l.rarity.toLowerCase()}`];
@@ -123,11 +210,12 @@ function shellLife(ctx: Ctx, o: GeodeDrawOptions, l: Look): void {
     const a = calm ? 0 : clamp(Math.sin(t * 2.3 + i * 2.1) * 2.2 - 1.2);
     glint(ctx, x, y, 0.15 * (0.4 + a * 0.6), '#FFFFFF', a);
   });
-  if (l.golden) {
-    for (let i = 0; i < 6; i++) {
-      const a = clamp(Math.sin(t * 2.7 + i * 1.9) * 1.8 - 0.7);
-      glint(ctx, Math.sin(i * 7.3) * 0.72, Math.cos(i * 4.1) * 0.55, 0.17 * (0.5 + a * 0.6), '#FFFDF0', a);
-    }
+  ctx.globalCompositeOperation = 'lighter';
+  // armour covers the pocket and the ridges until it is knocked off
+  if (o.trait !== 'armored' || o.hitsDone > 0) {
+    if (fx.win?.length === 4) windowLight(ctx, o, l, fx.win);
+    ctx.globalCompositeOperation = 'source-over';
+    if (fx.spots) travellingGlints(ctx, o, l, fx.spots);
   }
   ctx.restore();
 }
@@ -177,6 +265,13 @@ function pose(o: GeodeDrawOptions): Pose {
     const burst = Math.pow(Math.max(0, Math.sin(o.time * 2.6)), 6);
     p.dx += Math.sin(o.time * 47) * 0.018 * o.r * burst;
     p.rot += Math.sin(o.time * 39) * 0.012 * burst;
+  }
+
+  if (o.trait === 'volatile' && !calm && t >= SPAWN_TIME + 0.3) {
+    const b = heartbeat(o.time);
+    p.dx += Math.sin(o.time * 71) * 0.022 * o.r * b;
+    p.sx *= 1 + 0.035 * b;
+    p.sy *= 1 + 0.035 * b;
   }
 
   if (o.hitAge !== null && o.hitAge < 0.4 && o.hitsDone > 0) {
@@ -335,7 +430,7 @@ function withShellClip(ctx: Ctx, geo: Geometry, r: number, fn: () => void): void
 
 /** Iron straps holding a Mega-Geode together. Each hit snaps one. */
 function megaBands(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
-  if (o.hitsNeeded <= 1) return;
+  if (!isMega(o)) return;
   const straps: Array<[number, number, number, number, number]> = [
     [-1.2, -0.5, 1.2, 0.44, 0.02], [-1.2, 0.42, 1.2, -0.46, -0.02],
   ];
@@ -562,9 +657,17 @@ function splitCore(ctx: Ctx, o: GeodeDrawOptions): void {
   if (s.jackpot) orb(ctx, x, y, r * 0.95, [255, 246, 200], 0.7 * s.a);
 }
 
-const halfLook = (o: GeodeDrawOptions, miss: boolean): HalfLook => {
+/** A twin rock opens in two colours: one half cyan, the other magenta. */
+function halfCrystal(o: GeodeDrawOptions, side: -1 | 1): CrystalDef {
+  if (o.trait !== 'twin') return o.crystal;
+  return side < 0
+    ? { ...o.crystal, id: 'twin-l', color: '#12B8F4', color2: '#B4F2FF' }
+    : { ...o.crystal, id: 'twin-r', color: '#F0249A', color2: '#FFC4E8' };
+}
+
+const halfLook = (o: GeodeDrawOptions, miss: boolean, side: -1 | 1 = -1): HalfLook => {
   const l = lookOf(o);
-  return { tier: o.tier, rarity: l.rarity, golden: l.golden, stars: o.stars, crystal: o.crystal, miss };
+  return { tier: o.tier, rarity: l.rarity, golden: l.golden, stars: o.stars, crystal: halfCrystal(o, side), miss };
 };
 
 /** Pale crystals are already bright: give them less added light so the points stay visible. */
@@ -575,10 +678,12 @@ const glowRoom = (hex: string): number => {
 
 /** Paint the split art one piece per frame while the geode waits, so the break never hitches. */
 function prewarm(ctx: Ctx, o: GeodeDrawOptions): void {
+  warmTrait(o);
   if (o.seed === previewSeed(o.tier) || o.spawnAge < SPAWN_TIME + 0.2 || (o.hitAge !== null && o.hitAge < 0.4)) return;
   const px = bucket(o.r * dprOf(ctx));
   const look = halfLook(o, false);
   if (!hasHalf(look, px)) halfSprite(look, px);
+  else if (o.trait === 'twin' && !hasHalf(halfLook(o, false, 1), px)) halfSprite(halfLook(o, false, 1), px);
   else if (!hasBurst(o.crystal, burstPx(ctx, o))) burstSprite(o.crystal, burstPx(ctx, o));
   else warmSpecimen(ctx, o.crystal, o.r * HERO);
 }
@@ -586,7 +691,8 @@ function prewarm(ctx: Ctx, o: GeodeDrawOptions): void {
 function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1, geo: Geometry): void {
   const { r } = o;
   const q = s.q;
-  const face = halfSprite(halfLook(o, s.miss), bucket(r * dprOf(ctx)));
+  const found = halfCrystal(o, side);
+  const face = halfSprite(halfLook(o, s.miss, side), bucket(r * dprOf(ctx)));
   ctx.save();
   ctx.translate(o.x + side * r * HALF_SPREAD * s.p, o.y + r * 0.02 * q);
   ctx.rotate(side * HALF_TILT * s.p);
@@ -623,11 +729,32 @@ function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1,
     ctx.globalAlpha *= clamp(q * 2.2);
     blit(ctx, face, r);
     const mid = META.half[String(o.tier)]?.mid;
+    if (mid && !reducedMotion()) {
+      // light running round the polished agate, and motes welling out of the hollow
+      const rim = pairs(META.half[String(o.tier)]!.face);
+      const k = ((o.time * 0.28 + (side + 1) * 0.23) % 1) * rim.length;
+      const a = rim[Math.floor(k) % rim.length]!;
+      const b = rim[(Math.floor(k) + 1) % rim.length]!;
+      const gx = lerp(a[0], b[0], k % 1) * r;
+      const gy = lerp(a[1], b[1], k % 1) * r;
+      ctx.globalCompositeOperation = 'lighter';
+      orb(ctx, gx, gy, r * 0.17, [255, 250, 230], 0.6);
+      glint(ctx, gx, gy, r * 0.13, '#FFFFFF', 0.9);
+      for (let i = 0; i < (s.miss ? 0 : 5 + RANK[o.crystal.rarity] * 2); i++) {
+        const u = (o.time * (0.3 + (i % 3) * 0.08) + i * 0.37 + side * 0.2) % 1;
+        const px = (mid[0]! + Math.sin(i * 7.9) * 0.24) * r;
+        const py = (mid[1]! + 0.3 - u * 0.95) * r;
+        const glow = Math.sin((u + 1) % 1 * Math.PI);
+        orb(ctx, px, py, r * 0.07, rgb(found.color2), glow * 0.85);
+        glint(ctx, px, py, r * 0.035, '#FFFFFF', glow);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
     if (mid) {
       const pulse = 0.82 + 0.18 * Math.sin(o.time * 3 + side);
       ctx.globalCompositeOperation = 'lighter';
-      orb(ctx, mid[0]! * r, mid[1]! * r + r * 0.06, r * 0.48, rgb(o.crystal.color),
-        (s.miss ? 0.05 : s.jackpot ? 0.4 : 0.2) * pulse * glowRoom(o.crystal.color), r * 0.55);
+      orb(ctx, mid[0]! * r, mid[1]! * r + r * 0.06, r * 0.48, rgb(found.color),
+        (s.miss ? 0.05 : s.jackpot ? 0.4 : 0.2) * pulse * glowRoom(found.color), r * 0.55);
       if (!s.miss) {
         for (let i = 0; i < (o.stars >= 2 ? 6 : 4); i++) {
           const a = clamp(Math.sin(o.time * 2.9 + i * 2.3 + side) * 2 - 0.9);
@@ -733,6 +860,7 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
   }
   halfOfShell(ctx, o, s, -1, geo);
   halfOfShell(ctx, o, s, 1, geo);
+  traitSplit(ctx, o, s.t, HALF_SPREAD * s.p, s.miss);
 
   // The specimen pops up out of the heart of the stone.
   const c = clamp((s.t - 0.1) / 0.46);
@@ -806,7 +934,8 @@ export function drawGeodeBack(ctx: CanvasRenderingContext2D, o: GeodeDrawOptions
   const floor = y + r * FLOOR;
   const near = clamp(1 - p.air * 0.8);
   aura(ctx, o, l, p.alpha);
-  if (o.hitsNeeded > 1) {
+  traitAura(ctx, o, p.alpha);
+  if (isMega(o)) {
     // Mega-Geode: a heavy, breathing orange aura.
     const pulse = 0.5 + 0.5 * Math.sin(o.time * 3.2);
     orb(ctx, x, y - r * 0.05, r * (1.55 + pulse * 0.1), [255, 130, 40], (0.55 + pulse * 0.22) * p.alpha);
@@ -865,11 +994,24 @@ export function drawGeodeFront(ctx: CanvasRenderingContext2D, o: GeodeDrawOption
   paintShell(ctx, l, o.r);
   gleam(ctx, o, l, geo);
   if (o.spawnAge > SPAWN_TIME * 0.6) shellLife(ctx, o, l);
+  traitSkin(ctx, o, geo);
+  if (o.spawnAge > SPAWN_TIME * 0.6) {
+    ctx.save();
+    ctx.scale(o.r, o.r);
+    ctx.lineCap = 'round';
+    rimRunner(ctx, o, l, geo);
+    ctx.restore();
+  }
   megaBands(ctx, o, geo);
   megaCracks(ctx, o, l, geo);
   ctx.restore();
   if (geo.kind === 'meteor' && o.spawnAge > SPAWN_TIME) satellites(ctx, o, true);
   tierMotes(ctx, o);
+  rarityMotes(ctx, o, l);
+  ctx.save();
+  ctx.translate(p.dx, p.dy);
+  traitFront(ctx, o);
+  ctx.restore();
   ctx.restore();
   prewarm(ctx, o);
 }
@@ -881,14 +1023,15 @@ const SLOT_FOR: Record<Rarity, number> = { COMMON: 0, RARE: 2, EPIC: 4, MYTHIC: 
 /** Standalone portrait of a tier's geode for menus and reveal cards. Fits within radius r. */
 export function drawGeodePreview(
   ctx: CanvasRenderingContext2D, tier: number, x: number, y: number, r: number, stars: number,
-  time: number, opts?: { open?: boolean; locked?: boolean; rarity?: Rarity; golden?: boolean },
+  time: number, opts?: { open?: boolean; locked?: boolean; rarity?: Rarity; golden?: boolean; trait?: RockTrait },
 ): void {
   const def = getTier(tier);
   const golden = opts?.golden ?? false;
   const rarity = opts?.rarity ?? 'COMMON';
   // Some callers paint once: repaint when a picture that was still decoding arrives.
   const needed = opts?.locked ? [shellName(def.tier, 'COMMON', false)]
-    : [shellName(def.tier, rarity, golden), ...(opts?.open ? [`geode/${def.tier}-half`, 'geode/burst'] : [])];
+    : [shellName(def.tier, rarity, golden), ...(opts?.open ? [`geode/${def.tier}-half`, 'geode/burst'] : []),
+      ...(opts?.trait && opts.trait !== 'volatile' ? [`geode/trait-${opts.trait === 'armored' ? 'armor' : opts.trait}`] : [])];
   if (needed.some((n) => !sprite(n)) && !waiting.has(ctx)) {
     waiting.add(ctx);
     const at = ctx.getTransform();
@@ -937,7 +1080,7 @@ export function drawGeodePreview(
   const o: GeodeDrawOptions = {
     x, y: y + rr * (open ? 0.13 : plain ? 0.04 : 0.14), r: rr, tier: def.tier, stars: s, seed, crystal, time,
     spawnAge: 30, teaser: null, hitsDone: 0, hitsNeeded: 1, hitAge: null,
-    splitAge: open ? 30 : null, grade: open ? 'PERFECT' : null, fever: false, rarity, golden,
+    splitAge: open ? 30 : null, grade: open ? 'PERFECT' : null, fever: false, rarity, golden, trait: opts?.trait ?? null,
   };
   drawGeodeBack(ctx, o);
   drawGeodeCore(ctx, o);

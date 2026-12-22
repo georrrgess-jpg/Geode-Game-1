@@ -7,13 +7,15 @@
  * listener may safely call back into the engine.
  */
 import { getCrystal, getHammer, getTier, MAX_TIER } from '../data/catalog';
+import { SKILLS } from '../data/skills';
 import {
   chestRewards, dailyRewards, goalFor, levelRewards, setWorthSource, type PinnedGoal,
 } from '../data/rewards';
 import { MAX_AMOUNT, MAX_BOOST, MAX_CHESTS, MAX_LEVEL } from '../save/storage';
 import type {
   ActiveGeode, CrackResult, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase,
-  GoalType, HitGrade, PrestigeInfo, Rarity, RenderView, Reward, SaveState, UpgradeKind,
+  GoalType, HitGrade, MasteryInfo, PrestigeInfo, Rarity, RenderView, Reward, RockTrait, SaveState, SkillId,
+  SkillsInfo, SkillView, UpgradeKind, UpgradeLimit,
 } from '../shared/types';
 import * as B from './balance';
 import { installDebugHook } from './debugHook';
@@ -21,6 +23,8 @@ import { inArc, TAU, type RecutDialState } from './dialState';
 
 /** A tap this long into a split (with nothing on offer) jumps to the next rock. */
 const SKIP_AFTER = 0.45;
+/** The find is shown first: the Sell or Re-cut choice appears, and its clock starts, this long into a split. */
+export const OFFER_REVEAL_SECONDS = 0.9;
 /** Dial taps this soon after the dial opens are treated as the tail of a double tap. */
 const DIAL_ARM = 0.18;
 /** A tap may dismiss the dial result after this long. */
@@ -30,6 +34,8 @@ const EPSILON = 1e-9;
 const SPARE_LEVEL_GEMS = 5;
 const SPARE_FEVER_GEMS = 20;
 const SPARE_CHEST_GEMS = 10;
+/** Nothing special about the rock: what the QA hook and the tutorial start from. */
+const PLAIN = { isMega: false, isGolden: false, hitsNeeded: 1, trait: null, twinCrystalId: null } as const;
 /** A last daily claim dated further ahead than this means the device clock was wrong then. */
 const CLOCK_SLACK_MS = 2 * 86_400_000;
 
@@ -39,7 +45,7 @@ const REWARD_UPGRADE = { power: 'hammer', fortune: 'luck', buddy: 'chisel' } as 
 type Mode = 'ready' | 'swing' | 'split' | 'recut';
 type PayoutSource = Extract<GameEvent, { type: 'payout' }>['source'];
 
-const levelCap = (kind: UpgradeKind): number => Math.min(MAX_LEVEL, B.upgradeCap(kind));
+const RARITY_RANK: Record<Rarity, number> = { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 };
 
 export function createEngine(deps: EngineDeps): Engine {
   const rng = deps.rng ?? Math.random;
@@ -69,6 +75,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let locked: number | null = null;
   let recover = 0; // Mega-Geode pause between hits
   const swing = { t: 0, grade: 'GOOD' as HitGrade, fever: false };
+  let xpCarry = 0; // the fraction of an XP point Scholar has earned so far
   let split: { t: number; result: CrackResult; duration: number } | null = null;
   let offer: { value: number; timeLeft: number; duration: number } | null = null;
   let dial: RecutDialState | null = null;
@@ -86,6 +93,7 @@ export function createEngine(deps: EngineDeps): Engine {
   // ----- session state -----
   let feverActive = false;
   let feverLeft = 0;
+  let feverLength = B.FEVER_DURATION; // of the Gold Fever now burning
   let streak = 0;
   let missStreak = 0;
   let guardReadyAt = 0;
@@ -97,7 +105,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   const view = {} as RenderView;
   const viewSwing = { t: 0, grade: 'GOOD' as HitGrade, isAuto: false };
-  const viewSplit = { t: 0, result: null as unknown as CrackResult };
+  const viewSplit = { t: 0, result: null as unknown as CrackResult, duration: 0 };
   const zones = { jackpotHalf: 0, perfectHalf: 0, goodHalf: 0 };
 
   // ---------------------------------------------------------------- helpers
@@ -106,8 +114,32 @@ export function createEngine(deps: EngineDeps): Engine {
     queue.push(e);
   };
 
+  const rank = (id: SkillId): number => state.skills[id] ?? 0;
+
+  const hammerCracksOf = (id: EquippedHammer): number => state.hammerCracks[id] ?? 0;
+
+  const crystalStarTotal = (): number => {
+    let n = 0;
+    for (const id in state.discovered) n += B.crystalStarsFor(state.discovered[id]!);
+    return n;
+  };
+
   const globalMult = (): number =>
-    B.globalCoinMult({ shelfCount: state.shelfClaimed.length, totalShards: state.totalShards, hammer: state.equippedHammer });
+    B.globalCoinMult({
+      shelfCount: state.shelfClaimed.length, totalShards: state.totalShards, hammer: state.equippedHammer,
+      hammerMastery: B.hammerMasteryLevel(hammerCracksOf(state.equippedHammer)),
+      crystalStars: crystalStarTotal(), masteryStars: state.masteryStars,
+    });
+
+  /** The highest level an upgrade can be bought up to right now. */
+  const levelCap = (kind: UpgradeKind): number =>
+    Math.min(MAX_LEVEL, kind === 'hammer' ? B.powerCap(state.artisanLevel) + state.powerCredit : B.upgradeCap(kind));
+
+  /** Price of the next level, `ahead` levels further on. Levels carried over from before v4 are free. */
+  const price = (kind: UpgradeKind, ahead = 0): number =>
+    B.upgradeCost(kind, state[LEVEL_KEY[kind]] + ahead - (kind === 'hammer' ? state.powerCredit : 0));
+
+  const chestNeed = (): number => B.chestNeed(rank('hunter'));
 
   /** What a crack pays right now at a place; coin rewards are priced by it. */
   const worthAt = (tier: number = state.selectedTier): number =>
@@ -124,7 +156,10 @@ export function createEngine(deps: EngineDeps): Engine {
   function refreshZones(): void {
     Object.assign(
       zones,
-      B.zonesFor({ hammerLevel: state.hammerLevel, hammer: state.equippedHammer, fever: feverActive, missStreak }),
+      B.zonesFor({
+        hammerLevel: state.hammerLevel, hammer: state.equippedHammer, fever: feverActive, missStreak,
+        steady: rank('steady'),
+      }),
     );
   }
 
@@ -148,7 +183,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view.streak = streak;
     view.feverActive = feverActive;
     view.feverTimeLeft = feverLeft;
-    view.feverDuration = B.FEVER_DURATION;
+    view.feverDuration = feverActive ? feverLength : B.feverDuration(rank('fever'));
     if (mode === 'swing') {
       viewSwing.t = Math.min(1, swing.t);
       viewSwing.grade = swing.grade;
@@ -158,6 +193,7 @@ export function createEngine(deps: EngineDeps): Engine {
     if (split) {
       viewSplit.t = split.t;
       viewSplit.result = split.result;
+      viewSplit.duration = split.duration;
       view.split = viewSplit;
     } else view.split = null;
     view.recut = dial;
@@ -165,7 +201,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view.hammerLevel = state.hammerLevel;
     view.luckLevel = state.luckLevel;
     view.chiselLevel = state.chiselLevel;
-    view.chiselInterval = B.chiselInterval(state.chiselLevel);
+    view.chiselInterval = B.chiselInterval(state.chiselLevel, rank('trainer'));
     view.buddyChips = chips;
     view.buddyChipMax = B.buddyChipMax(state.chiselLevel);
     view.buddyBonus = B.buddyBonus(state.chiselLevel, chips);
@@ -248,7 +284,14 @@ export function createEngine(deps: EngineDeps): Engine {
     return goal;
   };
 
-  const newGoal = (): PinnedGoal => pinned({ index: state.nextGoalIndex++, tier: state.selectedTier, progress: 0 });
+  /** A new goal. "Buy an upgrade" is passed over while every upgrade is at its maximum. */
+  function newGoal(): PinnedGoal {
+    const stuck = (['hammer', 'luck', 'chisel'] as const).every((k) => state[LEVEL_KEY[k]] >= levelCap(k));
+    let goal: PinnedGoal;
+    do goal = { index: state.nextGoalIndex++, tier: state.selectedTier, progress: 0 };
+    while (stuck && goalDef(goal).type === 'upgrade');
+    return pinned(goal);
+  }
 
   function fillGoals(): void {
     state.goals.forEach(pinned);
@@ -294,7 +337,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function gainXp(xp: number): void {
     state.artisanXp += xp;
-    while (state.artisanLevel < MAX_LEVEL && state.artisanXp >= B.xpForLevel(state.artisanLevel)) {
+    while (state.artisanLevel < B.ARTISAN_MAX && state.artisanXp >= B.xpForLevel(state.artisanLevel)) {
       state.artisanXp -= B.xpForLevel(state.artisanLevel);
       const era = B.eraForLevel(state.artisanLevel);
       state.artisanLevel++;
@@ -302,7 +345,13 @@ export function createEngine(deps: EngineDeps): Engine {
       const nextEra = B.eraForLevel(state.artisanLevel);
       if (nextEra !== era) emit({ type: 'era-up', era: nextEra });
     }
-    state.artisanXp = Math.min(state.artisanXp, B.xpForLevel(state.artisanLevel) - 1);
+    if (state.artisanLevel < B.ARTISAN_MAX) return;
+    const need = B.xpForLevel(B.ARTISAN_MAX);
+    const stars = Math.floor(state.artisanXp / need);
+    if (stars <= 0) return;
+    state.artisanXp -= stars * need;
+    state.masteryStars = Math.min(MAX_AMOUNT, state.masteryStars + stars);
+    emit({ type: 'mastery-star', stars: state.masteryStars });
   }
 
   /**
@@ -339,7 +388,14 @@ export function createEngine(deps: EngineDeps): Engine {
             shown += raise(upgrade, levels);
             paid.push({ kind, amount: levels });
           }
-          if (levels < amount) spare((amount - levels) * SPARE_LEVEL_GEMS);
+          if (levels >= amount) break;
+          // Levels held back only by rank are paid as the coins they would have cost.
+          if (upgrade === 'hammer' && levelCap(upgrade) < MAX_LEVEL) {
+            let worth = 0;
+            for (let i = 0; i < amount - levels; i++) worth += price(upgrade, i);
+            coins += worth;
+            paid.push({ kind: 'coins', amount: worth });
+          } else spare((amount - levels) * SPARE_LEVEL_GEMS);
           break;
         }
         case 'boost':
@@ -426,9 +482,10 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function startFever(): void {
     feverActive = true;
-    feverLeft = B.FEVER_DURATION;
+    feverLength = B.feverDuration(rank('fever'));
+    feverLeft = feverLength;
     state.feverCharge = 0;
-    emit({ type: 'fever-start', duration: B.FEVER_DURATION });
+    emit({ type: 'fever-start', duration: feverLength });
     bumpGoals('fever', 1);
   }
 
@@ -444,27 +501,65 @@ export function createEngine(deps: EngineDeps): Engine {
   const crystalFor = (tier: number, rarity: Rarity, rand: number): string =>
     getTier(tier).crystalIds[B.rollSlot(rarity, rand)]!;
 
+  const rollRarity = (): Rarity => B.rollRarity(rng(), B.rarityOdds(state.luckLevel, state.equippedHammer));
+
+  /** The second crystal of a twin rock: of this rarity, and never the same crystal as the first. */
+  function twinFor(tier: number, rarity: Rarity, firstId: string, rand: number): string {
+    const id = crystalFor(tier, rarity, rand);
+    if (id !== firstId) return id;
+    // Common and Rare have a second crystal in their pair; a doubled Epic or Mythic comes with a Rare.
+    const other = rarity === 'COMMON' || rarity === 'RARE' ? rarity : 'RARE';
+    const next = crystalFor(tier, other, rand);
+    return next !== firstId ? next : crystalFor(tier, other, rand < 0.5 ? 0.75 : 0.25);
+  }
+
+  /** The two crystals of a twin rock, the rarer one first: it is the one the shell shows. */
+  function twinPair(tier: number, a: Rarity, b: Rarity, aId: string): { rarity: Rarity; crystalId: string; twinCrystalId: string } {
+    if (RARITY_RANK[b] <= RARITY_RANK[a]) return { rarity: a, crystalId: aId, twinCrystalId: twinFor(tier, b, aId, rng()) };
+    const bId = crystalFor(tier, b, rng());
+    return { rarity: b, crystalId: bId, twinCrystalId: aId };
+  }
+
+  const hitsFor = (mega: boolean, trait: RockTrait | null): number =>
+    mega ? B.MEGA_HITS : trait === 'armored' ? B.ARMORED_HITS : 1;
+
   function makeGeode(tier: number, mega: boolean): ActiveGeode {
-    let rarity = B.rollRarity(rng(), B.rarityOdds(state.luckLevel, state.equippedHammer));
+    let rarity = rollRarity();
     // The tutorial needs one coloured shell to point at, and plain rock before it so it stands out.
     if (inTutorial() && !lessonRareDone) rarity = lessonRock >= B.TUTORIAL_RARE_ROCK ? 'RARE' : 'COMMON';
     const def = getTier(tier);
-    const crystalId = crystalFor(def.tier, rarity, rng());
+    let crystalId = crystalFor(def.tier, rarity, rng());
+    // The first gem-studded rock is handed to every player, at the first place too.
+    const introduced = state.tips.includes(B.STUDDED_INTRO_DONE);
+    const intro = !introduced && !mega && !inTutorial() && state.totalCracks >= B.STUDDED_INTRO_CRACKS;
     const isGolden =
-      !mega && !inTutorial() && state.rockCount >= B.GOLDEN_AFTER_ROCKS && rng() < B.GOLDEN_CHANCE;
+      !intro && !mega && !inTutorial() && state.rockCount >= B.GOLDEN_AFTER_ROCKS &&
+      rng() < B.goldenChance(rank('keen'));
+    const seed = Math.floor(rng() * 0x1_0000_0000) >>> 0;
+    // A special rock: never a Mega or golden one, and none during the lesson.
+    let trait: RockTrait | null = null;
+    let twinCrystalId: string | null = null;
+    const traits = def.tier > 1 || introduced ? B.traitsAt(def.tier) : [];
+    if (intro) trait = 'studded';
+    else if (!mega && !isGolden && !inTutorial() && traits.length && rng() < B.TRAIT_CHANCE) {
+      trait = traits[Math.min(traits.length - 1, Math.floor(rng() * traits.length))]!;
+      if (trait === 'twin') ({ rarity, crystalId, twinCrystalId } = twinPair(def.tier, rarity, rollRarity(), crystalId));
+    }
     return {
       id: nextGeodeId++,
       tier: def.tier,
       stars: B.masteryStars(state.tierCracks[def.tier - 1] ?? 0),
-      seed: Math.floor(rng() * 0x1_0000_0000) >>> 0,
+      seed,
       crystalId,
       rarity,
       isTeaser: rarity !== 'COMMON',
       isGolden,
       isMega: mega,
-      hitsNeeded: mega ? B.MEGA_HITS : 1,
+      hitsNeeded: hitsFor(mega, trait),
       hitsDone: 0,
       spawnedAt: time,
+      trait,
+      twinCrystalId,
     };
   }
 
@@ -503,12 +598,21 @@ export function createEngine(deps: EngineDeps): Engine {
   function moveToSelectedTier(): void {
     if (!untouched()) return;
     const tier = getTier(state.selectedTier).tier;
+    // A special rock stays special unless its trait is unknown at that place.
+    const trait = geode.trait && tier >= B.TRAIT_PLACE[geode.trait] ? geode.trait : null;
+    const crystalId = crystalFor(tier, geode.rarity, rng());
     geode = {
       ...geode,
       id: nextGeodeId++,
       tier,
       stars: B.masteryStars(state.tierCracks[tier - 1] ?? 0),
-      crystalId: crystalFor(tier, geode.rarity, rng()),
+      crystalId,
+      trait,
+      twinCrystalId:
+        trait === 'twin' && geode.twinCrystalId
+          ? twinFor(tier, getCrystal(geode.twinCrystalId).rarity, crystalId, rng())
+          : null,
+      hitsNeeded: hitsFor(geode.isMega, trait),
       spawnedAt: time,
     };
     emit({ type: 'spawn', geode });
@@ -600,18 +704,43 @@ export function createEngine(deps: EngineDeps): Engine {
     }
   }
 
+  /** Count one crystal into the collection. True when it is the first of its kind. */
+  function collect(id: string, gain: (gems: number) => void): boolean {
+    const crystal = getCrystal(id);
+    const seen = state.discovered[id] ?? 0;
+    state.discovered[id] = seen + 1;
+    if (seen <= 0) {
+      gain(B.DISCOVERY_GEMS[crystal.rarity]);
+      emit({ type: 'new-crystal', crystalId: id });
+      if (shelfFull(crystal.tier)) emit({ type: 'shelf-complete', tier: crystal.tier });
+      return true;
+    }
+    const stars = B.crystalStarsFor(seen + 1);
+    if (stars > B.crystalStarsFor(seen)) emit({ type: 'crystal-star', crystalId: id, stars });
+    return false;
+  }
+
   function finalImpact(grade: HitGrade, fever: boolean): void {
     const tier = geode.tier;
+    const trait = geode.trait;
     const crystal = getCrystal(geode.crystalId);
+    const twin = trait === 'twin' && geode.twinCrystalId ? getCrystal(geode.twinCrystalId) : null;
+    const crystals = twin ? [crystal, twin] : [crystal];
     // Averaging the per-hit values is the same as averaging their grade multipliers.
     let sum = 0;
     const boost = state.boostCracks > 0;
+    const mult = globalMult(); // before this crack adds to the collection or the hammer
     for (const g of hitGrades) {
-      sum += B.crackValue({
-        tier, hammerLevel: state.hammerLevel, grade: g, rarity: geode.rarity, stars: geode.stars,
-        streak, globalMult: globalMult(), fever, mega: geode.isMega,
-        golden: geode.isGolden, boost,
-      });
+      for (const c of crystals) {
+        sum += B.crackValue({
+          tier, hammerLevel: state.hammerLevel, grade: g, rarity: c.rarity, stars: geode.stars,
+          streak, combo: rank('combo'), globalMult: mult, fever, mega: geode.isMega,
+          golden: geode.isGolden, boost,
+          bonus:
+            B.heavyMult(rank('heavy'), g) * B.traitMult(trait, g) *
+            B.appraiserMult(rank('appraiser'), (state.discovered[c.id] ?? 0) > 0),
+        });
+      }
     }
     const chipped = 1 + B.buddyBonus(state.chiselLevel, chips);
     const value = Math.max(1, B.niceCoins((sum / Math.max(1, hitGrades.length)) * chipped));
@@ -621,33 +750,42 @@ export function createEngine(deps: EngineDeps): Engine {
       unpaidGems += gems;
     };
     if (geode.isMega) gain(B.MEGA_GEMS);
-    state.totalCracks++;
-
-    // 1. discovery
-    const seen = state.discovered[crystal.id] ?? 0;
-    const isNew = seen <= 0;
-    state.discovered[crystal.id] = seen + 1;
-    if (isNew) {
-      gain(B.DISCOVERY_GEMS[crystal.rarity]);
-      emit({ type: 'new-crystal', crystalId: crystal.id });
-      if (shelfFull(crystal.tier)) emit({ type: 'shelf-complete', tier: crystal.tier });
+    let traitGems = 0;
+    if (trait === 'studded' && grade !== 'MISS') {
+      traitGems = 1 + Math.min(B.STUDDED_GEMS_MAX - 1, Math.floor(rng() * B.STUDDED_GEMS_MAX));
+      gain(traitGems);
     }
+    state.totalCracks++;
+    if (trait === 'studded' && !state.tips.includes(B.STUDDED_INTRO_DONE)) state.tips.push(B.STUDDED_INTRO_DONE);
 
-    // 2. mastery
+    // 1. discovery and crystal stars
+    const isNew = collect(crystal.id, gain);
+    const isNewTwin = twin ? collect(twin.id, gain) : false;
+
+    // 2. mastery of the place and of the hammer
     const before = state.tierCracks[tier - 1] ?? 0;
     state.tierCracks[tier - 1] = before + 1;
     const stars = B.masteryStars(before + 1);
     if (stars > B.masteryStars(before)) emit({ type: 'star-up', tier, stars });
+    const hammer = state.equippedHammer;
+    const used = hammerCracksOf(hammer);
+    state.hammerCracks = { ...state.hammerCracks, [hammer]: used + 1 };
+    if (B.hammerMasteryLevel(used + 1) > B.hammerMasteryLevel(used)) {
+      emit({ type: 'hammer-mastery', id: hammer, level: B.hammerMasteryLevel(used + 1) });
+    }
 
     // 3. artisan XP (Level Road rewards are claimed by hand)
-    gainXp(hitGrades.reduce((xp, g) => xp + B.GRADE_XP[g], 0));
+    const xp = hitGrades.reduce((n, g) => n + B.GRADE_XP[g], 0) * B.xpMult(rank('scholar')) + xpCarry;
+    const whole = Math.floor(xp + EPSILON);
+    xpCarry = Math.max(0, xp - whole);
+    gainXp(whole);
 
     // 4. fever charge (a full charge ignites when the next rock lands)
     if (!fever) state.feverCharge = Math.min(feverNeed(), state.feverCharge + 1);
 
     // chest meter and goals
     state.chestCharge++;
-    if (state.chestCharge >= B.CHEST_EVERY) {
+    if (state.chestCharge >= chestNeed()) {
       state.chestCharge = 0;
       state.chestsReady = Math.min(MAX_CHESTS, state.chestsReady + 1);
       emit({ type: 'chest-ready', ready: state.chestsReady });
@@ -661,6 +799,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const result: CrackResult = {
       grade, tier, crystalId: crystal.id, rarity: geode.rarity, coins: value, gems: crackGems,
       isMega: geode.isMega, isAuto: false, isNewCrystal: isNew, streak, fever,
+      trait, twinCrystalId: twin?.id ?? null, traitGems, isNewTwin,
     };
     split = { t: 0, result, duration: fever || feverActive ? B.FEVER_SPLIT_TIME : B.SPLIT_TIME };
     mode = 'split';
@@ -724,11 +863,12 @@ export function createEngine(deps: EngineDeps): Engine {
         B.needleSpeed(geode.tier) *
         Math.pow(B.MEGA_SPEEDUP, Math.min(geode.hitsDone, B.MEGA_HITS - 1)) *
         (feverActive ? B.FEVER_NEEDLE_SPEED : 1) *
+        (geode.trait === 'volatile' ? B.VOLATILE_SPEED : 1) *
         (inTutorial() ? B.TUTORIAL_NEEDLE_SPEED : 1);
       needlePhase = (needlePhase + dt * speed) % 1;
     }
     // Buddies wait out the tutorial so every strike in it is the player's own.
-    const interval = inTutorial() ? 0 : B.chiselInterval(state.chiselLevel);
+    const interval = inTutorial() ? 0 : B.chiselInterval(state.chiselLevel, rank('trainer'));
     if (interval > 0) chiselTimer = Math.min(interval, chiselTimer + dt);
 
     switch (mode) {
@@ -758,7 +898,7 @@ export function createEngine(deps: EngineDeps): Engine {
         }
         split.t += dt;
         if (offer) {
-          offer.timeLeft = Math.max(0, offer.timeLeft - dt);
+          if (split.t >= OFFER_REVEAL_SECONDS) offer.timeLeft = Math.max(0, offer.timeLeft - dt);
           if (offer.timeLeft <= 0) {
             sellHeldCoins();
             spawnNext();
@@ -819,7 +959,7 @@ export function createEngine(deps: EngineDeps): Engine {
   function buy(kind: UpgradeKind): boolean {
     const level = state[LEVEL_KEY[kind]];
     if (level >= levelCap(kind)) return deny();
-    if (!spend(B.upgradeCost(kind, level))) return false;
+    if (!spend(price(kind))) return false;
     payout(0, raise(kind, 1), 'level');
     bumpGoals('upgrade', 1);
     save();
@@ -847,6 +987,7 @@ export function createEngine(deps: EngineDeps): Engine {
     missStreak = 0;
     guardReadyAt = 0;
     chiselTimer = 0;
+    xpCarry = 0;
     lastGrade = null;
   }
 
@@ -868,7 +1009,7 @@ export function createEngine(deps: EngineDeps): Engine {
       // A replay: count rocks afresh and clear anything the lesson must not show.
       lessonRock = 1;
       lessonRareDone = false;
-      if (untouched() && (geode.isMega || geode.isGolden)) rigGeode({ isMega: false, isGolden: false, hitsNeeded: 1 });
+      if (untouched() && (geode.isMega || geode.isGolden || geode.trait)) rigGeode({ ...PLAIN });
     }
     save();
     announceDaily();
@@ -894,9 +1035,13 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   function rigRarity(rarity: Rarity): void {
+    rigGeode({ ...PLAIN, rarity, crystalId: crystalFor(geode.tier, rarity, 0), isTeaser: rarity !== 'COMMON' });
+  }
+
+  function rigTrait(trait: RockTrait): void {
     rigGeode({
-      rarity, crystalId: crystalFor(geode.tier, rarity, 0), isTeaser: rarity !== 'COMMON',
-      isGolden: false, isMega: false, hitsNeeded: 1,
+      ...PLAIN, trait, hitsNeeded: hitsFor(false, trait),
+      twinCrystalId: trait === 'twin' ? twinFor(geode.tier, geode.rarity, geode.crystalId, rng()) : null,
     });
   }
 
@@ -916,7 +1061,7 @@ export function createEngine(deps: EngineDeps): Engine {
     forceFever: () => op(() => {
       releaseHeld();
       startFever();
-      if (mode === 'ready' && geode.isMega && geode.hitsDone === 0) rigGeode({ isMega: false, hitsNeeded: 1 });
+      if (mode === 'ready' && geode.isMega && geode.hitsDone === 0) rigGeode({ ...PLAIN });
     }),
     forceRecut: () => op(() => {
       readyUp();
@@ -926,15 +1071,19 @@ export function createEngine(deps: EngineDeps): Engine {
     forceMega: () => op(() => {
       readyUp();
       endFever();
-      rigGeode({ isMega: true, isGolden: false, hitsNeeded: B.MEGA_HITS });
+      rigGeode({ ...PLAIN, isMega: true, hitsNeeded: B.MEGA_HITS });
     }),
     forceGolden: () => op(() => {
       readyUp();
-      rigGeode({ isGolden: true, isMega: false, hitsNeeded: 1 });
+      rigGeode({ ...PLAIN, isGolden: true });
     }),
     forceRarity: (rarity) => op(() => {
       readyUp();
       rigRarity(rarity);
+    }),
+    forceTrait: (trait: RockTrait) => op(() => {
+      readyUp();
+      rigTrait(trait);
     }),
     forceChest: () => op(() => {
       state.chestsReady = Math.min(MAX_CHESTS, state.chestsReady + 1);
@@ -1093,6 +1242,7 @@ export function createEngine(deps: EngineDeps): Engine {
       state.totalShards += shards;
       state.coins = 0;
       state.hammerLevel = 1;
+      state.powerCredit = 0;
       state.luckLevel = 1;
       state.chiselLevel = 0;
       state.unlockedTier = 1;
@@ -1116,9 +1266,9 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
 
     costs: () => ({
-      hammer: B.hammerCost(state.hammerLevel),
-      luck: B.luckCost(state.luckLevel),
-      chisel: B.chiselUpgradeCost(state.chiselLevel),
+      hammer: price('hammer'),
+      luck: price('luck'),
+      chisel: price('chisel'),
       nextTier: state.unlockedTier >= MAX_TIER ? null : getTier(state.unlockedTier + 1).unlockCost,
     }),
     coinMultiplier: globalMult,
@@ -1139,7 +1289,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
     levelRoad: () => {
       const claimable: number[] = [];
-      for (let level = 2; level <= state.artisanLevel; level++) {
+      for (let level = 2; level <= Math.min(state.artisanLevel, B.ARTISAN_MAX); level++) {
         if (!state.claimedLevels.includes(level)) claimable.push(level);
       }
       return {
@@ -1148,11 +1298,14 @@ export function createEngine(deps: EngineDeps): Engine {
         xpNeeded: B.xpForLevel(state.artisanLevel),
         claimed: [...state.claimedLevels],
         claimable,
+        maxLevel: B.ARTISAN_MAX,
+        masteryStars: state.masteryStars,
       };
     },
     claimLevel: (level: number) => op(() => {
       if (
-        !Number.isInteger(level) || level < 2 || level > state.artisanLevel || state.claimedLevels.includes(level)
+        !Number.isInteger(level) || level < 2 || level > Math.min(state.artisanLevel, B.ARTISAN_MAX) ||
+        state.claimedLevels.includes(level)
       ) return refuse();
       state.claimedLevels = [...state.claimedLevels, level].sort((a, b) => a - b);
       const paid = grant(levelRewards(level, worthAt()), 'level', (list) => ({ type: 'level-reward', level, rewards: list }));
@@ -1175,7 +1328,8 @@ export function createEngine(deps: EngineDeps): Engine {
       return paid;
     }),
 
-    chest: () => ({ ready: state.chestsReady, charge: state.chestCharge, need: B.CHEST_EVERY }),
+    // Treasure Hunter can leave the charge at or past the new need until the next crack opens the chest.
+    chest: () => ({ ready: state.chestsReady, charge: Math.min(state.chestCharge, chestNeed() - 1), need: chestNeed() }),
     openChest: () => op(() => {
       if (state.chestsReady <= 0) return refuse();
       state.chestsReady--;
@@ -1240,7 +1394,75 @@ export function createEngine(deps: EngineDeps): Engine {
       releaseHeld();
       save();
     }),
+
+    skills: skillsInfo,
+    learnSkill: (id) => op(() => learnSkill(id)),
+    respecSkills: () => op(respecSkills),
+    hammerMastery,
+    crystalStars: (crystalId) => B.crystalStarsFor(state.discovered[crystalId] ?? 0),
+    upgradeLimit,
   };
+
+  // ---------------------------------------------------------------- skills, mastery, limits
+
+  function skillsInfo(): SkillsInfo {
+    const spent = SKILLS.reduce((n, s) => n + rank(s.id), 0);
+    const points = Math.max(0, Math.min(state.artisanLevel - 1, B.SKILL_POINTS_MAX) - spent);
+    const skills: SkillView[] = SKILLS.map((s) => {
+      const at = rank(s.id);
+      const minLevel = B.SKILL_ROW_LEVELS[s.row]!;
+      const open = state.artisanLevel >= minLevel;
+      return {
+        id: s.id, name: s.name, branch: s.branch, row: s.row, rank: at, max: s.max, minLevel,
+        now: s.effect(at),
+        next: at < s.max ? s.effect(at + 1) : null,
+        canLearn: open && at < s.max && points > 0,
+        lockedReason: open ? null : `Reach artisan level ${minLevel}`,
+      };
+    });
+    return { points, spent, skills, respecCost: B.RESPEC_GEMS };
+  }
+
+  function learnSkill(id: SkillId): boolean {
+    if (!skillsInfo().skills.find((s) => s.id === id)?.canLearn) return deny();
+    state.skills = { ...state.skills, [id]: rank(id) + 1 };
+    // A faster buddy must not have more than one chip banked.
+    if (id === 'trainer') chiselTimer = Math.min(chiselTimer, B.chiselInterval(state.chiselLevel, rank(id)));
+    emit({ type: 'skill-learned', id, rank: rank(id) });
+    save();
+    return true;
+  }
+
+  function respecSkills(): boolean {
+    if (skillsInfo().spent === 0 || !(state.gems >= B.RESPEC_GEMS)) return deny();
+    state.gems -= B.RESPEC_GEMS;
+    state.skills = {};
+    xpCarry = 0;
+    emit({ type: 'skills-reset' });
+    save();
+    return true;
+  }
+
+  function hammerMastery(id: EquippedHammer): MasteryInfo {
+    const cracks = hammerCracksOf(id);
+    const level = B.hammerMasteryLevel(cracks);
+    return {
+      level, max: B.HAMMER_MASTERY_AT.length, cracks,
+      need: B.HAMMER_MASTERY_AT[level] ?? null,
+      bonus: Math.round(level * B.HAMMER_MASTERY_BONUS * 100) / 100,
+    };
+  }
+
+  /** Power already past its maximum (a raised save, the QA hook) stays, and reads as MAX. */
+  function upgradeLimit(kind: UpgradeKind): UpgradeLimit {
+    const ranked = kind === 'hammer' ? B.powerCap(state.artisanLevel) + state.powerCredit : Infinity;
+    if (!Number.isFinite(ranked)) {
+      return { cap: B.upgradeCap(kind), rankCap: false, nextCapLevel: null };
+    }
+    const cap = Math.max(ranked, state.hammerLevel);
+    const next = B.POWER_CAPS.find((c) => c.level > state.artisanLevel && c.cap + state.powerCredit > cap);
+    return { cap, rankCap: true, nextCapLevel: next?.level ?? null };
+  }
 
   /** A claim that cannot be made. */
   function refuse(): null {

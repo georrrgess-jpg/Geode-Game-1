@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { getHammer, getTier } from '../src/data/catalog';
 import * as B from '../src/game/balance';
+import { OFFER_REVEAL_SECONDS } from '../src/game/engine';
 import type { RenderView, SaveState } from '../src/shared/types';
 import { EPIC, FINE, HOUR, T0, crack, isReady, lastPayout, setup, strike, type Harness } from './harness';
 
@@ -144,7 +145,8 @@ describe('progress', () => {
     const gems = h.engine.state().gems;
     expect(h.engine.claimShelf(1)).toBe(true);
     expect(h.engine.state().gems).toBe(gems + B.SHELF_GEMS);
-    expect(h.engine.coinMultiplier()).toBeCloseTo(1 + B.SHELF_BONUS);
+    // the six crystals are each found once, so they add their bronze stars
+    expect(h.engine.coinMultiplier()).toBeCloseTo((1 + B.SHELF_BONUS) * (1 + 6 * B.CRYSTAL_STAR_BONUS));
     expect(h.engine.claimShelf(1)).toBe(false);
     expect(h.engine.claimShelf(2)).toBe(false);
   });
@@ -327,9 +329,11 @@ describe('Re-Cut offer', () => {
     expect(h.of('swing')).toHaveLength(2);
   });
 
-  it('sells itself after RECUT_OFFER_SECONDS', () => {
+  it('sells itself after RECUT_OFFER_SECONDS, counted from the reveal', () => {
     const { h, value } = offer();
-    h.step(B.RECUT_OFFER_SECONDS + 0.3);
+    h.step(B.RECUT_OFFER_SECONDS);
+    expect(h.engine.view().recutOffer).not.toBeNull();
+    h.step(OFFER_REVEAL_SECONDS + 0.3);
     expect(h.engine.state().coins).toBe(value);
   });
 
@@ -450,7 +454,7 @@ describe('buddy chips', () => {
     const h = setup({ hammerLevel: 30, chiselLevel: 20 });
     h.step(B.chiselInterval(20) * 8);
     expect(h.engine.view().buddyChips).toBe(6);
-    expect(crack(h, 'GOOD').result.coins).toBe(B.niceCoins(plain * 1.3));
+    expect(crack(h, 'GOOD').result.coins).toBe(B.niceCoins(plain * (1 + B.buddyFullBonus(20))));
     h.until(() => h.of('spawn').length === 2, 3);
     expect(h.engine.view().buddyChips).toBe(0);
   });

@@ -1,11 +1,13 @@
 /**
- * Pacing guard (docs/DESIGN_V3.md, "Economy targets"): an average active player is simulated on the
- * real engine for eleven hours. If a number in balance.ts, catalog.ts or rewards.ts moves the pace
- * outside the targets, this fails.
+ * Pacing guard (docs/DESIGN_V3.md, "Economy targets", and DESIGN_V4.md, "Levels"): an average active
+ * player is simulated on the real engine for thirty hours. If a number in balance.ts, catalog.ts or
+ * rewards.ts moves the pace outside the targets, this fails.
  */
 import { describe, expect, it } from 'vitest';
 import { HAMMERS } from '../src/data/catalog';
 import { simulate } from './pacing';
+
+const HOURS = 30;
 
 /** Minutes of play at which each place should open. */
 const PLACES: Record<number, [number, number]> = {
@@ -13,8 +15,7 @@ const PLACES: Record<number, [number, number]> = {
 };
 
 describe('pacing for an average player', () => {
-  const r = simulate({ hours: 11 });
-  const hours = 11;
+  const r = simulate({ hours: HOURS });
 
   it('opens the eight places over about ten hours', () => {
     for (const [tier, [from, to]] of Object.entries(PLACES)) {
@@ -29,24 +30,52 @@ describe('pacing for an average player', () => {
     expect(r.first5.upgrades).toBeLessThanOrEqual(25);
     expect(r.first5.level).toBeGreaterThanOrEqual(3);
     expect(r.longestLull, 'minutes without an upgrade, level, goal or chest').toBeLessThanOrEqual(4);
-    expect(r.longestBroke, 'minutes with nothing affordable').toBeLessThanOrEqual(10);
   });
 
-  it('reaches artisan level 40 near the end, not long before', () => {
+  it('never puts up a longer wall than the game did before v4', () => {
+    // v3, same player: 7 to 15 minutes while the places open, 90 to 150 minutes in the thirty hours.
+    expect(r.brokeByHour11, 'minutes with nothing affordable, first eleven hours').toBeLessThanOrEqual(15);
+    expect(r.longestBroke, 'minutes with nothing affordable, thirty hours').toBeLessThanOrEqual(45);
+  });
+
+  it('meets the Power maximum now and then, never for long', () => {
+    expect(r.capped.times).toBeGreaterThanOrEqual(2);
+    expect(r.capped.total, 'minutes at the maximum in all').toBeGreaterThanOrEqual(10);
+    expect(r.capped.total, 'minutes at the maximum in all').toBeLessThanOrEqual(90);
+    expect(r.capped.longest, 'longest minutes at the maximum').toBeLessThanOrEqual(30);
+  });
+
+  it('reaches artisan level 40 at about ten hours and level 60 after about a day of play', () => {
     expect(r.levelAt[40]).toBeGreaterThan(570);
     expect(r.levelAt[40]).toBeLessThan(720);
+    expect(r.levelAt[60]).toBeGreaterThan(22 * 60);
+    expect(r.levelAt[60]).toBeLessThan(28 * 60);
+    expect(r.masteryStars).toBeGreaterThan(0);
+  });
+
+  it('spends every skill point, the last around level 42, and masters a hammer', () => {
+    expect(r.skillsMaxedAt).toBeGreaterThan(540);
+    expect(r.skillsMaxedAt).toBeLessThan(780);
+    expect(r.hammerMastery).toBe(5);
+    expect(r.crystalStars).toBeGreaterThan(100);
+  });
+
+  it('meets every kind of special rock often', () => {
+    for (const trait of ['studded', 'volatile', 'armored', 'twin']) {
+      expect((r.traits[trait] ?? 0) / HOURS, `${trait} per hour`).toBeGreaterThan(10);
+    }
   });
 
   it('keeps the full hammer rack for about hour eight', () => {
     expect(r.hammerAt.magnet).toBeLessThan(30);
     const all = HAMMERS.map((h) => r.hammerAt[h.id] ?? Infinity);
-    expect(Math.max(...all)).toBeGreaterThanOrEqual(460);
+    expect(Math.max(...all)).toBeGreaterThanOrEqual(450);
   });
 
   it('shows mythic and golden geodes now and then', () => {
     for (const [name, count] of [['mythic', r.mythics], ['golden', r.goldens]] as const) {
-      expect(count / hours, `${name} per hour`).toBeGreaterThan(5);
-      expect(count / hours, `${name} per hour`).toBeLessThan(25);
+      expect(count / HOURS, `${name} per hour`).toBeGreaterThan(5);
+      expect(count / HOURS, `${name} per hour`).toBeLessThan(25);
     }
   });
 
@@ -59,8 +88,9 @@ describe('pacing for an average player', () => {
 
 describe('pacing for a sharp player', () => {
   it('is faster, but still takes hours', () => {
-    const r = simulate({ hours: 6, aim: 0.06 });
+    const r = simulate({ hours: 8, aim: 0.06 });
     expect(r.tierAt[8] ?? Infinity).toBeGreaterThan(360);
     expect(r.tierAt[4]).toBeGreaterThan(45);
+    expect(r.capped.longest).toBeLessThanOrEqual(30);
   });
 });

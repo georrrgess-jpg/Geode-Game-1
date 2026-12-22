@@ -1,7 +1,7 @@
 /** Pre-rendered sprites (flying coins, gems, soft glows) so busy moments stay cheap. */
 import { sprite } from './sprites';
 import { COIN_DEEP, COIN_GOLD, GEM_DEEP, GEM_TEAL, INK } from '../shared/theme';
-import { poly, sparkle, starPath, TAU, withAlpha, type Ctx } from './fxMath';
+import { hash, poly, shade, sparkle, starPath, TAU, withAlpha, type Ctx } from './fxMath';
 
 const SPRITE = 72;
 const MAX_GLOWS = 48;
@@ -132,4 +132,204 @@ export function glowSprite(color: string): HTMLCanvasElement {
     glows.set(color, g);
   }
   return g;
+}
+
+// ---------- v4: debris, dust, light ----------
+const ROCK = 56;
+const rocks = new Map<string, HTMLCanvasElement>();
+
+/** A faceted stone chunk of a colour, lit from the upper left. Four shapes per colour. */
+export function rockSprite(color: string, variant: number): HTMLCanvasElement {
+  const v = variant & 3;
+  const key = `${color}|${v}`;
+  let c = rocks.get(key);
+  if (c) return c;
+  c = make(ROCK, (ctx) => {
+    const m = ROCK / 2;
+    const n = 6 + (v % 2);
+    const pts: Array<[number, number]> = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + (hash(v * 9 + i) - 0.5) * 0.7;
+      const d = m * (0.62 + hash(v * 31 + i * 7) * 0.3);
+      pts.push([m + Math.cos(a) * d, m + Math.sin(a) * d * (v > 1 ? 0.72 : 0.95)]);
+    }
+    const hub: [number, number] = [m - 5, m - 6];
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(30,16,46,0.95)';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    for (let i = 0; i < n; i++) {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % n]!;
+      const nx = (a[0] + b[0]) / 2 - m;
+      const ny = (a[1] + b[1]) / 2 - m;
+      const lit = -(nx * 0.6 + ny * 0.8) / (Math.hypot(nx, ny) || 1);
+      ctx.beginPath();
+      poly(ctx, [hub[0], hub[1], a[0], a[1], b[0], b[1]]);
+      ctx.fillStyle = shade(color, lit > 0 ? lit * 0.5 : lit * 0.55);
+      ctx.fill();
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pts[Math.floor(n / 2)]![0], pts[Math.floor(n / 2)]![1]);
+    ctx.lineTo(hub[0], hub[1]);
+    ctx.lineTo(pts[n - 2]![0], pts[n - 2]![1]);
+    ctx.stroke();
+  });
+  if (rocks.size >= 64) rocks.clear();
+  rocks.set(key, c);
+  return c;
+}
+
+const puffs = new Map<string, HTMLCanvasElement>();
+
+/** A lumpy soft cloud, for dust and smoke. */
+export function puffSprite(color: string): HTMLCanvasElement {
+  let c = puffs.get(color);
+  if (!c) {
+    c = make(96, (ctx) => {
+      for (const [x, y, r, a] of [
+        [48, 54, 34, 0.7], [28, 56, 22, 0.75], [68, 56, 23, 0.75], [38, 36, 22, 0.7], [60, 38, 20, 0.65], [48, 62, 26, 0.6],
+      ] as const) {
+        const g = ctx.createRadialGradient(x, y - r * 0.2, r * 0.1, x, y, r);
+        g.addColorStop(0, withAlpha(color, a));
+        g.addColorStop(0.62, withAlpha(color, a * 0.75));
+        g.addColorStop(1, withAlpha(color, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    });
+    if (puffs.size >= 16) puffs.clear();
+    puffs.set(color, c);
+  }
+  return c;
+}
+
+const flares = new Map<string, HTMLCanvasElement>();
+export const FLARE_W = 256;
+export const FLARE_H = 96;
+
+/** A lens glint: a long streak, a short cross, a hot core and two faint ghosts. */
+export function flareSprite(color: string): HTMLCanvasElement {
+  let c = flares.get(color);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = FLARE_W;
+    c.height = FLARE_H;
+    const ctx = c.getContext('2d')!;
+    const mx = FLARE_W / 2;
+    const my = FLARE_H / 2;
+    const blob = (x: number, y: number, rx: number, ry: number, col: string, a: number): void => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(rx, ry);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, withAlpha(col, a));
+      g.addColorStop(0.4, withAlpha(col, a * 0.45));
+      g.addColorStop(1, withAlpha(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    };
+    blob(mx, my, 46, 46, color, 0.75);
+    blob(mx, my, 128, 7, color, 1);
+    blob(mx, my, 112, 2.4, '#FFFFFF', 1);
+    blob(mx, my, 3, 46, '#FFFFFF', 0.95);
+    blob(mx, my, 17, 17, '#FFFFFF', 1);
+    blob(mx - 74, my, 9, 9, color, 0.55);
+    blob(mx + 92, my, 6, 6, color, 0.5);
+    if (flares.size >= 12) flares.clear();
+    flares.set(color, c);
+  }
+  return c;
+}
+
+const shafts = new Map<string, HTMLCanvasElement>();
+
+/** A tapering blade of light, narrow at the bottom (the crack) and fading out at the top. */
+export function shaftSprite(color: string): HTMLCanvasElement {
+  let c = shafts.get(color);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    for (const [bottom, top, col, a] of [[9, 32, color, 0.55], [5, 17, color, 0.8], [2.2, 6, '#FFFFFF', 0.9]] as const) {
+      const g = ctx.createLinearGradient(0, 128, 0, 0);
+      g.addColorStop(0, withAlpha(col, a));
+      g.addColorStop(0.45, withAlpha(col, a * 0.5));
+      g.addColorStop(1, withAlpha(col, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      poly(ctx, [32 - bottom, 128, 32 - top, 0, 32 + top, 0, 32 + bottom, 128]);
+      ctx.fill();
+    }
+    if (shafts.size >= 16) shafts.clear();
+    shafts.set(color, c);
+  }
+  return c;
+}
+
+const edges = new Map<string, [HTMLCanvasElement, HTMLCanvasElement]>();
+
+/** One-pixel gradients (opaque at 0), for tinting the screen edges cheaply: [left-to-right, top-to-bottom]. */
+export function edgeSprites(color: string): [HTMLCanvasElement, HTMLCanvasElement] {
+  let pair = edges.get(color);
+  if (!pair) {
+    const build = (w: number, h: number): HTMLCanvasElement => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d')!;
+      const g = ctx.createLinearGradient(0, 0, w > 1 ? w : 0, h > 1 ? h : 0);
+      g.addColorStop(0, withAlpha(color, 1));
+      g.addColorStop(0.4, withAlpha(color, 0.38));
+      g.addColorStop(1, withAlpha(color, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      return c;
+    };
+    pair = [build(64, 1), build(1, 64)];
+    if (edges.size >= 16) edges.clear();
+    edges.set(color, pair);
+  }
+  return pair;
+}
+
+let spot: HTMLCanvasElement | null = null;
+let backing: HTMLCanvasElement | null = null;
+
+/** A soft disc of night that a find is held against. */
+export function backingSprite(): HTMLCanvasElement {
+  backing ??= make(128, (ctx) => {
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(12,3,30,0.94)');
+    g.addColorStop(0.54, 'rgba(14,4,34,0.9)');
+    g.addColorStop(0.76, 'rgba(18,6,40,0.55)');
+    g.addColorStop(1, 'rgba(18,6,40,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  });
+  return backing;
+}
+
+/** Night with a soft hole in the middle: the spotlight of a reveal. */
+export function spotSprite(): HTMLCanvasElement {
+  spot ??= make(128, (ctx) => {
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(16,4,44,0)');
+    g.addColorStop(0.17, 'rgba(16,4,44,0.05)');
+    g.addColorStop(0.42, 'rgba(16,4,44,0.8)');
+    g.addColorStop(1, 'rgba(12,2,36,1)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  });
+  return spot;
 }

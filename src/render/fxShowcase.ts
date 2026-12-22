@@ -61,13 +61,20 @@ export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
   // so the show lives between them. A short, wide stage splits into two columns instead.
   const wide = box.w > box.h * 2;
   const top = box.y + (wide ? 6 : 52);
-  const foot = box.y + box.h - (wide ? 6 : 92);
+  // a short phone's stage has no foot to spare: the choice opens below it, on the dock
+  const short = !wide && box.h < 330;
+  const foot = box.y + box.h - (wide ? 6 : short ? 14 : 92);
   const room = Math.max(90, foot - top);
   const cx = box.x + box.w * (wide ? 0.22 : 0.5);
+  const big = Math.min(box.w * (level === 3 ? 0.17 : 0.13), box.h * (wide ? 0.22 : 0.14), box.w * (wide ? 0.108 : 0.276), 72);
+  const nameSize = Math.min(box.w * 0.075, box.h * (wide ? 0.12 : 0.072), 28);
+  // there, the crystal takes exactly what the words leave
+  const fit = Math.max(72, room - big - nameSize * (s.reward ? 3 : 2));
   const size = wide
     ? Math.min(box.h * 0.78, box.w * 0.3, 210)
-    : Math.min(box.w * 0.66, Math.max(room * (level === 3 ? 0.78 : 0.68), box.h * (level === 3 ? 0.5 : 0.42)), 270);
-  const cy = wide ? box.y + box.h * 0.46 : top + room * 0.52;
+    : short ? Math.min(box.w * 0.66, fit * 1.12)
+      : Math.min(box.w * 0.66, Math.max(room * (level === 3 ? 0.78 : 0.68), box.h * (level === 3 ? 0.5 : 0.42)), 270);
+  const cy = wide ? box.y + box.h * 0.46 : short ? top + big + fit * 0.48 : top + room * 0.52;
   const tx = box.x + box.w * (wide ? 0.79 : 0.5);
   const tw = box.w * (wide ? 0.36 : 0.92);
   ctx.save();
@@ -92,25 +99,23 @@ export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
   ctx.restore();
   ctx.globalAlpha = fade;
   ctx.drawImage(glowSprite(s.glow), cx - size * 0.85, cy - size * 0.85, size * 1.7, size * 1.7);
-  for (let i = 0; i < 2 + level; i++) {
-    const k = clamp((age - i * 0.09) / 0.6, 0, 1);
-    if (k <= 0 || k >= 1) continue;
-    ctx.globalAlpha = fade * (1 - k);
-    ctx.strokeStyle = BITS[(i * 2) % BITS.length]!;
-    ctx.lineWidth = 2 + 10 * (1 - k);
+  // one wave of light as it arrives: the find needs no competition
+  const wave = clamp(age / 0.55, 0, 1);
+  if (wave < 1) {
+    ctx.globalAlpha = fade * (1 - wave) * 0.8;
+    ctx.strokeStyle = s.glow;
+    ctx.lineWidth = 2 + 8 * (1 - wave);
     ctx.beginPath();
-    ctx.arc(cx, cy, size * (0.3 + easeOutCubic(k) * 1.2), 0, TAU);
+    ctx.arc(cx, cy, size * (0.45 + easeOutCubic(wave) * 1.05), 0, TAU);
     ctx.stroke();
   }
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = fade;
 
-  // The find itself: whirls in edge-on, then turns slowly in the light.
-  const inK = clamp(age / 0.55, 0, 1);
-  const spin = calm ? 1 : Math.cos((1 - easeOutCubic(inK)) * TAU * 2);
+  // The find itself: faces us from its first frame, swells up, then sways in the light.
   const sway = calm ? 0 : Math.sin(age * 3.2);
-  const turn = (Math.abs(spin) < 0.14 ? 0.14 : spin) * (1 - 0.07 * Math.abs(sway));
-  const pop = easeOutBack(clamp(age / 0.4, 0, 1), 2);
+  const turn = 1 - 0.07 * Math.abs(sway);
+  const pop = 0.45 + 0.55 * easeOutBack(clamp(age / 0.34, 0, 1), 2.2);
   // picked by the size it settles at, so the sharp render is asked for from the first frame
   const img = sharpSprite(s.sprite, size * ctx.getTransform().a);
   ctx.save();
@@ -127,9 +132,8 @@ export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
   }
 
   // The words.
-  const big = Math.min(box.w * (level === 3 ? 0.17 : 0.13), box.h * (wide ? 0.22 : 0.14), tw * 0.3, 72);
   const titleY = wide ? box.y + box.h * 0.3 : top + big * 0.55;
-  const slam = 1 + (calm ? 0 : 1.3 * (1 - easeOutCubic(clamp((age - 0.12) / 0.22, 0, 1))));
+  const slam = 1 + (calm ? 0 : 0.6 * (1 - easeOutCubic(clamp((age - 0.12) / 0.2, 0, 1))));
   if (age > 0.12) {
     ctx.save();
     ctx.translate(tx, titleY);
@@ -137,7 +141,6 @@ export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
     word(ctx, s.title, 0, 0, big, s.colors, tw);
     ctx.restore();
   }
-  const nameSize = Math.min(box.w * 0.075, box.h * (wide ? 0.12 : 0.072), 28);
   const nameY = wide ? box.y + box.h * 0.55 : foot - nameSize * (s.reward ? 1.75 : 0.6);
   if (age > 0.3) {
     ctx.globalAlpha = fade * clamp((age - 0.3) / 0.15, 0, 1);
@@ -149,7 +152,7 @@ export function drawShowcase(ctx: Ctx, s: ShowcaseSpec, age: number): void {
 
   // Confetti, thrown from the middle and drifting down.
   if (!calm) {
-    const n = level === 3 ? 80 : level === 2 ? 50 : 30;
+    const n = level === 3 ? 40 : level === 2 ? 28 : 18;
     for (let i = 0; i < n; i++) {
       const t = age - 0.08 - hash(i + 3) * 0.12;
       if (t <= 0) continue;

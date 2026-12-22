@@ -1,5 +1,6 @@
 /** Plain-language words and numbers for upgrades, ranks and rewards. */
 import { getHammer, getTier } from '../data/catalog';
+import { V4_RANKS } from '../data/ranks';
 import { BUDDY_FORMS, rewardLabel, UPGRADE_INFO } from '../data/rewards';
 import {
   BOOST_MULT, buddyChipMax, buddyCount, buddyFullBonus, HAMMER_LOOK_LEVELS, hammerValueMult, MILESTONE_EVERY, MILESTONE_GEMS,
@@ -29,7 +30,14 @@ export const upgradeLevel = (engine: Engine, kind: UpgradeKind): number => {
   return kind === 'hammer' ? s.hammerLevel : kind === 'luck' ? s.luckLevel : s.chiselLevel;
 };
 
-export const isMaxed = (kind: UpgradeKind, level: number): boolean => level >= upgradeCap(kind);
+/** At the highest level this artisan rank allows. */
+export const atLimit = (engine: Engine, kind: UpgradeKind): boolean => upgradeLevel(engine, kind) >= engine.upgradeLimit(kind).cap;
+
+/** "34 / 55"; the sign for "no maximum" once Power's cap is gone. */
+export const levelOfMax = (engine: Engine, kind: UpgradeKind): string => {
+  const { cap } = engine.upgradeLimit(kind);
+  return `${upgradeLevel(engine, kind)} / ${Number.isFinite(cap) ? cap : '\u221e'}`;
+};
 
 export function coinsPerCrack(engine: Engine, hammerLevel: number): number {
   const s = engine.state();
@@ -65,7 +73,7 @@ export interface UpgradeText {
 export function upgradeText(engine: Engine, kind: UpgradeKind): UpgradeText {
   const level = upgradeLevel(engine, kind);
   const s = engine.state();
-  const maxed = isMaxed(kind, level);
+  const maxed = atLimit(engine, kind);
   const cap = upgradeCap(kind);
   const milestone = Math.min(cap, nextMilestone(level));
   // a cap between milestones (Fortune's) is the last step: it fills as the cap closes in
@@ -81,9 +89,9 @@ export function upgradeText(engine: Engine, kind: UpgradeKind): UpgradeText {
       ...base,
       effect: 'Coins per crack',
       now: formatNum(now),
-      next: formatNum(next),
-      unlock: look ? look.name : milestone % POWER_SURGE_EVERY === 0 ? `Pay ×${POWER_SURGE_MULT}` : `+${MILESTONE_GEMS} gems`,
-      gain: next > now ? `+${formatNum(next - now)} coins a crack` : 'Stronger hits',
+      next: maxed ? null : formatNum(next),
+      unlock: maxed ? 'Max for now' : look ? look.name : milestone % POWER_SURGE_EVERY === 0 ? `Pay ×${POWER_SURGE_MULT}` : `+${MILESTONE_GEMS} gems`,
+      gain: maxed ? 'Maxed for your level' : next > now ? `+${formatNum(next - now)} coins a crack` : 'Stronger hits',
       bought: now > before ? `+${formatNum(now - before)} coins per crack` : `${formatNum(now)} coins per crack`,
     };
   }
@@ -156,6 +164,7 @@ export const RANKS: Rank[] = [
   { level: 30, name: 'Royal Lapidary', hue: '#C98BFF', deep: '#5B23A5' },
   { level: 35, name: 'Star Forger', hue: '#FF8AB4', deep: '#A82062' },
   { level: 40, name: 'Cosmic Legend', hue: '#8BF5FF', deep: '#6A2FD0' },
+  ...V4_RANKS.map((r): Rank => ({ ...r })),
 ];
 
 export const rankFor = (level: number): Rank => {

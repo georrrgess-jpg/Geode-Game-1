@@ -1,6 +1,6 @@
 /**
  * FROZEN SHARED CONTRACT. Every module builds against these types.
- * Owned by the lead orchestrator; specialist agents must not edit.
+ * Owned by the lead orchestrator; the engine agent may extend it, others must not edit.
  */
 
 export type GamePhase = 'IDLE' | 'SWINGING' | 'SPLITTING' | 'RECUT' | 'FEVER' | 'OFFLINE_CLAIM';
@@ -58,6 +58,50 @@ export interface WorkshopEraDef {
   blurb: string;
 }
 
+// ---- v4 ----
+/** A special rock. See docs/DESIGN_V4.md. */
+export type RockTrait = 'studded' | 'volatile' | 'armored' | 'twin';
+
+export type SkillId =
+  | 'steady' | 'heavy' | 'combo' | 'keen' | 'appraiser' | 'hunter' | 'scholar' | 'fever' | 'trainer';
+export type SkillBranch = 'strike' | 'fortune' | 'workshop';
+
+export interface SkillView {
+  id: SkillId;
+  name: string;
+  branch: SkillBranch;
+  row: number; // 0..2
+  rank: number;
+  max: number;
+  minLevel: number; // artisan level that opens this row
+  now: string; // effect at the current rank, plain words
+  next: string | null; // effect at the next rank; null when maxed
+  canLearn: boolean;
+  lockedReason: string | null; // why it cannot be learned yet (level), else null
+}
+
+export interface SkillsInfo {
+  points: number; // unspent
+  spent: number;
+  skills: SkillView[];
+  respecCost: number; // gems
+}
+
+export interface MasteryInfo {
+  level: number; // 0..max
+  max: number;
+  cracks: number; // made with this hammer
+  need: number | null; // cracks for the next level; null when maxed
+  bonus: number; // coin bonus while equipped, 0.1 = +10%
+}
+
+export interface UpgradeLimit {
+  cap: number; // Infinity when there is none
+  /** True when a higher artisan level will raise this cap. */
+  rankCap: boolean;
+  nextCapLevel: number | null; // artisan level that raises it
+}
+
 export interface SaveState {
   version: 2;
   coins: number;
@@ -96,6 +140,12 @@ export interface SaveState {
   musicVol: number; // 0..1
   sfxVol: number; // 0..1
   haptics: boolean;
+  // ---- v4 ----
+  skills: Partial<Record<SkillId, number>>; // ranks learned
+  hammerCracks: Partial<Record<EquippedHammer, number>>; // for hammer mastery
+  masteryStars: number; // earned past the level cap
+  /** Power levels carried over from before v4: they count toward neither the price nor the rank maximum. */
+  powerCredit: number;
 }
 
 export type RewardKind =
@@ -137,6 +187,8 @@ export interface LevelRoadInfo {
   xpNeeded: number;
   claimed: number[];
   claimable: number[]; // reached and not yet claimed, ascending
+  maxLevel: number;
+  masteryStars: number; // past maxLevel, xp / xpNeeded count toward the next star
 }
 
 export interface ChestInfo {
@@ -163,6 +215,8 @@ export interface ActiveGeode {
   hitsNeeded: number; // 1, or 3 for Mega
   hitsDone: number;
   spawnedAt: number; // engine time (s)
+  trait: RockTrait | null;
+  twinCrystalId: string | null; // the second crystal of a twin rock
 }
 
 export interface CrackResult {
@@ -177,6 +231,12 @@ export interface CrackResult {
   isNewCrystal: boolean;
   streak: number;
   fever: boolean;
+  trait: RockTrait | null;
+  twinCrystalId: string | null;
+  /** Gems a gem-studded rock dropped (already counted in `gems`); 0 otherwise. */
+  traitGems: number;
+  /** The second crystal of a twin rock was found for the first time. */
+  isNewTwin: boolean;
 }
 
 export type SecretId = 'lamp' | 'window' | 'cat' | 'chisel';
@@ -229,7 +289,14 @@ export type GameEvent =
   | { type: 'milestone'; kind: UpgradeKind; level: number; gems: number }
   // ---- v3 ----
   /** A buddy chipped the waiting rock. Chips add a payout bonus; they never open it. */
-  | { type: 'buddy-chip'; chips: number; max: number; bonus: number };
+  | { type: 'buddy-chip'; chips: number; max: number; bonus: number }
+  // ---- v4 ----
+  | { type: 'skill-learned'; id: SkillId; rank: number }
+  | { type: 'skills-reset' }
+  | { type: 'hammer-mastery'; id: EquippedHammer; level: number }
+  /** Silver (2) or gold (3); the bronze of a first find is told by 'new-crystal'. */
+  | { type: 'crystal-star'; crystalId: string; stars: number }
+  | { type: 'mastery-star'; stars: number };
 
 /** Alias kept for the spec's naming. */
 export type RenderEvent = GameEvent;
@@ -263,7 +330,8 @@ export interface RenderView {
   feverTimeLeft: number;
   feverDuration: number;
   swing: { t: number; grade: HitGrade; isAuto: boolean } | null; // t 0..1 up to impact
-  split: { t: number; result: CrackResult } | null; // t = seconds since the final impact
+  /** t = seconds since the final impact; duration = when the next rock comes (unless a re-cut is offered). */
+  split: { t: number; result: CrackResult; duration: number } | null;
   recut: RecutDial | null;
   recutOffer: { value: number; timeLeft: number; duration: number } | null;
   hammerLevel: number;
@@ -339,7 +407,7 @@ export interface Engine {
   /** Returns gems awarded (0 if on cooldown or no reward). Always emits 'secret'. */
   claimSecret(id: SecretId): number;
   costs(): UpgradeCosts;
-  coinMultiplier(): number; // global multiplier: shelf x prestige x hammer perk
+  coinMultiplier(): number; // shelf x prestige x hammer perk and mastery x crystal stars x Mastery Stars
   /** The engine stays paused while any reason is set. */
   setPaused(paused: boolean, reason?: string): void;
   setOption(key: 'muted' | 'music' | 'haptics', value: boolean): void;
@@ -358,6 +426,13 @@ export interface Engine {
   onVisible(): void; // page visible again: compute offline earnings
   resetSave(): void;
   flush(): void; // save now
+  // ---- v4 ----
+  skills(): SkillsInfo;
+  learnSkill(id: SkillId): boolean;
+  respecSkills(): boolean;
+  hammerMastery(id: EquippedHammer): MasteryInfo;
+  crystalStars(crystalId: string): number; // 0..3
+  upgradeLimit(kind: UpgradeKind): UpgradeLimit;
 }
 
 export interface Point {
@@ -385,6 +460,7 @@ export interface GeodeDrawOptions {
   fever: boolean;
   rarity: Rarity; // drives the shell's look
   golden: boolean;
+  trait?: RockTrait | null; // v4 special rock
 }
 
 /** Input to drawBuddy (buddyArt.ts). */
@@ -480,6 +556,8 @@ export interface GeodeDebug {
   forceRarity(r: Rarity): void;
   skipTutorial(): void;
   grantXp(n: number): void;
+  /** The waiting rock gets this trait. */
+  forceTrait(trait: RockTrait): void;
 }
 
 declare global {

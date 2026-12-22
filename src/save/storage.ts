@@ -4,8 +4,12 @@
  */
 import { CRYSTALS, getTier, HAMMERS, MAX_TIER } from '../data/catalog';
 import { goalFor, type PinnedGoal } from '../data/rewards';
-import { CHEST_EVERY, FEVER_EVERY, GOAL_SLOTS, TUTORIAL_DONE, xpForLevel } from '../game/balance';
-import type { EquippedHammer, GoalState, HammerId, SaveState, SaveStorage } from '../shared/types';
+import {
+  ARTISAN_MAX, CHEST_EVERY, FEVER_EVERY, GOAL_SLOTS, legacyPowerCredit, SKILL_MAX, SKILL_POINTS_MAX,
+  SKILL_ROW_LEVELS, TUTORIAL_DONE, xpForLevel,
+} from '../game/balance';
+import { getSkill } from '../data/skills';
+import type { EquippedHammer, GoalState, HammerId, SaveState, SaveStorage, SkillId } from '../shared/types';
 
 export const SAVE_KEY = 'geode_crack_v2';
 
@@ -29,6 +33,7 @@ export function defaultSave(now: number = Date.now()): SaveState {
     totalCracks: 0, rockCount: 0, feverCharge: 0, muted: false, music: true, lastSeen: now,
     claimedLevels: [], goals: [], nextGoalIndex: 0, chestCharge: 0, chestsReady: 0, boostCracks: 0,
     dailyLast: '', dailyCount: 0, tutorial: 0, tips: [], musicVol: 0.8, sfxVol: 1, haptics: true,
+    skills: {}, hammerCracks: {}, masteryStars: 0, powerCredit: 0,
   };
 }
 
@@ -64,6 +69,47 @@ function goalList(v: unknown): GoalState[] {
   return goals;
 }
 
+/**
+ * Learned ranks, each in a row the level has opened. More points spent than the level has earned can only
+ * come from an edited save: the skills are then handed back unspent.
+ */
+function skillRanks(v: unknown, artisanLevel: number): SaveState['skills'] {
+  const skills: SaveState['skills'] = {};
+  if (!isRecord(v)) return skills;
+  let spent = 0;
+  for (const id of Object.keys(SKILL_MAX) as SkillId[]) {
+    const rank = int(v[id], 0, SKILL_MAX[id]);
+    if (rank === 0 || artisanLevel < SKILL_ROW_LEVELS[getSkill(id).row]!) continue;
+    skills[id] = rank;
+    spent += rank;
+  }
+  return spent <= Math.min(artisanLevel - 1, SKILL_POINTS_MAX) ? skills : {};
+}
+
+function hammerCrackCounts(v: unknown): SaveState['hammerCracks'] {
+  const counts: SaveState['hammerCracks'] = {};
+  if (!isRecord(v)) return counts;
+  for (const id of ['standard', ...HAMMER_IDS] as EquippedHammer[]) {
+    const n = int(v[id], 0, MAX_AMOUNT);
+    if (n > 0) counts[id] = n;
+  }
+  return counts;
+}
+
+/**
+ * Before v4 the artisan level had no end. Levels past the new maximum become Mastery Stars, and the
+ * gifts of those not yet claimed (gems a level, two chests every fifth) are paid straight out.
+ */
+function foldLevels(save: SaveState, level: number, claimed: ReadonlySet<number>): void {
+  if (level <= ARTISAN_MAX) return;
+  save.masteryStars = Math.min(MAX_AMOUNT, save.masteryStars + level - ARTISAN_MAX);
+  for (let l = ARTISAN_MAX + 1; l <= level; l++) {
+    if (claimed.has(l)) continue;
+    save.gems = Math.min(MAX_AMOUNT, save.gems + (l % 5 === 0 ? 30 : 20));
+    if (l % 5 === 0) save.chestsReady = Math.min(MAX_CHESTS, save.chestsReady + 2);
+  }
+}
+
 /** A save with anything achieved in it, which must never be sent back to the tutorial. */
 const hasProgress = (s: SaveState): boolean =>
   s.totalCracks > 0 || s.lifetimeCoins > 0 || s.coins > 0 || s.gems > 0 || s.hammerLevel > 1 ||
@@ -74,7 +120,8 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
   const base = defaultSave(now);
   if (!isRecord(raw)) return base;
 
-  const artisanLevel = int(raw.artisanLevel, 1, MAX_LEVEL);
+  const rawLevel = int(raw.artisanLevel, 1, MAX_LEVEL);
+  const artisanLevel = Math.min(rawLevel, ARTISAN_MAX);
   const unlockedTier = int(raw.unlockedTier, 1, MAX_TIER);
   const cracks = list(raw.tierCracks);
 
@@ -98,9 +145,10 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
   const seen = raw.lastSeen;
   const lastSeen = typeof seen === 'number' && Number.isFinite(seen) && seen > 0 ? Math.min(seen, now) : now;
 
-  const claimedLevels = [...new Set(list(raw.claimedLevels))]
+  const claimed = [...new Set(list(raw.claimedLevels))]
     .filter((l): l is number => typeof l === 'number' && Number.isInteger(l) && l >= 2 && l <= MAX_LEVEL)
     .sort((a, b) => a - b);
+  const claimedLevels = claimed.filter((l) => l <= ARTISAN_MAX);
   const goals = goalList(raw.goals);
   const tips = [...new Set(list(raw.tips))]
     .filter((t): t is string => typeof t === 'string' && t.length > 0 && t.length <= 40)
@@ -143,7 +191,16 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     musicVol: unit(raw.musicVol, base.musicVol),
     sfxVol: unit(raw.sfxVol, base.sfxVol),
     haptics: bool(raw.haptics, base.haptics),
+    skills: skillRanks(raw.skills, artisanLevel),
+    hammerCracks: hammerCrackCounts(raw.hammerCracks),
+    masteryStars: int(raw.masteryStars, 0, MAX_AMOUNT),
+    powerCredit: 0,
   };
+  // A save without the v4 fields is from before it (see legacyPowerCredit).
+  save.powerCredit = raw.powerCredit === undefined && raw.skills === undefined
+    ? legacyPowerCredit(save.hammerLevel)
+    : int(raw.powerCredit, 0, save.hammerLevel - 1);
+  foldLevels(save, rawLevel, new Set(claimed));
   // A save from before the tutorial existed: only a player with nothing yet needs it.
   if (typeof raw.tutorial !== 'number' && hasProgress(save)) save.tutorial = TUTORIAL_DONE;
   return save;

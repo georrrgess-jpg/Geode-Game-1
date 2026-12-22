@@ -39,6 +39,7 @@ function boot(hotData: unknown): void {
   const save = engine.state();
   sound.setVolumes(save.musicVol ?? 0.8, save.sfxVol ?? 1);
   sound.setHaptics(save.haptics ?? true);
+  sound.handle({ type: 'select-tier', tier: save.selectedTier }); // the music of the saved place
 
   const renderer = createRenderer(canvas);
   const hud = createHud(hudRoot, engine, sound);

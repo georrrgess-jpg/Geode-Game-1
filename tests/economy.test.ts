@@ -33,8 +33,10 @@ describe('cost curves', () => {
   it('only ever asks a round price', () => {
     const tag = (n: number): boolean => B.nice(n) === n;
     for (let L = 1; L <= 60; L++) {
+      // past the first levels Power asks two-figure prices, for steps finer than the price-tag ladder
       for (const cost of [B.hammerCost(L), B.luckCost(L), B.chiselCost(L)]) {
-        expect(tag(cost), `price ${cost}`).toBe(true);
+        const step = 10 ** Math.max(0, Math.floor(Math.log10(cost)) - 1);
+        expect(tag(cost) || cost % step === 0, `price ${cost}`).toBe(true);
       }
       expect(B.xpForLevel(L) % 10).toBe(0);
     }
@@ -60,7 +62,8 @@ describe('cost curves', () => {
       expect(B.hammerCost(L + 1)).toBeGreaterThan(B.hammerCost(L));
       expect(B.luckCost(L + 1)).toBeGreaterThan(B.luckCost(L));
       expect(B.chiselCost(L + 1)).toBeGreaterThan(B.chiselCost(L));
-      expect(B.xpForLevel(L + 1)).toBeGreaterThan(B.xpForLevel(L));
+      if (L < B.ARTISAN_MAX) expect(B.xpForLevel(L + 1)).toBeGreaterThan(B.xpForLevel(L));
+      else expect(B.xpForLevel(L + 1)).toBe(B.xpForLevel(B.ARTISAN_MAX)); // a Mastery Star costs the same every time
     }
   });
 
@@ -69,7 +72,7 @@ describe('cost curves', () => {
     expect(B.hammerValueMult(6)).toBeCloseTo(2);
     expect(B.hammerValueMult(21)).toBeCloseTo(5 * B.POWER_SURGE_MULT ** 2);
     expect(B.xpForLevel(1)).toBe(100);
-    expect(B.xpForLevel(2)).toBe(270);
+    expect(B.xpForLevel(2)).toBe(300);
   });
 });
 
@@ -139,7 +142,7 @@ describe('mastery', () => {
 
 describe('streak, grades and values', () => {
   it('climbs the streak ladder', () => {
-    const ladder = [0, 1, 2, 3, 4, 5, 6, 7, 8, 30].map(B.streakMult);
+    const ladder = [0, 1, 2, 3, 4, 5, 6, 7, 8, 30].map((n) => B.streakMult(n));
     expect(ladder).toEqual([1, 1.1, 1.2, 1.3, 1.5, 1.5, 1.5, 1.5, 2, 2]);
   });
 
@@ -219,22 +222,22 @@ describe('timing zones', () => {
 
 describe('buddy chips', () => {
   it('chips faster every level, from 3s to 1.1s', () => {
-    expect([0, 1, 2, 20, 50].map(B.chiselInterval)).toEqual([0, 3, 2.9, 1.1, 1.1]);
+    expect([0, 1, 2, 20, 50].map((L) => B.chiselInterval(L))).toEqual([0, 3, 2.9, 1.1, 1.1]);
   });
 
   it('holds three to six chips on a rock', () => {
     expect([0, 1, 4, 5, 10, 15, 20, 90].map(B.buddyChipMax)).toEqual([0, 3, 3, 4, 5, 6, 6, 6]);
   });
 
-  it('adds one point of full-chip bonus per level and never more than +35%', () => {
+  it('adds one point of full-chip bonus a level, two once past level 8', () => {
     for (let L = 1; L <= 40; L++) {
       const full = B.buddyBonus(L, B.buddyChipMax(L));
       expect(full).toBeCloseTo(B.buddyFullBonus(L), 2);
-      expect(full).toBeLessThanOrEqual(0.35);
-      if (L > 1 && L <= B.CHISEL_MAX) expect(full - B.buddyFullBonus(L - 1)).toBeCloseTo(0.01, 2);
+      expect(full).toBeLessThanOrEqual(0.42);
+      if (L > 1 && L <= B.CHISEL_MAX) expect(full - B.buddyFullBonus(L - 1)).toBeCloseTo(L <= 8 ? 0.01 : 0.02, 2);
     }
     expect(B.buddyFullBonus(1)).toBeCloseTo(0.11);
-    expect(B.buddyFullBonus(20)).toBeCloseTo(0.3);
+    expect([8, 12, 20].map(B.buddyFullBonus)).toEqual([0.18, 0.26, 0.42]);
     expect([B.buddyBonus(0, 3), B.buddyBonus(5, 0), B.buddyBonus(5, 99)]).toEqual([0, 0, 0.15]);
   });
 });
@@ -289,7 +292,7 @@ describe('catalog integrity', () => {
     expect(TIERS).toHaveLength(8);
     expect(MAX_TIER).toBe(8);
     expect(TIERS.map((t) => t.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 6e4, 3.5e6, 2.5e7, 1.8e8, 8e8, 6e9, 9e10]);
+    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 6e4, 3.5e6, 2.5e7, 1.8e8, 8e8, 5e9, 6e10]);
     expect(TIERS.map((t) => t.baseValue)).toEqual([10, 30, 80, 200, 500, 1500, 4000, 10000]);
     expect(new Set(TIERS.map((t) => t.place)).size).toBe(8);
     expect(new Set(TIERS.map((t) => t.silhouette)).size).toBe(8);
@@ -314,7 +317,7 @@ describe('catalog integrity', () => {
 
   it('has the six special hammers with their gem prices', () => {
     expect(HAMMERS.map((h) => [h.id, h.gemCost])).toEqual([
-      ['magnet', 250], ['guard', 600], ['fever', 1200], ['prism', 2000], ['lucky', 3000], ['cosmic', 5000],
+      ['magnet', 250], ['guard', 600], ['fever', 1200], ['prism', 2000], ['lucky', 3000], ['cosmic', 5500],
     ]);
   });
 
@@ -340,10 +343,11 @@ describe('catalog integrity', () => {
 });
 
 describe('reward tables', () => {
-  it('has a reward on every Level Road level and a gem gift past its end', () => {
+  it('has a reward on every Level Road level and ends at level 60', () => {
     expect(levelRewards(1)).toEqual([]);
     for (let L = 2; L <= B.ROAD_MAX_LEVEL; L++) expect(levelRewards(L).length, `level ${L}`).toBeGreaterThan(0);
-    expect(levelRewards(B.ROAD_MAX_LEVEL + 1)).toEqual([{ kind: 'gems', amount: 20 }]);
+    expect(B.ROAD_MAX_LEVEL).toBe(60);
+    expect(levelRewards(B.ROAD_MAX_LEVEL + 1)).toEqual([]);
     const all = Array.from({ length: B.ROAD_MAX_LEVEL }, (_, i) => levelRewards(i + 1)).flat();
     expect(new Set(all.map((r) => r.kind)).size).toBe(10);
     // Every special hammer but the Fever Crusher, which is only sold in the shop.
@@ -373,7 +377,7 @@ describe('reward tables', () => {
         ...[0, 0.5, 0.999].flatMap((x) => coinsOf(chestRewards(3, [x, x, x], worth))),
         ...Array.from({ length: 7 }, (_, i) => coinsOf(dailyRewards(i + 1, 3, worth))).flat(),
       ];
-      expect(paid.length).toBe(19); // 5 on the road, 10 goals, 3 chests, 1 daily gift
+      expect(paid.length).toBe(24); // 10 on the road, 10 goals, 3 chests, 1 daily gift
       for (const coins of paid) {
         expect(coins / worth).toBeGreaterThanOrEqual(B.REWARD_FLOOR * 0.9); // rounding to a price tag
         expect(coins / worth).toBeLessThanOrEqual(275);

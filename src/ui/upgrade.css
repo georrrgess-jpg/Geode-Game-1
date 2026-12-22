@@ -1,0 +1,109 @@
+/* The upgrade sheet: the level on a plate, the road to the maximum, now against next, the ceiling by rank. */
+.up-body .scroller .up-hero { --hue: #ff8a4c; }
+.up-plate {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 54px;
+  padding: 3px 8px 5px;
+  border-radius: 12px 12px 18px 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), transparent 45%), linear-gradient(180deg, var(--hue), #3a1a70);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink), 0 6px 10px rgba(3, 0, 16, 0.5);
+  color: var(--cream);
+  line-height: 1;
+}
+.up-plate small { font-size: 11px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; }
+.up-plate b { font-family: var(--display); font-weight: 400; font-size: 28px; text-shadow: var(--outline); }
+/* Fortune's odds lines already name the level, and the plate would cover them */
+.up-body .up-hero.up-luck .up-plate { display: none; }
+.up-body .up-seal { display: none; }
+.up-body.is-maxed .up-seal {
+  display: block;
+  position: absolute;
+  top: 14px;
+  right: 8px;
+  rotate: 12deg;
+  padding: 2px 14px 4px;
+  border-radius: 10px;
+  border: 3px double var(--ink);
+  background: linear-gradient(180deg, #fff6a8, #ff9d0b);
+  box-shadow: 0 0 22px 8px rgba(255, 196, 50, 0.6);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 24px;
+  font-style: normal;
+  animation: up-stamp 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+@keyframes up-stamp { from { opacity: 0; scale: 2.6; rotate: -18deg; } }
+
+.up-cap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 5px;
+  padding: 9px 12px 10px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #43278f, #1c0c48);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.45), 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink);
+  color: var(--cream);
+}
+.up-cap-top { display: flex; align-items: baseline; gap: 8px; }
+.up-cap-top small { font-size: 11px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--kit-dim); }
+.up-cap-top b { flex: 1; font-family: var(--display); font-weight: 400; font-size: 23px; line-height: 1; text-shadow: var(--outline); }
+.up-cap-top span { font-family: var(--display); font-size: 13px; color: #ffe27a; }
+.up-cap .kit-bar { margin: 0 3px; }
+.up-cap-note { display: flex; align-items: center; gap: 7px; font-size: 11.5px; line-height: 1.3; color: var(--kit-dim); }
+.up-cap-note .ico { flex: none; width: 24px; height: 24px; }
+.up-cap-note b { color: #ffe27a; font-size: 13px; }
+.up-cap.is-max { background: linear-gradient(180deg, #8a5a08, #3a2104); box-shadow: inset 0 0 0 1.5px #fff0b0, 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold-lite), 0 0 0 5px var(--ink), 0 0 18px 8px rgba(255, 196, 50, 0.4); }
+.up-cap.is-max .up-cap-note { color: #ffe9bd; }
+
+/* now against next */
+.up-table { display: flex; flex-direction: column; margin: 0 4px; overflow: hidden; border-radius: 15px; box-shadow: var(--kit-lift); background: linear-gradient(180deg, #fffdf4, #f8e6bd); color: var(--ink); }
+.up-table > div { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 0.95fr); align-items: stretch; min-height: 38px; border-top: 1.5px solid rgba(120, 80, 20, 0.22); }
+.up-table > div > * { display: flex; align-items: center; justify-content: center; padding: 3px 4px; font-family: var(--display); font-weight: 400; font-size: clamp(14px, 4.6cqw, 18px); white-space: nowrap; }
+.up-table > div > :first-child { justify-content: flex-start; padding-left: 11px; font-family: inherit; font-weight: 800; font-size: 11.5px; line-height: 1.2; color: var(--muted); white-space: normal; }
+.up-table > div > :last-child { background: linear-gradient(180deg, #d6ffe4, #a4f2c6); color: #076b3d; }
+.up-table > div > b.is-same { color: var(--muted); }
+.up-table > .up-th { min-height: 26px; border-top: 0; background: rgba(120, 80, 20, 0.12); }
+.up-table > .up-th > * { font-family: inherit; font-weight: 900; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.up-table > .up-th > :last-child { background: linear-gradient(180deg, #2fd584, #12a562); color: #fff; }
+.up-body.is-maxed .up-table > div > :last-child { background: linear-gradient(180deg, #fff6b0, #ffc93c); color: #7a4300; }
+
+/* the ceiling at every rank */
+.up-ladder ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 8px; margin: 8px 5px 0; }
+.up-ladder li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 2px 5px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #38227a, #1f1050);
+  box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px rgba(203, 188, 246, 0.25);
+  color: var(--cream);
+  line-height: 1.1;
+}
+.up-ladder li small { font-size: 11px; color: var(--kit-dim); }
+.up-ladder li b { font-family: var(--display); font-weight: 400; font-size: 20px; text-shadow: 0 2px 0 var(--ink); }
+.up-ladder li.is-past { opacity: 0.6; }
+.up-ladder li > .ico { position: absolute; top: -5px; right: -3px; width: 18px; height: 18px; }
+.up-ladder li em { position: absolute; top: -8px; padding: 0 7px; border-radius: 7px; background: var(--cream); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); font-family: var(--display); font-size: 11px; font-style: normal; }
+.up-ladder li.is-here { background: linear-gradient(180deg, #fff2a8, #f29d14); box-shadow: 0 0 0 1.5px var(--ink), 0 0 14px 3px rgba(255, 196, 50, 0.7); color: var(--ink); }
+.up-ladder li.is-here small { color: #6a3a00; }
+.up-ladder li.is-here b { text-shadow: none; }
+.up-ladder li.is-next { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px #5cf0ff; }
+.up-ladder li.is-next em { background: #5cf0ff; }
+
+#hud .up-buy-btn.is-maxed { font-size: 26px; filter: none; opacity: 1; }
+
+@container shell (max-height: 600px) {
+  .up-plate b { font-size: 21px; }
+  .up-body .up-art { height: 104px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .up-body.is-maxed .up-seal { animation: none; }
+}

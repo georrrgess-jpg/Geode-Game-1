@@ -9,7 +9,7 @@ import tempfile
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector, noise
+from mathutils import Matrix, Vector, geometry, noise
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
 import rig
@@ -552,8 +552,162 @@ def fit(img, size, margin, bottom=False):
     return out
 
 
-def save(img, name, quality=84):
+def save(img, name, quality=84, alpha_quality=90):
     path = os.path.join(rig.ASSETS, name + '.webp')
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    img.save(path, 'WEBP', quality=quality, method=6, alpha_quality=90)
+    img.save(path, 'WEBP', quality=quality, method=6, alpha_quality=alpha_quality)
     return path
+
+
+# ---------- v4: fuller modelling and a richer finish ----------
+
+
+def studio():
+    """Extra lights over rig.reset(): hard coloured rims from behind and a small glint source."""
+    rig._area((-3.6, 3.4, 2.8), 520, (0.55, 0.92, 1.0), 1.2)
+    rig._area((4.2, 2.6, -1.2), 420, (1.0, 0.62, 0.32), 1.4)
+    rig._area((-1.8, -4.6, 3.0), 90, (1.0, 0.98, 0.95), 0.45)
+    rig._area((1.2, -1.5, -4.0), 60, (0.85, 0.55, 1.0), 2.0)
+
+
+def _area2(pts):
+    return sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
+               for i in range(len(pts)))
+
+
+def _densify(pts, step):
+    out = []
+    for i, a in enumerate(pts):
+        b = pts[(i + 1) % len(pts)]
+        n = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) / step))
+        out += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
+    return out
+
+
+def _inside(p, pts):
+    x, z, hit = p[0], p[1], False
+    for i, a in enumerate(pts):
+        b = pts[(i + 1) % len(pts)]
+        if (a[1] > z) != (b[1] > z) and x < a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0]):
+            hit = not hit
+    return hit
+
+
+def _edge_dist(p, pts):
+    best = 1e9
+    for i, a in enumerate(pts):
+        b = pts[(i + 1) % len(pts)]
+        ex, ez = b[0] - a[0], b[1] - a[1]
+        t = max(0.0, min(1.0, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / (ex * ex + ez * ez + 1e-12)))
+        best = min(best, math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ez * t))
+    return best
+
+
+def pillow(pts, depth, material, y=0.0, bulge=0.2, width=0.25, step=0.045, crease=55.0, **kw):
+    """An outline in XZ with a domed, rounded front: the soft, solid volume of a toy."""
+    pts = _densify(pts, step)
+    if _area2(pts) < 0:
+        pts.reverse()
+    n = len(pts)
+    xs, zs = [p[0] for p in pts], [p[1] for p in pts]
+    inner = []
+    row, z = 0, min(zs) + step
+    while z < max(zs):
+        x = min(xs) + (step * 0.5 if row % 2 else step)
+        while x < max(xs):
+            if _inside((x, z), pts) and _edge_dist((x, z), pts) > step * 0.45:
+                inner.append((x, z))
+            x += step
+        z += step * 0.866
+        row += 1
+    res = geometry.delaunay_2d_cdt([Vector(p) for p in pts + inner], [(i, (i + 1) % n) for i in range(n)],
+                                   [list(range(n))], 1, 1e-6)
+    flat, tris, orig = res[0], res[2], res[3]
+    verts = []
+    for v in flat:
+        t = min(1.0, _edge_dist((v.x, v.y), pts) / width)
+        verts.append((v.x, y - depth / 2 - bulge * math.sqrt(max(0.0, 1 - (1 - t) ** 2)), v.y))
+    faces = [list(f) for f in tris]
+    # side wall and flat back, sharing the front's boundary vertices
+    where = {}
+    for i, src in enumerate(orig):
+        for s in src:
+            if s < n:
+                where[s] = i
+    back = len(verts)
+    verts += [(x, y + depth / 2, z) for x, z in pts]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append([where[i], where[j], back + j, back + i])
+    faces.append([back + i for i in range(n)])
+    obj = mesh(verts, faces, material, smooth=True, **kw)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.shade_auto_smooth(angle=math.radians(crease))
+    obj.select_set(False)
+    return obj
+
+
+def stroke(path, width, caps=8):
+    """The closed outline of a thick polyline [(x, z)] with rounded ends and mitred joins."""
+    pts = [Vector(p) for p in path]
+    half = width / 2
+    dirs = [(pts[i + 1] - pts[i]).normalized() for i in range(len(pts) - 1)]
+
+    def side(sign):
+        out = []
+        for i, p in enumerate(pts):
+            d0 = dirs[max(0, i - 1)]
+            d1 = dirs[min(len(dirs) - 1, i)]
+            n0, n1 = Vector((-d0.y, d0.x)) * sign, Vector((-d1.y, d1.x)) * sign
+            m = (n0 + n1).normalized()
+            out.append(p + m * (half / max(0.35, m.dot(n0))))
+        return out
+
+    def cap(p, d):
+        a0 = math.atan2(d.x, -d.y)
+        return [p + Vector((math.cos(a0 - math.pi * k / caps), math.sin(a0 - math.pi * k / caps))) * half
+                for k in range(1, caps)]
+
+    left, right = side(1), side(-1)
+    out = left + cap(pts[-1], dirs[-1]) + list(reversed(right)) + cap(pts[0], -dirs[0])
+    return [(v.x, v.y) for v in out]
+
+
+def _tint(mask, color, k):
+    solid = Image.new('RGB', mask.size, color)
+    black = Image.new('RGB', mask.size, (0, 0, 0))
+    return Image.composite(solid, black, mask.point(lambda v: min(255, int(v * k))))
+
+
+def finish(img, size, margin=5, bounce=(130, 225, 255), rim=0.6, bloom=0.5, line=3.6, sparks=(), glow=None,
+           sat=1.18, contrast=1.1, crop=True):
+    """Fit, grade, add edge light and bloom, ink the silhouette, drop a soft shadow and scale down.
+
+    crop=False keeps the camera's framing (the rank medals must stay dead centre)."""
+    s = size * 2
+    pad = int((margin + line) * 2)
+    img = fit(img, s, pad) if crop else img.resize((s, s), Image.LANCZOS)
+    img = grade(img, sat=sat, contrast=contrast, bright=1.01)
+    a = img.getchannel('A')
+    d = max(2, round(s / 80))
+    rgb = img.convert('RGB')
+    for dx, col, k in ((d, (255, 250, 232), rim), (-d, bounce, rim * 0.85)):
+        edge = ImageChops.subtract(a, ImageChops.offset(a, dx, dx)).filter(ImageFilter.GaussianBlur(d * 0.4))
+        rgb = ImageChops.screen(rgb, _tint(ImageChops.multiply(edge, a), col, k))
+    hot = rgb.convert('L').point(lambda v: max(0, min(255, (v - 218) * 7)))
+    hot = ImageChops.multiply(hot, a).filter(ImageFilter.GaussianBlur(s * 0.02))
+    rgb = ImageChops.screen(rgb, _tint(hot, (255, 240, 210), bloom))
+    rgb.putalpha(a)
+    img = keyline(rgb, line * 2)
+    under = Image.new('RGBA', (s, s), (16, 8, 34, 0))
+    under.putalpha(ImageChops.offset(img.getchannel('A'), 0, round(s * 0.022))
+                   .filter(ImageFilter.GaussianBlur(s * 0.014)).point(lambda v: int(v * 0.5)))
+    under.alpha_composite(img)
+    img = under
+    if glow:
+        img = halo(img, glow[0], s * 0.045, glow[1])
+    for x, y, r in sparks:
+        sparkle(img, x, y, r)
+    img = img.resize((size, size), Image.LANCZOS)
+    return img.filter(ImageFilter.UnsharpMask(radius=0.9, percent=55, threshold=1))

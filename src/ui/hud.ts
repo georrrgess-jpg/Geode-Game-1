@@ -1,8 +1,9 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
 import { getCrystal, getTier, HAMMERS } from '../data/catalog';
 import {
-  BOOST_MULT, buddyCount, buddyForm, HAMMER_LOOK_LEVELS, POWER_SURGE_EVERY, POWER_SURGE_MULT, RECUT_WIN_MULT, masteryProgress, TUTORIAL_DONE, xpForLevel,
+  BOOST_MULT, buddyCount, buddyForm, HAMMER_LOOK_LEVELS, RECUT_WIN_MULT, masteryProgress, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
+import { OFFER_REVEAL_SECONDS } from '../game/engine';
 import { drawCrystal } from '../render/crystalArt';
 import { drawGeodePreview } from '../render/geodeRenderer';
 import { spriteUrl } from '../render/sprites';
@@ -12,7 +13,7 @@ import type { Engine, GameEvent, Hud, Point, RenderView, SoundSystem, UpgradeKin
 import { createCelebrations } from './celebrate';
 import { createDock, type NavKey } from './dock';
 import {
-  burst, button, centreIn, createArtLoop, el, floatLabel, flyIcons, pop, setClass, setText, stamp, type UiContext,
+  burst, button, centreIn, createArtLoop, el, floatLabel, flyIcons, pop, setClass, setText, type UiContext,
 } from './dom';
 import { createDrawers, type DrawerKind, type OpenOptions } from './drawers';
 import {
@@ -20,7 +21,7 @@ import {
 } from './icons';
 import { createObjective, type ObjectiveKind } from './objective';
 import { createRewardModals } from './rewardModals';
-import { rankArt, rankFor, rewardTile, upgradeText, UPGRADE_LOOK } from './text';
+import { rankArt, rankFor, rewardTile, upgradeText } from './text';
 
 interface Counter {
   node: HTMLElement;
@@ -471,7 +472,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
     objective.update();
 
-    const offer = view.recutOffer;
+    // the find is shown before the choice about it is asked
+    const offer = view.split && view.split.t < OFFER_REVEAL_SECONDS ? null : view.recutOffer;
     if (!!offer !== cache.offer) {
       cache.offer = !!offer;
       setClass(recut, 'on', cache.offer);
@@ -594,18 +596,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       }
       case 'milestone': {
-        const t = upgradeText(engine, e.kind);
+        // what the milestone paid is told by the canvas ribbon, in turn with the other news
         const stage = stageNow();
-        const look = HAMMER_LOOK_LEVELS.find((l) => e.kind === 'hammer' && l.level === e.level);
-        stamp(
-          // the canvas already shouts "POWER UP!": this says what the milestone paid
-          fxLayer, stage.geode.y - stage.geode.r * 0.35, `+${e.gems} gems!`,
-          look ? `${look.name} unlocked`
-            : e.kind === 'hammer' && e.level % POWER_SURGE_EVERY === 0 ? `All pay ×${POWER_SURGE_MULT} from now`
-            : `${t.name} ${e.level} milestone`,
-          gemIcon(), UPGRADE_LOOK[e.kind].hue,
-        );
-        flyIcons(fxLayer, { x: stage.geode.x, y: stage.geode.y }, centreIn(root, gemIco), gemIcon(), 6);
+        flyIcons(fxLayer, { x: stage.geode.x, y: stage.geode.y + stage.geode.r * 0.8 }, centreIn(root, gemIco), gemIcon(), 6);
         sound.ui('reward');
         break;
       }

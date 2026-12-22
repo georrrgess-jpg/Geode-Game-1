@@ -580,6 +580,20 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
       ctx.drawImage(glowSprite('#FFFFFF'), px - 26 * big, cy - 20 * big, 52 * big, 40 * big);
     }
     const grow = 1 - (1 - k) ** 3;
+    // a dead-centre hit throws a turning starburst out of the sweet spot
+    if (lock.grade === 'JACKPOT') {
+      ctx.globalAlpha = full * (1 - k) ** 2;
+      ctx.fillStyle = '#FFF3A8';
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU + age * 1.4;
+        const len = (30 + 52 * grow) * (i % 2 ? 0.62 : 1);
+        ctx.moveTo(px, cy);
+        ctx.lineTo(px + Math.cos(a - 0.07) * len, cy + Math.sin(a - 0.07) * len);
+        ctx.lineTo(px + Math.cos(a + 0.07) * len, cy + Math.sin(a + 0.07) * len);
+      }
+      ctx.fill();
+    }
     ctx.globalAlpha = full * (1 - k);
     ctx.strokeStyle = color;
     ctx.lineWidth = 4 * (1 - k) + 0.5;
@@ -592,6 +606,14 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   }
 
   if (view.feverActive) {
+    // lights chasing round the gold frame
+    if (!calm) {
+      for (let i = 0; i < 9; i++) {
+        const u = (i / 9 + view.time * 0.42) % 1;
+        glint(ctx, rect.x + u * w, rect.y - BEZEL + 1, 3.5 + 2.5 * Math.sin(u * TAU * 3));
+        glint(ctx, rect.x + (1 - u) * w, rect.y + h + BEZEL - 1, 3.5 + 2.5 * Math.cos(u * TAU * 3));
+      }
+    }
     const rest = Math.max(0, Math.min(1, view.feverTimeLeft / Math.max(0.01, view.feverDuration)));
     if (rest > 0.01) {
       const lw = (w - 40) * rest;

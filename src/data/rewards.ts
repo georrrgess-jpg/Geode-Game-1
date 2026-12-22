@@ -63,12 +63,32 @@ const ROAD: Record<number, Reward[]> = {
   38: [gems(80)],
   39: [r('chest', 4)],
   40: [r('hammer', 1, { hammer: 'cosmic' }), gems(100)],
+  // v4: the road runs on to 60. Ranks 10 to 12 (45, 50, 55) and the last step are the big ones.
+  41: [coins(220), gems(30)],
+  42: [r('power', 4)],
+  43: [r('chest', 3)],
+  44: [gems(80)],
+  45: [r('chest', 4), gems(100), r('boost', 60)],
+  46: [coins(230), gems(30)],
+  47: [r('boost', 100)],
+  48: [r('power', 5)],
+  49: [gems(100)],
+  50: [r('chest', 5), gems(150), r('fever', 1)],
+  51: [coins(240), gems(30)],
+  52: [r('fever', 1), gems(60)],
+  53: [r('power', 5)],
+  54: [r('chest', 4)],
+  55: [r('chest', 6), gems(200), r('boost', 100)],
+  56: [coins(240), gems(40)],
+  57: [gems(150)],
+  58: [r('power', 6)],
+  59: [r('chest', 5)],
+  60: [r('chest', 10), gems(500), coins(250)],
 };
 
-/** Rewards for reaching an artisan level. Past the end of the road: a steady gem gift. */
+/** Rewards for reaching an artisan level. The road ends at level 60; Mastery Stars take over from there. */
 export function levelRewards(level: number, worth: number = worthSource()): Reward[] {
-  if (level < 2) return [];
-  if (level > ROAD_MAX_LEVEL) return level % 5 === 0 ? [r('chest', 2), gems(30)] : [gems(20)];
+  if (level < 2 || level > ROAD_MAX_LEVEL) return [];
   return ROAD[level]!.map((x) => priced(x, worth));
 }
 
@@ -138,9 +158,9 @@ export function goalFor(
 export function chestRewards(
   tier: number, rolls: [number, number, number], worth: number = worthSource(tier),
 ): Reward[] {
-  // Ten equal slots: free upgrade levels are the rare prize (one chest in ten).
+  // Ten equal slots: a big gem find is the rare prize (one chest in ten).
   const boost = r('boost', 15);
-  const bonus: Reward[] = [boost, boost, boost, boost, gems(8), gems(8), gems(8), r('fever', 1), r('fever', 1), r('power', 1)];
+  const bonus: Reward[] = [boost, boost, boost, boost, gems(8), gems(8), gems(8), r('fever', 1), r('fever', 1), gems(12)];
   return [
     priced(coins(40 + 40 * rolls[0]), worth),
     gems(3 + Math.floor(rolls[1] * 6)),

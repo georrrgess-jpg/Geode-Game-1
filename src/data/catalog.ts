@@ -78,7 +78,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Gilded Royal', place: 'Royal Vault', unlockCost: 6_000_000_000, baseValue: 4_000, shell: '#44403C', accent: '#FACC15', silhouette: 'royal',
+    name: 'Gilded Royal', place: 'Royal Vault', unlockCost: 5_000_000_000, baseValue: 4_000, shell: '#44403C', accent: '#FACC15', silhouette: 'royal',
     crystals: [
       ['Gilt Calcite', '#EBC85E', '#FFF3BF', 'cluster'],
       ['Pearl Drop', '#F4ECE3', '#FFD9E8', 'drop'],
@@ -89,7 +89,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Cosmic Meteor', place: 'Meteor Crater', unlockCost: 90_000_000_000, baseValue: 10_000, shell: '#1E1B4B', accent: '#A855F7', silhouette: 'meteor',
+    name: 'Cosmic Meteor', place: 'Meteor Crater', unlockCost: 60_000_000_000, baseValue: 10_000, shell: '#1E1B4B', accent: '#A855F7', silhouette: 'meteor',
     crystals: [
       ['Dust Fragment', '#9A8FB8', '#E5DCFF', 'nugget'],
       ['Moon Quartz', '#DCE3F5', '#FFFFFF', 'point'],
@@ -141,7 +141,7 @@ export const HAMMERS: HammerDef[] = [
   { id: 'fever', name: 'Fever Crusher', gemCost: 1200, perk: 'Gold Fever every 15 cracks, not 20', accent: '#F59E0B' },
   { id: 'prism', name: 'Prism Cutter', gemCost: 2000, perk: '35% wider Jackpot core, +1 gem per Jackpot', accent: '#EC4899' },
   { id: 'lucky', name: 'Lucky Gavel', gemCost: 3000, perk: '+20% more rare geodes', accent: '#8B5CF6' },
-  { id: 'cosmic', name: 'Cosmic Breaker', gemCost: 5000, perk: '+50% coins and 20% wider Perfect zone', accent: '#00E5FF' },
+  { id: 'cosmic', name: 'Cosmic Breaker', gemCost: 5500, perk: '+50% coins and 20% wider Perfect zone', accent: '#00E5FF' },
 ];
 
 export const getHammer = (id: HammerId): HammerDef => HAMMERS.find((h) => h.id === id)!;

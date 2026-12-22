@@ -292,3 +292,98 @@ export function finish(b: Buf, peak: number): Float32Array {
   }
   return d;
 }
+
+// ---------- Sample layers and mastering ----------
+
+export interface LayerOpts {
+  /** Play only this many seconds of the output, fading out at the end. */
+  dur?: number;
+  /** Fade-in, seconds. */
+  a?: number;
+  /** Start this far into the sample, seconds. */
+  from?: number;
+}
+
+/** Mix a recorded stem into the buffer at time `t`, resampled by `rate` (cubic interpolation). */
+export function mixSample(b: Buf, s: Float32Array, t: number, amp: number, rate = 1, o: LayerOpts = {}): void {
+  const start = Math.max(0, Math.floor(t * RENDER_RATE));
+  const from = (o.from ?? 0) * RENDER_RATE;
+  let n = Math.min(b.data.length - start, Math.floor((s.length - from - 2) / rate));
+  if (o.dur !== undefined) n = Math.min(n, Math.floor(o.dur * RENDER_RATE));
+  if (n <= 0) return;
+  const rise = Math.floor((o.a ?? (from > 0 ? 0.02 : 0)) * RENDER_RATE);
+  const fall = Math.min(n, Math.floor((o.dur !== undefined ? Math.min(0.08, o.dur / 3) : 0.02) * RENDER_RATE));
+  const data = b.data;
+  for (let i = 0; i < n; i++) {
+    const p = from + i * rate;
+    const k = p | 0;
+    const u = p - k;
+    const x0 = k > 0 ? s[k - 1]! : 0;
+    const x1 = s[k]!;
+    const x2 = s[k + 1]!;
+    const x3 = s[k + 2] ?? 0;
+    let v = x1 + 0.5 * u * (x2 - x0 + u * (2 * x0 - 5 * x1 + 4 * x2 - x3 + u * (3 * (x1 - x2) + x3 - x0)));
+    if (i < rise) v *= i / rise;
+    if (n - i < fall) v *= (n - i) / fall;
+    data[start + i]! += v * amp;
+  }
+}
+
+/** One RBJ biquad section run over `d` in place. `c` is [b0, b1, b2, a1, a2]. */
+function section(d: Float32Array, c: readonly [number, number, number, number, number]): void {
+  const [b0, b1, b2, a1, a2] = c;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < d.length; i++) {
+    const x = d[i]!;
+    const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    d[i] = y;
+  }
+}
+
+/** 24 dB/octave Butterworth low-pass, in place. */
+export function lowpass(d: Float32Array, hz: number): void {
+  const w = (TAU * Math.min(hz, RENDER_RATE * 0.45)) / RENDER_RATE;
+  const cw = Math.cos(w);
+  for (const q of [0.5412, 1.3066]) {
+    const alpha = Math.sin(w) / (2 * q);
+    const a0 = 1 + alpha;
+    const b0 = (1 - cw) / 2 / a0;
+    section(d, [b0, 2 * b0, b0, (-2 * cw) / a0, (1 - alpha) / a0]);
+  }
+}
+
+/**
+ * Loudest 400 ms of `d`, K-weighted (ITU-R BS.1770 "momentary" loudness) in LUFS.
+ * Shorter sounds are measured as if followed by silence, the way an ear weighs a click.
+ */
+export function loudness(d: Float32Array): number {
+  const k = d.slice();
+  // Head shelf, then the RLB high-pass.
+  {
+    const f = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
+    const K = Math.tan((Math.PI * f) / RENDER_RATE);
+    const Vh = Math.pow(10, G / 20);
+    const Vb = Math.pow(Vh, 0.4996667741545416);
+    const a0 = 1 + K / Q + K * K;
+    section(k, [
+      (Vh + (Vb * K) / Q + K * K) / a0, (2 * (K * K - Vh)) / a0, (Vh - (Vb * K) / Q + K * K) / a0,
+      (2 * (K * K - 1)) / a0, (1 - K / Q + K * K) / a0,
+    ]);
+  }
+  {
+    const f = 38.13547087602444, Q = 0.5003270373238773;
+    const K = Math.tan((Math.PI * f) / RENDER_RATE);
+    const a0 = 1 + K / Q + K * K;
+    section(k, [1, -2, 1, (2 * (K * K - 1)) / a0, (1 - K / Q + K * K) / a0]);
+  }
+  const win = Math.floor(0.4 * RENDER_RATE);
+  const hop = Math.floor(0.05 * RENDER_RATE);
+  let best = 0;
+  for (let from = 0; from === 0 || from + win <= k.length; from += hop) {
+    let sum = 0;
+    for (let i = from, end = Math.min(k.length, from + win); i < end; i++) sum += k[i]! * k[i]!;
+    best = Math.max(best, sum / win);
+  }
+  return best > 0 ? -0.691 + 10 * Math.log10(best) : -120;
+}
