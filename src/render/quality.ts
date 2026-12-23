@@ -13,9 +13,10 @@ export interface Quality {
 }
 
 const STEPS = [2, 1.5] as const;
-const WINDOW = 120;
+/** About a second of play: one laboured break is enough to show that a device is struggling. */
+const WINDOW = 60;
 /** Start-up work (decoding pictures, baking the room) is not judged. */
-const WARM_UP = 150;
+const WARM_UP = 90;
 /** A frame this long has visibly missed its turn. */
 const LATE = 24;
 const SHARE_LATE = 0.25;

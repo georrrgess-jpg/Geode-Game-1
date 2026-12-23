@@ -3,6 +3,7 @@
  * covers, where things sit on the shelf, and the window's outline.
  */
 import { type Ctx, type Geo, type Rect, makeCanvas } from './bgPaint';
+import { scaledCopy } from './blit';
 import { sprite } from './sprites';
 
 /** A picture's extent round its anchor: [left, right, bottom, top], y up, as rendered. */
@@ -41,7 +42,16 @@ export function place(
 ): boolean {
   if (!img) return false;
   const [x0, x1, v0, v1] = f;
-  ctx.drawImage(img, x + x0 * k, y - v1 * ky, (x1 - x0) * k, (v1 - v0) * ky);
+  const w = (x1 - x0) * k;
+  const h = (v1 - v0) * ky;
+  // the live pieces (lamp, sparrow, ivy) are drawn every frame: bring each down to size once
+  let art: CanvasImageSource = img;
+  const m = ctx.getTransform?.();
+  if (m && typeof HTMLImageElement !== 'undefined' && img instanceof HTMLImageElement) {
+    const scale = Math.round(Math.hypot(m.a, m.b) * 2) / 2;
+    if (w * scale < img.naturalWidth * 0.95) art = scaledCopy(img, w * scale, h * scale);
+  }
+  ctx.drawImage(art, x + x0 * k, y - v1 * ky, w, h);
   return true;
 }
 

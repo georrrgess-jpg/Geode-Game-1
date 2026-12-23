@@ -6,6 +6,8 @@
 import type { BuddyDrawOptions } from '../shared/types';
 import { INK } from '../shared/theme';
 import { clamp, disc, easeInOut, glow, heartPath, inkStroke, sparkle, TAU, type Ctx } from './fxMath';
+import { drawTrimmed, scaledCopy } from './blit';
+import { dprOf } from './geodeUtil';
 import { sprite } from './sprites';
 
 const POKE_TIME = 1.1;
@@ -147,11 +149,12 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions): v
   const mirror = o.slot === 1 ? -1 : 1;
 
   ctx.save();
+  // the render is brought down to its on-screen size once, not resampled from full size each frame
+  const device = BOX.size * s * dprOf(ctx);
   ctx.translate(o.x, o.y);
   ctx.scale(s * mirror, s);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.imageSmoothingQuality = 'high';
 
   // contact shadow stays on the bench
   const air = hover + hop * calm;
@@ -163,8 +166,10 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions): v
   ctx.translate(lunge, -air);
   ctx.rotate(lean);
   ctx.scale(1 / Math.sqrt(squash), squash);
-  if (img) ctx.drawImage(img, BOX.x, BOX.y, BOX.size, BOX.size);
-  else {
+  if (img) {
+    const art = device < img.naturalWidth ? scaledCopy(img, device, device) : img;
+    drawTrimmed(ctx, art, BOX.x, BOX.y, BOX.size, BOX.size, img);
+  } else {
     disc(ctx, 0, -38, 32, form.spark);
     ctx.beginPath();
     ctx.arc(0, -38, 32, 0, TAU);

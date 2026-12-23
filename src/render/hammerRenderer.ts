@@ -3,6 +3,7 @@
  * cards. The art is one rendered sprite per hammer (art/hammers.py), sliced into head,
  * shaft and grip so the head can squash on impact and portraits can use a shorter haft.
  */
+import { boundsOf } from './blit';
 import type { HammerVisual } from '../shared/types';
 import { glow, hash, inkStroke, poly, roundRect, sparkle, TAU, type Ctx } from './fxMath';
 import { HAMMER_DESIGNS, type HammerDesign } from './hammerDesigns';
@@ -45,14 +46,20 @@ export interface HammerPose {
 /** Copy the sprite rows covering design y0..y1 into the box (x, dy, SPAN, dh). */
 function slice(
   ctx: Ctx, img: CanvasImageSource & { width: number }, y0: number, y1: number, dy: number, dh: number,
+  shape: CanvasImageSource = img,
 ): void {
   const q = img.width / SPAN;
-  ctx.drawImage(img, 0, (y0 - TOP) * q, img.width, (y1 - y0) * q, LEFT, dy, SPAN, dh);
+  // only the columns the art reaches: the empty sides cost as much to turn as the metal does
+  // (`shape` is the picture the art came from, where `img` is repainted each frame)
+  const b = typeof HTMLImageElement !== 'undefined' && shape instanceof HTMLImageElement ? boundsOf(shape) : { x0: 0, x1: 1 };
+  const sx = Math.floor(b.x0 * img.width);
+  const sw = Math.ceil(b.x1 * img.width) - sx;
+  ctx.drawImage(img, sx, (y0 - TOP) * q, sw, (y1 - y0) * q, LEFT + sx / q, dy, sw / q, dh);
 }
 
-const headSlice = (ctx: Ctx, img: CanvasImageSource & { width: number }, dx = 0, dy = 0): void => {
+const headSlice = (ctx: Ctx, img: CanvasImageSource & { width: number }, dx = 0, dy = 0, shape: CanvasImageSource = img): void => {
   ctx.translate(dx, dy);
-  slice(ctx, img, TOP, HEAD_Y + HEAD_BOTTOM, HEAD_TOP, HEAD_BOTTOM - HEAD_TOP);
+  slice(ctx, img, TOP, HEAD_Y + HEAD_BOTTOM, HEAD_TOP, HEAD_BOTTOM - HEAD_TOP, shape);
   ctx.translate(-dx, -dy);
 };
 
@@ -106,7 +113,7 @@ function shine(ctx: Ctx, img: HTMLImageElement, t: number, period: number, alpha
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad;
   g.fillRect(LEFT, TOP, SPAN, SPAN);
-  headSlice(ctx, shineCanvas);
+  headSlice(ctx, shineCanvas, 0, 0, img);
 }
 
 // ---------- electric charge ----------

@@ -22,6 +22,7 @@ import {
 import { META } from './geodeMeta';
 import { preloadSprites, sprite } from './sprites';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
+import { drawTrimmed, scaledCopy, snapBlit } from './blit';
 import { breakClock } from './fxBreak';
 import { heartbeat, traitAura, traitFront, traitSkin, traitSplit, warmTrait } from './geodeTraits';
 
@@ -65,8 +66,10 @@ const previewSeed = (tier: number): number => tier * 7919 + 17;
 function paintShell(ctx: Ctx, l: Look, r: number): void {
   const img = sprite(shellName(l.tier, l.rarity, l.golden));
   if (img) {
-    ctx.imageSmoothingQuality = 'high';
-    blit(ctx, img, r);
+    // resampled once to the size it is drawn at: at rest it is then copied pixel for pixel
+    const side = BOX_W * r * dprOf(ctx);
+    const still = side <= img.naturalWidth * 1.25 ? scaledCopy(img, side, side) : img;
+    drawTrimmed(ctx, still, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
     return;
   }
   const mat = materialOf(l);
@@ -264,8 +267,11 @@ function pose(o: GeodeDrawOptions): Pose {
   } else if (!calm && (l.golden || l.rarity === 'EPIC' || l.rarity === 'MYTHIC')) {
     // Something inside wants out: a short shudder now and then.
     const burst = Math.pow(Math.max(0, Math.sin(o.time * 2.6)), 6);
-    p.dx += Math.sin(o.time * 47) * 0.018 * o.r * burst;
-    p.rot += Math.sin(o.time * 39) * 0.012 * burst;
+    // below this the shake is a fraction of a pixel, and a still rock is far cheaper to draw
+    if (burst > 0.05) {
+      p.dx += Math.sin(o.time * 47) * 0.018 * o.r * burst;
+      p.rot += Math.sin(o.time * 39) * 0.012 * burst;
+    }
   }
 
   if (o.trait === 'volatile' && !calm && t >= SPAWN_TIME + 0.3) {
@@ -335,6 +341,38 @@ function aura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
     orb(ctx, x, y, r * (1.48 + pulse * 0.1), TONES.MYTHIC.glow, (0.72 + pulse * 0.18) * a);
     orb(ctx, x, y + r * 0.78, r * 1.3, [255, 220, 110], 0.6 * a, r * 0.34);
   }
+}
+
+/** How often a second the great auras are repainted: their fans turn a few degrees a second. */
+const AURA_HZ = 20;
+const AURA_REACH = 1.8;
+let auraCanvas: HTMLCanvasElement | null = null;
+let auraKey = '';
+
+/**
+ * The aura of a golden, Epic or Mythic stone is several wide, turning layers of light. At rest they
+ * are painted together onto one canvas a few times a second, and that is copied each frame.
+ */
+function cachedAura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
+  const great = l.golden || l.rarity === 'EPIC' || l.rarity === 'MYTHIC';
+  // a still portrait (no frames to save) and the drop-in's fade are painted directly
+  if (!great || a < 0.999 || o.seed === previewSeed(o.tier)) return aura(ctx, o, l, a);
+  const k = dprOf(ctx);
+  const half = Math.ceil(o.r * AURA_REACH * k);
+  const key = `${Math.floor(o.time * AURA_HZ)}|${l.rarity}|${l.golden ? 1 : 0}|${o.r}|${k}`;
+  if (!auraCanvas) auraCanvas = document.createElement('canvas');
+  const c = auraCanvas.getContext('2d');
+  if (!c) return aura(ctx, o, l, a);
+  if (key !== auraKey) {
+    auraKey = key;
+    if (auraCanvas.width !== half * 2) auraCanvas.width = auraCanvas.height = half * 2;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, half * 2, half * 2);
+    c.setTransform(k, 0, 0, k, half - o.x * k, half - o.y * k);
+    aura(c, o, l, 1);
+  }
+  const size = (half * 2) / k;
+  snapBlit(ctx, auraCanvas, o.x - size / 2, o.y - size / 2, size, size);
 }
 
 /** Mastery shows as a ring of light on the bench, never competing with the rarity. */
@@ -656,9 +694,17 @@ function splitCore(ctx: Ctx, o: GeodeDrawOptions): void {
   if (k > 0 && !s.miss) {
     const unit = burstUnit(o) * easeOutBack(k, 2) * (s.jackpot ? 1.07 : 1);
     const img = burstSprite(o.crystal, burstPx(ctx, o));
-    if (img) ctx.drawImage(img, x - BOX_X * unit, y + r * 0.34 - (BOX_TOP + BURST_ROOT) * unit, BOX_W * unit, BOX_W * unit);
+    if (img) {
+      drawTrimmed(ctx, img, x - BOX_X * unit, y + r * 0.34 - (BOX_TOP + BURST_ROOT) * unit, BOX_W * unit, BOX_W * unit,
+        sprite('geode/burst') ?? img);
+    }
   }
   if (s.jackpot) orb(ctx, x, y, r * 0.95, [255, 246, 200], 0.7 * s.a);
+}
+
+/** `blit` for an opened half, leaving out the empty part of its square. */
+function blitHalf(ctx: Ctx, face: HTMLCanvasElement, tier: number, r: number): void {
+  drawTrimmed(ctx, face, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, sprite(`geode/${tier}-half`) ?? face);
 }
 
 /** A twin rock opens in two colours: one half cyan, the other magenta. */
@@ -745,7 +791,7 @@ function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1,
     ctx.save();
     ctx.scale(-side * lerp(0.45, 1, q), 1);
     ctx.globalAlpha *= clamp(q * 5);
-    blit(ctx, face, r);
+    blitHalf(ctx, face, o.tier, r);
     const mid = META.half[String(o.tier)]?.mid;
     if (mid && !reducedMotion()) {
       // light running round the polished agate, and motes welling out of the hollow
@@ -950,7 +996,7 @@ export function drawGeodeExit(ctx: CanvasRenderingContext2D, o: GeodeDrawOptions
     ctx.translate(o.x + side * o.r * (HALF_SPREAD + k * 0.75), o.y + o.r * k * k * 0.5);
     ctx.rotate(side * (HALF_TILT + k * 0.5));
     ctx.scale(-side, 1);
-    blit(ctx, face, o.r);
+    blitHalf(ctx, face, o.tier, o.r);
     ctx.restore();
   }
 }
@@ -969,7 +1015,7 @@ export function drawGeodeBack(ctx: CanvasRenderingContext2D, o: GeodeDrawOptions
   const { x, y, r } = o;
   const floor = y + r * FLOOR;
   const near = clamp(1 - p.air * 0.8);
-  aura(ctx, o, l, p.alpha);
+  cachedAura(ctx, o, l, p.alpha);
   traitAura(ctx, o, p.alpha);
   if (isMega(o)) {
     // Mega-Geode: a heavy, breathing orange aura.

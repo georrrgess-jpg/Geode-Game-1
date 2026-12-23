@@ -31,6 +31,11 @@ export class Scene {
   /** The glazing and whatever else crosses the glass, re-laid over the moving scenery. */
   private panes: Sprite;
   private beams: Sprite;
+  /** The room with its sunbeams already laid on: a whole-screen blend every frame costs too much. */
+  private still: HTMLCanvasElement | null = null;
+  private stillStep = NaN;
+  private beamAlpha = 0;
+  private beamSway = 0;
   private lamp: Lamp;
   private life: Ambient;
   private pal: EraPalette;
@@ -62,6 +67,7 @@ export class Scene {
     const ctx = this.base.getContext('2d')!;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.complete = this.ready();
+    this.stillStep = NaN;
     this.wall(ctx);
     this.window(ctx);
     this.shelf(ctx);
@@ -251,27 +257,58 @@ export class Scene {
     return sp;
   }
 
+  /**
+   * The beams drift so slowly that a few updates a second look the same as sixty. The lamp's
+   * flicker, which they follow in one era, gets every frame.
+   */
+  private refreshStill(t: number, lamp: LampState, tm: number): void {
+    const g = this.geo;
+    const flickering = this.era === 2 && lamp.poked !== null && lamp.poked < 4;
+    const step = Math.floor(t * (flickering ? 60 : 12));
+    if (this.still && step === this.stillStep) return;
+    this.stillStep = step;
+    this.beamAlpha = this.pal.rayAlpha * (0.74 + 0.26 * Math.sin(tm * 0.6))
+      * (this.era === 2 ? Math.min(1, flicker(lamp.poked, lamp.calm)) : 1);
+    this.beamSway = Math.sin(tm * 0.27) * 4 * g.s;
+    if (!this.still) {
+      this.still = document.createElement('canvas');
+      this.still.width = this.base.width;
+      this.still.height = this.base.height;
+    }
+    // opaque: the browser can copy it without blending
+    const c = this.still.getContext('2d', { alpha: false })!;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(this.base, 0, 0);
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.sunbeams(c, 1);
+  }
+
+  private sunbeams(ctx: Ctx, A: number): void {
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = A * this.beamAlpha;
+    put(ctx, this.beams, this.beamSway, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = A;
+  }
+
   draw(ctx: Ctx, t: number, lamp: LampState): void {
     const g = this.geo;
     const A = ctx.globalAlpha;
     const tm = lamp.calm ? t * 0.35 : t;
     if (!this.complete && this.ready()) this.bake();
-    ctx.drawImage(this.base, 0, 0, g.W, g.H);
+    this.refreshStill(t, lamp, tm);
+    ctx.drawImage(this.still!, 0, 0, g.W, g.H);
 
+    // The window moves, so it is rebuilt over the still: view, scenery, glazing, then its light.
     ctx.save();
     glassPath(ctx, g.win, this.era, -1);
     ctx.clip();
+    ctx.drawImage(this.base, 0, 0, g.W, g.H);
     this.life.outside(ctx, tm, A);
     ctx.globalAlpha = A;
     ctx.drawImage(this.panes.c, g.win.x, g.win.y, g.win.w, g.win.h);
+    this.sunbeams(ctx, A);
     ctx.restore();
-
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = A * this.pal.rayAlpha * (0.74 + 0.26 * Math.sin(tm * 0.6))
-      * (this.era === 2 ? Math.min(1, flicker(lamp.poked, lamp.calm)) : 1);
-    put(ctx, this.beams, Math.sin(tm * 0.27) * 4 * g.s, 0);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = A;
 
     const excited = lamp.poked === null ? 0 : Math.max(0, 1 - lamp.poked / 2.5);
     this.life.room(ctx, tm, A, excited);

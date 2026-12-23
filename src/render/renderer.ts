@@ -46,6 +46,8 @@ const DEFER_MAX = 12;
 const AWAY_AFTER = 6;
 /** How long after a blow the worn skin's burst is still asked to draw. */
 const SKIN_IMPACT = 1.5;
+/** How often a second the room is repainted behind an opened rock. */
+const HELD_ROOM_HZ = 12;
 /** How far painting reaches under the header and dock, past their trim and rounded corners. */
 const HIDDEN_BLEED = 24;
 
@@ -173,6 +175,36 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     }
     return keys;
   };
+
+  let heldRoom: HTMLCanvasElement | null = null;
+  let heldStep = NaN;
+
+  function drawRoom(to: CanvasRenderingContext2D): void {
+    bg.draw(to, stage, bgView, layout);
+    drawMoodBack(to, stage, layout, heat, feverMix, clock, reduced);
+  }
+
+  /**
+   * While a rock flies apart, the room behind it barely changes and nobody is looking: it is
+   * painted a few times a second onto its own canvas and copied from there, under the camera.
+   */
+  function drawHeldRoom(): void {
+    if (!heldRoom) heldRoom = document.createElement('canvas');
+    if (heldRoom.width !== canvas.width || heldRoom.height !== canvas.height) {
+      heldRoom.width = canvas.width;
+      heldRoom.height = canvas.height;
+      heldStep = NaN;
+    }
+    const step = Math.floor(clock * HELD_ROOM_HZ);
+    if (step !== heldStep) {
+      const to = heldRoom.getContext('2d', { alpha: false });
+      if (!to) return drawRoom(ctx);
+      heldStep = step;
+      to.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
+      drawRoom(to);
+    }
+    ctx.drawImage(heldRoom, 0, 0, layout.width, layout.height);
+  }
 
   /** Where the hammer is right now. */
   function hammerPose(view: RenderView, k: SwingKeys): Posed {
@@ -579,8 +611,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       bgView.era = view.era;
       bgView.time = view.time;
       bgView.feverActive = view.feverActive;
-      bg.draw(ctx, stage, bgView, layout);
-      drawMoodBack(ctx, stage, layout, heat, feverMix, clock, reduced);
+      if (view.split && !view.recut) drawHeldRoom();
+      else {
+        heldStep = NaN;
+        drawRoom(ctx);
+      }
       const lit = reveal && revealMix > 0.01 && !view.recut ? reveal : null;
       // (Gold Fever has already dimmed the room)
       if (lit && !view.feverActive) {

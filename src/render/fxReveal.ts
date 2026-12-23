@@ -45,35 +45,63 @@ export function revealColor(r: Reveal): string {
 
 export const rankOf = (r: Reveal): number => (r.golden ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[r.rarity]);
 
-/** Behind everything: the room takes the find's colour and a spotlight finds the rock. */
+/** How far the fan turns (radians) before its picture is redrawn: under two pixels near its bright heart. */
+const DIM_STEP = 0.016;
+let dimCanvas: HTMLCanvasElement | null = null;
+let dimKey = '';
+
+/**
+ * Behind everything: the room takes the find's colour and a spotlight finds the rock. A stretched,
+ * turning picture over the whole stage is the dearest thing a break draws, so it is painted to a
+ * canvas of the stage's size only when it has visibly changed, and copied from there. It stays put
+ * while the camera shakes: in light this soft that cannot be seen.
+ */
 export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal, t: number): void {
   if (r.miss) return;
   const grade = gradeOf(r);
   // a great find darkens the room slowly, so the wait itself says something is coming
   const a = ROOM_ALPHA[grade] * clamp(t / (grade === 'MYTHIC' ? 0.3 : 0.09), 0, 1);
+  if (a <= 0) return;
   const { x, y } = stage.geode;
   const size = Math.max(layout.width * 2.3, stage.geode.r * 8.4);
   // only the stage band is ever seen, so only that band is blended
-  const img = grade === 'COMMON' ? spotSprite() : roomSprite(grade);
   const left = Math.max(0, x - size / 2);
   const right = Math.min(layout.width, x + size / 2);
   const top = Math.max(y - size / 2, stage.y - 24);
   const foot = Math.min(y + size / 2, stage.y + stage.h + 24);
+  const dpr = layout.dpr;
+  // the fan turns slowly behind the great finds
+  const turns = grade === 'EPIC' || grade === 'MYTHIC' || grade === 'GOLDEN';
+  const turn = turns ? Math.round((t * 0.32) / DIM_STEP) * DIM_STEP : 0;
+  const px = Math.round(left * dpr);
+  const py = Math.round(top * dpr);
+  const pw = Math.max(1, Math.round(right * dpr) - px);
+  const ph = Math.max(1, Math.round(foot * dpr) - py);
+  const key = `${grade}|${turn.toFixed(3)}|${px},${py},${pw},${ph}|${x},${y},${size},${dpr}`;
+  if (!dimCanvas) dimCanvas = document.createElement('canvas');
+  if (key !== dimKey) {
+    dimKey = key;
+    if (dimCanvas.width !== pw || dimCanvas.height !== ph) {
+      dimCanvas.width = pw;
+      dimCanvas.height = ph;
+    }
+    const c = dimCanvas.getContext('2d')!;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, pw, ph);
+    c.setTransform(dpr, 0, 0, dpr, -px, -py);
+    const img = grade === 'COMMON' ? spotSprite() : roomSprite(grade);
+    if (turns) {
+      c.translate(x, y);
+      c.rotate(turn);
+      c.drawImage(img, -size * 0.55, -size * 0.55, size * 1.1, size * 1.1);
+    } else {
+      c.drawImage(img, x - size / 2, y - size / 2, size, size);
+    }
+  }
   ctx.save();
   ctx.globalAlpha *= a;
-  if (grade === 'EPIC' || grade === 'MYTHIC' || grade === 'GOLDEN') {
-    // the fan turns slowly behind the find
-    ctx.beginPath();
-    ctx.rect(left, top, right - left, foot - top);
-    ctx.clip();
-    ctx.translate(x, y);
-    ctx.rotate(t * 0.32);
-    ctx.drawImage(img, -size * 0.55, -size * 0.55, size * 1.1, size * 1.1);
-  } else {
-    const k = img.width / size;
-    ctx.drawImage(img, (left - x + size / 2) * k, (top - y + size / 2) * k, (right - left) * k, (foot - top) * k,
-      left, top, right - left, foot - top);
-  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(dimCanvas, px, py);
   ctx.restore();
 }
 

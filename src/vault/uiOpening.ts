@@ -250,13 +250,33 @@ export function playOpening(host: HTMLElement, ui: UiContext, results: OpenResul
 
   let last = performance.now();
   let raf = 0;
+  // Once a Celestial is out, its turning sky and its living portrait are two large pictures repainted
+  // for as long as the player looks. A device that cannot keep up paints them on alternate frames.
+  let late = 0;
+  let judged = 0;
+  let turns = false;
+  let skyTurn = false;
+  let held = 0;
   const loop = (now: number): void => {
     // a slow phone keeps time with fewer frames, rather than playing the show in slow motion
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    if (!turns && cosmos && show.arrived) {
+      // judged a second or so at a time: one frame in five missed is a device that needs the help
+      if (now - last > 22) late++;
+      if (++judged === 45) {
+        turns = late > 9;
+        judged = late = 0;
+      }
+    }
     last = now;
     clock.advance(dt);
-    if (!calm) fx.frame(dt * Math.min(2, clock.speed), scene);
-    if (portrait) drawPortrait(now / 1000);
+    skyTurn = !turns || !skyTurn;
+    held += dt;
+    if (skyTurn) {
+      if (!calm) fx.frame(held * Math.min(2, clock.speed), scene);
+      held = 0;
+    }
+    if (portrait && (!turns || !skyTurn)) drawPortrait(now / 1000);
     raf = requestAnimationFrame(loop);
   };
   raf = requestAnimationFrame(loop);
