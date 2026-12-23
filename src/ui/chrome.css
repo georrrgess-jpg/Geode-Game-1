@@ -247,6 +247,7 @@
   box-shadow: inset 0 2px 0 #fff, inset 0 -3px 0 rgba(150, 90, 20, 0.3), 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--brass-mid),
     0 0 0 5px var(--ink), 0 4px 0 4px #5c2f17, 0 10px 16px rgba(30, 10, 0, 0.35);
 }
+#hud .banner.is-away { opacity: 0; pointer-events: none; animation: none; }
 .banner-art { flex: none; width: 36px; height: 36px; }
 .banner-text { display: flex; flex: 1; flex-direction: column; align-items: center; min-width: 0; }
 .banner-text b {
@@ -568,7 +569,8 @@
 .dock::before { top: -1px; }
 
 /* ---------- upgrade cards: a coloured enamel case, a cream plate for the numbers, a jewel of a button ---------- */
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; min-width: 0; }
+/* z-index 0 keeps a card's own layers (a bought one rides above its neighbours) under the sell / re-cut panel */
+.cards { position: relative; z-index: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; min-width: 0; }
 .upcard {
   --hue: #ff8a4c;
   --deep: #c2461c;

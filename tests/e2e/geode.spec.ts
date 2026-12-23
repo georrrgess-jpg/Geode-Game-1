@@ -728,10 +728,19 @@ test('re-cut: the dial and the sale both pay and play resumes', async ({ page })
   await expect.poll(() => dbg(page, 'coins')).toBeGreaterThan(coins);
   await settle(page);
 
+  // A card just bought from must not ride over the offer (it once hid the Sell button).
+  await page.evaluate(() => window.__GEODE_DEBUG__!.grantCoins(100_000));
+  await press(page.getByTestId('upgrade-hammer'));
   await page.evaluate(() => window.__GEODE_DEBUG__!.forceRecut());
   coins = await dbg(page, 'coins');
   expect(await swing(page)).toBe(true);
   await expect(page.getByTestId('recut-sell')).toBeVisible();
+  await page.waitForTimeout(500);
+  const uncovered = await page.getByTestId('recut-sell').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [0.1, 0.5, 0.9].every((x) => el.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2)));
+  });
+  expect(uncovered, 'nothing covers the Sell button').toBe(true);
   await press(page.getByTestId('recut-sell'));
   await expect.poll(() => dbg(page, 'coins')).toBeGreaterThan(coins);
   await settle(page);

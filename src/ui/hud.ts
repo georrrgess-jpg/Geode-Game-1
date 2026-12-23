@@ -532,6 +532,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     setClass(stageLayer, 'is-recutting', !!view.recut);
     setClass(root, 'is-striking', !!(view.swing || view.split || view.recut));
 
+    // a tall find reaches up behind the place plate, so the plate steps aside while the choice is open
+    setClass(banner, 'is-away', !!(view.recutOffer || view.recut));
+
     // the find is shown before the choice about it is asked
     const offer = view.split && view.split.t < OFFER_REVEAL_SECONDS ? null : view.recutOffer;
     if (!!offer !== cache.offer) {
