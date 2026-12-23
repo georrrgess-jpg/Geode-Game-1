@@ -410,10 +410,6 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       ['mastery', () => calm && engine.hammerMastery(s.equippedHammer).level > 0],
       // bronze comes with the find itself: explain stars at the first silver
       ['stars', () => calm && Object.keys(s.discovered).some((id) => engine.crystalStars(id) >= 2)],
-      ['map', () => {
-        const next = engine.costs().nextTier;
-        return calm && next !== null && s.coins >= next;
-      }],
       ['hammers', () => calm && s.gems >= nextHammerCost(s.ownedHammers)],
       ['hire', () => calm && s.chiselLevel === 0 && s.coins >= engine.costs().chisel],
       ['fortune', () => calm && s.luckLevel === 1 && s.coins >= engine.costs().luck],

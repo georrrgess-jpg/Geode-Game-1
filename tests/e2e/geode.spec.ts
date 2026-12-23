@@ -532,6 +532,9 @@ test('the daily gift is offered once a day', async ({ page }) => {
 
 test('the Map sells the next place and travels between places', async ({ page }) => {
   await boot(page, { coins: getTier(2).unlockCost + 5_000 });
+  // a one-time tip may hold the plate's band for a few seconds: a tap closes it
+  if (await isShown(page, 'tutorial-next')) await press(page.getByTestId('tutorial-next'));
+  await expect(page.getByTestId('tier-chip')).toHaveCSS('opacity', '1');
   await press(page.getByTestId('tier-chip'));
   await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'map');
   await page.waitForTimeout(700);
