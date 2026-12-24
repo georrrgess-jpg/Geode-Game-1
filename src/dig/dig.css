@@ -59,7 +59,7 @@
 .dg-entry.is-locked .dg-entry-ico { filter: grayscale(1) brightness(0.6); }
 .dg-entry.is-locked .dg-entry-lock { display: block; }
 .dg-entry.is-ready .dg-entry-ico { animation: dg-swing 2.4s ease-in-out infinite; transform-origin: 50% 0; }
-.dg-entry.is-new.is-ready .dg-entry-ring { animation: dg-beckon 0.8s ease-in-out infinite alternate; }
+.dg-entry.is-new.is-ready .dg-entry-ring { animation: dg-beckon 0.8s steps(6) infinite alternate; }
 @keyframes dg-swing { 0%, 60%, 100% { rotate: 0deg; } 70% { rotate: 12deg; } 80% { rotate: -9deg; } 90% { rotate: 5deg; } }
 @keyframes dg-beckon { to { box-shadow: 0 0 0 2.5px var(--ink), 0 4px 0 2.5px var(--ink), 0 0 20px 8px rgba(255, 190, 60, 0.9); } }
 

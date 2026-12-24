@@ -4,7 +4,7 @@
 /* ====================================================================== the expedition bar */
 .jm-top { position: relative; z-index: 3; flex: none; display: flex; flex-direction: column; padding: 11px 12px 10px; border-bottom: 2px solid var(--wood-ink); background: repeating-linear-gradient(90deg, rgba(40, 14, 4, 0.22) 0 2px, transparent 2px 34px), linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: 0 2px 0 var(--brass), 0 3.5px 0 var(--wood-ink), 0 10px 18px rgba(1, 12, 14, 0.55); }
 .jm-dest { display: flex; align-items: center; gap: 9px; min-height: 68px; padding: 4px 8px 4px 4px; border-radius: 40px 18px 18px 40px; background: linear-gradient(90deg, color-mix(in srgb, var(--sky) 65%, #0a3033), #0a3033 70%); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.55), 0 0 0 2px var(--wood-ink); }
-.jm-dest.is-ready { animation: jm-ready 0.9s ease-in-out infinite alternate; }
+.jm-dest.is-ready { animation: jm-ready 0.9s steps(6) infinite alternate; }
 @keyframes jm-ready { to { box-shadow: inset 0 0 0 2.5px #fff6c0, 0 0 0 2px var(--wood-ink), 0 0 0 4px var(--kit-gold), 0 0 16px 8px rgba(255, 204, 50, 0.8); } }
 .jm-dest-art { position: relative; flex: none; width: 68px; height: 68px; margin: -4px 0; }
 .jm-dest-pic { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.55)); }
@@ -44,7 +44,7 @@
 .jm-art { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 12px 9px rgba(5, 10, 14, 0.65)); }
 .is-open .jm-art { animation: jm-float 4s ease-in-out infinite; }
 @keyframes jm-float { 50% { transform: translateY(-6px); } }
-.is-next .jm-art { animation: jm-beckon 1.4s ease-in-out infinite alternate; }
+.is-next .jm-art { animation: jm-beckon 1.4s steps(6) infinite alternate; }
 @keyframes jm-beckon { from { filter: drop-shadow(0 0 6px rgba(255, 224, 110, 0.8)) saturate(0.8) brightness(0.85); } to { filter: drop-shadow(0 0 20px rgba(255, 236, 140, 1)) saturate(1.1) brightness(1.05); } }
 .is-far .jm-art { filter: brightness(0.34) saturate(0.45) drop-shadow(0 0 7px rgba(215, 240, 255, 0.85)); }
 .jm-rays { position: absolute; inset: -12%; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 246, 200, 0.42) 0 8deg, transparent 8deg 22deg); -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent); mask-image: radial-gradient(closest-side, #000 30%, transparent); animation: kit-turn 26s linear infinite; pointer-events: none; }
@@ -62,7 +62,7 @@
 .jm-stone b { font-family: var(--display); font-weight: 400; font-size: 18px; line-height: 1; }
 .jm-stone .ico { width: 23px; height: 23px; }
 .is-far .jm-stone { background: radial-gradient(circle at 40% 30%, #9db4b8, #46666c 60%, #2b444a); }
-.is-next .jm-stone { animation: jm-next-stone 0.9s ease-in-out infinite alternate; }
+.is-next .jm-stone { animation: jm-next-stone 0.9s steps(6) infinite alternate; }
 @keyframes jm-next-stone { to { transform: scale(1.14); box-shadow: 0 0 0 2px var(--wood-ink), 0 5px 0 rgba(20, 8, 0, 0.55), 0 0 18px 10px rgba(255, 214, 70, 0.85); } }
 
 .jm-twinkle { position: absolute; z-index: 2; width: 13px; height: 13px; background: #fff6c8; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: jm-twinkle 1.8s ease-in-out infinite; pointer-events: none; }
@@ -132,7 +132,7 @@
     radial-gradient(70% 130% at 15% 50%, rgba(143, 222, 201, 0.75), transparent 70%), linear-gradient(180deg, #196b6e, #08292e);
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--kit-gold), 0 0 0 5.5px var(--ink), 0 9px 16px rgba(1, 12, 14, 0.55);
 }
-#hud .jm-gate.is-ready { animation: jm-ready 0.9s ease-in-out infinite alternate; }
+#hud .jm-gate.is-ready { animation: jm-ready 0.9s steps(6) infinite alternate; }
 .jm-gate-star { position: relative; flex: none; display: grid; place-items: center; width: 66px; height: 66px; }
 .jm-gate-star i { position: absolute; inset: -18px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 236, 170, 0.45) 0 8deg, transparent 8deg 22deg); -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent); mask-image: radial-gradient(closest-side, #000 25%, transparent); animation: kit-turn 16s linear infinite; }
 .jm-gate-star .ico { position: relative; width: 54px; height: 54px; filter: drop-shadow(0 0 8px rgba(255, 230, 130, 0.9)); }

@@ -135,7 +135,7 @@
 /* rewards waiting: a "!" on the far side from the level, so the two never read as one number */
 .artisan .dot { left: -5px; right: auto; top: -5px; min-width: 19px; width: 19px; height: 19px; padding: 0; font-size: 0; }
 .artisan .dot::after { content: '!'; font-size: 13px; }
-.artisan.has-dot .artisan-ring { animation: beckon-ring 1.2s ease-in-out infinite alternate; }
+.artisan.has-dot .artisan-ring { animation: beckon-ring 1.2s steps(6) infinite alternate; }
 @keyframes beckon-ring {
   to { box-shadow: 0 0 0 1.5px var(--ink), 0 0 16px 9px rgba(255, 215, 60, 0.9); }
 }
@@ -274,7 +274,7 @@
 }
 .banner-bar i { display: block; height: 100%; transform-origin: left center; transform: scaleX(0); background: linear-gradient(90deg, #ffd23f, #ff7a12); transition: transform 0.4s; }
 .banner.can-unlock .banner-bar i { background: linear-gradient(90deg, var(--jade-hi), var(--jade)); }
-#hud .banner.can-unlock { animation: beckon-gold 1s ease-in-out infinite alternate; }
+#hud .banner.can-unlock { animation: beckon-gold 1s steps(6) infinite alternate; }
 @keyframes beckon-gold {
   to { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff6c8, 0 0 0 5px var(--ink), 0 4px 0 4px #5c2f17, 0 0 18px 10px rgba(255, 210, 60, 0.9); }
 }
@@ -315,7 +315,7 @@
   line-height: 13px;
   white-space: nowrap;
 }
-.chest-btn.is-ready .chest-ring { animation: chest-glow 0.8s ease-in-out infinite alternate; }
+.chest-btn.is-ready .chest-ring { animation: chest-glow 0.8s steps(6) infinite alternate; }
 .chest-btn.is-ready .chest-ico { animation: chest-hop 1.1s ease-in-out infinite; }
 .chest-btn { isolation: isolate; }
 .chest-btn.is-ready::before {
@@ -465,7 +465,7 @@
 .objective.is-act .goal-face {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.08) 46%, transparent 48%),
     linear-gradient(180deg, #ff9b2f, #e0600f 60%, #b8430f);
-  animation: goal-beckon 0.8s ease-in-out infinite alternate;
+  animation: goal-beckon 0.8s steps(6) infinite alternate;
 }
 .objective.is-act .obj-top small { color: #fff4b8; }
 .objective[data-kind='claim'] .goal-face {
@@ -1115,7 +1115,7 @@
 }
 .crack-count .ico { width: 20px; height: 20px; }
 .crack-count b { font-weight: 400; }
-.crack.is-near .crack-fever > i { animation: hot 0.6s ease-in-out infinite alternate; }
+.crack.is-near .crack-fever > i { animation: hot 0.6s steps(6) infinite alternate; }
 @keyframes hot {
   to { filter: brightness(1.4); }
 }
@@ -1185,7 +1185,7 @@
   to { transform: translate(8px, calc(var(--crack-h) * -1)) scale(0.2); opacity: 0; }
 }
 .crack.is-fever .crack-embers { display: block; }
-.crack.is-fever .crack-glow { opacity: 1; animation: fever-glow 0.4s ease-in-out infinite alternate; }
+.crack.is-fever .crack-glow { opacity: 1; animation: fever-glow 0.4s steps(6) infinite alternate; }
 .crack.is-fever .crack-face { background: linear-gradient(180deg, #c0521a, #6a1c10); box-shadow: inset 0 0 0 2.5px #fff3b0, 0 0 0 2px var(--ink), 0 5px 0 1px #4a1208, 0 6px 0 2.5px var(--ink); }
 .crack.is-fever .crack-fever > i { height: 100%; background: repeating-linear-gradient(115deg, #ffe44d 0 14px, #ff8a0a 14px 28px); transition: none; }
 .crack.is-fever .crack-text { color: #fff8c8; animation: fever-text 0.35s ease-in-out infinite alternate; }
@@ -1446,5 +1446,11 @@
 #hud.is-striking .crack-face::after,
 #hud.is-striking :is(.crack-twinks i, .chest-btn::before),
 #hud.is-striking :is(.up-crest)::after,
-#hud.is-striking .up-shine { animation-play-state: paused; }
+#hud.is-striking .up-shine,
+#hud.is-striking :is(.crack-glow, .dg-entry-ring, .dg-entry-ico) { animation-play-state: paused; }
 #hud.is-striking .upcard.bought, #hud.is-striking .upcard.bought .up-shine { animation-play-state: running; }
+
+/* a solid screen is up: nothing looping behind it needs to move */
+#shell.is-covered :is(.topbar, .dock, .stage-layer, .topbar *, .dock *, .stage-layer *),
+#shell.is-covered :is(.dock *, .stage-layer *, .topbar *)::before,
+#shell.is-covered :is(.dock *, .stage-layer *, .topbar *)::after { animation-play-state: paused; }

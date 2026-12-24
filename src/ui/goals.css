@@ -66,7 +66,7 @@
   background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.75) 45%, transparent 60%) no-repeat, linear-gradient(180deg, #fff6b8, #ffc93c 65%, #f49f12);
   background-size: 250% 100%, auto;
   box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 5px #fff0a8, 0 0 0 7px var(--wood-ink), 0 0 26px 12px rgba(255, 196, 60, 0.75);
-  animation: gq-shine 2.4s linear infinite;
+  animation: gq-shine 2.4s steps(6) infinite;
 }
 @keyframes gq-shine { from { background-position: 180% 0, 0 0; } to { background-position: -80% 0, 0 0; } }
 .gq-card.is-done .gq-show { background: radial-gradient(60% 95% at 50% 62%, #fff3a8, transparent 75%), linear-gradient(180deg, #e8890c, #8a3c06); }
@@ -95,7 +95,7 @@
 .gt-card.is-daily { --hue: #ff7a6b; }
 .gt-card.is-chest { --hue: #ffc23d; }
 .gt-card.is-road { --hue: var(--teal-hi); }
-.gt-card.is-ready { animation: gt-ready 0.95s ease-in-out infinite alternate; }
+.gt-card.is-ready { animation: gt-ready 0.95s steps(6) infinite alternate; }
 @keyframes gt-ready { to { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 0 0 2px var(--wood-ink), 0 0 0 3.5px #fff3a8, 0 0 0 5px var(--wood-ink), 0 0 18px 8px rgba(255, 196, 60, 0.75); } }
 .gt-art { position: relative; display: grid; flex: none; place-items: center; width: 62px; height: 62px; }
 .gt-pic { display: grid; place-items: center; width: 60px; height: 60px; filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.5)); }
@@ -229,7 +229,7 @@ canvas.gt-pic { width: 62px; height: 60px; filter: none; }
 .st-danger p b { display: block; font-family: var(--display); font-weight: 400; font-size: 15px; color: var(--cream); }
 .reset-btn { flex: none; width: 118px; min-height: 48px; }
 #hud .reset-btn { padding-left: 5px; padding-right: 5px; }
-.reset-btn.is-armed { animation: armed 0.5s ease-in-out infinite alternate; font-size: 13px; white-space: normal; line-height: 1.15; }
+.reset-btn.is-armed { animation: armed 0.5s steps(6) infinite alternate; font-size: 13px; white-space: normal; line-height: 1.15; }
 @keyframes armed { to { filter: brightness(1.3); } }
 
 @container shell (max-width: 344px) {

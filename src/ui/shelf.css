@@ -118,7 +118,7 @@
 .mu-seat-wanted .mu-key { width: 15px; height: 15px; }
 
 .mu-reward { display: flex; align-items: center; gap: 10px; margin-top: 13px; padding: 6px 8px 6px 10px; border-radius: 13px; background: linear-gradient(180deg, #fffdf4, #fbeac2 70%, #f1d596); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
-.mu-set.is-ready .mu-reward { background: linear-gradient(180deg, #fff4b0, #ffc93c 60%, #f49f12); animation: kit-ready 0.9s ease-in-out infinite alternate; }
+.mu-set.is-ready .mu-reward { background: linear-gradient(180deg, #fff4b0, #ffc93c 60%, #f49f12); animation: kit-ready 0.9s steps(6) infinite alternate; }
 .mu-reward-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .mu-reward-info strong { font-family: var(--display); font-weight: 400; font-size: 13.5px; line-height: 1.15; }
 .mu-reward-info .kit-bar { height: 9px; margin: 2px 3px 1px; }

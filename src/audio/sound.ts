@@ -12,6 +12,7 @@
  * Long sessions come first: frequent sounds are quiet, varied and rationed; rare moments are
  * loud, full and push the music and the small sounds out of the way.
  */
+import { LAYER_INSTRUMENTS } from './score';
 import { getCrystal } from '../data/catalog';
 import { TAKES } from '../assets/sfx/takes';
 import { RECUT_TIMEOUT } from '../game/balance';
@@ -19,7 +20,7 @@ import type { GameEvent, Rarity, RockTrait, SoundSystem, UiSound } from '../shar
 import { CUES, renderCue, setStem, STEM_NAMES, type BusName, type CueDef, type CueName } from './cues';
 import { createBag, createTakeLibrary, decodeAudio, fetchAudio } from './files';
 import { INSTRUMENTS, INSTRUMENT_NAMES, renderInstrument, zoneFor, type InstrumentName } from './instruments';
-import { Arranger, type Note, type Scene } from './music';
+import { Arranger, type Note, type Scene, hallTail } from './music';
 import { standIn } from './standins';
 import { RENDER_RATE } from './synth';
 
@@ -164,12 +165,17 @@ function limiterCurve(): Float32Array<ArrayBuffer> {
 
 type Mix = Omit<Graph, 'ctx'>;
 
-function impulse(ctx: BaseAudioContext, seconds: number, damping: number, preDelay: number): AudioBuffer {
-  const length = Math.floor(ctx.sampleRate * seconds);
-  const skip = Math.floor(ctx.sampleRate * preDelay);
-  const ir = ctx.createBuffer(2, length, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const d = ir.getChannelData(c);
+/** Reverb tails are slow to compute, so each is made once, ahead of the first tap where it can be. */
+const tails = new Map<string, Float32Array<ArrayBuffer>[]>();
+
+function tailData(rate: number, seconds: number, damping: number, preDelay: number): Float32Array<ArrayBuffer>[] {
+  const key = `${rate}|${seconds}|${damping}|${preDelay}`;
+  let pair = tails.get(key);
+  if (pair) return pair;
+  const length = Math.floor(rate * seconds);
+  const skip = Math.floor(rate * preDelay);
+  pair = [new Float32Array(length), new Float32Array(length)];
+  for (const d of pair) {
     let low = 0;
     for (let i = skip; i < length; i++) {
       const t = (i - skip) / (length - skip);
@@ -178,8 +184,22 @@ function impulse(ctx: BaseAudioContext, seconds: number, damping: number, preDel
       d[i] = low * Math.pow(1 - t, 3) * Math.min(1, (i - skip) / 300);
     }
   }
+  tails.set(key, pair);
+  return pair;
+}
+
+function impulse(ctx: BaseAudioContext, seconds: number, damping: number, preDelay: number): AudioBuffer {
+  const pair = tailData(ctx.sampleRate, seconds, damping, preDelay);
+  const ir = ctx.createBuffer(2, pair[0]!.length, ctx.sampleRate);
+  pair.forEach((d, c) => ir.getChannelData(c).set(d));
   return ir;
 }
+
+/** The room round the effects and the hall round the synthesised band: seconds, damping, pre-delay. */
+const ROOM_TAIL = [1.0, 0.45, 0.004] as const;
+const HALL_TAIL = [2.4, 0.35, 0.018] as const;
+/** What phones run at. Any other rate is computed at the first tap, as needed. */
+const LIKELY_RATE = 48000;
 
 /** The mixing desk. Exported so the loudness check can render cues through the real chain. */
 export function buildMix(ctx: BaseAudioContext, level: { master: number; sfx: number; music: number }): Mix {
@@ -236,8 +256,8 @@ export function buildMix(ctx: BaseAudioContext, level: { master: number; sfx: nu
       return null;
     }
   };
-  const room = reverb(1.0, 0.45, 0.004, 0.8, sfxVol);
-  const hall = reverb(2.4, 0.35, 0.018, 0.9, soft);
+  const room = reverb(...ROOM_TAIL, 0.8, sfxVol);
+  const hall = reverb(...HALL_TAIL, 0.9, soft);
 
   const sendTo = (from: AudioNode, to: AudioNode | null, amount: number): void => {
     if (!to) return;
@@ -460,7 +480,19 @@ export function createSound(): SoundSystem {
         });
       }
     };
+    queue.push(() => void tailData(LIKELY_RATE, ...ROOM_TAIL));
+    queue.push(() => void tailData(LIKELY_RATE, ...HALL_TAIL));
+    queue.push(() => void hallTail(LIKELY_RATE));
     FIRST_CUES.forEach(cueJobs);
+    // the layer played over the soundtrack would otherwise be rendered in the middle of play
+    for (const name of LAYER_INSTRUMENTS) {
+      for (const zone of INSTRUMENTS[name].zones) {
+        const key = `@${name}:${zone}`;
+        queue.push(() => {
+          if (!cache.has(key) && !rendered.has(key)) rendered.set(key, renderInstrument(name, zone));
+        });
+      }
+    }
     for (const name of Object.keys(CUES) as CueName[]) if (!FIRST_CUES.includes(name)) cueJobs(name);
     const step = (): void => {
       try {

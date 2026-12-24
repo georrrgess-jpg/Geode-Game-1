@@ -18,6 +18,15 @@ export function createNudge(root: HTMLElement): Nudge {
   const word = document.createElement('b');
   el.append(ring, word);
   let shown = '';
+  // the shell's size is read when it changes, not every frame: reading it can force a relayout
+  let W = root.clientWidth;
+  let H = root.clientHeight;
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => {
+      W = root.clientWidth;
+      H = root.clientHeight;
+    }).observe(root);
+  }
   const hide = (): void => {
     el.remove();
     root.removeAttribute('data-nudge-under');
@@ -28,8 +37,10 @@ export function createNudge(root: HTMLElement): Nudge {
       // a word hung from the goal bar takes the news band: a rock's name plate comes first
       if (under && (root.hasAttribute('data-trait-up') || root.hasAttribute('data-toast'))) return hide();
       root.toggleAttribute('data-nudge-under', under);
-      const W = root.clientWidth;
-      const H = root.clientHeight;
+      if (!W || !H) {
+        W = root.clientWidth;
+        H = root.clientHeight;
+      }
       const key = `${label}|${Math.round(target.x)},${Math.round(target.y)},${Math.round(target.w)}|${W}x${H}`;
       if (!el.isConnected) {
         root.appendChild(el);

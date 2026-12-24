@@ -354,10 +354,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   };
 
   /** A ring the shape of the button, thrown outward. */
-  const shockwave = (): void => {
+  const shockwave = (a = root.getBoundingClientRect(), b = crack.getBoundingClientRect()): void => {
     if (reducedMotion()) return;
-    const a = root.getBoundingClientRect();
-    const b = crack.getBoundingClientRect();
     const wave = el('i', `fx-wave${crack.classList.contains('is-fever') ? ' is-fever' : ''}`);
     wave.style.left = `${b.left - a.left}px`;
     wave.style.top = `${b.top - a.top}px`;
@@ -374,6 +372,9 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   };
 
   const strike = (x?: number, y?: number): void => {
+    // measured before anything is changed: reading the layout afterwards would force it to be redone mid-tap
+    const shell = root.getBoundingClientRect();
+    const box = crack.getBoundingClientRect();
     // The game first: nothing may delay the swing.
     engine.tap();
     sound.ui('press');
@@ -381,10 +382,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     window.clearTimeout(releaseTimer);
     releaseTimer = 0;
     crack.classList.add('is-down');
-    shockwave();
+    shockwave(shell, box);
     // light spills out from under the finger
-    const box = crack.getBoundingClientRect();
-    const shell = root.getBoundingClientRect();
     flashNode.style.left = `${x === undefined ? box.width / 2 : x + shell.left - box.left}px`;
     flashNode.style.top = `${y === undefined ? box.height / 2 : y + shell.top - box.top}px`;
     animate(
@@ -398,7 +397,9 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       [{ transform: 'rotate(-52deg) scale(1.15)' }, { transform: 'rotate(42deg) scale(1.45)', offset: 0.34 }, { transform: 'rotate(0)' }],
       { duration: 300, easing: 'ease-out' },
     );
-    const c = x === undefined || y === undefined ? centreIn(root, crack) : { x, y };
+    const c = x === undefined || y === undefined
+      ? { x: box.left + box.width / 2 - shell.left, y: box.top + box.height / 2 - shell.top }
+      : { x, y };
     burst(fxLayer, c.x, c.y, ['#FFFFFF', '#FFD23F', '#C9FFE0', '#FF8A4C'], 14, 72);
   };
   crack.addEventListener('pointerdown', (ev) => {

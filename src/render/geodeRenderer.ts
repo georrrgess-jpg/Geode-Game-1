@@ -22,7 +22,7 @@ import {
 import { META } from './geodeMeta';
 import { preloadSprites, sprite } from './sprites';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
-import { drawTrimmed, scaledCopy, snapBlit } from './blit';
+import { drawTrimmed, scaledCopy } from './blit';
 import { breakClock } from './fxBreak';
 import { heartbeat, traitAura, traitFront, traitSkin, traitSplit, warmTrait } from './geodeTraits';
 
@@ -344,7 +344,9 @@ function aura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
 }
 
 /** How often a second the great auras are repainted: their fans turn a few degrees a second. */
-const AURA_HZ = 20;
+const AURA_HZ = 12;
+/** The aura is all soft light: painted at half size and stretched, it looks the same for a quarter of the pixels. */
+const AURA_SCALE = 0.5;
 const AURA_REACH = 1.8;
 let auraCanvas: HTMLCanvasElement | null = null;
 let auraKey = '';
@@ -357,7 +359,7 @@ function cachedAura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
   const great = l.golden || l.rarity === 'EPIC' || l.rarity === 'MYTHIC';
   // a still portrait (no frames to save) and the drop-in's fade are painted directly
   if (!great || a < 0.999 || o.seed === previewSeed(o.tier)) return aura(ctx, o, l, a);
-  const k = dprOf(ctx);
+  const k = dprOf(ctx) * AURA_SCALE;
   const half = Math.ceil(o.r * AURA_REACH * k);
   const key = `${Math.floor(o.time * AURA_HZ)}|${l.rarity}|${l.golden ? 1 : 0}|${o.r}|${k}`;
   if (!auraCanvas) auraCanvas = document.createElement('canvas');
@@ -372,7 +374,7 @@ function cachedAura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
     aura(c, o, l, 1);
   }
   const size = (half * 2) / k;
-  snapBlit(ctx, auraCanvas, o.x - size / 2, o.y - size / 2, size, size);
+  ctx.drawImage(auraCanvas, o.x - size / 2, o.y - size / 2, size, size);
 }
 
 /** Mastery shows as a ring of light on the bench, never competing with the rarity. */

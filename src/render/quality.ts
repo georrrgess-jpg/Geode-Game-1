@@ -12,7 +12,7 @@ export interface Quality {
   settle(): void;
 }
 
-const STEPS = [2, 1.5] as const;
+const STEPS = [1.75, 1.5, 1.25] as const;
 /** About a second of play: one laboured break is enough to show that a device is struggling. */
 const WINDOW = 60;
 /** Start-up work (decoding pictures, baking the room) is not judged. */

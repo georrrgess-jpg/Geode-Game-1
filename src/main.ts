@@ -151,6 +151,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const shopUp = (): boolean => forges.length > 0 && !forges[0]!.closest('.closing');
   const hidden = (): boolean => solid(covers) || solid(digs) || solid(vaults) || shopUp();
 
+  let covered = false;
   let last = performance.now();
   const frame = (now: number): void => {
     const dt = Math.min(MAX_DT, Math.max(0, (now - last) / 1000));
@@ -166,7 +167,10 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     if (!titleUp) {
       sound.setScene(solid(digs) ? 'dig' : 'game'); // the Deep Dig has its own music
       tutorial.update(dt, view);
-      if (!hidden()) renderer.render(view);
+      const under = hidden();
+      // looping decoration behind a solid screen is never seen: hold it still
+      if (under !== covered) shell.classList.toggle('is-covered', (covered = under));
+      if (!under) renderer.render(view);
     }
     requestAnimationFrame(frame);
   };

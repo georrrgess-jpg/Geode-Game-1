@@ -58,19 +58,31 @@ interface Room {
   delay: DelayNode;
 }
 
-function hallImpulse(ctx: BaseAudioContext): AudioBuffer {
-  const length = Math.floor(ctx.sampleRate * 2.6);
-  const ir = ctx.createBuffer(2, length, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const d = ir.getChannelData(c);
+const hallTails = new Map<number, Float32Array<ArrayBuffer>[]>();
+
+/** Computed once a sample rate; the sound system asks for it ahead of the first tap. */
+export function hallTail(rate: number): Float32Array<ArrayBuffer>[] {
+  let pair = hallTails.get(rate);
+  if (pair) return pair;
+  const length = Math.floor(rate * 2.6);
+  pair = [new Float32Array(length), new Float32Array(length)];
+  for (const d of pair) {
     let low = 0;
     for (let i = 0; i < length; i++) {
       const t = i / length;
       // The tail darkens as it dies.
       low += (0.45 - 0.3 * t) * (Math.random() * 2 - 1 - low);
-      d[i] = low * Math.pow(1 - t, 3) * Math.min(1, i / (ctx.sampleRate * 0.03));
+      d[i] = low * Math.pow(1 - t, 3) * Math.min(1, i / (rate * 0.03));
     }
   }
+  hallTails.set(rate, pair);
+  return pair;
+}
+
+function hallImpulse(ctx: BaseAudioContext): AudioBuffer {
+  const pair = hallTail(ctx.sampleRate);
+  const ir = ctx.createBuffer(2, pair[0]!.length, ctx.sampleRate);
+  pair.forEach((d, c) => ir.getChannelData(c).set(d));
   return ir;
 }
 

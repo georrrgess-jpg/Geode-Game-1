@@ -246,7 +246,7 @@
 
 /* ---------- entrances and exit ---------- */
 .intro.is-menu .intro-play { animation: intro-pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both, intro-pulse 2.6s ease-in-out 1s infinite; }
-.intro.is-menu .intro-play i { animation: intro-sweep 3.4s ease-in-out 0.9s infinite; }
+.intro.is-menu .intro-play i { animation: intro-sweep 3.4s steps(6) 0.9s infinite; }
 .intro.is-menu .intro-line { animation: intro-rise 0.45s ease-out 0.14s both; }
 .intro.is-menu .intro-toggles { animation: intro-rise 0.45s ease-out 0.24s both; }
 .intro.is-skipped { animation: intro-flash 0.35s ease-out; }

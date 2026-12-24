@@ -622,6 +622,9 @@ function chance(a: number, b: number, c: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** Every instrument `layerNotes` can ask for. */
+export const LAYER_INSTRUMENTS: InstrumentName[] = ['bell', 'ep', 'flute', 'guitar', 'kalimba', 'pad'];
+
 /**
  * What the place adds on one beat. `bar` counts from the start of the piece, `turn` tells
  * rounds apart. Phrases of eight bars: now and then one is left alone.

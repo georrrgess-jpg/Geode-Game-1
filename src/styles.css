@@ -620,7 +620,7 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 
 .claim-bar { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 16px; background: var(--cream); box-shadow: 0 0 0 2.5px var(--ink), 0 4px 0 2.5px var(--ink); }
 #hud .claim-bar { margin-left: 3px; margin-right: 3px; margin-bottom: 4px; }
-.claim-bar.is-ready { background: linear-gradient(180deg, #fff3b8, #ffd45c); animation: beckon-gold 1s ease-in-out infinite alternate; }
+.claim-bar.is-ready { background: linear-gradient(180deg, #fff3b8, #ffd45c); animation: beckon-gold 1s steps(6) infinite alternate; }
 .claim-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .claim-info strong { font-family: var(--display); font-weight: 400; font-size: 14px; }
 .claim-reward { display: flex; flex-wrap: wrap; gap: 3px 9px; font-size: 11px; }
@@ -642,7 +642,7 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
   box-shadow: 0 0 0 2.5px var(--ink), 0 4px 0 2.5px var(--ink);
 }
 #hud .goal { margin: 0 2px; }
-.goal.is-done { background: linear-gradient(180deg, #fff3b8, #ffd45c); animation: beckon-gold 0.9s ease-in-out infinite alternate; }
+.goal.is-done { background: linear-gradient(180deg, #fff3b8, #ffd45c); animation: beckon-gold 0.9s steps(6) infinite alternate; }
 .goal-ico { width: 46px; height: 46px; }
 .goal-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .goal-main h3 { font-family: var(--display); font-weight: 400; font-size: 15px; line-height: 1.15; }

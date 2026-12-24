@@ -67,7 +67,7 @@
   color: var(--cream);
 }
 .kit-card.is-gold { background: linear-gradient(180deg, #fff4b0, #ffc93c 60%, #f49f12); }
-.kit-card.is-ready { animation: kit-ready 0.9s ease-in-out infinite alternate; }
+.kit-card.is-ready { animation: kit-ready 0.9s steps(6) infinite alternate; }
 .kit-card.is-selected { box-shadow: var(--kit-lift), 0 0 0 7px #35e0ff, 0 0 18px 8px rgba(53, 224, 255, 0.55); }
 .kit-card.is-locked { background: linear-gradient(180deg, #4c7475, #2e5557); color: #e3f3ef; filter: saturate(0.6); }
 /* rarity: set --rar (RARITY_COLOR) */

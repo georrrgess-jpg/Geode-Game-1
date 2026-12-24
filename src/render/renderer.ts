@@ -47,7 +47,7 @@ const AWAY_AFTER = 6;
 /** How long after a blow the worn skin's burst is still asked to draw. */
 const SKIN_IMPACT = 1.5;
 /** How often a second the room is repainted behind an opened rock. */
-const HELD_ROOM_HZ = 12;
+const HELD_ROOM_HZ = 6;
 /** How far painting reaches under the header and dock, past their trim and rounded corners. */
 const HIDDEN_BLEED = 24;
 
