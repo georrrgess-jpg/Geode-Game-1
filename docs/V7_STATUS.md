@@ -3,8 +3,9 @@
 Read this first when picking the work up in a new session. It is kept current at every milestone.
 
 ## Safe points
-- **Last fully tested version:** commit `376d95c` and everything before it (335 unit tests, 34 browser tests).
-- **On the game link:** the v6 performance build. The link is only changed with a build that passed
+- **Last fully tested version:** commit `a7c4f74` (460 unit tests, 35 browser tests, layout gate at seven sizes),
+  tested 09:14 UTC on 25 December 2026.
+- **On the game link:** wave 1, commit `a7c4f74`. The link is only changed with a build that passed
   every test, so it always works, whatever state this branch is in.
 - Commits named "Checkpoint (untested)" are automatic backups of work in progress. They may not
   build. The commits between them say what they are.
@@ -12,9 +13,9 @@ Read this first when picking the work up in a new session. It is kept current at
 ## Waves
 | Wave | State |
 |---|---|
-| 1: scenery, smoothness, readable menus, pacing, first minutes, six skins, Titan rules | built and reviewed; in final tests (09:06 UTC) |
+| 1: scenery, smoothness, readable menus, pacing, first minutes, six skins, Titan rules | done, tested, on the game link |
 | Titan pictures (part of wave 2) | done: `src/assets/titan`, not shown in the game yet |
-| 2: break show, Gold Fever, streaks, Mega, meter patterns, Re-cut, Titan fights | ordered, not started |
+| 2: break show, Gold Fever, streaks, Mega, meter patterns, Re-cut, Titan fights | being built since 09:15 UTC |
 | 2b: Radiant crystals, cart mole, sound, vault, Deep Dig, five skins | ordered, only if usage allows |
 | 3: new places, reward track, Map, place rules, hammer perks, buddies, looks | ordered, only if usage allows |
 
