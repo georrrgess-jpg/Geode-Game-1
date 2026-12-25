@@ -29,6 +29,8 @@ export interface DigHost {
 export interface DigModel extends DigController {
   /** One ordinary rock was cracked; `worths` is what it paid, in plain Good common cracks. */
   crack(worths?: number): void;
+  /** A Gold Fever has paid this much, in plain cracks. */
+  fever(worths: number): void;
   /** After loading: open the dig for a player already past the unlock, pay off an old-style run, hand over hammers. */
   sync(): void;
   /** End a live run keeping the whole haul (the workshop is being started over). */
@@ -347,6 +349,14 @@ export function createDig(host: DigHost): DigModel {
       (1 + (perkOf(run).chain ?? 0));
   const coinsFor = (cracks: number): number =>
     Math.max(0, Math.round(D.DIG_PAY * cracks * (host.data().crackAvg ?? D.CRACK_AVG_START) * host.crackWorth()));
+  /** One crack's pay, taken into the average that prices the floors. */
+  function sample(worths: number): void {
+    if (!Number.isFinite(worths) || worths <= 0) return;
+    const s = host.data();
+    const n = (s.crackSamples = (s.crackSamples ?? 0) + 1);
+    const avg = s.crackAvg ?? D.CRACK_AVG_START;
+    s.crackAvg = avg + (Math.min(D.CRACK_SAMPLE_CAP, worths) - avg) / Math.min(D.CRACK_AVG_WINDOW, n + 10);
+  }
   const powerChance = (run: DigRun): number =>
     D.POWER_BASE + D.PICKS_STEP * gear('picks') + (has(run, 'whetstone') ? D.WHETSTONE_POWER : 0) +
     (perkOf(run).power ?? 0);
@@ -732,14 +742,14 @@ export function createDig(host: DigHost): DigModel {
       };
     },
 
+    fever(worths: number): void {
+      for (let i = 0; i < D.FEVER_CRACKS; i++) sample(worths / D.FEVER_CRACKS);
+    },
+
     crack(worths?: number): void {
       const s = host.data();
       // Counted from the first rock, so the average is already the player's own when the dig opens.
-      if (worths !== undefined && Number.isFinite(worths) && worths > 0) {
-        const n = (s.crackSamples = (s.crackSamples ?? 0) + 1);
-        const avg = s.crackAvg ?? D.CRACK_AVG_START;
-        s.crackAvg = avg + (Math.min(D.CRACK_SAMPLE_CAP, worths) - avg) / Math.min(D.CRACK_AVG_WINDOW, n + 10);
-      }
+      if (worths !== undefined) sample(worths);
       if (!unlocked()) return;
       if (!s.opened) {
         s.opened = true;

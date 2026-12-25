@@ -112,6 +112,8 @@ export const DIG_PAY = 6.8;
 // The average is kept in plain Good common cracks, so it follows upgrades and places at once.
 export const CRACK_AVG_START = 4;
 export const CRACK_AVG_WINDOW = 100;
+/** A Gold Fever counts as this many cracks in the average: about the time it takes. */
+export const FEVER_CRACKS = 4;
 /** One freak rock cannot move the average by more than this. */
 export const CRACK_SAMPLE_CAP = 90;
 /** Shares of a floor's coins. */

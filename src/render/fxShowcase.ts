@@ -199,6 +199,6 @@ export class Verdict {
       ctx.restore();
     }
     // across the upper third of the rock, and clear of the buttons down both sides
-    drawWord(ctx, this.word, stage, dpr, x, y - r * 0.42, this.age, VERDICT_LIFE, calm, stage.w - 118);
+    drawWord(ctx, this.word, stage, dpr, x, y - r * 0.42, this.age, VERDICT_LIFE, calm, stage.w - 140);
   }
 }

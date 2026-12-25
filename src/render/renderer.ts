@@ -571,7 +571,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       deniedAge += step;
       vfx.headline.calm = vfx.calm = reduced;
       vfx.hushed = paused;
-      vfx.holdBanner = !!view.split;
+      vfx.holdBanner = !!view.split || !!view.frenzy;
       if (reveal && view.split) {
         const life = (reveal.life = view.split.duration);
         // it comes back from the lens just before it leaves, or at once when a tap says so
@@ -823,7 +823,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       vfx.drawCoins(ctx);
       vfx.pay.draw(ctx, stage.geode.x, foot, stage.geode.r, layout.width - 24, d, reduced);
       // one thing at a time in the news band: the grade, then the news
-      if (!view.recut && !vfx.words && !vfx.hushed && !vfx.headline.busy) {
+      if (!view.recut && !view.frenzy && !vfx.words && !vfx.hushed && !vfx.headline.busy) {
         vfx.banner.draw(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, d, reduced);
       }
       vfx.drawText(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, layout.width, d);

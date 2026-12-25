@@ -5,6 +5,8 @@ import type { ActiveGeode, MegaSpot } from '../shared/types';
 export const MEGA_SPOT_BONUS = 0.15;
 /** Seconds they stay open. The needle waits for them. */
 export const MEGA_SPOT_TIME = 1.2;
+/** They open once the word on the blow (0.45 s) has cleared the rock, so none of their time is lost behind it. */
+export const MEGA_SPOT_DELAY = 0.45;
 
 /**
  * Where a crack can open, in rock units: all on the face of the big rock and above the pips, half a radius or more apart,

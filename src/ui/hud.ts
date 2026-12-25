@@ -625,22 +625,30 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       }
       // once the next rock is coming down it leaves small and low, so it never covers that rock
       const late = !split;
-      const size = r * (late ? 0.75 : 1.5);
-      const startY = y + r * (late ? 0.95 : -0.09);
+      const size = r * (late ? 0.6 : 1.5);
+      const startY = y + r * (late ? 0.3 : -0.09);
+      // and beside the rock, as the sum it was sold for stands at the foot of it
+      const startX = late ? x + (to.x < x ? -1 : 1) * r * 1.3 : x + (flightsApart(split) ? (i ? 1 : -1) * r * 0.62 : 0);
       const node = el('img', 'fx-find');
       node.src = url;
       node.alt = '';
       node.style.width = node.style.height = `${size}px`;
-      node.style.left = `${x + (flightsApart(split) ? (i ? 1 : -1) * r * 0.62 : 0) - size / 2}px`;
+      node.style.left = `${startX - size / 2}px`;
       node.style.top = `${startY - size / 2}px`;
       fxLayer.appendChild(node);
-      const dx = to.x - x;
+      const dx = to.x - startX;
       const dy = to.y - startY;
-      const an = animate(node, [
+      const an = animate(node, late ? [
+        { transform: 'translate(0,0) scale(0.4)', opacity: 0, easing: 'ease-out' },
+        { transform: 'translate(0,-6px) scale(1.1)', opacity: 1, offset: 0.35, easing: 'cubic-bezier(.5,0,.9,.7)' },
+        // down past the end of the sum before it turns to the tab
+        { transform: `translate(${dx * 0.12}px, ${dy * 0.6}px) scale(0.7)`, opacity: 1, offset: 0.75, easing: 'linear' },
+        { transform: `translate(${dx}px, ${dy}px) scale(0.32) rotate(20deg)`, opacity: 1 },
+      ] : [
         { transform: 'translate(0,0) scale(1)', opacity: 1, easing: 'cubic-bezier(.3,0,.6,1)' },
-        { transform: `translate(${dx * 0.25}px, ${late ? dy * 0.2 : -r * 0.35}px) scale(0.86) rotate(-8deg)`, opacity: 1, offset: 0.3, easing: 'cubic-bezier(.5,0,.9,.7)' },
-        { transform: `translate(${dx}px, ${dy}px) scale(${late ? 0.32 : 0.16}) rotate(20deg)`, opacity: 1 },
-      ], { duration: late ? 420 : 640, delay: i * 90, fill: 'backwards' });
+        { transform: `translate(${dx * 0.25}px, ${-r * 0.35}px) scale(0.86) rotate(-8deg)`, opacity: 1, offset: 0.3, easing: 'cubic-bezier(.5,0,.9,.7)' },
+        { transform: `translate(${dx}px, ${dy}px) scale(0.16) rotate(20deg)`, opacity: 1 },
+      ], { duration: late ? 560 : 640, delay: i * 90, fill: 'backwards' });
       if (an) an.onfinish = () => { node.remove(); land(); };
       else { node.remove(); land(); }
     }

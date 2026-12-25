@@ -10,7 +10,7 @@
 import './tutorial.css';
 import { TRAITS } from '../data/traits';
 import {
-  buddyFullBonus, FEVER_PAYOUT,
+  buddyFullBonus,
   GOLDEN_MULT, HAMMER_MASTERY_BONUS, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_FAIL_MULT, RECUT_WIN_MULT,
   SHELF_BONUS, TUTORIAL_DONE,
 } from '../game/balance';
@@ -409,7 +409,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         if (readOnlyRarity || sawRare || cracks >= 5 || age > 40) {
           if (!isReady(v) && !paused) return 'wait';
           readOnlyRarity = true;
-          return base('rare-told', `The shell shows the prize: blue is Rare (${RARITY_MULT.RARE}x), violet Epic (${RARITY_MULT.EPIC}x), gold Mythic (${RARITY_MULT.MYTHIC}x).`, {
+          return base('rare-told', `The shell shows at least this prize: blue is Rare (${RARITY_MULT.RARE}x), violet Epic (${RARITY_MULT.EPIC}x), gold Mythic (${RARITY_MULT.MYTHIC}x).`, {
             dim: true, lit: [light], next: 'Next', slot: slotFor(false),
           });
         }
@@ -525,7 +525,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       }
       case 'fever':
         if (!v.feverActive) return null;
-        return say('Gold Fever!', `${FEVER_PAYOUT}x coins for ${Math.round(v.feverDuration)} seconds. Tap fast!`);
+        return say('Gold Fever!', 'Tap the gold rocks as fast as you can!');
       case 'mega':
         if (!v.geode.isMega) return null;
         return say('Mega Geode', `Land ${MEGA_HITS} hits: big coins and ${MEGA_GEMS} gems.`);

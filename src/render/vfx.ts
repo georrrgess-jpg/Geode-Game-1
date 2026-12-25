@@ -121,7 +121,7 @@ export class Vfx {
   readonly headline = new Headline();
   /** Milestone ribbons, shown one after another near the bench. */
   readonly banner = new Banner();
-  /** Set by the renderer while a split is opening, so ribbons never cover the find. */
+  /** Set by the renderer while a split is opening or Gold Fever runs, so ribbons never cover the find or the total. */
   holdBanner = false;
   /** The game is paused for a tip or a sheet: words wait, unseen, until it closes. */
   hushed = false;

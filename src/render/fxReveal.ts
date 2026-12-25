@@ -497,14 +497,16 @@ export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, ca
   ctx.drawImage(img, -img.width / dpr / 2, -img.height / dpr / 2, img.width / dpr, img.height / dpr);
   if (!r.twin) detail.draw(ctx, tall * 0.4, tall * 0.23);
   ctx.restore();
-  // the stamp comes down on the name a moment later
+  // The stamp comes down a moment later, where the sum never reaches: on the plate's lower corner, or,
+  // as two names fill the plate of a twin, on the shell above its own crystal.
+  const { x: gx, y: gy, r: R } = stage.geode;
   const right = x + w / 2 + width / 2;
-  const top = cy - tall / 2;
+  const high = gy - R * 0.62;
   if (r.isNew || r.best) {
-    const at = r.twin ? x + w / 2 - 34 : right - (r.isNew ? 25 : 46);
-    drawWord(ctx, r.isNew ? 'new' : 'best', stage, dpr, at, top - 5, age - 0.16, 9, calm, Infinity, 0.09);
+    const at = r.twin ? gx - R * 0.55 : right - (r.isNew ? 30 : 48);
+    drawWord(ctx, r.isNew ? 'new' : 'best', stage, dpr, at, r.twin ? high : cy + tall / 2 - 8, age - 0.16, 9, calm, Infinity, -0.05);
   }
-  if (r.newTwin) drawWord(ctx, 'new', stage, dpr, right - 25, top - 5, age - 0.24, 9, calm, Infinity, 0.09);
+  if (r.newTwin) drawWord(ctx, 'new', stage, dpr, gx + R * 0.65, high, age - 0.24, 9, calm, Infinity, 0.05);
   ctx.restore();
 }
 

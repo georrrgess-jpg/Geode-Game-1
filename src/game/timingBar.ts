@@ -806,6 +806,9 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   ctx.restore();
 }
 
+/** Clear of the marker's jewel, which waits at that same end while the pattern is shown. */
+const TAG_INSET = 24;
+
 /** The pay figure, hung on the frame at the end away from the green. It jumps when the strike earns it. */
 function drawTag(ctx: Ctx, rect: Rect, view: RenderView, pay: number, struck: number, calm: boolean, dpr: number): void {
   const since = view.time - view.geode.spawnedAt;
@@ -814,7 +817,9 @@ function drawTag(ctx: Ctx, rect: Rect, view: RenderView, pay: number, struck: nu
   const pop = struck >= 0 && struck < 0.3 && !calm ? 1 + 0.35 * Math.sin((Math.PI * struck) / 0.3) : 1;
   const scale = (land < 1 ? 1 + 0.5 * (1 - land) : 1) * pop;
   const right = view.zones.second !== null || view.zones.center <= 0.55;
-  const x = right ? rect.x + rect.w - TAG_W / 2 + 8 : rect.x + TAG_W / 2 - 8;
+  // a Mega's marker never waits, and its pips need the room further in
+  const inset = TAG_W / 2 + (view.geode.pattern === 'shrink' ? -8 : TAG_INSET);
+  const x = right ? rect.x + rect.w - inset : rect.x + inset;
   const y = rect.y - BEZEL - TAG_H / 2 + 1;
   ctx.save();
   ctx.globalAlpha *= land;

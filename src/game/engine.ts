@@ -31,7 +31,7 @@ import { installDebugHook } from './debugHook';
 import { createCritter } from './critter';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
 import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
-import { MEGA_SPOT_BONUS, megaSpotsFor, spotUnder } from './megaSpots';
+import { MEGA_SPOT_BONUS, MEGA_SPOT_DELAY, megaSpotsFor, spotUnder } from './megaSpots';
 import {
   applyPattern, needleSpeedFor, PATTERN_AFTER_CRACKS, PATTERN_PAY, PATTERN_SHOW, PLAIN_ROLL, rollPattern, type PatternRoll,
 } from './pattern';
@@ -127,6 +127,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let feverLength = B.FEVER_DURATION; // of the Gold Fever now burning
   let frenzy: Frenzy | null = null;
   let spots: MegaSpot[] = [];
+  let spotsIn = 0; // seconds until the weak spots of the last blow open: its word is up until then
   let spotBonus = 0; // earned on the weak spots of the rock on the bench
   let streak = 0;
   let stepPaid = 0; // highest step of the ladder paid since the streak began
@@ -256,7 +257,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view.boostCracks = state.boostCracks;
     view.tutorial = state.tutorial;
     view.frenzy = frenzy ? frenzy.view() : null;
-    view.megaSpots = spots.length > 0 ? spots : null;
+    view.megaSpots = spots.length > 0 && spotsIn <= 0 ? spots : null;
     view.streakStep = stepAt(streak);
     view.streakNext = streakNext(streak);
     view.recutStage = cutBase > 0 ? cutStage : null;
@@ -699,6 +700,7 @@ export function createEngine(deps: EngineDeps): Engine {
     state.gems += gems;
     // the needle would have earned this in the same time
     gainXp(count * B.FEVER_ROCK_XP);
+    dig.fever(coins / worthAt());
     payout(coins, gems, 'fever');
     save();
   }
@@ -971,7 +973,7 @@ export function createEngine(deps: EngineDeps): Engine {
       recover = B.HIT_RECOVER_TIME;
       if (geode.isMega) {
         spots = megaSpotsFor(geode, geode.hitsDone);
-        if (spots.length > 0) emit({ type: 'mega-spots', spots: spots.length });
+        spotsIn = MEGA_SPOT_DELAY;
       }
       // a Mega's gems are announced with its coins: between its blows the eye belongs to the weak spots
       if (!geode.isMega) {
@@ -1221,7 +1223,10 @@ export function createEngine(deps: EngineDeps): Engine {
       feverLeft -= dt;
       if (feverLeft <= 0) endFever();
     }
-    if (spots.length > 0) {
+    if (spots.length > 0 && spotsIn > 0) {
+      spotsIn -= dt;
+      if (spotsIn <= 0) emit({ type: 'mega-spots', spots: spots.length });
+    } else if (spots.length > 0) {
       for (const s of spots) s.timeLeft = Math.max(0, s.timeLeft - dt);
       if (spots.every((s) => s.hit || s.timeLeft <= 0)) spots = [];
     }
@@ -1313,7 +1318,7 @@ export function createEngine(deps: EngineDeps): Engine {
     if (play < settleUntil && pause < 0.45) return;
     settleUntil = 0;
     // a thumb on CRACK, or the keyboard, takes the open weak spots in turn
-    if (spots.length > 0) return hitSpot(spots.find((s) => !s.hit));
+    if (spots.length > 0) return hitSpot(spotsIn > 0 ? null : spots.find((s) => !s.hit));
     switch (mode) {
       case 'ready':
         if (recover > 0 || time - geode.spawnedAt < B.SPAWN_TIME / 2 || holdsNeedle()) return;
@@ -1355,7 +1360,7 @@ export function createEngine(deps: EngineDeps): Engine {
     if (!frenzy && spots.length === 0) return tap();
     lastTapAt = play;
     if (frenzy) frenzyHit(frenzy.tapAt(u, v));
-    else hitSpot(spotUnder(spots, u, v));
+    else if (spotsIn <= 0) hitSpot(spotUnder(spots, u, v));
   }
 
   function hitSpot(spot: MegaSpot | null | undefined): void {
