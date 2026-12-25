@@ -67,7 +67,7 @@
   color: var(--cream);
 }
 .kit-card.is-gold { background: linear-gradient(180deg, #fff4b0, #ffc93c 60%, #f49f12); }
-.kit-card.is-ready { animation: kit-ready 0.9s steps(6) infinite alternate; }
+.kit-card.is-ready { box-shadow: var(--kit-lift), 0 0 18px 8px rgba(255, 206, 60, 0.8); }
 .kit-card.is-selected { box-shadow: var(--kit-lift), 0 0 0 7px #35e0ff, 0 0 18px 8px rgba(53, 224, 255, 0.55); }
 .kit-card.is-locked { background: linear-gradient(180deg, #4c7475, #2e5557); color: #e3f3ef; filter: saturate(0.6); }
 /* rarity: set --rar (RARITY_COLOR) */
@@ -149,9 +149,8 @@
   height: 190px;
   margin-top: -95px;
   border-radius: 50%;
-  background: repeating-conic-gradient(rgba(255, 236, 170, 0.2) 0 9deg, transparent 9deg 24deg);
-  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent);
-  mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3CradialGradient id='g' gradientUnits='userSpaceOnUse' cx='50' cy='50' r='50'%3E%3Cstop offset='.5' stop-color='%23ffeeb0'/%3E%3Cstop offset='1' stop-color='%23ffeeb0' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cpath fill='url(%23g)' d='M50 50L50.0 0.0L56.3 0.4zM50 50L65.5 2.4L71.3 4.8zM50 50L79.4 9.5L84.2 13.6zM50 50L90.5 20.6L93.8 25.9zM50 50L97.6 34.5L99.1 40.6zM50 50L100.0 50.0L99.6 56.3zM50 50L97.6 65.5L95.2 71.3zM50 50L90.5 79.4L86.4 84.2zM50 50L79.4 90.5L74.1 93.8zM50 50L65.5 97.6L59.4 99.1zM50 50L50.0 100.0L43.7 99.6zM50 50L34.5 97.6L28.7 95.2zM50 50L20.6 90.5L15.8 86.4zM50 50L9.5 79.4L6.2 74.1zM50 50L2.4 65.5L0.9 59.4zM50 50L0.0 50.0L0.4 43.7zM50 50L2.4 34.5L4.8 28.7zM50 50L9.5 20.6L13.6 15.8zM50 50L20.6 9.5L25.9 6.2zM50 50L34.5 2.4L40.6 0.9z'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.22;
   animation: kit-turn 24s linear infinite;
   pointer-events: none;
 }
@@ -604,3 +603,10 @@
   .sheet-icon { top: -8px; width: 58px; height: 58px; padding: 11px; }
   .grip { top: -13px; width: 66px; height: 25px; margin-left: -33px; }
 }
+
+/* ====================================================================== sparks (dom.ts keeps a set in each effects layer) */
+.spark, .spark-ring { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; font-style: normal; }
+.spark { width: 12px; height: 12px; border-radius: 3px; background-color: #ffd23f; box-shadow: 0 0 0 1.5px var(--ink); }
+.spark.is-star { width: 24px; height: 24px; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23fffbe0' d='M10 0L12.2 7.8L20 10L12.2 12.2L10 20L7.8 12.2L0 10L7.8 7.8z'/%3E%3C/svg%3E") center / contain no-repeat; box-shadow: none; }
+.spark-ring { width: 68px; height: 68px; border-radius: 50%; border: 5px solid #fff; }
+.fx-wave.is-kept { opacity: 0; }

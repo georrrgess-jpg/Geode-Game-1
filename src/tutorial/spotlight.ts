@@ -1,10 +1,13 @@
 /**
- * The onboarding view: a dimmed stage with lit holes over real controls, a tapping hand
- * and a speech card from Pip. Only the card's buttons take input, so the control being
- * taught is never blocked.
+ * The onboarding view: the workbench stays fully lit while the boards round it are dimmed, one
+ * control glows, a hand taps it, and a speech card sits on the clear wood of the dock. Only the
+ * card's buttons take input, so the control being taught is never blocked.
  */
+import { getCrystal } from '../data/catalog';
 import { drawBuddyPreview } from '../render/buddyArt';
+import { drawCrystal } from '../render/crystalArt';
 import { drawSprite } from '../render/sprites';
+import { HAND } from './hand';
 
 export interface Box {
   x: number;
@@ -21,7 +24,10 @@ export interface SpotScene {
   /** Short heading above the words. */
   title?: string;
   text: string;
-  holes: Box[];
+  /** Kept at full brightness, with soft edges, while the rest is dimmed. */
+  lit: Box[];
+  /** The one control that glows. */
+  glow: Box | null;
   /** Fingertip position and where the hand comes from. */
   hand: { x: number; y: number; from: 'above' | 'below' } | null;
   dim: boolean;
@@ -31,10 +37,12 @@ export interface SpotScene {
   next: string | null;
   skip: boolean;
   tone: 'say' | 'praise';
-  /** Areas the card should stay off if it can (never dimmed or lit). */
+  /** Clear wood for the card to sit on. */
+  slot: Box | null;
+  /** Areas the card should stay off if it can, when the slot is too small for it. */
   keep: Box[];
-  /** Preferred height for the card's centre when nothing is lit. */
-  at?: number;
+  /** A crystal to show in place of the coach's face. */
+  crystal?: string;
   /** A one-time tip: a small chip that sits exactly here, and a tap anywhere on it closes it. */
   band?: Box;
 }
@@ -44,15 +52,14 @@ export interface Spotlight {
   hide(): void;
 }
 
-const NS = 'http://www.w3.org/2000/svg';
 
-const HAND = `<svg viewBox="0 0 64 80" aria-hidden="true">
-  <path d="M25 4c4 0 6.500 3 6.500 7v22c1.500-2.500 8-2.800 9.500 1.500 2.500-2 8-1.500 9 2.800 3-1.500 8 .2 8 5.200v11c0 13-8 23-21 23-10 0-15-4-20-12L8 49c-2.500-4.500 3.500-9 7.500-5l3 3.500V11c0-4 2.500-7 6.500-7z"
-    fill="#FFF4DC" stroke="#1E1B2E" stroke-width="3.500" stroke-linejoin="round"/>
-  <path d="M31.500 33v11M41 35v10M50 39v8" stroke="#1E1B2E" stroke-width="3" stroke-linecap="round" fill="none"/>
-  <path d="M23 10v26" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"/>
-  <path d="M18 66c5 7 22 9 31 2" stroke="#E4C794" stroke-width="4" stroke-linecap="round" fill="none"/>
-</svg>`;
+/** How far a glow stays inside the screen, so it is never cut by the edge. */
+const EDGE = 6;
+/** Width of the soft edge between light and shade. */
+const FEATHER = 16;
+/** The shade is all soft edges: half size is plenty and costs a quarter. */
+const SHADE_SCALE = 0.5;
+const FACE = 112;
 
 const overlap = (a: Box, b: Box, pad = 0): number => {
   const w = Math.min(a.x + a.w, b.x + b.w + pad) - Math.max(a.x, b.x - pad);
@@ -60,29 +67,35 @@ const overlap = (a: Box, b: Box, pad = 0): number => {
   return w > 0 && h > 0 ? w * h : 0;
 };
 
-let uid = 0;
+const roundBox = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void => {
+  const k = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath();
+  c.moveTo(x + k, y);
+  c.arcTo(x + w, y, x + w, y + h, k);
+  c.arcTo(x + w, y + h, x, y + h, k);
+  c.arcTo(x, y + h, x, y, k);
+  c.arcTo(x, y, x + w, y, k);
+  c.closePath();
+};
 
 export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: () => void): Spotlight {
-  const id = `tut-mask-${uid++}`;
   const el = document.createElement('div');
   el.className = 'tut';
   el.dataset.testid = 'tutorial';
 
-  const svg = document.createElementNS(NS, 'svg');
-  svg.classList.add('tut-dim');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
-    <rect width="100%" height="100%" fill="#fff"/><g class="cut"></g></mask></defs>
-    <rect class="shade" width="100%" height="100%" mask="url(#${id})"/><g class="rings"></g>`;
-  const cut = svg.querySelector<SVGGElement>('.cut')!;
-  const rings = svg.querySelector<SVGGElement>('.rings')!;
+  const shade = document.createElement('canvas');
+  shade.className = 'tut-shade';
+  shade.setAttribute('aria-hidden', 'true');
+  const glow = document.createElement('i');
+  glow.className = 'tut-glow';
+  glow.setAttribute('aria-hidden', 'true');
 
   const card = document.createElement('div');
   card.className = 'tut-card';
   card.setAttribute('role', 'status');
   card.setAttribute('aria-live', 'polite');
   card.innerHTML = `
-    <div class="tut-say"><canvas width="112" height="112" aria-hidden="true"></canvas><div class="tut-words"><b></b><p></p></div></div>
+    <div class="tut-say"><canvas width="${FACE}" height="${FACE}" aria-hidden="true"></canvas><div class="tut-words"><b></b><p></p></div></div>
     <div class="tut-foot">
       <button type="button" class="tut-skip" data-testid="tutorial-skip">Skip</button>
       <span class="tut-dots" aria-hidden="true"></span>
@@ -110,76 +123,115 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
   hand.setAttribute('aria-hidden', 'true');
   hand.innerHTML = `<i></i><div>${HAND}</div>`;
 
-  el.append(svg, hand, card);
+  el.append(shade, glow, hand, card);
 
-  let shown: Box[] = [];
   let contentKey = '';
   let placeKey = '';
+  let shadeKey = '';
+  let glowKey = '';
+  let faceKey = '';
   let time = 0;
 
-  const rect = (cls: string): SVGRectElement => {
-    const r = document.createElementNS(NS, 'rect');
-    r.setAttribute('class', cls);
-    return r;
+  /** Paint the shade once per scene: solid, with the lit areas wiped out in soft steps. */
+  const paintShade = (lit: Box[], W: number, H: number): void => {
+    const key = `${W}x${H}|${lit.map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`).join(';')}`;
+    if (key === shadeKey) return;
+    shadeKey = key;
+    shade.width = Math.max(1, Math.round(W * SHADE_SCALE));
+    shade.height = Math.max(1, Math.round(H * SHADE_SCALE));
+    const c = shade.getContext('2d')!;
+    c.scale(SHADE_SCALE, SHADE_SCALE);
+    c.fillStyle = '#081a1c';
+    c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = 'destination-out';
+    const passes = 8;
+    for (const b of lit) {
+      for (let i = 0; i < passes; i++) {
+        // every pass takes an equal share of what is left, so the edge is an even ramp
+        const grow = FEATHER * (1 - i / (passes - 1));
+        c.globalAlpha = 1 / (passes - i);
+        roundBox(c, b.x - grow, b.y - grow, b.w + grow * 2, b.h + grow * 2, b.r + grow);
+        c.fill();
+      }
+    }
   };
 
-  const syncHoles = (targets: Box[], dt: number): void => {
-    while (cut.childElementCount < targets.length) {
-      const hole = rect('hole');
-      hole.setAttribute('fill', '#000');
-      cut.appendChild(hole);
-      rings.append(rect('ring'));
-    }
-    while (cut.childElementCount > targets.length) {
-      cut.lastElementChild!.remove();
-      rings.lastElementChild!.remove();
-    }
-    const k = 1 - Math.exp(-dt * 13);
-    shown = targets.map((t, i) => {
-      // New holes close in from slightly outside, drawing the eye.
-      const s = shown[i] ?? { x: t.x - 26, y: t.y - 26, w: t.w + 52, h: t.h + 52, r: t.r + 26 };
-      const mix = (a: number, b: number): number => (Math.abs(b - a) < 0.4 ? b : a + (b - a) * k);
-      return { x: mix(s.x, t.x), y: mix(s.y, t.y), w: mix(s.w, t.w), h: mix(s.h, t.h), r: mix(s.r, t.r) };
-    });
-    const pulse = 3 + Math.sin(time * 4.2) * 2.200;
-    shown.forEach((b, i) => {
-      const set = (node: Element, grow: number): void => {
-        node.setAttribute('x', String(b.x - grow));
-        node.setAttribute('y', String(b.y - grow));
-        node.setAttribute('width', String(Math.max(0, b.w + grow * 2)));
-        node.setAttribute('height', String(Math.max(0, b.h + grow * 2)));
-        node.setAttribute('rx', String(b.r + grow));
-      };
-      set(cut.children[i]!, 0);
-      set(rings.children[i]!, pulse);
-    });
+  const placeGlow = (b: Box | null, W: number, H: number): void => {
+    const key = b ? [b.x, b.y, b.w, b.h, W, H].map(Math.round).join() : '';
+    if (key === glowKey) return;
+    glowKey = key;
+    glow.hidden = !b;
+    if (!b) return;
+    const x = Math.max(EDGE, b.x);
+    const y = Math.max(EDGE, b.y);
+    glow.style.left = `${x}px`;
+    glow.style.top = `${y}px`;
+    glow.style.width = `${Math.min(W - EDGE, b.x + b.w) - x}px`;
+    glow.style.height = `${Math.min(H - EDGE, b.y + b.h) - y}px`;
+    glow.style.borderRadius = `${b.r}px`;
   };
 
-  /** Pick the spot for the card that covers the least and sits closest to the subject. */
+  /** Sit the card on its clear wood; where there is too little of it, cover what matters least. */
   const place = (scene: SpotScene, W: number, H: number): void => {
+    const { slot } = scene;
+    card.classList.remove('is-tight');
+    card.style.width = '';
+    if (slot) {
+      const width = Math.min(slot.w, 344);
+      card.style.width = `${Math.round(width)}px`;
+      if (card.offsetHeight > slot.h + 4 || width < 236) card.classList.add('is-tight');
+      if (card.offsetHeight <= slot.h + 14) {
+        card.style.left = `${Math.round(slot.x + (slot.w - width) / 2)}px`;
+        card.style.top = `${Math.round(Math.min(slot.y + (slot.h - card.offsetHeight) / 2, H - card.offsetHeight - 5))}px`;
+        return;
+      }
+      card.style.width = '';
+    }
     const cw = card.offsetWidth;
     const ch = card.offsetHeight;
     const handBox: Box | null = scene.hand
       ? { x: scene.hand.x - 34, y: scene.hand.from === 'above' ? scene.hand.y - 80 : scene.hand.y, w: 74, h: 80, r: 0 }
       : null;
-    // With nothing lit, the card waits near the top, out of the way of the action.
-    const focus = scene.holes[0];
-    const focusY = focus ? focus.y + focus.h / 2 : (scene.at ?? H * 0.17);
+    const focusY = slot ? slot.y + slot.h / 2 : H * 0.2;
     let best = { x: (W - cw) / 2, y: 8, score: Infinity };
     for (let y = 8; y <= Math.max(8, H - ch - 8); y += 6) {
       for (const x of [(W - cw) / 2, 8, W - cw - 8]) {
         const box = { x, y, w: cw, h: ch, r: 0 };
         let score = 0;
-        for (const h of scene.holes) score += overlap(box, h, 10) * 6;
+        if (scene.glow) score += overlap(box, scene.glow, 10) * 6;
         for (const h of scene.keep) score += overlap(box, h) * 2;
         if (handBox) score += overlap(box, handBox) * 3;
-        const dy = Math.abs(y + ch / 2 - focusY);
-        score += dy * 6 + Math.abs(x + cw / 2 - W / 2) * 9;
+        score += Math.abs(y + ch / 2 - focusY) * 6 + Math.abs(x + cw / 2 - W / 2) * 9;
         if (score < best.score) best = { x, y, score };
       }
     }
     card.style.left = `${Math.round(best.x)}px`;
     card.style.top = `${Math.round(best.y)}px`;
+  };
+
+  /** The coach, who blinks now and then, or the crystal being talked about. */
+  const paintFace = (crystal: string | undefined): void => {
+    const blink = !crystal && time % 3.4 < 0.14;
+    const key = crystal ?? (blink ? 'blink' : 'idle');
+    if (key === faceKey) return;
+    face.clearRect(0, 0, FACE, FACE);
+    face.save();
+    face.scale(2, 2);
+    try {
+      if (crystal) {
+        drawCrystal(face, getCrystal(crystal), 28, 28, 46, 0.5, { glow: true });
+        faceKey = key;
+      } else {
+        const drawn = (blink && drawSprite(face, 'buddy/0-blink', 28, 29, 60)) || drawSprite(face, 'buddy/0-idle', 28, 29, 60);
+        if (!drawn) drawBuddyPreview(face, 0, 27, 28, 62, time);
+        // until his picture has decoded he is drawn, and tried again
+        faceKey = drawn ? key : '';
+      }
+    } catch {
+      // The card works without its mascot.
+      faceKey = key;
+    }
+    face.restore();
   };
 
   return {
@@ -188,16 +240,20 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
       const fresh = !el.isConnected;
       if (fresh) {
         root.appendChild(el);
-        shown = [];
         contentKey = '';
         placeKey = '';
       }
+      const W = root.clientWidth;
+      const H = root.clientHeight;
+      // while it fades out the old picture stays on it
+      if (scene.dim) paintShade(scene.lit, W, H);
       el.classList.toggle('is-dim', scene.dim);
+      placeGlow(scene.glow, W, H);
       const { band } = scene;
       card.classList.toggle('is-chip', !!band);
       // whatever else lives in the band steps aside while a tip is in it
       root.toggleAttribute('data-tip-up', !!band);
-      const heading = scene.tone === 'praise' ? '' : scene.title ?? '';
+      const heading = scene.title ?? '';
       const next = `${scene.key}|${heading}|${scene.text}|${scene.next}|${scene.skip}|${scene.step}|${scene.tone}`;
       if (next !== contentKey) {
         const popped = contentKey.split('|')[0] !== scene.key;
@@ -214,45 +270,35 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
         dots.innerHTML = scene.step === null ? '' : Array.from(
           { length: scene.steps }, (_, i) => `<i class="${i < scene.step! ? 'done' : i === scene.step ? 'on' : ''}"></i>`,
         ).join('');
-        foot.hidden = scene.next === null && !scene.skip && scene.step === null;
+        foot.hidden = scene.next === null && !scene.skip;
         if (popped) {
           card.classList.remove('pop');
           void card.offsetWidth;
           card.classList.add('pop');
         }
       }
-      syncHoles(scene.holes, dt);
-      const W = root.clientWidth;
-      const H = root.clientHeight;
-      if (band) {
-        card.style.width = `${Math.round(band.w)}px`;
-        card.style.left = `${Math.round(band.x)}px`;
-        card.style.top = `${Math.round(band.y)}px`;
-      } else card.style.width = '';
-      const where = `${!!band}|${contentKey}|${W}x${H}|${[...scene.holes, ...scene.keep].map((b) => `${Math.round(b.x / 6)},${Math.round(b.y / 6)},${Math.round(b.w / 6)}`).join(';')}|${scene.hand ? Math.round(scene.hand.y / 6) : ''}`;
+      const near = (b: Box | null): string => (b ? `${Math.round(b.x / 4)},${Math.round(b.y / 4)},${Math.round(b.w / 4)},${Math.round(b.h / 4)}` : '');
+      const where = `${contentKey}|${W}x${H}|${near(band ?? scene.slot)}`;
       if (where !== placeKey) {
         placeKey = where;
-        if (!band) place(scene, W, H);
+        if (band) {
+          card.classList.remove('is-tight');
+          card.style.width = `${Math.round(band.w)}px`;
+          card.style.left = `${Math.round(band.x)}px`;
+          card.style.top = `${Math.round(band.y)}px`;
+        } else place(scene, W, H);
       }
+      hand.hidden = !scene.hand;
       if (scene.hand) {
-        hand.hidden = false;
         hand.classList.toggle('from-above', scene.hand.from === 'above');
         hand.classList.toggle('lean-left', scene.hand.x > W - 64);
-        hand.style.left = `${scene.hand.x}px`;
-        hand.style.top = `${scene.hand.y}px`;
-      } else hand.hidden = true;
-      face.clearRect(0, 0, 112, 112);
-      face.save();
-      face.scale(2, 2);
-      try {
-        const blink = time % 3.4 < 0.14 && drawSprite(face, 'buddy/0-blink', 28, 29, 60);
-        if (!blink && !drawSprite(face, 'buddy/0-idle', 28, 29, 60)) drawBuddyPreview(face, 0, 27, 28, 62, time);
-      } catch {
-        // The card works without its mascot.
+        hand.style.left = `${Math.round(scene.hand.x)}px`;
+        hand.style.top = `${Math.round(scene.hand.y)}px`;
       }
-      face.restore();
+      if (!band) paintFace(scene.crystal);
     },
     hide() {
+      if (!el.isConnected) return;
       el.remove();
       root.removeAttribute('data-tip-up');
     },

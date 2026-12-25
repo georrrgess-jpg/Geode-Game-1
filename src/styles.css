@@ -32,6 +32,9 @@
   --body: 'Nunito', 'Trebuchet MS', sans-serif;
   --outline: -1.5px -1.5px 0 var(--ink), 1.5px -1.5px 0 var(--ink), -1.5px 1.5px 0 var(--ink),
     1.5px 1.5px 0 var(--ink), 0 3px 0 var(--ink);
+  /* the same keyline for words under 18px, where the full one would close up the letters */
+  --outline-sm: -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink), 1px 1px 0 var(--ink),
+    0 2px 0 var(--ink);
   --spring: cubic-bezier(0.3, 1.7, 0.5, 1);
   --card-h: min(calc(100dvh - 48px), 980px, calc((100vw - 48px) * 16 / 9));
 }
@@ -91,7 +94,7 @@ body {
 
 /* ---------- short landscape: widen instead of squeezing ---------- */
 @media (max-height: 599px) {
-  #shell { width: min(100%, 640px); }
+  #shell { width: min(100%, 800px); }
 }
 
 /* ---------- desktop and tablet: a framed 9:16 cabinet ---------- */
@@ -219,6 +222,8 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
   --b: #ffb41f;
   --edge: #a4560a;
   --rim: #ffe9a6;
+  /* dark words sit well on a broad gloss; the cream tones below swap it for a thin glint over the words */
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0, rgba(255, 255, 255, 0.16) 45%, transparent 48%, transparent 80%, rgba(255, 255, 255, 0.2));
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -227,9 +232,7 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
   min-height: 46px;
   padding: 4px 14px;
   border-radius: 15px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0, rgba(255, 255, 255, 0.16) 45%, transparent 48%, transparent 80%, rgba(255, 255, 255, 0.2)),
-    linear-gradient(180deg, var(--a), var(--b));
+  background: var(--gloss), linear-gradient(180deg, var(--a), var(--b));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), inset 0 -4px 7px rgba(60, 10, 40, 0.24),
     0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink), 0 4px 0 2.5px var(--edge), 0 5px 0 3.5px var(--ink),
     0 9px 12px 1px rgba(1, 15, 18, 0.35);
@@ -246,16 +249,42 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 .btn .ico { flex: none; width: 20px; height: 20px; }
 .btn small { font-size: 11px; font-family: var(--body); font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; }
 .btn-gold { color: var(--ink); }
-.btn-green { --a: #74ffb2; --b: #0ca462; --edge: #075c39; }
-.btn-violet { --a: #5fd3c8; --b: #0f7579; --edge: #0b4d50; }
-.btn-red { --a: #ff8c96; --b: #bd1c3e; --edge: #6e0f28; }
-.btn-blue { --a: #92e8ff; --b: #1673d8; --edge: #0b3f85; }
-.btn-slate { --a: #5a9c9e; --b: #345a5c; --edge: #1c3f40; --rim: #b3d5cc; }
+/* cream words: these faces hold 4.5:1 behind the letters, so keep any lighter tone above or below them */
+.btn-green { --a: #07914c; --b: #056b3a; --edge: #04492a; --lit: rgba(110, 255, 170, 0.62); }
+.btn-violet { --a: #0b8583; --b: #086064; --edge: #064145; --lit: rgba(110, 250, 236, 0.55); }
+.btn-red { --a: #d92f4a; --b: #a81435; --edge: #6a0b22; --lit: rgba(255, 150, 140, 0.6); }
+.btn-blue { --a: #1a72cc; --b: #0f55b2; --edge: #0a3670; --lit: rgba(130, 220, 255, 0.6); }
+.btn-slate { --a: #3e7778; --b: #2b5254; --edge: #17383a; --rim: #cfe3cf; --lit: rgba(190, 240, 230, 0.4); }
 .btn-plate { --a: #fffaea; --b: #e8c88c; --edge: #9a7436; color: var(--ink); }
-.btn-green, .btn-violet, .btn-red, .btn-blue, .btn-slate { color: var(--cream); text-shadow: 0 2px 0 rgba(21, 36, 37, 0.85); }
+.btn-green, .btn-violet, .btn-red, .btn-blue, .btn-slate, .btn-wait {
+  --shade: rgba(0, 20, 24, 0.24);
+  --gloss:
+    radial-gradient(62% 20% at 50% 100%, var(--lit), transparent), radial-gradient(75% 34% at 50% -8%, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.16) 72%, transparent 76%);
+  color: var(--cream);
+  text-shadow: var(--outline-sm);
+}
 .btn-big { min-height: 56px; padding: 6px 22px; font-size: 22px; border-radius: 18px; }
 .btn-sm { font-size: 15px; padding: 3px 10px; border-radius: 13px; }
+.btn:is(.btn-green, .btn-violet, .btn-red, .btn-blue, .btn-slate, .btn-wait):is(.btn-big, .is-big) { text-shadow: var(--outline); }
 .btn:disabled { filter: saturate(0.55) brightness(0.92); }
+/* locked but reachable: a dark well that fills with gold on the way there. Set --p from 0 to 1. */
+.btn-wait {
+  --p: 0;
+  --rim: #e3b454;
+  --edge: #3a1f0e;
+  --fill: calc(clamp(0, var(--p), 1) * 100%);
+  background:
+    linear-gradient(270deg, #ffe58a 3px, rgba(255, 196, 60, 0.4) 3px, transparent 22px) 0 0 / var(--fill) 100% no-repeat,
+    linear-gradient(180deg, #ffd45e 3px, transparent 3px calc(100% - 4px), #ffd45e 0) 0 0 / var(--fill) 100% no-repeat,
+    linear-gradient(180deg, #a8660e, #804c08) 0 0 / var(--fill) 100% no-repeat,
+    linear-gradient(180deg, #04222a, #0d5054);
+}
+#hud .btn.btn-wait:not(.is-down) {
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 226, 150, 0.28),
+    0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink), 0 3px 0 2.5px var(--edge), 0 4px 0 3.5px var(--ink),
+    0 8px 10px 1px rgba(1, 15, 18, 0.35);
+}
+#hud .btn.btn-wait:disabled { filter: none; }
 .btn.can-buy { overflow: hidden; }
 .btn.can-buy::after, .up-shine {
   content: '';
@@ -327,8 +356,7 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 .meter.xp i { background: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0 28%, transparent 50%), linear-gradient(180deg, #b8f6ff, #2a85ea); }
 
 /* the news band: while the stage is saying something there, the place plate steps out of it */
-#hud .banner { transition: opacity 0.12s; }
-#shell[data-news] #hud .banner { opacity: 0; pointer-events: none; animation: none; }
+#shell[data-news] #hud .banner { opacity: 0; pointer-events: none; transition-duration: 0.08s; }
 
 /* ---------- layers and sheets ---------- */
 .layer { position: absolute; inset: 0; pointer-events: none; }
@@ -913,7 +941,7 @@ div.up-buy {
 
 /* a light catch along the lower lip and a deeper cast shadow */
 #hud .btn:not(.is-down) {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(255, 255, 255, 0.38), inset 0 -6px 8px rgba(60, 10, 40, 0.3),
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(255, 255, 255, 0.38), inset 0 -6px 8px var(--shade, rgba(60, 10, 40, 0.3)),
     0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink), 0 4px 0 2.5px var(--edge), 0 5px 0 3.5px var(--ink),
     0 10px 14px 2px rgba(1, 15, 18, 0.42);
 }
@@ -926,7 +954,8 @@ div.up-buy {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     animation-delay: 0ms !important;
-    transition-duration: 0.01ms !important;
+    /* not "very short": every element would then hand its colours down one frame late, level by level */
+    transition: none !important;
   }
 }
 

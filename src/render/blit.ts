@@ -4,6 +4,8 @@
  * between pixels, and the empty border round a picture costs as much to resample as the art.
  */
 import { SpriteCache, type Ctx } from './geodeUtil';
+import { GRID, SPRITE_BOUNDS } from './spriteBounds';
+import { spriteUrl } from './sprites';
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
 
@@ -22,7 +24,7 @@ export function snapBlit(ctx: Ctx, img: Picture, x: number, y: number, w: number
   ctx.setTransform(m);
 }
 
-const copies = new SpriteCache(48, 2_600_000);
+const copies = new SpriteCache(56, 3_400_000);
 const ids = new WeakMap<Picture, number>();
 let nextId = 0;
 
@@ -47,45 +49,25 @@ export interface Bounds {
 }
 
 const WHOLE: Bounds = { x0: 0, y0: 0, x1: 1, y1: 1 };
-const PROBE = 96;
 const known = new WeakMap<Picture, Bounds>();
+let table: Array<[string, Bounds]> | null = null;
 
+/**
+ * Looked up by the picture's address in a table made offline (art/sprite_bounds.py): reading its
+ * pixels here would force it to be decoded and copied back, in the middle of a break. A picture
+ * the table does not know is drawn whole.
+ */
 export function boundsOf(img: Picture): Bounds {
   let b = known.get(img);
   if (b) return b;
   b = WHOLE;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = PROBE;
-  const c = canvas.getContext('2d', { willReadFrequently: true });
-  if (c?.getImageData) {
-    c.drawImage(img, 0, 0, PROBE, PROBE);
-    let data: Uint8ClampedArray;
-    try {
-      data = c.getImageData(0, 0, PROBE, PROBE).data;
-    } catch {
-      known.set(img, b); // the browser will not let this picture be read: use all of it
-      return b;
-    }
-    let x0 = PROBE;
-    let y0 = PROBE;
-    let x1 = -1;
-    let y1 = -1;
-    for (let y = 0; y < PROBE; y++) {
-      for (let x = 0; x < PROBE; x++) {
-        if (!data[(y * PROBE + x) * 4 + 3]) continue;
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
-    }
-    // two probe pixels of margin on every side keep faint edges, rim strokes and their resampling
-    if (x1 >= 0) {
-      b = {
-        x0: Math.max(0, x0 - 2) / PROBE, y0: Math.max(0, y0 - 2) / PROBE,
-        x1: Math.min(PROBE, x1 + 3) / PROBE, y1: Math.min(PROBE, y1 + 3) / PROBE,
-      };
-    }
+  const src = img.getAttribute?.('src')?.split('?again')[0];
+  if (src) {
+    table ??= Object.entries(SPRITE_BOUNDS).flatMap(([name, [x0, y0, x1, y1]]) => {
+      const url = spriteUrl(name);
+      return url ? [[url, { x0: x0 / GRID, y0: y0 / GRID, x1: x1 / GRID, y1: y1 / GRID }] as [string, Bounds]] : [];
+    });
+    b = table.find(([url]) => url === src)?.[1] ?? WHOLE;
   }
   known.set(img, b);
   return b;

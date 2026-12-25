@@ -11,9 +11,8 @@ import {
 } from '../game/balance';
 import { OFFER_REVEAL_SECONDS } from '../game/engine';
 import { drawCrystal } from '../render/crystalArt';
-import { drawGeodePreview } from '../render/geodeRenderer';
 import { spriteUrl } from '../render/sprites';
-import { BANNER_TOP, computeStage, type Stage } from '../shared/layout';
+import { BANNER_TOP, computeStage, PLATE_HEIGHT, PLATE_TOP, type Stage } from '../shared/layout';
 import { formatNum, RARITY_LABEL } from '../shared/theme';
 import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, SoundSystem, UpgradeKind } from '../shared/types';
 import { createCelebrations } from './celebrate';
@@ -114,14 +113,13 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   // ------------------------------------------------------------ stage overlays
   const banner = button(
     'banner',
-    `<canvas class="banner-art"></canvas><span class="banner-text"><b></b><span class="banner-stars"></span></span><span class="banner-bar"><i></i></span><i class="dot" hidden></i>`,
+    `<span class="banner-face"><i class="banner-bar"></i></span><b></b><span class="banner-stars"></span><i class="dot" hidden></i>`,
     'tier-chip',
     (ev) => open('map', {}, ev.detail === 0),
   );
-  const bannerArt = banner.querySelector('canvas')!;
   const bannerName = banner.querySelector('b')!;
   const bannerStars = banner.querySelector<HTMLElement>('.banner-stars')!;
-  const bannerBar = banner.querySelector<HTMLElement>('.banner-bar > i')!;
+  const bannerBar = banner.querySelector<HTMLElement>('.banner-bar')!;
   const bannerDot = banner.querySelector<HTMLElement>('.dot')!;
 
   /** The rendered chest when it exists: ajar, light spilling out, once one is ready. */
@@ -152,7 +150,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const streak = el('div', 'streak', `${flameIcon('streak-flame')}<b>×0</b><small>streak</small>`, 'streak');
   const streakValue = streak.querySelector('b')!;
 
-  for (const n of [banner, chestBtn, streak]) n.style.top = `${BANNER_TOP}px`;
+  for (const n of [chestBtn, streak]) n.style.top = `${BANNER_TOP}px`;
+  // the stage reserves exactly this much for the plate, so a crown never ends up behind it
+  banner.style.top = `${PLATE_TOP}px`;
+  banner.style.height = `${PLATE_HEIGHT}px`;
 
   const objective = createObjective(ui, {
     open(kind, fromKeyboard) {
@@ -468,16 +469,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   let seenBuddy = engine.state().chiselLevel;
   let lastBump = 0;
 
-  function drawBanner(tier: number, stars: number): void {
-    const size = 34;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    bannerArt.width = bannerArt.height = size * dpr;
-    const ctx = bannerArt.getContext('2d');
-    if (!ctx) return;
-    ctx.scale(dpr, dpr);
-    drawGeodePreview(ctx, tier, size / 2, size / 2, size * 0.45, stars, 0.6);
-  }
-
   function syncStage(view: RenderView): void {
     const s = engine.state();
     const tier = view.selectedTier;
@@ -488,7 +479,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       bannerName.textContent = getTier(tier).place;
       bannerStars.innerHTML = Array.from({ length: 5 }, (_, i) => starIcon('', i >= prog.stars)).join('');
       banner.setAttribute('aria-label', `${getTier(tier).place}, ${prog.stars} mastery stars. Open the map.`);
-      drawBanner(tier, prog.stars);
     }
     // The thin bar fills toward the next place, then toward the next star.
     const next = engine.costs().nextTier;
@@ -532,8 +522,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     setClass(stageLayer, 'is-recutting', !!view.recut);
     setClass(root, 'is-striking', !!(view.swing || view.split || view.recut));
 
-    // a tall find reaches up behind the place plate, so the plate steps aside while the choice is open
-    setClass(banner, 'is-away', !!(view.recutOffer || view.recut));
+    // the plate leaves the picture to a great rock, to every swing and break, and to the choice after them
+    const great = view.geode.rarity !== 'COMMON';
+    setClass(banner, 'is-away', !!(great || (view.swing && !view.swing.isAuto) || view.split || view.recutOffer || view.recut));
 
     // the find is shown before the choice about it is asked
     const offer = view.split && view.split.t < OFFER_REVEAL_SECONDS ? null : view.recutOffer;
@@ -691,7 +682,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       }
       case 'level-up': {
         celebrations.push({ kind: 'level', level: e.level });
-        icoToast('level', trophyIcon(), `Level ${e.level}!`, 'Tap your level badge for the reward');
+        icoToast('level', trophyIcon(), `Level ${e.level}!`, 'Tap your badge to claim');
         pop(artisan, 1.3, 500);
         const at = centreIn(root, artisan);
         burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#2FE6C8'], 16, 52);

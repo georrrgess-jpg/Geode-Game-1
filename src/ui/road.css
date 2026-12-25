@@ -74,12 +74,12 @@
 .rd-ch.is-ahead .rbadge.is-chapter { filter: saturate(0.85); }
 .rd-ch-words { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .rd-ch-words small { font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: #8a5a32; }
-.rd-ch.is-ahead .rd-ch-words small { color: #9fe8dc; }
+.rd-ch.is-ahead .rd-ch-words small { color: #c4f5ea; text-shadow: var(--outline-sm); }
 .rd-ch-words b { font-family: var(--display); font-weight: 400; font-size: clamp(17px, 5.4cqw, 21px); line-height: 1.08; }
 .rd-status { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 8px 0 5px; border-radius: 10px; background: rgba(5, 40, 46, 0.85); color: var(--cream); font-size: 11px; font-style: normal; font-weight: 900; line-height: 1; white-space: nowrap; }
 .rd-status .ico { width: 15px; height: 15px; }
-.rd-status.is-you { background: linear-gradient(180deg, var(--ember-hi), var(--ember-deep)); box-shadow: 0 0 0 1px var(--wood-ink); text-shadow: 0 1px 0 var(--wood-ink); }
-.rd-status.is-done { background: linear-gradient(180deg, var(--jade), var(--jade-deep)); }
+.rd-status.is-you { background: linear-gradient(180deg, #cf5a10, #a53b0a); box-shadow: 0 0 0 1px var(--wood-ink); text-shadow: 0 1px 0 var(--wood-ink); }
+.rd-status.is-done { background: linear-gradient(180deg, #12935a, #0a6b40); }
 .rd-status.is-claim { padding-left: 9px; background: linear-gradient(180deg, #ffe58a, #f2a516); box-shadow: 0 0 0 1px var(--wood-ink); color: var(--wood-ink); animation: rd-beckon 0.9s ease-in-out infinite alternate; }
 @keyframes rd-beckon { to { transform: scale(1.09); } }
 .rd-fold { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgba(46, 22, 11, 0.18); }
@@ -112,9 +112,9 @@
 .rd-unlocks { display: flex; flex-wrap: wrap; gap: 4px; }
 .rd-unlock { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px 0 3px; border-radius: 10px; background: linear-gradient(180deg, var(--teal), var(--teal-deep)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 0 1px var(--wood-ink); color: var(--cream); font-size: 11px; font-weight: 900; line-height: 1; white-space: nowrap; text-shadow: 0 1px 0 var(--wood-ink); }
 .rd-unlock .ico { width: 16px; height: 16px; }
-.rd-unlock.is-power { background: linear-gradient(180deg, var(--ember), var(--ember-deep)); }
-.rd-unlock.is-row { background: linear-gradient(180deg, var(--jade), var(--jade-deep)); }
-.rd-unlock.is-mastery { background: linear-gradient(180deg, #e0a21a, #9a6106); }
+.rd-unlock.is-power { background: linear-gradient(180deg, #cf5a10, #a53b0a); }
+.rd-unlock.is-row { background: linear-gradient(180deg, #12935a, #0a6b40); }
+.rd-unlock.is-mastery { background: linear-gradient(180deg, #a8680c, #7c4904); }
 
 /* ---------- the levels of an open rank ---------- */
 #hud .rd-levels { display: flex; flex-direction: column; gap: 9px; padding: 11px 8px 11px 6px; border-top: 2px dashed rgba(46, 22, 11, 0.35); border-radius: 0 0 18px 18px; background: rgba(46, 22, 11, 0.14); }
@@ -138,7 +138,7 @@
   color: var(--cream);
 }
 .rd-node::before { content: ''; position: absolute; inset: 3px; clip-path: inherit; background: linear-gradient(160deg, #2e4a4d 45%, #1f373b 46%); }
-.rd-node b { position: relative; font-family: var(--display); font-weight: 400; font-size: 15px; text-shadow: 0 1.5px 0 var(--wood-ink); }
+.rd-node b { position: relative; font-family: var(--display); font-weight: 400; font-size: 15px; text-shadow: var(--outline-sm); }
 .rd-lvl.is-reached .rd-node { background: linear-gradient(180deg, #fff1b0, var(--brass-deep)); }
 .rd-lvl.is-reached .rd-node::before { background: linear-gradient(160deg, var(--jade) 45%, var(--jade-deep) 46%); }
 .rd-lvl.is-now .rd-node { filter: drop-shadow(0 0 5px var(--ember-hi)); animation: rd-here 1.2s ease-in-out infinite; }
@@ -162,7 +162,7 @@
 .rd-lvl.is-now .rd-card { box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 4.5px var(--ember), 0 0 0 6px var(--wood-ink); }
 .rd-lvl.is-next .rd-card { box-shadow: 0 0 0 2px var(--teal-hi), 0 0 10px 3px rgba(44, 196, 176, 0.5); }
 .rd-card-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
-.rd-you { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 9px 0 4px; border-radius: 10px; background: linear-gradient(180deg, var(--ember-hi), var(--ember-deep)); box-shadow: 0 0 0 1px var(--wood-ink); color: var(--cream); font-size: 11px; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; text-shadow: 0 1px 0 var(--wood-ink); }
+.rd-you { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 9px 0 4px; border-radius: 10px; background: linear-gradient(180deg, #cf5a10, #a53b0a); box-shadow: 0 0 0 1px var(--wood-ink); color: var(--cream); font-size: 11px; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; text-shadow: 0 1px 0 var(--wood-ink); }
 .rd-you .ico { width: 16px; height: 16px; }
 .rd-start { font-family: var(--display); font-size: 14px; }
 .rd-claim { flex: none; min-width: 68px; min-height: 48px; }
@@ -171,7 +171,10 @@
 .rd-state { display: flex; flex: none; flex-direction: column; align-items: center; min-width: 48px; }
 .rd-state .ico { width: 26px; height: 26px; }
 .rd-state small { font-size: 11px; font-weight: 900; white-space: nowrap; }
-.rd-state.is-done small { color: var(--jade-deep); }
+/* taken: a small jade seal, and only the pictures step back, so the words keep their full strength */
+.rd-state.is-done { flex-direction: row; justify-content: center; gap: 2px; height: 24px; padding: 0 9px 0 4px; border-radius: 12px; background: linear-gradient(180deg, #12935a, #0a6b40); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.35), 0 0 0 1.5px var(--wood-ink); color: var(--cream); }
+.rd-state.is-done .ico { width: 18px; height: 18px; }
+.rd-lvl.is-claimed .rd-tile :is(.ico, .rd-tile-art) { opacity: 0.6; }
 
 .rd-mastery { display: flex; align-items: center; gap: 9px; margin: 15px 4px 4px; padding: 12px 10px; border-radius: 18px; background: radial-gradient(60% 130% at 16% 50%, rgba(255, 196, 70, 0.55), transparent 80%), linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25), 0 0 0 2px var(--wood-ink), 0 0 0 4px var(--gold), 0 0 0 6px var(--wood-ink); color: var(--cream); }
 .rd-mastery > div { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }

@@ -30,6 +30,8 @@ import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
   type Grip, type Posed, type SwingKeys,
 } from './hammerSwing';
+import { makeCanvas, perf, pinDensity } from './geodeUtil';
+import { Rehearsal } from './rehearsal';
 import { Vfx } from './vfx';
 
 const IDLE_AFTER = 10;
@@ -176,8 +178,27 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     return keys;
   };
 
+  const rehearsal = new Rehearsal(vfx.headline);
+  const debug = typeof window === 'undefined' ? undefined : window.__GEODE_DEBUG__;
+  // for tests: pictures made and pixels read back since the last blow, and whether the next break is ready
+  if (debug) {
+    Object.assign(debug, { perf });
+    Object.defineProperty(debug, 'rehearsed', { get: () => rehearsal.done, enumerable: true, configurable: true });
+  }
+
   let heldRoom: HTMLCanvasElement | null = null;
   let heldStep = NaN;
+
+  /** Made with the layout, so the first break does not have to find room for a whole stage. */
+  function sizeHeldRoom(): HTMLCanvasElement {
+    if (!heldRoom) heldRoom = makeCanvas(canvas.width, canvas.height);
+    else if (heldRoom.width !== canvas.width || heldRoom.height !== canvas.height) {
+      heldRoom.width = canvas.width;
+      heldRoom.height = canvas.height;
+    }
+    heldStep = NaN;
+    return heldRoom;
+  }
 
   function drawRoom(to: CanvasRenderingContext2D): void {
     bg.draw(to, stage, bgView, layout);
@@ -189,21 +210,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
    * painted a few times a second onto its own canvas and copied from there, under the camera.
    */
   function drawHeldRoom(): void {
-    if (!heldRoom) heldRoom = document.createElement('canvas');
-    if (heldRoom.width !== canvas.width || heldRoom.height !== canvas.height) {
-      heldRoom.width = canvas.width;
-      heldRoom.height = canvas.height;
-      heldStep = NaN;
-    }
+    const room = heldRoom ?? sizeHeldRoom();
     const step = Math.floor(clock * HELD_ROOM_HZ);
     if (step !== heldStep) {
-      const to = heldRoom.getContext('2d', { alpha: false });
+      const to = room.getContext('2d', { alpha: false });
       if (!to) return drawRoom(ctx);
       heldStep = step;
       to.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
       drawRoom(to);
     }
-    ctx.drawImage(heldRoom, 0, 0, layout.width, layout.height);
+    ctx.drawImage(room, 0, 0, layout.width, layout.height);
   }
 
   /** Where the hammer is right now. */
@@ -514,6 +530,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       setStage(l);
       canvas.width = Math.round(l.width * l.dpr);
       canvas.height = Math.round(l.height * l.dpr);
+      sizeHeldRoom();
       repaintAll = true;
     },
 
@@ -594,6 +611,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const ox = Math.sin(clock * 91) * mag * 0.85;
       const oy = Math.cos(clock * 77) * mag * 0.85;
 
+      pinDensity(d);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       // the header and dock are solid, so nothing painted behind them is ever seen
@@ -770,6 +788,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         shell?.toggleAttribute('data-news', news);
       }
       ctx.restore();
+      // a quick player's swing is on its way already: better a little work now than all of it at the blow
+      if (!view.split && !view.recut) rehearsal.tick(view, options, stage, layout, visual, reduced);
+      pinDensity(0);
     },
 
     handle(e, view) {
@@ -785,6 +806,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           }
           return;
         case 'impact':
+          perf.canvases = perf.readbacks = 0;
           impactGrade = e.grade;
           if (!e.isAuto) lastHitGrade = e.grade;
           if (!e.isAuto) {

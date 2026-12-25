@@ -7,6 +7,8 @@ import type { Stage } from '../shared/layout';
 import { displayFont, INK } from '../shared/theme';
 import type { RenderView } from '../shared/types';
 import { clamp, easeInOut, easeOutBack, hash, shade, TAU, type Ctx } from './fxMath';
+import { dprOf } from './geodeUtil';
+import { Label } from './label';
 import type { Vfx } from './vfx';
 
 /** How far down the stage the left-hand buttons (chest, then Deep Dig) reach. */
@@ -166,6 +168,10 @@ export class BuddyChips {
     ctx.restore();
   }
 
+  /** The bonus tag as last written, and what it was written for. */
+  private readonly tag = new Label();
+  private tagFor = { stage: null as Stage | null, percent: -1, chips: -1, max: -1, dpr: 0, x: 0, y: 0, room: false };
+
   /**
    * The running bonus, over the buddy at the left edge and clear of the rock, with one pip per
    * chip. Hidden while a headline is up, then faded back in.
@@ -181,8 +187,28 @@ export class BuddyChips {
     const percent = Math.round(each * chips * 100);
     const age = clock - this.popAt;
     const pop = age >= 0 && age < 0.3 ? 1 + 0.22 * (easeOutBack(age / 0.3) - age / 0.3) : 1;
+    const dpr = dprOf(ctx);
+    const was = this.tagFor;
+    if (was.stage !== stage || was.percent !== percent || was.chips !== chips || was.max !== max || was.dpr !== dpr) {
+      this.writeTag(ctx, stage, percent, chips, max, dpr);
+    }
+    if (!was.room) return;
+    ctx.save();
+    ctx.globalAlpha *= shown;
+    if (pop !== 1) {
+      ctx.translate(was.x, was.y);
+      ctx.scale(pop, pop);
+      this.tag.draw(ctx, 0, 0);
+    } else this.tag.draw(ctx, was.x, was.y, true);
+    ctx.restore();
+  }
+
+  /** Choose where the tag goes and write it, once for each time it changes. */
+  private writeTag(ctx: Ctx, stage: Stage, percent: number, chips: number, max: number, dpr: number): void {
     const { x, r } = stage.geode;
     const home = stage.buddies[0]!;
+    const to = this.tagFor;
+    Object.assign(to, { stage, percent, chips, max, dpr, room: false });
     ctx.save();
     ctx.font = displayFont(13);
     // The tag never touches the rock: it takes the first spot that is wide enough beside it, under
@@ -207,58 +233,61 @@ export class BuddyChips {
       at(short, 0, true), at(short, pips ? 6.5 : 0, false),
     ].find((s) => s.free && size(s.words, s.gap) + 8 <= s.edge);
     // no room at all: the Buddy card has the count
-    if (!spot) return void ctx.restore();
-    const { words: text, h, cy } = spot;
-    const w = size(text, spot.gap);
-    const cx = Math.max(w / 2 + 5, Math.min(home.x, spot.edge - w / 2));
-    ctx.globalAlpha *= shown;
-    ctx.translate(cx, cy);
-    ctx.scale(pop, pop);
-    const pill = (grow: number): void => {
-      const rad = 11 + grow;
-      ctx.beginPath();
-      ctx.moveTo(-w / 2 - grow + rad, -h / 2 - grow);
-      ctx.arcTo(w / 2 + grow, -h / 2 - grow, w / 2 + grow, h / 2 + grow, rad);
-      ctx.arcTo(w / 2 + grow, h / 2 + grow, -w / 2 - grow, h / 2 + grow, rad);
-      ctx.arcTo(-w / 2 - grow, h / 2 + grow, -w / 2 - grow, -h / 2 - grow, rad);
-      ctx.arcTo(-w / 2 - grow, -h / 2 - grow, w / 2 + grow, -h / 2 - grow, rad);
-      ctx.closePath();
-    };
-    pill(3.5);
-    ctx.fillStyle = 'rgba(46,22,8,0.9)';
-    ctx.fill();
-    pill(2);
-    ctx.fillStyle = '#FFCB45';
-    ctx.fill();
-    pill(0);
-    const bg = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-    bg.addColorStop(0, '#1A9C90');
-    bg.addColorStop(1, '#0A4F52');
-    ctx.fillStyle = bg;
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    const ty = spot.gap ? -h / 2 + 11.5 : 1;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    ctx.strokeText(text, 0, ty);
-    ctx.fillStyle = '#FFF27A';
-    ctx.fillText(text, 0, ty);
-    if (spot.gap) {
-      for (let i = 0; i < max; i++) {
-        const px = (i - (max - 1) / 2) * spot.gap;
-        const py = h / 2 - 7;
-        ctx.beginPath();
-        ctx.moveTo(px, py - 3.6);
-        ctx.lineTo(px + 3.6, py);
-        ctx.lineTo(px, py + 3.6);
-        ctx.lineTo(px - 3.6, py);
-        ctx.closePath();
-        ctx.fillStyle = i < chips ? '#6BFFD0' : 'rgba(255,255,255,0.22)';
-        ctx.fill();
-      }
-    }
+    const w = spot ? size(spot.words, spot.gap) : 0;
     ctx.restore();
+    if (!spot) return;
+    to.room = true;
+    to.x = Math.max(w / 2 + 5, Math.min(home.x, spot.edge - w / 2));
+    to.y = spot.cy;
+    this.tag.paint(w + 9, spot.h + 9, dpr, (c) => paintTag(c, spot.words, w, spot.h, spot.gap, chips, max));
+  }
+}
+
+function paintTag(ctx: Ctx, text: string, w: number, h: number, gap: number, chips: number, max: number): void {
+  ctx.font = displayFont(13);
+  const pill = (grow: number): void => {
+    const rad = 11 + grow;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2 - grow + rad, -h / 2 - grow);
+    ctx.arcTo(w / 2 + grow, -h / 2 - grow, w / 2 + grow, h / 2 + grow, rad);
+    ctx.arcTo(w / 2 + grow, h / 2 + grow, -w / 2 - grow, h / 2 + grow, rad);
+    ctx.arcTo(-w / 2 - grow, h / 2 + grow, -w / 2 - grow, -h / 2 - grow, rad);
+    ctx.arcTo(-w / 2 - grow, -h / 2 - grow, w / 2 + grow, -h / 2 - grow, rad);
+    ctx.closePath();
+  };
+  pill(3.5);
+  ctx.fillStyle = 'rgba(46,22,8,0.9)';
+  ctx.fill();
+  pill(2);
+  ctx.fillStyle = '#FFCB45';
+  ctx.fill();
+  pill(0);
+  const bg = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  bg.addColorStop(0, '#1A9C90');
+  bg.addColorStop(1, '#0A4F52');
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const ty = gap ? -h / 2 + 11.5 : 1;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.strokeText(text, 0, ty);
+  ctx.fillStyle = '#FFF27A';
+  ctx.fillText(text, 0, ty);
+  if (gap) {
+    for (let i = 0; i < max; i++) {
+      const px = (i - (max - 1) / 2) * gap;
+      const py = h / 2 - 7;
+      ctx.beginPath();
+      ctx.moveTo(px, py - 3.6);
+      ctx.lineTo(px + 3.6, py);
+      ctx.lineTo(px, py + 3.6);
+      ctx.lineTo(px - 3.6, py);
+      ctx.closePath();
+      ctx.fillStyle = i < chips ? '#6BFFD0' : 'rgba(255,255,255,0.22)';
+      ctx.fill();
+    }
   }
 }

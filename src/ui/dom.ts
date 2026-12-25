@@ -118,52 +118,90 @@ export function centreIn(root: Element, node: Element): { x: number; y: number }
   return { x: b.left + b.width / 2 - a.left, y: b.top + b.height / 2 - a.top };
 }
 
-const MAX_SPARKS = 90;
+/** Sparks a layer keeps for good, and the most it ever holds when several big moments overlap. */
+const SPARKS = 24;
+const MOST_SPARKS = 48;
+/** Size a spark is painted at; it is only ever scaled from there. */
+const SPARK = 12;
+
+interface SparkPool {
+  bits: HTMLElement[];
+  /** Until when each one is in the air. */
+  busy: number[];
+  next: number;
+  rings: HTMLElement[];
+  ring: number;
+}
+const pools = new WeakMap<HTMLElement, SparkPool>();
+
+/**
+ * Lay out a layer's sparks before they are needed. They stay in the page, unseen, and only ever
+ * move: making and removing a dozen nodes on every tap cost more than the sparks themselves.
+ */
+export function warmSparks(layer: HTMLElement): SparkPool {
+  let pool = pools.get(layer);
+  if (pool?.bits[0]?.parentNode === layer) return pool;
+  pool = { bits: [], busy: [], next: 0, rings: [el('i', 'spark-ring'), el('i', 'spark-ring')], ring: 0 };
+  pools.set(layer, pool);
+  for (let i = 0; i < SPARKS; i++) addSpark(pool);
+  layer.prepend(...pool.rings, ...pool.bits);
+  return pool;
+}
+
+function addSpark(pool: SparkPool): HTMLElement {
+  const i = pool.bits.length;
+  const bit = el('i', i % 3 === 0 ? 'spark is-star' : 'spark');
+  pool.bits.push(bit);
+  pool.busy.push(0);
+  return bit;
+}
 
 /** DOM particle burst: ring, shards and twinkles flung from a point. */
 export function burst(
   layer: HTMLElement, x: number, y: number, colors: string[], count = 18, radius = 66,
 ): void {
-  if (reducedMotion()) count = Math.ceil(count / 3);
-  const ring = el('i', 'fx-ring');
-  ring.style.left = `${x}px`;
-  ring.style.top = `${y}px`;
+  if (reducedMotion()) return;
+  const pool = warmSparks(layer);
+  const ring = pool.rings[pool.ring++ % pool.rings.length]!;
   ring.style.borderColor = colors[0] ?? '#fff';
-  layer.appendChild(ring);
-  const ra = animate(
+  const at = `translate(${x}px, ${y}px) translate(-50%,-50%)`;
+  animate(
     ring,
-    [
-      { transform: 'translate(-50%,-50%) scale(0.2)', opacity: 1 },
-      { transform: `translate(-50%,-50%) scale(${radius / 34})`, opacity: 0 },
-    ],
+    [{ transform: `${at} scale(0.2)`, opacity: 1 }, { transform: `${at} scale(${radius / 34})`, opacity: 0 }],
     { duration: 420, easing: 'cubic-bezier(.1,.7,.3,1)' },
   );
-  if (ra) ra.onfinish = () => ring.remove();
-  else ring.remove();
 
-  for (let i = 0; i < count && layer.childElementCount < MAX_SPARKS; i++) {
-    const p = el('i', i % 3 === 0 ? 'fx-bit fx-star' : 'fx-bit');
-    const a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+  const now = performance.now();
+  // the few there are fly bigger where many were asked for
+  const flown = Math.min(count, SPARKS);
+  const grown = Math.min(1.35, Math.sqrt(count / flown));
+  for (let i = 0; i < flown; i++) {
+    let k = pool.next;
+    if (pool.busy[k]! > now && pool.bits.length < MOST_SPARKS) {
+      k = pool.bits.length;
+      layer.prepend(addSpark(pool));
+    }
+    pool.next = (k + 1) % pool.bits.length;
+    const p = pool.bits[k]!;
+    const a = (i / flown) * Math.PI * 2 + Math.random() * 0.5;
     const d = radius * (0.55 + Math.random() * 0.65);
-    const size = 6 + Math.random() * 8;
-    p.style.left = `${x}px`;
-    p.style.top = `${y}px`;
-    p.style.width = p.style.height = `${size}px`;
-    p.style.background = colors[i % colors.length] ?? '#fff';
-    layer.appendChild(p);
-    const dx = Math.cos(a) * d;
-    const dy = Math.sin(a) * d - radius * 0.25;
-    const an = animate(
+    const size = ((6 + Math.random() * 8) / SPARK) * grown;
+    const dx = x + Math.cos(a) * d;
+    const dy = y + Math.sin(a) * d - radius * 0.25;
+    const mx = x + (dx - x) * 0.75;
+    const my = y + (dy - y) * 0.75;
+    const duration = 520 + Math.random() * 280;
+    pool.busy[k] = now + duration;
+    if (k % 3) p.style.backgroundColor = colors[i % colors.length] ?? '#fff';
+    animate(
       p,
       [
-        { transform: 'translate(-50%,-50%) scale(0.4) rotate(0deg)', opacity: 1 },
-        { transform: `translate(calc(-50% + ${dx * 0.75}px), calc(-50% + ${dy * 0.75}px)) scale(1.1) rotate(160deg)`, opacity: 1, offset: 0.45 },
-        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy + 34}px)) scale(0.1) rotate(320deg)`, opacity: 0 },
+        { transform: `translate(${x}px, ${y}px) translate(-50%,-50%) scale(${size * 0.4}) rotate(0deg)`, opacity: 1 },
+        { transform: `translate(${mx}px, ${my}px) translate(-50%,-50%) scale(${size * 1.1}) rotate(160deg)`, opacity: 1, offset: 0.45 },
+        { transform: `translate(${dx}px, ${dy + 34}px) translate(-50%,-50%) scale(${size * 0.1}) rotate(320deg)`, opacity: 0 },
       ],
-      { duration: 520 + Math.random() * 280, easing: 'cubic-bezier(.15,.6,.4,1)' },
+      { duration, easing: 'cubic-bezier(.15,.6,.4,1)' },
     );
-    if (an) an.onfinish = () => p.remove();
-    else p.remove();
   }
 }
 

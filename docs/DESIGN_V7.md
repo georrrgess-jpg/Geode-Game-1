@@ -1,356 +1,284 @@
 # Geode Crack v7: the Grand Expedition
 
-Status: DRAFT 1 (before the reviewers' findings). Sections marked OPEN are settled in draft 2.
+Status: DRAFT 2. Settled against eight play reviews (progression, first 20 minutes, performance, Deep
+Dig, vault, art, feel, layout). Work orders live outside the repository; this file is the design.
 
 ## 1. Vision
-Until now the game was one room that slowly got richer. In v7 the workbench travels. Every place is a
-real location you can see behind the bench, with its own light, weather, music colour and a great
-Titan geode that guards it. The collection gets a second, shining layer (Radiant crystals), the vault
-doubles its wardrobe, and a free 28-day expedition gives a reason to come back that never asks for
-money or makes anyone feel behind. Under all of it the break itself gets lighter to draw, because a
-smooth crack is the product. Rule of scope: a feature ships polished or it moves to the next wave.
+Until now the game was one room that slowly got richer. In v7 the workbench travels: every place is a
+real location behind the bench, guarded by a Titan with a face. But the reviews agree on what matters
+more than any new system: the break itself. A player cracks a rock every four seconds for hours, so
+v7 spends most of its effort there: the hammer is seen to hit, the crystal is seen before the coins,
+no two breaks look alike, Gold Fever is a frenzy, a streak is a climb, the meter asks new questions.
+Around that, things arrive when the player needs them (a new place about every half hour early on,
+a Titan rank in each gap), and nothing new is allowed to add noise: one attention channel, a HUD that
+rests, a picture that stays sharp and smooth. Rule of scope: a feature ships polished or it moves on.
 
-## 2. What is in, what is cut
-
-| Feature | Verdict | Wave |
+## 2. What the reviews changed
+| Draft 1 | Draft 2 | Why |
 |---|---|---|
-| Place scenery on the main stage (8 places) | IN, the headline | 1 |
-| Smoother breaks, measured | IN | 1 |
-| Vault skins 15 to 30 (6 + 5 + 4) | IN | 1, 2, 3 |
-| Titans: one boss geode per place, three medals, trophy | IN (rules in wave 1, screen in wave 2) | 1 + 2 |
-| Radiant crystals | IN, as a live canvas treatment, no new renders | 2 |
-| Stage creature with a prize (the cart mole) | IN | 2 |
-| Streak, Gold Fever and Mega feel pass | IN, shaped by the core loop review | 2 |
-| Four new places (9 to 12), 24 crystals, shells, islands, backdrops, Titans | IN, after the first eight | 3 |
-| Free expedition pass (28 days, daily and weekly quests) | IN | 3 |
-| Trophy shelf (Titan trophies shown on the place card and the stage shelf) | IN, small | 2 |
-| Achievements screen / separate trophy room | CUT (goals, shelf, medals and the pass already cover it) | - |
-| Second cosmetic kind (bench stages, needle styles, break effects) | CUT for v7; skins get impact effects instead | - |
-| Interleaving new places between old ones | CUT: it would renumber saved places | - |
+| Titans: one fight, three accuracy medals, wake at 25 cracks | Three ranks, each its own fight, waking at 25, 100 and 300 cracks | one fight was over three minutes after a place opened and paid less than one upgrade |
+| Radiant: one chance for every crystal | Chance scaled by rarity, guarantee aimed at a missing one, row bonus | a Mythic Radiant would have taken about 13 hours at one place |
+| Places 9 to 12 as a tail after ten hours | Wave 1 fixes the early curve; wave 3 re-lays the whole ladder so the twelfth place is the ten hour goal | this player would not have seen a new place for days |
+| Skins: 15 more of the same kind | New colours, nameable shapes, themed hafts; repeats cut; duplicates become stars | 10 of 15 skins were orange-brown mallets; 98% of keys were duplicates |
+| Pass: three daily and three weekly quests | Fed by ordinary goals, lives on the Goals screen, first skin at level 3, no weeklies | it stopped after 15 minutes a day |
+| Cart mole on the bench front, only while idle | His band takes no swings while he crosses; he carries a visible prize | he would have stolen swings and broken streaks |
+| Performance: a millisecond budget | A budget of counts (canvases, readbacks, loops, layers, nodes) | counts are stable on any machine |
+| (not in draft 1) | The whole feel group; the first minutes; stage legibility; economy | the feel review held the most valuable findings of all |
 
-## 3. Decisions that shape everything
+## 3. Decisions
 
-### 3.1 Place and era live together
-- **Place = where you are.** It owns everything behind the bench: a rendered backdrop, a foreground
-  dressing layer, drifting ambient life (motes, snow, embers, fireflies) and the fever tint.
-- **Era = what you own.** It keeps the bench, plinth, lamp, shelf and props (the workshop kit that
-  grows with the artisan level). The wall, window frame and window view of the room are retired from
-  the main stage. They stay in the repository as the fallback when a place picture is missing (rule 8)
-  and for the era thumbnails on the Level Road.
-- The lamp hangs from an awning band that every backdrop carries along its top edge. The shelf hangs
-  from the same awning on two cords drawn in code.
-- The `window` secret keeps its id and hotspot: it becomes the landmark of the place (lighthouse,
-  water mill, ice arch). Each backdrop puts its landmark there.
-- Changing place plays a 0.7 s travel wipe (old scene slides and fades out, new one in); with reduced
-  motion it is a plain cross-fade.
+### 3.1 Place and era
+Place owns everything behind the bench: a rendered backdrop, foreground dressing, ambient life, the
+light on the bench and the fever tint. Era keeps the bench, plinth, lamp, shelf and props. The old
+room wall and window remain only as the fallback when place art is missing and as Level Road
+thumbnails; the road's "New room" prizes are relabelled "Bench upgrade". Every backdrop carries an
+awning the lamp and shelf hang from, and its landmark is the old `window` secret.
 
-### 3.2 Twelve places without touching old saves
-Places 1 to 8 keep their numbers, prices and pacing windows. Places 9 to 12 come after the Meteor
-Crater as the far expedition: 9 Coral Lagoon, 10 Glowcap Hollow, 11 Storm Spire, 12 Prism Sanctum.
-The eighth place is still reached at about ten hours; the last four are a long tail (targets in 6.3).
-OPEN: confirm with the player that "about 10 hours to the last place" may become "about 10 hours to
-the Meteor Crater, about a day of play to the Prism Sanctum".
+### 3.2 The ladder
+- **Wave 1 (eight places):** place 3 at 21 to 26 minutes (was 35 to 50), place 4 at 50 to 64, 5 at
+  98 to 125, 6 at 175 to 220, 7 at 310 to 380, 8 at about ten hours. No stretch over 4 minutes with
+  nothing new in the first two hours; Power maximums raised so nothing sits at its cap for more than
+  10 minutes; the test player claims shelves like a real one; goals keep growing past lap three.
+- **Wave 3 (twelve places):** the ladder is re-laid so the LAST place is the ten hour goal, as the
+  player asked. Target for the average simulated player: places open at about 9, 26 and 56 minutes,
+  then 1.5, 2.1, 2.9, 3.8, 4.9, 6.2, 8.6 and 10.5 hours. Hard rule: no save may earn less per crack
+  at any place than it does after wave 1. The target is reached by lowering the unlock prices of the
+  later places and the upgrade prices that gate them (starting unlock prices 0, 60K, 1.5M, 10M, 55M,
+  240M, 1.1B, 4.5B, 20B, 100B, 500B, 2.5T, tuned by the simulator) and, where needed, by raising pay
+  at places 3 to 8, never by cutting pay. Places 9 to 12 pay more than place 8 in the same ratio the
+  earlier steps use. A unit test compares the base value of every place with the wave 1 numbers and
+  fails if any is lower. Numbers keep their places: no renumbering, no save change.
+- Titans never gate a place.
 
-### 3.3 Fair play
-Every chance is printed where it is used (Radiant odds in Crystals, creature prizes in its tip, pass
-rewards in full from day one). Titans cost nothing to try and nothing to retry. Season skins become
-craftable with dust once their season ends, so nothing is lost by missing days. Nothing is sold.
+### 3.3 One attention channel
+The objective bar shows the single best next thing, in order: place affordable, Titan awake, goal
+done, level prize, chest, daily gift, five or more keys; otherwise "Next: Sandstone Canyon 34%" on a
+square-root bar. At most two red badges on screen; others are a quiet gold dot. At most six looping
+animations at idle. New systems open one at a time: Titans at place 2, Radiants when the first shelf
+fills, the pass at level 8. New saves meet the interface piece by piece; old saves see no change.
 
-## 4. Waves
+### 3.4 Fair play
+Every chance is printed where it is used. The rarity jump is honest by construction: the true rarity
+is rolled at spawn as always and some shells merely show a step lower. Vault tension lights only
+steps the find really reaches. Titans, retries, the mole and the pass cost nothing and punish
+nothing. Season skins become craftable when their season ends. Nothing is sold.
 
-Each wave ends tested, committed and playable. Order = what the player sees soonest (the player is at
-place 2, level 5, so late-game content is last).
+## 4. Waves (work ends 13:00 UTC; every wave ends tested, committed and playable)
 
-**Wave 1 (about 90 min build): "It looks like I went somewhere, and it is smooth."**
-1. `scenery`  code: place scenery system on the stage, ambient life, travel wipe, fallbacks.
-2. `places-a` Blender: backdrops and foregrounds, places 1 to 4.
-3. `places-b` Blender: backdrops and foregrounds, places 5 to 8.
-4. `skins-1`  Blender + code: six new vault skins.
-5. `smooth`   code: break and frame pacing work against a measured budget.
-6. `titan-core` code: Titan rules, data, save and tests (no screen yet).
-7. `fixes-1`  code: the top findings of the reviews (first 20 minutes, layout, menus). OPEN: scope.
+**Standing rule, from the player: every wave gives all three.** New content (things to find and
+places to go), better mechanics (things to do that were not there), and better looks of what is
+already there. A wave that lacks one of the three is not ready to ship; if an order slips, another
+of the same kind is pulled forward.
 
-**Wave 2: "There is a boss, a shining crystal and a little thief."**
-Titan fight screen and art (Blender: 8 Titan geodes), Titan entry on the place plate and Map card,
-trophies; Radiant crystals (engine, break treatment, Crystals sheet); the cart mole (Blender, 3
-frames); streak, Fever and Mega feel pass; five more skins; fixes from the wave 1 review.
+| Wave | Content | Mechanics | Looks |
+|---|---|---|---|
+| 1 | scenery for places 1 to 8, six skins | Titan rules, a ladder with no lulls, a first ten minutes that teaches by play | smooth breaks, legible text and layout, stage-clear fixes |
+| 2 | eight Titans, Radiant crystals, the cart mole, five skins | the feel group (finds, meter patterns, streak, Gold Fever taps), Titan fights, Deep Dig reach | the break as a show, the vault reveal, sound |
+| 3 | places 9 to 12 with rocks, 24 crystals and four Titans, the pass with four prize skins | a rule for every place, hammers that play differently, buddies with jobs, Deep Dig tools and doors, pass quests | stage light, cradle and meter, one standard for menus and reward screens, the Map, Mythics and rocks without purple, hammer roles, Deep Dig tiles |
+| 4 (outline) | relic sets, mastery tasks for places already cleared, a second set of prize skins | whatever the reviews of waves 2 and 3 find weakest; goal variety (quick, skill, journey); gem sinks | landscape and tablet layouts, the intro film, anything the fresh pictures still show below standard |
 
-**Wave 3: "The world got bigger and it wants me back tomorrow."**
-Places 9 to 12 (catalog, shells, crystals, islands, backdrops, music layers, Titans, pacing tests);
-expedition pass (model, quests, sheet, three season skins plus the Titan skin); Map upgrade to twelve
-stops with backdrop thumbnails.
+**Wave 1, building now: "It looks like I went somewhere, it is smooth, and the next place is close."**
+`scenery`, `places-a`, `places-b` (stage scenery for places 1 to 8); `smooth` (nothing created during
+a break, a quality ratchet that recovers, sound work off the first seconds, a resting HUD, 12 nodes a
+crack); `fixes-1` (slim place plate, crown always visible, the strike seen, ten-key card backs);
+`legible` (contrast, text sizes, header, automatic layout check); `economy` (3.2); `first-minutes`
+(never dim a reward, Claim taught, the player's tap lands the film's blow, returning players in two
+seconds, staged interface for new saves); `skins-1` (six skins); `titan-core` (rules, save, tests).
 
-**Wave 4 (if time remains): polish only.** Review findings, performance on the new screens, tuning.
+**Wave 2: "Every crack is a show, and there is a boss."**
+`break-show`, `fever-streak`, `timing` (section 5.5, after the lead lays the feel contract);
+`titan-art-a`, `titan-art-b`, `titan-screen`; `radiant-mole`; `sound`; `vault-show`; `dig-reach`;
+`skins-2` (rubber duck, boombox, jade dragonfly, sun scarab, world tree).
 
-## 5. Frozen contracts
+**Wave 3: "The world got bigger, plays differently everywhere, and looks finished."**
+Content: `places-c`, `rocks`, `crystals`, `titans-c`, `map-art`, `prize-skins` (art) and `world`
+(data, fallbacks, the re-laid ladder of 3.2), `pass`. Mechanics: `place-rules` (one rule each for
+places 2 and 6 to 12: seam, molten, sealed, star shower, tidal, glow chain, charged, prism),
+`hammer-perks` (each special hammer keeps its pay and gains a way to play), `buddies` (chips earned
+by hits, high five, Chipper, Spotter and Polisher), `dig-depth` (two tools packed, two doors between
+floors, a clear bank or fight card). Looks: `look-stage` (cradle, meter housing, lamp light, bench,
+idle life), `look-menus` (one kit for headers, panels, cards, buttons, tabs, motion and reward
+screens), `map`, `mythics`, `hammer-roles`, and the Deep Dig's rendered tiles and five depths.
+The frozen names, colours and anchors for places 9 to 12 are in the order folder's `w3-content.md`.
+`world` tunes the ladder last, after `place-rules`, `hammer-perks` and `buddies` are in, since all
+three move income; none of them may make any save earn less than before.
+
+**Wave 4** is outlined in the table above and is planned from a fresh review of the wave 3 build. If
+the update is complete before 13:00 a further large update follows, under the same standing rule.
+
+## 5. Contracts
 
 Owners: the lead edits `src/shared/types.ts`, `src/game/engine.ts`, `src/main.ts`,
-`src/save/storage.ts`, `src/data/catalog.ts`, `src/render/sprites.ts`, `vite.config.ts`, `tests/e2e`.
-Builders touch those only at the seams named in their order.
+`src/save/storage.ts`, `src/data/catalog.ts`, `src/render/sprites.ts`, the vite configs and
+`tests/e2e`. Builders touch those only at seams named in their order.
 
 ### 5.1 Art files
-All new art lives under `src/assets/<group>/` and is served as files beside the page, never inlined.
-WebP only. `sprite(name)` and `spriteUrl(name)` keep their signatures.
+All new art is WebP under `src/assets/<group>/`, served as files beside the page (only a small boot
+set is inlined). A picture counts as ready once decoded; screens decode their group behind their
+opening animation.
 
-| Group | Name | Size px | Alpha | Budget | Loaded |
-|---|---|---|---|---|---|
-| `place` | `<tier>-back` | 780 x 840 | no | 110 KB | lazy: current place, then the next one |
-| `place` | `<tier>-front` | 780 x 260 | yes | 45 KB | lazy with its back |
-| `place` | `<tier>-thumb` (wave 3) | 240 x 150 | no | 10 KB | with the Map |
-| `titan` | `<tier>`, `<tier>-hurt`, `<tier>-broken` (wave 2) | 640 x 640 | yes | 70 KB | lazy, on entering a fight |
-| `titan` | `trophy-<tier>` (wave 2) | 192 x 192 | yes | 12 KB | with the Map |
-| `skins` | as today, per skin id | as today | yes | 80 KB a skin | as today |
-| `critter` | `mole-0..2` (wave 2) | 160 x 128 | yes | 8 KB each | eager |
+| Group | Name | Size px | Alpha | Budget |
+|---|---|---|---|---|
+| `place` | `<tier>-back` | 780 x 840 | no | 110 KB |
+| `place` | `<tier>-front` | 780 x 260 | yes | 45 KB |
+| `titan` | `<tier>`, `<tier>-hurt`, `<tier>-broken` | 768 x 768 | yes | 110 KB each |
+| `titan` | `trophy-<tier>` | 256 x 256 | yes | 16 KB |
+| `skins` | per skin id, parts on the shared frame | as today | yes | 80 KB a skin |
+| `critter` | `mole-0..2`, `cart` | 192 x 160, 160 x 128 | yes | 10 KB each |
+Files in all: under 60 MB and 256 files a publish call; audio under 14 MB.
 
-Lazy groups (`place/`, `titan/`) are never part of `preloadSprites()` without a prefix.
-Total new art target for v7: under 6 MB.
+### 5.2 Backdrop composition
+780 x 840, y down, orthographic camera tilted 8 degrees, warm key from the upper left. Rows 0 to 110
+the awning in the place's two colours. Landmark at (172, 300) radius 95. Quiet zone x 235 to 545,
+y 250 to 640 behind the rock: large soft shapes, value 25 to 45%, saturation under 45%. Lamp zone
+(620, 215) radius 80, calm and darker. Horizon y 470 to 520; below y 600 only ground. Front dressing
+only in x 0 to 150 and 630 to 780. Purple is never a picture's main colour.
 
-### 5.2 Backdrop composition (both place builders, one look)
-Canvas 780 x 840, y down. Orthographic camera, tilt 8 degrees (as `art/workshops.py`), key light warm
-from the upper left, same `rig` finish. Three depth bands: far (sky or cave depth, soft, light), mid
-(the landmark and the place's shapes), near (ground that runs under the bench).
-- Rows 0 to 110: the awning. Striped canvas in the place's two accent colours with a scalloped lower
-  edge and a brass rail; the lamp and shelf cords hang from it.
-- Landmark: centred at (172, 300), inside a circle of radius 95. One clear, charming object.
-- Quiet zone: the rectangle x 235 to 545, y 250 to 640 sits behind the geode. Low contrast, no small
-  bright shapes, value between 25% and 45%, saturation under 45%, so every crystal colour reads on it.
-- Lamp zone: circle centre (620, 215) radius 80 stays calm and a little darker than its surroundings.
-- Horizon or floor line between y 470 and 520. Below y 600 only ground: the bench covers it.
-- `front`: 780 x 260, aligned to the bottom of the back. Dressing only in x 0 to 150 and 630 to 780
-  (plants, rocks, crystals of the place), fully transparent between. Soft contact shadow baked in.
-- Purple is allowed as the main colour nowhere. Amethyst Grotto is dark teal rock with violet crystal
-  accents; Meteor Crater is indigo night with cyan and gold light.
+| Tier | Place | Landmark | Awning | Ambient |
+|---|---|---|---|---|
+| 1 | Riverbank | water mill | cream / leaf green | pollen |
+| 2 | Basalt Cliffs | lighthouse | cream / amber | sea spray |
+| 3 | Sandstone Canyon | arch with oasis | sand / jade | dust |
+| 4 | Amethyst Grotto | crystal pillar | teal / violet | glints |
+| 5 | Frozen Cavern | ice arch with aurora | white / cyan | snow |
+| 6 | Magma Rift | lava fall | charcoal / orange | embers |
+| 7 | Royal Vault | round vault door | crimson / gold | gold sparkles |
+| 8 | Meteor Crater | fallen star | indigo / cyan | comets |
+| 9 to 12 | Coral Lagoon, Glowcap Hollow, Storm Spire, Prism Sanctum | wave 3 | | |
+Code: `src/render/bgPlace.ts` (`PLACE_LOOKS`, `paintPlaceBack`, `paintPlaceFront`,
+`requestPlaceArt`); `BackgroundView.place`; the scene is baked once per (era, place, layout); ambient
+life is at most 24 pre-baked dots a frame.
 
-| Tier | Place | Scene | Landmark | Awning | Ambient kind |
-|---|---|---|---|---|---|
-| 1 | Riverbank | dawn river bend, reeds, stepping stones | water mill | cream / leaf green | `motes` (pollen) |
-| 2 | Basalt Cliffs | hexagon columns over an amber sunset sea | lighthouse | cream / amber | `spray` (sea mist) |
-| 3 | Sandstone Canyon | red arches, palms, a string of lanterns | arch with oasis | sand / jade | `dust` |
-| 4 | Amethyst Grotto | cave mouth, teal pool, glowing clusters | giant crystal pillar | teal / violet | `glints` |
-| 5 | Frozen Cavern | blue ice hall, sky through a crevasse | ice arch with aurora | white / cyan | `snow` |
-| 6 | Magma Rift | obsidian ledges, lava falls, ember sky | lava fall | charcoal / orange | `embers` |
-| 7 | Royal Vault | treasury hall, banners, coin heaps | round vault door | crimson / gold | `gold` (slow sparkles) |
-| 8 | Meteor Crater | crater rim at night, glowing shards | fallen star | indigo / cyan | `stars` (comets) |
+### 5.3 Save sections added in v7 (all defaulted and sanitised; key and `version: 2` unchanged)
+`titan: { medals, best, attempts, woken }` (`medals[tier - 1]` is the highest rank beaten);
+`radiant: Record<string, number>`; `radiantDry`; `pass: PassSave`; `critter: { caught, lastAt }`;
+`records: { bestSize: Record<string, number>; bestFever; bestStreak; bestRecut }`. Arrays indexed by
+place are padded to `MAX_TIER` on load.
 
-### 5.3 Scenery code
-```ts
-// src/shared/types.ts
-export interface BackgroundView { era: number; place: number; time: number; feverActive: boolean }
+### 5.4 Titans
+A Titan is the guardian of a place: a character built from its rock, fought in three ranks.
+- Rank r can be fought when rank r - 1 is beaten and the place has 25, 100, 300 cracks.
+- A fight: three phases of 6, 8 and 10 weak spots; each has a ring closing from 2.6 to 0; a tap on
+  the spot is graded by ring size (within 0.12 of the spot Perfect 3, within 0.30 Good 2, otherwise
+  Glance 1; untouched Miss 0). Health 44; win at 0, lose when the spots run out. Fixed spot order per
+  Titan, no randomness: a fight can be learned. 30 to 50 seconds. Free, retried at once.
+- Rank II is 12% faster with decoy spots that must be left alone; rank III is 22% faster and its
+  last phase's spots drift.
+- Prizes: rank I 3 keys and a chest; rank II gems and +5% coins for good; rank III 5 keys, +5% coins
+  for good and the place's trophy, shown on the Map card and at the end of the bench.
+- Ids: 1 `pebble` The River Warden, 2 `basalt` The Basalt Colossus, 3 `sandstone` The Canyon Sphinx
+  Stone, 4 `amethyst` The Grotto Heart, 5 `frost` The Glacier King, 6 `magma` The Rift Furnace,
+  7 `royal` The Crowned Vault, 8 `meteor` The Fallen Star. Seven frozen anchors each in
+  `src/titan/data.ts`; the art puts a jewel-like socket at every anchor.
+- Entry through the objective bar and the Map card only. The Deep Dig's first boss loses its
+  "glowing spot" rule so the two modes differ by verb.
 
-// src/render/bgPlace.ts (owner: scenery)
-export type AmbientKind = 'motes' | 'spray' | 'dust' | 'glints' | 'snow' | 'embers' | 'gold' | 'stars';
-export interface PlaceLook {
-  tier: number;
-  ambient: AmbientKind;
-  /** Sky-to-ground gradient used until the picture arrives, and when it never does. */
-  fallback: [top: string, mid: string, ground: string];
-  /** Tint of the light pooled on the bench and of the Gold Fever wash. */
-  light: string;
-}
-export const PLACE_LOOKS: readonly PlaceLook[];           // index tier - 1
-export const placeArtReady: (tier: number) => boolean;    // back picture decoded
-export function requestPlaceArt(tier: number): void;      // starts the lazy load, idempotent
-/** Paint the backdrop into a baked room canvas. False when the picture is missing: caller paints the room. */
-export function paintPlaceBack(ctx: Ctx, g: Geo, tier: number): boolean;
-export function paintPlaceFront(ctx: Ctx, g: Geo, tier: number): void;
-```
-Fit: the back picture is drawn "cover", scaled so that 780 px spans max(g.W, 0.93 x stage height),
-with picture point (390, 585) on (g.cx, g.backY). The scene is baked once per (era, place, layout)
-exactly as the room is today; ambient life draws at most 24 pre-baked dots per frame (12 when
-`layout.lean`), with no allocation, gradient, shadowBlur or filter.
+### 5.5 The feel group
+Shared types (in `src/shared/types.ts`): `RockLook { mirror, tilt, scale, hue, breakStyle }`,
+`BreakStyle = 'halves' | 'lid' | 'shatter' | 'peel' | 'spin'`, `NeedlePattern = 'plain' | 'offset' |
+'twin' | 'drift' | 'shrink'`, `FindQuality 0..3`; `Zones.center`, `Zones.second`; on `ActiveGeode`
+`look`, `pattern`, `patternBonus`, `hidden`; on `CrackResult` `look`, `size`, `quality`, `isBest`,
+`jumpedFrom`, `patternBonus`, `showTime`; on `RenderView` `frenzy`, `megaSpots`, `streakStep`,
+`streakNext`, `recutStage`; events `streak-step`, `streak-drop`, `frenzy-hit`, `frenzy-end`,
+`mega-spots`, `mega-spot`, `recut-again`; `Engine.tapAt(u, v)` in rock units and `recutBank()`;
+`Renderer.toRock(x, y)`. Rules live in their own modules: `src/game/find.ts`, `pattern.ts`,
+`streak.ts`, `frenzy.ts`, `megaSpots.ts`. Stage effects are layers registered in
+`src/render/layers.ts`.
+- **The break.** Order: strike, hush, burst, crystal, name, coins fly, wallet counts as they land.
+  A great find is one beat at 1.25 times stage size and is never shown twice; the Sell or Re-cut
+  clock starts after it; nothing ever covers a live rock. Five break styles and a per-rock look from
+  the seed. Size and quality (Small 60%, Fine 28%, Huge 10%, Flawless 2%; pay x0.94, x1, x1.25,
+  x1.6) with a NEW BEST record. Rarity jump: about one Rare-or-better rock in three shows a shell one
+  step lower and upgrades as it breaks. Epic light is navy with the crystal's own ray colour. Grade
+  words slam across the rock and are gone in 0.45 s. Twin rocks show both crystals. First finds get
+  a NEW stamp, the count and a flight to the Crystals tab. Keys fly to the Vault button, no words.
+- **Gold Fever** is an 8 second frenzy with no needle: small gold rocks pour in, every tap strikes,
+  a giant rock ends it, a total counts up against the player's best. Worth about 8 Perfect cracks.
+- **Streak ladder** at 5, 10, 15, 20, 30, 50 with prizes (2 gems, a key, a sure Rare, a chest, 2
+  keys, a golden rock), pay up to x3, the needle 3% faster a step, flames on the hammer. A Good drops
+  one step; only a Miss ends it. A step pays once per streak.
+- **Mega** is 1.25 times bigger with a slam landing, three pips, slabs knocked off, and weak points
+  to tap between hits for +15% each.
+- **Meter patterns**, shown before the needle moves, never at place 1: off-centre (x1.25), twin
+  greens (x1.5), drifting (x1.5, from place 5), shrinking on a Mega's last hit (x2).
+- **Re-cut** shows real stakes and allows up to three cuts (x2.5, then x1.6 and x1.6 with a smaller
+  green and faster dial); a miss pays half the original value, never less.
+- Income from all of this stays within 5% of the wave 1 curve; the pacing suite is the judge.
 
-### 5.4 Save: new sections (all optional in old saves, all defaulted and sanitised)
-```ts
-// src/shared/types.ts, SaveState, after `vault`
-  // ---- v7 ----
-  titan: TitanSave;
-  /** crystalId -> radiant finds. */
-  radiant: Record<string, number>;
-  /** Cracks since the last Radiant, for the shown guarantee. */
-  radiantDry: number;
-  pass: PassSave;
-  critter: { caught: number; lastAt: number };
+### 5.6 Radiant crystals
+Open when the first shelf fills. Only a found crystal can come out Radiant. Chance on a Perfect:
+Common 1 in 120, Rare 1 in 40, Epic 1 in 12, Mythic 1 in 3; a Jackpot doubles it, a Good halves it.
+After 200 cracks without one, the next find that lacks its Radiant is Radiant. Pays 3 times the
+crack; first Radiant of a crystal 1 key; a full row of six +10% coins for good and a gilded place.
+A row takes about 1 to 1.5 hours at a place. Look: a cached shining treatment and a hush, a
+white-gold flash and the word, with no marker on the rock beforehand.
 
-// src/titan/types.ts
-export type TitanMedal = 0 | 1 | 2 | 3;                   // none, bronze, silver, gold
-export interface TitanSave {
-  medals: number[];     // index tier - 1, TitanMedal
-  best: number[];       // best score
-  attempts: number[];
-  woken: number[];      // tiers whose "the Titan stirs" notice was shown
-}
+### 5.7 Local expert
+An old place pays at least 40% of the base value of the player's best place, plus 15% per mastery
+star after the first there (a five-star place pays in full). The Map card says so.
 
-// src/pass/types.ts (wave 3, frozen now so storage is written once)
-export interface QuestState { id: string; progress: number; claimed: boolean }
-export interface PassSave {
-  season: number;       // floor(local days since 2026-01-05 / 28)
-  xp: number;
-  claimed: number[];    // pass levels claimed
-  day: string;          // YYYY-MM-DD the daily quests belong to
-  daily: QuestState[];
-  week: number;         // 0..3 inside the season
-  weekly: QuestState[];
-  /** Skin ids of finished seasons, now craftable. */
-  retired: string[];
-}
-```
-`tierCracks`, `titan.*` arrays are padded to `MAX_TIER` on load, so adding places needs no migration.
-Save key and `version: 2` do not change.
+### 5.8 The cart mole
+Every 2.5 to 4 minutes of active play a mole pushes a cart across the bench lip in 8 seconds,
+through breaks, never during the tutorial, a Volatile rock, a Mega, Gold Fever or an offer. The band
+he crosses takes no swings while he is there. Prize, decided before he appears and visible in the
+cart: 60% coins worth 15 cracks, 20% double coins for 10 cracks, 15% a key, 5% a golden cart worth a
+chest. The cat stays as scenery and no longer pays.
 
-### 5.5 Events and results
-```ts
-// GameEvent additions
-  | { type: 'titan-woke'; tier: number }
-  | { type: 'titan-result'; tier: number; won: boolean; medal: TitanMedal; newMedal: boolean; score: number; rewards: Reward[] }
-  | { type: 'radiant'; crystalId: string; isNew: boolean; coins: number }
-  | { type: 'critter'; prize: Reward }
-  | { type: 'pass-xp'; xp: number; level: number }
-  | { type: 'pass-claimed'; level: number; rewards: Reward[] }
-// CrackResult additions
-  radiant: boolean;       // this find was the shining variant
-  isNewRadiant: boolean;
-// payout source additions: 'titan' | 'critter' | 'pass'
-// KeySource additions: 'titan' | 'radiant' | 'pass'  (KEY_REWARD: titan 3, radiant 1, pass 1)
-// RewardKind additions: 'keys' | 'skin'   (Reward.skin?: string)
-// Engine additions
-  readonly titan: TitanController;
-  radiantInfo(): { found: number; total: number; odds: Record<HitGrade, number>; guaranteeIn: number };
-  claimCritter(): Reward | null;
-// GeodeDebug additions
-  forcePlace(tier: number): void;      // unlock up to and select
-  forceRadiant(): void;                // the next crack is Radiant
-  openTitan(tier: number): void;
-  forceCritter(): void;
-```
-
-### 5.6 Titans (rules frozen for `titan-core`)
-A Titan is the great geode of a place. It wakes when that place reaches mastery star 2 (25 cracks
-there). A fight is free, takes about 45 seconds and can be retried at once.
-
-```ts
-// src/titan/types.ts
-export interface TitanDef {
-  tier: number; id: string; name: string;           // e.g. 2, 'basalt', 'The Basalt Colossus'
-  blurb: string;
-  /** Unit positions (0..1 of the Titan picture) where weak spots can open. 7 anchors. */
-  anchors: ReadonlyArray<readonly [number, number]>;
-}
-export type SpotGrade = 'MISS' | 'GLANCE' | 'GOOD' | 'PERFECT';
-export interface Spot { id: number; anchor: number; opensAt: number; closeTime: number }
-export interface FightView {
-  phase: 0 | 1 | 2; time: number; hp: number; hpMax: number;
-  spots: ReadonlyArray<{ id: number; x: number; y: number; ring: number }>;  // ring: 2.6 closing to 0, 1 = on the spot
-  done: null | { won: boolean; medal: TitanMedal; score: number; perfect: number; miss: number };
-}
-export interface TitanFight {
-  update(dt: number): void;
-  /** Tap in unit coordinates. Returns what it hit, or null if no spot is under the finger. */
-  tap(x: number, y: number): { id: number; grade: SpotGrade } | null;
-  view(): FightView;
-}
-export interface TitanView {
-  titans: ReadonlyArray<{ tier: number; def: TitanDef; state: 'hidden' | 'asleep' | 'awake'; medal: TitanMedal; best: number; cracksToWake: number }>;
-  coinBonus: number;      // 0.01 per medal held
-}
-export interface TitanController {
-  view(): TitanView;
-  /** Null if that Titan is not awake. Pays and saves by itself when the fight ends. */
-  begin(tier: number): TitanFight | null;
-}
-```
-Numbers (`src/titan/data.ts`):
-- Three phases of 6, 8 and 10 spots. Phase 1 one spot at a time; phase 2 pairs opening 0.35 s apart;
-  phase 3 pairs, and each closed spot's successor opens 15% sooner. 0.9 s rest between phases.
-- `closeTime` = max(0.55, (1.15 - 0.03 x (tier - 1)) x [1, 0.85, 0.72][phase]) seconds, ring from 2.6 to 0.
-- Grade by ring size at the tap: |ring - 1| up to 0.12 PERFECT (3 damage), up to 0.30 GOOD (2), any
-  other tap on the spot GLANCE (1). A spot that closes untouched is a MISS (0). A tap on no spot does
-  nothing. Hit radius of a spot: 0.11 of the picture width, never under 32 CSS px on screen.
-- Titan health = 44 (61% of the 72 a flawless fight deals). Health at 0 wins at once.
-- Medals: bronze = a win; silver = a win with at least 60% of taps PERFECT and at most 3 misses;
-  gold = at least 85% PERFECT and no miss. A medal is never lost.
-- The spot order of a Titan is fixed by its tier (seeded), so a fight can be learned. No randomness
-  decides a result.
-- Rewards: first win 3 keys and 20 + 10 x tier gems; each new medal 5 x tier gems and +1% coins
-  everywhere for good (shown as "Titan medals +N%"); gold shows the trophy gilded.
-- Ids and names: 1 `pebble` The River Warden, 2 `basalt` The Basalt Colossus, 3 `sandstone` The
-  Canyon Sphinx Stone, 4 `amethyst` The Grotto Heart, 5 `frost` The Glacier King, 6 `magma` The Rift
-  Furnace, 7 `royal` The Crowned Vault, 8 `meteor` The Fallen Star.
-
-### 5.7 Radiant crystals (wave 2)
-- Only a crystal already on the shelf can come out Radiant. Chance by the grade of the opening hit:
-  MISS 0, GOOD 1 in 120, PERFECT 1 in 60, JACKPOT 1 in 30. Guarantee: the 200th crack without one.
-  Chances and the guarantee counter are shown in the Crystals sheet.
-- A Radiant find pays 3 times that crack. The first Radiant of each crystal: 1 key and +0.5% coins
-  for good. Radiant counts appear as a second row on each place shelf ("Radiant 0/6").
-- Look: no new renders. `crystalArt` gets a cached radiant treatment (iridescent sweep, white core,
-  eight-point star glints), built once per crystal off the hot path. The break shows a prism flash
-  and the word "Radiant" in the news band.
-
-### 5.8 Skins
-`SkinDef` gains `source?: 'vault' | 'pass' | 'titan'` (default vault). Only vault skins are in the
-vault pool and odds table; rarity odds do not change. Ids are final:
+### 5.9 Skins and the vault
+`SkinDef.source` is `vault` (default), `pass` or `titan`; only vault skins are in the pool; rarity
+odds do not change. New skins obey three rules: main colour outside orange-brown, a silhouette
+nameable at 60 px, a haft that belongs to the theme.
 
 | Wave | Id | Name | Rarity | Source |
 |---|---|---|---|---|
 | 1 | `acorncap` | Acorn Knocker | COMMON | vault |
 | 1 | `sandbucket` | Beach Bucket | COMMON | vault |
 | 1 | `honeycomb` | Honey Hive | RARE | vault |
-| 1 | `paperlantern` | Festival Lantern | RARE | vault |
+| 1 | `bubblegum` | Bubblegum Machine | RARE | vault |
 | 1 | `cactusbloom` | Cactus Bloom | EPIC | vault |
 | 1 | `dragonkiln` | Dragon Kiln | LEGENDARY | vault |
-| 2 | `teacup` | Porcelain Teacup | COMMON | vault |
-| 2 | `snowglobe` | Snow Globe | RARE | vault |
-| 2 | `coralcrown` | Coral Crown | EPIC | vault |
-| 2 | `moonwell` | Moon Well | LEGENDARY | vault |
-| 2 | `comettail` | Comet Tail | CELESTIAL | vault |
-| 3 | `compassrose` | Compass Rose | RARE | pass level 10 |
-| 3 | `windchime` | Wind Chime | EPIC | pass level 20 |
-| 3 | `goldenglobe` | Golden Globe | LEGENDARY | pass level 30 |
-| 3 | `titanfist` | Titan Knuckle | LEGENDARY | all eight gold medals |
-
-New skins are made by `art/skins2.py` (imports `skins_lib`, `hammers_lib`), which writes
-`src/vault/skinMeta2.ts`; `skinMeta.ts` and `art/skins.py` are not edited.
-
-### 5.9 The cart mole (wave 2)
-A small mole pushing a mine cart crosses the front lip of the bench in 6 s, only while the phase is
-IDLE and no offer or sheet is up, once every 3 to 6 minutes of active play. Tap it (target 56 px) for
-a prize: 60% coins (5 cracks' worth), 30% gems (2 to 5), 10% one vault key. Missing it costs nothing
-and nothing says so.
+| 2 | `rubberduck` | Rubber Duck | COMMON | vault |
+| 2 | `boombox` | Boombox | RARE | vault |
+| 2 | `dragonfly` | Jade Dragonfly | EPIC | vault |
+| 2 | `sunscarab` | Sun Scarab | LEGENDARY | vault |
+| 2 | `worldtree` | World Tree | CELESTIAL | vault |
+| 3 | `compassrose` | Compass Rose | RARE | pass level 3 |
+| 3 | `windchime` | Wind Chime | EPIC | pass level 12 |
+| 3 | `rocketfist` | Rocket Fist | LEGENDARY | pass level 30 |
+| 3 | `titanfist` | Titan Knuckle | LEGENDARY | every Titan beaten at rank III |
+Vault: duplicates give stars at 2, 3, 5 and 8 copies (brighter trail, larger impact, shimmer, gilded
+rim: looks only, derived from the owned count); 35 cracks a key, a dig boss 1 key, a chest key every
+second chest; the first three opens of a new save come from 2 Commons and 1 Rare; ten keys reveal the
+best find once and last; a short single opening after the first three; two tabs (Open, My skins);
+locked skins shown in colour.
 
 ### 5.10 Expedition pass (wave 3)
-30 levels of 100 xp. Three daily quests (20, 30, 40 xp) and three weekly quests (150 xp each); a full
-season offers about 4,300 xp, so about 70% of it finishes the track. Every level's reward is visible
-from day one. At the season's end earned but unclaimed rewards are paid by themselves, and the three
-season skins join the dust craft list. No timers on screen except "N days left" in the sheet header.
+Opens at level 8 and lives as a bar on top of the Goals screen, never a sixth dock button. 30 levels
+of 100 xp. Ordinary play feeds it: a claimed goal 8 xp, a Titan rank 60, a dig boss 10, a full
+Radiant row 80; three "Today" quests pay three times a goal. Skins at levels 3, 12 and 30; past 30,
+one key a level. A 28-day season; earned prizes pay themselves at its end and its skins join the
+dust craft list. No weekly quests, no timers beyond "N days left".
 
-### 5.11 Performance budget (OPEN: numbers set from the performance review)
-Measured by one script the lead owns (`perf.cjs`: 390 x 745, dpr 2, CPU throttle 4x, a forced MYTHIC
-break, frames from impact to +1.6 s). Draft targets: 95th percentile frame at most 20 ms, worst frame
-at most 34 ms, no canvas or image created and no `getImageData` inside that window, idle frame cost
-no higher than today with the place scenery on.
+### 5.11 Performance budget (counts, checked on every build)
+From the final impact to +1.6 s: no canvas created, no `getImageData`. At idle: at most 6 running
+animations and 40 layers; at most 60 drawImage calls and 3.0 megapixels a frame. A break: at most 180
+drawImage calls, 4.0 megapixels, 12 DOM nodes a tap. First paint under 1.5 s at 20 Mbit/s. The
+picture never drops below 1.5 device pixels on a 3x phone and can step back up. No sound is
+synthesised on the main thread during play once cues are baked to files.
 
-## 6. Acceptance criteria
-
-### 6.1 Place scenery
-- Looking: at each of the eight places the stage shows that place; two neighbouring places can be told
-  apart at a glance from a 120 px thumbnail; the geode, crystal and hammer read clearly on every one
-  (checked on a COMMON grey rock and on a MYTHIC break).
-- Looking: no room wall or window is visible when place art is present; lamp and shelf look hung.
-- Test: with `src/assets/place` removed, the game runs and shows the old room. With the picture
-  delayed 5 s, the fallback gradient shows first and the picture fades in without a jump.
-- Test: `window`, `lamp`, `cat` secrets still fire at all seven viewport sizes.
-- Test: selecting another place swaps the scene within 0.8 s; frame cost while idle is not above today.
-
-### 6.2 Titans
-- Test (unit): a perfect script wins gold on every tier; a script that taps 0.2 s late wins bronze or
-  silver; a script that never taps loses; results are identical for identical inputs; medals never
-  go down; rewards are paid once per medal; old saves load with no medals.
-- Looking (wave 2): the ring and spot are readable at 320 x 568; the Titan visibly cracks per phase.
-
-### 6.3 Places 9 to 12 (wave 3)
-Pacing test extended: places 2 to 8 unchanged; 9 at 750 to 900 min, 10 at 960 to 1,140, 11 at 1,200
-to 1,440, 12 at 1,500 to 1,800. Prices start from 6e11, 5e12, 4e13, 3e14 and are tuned by the test.
-
-### 6.4 Everything
-`npx tsc --noEmit`, `npx vitest run` and the Playwright suite pass; no overlap, clipping or truncated
-text at the seven sizes; old saves load unchanged (storage tests gain a v6 fixture).
+## 6. Acceptance
+- **Scenery:** each place is told apart at a glance from a 120 px thumbnail; the rock, crystal and
+  hammer are the brightest things on every one; with place art removed the old room shows; secrets
+  still fire at all seven sizes; idle frame cost not above today.
+- **Stage:** at 390 x 745 a Mythic's whole crown is visible; at contact at least 80% of the hammer
+  head is visible for every skin; nothing overlaps at the seven sizes (automatic check).
+- **Economy:** the pacing suite holds the windows of 3.2 for three seeds.
+- **Titans:** a perfect script wins every rank and tier, a silent one loses, identical inputs give
+  identical fights, ranks pay once; the ring and spot read at 320 x 568.
+- **Break:** in a 66 ms strip the wallet does not move before the first coin lands and the crystal
+  never appears twice; thirty cracks in a row show at least four distinct breaks.
+- **Fever, streak, patterns, Re-cut:** unit tests for pay bands and rules; income within 5%.
+- **Radiant:** a row takes the simulated player 60 to 100 minutes; the guarantee lands on a missing
+  one. **Mole:** twenty stage taps outside his band never touch him or the streak.
+- **Everything:** `npx tsc --noEmit`, `npx vitest run` and the Playwright suite pass; old saves load
+  unchanged and lose nothing; text 11 px or more, targets 44 px or more.

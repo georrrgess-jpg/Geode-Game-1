@@ -2,18 +2,17 @@
 import { sprite } from './sprites';
 import { COIN_DEEP, COIN_GOLD, GEM_DEEP, GEM_TEAL, INK } from '../shared/theme';
 import { hash, poly, shade, sparkle, starPath, TAU, withAlpha, type Ctx } from './fxMath';
+import { makeCanvas, remember } from './geodeUtil';
 
 const SPRITE = 72;
-const MAX_GLOWS = 48;
+const MAX_GLOWS = 96;
 
 let coin: HTMLCanvasElement | null = null;
 let gem: HTMLCanvasElement | null = null;
 const glows = new Map<string, HTMLCanvasElement>();
 
 function make(size: number, paint: (ctx: Ctx) => void): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  const c = makeCanvas(size, size);
   paint(c.getContext('2d')!);
   return c;
 }
@@ -96,8 +95,7 @@ function rayFill(ctx: Ctx, color: string): CanvasGradient {
     g = ctx.createRadialGradient(0, 0, 0.15, 0, 0, 1);
     g.addColorStop(0, withAlpha(color, 1));
     g.addColorStop(1, withAlpha(color, 0));
-    if (rayFills.size >= 24) rayFills.clear();
-    rayFills.set(color, g);
+    remember(rayFills, color, g, 32);
   }
   return g;
 }
@@ -128,8 +126,7 @@ export function glowSprite(color: string): HTMLCanvasElement {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 64, 64);
     });
-    if (glows.size >= MAX_GLOWS) glows.clear();
-    glows.set(color, g);
+    remember(glows, color, g, MAX_GLOWS);
   }
   return g;
 }
@@ -183,9 +180,7 @@ export function rockSprite(color: string, variant: number): HTMLCanvasElement {
     ctx.lineTo(pts[n - 2]![0], pts[n - 2]![1]);
     ctx.stroke();
   });
-  if (rocks.size >= 64) rocks.clear();
-  rocks.set(key, c);
-  return c;
+  return remember(rocks, key, c, 96);
 }
 
 const puffs = new Map<string, HTMLCanvasElement>();
@@ -206,8 +201,7 @@ export function puffSprite(color: string): HTMLCanvasElement {
         ctx.fillRect(x - r, y - r, r * 2, r * 2);
       }
     });
-    if (puffs.size >= 16) puffs.clear();
-    puffs.set(color, c);
+    remember(puffs, color, c, 16);
   }
   return c;
 }
@@ -220,9 +214,7 @@ export const FLARE_H = 96;
 export function flareSprite(color: string): HTMLCanvasElement {
   let c = flares.get(color);
   if (!c) {
-    c = document.createElement('canvas');
-    c.width = FLARE_W;
-    c.height = FLARE_H;
+    c = makeCanvas(FLARE_W, FLARE_H);
     const ctx = c.getContext('2d')!;
     const mx = FLARE_W / 2;
     const my = FLARE_H / 2;
@@ -245,8 +237,7 @@ export function flareSprite(color: string): HTMLCanvasElement {
     blob(mx, my, 17, 17, '#FFFFFF', 1);
     blob(mx - 74, my, 9, 9, color, 0.55);
     blob(mx + 92, my, 6, 6, color, 0.5);
-    if (flares.size >= 12) flares.clear();
-    flares.set(color, c);
+    remember(flares, color, c, 20);
   }
   return c;
 }
@@ -257,9 +248,7 @@ const shafts = new Map<string, HTMLCanvasElement>();
 export function shaftSprite(color: string): HTMLCanvasElement {
   let c = shafts.get(color);
   if (!c) {
-    c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 128;
+    c = makeCanvas(64, 128);
     const ctx = c.getContext('2d')!;
     for (const [bottom, top, col, a] of [[9, 32, color, 0.55], [5, 17, color, 0.8], [2.2, 6, '#FFFFFF', 0.9]] as const) {
       const g = ctx.createLinearGradient(0, 128, 0, 0);
@@ -271,8 +260,7 @@ export function shaftSprite(color: string): HTMLCanvasElement {
       poly(ctx, [32 - bottom, 128, 32 - top, 0, 32 + top, 0, 32 + bottom, 128]);
       ctx.fill();
     }
-    if (shafts.size >= 16) shafts.clear();
-    shafts.set(color, c);
+    remember(shafts, color, c, 24);
   }
   return c;
 }
@@ -285,9 +273,7 @@ export const SPLINTER_H = 56;
 export function splinterSprite(color: string): HTMLCanvasElement {
   let c = splinters.get(color);
   if (!c) {
-    c = document.createElement('canvas');
-    c.width = SPLINTER_W;
-    c.height = SPLINTER_H;
+    c = makeCanvas(SPLINTER_W, SPLINTER_H);
     const ctx = c.getContext('2d')!;
     const glow = ctx.createRadialGradient(14, 28, 0, 14, 28, 28);
     glow.addColorStop(0, withAlpha(color, 0.55));
@@ -314,8 +300,7 @@ export function splinterSprite(color: string): HTMLCanvasElement {
     ctx.strokeStyle = shade(color, -0.55);
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    if (splinters.size >= 24) splinters.clear();
-    splinters.set(color, c);
+    remember(splinters, color, c, 32);
   }
   return c;
 }
@@ -327,9 +312,7 @@ export function edgeSprites(color: string): [HTMLCanvasElement, HTMLCanvasElemen
   let pair = edges.get(color);
   if (!pair) {
     const build = (w: number, h: number): HTMLCanvasElement => {
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
+      const c = makeCanvas(w, h);
       const ctx = c.getContext('2d')!;
       const g = ctx.createLinearGradient(0, 0, w > 1 ? w : 0, h > 1 ? h : 0);
       g.addColorStop(0, withAlpha(color, 1));
@@ -340,8 +323,7 @@ export function edgeSprites(color: string): [HTMLCanvasElement, HTMLCanvasElemen
       return c;
     };
     pair = [build(64, 1), build(1, 64)];
-    if (edges.size >= 16) edges.clear();
-    edges.set(color, pair);
+    remember(edges, color, pair, 16);
   }
   return pair;
 }

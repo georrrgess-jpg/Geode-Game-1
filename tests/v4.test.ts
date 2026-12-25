@@ -203,7 +203,7 @@ describe('level 60 and Mastery Stars', () => {
 
 describe('rank maximums', () => {
   it('raises the Power maximum every rank and lifts it at level 40', () => {
-    expect([1, 5, 10, 15, 20, 25, 30, 35].map(B.powerCap)).toEqual([15, 25, 35, 45, 55, 65, 75, 90]);
+    expect([1, 5, 10, 15, 20, 25, 30, 35].map(B.powerCap)).toEqual([15, 25, 45, 60, 85, 120, 150, 200]);
     expect(B.powerCap(4)).toBe(15);
     expect(B.powerCap(40)).toBe(Infinity);
   });
@@ -229,7 +229,7 @@ describe('rank maximums', () => {
 
   it('keeps Power above the maximum and names the level that raises it', () => {
     const h = setup({ artisanLevel: 6, hammerLevel: 48, coins: 1e15 });
-    expect(h.engine.upgradeLimit('hammer')).toEqual({ cap: 48, rankCap: true, nextCapLevel: 20 });
+    expect(h.engine.upgradeLimit('hammer')).toEqual({ cap: 48, rankCap: true, nextCapLevel: 15 });
     expect(h.engine.buyHammer()).toBe(false);
   });
 
@@ -489,7 +489,7 @@ describe('saves from before v4', () => {
   it('counts the maximum from the carried levels, so a veteran can still buy', () => {
     const credit = B.legacyPowerCredit(110);
     const h = setup({ artisanLevel: 33, hammerLevel: 110, powerCredit: credit, coins: 1e15 });
-    expect(h.engine.upgradeLimit('hammer')).toEqual({ cap: Math.max(110, 75 + credit), rankCap: true, nextCapLevel: 35 });
+    expect(h.engine.upgradeLimit('hammer')).toEqual({ cap: Math.max(110, 150 + credit), rankCap: true, nextCapLevel: 35 });
     expect(h.engine.costs().hammer).toBe(B.hammerCost(110 - credit));
   });
 

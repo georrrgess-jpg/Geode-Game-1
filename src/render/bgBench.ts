@@ -30,14 +30,15 @@ function across(
 /** Width on screen of one repeat of the bench picture. */
 const tileWidth = (g: Geo): number => 340 * g.s;
 
-function benchTop(ctx: Ctx, g: Geo, era: number, img: HTMLImageElement | null): void {
+function benchTop(ctx: Ctx, g: Geo, era: number, img: HTMLImageElement | null, pool: string | null): void {
   const [dark, , light] = ERA_PALETTES[era]!.bench;
   const depth = g.frontY - g.backY;
   ctx.fillStyle = ERA_PALETTES[era]!.bench[1];
   ctx.fillRect(0, g.backY, g.W, depth);
   if (img) {
-    // Hair-thin strips that widen toward the viewer, so the joints converge.
-    const n = Math.max(12, Math.round(depth));
+    // Hair-thin strips that widen toward the viewer, so the joints converge. On a sharp screen two
+    // to the pixel, or the slanted joints come out as a row of dots.
+    const n = Math.max(12, Math.round(depth * clamp(ctx.getTransform?.().a ?? 1, 1, 2)));
     for (let i = 0; i < n; i++) {
       const tw = tileWidth(g) * (0.78 + 0.3 * ((i + 0.5) / n));
       const z1 = 3.67 - (1.74 * i) / n;
@@ -45,15 +46,21 @@ function benchTop(ctx: Ctx, g: Geo, era: number, img: HTMLImageElement | null): 
     }
   }
   ao(ctx, 0, g.backY, g.W, depth * 0.55, 'top', 0.6);
-  // Key light: a patch from the window falling across the surface.
+  // Key light: a patch from the window falling across the surface, or the light of the place round the stand.
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, g.backY, g.W, depth);
   ctx.clip();
   ctx.globalCompositeOperation = 'screen';
-  ctx.translate(g.cx - g.r * 0.75, g.benchY - g.r * 0.08);
-  ctx.scale(1, 0.3);
-  glow(ctx, 0, 0, g.r * 1.9, '255,224,170', 0.28);
+  if (pool) {
+    ctx.translate(g.cx, g.benchY + depth * 0.04);
+    ctx.scale(1, 0.34);
+    glow(ctx, 0, 0, g.r * 2.1, pool, 0.42);
+  } else {
+    ctx.translate(g.cx - g.r * 0.75, g.benchY - g.r * 0.08);
+    ctx.scale(1, 0.3);
+    glow(ctx, 0, 0, g.r * 1.9, '255,224,170', 0.28);
+  }
   ctx.restore();
   ctx.fillStyle = rgba(dark, 0.9);
   ctx.fillRect(0, g.backY - 1.5, g.W, 3);
@@ -62,7 +69,7 @@ function benchTop(ctx: Ctx, g: Geo, era: number, img: HTMLImageElement | null): 
 }
 
 /** The turned stand under the rock. */
-function plinth(ctx: Ctx, g: Geo, era: number): void {
+function plinth(ctx: Ctx, g: Geo, era: number, light: string | null): void {
   if (g.frontY - g.backY < 24) return;
   const s = g.s;
   const rx = Math.min(g.r * 1.3, g.W * 0.45);
@@ -74,7 +81,7 @@ function plinth(ctx: Ctx, g: Geo, era: number): void {
   ctx.globalCompositeOperation = 'screen';
   ctx.translate(g.cx, cy + ry * 0.5);
   ctx.scale(1, (ry * 1.9) / (rx * 1.35));
-  glow(ctx, 0, 0, rx * 1.35, ERA_PALETTES[era]!.glow, 0.26);
+  glow(ctx, 0, 0, rx * 1.35, light ?? ERA_PALETTES[era]!.glow, 0.26);
   ctx.restore();
   place(ctx, art(`plinth-${era}`), FRAMES.plinth, g.cx, cy, rx, ry / 0.22);
 }
@@ -118,13 +125,27 @@ function front(ctx: Ctx, g: Geo, era: number, img: HTMLImageElement | null): voi
   ao(ctx, 0, g.bottom - 26 * s, g.W, 26 * s, 'bottom', 0.4);
 }
 
-export function paintBench(ctx: Ctx, g: Geo, era: number): void {
+/** What the bench takes from the place it stands at. */
+export interface Outdoors {
+  /** Its light, "r,g,b". */
+  light: string;
+  /** Paints its plants and stones round the ends of the bench. */
+  dressing: () => void;
+}
+
+export function paintBench(ctx: Ctx, g: Geo, era: number, out: Outdoors | null = null): void {
   const img = art(`bench-${era}`);
-  benchTop(ctx, g, era, img);
-  plinth(ctx, g, era);
+  const light = out ? out.light : null;
+  if (out) {
+    // It stands on the ground there: shade gathers behind it.
+    ao(ctx, 0, g.backY - 20 * g.s, g.W, 20 * g.s, 'bottom', 0.5);
+  }
+  benchTop(ctx, g, era, img, light);
+  plinth(ctx, g, era, light);
   // Where the geode rests.
   shadow(ctx, g.cx + g.r * 0.08, g.gy + g.r * 0.9, g.r * 0.95, g.r * 0.17, 0.45);
   shadow(ctx, g.cx, g.gy + g.r * 0.86, g.r * 0.68, g.r * 0.09, 0.55);
   edgeProps(ctx, g, era);
   front(ctx, g, era, img);
+  out?.dressing();
 }

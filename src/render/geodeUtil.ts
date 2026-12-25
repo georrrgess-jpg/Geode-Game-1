@@ -51,7 +51,14 @@ export function mixRgb(a: RGB, b: RGB, t: number): RGB {
 }
 
 export const mix = (a: string, b: string, t: number): string => css(mixRgb(rgb(a), rgb(b), t));
-export const alpha = (hex: string, a: number): string => css(rgb(hex), a);
+/** A fade asks for a new strength every frame: each colour keeps a hundred, which no eye can tell apart. */
+const strengths = new Map<string, string[]>();
+export function alpha(hex: string, a: number): string {
+  const step = a >= 1 ? 100 : a > 0 ? Math.round(a * 100) : 0;
+  let kept = strengths.get(hex);
+  if (!kept) strengths.set(hex, kept = []);
+  return kept[step] ??= css(rgb(hex), step / 100);
+}
 
 export function hsl(h: number, s: number, l: number, a = 1): string {
   return `hsla(${((h % 360) + 360) % 360 | 0},${s}%,${l}%,${Math.max(0, a).toFixed(3)})`;
@@ -155,6 +162,55 @@ export function rays(
   ctx.globalAlpha = prev;
 }
 
+// ---------- Canvases ----------
+/** Canvases made and pixels read back since the last blow. A break should need neither: see rehearsal.ts. */
+export const perf = { canvases: 0, readbacks: 0 };
+
+/** Pixels that may still be painted while pictures are being made ahead of time; Infinity in play. */
+let allowance = Infinity;
+let painted = 0;
+const SPENT = Symbol('allowance spent');
+
+/** Every cached picture of the stage starts here, so painting ahead can be rationed and counted. */
+export function makeCanvas(w: number, h: number): HTMLCanvasElement {
+  if (painted && painted + w * h > allowance) throw SPENT;
+  painted += w * h;
+  perf.canvases++;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+/**
+ * Run `fn`, letting it make one large new picture or a few small ones. Returns true when it got to
+ * its end, false when it was cut short: run it again next frame, and it gets further.
+ */
+export function rationed(pixels: number, fn: () => void): boolean {
+  allowance = pixels;
+  painted = 0;
+  try {
+    fn();
+    return true;
+  } catch (e) {
+    if (e !== SPENT) throw e;
+    return false;
+  } finally {
+    allowance = Infinity;
+    painted = 0;
+  }
+}
+
+/** Whether a rationed run has painted anything yet. */
+export const hasPainted = (): boolean => painted > 0;
+
+/** Keeps `map` at `max` entries by letting go of the oldest, never of everything at once. */
+export function remember<K, V>(map: Map<K, V>, key: K, value: V, max: number): V {
+  if (map.size >= max) map.delete(map.keys().next().value as K);
+  map.set(key, value);
+  return value;
+}
+
 // ---------- Pre-rendered glow ----------
 const orbs = new Map<string, HTMLCanvasElement>();
 
@@ -167,12 +223,10 @@ export function orb(ctx: Ctx, x: number, y: number, rx: number, color: RGB, a: n
   const key = `${color[0] >> 3},${color[1] >> 3},${color[2] >> 3}`;
   let img = orbs.get(key);
   if (!img) {
-    img = document.createElement('canvas');
-    img.width = img.height = 96;
+    img = makeCanvas(96, 96);
     const c = img.getContext('2d');
     if (c) glow(c, 48, 48, 48, color, 1);
-    orbs.set(key, img);
-    if (orbs.size > 96) orbs.delete(orbs.keys().next().value as string);
+    remember(orbs, key, img, 96);
   }
   const prev = ctx.globalAlpha;
   ctx.globalAlpha = prev * clamp(a);
@@ -181,11 +235,22 @@ export function orb(ctx: Ctx, x: number, y: number, rx: number, color: RGB, a: n
 }
 
 // ---------- Sprites ----------
+let pinned = 0;
+
+/**
+ * Hold `dprOf` at one density (0 lets go). The stage draws everything at its own density: a break
+ * squashes, zooms and shakes the picture, and must not have its art painted again at another size.
+ */
+export function pinDensity(density: number): void {
+  pinned = density;
+}
+
 /**
  * Effective pixel density of a context, including any scale the caller applied. Rounded to
  * halves so a screen-shake zoom or a spring animation does not repaint sprites every frame.
  */
 export function dprOf(ctx: Ctx): number {
+  if (pinned) return pinned;
   const m = ctx.getTransform();
   return clamp(Math.round(Math.hypot(m.a, m.b) * 2) / 2, 0.5, 3);
 }
@@ -215,9 +280,7 @@ export class SpriteCache {
       this.map.set(key, hit);
       return hit;
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.ceil(w));
-    canvas.height = Math.max(1, Math.ceil(h));
+    const canvas = makeCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)));
     const c = canvas.getContext('2d');
     if (c) {
       c.lineJoin = 'round';

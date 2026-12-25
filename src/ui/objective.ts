@@ -1,17 +1,56 @@
 /**
- * The objective bar under the wallet at the top of the screen: always says what to do next, shows the goal's
- * progress and reward, and lets you claim it on the spot. Announcements flip into it.
+ * The objective bar under the wallet at the top of the screen: the one place that says what to do next. It
+ * shows the single best thing waiting (see RANK), else the goal nearest to done, else the way to the next
+ * place, and lets you claim or open it on the spot. Other parts of the game join in through `urgent()`.
  */
-import { getTier, HAMMERS } from '../data/catalog';
+import { getTier, HAMMERS, MAX_TIER } from '../data/catalog';
 import { TUTORIAL_DONE } from '../game/balance';
 import { formatNum } from '../shared/theme';
 import type { GoalView } from '../shared/types';
 import { button, el, pop, setClass, setText, type UiContext } from './dom';
-import { chestIcon, giftIcon, hammersIcon, mapIcon, trophyIcon, crystalsIcon } from './icons';
+import { chestIcon, giftIcon, hammersIcon, keyIcon, mapIcon, trophyIcon, crystalsIcon } from './icons';
 import { GOAL_ICON } from './sheetGoals';
 import { rewardTile } from './text';
 
 export type ObjectiveKind = 'goal' | 'claim' | 'chest' | 'daily' | 'level' | 'place' | 'shelf' | 'hammer';
+
+/** What goes first when several things wait. Lower is sooner; leave room between them for new entries. */
+export const RANK = {
+  news: 0, place: 10, goal: 20, level: 30, chest: 40, daily: 50, keys: 60, shelf: 70, hammer: 80,
+} as const;
+
+/** Something waiting for the player, as another part of the game describes it. */
+export interface UrgentEntry {
+  /** Changes when the bar should be drawn again as something new. */
+  id: string;
+  rank: number;
+  icon(): string;
+  /** Two or three words over the text. */
+  label: string;
+  text: string;
+  /** Word on the gold button; without it the bar only opens. */
+  act?: string;
+  /** 0..1 fills the thin bar. */
+  ratio?: number;
+  go(from: Element): void;
+}
+
+const sources = new Set<() => UrgentEntry | null>();
+
+/** Offer entries to the bar: `source` is asked a few times a second. Returns the way to stop. */
+export function urgent(source: () => UrgentEntry | null): () => void {
+  sources.add(source);
+  return () => sources.delete(source);
+}
+
+/** Vault keys worth pointing at. */
+const KEYS_WAITING = 5;
+/** The next place is shown once no goal is past this. */
+const GOAL_NEAR = 0.5;
+/** The bar is about slow things: it is looked over this often, not every frame. */
+const LOOK_EVERY_MS = 120;
+/** The goal every new player starts with, and the one the lesson ends on. */
+const FIRST_GOAL = 0;
 
 export interface ObjectiveHooks {
   /** Tapping the bar: go where the message points. */
@@ -33,7 +72,7 @@ export interface Objective {
 }
 
 interface State {
-  kind: ObjectiveKind;
+  kind: ObjectiveKind | 'next' | 'keys' | 'entry';
   slot: number;
   icon: () => string;
   key: string;
@@ -43,14 +82,25 @@ interface State {
   ratio: number | null;
   reward: string;
   act: string;
+  entry?: UrgentEntry;
 }
 
 export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective {
   const { engine } = ui;
   const node = el('div', 'objective');
-  let kind: ObjectiveKind = 'goal';
-  let slot = 0;
+  let now: State | null = null;
   const seenHammers = new Set<string>();
+
+  /** The bar does what its message says; only the goal kinds tell the bar and its button apart. */
+  const go = (from: Element, fromKeyboard: boolean, isAct: boolean): void => {
+    if (!now) return;
+    const { kind, slot, entry } = now;
+    if (kind === 'entry') entry?.go(from);
+    else if (kind === 'keys') ui.root.querySelector<HTMLElement>('[data-testid="vault-btn"]')?.click();
+    else if (kind === 'next') hooks.open('place', fromKeyboard);
+    else if (isAct) hooks.act(kind, from, slot);
+    else hooks.open(kind, fromKeyboard);
+  };
 
   const main = button(
     'goal-pill',
@@ -58,9 +108,9 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       <span class="obj-body"><span class="obj-top"><small></small><b></b></span><span class="obj-text"></span><span class="obj-bar"><i></i></span></span>
       <span class="obj-reward"></span></span>`,
     'goal-pill',
-    (ev) => hooks.open(kind, ev.detail === 0),
+    (ev) => go(main, ev.detail === 0, false),
   );
-  const act = button('btn btn-gold obj-act can-buy', '', 'goal-bar-claim', () => hooks.act(kind, act, slot));
+  const act = button('btn btn-gold obj-act can-buy', '', 'goal-bar-claim', () => go(act, false, true));
   act.hidden = true;
   node.append(main, act);
 
@@ -83,78 +133,138 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       .join('');
   };
 
-  const plain = (k: ObjectiveKind, icon: () => string, lab: string, msg: string, go: string): State => ({
+  const plain = (k: State['kind'], icon: () => string, lab: string, msg: string, go: string): State => ({
     kind: k, slot: 0, icon, key: `${k}|${msg}`, label: lab, text: msg, count: '', ratio: null, reward: '', act: go,
   });
 
-  /** Something waiting that is worth more than the next goal. */
-  const urgent = (): State | null => {
+  const goalState = (g: GoalView): State => ({
+    kind: g.done ? 'claim' : 'goal',
+    slot: g.slot,
+    // once done, the big picture is the prize itself
+    icon: g.done ? () => rewardTile(g.def.rewards[0]!, engine.state().selectedTier).icon : GOAL_ICON[g.def.type],
+    // the coin reward grows with Power, so its amount is part of what was drawn
+    key: `g|${g.slot}|${g.def.title}|${g.progress}|${g.done}|${engine.state().selectedTier}|${g.def.rewards[0]?.amount}`,
+    label: g.done ? 'Goal done!' : 'Your goal',
+    text: g.def.title,
+    count: g.done ? '' : `${formatNum(Math.min(g.progress, g.def.target))}/${formatNum(g.def.target)}`,
+    ratio: g.done ? null : Math.min(1, g.progress / Math.max(1, g.def.target)),
+    reward: rewardHtml(g),
+    act: g.done ? 'Claim' : '',
+  });
+
+  /** The way to the next place. A square root lets the first savings show on the bar. */
+  const nextState = (): State | null => {
     const s = engine.state();
-    const chest = engine.chest();
-    if (chest.ready > 0) return plain('chest', chestIcon, 'Chest ready', 'Open your geode chest', 'Open');
-    if (engine.daily().claimable && hooks.giftDue()) return plain('daily', giftIcon, 'Daily gift', 'Your gift is waiting', 'Open');
-    const next = engine.costs().nextTier;
-    if (next !== null && s.coins >= next) {
-      return plain('place', mapIcon, 'New place!', `Unlock ${getTier(s.unlockedTier + 1).place}`, 'Go');
+    const cost = engine.costs().nextTier;
+    // a new player's map is still to come
+    if (cost === null || ui.root.parentElement?.matches('.is-staged:not(.show-map)')) return null;
+    const saved = Math.min(1, s.coins / cost);
+    const percent = Math.floor(saved * 100);
+    // nought per cent is no encouragement: until then the goal has the bar
+    if (percent < 1) return null;
+    const { place } = getTier(s.unlockedTier + 1);
+    return {
+      kind: 'next', slot: 0, icon: mapIcon, key: `next|${place}|${percent}`, label: '', text: `Next: ${place}`,
+      count: `${percent}%`, ratio: Math.sqrt(saved), reward: '', act: '',
+    };
+  };
+
+  /** Everything waiting for the player, best first. */
+  const waiting = (goals: GoalView[]): State | null => {
+    const s = engine.state();
+    let best: State | null = null;
+    let top = Infinity;
+    for (const source of sources) {
+      const e = source();
+      if (!e || e.rank >= top) continue;
+      top = e.rank;
+      best = {
+        kind: 'entry', slot: 0, icon: () => e.icon(), key: `e|${e.id}|${e.text}|${e.ratio ?? ''}`, label: e.label, text: e.text,
+        count: '', ratio: e.ratio ?? null, reward: '', act: e.act ?? '', entry: e,
+      };
     }
-    const level = engine.levelRoad().claimable[0];
-    if (level !== undefined) return plain('level', trophyIcon, 'Level reward', `Claim your level ${level} prize`, 'Claim');
-    const shelf = [1, 2, 3, 4, 5, 6, 7, 8].find(
-      (t) => !s.shelfClaimed.includes(t) && getTier(t).crystalIds.every((id) => (s.discovered[id] ?? 0) > 0),
-    );
-    if (shelf !== undefined) return plain('shelf', crystalsIcon, 'Shelf complete', 'Claim your crystal bonus', 'Go');
-    const hammer = HAMMERS.find((h) => !s.ownedHammers.includes(h.id) && !seenHammers.has(h.id) && s.gems >= h.gemCost);
-    if (hammer) return plain('hammer', hammersIcon, 'New hammer', `You can buy ${hammer.name}`, 'Shop');
-    return null;
+    const offer = (rank: number, make: () => State | null): void => {
+      if (rank >= top) return;
+      const st = make();
+      if (st) [best, top] = [st, rank];
+    };
+    offer(RANK.place, () => {
+      const cost = engine.costs().nextTier;
+      return cost !== null && s.coins >= cost ? plain('place', mapIcon, 'New place!', `Unlock ${getTier(s.unlockedTier + 1).place}`, 'Go') : null;
+    });
+    offer(RANK.goal, () => {
+      const done = goals.find((g) => g.done);
+      return done ? goalState(done) : null;
+    });
+    offer(RANK.level, () => {
+      const level = engine.levelRoad().claimable[0];
+      return level === undefined ? null : plain('level', trophyIcon, 'Level reward', `Claim your level ${level} prize`, 'Claim');
+    });
+    offer(RANK.chest, () => (engine.chest().ready > 0 ? plain('chest', chestIcon, 'Chest ready', 'Open your geode chest', 'Open') : null));
+    offer(RANK.daily, () => (engine.daily().claimable && hooks.giftDue() ? plain('daily', giftIcon, 'Daily gift', 'Your gift is waiting', 'Open') : null));
+    offer(RANK.keys, () => {
+      const { keys } = s.vault;
+      return keys >= KEYS_WAITING ? plain('keys', keyIcon, 'Treasure Vault', `You have ${formatNum(keys)} keys`, 'Open') : null;
+    });
+    offer(RANK.shelf, () => {
+      for (let t = 1; t <= MAX_TIER; t++) {
+        if (!s.shelfClaimed.includes(t) && getTier(t).crystalIds.every((id) => (s.discovered[id] ?? 0) > 0)) {
+          return plain('shelf', crystalsIcon, 'Shelf complete', 'Claim your crystal bonus', 'Go');
+        }
+      }
+      return null;
+    });
+    offer(RANK.hammer, () => {
+      const hammer = HAMMERS.find((h) => !s.ownedHammers.includes(h.id) && !seenHammers.has(h.id) && s.gems >= h.gemCost);
+      return hammer ? plain('hammer', hammersIcon, 'New hammer', `You can buy ${hammer.name}`, 'Shop') : null;
+    });
+    return best;
   };
 
   /** What matters most right now. */
   const pick = (): State | null => {
     const s = engine.state();
     const goals = engine.goals();
-    const done = goals.find((g) => g.done);
-    const goalState = (g: GoalView, isDone: boolean): State => ({
-      kind: isDone ? 'claim' : 'goal',
-      slot: g.slot,
-      // once done, the big picture is the prize itself
-      icon: isDone ? () => rewardTile(g.def.rewards[0]!, s.selectedTier).icon : GOAL_ICON[g.def.type],
-      // the coin reward grows with Power, so its amount is part of what was drawn
-      key: `g|${g.slot}|${g.def.title}|${g.progress}|${isDone}|${s.selectedTier}|${g.def.rewards[0]?.amount}`,
-      label: isDone ? 'Goal done!' : 'Your goal',
-      text: g.def.title,
-      count: isDone ? '' : `${formatNum(Math.min(g.progress, g.def.target))}/${formatNum(g.def.target)}`,
-      ratio: isDone ? null : Math.min(1, g.progress / Math.max(1, g.def.target)),
-      reward: rewardHtml(g),
-      act: isDone ? 'Claim' : '',
-    });
-    if (done) return goalState(done, true);
-    // While the tutorial runs, the bar sticks to the goals it is explaining.
-    const errand = s.tutorial >= TUTORIAL_DONE ? urgent() : null;
-    if (errand) return errand;
-
-    let best = goals[0];
+    const learning = s.tutorial < TUTORIAL_DONE;
+    if (learning) {
+      // The lesson ends on this goal, so nothing takes its place on the bar until it is claimed.
+      const first = goals.find((g) => s.goals[g.slot]?.index === FIRST_GOAL) ?? goals.find((g) => g.done);
+      if (first) return goalState(first);
+    } else {
+      const errand = waiting(goals);
+      if (errand) return errand;
+    }
     const score = (g: GoalView): number => g.progress / Math.max(1, g.def.target);
+    let best = goals[0];
     for (const g of goals) if (score(g) > score(best!)) best = g;
-    return best ? goalState(best, false) : null;
+    if (!learning && (!best || score(best) <= GOAL_NEAR)) {
+      const next = nextState();
+      if (next) return next;
+    }
+    return best ? goalState(best) : null;
   };
 
-  const LABELS: Record<ObjectiveKind, string> = {
+  const LABELS: Record<State['kind'], string> = {
     goal: 'Open goals', claim: 'Open goals', chest: 'Open your chest', daily: 'Open your daily gift',
     place: 'Open the map', level: 'Open the Level Road', shelf: 'Open the crystal shelf', hammer: 'Open the Hammer Shop',
+    next: 'Open the map', keys: 'Open the Treasure Vault', entry: 'Open',
   };
 
   let cache = '';
-  let shown: ObjectiveKind | '' = '';
+  let shown = '';
+  let lookAt = 0;
 
   const update = (): void => {
+    const clock = performance.now();
+    if (clock < lookAt) return;
+    lookAt = clock + LOOK_EVERY_MS;
     const st = pick();
     const key = st ? st.key : '';
+    now = st;
     if (key === cache) return;
     cache = key;
     node.hidden = !st;
     if (!st) return;
-    kind = st.kind;
-    slot = st.slot;
     node.dataset.kind = st.kind;
     ico.innerHTML = st.icon();
     setText(label, st.label);
@@ -167,11 +277,12 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     act.hidden = !st.act;
     act.textContent = st.act;
     setClass(node, 'is-act', !!st.act);
-    main.setAttribute('aria-label', `${st.label}: ${st.text}${st.count ? `, ${st.count}` : ''}. ${LABELS[st.kind]}.`);
+    main.setAttribute('aria-label', `${st.label ? `${st.label}: ` : ''}${st.text}${st.count ? `, ${st.count}` : ''}. ${LABELS[st.kind]}.`);
     act.setAttribute('aria-label', `${st.act}: ${st.text}`);
     // something new to do: make it noticed
-    if (shown && shown !== st.kind && st.act) pop(node, 1.05, 420);
-    shown = st.kind;
+    const topic = st.entry?.id ?? st.kind;
+    if (shown && shown !== topic && (st.act || st.entry)) pop(node, 1.05, 420);
+    shown = topic;
   };
 
   return {
@@ -188,6 +299,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       seenHammers.clear();
       cache = '';
       shown = '';
+      lookAt = 0;
     },
   };
 }

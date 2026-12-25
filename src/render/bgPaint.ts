@@ -24,7 +24,8 @@ export interface Geo {
   lipH: number;
   win: Rect;
   lamp: { x: number; y: number; r: number };
-  shelf: { x0: number; x1: number; y: number };
+  /** `rack`: it stands on the back of the bench instead of hanging. */
+  shelf: { x0: number; x1: number; y: number; rack?: boolean };
   /** Top of the wainscot that runs along the back of the bench. */
   wainY: number;
   /** Work mat under the geode: centre, half-width at the front, back and front edges. */

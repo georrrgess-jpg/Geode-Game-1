@@ -23,7 +23,7 @@ const halves = new SpriteCache(10, 2_700_000);
 const bursts = new SpriteCache(5, 1_400_000);
 const misc = new SpriteCache(64, 1_800_000);
 const tints = new SpriteCache(4, 1_100_000);
-const shards = new SpriteCache(30, 280_000);
+const shards = new SpriteCache(60, 560_000);
 
 /** Draw a box-sized picture at radius r around the current origin. */
 export function blit(ctx: Ctx, img: CanvasImageSource, r: number): void {
@@ -147,8 +147,7 @@ export function halfSprite(l: HalfLook, px: number): HTMLCanvasElement | null {
 /** Where the root of the rendered cluster sits, in radii below the box centre line. */
 export const BURST_ROOT = 0.6;
 
-export const burstKey = (crystal: CrystalDef, px: number): string => `${crystal.id}|${side(px)}`;
-export const hasBurst = (crystal: CrystalDef, px: number): boolean => bursts.has(burstKey(crystal, px));
+const burstKey = (crystal: CrystalDef, px: number): string => `${crystal.id}|${side(px)}`;
 
 /** The crystal fan that erupts from the break, coloured to the find (a prism when Mythic). */
 export function burstSprite(crystal: CrystalDef, px: number): HTMLCanvasElement | null {
@@ -292,9 +291,6 @@ export const SHARDS = 10;
 const SHARD_PX = 96;
 
 const shardKey = (tier: number, rarity: Rarity, golden: boolean, i: number): string => `${shellName(tier, rarity, golden)}|${i}`;
-
-export const hasShard = (tier: number, rarity: Rarity, golden: boolean, i: number): boolean =>
-  shards.has(shardKey(tier, rarity, golden, i));
 
 /** A chunk of this very shell: solid, faceted, with a thick broken side. Null until the stone has loaded. */
 export function shardSprite(tier: number, rarity: Rarity, golden: boolean, i: number): HTMLCanvasElement | null {

@@ -13,7 +13,9 @@ import {
   coinSprite, drawBurstRays, FLARE_H, FLARE_W, flareSprite, gemSprite, glowSprite, puffSprite, rockSprite,
   shaftSprite,
 } from './fxSprites';
+import { Label } from './label';
 import { drawShowcase, type ShowcaseSpec } from './fxShowcase';
+import { sharpSprite } from './sprites';
 
 export const PARTICLE_CAP = 180;
 const COIN_POOL = 28;
@@ -59,6 +61,12 @@ interface Particle extends Required<ParticleOpts> {
 /** A small label beside something that happened (a buddy's earnings, a purr). */
 interface Tag {
   on: boolean;
+  label: Label;
+  /** What its picture says now, and at which density. */
+  painted: string;
+  tint: string;
+  dpr: number;
+  half: number;
   text: string;
   color: string;
   x: number;
@@ -90,6 +98,12 @@ interface Ray {
   life: number;
 }
 
+/** A coin's way home along one axis: it bursts out, then is drawn in. */
+function flight(from: number, mid: number, to: number, u: number): number {
+  const t = u * u * (1.6 - 0.6 * u);
+  return lerp(lerp(from, mid, t), lerp(mid, to, t), t);
+}
+
 export class Vfx {
   private readonly parts: Particle[] = Array.from({ length: PARTICLE_POOL }, () => ({
     on: false, kind: 'chip' as ParticleKind, x: 0, y: 0, age: 0, vx: 0, vy: 0, g: 0, drag: 0, rot: 0, vr: 0,
@@ -99,7 +113,7 @@ export class Vfx {
     on: false, gem: false, sx: 0, sy: 0, mx: 0, my: 0, tx: 0, ty: 0, age: 0, dur: 1, size: 20,
   }));
   private readonly tags: Tag[] = Array.from({ length: TAG_POOL }, () => ({
-    on: false, text: '', color: '#fff', x: 0, y: 0, age: 0,
+    on: false, label: new Label(), painted: '', tint: '', dpr: 0, half: 0, text: '', color: '#fff', x: 0, y: 0, age: 0,
   }));
   private readonly rays: Ray[] = Array.from({ length: RAY_POOL }, () => ({
     on: false, x: 0, y: 0, radius: 100, color: null as string | null, age: 0, life: 1,
@@ -233,18 +247,18 @@ export class Vfx {
     const spread = o.spread ?? TAU;
     const size = o.size ?? 8;
     const life = o.life ?? 0.8;
+    // `emit` copies what it is given, so one set of options serves the whole spray
+    const one: ParticleOpts = { ...o };
     for (let i = 0; i < n; i++) {
       const a = angle + ((i + rand(0.15, 0.85)) / n - 0.5) * spread;
       const v = rand(o.speed[0], o.speed[1]);
-      this.emit(kind, x, y, {
-        ...o,
-        vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v,
-        size: size * rand(0.65, 1.3),
-        life: life * rand(0.75, 1.2),
-        vr: o.vr ?? rand(-9, 9),
-        rot: o.rot ?? rand(0, TAU),
-      });
+      one.vx = Math.cos(a) * v;
+      one.vy = Math.sin(a) * v;
+      one.size = size * rand(0.65, 1.3);
+      one.life = life * rand(0.75, 1.2);
+      one.vr = o.vr ?? rand(-9, 9);
+      one.rot = o.rot ?? rand(0, TAU);
+      this.emit(kind, x, y, one);
     }
   }
 
@@ -409,6 +423,22 @@ export class Vfx {
     }
     ctx.globalAlpha = 1;
     ctx.restore();
+  }
+
+  /** Ask for every picture the particles and rays now alive will need, for painting ahead of time. */
+  rehearse(ctx: Ctx): void {
+    this.drawRays(ctx);
+    for (const p of this.parts) {
+      if (!p.on) continue;
+      // which of the four stones a piece shows follows from its random size
+      if (p.kind === 'chip' || p.kind === 'rock') for (let v = 0; v < 4; v++) rockSprite(p.color, v);
+      p.age = p.life * 0.3;
+      this.drawOne(ctx, p);
+    }
+    if (this.show) {
+      glowSprite(this.show.spec.glow);
+      sharpSprite(this.show.spec.sprite, 1000); // the large render starts to load now, not as it is held up
+    }
   }
 
   private drawOne(ctx: Ctx, p: Particle): void {
@@ -665,21 +695,16 @@ export class Vfx {
       if (!c.on || c.age < 0) continue;
       const img = c.gem ? gemSprite() : coinSprite();
       const u = c.age / c.dur;
-      const at = (v: number): [number, number] => {
-        const t = v * v * (1.6 - 0.6 * v); // burst out, then magnetise in
-        return [
-          lerp(lerp(c.sx, c.mx, t), lerp(c.mx, c.tx, t), t),
-          lerp(lerp(c.sy, c.my, t), lerp(c.my, c.ty, t), t),
-        ];
-      };
       const size = c.size * 1.08 * easeOutBack(Math.min(1, u * 5)) * (u > 0.82 ? 1 - (u - 0.82) * 1.6 : 1);
       const flip = c.gem ? 1 : Math.abs(Math.cos(c.age * 11)) * 0.7 + 0.3;
-      const [x, y] = at(u);
+      const x = flight(c.sx, c.mx, c.tx, u);
+      const y = flight(c.sy, c.my, c.ty, u);
       // a streak of light behind the fast part of the flight
       if (u > 0.3) {
         const glow = glowSprite(c.gem ? '#4FF0D0' : '#FFC93C');
         for (let i = 3; i >= 1; i--) {
-          const [gx, gy] = at(u - i * 0.055);
+          const gx = flight(c.sx, c.mx, c.tx, u - i * 0.055);
+          const gy = flight(c.sy, c.my, c.ty, u - i * 0.055);
           const w = size * (1.15 - i * 0.2);
           ctx.globalAlpha = 0.75 - i * 0.17;
           ctx.drawImage(glow, gx - w / 2, gy - w / 2, w, w);
@@ -705,24 +730,40 @@ export class Vfx {
     const showing = this.show !== null && age >= 0 && age < this.show.spec.life;
     if (showing) drawShowcase(ctx, this.show!.spec, age);
     for (const t of this.tags) {
-      if (!t.on) continue;
+      // room for a usual label is found with the first frame, not in the middle of a break
+      if (!t.dpr) t.label.reserve(170, 26, dpr);
+      if (!t.on) {
+        t.dpr ||= dpr;
+        continue;
+      }
+      if (t.painted !== t.text || t.tint !== t.color || t.dpr !== dpr) this.writeTag(ctx, t, dpr);
       const k = t.age / 0.95;
       ctx.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
-      ctx.font = displayFont(15);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round';
-      const ty = t.y - easeOutCubic(k) * 10;
       // a tag beside something at the edge of the screen stays whole
-      const half = ctx.measureText(t.text).width / 2 + 3;
-      const tx = Math.min(Math.max(t.x, half), Math.max(half, width - half));
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.5;
-      ctx.strokeText(t.text, tx, ty);
-      ctx.fillStyle = t.color;
-      ctx.fillText(t.text, tx, ty);
+      const tx = Math.min(Math.max(t.x, t.half), Math.max(t.half, width - t.half));
+      t.label.draw(ctx, tx, t.y - easeOutCubic(k) * 10);
     }
     ctx.globalAlpha = 1;
     if (!showing && !this.hushed) this.headline.draw(ctx, x, y, maxWidth, maxHeight, width, dpr);
+  }
+
+  private writeTag(ctx: Ctx, t: Tag, dpr: number): void {
+    ctx.font = displayFont(15);
+    const w = ctx.measureText(t.text).width;
+    t.half = w / 2 + 3;
+    t.painted = t.text;
+    t.tint = t.color;
+    t.dpr = dpr;
+    t.label.paint(w + 8, 26, dpr, (c) => {
+      c.font = displayFont(15);
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.lineJoin = 'round';
+      c.strokeStyle = INK;
+      c.lineWidth = 3.5;
+      c.strokeText(t.text, 0, 0);
+      c.fillStyle = t.color;
+      c.fillText(t.text, 0, 0);
+    });
   }
 }

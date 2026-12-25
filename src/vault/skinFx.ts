@@ -102,7 +102,7 @@ export function bolt(
 }
 
 // ---------------------------------------------------------------- swing trail
-export type SparkKind = 'drop' | 'spore' | 'brass' | 'snow' | 'shard' | 'petal' | 'bolt' | 'flame' | 'bubble' | 'star';
+export type SparkKind = 'drop' | 'spore' | 'brass' | 'snow' | 'shard' | 'petal' | 'bolt' | 'flame' | 'bubble' | 'star' | 'hex' | 'brick';
 
 export interface TrailStyle {
   /** Ribbon colours from the outer edge to the white-hot core. */
@@ -182,6 +182,37 @@ export function fleck(ctx: Ctx, kind: SparkKind, x: number, y: number, r: number
   } else if (kind === 'flame') {
     soft(ctx, x, y, r * 2.6 * k + r, color, 0.85);
     soft(ctx, x, y, r * (0.6 + k), '#fff3a0', 0.95);
+  } else if (kind === 'hex') {
+    // a cell of comb: a wax outline round a bead of honey
+    const a = seed + k;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) ctx.lineTo(x + Math.cos(a + (i * TAU) / 6) * r * 1.3, y + Math.sin(a + (i * TAU) / 6) * r * 1.3);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff8d8';
+    ctx.lineWidth = Math.max(0.8, r * 0.34);
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  } else if (kind === 'brick') {
+    // glazed brick, still white hot when it leaves the kiln
+    const a = seed * 5 + k * 5;
+    const c = Math.cos(a) * r;
+    const n = Math.sin(a) * r;
+    soft(ctx, x, y, r * 3.4, '#ff6a10', 0.9 * k);
+    ctx.beginPath();
+    ctx.moveTo(x - c * 1.5 + n * 0.8, y - n * 1.5 - c * 0.8);
+    ctx.lineTo(x + c * 1.5 + n * 0.8, y + n * 1.5 - c * 0.8);
+    ctx.lineTo(x + c * 1.5 - n * 0.8, y + n * 1.5 + c * 0.8);
+    ctx.lineTo(x - c * 1.5 - n * 0.8, y - n * 1.5 + c * 0.8);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#7fa6ae';
+    ctx.lineWidth = Math.max(0.6, r * 0.2);
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    soft(ctx, x, y, r * 1.5, '#ffd060', clamp(k * 1.6 - 0.5, 0, 1));
   } else if (kind === 'bolt') {
     bolt(ctx, x - r * 1.6, y - r, x + r * 1.6, y + r, seed * 13 + Math.floor(k * 8), Math.max(0.7, r * 0.3), color, 1);
   } else {
@@ -347,5 +378,50 @@ export function scatter(
     const v = speed * (0.45 + 0.75 * hash(seed + i * 5.3));
     const drag = (1 - Math.exp(-age * 3.2)) / 3.2;
     piece(x + Math.cos(a) * v * drag, y + Math.sin(a) * v * drag + 0.5 * gravity * age * age, 1 - age / own, i);
+  }
+}
+
+/** A ring of comb: a hexagon that grows on the bench, a paler one inside it. */
+export function hexRing(ctx: Ctx, x: number, y: number, radius: number, width: number, color: string, alpha: number, spin: number): void {
+  if (!(alpha > 0.01) || !(radius > 0)) return;
+  const base = ctx.globalAlpha;
+  ctx.globalAlpha = base * Math.min(1, alpha);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = spin + (i * TAU) / 6;
+    ctx.lineTo(x + Math.cos(a) * radius, y + Math.sin(a) * radius * 0.6);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(0.5, width);
+  ctx.stroke();
+  ctx.strokeStyle = '#fffbe0';
+  ctx.lineWidth = Math.max(0.5, width * 0.35);
+  ctx.stroke();
+  ctx.globalAlpha = base;
+}
+
+/** Like scatter, for things that bounce: each piece leaves (x, y), lands on the bench at `floor` and hops on. */
+export function bounce(
+  x: number, y: number, age: number, life: number, n: number, speed: number, gravity: number, floor: number, seed: number,
+  piece: (x: number, y: number, k: number, i: number) => void,
+): void {
+  if (age >= life) return;
+  for (let i = 0; i < n; i++) {
+    const own = life * (0.75 + 0.25 * hash(seed + i * 2.7));
+    if (age >= own) continue;
+    const vx = ((i + hash(seed + i)) / n - 0.5) * 2 * speed * (0.55 + 0.45 * hash(seed + i * 5.3));
+    let vy = speed * (0.75 + 0.55 * hash(seed + i * 3.9));
+    let from = y;
+    let t = age;
+    for (let hop = 0; hop < 4; hop++) {
+      const land = (vy + Math.sqrt(vy * vy + 2 * gravity * Math.max(0, floor - from))) / gravity;
+      if (t < land || hop === 3) break;
+      t -= land;
+      from = floor;
+      vy *= 0.56;
+    }
+    piece(x + vx * age, Math.min(floor, from - vy * t + 0.5 * gravity * t * t), 1 - age / own, i);
   }
 }

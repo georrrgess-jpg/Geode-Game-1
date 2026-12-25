@@ -1,6 +1,6 @@
 import type { SkinDef } from './types';
 
-/** Fifteen skins. Ids are saved and used as art file names: never rename one. */
+/** Twenty-one skins. Ids are saved and used as art file names: never rename one. */
 export const SKINS: readonly SkinDef[] = [
   { id: 'driftwood', name: 'Driftwood Mallet', rarity: 'COMMON', blurb: 'Sea-worn oak bound in old rope.' },
   { id: 'copperkettle', name: 'Copper Kettle', rarity: 'COMMON', blurb: 'Still warm, still whistling.' },
@@ -17,6 +17,12 @@ export const SKINS: readonly SkinDef[] = [
   { id: 'leviathan', name: 'Leviathan Pearl', rarity: 'LEGENDARY', blurb: 'A sea serpent guards the pearl.' },
   { id: 'aurora', name: 'Aurora Crown', rarity: 'CELESTIAL', blurb: 'The northern lights, crowned in ice and gold.' },
   { id: 'starheart', name: 'Starheart', rarity: 'CELESTIAL', blurb: 'A newborn star held in orbiting rings.' },
+  { id: 'acorncap', name: 'Acorn Knocker', rarity: 'COMMON', blurb: 'A fat oak nut on a twig.' },
+  { id: 'sandbucket', name: 'Beach Bucket', rarity: 'COMMON', blurb: 'Packed with wet sand.' },
+  { id: 'honeycomb', name: 'Honey Hive', rarity: 'RARE', blurb: 'The bees hum along.' },
+  { id: 'bubblegum', name: 'Bubblegum Machine', rarity: 'RARE', blurb: 'A penny a ball. Mind the glass.' },
+  { id: 'cactusbloom', name: 'Cactus Bloom', rarity: 'EPIC', blurb: 'Prickly, proud and in flower.' },
+  { id: 'dragonkiln', name: 'Dragon Kiln', rarity: 'LEGENDARY', blurb: 'A sleepy clay dragon keeps the fire.' },
 ];
 
 export const skinById = (id: string): SkinDef | undefined => SKINS.find((s) => s.id === id);

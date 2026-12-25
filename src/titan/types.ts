@@ -1,14 +1,16 @@
 /** Titans: one great geode per place, beaten by tapping weak spots as rings close on them. */
 
-/** None, bronze, silver, gold. */
+/** The highest rank beaten; 0 = none. */
 export type TitanMedal = 0 | 1 | 2 | 3;
+/** Each Titan is fought at three ranks, one after the other, and each win is a medal. */
+export type TitanRank = 1 | 2 | 3;
 
 /** Saved with the game (SaveState.titan). Every list has one entry per place, in place order. */
 export interface TitanSave {
-  medals: number[];
-  best: number[]; // best score
+  medals: number[]; // highest rank beaten
+  best: number[]; // best score, at any rank
   attempts: number[];
-  woken: number[]; // places whose "the Titan stirs" notice was shown
+  woken: number[]; // ranks whose "the Titan stirs" notice was shown, as tier * 10 + rank
 }
 
 export interface TitanDef {
@@ -21,42 +23,107 @@ export interface TitanDef {
 }
 
 export type SpotGrade = 'MISS' | 'GLANCE' | 'GOOD' | 'PERFECT';
+/** A decoy looks almost like a weak spot; leaving it alone is right, tapping it is a miss. */
+export type SpotKind = 'weak' | 'decoy';
 
+export interface FightResult {
+  won: boolean;
+  /** The rank that was fought. */
+  rank: TitanRank;
+  /** That rank for a win, 0 for a loss. */
+  medal: TitanMedal;
+  score: number;
+  perfect: number;
+  good: number;
+  glance: number;
+  miss: number;
+  /** How many of the misses were taps on a decoy. */
+  fooled: number;
+}
+
+export interface SpotView {
+  id: number;
+  kind: SpotKind;
+  x: number;
+  y: number;
+  /** Where it moves while open, in picture sizes a second; both 0 for a spot that stays put. */
+  dx: number;
+  dy: number;
+}
+
+/**
+ * One object that lives as long as the fight: its lists and their entries are filled in again by every
+ * update and tap, so copy what has to be kept (`spent` entries and `done` never change once made).
+ */
 export interface FightView {
+  rank: TitanRank;
+  /** Turns over as the last spot of a phase is spent, so a rest already belongs to the phase ahead. */
   phase: 0 | 1 | 2;
   time: number; // seconds since the fight began
   hp: number;
   hpMax: number;
+  /** Seconds left of the rest between two phases; 0 when there is none. */
+  rest: number;
   /** Open spots. `ring` closes from 2.6 to 0; 1 = exactly on the spot. */
-  spots: ReadonlyArray<{ id: number; x: number; y: number; ring: number }>;
-  done: null | { won: boolean; medal: TitanMedal; score: number; perfect: number; miss: number };
+  spots: ReadonlyArray<SpotView & { ring: number }>;
+  /** Spots starting to glow: shown ahead of their ring, and not to be hit yet. */
+  next: ReadonlyArray<SpotView & { opensIn: number }>;
+  /**
+   * Every spot tapped or closed so far, in order, `at` that second of the fight. A decoy is listed only
+   * when it was tapped: one left alone just closes.
+   */
+  spent: ReadonlyArray<{ id: number; kind: SpotKind; x: number; y: number; grade: SpotGrade; at: number }>;
+  perfect: number;
+  good: number;
+  glance: number;
+  miss: number;
+  fooled: number;
+  /** False once even Perfect taps on every spot left could not win. */
+  winnable: boolean;
+  done: null | FightResult;
 }
 
 export interface TitanFight {
   update(dt: number): void;
-  /** A tap in picture coordinates (0..1). What it hit, or null when no spot is under the finger. */
-  tap(x: number, y: number): { id: number; grade: SpotGrade } | null;
+  /**
+   * A tap in picture coordinates (0..1). What it hit, or null when no spot is under the finger.
+   * `late` is how many seconds behind the screen the tap arrives: the ring is judged as it was then.
+   */
+  tap(x: number, y: number, late?: number): { id: number; kind: SpotKind; grade: SpotGrade } | null;
   view(): FightView;
 }
 
 export interface TitanEntry {
   tier: number;
   def: TitanDef;
-  /** hidden: the place is not open yet. asleep: more cracks there will wake it. */
+  /** hidden: the place is not open yet. asleep: more cracks there will wake it. awake: it can be fought. */
   state: 'hidden' | 'asleep' | 'awake';
+  /** The highest rank beaten; `medal` is the same number under the name the save uses. */
+  rank: TitanMedal;
   medal: TitanMedal;
-  best: number;
+  /** The next rank to beat; null once all three are. */
+  nextRank: TitanRank | null;
+  /** Cracks until `nextRank` can be fought; 0 when it can, or when there is none. */
   cracksToWake: number;
+  /** The rank `begin` would start now; a rank already beaten is a replay for score only. */
+  fights: TitanRank | null;
+  best: number;
+  attempts: number;
+  /** Won with rank III. */
+  trophy: boolean;
 }
 
 export interface TitanView {
   titans: readonly TitanEntry[];
-  /** 0.01 for every medal held. */
+  /** 0.05 for every rank II and rank III beaten. */
   coinBonus: number;
 }
 
 export interface TitanController {
   view(): TitanView;
-  /** Null when that Titan is not awake. The fight pays and saves by itself when it ends. */
+  /**
+   * The next unbeaten rank that is awake, or else the highest one beaten again. Null when that Titan can
+   * not be fought. The fight pays and saves by itself when it ends.
+   */
   begin(tier: number): TitanFight | null;
 }

@@ -50,6 +50,9 @@
 .is-side #hud .gq-pips, #hud .is-side .gq-pips { flex: none; align-self: stretch; }
 .is-side .gq-pips li { height: 12px; border-radius: 3px; }
 .is-side .gq-meter .kit-bar { flex: none; align-self: stretch; height: 12px; }
+/* picture and amount on one line, with air above and below */
+.is-side .gq-prize { flex-direction: row; gap: 6px; }
+.is-side .gq-prize b { font-size: 19px; text-shadow: var(--outline-sm); }
 .is-side .gq-loot { min-height: 46px; align-items: center; align-self: stretch; border-radius: 12px; background: linear-gradient(180deg, var(--teal-deep), var(--teal-ink)); box-shadow: inset 0 0 0 1.5px var(--brass); color: var(--cream); }
 
 .gq-take { display: flex; align-items: center; justify-content: center; align-self: stretch; min-height: 46px; border-radius: 14px; }
@@ -95,8 +98,7 @@
 .gt-card.is-daily { --hue: #ff7a6b; }
 .gt-card.is-chest { --hue: #ffc23d; }
 .gt-card.is-road { --hue: var(--teal-hi); }
-.gt-card.is-ready { animation: gt-ready 0.95s steps(6) infinite alternate; }
-@keyframes gt-ready { to { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 0 0 2px var(--wood-ink), 0 0 0 3.5px #fff3a8, 0 0 0 5px var(--wood-ink), 0 0 18px 8px rgba(255, 196, 60, 0.75); } }
+.gt-card.is-ready { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 0 0 2px var(--wood-ink), 0 0 0 3.5px #fff3a8, 0 0 0 5px var(--wood-ink), 0 0 16px 7px rgba(255, 196, 60, 0.7); }
 .gt-art { position: relative; display: grid; flex: none; place-items: center; width: 62px; height: 62px; }
 .gt-pic { display: grid; place-items: center; width: 60px; height: 60px; filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.5)); }
 .gt-pic > .ico { width: 54px; height: 54px; }

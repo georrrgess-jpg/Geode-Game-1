@@ -100,7 +100,9 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
   const actions = el('div', 'dg-actions');
   const bankBtn = button('btn btn-gold dg-bank', '<b>Bank haul</b><small></small>', 'dig-bank', () => bank());
   const downBtn = button('btn btn-green dg-down', '<b>Go deeper</b><small></small>', 'dig-descend', () => goDown());
-  actions.append(bankBtn, downBtn);
+  // Until the stairs are open there is nothing to press, so one plate says what to look for instead.
+  const seek = el('div', 'dg-seek', `${digImg('stairs')}<span><b></b><small></small></span>`, 'dig-seek');
+  actions.append(seek, bankBtn, downBtn);
 
   floorView.append(top, goal, meters, bossBar, wrap, actions);
 
@@ -362,11 +364,12 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     setClass(bankBtn, 'can-buy', can);
     setClass(downBtn, 'can-buy', can && left > 0);
     setClass(actions, 'is-ready', can);
-    const waiting = !found ? 'Find the stairs first' : run.phase !== 'floor' ? 'Pick your relic first' : 'One moment';
-    setText(bankBtn.querySelector('small')!, can ? 'Keep it all' : waiting);
+    setText(seek.querySelector('b')!, found ? 'Stairs found!' : boss ? 'Beat the boss' : 'Find the stairs');
+    setText(seek.querySelector('small')!, found ? 'The way out is opening' : 'Then bank your haul or go deeper');
+    setText(bankBtn.querySelector('small')!, 'Keep it all');
     const bonus = 3 + (run.relics.includes('pendulum') ? 2 : 0) +
       (run.relics.includes('pendulum') && run.relics.includes('lens') ? 3 : 0);
-    setText(downBtn.querySelector('small')!, can ? `Floor ${run.floor + 1} · +${bonus} swings` : waiting);
+    setText(downBtn.querySelector('small')!, `Floor ${run.floor + 1} · +${bonus} swings`);
   }
 
   // ------------------------------------------------------------ a swing
@@ -922,9 +925,13 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     else showSummary(v);
   }
 
+  /** Where each camp tab was left, so a tab never opens halfway down because of the one before it. */
+  const campScroll = new Map<string, number>();
+  let campTab = '';
+
   function drawCamp(enter = false): void {
-    const old = campHost.querySelector<HTMLElement>('.dg-body');
-    const at = old?.scrollTop ?? 0;
+    if (campTab) campScroll.set(campTab, campHost.querySelector('.dg-body')?.scrollTop ?? 0);
+    campTab = camp.tab;
     const node = renderCamp(ui, engine.dig.view(), camp, {
       close: () => hide(),
       start: () => {
@@ -938,7 +945,7 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     if (enter) node.classList.add('is-enter');
     campHost.innerHTML = '';
     campHost.appendChild(node);
-    node.querySelector<HTMLElement>('.dg-body')!.scrollTop = at;
+    node.querySelector<HTMLElement>('.dg-body')!.scrollTop = campScroll.get(campTab) ?? 0;
   }
 
   function begin(): void {

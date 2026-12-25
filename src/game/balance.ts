@@ -1,6 +1,6 @@
 /**
- * Every economy and feel number in the game (v4: places open over about ten hours, artisan level 60 takes
- * about a day of play; see docs/DESIGN_V4.md).
+ * Every economy and feel number in the game (places open over about ten hours, the third inside half an
+ * hour since v7; artisan level 60 takes about a day of play).
  * Modules import from here; no magic numbers elsewhere. tests/pacing.test.ts guards the pacing.
  */
 import { ERAS, getTier, MAX_TIER } from '../data/catalog';
@@ -37,11 +37,20 @@ export function niceCoins(v: number): number {
   return Math.round(v / mag) * mag;
 }
 
-/** Two significant figures (the finer price tags of the late game, where the ladder's steps are too wide), above `prev`. */
-function twoFigures(n: number, prev: number): number {
-  const step = (v: number): number => 10 ** (Math.floor(Math.log10(v)) - 1);
+/**
+ * Two significant figures (the finer price tags of the late game, where the ladder's steps are too wide),
+ * above `prev`. With `halves`, prices from 1 to 2 also stop halfway (1.05, 1.15), for curves so slow that
+ * a tenth would be a jump.
+ */
+function twoFigures(n: number, prev: number, halves: boolean): number {
+  const step = (v: number): number => {
+    const mag = 10 ** Math.floor(Math.log10(v));
+    return halves && v < 2 * mag ? mag / 20 : mag / 10;
+  };
   return Math.max(Math.round(n / step(n)) * step(n), prev + step(prev));
 }
+
+const HALF_STEP_BELOW = 1.1;
 
 /**
  * A strictly increasing series of price tags that grows by `growth` a step. From each knee on it grows
@@ -62,7 +71,7 @@ function priceSeries(first: number, growth: number, knees: Array<[step: number, 
         fine = true;
       }
       raw *= rate;
-      cache.push(fine ? twoFigures(raw, prev) : Math.max(nice(raw), niceAbove(prev)));
+      cache.push(fine ? twoFigures(raw, prev, rate < HALF_STEP_BELOW) : Math.max(nice(raw), niceAbove(prev)));
     }
     return cache[n - 1]!;
   };
@@ -106,12 +115,14 @@ export const RECUT_RESULT_TIME = 1.0;
 // ---------- Upgrades ----------
 /**
  * The first buys are cheap (the tutorial needs one), then 23% a level up to Power 15. From there the
- * curve runs through these prices, one at each rank maximum, so Power reaches its maximum now and then
- * and not all the time. Past the last maximum it grows 4.5% a level.
+ * curve runs through these prices, each about five to eight minutes of what a player earns when they get
+ * there (v7), so the next level is always in sight. Past the last one it grows 4.5% a level: at 3%, about
+ * what a level adds to the pay, any raise in income would buy levels without end.
  */
 const EARLY_POWER = [60, 120, 250, 400];
 const POWER_ANCHORS: Array<[level: number, price: number]> = [
-  [15, 6_000], [25, 200_000], [35, 3e6], [45, 5e7], [55, 5e8], [65, 2.4e9], [75, 1.5e10], [90, 6e10],
+  [15, 6_000], [25, 200_000], [35, 3e6], [45, 3e7], [55, 1.8e8], [65, 6.5e8], [75, 2.2e9], [95, 8e9], [110, 1.8e10],
+  [120, 9e10],
 ];
 export const POWER_LATE_GROWTH = 1.045;
 const powerPrice = priceSeries(300, 1.23, [
@@ -192,8 +203,8 @@ export const upgradeCost = (kind: UpgradeKind, level: number): number =>
  * The last entry lifts the limit for good.
  */
 export const POWER_CAPS: ReadonlyArray<{ level: number; cap: number }> = [
-  { level: 1, cap: 15 }, { level: 5, cap: 25 }, { level: 10, cap: 35 }, { level: 15, cap: 45 },
-  { level: 20, cap: 55 }, { level: 25, cap: 65 }, { level: 30, cap: 75 }, { level: 35, cap: 90 },
+  { level: 1, cap: 15 }, { level: 5, cap: 25 }, { level: 10, cap: 45 }, { level: 15, cap: 60 },
+  { level: 20, cap: 85 }, { level: 25, cap: 120 }, { level: 30, cap: 150 }, { level: 35, cap: 200 },
   { level: 40, cap: Infinity },
 ];
 export function powerCap(artisanLevel: number): number {

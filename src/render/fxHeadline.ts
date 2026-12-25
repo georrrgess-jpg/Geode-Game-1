@@ -54,6 +54,9 @@ const MAX_WAITING = 3;
 /** A headline is left alone at least this long before a delayed equal takes over. */
 const MIN_SHOW = 0.4;
 const OVERSHOOT = 1.25;
+/** The verdict on a blow takes the band at once, but lets the blow itself be seen before it speaks. */
+const VERDICTS: ReadonlySet<Tone> = new Set<Tone>(['miss', 'good', 'perfect', 'jackpot']);
+const VERDICT_DELAY = 0.12;
 /** The words are painted no larger than this: the band they live in is short. */
 const MAX_SIZE = 33;
 
@@ -70,7 +73,7 @@ export class Headline {
   /** Reduced motion: no slam, no tilt. */
   calm = false;
 
-  /** The text on screen right now, for tests. */
+  /** The text that has the band right now. */
   get text(): string | null {
     return this.current?.text ?? null;
   }
@@ -108,7 +111,8 @@ export class Headline {
 
   private start(spec: HeadlineSpec): void {
     this.current = spec;
-    this.age = 0.03; // already readable while a hit-stop holds the frame
+    // already readable while a hit-stop holds the frame
+    this.age = spec.delay === undefined && VERDICTS.has(spec.tone) ? -VERDICT_DELAY : 0.03;
   }
 
   update(dt: number): void {
@@ -229,7 +233,9 @@ export class Headline {
   draw(ctx: Ctx, x: number, y: number, maxWidth: number, maxHeight: number, screenWidth: number, dpr: number): void {
     const spec = this.current;
     if (!spec) return;
+    // painted while it still holds its tongue, so the frame it appears in stays cheap
     if (this.painted !== spec || this.paintedDpr !== dpr) this.paint(spec, dpr);
+    if (this.age < 0) return;
     const life = spec.life ?? 1;
     const k = this.age / life;
     const fit = Math.min(1, maxWidth / (this.w * (spec.splash ? 0.98 : 1.04)), maxHeight / this.h);

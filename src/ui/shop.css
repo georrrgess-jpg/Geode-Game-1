@@ -90,7 +90,9 @@
 #hud .fg-card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 100%; max-width: 128px; min-width: 0; height: 100%; min-height: 44px; padding: 6px 0 0; border-radius: 40px 40px 6px 6px; background: transparent; box-shadow: none; color: var(--cream); }
 .fg-card-art { width: 100%; flex: 1; min-height: 0; }
 .fg-card b { z-index: 1; min-width: 74%; max-width: 100%; margin-top: -2px; padding: 0 6px; border-radius: 7px; background: linear-gradient(180deg, #ffe9a8, #d99b31 60%, #a86c14); box-shadow: 0 0 0 1.5px var(--wood-ink); color: var(--wood-ink); font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.5cqw, 14px); line-height: 1.35; white-space: nowrap; }
-#hud .fg-card.is-locked b { background: linear-gradient(180deg, #7c8d90, #4d5f63); }
+/* not owned yet: the same plate in dark steel, its words as bright as any other */
+#hud .fg-card.is-locked b { background: linear-gradient(180deg, #2f6266, #123a40 60%, #0b2b31); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 0 1.5px var(--wood-ink), 0 0 0 2.5px #b8873a; color: var(--cream); text-shadow: var(--outline-sm); }
+#hud .fg-card.is-can b { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--kit-gold), 0 0 10px 3px rgba(255, 200, 60, 0.6); }
 .fg-tag { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 17px; margin-top: 2px; padding: 0 7px; border-radius: 9px; background: var(--cream); box-shadow: 0 0 0 1.5px var(--wood-ink); color: var(--ink); font-size: 11px; font-weight: 900; white-space: nowrap; rotate: -3deg; }
 .fg-tag.is-dig { background: #ffcf8a; }
 .fg-tag .ico { width: 13px; height: 13px; }

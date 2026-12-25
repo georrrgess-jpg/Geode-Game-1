@@ -1,4 +1,4 @@
-/* Onboarding: dimmed stage, lit controls, a tapping hand and Pip's speech card. */
+/* Onboarding: the bench stays lit, one control glows, a hand taps it and the coach talks from the clear wood. */
 .tut {
   position: absolute;
   inset: 0;
@@ -11,15 +11,17 @@
   line-height: 1.3;
   color: #152425;
 }
-.tut-dim { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tut-dim .shade { fill: #081a1c; opacity: 0; transition: opacity 0.28s ease; }
-.tut.is-dim .shade { opacity: 0.66; animation: tut-fade 0.3s ease-out; }
-.tut-dim .ring {
-  fill: none;
-  stroke: #ffd23f;
-  stroke-width: 3;
-  filter: drop-shadow(0 0 7px rgba(255, 196, 60, 0.95));
+.tut-shade { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.26s ease; }
+.tut.is-dim .tut-shade { opacity: 0.62; animation: tut-shade 0.3s ease-out; }
+
+/* the one control in play: light, not a ring */
+.tut-glow {
+  position: absolute;
+  border-radius: 16px;
+  box-shadow: 0 0 9px 3px rgba(255, 226, 120, 0.95), 0 0 22px 7px rgba(255, 190, 50, 0.6), inset 0 0 16px 3px rgba(255, 246, 200, 0.7);
+  animation: tut-glow 1.05s ease-in-out infinite;
 }
+.tut-glow[hidden] { display: none; }
 
 /* ---------- speech card ---------- */
 .tut-card {
@@ -35,8 +37,18 @@
     0 6px 0 5.5px #152425,
     0 16px 34px rgba(4, 46, 53, 0.55);
   pointer-events: auto;
-  transition: top 0.3s cubic-bezier(0.3, 1.3, 0.5, 1), left 0.3s cubic-bezier(0.3, 1.3, 0.5, 1);
 }
+/* narrow or low wood: the words come first */
+.tut-card.is-tight { padding: 6px 9px 5px; border-radius: 16px; }
+.tut-card.is-tight .tut-say { gap: 7px; }
+.tut-card.is-tight .tut-say canvas { display: none; }
+.tut-card.is-tight .tut-words b { font-size: 15px; }
+.tut-card.is-tight .tut-words p, .tut-card.is-tight.is-praise .tut-words p { font-size: 13px; line-height: 1.22; }
+.tut-card.is-tight .tut-foot { margin-top: 0; }
+.tut-card.is-tight .tut-dots { gap: 4px; }
+.tut-card.is-tight .tut-dots i { width: 6px; height: 6px; }
+.tut-card.is-tight .tut-dots i.on { width: 13px; }
+.tut-card.is-tight .tut-next { min-width: 60px; padding: 0 11px; }
 .tut-card.pop { animation: tut-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 .tut-say { display: flex; align-items: center; gap: 10px; }
 .tut-say canvas {
@@ -64,6 +76,7 @@
   box-shadow: inset 0 -3px 0 #5fd693, 0 0 0 3px #19c46c, 0 0 0 5.5px #152425, 0 6px 0 5.5px #152425, 0 0 40px 10px rgba(60, 230, 140, 0.55);
 }
 .tut-card.is-praise .tut-words p { font-size: 15px; }
+.tut-card.is-praise .tut-words b { color: #0b6f45; }
 
 .tut-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; min-height: 44px; }
 .tut-foot[hidden] { display: none; }
@@ -212,9 +225,78 @@
 @keyframes tut-fade {
   from { opacity: 0; }
 }
+@keyframes tut-shade {
+  from { opacity: 0; }
+}
+@keyframes tut-glow {
+  50% { opacity: 0.45; }
+}
 
 /* The step-by-step guide replaces the HUD's own first-crack hint. */
 #shell.tut-on .hint { display: none; }
+
+/* The coach talks from clear wood: the upgrade cards are away until their own step, when Power stands alone. */
+#shell .cards, #shell .upcard { transition: opacity 0.28s ease; }
+#shell.tut-bare .cards,
+#shell.tut-solo .upcard:not(.up-hammer) { opacity: 0; visibility: hidden; transition: opacity 0.2s ease, visibility 0s 0.2s; }
+
+/* ---------- a new save meets the interface one piece at a time (staging.ts) ---------- */
+#shell.is-staged:not(.show-goals) :is(.topbar .objective, .nav-goals),
+#shell.is-staged:not(.show-crystals) .nav-shelf,
+#shell.is-staged:not(.show-skills) .nav-skills,
+#shell.is-staged:not(.show-fortune) .up-luck,
+#shell.is-staged:not(.show-buddy) .up-chisel,
+#shell.is-staged:not(.show-dig) .dg-entry,
+#shell.is-staged:not(.show-chest) .chest-btn,
+#shell.is-staged:not(.show-map) :is(.nav-map, .banner),
+#shell.is-staged:not(.show-vault) :is(.vault-btn, .nav-shop) { visibility: hidden; }
+#shell.is-staged:not(.show-goals) .topbar .objective *,
+#shell.is-staged:not(.show-crystals) .nav-shelf *,
+#shell.is-staged:not(.show-skills) .nav-skills *,
+#shell.is-staged:not(.show-fortune) .up-luck *,
+#shell.is-staged:not(.show-buddy) .up-chisel *,
+#shell.is-staged:not(.show-dig) .dg-entry *,
+#shell.is-staged:not(.show-chest) .chest-btn *,
+#shell.is-staged:not(.show-map) :is(.nav-map, .banner) *,
+#shell.is-staged:not(.show-vault) :is(.vault-btn, .nav-shop) * { visibility: hidden !important; }
+/* an empty place on the board is a carved recess, waiting for its piece */
+#shell.is-staged:not(.show-goals) :is(.topbar .objective, .nav-goals)::before,
+#shell.is-staged:not(.show-crystals) .nav-shelf::before,
+#shell.is-staged:not(.show-skills) .nav-skills::before,
+#shell.is-staged:not(.show-map) .nav-map::before,
+#shell.is-staged:not(.show-vault) .nav-shop::before,
+#shell.is-staged:not(.show-fortune):not(.tut-on) .up-luck::before,
+#shell.is-staged:not(.show-buddy):not(.tut-on) .up-chisel::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  z-index: auto;
+  border-radius: 14px;
+  visibility: visible;
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(24, 8, 0, 0.5), rgba(24, 8, 0, 0.3));
+  box-shadow: inset 0 4px 9px rgba(10, 2, 0, 0.6), inset 0 0 0 1px rgba(20, 6, 0, 0.45), 0 1.5px 0 rgba(255, 214, 150, 0.28);
+  animation: none;
+  pointer-events: none;
+}
+
+/* ---------- the way to the next place, on the goal bar: one slim line ---------- */
+.objective[data-kind='next'] .goal-face {
+  height: calc(100% - 8px);
+  margin-top: 4px;
+  background: linear-gradient(180deg, rgba(190, 255, 240, 0.16), transparent 46%), linear-gradient(180deg, #0f6a68, #07434a);
+}
+.objective[data-kind='next'] .obj-ico { width: calc(var(--obj-h) - 16px); height: calc(var(--obj-h) - 16px); }
+.objective[data-kind='next'] .obj-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 2px 8px; }
+.objective[data-kind='next'] .obj-top { display: contents; }
+.objective[data-kind='next'] .obj-top small { display: none; }
+.objective[data-kind='next'] .obj-top b { grid-area: 1 / 2; font-size: 14px; }
+.objective[data-kind='next'] .obj-text { grid-area: 1 / 1; font-size: clamp(12.5px, 3.6cqw, 14px); }
+.objective[data-kind='next'] .obj-bar { grid-area: 2 / 1 / auto / -1; margin: 0; }
+.objective[data-kind='entry']:not(.is-act) .goal-face {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.08) 46%, transparent 48%), linear-gradient(180deg, #ffb52e, #e07a0f 60%, #b8560f);
+}
+.objective[data-kind='entry']:not(.is-act) .obj-top small { color: #fffbe0; }
 
 /* ---------- graduation ---------- */
 .tut-ready {
@@ -265,7 +347,7 @@
 @media (prefers-reduced-motion: reduce) {
   .tut *,
   .tut-card.pop,
-  .tut.is-dim .shade { animation: none !important; transition: none !important; }
+  .tut.is-dim .tut-shade { animation: none !important; transition: none !important; }
   .tut-hand > i { display: none; }
   .tut-hand > div { transform: rotate(var(--turn)); }
   .tut-ready i { display: none; }

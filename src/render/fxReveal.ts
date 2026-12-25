@@ -14,6 +14,7 @@ import { drawStrain } from './fxBreak';
 import { drawSpikes, gradeOf, ROOM_ALPHA, roomSprite } from './fxRarity';
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { backingSprite, glowSprite, shaftSprite, spotSprite } from './fxSprites';
+import { makeCanvas, remember } from './geodeUtil';
 
 export interface Reveal {
   rarity: Rarity;
@@ -78,7 +79,7 @@ export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal,
   const pw = Math.max(1, Math.round(right * dpr) - px);
   const ph = Math.max(1, Math.round(foot * dpr) - py);
   const key = `${grade}|${turn.toFixed(3)}|${px},${py},${pw},${ph}|${x},${y},${size},${dpr}`;
-  if (!dimCanvas) dimCanvas = document.createElement('canvas');
+  if (!dimCanvas) dimCanvas = makeCanvas(pw, ph);
   if (key !== dimKey) {
     dimKey = key;
     if (dimCanvas.width !== pw || dimCanvas.height !== ph) {
@@ -266,11 +267,9 @@ function plateSprite(c: CrystalDef, width: number, h: number, dpr: number): HTML
   const key = `${c.id}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
   let canvas = plates.get(key);
   if (canvas) return canvas;
-  canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d')!;
   const pad = 3;
-  canvas.width = Math.ceil((width + pad * 2) * dpr);
-  canvas.height = Math.ceil((h + pad * 2) * dpr);
+  canvas = makeCanvas(Math.ceil((width + pad * 2) * dpr), Math.ceil((h + pad * 2) * dpr));
+  const ctx = canvas.getContext('2d')!;
   ctx.scale(dpr, dpr);
   ctx.translate(pad, pad);
   const colour = RARITY_COLOR[c.rarity];
@@ -306,9 +305,7 @@ function plateSprite(c: CrystalDef, width: number, h: number, dpr: number): HTML
   ctx.font = displayFont(size);
   ctx.fillStyle = '#FFF4DC';
   ctx.fillText(c.name, left + rank + gap, h * 0.53);
-  if (plates.size >= 8) plates.clear();
-  plates.set(key, canvas);
-  return canvas;
+  return remember(plates, key, canvas, 8);
 }
 
 /**

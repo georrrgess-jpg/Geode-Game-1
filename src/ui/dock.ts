@@ -6,7 +6,7 @@ import { formatNum } from '../shared/theme';
 import type { HitGrade, RenderView, UpgradeKind } from '../shared/types';
 import {
   animate, burst, button, centreIn, el, floatLabel, flyIcons, holdRepeat, orb, pop, pressable, reducedMotion, setClass,
-  setText, shake, surge, type SurgeKind, type UiContext,
+  setText, shake, surge, warmSparks, type SurgeKind, type UiContext,
 } from './dom';
 import {
   coinIcon, crystalsIcon, flameIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, lockIcon, mapIcon, skillsIcon, toIcon,
@@ -54,6 +54,8 @@ interface Card {
   price: HTMLElement;
   fill: HTMLElement;
   cache: string;
+  /** The buddy's chips as last shown, "2/4", or empty. */
+  chips: string;
   ratio: string;
 }
 
@@ -67,6 +69,16 @@ const NAV: Array<{ key: NavKey; label: string; icon: string; testid: string }> =
 
 /** The shortest time the CRACK button stays down, so even the quickest tap reads. */
 const MIN_PRESS_MS = 85;
+/** A perfect strike washes the dome gold; a jackpot runs gold, ember, jade. */
+const TINT_PERFECT: Keyframe[] = [
+  { opacity: 0, backgroundColor: '#ffc62e' }, { opacity: 0.95, backgroundColor: '#ffc62e', offset: 0.15 },
+  { opacity: 0, backgroundColor: '#ffc62e' },
+];
+const TINT_JACKPOT: Keyframe[] = [
+  { opacity: 0, backgroundColor: '#ffd23f' }, { opacity: 1, backgroundColor: '#ffd23f', offset: 0.12 },
+  { opacity: 0.95, backgroundColor: '#ff7a1e', offset: 0.36 }, { opacity: 0.9, backgroundColor: '#14b874', offset: 0.6 },
+  { opacity: 0.85, backgroundColor: '#ffc62e', offset: 0.8 }, { opacity: 0, backgroundColor: '#ffc62e' },
+];
 /** Held purchases come fast: the stage flare does not need to restart for every one. */
 const SURGE_GAP_MS = 320;
 
@@ -148,16 +160,46 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       price: buy.querySelector('.up-price')!,
       fill: buy.querySelector('.up-fill')!,
       cache: '',
+      chips: '',
       ratio: '',
     };
     info.querySelector('.up-name b')!.textContent = upgradeText(engine, kind).name;
   }
 
+  /** The coin and the gem turn over once when there are more of them, and lie still otherwise. */
+  const purses = [{ held: Infinity, at: 0 }, { held: Infinity, at: 0 }];
+  let gemIco: Element | null = null;
+  const turnIcons = (): void => {
+    const state = engine.state();
+    for (let i = 0; i < 2; i++) {
+      const purse = purses[i]!;
+      const held = i ? state.gems : state.coins;
+      const now = performance.now();
+      if (held > purse.held && now > purse.at) {
+        purse.at = now + 1500;
+        gemIco ??= root.querySelector('.gem-pill .pill-ico');
+        const ico = i ? gemIco : hooks.coinIcon;
+        if (ico) animate(ico, [{ rotate: 'y 0deg' }, { rotate: 'y 360deg' }], { duration: 620, easing: 'cubic-bezier(.3,.1,.3,1)' });
+      }
+      purse.held = held;
+    }
+  };
+
+  let objective: Element | null = null;
   const syncCards = (view: RenderView): void => {
     const coins = engine.state().coins;
     const costs = engine.costs();
+    // one thing on the screen calls at a time: the objective when it can be acted on, else the cheapest card in reach
+    let best: UpgradeKind | null = null;
+    objective ??= root.querySelector('.objective');
+    if (!objective?.classList.contains('is-act')) {
+      for (const kind of UPGRADE_KINDS) {
+        if (costs[kind] <= coins && upgradeLevel(engine, kind) < engine.upgradeLimit(kind).cap && (!best || costs[kind] < costs[best])) best = kind;
+      }
+    }
     for (const kind of UPGRADE_KINDS) {
       const card = cards[kind];
+      setClass(card.node, 'is-best', kind === best);
       const t = upgradeText(engine, kind);
       const limit = engine.upgradeLimit(kind);
       const maxed = t.level >= limit.cap;
@@ -171,7 +213,21 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       // the buddy card also shows how many chips the waiting rock has on it
       const chips = kind === 'chisel' && view.buddyChipMax > 0 ? `${view.buddyChips}/${view.buddyChipMax}` : '';
       const hammer = engine.state().equippedHammer;
-      const sig = `${t.level}|${t.now}|${t.next}|${price}|${can}|${t.unlockAt}|${t.unlock}|${chips}|${hammer}|${limit.cap}|${limit.nextCapLevel}`;
+      if (chips !== card.chips) {
+        // chips come and go on every rock, so the card is not written afresh for them
+        const { effect } = card;
+        if (chips) {
+          if (effect.childElementCount !== view.buddyChipMax + 1) {
+            effect.innerHTML = '<i class="up-chip"></i>'.repeat(view.buddyChipMax) + '<span>chips</span>';
+          }
+          for (let i = 0; i < view.buddyChipMax; i++) setClass(effect.children[i]!, 'on', i < view.buddyChips);
+          setText(effect.lastElementChild!, view.buddyChips ? `+${Math.round(view.buddyBonus * 100)}%` : 'chips');
+          effect.title = `${chips} chips on this rock`;
+        } else setText(effect, t.effect);
+        setClass(effect, 'is-chips', !!chips);
+        card.chips = chips;
+      }
+      const sig = `${t.level}|${t.now}|${t.next}|${price}|${can}|${t.unlockAt}|${t.unlock}|${hammer}|${limit.cap}|${limit.nextCapLevel}`;
       if (sig === card.cache) continue;
       card.cache = sig;
       setClass(card.node, 'can-buy', can);
@@ -185,13 +241,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       // close enough to the ceiling that the player should know what lifts it
       const lifts = limit.rankCap && limit.nextCapLevel !== null;
       const nearCap = lifts && !maxed && limit.cap - t.level <= 3;
-      if (chips) {
-        card.effect.innerHTML = Array.from(
-          { length: view.buddyChipMax }, (_, i) => `<i class="up-chip${i < view.buddyChips ? ' on' : ''}"></i>`,
-        ).join('') + `<span>${view.buddyChips ? `+${Math.round(view.buddyBonus * 100)}%` : 'chips'}</span>`;
-        card.effect.title = `${chips} chips on this rock`;
-      } else setText(card.effect, t.effect);
-      setClass(card.effect, 'is-chips', !!chips);
+      if (!chips) setText(card.effect, t.effect);
       card.vals.innerHTML = t.next === null
         ? `<b>${t.now}</b>`
         : `<span>${t.now}</span>${toIcon('to')}<b>${t.next}</b>`;
@@ -325,6 +375,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   const boost = crack.querySelector<HTMLElement>('.crack-boost')!;
   const boostLeft = boost.querySelector('small')!;
   const flashNode = crack.querySelector<HTMLElement>('.crack-flash')!;
+  const tint = crack.querySelector<HTMLElement>('.crack-tint')!;
 
   let downAt = 0;
   let releaseTimer = 0;
@@ -353,28 +404,58 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     }, Math.max(0, MIN_PRESS_MS - (performance.now() - downAt)));
   };
 
+  /**
+   * Where the button sits on the screen, taken when the layout settles. Measuring it in the tap would
+   * make the browser lay the page out again before the hammer may move.
+   */
+  let shellBox: DOMRect | null = null;
+  let crackBox: DOMRect | null = null;
+  const measure = (): void => {
+    // not while it is pressed or bouncing, when it is not its own size
+    if (crack.classList.contains('is-down')) return;
+    shellBox = root.getBoundingClientRect();
+    crackBox = crack.getBoundingClientRect();
+  };
+  if (typeof ResizeObserver === 'function') {
+    const watch = new ResizeObserver(measure);
+    for (const n of [root, node, crack]) watch.observe(n);
+  }
+  const boxes = (): { shell: DOMRect; box: DOMRect } => {
+    if (!crackBox?.width) measure();
+    return { shell: shellBox ?? root.getBoundingClientRect(), box: crackBox ?? crack.getBoundingClientRect() };
+  };
+  const crackCentre = (): { x: number; y: number } => {
+    const { shell, box } = boxes();
+    return { x: box.left + box.width / 2 - shell.left, y: box.top + box.height / 2 - shell.top };
+  };
+
+  warmSparks(fxLayer);
+  const waves = [el('i', 'fx-wave is-kept'), el('i', 'fx-wave is-kept')];
+  fxLayer.prepend(...waves);
+  let waveAt = 0;
+
   /** A ring the shape of the button, thrown outward. */
-  const shockwave = (a = root.getBoundingClientRect(), b = crack.getBoundingClientRect()): void => {
+  const shockwave = (): void => {
     if (reducedMotion()) return;
-    const wave = el('i', `fx-wave${crack.classList.contains('is-fever') ? ' is-fever' : ''}`);
-    wave.style.left = `${b.left - a.left}px`;
-    wave.style.top = `${b.top - a.top}px`;
-    wave.style.width = `${b.width}px`;
-    wave.style.height = `${b.height}px`;
-    fxLayer.appendChild(wave);
-    const an = animate(
+    const { shell, box } = boxes();
+    const wave = waves[waveAt++ % waves.length]!;
+    setClass(wave, 'is-fever', crack.classList.contains('is-fever'));
+    const place = `${box.left - shell.left}|${box.top - shell.top}|${box.width}|${box.height}`;
+    if (wave.dataset.at !== place) {
+      wave.dataset.at = place;
+      wave.style.left = `${box.left - shell.left}px`;
+      wave.style.top = `${box.top - shell.top}px`;
+      wave.style.width = `${box.width}px`;
+      wave.style.height = `${box.height}px`;
+    }
+    animate(
       wave,
       [{ transform: 'scale(1)', opacity: 0.95 }, { transform: 'scale(1.07, 1.5)', opacity: 0 }],
       { duration: 340, easing: 'cubic-bezier(.1,.7,.3,1)' },
     );
-    if (an) an.onfinish = () => wave.remove();
-    else wave.remove();
   };
 
   const strike = (x?: number, y?: number): void => {
-    // measured before anything is changed: reading the layout afterwards would force it to be redone mid-tap
-    const shell = root.getBoundingClientRect();
-    const box = crack.getBoundingClientRect();
     // The game first: nothing may delay the swing.
     engine.tap();
     sound.ui('press');
@@ -382,7 +463,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     window.clearTimeout(releaseTimer);
     releaseTimer = 0;
     crack.classList.add('is-down');
-    shockwave(shell, box);
+    shockwave();
+    const { shell, box } = boxes();
     // light spills out from under the finger
     flashNode.style.left = `${x === undefined ? box.width / 2 : x + shell.left - box.left}px`;
     flashNode.style.top = `${y === undefined ? box.height / 2 : y + shell.top - box.top}px`;
@@ -400,14 +482,14 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     const c = x === undefined || y === undefined
       ? { x: box.left + box.width / 2 - shell.left, y: box.top + box.height / 2 - shell.top }
       : { x, y };
-    burst(fxLayer, c.x, c.y, ['#FFFFFF', '#FFD23F', '#C9FFE0', '#FF8A4C'], 14, 72);
+    burst(fxLayer, c.x, c.y, ['#FFFFFF', '#FFD23F', '#C9FFE0', '#FF8A4C'], 6, 72);
   };
   crack.addEventListener('pointerdown', (ev) => {
     ev.stopPropagation();
     if (ev.button > 0) return;
     ev.preventDefault();
-    const rect = root.getBoundingClientRect();
-    strike(ev.clientX - rect.left, ev.clientY - rect.top);
+    const { shell } = boxes();
+    strike(ev.clientX - shell.left, ev.clientY - shell.top);
   });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) crack.addEventListener(type, release);
   crack.addEventListener('mousedown', (ev) => ev.preventDefault());
@@ -490,6 +572,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   return {
     node,
     update(view) {
+      turnIcons();
       syncCards(view);
       syncCrack(view);
       syncSkills();
@@ -510,22 +593,21 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     pulseFever() {
       pop(crack, 1.09, 560);
       shockwave();
-      const at = centreIn(root, crack);
-      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FF8A4C', '#FFF4DC'], 36, 150);
+      const at = crackCentre();
+      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FF8A4C', '#FFF4DC'], 24, 150);
     },
     impact(grade) {
       if (grade !== 'PERFECT' && grade !== 'JACKPOT') return;
-      crack.classList.remove('hit-perfect', 'hit-jackpot');
-      void crack.offsetWidth;
-      crack.classList.add(grade === 'JACKPOT' ? 'hit-jackpot' : 'hit-perfect');
-      const at = centreIn(root, crack);
       const jackpot = grade === 'JACKPOT';
-      burst(fxLayer, at.x, at.y, jackpot ? ['#FFF4DC', '#FFD23F', '#FF9A3C', '#7CF2B0'] : ['#FFD23F', '#FFF4DC'], jackpot ? 26 : 12, jackpot ? 150 : 100);
+      animate(tint, jackpot ? TINT_JACKPOT : TINT_PERFECT, { duration: jackpot ? 1000 : 600, easing: jackpot ? 'linear' : 'ease-out' });
+      const at = crackCentre();
+      burst(fxLayer, at.x, at.y, jackpot ? ['#FFF4DC', '#FFD23F', '#FF9A3C', '#7CF2B0'] : ['#FFD23F', '#FFF4DC'], jackpot ? 14 : 8, jackpot ? 150 : 100);
     },
     chip() {
       const on = cards.chisel.effect.querySelectorAll('.up-chip.on');
       const last = on[on.length - 1];
-      if (last) pop(last, 2, 420);
+      // by `scale`: the chip is a square stood on its corner by its transform
+      if (last) animate(last, [{ scale: '1' }, { scale: '2', offset: 0.3 }, { scale: '1' }], { duration: 420, easing: 'ease-out' });
     },
   };
 }

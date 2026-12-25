@@ -1,10 +1,12 @@
-/** The workshop behind the geode: six evolving eras, Gold Fever wash and hidden delights. */
+/** What stands behind the geode: the place and the era's bench in it, Gold Fever wash and hidden delights. */
 import type { BackgroundView, Layout, SecretId } from '../shared/types';
 import type { Stage } from '../shared/layout';
 import { type Ctx, type Geo, clamp, glow, makeCanvas, rng, shadow, sparkle } from './bgPaint';
 import { GLASS_ASPECT } from './bgArt';
+import { MARK_POKE } from './bgAmbient';
 import { BUTTERFLY_TIME, CatVisits, drawButterfly, drawCat } from './bgCritters';
-import { Scene } from './bgScene';
+import { placeArtMissing, placeArtReady, placeFit, placeLook, requestPlaceArt } from './bgPlace';
+import { Scene, type LampState } from './bgScene';
 import { blit, shellName } from './geodeSprites';
 import { preloadSprites, sprite } from './sprites';
 
@@ -18,6 +20,17 @@ export interface BackgroundArt {
 }
 
 const CROSSFADE = 1.2;
+/** Going to another place: the old one slides off while the new one slides in. */
+const TRAVEL = 0.7;
+const TRAVEL_CALM = 0.3;
+const SLIDE = 0.12;
+/** A place's picture arriving over its plain colours. */
+const ARRIVE = 0.4;
+/** A picture that is only being decoded is worth this short wait before setting off. */
+const DECODE_WAIT = 0.1;
+/** How far behind the rock's middle the bench begins, in radii: closer out of doors, to show more ground. */
+const ROOM_DEPTH = 0.56;
+const PLACE_DEPTH = 0.36;
 const eraIndex = (era: number): number => clamp(Math.round(era) || 0, 0, 5);
 
 function reducedMotion(): boolean {
@@ -25,7 +38,7 @@ function reducedMotion(): boolean {
 }
 
 /** One camera for every era: the same window, shelf, bench plane and work mat. */
-function stageGeo(stage: Stage, layout: Layout): Geo {
+export function stageGeo(stage: Stage, layout: Layout, outdoors: boolean): Geo {
   const { geode, benchY, bar } = stage;
   const r = geode.r;
   const s = clamp(r / 97.5, 0.7, 1.45);
@@ -34,13 +47,19 @@ function stageGeo(stage: Stage, layout: Layout): Geo {
   const winW = winH / GLASS_ASPECT;
   const winY = Math.max(stage.window.y - winH / 2, top + 58 * s);
   const win = { x: stage.window.x - winW / 2, y: winY, w: winW, h: winH };
-  const backY = benchY - r * 0.56;
+  const backY = benchY - r * (outdoors ? PLACE_DEPTH : ROOM_DEPTH);
   const frontY = Math.min(benchY + r * 0.4, bar.y - 14);
   const lipH = clamp(bar.y - frontY - 6, 5, 13 * s);
   // On a wide, short shell the shelf moves out past the hammer instead of hiding behind the geode.
   const wide = layout.width > stage.h * 1.6;
   const x0 = Math.max(win.x + win.w + 15 * s, wide ? geode.x + r * 2.5 : geode.x - r * 0.14);
   const x1 = clamp(stage.lamp.x - stage.lamp.r - 6 * s, x0 + 84 * s, x0 + 170 * s);
+  // Out of doors there is no wall for it: behind the rock it stands on the bench like a rack, since
+  // cords running down to a hidden shelf would look as if the rock itself hung from them.
+  const rack = 50 * s;
+  const shelf = outdoors && !wide
+    ? { x0: geode.x - rack, x1: geode.x + rack, y: backY, rack: true }
+    : { x0, x1, y: Math.max(top + stage.h * 0.25, top + 134 * s) };
   const wainH = clamp(backY - (win.y + win.h) - 16 * s, 22 * s, 58 * s);
   return {
     W: layout.width,
@@ -58,7 +77,7 @@ function stageGeo(stage: Stage, layout: Layout): Geo {
     win,
     // Hung a little above its tap spot so the resting hammer does not cover it.
     lamp: { x: stage.lamp.x, y: stage.lamp.y - 22 * s, r: stage.lamp.r },
-    shelf: { x0, x1, y: Math.max(top + stage.h * 0.25, top + 134 * s) },
+    shelf,
     wainY: backY - wainH,
     mat: {
       cx: geode.x, half: Math.min(layout.width * 0.4, r * 1.22),
@@ -66,6 +85,15 @@ function stageGeo(stage: Stage, layout: Layout): Geo {
     },
     bar,
   };
+}
+
+/** How far each era's shelf reaches below its top, in shelf widths: the first is a plank with stub legs. */
+const SHELF_LEGS = [0.15, 0.27, 0.27, 0.27, 0.27, 0.27];
+
+/** Stand the shelf of this era on the bench, where it is used as a rack. */
+function withRack(g: Geo, era: number): Geo {
+  const { shelf } = g;
+  return shelf.rack ? { ...g, shelf: { ...shelf, y: g.backY - (shelf.x1 - shelf.x0) * SHELF_LEGS[era]! } } : g;
 }
 
 // ---------------------------------------------------------------- Gold Fever
@@ -76,9 +104,21 @@ interface FeverArt {
   edge: HTMLCanvasElement;
   dot: HTMLCanvasElement;
   halo: HTMLCanvasElement;
+  /** Colour of the grade over the whole stage. */
+  wash: string;
 }
 
-function buildFever(g: Geo): FeverArt {
+/** Today's gold with some of the place's own light in it. */
+function tinge(gold: readonly [number, number, number], light: string | null): string {
+  if (!light) return gold.join();
+  const own = light.split(',').map(Number);
+  return gold.map((v, i) => Math.round(v * 0.72 + own[i]! * 0.28)).join();
+}
+
+const feverKey = (g: Geo, where: number): string => `${g.W}x${g.H}:${g.r}:${g.gy}:${where}`;
+
+function buildFever(g: Geo, where: number): FeverArt {
+  const light = where ? placeLook(where).light : null;
   const R = g.r * 3;
   const [burst, b] = makeCanvas(R * 2, R * 2, 0.6);
   const rays = 18;
@@ -100,9 +140,9 @@ function buildFever(g: Geo): FeverArt {
   e.translate(g.W / 2, g.gy);
   const half = Math.hypot(g.W / 2, Math.max(g.gy, g.H - g.gy));
   const v = e.createRadialGradient(0, 0, g.r * 1.25, 0, 0, half);
-  v.addColorStop(0, 'rgba(255,170,20,0)');
-  v.addColorStop(0.55, 'rgba(255,160,20,0.34)');
-  v.addColorStop(1, 'rgba(255,200,40,0.85)');
+  v.addColorStop(0, `rgba(${tinge([255, 170, 20], light)},0)`);
+  v.addColorStop(0.55, `rgba(${tinge([255, 160, 20], light)},0.34)`);
+  v.addColorStop(1, `rgba(${tinge([255, 200, 40], light)},0.85)`);
   e.fillStyle = v;
   e.fillRect(-g.W / 2, -g.gy, g.W, g.H);
   const [dot, d] = makeCanvas(32, 32, 1);
@@ -110,7 +150,7 @@ function buildFever(g: Geo): FeverArt {
   sparkle(d, 16, 16, 13, '#fff6c8');
   const [halo, h] = makeCanvas(128, 128, 1);
   glow(h, 64, 64, 64, '255,205,70', 1);
-  return { key: `${g.W}x${g.H}:${g.r}:${g.gy}`, burst, edge, dot, halo };
+  return { key: feverKey(g, where), burst, edge, dot, halo, wash: `rgb(${tinge([228, 138, 0], light)})` };
 }
 
 function drawFever(ctx: Ctx, g: Geo, art: FeverArt, t: number, mix: number, calm: boolean): void {
@@ -119,7 +159,8 @@ function drawFever(ctx: Ctx, g: Geo, art: FeverArt, t: number, mix: number, calm
   const pulse = 0.5 + 0.5 * Math.sin(tm * 6);
   ctx.save();
   // Warm grade over everything: a plain tint, plus the only two 'screen' draws of the fever.
-  ctx.fillStyle = `rgba(228,138,0,${(0.24 + pulse * 0.05) * mix})`;
+  ctx.fillStyle = art.wash;
+  ctx.globalAlpha = (0.24 + pulse * 0.05) * mix;
   ctx.fillRect(0, 0, g.W, g.H);
   const R = g.r * 3;
   ctx.globalCompositeOperation = 'screen';
@@ -180,88 +221,180 @@ function drawUpgradeSweep(ctx: Ctx, g: Geo, p: number, calm: boolean): void {
   ctx.restore();
 }
 
+/**
+ * A still scene moved sideways above the bench line. The strip it leaves open is filled with its own
+ * mirrored edge, so no seam shows. The bench itself stays put: it is the world that goes by.
+ */
+function drawSlid(ctx: Ctx, img: HTMLCanvasElement, g: Geo, dx: number): void {
+  if (Math.abs(dx) < 0.5) {
+    ctx.drawImage(img, 0, 0, g.W, g.H);
+    return;
+  }
+  const kx = img.width / g.W;
+  const ky = img.height / g.H;
+  const h = g.backY;
+  ctx.drawImage(img, 0, h * ky, img.width, img.height - h * ky, 0, h, g.W, g.H - h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, g.W, h);
+  ctx.clip();
+  ctx.drawImage(img, 0, 0, img.width, h * ky, dx, 0, g.W, h);
+  const gap = Math.abs(dx) + 1;
+  const edge = dx > 0 ? 0 : g.W - gap;
+  ctx.translate(dx > 0 ? gap - 0.5 : g.W - gap + 0.5, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(img, edge * kx, 0, gap * kx, h * ky, dx > 0 ? 0 : -gap, 0, gap, h);
+  ctx.restore();
+}
+
 // ---------------------------------------------------------------- facade
+
+interface Move {
+  kind: 'era' | 'travel' | 'arrive';
+  from: HTMLCanvasElement;
+  at: number;
+  time: number;
+}
 
 export function createBackground(): BackgroundArt {
   let scene: Scene | null = null;
   let sceneKey = '';
-  let snapshot: HTMLCanvasElement | null = null;
-  let fadeStart = 0;
+  /** The place the scene was made for, even when its picture is missing and the room stands in. */
+  let scenePlace = 0;
+  let move: Move | null = null;
+  /** When the wait for a decode began, or null. */
+  let waiting: number | null = null;
   let fever: FeverArt | null = null;
   let feverMix = 0;
   let lastTime = 0;
   let lampPoke: number | null = null;
+  let markPoke = -99;
   let flights: Array<{ at: number; variant: number }> = [];
   let flightCount = 0;
   const cat = new CatVisits();
   void preloadSprites('workshop/');
   const calm = reducedMotion();
+  const lampState: LampState = { poked: null, calm };
+
+  // Geometry only changes with the layout: keep both cameras until it does.
+  let geoStage: Stage | null = null;
+  let geoKey = '';
+  let roomGeo: Geo | null = null;
+  let placeGeo: Geo | null = null;
 
   const catScale = (stage: Stage): number =>
     clamp((stage.y + stage.h - (stage.bar.y + stage.bar.h)) / 66, 0.7, clamp(stage.geode.r / 97.5, 0.82, 1.3));
 
+  const measure = (stage: Stage, layout: Layout): void => {
+    if (stage === geoStage) return;
+    geoStage = stage;
+    geoKey = [layout.width, layout.height, layout.dpr, layout.safeTop, layout.safeBottom].join();
+    roomGeo = stageGeo(stage, layout, false);
+    placeGeo = stageGeo(stage, layout, true);
+  };
+
+  /** Build the scene for an era at a place, and start the move there from the one on show, if any. */
+  const setOff = (
+    kind: Move['kind'] | null, seconds: number, era: number, place: number, where: number, time: number, layout: Layout,
+  ): void => {
+    let from: HTMLCanvasElement | null = null;
+    if (scene && kind === 'era') {
+      const [c, sctx] = makeCanvas(layout.width, layout.height, layout.dpr);
+      scene.draw(sctx, time, lampState);
+      from = c;
+    } else if (scene && kind) from = scene.picture;
+    move = from && kind ? { kind, from, at: time, time: seconds } : null;
+    scene = new Scene(where ? withRack(placeGeo!, era) : roomGeo!, era, layout.dpr, where);
+    sceneKey = geoKey;
+    scenePlace = place;
+    waiting = null;
+  };
+
   return {
     draw(ctx, stage, view, layout) {
       const era = eraIndex(view.era);
+      const place = Math.max(1, Math.round(view.place) || 1);
       const time = view.time;
-      const geo = stageGeo(stage, layout);
-      const key = [layout.width, layout.height, layout.dpr, layout.safeTop, layout.safeBottom].join();
+      measure(stage, layout);
+      requestPlaceArt(place);
       const dt = clamp(time - lastTime, 0, 0.1);
       const rewound = time < lastTime - 1;
       lastTime = time;
       if (rewound) {
         lampPoke = null;
+        markPoke = -99;
         flights = [];
-        snapshot = null;
+        move = null;
+        waiting = null;
       }
-      const lampState = { poked: lampPoke === null ? null : time - lampPoke, calm };
+      lampState.poked = lampPoke === null ? null : time - lampPoke;
+      if (move && time - move.at >= move.time) move = null;
 
-      if (!scene || scene.era !== era || sceneKey !== key) {
-        if (scene && scene.era !== era && sceneKey === key && !rewound) {
-          const [c, sctx] = makeCanvas(layout.width, layout.height, layout.dpr);
-          scene.draw(sctx, time, lampState);
-          snapshot = c;
-          fadeStart = time;
-        } else {
-          snapshot = null;
+      const where = placeArtMissing(place) ? 0 : place;
+      if (!scene || sceneKey !== geoKey || rewound) setOff(null, 0, era, place, where, time, layout);
+      else if (scenePlace !== place) {
+        // a picture that only needs decoding is nearly here: do not set off towards bare colours
+        waiting ??= time;
+        if (!where || placeArtReady(place) || time - waiting >= DECODE_WAIT) {
+          setOff('travel', calm ? TRAVEL_CALM : TRAVEL, era, place, where, time, layout);
         }
-        scene = new Scene(geo, era, layout.dpr);
-        sceneKey = key;
+      } else if (scene.era !== era) setOff('era', CROSSFADE, era, place, where, time, layout);
+      else if (!move && (scene.where !== where || scene.outdated())) setOff('arrive', ARRIVE, era, place, where, time, layout);
+
+      const now = scene!;
+      const geo = now.geo;
+      const p = move ? clamp((time - move.at) / move.time, 0, 1) : 1;
+      const out = 1 - (1 - p) * (1 - p) * (1 - p);
+      if (move && move.kind !== 'era') {
+        // Lay the two still pictures over each other, then let the one bench come alive on top.
+        const slide = move.kind === 'travel' && !calm ? SLIDE * geo.W : 0;
+        if (now.where) {
+          now.refresh();
+          drawSlid(ctx, now.picture, geo, slide * (1 - out));
+        } else now.draw(ctx, time, lampState);
+        ctx.save();
+        // the old place is still there while it starts to move
+        ctx.globalAlpha *= 1 - p * p * (3 - 2 * p);
+        drawSlid(ctx, move.from, geo, -slide * out);
+        ctx.restore();
+        if (now.where) now.live(ctx, time, lampState, p, !!layout.lean);
+      } else if (now.where) {
+        now.refresh();
+        ctx.drawImage(now.picture, 0, 0, geo.W, geo.H);
+        now.live(ctx, time, lampState, 1, !!layout.lean);
+      } else now.draw(ctx, time, lampState);
+
+      if (move && move.kind === 'era') {
+        ctx.save();
+        ctx.globalAlpha *= 1 - p * p * (3 - 2 * p);
+        ctx.drawImage(move.from, 0, 0, layout.width, layout.height);
+        ctx.restore();
+        drawUpgradeSweep(ctx, geo, p, calm);
       }
 
-      scene.draw(ctx, time, lampState);
-
-      if (snapshot) {
-        const p = (time - fadeStart) / CROSSFADE;
-        if (p >= 1) snapshot = null;
-        else {
-          ctx.save();
-          ctx.globalAlpha *= 1 - p * p * (3 - 2 * p);
-          ctx.drawImage(snapshot, 0, 0, layout.width, layout.height);
-          ctx.restore();
-          drawUpgradeSweep(ctx, geo, p, calm);
+      if (now.where) {
+        if (time - markPoke < MARK_POKE) now.answer(ctx, time - markPoke, calm);
+      } else if (flights.length) {
+        flights = flights.filter((f) => time - f.at < BUTTERFLY_TIME);
+        for (const f of flights) {
+          const age = time - f.at;
+          if (age < 0.5) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            glow(ctx, stage.window.x, stage.window.y, geo.win.w * 0.8, '255,246,200', 0.6 * (1 - age / 0.5));
+            ctx.restore();
+          }
+          // A small friend follows the first one across.
+          drawButterfly(ctx, geo.win, geo.s * 0.6, age - 0.5, f.variant + 2);
+          drawButterfly(ctx, geo.win, geo.s, age, f.variant);
         }
-      }
-
-      flights = flights.filter((f) => time - f.at < BUTTERFLY_TIME);
-      for (const f of flights) {
-        const age = time - f.at;
-        if (age < 0.5) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'screen';
-          glow(ctx, stage.window.x, stage.window.y, geo.win.w * 0.8, '255,246,200', 0.6 * (1 - age / 0.5));
-          ctx.restore();
-        }
-        // A small friend follows the first one across.
-        drawButterfly(ctx, geo.win, geo.s * 0.6, age - 0.5, f.variant + 2);
-        drawButterfly(ctx, geo.win, geo.s, age, f.variant);
       }
 
       feverMix = clamp(feverMix + (view.feverActive ? dt * 3.2 : -dt * 2), 0, 1);
       // A frozen or first frame still shows the wash.
       if (view.feverActive && dt === 0) feverMix = 1;
       if (feverMix > 0) {
-        if (!fever || fever.key !== `${geo.W}x${geo.H}:${geo.r}:${geo.gy}`) fever = buildFever(geo);
+        if (!fever || fever.key !== feverKey(geo, now.where)) fever = buildFever(geo, now.where);
         drawFever(ctx, geo, fever, time, feverMix, calm);
       }
 
@@ -282,12 +415,19 @@ export function createBackground(): BackgroundArt {
       if (cat.rise(view.time) > 0.5 && inside(stage.cat, 8)) return 'cat';
       if (inside(stage.lamp, 6)) return 'lamp';
       if (inside(stage.window, 4)) return 'window';
+      // The landmark may stand a little off the tap spot: its middle counts too, clear of the rock.
+      if (scene?.where && !inside(stage.geode, 0)) {
+        const { mark } = placeFit(scene.geo);
+        if (Math.hypot(x - mark.x, y - mark.y) <= Math.min(mark.r * 0.7, stage.window.r + 10)) return 'window';
+      }
       return null;
     },
 
     poke(id, time) {
       if (id === 'lamp') lampPoke = time;
       else if (id === 'window') {
+        markPoke = time;
+        if (scene?.where) return;
         if (flights.length >= 3) flights.shift();
         flights.push({ at: time, variant: flightCount++ });
       } else if (id === 'cat') cat.poke(time);

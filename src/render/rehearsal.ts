@@ -1,0 +1,230 @@
+/**
+ * The break, played through in secret while the rock still waits. Everything a break draws comes
+ * from small pictures painted once and kept; the first break of a colour used to paint a dozen of
+ * them inside the very frame of the impact. Here the real drawing code runs ahead of time on a
+ * context that draws nothing, so whatever it will ask for is made now, a little each frame, in the
+ * order the break shows it.
+ */
+import type { Stage } from '../shared/layout';
+import { SPAWN_TIME } from '../game/balance';
+import { getCrystal } from '../data/catalog';
+import type { GameEvent, GeodeDrawOptions, HammerVisual, HitGrade, Layout, Rarity, RenderView } from '../shared/types';
+import { drawSkinImpact, drawStageHammer, wornSkin } from '../vault/skinArt';
+import { drawCrystal } from './crystalArt';
+import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
+import { warmBanner } from './fxBanner';
+import { drawBreakBack, drawBreakFront, drawBreakNear, drawExit } from './fxBreak';
+import { onBreak, onImpact, type Scene } from './fxCelebrations';
+import {
+  drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, splitHold, type Reveal,
+} from './fxReveal';
+import { glowSprite } from './fxSprites';
+import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
+import { shellName } from './geodeSprites';
+import { hasPainted, pinDensity, rationed, type Ctx } from './geodeUtil';
+import { sprite } from './sprites';
+import type { Headline } from './fxHeadline';
+import { Vfx } from './vfx';
+
+/** One big picture a frame, or this many pixels of small ones. */
+const RATION = 24_000;
+/** Time a frame may spend replaying parts whose pictures are all there already. */
+const FREE_MS = 1.2;
+
+const nothing = (): void => {};
+
+/** A context with real state and measurements that puts no pixel anywhere. */
+function silentContext(): Ctx | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const mute = ['drawImage', 'fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText', 'clip'] as const;
+  for (const name of mute) (ctx as unknown as Record<string, unknown>)[name] = nothing;
+  return ctx;
+}
+
+export class Rehearsal {
+  private readonly ctx = silentContext();
+  private readonly vfx = new Vfx();
+  private key = '';
+  private steps: Array<() => void> = [];
+  private at = 0;
+  private spoken = false;
+
+  /** `headline` is the live one: its canvas and its letters are warmed while it has nothing to say. */
+  constructor(private readonly headline: Headline) {}
+
+  /** Everything the waiting rock's break needs is painted. */
+  get done(): boolean {
+    return this.at >= this.steps.length;
+  }
+
+  /** Call once a frame while a rock waits. `live` describes it as it is being drawn. */
+  tick(view: RenderView, live: GeodeDrawOptions, stage: Stage, layout: Layout, visual: HammerVisual, calm: boolean): void {
+    // begin once the rock has landed: a quick player breaks it well under a second later
+    if (!this.ctx || live.splitAge !== null || live.spawnAge < SPAWN_TIME * 0.5) return;
+    if (live.hitAge !== null && live.hitAge < 0.4) return;
+    const g = view.geode;
+    const key = [
+      g.id, g.crystalId, g.twinCrystalId, g.rarity, g.isGolden, g.trait, g.stars, live.r, layout.dpr, layout.width, layout.height,
+      visual, wornSkin(), view.streak >= 3,
+      // art that arrives later is cut up later: play it through once more
+      sprite(shellName(g.tier, g.rarity, g.isGolden)) !== null, sprite(`crystal/${g.crystalId}`) !== null,
+    ].join();
+    if (key !== this.key) {
+      this.key = key;
+      this.at = 0;
+      this.steps = this.plan(view, live, stage, layout, visual, calm);
+    }
+    const start = performance.now();
+    while (this.at < this.steps.length) {
+      let painted = false;
+      const step = this.steps[this.at]!;
+      const through = rationed(RATION, () => {
+        this.reset(layout.dpr);
+        try {
+          step();
+        } finally {
+          painted = hasPainted();
+        }
+      });
+      if (through) this.at++;
+      if (painted || performance.now() - start > FREE_MS) return;
+    }
+    this.steps.length = this.at = 0;
+  }
+
+  /** A step may be cut short with states still saved: setting the size clears them all. */
+  private reset(dpr: number): void {
+    this.ctx!.canvas.width = 1;
+    this.ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.vfx.clear();
+  }
+
+  private clearThroat(layout: Layout): void {
+    if (this.spoken || this.headline.busy) return;
+    this.spoken = true;
+    for (const [text, tone] of [['PERFECT!', 'perfect'], ['GOOD', 'good']] as const) {
+      this.headline.show({ text, tone, size: 40, prio: 0, sub: 'x1.25', splash: '#12A366' });
+      this.headline.draw(this.ctx!, 100, 100, layout.width, 60, layout.width, layout.dpr);
+      this.headline.clear();
+    }
+  }
+
+  private plan(
+    view: RenderView, live: GeodeDrawOptions, stage: Stage, layout: Layout, visual: HammerVisual, calm: boolean,
+  ): Array<() => void> {
+    const ctx = this.ctx!;
+    const vfx = this.vfx;
+    const g = view.geode;
+    const crystal = getCrystal(g.crystalId);
+    const { x, y } = stage.hammer.impact;
+    const r = stage.geode.r;
+    const reveal = (miss: boolean): Reveal => ({
+      rarity: g.rarity, golden: g.isGolden, miss, hold: splitHold(g.rarity, g.isGolden, false, false), seed: g.seed, crystal,
+      twin: g.twinCrystalId ? getCrystal(g.twinCrystalId) : null,
+    });
+    const scene: Scene = {
+      vfx, stage, layout, reduced: calm, lean: false, inFever: false, tier: g.tier, rarity: g.rarity, trait: g.trait, boost: false,
+      last: { auto: false, fever: false, golden: g.isGolden }, note: '',
+      hammerHead: () => ({ x, y }), spinHammer: nothing, cheer: nothing, pokeBuddy: nothing, shake: nothing, hitStop: nothing, punch: nothing,
+    };
+    const hitsNeeded = Math.max(1, g.hitsNeeded);
+    const blow = (grade: HitGrade, hit = hitsNeeded, streak = 1): void => {
+      const e: Extract<GameEvent, { type: 'impact' }> = {
+        type: 'impact', grade, hit, hitsNeeded, streak, isAuto: false, isMega: g.isMega,
+      };
+      onImpact(scene, e);
+      vfx.rehearse(ctx);
+    };
+    const burst = (grade: HitGrade): void => {
+      onBreak(scene, {
+        type: 'split',
+        result: {
+          grade, tier: g.tier, crystalId: g.crystalId, rarity: g.rarity, coins: 0, gems: 0, isMega: g.isMega, isAuto: false,
+          isNewCrystal: true, streak: 1, fever: false, trait: g.trait, twinCrystalId: g.twinCrystalId,
+          traitGems: g.trait === 'studded' ? 2 : 0, isNewTwin: false, radiant: false, isNewRadiant: false,
+        },
+      });
+      vfx.rehearse(ctx);
+    };
+    const hammer = (electric: number): void => drawStageHammer(ctx, visual, {
+      x, y, angle: 0, length: stage.hammer.length, squash: 0.9, stretch: 1, flash: 1, electric,
+    }, 1);
+    /** The whole picture `u` seconds after the shell gives (before it, while it strains, when negative). */
+    const moment = (u: number, grade: HitGrade): void => {
+      const rv = reveal(grade === 'MISS');
+      const t = Math.max(0, rv.hold + u);
+      const o: GeodeDrawOptions = { ...live, splitAge: u < 0 ? null : u, grade, spawnAge: 5, hitAge: Math.max(0, t) };
+      drawRevealDim(ctx, stage, layout, rv, t);
+      drawBreakBack(ctx, stage, rv, t, calm);
+      drawGeodeBack(ctx, o);
+      drawRevealRays(ctx, stage, rv, t, calm);
+      drawGeodeCore(ctx, o);
+      drawGeodeFront(ctx, o);
+      drawRevealFront(ctx, stage, rv, t, live.time, calm);
+      drawBreakFront(ctx, stage, rv, t, g.tier, false, calm, layout.width);
+      drawHero(ctx, stage, rv, t, live.time, calm);
+      drawBreakNear(ctx, stage, rv, t, g.tier, calm);
+      drawRevealPlate(ctx, stage, rv, t, calm);
+    };
+    const steps: Array<() => void> = [
+      () => hammer(0),
+      () => this.clearThroat(layout),
+      () => blow('GOOD'),
+      () => blow('PERFECT'),
+      () => moment(-0.03, 'PERFECT'),
+      () => moment(0.06, 'PERFECT'),
+      () => burst('PERFECT'),
+      () => moment(0.3, 'PERFECT'),
+      () => moment(0.6, 'PERFECT'),
+      () => {
+        for (const age of [0.02, 0.3, 0.7]) drawSkinImpact(ctx, x, y, age, r);
+      },
+      () => blow('JACKPOT'),
+      () => moment(0.3, 'JACKPOT'),
+      () => blow('MISS'),
+      () => moment(0.3, 'MISS'),
+      () => drawExit(ctx, stage, { o: { ...live, splitAge: 1.2, grade: 'PERFECT' }, crystal, t: 0.1, life: 0.3 }, calm),
+      // the coins fly home, the next rock lands
+      () => {
+        for (const color of ['#FFC93C', '#4FF0D0', '#E9D3AE', '#FFF3B0', '#FFD452']) glowSprite(color);
+      },
+      // its picture on the note that names a new find, which the header paints at its own density
+      () => {
+        pinDensity(Math.min(2, window.devicePixelRatio || 1));
+        try {
+          drawCrystal(ctx, crystal, 15, 15, 28, 0.5);
+        } finally {
+          pinDensity(layout.dpr);
+        }
+      },
+      () => blow('PERFECT', hitsNeeded, 5),
+      () => blow('PERFECT', hitsNeeded, 8),
+      () => warmBanner(layout.dpr),
+      () => {
+        for (const heat of [0.4, 0.9]) {
+          drawMoodBack(ctx, stage, layout, heat, 0, 1, calm);
+          drawMoodEdges(ctx, stage, layout, heat, 0, 1, calm);
+        }
+      },
+    ];
+    if (hitsNeeded > 1) steps.splice(3, 0, () => blow('PERFECT', 1));
+    if (view.streak >= 3) steps.push(() => hammer(1), () => hammer(0));
+    // whichever rock drops next: its stone, its light and its aura
+    for (const look of ['COMMON', 'RARE', 'EPIC', 'GOLDEN', 'MYTHIC'] as const) {
+      const golden = look === 'GOLDEN';
+      const rarity: Rarity = golden ? 'COMMON' : look;
+      const next: GeodeDrawOptions = {
+        ...live, rarity, golden, teaser: rarity === 'COMMON' ? null : rarity, trait: null, spawnAge: 2, hitsDone: 0, hitsNeeded: 1, hitAge: null,
+      };
+      steps.push(() => {
+        drawGeodeBack(ctx, next);
+        drawGeodeFront(ctx, next);
+      });
+    }
+    return steps;
+  }
+}

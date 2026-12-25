@@ -1,13 +1,18 @@
 /**
- * One era composed for one geometry: a cached picture of the room built from rendered pieces, plus
- * a light live layer (window scenery, sunbeam, ambient life and the lamp).
+ * One era at one place, composed for one geometry: a cached picture built from rendered pieces, plus
+ * a light live layer. Out of doors the backdrop of the place stands behind the era's bench; without
+ * a place (thumbnails, or when its picture cannot be had) the era's own room does.
  */
 import { type Ctx, type Geo, ao, glow, makeCanvas, poly, vGrad } from './bgPaint';
-import { Ambient } from './bgAmbient';
+import { Ambient, PlaceLife } from './bgAmbient';
 import { FRAMES, art, glassPath, place, roomPieces, shelfSpot } from './bgArt';
 import { paintBench } from './bgBench';
 import { paintFrame, paintTrimmings } from './bgFrame';
-import { Lamp, type LampState, flicker } from './bgLamp';
+import { Lamp, type LampState, flicker, paintHook } from './bgLamp';
+import {
+  paintPlaceAwning, paintPlaceBack, paintPlaceFallback, paintPlaceFront, placeArtReady, placeFit, placeFrontReady,
+  placeLook,
+} from './bgPlace';
 import { type Sprite, put, sprite } from './bgSprite';
 import { ERA_PALETTES, type EraPalette } from './palettes';
 
@@ -29,8 +34,8 @@ function lifted(ctx: Ctx, s: number, draw: () => void): void {
 export class Scene {
   private base: HTMLCanvasElement;
   /** The glazing and whatever else crosses the glass, re-laid over the moving scenery. */
-  private panes: Sprite;
-  private beams: Sprite;
+  private panes!: Sprite;
+  private beams!: Sprite;
   /** The room with its sunbeams already laid on: a whole-screen blend every frame costs too much. */
   private still: HTMLCanvasElement | null = null;
   private stillStep = NaN;
@@ -38,15 +43,30 @@ export class Scene {
   private beamSway = 0;
   private lamp: Lamp;
   private life: Ambient;
+  private drift: PlaceLife | null = null;
   private pal: EraPalette;
+  private readonly pieces: string[];
   /** False while some picture was still loading when the room was baked. */
   private complete = false;
+  private hasBack = false;
+  private hasFront = false;
 
-  constructor(readonly geo: Geo, readonly era: number, private readonly dpr: number) {
+  /** `where` is the place it stands at, or 0 for the era's own room. */
+  constructor(readonly geo: Geo, readonly era: number, private readonly dpr: number, readonly where = 0) {
     const g = geo;
     this.pal = ERA_PALETTES[era]!;
-    const [base] = makeCanvas(g.W, g.H, dpr);
-    this.base = base;
+    this.pieces = where ? ['shelf', 'bench', 'plinth', 'props'].map((n) => `${n}-${era}`).concat('scraps') : roomPieces(era);
+    this.base = document.createElement('canvas');
+    this.base.width = Math.max(1, Math.round(g.W * dpr));
+    this.base.height = Math.max(1, Math.round(g.H * dpr));
+    this.life = new Ambient(g, era, dpr);
+    if (where) {
+      const look = placeLook(where);
+      this.bakeOutdoors();
+      this.lamp = new Lamp(g, era, placeFit(g).rail);
+      this.drift = new PlaceLife(g, look.ambient, look.light, dpr);
+      return;
+    }
     const r = g.win;
     this.panes = sprite(r.w, r.h, -r.x, -r.y, dpr, () => {});
     this.panes.ax = 0;
@@ -54,11 +74,38 @@ export class Scene {
     this.bake();
     this.beams = this.buildBeams(g.s);
     this.lamp = new Lamp(g, era);
-    this.life = new Ambient(g, era, dpr);
   }
 
   private ready(): boolean {
-    return roomPieces(this.era).map(art).every(Boolean);
+    return this.pieces.every((n) => art(n) !== null);
+  }
+
+  /** A picture of the place has arrived since this was painted: time for a new scene. */
+  outdated(): boolean {
+    if (!this.where) return false;
+    return this.hasBack ? !this.hasFront && placeFrontReady(this.where) : placeArtReady(this.where);
+  }
+
+  /** The bench at a place: backdrop, shelf on its cords, awning, bench and dressing. */
+  private bakeOutdoors(): void {
+    const g = this.geo;
+    const where = this.where;
+    // opaque: the browser can copy it without blending
+    const ctx = this.base.getContext('2d', { alpha: false })!;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.complete = this.ready();
+    this.hasBack = placeArtReady(where) && paintPlaceBack(ctx, g, where);
+    this.hasFront = placeFrontReady(where);
+    if (!this.hasBack) paintPlaceFallback(ctx, g, where);
+    this.calmZone(ctx);
+    this.shelf(ctx);
+    if (this.hasBack) paintPlaceAwning(ctx, g, where);
+    paintHook(ctx, g.lamp.x, placeFit(g).rail, g.s);
+    paintBench(ctx, g, this.era, {
+      light: placeLook(where).light,
+      dressing: () => { if (this.hasBack) paintPlaceFront(ctx, g, where); },
+    });
+    this.lighting(ctx);
   }
 
   /** Paint the still parts of the room, back to front. */
@@ -134,19 +181,24 @@ export class Scene {
     const g = this.geo;
     const s = g.s;
     const { x, y, u } = shelfSpot(g);
-    if (this.era === 0) {
-      // Hung on two ropes off the beam.
+    if (!g.shelf.rack && (this.era === 0 || this.where)) {
+      // Hung on two ropes off the beam, or on thinner cords off the awning.
+      const thin = this.where ? 0.62 : 1;
       for (const rx of [x, x + u]) {
         ctx.beginPath();
         ctx.moveTo(rx, g.top);
         ctx.lineTo(rx, y);
         ctx.lineCap = 'round';
         for (const [w, color] of [[4.6, '#4a2410'], [3, '#b98a48'], [1, '#f2d298']] as const) {
-          ctx.lineWidth = w * s;
+          ctx.lineWidth = w * s * thin;
           ctx.strokeStyle = color;
           ctx.stroke();
         }
       }
+    }
+    if (this.where) {
+      place(ctx, art(`shelf-${this.era}`), FRAMES.shelf, x, y, u);
+      return;
     }
     lifted(ctx, s, () => place(ctx, art(`shelf-${this.era}`), FRAMES.shelf, x, y, u));
   }
@@ -158,6 +210,12 @@ export class Scene {
     ctx.beginPath();
     ctx.rect(0, 0, g.W, g.backY);
     ctx.clip();
+    if (this.where) {
+      // the backdrop is already calm there: only a little depth, so the rock stands off it
+      glow(ctx, g.cx, g.gy, g.r * 1.6, '16,14,14', 0.34);
+      ctx.restore();
+      return;
+    }
     ctx.globalCompositeOperation = 'screen';
     glow(ctx, g.cx, g.gy - g.r * 0.15, g.r * 2.3, this.pal.glow, 0.2);
     ctx.globalCompositeOperation = 'source-over';
@@ -172,9 +230,11 @@ export class Scene {
     const cy = g.gy - g.r * 0.2;
     const far = Math.hypot(Math.max(cx, g.W - cx), Math.max(cy, g.H - cy));
     const v = ctx.createRadialGradient(cx, cy, g.r * 1.45, cx, cy, far * 1.04);
+    // the backdrops bring their own edge darkening
+    const alpha = p.shadeAlpha * (this.where ? 0.16 : 1);
     v.addColorStop(0, `rgba(${p.shade},0)`);
-    v.addColorStop(0.5, `rgba(${p.shade},${p.shadeAlpha * 0.45})`);
-    v.addColorStop(1, `rgba(${p.shade},${p.shadeAlpha})`);
+    v.addColorStop(0.5, `rgba(${p.shade},${alpha * 0.45})`);
+    v.addColorStop(1, `rgba(${p.shade},${alpha})`);
     ctx.fillStyle = v;
     ctx.fillRect(0, 0, g.W, g.H);
   }
@@ -186,12 +246,15 @@ export class Scene {
     const s = g.s;
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    glow(ctx, g.lamp.x - 14 * s, g.lamp.y + 30 * s, (this.era === 0 ? 160 : 130) * s, p.glow, 0.3 * p.glowAlpha);
+    glow(ctx, g.lamp.x - 14 * s, g.lamp.y + 30 * s, (this.era === 0 ? 160 : 130) * s, p.glow,
+      (this.where ? 0.2 : 0.3) * p.glowAlpha);
     ctx.restore();
     this.vignette(ctx);
     // The strips behind the HUD and the dock fall into shadow.
     if (g.top > 0) {
-      ctx.fillStyle = vGrad(ctx, 0, g.top + 26 * s, [[0, `rgba(${p.shade},0.55)`], [1, `rgba(${p.shade},0)`]]);
+      ctx.fillStyle = vGrad(ctx, 0, g.top + 26 * s, [
+        [0, `rgba(${p.shade},${this.where ? 0.3 : 0.55})`], [1, `rgba(${p.shade},0)`],
+      ]);
       ctx.fillRect(0, 0, g.W, g.top + 26 * s);
     }
     if (g.H > g.bottom) ao(ctx, 0, g.bottom - 16 * s, g.W, g.H - g.bottom + 16 * s, 'bottom', 0.6);
@@ -291,11 +354,46 @@ export class Scene {
     ctx.globalAlpha = A;
   }
 
+  /** The still picture alone, for laying one scene over another. */
+  get picture(): HTMLCanvasElement {
+    return this.still ?? this.base;
+  }
+
+  /** Repaint once the last piece of the bench has loaded. */
+  refresh(): void {
+    if (this.complete || !this.ready()) return;
+    if (this.where) this.bakeOutdoors();
+    else this.bake();
+  }
+
+  /** Out of doors: what moves over the still picture. `mix` fades the place's own life in on arrival. */
+  live(ctx: Ctx, t: number, lamp: LampState, mix: number, lean: boolean): void {
+    const A = ctx.globalAlpha;
+    const tm = lamp.calm ? t * 0.35 : t;
+    const excited = lamp.poked === null ? 0 : Math.max(0, 1 - lamp.poked / 2.5);
+    if (mix > 0) this.drift!.draw(ctx, lamp.calm ? null : t, A * mix, lean);
+    ctx.globalAlpha = A;
+    this.life.outdoors(ctx, tm, A, excited);
+    this.lamp.draw(ctx, tm, lamp, A);
+  }
+
+  /** The landmark's reaction, `age` seconds after the tap. */
+  answer(ctx: Ctx, age: number, calm: boolean): void {
+    const { x, y, r } = placeFit(this.geo).mark;
+    this.drift?.answer(ctx, x, y, r, age, ctx.globalAlpha, calm);
+  }
+
   draw(ctx: Ctx, t: number, lamp: LampState): void {
+    if (this.where) {
+      this.refresh();
+      ctx.drawImage(this.base, 0, 0, this.geo.W, this.geo.H);
+      this.live(ctx, t, lamp, 1, false);
+      return;
+    }
     const g = this.geo;
     const A = ctx.globalAlpha;
     const tm = lamp.calm ? t * 0.35 : t;
-    if (!this.complete && this.ready()) this.bake();
+    this.refresh();
     this.refreshStill(t, lamp, tm);
     ctx.drawImage(this.still!, 0, 0, g.W, g.H);
 

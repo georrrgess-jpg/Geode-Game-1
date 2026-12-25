@@ -1,7 +1,8 @@
-/** Gentle life in each era: what moves outside the window and what stirs in the room. */
+/** Gentle life in each era's room (outside the window and in it) and at each place. */
 import {
   type Ctx, type Geo, circle, clamp, glow, ink, leaf, makeCanvas, oval, rng, sparkle,
 } from './bgPaint';
+import type { AmbientKind } from './bgPlace';
 import { FRAMES, art, clockCentre, flames, place, shelfSpot, slots } from './bgArt';
 import { drawSprite } from './sprites';
 import { type Sprite, put, sprite } from './bgSprite';
@@ -261,11 +262,25 @@ export class Ambient {
 
   /** Things in front of the wall: flames, creatures, vines, floating crystals. */
   room(ctx: Ctx, t: number, A: number, excited: number): void {
+    if (this.era === 1) this.sparrow(ctx, t);
+    this.shelf(ctx, t, A);
+    if (this.era === 5) this.hallSparks(ctx, t);
+    if (this.era === 4) this.garden(ctx, t, A);
+    if (this.era === 0) this.moth(ctx, t, excited);
+    this.dust(ctx, t, A);
+  }
+
+  /** Out of doors only what belongs to the bench itself comes along: the shelf and the lamp's moth. */
+  outdoors(ctx: Ctx, t: number, A: number, excited: number): void {
+    this.shelf(ctx, t, A);
+    if (this.era === 0) this.moth(ctx, t, excited);
+  }
+
+  private shelf(ctx: Ctx, t: number, A: number): void {
     const g = this.g;
     const s = g.s;
     const era = this.era;
     this.drawFlames(ctx, t, A);
-    if (era === 1) this.sparrow(ctx, t);
     if (era === 2) this.clock(ctx, t);
     if (era === 3) {
       // Glints on the dome and the jewels.
@@ -290,37 +305,49 @@ export class Ambient {
         const p = Math.max(0, Math.sin(t * 2.3 + i * 1.9));
         sparkle(ctx, x + size * 0.25, y - size * 0.3, p * p * size * 0.14, '#ffffff');
       });
-      for (let i = 0; i < 7; i++) {
-        const cyc = frac(t * 0.55 + i * 0.37);
-        const rand = rng(50 + i + Math.floor(t * 0.55 + i * 0.37) * 13);
-        const near = i < 4;
-        const x = near ? g.lamp.x + (rand() - 0.5) * 90 * s : rand() * g.W;
-        const y = near ? g.lamp.y + (rand() - 0.4) * 60 * s : g.top + rand() * (g.backY - g.top);
-        sparkle(ctx, x, y, Math.sin(cyc * Math.PI) * 5.5 * s, '#ffffff');
-      }
     }
-    if (era === 4) {
-      const ivy = art('ivy');
-      for (const [i, x, len] of [[0, 20 * s, 96], [1, 44 * s, 62], [2, g.W - 24 * s, 78]] as const) {
-        ctx.save();
-        ctx.translate(x, g.top + 4 * s);
-        ctx.rotate(Math.sin(t * (0.75 + i * 0.13) + i * 1.9) * 0.05);
-        if (i === 1) ctx.scale(-1, 1);
-        place(ctx, ivy, FRAMES.ivy, 0, 0, (s * len) / 96);
-        ctx.restore();
-      }
-      for (let i = 0; i < 5; i++) {
-        const k = frac(t * (0.035 + i * 0.004) + i * 0.23);
-        const x = g.W * frac(i * 0.37 + 0.08) + Math.sin(t * 1.1 + i * 2) * 20 * s;
-        const y = g.top + k * (g.backY - g.top);
-        ctx.globalAlpha = A * Math.min(1, Math.min(k, 1 - k) * 8) * 0.9;
-        leaf(ctx, x, y, 8 * s, t * 1.4 + i, i % 2 ? '#ff9cc0' : '#fff3e0', 0);
-      }
-      ctx.globalAlpha = A;
-    }
-    if (era === 0) this.moth(ctx, t, excited);
+  }
 
-    // Dust motes drifting through the light.
+  private hallSparks(ctx: Ctx, t: number): void {
+    const g = this.g;
+    const s = g.s;
+    for (let i = 0; i < 7; i++) {
+      const cyc = frac(t * 0.55 + i * 0.37);
+      const rand = rng(50 + i + Math.floor(t * 0.55 + i * 0.37) * 13);
+      const near = i < 4;
+      const x = near ? g.lamp.x + (rand() - 0.5) * 90 * s : rand() * g.W;
+      const y = near ? g.lamp.y + (rand() - 0.4) * 60 * s : g.top + rand() * (g.backY - g.top);
+      sparkle(ctx, x, y, Math.sin(cyc * Math.PI) * 5.5 * s, '#ffffff');
+    }
+  }
+
+  /** Ivy swaying from the roof and petals coming down. */
+  private garden(ctx: Ctx, t: number, A: number): void {
+    const g = this.g;
+    const s = g.s;
+    const ivy = art('ivy');
+    for (const [i, x, len] of [[0, 20 * s, 96], [1, 44 * s, 62], [2, g.W - 24 * s, 78]] as const) {
+      ctx.save();
+      ctx.translate(x, g.top + 4 * s);
+      ctx.rotate(Math.sin(t * (0.75 + i * 0.13) + i * 1.9) * 0.05);
+      if (i === 1) ctx.scale(-1, 1);
+      place(ctx, ivy, FRAMES.ivy, 0, 0, (s * len) / 96);
+      ctx.restore();
+    }
+    for (let i = 0; i < 5; i++) {
+      const k = frac(t * (0.035 + i * 0.004) + i * 0.23);
+      const x = g.W * frac(i * 0.37 + 0.08) + Math.sin(t * 1.1 + i * 2) * 20 * s;
+      const y = g.top + k * (g.backY - g.top);
+      ctx.globalAlpha = A * Math.min(1, Math.min(k, 1 - k) * 8) * 0.9;
+      leaf(ctx, x, y, 8 * s, t * 1.4 + i, i % 2 ? '#ff9cc0' : '#fff3e0', 0);
+    }
+    ctx.globalAlpha = A;
+  }
+
+  /** Motes drifting through the light. */
+  private dust(ctx: Ctx, t: number, A: number): void {
+    const g = this.g;
+    const s = g.s;
     const spanY = g.backY - g.top * 0.5;
     for (const m of this.motes) {
       const fx = frac(m.x + t * 0.006 * m.sp);
@@ -332,5 +359,255 @@ export class Ambient {
       put(ctx, this.dot, x, y, (m.r * 3.4) / 32);
     }
     ctx.globalAlpha = A;
+  }
+}
+
+// ---------------------------------------------------------------- life of a place
+
+const DOTS = 24;
+const DOTS_LEAN = 12;
+/** Dots thrown up when the landmark is tapped. */
+const BURST = 10;
+export const MARK_POKE = 1.5;
+/** Nothing behind the rock may outshine a crystal. */
+const QUIET_ALPHA = 0.6;
+
+/** Repeatable noise, 0..1, without allocating. */
+const noise = (a: number, b: number): number => frac(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);
+
+/** Colours of the two sprites each kind is made of. */
+const DOT_COLORS: Record<AmbientKind, readonly [string, string]> = {
+  motes: ['255,244,170', '226,255,160'],
+  spray: ['255,250,240', '255,232,205'],
+  dust: ['255,226,170', '255,206,138'],
+  glints: ['170,255,240', '222,176,255'],
+  snow: ['255,255,255', '214,240,255'],
+  embers: ['255,190,80', '255,120,40'],
+  gold: ['255,232,140', '255,206,84'],
+  stars: ['235,248,255', '140,232,255'],
+};
+
+function soft(rgb: string, core: number): (c: Ctx) => void {
+  return (c) => {
+    glow(c, 0, 0, 16, rgb, 0.75);
+    circle(c, 0, 0, core);
+    c.fillStyle = `rgba(${rgb},1)`;
+    c.fill();
+  };
+}
+
+function star(rgb: string): (c: Ctx) => void {
+  return (c) => {
+    glow(c, 0, 0, 12, rgb, 0.8);
+    sparkle(c, 0, 0, 15.5, `rgba(${rgb},0.95)`);
+    sparkle(c, 0, 0, 8, '#ffffff');
+  };
+}
+
+/** What drifts through one place: a fixed set of dots, each a small picture painted beforehand. */
+export class PlaceLife {
+  private readonly a: Sprite;
+  private readonly b: Sprite;
+  /** Mist bank, dust veil or comet, where the kind has one. */
+  private readonly big: Sprite | null = null;
+  private readonly ring: Sprite;
+  private readonly seeds = new Float32Array(DOTS * 4);
+
+  constructor(private readonly g: Geo, private readonly kind: AmbientKind, light: string, dpr: number) {
+    const [one, two] = DOT_COLORS[kind];
+    const k = Math.max(1, Math.min(2, dpr));
+    const pointed = kind === 'glints' || kind === 'gold' || kind === 'stars';
+    const core = kind === 'snow' ? 6.5 : kind === 'embers' ? 4 : kind === 'motes' ? 4.6 : 3.4;
+    const paintOne = pointed ? star : (rgb: string) => soft(rgb, core);
+    this.a = sprite(32, 32, 16, 16, k, paintOne(one));
+    this.b = sprite(32, 32, 16, 16, k, paintOne(two));
+    if (kind === 'spray' || kind === 'dust') {
+      this.big = sprite(128, 40, 64, 20, 1, (c) => {
+        c.scale(1, 20 / 64);
+        glow(c, 0, 0, 64, one, 0.7);
+      });
+    } else if (kind === 'stars') {
+      // baked at the angle it flies at, so nothing is turned while it crosses
+      this.big = sprite(96, 60, 10, 50, k, (c) => {
+        const tail = c.createLinearGradient(0, 0, 80, -42);
+        tail.addColorStop(0, 'rgba(210,248,255,0.95)');
+        tail.addColorStop(0.3, 'rgba(120,226,255,0.5)');
+        tail.addColorStop(1, 'rgba(120,226,255,0)');
+        c.beginPath();
+        c.moveTo(-1.4, -2.6);
+        c.lineTo(80, -42);
+        c.lineTo(1.4, 2.6);
+        c.closePath();
+        c.fillStyle = tail;
+        c.fill();
+        glow(c, 0, 0, 10, '190,244,255', 1);
+        circle(c, 0, 0, 3);
+        c.fillStyle = '#ffffff';
+        c.fill();
+      });
+    }
+    this.ring = sprite(128, 128, 64, 64, 1, (c) => {
+      const grad = c.createRadialGradient(0, 0, 34, 0, 0, 63);
+      grad.addColorStop(0, `rgba(${light},0)`);
+      grad.addColorStop(0.62, `rgba(${light},0.5)`);
+      grad.addColorStop(0.78, 'rgba(255,250,224,1)');
+      grad.addColorStop(0.9, `rgba(${light},0.4)`);
+      grad.addColorStop(1, `rgba(${light},0)`);
+      c.fillStyle = grad;
+      c.fillRect(-64, -64, 128, 128);
+    });
+    const rand = rng(4200 + kind.length * 31 + kind.charCodeAt(0));
+    for (let i = 0; i < this.seeds.length; i++) this.seeds[i] = rand();
+  }
+
+  /** Three dots in four keep to the sides, where the rock does not hide them. */
+  private across(i: number, u: number): number {
+    const W = this.g.W;
+    if (i % 4 === 3) return W * (0.3 + u * 0.4);
+    return u < 0.5 ? u * 0.62 * W : (0.69 + (u - 0.5) * 0.62) * W;
+  }
+
+  private dot(ctx: Ctx, sp: Sprite, x: number, y: number, size: number, alpha: number): void {
+    if (alpha <= 0.01) return;
+    const g = this.g;
+    const quiet = Math.abs(x - g.cx) < g.r * 1.3 && y > g.gy - g.r * 1.3;
+    ctx.globalAlpha = quiet ? Math.min(alpha, QUIET_ALPHA) : Math.min(alpha, 1);
+    put(ctx, sp, x, y, size / 32);
+  }
+
+  /** `t` in seconds, or null to hold one still frame. */
+  draw(ctx: Ctx, t: number | null, A: number, lean: boolean): void {
+    const g = this.g;
+    const { a, b, big, seeds, kind } = this;
+    const s = g.s;
+    const tm = t ?? 21.4;
+    const top = g.top;
+    const span = g.backY - top;
+    const n = lean ? DOTS_LEAN : DOTS;
+    for (let i = 0; i < n; i++) {
+      const u = seeds[i * 4]!;
+      const v = seeds[i * 4 + 1]!;
+      const ph = seeds[i * 4 + 2]! * 6.283;
+      const w = seeds[i * 4 + 3]!;
+      const sp = i % 2 ? b : a;
+      switch (kind) {
+        case 'motes': {
+          // pollen: up and off to the right, bobbing
+          const k = frac(v + tm * (0.02 + w * 0.025));
+          const x = this.across(i, frac(u + tm * 0.004)) + Math.sin(tm * (0.5 + w * 0.5) + ph) * 17 * s + k * 22 * s;
+          const y = g.backY + 14 * s - k * span * 1.05 + Math.sin(tm * 0.9 + ph) * 5 * s;
+          const edge = Math.min(1, Math.min(k, 1 - k) * 6);
+          this.dot(ctx, sp, x, y, (9 + w * 11) * s, A * edge * (0.5 + 0.35 * Math.sin(tm * 1.5 + ph)));
+          break;
+        }
+        case 'spray': {
+          if (big && i % 6 === 5) {
+            // a bank of mist sliding along the water
+            const k = frac(v + tm * 0.018);
+            const x = -80 * s + k * (g.W + 160 * s);
+            ctx.globalAlpha = A * 0.26 * Math.sin(k * Math.PI);
+            put(ctx, big, x, g.backY - (10 + w * 26) * s, (1 + w * 0.7) * s);
+            break;
+          }
+          // drops thrown up by a wave: quick at first, then hanging and gone
+          const life = 2.2 + w * 1.8;
+          const run = tm / life + v;
+          const k = frac(run);
+          const x = this.across(i, noise(i, Math.floor(run))) + (k * 20 - 8) * s;
+          const y = g.backY - 4 * s - (1 - (1 - k) * (1 - k)) * (0.35 + w * 0.5) * span;
+          this.dot(ctx, sp, x, y, (8 + w * 9) * s * (0.7 + k * 0.6), A * Math.sin(k * Math.PI) * 0.85);
+          break;
+        }
+        case 'dust': {
+          if (big && i % 6 === 5) {
+            const k = frac(v + tm * 0.03);
+            ctx.globalAlpha = A * 0.24 * Math.sin(k * Math.PI);
+            put(ctx, big, -90 * s + k * (g.W + 180 * s), g.backY - (6 + w * 30) * s, (1.1 + w * 0.8) * s);
+            break;
+          }
+          // carried sideways by the wind, a little gust in it
+          const k = frac(v + tm * (0.045 + w * 0.05));
+          const x = -14 * s + k * (g.W + 28 * s) + Math.sin(tm * 0.7 + ph) * 10 * s;
+          const y = top + (0.2 + u * 0.8) * span + Math.sin(tm * 1.1 + ph) * 7 * s;
+          this.dot(ctx, sp, x, y, (5 + w * 9) * s, A * Math.min(1, Math.min(k, 1 - k) * 8) * (0.45 + w * 0.35));
+          break;
+        }
+        case 'glints':
+        case 'gold': {
+          // a facet catches the light, goes dark, and another one does
+          const slow = kind === 'gold';
+          const life = slow ? 3.4 + w * 2.6 : 1.8 + w * 1.7;
+          const run = tm / life + v;
+          const k = frac(run);
+          const turn = Math.floor(run);
+          const x = this.across(i, noise(i, turn));
+          const y = top + (0.16 + noise(i + 40, turn) * (slow ? 0.9 : 0.84)) * span + (slow ? k * 7 * s : 0);
+          const p = Math.sin(k * Math.PI);
+          const lit = slow ? p * p : p * p * p;
+          this.dot(ctx, sp, x, y, (8 + w * 12) * s * (0.55 + 0.45 * lit), A * lit * 0.95);
+          break;
+        }
+        case 'snow': {
+          const k = frac(v + tm * (0.055 + w * 0.05));
+          const x = this.across(i, u) + Math.sin(tm * (0.7 + w * 0.6) + ph) * 13 * s + k * 10 * s;
+          const y = top + k * (span + 16 * s);
+          this.dot(ctx, sp, x, y, (6 + w * 10) * s, A * Math.min(1, Math.min(k * 9, (1 - k) * 5)) * 0.92);
+          break;
+        }
+        case 'embers': {
+          const life = 1.7 + w * 1.7;
+          const run = tm / life + v;
+          const k = frac(run);
+          const x = this.across(i, noise(i, Math.floor(run))) + Math.sin(k * 8 + ph) * 9 * s;
+          const y = g.backY + 6 * s - k * (0.45 + w * 0.55) * span;
+          const flick = 0.78 + 0.22 * Math.sin(tm * 19 + ph);
+          this.dot(ctx, sp, x, y, (11 + w * 13) * s * (1 - k * 0.55), A * Math.min(1, k * 8) * (1 - k * k) * flick);
+          break;
+        }
+        case 'stars': {
+          if (big && i === 0) {
+            // now and then one falls across the whole sky
+            const k = frac(tm / 8.5) * 7;
+            if (k >= 1) break;
+            ctx.globalAlpha = A * Math.min(1, Math.sin(k * Math.PI) * 1.6) * 0.95;
+            put(ctx, big, g.W * (1.08 - k * 1.2), top + (0.06 + k * 0.6) * span, s);
+            break;
+          }
+          const p = 0.5 + 0.5 * Math.sin(tm * (0.7 + w) + ph);
+          this.dot(ctx, sp, this.across(i, u), top + (0.1 + v * 0.66) * span, (5 + w * 9) * s, A * (0.15 + 0.75 * p * p));
+          break;
+        }
+      }
+    }
+    ctx.globalAlpha = A;
+  }
+
+  /** The landmark answers a tap: a ring of warm light opens and a little of the place flies up. */
+  answer(ctx: Ctx, x: number, y: number, r: number, age: number, A: number, calm: boolean): void {
+    if (age < 0 || age >= MARK_POKE) return;
+    const s = this.g.s;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 2; i++) {
+      const k = clamp((age - i * 0.16) / 0.75, 0, 1);
+      if (k <= 0 || k >= 1) continue;
+      const out = 1 - (1 - k) * (1 - k) * (1 - k);
+      ctx.globalAlpha = A * (1 - k) * (i ? 0.5 : 0.95);
+      put(ctx, this.ring, x, y, ((calm ? 1.1 : 0.45 + out * (i ? 0.75 : 1.05)) * r) / 52);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    if (!calm) {
+      const k = age / MARK_POKE;
+      const out = 1 - (1 - k) * (1 - k);
+      const fall = this.kind === 'snow' || this.kind === 'dust' ? 0.5 : -0.35;
+      for (let i = 0; i < BURST; i++) {
+        const a = (i / BURST) * Math.PI * 2 + noise(i, 3);
+        const d = r * (0.35 + out * (0.7 + noise(i, 7) * 0.6));
+        ctx.globalAlpha = A * Math.min(1, (1 - k) * 2.2);
+        put(ctx, i % 2 ? this.b : this.a, x + Math.cos(a) * d, y + Math.sin(a) * d + fall * k * k * r,
+          ((17 + noise(i, 5) * 13) * s * (1 - k * 0.4)) / 32);
+      }
+    }
+    ctx.restore();
   }
 }

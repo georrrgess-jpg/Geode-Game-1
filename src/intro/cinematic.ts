@@ -6,7 +6,7 @@
  *   1. dusk on the mountain, the lit workshop below; something glints, and the camera flies to it
  *   2. (match cut on the glow) the little smith finds the geode and lifts it out of the earth
  *   3. the workshop opens around them, and the geode is set down on the bench
- *   4. the hammer
+ *   4. the hammer, held high until the player lands the blows: each one lets more light out
  *   5. the geode parts, the logo climbs out of its light, and the room is the title screen
  */
 import { sprite } from '../render/sprites';
@@ -21,8 +21,8 @@ import {
 export const BEAT = {
   glint: 0.75, push: 1.25, cut: 2.75,
   hop: 2.95, land: 3.45, lift: 3.85, held: 4.35,
-  wipe: 4.75, riser: 4.6, wiped: 5.35,
-  down: 5.45, thud: 5.8, arm: 5.95, raised: 6.4, slam: 7.2, impact: 7.5,
+  wipe: 4.75, wiped: 5.35,
+  down: 5.45, thud: 5.8, arm: 5.95, raised: 6.4, hold: 6.55, slam: 7.2, impact: 7.5,
   logoIn: 8.15, lock: 9.15, open: 7.95, ui: 9.6, end: 10.5,
 } as const;
 export const HIT_STOP = 0.14;
@@ -43,6 +43,11 @@ export interface Frame {
   time: number;
   /** Story time, 0..BEAT.end; stays at the end while the menu is up. */
   u: number;
+  /** The same for the camera and the cinema bars: they stay calm while the player hammers. */
+  camU: number;
+  /** Blows of the player's own that the geode has taken, and how long ago the last one landed. */
+  blows: number;
+  hit: number;
   /** Seconds the menu has been up (0 during the film). */
   menu: number;
   /** Seconds since the gate was tapped, or -1 while waiting for it. */
@@ -475,6 +480,101 @@ function drawRock(ctx: Ctx, x: number, y: number, r: number, time: number, veins
   ctx.restore();
 }
 
+/** How each blow opens the stone: jagged seams in radii from its middle, the first one the main fissure. */
+const FISSURE: ReadonlyArray<readonly [number, number]> = [
+  [0.08, -0.86], [0.02, -0.58], [0.13, -0.36], [0.02, -0.12], [0.11, 0.12], [-0.03, 0.34], [0.07, 0.56], [0, 0.86],
+];
+const SEAMS: ReadonlyArray<ReadonlyArray<ReadonlyArray<readonly [number, number]>>> = [
+  [FISSURE.slice(0, 5), [[0.13, -0.36], [0.34, -0.24], [0.44, -0.03], [0.6, 0.06]], [[0.02, -0.58], [-0.17, -0.47], [-0.3, -0.3]]],
+  [
+    FISSURE, [[0.02, -0.12], [-0.2, 0], [-0.32, 0.23], [-0.55, 0.32]], [[-0.3, -0.3], [-0.5, -0.27], [-0.68, -0.08]],
+    [[0.6, 0.06], [0.58, 0.28], [0.74, 0.42]], [[-0.03, 0.34], [-0.2, 0.5], [-0.26, 0.7]], [[0.07, 0.56], [0.28, 0.6], [0.36, 0.74]],
+  ],
+];
+
+/** A seam drawn up to `k` of its length. */
+function seamPath(ctx: Ctx, pts: ReadonlyArray<readonly [number, number]>, r: number, k: number): void {
+  const last = (pts.length - 1) * k;
+  ctx.moveTo(pts[0]![0] * r, pts[0]![1] * r);
+  for (let i = 1; i < pts.length; i++) {
+    const part = clamp(last - i + 1);
+    if (part <= 0) break;
+    const [ax, ay] = pts[i - 1]!;
+    const [bx, by] = pts[i]!;
+    ctx.lineTo(lerp(ax, bx, part) * r, lerp(ay, by, part) * r);
+  }
+}
+
+/** The stone after the player's blows: its halves edged apart, light standing in every seam. */
+function drawStruckRock(ctx: Ctx, x: number, y: number, r: number, f: Frame, veins: number, tense: number): void {
+  const { blows, hit, time } = f;
+  if (blows < 1) return drawRock(ctx, x, y, r, time, veins, tense, 0);
+  const fresh = Math.exp(-hit * 5);
+  const snap = easeOut(clamp(hit / 0.12));
+  const gap = r * (blows > 1 ? lerp(0.014, 0.05, snap) : 0.014 * snap) * (1 + fresh * 0.5);
+  const pulse = 0.82 + 0.18 * Math.sin(time * 7);
+  // light behind the parting halves
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalCompositeOperation = 'lighter';
+  glow(ctx, 0, -r * 0.1, r * (1.5 + blows * 0.45), '255,190,90', 0.16 + blows * 0.13 + fresh * 0.3);
+  const beams = blows > 1 ? 9 : 4;
+  for (let i = 0; i < beams; i++) {
+    const a = -Math.PI / 2 + (i / (beams - 1) - 0.5) * (blows > 1 ? 4.4 : 2.1) + Math.sin(time * 0.8 + i * 2) * 0.06;
+    ctx.save();
+    ctx.rotate(a - Math.PI / 2);
+    shaft(ctx, 0, r * 0.2, r * (blows > 1 ? 3.6 : 2.7) * (0.8 + hash(i + 5) * 0.4), r * (0.5 + hash(i) * 0.4), (0.2 + blows * 0.16 + fresh * 0.4) * snap);
+    ctx.restore();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#fff3c4';
+  ctx.lineWidth = gap * 2 + r * 0.02;
+  ctx.beginPath();
+  seamPath(ctx, FISSURE, r, blows > 1 ? 1 : 0.55 * snap);
+  ctx.stroke();
+  ctx.restore();
+  for (const side of [-1, 1] as const) {
+    ctx.save();
+    ctx.translate(x + side * gap, y);
+    ctx.rotate(side * (gap / r) * 0.35);
+    ctx.beginPath();
+    ctx.moveTo(FISSURE[0]![0] * r, -r * 3);
+    for (const [px, py] of FISSURE) ctx.lineTo(px * r, py * r);
+    ctx.lineTo(0, r * 3);
+    ctx.lineTo(side * r * 4, r * 3);
+    ctx.lineTo(side * r * 4, -r * 3);
+    ctx.closePath();
+    ctx.clip();
+    drawRock(ctx, 0, 0, r, time, veins, tense, 0);
+    ctx.restore();
+  }
+  // the seams over the top, white hot at the heart
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [width, color, alpha] of [[0.17, '255,150,50', 0.3], [0.075, '255,214,120', 0.75], [0.03, '255,255,240', 1]] as const) {
+    ctx.strokeStyle = `rgba(${color},${alpha * pulse})`;
+    ctx.lineWidth = r * width * (1 + fresh * 0.8);
+    ctx.beginPath();
+    for (let b = 0; b < Math.min(blows, SEAMS.length); b++) {
+      for (const seam of SEAMS[b]!) seamPath(ctx, seam, r, b === blows - 1 ? snap : 1);
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < blows * 7; i++) {
+    const t = (time * (0.7 + hash(i) * 0.6) + hash(i + 4)) % 1;
+    const [px, py] = FISSURE[i % FISSURE.length]!;
+    twinkle(ctx, (px + (hash(i + 6) - 0.5) * 1.1 * t) * r, (py - t * 0.7) * r, r * 0.09 * Math.sin(t * Math.PI), i % 3 ? '#FFE09A' : '#BFFFF0', Math.sin(t * Math.PI));
+  }
+  ctx.restore();
+}
+
 /** The slow double thump of something alive in the rock. */
 const heartbeat = (t: number): number => {
   const k = (t % 1.9) / 1.9;
@@ -796,13 +896,14 @@ function drawRecoil(ctx: Ctx, p: Picture, f: Frame, after: number, hero: Stand, 
 // ---------- After the blow ----------
 
 /** Shock rings, sparks and tumbling rock. */
-function drawBurst(ctx: Ctx, p: Picture, age: number): void {
+function drawBurst(ctx: Ctx, p: Picture, age: number, power = 1): void {
   if (age < 0 || age > 2.2) return;
   const { stage, w, h } = p.layout;
   const x = stage.x;
-  const y = stage.y - stage.r * 0.35;
+  // a blow throws from where it lands, the last one from the heart of the stone
+  const y = stage.y - stage.r * (power < 1 ? 0.75 : 0.35);
   const r = stage.r;
-  const reach = Math.max(w, h);
+  const reach = Math.max(w, h) * power;
   const hues = ['255,232,170', '255,150,80', '130,255,225'];
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -833,7 +934,7 @@ function drawBurst(ctx: Ctx, p: Picture, age: number): void {
   ctx.restore();
   // splinters of the shell, the nearest ones tumbling past the lens
   const chip = sprite('intro/chip');
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 22 * power; i++) {
     const a = hash(i + 40) * TAU;
     const near = i % 7 === 0;
     const v = r * (2.6 + hash(i + 51) * 6) * (near ? 1.5 : 1);
@@ -986,11 +1087,12 @@ function caption(ctx: Ctx, p: Picture, lines: readonly string[], k: number): voi
 
 /** Cinema bars, gold-edged, that draw apart to hand the screen to the menu. */
 function drawBars(ctx: Ctx, p: Picture, f: Frame): void {
+  const u = f.camU;
   const { w, h, bar } = p.layout;
   const open = easeInOut(span(f.u, BEAT.open, BEAT.open + 0.55)); // clear of the logo before it arrives
   if (open >= 1) return;
-  const squeeze = f.started < 0 ? 0.6 : lerp(0.6, 0.85, span(f.started, 0, 0.5)) + 0.2 * easeInOut(span(f.u, BEAT.raised, BEAT.impact))
-    * (1 - span(f.u, BEAT.impact + 0.1, BEAT.impact + 0.9));
+  const squeeze = f.started < 0 ? 0.6 : lerp(0.6, 0.85, span(f.started, 0, 0.5)) + 0.2 * easeInOut(span(u, BEAT.raised, BEAT.impact))
+    * (1 - span(u, BEAT.impact + 0.1, BEAT.impact + 0.9));
   const size = bar * squeeze;
   const off = size * open + 3 * open;
   ctx.fillStyle = '#0c0503';
@@ -1075,7 +1177,7 @@ function drawMountain(ctx: Ctx, p: Picture, f: Frame): void {
 // ---------- shots 3 to 5: the workshop, which becomes the title ----------
 
 function shopCamera(p: Picture, f: Frame, after: number): Cam {
-  const { u, time } = f;
+  const { camU: u, time } = f;
   const drift = f.calm ? 0 : 1;
   let x = (-f.tilt.x * 14 + Math.sin(time * 0.23) * 4) * drift;
   const y = (-f.tilt.y * 9 + Math.cos(time * 0.19) * 3) * drift;
@@ -1094,6 +1196,13 @@ function shopCamera(p: Picture, f: Frame, after: number): Cam {
     // the little jolt of the geode meeting the bench
     const thud = u - BEAT.thud;
     if (thud > 0 && thud < 0.3 && drift) shakeY += Math.sin(thud * 60) * 5 * (1 - thud / 0.3);
+    // each of the player's blows jolts the bench, the second harder than the first
+    if (f.blows > 0 && f.hit < 0.6 && drift) {
+      const amp = (5 + f.blows * 4) * Math.exp(-f.hit * 8);
+      shakeX += Math.sin(f.hit * 91) * amp;
+      shakeY += Math.cos(f.hit * 77) * amp;
+      zoom += 0.05 * f.blows * Math.exp(-f.hit * 9);
+    }
   } else {
     const punch = easeOut(span(after, 0, 0.08));
     const back = easeInOut(span(after, 0.14, 1.7));
@@ -1108,6 +1217,13 @@ function shopCamera(p: Picture, f: Frame, after: number): Cam {
     }
   }
   return { zoom, x, y, roll, shakeX, shakeY };
+}
+
+/** Where the geode stands on the screen while the hammer is held over it. */
+export function rockOnScreen(l: TitleLayout, camU: number): { x: number; y: number; r: number } {
+  const push = easeInOut(span(camU, BEAT.arm, BEAT.slam));
+  const zoom = 1 + push * 0.1;
+  return { x: l.stage.x - zoom * push * l.stage.r * 0.6, y: l.stage.y, r: l.stage.r * zoom };
 }
 
 function drawWorkshop(ctx: Ctx, p: Picture, f: Frame, actors: boolean): void {
@@ -1140,8 +1256,21 @@ function drawWorkshop(ctx: Ctx, p: Picture, f: Frame, actors: boolean): void {
           drawRock(ctx, act.geode.x, act.geode.y, R, time, veins, 0, squash);
           drawSmith(ctx, act.smith.pose, act.smith.x, act.smith.y, R * 2.4, act.smith.lean, act.smith.squash);
         } else {
-          drawRock(ctx, stage.x, stage.y, R, time, veins, tense, 0);
+          drawStruckRock(ctx, stage.x, stage.y, R, f, clamp(veins + f.blows * 0.16), tense);
           drawStrike(ctx, p, f);
+          if (f.blows > 0 && f.hit < 1.4) {
+            drawBurst(ctx, p, f.hit, 0.2 + f.blows * 0.2);
+            const flash = 1 - clamp(f.hit / 0.22);
+            if (flash > 0) {
+              const hx = stage.x + R * 0.08;
+              const hy = stage.y - R * 0.8;
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              glow(ctx, hx, hy, R * (1.6 + f.blows * 0.7), '255,236,190', flash * 0.75);
+              twinkle(ctx, hx, hy, R * (0.6 + f.blows * 0.3) * (0.6 + flash * 0.4), '#FFFFFF', flash);
+              ctx.restore();
+            }
+          }
           if (tense > 0) {
             // energy drawn into the point where the blow will land
             const hx = stage.x + R * 0.05;

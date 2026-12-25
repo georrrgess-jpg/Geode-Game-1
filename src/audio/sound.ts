@@ -201,8 +201,15 @@ const HALL_TAIL = [2.4, 0.35, 0.018] as const;
 /** What phones run at. Any other rate is computed at the first tap, as needed. */
 const LIKELY_RATE = 48000;
 
-/** The mixing desk. Exported so the loudness check can render cues through the real chain. */
-export function buildMix(ctx: BaseAudioContext, level: { master: number; sfx: number; music: number }): Mix {
+type Job = () => void;
+
+/**
+ * The mixing desk. Exported so the loudness check can render cues through the real chain.
+ * Everything is heard at once, dry; the two reverbs are slow to set up and go through `later`.
+ */
+export function buildMix(
+  ctx: BaseAudioContext, level: { master: number; sfx: number; music: number }, later: (job: Job) => void = (job) => job(),
+): Mix {
   const gainNode = (value: number): GainNode => {
     const g = ctx.createGain();
     g.gain.value = value;
@@ -256,9 +263,6 @@ export function buildMix(ctx: BaseAudioContext, level: { master: number; sfx: nu
       return null;
     }
   };
-  const room = reverb(...ROOM_TAIL, 0.8, sfxVol);
-  const hall = reverb(...HALL_TAIL, 0.9, soft);
-
   const sendTo = (from: AudioNode, to: AudioNode | null, amount: number): void => {
     if (!to) return;
     const s = gainNode(amount);
@@ -268,9 +272,10 @@ export function buildMix(ctx: BaseAudioContext, level: { master: number; sfx: nu
   const bus = (name: BusName): GainNode => {
     const g = gainNode(1);
     g.connect(sfxVol);
-    sendTo(g, room, BUS_SEND[name]);
     return g;
   };
+  const buses = { perc: bus('perc'), chime: bus('chime'), ui: bus('ui') };
+  const outs: Array<{ out: AudioNode; send: number }> = [];
   const strips = {} as Record<InstrumentName, GainNode>;
   for (const name of INSTRUMENT_NAMES) {
     const inst = INSTRUMENTS[name];
@@ -283,13 +288,18 @@ export function buildMix(ctx: BaseAudioContext, level: { master: number; sfx: nu
       out = pan;
     }
     out.connect(soft);
-    sendTo(out, hall, inst.send);
+    outs.push({ out, send: inst.send });
     strips[name] = g;
   }
-  return {
-    master, musicVol, duck, sfxVol, strips,
-    buses: { perc: bus('perc'), chime: bus('chime'), ui: bus('ui') },
-  };
+  later(() => {
+    const room = reverb(...ROOM_TAIL, 0.8, sfxVol);
+    for (const name of Object.keys(buses) as BusName[]) sendTo(buses[name], room, BUS_SEND[name]);
+  });
+  later(() => {
+    const hall = reverb(...HALL_TAIL, 0.9, soft);
+    for (const { out, send } of outs) sendTo(out, hall, send);
+  });
+  return { master, musicVol, duck, sfxVol, strips, buses };
 }
 
 // ---------- Stems ----------
@@ -333,6 +343,21 @@ export function loadStems(ctx: BaseAudioContext): Promise<void> {
   return stemsLoading;
 }
 
+/** A tap wants the whole machine for itself: nothing is mixed ahead until this long after one (ms). */
+const QUIET_AFTER_TAP = 1500;
+/** Between two pieces of work, so a frame always fits in between. */
+const JOB_GAP = 36;
+/** Rarely heard and slow to mix: made when first asked for. */
+const ON_DEMAND: ReadonlySet<CueName> = new Set<CueName>(['catPurr', 'introDusk', 'lampClink']);
+
+let setUpJobs = 0;
+let lastJobAt = -1e9;
+
+/** Sound is being set up or mixed around now, so a slow frame says nothing about the pictures. */
+export function soundBusy(): boolean {
+  return setUpJobs > 0 || Date.now() - lastJobAt < 250;
+}
+
 export function createSound(): SoundSystem {
   let graph: Graph | null = null;
   let installed = false;
@@ -342,6 +367,9 @@ export function createSound(): SoundSystem {
   let sfxLevel = 1;
   let haptics = true;
   let gestured = false;
+  let lastTap = -1e9;
+  /** The recorded music has its room; before that it would fall back to the synthesised band. */
+  let bandReady = false;
   let lastBuzz = 0;
   let hidden = false;
   let fever = false;
@@ -395,23 +423,45 @@ export function createSound(): SoundSystem {
     const Ctor = w?.AudioContext ?? w?.webkitAudioContext;
     if (!Ctor) return null;
     const ctx = new Ctor();
+    // This runs inside the first tap, which must answer at once: only the dry desk is made here.
+    const jobs: Job[] = [];
     const mix = buildMix(ctx, {
       master: muted ? 0 : MASTER_GAIN,
       sfx: curve(sfxLevel) * SFX_GAIN,
       music: curve(musicLevel) * MUSIC_GAIN,
-    });
-    // The recorded soundtrack plays straight into the music volume (it is mastered already).
-    arranger.attach(ctx, mix.musicVol);
-    void loadStems(ctx);
-    library.load('core');
+    }, (job) => jobs.push(job));
+    jobs.push(
+      () => {
+        void loadStems(ctx);
+        library.load('core');
+      },
+      // The recorded soundtrack plays straight into the music volume (it is mastered already).
+      () => {
+        arranger.attach(ctx, mix.musicVol);
+        bandReady = true;
+      },
+    );
     // The vault's takes follow once the first seconds are over, so they are in before it is opened.
     setTimeout(() => library.load('vault'), 5000);
+    setUpJobs = jobs.length;
+    const next = (): void => {
+      try {
+        jobs.shift()!();
+      } catch {
+        // That part stays dry.
+      }
+      lastJobAt = Date.now();
+      setUpJobs = jobs.length;
+      if (jobs.length) setTimeout(next, JOB_GAP);
+    };
+    setTimeout(next, JOB_GAP);
     return { ctx, ...mix };
   }
 
   /** Called from a user gesture: create the context and ask it to run. */
   function unlock(): void {
     gestured = true;
+    lastTap = Date.now();
     try {
       if (hidden) return;
       if (!graph) graph = build();
@@ -463,8 +513,8 @@ export function createSound(): SoundSystem {
     buffered(`@${name}:${zone}`, () => renderInstrument(name, zone));
 
   /**
-   * Decode the stems, then mix every cue in small slices, starting before the first gesture,
-   * so neither the first tap nor the first big moment ever stutters.
+   * Decode the stems, then mix every cue one by one, starting before the first gesture and only
+   * while nobody is tapping, so neither the first tap nor the first big moment ever stutters.
    */
   function prewarm(): void {
     const queue: Array<() => void> = [];
@@ -473,6 +523,7 @@ export function createSound(): SoundSystem {
       // Cues with recorded takes are only synthesised if asked for before those arrive, unless
       // the page was opened from disk and they never will.
       if (name in TAKES && typeof location !== 'undefined' && location.protocol !== 'file:') return;
+      if (ON_DEMAND.has(name)) return;
       for (let v = 0; v < (def.variants ?? 1); v++) {
         const key = `${name}:${v}`;
         queue.push(() => {
@@ -496,9 +547,14 @@ export function createSound(): SoundSystem {
     for (const name of Object.keys(CUES) as CueName[]) if (!FIRST_CUES.includes(name)) cueJobs(name);
     const step = (): void => {
       try {
-        const start = Date.now();
-        while (queue.length && Date.now() - start < 8) queue.shift()!();
-        if (queue.length) setTimeout(step, 36);
+        const wait = lastTap + QUIET_AFTER_TAP - Date.now();
+        if (wait > 0 || setUpJobs > 0) {
+          setTimeout(step, Math.max(JOB_GAP, wait));
+          return;
+        }
+        queue.shift()?.();
+        lastJobAt = Date.now();
+        if (queue.length) setTimeout(step, JOB_GAP);
       } catch {
         // Mixing on demand still works.
       }
@@ -778,7 +834,7 @@ export function createSound(): SoundSystem {
           }
         }
       }
-      if (musicWanted() && now >= musicHold) {
+      if (musicWanted() && bandReady && now >= musicHold) {
         prune();
         for (const n of arranger.schedule(now, now + LOOKAHEAD)) playNote(n);
       }

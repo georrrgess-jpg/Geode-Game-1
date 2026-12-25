@@ -32,7 +32,8 @@
   display: grid;
   flex: 1 0 auto;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: auto auto minmax(16px, 1fr) auto minmax(16px, 1fr) auto auto;
+  /* the level tags stand in rows tall enough to keep clear of the names above and the stones below */
+  grid-template-rows: auto auto minmax(28px, 1fr) auto minmax(28px, 1fr) auto auto;
   align-content: stretch;
   justify-items: center;
   width: 100%;
@@ -187,9 +188,9 @@
 .sk-node.is-locked .sk-art { opacity: 0.74; filter: saturate(0.6) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.6)); }
 .sk-node.is-locked .sk-name { color: #e4f3ee; }
 .sk-node.is-locked .sk-pips { display: none; }
-.sk-need { display: none; align-items: center; gap: 2px; height: 14px; margin-top: -1px; padding: 0 6px 0 3px; border-radius: 8px; background: linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: 0 0 0 1px var(--brass-deep); color: #ffe2a0; font-size: 11px; font-weight: 900; line-height: 1; white-space: nowrap; }
-.sk-need .ico { width: 11px; height: 11px; }
-.sk-node.is-locked .sk-need { display: flex; }
+/* a locked stone wears the padlock; the tag across its row says the level once for all three */
+.sk-need, .sk-node.is-locked .sk-promise { display: none; }
+.sk-node.is-locked .sk-lock { display: block; }
 .sk-promise { max-width: 100%; padding: 0 3px; font-size: 11px; font-weight: 800; line-height: 1.15; color: #aee0d6; text-align: center; text-wrap: balance; text-shadow: 0 1px 2px #02181b; }
 .sk-node.is-learned .sk-promise { color: #fff2cf; }
 
@@ -219,7 +220,7 @@
 }
 
 /* the level that opens a row, pinned across the wire below it */
-.sk-gate { position: relative; z-index: 1; display: grid; place-items: center; justify-self: stretch; min-height: 16px; }
+.sk-gate { position: relative; z-index: 1; display: grid; place-items: center; justify-self: stretch; }
 .sk-gate::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; border-top: 2px dashed rgba(255, 203, 82, 0.4); }
 .sk-gate.is-open::before { border-top-style: solid; opacity: 0.45; }
 .sk-gatetag {
@@ -227,14 +228,14 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 17px;
+  height: 19px;
   padding: 0 10px 0 6px;
-  border-radius: 9px;
+  border-radius: 10px;
   background: linear-gradient(180deg, var(--wood), var(--wood-deep));
   box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass-deep);
   color: #ffe2a0;
   font-family: var(--display);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .sk-gate.is-open .sk-gatetag { color: var(--jade-hi); }
@@ -435,27 +436,25 @@
 .sk-learn .ico { width: 20px; height: 20px; }
 .sk-learn.btn-slate span { font-size: clamp(14px, 4.2cqw, 17px); }
 
-@container shell (max-height: 780px) {
+/* ordinary phones: the whole tree and the points under it fit without scrolling */
+@container shell (max-height: 800px) {
+  #hud .sk-node { --orb: clamp(44px, min(7.2cqh, 18cqw), 58px); gap: 1px; }
   .sk-branch { margin-bottom: 4px; }
-  .sk-points { margin-top: 5px; }
+  .sk-points { height: 54px; margin-top: 4px; }
 }
 
 /* short phones: all three rows stay on screen, so everything says it in less room */
 @container shell (max-height: 640px) {
   #hud .sk-node { --orb: 44px; gap: 0; }
   .sk-promise { display: none; }
-  /* too short for both: the padlock sits on the stone and the gate below the row says the level */
-  .sk-node.is-locked .sk-need { display: none; }
-  .sk-node.is-locked .sk-lock { display: block; }
   .sk-bench { border-top-width: 3px; }
   .sk-tree { padding-top: 3px; padding-bottom: 3px; }
   .sk-branch { margin-bottom: 3px; padding: 1px 2px 4px; }
   .sk-pips { height: 7px; margin-top: 1px; }
   .sk-pips i { width: 5px; height: 5px; }
   .sk-name { padding: 0 4px 1px; }
-  .sk-grid { grid-template-rows: auto auto minmax(12px, 1fr) auto minmax(12px, 1fr) auto auto; }
-  .sk-gate { min-height: 12px; }
-  .sk-gatetag { height: 13px; }
+  .sk-grid { grid-template-rows: auto auto minmax(20px, 1fr) auto minmax(20px, 1fr) auto auto; }
+  .sk-gatetag { height: 15px; font-size: 11px; }
   .sk-gatetag .ico { width: 11px; height: 11px; }
   .sk-points { width: 52px; height: 46px; margin-top: 4px; }
   .sk-points b { margin-top: -7px; font-size: 20px; }

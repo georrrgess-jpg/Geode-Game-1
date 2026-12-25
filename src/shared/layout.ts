@@ -35,20 +35,30 @@ export interface Stage {
 }
 
 /** DOM overlay reservations inside the stage, in px from the stage top. */
-export const BANNER_TOP = 6;
-export const BANNER_HEIGHT = 44; // location banner (centre), chest button (left), streak (right)
+export const BANNER_TOP = 6; // chest button (left), vault button and streak (right)
+export const BANNER_HEIGHT = 44; // the round part of those buttons
+/** The place plate: a slim ribbon hung in the middle. The HUD sizes the real one from these. */
+export const PLATE_TOP = 6;
+export const PLATE_HEIGHT = 26;
+/** The rim drawn round the plate, outside its height. */
+export const PLATE_RIM = 3;
+/** The plate, rim and all, ends here: the crown of the rock starts below it. */
+export const PLATE_FOOT = PLATE_TOP + PLATE_HEIGHT + PLATE_RIM;
 // The slot under the banner is for passing news only: goals live in the header, so it reserves no space.
 export const GOAL_TOP = 54;
 export const GOAL_HEIGHT = 30; // toasts, centred, max width min(260, w - 100)
 export const SIDE_WIDTH = 68; // chest button and streak badge each stay within this from an edge
-/** How far above its centre the tallest geode reaches, in radii. */
-const CROWN = 1.27;
-/** The same margins when every pixel counts: just what the rock itself fills, and a slimmer band. */
-const TIGHT_CROWN = 0.84;
-const TIGHT_ROOTED = 0.98;
-const TIGHT_NEWS = 42;
+/** How far above its centre a crowned rock reaches, in radii (the Epic art ends at 1.26). */
+export const CROWN = 1.27;
+/** The tallest Mythic crowns. The plate steps aside for those, so they only have to clear the header. */
+export const PEAK = 1.5;
+/** The jewel in the middle of the header hangs this far into the stage. */
+const JEWEL = 9;
 /** How far below its centre the rock, its stand and a strip of table reach, in radii. */
 const ROOTED = 1.1;
+/** The same when every pixel counts: just the foot of the rock and its shadow, and a slimmer band. */
+const TIGHT_ROOTED = 0.92;
+const TIGHT_NEWS = 42;
 /** The news band along the top of the stage: every passing word and ribbon lives here. */
 export const NEWS_TOP = 2;
 export const NEWS_HEIGHT = 46;
@@ -66,21 +76,24 @@ export function computeStage(l: Layout): Stage {
   const barH = h < 240 ? 22 : h < 300 ? 26 : 30;
   // the meter sits at the foot of the stage, so the table and the rock get everything above it
   let barTop = h - barH - (wide ? 12 : h < 240 ? 12 : 17);
-  // Only the news band is overhead. Short and wide has room to spare sideways, so nothing is.
-  let clearTop = wide ? 6 : NEWS_TOP + NEWS_HEIGHT - (h < 240 ? 12 : 2);
-  let [crown, rooted] = [CROWN, ROOTED];
+  // Overhead there is the place plate, which a crown always clears. Short and wide hangs the
+  // plate beside the rock, so there the tallest crown only has to clear the header.
+  const clearTop = wide ? 4 : PLATE_FOOT + 1;
+  const crown = wide ? PEAK : CROWN;
+  let rooted = ROOTED;
   let newsH = NEWS_HEIGHT;
   // When height is what limits the rock (small phones, sideways ones), give up the empty air
-  // round it: the margins close up to what the rock itself fills and the band gets slimmer.
+  // below it and slim the news band. The crown is never given up: a great rock is seen whole.
   if ((barTop - 4 - clearTop) / (CROWN + ROOTED) < w * (wide ? 0.2 : 0.27)) {
-    [crown, rooted] = [TIGHT_CROWN, TIGHT_ROOTED];
+    rooted = TIGHT_ROOTED;
     newsH = TIGHT_NEWS;
-    if (!wide) clearTop = NEWS_TOP + TIGHT_NEWS - 6;
-    barTop = h - barH - 12;
+    barTop = h - barH - (wide ? 12 : 10);
   }
   const room = barTop - 4 - clearTop;
-  // The rock is the star: as big as the width, or the height between the band and the meter, allows.
-  const r = Math.max(wide ? 38 : 44, Math.min(w * 0.315, 170, room / (crown + rooted)));
+  // The rock is the star: as big as the width, or the height between the plate and the meter, allows.
+  const r = Math.max(wide ? 38 : 44, Math.min(
+    w * 0.315, 170, room / (crown + rooted), wide ? Infinity : (barTop - 4 - JEWEL) / (PEAK + rooted),
+  ));
   const gx = w / 2;
   const slack = Math.max(0, room - (crown + rooted) * r);
   const gy = y + clearTop + crown * r + slack * 0.62;
@@ -95,8 +108,9 @@ export function computeStage(l: Layout): Stage {
     bar,
     dial: { x: gx, y: gy, r: r * 1.16 },
     hammer: {
-      pivot: { x: Math.min(w - 22, gx + r * 1.5), y: gy - r * 0.4 },
-      impact: { x: gx + r * 0.08, y: gy - r * 0.84 },
+      pivot: { x: Math.min(w - 22, gx + r * 1.5), y: gy - r * 0.25 },
+      // the near shoulder of the rock: in plain sight, clear of the plate and of every button
+      impact: { x: gx + r * 0.42, y: gy - r * 0.52 },
       length: r * 1.34,
     },
     chisel: main,

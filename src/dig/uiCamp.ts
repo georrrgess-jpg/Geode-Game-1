@@ -80,13 +80,14 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
   if (state.tab === 'gear') {
     for (const g of v.gear) {
       const maxed = g.cost === null;
+      const short = !maxed && save.ore < g.cost!;
       const card = el('div', 'dg-gear');
       card.innerHTML = `<span class="dg-gearico">${gearArt(g.id)}</span>
         <span class="dg-gearbody"><b>${g.name}</b><small>${g.text}</small>
         ${g.repeatable ? `<span class="dg-level">Level ${g.level}</span>`
           : `<span class="dg-pips">${Array.from({ length: g.maxLevel }, (_, i) => `<i class="${i < g.level ? 'on' : ''}"></i>`).join('')}</span>`}</span>`;
       const buy = button(
-        `btn ${maxed ? 'btn-slate' : 'btn-green'} dg-buy${!maxed && save.ore >= g.cost! ? ' can-buy' : ' is-short'}`,
+        `btn ${maxed ? 'btn-slate' : short ? 'btn-wait' : 'btn-green can-buy'} dg-buy`,
         maxed ? 'MAX' : `${oreIcon()}<b>${formatNum(g.cost!)}</b>`, `dig-gear-${g.id}`, () => {
           if (maxed) return;
           if (!engine.dig.buyGear(g.id)) return sound.ui('denied');
@@ -98,6 +99,7 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
             on.sparks(fresh, g.id === 'lamp' ? '#ffd23f' : '#7cf0a0');
           }
         });
+      if (short) buy.style.setProperty('--p', (save.ore / g.cost!).toFixed(3));
       buy.setAttribute('aria-label', maxed ? `${g.name} is at its maximum` : `Upgrade ${g.name} for ${g.cost} ore`);
       card.dataset.gear = g.id;
       card.appendChild(buy);
@@ -154,7 +156,7 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
   const resting = v.phase !== 'idle' && v.phase !== 'over';
   const ready = resting || save.lanterns > 0;
   const go = button(
-    `btn btn-big ${ready ? 'btn-gold can-buy' : 'btn-slate'} dg-go`,
+    `btn btn-big ${ready ? 'btn-gold can-buy' : 'btn-wait'} dg-go`,
     resting ? `<b>Continue the dig</b><small>Floor ${save.run!.floor} · ${save.run!.swings} swings left</small>` : ready
       ? `<b>Descend</b><small>${lanternIcon()} 1 lantern · ${v.startSwings} swings</small>`
       : `<b>No lanterns</b><small>Crack ${v.needCharge - save.charge} more rocks</small>`,
@@ -162,6 +164,7 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
       if (!ready) return sound.ui('denied');
       on.start();
     });
+  if (!ready) go.style.setProperty('--p', (save.charge / v.needCharge).toFixed(3));
   const perk = v.perk;
   foot.appendChild(el('div', `dg-perk${perk.hammer === 'standard' ? ' is-none' : ''}`, `<img class="ico" src="${hammerUrl(engine.state(), perk.hammer)}" alt="">
     <span><b>${perk.name}</b> ${perk.text}</span>`, 'dig-perk'));

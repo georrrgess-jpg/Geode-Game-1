@@ -8,6 +8,7 @@ import type { Stage } from '../shared/layout';
 import { INK, RARITY_COLOR } from '../shared/theme';
 import { clamp, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
 import type { Reveal } from './fxReveal';
+import { makeCanvas } from './geodeUtil';
 
 export type Grade = 'COMMON' | 'RARE' | 'EPIC' | 'MYTHIC' | 'GOLDEN';
 
@@ -18,9 +19,7 @@ const sprites = new Map<string, HTMLCanvasElement>();
 function sprite(key: string, w: number, h: number, paint: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement {
   let s = sprites.get(key);
   if (!s) {
-    s = document.createElement('canvas');
-    s.width = w;
-    s.height = h;
+    s = makeCanvas(w, h);
     paint(s.getContext('2d')!);
     sprites.set(key, s);
   }

@@ -31,11 +31,20 @@ function cord(ctx: Ctx, w: number, dark: string, body: string, light: string): v
   }
 }
 
+/** A brass clip over the awning rail, for the lamp to hang from (still layer). */
+export function paintHook(ctx: Ctx, x: number, y: number, s: number): void {
+  rr(ctx, x - 5 * s, y - 4.5 * s, 10 * s, 9 * s, 3 * s);
+  paint(ctx, '#d99a24', 1.4);
+  ctx.fillStyle = 'rgba(255,240,176,0.8)';
+  ctx.fillRect(x - 3 * s, y - 3 * s, 6 * s, 1.6 * s);
+}
+
 export class Lamp {
   private halo: Sprite;
   private burst: HTMLCanvasElement;
 
-  constructor(private readonly g: Geo, private readonly era: number) {
+  /** `rail` is the height of the awning rail it hangs from out of doors; in the room it hangs from the roof. */
+  constructor(private readonly g: Geo, private readonly era: number, private readonly rail: number | null = null) {
     this.halo = sprite(128, 128, 64, 64, 1, (c) => glow(c, 0, 0, 64, ERA_PALETTES[era]!.glow, 0.85));
     const [burst, b] = makeCanvas(128, 128, 1);
     b.translate(64, 64);
@@ -71,7 +80,7 @@ export class Lamp {
     }
     const { x, y } = g.lamp;
     ctx.save();
-    if (era === 2) {
+    if (era === 2 && this.rail === null) {
       // Jointed brass arm from a bracket on the right post; the head nods about its joint.
       const jx = x + 10 * s;
       const jy = y - 27 * s;
@@ -91,12 +100,12 @@ export class Lamp {
       ctx.rotate(swing * 1.3);
       ctx.translate(x - jx, y - jy + drop);
     } else {
-      const py = -30;
+      const top = -HANG[era]! * s;
+      const py = Math.min(this.rail ?? -30, y + top - 3 * s);
       const len = y - py;
       ctx.translate(x, py);
       ctx.rotate(swing * Math.min(1, 150 / len));
       ctx.translate(0, len + drop);
-      const top = -HANG[era]! * s;
       ctx.beginPath();
       ctx.moveTo(0, -len);
       if (era === 0) ctx.quadraticCurveTo(3 * s, -len * 0.5, 0, top);

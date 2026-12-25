@@ -22,12 +22,9 @@
   background: radial-gradient(closest-side, rgba(255, 226, 120, 0.95) 45%, rgba(255, 180, 40, 0.45) 68%, transparent);
   opacity: 0;
 }
-.vault-btn.is-ready .vb-glow { animation: vb-glow 1s ease-in-out infinite alternate; }
-.vault-btn.is-ready .vb-face { animation: vb-nudge 2.8s ease-in-out infinite; }
-@keyframes vb-glow {
-  from { opacity: 0.25; transform: scale(0.86); }
-  to { opacity: 1; transform: scale(1.04); }
-}
+/* a key to spend: it lights up and rattles twice, then stays lit */
+.vault-btn.is-ready .vb-glow { opacity: 0.85; }
+.vault-btn.is-ready .vb-face { animation: vb-nudge 2.8s ease-in-out 2; }
 @keyframes vb-nudge {
   0%, 62%, 100% { transform: none; }
   68% { transform: translateY(-6px) rotate(-11deg) scale(1.14); }
@@ -245,11 +242,12 @@
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), inset 0 -4px 0 rgba(0, 0, 0, 0.22), 0 4px 0 var(--ink);
 }
 .vs-btn .ico, .vo-btn .ico { width: 24px; height: 24px; }
-.is-wear { background: linear-gradient(180deg, #4ee083, #0f8f4c); }
-.is-remove, .is-done { background: linear-gradient(180deg, #c98a4e, #7a421d); }
-.is-craft { background: linear-gradient(180deg, #2cc4b0, #0a6266); }
-.is-craft.is-off { background: linear-gradient(180deg, #7d6a5c, #4a3b31); }
-.is-again { background: linear-gradient(180deg, #ffb347, #d25a10); }
+/* always tied to the button: a bare state class would paint every other screen that uses the same word */
+.vs-btn.is-wear, .vo-btn.is-wear { background: linear-gradient(180deg, #0f9a55, #066b3a); }
+.vs-btn.is-remove, .vo-btn.is-done { background: linear-gradient(180deg, #a5642f, #6f3a18); }
+.vs-btn.is-craft { background: linear-gradient(180deg, #0f8a83, #085a5f); }
+.vs-btn.is-craft.is-off { background: linear-gradient(180deg, #6b584b, #433329); }
+.vo-btn.is-again { background: linear-gradient(180deg, #cf6212, #a03c08); }
 
 .vs-opens { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; padding-top: 10px; }
 .vs-open {
@@ -502,13 +500,15 @@
   position: absolute;
   inset: -2px;
   display: none;
+  grid-template-rows: 100%;
   place-items: center;
+  overflow: hidden;
   border: 2px solid var(--ink);
   border-radius: 13px;
   background: radial-gradient(circle at 50% 50%, #2cc4b0, #0a4f52 80%);
   box-shadow: inset 0 0 0 3px var(--brass);
 }
-.vo-back-key { height: 74%; }
+.vo-back-key { width: auto; height: 52px; max-width: 74%; max-height: 74%; object-fit: contain; }
 .vo-slot.is-down-face .vc, .vo-slot.is-down-face .vo-slot-info { visibility: hidden; }
 .vo-slot.is-down-face .vo-back { display: grid; }
 .vo-slot-tag { display: flex; align-items: center; gap: 2px; color: #ffe6bb; font-size: 11px; font-weight: 900; }

@@ -327,7 +327,7 @@ function capLadder(ctx: SheetContext): HTMLElement {
     const tag = c === here ? 'You' : c === next ? 'Next' : '';
     grid.appendChild(el(
       'li', state,
-      `<small>Artisan ${c.level}</small><b>${Number.isFinite(c.cap) ? c.cap + powerCredit : '&#8734;'}</b>` +
+      `<small>Artisan ${c.level}</small>${Number.isFinite(c.cap) ? `<b>${c.cap + powerCredit}</b>` : '<b class="is-words">No limit</b>'}` +
         `${tag ? `<em>${tag}</em>` : ''}${c.level < at && c !== here ? checkIcon() : ''}`,
     ));
   }
@@ -480,7 +480,8 @@ export const upgradeSheet: SheetFactory = (ctx) => {
         const lifts = limit.rankCap && limit.nextCapLevel !== null;
         info.innerHTML = `<b>${level === 0 ? 'Not yet hired' : `Level ${levelOfMax(engine, kind)}`}</b>` +
           `<small>${max ? (lifts ? `Artisan level ${limit.nextCapLevel} lifts it` : 'All done') : t.gain}</small>`;
-        buy.className = `btn btn-big uw-buy-btn pressable ${max ? 'btn-gold is-maxed' : can ? 'btn-green can-buy' : 'btn-slate'}`;
+        buy.className = `btn btn-big uw-buy-btn pressable ${max ? 'btn-gold is-maxed' : can ? 'btn-green can-buy' : 'btn-wait'}`;
+        buy.style.setProperty('--p', (engine.state().coins / cost).toFixed(3));
         buy.innerHTML = max ? 'MAX' : `<small>${level === 0 ? 'Hire' : 'Upgrade'}</small><span>${coinIcon()}${formatNum(cost)}</span>`;
         buy.disabled = max;
         if (bought) pop(info, 1.08, 260);

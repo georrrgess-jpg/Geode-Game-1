@@ -9,7 +9,9 @@ import { drawHammer, hammerDesign, type HammerPose } from '../render/hammerRende
 import { setTrailVisual } from '../render/hammerSwing';
 import { sprite, spriteUrl } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
-import { additive, bolt, drawTrail, fleck, mote, rays, ring, scatter, soft, twinkle, type TrailStyle } from './skinFx';
+import {
+  additive, bolt, bounce, drawTrail, fleck, hexRing, mote, rays, ring, scatter, soft, twinkle, type TrailStyle,
+} from './skinFx';
 import { SKIN_META as FIRST, type SkinMeta } from './skinMeta';
 import { SKIN_META_2 } from './skinMeta2';
 import type { SkinRarity } from './types';
@@ -331,7 +333,7 @@ function koi(p: Paint, part: string, x: number, y: number, angle: number, k: num
   c.restore();
 }
 
-// ---------------------------------------------------------------- the fifteen
+// ---------------------------------------------------------------- the skins
 interface Look {
   rarity: SkinRarity;
   draw(p: Paint): void;
@@ -402,6 +404,17 @@ const DRUMS: ReadonlyArray<readonly [number, number]> = [
   [-45.7, -95], [-27.7, -119.3], [0.9, -128.6], [29.2, -119.3], [46.3, -95],
 ];
 
+/** Seconds on the stage clock of the last blow the gumball machine took, so its sweets can settle. */
+let jolted = -9;
+const DOME = [0.7, -94.9] as const;
+const GUMS = ['gum1', 'gum2', 'gum3'] as const;
+/** Flowers on the cactus: x, y, size, phase of its opening. */
+const FLOWERS: ReadonlyArray<readonly [number, number, number, number]> = [
+  [21, -103, 0.5, 2.2], [43, -112, 0.62, 4.1], [-4, -124, 1, 0],
+];
+const HEARTH = [-4.8, -61] as const;
+const SNOUT = [-45, -119] as const;
+
 const LOOKS: Record<string, Look> = {
   // ------------------------------------------------------------ Common
   driftwood: {
@@ -453,6 +466,35 @@ const LOOKS: Record<string, Look> = {
       puffs(c, age, 0.85, u, 11, '#fffaf0', 82, 7);
       sparks(c, age, u, 'drop', ['#fff4dc', '#ffe8b8'], 16, 220, 2.6, 0.75, 240, 8);
       sparks(c, age, u, 'petal', ['#f2b83c'], 6, 240, 4.4, 0.7, 520, 9);
+    },
+  },
+  acorncap: {
+    rarity: 'COMMON',
+    draw(p) {
+      at(p, 'haft');
+      // the leaf hangs from the side shoot: a slow sway with a quick shiver on top
+      const sway = Math.sin(p.t * 1.9) * 0.1 + Math.max(0, Math.sin(p.t * 0.8)) * Math.sin(p.t * 9) * 0.05;
+      swung(p, 'leaf', 13.5, -26.5, sway - p.flash * 0.5, 1, 1 + 0.06 * Math.sin(p.t * 3.1));
+      head(p, () => headPart(p, 6));
+    },
+    impact(c, id, age, u) {
+      slam(c, age, u, '#d8f59a', 70);
+      puffs(c, age, 0.5, u, 7, '#dfe6c4', 60, 48);
+      debris(c, id, 'leaf', age, u, 6, 250, 0.9, 1.0, 49);
+      sparks(c, age, u, 'shard', ['#b4baa0', '#6c7660', '#e8ecd6'], 11, 280, 7, 0.65, 640, 50);
+    },
+  },
+  sandbucket: {
+    rarity: 'COMMON',
+    draw(p) {
+      body(p);
+      drift(p, 3, 30, -92, 16, 6, -30, 0.5, '#ffeab0', 1.2, 51);
+    },
+    impact(c, id, age, u) {
+      slam(c, age, u, '#ffeebc', 72);
+      puffs(c, age, 0.65, u, 11, '#fff2cc', 84, 52);
+      sparks(c, age, u, 'shard', ['#ffe9ac', '#f0d290', '#fff6d8'], 22, 290, 4.6, 0.75, 660, 53);
+      debris(c, id, 'shell', age, u, 1, 420, 1.5, 1.1, 54);
     },
   },
 
@@ -548,6 +590,113 @@ const LOOKS: Record<string, Look> = {
       slam(c, age, u, '#8fe4ff', 94);
       sparks(c, age, u, 'shard', ['#b0ecff', '#58c8f8', '#ffffff'], 18, 320, 6.5, 0.7, 640, 22);
       sparks(c, age, u, 'snow', ['#e8f8ff', '#8fe4ff'], 12, 210, 5.5, 0.95, 120, 23);
+    },
+  },
+  honeycomb: {
+    rarity: 'RARE',
+    half: 66,
+    trail: TRAIL(['#f0a800', '#ffe23a', '#fffde0'], 'hex', 9),
+    draw(p) {
+      const c = p.ctx;
+      if (!p.ghost) soft(c, 0, -84, 76, '#ffe23a', 0.3 + 0.05 * Math.sin(p.t * 1.7));
+      // two bees on a tipped orbit: they pass behind the comb, turn, and come back in front
+      const bee = (i: number, front: boolean): void => {
+        const a = (p.still ? 0.9 : p.t * 1.35) + i * Math.PI + 0.25 * Math.sin(p.t * 0.9 + i);
+        const depth = Math.sin(a);
+        if (depth > 0 !== front) return;
+        const k = 0.72 + 0.14 * depth;
+        const x = Math.cos(a) * 62 * (0.8 + 0.2 * p.spread);
+        const y = HY - 12 + depth * 35 + Math.cos(a) * 10 + Math.sin(p.t * 6 + i * 2) * 2;
+        const face = clamp(depth * 5, -1, 1); // narrows as it turns round
+        const way = (face < 0 ? -1 : 1) * Math.max(0.3, Math.abs(face)) * k;
+        free(p, 'wing', x, y - 6 * k, 0.1, way, k * (p.still ? 1 : 0.45 + 0.55 * Math.abs(Math.sin(p.t * 34 + i))));
+        free(p, 'bee', x, y, Math.sin(p.t * 5 + i) * 0.08, way, k);
+      };
+      if (!p.ghost) for (let i = 0; i < 2; i++) bee(i, false);
+      at(p, 'haft');
+      head(p, () => headPart(p, 3.4));
+      if (p.ghost) return;
+      if (!p.still) {
+        // now and then the longest thread lets go of a drop
+        const u = (p.t % 3.4) / 3.4;
+        const y = -35 + (u < 0.4 ? 0 : 150 * (u - 0.4) ** 2);
+        const r = 2.6 * clamp(u / 0.35, 0, 1) * clamp((0.95 - u) / 0.2, 0, 1);
+        if (r > 0.3) {
+          soft(c, -17.5, y, r * 2.2, '#ffb800', 0.5);
+          c.fillStyle = '#ffcc14';
+          c.beginPath();
+          c.ellipse(-17.5, y, r * 0.86, r * 1.12, 0, 0, TAU);
+          c.fill();
+          soft(c, -18.2, y - r * 0.4, r * 0.5, '#ffffff', 1);
+        }
+      }
+      for (let i = 0; i < 2; i++) bee(i, true);
+      glints(p, [[-15, -106], [9, -84], [37, -62], [-30, -62]], 5.5, '#fff6a0');
+    },
+    impact(c, _id, age, u) {
+      slam(c, age, u, '#ffdc30', 92);
+      if (age < 0.65) {
+        const k = 1 - age / 0.65;
+        const out = 1 - k ** 3;
+        for (let i = 0; i < 6; i++) {
+          // a ring of cells opens outward
+          const a = (i * TAU) / 6 + 0.26;
+          hexRing(c, Math.cos(a) * u * 128 * out, u * 8 + Math.sin(a) * u * 72 * out, u * (14 + 20 * out), u * (2 + 6 * k), '#ffc400', k * 1.3, i * 0.4 + age);
+        }
+        hexRing(c, 0, u * 8, u * (24 + 70 * out), u * (2 + 6 * k), '#ffd820', k * 1.3, age * 0.8);
+      }
+      sparks(c, age, u, 'hex', ['#ffc81a', '#ffe23a', '#ffd020'], 11, 300, 9, 0.95, 560, 55);
+      sparks(c, age, u, 'drop', ['#ffb400', '#ffd21e'], 22, 330, 5, 0.85, 780, 56);
+    },
+  },
+  bubblegum: {
+    rarity: 'RARE',
+    trail: TRAIL(['#ff1f86', '#35c8ff', '#fff2fa'], 'bubble', 10),
+    draw(p) {
+      const c = p.ctx;
+      if (p.flash > 0.5 && !p.ghost) jolted = p.t;
+      let age = p.t - jolted;
+      let power = 1;
+      if (!(age >= 0 && age < 2.4)) {
+        // at rest one sweet still shifts every few seconds
+        age = p.t % 5.5;
+        power = 0.28;
+      }
+      const amp = p.still ? 0 : power * Math.exp(-age * 2.6);
+      if (!p.ghost) soft(c, 0, -90, 74, '#ff4aa6', 0.28 + 0.05 * Math.sin(p.t * 2));
+      at(p, 'haft');
+      head(p, () => {
+        headPart(p, 3.6);
+        const [dx, dy] = DOME;
+        // loose ones leap out from behind the heap and drop back
+        if (amp > 0.02) {
+          GUMS.forEach((part, i) => {
+            const hop = Math.abs(Math.sin(age * (6.4 + i * 1.1) + i)) * 27 * amp;
+            free(p, part, dx - 13 + i * 13, dy + 3 - hop, age * 5 + i, 0.7);
+          });
+        }
+        swung(p, 'balls', dx, dy, Math.sin(age * 15) * 0.24 * amp, 1, 1, 0, -Math.abs(Math.sin(age * 12)) * 4 * amp);
+        at(p, 'glass');
+      });
+      if (p.ghost) return;
+      glints(p, [[-14, -112], [24, -122], [27, -48], [-46, -92]], 6, '#ffd0ea');
+    },
+    impact(c, id, age, u) {
+      slam(c, age, u, '#ff5cb4', 96);
+      if (age < 0.6) {
+        const k = 1 - age / 0.6;
+        ring(c, 0, u * 12, u * (26 + 230 * age), u * 7 * k, '#ff3c9c', k, 0.42);
+        ring(c, 0, u * 12, u * (12 + 160 * age), u * 4 * k, '#8fe0ff', k, 0.42);
+      }
+      bounce(0, 0, age, 1.12, 15, 330 * u, 1150 * u, u * 34, 58, (x, y, k, i) => {
+        const part = GUMS[i % 3]!;
+        const img = pic(id, part);
+        const b = SKIN_META[id]?.parts[part];
+        if (!img || !b) return;
+        const s = u * (0.72 + 0.3 * hash(i + 58)) * Math.min(1, k * 5);
+        c.drawImage(img, x - (b[2] / 2) * s, y - (b[3] / 2) * s, b[2] * s, b[3] * s);
+      });
+      sparks(c, age, u, 'star', ['#ff8ac6', '#ffffff'], 10, 300, 3.4, 0.5, 300, 59);
     },
   },
 
@@ -690,6 +839,68 @@ const LOOKS: Record<string, Look> = {
         ring(c, 0, 0, u * (20 + 260 * age), u * 5 * k, '#8fe0ff', k, 1);
       }
       sparks(c, age, u, 'star', ['#fff27a', '#8fe0ff'], 16, 330, 3.8, 0.7, 340, 31);
+    },
+  },
+  cactusbloom: {
+    rarity: 'EPIC',
+    trail: TRAIL(['#0a8a44', '#ff4aa4', '#ffe6f2'], 'petal', 17, 1.2, 0.2, 0.5),
+    draw(p) {
+      const c = p.ctx;
+      if (!p.ghost) {
+        soft(c, 0, -82, 90, '#0a6a3c', 0.36);
+        soft(c, 0, -112, 60, '#ff5cb0', 0.34 + 0.06 * Math.sin(p.t * 1.4));
+      }
+      at(p, 'haft');
+      head(p, () => {
+        headPart(p, 4);
+        FLOWERS.forEach(([x, y, k, phase]) => {
+          // the outer petals fold in farther than the heart does, so the flower closes rather than shrinks
+          const open = p.still ? 1 : clamp(0.62 + 0.62 * Math.sin(p.t * 0.75 + phase), 0, 1) + p.flash * 0.3;
+          const turn = (1 - open) * 0.32;
+          free(p, 'outer', x, y, turn, k * (0.66 + 0.34 * open), k * (0.62 + 0.38 * open));
+          free(p, 'inner', x, y, -turn, k * (0.8 + 0.2 * open));
+        });
+      });
+      if (p.ghost) return;
+      if (!p.still) {
+        // one petal at a time lets go and rocks its way down
+        const u = (p.t % 4.6) / 3.2;
+        if (u < 1) {
+          const base = c.globalAlpha;
+          c.globalAlpha = base * clamp(u * 8, 0, 1) * clamp((1 - u) * 4, 0, 1);
+          free(p, 'petal', -24 - u * 26 + Math.sin(u * 11) * 9, -116 + u * 92, 1.2 + Math.sin(u * 11 + 0.9) * 0.9, 0.62);
+          c.globalAlpha = base;
+        }
+      }
+      drift(p, 7, 0, -110, 96, 40, 34, 0.26, '#ffd84a', 1.3, 60);
+      glints(p, [[-4, -126], [43, -114], [-27, -52], [24, -52]], 6, '#ffc0e0');
+    },
+    impact(c, id, age, u) {
+      slam(c, age, u, '#ff7cc0', 104);
+      if (age < 0.6) {
+        const k = 1 - age / 0.6;
+        ring(c, 0, u * 12, u * (28 + 270 * age), u * 8 * k, '#20c860', k, 0.42);
+        ring(c, 0, u * 12, u * (14 + 190 * age), u * 4 * k, '#a8f07a', k, 0.42);
+      }
+      if (age < 0.42) {
+        // a flower opens out of the blow
+        const k = 1 - age / 0.42;
+        const s = u * 2.7 * (1 - k ** 4);
+        const base = c.globalAlpha;
+        for (const part of ['outer', 'inner'] as const) {
+          const img = pic(id, part);
+          const b = SKIN_META[id]?.parts[part];
+          if (!img || !b) continue;
+          c.save();
+          c.globalAlpha = base * Math.min(1, k * 2.6);
+          c.rotate(part === 'outer' ? age * 1.4 : -age * 1.4);
+          c.drawImage(img, b[0] * s, b[1] * s, b[2] * s, b[3] * s);
+          c.restore();
+        }
+      }
+      debris(c, id, 'petal', age, u, 16, 330, 1.5, 1.1, 61);
+      sparks(c, age, u, 'shard', ['#20c860', '#8ce85a', '#fff6d8'], 14, 330, 4.6, 0.7, 520, 62);
+      sparks(c, age, u, 'spore', ['#ffd84a', '#fff0a0'], 12, 230, 3.2, 0.95, 80, 63);
     },
   },
 
@@ -835,6 +1046,104 @@ const LOOKS: Record<string, Look> = {
       sparks(c, age, u, 'drop', ['#30e8d0', '#f0fffa', '#0a9ca8'], 26, 370, 4.6, 0.9, 720, 36);
       sparks(c, age, u, 'bubble', ['#b0fff0'], 14, 200, 7, 1.05, -120, 37);
       sparks(c, age, u, 'spore', ['#ff9ad8', '#fff0f8'], 9, 260, 5, 0.85, 200, 38);
+    },
+  },
+  dragonkiln: {
+    rarity: 'LEGENDARY',
+    half: 66,
+    trail: TRAIL(['#04505e', '#10bca6', '#ffb42a', '#fff6c8'], 'flame', 30, 1.32, 0.26, 0.42),
+    draw(p) {
+      const c = p.ctx;
+      const run = p.still ? 0.6 : p.t;
+      const breath = Math.sin(run * 1.5);
+      const flicker = 0.8 + 0.12 * Math.sin(run * 11) + 0.08 * Math.sin(run * 23 + 1);
+      // every few seconds he huffs a little flame down his nose
+      const huff = p.still ? 0 : clamp(((run % 5.2) - 3.6) / 1.1, 0, 1);
+      const puffing = huff > 0 && huff < 1 ? Math.sin(huff * Math.PI) : 0;
+      if (!p.ghost) {
+        soft(c, 4, -86, 112, '#06505c', 0.5);
+        additive(c, () => soft(c, -2, -70, 88, '#ff8a20', 0.22 + 0.08 * flicker));
+        // he smokes a little at the nose, like any banked fire
+        if (!p.still) {
+          for (let i = 0; i < 4; i++) {
+            const u = (run * 0.34 + i / 4) % 1;
+            soft(c, SNOUT[0] + 2 - u * 9 + Math.sin(u * 6 + i) * 3, SNOUT[1] - 3 - u * 30, 2.5 + u * 8, '#eef6f6', Math.sin(u * Math.PI) * 0.5);
+          }
+        }
+      }
+      at(p, 'haft');
+      head(p, () => {
+        headPart(p, 3.2);
+        if (!p.ghost) {
+          additive(c, () => {
+            soft(c, HEARTH[0], HEARTH[1], 21 * flicker, '#ff7a14', 0.55 + p.flash * 0.4);
+            soft(c, HEARTH[0], HEARTH[1] + 3, 10, '#ffe88a', 0.5 * flicker);
+            if (p.still) return;
+            for (let i = 0; i < 7; i++) {
+              const u = (run * (0.7 + 0.4 * hash(i + 70)) + hash(i * 3.3)) % 1;
+              fleck(c, 'flame', HEARTH[0] + (hash(i * 6.1) - 0.5) * 13 + Math.sin(u * 8 + i) * 2, HEARTH[1] + 7 - u * 27, 1.5 + hash(i), '#ff8a14', 1 - u, i);
+            }
+          });
+        }
+        // the head rises and sinks with his breath, and tips back for the huff
+        c.save();
+        c.translate(-10, -119 + breath * 1.1);
+        c.rotate(breath * 0.022 + puffing * 0.1 - p.flash * 0.1);
+        c.translate(10, 119);
+        at(p, 'face');
+        heat(p, 'face');
+        // a long, slow blink; the lids come down from the brow. A blow makes him squeeze them shut
+        const b = run % 3.7;
+        const shut = p.still ? 0 : Math.max(clamp(p.flash * 1.6, 0, 1), b < 0.34 ? Math.sin((b / 0.34) * Math.PI) : 0);
+        if (shut > 0.06 && !p.ghost) {
+          const top = p.meta.parts.lids?.[1] ?? -126;
+          swung(p, 'lids', 0, top, 0, 1, Math.min(1, shut * 1.25));
+        }
+        c.restore();
+      });
+      if (p.ghost) return;
+      if (puffing > 0) {
+        additive(c, () => {
+          for (let i = 0; i < 9; i++) {
+            const u = clamp(huff * 1.7 - i * 0.075, 0, 1);
+            if (u <= 0 || u >= 1) continue;
+            fleck(
+              c, 'flame', SNOUT[0] - u * 40, SNOUT[1] - u * 7 + Math.sin(i * 2.4) * u * 6,
+              (2 + 5 * u) * (1 - u * 0.35), i % 3 ? '#ff8a14' : '#ff5208', 1 - u * 0.8, i,
+            );
+          }
+          soft(c, SNOUT[0], SNOUT[1], 12, '#ffd060', puffing * 0.6);
+        });
+      }
+      additive(c, () => soft(c, 14.5, -11, 14, '#ffc030', 0.3 + 0.16 * Math.sin(run * 7)));
+      drift(p, 8, 0, -90, 100, 60, 44, 0.3, '#ffb030', 1.4, 64);
+      glints(p, [[-46, -88], [12, -104], [40, -64], [-33, -150], [50, -148]], 7, '#a8fff0');
+    },
+    impact(c, _id, age, u) {
+      slam(c, age, u, '#ff9a20', 132);
+      if (age < 0.75) {
+        const k = 1 - age / 0.75;
+        additive(c, () => {
+          // his breath runs on past the blow, the way the head was travelling: a red coat, a
+          // yellow heart, kept thin enough that the stone breaking under it still shows
+          for (let i = 0; i < 18; i++) {
+            const t = age * 2.1 - i * 0.034;
+            if (t <= 0 || t >= 1) continue;
+            const far = 1 - (1 - t) ** 2;
+            const w = (hash(i * 4.7) - 0.5) * 2;
+            const x = u * (50 - 235 * far);
+            const y = u * (-50 + 66 * Math.min(1, far * 1.8) + w * 40 * far - 34 * t * t);
+            const r = u * (9 + 22 * Math.sin(t * Math.PI) * (0.7 + 0.5 * hash(i)));
+            soft(c, x, y, r * 1.5, i % 3 ? '#ff4a08' : '#d81c04', 0.5 * (1 - t));
+            soft(c, x + r * 0.2, y, r * 0.8, '#ffb42a', 0.85 * (1 - t) ** 1.4);
+          }
+          rays(c, 0, 0, u * 16, u * (70 + 230 * age), 12, '#ff9a20', k * 0.8, age * 1.2);
+        });
+        ring(c, 0, u * 12, u * (30 + 290 * age), u * 7 * k, '#ffc040', k, 0.42);
+        ring(c, 0, u * 12, u * (16 + 200 * age), u * 5 * k, '#20d8c0', k, 0.42);
+      }
+      sparks(c, age, u, 'brick', ['#fdfcf6', '#e4ecec', '#fbf4e0', '#19a8a0'], 17, 350, 7.4, 1.1, 700, 65);
+      additive(c, () => sparks(c, age, u, 'flame', ['#ff7a10', '#ffc030'], 20, 330, 3.4, 0.85, 220, 66));
     },
   },
 

@@ -6,6 +6,7 @@
 import { bodyFont, displayFont, INK } from '../shared/theme';
 import { clamp, easeOutBack, easeOutCubic, poly, roundRect, sparkle, starPath, withAlpha, type Ctx } from './fxMath';
 import { drawBurstRays } from './fxSprites';
+import { makeCanvas } from './geodeUtil';
 
 export type BannerIcon = 'level' | 'hammer' | 'star' | 'crystal' | 'skill' | 'gem';
 
@@ -92,10 +93,20 @@ function icon(ctx: Ctx, kind: BannerIcon, x: number, y: number, r: number): void
   sparkle(ctx, x - r * 0.32, y - r * 0.34, r * 0.36, '#FFFFFF');
 }
 
+let sheet: HTMLCanvasElement | null = null;
+
+/** Make the ribbons' canvas ahead of the first one. */
+export function warmBanner(dpr: number): void {
+  sheet ??= makeCanvas(Math.ceil((W + PAD * 2) * dpr), Math.ceil((H + PAD * 2) * dpr));
+}
+
 function paint(spec: BannerSpec, dpr: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = Math.ceil((W + PAD * 2) * dpr);
-  c.height = Math.ceil((H + PAD * 2) * dpr);
+  // one canvas serves every ribbon: only one is ever up
+  const w = Math.ceil((W + PAD * 2) * dpr);
+  const h = Math.ceil((H + PAD * 2) * dpr);
+  const c = (sheet ??= makeCanvas(w, h));
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d')!;
   ctx.setTransform(dpr, 0, 0, dpr, PAD * dpr, PAD * dpr);
   ctx.lineJoin = 'round';

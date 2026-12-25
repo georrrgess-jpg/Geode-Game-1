@@ -9,19 +9,19 @@ import { CRYSTALS, getTier } from '../data/catalog';
 import { SPAWN_TIME } from '../game/balance';
 import {
   TAU, type Ctx, type Pt, type RGB, alpha, bucket, clamp, css, dprOf, easeOutBack, easeOutCubic,
-  fillPoly, glint, glow, hsl, lerp, mixRgb, orb, reducedMotion, rgb, rng, strokeLine,
+  fillPoly, glint, glow, hsl, lerp, makeCanvas, mixRgb, orb, reducedMotion, rgb, rng, strokeLine,
 } from './geodeUtil';
 import {
   type Geometry, type Material, FLOOR, GOLD, MATERIALS, buildGeometry, pairs, tracePath, wedge,
 } from './geodeShell';
 import { PRISM, RANK, TONES } from './geodeRarity';
 import {
-  BOX_TOP, BOX_W, BOX_X, BURST_ROOT, type HalfLook, beamSprite, blit, burstSprite, chunkSprite, halfSprite, hasBurst,
-  hasHalf, hasShard, lockedSprite, shardSprite, SHARDS, shellName,
+  BOX_TOP, BOX_W, BOX_X, BURST_ROOT, type HalfLook, beamSprite, blit, burstSprite, chunkSprite, halfSprite, hasHalf,
+  lockedSprite, shellName,
 } from './geodeSprites';
 import { META } from './geodeMeta';
 import { preloadSprites, sprite } from './sprites';
-import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
+import { drawSpecimenSprite } from './crystalArt';
 import { drawTrimmed, scaledCopy } from './blit';
 import { breakClock } from './fxBreak';
 import { heartbeat, traitAura, traitFront, traitSkin, traitSplit, warmTrait } from './geodeTraits';
@@ -127,12 +127,16 @@ function travellingGlints(ctx: Ctx, o: GeodeDrawOptions, l: Look, spots: readonl
   }
 }
 
+/** The upper edge of each outline, left to right: sorted once, walked every frame. */
+const rims = new WeakMap<Geometry, Pt[]>();
+
 /** A star of light sliding along the upper rim. */
 function rimRunner(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void {
   if (reducedMotion() || isMega(o)) return;
   const k = ((o.time + (o.seed % 53) / 11) % 4.4) / 1.3;
   if (k >= 1) return;
-  const rim = geo.outline.filter((p) => p[1] < 0.05).sort((a, b) => a[0] - b[0]);
+  let rim = rims.get(geo);
+  if (!rim) rims.set(geo, rim = geo.outline.filter((p) => p[1] < 0.05).sort((a, b) => a[0] - b[0]));
   if (rim.length < 2) return;
   const at = (u: number): Pt => {
     const f = clamp(u) * (rim.length - 1);
@@ -362,7 +366,7 @@ function cachedAura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
   const k = dprOf(ctx) * AURA_SCALE;
   const half = Math.ceil(o.r * AURA_REACH * k);
   const key = `${Math.floor(o.time * AURA_HZ)}|${l.rarity}|${l.golden ? 1 : 0}|${o.r}|${k}`;
-  if (!auraCanvas) auraCanvas = document.createElement('canvas');
+  if (!auraCanvas) auraCanvas = makeCanvas(half * 2, half * 2);
   const c = auraCanvas.getContext('2d');
   if (!c) return aura(ctx, o, l, a);
   if (key !== auraKey) {
@@ -728,28 +732,6 @@ const glowRoom = (hex: string): number => {
   return 1 - 0.8 * clamp((cr * 0.3 + cg * 0.55 + cb * 0.15) / 255);
 };
 
-/** The first piece of this shell still to be cut, or -1. */
-function nextShard(o: GeodeDrawOptions): number {
-  const l = lookOf(o);
-  for (let i = 0; i < SHARDS; i++) if (!hasShard(o.tier, l.rarity, l.golden, i)) return i;
-  return -1;
-}
-
-/** Paint the split art one piece per frame while the geode waits, so the break never hitches. */
-function prewarm(ctx: Ctx, o: GeodeDrawOptions): void {
-  warmTrait(o);
-  // start as soon as the rock has landed: a quick player breaks it well under a second later
-  if (o.seed === previewSeed(o.tier) || o.spawnAge < SPAWN_TIME * 0.5 || (o.hitAge !== null && o.hitAge < 0.4)) return;
-  const px = bucket(o.r * dprOf(ctx));
-  const look = halfLook(o, false);
-  if (!hasHalf(look, px)) halfSprite(look, px);
-  else if (o.trait === 'twin' && !hasHalf(halfLook(o, false, 1), px)) halfSprite(halfLook(o, false, 1), px);
-  else if (!hasBurst(o.crystal, burstPx(ctx, o))) burstSprite(o.crystal, burstPx(ctx, o));
-  else if (nextShard(o) >= 0) shardSprite(o.tier, look.rarity, look.golden, nextShard(o));
-  // a missed swing shows a duller half, which would otherwise be painted as the rock breaks
-  else if (!warmSpecimen(ctx, o.crystal, o.r * HERO) && !hasHalf(halfLook(o, true), px)) halfSprite(halfLook(o, true), px);
-}
-
 function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1, geo: Geometry): void {
   const { r } = o;
   const q = s.q;
@@ -1097,7 +1079,7 @@ export function drawGeodeFront(ctx: CanvasRenderingContext2D, o: GeodeDrawOption
   traitFront(ctx, o);
   ctx.restore();
   ctx.restore();
-  prewarm(ctx, o);
+  warmTrait(o);
 }
 
 const waiting = new WeakSet<CanvasRenderingContext2D>();

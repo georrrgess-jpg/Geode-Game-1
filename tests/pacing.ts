@@ -1,10 +1,10 @@
 /**
  * A simulated active player on the real engine, used by pacing.test.ts to guard the economy
  * targets of docs/DESIGN_V3.md and DESIGN_V4.md. The player aims at the bar centre with some spread,
- * claims everything, spends every skill point, saves up for the next place and buys upgrades that are
- * cheap next to it, as far as the rank maximums allow.
+ * claims everything (a full crystal shelf too), spends every skill point, saves up for the next place and
+ * buys upgrades that are cheap next to it, as far as the rank maximums allow.
  */
-import { HAMMERS } from '../src/data/catalog';
+import { getTier, HAMMERS } from '../src/data/catalog';
 import * as B from '../src/game/balance';
 import { createEngine } from '../src/game/engine';
 import { createStorage } from '../src/save/storage';
@@ -15,7 +15,7 @@ export interface SimOptions {
   hours: number;
   /** Spread of the player's aim on the bar (average 0.11, skilled 0.06). */
   aim?: number;
-  /** An upgrade is bought when it costs at most this share of the next place. */
+  /** An upgrade is bought when it costs at most this share of the next place (Infinity: whenever it can be). */
   thrift?: number;
   seed?: number;
   /** Lanterns are spent on Deep Dig runs as soon as they fill (false: the dig is ignored). */
@@ -31,6 +31,9 @@ export interface SimReport {
   first5: { upgrades: number; level: number };
   /** Longest wait (min) after minute 5 for an upgrade, level, goal or chest. */
   longestLull: number;
+  /** The same over the first two hours from the first minute on, counting new crystals and places, not digs. */
+  lullFirst2h: number;
+  lullFirst2hEndedAt: number;
   /** Longest stretch (min) in which nothing was bought and nothing could be: a wall. */
   longestBroke: number;
   brokeEndedAt: number;
@@ -38,6 +41,11 @@ export interface SimReport {
   brokeBeforeLastPlace: number;
   /** The same, up to hour eleven (the stretch in which the places open). */
   brokeByHour11: number;
+  /** Artisan level at the end of each hour. */
+  levelByHour: number[];
+  /** Upgrades bought and goals claimed in each hour. */
+  upgradesByHour: number[];
+  goalsByHour: number[];
   /** Power at its rank maximum: minutes in total, the longest stretch, and how many separate times. */
   capped: { total: number; longest: number; times: number };
   skillsMaxedAt: number;
@@ -88,7 +96,9 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
   const minutes = (): number => t / 60;
   const report: SimReport = {
     tierAt: {}, lifetimeAtTier: {}, levelAt: {}, hammerAt: {}, first5: { upgrades: 0, level: 1 }, longestLull: 0,
-    longestBroke: 0, brokeEndedAt: 0, brokeBeforeLastPlace: 0, brokeByHour11: 0, capped: { total: 0, longest: 0, times: 0 },
+    longestBroke: 0, brokeEndedAt: 0, brokeBeforeLastPlace: 0, brokeByHour11: 0, lullFirst2h: 0, lullFirst2hEndedAt: 0,
+    levelByHour: [], upgradesByHour: Array<number>(Math.ceil(hours)).fill(0), goalsByHour: Array<number>(Math.ceil(hours)).fill(0),
+    capped: { total: 0, longest: 0, times: 0 },
     skillsMaxedAt: 0, masteryStars: 0, hammerMastery: 0, crystalStars: 0, traits: {}, gemsBy: {}, cracks: 0, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, shardsWhenEligible: 0,
     shardsAtEnd: 0, shardsAtHour10: 0,
     dig: { runs: 0, banked: 0, collapsed: 0, bestFloor: 0, floors: 0, seconds: 0, coins: 0, gems: 0, gearLevels: 0 }, end: { level: 1, power: 1, fortune: 1, buddy: 0, tier: 1, coins: 0, lifetime: 0 },
@@ -96,6 +106,18 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
   const worth = (): void => {
     if (t > 300) report.longestLull = Math.max(report.longestLull, (t - Math.max(300, lastWorth)) / 60);
     lastWorth = t;
+  };
+  let lastNew = 0;
+  const somethingNew = (): void => {
+    if (lastNew < 7200 && t - lastNew > report.lullFirst2h * 60) {
+      report.lullFirst2h = (t - lastNew) / 60;
+      report.lullFirst2hEndedAt = minutes();
+    }
+    lastNew = t;
+  };
+  const inHour = (list: number[]): void => {
+    const h = Math.min(list.length - 1, Math.floor(t / 3600));
+    list[h] = list[h]! + 1;
   };
 
   engine.on((e: GameEvent) => {
@@ -115,6 +137,7 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
         report.tierAt[e.tier] = minutes();
         report.lifetimeAtTier[e.tier] = engine.state().lifetimeCoins;
         worth();
+        somethingNew();
         break;
       case 'buy-hammer':
         report.hammerAt[e.id] = minutes();
@@ -123,18 +146,27 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
       case 'level-up':
         report.levelAt[e.level] = minutes();
         worth();
+        somethingNew();
         break;
       case 'upgrade':
         if (t <= 300) report.first5.upgrades++;
+        inHour(report.upgradesByHour);
         worth();
+        somethingNew();
         break;
       case 'goal-claimed':
         report.goals++;
+        inHour(report.goalsByHour);
         worth();
+        somethingNew();
         break;
       case 'chest-opened':
         report.chests++;
         worth();
+        somethingNew();
+        break;
+      case 'new-crystal':
+        somethingNew();
         break;
     }
   });
@@ -182,6 +214,10 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     while (engine.chest().ready > 0) engine.openChest();
     if (engine.daily().claimable) engine.claimDaily();
     const s = engine.state();
+    for (let tier = 1; tier <= s.unlockedTier; tier++) {
+      const shelf = !s.shelfClaimed.includes(tier) && getTier(tier).crystalIds.every((id) => (s.discovered[id] ?? 0) > 0);
+      if (shelf) engine.claimShelf(tier);
+    }
     for (const h of HAMMERS) {
       if (!s.ownedHammers.includes(h.id) && s.gems >= h.gemCost) engine.purchaseSpecialHammer(h.id);
     }
@@ -272,6 +308,7 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
       if (t <= 36_000) report.shardsAtHour10 = info.shards;
     }
     if (t <= 300) report.first5.level = engine.state().artisanLevel;
+    if (t >= (report.levelByHour.length + 1) * 3600) report.levelByHour.push(engine.state().artisanLevel);
   }
 
   const s = engine.state();

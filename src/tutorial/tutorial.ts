@@ -8,18 +8,20 @@
  * the best thing to do next.
  */
 import './tutorial.css';
-import { HAMMERS } from '../data/catalog';
 import { TRAITS } from '../data/traits';
 import {
   buddyFullBonus, FEVER_PAYOUT,
   GOLDEN_MULT, HAMMER_MASTERY_BONUS, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_FAIL_MULT, RECUT_WIN_MULT,
-  TUTORIAL_DONE,
+  SHELF_BONUS, TUTORIAL_DONE,
 } from '../game/balance';
-import { OFFER_REVEAL_SECONDS } from '../game/engine';
+import { getTier, HAMMERS } from '../data/catalog';
+import { OFFER_REVEAL_SECONDS, TUTORIAL_RARITY_STEP } from '../game/engine';
 import { computeStage, type Stage } from '../shared/layout';
-import type { Engine, GameEvent, Rarity, RenderView, RockTrait, SoundSystem } from '../shared/types';
+import type { CrackResult, Engine, GameEvent, Rarity, RenderView, RockTrait, SoundSystem } from '../shared/types';
+import { animate } from '../ui/dom';
 import { createNudge } from './nudge';
 import { createSpotlight, type Box, type SpotScene } from './spotlight';
+import { createStaging } from './staging';
 import { createTraitLabel } from './traitLabel';
 
 export interface Tutorial {
@@ -31,7 +33,7 @@ const STEPS = 6;
 const STRIKE = 0;
 const UPGRADE = 1;
 const STREAK = 2;
-const RARITY = 3;
+const RARITY = TUTORIAL_RARITY_STEP;
 const LEVEL = 4;
 const GOALS = 5;
 
@@ -43,7 +45,17 @@ const OVERLAYS = ['drawer', 'reveal', 'offline-modal', 'chest-modal', 'daily-mod
   .map((t) => `[data-testid="${t}"]`)
   .join(',');
 
-const TITLES = ['Swing the hammer', 'Power up', 'Build a streak', 'Rare shells', 'Your level', 'What to do next'];
+const TITLES = ['Swing the hammer', 'Power up', 'Build a streak', 'Rare shells', 'Your level', 'Your first goal'];
+
+/** The bench has settled and the coins of the last crack are home before the lesson speaks over it. */
+const COINS_HOME = 1.5;
+const BENCH_QUIET = 0.45;
+/** The prize flies into the wallet before the lesson closes. */
+const PRIZE_FLIGHT = 1.1;
+/** The lesson looks around this often, and at once when the rock or the phase changes. */
+const LOOK_EVERY = 0.1;
+/** Cracks after which the last step stops waiting for the claim. */
+const CLAIM_CRACKS = 6;
 
 const RECUT_TIP_AFTER = 1.6;
 
@@ -73,6 +85,11 @@ const TRAIT_TIPS: Record<RockTrait, string> = {
   armored: 'Two hits to open. It pays more.',
   twin: 'Two crystals inside one rock!',
 };
+/** The control each menu tip points at. */
+const TIP_TARGET: Partial<Record<TipId, string>> = {
+  chest: 'chest-btn', goal: 'goal-pill', road: 'artisan', map: 'nav-map', hammers: 'shop-btn', hire: 'upgrade-chisel',
+  fortune: 'upgrade-luck', shelf: 'shelf-btn', skills: 'nav-skills', mastery: 'shop-btn', stars: 'shelf-btn',
+};
 /** Quiet time after one tip before the next one about the menus. */
 const TIP_REST = 14;
 /** Cracks of plain play between a tip (or a pop-up) and the next tip that can wait. */
@@ -90,7 +107,12 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   let sawRare = false; // a coloured shell was already cracked during an earlier step
   let finishing = 0; // seconds left of the graduation banner
   let settle = 0.6; // short wait after start-up or a closing sheet
-  let praise: { text: string; left: number; low: boolean } | null = null;
+  let praise: { title?: string; text: string; left: number; crystal?: string } | null = null;
+  let sincePay = 99; // seconds since coins were last paid out
+  let claimed = 0; // seconds left of the first prize flying home
+  let bounced = false; // POWER has had its one bounce
+  let unseen = 0; // time not yet handed to the lesson
+  let looked = ''; // what the bench was doing at the last look
   let tip: { id: TipId; age: number; boxes: Box[] } | null = null;
   let tipRest = 0;
   let quietFrom = -Infinity; // cracks made when a tip or a pop-up last had the screen
@@ -101,6 +123,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   const nudge = createNudge(root);
   const traitLabel = createTraitLabel(root);
   const spot = createSpotlight(root, () => next(), () => skip());
+  const staging = createStaging(root, engine, sound);
 
   const setPause = (on: boolean): void => {
     if (on === paused) return;
@@ -116,10 +139,11 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   // ---------- finding things on screen ----------
   const find = (testid: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
 
-  const boxOf = (node: Element | null): Box | null => {
+  /** `anyway` measures a place that is empty for now. */
+  const boxOf = (node: Element | null, anyway = false): Box | null => {
     if (!node) return null;
     const b = node.getBoundingClientRect();
-    if (b.width < 2 || b.height < 2 || getComputedStyle(node).visibility === 'hidden') return null;
+    if (b.width < 2 || b.height < 2 || (!anyway && getComputedStyle(node).visibility === 'hidden')) return null;
     const o = root.getBoundingClientRect();
     return { x: b.left - o.left, y: b.top - o.top, w: b.width, h: b.height, r: 0 };
   };
@@ -156,36 +180,38 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     return computeStage({ width, height, dpr: 1, safeTop: top, safeBottom: bottom, coinTarget: none, gemTarget: none });
   };
 
-  const circle = (x: number, y: number, r: number): Box => ({ x: x - r, y: y - r, w: r * 2, h: r * 2, r });
-  const geodeHole = (s: Stage, k = 1.22): Box => circle(s.geode.x, s.geode.y, s.geode.r * k);
-  const meterHole = (s: Stage): Box => ({ x: s.bar.x - 9, y: s.bar.y - 9, w: s.bar.w + 18, h: s.bar.h + 18, r: (s.bar.h + 18) / 2 });
+  /** Everything between the header and the dock: the rock, the hammer, the find and the meter. */
+  const stageLight = (s: Stage): Box => ({ x: -60, y: s.y, w: s.w + 120, h: s.h, r: 0 });
 
   const tapAt = (b: Box | null, fx = 0.5, fy = 0.5, from?: 'above' | 'below'): SpotScene['hand'] => {
     if (!b) return null;
-    return { x: b.x + b.w * fx, y: b.y + b.h * fy, from: from ?? (b.y > root.clientHeight * 0.45 ? 'above' : 'below') };
+    const y = b.y + b.h * fy;
+    // a hand from below needs room for its wrist: a control at the very foot is pointed at from above
+    const low = root.clientHeight - y < 50;
+    return { x: b.x + b.w * fx, y, from: low ? 'above' : from ?? (b.y > root.clientHeight * 0.45 ? 'above' : 'below') };
   };
-  const pointCrack = (crack: Box | null): SpotScene['hand'] => tapAt(crack, 0.79, 0.42, 'above');
+  /** The fingertip on the word itself, coming from below so that it hides neither the word nor the card. */
+  const pointCrack = (): SpotScene['hand'] => tapAt(boxOf(root.querySelector('.crack-text')), 0.5, 0.8, 'below');
   const present = (...boxes: Array<Box | null>): Box[] => boxes.filter((b): b is Box => b !== null);
 
-  /** The rock, the hammer beside it and the meter below: one block that no card may sit on. */
-  const playArea = (s: Stage): Box => {
-    const x = Math.max(0, s.geode.x - s.geode.r * 1.1);
-    const y = s.geode.y - s.geode.r * 1.15;
-    return { x, y, w: s.w - x, h: s.bar.y + s.bar.h + 6 - y, r: 0 };
+  /** The wood where the upgrade cards stand: clear while they are away, or right of Power while it is taught. */
+  const slotFor = (besidePower: boolean): Box | null => {
+    const row = boxOf(root.querySelector('.cards'), true);
+    if (!row || !besidePower) return row;
+    const power = boxOf(root.querySelector('.up-hammer'), true);
+    if (!power) return row;
+    const x = power.x + power.w + 12;
+    return { ...row, x, w: row.x + row.w - x };
   };
 
-  /** What a card should stay off whatever it is saying: the play area, CRACK and the upgrade headings. */
+  /** What a card should stay off when its wood is too small for it. */
   const protect = (): Box[] => {
-    const s = stageNow();
-    const heads = [...root.querySelectorAll('.upcard .up-head')].map(boxOf);
-    const hud = [boxOf(root.querySelector('.topbar')), ...['chest-btn', 'dig-btn', 'vault-btn'].map((t) => holeOn(t, 2))];
-    // while the game holds still, CRACK is free ground
-    // listed twice: covering the play area costs more than covering any control
-    // the header and the side buttons count twice over too: the wallet and goal are never covered
-    return present(playArea(s), playArea(s), meterHole(s), paused ? null : holeOn('crack-btn', 0), ...hud, ...hud, ...heads);
+    const hud = [boxOf(root.querySelector('.topbar')), holeOn('crack-btn', 0)];
+    const light = stageLight(stageNow());
+    return present(light, light, ...hud);
   };
   const showClear = (scene: SpotScene, dt: number): void => {
-    spot.show({ ...scene, keep: [...scene.keep, ...protect()] }, dt);
+    spot.show({ ...scene, keep: protect() }, dt);
   };
 
   // ---------- moving through the steps ----------
@@ -217,14 +243,14 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     setTimeout(() => banner.remove(), 2100);
   };
 
-  const advance = (text?: string, low = true): void => {
+  const advance = (text?: string): void => {
     if (step < 0 || step > GOALS || engine.state().tutorial !== step) return;
     sound.ui('step');
     if (step === GOALS) {
       if (finishing <= 0) finish();
       return;
     }
-    praise = text ? { text, left: 1.35, low } : null;
+    praise = text ? { text, left: 1.35 } : null;
     goto(step + 1);
   };
 
@@ -237,6 +263,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     praise = null;
     finishing = 0;
     goto(TUTORIAL_DONE);
+    // someone who skips the lesson wants the whole game
+    staging.showAll();
     hide();
     sound.ui('close');
   }
@@ -278,18 +306,38 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
 
   // ---------- the six steps ----------
   const base = (key: string, text: string, extra: Partial<SpotScene>): SpotScene => ({
-    key, title: TITLES[step], text, holes: [], hand: null, dim: true, step, steps: STEPS, next: null, skip: true,
-    tone: 'say', keep: [], ...extra,
+    key, title: TITLES[step], text, lit: [], glow: null, hand: null, dim: false, step, steps: STEPS, next: null, skip: true,
+    tone: 'say', slot: null, keep: [], ...extra,
   });
 
   /** An action step offers Next once the player has clearly had long enough. */
   const patience = (): string | null => (age > PATIENCE ? 'Next' : null);
 
+  const isReady = (v: RenderView): boolean => v.phase === 'IDLE' || v.phase === 'FEVER';
+  /** The last find is off the bench and its coins are home. */
+  const isQuiet = (v: RenderView): boolean => isReady(v) && v.phaseTime > BENCH_QUIET && sincePay > COINS_HOME;
+
+  /** "Hit the rock": the whole bench is lit, and all help steps back while the blow and its break play. */
+  const strikeScene = (v: RenderView, key: string, text: string, extra: Partial<SpotScene> = {}): SpotScene => {
+    const crack = holeOn('crack-btn', 0);
+    const waiting = isReady(v);
+    return base(key, text, {
+      dim: waiting, lit: present(stageLight(stageNow()), crack), glow: waiting ? crack : null, hand: waiting ? pointCrack() : null,
+      next: patience(), slot: slotFor(step === UPGRADE), ...extra,
+    });
+  };
+
+  /** The goal every new player starts on, while it is still open. */
+  const firstGoal = (): { done: boolean; left: number } | null => {
+    const s = engine.state();
+    const goals = engine.goals();
+    const g = goals.find((x) => s.goals[x.slot]?.index === 0) ?? goals.find((x) => x.done);
+    return g ? { done: g.done, left: Math.max(1, g.def.target - g.progress) } : null;
+  };
+
   const stepScene = (v: RenderView): SpotScene | 'wait' => {
     const s = engine.state();
-    const stage = stageNow();
-    const ready = v.phase === 'IDLE' || v.phase === 'FEVER';
-    const crack = holeOn('crack-btn', 7);
+    const light = stageLight(stageNow());
 
     switch (step) {
       case STRIKE: {
@@ -302,9 +350,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
           : misses === 1
             ? 'So close! Wait for the pointer to reach the green, then tap.'
             : 'Watch it slide, and tap as it crosses the middle.';
-        return base('strike', text, {
-          holes: present(meterHole(stage), geodeHole(stage), crack), hand: pointCrack(crack), next: patience(),
-        });
+        return strikeScene(v, 'strike', text);
       }
       case UPGRADE: {
         const cost = engine.costs().hammer;
@@ -313,23 +359,31 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
           advance();
           return 'wait';
         }
-        const card = holeOn('upgrade-hammer', 6);
+        const power = holeOn('upgrade-hammer', 4);
         const price = boxOf(find('upgrade-hammer'));
-        // Point from underneath when there is room, leaving the card's words in view.
-        const side = price && root.clientHeight - (price.y + price.h) > 74 ? 'below' : 'above';
-        if (affordable && card) {
-          return base('buy', 'Spend your coins: tap POWER and every crack pays more.', {
-            holes: present(card, holeOn('coins', 4)), hand: tapAt(price, 0.62, 0.66, side), next: patience(),
+        if (affordable && power) {
+          // the payout has the stage to itself; only then does the lesson talk about spending it
+          if (!isQuiet(v)) return 'wait';
+          if (!bounced) {
+            bounced = true;
+            animate(root.querySelector('.up-hammer')!, [
+              { transform: 'scale(1)' }, { transform: 'scale(1.1) rotate(-2deg)', offset: 0.35 },
+              { transform: 'scale(0.96) rotate(1deg)', offset: 0.7 }, { transform: 'scale(1)' },
+            ], { duration: 620, easing: 'ease-out' });
+          }
+          return base('buy', 'Tap POWER to spend your coins. Every crack then pays more.', {
+            dim: true, lit: present(light, power, holeOn('coins', 4)), glow: holeOn('upgrade-hammer', 0),
+            hand: tapAt(price, 0.5, 0.72, 'below'), next: patience(), slot: slotFor(true),
           });
         }
         // A replay by someone who knows Power already: just say it.
         if (s.hammerLevel > 1) {
-          if (!ready && !paused) return 'wait';
-          return base('buy-told', 'POWER makes every crack pay more coins.', { holes: present(card), next: 'Next' });
+          if (!isReady(v) && !paused) return 'wait';
+          return base('buy-told', 'POWER makes every crack pay more coins.', { dim: true, lit: present(light, power), next: 'Next', slot: slotFor(true) });
         }
         const have = Math.floor(s.coins);
-        return base('earn', `Coins are your pay. Crack until you have ${cost} for POWER (${have}/${cost}).`, {
-          holes: present(meterHole(stage), geodeHole(stage), crack), hand: pointCrack(crack), next: patience(),
+        return strikeScene(v, 'earn', `Coins are your pay. You need ${cost} for POWER. You have ${have}.`, {
+          lit: present(light, holeOn('crack-btn', 0), power),
         });
       }
       case STREAK: {
@@ -337,43 +391,54 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
           advance();
           return 'wait';
         }
-        const badge = v.streak > 0 ? holeOn('streak', 4) : null;
-        return base('streak', 'Green means Perfect. Perfects in a row build a streak that pays more.', {
-          holes: present(meterHole(stage), crack, badge), hand: pointCrack(crack), next: patience(),
-          keep: [geodeHole(stage, 1)],
-        });
+        return strikeScene(v, 'streak', 'Green means Perfect. Perfects in a row build a streak that pays more.');
       }
       case RARITY: {
         const rarity = v.geode.rarity;
-        if (!readOnlyRarity && rarity !== 'COMMON') {
-          return base(`rare-${v.geode.id}`, RARE_LINE[rarity], {
-            holes: present(geodeHole(stage, 1.18), crack), hand: pointCrack(crack), next: patience(),
-          });
-        }
+        if (!readOnlyRarity && rarity !== 'COMMON') return strikeScene(v, `rare-${v.geode.id}`, RARE_LINE[rarity]);
         if (readOnlyRarity || sawRare || cracks >= 5 || age > 40) {
-          if (!ready && !paused) return 'wait';
+          if (!isReady(v) && !paused) return 'wait';
           readOnlyRarity = true;
           return base('rare-told', `The shell shows the prize: blue is Rare (${RARITY_MULT.RARE}x), violet Epic (${RARITY_MULT.EPIC}x), gold Mythic (${RARITY_MULT.MYTHIC}x).`, {
-            holes: [geodeHole(stage, 1.18)], next: 'Next',
+            dim: true, lit: [light], next: 'Next', slot: slotFor(false),
           });
         }
-        return base('rare-wait', 'Keep cracking. A shinier shell is on its way.', {
-          dim: false, keep: [geodeHole(stage, 1.25), meterHole(stage)],
-        });
+        // the plain rock before it is still breaking
+        if (!isReady(v)) return 'wait';
+        return strikeScene(v, 'rare-wait', 'Keep cracking. A shinier shell is on its way.');
       }
       case LEVEL: {
-        if (!ready && !paused) return 'wait';
-        const badge = holeOn('artisan', 6);
-        return base('level', 'Cracking earns XP. Every level brings a reward: tap your badge to see them.', {
-          holes: present(badge), hand: tapAt(badge, 0.6, 0.86, 'below'), next: 'Next',
+        if (!isQuiet(v) && !paused) return 'wait';
+        const badge = holeOn('artisan', 2);
+        return base('level', 'Cracking earns XP. Every level brings a prize. Tap your badge to see them.', {
+          dim: true, lit: present(light, badge), glow: badge, hand: tapAt(badge, 0.6, 0.8, 'below'), next: 'Next', slot: slotFor(false),
         });
       }
       default: {
-        if (!ready && !paused) return 'wait';
-        const goal = holeOn('goal-pill', 5);
-        const chest = holeOn('chest-btn', 5);
-        return base('goals', `This bar always shows your next goal. Every ${engine.chest().need} cracks also fill a prize chest!`, {
-          holes: present(goal, chest), hand: tapAt(goal, 0.3, 0.5), next: 'Start cracking', skip: false,
+        if (cracks >= CLAIM_CRACKS) {
+          advance();
+          return 'wait';
+        }
+        // it drops into its place first, then the lesson talks about it
+        if (staging.show('goals')) settle = 1.2;
+        if (settle > 0) return 'wait';
+        const goal = firstGoal();
+        const bar = boxOf(root.querySelector('.topbar .objective'));
+        const lit = present(light, bar && { ...bar, r: 16 });
+        if (goal && !goal.done) {
+          return strikeScene(v, 'goal-wait', `Crack ${goal.left} more ${goal.left === 1 ? 'geode' : 'geodes'} to finish it.`, { lit: present(...lit, holeOn('crack-btn', 0)) });
+        }
+        if (!isQuiet(v) && !paused) return 'wait';
+        const claim = holeOn('goal-bar-claim', 0);
+        if (goal && claim) {
+          return base('claim', 'Tap Claim. The coins buy more Power.', {
+            title: 'Goal done!', dim: true, lit, glow: claim, hand: tapAt(claim, 0.5, 0.82, 'below'), slot: slotFor(false),
+          });
+        }
+        // a replay with nothing to claim: say what the bar is for
+        return base('goals', `This bar always shows what to do next. Every ${engine.chest().need} cracks also fill a prize chest!`, {
+          title: 'What to do next', dim: true, lit, glow: bar && { ...bar, r: 16 }, hand: tapAt(bar, 0.4, 0.6, 'below'),
+          next: 'Start cracking', skip: false, slot: slotFor(false),
         });
       }
     }
@@ -417,7 +482,12 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     ];
     const spaced = s.totalCracks - quietFrom >= TIP_CRACKS;
     const due = (id: TipId): boolean => ESSENTIAL.has(id) || (spaced && (!resting || URGENT.has(id)));
-    return test.find(([id, on]) => due(id) && !seen.includes(id) && on())?.[0] ?? null;
+    // a control that has not arrived yet cannot be pointed at: its tip keeps
+    const arrived = (id: TipId): boolean => {
+      const target = TIP_TARGET[id];
+      return !target || boxOf(find(target)) !== null;
+    };
+    return test.find(([id, on]) => due(id) && !seen.includes(id) && on() && arrived(id))?.[0] ?? null;
   };
 
   /**
@@ -426,15 +496,14 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
    */
   const tipScene = (id: TipId, v: RenderView): SpotScene | null => {
     const stage = stageNow();
-    const say = (title: string, text: string, holes: Box[] = []): SpotScene =>
+    const say = (title: string, text: string, glow: Box | null = null): SpotScene =>
       base(`tip-${id}`, text, {
-        title, step: null, skip: false, next: 'Got it', dim: false, holes,
-        band: { ...stage.news, r: 0 },
+        title, step: null, skip: false, next: 'Got it', glow, band: { ...stage.news, r: 0 },
       });
     /** A tip that points at one control. */
     const point = (testid: string, title: string, text: string): SpotScene | null => {
       const hole = holeOn(testid, 3);
-      return hole ? say(title, text, [hole]) : null;
+      return hole ? say(title, text, hole) : null;
     };
     switch (id) {
       case 'recut': {
@@ -442,7 +511,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         const sell = holeOn('recut-sell', 3);
         const go = holeOn('recut-go', 3);
         if (!sell || !go) return null;
-        return say('Re-Cut', `Sell, or dial for ${RECUT_WIN_MULT}x. A miss pays ${percent(RECUT_FAIL_MULT)}%.`, [go]);
+        return say('Re-Cut', `Sell, or dial for ${RECUT_WIN_MULT}x. A miss pays ${percent(RECUT_FAIL_MULT)}%.`, go);
       }
       case 'fever':
         if (!v.feverActive) return null;
@@ -495,33 +564,33 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   };
 
   // ---------- "what now?" ----------
-  const nudgeTarget = (): [testid: string, label: string] => {
+  const nudgeTargets = (): Array<[testid: string, label: string]> => {
     const s = engine.state();
     const costs = engine.costs();
-    if (s.chestsReady > 0) return ['chest-btn', 'Open your chest!'];
-    if (engine.goals().some((g) => g.done)) return ['goal-pill', 'Claim your prize!'];
-    if (engine.levelRoad().claimable.length > 0) return ['artisan', 'Level reward!'];
-    if (costs.nextTier !== null && s.coins >= costs.nextTier) return ['nav-map', 'New place!'];
-    const upgrades: Array<[string, number]> = [['upgrade-hammer', costs.hammer], ['upgrade-luck', costs.luck]];
-    const can = upgrades
-      .filter(([id, cost]) => {
-        const kind = id === 'upgrade-hammer' ? 'hammer' : 'luck';
-        const level = kind === 'hammer' ? s.hammerLevel : s.luckLevel;
-        return s.coins >= cost && level < engine.upgradeLimit(kind).cap;
-      })
-      .sort((a, b) => a[1] - b[1])[0];
-    if (engine.skills().points > 0) return ['nav-skills', 'Skill point!'];
-    if (can) return [can[0], 'Upgrade ready!'];
-    return ['crack-btn', 'Tap when it is green!'];
+    const out: Array<[string, string]> = [];
+    if (s.chestsReady > 0) out.push(['chest-btn', 'Open your chest!']);
+    if (engine.goals().some((g) => g.done)) out.push(['goal-pill', 'Claim your prize!']);
+    if (engine.levelRoad().claimable.length > 0) out.push(['artisan', 'Level reward!']);
+    if (costs.nextTier !== null && s.coins >= costs.nextTier) out.push(['nav-map', 'New place!']);
+    if (engine.skills().points > 0) out.push(['nav-skills', 'Skill point!']);
+    const upgrades: Array<[id: string, kind: 'hammer' | 'luck', level: number]> = [
+      ['upgrade-hammer', 'hammer', s.hammerLevel], ['upgrade-luck', 'luck', s.luckLevel],
+    ];
+    for (const [id, kind, level] of upgrades.sort((a, b) => costs[a[1]] - costs[b[1]])) {
+      if (s.coins >= costs[kind] && level < engine.upgradeLimit(kind).cap) out.push([id, 'Upgrade ready!']);
+    }
+    out.push(['crack-btn', 'Tap when it is green!']);
+    return out;
   };
 
   const runNudge = (dt: number, v: RenderView): void => {
     idle += dt;
     if (idle < IDLE_NUDGE || v.phase !== 'IDLE' || v.recutOffer) return nudge.hide();
-    const [testid, label] = nudgeTarget();
-    const box = holeOn(testid, 0);
-    if (!box) return nudge.hide();
-    nudge.show(box, label, testid === 'goal-pill', testid === 'crack-btn' ? null : holeOn('crack-btn', 0));
+    for (const [testid, label] of nudgeTargets()) {
+      const box = holeOn(testid, 0);
+      if (box) return nudge.show(box, label, testid === 'goal-pill', testid === 'crack-btn' ? null : holeOn('crack-btn', 0));
+    }
+    nudge.hide();
   };
 
   const blocked = (v: RenderView): boolean =>
@@ -529,21 +598,33 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     || (root.hasAttribute('data-reveal-pending') && !v.recutOffer)
     || [...root.querySelectorAll(OVERLAYS)].some((n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden');
 
-  const update = (dt: number, v: RenderView): void => {
-    traitLabel.update(v, blocked(v) || finishing > 0 ? null : stageNow);
+  /** The board while the lesson runs: bare wood for the coach, or Power alone while it is taught. */
+  const setBoard = (running: boolean): void => {
+    root.classList.toggle('tut-on', running);
+    root.classList.toggle('tut-bare', running && step !== UPGRADE);
+    root.classList.toggle('tut-solo', running && step === UPGRADE);
+  };
+
+  const look = (dt: number, v: RenderView): void => {
+    const covered = blocked(v);
+    traitLabel.update(v, covered || finishing > 0 ? null : stageNow);
     const s = engine.state();
     const now = s.tutorial ?? TUTORIAL_DONE;
     const running = now < TUTORIAL_DONE;
-    root.classList.toggle('tut-on', running);
+    sincePay += dt;
     if (now !== step) {
+      // left before the last step: the lesson was skipped
+      if (!running && step >= 0 && step < GOALS) staging.showAll();
       // fresh out of the lesson: let the player play before the first tip
       if (!running && step >= 0 && step < TUTORIAL_DONE) quietFrom = s.totalCracks;
       step = now;
-      age = cracks = misses = 0;
-      readOnlyRarity = false;
+      age = cracks = misses = claimed = 0;
+      readOnlyRarity = bounced = false;
       setPause(false);
       if (running) tip = null;
+      setBoard(running);
     }
+    staging.update(dt, !covered && v.phase === 'IDLE' && !v.recutOffer);
     if (running) nudge.hide();
     if (!running || now === STRIKE) sawRare = false;
     if (running && now > GOALS) return goto(TUTORIAL_DONE);
@@ -556,7 +637,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       return;
     }
 
-    if (blocked(v)) {
+    if (covered) {
       if (root.querySelector(POPUPS)) quietFrom = s.totalCracks;
       // Opening the thing being explained counts as understanding it.
       if (step === LEVEL && find('level-road')) goto(GOALS);
@@ -575,19 +656,23 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       return;
     }
 
+    // the prize flies home with the screen to itself, then the lesson closes
+    if (claimed > 0) {
+      claimed -= dt;
+      hide();
+      if (claimed <= 0) advance();
+      return;
+    }
+
     if (praise) {
       praise.left -= dt;
       const busy = v.phase === 'SWINGING' || v.phase === 'SPLITTING';
       if (praise.left <= 0 && (!busy || praise.left < -1.5)) praise = null;
       else {
-        const stage = stageNow();
         setPause(false);
-        showClear({
-          key: `praise-${step}`, text: praise.text, holes: [], hand: null, dim: false, step, steps: STEPS,
-          next: null, skip: false, tone: 'praise', keep: [geodeHole(stage, 1.3), meterHole(stage)],
-          // praise for a strike waits under the meter, clear of the grade and the split
-          at: praise.low ? stage.bar.y + stage.bar.h + 70 : undefined,
-        }, dt);
+        showClear(base(`praise-${step}`, praise.text, {
+          title: praise.title, skip: false, tone: 'praise', slot: slotFor(root.classList.contains('tut-solo')), crystal: praise.crystal,
+        }), dt);
         return;
       }
     }
@@ -623,15 +708,32 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       endTip();
       return hide();
     }
-    tip.boxes = scene.holes;
+    tip.boxes = scene.glow ? [scene.glow] : [];
     setPause(false);
     spot.show(scene, dt);
   };
 
+  /** The very first finds are the start of a set: say so while the crystal is on show. */
+  const firstFind = (result: CrackResult): void => {
+    if (!result.isNewCrystal || Object.keys(engine.state().discovered).length !== 1) return;
+    const set = getTier(result.tier).crystalIds.length;
+    praise = { title: 'New crystal!', text: `Find all ${set} here for +${percent(SHELF_BONUS)}% coins`, left: 2.6, crystal: result.crystalId };
+  };
+
   return {
-    update,
+    update(dt, v) {
+      unseen += dt;
+      const bench = `${v.phase}|${v.geode.id}|${!!v.recutOffer}`;
+      if (unseen < LOOK_EVERY && bench === looked) return;
+      looked = bench;
+      const waited = unseen;
+      unseen = 0;
+      look(waited, v);
+    },
     handle(e: GameEvent) {
+      if (e.type === 'payout') sincePay = 0;
       if (e.type === 'reset') {
+        staging.reset();
         praise = null;
         tip = null;
         quietFrom = -Infinity;
@@ -641,6 +743,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         nudge.hide();
         return hide();
       }
+      // Before the step is checked: the blow that found it has just moved the lesson on.
+      if (e.type === 'split' && !e.result.isAuto && engine.state().tutorial < TUTORIAL_DONE) firstFind(e.result);
       // Events can outrun the frame loop, so read the step from the save.
       if (engine.state().tutorial !== step || step < 0 || step > GOALS) return;
       if (e.type === 'impact' && !e.isAuto) {
@@ -655,7 +759,9 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         if (step < RARITY && e.result.rarity !== 'COMMON') sawRare = true;
         if (step === RARITY && e.result.rarity !== 'COMMON') advance('Beautiful! Rarer shells pay far more.');
       } else if (e.type === 'upgrade' && step === UPGRADE) {
-        advance('Powered up! Every crack pays more now.', false);
+        advance('Powered up! Every crack pays more now.');
+      } else if (e.type === 'goal-claimed' && step === GOALS && finishing <= 0) {
+        claimed = PRIZE_FLIGHT;
       } else if (e.type === 'fever-start') {
         praise = null;
       }

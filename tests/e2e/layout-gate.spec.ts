@@ -1,0 +1,480 @@
+/**
+ * The layout gate. Opens the main screen and every sheet, and fails when a player could not read or
+ * press something: small text, cut text, words on top of words, a small button, sideways overflow,
+ * or words too close in brightness to what is behind them.
+ *
+ *   npx playwright test layout-gate                 three sizes, about a minute
+ *   LAYOUT_FULL=1 npx playwright test layout-gate   all seven sizes
+ *   LAYOUT_SHOTS=dir                                also saves a picture of every screen
+ *   LAYOUT_TIGHT=1                                  lists words under 4.5:1 too, without failing
+ *   LAYOUT_ONLY=skills,road                         only the screens whose name starts like this
+ */
+import { expect, test } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { TUTORIAL_DONE } from '../../src/game/balance';
+import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import type { SaveState } from '../../src/shared/types';
+
+const CORE = [[320, 568], [390, 745], [844, 390]] as const;
+const ALL = [...CORE, [375, 667], [390, 844], [430, 932], [1280, 800]] as const;
+const SIZES = process.env.LAYOUT_FULL ? ALL : CORE;
+const SHOTS = process.env.LAYOUT_SHOTS;
+const TIGHT = !!process.env.LAYOUT_TIGHT;
+const ONLY = process.env.LAYOUT_ONLY?.split(',');
+
+/** Smallest type, tap target (a rounding under 44) and contrast the game allows. */
+const LIMITS = { text: 10.95, tap: 43, contrast: 3 };
+
+/**
+ * Faults that are known and wait for a change elsewhere. Each line says why; delete the line with the fix.
+ * Matched against "<size> <screen>: <fault>".
+ */
+const KNOWN: Array<{ fault: RegExp; why: string }> = [
+  { fault: /contrast .* span\.obj-top > small/, why: 'chrome.css .obj-top small needs a full outline on the orange and green goal plates' },
+  { fault: /contrast .*st-switch\.is-on > em/, why: 'goals.css .st-switch.is-on em is too bright behind the word On' },
+  { fault: /contrast .*vs-open\.is-one > b/, why: 'vault.css .vs-open.is-one is too bright behind Open 1' },
+  { fault: /contrast .*span\.vc-name > small/, why: 'vault.css .vc-name small: a rarity colour on wood needs a full outline' },
+  { fault: /contrast .*jm-traits\.is-new > span > b/, why: 'map.css .jm-traits b is too bright behind the word New' },
+];
+
+interface Word {
+  text: string;
+  at: string;
+  /** The colour as painted, with every opacity above it multiplied in. */
+  color: [number, number, number, number];
+  /** Colour of a full outline round the letters, which is what the eye reads them against. */
+  outline: [number, number, number] | null;
+  box: [number, number, number, number];
+  px: number;
+}
+
+interface Look {
+  faults: string[];
+  words: Word[];
+}
+
+/** Runs in the page: everything that geometry and styles can tell. */
+function inspect(limits: typeof LIMITS): Look {
+  const shellNode = document.querySelector('#shell')!;
+  const shell = shellNode.getBoundingClientRect();
+  const faults = new Set<string>();
+  const words: Word[] = [];
+
+  const label = (e: Element): string => {
+    const id = (e as HTMLElement).dataset?.testid;
+    const cls = (e.getAttribute('class') ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.');
+    return `${e.tagName.toLowerCase()}${id ? `#${id}` : ''}${cls ? `.${cls}` : ''}`;
+  };
+  const path = (e: Element): string => {
+    const out: string[] = [];
+    for (let n: Element | null = e; n && n !== shellNode && out.length < 3; n = n.parentElement) out.unshift(label(n));
+    return out.join(' > ');
+  };
+  const chain = (e: Element): Element[] => {
+    const out: Element[] = [];
+    for (let n: Element | null = e; n && n !== document.body; n = n.parentElement) out.push(n);
+    return out;
+  };
+  // the same few elements are asked about hundreds of times, so every answer is kept
+  const remember = <K, V>(ask: (k: K) => V): ((k: K) => V) => {
+    const known = new Map<K, V>();
+    return (k) => {
+      if (!known.has(k)) known.set(k, ask(k));
+      return known.get(k)!;
+    };
+  };
+  const opacityOf: (e: Element) => number = remember((e: Element) =>
+    Number(getComputedStyle(e).opacity) * (e.parentElement && e !== shellNode ? opacityOf(e.parentElement) : 1));
+  /** How much the transforms above an element shrink it. */
+  const scaleOf: (e: Element) => number = remember((e: Element) => {
+    const s = getComputedStyle(e);
+    const m = s.transform === 'none' ? null : new DOMMatrix(s.transform);
+    const own = (m ? Math.hypot(m.a, m.b) : 1) * (s.scale === 'none' ? 1 : parseFloat(s.scale));
+    return own * (e.parentElement && e !== shellNode ? scaleOf(e.parentElement) : 1);
+  });
+  /** The part of the screen that scrollers and clips above an element leave open to it. */
+  const windowOf: (e: Element) => { l: number; t: number; r: number; b: number } = remember((e: Element) => {
+    const up = e.parentElement && e !== shellNode ? windowOf(e.parentElement) : { l: shell.left, t: shell.top, r: shell.right, b: shell.bottom };
+    const s = getComputedStyle(e);
+    if (s.overflowX === 'visible' && s.overflowY === 'visible') return up;
+    const r = e.getBoundingClientRect();
+    return { l: Math.max(up.l, r.left), t: Math.max(up.t, r.top), r: Math.min(up.r, r.right), b: Math.min(up.b, r.bottom) };
+  });
+  const shown = (e: Element): boolean =>
+    getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length > 0 && opacityOf(e) > 0.05;
+  const scrollerOf = (e: Element): Element | null =>
+    chain(e).find((n) => /auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1) ?? null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 1;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  const rgba = remember((text: string): [number, number, number, number] => {
+    // colours arrive as rgb(), color(srgb ...) or oklab(): let the browser turn them into bytes
+    const alpha = /\/\s*([\d.]+)\s*\)$/.exec(text)?.[1] ?? /^rgba\(.*,\s*([\d.]+)\)$/.exec(text)?.[1];
+    g.fillStyle = text.replace(/\/\s*[\d.]+\s*\)$/, ')').replace(/^rgba\((.*),\s*[\d.]+\)$/, 'rgb($1)');
+    g.fillRect(0, 0, 1, 1);
+    const d = g.getImageData(0, 0, 1, 1).data;
+    return [d[0]!, d[1]!, d[2]!, alpha === undefined ? 1 : Number(alpha)];
+  });
+
+  /** The box a parent cuts this element to; a scroller's own edge is not a cut. */
+  const cutBox = (e: Element): { l: number; t: number; r: number; b: number; sideways: boolean } => {
+    const box = { l: -1e9, t: -1e9, r: 1e9, b: 1e9, sideways: false };
+    for (const n of chain(e)) {
+      const s = getComputedStyle(n);
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const r = n.getBoundingClientRect();
+      const x = /auto|scroll/.test(s.overflowX) && n.scrollWidth > n.clientWidth + 1;
+      const y = /auto|scroll/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 1;
+      if (!x && s.overflowX !== 'visible') [box.l, box.r] = [Math.max(box.l, r.left), Math.min(box.r, r.right)];
+      if (!y && s.overflowY !== 'visible') [box.t, box.b] = [Math.max(box.t, r.top), Math.min(box.b, r.bottom)];
+      if (x) box.sideways = true;
+      if (x || y) break;
+    }
+    return box;
+  };
+
+  // Everything answers to a point while we look, except the layers that only ever carry passing effects.
+  const probe = document.createElement('style');
+  probe.textContent = '#shell *{pointer-events:auto!important}#shell :is(#stage-canvas,.layer-fx,.layer-fx *,.dg-canvas,.dg-fx,.dg-fx *){pointer-events:none!important}';
+  document.head.appendChild(probe);
+  const paints = remember((n: Element): boolean => {
+    if (/^(img|canvas|svg|path|use|g|circle)$/i.test(n.tagName)) return true;
+    const s = getComputedStyle(n);
+    return s.backgroundImage !== 'none' || rgba(s.backgroundColor)[3] > 0.4;
+  });
+  /** What hides this element at a point, or null when it is the thing you see there. */
+  const coverAt = (e: Element, x: number, y: number): Element | null => {
+    for (const n of document.elementsFromPoint(x, y)) {
+      if (n === e || n.contains(e) || e.contains(n)) return null;
+      if (opacityOf(n) > 0.5 && paints(n)) return n;
+    }
+    return null;
+  };
+
+  // ---------- words ----------
+  type Seen = { e: Element; text: string; r: { left: number; right: number; top: number; bottom: number } };
+  const seen: Seen[] = [];
+  const walk = document.createTreeWalker(shellNode, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const node = walk.currentNode;
+    const text = node.nodeValue!.replace(/\s+/g, ' ').trim();
+    const e = node.parentElement;
+    if (!text || !e || /^(style|script|title)$/i.test(e.tagName) || !shown(e)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+    if (!rects.length) continue;
+    const r = {
+      left: Math.min(...rects.map((q) => q.left)), right: Math.max(...rects.map((q) => q.right)),
+      top: Math.min(...rects.map((q) => q.top)), bottom: Math.max(...rects.map((q) => q.bottom)),
+    };
+    const s = getComputedStyle(e);
+    const what = `"${text.slice(0, 40)}" ${path(e)}`;
+
+    const box = e as HTMLElement;
+    const px = parseFloat(s.fontSize) * scaleOf(e);
+    if (px < limits.text && !e.closest('svg')) faults.add(`small ${px.toFixed(1)}px ${what}`);
+
+    const cut = cutBox(e);
+    if (r.left < cut.l - 1.5 || r.right > cut.r + 1.5) faults.add(`cut sideways by ${Math.round(Math.max(cut.l - r.left, r.right - cut.r))} ${what}`);
+    if (r.top < cut.t - 3 || r.bottom > cut.b + 3) faults.add(`cut by ${Math.round(Math.max(cut.t - r.top, r.bottom - cut.b))} ${what}`);
+    if (!cut.sideways && (r.left < shell.left - 1 || r.right > shell.right + 1)) faults.add(`off the side ${what}`);
+    if (s.textOverflow === 'ellipsis' && box.scrollWidth > box.clientWidth + 1) faults.add(`shortened ${what}`);
+
+    // the rest is about words on the screen now: a line half past the edge of a list is only scrolling by
+    const open = windowOf(e);
+    if (r.top < open.t - 2 || r.bottom > open.b + 2 || r.left > open.r || r.right < open.l) continue;
+    const spots = [0.2, 0.5, 0.8].flatMap((x) => [0.3, 0.7].map((y) => [r.left + (r.right - r.left) * x, r.top + (r.bottom - r.top) * y] as const));
+    const covers = spots.map(([x, y]) => coverAt(e, x, y)).filter((c) => c !== null);
+    if (covers.length) {
+      const by = covers[0]!;
+      const pinned = chain(by).some((n) => /sticky|fixed/.test(getComputedStyle(n).position));
+      // sliding under a pinned bar is how a list scrolls; being half under a neighbour is a fault
+      if (covers.length < spots.length && !pinned && scrollerOf(by) === scrollerOf(e)) faults.add(`half under ${label(by)} ${what}`);
+      continue;
+    }
+    seen.push({ e, text, r });
+
+    const color = [...rgba(s.webkitTextFillColor || s.color)] as Word['color'];
+    if (color[3] === 0) continue;
+    color[3] *= opacityOf(e);
+    // four or more unblurred shadows of one colour are an outline
+    const shadows = [...s.textShadow.matchAll(/((?:rgba?|color|oklab|oklch)\([^)]*\)) (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px/g)].filter((m) => Number(m[4]) === 0);
+    const ink = shadows.length >= 4 ? rgba(shadows[0]![1]!) : null;
+    words.push({
+      text: text.slice(0, 40), at: path(e), color, outline: ink && ink[3] > 0.6 ? [ink[0], ink[1], ink[2]] : null,
+      box: [Math.max(shell.left, r.left), Math.max(shell.top, r.top), Math.min(shell.right, r.right), Math.min(shell.bottom, r.bottom)], px,
+    });
+  }
+
+  // ---------- words on words ----------
+  for (let i = 0; i < seen.length; i++) {
+    for (let j = i + 1; j < seen.length; j++) {
+      const [a, b] = [seen[i]!, seen[j]!];
+      if (a.e === b.e || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+      const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+      const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (x > 2 && y > 4) faults.add(`overlap ${Math.round(x)}x${Math.round(y)} "${a.text.slice(0, 24)}" with "${b.text.slice(0, 24)}" ${path(a.e)}`);
+    }
+  }
+
+  // ---------- things to press ----------
+  for (const e of shellNode.querySelectorAll<HTMLElement>('button, a[href], input, [role="button"]')) {
+    if (!shown(e) || (e as HTMLButtonElement).disabled) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 2 || (r.width >= limits.tap && r.height >= limits.tap)) continue;
+    let [w, h] = [r.width, r.height];
+    const [cx, cy] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
+    if (cx > shell.left && cx < shell.right && cy > shell.top && cy < shell.bottom) {
+      if (coverAt(e, cx, cy)) continue;
+      // invisible padding counts: walk outwards while the point still belongs to this button
+      const mine = (x: number, y: number): boolean => {
+        const n = document.elementsFromPoint(x, y).find((k) => k.closest('button, a[href], input, [role="button"]'));
+        return !!n && (n === e || e.contains(n));
+      };
+      const reach = (dx: number, dy: number): number => {
+        let k = 0;
+        while (k < 26 && mine(cx + dx * (k + 1), cy + dy * (k + 1))) k++;
+        return k;
+      };
+      w = Math.max(w, reach(1, 0) + reach(-1, 0) + 1);
+      h = Math.max(h, reach(0, 1) + reach(0, -1) + 1);
+    }
+    if (w < limits.tap || h < limits.tap) {
+      faults.add(`tap ${Math.round(w)}x${Math.round(h)} ${path(e)} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 30)}"`);
+    }
+  }
+
+  // ---------- sideways ----------
+  if (document.documentElement.scrollWidth > innerWidth + 1) faults.add(`the page is ${document.documentElement.scrollWidth} wide`);
+  for (const e of shellNode.querySelectorAll('*')) {
+    const s = getComputedStyle(e);
+    if (/auto|scroll/.test(s.overflowY) && e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 1 && !/auto|scroll/.test(s.overflowX) && shown(e)) {
+      faults.add(`sideways: ${e.scrollWidth - e.clientWidth} too wide ${path(e)}`);
+    }
+  }
+  probe.remove();
+  return { faults: [...faults], words };
+}
+
+/** Runs in the page: reads a picture taken with every word hidden, so the pixels are what lies behind them. */
+async function measure({ png, words }: { png: string; words: Word[] }): Promise<Array<{ ratio: number; flat: boolean }>> {
+  const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [image.width, image.height];
+  const g = canvas.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(image, 0, 0);
+  const zoom = image.width / innerWidth;
+  const line = (v: number): number => (v <= 10.31 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const light = (r: number, gr: number, b: number): number => 0.2126 * line(r) + 0.7152 * line(gr) + 0.0722 * line(b);
+  const ratio = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  return words.map(({ color: [r, gr, b, alpha], outline, box }) => {
+    const x = Math.round(box[0] * zoom);
+    const y = Math.round(box[1] * zoom);
+    const w = Math.max(1, Math.round((box[2] - box[0]) * zoom));
+    const h = Math.max(1, Math.round((box[3] - box[1]) * zoom));
+    const d = g.getImageData(x, y, w, h).data;
+    const behind: number[] = [];
+    const ratios: number[] = [];
+    for (let i = 0; i < d.length; i += 4 * Math.max(1, Math.floor(d.length / 4 / 900))) {
+      const [pr, pg, pb] = [d[i]!, d[i + 1]!, d[i + 2]!];
+      const at = light(pr, pg, pb);
+      behind.push(at);
+      ratios.push(ratio(light(pr + (r - pr) * alpha, pg + (gr - pg) * alpha, pb + (b - pb) * alpha), at));
+    }
+    behind.sort((p, q) => p - q);
+    ratios.sort((p, q) => p - q);
+    const spread = ratio(behind[Math.floor(behind.length * 0.9)]!, behind[Math.floor(behind.length * 0.1)]!);
+    const median = ratios[Math.floor(ratios.length / 2)]!;
+    const inked = outline ? ratio(light(r, gr, b), light(...outline)) : 0;
+    return { ratio: Math.max(median, inked), flat: spread < 2.6 };
+  });
+}
+
+/** A player with something waiting on every screen. */
+function busySave(): Partial<SaveState> {
+  const d = new Date();
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return {
+    tutorial: TUTORIAL_DONE,
+    dailyLast: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`,
+    tips: [
+      'vault-intro', 'recut', 'fever', 'mega', 'golden', 'buddy', 'chest', 'goal', 'road', 'map', 'hammers', 'hire', 'fortune', 'shelf',
+      'skills', 'mastery', 'stars', 'epic', 'luck', 'chisel', 'seen-studded', 'seen-volatile', 'seen-armored', 'seen-twin', 'trait-studded',
+      'trait-volatile', 'trait-armored', 'trait-twin', 'dig',
+    ],
+    coins: 38_400, gems: 145, lifetimeCoins: 160_000, hammerLevel: 11, luckLevel: 5, chiselLevel: 3, unlockedTier: 2, selectedTier: 2,
+    artisanLevel: 5, claimedLevels: [2, 3], totalCracks: 160, rockCount: 160, tierCracks: [100, 60, 0, 0, 0, 0, 0, 0],
+    discovered: { 'pebble-agate': 19, 'chalk-quartz': 14, 'milky-opal': 6 },
+  };
+}
+
+test.use({ deviceScaleFactor: 1, contextOptions: { reducedMotion: 'reduce' }, screenshot: 'off', trace: 'off' });
+
+for (const [width, height] of SIZES) {
+  test(`every screen can be read and pressed at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const size = `${width}x${height}`;
+    const found: string[] = [];
+    // paint is the same at every size, and pictures are what takes the time: the usual phone answers for all
+    const colours = !!process.env.LAYOUT_FULL || width === 390;
+    const wanted = (name: string): boolean => !ONLY || ONLY.some((o) => name.startsWith(o));
+    if (SHOTS) mkdirSync(`${SHOTS}/${size}`, { recursive: true });
+
+    await page.setViewportSize({ width, height });
+    const save = JSON.stringify({ ...defaultSave(), ...busySave() });
+    await page.addInitScript(([key, value]) => {
+      window.__SKIP_INTRO__ = true;
+      localStorage.setItem(key!, value!);
+      // the workbench goes on drawing behind every sheet: a few frames a second are plenty for still pictures
+      const paint = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => (document.documentElement.dataset.full ? paint(cb) : window.setTimeout(() => cb(performance.now()), 80));
+    }, [SAVE_KEY, save]);
+    await page.goto('/');
+    await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.waitForTimeout(900);
+
+    const has = (id: string): Promise<boolean> => page.evaluate((k) =>
+      [...document.querySelectorAll(`[data-testid="${k}"]`)].some((e) => e.checkVisibility() && e.getBoundingClientRect().width > 0), id);
+    /** Straight to the handler: this file tests what a screen looks like, the other one that it can be reached. */
+    const click = async (id: string, wait = 260): Promise<void> => {
+      const hit = await page.evaluate((k) => {
+        const e = [...document.querySelectorAll<HTMLElement>(`[data-testid="${k}"]`)].find((n) => n.getBoundingClientRect().width > 0);
+        e?.click();
+        return !!e;
+      }, id);
+      expect(hit, `${id} is on screen at ${size}`).toBe(true);
+      await page.waitForTimeout(wait);
+    };
+
+    const check = async (name: string): Promise<void> => {
+      const began = Date.now();
+      const { faults, words } = await page.evaluate(inspect, LIMITS);
+      const looked = Date.now() - began;
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size}/${name}.png` });
+      if (colours) {
+        await page.evaluate(() => {
+          const hide = document.createElement('style');
+          hide.id = 'gate-hide';
+          hide.textContent = '#shell *,#shell *::before,#shell *::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;transition:none!important}';
+          document.head.appendChild(hide);
+        });
+        const png = (await page.screenshot({ scale: 'css' })).toString('base64');
+        const results = await page.evaluate(measure, { png, words });
+        await page.evaluate(() => document.getElementById('gate-hide')?.remove());
+        results.forEach(({ ratio, flat }, i) => {
+          const w = words[i]!;
+          const line = `contrast ${ratio.toFixed(1)} "${w.text}" ${w.at}`;
+          if (flat && ratio < LIMITS.contrast) faults.push(line);
+          else if (TIGHT && ratio < (w.px >= 18 ? 3 : 4.5)) console.log(`  tight ${size} ${name}: ${line}${flat ? '' : ' (on a picture)'}`);
+        });
+      }
+      for (const f of new Set(faults)) found.push(`${size} ${name}: ${f}`);
+      if (process.env.LAYOUT_TIME) console.log(`  ${size} ${name} ${looked} + ${Date.now() - began - looked} ms`);
+    };
+
+    /** The screen as it opens, then further down when it scrolls. The quick run only stops halfway on the usual phone. */
+    const checkAll = async (name: string, most = 2): Promise<void> => {
+      if (!wanted(name)) return;
+      const stops = colours ? most : Math.min(most, 1);
+      await check(name);
+      for (let i = 1; i <= stops; i++) {
+        const more = await page.evaluate(({ i, stops }) => {
+          const long = [...document.querySelectorAll('#shell *')].filter((e) =>
+            /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 24 && e.clientHeight > 60 && e.checkVisibility())
+            .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+          if (!long) return false;
+          const far = long.scrollHeight - long.clientHeight;
+          // short lists need only their end
+          if (i < stops && far < long.clientHeight * 0.8) return false;
+          long.scrollTop = i === stops ? far : (far * i) / stops;
+          return true;
+        }, { i, stops });
+        if (!more) continue;
+        await page.waitForTimeout(90);
+        await check(`${name}-${i}`);
+      }
+    };
+
+    // ---------- the workbench ----------
+    await checkAll('main', 0);
+
+    // ---------- the sheets ----------
+    for (const [name, id, stops] of [
+      ['map', 'nav-map', 2], ['hammers', 'shop-btn', 2], ['skills', 'nav-skills', 1], ['crystals', 'shelf-btn', 2], ['goals', 'nav-goals', 2],
+      ['road', 'artisan', 2], ['settings', 'settings-btn', 2], ['power', 'upgrade-info-hammer', 2], ['fortune', 'upgrade-info-luck', 1],
+      ['buddy', 'upgrade-info-chisel', 1],
+    ] as const) {
+      if (!wanted(name)) continue;
+      await click(id, 420);
+      await checkAll(name, stops);
+      await click('drawer-close', 240);
+    }
+
+    if (wanted('vault')) {
+      await click('vault-btn', 520);
+      await checkAll('vault', 2);
+      await click('vault-close', 260);
+    }
+
+    // ---------- the Deep Dig ----------
+    if (wanted('dig')) {
+      await page.evaluate(() => window.__GEODE_DEBUG__!.openDig(70));
+      await page.waitForTimeout(500);
+      if (!await has('dig-screen')) await click('dig-btn', 420);
+      await checkAll('dig-gear', 1);
+      for (const tab of ['depths', 'relics']) {
+        await click(`dig-tab-${tab}`, 160);
+        await checkAll(`dig-${tab}`, 1);
+      }
+      await click('dig-start', 900);
+      await checkAll('dig-floor', 0);
+      await click('dig-leave', 420);
+    }
+
+    // ---------- things that come to you ----------
+    if (wanted('chest')) {
+      await page.evaluate(() => window.__GEODE_DEBUG__!.forceChest());
+      await page.waitForTimeout(250);
+      await click('chest-btn', 900);
+      await checkAll('chest', 0);
+      // a tap opens it; the button comes once everything has flown out
+      if (!await has('chest-claim')) await click('chest-modal');
+      await expect(page.getByTestId('chest-claim'), `the chest opens at ${size}`).toBeVisible({ timeout: 9000 });
+      await page.waitForTimeout(500);
+      await checkAll('chest-open', 0);
+      await click('chest-claim', 500);
+    }
+
+    if (wanted('recut')) {
+      await page.evaluate(() => new Promise<void>((done) => {
+        const g = window.__GEODE_DEBUG__!;
+        const start = performance.now();
+        document.documentElement.dataset.full = 'yes';
+        g.forceRecut();
+        // a clean hit when the marker passes the middle, or any hit at all on a machine that drops frames
+        const tick = (): void => {
+          const age = performance.now() - start;
+          if (g.phase === 'IDLE' && (Math.abs(g.needle - 0.5) < 0.05 || age > 4000)) {
+            const b = document.querySelector('[data-testid="crack-btn"]')!;
+            const how = { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+            b.dispatchEvent(new PointerEvent('pointerdown', { ...how, buttons: 1 }));
+            b.dispatchEvent(new PointerEvent('pointerup', { ...how, buttons: 0 }));
+          }
+          if ((g.phase as string) === 'SWINGING' || age > 6000) done();
+          else requestAnimationFrame(tick);
+        };
+        tick();
+      }));
+      await expect(page.getByTestId('recut-go'), `the re-cut offer opens at ${size}`).toBeVisible({ timeout: 9000 });
+      await page.waitForTimeout(450);
+      await checkAll('recut', 0);
+    }
+
+    const known = found.filter((f) => KNOWN.some((k) => k.fault.test(f)));
+    if (known.length) console.log(`waiting for a fix elsewhere:\n  ${known.join('\n  ')}`);
+    expect(found.filter((f) => !known.includes(f)), 'layout faults').toEqual([]);
+  });
+}

@@ -129,6 +129,116 @@
   to { scale: 1.75; opacity: 0; }
 }
 
+/* ---------- the player's three blows ---------- */
+.intro-strike {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.intro-strike[hidden] { display: none; }
+/* low on the stone, so the light breaking out above it is seen */
+.intro-strike > b {
+  position: absolute;
+  top: calc(var(--r, 90px) * 0.4);
+  translate: -50% -50%;
+  font-family: 'Lilita One', 'Nunito', sans-serif;
+  font-weight: 400;
+  font-size: clamp(36px, calc(var(--r, 90px) * 0.6), 76px);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #fff6de;
+  -webkit-text-stroke: 9px #2e160b;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 5px 0 #2e160b) drop-shadow(0 0 16px rgba(255, 196, 70, 0.9));
+  animation: intro-call 0.9s ease-in-out infinite;
+}
+.intro-strike.is-hit > b { animation: intro-callin 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) 0.2s backwards, intro-call 0.9s ease-in-out 0.6s infinite; }
+/* rings closing on the stone: this is where to tap */
+.intro-strike > i {
+  position: absolute;
+  width: calc(var(--r, 90px) * 2.1);
+  height: calc(var(--r, 90px) * 2.1);
+  margin: calc(var(--r, 90px) * -1.05);
+  border-radius: 50%;
+  border: 5px solid #ffe08a;
+  box-shadow: 0 0 14px rgba(255, 190, 60, 0.9), inset 0 0 14px rgba(255, 190, 60, 0.7);
+  opacity: 0;
+  animation: intro-aim 1.4s ease-in infinite;
+}
+.intro-strike > i + i { animation-delay: 0.7s; }
+.intro-strike > span {
+  position: absolute;
+  top: calc(var(--r, 90px) * 1.02);
+  display: flex;
+  gap: 12px;
+  translate: -50% 0;
+}
+.intro-strike em {
+  width: 17px;
+  height: 17px;
+  rotate: 45deg;
+  border: 2.5px solid #2e160b;
+  border-radius: 4px;
+  background: #7a4a2c;
+  box-shadow: 0 0 0 2px #ffd469;
+}
+.intro-strike em.on { background: linear-gradient(135deg, #fffbe0, #ffc22e); box-shadow: 0 0 0 2px #ffd469, 0 0 12px 3px rgba(255, 210, 90, 0.95); }
+.intro-hand {
+  position: absolute;
+  left: 6px;
+  top: calc(var(--r, 90px) * 0.4 + 12px);
+  width: 74px;
+  opacity: 0;
+  transform-origin: 40% 5%;
+  transition: opacity 0.3s;
+}
+.intro-hand svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 5px 6px rgba(20, 6, 0, 0.6)); }
+.intro.is-shown .intro-hand { opacity: 1; animation: intro-handtap 0.9s ease-in-out infinite; }
+@keyframes intro-call {
+  50% { scale: 1.14; }
+}
+@keyframes intro-callin {
+  from { scale: 0.2; opacity: 0; }
+}
+@keyframes intro-aim {
+  from { scale: 1.5; opacity: 0; }
+  60% { opacity: 0.9; }
+  to { scale: 0.72; opacity: 0; }
+}
+@keyframes intro-handtap {
+  50% { transform: translateY(14px) rotate(6deg) scale(1.08); }
+}
+.intro-ghost { pointer-events: none; animation: intro-ghost 0.5s ease-out forwards; }
+@keyframes intro-ghost {
+  to { opacity: 0; }
+}
+
+/* ---------- the first rock on the bench is announced as the player's own ---------- */
+.intro-first {
+  position: absolute;
+  z-index: 46;
+  translate: -50% -50%;
+  padding: 8px 24px 10px;
+  border: 2px solid #2e160b;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe79a, #ffb52e 60%, #e8901a);
+  box-shadow: 0 0 0 2px #fff0b8, 0 6px 16px rgba(20, 6, 0, 0.5), 0 0 26px rgba(255, 200, 80, 0.7);
+  color: #3a1a06;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: intro-first 3.1s ease-out 0.1s both;
+}
+.intro-first b { font-family: 'Lilita One', 'Nunito', sans-serif; font-weight: 400; font-size: 19px; letter-spacing: 0.02em; }
+@keyframes intro-first {
+  0% { opacity: 0; scale: 0.3; }
+  12% { opacity: 1; scale: 1.12; }
+  18%, 84% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 0.9; }
+}
+
 /* ---------- menu ---------- */
 .intro-ui { visibility: hidden; }
 .intro.is-menu .intro-ui { visibility: visible; }
@@ -249,6 +359,9 @@
 .intro.is-menu .intro-play i { animation: intro-sweep 3.4s steps(6) 0.9s infinite; }
 .intro.is-menu .intro-line { animation: intro-rise 0.45s ease-out 0.14s both; }
 .intro.is-menu .intro-toggles { animation: intro-rise 0.45s ease-out 0.24s both; }
+/* opened straight on the title: it is simply there */
+.intro.is-instant :is(.intro-line, .intro-toggles) { animation: none; }
+.intro.is-instant .intro-play { animation: intro-pulse 2.6s ease-in-out 0.6s infinite; }
 .intro.is-skipped { animation: intro-flash 0.35s ease-out; }
 .intro.is-fading { animation: intro-fade 0.8s ease-out both; }
 
@@ -296,4 +409,10 @@
   .intro * { animation: none !important; }
   .intro.is-fading { animation: intro-fade 0.8s ease-out both !important; }
   .intro.is-leaving { transform: none; }
+  .intro .intro-ghost { animation: intro-ghost 0.5s ease-out forwards !important; }
+  /* one tap does it here, so there is nothing to count */
+  .intro .intro-strike > span { display: none; }
+  .intro .intro-strike > i { opacity: 0.8; }
+  .intro .intro-strike > i + i { opacity: 0; }
+  .intro-first { animation: none; }
 }

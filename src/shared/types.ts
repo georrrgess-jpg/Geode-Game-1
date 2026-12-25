@@ -4,7 +4,7 @@
  */
 
 import type { PassSave } from '../pass/types';
-import type { TitanMedal, TitanSave } from '../titan/types';
+import type { TitanController, TitanMedal, TitanRank, TitanSave } from '../titan/types';
 import type { DigController, DigSave } from '../dig/types';
 import type { KeySource, OpenResult, VaultController, VaultSave } from '../vault/types';
 
@@ -330,11 +330,12 @@ export type GameEvent =
   | { type: 'vault-wear'; id: string | null }
   | { type: 'vault-craft'; id: string }
   // ---- v7 ----
-  /** A place's Titan can now be fought. */
-  | { type: 'titan-woke'; tier: number }
+  /** A place's Titan can now be fought at this rank. */
+  | { type: 'titan-woke'; tier: number; rank: TitanRank }
   | {
-    type: 'titan-result'; tier: number; won: boolean; medal: TitanMedal; newMedal: boolean; score: number;
-    rewards: Reward[];
+    /** `medal` is the rank for a win and 0 for a loss; `newMedal` when that rank was beaten for the first time. */
+    type: 'titan-result'; tier: number; rank: TitanRank; won: boolean; medal: TitanMedal; newMedal: boolean;
+    score: number; rewards: Reward[];
   }
   | { type: 'radiant'; crystalId: string; isNew: boolean; coins: number }
   | { type: 'critter'; prize: Reward }
@@ -450,7 +451,7 @@ export interface Engine {
   /** Returns gems awarded (0 if on cooldown or no reward). Always emits 'secret'. */
   claimSecret(id: SecretId): number;
   costs(): UpgradeCosts;
-  coinMultiplier(): number; // shelf x prestige x hammer perk and mastery x crystal stars x Mastery Stars
+  coinMultiplier(): number; // shelf x prestige x hammer perk and mastery x crystal stars x Mastery Stars x Titan ranks
   /** The engine stays paused while any reason is set. */
   setPaused(paused: boolean, reason?: string): void;
   setOption(key: 'muted' | 'music' | 'haptics', value: boolean): void;
@@ -480,6 +481,8 @@ export interface Engine {
   readonly dig: DigController;
   // ---- v6 ----
   readonly vault: VaultController;
+  // ---- v7 ----
+  readonly titan: TitanController;
 }
 
 export interface Point {

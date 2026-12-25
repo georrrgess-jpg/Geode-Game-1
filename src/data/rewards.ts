@@ -94,10 +94,32 @@ export function levelRewards(level: number, worth: number = worthSource()): Rewa
 }
 
 // ---------- Goals ----------
-interface Template { type: GoalType; target: number; gems?: number; coinCracks?: number }
+interface Template {
+  type: GoalType;
+  /** Target and reward the first time round. */
+  target: number;
+  gems?: number;
+  coinCracks?: number;
+  /** Added to the target and to the gems for each of goalSteps(). */
+  grow?: number;
+  gemGrow?: number;
+  /** The target stops here. */
+  most?: number;
+}
+
+/**
+ * Goals grow for this many laps of CYCLE, about five hours: one step a lap for the first three, then a
+ * third of a step. That follows what a player gains in the time (wider Perfect zones, more rares, dearer
+ * rocks), so a goal stays one to three minutes of cracking.
+ */
+export const GOAL_LAPS = 12;
+const goalSteps = (lap: number): number => Math.min(3, lap) + Math.max(0, Math.min(GOAL_LAPS, lap) - 3) / 3;
 
 /** A coin goal remembers what a crack was worth when it was handed out, so its target stays put. */
 export type PinnedGoal = GoalState & { worth?: number };
+
+/** From this lap on "Buy an upgrade" asks for one, not two. */
+const UPGRADE_GOAL_EASES = 3;
 
 const FIRST: Template[] = [
   { type: 'crack', target: 5, coinCracks: 30 },
@@ -105,18 +127,18 @@ const FIRST: Template[] = [
   { type: 'upgrade', target: 1, gems: 5 },
 ];
 const CYCLE: Template[] = [
-  { type: 'rare', target: 3, gems: 3 },
-  { type: 'streak', target: 3, gems: 2 },
-  { type: 'crack', target: 20, coinCracks: 40 },
-  { type: 'upgrade', target: 2, gems: 2 },
-  { type: 'jackpot', target: 2, gems: 4 },
-  { type: 'mega', target: 1, gems: 3 },
-  { type: 'perfect', target: 10, gems: 3 },
-  { type: 'fever', target: 1, gems: 3 },
-  { type: 'coins', target: 150, gems: 2 }, // the target is in cracks
-  { type: 'recut', target: 1, gems: 4 },
-  { type: 'streak', target: 5, gems: 5 },
-  { type: 'crack', target: 40, coinCracks: 60 },
+  { type: 'rare', target: 3, grow: 2, gems: 3, gemGrow: 1 },
+  { type: 'streak', target: 3, grow: 1, most: 8, gems: 2, gemGrow: 0.5 }, // reached in seconds, so it pays little more
+  { type: 'crack', target: 20, grow: 5, coinCracks: 40 },
+  { type: 'upgrade', target: 2, gems: 2, gemGrow: 1 },
+  { type: 'jackpot', target: 2, grow: 2, gems: 4, gemGrow: 1 },
+  { type: 'mega', target: 1, grow: 0.5, gems: 3, gemGrow: 1 },
+  { type: 'perfect', target: 10, grow: 7, gems: 3, gemGrow: 1 },
+  { type: 'fever', target: 1, grow: 0.4, gems: 3, gemGrow: 1 },
+  { type: 'coins', target: 150, grow: 150, gems: 2, gemGrow: 1 }, // the target is in cracks
+  { type: 'recut', target: 1, grow: 0.17, gems: 4, gemGrow: 1 },
+  { type: 'streak', target: 5, grow: 1, most: 8, gems: 5, gemGrow: 0.5 },
+  { type: 'crack', target: 40, grow: 2, coinCracks: 60 },
 ];
 
 function goalTitle(type: GoalType, n: number): string {
@@ -143,14 +165,17 @@ export function goalFor(
 ): GoalDef {
   const lap = index < FIRST.length ? 0 : Math.floor((index - FIRST.length) / CYCLE.length);
   const t = index < FIRST.length ? FIRST[index]! : CYCLE[(index - FIRST.length) % CYCLE.length]!;
-  // Streak targets stay reachable; counts grow each lap.
+  const steps = goalSteps(lap);
+  const raw = Math.min(t.most ?? Infinity, t.target + (t.grow ?? 0) * steps);
+  const count = raw < 20 ? Math.floor(raw + 1e-9) : Math.round(raw / 5) * 5;
   const target =
-    t.type === 'coins' ? crackReward(t.target * (1 + Math.min(3, lap)), aim)
-    : t.type === 'streak' ? Math.min(8, t.target + lap)
-    : t.type === 'mega' || t.type === 'fever' || t.type === 'recut' ? t.target + Math.min(2, lap)
-    : t.type === 'upgrade' ? t.target // upgrades get dearer, so this one never grows
-    : t.target * (1 + Math.min(3, lap));
-  const rewards: Reward[] = t.coinCracks ? [priced(coins(t.coinCracks), pay)] : [gems((t.gems ?? 5) + Math.min(2, lap))];
+    t.type === 'coins' ? crackReward(count, aim)
+    // Upgrades get dearer and rarer, so this one shrinks instead.
+    : t.type === 'upgrade' && lap >= UPGRADE_GOAL_EASES ? 1
+    : count;
+  const rewards: Reward[] = t.coinCracks
+    ? [priced(coins((t.coinCracks * count) / t.target), pay)]
+    : [gems(Math.floor((t.gems ?? 5) + (t.gemGrow ?? 0) * steps + 1e-9))];
   return { type: t.type, target, title: goalTitle(t.type, target), rewards };
 }
 

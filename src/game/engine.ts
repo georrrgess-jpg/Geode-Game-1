@@ -13,7 +13,8 @@ import { createDig, type DigModel } from '../dig/model';
 import type { DigController } from '../dig/types';
 import { createVault } from '../vault/model';
 import { skinById } from '../vault/catalog';
-import { DUPLICATE_DUST, type KeySource, type VaultController } from '../vault/types';
+import { DUPLICATE_DUST, KEY_REWARD, type KeySource, type VaultController } from '../vault/types';
+import { createTitans } from '../titan/model';
 import {
   chestRewards, dailyRewards, goalFor, levelRewards, setWorthSource, type PinnedGoal,
 } from '../data/rewards';
@@ -31,6 +32,8 @@ import { inArc, TAU, type RecutDialState } from './dialState';
 const SKIP_AFTER = 0.34;
 /** The find is shown first: the Sell or Re-cut choice appears, and its clock starts, this long into a split. */
 export const OFFER_REVEAL_SECONDS = 0.9;
+/** The lesson's step about coloured shells: the only one that puts a Rare rock on the bench. */
+export const TUTORIAL_RARITY_STEP = 3;
 /** Dial taps this soon after the dial opens are treated as the tail of a double tap. */
 const DIAL_ARM = 0.18;
 /** A tap may dismiss the dial result after this long. */
@@ -106,8 +109,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let chiselTimer = 0;
   let catReadyAt = 0; // engine clock
   let dailyAnnounced = ''; // the day 'daily-ready' was last sent for
-  let lessonRock = 0; // rocks on the bench since the tutorial began
-  let lessonRareDone = false;
+  let lessonRareDone = false; // the lesson's Rare rock has been cracked
 
   const view = {} as RenderView;
   const viewSwing = { t: 0, grade: 'GOOD' as HitGrade, isAuto: false };
@@ -135,7 +137,7 @@ export function createEngine(deps: EngineDeps): Engine {
       shelfCount: state.shelfClaimed.length, totalShards: state.totalShards, hammer: state.equippedHammer,
       hammerMastery: B.hammerMasteryLevel(hammerCracksOf(state.equippedHammer)),
       crystalStars: crystalStarTotal(), masteryStars: state.masteryStars,
-    });
+    }) * (1 + titans.coinBonus());
 
   /** The highest level an upgrade can be bought up to right now. */
   const levelCap = (kind: UpgradeKind): number =>
@@ -441,8 +443,9 @@ export function createEngine(deps: EngineDeps): Engine {
           break;
         }
         case 'keys': {
-          const n = vault.earn('pass', amount);
-          if (n > 0) emit({ type: 'vault-keys', amount: n, source: 'pass', keys: state.vault.keys });
+          const from: KeySource = source === 'titan' ? 'titan' : 'pass';
+          const n = vault.earn(from, amount / KEY_REWARD[from]);
+          if (n > 0) emit({ type: 'vault-keys', amount: n, source: from, keys: state.vault.keys });
           paid.push({ kind, amount: n });
           break;
         }
@@ -549,6 +552,19 @@ export function createEngine(deps: EngineDeps): Engine {
     },
   };
 
+  // ---------------------------------------------------------------- the Titans
+
+  const titans = createTitans({
+    data: () => state.titan,
+    cracks: (tier) => state.tierCracks[tier - 1] ?? 0,
+    unlockedTier: () => state.unlockedTier,
+    finish: (tier, { rank, won, medal, score }, newMedal, rewards) => op(() => {
+      grant(rewards, 'titan', (paid) =>
+        ({ type: 'titan-result', tier, rank, won, medal, newMedal, score, rewards: paid }));
+      save();
+    }),
+  });
+
   // ---------------------------------------------------------------- the Deep Dig
 
   const dig: DigModel = createDig({
@@ -639,8 +655,8 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function makeGeode(tier: number, mega: boolean): ActiveGeode {
     let rarity = rollRarity();
-    // The tutorial needs one coloured shell to point at, and plain rock before it so it stands out.
-    if (inTutorial() && !lessonRareDone) rarity = lessonRock >= B.TUTORIAL_RARE_ROCK ? 'RARE' : 'COMMON';
+    // The coloured shell arrives with the step that explains it, and plain rock before it makes it stand out.
+    if (inTutorial() && !lessonRareDone) rarity = state.tutorial === TUTORIAL_RARITY_STEP ? 'RARE' : 'COMMON';
     const def = getTier(tier);
     let crystalId = crystalFor(def.tier, rarity, rng());
     // The first gem-studded rock is handed to every player, at the first place too.
@@ -696,7 +712,6 @@ export function createEngine(deps: EngineDeps): Engine {
     clearStrikeState();
     mode = 'ready';
     state.rockCount++;
-    if (inTutorial()) lessonRock++;
     if (booted && !feverActive && state.feverCharge >= feverNeed()) startFever();
     const mega = !feverActive && !inTutorial() && state.rockCount % B.MEGA_EVERY === 0;
     geode = makeGeode(state.selectedTier, mega);
@@ -890,6 +905,8 @@ export function createEngine(deps: EngineDeps): Engine {
     state.tierCracks[tier - 1] = before + 1;
     const stars = B.masteryStars(before + 1);
     if (stars > B.masteryStars(before)) emit({ type: 'star-up', tier, stars });
+    const woke = titans.crack(tier);
+    if (woke) emit({ type: 'titan-woke', ...woke });
     const hammer = state.equippedHammer;
     const used = hammerCracksOf(hammer);
     state.hammerCracks = { ...state.hammerCracks, [hammer]: used + 1 };
@@ -916,7 +933,7 @@ export function createEngine(deps: EngineDeps): Engine {
     bumpGoals('crack', 1);
     if (geode.rarity !== 'COMMON') bumpGoals('rare', 1);
     if (geode.isMega) bumpGoals('mega', 1);
-    if (inTutorial() && lessonRock >= B.TUTORIAL_RARE_ROCK && geode.rarity !== 'COMMON') lessonRareDone = true;
+    if (state.tutorial === TUTORIAL_RARITY_STEP && geode.rarity !== 'COMMON') lessonRareDone = true;
 
     // 5. split
     const result: CrackResult = {
@@ -1130,8 +1147,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const was = inTutorial();
     state.tutorial = Math.max(0, Math.min(B.TUTORIAL_DONE, Math.floor(step)));
     if (!was && inTutorial()) {
-      // A replay: count rocks afresh and clear anything the lesson must not show.
-      lessonRock = 1;
+      // A replay: clear anything the lesson must not show.
       lessonRareDone = false;
       if (untouched() && (geode.isMega || geode.isGolden || geode.trait)) rigGeode({ ...PLAIN });
     }
@@ -1249,7 +1265,6 @@ export function createEngine(deps: EngineDeps): Engine {
 
   // ---------------------------------------------------------------- boot
 
-  if (inTutorial()) lessonRock = state.rockCount;
   fillGoals();
   dig.sync(); // before anyone listens: nothing to celebrate on load
   spawnNext();
@@ -1528,7 +1543,6 @@ export function createEngine(deps: EngineDeps): Engine {
       Object.assign(state, storage.load(), { muted, music, musicVol, sfxVol, haptics });
       dig.sync();
       dailyAnnounced = '';
-      lessonRock = 0;
       lessonRareDone = false;
       fillGoals();
       emit({ type: 'reset' });
@@ -1549,6 +1563,7 @@ export function createEngine(deps: EngineDeps): Engine {
     upgradeLimit,
     dig: digControls,
     vault: vaultControls,
+    titan: titans,
   };
 
   // ---------------------------------------------------------------- skills, mastery, limits

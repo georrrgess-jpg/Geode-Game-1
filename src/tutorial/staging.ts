@@ -1,0 +1,218 @@
+/**
+ * A new player meets the interface one piece at a time: first the rock, CRACK and Power, then each
+ * further button as the player reaches what it is for. Every piece keeps its own place on the board
+ * from the start, so nothing moves when one arrives. What has been shown is kept in the save (as tip
+ * ids), so a reload hides nothing again. A save from before this has none of it and shows everything.
+ */
+import { DIG_UNLOCK_CRACKS } from '../dig/data';
+import { TUTORIAL_DONE } from '../game/balance';
+import type { Engine, SoundSystem } from '../shared/types';
+import { animate, burst, centreIn } from '../ui/dom';
+import {
+  buddyIcon, chestIcon, cloverIcon, crystalsIcon, goalsIcon, hammersIcon, lanternIcon, mapIcon, skillsIcon,
+} from '../ui/icons';
+import { RANK, urgent, type UrgentEntry } from '../ui/objective';
+
+export interface Staging {
+  /** `free`: nothing covers the bench and nothing is happening on it. */
+  update(dt: number, free: boolean): void;
+  /** The lesson reached its last step: the goal bar is part of it. True when it arrives just now. */
+  show(id: PieceId): boolean;
+  /** The player chose to skip the lesson: hand over the whole game. */
+  showAll(): void;
+  reset(): void;
+}
+
+export type PieceId = 'goals' | 'crystals' | 'skills' | 'fortune' | 'buddy' | 'dig' | 'chest' | 'map' | 'vault';
+
+interface Piece {
+  id: PieceId;
+  /** The nodes that slot in, the first one named by the announcement. */
+  nodes: string;
+  icon(): string;
+  text(): string;
+  /** Where a tap on the announcement leads. */
+  opens: string;
+  due(): boolean;
+  /** Something is waiting behind it: it cannot stay hidden. */
+  now?(): boolean;
+}
+
+const MARK = 'v7-staged';
+const ALL = 'v7-show-all';
+const seenId = (id: PieceId): string => `v7-show-${id}`;
+
+/** Cracks and minutes at which pieces arrive. */
+const GOALS_AT = 6;
+const FORTUNE_AT = 25;
+const CHEST_AT = 60;
+const VAULT_MINUTES = 5;
+/** The map arrives while the next place is still being saved for. */
+const MAP_SAVED = 0.5;
+/** Seconds of play between two arrivals, and how long the bar speaks of one. */
+const REST = 9;
+const NEWS_SECONDS = 6;
+
+export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSystem): Staging {
+  const has = (id: string): boolean => engine.state().tips.includes(id);
+  const minutes = (): number => {
+    let n = 0;
+    while (n < VAULT_MINUTES && has(`v7-min-${n + 1}`)) n++;
+    return n;
+  };
+
+  const pieces: Piece[] = [
+    {
+      id: 'goals', nodes: '.topbar .objective, .nav-goals', icon: goalsIcon, text: () => 'Goals pay coins and gems', opens: 'nav-goals',
+      due: () => engine.state().totalCracks >= GOALS_AT,
+    },
+    {
+      id: 'crystals', nodes: '.nav-shelf', icon: crystalsIcon, text: () => 'See the crystals you found', opens: 'shelf-btn',
+      due: () => engine.state().totalCracks >= GOALS_AT,
+    },
+    {
+      id: 'skills', nodes: '.nav-skills', icon: skillsIcon, text: () => 'Skills: spend your first point', opens: 'nav-skills',
+      due: () => engine.state().artisanLevel >= 2,
+    },
+    {
+      id: 'fortune', nodes: '.up-luck', icon: cloverIcon, text: () => 'Fortune finds rarer geodes', opens: 'upgrade-info-luck',
+      due: () => engine.state().totalCracks >= FORTUNE_AT, now: () => engine.state().luckLevel > 1,
+    },
+    {
+      id: 'buddy', nodes: '.up-chisel', icon: buddyIcon, text: () => 'Save up to hire a buddy', opens: 'upgrade-info-chisel',
+      due: () => engine.state().artisanLevel >= 3, now: () => engine.state().chiselLevel > 0,
+    },
+    {
+      id: 'dig', nodes: '.dg-entry', icon: lanternIcon, text: () => 'The Deep Dig is open', opens: 'dig-btn',
+      due: () => engine.state().totalCracks >= DIG_UNLOCK_CRACKS,
+    },
+    {
+      id: 'chest', nodes: '.chest-btn', icon: chestIcon, text: () => `A chest every ${engine.chest().need} cracks`, opens: 'chest-btn',
+      due: () => engine.state().totalCracks >= CHEST_AT, now: () => engine.state().chestsReady > 0,
+    },
+    {
+      id: 'map', nodes: '.nav-map, .banner', icon: mapIcon, text: () => 'A new place is getting close', opens: 'nav-map',
+      due: () => {
+        const cost = engine.costs().nextTier;
+        return cost === null || engine.state().coins >= cost * MAP_SAVED;
+      },
+      now: () => engine.state().unlockedTier > 1,
+    },
+    {
+      id: 'vault', nodes: '.vault-btn, .nav-shop', icon: hammersIcon, text: () => 'New hammers and hammer skins', opens: 'vault-btn',
+      due: () => minutes() >= VAULT_MINUTES,
+      // the vault's own card points at its button
+      now: () => has('vault-intro'),
+    },
+  ];
+
+  let staged = false;
+  let rest = 0;
+  let playing = 0; // seconds of the minute now running
+  let news: { piece: Piece; left: number } | null = null;
+
+  const isShown = (p: Piece): boolean => has(seenId(p.id)) || has(ALL);
+
+  const paint = (): void => {
+    root.classList.toggle('is-staged', staged);
+    for (const p of pieces) root.classList.toggle(`show-${p.id}`, staged && isShown(p));
+  };
+
+  const begin = (): void => {
+    const s = engine.state();
+    // a save with nothing in it yet starts the new way; any other keeps what it had
+    if (!s.tips.length && s.tutorial === 0 && s.totalCracks === 0 && s.lifetimeCoins === 0 && s.artisanLevel === 1) engine.markTip(MARK);
+    staged = has(MARK) && pieces.some((p) => !isShown(p));
+    rest = 0;
+    playing = 0;
+    news = null;
+    paint();
+  };
+
+  /** It drops into its place with a stamp of light. */
+  const arrive = (p: Piece): void => {
+    const nodes = [...root.querySelectorAll<HTMLElement>(p.nodes)];
+    const layer = root.querySelector<HTMLElement>('.layer-fx');
+    nodes.forEach((node, i) => {
+      // a bar across the whole screen has no room to grow
+      const big = node.offsetWidth > root.clientWidth / 2 ? 0.02 : 0.7;
+      animate(node, [
+        { scale: String(1 + big), opacity: 0, offset: 0 },
+        { scale: String(1 + big * 0.8), opacity: 1, offset: 0.25 },
+        { scale: '0.92', opacity: 1, offset: 0.52, easing: 'ease-out' },
+        { scale: String(1 + Math.min(0.06, big)), opacity: 1, offset: 0.72 },
+        { scale: '1', opacity: 1, offset: 1 },
+      ], { duration: 1000, delay: i * 140, easing: 'cubic-bezier(0.5, 0, 0.8, 0.5)', fill: 'backwards' });
+      if (layer && node.getClientRects().length) {
+        const at = centreIn(root, node);
+        window.setTimeout(() => burst(layer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#2FE6C8'], 14, 58), 500 + i * 140);
+      }
+    });
+    sound.ui('open');
+    window.setTimeout(() => sound.ui('reward'), 500);
+  };
+
+  const reveal = (p: Piece, quietly = false): void => {
+    if (isShown(p)) return;
+    engine.markTip(seenId(p.id));
+    paint();
+    if (quietly) return;
+    arrive(p);
+    rest = REST;
+    // the goal bar is its own announcement
+    if (p.id !== 'goals') news = { piece: p, left: NEWS_SECONDS };
+  };
+
+  urgent((): UrgentEntry | null => {
+    if (!news) return null;
+    const { piece } = news;
+    return {
+      id: `new-${piece.id}`, rank: RANK.news, icon: () => piece.icon(), label: 'New', text: piece.text(),
+      go: () => {
+        news = null;
+        root.querySelector<HTMLElement>(`[data-testid="${piece.opens}"]`)?.click();
+      },
+    };
+  });
+
+  begin();
+
+  return {
+    update(dt, free) {
+      if (news && (news.left -= dt) <= 0) news = null;
+      if (!staged || engine.state().tutorial < TUTORIAL_DONE) return;
+      rest = Math.max(0, rest - dt);
+      if (free) {
+        playing += dt;
+        const n = minutes();
+        if (playing >= 60 && n < VAULT_MINUTES) {
+          playing -= 60;
+          engine.markTip(`v7-min-${n + 1}`);
+        }
+      }
+      const hurry = pieces.find((p) => !isShown(p) && p.now?.());
+      if (hurry) return reveal(hurry);
+      if (!free || rest > 0) return;
+      const next = pieces.find((p) => !isShown(p) && p.due());
+      if (next) reveal(next);
+      else if (pieces.every(isShown)) {
+        staged = false;
+        paint();
+      }
+    },
+    show(id) {
+      const p = pieces.find((x) => x.id === id)!;
+      if (!staged || isShown(p)) return false;
+      reveal(p);
+      return true;
+    },
+    showAll() {
+      if (!staged) return;
+      engine.markTip(ALL);
+      staged = false;
+      news = null;
+      paint();
+    },
+    reset: begin,
+  };
+}

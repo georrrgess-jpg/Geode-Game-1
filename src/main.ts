@@ -2,7 +2,7 @@
 import './fonts.css';
 import { dropSprites, preloadSprites, warmSprites } from './render/sprites';
 import './styles.css';
-import { createSound } from './audio/sound';
+import { createSound, soundBusy } from './audio/sound';
 import { createEngine } from './game/engine';
 import { createRenderer } from './render/renderer';
 import { createQuality } from './render/quality';
@@ -176,9 +176,13 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
 
   let covered = false;
   let last = performance.now();
+  let artReady = false;
+  const artDone = (): boolean => (artReady = true);
+  benchArt.then(artDone, artDone);
   const frame = (now: number): void => {
     const dt = Math.min(MAX_DT, Math.max(0, (now - last) / 1000));
-    if (!titleUp && document.visibilityState !== 'hidden') quality.sample(now - last);
+    // slow frames while pictures decode or sound is being mixed say nothing about the phone
+    if (!titleUp && artReady && !soundBusy() && document.visibilityState !== 'hidden') quality.sample(now - last);
     last = now;
     syncLayout();
     const simDt = renderer.update(dt, engine.view());

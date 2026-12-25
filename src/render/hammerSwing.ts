@@ -2,15 +2,21 @@
  * Hammer choreography: rest and idle bob, anticipation, the downswing arc, squash, recoil,
  * twirls, and the comic smear (or comet trail) that follows the head.
  */
-import type { Stage } from '../shared/layout';
+import { BANNER_TOP, SIDE_WIDTH, type Stage } from '../shared/layout';
 import { INK } from '../shared/theme';
 import type { HammerVisual } from '../shared/types';
+import { skinById } from '../vault/catalog';
+import { wornSkin } from '../vault/skinArt';
+import { SKIN_META } from '../vault/skinMeta';
+import { SKIN_META_2 } from '../vault/skinMeta2';
 import { clamp, disc, easeInCubic, easeInOut, easeOutBack, easeOutCubic, lerp, poly, sparkle, TAU, type Ctx } from './fxMath';
 
 export interface Grip {
   x: number;
   y: number;
   angle: number;
+  /** The length this pose is drawn at, where that is not the swing's own. */
+  length?: number;
 }
 
 export interface SwingKeys {
@@ -18,55 +24,152 @@ export interface SwingKeys {
   back: Grip;
   hit: Grip;
   recoil: Grip;
+  /** Drawn length while it swings. */
   length: number;
+  /** Drawn length while it waits: smaller, so it stays off the rock and the buttons. */
+  restLength: number;
 }
 
 const HEAD = 0.8; // head centre distance along the handle, as a share of length
-const HIT_ANGLE = -1.29;
-const BACK_ANGLE = 0.64;
-/** The hammer is drawn smaller while it waits, so it stays off the geode. */
-const REST_SCALE = 0.6;
+/** The blow comes down from the upper right, square onto the shoulder of the rock. */
+const HIT_ANGLE = -1.1;
+const BACK_ANGLE = 0.6;
+/** At rest the head leans away from the rock. */
+const REST_ANGLE = 0.11;
+const REST_SCALE = 0.56;
+/** Half the length and half the thickness of a head, as shares of the hammer's length. */
+const HALF_LONG = 0.5;
+const HALF_DEEP = 0.28;
+/** How far the pommel reaches below the grip. */
+const POMMEL = 0.27;
+/** How far the grip sinks midway through the downswing. */
+const DIP = 0.06;
+/** The buttons in the top corners end this far below the top of the stage. */
+export const CORNER_FOOT = BANNER_TOP + 70;
+/** So does the streak badge below the vault button, a slimmer one on short screens (vault.css). */
+const STREAK_FOOT = BANNER_TOP + 128;
+const STREAK_FOOT_SHORT = BANNER_TOP + 98;
 /** Share of the swing spent winding up. */
 export const ANTICIPATION = 0.5;
 export const SMEAR_TIME = 0.2;
 export const COMET_TIME = 0.34;
 export const RECOIL_TIME = 0.62;
 
-/** Key poses for the current stage and hammer (faceShare = striking-face offset / length). */
-export function swingKeys(stage: Stage, faceShare: number, width: number): SwingKeys {
-  const L = stage.hammer.length;
-  const { pivot, impact } = stage.hammer;
-  const { geode, bar } = stage;
+/** How big a skin is next to a plain hammer, in shares of the hammer's length. */
+interface Bulk {
+  /** From the striking face to the far end of the head. */
+  long: number;
+  /** The room it wants while it waits: whole width, and from the head's centre to the right. */
+  wide: number;
+  right: number;
+  /** How far crests and crowns stand up from the head's centre. */
+  high: number;
+}
+const PLAIN: Bulk = { long: 0.96, wide: 0.88, right: 0.5, high: 0.3 };
+/** The finer skins are drawn bigger (skinArt.ts, STAGE_SIZE). */
+const SIZE = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12 };
 
-  // Resting upright to the right of the geode: low enough that the head stays under the side
-  // buttons and beside the widest part of the rock, and clear of the timing bar.
-  const restY = Math.min(geode.y + geode.r * 1.02, bar.y - 4 - L * 0.06);
-  // The whole head must be on screen: on narrow stages it leans, then slides, towards the geode.
-  const R = L * REST_SCALE;
-  const headX = Math.min(pivot.x + L * 0.14, width - 5 - Math.max(faceShare + 0.02, 0.48) * R);
-  const angle = clamp(Math.asin(clamp((headX - pivot.x) / (R * HEAD), -1, 1)), -0.15, 0.06);
-  const rest: Grip = { x: headX - Math.sin(angle) * R * HEAD, y: restY - (L - R) * HEAD * 0.6, angle };
-
-  // Grip position that puts the striking face exactly on the impact point.
-  const c = Math.cos(HIT_ANGLE);
-  const s = Math.sin(HIT_ANGLE);
-  const fx = -faceShare * L;
-  const fy = -HEAD * L;
-  const hit: Grip = { x: impact.x - (fx * c - fy * s), y: impact.y - (fx * s + fy * c), angle: HIT_ANGLE };
-
-  // the wind-up tips the head right, so pull the grip in far enough to keep it on screen
-  const backX = Math.min(rest.x - L * 0.24, width - 4 - L * 0.5 - Math.sin(BACK_ANGLE) * L * HEAD);
-  const back: Grip = { x: backX, y: rest.y - L * 0.27, angle: BACK_ANGLE };
-  const recoil: Grip = { x: hit.x + L * 0.09, y: hit.y - L * 0.11, angle: HIT_ANGLE + 0.74 };
-  return { rest, back, hit, recoil, length: L };
+function bulkOf(id: string | null): Bulk {
+  const meta = id ? SKIN_META[id] ?? SKIN_META_2[id] : undefined;
+  if (!id || !meta) return PLAIN;
+  const size = SIZE[skinById(id)?.rarity ?? 'COMMON'] / 100;
+  const box = meta.parts.head ?? meta.parts.body;
+  const [left, width] = box ? [box[0], box[2]] : [-50, 100];
+  const side = meta.view[2]; // wings, fish and planets reach past the head
+  return {
+    long: Math.max(width, side * 0.66) * size,
+    wide: Math.max(width, side * 0.76) * size,
+    right: Math.max(left + width, side * 0.4) * size,
+    high: (side / 2 - meta.view[1] - HEAD * 100) * size,
+  };
 }
 
-/** Drawn length for a pose: small at rest, full size from the top of the wind-up onwards. */
+interface Tuned extends SwingKeys {
+  stage: Stage;
+  faceShare: number;
+  width: number;
+  skin: string | null;
+}
+
+/** Key poses for the current stage and hammer (faceShare = striking-face offset / length). */
+export function swingKeys(stage: Stage, faceShare: number, width: number): SwingKeys {
+  const none: Grip = { x: 0, y: 0, angle: 0 };
+  const keys: Tuned = {
+    rest: { ...none }, back: { ...none }, hit: { ...none }, recoil: { ...none }, length: 0, restLength: 0,
+    stage, faceShare, width, skin: null,
+  };
+  tune(keys, wornSkin());
+  return keys;
+}
+
+const headAt = (g: Grip, x: number, y: number, angle: number, length: number): void => {
+  g.x = x - Math.sin(angle) * length * HEAD;
+  g.y = y + Math.cos(angle) * length * HEAD;
+  g.angle = angle;
+};
+
+/** Fit the poses to the stage and to the skin in hand. */
+function tune(keys: Tuned, skin: string | null): void {
+  keys.skin = skin;
+  const { stage, faceShare, width } = keys;
+  const { geode, bar } = stage;
+  const { pivot, impact } = stage.hammer;
+  const full = stage.hammer.length;
+  const bulk = bulkOf(skin);
+
+  // A long head comes down almost upright, so it may only be as long as the stage is high
+  // above the point of impact: the skin must be seen when it lands.
+  const s = Math.sin(HIT_ANGLE);
+  const c = Math.cos(HIT_ANGLE);
+  const L = (keys.length = full * clamp((impact.y - stage.y) / (-s * 0.88 * bulk.long * full), 0.6, 1));
+
+  // Waiting upright between the rock and the edge of the screen, its foot just over the meter.
+  const gap = width - 4 - (geode.x + geode.r * 0.96);
+  const foot = Math.min(geode.y + geode.r * 1.18, bar.y - 5);
+  let R = full * clamp(gap / (bulk.wide * full), 0.4, REST_SCALE);
+  if (pivot.x + bulk.right * R > width - SIDE_WIDTH) {
+    // the streak badge hangs over it here: a tall crown has to fit in below
+    const badge = stage.y + (stage.h < 290 ? STREAK_FOOT_SHORT : STREAK_FOOT);
+    R = Math.min(R, Math.max(full * 0.36, (foot - badge) / (HEAD + bulk.high + POMMEL)));
+  }
+  keys.restLength = R;
+  const headX = Math.min(pivot.x + full * 0.14, width - 4 - Math.max(bulk.right, faceShare + 0.02) * R);
+  const gripY = foot - POMMEL * R;
+  headAt(keys.rest, headX, gripY - Math.cos(REST_ANGLE) * R * HEAD, REST_ANGLE, R);
+  keys.rest.length = R;
+
+  // Grip position that puts the striking face exactly on the impact point.
+  const fx = -faceShare * L;
+  const fy = -HEAD * L;
+  keys.hit.x = impact.x - (fx * c - fy * s);
+  keys.hit.y = impact.y - (fx * s + fy * c);
+  keys.hit.angle = HIT_ANGLE;
+
+  // Hauled back over the shoulder of the rock: whole on screen, and under the corner button.
+  const reachX = (HALF_LONG * Math.cos(BACK_ANGLE) + HALF_DEEP * Math.sin(BACK_ANGLE)) * L;
+  const crest = Math.sin(BACK_ANGLE) * bulk.high * L;
+  const backX = Math.min(headX, width - 5 - reachX, width - SIDE_WIDTH - crest);
+  let backY = geode.y - geode.r * 0.45;
+  if (backX + reachX > width - SIDE_WIDTH) backY = Math.max(backY, stage.y + CORNER_FOOT + L * HALF_DEEP * 0.95);
+  headAt(keys.back, backX, backY, BACK_ANGLE, L);
+
+  // Knocked back off the rock, still inside the picture and beside the corner button.
+  headAt(
+    keys.recoil, Math.min(impact.x + L * 0.34, width - SIDE_WIDTH - L * 0.24),
+    Math.max(impact.y - L * 0.2, stage.y + L * 0.44), HIT_ANGLE + 0.66, L,
+  );
+}
+
+/** Drawn length for a pose: small at rest, growing through the wind-up, full size all through the blow. */
 export function poseLength(keys: SwingKeys, pose: Grip): number {
+  // asked for every frame: the moment to notice that another skin was put on
+  const own = keys as Tuned;
+  if (own.skin !== wornSkin()) tune(own, wornSkin());
+  if (pose.length !== undefined) return pose.length;
   const dist = (a: Grip, b: Grip): number =>
     Math.hypot(a.x - b.x, a.y - b.y) + Math.abs(a.angle - b.angle) * keys.length * 0.5;
   const away = clamp(dist(pose, keys.rest) / Math.max(1, dist(keys.back, keys.rest)), 0, 1);
-  return keys.length * lerp(REST_SCALE, 1, away);
+  return lerp(keys.restLength, keys.length, away);
 }
 
 const mix = (a: Grip, b: Grip, t: number): Grip => ({
@@ -75,10 +178,10 @@ const mix = (a: Grip, b: Grip, t: number): Grip => ({
   angle: lerp(a.angle, b.angle, t),
 });
 
-/** Downswing pose for k in 0..1 (back -> hit), with the grip arcing slightly upward. */
+/** Downswing pose for k in 0..1 (back -> hit). The grip sinks midway, so the head whips over inside the picture. */
 function downswing(keys: SwingKeys, k: number): Grip {
   const g = mix(keys.back, keys.hit, k);
-  g.y -= Math.sin(k * Math.PI) * keys.length * 0.1;
+  g.y += Math.sin(k * Math.PI) * keys.length * DIP;
   return g;
 }
 
@@ -103,6 +206,7 @@ export function swingPose(keys: SwingKeys, from: Grip, t: number): Posed {
   const k = easeInCubic((t - ANTICIPATION) / (1 - ANTICIPATION));
   return {
     ...downswing(keys, k),
+    length: keys.length,
     squash: 1 + 0.34 * k,
     stretch: 1.04 + 0.13 * Math.sin(k * Math.PI * 0.8),
     flash: 0,
@@ -115,17 +219,18 @@ export function recoilPose(keys: SwingKeys, age: number): Posed {
   const UP = 0.27;
   const q = Math.max(0, age - HOLD);
   const squash = age < HOLD ? 0.58 : 1 - 0.42 * Math.exp(-q * 10) * Math.cos(q * 24);
-  const flash = clamp(1 - age / 0.11, 0, 1);
+  // a glow, not a white-out: the hit-stop holds this very frame, and the skin should be seen in it
+  const flash = 0.5 * clamp(1 - age / 0.11, 0, 1);
   if (age < HOLD) {
     const shudder = Math.sin(age * 190) * 0.028 * (1 - age / HOLD);
     return {
-      ...keys.hit, angle: keys.hit.angle - 0.04 + shudder, squash,
+      ...keys.hit, length: keys.length, angle: keys.hit.angle - 0.04 + shudder, squash,
       stretch: 0.94, flash,
     };
   }
   if (age < UP) {
     const k = easeOutCubic((age - HOLD) / (UP - HOLD));
-    return { ...mix(keys.hit, keys.recoil, k), squash, stretch: lerp(0.94, 1.05, k), flash };
+    return { ...mix(keys.hit, keys.recoil, k), length: keys.length, squash, stretch: lerp(0.94, 1.05, k), flash };
   }
   const k = clamp((age - UP) / (RECOIL_TIME - UP), 0, 1);
   const pos = easeInOut(k);
@@ -133,6 +238,7 @@ export function recoilPose(keys: SwingKeys, age: number): Posed {
     x: lerp(keys.recoil.x, keys.rest.x, pos),
     y: lerp(keys.recoil.y, keys.rest.y, pos),
     angle: lerp(keys.recoil.angle, keys.rest.angle, easeOutBack(k, 1.5)),
+    length: lerp(keys.length, keys.restLength, pos),
     squash,
     stretch: lerp(1.05, 1, pos),
     flash,
@@ -154,7 +260,8 @@ export function twirl(keys: SwingKeys, base: Posed, p: number, turns: number): P
 
 /** Position of the head centre for a pose. */
 export function headPoint(g: Grip, length: number, reach = HEAD): { x: number; y: number } {
-  return { x: g.x + Math.sin(g.angle) * length * reach, y: g.y - Math.cos(g.angle) * length * reach };
+  const far = (g.length ?? length) * reach;
+  return { x: g.x + Math.sin(g.angle) * far, y: g.y - Math.cos(g.angle) * far };
 }
 
 type Trail = readonly [string, string, string];
