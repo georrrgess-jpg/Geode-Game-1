@@ -72,13 +72,13 @@ const RARE_LINE: Record<Exclude<Rarity, 'COMMON'>, string> = {
 };
 
 type TipId =
-  | 'mole' | 'recut' | 'fever' | 'mega' | 'golden' | 'buddy' | 'chest'
+  | 'mole' | 'pattern' | 'recut' | 'fever' | 'mega' | 'golden' | 'buddy' | 'chest'
   | 'goal' | 'road' | 'map' | 'hammers' | 'hire' | 'fortune' | 'shelf'
   | 'skills' | 'mastery' | 'stars' | `trait-${RockTrait}`;
 
 const TRAIT_IDS = Object.keys(TRAITS) as RockTrait[];
 /** Tips about the rock in front of you: they cannot wait their turn. */
-const URGENT: ReadonlySet<TipId> = new Set<TipId>(['recut', 'fever', 'mega', 'golden', ...TRAIT_IDS.map((t) => `trait-${t}` as const)]);
+const URGENT: ReadonlySet<TipId> = new Set<TipId>(['recut', 'fever', 'mega', 'golden', 'pattern', ...TRAIT_IDS.map((t) => `trait-${t}` as const)]);
 /** What a special rock does, short enough for the chip. */
 const TRAIT_TIPS: Record<RockTrait, string> = {
   studded: 'Hit Good or better to keep the gems.',
@@ -463,6 +463,9 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   const nextHammerCost = (owned: readonly string[]): number =>
     Math.min(...HAMMERS.filter((h) => !owned.includes(h.id)).map((h) => h.gemCost));
 
+  /** The green has left the middle of the meter. */
+  const moved = (v: RenderView): boolean => v.geode.pattern === 'offset' || v.geode.pattern === 'drift';
+
   const tipWanted = (v: RenderView, resting: boolean): TipId | null => {
     const s = engine.state();
     const seen = s.tips ?? [];
@@ -479,6 +482,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       ...TRAIT_IDS.map((t): [TipId, () => boolean] => [
         `trait-${t}`, () => ready && v.geode.trait === t && v.geode.hitsDone === 0 && v.time - v.geode.spawnedAt > 0.7,
       ]),
+      ['pattern', () => calm && moved(v) && v.time - v.geode.spawnedAt > 0.7],
       ['buddy', () => ready && s.chiselLevel > 0],
       ['chest', () => ready && s.chestsReady > 0],
       ['goal', () => calm && engine.goals().some((g) => g.done)],
@@ -531,6 +535,9 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       case 'mole':
         if (!v.critter) return null;
         return say('Tap the mole!', MOLE_ODDS.map((o) => `${percent(o.chance)}% ${o.label}`).join(', '));
+      case 'pattern':
+        if (!moved(v)) return null;
+        return say('The green moved!', `Hit it there for x${v.geode.patternBonus} coins.`);
       case 'mega':
         if (!v.geode.isMega) return null;
         return say('Mega Geode', `Land ${MEGA_HITS} hits: big coins and ${MEGA_GEMS} gems.`);

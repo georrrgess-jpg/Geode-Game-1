@@ -626,4 +626,60 @@ def rest():
     return t.tidy()
 
 
-TRACKS = {"title": title, "bench": bench, "grotto": grotto, "dig": dig, "fever": fever, "rest": rest}
+# ---------- 7. The Titan fight ----------
+
+
+def titan():
+    """A drum circle in stone: D minor, short enough to stay urgent, open enough for the blows to be heard."""
+    t = Track("titan", bpm=126, meter=4, n_bars=20, seed=83, reverb=1.7, wet=0.8)
+    t.part("taiko", 116, -17, send=0.2, lp=2600, hp=34)
+    t.part("frame", "frame", -20, pan=-0.16, send=0.16, lp=3000, hp=45)
+    t.part("frame2", "frame", -23, pan=0.3, send=0.2, lp=3400, hp=70)
+    t.part("kick", "kick", -20, send=0.03, lp=2400, hp=35)
+    t.part("timp", 47, -24, send=0.26, lp=2200, hp=40)
+    t.part("wood", "wood", -30, pan=0.34, send=0.2, hp=300)
+    t.part("shaker", "shaker", -31, pan=-0.4, send=0.1, hp=3000)
+    t.part("clap", "clap", -28, pan=0.08, send=0.3, hp=300)
+    t.part("low", 48, -22, pan=0.12, send=0.18, lp=2600, hp=55)
+    t.part("ostinato", 12, -25, pan=-0.3, send=0.22, lp=5000, hp=140)
+    t.part("horns", 60, -22, pan=-0.14, send=0.36, lp=3600, hp=110)
+    t.part("strings", 48, -26, pan=0.06, send=0.36, lp=4800, hp=160)
+    t.part("bass", "upright", -20, send=0.04, lp=1800, hp=38)
+    t.part("swell", "swell", -33, send=0.4, hp=2500)
+
+    a = ["Dm", "Dm", "Bb", "C", "Dm", "Dm", "F", "C"]
+    b = ["Gm7", "Dm", "Bb", "Am7", "Gm7", "Dm", "Bb", "C"]
+    c = ["Dm", "Dm", "Bb", "C"]
+    whole = t.chart = a + b + c
+
+    # The low strings saw at the root while the drums push the off-beats.
+    t.broken("low", whole, 0, [0, 0, 1, 0, 2, 0, 1, 0], 0.5, 66, floor=38, hold=0.4)
+    t.broken("ostinato", whole, 0, [0, 2, 3, 1, 4, 2, 3, 1], 0.5, 52, floor=60, hold=0.45, skip=0.08)
+    t.basses("bass", whole, 0, [(0, 0.8, "r", 1), (1.5, 0.45, "r", 0.75), (2, 0.8, "r", 0.85), (3.5, 0.45, "5", 0.7)], 86)
+    t.pads("strings", b, 8, 54, floor=55)
+    t.pads("strings", c, 16, 60, floor=57)
+    horn = ("D4:1.5 A4:.5 A4:1 G4:1 | F4:1 E4:1 D4:2 | F4:1.5 D4:.5 F4:1 Bb4:1 | G4:3 R:1")
+    t.melody("horns", 4, horn, 70)
+    t.melody("horns", 12, "Bb4:1.5 A4:.5 G4:2 | A4:1.5 F4:.5 D4:2 | D4:1 F4:1 Bb4:1 D5:1 | C5:3 R:1", 72)
+    t.melody("horns", 16, horn, 78)
+    for bar in range(20):
+        last = bar % 4 == 3
+        t.hits("taiko", bar, [(0, 104), (1.5, 74), (2.5, 88), (3, 62)] if not last
+               else [(0, 104), (1.5, 78), (2, 84), (2.5, 88), (3, 94), (3.25, 80), (3.5, 98), (3.75, 84)], midi=45)
+        t.hits("frame", bar, [(0.5, 50), (1, 74), (2, 60), (2.75, 52), (3, 76), (3.5, 58)], midi=45)
+        t.hits("frame2", bar, [(k * 0.5 + 0.25, 34 + 10 * (k % 3 == 1)) for k in range(8)], midi=52)
+        t.hits("kick", bar, [(0, 92), (1, 66), (2, 88), (3, 66)])
+        t.hits("shaker", bar, [(k * 0.25, 60 if k % 4 == 2 else 28) for k in range(16)])
+        if bar >= 4:
+            t.hits("clap", bar, [(1, 58), (3, 70)])
+        if bar % 2:
+            t.hits("wood", bar, [(1.75, 46), (2.5, 52), (3.25, 44)], midi=74)
+    for bar in (0, 4, 8, 12, 16):
+        t.hits("timp", bar, [(0, 92), (0.75, 60)], midi=38)
+    for bar in (3, 7, 15, 19):
+        t.add("swell", bar, 1, 3, 60, 58)
+    return t.tidy()
+
+
+TRACKS = {"title": title, "bench": bench, "grotto": grotto, "dig": dig, "fever": fever, "rest": rest,
+          "titan": titan}

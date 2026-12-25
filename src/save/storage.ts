@@ -5,7 +5,7 @@
 import { CRYSTALS, getTier, HAMMERS, MAX_TIER } from '../data/catalog';
 import { goalFor, targetBeforeV7, type PinnedGoal } from '../data/rewards';
 import {
-  ARTISAN_MAX, CHEST_EVERY, FEVER_EVERY, GOAL_SLOTS, legacyPowerCredit, SKILL_MAX, SKILL_POINTS_MAX,
+  ARTISAN_MAX, CHEST_EVERY, FEVER_EVERY, GOAL_SLOTS, legacyPowerCredit, legacyShardFloor, SKILL_MAX, SKILL_POINTS_MAX,
   SKILL_ROW_LEVELS, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
 import { getSkill } from '../data/skills';
@@ -34,7 +34,7 @@ export function defaultSave(now: number = Date.now()): SaveState {
   return {
     version: 2, coins: 0, gems: 0, lifetimeCoins: 0, hammerLevel: 1, luckLevel: 1, chiselLevel: 0,
     unlockedTier: 1, selectedTier: 1, artisanLevel: 1, artisanXp: 0, tierCracks: Array.from({ length: MAX_TIER }, () => 0),
-    discovered: {}, shelfClaimed: [], ownedHammers: [], equippedHammer: 'standard', totalShards: 0,
+    discovered: {}, shelfClaimed: [], ownedHammers: [], equippedHammer: 'standard', totalShards: 0, shardFloor: 0,
     totalCracks: 0, rockCount: 0, feverCharge: 0, muted: false, music: true, lastSeen: now,
     claimedLevels: [], goals: [], nextGoalIndex: 0, chestCharge: 0, chestsReady: 0, boostCracks: 0,
     dailyLast: '', dailyCount: 0, tutorial: 0, tips: [], musicVol: 0.8, sfxVol: 1, haptics: true,
@@ -190,6 +190,10 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     ownedHammers,
     equippedHammer,
     totalShards: int(raw.totalShards, 0, MAX_AMOUNT),
+    // no such field: a save from before shards got dearer, so what was waiting is written down once
+    shardFloor: raw.shardFloor === undefined
+      ? legacyShardFloor(int(raw.lifetimeCoins, 0, MAX_AMOUNT))
+      : int(raw.shardFloor, 0, MAX_AMOUNT),
     totalCracks: int(raw.totalCracks, 0, MAX_AMOUNT),
     rockCount: int(raw.rockCount, 0, MAX_AMOUNT),
     feverCharge: int(raw.feverCharge, 0, FEVER_EVERY),

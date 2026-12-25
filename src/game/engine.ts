@@ -1417,7 +1417,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function prestigeInfo(): PrestigeInfo {
     const unlocked = state.unlockedTier >= B.PRESTIGE_TIER;
-    const shards = B.prestigeShards(state.lifetimeCoins, state.totalShards);
+    const shards = B.prestigeShards(state.lifetimeCoins, state.totalShards, state.shardFloor);
     return {
       eligible: unlocked && shards > 0,
       unlocked,
@@ -1425,7 +1425,7 @@ export function createEngine(deps: EngineDeps): Engine {
       totalShards: state.totalShards,
       multiplier: B.shardMult(state.totalShards),
       nextMultiplier: B.shardMult(state.totalShards + shards),
-      nextShardAt: B.nextShardAt(state.lifetimeCoins, state.totalShards),
+      nextShardAt: B.nextShardAt(state.lifetimeCoins, state.totalShards, state.shardFloor),
     };
   }
 

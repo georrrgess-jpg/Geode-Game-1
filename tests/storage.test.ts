@@ -54,6 +54,13 @@ describe('sanitizeSave', () => {
     expect(sanitizeSave(rich(), NOW)).toEqual(rich());
   });
 
+  it('writes down once the shards earned before they got dearer', () => {
+    const { shardFloor: _, ...old } = { ...rich(), lifetimeCoins: 4e11 };
+    expect(sanitizeSave(old, NOW).shardFloor).toBe(13);
+    expect(sanitizeSave({ ...old, lifetimeCoins: 13_000_000 }, NOW).shardFloor).toBe(1);
+    expect(sanitizeSave({ ...old, shardFloor: 2 }, NOW).shardFloor).toBe(2);
+  });
+
   it.each([undefined, null, 0, 'junk', true, [], [1, 2]])('returns defaults for %j', (raw) => {
     expect(sanitizeSave(raw, NOW)).toEqual(defaultSave(NOW));
   });

@@ -128,6 +128,7 @@ export interface SaveState {
   ownedHammers: HammerId[];
   equippedHammer: EquippedHammer;
   totalShards: number; // prestige Star Shards owned
+  shardFloor: number; // shards (owned and waiting) earned under the older, cheaper price; never taken back
   totalCracks: number;
   rockCount: number; // rocks spawned, drives the Mega-Geode cadence
   feverCharge: number; // cracks toward next Gold Fever

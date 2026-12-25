@@ -510,6 +510,18 @@ describe('Starlight Prestige', () => {
     });
   });
 
+  it.each([[13_000_000, 0, 1], [4e11, 0, 13], [4e11, 5, 8]])('keeps the shards an older save had waiting: %d coins, %d owned', (life, owned, waiting) => {
+    // undefined is not written, so the stored save lacks the field, as an older one does
+    const h = setup({ ...veteran, lifetimeCoins: life, totalShards: owned, shardFloor: undefined });
+    const info = h.engine.prestigeInfo();
+    expect(info).toMatchObject({ eligible: true, shards: waiting });
+    expect(info.nextShardAt).toBe((owned + waiting + 1) ** 4 * B.PRESTIGE_DIVISOR);
+    expect(h.engine.prestige()).toBe(true);
+    expect(h.stored()).toMatchObject({ totalShards: owned + waiting, shardFloor: owned + waiting });
+    // once taken they do not come back
+    expect(h.engine.prestigeInfo().shards).toBe(0);
+  });
+
   it('resets the run and keeps the collection', () => {
     const h = setup(veteran);
     expect(h.engine.prestige()).toBe(true);

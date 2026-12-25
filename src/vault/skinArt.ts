@@ -1815,7 +1815,8 @@ export function drawStageHammer(
     ghost, still, spread, down: still ? 0 : clamp(-pose.angle / 1.1, 0, 1), menu: false,
   });
   ctx.restore();
-  drawHammerFire(ctx, pose, time);
+  // the tree wears its streak as seasons; flames would set its crown alight
+  if (id !== 'worldtree') drawHammerFire(ctx, pose, time);
 }
 
 /** Seconds a skin's impact burst lasts; calls with a larger age draw nothing. */

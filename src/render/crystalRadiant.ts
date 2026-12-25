@@ -58,35 +58,50 @@ function artOf(c: CrystalDef, px: number, css: number): HTMLCanvasElement {
   a.imageSmoothingQuality = 'high';
   // stamped round the edge, the shape becomes a rim of light
   const s = shape(c, px, css, RADIANT_GOLD);
-  a.globalAlpha = 0.16;
+  a.globalAlpha = 0.3;
   const far = Math.max(2, px * 0.03);
   for (let i = 0; i < 12; i++) a.drawImage(scratch!, Math.cos((i / 12) * TAU) * far, Math.sin((i / 12) * TAU) * far);
   a.globalAlpha = 1;
-  s.fillStyle = '#FFF6D8';
+  s.fillStyle = '#FFE48C';
   s.fillRect(0, 0, px, px);
-  const near = Math.max(1, px * 0.011);
+  const near = Math.max(1, px * 0.014);
   for (let i = 0; i < 8; i++) a.drawImage(scratch!, Math.cos((i / 8) * TAU) * near, Math.sin((i / 8) * TAU) * near);
   drawSpecimenSprite(a, c, px / 2, px / 2, px, css, false);
 
   // white gold from the core outwards, kept inside the stone; its own colour stays at the edges
   const core = s.createRadialGradient(px * 0.5, px * 0.42, 0, px * 0.5, px * 0.44, px * 0.46);
-  core.addColorStop(0, 'rgba(255,250,226,1)');
-  core.addColorStop(0.32, 'rgba(255,232,158,0.78)');
+  core.addColorStop(0, 'rgba(255,242,196,1)');
+  core.addColorStop(0.32, 'rgba(255,226,146,0.7)');
   core.addColorStop(0.7, 'rgba(255,206,92,0.34)');
   core.addColorStop(1, 'rgba(255,196,70,0.16)');
-  // the whole stone warms towards gold, so it never passes for the plain one
-  a.globalCompositeOperation = 'color';
-  a.globalAlpha = 0.42;
-  s.fillStyle = '#FFC23A';
-  s.fillRect(0, 0, px, px);
+  // The stone over itself first: deeper darks, richer colour. Gold laid flat over a green or blue
+  // stone only turns it grey, so the gold comes as light and the hue stays the stone's own.
+  s.globalCompositeOperation = 'source-over';
+  s.clearRect(0, 0, px, px);
+  drawSpecimenSprite(s, c, px / 2, px / 2, px, css, false);
+  a.globalCompositeOperation = 'overlay';
+  a.globalAlpha = 0.5;
   a.drawImage(scratch!, 0, 0);
-  a.globalAlpha = 1;
+  shape(c, px, css, '#FFFFFF');
   s.fillStyle = core;
   s.fillRect(0, 0, px, px);
-  a.globalCompositeOperation = 'soft-light';
+  a.globalAlpha = 0.65;
   a.drawImage(scratch!, 0, 0);
   a.globalCompositeOperation = 'screen';
-  a.globalAlpha = 0.5;
+  a.globalAlpha = 0.18;
+  a.drawImage(scratch!, 0, 0);
+  // its foot is gilded: that reads at once on every hue and leaves the stone alone
+  shape(c, px, css, '#FFFFFF');
+  const foot = s.createLinearGradient(0, px * 0.7, 0, px * 0.84);
+  foot.addColorStop(0, 'rgba(255,184,40,0)');
+  foot.addColorStop(1, 'rgba(255,184,40,1)');
+  s.fillStyle = foot;
+  s.fillRect(0, 0, px, px);
+  a.globalCompositeOperation = 'color';
+  a.globalAlpha = 0.85;
+  a.drawImage(scratch!, 0, 0);
+  a.globalCompositeOperation = 'soft-light';
+  a.globalAlpha = 0.6;
   a.drawImage(scratch!, 0, 0);
   return remember(arts, key, art, KEEP);
 }

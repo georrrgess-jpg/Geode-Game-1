@@ -485,11 +485,16 @@ export const crackReward = (cracks: number, worth: number): number => nice(crack
 export const PRESTIGE_TIER = 6;
 export const PRESTIGE_DIVISOR = 16_000_000;
 /** A fourth root: lifetime coins grow a hundredfold after T6, the shard count only about threefold. */
-export const prestigeShards = (lifetimeCoins: number, totalShards: number): number =>
-  Math.max(0, Math.floor(Math.sqrt(Math.sqrt(Math.max(0, lifetimeCoins) / PRESTIGE_DIVISOR)) + 1e-9) - totalShards);
+const shardsFor = (lifetimeCoins: number, divisor: number): number =>
+  Math.floor(Math.sqrt(Math.sqrt(Math.max(0, lifetimeCoins) / divisor)) + 1e-9);
+/** `floor` is what a save had already earned before the price went up (see legacyShardFloor). */
+export const prestigeShards = (lifetimeCoins: number, totalShards: number, floor = 0): number =>
+  Math.max(0, Math.max(shardsFor(lifetimeCoins, PRESTIGE_DIVISOR), floor) - totalShards);
+/** Shards cost 12M before this version: what an older save had earned by then stays earned. */
+export const legacyShardFloor = (lifetimeCoins: number): number => shardsFor(lifetimeCoins, 12_000_000);
 /** Lifetime coins at which the projected shard count goes up by one more. */
-export const nextShardAt = (lifetimeCoins: number, totalShards: number): number => {
-  const k = totalShards + prestigeShards(lifetimeCoins, totalShards) + 1;
+export const nextShardAt = (lifetimeCoins: number, totalShards: number, floor = 0): number => {
+  const k = totalShards + prestigeShards(lifetimeCoins, totalShards, floor) + 1;
   return k * k * k * k * PRESTIGE_DIVISOR;
 };
 

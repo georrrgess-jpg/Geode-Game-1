@@ -31,7 +31,7 @@ SR = 44100
 OUT_SR = 32000
 ROLL = 0.5  # seconds of the loop repeated before and after it, so decoder padding never matters
 BITRATE = "88k"
-LOUDNESS = {"title": -18.0, "bench": -18.5, "grotto": -19.0, "dig": -19.0, "fever": -17.5, "rest": -22.0}
+LOUDNESS = {"title": -18.0, "bench": -18.5, "grotto": -19.0, "dig": -19.0, "fever": -17.5, "rest": -22.0, "titan": -17.5}
 CEILING = 10 ** (-3.5 / 20)
 TPB = 480
 
@@ -372,8 +372,7 @@ def main():
     for n in chosen:
         render(n, args.work)
     total = sum(verify(n, args.work) for n in chosen)
-    if len(chosen) == len(TRACKS):
-        write_tracks()
+    write_tracks()  # lengths and chords come from compose.py, so a single piece may be rendered alone
     print(f"total {total / 1000:.0f} kB")
 
 

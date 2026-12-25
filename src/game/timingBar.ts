@@ -21,6 +21,11 @@ export const GRADE_COLOR: Record<HitGrade, string> = {
   JACKPOT: '#FFD84A',
 };
 
+/** The lights of a blow, painted while the rock waits (see render/rehearsal.ts). */
+export function warmMeter(): void {
+  for (const c of ['#FFFFFF', '#FFF09A', GRADE_COLOR.GOOD, GRADE_COLOR.PERFECT, GRADE_COLOR.JACKPOT]) glowSprite(c);
+}
+
 /** Space between the meter's end and the travel of the marker. */
 const EDGE = 9;
 const PAD = 20; // sprite bleed for shadow, bezel and gems

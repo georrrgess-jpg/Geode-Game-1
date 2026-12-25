@@ -789,6 +789,12 @@
 .up-chip { width: 7px; height: 7px; margin: 0 1px; transform: rotate(45deg); border: 1.5px solid var(--ink); border-radius: 2px; background: #cbb189; }
 .up-chip.on { background: linear-gradient(135deg, #c6fbff, #1f9fe0); box-shadow: 0 0 5px #5cc8ff; }
 .up-effect.is-chips span { margin-left: 3px; color: #1668a8; }
+/* six chips and a two-figure percentage fit the narrowest card */
+@container shell (max-width: 359px) {
+  .up-effect.is-chips { gap: 2px; letter-spacing: -0.02em; }
+  .up-effect.is-chips .up-chip { width: 6px; height: 6px; margin: 0; border-width: 1px; }
+  .up-effect.is-chips span { margin-left: 2px; }
+}
 /* Fortune's odds, now and next: Common, Rare, Epic, Mythic */
 .up-odds { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: calc(100% - 12px); height: 14px; margin-top: 4px; }
 .odds-bar { display: flex; gap: 1px; height: 7px; padding: 1px; overflow: hidden; border-radius: 4px; background: var(--ink); }

@@ -7,6 +7,7 @@
  */
 import type { Stage } from '../shared/layout';
 import { SPAWN_TIME } from '../game/balance';
+import { warmMeter } from '../game/timingBar';
 import { getCrystal } from '../data/catalog';
 import type { BreakStyle, GameEvent, GeodeDrawOptions, HammerVisual, HitGrade, Layout, Rarity, RenderView } from '../shared/types';
 import { drawSkinImpact, drawStageHammer, wornSkin } from '../vault/skinArt';
@@ -217,6 +218,7 @@ export class Rehearsal {
     const jackpot = (): void => blow('JACKPOT');
     const steps: Array<() => void> = [
       () => hammer(0),
+      warmMeter,
       () => this.clearThroat(layout),
       () => warmWords(stage, layout.dpr, false),
       () => blow('GOOD'),
