@@ -1,6 +1,6 @@
 /** Integration and wiring. Owned by the lead orchestrator. */
 import './fonts.css';
-import { preloadSprites } from './render/sprites';
+import { preloadSprites, warmSprites } from './render/sprites';
 import './styles.css';
 import { createSound } from './audio/sound';
 import { createEngine } from './game/engine';
@@ -32,8 +32,10 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const carried = (hotData as { save?: SaveState } | undefined)?.save;
   if (carried) storage.save(carried);
 
-  void preloadSprites();
   const engine = createEngine({ storage });
+  const { selectedTier: here } = engine.state();
+  void preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/', 'buddy/')
+    .then(() => warmSprites([`geode/${here + 1}-`, 'workshop/', 'map/', 'vault/', 'skins/', 'dig/']));
   const sound = createSound();
   sound.install(window);
   sound.setOptions(engine.state().muted, engine.state().music);

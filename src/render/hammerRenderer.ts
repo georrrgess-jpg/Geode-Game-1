@@ -152,7 +152,12 @@ function outline(img: HTMLImageElement): { box: [number, number, number, number]
   if (!g) return null;
   g.translate(-LEFT, -HEAD_TOP);
   headSlice(g, img);
-  const a = g.getImageData(0, 0, w, h).data;
+  let a: Uint8ClampedArray;
+  try {
+    a = g.getImageData(0, 0, w, h).data;
+  } catch {
+    return null;
+  }
   const solid = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && a[((y | 0) * w + (x | 0)) * 4 + 3]! > 140;
   let x0 = w, y0 = h, x1 = 0, y1 = 0;
   for (let y = 0; y < h; y++) {

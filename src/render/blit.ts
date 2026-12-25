@@ -59,7 +59,13 @@ export function boundsOf(img: Picture): Bounds {
   const c = canvas.getContext('2d', { willReadFrequently: true });
   if (c?.getImageData) {
     c.drawImage(img, 0, 0, PROBE, PROBE);
-    const data = c.getImageData(0, 0, PROBE, PROBE).data;
+    let data: Uint8ClampedArray;
+    try {
+      data = c.getImageData(0, 0, PROBE, PROBE).data;
+    } catch {
+      known.set(img, b); // the browser will not let this picture be read: use all of it
+      return b;
+    }
     let x0 = PROBE;
     let y0 = PROBE;
     let x1 = -1;

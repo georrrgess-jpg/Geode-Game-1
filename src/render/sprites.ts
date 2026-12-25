@@ -1,33 +1,42 @@
 /// <reference types="vite/client" />
 /**
- * Pre-rendered 3D sprites (src/assets/<group>/<name>.webp), inlined into the single-file
- * build. Every caller must cope with a sprite that is missing or not decoded yet.
+ * Pre-rendered 3D sprites (src/assets/<group>/<name>.webp). The first screen's are inlined into the
+ * page; the rest are files beside it, in art/ (see vite.art.ts). Every caller must cope with a
+ * sprite that is missing or not decoded yet.
  */
-const files = import.meta.glob('../assets/**/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<
-  string,
-  string
->;
+import { beside, inlined } from 'virtual:art';
 
-const urls = new Map<string, string>(
-  Object.entries(files).map(([path, url]) => [path.replace('../assets/', '').replace('.webp', ''), url]),
-);
+const urls = new Map<string, string>(Object.entries(inlined));
+for (const name of beside) urls.set(name, `art/${name}.webp`);
 const images = new Map<string, HTMLImageElement>();
 
-/** Data URL for DOM use, e.g. spriteUrl('icon/coin'). */
+/** A URL for DOM use, e.g. spriteUrl('icon/coin'). */
 export const spriteUrl = (name: string): string | undefined => urls.get(name);
+
+const RETRY_MS = [1_500, 6_000, 20_000];
+
+/** Starts fetching a picture. One that fails to arrive is asked for a few more times. */
+function load(name: string): HTMLImageElement | null {
+  let img = images.get(name);
+  if (img) return img;
+  const url = urls.get(name);
+  if (!url || typeof Image === 'undefined') return null;
+  img = new Image();
+  img.decoding = 'async';
+  let tries = 0;
+  img.onerror = () => {
+    const wait = RETRY_MS[tries++];
+    if (wait !== undefined && !url.startsWith('data:')) setTimeout(() => (img!.src = `${url}?again=${tries}`), wait);
+  };
+  img.src = url;
+  images.set(name, img);
+  return img;
+}
 
 /** The decoded image, or null while it is missing or still loading. */
 export function sprite(name: string): HTMLImageElement | null {
-  let img = images.get(name);
-  if (!img) {
-    const url = urls.get(name);
-    if (!url || typeof Image === 'undefined') return null;
-    img = new Image();
-    img.decoding = 'async';
-    img.src = url;
-    images.set(name, img);
-  }
-  return img.complete && img.naturalWidth > 0 ? img : null;
+  const img = load(name);
+  return img && img.complete && img.naturalWidth > 0 ? img : null;
 }
 
 /** The small renders are 256px: past this many device pixels they start to look soft. */
@@ -55,17 +64,33 @@ export function drawSprite(
 }
 
 /**
- * Start decoding sprites (all, or those whose name starts with one of the prefixes). The large
- * doubles are left out: they cost memory, so they decode when something first draws that big.
+ * Start decoding sprites (those whose name starts with one of the prefixes). The large doubles are
+ * left out: they cost memory, so they decode when something first draws that big.
  */
 export function preloadSprites(...prefixes: string[]): Promise<void> {
-  const wanted = [...urls.keys()].filter(
-    (n) => !n.includes('/hero/') && (!prefixes.length || prefixes.some((p) => n.startsWith(p))),
-  );
-  return Promise.all(
-    wanted.map((name) => {
-      sprite(name);
-      return images.get(name)?.decode().catch(() => undefined);
-    }),
-  ).then(() => undefined);
+  const wanted = [...urls.keys()].filter((n) => !n.includes('/hero/') && prefixes.some((p) => n.startsWith(p)));
+  return Promise.all(wanted.map((name) => load(name)?.decode().catch(() => undefined))).then(() => undefined);
+}
+
+const AT_ONCE = 6;
+
+/**
+ * Fetch every other picture in the background, a few at a time and `first` before the rest, so a
+ * screen opened later finds its art already here. Only the bytes are fetched: nothing is decoded.
+ */
+export function warmSprites(first: string[] = []): void {
+  const rank = (n: string): number => {
+    const i = first.findIndex((p) => n.startsWith(p));
+    return i < 0 ? first.length : i;
+  };
+  const queue = beside.filter((n) => !images.has(n) && !n.includes('/hero/')).sort((a, b) => rank(a) - rank(b));
+  const next = (): void => {
+    const name = queue.shift();
+    const img = name && load(name);
+    if (!name) return;
+    if (!img || img.complete) return next();
+    img.addEventListener('load', next, { once: true });
+    img.addEventListener('error', next, { once: true });
+  };
+  for (let i = 0; i < AT_ONCE; i++) next();
 }

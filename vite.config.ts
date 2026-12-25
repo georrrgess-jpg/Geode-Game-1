@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { artFiles } from './vite.art';
 
 /** Served path under audio/ -> source folder. Every .mp3 in it ships. */
 const AUDIO: Record<string, string> = {
@@ -40,11 +41,11 @@ function audioFiles(): Plugin {
   };
 }
 
-// The build is one self-contained dist/index.html (scripts, styles, fonts and pictures inlined)
-// plus the audio files in dist/audio/. Opened from disk, the page plays synthesised sound instead.
+// The build is dist/index.html (scripts, styles, fonts and first-screen pictures inlined) plus the
+// files in dist/art/ and dist/audio/. Without them the page draws and synthesises its own.
 export default defineConfig({
   base: './',
-  plugins: [viteSingleFile(), audioFiles()],
+  plugins: [artFiles(), viteSingleFile(), audioFiles()],
   build: {
     target: 'es2020',
     assetsInlineLimit: 100_000_000,
