@@ -231,11 +231,11 @@ def basalt_core():
                   T.gem('#F07A12' if i % 3 else '#FFB03A', 0.34))
     T.heart(0.5, 0.57, 0.19, '#FFB52E', d=0.42)
     T._keep.append((0.5, 0.575, 0.13))  # cracks stay on the rock, never across the opening
-    for u, v in ((0.385, 0.47), (0.615, 0.47), (0.36, 0.62), (0.64, 0.62), (0.45, 0.73), (0.55, 0.73)):
-        T.cracks(u, v, AMBER, n=3, length=0.08, size=0.01, seed=6)
     for side in (-1, 1):  # half a chest plate hangs on either side
         half = [(0, 0.31), (0.06, 0.12), (-0.03, -0.02), (0.05, -0.16), (0, -0.31), (0.16, -0.29), (0.3, 0), (0.16, 0.29)]
         T.plate([(x * side, y) for x, y in half], 0.5 + side * 0.112, 0.575, 0.42, 0.14, s, bevel=0.035, turn=side * -0.22)
+        T.cracks(0.5 + side * 0.165, 0.565, AMBER, n=3, length=0.1, size=0.01, seed=11)
+        T.cracks(0.5 + side * 0.04, 0.755, AMBER, n=3, length=0.08, size=0.01, seed=6)
     for u, v, r, t in ((0.43, 0.925, 0.1, 0.5), (0.565, 0.93, 0.09, -0.8), (0.5, 0.945, 0.07, 0.1)):  # fallen column ends
         T.prism(P(u, v, 0.95), Vector((math.cos(t), -0.5, 0.25)), r, 0.26, slate_dark(), bevel=0.03)
 
@@ -523,10 +523,10 @@ def sphinx_head(state, seed=30):
     for s in (-1, 1):
         for i in range(7):
             v, k = 0.445 + i * 0.0285, i / 6
-            half = (0.052 - 0.014 * k) * V
-            T.plate([(-half, -0.043), (half, -0.043), (half * 1.03, 0.043), (-half * 1.03, 0.043)], 0.5 + s * (0.218 + 0.004 * k + swing * k), v, 0.5 + 0.09 * k, 0.26,
+            half = (0.05 - 0.014 * k) * V
+            T.plate([(-half, -0.043), (half, -0.043), (half * 1.03, 0.043), (-half * 1.03, 0.043)], 0.5 + s * (0.217 - 0.02 * k + swing * k), v, 0.5 + 0.09 * k, 0.26,
                     (cream, deep)[i % 2], bevel=0.028)
-        T.plate([(-0.125, -0.022), (0.125, -0.022), (0.125, 0.022), (-0.125, 0.022)], 0.5 + s * (0.222 + swing), 0.6365, 0.6, 0.28, T.brass(), bevel=0.02)
+        T.plate([(-0.115, -0.022), (0.115, -0.022), (0.115, 0.022), (-0.115, 0.022)], 0.5 + s * (0.197 + swing), 0.6365, 0.6, 0.28, T.brass(), bevel=0.02)
     # ears that stand through it
     for s in (-1, 1):
         for size, m, d in ((1.0, pale, 0.18), (0.6, deep, 0.29)):
@@ -537,7 +537,7 @@ def sphinx_head(state, seed=30):
     for s in (-1, 1):
         round_stone(1302 + s, 0.27, pale, P(0.5 + s * 0.135, 0.385, 0.42), (1.05, 0.9, 0.86), rough=0.05, cuts=2, sub=5)  # cheeks
         round_stone(1305 + s, 0.17, cream, P(0.5 + s * 0.043, 0.418, 0.74), (1.05, 0.9, 0.78), rough=0.03, cuts=1, sub=5)  # muzzle
-    round_stone(1308, 0.13, cream, P(0.5, 0.466, 0.68), (1.15, 0.9, 0.7), rough=0.03, cuts=1, sub=5)
+    round_stone(1308, 0.13, cream, P(0.5, 0.468, 0.76), (1.15, 0.9, 0.7), rough=0.03, cuts=1, sub=5)
     round_stone(1309, 0.16, pale, P(0.5, 0.335, 0.66), (0.48, 0.8, 1.3), rough=0.03, cuts=1, sub=5)  # bridge of the nose
     T.plate([(-0.085, 0.045), (0.085, 0.045), (0.05, -0.03), (0.0, -0.06), (-0.05, -0.03)], 0.5, 0.388, 0.9, 0.1, T.paint('#7A2A22', 0.2, 1.0), bevel=0.03)
     # eyes with a painted line that runs out to the temple
@@ -563,7 +563,7 @@ def sphinx_head(state, seed=30):
             u, v, _ = T.uvd(q)
             h = T.hit(u, v)
             string.append(P(u, v, (h[0] if h else 0.0) + 0.05))
-        T.tube(string, 0.011, T.line_mat())
+        T.tube(string, 0.011, T.paint('#6A2C18', 0.5, 0.2))
         for i, at in enumerate((4, 9, 14)):
             lantern(string[at] + TOWARD * 0.07 - UPRIGHT * 0.05, 0.92, not beaten or i == 1)
 
@@ -625,7 +625,7 @@ def sphinx(state):
     # a broad collar of layers under the chin
     if not beaten:
         for k, (r, m) in enumerate(((0.205, deep), (0.178, cream), (0.15, red))):
-            T.plate(T.ngon(40, r * V, 0, 0.92, 0.66), 0.5, 0.545, 0.62 + 0.05 * k, 0.12, m, bevel=0.03)
+            T.plate(T.ngon(40, r * V, 0, 0.92, 0.66), 0.5, 0.555, 0.6 + 0.05 * k, 0.12, m, bevel=0.03)
     sphinx_head(state)
     # jade growing at its feet, and drifted sand
     for u, v, h, t in ((0.1, 0.93, 0.36, -0.2), (0.135, 0.94, 0.24, 0.35), (0.078, 0.94, 0.2, -0.5), (0.915, 0.93, 0.3, 0.2), (0.88, 0.94, 0.2, -0.3)):
@@ -646,8 +646,9 @@ def sphinx(state):
         T._keep.append((0.5, 0.655, 0.14))  # cracks stay on the rock, never across the opening
         for i, (side, turn, r) in enumerate(((1, 0.62, 1.0), (1, -0.02, 1.12), (1, -0.72, 1.0), (-1, 0.55, 1.05), (-1, -0.1, 1.05), (-1, -0.8, 1.05))):
             shard(0.5 + side * math.cos(turn) * 0.162, 0.665 - math.sin(turn) * 0.17, 0.6 - 0.06 * (turn > 0.3), r, 1370 + i)
-        for u, v in ((0.31, 0.7), (0.69, 0.7), (0.4, 0.86), (0.6, 0.86)):
-            T.cracks(u, v, JADE, n=4, length=0.09, size=0.01, seed=5)
+        shard(0.5, 0.862, 0.6, 0.85, 1377)
+        for u, v in ((0.235, 0.7), (0.765, 0.7)):
+            T.cracks(u, v, JADE, n=4, length=0.1, size=0.01, seed=5)
     for i, (x, y) in enumerate(a):
         if beaten:
             if i in (4, 6):
@@ -661,8 +662,17 @@ def sphinx(state):
         T.chips(red, 63, 9, [(0.08, 0.5), (0.16, 0.2), (0.24, 0.07), (0.77, 0.07), (0.85, 0.2), (0.9, 0.35), (0.04, 0.72), (0.12, 0.36), (0.965, 0.8)])
 
 
+def sphinx_bust():
+    T.plate([(-0.66, 0.3), (0.66, 0.3), (0.58, -0.3), (-0.58, -0.3)], 0.5, 0.548, 0.05, 0.9, strata(), bevel=0.1)
+    for k, (r, m) in enumerate(((0.2, sand(3)), (0.172, sand(1)), (0.143, sand(0)))):
+        T.plate(T.ngon(40, r * V, 0, 0.92, 0.58), 0.5, 0.52, 0.52 + 0.05 * k, 0.12, m, bevel=0.03)
+    sphinx_head('idle')
+    for x, y in T.anchors(3)[:3]:
+        T.socket(x, y, JADE, 'idle')
+
+
 T.BUILD[3] = sphinx
-T.HEAD[3] = lambda: (sphinx_head('idle'), T.socket(0.5, 0.19, JADE, 'idle'), T.socket(0.35, 0.38, JADE, 'idle'), T.socket(0.65, 0.38, JADE, 'idle'))
+T.HEAD[3] = sphinx_bust
 
 
 # ---------------------------------------------------------------- 4, The Grotto Heart
@@ -804,6 +814,7 @@ def grotto(state):
     a = T.anchors(4)
     beaten = state == 'broken'
     rock, dark, pale = teal_rock(), teal_dark(), teal_pale()
+    T.dim(key=0.85, rim=0.7, back=0.4)  # wet dark stone mirrors both lights and burnt out white at the edges
     lean = 0.028 if beaten else 0.0
     body = heart_stone(rock)
     if beaten:
@@ -846,8 +857,9 @@ def grotto(state):
             T.crystal(P(u, v, 0.1), to.normalized() * 0.8 + TOWARD * 0.6, 0.058 * rnd.uniform(0.8, 1.25), 0.25 * rnd.uniform(0.8, 1.2),
                       T.gem('#7A2BD6' if i % 3 else '#C58BFF', 0.24))
         T.heart(0.5, 0.315, 0.225, '#D08BFF', d=0.72)
-        for u, v in ((0.38, 0.3), (0.62, 0.32), (0.41, 0.4), (0.585, 0.43), (0.475, 0.512)):
-            T.cracks(u, v, VIOLET, n=4, length=0.08, size=0.01, seed=5)
+        T._keep.append((0.5, 0.34, 0.115))  # cracks stay on the rock, never across the opening
+        for u, v in ((0.378, 0.35), (0.622, 0.352)):
+            T.cracks(u, v, VIOLET, n=4, length=0.11, size=0.01, seed=5)
     for i, (x, y) in enumerate(a):
         if beaten:
             if i == 2:
@@ -861,6 +873,7 @@ def grotto(state):
 
 
 def grotto_head():
+    T.dim(key=0.85, rim=0.7, back=0.4)
     heart_stone(teal_rock())
     for s in (-1, 1):
         x = 0.5 + s * 0.262

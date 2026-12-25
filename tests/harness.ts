@@ -72,7 +72,7 @@ export const isReady = (v: RenderView): boolean =>
   v.geode.hitsDone < v.geode.hitsNeeded;
 
 function needleFits(v: RenderView, grade: HitGrade): boolean {
-  const d = Math.abs(v.needle - 0.5);
+  const d = Math.abs(v.needle - v.zones.center);
   const z = v.zones;
   if (grade === 'JACKPOT') return d <= z.jackpotHalf * 0.8;
   if (grade === 'PERFECT') return d > z.jackpotHalf * 1.2 && d <= z.perfectHalf * 0.85;

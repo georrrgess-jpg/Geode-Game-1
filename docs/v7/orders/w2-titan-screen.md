@@ -89,3 +89,10 @@ colours with two eyes, and the spots and rings as normal.
 ## Report
 Pictures; the two scripted results; any model number that felt wrong with your proposal; lines
 changed in files you do not own; what is left.
+
+## Added by the lead, 09:00 UTC (final art is in)
+- Heart centres in the broken pictures (x, y of the picture), for bursts and glows: 1 (0.538, 0.185), 2 (0.5, 0.57), 3 (0.5, 0.645), 4 (0.5, 0.315), 5 (0.50, 0.785), 6 (0.50, 0.625), 7 (0.50, 0.752), 8 (0.485, 0.29).
+- Swap hurt for broken under the white flash. Never cross-fade them: the bodies move apart.
+- Rings on Titan 1's blue beard and on Titan 4 need a dark under-stroke. The embers round Titan 6 are yours to draw.
+- `late` in `fight.tap` = performance.now() minus the last drawn frame's time, plus about 0.04 s. `view()` returns one refilled object: do not keep it.
+- Titans open at place 2 (DESIGN 3.3). Hide the entry until place 2 is open.

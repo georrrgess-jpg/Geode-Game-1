@@ -40,6 +40,7 @@ export function defaultSave(now: number = Date.now()): SaveState {
     dailyLast: '', dailyCount: 0, tutorial: 0, tips: [], musicVol: 0.8, sfxVol: 1, haptics: true,
     skills: {}, hammerCracks: {}, masteryStars: 0, powerCredit: 0, dig: defaultDig(), vault: defaultVault(),
     titan: defaultTitan(), radiant: {}, radiantDry: 0, pass: defaultPass(), critter: { caught: 0, lastAt: 0 },
+    records: { bestSize: {}, bestFever: 0, bestStreak: 0, bestRecut: 0 },
   };
 }
 
@@ -148,6 +149,7 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
 
   const discovered = crystalCounts(raw.discovered);
   const critter = isRecord(raw.critter) ? raw.critter : {};
+  const records = isRecord(raw.records) ? raw.records : {};
 
   const shelfClaimed = [...new Set(list(raw.shelfClaimed))].filter(
     (t): t is number => typeof t === 'number' && Number.isInteger(t) && t >= 1 && t <= MAX_TIER,
@@ -218,6 +220,12 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     radiantDry: int(raw.radiantDry, 0, MAX_AMOUNT),
     pass: sanitizePass(raw.pass),
     critter: { caught: int(critter.caught, 0, MAX_AMOUNT), lastAt: int(critter.lastAt, 0, MAX_AMOUNT) },
+    records: {
+      bestSize: crystalCounts(records.bestSize),
+      bestFever: int(records.bestFever, 0, MAX_AMOUNT),
+      bestStreak: int(records.bestStreak, 0, MAX_AMOUNT),
+      bestRecut: int(records.bestRecut, 0, MAX_AMOUNT),
+    },
   };
   // A save without the v4 fields is from before it (see legacyPowerCredit).
   save.powerCredit = raw.powerCredit === undefined && raw.skills === undefined

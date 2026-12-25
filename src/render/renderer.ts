@@ -33,6 +33,14 @@ import {
 import { makeCanvas, pinDensity } from './geodeUtil';
 import { Rehearsal } from './rehearsal';
 import { Vfx } from './vfx';
+import { layers, stageTaken } from './layers';
+import './fxFrenzy';
+import './fxMega';
+import './fxStreak';
+import './fxRecut';
+import './fxRadiant';
+import './fxTrophy';
+import './fxMole';
 
 const IDLE_AFTER = 10;
 const IDLE_TWIRL = 1.15;
@@ -545,6 +553,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       vfx.hushed = paused;
       vfx.holdBanner = !!view.split && view.split.t < Math.min(1.1, view.split.duration * 0.75);
       vfx.update(step, dt);
+      for (const l of layers) l.update?.(step, view, stage);
       if (breaking && (!view.split || view.split.t >= (reveal?.hold ?? 0))) {
         const e = breaking;
         breaking = null;
@@ -640,128 +649,133 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         drawRevealDim(ctx, stage, layout, lit, revealT);
         ctx.restore();
       }
+      for (const l of layers) l.drawBack?.(ctx, view, stage, layout);
       vfx.drawRays(ctx);
       if (lit && view.split) drawBreakBack(ctx, stage, lit, view.split.t, reduced);
       if (exit) drawExit(ctx, stage, exit, reduced);
 
-      // geode: wiggles with the idle twirl, and crouches under a falling hammer
-      ctx.save();
-      if (idleTwirl && spinAge < spinDur && !view.split) {
-        const p = spinAge / spinDur;
-        ctx.translate(stage.geode.x, stage.benchY);
-        ctx.rotate(Math.sin(p * Math.PI * 6) * 0.055 * Math.sin(p * Math.PI));
-        ctx.translate(-stage.geode.x, -stage.benchY);
-      } else if (view.swing && !view.swing.isAuto && !view.split && !reduced) {
-        const t = view.swing.t * view.swing.t;
-        ctx.translate(stage.geode.x, stage.benchY);
-        ctx.scale(1 + 0.03 * t, 1 - 0.045 * t);
-        ctx.translate(-stage.geode.x, -stage.benchY);
-      } else if (!reduced && impactAge < 0.3 && lastHitGrade !== 'MISS') {
-        // squash under the blow, then a jelly bounce back
-        const force = lastHitGrade === 'JACKPOT' ? 0.15 : lastHitGrade === 'PERFECT' ? 0.11 : 0.07;
-        const q = force * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
-        ctx.translate(stage.geode.x, stage.benchY);
-        ctx.scale(1 + q, 1 - q);
-        ctx.translate(-stage.geode.x, -stage.benchY);
-      }
-      if (reveal && view.split && !reveal.miss && view.split.t < reveal.hold && !reduced) {
-        // the shell strains and swells before it gives, harder for the rare ones
-        const k = view.split.t / reveal.hold;
-        const rank = rankOf(reveal);
-        const swell = 1 + k * k * (0.04 + rank * 0.025);
-        ctx.translate(stage.geode.x + Math.sin(clock * 140) * stage.geode.r * (0.02 + rank * 0.012) * (0.4 + k), stage.benchY);
-        ctx.scale(swell, swell);
-        ctx.translate(-stage.geode.x, -stage.benchY);
-      }
-      const options = geodeOptions(view);
-      wasOpen = view.split !== null;
-      drawGeodeBack(ctx, options);
-      // the greater the find, the higher the stone lifts off the bench before it bursts
-      if (reveal && view.split && !reveal.miss && !reduced) {
-        const late = view.split.t - reveal.hold;
-        const k = late < 0 ? (view.split.t / reveal.hold) ** 2 : clamp(1 - late / 0.14, 0, 1);
-        ctx.translate(0, -stage.geode.r * [0, 0, 0.08, 0.2][rankOf(reveal)]! * k);
-      }
-      if (lit) {
+      const taken = stageTaken(view);
+      if (!taken) {
+        // geode: wiggles with the idle twirl, and crouches under a falling hammer
         ctx.save();
-        ctx.globalAlpha *= revealMix;
-        drawRevealRays(ctx, stage, lit, revealT, reduced);
-        ctx.restore();
-      }
-      drawGeodeCore(ctx, options);
-      drawGeodeFront(ctx, options);
-      if (!view.split) chips.drawMarks(ctx, view, stage, clock, options.spawnAge);
-      ctx.restore();
-      if (reveal && view.split) {
-        drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
-        drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced, layout.width);
-      }
-
-      drawBuddyAt(view, 0);
-      drawBuddyAt(view, 2);
-
-      // hammer and its smear
-      const k = keysFor(view);
-      const pose = hammerPose(view, k);
-      lastGrip = pose;
-      const visual = keysVisual!;
-      const style = visual === 'cosmic' ? 'comet' : view.streak >= 5 ? 'gold' : 'white';
-      const smearTime = style === 'comet' ? COMET_TIME : SMEAR_TIME;
-      // a skin with a trail of its own replaces the smear and the after-images
-      const ownTrail = skinOwnsTrail();
-      if (!ownTrail && view.swing && !view.swing.isAuto) {
-        const t = view.swing.t;
-        const sk = clamp((t - ANTICIPATION) / (1 - ANTICIPATION), 0, 1) ** 3;
-        ctx.save();
-        drawSmear(ctx, k, Math.max(0, sk - 0.72), sk, clamp(sk * 3, 0, 1), style, clock);
-        ctx.restore();
-      } else if (!ownTrail && impactAge < smearTime) {
-        const p = impactAge / smearTime;
-        ctx.save();
-        drawSmear(ctx, k, (style === 'comet' ? 0 : 0.12) + p * 0.8, 1, 1 - p * p, style, clock);
-        ctx.restore();
-      }
-      // after-images of the metal along the arc, while it is moving fast
-      if (!ownTrail && !reduced && !view.recut) {
-        let lead = -1;
-        let fade = 0;
-        if (view.swing && !view.swing.isAuto && view.swing.t > ANTICIPATION + 0.12) {
-          lead = view.swing.t;
-          fade = 1;
-        } else if (!view.swing && impactAge < 0.08) {
-          lead = 1;
-          fade = 1 - impactAge / 0.08;
+        if (idleTwirl && spinAge < spinDur && !view.split) {
+          const p = spinAge / spinDur;
+          ctx.translate(stage.geode.x, stage.benchY);
+          ctx.rotate(Math.sin(p * Math.PI * 6) * 0.055 * Math.sin(p * Math.PI));
+          ctx.translate(-stage.geode.x, -stage.benchY);
+        } else if (view.swing && !view.swing.isAuto && !view.split && !reduced) {
+          const t = view.swing.t * view.swing.t;
+          ctx.translate(stage.geode.x, stage.benchY);
+          ctx.scale(1 + 0.03 * t, 1 - 0.045 * t);
+          ctx.translate(-stage.geode.x, -stage.benchY);
+        } else if (!reduced && impactAge < 0.3 && lastHitGrade !== 'MISS') {
+          // squash under the blow, then a jelly bounce back
+          const force = lastHitGrade === 'JACKPOT' ? 0.15 : lastHitGrade === 'PERFECT' ? 0.11 : 0.07;
+          const q = force * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
+          ctx.translate(stage.geode.x, stage.benchY);
+          ctx.scale(1 + q, 1 - q);
+          ctx.translate(-stage.geode.x, -stage.benchY);
         }
-        for (let j = 3; j >= 1 && lead > 0; j--) {
-          const t = lead - j * 0.075;
-          if (t <= ANTICIPATION) continue;
-          const ghost = swingPose(k, swingFrom ?? k.rest, t);
-          drawStageHammer(ctx, visual, {
-            ...ghost, length: poseLength(k, ghost), electric: 0, ghost: true, alpha: (0.46 - j * 0.11) * fade,
-          }, clock);
+        if (reveal && view.split && !reveal.miss && view.split.t < reveal.hold && !reduced) {
+          // the shell strains and swells before it gives, harder for the rare ones
+          const k = view.split.t / reveal.hold;
+          const rank = rankOf(reveal);
+          const swell = 1 + k * k * (0.04 + rank * 0.025);
+          ctx.translate(stage.geode.x + Math.sin(clock * 140) * stage.geode.r * (0.02 + rank * 0.012) * (0.4 + k), stage.benchY);
+          ctx.scale(swell, swell);
+          ctx.translate(-stage.geode.x, -stage.benchY);
         }
-      }
-      drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
-      // the worn skin's own burst where the head landed
-      if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
-        ctx.save();
-        drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r);
+        const options = geodeOptions(view);
+        wasOpen = view.split !== null;
+        drawGeodeBack(ctx, options);
+        // the greater the find, the higher the stone lifts off the bench before it bursts
+        if (reveal && view.split && !reveal.miss && !reduced) {
+          const late = view.split.t - reveal.hold;
+          const k = late < 0 ? (view.split.t / reveal.hold) ** 2 : clamp(1 - late / 0.14, 0, 1);
+          ctx.translate(0, -stage.geode.r * [0, 0, 0.08, 0.2][rankOf(reveal)]! * k);
+        }
+        if (lit) {
+          ctx.save();
+          ctx.globalAlpha *= revealMix;
+          drawRevealRays(ctx, stage, lit, revealT, reduced);
+          ctx.restore();
+        }
+        drawGeodeCore(ctx, options);
+        drawGeodeFront(ctx, options);
+        if (!view.split) chips.drawMarks(ctx, view, stage, clock, options.spawnAge);
         ctx.restore();
+        if (reveal && view.split) {
+          drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
+          drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced, layout.width);
+        }
+
+        drawBuddyAt(view, 0);
+        drawBuddyAt(view, 2);
+
+        // hammer and its smear
+        const k = keysFor(view);
+        const pose = hammerPose(view, k);
+        lastGrip = pose;
+        const visual = keysVisual!;
+        const style = visual === 'cosmic' ? 'comet' : view.streak >= 5 ? 'gold' : 'white';
+        const smearTime = style === 'comet' ? COMET_TIME : SMEAR_TIME;
+        // a skin with a trail of its own replaces the smear and the after-images
+        const ownTrail = skinOwnsTrail();
+        if (!ownTrail && view.swing && !view.swing.isAuto) {
+          const t = view.swing.t;
+          const sk = clamp((t - ANTICIPATION) / (1 - ANTICIPATION), 0, 1) ** 3;
+          ctx.save();
+          drawSmear(ctx, k, Math.max(0, sk - 0.72), sk, clamp(sk * 3, 0, 1), style, clock);
+          ctx.restore();
+        } else if (!ownTrail && impactAge < smearTime) {
+          const p = impactAge / smearTime;
+          ctx.save();
+          drawSmear(ctx, k, (style === 'comet' ? 0 : 0.12) + p * 0.8, 1, 1 - p * p, style, clock);
+          ctx.restore();
+        }
+        // after-images of the metal along the arc, while it is moving fast
+        if (!ownTrail && !reduced && !view.recut) {
+          let lead = -1;
+          let fade = 0;
+          if (view.swing && !view.swing.isAuto && view.swing.t > ANTICIPATION + 0.12) {
+            lead = view.swing.t;
+            fade = 1;
+          } else if (!view.swing && impactAge < 0.08) {
+            lead = 1;
+            fade = 1 - impactAge / 0.08;
+          }
+          for (let j = 3; j >= 1 && lead > 0; j--) {
+            const t = lead - j * 0.075;
+            if (t <= ANTICIPATION) continue;
+            const ghost = swingPose(k, swingFrom ?? k.rest, t);
+            drawStageHammer(ctx, visual, {
+              ...ghost, length: poseLength(k, ghost), electric: 0, ghost: true, alpha: (0.46 - j * 0.11) * fade,
+            }, clock);
+          }
+        }
+        drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
+        // the worn skin's own burst where the head landed
+        if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
+          ctx.save();
+          drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r);
+          ctx.restore();
+        }
+        // the right-hand helper stands in front of the resting handle
+        drawBuddyAt(view, 1);
+        // nothing stands in front of the find
+        if (reveal && view.split) {
+          drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
+          if (!layout.lean) drawBreakNear(ctx, stage, reveal, view.split.t, geodeOpts.tier, reduced);
+        }
+        if (!view.recut && !view.recutOffer) chips.drawTag(ctx, view, stage, clock);
+
       }
-      // the right-hand helper stands in front of the resting handle
-      drawBuddyAt(view, 1);
-      // nothing stands in front of the find
-      if (reveal && view.split) {
-        drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
-        if (!layout.lean) drawBreakNear(ctx, stage, reveal, view.split.t, geodeOpts.tier, reduced);
-      }
-      if (!view.recut && !view.recutOffer) chips.drawTag(ctx, view, stage, clock);
 
       // instruments stay steady
       ctx.setTransform(d, 0, 0, d, 0, 0);
       drawMoodEdges(ctx, stage, layout, heat, feverMix, clock, reduced);
       if (view.recut) drawRecutDial(ctx, stage.dial, view, d, stage.y + stage.h, stage.y);
-      else if (!view.recutOffer) {
+      else if (!view.recutOffer && !taken) {
         drawTimingBar(ctx, stage.bar, view, d);
         // the find's name takes the resting meter's place, so it never hides the rock
         if (reveal && view.split) drawRevealPlate(ctx, stage, reveal, view.split.t, reduced);
@@ -770,6 +784,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       worldTransform(ox, oy, mag);
       pushIn();
       vfx.drawParticles(ctx);
+      for (const l of layers) l.drawFront?.(ctx, view, stage, layout);
       ctx.setTransform(d, 0, 0, d, 0, 0);
       vfx.drawFlash(ctx, layout.width, layout.height);
       vfx.drawCoins(ctx);
@@ -786,12 +801,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       ctx.restore();
       // a quick player's swing is on its way already: better a little work now than all of it at the blow
-      if (!view.split && !view.recut) rehearsal.tick(view, options, stage, layout, visual, reduced);
+      if (!view.split && !view.recut && !taken) rehearsal.tick(view, geodeOpts, stage, layout, keysVisual!, reduced);
       pinDensity(0);
     },
 
     handle(e, view) {
       current = view;
+      for (const l of layers) l.handle?.(e, view, stage);
       switch (e.type) {
         case 'swing':
           if (!e.isAuto) {
@@ -888,11 +904,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       apply(e);
     },
 
-    pointer(x, y, view): SecretId | null {
+    pointer(x, y, view): SecretId | 'critter' | 'block' | null {
       current = view;
       lastActive = clock;
       // While the re-cut dial spins, every tap belongs to the dial.
       if (view.phase === 'RECUT' || view.phase === 'OFFLINE_CLAIM') return null;
+      for (const l of layers) {
+        const taken = l.pointer?.(x, y, view, stage);
+        if (taken) return taken;
+      }
       // front-most buddy first
       for (let i = Math.min(view.buddyCount, stage.buddies.length) - 1; i >= 0; i--) {
         const b = stage.buddies[i]!;
@@ -912,6 +932,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       return id;
     },
+
+    toRock: (x, y) => ({ u: (x - stage.geode.x) / stage.geode.r, v: (y - stage.geode.y) / stage.geode.r }),
 
     onPickup(fn) {
       pickup = fn;

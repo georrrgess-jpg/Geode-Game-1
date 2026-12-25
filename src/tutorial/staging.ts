@@ -49,6 +49,8 @@ const GOALS_AT = 6;
 const FORTUNE_AT = 25;
 const CHEST_AT = 60;
 const VAULT_MINUTES = 5;
+/** A day's wanted crystal can fill the key ring in the first minute: the rest of the board goes first. */
+const KEYS_MINUTES = 2;
 /** The map arrives while the next place is still being saved for. */
 const MAP_SAVED = 0.5;
 /** Seconds of play between two arrivals, and how long the bar speaks of one. */
@@ -114,7 +116,7 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
     {
       id: 'vault', nodes: '.vault-btn, .nav-shop', icon: hammersIcon, text: () => 'New hammers and hammer skins', opens: 'vault-btn',
       due: () => minutes() >= VAULT_MINUTES,
-      now: () => has('vault-intro') || engine.state().vault.keys >= KEYS_WAITING,
+      now: () => has('vault-intro') || (minutes() >= KEYS_MINUTES && engine.state().vault.keys >= KEYS_WAITING),
     },
   ];
 

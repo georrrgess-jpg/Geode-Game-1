@@ -666,6 +666,10 @@
   .dg-perk .ico { width: 26px; height: 26px; }
 }
 @container shell (max-width: 359px) {
+  /* the deeper the floor, the longer this line: "Floor 12 · +8 swings" still clears the rim at 320 */
+  .dg-actions { gap: 10px; }
+  .dg-actions .btn { padding-left: 4px; padding-right: 4px; }
+  .dg-actions small { font-size: 11px; }
   .dg-play { padding-left: 9px; padding-right: 9px; }
   .dg-haul { gap: 2px 6px; padding: 3px 8px; }
   .dg-amt { font-size: 13px; }
@@ -694,7 +698,9 @@
   .dg-play > .dg-goal { grid-row: 2; }
   .dg-play > .dg-meters { grid-row: 3; }
   .dg-play > .dg-bossbar { grid-row: 4; }
-  .dg-play > .dg-actions { grid-row: 5; align-self: end; }
+  .dg-play > .dg-actions { grid-row: 5; align-self: end; gap: 8px; }
+  .dg-play > .dg-actions .btn { padding-left: 4px; padding-right: 4px; }
+  .dg-play > .dg-actions small { font-size: 11px; }
   .dg-play > .dg-wrap { grid-column: 1; grid-row: 1 / 6; }
   .dg-camp {
     display: grid;

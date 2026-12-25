@@ -247,6 +247,8 @@ export function zonesFor(
 ): Zones {
   const perfect = perfectHalf(opts.hammerLevel, opts);
   return {
+    center: 0.5,
+    second: null,
     jackpotHalf: jackpotHalf(opts.hammerLevel, opts.hammer),
     perfectHalf: perfect,
     goodHalf: Math.max(GOOD_HALF, perfect + 0.08),
@@ -254,7 +256,9 @@ export function zonesFor(
 }
 
 export function gradeForNeedle(needle: number, z: Zones): HitGrade {
-  const d = Math.abs(needle - 0.5);
+  let d = Math.abs(needle - z.center);
+  // the second green of a twin pattern may be narrower: measure it on the first one's scale
+  if (z.second) d = Math.min(d, Math.abs(needle - z.second.center) / z.second.scale);
   if (d <= z.jackpotHalf) return 'JACKPOT';
   if (d <= z.perfectHalf) return 'PERFECT';
   if (d <= z.goodHalf) return 'GOOD';

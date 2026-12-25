@@ -133,8 +133,8 @@
   text-align: center;
 }
 .artisan-art { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-/* rewards waiting: a "!" on the far side from the level, so the two never read as one number */
-.artisan .dot { left: -4px; right: auto; top: -3px; min-width: 19px; width: 19px; height: 19px; padding: 0; font-size: 0; }
+/* rewards waiting: a "!" at the medal's right shoulder, off its picture and away from the screen's corner */
+.artisan .dot { right: -5px; top: -3px; min-width: 19px; width: 19px; height: 19px; padding: 0; font-size: 0; }
 .artisan .dot::after { content: '!'; font-size: 13px; }
 .artisan.has-dot .artisan-ring { box-shadow: 0 0 0 1.5px var(--ink), 0 0 14px 7px rgba(255, 215, 60, 0.85); }
 
@@ -1146,6 +1146,7 @@
   to { transform: translate(8px, calc(var(--crack-h) * -1)) scale(0.2); opacity: 0; }
 }
 .crack.is-fever .crack-embers { display: block; }
+.crack.is-fever .crack-fever::before { display: none; }
 .crack.is-fever .crack-glow { box-shadow: 0 0 34px 16px rgba(255, 200, 40, 1); animation: fever-glow 0.4s ease-in-out infinite alternate; }
 .crack.is-fever .crack-face { background: linear-gradient(180deg, #c0521a, #6a1c10); box-shadow: inset 0 0 0 2.5px #fff3b0, 0 0 0 2px var(--ink), 0 5px 0 1px #4a1208, 0 6px 0 2.5px var(--ink); }
 .crack.is-fever .crack-fever > i { height: 100%; background: repeating-linear-gradient(115deg, #ffe44d 0 14px, #ff8a0a 14px 28px); transition: none; }

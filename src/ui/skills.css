@@ -31,7 +31,7 @@
 .sk-tree { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 7px 4px 5px; }
 .sk-grid {
   /* the height of everything in the tree but its three stones; an opened row brings its promises along */
-  --used: 240px;
+  --used: 250px;
   position: relative;
   display: grid;
   flex: 1 0 auto;
@@ -45,8 +45,8 @@
   overflow: clip;
   margin: auto 0;
 }
-.sk-grid:has(.sk-gate.is-open) { --used: 266px; }
-.sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 294px; }
+.sk-grid:has(.sk-gate.is-open) { --used: 276px; }
+.sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 304px; }
 .sk-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .sk-wire path { fill: none; stroke-linecap: round; }
 .sk-wire .w-case { stroke: #07181b; stroke-width: 9; }
@@ -443,12 +443,12 @@
 .sk-learn.btn-slate span { font-size: clamp(14px, 4.2cqw, 17px); }
 
 /* with rows open and little room, the promises go: the card below tells the same of the stone picked */
-@container bench (max-height: 425px) {
-  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 252px; }
+@container bench (max-height: 440px) or (max-width: 345px) {
+  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 262px; }
   .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) .sk-promise { display: none; }
 }
-@container bench (max-height: 397px) {
-  .sk-grid:has(.sk-gate.is-open) { --used: 252px; }
+@container bench (max-height: 415px) {
+  .sk-grid:has(.sk-gate.is-open) { --used: 262px; }
   .sk-grid:has(.sk-gate.is-open) .sk-promise { display: none; }
 }
 
@@ -486,6 +486,9 @@
 @container shell (max-height: 540px) and (min-width: 500px) {
   .sheet-body.is-split.skills-body { flex-direction: row; }
   .sk-bench { flex: 1 1 56%; margin-right: 0; }
+  .sk-tree { padding-top: 1px; padding-bottom: 2px; }
+  .sk-grid { grid-template-rows: auto auto minmax(18px, 1fr) auto minmax(18px, 1fr) auto auto; }
+  .sk-points { margin-top: 1px; }
   .sk-detail { flex: 0 0 43%; justify-content: center; overflow: hidden; border-top: 0; border-left: 3px solid var(--brass); }
   .sk-d-gem { display: block; width: 44px; }
   .sk-d-name { flex-direction: column; gap: 0; }

@@ -165,7 +165,7 @@ function swing(page: Page): Promise<boolean> {
           const age = performance.now() - started;
           const canPlay = game.phase === 'IDLE' || game.phase === 'FEVER';
           // After a few seconds give up on precision and just swing.
-          if (canPlay && (Math.abs(game.needle - 0.5) <= 0.04 || age > 4_000)) {
+          if (canPlay && (Math.abs(game.needle - game.aim) <= 0.04 || age > 4_000)) {
             const button = document.querySelector('[data-testid="crack-btn"]')!;
             const init = { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
             button.dispatchEvent(new PointerEvent('pointerdown', { ...init, buttons: 1 }));
@@ -283,8 +283,13 @@ function audit(page: Page, o: AuditOptions = {}): Promise<string[]> {
         if (!shown(el)) continue;
         const min = 44;
         // offset sizes ignore transforms, so a pulsing button is measured at rest.
-        if (el.offsetWidth < min - 0.5 || el.offsetHeight < min - 0.5) {
-          faults.push(`${name(el)} is only ${el.offsetWidth}x${el.offsetHeight}px`);
+        // An invisible ::before or ::after that reaches past the edges takes the finger too.
+        const pads = (['::before', '::after'] as const).map((p) => getComputedStyle(el, p))
+          .filter((c) => c.content !== 'none' && c.position === 'absolute' && c.pointerEvents !== 'none');
+        const w = Math.max(el.offsetWidth, ...pads.map((c) => parseFloat(c.width) || 0));
+        const h = Math.max(el.offsetHeight, ...pads.map((c) => parseFloat(c.height) || 0));
+        if (w < min - 0.5 || h < min - 0.5) {
+          faults.push(`${name(el)} is only ${Math.round(w)}x${Math.round(h)}px`);
         }
       }
     }
@@ -430,7 +435,7 @@ test('a new player goes through the title screen and the whole tutorial with the
     } else if (turn % 9 === 0) await tapAt(page, turn % 18 === 0 ? 'nav-goals' : 'artisan');
     else {
       await page.waitForFunction(
-        () => Math.abs(window.__GEODE_DEBUG__!.needle - 0.5) < 0.08, undefined, { timeout: 5_000 },
+        () => Math.abs(window.__GEODE_DEBUG__!.needle - window.__GEODE_DEBUG__!.aim) < 0.08, undefined, { timeout: 5_000 },
       ).catch(() => undefined);
       await tapAt(page, 'crack-btn');
     }
@@ -570,6 +575,13 @@ for (const [width, height] of [[390, 844], [360, 640], [320, 568], [430, 932]] a
     await page.setViewportSize({ width, height });
     await boot(page, { artisanLevel: 3, chiselLevel: 1 });
     await settle(page);
+    await page.evaluate(() => window.__GEODE_DEBUG__!.forceRarity('COMMON')); // a crowned rock sends the place plate away
+    // ...and it takes a third of a second to fade back in
+    await page.waitForFunction(() => {
+      const plate = document.querySelector('[data-testid="tier-chip"]')!;
+      return getComputedStyle(plate).opacity === '1' ||
+        document.getElementById('shell')!.matches('[data-news], [data-toast], [data-trait-up], [data-nudge-under], [data-tip-up]');
+    });
     await expectMainHud(page, 'first screen');
     const crack = (await page.getByTestId('crack-btn').boundingBox())!;
     expect(crack.height).toBeGreaterThanOrEqual(60);

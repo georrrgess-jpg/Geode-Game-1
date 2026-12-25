@@ -21,11 +21,18 @@ import {
 import { MAX_AMOUNT, MAX_BOOST, MAX_CHESTS, MAX_LEVEL } from '../save/storage';
 import type {
   ActiveGeode, CrackResult, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase,
-  GoalType, HitGrade, MasteryInfo, PrestigeInfo, Rarity, RenderView, Reward, RockTrait, SaveState, SkillId,
-  SkillsInfo, SkillView, UpgradeKind, UpgradeLimit,
+  GoalType, HitGrade, MasteryInfo, MegaSpot, PrestigeInfo, Rarity, RenderView, Reward, RockTrait, SaveState, SkillId,
+  SkillsInfo, SkillView, UpgradeKind, UpgradeLimit, Zones,
 } from '../shared/types';
 import * as B from './balance';
 import { installDebugHook } from './debugHook';
+import { createCritter } from './critter';
+import { disguise, findMult, rollFind, rollLook, showTime } from './find';
+import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
+import { MEGA_SPOT_BONUS, megaSpotsFor, spotUnder } from './megaSpots';
+import { applyPattern, needleSpeedFor, rollPattern } from './pattern';
+import { RADIANT_PAY, radiantInfo, radiantMult, rollRadiant } from './radiant';
+import { afterGood, stepAt, stepRewards, streakNext } from './streak';
 import { inArc, TAU, type RecutDialState } from './dialState';
 
 /** A tap this long into a split (with nothing on offer) jumps to the next rock. */
@@ -44,7 +51,9 @@ const SPARE_LEVEL_GEMS = 5;
 const SPARE_FEVER_GEMS = 20;
 const SPARE_CHEST_GEMS = 10;
 /** Nothing special about the rock: what the QA hook and the tutorial start from. */
-const PLAIN = { isMega: false, isGolden: false, hitsNeeded: 1, trait: null, twinCrystalId: null } as const;
+const PLAIN = {
+  isMega: false, isGolden: false, hitsNeeded: 1, trait: null, twinCrystalId: null, hidden: null, pattern: 'plain', patternBonus: 1,
+} as const;
 /** A last daily claim dated further ahead than this means the device clock was wrong then. */
 const CLOCK_SLACK_MS = 2 * 86_400_000;
 
@@ -103,7 +112,14 @@ export function createEngine(deps: EngineDeps): Engine {
   let feverActive = false;
   let feverLeft = 0;
   let feverLength = B.FEVER_DURATION; // of the Gold Fever now burning
+  let frenzy: Frenzy | null = null;
+  let spots: MegaSpot[] = [];
+  let spotBonus = 0; // earned on the weak spots of the rock on the bench
   let streak = 0;
+  let stepPaid = 0; // highest step of the ladder paid since the streak began
+  let streakIsBest = false; // this streak has passed the longest one ever
+  let lastTapAt = -1e9; // in seconds of play
+  const mole = createCritter({ rng, worth: () => worthAt(), chosen: () => save() });
   let missStreak = 0;
   let guardReadyAt = 0;
   let chiselTimer = 0;
@@ -114,7 +130,7 @@ export function createEngine(deps: EngineDeps): Engine {
   const view = {} as RenderView;
   const viewSwing = { t: 0, grade: 'GOOD' as HitGrade, isAuto: false };
   const viewSplit = { t: 0, result: null as unknown as CrackResult, duration: 0 };
-  const zones = { jackpotHalf: 0, perfectHalf: 0, goodHalf: 0 };
+  const zones: Zones = { center: 0.5, second: null, jackpotHalf: 0, perfectHalf: 0, goodHalf: 0 };
 
   // ---------------------------------------------------------------- helpers
 
@@ -133,7 +149,7 @@ export function createEngine(deps: EngineDeps): Engine {
   };
 
   const globalMult = (): number =>
-    B.globalCoinMult({
+    radiantMult(state) * B.globalCoinMult({
       shelfCount: state.shelfClaimed.length, totalShards: state.totalShards, hammer: state.equippedHammer,
       hammerMastery: B.hammerMasteryLevel(hammerCracksOf(state.equippedHammer)),
       crystalStars: crystalStarTotal(), masteryStars: state.masteryStars,
@@ -169,6 +185,7 @@ export function createEngine(deps: EngineDeps): Engine {
         steady: rank('steady'),
       }),
     );
+    if (geode) applyPattern(zones, geode, time - geode.spawnedAt);
   }
 
   function sync(): void {
@@ -222,6 +239,12 @@ export function createEngine(deps: EngineDeps): Engine {
     view.selectedTier = state.selectedTier;
     view.boostCracks = state.boostCracks;
     view.tutorial = state.tutorial;
+    view.frenzy = frenzy ? frenzy.view() : null;
+    view.megaSpots = spots.length > 0 ? spots : null;
+    view.streakStep = stepAt(streak);
+    view.streakNext = streakNext(streak);
+    view.recutStage = null;
+    view.critter = mole.view();
     view.buddyForm = B.buddyForm(state.chiselLevel);
     view.buddyCount = B.buddyCount(state.chiselLevel);
   }
@@ -260,8 +283,9 @@ export function createEngine(deps: EngineDeps): Engine {
     // A hidden page was already stamped when it left the screen.
     if (!hidden) state.lastSeen = now();
     // Held coins are written as if sold, so a killed tab cannot lose them.
-    const snapshot = held > 0
-      ? { ...state, coins: state.coins + held, lifetimeCoins: state.lifetimeCoins + held }
+    const owed = held + (frenzy ? Math.floor(frenzy.view().total) : 0);
+    const snapshot = owed > 0
+      ? { ...state, coins: state.coins + owed, lifetimeCoins: state.lifetimeCoins + owed }
       : state;
     try {
       storage.save(snapshot);
@@ -277,7 +301,7 @@ export function createEngine(deps: EngineDeps): Engine {
     state.lifetimeCoins = Math.min(MAX_AMOUNT, state.lifetimeCoins + amount);
     if (amount > 0 || gems > 0) emit({ type: 'payout', coins: amount, gems, source });
     // Only coins earned by cracking count toward a coin goal, not ones handed out as rewards.
-    if (source === 'crack' || source === 'sell' || source === 'recut') {
+    if (source === 'crack' || source === 'sell' || source === 'recut' || source === 'fever') {
       bumpGoals('coins', amount);
     }
   }
@@ -617,6 +641,9 @@ export function createEngine(deps: EngineDeps): Engine {
     feverLeft = feverLength;
     state.feverCharge = 0;
     emit({ type: 'fever-start', duration: feverLength });
+    frenzy = createFrenzy({
+      rng, duration: feverLength, worth: worthAt() * B.FEVER_PAYOUT, best: state.records.bestFever, tier: state.selectedTier,
+    });
     bumpGoals('fever', 1);
   }
 
@@ -624,7 +651,25 @@ export function createEngine(deps: EngineDeps): Engine {
     if (!feverActive) return;
     feverActive = false;
     feverLeft = 0;
+    payFrenzy();
     emit({ type: 'fever-end' });
+  }
+
+  /** The frenzy is over, or cut short: its whole total is paid at once. */
+  function payFrenzy(): void {
+    if (!frenzy) return;
+    const { total, count } = frenzy.view();
+    frenzy = null;
+    const coins = Math.floor(total);
+    const isBest = coins > state.records.bestFever;
+    if (isBest) state.records.bestFever = coins;
+    emit({ type: 'frenzy-end', total: coins, count, best: state.records.bestFever, isBest });
+    payout(coins, 0, 'fever');
+    save();
+  }
+
+  function frenzyHit(hit: FrenzyHit | null): void {
+    if (hit) emit({ type: 'frenzy-hit', ...hit });
   }
 
   // ---------------------------------------------------------------- geodes
@@ -676,14 +721,24 @@ export function createEngine(deps: EngineDeps): Engine {
       trait = traits[Math.min(traits.length - 1, Math.floor(rng() * traits.length))]!;
       if (trait === 'twin') ({ rarity, crystalId, twinCrystalId } = twinPair(def.tier, rarity, rollRarity(), crystalId));
     }
+    // some shells hide a rarer heart: they show the lower rarity until they break
+    const plain = !mega && !isGolden && !trait && !inTutorial();
+    const shown = plain ? disguise(rng, rarity) : null;
+    const { pattern, bonus } = inTutorial()
+      ? { pattern: 'plain' as const, bonus: 1 }
+      : rollPattern(rng, def.tier, { seed, isMega: mega, isGolden, trait });
     return {
       id: nextGeodeId++,
       tier: def.tier,
       stars: B.masteryStars(state.tierCracks[def.tier - 1] ?? 0),
       seed,
       crystalId,
-      rarity,
-      isTeaser: rarity !== 'COMMON',
+      rarity: shown ?? rarity,
+      hidden: shown ? rarity : null,
+      isTeaser: (shown ?? rarity) !== 'COMMON',
+      look: rollLook(seed, def.tier),
+      pattern,
+      patternBonus: bonus,
       isGolden,
       isMega: mega,
       hitsNeeded: hitsFor(mega, trait),
@@ -705,6 +760,8 @@ export function createEngine(deps: EngineDeps): Engine {
     crackGems = 0;
     unpaidGems = 0;
     chips = 0;
+    spots = [];
+    spotBonus = 0;
   }
 
   /** Put a brand new rock on the bench. */
@@ -730,9 +787,10 @@ export function createEngine(deps: EngineDeps): Engine {
     const tier = getTier(state.selectedTier).tier;
     // A special rock stays special unless its trait is unknown at that place.
     const trait = geode.trait && tier >= B.TRAIT_PLACE[geode.trait] ? geode.trait : null;
-    const crystalId = crystalFor(tier, geode.rarity, rng());
+    const crystalId = crystalFor(tier, geode.hidden ?? geode.rarity, rng());
     geode = {
       ...geode,
+      look: rollLook(geode.seed, tier),
       id: nextGeodeId++,
       tier,
       stars: B.masteryStars(state.tierCracks[tier - 1] ?? 0),
@@ -792,6 +850,15 @@ export function createEngine(deps: EngineDeps): Engine {
     if (grade === 'PERFECT' || grade === 'JACKPOT') {
       streak++;
       missStreak = 0;
+      if (streak > state.records.bestStreak) {
+        state.records.bestStreak = streak;
+        streakIsBest = true;
+      }
+      const step = stepAt(streak);
+      if (step > stepPaid) {
+        stepPaid = step;
+        grant(stepRewards(step), 'goal', (rewards) => ({ type: 'streak-step', step, streak, rewards }));
+      }
       return;
     }
     missStreak = grade === 'MISS' ? missStreak + 1 : 0;
@@ -800,8 +867,15 @@ export function createEngine(deps: EngineDeps): Engine {
       guardReadyAt = play + B.GUARD_COOLDOWN;
       emit({ type: 'streak-saved' });
     } else {
-      emit({ type: 'streak-lost', from: streak });
-      streak = 0;
+      const left = grade === 'GOOD' ? afterGood(streak) : 0;
+      if (left > 0) {
+        if (left < streak) emit({ type: 'streak-drop', from: streak, to: left });
+        streak = left;
+        return;
+      }
+      emit({ type: 'streak-lost', from: streak, best: state.records.bestStreak, isBest: streakIsBest });
+      streak = stepPaid = 0;
+      streakIsBest = false;
     }
   }
 
@@ -829,6 +903,10 @@ export function createEngine(deps: EngineDeps): Engine {
     else {
       mode = 'ready';
       recover = B.HIT_RECOVER_TIME;
+      if (geode.isMega) {
+        spots = megaSpotsFor(geode, geode.hitsDone);
+        if (spots.length > 0) emit({ type: 'mega-spots', spots: spots.length });
+      }
       payout(0, unpaidGems, 'crack');
       unpaidGems = 0;
     }
@@ -876,8 +954,13 @@ export function createEngine(deps: EngineDeps): Engine {
         });
       }
     }
+    const rarity = geode.hidden ?? geode.rarity; // what was really inside
+    const find = rollFind(rng, crystal, grade);
     const chipped = 1 + B.buddyBonus(state.chiselLevel, chips);
-    const value = Math.max(1, B.niceCoins((sum / Math.max(1, hitGrades.length)) * chipped));
+    const radiant = !inTutorial() && rollRadiant(state, rng, crystal, rarity, hitGrades[0] ?? grade);
+    const isNewRadiant = radiant && !(state.radiant[crystal.id]! > 0);
+    const extra = findMult(find.quality) * geode.patternBonus * (1 + spotBonus) * (radiant ? RADIANT_PAY : 1);
+    const value = Math.max(1, B.niceCoins((sum / Math.max(1, hitGrades.length)) * chipped * extra));
     const gain = (gems: number): void => {
       state.gems += gems;
       crackGems += gems;
@@ -932,23 +1015,33 @@ export function createEngine(deps: EngineDeps): Engine {
       emit({ type: 'chest-ready', ready: state.chestsReady });
     }
     bumpGoals('crack', 1);
-    if (geode.rarity !== 'COMMON') bumpGoals('rare', 1);
+    if (rarity !== 'COMMON') bumpGoals('rare', 1);
     if (geode.isMega) bumpGoals('mega', 1);
     if (state.tutorial === TUTORIAL_RARITY_STEP && geode.rarity !== 'COMMON') lessonRareDone = true;
 
     // 5. split
-    const result: CrackResult = {
-      grade, tier, crystalId: crystal.id, rarity: geode.rarity, coins: value, gems: crackGems,
+    const best = state.records.bestSize[crystal.id] ?? 0;
+    if (find.size > best) state.records.bestSize = { ...state.records.bestSize, [crystal.id]: find.size };
+    if (radiant) state.radiant = { ...state.radiant, [crystal.id]: (state.radiant[crystal.id] ?? 0) + 1 };
+    state.radiantDry = radiant ? 0 : state.radiantDry + 1;
+    const burning = fever || feverActive;
+    const found = {
+      grade, tier, crystalId: crystal.id, rarity, coins: value, gems: crackGems,
       isMega: geode.isMega, isAuto: false, isNewCrystal: isNew, streak, fever,
       trait, twinCrystalId: twin?.id ?? null, traitGems, isNewTwin,
-      radiant: false, isNewRadiant: false,
+      radiant, isNewRadiant,
+      look: geode.look, size: find.size, quality: find.quality, isBest: best > 0 && find.size > best,
+      jumpedFrom: geode.hidden ? geode.rarity : null, patternBonus: geode.patternBonus,
     };
-    split = { t: 0, result, duration: fever || feverActive ? B.FEVER_SPLIT_TIME : B.SPLIT_TIME };
+    const result: CrackResult = { ...found, showTime: showTime(found, burning) };
+    split = { t: 0, result, duration: result.showTime };
     mode = 'split';
     emit({ type: 'split', result });
+    if (radiant) emit({ type: 'radiant', crystalId: crystal.id, isNew: isNewRadiant, coins: value });
+    if (isNewRadiant) payKeys('radiant');
 
     // 6. offer or pay
-    if (B.offersRecut(geode.rarity) && !fever && !feverActive && !inTutorial()) {
+    if (B.offersRecut(rarity) && !fever && !feverActive && !inTutorial()) {
       held = value;
       offer = { value, timeLeft: B.RECUT_OFFER_SECONDS, duration: B.RECUT_OFFER_SECONDS };
       payout(0, unpaidGems, 'crack');
@@ -973,7 +1066,8 @@ export function createEngine(deps: EngineDeps): Engine {
     held = 0;
     dial.result = success ? 'win' : 'miss';
     dial.resultT = 0;
-    emit({ type: 'recut-result', success, coins });
+    if (coins > state.records.bestRecut) state.records.bestRecut = coins;
+    emit({ type: 'recut-result', success, coins, cut: 1, final: true });
     payout(coins, 0, 'recut');
     if (success) bumpGoals('recut', 1);
     save();
@@ -984,6 +1078,8 @@ export function createEngine(deps: EngineDeps): Engine {
   function step(dt: number): void {
     play += dt;
     phaseTime += dt;
+    // the mole keeps clear of anything that must not be interrupted
+    mole.update(dt, play - lastTapAt < 10 && !feverActive && !offer && !dial && !inTutorial() && !geode.isMega && geode.trait !== 'volatile');
     saveTimer += dt;
     if (saveTimer >= B.AUTOSAVE_SECONDS) {
       save();
@@ -995,14 +1091,25 @@ export function createEngine(deps: EngineDeps): Engine {
       geode.hitsDone === 0 && !geode.isMega
     ) startFever();
 
+    if (frenzy) {
+      // the frenzy keeps its own clock, and the waiting rock holds still behind it
+      frenzy.update(dt);
+      feverLeft = frenzy.view().timeLeft;
+      if (frenzy.done()) endFever();
+      return;
+    }
     if (feverActive) {
       feverLeft -= dt;
       if (feverLeft <= 0) endFever();
     }
+    if (spots.length > 0) {
+      for (const s of spots) s.timeLeft = Math.max(0, s.timeLeft - dt);
+      if (spots.every((s) => s.hit || s.timeLeft <= 0)) spots = [];
+    }
     if (hitAge !== null) hitAge += dt;
     if (locked === null) {
       const speed =
-        B.needleSpeed(geode.tier) *
+        needleSpeedFor(geode.tier, stepAt(streak)) *
         Math.pow(B.MEGA_SPEEDUP, Math.min(geode.hitsDone, B.MEGA_HITS - 1)) *
         (feverActive ? B.FEVER_NEEDLE_SPEED : 1) *
         (geode.trait === 'volatile' ? B.VOLATILE_SPEED : 1) *
@@ -1070,6 +1177,8 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function tap(): void {
     if (pauses.size > 0) return;
+    lastTapAt = play;
+    if (frenzy) return frenzyHit(frenzy.tap());
     switch (mode) {
       case 'ready':
         if (recover > 0 || time - geode.spawnedAt < B.SPAWN_TIME / 2) return;
@@ -1090,6 +1199,17 @@ export function createEngine(deps: EngineDeps): Engine {
       default:
         return;
     }
+  }
+
+  function tapAt(u: number, v: number): void {
+    if (pauses.size > 0) return;
+    lastTapAt = play;
+    if (frenzy) return frenzyHit(frenzy.tapAt(u, v));
+    const spot = spotUnder(spots, u, v);
+    if (!spot) return tap();
+    spot.hit = true;
+    spotBonus += MEGA_SPOT_BONUS;
+    emit({ type: 'mega-spot', index: spot.index, bonus: spotBonus });
   }
 
   function spend(cost: number): boolean {
@@ -1126,6 +1246,8 @@ export function createEngine(deps: EngineDeps): Engine {
     endFever();
     held = 0;
     streak = 0;
+    stepPaid = 0;
+    streakIsBest = false;
     missStreak = 0;
     guardReadyAt = 0;
     chiselTimer = 0;
@@ -1199,6 +1321,7 @@ export function createEngine(deps: EngineDeps): Engine {
     particles: () => 0,
     totalCracks: () => state.totalCracks,
     needle: () => view.needle,
+    aim: () => zones.center,
     audioState: () => 'none',
     forceFever: () => op(() => {
       releaseHeld();
@@ -1297,6 +1420,8 @@ export function createEngine(deps: EngineDeps): Engine {
       };
     },
     tap: () => op(tap),
+    tapAt: (u, v) => op(() => tapAt(u, v)),
+    recutBank: () => {},
 
     buyHammer: () => op(() => buy('hammer')),
     buyLuck: () => op(() => buy('luck')),
@@ -1414,6 +1539,15 @@ export function createEngine(deps: EngineDeps): Engine {
       return true;
     }),
 
+    claimCritter: () => op(() => {
+      const prize = mole.claim();
+      if (!prize) return;
+      state.critter = { caught: state.critter.caught + 1, lastAt: now() };
+      const [paid] = grant([prize], 'critter', () => ({ type: 'critter', prize }));
+      if (paid) save();
+    }),
+    radiantInfo: () => radiantInfo(state),
+
     claimSecret: (id) => op(() => {
       emit({ type: 'secret', id });
       if (id !== 'cat' || time < catReadyAt) return 0;
@@ -1520,6 +1654,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
 
     onHidden: () => op(() => {
+      if (frenzy) endFever(); // paid now: a closed tab must not lose it
       if (mode === 'swing') impact(); // the blow already thrown still counts
       releaseHeld();
       save();
@@ -1552,6 +1687,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
 
     flush: () => op(() => {
+      if (frenzy) endFever();
       releaseHeld();
       save();
     }),

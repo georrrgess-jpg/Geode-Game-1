@@ -273,6 +273,10 @@ export function createBackground(): BackgroundArt {
   let lastTime = 0;
   let lampPoke: number | null = null;
   let markPoke = -99;
+  /** The landmark lights up by itself, because the player has just arrived. */
+  let greeting = false;
+  /** When the bench last set off for another place. */
+  let movedAt = -99;
   let flights: Array<{ at: number; variant: number }> = [];
   let flightCount = 0;
   const cat = new CatVisits();
@@ -310,7 +314,13 @@ export function createBackground(): BackgroundArt {
     } else if (scene && kind) from = scene.picture;
     const seconds = kind === 'era' ? CROSSFADE : kind === 'arrive' ? ARRIVE : calm ? TRAVEL_CALM : TRAVEL;
     move = from && kind ? { kind, from, at: time, time: seconds } : null;
-    if (kind === 'travel' && !calm && placeArtReady(place)) markPoke = time + TRAVEL * GREET;
+    if (kind === 'travel') {
+      movedAt = time;
+      if (!calm && placeArtReady(place)) {
+        markPoke = time + TRAVEL * GREET;
+        greeting = true;
+      }
+    }
     scene = made;
     sceneKey = geoKey;
     scenePlace = place;
@@ -330,12 +340,13 @@ export function createBackground(): BackgroundArt {
       lastTime = time;
       if (rewound) {
         lampPoke = null;
-        markPoke = -99;
+        markPoke = movedAt = -99;
         flights = [];
         move = null;
         waiting = null;
       }
       lampState.poked = lampPoke === null ? null : time - lampPoke;
+      lampState.moved = time - movedAt;
       if (move && time - move.at >= move.time) move = null;
 
       const where = placeArtMissing(place) ? 0 : place;
@@ -389,7 +400,7 @@ export function createBackground(): BackgroundArt {
       }
 
       if (now.where) {
-        if (time - markPoke < MARK_POKE) now.answer(ctx, time - markPoke, calm);
+        if (time - markPoke < MARK_POKE) now.answer(ctx, time - markPoke, calm, greeting);
       } else if (flights.length) {
         flights = flights.filter((f) => time - f.at < BUTTERFLY_TIME);
         for (const f of flights) {
@@ -431,10 +442,15 @@ export function createBackground(): BackgroundArt {
       if (cat.rise(view.time) > 0.5 && inside(stage.cat, 8)) return 'cat';
       if (inside(stage.lamp, 6)) return 'lamp';
       if (inside(stage.window, 4)) return 'window';
-      // The landmark may stand a little off the tap spot: its middle counts too, clear of the rock.
+      // The landmark may stand a little off the tap spot: everything from there to its middle counts
+      // too, clear of the rock.
       if (scene?.where && !inside(stage.geode, 0)) {
         const { mark } = placeFit(scene.geo);
-        if (Math.hypot(x - mark.x, y - mark.y) <= Math.min(mark.r * 0.7, stage.window.r + 10)) return 'window';
+        const { x: wx, y: wy, r } = stage.window;
+        const dx = mark.x - wx;
+        const dy = mark.y - wy;
+        const u = clamp(((x - wx) * dx + (y - wy) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+        if (Math.hypot(x - wx - u * dx, y - wy - u * dy) <= Math.min(mark.r * 0.7, r + 10)) return 'window';
       }
       return null;
     },
@@ -443,6 +459,7 @@ export function createBackground(): BackgroundArt {
       if (id === 'lamp') lampPoke = time;
       else if (id === 'window') {
         markPoke = time;
+        greeting = false;
         if (scene?.where) return;
         if (flights.length >= 3) flights.shift();
         flights.push({ at: time, variant: flightCount++ });

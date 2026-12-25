@@ -695,7 +695,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         const c = getCrystal(e.crystalId);
         newCrystals = true;
         if (c.rarity === 'EPIC' || c.rarity === 'MYTHIC') celebrations.push({ kind: 'crystal', id: c.id });
-        else {
+        else if (engine.state().tutorial >= TUTORIAL_DONE) {
           toast(`crystal:${c.id}`, '<canvas class="toast-art"></canvas>', `New ${RARITY_LABEL[c.rarity]} crystal`, c.name, (canvas) => {
             const dpr = Math.min(2, window.devicePixelRatio || 1);
             canvas.width = canvas.height = 30 * dpr;

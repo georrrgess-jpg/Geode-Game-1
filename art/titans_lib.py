@@ -99,11 +99,12 @@ def begin():
     return scene
 
 
-def dim(key=1.0, rim=1.0):
-    """Turn the key or the rim light down for a body whose gloss burns out. Call it first in a build."""
+def dim(key=1.0, rim=1.0, back=1.0):
+    """Turn the key, the rim or the warm back light down for a body whose gloss burns out. Call it first in a build."""
     lights = [o for o in bpy.context.scene.objects if o.type == 'LIGHT']
     lights[0].data.energy *= key
     lights[2].data.energy *= rim
+    lights[3].data.energy *= back
 
 
 def put(o, u, v, d, turn=0.0, scale=None):

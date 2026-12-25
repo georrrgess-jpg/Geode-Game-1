@@ -492,7 +492,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
     for (const n of covered) n.inert = false;
     window.removeEventListener('keydown', onKey);
     resolve();
-    if (!returning) announceFirst(root, calm);
+    if (!returning && engine.state().tutorial === 0) announceFirst(root, calm);
     setTimeout(() => {
       el.remove();
       releaseVariants();

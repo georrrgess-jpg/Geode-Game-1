@@ -194,12 +194,14 @@ export function createVaultEntry(
         setClass(node, 'is-ready', keys > 0);
         node.setAttribute('aria-label', `Treasure Vault, ${keys} ${keys === 1 ? 'key' : 'keys'}`);
       }
-      if (calm && s.vault.gifted && !intro && !s.tips.includes(INTRO_TIP) && !node.closest('.is-staged:not(.show-vault)')) {
+      // the button may not have come yet, or be landing right now
+      const waiting = !!node.closest('.is-staged:not(.show-vault), [data-arriving="vault"]');
+      if (calm && s.vault.gifted && !intro && !s.tips.includes(INTRO_TIP) && !waiting) {
         pending = 0;
         showIntro(keys);
       }
       if (calm && !intro && !found && s.vault.unseen.length) showFound(s.vault.unseen);
-      if (clear && pending > 0 && !intro && !found) {
+      if (clear && !waiting && pending > 0 && !intro && !found) {
         arrive(pending);
         pending = 0;
       }

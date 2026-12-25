@@ -157,6 +157,7 @@ export class Rehearsal {
           grade, tier: g.tier, crystalId: g.crystalId, rarity: g.rarity, coins: 0, gems: 0, isMega: g.isMega, isAuto: false,
           isNewCrystal: true, streak: 1, fever: false, trait: g.trait, twinCrystalId: g.twinCrystalId,
           traitGems: g.trait === 'studded' ? 2 : 0, isNewTwin: false, radiant: false, isNewRadiant: false,
+          look: g.look, size: 1, quality: 0, isBest: false, jumpedFrom: null, patternBonus: g.patternBonus, showTime: 1,
         },
       });
       vfx.rehearse(ctx);
@@ -227,9 +228,9 @@ export class Rehearsal {
       () => blow('MISS'),
       () => moment(0.3, 'MISS'),
       () => drawExit(ctx, stage, { o: { ...live, splitAge: 1.2, grade: 'PERFECT' }, crystal, t: 0.1, life: 0.3 }, calm),
-      // the coins fly home, the next rock lands
+      // the coins fly home, the next rock lands, a buddy's chip raises dust, the comet hammer leaves a trail
       () => {
-        for (const color of ['#FFC93C', '#4FF0D0', '#E9D3AE', '#FFF3B0', '#FFD452']) glowSprite(color);
+        for (const color of ['#FFC93C', '#4FF0D0', '#E9D3AE', '#FFF3B0', '#FFD452', '#F3DFC0', '#FFD24A', '#FFF2A8']) glowSprite(color);
       },
       // its picture on the note that names a new find, which the header paints at its own density
       () => {

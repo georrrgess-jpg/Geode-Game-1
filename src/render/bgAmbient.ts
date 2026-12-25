@@ -589,21 +589,24 @@ export class PlaceLife {
     ctx.globalAlpha = A;
   }
 
-  /** The landmark answers a tap: a ring of warm light opens and a little of the place flies up. */
-  answer(ctx: Ctx, x: number, y: number, r: number, age: number, A: number, calm: boolean): void {
+  /**
+   * The landmark answers a tap: a ring of warm light opens and a little of the place flies up.
+   * To greet an arrival, only one fainter ring does.
+   */
+  answer(ctx: Ctx, x: number, y: number, r: number, age: number, A: number, calm: boolean, greet: boolean): void {
     if (age < 0 || age >= MARK_POKE) return;
     const s = this.g.s;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < (greet ? 1 : 2); i++) {
       const k = clamp((age - i * 0.16) / 0.75, 0, 1);
       if (k <= 0 || k >= 1) continue;
       const out = 1 - (1 - k) * (1 - k) * (1 - k);
-      ctx.globalAlpha = A * (1 - k) * (i ? 0.5 : 0.95);
+      ctx.globalAlpha = A * (1 - k) * (greet ? 0.6 : i ? 0.5 : 0.95);
       put(ctx, this.ring, x, y, ((calm ? 1.1 : 0.45 + out * (i ? 0.75 : 1.05)) * r) / 52);
     }
     ctx.globalCompositeOperation = 'source-over';
-    if (!calm) {
+    if (!calm && !greet) {
       const k = age / MARK_POKE;
       const out = 1 - (1 - k) * (1 - k);
       const fall = this.kind === 'snow' || this.kind === 'dust' ? 0.5 : -0.35;

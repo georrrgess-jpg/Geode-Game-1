@@ -8,6 +8,8 @@ export interface LampState {
   /** Seconds since the lamp was poked, or null. */
   poked: number | null;
   calm: boolean;
+  /** Seconds since the bench was last carried to another place: the lamp is still swinging from it. */
+  moved?: number;
 }
 
 /** Brightness of the lamp: 1 normally, stuttering right after a poke. */
@@ -77,6 +79,9 @@ export class Lamp {
       const k = Math.exp(-age * 1.15);
       swing += Math.sin(age * 5.6) * k * (state.calm ? 0.06 : 0.34);
       if (!state.calm) drop = Math.sin(age * 17) * Math.exp(-age * 4.5) * 7 * s;
+    }
+    if (state.moved !== undefined && state.moved < 3 && !state.calm) {
+      swing += Math.sin(state.moved * 5.6) * Math.exp(-state.moved * 1.5) * 0.3;
     }
     const { x, y } = g.lamp;
     ctx.save();

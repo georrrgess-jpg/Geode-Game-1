@@ -53,14 +53,14 @@ export const CROWN = 1.27;
 /** The tallest Mythic crowns. The plate steps aside for those, so they only have to clear the header. */
 export const PEAK = 1.5;
 /** The jewel in the middle of the header hangs this far into the stage. */
-const JEWEL = 9;
+const JEWEL = 4;
 /** How far below its centre the rock, its stand and a strip of table reach, in radii. */
 const ROOTED = 1.1;
 /** The same when every pixel counts: just the foot of the rock and its shadow, and a slimmer band. */
 const TIGHT_ROOTED = 0.92;
 const TIGHT_NEWS = 42;
 /** The news band along the top of the stage: every passing word and ribbon lives here. */
-export const NEWS_TOP = 2;
+export const NEWS_TOP = 8;
 export const NEWS_HEIGHT = 46;
 
 /** A short landscape shell (styles.css uses the same limits). */

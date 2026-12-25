@@ -166,6 +166,8 @@ export interface SaveState {
   radiantDry: number;
   pass: PassSave;
   critter: { caught: number; lastAt: number };
+  /** Personal bests. bestSize: crystalId -> grams. */
+  records: { bestSize: Record<string, number>; bestFever: number; bestStreak: number; bestRecut: number };
 }
 
 export type RewardKind =
@@ -224,6 +226,64 @@ export interface DailyInfo {
   day: number; // 1..7, the day that is (or was last) claimable
 }
 
+export type BreakStyle = 'halves' | 'lid' | 'shatter' | 'peel' | 'spin';
+/** How one rock differs from the next of its kind. Fixed by its seed. */
+export interface RockLook {
+  mirror: boolean;
+  tilt: number; // radians, about -0.14..0.14
+  scale: number; // 0.9..1.12
+  hue: number; // degrees, about -6..6
+  breakStyle: BreakStyle;
+}
+export type NeedlePattern = 'plain' | 'offset' | 'twin' | 'drift' | 'shrink';
+/** 0 Small, 1 Fine, 2 Huge, 3 Flawless. */
+export type FindQuality = 0 | 1 | 2 | 3;
+
+/** Positions are in rock units: (0, 0) is the rock's centre, 1 is its radius, y down. */
+export interface FrenzyRock {
+  id: number;
+  u: number;
+  v: number;
+  r: number;
+  hits: number;
+  hitsNeeded: number;
+  age: number;
+  giant: boolean;
+}
+export interface FrenzyView {
+  timeLeft: number;
+  duration: number;
+  total: number;
+  count: number;
+  best: number;
+  rocks: readonly FrenzyRock[];
+}
+export interface MegaSpot {
+  index: number;
+  u: number;
+  v: number;
+  timeLeft: number;
+  hit: boolean;
+}
+
+/** The mole's crossing: `t` runs 0..1, and what rides in the cart is seen from the start. */
+export interface CritterView {
+  t: number;
+  prize: Reward;
+  golden: boolean;
+}
+/** Everything the Crystals sheet says about Radiant finds. */
+export interface RadiantInfo {
+  open: boolean;
+  /** Cracks since the last one, and the count at which the next is certain. */
+  dry: number;
+  sureAt: number;
+  /** Chance of each rarity on a Perfect opening hit, 0..1. */
+  odds: Record<Rarity, number>;
+  /** Radiant kinds found at each place, in place order, and whether the row is full. */
+  rows: { found: number; full: boolean }[];
+}
+
 export interface ActiveGeode {
   id: number; // unique per spawn
   tier: number;
@@ -239,6 +299,12 @@ export interface ActiveGeode {
   spawnedAt: number; // engine time (s)
   trait: RockTrait | null;
   twinCrystalId: string | null; // the second crystal of a twin rock
+  look: RockLook;
+  pattern: NeedlePattern;
+  /** Pay for the harder pattern: 1, or 1.25 to 2. Shown on the meter. */
+  patternBonus: number;
+  /** The rarity really inside when the shell shows a lower one (a rarity jump). Null for most rocks. */
+  hidden: Rarity | null;
 }
 
 export interface CrackResult {
@@ -262,6 +328,17 @@ export interface CrackResult {
   /** The shining variant of a crystal already on the shelf. */
   radiant: boolean;
   isNewRadiant: boolean;
+  look: RockLook;
+  /** Grams, for the plate and the records. */
+  size: number;
+  quality: FindQuality;
+  /** Bigger than any earlier find of this crystal (never true for the first). */
+  isBest: boolean;
+  /** The rarity the shell showed before the jump, or null. `rarity` is always the true one. */
+  jumpedFrom: Rarity | null;
+  patternBonus: number;
+  /** Seconds the find is shown before the next rock drops or an offer opens. */
+  showTime: number;
 }
 
 export type SecretId = 'lamp' | 'window' | 'cat' | 'chisel';
@@ -274,14 +351,14 @@ export type GameEvent =
   | { type: 'impact'; grade: HitGrade; hit: number; hitsNeeded: number; streak: number; isAuto: boolean; isMega: boolean }
   | { type: 'split'; result: CrackResult }
   /** Coins/gems were credited. The renderer flies icons to the HUD. */
-  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' | 'dig' | 'titan' | 'critter' | 'pass' }
+  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' | 'dig' | 'titan' | 'critter' | 'pass' | 'fever' }
   | { type: 'recut-offer'; value: number; crystalId: string }
   | { type: 'recut-start' }
-  | { type: 'recut-result'; success: boolean; coins: number }
+  | { type: 'recut-result'; success: boolean; coins: number; cut: number; final: boolean }
   | { type: 'fever-start'; duration: number }
   | { type: 'fever-end' }
   | { type: 'streak-saved' }
-  | { type: 'streak-lost'; from: number }
+  | { type: 'streak-lost'; from: number; best: number; isBest: boolean }
   | { type: 'upgrade'; kind: UpgradeKind; level: number }
   | { type: 'hammer-evolve'; visual: HammerVisual }
   | { type: 'unlock-tier'; tier: number }
@@ -339,6 +416,15 @@ export type GameEvent =
   }
   | { type: 'radiant'; crystalId: string; isNew: boolean; coins: number }
   | { type: 'critter'; prize: Reward }
+  /** A step of the streak ladder was reached and paid. */
+  | { type: 'streak-step'; step: number; streak: number; rewards: Reward[] }
+  /** A Good hit cost part of the streak, not all of it. */
+  | { type: 'streak-drop'; from: number; to: number }
+  | { type: 'frenzy-hit'; id: number; broke: boolean; giant: boolean; coins: number; total: number }
+  | { type: 'frenzy-end'; total: number; count: number; best: number; isBest: boolean }
+  | { type: 'mega-spots'; spots: number }
+  | { type: 'mega-spot'; index: number; bonus: number }
+  | { type: 'recut-again'; cut: number; win: number; lose: number }
   | { type: 'pass-xp'; xp: number; level: number }
   | { type: 'pass-claimed'; level: number; rewards: Reward[] };
 
@@ -346,7 +432,11 @@ export type GameEvent =
 export type RenderEvent = GameEvent;
 
 export interface Zones {
-  /** Half-widths around the bar centre 0.5, in normalized bar units. */
+  /** Centre of the green, 0..1. 0.5 unless the rock has a pattern. */
+  center: number;
+  /** A second green of a twin pattern: hitting either counts. `scale` multiplies the half-widths. */
+  second: { center: number; scale: number } | null;
+  /** Half-widths around the centre, in normalized bar units. */
   jackpotHalf: number;
   perfectHalf: number;
   goodHalf: number;
@@ -396,6 +486,15 @@ export interface RenderView {
   buddyChips: number; // chips on the current rock
   buddyChipMax: number; // 0 while there is no buddy
   buddyBonus: number; // extra payout those chips have earned, 0.2 = +20%
+  // ---- v7 ----
+  frenzy: FrenzyView | null;
+  megaSpots: readonly MegaSpot[] | null;
+  /** The step of the streak ladder reached (0 = none) and the next one ahead. */
+  streakStep: number;
+  streakNext: { at: number; label: string } | null;
+  recutStage: { cut: number; maxCuts: number; win: number; lose: number; canBank: boolean } | null;
+  /** The cart mole while he crosses the bench. */
+  critter: CritterView | null;
 }
 
 export interface PrestigeInfo {
@@ -434,6 +533,13 @@ export interface Engine {
   on(fn: (e: GameEvent) => void): () => void;
   /** One strike: swing when ready, resolve the dial in RECUT. Ignored while a sell or re-cut offer is up. */
   tap(): void;
+  /** A tap on the stage, in rock units. Hits a frenzy rock or a Mega weak spot under it; otherwise the same as tap(). */
+  tapAt(u: number, v: number): void;
+  /** Take the coins after a winning cut instead of cutting again. */
+  recutBank(): void;
+  /** The mole was tapped. */
+  claimCritter(): void;
+  radiantInfo(): RadiantInfo;
   buyHammer(): boolean;
   buyLuck(): boolean;
   buyChisel(): boolean;
@@ -554,7 +660,9 @@ export interface Renderer {
   render(view: RenderView): void;
   handle(e: GameEvent, view: RenderView): void;
   /** Hit-test hidden interactive spots. Returns the secret poked (and animates it), else null. */
-  pointer(x: number, y: number, view: RenderView): SecretId | null;
+  pointer(x: number, y: number, view: RenderView): SecretId | 'critter' | 'block' | null;
+  /** Shell pixels to rock units, for Engine.tapAt. */
+  toRock(x: number, y: number): { u: number; v: number };
   onPickup(fn: (kind: 'coin' | 'gem') => void): void;
   particleCount(): number;
 }
@@ -602,6 +710,8 @@ export interface GeodeDebug {
   readonly particles: number;
   readonly totalCracks: number;
   readonly needle: number;
+  /** Where the green sits on the meter now: tests aim here. */
+  readonly aim: number;
   readonly audioState: string;
   forceFever(): void;
   forceRecut(): void;

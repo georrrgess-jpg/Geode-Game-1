@@ -253,6 +253,7 @@
 .vs-open {
   position: relative;
   display: flex;
+  gap: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;

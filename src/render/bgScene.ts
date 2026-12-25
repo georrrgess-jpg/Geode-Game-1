@@ -402,10 +402,10 @@ export class Scene {
     this.lamp.draw(ctx, tm, lamp, A);
   }
 
-  /** The landmark's reaction, `age` seconds after the tap. */
-  answer(ctx: Ctx, age: number, calm: boolean): void {
+  /** The landmark's reaction, `age` seconds after the tap, or its greeting to somebody who arrives. */
+  answer(ctx: Ctx, age: number, calm: boolean, greet: boolean): void {
     const { x, y, r } = placeFit(this.geo).mark;
-    this.drift?.answer(ctx, x, y, r, age, ctx.globalAlpha, calm);
+    this.drift?.answer(ctx, x, y, r, age, ctx.globalAlpha, calm, greet);
   }
 
   draw(ctx: Ctx, t: number, lamp: LampState): void {

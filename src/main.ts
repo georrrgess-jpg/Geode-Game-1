@@ -1,5 +1,6 @@
 /** Integration and wiring. Owned by the lead orchestrator. */
 import './fonts.css';
+import { requestPlaceArt } from './render/bgPlace';
 import { dropSprites, preloadSprites, warmSprites } from './render/sprites';
 import './styles.css';
 import { createSound, soundBusy } from './audio/sound';
@@ -36,6 +37,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const { selectedTier: here } = engine.state();
   /** What the bench needs is decoded at once; the rest is only fetched, once the title is over. */
   const benchArt = preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/', 'buddy/');
+  requestPlaceArt(here); // the place itself is the first thing seen after Play
   const fetchRest = (): void => {
     void benchArt.then(() => warmSprites([`geode/${here + 1}-`, 'place/', 'workshop/', 'map/', 'vault/', 'skins/', 'dig/']));
   };
@@ -99,8 +101,12 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     ev.preventDefault();
     const rect = canvas.getBoundingClientRect();
     const secret = renderer.pointer(ev.clientX - rect.left, ev.clientY - rect.top, engine.view());
-    if (secret) engine.claimSecret(secret);
-    else engine.tap();
+    if (secret === 'critter') engine.claimCritter();
+    else if (secret && secret !== 'block') engine.claimSecret(secret);
+    else if (!secret) {
+      const at = renderer.toRock(ev.clientX - rect.left, ev.clientY - rect.top);
+      engine.tapAt(at.u, at.v);
+    }
   });
   window.addEventListener('keydown', (ev) => {
     if (ev.repeat || (ev.code !== 'Space' && ev.code !== 'Enter')) return;

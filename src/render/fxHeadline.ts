@@ -42,8 +42,8 @@ const FILL: Record<Tone, readonly string[]> = {
   good: ['#FFDC5C', '#F5921A'],
   perfect: ['#4DF59C', '#0CA95A'],
   jackpot: ['#FFD23F', '#FF7A12'],
-  coins: ['#FFF6C4', '#FFC22E'],
-  gold: ['#FFFBE0', '#FFB71C'],
+  coins: ['#FFE873', '#FFA516'],
+  gold: ['#FFF09A', '#FF9F0E'],
   rare: ['#E4F3FF', '#4FB6FF'],
   epic: ['#F3E2FF', '#B36BFF'],
   mythic: ['#FF8FB0', '#FFD45C', '#7CF0A8', '#6CC4FF', '#C79BFF'],
@@ -63,6 +63,8 @@ const MAX_SIZE = 33;
 /** A verdict is the loudest word there is. The place plate is away while it shows, so it gets more height. */
 const VERDICT_MAX = 48;
 const VERDICT_ROOM = 72;
+/** Coins with gems under them hang a little too, so the digits keep their size. */
+const PAY_ROOM = 60;
 /** ...and starts this far below the band's top, clear of the jewel that hangs from the header. */
 const VERDICT_TOP = 4;
 
@@ -157,8 +159,10 @@ export class Headline {
     const subIcon = spec.gemSub ? subSize * 1.25 : 0;
     const sw = spec.sub ? ctx.measureText(spec.sub).width + subIcon : 0;
     const w = Math.ceil(Math.max(tw + icon, sw) + size * (spec.splash ? 1.5 : 1));
+    // money stands on a dark plate: gold on gold light cannot be read
+    const plate = !!spec.coin;
     const main = size * 1.22;
-    const h = Math.ceil(main + (spec.sub ? subSize * 1.15 : 0));
+    const h = Math.ceil(main + (spec.sub ? subSize * 1.15 : 0) + (plate ? 5 : 0));
     this.w = w;
     this.h = h;
     this.originY = main / 2;
@@ -195,6 +199,15 @@ export class Headline {
       ctx.fillStyle = 'rgba(255,255,255,0.55)';
       ctx.fill();
     }
+    if (plate) {
+      ctx.beginPath();
+      ctx.roundRect(2, 2, w - 4, h - 4, 14);
+      ctx.fillStyle = 'rgba(20,10,4,0.76)';
+      ctx.fill();
+      ctx.strokeStyle = '#D9A441';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
     ctx.font = displayFont(size);
     if (spec.coin) ctx.drawImage(coinSprite(), cx - tw / 2 - icon, cy - size * 0.46, size * 0.9, size * 0.9);
     // a solid block of depth below, then the ink, a light keyline and the face
@@ -217,7 +230,7 @@ export class Headline {
     ctx.beginPath();
     ctx.rect(0, cy - size * 0.62, w, size * 0.55);
     ctx.clip();
-    ctx.fillStyle = `rgba(255,255,255,${verdict ? 0.16 : 0.38})`; // too much of it turns the colour pale
+    ctx.fillStyle = `rgba(255,255,255,${verdict || plate ? 0.16 : 0.38})`; // too much of it turns the colour pale
     ctx.fillText(spec.text, cx, cy);
     ctx.restore();
 
@@ -245,8 +258,9 @@ export class Headline {
     if (this.age < 0) return;
     const life = spec.life ?? 1;
     const k = this.age / life;
-    const hang = isVerdict(spec) && maxHeight < VERDICT_ROOM;
-    const fit = Math.min(1, maxWidth / (this.w * (spec.splash ? 0.98 : 1.04)), (hang ? VERDICT_ROOM : maxHeight) / this.h);
+    const room = isVerdict(spec) ? VERDICT_ROOM : spec.coin && spec.sub ? PAY_ROOM : 0;
+    const hang = maxHeight < room;
+    const fit = Math.min(1, maxWidth / (this.w * (spec.splash ? 0.98 : 1.04)), (hang ? room : maxHeight) / this.h);
     const top = hang ? y - maxHeight / 2 + VERDICT_TOP : y - (this.h * fit) / 2;
     // slam: falls in from large, lands flat and wide, springs back
     const t = this.age;
@@ -262,7 +276,7 @@ export class Headline {
       tall = 1 - wobble * 1.2;
     }
     const s = fit * pop;
-    const lean = this.calm || spec.tone === 'miss' ? 0 : -0.045 + Math.sin(t * 7) * 0.012 * Math.max(0, 1 - t);
+    const lean = this.calm || spec.coin || spec.tone === 'miss' ? 0 : -0.045 + Math.sin(t * 7) * 0.012 * Math.max(0, 1 - t);
     const out = clamp((k - 0.78) / 0.22, 0, 1);
     const half = (this.w * fit) / 2;
     const cx = clamp(x, half + 4, Math.max(half + 4, screenWidth - half - 4));

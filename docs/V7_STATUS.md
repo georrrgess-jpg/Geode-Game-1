@@ -12,8 +12,8 @@ Read this first when picking the work up in a new session. It is kept current at
 ## Waves
 | Wave | State |
 |---|---|
-| 1: scenery, smoothness, readable menus, pacing, first minutes, six skins, Titan rules | being built |
-| Titan pictures (part of wave 2) | being built |
+| 1: scenery, smoothness, readable menus, pacing, first minutes, six skins, Titan rules | built and reviewed; in final tests (09:06 UTC) |
+| Titan pictures (part of wave 2) | done: `src/assets/titan`, not shown in the game yet |
 | 2: break show, Gold Fever, streaks, Mega, meter patterns, Re-cut, Titan fights | ordered, not started |
 | 2b: Radiant crystals, cart mole, sound, vault, Deep Dig, five skins | ordered, only if usage allows |
 | 3: new places, reward track, Map, place rules, hammer perks, buddies, looks | ordered, only if usage allows |
@@ -24,8 +24,9 @@ Read this first when picking the work up in a new session. It is kept current at
 2. Finish wave 1: `npx tsc --noEmit`, `npx vitest run`, `npm run test:e2e -- --trace off`, look at the
    game at the sizes in the brief, commit, push, then update the game link (new pictures first,
    `index.html` last).
-3. Before wave 2: `python3 docs/v7/lay_feel_contract.py .` puts the shared types and hooks in place. It
-   stops with a message if the code has moved under it.
+3. The shared types and hooks for wave 2 are in place (`docs/v7/lay_feel_contract.py` laid them; do not run
+   it again). Start wave 2 with `docs/v7/build-lean.js` and the orders break-show, fever-streak, timing and
+   titan-screen.
 4. Paths under `/tmp` in the orders belong to the session that wrote them; the helper scripts there
    (page helpers, picture sheets) are gone in a new session and are quick to write again.
 

@@ -25,7 +25,7 @@ function watch(seconds: number): void {
   const note = (what: string): void => {
     const hit = w.__hit;
     if (!hit || hit.age > seconds || window.__GEODE_DEBUG__?.phase !== 'SPLITTING') return;
-    const from = (new Error().stack ?? '').split('\n').slice(3, 11).map((l) => /at (?:new )?([\w$.]+)/.exec(l)?.[1] ?? '?');
+    const from = (new Error().stack ?? '').split('\n').slice(3, 9).map((l) => /at (?:new )?([\w$.]+)/.exec(l)?.[1] ?? '?');
     w.__made.push(`${hit.name}: ${what} (${from.join(' < ')})`);
   };
   const create = document.createElement.bind(document) as (tag: string, o?: ElementCreationOptions) => HTMLElement;

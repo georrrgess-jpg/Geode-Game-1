@@ -3,7 +3,7 @@
  * press something: small text, cut text, words on top of words, a small button, sideways overflow,
  * or words too close in brightness to what is behind them.
  *
- *   npx playwright test layout-gate                 three sizes, about a minute
+ *   npx playwright test layout-gate                 three sizes and the skill tree, two to three minutes
  *   LAYOUT_FULL=1 npx playwright test layout-gate   all seven sizes
  *   LAYOUT_SHOTS=dir                                also saves a picture of every screen
  *   LAYOUT_TIGHT=1                                  lists words under 4.5:1 too, without failing
@@ -240,6 +240,16 @@ function inspect(limits: typeof LIMITS): Look {
     }
   }
 
+  // ---------- waiting buttons ----------
+  // the dark well is what says "not yet": a button with a face of its own must not paint over it
+  const model = document.body.appendChild(document.createElement('i'));
+  model.style.backgroundImage = 'linear-gradient(180deg, #04222a, #0d5054)';
+  const well = getComputedStyle(model).backgroundImage;
+  model.remove();
+  for (const e of shellNode.querySelectorAll('.btn-wait')) {
+    if (shown(e) && !getComputedStyle(e).backgroundImage.includes(well)) faults.add(`looks ready while it waits ${path(e)}`);
+  }
+
   // ---------- sideways ----------
   if (document.documentElement.scrollWidth > innerWidth + 1) faults.add(`the page is ${document.documentElement.scrollWidth} wide`);
   for (const e of shellNode.querySelectorAll('*')) {
@@ -426,6 +436,31 @@ for (const [width, height] of SIZES) {
       }
       await click('dig-start', 900);
       await checkAll('dig-floor', 0);
+      // the two ways out only show once the stairs are found: look at them in one go, with the longest line they can carry
+      const air = await page.evaluate(() => {
+        const row = document.querySelector('.dg-actions')!;
+        const line = row.querySelector('.dg-down small')!;
+        const [was, words] = [row.className, line.textContent];
+        row.classList.add('is-ready');
+        line.textContent = 'Floor 12 · +8 swings';
+        const out = [...row.querySelectorAll<HTMLElement>('.btn')].flatMap((b) => {
+          b.style.animation = 'none';
+          const r = b.getBoundingClientRect();
+          const least = [...b.children].map((e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            const t = range.getBoundingClientRect();
+            // up and down the box of a line is taller than its letters, so less is asked of it
+            return Math.min(t.left - r.left, r.right - t.right, t.top - r.top + 3, r.bottom - t.bottom + 3);
+          });
+          b.style.animation = '';
+          return least;
+        });
+        row.className = was;
+        line.textContent = words;
+        return Math.min(...out);
+      });
+      if (air < 5) found.push(`${size} dig-stairs: the words on Bank haul or Go deeper come within ${air.toFixed(1)} px of the rim`);
       await click('dig-leave', 420);
     }
 
@@ -471,5 +506,44 @@ for (const [width, height] of SIZES) {
     const known = found.filter((f) => KNOWN.some((k) => k.fault.test(f)));
     if (known.length) console.log(`waiting for a fix elsewhere:\n  ${known.join('\n  ')}`);
     expect(found.filter((f) => !known.includes(f)), 'layout faults').toEqual([]);
+  });
+}
+
+// The tree has to say what there is to spend without a scroll, whatever is learned and whichever stone is picked.
+// These are the heights where it used to slip: small phones, and larger ones while the browser shows its bars.
+for (const [who, artisanLevel] of [['a new player', 5], ['a late player', 42]] as const) {
+  test(`the whole skill tree is in sight for ${who}`, async ({ page }) => {
+    const save = { ...defaultSave(), ...busySave(), artisanLevel };
+    await page.addInitScript(([key, value]) => {
+      window.__SKIP_INTRO__ = true;
+      localStorage.setItem(key!, value!);
+    }, [SAVE_KEY, JSON.stringify(save)]);
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+    await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+    await page.waitForTimeout(700);
+    await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="nav-skills"]')!.click());
+    await expect(page.getByTestId('skills-reset')).toBeVisible();
+
+    const cut: string[] = [];
+    for (const [width, height] of [[375, 667], [393, 660], [320, 568], [390, 700], [390, 745], [360, 760], [390, 844], [844, 390]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(260);
+      const worst = await page.evaluate(() => {
+        const tree = document.querySelector('.sk-tree')!;
+        let least = { over: -99, what: '' };
+        for (const stone of document.querySelectorAll<HTMLElement>('.sk-node')) {
+          stone.click();
+          tree.scrollTop = 0;
+          for (const what of ['.sk-points', '.sk-reset', '.sk-learned']) {
+            const over = document.querySelector(what)!.getBoundingClientRect().bottom - tree.getBoundingClientRect().bottom;
+            if (over > least.over) least = { over, what: `${what} with ${stone.dataset.testid} picked` };
+          }
+        }
+        return least;
+      });
+      if (worst.over > 0.5) cut.push(`${width}x${height}: ${worst.what} is ${worst.over.toFixed(0)} px below the edge`);
+    }
+    expect(cut).toEqual([]);
   });
 }
