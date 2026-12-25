@@ -1,0 +1,2 @@
+skins-1: src/vault/ui.ts line 167 builds the collection as [...SKINS].reverse() ('finest first'). Six rows are now appended after starheart, so the new Legendary, Epic, Rare and Common skins would sit above the Celestials. Please sort there by rarity: [...SKINS].reverse().sort((a, b) => tierOf(b.rarity) - tierOf(a.rarity)). ui.ts is not my file.
+skins-1: docs/DESIGN_V7.md 5.8 may still list paperlantern; it was cut for bubblegum (Bubblegum Machine, RARE). No paperlantern art or code was ever made.

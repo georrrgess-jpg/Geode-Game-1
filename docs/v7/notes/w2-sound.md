@@ -1,0 +1,5 @@
+- Sounds are baked: after changing a cue, stem or instrument run `node sfx/bake.mjs` (30 s) and commit src/assets/sfx/pack-*.mp3 and packs.ts. Without that the old mix plays.
+- src/titan/ui.ts: the UiSound union now lists the Titan cues, the cast can go. The Titan music starts with titanIntro and ends with titanBreak, titanHeld, the titan-result event or the close sound; nobody has to call setScene.
+- The frenzy's total phase has no event at its start, so the count-up sound is timed from the fever length and the last blow. An event there would make it exact.
+- A ninth place gets travel take 9 (vibes and surf) by itself. More places need more takes in the `travel` cue.
+- Pacing suite had 3 failures at 11:07 UTC; no sound file touches it.

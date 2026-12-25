@@ -1,0 +1,2 @@
+- DIG_PAY 6.8 to 8.8 and place prices 4 to 8 were changed together; a wave 3 order that touches either must run the pacing suite.
+- Weak spots open 0.45 s after the blow (MEGA_SPOT_DELAY); the 'mega-spots' event now fires when they open, not at the impact.

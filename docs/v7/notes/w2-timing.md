@@ -1,0 +1,7 @@
+- The Sell or Re-cut panel lived in hud.ts; it is now createRecutPanel in dock.ts and hud.ts only mounts and updates it.
+- types.ts: recutStage is now the named RecutStage, with added fields value, made, banked and best.
+- Engine seams touched beyond the table: makeGeode and moveToSelectedTier (patternFor), spawnNext (needle waits), impact, finalImpact (Mega shrink pays double for its last blow only), sellHeldCoins, rigTrait, forceMega.
+- Pacing: with patterns switched OFF the bot already opens place 5 at about 87 min (window from 98). The ladder needs one retune after all wave 2 income is in; patterns alone add 0 to 3%.
+- The checkpoint commit picked up a scratch test of mine, tests/zz-timing-scratch.test.ts. I have deleted it; please commit the deletion.
+- Sound: cues wanted are recutWin rising in pitch by `cut` (1 to 3), recutChip (glass crack), recutBank, recutStamp, and a short patternShow blip on spawn when geode.pattern is not plain.
+- Tutorial: a tip the first time geode.pattern is 'offset' would help ("The green moved. Harder rocks pay more.").

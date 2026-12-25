@@ -1,0 +1,2 @@
+w3-lagoon: place 9 is switched on in catalog.ts. art/crystals.py asserts 48 catalog rows and has eight STONE colours, so it now stops when run by itself; art/lagoon.py draws the ninth place's crystals without it. sprite_bounds.py output for geode/9-* was merged by hand.
+w3-lagoon: three pacing tests were red at 11:09 (balance.ts in progress). The simulator gives identical runs with and without the ninth row.

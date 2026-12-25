@@ -1,0 +1,9 @@
+- tutorial.ts, fever tip (about line 528): says "2x coins for N seconds. Tap fast!". Should be "Tap the gold rocks as fast as you can!".
+- timingBar.ts (about line 656): its small Mega pips repeat the big ones now under the rock. Remove them there.
+- timing bar: the needle does not move during phase FEVER any more; FEVER_PAYOUT and the fever zone and needle constants are unused in play.
+- tests/e2e/geode.spec.ts full-session test and lib.cjs settle/swing treat FEVER as a time for needle cracks: adapt. break-cost.spec.ts passes.
+- vault.css line 69 hides ".streak small" on small screens; chrome.css now overrides it so the next prize shows. The vault.css line can go.
+- traitLabel.ts shows the waiting rock's plate in FEVER; hidden in chrome.css with data-frenzy. Cleaner: skip it while view.frenzy is set.
+- The JACKPOT word crosses the streak badge at 320 wide and hides upper weak spots for its first moments.
+- Sound cues wanted: frenzy-hit (chip, break, giant; pitch rises with chain), giant landing, frenzy-end count-up and new best stamp, streak-step (rising by step), streak-drop, streak-lost, mega-spots (open), mega-spot (rising), impact with isMega (hits 1, 2, 3 step up), Mega landing.
+- Pacing: see the report; the tree without these rules already opens places 3 and 5 earlier than the bands.

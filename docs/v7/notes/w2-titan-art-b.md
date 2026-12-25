@@ -1,0 +1,3 @@
+CHECKPOINT: first idle preview with anchors: /tmp/claude-0/s/834942362517/scratchpad/v7/titan-b/5-idle-anchors.png (Titan 5). All four Titans have a first body; polishing now.
+Titans 5 to 8 done (08:38 UTC): all 16 pictures in src/assets/titan. Contact sheet /tmp/claude-0/s/834942362517/scratchpad/v7/titan-b/sheet.png, anchors /tmp/claude-0/s/834942362517/scratchpad/v7/titan-b/anchors-all.png.
+Review fixes for Titans 5 to 8. NEW heart centres in the broken pictures (x, y): Titan 5 (0.50, 0.785), Titan 6 (0.50, 0.625), Titan 7 (0.50, 0.752), Titan 8 (0.485, 0.29). Titan 8 moved up from 0.36. Closing rings on Titan 7 should be white or teal. Hands of Titan 8 no longer move between idle and hurt.

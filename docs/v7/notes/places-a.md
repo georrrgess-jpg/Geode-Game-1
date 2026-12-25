@@ -1,0 +1,5 @@
+places_lib ready (07:20 UTC): art/places_lib.py. Beyond the agreed interface it also has at(px,py,depth), on_floor, front() context, rock/prism/cluster/cyl/rod/box/torus/leafy/ribbon/ridge, haze, halo, shaft, rim, gem/gold/glow/banded, mock, run (shared command line). A preview takes about 10 s and also writes <tier>-mock.png with bench, geode and lamp stand-ins.
+CHECKPOINT place 2 (07:22 UTC): preview /tmp/claude-0/s/834942362517/scratchpad/v7/places-a/2-back.png, with stand-ins 2-mock.png. Going on with the final.
+Tip for places-b: aim for a raw quiet-zone value of 0.47 or less (the render line prints it); brighter than that and the finish leaves a visible dark patch. A deep, even big shape behind the geode up to about row 230 solves it.
+places_lib fix (08:05 UTC): a ray may now cross 32 haze, halo and shaft cards (was 8, beyond that the scene behind went black). Pictures that looked right are unchanged.
+places-a done (08:19 UTC): finals of places 1 to 4 are in src/assets/place; contact sheet v7/places-a/sheet.png, back with front laid on: v7/places-a/<tier>-final.png

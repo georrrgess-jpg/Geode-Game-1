@@ -1,0 +1,7 @@
+- Sound: main.ts calls sound.ui('radiantHush') on the event 'radiant', sound.ui('radiantChime') when the shell gives (radiantOpensAt in fxRadiant.ts), sound.ui('moleRoll') on the new event 'critter-out'; moleCatch hangs on 'critter' in sound.ts.
+- CAT_*: the cat still pays CAT_GEMS (balance.ts, claimSecret in engine.ts, tests/engine.test.ts line 535). To fold it into the mole set CAT_GEMS to 0 there and drop that test's gem lines.
+- Map: engine.radiantInfo().rows[tier - 1].full is the flag to gild a place. The card says "Pays 85% of your best place" (class jm-expert).
+- Debug: forceRadiant(), forceCritter('coins' | 'boost' | 'keys' | 'chest'), read-only `mole` with his box and band.
+- fxReveal.ts, fxShowcase.ts, fxRarity.ts, rehearsal.ts, renderer.ts, fxCelebrations.ts, find-to-engine seam: small Radiant lines only.
+- geode.shine: a good enough blow could make this rock Radiant. Only for painting ahead; never show it.
+- Pay as shipped: Radiant 2x (order 3x), full row +3% (order +10%), odds 1/200 1/60 1/20 1/5, Radiants and the mole from place 3, mole coins 10 cracks, PRESTIGE_DIVISOR 16M (was 12M).

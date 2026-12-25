@@ -1,6 +1,6 @@
 # Geode Crack
 
-A 9:16 mobile web game: swing a hammer, split geodes, collect 48 crystals and 15 hammer skins, mine the Deep Dig, and upgrade your workshop.
+A 9:16 mobile web game: swing a hammer, split geodes, collect 54 crystals and 26 hammer skins across nine places, fight eight Titans, mine the Deep Dig, and upgrade your workshop.
 Vite + TypeScript + Canvas 2D + Web Audio. The art is original 3D rendered from the scripts in `art/`.
 The music and sound effects are original, rendered from the scripts in `music/` and `sfx/` with the FluidR3 GM soundfont (MIT licence).
 
@@ -66,10 +66,14 @@ npm run test:e2e
 - Tap **CRACK!**, the workbench, or press Space when the needle is near the centre of the bar.
 - Perfect and Jackpot hits build a streak that multiplies coins.
 - Rarity shows on the shell before you hit it: Common, Rare, Epic, Mythic, and the odd Golden geode.
-- Rare finds offer a choice: sell now, or re-cut for 2.5x at the risk of half.
+- Rare finds offer a choice: sell now, or re-cut for 2.5x at the risk of half, up to three times.
+- Some rocks move, split or shrink the green: hitting it there pays more.
+- From place 3 on, once one place's six crystals are found, a good hit can turn a crystal Radiant.
+- From place 3 on the mole crosses the bench with a cart of prizes: tap him.
 - Upgrade Power (more coins), Fortune (rarer geodes) and Buddy (chips the waiting rock for bonus pay).
-- Every 10th rock is a Mega Geode, every 20 cracks start Gold Fever, every 60 fill a chest.
+- Every 10th rock is a Mega Geode, every 20 cracks start Gold Fever (tap the falling gold rocks), every 60 fill a chest.
 - Some rocks are special: Gem-studded, Volatile (faster needle), Armored (two hits) and Twin (two crystals).
+- Cracking rocks wakes each of the first eight places' Titan: tap its glowing spots in time, three ranks each.
 - Keys earned by playing open the Treasure Vault for hammer skins (Common to Celestial, odds shown in the game).
 - Lanterns open the Deep Dig: tap blocks to mine a floor, find the stairs, then go deeper or bank the haul.
 - Levels earn skill points for the Skills tree (9 skills, 41 ranks). The level cap is 60, then endless Mastery Stars.

@@ -1,0 +1,5 @@
+- Fortune help line to add: "Some rocks hide a rarer crystal than they show. The odds stay the same." (true: the disguise is rolled after the rarity and never changes it)
+- Sound builder: `split` with `result.jumpedFrom` set: the shell changes colour half way through the hold (0.18 s Rare, 0.39 s Epic, 0.51 s Mythic after the impact). Rising note under it: Rare D5 to A5, Epic D5 A5 D6, Mythic D5 A5 D6 F#6, landing on the change. Bed and music should drop during the hold of any Epic, Mythic or Golden (0.36, 0.6, 0.36 s, plus 0.42 s on a jump).
+- Small edits outside my own files: types.ts (`collected`, `onPickup`/`bump` get `left`, `look` in GeodeDrawOptions), main.ts (passes `left`), hud.ts (coins held until they land, first find flies to the Crystals tab, crystal toast and Mythic card dropped, offer shown as the engine gives it), uiEntry.ts (keys), styles.css (.fx-find).
+- tutorial.ts still uses OFFER_REVEAL_SECONDS (now 1.5): `view.recutOffer` alone is enough, the engine keeps it null until the find has been seen.
+- tests/find.test.ts is new; __GEODE_DEBUG__.staged = {style, quality, shell} forces a break style, a quality or a jump for pictures.
