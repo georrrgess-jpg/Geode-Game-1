@@ -16,7 +16,8 @@ Read this first when picking the work up in a new session. It is kept current at
 | 1: scenery, smoothness, readable menus, pacing, first minutes, six skins, Titan rules | done, tested, on the game link |
 | 2: break show, Gold Fever, streaks, Mega, meter patterns, Re-cut, Titan fights | done, tested, on the game link |
 | 3: sound for everything new, Radiant crystals and the cart mole, five skins, the Coral Lagoon | done, tested, on the game link |
-| Later: places 10 to 12, reward track, Map strips, place rules, hammer perks, buddies, vault show, Deep Dig, looks | ordered in `docs/v7/orders`, not started |
+| 4, the last hour (21 lanes): cradle and light, brass meter, impact, living places, upgrade cards, menu kit, reward scenes, vault show, Titan arenas, Deep Dig bosses, Titan Knuckle and Rocket Fist, expedition pass, place arrival and Map, hammer perks, place rules, buddies' high five, crystal museum, Level Road, title screen, their sounds | done, see the safe point |
+| Later: places 10 to 12, Titans 9 to 12, more Deep Dig depth, pacing over several seeds | not started |
 
 ## Known and open
 - **Nobody has heard the new sounds.** Levels, lengths and spectrograms were checked, not the sound itself.
@@ -27,6 +28,10 @@ Read this first when picking the work up in a new session. It is kept current at
 - Radiants pay x2 and start at place 3; the order asked for x3. The prestige divisor is 16M (was 12M);
   `shardFloor` in the save keeps the shards older saves had already earned.
 - The cat still pays gems; folding it into the mole is described in `docs/v7/notes/w2-radiant-mole.md`.
+
+- Wave 4, open ends the builders named: `src/save/cloud.ts` has no merge rule for the expedition pass; hammer perks
+  and high fives add a little live income (about 1%) that the pacing player does not see; the Map's small prizes at
+  25, 50 and 75% are not built; frame rate was never measured on a real phone.
 
 ## Rules learnt in wave 3
 - The host holds 512 files in one version. `ART_FILES` in `vite.art.ts` keeps us at 497 by putting the smallest
