@@ -5,19 +5,22 @@
  * menus use drawSkinPortrait and skinImageUrl.
  */
 import { clamp, hash, sparkle, TAU, type Ctx } from '../render/fxMath';
+import { drawElementBack, drawElementFront, drawForceBands } from '../render/hammerElement';
 import { drawHammer, drawHammerFire, hammerDesign, type HammerPose } from '../render/hammerRenderer';
 import { setTrailVisual } from '../render/hammerSwing';
 import { sprite, spriteUrl } from '../render/sprites';
 import type { HammerVisual, HitGrade } from '../shared/types';
 import {
-  additive, bolt, bounce, drawTrail, fleck, hexRing, mote, rays, ring, scatter, soft, twinkle, type TrailStyle,
+  additive, bolt, bounce, drawTrail, fleck, hexRing, mote, rays, ring, scatter, soft, starBurst, starHalo, starReach,
+  starShimmer, starTrail, twinkle, type TrailStyle,
 } from './skinFx';
 import { SKIN_META as FIRST, type SkinMeta } from './skinMeta';
 import { SKIN_META_2 } from './skinMeta2';
 import { SKIN_META_3 } from './skinMeta3';
+import { SKIN_META_4 } from './skinMeta4';
 import type { SkinRarity } from './types';
 
-const SKIN_META: Record<string, SkinMeta> = { ...FIRST, ...SKIN_META_2, ...SKIN_META_3 };
+const SKIN_META: Record<string, SkinMeta> = { ...FIRST, ...SKIN_META_2, ...SKIN_META_3, ...SKIN_META_4 };
 
 let worn: string | null = null;
 
@@ -33,7 +36,7 @@ export const wornSkin = (): string | null => worn;
  * out the hammer's smear and after-images underneath it.
  */
 export const skinOwnsTrail = (): boolean => {
-  const meta = worn && LOOKS[worn]?.trail ? SKIN_META[worn] : undefined;
+  const meta = worn && (LOOKS[worn]?.trail ?? (LOOKS[worn] && starTrail())) ? SKIN_META[worn] : undefined;
   return !!meta && ready(worn!, meta); // until the art has loaded the plain hammer keeps its smear
 };
 
@@ -466,6 +469,56 @@ function scarabOpen(p: Paint): number {
   if (age < 1.15) return 1 + 0.07 * Math.sin((age - 0.16) * 22) * Math.exp(-(age - 0.16) * 4);
   const k = 1 - (age - 1.15) / 0.55;
   return k * k * (3 - 2 * k);
+}
+
+/** The rocket's bells (x, y, half-width), the gantry's countdown lamps, and how far the glove shoots out (art/skins4.py). */
+const NOZZLES: ReadonlyArray<readonly [number, number, number]> = [[51, -80, 9.4], [46.5, -66.9, 5.4]];
+const LAMPS: ReadonlyArray<readonly [number, string]> = [[-33.2, '#ff3a1e'], [-22, '#ffb01e'], [-10.8, '#6cff2a']];
+const PUNCH = 9;
+const JET = ['#ff5a10', '#ffb41e', '#fff8d0'] as const;
+
+/** A rocket's flame running off to the right: three nested tongues, hottest inside. */
+function jet(c: Ctx, x: number, y: number, len: number, w: number, t: number): void {
+  const lick = 1 + 0.12 * Math.sin(t * 47) + 0.08 * Math.sin(t * 71 + 1);
+  for (let i = 0; i < 3; i++) {
+    const far = len * (1 - i * 0.28) * lick;
+    const h = w * (1 - i * 0.25);
+    c.fillStyle = JET[i]!;
+    c.beginPath();
+    c.moveTo(x, y - h);
+    c.quadraticCurveTo(x + far * 0.45, y - h * 1.35, x + far, y + Math.sin(t * 33 + i) * w * 0.2);
+    c.quadraticCurveTo(x + far * 0.45, y + h * 1.35, x, y + h);
+    c.fill();
+  }
+}
+
+/** One stone for each Titan, by place, where art/skins4.py says each one lies. */
+const TITAN_STONES: ReadonlyArray<readonly [number, number, string]> = [
+    [-52.5, -98, '#1ee8a0'], [-53.1, -84.8, '#2e74ff'], [-53.7, -71.5, '#ff9a1e'], [-54.3, -59.1, '#b040ff'],
+  [25.1, -95.4, '#5ce4ff'], [26.7, -79.6, '#ff3418'], [25, -64, '#ff4cb0'], [-11.8, -83.9, '#a4ff2e'],
+];
+const TITAN_LIGHTS = TITAN_STONES.map((s) => s[2]);
+/** Loose chips about the great fist: x, y, size, how fast each bobs. */
+const CHIPS: ReadonlyArray<readonly [number, number, number, number]> = [[-46, -123, 0.62, 1.3], [-6, -128, 0.8, 1], [40, -120, 0.52, 1.6]];
+const FISSURE = [['#24124a', 13], ['#ff9a14', 7], ['#fff2b0', 2.6]] as const;
+
+/** Jagged cracks running out over the bench. `grow` 0..1 is how far they have run. */
+function fissure(c: Ctx, n: number, reach: number, grow: number, width: number, color: string): void {
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  c.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.6 * hash(i * 2.9)) * TAU) / n;
+    const far = reach * (0.6 + 0.5 * hash(i * 3.7));
+    c.moveTo(0, 0);
+    for (let j = 1; j <= 5; j++) {
+      const d = Math.min(j / 5, grow) * far;
+      const b = a + (hash(i * 7.3 + j * 1.9) - 0.5) * 0.62;
+      c.lineTo(Math.cos(b) * d, Math.sin(b) * d * 0.46);
+      if (j / 5 >= grow) break;
+    }
+  }
+  c.stroke();
 }
 
 const LOOKS: Record<string, Look> = {
@@ -1462,6 +1515,153 @@ const LOOKS: Record<string, Look> = {
     },
   },
 
+  rocketfist: {
+    rarity: 'LEGENDARY',
+    half: 56,
+    trail: TRAIL(['#3f9a08', '#9cf52a', '#ffb02a', '#fffbe0'], 'flame', 32, 1.32, 0.26, 0.42),
+    draw(p) {
+      const c = p.ctx;
+      const run = p.still ? 0 : p.t;
+      // three lamps count down; on show the launch follows, in play the swing is the launch
+      const beat = (run * 1.15) % 6.4;
+      const show = p.menu && !p.still ? clamp((beat - 3.3) / 0.2, 0, 1) * clamp((5.5 - beat) / 0.5, 0, 1) : 0;
+      const burn = Math.max(show, p.still ? 0 : clamp(p.down * 1.7, 0, 1));
+      const punch = Math.max(show, clamp((p.down - 0.35) / 0.45, 0, 1));
+      const hum = burn > 0 ? Math.sin(run * 63) * 0.7 * burn : 0;
+      if (!p.ghost) {
+        soft(c, 0, -84, 108, '#0c2c66', 0.46);
+        additive(c, () => soft(c, 44, -78, 50 + 34 * burn, '#ff8a1e', 0.24 + 0.5 * burn));
+        for (const [i, [x, y, w]] of NOZZLES.entries()) {
+          if (burn > 0.02) jet(c, x - 3, y + hum, (i ? 34 : 60) * burn, w * (0.7 + 0.3 * burn), run + i);
+          if (p.still) continue;
+          // between launches it smokes a little
+          for (let j = 0; j < 3; j++) {
+            const u = (run * 0.4 + j / 3 + i * 0.17) % 1;
+            soft(c, x + 1 + u * 12 * p.spread, y - u * 27, 2.6 + u * 8, '#f4f8ff', Math.sin(u * Math.PI) * 0.6 * (1 - burn));
+          }
+        }
+      }
+      at(p, 'haft');
+      if (!p.ghost) {
+        LAMPS.forEach(([y, color], i) => {
+          const lit = burn > 0.3 || p.still ? 1 : clamp((beat - i - 0.3) * 6, 0, 1) * clamp((6 - beat) * 4, 0, 1);
+          additive(c, () => soft(c, 0, y, 7.5, color, 0.12 + 0.88 * lit));
+          soft(c, 0, y, 2, '#ffffff', 0.85 * lit);
+        });
+      }
+      head(p, () => {
+        c.save();
+        c.translate(0, hum + Math.sin(run * 2.2) * 0.7);
+        headPart(p, 3.2);
+        // the glove shoots out on its bellows
+        c.translate(-PUNCH * punch + Math.sin(run * 2.2 + 1) * 0.5, 0);
+        at(p, 'fist');
+        if (!p.ghost) shine(p, 'fist', 3.2);
+        heat(p, 'fist');
+        c.restore();
+      });
+      if (p.ghost) return;
+      glints(p, [[-4, -94], [-50, -96], [38, -118], [-24, -88], [34, -46], [0, 16]], 7, '#eaffc0');
+    },
+    impact(c, _id, age, u) {
+      slam(c, age, u, '#ffb42a', 132);
+      if (age < 0.8) {
+        const k = 1 - age / 0.8;
+        const out = 1 - k ** 4;
+        additive(c, () => {
+          rays(c, 0, 0, u * 16, u * (80 + 230 * out), 12, '#a4ff2e', k * 0.9, age * 0.8);
+          rays(c, 0, 0, u * 16, u * (50 + 170 * out), 10, '#ffb42a', k, -age * 1.2 + 0.2);
+          soft(c, 0, 0, u * (50 + 80 * out), '#ff8a1e', k * 0.7);
+        });
+        // a shock cone: hoops of air driven on ahead of the glove, each wider than the last
+        for (let i = 0; i < 3; i++) {
+          const v = clamp((age - i * 0.05) / 0.42, 0, 1);
+          if (v <= 0 || v >= 1) continue;
+          const far = 1 - (1 - v) ** 2;
+          ring(c, -u * (12 + (70 + 46 * i) * far), -u * (6 + 12 * far), u * (7 + 15 * far), u * 6 * (1 - v), i % 2 ? '#a4ff2e' : '#ffffff', 1 - v, 2.7);
+        }
+        // the smoke ring rolls out over the bench
+        const n = 16;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU + 0.2 * hash(i);
+          const d = u * (36 + 170 * out) * (0.92 + 0.16 * hash(i * 2.3));
+          soft(c, Math.cos(a) * d, u * 12 + Math.sin(a) * d * 0.4, u * (20 + 24 * out) * (0.8 + 0.4 * hash(i * 5.1)), '#f4f8ff', k * 0.8);
+        }
+      }
+      sparks(c, age, u, 'shard', ['#9cf52a', '#ffffff', '#ff8a1e', '#ffd84a'], 28, 400, 4.6, 1.0, 620, 81);
+      additive(c, () => sparks(c, age, u, 'flame', ['#ff7a14', '#ffc83c'], 18, 340, 3.6, 0.85, 200, 82));
+      sparks(c, age, u, 'star', ['#c8ff5a', '#ffffff', '#ffd84a'], 14, 330, 4.4, 0.95, 140, 83);
+    },
+  },
+  titanfist: {
+    rarity: 'LEGENDARY',
+    half: 56,
+    trail: TRAIL(['#4c3a94', '#a894ff', '#ffb41e', '#fff6d0'], 'star', 30, 1.32, 0.26, 0.42),
+    draw(p) {
+      const c = p.ctx;
+      const run = p.still ? 0 : p.t;
+      const pulse = 0.5 + 0.5 * Math.sin(run * 1.9);
+      const power = Math.max(p.down, p.flash);
+      if (!p.ghost) {
+        soft(c, 0, -84, 110, '#20164e', 0.56);
+        additive(c, () => {
+          soft(c, -6, -80, 82, '#ffa41e', 0.2 + 0.1 * pulse + 0.4 * power);
+          rays(c, -4, -80, 22, 78 + 5 * pulse + 26 * power, 10, '#ffc040', 0.22 + 0.4 * power, run * 0.16);
+        });
+        // chips of the old stone still hang about it, held by its light
+        CHIPS.forEach(([x, y, s, w], i) => {
+          const near = 1 - 0.3 * p.down;
+          free(p, 'chip', x * near * (x > 0 ? 0.8 + 0.2 * p.spread : 1), HY + (y - HY) * near + Math.sin(run * w + i * 2) * 2.6, i * 1.9 + run * 0.22 * (i % 2 ? 1 : -1), s);
+        });
+      }
+      at(p, 'haft');
+      head(p, () => {
+        headPart(p, 3.4);
+        if (p.ghost) return;
+        additive(c, () => {
+          soft(c, 4, -72, 36, '#ffb01e', 0.06 + 0.12 * pulse + 0.42 * power);
+          // the Titans' stones light one after another, and all together for a blow
+          const turn = (run * 2.6) % (TITAN_STONES.length + 3);
+          TITAN_STONES.forEach(([x, y, color], i) => {
+            const lit = p.still ? 0.6 : Math.max(power, clamp(1 - Math.abs(turn - i - 0.6) / 1.1, 0, 1));
+            soft(c, x, y, 6 + 7 * lit, color, 0.14 + 0.8 * lit);
+            twinkle(c, x - 1, y - 1, 7.5 * lit, color, lit, i);
+          });
+        });
+      });
+      if (p.ghost) return;
+      drift(p, 9, -38, -54, 34, 6, -36, 0.42, '#e6e0f4', 1.3, 91); // dust from the knuckles
+      drift(p, 9, 0, -84, 96, 60, 38, 0.3, '#ffcf5a', 1.4, 92);
+      glints(p, [[24, -108], [22, -52], [48, -86], [0, 12]], 7, '#ffe9a0');
+    },
+    impact(c, id, age, u) {
+      slam(c, age, u, '#ffb42a', 138);
+      const life = 1.05;
+      if (age < life) {
+        const k = 1 - age / life;
+        const run = 1 - (1 - Math.min(1, age / 0.16)) ** 2;
+        additive(c, () => {
+          soft(c, 0, u * 4, u * (70 + 90 * run), '#ffa41e', k * 0.75);
+          rays(c, 0, 0, u * 16, u * (70 + 210 * run), 10, '#ffc040', k * k, 0.2 + age * 0.3);
+        });
+        // the ground splits, and the light comes up through it
+        const base = c.globalAlpha;
+        c.save();
+        c.translate(0, u * 10);
+        c.lineJoin = c.lineCap = 'round';
+        c.globalAlpha = base * Math.min(1, k * 2);
+        for (const [color, w] of FISSURE) fissure(c, 9, u * 215, run, u * w * (0.35 + 0.65 * k), color);
+        c.restore();
+        c.globalAlpha = base;
+        ring(c, 0, u * 12, u * (30 + 290 * (1 - k ** 3)), u * 9 * k, '#ffc040', k * k, 0.42);
+      }
+      puffs(c, age, 0.85, u, 11, '#d8cff0', 100, 93);
+      debris(c, id, 'chip', age, u, 11, 400, 0.62, 1.08, 94);
+      sparks(c, age, u, 'brick', ['#b4acd8', '#7a74a8', '#e8e2f6', '#ffc040'], 16, 360, 6.2, 1.05, 700, 95);
+      sparks(c, age, u, 'star', TITAN_LIGHTS, 16, 380, 5.2, 1.05, 160, 96);
+    },
+  },
+
   // ------------------------------------------------------------ Celestial
   aurora: {
     rarity: 'CELESTIAL',
@@ -1794,7 +1994,8 @@ export function drawStageHammer(
   ctx.save();
   ctx.globalAlpha *= pose.alpha ?? 1;
   ctx.imageSmoothingQuality = 'medium'; // the parts are drawn near their own size
-  if (look.trail && !ghost && !still) drawTrail(ctx, look.trail, pose.x - shift, pose.y, pose.angle, pose.length, time);
+  const trail = look.trail ?? starTrail(); // the first star gives a plain skin its own ribbon
+  if (trail && !ghost && !still) drawTrail(ctx, trail, pose.x - shift, pose.y, pose.angle, pose.length, time);
   ctx.translate(pose.x - shift, pose.y);
   ctx.rotate(pose.angle);
   const long = pose.stretch ?? 1;
@@ -1806,7 +2007,9 @@ export function drawStageHammer(
   ctx.translate(0, GROW_FROM);
   ctx.scale(big, big);
   ctx.translate(0, -GROW_FROM);
+  drawElementBack(ctx, visual, pose, time, true); // the special hammer shows on every skin
   if (pose.electric > 0.01 && !ghost) charge(ctx, pose.electric, time);
+  if (!ghost) starHalo(ctx, 0, HY, 34, still ? 0 : time);
   look.draw({
     ctx, id, meta,
     t: still ? 0 : time,
@@ -1814,6 +2017,10 @@ export function drawStageHammer(
     flash: ghost ? 0 : pose.flash ?? 0,
     ghost, still, spread, down: still ? 0 : clamp(-pose.angle / 1.1, 0, 1), menu: false,
   });
+  if (!ghost && !still) starShimmer(ctx, 0, HY, 34, time);
+  const under = meta.parts.head ? b[1] + b[3] + 5 : undefined;
+  drawForceBands(ctx, pose, time, under);
+  drawElementFront(ctx, visual, pose, time, true, under);
   ctx.restore();
   // the tree wears its streak as seasons; flames would set its crown alight
   if (id !== 'worldtree') drawHammerFire(ctx, pose, time);
@@ -1829,7 +2036,10 @@ export function drawSkinImpact(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.save();
   ctx.translate(x, y);
   if (calm()) ring(ctx, 0, 0, r * 0.7, r * 0.05, '#ffffff', 1 - age / 0.4, 0.5);
-  else look.impact(ctx, worn, age, r / 100);
+  else {
+    look.impact(ctx, worn, age, (r / 100) * starReach());
+    starBurst(ctx, age, r / 100);
+  }
   ctx.restore();
 }
 

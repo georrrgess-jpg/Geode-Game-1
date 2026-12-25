@@ -3,14 +3,15 @@
  * a light live layer. Out of doors the backdrop of the place stands behind the era's bench; without
  * a place (thumbnails, or when its picture cannot be had) the era's own room does.
  */
-import { type Ctx, type Geo, ao, glow, makeCanvas, poly, vGrad } from './bgPaint';
+import { type Ctx, type Geo, ao, clamp, glow, makeCanvas, poly, vGrad } from './bgPaint';
+import { type FarFit, PlaceSign, play } from './bgAlive';
 import { Ambient, PlaceLife } from './bgAmbient';
 import { FRAMES, art, glassPath, place, roomPieces, shelfSpot } from './bgArt';
 import { benchSteps, paintBench } from './bgBench';
 import { paintFrame, paintTrimmings } from './bgFrame';
 import { Lamp, type LampState, flicker, paintHook } from './bgLamp';
 import {
-  paintPlaceAwning, paintPlaceBack, paintPlaceFallback, paintPlaceFront, placeArtReady, placeFit, placeFrontReady,
+  awningShade, paintPlaceAwning, paintPlaceBack, paintPlaceFallback, paintPlaceFront, placeArtReady, placeFit, placeFrontReady,
   placeLook,
 } from './bgPlace';
 import { type Sprite, put, sprite } from './bgSprite';
@@ -31,8 +32,20 @@ function lifted(ctx: Ctx, s: number, draw: () => void): void {
   ctx.restore();
 }
 
+/** How far the scenery behind the bench may drift to either side, in px on a 390 px phone. */
+const PAD = 7;
+/** Seconds until it has picked up its drift, and until the life of the place has faded in. */
+const SET_OFF = 2.6;
+const FADE_IN = 0.7;
+
 export class Scene {
   private base: HTMLCanvasElement;
+  /** Out of doors: the strip above the bench once more, as scenery alone and as what stands before it. */
+  private far: HTMLCanvasElement | null = null;
+  private near: HTMLCanvasElement | null = null;
+  private sign: PlaceSign | null = null;
+  /** When it was first shown at rest. */
+  private since = Infinity;
   /** The glazing and whatever else crosses the glass, re-laid over the moving scenery. */
   private panes!: Sprite;
   private beams!: Sprite;
@@ -73,6 +86,9 @@ export class Scene {
           this.lamp = new Lamp(g, era, placeFit(g).rail);
           this.drift = new PlaceLife(g, look.ambient, look.light, dpr);
         },
+        () => {
+          this.sign = new PlaceSign(g, this.farFit(), where, dpr);
+        },
       ];
       if (!staged) while (!this.build());
       return;
@@ -112,7 +128,7 @@ export class Scene {
       () => {
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         this.complete = this.ready();
-        this.hasBack = placeArtReady(where) && paintPlaceBack(ctx, g, where);
+        this.hasBack = placeArtReady(where) && this.scenery(ctx);
         this.hasFront = placeFrontReady(where);
         if (!this.hasBack) paintPlaceFallback(ctx, g, where);
       },
@@ -130,7 +146,81 @@ export class Scene {
         dressing: () => { if (this.hasBack) paintPlaceFront(ctx, g, where); },
       }),
       () => this.lighting(ctx),
+      () => this.splitFar(),
+      () => this.splitNear(),
     ];
+  }
+
+  // Out of doors the scenery is painted a touch larger, so that it can drift without showing an edge.
+  private get pad(): number {
+    return PAD * this.geo.s;
+  }
+
+  /** Top and foot of the strip that is drawn in two layers, on whole pixels. */
+  private get strip(): [y0: number, y1: number] {
+    const { top, backY, s } = this.geo;
+    return [Math.round(Math.max(0, top - 26) * this.dpr) / this.dpr, Math.round((backY + 9 * s) * this.dpr) / this.dpr];
+  }
+
+  private farFit(): FarFit {
+    const g = this.geo;
+    const f = placeFit(g);
+    const zoom = 1 + (this.pad * 2) / g.W;
+    return { k: f.k * zoom, x: g.W / 2 + (f.x - g.W / 2) * zoom, y: f.mark.y + (f.y - f.mark.y) * zoom };
+  }
+
+  private scenery(ctx: Ctx): boolean {
+    const g = this.geo;
+    const zoom = 1 + (this.pad * 2) / g.W;
+    const { mark } = placeFit(g);
+    ctx.save();
+    ctx.translate(g.W / 2, mark.y);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-g.W / 2, -mark.y);
+    const done = paintPlaceBack(ctx, g, this.where);
+    ctx.restore();
+    return done;
+  }
+
+  /** The scenery with every shade that falls on it, so that both layers at rest make the whole picture again. */
+  private splitFar(): void {
+    this.far = this.near = null;
+    if (!this.hasBack) return;
+    const g = this.geo;
+    const { pad, dpr } = this;
+    const [y0, y1] = this.strip;
+    const c = document.createElement('canvas');
+    c.width = Math.round((g.W + pad * 2) * dpr);
+    c.height = Math.round((y1 - y0) * dpr);
+    const ctx = c.getContext('2d', { alpha: false });
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, pad * dpr, -y0 * dpr);
+    this.scenery(ctx);
+    this.calmZone(ctx);
+    awningShade(ctx, g, pad);
+    ao(ctx, -pad, g.backY - 20 * g.s, g.W + pad * 2, 20 * g.s, 'bottom', 0.5);
+    this.lighting(ctx, pad);
+    this.far = c;
+  }
+
+  /** What stands in front of it: painted once more for its outline, then filled from the finished picture. */
+  private splitNear(): void {
+    if (!this.far) return;
+    const g = this.geo;
+    const [y0, y1] = this.strip;
+    const [c, ctx] = makeCanvas(g.W, y1 - y0, this.dpr);
+    ctx.translate(0, -y0);
+    this.shelf(ctx);
+    if (g.shelf.rack) this.life.stillShelf(ctx);
+    paintPlaceAwning(ctx, g, this.where);
+    paintHook(ctx, g.lamp.x, placeFit(g).rail, g.s);
+    for (const step of benchSteps(ctx, g, this.era, {
+      light: placeLook(this.where).light, dressing: () => paintPlaceFront(ctx, g, this.where),
+    })) step();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.drawImage(this.base, 0, 0, g.W, g.H);
+    this.near = c;
   }
 
   /** Paint the still parts of the room, back to front. */
@@ -248,7 +338,7 @@ export class Scene {
     ctx.restore();
   }
 
-  private vignette(ctx: Ctx): void {
+  private vignette(ctx: Ctx, pad = 0): void {
     const g = this.geo;
     const p = this.pal;
     const cx = g.W * 0.48;
@@ -261,11 +351,11 @@ export class Scene {
     v.addColorStop(0.5, `rgba(${p.shade},${alpha * 0.45})`);
     v.addColorStop(1, `rgba(${p.shade},${alpha})`);
     ctx.fillStyle = v;
-    ctx.fillRect(0, 0, g.W, g.H);
+    ctx.fillRect(-pad, 0, g.W + pad * 2, g.H);
   }
 
   /** Lamp pool, corner occlusion and edge darkening, baked into the picture. */
-  private lighting(ctx: Ctx): void {
+  private lighting(ctx: Ctx, pad = 0): void {
     const g = this.geo;
     const p = this.pal;
     const s = g.s;
@@ -274,13 +364,13 @@ export class Scene {
     glow(ctx, g.lamp.x - 14 * s, g.lamp.y + 30 * s, (this.era === 0 ? 160 : 130) * s, p.glow,
       (this.where ? 0.2 : 0.3) * p.glowAlpha);
     ctx.restore();
-    this.vignette(ctx);
+    this.vignette(ctx, pad);
     // The strips behind the HUD and the dock fall into shadow.
     if (g.top > 0) {
       ctx.fillStyle = vGrad(ctx, 0, g.top + 26 * s, [
         [0, `rgba(${p.shade},${this.where ? 0.3 : 0.55})`], [1, `rgba(${p.shade},0)`],
       ]);
-      ctx.fillRect(0, 0, g.W, g.top + 26 * s);
+      ctx.fillRect(-pad, 0, g.W + pad * 2, g.top + 26 * s);
     }
     if (g.H > g.bottom) ao(ctx, 0, g.bottom - 16 * s, g.W, g.H - g.bottom + 16 * s, 'bottom', 0.6);
   }
@@ -391,12 +481,45 @@ export class Scene {
     else this.bake();
   }
 
+  /**
+   * Out of doors, at rest: the scenery drifts a few px behind the bench, leans away from the needle and
+   * gives under a blow, with the life of the place between the two. A struggling device gets the one picture.
+   */
+  show(ctx: Ctx, t: number, lamp: LampState, lean: boolean): void {
+    const g = this.geo;
+    this.refresh();
+    if (!this.far || !this.near || !this.sign || lean) {
+      ctx.drawImage(this.base, 0, 0, g.W, g.H);
+      return;
+    }
+    if (t < this.since) this.since = t;
+    const { pad, dpr } = this;
+    const A = ctx.globalAlpha;
+    const [y0, y1] = this.strip;
+    let dx = 0;
+    let dy = 0;
+    if (!lamp.calm) {
+      const k = clamp((t - this.since) / SET_OFF, 0, 1);
+      const roam = k * k * (3 - 2 * k) * g.s;
+      dx = clamp((Math.sin(t * 0.23) * 3.4 + Math.sin(t * 0.09 + 1) * 1.2) * roam - play.needle * 1.7 * g.s + play.shove, -pad, pad);
+      dy = clamp(Math.sin(t * 0.17 + 2) * 1.1 * roam + Math.abs(play.shove) * 0.22, -2, 2);
+    }
+    ctx.drawImage(this.far, -pad + dx, y0 + dy, g.W + pad * 2, y1 - y0);
+    this.sign.draw(ctx, lamp.calm ? 21.4 : t + play.blown, A * clamp((t - this.since) / FADE_IN, 0, 1), dx, dy);
+    ctx.globalAlpha = A;
+    ctx.drawImage(this.near, 0, y0, g.W, y1 - y0);
+    // the header and the bench hide the rest of the scenery: those parts come from the whole picture
+    const { width: w, height: h } = this.base;
+    if (y0 > 0) ctx.drawImage(this.base, 0, 0, w, y0 * dpr, 0, 0, g.W, y0);
+    ctx.drawImage(this.base, 0, y1 * dpr, w, h - y1 * dpr, 0, y1, g.W, g.H - y1);
+  }
+
   /** Out of doors: what moves over the still picture. `mix` fades the place's own life in on arrival. */
   live(ctx: Ctx, t: number, lamp: LampState, mix: number, lean: boolean): void {
     const A = ctx.globalAlpha;
     const tm = lamp.calm ? t * 0.35 : t;
     const excited = lamp.poked === null ? 0 : Math.max(0, 1 - lamp.poked / 2.5);
-    if (mix > 0) this.drift!.draw(ctx, lamp.calm ? null : t, A * mix, lean);
+    if (mix > 0) this.drift!.draw(ctx, lamp.calm ? null : t + play.blown, A * mix, lean);
     ctx.globalAlpha = A;
     this.life.outdoors(ctx, tm, A, excited);
     this.lamp.draw(ctx, tm, lamp, A);

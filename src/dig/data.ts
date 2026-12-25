@@ -95,6 +95,18 @@ export const BOSS_HIT = 2;
 export const BOSS_STRONG = 3;
 export const BOSS_BLAST = 7;
 export const QUAKE_EVERY = 3;
+/** The others strike on every fourth swing after there is a way to them. */
+export const ATTACK_EVERY = 4;
+/** The part that stops the blow is marked this many swings ahead. */
+export const ATTACK_SHOW = 2;
+/** What stopping a blow pays, in gems, and what the Star Eye's glare burns, in swings. */
+export const COUNTER_GEMS = 1;
+export const GLARE_SWINGS = 2;
+export const THREATS: Record<DigBossId, string> = {
+  drifter: 'buries your holes', shell: 'mends its plates', tremor: 'drops rubble', eye: 'burns 2 swings',
+};
+/** The mine cart stops under each boss once it has been beaten. */
+export const CART_FLOORS: readonly number[] = [6, 11, 16];
 
 // ---------- Haul ----------
 /**

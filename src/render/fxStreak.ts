@@ -12,6 +12,7 @@ import { glowSprite } from './fxSprites';
 import { bakeFlames, setHammerFire } from './hammerRenderer';
 import { addLayer } from './layers';
 import { sprite } from './sprites';
+import './fxAura';
 
 const LABELS = ['+2 gems', '+1 key', 'Sure Rare next', 'Geode chest!', '+2 keys', 'Golden rock next'];
 const labels: Array<Words | null> = LABELS.map(() => null);

@@ -39,7 +39,7 @@ export function defaultSave(now: number = Date.now()): SaveState {
     claimedLevels: [], goals: [], nextGoalIndex: 0, chestCharge: 0, chestsReady: 0, boostCracks: 0,
     dailyLast: '', dailyCount: 0, tutorial: 0, tips: [], musicVol: 0.8, sfxVol: 1, haptics: true,
     skills: {}, hammerCracks: {}, masteryStars: 0, powerCredit: 0, dig: defaultDig(), vault: defaultVault(),
-    titan: defaultTitan(), radiant: {}, radiantDry: 0, pass: defaultPass(), critter: { caught: 0, lastAt: 0 },
+    titan: defaultTitan(), radiant: {}, radiantDry: 0, pass: defaultPass(), critter: { caught: 0, lastAt: 0 }, highFives: 0,
     records: { bestSize: {}, bestFever: 0, bestStreak: 0, bestRecut: 0 },
   };
 }
@@ -224,6 +224,7 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     radiantDry: int(raw.radiantDry, 0, MAX_AMOUNT),
     pass: sanitizePass(raw.pass),
     critter: { caught: int(critter.caught, 0, MAX_AMOUNT), lastAt: int(critter.lastAt, 0, MAX_AMOUNT) },
+    highFives: int(raw.highFives, 0, MAX_AMOUNT),
     records: {
       bestSize: crystalCounts(records.bestSize),
       bestFever: int(records.bestFever, 0, MAX_AMOUNT),

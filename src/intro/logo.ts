@@ -12,10 +12,39 @@ const MIDDLE = 0.535;
 
 export interface Logo {
   w: number;
-  /** Draw with the letters centred on (x, y). `shine` 0..1 sweeps a band of light across. */
-  draw(ctx: Ctx, x: number, y: number, shine: number, time: number): void;
+  /**
+   * Draw with the letters centred on (x, y). `shine` 0..1 sweeps a band of golden light across;
+   * `crystals` is the clock by which the crystals round the words flash in turn (below 0: they rest).
+   */
+  draw(ctx: Ctx, x: number, y: number, shine: number, time: number, crystals?: number): void;
   /** Draw mid-entrance, k 0..1, the words climbing out of (fromX, fromY). */
   drawRising(ctx: Ctx, k: number, x: number, y: number, fromX: number, fromY: number): void;
+}
+
+/** The crystals that burst from behind the words, clockwise from the top left: across, down, colour. */
+const CRYSTALS: ReadonlyArray<readonly [number, number, string]> = [
+  [0.045, 0.31, '120,255,240'], [0.12, 0.29, '255,232,120'], [0.88, 0.27, '120,255,240'], [0.955, 0.3, '255,196,90'],
+  [0.935, 0.43, '225,255,250'], [0.965, 0.69, '255,214,100'], [0.985, 0.79, '255,110,190'], [0.885, 0.93, '255,200,110'],
+  [0.11, 0.93, '255,130,200'], [0.03, 0.8, '255,176,80'], [0.02, 0.69, '255,90,180'],
+];
+/** Seconds between one crystal's flash and the next. */
+const TURN = 0.34;
+
+let bandArt: HTMLCanvasElement | null = null;
+/** The sweep's band of light, slanted and soft at both sides: painted once. */
+function band(): HTMLCanvasElement {
+  if (bandArt) return bandArt;
+  bandArt = canvasOf(256, 64);
+  const g = bandArt.getContext('2d')!;
+  const l = g.createLinearGradient(0, 0, 256, 0);
+  l.addColorStop(0, 'rgba(255,190,60,0)');
+  l.addColorStop(0.32, 'rgba(255,206,92,0.34)');
+  l.addColorStop(0.5, 'rgba(255,250,222,0.8)');
+  l.addColorStop(0.62, 'rgba(255,214,110,0.42)');
+  l.addColorStop(1, 'rgba(255,176,50,0)');
+  g.fillStyle = l;
+  g.fillRect(0, 0, 256, 64);
+  return bandArt;
 }
 
 /** Stand-in lettering for the moment before the render has decoded (or if it never does). */
@@ -59,30 +88,41 @@ export function buildLogo(width: number, dpr: number): Logo {
 
   return {
     w: W,
-    draw(ctx, x, y, shine, time) {
+    draw(ctx, x, y, shine, time, crystals = -1) {
       const left = x - W / 2;
       const ty = y - H * MIDDLE;
       ctx.drawImage(whole, left, ty, W, H);
       if (shine > 0 && shine < 1) {
+        // the band first, then only what of it falls on the letters
+        sg.setTransform(1, 0, 0, 1, 0, 0);
         sg.globalCompositeOperation = 'source-over';
         sg.clearRect(0, 0, px, py);
+        const wide = px * 0.34;
+        sg.setTransform(1, 0, -0.32, 1, py * 0.16, 0);
+        sg.drawImage(band(), -wide + shine * (px + wide), 0, wide, py);
+        sg.setTransform(1, 0, 0, 1, 0, 0);
+        sg.globalCompositeOperation = 'destination-in';
         sg.drawImage(whole, 0, 0);
-        sg.globalCompositeOperation = 'source-in';
-        const sx = px * (-0.25 + shine * 1.5);
-        const g = sg.createLinearGradient(sx - px * 0.13, 0, sx + px * 0.13, py * 0.16);
-        g.addColorStop(0, 'rgba(255,240,200,0)');
-        g.addColorStop(0.5, 'rgba(255,255,255,0.5)');
-        g.addColorStop(1, 'rgba(255,240,200,0)');
-        sg.fillStyle = g;
-        sg.fillRect(0, 0, px, py);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(sheen, left, ty, W, H);
         ctx.restore();
       }
-      // Stray glints that catch on the letters' edges.
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      if (crystals >= 0) {
+        // a flash runs round the crystals, each one fading as its neighbours light up
+        for (let i = 0; i < 4; i++) {
+          const n = Math.floor(crystals / TURN) - i;
+          if (n < 0) break;
+          const k = (crystals / TURN - n) / 4;
+          const a = Math.sin(easeOut(k) * Math.PI);
+          const [cx, cy, rgb] = CRYSTALS[n % CRYSTALS.length]!;
+          glow(ctx, left + cx * W, ty + cy * H, W * 0.085 * (0.5 + a * 0.5), rgb, 0.9 * a);
+          twinkle(ctx, left + cx * W, ty + cy * H, W * 0.07 * a, '#FFFFFF', a);
+        }
+      }
+      // Stray glints that catch on the letters' edges.
       for (let i = 0; i < 3; i++) {
         const at = time * 0.5 + i * 0.37;
         const a = Math.sin(clamp((at % 1) * 2.4) * Math.PI);

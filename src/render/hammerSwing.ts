@@ -3,7 +3,6 @@
  * twirls, and the comic smear (or comet trail) that follows the head.
  */
 import { BANNER_TOP, SIDE_WIDTH, type Stage } from '../shared/layout';
-import { INK } from '../shared/theme';
 import type { HammerVisual } from '../shared/types';
 import { skinById } from '../vault/catalog';
 import { wornSkin } from '../vault/skinArt';
@@ -45,7 +44,9 @@ const HALF_DEEP = 0.28;
 /** How far the pommel reaches below the grip. */
 const POMMEL = 0.27;
 /** How far the grip sinks midway through the downswing. */
-const DIP = 0.06;
+const DIP = 0.062;
+/** Held at the top, the head is pulled a little further back, like a spring. */
+const COIL = 0.08;
 /** The buttons in the top corners end this far below the top of the stage. */
 export const CORNER_FOOT = BANNER_TOP + 70;
 /** So does the streak badge below the vault button, rim and all (chrome.css). */
@@ -183,10 +184,15 @@ const mix = (a: Grip, b: Grip, t: number): Grip => ({
   angle: lerp(a.angle, b.angle, t),
 });
 
-/** Downswing pose for k in 0..1 (back -> hit). The grip sinks midway, so the head whips over inside the picture. */
+/**
+ * Downswing pose for k in 0..1 (back -> hit). The grip sinks midway, so the head whips over inside the
+ * picture, and what is left of the coil springs out of it at once.
+ */
 function downswing(keys: SwingKeys, k: number): Grip {
   const g = mix(keys.back, keys.hit, k);
-  g.y += Math.sin(k * Math.PI) * keys.length * DIP;
+  const left = (1 - k) ** 5;
+  g.y += (Math.sin(k * Math.PI) * DIP + left * 0.02) * keys.length;
+  g.angle += left * COIL;
   return g;
 }
 
@@ -196,25 +202,35 @@ export interface Posed extends Grip {
   stretch: number;
   /** 0..1 white heat on the head, at the instant of contact. */
   flash: number;
+  /** 0..1 star on the head at the top of the wind-up. */
+  gleam?: number;
 }
 
-/** Wind up past the top, hang for a beat, then fall faster and faster. */
+/** Haul back past the top, coil for a beat while the head gleams, then fall faster and faster. */
 export function swingPose(keys: SwingKeys, from: Grip, t: number): Posed {
   if (t < ANTICIPATION) {
-    const u = clamp(t / (ANTICIPATION * 0.86), 0, 1);
-    const k = easeOutBack(u, 1.5);
-    const dip = Math.sin(u * Math.PI) * keys.length * 0.05; // the grip sinks as the head is hauled back
+    const w = t / ANTICIPATION;
+    const u = clamp(w / 0.76, 0, 1);
+    const k = easeOutBack(u, 1.8);
+    const coil = easeInOut(clamp((w - 0.5) / 0.5, 0, 1));
+    const mid = Math.sin(u * Math.PI);
     const g = mix(from, keys.back, k);
-    g.y += dip;
-    return { ...g, squash: 1 - 0.12 * Math.sin(u * Math.PI), stretch: 1 + 0.04 * u, flash: 0 };
+    g.y += (mid * 0.06 + coil * 0.02) * keys.length; // the grip sinks as the head is hauled back
+    g.angle += coil * COIL;
+    return {
+      ...g, squash: 1 - 0.14 * mid - 0.12 * coil, stretch: 1 + 0.05 * u - 0.06 * coil, flash: 0,
+      gleam: clamp((w - 0.42) * 2.2, 0, 1),
+    };
   }
-  const k = easeInCubic((t - ANTICIPATION) / (1 - ANTICIPATION));
+  const v = (t - ANTICIPATION) / (1 - ANTICIPATION);
+  const k = easeInCubic(v);
   return {
     ...downswing(keys, k),
     length: keys.length,
-    squash: 1 + 0.34 * k,
-    stretch: 1.04 + 0.13 * Math.sin(k * Math.PI * 0.8),
+    squash: lerp(0.88, 1.38, k),
+    stretch: 0.99 + 0.05 * k + 0.16 * Math.sin(k * Math.PI * 0.8),
     flash: 0,
+    gleam: clamp(1.1 - v * 1.7, 0, 1),
   };
 }
 
@@ -223,21 +239,24 @@ export function recoilPose(keys: SwingKeys, age: number): Posed {
   const HOLD = 0.09;
   const UP = 0.27;
   const q = Math.max(0, age - HOLD);
-  const squash = age < HOLD ? 0.58 : 1 - 0.42 * Math.exp(-q * 10) * Math.cos(q * 24);
+  const squash = age < HOLD ? 0.56 : 1 - 0.44 * Math.exp(-q * 8.5) * Math.cos(q * 25);
   // a glow, not a white-out: the hit-stop holds this very frame, and the skin should be seen in it
   const flash = 0.5 * clamp(1 - age / 0.11, 0, 1);
   if (age < HOLD) {
-    const shudder = Math.sin(age * 190) * 0.028 * (1 - age / HOLD);
+    const shudder = Math.sin(age * 190) * 0.03 * (1 - age / HOLD);
+    // its own weight drives the head on into the stone before it stops
+    const bite = keys.length * 0.05 * Math.exp(-age * 24);
     return {
-      ...keys.hit, length: keys.length, angle: keys.hit.angle - 0.04 + shudder, squash,
-      stretch: 0.94, flash,
+      x: keys.hit.x - Math.cos(HIT_ANGLE) * bite, y: keys.hit.y - Math.sin(HIT_ANGLE) * bite,
+      length: keys.length, angle: keys.hit.angle - 0.05 + shudder, squash, stretch: 0.92, flash,
     };
   }
   const high = keys.recoil.length ?? keys.length;
   if (age < UP) {
-    const k = easeOutCubic((age - HOLD) / (UP - HOLD));
-    const length = lerp(keys.length, high, k);
-    return { ...mix(keys.hit, keys.recoil, k), length, squash, stretch: lerp(0.94, 1.05, k), flash };
+    const u = (age - HOLD) / (UP - HOLD);
+    const k = easeOutBack(u, 0.9);
+    const length = lerp(keys.length, high, easeOutCubic(u));
+    return { ...mix(keys.hit, keys.recoil, k), length, squash, stretch: lerp(0.92, 1.05, k), flash };
   }
   // The buttons hang in the corner it goes back to, so the head comes down small first and then
   // slips aside below them.
@@ -245,11 +264,14 @@ export function recoilPose(keys: SwingKeys, age: number): Posed {
   const down = easeInOut(Math.min(1, k / DOWN));
   const aside = easeInOut(clamp((k - ASIDE) / (1 - ASIDE), 0, 1));
   const length = lerp(high, keys.restLength, down);
-  const angle = lerp(keys.recoil.angle, keys.rest.angle, easeOutBack(k, 1.5));
+  // it swings past upright and back again, less each time
+  const spring = 1 - Math.exp(-5.2 * k) * (Math.cos(8.8 * k) + 0.3 * Math.sin(8.8 * k));
+  const angle = lerp(keys.recoil.angle, keys.rest.angle, spring);
   const from = headPoint(keys.recoil, high);
   const to = headPoint(keys.rest, keys.restLength);
   const x = lerp(from.x, to.x, aside);
-  const y = lerp(from.y, to.y, down);
+  const land = Math.sin(clamp((k - 0.6) / 0.4, 0, 1) * TAU) * (1 - k) * keys.restLength * 0.09;
+  const y = lerp(from.y, to.y, down) + land;
   return {
     x: x - Math.sin(angle) * length * HEAD,
     y: y + Math.cos(angle) * length * HEAD,
@@ -337,8 +359,42 @@ function ornament(ctx: Ctx, kind: SparkKind, x: number, y: number, r: number, co
   }
 }
 
+const N = 14;
+const gripX = new Float32Array(N + 1);
+const gripY = new Float32Array(N + 1);
+const outX = new Float32Array(N + 1);
+const outY = new Float32Array(N + 1);
+
+/** Every trail's colours as fills, made once: deep, main, light. */
+const INKS = Object.fromEntries(
+  Object.entries(TRAILS).map(([id, t]) => [id, t.rgb.map((c) => `rgb(${c})`)]),
+) as unknown as Record<HammerVisual, Trail>;
+const GOLD_INKS: Trail = ['rgb(255,138,0)', 'rgb(255,205,40)', 'rgb(255,250,205)'];
+
 /**
- * Comic smear behind the downswing, covering k0..k1 of the arc, in the hammer's own colours.
+ * One blade of the smear: a point at arc step `from`, widest under the head. It covers the haft from
+ * `mid` - `half` to `mid` + `half` (shares of the length) where it is widest.
+ */
+function blade(ctx: Ctx, L: number, from: number, to: number, mid: number, half: number, color: string, alpha: number): void {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = from; i <= to; i++) {
+    const w = (mid + half * ((i - from) / (to - from)) ** 1.4) * L;
+    if (i === from) ctx.moveTo(gripX[i]! + outX[i]! * w, gripY[i]! + outY[i]! * w);
+    else ctx.lineTo(gripX[i]! + outX[i]! * w, gripY[i]! + outY[i]! * w);
+  }
+  for (let i = to; i >= from; i--) {
+    const w = (mid - half * ((i - from) / (to - from)) ** 1.4) * L;
+    ctx.lineTo(gripX[i]! + outX[i]! * w, gripY[i]! + outY[i]! * w);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * Comic smear behind the downswing, covering k0..k1 of the arc, in the hammer's own colours: flat
+ * blades with sharp edges, each starting later and burning lighter than the one under it.
  * comet draws the long trail of the Cosmic Breaker; gold marks a hot streak.
  */
 export function drawSmear(
@@ -347,73 +403,32 @@ export function drawSmear(
 ): void {
   if (alpha <= 0.02 || k1 - k0 < 0.03) return;
   const L = keys.length;
-  const N = 12;
+  for (let i = 0; i <= N; i++) {
+    const g = downswing(keys, lerp(k0, k1, i / N));
+    gripX[i] = g.x;
+    gripY[i] = g.y;
+    outX[i] = Math.sin(g.angle);
+    outY[i] = -Math.cos(g.angle);
+  }
   ctx.save();
-  ctx.globalAlpha = alpha;
-
-  /** One crescent of the smear: thin at the tail, `width` thick at the head. */
-  const crescent = (width: number, rgb: string): void => {
-    const outer: Array<{ x: number; y: number }> = [];
-    const inner: Array<{ x: number; y: number }> = [];
-    for (let i = 0; i <= N; i++) {
-      const u = i / N;
-      const g = downswing(keys, lerp(k0, k1, u));
-      outer.push(headPoint(g, L, HEAD + width * 0.75 * u));
-      inner.push(headPoint(g, L, HEAD + width * 0.75 * u - width * 1.5 * u));
-    }
-    const tail = outer[0]!;
-    const tip = outer[N]!;
-    const g = ctx.createLinearGradient(tail.x, tail.y, tip.x, tip.y);
-    g.addColorStop(0, `rgba(${rgb},0)`);
-    g.addColorStop(0.4, `rgba(${rgb},0.85)`);
-    g.addColorStop(1, `rgba(${rgb},1)`);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(tail.x, tail.y);
-    for (let i = 1; i <= N; i++) ctx.lineTo(outer[i]!.x, outer[i]!.y);
-    for (let i = N; i >= 0; i--) ctx.lineTo(inner[i]!.x, inner[i]!.y);
-    ctx.closePath();
-    ctx.fill();
-  };
-
   const look = TRAILS[visual] ?? TRAILS.wood;
-  const rgb: Trail = style === 'gold' ? ['255,150,0', '255,205,40', '255,248,190'] : look.rgb;
-  const wide = style === 'comet' || visual === 'starfall' || visual === 'ember' ? 0.72 : style === 'gold' ? 0.58 : 0.54;
-  crescent(wide, rgb[0]);
-  crescent(wide * 0.68, rgb[1]);
-  crescent(wide * 0.32, rgb[2]);
-  // a white-hot leading edge along the outside of the arc
-  ctx.beginPath();
-  for (let i = 3; i <= N; i++) {
-    const u = i / N;
-    const pt = headPoint(downswing(keys, lerp(k0, k1, u)), L, HEAD + wide * 0.75 * u);
-    if (i === 3) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
-  }
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 3.5;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-
-  // speed lines
-  ctx.lineCap = 'round';
-  for (const [reach, w] of [[HEAD + 0.3, 3], [HEAD - 0.28, 2.2]] as const) {
-    ctx.beginPath();
-    for (let i = 2; i <= N - 1; i++) {
-      const pt = headPoint(downswing(keys, lerp(k0, k1, i / N)), L, reach);
-      if (i === 2) ctx.moveTo(pt.x, pt.y);
-      else ctx.lineTo(pt.x, pt.y);
-    }
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = w + 2;
-    ctx.globalAlpha = alpha * 0.3;
-    ctx.stroke();
-    ctx.strokeStyle = `rgb(${rgb[2]})`;
-    ctx.lineWidth = w;
-    ctx.globalAlpha = alpha * 0.9;
-    ctx.stroke();
-  }
+  const own = INKS[visual] ?? INKS.wood;
+  const hot = style === 'gold' ? GOLD_INKS : own;
+  // wide enough to stand out all round a head as deep as a crown
+  const wide = style === 'comet' || visual === 'starfall' || visual === 'ember' ? 0.62 : style === 'gold' ? 0.58 : 0.54;
+  // the whole haft sweeps the air: a thin fan, with cuts of speed in it
+  blade(ctx, L, 0, N, 0.56, 0.5, hot[1], alpha * 0.3);
+  blade(ctx, L, 3, N, 0.42, 0.03, hot[2], alpha * 0.75);
+  blade(ctx, L, 5, N - 1, 0.27, 0.022, hot[2], alpha * 0.6);
+  // on a hot streak the special hammer's colour stays as the rim of the gold
+  blade(ctx, L, 0, N, HEAD + 0.02, wide, own[0], alpha * 0.6);
+  blade(ctx, L, 1, N, HEAD + 0.06, wide * 0.84, hot[0], alpha * 0.85);
+  blade(ctx, L, 3, N, HEAD + 0.1, wide * 0.7, hot[1], alpha);
+  blade(ctx, L, 5, N, HEAD + 0.16, wide * 0.5, hot[2], alpha);
+  // the leading edge, white hot
+  blade(ctx, L, 6, N, HEAD + wide * 0.88, 0.05, '#FFFFFF', alpha);
+  // two slivers cut loose, outside and inside the arc
+  blade(ctx, L, 5, N - 1, HEAD + wide + 0.1, 0.026, hot[2], alpha * 0.9);
 
   ctx.globalAlpha = alpha;
   for (let i = 3; i <= N; i++) {

@@ -1,0 +1,113 @@
+/* Getting there: the flight into a new place and the swoosh of every later trip. Transform and opacity only.
+   The beats are the ones in travel.ts: cover 880, name 1180, drop 1640, land 1890, back 2260, end 2640. */
+.tv { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; color: var(--cream); contain: strict; }
+.tv.is-first:not(.is-calm):not(.is-over) { pointer-events: auto; }
+.tv i, .tv-isle, .tv-air { position: absolute; }
+
+/* the interface lifts off, and comes back with a small bounce */
+#hud > .topbar, #hud > .dock { transition: transform 0.42s cubic-bezier(0.3, 1.36, 0.5, 1), opacity 0.2s; }
+#hud > .stage-layer { transition: opacity 0.3s; }
+#hud.tv-away > .topbar { transform: translateY(-112%); }
+#hud.tv-away > .dock { transform: translateY(112%); }
+#hud.tv-away > .topbar, #hud.tv-away > .dock { transition: transform 0.34s cubic-bezier(0.5, 0, 0.9, 0.5), opacity 0.1s 0.3s; opacity: 0; }
+#hud.tv-away > .stage-layer { opacity: 0; }
+
+/* ---------------------------------------------------------------- the flight */
+.tv-air { inset: 0; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--sky) 62%, #0c2c5a) 0%, var(--sky) 38%, color-mix(in srgb, var(--sky) 45%, #fff) 74%, #f6fcff 100%); animation: tv-air 0.9s linear both; }
+@keyframes tv-air { 0% { opacity: 0; } 14%, 96% { opacity: 1; } 100% { opacity: 0; } }
+.tv-sun { left: 50%; top: 45%; width: 190cqmax; height: 190cqmax; margin: -95cqmax 0 0 -95cqmax; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.95) 0, var(--glow) 9%, transparent 34%), repeating-conic-gradient(rgba(255, 255, 255, 0.24) 0 6deg, transparent 6deg 18deg); -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent); mask-image: radial-gradient(closest-side, #000 20%, transparent); animation: tv-sun 1s linear both; }
+@keyframes tv-sun { from { transform: scale(0.8) rotate(-8deg); } to { transform: scale(1.3) rotate(10deg); } }
+.tv-isle { left: 50%; top: 45%; width: min(66cqw, 44cqh, 320px); aspect-ratio: 1; object-fit: contain; translate: -50% -50%; animation: tv-fly 0.9s cubic-bezier(0.42, 0, 0.92, 0.5) both; }
+@keyframes tv-fly { 0% { transform: translateY(9cqh) scale(0.34); } 100% { transform: translateY(5cqh) scale(3.1); } }
+
+/* clouds rush past the camera */
+.tv-cloud { left: 50%; top: 45%; width: 46cqmin; height: 23cqmin; margin: -11.5cqmin 0 0 -23cqmin; background: var(--cloud) center / contain no-repeat; opacity: 0; }
+@keyframes tv-past { 0% { transform: translate(calc(var(--x) * 0.16), calc(var(--y) * 0.16)) scale(0.16); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)) scale(3.2); opacity: 1; } }
+.tv-cloud.c0 { --x: -74cqw; --y: -26cqh; }
+.tv-cloud.c1 { --x: 78cqw; --y: -38cqh; }
+.tv-cloud.c2 { --x: -82cqw; --y: 34cqh; }
+.tv-cloud.c3 { --x: 72cqw; --y: 28cqh; }
+.tv-cloud.c4 { --x: -30cqw; --y: -58cqh; }
+.tv-cloud.c5 { --x: 36cqw; --y: 62cqh; }
+.tv-cloud.c6 { --x: -60cqw; --y: 6cqh; }
+.tv-cloud.c7 { --x: 62cqw; --y: -4cqh; }
+.tv-cloud.c8 { --x: -24cqw; --y: 46cqh; }
+.tv-cloud.c9 { --x: 20cqw; --y: -44cqh; }
+.tv.is-first .tv-cloud { animation-name: tv-past, tv-vanish; animation-duration: 0.62s, 0.05s; animation-fill-mode: both, forwards; animation-timing-function: cubic-bezier(0.55, 0, 1, 0.55), linear; animation-delay: var(--d, 0s), 0.94s; }
+.tv-cloud.c1 { --d: 0.05s; } .tv-cloud.c2 { --d: 0.1s; } .tv-cloud.c3 { --d: 0.14s; } .tv-cloud.c4 { --d: 0.18s; } .tv-cloud.c5 { --d: 0.2s; }
+.tv-cloud.c6 { --d: 0.22s; } .tv-cloud.c7 { --d: 0.24s; } .tv-cloud.c8 { --d: 0.26s; } .tv-cloud.c9 { --d: 0.28s; }
+@keyframes tv-vanish { to { opacity: 0; } }
+
+/* white for a moment, then two banks of cloud part over the new place */
+.tv-fog { inset: 0; background: radial-gradient(circle at 50% 45%, #fff 0, #f3fbff 55%, #dff1fb 100%); animation: tv-fog 1.24s linear both; }
+@keyframes tv-fog { 0%, 46% { opacity: 0; } 70%, 76% { opacity: 1; } 100% { opacity: 0; } }
+.tv-wall { top: -5%; bottom: -5%; width: 78%; opacity: 0; }
+.tv-wall.is-left { left: -10%; background: var(--cloud) 100% 0% / 66% auto no-repeat, var(--cloud) 84% 22% / 74% auto no-repeat, var(--cloud) 100% 45% / 68% auto no-repeat, var(--cloud) 82% 68% / 76% auto no-repeat, var(--cloud) 100% 96% / 70% auto no-repeat, linear-gradient(90deg, #eaf6fd 48%, rgba(234, 246, 253, 0) 74%); animation: tv-part-left 0.98s 0.78s cubic-bezier(0.6, 0, 0.4, 1) both; }
+.tv-wall.is-right { right: -10%; background: var(--cloud) 0% 4% / 70% auto no-repeat, var(--cloud) 18% 28% / 72% auto no-repeat, var(--cloud) 0% 52% / 74% auto no-repeat, var(--cloud) 16% 76% / 68% auto no-repeat, var(--cloud) 0% 100% / 72% auto no-repeat, linear-gradient(270deg, #eaf6fd 48%, rgba(234, 246, 253, 0) 74%); animation: tv-part-right 0.98s 0.78s cubic-bezier(0.6, 0, 0.4, 1) both; }
+@keyframes tv-part-left { 0% { opacity: 0; transform: none; } 12%, 20% { opacity: 1; transform: none; } 100% { opacity: 1; transform: translateX(-112%); } }
+@keyframes tv-part-right { 0% { opacity: 0; transform: none; } 12%, 20% { opacity: 1; transform: none; } 100% { opacity: 1; transform: translateX(112%); } }
+
+/* the stage is painted between the header and the dock only: cloud banks stand in for both meanwhile */
+.tv-bank { left: 0; right: 0; animation: tv-bank 0.1s 0.8s linear both; }
+.tv-bank.is-top { top: 0; height: calc(var(--bank-top, 90px) + 4px); background: linear-gradient(180deg, color-mix(in srgb, var(--sky) 70%, #0c2c5a), var(--sky)); }
+.tv-bank.is-bottom { bottom: 0; height: calc(var(--bank-bottom, 240px) + 4px); background: linear-gradient(0deg, color-mix(in srgb, var(--sky) 62%, #0c2c5a), color-mix(in srgb, var(--sky) 60%, #fff)); }
+.tv-bank::after { content: ''; position: absolute; left: -8%; right: -8%; height: 92px; background: var(--cloud) 0 0 / 184px 92px repeat-x; }
+.tv-bank.is-top::after { bottom: -50px; }
+.tv-bank.is-bottom::after { top: -48px; }
+@keyframes tv-bank { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------------------------------------------------------------- the name */
+.tv-name { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--roof, 240px) + 6px); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding: 8px 14px; text-align: center; transition: opacity 0.26s, transform 0.3s ease-in; }
+.is-mid > .tv-name { height: 78%; justify-content: center; }
+.tv-name small { position: relative; padding: 3px 14px 4px; border-radius: 14px; background: linear-gradient(180deg, #fff3c0, #ffc53d); box-shadow: 0 0 0 2px var(--ink), 0 3px 0 2px rgba(20, 8, 0, 0.45); color: var(--ink); font-weight: 900; font-size: 13px; line-height: 1.1; animation: tv-rise 0.3s 1.36s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.tv-name h2 { position: relative; margin: 0; font: 400 clamp(31px, 11.4cqw, 62px)/0.98 var(--display); text-wrap: balance; color: #fff; -webkit-text-stroke: 9px var(--ink); paint-order: stroke fill; filter: drop-shadow(0 5px 0 rgba(20, 8, 0, 0.55)); animation: tv-stamp 0.42s 1.16s both; }
+.tv-name h2 span { background: linear-gradient(180deg, #fff 18%, color-mix(in srgb, var(--sky) 38%, #fff) 48%, var(--sky) 88%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; -webkit-text-stroke: 0; }
+.tv-name h2::before { content: attr(data-name); position: absolute; inset: 0; z-index: -1; -webkit-text-stroke: 9px var(--ink); }
+.tv-name p { position: relative; margin: 0; padding: 3px 13px 4px; border-radius: 13px; background: rgba(20, 10, 6, 0.8); color: var(--cream); font-size: 13px; font-weight: 800; line-height: 1.2; animation: tv-rise 0.3s 1.46s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes tv-stamp { 0% { opacity: 0; transform: scale(2.5) rotate(-7deg); } 45% { opacity: 1; transform: scale(0.92) rotate(1.4deg); } 68% { transform: scale(1.05) rotate(-0.6deg); } 100% { opacity: 1; transform: none; } }
+@keyframes tv-rise { from { opacity: 0; transform: translateY(14px) scale(0.7); } to { opacity: 1; transform: none; } }
+.tv.is-over > .tv-name { opacity: 0; transform: translateY(-22px); }
+
+/* dust where the first rock lands */
+.tv-dust { position: absolute; left: var(--rock-x, 50%); top: var(--floor, 60%); width: 0; height: 0; }
+.tv-dust i { --s: calc(var(--rock-r, 90px) * 0.62); left: calc(var(--s) / -2); top: calc(var(--s) / -2); width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle at 42% 34%, #fffaf0 0, #ecdcc0 45%, rgba(214, 190, 154, 0) 72%); opacity: 0; }
+.is-landed .tv-dust i { animation: tv-puff 0.62s cubic-bezier(0.1, 0.7, 0.4, 1) both; }
+@keyframes tv-puff { 0% { opacity: 0.95; transform: translate(calc(var(--dx) * 0.2), 0) scale(0.35); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.3); } }
+.tv-dust i:nth-child(1) { --dx: -150px; --dy: -10px; }
+.tv-dust i:nth-child(2) { --dx: 150px; --dy: -12px; }
+.tv-dust i:nth-child(3) { --dx: -112px; --dy: -36px; }
+.tv-dust i:nth-child(4) { --dx: 114px; --dy: -34px; }
+.tv-dust i:nth-child(5) { --dx: -76px; --dy: 8px; }
+.tv-dust i:nth-child(6) { --dx: 78px; --dy: 6px; }
+.tv-dust i:nth-child(7) { --dx: -40px; --dy: -24px; }
+.tv-dust i:nth-child(8) { --dx: 42px; --dy: -22px; }
+
+.tv-skip { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; padding: 7px 16px 8px; border-radius: 17px; background: rgba(20, 10, 6, 0.72); color: var(--cream); font-size: 13px; font-weight: 900; line-height: 1.1; white-space: nowrap; transition: opacity 0.14s; animation: tv-rise 0.3s 0.3s both; }
+.tv.is-over > .tv-skip { opacity: 0; }
+
+/* ---------------------------------------------------------------- the swoosh */
+.tv.is-swoosh { z-index: 7; }
+.tv.is-swoosh .tv-veil { top: 0; bottom: 0; left: 0; width: 210%; background: linear-gradient(90deg, rgba(240, 250, 255, 0) 0, #e4f4fd 17%, #fff 50%, #e4f4fd 83%, rgba(240, 250, 255, 0) 100%); animation: tv-sweep 0.6s cubic-bezier(0.36, 0.06, 0.62, 0.95) both; }
+@keyframes tv-sweep { from { transform: translateX(50%); } to { transform: translateX(-102%); } }
+.tv.is-swoosh .tv-cloud { left: 0; top: var(--ty); width: 88cqmin; height: 44cqmin; margin: -22cqmin 0 0; opacity: 1; animation: tv-dash 0.6s cubic-bezier(0.36, 0.06, 0.62, 0.95) both; }
+@keyframes tv-dash { from { transform: translateX(calc(104cqw + var(--lag))); } to { transform: translateX(calc(-104cqw - 88cqmin + var(--lag))); } }
+.tv.is-swoosh .c0 { --ty: 8%; --lag: 0px; }
+.tv.is-swoosh .c1 { --ty: 27%; --lag: 26cqw; }
+.tv.is-swoosh .c2 { --ty: 44%; --lag: -14cqw; }
+.tv.is-swoosh .c3 { --ty: 62%; --lag: 30cqw; }
+.tv.is-swoosh .c4 { --ty: 80%; --lag: 4cqw; }
+.tv.is-swoosh .c5 { --ty: 97%; --lag: 34cqw; }
+
+/* ---------------------------------------------------------------- calm motion: one 0.4 s fade and the name */
+.tv.is-calm { z-index: 7; }
+.tv.is-calm .tv-veil { inset: 0; background: linear-gradient(180deg, var(--sky), #f3fbff); }
+@media (prefers-reduced-motion: reduce) {
+  #hud .tv.is-calm .tv-veil, #hud .tv.is-calm > .tv-name { transition: opacity 0.4s linear !important; transform: none; }
+  #hud .tv.is-calm.is-open .tv-veil, #hud .tv.is-calm.is-over > .tv-name { opacity: 0; }
+}
+
+@container shell (max-height: 600px) {
+  .tv-name { padding-top: 4px; gap: 2px; }
+  .tv-name h2 { font-size: clamp(26px, 9.4cqw, 44px); }
+  .tv-skip { bottom: 10px; }
+}

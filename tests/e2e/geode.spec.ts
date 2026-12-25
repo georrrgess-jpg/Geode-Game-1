@@ -1059,6 +1059,7 @@ test('ten keys open ten, summed up at the end', async ({ page }) => {
 test('crafting asks before it spends dust, then forges the skin', async ({ page }) => {
   await boot(page, { vault: vaultSave({ dust: 2500, dustEarned: 2500 }) });
   await press(page.getByTestId('vault-btn'));
+  await press(page.getByTestId('vault-tab-skins'));
   await press(page.getByTestId('vault-card-phoenix'));
   await press(page.getByTestId('vault-craft'));
   await expect(page.getByTestId('vault-craft-ask')).toBeVisible();

@@ -7,6 +7,7 @@ import { boundsOf } from './blit';
 import type { HammerVisual } from '../shared/types';
 import { glow, hash, inkStroke, poly, roundRect, sparkle, TAU, type Ctx } from './fxMath';
 import { HAMMER_DESIGNS, type HammerDesign } from './hammerDesigns';
+import { drawElementFront, drawForceBands } from './hammerElement';
 import { setTrailVisual } from './hammerSwing';
 import { sprite } from './sprites';
 
@@ -41,6 +42,8 @@ export interface HammerPose {
   ghost?: boolean;
   /** Length along the haft, stretched by speed (1 = true size). */
   stretch?: number;
+  /** 0..1 star on the head at the top of the wind-up. */
+  gleam?: number;
 }
 
 /** Copy the sprite rows covering design y0..y1 into the box (x, dy, SPAN, dh). */
@@ -299,7 +302,8 @@ function placeholder(ctx: Ctx, d: HammerDesign, headY: number): void {
   inkStroke(ctx, 2.6);
 }
 
-function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: number, headY: number): void {
+/** `inHand`: the one the player swings, which also wears its bands of force and its charm. */
+function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: number, headY: number, inHand = false): void {
   const d = hammerDesign(visual);
   const s = pose.length / UNIT_LENGTH;
   if (!(s > 0)) return;
@@ -332,6 +336,7 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
     const bottom = headY + HEAD_BOTTOM * stretch;
     if (bottom < GRIP_TOP) slice(ctx, img, HEAD_Y + HEAD_BOTTOM, GRIP_TOP, bottom - 1, GRIP_TOP - bottom + 1.5);
     slice(ctx, img, GRIP_TOP, TOP + SPAN, GRIP_TOP, TOP + SPAN - GRIP_TOP);
+    if (inHand) drawForceBands(ctx, pose, time);
   }
 
   ctx.translate(0, headY);
@@ -359,13 +364,18 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
     const step = Math.floor(time * 11);
     chargeLayer(ctx, charge, charge.arcs[step % ARC_FRAMES]!, k * (hash(step) > 0.22 ? 1 : 0.4));
   }
+  if (inHand) {
+    ctx.scale(1 / sq, 1 / stretch);
+    ctx.translate(0, -headY);
+    drawElementFront(ctx, visual, pose, time, false);
+  }
   ctx.restore();
 }
 
 /** Draw a hammer with its grip at pose.x/y (the in-game hammer). */
 export function drawHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: number): void {
   setTrailVisual(visual);
-  paintHammer(ctx, visual, pose, time, HEAD_Y);
+  paintHammer(ctx, visual, pose, time, HEAD_Y, true);
   drawHammerFire(ctx, pose, time);
 }
 

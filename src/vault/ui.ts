@@ -6,7 +6,8 @@ import { getCrystal, getTier } from '../data/catalog';
 import { spriteUrl } from '../render/sprites';
 import { animate, button, el, pop, shake, type UiContext } from '../ui/dom';
 import { skinById, SKINS } from './catalog';
-import { art, cardNode, dustImg, img, keyImg, paintSkin, rarityClass, skinPic } from './uiArt';
+import { MAX_STARS, STAR_LOOK, starLine, starsOf } from './stars';
+import { art, cardNode, dustImg, img, keyImg, paintSkin, rarityClass, starRow } from './uiArt';
 import { foundCard } from './uiEntry';
 import { playOpening, type After, type Opening } from './uiOpening';
 import {
@@ -25,6 +26,8 @@ export interface VaultScreen {
   /** The vault's numbers changed under the screen. */
   refresh(): void;
 }
+
+const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#2b1a14" stroke-width="5.400"/><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#fff4d8" stroke-width="2.400"/><rect x="4" y="10.500" width="16" height="11" rx="3" fill="#ffc52e" stroke="#2b1a14" stroke-width="1.800"/><path d="M12 14.500v3" stroke="#2b1a14" stroke-width="2.200" stroke-linecap="round"/></svg>';
 
 const pct = (r: SkinRarity): string => `${+(SKIN_RARITY[r].odds * 100).toFixed(1)}%`;
 
@@ -133,10 +136,9 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     const stand = el('div', 'vs-stand');
     const canvas = el('canvas', 'vs-portrait');
     canvas.setAttribute('aria-hidden', 'true');
-    // a skin not yet found stands there as a still shadow, rimmed in its rarity's light
-    const shadow = img(skinPic('starheart'), 'vs-shadow');
-    stand.append(el('i', 'vs-rays'), el('i', 'vs-halo'), img(art('plinth'), 'vs-plinth'), canvas, shadow, el('b', 'vs-unknown', '?'));
-    const plate = el('div', 'vs-plate', '<p class="vs-rarity"></p><h2 data-testid="vault-selected"></h2><p class="vs-blurb"></p>');
+    // a skin not yet found stands there in full colour, behind glass
+    stand.append(el('i', 'vs-rays'), el('i', 'vs-halo'), img(art('plinth'), 'vs-plinth'), canvas, el('i', 'vs-glass'), el('b', 'vs-unknown', LOCK));
+    const plate = el('div', 'vs-plate', '<p class="vs-rarity"></p><h2 data-testid="vault-selected"></h2><p class="vs-blurb"></p><p class="vs-stars" data-testid="vault-stars"><span></span><small></small></p>');
     const action = el('div', 'vs-action');
     show.append(stand, plate, action);
 
@@ -155,7 +157,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     for (const r of SKIN_RARITIES) {
       odds.lastElementChild!.appendChild(el('li', rarityClass(r), `<i></i><span>${SKIN_RARITY[r].label}</span><b>${pct(r)}</b>`));
     }
-    odds.appendChild(el('p', '', 'A duplicate turns into gilding dust. Dust crafts any skin you are missing.'));
+    odds.appendChild(el('p', '', 'A skin you already have still pays gilding dust, and its copies earn it stars at 2, 3, 5 and 8. Dust crafts any skin you are missing.'));
     const how = el('section', 'vs-panel vs-how', '<h3>How to earn keys</h3><ul></ul><p>Keys come from playing, and from nothing else.</p>');
     for (const [n, text] of EARN) how.querySelector('ul')!.appendChild(el('li', '', `<b>${keyImg()}${n}</b><span>${text}</span>`));
 
@@ -169,10 +171,9 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
         sound.ui('tap');
         selected = skin.id;
         paint();
-        scroll.scrollTo({ top: 0, behavior: 'smooth' });
         animate(stand, [{ transform: 'scale(0.85)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.3,1.5,.5,1)' });
       }), skin);
-      card.append(el('em', 'vs-count'), el('em', 'vs-worn', 'WORN'));
+      card.append(el('em', 'vs-count'), el('em', 'vs-worn', 'Worn'), el('span', 'vs-lock', LOCK), el('span', 'vs-pips'));
       cards.set(skin.id, card);
       grid.appendChild(card);
     }
@@ -183,11 +184,31 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     info.append(meter, wanted, pity, odds);
     side.append(opens, info, collection, how);
     scroll.append(show, side);
-    node.append(head, scroll);
+
+    // two pages of one room: opening, and the skins with the stand pinned above them
+    const tabs = el('div', 'vs-tabs');
+    tabs.setAttribute('role', 'tablist');
+    const page = (which: 'open' | 'skins'): void => {
+      node.dataset.tab = which;
+      for (const [b, id] of [[tabOpen, 'open'], [tabSkins, 'skins']] as const) b.setAttribute('aria-selected', String(id === which));
+      scroll.scrollTop = side.scrollTop = 0;
+      paint();
+    };
+    const turnTo = (which: 'open' | 'skins') => (): void => {
+      if (node.dataset.tab === which) return;
+      sound.ui('tap');
+      page(which);
+      animate(side, [{ transform: `translateX(${which === 'skins' ? 26 : -26}px)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
+    };
+    const tabOpen = button('vs-tab', 'Open', 'vault-tab-open', turnTo('open'));
+    const tabSkins = button('vs-tab', '<span>My skins</span><b></b>', 'vault-tab-skins', turnTo('skins'));
+    for (const b of [tabOpen, tabSkins]) b.setAttribute('role', 'tab');
+    tabs.append(tabOpen, tabSkins);
+    node.append(head, tabs, scroll);
 
     dispose = ui.art.add(canvas, (ctx, time, w, h) => {
-      if (opening || show.classList.contains('is-locked')) return;
-      paintSkin(ctx, selected, w / 2, h / 2, Math.min(w, h), time);
+      if (opening) return;
+      paintSkin(ctx, selected, w / 2, h / 2, Math.min(w, h), time, starsOf(engine.vault.view().owned[selected] ?? 0));
     }, 1.5);
 
     let actionKey = '';
@@ -200,10 +221,18 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       const owned = !!v.owned[skin.id];
       const worn = v.worn === skin.id;
       show.className = `vs-show ${rarityClass(skin.rarity)}${owned ? '' : ' is-locked'}`;
-      if (!owned && shadow.getAttribute('src') !== skinPic(skin.id)) shadow.src = skinPic(skin.id);
       plate.querySelector('.vs-rarity')!.textContent = `${SKIN_RARITY[skin.rarity].label}${owned ? '' : ' · not yet found'}`;
       plate.querySelector('h2')!.textContent = skin.name;
       plate.querySelector('.vs-blurb')!.textContent = skin.blurb;
+      const copies = v.owned[skin.id] ?? 0;
+      const level = starsOf(copies);
+      const stars = plate.querySelector<HTMLElement>('.vs-stars')!;
+      stars.hidden = !owned;
+      stars.setAttribute('aria-label', `${level} of ${MAX_STARS} stars. ${starLine(copies)}`);
+      stars.firstElementChild!.innerHTML = starRow(level);
+      // what the next star brings, so a second copy is something to look forward to
+      stars.lastElementChild!.textContent = level < MAX_STARS ? `${starLine(copies)}: ${STAR_LOOK[level]}` : starLine(copies);
+      show.classList.toggle('is-gilded', level >= MAX_STARS);
 
       const cost = CRAFT_COST[skin.rarity];
       const key = `${skin.id}|${owned}|${worn}|${v.dust >= cost}|${v.dust}`;
@@ -268,15 +297,24 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
         .map(([r, n, of, label]) => `<li class="${rarityClass(r)}"><span>${label}</span><b>${n === 1 ? 'next key' : `within ${n} keys`}</b><span class="vs-bar"><i style="transform:scaleX(${(of - n) / of})"></i></span></li>`)
         .join('');
 
-      collection.querySelector('h3 b')!.textContent = `${SKINS.filter((s) => v.owned[s.id]).length}/${SKINS.length}`;
+      const mine = `${SKINS.filter((s) => v.owned[s.id]).length}/${SKINS.length}`;
+      collection.querySelector('h3 b')!.textContent = mine;
+      tabSkins.querySelector('b')!.textContent = mine;
       for (const [id, card] of cards) {
         const times = v.owned[id] ?? 0;
         card.classList.toggle('is-locked', !times);
         card.classList.toggle('is-selected', id === selected);
         card.classList.toggle('is-worn', v.worn === id);
         card.querySelector('.vs-count')!.textContent = times > 1 ? `×${times}` : '';
+        const level = starsOf(times);
+        card.classList.toggle('is-gilded', level >= MAX_STARS);
+        const pips = card.querySelector<HTMLElement>('.vs-pips')!;
+        if (pips.dataset.n !== String(times ? level : -1)) {
+          pips.dataset.n = String(times ? level : -1);
+          pips.innerHTML = times ? starRow(level) : '';
+        }
         const s = skinById(id)!;
-        card.setAttribute('aria-label', `${s.name}, ${SKIN_RARITY[s.rarity].label}, ${times ? 'owned' : 'not yet found'}`);
+        card.setAttribute('aria-label', `${s.name}, ${SKIN_RARITY[s.rarity].label}, ${times ? `owned, ${level} ${level === 1 ? 'star' : 'stars'}` : 'not yet found'}`);
       }
     };
 
@@ -301,16 +339,18 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       await run(count);
     }
 
+    page('open');
     return node;
   }
 
   /** Put a show on over the showroom and wait for the player's choice; null if the vault was shut. */
-  async function stageShow(results: OpenResult[], extra: { first: boolean; forge?: boolean; seen?(): void }): Promise<After | null> {
+  async function stageShow(results: OpenResult[], extra: { first: boolean; forge?: boolean; brief?: boolean; seen?(): void }): Promise<After | null> {
     const host = screen!;
     const own = playOpening(host, ui, results, {
       ...extra,
       keys: () => engine.vault.view().keys,
       worn: () => engine.vault.view().worn,
+      owned: (id) => engine.vault.view().owned[id] ?? 0,
     });
     opening = own;
     window.setTimeout(() => {
@@ -331,7 +371,9 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     const first = engine.vault.view().opens === 0;
     const results: OpenResult[] | null = engine.vault.open(count);
     if (!results) return;
-    const after = await stageShow(results, { first, seen: () => engine.vault.acknowledge() });
+    // the full show is for a new skin or an Epic and better; a plain one found again is told in a moment
+    const brief = count === 1 && !!results[0]?.duplicate && tierOf(results[0].rarity) < 2 && engine.vault.view().opens > 3;
+    const after = await stageShow(results, { first, brief, seen: () => engine.vault.acknowledge() });
     if (!after) return;
     selected = results.reduce((a, b) => (tierOf(b.rarity) > tierOf(a.rarity) ? b : a)).skinId;
     paint();

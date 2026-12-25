@@ -27,7 +27,7 @@ const INTRO = ['introDusk', 'introFlash', 'introSweep', 'introRise', 'introImpac
 /** What the first minute of play can ask for. */
 const FIRST = [
   'uiTap', 'uiPress', 'uiOpen', 'uiClose', 'uiTick', 'denied', 'step', 'reward', 'claim', 'buy', 'whoosh', 'thud',
-  'miss', 'good', 'perfect', 'jackpot', 'splitStone', 'splitTail', 'splitCommon', 'splitRare', 'splitEpic',
+  'miss', 'good', 'perfect', 'strikeBody', 'jackpot', 'splitStone', 'splitTail', 'splitCommon', 'splitRare', 'splitEpic',
   'splitMythic', 'splitGold', 'splitBig', 'crystalCommon', 'crystalRare', 'spawnRare', 'spawnEpic', 'coin', 'gem',
   'buddyChip', 'ladder0', 'ladder1', 'ladder2', 'ladder3', 'ladder4', 'ladder5', 'patternLook', 'upHammer', 'upLuck',
   'upChisel', 'sell', 'levelUp', 'streakLost', 'streakDrop', 'goalTick', 'goalDone', 'equipHammer',
@@ -66,12 +66,12 @@ function trimmed(d) {
   return out;
 }
 
-const packs = { intro: [], first: [], more: [], titan: [], band: [] };
+const packs = { intro: [], first: [], more: [], world: [], titan: [], band: [] };
 const rows = [];
 for (const [name, def] of Object.entries(CUES)) {
   // Long, and never asked for before their recorded takes are in.
   if (name in TAKES && (name.startsWith('skin') || name === 'vaultDoor')) continue;
-  const pack = INTRO.includes(name) ? 'intro' : FIRST.includes(name) ? 'first' : name.startsWith('titan') ? 'titan' : 'more';
+  const pack = INTRO.includes(name) ? 'intro' : FIRST.includes(name) ? 'first' : name.startsWith('titan') ? 'titan' : /^(arrival|boss)/.test(name) ? 'world' : 'more';
   // Cues with recorded takes only need one stand-in until those arrive.
   const count = def.steps ?? (name in TAKES ? 1 : def.variants ?? 1);
   for (let v = 0; v < count; v++) {

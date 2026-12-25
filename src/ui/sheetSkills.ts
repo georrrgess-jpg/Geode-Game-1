@@ -1,8 +1,9 @@
 /**
- * The Skills screen: a jeweller's bench with a tree of set stones. Skill points are cut into the
- * crystal at the root; brass wire runs from it up three branches. Pick a setting, read what it does
- * now and next, learn it, and a spark runs up the wire to wake the stone. Everything updates in
- * place, so the animation is never cut off by a redraw. Styles: skills.css.
+ * The Skills screen: a map of crystal veins in dark rock. Skill points gather in the crystal at the
+ * root; three veins climb from it, and every rank bought lights one more length of its vein and one
+ * more notch on the brass dial round its stone. Pick a stone, read what it does now and next, learn
+ * it: a spark runs up the vein, the stone wakes, and the light runs on to the next one. Everything
+ * updates in place, so the animation is never cut off by a redraw. Styles: skills.css.
  */
 import './skills.css';
 import { SKILL_BRANCHES, SKILLS } from '../data/skills';
@@ -34,12 +35,41 @@ let lastPicked: SkillId | null = null;
 const pipsHtml = (rank: number, max: number): string =>
   Array.from({ length: max }, (_, i) => `<i${i < rank ? ' class="on"' : ''}></i>`).join('');
 
+/** The dial round a stone: one notch of brass for every rank there is. */
+const dialHtml = (max: number): string => {
+  const span = 360 / max;
+  const gap = max > 1 ? 13 : 0;
+  const spot = (deg: number): string => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${(50 + 44 * Math.cos(a)).toFixed(2)} ${(50 + 44 * Math.sin(a)).toFixed(2)}`;
+  };
+  const notches = Array.from({ length: max }, (_, i) => {
+    const d = `M${spot(i * span + gap / 2)}A44 44 0 ${span - gap > 180 ? 1 : 0} 1 ${spot((i + 1) * span - gap / 2)}`;
+    return `<g><path class="d-off" d="${d}"/><path class="d-on" d="${d}"/></g>`;
+  }).join('');
+  return `<svg class="sk-dial" viewBox="0 0 100 100" aria-hidden="true"><circle class="d-rim" cx="50" cy="50" r="44"/><circle class="d-bed" cx="50" cy="50" r="44"/>${notches}</svg>`;
+};
+
+/** Numbers are what a player compares: they stand out from the words round them. */
+const loud = (text: string): string => text.replace(/[+]?x?[0-9]+(?:[.][0-9]+)?%?/g, '<b>$&</b>');
+
+/** The same small unevenness every time, so a vein keeps its shape. */
+const uneven = (n: number): number => {
+  const v = Math.sin(n * 12.9898) * 43758.5453;
+  return (v - Math.floor(v)) * 2 - 1;
+};
+
 interface Node {
   button: HTMLButtonElement;
   socket: HTMLElement;
-  pips: HTMLElement;
-  /** The wire that feeds this setting from below. */
+  dial: SVGElement;
+  /** The vein that feeds this stone from below. */
   wire: SVGGElement;
+  /** Its whole length, for sparks to run along, and one lit length for every rank. */
+  spine: SVGPathElement;
+  lengths: SVGGElement[];
+  glint: HTMLElement;
+  max: number;
   row: number;
   col: number;
 }
@@ -77,6 +107,14 @@ export const skillsSheet: SheetFactory = (ctx) => {
       const wires = document.createElementNS(NS, 'svg');
       wires.setAttribute('class', 'sk-wires');
       wires.setAttribute('aria-hidden', 'true');
+      const veils = {} as Record<SkillBranch, HTMLElement>;
+      SKILL_BRANCHES.forEach((b, col) => {
+        const veil = el('i', 'sk-veil');
+        veil.style.setProperty('--hue', HUE[b.id].hue);
+        veil.style.left = `${(col * 100) / 3}%`;
+        veils[b.id] = veil;
+        grid.appendChild(veil);
+      });
       grid.appendChild(wires);
 
       const heads = {} as Record<SkillBranch, HTMLElement>;
@@ -98,9 +136,9 @@ export const skillsSheet: SheetFactory = (ctx) => {
           const def = SKILLS.find((s) => s.branch === b.id && s.row === r)!;
           const node = button(
             `sk-node row-${r}`,
-            `<span class="sk-socket"><i class="sk-rays"></i><i class="sk-bezel"></i><span class="sk-art">${skillIcon(def.id)}</span>` +
-              `<i class="sk-flash"></i><i class="sk-lock">${lockIcon()}</i><em class="sk-plus">+</em><em class="sk-crown">MAX</em></span>` +
-              `<span class="sk-pips"></span><span class="sk-need">${lockIcon()}Level ${SKILL_ROW_LEVELS[r]}</span>` +
+            `<span class="sk-socket"><i class="sk-rays"></i>${dialHtml(def.max)}<i class="sk-call"></i><i class="sk-bezel"></i><span class="sk-art">${skillIcon(def.id)}</span>` +
+              `<i class="sk-gloss"></i><i class="sk-flash"></i><i class="sk-lock">${lockIcon()}</i><em class="sk-plus">+</em><em class="sk-crown">MAX</em></span>` +
+              `<span class="sk-need">${lockIcon()}Level ${SKILL_ROW_LEVELS[r]}</span>` +
               `<span class="sk-name">${def.name}</span><span class="sk-promise">${PROMISE[def.id]}</span>`,
             `skill-${def.id}`,
             () => pick(def.id),
@@ -112,13 +150,22 @@ export const skillsSheet: SheetFactory = (ctx) => {
           const wire = document.createElementNS(NS, 'g');
           wire.setAttribute('class', 'sk-wire');
           wire.style.setProperty('--hue', HUE[b.id].hue);
-          wire.innerHTML = '<path class="w-case"/><path class="w-core"/><path class="w-glow"/><path class="w-lit"/>';
+          wire.innerHTML = '<path class="w-case"/><path class="w-core"/><path class="w-glow"/>' +
+            '<g class="w-lit"><path class="w-body"/><path class="w-hot"/></g>'.repeat(def.max);
           wires.appendChild(wire);
+          const glint = el('i', 'sk-glint');
+          glint.style.setProperty('--hue', HUE[b.id].hue);
+          glint.style.animationDelay = `${-(r * 0.7 + col * 0.45)}s`;
+          grid.appendChild(glint);
           nodes[def.id] = {
             button: node,
             socket: node.querySelector('.sk-socket')!,
-            pips: node.querySelector('.sk-pips')!,
+            dial: node.querySelector('.sk-dial')!,
             wire,
+            spine: wire.querySelector('.w-core')!,
+            lengths: [...wire.querySelectorAll<SVGGElement>('.w-lit')],
+            glint,
+            max: def.max,
             row: r,
             col,
           };
@@ -134,7 +181,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
 
       // ---------- the root: what there is to spend ----------
       const learned = el('div', 'sk-learned', '<b></b><small></small>');
-      const points = el('div', 'sk-points', '<i class="sk-gemcut"></i><b></b><small></small>', 'skill-points');
+      const points = el('div', 'sk-points', '<i class="sk-spur"></i><i class="sk-spur is-2"></i><i class="sk-spur is-3"></i><i class="sk-spur is-4"></i><i class="sk-gemcut"></i><b></b><small></small>', 'skill-points');
       const reset = button('sk-reset', '', 'skills-reset', () => askReset());
       learned.style.gridArea = '7 / 1';
       points.style.gridArea = '7 / 2';
@@ -159,7 +206,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
 
       root.append(bench, detail);
 
-      // ---------- the brass wire ----------
+      // ---------- the veins ----------
       const centre = (node: HTMLElement, inner: HTMLElement): { x: number; y: number } => ({
         x: node.offsetLeft + inner.offsetLeft + inner.offsetWidth / 2,
         y: node.offsetTop + inner.offsetTop + inner.offsetHeight / 2,
@@ -173,23 +220,37 @@ export const skillsSheet: SheetFactory = (ctx) => {
         wires.setAttribute('viewBox', `0 0 ${grid.offsetWidth} ${grid.offsetHeight}`);
         wires.setAttribute('width', String(grid.offsetWidth));
         wires.setAttribute('height', String(grid.offsetHeight));
-        const from = rootPoint();
-        for (const n of Object.values(nodes)) {
-          const to = centre(n.button, n.socket);
-          let d: string;
-          if (n.row === 0) {
-            // out of the crystal, sideways first, then up into the setting
-            const side = n.col - 1;
-            d = side === 0
-              ? `M${from.x} ${from.y}L${to.x} ${to.y}`
-              : `M${from.x + side * 18} ${from.y + 4}C${to.x - side * 6} ${from.y + 2} ${to.x} ${from.y - 6} ${to.x} ${to.y}`;
-          } else {
-            const below = Object.values(nodes).find((o) => o.col === n.col && o.row === n.row - 1)!;
-            const at = centre(below.button, below.socket);
-            d = `M${at.x} ${at.y}L${to.x} ${to.y}`;
+        const root0 = rootPoint();
+        const all = Object.values(nodes);
+        // every place is read before anything is written, so the page is laid out once
+        const spots = all.map((n) => centre(n.button, n.socket));
+        all.forEach((n, k) => {
+          const to = spots[k]!;
+          const under = all.findIndex((o) => o.col === n.col && o.row === n.row - 1);
+          const from = under < 0 ? root0 : spots[under]!;
+          const steps = n.max * 2;
+          const pts: string[] = [];
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            // out of the crystal sideways first, then up into the stone
+            const bend = n.row === 0 && n.col !== 1 ? Math.sin((t * Math.PI) / 2) : t;
+            const rise = n.row === 0 && n.col !== 1 ? 1 - Math.cos((t * Math.PI) / 2) : t;
+            const rough = i === 0 || i === steps ? 0 : 4.5;
+            const x = from.x + (to.x - from.x) * bend + uneven(k * 31 + i) * rough;
+            const y = from.y + (to.y - from.y) * rise + uneven(k * 17 + i * 3) * rough * 0.4;
+            pts.push(`${x.toFixed(1)} ${y.toFixed(1)}`);
           }
-          for (const p of n.wire.children) p.setAttribute('d', d);
-        }
+          const line = `M${pts.join('L')}`;
+          for (const p of n.wire.querySelectorAll('.w-case, .w-core, .w-glow')) p.setAttribute('d', line);
+          n.lengths.forEach((g, i) => {
+            const d = `M${pts.slice(i * 2, i * 2 + 3).join('L')}`;
+            for (const p of g.children) p.setAttribute('d', d);
+          });
+          n.glint.style.left = `${from.x}px`;
+          n.glint.style.top = `${from.y}px`;
+          n.glint.style.setProperty('--run', `${to.y - from.y}px`);
+          setClass(n.glint, 'is-straight', Math.abs(to.x - from.x) < 4);
+        });
       };
 
       // ---------- keeping it in step ----------
@@ -206,11 +267,11 @@ export const skillsSheet: SheetFactory = (ctx) => {
         dName.querySelector('small')!.textContent = `${branch.name} · Rank ${s.rank} of ${s.max}`;
         dPips.innerHTML = pipsHtml(s.rank, s.max);
         setClass(detail, 'is-max', s.rank >= s.max);
-        nowBox.querySelector('p')!.textContent = s.now;
+        nowBox.querySelector('p')!.innerHTML = loud(s.now);
         nextBox.querySelector('small')!.textContent = s.next === null ? 'Mastered' : 'Next rank';
         const next = nextBox.querySelector('p')!;
         if (s.next === null) next.innerHTML = `${checkIcon()} Nothing left to learn`;
-        else next.textContent = s.next;
+        else next.innerHTML = loud(s.next);
 
         let tone = 'btn-slate';
         let html: string;
@@ -252,6 +313,8 @@ export const skillsSheet: SheetFactory = (ctx) => {
           const max = own.reduce((n, s) => n + s.max, 0);
           heads[b.id].querySelector('small')!.textContent = `${have}/${max}`;
           heads[b.id].style.setProperty('--p', (have / max).toFixed(3));
+          setClass(heads[b.id], 'is-full', have >= max);
+          veils[b.id].style.opacity = (0.16 + 0.84 * (have / max)).toFixed(3);
         }
         for (const s of info.skills) {
           const n = nodes[s.id];
@@ -266,8 +329,9 @@ export const skillsSheet: SheetFactory = (ctx) => {
             'aria-label',
             `${s.name}, rank ${s.rank} of ${s.max}. ${s.lockedReason ?? (s.canLearn ? 'Can be learned.' : '')}`,
           );
-          const pips = pipsHtml(s.rank, s.max);
-          if (n.pips.innerHTML !== pips) n.pips.innerHTML = pips;
+          n.dial.querySelectorAll('g').forEach((g, i) => g.classList.toggle('on', i < s.rank));
+          n.lengths.forEach((g, i) => g.classList.toggle('on', i < s.rank));
+          setClass(n.glint, 'is-live', s.rank > 0);
           n.wire.classList.toggle('is-open', !locked);
           n.wire.classList.toggle('is-live', s.rank > 0);
         }
@@ -298,13 +362,13 @@ export const skillsSheet: SheetFactory = (ctx) => {
         pop(detail, 1.02, 240);
       }
 
-      /** A spark that runs from the root up the wire into the setting. */
-      function spark(id: SkillId, done: () => void): void {
+      /** A spark that runs up the vein into a stone, from the root or from the stone below it. */
+      function spark(id: SkillId, done: () => void, fromBelow = false): void {
         const target = nodes[id];
         const chain = Object.values(nodes)
-          .filter((n) => n.col === target.col && n.row <= target.row)
+          .filter((n) => n.col === target.col && (fromBelow ? n.row === target.row : n.row <= target.row))
           .sort((a, b) => a.row - b.row)
-          .map((n) => n.wire.lastElementChild as SVGPathElement);
+          .map((n) => n.spine);
         const spots: Array<{ x: number; y: number }> = [];
         for (const path of chain) {
           const len = path.getTotalLength?.() ?? 0;
@@ -312,7 +376,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
         }
         if (reducedMotion() || spots.length < 2) return done();
         const frames = spots.map((p) => ({ transform: `translate(${p.x}px, ${p.y}px)` }));
-        const time = 300 + target.row * 130;
+        const time = fromBelow ? 420 : 300 + target.row * 130;
         for (let i = 0; i < 5; i++) {
           const dot = el('i', `sk-spark${i ? ' is-tail' : ''}`);
           dot.style.setProperty('--hue', HUE[view(id).branch].hue);
@@ -324,6 +388,22 @@ export const skillsSheet: SheetFactory = (ctx) => {
             if (i === 0) done();
           };
         }
+      }
+
+      /** The light runs on: up to the next stone of the branch, or into its name once the top is reached. */
+      function runOn(id: SkillId): void {
+        const own = nodes[id];
+        const up = info.skills.find((s) => nodes[s.id].col === own.col && nodes[s.id].row === own.row + 1);
+        const arrive = (node: HTMLElement): void => {
+          if (!node.isConnected) return;
+          const hue = HUE[view(id).branch].burst;
+          const p = centreIn(ctx.root, node);
+          burst(ctx.fx, p.x, p.y, hue, 14, 62);
+          pop(node, 1.2, 460);
+          sound.ui('starLand');
+        };
+        if (up) spark(up.id, () => arrive(nodes[up.id].socket), true);
+        else arrive(heads[view(id).branch]);
       }
 
       /**
@@ -342,7 +422,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
           `<div class="sk-take-stage"><i class="sk-take-rays"></i><i class="sk-take-ring"></i><i class="sk-take-ring is-2"></i>` +
             `<i class="sk-take-ring is-3"></i>${shards}<span class="sk-take-gem"><i></i>${skillIcon(s.id)}</span></div>` +
             `<div class="sk-take-words"><em>${mastered ? 'Mastered!' : first ? 'Skill learned!' : `Rank ${s.rank}!`}</em>` +
-            `<b>${s.name}</b><p>${s.now}</p><span class="sk-pips">${pipsHtml(s.rank, s.max)}</span></div>`);
+            `<b>${s.name}</b><p>${loud(s.now)}</p><span class="sk-pips">${pipsHtml(s.rank, s.max)}</span></div>`);
         show.setAttribute('aria-live', 'polite');
         show.style.setProperty('--hue', HUE[s.branch].hue);
         show.style.setProperty('--deep', HUE[s.branch].deep);
@@ -415,10 +495,10 @@ export const skillsSheet: SheetFactory = (ctx) => {
             node.button.classList.add('just-learned');
             const at = centreIn(ctx.root, node.socket);
             burst(ctx.fx, at.x, at.y, look.burst, mastered ? 44 : 30, mastered ? 150 : 115);
-            const pip = node.pips.querySelectorAll('.on');
-            const last = pip[pip.length - 1];
-            if (last) pop(last, 2.6, 600);
             pop(compare, 1.06, 340);
+            window.setTimeout(() => {
+              if (node.socket.isConnected) runOn(id);
+            }, 260);
           };
           celebrate(after, before.rank === 0, wake);
         });
@@ -454,7 +534,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
         dismiss?.();
         sync();
         if (!reducedMotion()) {
-          // every stone lets go of its light and the points fall back into the crystal
+          // every stone lets go of its light and the points fall back into the root
           for (const n of Object.values(nodes)) {
             animate(n.socket, [{ transform: 'scale(1.16)', opacity: 0.4 }, { transform: 'scale(1)', opacity: 1 }], { duration: 480, easing: 'ease-out' });
           }

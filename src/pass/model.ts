@@ -1,0 +1,178 @@
+/**
+ * The expedition pass over a save. The engine hands it every game event; it only ever hands prizes out
+ * through `pay`, on a tap or when a season ends. No DOM and no timers.
+ */
+import type { GameEvent, Reward } from '../shared/types';
+import {
+  daysLeftOn, isBig, PASS_LEVELS, PASS_MAX_LEVEL, PASS_OPEN_LEVEL, PASS_XP_MAX, passRewards, QUEST_XP, questById, questsFor,
+  seasonOf, XP, XP_PER_LEVEL,
+} from './data';
+import type { PassController, PassSave, PassSystem } from './types';
+
+/** A day dated further ahead than this was written by a wrong device clock. */
+const CLOCK_SLACK_MS = 2 * 86_400_000;
+
+export interface PassDeps {
+  data(): PassSave;
+  open(): boolean;
+  /** Local YYYY-MM-DD, or '' when the clock is unreadable. */
+  today(): string;
+  has(system: PassSystem): boolean;
+  emit(e: GameEvent): void;
+  /** Give the prizes and announce them; `level` 0 is a finished season. Returns what was really paid. */
+  pay(level: number, rewards: Reward[]): Reward[];
+  save(): void;
+}
+
+export interface PassModel extends PassController {
+  /** Every game event passes through here once. */
+  hear(e: GameEvent): void;
+  /** A Deep Dig boss is down. */
+  boss(): void;
+  /** Turn the page when the day or the season has changed. */
+  sync(): void;
+}
+
+/** Several prizes as one hand: one entry a kind. */
+export function mergePrizes(list: readonly Reward[]): Reward[] {
+  const by = new Map<string, Reward>();
+  for (const r of list) {
+    const seen = by.get(r.kind);
+    if (seen) seen.amount += r.amount;
+    else by.set(r.kind, { ...r });
+  }
+  return [...by.values()];
+}
+
+export function createPass(deps: PassDeps): PassModel {
+  let paid: readonly Reward[] = [];
+
+  const levelNow = (): number => Math.min(PASS_MAX_LEVEL, Math.floor(deps.data().xp / XP_PER_LEVEL));
+
+  function waitingLevels(): number[] {
+    const { claimed } = deps.data();
+    const out: number[] = [];
+    for (let l = 1; l <= levelNow(); l++) if (!claimed.includes(l)) out.push(l);
+    return out;
+  }
+
+  /** Claims are never made for a level that has not been reached, so counting is enough. */
+  const waiting = (): number => (deps.open() ? Math.max(0, levelNow() - deps.data().claimed.length) : 0);
+
+  function gain(xp: number): void {
+    const s = deps.data();
+    if (!deps.open() || s.xp >= PASS_XP_MAX) return;
+    s.xp = Math.min(PASS_XP_MAX, s.xp + xp);
+    deps.emit({ type: 'pass-xp', xp: s.xp, level: levelNow() });
+    deps.save();
+  }
+
+  function push(i: number, n: number, best: boolean): void {
+    const q = deps.data().daily[i]!;
+    const def = questById(q.id);
+    if (!def || q.claimed || !(n > 0)) return;
+    q.progress = Math.min(def.target, best ? Math.max(q.progress, n) : q.progress + n);
+    if (q.progress < def.target) return;
+    q.claimed = true;
+    gain(QUEST_XP[i] ?? 0);
+  }
+
+  function drawToday(day: string): void {
+    const s = deps.data();
+    const old = s.day !== '' && day <= s.day && Date.parse(s.day) - Date.parse(day) <= CLOCK_SLACK_MS;
+    if (old && s.daily.length === QUEST_XP.length) return;
+    s.day = day;
+    s.daily = questsFor(day, deps.has).map((q) => ({ id: q.id, progress: 0, claimed: false }));
+  }
+
+  function sync(): void {
+    const day = deps.today();
+    if (!day) return;
+    const s = deps.data();
+    const season = seasonOf(day);
+    if (s.season >= 0 && season > s.season) {
+      const owed = mergePrizes(waitingLevels().flatMap((l) => passRewards(l)));
+      [s.season, s.xp, s.claimed] = [season, 0, []];
+      if (owed.length) paid = deps.pay(0, owed);
+      deps.save();
+    }
+    // a clock set back moves the calendar, never the player's progress
+    s.season = season;
+    if (deps.open()) drawToday(day);
+  }
+
+  function hear(e: GameEvent): void {
+    if (e.type === 'level-up') sync();
+    if (!deps.open()) return;
+    const { daily } = deps.data();
+    for (let i = 0; i < daily.length; i++) {
+      const def = daily[i]!.claimed ? undefined : questById(daily[i]!.id);
+      if (def) push(i, def.count(e), def.best === true);
+    }
+    if (e.type === 'goal-claimed') gain(XP.goal);
+    else if (e.type === 'unlock-tier') gain(XP.place);
+    else if (e.type === 'titan-result' && e.won && e.newMedal) gain(XP.titan);
+    else if (e.type === 'reset') {
+      paid = [];
+      sync();
+    }
+  }
+
+  return {
+    hear,
+    sync,
+    waiting,
+    boss() {
+      if (!deps.open()) return;
+      deps.data().daily.forEach((q, i) => q.id === 'boss' && push(i, 1, false));
+      gain(XP.boss);
+    },
+    claim(level) {
+      const s = deps.data();
+      if (!deps.open() || !Number.isInteger(level) || level < 1 || level > levelNow() || s.claimed.includes(level)) return null;
+      s.claimed = [...s.claimed, level].sort((a, b) => a - b);
+      return deps.pay(level, mergePrizes(passRewards(level)));
+    },
+    claimAll() {
+      const levels = deps.open() ? waitingLevels() : [];
+      if (!levels.length) return null;
+      const s = deps.data();
+      s.claimed = [...s.claimed, ...levels].sort((a, b) => a - b);
+      return deps.pay(levels[levels.length - 1]!, mergePrizes(levels.flatMap((l) => passRewards(l))));
+    },
+    seenPaid() {
+      paid = [];
+    },
+    view() {
+      const s = deps.data();
+      const level = levelNow();
+      const got = new Set(s.claimed);
+      const day = deps.today();
+      let extra = 0;
+      for (let l = PASS_LEVELS + 1; l <= level; l++) if (!got.has(l)) extra++;
+      return {
+        open: deps.open(),
+        openAt: PASS_OPEN_LEVEL,
+        season: Math.max(0, s.season),
+        daysLeft: day ? daysLeftOn(day) : 0,
+        xp: s.xp,
+        level,
+        into: level >= PASS_MAX_LEVEL ? XP_PER_LEVEL : s.xp - level * XP_PER_LEVEL,
+        per: XP_PER_LEVEL,
+        levels: Array.from({ length: PASS_LEVELS }, (_, i) => {
+          const l = i + 1;
+          return {
+            level: l, rewards: passRewards(l), big: isBig(l),
+            state: got.has(l) ? 'claimed' as const : l <= level ? 'ready' as const : 'ahead' as const,
+          };
+        }),
+        extra,
+        quests: s.daily.flatMap((q, i) => {
+          const def = questById(q.id);
+          return def ? [{ id: q.id, title: def.title, progress: Math.min(q.progress, def.target), target: def.target, xp: QUEST_XP[i] ?? 0, done: q.claimed }] : [];
+        }),
+        paid,
+      };
+    },
+  };
+}

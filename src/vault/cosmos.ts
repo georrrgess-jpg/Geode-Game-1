@@ -39,15 +39,15 @@ function scatter(seed: number): () => number {
 
 let sky: HTMLCanvasElement | null = null;
 
-/** A galaxy: deep violet, clouds of rose, teal and gold wound in two arms, and stars. */
+/** A galaxy: sea-night blue, clouds of gold, pearl and teal wound in two arms, and stars. */
 function galaxy(): HTMLCanvasElement {
   sky ??= canvas(640, (ctx) => {
     const rnd = scatter(77);
     const c = 320;
     const base = ctx.createRadialGradient(c, c, 0, c, c, 450);
-    base.addColorStop(0, '#5a2a9c');
-    base.addColorStop(0.4, '#2c1668');
-    base.addColorStop(1, '#0b0a30');
+    base.addColorStop(0, '#1c6f7c');
+    base.addColorStop(0.4, '#0d3a52');
+    base.addColorStop(1, '#041524');
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, 640, 640);
     ctx.globalCompositeOperation = 'lighter';
@@ -58,7 +58,7 @@ function galaxy(): HTMLCanvasElement {
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     };
-    const colours = ['255,80,170', '60,200,255', '150,110,255', '255,170,70', '70,255,190'];
+    const colours = ['255,196,92', '60,214,214', '255,238,206', '255,150,120', '80,240,190'];
     for (let arm = 0; arm < 2; arm++) {
       for (let i = 0; i < 46; i++) {
         const t = i / 46;
@@ -76,7 +76,7 @@ function galaxy(): HTMLCanvasElement {
       ctx.fillStyle = `rgba(255,255,255,${0.25 + rnd() * 0.75})`;
       ctx.fillRect(rnd() * 640, rnd() * 640, s, s);
     }
-    cloud(c, c, 150, '255,220,255', 0.22);
+    cloud(c, c, 150, '255,240,206', 0.26);
   });
   return sky;
 }
@@ -106,11 +106,11 @@ export function silhouette(id: string, color?: string, body = '#fffdf4'): Shape 
       // a night-dark edge outside the colour, so the shape reads against any light
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2;
-        fill(ctx, 384, '#1a0b45', Math.cos(a) * 19, Math.sin(a) * 19);
+        fill(ctx, 384, '#06232f', Math.cos(a) * 6.5, Math.sin(a) * 6.5);
       }
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
-        fill(ctx, 384, color ?? PRISM[(i / 2) | 0]!, Math.cos(a) * 11, Math.sin(a) * 11);
+        fill(ctx, 384, color ?? PRISM[(i / 2) | 0]!, Math.cos(a) * 3.5, Math.sin(a) * 3.5);
       }
     }),
   };

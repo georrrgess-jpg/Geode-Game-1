@@ -1,0 +1,27 @@
+/* Settings on the kit's materials: planks for titles, enamel boards, brass knobs. Base layout: goals.css. */
+.sheet-settings .st-group { gap: 10px; padding: 0 11px 13px; border-radius: 18px; background: var(--kit-enamel); box-shadow: inset 0 0 20px rgba(0, 18, 22, 0.5), var(--kit-trim); }
+.sheet-settings .st-group > h4 { margin: 0 -11px; min-height: 36px; padding: 0 15px; border-radius: 18px 18px 0 0; background: radial-gradient(70% 90% at 50% 0, rgba(255, 238, 184, 0.5), transparent 80%), linear-gradient(180deg, rgba(255, 214, 140, 0.12), rgba(38, 14, 4, 0.46)), var(--kit-img-wood, linear-gradient(180deg, #9c5a2a, #5c2f17)) 0 0 / 256px 128px; box-shadow: inset 0 1.5px 0 rgba(255, 244, 210, 0.55), 0 1.5px 0 #ffdf86, 0 3px 0 #95570f, 0 4.5px 0 var(--wood-ink); font-size: 16px; }
+.sheet-settings .st-group > h4 + * { margin-top: 4px; }
+
+/* the switch: a sunk enamel slot and a brass knob that slides by transform alone */
+#hud .sheet-settings .st-switch { min-height: 52px; }
+.sheet-settings .st-switch em { width: 68px; height: 32px; padding: 0 10px; background: linear-gradient(180deg, #021418, #0c3135); box-shadow: inset 0 3px 5px rgba(0, 0, 0, 0.7), 0 0 0 1.5px var(--wood-ink), 0 0 0 3px #7e6a45, 0 0 0 4px var(--wood-ink); }
+.sheet-settings .st-switch em b { width: 26px; height: 26px; box-shadow: inset 0 -3px 4px rgba(20, 30, 30, 0.45), 0 0 0 1.5px var(--wood-ink), 0 3px 4px rgba(0, 0, 0, 0.55); }
+.sheet-settings .st-switch.is-on em { background: linear-gradient(180deg, #06592f, #14a05c); box-shadow: inset 0 3px 5px rgba(0, 24, 10, 0.55), inset 0 -1px 0 rgba(190, 255, 215, 0.5), 0 0 0 1.5px var(--wood-ink), 0 0 0 3px #ffdf86, 0 0 0 4px var(--wood-ink); }
+.sheet-settings .st-switch.is-on em b { transform: translateX(36px); background: radial-gradient(circle at 36% 24%, #fff, #ffe07a 40%, #d98a10 84%); box-shadow: inset 0 -3px 4px rgba(120, 60, 0, 0.45), 0 0 0 1.5px var(--wood-ink), 0 3px 4px rgba(0, 0, 0, 0.55); }
+
+.sheet-settings .st-slider input::-webkit-slider-runnable-track { height: 15px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent 52%), linear-gradient(90deg, #e8790c, #ffd34d var(--v), #041f23 var(--v)); box-shadow: 0 0 0 1.5px #bd7a1e, 0 0 0 2.5px var(--wood-ink); }
+.sheet-settings .st-slider input::-webkit-slider-thumb { background: radial-gradient(circle at 36% 24%, #fff, #ffe07a 38%, #d98a10 84%); box-shadow: inset 0 0 0 1.5px #fff0b0, inset 0 -4px 5px rgba(120, 60, 0, 0.45), 0 4px 6px rgba(0, 0, 0, 0.6); }
+
+#hud .sheet-settings .st-topic { min-height: 68px; background: radial-gradient(90% 60% at 50% 20%, rgba(150, 240, 224, 0.26), transparent 74%), linear-gradient(180deg, #14555a, #072f35); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), 0 0 0 1.5px var(--wood-ink), 0 0 0 2.6px #7e6a45, 0 4px 0 2.6px #03181c; }
+#hud .sheet-settings .st-topic.is-on { background: radial-gradient(90% 60% at 50% 0, #fff, transparent), linear-gradient(180deg, #fff6d2, #ffd66a 82%, #f0ad2e); box-shadow: inset 0 1.5px 0 #fff, 0 0 0 1.5px var(--wood-ink), 0 0 0 3.2px #ffe9a6, 0 0 0 4.4px var(--wood-ink), 0 0 13px 5px rgba(255, 196, 50, 0.55); }
+.sheet-settings .st-topic .ico { width: 34px; height: 34px; filter: drop-shadow(0 2px 2px rgba(0, 10, 12, 0.5)); }
+.sheet-settings .st-answer { margin-top: 3px; border-radius: 14px; background: radial-gradient(90% 60px at 50% -10px, #fff, transparent), linear-gradient(180deg, #fffcf0, #fbeac2 68%, #efd08d); box-shadow: inset 0 1.5px 0 #fff, inset 0 -3px 5px rgba(140, 80, 10, 0.22), 0 0 0 1.5px var(--wood-ink), 0 0 0 3px #bd7a1e, 0 0 0 4.2px var(--wood-ink); }
+
+/* the record: six small ivory plaques in place of a ruled table */
+.sheet-settings .st-ledger { gap: 9px 8px; }
+.sheet-settings .st-ledger > div, .sheet-settings .st-ledger > div:not(:nth-child(3n + 1)), .sheet-settings .st-ledger > div:nth-child(n + 4) { padding: 6px 3px 7px; border: 0; border-radius: 13px; background: radial-gradient(90% 40px at 50% -8px, #fff, transparent), linear-gradient(180deg, #fffcf0, #f7e3b4 76%, #ecd092); box-shadow: inset 0 1.5px 0 #fff, inset 0 -3px 5px rgba(140, 80, 10, 0.22), 0 0 0 1.5px var(--wood-ink), 0 3px 0 1.5px #7a4a10; color: var(--ink); }
+.sheet-settings .st-ledger dt { color: #6a4a34; }
+.sheet-settings .st-ledger .ico { width: 28px; height: 28px; filter: drop-shadow(0 2px 1px rgba(60, 30, 0, 0.35)); }
+.sheet-settings .replay-btn { width: 100%; }
+.sheet-settings .st-danger { border-radius: 14px; background: linear-gradient(180deg, #7c2320, #3f0c10); box-shadow: inset 0 1.5px 0 rgba(255, 190, 170, 0.4), inset 0 -6px 10px rgba(30, 0, 4, 0.4), 0 0 0 1.5px var(--wood-ink), 0 0 0 2.8px #c46a4e, 0 0 0 4px var(--wood-ink); }

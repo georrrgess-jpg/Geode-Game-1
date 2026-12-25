@@ -101,6 +101,66 @@ export function bolt(
   ctx.globalAlpha = base;
 }
 
+// ---------------------------------------------------------------- stars
+const GOLD = '#ffd23f';
+/** Stars of the worn skin, 0 to 4. They only scale and gild what the skin already does. */
+let stars = 0;
+
+export function setSkinStars(n: number): void {
+  if (n === stars) return;
+  stars = n;
+  // baked now, so the first swing under a new star makes no canvas
+  if (n > 0) for (const color of [GOLD, '#ffffff', '#fff0b0']) dotSprite(color);
+}
+
+/** Star 1 gives even a plain Common a ribbon of its own. */
+const STAR_TRAIL: TrailStyle = { bands: ['#ffb52e', '#ffe08a', '#fff8dc'], kind: 'star', flecks: 12, inner: 0.52, outer: 1.12, life: 0.2 };
+export const starTrail = (): TrailStyle | undefined => (stars >= 1 ? STAR_TRAIL : undefined);
+
+/** Star 2: how much further the skin's own burst reaches. */
+export const starReach = (): number => (stars >= 2 ? 1.2 : 1);
+
+/** Star 2 and up: a golden shock and a throw of stars over the skin's own burst. */
+export function starBurst(ctx: Ctx, age: number, u: number): void {
+  if (stars < 2 || age >= 0.85) return;
+  const k = 1 - age / 0.85;
+  const out = 1 - k * k * k;
+  soft(ctx, 0, -u * 8, u * (70 + 130 * out), GOLD, k * 0.55);
+  ring(ctx, 0, u * 8, u * (30 + 270 * out), u * 9 * k, GOLD, k, 0.5);
+  scatter(0, 0, age, 0.85, 8 + stars * 3, u * 430, u * 480, 31, (x, y, life, i) => fleck(ctx, 'star', x, y, u * (6 + hash(i * 3.1) * 7), GOLD, life, i));
+}
+
+/** Star 4: a golden light round the head, drawn before the skin. Head at (x, y), `r` its radius. */
+export function starHalo(ctx: Ctx, x: number, y: number, r: number, time: number, n = stars): void {
+  if (n < 4) return;
+  soft(ctx, x, y, r * 1.75, '#ffb020', 0.42 + 0.06 * Math.sin(time * 2.4));
+  soft(ctx, x, y, r * 1.2, '#fff0b0', 0.34);
+}
+
+/** Star 3: a gleam that crosses the head every few seconds; star 4 adds gold motes in orbit. */
+export function starShimmer(ctx: Ctx, x: number, y: number, r: number, time: number, n = stars): void {
+  if (n < 3) return;
+  const p = (time % 3.4) / 0.75;
+  if (p < 1) {
+    const at = -0.8 + 1.6 * p;
+    const glow = Math.sin(p * Math.PI);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(x + at * r, y);
+    ctx.rotate(0.42);
+    ctx.scale(0.3, 1);
+    soft(ctx, 0, 0, r * 0.95, '#ffffff', glow * 0.8);
+    soft(ctx, 0, 0, r * 1.15, '#fff0b0', glow * 0.5);
+    ctx.restore();
+    twinkle(ctx, x + at * r + r * 0.18, y - r * 0.46, r * 0.26 * glow, GOLD, glow, time);
+  }
+  if (n < 4) return;
+  for (let i = 0; i < 5; i++) {
+    const a = time * 0.9 + (i * TAU) / 5;
+    mote(ctx, x + Math.cos(a) * r * 1.22, y + Math.sin(a) * r * 0.82, r * 0.06, GOLD, 0.55 + 0.4 * Math.sin(time * 3 + i));
+  }
+}
+
 // ---------------------------------------------------------------- swing trail
 export type SparkKind = 'drop' | 'spore' | 'brass' | 'snow' | 'shard' | 'petal' | 'bolt' | 'flame' | 'bubble' | 'star' | 'hex' | 'brick';
 
@@ -304,8 +364,19 @@ export function drawTrail(ctx: Ctx, style: TrailStyle, x: number, y: number, ang
     ribbon(at, half);
     ctx.fill();
   }
+  if (stars >= 1) {
+    // the first star: a hot golden edge along the outside of the arc
+    const op = ctx.globalCompositeOperation;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = base * 0.75;
+    ribbon(0.98, 0.1);
+    ctx.fill();
+    soft(ctx, head.ox, head.oy, h[h.length - 1]!.len * 0.3 * head.fresh, GOLD, 0.8);
+    ctx.globalAlpha = base;
+    ctx.globalCompositeOperation = op;
+  }
   const L = h[h.length - 1]!.len;
-  for (let i = 0; i < style.flecks; i++) {
+  for (let i = 0; i < style.flecks + (stars >= 1 ? 8 : 0); i++) {
     const p = pts[Math.floor(hash(i * 3.7) * (pts.length - 1))]!;
     if (p.fresh <= 0.05) continue;
     const across = hash(i * 9.1) * 1.25 - 0.1;

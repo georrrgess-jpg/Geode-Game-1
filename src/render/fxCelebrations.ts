@@ -18,7 +18,6 @@ import type {
 import { cartAt } from './fxMole';
 import { clamp, rand, shade, TAU } from './fxMath';
 import type { Tone } from './fxHeadline';
-import type { ShowWord } from './fxShowcase';
 import type { Vfx } from './vfx';
 
 /** What the celebrations need from the renderer. */
@@ -132,7 +131,30 @@ function beckon(s: Scene, to: Point, color: string, n = 7): void {
 
 // ---------- impacts and splits ----------
 
-const GRADE_WORD: Record<HitGrade, ShowWord> = { MISS: 'miss', GOOD: 'good', PERFECT: 'perfect', JACKPOT: 'jackpot' };
+/** How heavy each blow is: everything it throws, shakes and holds follows from this one table. */
+interface Weight {
+  star: number;
+  /** The wave through the air and the one along the bench (rock radii). */
+  wave: number;
+  shock: number;
+  stones: number;
+  grit: number;
+  dust: number;
+  shake: number;
+  punch: number;
+  stop: number;
+}
+const WEIGHT: Record<HitGrade, Weight> = {
+  MISS: { star: 0.2, wave: 0, shock: 0, stones: 3, grit: 2, dust: 1, shake: 2.5, punch: 0, stop: 0.02 },
+  GOOD: { star: 0.25, wave: 1.25, shock: 1.6, stones: 6, grit: 4, dust: 1, shake: 4.5, punch: 0.022, stop: 0.045 },
+  PERFECT: { star: 0.33, wave: 1.7, shock: 2, stones: 9, grit: 6, dust: 2, shake: 8, punch: 0.044, stop: 0.075 },
+  JACKPOT: { star: 0.42, wave: 2.15, shock: 2.45, stones: 13, grit: 8, dust: 3, shake: 12, punch: 0.066, stop: 0.105 },
+};
+
+/** What a streak shouts as it reaches a step. */
+const SHOUTS: Readonly<Record<number, string>> = {
+  5: 'ON FIRE!', 10: 'UNSTOPPABLE!', 15: 'BLAZING!', 20: 'BLUE FLAME!', 30: 'WHITE HOT!', 50: 'LEGENDARY!',
+};
 
 const trimMult = (m: number): string => (Number.isInteger(m) ? String(m) : m.toFixed(2).replace(/0$/, ''));
 
@@ -141,8 +163,11 @@ const DUST = '#F1DDBB';
 const SMOKE = '#8E88A6';
 
 /** Heavy chunks of the shell that tumble, fall and bounce on the bench. */
-function debris(s: Scene, x: number, y: number, n: number, color: string, speed: number, size: number, rim = 0): void {
+function debris(
+  s: Scene, x: number, y: number, n: number, color: string, speed: number, size: number, rim = 0, vein = color,
+): void {
   const floor = s.stage.benchY + s.stage.geode.r * 0.14;
+  const dark = shade(color, -0.22);
   for (let i = 0; i < count(s, n); i++) {
     const a = -Math.PI / 2 + ((i + rand(0, 1)) / n - 0.5) * Math.PI * 1.55;
     const v = rand(speed * 0.45, speed);
@@ -151,8 +176,17 @@ function debris(s: Scene, x: number, y: number, n: number, color: string, speed:
     // born already clear of the blow (and, with a rim, outside the rock), so the middle stays clean
     s.vfx.emit('rock', x + Math.cos(a) * rim + vx * 0.07, y + Math.sin(a) * rim + vy * 0.07, {
       vx, vy, g: 1250, drag: 0.25,
-      size: size * rand(0.55, 1.35), life: rand(0.85, 1.35), color: i % 3 === 0 ? shade(color, -0.22) : color,
+      size: size * rand(0.55, 1.35), life: rand(0.85, 1.35), color: i % 4 === 3 ? vein : i % 4 === 0 ? dark : color,
       vr: rand(-13, 13), floor: floor + rand(-4, 10),
+    });
+  }
+}
+
+/** Two low banks of dust race away along the bench from the foot of the rock. */
+function kick(s: Scene, x: number, y: number, r: number, size: number, speed: number): void {
+  for (const side of [-1, 1]) {
+    s.vfx.emit('kick', x + side * r * 0.62, y + r * 0.16, {
+      vx: side * speed, drag: 3.4, size, life: 0.46 + size / r * 0.12, color: DUST, delay: -0.02,
     });
   }
 }
@@ -254,17 +288,28 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
   const tint = s.rarity !== 'COMMON' ? RARITY_COLOR[s.rarity]
     : { MISS: '#C9C3DD', GOOD: '#FFB02E', PERFECT: '#3CF09A', JACKPOT: '#FFD23A' }[e.grade];
 
-  // one clean blow: a star where the head lands, one wave along the bench, rubble thrown clear
-  vfx.burst(x, y, r * { MISS: 0.2, GOOD: 0.24, PERFECT: 0.3, JACKPOT: 0.36 }[e.grade], e.grade === 'MISS' ? '#C9C3DD' : '#FFE45C');
-  if (e.grade !== 'MISS') {
-    vfx.emit('shock', gx, stage.benchY, {
-      size: r * { GOOD: 1.5, PERFECT: 1.85, JACKPOT: 2.2 }[e.grade], life: 0.34, color: jackpot ? '#FFD454' : DUST,
-    });
+  const w = WEIGHT[e.grade];
+  const vein = getTier(s.tier).accent;
+
+  // in layers: a star where the head lands, a wave through the air and one along the bench, lines of
+  // force beyond the rock, then its own stone thrown clear and dust racing off to both sides
+  vfx.burst(x, y, r * w.star, e.grade === 'MISS' ? '#C9C3DD' : '#FFE45C');
+  if (w.wave) {
+    vfx.ring(x, y, r * w.wave, jackpot ? '#FFC23A' : tint, 0.3 + w.wave * 0.05, -0.02);
+    vfx.emit('shock', gx, stage.benchY, { size: r * w.shock, life: 0.36, color: jackpot ? '#FFD454' : DUST, delay: -0.02 });
+    if (!s.inFever) kick(s, gx, stage.benchY, r, r * (0.42 + w.dust * 0.16), 190 + w.dust * 110);
+  }
+  if (big && !s.reduced) {
+    vfx.emit('force', gx, gy, { size: r * (jackpot ? 1.75 : 1.5), life: jackpot ? 0.3 : 0.24, color: jackpot ? '#FFF0A8' : '#FFFFFF', delay: -0.015 });
   }
   // Gold Fever cracks come in a flurry: less rubble
   const lean = s.inFever ? 0.5 : 1;
-  debris(s, gx, gy, Math.round({ MISS: 3, GOOD: 5, PERFECT: 7, JACKPOT: 9 }[e.grade] * lean), shell, big ? 430 : 300, r * 0.085, r * 0.92);
-  const dust = Math.round({ MISS: 1, GOOD: 2, PERFECT: 3, JACKPOT: 4 }[e.grade] * lean);
+  debris(s, gx, gy, Math.round(w.stones * lean), shell, jackpot ? 520 : big ? 450 : 320, r * 0.092, r * 0.92, vein);
+  vfx.spray('chip', x, y, count(s, w.grit * lean), {
+    angle: -Math.PI / 2, spread: Math.PI * 1.1, speed: [180, big ? 460 : 320], g: 1150, drag: 0.4,
+    size: r * 0.045, life: 0.7, color: shell, floor: stage.benchY + r * 0.16,
+  });
+  const dust = Math.round((w.dust + 1) * lean);
   billow(s, gx - r * 0.95, stage.benchY, dust, DUST, r * 0.22, 170);
   billow(s, gx + r * 0.95, stage.benchY, dust, DUST, r * 0.22, 170);
   if (big) {
@@ -275,22 +320,22 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
     s.cheer();
   }
 
-  s.shake(finale ? 13 : { MISS: 2.5, GOOD: 4, PERFECT: 7, JACKPOT: 10 }[e.grade]);
-  s.punch(x, y, finale ? 0.07 : { MISS: 0, GOOD: 0.018, PERFECT: 0.035, JACKPOT: 0.05 }[e.grade]);
-  s.hitStop(finale ? 0.25 : { MISS: 0.02, GOOD: 0.04, PERFECT: 0.065, JACKPOT: 0.085 }[e.grade]);
+  s.shake(finale ? 14 : w.shake);
+  s.punch(x, y, finale ? 0.08 : w.punch);
+  s.hitStop(finale ? 0.25 : w.stop);
+  if (jackpot && !s.inFever) vfx.flash('#FFE9A0', 0.2, 0.16);
 
   const special = traitImpact(s, e.grade, final, x, y);
   const mult = streakMult(e.streak);
   let sub = '';
   if (special) sub = special;
   else if (e.isMega && !final) sub = ''; // the pips under the rock say how many are left
-  else if (big && e.streak === 10) sub = `UNSTOPPABLE!  x${trimMult(mult)}`;
-  else if (big && e.streak === 5) sub = `ON FIRE!  x${trimMult(mult)}`;
+  else if (big && SHOUTS[e.streak]) sub = `${SHOUTS[e.streak]}  x${trimMult(mult)}`;
   else if (big && mult > 1) sub = `Streak x${trimMult(mult)}`;
   else sub = s.note;
   s.note = '';
   vfx.headline.clear(); // this blow is the news now
-  vfx.verdict.say(GRADE_WORD[e.grade], sub);
+  vfx.verdict.say(e.grade, sub);
 
   // streak escalation: a burst of fire that climbs to the streak badge
   if (big && STREAK_STEPS.includes(e.streak)) {
@@ -323,7 +368,8 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
 
   // everything leaves from the rim: the middle belongs to the crystal
   // (the shell's own slabs are thrown by fxBreak; this is the grit between them)
-  debris(s, x, y, Math.round(4 * k), shell, 520, r * 0.075, r * 0.95);
+  debris(s, x, y, Math.round(5 * k), shell, 520, r * 0.08, r * 0.95, getTier(res.tier).accent);
+  if (!res.isAuto && !res.fever) kick(s, x, stage.benchY, r, r * 0.55, 300);
   billow(s, x - r * 1.05, stage.benchY, Math.round(2 * k), DUST, r * 0.24, 220);
   billow(s, x + r * 1.05, stage.benchY, Math.round(2 * k), DUST, r * 0.24, 220);
   if (res.isAuto) return;
@@ -390,11 +436,13 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
     ({ x: ox, y: oy } = cartAt());
     spread = 60;
   }
+  // out of a rock they hop on the bench; from the cat or the cart they are drawn straight home
+  const floor = found ? stage.benchY + r * 0.12 : 0;
   if (nCoins) {
-    vfx.fly('coin', auto ? 3 : count(s, nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait, found);
+    vfx.fly('coin', auto ? 3 : count(s, nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait, found, floor);
   }
   if (gems) {
-    vfx.fly('gem', Math.min(gems, count(s, 8)), ox, oy, layout.gemTarget.x, layout.gemTarget.y, spread * 0.8, wait, found);
+    vfx.fly('gem', Math.min(gems, count(s, 8)), ox, oy, layout.gemTarget.x, layout.gemTarget.y, spread * 0.8, wait, found, floor);
   }
 
   if (auto) {

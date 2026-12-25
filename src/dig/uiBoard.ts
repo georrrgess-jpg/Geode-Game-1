@@ -20,8 +20,20 @@ export interface Board {
   jolt(i: number, hard: boolean): void;
   /** The boss flinches. */
   bossHit(hard: boolean): void;
-  /** The Tremor brings its fists down. */
+  /** It brings its weight down on the pit. */
   bossSlam(): void;
+  /** Out of the dark: eyes first, then all of it at once. */
+  bossEnter(ms: number): void;
+  /** A third of it is gone: it rears up and roars. */
+  bossRoar(): void;
+  /** Its blow was stopped: it reels. */
+  bossReel(): void;
+  /** The last blow, held for a moment. */
+  bossFreeze(ms: number): void;
+  /** The picture a block wears now, for its pieces. */
+  tile(i: number): string;
+  /** The player's lantern hangs over this block; the rest of the floor lies in the dark. */
+  light(i: number): void;
   /** The beaten boss shows it, sinks and is gone. */
   bossDown(): void;
   /** Size the blocks to the room there is. */
@@ -78,7 +90,7 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     const tile = img('dg-tile');
     const crack = img('dg-crack');
     const peek = img('dg-peek');
-    btn.append(tile, crack, el('i', 'dg-glow'), peek, el('i', 'dg-spark'), el('i', 'dg-air'), el('i', 'dg-dim'), el('i', 'dg-lit'));
+    btn.append(tile, el('i', 'dg-heat'), crack, el('i', 'dg-glow'), peek, el('i', 'dg-spark'), el('i', 'dg-air'), el('i', 'dg-dim'), el('i', 'dg-lit'));
     btn.addEventListener('pointerdown', (ev) => {
       if (ev.button > 0) return;
       ev.preventDefault();
@@ -94,7 +106,16 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     return { btn, tile, crack, peek, sig: '', held: 0, floor: -1, lit: false };
   });
 
+  // above the rock and under what shows through it, so a find always stands out
+  const night = el('div', 'dg-night', '<i></i>');
+  const lamp = night.firstElementChild as HTMLElement;
+  const gloom = el('i', 'dg-gloom');
+  node.append(night, gloom);
+
   const boss = el('div', 'dg-boss', '<i class="dg-boss-glow"></i>', 'dig-boss-art');
+  const eyes = el('i', 'dg-eyes');
+  const mark = el('i', 'dg-mark');
+  const count = el('b', 'dg-strike');
   const bossImg = img('dg-boss-img');
   const weak = el('i', 'dg-weak');
   const plates = BOSS_CELLS.map((c) => {
@@ -103,7 +124,7 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     p.style.top = `${((rowOf(c) - 2) / 3) * 100}%`;
     return p;
   });
-  boss.append(bossImg, ...plates, weak);
+  boss.append(bossImg, ...plates, weak, mark, count, eyes);
   boss.hidden = true;
   node.appendChild(boss);
   let bossSig = '';
@@ -111,6 +132,7 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
   // ---- the creature's moods: which picture it wears from one moment to the next
   let live: BossView | null = null;
   let hurtUntil = 0;
+  let roarUntil = 0;
   let raiseUntil = 0;
   let blinkUntil = 0;
   let nextBlink = 0;
@@ -125,8 +147,10 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
       if (nextBlink && !reducedMotion()) blinkUntil = now + 140;
       nextBlink = now + 2200 + Math.random() * 2600;
     }
-    const wound = b.id === 'tremor' && b.reach && b.quakeIn === 1;
-    const pose = now < raiseUntil ? '-raise' : now < hurtUntil ? '-hurt' : wound ? '-raise'
+    const wound = b.reach && b.attackIn === 1;
+    // only one of them has fists to raise; the others roar with the face they have
+    const roar = now < roarUntil ? (b.id === 'tremor' ? '-raise' : b.id === 'eye' ? '-shut' : '-hurt') : '';
+    const pose = roar || now < raiseUntil && b.id !== 'tremor' ? roar : now < raiseUntil ? '-raise' : now < hurtUntil ? '-hurt' : wound && b.id === 'tremor' ? '-raise'
       : b.id === 'eye' ? (b.eyeOpen ? '' : '-shut') : now < blinkUntil ? '-blink' : '';
     src(bossImg, BOSS_ART[b.id] + pose);
     boss.classList.toggle('is-wound', wound);
@@ -155,6 +179,8 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     src(p.peek, peek);
     const cl = p.btn.classList;
     cl.toggle('is-open', c.open);
+    cl.toggle('is-worn', solid && c.hp < c.max);
+    cl.toggle('is-near', solid && c.hp === 1 && c.max > 1);
     cl.toggle('is-reach', c.reach);
     cl.toggle('is-shut', solid && !c.reach);
     cl.toggle('is-gas', solid && c.show === 'gas');
@@ -190,7 +216,7 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
   }
 
   function paintBoss(b: BossView | null, v: DigView): void {
-    const sig = b ? `${b.id}|${b.weak}|${b.cracked.join()}|${b.eyeOpen}|${b.reach}|${b.quakeIn}|${v.cells.length}` : '';
+    const sig = b ? `${b.id}|${b.weak}|${b.cracked.join()}|${b.eyeOpen}|${b.reach}|${b.attackIn}|${b.mark}|${Math.ceil((b.hp / b.max) * 3)}|${v.cells.length}` : '';
     if (sig === bossSig) return;
     bossSig = sig;
     live = b;
@@ -201,12 +227,25 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
       if (gone) return;
     }
     boss.hidden = !b;
+    gloom.classList.toggle('is-on', !!b);
     if (!b) return;
     boss.dataset.boss = b.id;
+    boss.dataset.phase = String(4 - Math.max(1, Math.ceil((b.hp / b.max) * 3)));
     boss.classList.toggle('is-far', !b.reach);
     boss.classList.toggle('is-shut', b.id === 'eye' && !b.eyeOpen);
     face(performance.now());
     boss.classList.toggle('is-gaze', b.id === 'eye' && b.eyeOpen);
+    mark.hidden = b.mark < 0;
+    if (b.mark >= 0) {
+      mark.style.left = `${((colOf(b.mark) - 1 + 0.5) / 3) * 100}%`;
+      mark.style.top = `${((rowOf(b.mark) - 2 + 0.5) / 3) * 100}%`;
+    }
+    count.hidden = !b.reach;
+    if (count.textContent !== String(b.attackIn)) {
+      count.textContent = String(b.attackIn);
+      if (b.reach) animate(count, [{ scale: '1.7' }, { scale: '1' }], { duration: 260, easing: 'ease-out' });
+    }
+    count.classList.toggle('is-now', b.attackIn <= 2);
     weak.hidden = b.weak < 0;
     if (b.weak >= 0) {
       weak.style.left = `${((colOf(b.weak) - 1 + 0.5) / 3) * 100}%`;
@@ -256,6 +295,60 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
         { transform: 'translate(0,0) scale(1)' },
       ], { duration: 280, easing: 'ease-out' });
     },
+    tile: (i) => parts[i]!.tile.dataset.name ?? '',
+    light(i) {
+      const step = `(var(--cell) + var(--gap))`;
+      lamp.style.transform = `translate(calc(${step} * ${colOf(i) - 2}), calc(${step} * ${rowOf(i) - 2.5}))`;
+    },
+    bossEnter(ms) {
+      if (gone || !live) return;
+      const slam = 0.56;
+      gloom.classList.add('is-on');
+      animate(gloom, [{ opacity: 0 }, { opacity: 0.94, offset: 0.12 }, { opacity: 0.94, offset: slam }, { opacity: 0.3 }], { duration: ms });
+      animate(eyes, [
+        { opacity: 0, transform: 'scaleY(0.05)' }, { opacity: 0, transform: 'scaleY(0.05)', offset: 0.14 },
+        { opacity: 1, transform: 'scaleY(1)', offset: 0.24 }, { opacity: 1, transform: 'scaleY(1)', offset: 0.36 },
+        { opacity: 1, transform: 'scaleY(0.08)', offset: 0.4 }, { opacity: 1, transform: 'scaleY(1.15)', offset: 0.45 },
+        { opacity: 1, transform: 'scaleY(1)', offset: slam }, { opacity: 0, transform: 'scale(1.5)', offset: 0.7 }, { opacity: 0 },
+      ], { duration: ms });
+      for (const part of [bossImg, weak, count]) {
+        animate(part, [
+          { opacity: 0, transform: 'scale(1.7)' }, { opacity: 0, transform: 'scale(1.7)', offset: slam - 0.02 },
+          { opacity: 1, transform: 'scale(1.42)', offset: slam }, { opacity: 1, transform: 'scale(0.9, 0.82)', offset: 0.7 },
+          { opacity: 1, transform: 'scale(1.07)', offset: 0.84 }, { opacity: 1, transform: 'scale(1)' },
+        ], { duration: ms, easing: 'ease-out' });
+      }
+      roarUntil = 0;
+    },
+    bossRoar() {
+      if (gone) return;
+      roarUntil = performance.now() + 640;
+      face(performance.now());
+      animate(bossImg, [
+        { transform: 'translate(0,0) scale(1)' }, { transform: 'translate(0,-5%) scale(1.26, 1.3)', offset: 0.22 },
+        { transform: 'translate(-3%,-4%) scale(1.24)', offset: 0.34 }, { transform: 'translate(3%,-4%) scale(1.25)', offset: 0.46 },
+        { transform: 'translate(-3%,-4%) scale(1.23)', offset: 0.58 }, { transform: 'translate(2%,-3%) scale(1.2)', offset: 0.7 },
+        { transform: 'translate(0,0) scale(1)' },
+      ], { duration: 720, easing: 'ease-out' });
+    },
+    bossReel() {
+      if (gone) return;
+      hurtUntil = performance.now() + 760;
+      raiseUntil = 0;
+      face(performance.now());
+      animate(bossImg, [
+        { transform: 'rotate(0) scale(1)' }, { transform: 'translate(-6%,2%) rotate(-13deg) scale(1.02,0.95)', offset: 0.2 },
+        { transform: 'translate(5%,1%) rotate(10deg) scale(1)', offset: 0.45 }, { transform: 'translate(-2%,0) rotate(-5deg) scale(1)', offset: 0.7 },
+        { transform: 'rotate(0) scale(1)' },
+      ], { duration: 760, easing: 'ease-in-out' });
+    },
+    bossFreeze(ms) {
+      if (gone) return;
+      hurtUntil = performance.now() + ms + 200;
+      face(performance.now());
+      animate(bossImg, [{ transform: 'scale(1.02) rotate(-2deg)' }, { transform: 'scale(1.2) rotate(3deg)' }], { duration: ms, easing: 'ease-out', fill: 'forwards' })
+        ?.finished.then((a) => a.cancel()).catch(() => undefined);
+    },
     bossSlam() {
       if (gone) return;
       raiseUntil = performance.now() + 260;
@@ -274,7 +367,8 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
       boss.hidden = false;
       boss.classList.remove('is-far', 'is-shut', 'is-gaze', 'is-wound');
       boss.classList.add('is-down');
-      weak.hidden = true;
+      weak.hidden = mark.hidden = count.hidden = true;
+      gloom.classList.remove('is-on');
       plates.forEach((p) => src(p, ''));
       src(bossImg, `${BOSS_ART[id]}-down`);
       fall = animate(bossImg, [

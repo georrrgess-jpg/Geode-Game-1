@@ -4,6 +4,7 @@ import * as B from '../src/game/balance';
 import { openCloudBackend, withVault } from '../src/save/cloud';
 import { defaultSave, sanitizeSave } from '../src/save/storage';
 import { SKINS, skinById } from '../src/vault/catalog';
+import { STAR_COPIES, STAR_LOOK, starLine, starsOf, toNextStar } from '../src/vault/stars';
 import { createVault, defaultVault, mergeVault, pityFloor, rarityRank, rollRarity, sanitizeVault } from '../src/vault/model';
 import {
   CRACKS_PER_KEY, CRAFT_COST, DUPLICATE_DUST, KEY_REWARD, PITY, SKIN_RARITIES, SKIN_RARITY, type VaultSave,
@@ -390,3 +391,43 @@ describe('finds not yet shown', () => {
   });
 });
 
+describe('stars from copies', () => {
+  it('come at 2, 3, 5 and 8 copies and stop at four', () => {
+    expect([0, 1, 2, 3, 4, 5, 7, 8, 9, 500].map(starsOf)).toEqual([0, 0, 1, 2, 2, 3, 3, 4, 4, 4]);
+    expect(STAR_COPIES).toEqual([2, 3, 5, 8]);
+    expect(STAR_LOOK).toHaveLength(STAR_COPIES.length);
+  });
+
+  it('say how many copies the next one needs', () => {
+    expect([1, 2, 3, 4, 5, 8].map(toNextStar)).toEqual([1, 1, 2, 1, 3, 0]);
+    expect(starLine(1)).toBe('1 more copy for star 1');
+    expect(starLine(5)).toBe('3 more copies for star 4');
+    expect(starLine(8)).toBe('All four stars earned');
+  });
+
+  it('are read off what an old save already holds, with nothing new saved', () => {
+    const old = sanitizeVault({ keys: 1, owned: { driftwood: 5, phoenix: 2, toadstool: 1 } });
+    expect(Object.keys(old).sort()).toEqual(Object.keys(defaultVault()).sort());
+    expect(starsOf(old.owned.driftwood!)).toBe(3);
+    expect(starsOf(old.owned.phoenix!)).toBe(1);
+    expect(starsOf(old.owned.toadstool!)).toBe(0);
+  });
+
+  it('never fall when two copies of a save are merged', () => {
+    const a = { ...defaultVault(), owned: { driftwood: 3 } };
+    const b = { ...defaultVault(), owned: { driftwood: 8, phoenix: 2 } };
+    const merged = mergeVault(a, b);
+    expect(starsOf(merged.owned.driftwood!)).toBe(4);
+    expect(starsOf(merged.owned.phoenix!)).toBe(1);
+  });
+
+  it('a duplicate still pays its dust and brings the skin one copy closer', () => {
+    const { vault, save } = withKeys(40);
+    for (let i = 0; i < 40; i++) {
+      const before = { ...save.owned };
+      const [r] = vault.open(1)!;
+      expect(save.owned[r!.skinId]).toBe((before[r!.skinId] ?? 0) + 1);
+      expect(r!.dust).toBe(r!.duplicate ? DUPLICATE_DUST[r!.rarity] : 0);
+    }
+  });
+});

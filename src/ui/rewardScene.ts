@@ -3,9 +3,13 @@
  * lid and throws its hoard), the daily present (the lid flies off) and the level honour (a trophy
  * under falling gold). One full-screen canvas each, made of a few large pictures cut once.
  */
-import { glowSprite, puffSprite, shaftSprite } from '../render/fxSprites';
+import { puffSprite, shaftSprite } from '../render/fxSprites';
 import { sprite } from '../render/sprites';
 import { clamp01, easeOut, easeOutBack, sparkle } from './art';
+import {
+  baked, drift, type Grand, GRAND_PAPER, GRAND_SHARDS, halo, hash, haze, impact, lay, levelStamp, type Light, lightHalo, lightNow, overhead,
+  PLATE_H, PLATE_W, plinth, shade, shards, softLayer,
+} from './prizeStage';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -18,48 +22,6 @@ export interface Zone {
 }
 
 const TAU = Math.PI * 2;
-const hash = (n: number): number => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
-
-const cut = new Map<string, HTMLCanvasElement>();
-
-function baked(key: string, w: number, h: number, paint: (c: Ctx) => void): HTMLCanvasElement {
-  let s = cut.get(key);
-  if (!s) {
-    s = document.createElement('canvas');
-    s.width = w;
-    s.height = h;
-    paint(s.getContext('2d')!);
-    cut.set(key, s);
-  }
-  return s;
-}
-
-/** Night, glows and beams are all soft: painted small and stretched once, they cost a fraction. */
-const SOFT = 0.42;
-let softCanvas: HTMLCanvasElement | null = null;
-
-function softLayer(w: number, h: number): Ctx {
-  softCanvas ??= document.createElement('canvas');
-  const cw = Math.ceil(w * SOFT);
-  const ch = Math.ceil(h * SOFT);
-  if (softCanvas.width !== cw || softCanvas.height !== ch) {
-    softCanvas.width = cw;
-    softCanvas.height = ch;
-  }
-  const c = softCanvas.getContext('2d', { alpha: false })!;
-  c.setTransform(cw / w, 0, 0, ch / h, 0, 0);
-  c.globalAlpha = 1;
-  c.globalCompositeOperation = 'source-over';
-  return c;
-}
-
-function lay(ctx: Ctx, w: number, h: number): void {
-  ctx.drawImage(softCanvas!, 0, 0, w, h);
-}
-
 /** A fan of wedges fading outwards, alternating the colours given. */
 function sunburst(key: string, colors: readonly string[], n: number, fill = 0.5): HTMLCanvasElement {
   return baked(`sun-${key}`, 384, 384, (c) => {
@@ -81,20 +43,22 @@ function sunburst(key: string, colors: readonly string[], n: number, fill = 0.5)
   });
 }
 
+const wedge = (hex: string): string => {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+};
+const PRISM = ['255,61,154', '255,176,32', '255,240,122', '25,240,180', '31,220,255', '180,77,255'];
+const SHARD_HUES = ['#FF5CA8', '#FFC23D', '#2FE6C8', '#5CB8FF', '#B78CFF'];
+/** The wheel of light in the colour of the prize; the rarest prizes get every colour. */
+const toneWheel = (hue: string, grand: Grand): HTMLCanvasElement =>
+  grand >= 3 ? sunburst('prism', PRISM, 18, 0.52) : sunburst(`tone-${hue}`, [wedge(hue), '255,246,216'], 16, 0.46);
+
 function spin(ctx: Ctx, img: CanvasImageSource, x: number, y: number, size: number, angle: number): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.drawImage(img, -size / 2, -size / 2, size, size);
   ctx.restore();
-}
-
-function halo(ctx: Ctx, color: string, x: number, y: number, rx: number, ry: number, a: number): void {
-  if (a <= 0.01) return;
-  const was = ctx.globalAlpha;
-  ctx.globalAlpha = was * Math.min(1, a);
-  ctx.drawImage(glowSprite(color), x - rx, y - ry, rx * 2, ry * 2);
-  ctx.globalAlpha = was;
 }
 
 /** A shaft of light standing on (x, y) and leaning by `angle`. */
@@ -106,32 +70,6 @@ function shaft(ctx: Ctx, color: string, x: number, y: number, angle: number, lon
   ctx.globalAlpha *= Math.min(1, a);
   ctx.drawImage(shaftSprite(color), -wide / 2, -long, wide, long);
   ctx.restore();
-}
-
-/** A round brass-rimmed stand under whatever is on show. */
-function dais(ctx: Ctx, x: number, y: number, rx: number, top: string, side: string): void {
-  const ry = rx * 0.22;
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  ctx.beginPath();
-  ctx.ellipse(x, y + ry * 1.1, rx * 1.12, ry * 1.1, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = side;
-  ctx.beginPath();
-  ctx.ellipse(x, y + ry * 0.55, rx, ry, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = '#D9A54E';
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = top;
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx * 0.9, ry * 0.84, 0, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,236,170,0.85)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx * 0.72, ry * 0.66, 0, 0, TAU);
-  ctx.stroke();
 }
 
 /** Dust thrown along the floor by a landing `t` seconds ago. */
@@ -217,6 +155,8 @@ export interface ChestShot {
   /** Seconds since the lid went, or -1. */
   since: number;
   calm: boolean;
+  grand: Grand;
+  light: Light;
 }
 
 // where the footing sits inside the chest sprites
@@ -224,7 +164,7 @@ const FOOT = 0.94;
 const MIDDLE = 0.504;
 
 export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot: ChestShot): void {
-  const { age, since, calm } = shot;
+  const { age, since, calm, grand, light } = shot;
   const open = since >= 0;
   const size = Math.max(90, Math.min(zone.w * 1.06, zone.h * 1.05, 470));
   const cx = zone.x + zone.w / 2;
@@ -238,7 +178,7 @@ export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot
   let jx = 0;
   let jy = 0;
   if (!calm) {
-    zoom = open ? 1 + 0.2 * Math.exp(-since * 5) - 0.02 : 1 + 0.16 * charge ** 2;
+    zoom = open ? 1 + (0.2 + grand * 0.035) * Math.exp(-since * 5) - 0.02 : 1 + 0.16 * charge ** 2;
     const jolt = (t: number, force: number): void => {
       if (t < 0 || t > 0.35) return;
       const k = force * Math.exp(-t * 12) * size;
@@ -247,7 +187,7 @@ export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot
     };
     jolt(age - CHEST_DROP, 0.05);
     CHEST_KNOCKS.forEach((at, i) => jolt(age - at, 0.014 + i * 0.008));
-    if (open) jolt(since, 0.07);
+    if (open) jolt(since, 0.06 + grand * 0.018);
   }
   const camera = (c: Ctx): void => {
     c.translate(cx + jx, mouth + jy);
@@ -265,17 +205,25 @@ export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot
     const rise = easeOut(since / 0.35);
     back.save();
     back.globalCompositeOperation = 'lighter';
-    back.globalAlpha = 0.62 - 0.22 * clamp01((since - 0.6) / 0.8);
+    // (the gold gives way as the light takes the colour of the prizes)
+    back.globalAlpha = 0.6 - 0.38 * clamp01((since - 0.5) / 0.7);
     spin(back, sunburst('gold', ['255,196,60', '255,232,150'], 18), cx, mouth, Math.hypot(w, h) * 1.25 * rise,
       calm ? 0 : since * 0.35);
     back.restore();
   }
-  back.save();
-  back.translate(cx, -h * 0.08);
-  back.scale(1, -1);
-  back.globalAlpha = open ? 0.25 : 0.55 + (calm ? 0 : 0.08 * Math.sin(age * 9));
-  back.drawImage(shaftSprite('#FFE7AE'), -size * 0.75, -(floor + h * 0.08), size * 1.5, floor + h * 0.08);
-  back.restore();
+  if (open) {
+    // the light goes over to the colour of the prize that has just landed
+    const k = lightNow(light, age) * clamp01((since - 0.3) / 0.4);
+    back.save();
+    back.globalCompositeOperation = 'lighter';
+    back.globalAlpha = 0.42 * k;
+    const far = Math.hypot(w, h) * (1 + grand * 0.12);
+    spin(back, toneWheel(light.to, grand), cx, mouth, far, calm ? 0 : -since * 0.26);
+    back.restore();
+    lightHalo(back, light, age, cx, mouth, size * 1.25, size * 1.05, 0.55);
+  }
+  overhead(back, cx, floor, size * 0.6, light, age, open ? 0.34 : 0.95, calm);
+  haze(back, cx, floor + size * 0.2, size * 0.6, '#7FD8CC', age, 0.2, calm);
 
   // light forcing its way out behind the lid
   if (!calm) {
@@ -307,7 +255,7 @@ export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot
 
   ctx.save();
   camera(ctx);
-  dais(ctx, cx, floor - size * 0.015, size * 0.52, '#12504F', '#3A1C0B');
+  plinth(ctx, light.from, cx, floor - size * 0.015, size * 0.47);
   floorRing(ctx, cx, floor, size, calm ? -1 : age - CHEST_DROP);
 
   // the chest itself: a drop, three knocks, ajar, then the lid swinging through its frames
@@ -368,8 +316,9 @@ export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot
       floorRing(ctx, cx, floor, size, since - 0.16);
       // the hoard: two throws of coin and gem that pile up round the stand
       const spread = Math.min(w * 1.1, size * 2.6, zone.w * 1.3);
-      for (let i = 0; i < 56; i++) {
-        const wave = i < 36 ? 0.04 : 0.3;
+      const hoard = 34 + grand * 13;
+      for (let i = 0; i < hoard; i++) {
+        const wave = i < hoard * 0.6 ? 0.04 : 0.3;
         thrown(ctx, i, since - wave - (i % 8) * 0.018, cx + (hash(i) - 0.5) * size * 0.3, mouth, floor, size, spread);
       }
     }
@@ -382,6 +331,10 @@ export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot
     halo(ctx, '#FFD24A', cx - size * 0.06, floor - size * 0.24, size * 0.14, size * 0.14, charge ** 3);
     ctx.restore();
   }
+  if (open && !calm) {
+    impact(ctx, cx, mouth, size * (0.7 + grand * 0.16), since);
+    shards(ctx, cx, mouth, since - 0.02, GRAND_SHARDS[grand], size * 0.62, SHARD_HUES);
+  }
   for (let i = 0; i < 12; i++) {
     const p = ((calm ? 0.3 : age * 0.55) + i * 0.173) % 1;
     const a = i * 2.39;
@@ -389,6 +342,9 @@ export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot
       Math.sin(p * Math.PI) * size * (open ? 0.04 : 0.022), '#FFF8DC');
   }
   ctx.restore();
+  if (calm) return;
+  if (open) confetti(ctx, cx, mouth, since - 0.05, GRAND_PAPER[grand], Math.max(w, h) * (0.3 + grand * 0.05), -Math.PI / 2, 2.9);
+  drift(ctx, w, floor, cx, size * 0.6, open ? light.to : '#FFD24A', age, 18 + grand * 5);
 }
 
 // ---------- the daily present ----------
@@ -400,6 +356,8 @@ export interface GiftShot {
   /** Whether there is something to claim: a present already taken stands open and still. */
   ready: boolean;
   calm: boolean;
+  grand: Grand;
+  light: Light;
 }
 
 /** The lid stays on for this long after the claim while the box winds itself up. */
@@ -465,7 +423,7 @@ function confetti(ctx: Ctx, x: number, y: number, t: number, n: number, reach: n
 }
 
 export function paintGiftScene(ctx: Ctx, w: number, h: number, zone: Zone, shot: GiftShot): void {
-  const { age, since, ready, calm } = shot;
+  const { age, since, ready, calm, grand, light } = shot;
   const size = Math.max(80, Math.min(zone.w * 0.92, zone.h * 1.16, 420));
   const cx = zone.x + zone.w / 2;
   const floor = zone.y + zone.h / 2 + size * 0.4;
@@ -483,6 +441,8 @@ export function paintGiftScene(ctx: Ctx, w: number, h: number, zone: Zone, shot:
     calm ? 0 : age * 0.12 + (open ? easeOut(burst / 0.8) * 1.2 : 0));
   back.restore();
   halo(back, '#FFE3A8', cx, middle, size * 0.95, size * 0.85, open ? 0.95 : 0.6);
+  overhead(back, cx, floor, size * 0.62, light, age, open ? 1 : 0.85, calm);
+  if (open) lightHalo(back, light, age, cx, middle, size * 1.2, size, 0.55);
   if (open && !calm) {
     back.save();
     back.globalCompositeOperation = 'lighter';
@@ -503,7 +463,7 @@ export function paintGiftScene(ctx: Ctx, w: number, h: number, zone: Zone, shot:
     ctx.drawImage(balloon(BALLOONS[i % BALLOONS.length]!), bx - bw / 2, h * (1.05 - p * 1.25), bw, bw * 1.875);
   }
 
-  dais(ctx, cx, floor - size * 0.02, size * 0.5, '#9E2740', '#4A0E17');
+  plinth(ctx, '#FF8A3D', cx, floor - size * 0.02, size * 0.42);
 
   const box = sprite('gift/box');
   const lid = sprite('gift/lid');
@@ -567,86 +527,178 @@ export function paintGiftScene(ctx: Ctx, w: number, h: number, zone: Zone, shot:
   }
   if (open && !calm) {
     floorRing(ctx, cx, floor, size, burst);
-    confetti(ctx, cx, floor - size * 0.45, burst, 70, Math.max(w, h) * 0.45, -Math.PI / 2, 2.6);
+    impact(ctx, cx, floor - size * 0.4, size * (0.75 + grand * 0.15), burst);
+    confetti(ctx, cx, floor - size * 0.45, burst, 34 + GRAND_PAPER[grand], Math.max(w, h) * 0.45, -Math.PI / 2, 2.6);
+    shards(ctx, cx, floor - size * 0.4, burst, GRAND_SHARDS[grand], size * 0.6, SHARD_HUES);
   }
   for (let i = 0; i < 9; i++) {
     const p = ((calm ? 0.3 : age * 0.6) + i * 0.27) % 1;
     const a = i * 2.39;
     sparkle(ctx, cx + Math.cos(a) * size * 0.55, middle + Math.sin(a) * size * 0.42, Math.sin(p * Math.PI) * size * 0.035, '#FFFDF0');
   }
+  if (!calm) drift(ctx, w, floor, cx, size * 0.6, open ? light.to : '#FFD24A', age, 16);
 }
 
 // ---------- the level honour ----------
 
-export function paintHonourScene(ctx: Ctx, w: number, h: number, zone: Zone, age: number, calm: boolean): void {
-  const size = Math.max(70, Math.min(zone.w * 0.72, zone.h, 330));
-  const cx = zone.x + zone.w / 2;
-  const cy = zone.y + zone.h / 2;
-  const u = age - 0.3; // the moment the trophy lands
+/** When the new number comes down on the badge (seconds). */
+export const STAMP_AT = 0.56;
 
-  const back = softLayer(w, h);
-  back.fillStyle = '#063A3C';
-  back.fillRect(0, 0, w, h);
-  back.save();
-  back.globalAlpha = 0.5;
-  spin(back, sunburst('royal', ['255,214,100', '90,230,205'], 24, 0.45), cx, cy, Math.hypot(w, h) * 1.9 * easeOut(age / 0.5),
-    calm ? 0 : age * 0.16);
-  back.restore();
-  halo(back, '#FFD75A', cx, cy, size * 0.85, size * 0.85, 0.85);
-  lay(ctx, w, h);
+export interface HonourShot {
+  age: number;
+  calm: boolean;
+  /** The level reached; null when several were claimed at once, and a trophy stands for them. */
+  level: number | null;
+  /** The rank badge the number is struck on. */
+  badge: string;
+  hue: string;
+  grand: Grand;
+  light: Light;
+}
 
-  // a wreath that grows round from the foot
-  const grown = calm ? 1 : easeOut((age - 0.35) / 0.5);
+/** A gold wreath, cut once with all its leaves; it is unrolled by a clip that opens from the foot. */
+const wreath = (): HTMLCanvasElement => baked('wreath', 320, 320, (c) => {
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 9; i++) {
-      if (i / 9 > grown) break;
-      const a = Math.PI / 2 + side * (0.28 + i * 0.25);
-      const x = cx + Math.cos(a) * size * 0.5;
-      const y = cy + Math.sin(a) * size * 0.47;
-      for (const out of [-0.55, 0.55]) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(a + side * (Math.PI / 2) + out * side);
-        ctx.fillStyle = out < 0 ? '#FFD65C' : '#D99A1E';
-        ctx.beginPath();
-        ctx.ellipse(size * 0.045, 0, size * 0.062 * (1 - i * 0.035), size * 0.022, 0, 0, TAU);
-        ctx.fill();
-        ctx.restore();
+    for (let i = 0; i < 10; i++) {
+      const a = Math.PI / 2 + side * (0.3 + i * 0.245);
+      for (const out of [-0.6, 0.5]) {
+        c.save();
+        c.translate(160 + Math.cos(a) * 132, 160 + Math.sin(a) * 126);
+        c.rotate(a + side * (Math.PI / 2) + out * side);
+        const g = c.createLinearGradient(0, -9, 0, 9);
+        g.addColorStop(0, out < 0 ? '#FFF6C4' : '#F2BC45');
+        g.addColorStop(1, out < 0 ? '#EFA92A' : '#8E5208');
+        c.fillStyle = g;
+        c.strokeStyle = 'rgba(58,26,2,0.75)';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.ellipse(14, 0, 19 * (1 - i * 0.03), 7.5, 0, 0, TAU);
+        c.fill();
+        c.stroke();
+        c.restore();
       }
     }
   }
+});
 
-  // the trophy drops in from above and rings out
-  const trophy = sprite('icon/trophy');
-  const k = calm ? 1 : clamp01(age / 0.3);
-  const squash = calm || u < 0 ? 0 : Math.exp(-u * 8) * Math.cos(u * 24) * 0.22;
-  const s = size * 0.68 * (calm ? 1 : 1 + (1 - k) * 0.9);
+export function paintHonourScene(ctx: Ctx, w: number, h: number, zone: Zone, shot: HonourShot): void {
+  const { age, calm, level, badge, hue, grand, light } = shot;
+  const size = Math.max(84, Math.min(zone.w * 0.84, zone.h * 0.98, 350));
+  const cx = zone.x + zone.w / 2;
+  const floor = zone.y + zone.h / 2 + size * 0.27;
+  const cy = floor - size * 0.36;
+  const landed = age - 0.28;
+  const struck = age - STAMP_AT;
+
+  let jx = 0;
+  let jy = 0;
+  if (!calm) {
+    for (const [t, force] of [[landed, 0.018], [struck, 0.045 + grand * 0.014]] as const) {
+      if (t < 0 || t > 0.35) continue;
+      const k = force * Math.exp(-t * 12) * size;
+      jx += Math.sin(t * 90) * k * 0.6;
+      jy += Math.cos(t * 70) * k;
+    }
+  }
+
+  const back = softLayer(w, h);
+  back.fillStyle = '#06282E';
+  back.fillRect(0, 0, w, h);
+  halo(back, hue, cx, cy, w * 0.95, h * 0.52, 0.34);
+  const lit = calm ? 1 : struck >= 0 ? 1 : 0.4;
+  back.save();
+  back.globalAlpha = 0.3 + 0.12 * lit;
+  spin(back, sunburst('royal', ['255,214,100', '90,230,205'], 24, 0.45), cx, cy, Math.hypot(w, h) * 1.9 * easeOut(age / 0.5),
+    calm ? 0 : age * 0.12);
+  back.globalCompositeOperation = 'lighter';
+  back.globalAlpha = 0.38 * lightNow(light, age) * lit;
+  spin(back, toneWheel(light.to, grand), cx, cy, Math.hypot(w, h) * (0.95 + grand * 0.14), calm ? 0 : -age * 0.2);
+  back.restore();
+  lightHalo(back, light, age, cx, cy, size * 1.05, size * 1.05, 0.3 + 0.45 * lit);
+  overhead(back, cx, floor, size * 0.62, light, age, calm ? 0.5 : struck >= 0 ? 0.42 : 0.85, calm);
+  haze(back, cx, floor + size * 0.16, size * 0.6, '#9FE8DC', age, 0.2, calm);
+  lay(ctx, w, h);
+
   ctx.save();
-  ctx.translate(cx, cy + size * 0.32 - (1 - k * k) * size * 1.1);
+  ctx.translate(jx, jy);
+  plinth(ctx, hue, cx, floor, size * 0.4);
+  floorRing(ctx, cx, floor, size * 0.8, calm ? -1 : landed);
+
+  // the wreath closes round the badge from the foot up
+  const grown = calm ? 1 : easeOut((age - 0.3) / 0.45);
+  if (grown > 0) {
+    const r = size * 0.47;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cx - r, cy + r - r * 2 * grown, r * 2, r * 2 * grown);
+    ctx.clip();
+    ctx.drawImage(wreath(), cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+  }
+
+  // the badge (or the trophy) drops onto the plinth; the blow of the number squashes it again
+  const k = calm ? 1 : clamp01(age / 0.28);
+  const wobble = (t: number, force: number): number => (calm || t < 0 ? 0 : Math.exp(-t * 8.5) * Math.cos(t * 25) * force);
+  const squash = wobble(landed, 0.2) + wobble(struck, 0.17);
+  const art = sprite(level === null ? 'icon/trophy' : badge) ?? sprite('icon/trophy');
+  const s = size * (level === null ? 0.66 : 0.74) * (calm ? 1 : 1 + (1 - k) * 0.8);
+  ctx.save();
+  ctx.translate(cx, floor - (1 - k * k) * size * 1.2);
   ctx.scale(1 + squash, 1 - squash);
-  if (trophy) ctx.drawImage(trophy, -s / 2, -s * 0.94, s, s);
+  if (art) ctx.drawImage(art, -s / 2, -s * (level === null ? 0.94 : 0.97), s, s);
   ctx.restore();
 
-  if (calm) return;
-  floorRing(ctx, cx, cy + size * 0.32, size, u);
-  // three stars slam in over it
-  for (let i = 0; i < 3; i++) {
-    const t = age - 0.55 - i * 0.14;
+  if (level !== null) {
+    const middle = floor - size * 0.35;
+    const wide = size * 0.62;
+    const tall = wide * (PLATE_H / PLATE_W);
+    const plate = (img: HTMLCanvasElement, scale: number, a: number, tilt: number): void => {
+      ctx.save();
+      ctx.globalAlpha *= a;
+      ctx.translate(cx, middle);
+      ctx.rotate(tilt);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, -wide / 2, -tall / 2, wide, tall);
+      ctx.restore();
+    };
+    if (struck < 0 && !calm && level > 1 && k >= 1) plate(levelStamp(level - 1), 0.72, 0.85, 0);
+    const fall = calm ? 1 : clamp01((struck + 0.2) / 0.2);
+    if (fall > 0) {
+      const beat = calm || struck < 0 ? 0 : Math.exp(-struck * 8) * Math.cos(struck * 24) * 0.22;
+      plate(levelStamp(level), (3.3 - 2.3 * fall * fall) * (1 + beat), clamp01(fall * 2.2), (1 - fall) * -0.3);
+    }
+  }
+
+  if (calm) {
+    ctx.restore();
+    shade(ctx, w, h);
+    return;
+  }
+  impact(ctx, cx, cy, size * (0.75 + grand * 0.14), struck);
+  floorRing(ctx, cx, floor, size, struck);
+  if (grand >= 2) floorRing(ctx, cx, floor, size * 1.15, struck - 0.14);
+  // stars slam in over it, more of them for a greater prize
+  const stars = grand >= 3 ? 5 : grand >= 1 ? 3 : 1;
+  for (let i = 0; i < stars; i++) {
+    const t = age - STAMP_AT - 0.2 - i * 0.1;
     if (t <= 0) continue;
-    const pop = easeOutBack(clamp01(t / 0.28));
+    const at = i - (stars - 1) / 2;
+    const pop = easeOutBack(clamp01(t / 0.26));
     const star = sprite('icon/star');
-    const r = size * (i === 1 ? 0.24 : 0.19);
-    const x = cx + (i - 1) * size * 0.28;
-    const y = cy - size * (i === 1 ? 0.5 : 0.41);
-    if (star) spin(ctx, star, x, y, r * (2 - pop), (1 - pop) * 2 + (i - 1) * 0.2);
+    const r = size * (at === 0 ? 0.23 : 0.18) * (stars > 3 ? 0.88 : 1);
+    const x = cx + at * size * 0.215;
+    const y = floor - size * (0.83 - Math.abs(at) * 0.075);
+    if (star) spin(ctx, star, x, y, r * (2 - pop), (1 - pop) * 2 + at * 0.2);
     if (t < 0.4) sparkle(ctx, x, y, r * Math.sin((t / 0.4) * Math.PI) * 0.9, '#FFFFFF');
   }
-  // cannons from both foot corners, and gold leaf drifting down
+  shards(ctx, cx, cy, struck, GRAND_SHARDS[grand], size * 0.6, SHARD_HUES);
+  ctx.restore();
+
+  // cannons from both foot corners
   const reach = Math.max(w, h) * 0.5;
-  confetti(ctx, -8, h * 0.86, age - 0.34, 42, reach, -1.15, 0.8);
-  confetti(ctx, w + 8, h * 0.86, age - 0.34, 42, reach, -Math.PI + 1.15, 0.8);
-  for (let i = 0; i < 26; i++) {
-    const p = (age * (0.09 + hash(i) * 0.1) + hash(i * 3.7)) % 1;
-    sparkle(ctx, hash(i * 9.3) * w, p * h, (3 + hash(i * 5) * 6) * Math.sin(p * Math.PI), i % 3 ? '#FFD65C' : '#FFF6D0');
-  }
+  const half = 16 + (GRAND_PAPER[grand] >> 1);
+  confetti(ctx, -8, h * 0.86, struck, half, reach, -1.15, 0.8);
+  confetti(ctx, w + 8, h * 0.86, struck, half, reach, -Math.PI + 1.15, 0.8);
+  drift(ctx, w, floor, cx, size * 0.62, light.to, age, 20 + grand * 4);
+  shade(ctx, w, h);
 }

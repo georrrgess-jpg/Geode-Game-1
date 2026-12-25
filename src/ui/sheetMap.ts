@@ -1,32 +1,33 @@
 /**
- * The Map: one painted world to climb, from the riverbank at the bottom to the stars at the top.
- * A single trail winds through it, past an island for every place; each has a signpost beside it.
+ * The Map: islands that float in the sky, one over the other, from the riverbank up. A dotted road joins
+ * them and lights up as far as the player has come; the stretch to the next place fills with the savings.
  */
 import { CRYSTALS, getTier, TIERS } from '../data/catalog';
 import { TRAITS, type TraitDef } from '../data/traits';
 import {
   crackWorth, expertShare, masteryProgress, PRESTIGE_TIER, RARITY_MULT, rarityOdds, SHARD_BONUS,
 } from '../game/balance';
+import { placeLook } from '../render/bgPlace';
 import { drawGeodePreview } from '../render/geodeRenderer';
 import { spriteUrl } from '../render/sprites';
 import { formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Rarity } from '../shared/types';
 import { glow, rays, sparkle, spriteImg } from './art';
-import { button, el, pop } from './dom';
-import type { SheetContext, SheetFactory } from './drawers';
+import { button, el } from './dom';
+import type { SheetFactory } from './drawers';
 import {
   checkIcon, coinIcon, lockIcon, mapIcon, pinIcon, shardIcon, starIcon, toIcon, traitIcon,
 } from './icons';
 import { bar, divider } from './kit';
 import { titanLine, titanSign } from '../titan/uiEntry';
+import { placeSky } from './travel';
 import './map.css';
 
 const RARITIES: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
-/** The sky over each place (the data accents are meant for rocks; some are too pale for a sky). */
-const SKY = ['#4fbf7a', '#e8920c', '#ef7a3c', '#c04be8', '#28b4ee', '#f4551f', '#e9b414', '#7c55f0', '#12b0b4'];
-/** The backdrop paints the first eight places; the ones after them bring their own light. */
-const PAINTED = 8;
 const ALL_TRAITS = Object.values(TRAITS);
+
+/** How full the savings look: a square root, so the first coins already move the bar and the road. */
+const saved = (coins: number, price: number): number => Math.sqrt(Math.min(1, coins / Math.max(1, price)));
 
 const traitsAt = (tier: number): TraitDef[] => ALL_TRAITS.filter((t) => tier >= t.place);
 
@@ -44,42 +45,44 @@ function traitLine(tier: number): string {
   }</span></p>`;
 }
 
-/** The geode that is dug at a place, as a little badge on its island. */
-function geodeBadge(ctx: SheetContext, tier: number, starCount: number): HTMLCanvasElement {
-  return ctx.canvas('jm-geode', (c, time, w, h) => {
-    drawGeodePreview(c, tier, w / 2, h / 2 + 1, Math.min(w, h) * 0.46, starCount, time + tier, { locked: false });
-  });
-}
-
 /** Where a place's island stands: left, right, or (the one you are at) in the middle. */
 const lane = (tier: number, here: boolean): number => (here ? 50 : tier % 2 === 1 ? 72 : 28);
 
-/** The stretch of trail through one stop: in at the top middle, past its island, out at the bottom middle. */
-function trail(x: number, walkedUp: boolean, walkedDown: boolean, first: boolean, last: boolean): HTMLElement {
-  const up = `M50 0C50 24 ${x} 34 ${x} 62`;
-  const down = `M${x} 62C${x} 86 50 80 50 100`;
-  const seg = (d: string, walked: boolean): string =>
-    `<g class="${walked ? 'is-walked' : ''}"><path class="bed" d="${d}" vector-effect="non-scaling-stroke"/>` +
-    `<path class="line" d="${d}" vector-effect="non-scaling-stroke"/></g>`;
-  return el(
-    'div', 'jm-trail',
-    `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${
-      last ? '' : seg(up, walkedUp)}${first ? '' : seg(down, walkedDown)}</svg>`,
-  );
+/** Dots of the road on either side of an island. */
+const HALF = 7;
+const curve = (a: number, b: number, c: number, d: number, t: number): number => {
+  const u = 1 - t;
+  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+};
+
+/**
+ * The road through one stop: in from the place below at the bottom middle, past the island, out at the
+ * top middle. `lit` is how far along the whole road the player has come, counted in dots.
+ */
+function road(tier: number, x: number, lit: number, down: boolean): HTMLElement {
+  const first = (tier - 1) * HALF * 2;
+  let html = '';
+  for (let i = 0; i < HALF * 2; i++) {
+    if (i < HALF && !down) continue;
+    const t = ((i % HALF) + 0.5) / HALF;
+    const [px, py] = i < HALF
+      ? [curve(50, 50, x, x, t), curve(100, 80, 86, 62, t)]
+      : [curve(x, x, 50, 50, t), curve(62, 34, 24, 0, t)];
+    const n = first + i;
+    html += `<i class="${n < lit ? 'on' : ''}${n === Math.ceil(lit) - 1 ? ' is-head' : ''}" style="left:${px.toFixed(1)}%;top:${py.toFixed(1)}%"></i>`;
+  }
+  return el('div', 'jm-road', html);
 }
+
+/** The pin that stands on the current place. */
+const PIN = `<span class="jm-pin" aria-hidden="true"><svg viewBox="0 0 48 66"><defs><linearGradient id="jm-pin-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a86"/><stop offset=".55" stop-color="#ee3b46"/><stop offset="1" stop-color="#a8122c"/></linearGradient></defs><path d="M24 63C20 51 4 41 4 23.500a20 20 0 1 1 40 0C44 41 28 51 24 63z" fill="url(#jm-pin-fill)" stroke="#2b1a14" stroke-width="3.500" stroke-linejoin="round"/><circle cx="24" cy="23.500" r="9.500" fill="#fff6dc" stroke="#2b1a14" stroke-width="3"/><path d="M10.500 19c1.500-5.500 5.500-9 10.500-10" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="3.500" stroke-linecap="round"/></svg></span>`;
 
 export const mapSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
+  let near: IntersectionObserver | null = null;
 
   const travel = (tier: number): void => {
-    if (!engine.selectTier(tier)) return;
-    sound.ui('tap');
-    ctx.refresh();
-    const node = ctx.find(`map-node-${tier}`);
-    if (node) {
-      pop(node.querySelector('.jm-isle') ?? node, 1.12, 420);
-      ctx.sparkle(node.querySelector('.jm-isle') ?? node, [getTier(tier).accent, '#FFF4DC', '#FFD23F']);
-    }
+    if (engine.selectTier(tier)) sound.ui('tap'); // the trip closes the Map itself
   };
 
   const unlock = (price: number, node: HTMLElement): void => {
@@ -99,7 +102,7 @@ export const mapSheet: SheetFactory = (ctx) => {
     const t = getTier(tier);
     const can = !done && s.coins >= price;
     const box = el('div', `jm-dest${can ? ' is-ready' : ''}`);
-    box.style.setProperty('--sky', SKY[tier - 1]!);
+    box.style.setProperty('--sky', placeSky(tier));
 
     const art = el('div', 'jm-dest-art');
     art.append(spriteImg(`map/${tier}`, 'jm-dest-pic', mapIcon()));
@@ -113,8 +116,7 @@ export const mapSheet: SheetFactory = (ctx) => {
     } else {
       words.innerHTML = `<small>${can ? 'Ready to explore' : `Next stop ${tier} of ${TIERS.length}`}</small><h3>${t.place}</h3>`;
       if (!can) {
-        const ratio = Math.sqrt(Math.min(1, s.coins / Math.max(1, price))); // a square root: the first coins already move the bar
-        words.append(bar(ratio, { tone: 'gold', label: `${formatNum(price - s.coins)} to go` }).node);
+        words.append(bar(saved(s.coins, price), { tone: 'gold', label: `${formatNum(s.coins)} of ${formatNum(price)}` }).node);
       }
     }
     box.append(art, words);
@@ -200,12 +202,19 @@ export const mapSheet: SheetFactory = (ctx) => {
       );
       buy.style.setProperty('--p', String(s.coins / Math.max(1, price)));
       board.append(
-        // a square root: the first coins already move the bar
-        bar(Math.sqrt(Math.min(1, s.coins / Math.max(1, price))), { tone: 'gold', label: `${formatNum(Math.max(0, price - s.coins))} to go` }).node,
+        bar(saved(s.coins, price), { tone: 'gold', label: can ? 'Ready!' : `${formatNum(price - s.coins)} to go` }).node,
         buy,
       );
     }
     return board;
+  };
+
+  /** How far along the road the player is, in dots: past the newest island, then as far as the savings reach. */
+  const reach = (): number => {
+    const s = engine.state();
+    const price = engine.costs().nextTier;
+    const ahead = price === null ? 1 : saved(s.coins, price);
+    return (s.unlockedTier - 1) * HALF * 2 + HALF + ahead * HALF * 2;
   };
 
   const place = (tier: number): HTMLElement => {
@@ -215,38 +224,39 @@ export const mapSheet: SheetFactory = (ctx) => {
     const here = tier === s.selectedTier;
     const next = tier === s.unlockedTier + 1;
     const far = !unlocked && !next;
-    const prog = masteryProgress(s.tierCracks[tier - 1] ?? 0);
     const x = lane(tier, here);
 
     const stop = el(
       'li',
-      `jm-stop ${here ? 'is-here' : x < 50 ? 'art-left' : 'art-right'}${unlocked ? ' is-open' : next ? ' is-next' : ' is-far'}${tier > PAINTED ? ' is-beyond' : ''}`,
+      `jm-stop ${here ? 'is-here' : x < 50 ? 'art-left' : 'art-right'}${unlocked ? ' is-open' : next ? ' is-next' : ' is-far'}`,
       '', `map-node-${tier}`,
     );
-    stop.style.setProperty('--sky', SKY[tier - 1]!);
+    stop.style.setProperty('--sky', placeSky(tier));
+    stop.style.setProperty('--up', tier < TIERS.length ? placeSky(tier + 1) : '#123f63');
+    stop.style.setProperty('--down', placeSky(Math.max(1, tier - 1)));
+    stop.style.setProperty('--glow', `rgb(${placeLook(tier).light})`);
     if (here) stop.dataset.focus = '';
 
-    const above = tier === TIERS.length ? engine.prestigeInfo().unlocked : tier + 1 <= s.unlockedTier;
-    stop.appendChild(trail(x, above, tier <= s.unlockedTier, tier === 1, false));
+    stop.append(el('i', 'jm-land'), road(tier, x, reach(), tier > 1), el('i', 'jm-puff p0'), el('i', 'jm-puff p1'));
 
     const isle = el('div', 'jm-isle');
-    isle.appendChild(el('i', 'jm-rays'));
-    isle.appendChild(
+    isle.append(el('i', 'jm-ground'), el('i', 'jm-shade'));
+    if (here || next) isle.append(el('i', 'jm-rays'));
+    const art = el('div', 'jm-bob');
+    art.appendChild(
       spriteUrl(`map/${tier}`)
         ? spriteImg(`map/${tier}`, 'jm-art')
         : ctx.canvas('jm-art', (c, time, w, h) => {
             glow(c, w / 2, h / 2, w * 0.5, t.accent, 0.6);
-            drawGeodePreview(c, tier, w / 2, h / 2, w * 0.3, prog.stars, time, { locked: far });
+            drawGeodePreview(c, tier, w / 2, h / 2, w * 0.3, 1, time, { locked: far });
           }),
     );
-    if (unlocked) isle.appendChild(geodeBadge(ctx, tier, prog.stars));
-    // the stone on the trail: its number, and whether it is done
-    isle.appendChild(el(
-      'span', 'jm-stone',
-      here ? pinIcon('jm-pin') : unlocked ? `<b>${tier}</b>` : lockIcon(),
-    ));
-    if (far) isle.appendChild(el('i', 'jm-cloud'));
-    for (let i = 0; i < 3; i++) isle.appendChild(el('i', `jm-twinkle t${i}`));
+    if (here) art.insertAdjacentHTML('beforeend', PIN);
+    isle.append(art);
+    if (!here) isle.append(el('span', 'jm-stone', unlocked ? `<b>${tier}</b>` : lockIcon()));
+    isle.append(el('i', 'jm-puff p2'));
+    if (far) isle.append(el('i', 'jm-puff p3'), el('i', 'jm-puff p4'));
+    if (here || next) for (let i = 0; i < 3; i++) isle.appendChild(el('i', `jm-twinkle t${i}`));
     stop.append(isle, sign(tier));
 
     if (unlocked && !here) stop.addEventListener('click', () => travel(tier));
@@ -304,7 +314,6 @@ export const mapSheet: SheetFactory = (ctx) => {
   const summit = (): HTMLElement => {
     const info = engine.prestigeInfo();
     const stop = el('li', 'jm-summit');
-    stop.appendChild(trail(50, false, info.unlocked, false, true));
     const gate = button(
       `jm-gate${info.eligible ? ' is-ready' : ''}${info.unlocked ? '' : ' is-locked'}`,
       `<span class="jm-gate-star"><i></i>${shardIcon()}</span><span class="jm-gate-text"><small>The summit</small><b>Starlight Prestige</b><em>${
@@ -341,14 +350,21 @@ export const mapSheet: SheetFactory = (ctx) => {
       const scroller = el('div', 'scroller jm-scroll');
       scroller.dataset.scroll = '';
       const world = el('ol', 'jm-world');
-      const backdrop = spriteUrl('map/backdrop');
-      if (backdrop) world.style.setProperty('--backdrop', `url("${backdrop}")`);
       world.appendChild(summit());
       // highest first: the player climbs the page
       for (let tier = TIERS.length; tier >= 1; tier--) world.appendChild(place(tier));
       world.appendChild(el('li', 'jm-start', '<span>The journey starts here</span>'));
       scroller.append(world, rarityGuide(), rockGuide());
       root.append(headBox, scroller);
+      // only the islands in view move; the browser tells which, so scrolling reads no layout
+      near?.disconnect();
+      const stops = world.querySelectorAll('.jm-stop, .jm-summit');
+      if (typeof IntersectionObserver === 'function') {
+        near = new IntersectionObserver((seen) => {
+          for (const e of seen) e.target.classList.toggle('is-near', e.isIntersecting);
+        }, { root: scroller, rootMargin: '60px 0px' });
+        stops.forEach((n) => near!.observe(n));
+      } else stops.forEach((n) => n.classList.add('is-near'));
     },
   };
 };

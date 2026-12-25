@@ -5,10 +5,10 @@
  */
 import { hammerVisual } from '../game/balance';
 import { drawSprite } from '../render/sprites';
-import { displayFont, INK } from '../shared/theme';
 import { drawStageHammer } from '../vault/skinArt';
 import { glow, rays, sparkle } from './art';
 import { el, type Painter, type UiContext } from './dom';
+import { baked, drift, impact, levelStamp, PLATE_H, PLATE_W, shade, shards } from './prizeStage';
 import { rankAt, rankSprite } from './sheetRoad';
 
 /** Seconds from the start to the blow that turns the badge. */
@@ -53,14 +53,18 @@ export function paintRankHall(
   const after = s.calm ? 1 : s.age - RANK_STRIKE;
   const lit = after >= 0 ? 1 : 0.45 + 0.2 * clamp01(s.age / RANK_STRIKE);
   const reach = Math.hypot(w, h) * 0.62;
-  const sky = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, reach);
-  sky.addColorStop(0, '#FFD873');
-  sky.addColorStop(0.2, '#E8902A');
-  sky.addColorStop(0.46, '#9C4515');
-  sky.addColorStop(0.75, '#4A1D0A');
-  sky.addColorStop(1, '#220C03');
-  ctx.fillStyle = sky;
+  ctx.fillStyle = '#220C03';
   ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(baked('rank-hall', 256, 256, (c) => {
+    const sky = c.createRadialGradient(128, 128, 0, 128, 128, 128);
+    sky.addColorStop(0, '#FFD873');
+    sky.addColorStop(0.2, '#E8902A');
+    sky.addColorStop(0.46, '#9C4515');
+    sky.addColorStop(0.75, '#4A1D0A');
+    sky.addColorStop(1, '#220C03');
+    c.fillStyle = sky;
+    c.fillRect(0, 0, 256, 256);
+  }), s.x - reach, s.y - reach, reach * 2, reach * 2);
   // plank seams, so the warmth reads as wood
   ctx.fillStyle = 'rgba(40,14,2,0.28)';
   const plank = Math.max(48, w / 7);
@@ -89,17 +93,14 @@ export function paintRankHall(
       ctx.stroke();
     }
     ctx.restore();
-    // embers rising
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 24; i++) {
-      const p = (t * (0.05 + (i % 5) * 0.012) + i * 0.618) % 1;
-      const x = ((i * 0.3819) % 1) * w + Math.sin(t * 0.9 + i) * 12;
-      glow(ctx, x, h * (1.02 - p * 1.05), 4 + (i % 4) * 3, i % 3 ? '#FFC640' : '#FFF4DC', Math.sin(p * Math.PI) * 0.8 * lit);
-    }
-    ctx.restore();
+    impact(ctx, s.x, s.y, s.r * 1.7, after);
+    shards(ctx, s.x, s.y, after, 40, s.r * 0.95, RANK_SPLINTERS);
+    drift(ctx, w, h, s.x, s.r * 1.3, '#FFC640', s.time, 30);
   }
+  shade(ctx, w, h);
 }
+
+const RANK_SPLINTERS = ['#FFD23F', '#FF8A3D', '#FF5CA8', '#5CB8FF', '#2FE6C8'];
 
 /** The banner the title and the new rank's name are written on. */
 export function rankBanner(title: string, name: string): HTMLElement {
@@ -178,19 +179,19 @@ export function rankForge(ui: UiContext, level: number, calm: boolean): Painter 
       for (let i = 0; i < 6; i++) ctx.lineTo(Math.sin((i * TAU) / 6) * s * 0.36, -Math.cos((i * TAU) / 6) * s * 0.36);
       ctx.fill();
     }
-    if (struck) {
-      // the level, stamped into the middle of the new badge
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round';
-      ctx.font = displayFont(s * 0.27);
-      ctx.lineWidth = Math.max(4, s * 0.05);
-      ctx.strokeStyle = INK;
-      ctx.strokeText(String(level), 0, -s * 0.02);
-      ctx.fillStyle = '#FFF6DC';
-      ctx.fillText(String(level), 0, -s * 0.02);
-    }
     ctx.restore();
+
+    if (struck) {
+      // the level comes down on the new badge like a die and rings
+      const fall = calm ? 1 : clamp01(k / 0.13);
+      const ring = calm ? 0 : Math.exp(-7 * Math.max(0, k - 0.13)) * Math.sin(Math.max(0, k - 0.13) * 27) * 0.2;
+      const wide = s * 0.86 * (2.5 - 1.5 * fall * fall) * (1 + ring);
+      const tall = wide * (PLATE_H / PLATE_W);
+      ctx.save();
+      ctx.globalAlpha = clamp01(fall * 2);
+      ctx.drawImage(levelStamp(level), cx - wide / 2, y - tall * 0.56, wide, tall);
+      ctx.restore();
+    }
 
     if (calm) return;
 

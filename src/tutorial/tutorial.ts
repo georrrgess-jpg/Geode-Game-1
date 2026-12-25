@@ -24,6 +24,7 @@ import { createNudge } from './nudge';
 import { createSpotlight, type Box, type SpotScene } from './spotlight';
 import { createStaging } from './staging';
 import { createTraitLabel } from './traitLabel';
+import { ruleSounds } from '../render/fxPlaceRule';
 
 export interface Tutorial {
   update(dt: number, view: RenderView): void;
@@ -630,6 +631,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   const look = (dt: number, v: RenderView): void => {
     const covered = blocked(v);
     traitLabel.update(v, covered || finishing > 0 ? null : stageNow);
+    ruleSounds(sound, v);
     const s = engine.state();
     const now = s.tutorial ?? TUTORIAL_DONE;
     const running = now < TUTORIAL_DONE;

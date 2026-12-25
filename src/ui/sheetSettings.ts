@@ -12,6 +12,7 @@ import {
 } from './icons';
 import { medal } from './kit';
 import './goals.css';
+import './settings.css';
 
 const RESET_ARM_MS = 3000;
 

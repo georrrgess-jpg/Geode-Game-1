@@ -1,14 +1,21 @@
 /**
  * The sweep meter and the re-cut dial. Owned by the STAGE agent.
- * A jewelled gold meter: amber, jade and white-gold bands in a deep teal channel, and a coral pointer
- * with a soft trail. Static art is cached offscreen, so a frame is a few sprite blits.
+ * An instrument in brass and peacock enamel: lit amber, green and gold inlays in a deep channel, and a
+ * ruby pointer with a soft trail. Its pictures are painted once (see render/meterArt.ts), so a frame is
+ * a few sprite blits.
  */
-import { backingSprite, coinSprite, glowSprite } from '../render/fxSprites';
+import { backingSprite, glowSprite } from '../render/fxSprites';
+import {
+  ARROW_H, ARROW_W, bezelOf, brass, capsule, DIAL_PAD, EDGE, HALO_PAD, jewel, makeSprite, NEEDLE_FOOT, NEEDLE_TOP, NEEDLE_W,
+  PAD, paintArrow, paintBand, paintBandLit, paintEmber, paintGlass, paintHalo, paintHousing, paintNeedle, paintPulse, paintRing,
+  paintStar, paintTag, paintTrail, paintWindow, PROUD, PULSE_H, PULSE_W, STAR, TAG_H, TAG_W, TRACK, TRAIL_H, TRAIL_W, WINDOW_PAD,
+} from '../render/meterArt';
 import { bodyFont, CREAM, displayFont, formatNum } from '../shared/theme';
 import type { HitGrade, RenderView, Zones } from '../shared/types';
 import { gradeForNeedle, RECUT_TIMEOUT } from './balance';
 import { PATTERN_PAY, patternPay } from './pattern';
 import { inArc, TAU, type RecutDialState } from './dialState';
+import { drawRuleMarks } from '../render/fxPlaceRule';
 
 type Ctx = CanvasRenderingContext2D;
 type Rect = { x: number; y: number; w: number; h: number };
@@ -21,19 +28,25 @@ export const GRADE_COLOR: Record<HitGrade, string> = {
   JACKPOT: '#FFD84A',
 };
 
+/** The light of a miss. */
+const MISS_LIGHT = '#FF6B86';
+const lightOf = (grade: HitGrade): string => (grade === 'MISS' ? MISS_LIGHT : GRADE_COLOR[grade]);
+
 /** The lights of a blow, painted while the rock waits (see render/rehearsal.ts). */
 export function warmMeter(): void {
-  for (const c of ['#FFFFFF', '#FFF09A', GRADE_COLOR.GOOD, GRADE_COLOR.PERFECT, GRADE_COLOR.JACKPOT]) glowSprite(c);
+  for (const c of ['#FFFFFF', '#FFF09A', '#FFB347', MISS_LIGHT, GRADE_COLOR.GOOD, GRADE_COLOR.PERFECT, GRADE_COLOR.JACKPOT]) glowSprite(c);
+  for (const grade of ['MISS', 'GOOD', 'PERFECT', 'JACKPOT'] as const) pulseSprite(grade);
+  star();
 }
 
-/** Space between the meter's end and the travel of the marker. */
-const EDGE = 9;
-const PAD = 20; // sprite bleed for shadow, bezel and gems
-const BEZEL = 5; // gold frame around the channel
 const FLASH_SECONDS = 0.55;
 const GHOST_SECONDS = 0.5;
 /** The soft trail covers where the marker was over this long. */
-const TRAIL_SECONDS = 0.18;
+const TRAIL_SECONDS = 0.16;
+/** The housing gives this many pixels when the hammer lands, and the light runs to its ends in this long. */
+const DROP = 2;
+const DROP_SECONDS = 0.34;
+const PULSE_SECONDS = 0.5;
 
 let motionQuery: MediaQueryList | null | undefined;
 function reducedMotion(): boolean {
@@ -43,221 +56,37 @@ function reducedMotion(): boolean {
   return motionQuery?.matches ?? false;
 }
 
-function capsule(ctx: Ctx, x: number, y: number, w: number, h: number, r = h / 2): void {
-  const k = Math.max(0, Math.min(r, w / 2, h / 2));
-  ctx.beginPath();
-  ctx.moveTo(x + k, y);
-  ctx.arcTo(x + w, y, x + w, y + h, k);
-  ctx.arcTo(x + w, y + h, x, y + h, k);
-  ctx.arcTo(x, y + h, x, y, k);
-  ctx.arcTo(x, y, x + w, y, k);
-  ctx.closePath();
-}
+// ------------------------------------------------------------------ pictures, painted once
 
-function diamond(ctx: Ctx, x: number, y: number, w: number, h: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x, y - h);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(x, y + h);
-  ctx.lineTo(x - w, y);
-  ctx.closePath();
-}
+const housing = {
+  w: 0, h: 0, dpr: 0,
+  frame: undefined as HTMLCanvasElement | undefined,
+  ember: undefined as HTMLCanvasElement | undefined,
+  glass: undefined as HTMLCanvasElement | undefined,
+};
 
-/** A faceted jewel in a gold claw: the meter's studs. */
-function jewel(ctx: Ctx, x: number, y: number, w: number, h: number, light: string, base: string, deep: string): void {
-  diamond(ctx, x, y, w + 2, h + 2);
-  ctx.fillStyle = '#5A2F06';
-  ctx.fill();
-  diamond(ctx, x, y, w + 1, h + 1);
-  ctx.fillStyle = '#FFD567';
-  ctx.fill();
-  const facet = (pts: Array<[number, number]>, fill: string): void => {
-    ctx.beginPath();
-    pts.forEach(([px, py], i) => (i ? ctx.lineTo(x + px * w, y + py * h) : ctx.moveTo(x + px * w, y + py * h)));
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-  };
-  facet([[0, -0.78], [-0.78, 0], [0, 0]], light);
-  facet([[0, -0.78], [0.78, 0], [0, 0]], base);
-  facet([[-0.78, 0], [0, 0.78], [0, 0]], base);
-  facet([[0.78, 0], [0, 0.78], [0, 0]], deep);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(x - w * 0.24, y - h * 0.24, Math.max(0.7, w * 0.14), 0, TAU);
-  ctx.fill();
-}
-
-function gold(ctx: Ctx, y0: number, y1: number, hot: boolean): CanvasGradient {
-  const g = ctx.createLinearGradient(0, y0, 0, y1);
-  g.addColorStop(0, '#FFF8C9');
-  g.addColorStop(0.22, hot ? '#FFC53D' : '#FFD45C');
-  g.addColorStop(0.55, hot ? '#E0620C' : '#C9810F');
-  g.addColorStop(0.8, hot ? '#FFA62B' : '#F2B233');
-  g.addColorStop(1, hot ? '#8A2E05' : '#7A4706');
-  return g;
-}
-
-function makeSprite(w: number, h: number, dpr: number, paint: (ctx: Ctx) => void, into?: HTMLCanvasElement) {
-  const c = into ?? document.createElement('canvas');
-  c.width = Math.max(1, Math.ceil(w * dpr));
-  c.height = Math.max(1, Math.ceil(h * dpr));
-  const ctx = c.getContext('2d')!;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  paint(ctx);
-  return c;
-}
-
-// ------------------------------------------------------------------ meter sprite
-
-let pill: HTMLCanvasElement | null = null;
-const pillKey = { w: 0, h: 0, dpr: 0, fever: false };
-
-/** The empty meter. The greens are pieces of their own, laid on it wherever the rock's pattern puts them. */
-function paintPill(ctx: Ctx, w: number, h: number, fever: boolean): void {
-  const x = PAD;
-  const y = PAD;
-  const B = BEZEL;
-
-  // soft drop shadow (cheap passes, no blur)
-  for (const [grow, dy, a] of [[8, 6, 0.14], [4, 5, 0.2], [1, 3, 0.3]] as const) {
-    ctx.fillStyle = `rgba(34,14,2,${a})`;
-    capsule(ctx, x - B - grow, y - B + dy, w + (B + grow) * 2, h + B * 2 + grow / 2);
-    ctx.fill();
-  }
-  if (fever) {
-    for (const [lw, a] of [[12, 0.18], [6, 0.35]] as const) {
-      ctx.strokeStyle = `rgba(255,150,30,${a})`;
-      ctx.lineWidth = lw;
-      capsule(ctx, x - B, y - B, w + B * 2, h + B * 2);
-      ctx.stroke();
-    }
-  }
-
-  // gold bezel
-  capsule(ctx, x - B - 1.5, y - B - 1.5, w + B * 2 + 3, h + B * 2 + 3);
-  ctx.fillStyle = '#3A1C04';
-  ctx.fill();
-  capsule(ctx, x - B, y - B, w + B * 2, h + B * 2);
-  ctx.fillStyle = gold(ctx, y - B, y + h + B, fever);
-  ctx.fill();
-
-  // deep glass channel
-  capsule(ctx, x - 1, y - 1, w + 2, h + 2);
-  ctx.fillStyle = '#2A0F12';
-  ctx.fill();
-  const body = ctx.createLinearGradient(0, y, 0, y + h);
-  body.addColorStop(0, '#02171A');
-  body.addColorStop(0.55, '#063338');
-  body.addColorStop(1, '#0D5754');
-  ctx.fillStyle = body;
-  capsule(ctx, x, y, w, h);
-  ctx.fill();
-
-  ctx.save();
-  capsule(ctx, x, y, w, h);
-  ctx.clip();
-
-  // glass: inner shadow under the bezel, then a bright gloss across the top
-  const inner = ctx.createLinearGradient(0, y, 0, y + 6);
-  inner.addColorStop(0, 'rgba(2,16,18,0.55)');
-  inner.addColorStop(1, 'rgba(2,16,18,0)');
-  ctx.fillStyle = inner;
-  ctx.fillRect(x, y, w, 6);
-  const gloss = ctx.createLinearGradient(0, y + 2, 0, y + h * 0.48);
-  gloss.addColorStop(0, 'rgba(255,255,255,0.42)');
-  gloss.addColorStop(1, 'rgba(255,255,255,0.05)');
-  ctx.fillStyle = gloss;
-  capsule(ctx, x + 6, y + 2.5, w - 12, h * 0.34);
-  ctx.fill();
-  ctx.restore();
-
-  // bezel shine
-  ctx.strokeStyle = 'rgba(255,255,240,0.75)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x + 4, y - B + 1.4);
-  ctx.lineTo(x + w - 4, y - B + 1.4);
-  ctx.stroke();
-
-  // jewelled end caps
-  jewel(ctx, x - B - 0.5, y + h / 2, 6, 8.5, '#B4FFF0', '#1FC0AA', '#07625A');
-  jewel(ctx, x + w + B + 0.5, y + h / 2, 6, 8.5, '#B4FFF0', '#1FC0AA', '#07625A');
-}
-
-/** GOOD: a capsule of amber enamel as wide as its zone, glossed like the glass it lies under. */
-function paintBand(ctx: Ctx, w: number, h: number): void {
-  const bh = h - 6;
-  const g = ctx.createLinearGradient(0, 3, 0, 3 + bh);
-  ['#FFE79A', '#FFB62C', '#EE7A0A', '#FFA424'].forEach((c, i) => g.addColorStop(i / 3, c));
-  ctx.fillStyle = g;
-  capsule(ctx, 0, 3, w, bh);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,244,190,0.75)';
-  ctx.lineWidth = 1;
-  capsule(ctx, 0.5, 3.5, w - 1, bh - 1);
-  ctx.stroke();
-  const gloss = ctx.createLinearGradient(0, 3, 0, h * 0.48);
-  gloss.addColorStop(0, 'rgba(255,255,255,0.4)');
-  gloss.addColorStop(1, 'rgba(255,255,255,0.05)');
-  ctx.fillStyle = gloss;
-  capsule(ctx, 4, 4, Math.max(0, w - 8), h * 0.3);
-  ctx.fill();
-}
-
-/** How far the Perfect window stands proud of the channel, above and below. */
-const PROUD = 4;
-
-/**
- * PERFECT is a raised window of vivid green in a gold mount, taller than the rest of the meter, so
- * the place to hit reads at a glance. Its width is the zone's own: nothing here changes the odds.
- */
-function perfectWindow(ctx: Ctx, mid: number, y: number, h: number, z: Zones, travel: number): void {
-  const hw = Math.min(0.5, Math.max(0, z.perfectHalf)) * travel;
-  const top = y - PROUD;
-  const tall = h + PROUD * 2;
-  ctx.fillStyle = '#241004';
-  capsule(ctx, mid - hw - 3.5, top - 2.5, hw * 2 + 7, tall + 5, 8);
-  ctx.fill();
-  ctx.fillStyle = gold(ctx, top, top + tall, false);
-  capsule(ctx, mid - hw - 2, top - 1, hw * 2 + 4, tall + 2, 7);
-  ctx.fill();
-  const green = ctx.createLinearGradient(0, top + 1, 0, top + tall - 1);
-  green.addColorStop(0, '#D9FF5C');
-  green.addColorStop(0.3, '#63EA1E');
-  green.addColorStop(0.72, '#12A81B');
-  green.addColorStop(1, '#3FD12A');
-  ctx.fillStyle = green;
-  capsule(ctx, mid - hw, top + 1, hw * 2, tall - 2, 5);
-  ctx.fill();
-  // one thin glint along the top: any more would pale the green
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  capsule(ctx, mid - hw + 3, top + 3, Math.max(0, hw * 2 - 6), 2.2);
-  ctx.fill();
-
-  // JACKPOT: the sweet spot, a narrow bar of gold at the heart of the green
-  const jw = Math.max(7, z.jackpotHalf * travel * 2);
-  ctx.fillStyle = '#5A3300';
-  ctx.fillRect(mid - jw / 2 - 1.5, top + 1, jw + 3, tall - 2);
-  const core = ctx.createLinearGradient(mid - jw / 2, 0, mid + jw / 2, 0);
-  core.addColorStop(0, '#FFB400');
-  core.addColorStop(0.5, '#FFF3A0');
-  core.addColorStop(1, '#FFB400');
-  ctx.fillStyle = core;
-  ctx.fillRect(mid - jw / 2, top + 1, jw, tall - 2);
-}
-
-function pillSprite(w: number, h: number, dpr: number, fever: boolean): HTMLCanvasElement {
-  const k = pillKey;
-  if (!pill || k.w !== w || k.h !== h || k.dpr !== dpr || k.fever !== fever) {
+/** The housing, its coals and its glass, all three at once: none may be painted in the middle of a blow. */
+function housingFor(w: number, h: number, dpr: number): typeof housing {
+  const k = housing;
+  if (!k.frame || k.w !== w || k.h !== h || k.dpr !== dpr) {
     k.w = w;
     k.h = h;
     k.dpr = dpr;
-    k.fever = fever;
-    pill = makeSprite(w + PAD * 2, h + PAD * 2, dpr, (ctx) => paintPill(ctx, w, h, fever), pill ?? undefined);
+    k.frame = makeSprite(w + PAD * 2, h + PAD * 2, dpr, (ctx) => paintHousing(ctx, w, h), k.frame);
+    // the coals are all glow: half the pixels do
+    k.ember = makeSprite(w + PAD * 2, h + PAD * 2, Math.max(1, dpr * 0.75), (ctx) => paintEmber(ctx, w, h), k.ember);
+    k.glass = makeSprite(w, h, dpr, (ctx) => paintGlass(ctx, w, h), k.glass);
   }
-  return pill;
+  return k;
 }
+
+const pulses: Partial<Record<HitGrade, HTMLCanvasElement>> = {};
+function pulseSprite(grade: HitGrade): HTMLCanvasElement {
+  return (pulses[grade] ??= makeSprite(PULSE_W, PULSE_H, 1, (ctx) => paintPulse(ctx, lightOf(grade))));
+}
+
+let starImg: HTMLCanvasElement | null = null;
+const star = (): HTMLCanvasElement => (starImg ??= makeSprite(STAR, STAR, 2, paintStar));
 
 /** One green: the amber band and, standing proud of it, the Perfect window with its jackpot core. */
 interface Block {
@@ -269,14 +98,16 @@ interface Block {
   windowW: number;
   band: HTMLCanvasElement | undefined;
   window: HTMLCanvasElement | undefined;
+  /** The same two with their lamps turned up, laid over them while the marker is there. */
+  bandLit: HTMLCanvasElement | undefined;
+  halo: HTMLCanvasElement | undefined;
 }
 const newBlock = (): Block => ({
   travel: 0, h: 0, dpr: 0, z: { center: 0, second: null, jackpotHalf: 0, perfectHalf: 0, goodHalf: 0 },
-  bandW: 0, windowW: 0, band: undefined, window: undefined,
+  bandW: 0, windowW: 0, band: undefined, window: undefined, bandLit: undefined, halo: undefined,
 });
 /** Twin greens are narrower: two sets, so a twin rock and the next plain one never repaint each other's. */
 const blocks = [newBlock(), newBlock()] as const;
-const WINDOW_PAD = 5; // gold mount and dark rim round the window
 
 /** The painted green for these zones. A green that shrinks keeps the picture it began with, drawn narrower. */
 function blockFor(travel: number, h: number, dpr: number, z: Zones, shrinking: boolean): Block {
@@ -293,13 +124,15 @@ function blockFor(travel: number, h: number, dpr: number, z: Zones, shrinking: b
   b.bandW = z.goodHalf * 2 * travel;
   b.windowW = z.perfectHalf * 2 * travel;
   b.band = makeSprite(b.bandW, h, dpr, (ctx) => paintBand(ctx, b.bandW, h), b.band);
+  b.bandLit = makeSprite(b.bandW, h, dpr, (ctx) => paintBandLit(ctx, b.bandW, h), b.bandLit);
   b.window = makeSprite(b.windowW + WINDOW_PAD * 2, h + (PROUD + WINDOW_PAD) * 2, dpr, (ctx) =>
-    perfectWindow(ctx, b.windowW / 2 + WINDOW_PAD, PROUD + WINDOW_PAD, h, b.z, travel), b.window);
+    paintWindow(ctx, b.windowW, h, b.z, travel), b.window);
+  b.halo = makeSprite(b.windowW + HALO_PAD * 2, h + (PROUD + HALO_PAD) * 2, dpr, (ctx) => paintHalo(ctx, b.windowW, h), b.halo);
   return b;
 }
 
-/** Lay one green on the meter with its middle at `cx`. */
-function drawBlock(ctx: Ctx, b: Block, rect: Rect, cx: number, narrow: number): void {
+/** Lay one amber band in the channel with its middle at `cx`, its lamp turned up by `lit`. */
+function drawBand(ctx: Ctx, b: Block, rect: Rect, cx: number, lit: number): void {
   const { y, w, h } = rect;
   const bx = cx - b.bandW / 2;
   const over = bx < rect.x + 3 || bx + b.bandW > rect.x + w - 3;
@@ -310,38 +143,39 @@ function drawBlock(ctx: Ctx, b: Block, rect: Rect, cx: number, narrow: number): 
     ctx.clip();
   }
   ctx.drawImage(b.band!, bx, y, b.bandW, h);
+  if (lit > 0.02) {
+    const base = ctx.globalAlpha;
+    ctx.globalAlpha = base * lit;
+    ctx.drawImage(b.bandLit!, bx, y, b.bandW, h);
+    ctx.globalAlpha = base;
+  }
   if (over) ctx.restore();
+}
+
+/** And the Perfect window over the glass, with the light round it while a tap would be Perfect. */
+function drawWindow(ctx: Ctx, b: Block, rect: Rect, cx: number, narrow: number, lit: number): void {
+  const { y, h } = rect;
+  if (lit > 0.02) {
+    const base = ctx.globalAlpha;
+    const hw = (b.windowW + HALO_PAD * 2) * narrow;
+    ctx.globalAlpha = base * lit;
+    ctx.drawImage(b.halo!, cx - hw / 2, y - PROUD - HALO_PAD, hw, h + (PROUD + HALO_PAD) * 2);
+    ctx.globalAlpha = base;
+  }
   const ww = (b.windowW + WINDOW_PAD * 2) * narrow;
   ctx.drawImage(b.window!, cx - ww / 2, y - PROUD - WINDOW_PAD, ww, h + (PROUD + WINDOW_PAD) * 2);
 }
 
-const ARROW_W = 11;
-const ARROW_H = 14;
 let arrow: HTMLCanvasElement | null = null;
-/** A fat cream arrowhead pointing right: this green will not keep still. */
-function arrowSprite(dpr: number): HTMLCanvasElement {
-  arrow ??= makeSprite(ARROW_W, ARROW_H, Math.max(2, dpr), (ctx) => {
-    ctx.beginPath();
-    ctx.moveTo(2.5, 2.5);
-    ctx.lineTo(ARROW_W - 2, ARROW_H / 2);
-    ctx.lineTo(2.5, ARROW_H - 2.5);
-    ctx.closePath();
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#4A1E02';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.fillStyle = '#FFFBE6';
-    ctx.fill();
-  });
-  return arrow;
-}
+const arrowSprite = (dpr: number): HTMLCanvasElement =>
+  (arrow ??= makeSprite(ARROW_W, ARROW_H, Math.max(2, dpr), paintArrow));
 
 /** Arrows on both sides of the window: outwards for one that slides, inwards for one that closes. */
 function drawArrows(ctx: Ctx, cx: number, cy: number, half: number, inward: boolean, bob: number, dpr: number): void {
   const img = arrowSprite(dpr);
   for (let side = -1; side <= 1; side += 2) {
     ctx.save();
-    ctx.translate(cx + side * (half + 11 + bob), cy);
+    ctx.translate(cx + side * (half + 14 + bob), cy);
     ctx.scale(inward ? -side : side, 1);
     ctx.drawImage(img, -ARROW_W / 2, -ARROW_H / 2, ARROW_W, ARROW_H);
     ctx.restore();
@@ -358,30 +192,12 @@ function warm(travel: number, h: number, dpr: number, z: Zones): void {
   if (!z.second) blockFor(travel, h, dpr, { ...z, second: { center: 0.7, scale: 1 } }, false);
 }
 
-const TAG_H = 22;
-const TAG_W = 62;
 const tags = new Map<number, HTMLCanvasElement>();
 /** What the harder pattern pays, on a brass-rimmed plate. One per figure, painted when first needed. */
 function tagSprite(pay: number, dpr: number): HTMLCanvasElement {
   let t = tags.get(pay);
   if (!t) {
-    t = makeSprite(TAG_W, TAG_H, Math.max(2, dpr), (ctx) => {
-      capsule(ctx, 0.5, 0.5, TAG_W - 1, TAG_H - 1, 8);
-      ctx.fillStyle = '#3A1C04';
-      ctx.fill();
-      capsule(ctx, 1.5, 1.5, TAG_W - 3, TAG_H - 3, 7);
-      ctx.fillStyle = gold(ctx, 0, TAG_H, false);
-      ctx.fill();
-      capsule(ctx, 3.5, 3.5, TAG_W - 7, TAG_H - 7, 5);
-      ctx.fillStyle = '#4A1608';
-      ctx.fill();
-      ctx.drawImage(coinSprite(), 5.5, 4, 14, 14);
-      ctx.font = displayFont(14);
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFE98A';
-      ctx.fillText(`x${pay}`, 38, TAG_H / 2 + 0.5);
-    });
+    t = makeSprite(TAG_W, TAG_H, Math.max(2, dpr), (ctx) => paintTag(ctx, pay));
     tags.set(pay, t);
   }
   return t;
@@ -389,88 +205,19 @@ function tagSprite(pay: number, dpr: number): HTMLCanvasElement {
 
 // ------------------------------------------------------------------ needle and trail
 
-const NEEDLE_W = 26;
-/** How far the needle stands above and below the meter. */
-const NEEDLE_TOP = 19;
-const NEEDLE_FOOT = 8;
 let needle: HTMLCanvasElement | null = null;
 let needleKey = '';
-
-/**
- * One big coral-red pointer riding above the meter on a cream stem. Its colour and lopsided
- * shape appear nowhere else on the bar, so the eye never loses the moving part.
- */
 function needleSprite(h: number, dpr: number): HTMLCanvasElement {
   const key = `${h}|${dpr}`;
   if (!needle || key !== needleKey) {
     needleKey = key;
-    const H = h + NEEDLE_TOP + NEEDLE_FOOT;
-    needle = makeSprite(NEEDLE_W, H, dpr, (ctx) => {
-      const c = NEEDLE_W / 2;
-      ctx.lineJoin = 'round';
-      // stem, with a round foot
-      ctx.fillStyle = '#2A0904';
-      capsule(ctx, c - 4.5, 12, 9, H - 13);
-      ctx.fill();
-      ctx.fillStyle = '#FFFBEF';
-      capsule(ctx, c - 2.5, 14, 5, H - 17);
-      ctx.fill();
-      // head: a rounded arrow pointing down at the bar
-      const head = (): void => {
-        ctx.beginPath();
-        ctx.moveTo(c, NEEDLE_TOP + 5);
-        ctx.lineTo(c - 9.5, 10);
-        ctx.arcTo(c - 12, 2, c, 2, 6);
-        ctx.arcTo(c + 12, 2, c + 9.5, 10, 6);
-        ctx.lineTo(c + 9.5, 10);
-        ctx.closePath();
-      };
-      head();
-      ctx.strokeStyle = '#2A0904';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      const g = ctx.createLinearGradient(0, 2, 0, NEEDLE_TOP + 5);
-      g.addColorStop(0, '#FF9C86');
-      g.addColorStop(0.45, '#F5362B');
-      g.addColorStop(1, '#A80A18');
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      capsule(ctx, c - 6, 4.5, 12, 3);
-      ctx.fill();
-    }, needle ?? undefined);
+    needle = makeSprite(NEEDLE_W, h + NEEDLE_TOP + NEEDLE_FOOT, dpr, (ctx) => paintNeedle(ctx, h), needle ?? undefined);
   }
   return needle;
 }
 
-/** A comet tail: solid and full height at the left, thinning to nothing at the right. */
 let trail: HTMLCanvasElement | null = null;
-function trailSprite(): HTMLCanvasElement {
-  if (!trail) {
-    trail = makeSprite(64, 32, 1, (ctx) => {
-      const g = ctx.createLinearGradient(0, 0, 64, 0);
-      g.addColorStop(0, 'rgba(255,255,255,0.95)');
-      g.addColorStop(0.4, 'rgba(255,240,200,0.55)');
-      g.addColorStop(1, 'rgba(255,224,160,0)');
-      ctx.fillStyle = g;
-      // two nested wedges give a soft edge without a blur
-      for (const [half, a] of [[14, 0.45], [9, 0.6], [4.5, 0.8]] as const) {
-        ctx.globalAlpha = a;
-        ctx.beginPath();
-        ctx.moveTo(0, 16 - half);
-        ctx.quadraticCurveTo(24, 16 - half * 0.45, 64, 15);
-        ctx.lineTo(64, 17);
-        ctx.quadraticCurveTo(24, 16 + half * 0.45, 0, 16 + half);
-        ctx.closePath();
-        ctx.fill();
-      }
-    });
-  }
-  return trail;
-}
+const trailSprite = (): HTMLCanvasElement => (trail ??= makeSprite(TRAIL_W, TRAIL_H, 1, paintTrail));
 
 /**
  * How fast and which way the marker is going, read back from the needle the engine grades,
@@ -517,12 +264,12 @@ function drawTrail(ctx: Ctx, left: number, travel: number, y: number, h: number,
     const x1 = left + travel * to;
     const w = Math.abs(x1 - x0);
     if (w < 0.5) return;
-    const sx = (64 * a) / len;
-    const sw = Math.max(0.5, (64 * (b - a)) / len);
+    const sx = (TRAIL_W * a) / len;
+    const sw = Math.max(0.5, (TRAIL_W * (b - a)) / len);
     ctx.save();
     ctx.translate(x0, y);
     ctx.scale(-dir, 1); // the sprite's solid end sits at `from`, nearest the head
-    ctx.drawImage(img, sx, 0, sw, 32, 0, 0, w, h);
+    ctx.drawImage(img, sx, 0, sw, TRAIL_H, 0, 0, w, h);
     ctx.restore();
   };
   ctx.globalAlpha = base * alpha;
@@ -594,9 +341,79 @@ function trackLock(view: RenderView): void {
   }
 }
 
+// ------------------------------------------------------------------ landing and heat
+
+/** Where the hammer last came down. The tap lights the green; the landing moves the housing. */
+const landing = { at: -99, pos: 0.5, grade: 'GOOD' as HitGrade, swinging: false };
+
+function trackLanding(view: RenderView): void {
+  const l = landing;
+  if (view.swing) {
+    l.swinging = !view.swing.isAuto;
+    l.grade = view.swing.grade;
+    l.pos = view.lockedNeedle ?? view.needle;
+  } else if (l.swinging) {
+    l.swinging = false;
+    l.at = view.time;
+  }
+  if (view.time < l.at) l.at = -99;
+}
+
+/** How far the enamel has gone to coals, 0 to 1. It follows the streak without a jump. */
+const heat = { v: 0, at: -1 };
+
+function trackHeat(view: RenderView): number {
+  const want = view.feverActive ? 1 : view.streak < 2 ? 0 : 1 - Math.exp((1 - view.streak) / 9);
+  const dt = view.time - heat.at;
+  heat.v = dt < 0 || dt > 1 ? want : heat.v + (want - heat.v) * Math.min(1, dt * (want < heat.v ? 4 : 7));
+  heat.at = view.time;
+  return heat.v;
+}
+
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+/** Light in the grade's colour runs out both ways from the hit, and lights the jewel at each end. */
+function drawPulse(ctx: Ctx, rect: Rect, px: number, age: number, grade: HitGrade): void {
+  const k = age / PULSE_SECONDS;
+  if (k < 0 || k >= 1) return;
+  const B = bezelOf(rect.h);
+  const img = pulseSprite(grade);
+  const base = ctx.globalAlpha;
+  const front = (1 - (1 - k) ** 2) * (rect.w + 40);
+  const top = rect.y - B;
+  const tall = rect.h + B * 2;
+  ctx.globalCompositeOperation = 'lighter';
+  for (let dir = -1; dir <= 1; dir += 2) {
+    const end = dir > 0 ? rect.x + rect.w + B - px : px - rect.x + B;
+    const from = Math.max(0, front - PULSE_W);
+    const to = Math.min(end - 2, front);
+    if (to - from > 1) {
+      ctx.globalAlpha = base * (grade === 'MISS' ? 0.45 : 0.95) * (1 - k) ** 0.7;
+      ctx.save();
+      ctx.translate(px, 0);
+      ctx.scale(dir, 1);
+      ctx.drawImage(img, from - (front - PULSE_W), 0, to - from, PULSE_H, from, top, to - from, tall);
+      ctx.restore();
+    }
+    const lamp = grade === 'MISS' ? 0 : clamp01((front - end) / 14) * (1 - k) ** 0.5;
+    if (lamp > 0.02) {
+      const r = 20 + 8 * lamp;
+      ctx.globalAlpha = base * lamp;
+      ctx.drawImage(glowSprite(lightOf(grade)), px + dir * end - r, rect.y + rect.h / 2 - r, r * 2, r * 2);
+      ctx.globalAlpha = base * lamp * 0.8;
+      ctx.drawImage(glowSprite('#FFFFFF'), px + dir * end - r * 0.45, rect.y + rect.h / 2 - r * 0.55, r * 0.9, r * 1.1);
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = base;
+}
+
 // ------------------------------------------------------------------ meter
 
 const STRIKE_SPARKS: Record<HitGrade, number> = { MISS: 0, GOOD: 8, PERFECT: 14, JACKPOT: 22 };
+const FORCE: Record<HitGrade, number> = { MISS: 0.5, GOOD: 0.8, PERFECT: 1.1, JACKPOT: 1.5 };
+/** How far a sliding green goes from the middle, plus its half width: where its stops stand. */
+const SLIDE_REACH = 0.12;
 
 /** The sweep meter inside rect. No words: the grade is announced once, by the stage. */
 export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): void {
@@ -604,8 +421,11 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   if (w <= 0 || h <= 0) return;
   trackLock(view);
   trackMotion(view);
+  trackLanding(view);
+  const hot = trackHeat(view);
   const calm = reducedMotion();
   const z = view.zones;
+  const B = bezelOf(h);
   const travel = w - EDGE * 2;
   const left = rect.x + EDGE;
   const middle = rect.x + w / 2;
@@ -626,60 +446,65 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   const held = view.lockedNeedle !== null;
   const age = locked ? view.time - lock.at : 99;
   const striking = locked && lock.releasedAt === null && age < FLASH_SECONDS;
+  const landed = view.time - landing.at;
 
-  // the whole meter punches on a strike and shudders on a miss
+  // the tap squeezes the meter a little (and shakes it on a miss); the hammer's landing knocks it down
   if (striking && !calm && age < 0.24) {
     const k = age / 0.24;
-    const force = lock.grade === 'JACKPOT' ? 1.5 : lock.grade === 'PERFECT' ? 1 : 0.55;
-    const punch = Math.sin(Math.PI * k) * (1 - k * 0.5) * force;
+    const punch = Math.sin(Math.PI * k) * (1 - k * 0.5) * FORCE[lock.grade];
     ctx.translate(middle + (lock.grade === 'MISS' ? Math.sin(age * 90) * 4 * (1 - k) : 0), cy);
-    ctx.scale(1 + 0.025 * punch, 1 + 0.16 * punch);
+    ctx.scale(1 + 0.012 * punch, 1 + 0.07 * punch);
     ctx.translate(-middle, -cy);
   }
+  if (!calm && landed < DROP_SECONDS) {
+    const k = landed / DROP_SECONDS;
+    ctx.translate(0, DROP * FORCE[landing.grade] * Math.exp(-4 * k) * Math.cos(8 * k));
+  }
 
-  ctx.drawImage(pillSprite(w, h, dpr, view.feverActive), rect.x - PAD, rect.y - PAD, w + PAD * 2, h + PAD * 2);
+  // ---- the housing, and its coals under a streak
+  const art = housingFor(w, h, dpr);
+  ctx.drawImage(art.frame!, rect.x - PAD, rect.y - PAD, w + PAD * 2, h + PAD * 2);
+  if (hot > 0.02) {
+    ctx.globalAlpha = full * hot * (calm ? 0.9 : 0.86 + 0.14 * Math.sin(view.time * 5.3) * Math.sin(view.time * 3.1 + 1));
+    ctx.drawImage(art.ember!, rect.x - PAD, rect.y - PAD, w + PAD * 2, h + PAD * 2);
+    ctx.globalAlpha = full;
+  }
+
+  // ---- the greens. What a tap right now would earn lights up, so its worth reads at a glance
   const rock = view.geode;
   const closing = rock.pattern === 'shrink' && rock.hitsDone >= rock.hitsNeeded - 1;
   const block = blockFor(travel, h, dpr, z, closing);
-  drawBlock(ctx, block, rect, left + travel * z.center, z.perfectHalf / block.z.perfectHalf);
-  if (twin) drawBlock(ctx, block, rect, left + travel * twin.center, 1);
+  const off = Math.abs(view.needle - centre);
+  const flash = striking ? (1 - age / FLASH_SECONDS) ** 2 : 0;
+  const lit = (half: number): number => (off > half ? 0 : Math.min(1, 0.5 + (half - off) / 0.03));
+  const litGood = held ? (lock.grade === 'GOOD' ? flash : 0) : lit(z.goodHalf);
+  const litPerfect = held ? (lock.grade === 'PERFECT' || lock.grade === 'JACKPOT' ? flash : 0) : lit(z.perfectHalf);
+  const first = left + travel * z.center;
+  const other = twin ? left + travel * twin.center : 0;
+  drawBand(ctx, block, rect, first, inSecond ? 0 : litGood);
+  if (twin) drawBand(ctx, block, rect, other, inSecond ? litGood : 0);
+  ctx.drawImage(art.glass!, rect.x, rect.y, w, h);
+  if (rock.pattern === 'drift' && !split) {
+    // the stops this green slides between
+    const reach = (SLIDE_REACH + z.perfectHalf) * travel + 5;
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.fillStyle = '#2A1203';
+      ctx.fillRect(middle + side * reach - 2.5, rect.y + 4, 5, h - 8);
+      ctx.fillStyle = '#FFE9A6';
+      ctx.fillRect(middle + side * reach - 1.2, rect.y + 5.2, 2.4, h - 10.4);
+    }
+  }
+  drawWindow(ctx, block, rect, first, z.perfectHalf / block.z.perfectHalf, inSecond ? 0 : litPerfect);
+  if (twin) drawWindow(ctx, block, rect, other, 1, inSecond ? litPerfect : 0);
   if (!split && (closing || rock.pattern === 'drift')) {
-    const bob = calm || held ? 0 : 1.6 * Math.sin(view.time * 6);
-    drawArrows(ctx, left + travel * z.center, cy, z.perfectHalf * travel, closing, bob, dpr);
+    const bob = calm || held ? 0 : 1.8 * Math.sin(view.time * 6);
+    drawArrows(ctx, first, cy, z.perfectHalf * travel, closing, bob, dpr);
   }
   if (view.phase === 'IDLE' && view.time - rock.spawnedAt > 1) warm(travel, h, dpr, z);
   const pay = patternPay(rock);
   if (pay > 1 && !split) drawTag(ctx, rect, view, pay, striking && lock.grade !== 'MISS' ? age : -1, calm, dpr);
 
-  // what a tap right now would earn, shown as the colour of the marker's light
   const zone = gradeForNeedle(view.needle, z);
-  // the band the marker is over lights up, so the reward of a tap reads at a glance
-  if (!held && zone === 'GOOD') {
-    // an outline on each side of the Perfect window, which keeps its own colour
-    const good = z.goodHalf * travel;
-    const window = z.perfectHalf * travel + 4;
-    ctx.save();
-    ctx.beginPath();
-    const foot = Math.max(rect.x + 2, mid - good - 2);
-    ctx.rect(foot, rect.y, mid - window - foot, h);
-    ctx.rect(mid + window, rect.y, Math.min(rect.x + w - 2, mid + good + 2) - mid - window, h);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(255,250,214,0.95)';
-    ctx.lineWidth = 2;
-    capsule(ctx, mid - good, rect.y + 3, good * 2, h - 6);
-    ctx.stroke();
-    ctx.restore();
-  } else if (!held && zone !== 'MISS') {
-    const hw = z.perfectHalf * travel;
-    for (const [grow, width, alpha] of [[5.5, 2.5, 1], [8.5, 4, 0.4]] as const) {
-      ctx.globalAlpha = full * alpha;
-      ctx.strokeStyle = zone === 'JACKPOT' ? '#FFF6B0' : '#C8FF5A';
-      ctx.lineWidth = width;
-      capsule(ctx, mid - hw - grow, rect.y - PROUD - grow, (hw + grow) * 2, h + (PROUD + grow) * 2, 8 + grow);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = full;
-  }
   // smooth swell of the sweet spot as the marker closes on it
   const d = (view.needle - centre) / Math.max(0.01, z.jackpotHalf * 2.6);
   const near = held ? 0 : Math.exp(-d * d);
@@ -689,32 +514,32 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     ctx.drawImage(glowSprite('#FFF09A'), mid - gr * 0.7, cy - gr, gr * 1.4, gr * 2);
     ctx.globalAlpha = full;
   }
-  // a glint that now and then crosses the sweet spot
-  if (!calm && !held) {
-    const g = (view.time % 1.7) / 0.5;
-    if (g < 1) {
-      const r = 6.5 * Math.sin(Math.PI * g);
-      glint(ctx, mid + 4, cy - h * 0.22, r);
+  // a glint climbs slowly up the gold
+  if (!calm && !held && !split) {
+    const u = (view.time % 2.8) / 1.5;
+    if (u < 1) {
+      const gy = cy + (h / 2 + PROUD - 4) * (1 - 2 * u);
+      const r = 9 * Math.sin(Math.PI * u);
+      glint(ctx, first, gy, r);
+      if (twin) glint(ctx, other, gy, r);
     }
   }
 
   // band flash
   if (striking) {
-    const k = age / FLASH_SECONDS;
-    const fade = (1 - k) ** 2;
-    const half =
-      lock.grade === 'JACKPOT' ? Math.max(z.jackpotHalf, 0.03)
-        : lock.grade === 'PERFECT' ? z.perfectHalf
-          : lock.grade === 'GOOD' ? z.goodHalf : 0.5;
-    ctx.globalAlpha = full * fade * (lock.grade === 'MISS' ? 0.4 : 0.85);
-    ctx.fillStyle = lock.grade === 'MISS' ? '#FF4F6E' : lock.grade === 'PERFECT' ? '#F2FF8A' : '#FFFFFF';
-    const hw = half * travel + (lock.grade === 'MISS' ? EDGE - 2 : 0);
-    const from = lock.grade === 'MISS' ? middle - hw : Math.max(rect.x + 2, mid - hw);
-    const to = lock.grade === 'MISS' ? middle + hw : Math.min(rect.x + w - 2, mid + hw);
-    capsule(ctx, from, rect.y + 1, to - from, h - 2, 6);
+    const miss = lock.grade === 'MISS';
+    const good = lock.grade === 'GOOD';
+    const half = lock.grade === 'JACKPOT' ? Math.max(z.jackpotHalf, 0.03) : lock.grade === 'PERFECT' ? z.perfectHalf : z.goodHalf;
+    ctx.globalAlpha = full * flash * (miss ? 0.4 : 0.85);
+    ctx.fillStyle = miss ? '#FF4F6E' : lock.grade === 'PERFECT' ? '#F2FF8A' : '#FFFFFF';
+    const from = miss ? rect.x + 1 : Math.max(rect.x + 2, mid - half * travel);
+    const to = miss ? rect.x + w - 1 : Math.min(rect.x + w - 2, mid + half * travel);
+    const proud = miss || good ? -2 : PROUD - 1;
+    capsule(ctx, from, rect.y - proud, to - from, h + proud * 2, miss ? h / 2 : 6);
     ctx.fill();
     ctx.globalAlpha = full;
   }
+  if (!calm) drawPulse(ctx, rect, left + travel * landing.pos, landed, landing.grade);
 
   // ghost of the last strike, once the needle is moving again (Mega-Geode)
   if (locked && lock.releasedAt !== null) {
@@ -726,31 +551,42 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     ctx.globalAlpha = full;
   }
 
-  // the marker: trail, light, needle
+  if (!split) drawRuleMarks(ctx, rect, view, left, travel, full);
+
+  // ---- the marker: trail, two fading images of itself, light, jewel
   const x = left + travel * view.needle;
-  if (!calm && !held) drawTrail(ctx, left, travel, rect.y - 1, h + 2, 1);
+  const jewelled = needleSprite(h, dpr);
+  const tall = h + NEEDLE_TOP + NEEDLE_FOOT;
+  if (!calm && !held) {
+    drawTrail(ctx, left, travel, rect.y - 1, h + 2, 1);
+    const step = motionOf.speed * 0.026;
+    for (let j = 2; j >= 1 && step * travel > 1.5; j--) {
+      const back = view.needle - motionOf.dir * step * j;
+      const at = back < 0 ? -back : back > 1 ? 2 - back : back;
+      ctx.globalAlpha = full * (j === 1 ? 0.34 : 0.15);
+      ctx.drawImage(jewelled, left + travel * at - NEEDLE_W / 2, rect.y - NEEDLE_TOP, NEEDLE_W, tall);
+    }
+  }
   const tint = zone === 'MISS' ? '#BFF3E8' : zone === 'GOOD' ? '#FFD066' : zone === 'PERFECT' ? '#A6FF3D' : '#FFFBD0';
   ctx.globalAlpha = full * (zone === 'MISS' ? 0.55 : 0.9);
   ctx.drawImage(glowSprite(tint), x - 17, cy - h * 1.05, 34, h * 2.1);
   ctx.globalAlpha = full;
   const pop = striking && !calm ? Math.max(0, 1 - age / 0.22) : 0;
   const grow = 1 + pop * 0.22;
-  const nw = NEEDLE_W * grow;
-  const nh = (h + NEEDLE_TOP + NEEDLE_FOOT) * grow;
-  ctx.drawImage(needleSprite(h, dpr), x - nw / 2, cy - (h / 2 + NEEDLE_TOP) * grow, nw, nh);
+  ctx.drawImage(jewelled, x - (NEEDLE_W / 2) * grow, cy - (h / 2 + NEEDLE_TOP) * grow, NEEDLE_W * grow, tall * grow);
 
   // strike: light beam, shock ring and sparks in the grade's colour
   if (striking && !calm) {
     const k = age / FLASH_SECONDS;
     const px = left + travel * lock.pos;
-    const color = lock.grade === 'MISS' ? '#FF6B86' : GRADE_COLOR[lock.grade];
+    const color = lightOf(lock.grade);
     const big = lock.grade === 'JACKPOT' ? 1.6 : lock.grade === 'PERFECT' ? 1.25 : 0.85;
     if (lock.grade !== 'MISS') {
       ctx.globalAlpha = full * (1 - k) ** 1.5;
       ctx.drawImage(glowSprite(color), px - 11 * big, cy - 62 * big, 22 * big, 124 * big);
       ctx.drawImage(glowSprite('#FFFFFF'), px - 26 * big, cy - 20 * big, 52 * big, 40 * big);
     }
-    const grow = 1 - (1 - k) ** 3;
+    const out = 1 - (1 - k) ** 3;
     // a dead-centre hit throws a turning starburst out of the sweet spot
     if (lock.grade === 'JACKPOT') {
       ctx.globalAlpha = full * (1 - k) ** 2;
@@ -758,7 +594,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
       ctx.beginPath();
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * TAU + age * 1.4;
-        const len = (30 + 52 * grow) * (i % 2 ? 0.62 : 1);
+        const len = (30 + 52 * out) * (i % 2 ? 0.62 : 1);
         ctx.moveTo(px, cy);
         ctx.lineTo(px + Math.cos(a - 0.07) * len, cy + Math.sin(a - 0.07) * len);
         ctx.lineTo(px + Math.cos(a + 0.07) * len, cy + Math.sin(a + 0.07) * len);
@@ -769,30 +605,45 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     ctx.strokeStyle = color;
     ctx.lineWidth = 4 * (1 - k) + 0.5;
     ctx.beginPath();
-    ctx.ellipse(px, cy, 8 + 36 * grow * big, 12 + 17 * grow * big, 0, 0, TAU);
+    ctx.ellipse(px, cy, 8 + 36 * out * big, 12 + 17 * out * big, 0, 0, TAU);
     ctx.stroke();
     ctx.globalAlpha = full * Math.min(1, (1 - k) * 2);
     sparks(ctx, px, cy, age, STRIKE_SPARKS[lock.grade], color, 46 * big);
     ctx.globalAlpha = full;
   }
 
+  // sparks rise from the coals of a long streak
+  if (!calm && hot > 0.3 && !split) {
+    const spark = glowSprite('#FFB347');
+    for (let i = Math.round(hot * 7); i > 0; i--) {
+      const t = view.time * (0.4 + 0.07 * (i % 4)) + i * 0.37;
+      const k = t % 1;
+      const px = rect.x + jitter(Math.floor(t) * 13 + i * 5) * w + Math.sin(t * 5 + i) * 3;
+      const r = 4.5 * (1 - k * 0.5);
+      ctx.globalAlpha = full * hot * Math.sin(Math.PI * k);
+      ctx.drawImage(spark, px - r, rect.y - B - k * 26 - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = full;
+  }
+
   if (view.feverActive) {
-    // lights chasing round the gold frame
+    // lights chasing round the frame
     if (!calm) {
       for (let i = 0; i < 9; i++) {
         const u = (i / 9 + view.time * 0.42) % 1;
-        glint(ctx, rect.x + u * w, rect.y - BEZEL + 1, 3.5 + 2.5 * Math.sin(u * TAU * 3));
-        glint(ctx, rect.x + (1 - u) * w, rect.y + h + BEZEL - 1, 3.5 + 2.5 * Math.cos(u * TAU * 3));
+        glint(ctx, rect.x + u * w, rect.y - B * 0.55, 4 + 3 * Math.sin(u * TAU * 3));
+        glint(ctx, rect.x + (1 - u) * w, rect.y + h + B * 0.55, 4 + 3 * Math.cos(u * TAU * 3));
       }
     }
     const rest = Math.max(0, Math.min(1, view.feverTimeLeft / Math.max(0.01, view.feverDuration)));
     if (rest > 0.01) {
       const lw = (w - 40) * rest;
+      const by = rect.y + h + B + 1.6;
       ctx.fillStyle = '#4A1A02';
-      capsule(ctx, middle - lw / 2 - 1, rect.y + h + 7, lw + 2, 6);
+      capsule(ctx, middle - lw / 2 - 1, by, lw + 2, 6);
       ctx.fill();
       ctx.fillStyle = '#FFC02E';
-      capsule(ctx, middle - lw / 2, rect.y + h + 8, lw, 4);
+      capsule(ctx, middle - lw / 2, by + 1, lw, 4);
       ctx.fill();
     }
   }
@@ -813,8 +664,9 @@ function drawTag(ctx: Ctx, rect: Rect, view: RenderView, pay: number, struck: nu
   const right = view.zones.second !== null || view.zones.center <= 0.55;
   // a Mega's marker never waits, and its pips need the room further in
   const inset = TAG_W / 2 + (view.geode.pattern === 'shrink' ? -8 : TAG_INSET);
-  const x = right ? rect.x + rect.w - inset : rect.x + inset;
-  const y = rect.y - BEZEL - TAG_H / 2 + 1;
+  // twin greens have the room between them, and the figure is for both
+  const x = view.zones.second !== null ? rect.x + rect.w / 2 : right ? rect.x + rect.w - inset : rect.x + inset;
+  const y = rect.y - bezelOf(rect.h) - TAG_H / 2 + 2;
   ctx.save();
   ctx.globalAlpha *= land;
   ctx.translate(x, y);
@@ -825,21 +677,11 @@ function drawTag(ctx: Ctx, rect: Rect, view: RenderView, pay: number, struck: nu
 
 /** Four-point star of light. */
 function glint(ctx: Ctx, x: number, y: number, r: number): void {
-  if (r <= 0.3) return;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.moveTo(x, y - r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.quadraticCurveTo(x, y, x, y + r);
-  ctx.quadraticCurveTo(x, y, x - r, y);
-  ctx.quadraticCurveTo(x, y, x, y - r);
-  ctx.fill();
+  if (r > 0.3) ctx.drawImage(star(), x - r, y - r, r * 2, r * 2);
 }
 
 // ------------------------------------------------------------------ dial
 
-const DIAL_PAD = 30;
-const TRACK = 12; // half thickness of the ring
 let ring: HTMLCanvasElement | null = null;
 let ringKey = '';
 const captions: Array<{ key: string; canvas: HTMLCanvasElement } | undefined> = [];
@@ -854,36 +696,7 @@ function ringSprite(R: number, dpr: number): HTMLCanvasElement {
   if (!ring || key !== ringKey) {
     ringKey = key;
     const size = (R + DIAL_PAD) * 2;
-    ring = makeSprite(size, size, dpr, (ctx) => {
-      const c = R + DIAL_PAD;
-      const circle = (r: number, dy: number, width: number, style: string | CanvasGradient): void => {
-        ctx.strokeStyle = style;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.arc(c, c + dy, r, 0, TAU);
-        ctx.stroke();
-      };
-      circle(R, 5, TRACK * 2 + 14, 'rgba(34,14,2,0.22)');
-      circle(R, 3, TRACK * 2 + 10, 'rgba(34,14,2,0.3)');
-      circle(R, 0, TRACK * 2 + 11, '#3A1C04');
-      circle(R, 0, TRACK * 2 + 8, gold(ctx, c - R - TRACK - 4, c + R + TRACK + 4, false));
-      circle(R, 0, TRACK * 2 - 1, '#2A0F12');
-      circle(R, 0, TRACK * 2 - 3, '#063A3E');
-      circle(R + 3, 0, 4, 'rgba(80,230,205,0.22)');
-      // glass gloss along the top of the ring
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(c, c, R + TRACK * 0.42, Math.PI * 1.08, Math.PI * 1.92);
-      ctx.stroke();
-      circle(R - TRACK - 2.6, 0, 1, 'rgba(255,255,240,0.7)');
-      // jewels set around the frame
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU + Math.PI / 8;
-        jewel(ctx, c + Math.cos(a) * (R + TRACK + 3), c + Math.sin(a) * (R + TRACK + 3), 3.6, 4.4, '#FF9DB4', '#F0285A', '#8E0A32');
-      }
-    }, ring ?? undefined);
+    ring = makeSprite(size, size, dpr, (ctx) => paintRing(ctx, R), ring ?? undefined);
   }
   return ring;
 }
@@ -897,7 +710,7 @@ function captionSprite(dpr: number, short: boolean, cut: number, win: number, lo
   const h = short ? CAPTION_SHORT : CAPTION_H;
   const canvas = makeSprite(CAPTION_W, h, dpr, (ctx) => {
     capsule(ctx, 0, 0, CAPTION_W, h, short ? 14 : 19);
-    ctx.fillStyle = gold(ctx, 0, h, false);
+    ctx.fillStyle = brass(ctx, 0, h);
     ctx.fill();
     capsule(ctx, 2.5, 2.5, CAPTION_W - 5, h - 5, short ? 12 : 17);
     const bg = ctx.createLinearGradient(0, 0, 0, h);
@@ -978,11 +791,14 @@ export function drawRecutDial(
   ctx.lineCap = 'round';
   arc(d.windowStart, end, TRACK * 2 + (lit ? 18 : 11), lit ? 'rgba(95,255,176,0.45)' : `rgba(95,255,176,${0.14 + 0.14 * pulse})`);
   ctx.lineCap = 'butt';
-  arc(d.windowStart, end, TRACK * 2 - 3, '#06492B');
-  arc(d.windowStart, end, TRACK * 2 - 6, lit ? '#5CFFB0' : '#12C877');
-  arc(d.windowStart, end, 5, lit ? '#E8FFF4' : '#8CFFC6', R + TRACK * 0.35);
+  arc(d.windowStart, end, TRACK * 2 + 1, '#1E0C02');
+  arc(d.windowStart, end, TRACK * 2 - 1, '#FFD45C');
+  arc(d.windowStart + 0.02, end - 0.02, TRACK * 2 - 4, '#0A3A0C');
+  arc(d.windowStart + 0.03, end - 0.03, TRACK * 2 - 6, lit ? '#8CFF4A' : '#2CC72C');
+  arc(d.windowStart + 0.03, end - 0.03, TRACK, lit ? '#D8FF7A' : '#63EA2C');
+  arc(d.windowStart + 0.05, end - 0.05, 3, lit ? '#FFFFFF' : '#E4FF9A', R + TRACK * 0.52);
   for (const a of [d.windowStart, end]) {
-    jewel(ctx, x + Math.cos(a) * R, y + Math.sin(a) * R, 5.5, 5.5, '#FFFFFF', '#FFE266', '#E58A00');
+    jewel(ctx, x + Math.cos(a) * R, y + Math.sin(a) * R, 6, 6, '#FFFFFF', '#FFE266', '#E58A00');
   }
 
   // smooth trail: many thin slices of the angle just travelled
@@ -1011,7 +827,7 @@ export function drawRecutDial(
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 4.5;
   ctx.stroke();
-  jewel(ctx, x + cos * (R + TRACK + 7), y + sin * (R + TRACK + 7), 6.5, 6.5, '#FFFFFF', '#B4FFF0', '#139C8C');
+  jewel(ctx, x + cos * (R + TRACK + 7), y + sin * (R + TRACK + 7), 7.5, 7.5, '#FFC4B2', '#F2333A', '#9C0A20');
 
   if (result === null) {
     const remaining = RECUT_TIMEOUT - age;

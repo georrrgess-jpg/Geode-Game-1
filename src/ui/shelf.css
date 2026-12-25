@@ -1,4 +1,4 @@
-/* The Crystals menu: wanted poster, the places, the display case, the set and the collection tally. */
+/* The Crystals menu, a small museum: wanted poster, the places, the glass case, the carved shelves and the collection ring. */
 .sheet.sheet-shelf .sheet-body { color: var(--cream); }
 .sheet-shelf .sheet-body > * { flex: none; }
 .sheet-shelf .sheet-body > * + * { margin-top: 10px; }
@@ -6,7 +6,7 @@
 .mu-key { flex: none; width: 20px; height: 20px; }
 
 /* rarity tokens: the case, the seats and the poster all take their frame from these */
-.mu-case, .mu-seat, .mu-wanted { --frame: #cfd9ea; --frame-deep: #66748f; --well: #3a4357; }
+.mu-case, .mu-seat, .mu-wanted, .mu-ledge-cell { --frame: #cfd9ea; --frame-deep: #66748f; --well: #3a4357; }
 .r-rare { --frame: #6cc6ff !important; --frame-deep: #0d5fb0 !important; --well: #0c3563 !important; }
 .r-epic { --frame: #d58cff !important; --frame-deep: #6a1fb0 !important; --well: #34105a !important; }
 .r-mythic { --frame: #ffd34d !important; --frame-deep: #c46a00 !important; --well: #5a2a06 !important; }
@@ -59,32 +59,85 @@
 .mu-rank .rar-ico { width: 24px; height: 24px; }
 .mu-found { padding: 2px 10px 3px; border-radius: 12px; background: rgba(3, 22, 24, 0.75); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.45); font-size: 11.5px; font-weight: 900; white-space: nowrap; }
 
-.mu-stage { position: relative; overflow: hidden; margin: 5px 0 6px; border-radius: 45% 45% 14px 14px / 56px 56px 14px 14px;
-  background: radial-gradient(70% 72% at 50% 46%, color-mix(in srgb, var(--gem) 38%, var(--well)), #04191d 100%);
+/* the glass case. --h is its height, --s the crystal's size, --cx where it stands */
+.mu-stage { --h: clamp(172px, 27cqh, 320px); --s: calc(var(--h) * 0.8); --cx: 50%; position: relative; height: var(--h); overflow: hidden; margin: 5px 0 0; border-radius: 45% 45% 6px 6px / 54px 54px 6px 6px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none;
+  background: radial-gradient(74% 74% at var(--cx) 48%, color-mix(in srgb, var(--gem) 46%, var(--well)), color-mix(in srgb, var(--well) 55%, #03161a) 78%, #03141a 100%);
   box-shadow: inset 0 0 22px color-mix(in srgb, var(--frame) 55%, transparent), 0 0 0 1.5px var(--ink); }
-.mu-case.is-locked .mu-stage { background: radial-gradient(70% 72% at 50% 46%, color-mix(in srgb, var(--frame) 26%, #0a3438), #031417 100%); }
-/* a lamp from above */
-.mu-stage::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 66%; background: linear-gradient(180deg, rgba(255, 244, 205, 0.3), rgba(255, 244, 205, 0)); clip-path: polygon(43% 0, 57% 0, 88% 100%, 12% 100%); pointer-events: none; }
+.mu-stage.has-twin { --cx: 38%; }
+.mu-stage.is-held { cursor: grabbing; }
+.mu-stage i, .mu-stand, .mu-twin { pointer-events: none; }
+.mu-case.is-locked .mu-stage { background: radial-gradient(74% 74% at 50% 48%, color-mix(in srgb, var(--gem) 30%, #0d4247), #06252a 72%, #031417 100%); }
+/* its rarity's light behind it, breathing */
+.mu-halo { position: absolute; left: var(--cx); top: 46%; width: calc(var(--s) * 1.75); height: calc(var(--s) * 1.75); margin: calc(var(--s) * -0.875) 0 0 calc(var(--s) * -0.875); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--frame) 40%, var(--gem)), color-mix(in srgb, var(--gem) 34%, transparent) 46%, transparent); animation: mu-breathe 2.6s ease-in-out infinite alternate; }
+.is-locked .mu-halo { background: radial-gradient(closest-side, color-mix(in srgb, var(--gem) 62%, transparent), transparent 82%); }
+@keyframes mu-breathe { from { opacity: 0.5; } to { opacity: 0.95; } }
 /* slow sunburst behind the great ones */
-.mu-sun { position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1; margin: -75% 0 0 -75%; border-radius: 50%; opacity: 0.55; pointer-events: none;
+.mu-sun { position: absolute; left: var(--cx); top: 46%; width: 150%; aspect-ratio: 1; margin: -75% 0 0 -75%; border-radius: 50%; opacity: 0.55;
   background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--frame) 55%, transparent) 0 7deg, transparent 7deg 22.5deg);
   -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent 68%); mask-image: radial-gradient(closest-side, #000 20%, transparent 68%); animation: mu-turn 26s linear infinite; }
 .r-mythic .mu-sun { opacity: 0.85; animation-duration: 18s; }
 @keyframes mu-turn { to { transform: rotate(1turn); } }
-.mu-hero { position: relative; z-index: 1; display: block; width: 100%; height: clamp(150px, 24.5cqh, 290px); }
-#hud .mu-step { position: absolute; z-index: 2; top: 50%; width: 44px; height: 44px; margin-top: -22px; padding: 12px; border-radius: 50%; background: linear-gradient(180deg, #fff2a8, #ffb81f); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3px #fff0b0, 0 0 0 4.5px var(--ink); color: var(--ink); }
+/* polished floor, the lamp and its cone */
+.mu-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 25%; background: linear-gradient(180deg, color-mix(in srgb, var(--gem) 34%, #12575a), color-mix(in srgb, var(--gem) 12%, #04191d) 62%, #03141a); box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.34), 0 -9px 16px rgba(2, 16, 18, 0.4); }
+.mu-beam { position: absolute; left: var(--cx); top: 0; width: calc(var(--s) * 1.5); height: 87%; margin-left: calc(var(--s) * -0.75); background: linear-gradient(180deg, rgba(255, 248, 216, 0.62), rgba(255, 244, 205, 0.1) 74%, rgba(255, 244, 205, 0)); clip-path: polygon(43% 0, 57% 0, 100% 100%, 0 100%); }
+.mu-lamp { position: absolute; left: var(--cx); top: 0; z-index: 2; width: 58px; height: 11px; margin-left: -29px; border-radius: 0 0 16px 16px; background: linear-gradient(180deg, #ffe9a0, #d98d1c 60%, #8a4d0c); box-shadow: 0 0 0 1.5px var(--ink), 0 4px 12px 2px rgba(255, 240, 180, 0.85); }
+.mu-pool { position: absolute; left: var(--cx); bottom: 5%; width: calc(var(--s) * 1.24); height: calc(var(--s) * 0.27); margin-left: calc(var(--s) * -0.62); border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 252, 232, 0.85), color-mix(in srgb, var(--frame) 70%, transparent) 46%, transparent); box-shadow: inset 0 0 0 1.5px rgba(255, 226, 150, 0.55); }
+.is-locked .mu-pool { opacity: 0.45; }
+
+.mu-scene { position: absolute; inset: 0; perspective: 620px; perspective-origin: var(--cx) 45%; }
+/* the reflection sinks into the floor */
+.mu-scene::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 14.5%; background: linear-gradient(180deg, rgba(3, 20, 26, 0), rgba(3, 20, 26, 0.82) 82%); }
+.mu-stand { position: absolute; left: var(--cx); bottom: 14%; width: var(--s); height: var(--s); margin-left: calc(var(--s) / -2); transform-style: preserve-3d; }
+.mu-body, .mu-sway { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 80%; }
+.mu-body, .mu-mirror, .mu-twin, .mu-glass { transition: transform 0.62s cubic-bezier(0.2, 1.7, 0.4, 1); }
+.is-held .mu-body, .is-held .mu-mirror, .is-held .mu-twin, .is-held .mu-glass { transition: none; }
+.mu-sway { animation: mu-sway 3.4s ease-in-out infinite alternate; }
+@keyframes mu-sway { from { transform: rotateY(-11deg); } to { transform: rotateY(11deg); } }
+.is-held .mu-sway { animation-play-state: paused; }
+.mu-side, .mu-gem, .mu-lit canvas, .mu-mirror img, .mu-mirror canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.mu-mirror { position: absolute; left: 0; top: 96.5%; width: 100%; height: 100%; opacity: 0.42; transform: scaleY(-1); }
+/* the light that crosses it: a slanted slit moves one way, the bright copy inside it the other */
+.mu-slit { position: absolute; inset: 0; opacity: 0.85; clip-path: polygon(42% 0, 60% 0, 38% 100%, 20% 100%, 42% 0, 66% 0, 71% 0, 49% 100%, 44% 100%, 66% 0); animation: mu-slit 4.6s linear infinite; }
+.mu-lit { position: absolute; inset: 0; animation: mu-lit 4.6s linear infinite; }
+@keyframes mu-slit { 0% { transform: translate3d(-75%, 0, 0); } 30%, 100% { transform: translate3d(85%, 0, 0); } }
+@keyframes mu-lit { 0% { transform: translate3d(75%, 0, 0); } 30%, 100% { transform: translate3d(-85%, 0, 0); } }
+.is-held .mu-slit, .is-held .mu-lit { animation: none; }
+.mu-twinkle, .mu-glimmer { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; background: #fffdf0; clip-path: polygon(50% 0, 57% 43%, 100% 50%, 57% 57%, 50% 100%, 43% 57%, 0 50%, 43% 43%); opacity: 0; animation: mu-twinkle 3.9s ease-in-out infinite; }
+@keyframes mu-twinkle { 0%, 34%, 100% { transform: scale(0.1) rotate(0deg); opacity: 0; } 16% { transform: scale(1.1) rotate(45deg); opacity: 1; } }
+.mu-mote { position: absolute; bottom: 18%; width: 5px; height: 5px; border-radius: 50%; background: color-mix(in srgb, var(--frame) 45%, #fffdf0); opacity: 0; animation: mu-rise 4.2s linear infinite; }
+@keyframes mu-rise { 0% { transform: translate3d(0, 0, 0) scale(0.5); opacity: 0; } 25% { opacity: 0.95; } 100% { transform: translate3d(9px, calc(var(--h) * -0.62), 0) scale(1); opacity: 0; } }
+.mu-ask { position: absolute; left: 0; right: 0; top: 50%; margin-top: calc(var(--s) * -0.2); font-family: var(--display); font-weight: 400; font-size: calc(var(--s) * 0.34); line-height: 1; text-align: center; color: #fff8e0; text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink), 0 4px 0 var(--ink); }
+
+/* the Radiant twin behind it: in its own gold light, or only an outline waiting to be filled */
+.mu-twin { position: absolute; left: 78%; bottom: 19%; width: calc(var(--s) * 0.64); height: calc(var(--s) * 0.64); margin-left: calc(var(--s) * -0.32); transform-origin: 50% 90%; }
+.mu-twin::before { content: ''; position: absolute; left: 4%; right: 4%; bottom: -9%; height: 24%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 224, 122, 0.7), transparent); }
+.mu-twin-art { position: relative; display: block; width: 100%; height: 100%; }
+.mu-twin:not(.is-found) .mu-twin-art { animation: mu-breathe 1.9s ease-in-out infinite alternate; }
+#hud .mu-pair { position: absolute; z-index: 3; right: 4%; top: 15%; padding: 1px 9px 2px; border-radius: 10px; background: rgba(3, 22, 24, 0.86); box-shadow: 0 0 0 1px rgba(255, 224, 140, 0.55); font-size: 11.5px; font-weight: 900; line-height: 1.35; white-space: nowrap; color: #ffe9a8; pointer-events: none; }
+#hud .mu-pair.is-radiant { background: linear-gradient(180deg, #fff6cf, #ffc93c); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
+
+/* the pane in front: its glare slides the other way when the crystal turns */
+.mu-glass { position: absolute; z-index: 2; top: 0; bottom: 0; left: -40px; right: -40px;
+  background: linear-gradient(112deg, transparent 17%, rgba(255, 255, 255, 0.24) 17.4%, rgba(255, 255, 255, 0.05) 28%, transparent 28.4%, transparent 30.4%, rgba(255, 255, 255, 0.15) 30.8%, rgba(255, 255, 255, 0.04) 34%, transparent 34.4%, transparent 76%, rgba(255, 255, 255, 0.03) 76.4%, rgba(255, 255, 255, 0.14) 84%, transparent 84.4%); }
+.mu-stage::after { content: ''; position: absolute; z-index: 2; inset: 4px; border-radius: inherit; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.36), inset 5px 0 0 -2px rgba(255, 255, 255, 0.14), inset -5px 0 0 -2px rgba(255, 255, 255, 0.14); pointer-events: none; }
+#hud .mu-step { position: absolute; z-index: 3; top: -24px; width: 44px; height: 44px; padding: 12px; border-radius: 50%; background: linear-gradient(180deg, #fff2a8, #ffb81f); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3px #fff0b0, 0 0 0 4.5px var(--ink); color: var(--ink); }
 .mu-step .ico { display: block; width: 100%; height: 100%; }
 .mu-step.is-prev { left: 7px; }
 .mu-step.is-prev .ico { transform: scaleX(-1); }
 .mu-step.is-next { right: 7px; }
 
-.mu-plate { position: relative; padding: 4px 8px 5px; border-radius: 11px; text-align: center; color: var(--ink); background: linear-gradient(180deg, #fffdf4, #f4d99a); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--frame), 0 0 0 4.5px var(--ink); }
-.mu-plate h3 { font-family: var(--display); font-weight: 400; font-size: clamp(20px, 6.6cqw, 27px); line-height: 1.1; }
+/* the carved plinth with its brass plate */
+.mu-plate { position: relative; margin: 0 -3px; padding: 5px 8px 6px; border-radius: 5px 5px 13px 13px; text-align: center; color: var(--ink); background: linear-gradient(180deg, #fffdf4, #f8e2ae 72%, #eec877); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.9), 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--frame), 0 0 0 5px var(--ink), 0 5px 0 4px var(--frame-deep); }
+.mu-plate::before, .mu-plate::after { content: ''; position: absolute; bottom: 7px; width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b8, #c47a12 75%); box-shadow: 0 0 0 1px var(--ink); }
+.mu-plate::before { left: 8px; }
+.mu-plate::after { right: 8px; }
+.mu-plate h3 { padding: 0 48px; font-family: var(--display); font-weight: 400; font-size: clamp(20px, 6.6cqw, 27px); line-height: 1.1; }
+.mu-plate q { display: block; margin: 1px 0 2px; font-size: 12.5px; font-weight: 800; font-style: italic; line-height: 1.25; color: #6b3a14; quotes: none; text-wrap: balance; }
 .mu-plate p { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 4px; font-size: 11.5px; font-weight: 700; line-height: 1.3; color: #5a3b26; text-wrap: balance; }
 .mu-plate p b { font-weight: 900; color: var(--ink); }
 .mu-plate .ico { flex: none; width: 15px; height: 15px; }
 
-.mu-starline { display: flex; align-items: center; gap: 10px; margin-top: 7px; padding: 0 2px; }
+.mu-starline { display: flex; align-items: center; gap: 10px; margin-top: 13px; padding: 0 2px; }
 .mu-stars { display: flex; flex: none; gap: 1px; }
 .mu-stars .ico { width: 27px; height: 27px; }
 .mu-stars .is-off { filter: grayscale(1) brightness(0.45); }
@@ -98,32 +151,41 @@
   background: repeating-linear-gradient(90deg, rgba(40, 16, 6, 0.16) 0 2px, transparent 2px 26px), linear-gradient(180deg, var(--wood), var(--wood-deep));
   box-shadow: inset 0 1.5px 0 rgba(255, 214, 160, 0.45), 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink), 0 8px 12px rgba(1, 12, 14, 0.4); }
 .sheet-shelf .sheet-body > .mu-set { margin-top: 12px; }
-.mu-set-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 3px 5px; }
+.mu-set-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 3px 5px; }
 .mu-set-head h3 { font-family: var(--display); font-weight: 400; font-size: 16px; line-height: 1.1; text-shadow: 0 1.5px 0 var(--ink); }
 .mu-set-head b { font-family: var(--display); font-weight: 400; font-size: 16px; color: var(--kit-gold-lite); text-shadow: 0 1.5px 0 var(--ink); }
-.mu-seats { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 7px; }
+.mu-seats { position: relative; display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 7px; }
 /* six in a row only while each is still a whole tap target (44px); otherwise two rows of three */
 .mu-set { container: muset / inline-size; }
 @container muset (max-width: 299px) {
-  .mu-seats { grid-template-columns: repeat(3, minmax(44px, 1fr)); row-gap: 13px; }
+  .mu-seats { grid-template-columns: repeat(3, minmax(44px, 1fr)); row-gap: 21px; }
 }
 @container muset (max-width: 327px) and (min-width: 300px) {
   .mu-seats { gap: 5px; }
 }
-#hud .mu-seat { position: relative; display: block; min-width: 0; height: 62px; padding: 1px; border-radius: 11px; background: radial-gradient(90% 75% at 50% 55%, color-mix(in srgb, var(--frame) 45%, transparent), transparent), var(--well); box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2px var(--frame); }
-#hud .mu-seat.r-epic:not(.is-locked) { box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2px var(--frame), inset 0 0 12px var(--frame); }
-#hud .mu-seat.r-mythic:not(.is-locked) { box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2.5px var(--frame), inset 0 0 14px #ffb020, 0 0 9px 3px rgba(255, 184, 32, 0.6); }
-#hud .mu-seat.is-locked { background: var(--kit-lattice), #05222a; }
-#hud .mu-seat.is-active { box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2.5px #fff, 0 0 0 3.5px var(--frame), 0 0 0 5px var(--ink), 0 0 12px 6px rgba(255, 240, 180, 0.6); }
-.mu-seat-art { display: block; width: 100%; height: 100%; }
-.mu-seat-rank { position: absolute; left: 50%; bottom: -8px; margin-left: -9px; line-height: 0; pointer-events: none; }
+/* the carved alcove the crystals stand in, each in its own light, on one long plank */
+.mu-hall { position: relative; padding: 5px 7px 15px; border-radius: 13px 13px 9px 9px; background: radial-gradient(90% 90% at 50% 0%, rgba(255, 206, 120, 0.22), transparent 70%), linear-gradient(180deg, #1d0b04, #43200d 82%, #2a1207); box-shadow: inset 0 5px 10px rgba(0, 0, 0, 0.6), inset 0 0 0 1.5px rgba(0, 0, 0, 0.5), 0 0 0 1.5px var(--ink), 0 1.5px 0 2px rgba(255, 214, 160, 0.35); }
+.mu-set.is-full .mu-hall { background: radial-gradient(90% 100% at 50% 0%, rgba(255, 246, 190, 0.75), transparent 72%), linear-gradient(180deg, #8f4d08, #d98f1f 78%, #8a4a08); box-shadow: inset 0 0 16px #ffdf7a, 0 0 0 1.5px var(--ink), 0 0 0 3.5px #ffe07a, 0 0 0 5px var(--ink), 0 0 16px 6px rgba(255, 196, 50, 0.5); }
+.mu-shimmer { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.mu-shimmer::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 34%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent); animation: mu-shimmer 3.8s linear infinite; }
+@keyframes mu-shimmer { 0% { transform: translate3d(-110%, 0, 0); } 42%, 100% { transform: translate3d(320%, 0, 0); } }
+#hud .mu-seat { position: relative; display: block; min-width: 0; height: 66px; padding: 0; border-radius: 10px 10px 3px 3px; background: none; box-shadow: none; }
+.mu-seat::after { content: ''; position: absolute; left: -4px; right: -4px; bottom: -7px; height: 11px; background: linear-gradient(180deg, #ffd08a 0 1.5px, #c57a35 1.5px 5px, #7a3f17 9px, #3f1c0a); box-shadow: 0 1.5px 0 var(--ink), 0 5px 7px rgba(0, 0, 0, 0.45); }
+.mu-cone { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--gem, #ffe9b0) 34%, #fff6d8), color-mix(in srgb, var(--frame) 46%, transparent) 78%, transparent); clip-path: polygon(36% 0, 64% 0, 100% 100%, 0 100%); opacity: 0.62; }
+.is-locked > .mu-cone { opacity: 0.2; }
+.mu-seat-art { position: absolute; left: 50%; bottom: 3px; width: 58px; height: 58px; margin-left: -29px; transform-origin: 50% 100%; transition: transform 0.24s cubic-bezier(0.3, 1.7, 0.5, 1); }
+.mu-seat-rank { position: absolute; z-index: 1; left: 50%; bottom: -12px; margin-left: -9px; line-height: 0; pointer-events: none; }
+#hud .mu-seat.is-active { background: radial-gradient(80% 70% at 50% 62%, rgba(255, 250, 220, 0.6), rgba(255, 236, 170, 0.14)); box-shadow: 0 0 0 2px #fff6cf, 0 0 0 3.5px var(--ink), 0 0 12px 5px rgba(255, 236, 160, 0.55); }
+.mu-seat.is-active .mu-seat-art { transform: translateY(-1px) scale(1.12); }
+.mu-glimmer { left: 68%; top: 30%; width: 15px; height: 15px; margin: 0; }
+.mu-seat:nth-child(2n) .mu-glimmer { left: 24%; top: 40%; animation-delay: -1.3s; }
+.mu-seat:nth-child(3n) .mu-glimmer { left: 56%; top: 16%; animation-delay: -2.6s; }
+/* satin ribbon of a full shelf */
+.mu-ribbon { flex: none; margin-left: auto; padding: 2px 15px 3px; font-family: var(--display); font-style: normal; font-weight: 400; font-size: 12.5px; line-height: 1.25; letter-spacing: 0.03em; color: #fffaf0; text-shadow: 0 1.5px 0 #6b0e0c; background: linear-gradient(180deg, #f2503a, #c4211c 60%, #9c1414); clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%, 8px 50%); }
 .mu-seat-wanted { position: absolute; top: -7px; right: -5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #0c5f5b; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }
 .mu-seat-wanted .mu-key { width: 15px; height: 15px; }
 
 /* the shining row under the seats: small slots, nothing to tap but the line that explains them */
-.mu-pair { position: absolute; z-index: 2; left: 0; right: 0; bottom: 6px; display: grid; grid-template-columns: 1fr 1fr; padding: 0 15%; pointer-events: none; }
-.mu-pair b { justify-self: center; padding: 1px 9px 2px; border-radius: 10px; background: rgba(3, 22, 24, 0.82); box-shadow: 0 0 0 1px rgba(255, 224, 140, 0.5); font-size: 12px; font-weight: 900; white-space: nowrap; }
-.mu-pair .is-radiant { background: linear-gradient(180deg, #fff6cf, #ffc93c); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
 .mu-radiants { margin-top: 14px; padding: 6px 8px 2px; border-radius: 13px; background: linear-gradient(180deg, #3b1a0c, #230d06); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45), 0 0 0 1.5px var(--ink), 0 0 0 2.5px rgba(255, 210, 90, 0.55); }
 .mu-radiants.is-full { background: linear-gradient(180deg, #a4650d, #5e2f06); box-shadow: inset 0 0 14px #ffc93c, 0 0 0 1.5px var(--ink), 0 0 0 3.5px #ffe07a, 0 0 0 5px var(--ink); }
 .mu-radiant-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1px 8px; }
@@ -157,20 +219,53 @@
 .mu-prize .ico { width: 16px; height: 16px; }
 .mu-claim { flex: none; min-width: 84px; min-height: 46px; }
 
+/* the whole museum in the tabs' free seat: a small ring and what it pays */
+#hud .mu-total { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; height: 44px; padding: 0; border-radius: 12px; background: linear-gradient(180deg, #7a4a10, #4a2606); box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px var(--kit-gold), 0 3px 0 1.5px rgba(3, 24, 26, 0.7); color: #fff0b0; }
+.mu-total i { --p: 0; display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: radial-gradient(circle, #3a1c06 56%, transparent 58%), conic-gradient(#ffd23f calc(var(--p) * 1turn), #1c0d04 0); }
+.mu-total .ico { width: 15px; height: 15px; }
+.mu-total b { font-family: var(--display); font-weight: 400; font-size: 12px; line-height: 1; }
+
+/* ====================================================================== every other shelf */
+.mu-wall { margin: 0 4px 4px; }
+.mu-wall-head { display: flex; align-items: center; gap: 9px; font-family: var(--display); font-weight: 400; font-size: 16px; color: var(--kit-gold-lite); text-shadow: 0 1.5px 0 var(--ink); }
+.mu-wall-head::before, .mu-wall-head::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--kit-gold)); }
+.mu-wall-head::after { transform: scaleX(-1); }
+#hud .mu-ledge { position: relative; display: block; width: 100%; margin-top: 12px; padding: 6px 9px 12px; border-radius: 13px; text-align: left; color: var(--cream); content-visibility: auto; contain-intrinsic-size: auto 98px;
+  background: repeating-linear-gradient(90deg, rgba(40, 16, 6, 0.16) 0 2px, transparent 2px 26px), linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: inset 0 1.5px 0 rgba(255, 214, 160, 0.45), 0 0 0 1.5px var(--ink); }
+.mu-ledge-head { display: flex; align-items: center; gap: 7px; min-height: 22px; padding: 0 1px 4px; }
+.mu-ledge-head .ico { flex: none; width: 17px; height: 17px; }
+.mu-ledge-head strong { min-width: 0; font-family: var(--display); font-weight: 400; font-size: 14.5px; line-height: 1.1; text-shadow: 0 1.5px 0 var(--ink); }
+.mu-ledge-head > b { flex: none; margin-left: auto; font-family: var(--display); font-weight: 400; font-size: 14.5px; color: var(--kit-gold-lite); text-shadow: 0 1.5px 0 var(--ink); }
+.mu-ledge-head .mu-ribbon { font-size: 11.5px; }
+.mu-ledge-head .mu-ribbon + b { margin-left: 0; }
+.mu-ledge-row { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 4px 4px 6px; border-radius: 9px 9px 4px 4px; background: radial-gradient(70% 100% at 50% 0%, color-mix(in srgb, var(--accent) 34%, transparent), transparent), linear-gradient(180deg, #1d0b04, #3c1c0b); box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.6), 0 0 0 1.5px var(--ink); }
+.mu-ledge-row::after { content: ''; position: absolute; left: -4px; right: -4px; bottom: -4px; height: 10px; border-radius: 2px; background: linear-gradient(180deg, #ffd08a 0 1.5px, #c57a35 1.5px 4px, #7a3f17 8px, #3f1c0a); box-shadow: 0 0 0 1.5px var(--ink); }
+.mu-ledge-cell { position: relative; height: 48px; }
+.mu-ledge-cell .mu-cone { left: 8%; right: 8%; opacity: 0.4; }
+.mu-ledge-art { position: absolute; left: 50%; bottom: 0; width: 46px; height: 46px; margin-left: -23px; }
+.mu-ledge.is-locked .mu-ledge-art { opacity: 0.6; }
+.mu-ledge.is-full .mu-ledge-row { background: radial-gradient(90% 100% at 50% 0%, rgba(255, 246, 190, 0.7), transparent 72%), linear-gradient(180deg, #8f4d08, #d98f1f); box-shadow: inset 0 0 12px #ffdf7a, 0 0 0 1.5px var(--ink); }
+#hud .mu-ledge.is-full { box-shadow: inset 0 1.5px 0 rgba(255, 214, 160, 0.45), 0 0 0 1.5px var(--ink), 0 0 0 3px #ffe07a, 0 0 0 4.5px var(--ink); }
+#hud .mu-ledge.is-gilded { background: linear-gradient(180deg, #ffe48c, #c9790e 70%, #8a4a08); }
+
 /* ====================================================================== the whole collection */
-.mu-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; margin-left: 4px; margin-right: 4px; margin-bottom: 4px; padding: 9px 12px; border-radius: 17px;
-  background: var(--kit-lattice), linear-gradient(180deg, #11615f, #07282d);
+.mu-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 14px; margin-left: 4px; margin-right: 4px; margin-bottom: 4px; padding: 11px 12px; border-radius: 17px;
+  background: var(--kit-lattice), radial-gradient(60% 90% at 14% 30%, rgba(255, 206, 90, 0.3), transparent), linear-gradient(180deg, #11615f, #07282d);
   box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.5), 0 0 0 1.5px var(--ink); }
-.mu-ring { --p: 0; flex: none; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: conic-gradient(#ffd23f calc(var(--p) * 1turn), #06262a 0); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--kit-gold), 0 0 0 5.5px var(--ink); }
-.mu-ring > span { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #14706a, #06262a 75%); box-shadow: 0 0 0 2px var(--ink); line-height: 1; }
-.mu-ring b { font-family: var(--display); font-weight: 400; font-size: 18px; }
+.mu-ring { --p: 0; flex: none; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: conic-gradient(#fff0a8, #ffc22e calc(var(--p) * 1turn), #06262a 0); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4.5px var(--kit-gold), 0 0 0 6px var(--ink), 0 0 16px 6px rgba(255, 206, 90, 0.4); margin: 6px; }
+.mu-ring > span { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 62px; height: 62px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #14706a, #06262a 75%); box-shadow: 0 0 0 2px var(--ink); line-height: 1; }
+.mu-ring b { font-family: var(--display); font-weight: 400; font-size: 25px; }
 .mu-ring small { font-size: 11px; font-weight: 800; color: var(--kit-dim); }
-.mu-sum-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-.mu-tally { display: flex; gap: 7px; }
+.mu-sum-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.mu-sum-main h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; font-weight: 400; }
+.mu-sum-main h3 .ico { width: 24px; height: 24px; }
+.mu-sum-main h3 b { font-family: var(--display); font-weight: 400; font-size: 24px; line-height: 1.1; color: #8dffc2; text-shadow: 0 2px 0 var(--ink); }
+.mu-sum-main h3 small { font-size: 12px; font-weight: 800; line-height: 1.2; color: var(--cream); }
+.mu-tally { display: flex; flex-wrap: wrap; gap: 5px; }
 .mu-tally span { display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 52px; padding: 1px 8px 1px 3px; border-radius: 14px; background: rgba(3, 22, 24, 0.7); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.4); }
 .mu-tally .ico { width: 22px; height: 22px; }
 .mu-tally b { font-family: var(--display); font-weight: 400; font-size: 15px; }
-.mu-bonus { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--kit-dim); white-space: nowrap; }
+.mu-bonus { display: flex; align-items: center; flex-wrap: wrap; gap: 1px 4px; font-size: 11.5px; font-weight: 700; color: var(--kit-dim); white-space: nowrap; }
 .mu-bonus .ico { flex: none; width: 16px; height: 16px; }
 .mu-bonus b { font-weight: 900; color: #8dffc2; }
 .mu-bonus i { width: 4px; height: 4px; margin: 0 2px; transform: rotate(45deg); background: var(--kit-gold); }
@@ -187,7 +282,6 @@
   .mu-tab-ring { width: 29px; height: 29px; }
   .mu-tab-pic { width: 25px; height: 25px; }
   .mu-tab-count { min-width: 18px; font-size: 11px; }
-  #hud .mu-seat { height: 52px; }
   .mu-stars .ico { width: 25px; height: 25px; }
   .mu-starline { gap: 6px; }
   #hud .mu-wanted { gap: 6px; padding-right: 7px; }
@@ -201,7 +295,7 @@
   .mu-sum-main { flex-basis: 150px; }
 }
 @container shell (max-height: 700px) {
-  .mu-hero { height: 150px; }
+  .mu-stage { --h: 172px; }
   #hud .mu-wanted { min-height: 52px; }
   .mu-wanted-art { width: 46px; height: 46px; }
 }
@@ -209,14 +303,20 @@
 @container shell (max-height: 540px) and (min-width: 500px) {
   .sheet-shelf .sheet-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; column-gap: 16px; }
   /* the case holds still while the column beside it scrolls */
-  .sheet-shelf .sheet-body > .mu-case { grid-column: 1; grid-row: 1 / span 6; align-self: start; position: sticky; top: 0; margin-top: 8px; }
+  .sheet-shelf .sheet-body > .mu-case { grid-column: 1; grid-row: 1 / span 7; align-self: start; position: sticky; top: 0; margin-top: 8px; }
   .sheet-shelf .sheet-body > .mu-wanted, .sheet-shelf .sheet-body > .mu-tabs,
-  .sheet-shelf .sheet-body > .mu-set, .sheet-shelf .sheet-body > .mu-summary { grid-column: 2; }
-  .mu-hero { height: clamp(92px, 33cqh, 220px); }
-  .mu-stage { margin: 3px 0 4px; }
-  .mu-starline { margin-top: 5px; }
+  .sheet-shelf .sheet-body > .mu-set, .sheet-shelf .sheet-body > .mu-summary, .sheet-shelf .sheet-body > .mu-wall { grid-column: 2; }
+  .mu-stage { --h: clamp(104px, 34cqh, 220px); }
+  .mu-stage { margin: 3px 0 0; }
+  .mu-starline { margin-top: 11px; }
   .mu-plate h3 { font-size: 19px; }
   #hud .mu-wanted { gap: 6px; }
   .mu-wanted-art { width: 44px; height: 44px; }
   .mu-wanted-words span { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mu-halo, .mu-sun, .mu-sway, .mu-slit, .mu-lit, .mu-twinkle, .mu-glimmer, .mu-mote, .mu-twin .mu-twin-art, .mu-shimmer::before { animation: none; }
+  .mu-halo { opacity: 0.8; }
+  .mu-slit, .mu-shimmer { display: none; }
+  .mu-body, .mu-mirror, .mu-twin, .mu-glass, .mu-seat-art { transition: none; }
 }

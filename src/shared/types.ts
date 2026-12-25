@@ -3,7 +3,7 @@
  * Owned by the lead orchestrator; the engine agent may extend it, others must not edit.
  */
 
-import type { PassSave } from '../pass/types';
+import type { PassController, PassSave } from '../pass/types';
 import type { TitanController, TitanMedal, TitanRank, TitanSave } from '../titan/types';
 import type { DigController, DigSave } from '../dig/types';
 import type { KeySource, OpenResult, VaultController, VaultSave } from '../vault/types';
@@ -167,6 +167,8 @@ export interface SaveState {
   radiantDry: number;
   pass: PassSave;
   critter: { caught: number; lastAt: number };
+  /** High fives with the main buddy, ever: every tenth pays gems. */
+  highFives: number;
   /** Personal bests. bestSize: crystalId -> grams. */
   records: { bestSize: Record<string, number>; bestFever: number; bestStreak: number; bestRecut: number };
 }
@@ -356,7 +358,7 @@ export type GameEvent =
   | { type: 'impact'; grade: HitGrade; hit: number; hitsNeeded: number; streak: number; isAuto: boolean; isMega: boolean }
   | { type: 'split'; result: CrackResult }
   /** Coins/gems were credited. The renderer flies icons to the HUD. */
-  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' | 'dig' | 'titan' | 'critter' | 'pass' | 'fever' }
+  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' | 'dig' | 'titan' | 'critter' | 'pass' | 'fever' | 'perk' }
   | { type: 'recut-offer'; value: number; crystalId: string }
   | { type: 'recut-start' }
   | { type: 'recut-result'; success: boolean; coins: number; cut: number; final: boolean }
@@ -423,12 +425,20 @@ export type GameEvent =
   | { type: 'critter'; prize: Reward }
   /** The cart mole has set out across the bench. */
   | { type: 'critter-out' }
+  /** The main buddy raises a hand after a great hit. */
+  | { type: 'five-up' }
+  /** The hand was met: how many ever, and the gems this one paid. */
+  | { type: 'high-five'; count: number; gems: number }
   /** A step of the streak ladder was reached and paid. */
   | { type: 'streak-step'; step: number; streak: number; rewards: Reward[] }
   /** A Good hit cost part of the streak, not all of it. */
   | { type: 'streak-drop'; from: number; to: number }
   | { type: 'frenzy-hit'; id: number; broke: boolean; giant: boolean; coins: number; total: number }
   | { type: 'frenzy-end'; total: number; count: number; best: number; isBest: boolean }
+  /** A Perfect lit a pip of the hammer's perk; `full` when the next one sets it off. */
+  | { type: 'perk-charge'; id: HammerId; pips: number; max: number; full: boolean }
+  /** The perk went off, with the coins and gems it paid. */
+  | { type: 'perk-fire'; id: HammerId; coins: number; gems: number }
   | { type: 'mega-spots'; spots: number }
   | { type: 'mega-spot'; index: number; bonus: number }
   | { type: 'recut-again'; cut: number; win: number; lose: number }
@@ -473,6 +483,17 @@ export interface RecutStage {
   banked: boolean;
   /** The best re-cut before this one. */
   best: number;
+}
+
+/** The perk of the special hammer in hand (game/hammerPerks.ts). */
+export interface PerkView {
+  id: HammerId;
+  pips: number;
+  max: number;
+  /** The next Perfect that opens a rock sets it off. */
+  ready: boolean;
+  /** A spare shield is up (Streak-Guard). */
+  shield: boolean;
 }
 
 export interface RenderView {
@@ -522,6 +543,10 @@ export interface RenderView {
   recutStage: RecutStage | null;
   /** The cart mole while he crosses the bench. */
   critter: CritterView | null;
+  /** The rule the waiting rock plays by (game/placeRules.ts), and the stars of a shower. */
+  rule?: import('../game/placeRules').RuleView;
+  /** The pips of the hammer in hand; null for one without a perk. */
+  perk: PerkView | null;
 }
 
 export interface PrestigeInfo {
@@ -551,6 +576,8 @@ export interface EngineDeps {
   storage: SaveStorage;
   rng?: () => number; // [0,1)
   now?: () => number; // epoch ms
+  /** Hammer perks charge and pay: the live stage asks for them, the simulated player goes without. */
+  perks?: boolean;
 }
 
 export interface Engine {
@@ -566,6 +593,8 @@ export interface Engine {
   recutBank(): void;
   /** The mole was tapped. */
   claimCritter(): void;
+  /** The buddy's raised hand was tapped. True when it was still up. */
+  highFive(): boolean;
   radiantInfo(): RadiantInfo;
   buyHammer(): boolean;
   buyLuck(): boolean;
@@ -616,6 +645,7 @@ export interface Engine {
   readonly vault: VaultController;
   // ---- v7 ----
   readonly titan: TitanController;
+  readonly pass: PassController;
 }
 
 export interface Point {
@@ -705,7 +735,9 @@ export type UiSound =
   | 'mineHit' | 'mineBreak' | 'mineFind' | 'mineStairs' | 'mineBoss'
   | 'titanIntro' | 'titanSpot' | 'titanPerfect' | 'titanGood' | 'titanGlance' | 'titanTrap' | 'titanPhase'
   | 'titanBreak' | 'titanHeld' | 'titanPrize'
-  | 'radiantHush' | 'radiantChime' | 'moleRoll' | 'moleCatch';
+  | 'radiantHush' | 'radiantChime' | 'moleRoll' | 'moleCatch'
+  | 'buddyPick' | 'highFive' | 'passClaim' | 'arrival' | 'bossEnter' | 'bossPhase' | 'bossDown'
+  | 'perkFull' | 'perkSpend' | 'ruleHit' | 'rulePiece' | 'starLand' | 'cardFlip' | 'sealStep';
 
 export interface SoundSystem {
   /** Attach the capture-phase pointerdown/keydown listeners that create and resume the AudioContext. */
@@ -750,6 +782,8 @@ export interface GeodeDebug {
   grantCoins(n: number): void;
   grantGems(n: number): void;
   forceMega(): void;
+  /** Every pip of the hammer's perk is lit. */
+  forcePerk(): void;
   forceGolden(): void;
   forceChest(): void;
   /** Where the cart mole is, in shell pixels, and the band that takes no swings meanwhile. */

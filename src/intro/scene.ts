@@ -36,6 +36,8 @@ export interface TitleLayout {
   ledgeY: number;
   play: { x: number; y: number; w: number; h: number };
   line: { x: number; y: number; w: number };
+  /** Level and crystals found, close under the logo. */
+  status: { x: number; y: number };
   toggles: { x: number; y: number };
   /** Where the cinematic plays out: the whole geode. */
   stage: { x: number; y: number; r: number };
@@ -62,6 +64,7 @@ export function computeTitleLayout(w: number, h: number): TitleLayout {
       ledgeY: h * 0.8,
       play: { x: cx, y: playY, w: Math.min(w * 0.36, 300), h: ph },
       line: { x: cx, y: playY + ph / 2 + Math.max(27, h * 0.045), w: w * 0.5 },
+      status: { x: cx, y: Math.min(playY - ph / 2 - 24, Math.max(lw * 0.25 + 8, h * 0.275) + lw * 0.285) },
       toggles: { x: cx, y: h - Math.max(28, h * 0.06) },
     };
   }
@@ -82,6 +85,7 @@ export function computeTitleLayout(w: number, h: number): TitleLayout {
     ledgeY,
     play: { x: w / 2, y: playY, w: Math.min(w * 0.72, 320), h: ph },
     line: { x: w / 2, y: lineY, w: w - 24 },
+    status: { x: w / 2, y: logoY + lw * 0.272 },
     toggles: { x: w / 2, y: togglesY },
   };
 }

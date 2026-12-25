@@ -47,6 +47,8 @@ export interface DigBoss {
   weak: number; // The Drifter: the glowing cell
   cracked: number[]; // The Iron Shell: plates already cracked
   beat: number; // swings taken on this floor (The Tremor and The Star Eye)
+  since?: number; // the beat its count to the next attack runs from (0 when left out)
+  mark?: number; // while it winds up: the part to hit to stop the blow
 }
 
 export type DigBossId = 'drifter' | 'shell' | 'tremor' | 'eye';
@@ -94,6 +96,7 @@ export interface DigRun {
   spent?: RelicId[]; // one-use relics already used
   fresh?: boolean; // nothing has been struck on this floor yet
   legacy?: boolean; // a run of the old needle dig: only its haul is left to pay
+  drafts?: number; // relic drafts still owed for the worlds a cart start skipped
 }
 
 export interface CellView {
@@ -122,6 +125,10 @@ export interface BossView {
   cracked: number[];
   eyeOpen: boolean; // the next swing lands on an open eye
   quakeIn: number; // swings until rubble falls again (0: never)
+  attackIn: number; // swings until it strikes, once there is a way to it
+  attackEvery: number; // the longest that count gets
+  mark: number; // hit this part to stop the blow; -1 while it is not winding up
+  threat: string; // what the blow does, in a few words
 }
 
 export interface DigView {
@@ -138,6 +145,7 @@ export interface DigView {
   gear: (GearDef & { level: number; cost: number | null })[];
   milestones: { floor: number; label: string; paid: boolean }[];
   boss: BossView | null;
+  carts: number[]; // floors a dig may start from besides the first (a boss beaten above each)
   combos: { id: string; name: string; text: string; relics: [RelicId, RelicId]; active: boolean }[];
   keptShare: number; // 0..1 of the haul a cave-in leaves
   startSwings: number; // what a new run would begin with
@@ -159,6 +167,8 @@ export type DigEvent =
   | { type: 'chest'; cell: number }
   | { type: 'boss-hit'; cell: number; damage: number; strong: boolean; hp: number; max: number }
   | { type: 'boss-quake'; cell: number }
+  | { type: 'boss-counter'; cell: number; gems: number } // the marked part was hit in time
+  | { type: 'boss-attack'; cell: number; id: DigBossId; lost: number } // the blow lands; `lost` swings
   | { type: 'boss-down'; floor: number; cell: number; gained: DigHaul; swings: number }
   | { type: 'floor-clear'; floor: number; boss: boolean }
   | { type: 'floor'; floor: number; swings: number }
@@ -170,7 +180,8 @@ export type DigEvent =
 
 export interface DigController {
   view(): DigView;
-  start(): boolean;
+  /** Spend a lantern and begin on this floor (1, or one of the view's carts). */
+  start(floor?: number): boolean;
   /** Swing at a block. False if it cannot be struck (not reachable, already open, no swings). */
   mine(cell: number): boolean;
   pickRelic(id: RelicId): boolean;

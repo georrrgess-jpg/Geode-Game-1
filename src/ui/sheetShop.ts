@@ -7,11 +7,12 @@ import {
   DRILL_CHEST_STEP, EMBER_FEVER_BONUS, FEVER_EVERY_CRUSHER, GUARD_COOLDOWN, HAMMER_LOOK_LEVELS,
   HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS, hammerCoinMult, hammerLookForLevel, LUCKY_ODDS_BONUS, STARFALL_GOLDEN_MULT,
 } from '../game/balance';
+import { PERK_PIPS, PERKS } from '../game/hammerPerks';
 import { drawHammerPreview } from '../render/hammerRenderer';
 import { sprite } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { EquippedHammer, HammerId, HammerVisual, MasteryInfo } from '../shared/types';
-import { clamp01, easeOut, glow, rays, sparkle, spotlight } from './art';
+import { clamp01, easeOut, glow, rays, sparkle, spotlight, spriteImg } from './art';
 import { button, el, pop, reducedMotion } from './dom';
 import type { SheetFactory } from './drawers';
 import { paintElement } from './forge';
@@ -26,6 +27,18 @@ const LOOK_ACCENT: Record<string, string> = {
 const SHORT: Record<HammerId, string> = {
   magnet: 'Magnet', guard: 'Guard', fever: 'Fever', prism: 'Prism', lucky: 'Lucky', cosmic: 'Cosmic',
   drill: 'Drill', ember: 'Ember', starfall: 'Starfall',
+};
+
+/** What each hammer is made of, and the picture that stands for it. */
+const ELEMENT: Record<HammerId, [name: string, icon: string]> = {
+  magnet: ['Magnet force', 'icon/trait-volatile'], guard: ['Guard light', 'icon/skills'], fever: ['Forge fire', 'icon/fever'],
+  prism: ['Rainbow glass', 'icon/crystals'], lucky: ['Good luck', 'icon/fortune'], cosmic: ['Outer space', 'icon/star'],
+  drill: ['Deep stone', 'icon/trait-armored'], ember: ['Living embers', 'icon/skill-fever'], starfall: ['Starlight', 'icon/skill-combo'],
+};
+/** What the perk brings, as a picture in the middle of its pips. */
+const PERK_ICON: Record<HammerId, string> = {
+  magnet: 'icon/coin', guard: 'icon/skills', fever: 'icon/fever', prism: 'icon/gem', lucky: 'icon/fortune',
+  cosmic: 'icon/star', drill: 'icon/chest', ember: 'icon/fever', starfall: 'icon/star',
 };
 
 /*
@@ -118,24 +131,69 @@ function paintRoom(c: CanvasRenderingContext2D, accent: string, grade: number, w
   c.fillRect(cx - u * 0.33, top + 1.5, u * 0.77, 2);
 }
 
-/** A hammer portrait redrawn a few times a second into its own canvas. */
-function hammerSprite(visual: HammerVisual): (time: number, size: number, dpr: number) => HTMLCanvasElement {
+/** A slanted band of light, painted once, that is swept over the hammer. */
+let sheenBand: HTMLCanvasElement | null = null;
+function sheen(): HTMLCanvasElement {
+  if (sheenBand) return sheenBand;
+  sheenBand = document.createElement('canvas');
+  sheenBand.width = 64;
+  sheenBand.height = 4;
+  const g = sheenBand.getContext('2d');
+  if (g) {
+    const light = g.createLinearGradient(0, 0, 64, 0);
+    light.addColorStop(0, 'rgba(255,255,255,0)');
+    light.addColorStop(0.42, 'rgba(255,250,225,0.32)');
+    light.addColorStop(0.55, 'rgba(255,255,255,0.85)');
+    light.addColorStop(0.64, 'rgba(255,250,225,0.32)');
+    light.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = light;
+    g.fillRect(0, 0, 64, 4);
+  }
+  return sheenBand;
+}
+
+/** How far the hammer is turned from the front, in radians: slowly to one side and back. */
+const turnAt = (time: number): number => (reducedMotion() ? 0 : Math.sin(time * 1.05) * 0.78);
+
+interface Portrait { front: HTMLCanvasElement; side: HTMLCanvasElement }
+
+/** A hammer portrait and its dark side, redrawn a few times a second into their own canvases. */
+function hammerSprite(visual: HammerVisual): (time: number, size: number, dpr: number) => Portrait {
   const c = document.createElement('canvas');
+  const side = document.createElement('canvas');
+  const both: Portrait = { front: c, side };
   let drawn = -1;
   return (time, size, dpr) => {
     const px = Math.max(1, Math.round(size * 1.3 * dpr));
     const frame = Math.floor(time * HAMMER_FPS);
     if (c.width !== px || frame !== drawn) {
-      if (c.width !== px) c.width = c.height = px;
+      if (c.width !== px) c.width = c.height = side.width = side.height = px;
       drawn = frame;
       const g = c.getContext('2d');
       if (g) {
         g.setTransform(dpr, 0, 0, dpr, px / 2, px / 2);
         g.clearRect(-px, -px, px * 2, px * 2);
         drawHammerPreview(g, visual, 0, 0, size, time);
+        const d = side.getContext('2d');
+        if (d) {
+          // the thickness seen when it turns
+          d.globalCompositeOperation = 'copy';
+          d.drawImage(c, 0, 0);
+          d.globalCompositeOperation = 'source-atop';
+          d.fillStyle = 'rgba(28, 12, 4, 0.72)';
+          d.fillRect(0, 0, px, px);
+        }
+        // the lamp runs over it as it turns
+        g.globalCompositeOperation = 'source-atop';
+        g.rotate(-0.45);
+        const at = Math.sin(turnAt(time) * 1.6) * size * 0.75;
+        g.globalAlpha = 0.75;
+        g.drawImage(sheen(), at - size * 0.17, -size, size * 0.34, size * 2);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
       }
     }
-    return c;
+    return both;
   };
 }
 
@@ -184,7 +242,15 @@ function paintShowcase(
   const s = 0.6 + 0.4 * easeOut(age / 0.35);
   const img = portrait(time, size, Math.min(STAGE_DPR, window.devicePixelRatio || 1));
   const side = size * 1.3 * s;
-  c.drawImage(img, -side / 2, -side / 2, side, side);
+  // it turns in the light until it swings
+  const turn = cycle >= 0 ? 0 : turnAt(time) * Math.min(clamp01(-cycle / 0.35), clamp01((cycle + 2.5) / 0.5));
+  const wide = side * Math.cos(turn);
+  const deep = Math.sin(turn) * size * 0.075;
+  if (Math.abs(deep) > 0.4) {
+    c.drawImage(img.side, -wide / 2 + deep, -side / 2, wide, side);
+    c.drawImage(img.side, -wide / 2 + deep * 0.5, -side / 2, wide, side);
+  }
+  c.drawImage(img.front, -wide / 2, -side / 2, wide, side);
   c.restore();
   paintElement(c, visual, cx, mid, Math.max(size * 0.72, 40), calm ? 0 : time, 8 + Math.min(10, grade * 2));
   if (hit >= 0 && hit < 0.4) {
@@ -298,6 +364,7 @@ export const shopSheet: SheetFactory = (ctx) => {
       ctx.denied(node);
       return;
     }
+    eager = true; // the new hammer strikes the anvil at once
     ctx.refresh();
     const stage = ctx.root.querySelector('.fg-stage');
     if (stage) ctx.sparkle(stage, [getHammer(id).accent, '#FFF4DC', '#FFD23F']);
@@ -346,6 +413,12 @@ export const shopSheet: SheetFactory = (ctx) => {
     stage.appendChild(el('div', 'fg-top', `<em class="fg-state">${
       equipped ? checkIcon() : owned ? '' : lockIcon()}${state}</em>${
       strengths().map(([label, value]) => `<span class="fg-chip"><b>${value}</b><small>${label}</small></span>`).join('')}`));
+    if (def) {
+      const [element, icon] = ELEMENT[def.id];
+      const chip = el('span', 'fg-element', `<b>${element}</b>`);
+      chip.prepend(spriteImg(icon, 'fg-element-art'));
+      stage.appendChild(chip);
+    }
     stage.appendChild(el('div', 'fg-banner', `<h3>${name}</h3><p><small>${kind}</small>${starRow}</p>`));
     for (const d of [-1, 1]) {
       const arrow = button(`fg-arrow ${d < 0 ? 'is-prev' : 'is-next'}`, toIcon(), undefined, () => step(d));
@@ -397,8 +470,32 @@ export const shopSheet: SheetFactory = (ctx) => {
       toGo(s.gems / cost, can ? 'You can afford it!' : `${formatNum(cost - s.gems)} more gems to go`, 'violet');
     }
     foot.appendChild(action);
-    box.append(stage, foot);
+    const can = !owned && !!def && !def.digFloor && s.gems >= def.gemCost;
+    if (can) box.classList.add('is-can');
+    box.append(stage, power(id), foot);
     return box;
+  };
+
+  /** The perk: what the Perfects fill, and what goes off when it is full. */
+  const power = (id: EquippedHammer): HTMLElement => {
+    const row = el('div', 'fg-power');
+    if (id === 'standard') {
+      row.classList.add('is-none');
+      row.append(spriteImg('icon/hammers', 'fg-power-art'), el('p', '', 'Special hammers charge a perk with your Perfects'));
+      return row;
+    }
+    const perk = PERKS[id];
+    const live = engine.view().perk;
+    const pips = live && live.id === id ? live.pips : 0;
+    const ready = pips >= PERK_PIPS;
+    row.classList.toggle('is-ready', ready);
+    const orb = el('span', 'fg-orb', Array.from({ length: PERK_PIPS },
+      (_, i) => `<i class="${i < pips ? 'is-on' : ''}" style="--a:${i * (360 / PERK_PIPS)}deg;--i:${i}"></i>`).join(''));
+    orb.prepend(spriteImg(PERK_ICON[id], 'fg-orb-art'));
+    orb.setAttribute('aria-label', `${pips} of ${PERK_PIPS} charged`);
+    row.append(orb, el('div', 'fg-power-text',
+      `<p><b>${perk.name}</b><em>${ready ? 'Ready!' : pips > 0 ? `${pips} of ${PERK_PIPS}` : `Every ${PERK_PIPS} Perfects`}</em></p><small>${perk.line}</small>`));
+    return row;
   };
 
   /** What is really better about this hammer, as badges for the stage. */

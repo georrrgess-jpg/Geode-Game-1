@@ -8,11 +8,12 @@ import { spriteImg } from './art';
 import { animate, burst, button, centreIn, el, flyIcons, reducedMotion, type UiContext } from './dom';
 import { checkIcon, closeIcon, coinIcon, gemIcon } from './icons';
 import './kit';
+import { type Grand, grandeur, type Light, worthOf } from './prizeStage';
 import {
-  CHEST_AJAR, CHEST_DROP, CHEST_KNOCKS, CHEST_OPEN, GIFT_WIND, paintChestScene, paintGiftScene, paintHonourScene,
+  CHEST_AJAR, CHEST_DROP, CHEST_KNOCKS, CHEST_OPEN, GIFT_WIND, paintChestScene, paintGiftScene, paintHonourScene, STAMP_AT,
   type Zone,
 } from './rewardScene';
-import { mergeRewards } from './sheetRoad';
+import { mergeRewards, powerCredit, rankAt, rankSprite, unlocksAt } from './sheetRoad';
 import { rewardTile } from './text';
 import './rewards.css';
 
@@ -34,12 +35,23 @@ export interface WalletTargets {
 
 /** Seconds between one prize leaping out and the next. */
 const CARD_STEP = 0.3;
+/** A tap that hurries must not also collect: the button takes taps from anywhere only after this. */
+const ANYWHERE_MS = 420;
+/** What is left of a sequence plays out in this long once the player taps. */
+const HURRY_MS = 260;
 /** The scenes are soft, large pictures: this is sharp enough and much cheaper than full density. */
 const SCENE_DPR = 1.25;
 
 interface Purse {
   coins: number;
   gems: number;
+}
+
+/** One moment of a sequence that is still to come. */
+interface Beat {
+  at: number;
+  id: number;
+  fn: () => void;
 }
 
 interface Wallet {
@@ -53,15 +65,34 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
   const { engine, sound } = ui;
   let node: HTMLElement | null = null;
   let stops: Array<() => void> = [];
-  let timers: number[] = [];
+  let beats: Beat[] = [];
   let holding = false;
 
+  const arm = (beat: Beat, ms: number): void => {
+    beat.at = performance.now() + ms;
+    beat.id = window.setTimeout(() => {
+      beats = beats.filter((b) => b !== beat);
+      beat.fn();
+    }, ms);
+  };
   const later = (ms: number, fn: () => void): void => {
-    timers.push(window.setTimeout(fn, ms));
+    const beat: Beat = { at: 0, id: 0, fn };
+    beats.push(beat);
+    arm(beat, ms);
   };
   const clearTimers = (): void => {
-    timers.forEach((t) => window.clearTimeout(t));
-    timers = [];
+    beats.forEach((b) => window.clearTimeout(b.id));
+    beats = [];
+  };
+  /** Nobody waits for a show: everything still to come plays, in order, in a quarter of a second. */
+  const hurry = (): void => {
+    const now = performance.now();
+    const last = beats.reduce((m, b) => Math.max(m, b.at - now), 0);
+    if (last <= HURRY_MS) return;
+    for (const b of beats) {
+      window.clearTimeout(b.id);
+      arm(b, Math.max(0, b.at - now) * (HURRY_MS / last));
+    }
   };
 
   const close = (): void => {
@@ -125,17 +156,17 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     }, SCENE_DPR));
   };
 
-  /** Count a figure up to `to`. */
-  const roll = (node: HTMLElement, from: number, to: number, ms: number): void => {
+  /** Count a figure up to `to`; `end` is what it reads when it gets there. */
+  const roll = (node: HTMLElement, from: number, to: number, ms: number, end = formatNum(to), sign = ''): void => {
     if (reducedMotion() || Math.abs(to - from) < 1) {
-      node.textContent = formatNum(to);
+      node.textContent = end;
       return;
     }
     const start = performance.now();
     let frame = 0;
     const step = (): void => {
       const k = Math.min(1, (performance.now() - start) / ms);
-      node.textContent = formatNum(Math.floor(from + (to - from) * (1 - Math.pow(1 - k, 3))));
+      node.textContent = k < 1 ? sign + formatNum(Math.floor(from + (to - from) * (1 - Math.pow(1 - k, 3)))) : end;
       if (k < 1) frame = requestAnimationFrame(step);
     };
     step();
@@ -187,7 +218,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
   /** A prize, shown as a jewelled tile. */
   const prizeTile = (r: Reward, tier: number): HTMLElement => {
     const t = rewardTile(r, tier);
-    const tile = el('div', `rw-tile is-${r.kind}`);
+    const tile = el('div', `rw-tile is-${r.kind} is-g${worthOf(r)}`);
     tile.style.setProperty('--hue', t.hue);
     tile.setAttribute('role', 'img');
     tile.setAttribute('aria-label', t.label);
@@ -199,8 +230,17 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const word = r.kind === 'boost' ? `${r.amount} cracks` : r.kind === 'chest' ? (r.amount === 1 ? 'chest' : 'chests')
       : r.kind === 'workshop' ? 'room' : r.kind;
     art.appendChild(el('i', 'rw-tile-burst'));
-    tile.append(art, el('b', figure.length > 5 ? 'is-long' : '', figure), el('small', '', word));
+    tile.append(el('i', 'rw-tile-flare'), art, el('b', figure.length > 5 ? 'is-long' : '', figure), el('small', '', word));
     return tile;
+  };
+
+  /** The figure on a tile runs up from nothing as it lands. */
+  const countUp = (tile: HTMLElement, r: Reward, tier: number): void => {
+    const figure = tile.querySelector<HTMLElement>('b');
+    const end = figure?.textContent ?? '';
+    const sign = end.startsWith('+') ? '+' : '';
+    const to = r.kind === 'coins' ? rewardCoins(r.amount, tier) : /^\+?\d+$/.test(end) ? Number(end.replace('+', '')) : 0;
+    if (figure && to > 2) roll(figure, to * 0.1, to, 460, end, sign);
   };
 
   /** Put a row (or grid) of prize tiles into `list`. */
@@ -212,10 +252,13 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
   };
 
   /**
-   * Each tile leaps out of `from`, arcs above its place and lands. Returns when the last has
-   * landed (ms).
+   * Each tile leaps out of `from`, arcs above its place and lands with weight: the light of the
+   * stage goes over to its colour and its figure runs up. Returns when the last has landed (ms).
    */
-  const leap = (tiles: HTMLElement[], rewards: Reward[], tier: number, from: () => { x: number; y: number }, start: number): number => {
+  const leap = (
+    tiles: HTMLElement[], rewards: Reward[], tier: number, from: () => { x: number; y: number }, start: number,
+    landed: (hue: string) => void,
+  ): number => {
     const gap = Math.min(CARD_STEP, 1.4 / Math.max(1, tiles.length));
     tiles.forEach((tile, i) => {
       const at = (start + i * gap) * 1000;
@@ -238,10 +281,40 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       });
       later(at + 300, () => {
         const c = centreIn(ui.root, tile);
-        burst(fxLayer, c.x, c.y, [rewardTile(rewards[i]!, tier).hue, '#FFF4DC', '#FFD23F'], 18, 92);
+        const hue = rewardTile(rewards[i]!, tier).hue;
+        const great = worthOf(rewards[i]!);
+        burst(fxLayer, c.x, c.y, [hue, '#FFF4DC', '#FFD23F'], 16 + great * 8, 88 + great * 22);
+        tile.classList.add('is-landed');
+        countUp(tile, rewards[i]!, tier);
+        landed(hue);
       });
     });
     return (start + tiles.length * gap) * 1000 + 420;
+  };
+
+  /** The Collect button, once every prize is down. Then a tap anywhere counts as pressing it. */
+  const collectButton = (n: HTMLElement, actions: HTMLElement, id: string, tiles: HTMLElement[], rewards: Reward[], bank: Wallet): void => {
+    const ok = button('btn btn-green btn-big can-buy', rewards.length > 3 ? 'Collect all' : 'Collect', id, () => {
+      if (ok.disabled) return;
+      ok.disabled = true;
+      sound.ui('claim');
+      n.classList.add('is-taken');
+      bank.take(tiles, rewards);
+      later(reducedMotion() ? 0 : 900, close);
+    });
+    actions.appendChild(ok);
+    animate(ok, [{ transform: 'scale(0.4)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)' }], { duration: 300 });
+    ok.focus({ preventScroll: true });
+    const since = performance.now();
+    n.addEventListener('click', () => {
+      if (!ok.disabled && performance.now() - since > ANYWHERE_MS) ok.click();
+    });
+  };
+
+  const turnLight = (light: Light, hue: string, age: number): void => {
+    light.from = light.to;
+    light.to = hue;
+    light.at = age;
   };
 
   const chest = (): void => {
@@ -260,12 +333,18 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     n.appendChild(col);
     let age = 0;
     let openedAt = -1;
+    let grand: Grand = 0;
+    const light: Light = { from: '#FFD24A', to: '#FFD24A', at: 0 };
     scene(n, stage, (ctx, w, h, zone, a) => {
       age = a;
-      paintChestScene(ctx, w, h, zone, { age: a, since: openedAt >= 0 ? a - openedAt : -1, calm: reducedMotion() });
+      paintChestScene(ctx, w, h, zone, { age: a, since: openedAt >= 0 ? a - openedAt : -1, calm: reducedMotion(), grand, light });
     });
     const open = (): void => {
-      if (openedAt >= 0 || node !== n) return;
+      if (node !== n) return;
+      if (openedAt >= 0) {
+        hurry();
+        return;
+      }
       holding = true;
       const got = engine.openChest();
       if (!got) {
@@ -276,7 +355,11 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       const rewards = mergeRewards(got);
       const tier = engine.state().selectedTier;
       openedAt = age;
-      n.classList.add('is-open');
+      grand = grandeur(rewards);
+      // the knocks still to come belong to a closed chest
+      clearTimers();
+      later(0, () => n.classList.add('is-covering'));
+      n.classList.add('is-open', `is-grand-${grand}`);
       sound.ui('chestOpen');
       hint.remove();
       const { list, tiles } = prizeList(rewards, tier);
@@ -285,22 +368,11 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
         const c = centreIn(ui.root, stage);
         return { x: c.x, y: c.y };
       };
-      const done = leap(tiles, rewards, tier, mouth, 0.55);
+      const done = leap(tiles, rewards, tier, mouth, 0.55, (hue) => turnLight(light, hue, age));
       const at = mouth();
-      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8'], 46, 200);
+      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8'], 46, 170 + grand * 30);
       later(140, () => burst(fxLayer, at.x, at.y - 40, ['#FF6AD5', '#B78CFF', '#FFFFFF'], 30, 140));
-      later(done, () => {
-        const ok = button('btn btn-green btn-big can-buy', rewards.length > 3 ? 'Collect all' : 'Collect', 'chest-claim', () => {
-          if (ok.disabled) return;
-          ok.disabled = true;
-          sound.ui('claim');
-          bank.take(tiles, rewards);
-          later(reducedMotion() ? 0 : 1000, close);
-        });
-        actions.appendChild(ok);
-        animate(ok, [{ transform: 'scale(0.4)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)' }], { duration: 300 });
-        ok.focus({ preventScroll: true });
-      });
+      later(done, () => collectButton(n, actions, 'chest-claim', tiles, rewards, bank));
     };
     n.addEventListener('click', open);
     later(CHEST_DROP * 1000, () => sound.ui('chestShake'));
@@ -317,7 +389,11 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const rewards = mergeRewards(got);
     const tier = engine.state().selectedTier;
     void preloadSprites('icon/trophy', 'icon/star', 'icon/coin', 'icon/gem');
-    const n = shell('granted-modal is-open', 'reveal', title);
+    const grand = grandeur(rewards);
+    const n = shell(`granted-modal is-open is-grand-${grand}`, 'reveal', title);
+    // one level: its number is struck on the badge, and what it opens is dealt as cards
+    const level = Number(/^Level (\d+)/.exec(title)?.[1] ?? 0) || null;
+    const opens = level ? unlocksAt(level, powerCredit(engine)) : [];
     const col = el('div', 'rw-col');
     const stage = el('div', 'rw-zone');
     const actions = el('div', 'rw-actions');
@@ -330,27 +406,41 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     if (rewards.length > 3) n.classList.add('is-crowded');
     const bank = wallet(before);
     const { list, tiles } = prizeList(rewards, tier);
-    col.append(bank.node, el('div', 'rw-ribbon', `<i></i><span>${title}</span>`), stage, list, actions);
+    col.append(bank.node, el('div', 'rw-ribbon', `<i></i><span>${title}</span>`), stage, list);
+    const cards = opens.map((u) => el('span', 'rw-unlock', `<i>${u.icon}</i><b>${u.text}</b>`));
+    if (cards.length) {
+      const box = el('div', 'rw-unlocks', '<small>Now unlocked</small>');
+      const row = el('div', 'rw-unlock-row');
+      row.append(...cards);
+      box.appendChild(row);
+      col.appendChild(box);
+    }
+    col.appendChild(actions);
     n.appendChild(col);
-    scene(n, stage, (ctx, w, h, zone, age) => paintHonourScene(ctx, w, h, zone, age, reducedMotion()));
-    sound.ui('chestOpen');
-    later(320, () => {
+    let age = 0;
+    const rank = rankAt(level ?? engine.state().artisanLevel);
+    const light: Light = { from: rank.hue, to: rank.hue, at: 0 };
+    const badge = rankSprite(level ?? 1);
+    void preloadSprites(badge);
+    scene(n, stage, (ctx, w, h, zone, a) => {
+      age = a;
+      paintHonourScene(ctx, w, h, zone, { age: a, calm: reducedMotion(), level, badge, hue: rank.hue, grand, light });
+    });
+    sound.ui('chestShake');
+    later(STAMP_AT * 1000, () => {
+      n.classList.add('is-struck');
+      sound.ui('chestOpen');
       const at = centreIn(ui.root, stage);
-      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF6AD5', '#2FE6C8'], 34, 140);
+      burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF6AD5', '#2FE6C8'], 34, 130 + grand * 26);
     });
-    const done = leap(tiles, rewards, tier, () => centreIn(ui.root, stage), 0.6);
-    later(done, () => {
-      const ok = button('btn btn-green btn-big can-buy', rewards.length > 3 ? 'Collect all' : 'Collect', 'reveal-continue', () => {
-        if (ok.disabled) return;
-        ok.disabled = true;
-        sound.ui('claim');
-        bank.take(tiles, rewards);
-        later(reducedMotion() ? 0 : 1000, close);
-      });
-      actions.appendChild(ok);
-      animate(ok, [{ transform: 'scale(0.4)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)' }], { duration: 300 });
-      ok.focus({ preventScroll: true });
-    });
+    const down = leap(tiles, rewards, tier, () => centreIn(ui.root, stage), STAMP_AT + 0.24, (hue) => turnLight(light, hue, age));
+    const done = down + cards.length * 110;
+    cards.forEach((c, i) => later(down - 160 + i * 110, () => {
+      c.classList.add('is-in');
+      sound.ui('tick');
+    }));
+    n.addEventListener('click', hurry);
+    later(done, () => collectButton(n, actions, 'reveal-continue', tiles, rewards, bank));
   };
 
   const daily = (): void => {
@@ -398,6 +488,9 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
 
     let age = 0;
     let openedAt = -1;
+    const grand = grandeur(todays);
+    const light: Light = { from: '#FFD24A', to: '#FFD24A', at: 0 };
+    n.classList.add(`is-grand-${grand}`);
 
     const claim = button(
       `btn btn-big rw-claim ${info.claimable ? 'btn-gold can-buy' : 'btn-slate'}`,
@@ -429,12 +522,13 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
           burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF6AD5', '#2FE6C8'], 44, 180);
           week.querySelector<HTMLElement>('.is-today')?.classList.add('is-got', 'just-got');
           tiles.forEach((t) => t.classList.remove('is-hidden'));
-          leap(tiles, todays, tier, mouth, 0.12);
+          leap(tiles, todays, tier, mouth, 0.12, (hue) => turnLight(light, hue, age));
         });
         later(wind + 1900, () => {
           bank.take(tiles, rewards);
-          later(1000, close);
+          later(900, close);
         });
+        window.setTimeout(() => n.addEventListener('click', hurry), 0);
       },
     );
     claim.disabled = !info.claimable;
@@ -443,7 +537,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     scene(n, stage, (ctx, w, h, zone, a) => {
       age = a;
       paintGiftScene(ctx, w, h, zone, {
-        age: a, since: openedAt >= 0 ? a - openedAt : -1, ready: info.claimable, calm: reducedMotion(),
+        age: a, since: openedAt >= 0 ? a - openedAt : -1, ready: info.claimable, calm: reducedMotion(), grand, light,
       });
     });
     sound.ui('open');

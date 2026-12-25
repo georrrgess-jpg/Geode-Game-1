@@ -6,6 +6,7 @@ import './styles.css';
 import { createSound, soundBusy } from './audio/sound';
 import { createEngine } from './game/engine';
 import { createRenderer } from './render/renderer';
+import { onHighFive } from './render/buddyStage';
 import { radiantOpensAt } from './render/fxRadiant'; // after the renderer, which sets the order of the layers
 import { createQuality } from './render/quality';
 import { createStorage } from './save/storage';
@@ -34,7 +35,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const carried = (hotData as { save?: SaveState } | undefined)?.save;
   if (carried) storage.save(carried);
 
-  const engine = createEngine({ storage });
+  const engine = createEngine({ storage, perks: true });
   const { selectedTier: here } = engine.state();
   /** What the bench needs is decoded at once; the rest is only fetched, once the title is over. */
   const benchArt = preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/', 'buddy/');
@@ -52,6 +53,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   sound.handle({ type: 'select-tier', tier: save.selectedTier }); // the music of the saved place
 
   const renderer = createRenderer(canvas);
+  onHighFive(() => engine.highFive());
   const hud = createHud(hudRoot, engine, sound);
   const tutorial = createTutorial(shell, engine, sound);
 
@@ -60,7 +62,11 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     sound.handle(e);
     hud.handle(e);
     tutorial.handle(e);
+    if (e.type === 'high-five') sound.ui('highFive');
+    else if (e.type === 'buddy-chip') setTimeout(() => sound.ui('buddyPick'), 200); // as the pick lands
     if (e.type === 'critter-out') sound.ui('moleRoll');
+    if (e.type === 'perk-charge' && e.full) sound.ui('perkFull');
+    if (e.type === 'perk-fire') sound.ui('perkSpend');
     else if (e.type === 'radiant') {
       // the hush, then the chime as the shell gives and the light breaks out
       sound.ui('radiantHush');

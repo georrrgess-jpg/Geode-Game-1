@@ -1,6 +1,6 @@
 /**
- * Upgrade details for Power, Fortune and Buddy: the thing itself on the workbench, what it does now
- * against next level, the short track to the next prize, what comes after, and one big button.
+ * Upgrade details for Power, Fortune and Buddy: the thing itself on a lit stage, now against next on
+ * two cards, a road of what comes at which level in pictures, and one big button.
  * Buying updates everything in place, so the animation is never cut off. Styles: upgrade.css.
  */
 import { BUDDY_FORMS, UPGRADE_INFO } from '../data/rewards';
@@ -16,10 +16,10 @@ import { drawHammerPreview } from '../render/hammerRenderer';
 import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Rarity, UpgradeKind } from '../shared/types';
 import './upgrade.css';
-import { glow, pedestalBase, rays, sparkle, spotlight } from './art';
+import { pedestalBase, sparkle, spriteImg } from './art';
 import { burst, centreIn, el, flyIcons, holdRepeat, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
-import { checkIcon, coinIcon, gemIcon, lockIcon, toIcon, trophyIcon } from './icons';
+import { buddyIcon, checkIcon, cloverIcon, coinIcon, crackIcon, gemIcon, geodeIcon, hammerIcon, lockIcon, toIcon, trophyIcon } from './icons';
 import { bar as kitBar, divider } from './kit';
 import { atLimit, bonusText, coinsPerCrack, levelOfMax, oddsBar, percentText, secondsText, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
 
@@ -60,13 +60,15 @@ function formName(kind: UpgradeKind, level: number): string {
 function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(): void } {
   const { engine } = ctx;
   const look = UPGRADE_LOOK[kind];
-  const node = el('div', `uw-stage is-${kind}`);
+  // the light is CSS: the canvas only draws the thing itself
+  const node = el('div', `uw-stage is-${kind}`, '<i class="uw-beams"></i><i class="uw-lamp"></i>');
   node.style.setProperty('--hue', look.hue);
   node.style.setProperty('--deep', look.deep);
   const plate = el('div', 'uw-plate', '<small>Level</small><b></b>');
   const seal = el('i', 'uw-seal', 'MAX');
 
   if (kind === 'luck') {
+    const crest = el('div', 'uw-crest', cloverIcon());
     const row = el('div', 'uw-geodes');
     for (const r of RARITIES) {
       const cell = el('div', 'uw-geode');
@@ -81,38 +83,24 @@ function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(
       );
       row.appendChild(cell);
     }
-    node.append(row, plate, seal);
+    node.append(crest, row, plate, seal);
   } else {
     const paint = kind === 'hammer'
       ? (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
-        const size = Math.min(w * 0.52, h * 0.88);
-        spotlight(c, w, w / 2, h * 0.88, size * 0.85, look.hue, time);
-        pedestalBase(c, w / 2, h * 0.88, size * 0.42);
-        drawHammerPreview(c, hammerLookForLevel(upgradeLevel(engine, kind)), w / 2, h * 0.88 - size * 0.52 + Math.sin(time * 2) * 3, size, time);
+        const size = Math.min(w * 0.56, h * 0.94);
+        pedestalBase(c, w / 2, h * 0.87, size * 0.44);
+        drawHammerPreview(c, hammerLookForLevel(upgradeLevel(engine, kind)), w / 2, h * 0.87 - size * 0.5 + Math.sin(time * 2) * 3, size, time);
       }
       : (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
-        const size = Math.min(w * 0.46, h * 0.76);
-        rays(c, w / 2, h / 2, size, 12, time * 0.25, look.hue, 0.45);
-        glow(c, w / 2, h / 2, size * 0.8, look.hue, 0.6);
-        pedestalBase(c, w / 2, h * 0.86, size * 0.55);
+        const size = Math.min(w * 0.5, h * 0.84);
+        pedestalBase(c, w / 2, h * 0.86, size * 0.52);
         drawBuddyPreview(c, BUDDY_FORMS[buddyForm(upgradeLevel(engine, kind))]!.form, w / 2, h * 0.86 - size / 2, size, time);
         for (let i = 0; i < 5; i++) {
           const a = time * 0.8 + i * 1.26;
           sparkle(c, w / 2 + Math.cos(a) * size * 0.8, h / 2 + Math.sin(a) * size * 0.34, 3 + 3 * Math.abs(Math.sin(time * 3 + i)), '#FFF8DC');
         }
       };
-    const art = ctx.canvas('uw-art', paint);
-    // the next look waits in the corner
-    const goal = el('div', 'uw-goal', '<small></small>');
-    goal.prepend(ctx.canvas('uw-goal-art', (c, time, w, h) => {
-      const next = nextForm(kind, upgradeLevel(engine, kind));
-      if (!next) return;
-      if (kind === 'hammer') {
-        drawHammerPreview(c, HAMMER_LOOK_LEVELS.find((l) => l.level === next.level)!.visual, w / 2, h / 2, Math.min(w, h) * 0.95, time);
-      } else drawBuddyPreview(c, BUDDY_FORMS.find((f) => f.level === next.level)!.form, w / 2, h / 2, Math.min(w, h) * 0.92, time);
-    }));
-    const caption = el('div', 'uw-caption', '<b></b><small></small>');
-    node.append(art, plate, goal, seal, caption);
+    node.append(ctx.canvas('uw-art', paint), plate, seal, el('div', 'uw-caption', '<b></b><small></small>'));
   }
 
   return {
@@ -122,13 +110,10 @@ function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(
       setText(plate.querySelector('b')!, String(level));
       if (kind === 'luck') return;
       const next = nextForm(kind, level);
-      const goal = node.querySelector<HTMLElement>('.uw-goal')!;
-      goal.hidden = !next;
-      if (next) goal.querySelector('small')!.textContent = `New at ${next.level}`;
       node.querySelector('.uw-caption b')!.textContent = formName(kind, level);
       node.querySelector('.uw-caption small')!.textContent =
-        kind === 'chisel' && level === 0 ? `Joins at Buddy 1`
-          : next ? `Next: ${next.name}` : kind === 'hammer' ? 'The finest hammer there is' : 'Fully grown';
+        kind === 'chisel' && level === 0 ? 'Joins you at level 1'
+          : next ? `Becomes ${next.name} at level ${next.level}` : kind === 'hammer' ? 'The finest hammer there is' : 'Fully grown';
     },
   };
 }
@@ -141,6 +126,8 @@ interface Stat {
   /** Null when this level changes nothing. */
   next: string | null;
   hue?: string;
+  /** What one more level adds to the big number. */
+  plus?: string;
 }
 
 function stats(ctx: SheetContext, kind: UpgradeKind): Stat[] {
@@ -156,7 +143,7 @@ function stats(ctx: SheetContext, kind: UpgradeKind): Stat[] {
     const perfect = GRADE_MULT.PERFECT * heavyMult(heavy, 'PERFECT');
     const jackpot = GRADE_MULT.JACKPOT * heavyMult(heavy, 'JACKPOT');
     return [
-      row('Good hit pays', formatNum(good), formatNum(next)),
+      { ...row('A Good hit pays', formatNum(good), formatNum(next)), plus: next > good ? `+${formatNum(next - good)}` : '' },
       row('Perfect hit', formatNum(niceCoins(good * perfect)), formatNum(niceCoins(next * perfect))),
       row('Jackpot', formatNum(niceCoins(good * jackpot)), formatNum(niceCoins(next * jackpot))),
     ];
@@ -181,26 +168,32 @@ function stats(ctx: SheetContext, kind: UpgradeKind): Stat[] {
   ];
 }
 
+/** Two cards, what it does now and what it will do, with the smaller numbers on a strip below. */
 function board(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(): void } {
   const { engine } = ctx;
   const node = el('div', 'uw-board');
+  const lead = kind === 'hammer' ? coinIcon() : kind === 'luck' ? geodeIcon() : buddyIcon();
   return {
     node,
     sync() {
       const level = upgradeLevel(engine, kind);
       const max = atLimit(engine, kind);
-      const arrow = `<i class="uw-arrow">${toIcon()}</i>`;
+      const hammer = engine.state().equippedHammer;
+      const [main, ...rest] = stats(ctx, kind);
+      if (!main) return;
+      const odds = (l: number): string => (kind === 'luck' ? oddsBar(l, hammer) : '');
       node.innerHTML =
-        `<div class="uw-board-head"><span>Now · Lv ${level}</span><span>${max ? 'Maxed out' : `Next · Lv ${level + 1}`}</span></div>` +
-        stats(ctx, kind)
-          .map((s, i) =>
-            `<div class="uw-stat${i === 0 ? ' is-lead' : ''}${s.next === null ? ' is-same' : ''}"${s.hue ? ` style="--rar:${s.hue}"` : ''}>` +
-              `<small>${s.hue ? '<u></u>' : ''}${s.label}</small><span>${s.now}</span>${arrow}<b>${max ? 'MAX' : s.next ?? s.now}</b></div>`)
-          .join('') +
-        // the whole spread at a glance: this level, then the next
-        (kind === 'luck'
-          ? `<div class="uw-odds">${oddsBar(level, engine.state().equippedHammer)}${max ? '' : oddsBar(level + 1, engine.state().equippedHammer)}</div>`
-          : '');
+        '<div class="uw-duel">' +
+          `<div class="uw-side is-now"><small>Now, level ${level}</small><b>${lead}${main.now}</b><span>${main.label}</span>${odds(level)}</div>` +
+          `<i class="uw-arrow">${max ? checkIcon() : toIcon()}</i>` +
+          (max
+            ? `<div class="uw-side is-next is-top"><small>Highest level</small><b>${trophyIcon()}MAX</b><span>Nothing left to add</span></div>`
+            : `<div class="uw-side is-next"><small>Next, level ${level + 1}</small><b>${lead}${main.next ?? main.now}</b><span>${main.label}${main.plus ? `<em>${main.plus}</em>` : ''}</span>` +
+              `${odds(level + 1)}</div>`) +
+        '</div>' +
+        `<div class="uw-lines">${rest.map((x) =>
+          `<div class="uw-stat${x.next === null ? ' is-same' : ''}"${x.hue ? ` style="--rar:${x.hue}"` : ''}>` +
+            `<small>${x.hue ? '<u></u>' : ''}${x.label}</small><span>${x.next === null ? '' : `<s>${x.now}</s>${toIcon()}`}<b>${x.next ?? x.now}</b></span></div>`).join('')}</div>`;
     },
   };
 }
@@ -209,75 +202,128 @@ function board(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(
 
 interface Mark {
   level: number;
+  /** The whole prize in words, for the banner. */
   text: string;
+  /** The one thing to say under the picture. */
+  label: string;
+  pic: HTMLElement;
+  gems: boolean;
 }
 
-/** Every level that brings something, from the last one reached onwards. */
-function marks(level: number, kind: UpgradeKind): Mark[] {
-  const out: Mark[] = [];
+const picture = (icon: string): HTMLElement => el('span', 'uw-pic-ico', icon);
+
+/** Everything a level brings, or nothing at all. */
+function markAt(ctx: SheetContext, kind: UpgradeKind, l: number): Mark | null {
+  const gems = l % MILESTONE_EVERY === 0;
+  const gemText = `${MILESTONE_GEMS} gems`;
   if (kind === 'chisel') {
-    for (let l = 1; l <= BUDDY_CAP; l++) {
-      const form = BUDDY_FORMS.find((f) => f.level === l);
-      const count = l > 1 && buddyCount(l) > buddyCount(l - 1);
-      const chips = l > 1 && buddyChipMax(l) > buddyChipMax(l - 1);
-      const bits = [form ? form.name : '', count ? `${buddyCount(l)} buddies` : '', chips ? `${buddyChipMax(l)} chips` : '']
-        .filter(Boolean);
-      if (l % MILESTONE_EVERY === 0) bits.push(`${MILESTONE_GEMS} gems`);
-      if (bits.length) out.push({ level: l, text: bits.join(', ') });
-    }
-    return out;
+    const form = BUDDY_FORMS.find((f) => f.level === l);
+    const count = l > 1 && buddyCount(l) > buddyCount(l - 1);
+    const chips = l > 1 && buddyChipMax(l) > buddyChipMax(l - 1);
+    const bits = [form?.name ?? '', count ? `${buddyCount(l)} buddies` : '', chips ? `${buddyChipMax(l)} chips` : '', gems ? gemText : ''].filter(Boolean);
+    if (!bits.length) return null;
+    const pic = form || count ? spriteImg(`buddy/${buddyForm(l)}-idle`, 'uw-pic-img', buddyIcon()) : picture(chips ? crackIcon() : gemIcon());
+    return { level: l, text: bits.join(', '), label: bits[0]!, pic, gems };
   }
+  if (kind === 'luck') {
+    // Fortune's cap falls between milestones: it is its own last mark
+    if (l !== 1 && !gems && l !== LUCK_MAX) return null;
+    const { equippedHammer, selectedTier } = ctx.engine.state();
+    const shell = l < 10 ? 'common' : l < 20 ? 'rare' : l < LUCK_MAX ? 'epic' : 'mythic';
+    const label = `${rarePercent(l, equippedHammer)}% rare`;
+    return {
+      level: l, text: l === LUCK_MAX ? 'Fully lucky' : [label, gems ? gemText : ''].filter(Boolean).join(', '), label, gems,
+      pic: spriteImg(`geode/${selectedTier}-${shell}`, 'uw-pic-img', geodeIcon()),
+    };
+  }
+  if (l !== 1 && !gems) return null;
+  const form = HAMMER_LOOK_LEVELS.find((x) => x.level === l);
+  const surge = l > 1 && l % POWER_SURGE_EVERY === 0;
+  const bits = [form?.name ?? '', surge ? `Pay ×${POWER_SURGE_MULT}` : '', gems ? gemText : ''].filter(Boolean);
+  return {
+    level: l, text: bits.join(', '), label: bits[0]!, gems,
+    pic: form ? spriteImg(`hammer/${form.visual}`, 'uw-pic-img', hammerIcon()) : picture(surge ? hammerIcon() : gemIcon()),
+  };
+}
+
+const ROAD_LENGTH = 9;
+
+/** The marks around `level`: one behind the last reached, then as many as the road shows. */
+function marksFrom(ctx: SheetContext, kind: UpgradeKind, level: number): Mark[] {
   const cap = upgradeCap(kind);
-  const lastMark = Math.floor(cap / MILESTONE_EVERY) * MILESTONE_EVERY;
-  const reached = Math.floor(level / MILESTONE_EVERY) * MILESTONE_EVERY;
-  const start = Math.max(MILESTONE_EVERY, Math.min(reached, lastMark - MILESTONE_EVERY * 2));
-  for (let l = start; out.length < 6 && l <= cap; l += MILESTONE_EVERY) {
-    const form = kind === 'hammer' ? HAMMER_LOOK_LEVELS.find((x) => x.level === l) : undefined;
-    const surge = kind === 'hammer' && l % POWER_SURGE_EVERY === 0;
-    const bits = [form?.name ?? '', surge ? `Pay ×${POWER_SURGE_MULT}` : '', `${MILESTONE_GEMS} gems`].filter(Boolean);
-    out.push({ level: l, text: bits.join(', ') });
+  const out: Mark[] = [];
+  let behind = 0;
+  for (let l = Math.min(level, cap); l >= 1 && behind < 2; l--) {
+    const m = markAt(ctx, kind, l);
+    if (!m) continue;
+    out.unshift(m);
+    behind++;
   }
-  // Fortune's cap falls between milestones: it is its own last mark
-  if (out[out.length - 1]?.level === lastMark && lastMark < cap) out.push({ level: cap, text: 'Fully lucky' });
+  for (let l = level + 1; out.length < ROAD_LENGTH && l <= cap; l++) {
+    const m = markAt(ctx, kind, l);
+    if (m) out.push(m);
+  }
   return out;
 }
 
+/** A picture road: every level that brings something, a bead where you stand, the way walked lit up. */
 function track(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(bought: boolean): void } {
   const { engine } = ctx;
   const node = el('div', 'uw-road');
-  const short = el('div', 'uw-track');
-  const later = el('div', 'uw-later');
-  node.append(short, later);
+  const head = el('div', 'uw-road-head');
+  const pan = el('div', 'uw-pan');
+  const list = el('ol', 'uw-miles');
+  pan.append(list);
+  node.append(head, pan);
+  let marks: Mark[] = [];
+
+  const build = (level: number): void => {
+    marks = marksFrom(ctx, kind, level);
+    list.replaceChildren(el('i', 'uw-rail', '<i></i>'), ...marks.map((m) => {
+      const mile = el('li', 'uw-mile', `<b>${m.level}</b><span>${m.label}</span>`);
+      const pic = el('i', 'uw-pic');
+      pic.append(m.pic);
+      if (m.gems) pic.append(el('em', '', `${gemIcon()}${MILESTONE_GEMS}`));
+      mile.prepend(pic);
+      return mile;
+    }), el('i', 'uw-bead', '<b></b>'));
+    list.style.setProperty('--n', String(marks.length));
+  };
+
   return {
     node,
     sync(bought) {
       const level = upgradeLevel(engine, kind);
-      const all = marks(level, kind);
-      const at = all.findIndex((m) => m.level > level);
-      const next = at < 0 ? undefined : all[at];
-      if (!next) {
-        short.innerHTML = `<div class="uw-track-head">${trophyIcon()}<span><small>Every prize collected</small><b>Nothing left to unlock</b></span></div>`;
-        later.replaceChildren();
-        return;
-      }
-      const from = at > 0 ? all[at - 1]!.level : 0;
-      let cells = '';
-      for (let l = from + 1; l <= next.level; l++) {
-        const done = l <= level;
-        cells += `<i class="${done ? 'is-done' : ''}${l === level && bought ? ' just-filled' : ''}${l === level + 1 ? ' is-next' : ''}` +
-          `${l === next.level ? ' is-prize' : ''}">${l === next.level ? gemIcon() : ''}<span>${l}</span></i>`;
-      }
-      const left = next.level - level;
-      short.innerHTML =
-        `<div class="uw-track-head">${gemIcon()}<span><small>${left} ${left === 1 ? 'level' : 'levels'} to Lv ${next.level}</small><b>${next.text}</b></span></div>` +
-        `<div class="uw-cells">${cells}</div>`;
-      const rest = all.slice(at + 1, at + 4);
-      later.replaceChildren();
-      if (!rest.length) return;
-      later.appendChild(divider('After that'));
-      const list = el('ol');
-      for (const m of rest) list.appendChild(el('li', '', `<b>${m.level}</b><span>${m.text}</span>`));
-      later.appendChild(list);
+      const last = marks[marks.length - 1];
+      // a new stretch is laid only when the old one runs out, so a purchase never rebuilds the pictures
+      if (!marks.length || (last && level >= (marks[marks.length - 3] ?? last).level && last.level < upgradeCap(kind))) build(level);
+      const at = marks.findIndex((m) => m.level > level);
+      const next = at < 0 ? undefined : marks[at];
+      const from = at > 0 ? marks[at - 1]!.level : 0;
+      // between two studs the bead keeps clear of both numbers
+      const steps = next ? next.level - from - 2 : 0;
+      const spot = !next ? marks.length - 1
+        : level === from ? at - 1
+          : at - 0.64 + 0.28 * (steps > 0 ? (level - from - 1) / steps : 0.5);
+      list.style.setProperty('--at', Math.max(-0.36, spot).toFixed(3));
+      const left = next ? next.level - level : 0;
+      head.innerHTML = next
+        ? `<b>${left === 1 ? 'One more level' : `${left} more levels`}</b><span>${next.text}</span>`
+        : '<b>Every prize collected</b><span>Nothing left to unlock</span>';
+      setText(list.querySelector('.uw-bead b')!, String(level));
+      list.querySelectorAll<HTMLElement>('.uw-mile').forEach((mile, i) => {
+        const m = marks[i]!;
+        setClass(mile, 'is-past', m.level <= level);
+        setClass(mile, 'is-next', m === next);
+        if (bought && m.level === level) replay(mile, 'just-won');
+      });
+      // keep where you stand a third of the way in
+      const show = (): void => {
+        const pitch = list.clientWidth / Math.max(1, marks.length);
+        pan.scrollTo({ left: Math.max(0, (spot + 0.5) * pitch - pan.clientWidth * 0.3), behavior: bought && !reducedMotion() ? 'smooth' : 'auto' });
+      };
+      if (pan.isConnected) show();
+      else requestAnimationFrame(show);
     },
   };
 }
@@ -357,7 +403,7 @@ export const upgradeSheet: SheetFactory = (ctx) => {
    * The level-up moment: the coins pour into the bench, then it goes off (beam, shock waves, shards,
    * the new level stamped over it). Quick buys build a combo; a level with a prize gets a banner too.
    */
-  const celebrate = (level: number, prize: Mark | undefined): void => {
+  const celebrate = (level: number, prize: Mark | null): void => {
     const bench = ctx.root.querySelector<HTMLElement>('.sheet .uw-stage');
     if (!bench) return;
     const now = performance.now();
@@ -413,7 +459,7 @@ export const upgradeSheet: SheetFactory = (ctx) => {
       if (node) ctx.denied(node);
       return false;
     }
-    const prize = marks(level, kind).find((m) => m.level === level + 1);
+    const prize = markAt(ctx, kind, level + 1);
     const ok = kind === 'hammer' ? engine.buyHammer() : kind === 'luck' ? engine.buyLuck() : engine.buyChisel();
     if (!ok) return false;
     if (node) ctx.sparkle(node, look.burst);

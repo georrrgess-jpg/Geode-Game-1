@@ -186,8 +186,8 @@ body {
 img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 
 /* press: sinks fast, springs back */
-.pressable { pointer-events: auto; transition: translate 90ms ease-out, scale 0.3s var(--spring), filter 140ms; }
-.pressable.is-down:not(:disabled) { translate: 0 3px; scale: 0.965; filter: brightness(0.93); transition-duration: 50ms; }
+.pressable { pointer-events: auto; transition: translate 90ms ease-out, scale 0.26s var(--spring); }
+.pressable.is-down:not(:disabled) { translate: 0 2px; scale: 0.975; filter: brightness(0.94); transition-duration: 45ms; }
 
 .dot {
   position: absolute;
@@ -229,7 +229,7 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 46px;
+  min-height: 48px;
   padding: 4px 14px;
   border-radius: 15px;
   background: var(--gloss), linear-gradient(180deg, var(--a), var(--b));
@@ -242,9 +242,9 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
   white-space: nowrap;
 }
 #hud .btn.pressable.is-down:not(:disabled) {
-  translate: 0 4px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink),
-    0 1px 0 3.5px var(--ink);
+  translate: 0 2px;
+  box-shadow: inset 0 2px 5px rgba(20, 8, 0, 0.38), inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink),
+    0 2px 0 2.5px var(--edge), 0 3px 0 3.5px var(--ink);
 }
 .btn .ico { flex: none; width: 20px; height: 20px; }
 .btn small { font-size: 11px; font-family: var(--body); font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -392,12 +392,17 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
   scrollbar-width: thin;
   scrollbar-color: var(--kit-gold-deep) transparent;
 }
-.sheet-body.is-entering > * { animation: rise 0.34s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
-.sheet-body.is-entering > :nth-child(2) { animation-delay: 0.05s; }
-.sheet-body.is-entering > :nth-child(3) { animation-delay: 0.1s; }
-.sheet-body.is-entering > :nth-child(n + 4) { animation-delay: 0.14s; }
+/* the first six rows follow the sheet in, 30 ms apart; a split sheet's rows are the ones in its scroller */
+:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(-n + 6) { animation: rise 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; }
+#hud .sheet-body.is-split.is-entering > .scroller { animation: none; }
+:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(1) { animation-delay: 0.04s; }
+:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(2) { animation-delay: 0.07s; }
+:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(3) { animation-delay: 0.1s; }
+:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(4) { animation-delay: 0.13s; }
+:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(5) { animation-delay: 0.16s; }
+:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(6) { animation-delay: 0.19s; }
 @keyframes rise {
-  from { opacity: 0; transform: translateY(18px) scale(0.96); }
+  from { opacity: 0; transform: translateY(14px); }
 }
 
 .section-title {

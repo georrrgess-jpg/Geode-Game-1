@@ -11,6 +11,7 @@ import {
   trophyIcon,
 } from './icons';
 import { badge, bar, divider, medal } from './kit';
+import { passPart } from '../pass/ui';
 import { rankAt, rankBadge } from './sheetRoad';
 import { rewardTile } from './text';
 import './goals.css';
@@ -52,7 +53,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
     if (!rewards) return;
     sound.ui('claim');
     burst(ctx.fx, from.x, from.y, ['#FFD23F', '#FFF4DC', '#7CF29C', '#FFB347'], 34, 120);
-    cheer(rewards, engine.state().selectedTier);
+    cheer('Quest complete!', rewards);
     const wallet = ctx.root.querySelector('.sheet .wallet');
     if (wallet && rewards.some((r) => r.kind === 'gems')) flyIcons(ctx.fx, from, centreIn(ctx.root, wallet), gemIcon(), 8);
     const coins = ctx.root.querySelector('.coin-pill');
@@ -66,9 +67,10 @@ export const goalsSheet: SheetFactory = (ctx) => {
   };
 
   /** The reward, held up high for a moment: rays, the prize and what it was for. */
-  const cheer = (rewards: Reward[], tier: number): void => {
+  const cheer = (title: string, rewards: Reward[]): void => {
+    const tier = engine.state().selectedTier;
     ctx.fx.querySelector('.gq-cheer')?.remove();
-    const node = el('div', 'gq-cheer', `<i></i><strong>Quest complete!</strong><div>${rewards.map((r) => {
+    const node = el('div', `gq-cheer${rewards.length > 2 ? ' is-many' : ''}`, `<i></i><strong>${title}</strong><div>${rewards.map((r) => {
       const t = rewardTile(r, tier);
       return `<span>${t.icon}<b>${t.short}</b></span>`;
     }).join('')}</div>`);
@@ -77,6 +79,8 @@ export const goalsSheet: SheetFactory = (ctx) => {
     burst(ctx.fx, middle.x, middle.y, ['#FFD23F', '#FFF4DC', '#7CF29C', '#57E6D2'], 40, 190);
     setTimeout(() => node.remove(), 1500);
   };
+
+  const pass = passPart(ctx, cheer);
 
   const prizes = (goal: GoalView, tier: number): string =>
     goal.def.rewards.map((r) => {
@@ -226,7 +230,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       return [
         engine.goals().map((g) => `${g.def.title}:${g.progress}:${g.done}`).join(),
         c.ready, c.charge, d.claimable, d.day, r.claimable.length, r.level, Math.floor(r.xp), engine.state().nextGoalIndex,
-        engine.state().selectedTier,
+        engine.state().selectedTier, pass.signature(),
       ].join('|');
     },
     render(root) {
@@ -237,11 +241,13 @@ export const goalsSheet: SheetFactory = (ctx) => {
 
       const layout = el('div', 'gq-layout');
       const main = el('div', 'gq-col');
-      main.appendChild(divider(ready ? `${ready} ${ready === 1 ? 'quest' : 'quests'} complete` : 'Quests'));
+      main.appendChild(divider(ready ? `${ready} ${ready === 1 ? 'goal' : 'goals'} done` : 'Goals'));
       const list = el('ol', 'gq-list kit-stagger');
       if (lead) list.appendChild(heroCard(lead, tier));
       for (const goal of goals) if (goal.slot !== lead?.slot) list.appendChild(sideCard(goal, tier));
       main.appendChild(list);
+      const today = pass.today();
+      if (today) main.appendChild(today);
 
       const side = el('div', 'gq-col gq-side');
       const vault = el('div', 'gt-row kit-stagger');
@@ -255,8 +261,9 @@ export const goalsSheet: SheetFactory = (ctx) => {
           `<span>${trophyIcon()}<b>${formatNum(Math.max(0, s.nextGoalIndex - goals.length))}</b><small>Goals done</small></span>` +
           `<span>${coinIcon()}<b>${formatNum(s.lifetimeCoins)}</b><small>Earned</small></span>`);
       side.appendChild(tally);
-      layout.append(main, side);
+      layout.append(pass.panel(), main, side);
       root.appendChild(layout);
+      pass.settle();
     },
   };
 };

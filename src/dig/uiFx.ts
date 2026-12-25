@@ -23,6 +23,18 @@ export interface Fx {
   /** The hammer comes down on a block; the blow lands IMPACT seconds later. */
   swing(at: Spot, size: number, visual: HammerVisual, fromLeft: boolean, hard: boolean): void;
   chips(at: Spot, color: string, count: number, power: number, size: number): void;
+  /** The block itself comes apart: pieces cut from its own picture tumble away. */
+  crumble(at: Spot, tile: string, size: number, power: number): void;
+  /** Cut these blocks and tint these colours ahead of time, a little per frame, so no blow has to. */
+  warm(tiles: readonly string[], colors: readonly string[]): void;
+  /** A damage number jumps out of the block that was hit; several can be up at once. */
+  number(at: Spot, text: string, size: number, color: string): void;
+  /** Rings and light closing in on a spot: something is about to happen there. */
+  gather(at: Spot, radius: number, color: string): void;
+  /** Where the blocks are: finds pop up inside it and rays stay over it. */
+  arena(box: { left: number; top: number; right: number; bottom: number }): void;
+  /** False: finds come out without rays (a lesson or a warning has the floor). */
+  calm(on: boolean): void;
   dust(at: Spot, color: string, count: number, size: number): void;
   sparks(at: Spot, color: string, count: number, power: number): void;
   flash(at: Spot, radius: number, color: string, strength?: number): void;
@@ -44,9 +56,19 @@ export interface Fx {
 export const IMPACT = 0.085;
 const SWING_LIFE = 0.36;
 const MAX_PARTS = 240;
+/** Pieces a block breaks into: centre and corners of each, as shares of the block's picture. */
+const PIECES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+  [[0.02, 0.04], [0.42, 0.02], [0.5, 0.3], [0.3, 0.46], [0.03, 0.36]],
+  [[0.44, 0.02], [0.96, 0.04], [0.98, 0.3], [0.72, 0.44], [0.52, 0.29]],
+  [[0.03, 0.4], [0.29, 0.49], [0.38, 0.72], [0.22, 0.97], [0.03, 0.95]],
+  [[0.33, 0.48], [0.53, 0.33], [0.7, 0.47], [0.66, 0.7], [0.41, 0.71]],
+  [[0.74, 0.47], [0.98, 0.34], [0.97, 0.94], [0.76, 0.97], [0.69, 0.71]],
+  [[0.26, 0.97], [0.42, 0.75], [0.66, 0.74], [0.73, 0.97]],
+];
+const CUT = 60; // pixels a cut piece's picture is wide, the whole block being 96
 
 interface Part {
-  kind: 'chip' | 'dust' | 'spark' | 'flash' | 'ring' | 'beam' | 'loot' | 'word';
+  kind: 'chip' | 'shard' | 'dust' | 'spark' | 'flash' | 'ring' | 'gather' | 'beam' | 'loot' | 'num' | 'word';
   x: number;
   y: number;
   vx: number;
@@ -59,6 +81,7 @@ interface Part {
   angle: number;
   text?: string;
   name?: string;
+  img?: HTMLCanvasElement;
   to?: Spot;
   arrive?: () => void;
   hero?: boolean;
@@ -81,6 +104,8 @@ export function createFx(): Fx {
   let drawn = false;
   let clock = 0;
   let keepOff: { left: number; top: number; right: number; bottom: number } | null = null;
+  let area: { left: number; top: number; right: number; bottom: number } | null = null;
+  let plain = false;
   let hammer: { at: Spot; size: number; visual: HammerVisual; left: boolean; hard: boolean; t: number } | null = null;
 
   // ---------- pictures made once ----------
@@ -124,8 +149,45 @@ export function createFx(): Fx {
     return c;
   }
 
+  const cuts = new Map<string, HTMLCanvasElement>();
+  /** One piece of a block's own picture, with a dark broken edge. */
+  function cutPiece(tile: string, n: number): HTMLCanvasElement | null {
+    const key = `${tile}|${n}`;
+    const had = cuts.get(key);
+    if (had) return had;
+    const img = sprite(`dig/${tile}`);
+    if (!img) return null;
+    const c = document.createElement('canvas');
+    c.width = c.height = CUT;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const pts = PIECES[n]!;
+    let mx = 0;
+    let my = 0;
+    for (const [x, y] of pts) {
+      mx += x / pts.length;
+      my += y / pts.length;
+    }
+    g.translate(CUT / 2 - mx * 96, CUT / 2 - my * 96);
+    g.beginPath();
+    for (const [x, y] of pts) g.lineTo(x * 96, y * 96);
+    g.closePath();
+    g.save();
+    g.clip();
+    g.drawImage(img, 0, 0, 96, 96);
+    g.restore();
+    g.lineJoin = 'round';
+    g.lineWidth = 3;
+    g.strokeStyle = '#1c0b04';
+    g.stroke();
+    cuts.set(key, c);
+    return c;
+  }
+  /** Pictures still to be made: a few on each frame, never on a blow. */
+  let chores: Array<() => boolean> = [];
+
   const push = (p: Partial<Part> & Pick<Part, 'kind' | 'x' | 'y' | 'life'>): void => {
-    if (parts.length >= MAX_PARTS && p.kind !== 'loot' && p.kind !== 'word') return;
+    if (parts.length >= MAX_PARTS && p.kind !== 'loot' && p.kind !== 'word' && p.kind !== 'num') return;
     parts.push({ vx: 0, vy: 0, size: 10, color: '#ffffff', t: 0, spin: 0, angle: 0, ...p });
   };
 
@@ -238,6 +300,54 @@ export function createFx(): Fx {
         g.restore();
         break;
       }
+      case 'shard': {
+        g.globalAlpha = k > 0.72 ? (1 - k) / 0.28 : 1;
+        g.save();
+        g.translate(p.x, p.y);
+        g.rotate(p.angle);
+        const d = p.size * (1 - k * 0.25);
+        g.drawImage(p.img!, -d / 2, -d / 2, d, d);
+        g.restore();
+        break;
+      }
+      case 'gather': {
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = k * 0.75;
+        const d = p.size * (0.5 + k * 0.9);
+        g.drawImage(soft(p.color), p.x - d, p.y - d, d * 2, d * 2);
+        g.globalAlpha = Math.sin(k * Math.PI);
+        g.strokeStyle = p.color;
+        g.lineWidth = 3;
+        for (let i = 0; i < 2; i++) {
+          const r = p.size * 1.7 * (1 - ((k * 2 + i * 0.5) % 1));
+          g.beginPath();
+          g.arc(p.x, p.y, r, 0, Math.PI * 2);
+          g.stroke();
+        }
+        break;
+      }
+      case 'num': {
+        // out of the block with a bounce, up and over, then gone
+        const inK = Math.min(1, p.t / 0.16);
+        const s = inK < 1 ? 0.3 + 1.15 * Math.sin((inK * Math.PI) / 1.5) : 1;
+        const rise = 1 - (1 - Math.min(1, k * 1.35)) ** 2;
+        g.save();
+        g.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+        g.translate(Math.max(24, Math.min(width - 24, p.x + p.vx * k)), p.y - rise * p.size * 0.95);
+        g.rotate(p.angle * (1 - inK * 0.5));
+        g.scale(s, s);
+        g.font = `400 ${p.size}px ${FONT_DISPLAY}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.lineJoin = 'round';
+        g.lineWidth = p.size * 0.26;
+        g.strokeStyle = '#2a0d04';
+        g.strokeText(p.text!, 0, 0);
+        g.fillStyle = p.color;
+        g.fillText(p.text!, 0, 0);
+        g.restore();
+        break;
+      }
       case 'dust': {
         const d = p.size * (0.5 + k * 1.1);
         g.globalAlpha = 0.55 * (1 - k);
@@ -290,19 +400,31 @@ export function createFx(): Fx {
         if (k < hang) {
           const u = k / hang;
           x = p.x + p.vx * u;
-          y = p.y - Math.sin(Math.min(1, u * 1.25) * Math.PI * 0.72) * p.size * 0.95;
+          y = p.y - Math.sin(Math.min(1, u * 1.25) * Math.PI * 0.72) * p.size * p.vy;
           size = p.size * (u < 0.3 ? 0.4 + u * 3 : 1.3 - Math.min(0.3, (u - 0.3)));
         } else {
           const u = ease((k - hang) / (1 - hang));
           const sx = p.x + p.vx;
-          const sy = p.y - Math.sin(Math.PI * 0.72) * p.size * 0.95;
-          const cx = sx + (p.to!.x - sx) * 0.2 + p.vx * 2;
-          const cy = sy - 70;
+          const sy = p.y - Math.sin(Math.PI * 0.72) * p.size * p.vy;
+          // out to the side, then up in one long curve to the pill
+          const side = p.to!.x > sx ? 1 : -1;
+          const cx = sx - side * (26 + Math.abs(p.vx) * 3);
+          const cy = sy + (p.to!.y - sy) * 0.62;
           x = (1 - u) * (1 - u) * sx + 2 * u * (1 - u) * cx + u * u * p.to!.x;
           y = (1 - u) * (1 - u) * sy + 2 * u * (1 - u) * cy + u * u * p.to!.y;
-          size = p.size * (1 - u * 0.5);
+          // small before it crosses the numbers above the floor
+          size = p.size + (Math.min(p.size, 24) - p.size) * Math.min(1, u * 2.6);
         }
-        if (p.hero) rays(g, x, y, size * 1.05, p.color, k < hang ? Math.min(1, k * 8) : 1 - (k - hang) / (1 - hang));
+        if (p.hero && !plain && k < hang + 0.08) {
+          g.save();
+          if (area) {
+            g.beginPath();
+            g.rect(area.left, area.top, area.right - area.left, area.bottom - area.top);
+            g.clip();
+          }
+          rays(g, x, y, size * 1.05, p.color, k < hang ? Math.min(1, k * 8) : 1 - (k - hang) / 0.08);
+          g.restore();
+        }
         g.globalAlpha = 0.6;
         g.globalCompositeOperation = 'lighter';
         g.drawImage(soft(p.color), x - size * 0.8, y - size * 0.8, size * 1.6, size * 1.6);
@@ -371,10 +493,15 @@ export function createFx(): Fx {
     },
     update(dt) {
       clock += dt;
+      for (let n = 0; n < 3 && chores.length; n++) {
+        const chore = chores.shift()!;
+        if (!chore()) chores.push(chore);
+      }
       if (!ctx || (!parts.length && !hammer && !drawn)) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
       drawn = false;
+      let words = false;
       const keep: Part[] = [];
       const landed: Array<() => void> = [];
       for (const p of parts) {
@@ -388,7 +515,7 @@ export function createFx(): Fx {
           if (p.arrive) landed.push(p.arrive);
           continue;
         }
-        if (p.kind === 'chip') {
+        if (p.kind === 'chip' || p.kind === 'shard') {
           p.vy += 1500 * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
@@ -404,7 +531,8 @@ export function createFx(): Fx {
           p.y += p.vy * dt;
         }
         keep.push(p);
-        draw(ctx, p);
+        if (p.kind === 'word' || p.kind === 'num') words = true;
+        else draw(ctx, p);
         drawn = true;
       }
       parts = keep;
@@ -415,6 +543,10 @@ export function createFx(): Fx {
           drawHammerSwing(ctx);
           drawn = true;
         }
+      }
+      // what is said is read over everything that flies
+      if (words) {
+        for (const p of parts) if (p.t >= 0 && (p.kind === 'num' || p.kind === 'word')) draw(ctx, p);
       }
       for (const fn of landed) fn();
     },
@@ -439,6 +571,41 @@ export function createFx(): Fx {
           spin: rnd(-12, 12), angle: rnd(0, 6),
         });
       }
+    },
+    crumble(at, tile, size, power) {
+      if (reducedMotion()) return;
+      for (let n = 0; n < PIECES.length; n++) {
+        const img = cuts.get(`${tile}|${n}`);
+        if (!img) continue;
+        const pts = PIECES[n]!;
+        const dx = pts[0]![0] + (pts[2]![0] - pts[0]![0]) * 0.5 - 0.5;
+        const dy = pts[0]![1] + (pts[2]![1] - pts[0]![1]) * 0.5 - 0.5;
+        push({
+          kind: 'shard', x: at.x + dx * size, y: at.y + dy * size, img, size: (size * CUT) / 96,
+          vx: dx * power * rnd(1.6, 2.6) + rnd(-40, 40), vy: dy * power * 1.4 - power * rnd(0.5, 1),
+          life: rnd(0.55, 0.85), spin: rnd(-9, 9),
+        });
+      }
+    },
+    warm(tiles, colors) {
+      chores = [];
+      for (const tile of tiles) for (let n = 0; n < PIECES.length; n++) chores.push(() => !!cutPiece(tile, n));
+      for (const c of colors) {
+        chores.push(() => !!soft(c));
+        for (let n = 1; n <= 3; n++) chores.push(() => !!chipImage(c, n));
+      }
+    },
+    number(at, text, size, color) {
+      push({ kind: 'num', x: at.x, y: at.y, vx: rnd(-26, 26), angle: rnd(-0.16, 0.16), text, size, color, life: 0.85 });
+    },
+    gather(at, radius, color) {
+      push({ kind: 'gather', x: at.x, y: at.y, size: radius, color, life: 0.8 });
+    },
+    arena(box) {
+      area = box;
+    },
+    calm(on) {
+      plain = on;
     },
     dust(at, color, count, size) {
       if (reducedMotion()) count = Math.min(1, count);
@@ -473,8 +640,10 @@ export function createFx(): Fx {
         return;
       }
       const tint = VEIN_CRYSTALS.indexOf(name.slice('crystal/'.length) as (typeof VEIN_CRYSTALS)[number]);
+      // how high it jumps, in its own heights: never out of the top of the floor
+      const hop = area ? Math.max(0.15, Math.min(0.95, (at.y - area.top) / Math.max(1, size) - 0.55)) : 0.95;
       push({
-        kind: 'loot', x: at.x, y: at.y, vx: rnd(-14, 14), name, size,
+        kind: 'loot', x: at.x, y: at.y, vx: rnd(-14, 14), vy: hop, name, size,
         color: tint >= 0 ? VEIN_COLORS[tint]! : name.includes('gem') ? '#4ff0dc' : '#ffd25a',
         to, life: hero ? 1.15 : rnd(0.72, 0.86), t: -delay, arrive, hero,
       });

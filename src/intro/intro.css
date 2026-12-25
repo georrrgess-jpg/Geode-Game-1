@@ -354,6 +354,69 @@
 .intro-toggle:active { translate: 0 3px; box-shadow: inset 0 0 0 1.5px rgba(255, 212, 105, 0.7), 0 1px 0 #2e160b; }
 .intro-toggle svg { width: 20px; height: 20px; flex: none; }
 
+/* ---------- a returning player's title: level and collection, a tap to play, the way through ---------- */
+.intro-status {
+  position: absolute;
+  translate: -50% -50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  padding: 3px 14px 4px;
+  border-radius: 999px;
+  background: rgba(20, 12, 24, 0.66);
+  border: 1.5px solid rgba(255, 212, 105, 0.75);
+  color: #fff4dc;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.intro-status b { font-weight: 900; color: #ffdc7a; }
+.intro-status i { width: 6px; height: 6px; rotate: 45deg; background: #7cf5df; }
+.intro.is-home .intro-play span { letter-spacing: 0.03em; margin-right: 0; }
+/* a halo that swells with the button's slow breath: only its opacity and size move */
+.intro.is-home .intro-play b {
+  position: absolute;
+  inset: -12px;
+  border-radius: 34px;
+  border: 3px solid #ffe08a;
+  opacity: 0;
+  pointer-events: none;
+}
+.intro.is-home.is-menu .intro-play { animation: intro-breath 2.6s ease-in-out infinite; }
+.intro.is-home.is-menu .intro-play b { animation: intro-halo 2.6s ease-out infinite; }
+@keyframes intro-breath {
+  50% { scale: 1.055; }
+}
+@keyframes intro-halo {
+  0%, 40% { opacity: 0; scale: 0.97; }
+  55% { opacity: 0.85; }
+  100% { opacity: 0; scale: 1.13 1.32; }
+}
+.intro.is-smashing .intro-ui > * { transition: opacity 0.12s, transform 0.18s ease-in; opacity: 0; transform: translateY(26px); }
+/* light out of the breaking stone, painted once and blown up over the screen */
+.intro-flood {
+  position: absolute;
+  width: 100px;
+  height: 100px;
+  margin: -50px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbe2 0 14%, rgba(255, 232, 160, 0.94) 34%, rgba(255, 196, 92, 0.5) 58%, rgba(255, 170, 60, 0) 72%);
+  opacity: 0;
+  pointer-events: none;
+}
+.intro.is-struck .intro-flood { animation: intro-flood 0.2s cubic-bezier(0.5, 0, 0.9, 0.5) forwards; }
+@keyframes intro-flood {
+  0% { opacity: 0.35; transform: scale(0.6); }
+  100% { opacity: 0.96; transform: scale(26); }
+}
+.intro.is-through {
+  opacity: 0;
+  transform: scale(1.35);
+  pointer-events: none;
+  transition: opacity 0.22s ease-in, transform 0.24s ease-in;
+}
+
 /* ---------- entrances and exit ---------- */
 .intro.is-menu .intro-play { animation: intro-pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both, intro-pulse 2.6s ease-in-out 1s infinite; }
 .intro.is-menu .intro-play i { animation: intro-sweep 3.4s steps(6) 0.9s infinite; }

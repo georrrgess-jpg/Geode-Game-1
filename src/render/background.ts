@@ -386,8 +386,7 @@ export function createBackground(): BackgroundArt {
         ctx.restore();
         if (now.where) now.live(ctx, time, lampState, p, !!layout.lean);
       } else if (now.where) {
-        now.refresh();
-        ctx.drawImage(now.picture, 0, 0, geo.W, geo.H);
+        now.show(ctx, time, lampState, !!layout.lean);
         now.live(ctx, time, lampState, 1, !!layout.lean);
       } else now.draw(ctx, time, lampState);
 

@@ -5,6 +5,9 @@
  */
 import { displayFont, INK } from '../shared/theme';
 import { GOOD_BAND, PERFECT_BAND, RING_START, SPOT_RADIUS } from './data';
+import {
+  bakeCrystal, bakeDust, bakeFlare, bakeRay, bakeWeather, bakeWound, cutLoose, LOOSE_SIZE, placeOf, type Loose, type TitanPlace,
+} from './uiArena';
 import type { FightView, SpotGrade, SpotKind, TitanDef } from './types';
 
 type Ctx = CanvasRenderingContext2D;
@@ -36,7 +39,7 @@ const LOOKS: Record<number, TitanLook> = {
 export const lookOf = (tier: number): TitanLook => LOOKS[tier] ?? LOOKS[2]!;
 
 const WORDS = {
-  PERFECT: ['Perfect!', '#7dff9c'], GOOD: ['Good', '#ffd23f'], GLANCE: ['Glance', '#dfe5ea'],
+  PERFECT: ['Perfect!', '#6dff93'], GOOD: ['Good', '#ffd23f'], GLANCE: ['Glance', '#dfe5ea'],
   MISS: ['Missed', '#ffb09a'], TRAP: ['Trap!', '#ff6a5e'],
   d1: ['-1', '#fff4dc'], d2: ['-2', '#ffd23f'], d3: ['-3', '#8dffa8'],
 } as const;
@@ -45,8 +48,14 @@ const WORD_LIFE = 0.75;
 const DMG_LIFE = 0.42;
 const SHOCK_LIFE = 0.4;
 const HAMMER_LIFE = 0.26;
+const FLARE_LIFE = 0.34;
+const DUST_LIFE = 0.9;
+const PIECE_LIFE = 1.5;
 const CHIPS = 84;
-const MOTES = 18;
+const MOTES = 30;
+const GEMS = 46;
+/** Where the picture's feet are: it leans and turns about them. */
+export const FEET = 0.92;
 const DASH: number[] = [0, 0];
 const SOLID: number[] = [];
 
@@ -88,6 +97,33 @@ function sunburst(color: string, size = 512): HTMLCanvasElement {
     g.arc(0, 0, r, a - half, a + half);
     g.fill();
   }
+  return c;
+}
+
+/** A splinter of stone, flying off with a hit. */
+function shard(color: string): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = 40;
+  const g = c.getContext('2d');
+  if (!g) return c;
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(36, 17);
+  g.lineTo(19, 35);
+  g.lineTo(5, 21);
+  g.lineTo(21, 7);
+  g.closePath();
+  g.fillStyle = color;
+  g.fill();
+  g.strokeStyle = INK;
+  g.lineWidth = 4;
+  g.stroke();
+  g.fillStyle = 'rgba(255, 255, 255, 0.4)';
+  g.beginPath();
+  g.moveTo(30, 17);
+  g.lineTo(21, 10);
+  g.lineTo(10, 21);
+  g.fill();
   return c;
 }
 
@@ -166,15 +202,25 @@ export interface FightPainter {
   readonly canvas: HTMLCanvasElement;
   setTitan(tier: number): void;
   resize(w: number, h: number): void;
+  /** The pieces that can break off, cut from its picture once that has arrived. */
+  setBody(img: HTMLImageElement): void;
   /** Where the picture is this frame, in screen pixels. */
   place(x: number, y: number, side: number): void;
+  /** How far the body is knocked from there: pixels, and a turn about its feet. The spots stay put. */
+  lean(x: number, y: number, turn: number): void;
   /** Where damage numbers fly to. */
   aim(x: number, y: number): void;
-  hit(x: number, y: number, grade: SpotGrade, kind: SpotKind, damage: number, hammer: HTMLImageElement | null): void;
+  hit(x: number, y: number, grade: SpotGrade, kind: SpotKind, damage: number, hammer: HTMLImageElement | null, heat: number): void;
   missed(x: number, y: number): void;
   ripple(x: number, y: number): void;
-  /** A shower of chips and rings from a point of the picture. */
-  blast(u: number, v: number, count: number, power: number): void;
+  /** A foot comes down: dust and a ring along the floor. */
+  stomp(power: number): void;
+  /** The pieces of a phase break off; the holes stay. */
+  shed(phase: number): void;
+  /** It bursts into the crystals of its place. */
+  burst(u: number, v: number): void;
+  /** Light in the eyes, and light through every crack: 0 to 1. */
+  setGlow(eyes: number, beams: number): void;
   setHeart(on: boolean): void;
   /** A looping lesson about a ring, for the card before the fight. */
   lesson(c: Ctx, w: number, h: number, rank: number, time: number): void;
@@ -201,19 +247,44 @@ export function createPainter(calm: () => boolean): FightPainter {
   const white = soft('#ffffff');
   const red = soft('#ff3b28');
   let rays: HTMLCanvasElement | null = null;
+  let place: TitanPlace = placeOf(2);
+  let air: HTMLCanvasElement | null = null;
+  let wound: HTMLCanvasElement[] = [];
+  let flare: HTMLCanvasElement | null = null;
+  let ray: HTMLCanvasElement | null = null;
+  let dust: HTMLCanvasElement | null = null;
+  let shards: HTMLCanvasElement[] = [];
+  let crystals: HTMLCanvasElement[] = [];
+  let loose: Loose[] = [];
+  /** Pieces gone so far. */
+  let gone = 0;
+  let leanX = 0;
+  let leanY = 0;
+  let turn = 0;
+  let eyes = 0;
+  let beams = 0;
   const words = {} as Record<WordKey, HTMLCanvasElement>;
   let wordsFor = 0;
 
   const said = Array.from({ length: 6 }, () => ({ key: 'GOOD' as WordKey, x: 0, y: 0, t: 9 }));
   const dmg = Array.from({ length: 5 }, () => ({ key: 'd1' as WordKey, x: 0, y: 0, t: 9 }));
   const shocks = Array.from({ length: 8 }, () => ({ x: 0, y: 0, t: 9, r: 0, color: '#fff' }));
-  const chips = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, s: 0, t: 9, life: 1, color: '#fff' }));
-  const motes = Array.from({ length: MOTES }, (_, i) => ({ x: ((i * 61) % 97) / 97, y: ((i * 37) % 89) / 89, v: 0.02 + (i % 5) * 0.012, s: 3 + (i % 4) * 2 }));
+  const chips = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, s: 0, t: 9, life: 1, pic: 0 }));
+  const motes = Array.from({ length: MOTES }, (_, i) => ({ x: ((i * 61) % 97) / 97, y: ((i * 37) % 89) / 89, k: 0.65 + ((i * 29) % 17) / 21 }));
+  const wounds = Array.from({ length: 10 }, () => ({ u: 0, v: 0, t: 99, on: false, pic: 0 }));
+  const flares = Array.from({ length: 4 }, () => ({ x: 0, y: 0, t: 9, r: 0 }));
+  const puffs = Array.from({ length: 14 }, () => ({ x: 0, y: 0, vx: 0, t: 9, s: 0 }));
+  const pieces = Array.from({ length: 6 }, () => ({ of: 0, x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, t: 9 }));
+  const gems = Array.from({ length: GEMS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, s: 0, t: 9, life: 1, pic: 0 }));
   const strike = { x: 0, y: 0, t: 9, left: false, img: null as HTMLImageElement | null };
   let nextSaid = 0;
   let nextDmg = 0;
   let nextShock = 0;
   let nextChip = 0;
+  let nextWound = 0;
+  let nextFlare = 0;
+  let nextPuff = 0;
+  let nextGem = 0;
   let heart = false;
   let heartAge = 0;
 
@@ -240,7 +311,10 @@ export function createPainter(calm: () => boolean): FightPainter {
       g.strokeStyle = INK;
       g.strokeText(text, edge, el.height * 0.54);
       g.strokeText(text, edge, el.height * 0.48);
-      g.fillStyle = color;
+      const shine = g.createLinearGradient(0, el.height * 0.2, 0, el.height * 0.72);
+      shine.addColorStop(0.1, '#ffffff');
+      shine.addColorStop(0.55, color);
+      g.fillStyle = shine;
       g.fillText(text, edge, el.height * 0.48);
       words[k] = el;
     }
@@ -277,8 +351,108 @@ export function createPainter(calm: () => boolean): FightPainter {
       p.s = side * (0.009 + Math.random() * 0.017);
       p.t = 0;
       p.life = 0.5 + Math.random() * 0.5;
-      p.color = look.chips[i % 4]!;
+      p.pic = i % 4;
     }
+  }
+
+  /** A picture by its middle, turned; the caller puts the transform back. */
+  function turned(img: HTMLCanvasElement, x: number, y: number, ww: number, hh: number, a: number): void {
+    const cos = Math.cos(a) * dpr;
+    const sin = Math.sin(a) * dpr;
+    c.setTransform(cos, sin, -sin, cos, x * dpr, y * dpr);
+    c.drawImage(img, -ww / 2, -hh / 2, ww, hh);
+  }
+  const straight = (): void => c.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  /** What is in the air here, thicker as the fight goes on. */
+  function drawAir(dt: number, view: FightView | null): void {
+    if (!air) return;
+    const many = view ? 12 + view.phase * 8 : 16;
+    const tilt = place.weather === 'streak' ? Math.atan2(place.vy, place.vx) : 0;
+    const ratio = air.height / air.width;
+    const fight = view ? 0.62 : 0.9;
+    c.globalCompositeOperation = place.shines ? 'lighter' : 'source-over';
+    for (let i = 0; i < many; i++) {
+      const m = motes[i]!;
+      m.x += ((place.vx * h) / w) * m.k * dt;
+      m.y += place.vy * m.k * dt;
+      if (m.x > 1.2) m.x -= 1.4;
+      else if (m.x < -0.2) m.x += 1.4;
+      if (m.y > 1.1) m.y -= 1.2;
+      else if (m.y < -0.1) m.y += 1.2;
+      const s = place.size * m.k;
+      c.globalAlpha = fight * (place.shines ? 0.6 + 0.4 * Math.sin(time * 2.6 + i) : 0.92);
+      turned(air, (m.x + Math.sin(time * 0.9 + i) * place.sway) * w, m.y * h, s, s * ratio, place.spin ? time * place.spin * (i % 2 ? 1 : -1) + i : tilt);
+    }
+    straight();
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+  }
+
+  /** What the fight has done to its body: holes, cracks and the light in them. Moves with the body. */
+  function drawBody(dt: number, still: boolean): void {
+    const cos = Math.cos(turn) * dpr;
+    const sin = Math.sin(turn) * dpr;
+    c.setTransform(cos, sin, -sin, cos, (px + side * 0.5 + leanX) * dpr, (py + side * FEET + leanY) * dpr);
+    const beat = still ? 0.5 : 0.5 + 0.5 * Math.sin(time * 5);
+    for (let i = 0; i < gone && i < loose.length; i++) {
+      const l = loose[i]!;
+      const s = LOOSE_SIZE * side;
+      const x = (l.u - 0.5) * side;
+      const y = (l.v - FEET) * side;
+      c.drawImage(l.hole, x - s / 2, y - s / 2, s, s);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.24 + beat * 0.26;
+      c.drawImage(glow, x - s / 2, y - s / 2, s, s);
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = 1;
+    }
+    for (const n of wounds) {
+      if (!n.on) continue;
+      n.t += dt;
+      const s = side * 0.4;
+      const x = (n.u - 0.5) * side;
+      const y = (n.v - FEET) * side;
+      const hot = Math.max(0, 1 - n.t * 1.6);
+      c.globalAlpha = 0.92;
+      c.drawImage(wound[n.pic]!, x - s / 2, y - s / 2, s, s);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.14 + beat * 0.12 + hot * 0.7;
+      c.drawImage(glow, x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9);
+      c.globalCompositeOperation = 'source-over';
+    }
+    if (eyes > 0.01) {
+      c.globalCompositeOperation = 'lighter';
+      for (const [u, v] of place.eyes) {
+        const x = (u - 0.5) * side;
+        const y = (v - FEET) * side;
+        const s = side * (0.2 + 0.12 * eyes);
+        c.globalAlpha = Math.min(1, eyes);
+        c.drawImage(glow, x - s * 0.8, y - s * 0.55, s * 1.6, s * 1.1);
+        c.drawImage(white, x - s * 0.3, y - s * 0.22, s * 0.6, s * 0.44);
+      }
+      c.globalCompositeOperation = 'source-over';
+    }
+    c.globalAlpha = 1;
+    straight();
+    if (beams <= 0 || !ray) return;
+    // light through every crack, just before it bursts
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = Math.min(1, beams * 1.2);
+    for (let i = 0; i < wounds.length; i++) {
+      const n = wounds[i]!;
+      if (!n.on) continue;
+      const x = px + leanX + n.u * side;
+      const y = py + leanY + n.v * side;
+      for (let k = 0; k < 2; k++) {
+        const a = Math.atan2(n.v - 0.52, n.u - 0.5) + (k - 0.5) * 0.9 + Math.sin(time * 3 + i) * 0.16;
+        const long = side * (0.12 + beams * (0.62 + 0.1 * (i % 3)));
+        turned(ray, x + Math.cos(a) * long * 0.5, y + Math.sin(a) * long * 0.5, long, side * 0.13 * (0.6 + beams), a);
+      }
+    }
+    straight();
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
   }
 
   function drawWord(key: WordKey, x: number, y: number, scale: number): void {
@@ -357,8 +531,86 @@ export function createPainter(calm: () => boolean): FightPainter {
       if (t === tier) return;
       tier = t;
       look = lookOf(t);
+      place = placeOf(t);
       glow = soft(look.hue);
       rays = sunburst(look.hue);
+      air = bakeWeather(place);
+      wound = [bakeWound(look.hue, t), bakeWound(look.hue, t + 20), bakeWound(look.hue, t + 40)];
+      flare = bakeFlare(look.hue);
+      ray = bakeRay(look.hue);
+      dust = bakeDust(place.floor[0]);
+      shards = look.chips.map(shard);
+      crystals = [look.hue, look.chips[0], look.hue, look.chips[1], look.light].map(bakeCrystal);
+      loose = [];
+    },
+    setBody(img) {
+      if (!loose.length) loose = cutLoose(tier, look, img);
+    },
+    lean(x, y, a) {
+      leanX = x;
+      leanY = y;
+      turn = a;
+    },
+    setGlow(e, b) {
+      eyes = e;
+      beams = b;
+    },
+    stomp(power) {
+      if (calm()) return;
+      const y = py + side * 0.96;
+      for (let i = 0; i < 6; i++) {
+        const p = puffs[nextPuff++ % puffs.length]!;
+        const dir = i % 2 ? 1 : -1;
+        p.x = px + side * (0.5 + dir * (0.1 + i * 0.045));
+        p.y = y + (i % 3) * side * 0.012;
+        p.vx = dir * side * (0.28 + i * 0.07) * power;
+        p.s = side * (0.13 + (i % 3) * 0.05) * (0.7 + power * 0.5);
+        p.t = 0;
+      }
+    },
+    shed(phase) {
+      const from = gone;
+      gone = Math.min(6, phase * 3);
+      if (calm()) return;
+      for (let i = from; i < gone && i < loose.length; i++) {
+        const l = loose[i]!;
+        const p = pieces[i]!;
+        p.of = i;
+        p.x = px + l.u * side;
+        p.y = py + l.v * side;
+        const out = Math.atan2(l.v - 0.6, l.u - 0.5);
+        p.vx = Math.cos(out) * side * (0.75 + (i % 3) * 0.12);
+        p.vy = Math.sin(out) * side * 0.5 - side * (0.75 + (i % 2) * 0.2);
+        p.a = 0;
+        p.va = (i % 2 ? 1 : -1) * (3 + i);
+        p.t = 0;
+        spray(p.x, p.y, 7, side * 0.7);
+        shock(p.x, p.y, side * 0.17, look.hue);
+      }
+    },
+    burst(u, v) {
+      const x = px + u * side;
+      const y = py + v * side;
+      spray(x, y, 60, side * 1.5);
+      shock(x, y, side * 0.42, '#ffffff');
+      shock(x, y, side * 0.66, look.hue);
+      shock(x, y, side * 0.95, look.light);
+      if (calm()) return;
+      for (let i = 0; i < GEMS; i++) {
+        const p = gems[nextGem++ % GEMS]!;
+        const a = (i / GEMS) * TAU + Math.random() * 0.3;
+        const far = side * (0.45 + Math.random() * 1.25);
+        p.x = x + Math.cos(a) * side * 0.12;
+        p.y = y + Math.sin(a) * side * 0.12;
+        p.vx = Math.cos(a) * far;
+        p.vy = Math.sin(a) * far - side * 0.75;
+        p.a = a;
+        p.va = (Math.random() - 0.5) * 11;
+        p.s = side * (0.05 + Math.random() * 0.085);
+        p.t = 0;
+        p.life = 1.5 + Math.random() * 0.8;
+        p.pic = i % 5;
+      }
     },
     resize(width, height) {
       w = width;
@@ -381,7 +633,7 @@ export function createPainter(calm: () => boolean): FightPainter {
       barY = y;
       makeWords();
     },
-    hit(x, y, grade, kind, damage, hammer) {
+    hit(x, y, grade, kind, damage, hammer, heat) {
       const sx = px + x * side;
       const sy = py + y * side;
       const r = SPOT_RADIUS * side;
@@ -396,7 +648,25 @@ export function createPainter(calm: () => boolean): FightPainter {
       shock(sx, sy, r * (best ? 2.5 : 1.7), trap ? '#ff4433' : best ? '#ffffff' : look.hue);
       if (best) shock(sx, sy, r * 1.7, look.hue);
       if (trap) return;
-      spray(sx, sy, best ? 22 : grade === 'GOOD' ? 13 : 6, side * (best ? 1.05 : 0.75));
+      const solid = grade !== 'GLANCE';
+      spray(sx, sy, best ? 20 + heat * 3 : solid ? 12 + heat : 4, side * (best ? 1.05 + heat * 0.06 : solid ? 0.75 : 0.45));
+      if (solid) {
+        const f = flares[nextFlare++ % flares.length]!;
+        f.x = sx;
+        f.y = sy;
+        f.r = side * (best ? 0.7 + heat * 0.06 : 0.36);
+        f.t = 0;
+        // the same place again only makes its cracks glow afresh
+        let n = wounds.find((o) => o.on && Math.hypot(o.u - x, o.v - y) < 0.07);
+        if (!n) {
+          n = wounds[nextWound++ % wounds.length]!;
+          n.u = x;
+          n.v = y;
+          n.pic = nextWound % 3;
+          n.on = true;
+        }
+        n.t = 0;
+      }
       const d = dmg[nextDmg++ % dmg.length]!;
       d.key = `d${Math.min(3, Math.max(1, damage))}` as WordKey;
       d.x = sx;
@@ -408,13 +678,6 @@ export function createPainter(calm: () => boolean): FightPainter {
     },
     ripple(x, y) {
       shock(x, y, 24, 'rgba(255,255,255,0.7)');
-    },
-    blast(u, v, count, power) {
-      const x = px + u * side;
-      const y = py + v * side;
-      spray(x, y, count, side * power);
-      shock(x, y, side * 0.42, '#ffffff');
-      shock(x, y, side * 0.62, look.hue);
     },
     setHeart(on) {
       heart = on;
@@ -445,9 +708,12 @@ export function createPainter(calm: () => boolean): FightPainter {
       g.globalAlpha = 1;
     },
     clear() {
-      for (const list of [said, dmg, shocks, chips]) for (const e of list) e.t = 9;
+      for (const list of [said, dmg, shocks, chips, flares, puffs, pieces, gems]) for (const e of list) e.t = 9;
+      for (const n of wounds) n.on = false;
       strike.t = 9;
       heart = false;
+      gone = 0;
+      eyes = beams = 0;
     },
     draw(dt, view, landed) {
       time += dt;
@@ -455,18 +721,8 @@ export function createPainter(calm: () => boolean): FightPainter {
       c.clearRect(0, 0, w, h);
       const still = calm();
 
-      // embers and dust in the air, thicker as the fight goes on
-      c.globalCompositeOperation = 'lighter';
-      const many = view ? 8 + view.phase * 5 : 10;
-      for (let i = 0; i < many && !still; i++) {
-        const m = motes[i]!;
-        m.y -= m.v * dt * (tier === 6 ? 2.4 : 1);
-        if (m.y < -0.05) m.y = 1.05;
-        c.globalAlpha = 0.5 + 0.4 * Math.sin(time * 2 + i);
-        c.drawImage(glow, (m.x + Math.sin(time * 0.6 + i) * 0.02) * w, m.y * h, m.s * 2.4, m.s * 2.4);
-      }
-      c.globalCompositeOperation = 'source-over';
-      c.globalAlpha = 1;
+      if (!still) drawAir(dt, view);
+      if (!heart) drawBody(dt, still);
 
       if (heart && rays) {
         heartAge += dt;
@@ -488,6 +744,19 @@ export function createPainter(calm: () => boolean): FightPainter {
         c.globalAlpha = 1;
       }
 
+      if (dust) {
+        for (const p of puffs) {
+          if (p.t >= DUST_LIFE) continue;
+          p.t += dt;
+          const k = Math.min(1, p.t / DUST_LIFE);
+          p.x += p.vx * dt * (1 - k);
+          const s = p.s * (0.6 + 1.5 * k);
+          c.globalAlpha = (1 - k) * 0.85;
+          c.drawImage(dust, p.x - s / 2, p.y - s * 0.62, s, s * 0.8);
+        }
+        c.globalAlpha = 1;
+      }
+
       if (view && !view.done) drawFight(view);
 
       for (const s of shocks) {
@@ -502,6 +771,19 @@ export function createPainter(calm: () => boolean): FightPainter {
         c.lineWidth = Math.max(1, s.r * 0.13 * (1 - p));
         c.stroke();
       }
+      if (flare) {
+        c.globalCompositeOperation = 'lighter';
+        for (const f of flares) {
+          if (f.t >= FLARE_LIFE) continue;
+          f.t += dt;
+          const p = Math.min(1, f.t / FLARE_LIFE);
+          const s = f.r * (0.55 + 0.45 * Math.min(1, p * 4)) * (1 - p * 0.35);
+          c.globalAlpha = still ? (1 - p) * 0.6 : 1 - p * p;
+          turned(flare, f.x, f.y, s, s, p * 0.4);
+        }
+        straight();
+        c.globalCompositeOperation = 'source-over';
+      }
       for (const p of chips) {
         if (p.t >= p.life) continue;
         p.t += dt;
@@ -509,22 +791,40 @@ export function createPainter(calm: () => boolean): FightPainter {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.a += p.va * dt;
-        const s = p.s;
-        const cos = Math.cos(p.a) * s;
-        const sin = Math.sin(p.a) * s;
         c.globalAlpha = Math.max(0, Math.min(1, (p.life - p.t) * 4));
-        c.beginPath();
-        c.moveTo(p.x + cos * 1.3, p.y + sin * 1.3);
-        c.lineTo(p.x - sin, p.y + cos);
-        c.lineTo(p.x - cos, p.y - sin);
-        c.lineTo(p.x + sin * 0.8, p.y - cos * 0.8);
-        c.closePath();
-        c.strokeStyle = INK;
-        c.lineWidth = 2.5;
-        c.stroke();
-        c.fillStyle = p.color;
-        c.fill();
+        const s = p.s * 3;
+        turned(shards[p.pic]!, p.x, p.y, s, s, p.a);
       }
+      for (const p of pieces) {
+        if (p.t >= PIECE_LIFE) continue;
+        p.t += dt;
+        p.vy += side * 2.4 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.a += p.va * dt;
+        c.globalAlpha = Math.max(0, Math.min(1, (PIECE_LIFE - p.t) * 3));
+        const s = LOOSE_SIZE * side * 1.12;
+        const l = loose[p.of];
+        if (l) turned(l.piece, p.x, p.y, s, s, p.a);
+      }
+      const ground = py + side * 0.97;
+      for (const p of gems) {
+        if (p.t >= p.life) continue;
+        p.t += dt;
+        p.vy += side * 2.5 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.a += p.va * dt;
+        if (p.y > ground && p.vy > 0) {
+          p.y = ground;
+          p.vy *= -0.4;
+          p.vx *= 0.62;
+          p.va *= 0.5;
+        }
+        c.globalAlpha = Math.max(0, Math.min(1, (p.life - p.t) * 2.6));
+        turned(crystals[p.pic]!, p.x, p.y, p.s, p.s, p.a);
+      }
+      straight();
       c.globalAlpha = 1;
 
       if (strike.t < HAMMER_LIFE) {

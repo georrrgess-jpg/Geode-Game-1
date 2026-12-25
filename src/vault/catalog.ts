@@ -1,6 +1,6 @@
 import type { SkinDef } from './types';
 
-/** Twenty-six skins. Ids are saved and used as art file names: never rename one. */
+/** Twenty-eight skins. Ids are saved and used as art file names: never rename one. */
 export const SKINS: readonly SkinDef[] = [
   { id: 'driftwood', name: 'Driftwood Mallet', rarity: 'COMMON', blurb: 'Sea-worn oak bound in old rope.' },
   { id: 'copperkettle', name: 'Copper Kettle', rarity: 'COMMON', blurb: 'Still warm, still whistling.' },
@@ -28,6 +28,8 @@ export const SKINS: readonly SkinDef[] = [
   { id: 'dragonfly', name: 'Jade Dragonfly', rarity: 'EPIC', blurb: 'Glass wings, bamboo calm.' },
   { id: 'sunscarab', name: 'Sun Scarab', rarity: 'LEGENDARY', blurb: 'It opens its wings for a perfect hit.' },
   { id: 'worldtree', name: 'World Tree', rarity: 'CELESTIAL', blurb: 'A whole season in every swing.' },
+  { id: 'rocketfist', name: 'Rocket Fist', rarity: 'LEGENDARY', blurb: 'Three, two, one.' },
+  { id: 'titanfist', name: 'Titan Knuckle', rarity: 'LEGENDARY', blurb: 'Eight Titans, eight stones, one fist.' },
 ];
 
 export const skinById = (id: string): SkinDef | undefined => SKINS.find((s) => s.id === id);

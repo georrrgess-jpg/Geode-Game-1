@@ -20,6 +20,7 @@ import { createBackground } from './background';
 import { BuddyChips, APPROACH } from './bgChips';
 import { breakZoom, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
 import { drawBuddy } from './buddyArt';
+import { buddyMood } from './buddyStage';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
 import {
   celebrate, flourish, headlineSpot, onBreak, onImpact, onPayout, pokeFx, type Scene,
@@ -47,6 +48,9 @@ import './fxRecut';
 import './fxRadiant';
 import './fxTrophy';
 import './fxMole';
+import { drawRuleShell } from './fxPlaceRule';
+import './fxPerk';
+import { drawSeatFront } from './stageLight';
 
 const IDLE_AFTER = 10;
 const IDLE_TWIRL = 1.15;
@@ -341,6 +345,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   }
 
   function apply(e: GameEvent): void {
+    if (e.type === 'payout' && e.source === 'perk') return; // its show carries them home (fxPerk.ts)
     if (e.type === 'payout') onPayout(scene, e);
     else {
       celebrate(scene, e);
@@ -422,7 +427,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     buddy.cheerAge = since(cheered[i]!);
     ctx.save();
     ctx.translate(0, -Math.sin(Math.PI * dash) * b.size * 0.22);
-    drawBuddy(ctx, buddy);
+    drawBuddy(ctx, buddy, buddyMood(i));
     ctx.restore();
   }
 
@@ -731,8 +736,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
         drawGeodeCore(ctx, options);
         drawGeodeFront(ctx, options);
+        if (!view.split) drawRuleShell(ctx, view, stage, options.spawnAge);
         if (!view.split) chips.drawMarks(ctx, view, stage, clock, options.spawnAge);
         ctx.restore();
+        drawSeatFront(ctx, view, stage);
         if (reveal && view.split) {
           drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
           drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced, layout.width);

@@ -3,6 +3,8 @@ import { TUTORIAL_DONE } from '../game/balance';
 import { BANNER_TOP } from '../shared/layout';
 import { animate, burst, button, centreIn, el, flyIcons, pop, setClass, setText, type UiContext } from '../ui/dom';
 import { skinById } from './catalog';
+import { setSkinStars } from './skinFx';
+import { starsOf } from './stars';
 import { art, cardNode, dustImg, img, keyImg } from './uiArt';
 import { SKIN_RARITY, type OpenResult } from './types';
 import './vault.css';
@@ -65,7 +67,7 @@ export function createVaultEntry(
   const { engine, sound, root } = ui;
   const node = button(
     'vault-btn',
-    `<span class="vb-face"><i class="vb-glow"></i><img class="vb-ico" alt="" src="${art('icon')}"></span><span class="vb-keys">${keyImg()}<b data-testid="vault-btn-keys">0</b></span><small>VAULT</small>`,
+    `<span class="vb-face"><i class="vb-glow"></i><img class="vb-ico" alt="" src="${art('icon')}"></span><span class="vb-keys">${keyImg()}<b data-testid="vault-btn-keys">0</b></span><small>Vault</small>`,
     'vault-btn',
     () => {
       closeFound(false);
@@ -195,6 +197,7 @@ export function createVaultEntry(
     },
     update(clear, calm) {
       const s = engine.state();
+      setSkinStars(s.vault.worn ? starsOf(s.vault.owned[s.vault.worn] ?? 0) : 0);
       const unlocked = s.tutorial >= TUTORIAL_DONE;
       if (node.hidden === unlocked) node.hidden = !unlocked;
       if (!unlocked) return;

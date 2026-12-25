@@ -12,6 +12,7 @@ export type CampTab = 'gear' | 'depths' | 'relics';
 export interface CampState {
   tab: CampTab;
   relic: RelicId | null;
+  from: number; // the floor the cart stops at
 }
 
 export interface CampHooks {
@@ -158,13 +159,32 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
   const go = button(
     `btn btn-big ${ready ? 'btn-gold can-buy' : 'btn-wait'} dg-go`,
     resting ? `<b>Continue the dig</b><small>Floor ${save.run!.floor} · ${save.run!.swings} swings left</small>` : ready
-      ? `<b>Descend</b><small>${lanternIcon()} 1 lantern · ${v.startSwings} swings</small>`
+      ? `<b>${state.from > 1 ? `Ride to floor ${state.from}` : 'Descend'}</b><small>${lanternIcon()} 1 lantern · ${v.startSwings} swings</small>`
       : `<b>No lanterns</b><small>Crack ${v.needCharge - save.charge} more rocks</small>`,
     'dig-start', () => {
       if (!ready) return sound.ui('denied');
       on.start();
     });
   if (!ready) go.style.setProperty('--p', (save.charge / v.needCharge).toFixed(3));
+  // the mine cart: every beaten boss leaves a stop to start from
+  if (!v.carts.includes(state.from)) state.from = 1;
+  if (v.carts.length && !resting && ready) {
+    const line = el('div', 'dg-carts', '<i></i>', 'dig-carts');
+    line.setAttribute('role', 'group');
+    line.setAttribute('aria-label', 'Start from');
+    for (const floor of [1, ...v.carts]) {
+      const relics = Math.floor((floor - 1) / 5);
+      const b = button(`dg-stop${state.from === floor ? ' is-on' : ''}`, `<b>Floor ${floor}</b><small>${
+        relics ? `+${relics} ${relics === 1 ? 'relic' : 'relics'}` : 'The top'}</small>`, `dig-cart-${floor}`, () => {
+        state.from = floor;
+        sound.ui('step');
+        on.redraw();
+      });
+      b.setAttribute('aria-pressed', String(state.from === floor));
+      line.appendChild(b);
+    }
+    foot.appendChild(line);
+  }
   const perk = v.perk;
   foot.appendChild(el('div', `dg-perk${perk.hammer === 'standard' ? ' is-none' : ''}`, `<img class="ico" src="${hammerUrl(engine.state(), perk.hammer)}" alt="">
     <span><b>${perk.name}</b> ${perk.text}</span>`, 'dig-perk'));

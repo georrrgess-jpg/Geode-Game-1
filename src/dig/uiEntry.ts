@@ -59,7 +59,7 @@ export function createDigEntry(
       ring.style.setProperty('--p', Math.min(1, fill).toFixed(3));
       setText(count, unlocked ? String(d.lanterns) : '');
       countNode.hidden = !unlocked;
-      setText(label, unlocked ? 'DEEP DIG' : `${s.totalCracks}/${DIG_UNLOCK_CRACKS}`);
+      setText(label, unlocked ? 'Deep Dig' : `${s.totalCracks}/${DIG_UNLOCK_CRACKS}`);
       dot.hidden = !running;
       dot.textContent = running ? '!' : '';
       node.setAttribute('aria-label', unlocked

@@ -206,12 +206,18 @@ export function paintPlaceBack(ctx: Ctx, g: Geo, tier: number): boolean {
   return true;
 }
 
+/** The shade the awning throws on what is behind it. `pad` px further out on each side. */
+export function awningShade(ctx: Ctx, g: Geo, pad = 0): void {
+  const f = placeFit(g);
+  ao(ctx, -pad, f.hem - SCALLOP * f.k, g.W + pad * 2, 26 * g.s, 'top', 0.5);
+}
+
 /** The awning, lowered to the HUD edge, over whatever hangs behind it. */
 export function paintPlaceAwning(ctx: Ctx, g: Geo, tier: number): void {
   const img = sprite(backName(tier));
   if (!img) return;
   const f = placeFit(g);
-  ao(ctx, 0, f.hem - SCALLOP * f.k, g.W, 26 * g.s, 'top', 0.5);
+  awningShade(ctx, g);
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
   awningPath(ctx, f);

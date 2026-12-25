@@ -20,6 +20,7 @@ import { celebrate, onBreak, onImpact, type Scene } from './fxCelebrations';
 import {
   drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, splitHold, stepAt, type Reveal,
 } from './fxReveal';
+import { warmGrades } from './fxGrade';
 import { warmPay } from './fxPay';
 import { warmWords } from './fxShowcase';
 import { glowSprite } from './fxSprites';
@@ -220,7 +221,7 @@ export class Rehearsal {
       () => hammer(0),
       warmMeter,
       () => this.clearThroat(layout),
-      () => warmWords(stage, layout.dpr, false),
+      () => warmGrades(stage, layout.dpr),
       () => blow('GOOD'),
       () => blow('PERFECT'),
       ...(g.hidden ? [() => moment(-0.75 * splitHold(rarity, g.isGolden, false, false, true, !!g.shine), 'PERFECT')] : []),

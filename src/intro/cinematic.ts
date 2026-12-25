@@ -224,7 +224,9 @@ function drawVista(ctx: Ctx, b: Box, time: number, late: number, wrap: Wrap, det
     ctx.globalCompositeOperation = 'lighter';
     const sunX = b.x + b.w * 0.8;
     const sunY = L.far.top + L.far.h * 0.4;
-    glow(ctx, sunX, sunY, Math.min(b.w, b.h) * 0.55, '255,170,90', 0.55);
+    glow(ctx, sunX, sunY, Math.max(b.w, b.h) * 0.6, '255,120,110', 0.4, 0.62);
+    glow(ctx, sunX, sunY, Math.min(b.w, b.h) * 0.6, '255,176,84', 0.7);
+    if (detail) drawRays(ctx, sunX, sunY, Math.max(b.w, b.h) * 0.62, time * 0.35, 0.34, '255,196,120', 15);
     glow(ctx, sunX, sunY, Math.min(b.w, b.h) * 0.14, '255,240,200', 0.95);
     // the first stars, high up
     for (let i = 0; i < (detail ? 36 : 14); i++) {
@@ -249,6 +251,13 @@ function drawVista(ctx: Ctx, b: Box, time: number, late: number, wrap: Wrap, det
     const foot = L.far.top + L.far.h - 1;
     ctx.fillStyle = '#bc7d72';
     ctx.fillRect(b.x - bleed, foot, b.w + bleed * 2, Math.max(0, L.mid.top + L.mid.h - foot));
+    if (detail) {
+      // last sun along the foot of the peaks
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      glow(ctx, b.x + b.w * 0.8, L.far.top + L.far.h * 0.82, b.w * 0.95, '255,150,86', 0.5, 0.4);
+      ctx.restore();
+    }
   });
   if (detail) {
     // a skein of birds going home
@@ -274,8 +283,8 @@ function drawVista(ctx: Ctx, b: Box, time: number, late: number, wrap: Wrap, det
     ctx.fillStyle = '#554c53';
     ctx.fillRect(b.x - bleed, foot, b.w + bleed * 2, Math.max(0, b.y + b.h * 1.25 - foot));
     // mist lying in the valley
-    wash(ctx, '214,140,128', b.x - bleed, foot - L.mid.h * 0.55, b.w + bleed * 2, L.mid.h * 0.55, 0.26);
-    wash(ctx, '214,140,128', b.x - bleed, foot, b.w + bleed * 2, L.mid.h * 0.4, 0.26, true);
+    wash(ctx, '214,140,128', b.x - bleed, foot - L.mid.h * 0.55, b.w + bleed * 2, L.mid.h * 0.55, detail ? 0.44 : 0.26);
+    wash(ctx, '214,140,128', b.x - bleed, foot, b.w + bleed * 2, L.mid.h * 0.4, detail ? 0.44 : 0.26, true);
   });
   wrap(0.8, () => {
     const top = L.mid.top + L.mid.h * 0.22;
@@ -301,7 +310,7 @@ function drawVista(ctx: Ctx, b: Box, time: number, late: number, wrap: Wrap, det
         L.near.w * (0.008 + k * 0.022), '226,206,214', 0.55 * (1 - k) * Math.min(1, k * 5));
     }
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, L.cabin.x + L.cabin.w * 0.4, L.cabin.y + L.cabin.h * 0.62, L.cabin.w * 0.5, '255,160,70', 0.14 + Math.sin(time * 5) * 0.03);
+    glow(ctx, L.cabin.x + L.cabin.w * 0.4, L.cabin.y + L.cabin.h * 0.62, L.cabin.w * 0.62, '255,160,70', 0.26 + Math.sin(time * 5) * 0.03);
     ctx.restore();
   });
 }
@@ -445,7 +454,7 @@ function drawRoom(ctx: Ctx, p: Picture, f: Frame, cam: Cam, fx: number, fy: numb
 // ---------- the actors ----------
 
 /** The smith, standing with feet at (x, y). `size` is the width of the sprite. */
-function drawSmith(ctx: Ctx, pose: 'stand' | 'blink' | 'up' | 'cheer', x: number, y: number, size: number, lean = 0, squash = 0): void {
+export function drawSmith(ctx: Ctx, pose: 'stand' | 'blink' | 'up' | 'cheer', x: number, y: number, size: number, lean = 0, squash = 0): void {
   const img = sprite(`intro/smith-${pose}`);
   if (!img) return;
   ctx.save();
@@ -456,12 +465,12 @@ function drawSmith(ctx: Ctx, pose: 'stand' | 'blink' | 'up' | 'cheer', x: number
   ctx.restore();
 }
 
-function shadowAt(ctx: Ctx, x: number, y: number, r: number, alpha: number): void {
+export function shadowAt(ctx: Ctx, x: number, y: number, r: number, alpha: number): void {
   glow(ctx, x, y, r, '14,4,2', alpha, 0.22);
 }
 
 /** The boulder, centred on (x, y) with radius r. */
-function drawRock(ctx: Ctx, x: number, y: number, r: number, time: number, veins: number, tense: number, squash: number): void {
+export function drawRock(ctx: Ctx, x: number, y: number, r: number, time: number, veins: number, tense: number, squash: number): void {
   const size = ((r * 2) / ROCK.fill) * (1 + veins * 0.006 + tense * 0.02);
   const jx = Math.sin(time * 61) * r * 0.022 * tense;
   const jy = Math.cos(time * 55) * r * 0.014 * tense;
@@ -481,7 +490,7 @@ function drawRock(ctx: Ctx, x: number, y: number, r: number, time: number, veins
 }
 
 /** How each blow opens the stone: jagged seams in radii from its middle, the first one the main fissure. */
-const FISSURE: ReadonlyArray<readonly [number, number]> = [
+export const FISSURE: ReadonlyArray<readonly [number, number]> = [
   [0.08, -0.86], [0.02, -0.58], [0.13, -0.36], [0.02, -0.12], [0.11, 0.12], [-0.03, 0.34], [0.07, 0.56], [0, 0.86],
 ];
 const SEAMS: ReadonlyArray<ReadonlyArray<ReadonlyArray<readonly [number, number]>>> = [
@@ -576,7 +585,7 @@ function drawStruckRock(ctx: Ctx, x: number, y: number, r: number, f: Frame, vei
 }
 
 /** The slow double thump of something alive in the rock. */
-const heartbeat = (t: number): number => {
+export const heartbeat = (t: number): number => {
   const k = (t % 1.9) / 1.9;
   return Math.exp(-(((k - 0.1) / 0.05) ** 2)) + 0.6 * Math.exp(-(((k - 0.27) / 0.06) ** 2));
 };
@@ -689,7 +698,17 @@ function drawFind(ctx: Ctx, p: Picture, f: Frame, actors = true): void {
     ctx.fillStyle = 'rgba(12,30,48,0.22)';
     ctx.fillRect(-w * 0.3, -h * 0.3, w * 1.6, h * 1.6);
   });
-  plane(ctx, cam, 0.5, fx, fy, () => drawDust(ctx, w, h, time, 0.7, 20, false));
+  // the sunset breaks out behind the stone, and its own light reaches up into the evening
+  plane(ctx, cam, 0.42, fx, fy, () => {
+    const swell = 0.9 + heartbeat(time) * 0.2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    glow(ctx, fx, fy - R * 0.5, Math.max(w * 0.95, R * 4.6), '255,110,84', 0.5, 0.72);
+    glow(ctx, fx, fy - R * 0.3, R * 2.9 * swell, '255,186,92', 0.62);
+    drawRays(ctx, fx, fy - R * 0.3, Math.max(w, R * 5.4), time * 0.5, 0.5 * swell, '255,200,128', 16);
+    ctx.restore();
+  });
+  plane(ctx, cam, 0.5, fx, fy, () => drawDust(ctx, w, h, time, 1, 26, false));
 
   const gw = landscape ? Math.max(w * 1.05, R * 9) : Math.max(w * 1.6, R * 7.4);
   const gh = (gw * 468) / 960;
@@ -705,9 +724,12 @@ function drawFind(ctx: Ctx, p: Picture, f: Frame, actors = true): void {
     wash(ctx, '20,10,12', -w * 0.3, top + gh * 0.55, w * 1.6, gh * 0.47, 0.95);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, fx, rest, R * 2.4, '255,180,80', 0.42 - lifted * 0.1, 0.3);
+    glow(ctx, fx, rest, R * 3.1, '255,176,76', 0.72 - lifted * 0.16, 0.4);
+    // each side takes the colour of the crystals nearest to it
+    glow(ctx, fx - R * 1.5, rest + R * 0.3, R * 1.5, '90,220,255', 0.34, 0.4);
+    glow(ctx, fx + R * 1.5, rest + R * 0.3, R * 1.5, '255,90,190', 0.34, 0.4);
     drawRays(ctx, act.geode.x, act.geode.y - R * 0.2, R * (2.2 + lifted * 1.4), time * 1.6,
-      0.16 + 0.34 * lifted, '255,214,130', 13);
+      0.3 + 0.34 * lifted, '255,214,130', 13);
     ctx.restore();
 
     if (!actors) layer(ctx, sprite('intro/lip'), w / 2, top, gw, gh);
@@ -896,7 +918,7 @@ function drawRecoil(ctx: Ctx, p: Picture, f: Frame, after: number, hero: Stand, 
 // ---------- After the blow ----------
 
 /** Shock rings, sparks and tumbling rock. */
-function drawBurst(ctx: Ctx, p: Picture, age: number, power = 1): void {
+export function drawBurst(ctx: Ctx, p: Picture, age: number, power = 1): void {
   if (age < 0 || age > 2.2) return;
   const { stage, w, h } = p.layout;
   const x = stage.x;
@@ -947,7 +969,7 @@ function drawBurst(ctx: Ctx, p: Picture, age: number, power = 1): void {
 }
 
 /** Coins, gems and slivers of crystal erupting from the split geode. */
-function drawEruption(ctx: Ctx, p: Picture, age: number): void {
+export function drawEruption(ctx: Ctx, p: Picture, age: number): void {
   if (age < 0 || age > 2.4) return;
   const { stage, w, h } = p.layout;
   const { x, y, r } = stage;

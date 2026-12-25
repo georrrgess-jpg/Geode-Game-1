@@ -1,4 +1,4 @@
-/* The Skills screen: brass wire and set stones on a jeweller's teal cloth, and the parchment card that explains one. */
+/* The Skills screen: three crystal veins climbing dark rock, a brass dial round every stone, and the parchment card that explains one. */
 .sheet-body.is-split.skills-body {
   display: flex;
   flex-direction: column;
@@ -19,11 +19,11 @@
   border: solid var(--wood);
   border-width: 5px 5px 0;
   border-radius: 14px 14px 0 0;
+  /* cut rock: flat facets, lit a little from the root */
   background:
-    radial-gradient(90% 60% at 50% 100%, rgba(255, 190, 90, 0.28), transparent 70%),
-    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 7px),
-    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.09) 0 2px, transparent 2px 7px),
-    radial-gradient(120% 90% at 50% 40%, var(--teal-deep), var(--teal-ink));
+    radial-gradient(80% 46% at 50% 100%, rgba(255, 186, 84, 0.42), transparent 72%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='190'%3E%3Cg fill='%23fff'%3E%3Cpath fill-opacity='.07' d='M0 0h70L42 58 0 40z'/%3E%3Cpath fill-opacity='.025' d='M70 0h80l-24 66-84-8z'/%3E%3Cpath fill-opacity='.055' d='M150 0h70v52l-94 14z'/%3E%3Cpath fill-opacity='.02' d='M0 40l42 18 10 62-52 16z'/%3E%3Cpath fill-opacity='.075' d='M42 58l84 8-20 60-54-6z'/%3E%3Cpath fill-opacity='.03' d='M126 66l94-14v66l-60 24-54-16z'/%3E%3Cpath fill-opacity='.06' d='M0 136l52-16 14 70H0z'/%3E%3Cpath fill-opacity='.02' d='M52 120l54 6 8 64H66z'/%3E%3Cpath fill-opacity='.065' d='M106 126l54 16-8 48h-38z'/%3E%3Cpath fill-opacity='.035' d='M160 142l60-24v72h-68z'/%3E%3C/g%3E%3Cg fill='none' stroke='%23000' stroke-opacity='.22' stroke-width='1.5'%3E%3Cpath d='M0 40l42 18L70 0M42 58l84 8L150 0M126 66l94-14M42 58l10 62-52 16M126 66l-20 60-54-6M106 126l54 16 60-24M52 120l14 70M106 126l8 64M160 142l-8 48'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(120% 90% at 50% 45%, #17474f, #0a2830 70%, #061b22);
   box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.55), 0 0 0 1.5px var(--wood-ink);
 }
 
@@ -31,7 +31,7 @@
 .sk-tree { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 7px 4px 5px; }
 .sk-grid {
   /* the height of everything in the tree but its three stones; an opened row brings its promises along */
-  --used: 250px;
+  --used: 226px;
   position: relative;
   display: grid;
   flex: 1 0 auto;
@@ -45,17 +45,25 @@
   overflow: clip;
   margin: auto 0;
 }
-.sk-grid:has(.sk-gate.is-open) { --used: 276px; }
-.sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 304px; }
+.sk-grid:has(.sk-gate.is-open) { --used: 252px; }
+.sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 280px; }
+.sk-veil { position: absolute; top: 0; bottom: 0; width: 33.34%; background: radial-gradient(62% 56% at 50% 46%, color-mix(in srgb, var(--hue) 62%, transparent), transparent), linear-gradient(0deg, color-mix(in srgb, var(--hue) 34%, transparent), transparent 80%); transition: opacity 0.9s; pointer-events: none; }
 .sk-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.sk-wire path { fill: none; stroke-linecap: round; }
-.sk-wire .w-case { stroke: #07181b; stroke-width: 9; }
-.sk-wire .w-core { stroke: #6f5a34; stroke-width: 4; }
-.sk-wire.is-open .w-core { stroke: var(--brass-deep); stroke-width: 5; }
-.sk-wire .w-glow { stroke: var(--hue); stroke-width: 13; opacity: 0; }
-.sk-wire .w-lit { stroke: var(--hue); stroke-width: 4; opacity: 0; }
-.sk-wire.is-live .w-glow { opacity: 0.3; }
-.sk-wire.is-live .w-lit { opacity: 1; }
+.sk-wire path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.sk-wire .w-case { stroke: #04141a; stroke-width: 15; }
+.sk-wire .w-core { stroke: #2f4b52; stroke-width: 9; }
+.sk-wire.is-open .w-core { stroke: color-mix(in srgb, var(--hue) 34%, #1c3a42); }
+.sk-wire .w-glow { stroke: var(--hue); stroke-width: 24; opacity: 0; transition: opacity 0.6s; }
+.sk-wire.is-live .w-glow { opacity: 0.26; }
+/* one length of the vein for every rank */
+.sk-wire .w-lit { opacity: 0; transition: opacity 0.5s; }
+.sk-wire .w-lit.on { opacity: 1; }
+.sk-wire .w-body { stroke: var(--hue); stroke-width: 9; }
+.sk-wire .w-hot { stroke: #fff; stroke-width: 2.6; stroke-opacity: 0.85; }
+/* light climbing a vein that is awake */
+.sk-glint { position: absolute; display: none; width: 12px; height: 34px; margin: -17px 0 0 -6px; border-radius: 6px; background: radial-gradient(closest-side, #fff, var(--hue) 55%, transparent); opacity: 0; pointer-events: none; }
+.sk-glint.is-live.is-straight { display: block; animation: sk-climb 2.8s ease-in-out infinite; }
+@keyframes sk-climb { 0%, 25% { opacity: 0; transform: translateY(0); } 40% { opacity: 1; } 70% { opacity: 1; } 82%, 100% { opacity: 0; transform: translateY(var(--run)); } }
 
 .sk-branch {
   --p: 0;
@@ -75,12 +83,13 @@
   color: var(--cream);
   white-space: nowrap;
 }
-.sk-branch::after { content: ''; position: absolute; left: 0; bottom: 0; width: calc(var(--p) * 100%); height: 3px; background: var(--hue); }
+.sk-branch::after { content: ''; position: absolute; left: 0; bottom: 0; width: calc(var(--p) * 100%); height: 4px; background: linear-gradient(180deg, #fff, var(--hue) 60%); }
+.sk-branch.is-full { background: linear-gradient(180deg, #fff0a8, #f0a526 70%, #c87a10); color: var(--cream); }
 .sk-branch b { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 4.1cqw, 15px); text-shadow: var(--outline); }
 .sk-branch small { font-size: 11px; font-weight: 900; text-shadow: 0 1px 0 var(--wood-ink); }
 
 #hud .sk-node {
-  --orb: clamp(44px, min((100cqh - var(--used)) / 3, 19cqw), 70px);
+  --orb: clamp(44px, min((100cqh - var(--used)) / 3, 20cqw), 78px);
   position: relative;
   z-index: 1;
   display: flex;
@@ -92,27 +101,41 @@
   padding: 0 1px;
   color: var(--cream);
 }
-/* an eight-sided cut: brass bezel, a stone in the branch's colour, the skill set in it */
+/* an eight-sided cut: brass bezel, a stone in the branch's colour, the skill set in it, a dial of its ranks round it */
 .sk-socket { position: relative; display: grid; place-items: center; width: var(--orb); height: var(--orb); }
 .sk-socket > * { grid-area: 1 / 1; }
 .sk-bezel {
   --cut: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
   position: relative;
-  width: 100%;
-  height: 100%;
+  width: 86%;
+  height: 86%;
   clip-path: var(--cut);
   background: linear-gradient(150deg, #e8d9b0, #8a6a30 45%, #c9a860 62%, #5a431c);
 }
+.sk-dial { width: 122%; height: 122%; margin: -11%; overflow: visible; }
+.sk-dial * { fill: none; }
+.sk-dial .d-rim { stroke: #2a180a; stroke-width: 15; }
+.sk-dial .d-bed { stroke: #8f6a2c; stroke-width: 11.5; }
+.sk-dial .d-off { stroke: #0b2127; stroke-width: 7; }
+.sk-dial .d-on { stroke: var(--hue); stroke-width: 7.5; opacity: 0; transition: opacity 0.4s; }
+.sk-dial g.on .d-on { opacity: 1; }
+.sk-node.is-learned .d-bed { stroke: #f2bd4a; }
+.sk-node.is-max .d-on { stroke: #fff3a0; }
+.sk-gloss { position: relative; width: 78%; height: 78%; clip-path: polygon(30% 0, 70% 0, 100% 30%, 60% 38%, 28% 62%, 0 70%, 0 30%); background: linear-gradient(155deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.06) 62%); pointer-events: none; }
+.sk-node.is-locked .sk-gloss { opacity: 0.35; }
+/* can be bought: light runs round the dial */
+.sk-call { display: none; width: 146%; height: 146%; margin: -23%; border-radius: 50%; background: conic-gradient(transparent 0 25%, #7cf0a0 42%, #fff 49.5%, transparent 50% 75%, #7cf0a0 92%, #fff 99.5%, transparent); -webkit-mask-image: radial-gradient(closest-side, transparent 80%, #000 82% 94%, transparent 96%); mask-image: radial-gradient(closest-side, transparent 80%, #000 82% 94%, transparent 96%); }
+.sk-node.can-learn .sk-call { display: block; animation: sk-turn 2.6s linear infinite; }
 .sk-bezel::before {
   content: '';
   position: absolute;
-  inset: 4px;
+  inset: 3px;
   clip-path: var(--cut);
   background:
     conic-gradient(from 22deg, rgba(255, 255, 255, 0.28), transparent 45deg, rgba(0, 0, 0, 0.25) 90deg, transparent 135deg, rgba(255, 255, 255, 0.16) 180deg, transparent 225deg, rgba(0, 0, 0, 0.3) 270deg, transparent 315deg, rgba(255, 255, 255, 0.28)),
     radial-gradient(circle at 50% 35%, #2b5358, #0b2226 75%);
 }
-.sk-art { position: relative; width: 70%; height: 70%; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.6)); }
+.sk-art { position: relative; width: 66%; height: 66%; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.6)); }
 .sk-art > * { width: 100%; height: 100%; }
 .sk-node.is-learned .sk-bezel { background: linear-gradient(150deg, #fff6c8, var(--brass) 45%, #fff0b0 62%, var(--brass-deep)); }
 .sk-node.is-learned .sk-bezel::before {
@@ -123,14 +146,14 @@
 .sk-socket::before {
   content: '';
   grid-area: 1 / 1;
-  width: 150%;
-  height: 150%;
-  margin: -25%;
+  width: 176%;
+  height: 176%;
+  margin: -38%;
   border-radius: 50%;
   background: radial-gradient(closest-side, var(--hue) 45%, transparent);
   opacity: 0;
 }
-.sk-node.is-learned .sk-socket::before { opacity: 0.55; }
+.sk-node.is-learned .sk-socket::before { opacity: 0.75; }
 .sk-node.is-max .sk-socket::before { opacity: 0.9; background: radial-gradient(closest-side, #ffe27a 50%, transparent); }
 .sk-rays {
   width: 190%;
@@ -144,11 +167,11 @@
 }
 .sk-flash { width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(closest-side, #fff 55%, transparent); opacity: 0; pointer-events: none; }
 .sk-lock, .sk-plus, .sk-crown { position: absolute; display: none; font-style: normal; }
-.sk-lock { right: -4px; bottom: -3px; width: 42%; height: 42%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.8)); }
+.sk-lock { right: -7px; bottom: -6px; width: 42%; height: 42%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.8)); }
 .sk-lock > * { width: 100%; height: 100%; }
 .sk-plus {
-  top: -3px;
-  right: -6px;
+  top: -7px;
+  right: -9px;
   place-items: center;
   width: 22px;
   height: 22px;
@@ -161,7 +184,7 @@
   text-shadow: 0 1.5px 0 var(--wood-ink);
 }
 .sk-crown {
-  bottom: -5px;
+  bottom: -9px;
   left: 50%;
   translate: -50% 0;
   padding: 0 7px 1px;
@@ -206,6 +229,7 @@
 .sk-name {
   max-width: 100%;
   overflow: hidden;
+  margin-top: 5px;
   padding: 1px 5px 2px;
   border-radius: 7px;
   background: rgba(3, 26, 30, 0.82);
@@ -219,10 +243,10 @@
 .sk-node.is-picked .sk-socket::after {
   content: '';
   position: absolute;
-  inset: -5px;
-  border: 2.5px solid var(--cream);
-  border-radius: 34%;
-  box-shadow: 0 0 8px rgba(255, 244, 220, 0.8);
+  inset: -12%;
+  border: 3px solid var(--cream);
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgba(255, 244, 220, 0.9);
 }
 
 /* the level that opens a row, pinned across the wire below it */
@@ -264,6 +288,12 @@
   color: var(--cream);
   line-height: 1;
 }
+/* the root crystal, with its smaller neighbours leaning out behind it */
+.sk-spur { --lean: -24deg; position: absolute; left: 50%; bottom: 10%; width: 24px; height: 92%; margin-left: -12px; clip-path: polygon(50% 0, 100% 24%, 82% 100%, 18% 100%, 0 24%); background: linear-gradient(100deg, #bff5ee 0 32%, #3fb9ae 33% 62%, #14696c 63%); transform-origin: 50% 100%; transform: rotate(var(--lean)) translateX(-13px); }
+.sk-spur.is-2 { --lean: 24deg; transform: rotate(var(--lean)) translateX(13px); }
+.sk-spur.is-3 { --lean: -52deg; height: 72%; transform: rotate(var(--lean)) translateX(-9px); }
+.sk-spur.is-4 { --lean: 52deg; height: 72%; transform: rotate(var(--lean)) translateX(9px); }
+.sk-points.is-ready .sk-spur { background: linear-gradient(100deg, #fffbe0 0 32%, #ffc83f 33% 62%, #c8730c 63%); }
 .sk-gemcut {
   --cut: polygon(22% 0, 78% 0, 100% 34%, 50% 100%, 0 34%);
   position: absolute;
@@ -343,9 +373,9 @@
 .sk-node.just-learned .sk-socket::after {
   content: '';
   position: absolute;
-  inset: -4px;
+  inset: -12%;
   border: 4px solid #fff;
-  border-radius: 34%;
+  border-radius: 50%;
   box-shadow: 0 0 10px var(--hue);
   animation: sk-ring 0.75s ease-out both;
   pointer-events: none;
@@ -427,6 +457,9 @@
 .sk-compare > div { display: flex; flex-direction: column; gap: 2px; min-height: 50px; padding: 4px 8px 6px; border-radius: 11px; box-shadow: 0 0 0 1.5px var(--wood-ink); }
 .sk-compare small { font-size: 11px; font-weight: 900; letter-spacing: 0.07em; text-transform: uppercase; }
 .sk-compare p { font-size: clamp(11px, 3.2cqw, 13px); font-weight: 800; line-height: 1.22; text-wrap: balance; }
+.sk-compare p b { font-family: var(--display); font-weight: 400; font-size: 1.36em; line-height: 0.85; color: #a53b0a; }
+.sk-compare .sk-next p b { color: #07633a; }
+.sk-take-words p b { font: inherit; font-family: var(--display); font-weight: 400; font-size: 1.3em; line-height: 1; color: #a53b0a; animation: none; }
 .sk-compare .ico { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
 .sk-arrow { display: grid; place-items: center; color: var(--jade-deep); }
 .sk-arrow .ico { width: 16px; height: 16px; filter: none; }
@@ -444,25 +477,23 @@
 
 /* with rows open and little room, the promises go: the card below tells the same of the stone picked */
 @container bench (max-height: 440px) or (max-width: 345px) {
-  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 262px; }
+  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 240px; }
   .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) .sk-promise { display: none; }
 }
 @container bench (max-height: 415px) {
-  .sk-grid:has(.sk-gate.is-open) { --used: 262px; }
+  .sk-grid:has(.sk-gate.is-open) { --used: 240px; }
   .sk-grid:has(.sk-gate.is-open) .sk-promise { display: none; }
 }
 
 /* short phones, and taller ones while the browser shows its bars: everything but the stones says it in less room */
 @container shell (max-height: 690px) {
-  .sk-grid, .sk-grid:has(.sk-gate.is-open), .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 206px; }
+  .sk-grid, .sk-grid:has(.sk-gate.is-open), .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 194px; }
   #hud .sk-node { gap: 0; }
   .sk-promise { display: none; }
   .sk-bench { border-top-width: 3px; }
   .sk-tree { padding-top: 3px; padding-bottom: 3px; }
   .sk-branch { margin-bottom: 3px; padding: 1px 2px 4px; }
-  .sk-pips { height: 7px; margin-top: 1px; }
-  .sk-pips i { width: 5px; height: 5px; }
-  .sk-name { padding: 0 4px 1px; }
+  .sk-name { margin-top: 3px; padding: 0 4px 1px; }
   .sk-grid { grid-template-rows: auto auto minmax(20px, 1fr) auto minmax(20px, 1fr) auto auto; }
   .sk-gatetag { height: 15px; font-size: 11px; }
   .sk-gatetag .ico { width: 11px; height: 11px; }
@@ -498,7 +529,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk-node.can-learn .sk-socket::before, .sk-node.can-learn .sk-plus, .sk-node.is-max .sk-rays,
+  .sk-node.can-learn .sk-socket::before, .sk-node.can-learn .sk-plus, .sk-node.can-learn .sk-call, .sk-glint.is-live.is-straight, .sk-node.is-max .sk-rays,
   .sk-points.is-ready::before, #hud .sk-reset.is-armed, .sk-take-rays, .sk-take-ring, .sk-take-words em, .sk-take-words b, .sk-take-words p, .sk-take-words .sk-pips,
   .sk-node.just-learned .sk-socket, .sk-node.just-learned .sk-flash, .sk-node.just-learned .sk-rays, .sk-node.just-learned .sk-socket::after { animation: none; }
   .sk-take-ring { display: none; }

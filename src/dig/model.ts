@@ -6,7 +6,7 @@
 import type { EquippedHammer, HammerId } from '../shared/types';
 import * as D from './data';
 import type {
-  BossView, CellView, DigBoss, DigCell, DigController, DigEvent, DigHaul, DigRun, DigSave, DigView, Find, GearId,
+  BossView, CellView, DigBoss, DigBossId, DigCell, DigController, DigEvent, DigHaul, DigRun, DigSave, DigView, Find, GearId,
   Hardness, RelicId,
 } from './types';
 
@@ -85,6 +85,8 @@ function bossOf(v: unknown, floor: number): DigBoss | null {
     weak: int(v.weak, 0, D.CELLS - 1, D.BOSS_CELLS[0]!),
     cracked: Array.isArray(v.cracked) ? D.BOSS_CELLS.filter((c) => (v.cracked as unknown[]).includes(c)) : [],
     beat: int(v.beat, 0, 1e9),
+    ...(typeof v.since === 'number' ? { since: int(v.since, 0, 1e9) } : {}),
+    ...(D.BOSS_CELLS.includes(v.mark as number) ? { mark: v.mark as number } : {}),
   };
 }
 
@@ -124,6 +126,7 @@ function sanitizeRun(v: unknown): DigRun | null {
     spent: relicList(v.spent),
   };
   if (typeof v.fresh === 'boolean') run.fresh = v.fresh;
+  if (typeof v.drafts === 'number') run.drafts = int(v.drafts, 0, D.CART_FLOORS.length);
   if (outcome) {
     run.outcome = outcome;
     run.lost = haulOf(v.lost);
@@ -395,6 +398,13 @@ export function createDig(host: DigHost): DigModel {
     return true;
   }
 
+  /** The next relic draft a cart start still owes. */
+  function owedDraft(run: DigRun): boolean {
+    if (!run.drafts) return false;
+    run.drafts--;
+    return draft(run, D.BOSS_HEART, 900 + run.drafts);
+  }
+
   /** A block gives way, by the hammer or by dynamite. */
   function shatter(run: DigRun, i: number, blast: boolean): void {
     const c = run.cells[i]!;
@@ -507,12 +517,60 @@ export function createDig(host: DigHost): DigModel {
     damageBoss(run, i, damage, strong);
   }
 
-  /** The Tremor drops rubble back into the pit. */
-  function quake(run: DigRun): void {
-    if (!bossAlive(run) || D.bossFor(run.floor)?.id !== 'tremor' || run.boss!.beat % D.QUAKE_EVERY !== 0) return;
+  const wayToBoss = (run: DigRun): boolean => bossAlive(run) && D.BOSS_CELLS.some((i) => touched(run, i));
+  const attackEvery = (run: DigRun): number => (D.bossFor(run.floor)?.id === 'tremor' ? D.QUAKE_EVERY : D.ATTACK_EVERY);
+  const attackIn = (run: DigRun): number =>
+    attackEvery(run) - ((run.boss!.beat - (run.boss!.since ?? 0)) % attackEvery(run));
+
+  /**
+   * The boss's side of a swing: it winds up, marks the part that stops it, and strikes unless that part was
+   * hit. Only The Tremor counts before there is a way to it.
+   */
+  function bossTurn(run: DigRun, struck: number, near: boolean): void {
+    const b = run.boss!;
+    b.beat++;
+    if (!bossAlive(run)) return;
+    const id = D.bossFor(run.floor)!.id;
+    if (b.mark !== undefined && struck === b.mark) {
+      delete b.mark;
+      b.since = b.beat;
+      add(run, 0, D.COUNTER_GEMS, 0);
+      emit({ type: 'boss-counter', cell: struck, gems: D.COUNTER_GEMS });
+      return;
+    }
+    if (!near && id !== 'tremor') {
+      b.since = b.beat;
+      delete b.mark;
+      return;
+    }
+    const left = attackIn(run);
+    if (left === attackEvery(run)) {
+      delete b.mark;
+      strike(run, id);
+    } else if (left <= D.ATTACK_SHOW && b.mark === undefined && wayToBoss(run)) {
+      // the shell guards a plate that was opened; the others mark any part but the glowing one
+      const parts = id === 'shell' && b.cracked.length ? b.cracked
+        : D.BOSS_CELLS.filter((c) => c !== D.BOSS_HEART && !(id === 'drifter' && c === b.weak));
+      b.mark = parts[Math.floor(roll(run.seed, run.used, 5150) * parts.length)]!;
+    }
+  }
+
+  /** An attack nobody stopped. */
+  function strike(run: DigRun, id: DigBossId): void {
+    const b = run.boss!;
+    const lost = id === 'eye' ? Math.min(D.GLARE_SWINGS, Math.max(0, run.swings - 1)) : 0;
+    run.swings -= lost;
+    emit({ type: 'boss-attack', cell: D.BOSS_HEART, id, lost });
+    if (id === 'shell') b.cracked = [];
+    else if (id !== 'eye') quake(run, 909);
+    if (id === 'drifter') quake(run, 910);
+  }
+
+  /** Rubble falls back into the pit. */
+  function quake(run: DigRun, salt: number): void {
     const holes = run.cells.map((c, i) => i).filter((i) => openAt(run, i) && D.rowOf(i) > 0 && !D.BOSS_CELLS.includes(i));
     if (!holes.length) return;
-    const i = holes[Math.floor(roll(run.seed, run.used, 909) * holes.length)]!;
+    const i = holes[Math.floor(roll(run.seed, run.used, salt) * holes.length)]!;
     run.cells[i] = { k: 1, hp: 2, q: 0.5 };
     emit({ type: 'boss-quake', cell: i });
   }
@@ -548,6 +606,9 @@ export function createDig(host: DigHost): DigModel {
       emit({ type: 'wind', swings: D.WIND_SWINGS });
     } else finish(run, keptShare(run), 'collapsed');
   }
+
+  /** Every boss beaten opens the cart stop below it; the deepest floor cleared says which. */
+  const cartsOf = (s: DigSave): number[] => D.CART_FLOORS.filter((f) => s.bestFloor >= f - 1);
 
   function newFloor(run: DigRun, floor: number): void {
     const made = makeFloor(run.seed, floor);
@@ -607,7 +668,11 @@ export function createDig(host: DigHost): DigModel {
       weak: def.id === 'drifter' ? b.weak : -1,
       cracked: def.id === 'shell' ? [...b.cracked] : [],
       eyeOpen: def.id === 'eye' && b.beat % 2 === 0,
-      quakeIn: def.id === 'tremor' ? D.QUAKE_EVERY - (b.beat % D.QUAKE_EVERY) : 0,
+      quakeIn: def.id === 'tremor' ? attackIn(run) : 0,
+      attackIn: attackIn(run),
+      attackEvery: attackEvery(run),
+      mark: b.mark ?? -1,
+      threat: D.THREATS[def.id],
     };
   }
 
@@ -633,6 +698,7 @@ export function createDig(host: DigHost): DigModel {
         gear: D.GEAR.map((g) => ({ ...g, level: s.gear[g.id], cost: D.gearCost(g.id, s.gear[g.id]) })),
         milestones: D.MILESTONES.map((m) => ({ floor: m.floor, label: m.label, paid: s.milestones.includes(m.floor) })),
         boss: playing ? bossView(playing) : null,
+        carts: cartsOf(s),
         combos: D.COMBOS.map((c) => ({ ...c, active: !!run && D.comboActive(c, run.relics) })),
         keptShare: keptShare(run),
         startSwings: startSwings(host.equippedHammer()),
@@ -643,17 +709,21 @@ export function createDig(host: DigHost): DigModel {
       };
     },
 
-    start(): boolean {
+    start(floor = 1): boolean {
       const s = host.data();
       if (!unlocked() || live() || s.lanterns <= 0) return false;
+      if (floor !== 1 && !cartsOf(s).includes(floor)) return false;
       s.lanterns--;
       s.runs++;
       const hammer = host.equippedHammer();
       s.run = {
-        seed: Math.floor(host.rng() * 0x100000000) >>> 0, floor: 1, swings: startSwings(hammer), used: 0, cells: [],
+        seed: Math.floor(host.rng() * 0x100000000) >>> 0, floor, swings: startSwings(hammer), used: 0, cells: [],
         boss: null, haul: D.emptyHaul(), relics: [], offer: [], chain: 0, phase: 'floor', spent: [], hammer,
       };
-      newFloor(s.run, 1);
+      newFloor(s.run, floor);
+      // a world skipped is a chest skipped: its relic is chosen before the first swing
+      s.run.drafts = Math.floor((floor - 1) / D.BOSS_EVERY);
+      owedDraft(s.run);
       return done();
     },
 
@@ -665,6 +735,7 @@ export function createDig(host: DigHost): DigModel {
       run.swings--;
       const first = run.fresh !== false;
       run.fresh = false;
+      const near = wayToBoss(run);
       const power = (has(run, 'fang') && n % 3 === 2) || roll(run.seed, n, 777) < powerChance(run);
       if (inBoss(run, i)) hitBoss(run, i, power);
       else {
@@ -677,10 +748,7 @@ export function createDig(host: DigHost): DigModel {
         emit({ type: 'swing', cell: i, damage, power, broke: c.hp <= 0 });
         if (c.hp <= 0) shatter(run, i, false);
       }
-      if (run.boss) {
-        run.boss.beat++;
-        quake(run);
-      }
+      if (run.boss) bossTurn(run, i, near);
       settle(run);
       return done();
     },
@@ -696,7 +764,7 @@ export function createDig(host: DigHost): DigModel {
       const s = host.data();
       if (!s.relicsSeen.includes(id)) s.relicsSeen = [...s.relicsSeen, id];
       payCollection();
-      settle(run);
+      if (!owedDraft(run)) settle(run);
       return done();
     },
 

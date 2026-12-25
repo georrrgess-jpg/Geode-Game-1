@@ -1,4 +1,5 @@
-/* The Map: one painted world to climb, an expedition bar on top and two field guides at the foot. */
+/* The Map: floating islands to climb, an expedition bar on top and two field guides at the foot.
+   What moves does so by transform and opacity, and only on the stops in view (.is-near). */
 .sheet-body.jm-body { color: var(--cream); }
 
 /* ====================================================================== the expedition bar */
@@ -11,7 +12,7 @@
 .jm-dest-lock { position: absolute; right: 0; bottom: 2px; width: 24px; height: 24px; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
 .jm-dest-lock .ico { width: 100%; height: 100%; }
 .jm-dest-words { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
-.jm-dest-words > small { font-size: 11px; font-weight: 900; letter-spacing: 0.08em; line-height: 1.1; text-transform: uppercase; color: #ffe2a0; }
+.jm-dest-words > small { font-size: 12px; font-weight: 900; line-height: 1.1; color: #ffe2a0; }
 .jm-dest-words h3 { font-family: var(--display); font-weight: 400; font-size: clamp(15px, 5.2cqw, 20px); line-height: 1.08; text-shadow: var(--outline); }
 .jm-dest-words .kit-bar { margin: 2px 3px 1px; height: 15px; }
 .jm-cost { display: inline-flex; align-items: center; gap: 3px; }
@@ -21,65 +22,85 @@
 
 /* ====================================================================== the world */
 .jm-scroll { background: #0e3f36; }
-#hud .jm-world { --isle: min(54cqw, 224px); position: relative; display: flex; flex-direction: column; padding: 0 8px; overflow: hidden; list-style: none; background: var(--backdrop, linear-gradient(180deg, #2a1c5e, #c98a2a 30%, #7a3cb0 55%, #d2762a 72%, #3d8a3a)) center top / cover; }
+#hud .jm-world { --isle: min(52cqw, 216px); position: relative; display: flex; flex-direction: column; padding: 0 8px; overflow: hidden; list-style: none; background: linear-gradient(180deg, #0b2d52, #123f63 12%, #123f63); }
 .jm-stop, .jm-summit { position: relative; flex: none; width: 100%; max-width: 440px; margin: 0 auto; }
-.jm-stop { display: flex; align-items: center; min-height: 236px; padding: 10px 0; }
+.jm-stop { display: flex; align-items: center; min-height: 226px; padding: 10px 0; }
 .jm-stop.is-open:not(.is-here) { cursor: pointer; }
-.jm-stop.is-far { min-height: 186px; }
-/* places above the painted world: a pool of their own sky, so they do not float in the stars of the one below */
-.jm-stop.is-beyond::before { content: ''; position: absolute; inset: -34px -40px -26px; pointer-events: none;
-  background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--sky) 88%, #fff) 0%, color-mix(in srgb, var(--sky) 82%, transparent) 46%, transparent 100%), radial-gradient(38% 14% at 50% 84%, rgba(255, 238, 196, 0.85), transparent 100%); }
+.jm-stop.is-far { min-height: 184px; }
+/* the sky of each place runs into its neighbours' */
+.jm-land { position: absolute; inset: 0 -60cqw; pointer-events: none;
+  --a: color-mix(in srgb, var(--sky) 62%, #0d4a78); --b: color-mix(in srgb, var(--up) 62%, #0d4a78); --c: color-mix(in srgb, var(--down) 62%, #0d4a78);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--a) 50%, var(--b)), var(--a) 36%, var(--a) 66%, color-mix(in srgb, var(--a) 50%, var(--c))); }
 
-/* the trail */
-.jm-trail { position: absolute; inset: 0; pointer-events: none; }
-.jm-trail svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.jm-trail path { fill: none; stroke-linecap: round; }
-.jm-trail .bed { stroke: rgba(30, 16, 6, 0.55); stroke-width: 19px; }
-.jm-trail .line { stroke: #e8dcc0; stroke-width: 6px; stroke-dasharray: 2 13; }
-.jm-trail .is-walked .bed { stroke: #6b3d17; }
-.jm-trail .is-walked .line { stroke: #ffd96a; stroke-width: 8px; animation: jm-walk 1.2s linear infinite; }
-@keyframes jm-walk { to { stroke-dashoffset: -15; } }
+/* the road: dots that light up as far as the player has come */
+.jm-road { position: absolute; inset: 0; pointer-events: none; }
+.jm-road i { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: rgba(255, 255, 255, 0.42); box-shadow: 0 0 0 2.5px rgba(10, 30, 50, 0.4); }
+.jm-road i.on { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: radial-gradient(circle at 38% 30%, #fffbe0, #ffd23f 55%, #f08c12); box-shadow: 0 0 0 2.5px var(--wood-ink), 0 0 11px 4px rgba(255, 214, 80, 0.6); }
+.jm-road i.is-head::after { content: ''; position: absolute; inset: -12px; border-radius: 50%; background: radial-gradient(closest-side, #fffce0 12%, rgba(255, 214, 70, 0.85) 34%, transparent); }
+.is-near .jm-road i.is-head::after { animation: jm-glow 0.8s ease-in-out infinite alternate; }
+@keyframes jm-glow { from { opacity: 0.35; transform: scale(0.75); } to { opacity: 1; transform: scale(1.15); } }
 
-/* the island on the trail */
-.jm-isle { position: absolute; z-index: 1; width: var(--isle); height: var(--isle); top: calc(62% - var(--isle) * 0.78); }
+/* the island, afloat over a pool of its own light */
+.jm-isle { position: absolute; z-index: 1; width: var(--isle); height: var(--isle); top: calc(62% - var(--isle) * 0.74); }
 .art-left .jm-isle { left: calc(28% - var(--isle) / 2); }
 .art-right .jm-isle { left: calc(72% - var(--isle) / 2); }
-.jm-art { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 12px 9px rgba(5, 10, 14, 0.65)); }
-.is-open .jm-art { animation: jm-float 4s ease-in-out infinite; }
-@keyframes jm-float { 50% { transform: translateY(-6px); } }
-.is-next .jm-art { animation: jm-beckon 1.4s steps(6) infinite alternate; }
-@keyframes jm-beckon { from { filter: drop-shadow(0 0 6px rgba(255, 224, 110, 0.8)) saturate(0.8) brightness(0.85); } to { filter: drop-shadow(0 0 20px rgba(255, 236, 140, 1)) saturate(1.1) brightness(1.05); } }
-.is-far .jm-art { filter: brightness(0.34) saturate(0.45) drop-shadow(0 0 7px rgba(215, 240, 255, 0.85)); }
-.jm-rays { position: absolute; inset: -12%; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 246, 200, 0.42) 0 8deg, transparent 8deg 22deg); -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent); mask-image: radial-gradient(closest-side, #000 30%, transparent); animation: kit-turn 26s linear infinite; pointer-events: none; }
-.is-open:not(.is-here) .jm-rays, .is-far .jm-rays { display: none; }
-.jm-geode { position: absolute; right: 4%; bottom: 8%; width: 28%; height: 28%; }
-.art-left .jm-geode { right: auto; left: 4%; }
-/* mist over what is still far off */
-.jm-cloud { position: absolute; left: -12%; right: -12%; top: 34%; bottom: 12%; pointer-events: none;
-  background: radial-gradient(34% 40% at 22% 66%, rgba(240, 248, 255, 0.72), transparent 100%), radial-gradient(38% 52% at 48% 80%, rgba(230, 240, 255, 0.7), transparent 100%), radial-gradient(32% 40% at 78% 62%, rgba(240, 248, 255, 0.68), transparent 100%), radial-gradient(26% 30% at 62% 36%, rgba(240, 248, 255, 0.4), transparent 100%);
-  animation: jm-drift 7s ease-in-out infinite alternate; }
-@keyframes jm-drift { from { transform: translateX(-6px); } to { transform: translateX(8px); } }
+.jm-isle > i { position: absolute; pointer-events: none; }
+.jm-ground { inset: -26%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 55%, #fff) 0, color-mix(in srgb, var(--sky) 55%, #fff) 34%, color-mix(in srgb, var(--sky) 80%, transparent) 64%, transparent); opacity: 0.85; }
+.jm-shade { left: 16%; right: 16%; bottom: -7%; height: 13%; border-radius: 50%; background: radial-gradient(closest-side, rgba(8, 24, 48, 0.6), rgba(8, 24, 48, 0.25) 60%, transparent); }
+.jm-bob { position: absolute; inset: 0; }
+.jm-art { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; }
+.is-near .jm-bob { animation: jm-float 4.4s ease-in-out infinite; }
+.is-near .jm-shade { animation: jm-shade 4.4s ease-in-out infinite; }
+.is-near.art-left .jm-bob, .is-near.art-left .jm-shade { animation-delay: -2.1s; }
+@keyframes jm-float { 0%, 100% { transform: translateY(4px); } 50% { transform: translateY(-7px); } }
+@keyframes jm-shade { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.84); opacity: 0.7; } }
+.jm-rays { inset: -30%; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 250, 214, 0.5) 0 7deg, transparent 7deg 20deg); -webkit-mask-image: radial-gradient(closest-side, #000 34%, transparent 92%); mask-image: radial-gradient(closest-side, #000 34%, transparent 92%); }
+.is-near .jm-rays { animation: kit-turn 30s linear infinite; }
+/* what is still far off keeps its colours, behind a haze */
+.is-far .jm-art { opacity: 0.72; }
+.is-far .jm-ground { opacity: 0.55; }
 
-/* the milestone stone where the trail meets the island */
-.jm-stone { position: absolute; z-index: 2; left: 50%; top: 78%; display: grid; place-items: center; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #fff3c0, var(--brass) 55%, var(--brass-deep)); box-shadow: 0 0 0 2px var(--wood-ink), 0 5px 0 rgba(20, 8, 0, 0.55); color: var(--wood-ink); }
+/* little clouds that drift by */
+.jm-puff { position: absolute; width: 104px; height: 52px; background: var(--cloud) center / contain no-repeat; pointer-events: none; }
+.jm-stop > .p0 { left: -20px; top: 4%; opacity: 0.8; }
+.jm-stop > .p1 { right: -26px; bottom: 3%; width: 128px; height: 64px; opacity: 0.85; }
+.art-right > .p0 { left: 32%; top: 0; }
+.art-left > .p1 { right: 26%; }
+.jm-isle > .p2 { left: -10%; bottom: -3%; width: 54%; height: 27%; }
+.art-left .jm-isle > .p2 { left: auto; right: -8%; }
+.is-far .jm-isle > .p2 { width: 74%; height: 37%; bottom: 2%; opacity: 0.92; }
+.jm-isle > .p3 { right: -12%; top: 26%; width: 70%; height: 35%; opacity: 0.78; }
+.jm-isle > .p4 { left: -14%; top: 8%; width: 58%; height: 29%; opacity: 0.6; }
+.is-near .jm-puff { animation: jm-drift 9s ease-in-out infinite alternate; }
+.is-near .p1, .is-near .p3 { animation-name: jm-drift-back; animation-duration: 12s; }
+@keyframes jm-drift { from { transform: translateX(-14px); } to { transform: translateX(16px); } }
+@keyframes jm-drift-back { from { transform: translateX(16px); } to { transform: translateX(-18px); } }
+
+/* the number of the stop, on a gold coin where the road meets the island */
+.jm-stone { position: absolute; z-index: 2; left: 50%; top: 84%; display: grid; place-items: center; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #fff3c0, var(--brass) 55%, var(--brass-deep)); box-shadow: 0 0 0 2px var(--wood-ink), 0 4px 0 1px rgba(20, 8, 0, 0.45); color: var(--wood-ink); }
 .jm-stone b { font-family: var(--display); font-weight: 400; font-size: 18px; line-height: 1; }
-.jm-stone .ico { width: 23px; height: 23px; }
-.is-far .jm-stone { background: radial-gradient(circle at 40% 30%, #9db4b8, #46666c 60%, #2b444a); }
-.is-next .jm-stone { animation: jm-next-stone 0.9s steps(6) infinite alternate; }
-@keyframes jm-next-stone { to { transform: scale(1.14); box-shadow: 0 0 0 2px var(--wood-ink), 0 5px 0 rgba(20, 8, 0, 0.55), 0 0 18px 10px rgba(255, 214, 70, 0.85); } }
+.jm-stone .ico { width: 22px; height: 22px; }
+.is-far .jm-stone { background: radial-gradient(circle at 40% 30%, #e2f0f6, #8fb3c4 60%, #55798c); }
+.is-near.is-next .jm-stone { animation: jm-beckon 0.8s ease-in-out infinite alternate; }
+@keyframes jm-beckon { from { transform: none; } to { transform: scale(1.16); } }
 
-.jm-twinkle { position: absolute; z-index: 2; width: 13px; height: 13px; background: #fff6c8; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: jm-twinkle 1.8s ease-in-out infinite; pointer-events: none; }
-.jm-twinkle.t0 { left: 12%; top: 26%; }
-.jm-twinkle.t1 { right: 14%; top: 36%; animation-delay: 0.6s; }
-.jm-twinkle.t2 { left: 22%; top: 70%; animation-delay: 1.2s; }
-.is-far .jm-twinkle { display: none; }
+/* the pin that lands on the place you are at */
+.jm-pin { position: absolute; z-index: 3; left: 50%; bottom: 60%; width: 46px; margin-left: -23px; transform-origin: 50% 100%; filter: drop-shadow(0 5px 3px rgba(8, 20, 40, 0.45)); animation: jm-pin 0.72s 0.24s both; }
+.jm-pin svg { display: block; width: 100%; height: auto; }
+@keyframes jm-pin { 0% { opacity: 0; transform: translateY(-170px); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); } 20% { opacity: 1; } 46% { transform: none; animation-timing-function: ease-out; } 56% { transform: scale(1.28, 0.7); } 74% { transform: translateY(-15px) scale(0.92, 1.1); animation-timing-function: ease-in; } 90% { transform: scale(1.09, 0.92); } 100% { transform: none; } }
+
+.jm-twinkle { z-index: 2; width: 13px; height: 13px; background: #fff6c8; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; }
+.is-near .jm-twinkle { animation: jm-twinkle 1.8s ease-in-out infinite; }
+.jm-twinkle.t0 { left: 10%; top: 24%; }
+.jm-twinkle.t1 { right: 12%; top: 34%; animation-delay: 0.6s !important; }
+.jm-twinkle.t2 { left: 20%; top: 66%; animation-delay: 1.2s !important; }
 @keyframes jm-twinkle { 0%, 100% { transform: scale(0.2); opacity: 0; } 50% { transform: scale(1); opacity: 1; } }
 
-/* the signpost beside an island */
-.jm-sign { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 46%; padding: 14px 8px 9px; border-radius: 14px; text-align: center; color: var(--ink); background: linear-gradient(180deg, #fffdf2, var(--parch) 70%, #e9c98c); box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 5px var(--wood), 0 0 0 7px var(--wood-ink), 0 10px 0 4px rgba(10, 6, 2, 0.4); }
+/* the card beside an island */
+.jm-sign { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 47%; padding: 14px 8px 9px; border-radius: 18px; text-align: center; color: var(--ink); background: linear-gradient(180deg, #fffef8, #fff3d8 62%, #f3dcae); box-shadow: inset 0 2px 0 #fff, 0 0 0 2px var(--wood-ink), 0 0 0 4.5px var(--brass), 0 0 0 6px var(--wood-ink), 0 9px 0 4px rgba(8, 24, 48, 0.3); }
 .art-left .jm-sign { margin: 0 3px 0 auto; }
 .art-right .jm-sign { margin: 0 auto 0 3px; }
-.jm-kicker { position: absolute; left: 50%; top: -13px; display: inline-flex; align-items: center; gap: 3px; min-height: 21px; padding: 0 10px; translate: -50% 0; border-radius: 11px; background: linear-gradient(180deg, var(--teal-hi), var(--teal-deep)); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass); color: var(--cream); font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+.jm-kicker { position: absolute; left: 50%; top: -13px; display: inline-flex; align-items: center; gap: 3px; min-height: 21px; padding: 0 11px; translate: -50% 0; border-radius: 11px; background: linear-gradient(180deg, var(--teal-hi), var(--teal-deep)); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass); color: var(--cream); font-size: 12px; font-weight: 900; white-space: nowrap; }
 .jm-kicker .ico { width: 15px; height: 15px; }
 .is-next .jm-kicker { background: linear-gradient(180deg, #ffe987, #f5a31b); color: var(--ink); }
 .is-here .jm-kicker { background: linear-gradient(180deg, #a2ffcc, #17b56e); color: var(--ink); }
@@ -107,23 +128,21 @@
 .jm-status { display: flex; align-self: stretch; align-items: center; justify-content: center; gap: 6px; min-height: 34px; border-radius: 12px; background: linear-gradient(180deg, #b6ffd4, #3fd48a); box-shadow: 0 0 0 1.5px var(--ink); color: #07402a; font-family: var(--display); font-size: 15px; }
 .jm-status .ico { width: 21px; height: 21px; }
 
-/* far off: a dark weathered sign with little on it */
-.is-far .jm-sign { width: 43%; padding-bottom: 8px; color: var(--cream); background: linear-gradient(180deg, rgba(70, 44, 24, 0.96), rgba(38, 22, 12, 0.96)); box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 4px #7d5a38, 0 0 0 6px var(--wood-ink), 0 8px 0 4px rgba(10, 6, 2, 0.35); }
-.is-far .jm-kicker { background: linear-gradient(180deg, #6c8488, #344d54); }
-.jm-price { display: inline-flex; align-items: center; gap: 3px; min-height: 24px; padding: 0 9px 0 5px; border-radius: 12px; background: rgba(0, 0, 0, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.45); }
+/* far off: a small pale card with little on it */
+.is-far .jm-sign { width: 43%; padding-bottom: 8px; background: linear-gradient(180deg, #f2f9fd, #cfe3ee); box-shadow: inset 0 2px 0 #fff, 0 0 0 2px var(--wood-ink), 0 0 0 4px #9fc0d1, 0 0 0 5.5px var(--wood-ink), 0 8px 0 4px rgba(8, 24, 48, 0.26); }
+.is-far .jm-kicker { background: linear-gradient(180deg, #52788c, #2c4a5a); }
+.jm-price { display: inline-flex; align-items: center; gap: 3px; min-height: 24px; padding: 0 9px 0 5px; border-radius: 12px; background: #23404f; color: var(--cream); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.55); }
 .jm-price .ico { width: 16px; height: 16px; }
 .jm-price b { font-family: var(--display); font-weight: 400; font-size: 14px; }
 .jm-far-traits { display: flex; gap: 3px; }
 .jm-far-traits .ico { width: 18px; height: 18px; }
 
-/* the place you are at: the island large in the middle, everything about it underneath */
-.jm-stop.is-here { flex-direction: column; justify-content: flex-start; gap: 0; padding: 4px 0 20px; }
-.is-here .jm-isle { --isle: min(66cqw, 270px); position: relative; flex: none; top: auto; margin: 0 auto calc(var(--isle) * -0.12); }
-.is-here .jm-stone { width: 46px; height: 46px; margin: -23px 0 0 -23px; top: 80%; background: radial-gradient(circle at 40% 30%, #c8ffe2, #22c57a 55%, #0c7a48); animation: pin-bob 1s ease-in-out infinite; }
-.is-here .jm-stone .ico { width: 30px; height: 30px; }
-.is-here .jm-sign { width: calc(100% - 18px); gap: 6px; padding: 16px 12px 11px; box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 5px #3fe29a, 0 0 0 7px var(--wood-ink), 0 0 26px 14px rgba(60, 255, 160, 0.45); }
-.is-here .jm-sign h3 { font-size: clamp(20px, 6.8cqw, 27px); }
-.is-here .jm-stars .ico { width: 22px; height: 22px; }
+/* the place you are at: the island in the middle with the pin on it, its card underneath */
+.jm-stop.is-here { flex-direction: column; justify-content: flex-start; gap: 0; padding: 34px 0 22px; }
+.is-here .jm-isle { --isle: min(56cqw, 232px); position: relative; flex: none; top: auto; margin: 0 auto calc(var(--isle) * -0.08); }
+.is-here .jm-sign { width: calc(100% - 18px); gap: 6px; padding: 16px 12px 11px; box-shadow: inset 0 2px 0 #fff, 0 0 0 2px var(--wood-ink), 0 0 0 5px #3fe29a, 0 0 0 7px var(--wood-ink), 0 10px 0 5px rgba(8, 24, 48, 0.3); }
+.is-here .jm-sign h3 { font-size: clamp(20px, 6.6cqw, 26px); }
+.is-here .jm-stars .ico { width: 21px; height: 21px; }
 .is-here .jm-facts { flex-direction: row; justify-content: center; gap: 16px; }
 
 /* ====================================================================== the summit and the trailhead */
@@ -217,7 +236,7 @@
   .jm-dest { min-height: 54px; }
   .jm-dest-art { width: 50px; height: 50px; }
   .jm-dest-words > small { display: none; }
-  .is-here .jm-isle { --isle: min(52cqw, 190px); }
+  .is-here .jm-isle { --isle: min(48cqw, 176px); }
 }
 
 /* a phone on its side: the expedition bar stands beside the climb */

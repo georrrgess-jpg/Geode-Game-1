@@ -10,24 +10,30 @@ import {
 import { Banner } from './fxBanner';
 import { Headline } from './fxHeadline';
 import {
-  coinSprite, drawBurstRays, FLARE_H, FLARE_W, flareSprite, gemSprite, glowSprite, puffSprite, rockSprite,
-  shaftSprite,
+  coinSprite, drawBurstRays, FLARE_H, FLARE_W, flareSprite, gemSprite, glowSprite, puffSprite, shaftSprite,
 } from './fxSprites';
+import { GradeWord } from './fxGrade';
+import {
+  drawForce, drawKick, drawStone, drawTail, drawWave, kickSprite, STONE_KINDS, stoneKind, stoneRow,
+} from './fxImpact';
 import { Label } from './label';
 import { PayWord } from './fxPay';
-import { Verdict } from './fxShowcase';
 
 export const PARTICLE_CAP = 180;
 const COIN_POOL = 28;
 const PARTICLE_POOL = PARTICLE_CAP - COIN_POOL;
 const TAG_POOL = 3;
 const RAY_POOL = 3;
+/** The colour of a shadow on the bench. */
+const SHADE = '#1A0A06';
 
 export type ParticleKind =
   | 'chip' | 'shard' | 'spark' | 'twinkle' | 'burst' | 'ring' | 'dust' | 'mote'
   | 'confetti' | 'clover' | 'gear' | 'heart' | 'rain' | 'star5' | 'wisp'
   /** v4: heavy debris that bounces, billowing dust, a ground shock, a lens glint, a light blade, a flame. */
-  | 'rock' | 'puff' | 'shock' | 'flare' | 'shaft' | 'flame';
+  | 'rock' | 'puff' | 'shock' | 'flare' | 'shaft' | 'flame'
+  /** v7: dust rolling along the bench, lines of force around the blow. */
+  | 'kick' | 'force';
 
 export interface ParticleOpts {
   vx?: number;
@@ -74,18 +80,30 @@ interface Tag {
   age: number;
 }
 
+/** A coin is thrown out, falls and hops on the bench, and is then drawn home. */
 interface Coin {
   on: boolean;
   gem: boolean;
-  sx: number;
-  sy: number;
+  /** Where it is, and how fast it goes. */
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** What it bounces on (0 = nothing). */
+  floor: number;
+  /** Where the pull home began, and the way it was going then. */
+  hx: number;
+  hy: number;
   mx: number;
   my: number;
   tx: number;
   ty: number;
   age: number;
+  /** Seconds of free flight before the pull. */
+  loose: number;
   dur: number;
   size: number;
+  spin: number;
 }
 
 interface Ray {
@@ -98,7 +116,11 @@ interface Ray {
   life: number;
 }
 
-/** A coin's way home along one axis: it bursts out, then is drawn in. */
+const COIN_FALL = 2300;
+/** A stone's shadow is gone once it is this far above the bench. */
+const SHADOW_REACH = 150;
+
+/** A coin's way home along one axis: it keeps its swing for a moment, then rushes in. */
 function flight(from: number, mid: number, to: number, u: number): number {
   const t = u * u * (1.6 - 0.6 * u);
   return lerp(lerp(from, mid, t), lerp(mid, to, t), t);
@@ -110,7 +132,8 @@ export class Vfx {
     size: 1, life: 1, delay: 0, color: '#fff', color2: '#fff', ang: 0, angV: 0, rad: 0, radV: 0, floor: 0,
   }));
   private readonly coins: Coin[] = Array.from({ length: COIN_POOL }, () => ({
-    on: false, gem: false, sx: 0, sy: 0, mx: 0, my: 0, tx: 0, ty: 0, age: 0, dur: 1, size: 20,
+    on: false, gem: false, x: 0, y: 0, vx: 0, vy: 0, floor: 0, hx: 0, hy: 0, mx: 0, my: 0, tx: 0, ty: 0,
+    age: 0, loose: 0, dur: 1, size: 20, spin: 0,
   }));
   private readonly tags: Tag[] = Array.from({ length: TAG_POOL }, () => ({
     on: false, label: new Label(), painted: '', tint: '', dpr: 0, half: 0, text: '', color: '#fff', x: 0, y: 0, age: 0,
@@ -128,7 +151,7 @@ export class Vfx {
   /** Reduced motion: whole-screen flashes are turned well down. */
   calm = false;
   /** The words on the last blow, and what the find paid. */
-  readonly verdict = new Verdict();
+  readonly verdict = new GradeWord();
   readonly pay = new PayWord();
   /** Set by the renderer while a great find's words have the top of the stage. */
   words = false;
@@ -293,29 +316,37 @@ export class Vfx {
     }
   }
 
-  /** Launch n coin or gem icons on arcs from (x, y) into the HUD target. */
+  /**
+   * Throw n coins or gems out of (x, y) all at once; they hop on the bench at `floor` and then stream
+   * into the HUD one after another. A brisk payout is home before the next rock is.
+   */
   fly(
     kind: 'coin' | 'gem', n: number, x: number, y: number, tx: number, ty: number, spread: number, delay = 0, brisk = false,
+    floor = 0,
   ): void {
     let launched = 0;
-    // a payout's coins are all home before the next rock is
-    const apart = brisk ? Math.min(0.03, 0.26 / n) : 0.045;
+    const apart = brisk ? Math.min(0.026, 0.22 / n) : 0.042;
+    const push = this.calm ? 0.45 : 1;
     for (const c of this.coins) {
       if (launched >= n) break;
       if (c.on) continue;
-      const a = rand(0, TAU);
-      const d = rand(spread * 0.4, spread);
+      // fanned evenly to both sides; every other one is thrown high, the rest low enough to hop
+      const side = (launched % 2 ? 1 : -1) * (0.25 + 0.75 * (((launched * 0.618) % 1) * 0.8 + rand(0, 0.2)));
+      const high = launched % 3 !== 0;
       c.on = true;
       c.gem = kind === 'gem';
-      c.sx = x;
-      c.sy = y;
-      c.mx = x + Math.cos(a) * d * 1.5;
-      c.my = y + Math.sin(a) * d - spread * 0.55;
+      c.x = x + side * 12;
+      c.y = y;
+      c.vx = side * spread * 3.1 * push;
+      c.vy = -(high ? rand(430, 620) : rand(230, 330)) * push;
+      c.floor = floor;
       c.tx = tx;
       c.ty = ty;
-      c.age = -delay - launched * apart;
-      c.dur = brisk ? rand(0.42, 0.5) : rand(0.6, 0.78);
-      c.size = kind === 'gem' ? 23 : 22;
+      c.age = -delay;
+      c.loose = (brisk ? 0.24 : 0.34) + launched * apart;
+      c.dur = c.loose + (brisk ? rand(0.25, 0.29) : rand(0.36, 0.44));
+      c.size = kind === 'gem' ? 23 : 23;
+      c.spin = rand(0, 3);
       launched++;
     }
     // Pool exhausted: still report the pickup so the HUD reacts.
@@ -347,6 +378,10 @@ export class Vfx {
       p.vy += p.g * step;
       if (p.floor > 0 && p.vy > 0 && p.y >= p.floor) {
         p.y = p.floor;
+        // the first landing of a heavy piece raises a little dust
+        if (p.kind === 'rock' && p.vy > 330 && p.size > 7) {
+          this.emit('puff', p.x, p.floor + 2, { vy: -14, vx: p.vx * 0.12, drag: 3, size: p.size * 0.9, life: 0.32, color: '#F1DDBB' });
+        }
         p.vy *= -0.42;
         p.vx *= 0.62;
         p.vr *= 0.55;
@@ -365,7 +400,25 @@ export class Vfx {
     }
     for (const c of this.coins) {
       if (!c.on) continue;
+      const was = c.age;
       c.age += dt;
+      if (c.age < 0) continue;
+      if (was < c.loose) {
+        const step = Math.min(dt, c.age);
+        c.vy += COIN_FALL * step;
+        c.x += c.vx * step;
+        c.y += c.vy * step;
+        if (c.floor > 0 && c.vy > 0 && c.y >= c.floor) {
+          c.y = c.floor;
+          c.vy *= -0.52;
+          c.vx *= 0.7;
+        }
+        // it keeps its swing as the pull takes over
+        c.hx = c.x;
+        c.hy = c.y;
+        c.mx = c.x + c.vx * 0.09;
+        c.my = c.y + Math.min(c.vy, 0) * 0.09 - 14;
+      }
       if (c.age >= c.dur) {
         c.on = false;
         this.emit('twinkle', c.tx, c.ty, { size: 17, life: 0.3, color: c.gem ? '#BFFFF3' : '#FFF3B0' });
@@ -412,6 +465,7 @@ export class Vfx {
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    this.drawShadows(ctx);
     for (const p of this.parts) {
       if (p.on && p.age >= 0) this.drawOne(ctx, p);
     }
@@ -419,13 +473,30 @@ export class Vfx {
     ctx.restore();
   }
 
+  /** The nearer a stone is to the bench, the darker and tighter the shadow it throws there. */
+  private drawShadows(ctx: Ctx): void {
+    const dark = glowSprite(SHADE);
+    for (const p of this.parts) {
+      if (!p.on || p.age < 0 || p.floor <= 0 || (p.kind !== 'rock' && p.kind !== 'chip')) continue;
+      const near = 1 - (p.floor - p.y) / SHADOW_REACH;
+      if (near <= 0.05) continue;
+      const k = p.age / p.life;
+      const w = p.size * (2.9 - near * 0.9);
+      ctx.globalAlpha = 0.75 * near * near * (k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1);
+      ctx.drawImage(dark, p.x - w, p.floor + p.size * 0.55 - w * 0.2, w * 2, w * 0.4);
+    }
+  }
+
   /** Ask for every picture the particles and rays now alive will need, for painting ahead of time. */
   rehearse(ctx: Ctx): void {
     this.drawRays(ctx);
+    glowSprite(SHADE);
     for (const p of this.parts) {
       if (!p.on) continue;
-      // which of the four stones a piece shows follows from its random size
-      if (p.kind === 'chip' || p.kind === 'rock') for (let v = 0; v < 4; v++) rockSprite(p.color, v);
+      // which of the stones a piece shows follows from its random size
+      if (p.kind === 'chip' || p.kind === 'rock') for (let v = 0; v < STONE_KINDS; v++) stoneRow(p.color, v);
+      if (p.kind === 'rock') puffSprite('#F1DDBB');
+      if (p.kind === 'kick') kickSprite(p.color);
       p.age = p.life * 0.3;
       this.drawOne(ctx, p);
     }
@@ -439,33 +510,25 @@ export class Vfx {
     switch (p.kind) {
       case 'chip':
       case 'rock': {
-        const half = s * (p.kind === 'rock' ? 1.2 : 1.12);
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.drawImage(rockSprite(p.color, Math.round(p.size * 7 + p.life * 31)), -half, -half, half * 2, half * 2);
-        ctx.restore();
+        // it turns by changing its picture, so the light on it never turns with it
+        drawStone(ctx, p.color, stoneKind(p.size, p.life), p.rot, p.x, p.y, s * (p.kind === 'rock' ? 1.3 : 1.2));
         break;
       }
+      case 'kick':
+        drawKick(ctx, p.color, p.x, p.y, s, p.vx < 0 ? -1 : 1, k);
+        break;
+      case 'force':
+        drawForce(ctx, p.x, p.y, s, k, p.rot, p.color);
+        break;
       case 'puff': {
         const r = s * (0.55 + 0.95 * easeOutCubic(k));
         ctx.globalAlpha = (1 - k) * (1 - k) * 0.9;
         ctx.drawImage(puffSprite(p.color), p.x - r, p.y - r * 0.82, r * 2, r * 1.64);
         break;
       }
-      case 'shock': {
-        const r = s * (0.3 + 0.7 * easeOutCubic(k));
-        ctx.globalAlpha = (1 - k) * (1 - k * 0.3);
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y, r, r * 0.27, 0, 0, TAU);
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = 1.5 + 8 * (1 - k);
-        ctx.stroke();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1 + 2.5 * (1 - k);
-        ctx.stroke();
+      case 'shock':
+        drawWave(ctx, p.x, p.y, s * (0.3 + 0.7 * easeOutCubic(k)), 0.22, k, p.color);
         break;
-      }
       case 'flare': {
         const grow = easeOutBack(Math.min(1, p.age / 0.09), 2);
         const w = s * 2 * grow * (1 - 0.25 * k);
@@ -547,20 +610,10 @@ export class Vfx {
         ctx.fill();
         break;
       }
-      case 'ring': {
+      case 'ring':
         // born around the blow, never as a small target on top of the find
-        const r = s * (0.3 + 0.7 * easeOutCubic(k));
-        ctx.globalAlpha = 1 - k;
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = 1.5 + 7 * (1 - k);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, TAU);
-        ctx.stroke();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2.4 * (1 - k);
-        ctx.stroke();
+        drawWave(ctx, p.x, p.y, s * (0.3 + 0.7 * easeOutCubic(k)), 1, k, p.color);
         break;
-      }
       case 'dust': {
         const r = s * (0.6 + easeOutCubic(k));
         ctx.globalAlpha = (1 - k) * 0.55;
@@ -684,23 +737,24 @@ export class Vfx {
     for (const c of this.coins) {
       if (!c.on || c.age < 0) continue;
       const img = c.gem ? gemSprite() : coinSprite();
-      const u = c.age / c.dur;
-      const size = c.size * 1.08 * easeOutBack(Math.min(1, u * 5)) * (u > 0.82 ? 1 - (u - 0.82) * 1.6 : 1);
-      const flip = c.gem ? 1 : Math.abs(Math.cos(c.age * 11)) * 0.7 + 0.3;
-      const x = flight(c.sx, c.mx, c.tx, u);
-      const y = flight(c.sy, c.my, c.ty, u);
-      // a streak of light behind the fast part of the flight
-      if (u > 0.3) {
-        const glow = glowSprite(c.gem ? '#4FF0D0' : '#FFC93C');
-        for (let i = 3; i >= 1; i--) {
-          const gx = flight(c.sx, c.mx, c.tx, u - i * 0.055);
-          const gy = flight(c.sy, c.my, c.ty, u - i * 0.055);
-          const w = size * (1.15 - i * 0.2);
-          ctx.globalAlpha = 0.75 - i * 0.17;
-          ctx.drawImage(glow, gx - w / 2, gy - w / 2, w, w);
+      const home = clamp((c.age - c.loose) / (c.dur - c.loose), 0, 1);
+      const size = c.size * 1.08 * easeOutBack(Math.min(1, c.age / 0.1)) * (home > 0.75 ? 1 - (home - 0.75) * 1.3 : 1);
+      let x = c.x;
+      let y = c.y;
+      if (home > 0) {
+        x = flight(c.hx, c.mx, c.tx, home);
+        y = flight(c.hy, c.my, c.ty, home);
+        const back = Math.max(0, home - 0.17);
+        drawTail(ctx, c.gem, flight(c.hx, c.mx, c.tx, back), flight(c.hy, c.my, c.ty, back), x, y, size * 0.95, Math.min(1, home * 4));
+      } else if (c.floor > 0) {
+        const near = 1 - (c.floor - y) / SHADOW_REACH;
+        if (near > 0.05) {
+          ctx.globalAlpha = 0.6 * near * near;
+          ctx.drawImage(glowSprite(SHADE), x - size * 0.75, c.floor + size * 0.34, size * 1.5, size * 0.36);
         }
-        ctx.globalAlpha = 1;
       }
+      ctx.globalAlpha = 1;
+      const flip = c.gem ? 1 : Math.abs(Math.cos(c.age * 13 + c.spin)) * 0.72 + 0.28;
       ctx.drawImage(img, x - (size * flip) / 2, y - size / 2, size * flip, size);
     }
   }

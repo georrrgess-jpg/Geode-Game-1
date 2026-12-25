@@ -57,7 +57,12 @@ const UI_CUE: Record<UiSound, CueName> = {
   titanGlance: 'titanGlance', titanTrap: 'titanTrap', titanPhase: 'titanPhase', titanBreak: 'titanBreak',
   titanHeld: 'titanHeld', titanPrize: 'titanPrize',
   radiantHush: 'radiantHush', radiantChime: 'radiantChime', moleRoll: 'moleRoll', moleCatch: 'moleCatch',
+  buddyPick: 'buddyPick', highFive: 'highFive', passClaim: 'passClaim', arrival: 'arrival', bossEnter: 'bossEnter',
+  bossPhase: 'bossPhase', bossDown: 'bossDown', perkFull: 'perkFull', perkSpend: 'perkSpend', ruleHit: 'ruleHit',
+  rulePiece: 'rulePiece', starLand: 'starLand', cardFlip: 'cardFlip', sealStep: 'sealStep',
 };
+/** Sounds that go up their written scale while they keep coming: the pause that starts them over (seconds). */
+const CLIMB: Partial<Record<UiSound, number>> = { rulePiece: 1.2, sealStep: 2, starLand: 1.8 };
 /** A coin or gem fountain sounds at most this many notes, however many icons fly. */
 const PICKUP_NOTES = { coin: 12, gem: 3 } as const;
 const PICKUP_GAP = { coin: 0.075, gem: 0.13 } as const;
@@ -74,6 +79,8 @@ const UI_BUZZ: Partial<Record<UiSound, number | number[]>> = {
   titanIntro: [40, 60, 90], titanPerfect: 26, titanGood: 16, titanGlance: 8, titanTrap: [14, 40, 14],
   titanPhase: [40, 40, 90], titanBreak: [60, 40, 60, 40, 140], titanHeld: 30, titanPrize: 12,
   radiantChime: [15, 60, 15, 60, 40], moleCatch: [12, 40, 24],
+  highFive: [10, 45, 18], passClaim: 14, bossEnter: [40, 60, 90], bossPhase: [40, 40, 90],
+  bossDown: [60, 40, 60, 40, 140], perkFull: [8, 40, 24], perkSpend: 26, ruleHit: 12, starLand: 18, sealStep: 12,
 };
 const CRYSTAL_CUE: Record<Rarity, CueName> = {
   COMMON: 'crystalCommon', RARE: 'crystalRare', EPIC: 'crystalEpic', MYTHIC: 'crystalMythic',
@@ -120,6 +127,8 @@ const POOLS: ReadonlyArray<{ cues: readonly CueName[]; max: number }> = [
   { cues: ['frenzyBreak'], max: 2 },
   { cues: ['giantHit'], max: 3 },
   { cues: ['titanSpot'], max: 3 },
+  { cues: ['buddyPick'], max: 2 },
+  { cues: ['rulePiece'], max: 4 },
 ];
 /** Bronze, silver, gold. */
 const STAR_STEPS = [0, 5, 7];
@@ -132,6 +141,8 @@ const COOLDOWN: Partial<Record<CueName, number>> = {
   mineFind: 0.12, mineStairs: 0.8, mineBoss: 1.5,
   frenzyHit: 0.04, frenzyBreak: 0.09, radiantHush: 1, radiantChime: 1.5, moleCatch: 0.5, titanBreak: 2, titanHeld: 1.5,
   titanSpot: 0.09, travel: 0.15,
+  buddyPick: 0.12, highFive: 0.25, passClaim: 0.12, arrival: 1.5, bossEnter: 1.5, bossPhase: 1, bossDown: 2,
+  perkFull: 0.6, perkSpend: 0.3, ruleHit: 0.05, rulePiece: 0.05, starLand: 0.08, cardFlip: 0.05, sealStep: 0.05,
 };
 /** Plain button rewards that step aside when the matching game fanfare is playing. */
 const GENERIC: ReadonlySet<CueName> = new Set<CueName>(['buy', 'claim', 'celebrate']);
@@ -141,10 +152,13 @@ const SPECIFIC: ReadonlySet<CueName> = new Set<CueName>([
   'levelUp', 'eraUp', 'shelfComplete', 'crystalEpic', 'crystalMythic',
   'skillLearn', 'skillsReset', 'masteryUp', 'crystalStar', 'masteryStar', 'streakStep',
   'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial',
+  'highFive', 'passClaim', 'starLand', 'sealStep', 'perkSpend', 'bossDown',
 ]);
 /** A cue that ends another's build-up: the chest stops rattling, the intro stops rising. */
 const CUTS: Partial<Record<CueName, CueName[]>> = {
   chestOpen: ['chestShake'], introImpact: ['introRise'], logo: ['introRise', 'introDusk'],
+  // Two ways of saying "somewhere else": the longer one has the word.
+  arrival: ['travel'], perkSpend: ['perkFull'], bossDown: ['bossEnter', 'bossPhase'],
   // A reveal ends the door that led up to it (a skipped animation must not leave it grinding).
   moleCatch: ['moleRoll'],
   reelStop: ['vaultDoor'], skinCommon: ['vaultDoor'], skinRare: ['vaultDoor'], skinEpic: ['vaultDoor'],
@@ -154,7 +168,7 @@ const OWN_FANFARE: CueName[] = ['dailyClaim', 'levelReward', 'goalClaim'];
 /** Cues needed in the first seconds are mixed before the rest. */
 const FIRST_CUES: CueName[] = [
   'introDusk', 'introFlash', 'introSweep', 'introRise', 'introImpact', 'logo',
-  'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'good', 'perfect',
+  'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'good', 'perfect', 'strikeBody',
   // slow to mix, and a player who never pauses can meet them within the first few rocks
   'jackpot', 'levelUp', 'crystalEpic', 'crystalMythic',
   'miss', 'splitStone', 'coin', 'buddyChip',
@@ -468,6 +482,9 @@ export function createSound(): SoundSystem {
   let rewardAt = -10;
   let specificAt = -10;
   let goldenOnBench = false;
+  /** Where the bench stands (1 to 9): an arrival rings that place's chord. */
+  let place = 1;
+  const climbs = new Map<UiSound, { run: number; at: number }>();
   const voices: Voice[] = [];
   let band: MusicVoice[] = [];
   const lastStart = new Map<CueName, number>();
@@ -603,7 +620,7 @@ export function createSound(): SoundSystem {
       if (film) await get('intro', true);
       await get('first', true);
       library.load('core');
-      for (const name of ['band', 'more', 'titan'] as const) await get(name);
+      for (const name of ['band', 'more', 'world', 'titan'] as const) await get(name);
       if (!film) await get('intro');
       library.load('vault');
     })();
@@ -1068,6 +1085,7 @@ export function createSound(): SoundSystem {
         const g = e.geode;
         striking = 0;
         megaRun = 0;
+        place = g.tier;
         arranger.setPlace(g.tier);
         goldenOnBench = g.isGolden;
         benchTrait = g.trait ?? null;
@@ -1105,7 +1123,9 @@ export function createSound(): SoundSystem {
           play('good');
           buzz(14);
         } else if (e.grade === 'PERFECT') {
-          play('perfect', { vol: fever ? 0.85 : 1 });
+          // A shade under full, so that the weight beneath it never lifts the peak.
+          play('perfect', { vol: fever ? 0.78 : 0.9 });
+          play('strikeBody', { vol: fever ? 0.55 : 0.95 });
           buzz(24);
         } else {
           play('jackpot');
@@ -1295,8 +1315,10 @@ export function createSound(): SoundSystem {
         buzz([30, 50, 50]);
         break;
       case 'select-tier':
+        place = e.tier;
         arranger.setPlace(e.tier);
-        play('travel', { step: e.tier - 1 });
+        // An arrival that is already sounding has the air and the chord in it.
+        if (!graph || graph.ctx.currentTime - (lastStart.get('arrival') ?? -10) > 2.5) play('travel', { step: e.tier - 1 });
         break;
       case 'buy-hammer':
         // the fanfare plays when the forging scene reveals the hammer (ui 'forge')
@@ -1572,6 +1594,23 @@ export function createSound(): SoundSystem {
           return;
         }
         if (kind === 'radiantHush') hush();
+        const now = graph.ctx.currentTime;
+        const rest = CLIMB[kind];
+        if (rest !== undefined) {
+          const c = climbs.get(kind);
+          const run = c && now - c.at < rest ? c.run + 1 : 0;
+          climbs.set(kind, { run, at: now });
+          play(UI_CUE[kind], { step: run });
+          return;
+        }
+        // Work in the background: never over a rare moment.
+        if (kind === 'buddyPick' && now < fanfareUntil) return;
+        if (kind === 'arrival') {
+          // Over the fanfare of a place just opened it stays below, and in the fanfare's key.
+          const opened = now - (lastStart.get('unlockTier') ?? -10) < 3;
+          play('arrival', { step: opened ? 0 : place - 1, vol: opened ? 0.6 : 1 });
+          return;
+        }
         play(UI_CUE[kind], { rate });
       } catch {
         // Ignore.

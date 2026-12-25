@@ -23,6 +23,7 @@ import { META } from './geodeMeta';
 import { preloadSprites, sprite } from './sprites';
 import { drawSpecimenSprite } from './crystalArt';
 import { drawTrimmed, scaledCopy } from './blit';
+import { glintSprite, litShell } from './stageLight';
 import { breakClock } from './fxBreak';
 import { heartbeat, traitAura, traitFront, traitSkin, traitSplit, warmTrait } from './geodeTraits';
 
@@ -66,14 +67,24 @@ const previewSeed = (tier: number): number => tier * 7919 + 17;
 
 // ---------- The rendered shell ----------
 /** The stone itself, around the current origin. A plain shaded stand-in until it has loaded. */
-function paintShell(ctx: Ctx, l: Look, r: number): void {
+function paintShell(ctx: Ctx, l: Look, r: number, on: GeodeDrawOptions | null = null): void {
   const img = sprite(shellName(l.tier, l.rarity, l.golden));
   if (img) {
     // resampled once to the size it is drawn at: at rest it is then copied pixel for pixel
     const side = BOX_W * r * dprOf(ctx);
     const sized = side <= img.naturalWidth * 1.25 ? scaledCopy(img, side, side) : img;
     const still = l.warmth && l.rarity === 'COMMON' && !l.golden ? warmthOf(sized, l.warmth) : sized;
-    drawTrimmed(ctx, still, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
+    // on the stage the stone takes the light of the lamp and of its place
+    const lit = on?.look
+      ? litShell(still, l.tier, on.look.mirror, on.splitAge === null && on.spawnAge > SPAWN_TIME + 0.3 && (on.hitAge ?? 9) > 0.5, on.time)
+      : null;
+    if (!lit || lit.mix < 1) drawTrimmed(ctx, still, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
+    if (lit) {
+      const before = ctx.globalAlpha;
+      ctx.globalAlpha = before * lit.mix;
+      drawTrimmed(ctx, lit.img, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
+      ctx.globalAlpha = before;
+    }
     return;
   }
   const mat = materialOf(l);
@@ -272,6 +283,8 @@ function pose(o: GeodeDrawOptions): Pose {
     const s = Math.exp(-u * 11) * Math.cos(u * 30) * (calm ? 0.06 : 0.2);
     p.sx *= 1 + s;
     p.sy *= 1 - s;
+    // about 2 px down into the cushion and back up
+    if (!calm) p.dy += Math.exp(-u * 9) * Math.sin(u * 20) * 0.036 * o.r;
   } else if (!calm && (l.golden || l.rarity === 'EPIC' || l.rarity === 'MYTHIC')) {
     // Something inside wants out: a short shudder now and then.
     const burst = Math.pow(Math.max(0, Math.sin(o.time * 2.6)), 6);
@@ -594,16 +607,11 @@ function gleam(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void {
   const k = ((o.time + (o.seed % 97) / 40) % period) / 0.7;
   if (k >= 1) return;
   const x = lerp(-1.7, 1.7, k);
-  const colour: RGB = l.golden || o.stars >= 4 ? [255, 234, 150] : [255, 255, 255];
   withShellClip(ctx, geo, o.r, () => {
     ctx.rotate(0.55);
-    const g = ctx.createLinearGradient(x - 0.3, 0, x + 0.3, 0);
-    g.addColorStop(0, css(colour, 0));
-    g.addColorStop(0.5, css(colour, l.golden ? 0.7 : 0.34));
-    g.addColorStop(1, css(colour, 0));
-    ctx.fillStyle = g;
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillRect(x - 0.3, -1.6, 0.6, 3.2);
+    ctx.globalAlpha *= l.golden ? 0.9 : 0.58;
+    ctx.drawImage(glintSprite(l.golden || o.stars >= 4), x - 0.4, -1.6, 0.8, 3.2);
   });
 }
 
@@ -845,7 +853,7 @@ function lidOff(ctx: Ctx, o: GeodeDrawOptions, s: SplitState): void {
   const shell = (): void => {
     ctx.save();
     ctx.scale(1 / r, 1 / r);
-    paintShell(ctx, lookOf(o), r);
+    paintShell(ctx, lookOf(o), r, o);
     ctx.restore();
   };
   // the crown, behind the bowl
@@ -1036,7 +1044,7 @@ function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1,
     ctx.lineTo(side * r * 2, r * 1.4);
     ctx.closePath();
     ctx.clip();
-    paintShell(ctx, lookOf(o), r);
+    paintShell(ctx, lookOf(o), r, o);
     // A bright seam along the fresh break.
     ctx.save();
     ctx.scale(r, r);
@@ -1334,7 +1342,7 @@ export function drawGeodeFront(ctx: CanvasRenderingContext2D, o: GeodeDrawOption
   const geo = geometry(o.tier, o.seed);
   ctx.save();
   applyPose(ctx, o, p);
-  paintShell(ctx, l, o.r);
+  paintShell(ctx, l, o.r, o);
   gleam(ctx, o, l, geo);
   if (o.spawnAge > SPAWN_TIME * 0.6) shellLife(ctx, o, l);
   traitSkin(ctx, o, geo);

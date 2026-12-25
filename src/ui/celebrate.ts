@@ -19,6 +19,7 @@ import { button, centreIn, el, reducedMotion, type Painter, type UiContext } fro
 import { createForge, type Forge } from './forge';
 import { checkIcon, coinIcon, crystalStarIcon, gemIcon, masteryStarIcon, starIcon, toIcon, trophyIcon } from './icons';
 import './kit';
+import { baked, drift, halo, haze, impact, lay, type Light, overhead, plinth, shade, shards, softLayer } from './prizeStage';
 import { paintRankHall, RANK_STRIKE, rankBanner, rankForge } from './rankUp';
 import { ALL_RANKS, powerCredit, rankAt, unlocksAt } from './sheetRoad';
 import { rewardTile } from './text';
@@ -58,6 +59,8 @@ interface Actions {
 const IGNORE_MS = 450;
 /** A great discovery waits for the in-play fanfare, then takes the screen without waiting for calm. */
 const DISCOVERY_DELAY_MS = 1900;
+/** Where the thing on show stands, in radii under the middle of its stage, if not at the foot of it. */
+const STAND: Partial<Record<Reveal['kind'], number>> = { buddy: 0.87, crystal: 0.94, tier: 0.96 };
 const PRISM = ['#FF3D9A', '#FFB020', '#FFF07A', '#19F0B4', '#1FDCFF', '#B44DFF'];
 
 function bigStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number): void {
@@ -119,6 +122,10 @@ export interface Scene {
   burstAt?: number;
   /** Extra colours for the rarest finds. */
   prism?: boolean;
+  /** How far under the middle the plate of the plinth lies, in radii. */
+  stand?: number;
+  /** A great moment throws more splinters. */
+  grand?: boolean;
 }
 
 const WHEEL_RADIUS = 384;
@@ -164,134 +171,89 @@ function shaftWheel(which: 'near' | 'far', hue: string, prism: boolean, hollow: 
   return canvas;
 }
 
-/** A deep teal night, slow shafts of light, a gilded dais under the art, rings and drifting motes. */
+/** One night per colour: a pool of it in the middle, the dark of the house round it. */
+const night = (hue: string): HTMLCanvasElement => baked(`night-${hue}`, 192, 192, (c) => {
+  const g = c.createRadialGradient(96, 96, 0, 96, 96, 96);
+  g.addColorStop(0, tint(hue, '#135a58', 0.35));
+  g.addColorStop(0.3, tint(hue, '#0c3c3e', 0.74));
+  g.addColorStop(0.68, tint(hue, '#07232a', 0.94));
+  g.addColorStop(1, '#080f12');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 192, 192);
+});
+
+/** (painted every frame: the one light of the theatre is kept, not made anew) */
+const beam: Light = { from: '#FFD23F', to: '#FFD23F', at: -1 };
+const SPLINTERS = ['#FFD23F', '#FF6AD5', '#2FE6C8', '#7DB4FF'];
+
+/** A deep night, slow shafts of light, the plinth under the art, rings, splinters and drifting sparkle. */
 export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number, s: Scene): void {
   const calm = reducedMotion();
   const t = calm ? 0 : s.time;
   const k = easeOut(s.age / 0.7);
   const reach = Math.hypot(w, h) * 0.7;
-  const floor = s.y + s.r * 0.98;
+  const floor = s.y + s.r * (s.stand ?? 0.98);
+  const since = s.burstAt === undefined ? s.age : s.age - s.burstAt;
+  const lit = calm || since >= 0 ? 1 : 0.4;
+  beam.from = beam.to = s.hue;
 
-  const sky = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, reach);
-  sky.addColorStop(0, tint(s.hue, '#135a58', 0.35));
-  sky.addColorStop(0.3, tint(s.hue, '#0c3c3e', 0.78));
-  sky.addColorStop(0.65, '#07232a');
-  sky.addColorStop(1, '#140a04');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
-
+  const back = softLayer(w, h);
+  back.fillStyle = '#080f12';
+  back.fillRect(0, 0, w, h);
+  back.drawImage(night(s.hue), s.x - reach, s.y - reach, reach * 2, reach * 2);
   // shafts of light, uneven on purpose, turning slowly both ways
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const wheel = (which: 'near' | 'far', spin: number): void => {
-    const size = reach * k;
-    if (size < 1) return;
-    ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.rotate(spin);
-    ctx.drawImage(shaftWheel(which, s.hue, !!s.prism, (s.r * 0.35) / reach), -size, -size, size * 2, size * 2);
-    ctx.restore();
-  };
-  wheel('far', t * 0.09);
-  wheel('near', -t * 0.14 + 0.4);
-
-  // a spotlight from the flies
-  const beam = ctx.createLinearGradient(0, 0, 0, floor);
-  beam.addColorStop(0, 'rgba(255,246,214,0.2)');
-  beam.addColorStop(1, 'rgba(255,246,214,0.02)');
-  ctx.fillStyle = beam;
-  for (const wide of [1.35, 0.8]) {
-    ctx.beginPath();
-    ctx.moveTo(s.x - s.r * 0.12, 0);
-    ctx.lineTo(s.x + s.r * 0.12, 0);
-    ctx.lineTo(s.x + s.r * wide, floor);
-    ctx.lineTo(s.x - s.r * wide, floor);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-
-  // the dais
-  const rx = Math.min(w * 0.46, s.r * 1.12);
-  const ry = rx * 0.24;
-  const grow = easeOut(s.age / 0.45);
-  const disc = (dy: number, scale: number, fill: string | CanvasGradient, line = ''): void => {
-    ctx.beginPath();
-    ctx.ellipse(s.x, floor + dy, rx * scale * grow, ry * scale * grow, 0, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (line) {
-      ctx.strokeStyle = line;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+  back.save();
+  back.globalCompositeOperation = 'lighter';
+  const size = reach * k * (0.72 + 0.28 * lit);
+  if (size > 1) {
+    for (const [which, spin] of [['far', t * 0.09], ['near', 0.4 - t * 0.14]] as const) {
+      back.save();
+      back.translate(s.x, s.y);
+      back.rotate(spin);
+      back.drawImage(shaftWheel(which, s.hue, !!s.prism, (s.r * 0.35) / reach), -size, -size, size * 2, size * 2);
+      back.restore();
     }
-  };
-  ctx.save();
-  disc(ry * 0.85, 1.1, 'rgba(0,0,0,0.45)');
-  const side = ctx.createLinearGradient(s.x - rx, 0, s.x + rx, 0);
-  side.addColorStop(0, '#5a3408');
-  side.addColorStop(0.35, '#ffd66a');
-  side.addColorStop(0.5, '#fff6c8');
-  side.addColorStop(0.7, '#d99220');
-  side.addColorStop(1, '#4a2a06');
-  disc(ry * 0.5, 1, side, '#2e160b');
-  disc(ry * 0.16, 1, side, '#2e160b');
-  const top = ctx.createRadialGradient(s.x, floor, 0, s.x, floor, Math.max(1, rx));
-  top.addColorStop(0, tint(s.hue, '#ffffff', 0.45));
-  top.addColorStop(0.45, tint(s.hue, '#9c5a2a', 0.55));
-  top.addColorStop(1, '#3a1d0c');
-  disc(0, 0.95, top, '#fff0b0');
-  disc(0, 0.68, 'rgba(0,0,0,0)', tint(s.hue, '#ffffff', 0.5, 0.9));
-  ctx.restore();
-  // studs round the rim
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + t * 0.25;
-    sparkle(ctx, s.x + Math.cos(a) * rx * 0.82 * grow, floor + Math.sin(a) * ry * 0.82 * grow,
-      (Math.sin(a) > 0 ? 5 : 3.5) * grow, i % 3 ? '#fff4c8' : tint(s.hue, '#ffffff', 0.4));
   }
+  back.restore();
+  overhead(back, s.x, floor, s.r * 0.92, beam, s.age, 0.3 + 0.35 * lit, calm);
+  halo(back, s.hue, s.x, s.y, s.r * 1.5, s.r * 1.5, 0.5 * k * lit);
+  haze(back, s.x, floor + s.r * 0.3, s.r * 0.95, '#9FE8DC', t, 0.18, calm);
+  lay(ctx, w, h);
 
-  glow(ctx, s.x, s.y, s.r * 1.5, s.hue, 0.42 * k);
+  // the plinth rises into its place
+  const rise = calm ? 1 : easeOutBack(clamp01(s.age / 0.42));
+  plinth(ctx, s.hue, s.x, floor + (1 - rise) * s.r * 0.5, Math.min(w * 0.36, s.r * 0.86) * (0.8 + 0.2 * rise));
 
   // halo rings, and the shock of the burst
-  ctx.save();
-  ctx.strokeStyle = tint(s.hue, '#ffffff', 0.55, 1);
-  for (let i = 0; i < 3 && !calm; i++) {
-    const p = (s.age * 0.42 + i / 3) % 1;
-    ctx.globalAlpha = 0.26 * (1 - p) * k;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r * (0.7 + p * 1.5), 0, Math.PI * 2);
-    ctx.stroke();
+  if (!calm) {
+    ctx.save();
+    ctx.strokeStyle = tint(s.hue, '#ffffff', 0.55, 1);
+    for (let i = 0; i < 3; i++) {
+      const p = (s.age * 0.42 + i / 3) % 1;
+      ctx.globalAlpha = 0.24 * (1 - p) * k;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r * (0.7 + p * 1.5), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 3 && s.burstAt !== undefined; i++) {
+      const gone = since - i * 0.13;
+      if (gone <= 0 || gone > 0.75) continue;
+      ctx.globalAlpha = 1 - gone / 0.75;
+      ctx.lineWidth = 14 * (1 - gone / 0.75) + 1;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r * 0.45 + gone * s.r * 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    if (s.burstAt !== undefined) {
+      impact(ctx, s.x, s.y, s.r * 1.5, since);
+      SPLINTERS[0] = s.hue;
+      shards(ctx, s.x, s.y, since, s.prism ? 44 : s.grand ? 26 : 14, s.r * 0.9, SPLINTERS);
+    }
+    drift(ctx, w, floor, s.x, s.r, s.hue, s.time, s.prism ? 34 : 26);
   }
-  for (let i = 0; i < 3 && s.burstAt !== undefined; i++) {
-    const since = s.age - s.burstAt - i * 0.13;
-    if (since <= 0 || since > 0.75) continue;
-    ctx.globalAlpha = 1 - since / 0.75;
-    ctx.lineWidth = 14 * (1 - since / 0.75) + 1;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r * 0.45 + since * s.r * 4, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // motes of light rising through the whole house
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 34; i++) {
-    const p = (t * (0.028 + (i % 5) * 0.009) + i * 0.618) % 1;
-    const x = ((i * 0.3819) % 1) * w + Math.sin(t * 0.7 + i) * 14;
-    const size = 1.5 + (i % 4) * 1.4;
-    glow(ctx, x, h * (1.02 - p * 1.05), size * 3, i % 3 ? s.hue : '#fff4dc', Math.sin(p * Math.PI) * 0.75);
-  }
-  ctx.restore();
-
-  const shade = ctx.createLinearGradient(0, 0, 0, h);
-  shade.addColorStop(0, 'rgba(10,6,2,0.55)');
-  shade.addColorStop(0.18, 'rgba(10,6,2,0)');
-  shade.addColorStop(0.72, 'rgba(10,6,2,0)');
-  shade.addColorStop(1, 'rgba(10,6,2,0.7)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, w, h);
+  shade(ctx, w, h);
 }
 
 // ---------- prize cards: every reward in the game is dealt as one of these ----------
@@ -590,7 +552,6 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
           rays(ctx, cx, cy, size * 0.82 * easeOut(after / 0.4), mythic ? 12 : 9, time * 0.5, RARITY_COLOR[c.rarity], 0.75);
           rays(ctx, cx, cy, size * 0.6 * easeOut(after / 0.4), 8, -time * 0.8, '#FFF8E0', 0.55);
           glow(ctx, cx, cy, size * 0.7, RARITY_COLOR[c.rarity], 0.85);
-          pedestalBase(ctx, cx, cy + size * 0.5, size * 0.4);
           const orbit = (front: boolean): void => {
             const n = mythic ? 12 : 7;
             for (let i = 0; i < n; i++) {
@@ -657,7 +618,7 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         ribbon: 'New Rank!',
         name: rank.name,
         line: `Level ${r.level} reached`,
-        chips: unlocksAt(r.level, powerCredit(ctxUi.engine)).map((u) => `${u.icon}<span>${u.text}</span>`),
+        chips: unlocksAt(r.level, powerCredit(ctxUi.engine)).map((u) => `<i>${u.icon}</i><b>${u.text}</b>`),
         level: r.level,
         loot: levelRewards(r.level),
         color: rank.hue,
@@ -688,7 +649,6 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
           const s = spring(age - 0.1);
           rays(ctx, cx, cy, size * 0.95, 10, time * 0.4, '#BDEBFF', 0.6);
           glow(ctx, cx, cy, size * 0.8, '#48B4F5', 0.75);
-          pedestalBase(ctx, cx, cy + size * 0.52, size * 0.45);
           ctx.save();
           ctx.translate(cx, cy + size * 0.52);
           ctx.scale(s, s);
@@ -896,7 +856,11 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         loot.forEach((x, i) => list.appendChild(lootCard(x, tier, RANK_STRIKE + 0.2 + i * 0.16, ui, artStops).node));
         col.appendChild(list);
       }
-      if (spec.chips.length) col.appendChild(chips);
+      if (spec.chips.length) {
+        // what the level opens, dealt as cards
+        const cards = spec.chips.map((c, i) => `<span class="rw-unlock" style="--i:${i}">${c}</span>`).join('');
+        col.appendChild(el('div', 'rw-unlocks is-timed', `<small>Now unlocked</small><div class="rw-unlock-row">${cards}</div>`));
+      }
     } else col.appendChild(text);
     col.appendChild(actionsRow);
     node.append(bg, col);
@@ -1024,7 +988,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       const c = locate();
       if (ladder) return paintRankHall(ctx, w, h, { ...c, time, age, calm });
       paintTheatre(ctx, w, h, {
-        x: c.x, y: c.y, r: c.r, hue: spec.color, time, age, burstAt: spec.burstAt, prism: spec.rarity === 'mythic',
+        x: c.x, y: c.y, r: c.r, hue: spec.color, time, age, burstAt: spec.burstAt, prism: spec.rarity === 'mythic', grand: spec.grand,
+        stand: STAND[reveal.kind],
       });
     }, BACKDROP_DPR));
 

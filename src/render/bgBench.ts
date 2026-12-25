@@ -3,7 +3,7 @@
  * perspective, the display stand under the geode, a bevelled front edge, a plain apron behind the
  * sweep meter and drawers below, with a few things at the far edges.
  */
-import { type Ctx, type Geo, ao, clamp, glow, rgba, shadow, vGrad } from './bgPaint';
+import { type Ctx, type Geo, ao, clamp, glow, rgba, rng, shadow, vGrad } from './bgPaint';
 import { FRAMES, art, place } from './bgArt';
 import { ERA_PALETTES } from './palettes';
 
@@ -101,6 +101,30 @@ function edgeProps(ctx: Ctx, g: Geo, era: number): void {
   ctx.drawImage(scraps, 0, era * row, scraps.naturalWidth, row, 0, ly - 12 * s, 60 * s, 24 * s);
 }
 
+/** The rounded front edge: a bright bevel, worn pale where hands and tools have rubbed it. */
+function bevel(ctx: Ctx, g: Geo, dark: string, light: string): void {
+  const s = g.s;
+  const h = Math.min(g.lipH, 7 * s);
+  ctx.fillStyle = vGrad(ctx, g.frontY - 1, g.frontY + h, [
+    [0, rgba(light, 0.95)], [0.3, rgba(light, 0.5)], [0.62, rgba(dark, 0.05)], [1, rgba(dark, 0.6)],
+  ]);
+  ctx.fillRect(0, g.frontY - 1, g.W, h + 1);
+  const rand = rng(77);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 16; i++) {
+    const x = rand() * g.W;
+    const w = (5 + rand() * 20) * s;
+    ctx.beginPath();
+    ctx.moveTo(x, g.frontY + 0.4 * s);
+    ctx.lineTo(x + w, g.frontY + (0.2 + rand() * 0.9) * s);
+    ctx.lineWidth = (0.8 + rand() * 1.3) * s;
+    ctx.strokeStyle = `rgba(255,248,224,${0.3 + rand() * 0.5})`;
+    ctx.stroke();
+  }
+  ctx.fillStyle = rgba(dark, 0.55);
+  ctx.fillRect(0, g.frontY - 2.2, g.W, 1.2);
+}
+
 /** Front edge of the bench top, the apron behind the meter and the drawers below. */
 function front(ctx: Ctx, g: Geo, era: number, img: HTMLImageElement | null): void {
   const s = g.s;
@@ -118,11 +142,63 @@ function front(ctx: Ctx, g: Geo, era: number, img: HTMLImageElement | null): voi
   }
   ao(ctx, 0, lip, g.W, 20 * s, 'top', 0.65);
   if (img) across(ctx, g, img, 1.545, 1.905, g.frontY - 1, tw, g.lipH + 1);
-  ctx.fillStyle = rgba(light, 0.7);
-  ctx.fillRect(0, g.frontY - 0.6, g.W, 1.3);
+  bevel(ctx, g, dark, light);
   ctx.fillStyle = rgba(dark, 0.95);
   ctx.fillRect(0, lip, g.W, 2);
   ao(ctx, 0, g.bottom - 26 * s, g.W, 26 * s, 'bottom', 0.4);
+}
+
+/** The scenery steps back behind the rock: a soft dark ring of shade with a breath of light round it. */
+function rockShade(ctx: Ctx, g: Geo, light: string): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, g.W, g.backY);
+  ctx.clip();
+  ctx.globalCompositeOperation = 'screen';
+  glow(ctx, g.cx, g.gy - g.r * 0.2, g.r * 2.3, light, 0.16);
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.translate(g.cx, g.gy + g.r * 0.05);
+  const v = ctx.createRadialGradient(0, 0, g.r * 0.5, 0, 0, g.r * 1.75);
+  v.addColorStop(0, 'rgba(26,18,40,0.58)');
+  v.addColorStop(0.5, 'rgba(30,20,44,0.46)');
+  v.addColorStop(0.75, 'rgba(34,24,48,0.18)');
+  v.addColorStop(1, 'rgba(40,28,50,0)');
+  ctx.fillStyle = v;
+  ctx.fillRect(-g.r * 1.75, -g.r * 1.75, g.r * 3.5, g.r * 3.5);
+  ctx.restore();
+}
+
+/** The lamp's beam: soft shafts from the upper left that end in a pool round the stand. */
+function lampBeam(ctx: Ctx, g: Geo, light: string): void {
+  const { cx, r } = g;
+  const y0 = g.top - r * 0.2;
+  const y1 = g.benchY + r * 0.2;
+  const x0 = cx - r * 1.5;
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  // many thin layers: the edges of the beam stay soft
+  for (let i = 0; i < 12; i++) {
+    const k = 1 - i / 12;
+    const w0 = 0.42 * k;
+    const w1 = 1.35 * k;
+    const a = 0.034;
+    const fall = ctx.createLinearGradient(x0, y0, cx, y1);
+    fall.addColorStop(0, `rgba(${light},${a * 1.7})`);
+    fall.addColorStop(0.7, `rgba(${light},${a})`);
+    fall.addColorStop(1, `rgba(${light},0)`);
+    ctx.beginPath();
+    ctx.moveTo(x0 - r * w0, y0);
+    ctx.lineTo(x0 + r * w0, y0);
+    ctx.lineTo(cx + r * w1, y1);
+    ctx.lineTo(cx - r * w1, y1);
+    ctx.closePath();
+    ctx.fillStyle = fall;
+    ctx.fill();
+  }
+  ctx.translate(cx - r * 0.1, g.benchY + r * 0.08);
+  ctx.scale(1, 0.3);
+  glow(ctx, 0, 0, r * 1.9, '255,206,128', 0.4);
+  ctx.restore();
 }
 
 /** What the bench takes from the place it stands at. */
@@ -139,11 +215,15 @@ export function benchSteps(ctx: Ctx, g: Geo, era: number, out: Outdoors | null =
   return [
     () => {
       // It stands on the ground there: shade gathers behind it.
-      if (out) ao(ctx, 0, g.backY - 20 * g.s, g.W, 20 * g.s, 'bottom', 0.5);
+      if (out) {
+        rockShade(ctx, g, out.light);
+        ao(ctx, 0, g.backY - 20 * g.s, g.W, 20 * g.s, 'bottom', 0.5);
+      }
       benchTop(ctx, g, era, art(`bench-${era}`), light);
     },
     () => {
       plinth(ctx, g, era, light);
+      if (light) lampBeam(ctx, g, '255,216,146');
       // Where the geode rests.
       shadow(ctx, g.cx + g.r * 0.08, g.gy + g.r * 0.9, g.r * 0.95, g.r * 0.17, 0.45);
       shadow(ctx, g.cx, g.gy + g.r * 0.86, g.r * 0.68, g.r * 0.09, 0.55);

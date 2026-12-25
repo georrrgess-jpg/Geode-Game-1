@@ -1,7 +1,16 @@
 /*
- * The UI kit: "gem workshop". Deep teal velvet, honey wood and brass, ivory and enamel cards, cut stones.
- * Classes and helpers are listed at the top of kit.ts. The --kit-img-* variables are set there
- * (art/kit.py renders them), so the art is inlined into the build only once.
+ * The UI kit: "gem workshop". Classes and helpers are listed at the top of kit.ts; the --kit-img-*
+ * variables are set there (art/kit.py renders them), so the art is inlined into the build only once.
+ * The rules, for every menu:
+ *  1. Light falls from above: a bright top edge, a dark lower lip, a warm glow in the middle of the top.
+ *  2. Wood (--kit-img-wood) frames and carries: headers, footers, stages. Never a flat brown.
+ *  3. Enamel (--kit-enamel) is for things to choose, ivory (.kit-card) for things to read. No white tables.
+ *  4. Everything raised wears the brass trim (--kit-trim); everything sunk an inner shadow.
+ *  5. Buttons (.btn) are 48 px: green buys, gold claims, teal and cream are quiet. Pressing sinks 2 px.
+ *  6. Tabs are .kit-tabs: one enamel trough, the chosen tab in gold.
+ *  7. A sheet rises 24 px in 220 ms and leaves in 160 ms; its first six rows follow 30 ms apart.
+ *  8. A bar under a .scroller in an .is-split sheet gets a 24 px fade above it: leave 30 px below the list.
+ *  9. Move transform and opacity only. Text is 11 px or more, tap targets 44 px.
  */
 :root {
   --kit-gold: #ffcb52;
@@ -20,6 +29,14 @@
     var(--kit-lattice),
     radial-gradient(130% 55% at 50% 0%, rgba(52, 196, 176, 0.55), transparent 70%),
     linear-gradient(180deg, #11615f, #0a4044 48%, #07282d);
+  /* fired enamel: a soft gleam under the top edge over deep teal */
+  --kit-enamel:
+    radial-gradient(110% 64px at 50% -14px, rgba(196, 255, 242, 0.4), transparent 78%),
+    linear-gradient(180deg, #1f7c7d, #0e5054 56%, #0a3b41);
+  /* brass trim: keyline, shaded brass, bright brass, shaded brass, keyline, and the shadow it throws */
+  --kit-trim:
+    0 0 0 1.5px var(--wood-ink), 0 0 0 2.4px #95570f, 0 0 0 3.6px #ffdf86, 0 0 0 4.6px #bd7a1e, 0 0 0 6px var(--wood-ink),
+    0 9px 14px 4px rgba(1, 12, 14, 0.42);
   /* a raised card's edges: highlight, gold hairline, keyline, lip */
   --kit-lift:
     inset 0 2px 0 rgba(255, 255, 255, 0.75), inset 0 -3px 0 rgba(120, 70, 10, 0.22),
@@ -31,8 +48,9 @@
   position: relative;
   padding: 14px 13px;
   border-radius: 17px;
-  background: var(--kit-lattice), linear-gradient(180deg, rgba(49, 157, 161, 0.62), rgba(12, 64, 66, 0.92));
-  box-shadow: inset 0 0 22px rgba(3, 32, 37, 0.55), 0 0 0 2px var(--ink), 0 6px 14px rgba(1, 12, 14, 0.45);
+  background: var(--kit-lattice), var(--kit-enamel);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), inset 0 0 22px rgba(3, 32, 37, 0.5), inset 0 -4px 6px rgba(0, 16, 20, 0.35), 0 0 0 2px var(--ink),
+    0 0 0 3.2px #bd7a1e, 0 0 0 4.6px var(--ink), 0 7px 14px 2px rgba(1, 12, 14, 0.45);
   color: var(--cream);
 }
 /* the rendered gold moulding with its four corner stones, laid over any box */
@@ -48,7 +66,7 @@
 }
 .kit-panel.kit-framed { padding: 17px 16px; }
 .kit-panel.is-ivory, .kit-card {
-  background: linear-gradient(180deg, #fffdf4, #fbeac2 70%, #f1d596);
+  background: radial-gradient(90% 60px at 50% -10px, #fff, transparent), linear-gradient(180deg, #fffcf0, #fbeac2 68%, #efd08d);
   color: var(--ink);
 }
 .kit-panel.is-ivory { box-shadow: var(--kit-lift); }
@@ -63,7 +81,7 @@
   box-shadow: var(--kit-lift);
 }
 .kit-card.is-dark {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), transparent 42%), linear-gradient(180deg, #227b7e, #0c4244);
+  background: var(--kit-enamel);
   color: var(--cream);
 }
 .kit-card.is-gold { background: linear-gradient(180deg, #fff4b0, #ffc93c 60%, #f49f12); }
@@ -94,14 +112,16 @@
 .kit-list { display: flex; flex-direction: column; gap: 14px; }
 .sheet-body > .kit-card + .kit-card { margin-top: 15px; }
 .kit-grid { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 12px 9px; }
-.sheet-body.is-entering .kit-stagger > * { animation: kit-deal 0.34s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
-.sheet-body.is-entering .kit-stagger > :nth-child(2) { animation-delay: 0.05s; }
-.sheet-body.is-entering .kit-stagger > :nth-child(3) { animation-delay: 0.1s; }
+/* rows follow the sheet in, 30 ms apart; after the sixth they are simply there (styles.css does the same for plain rows) */
+.sheet-body.is-entering .kit-stagger > :nth-child(-n + 6) { animation: kit-deal 0.24s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+.sheet-body.is-entering .kit-stagger > :nth-child(1) { animation-delay: 0.05s; }
+.sheet-body.is-entering .kit-stagger > :nth-child(2) { animation-delay: 0.08s; }
+.sheet-body.is-entering .kit-stagger > :nth-child(3) { animation-delay: 0.11s; }
 .sheet-body.is-entering .kit-stagger > :nth-child(4) { animation-delay: 0.14s; }
 .sheet-body.is-entering .kit-stagger > :nth-child(5) { animation-delay: 0.17s; }
-.sheet-body.is-entering .kit-stagger > :nth-child(n + 6) { animation-delay: 0.2s; }
+.sheet-body.is-entering .kit-stagger > :nth-child(6) { animation-delay: 0.2s; }
 @keyframes kit-deal {
-  from { opacity: 0; transform: translateY(16px) scale(0.86); }
+  from { opacity: 0; transform: translateY(14px) scale(0.92); }
 }
 
 /* ====================================================================== medallion */
@@ -134,9 +154,8 @@
   border-radius: 18px;
   background:
     radial-gradient(60% 130% at 14% 50%, color-mix(in srgb, var(--hue, #99e1ce) 70%, transparent), transparent 75%),
-    linear-gradient(180deg, #218184, #0a3c3d);
-  box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.55), 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold),
-    0 0 0 5px var(--ink), 0 8px 14px rgba(1, 12, 14, 0.45);
+    var(--kit-enamel);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.35), inset 0 -6px 12px rgba(0, 18, 22, 0.4), var(--kit-trim);
   color: var(--cream);
 }
 /* slow rays behind the medallion */
@@ -318,8 +337,8 @@
   margin: 0 4px;
   padding: 4px;
   border-radius: 17px;
-  background: linear-gradient(180deg, #052226, #0c3e40);
-  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.55), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold-deep), 0 0 0 4.5px var(--ink);
+  background: linear-gradient(180deg, #031b1f, #0c3e40);
+  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.6), inset 0 -1px 0 rgba(190, 255, 240, 0.25), var(--kit-trim);
 }
 #hud .kit-tab {
   position: relative;
@@ -340,8 +359,8 @@
 }
 .kit-tab .ico { width: 25px; height: 25px; filter: saturate(0.55) brightness(0.85); }
 #hud .kit-tab.is-active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent 48%), linear-gradient(180deg, #ffe478, #f29d14);
-  box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 12px 2px rgba(255, 196, 50, 0.65);
+  background: radial-gradient(90% 62% at 50% 0, rgba(255, 255, 255, 0.9), transparent), linear-gradient(180deg, #ffe986, #f7ab23 80%, #e58f12);
+  box-shadow: inset 0 1.5px 0 #fff, inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 12px 2px rgba(255, 196, 50, 0.6);
   color: var(--ink);
 }
 .kit-tab.is-active .ico { filter: none; scale: 1.14; }
@@ -380,6 +399,7 @@
 /* ====================================================================== the sheet shell */
 .drawer-layer .scrim {
   background: radial-gradient(90% 60% at 50% 20%, rgba(110, 56, 18, 0.66), rgba(24, 9, 2, 0.88));
+  animation: fade 0.2s both;
 }
 .sheet {
   position: absolute;
@@ -431,11 +451,11 @@
   z-index: -2;
   border-radius: 21px 21px 0 0;
   background:
-    linear-gradient(105deg, transparent 38%, rgba(255, 240, 200, 0.4) 47%, transparent 56%) no-repeat 180% 0 / 250% 100%,
-    radial-gradient(60% 130% at 50% 100%, rgba(255, 196, 100, 0.5), transparent 75%),
-    linear-gradient(180deg, rgba(255, 224, 170, 0.18), rgba(46, 18, 4, 0.3)),
+    radial-gradient(70% 90% at 50% 0, rgba(255, 238, 184, 0.62), transparent 78%),
+    radial-gradient(60% 90% at 50% 100%, rgba(255, 178, 84, 0.42), transparent 75%),
+    linear-gradient(180deg, rgba(255, 224, 170, 0.2), rgba(46, 18, 4, 0.36)),
     var(--kit-img-wood, linear-gradient(180deg, #b0682f, #9c5a2a)) 0 0 / 256px 128px repeat;
-  animation: kit-sweep 0.9s 0.16s ease-out both;
+  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.5), inset 0 -10px 12px -4px rgba(40, 14, 2, 0.5);
 }
 .sheet-head::after {
   content: '';
@@ -444,13 +464,12 @@
   right: 7px;
   bottom: -3px;
   z-index: -1;
-  height: 6px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, var(--kit-gold-lite), var(--kit-gold) 45%, var(--kit-gold-deep));
-  box-shadow: 0 0 0 1.5px var(--ink), 0 6px 12px rgba(1, 12, 14, 0.55);
-}
-@keyframes kit-sweep {
-  from { background-position: -60% 0, 0 0, 0 0, 0 0; }
+  height: 7px;
+  border-radius: 4px;
+  background:
+    linear-gradient(90deg, transparent 22%, rgba(255, 255, 255, 0.85) 50%, transparent 78%),
+    linear-gradient(180deg, #fffbe0, #ffd45e 34%, #c57a18 78%, #f0b648);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 8px 12px rgba(1, 12, 14, 0.6);
 }
 /* the winged jewel: the drag handle */
 .grip {
@@ -462,10 +481,10 @@
   margin-left: -48px;
   background: var(--kit-img-crest) center / contain no-repeat;
   filter: drop-shadow(0 3px 3px rgba(1, 12, 14, 0.6));
-  animation: kit-drop 0.45s 0.12s var(--spring) both;
+  animation: kit-drop 0.22s 0.06s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
 @keyframes kit-drop {
-  from { opacity: 0; transform: translateY(-16px) scale(0.6); }
+  from { opacity: 0; transform: translateY(-10px) scale(0.8); }
 }
 /* the icon medallion, standing proud of the sheet's corner */
 .sheet-icon {
@@ -480,10 +499,10 @@
   padding: 15px;
   background: var(--kit-img-medal) center / contain no-repeat;
   filter: drop-shadow(0 5px 4px rgba(1, 12, 14, 0.6));
-  animation: kit-medal-in 0.5s 0.08s var(--spring) both;
+  animation: kit-medal-in 0.26s 0.05s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
 }
 @keyframes kit-medal-in {
-  from { opacity: 0; transform: scale(0.3) rotate(-70deg); }
+  from { opacity: 0; transform: scale(0.6) rotate(-24deg); }
 }
 .sheet-head h2 {
   position: relative;
@@ -513,10 +532,10 @@
   border-width: 0 25px;
   border-color: transparent;
   border-image: var(--kit-img-plaque) 0 58 fill stretch;
-  animation: kit-unfurl 0.4s 0.1s var(--spring) both;
+  animation: kit-unfurl 0.22s 0.05s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
 }
 @keyframes kit-unfurl {
-  from { transform: scaleX(0.35); opacity: 0; }
+  from { transform: scaleX(0.7); opacity: 0; }
 }
 .wallet {
   flex: none;
@@ -545,7 +564,7 @@
   box-shadow: none;
   filter: drop-shadow(0 4px 3px rgba(1, 12, 14, 0.6));
 }
-#hud .close-btn.is-down { filter: brightness(1.15); }
+#hud .close-btn.is-down { filter: brightness(1.12); }
 
 .sheet-body {
   position: relative;
@@ -556,16 +575,37 @@
   overscroll-behavior: contain;
   touch-action: pan-y;
   padding: 16px 13px calc(18px + env(safe-area-inset-bottom, 0px));
+  background: radial-gradient(90% 240px at 50% 0, rgba(255, 208, 128, 0.26), transparent);
+  box-shadow: inset 0 15px 13px -9px rgba(0, 18, 22, 0.62);
   scrollbar-width: thin;
   scrollbar-color: var(--kit-gold-deep) transparent;
 }
 
-/* closing: a small gather, then away */
+/* a bar that stays under a list: the list melts into it instead of being cut */
+:where(.sheet-body.is-split > .scroller + *) { position: relative; }
+.sheet-body.is-split > .scroller + :not(.scroller)::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 24px;
+  background: linear-gradient(180deg, rgba(5, 36, 41, 0), rgba(5, 36, 41, 0.62) 55%, rgba(5, 36, 41, 0.96));
+  pointer-events: none;
+}
+
+/* one way in (drawers.ts: up 24 px, a hair past, settled in 220 ms) and one way out */
 .drawer-layer.closing { pointer-events: none; }
-.drawer-layer.closing .scrim { animation: fade-out 0.2s both; }
-.drawer-layer.closing .sheet { animation: kit-sheet-out 0.21s cubic-bezier(0.5, -0.35, 0.85, 0.5) both; }
+.drawer-layer.closing .scrim { animation: fade-out 0.16s both; }
+.drawer-layer.closing .sheet { animation: kit-sheet-out 0.16s cubic-bezier(0.4, 0, 0.9, 0.6) both; }
 @keyframes kit-sheet-out {
-  to { transform: translateY(108%); }
+  to { transform: translateY(calc(var(--dy, 0px) + 24px)); opacity: 0; }
+}
+/* calm mode: no travel, a short fade */
+@media (prefers-reduced-motion: reduce) {
+  #hud .drawer-layer .sheet { animation: fade 0.12s both; animation-duration: 0.12s !important; }
+  #hud .drawer-layer.closing .sheet { animation: fade-out 0.12s both; animation-duration: 0.12s !important; }
 }
 
 /* short screens give the room back to the sheet */

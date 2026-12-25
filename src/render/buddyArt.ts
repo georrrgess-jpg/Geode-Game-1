@@ -5,21 +5,45 @@
  */
 import type { BuddyDrawOptions } from '../shared/types';
 import { INK } from '../shared/theme';
-import { clamp, disc, easeInOut, glow, heartPath, inkStroke, sparkle, TAU, type Ctx } from './fxMath';
-import { drawTrimmed, scaledCopy } from './blit';
-import { dprOf } from './geodeUtil';
+import { boundsOf } from './blit';
+import { drawProp } from './buddyProps';
+import { clamp, disc, easeInOut, easeOutBack, heartPath, inkStroke, lerp, sparkle, TAU, type Ctx } from './fxMath';
+import { glowSprite } from './fxSprites';
+import { dprOf, makeCanvas, SpriteCache } from './geodeUtil';
 import { sprite } from './sprites';
 
 const POKE_TIME = 1.1;
 const CHEER_TIME = 1.4;
 const STRIKE_TIME = 0.42;
 /** How long the strike pose is held. */
-const POSE_TIME = 0.24;
+const POSE_TIME = 0.3;
+/** The pick's second tap, after the first. */
+export const SECOND_TAP = 0.17;
 
 /** The sprite's box in design space: feet centre at (0,0), about 100 units tall. */
 const BOX = { x: -65, y: -124, size: 140 };
 const TIP_RAISED = { x: 58, y: -50 };
 const TIP_STRUCK = { x: 66, y: -28 };
+
+/** What he feels, set by buddyStage.ts. Ages are seconds since it began; NEVER when it has not. */
+export interface BuddyMood {
+  /** His raised hand, 0 down to 1 up, and how far it has waved to one side (radians). */
+  hand: number;
+  wave: number;
+  /** 0 awake to 1 asleep. */
+  doze: number;
+  yawn: number;
+  woke: number;
+  wince: number;
+  gasp: number;
+  /** Where the needle is, -1 to 1: his eyes and weight follow it a little. */
+  look: number;
+}
+export const NEVER = 99;
+export const YAWN_TIME = 1.5;
+const WINCE_TIME = 0.95;
+const GASP_TIME = 1.2;
+const WAKE_TIME = 0.6;
 
 interface Form {
   /** Where helper accessories sit. */
@@ -32,19 +56,98 @@ interface Form {
   spark: string;
   /** A soft light on its core: position, radius. */
   core: readonly [number, number, number];
+  /** The hand that holds the tool. */
+  grip: readonly [number, number];
 }
 
 const FORMS: readonly Form[] = [
-  { crest: [-20, -66], hover: () => 0, shadow: 30, spark: '#FFE27A', core: [3, -93, 9] },
-  { crest: [16, -86], hover: () => 0, shadow: 27, spark: '#FFB45A', core: [-9, -106, 9] },
-  { crest: [-27, -70], hover: () => 0, shadow: 45, spark: '#FFB03A', core: [7, -43, 17] },
-  { crest: [-18, -82], hover: (t) => 9 + Math.sin(t * 2.3) * 4, shadow: 22, spark: '#B9F6FF', core: [6, -37, 12] },
-  { crest: [-19, -84], hover: (t) => 2 + Math.sin(t * 1.8) * 2, shadow: 30, spark: '#8CF6FF', core: [8, -39, 14] },
+  { crest: [-20, -66], hover: () => 0, shadow: 30, spark: '#FFE27A', core: [3, -93, 9], grip: [42, -29] },
+  { crest: [16, -86], hover: () => 0, shadow: 27, spark: '#FFB45A', core: [-9, -106, 9], grip: [36, -29] },
+  { crest: [-27, -70], hover: () => 0, shadow: 45, spark: '#FFB03A', core: [7, -43, 17], grip: [47, -39] },
+  { crest: [-18, -82], hover: (t) => 9 + Math.sin(t * 2.3) * 4, shadow: 22, spark: '#B9F6FF', core: [6, -37, 12], grip: [33, -29] },
+  { crest: [-19, -84], hover: (t) => 2 + Math.sin(t * 1.8) * 2, shadow: 30, spark: '#8CF6FF', core: [8, -39, 14], grip: [39, -35] },
 ];
 
 const motion = typeof window !== 'undefined' && window.matchMedia
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null;
+
+const GRIP_STRUCK = [40, -33] as const;
+
+/** A copied glow: a gradient built for three buddies in every frame is not free. */
+function light(ctx: Ctx, x: number, y: number, r: number, color: string, alpha: number): void {
+  if (r <= 0 || alpha <= 0.01) return;
+  const was = ctx.globalAlpha;
+  ctx.globalAlpha = was * Math.min(1, alpha);
+  ctx.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2);
+  ctx.globalAlpha = was;
+}
+
+// ---------------------------------------------------------------- the lit pose
+
+/** Wide enough for the outline round a pose, in the units of BOX. */
+const RIM = 5;
+const lit = new SpriteCache(40, 2_800_000);
+let cutout: HTMLCanvasElement | null = null;
+
+/** The picture's shape in one colour, less the same shape moved by (dx, dy): a sliver along the other side. */
+function sliver(img: HTMLImageElement, x: number, y: number, px: number, color: string, dx: number, dy: number): HTMLCanvasElement {
+  const c = cutout!.getContext('2d')!;
+  c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, cutout!.width, cutout!.height);
+  c.drawImage(img, x, y, px, px);
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = color;
+  c.fillRect(0, 0, cutout!.width, cutout!.height);
+  if (dx || dy) {
+    c.globalCompositeOperation = 'destination-out';
+    c.drawImage(img, x + dx, y + dy, px, px);
+  }
+  return cutout!;
+}
+
+/**
+ * A pose with a dark outline, more depth and a bright edge on the lamp's side, so he stands out from a pale
+ * bench as clearly as the hammer does. Painted once for each size.
+ */
+function litPose(ctx: Ctx, img: HTMLImageElement, name: string, device: number): void {
+  const px = Math.round(device);
+  const u = px / BOX.size;
+  const pad = Math.ceil(RIM * u);
+  const b = boundsOf(img);
+  const w = Math.ceil((b.x1 - b.x0) * px) + pad * 2;
+  const h = Math.ceil((b.y1 - b.y0) * px) + pad * 2;
+  if (!cutout) cutout = makeCanvas(1, 1);
+  const art = lit.get(`${name}|${px}`, w, h, (c) => {
+    if (cutout!.width < w) cutout!.width = w;
+    if (cutout!.height < h) cutout!.height = h;
+    const x = pad - b.x0 * px;
+    const y = pad - b.y0 * px;
+    c.imageSmoothingQuality = 'high';
+    const dark = sliver(img, x, y, px, INK, 0, 0);
+    const line = Math.max(1.2, 2.1 * u);
+    for (let i = 0; i < 16; i++) c.drawImage(dark, Math.cos((i / 16) * TAU) * line, Math.sin((i / 16) * TAU) * line);
+    c.drawImage(img, x, y, px, px);
+    // more depth: the render was lit from the front, which flattens it
+    c.globalCompositeOperation = 'soft-light';
+    c.globalAlpha = 0.6;
+    c.drawImage(img, x, y, px, px);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-atop';
+    const low = c.createLinearGradient(0, h * 0.5, 0, h);
+    low.addColorStop(0, 'rgba(58,18,40,0)');
+    low.addColorStop(1, 'rgba(58,18,40,0.34)');
+    c.fillStyle = low;
+    c.fillRect(0, 0, w, h);
+    c.globalAlpha = 0.6;
+    c.drawImage(sliver(img, x, y, px, '#BFEBFF', 2.4 * u, 0.8 * u), 0, 0);
+    c.globalAlpha = 0.95;
+    c.drawImage(sliver(img, x, y, px, '#FFF3C2', -2.7 * u, 2.3 * u), 0, 0);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  });
+  ctx.drawImage(art, BOX.x + b.x0 * BOX.size - pad / u, BOX.y + b.y0 * BOX.size - pad / u, w / u, h / u);
+}
 
 /** A tiny extra so a helper reads as a different individual: a bow or a sprig. */
 function accessory(ctx: Ctx, slot: number, x: number, y: number, lw: number, t: number): void {
@@ -101,8 +204,17 @@ function impact(ctx: Ctx, k: number, color: string): void {
   }
 }
 
+/** The pick's angle: down at the first tap and the second, a short bounce between them. */
+function pickTurn(t: number): number {
+  const down = 1.32;
+  if (t < 0.045) return down;
+  if (t < 0.115) return lerp(down, 0.42, easeInOut((t - 0.045) / 0.07));
+  if (t < SECOND_TAP) return lerp(0.42, down, ((t - 0.115) / (SECOND_TAP - 0.115)) ** 2);
+  return t < 0.24 ? down : lerp(down, 0.3, easeInOut(clamp((t - 0.24) / 0.18, 0, 1)));
+}
+
 /** One buddy standing on the bench. */
-export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions): void {
+export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mood: BuddyMood | null = null): void {
   const s = o.size / 100;
   if (!(s > 0)) return;
   const index = clamp(Math.floor(o.form), 0, FORMS.length - 1);
@@ -132,13 +244,52 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions): v
     hop = Math.abs(Math.sin(cheerK * Math.PI * 3)) * 20 * (1 - cheerK * 0.5);
     squash += Math.sin(cheerK * Math.PI * 6) * 0.08;
   }
+  // what he feels
+  const hand = mood ? mood.hand : 0;
+  const doze = mood ? mood.doze : 0;
+  const yawn = mood && mood.yawn >= 0 && mood.yawn < YAWN_TIME ? Math.sin((mood.yawn / YAWN_TIME) * Math.PI) : 0;
+  const wince = mood && mood.wince >= 0 && mood.wince < WINCE_TIME ? mood.wince / WINCE_TIME : null;
+  const gasp = mood && mood.gasp >= 0 && mood.gasp < GASP_TIME ? mood.gasp / GASP_TIME : null;
+  const woke = mood && mood.woke >= 0 && mood.woke < WAKE_TIME ? mood.woke / WAKE_TIME : null;
+  let back = 0;
+  if (hand > 0.01) {
+    // two jumps with the hand held high
+    hop = Math.max(hop, Math.abs(Math.sin(o.time * 6.2)) * 20 * hand);
+    squash += Math.sin(o.time * 12.4) * 0.05 * hand * calm;
+  }
+  if (wince !== null) {
+    const k = Math.sin(Math.min(1, wince * 2.4) * Math.PI * 0.5) * (1 - easeInOut(clamp(wince * 1.6 - 0.6, 0, 1)));
+    squash *= 1 - 0.17 * k;
+    tilt -= 0.15 * k;
+    back = -7 * k + Math.sin(wince * 60) * 1.6 * k * calm;
+  }
+  if (gasp !== null) {
+    const k = gasp < 0.12 ? gasp / 0.12 : 1 - easeInOut(clamp((gasp - 0.6) / 0.4, 0, 1));
+    squash *= 1 + 0.13 * k;
+    tilt -= 0.1 * k;
+    back = -10 * k;
+    hop += Math.sin(clamp(gasp / 0.3, 0, 1) * Math.PI) * 20;
+  }
+  if (woke !== null) {
+    hop += Math.sin(clamp(woke * 1.5, 0, 1) * Math.PI) * 20;
+    squash += Math.sin(woke * Math.PI * 4) * 0.09 * (1 - woke);
+  }
+  if (yawn > 0) {
+    squash *= 1 + 0.12 * yawn;
+    tilt -= 0.13 * yawn;
+  }
+  if (doze > 0) {
+    squash *= lerp(1, 0.93 + Math.sin(o.time * 1.7) * 0.035, doze);
+    tilt += doze * (0.13 + Math.sin(o.time * 0.85) * 0.035 * calm);
+  }
+  if (mood && doze < 0.05) tilt += mood.look * 0.035 * calm;
   // anticipation crouch, then the lunge
   squash *= 1 - wind * 0.07 + contact * 0.08;
   const lean = -wind * 0.13 + hit * 0.14 + tilt;
-  const lunge = -wind * 5 + hit * 9;
+  const lunge = -wind * 5 + hit * 9 + back;
 
   const blink = t % 3.7 < 0.12 || (t + 1.9) % 8.3 < 0.11;
-  const happy = poke !== null || (cheerK !== null && cheerK < 0.85);
+  const happy = poke !== null || (cheerK !== null && cheerK < 0.85) || hand > 0.05 || doze > 0.3 || yawn > 0.25;
   const pose = strike !== null && strike < POSE_TIME ? 'strike' : happy || blink ? 'blink' : 'idle';
   // asking for all three keeps every pose decoded before it is first needed
   const idle = sprite(`buddy/${index}-idle`);
@@ -166,9 +317,16 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions): v
   ctx.translate(lunge, -air);
   ctx.rotate(lean);
   ctx.scale(1 / Math.sqrt(squash), squash);
+  if (hand > 0.01) {
+    // behind him, so the arm grows out of his shoulder
+    ctx.save();
+    ctx.translate(27, -52 + (1 - hand) * 46);
+    ctx.rotate(0.24 + mood!.wave);
+    drawProp(ctx, 'hand', 0, 0, 0.72 * (0.5 + 0.5 * hand));
+    ctx.restore();
+  }
   if (img) {
-    const art = device < img.naturalWidth ? scaledCopy(img, device, device) : img;
-    drawTrimmed(ctx, art, BOX.x, BOX.y, BOX.size, BOX.size, img);
+    litPose(ctx, img, `${index}${poses[pose] ? pose : 'idle'}`, device);
   } else {
     disc(ctx, 0, -38, 32, form.spark);
     ctx.beginPath();
@@ -177,10 +335,20 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions): v
   }
 
   const [cx, cy, cr] = form.core;
-  glow(ctx, cx, cy, cr * (1 + charge * 0.5), form.spark, 0.12 + 0.12 * Math.sin(t * 3) + charge * charge * 0.4);
-  if (wind > 0.15) {
-    glow(ctx, TIP_RAISED.x, TIP_RAISED.y, 9 + wind * 12 + Math.sin(t * 18) * 2, form.spark, wind * 0.95);
-    if (wind > 0.55) sparkle(ctx, TIP_RAISED.x, TIP_RAISED.y, 4 + wind * 6, '#FFFFFF', t * 4);
+  light(ctx, cx, cy, cr * (1 + charge * 0.5), form.spark, (0.12 + 0.12 * Math.sin(t * 3) + charge * charge * 0.4) * (1 - doze));
+  if (wind > 0.15) light(ctx, TIP_RAISED.x - 6, TIP_RAISED.y - 16, 14 + wind * 12 + Math.sin(t * 18) * 2, form.spark, wind * 0.8);
+  // the pick comes up over his shoulder, bites, bounces and bites again
+  if (strike !== null || wind > 0.2) {
+    const turn = strike === null ? lerp(0.35, -0.62, easeInOut(clamp((wind - 0.2) / 0.8, 0, 1))) : pickTurn(strike);
+    const size = strike === null ? easeOutBack(clamp((wind - 0.2) / 0.35, 0, 1)) : 1 - easeInOut(clamp((strike - 0.31) / 0.11, 0, 1));
+    const [gx, gy] = strike === null ? form.grip : GRIP_STRUCK;
+    if (size > 0.02) {
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(turn);
+      drawProp(ctx, 'pick', 0, 0, 0.92 * size);
+      ctx.restore();
+    }
   }
   if (contact > 0) impact(ctx, contact, form.spark);
   // the sprite and the star robot trail motes of light
@@ -194,6 +362,27 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions): v
   ctx.restore();
 
   // reactions float upright above the head
+  if (gasp !== null || (woke !== null && poke === null)) {
+    const k = gasp ?? woke!;
+    const pop = easeOutBack(clamp(k / 0.16, 0, 1)) * (1 - easeInOut(clamp((k - 0.78) / 0.22, 0, 1)));
+    if (pop > 0.02) drawProp(ctx, 'alert', o.x + 4 * s * mirror, o.y - (108 + hop * 0.6) * s, 0.82 * s * pop);
+  }
+  if (wince !== null) {
+    const fall = clamp(wince * 1.5, 0, 1);
+    ctx.save();
+    ctx.globalAlpha *= clamp((1 - wince) * 4, 0, 1);
+    drawProp(ctx, 'drop', o.x - (27 + fall * 9) * s * mirror, o.y - (88 - fall * fall * 30) * s, 0.72 * s * Math.min(1, wince * 8));
+    ctx.restore();
+  }
+  if (doze > 0.4) {
+    for (let i = 0; i < 3; i++) {
+      const p = (o.time * 0.32 + i / 3) % 1;
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, p * 5, (1 - p) * 3) * clamp((doze - 0.4) * 2.5, 0, 1);
+      drawProp(ctx, 'snore', o.x + (14 + p * 24 + Math.sin(p * 9 + i) * 3) * s * mirror, o.y - (84 + p * 44) * s, (0.4 + p * 0.55) * s);
+      ctx.restore();
+    }
+  }
   if (poke !== null) {
     for (let i = 0; i < 3; i++) {
       const p = clamp(poke * 1.4 - i * 0.16, 0, 1);

@@ -11,6 +11,9 @@ import { SKILLS } from '../data/skills';
 import { DIG_HAMMERS, DIG_UNLOCK_CRACKS, MAX_LANTERNS } from '../dig/data';
 import { createDig, type DigModel } from '../dig/model';
 import type { DigController } from '../dig/types';
+import { PASS_OPEN_LEVEL } from '../pass/data';
+import { createPass } from '../pass/model';
+import type { PassController } from '../pass/types';
 import { createVault } from '../vault/model';
 import { skinById } from '../vault/catalog';
 import { DUPLICATE_DUST, KEY_REWARD, type KeySource, type VaultController } from '../vault/types';
@@ -28,13 +31,16 @@ import type {
 } from '../shared/types';
 import * as B from './balance';
 import { installDebugHook } from './debugHook';
+import { createFives, FRIEND_GEMS, FRIEND_STEPS, GIFT_MAX } from './buddies';
 import { createCritter, MOLE_FROM_PLACE } from './critter';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
 import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
+import { createPerks, perkCoins, PERKS } from './hammerPerks';
 import { MEGA_SPOT_BONUS, MEGA_SPOT_DELAY, megaSpotsFor, spotUnder } from './megaSpots';
 import {
   applyPattern, needleSpeedFor, PATTERN_AFTER_CRACKS, PATTERN_PAY, PATTERN_SHOW, PLAIN_ROLL, rollPattern, type PatternRoll,
 } from './pattern';
+import { createPlaceRules } from './placeRules';
 import { RADIANT_HUSH, RADIANT_LINGER, RADIANT_PAY, radiantInfo, radiantRows, radiantOpen, rollRadiant } from './radiant';
 import { afterGood, stepAt, stepPromise, stepRewards, streakNext, type StreakPromise } from './streak';
 import { inArc, TAU, type RecutDialState } from './dialState';
@@ -149,9 +155,20 @@ export function createEngine(deps: EngineDeps): Engine {
     save();
   } });
   let rigRadiant = false; // the next find is Radiant (tests)
+  const rules = createPlaceRules({
+    worth: () => worthAt(), knows: (tip) => state.tips.includes(tip),
+    learn: (tip) => void (state.tips.includes(tip) || state.tips.push(tip)),
+    pay: (coins, gems) => {
+      state.gems += gems;
+      payout(coins, gems, 'goal');
+    },
+  });
   let missStreak = 0;
   let guardReadyAt = 0;
+  const perks = deps.perks ? createPerks() : null;
   let chiselTimer = 0;
+  const fives = createFives();
+  let giftChips = 0; // chips from high fives, waiting for a rock with room
   let catReadyAt = 0; // engine clock
   let dailyAnnounced = ''; // the day 'daily-ready' was last sent for
   let lessonRareDone = false; // the lesson's Rare rock has been cracked
@@ -235,6 +252,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view.geode = geode;
     view.needle = locked ?? B.needleAt(needlePhase);
     view.zones = zones;
+    view.rule = rules.sync(geode, zones, (mode === 'ready' || mode === 'swing') && !feverActive && !inTutorial());
     view.lockedNeedle = locked;
     view.lastGrade = lastGrade;
     view.hitAge = hitAge;
@@ -279,6 +297,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view.streakNext = streakNext(streak);
     view.recutStage = cutBase > 0 ? cutStage : null;
     view.critter = mole.view();
+    view.perk = perks?.view(state.equippedHammer) ?? null;
     view.buddyForm = B.buddyForm(state.chiselLevel);
     view.buddyCount = B.buddyCount(state.chiselLevel);
   }
@@ -550,6 +569,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function announceDaily(): void {
     if (!booted) return;
+    pass.sync();
     const info = daily();
     if (!info.claimable || dailyAnnounced === today()) return;
     dailyAnnounced = today();
@@ -624,6 +644,39 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
   });
 
+  // ---------------------------------------------------------------- the expedition pass
+
+  const pass = createPass({
+    data: () => state.pass,
+    open: () => !inTutorial() && state.artisanLevel >= PASS_OPEN_LEVEL,
+    today,
+    has: (system) => (system === 'mole' ? state.unlockedTier >= MOLE_FROM_PLACE
+      : system === 'dig' ? state.totalCracks >= DIG_UNLOCK_CRACKS
+      : state.unlockedTier >= 2 && titans.view().titans.some((t) => t.state === 'awake')),
+    emit,
+    pay: (level, rewards) => grant(rewards, 'pass', (paid) => ({ type: 'pass-claimed', level, rewards: paid })),
+    save,
+  });
+  listeners.push((e) => pass.hear(e));
+
+  const passControls: PassController = {
+    view: () => pass.view(),
+    waiting: () => pass.waiting(),
+    claim: (level) => op(() => {
+      const paid = pass.claim(level);
+      if (!paid) return refuse();
+      save();
+      return paid;
+    }),
+    claimAll: () => op(() => {
+      const paid = pass.claimAll();
+      if (!paid) return refuse();
+      save();
+      return paid;
+    }),
+    seenPaid: () => pass.seenPaid(),
+  };
+
   // ---------------------------------------------------------------- the Deep Dig
 
   const dig: DigModel = createDig({
@@ -650,6 +703,7 @@ export function createEngine(deps: EngineDeps): Engine {
   dig.on((e) => {
     if (e.type !== 'boss-down') return;
     payKeys('boss');
+    pass.boss();
     save();
   });
 
@@ -758,6 +812,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** A patterned rock shows its green first: the needle waits at the end of the meter farthest from it. */
   function readyNeedle(): void {
+    rules.spawn(geode, booted && !feverActive && !inTutorial());
     geode.shine = rigRadiant || (!inTutorial() && radiantNow(getCrystal(geode.crystalId), geode.hidden ?? geode.rarity, 'JACKPOT'));
     patternAge = 0;
     if (!holdsNeedle()) return;
@@ -914,7 +969,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const needle = B.needleAt(needlePhase);
     swing.t = 0;
     swing.fever = feverActive;
-    swing.grade = B.gradeForNeedle(needle, zones);
+    swing.grade = rules.strike(needle, B.gradeForNeedle(needle, zones));
     locked = needle;
     recover = 0;
     mode = 'swing';
@@ -922,9 +977,9 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   /** A buddy strike: one more chip and a bigger payout, never a hit that opens the rock. */
-  function chip(): void {
+  function chip(given = false): void {
     chips++;
-    chiselTimer = 0;
+    if (!given) chiselTimer = 0;
     emit({
       type: 'buddy-chip', chips, max: B.buddyChipMax(state.chiselLevel), bonus: B.buddyBonus(state.chiselLevel, chips),
     });
@@ -948,8 +1003,8 @@ export function createEngine(deps: EngineDeps): Engine {
     }
     missStreak = grade === 'MISS' ? missStreak + 1 : 0;
     if (streak === 0) return;
-    if (state.equippedHammer === 'guard' && play >= guardReadyAt) {
-      guardReadyAt = play + B.GUARD_COOLDOWN;
+    if (state.equippedHammer === 'guard' && (play >= guardReadyAt || perks?.takeShield())) {
+      if (play >= guardReadyAt) guardReadyAt = play + B.GUARD_COOLDOWN;
       emit({ type: 'streak-saved' });
     } else {
       const left = grade === 'GOOD' ? afterGood(streak) : 0;
@@ -985,8 +1040,14 @@ export function createEngine(deps: EngineDeps): Engine {
       type: 'impact', grade, hit: geode.hitsDone, hitsNeeded: geode.hitsNeeded,
       streak, isAuto: false, isMega: geode.isMega,
     });
-    if (geode.hitsDone >= geode.hitsNeeded) finalImpact(grade, fever);
-    else {
+    if (geode.hitsDone >= geode.hitsNeeded && !fever && !inTutorial() && state.chiselLevel > 0 && fives.blow(grade, state.totalCracks)) {
+      emit({ type: 'five-up' });
+    }
+    const fires = chargePerk(grade);
+    if (geode.hitsDone >= geode.hitsNeeded) {
+      finalImpact(grade, fever);
+      if (fires) firePerk(split!.result.coins);
+    } else {
       mode = 'ready';
       recover = B.HIT_RECOVER_TIME;
       if (geode.isMega) {
@@ -999,6 +1060,43 @@ export function createEngine(deps: EngineDeps): Engine {
         unpaidGems = 0;
       }
     }
+  }
+
+  /** A Perfect lights a pip of the hammer's perk. True when the perk was full and this blow sets it off. */
+  function chargePerk(grade: HitGrade): boolean {
+    if (!perks || (grade !== 'PERFECT' && grade !== 'JACKPOT')) return false;
+    const step = perks.hit(state.equippedHammer, geode.hitsDone >= geode.hitsNeeded);
+    const now = perks.view(state.equippedHammer);
+    if (now && (step === 'pip' || step === 'full')) {
+      emit({ type: 'perk-charge', id: now.id, pips: now.pips, max: now.max, full: step === 'full' });
+    }
+    return step === 'fire';
+  }
+
+  /** The perk pays a little on top of the crack that set it off. */
+  function firePerk(coins: number): void {
+    const id = perks?.view(state.equippedHammer)?.id;
+    if (!perks || !id) return;
+    const perk = PERKS[id];
+    const extra = perkCoins(id, coins);
+    let gems = perk.gems ?? 0;
+    if (perk.shield) perks.addShield();
+    if (perk.fever) {
+      // no room left on the meter: a gem instead
+      if (feverActive || state.feverCharge >= feverNeed()) gems++;
+      else state.feverCharge += perk.fever;
+    }
+    if (perk.chest) {
+      state.chestCharge += perk.chest;
+      if (state.chestCharge >= chestNeed()) {
+        state.chestCharge = 0;
+        state.chestsReady = Math.min(MAX_CHESTS, state.chestsReady + 1);
+        emit({ type: 'chest-ready', ready: state.chestsReady });
+      }
+    }
+    state.gems += gems;
+    emit({ type: 'perk-fire', id, coins: extra, gems });
+    payout(extra, gems, 'perk');
   }
 
   /** Count one crystal into the collection. True when it is the first of its kind. */
@@ -1062,7 +1160,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const radiant = !inTutorial() && (rigRadiant || radiantNow(crystal, rarity, hitGrades[0] ?? grade));
     rigRadiant = false;
     const isNewRadiant = radiant && !(state.radiant[crystal.id]! > 0);
-    const extra = findMult(find.quality) * (geode.pattern === 'shrink' ? 1 : geode.patternBonus) * (1 + spotBonus) * (radiant ? RADIANT_PAY : 1);
+    const extra = findMult(find.quality) * (geode.pattern === 'shrink' ? 1 : geode.patternBonus) * (1 + spotBonus) * (radiant ? RADIANT_PAY : 1) * rules.bonus();
     const value = Math.max(1, B.niceCoins((sum / Math.max(1, hitGrades.length)) * chipped * extra));
     const gain = (gems: number): void => {
       state.gems += gems;
@@ -1145,6 +1243,7 @@ export function createEngine(deps: EngineDeps): Engine {
     split = { t: 0, result, duration: result.showTime };
     mode = 'split';
     emit({ type: 'split', result });
+    rules.opened();
     if (radiant) emit({ type: 'radiant', crystalId: crystal.id, isNew: isNewRadiant, coins: value });
     if (isNewRadiant) payKeys('radiant');
 
@@ -1227,6 +1326,7 @@ export function createEngine(deps: EngineDeps): Engine {
   function step(dt: number): void {
     play += dt;
     phaseTime += dt;
+    rules.step(dt);
     // the mole keeps clear of anything that must not be interrupted
     // (and stands still behind a frenzy or the Re-cut wheel, where every tap has another meaning)
     if (!frenzy && !dial) mole.update(dt, play - lastTapAt < 10 && !feverActive && !offer && !dial && !inTutorial() && state.unlockedTier >= MOLE_FROM_PLACE && !geode.isMega && geode.trait !== 'volatile');
@@ -1269,10 +1369,12 @@ export function createEngine(deps: EngineDeps): Engine {
         (inTutorial() ? B.TUTORIAL_NEEDLE_SPEED : 1);
       if (!holdsNeedle()) needlePhase = (needlePhase + dt * speed) % 1;
       patternAge += dt;
+      rules.sweep(needlePhase);
     }
     // Buddies wait out the tutorial so every strike in it is the player's own.
     const interval = inTutorial() ? 0 : B.chiselInterval(state.chiselLevel, rank('trainer'));
     if (interval > 0) chiselTimer = Math.min(interval, chiselTimer + dt);
+    fives.update(dt);
 
     switch (mode) {
       case 'ready':
@@ -1284,7 +1386,10 @@ export function createEngine(deps: EngineDeps): Engine {
             locked = null;
           }
         }
-        if (
+        if (giftChips > 0 && chips < B.buddyChipMax(state.chiselLevel) && time - geode.spawnedAt >= B.SPAWN_TIME) {
+          giftChips--;
+          chip(true);
+        } else if (
           interval > 0 &&
           chiselTimer >= interval - EPSILON &&
           chips < B.buddyChipMax(state.chiselLevel) &&
@@ -1436,9 +1541,12 @@ export function createEngine(deps: EngineDeps): Engine {
     stepPaid = 0;
     streakIsBest = false;
     promised = null;
+    perks?.reset();
     missStreak = 0;
     guardReadyAt = 0;
     chiselTimer = 0;
+    giftChips = 0;
+    fives.reset();
     xpCarry = 0;
     lastGrade = null;
   }
@@ -1521,6 +1629,7 @@ export function createEngine(deps: EngineDeps): Engine {
       endFever();
       rigRarity('EPIC');
     }),
+    forcePerk: () => op(() => perks?.fill()),
     forceMega: () => op(() => {
       readyUp();
       endFever();
@@ -1753,6 +1862,19 @@ export function createEngine(deps: EngineDeps): Engine {
       const [paid] = grant([prize], 'critter', () => ({ type: 'critter', prize }));
       if (paid) save();
     }),
+    highFive: () => op(() => {
+      if (!fives.claim()) return false;
+      state.highFives++;
+      const gems = state.highFives % FRIEND_STEPS === 0 ? FRIEND_GEMS : 0;
+      emit({ type: 'high-five', count: state.highFives, gems });
+      if (gems > 0) {
+        state.gems += gems;
+        payout(0, gems, 'goal');
+      }
+      giftChips = Math.min(GIFT_MAX, giftChips + 1);
+      save();
+      return true;
+    }),
     radiantInfo: () => radiantInfo(state),
 
     claimSecret: (id) => op(() => {
@@ -1908,6 +2030,7 @@ export function createEngine(deps: EngineDeps): Engine {
     dig: digControls,
     vault: vaultControls,
     titan: titans,
+    pass: passControls,
   };
 
   // ---------------------------------------------------------------- skills, mastery, limits

@@ -2,11 +2,15 @@
  * What the buddies do to the waiting rock: which one strikes, the hop in and out, chips flying,
  * the gouges they leave and the "+X% bonus" tag. Buddies never swing the hammer.
  */
-import { getCrystal, getTier } from '../data/catalog';
+import { getTier } from '../data/catalog';
 import type { Stage } from '../shared/layout';
 import { displayFont, INK } from '../shared/theme';
 import type { RenderView } from '../shared/types';
+import { SECOND_TAP } from './buddyArt';
+import { drawProp, type PropId } from './buddyProps';
+import { handAt, takeClap } from './buddyStage';
 import { clamp, easeInOut, easeOutBack, hash, shade, TAU, type Ctx } from './fxMath';
+import { glowSprite } from './fxSprites';
 import { dprOf } from './geodeUtil';
 import { Label } from './label';
 import type { Vfx } from './vfx';
@@ -16,15 +20,21 @@ const SIDE_COLUMN = 136;
 
 /** Seconds a buddy takes to hop in before its blow lands. */
 export const APPROACH = 0.2;
-const HOLD = 0.16;
+/** Long enough at the rock for both taps of the pick. */
+const HOLD = 0.27;
+const BITES: readonly PropId[] = ['bite0', 'bite1', 'bite2'];
 const RETURN = 0.28;
 /** Where each buddy bites, as a canvas angle: left, right, lower left. */
 const SIDE = [Math.PI * 1.08, -Math.PI * 0.08, Math.PI * 0.78];
+
+const PAPER = ['#5CE0FF', '#FF7BA9', '#8CF26B'];
 
 export class BuddyChips {
   /** Clock time each slot's blow lands. */
   private readonly lands = [-99, -99, -99];
   private readonly pending = [false, false, false];
+  /** The lighter second tap of each blow is still to come, and where it lands. */
+  private readonly again = [false, false, false];
   private popAt = -99;
   /** The bonus tag steps aside for the headline, which shares its corner of the stage. */
   private vfx: Vfx | null = null;
@@ -33,6 +43,7 @@ export class BuddyChips {
   reset(): void {
     this.lands.fill(-99);
     this.pending.fill(false);
+    this.again.fill(false);
     this.popAt = -99;
     this.headlineAt = -99;
   }
@@ -78,20 +89,22 @@ export class BuddyChips {
   update(view: RenderView, stage: Stage, clock: number, vfx: Vfx, reduced: boolean): void {
     this.vfx = vfx;
     if (vfx.headline.text !== null) this.headlineAt = clock;
+    if (takeClap()) this.celebrate(stage, vfx, reduced);
     for (let slot = 0; slot < 3; slot++) {
+      if (this.again[slot] && clock >= this.lands[slot]! + SECOND_TAP) {
+        this.again[slot] = false;
+        this.secondTap(view, stage, slot, vfx, reduced);
+      }
       if (!this.pending[slot] || clock < this.lands[slot]!) continue;
       this.pending[slot] = false;
+      this.again[slot] = true;
       this.popAt = clock;
       const chips = view.buddyChips ?? 0;
       if (chips <= 0 || view.split) continue;
-      // the newest chip this buddy made
-      let i = chips - 1;
-      const count = clamp(view.buddyCount, 1, 3);
-      while (i > 0 && i % count !== slot) i--;
-      const p = this.spot(view, stage, i);
+      const p = this.newest(view, stage, slot);
       const r = stage.geode.r;
       const shell = getTier(view.geode.tier).shell;
-      vfx.emit('twinkle', p.x, p.y, { size: r * 0.2, life: 0.3, color: '#FFE9A0' });
+      vfx.emit('twinkle', p.x, p.y, { size: r * 0.24, life: 0.3, color: '#FFE9A0' });
       vfx.ring(p.x, p.y, r * 0.28, '#FFE9A0', 0.25);
       if (reduced) continue;
       vfx.spray('chip', p.x, p.y, 6, {
@@ -102,70 +115,73 @@ export class BuddyChips {
         angle: p.a, spread: 2.2, speed: [140, 280], g: 200, size: 3, life: 0.28, color: '#FFF2A8',
       });
       vfx.emit('dust', p.x, p.y, { size: r * 0.2, life: 0.45, color: '#F3DFC0' });
+      // the chip itself: one good lump of this rock, tumbling out over his head
+      const side = Math.cos(p.a) < 0 ? -1 : 1;
+      vfx.emit('chip', p.x, p.y, {
+        vx: side * r * 0.95, vy: -r * 2.5, g: r * 6.2, rot: 0.4, vr: side * 9, size: r * 0.135, life: 1, color: shade(shell, 0.12),
+        floor: stage.benchY + r * 0.1,
+      });
     }
   }
 
-  /** Gouges on the shell, one per chip, each with a glint of what is inside. */
+  /** Where the newest chip this buddy made is. */
+  private newest(view: RenderView, stage: Stage, slot: number): { x: number; y: number; a: number } {
+    const count = clamp(view.buddyCount, 1, 3);
+    let i = Math.max(0, (view.buddyChips ?? 0) - 1);
+    while (i > 0 && i % count !== slot) i--;
+    return this.spot(view, stage, i);
+  }
+
+  private secondTap(view: RenderView, stage: Stage, slot: number, vfx: Vfx, reduced: boolean): void {
+    if (view.split || (view.buddyChips ?? 0) <= 0) return;
+    const p = this.newest(view, stage, slot);
+    const r = stage.geode.r;
+    vfx.emit('twinkle', p.x, p.y, { size: r * 0.13, life: 0.24, color: '#FFFFFF' });
+    if (reduced) return;
+    vfx.spray('chip', p.x, p.y, 3, {
+      angle: p.a - (Math.cos(p.a) < 0 ? -0.5 : 0.5), spread: 1.5, speed: [70, 170], g: 700,
+      size: r * 0.05, life: 0.55, color: shade(getTier(view.geode.tier).shell, 0.25),
+    });
+    vfx.spray('spark', p.x, p.y, 3, { angle: p.a, spread: 2, speed: [120, 220], g: 200, size: 2.6, life: 0.22, color: '#FFF2A8' });
+  }
+
+  /** The hand was met: hearts, stars and paper from between the two palms. */
+  private celebrate(stage: Stage, vfx: Vfx, reduced: boolean): void {
+    const { x, y } = handAt(stage);
+    const r = stage.geode.r;
+    vfx.ring(x, y - r * 0.08, r * 0.62, '#FFE27A', 0.42);
+    vfx.spray('heart', x, y, reduced ? 2 : 5, {
+      angle: -Math.PI / 2, spread: 2, speed: [60, 130], g: -20, size: r * 0.075, life: 1, color: '#FF6F91',
+    });
+    if (reduced) return;
+    vfx.spray('star5', x, y, 6, { spread: TAU, speed: [130, 250], g: 320, size: r * 0.07, life: 0.75, color: '#FFD23F' });
+    for (let i = 0; i < 3; i++) {
+      vfx.spray('confetti', x, y, 6, {
+        angle: -Math.PI / 2, spread: 2.6, speed: [120, 290], g: 420, size: r * 0.055, life: 1.15, color: PAPER[i]!,
+      });
+    }
+  }
+
+  /** A small glowing bite in the shell for each chip, brighter for a moment when it is new. */
   drawMarks(ctx: Ctx, view: RenderView, stage: Stage, clock: number, spawnAge: number): void {
     let chips = view.buddyChips ?? 0;
     for (const p of this.pending) if (p) chips--;
     if (chips <= 0 || spawnAge < 0.45) return;
-    const r = stage.geode.r;
-    const inside = getCrystal(view.geode.crystalId).color;
+    const { r } = stage.geode;
+    const seed = view.geode.seed % 9973;
     const fresh = clock - this.popAt;
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    const warm = glowSprite('#FFB54A');
+    const was = ctx.globalAlpha;
     for (let i = 0; i < Math.min(chips, 24); i++) {
       const p = this.spot(view, stage, i);
-      const seed = view.geode.seed % 9973 + i * 31;
-      const newest = i === chips - 1 && fresh >= 0 && fresh < 0.3;
-      const k = r * (0.075 + hash(seed + 1) * 0.025) * (newest ? 1 + 0.5 * (1 - fresh / 0.3) : 1);
-      // hairline cracks running out of the bite
-      for (let c = 0; c < 3; c++) {
-        const a = hash(seed + c * 5) * 0.9 + c * (TAU / 3);
-        const len = k * (1.7 + hash(seed + c * 11) * 1.1);
-        const bend = (hash(seed + c * 17) - 0.5) * 0.9;
-        const trace = (dx: number, dy: number): void => {
-          ctx.beginPath();
-          ctx.moveTo(p.x + Math.cos(a) * k * 0.6 + dx, p.y + Math.sin(a) * k * 0.6 + dy);
-          ctx.lineTo(p.x + Math.cos(a + bend * 0.4) * len * 0.66 + dx, p.y + Math.sin(a + bend * 0.4) * len * 0.66 + dy);
-          ctx.lineTo(p.x + Math.cos(a - bend * 0.3) * len + dx, p.y + Math.sin(a - bend * 0.3) * len + dy);
-          ctx.stroke();
-        };
-        ctx.strokeStyle = 'rgba(255,248,230,0.55)';
-        ctx.lineWidth = 1.2;
-        trace(0.9, 1.1);
-        ctx.strokeStyle = 'rgba(46,22,8,0.85)';
-        ctx.lineWidth = 1.5;
-        trace(0, 0);
-      }
-      const bite = (scale: number, dx: number, dy: number): void => {
-        ctx.beginPath();
-        for (let v = 0; v < 6; v++) {
-          const a = (v / 6) * TAU + hash(seed) * 2;
-          const rr = k * scale * (0.7 + hash(seed + v * 13) * 0.55);
-          const x = p.x + dx + Math.cos(a) * rr;
-          const y = p.y + dy + Math.sin(a) * rr * 0.85;
-          if (v) ctx.lineTo(x, y);
-          else ctx.moveTo(x, y);
-        }
-        ctx.closePath();
-      };
-      bite(1.14, 0.8, 1.2);
-      ctx.fillStyle = 'rgba(255,250,235,0.75)';
-      ctx.fill();
-      bite(1.05, 0, 0);
-      ctx.fillStyle = '#06383A';
-      ctx.fill();
-      bite(0.58, k * 0.1, k * 0.16);
-      ctx.fillStyle = inside;
-      ctx.fill();
-      bite(0.24, -k * 0.06, k * 0.04);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fill();
+      const isNew = i === chips - 1 && fresh >= 0 && fresh < 0.5 ? 1 - fresh / 0.5 : 0;
+      const k = (r * (0.105 + hash(seed + i * 31) * 0.02) * (1 + 0.55 * isNew * isNew)) / 11.5;
+      const halo = 11.5 * k * (2.1 + isNew * 1.8);
+      ctx.globalAlpha = was * Math.min(1, 0.36 + 0.12 * Math.sin(clock * 2.6 + i * 1.9) + isNew * 0.6);
+      ctx.drawImage(warm, p.x - halo, p.y - halo, halo * 2, halo * 2);
+      ctx.globalAlpha = was;
+      drawProp(ctx, BITES[(seed + i) % BITES.length]!, p.x, p.y, k);
     }
-    ctx.restore();
   }
 
   /** The bonus tag as last written, and what it was written for. */

@@ -5,6 +5,7 @@ import { getCrystal, getTier, HAMMERS, TIERS } from '../data/catalog';
 import { createDigScreen } from '../dig/ui';
 import { createDigEntry } from '../dig/uiEntry';
 import { createTitanUi } from '../titan/uiEntry';
+import { createTravel } from './travel';
 import { setWornSkin } from '../vault/skinArt';
 import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
@@ -21,6 +22,7 @@ import { createDock, createRecutPanel, type NavKey } from './dock';
 import { reducedMotion, animate,
   burst, button, centreIn, createArtLoop, el, floatLabel, flyIcons, pop, setClass, setText, type UiContext,
 } from './dom';
+import { installPass } from '../pass/ui';
 import { createDrawers, type DrawerKind, type OpenOptions } from './drawers';
 import {
   chestIcon, coinIcon, flameIcon, gearIcon, gemIcon, installIconDefs, lanternIcon, starIcon, trophyIcon, boostIcon,
@@ -177,6 +179,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     },
     giftDue: () => !newcomer || sessionAge >= NEWCOMER_SECONDS,
   });
+  installPass(ui, () => open('goals', {}, false));
   // One-time announcements: a small chip in the stage's news band, so the goal stays readable.
   const toastHost = el('div', 'toasts');
   toastHost.setAttribute('aria-live', 'polite');
@@ -260,6 +263,13 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const titanScreen = createTitanUi(ui, titanLayer, {
     closeSheets: () => drawers.close(),
     ready: () => !digScreen.open && !vaultScreen.open && !rewards.active && !celebrations.active,
+  });
+
+  const travel = createTravel(ui, {
+    busy: () => celebrations.active || rewards.active || digScreen.open || titanScreen.open || vaultScreen.open,
+    closeSheets: () => drawers.close(),
+    rock: () => stageNow().geode,
+    insets: () => ({ safeTop: topbar.offsetHeight, safeBottom: dock.node.offsetHeight }),
   });
 
   let newCrystals = false;
@@ -558,7 +568,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const prestige = engine.prestigeInfo().eligible;
     const next = engine.costs().nextTier;
     const canUnlock = next !== null && s.coins >= next;
-    const done = engine.goals().filter((g) => g.done).length;
+    const done = engine.goals().filter((g) => g.done).length + engine.pass.waiting();
     const extra = engine.chest().ready > 0 || engine.daily().claimable;
     const key = `${road.claimable.length}|${shelfReady}|${newCrystals}|${shopReady}|${prestige}|${canUnlock}|${done}|${extra}`;
     if (key === cache.dots) return;
@@ -573,7 +583,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     dock.dot('goals', done > 0 || extra, done ? String(done) : '');
   }
 
-  const titleUp = (): boolean => !!root.parentElement?.querySelector('[data-testid="title-screen"]');
+  const titleUp = (): boolean => travel.active || !!root.parentElement?.querySelector('[data-testid="title-screen"]');
 
   /** Popups take turns, and never interrupt a strike, a choice, fever, the title or the tutorial. */
   function popups(dt: number, view: RenderView): void {
@@ -656,6 +666,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const flightsApart = (split: RenderView['split']): boolean => !!split?.result.isNewCrystal && !!split.result.isNewTwin;
 
   function update(dt: number, view: RenderView): void {
+    travel.update();
     fromReward = false;
     sessionAge += dt;
     if (!insetCache) measure();
@@ -736,6 +747,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'select-tier':
         pop(banner, 1.12);
+        travel.go(e.tier);
         break;
       case 'buy-hammer':
         if (digScreen.open) dugUp.push(e.id);
@@ -852,6 +864,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         celebrations.clear();
         seenLook = 1;
         seenBuddy = 0;
+        travel.cancel();
         celebrations.push({ kind: 'prestige', shards: e.shards, total: engine.state().totalShards }, true);
         break;
       case 'reset':
@@ -870,6 +883,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         seenBuddy = 0;
         newCrystals = false;
         dailyPending = false;
+        travel.cancel();
         newcomer = true;
         sessionAge = 0;
         objective.reset();

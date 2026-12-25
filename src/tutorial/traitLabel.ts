@@ -8,6 +8,8 @@ import { ARMORED_MULT, STUDDED_GEMS_MAX, VOLATILE_WIN_MULT } from '../game/balan
 import type { Stage } from '../shared/layout';
 import type { RenderView, RockTrait } from '../shared/types';
 import { traitIcon } from '../ui/icons';
+import { RULES } from '../game/placeRules';
+import { ruleIcon } from '../render/fxPlaceRule';
 
 const RULE: Record<RockTrait, string> = {
   studded: `Good hit: up to ${STUDDED_GEMS_MAX} gems`,
@@ -42,7 +44,9 @@ export function createTraitLabel(root: HTMLElement): TraitLabel {
 
   return {
     update(view, stage) {
-      const trait = view.geode.trait;
+      const own = view.geode.trait;
+      const play = own ? null : view.rule?.id ?? null; // a place rule wears the same plate
+      const trait = own ?? play;
       const waiting = (view.phase === 'IDLE' || view.phase === 'FEVER') && !view.recutOffer;
       if (!trait || !stage || !waiting) return hide();
       const broken = trait === 'armored' && view.geode.hitsDone > 0;
@@ -55,9 +59,10 @@ export function createTraitLabel(root: HTMLElement): TraitLabel {
         shown = key;
         placed = '';
         node.dataset.trait = trait;
-        ico.innerHTML = traitIcon(trait);
-        name.textContent = broken ? 'Armor broken!' : TRAITS[trait].name;
-        rule.textContent = broken ? 'One more hit opens it' : RULE[trait];
+        ico.innerHTML = play ? ruleIcon(play) : traitIcon(own!);
+        node.style.setProperty('--hue', play ? RULES[play].hue : '');
+        name.textContent = broken ? 'Armor broken!' : play ? RULES[play].name : TRAITS[own!].name;
+        rule.textContent = broken ? 'One more hit opens it' : play ? RULES[play].line : RULE[own!];
         node.classList.remove('pop');
         void node.offsetWidth;
         node.classList.add('pop');

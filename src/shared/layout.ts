@@ -99,8 +99,8 @@ export function computeStage(l: Layout): Stage {
   const gy = y + clearTop + crown * r + slack * 0.62;
   const barW = Math.min(w * 0.8, 350);
   const bar = { x: gx - barW / 2, y: y + barTop, w: barW, h: barH };
-  const size = r * 0.56;
-  const main = { x: Math.max(size * 0.5, gx - r * 1.32), y: gy + r * 0.86, size };
+  const size = r * 0.645;
+  const main = { x: Math.max(size * 0.5, gx - r * 1.2), y: gy + r * 0.88, size };
   return {
     x, y, w, h,
     geode: { x: gx, y: gy, r },
@@ -116,8 +116,8 @@ export function computeStage(l: Layout): Stage {
     chisel: main,
     buddies: [
       main,
-      { x: Math.min(w - r * 0.24, gx + r * 1.3), y: gy + r * 0.95, size: r * 0.46 },
-      { x: Math.max(24, gx - r * 0.86), y: Math.min(gy + r * 1.04, bar.y - 2), size: r * 0.38 },
+      { x: Math.min(w - r * 0.24, gx + r * 1.3), y: gy + r * 0.95, size: r * 0.5 },
+      { x: Math.max(24, gx - r * 0.72), y: Math.min(gy + r * 1.05, bar.y - 2), size: r * 0.42 },
     ],
     floatText: { x: gx, y: Math.max(gy - r * 1.18, y + clearTop + 10) },
     news: wide

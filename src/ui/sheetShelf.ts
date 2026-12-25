@@ -1,7 +1,7 @@
 /**
- * The Crystals menu: a great display case for one crystal at a time, framed by its rarity, the six
- * seats of its place's set with what completing it pays, today's wanted crystal, and the eight places.
- * Crystals not found yet stand as shadows that say where, and how often, they turn up.
+ * The Crystals menu, a small museum: one crystal at a time in a lit glass case that turns under the
+ * finger, its place's carved shelf with what completing it pays, today's wanted crystal, the whole
+ * collection's ring, and every other place's shelf below. Crystals not found yet stand behind frost.
  */
 import { CRYSTALS, getCrystal, getTier, TIERS } from '../data/catalog';
 import { RADIANT_FROM_PLACE, RADIANT_GRADE, RADIANT_PAY } from '../game/radiant';
@@ -11,11 +11,13 @@ import { drawRadiantCrystal } from '../render/crystalRadiant';
 import { RARITY_RANK, rarityIcon } from '../render/rarity';
 import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { CrystalDef } from '../shared/types';
-import { glow, rays, sparkle, spriteImg } from './art';
-import { button, el, reducedMotion } from './dom';
+import { sparkle, spriteImg } from './art';
+import { animate, button, el, reducedMotion } from './dom';
 import type { SheetFactory } from './drawers';
 import { checkIcon, coinIcon, crystalsIcon, crystalStarIcon, gemIcon, lockIcon, toIcon } from './icons';
 import { bar } from './kit';
+import { goldOutline, holdToTurn, specimenPic, turningCrystal } from './shelfCase';
+import { gleamOf, storyOf } from './shelfStories';
 import './shelf.css';
 
 const STAR_NAMES = ['bronze', 'silver', 'gold'];
@@ -26,20 +28,6 @@ const KEY_ICON =
   '<svg class="mu-key" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 0 1 5.2 7.3l8.3 8.3v3.4h-4v-2.6h-2.6v-2.6h-2.4l-1.9-1.9A5.5 5.5 0 1 1 8 2.5Z" fill="#ffd34d" stroke="#2b1a14" stroke-width="1.6" stroke-linejoin="round"/><circle cx="6.8" cy="7" r="1.8" fill="#2b1a14"/></svg>';
 
 const rarCls = (c: CrystalDef): string => `r-${c.rarity.toLowerCase()}`;
-
-/** The lit stand under a crystal of radius R. */
-function dais(g: CanvasRenderingContext2D, x: number, y: number, R: number, color: string): void {
-  g.save();
-  g.translate(x, y + R * 0.9);
-  g.scale(1, 0.2);
-  glow(g, 0, 0, R * 1.3, color, 0.85);
-  g.strokeStyle = 'rgba(255,218,130,0.95)';
-  g.lineWidth = 8;
-  g.beginPath();
-  g.arc(0, 0, R * 0.82, 0, Math.PI * 2);
-  g.stroke();
-  g.restore();
-}
 
 export const shelfSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
@@ -68,8 +56,18 @@ export const shelfSheet: SheetFactory = (ctx) => {
 
   let tab = ctx.opts.tier ?? TIERS.find((t) => claimable(t.tier))?.tier ?? engine.state().selectedTier;
   let pick: CrystalDef = starOf(tab);
-  /** Which crystal last made its entrance in the case, and when: a redraw does not replay it. */
-  let entrance = { id: '', from: 0 };
+  /** The crystal last seen in the case, so that a redraw does not replay its entrance, and the side the next comes from. */
+  let shown = '';
+  let came = 0;
+  /** Shelves are built once and kept: choosing another crystal must not fetch their pictures again. */
+  const kept = new Map<string, { key: string; node: HTMLElement }>();
+  const keep = (name: string, key: string, make: () => HTMLElement): HTMLElement => {
+    const hit = kept.get(name);
+    if (hit?.key === key) return hit.node;
+    const node = make();
+    kept.set(name, { key, node });
+    return node;
+  };
 
   /** Roughly how many geodes at its place one of these turns up in. */
   const oneIn = (c: CrystalDef): number => {
@@ -84,6 +82,16 @@ export const shelfSheet: SheetFactory = (ctx) => {
     pick = c;
     tab = c.tier;
     ctx.refresh();
+  };
+  const toTop = (node: Element | null, block: ScrollLogicalPosition = 'start'): void =>
+    node?.scrollIntoView({ block, behavior: reducedMotion() ? 'auto' : 'smooth' });
+
+  /** Coins the museum adds today: full sets, crystal stars and full Radiant rows. */
+  const bonus = (): { sets: number; stars: number; radiant: number; all: number } => {
+    const sets = engine.state().shelfClaimed.length * SHELF_BONUS;
+    const stars = CRYSTALS.reduce((n, c) => n + starsOf(c.id), 0) * CRYSTAL_STAR_BONUS;
+    const radiant = engine.radiantInfo().rows.filter((r) => r.full).length * RADIANT_ROW_BONUS;
+    return { sets, stars, radiant, all: (1 + sets + radiant) * (1 + stars) - 1 };
   };
 
   // ---------- today's wanted crystal ----------
@@ -145,6 +153,13 @@ export const shelfSheet: SheetFactory = (ctx) => {
       b.setAttribute('aria-label', `${t.place}, ${n} of ${sizeOf(t.tier)} found`);
       row.appendChild(b);
     }
+    // the free seat after the last place holds the whole museum
+    const total = button('mu-total', `<i style="--p:${totalFound() / CRYSTALS.length}">${coinIcon()}</i><b>${percent(bonus().all)}</b>`, undefined, () => {
+      sound.ui('tick');
+      toTop(ctx.root.querySelector('.mu-summary'), 'center');
+    });
+    total.setAttribute('aria-label', `Whole museum: ${totalFound()} of ${CRYSTALS.length} found, ${percent(bonus().all)} coins`);
+    row.appendChild(total);
     return row;
   };
 
@@ -167,66 +182,53 @@ export const shelfSheet: SheetFactory = (ctx) => {
       `<span class="mu-rank">${rarityIcon(c.rarity)}<b>${RARITY_LABEL[c.rarity]}</b></span>` +
       `<span class="mu-found">${have ? `Found ${formatNum(n)}×` : 'Not found yet'}</span>`);
 
-    const stage = el('div', 'mu-stage');
+    const stage = el('div', `mu-stage${have ? ' has-twin' : ''}`);
     if (rank >= 2) stage.appendChild(el('i', 'mu-sun'));
-    stage.appendChild(
-      ctx.canvas('mu-hero', (g, time, w, h) => {
-        if (entrance.id !== c.id) entrance = { id: c.id, from: time };
-        const calm = reducedMotion();
-        const age = calm ? 10 : time - entrance.from;
-        const cx = shines ? w * 0.325 : w / 2;
-        const cy = shines ? h * 0.46 : h * 0.5;
-        const R = shines ? Math.min(w * 0.19, h * 0.42) : Math.min(w * 0.4, h * 0.48);
-        const turn = calm ? 0 : time;
-        if (have) {
-          if (rank >= 1) {
-            rays(g, cx, cy, R * (1.5 + rank * 0.12) * Math.min(1, 0.3 + age * 2), [0, 8, 12, 16][rank]!,
-              turn * 0.16, RARITY_COLOR[c.rarity], 0.22 + rank * 0.09);
-          }
-          if (rank === 3) rays(g, cx, cy, R * 1.25, 10, -turn * 0.24, '#FFF3B0', 0.34);
-          glow(g, cx, cy, R * 1.3, c.color, 0.5);
-        } else {
-          glow(g, cx, cy, R * 1.35, RARITY_COLOR[c.rarity], 0.42);
-          glow(g, cx, cy, R * 0.8, '#BFFFF0', 0.3);
-        }
-        if (shines) {
-          // its shining twin stands beside it, each on its own light
-          const rx = w * 0.675;
-          rays(g, rx, cy, R * 1.6 * Math.min(1, 0.3 + age * 2), 12, turn * 0.14, '#FFE08A', 0.34);
-          dais(g, rx, cy, R, '#FFC93C');
-          const up = age < 0.6 ? Math.max(0, 1 - Math.exp(-9 * Math.max(0, age - 0.15)) * Math.cos(13 * (age - 0.15))) : 1;
-          drawRadiantCrystal(g, c, rx, cy + Math.sin(turn * 1.6 + 1) * 3, Math.max(2, R * 2.05 * up), time);
-        }
-        // the lit dais it stands on
-        dais(g, cx, cy, R, have ? RARITY_COLOR[c.rarity] : '#2FE6C8');
-        const grow = age < 0.45 ? 0.55 + 0.45 * (1 - Math.exp(-9 * age) * Math.cos(15 * age)) : 1;
-        g.save();
-        g.translate(cx, cy + Math.sin(turn * 1.6) * 3);
-        g.scale(grow, grow);
-        drawCrystal(g, c, 0, 0, Math.min(h * 0.98, R * 2.1), time, { locked: !have, glow: have && rank >= 2 });
-        g.restore();
-        if (have && !calm) {
-          const motes = 1 + rank * 2;
-          for (let i = 0; i < motes; i++) {
-            const p = (time * (0.22 + (i % 3) * 0.05) + i * 0.618) % 1;
-            const sx = cx + Math.sin(i * 2.39) * R * (1.05 + (i % 2) * 0.25);
-            sparkle(g, sx, cy + R - p * R * 2, Math.sin(p * Math.PI) * (3 + rank * 1.6), i % 2 ? '#FFFDF0' : RARITY_COLOR[c.rarity]);
-          }
-        }
-      }),
-    );
-    if (shines) {
-      stage.appendChild(el('p', 'mu-pair', `<b>${formatNum(n)}×</b><b class="is-radiant">Radiant ${formatNum(shines)}×</b>`));
+    stage.append(el('i', 'mu-halo'), el('i', 'mu-floor'), el('i', 'mu-beam'));
+    const scene = el('div', 'mu-scene');
+    let twin: HTMLElement | null = null;
+    if (have) {
+      // its Radiant twin stands behind it: in its own light, or only as a golden outline
+      twin = el('div', `mu-twin${shines ? ' is-found' : ''}`);
+      twin.appendChild(shines
+        ? ctx.canvas('mu-twin-art', (g, time, w, h) => drawRadiantCrystal(g, c, w / 2, h / 2, Math.min(w, h) * 0.9, time))
+        : goldOutline(c, 'mu-twin-art'));
+      scene.appendChild(twin);
     }
+    const piece = turningCrystal(c, have);
+    scene.append(el('i', 'mu-pool'), piece.node);
+    const glass = el('i', 'mu-glass');
+    stage.append(scene, glass, el('i', 'mu-lamp'));
+    if (have) {
+      for (let i = 0; i < 3 + rank; i++) {
+        const mote = el('i', 'mu-mote');
+        mote.style.left = `${42 + Math.sin(i * 2.39) * 30}%`;
+        mote.style.animationDelay = `${-i * 1.31}s`;
+        stage.appendChild(mote);
+      }
+      stage.appendChild(el('span', `mu-pair${shines ? ' is-radiant' : ''}`, shines ? `Radiant ${formatNum(shines)}×` : 'Radiant: not found'));
+    }
+    const go = (d: number, voice: 'tick' | 'cardFlip'): void => {
+      sound.ui(voice);
+      came = d;
+      show(siblings[(at + d + siblings.length) % siblings.length]!);
+    };
+    holdToTurn(stage, piece, twin, glass, (d) => go(d, 'cardFlip'));
     const step = (d: number, label: string): HTMLElement => {
-      const b = button(`mu-step ${d < 0 ? 'is-prev' : 'is-next'}`, toIcon(), undefined, () => {
-        sound.ui('tick');
-        show(siblings[(at + d + siblings.length) % siblings.length]!);
-      });
+      const b = button(`mu-step ${d < 0 ? 'is-prev' : 'is-next'}`, toIcon(), undefined, () => go(d, 'tick'));
       b.setAttribute('aria-label', label);
       return b;
     };
-    stage.append(step(-1, 'Previous crystal'), step(1, 'Next crystal'));
+    if (shown !== c.id) {
+      const side = came * 74;
+      animate(scene, [
+        { transform: `translate3d(${side}px, ${side ? 0 : 22}px, 0) scale(${side ? 0.9 : 0.72})`, opacity: 0 },
+        { transform: `translate3d(${-side * 0.09}px, -5px, 0) scale(1.045)`, opacity: 1, offset: 0.62 },
+        { transform: 'none', opacity: 1 },
+      ], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    }
+    shown = c.id;
+    came = 0;
 
     const locked = c.tier > engine.state().unlockedTier;
     const best = engine.state().records.bestSize[c.id] ?? 0;
@@ -235,7 +237,10 @@ export const shelfSheet: SheetFactory = (ctx) => {
       : locked
         ? `${lockIcon()}<span>Unlock <b>${place.place}</b> on the Map, then 1 in <b>${formatNum(oneIn(c))}</b></span>`
         : `Crack geodes at <b>${place.place}</b>: <b>1 in ${formatNum(oneIn(c))}</b>`;
-    const plate = el('div', 'mu-plate', `<h3>${have ? c.name : '? ? ?'}</h3><p>${where}</p>`);
+    const plate = el('div', 'mu-plate',
+      `<h3>${have ? c.name : '? ? ?'}</h3><q>${have ? storyOf(c) : `Something ${gleamOf(c)} gleams behind the frost.`}</q><p>${where}</p>`);
+    // on the sill, so that they never cover the crystal or its twin
+    plate.append(step(-1, 'Previous crystal'), step(1, 'Next crystal'));
 
     const won = starsOf(c.id);
     const next = CRYSTAL_STAR_AT[won];
@@ -266,27 +271,39 @@ export const shelfSheet: SheetFactory = (ctx) => {
     const ready = claimable(tab);
     const w = wanted();
     const box = el('section', `mu-set${ready ? ' is-ready' : ''}${claimed ? ' is-claimed' : ''}`);
-    box.appendChild(el('div', 'mu-set-head', `<h3>${t.place}</h3><b>${found}/${all}</b>`));
-    const seats = el('div', 'mu-seats');
-    for (const x of inTier(tab)) {
-      const mine = count(x.id) > 0;
-      const b = button(`mu-seat ${rarCls(x)}${mine ? '' : ' is-locked'}${x.id === pick.id ? ' is-active' : ''}`, '', 'pedestal', () => {
-        sound.ui(mine ? 'claim' : 'tick');
-        show(x);
-      });
-      b.style.setProperty('--rar', RARITY_COLOR[x.rarity]);
-      b.setAttribute('aria-pressed', String(x.id === pick.id));
-      b.setAttribute('aria-label', mine
-        ? `${x.name}, ${RARITY_LABEL[x.rarity]}, found ${count(x.id)} times`
-        : `Undiscovered ${RARITY_LABEL[x.rarity]} crystal`);
-      b.appendChild(ctx.canvas('mu-seat-art', (g, time, wd, h) => {
-        drawCrystal(g, x, wd / 2, h / 2, Math.min(wd, h) * 1.06, time, { locked: !mine });
-      }));
-      b.appendChild(el('i', 'mu-seat-rank', rarityIcon(x.rarity)));
-      if (w && !w.done && w.crystal.id === x.id) b.appendChild(el('i', 'mu-seat-wanted', KEY_ICON));
-      seats.appendChild(b);
+    const full = found === all;
+    box.classList.toggle('is-full', full);
+    box.appendChild(el('div', 'mu-set-head', `<h3>${t.place}</h3>${full ? '<em class="mu-ribbon">Complete</em>' : ''}<b>${found}/${all}</b>`));
+    const isWanted = (x: CrystalDef): boolean => !!w && !w.done && w.crystal.id === x.id;
+    const seats = keep('seats', [tab, inTier(tab).map((x) => `${count(x.id)}${isWanted(x)}`)].join(), () => {
+      const row = el('div', 'mu-seats');
+      for (const x of inTier(tab)) {
+        const mine = count(x.id) > 0;
+        const b = button(`mu-seat ${rarCls(x)}${mine ? '' : ' is-locked'}`, '', 'pedestal', () => {
+          sound.ui(mine ? 'claim' : 'tick');
+          show(x);
+        });
+        b.dataset.id = x.id;
+        b.style.setProperty('--gem', x.color);
+        b.setAttribute('aria-label', mine
+          ? `${x.name}, ${RARITY_LABEL[x.rarity]}, found ${count(x.id)} times`
+          : `Undiscovered ${RARITY_LABEL[x.rarity]} crystal`);
+        b.append(el('i', 'mu-cone'), specimenPic(x, mine, 'mu-seat-art'), el('i', 'mu-seat-rank', rarityIcon(x.rarity)));
+        if (mine) b.appendChild(el('i', 'mu-glimmer'));
+        if (isWanted(x)) b.appendChild(el('i', 'mu-seat-wanted', KEY_ICON));
+        row.appendChild(b);
+      }
+      return row;
+    });
+    for (const b of seats.children) {
+      const on = (b as HTMLElement).dataset.id === pick.id;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
     }
-    box.append(seats, radiantRow());
+    const hall = el('div', 'mu-hall');
+    if (full) hall.appendChild(el('i', 'mu-shimmer'));
+    hall.appendChild(seats);
+    box.append(hall);
 
     const foot = el('div', 'mu-reward');
     foot.appendChild(el('div', 'mu-reward-info',
@@ -308,7 +325,41 @@ export const shelfSheet: SheetFactory = (ctx) => {
     claim.style.setProperty('--p', String(found / all));
     claim.disabled = !ready;
     foot.appendChild(claim);
-    box.appendChild(foot);
+    box.append(foot, radiantRow());
+    return box;
+  };
+
+  // ---------- every other shelf ----------
+  const wall = (): HTMLElement => {
+    const s = engine.state();
+    const { rows } = engine.radiantInfo();
+    const box = el('section', 'mu-wall', '<h3 class="mu-wall-head"><span>More shelves</span></h3>');
+    for (const t of TIERS) {
+      if (t.tier === tab) continue;
+      const n = foundIn(t.tier);
+      const all = sizeOf(t.tier);
+      const locked = t.tier > s.unlockedTier;
+      const gilded = !!rows[t.tier - 1]?.full;
+      box.appendChild(keep(`ledge${t.tier}`, [n, locked, gilded, claimable(t.tier)].join(), () => {
+        const b = button(`mu-ledge${n === all ? ' is-full' : ''}${locked ? ' is-locked' : ''}${gilded ? ' is-gilded' : ''}`, '', undefined, () => {
+          sound.ui('tick');
+          show(starOf(t.tier));
+          toTop(ctx.root.querySelector('.mu-case'), 'center');
+        });
+        b.style.setProperty('--accent', t.accent);
+        b.setAttribute('aria-label', `Show the ${t.place} shelf, ${n} of ${all} found`);
+        b.appendChild(el('span', 'mu-ledge-head',
+          `${locked ? lockIcon() : ''}<strong>${t.place}</strong>${n === all ? `<em class="mu-ribbon">${claimable(t.tier) ? 'Claim it' : 'Complete'}</em>` : ''}<b>${n}/${all}</b>`));
+        const row = el('span', 'mu-ledge-row');
+        for (const x of inTier(t.tier)) {
+          const cell = el('span', `mu-ledge-cell ${rarCls(x)}`);
+          cell.append(el('i', 'mu-cone'), specimenPic(x, count(x.id) > 0, 'mu-ledge-art', false));
+          row.appendChild(cell);
+        }
+        b.append(row);
+        return b;
+      }));
+    }
     return box;
   };
 
@@ -358,25 +409,21 @@ export const shelfSheet: SheetFactory = (ctx) => {
 
   // ---------- the whole collection ----------
   const summary = (): HTMLElement => {
-    const s = engine.state();
     const found = totalFound();
     const tally = [0, 0, 0];
-    let stars = 0;
-    for (const c of CRYSTALS) {
-      const n = starsOf(c.id);
-      stars += n;
-      for (let k = 0; k < n; k++) tally[k] = (tally[k] ?? 0) + 1;
-    }
+    for (const c of CRYSTALS) for (let k = 0; k < starsOf(c.id); k++) tally[k] = (tally[k] ?? 0) + 1;
+    const pays = bonus();
     const byRarity = (['COMMON', 'RARE', 'EPIC', 'MYTHIC'] as const).map((r) => {
       const all = CRYSTALS.filter((c) => c.rarity === r);
       return `<li>${rarityIcon(r)}<b>${all.filter((c) => count(c.id) > 0).length}/${all.length}</b><small>${RARITY_LABEL[r]}</small></li>`;
     }).join('');
-    const box = el('section', 'mu-summary');
+    const box = el('section', `mu-summary${found === CRYSTALS.length ? ' is-full' : ''}`);
     box.innerHTML =
       `<span class="mu-ring" style="--p:${found / CRYSTALS.length}"><span><b>${found}</b><small>of ${CRYSTALS.length}</small></span></span>` +
-      `<div class="mu-sum-main"><p class="mu-tally">${tally.map((n, k) => `<span title="${STAR_NAMES[k]} stars">${crystalStarIcon(k + 1)}<b>${n}</b></span>`).join('')}</p>` +
-      `<p class="mu-bonus">${coinIcon()}<span><b>${percent(stars * CRYSTAL_STAR_BONUS)}</b> stars</span><i></i>` +
-      `<span><b>${percent(s.shelfClaimed.length * SHELF_BONUS)}</b> sets</span></p></div>` +
+      `<div class="mu-sum-main"><h3>${coinIcon()}<b>${percent(pays.all)}</b><small>coins from your museum today</small></h3>` +
+      `<p class="mu-bonus"><span><b>${percent(pays.sets)}</b> sets</span><i></i><span><b>${percent(pays.stars)}</b> stars</span><i></i>` +
+      `<span><b>${percent(pays.radiant)}</b> Radiant</span></p>` +
+      `<p class="mu-tally">${tally.map((n, k) => `<span title="${STAR_NAMES[k]} stars">${crystalStarIcon(k + 1)}<b>${n}</b></span>`).join('')}</p></div>` +
       `<ul class="mu-rarities">${byRarity}</ul>`;
     return box;
   };
@@ -394,7 +441,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
     render(root) {
       const head = poster();
       if (head) root.appendChild(head);
-      root.append(tabs(), showcase(), set(), summary());
+      root.append(tabs(), showcase(), set(), summary(), wall());
     },
   };
 };

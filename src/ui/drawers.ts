@@ -64,6 +64,10 @@ const FACTORIES: Record<DrawerKind, SheetFactory> = {
   skills: skillsSheet,
 };
 
+/** The one motion every sheet has; the way out is drawn in kit.css. */
+const SHEET_IN_MS = 220;
+const SHEET_OUT_MS = 160;
+
 export interface Drawers {
   open(kind: DrawerKind, opts?: OpenOptions): void;
   close(): void;
@@ -140,7 +144,7 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
     window.setTimeout(() => {
       oldStops.forEach((f) => f());
       node.remove();
-    }, 210);
+    }, SHEET_OUT_MS);
     sound.ui('close');
     ui.lock('drawer', false);
     opener?.focus({ preventScroll: true });
@@ -218,16 +222,15 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
     sound.ui('open');
     update();
     section.focus({ preventScroll: true });
-    // rise with a little stretch, overshoot, settle; the header's ornaments follow (kit.css)
+    // up 24 px, a hair past, settled; the header's ornaments and the rows follow (kit.css)
     animate(
       section,
       [
-        { transform: 'translateY(104%) scale(0.94, 1.03)' },
-        { transform: 'translateY(-12px) scale(1.012, 0.99)', offset: 0.68 },
-        { transform: 'translateY(4px) scale(0.997, 1.004)', offset: 0.85 },
-        { transform: 'translateY(0) scale(1)' },
+        { transform: 'translateY(24px)', opacity: 0 },
+        { transform: 'translateY(-3px)', opacity: 1, offset: 0.66 },
+        { transform: 'translateY(0)', opacity: 1 },
       ],
-      { duration: 430, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      { duration: SHEET_IN_MS, easing: 'cubic-bezier(.2,.7,.3,1)' },
     );
   };
 
@@ -245,12 +248,17 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
       if (from === null) return;
       dy = Math.max(0, ev.clientY - from);
       section.style.transform = `translateY(${dy}px)`;
+      // a sheet let go here leaves from here
+      section.style.setProperty('--dy', `${dy}px`);
     });
     const end = (): void => {
       if (from === null) return;
       from = null;
       if (dy > 80) close();
-      else section.style.transform = '';
+      else {
+        section.style.transform = '';
+        section.style.removeProperty('--dy');
+      }
     };
     head.addEventListener('pointerup', end);
     head.addEventListener('pointercancel', end);
