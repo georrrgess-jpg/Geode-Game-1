@@ -3,8 +3,8 @@
 Read this first when picking the work up in a new session. It is kept current at every milestone.
 
 ## Safe points
-- **Last fully tested version:** commit `20751a4` (520 unit tests, 23 browser tests, layout gate at seven sizes),
-  tested 12:13 UTC on 25 December 2026.
+- **Last fully tested version:** commit `0cee8e3` (598 unit tests, 23 browser tests, layout gate at seven sizes),
+  tested 12:54 UTC on 25 December 2026. Later commits change only the documents. The version before it is `20751a4`.
 - **On the game link:** the same commit, every file compared with the build. The link is only changed with a
   build that passed every test, so it always works, whatever state this branch is in.
 - Commits named "Checkpoint (untested)" are automatic backups of work in progress. They may not
@@ -34,7 +34,7 @@ Read this first when picking the work up in a new session. It is kept current at
   25, 50 and 75% are not built; frame rate was never measured on a real phone.
 
 ## Rules learnt in wave 3
-- The host holds 512 files in one version. `ART_FILES` in `vite.art.ts` keeps us at 497 by putting the smallest
+- The host holds 512 files in one version. `ART_FILES` in `vite.art.ts` keeps us at 498 by putting the smallest
   pictures into the page, and the build fails above 512.
 - After changing a cue, stem or instrument run `node sfx/bake.mjs` and commit the pack files, or the old mix keeps playing.
 - What each builder left behind (cue names, debug hooks, open ends) is in `docs/v7/notes`.
