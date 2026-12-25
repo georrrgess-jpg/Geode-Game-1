@@ -10,8 +10,11 @@ import { setTrailVisual } from '../render/hammerSwing';
 import { sprite, spriteUrl } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
 import { additive, bolt, drawTrail, fleck, mote, rays, ring, scatter, soft, twinkle, type TrailStyle } from './skinFx';
-import { SKIN_META, type SkinMeta } from './skinMeta';
+import { SKIN_META as FIRST, type SkinMeta } from './skinMeta';
+import { SKIN_META_2 } from './skinMeta2';
 import type { SkinRarity } from './types';
+
+const SKIN_META: Record<string, SkinMeta> = { ...FIRST, ...SKIN_META_2 };
 
 let worn: string | null = null;
 

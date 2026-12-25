@@ -5,7 +5,7 @@
 import { CRYSTALS } from '../data/catalog';
 import { SKINS, skinById } from './catalog';
 import {
-  CRACKS_PER_KEY, CRAFT_COST, DUPLICATE_DUST, KEY_REWARD, PITY, SKIN_RARITIES, SKIN_RARITY,
+  type SkinDef, CRACKS_PER_KEY, CRAFT_COST, DUPLICATE_DUST, KEY_REWARD, PITY, SKIN_RARITIES, SKIN_RARITY,
   type KeySource, type OpenResult, type SkinRarity, type VaultSave, type VaultView,
 } from './types';
 
@@ -156,8 +156,11 @@ export function rollRarity(rand: number, floor = 0): SkinRarity {
   return pool[pool.length - 1]!;
 }
 
+/** In the vault's pool, as opposed to won some other way. */
+export const inVault = (s: SkinDef): boolean => (s.source ?? 'vault') === 'vault';
+
 export function rollSkin(rarity: SkinRarity, rand: number): string {
-  const pool = SKINS.filter((s) => s.rarity === rarity);
+  const pool = SKINS.filter((s) => s.rarity === rarity && inVault(s));
   return pool[Math.min(pool.length - 1, Math.floor(rand * pool.length))]!.id;
 }
 
@@ -177,6 +180,8 @@ export interface VaultDeps {
   /** The player's local day, YYYY-MM-DD ('' if the clock is unreadable). */
   today(): string;
   rng(): number;
+  /** Skins won elsewhere that dust may now make. */
+  craftable?(id: string): boolean;
 }
 
 /** The vault over a save. Every method only changes `data()`; the caller saves and announces. */
@@ -190,6 +195,8 @@ export interface VaultModel {
   open(count: number): OpenResult[] | null;
   wear(id: string | null): boolean;
   craft(id: string): boolean;
+  /** Hand over a skin won elsewhere. False if it was already owned. */
+  grant(id: string): boolean;
   /** The last opening has been shown. False if there was nothing waiting. */
   acknowledge(): boolean;
 }
@@ -308,9 +315,15 @@ export function createVault(deps: VaultDeps): VaultModel {
     craft(id) {
       const v = deps.data();
       const skin = skinById(id);
-      if (!deps.unlocked() || !skin || v.owned[id] || v.dust < CRAFT_COST[skin.rarity]) return false;
+      if (!deps.unlocked() || !skin || v.owned[id] || !(inVault(skin) || deps.craftable?.(id)) || v.dust < CRAFT_COST[skin.rarity]) return false;
       v.dust -= CRAFT_COST[skin.rarity];
       v.dustSpent += CRAFT_COST[skin.rarity];
+      v.owned = { ...v.owned, [id]: 1 };
+      return true;
+    },
+    grant(id) {
+      const v = deps.data();
+      if (!skinById(id) || v.owned[id]) return false;
       v.owned = { ...v.owned, [id]: 1 };
       return true;
     },

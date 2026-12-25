@@ -11,10 +11,10 @@ void preloadSprites('icon/', 'rank/');
 const svg = (body: string, cls = '', box = '0 0 48 48', style = ''): string =>
   `<svg class="ico ${cls}" viewBox="${box}"${style ? ` style="${style}"` : ''} aria-hidden="true" focusable="false">${body}</svg>`;
 
-/** The rendered sprite icon/<name>. `pad` adds air around it, in 48ths of the icon. */
+/** The rendered sprite icon/<name>, or <group>/<name>. `pad` adds air around it, in 48ths of the icon. */
 const art = (name: string, cls: string, pad = 0, style = ''): string =>
   svg(
-    `<image href="${spriteUrl(`icon/${name}`) ?? ''}" width="48" height="48"/>`,
+    `<image href="${spriteUrl(name.includes('/') ? name : `icon/${name}`) ?? ''}" width="48" height="48"/>`,
     `ico-art ${cls}`,
     `${-pad} ${-pad} ${48 + pad * 2} ${48 + pad * 2}`,
     style,
@@ -38,6 +38,7 @@ const shaded = (d: string, cls: string): string =>
 // ---------- currency and upgrades ----------
 export const coinIcon = (cls = ''): string => art('coin', cls);
 export const gemIcon = (cls = ''): string => art('gem', cls);
+export const keyIcon = (cls = ''): string => art('vault/key', cls);
 export const xpIcon = (cls = ''): string => art('xp', cls);
 export const shardIcon = (cls = ''): string => art('shard', cls);
 export const hammerIcon = (cls = ''): string => art('power', cls);

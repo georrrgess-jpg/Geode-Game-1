@@ -11,7 +11,7 @@ import { spriteUrl } from '../render/sprites';
 import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Engine, EquippedHammer, Rarity, Reward, UpgradeKind } from '../shared/types';
 import {
-  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, hammerIcon, hammersIcon, workshopIcon,
+  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, hammerIcon, hammersIcon, keyIcon, workshopIcon,
 } from './icons';
 
 export const UPGRADE_KINDS: UpgradeKind[] = ['hammer', 'luck', 'chisel'];
@@ -204,6 +204,7 @@ export interface RewardTile {
 const HUES: Record<Reward['kind'], string> = {
   coins: '#FFC93C', gems: '#2FE6C8', power: '#FF8A4C', fortune: '#3FCB7C', buddy: '#48B4F5',
   boost: '#43A9F5', chest: '#E9A968', hammer: '#C98BFF', fever: '#FF6A3D', workshop: '#F2B8A0',
+  keys: '#F0C24A', skin: '#FF7FB0',
 };
 
 export function rewardTile(x: Reward, tier: number): RewardTile {
@@ -231,5 +232,9 @@ export function rewardTile(x: Reward, tier: number): RewardTile {
       return { icon: flameIcon(), short: 'Fever', label: rewardLabel(x), hue };
     case 'workshop':
       return { icon: workshopIcon(), short: 'New room', label: rewardLabel(x), hue };
+    case 'keys':
+      return { icon: keyIcon(), short: x.amount === 1 ? '1 key' : `${x.amount} keys`, label: rewardLabel(x), hue };
+    case 'skin':
+      return { icon: hammersIcon(), short: 'Skin', label: rewardLabel(x), hue };
   }
 }

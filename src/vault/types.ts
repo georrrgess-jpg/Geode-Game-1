@@ -25,6 +25,8 @@ export interface SkinDef {
   name: string;
   rarity: SkinRarity;
   blurb: string;
+  /** Where it comes from. Only vault skins (the default) are in the vault's pool and odds. */
+  source?: 'vault' | 'pass' | 'titan';
 }
 
 export interface VaultSave {
@@ -84,11 +86,13 @@ export interface VaultView {
 
 /** Where a key came from. Keys are earned by playing and by nothing else. */
 export type KeySource =
-  | 'welcome' | 'cracks' | 'rank' | 'chest' | 'daily' | 'boss' | 'crystal' | 'shelf' | 'wanted';
+  | 'welcome' | 'cracks' | 'rank' | 'chest' | 'daily' | 'boss' | 'crystal' | 'shelf' | 'wanted'
+  | 'titan' | 'radiant' | 'pass' | 'critter';
 
 /** Keys paid by each source; `cracks` once per CRACKS_PER_KEY. */
 export const KEY_REWARD: Record<KeySource, number> = {
   welcome: 3, cracks: 1, rank: 1, chest: 1, daily: 2, boss: 2, crystal: 1, shelf: 3, wanted: 3,
+  titan: 3, radiant: 1, pass: 1, critter: 1,
 };
 export const CRACKS_PER_KEY = 25;
 

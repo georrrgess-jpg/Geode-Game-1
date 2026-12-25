@@ -3,6 +3,8 @@
  * Owned by the lead orchestrator; the engine agent may extend it, others must not edit.
  */
 
+import type { PassSave } from '../pass/types';
+import type { TitanMedal, TitanSave } from '../titan/types';
 import type { DigController, DigSave } from '../dig/types';
 import type { KeySource, OpenResult, VaultController, VaultSave } from '../vault/types';
 
@@ -14,7 +16,7 @@ export type Silhouette =
   | 'pebble' | 'cobble' | 'sandstone' | 'slate' | 'frost' | 'obsidian' | 'royal' | 'meteor';
 
 export interface GeodeTierDef {
-  tier: number; // 1..8
+  tier: number; // 1 and up
   name: string;
   place: string; // where it is dug, for the Map
   unlockCost: number;
@@ -32,7 +34,7 @@ export type CrystalShape =
 export interface CrystalDef {
   id: string;
   name: string;
-  tier: number; // 1..8
+  tier: number; // 1 and up
   slot: number; // 0..5
   rarity: Rarity;
   color: string; // main body hex
@@ -116,11 +118,11 @@ export interface SaveState {
   hammerLevel: number; // >= 1
   luckLevel: number; // >= 1
   chiselLevel: number; // >= 0 (0 = locked)
-  unlockedTier: number; // 1..8
+  unlockedTier: number; // 1 and up
   selectedTier: number; // 1..unlockedTier
   artisanLevel: number; // >= 1
   artisanXp: number; // xp inside the current level
-  tierCracks: number[]; // length 8, cumulative cracks per tier
+  tierCracks: number[]; // one per place, cumulative cracks
   discovered: Record<string, number>; // crystalId -> times found
   shelfClaimed: number[]; // tier numbers whose shelf bonus was claimed
   ownedHammers: HammerId[];
@@ -156,16 +158,26 @@ export interface SaveState {
   dig: DigSave;
   // ---- v6 ----
   vault: VaultSave;
+  // ---- v7 ----
+  titan: TitanSave;
+  /** crystalId -> Radiant finds. */
+  radiant: Record<string, number>;
+  /** Cracks since the last Radiant one, for the guarantee on show. */
+  radiantDry: number;
+  pass: PassSave;
+  critter: { caught: number; lastAt: number };
 }
 
 export type RewardKind =
-  | 'coins' | 'gems' | 'power' | 'fortune' | 'buddy' | 'boost' | 'chest' | 'hammer' | 'fever' | 'workshop';
+  | 'coins' | 'gems' | 'power' | 'fortune' | 'buddy' | 'boost' | 'chest' | 'hammer' | 'fever' | 'workshop'
+  | 'keys' | 'skin';
 
 export interface Reward {
   kind: RewardKind;
   amount: number; // coins, gems, levels, boost cracks or chests; 1 for one-offs
   hammer?: HammerId; // kind 'hammer'
   era?: number; // kind 'workshop'
+  skin?: string; // kind 'skin'
 }
 
 export type GoalType =
@@ -247,6 +259,9 @@ export interface CrackResult {
   traitGems: number;
   /** The second crystal of a twin rock was found for the first time. */
   isNewTwin: boolean;
+  /** The shining variant of a crystal already on the shelf. */
+  radiant: boolean;
+  isNewRadiant: boolean;
 }
 
 export type SecretId = 'lamp' | 'window' | 'cat' | 'chisel';
@@ -259,7 +274,7 @@ export type GameEvent =
   | { type: 'impact'; grade: HitGrade; hit: number; hitsNeeded: number; streak: number; isAuto: boolean; isMega: boolean }
   | { type: 'split'; result: CrackResult }
   /** Coins/gems were credited. The renderer flies icons to the HUD. */
-  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' | 'dig' }
+  | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' | 'dig' | 'titan' | 'critter' | 'pass' }
   | { type: 'recut-offer'; value: number; crystalId: string }
   | { type: 'recut-start' }
   | { type: 'recut-result'; success: boolean; coins: number }
@@ -313,7 +328,18 @@ export type GameEvent =
   /** Sent once the outcome is decided and saved. */
   | { type: 'vault-opened'; results: OpenResult[] }
   | { type: 'vault-wear'; id: string | null }
-  | { type: 'vault-craft'; id: string };
+  | { type: 'vault-craft'; id: string }
+  // ---- v7 ----
+  /** A place's Titan can now be fought. */
+  | { type: 'titan-woke'; tier: number }
+  | {
+    type: 'titan-result'; tier: number; won: boolean; medal: TitanMedal; newMedal: boolean; score: number;
+    rewards: Reward[];
+  }
+  | { type: 'radiant'; crystalId: string; isNew: boolean; coins: number }
+  | { type: 'critter'; prize: Reward }
+  | { type: 'pass-xp'; xp: number; level: number }
+  | { type: 'pass-claimed'; level: number; rewards: Reward[] };
 
 /** Alias kept for the spec's naming. */
 export type RenderEvent = GameEvent;
@@ -466,7 +492,7 @@ export interface GeodeDrawOptions {
   x: number; // geode centre
   y: number;
   r: number; // radius
-  tier: number; // 1..8
+  tier: number; // 1 and up
   stars: number; // 1..5
   seed: number;
   crystal: CrystalDef;
@@ -500,6 +526,7 @@ export interface BuddyDrawOptions {
 
 export interface BackgroundView {
   era: number; // 0..5
+  place: number; // the selected place, 1 and up
   time: number;
   feverActive: boolean;
 }
@@ -587,6 +614,8 @@ export interface GeodeDebug {
   forceTrait(trait: RockTrait): void;
   /** Open the Deep Dig with full lanterns, plus this much ore. */
   openDig(ore?: number): void;
+  /** Open every place up to this one and go there. */
+  forcePlace(tier: number): void;
 }
 
 declare global {

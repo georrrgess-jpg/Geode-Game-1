@@ -10,7 +10,7 @@ import type { Plugin } from 'vite';
 const ROOT = fileURLToPath(new URL('src/assets/', import.meta.url));
 
 /** Inlined: what a new player sees before any file has had time to arrive. */
-const INLINE = /^(icon|kit|hammer|buddy|chest|gift|intro)\/|^geode\/([12]-|burst|trait-)|^workshop\/(?!.*-[3-9]$)/;
+const INLINE = /^(icon|kit|hammer|buddy|chest|gift|intro)\/|^geode\/([12]-|burst|trait-)|^vault\/key$|^workshop\/(?!.*-[3-9]$)/;
 
 function names(dir = ''): string[] {
   return readdirSync(ROOT + dir).sort().flatMap((n) => {

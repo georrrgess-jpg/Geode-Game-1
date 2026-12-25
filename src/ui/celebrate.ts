@@ -298,8 +298,8 @@ export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number
 export type LootRarity = 'rare' | 'epic' | 'legend';
 
 export const lootRarity = (x: Reward): LootRarity =>
-  x.kind === 'hammer' || x.kind === 'workshop' || (x.kind === 'gems' && x.amount >= 10) ? 'legend'
-    : x.kind === 'gems' || x.kind === 'boost' || x.kind === 'fever' || x.kind === 'chest' ? 'epic' : 'rare';
+  x.kind === 'hammer' || x.kind === 'workshop' || x.kind === 'skin' || (x.kind === 'gems' && x.amount >= 10) ? 'legend'
+    : x.kind === 'gems' || x.kind === 'boost' || x.kind === 'fever' || x.kind === 'chest' || x.kind === 'keys' ? 'epic' : 'rare';
 
 /** The big figure and the word under it. */
 export function lootWording(x: Reward, tier: number): [figure: string, word: string] {
@@ -316,6 +316,8 @@ export function lootWording(x: Reward, tier: number): [figure: string, word: str
     case 'hammer': return ['New!', tile.label];
     case 'fever': return ['Fever', 'Gold Fever'];
     case 'workshop': return ['New room', tile.label];
+    case 'keys': return [`×${x.amount}`, some('Vault key', 'Vault keys')];
+    case 'skin': return ['New skin', tile.label];
   }
 }
 

@@ -2,6 +2,7 @@
 import type { GoalDef, GoalState, GoalType, Reward } from '../shared/types';
 import { crackReward, ROAD_MAX_LEVEL } from '../game/balance';
 import { ERAS, getHammer, getTier } from './catalog';
+import { skinById } from '../vault/catalog';
 
 const r = (kind: Reward['kind'], amount = 1, extra: Partial<Reward> = {}): Reward => ({ kind, amount, ...extra });
 const gems = (n: number): Reward => r('gems', n);
@@ -198,6 +199,8 @@ export function rewardLabel(x: Reward): string {
     case 'hammer': return getHammer(x.hammer!).name;
     case 'fever': return 'Gold Fever';
     case 'workshop': return ERAS[x.era ?? 0]!.name;
+    case 'keys': return x.amount === 1 ? 'Vault key' : `${n} vault keys`;
+    case 'skin': return skinById(x.skin ?? '')?.name ?? 'Hammer skin';
   }
 }
 

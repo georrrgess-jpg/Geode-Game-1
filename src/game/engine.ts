@@ -12,7 +12,8 @@ import { DIG_HAMMERS, DIG_UNLOCK_CRACKS, MAX_LANTERNS } from '../dig/data';
 import { createDig, type DigModel } from '../dig/model';
 import type { DigController } from '../dig/types';
 import { createVault } from '../vault/model';
-import type { KeySource, VaultController } from '../vault/types';
+import { skinById } from '../vault/catalog';
+import { DUPLICATE_DUST, type KeySource, type VaultController } from '../vault/types';
 import {
   chestRewards, dailyRewards, goalFor, levelRewards, setWorthSource, type PinnedGoal,
 } from '../data/rewards';
@@ -437,6 +438,20 @@ export function createEngine(deps: EngineDeps): Engine {
             if (state.equippedHammer === 'standard') equip(id);
             paid.push({ ...reward });
           }
+          break;
+        }
+        case 'keys': {
+          const n = vault.earn('pass', amount);
+          if (n > 0) emit({ type: 'vault-keys', amount: n, source: 'pass', keys: state.vault.keys });
+          paid.push({ kind, amount: n });
+          break;
+        }
+        case 'skin': {
+          const skin = skinById(reward.skin ?? '');
+          if (!skin) break;
+          // a skin already owned pays what a second copy would in the vault
+          if (vault.grant(skin.id)) paid.push({ ...reward });
+          else spare(Math.max(5, Math.round(DUPLICATE_DUST[skin.rarity] / 5)));
           break;
         }
         case 'workshop':
@@ -908,6 +923,7 @@ export function createEngine(deps: EngineDeps): Engine {
       grade, tier, crystalId: crystal.id, rarity: geode.rarity, coins: value, gems: crackGems,
       isMega: geode.isMega, isAuto: false, isNewCrystal: isNew, streak, fever,
       trait, twinCrystalId: twin?.id ?? null, traitGems, isNewTwin,
+      radiant: false, isNewRadiant: false,
     };
     split = { t: 0, result, duration: fever || feverActive ? B.FEVER_SPLIT_TIME : B.SPLIT_TIME };
     mode = 'split';
@@ -1210,6 +1226,12 @@ export function createEngine(deps: EngineDeps): Engine {
       state.coins += n;
       state.lifetimeCoins += n;
       save();
+    }),
+    forcePlace: (tier: number) => op(() => {
+      state.unlockedTier = Math.max(state.unlockedTier, Math.min(MAX_TIER, Math.max(1, Math.floor(tier))));
+      state.selectedTier = Math.min(state.unlockedTier, Math.max(1, Math.floor(tier)));
+      emit({ type: 'select-tier', tier: state.selectedTier });
+      spawnNext();
     }),
     openDig: (ore?: number) => op(() => {
       state.totalCracks = Math.max(state.totalCracks, DIG_UNLOCK_CRACKS);

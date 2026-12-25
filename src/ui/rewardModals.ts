@@ -194,7 +194,8 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const art = el('span', 'rw-tile-art');
     art.appendChild(r.kind === 'chest' ? spriteImg('chest/closed', 'rw-tile-img', t.icon) : el('span', 'rw-tile-img', t.icon));
     const figure = r.kind === 'boost' || r.kind === 'fever' ? '2×' : r.kind === 'chest' ? `${r.amount}`
-      : r.kind === 'power' || r.kind === 'fortune' || r.kind === 'buddy' ? `+${r.amount}` : r.kind === 'hammer' || r.kind === 'workshop' ? 'New' : t.short;
+      : r.kind === 'power' || r.kind === 'fortune' || r.kind === 'buddy' ? `+${r.amount}` : r.kind === 'hammer' || r.kind === 'workshop' || r.kind === 'skin' ? 'New'
+        : r.kind === 'keys' ? `${r.amount}` : t.short;
     const word = r.kind === 'boost' ? `${r.amount} cracks` : r.kind === 'chest' ? (r.amount === 1 ? 'chest' : 'chests')
       : r.kind === 'workshop' ? 'room' : r.kind;
     art.appendChild(el('i', 'rw-tile-burst'));

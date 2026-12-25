@@ -154,7 +154,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   // Reused every frame so the loop does not allocate.
   const geodeOpts = {} as GeodeDrawOptions;
-  const bgView: BackgroundView = { era: 0, time: 0, feverActive: false };
+  const bgView: BackgroundView = { era: 0, place: 1, time: 0, feverActive: false };
   let keys: SwingKeys | null = null;
   let keysVisual: HammerVisual | null = null;
 
@@ -609,6 +609,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       worldTransform(ox, oy, mag);
       pushIn();
       bgView.era = view.era;
+      bgView.place = view.selectedTier;
       bgView.time = view.time;
       bgView.feverActive = view.feverActive;
       if (view.split && !view.recut) drawHeldRoom();
@@ -883,6 +884,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
       }
       bgView.era = view.era;
+      bgView.place = view.selectedTier;
       bgView.time = view.time;
       bgView.feverActive = view.feverActive;
       const id = bg.hitTest(x, y, stage, bgView);

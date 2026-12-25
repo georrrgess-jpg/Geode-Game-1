@@ -12,6 +12,8 @@ import { getSkill } from '../data/skills';
 import { DIG_HAMMERS } from '../dig/data';
 import { defaultDig, sanitizeDig } from '../dig/model';
 import { defaultVault, sanitizeVault } from '../vault/model';
+import { defaultTitan, sanitizeTitan } from '../titan/save';
+import { defaultPass, sanitizePass } from '../pass/save';
 import type { EquippedHammer, GoalState, HammerId, SaveState, SaveStorage, SkillId } from '../shared/types';
 
 export const SAVE_KEY = 'geode_crack_v2';
@@ -22,7 +24,7 @@ export const MAX_LEVEL = 999;
 export const MAX_CHESTS = 999;
 export const MAX_BOOST = 100_000;
 const MAX_GOAL_INDEX = 1_000_000;
-const MAX_TIPS = 64;
+const MAX_TIPS = 200;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const CRYSTAL_IDS = new Set(CRYSTALS.map((c) => c.id));
@@ -31,12 +33,13 @@ const HAMMER_IDS = new Set<string>([...HAMMERS.map((h) => h.id), ...DIG_HAMMERS]
 export function defaultSave(now: number = Date.now()): SaveState {
   return {
     version: 2, coins: 0, gems: 0, lifetimeCoins: 0, hammerLevel: 1, luckLevel: 1, chiselLevel: 0,
-    unlockedTier: 1, selectedTier: 1, artisanLevel: 1, artisanXp: 0, tierCracks: [0, 0, 0, 0, 0, 0, 0, 0],
+    unlockedTier: 1, selectedTier: 1, artisanLevel: 1, artisanXp: 0, tierCracks: Array.from({ length: MAX_TIER }, () => 0),
     discovered: {}, shelfClaimed: [], ownedHammers: [], equippedHammer: 'standard', totalShards: 0,
     totalCracks: 0, rockCount: 0, feverCharge: 0, muted: false, music: true, lastSeen: now,
     claimedLevels: [], goals: [], nextGoalIndex: 0, chestCharge: 0, chestsReady: 0, boostCracks: 0,
     dailyLast: '', dailyCount: 0, tutorial: 0, tips: [], musicVol: 0.8, sfxVol: 1, haptics: true,
     skills: {}, hammerCracks: {}, masteryStars: 0, powerCredit: 0, dig: defaultDig(), vault: defaultVault(),
+    titan: defaultTitan(), radiant: {}, radiantDry: 0, pass: defaultPass(), critter: { caught: 0, lastAt: 0 },
   };
 }
 
@@ -55,6 +58,16 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 const unit = (v: unknown, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
+
+function crystalCounts(v: unknown): Record<string, number> {
+  const counts: Record<string, number> = {};
+  if (!isRecord(v)) return counts;
+  for (const [id, count] of Object.entries(v)) {
+    const n = int(count, 0, MAX_AMOUNT);
+    if (CRYSTAL_IDS.has(id) && n > 0) counts[id] = n;
+  }
+  return counts;
+}
 
 /** The goals that are still usable, at most one per slot and never the same goal twice. */
 function goalList(v: unknown): GoalState[] {
@@ -128,13 +141,8 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
   const unlockedTier = int(raw.unlockedTier, 1, MAX_TIER);
   const cracks = list(raw.tierCracks);
 
-  const discovered: Record<string, number> = {};
-  if (isRecord(raw.discovered)) {
-    for (const [id, count] of Object.entries(raw.discovered)) {
-      const n = int(count, 0, MAX_AMOUNT);
-      if (CRYSTAL_IDS.has(id) && n > 0) discovered[id] = n;
-    }
-  }
+  const discovered = crystalCounts(raw.discovered);
+  const critter = isRecord(raw.critter) ? raw.critter : {};
 
   const shelfClaimed = [...new Set(list(raw.shelfClaimed))].filter(
     (t): t is number => typeof t === 'number' && Number.isInteger(t) && t >= 1 && t <= MAX_TIER,
@@ -200,6 +208,11 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     powerCredit: 0,
     dig: sanitizeDig(raw.dig),
     vault: sanitizeVault(raw.vault),
+    titan: sanitizeTitan(raw.titan),
+    radiant: crystalCounts(raw.radiant),
+    radiantDry: int(raw.radiantDry, 0, MAX_AMOUNT),
+    pass: sanitizePass(raw.pass),
+    critter: { caught: int(critter.caught, 0, MAX_AMOUNT), lastAt: int(critter.lastAt, 0, MAX_AMOUNT) },
   };
   // A save without the v4 fields is from before it (see legacyPowerCredit).
   save.powerCredit = raw.powerCredit === undefined && raw.skills === undefined
