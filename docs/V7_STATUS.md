@@ -3,9 +3,9 @@
 Read this first when picking the work up in a new session. It is kept current at every milestone.
 
 ## Safe points
-- **Last fully tested version:** commit `a7c4f74` (460 unit tests, 35 browser tests, layout gate at seven sizes),
-  tested 09:14 UTC on 25 December 2026.
-- **On the game link:** wave 1, commit `a7c4f74`. The link is only changed with a build that passed
+- **Last fully tested version:** commit `d12ac51` (502 unit tests, 23 browser tests, layout gate at seven sizes),
+  tested 10:47 UTC on 25 December 2026.
+- **On the game link:** wave 2, commit `d12ac51`. The link is only changed with a build that passed
   every test, so it always works, whatever state this branch is in.
 - Commits named "Checkpoint (untested)" are automatic backups of work in progress. They may not
   build. The commits between them say what they are.
@@ -14,20 +14,18 @@ Read this first when picking the work up in a new session. It is kept current at
 | Wave | State |
 |---|---|
 | 1: scenery, smoothness, readable menus, pacing, first minutes, six skins, Titan rules | done, tested, on the game link |
-| Titan pictures (part of wave 2) | done: `src/assets/titan`, not shown in the game yet |
-| 2: break show, Gold Fever, streaks, Mega, meter patterns, Re-cut, Titan fights | being built since 09:15 UTC |
-| 2b: Radiant crystals, cart mole, sound, vault, Deep Dig, five skins | ordered, only if usage allows |
-| 3: new places, reward track, Map, place rules, hammer perks, buddies, looks | ordered, only if usage allows |
+| 2: break show, Gold Fever, streaks, Mega, meter patterns, Re-cut, Titan fights | done, tested, on the game link |
+| 3 (last of the night): sound for everything new, Radiant crystals and the cart mole, up to five skins, the Coral Lagoon | being built since 10:50 UTC |
+| Later: places 10 to 12, reward track, Map strips, place rules, hammer perks, buddies, vault show, Deep Dig, looks | ordered in `docs/v7/orders`, not started |
 
 ## How to carry on
 1. `docs/DESIGN_V7.md` is the design, `docs/v7/orders/` holds one work order for each job,
    `docs/v7/BRIEF.md` the rules every builder follows, `docs/v7/REVIEWS.md` the findings behind them.
-2. Finish wave 1: `npx tsc --noEmit`, `npx vitest run`, `npm run test:e2e -- --trace off`, look at the
-   game at the sizes in the brief, commit, push, then update the game link (new pictures first,
-   `index.html` last).
-3. The shared types and hooks for wave 2 are in place (`docs/v7/lay_feel_contract.py` laid them; do not run
-   it again). Start wave 2 with `docs/v7/build-lean.js` and the orders break-show, fever-streak, timing and
-   titan-screen.
+2. Finish the wave that was being built: `npx tsc --noEmit`, `npx vitest run`, `npm run test:e2e -- --trace off`
+   (with `LAYOUT_FULL=1` for all seven sizes), look at the game at the sizes in the brief, commit, push, then
+   update the game link (new pictures first, `index.html` last).
+3. The shared types and hooks of the feel orders are in place (`docs/v7/lay_feel_contract.py` laid them; do not run
+   it again). Any order that moves income must pass `tests/pacing.test.ts` without touching its windows.
 4. Paths under `/tmp` in the orders belong to the session that wrote them; the helper scripts there
    (page helpers, picture sheets) are gone in a new session and are quick to write again.
 
