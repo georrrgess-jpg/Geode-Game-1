@@ -5,6 +5,7 @@ import { savingToAccount } from '../save/cloud';
 import { formatNum } from '../shared/theme';
 import { button, el, shake } from './dom';
 import type { SheetFactory } from './drawers';
+import { hapticsSupported } from '../audio/haptics';
 import {
   buddyIcon, chestIcon, coinIcon, crystalsIcon, flameIcon, gearIcon, geodeIcon, goalsIcon, hammerIcon, hapticIcon,
   masteryStarIcon, noteIcon, replayIcon, skillsIcon, soundOffIcon, soundOnIcon, traitIcon, trophyIcon, xpIcon,
@@ -84,7 +85,7 @@ export const settingsSheet: SheetFactory = (ctx) => {
           engine.setOption('muted', !engine.state().muted)),
         toggle('music-toggle', 'Soundtrack', noteIcon(), s.music, () => engine.setOption('music', !engine.state().music)),
       );
-      if (typeof navigator.vibrate === 'function') {
+      if (hapticsSupported()) {
         list.appendChild(
           toggle('haptics-toggle', 'Vibration', hapticIcon(), s.haptics, () => engine.setOption('haptics', !engine.state().haptics)),
         );

@@ -30,7 +30,7 @@ import {
   stepAt, warpSplit, wordsUp, type Reveal,
 } from './fxReveal';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
-import { drawSkinImpact, drawStageHammer, skinOwnsTrail } from '../vault/skinArt';
+import { drawSkinImpact, drawStageHammer, setSkinMood, skinOwnsTrail } from '../vault/skinArt';
 import { hammerDesign } from './hammerRenderer';
 import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
@@ -749,6 +749,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         const style = visual === 'cosmic' ? 'comet' : view.streak >= 5 ? 'gold' : 'white';
         const smearTime = style === 'comet' ? COMET_TIME : SMEAR_TIME;
         // a skin with a trail of its own replaces the smear and the after-images
+        setSkinMood(view.streak, lastHitGrade, impactAge); // some skins answer to how you play
         const ownTrail = skinOwnsTrail();
         if (!ownTrail && view.swing && !view.swing.isAuto) {
           const t = view.swing.t;
@@ -871,7 +872,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
             rarity: e.result.rarity,
             golden: view.geode.isGolden,
             miss: e.result.grade === 'MISS' || e.result.isAuto,
-            hold: splitHold(e.result.rarity, view.geode.isGolden, e.result.isAuto, e.result.fever, !!e.result.jumpedFrom),
+            hold: splitHold(e.result.rarity, view.geode.isGolden, e.result.isAuto, e.result.fever, !!e.result.jumpedFrom, e.result.radiant),
             seed: view.geode.seed,
             crystal: getCrystal(e.result.crystalId),
             twin: e.result.twinCrystalId ? getCrystal(e.result.twinCrystalId) : null,
@@ -885,6 +886,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
             collected: e.result.collected ?? 0,
             mirror: e.result.look.mirror,
             tilt: e.result.look.tilt,
+            radiant: e.result.radiant,
+            newRadiant: e.result.isNewRadiant,
             life: e.result.showTime,
             settle: 0,
           };

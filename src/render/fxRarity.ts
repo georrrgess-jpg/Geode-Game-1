@@ -12,7 +12,7 @@ import { makeCanvas } from './geodeUtil';
 
 export type Grade = 'COMMON' | 'RARE' | 'EPIC' | 'MYTHIC' | 'GOLDEN';
 
-export const gradeOf = (r: Reveal): Grade => (r.golden ? 'GOLDEN' : r.rarity);
+export const gradeOf = (r: Reveal): Grade => (r.golden || r.radiant ? 'GOLDEN' : r.rarity);
 
 const sprites = new Map<string, HTMLCanvasElement>();
 

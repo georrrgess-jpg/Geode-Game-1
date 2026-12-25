@@ -1,3 +1,4 @@
+import { CRYSTALS, MAX_TIER } from '../src/data/catalog';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goalFor, targetBeforeV7, type PinnedGoal } from '../src/data/rewards';
 import { CHEST_EVERY, FEVER_EVERY, xpForLevel } from '../src/game/balance';
@@ -28,7 +29,7 @@ const throwing = () => {
 const rich = (): SaveState => ({
   ...defaultSave(NOW - 5_000),
   coins: 1234, gems: 56, lifetimeCoins: 9999, hammerLevel: 7, luckLevel: 3, chiselLevel: 2,
-  unlockedTier: 4, selectedTier: 3, artisanLevel: 5, artisanXp: 12, tierCracks: [31, 4, 2, 0, 0, 0, 0, 0],
+  unlockedTier: 4, selectedTier: 3, artisanLevel: 5, artisanXp: 12, tierCracks: [31, 4, 2, ...Array(MAX_TIER - 3).fill(0)],
   discovered: { 'chalk-quartz': 3, 'dawn-star': 1 }, shelfClaimed: [1], ownedHammers: ['magnet', 'cosmic'],
   equippedHammer: 'cosmic', totalShards: 2, totalCracks: 37, rockCount: 38, feverCharge: 7,
   muted: true, music: false, claimedLevels: [2, 3, 5], nextGoalIndex: 6,
@@ -72,7 +73,7 @@ describe('sanitizeSave', () => {
       },
       NOW,
     );
-    expect(s).toEqual({ ...defaultSave(NOW), unlockedTier: 8, rockCount: 4, feverCharge: FEVER_EVERY, tutorial: 99 });
+    expect(s).toEqual({ ...defaultSave(NOW), unlockedTier: MAX_TIER, rockCount: 4, feverCharge: FEVER_EVERY, tutorial: 99 });
   });
 
   it('keeps levels finite and XP inside the current level', () => {
@@ -85,17 +86,34 @@ describe('sanitizeSave', () => {
     expect(sanitizeSave({ unlockedTier: 2, selectedTier: 7 }, NOW).selectedTier).toBe(2);
   });
 
-  it('keeps tierCracks at length 8', () => {
-    expect(sanitizeSave({ tierCracks: [5, -1, 'x', null, 2.7] }, NOW).tierCracks).toEqual([5, 0, 0, 0, 2, 0, 0, 0]);
-    expect(sanitizeSave({ tierCracks: Array(20).fill(3) }, NOW).tierCracks).toEqual(Array(8).fill(3));
-    expect(sanitizeSave({ tierCracks: 'no' }, NOW).tierCracks).toEqual(Array(8).fill(0));
+  it('keeps one tierCracks entry per place', () => {
+    expect(sanitizeSave({ tierCracks: [5, -1, 'x', null, 2.7] }, NOW).tierCracks).toEqual([5, 0, 0, 0, 2, ...Array(MAX_TIER - 5).fill(0)]);
+    expect(sanitizeSave({ tierCracks: Array(20).fill(3) }, NOW).tierCracks).toEqual(Array(MAX_TIER).fill(3));
+    expect(sanitizeSave({ tierCracks: 'no' }, NOW).tierCracks).toEqual(Array(MAX_TIER).fill(0));
+  });
+
+  it('loads a finished save from before the ninth place and loses nothing', () => {
+    const eight = Array.from({ length: 8 }, (_, i) => i + 1);
+    const old = {
+      ...defaultSave(NOW), coins: 3e12, gems: 900, unlockedTier: 8, selectedTier: 8, tutorial: 99,
+      tierCracks: eight.map((n) => n * 100), shelfClaimed: eight,
+      discovered: Object.fromEntries(CRYSTALS.filter((c) => c.tier <= 8).map((c) => [c.id, c.slot + 1])),
+      titan: { medals: [3, 3, 2, 2, 1, 1, 0, 0], best: eight, attempts: eight, woken: [11, 82] },
+    };
+    const s = sanitizeSave(JSON.parse(JSON.stringify(old)), NOW);
+    const rest = Array(MAX_TIER - 8).fill(0);
+    expect(s).toEqual({
+      ...old, tierCracks: [...old.tierCracks, ...rest],
+      titan: { medals: [...old.titan.medals, ...rest], best: [...eight, ...rest], attempts: [...eight, ...rest], woken: [11, 82] },
+    });
+    expect(Object.keys(s.discovered)).toHaveLength(48);
   });
 
   it('drops unknown and duplicate ids', () => {
     const s = sanitizeSave(
       JSON.parse(
         '{"discovered":{"chalk-quartz":2,"fake-gem":4,"__proto__":9,"constructor":1,"dawn-star":-1,"dew-prism":"2"},' +
-          '"shelfClaimed":[1,1,0,9,2.5,"3",4],"ownedHammers":["magnet","magnet","excalibur",7]}',
+          '"shelfClaimed":[1,1,0,99,2.5,"3",4],"ownedHammers":["magnet","magnet","excalibur",7]}',
       ),
       NOW,
     );
@@ -122,7 +140,7 @@ describe('v2 fields', () => {
   it('loads a v1 save with its progress intact and no tutorial', () => {
     const old = v1Save();
     const s = sanitizeSave(old, NOW);
-    expect(s).toEqual({ ...defaultSave(NOW), ...old, tutorial: 99 });
+    expect(s).toEqual({ ...defaultSave(NOW), ...old, tierCracks: [...old.tierCracks, ...Array(MAX_TIER - 8).fill(0)], tutorial: 99 });
     expect(createStorage(mapBackend(JSON.stringify(old))).load()).toMatchObject({ coins: 5321, tutorial: 99 });
   });
 
@@ -158,7 +176,7 @@ describe('v2 fields', () => {
       NOW,
     );
     expect(s.goals.map((g) => g.index)).toEqual([7, 1, 2]);
-    expect(s.goals[0]).toEqual({ index: 7, tier: 8, progress: goalFor(7, 8).target });
+    expect(s.goals[0]).toEqual({ index: 7, tier: MAX_TIER, progress: goalFor(7, MAX_TIER).target });
     expect(s.goals[1]).toEqual({ index: 1, tier: 1, progress: 0 });
     expect(s.nextGoalIndex).toBe(8);
     expect(sanitizeSave({ goals: 'none' }, NOW).goals).toEqual([]);

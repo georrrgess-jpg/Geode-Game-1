@@ -10,7 +10,7 @@ import { makeCanvas, remember } from './geodeUtil';
 import { Label } from './label';
 
 export type ShowWord =
-  | 'miss' | 'good' | 'perfect' | 'jackpot' | 'upgraded' | 'rare' | 'epic' | 'mythic' | 'golden' | 'new' | 'best';
+  | 'miss' | 'good' | 'perfect' | 'jackpot' | 'upgraded' | 'rare' | 'epic' | 'mythic' | 'golden' | 'radiant' | 'new' | 'best';
 
 interface WordLook {
   text: string;
@@ -31,12 +31,13 @@ const LOOKS: Record<ShowWord, WordLook> = {
   epic: { text: 'EPIC!', scale: 1.5, fill: ['#FFFFFF', '#CF9BFF'] },
   mythic: { text: 'MYTHIC!', scale: 1.5, fill: ['#FFF07A', '#FF7A1E'] },
   golden: { text: 'GOLDEN!', scale: 1.45, fill: ['#FFF6A8', '#FFAE12'] },
+  radiant: { text: 'RADIANT!', scale: 1.45, fill: ['#FFFFFF', '#FFD25A'] },
   new: { text: 'NEW!', scale: 0, fill: ['#FFE98A', '#FFB21A'], stamp: true },
   best: { text: 'NEW BEST!', scale: 0, fill: ['#FFE98A', '#FFB21A'], stamp: true },
 };
 
 const VERDICTS: readonly ShowWord[] = ['good', 'perfect', 'jackpot', 'miss'];
-const RANKS: readonly ShowWord[] = ['rare', 'epic', 'mythic', 'golden', 'upgraded', 'new', 'best'];
+const RANKS: readonly ShowWord[] = ['rare', 'epic', 'mythic', 'golden', 'radiant', 'upgraded', 'new', 'best'];
 
 const STAMP_SIZE = 15;
 const OUTLINE = 5;
@@ -106,7 +107,7 @@ function wordSprite(word: ShowWord, base: number, dpr: number): HTMLCanvasElemen
     c.fillText(look.text, x, y);
     c.restore();
   }
-  return remember(sprites, key, canvas, 26);
+  return remember(sprites, key, canvas, 28);
 }
 
 /** Paint the words ahead of time; `late` ones only show some way into a break. */

@@ -8,9 +8,10 @@
  * the best thing to do next.
  */
 import './tutorial.css';
+import { MOLE_ODDS } from '../game/critter';
 import { TRAITS } from '../data/traits';
 import {
-  buddyFullBonus,
+  BOOST_MULT, buddyFullBonus,
   GOLDEN_MULT, HAMMER_MASTERY_BONUS, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_FAIL_MULT, RECUT_WIN_MULT,
   SHELF_BONUS, TUTORIAL_DONE,
 } from '../game/balance';
@@ -71,7 +72,7 @@ const RARE_LINE: Record<Exclude<Rarity, 'COMMON'>, string> = {
 };
 
 type TipId =
-  | 'recut' | 'fever' | 'mega' | 'golden' | 'buddy' | 'chest'
+  | 'mole' | 'recut' | 'fever' | 'mega' | 'golden' | 'buddy' | 'chest'
   | 'goal' | 'road' | 'map' | 'hammers' | 'hire' | 'fortune' | 'shelf'
   | 'skills' | 'mastery' | 'stars' | `trait-${RockTrait}`;
 
@@ -95,7 +96,7 @@ const TIP_REST = 14;
 /** Cracks of plain play between a tip (or a pop-up) and the next tip that can wait. */
 const TIP_CRACKS = 6;
 /** Tips needed to play what is on screen right now: they never wait for the gap. */
-const ESSENTIAL: ReadonlySet<TipId> = new Set<TipId>(['recut', 'mega']);
+const ESSENTIAL: ReadonlySet<TipId> = new Set<TipId>(['recut', 'mega', 'mole']);
 const POPUPS = '[data-testid="reveal"], [data-testid="chest-modal"], [data-testid="daily-modal"]';
 
 export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSystem): Tutorial {
@@ -471,6 +472,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       // the find gets its fanfare first
       ['recut', () => offered > RECUT_TIP_AFTER && find('recut-go') !== null],
       ['fever', () => v.feverActive],
+      ['mole', () => v.critter !== null && !v.split],
       ['mega', () => ready && v.geode.isMega && v.geode.hitsDone === 0],
       ['golden', () => ready && v.geode.isGolden],
       // a special rock is introduced once it has landed and can be looked at
@@ -526,6 +528,9 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       case 'fever':
         if (!v.feverActive) return null;
         return say('Gold Fever!', 'Tap the gold rocks as fast as you can!');
+      case 'mole':
+        if (!v.critter) return null;
+        return say('Tap the mole!', MOLE_ODDS.map((o) => `${percent(o.chance)}% ${{ coins: 'coins', boost: `${BOOST_MULT}x coins`, keys: 'key', chest: 'chest' }[o.kind]}`).join(', '));
       case 'mega':
         if (!v.geode.isMega) return null;
         return say('Mega Geode', `Land ${MEGA_HITS} hits: big coins and ${MEGA_GEMS} gems.`);

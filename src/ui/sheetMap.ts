@@ -5,7 +5,7 @@
 import { CRYSTALS, getTier, TIERS } from '../data/catalog';
 import { TRAITS, type TraitDef } from '../data/traits';
 import {
-  crackWorth, masteryProgress, PRESTIGE_TIER, RARITY_MULT, rarityOdds, SHARD_BONUS,
+  crackWorth, expertShare, masteryProgress, PRESTIGE_TIER, RARITY_MULT, rarityOdds, SHARD_BONUS,
 } from '../game/balance';
 import { drawGeodePreview } from '../render/geodeRenderer';
 import { spriteUrl } from '../render/sprites';
@@ -23,7 +23,9 @@ import './map.css';
 
 const RARITIES: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
 /** The sky over each place (the data accents are meant for rocks; some are too pale for a sky). */
-const SKY = ['#4fbf7a', '#e8920c', '#ef7a3c', '#c04be8', '#28b4ee', '#f4551f', '#e9b414', '#7c55f0'];
+const SKY = ['#4fbf7a', '#e8920c', '#ef7a3c', '#c04be8', '#28b4ee', '#f4551f', '#e9b414', '#7c55f0', '#12b0b4'];
+/** The backdrop paints the first eight places; the ones after them bring their own light. */
+const PAINTED = 8;
 const ALL_TRAITS = Object.values(TRAITS);
 
 const traitsAt = (tier: number): TraitDef[] => ALL_TRAITS.filter((t) => tier >= t.place);
@@ -144,8 +146,9 @@ export const mapSheet: SheetFactory = (ctx) => {
       })
       .join('');
     // what one crack there would pay with the upgrades held now
+    const best = { tier: s.unlockedTier, stars: masteryProgress(s.tierCracks[s.unlockedTier - 1] ?? 0).stars };
     const worth = formatNum(crackWorth({
-      tier, hammerLevel: s.hammerLevel, stars: unlocked ? prog.stars : 1, globalMult: engine.coinMultiplier(),
+      tier, hammerLevel: s.hammerLevel, stars: unlocked ? prog.stars : 1, globalMult: engine.coinMultiplier(), best,
     }));
 
     const board = el('div', 'jm-sign');
@@ -169,6 +172,7 @@ export const mapSheet: SheetFactory = (ctx) => {
         `<p class="jm-found"><span class="jm-dots">${gems}</span><small>${
           unlocked ? `${found}/${t.crystalIds.length} crystals` : `${t.crystalIds.length} crystals`
         }</small></p></div>` +
+        (tier < s.unlockedTier ? `<p class="jm-expert">Pays ${Math.round(expertShare(tier, prog.stars, best) * 100)}% of your best place</p>` : '') +
         (here || next ? traitLine(tier) : ''),
     );
 
@@ -216,7 +220,7 @@ export const mapSheet: SheetFactory = (ctx) => {
 
     const stop = el(
       'li',
-      `jm-stop ${here ? 'is-here' : x < 50 ? 'art-left' : 'art-right'}${unlocked ? ' is-open' : next ? ' is-next' : ' is-far'}`,
+      `jm-stop ${here ? 'is-here' : x < 50 ? 'art-left' : 'art-right'}${unlocked ? ' is-open' : next ? ' is-next' : ' is-far'}${tier > PAINTED ? ' is-beyond' : ''}`,
       '', `map-node-${tier}`,
     );
     stop.style.setProperty('--sky', SKY[tier - 1]!);

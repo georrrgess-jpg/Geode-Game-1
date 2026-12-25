@@ -454,9 +454,9 @@ describe('crystal stars', () => {
     expect(h.engine.coinMultiplier()).toBeCloseTo(1.004);
   });
 
-  it('adds up to under 15% with the whole collection in gold', () => {
+  it('adds 0.3% a crystal with the whole collection in gold', () => {
     const h = setup({ discovered: Object.fromEntries(CRYSTALS.map((c) => [c.id, 25])) });
-    expect(h.engine.coinMultiplier()).toBeCloseTo(1.144);
+    expect(h.engine.coinMultiplier()).toBeCloseTo(1 + CRYSTALS.length * 0.003);
   });
 });
 

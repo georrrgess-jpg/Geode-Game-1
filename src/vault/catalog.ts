@@ -1,6 +1,6 @@
 import type { SkinDef } from './types';
 
-/** Twenty-one skins. Ids are saved and used as art file names: never rename one. */
+/** Twenty-six skins. Ids are saved and used as art file names: never rename one. */
 export const SKINS: readonly SkinDef[] = [
   { id: 'driftwood', name: 'Driftwood Mallet', rarity: 'COMMON', blurb: 'Sea-worn oak bound in old rope.' },
   { id: 'copperkettle', name: 'Copper Kettle', rarity: 'COMMON', blurb: 'Still warm, still whistling.' },
@@ -23,6 +23,11 @@ export const SKINS: readonly SkinDef[] = [
   { id: 'bubblegum', name: 'Bubblegum Machine', rarity: 'RARE', blurb: 'A penny a ball. Mind the glass.' },
   { id: 'cactusbloom', name: 'Cactus Bloom', rarity: 'EPIC', blurb: 'Prickly, proud and in flower.' },
   { id: 'dragonkiln', name: 'Dragon Kiln', rarity: 'LEGENDARY', blurb: 'A sleepy clay dragon keeps the fire.' },
+  { id: 'rubberduck', name: 'Rubber Duck', rarity: 'COMMON', blurb: 'Squeaks on every hit.' },
+  { id: 'boombox', name: 'Boombox', rarity: 'RARE', blurb: 'Turn it up.' },
+  { id: 'dragonfly', name: 'Jade Dragonfly', rarity: 'EPIC', blurb: 'Glass wings, bamboo calm.' },
+  { id: 'sunscarab', name: 'Sun Scarab', rarity: 'LEGENDARY', blurb: 'It opens its wings for a perfect hit.' },
+  { id: 'worldtree', name: 'World Tree', rarity: 'CELESTIAL', blurb: 'A whole season in every swing.' },
 ];
 
 export const skinById = (id: string): SkinDef | undefined => SKINS.find((s) => s.id === id);

@@ -1,7 +1,7 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
 import { STREAK_STEPS } from '../game/streak';
 import './chrome.css';
-import { getCrystal, getTier, HAMMERS } from '../data/catalog';
+import { getCrystal, getTier, HAMMERS, TIERS } from '../data/catalog';
 import { createDigScreen } from '../dig/ui';
 import { createDigEntry } from '../dig/uiEntry';
 import { createTitanUi } from '../titan/uiEntry';
@@ -551,8 +551,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   function syncDots(): void {
     const s = engine.state();
     const road = engine.levelRoad();
-    const shelfReady = [1, 2, 3, 4, 5, 6, 7, 8].some(
-      (t) => !s.shelfClaimed.includes(t) && getTier(t).crystalIds.every((id) => (s.discovered[id] ?? 0) > 0),
+    const shelfReady = TIERS.some(
+      ({ tier, crystalIds }) => !s.shelfClaimed.includes(tier) && crystalIds.every((id) => (s.discovered[id] ?? 0) > 0),
     );
     const shopReady = HAMMERS.some((h) => !s.ownedHammers.includes(h.id) && s.gems >= h.gemCost);
     const prestige = engine.prestigeInfo().eligible;

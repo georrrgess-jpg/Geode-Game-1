@@ -8,8 +8,10 @@ import type { Stage } from '../shared/layout';
 import type { BreakStyle, CrystalDef, FindQuality, Layout, Rarity } from '../shared/types';
 import { CRYSTALS } from '../data/catalog';
 import { GOLDEN_MULT } from '../game/balance';
+import { RADIANT_HUSH, RADIANT_PAY } from '../game/radiant';
 import { FLIGHT_TIME, isGreat, JUMP_HOLD, QUALITY_NAME, QUALITY_SCALE } from '../game/find';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
+import { drawRadiantGlints, drawRadiantSprite, RADIANT_GOLD, warmRadiant } from './crystalRadiant';
 import { drawRarityBadge } from './rarity';
 import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
 import { drawStrain } from './fxBreak';
@@ -40,6 +42,9 @@ export interface Reveal {
   collected: number;
   mirror: boolean;
   tilt: number;
+  /** The shining version of the crystal, and whether it is the first of its kind. */
+  radiant?: boolean;
+  newRadiant?: boolean;
   /** Seconds the find is shown; a tap may cut it short. */
   life: number;
   /** 0 while a great find is up at the lens, 1 once it stands on its stand. */
@@ -49,7 +54,7 @@ export interface Reveal {
 const SEAM_TURN: Record<BreakStyle, number> = { halves: 0, peel: 0, lid: Math.PI / 2, shatter: 0.7, spin: -0.75 };
 
 /** A great find gets the one beat: it comes to the lens, is named, and settles. */
-export const great = (r: Reveal): boolean => !r.miss && !r.twin && isGreat(r.rarity, r.golden, r.isNew);
+export const great = (r: Reveal): boolean => !r.miss && !r.twin && (!!r.radiant || isGreat(r.rarity, r.golden, r.isNew));
 /** A held find stays on its stand until the choice about it is made. */
 const offered = (r: Reveal): boolean => r.rarity === 'EPIC' || r.rarity === 'MYTHIC';
 /** The first find of a crystal has left for the Crystals tab. */
@@ -58,11 +63,11 @@ export const flown = (r: Reveal, t: number): boolean => (r.isNew || r.newTwin) &
 export const stepAt = (r: Reveal): number => (r.from ? r.hold * 0.5 : 0);
 const COMMON_SEAM = '#FFF0CE';
 
-export function splitHold(rarity: Rarity, golden: boolean, auto: boolean, fever: boolean, jump = false): number {
+export function splitHold(rarity: Rarity, golden: boolean, auto: boolean, fever: boolean, jump = false, radiant = false): number {
   if (auto) return 0;
   // the rarer the find, the longer the shell strains; common ones give at once
   const base = golden ? 0.36 : { COMMON: 0.14, RARE: 0.22, EPIC: 0.36, MYTHIC: 0.6 }[rarity];
-  return fever ? Math.min(0.05, base) : base + (jump ? JUMP_HOLD : 0);
+  return fever ? Math.min(0.05, base) : base + (jump ? JUMP_HOLD : 0) + (radiant ? RADIANT_HUSH : 0);
 }
 
 /** The split age handed to the geode art: null (still whole) while the shell holds. */
@@ -71,12 +76,13 @@ export function warpSplit(t: number, hold: number): number | null {
 }
 
 export function revealColor(r: Reveal): string {
+  if (r.radiant) return RADIANT_GOLD;
   if (r.golden) return '#FFC82E';
   // an Epic shines in its crystal's own colour: purple stays on its badge
   return r.rarity === 'COMMON' ? r.crystal.color2 : r.rarity === 'EPIC' ? r.crystal.color : RARITY_COLOR[r.rarity];
 }
 
-export const rankOf = (r: Reveal): number => (r.golden ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[r.rarity]);
+export const rankOf = (r: Reveal): number => (r.golden || r.radiant ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[r.rarity]);
 
 /** How far the fan turns (radians) before its picture is redrawn: under two pixels near its bright heart. */
 const DIM_STEP = 0.016;
@@ -288,6 +294,7 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
   if (u <= 0) {
     // paint them before they are needed, not on their first frame
     if (warmSpecimen(ctx, r.crystal, R * PAINTED)) return;
+    if (r.radiant) warmRadiant(ctx, r.crystal, R * PAINTED);
     if (r.twin) warmSpecimen(ctx, r.twin, R * PAINTED);
     return;
   }
@@ -350,11 +357,14 @@ function drawFind(
   ctx.translate(x, cy);
   ctx.rotate(lean);
   ctx.scale(Math.max(0.5, Math.abs(Math.cos(spin * TAU))) * (r.mirror ? -1 : 1), 1);
-  drawSpecimenSprite(ctx, c, 0, 0, size, R * PAINTED, false);
+  const shines = !!r.radiant && c === r.crystal;
+  if (shines) drawRadiantSprite(ctx, c, 0, 0, size, R * PAINTED, time);
+  else drawSpecimenSprite(ctx, c, 0, 0, size, R * PAINTED, false);
   ctx.restore();
   // small glints on its own points: the better the piece, the more of them
+  if (shines && u > 0.3) drawRadiantGlints(ctx, c, x, cy, size, time, r.mirror);
   const tips = CRYSTAL_TIPS[c.id];
-  if (tips && !calm) {
+  if (tips && !calm && !shines) {
     const n = Math.min(tips.length, 1 + good);
     for (let i = 0; i < n; i++) {
       const wave = Math.sin(time * 2.7 + i * 2.1 + r.seed);
@@ -410,7 +420,7 @@ function writeLine(ctx: Ctx, parts: ReadonlyArray<readonly [string, number, stri
 
 /** The find's rank and name, painted once: the rarity's shape, colour and word together. A twin's holds both names. */
 function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanvasElement {
-  const key = `${r.crystal.id}|${r.twin?.id ?? ''}|${r.golden}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
+  const key = `${r.crystal.id}|${r.twin?.id ?? ''}|${r.golden}|${r.radiant ? 1 : 0}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
   let canvas = plates.get(key);
   if (canvas) return canvas;
   const pad = 3;
@@ -419,7 +429,9 @@ function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanv
   ctx.scale(dpr, dpr);
   ctx.translate(pad, pad);
   const colour = RARITY_COLOR[r.crystal.rarity];
-  plateBody(ctx, width, h, colour, r.golden);
+  // one alone is named on gold; a twin's plate keeps both names readable
+  const gilt = r.golden || (!!r.radiant && !r.twin);
+  plateBody(ctx, width, h, colour, gilt);
   if (r.twin) {
     ctx.fillStyle = 'rgba(255,244,220,0.35)';
     ctx.fillRect(width / 2 - 1, h * 0.18, 2, h * 0.64);
@@ -433,9 +445,10 @@ function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanv
     return remember(plates, key, canvas, 8);
   }
   drawRarityBadge(ctx, r.crystal.rarity, h * 0.54, h / 2, h * 0.5);
-  const rank: readonly [string, number, string] = r.golden
+  const rank: readonly [string, number, string] = r.radiant
+    ? [`Radiant x${RADIANT_PAY}`, h * 0.33, '#8A2B04'] : r.golden
     ? [`Golden x${GOLDEN_MULT}`, h * 0.33, '#8A2B04'] : [RARITY_LABEL[r.crystal.rarity], h * 0.32, colour];
-  writeLine(ctx, [rank, [r.crystal.name, h * 0.38, r.golden ? '#3A1604' : '#FFF4DC']], h * 0.5 + width / 2 - h * 0.12, h * 0.36, width - h * 1.55, h * 0.2);
+  writeLine(ctx, [rank, [r.crystal.name, h * 0.38, gilt ? '#3A1604' : '#FFF4DC']], h * 0.5 + width / 2 - h * 0.12, h * 0.36, width - h * 1.55, h * 0.2);
   return remember(plates, key, canvas, 8);
 }
 
@@ -448,9 +461,10 @@ const DETAIL_H = 20;
 function writeDetail(r: Reveal, size: number, dpr: number): void {
   const weight = `${r.grams} g, ${QUALITY_NAME[r.quality]}`;
   const count = r.isNew ? `${r.collected} / ${CRYSTALS.length}` : '';
-  const says = `${weight}|${count}|${r.golden}|${size}|${dpr}`;
+  const gilt = r.golden || !!r.radiant;
+  const says = `${weight}|${count}|${gilt}|${size}|${dpr}`;
   if (says === detailSays) return;
-  const tone = r.golden ? '#5A2206' : ['#D9C8AE', '#F3E4C6', '#FFD452', '#8DFFF0'][r.quality]!;
+  const tone = gilt ? '#5A2206' : ['#D9C8AE', '#F3E4C6', '#FFD452', '#8DFFF0'][r.quality]!;
   detail.paint(DETAIL_W, DETAIL_H, dpr, (c) => {
     c.font = bodyFont(size, 900);
     c.textBaseline = 'middle';
@@ -460,7 +474,7 @@ function writeDetail(r: Reveal, size: number, dpr: number): void {
     c.fillStyle = tone;
     c.fillText(weight, -(a + b) / 2, 0);
     if (!count) return;
-    c.fillStyle = r.golden ? '#8A2B04' : '#FFD452';
+    c.fillStyle = gilt ? '#8A2B04' : '#FFD452';
     c.fillText(count, -(a + b) / 2 + a + size * 1.1, 0);
   });
   detailSays = says; // only now: a rehearsal may be cut short while it paints
@@ -502,9 +516,9 @@ export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, ca
   const { x: gx, y: gy, r: R } = stage.geode;
   const right = x + w / 2 + width / 2;
   const high = gy - R * 0.62;
-  if (r.isNew || r.best) {
-    const at = r.twin ? gx - R * 0.55 : right - (r.isNew ? 30 : 39);
-    drawWord(ctx, r.isNew ? 'new' : 'best', stage, dpr, at, r.twin ? high : cy + tall / 2 - 8, age - 0.16, 9, calm, Infinity, -0.05);
+  if (r.isNew || r.newRadiant || r.best) {
+    const at = r.twin ? gx - R * 0.55 : right - (r.isNew || r.newRadiant ? 30 : 39);
+    drawWord(ctx, r.isNew || r.newRadiant ? 'new' : 'best', stage, dpr, at, r.twin ? high : cy + tall / 2 - 8, age - 0.16, 9, calm, Infinity, -0.05);
   }
   if (r.newTwin) drawWord(ctx, 'new', stage, dpr, gx + R * 0.65, high, age - 0.24, 9, calm, Infinity, 0.05);
   ctx.restore();
@@ -518,8 +532,8 @@ export function drawRevealWords(ctx: Ctx, stage: Stage, r: Reveal, t: number, dp
   const { x, y } = stage.geode;
   const R = stage.geode.r;
   if (r.from) drawWord(ctx, 'upgraded', stage, dpr, x, y - R * 0.1, t - stepAt(r) - 0.05, 0.5, calm, stage.w * 0.9);
-  const word = r.golden ? 'golden' : great(r) || r.from ? RANK_WORD[r.rarity] : null;
-  if (!word || (r.twin && !r.from)) return;
+  const word = r.radiant ? 'radiant' : r.golden ? 'golden' : great(r) || r.from ? RANK_WORD[r.rarity] : null;
+  if (!word || (r.twin && !r.from && !r.radiant)) return;
   const wide = stage.w > stage.h * 2;
   // over the crystal, between the side buttons; a sideways phone has its room beside the rock
   const at = wide ? stage.news.x + stage.news.w / 2 : x;
@@ -528,7 +542,7 @@ export function drawRevealWords(ctx: Ctx, stage: Stage, r: Reveal, t: number, dp
 }
 
 /** Whether a word has the top of the stage, so the place plate steps aside. */
-export const wordsUp = (r: Reveal, t: number): boolean => !r.miss && (great(r) || r.from !== null) && t < r.life;
+export const wordsUp = (r: Reveal, t: number): boolean => !r.miss && (great(r) || !!r.radiant || r.from !== null) && t < r.life;
 
 /** Seconds after the impact at which a find's coins set off: once it has been seen, and before the next rock. */
 export function payAt(r: Reveal, fever: boolean): number {

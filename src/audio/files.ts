@@ -14,10 +14,55 @@ export async function fetchAudio(path: string): Promise<ArrayBuffer> {
   return res.arrayBuffer();
 }
 
-export function decodeAudio(ctx: BaseAudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
+interface Decoding {
+  run: () => Promise<void>;
+  urgent: boolean;
+  asked: number;
+}
+
+const queue: Decoding[] = [];
+let decoding = false;
+let isCalm: () => boolean = () => true;
+/** Someone who never stops tapping still gets the sound in the end. */
+const PATIENCE = 20_000;
+const LOOK_AGAIN = 120;
+
+/** Tell the decoder when play has a quiet moment. */
+export function decodeWhen(calm: () => boolean): void {
+  isCalm = calm;
+}
+
+function pump(): void {
+  if (decoding || !queue.length) return;
+  const first = queue.find((d) => d.urgent) ?? queue[0]!;
+  if (!first.urgent && !isCalm() && Date.now() - first.asked < PATIENCE) {
+    decoding = true;
+    setTimeout(() => {
+      decoding = false;
+      pump();
+    }, LOOK_AGAIN);
+    return;
+  }
+  queue.splice(queue.indexOf(first), 1);
+  decoding = true;
+  void first.run().finally(() => {
+    decoding = false;
+    pump();
+  });
+}
+
+/** One at a time, and only while nobody is striking, unless what is on screen waits for it. */
+export function decodeAudio(ctx: BaseAudioContext, data: ArrayBuffer, urgent = false): Promise<AudioBuffer> {
   return new Promise((resolve, reject) => {
-    // Older Safari only knows the callback form; newer browsers report through both.
-    ctx.decodeAudioData(data, resolve, reject)?.catch(reject);
+    queue.push({
+      urgent,
+      asked: Date.now(),
+      run: () => new Promise<AudioBuffer>((done, fail) => {
+        // Older Safari only knows the callback form; newer browsers report through both.
+        ctx.decodeAudioData(data, done, fail)?.catch(fail);
+      }).then(resolve, reject),
+    });
+    pump();
   });
 }
 

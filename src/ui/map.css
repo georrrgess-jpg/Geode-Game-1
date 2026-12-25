@@ -26,6 +26,9 @@
 .jm-stop { display: flex; align-items: center; min-height: 236px; padding: 10px 0; }
 .jm-stop.is-open:not(.is-here) { cursor: pointer; }
 .jm-stop.is-far { min-height: 186px; }
+/* places above the painted world: a pool of their own sky, so they do not float in the stars of the one below */
+.jm-stop.is-beyond::before { content: ''; position: absolute; inset: -34px -40px -26px; pointer-events: none;
+  background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--sky) 88%, #fff) 0%, color-mix(in srgb, var(--sky) 82%, transparent) 46%, transparent 100%), radial-gradient(38% 14% at 50% 84%, rgba(255, 238, 196, 0.85), transparent 100%); }
 
 /* the trail */
 .jm-trail { position: absolute; inset: 0; pointer-events: none; }
@@ -88,6 +91,7 @@
 .jm-worth .ico { flex: none; width: 20px; height: 20px; }
 .jm-worth b { font-family: var(--display); font-weight: 400; font-size: 15px; margin-right: 3px; }
 .jm-facts small { font-size: 11px; line-height: 1.1; color: #765a46; }
+.jm-expert { margin: 3px 0 0; font-size: 11px; font-weight: 800; line-height: 1.2; text-align: center; color: #8a4a10; }
 .jm-found { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 7px; }
 .jm-dots { display: flex; gap: 3px; }
 .jm-dots i { width: 8px; height: 8px; margin: 0 1px; transform: rotate(45deg); border-radius: 2px; border: 1.5px solid var(--ink); background: #d9c9a8; box-shadow: 0 0 0 1px var(--rar); }

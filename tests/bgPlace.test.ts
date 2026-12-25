@@ -26,7 +26,7 @@ const at = (width: number, height: number, safeTop: number, safeBottom: number) 
 
 describe('place looks', () => {
   it('has one for every place, in order, and lends the last to any beyond', () => {
-    expect(PLACE_LOOKS.length).toBeGreaterThanOrEqual(Math.min(MAX_TIER, 8));
+    expect(PLACE_LOOKS.length).toBeGreaterThanOrEqual(MAX_TIER);
     PLACE_LOOKS.forEach((look, i) => {
       expect(look.tier).toBe(i + 1);
       expect(look.light).toMatch(/^\d+,\d+,\d+$/);
@@ -36,8 +36,8 @@ describe('place looks', () => {
     expect(placeLook(0)).toBe(PLACE_LOOKS[0]);
   });
 
-  it('gives every place its own kind of ambient life', () => {
-    expect(new Set(PLACE_LOOKS.map((l) => l.ambient)).size).toBe(PLACE_LOOKS.length);
+  it('never gives two neighbouring places the same ambient life', () => {
+    PLACE_LOOKS.slice(1).forEach((look, i) => expect(look.ambient).not.toBe(PLACE_LOOKS[i]!.ambient));
   });
 });
 

@@ -4,7 +4,7 @@
  * Time is driven by update(), randomness by a fixed value and the wall clock by a variable.
  */
 import { describe, expect, it } from 'vitest';
-import { getHammer, getTier } from '../src/data/catalog';
+import { getHammer, getTier, MAX_TIER } from '../src/data/catalog';
 import * as B from '../src/game/balance';
 import { OFFER_REVEAL_SECONDS } from '../src/game/engine';
 import type { RenderView, SaveState } from '../src/shared/types';
@@ -423,8 +423,8 @@ describe('purchases', () => {
     expect(h.engine.state().rockCount).toBe(1);
   });
 
-  it('has no next tier after T8', () => {
-    expect(setup({ unlockedTier: 8 }).engine.costs().nextTier).toBeNull();
+  it('has no next tier after the last place', () => {
+    expect(setup({ unlockedTier: MAX_TIER }).engine.costs().nextTier).toBeNull();
   });
 
   it('buys and equips a special hammer with gems', () => {

@@ -4,8 +4,10 @@
  * Crystals not found yet stand as shadows that say where, and how often, they turn up.
  */
 import { CRYSTALS, getCrystal, getTier, TIERS } from '../data/catalog';
-import { CRYSTAL_STAR_AT, CRYSTAL_STAR_BONUS, rarityOdds, SHELF_BONUS, SHELF_GEMS } from '../game/balance';
+import { RADIANT_GRADE, RADIANT_PAY } from '../game/radiant';
+import { CRYSTAL_STAR_AT, CRYSTAL_STAR_BONUS, RADIANT_ROW_BONUS, rarityOdds, SHELF_BONUS, SHELF_GEMS } from '../game/balance';
 import { drawCrystal } from '../render/crystalArt';
+import { drawRadiantCrystal } from '../render/crystalRadiant';
 import { RARITY_RANK, rarityIcon } from '../render/rarity';
 import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { CrystalDef } from '../shared/types';
@@ -24,6 +26,20 @@ const KEY_ICON =
   '<svg class="mu-key" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 0 1 5.2 7.3l8.3 8.3v3.4h-4v-2.6h-2.6v-2.6h-2.4l-1.9-1.9A5.5 5.5 0 1 1 8 2.5Z" fill="#ffd34d" stroke="#2b1a14" stroke-width="1.6" stroke-linejoin="round"/><circle cx="6.8" cy="7" r="1.8" fill="#2b1a14"/></svg>';
 
 const rarCls = (c: CrystalDef): string => `r-${c.rarity.toLowerCase()}`;
+
+/** The lit stand under a crystal of radius R. */
+function dais(g: CanvasRenderingContext2D, x: number, y: number, R: number, color: string): void {
+  g.save();
+  g.translate(x, y + R * 0.9);
+  g.scale(1, 0.2);
+  glow(g, 0, 0, R * 1.3, color, 0.85);
+  g.strokeStyle = 'rgba(255,218,130,0.95)';
+  g.lineWidth = 8;
+  g.beginPath();
+  g.arc(0, 0, R * 0.82, 0, Math.PI * 2);
+  g.stroke();
+  g.restore();
+}
 
 export const shelfSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
@@ -45,6 +61,10 @@ export const shelfSheet: SheetFactory = (ctx) => {
     const all = inTier(tier).reverse();
     return all.find((c) => count(c.id) > 0) ?? all[0]!;
   };
+
+  const shining = (id: string): number => engine.state().radiant[id] ?? 0;
+  /** The odds are folded away until asked for. */
+  let howOpen = false;
 
   let tab = ctx.opts.tier ?? TIERS.find((t) => claimable(t.tier))?.tier ?? engine.state().selectedTier;
   let pick: CrystalDef = starOf(tab);
@@ -98,11 +118,12 @@ export const shelfSheet: SheetFactory = (ctx) => {
     const row = el('div', 'mu-tabs');
     row.setAttribute('role', 'tablist');
     const w = wanted();
+    const { rows } = engine.radiantInfo();
     for (const t of TIERS) {
       const locked = t.tier > s.unlockedTier;
       const n = foundIn(t.tier);
       const b = button(
-        `mu-tab${t.tier === tab ? ' is-active' : ''}${n === sizeOf(t.tier) ? ' is-full' : ''}${locked ? ' is-locked' : ''}`,
+        `mu-tab${t.tier === tab ? ' is-active' : ''}${n === sizeOf(t.tier) ? ' is-full' : ''}${locked ? ' is-locked' : ''}${rows[t.tier - 1]?.full ? ' is-gilded' : ''}`,
         '',
         `shelf-tab-${t.tier}`,
         () => {
@@ -132,6 +153,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
     const c = pick;
     const n = count(c.id);
     const have = n > 0;
+    const shines = shining(c.id);
     const rank = RARITY_RANK[c.rarity];
     const place = getTier(c.tier);
     const siblings = inTier(c.tier);
@@ -152,9 +174,9 @@ export const shelfSheet: SheetFactory = (ctx) => {
         if (entrance.id !== c.id) entrance = { id: c.id, from: time };
         const calm = reducedMotion();
         const age = calm ? 10 : time - entrance.from;
-        const cx = w / 2;
-        const cy = h * 0.5;
-        const R = Math.min(w * 0.4, h * 0.48);
+        const cx = shines ? w * 0.325 : w / 2;
+        const cy = shines ? h * 0.46 : h * 0.5;
+        const R = shines ? Math.min(w * 0.19, h * 0.42) : Math.min(w * 0.4, h * 0.48);
         const turn = calm ? 0 : time;
         if (have) {
           if (rank >= 1) {
@@ -167,17 +189,16 @@ export const shelfSheet: SheetFactory = (ctx) => {
           glow(g, cx, cy, R * 1.35, RARITY_COLOR[c.rarity], 0.42);
           glow(g, cx, cy, R * 0.8, '#BFFFF0', 0.3);
         }
+        if (shines) {
+          // its shining twin stands beside it, each on its own light
+          const rx = w * 0.675;
+          rays(g, rx, cy, R * 1.6 * Math.min(1, 0.3 + age * 2), 12, turn * 0.14, '#FFE08A', 0.34);
+          dais(g, rx, cy, R, '#FFC93C');
+          const up = age < 0.6 ? Math.max(0, 1 - Math.exp(-9 * Math.max(0, age - 0.15)) * Math.cos(13 * (age - 0.15))) : 1;
+          drawRadiantCrystal(g, c, rx, cy + Math.sin(turn * 1.6 + 1) * 3, Math.max(2, R * 2.05 * up), time);
+        }
         // the lit dais it stands on
-        g.save();
-        g.translate(cx, cy + R * 0.9);
-        g.scale(1, 0.2);
-        glow(g, 0, 0, R * 1.3, have ? RARITY_COLOR[c.rarity] : '#2FE6C8', 0.85);
-        g.strokeStyle = 'rgba(255,218,130,0.95)';
-        g.lineWidth = 8;
-        g.beginPath();
-        g.arc(0, 0, R * 0.82, 0, Math.PI * 2);
-        g.stroke();
-        g.restore();
+        dais(g, cx, cy, R, have ? RARITY_COLOR[c.rarity] : '#2FE6C8');
         const grow = age < 0.45 ? 0.55 + 0.45 * (1 - Math.exp(-9 * age) * Math.cos(15 * age)) : 1;
         g.save();
         g.translate(cx, cy + Math.sin(turn * 1.6) * 3);
@@ -194,6 +215,9 @@ export const shelfSheet: SheetFactory = (ctx) => {
         }
       }),
     );
+    if (shines) {
+      stage.appendChild(el('p', 'mu-pair', `<b>${formatNum(n)}×</b><b class="is-radiant">Radiant ${formatNum(shines)}×</b>`));
+    }
     const step = (d: number, label: string): HTMLElement => {
       const b = button(`mu-step ${d < 0 ? 'is-prev' : 'is-next'}`, toIcon(), undefined, () => {
         sound.ui('tick');
@@ -205,8 +229,9 @@ export const shelfSheet: SheetFactory = (ctx) => {
     stage.append(step(-1, 'Previous crystal'), step(1, 'Next crystal'));
 
     const locked = c.tier > engine.state().unlockedTier;
+    const best = engine.state().records.bestSize[c.id] ?? 0;
     const where = have
-      ? `Dug at <b>${place.place}</b> · 1 in <b>${formatNum(oneIn(c))}</b> geodes`
+      ? `Dug at <b>${place.place}</b> · 1 in <b>${formatNum(oneIn(c))}</b> geodes${best ? ` · Best <b>${formatNum(best)} g</b>` : ''}`
       : locked
         ? `${lockIcon()}<span>Unlock <b>${place.place}</b> on the Map, then 1 in <b>${formatNum(oneIn(c))}</b></span>`
         : `Crack geodes at <b>${place.place}</b>: <b>1 in ${formatNum(oneIn(c))}</b>`;
@@ -261,7 +286,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
       if (w && !w.done && w.crystal.id === x.id) b.appendChild(el('i', 'mu-seat-wanted', KEY_ICON));
       seats.appendChild(b);
     }
-    box.appendChild(seats);
+    box.append(seats, radiantRow());
 
     const foot = el('div', 'mu-reward');
     foot.appendChild(el('div', 'mu-reward-info',
@@ -284,6 +309,50 @@ export const shelfSheet: SheetFactory = (ctx) => {
     claim.disabled = !ready;
     foot.appendChild(claim);
     box.appendChild(foot);
+    return box;
+  };
+
+  // ---------- the shining row ----------
+  const radiantRow = (): HTMLElement => {
+    const info = engine.radiantInfo();
+    const row = info.rows[tab - 1] ?? { found: 0, full: false };
+    const box = el('div', `mu-radiants${row.full ? ' is-full' : ''}${info.open ? '' : ' is-asleep'}`);
+    box.dataset.testid = 'radiant-row';
+    const bonus = `+${Math.round(RADIANT_ROW_BONUS * 100)}% coins`;
+    box.appendChild(el('div', 'mu-radiant-head',
+      `<b>Radiant ${row.found}/${sizeOf(tab)}</b><span>${row.full ? `${checkIcon()}${bonus} forever` : info.open ? `Full row: ${coinIcon()}${bonus}` : 'Complete any place to wake them'}</span>`));
+    const slots = el('div', 'mu-slots');
+    for (const x of inTier(tab)) {
+      const n = shining(x.id);
+      const slot = el('span', `mu-slot${n ? ' is-found' : ''}`);
+      slot.title = n ? `Radiant ${x.name}, found ${n} times` : 'Radiant not found yet';
+      slot.appendChild(ctx.canvas('mu-slot-art', (g, time, wd, h) => {
+        const size = Math.min(wd, h);
+        if (n) drawRadiantCrystal(g, x, wd / 2, h / 2, size * 1.08, time);
+        else {
+          g.globalAlpha = info.open && count(x.id) > 0 ? 0.62 : 0.3;
+          sparkle(g, wd / 2, h / 2, size * 0.26, '#FFDE8A');
+          g.globalAlpha = 1;
+        }
+      }));
+      slots.appendChild(slot);
+    }
+    box.appendChild(slots);
+    const how = button(`mu-how${howOpen ? ' is-open' : ''}`, `<span>How Radiants work</span>${toIcon()}`, 'radiant-how', () => {
+      howOpen = !howOpen;
+      sound.ui('tick');
+      ctx.refresh();
+    });
+    how.setAttribute('aria-expanded', String(howOpen));
+    box.appendChild(how);
+    if (howOpen) {
+      const odds = (['COMMON', 'RARE', 'EPIC', 'MYTHIC'] as const)
+        .map((r) => `<li>${rarityIcon(r)}<small>${RARITY_LABEL[r]}</small><b>1 in ${Math.round(1 / info.odds[r])}</b></li>`).join('');
+      box.appendChild(el('div', 'mu-odds',
+        `<p>A crystal you own can come out Radiant and pay ${RADIANT_PAY}x. The chance on a Perfect:</p><ul>${odds}</ul>` +
+        `<p>A Jackpot has ${RADIANT_GRADE.JACKPOT}x that chance, a Good half, a Miss none. The first of each gives 1 vault key.</p>` +
+        `<p class="mu-sure"><b>${info.dry}/${info.sureAt}</b> cracks since your last one. At ${info.sureAt}, the next find still missing its Radiant is Radiant.</p>`));
+    }
     return box;
   };
 
@@ -320,7 +389,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
       const s = engine.state();
       const w = wanted();
       return [tab, pick.id, s.unlockedTier, s.shelfClaimed.length, s.luckLevel, w?.crystal.id, w?.done,
-        Object.values(s.discovered).join()].join('|');
+        Object.values(s.discovered).join(), Object.values(s.radiant).join(), howOpen, howOpen ? s.radiantDry : 0].join('|');
     },
     render(root) {
       const head = poster();

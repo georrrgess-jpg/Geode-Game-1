@@ -77,7 +77,7 @@ export class Rehearsal {
     if (!this.ctx || live.splitAge !== null || live.spawnAge < SPAWN_TIME * 0.5) return;
     if (live.hitAge !== null && live.hitAge < 0.4) return;
     const key = [
-      g.id, g.crystalId, g.twinCrystalId, g.rarity, g.hidden, g.isGolden, g.trait, g.stars, live.r, layout.dpr, layout.width, layout.height,
+      g.id, g.shine, g.crystalId, g.twinCrystalId, g.rarity, g.hidden, g.isGolden, g.trait, g.stars, live.r, layout.dpr, layout.width, layout.height,
       visual, wornSkin(), view.streak >= 3, view.buddyForm, view.buddyCount,
       // art that arrives later is cut up later: play it through once more
       sprite(shellName(g.tier, g.rarity, g.isGolden)) !== null, sprite(shellName(g.tier, g.hidden ?? g.rarity, g.isGolden)) !== null, sprite(`crystal/${g.crystalId}`) !== null,
@@ -136,9 +136,9 @@ export class Rehearsal {
     const r = stage.geode.r;
     const rarity = g.hidden ?? g.rarity;
     const reveal = (miss: boolean, style: BreakStyle): Reveal => ({
-      rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden), seed: g.seed, crystal,
+      rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden, !!g.shine), seed: g.seed, crystal,
       twin: g.twinCrystalId ? getCrystal(g.twinCrystalId) : null, style, from: g.hidden ? g.rarity : null, quality: 3, grams: 888,
-      best: false, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, life: 9, settle: 0,
+      best: false, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, radiant: g.shine, newRadiant: g.shine, life: 9, settle: 0,
     });
     const scene: Scene = {
       vfx, stage, layout, reduced: calm, lean: false, inFever: false, tier: g.tier, rarity, trait: g.trait, boost: false,
@@ -221,7 +221,7 @@ export class Rehearsal {
       () => warmWords(stage, layout.dpr, false),
       () => blow('GOOD'),
       () => blow('PERFECT'),
-      ...(g.hidden ? [() => moment(-0.75 * splitHold(rarity, g.isGolden, false, false, true), 'PERFECT')] : []),
+      ...(g.hidden ? [() => moment(-0.75 * splitHold(rarity, g.isGolden, false, false, true, !!g.shine), 'PERFECT')] : []),
       () => moment(-0.03, 'PERFECT'),
       () => moment(0.06, 'PERFECT'),
       buddies,

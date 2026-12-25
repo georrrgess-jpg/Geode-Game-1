@@ -6,7 +6,7 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { HAMMERS, getTier } from '../../src/data/catalog';
+import { HAMMERS, MAX_TIER, getTier } from '../../src/data/catalog';
 import { goalFor, levelRewards } from '../../src/data/rewards';
 import { TUTORIAL_DONE, hammerCost, luckCost, rewardCoins, FEVER_EVERY, PRESTIGE_DIVISOR } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
@@ -365,9 +365,9 @@ async function closeDrawer(page: Page): Promise<void> {
   await expect(page.getByTestId('drawer')).toBeHidden();
 }
 
-const SHELF_IDS = ['pedestal', ...Array.from({ length: 8 }, (_, i) => `shelf-tab-${i + 1}`)];
+const SHELF_IDS = ['pedestal', ...Array.from({ length: MAX_TIER }, (_, i) => `shelf-tab-${i + 1}`)];
 const SHOP_IDS = HAMMERS.map((h) => `hammer-card-${h.id}`);
-const MAP_IDS = [...Array.from({ length: 8 }, (_, i) => `map-node-${i + 1}`), 'prestige-btn'];
+const MAP_IDS = [...Array.from({ length: MAX_TIER }, (_, i) => `map-node-${i + 1}`), 'prestige-btn'];
 const GOAL_IDS = ['goal-claim-0', 'goal-claim-1', 'goal-claim-2'];
 const SETTINGS_IDS = ['mute-toggle', 'music-toggle', 'reset-btn'];
 

@@ -288,20 +288,19 @@ describe('prestige shards', () => {
 });
 
 describe('catalog integrity', () => {
-  it('has 8 tiers with rising price and value', () => {
-    expect(TIERS).toHaveLength(8);
-    expect(MAX_TIER).toBe(8);
-    expect(TIERS.map((t) => t.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 6e4, 8e5, 1.6e7, 1.6e8, 1.2e9, 2e10, 6e11]);
-    expect(TIERS.map((t) => t.baseValue)).toEqual([10, 30, 80, 200, 500, 1500, 4000, 10000]);
-    expect(new Set(TIERS.map((t) => t.place)).size).toBe(8);
-    expect(new Set(TIERS.map((t) => t.silhouette)).size).toBe(8);
+  it('has places with rising price and value, the first eight as they always were', () => {
+    expect(MAX_TIER).toBe(TIERS.length);
+    expect(TIERS.map((t) => t.tier)).toEqual(TIERS.map((_, i) => i + 1));
+    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 6e4, 8e5, 1.6e7, 1.6e8, 1.2e9, 2e10, 6e11, 2.5e12]);
+    expect(TIERS.map((t) => t.baseValue)).toEqual([10, 30, 80, 200, 500, 1500, 4000, 10000, 20000]);
+    expect(new Set(TIERS.map((t) => t.place)).size).toBe(MAX_TIER);
+    expect(new Set(TIERS.map((t) => t.silhouette)).size).toBe(MAX_TIER);
   });
 
-  it('has 48 unique crystals, six per tier in C C R R E M order', () => {
-    expect(CRYSTALS).toHaveLength(48);
-    expect(new Set(CRYSTALS.map((c) => c.id)).size).toBe(48);
-    expect(new Set(CRYSTALS.map((c) => c.name)).size).toBe(48);
+  it('has unique crystals, six per tier in C C R R E M order', () => {
+    expect(CRYSTALS).toHaveLength(MAX_TIER * 6);
+    expect(new Set(CRYSTALS.map((c) => c.id)).size).toBe(CRYSTALS.length);
+    expect(new Set(CRYSTALS.map((c) => c.name)).size).toBe(CRYSTALS.length);
     for (const tier of TIERS) {
       const crystals = tier.crystalIds.map(getCrystal);
       expect(crystals.map((c) => c.id)).toEqual(tier.crystalIds);
@@ -331,7 +330,7 @@ describe('catalog integrity', () => {
 
   it('clamps out-of-range tier lookups', () => {
     expect(getTier(0).tier).toBe(1);
-    expect(getTier(99).tier).toBe(8);
+    expect(getTier(99).tier).toBe(MAX_TIER);
   });
 
   it('evolves the standard hammer every ten levels', () => {

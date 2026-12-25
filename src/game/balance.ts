@@ -403,6 +403,8 @@ export const hammerVisual = (L: number, equipped: EquippedHammer): HammerVisual 
 
 // ---------- Global multipliers & values ----------
 export const SHELF_BONUS = 0.1;
+/** What each full row of Radiant crystals adds to all coins, for good. */
+export const RADIANT_ROW_BONUS = 0.05;
 export const shelfMult = (claimed: number): number => 1 + SHELF_BONUS * claimed;
 export const SHARD_BONUS = 0.2;
 export const shardMult = (totalShards: number): number => 1 + SHARD_BONUS * totalShards;
@@ -415,12 +417,32 @@ export const STARFALL_GOLDEN_MULT = 2;
 
 export function globalCoinMult(o: {
   shelfCount: number; totalShards: number; hammer: EquippedHammer;
-  hammerMastery?: number; crystalStars?: number; masteryStars?: number;
+  hammerMastery?: number; crystalStars?: number; masteryStars?: number; radiantRows?: number;
 }): number {
-  return shelfMult(o.shelfCount) * shardMult(o.totalShards) * hammerCoinMult(o.hammer) *
+  // a full Radiant row counts like one more shelf
+  return (shelfMult(o.shelfCount) + RADIANT_ROW_BONUS * (o.radiantRows ?? 0)) * shardMult(o.totalShards) * hammerCoinMult(o.hammer) *
     (1 + HAMMER_MASTERY_BONUS * (o.hammerMastery ?? 0)) *
     (1 + CRYSTAL_STAR_BONUS * (o.crystalStars ?? 0)) *
     (1 + MASTERY_STAR_BONUS * (o.masteryStars ?? 0));
+}
+
+// ---------- Local expert ----------
+export const EXPERT_BASE = 0.4;
+export const EXPERT_STEP = 0.15;
+/** What a place pays by itself, its stars counted. */
+const placeWorth = (tier: number, stars: number): number => getTier(tier).baseValue * masteryMult(stars);
+/**
+ * An old place pays a share of the best open one: 40%, and 15% more for each star after the first, so
+ * five stars there pay in full. Never less than its own worth, and 1 at the best place itself.
+ */
+export function expertShare(tier: number, stars: number, best?: { tier: number; stars: number }): number {
+  if (!best || best.tier <= tier) return 1;
+  const own = placeWorth(tier, stars) / placeWorth(best.tier, best.stars);
+  return Math.max(own, Math.min(1, EXPERT_BASE + EXPERT_STEP * (stars - 1)));
+}
+function placePay(tier: number, stars: number, best?: { tier: number; stars: number }): number {
+  if (!best || best.tier <= tier) return placeWorth(tier, stars);
+  return expertShare(tier, stars, best) * placeWorth(best.tier, best.stars);
 }
 
 export function crackValue(o: {
@@ -432,13 +454,14 @@ export function crackValue(o: {
   combo?: number;
   /** Any further multiplier: skills, special rocks. */
   bonus?: number;
+  /** The best open place and its stars: an older one pays a share of it. */
+  best?: { tier: number; stars: number };
 }): number {
   const v =
-    getTier(o.tier).baseValue *
+    placePay(o.tier, o.stars, o.best) *
     hammerValueMult(o.hammerLevel) *
     (o.gradeMult ?? GRADE_MULT[o.grade]) *
     RARITY_MULT[o.rarity] *
-    masteryMult(o.stars) *
     streakMult(o.streak, o.combo) *
     (o.bonus ?? 1) *
     o.globalMult *
@@ -450,7 +473,9 @@ export function crackValue(o: {
 }
 
 /** What a plain Good crack of a common geode pays with these upgrades: the "coins per crack" on screen. */
-export const crackWorth = (o: { tier: number; hammerLevel: number; stars: number; globalMult: number }): number =>
+export const crackWorth = (o: {
+  tier: number; hammerLevel: number; stars: number; globalMult: number; best?: { tier: number; stars: number };
+}): number =>
   crackValue({ ...o, grade: 'GOOD', rarity: 'COMMON', streak: 0 });
 
 /** A coin reward of this many cracks, as a clean price-tag number. */

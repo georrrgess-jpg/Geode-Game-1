@@ -6,6 +6,7 @@ import './styles.css';
 import { createSound, soundBusy } from './audio/sound';
 import { createEngine } from './game/engine';
 import { createRenderer } from './render/renderer';
+import { radiantOpensAt } from './render/fxRadiant'; // after the renderer, which sets the order of the layers
 import { createQuality } from './render/quality';
 import { createStorage } from './save/storage';
 import { openCloudBackend, type ClaudeHost } from './save/cloud';
@@ -59,6 +60,13 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     sound.handle(e);
     hud.handle(e);
     tutorial.handle(e);
+    if (e.type === 'critter-out') sound.ui('moleRoll');
+    else if (e.type === 'radiant') {
+      // the hush, then the chime as the shell gives and the light breaks out
+      sound.ui('radiantHush');
+      const { split } = engine.view();
+      if (split) setTimeout(() => sound.ui('radiantChime'), radiantOpensAt(split.result, engine.view().geode.isGolden) * 1000);
+    }
     if (e.type === 'options') {
       sound.setOptions(e.muted, e.music);
       sound.setVolumes(e.musicVol, e.sfxVol);

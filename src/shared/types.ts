@@ -13,7 +13,7 @@ export type HitGrade = 'MISS' | 'GOOD' | 'PERFECT' | 'JACKPOT';
 export type Rarity = 'COMMON' | 'RARE' | 'EPIC' | 'MYTHIC';
 
 export type Silhouette =
-  | 'pebble' | 'cobble' | 'sandstone' | 'slate' | 'frost' | 'obsidian' | 'royal' | 'meteor';
+  | 'pebble' | 'cobble' | 'sandstone' | 'slate' | 'frost' | 'obsidian' | 'royal' | 'meteor' | 'coral';
 
 export interface GeodeTierDef {
   tier: number; // 1 and up
@@ -303,6 +303,8 @@ export interface ActiveGeode {
   pattern: NeedlePattern;
   /** Pay for the harder pattern: 1, or 1.25 to 2. Shown on the meter. */
   patternBonus: number;
+  /** A good enough blow could make this one Radiant. Only for painting ahead: never shown. */
+  shine?: boolean;
   /** The rarity really inside when the shell shows a lower one (a rarity jump). Null for most rocks. */
   hidden: Rarity | null;
 }
@@ -418,6 +420,8 @@ export type GameEvent =
   }
   | { type: 'radiant'; crystalId: string; isNew: boolean; coins: number }
   | { type: 'critter'; prize: Reward }
+  /** The cart mole has set out across the bench. */
+  | { type: 'critter-out' }
   /** A step of the streak ladder was reached and paid. */
   | { type: 'streak-step'; step: number; streak: number; rewards: Reward[] }
   /** A Good hit cost part of the streak, not all of it. */
@@ -697,7 +701,10 @@ export type UiSound =
   | 'introDusk' | 'introFlash' | 'introSweep'
   | 'vaultKey' | 'vaultDoor' | 'reelTick' | 'reelStop'
   | 'skinCommon' | 'skinRare' | 'skinEpic' | 'skinLegendary' | 'skinCelestial'
-  | 'mineHit' | 'mineBreak' | 'mineFind' | 'mineStairs' | 'mineBoss';
+  | 'mineHit' | 'mineBreak' | 'mineFind' | 'mineStairs' | 'mineBoss'
+  | 'titanIntro' | 'titanSpot' | 'titanPerfect' | 'titanGood' | 'titanGlance' | 'titanTrap' | 'titanPhase'
+  | 'titanBreak' | 'titanHeld' | 'titanPrize'
+  | 'radiantHush' | 'radiantChime' | 'moleRoll' | 'moleCatch';
 
 export interface SoundSystem {
   /** Attach the capture-phase pointerdown/keydown listeners that create and resume the AudioContext. */
@@ -707,7 +714,7 @@ export interface SoundSystem {
   setVolumes(music: number, sfx: number): void;
   setHaptics(on: boolean): void;
   /** Which soundtrack to play. */
-  setScene(scene: 'title' | 'game' | 'dig'): void;
+  setScene(scene: 'title' | 'game' | 'dig' | 'titan'): void;
   ui(kind: UiSound): void;
   pickup(kind: 'coin' | 'gem'): void;
   status(): { state: AudioContextState | 'none'; voices: number };
@@ -744,6 +751,12 @@ export interface GeodeDebug {
   forceMega(): void;
   forceGolden(): void;
   forceChest(): void;
+  /** Where the cart mole is, in shell pixels, and the band that takes no swings meanwhile. */
+  readonly mole: { x: number; y: number; w: number; h: number; bandTop: number; bandFoot: number } | null;
+  /** The next find is Radiant. */
+  forceRadiant(): void;
+  /** The cart mole steps out, with this prize or a rolled one. */
+  forceCritter(kind?: 'coins' | 'boost' | 'keys' | 'chest'): void;
   forceRarity(r: Rarity): void;
   skipTutorial(): void;
   grantXp(n: number): void;

@@ -22,7 +22,7 @@ import {
 } from '../data/rewards';
 import { MAX_AMOUNT, MAX_BOOST, MAX_CHESTS, MAX_LEVEL } from '../save/storage';
 import type {
-  ActiveGeode, BreakStyle, CrackResult, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase,
+  ActiveGeode, BreakStyle, CrackResult, CrystalDef, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase,
   GoalType, HitGrade, MasteryInfo, MegaSpot, PrestigeInfo, Rarity, RecutStage, RenderView, Reward, RockTrait, SaveState,
   SkillId, SkillsInfo, SkillView, UpgradeKind, UpgradeLimit, Zones,
 } from '../shared/types';
@@ -35,7 +35,7 @@ import { MEGA_SPOT_BONUS, MEGA_SPOT_DELAY, megaSpotsFor, spotUnder } from './meg
 import {
   applyPattern, needleSpeedFor, PATTERN_AFTER_CRACKS, PATTERN_PAY, PATTERN_SHOW, PLAIN_ROLL, rollPattern, type PatternRoll,
 } from './pattern';
-import { RADIANT_PAY, radiantInfo, radiantMult, rollRadiant } from './radiant';
+import { RADIANT_HUSH, RADIANT_LINGER, RADIANT_PAY, radiantInfo, radiantRows, radiantOpen, rollRadiant } from './radiant';
 import { afterGood, stepAt, stepPromise, stepRewards, streakNext, type StreakPromise } from './streak';
 import { inArc, TAU, type RecutDialState } from './dialState';
 
@@ -56,6 +56,14 @@ const SPARE_LEVEL_GEMS = 5;
 const SPARE_FEVER_GEMS = 20;
 const SPARE_CHEST_GEMS = 10;
 /** Nothing special about the rock: what the QA hook and the tutorial start from. */
+/** Dice cast by the rock itself, for the Radiants and the mole: they never shift the other dice. */
+const rockDice = (seed: number): number => {
+  let t = (seed ^ 0x5ad1a47) + 0x6d2b79f5;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
 const PLAIN = {
   isMega: false, isGolden: false, hitsNeeded: 1, trait: null, twinCrystalId: null, hidden: null, pattern: 'plain', patternBonus: 1,
 } as const;
@@ -135,7 +143,12 @@ export function createEngine(deps: EngineDeps): Engine {
   let promised: StreakPromise | null = null; // what a step of the ladder said about the next rock
   let lastTapAt = -1e9; // in seconds of play
   let settleUntil = 0; // until then, taps in quick succession still belong to the frenzy
-  const mole = createCritter({ rng, worth: () => worthAt(), chosen: () => save() });
+  let moleRolls = 0;
+  const mole = createCritter({ rng: () => rockDice(geode.seed ^ ++moleRolls), worth: () => worthAt(), chosen: () => {
+    emit({ type: 'critter-out' });
+    save();
+  } });
+  let rigRadiant = false; // the next find is Radiant (tests)
   let missStreak = 0;
   let guardReadyAt = 0;
   let chiselTimer = 0;
@@ -165,10 +178,10 @@ export function createEngine(deps: EngineDeps): Engine {
   };
 
   const globalMult = (): number =>
-    radiantMult(state) * B.globalCoinMult({
+    B.globalCoinMult({
       shelfCount: state.shelfClaimed.length, totalShards: state.totalShards, hammer: state.equippedHammer,
       hammerMastery: B.hammerMasteryLevel(hammerCracksOf(state.equippedHammer)),
-      crystalStars: crystalStarTotal(), masteryStars: state.masteryStars,
+      crystalStars: crystalStarTotal(), masteryStars: state.masteryStars, radiantRows: radiantRows(state),
     }) * (1 + titans.coinBonus());
 
   /** The highest level an upgrade can be bought up to right now. */
@@ -181,11 +194,15 @@ export function createEngine(deps: EngineDeps): Engine {
 
   const chestNeed = (): number => B.chestNeed(rank('hunter'), state.equippedHammer);
 
+  /** The newest open place: older ones pay a share of it. */
+  const bestPlace = (): { tier: number; stars: number } =>
+    ({ tier: state.unlockedTier, stars: B.masteryStars(state.tierCracks[state.unlockedTier - 1] ?? 0) });
+
   /** What a crack pays right now at a place; coin rewards are priced by it. */
   const worthAt = (tier: number = state.selectedTier): number =>
     B.crackWorth({
       tier, hammerLevel: state.hammerLevel, stars: B.masteryStars(state.tierCracks[tier - 1] ?? 0),
-      globalMult: globalMult(),
+      globalMult: globalMult(), best: bestPlace(),
     });
   setWorthSource(worthAt);
 
@@ -741,6 +758,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** A patterned rock shows its green first: the needle waits at the end of the meter farthest from it. */
   function readyNeedle(): void {
+    geode.shine = rigRadiant || (!inTutorial() && radiantNow(getCrystal(geode.crystalId), geode.hidden ?? geode.rarity, 'JACKPOT'));
     patternAge = 0;
     if (!holdsNeedle()) return;
     refreshZones();
@@ -1006,6 +1024,11 @@ export function createEngine(deps: EngineDeps): Engine {
   /** How the last rock opened: the next one opens another way. */
   let lastBreak: BreakStyle | null = null;
 
+  /** Whether the waiting rock comes out Radiant when it is opened with this grade. */
+  function radiantNow(crystal: CrystalDef, rarity: Rarity, grade: HitGrade): boolean {
+    return rollRadiant(state, () => rockDice(geode.seed), crystal, rarity, grade);
+  }
+
   function finalImpact(grade: HitGrade, fever: boolean): void {
     const tier = geode.tier;
     const trait = geode.trait;
@@ -1017,6 +1040,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const boost = state.boostCracks > 0;
     const mult = globalMult(); // before this crack adds to the collection or the hammer
     const blows = hitGrades.length;
+    const bestOpen = bestPlace();
     for (let i = 0; i < blows; i++) {
       const g = hitGrades[i]!;
       // the shrinking green pays for the blow it made harder, not for the whole Mega
@@ -1025,7 +1049,7 @@ export function createEngine(deps: EngineDeps): Engine {
         sum += weight * B.crackValue({
           tier, hammerLevel: state.hammerLevel, grade: g, rarity: c.rarity, stars: geode.stars,
           streak, combo: rank('combo'), globalMult: mult, fever, mega: geode.isMega,
-          golden: geode.isGolden, boost,
+          golden: geode.isGolden, boost, best: bestOpen,
           bonus:
             B.heavyMult(rank('heavy'), g) * B.traitMult(trait, g) *
             B.appraiserMult(rank('appraiser'), (state.discovered[c.id] ?? 0) > 0),
@@ -1035,7 +1059,8 @@ export function createEngine(deps: EngineDeps): Engine {
     const rarity = geode.hidden ?? geode.rarity; // what was really inside
     const find = rollFind(rng, crystal, grade);
     const chipped = 1 + B.buddyBonus(state.chiselLevel, chips);
-    const radiant = !inTutorial() && rollRadiant(state, rng, crystal, rarity, hitGrades[0] ?? grade);
+    const radiant = !inTutorial() && (rigRadiant || radiantNow(crystal, rarity, hitGrades[0] ?? grade));
+    rigRadiant = false;
     const isNewRadiant = radiant && !(state.radiant[crystal.id]! > 0);
     const extra = findMult(find.quality) * (geode.pattern === 'shrink' ? 1 : geode.patternBonus) * (1 + spotBonus) * (radiant ? RADIANT_PAY : 1);
     const value = Math.max(1, B.niceCoins((sum / Math.max(1, hitGrades.length)) * chipped * extra));
@@ -1101,7 +1126,8 @@ export function createEngine(deps: EngineDeps): Engine {
     const best = state.records.bestSize[crystal.id] ?? 0;
     if (find.size > best) state.records.bestSize = { ...state.records.bestSize, [crystal.id]: find.size };
     if (radiant) state.radiant = { ...state.radiant, [crystal.id]: (state.radiant[crystal.id] ?? 0) + 1 };
-    state.radiantDry = radiant ? 0 : state.radiantDry + 1;
+    if (radiant) state.radiantDry = 0;
+    else if (radiantOpen(state)) state.radiantDry++;
     const burning = fever || feverActive;
     const found = {
       grade, tier, crystalId: crystal.id, rarity, coins: value, gems: crackGems,
@@ -1113,7 +1139,9 @@ export function createEngine(deps: EngineDeps): Engine {
       collected: Object.values(state.discovered).filter((n) => n > 0).length,
     };
     lastBreak = found.look.breakStyle;
-    const result: CrackResult = { ...found, showTime: showTime(found, burning, geode.isGolden) };
+    const result: CrackResult = {
+      ...found, showTime: showTime(found, burning, geode.isGolden) + (radiant && !burning ? RADIANT_HUSH + RADIANT_LINGER : 0),
+    };
     split = { t: 0, result, duration: result.showTime };
     mode = 'split';
     emit({ type: 'split', result });
@@ -1121,7 +1149,7 @@ export function createEngine(deps: EngineDeps): Engine {
     if (isNewRadiant) payKeys('radiant');
 
     // 6. offer or pay
-    if (B.offersRecut(rarity) && !fever && !feverActive && !inTutorial()) {
+    if (B.offersRecut(rarity) && !radiant && !fever && !feverActive && !inTutorial()) {
       held = value;
       cutBase = value;
       cutsMade = 0;
@@ -1200,7 +1228,8 @@ export function createEngine(deps: EngineDeps): Engine {
     play += dt;
     phaseTime += dt;
     // the mole keeps clear of anything that must not be interrupted
-    mole.update(dt, play - lastTapAt < 10 && !feverActive && !offer && !dial && !inTutorial() && !geode.isMega && geode.trait !== 'volatile');
+    // (and stands still behind a frenzy or the Re-cut wheel, where every tap has another meaning)
+    if (!frenzy && !dial) mole.update(dt, play - lastTapAt < 10 && !feverActive && !offer && !dial && !inTutorial() && !geode.isMega && geode.trait !== 'volatile');
     saveTimer += dt;
     if (saveTimer >= B.AUTOSAVE_SECONDS) {
       save();
@@ -1509,6 +1538,13 @@ export function createEngine(deps: EngineDeps): Engine {
       readyUp();
       rigTrait(trait);
     }),
+    forceRadiant: () => op(() => {
+      readyUp();
+      endFever();
+      rigRadiant = true;
+      geode.shine = true;
+    }),
+    forceCritter: (kind) => op(() => mole.force(kind)),
     forceChest: () => op(() => {
       state.chestsReady = Math.min(MAX_CHESTS, state.chestsReady + 1);
       emit({ type: 'chest-ready', ready: state.chestsReady });
@@ -1539,6 +1575,7 @@ export function createEngine(deps: EngineDeps): Engine {
       if (ore && Number.isFinite(ore) && ore > 0) state.dig.ore += Math.floor(ore);
       save();
     }),
+    mole: () => null, // the stage fills this in
     titanFight: () => null, // the screen fills this in
     openTitan: (tier: number, rank = 1) => op(() => {
       if (!titanFor(tier)) return;

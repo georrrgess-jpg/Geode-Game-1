@@ -99,6 +99,17 @@ const TIER_ROWS: Array<{
       ['Galaxy Soul', '#7C3AED', '#22D3EE', 'star'],
     ],
   },
+  {
+    name: 'Tidal Coral', place: 'Coral Lagoon', unlockCost: 2_500_000_000_000, baseValue: 20_000, shell: '#0E6E7A', accent: '#FF7A66', silhouette: 'coral',
+    crystals: [
+      ['Sea Glass', '#7FD6C2', '#E6FFF8', 'shard'],
+      ['Shell Agate', '#F3C9B0', '#FFF1E4', 'nugget'],
+      ['Coral Branch', '#FF6F61', '#FFC2B0', 'cluster'],
+      ['Lagoon Aquamarine', '#2EC4D6', '#C8F7FF', 'prism'],
+      ['Pearl Moon', '#F6F1FF', '#BFE9FF', 'orb'],
+      ['Tide Queen', '#12B5A6', '#FFD36E', 'crown'],
+    ],
+  },
 ];
 
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');

@@ -15,6 +15,7 @@ import { COIN_GOLD, EMBER, EMERALD, formatNum, GEM_TEAL, RARITY_COLOR } from '..
 import type {
   ActiveGeode, GameEvent, HitGrade, Layout, Point, Rarity, RockTrait, SecretId,
 } from '../shared/types';
+import { cartAt } from './fxMole';
 import { clamp, rand, shade, TAU } from './fxMath';
 import type { Tone } from './fxHeadline';
 import type { ShowWord } from './fxShowcase';
@@ -384,6 +385,10 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
     ox = stage.cat.x - 12;
     oy = stage.cat.y - 20;
     spread = 50;
+  }
+  if (e.source === 'critter') {
+    ({ x: ox, y: oy } = cartAt());
+    spread = 60;
   }
   if (nCoins) {
     vfx.fly('coin', auto ? 3 : count(s, nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait, found);

@@ -8,15 +8,16 @@ import { clamp, hash, sparkle, TAU, type Ctx } from '../render/fxMath';
 import { drawHammer, drawHammerFire, hammerDesign, type HammerPose } from '../render/hammerRenderer';
 import { setTrailVisual } from '../render/hammerSwing';
 import { sprite, spriteUrl } from '../render/sprites';
-import type { HammerVisual } from '../shared/types';
+import type { HammerVisual, HitGrade } from '../shared/types';
 import {
   additive, bolt, bounce, drawTrail, fleck, hexRing, mote, rays, ring, scatter, soft, twinkle, type TrailStyle,
 } from './skinFx';
 import { SKIN_META as FIRST, type SkinMeta } from './skinMeta';
 import { SKIN_META_2 } from './skinMeta2';
+import { SKIN_META_3 } from './skinMeta3';
 import type { SkinRarity } from './types';
 
-const SKIN_META: Record<string, SkinMeta> = { ...FIRST, ...SKIN_META_2 };
+const SKIN_META: Record<string, SkinMeta> = { ...FIRST, ...SKIN_META_2, ...SKIN_META_3 };
 
 let worn: string | null = null;
 
@@ -36,6 +37,14 @@ export const skinOwnsTrail = (): boolean => {
   return !!meta && ready(worn!, meta); // until the art has loaded the plain hammer keeps its smear
 };
 
+/** How the player is doing, for the skins that show it. The stage sets it every frame. */
+const mood = { streak: 0, fine: false, since: 99 };
+export function setSkinMood(streak: number, grade: HitGrade | null, sinceHit: number): void {
+  mood.streak = streak;
+  mood.fine = grade === 'PERFECT' || grade === 'JACKPOT';
+  mood.since = sinceHit;
+}
+
 // Design space: grip at (0,0), y down, 100 units = one hammer length, head centred at (0,-80).
 const HY = -80;
 const UNIT = 100;
@@ -52,6 +61,9 @@ function pic(id: string, part: string): Pic | null {
   const parts = SKIN_META[id]?.parts;
   return sprite(parts && part === 'body' && Object.keys(parts).length === 1 ? `skins/${id}` : `skins/${id}_${part}`);
 }
+
+/** The bench ends close to the resting hammer: the widest heads lean a little further in. */
+const tuck = (p: Paint, by: number): void => p.ctx.translate(-by * (1 - p.spread), 0);
 
 /** Every part decoded? Asking also starts the decoding. */
 function ready(id: string, meta: SkinMeta): boolean {
@@ -177,6 +189,10 @@ interface Paint {
   still: boolean;
   /** 0..1 room to spread wide ornaments before they would leave the screen. */
   spread: number;
+  /** 0..1 how far down the swing it is. */
+  down: number;
+  /** On show in a menu: nobody is playing, so it runs through what it can do. */
+  menu: boolean;
 }
 
 /** Run `fn` with the head's squash about its centre. */
@@ -415,6 +431,43 @@ const FLOWERS: ReadonlyArray<readonly [number, number, number, number]> = [
 const HEARTH = [-4.8, -61] as const;
 const SNOUT = [-45, -119] as const;
 
+/** Where the boombox's cones sit, and the ends of its display (art/skins3.py prints them). */
+const CONES: ReadonlyArray<readonly [number, number]> = [[-14.59, -73.42], [28.91, -73.42]];
+const EQ_COLORS = ['#2cf5d8', '#2cf5d8', '#ffe22e', '#ff4aa4'] as const;
+
+/** The World Tree's year: its crown, its leaf, and the light it gives. Each step of the streak ladder brings the next season. */
+const SEASONS = [
+  { crown: 'head', leaf: 'leaf0', glow: '#7dff5a', spark: ['#c8ff7a', '#ff9acc', '#ffffff'], trail: TRAIL(['#2f9a1c', '#8ee63a', '#ffb0da', '#fbffe0'], 'petal', 34, 1.5, 0.34, 0.34) },
+  { crown: 'summer', leaf: 'leaf1', glow: '#1ef08a', spark: ['#5cf5a0', '#ffd23c', '#ffffff'], trail: TRAIL(['#04804a', '#1fd070', '#ffd23c', '#f4ffe0'], 'petal', 34, 1.5, 0.34, 0.34) },
+  { crown: 'autumn', leaf: 'leaf2', glow: '#ffc02a', spark: ['#ffd23c', '#ff5a1e', '#fff6c0'], trail: TRAIL(['#d8300c', '#ff9414', '#ffd83c', '#fffbe0'], 'petal', 34, 1.5, 0.34, 0.34) },
+  { crown: 'winter', leaf: 'leaf3', glow: '#7cd4ff', spark: ['#bfeaff', '#7cc4ff', '#ffffff'], trail: TRAIL(['#2a78e8', '#7cc8ff', '#d8f2ff', '#ffffff'], 'snow', 30, 1.5, 0.34, 0.34) },
+] as const;
+const seasonOf = (streak: number): number => (streak >= 15 ? 3 : streak >= 10 ? 2 : streak >= 5 ? 1 : 0);
+let season = 0;
+let seasonClock = 0;
+let seasonsWarm = false;
+
+/** The year on the stage: eases towards the streak's season, a second or so for each. */
+function yearNow(p: Paint): number {
+  if (p.menu) return p.still ? 0 : (p.t * 0.32) % 4;
+  const goal = seasonOf(mood.streak);
+  const dt = clamp(p.t - seasonClock, 0, 0.05);
+  seasonClock = p.t;
+  season = p.still ? goal : season < goal ? Math.min(goal, season + dt * 1.6) : Math.max(goal, season - dt * 2.4);
+  return season;
+}
+
+/** How far the scarab's wings stand open, 0..1: snaps open on a fine blow, settles shut. */
+function scarabOpen(p: Paint): number {
+  if (p.still) return 0;
+  const age = p.menu ? p.t % 4.4 - 1 : mood.fine ? mood.since : 99;
+  if (age < 0 || age > 1.7) return 0;
+  if (age < 0.16) return 1 - (1 - age / 0.16) ** 3;
+  if (age < 1.15) return 1 + 0.07 * Math.sin((age - 0.16) * 22) * Math.exp(-(age - 0.16) * 4);
+  const k = 1 - (age - 1.15) / 0.55;
+  return k * k * (3 - 2 * k);
+}
+
 const LOOKS: Record<string, Look> = {
   // ------------------------------------------------------------ Common
   driftwood: {
@@ -497,8 +550,98 @@ const LOOKS: Record<string, Look> = {
       debris(c, id, 'shell', age, u, 1, 420, 1.5, 1.1, 54);
     },
   },
+  rubberduck: {
+    rarity: 'COMMON',
+    draw(p) {
+      const c = p.ctx;
+      if (p.flash > 0.5 && !p.ghost) jolted = p.t;
+      let age = p.t - jolted;
+      let power = 1;
+      if (!(age >= 0 && age < 1.6)) {
+        age = p.t % 4.2; // on the bench it only gives a small wobble now and then
+        power = 0.3;
+      }
+      // soft rubber: squeezed flat by the blow, then it rings like a jelly
+      const k = p.still ? 0 : power * 0.17 * Math.exp(-age * 3.6) * Math.cos(age * 21);
+      c.save();
+      c.translate(0, -24);
+      c.rotate(k * 0.35);
+      c.scale(1 + k, 1 - k * 0.8);
+      c.translate(0, 24);
+      body(p);
+      c.restore();
+      // a soap bubble lets go of the suds
+      if (p.still || p.ghost) return;
+      for (let i = 0; i < 3; i++) {
+        const u = (p.t * 0.3 + i / 3) % 1;
+        fleck(c, 'bubble', 16 + i * 5 + Math.sin(u * 7 + i * 2) * 5, -36 - u * 44, 1.6 + i * 0.7, '#a8e8ff', Math.sin(u * Math.PI), i);
+      }
+    },
+    impact(c, _id, age, u) {
+      slam(c, age, u, '#fff07a', 72);
+      // the squeak: quick thin rings, one after another
+      for (let i = 0; i < 3; i++) {
+        const t = age - i * 0.09;
+        if (t > 0 && t < 0.4) ring(c, 0, 0, u * (34 + 210 * t), u * 5 * (1 - t / 0.4), i % 2 ? '#5cc8ff' : '#ffe20a', 1 - t / 0.4, 0.62);
+      }
+      puffs(c, age, 0.55, u, 7, '#ffffff', 62, 64);
+      scatter(0, 0, age, 1.12, 17, 330 * u, -30 * u, 65, (x, y, k, i) => {
+        fleck(c, 'bubble', x + Math.sin(age * 6 + i) * 4 * u, y, u * (4 + 8 * hash(i + 65)), i % 3 ? '#a8e8ff' : '#ffc0ea', k, i);
+      });
+    },
+  },
 
   // ------------------------------------------------------------ Rare
+  boombox: {
+    rarity: 'RARE',
+    trail: TRAIL(['#ff1f8c', '#1fe0cc', '#fff6b8'], 'star', 9),
+    draw(p) {
+      const c = p.ctx;
+      if (p.flash > 0.5 && !p.ghost) jolted = p.t;
+      const age = p.t - jolted;
+      tuck(p, 9);
+      const loud = p.still ? 0 : 0.4 + 0.6 * p.down + (age >= 0 && age < 1.5 ? 1.2 * Math.exp(-age * 2.4) : 0);
+      // two beats a second, the second one softer
+      const b = (p.t * 2) % 2;
+      const kick = Math.exp(-(b % 1) * 6) * (b < 1 ? 1 : 0.6);
+      if (!p.ghost) soft(c, 0, -82, 76 + 6 * kick, '#ff3c9c', 0.3 + 0.14 * kick * loud);
+      at(p, 'haft');
+      head(p, () => {
+        headPart(p, 3.8);
+        for (const [x, y] of CONES) free(p, 'cone', x, y, 0, 1 + 0.12 * kick * loud);
+        if (p.ghost) return;
+        for (let i = 0; i < 9; i++) {
+          const wave = 0.5 + 0.3 * Math.sin(p.t * 7.3 + i * 1.9) + 0.25 * Math.sin(p.t * 11.7 - i * 2.7);
+          const lit = Math.round(clamp(wave * (0.55 + 0.6 * loud), 0.12, 1) * 4);
+          for (let j = 0; j < lit; j++) {
+            c.fillStyle = EQ_COLORS[j]!;
+            c.fillRect(-7.9 + i * 3.7, -92 - j * 1.75, 2.8, 1.25);
+          }
+        }
+      }, 1 + 0.012 * kick * loud);
+      if (p.ghost || p.still) return;
+      // it hums to itself while it waits: a note floats off the top
+      const u = (p.t * 0.34) % 1;
+      const base = c.globalAlpha;
+      c.globalAlpha = base * Math.sin(u * Math.PI);
+      free(p, 'note', -34 + Math.sin(u * 8) * 5, -112 - u * 30, Math.sin(u * 8) * 0.25, 0.42);
+      c.globalAlpha = base;
+      glints(p, [[52, -152], [-44, -98], [-40, -58]], 6, '#c8fff6');
+    },
+    impact(c, id, age, u) {
+      slam(c, age, u, '#ff5cb4', 92);
+      // four beats of sound roll over the bench
+      const cols = ['#ff2a92', '#20e0cc', '#ffe22e', '#ff2a92'];
+      for (let i = 0; i < 4; i++) {
+        const t = age - i * 0.11;
+        if (!(t > 0 && t < 0.55)) continue;
+        const k = 1 - t / 0.55;
+        ring(c, 0, u * 6, u * (22 + 290 * t), u * 9 * k, cols[i]!, k, 0.5);
+      }
+      debris(c, id, 'note', age, u, 9, 380, 1.05, 1.1, 66);
+      sparks(c, age, u, 'star', ['#ff8ac6', '#8ffff0', '#fff08a'], 12, 300, 3.4, 0.6, 260, 67);
+    },
+  },
   sapphiretide: {
     rarity: 'RARE',
     trail: TRAIL(['#0a4cff', '#35c8ff', '#eafaff'], 'drop', 9),
@@ -701,6 +844,95 @@ const LOOKS: Record<string, Look> = {
   },
 
   // ------------------------------------------------------------ Epic
+  dragonfly: {
+    rarity: 'EPIC',
+    trail: TRAIL(['#04885a', '#2cf0a4', '#9fe8ff', '#f4fff8'], 'petal', 18, 1.24, 0.2, 0.46),
+    draw(p) {
+      const c = p.ctx;
+      const run = p.still ? 0 : p.t;
+      tuck(p, 4);
+      const excited = Math.max(p.down, p.flash);
+      if (!p.ghost) {
+        soft(c, 0, -84, 96, '#04543c', 0.42);
+        soft(c, -8, -84, 66, '#3cffb8', 0.2 + 0.06 * Math.sin(run * 1.6));
+      }
+      const slow = Math.sin(run * 1.5) ** 3; // a long pause at each end of the beat
+      const wings = (tall: number, lean: number): void => {
+        for (const side of [1, -1]) {
+          c.save();
+          c.translate(0, HY);
+          c.scale(1, side * tall);
+          c.translate(0, -HY);
+          swung(p, 'hind', -4, -88, lean * 0.8);
+          swung(p, 'fore', -20, -88, -lean);
+          c.restore();
+        }
+      };
+      at(p, 'haft');
+      head(p, () => {
+        if (excited > 0.12 && !p.still) {
+          // too fast to see: a few half-seen places at once
+          const base = c.globalAlpha;
+          for (let i = 0; i < 3; i++) {
+            c.globalAlpha = base * (i ? 0.42 : 0.7);
+            wings(0.98 - i * 0.2 + 0.05 * Math.sin(run * 70 + i * 2), -0.1 + i * 0.12);
+          }
+          c.globalAlpha = base;
+        } else wings(0.93 + 0.07 * slow, 0.055 * slow);
+        headPart(p, 3.4);
+      });
+      if (p.ghost) return;
+      additive(c, () => {
+        // light slides along the glass
+        const g = (run * 0.42) % 1;
+        const a = Math.sin(g * Math.PI) * 0.5;
+        for (const side of [1, -1]) {
+          soft(c, -24 - g * 20, HY - side * (14 + g * 58), 10, '#a8ffe4', a);
+          soft(c, -4 + g * 32, HY - side * (14 + g * 46), 10, '#a8e4ff', a);
+        }
+        soft(c, -14, -80, 15, '#ff6aa8', 0.22 + 0.16 * Math.sin(run * 2.6));
+      });
+      if (!p.still) {
+        const u = (run % 5) / 3.6;
+        if (u < 1) {
+          const base = c.globalAlpha;
+          c.globalAlpha = base * clamp(u * 8, 0, 1) * clamp((1 - u) * 4, 0, 1);
+          free(p, 'leaf', -26 - u * 20 + Math.sin(u * 10) * 10, -52 + u * 74, 1.3 + Math.sin(u * 10 + 0.9) * 0.9, 0.5);
+          c.globalAlpha = base;
+        }
+      }
+      drift(p, 7, 0, -84, 110, 60, 26, 0.26, '#a8ffd8', 1.4, 68);
+      glints(p, [[-41, -150], [28, -140], [-14, -84], [-44, -92], [36, -80]], 6.5, '#b8ffe8');
+    },
+    impact(c, id, age, u) {
+      slam(c, age, u, '#5cffbe', 106);
+      if (age < 0.6) {
+        const k = 1 - age / 0.6;
+        const open = 1 - k ** 5;
+        ring(c, 0, u * 12, u * (26 + 280 * age), u * 7 * k, '#20e094', k, 0.42);
+        // a fan of glass wings unfolds out of the blow
+        const base = c.globalAlpha;
+        const s = u * (0.9 + 1.3 * open);
+        additive(c, () => {
+          for (let i = 0; i < 6; i++) {
+            const part = i % 2 ? 'hind' : 'fore';
+            const img = pic(id, part);
+            const b = SKIN_META[id]?.parts[part];
+            if (!img || !b) continue;
+            c.save();
+            c.globalAlpha = base * Math.min(1, k * 1.8) * 0.85;
+            c.rotate((i - 2.5) * 0.52 * open + (part === 'fore' ? 0.34 : -0.46));
+            c.scale(s, s);
+            c.drawImage(img, part === 'fore' ? b[0] + 19 : b[0] + 4, b[1] - HY, b[2], b[3]);
+            c.restore();
+          }
+        });
+        c.globalAlpha = base;
+      }
+      debris(c, id, 'leaf', age, u, 14, 340, 1.05, 1.12, 69);
+      sparks(c, age, u, 'star', ['#5cffbe', '#9fe8ff', '#ffffff'], 16, 320, 3.8, 0.8, 160, 70);
+    },
+  },
   amethyst: {
     rarity: 'EPIC',
     trail: TRAIL(['#4a08b0', '#b040ff', '#f4d8ff'], 'shard', 16, 1.2, 0.2, 0.5),
@@ -905,6 +1137,89 @@ const LOOKS: Record<string, Look> = {
   },
 
   // ------------------------------------------------------------ Legendary
+  sunscarab: {
+    rarity: 'LEGENDARY',
+    trail: TRAIL(['#067c8c', '#14d8c8', '#ffc22e', '#fff8d0'], 'star', 32, 1.32, 0.26, 0.42),
+    draw(p) {
+      const c = p.ctx;
+      const run = p.still ? 0 : p.t;
+      const open = scarabOpen(p);
+      const breath = Math.sin(run * 1.8);
+      const reach = 0.72 + 0.28 * p.spread;
+      const bob = open * -5 + breath * 0.8;
+      if (!p.ghost) {
+        soft(c, 0, -84, 108, '#043c50', 0.5);
+        additive(c, () => {
+          soft(c, 0, -132, 62 + 26 * open, '#ffa818', 0.42 + 0.08 * breath + 0.4 * open);
+          rays(c, 0, -132 + bob, 14, 58 + 46 * open + 4 * breath, 12, '#ffc83c', 0.42 + 0.5 * open, run * 0.25);
+        });
+      }
+      at(p, 'haft');
+      head(p, () => {
+        if (open > 0.02) {
+          for (const side of [-1, 1]) {
+            c.save();
+            c.scale(side, 1);
+            swung(p, 'wing', 6, -86, (1 - open) * 0.95 + Math.sin(run * 16) * 0.03 * open, reach * (0.3 + 0.7 * open), 0.35 + 0.65 * open);
+            c.restore();
+          }
+        }
+        // the sun stands between the arms and slowly turns
+        free(p, 'disc', 0, -132 + bob, Math.sin(run * 0.5) * 0.4, 1 + 0.08 * open + 0.015 * breath);
+        headPart(p, 3.2);
+        for (const side of [-1, 1]) {
+          c.save();
+          c.scale(side, 1);
+          swung(p, 'case', 9, -92, -open * 0.62, 1, 1, open * 5 * reach, open * -2);
+          c.restore();
+        }
+      });
+      if (p.ghost) return;
+      additive(c, () => {
+        soft(c, 0, -132 + bob, 17, '#fff0a0', 0.4 + 0.12 * breath + 0.3 * open);
+        soft(c, 0, -76, 34, '#ffc83c', 0.02 + open * 0.43); // never quite out: its glow is painted before the first fine blow
+      });
+      drift(p, 12, 0, -84, 104, 70, 34, 0.3, '#ffd86a', 1.5, 71);
+      glints(p, [[0, -148], [-33, -118], [33, -118], [-24, -92], [26, -70], [0, -52]], 7, '#ffe48a');
+    },
+    impact(c, id, age, u) {
+      slam(c, age, u, '#ffc030', 130);
+      if (age < 0.8) {
+        const k = 1 - age / 0.8;
+        const out = 1 - k ** 4;
+        additive(c, () => {
+          rays(c, 0, 0, u * 16, u * (80 + 250 * out), 14, '#ffc030', k, age * 0.9);
+          rays(c, 0, 0, u * 16, u * (50 + 170 * out), 10, '#fff0a0', k, -age * 1.3 + 0.2);
+          soft(c, 0, -u * 90 * out, u * (40 + 70 * k), '#ffb018', k);
+        });
+        // the sun leaves the blow on its own wings
+        const base = c.globalAlpha;
+        const s = u * (0.5 + 0.75 * out);
+        c.save();
+        c.translate(0, -u * 96 * out);
+        c.globalAlpha = base * Math.min(1, k * 2.4);
+        for (const part of ['wing', 'disc'] as const) {
+          const img = pic(id, part);
+          const b = SKIN_META[id]?.parts[part];
+          if (!img || !b) continue;
+          for (const side of part === 'wing' ? [-1, 1] : [1]) {
+            c.save();
+            c.scale(side * s, s);
+            if (part === 'wing') c.rotate(-0.12 * out);
+            c.drawImage(img, b[0], part === 'wing' ? b[1] + 92 : b[1], b[2], b[3]);
+            c.restore();
+          }
+        }
+        c.restore();
+        c.globalAlpha = base;
+        ring(c, 0, u * 12, u * (30 + 300 * out), u * 8 * k, '#ffd050', k, 0.42);
+        ring(c, 0, u * 12, u * (16 + 220 * out), u * 5 * k, '#20e0d0', k, 0.42);
+      }
+      puffs(c, age, 0.8, u, 11, '#ffe6a0', 92, 72);
+      sparks(c, age, u, 'shard', ['#ffe48a', '#ffc22e', '#fff6d0', '#e8d6a8'], 34, 400, 4.4, 1.0, 620, 73);
+      sparks(c, age, u, 'star', ['#ffd050', '#5cf5dc', '#ffffff'], 18, 340, 4.2, 0.95, 120, 74);
+    },
+  },
   phoenix: {
     rarity: 'LEGENDARY',
     half: 80,
@@ -1302,6 +1617,121 @@ const LOOKS: Record<string, Look> = {
       sparks(c, age, u, 'star', ['#ffd050', '#ff5cb0', '#80e0ff', '#ffffff'], 40, 420, 5, 1.1, 130, 46);
     },
   },
+  worldtree: {
+    rarity: 'CELESTIAL',
+    get trail() {
+      return SEASONS[seasonOf(mood.streak)]!.trail;
+    },
+    draw(p) {
+      const c = p.ctx;
+      const run = p.still ? 0 : p.t;
+      if (!seasonsWarm) {
+        // the seasons change in mid-swing: have every colour's glow painted before that
+        seasonsWarm = true;
+        for (const s of SEASONS) for (const col of [s.glow, ...s.spark, ...s.trail.bands]) soft(c, 0, HY, 0.5, col, 0.02);
+      }
+      tuck(p, 9);
+      const year = yearNow(p);
+      const now = Math.floor(year) % 4;
+      const k = year - Math.floor(year);
+      const turn = clamp(p.menu ? (k - 0.7) / 0.3 : k, 0, 1);
+      const here = SEASONS[now]!;
+      const next = SEASONS[(now + 1) % 4]!;
+      const lit = turn > 0.5 ? next : here;
+      const breath = Math.sin(run * 1.5);
+      if (!p.ghost) {
+        soft(c, 0, -100, 112, '#0a3a4c', 0.62); // a pool of night, so the light in the tree shows
+        additive(c, () => {
+          soft(c, 0, -100, 100 + 5 * breath, lit.glow, 0.34 + 0.06 * breath);
+          rays(c, 0, -100, 30, 104 + 6 * breath, 10, lit.glow, 0.3, run * 0.16);
+        });
+      }
+      // fireflies on two tipped paths, behind the crown and then before it
+      const flies = (front: boolean): void => {
+        if (p.ghost) return;
+        for (let i = 0; i < 9; i++) {
+          const o = orbit(run, i % 2 ? 0.34 : -0.3, (66 + (i % 3) * 6) * (0.8 + 0.2 * p.spread), 0.34, (i % 2 ? 0.8 : -0.62) + i * 0.02, i * 2.1);
+          if (o.depth > 0 !== front) continue;
+          const wink = 0.62 + 0.38 * Math.sin(run * 3.2 + i * 1.7);
+          mote(c, o.x, o.y - 18 + Math.sin(run * 2 + i) * 4, 2.1 + 0.7 * o.depth, i % 3 ? '#ffe86a' : lit.glow, wink);
+        }
+      };
+      flies(false);
+      at(p, 'haft');
+      if (!p.ghost) additive(c, () => soft(c, 0, 11, 19 + 2 * breath, '#3cffb0', 0.24 + 0.1 * breath)); // the seed in the roots
+      head(p, () => {
+        // the crown leans with the wind and shakes when it lands
+        const sway = Math.sin(run * 1.1) * 0.014 + p.flash * 0.05 * Math.sin(run * 60);
+        c.save();
+        c.translate(0, -62);
+        c.rotate(sway);
+        c.scale(1 + 0.008 * breath, 1 + 0.012 * breath);
+        c.translate(0, 62);
+        at(p, here.crown);
+        if (turn > 0.01) {
+          const base = c.globalAlpha;
+          c.globalAlpha = base * turn;
+          at(p, next.crown);
+          c.globalAlpha = base;
+        }
+        if (!p.ghost) shine(p, 'head', 3.2);
+        heat(p, 'head'); // every crown has the same outline
+        c.restore();
+      });
+      if (p.ghost) return;
+      flies(true);
+      if (!p.still) {
+        // leaves of the season let go, two at a time
+        const base = c.globalAlpha;
+        for (let i = 0; i < 3; i++) {
+          const u = (run * 0.24 + i / 3) % 1;
+          c.globalAlpha = base * clamp(u * 7, 0, 1) * clamp((1 - u) * 4, 0, 1);
+          free(p, lit.leaf, (i - 1) * 36 + Math.sin(u * 9 + i * 2) * 10, -78 + u * 78, Math.sin(u * 9 + i) * 1.1 + i, 0.42);
+        }
+        c.globalAlpha = base;
+      }
+      drift(p, 12, 0, -104, 118, 64, 20, 0.2, lit.glow, 1.5, 75);
+      glints(p, [[-40, -112], [28, -138], [46, -98], [-12, -144], [-4, -92], [0, 8]], 8, '#fffbd0');
+    },
+    impact(c, id, age, u) {
+      const s = SEASONS[seasonOf(mood.streak)]!;
+      slam(c, age, u, s.glow, 140);
+      const img = pic(id, s.leaf);
+      const b = SKIN_META[id]?.parts[s.leaf];
+      if (age < 0.9) {
+        const k = 1 - age / 0.9;
+        const out = 1 - k ** 3;
+        additive(c, () => {
+          soft(c, 0, -u * 20, u * (80 + 130 * out), s.glow, k * 0.75);
+          rays(c, 0, 0, u * 16, u * (80 + 230 * out), 10, s.glow, k * 0.9, age * 0.7);
+        });
+        for (let i = 0; i < 2; i++) {
+          const t = age - i * 0.12;
+          if (t > 0 && t < 0.62) ring(c, 0, u * 10, u * (24 + 300 * t), u * 7 * (1 - t / 0.62), i ? s.spark[0] : s.glow, 1 - t / 0.62, 0.42);
+        }
+        // two wreaths of leaves open and turn against each other
+        if (img && b) {
+          const base = c.globalAlpha;
+          c.globalAlpha = base * Math.min(1, k * 2.2);
+          for (let i = 0; i < 26; i++) {
+            const inner = i >= 16;
+            const n = inner ? 10 : 16;
+            const a = ((i % 16) / n) * TAU + age * (inner ? -2.2 : 1.5);
+            const d = u * (inner ? 16 + 92 * out : 24 + 150 * out);
+            const size = u * (inner ? 0.95 : 1.25) * (0.5 + 0.5 * Math.min(1, age * 9));
+            c.save();
+            c.translate(Math.cos(a) * d, Math.sin(a) * d * 0.62 - u * 14 * out);
+            c.rotate(a + (inner ? -0.5 : Math.PI + 0.5));
+            c.drawImage(img, b[0] * size, b[1] * size, b[2] * size, b[3] * size);
+            c.restore();
+          }
+          c.globalAlpha = base;
+        }
+      }
+      debris(c, id, s.leaf, age, u, 12, 400, 0.95, 1.14, 76);
+      sparks(c, age, u, 'star', s.spark, 32, 390, 4.6, 1.1, 90, 77);
+    },
+  },
 };
 
 // ---------------------------------------------------------------- stage
@@ -1382,7 +1812,7 @@ export function drawStageHammer(
     t: still ? 0 : time,
     squash: 1 + (pose.squash - 1) * 0.45,
     flash: ghost ? 0 : pose.flash ?? 0,
-    ghost, still, spread,
+    ghost, still, spread, down: still ? 0 : clamp(-pose.angle / 1.1, 0, 1), menu: false,
   });
   ctx.restore();
   drawHammerFire(ctx, pose, time);
@@ -1454,7 +1884,7 @@ export function drawSkinPortrait(
   ctx.translate(0, Math.sin(t * 2) * size * 0.012);
   ctx.scale(s, s);
   ctx.translate(-cx, -cy);
-  look.draw({ ctx, id, meta, t, squash: 1, flash: 0, ghost: false, still, spread: 1 });
+  look.draw({ ctx, id, meta, t, squash: 1, flash: 0, ghost: false, still, spread: 1, down: 0, menu: true });
   ctx.restore();
 }
 

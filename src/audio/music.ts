@@ -1,7 +1,7 @@
 /**
- * The soundtrack player. Six composed pieces (music/compose.py, rendered by music/render.py) are
+ * The soundtrack player. Seven composed pieces (music/compose.py, rendered by music/render.py) are
  * fetched from audio/music/ on demand and looped through Web Audio: the title theme, two workshop
- * themes and a quiet interlude that take turns, the Deep Dig and the Gold Fever piece. Changes
+ * themes and a quiet interlude that take turns, the Deep Dig, the Gold Fever and the Titan piece. Changes
  * crossfade (the old piece keeps playing until the new one is in), and each theme remembers its
  * place through fever, pauses and the music switch. The eight places (`setPlace`, see score.ts)
  * each order the workshop pieces their own way, colour the room and add a sparse synthesised layer
@@ -13,6 +13,7 @@
  */
 import { LOOP_START, TRACKS, type TrackId } from '../assets/music/tracks';
 import { decodeAudio, fetchAudio } from './files';
+import { clipOf, onItsWay, type Clip } from './packs';
 import { INSTRUMENTS, renderInstrument, zoneFor, type InstrumentName } from './instruments';
 import {
   layerNotes, PLACES, SynthArranger, type Motif, type Note, type Place, type Scene,
@@ -31,7 +32,7 @@ const LAYER: Record<Motif, number> = {
   drops: 1.1, drone: 0.7, strum: 2.2, glass: 1.6, frost: 0.65, embers: 1.2, court: 1.55, stars: 0.65,
 };
 /** Crossfade lengths in seconds. */
-const FADE = { resume: 1.2, scene: 2.2, rotate: 5, toFever: 0.8, fromFever: 2.2, stop: 0.25 };
+const FADE = { resume: 1.2, scene: 2.2, rotate: 5, toFever: 0.8, toTitan: 0.9, fromFever: 2.2, stop: 0.25 };
 /** Level at the middle of a fade: two pieces crossing keep the loudness even. */
 const HALF = 0.71;
 
@@ -119,7 +120,7 @@ function buildRoom(ctx: BaseAudioContext, out: AudioNode): Room {
   return { input, low, high, hall, echo, delay };
 }
 
-async function decode(ctx: BaseAudioContext, id: TrackId): Promise<AudioBuffer> {
+async function decode(ctx: BaseAudioContext, id: TrackId, urgent: boolean): Promise<AudioBuffer> {
   const data = await fetchAudio(PIECES[id].file);
   let decoder: BaseAudioContext = ctx;
   try {
@@ -127,7 +128,7 @@ async function decode(ctx: BaseAudioContext, id: TrackId): Promise<AudioBuffer> 
   } catch {
     // Some browsers refuse the low rate: the live context decodes instead, at its own.
   }
-  const buffer = await decodeAudio(decoder, data);
+  const buffer = await decodeAudio(decoder, data, urgent);
   if (buffer.duration < LOOP_START + PIECES[id].loop) throw new Error(`short track ${id}`);
   return buffer;
 }
@@ -187,7 +188,7 @@ export class Arranger {
     const id = this.wanted();
     if (this.early?.id === id) return;
     try {
-      this.early = { id, buffer: decode(new OfflineAudioContext(2, 1, DECODE_RATE), id) };
+      this.early = { id, buffer: decode(new OfflineAudioContext(2, 1, DECODE_RATE), id, true) };
       // Reported (and stood in for) when the player asks for it.
       this.early.buffer.catch(() => {});
     } catch {
@@ -195,7 +196,7 @@ export class Arranger {
     }
   }
 
-  /** The place (tier 1..8) the player is working in: order, room and layer follow it. */
+  /** The place (tier 1 and up) the player is working in: order, room and layer follow it. */
   setPlace(tier: number): void {
     const place = Math.min(PLACES.length, Math.max(1, Math.round(tier) || 1)) - 1;
     if (place === this.place) return;
@@ -219,10 +220,10 @@ export class Arranger {
     this.scene = scene;
     // A fever pauses with the workshop and is still on afterwards; a new session starts without.
     if (scene === 'title') this.fever = false;
-    this.fadeIn = FADE.scene;
+    this.fadeIn = scene === 'titan' ? FADE.toTitan : FADE.scene;
     this.synth.setScene(scene);
     if (scene === 'title') this.positions.delete('title');
-    if (scene === 'dig') this.positions.delete('dig');
+    if (scene === 'dig' || scene === 'titan') this.positions.delete(scene);
     // The piece playing now carries on until the new one has arrived (see `schedule`).
     if (this.ctx) this.load(this.wanted());
   }
@@ -281,7 +282,7 @@ export class Arranger {
 
   private wanted(): TrackId {
     if (this.scene === 'title') return 'title';
-    if (this.scene === 'dig') return 'dig';
+    if (this.scene === 'dig' || this.scene === 'titan') return this.scene;
     return this.fever ? 'fever' : this.setting.order[this.step]![0];
   }
 
@@ -322,8 +323,12 @@ export class Arranger {
     to(room.delay.delayTime, (p.echoBeats * 60) / 94);
   }
 
-  private sample(name: InstrumentName, zone: number): AudioBuffer {
+  /** A baked note where there is one. Null: it is on its way, and this one goes unplayed. */
+  private sample(name: InstrumentName, zone: number): Clip | null {
     const key = `${name}:${zone}`;
+    const baked = clipOf(`@${key}`);
+    if (baked) return baked;
+    if (onItsWay(`@${key}`)) return null;
     let buffer = this.samples.get(key);
     if (!buffer) {
       const data = renderInstrument(name, zone);
@@ -331,13 +336,13 @@ export class Arranger {
       buffer.getChannelData(0).set(data);
       this.samples.set(key, buffer);
     }
-    return buffer;
+    return { buffer, start: 0, dur: buffer.duration };
   }
 
   /** The place's sparse notes, on the beat grid and chords of the piece that is playing. */
   private writeLayer(now: number, until: number): void {
     const deck = this.deck;
-    if (!deck || (deck.id !== 'rest' && deck.id !== 'bench' && deck.id !== 'grotto')) return;
+    if (!deck || (deck.id !== 'rest' && deck.id !== 'bench' && deck.id !== 'grotto' && deck.id !== 'titan')) return;
     const rest = deck.id === 'rest';
     const track = PIECES[deck.id];
     const chart = track.chart!.split('|');
@@ -363,11 +368,15 @@ export class Arranger {
     const ctx = this.ctx!;
     const inst = INSTRUMENTS[name];
     const zone = zoneFor(name, midi);
-    const buffer = this.sample(name, zone);
+    const clip = this.sample(name, zone);
+    if (!clip) return;
     const src = ctx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = clip.buffer;
     src.loop = !!inst.loop;
-    src.playbackRate.value = Math.pow(2, (midi - zone) / 12);
+    src.loopStart = clip.start;
+    src.loopEnd = clip.start + clip.dur;
+    const rate = Math.pow(2, (midi - zone) / 12);
+    src.playbackRate.value = rate;
     const gain = ctx.createGain();
     const level = vel * inst.level * LAYER[this.setting.motif];
     const attack = Math.max(0.005, Math.min(inst.attack, length * 0.5));
@@ -389,8 +398,10 @@ export class Arranger {
       src.disconnect();
       tail.disconnect();
     };
-    src.start(at);
-    src.stop(at + Math.max(attack, length) + release * 2);
+    const end = Math.max(attack, length) + release * 2;
+    src.start(at, clip.start);
+    // Its neighbour in the pack must never be heard.
+    src.stop(at + (inst.loop ? end : Math.min(end, clip.dur / rate)));
   }
 
   private load(id: TrackId): void {
@@ -399,7 +410,7 @@ export class Arranger {
     const failedAt = this.broken.get(id);
     if (failedAt !== undefined && ctx.currentTime - failedAt < RETRY) return;
     this.buffers.set(id, null);
-    const ready = this.early?.id === id ? this.early.buffer : decode(ctx, id);
+    const ready = this.early?.id === id ? this.early.buffer : decode(ctx, id, id === this.wanted());
     if (this.early?.id === id) this.early = null;
     ready.then(
       (buffer) => {
@@ -425,7 +436,7 @@ export class Arranger {
       gain.gain.linearRampToValueAtTime(HALF, at + this.fadeIn / 2);
       gain.gain.linearRampToValueAtTime(1, at + this.fadeIn);
       // The workshop pieces go through the place's room; the others play as mastered.
-      const own = id === 'title' || id === 'fever' || id === 'dig' || !this.room;
+      const own = id === 'title' || id === 'fever' || id === 'dig' || id === 'titan' || !this.room;
       gain.connect(own ? this.out! : this.room!.input);
       const src = ctx.createBufferSource();
       src.buffer = this.buffers.get(id)!;

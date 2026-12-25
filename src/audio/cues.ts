@@ -33,7 +33,7 @@ export type StemName = (typeof STEM_NAMES)[number];
 export interface CueDef {
   dur: number;
   /** Target loudness at the speaker, LUFS over the loudest 400 ms. */
-  lufs: number;
+  lufs: number | readonly number[];
   /** 1 ticks and pickups, 2 small cues, 3 strikes, 4 rewards, 5 celebrations. */
   prio: number;
   /** Seconds the music steps back while this plays. */
@@ -45,6 +45,8 @@ export interface CueDef {
   bus: BusName;
   /** Number of different takes, to stop repeats sounding mechanical. */
   variants?: number;
+  /** A written ladder of takes instead: the caller says which one, and none of them is varied. */
+  steps?: number;
   /** Random playback-rate spread of those takes (default 0.025; small for tuned sounds). */
   jitter?: number;
   render: (b: Buf, v: number) => void;
@@ -129,7 +131,27 @@ const thudOf = (v: number): StemName => THUDS[v % 3]!;
 // MIDI note numbers (the game and its music live in C and F major).
 const C4 = 60, E4 = 64, G4 = 67, A4 = 69;
 const C5 = 72, D5 = 74, E5 = 76, F5 = 77, G5 = 79, A5 = 81;
-const C6 = 84, D6 = 86, E6 = 88, F6 = 89, G6 = 91, A6 = 93, C7 = 96;
+const C6 = 84, D6 = 86, E6 = 88, F6 = 89, FS6 = 90, G6 = 91, A6 = 93, C7 = 96;
+const D4 = 62, F4 = 65;
+
+/** The pentatonic stairs a frenzy climbs: twelve steps, then it holds. */
+const STAIRS = [C5, D5, E5, G5, A5, C6, D6, E6, G6, A6, C7, C7 + 2, C7 + 4];
+
+/** A throat of stone: rough low noise that opens and closes, over a sagging drone. */
+function roar(b: Buf, t: number, dur: number, amp: number, pitch = 58): void {
+  noise(b, t, amp, { type: 'bp', f: 170, to: 330, q: 1.3, a: dur * 0.3, tau: dur * 0.35, dur, am: [23, 0.55] });
+  noise(b, t + 0.05, amp * 0.55, { type: 'bp', f: 620, to: 380, q: 1.6, a: dur * 0.25, tau: dur * 0.3, dur: dur * 0.9, am: [31, 0.6] });
+  for (const [k, a] of [[1, 0.5], [2.02, 0.4], [3.01, 0.26], [4.03, 0.16]] as const) {
+    tone(b, t, pitch * k, amp * a, { to: pitch * k * 0.72, glide: dur, a: dur * 0.2, tau: dur * 0.4, dur, shape: 'tri', am: [23, 0.4] });
+  }
+}
+
+/** The big drum of the Titan fights. */
+function drum(b: Buf, t: number, amp: number, semi = 0): void {
+  s(b, 'timp', t, amp, semi);
+  s(b, 'thudB', t, amp * 0.9, -4 + semi / 2);
+  s(b, 'boom', t, amp * 0.4, 2 + semi / 2, { dur: 0.5 });
+}
 
 // ---------- Cue table ----------
 
@@ -336,14 +358,17 @@ export const CUES = {
       s(b, thudOf(v + 1), 0.12 + b.rand() * 0.02, 0.16, 2, { dur: 0.2 });
     },
   },
+  /** Several tons land: the bench jumps and the tools on it rattle. */
   megaThud: {
-    dur: 1.1, lufs: -19, prio: 4, bus: 'perc', lp: 5500,
+    dur: 1.5, lufs: -15, prio: 5, bus: 'perc', lp: 5500, duck: 0.7, duckTo: 0.4,
     render: (b) => {
-      s(b, 'thudB', 0, 1, -4);
-      s(b, 'boom', 0, 0.55, 2);
-      s(b, 'crackC', 0.02, 0.35, -4);
-      s(b, 'debrisB', 0.08, 0.35, -3);
-      s(b, 'thudA', 0.17, 0.35, -2);
+      s(b, 'thudB', 0, 1, -5);
+      s(b, 'boom', 0, 0.8, 1);
+      s(b, 'timp', 0, 0.55, -5);
+      s(b, 'crackC', 0.02, 0.4, -4);
+      s(b, 'debrisB', 0.08, 0.4, -3);
+      s(b, 'thudA', 0.19, 0.4, -2);
+      for (const [at, semi] of [[0.2, 7], [0.27, 12], [0.36, 4]] as const) s(b, 'anvil', at, 0.07, semi, { dur: 0.2 });
       note(b, 'bell', G4, 0.13, 0.13);
     },
   },
@@ -599,14 +624,51 @@ export const CUES = {
       s(b, 'sparkle', 0.36, 0.32);
     },
   },
+  /** The stone chips: a glassy crack, then a small shrug. */
   recutFail: {
-    dur: 0.9, lufs: -23, prio: 4, bus: 'perc', lp: 4000,
+    dur: 1.1, lufs: -20, prio: 4, bus: 'perc', lp: 6000,
     render: (b) => {
-      s(b, 'crackC', 0, 0.7, -5);
-      s(b, 'thudB', 0, 0.5, -2);
-      s(b, 'debrisA', 0.08, 0.25, -5);
-      note(b, 'marimba', A4, 0.13, 0.55);
-      note(b, 'marimba', E4, 0.28, 0.6);
+      s(b, 'crackB', 0, 0.8, 4);
+      s(b, 'shatter', 0.006, 0.3, 3, { dur: 0.4 });
+      note(b, 'celesta', FS6, 0, 0.16, { dur: 0.25 });
+      s(b, 'thudB', 0, 0.4, -2);
+      s(b, 'debrisA', 0.08, 0.25, 3);
+      note(b, 'marimba', A4, 0.2, 0.5);
+      note(b, 'marimba', E4, 0.35, 0.55);
+    },
+  },
+  /** A clean cut: the blade rings, a step higher for every cut in a row. */
+  recutCut: {
+    dur: 1.4, lufs: [-18, -16.5, -15], prio: 5, bus: 'chime', steps: 3, lp: 7000, duck: 0.6,
+    render: (b, v) => {
+      const root = [G5, A5, C6][v]!;
+      noise(b, 0, 0.16, { type: 'bp', f: 2600, to: 6200, q: 1.4, a: 0.05, tau: 0.03 });
+      s(b, 'anvil', 0.05, 0.42, 7 + v * 2, { dur: 0.7 });
+      s(b, 'crackA', 0.05, 0.3, 5);
+      run(b, 'celesta', 0.07, [root, root + (v === 1 ? 3 : 4), root + 7, root + 12], 0.055, 0.5);
+      note(b, 'vibes', root - 12, 0.07, 0.4);
+      s(b, 'sparkle', 0.18, 0.2 + v * 0.05, 0, { dur: 0.9 });
+    },
+  },
+  /** Asked again: two held breaths, a little higher for the later cut. */
+  recutAgain: {
+    dur: 1.1, lufs: -25, prio: 3, bus: 'chime', steps: 3, lp: 5000,
+    render: (b, v) => {
+      s(b, 'strings', 0, 0.35, v * 2, { a: 0.25, dur: 1.0 });
+      note(b, 'marimba', D5 + v * 2, 0.02, 0.5);
+      note(b, 'marimba', D5 + v * 2, 0.24, 0.6);
+      note(b, 'celesta', A5 + v * 2, 0.24, 0.2);
+    },
+  },
+  /** Taking the money: a stamp on the bill, then coins. */
+  recutBank: {
+    dur: 1.2, lufs: -17, prio: 4, bus: 'ui', lp: 6000,
+    render: (b) => {
+      s(b, 'thudA', 0, 0.8, 1, { dur: 0.2 });
+      s(b, 'knock', 0, 0.8, -6);
+      coins(b, 0.1, 0.4, 14, 0.6);
+      run(b, 'celesta', 0.12, [G5, C6, E6], 0.06, 0.4);
+      note(b, 'harp', C5, 0.12, 0.4);
     },
   },
 
@@ -640,11 +702,421 @@ export const CUES = {
       note(b, 'celesta', A6, 0.15, 0.45);
     },
   },
+  /** The streak breaks: a pane cracks and its pieces fall. */
   streakLost: {
-    dur: 0.6, lufs: -32, prio: 2, bus: 'chime', lp: 3000,
+    dur: 1.3, lufs: -23, prio: 3, bus: 'chime', lp: 5600,
     render: (b) => {
-      note(b, 'marimba', E5, 0, 0.7, { a: 0.008 });
-      note(b, 'marimba', C5, 0.14, 0.7, { a: 0.008 });
+      s(b, 'crackA', 0, 0.6, 5);
+      s(b, 'shatter', 0.01, 0.4, 2, { dur: 0.45 });
+      run(b, 'celesta', 0.05, [G6, E6, C6, A5, F5], 0.085, 0.42, { dur: 0.3 });
+      note(b, 'marimba', C5, 0.5, 0.5);
+      s(b, 'debrisA', 0.3, 0.14, 5, { dur: 0.6 });
+    },
+  },
+  /** Part of the streak slips away: a soft slide, no scolding. */
+  streakDrop: {
+    dur: 0.6, lufs: -28, prio: 2, bus: 'chime', lp: 3600,
+    render: (b) => {
+      tone(b, 0, 587, 0.3, { to: 392, glide: 0.22, a: 0.02, tau: 0.09, shape: 'tri' });
+      note(b, 'marimba', G5, 0, 0.5, { dur: 0.2 });
+      note(b, 'marimba', D5, 0.13, 0.55);
+      s(b, 'whoosh', 0, 0.2, -5);
+    },
+  },
+  /** The six rungs of the streak ladder, each fuller than the one below. */
+  streakStep: {
+    dur: 2.8, lufs: [-21, -19.5, -18, -16, -14, -11.5], prio: 5, bus: 'chime', steps: 6, duck: 0.9, duckTo: 0.45, lp: 6800,
+    render: (b, v) => {
+      const root = [C5, D5, E5, G5, A5, C6][v]!;
+      const end = [0.9, 1.1, 1.3, 1.7, 2.1, 2.8][v]!;
+      const chord = v === 1 || v === 2 || v === 4 ? [0, 3, 7, 12] : [0, 4, 7, 12];
+      const o = { dur: end };
+      run(b, 'celesta', 0, chord.slice(0, Math.min(4, 2 + v)).map((x) => root + x), 0.06, 0.5, o);
+      run(b, 'harp', 0, chord.map((x) => root - 12 + x), 0.06, 0.35, o);
+      if (v >= 1) s(b, 'sparkle', 0.12, 0.12 + v * 0.04, 0, { dur: end - 0.15 });
+      if (v >= 2) note(b, 'bell', root - 12, 0.18, 0.2, o);
+      if (v >= 3) {
+        s(b, 'stab', 0, 0.3 + (v - 3) * 0.1, root - C6);
+        s(b, 'gliss', 0.03, 0.3);
+      }
+      if (v >= 4) {
+        s(b, 'horns', 0.2, 0.5, v === 4 ? -3 : 0);
+        s(b, 'timp', 0.2, 0.4);
+      }
+      if (v >= 5) {
+        s(b, 'cymbal', 0, 0.2, 0, { from: 0.9 });
+        s(b, 'choir', 0.2, 0.45);
+        s(b, 'boom', 0.2, 0.4, 2);
+        coins(b, 0.35, 0.14, 26, 1.4);
+        run(b, 'celesta', 0.42, [C6, E6, G6, C7], 0.09, 0.4);
+      }
+    },
+  },
+  /** One bar of the gold pulse that runs under a frenzy, at the fever piece's tempo. */
+  feverPulse: {
+    dur: 2.106, lufs: -33, prio: 2, bus: 'ui', lp: 5200,
+    render: (b) => {
+      for (let i = 0; i < 16; i++) {
+        const at = i * (60 / 114 / 4);
+        const loud = i % 4 === 0 ? 1 : i % 2 === 0 ? 0.55 : 0.28;
+        s(b, i % 2 ? 'coinB' : 'coinA', at, loud * 0.6, -5, { dur: 0.09 });
+        if (i % 4 === 0) note(b, 'marimba', C6, at, 0.35, { dur: 0.1 });
+      }
+    },
+  },
+  /** A tap on gold: a small bell made of a coin, higher for every hit in a row. */
+  frenzyHit: {
+    dur: 0.42, lufs: -25, prio: 3, bus: 'perc', steps: 13, lp: 6200,
+    render: (b, v) => {
+      const m = STAIRS[v]!;
+      s(b, crackOf(v), 0, 0.28, 3, { dur: 0.1 });
+      s(b, v % 2 ? 'coinA' : 'coinB', 0, 0.4, -4 + v * 0.5, { dur: 0.2 });
+      note(b, 'celesta', m, 0.002, 0.6, { dur: 0.36 });
+      note(b, 'bell', m, 0.002, 0.14, { dur: 0.3 });
+    },
+  },
+  /** A gold rock gives way and spills. */
+  frenzyBreak: {
+    dur: 0.62, lufs: -22, prio: 3, bus: 'perc', variants: 3, lp: 5600, jitter: 0.03,
+    render: (b, v) => {
+      s(b, 'break', 0, 0.5, [2, 4, 0][v % 3]!, { dur: 0.3 });
+      s(b, thudOf(v), 0, 0.5, 2, { dur: 0.2 });
+      coins(b, 0.03, 0.42, 9, 0.36);
+    },
+  },
+  /** The giant rolls up as it is struck; the last step is held. */
+  giantHit: {
+    dur: 0.75, lufs: [-20, -19, -18, -17.5, -17, -16.5, -16, -15.5], prio: 4, bus: 'perc', steps: 8, lp: 5600,
+    render: (b, v) => {
+      s(b, 'thudB', 0, 0.9, -3 + v * 0.5);
+      s(b, 'boom', 0, 0.35, 2 + v * 0.7, { dur: 0.4 });
+      s(b, 'roll', 0.03, 0.3 + v * 0.05, v * 1.5, { a: 0.05, dur: 0.5 });
+      note(b, 'bell', STAIRS[v]! - 12, 0.004, 0.32, { dur: 0.6 });
+      coins(b, 0.03, 0.3, 6 + v, 0.34);
+    },
+  },
+  /** The total runs up: ticks that crowd together towards the end. */
+  frenzyCount: {
+    dur: 1.2, lufs: -25, prio: 4, bus: 'ui', lp: 5600,
+    render: (b) => {
+      let at = 0;
+      for (let i = 0; at < 1.08; i++) {
+        s(b, i % 2 ? 'coinA' : 'coinB', at, 0.35 + at * 0.35, -6 + at * 9, { dur: 0.09 });
+        note(b, 'marimba', C5 + Math.round(at * 12), at, 0.3 + at * 0.2, { dur: 0.09 });
+        at += 0.115 - 0.075 * Math.min(1, at / 0.9);
+      }
+    },
+  },
+  frenzyTotal: {
+    dur: 2.3, lufs: -14.5, prio: 5, bus: 'chime', duck: 1.5, duckTo: 0.35,
+    render: (b) => {
+      s(b, 'stab', 0, 0.55, -5);
+      s(b, 'stab', 0.15, 0.6);
+      s(b, 'horns', 0.3, 0.7);
+      s(b, 'timp', 0.3, 0.45);
+      coins(b, 0.05, 0.28, 34, 1.3);
+      run(b, 'celesta', 0.3, [C6, E6, G6, C7], 0.075, 0.42);
+      note(b, 'bell', C5, 0.3, 0.3);
+      s(b, 'sparkle', 0.45, 0.3);
+    },
+  },
+  /** A new best: the same fanfare goes on to a second, higher hall. */
+  frenzyBest: {
+    dur: 3.8, lufs: -11, prio: 5, bus: 'chime', duck: 2.8, duckTo: 0.22,
+    render: (b) => {
+      s(b, 'stab', 0, 0.55, -5);
+      s(b, 'stab', 0.15, 0.6);
+      s(b, 'horns', 0.3, 0.7);
+      s(b, 'timp', 0.3, 0.5);
+      s(b, 'cymbal', 0, 0.3, 0, { from: 0.25 });
+      coins(b, 0.05, 0.26, 60, 2.4);
+      run(b, 'harp', 0.3, [C5, E5, G5, C6, E6, G6], 0.075, 0.4);
+      s(b, 'boom', 0.9, 0.7, 2);
+      s(b, 'timp', 0.9, 0.7);
+      s(b, 'horns', 0.9, 0.85, 5);
+      s(b, 'choir', 0.9, 0.6, 5);
+      s(b, 'gliss', 0.86, 0.45);
+      note(b, 'bell', F5, 0.9, 0.4);
+      run(b, 'celesta', 1.0, [F6, A6, C7, C7 + 5], 0.09, 0.42);
+      s(b, 'sparkle', 1.05, 0.4);
+      s(b, 'sparkle', 2.0, 0.22, -5);
+    },
+  },
+  /** Weak spots light up on a Mega rock. */
+  megaSpots: {
+    dur: 0.7, lufs: -25, prio: 3, bus: 'chime', lp: 6500,
+    render: (b) => {
+      run(b, 'celesta', 0, [E6, G6, C7], 0.07, 0.5, { dur: 0.4 });
+      noise(b, 0, 0.05, { type: 'hp', f: 3500, a: 0.12, tau: 0.08 });
+      s(b, 'sparkle', 0.1, 0.16, 0, { dur: 0.45 });
+    },
+  },
+  /** A weak spot struck: a quick bright chip, climbing. */
+  megaSpot: {
+    dur: 0.6, lufs: -19, prio: 4, bus: 'perc', steps: 5, lp: 6800,
+    render: (b, v) => {
+      const m = [C6, E6, G6, A6, C7][v]!;
+      s(b, crackOf(v), 0, 0.7, 5);
+      s(b, 'anvil', 0, 0.2, 12, { dur: 0.2 });
+      note(b, 'celesta', m, 0.004, 0.6, { dur: 0.5 });
+      note(b, 'celesta', m + 12, 0.04, 0.18, { dur: 0.3 });
+      s(b, 'debrisA', 0.03, 0.2, 6, { dur: 0.3 });
+    },
+  },
+  /**
+   * A plain shell turns out to hide better: one note per step of rarity over a held breath. The last
+   * lands as the shell changes colour, at 0.32, 0.39 or 0.51 s.
+   */
+  jump: {
+    dur: 1.2, lufs: [-20, -17.5, -15.5], prio: 5, bus: 'chime', steps: 3, lp: 6500, duck: 0.5, duckTo: 0.2,
+    render: (b, v) => {
+      const line = [[D5, A5], [D5, A5, D6], [D5, A5, D6, FS6]][v]!;
+      const at = [0.32, 0.39, 0.51][v]!;
+      s(b, 'riser', 0, 0.35, 0, { from: 2.15 - at, a: 0.03, dur: at + 0.05 });
+      line.forEach((m, i) => {
+        const t = 0.02 + ((at - 0.02) * i) / (line.length - 1);
+        const last = i === line.length - 1;
+        note(b, 'celesta', m, t, last ? 0.75 : 0.5, { dur: last ? 0.65 : 0.3 });
+        note(b, 'vibes', m - 12, t, last ? 0.5 : 0.3, { dur: 0.4 });
+      });
+      s(b, 'sparkle', at, 0.24 + v * 0.06, 0, { dur: 0.6 });
+    },
+  },
+  /** The needle of the next rock moves differently: "look". One little figure per pattern. */
+  patternLook: {
+    dur: 0.4, lufs: -30, prio: 2, bus: 'ui', steps: 4, lp: 5000,
+    render: (b, v) => {
+      const [x, y] = [[E6, G6], [G6, G6], [C6, D6], [G6, E6]][v]!;
+      note(b, 'marimba', x!, 0, 0.6, { dur: 0.14 });
+      note(b, 'marimba', y!, 0.1, 0.65, { dur: 0.25 });
+      note(b, 'celesta', y!, 0.1, 0.25, { dur: 0.25 });
+    },
+  },
+
+  // ----- Rare company -----
+  /** The room holds its breath: air drawn in, then nothing. */
+  radiantHush: {
+    dur: 0.75, lufs: -30, prio: 5, bus: 'chime', lp: 5000, duck: 0.65, duckTo: 0.04,
+    render: (b) => {
+      noise(b, 0, 0.5, { type: 'bp', f: 500, to: 3400, q: 1.1, a: 0.42, tau: 0.03, dur: 0.6 });
+      s(b, 'choir', 0, 0.16, 12, { a: 0.4, dur: 0.6 });
+    },
+  },
+  /** Pure light: high bells over a glass chord that takes its time to leave. */
+  radiantChime: {
+    dur: 4.4, lufs: -13, prio: 5, bus: 'chime', duck: 3, duckTo: 0.12, lp: 9000,
+    render: (b) => {
+      for (const [m, a] of [[C6, 0.3], [G6, 0.24], [C7, 0.2], [C7 + 4, 0.14], [C7 + 7, 0.09]] as const) {
+        const f = 440 * Math.pow(2, (m - 69) / 12);
+        tone(b, 0.01, f, a, { a: 0.01, tau: 1.0, dur: 4.2, am: [4.5, 0.18] });
+        tone(b, 0.01, f * 1.003, a * 0.6, { a: 0.02, tau: 1.2, dur: 4.2 });
+      }
+      note(b, 'bell', C6, 0, 0.4);
+      s(b, 'choir', 0.05, 0.5, 12, { a: 0.08 });
+      s(b, 'choir', 0.9, 0.3, 7, { a: 0.4 });
+      run(b, 'celesta', 0.12, [G6, C7, C7 + 4, C7 + 7, C7 + 12], 0.09, 0.4);
+      run(b, 'harp', 0.1, [C5, G5, C6, E6, G6, C7], 0.07, 0.3);
+      s(b, 'sparkle', 0.1, 0.45, 5);
+      s(b, 'sparkle', 1.0, 0.3, 0);
+      s(b, 'sparkle', 2.1, 0.18, -5);
+    },
+  },
+  /** A little cart on worn wooden wheels: one turn of a loop. */
+  moleRoll: {
+    dur: 2.4, lufs: -36, prio: 2, bus: 'perc', lp: 3200,
+    render: (b) => {
+      noise(b, 0, 0.12, { type: 'lp', f: 320, q: 0.8, a: 0.05, tau: 1e4, dur: 2.4, am: [7.5, 0.5] });
+      for (let i = 0; i < 16; i++) {
+        const at = i * 0.15 + (i % 2 ? 0.045 : 0);
+        s(b, 'knock', at, (i % 2 ? 0.45 : 0.75) * (0.8 + b.rand() * 0.2), (i % 4 === 0 ? -7 : -3) + b.rand(), { dur: 0.1 });
+      }
+      for (const at of [0.5, 1.7]) tone(b, at, 1500, 0.05, { to: 1850, glide: 0.09, a: 0.02, tau: 0.03, shape: 'tri' });
+    },
+  },
+  /** A surprised squeak, and the prize. */
+  moleCatch: {
+    dur: 1.2, lufs: -18, prio: 4, bus: 'chime', lp: 6800,
+    render: (b) => {
+      tone(b, 0, 780, 0.4, { to: 1650, glide: 0.07, a: 0.006, tau: 0.035, shape: 'tri', vib: [28, 0.03] });
+      tone(b, 0.11, 1250, 0.34, { to: 2100, glide: 0.06, a: 0.006, tau: 0.03, shape: 'tri' });
+      s(b, 'knock', 0, 0.6, -2);
+      run(b, 'celesta', 0.2, [G5, C6, E6, G6], 0.06, 0.55);
+      note(b, 'harp', C5, 0.2, 0.4);
+      coins(b, 0.24, 0.2, 7, 0.35);
+      s(b, 'sparkle', 0.32, 0.22, 0, { dur: 0.8 });
+    },
+  },
+  /** Off to another place: air rushing by, then that place's first chord in its own voice. */
+  travel: {
+    dur: 2.3, lufs: -19, prio: 4, bus: 'chime', steps: 9, lp: 6500, duck: 1.2, duckTo: 0.4,
+    render: (b, v) => {
+      noise(b, 0, 0.4, { type: 'bp', f: 350, to: 3200, q: 0.9, a: 0.26, tau: 0.07, dur: 0.55 });
+      s(b, 'whoosh', 0.08, 0.5, -4);
+      const at = 0.36;
+      const c = [[C5, E5, G5, C6], [D4, A4, D5, F5], [E4, G4, C5, E5], [F4, C5, E5, A5], [A5, C6, E6, A6],
+        [D4, F4, A4, D5], [F4, A4, C5, F5], [G5, C6, D6, G6], [F5, G5, C6, E6]][v]!;
+      const o = { dur: 1.85 };
+      if (v === 0) run(b, 'marimba', at, c, 0.07, 0.6, o);
+      if (v === 1) s(b, 'horns', at, 0.45, -10);
+      if (v === 1 || v === 5) s(b, 'boom', at, 0.45);
+      if (v === 2) run(b, 'harp', at, [...c, c[3]! + 7], 0.1, 0.6, o);
+      if (v === 3) run(b, 'bell', at, c, 0.09, 0.3, o);
+      if (v === 4) run(b, 'celesta', at, [...c].reverse(), 0.13, 0.5, o);
+      if (v === 5) {
+        s(b, 'debrisB', at, 0.25, -7);
+        s(b, 'strings', at, 0.5, -10, { a: 0.08 });
+      }
+      if (v === 6) {
+        s(b, 'horns', at, 0.6, 5);
+        s(b, 'strings', at, 0.4, 5);
+      }
+      if (v === 7) s(b, 'choir', at, 0.6, 7, { a: 0.1 });
+      if (v === 8) {
+        noise(b, at - 0.1, 0.16, { type: 'lp', f: 900, to: 400, q: 0.7, a: 0.4, tau: 0.35, dur: 1.9 });
+        run(b, 'vibes', at, c, 0.1, 0.5, o);
+      }
+      run(b, 'harp', at, c, 0.05, 0.35, o);
+      note(b, 'vibes', c[0]!, at, 0.4, o);
+      s(b, 'sparkle', at + 0.1, 0.14, 0, { dur: 1 });
+    },
+  },
+
+  // ----- Titans -----
+  /** Something very large wakes up. */
+  titanIntro: {
+    dur: 3.6, lufs: -12, prio: 5, bus: 'perc', duck: 2.8, duckTo: 0.15, lp: 5200,
+    render: (b) => {
+      drum(b, 0, 0.9, -5);
+      s(b, 'roll', 0.2, 0.4, -5, { a: 0.3 });
+      drum(b, 0.62, 1, -5);
+      roar(b, 0.62, 2.0, 0.8, 55);
+      s(b, 'horns', 0.66, 0.6, -10);
+      s(b, 'horns', 1.7, 0.45, -5);
+      s(b, 'debrisB', 0.75, 0.4, -5);
+      s(b, 'debrisA', 1.5, 0.25, -7);
+      note(b, 'bell', D4, 0.62, 0.3);
+    },
+  },
+  /** A weak spot opens: a glint with a point to it. */
+  titanSpot: {
+    dur: 0.42, lufs: -28, prio: 2, bus: 'chime', variants: 3, lp: 6000, jitter: 0.004,
+    render: (b, v) => {
+      noise(b, 0, 0.1, { type: 'bp', f: 1800, to: 4200, q: 1.5, a: 0.05, tau: 0.02 });
+      note(b, 'celesta', [A5, D6, F6][v % 3]!, 0.045, 0.6, { dur: 0.34 });
+      s(b, 'knock', 0.045, 0.2, 8);
+    },
+  },
+  /** Drum below, bell above: the bell climbs D minor for every Perfect in a row. */
+  titanPerfect: {
+    dur: 1.3, lufs: [-16.5, -16.2, -16, -15.7, -15.4, -15, -14.6, -14], prio: 4, bus: 'perc', steps: 8, lp: 6800,
+    render: (b, v) => {
+      const m = [D5, F5, G5, A5, C6, D6, F6, A6][v]!;
+      drum(b, 0, 0.8, v * 0.3);
+      s(b, crackOf(v), 0, 0.7, 2);
+      note(b, 'bell', m, 0.006, 0.5);
+      note(b, 'celesta', m, 0.006, 0.5);
+      note(b, 'celesta', m + 12, 0.05, 0.2, { dur: 0.6 });
+      s(b, 'sparkle', 0.07, 0.12 + v * 0.025, 0, { dur: 0.8 });
+      s(b, 'debrisA', 0.08, 0.2, v);
+    },
+  },
+  titanGood: {
+    dur: 0.8, lufs: -19.5, prio: 3, bus: 'perc', variants: 3, lp: 5200,
+    render: (b, v) => {
+      drum(b, 0, 0.7, [0, 2, -1][v % 3]!);
+      s(b, crackOf(v), 0, 0.5, -1);
+      note(b, 'vibes', D5, 0.008, 0.3, { dur: 0.5 });
+      s(b, 'debrisA', 0.06, 0.22, v - 1, { dur: 0.5 });
+    },
+  },
+  /** The hammer skids off. */
+  titanGlance: {
+    dur: 0.5, lufs: -25, prio: 3, bus: 'perc', variants: 3, lp: 2400,
+    render: (b, v) => {
+      s(b, thudOf(v), 0, 0.9, -7);
+      s(b, 'knock', 0.004, 0.5, -11);
+      s(b, 'whoosh', 0.02, 0.2, -6);
+      s(b, 'debrisB', 0.06, 0.14, -4, { dur: 0.3 });
+    },
+  },
+  /** Wrong stone: a sour buzz, over quickly. */
+  titanTrap: {
+    dur: 0.75, lufs: -18, prio: 4, bus: 'perc', lp: 3800,
+    render: (b) => {
+      s(b, 'thudB', 0, 0.7, -3);
+      for (const f of [146.8, 155.6, 220, 233]) {
+        for (const [k, a] of [[1, 0.3], [2, 0.18], [3, 0.14], [5, 0.07]] as const) {
+          tone(b, 0.01, f * k, a, { to: f * k * 0.9, glide: 0.5, a: 0.006, tau: 0.16, dur: 0.6, shape: 'tri', am: [38, 0.65] });
+        }
+      }
+      noise(b, 0.01, 0.2, { type: 'bp', f: 700, q: 2, tau: 0.12, am: [38, 0.8] });
+    },
+  },
+  /** It loses its temper. */
+  titanPhase: {
+    dur: 2.8, lufs: -12.5, prio: 5, bus: 'perc', duck: 1.8, duckTo: 0.25, lp: 5200,
+    render: (b) => {
+      s(b, 'break', 0, 0.8, -5);
+      s(b, 'boom', 0, 0.8, -2);
+      roar(b, 0.05, 2.1, 1, 64);
+      s(b, 'horns', 0.1, 0.55, -10, { a: 0.5 });
+      s(b, 'horns', 0.75, 0.6, -4, { a: 0.35 });
+      drum(b, 0.75, 0.8, -3);
+      s(b, 'debrisB', 0.2, 0.4, -3);
+    },
+  },
+  /** The body gives way: a long fall of stone, then everything it guarded sings. */
+  titanBreak: {
+    dur: 5.2, lufs: -10.5, prio: 5, bus: 'perc', duck: 4.2, duckTo: 0.08, lp: 7200,
+    render: (b) => {
+      s(b, 'crackC', 0, 1, -5);
+      s(b, 'boom', 0, 1);
+      s(b, 'break', 0, 1, -4);
+      s(b, 'shatter', 0.02, 0.6, -3);
+      drum(b, 0.02, 0.8, -5);
+      s(b, 'blast', 0.05, 0.6, -5);
+      for (const [at, semi, a] of [[0.15, -4, 0.7], [0.45, -1, 0.55], [0.8, -6, 0.45], [1.2, 0, 0.3], [1.7, -3, 0.18]] as const) {
+        s(b, at % 0.3 < 0.16 ? 'debrisB' : 'debrisA', at, a, semi);
+      }
+      s(b, 'shatter', 0.5, 0.35, 2);
+      s(b, 'gliss', 0.75, 0.5);
+      s(b, 'horns', 0.95, 0.85, 2);
+      s(b, 'timp', 0.95, 0.7);
+      s(b, 'choir', 0.95, 0.65, 2, { a: 0.06 });
+      s(b, 'strings', 1.0, 0.5, 2);
+      s(b, 'choir', 2.4, 0.35, 2, { a: 0.3 });
+      note(b, 'bell', D5, 0.95, 0.45);
+      run(b, 'celesta', 1.05, [D6, FS6, A6, D6 + 12, FS6 + 12], 0.1, 0.45);
+      s(b, 'sparkle', 1.1, 0.45, 2);
+      s(b, 'sparkle', 2.1, 0.3, -3);
+      s(b, 'sparkle', 3.1, 0.16, 2);
+    },
+  },
+  /** It stands. Rocks chuckle in its chest, not unkindly. */
+  titanHeld: {
+    dur: 2.3, lufs: -17, prio: 5, bus: 'perc', duck: 1.8, duckTo: 0.35, lp: 3000,
+    render: (b) => {
+      [0.05, 0.25, 0.44, 0.64, 0.88, 1.2].forEach((at, i) => {
+        const a = [0.8, 1, 0.95, 0.8, 0.6, 0.45][i]!;
+        const f = [98, 104, 96, 88, 80, 68][i]!;
+        noise(b, at, a * 0.5, { type: 'bp', f: 340 - i * 22, q: 2, a: 0.02, tau: 0.05 });
+        for (const [k, g] of [[1, 0.6], [2, 0.45], [3, 0.3], [4, 0.14]] as const) {
+          tone(b, at, f * k, a * g, { to: f * k * 0.82, glide: 0.16, a: 0.018, tau: 0.06, shape: 'tri' });
+        }
+        s(b, 'debrisA', at + 0.01, a * 0.3, -7, { dur: 0.16 });
+        s(b, thudOf(i), at, a * 0.3, -6, { dur: 0.15 });
+      });
+      s(b, 'horns', 0.9, 0.22, -17);
+    },
+  },
+  titanPrize: {
+    dur: 1.0, lufs: -20, prio: 4, bus: 'chime', lp: 6500,
+    render: (b) => {
+      s(b, 'knock', 0, 0.4, 0);
+      s(b, 'coinA', 0.01, 0.35);
+      run(b, 'celesta', 0.01, [D6, A6], 0.07, 0.6, { dur: 0.7 });
+      note(b, 'vibes', D5, 0.01, 0.4);
+      s(b, 'sparkle', 0.09, 0.2, 2, { dur: 0.7 });
     },
   },
 
@@ -1371,7 +1843,7 @@ export const CUES = {
 export type CueName = keyof typeof CUES;
 
 /** Highest sample a cue may reach; anything over it is rounded off softly. */
-const CEILING = 0.94;
+const CEILING = 0.87;
 
 /** Scale a finished take to its target loudness, rounding off any peak that would clip. */
 function master(d: Float32Array, lufs: number): void {
@@ -1394,6 +1866,6 @@ export function renderCue(name: CueName, variant = 0): Float32Array {
   lowpass(b.data, def.lp ?? 6800);
   // finish() softens both ends so nothing clicks; master() then sets the level.
   const d = finish(b, 0.5);
-  master(d, def.lufs);
+  master(d, typeof def.lufs === 'number' ? def.lufs : def.lufs[Math.min(variant, def.lufs.length - 1)]!);
   return d;
 }

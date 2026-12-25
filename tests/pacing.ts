@@ -20,6 +20,12 @@ export interface SimOptions {
   seed?: number;
   /** Lanterns are spent on Deep Dig runs as soon as they fill (false: the dig is ignored). */
   digs?: boolean;
+  /** The mole is caught this often when he crosses (0: never). */
+  catches?: number;
+  /** Stay at this place: the next one is never bought (for the Radiant rows). */
+  home?: number;
+  /** Stop as soon as the Radiant row of this place is full. */
+  untilRow?: number;
 }
 
 export interface SimReport {
@@ -63,6 +69,10 @@ export interface SimReport {
   chests: number;
   goals: number;
   gemsEarned: number;
+  /** Radiant finds in all, and the minute at which each place's row was full. */
+  radiants: number;
+  rowAt: Record<number, number>;
+  moles: number;
   shardsWhenEligible: number;
   shardsAtEnd: number;
   /** Shards a first prestige would give at hour ten. */
@@ -76,7 +86,7 @@ export function pickSkill(info: SkillsInfo): SkillView | undefined {
   return info.skills.filter((s) => s.canLearn).sort((a, b) => a.rank / a.max - b.rank / b.max || a.row - b.row)[0];
 }
 
-export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs = true }: SimOptions): SimReport {
+export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs = true, catches = 0.7, home = Infinity, untilRow = 0 }: SimOptions): SimReport {
   let state = seed;
   const rng = (): number => (state = (state * 16807) % 2147483647) / 2147483647;
   const gauss = (): number => Math.sqrt(-2 * Math.log(rng())) * Math.cos(2 * Math.PI * rng());
@@ -93,6 +103,9 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
   let guess = seed + 7;
   const digRng = (): number => (guess = (guess * 16807) % 2147483647) / 2147483647;
 
+  let luck = seed + 99;
+  const guessRng = (): number => (luck = (luck * 16807) % 2147483647) / 2147483647;
+
   let t = 0;
   let lastWorth = 0;
   let lastAffordable = 0;
@@ -102,7 +115,7 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     longestBroke: 0, brokeEndedAt: 0, brokeBeforeLastPlace: 0, brokeByHour11: 0, lullFirst2h: 0, lullFirst2hEndedAt: 0,
     levelByHour: [], upgradesByHour: Array<number>(Math.ceil(hours)).fill(0), goalsByHour: Array<number>(Math.ceil(hours)).fill(0),
     capped: { total: 0, longest: 0, times: 0 },
-    skillsMaxedAt: 0, masteryStars: 0, hammerMastery: 0, crystalStars: 0, traits: {}, gemsBy: {}, cracks: 0, steps: [], worthBy: {}, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, shardsWhenEligible: 0,
+    skillsMaxedAt: 0, masteryStars: 0, hammerMastery: 0, crystalStars: 0, traits: {}, gemsBy: {}, cracks: 0, steps: [], worthBy: {}, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, radiants: 0, rowAt: {}, moles: 0, shardsWhenEligible: 0,
     shardsAtEnd: 0, shardsAtHour10: 0,
     dig: { runs: 0, banked: 0, collapsed: 0, bestFloor: 0, floors: 0, seconds: 0, coins: 0, gems: 0, gearLevels: 0 }, end: { level: 1, power: 1, fortune: 1, buddy: 0, tier: 1, coins: 0, lifetime: 0 },
   };
@@ -131,6 +144,15 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
       case 'split':
         if (e.result.rarity === 'MYTHIC') report.mythics++;
         if (e.result.trait) report.traits[e.result.trait] = (report.traits[e.result.trait] ?? 0) + 1;
+        break;
+      case 'radiant':
+        report.radiants++;
+        engine.radiantInfo().rows.forEach((row, i) => {
+          if (row.full) report.rowAt[i + 1] ??= minutes();
+        });
+        break;
+      case 'critter':
+        report.moles++;
         break;
       case 'streak-step':
         report.steps[e.step] = (report.steps[e.step] ?? 0) + 1;
@@ -235,7 +257,7 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     if (s.ownedHammers.includes('cosmic') && s.equippedHammer !== 'cosmic') engine.equipHammer('cosmic');
     for (;;) {
       const c = engine.costs();
-      if (c.nextTier !== null && s.coins >= c.nextTier) {
+      if (c.nextTier !== null && s.coins >= c.nextTier && s.unlockedTier < home) {
         engine.unlockNextTier();
         lastAffordable = t;
         continue;
@@ -261,8 +283,12 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
   let dialAge = 0;
   let cappedFor = 0; // seconds of the stretch Power has been at its maximum
   const end = hours * 3600;
-  while (t < end) {
+  let reach = 0; // when he will tap the mole now crossing; Infinity: this one gets away
+  while (t < end && !report.rowAt[untilRow]) {
     const v = engine.view();
+    if (!v.critter) reach = 0;
+    else if (reach === 0) reach = guessRng() < catches ? t + 2 : Infinity;
+    else if (t >= reach) engine.claimCritter();
     const ready = (v.phase === 'IDLE' || v.phase === 'FEVER') && wait <= 0;
     // Small steps only while closing in on the chosen needle position, so the run stays fast.
     const dt = ready ? Math.max(0.004, Math.min(0.05, Math.abs(v.needle - target) * 0.8)) : 0.05;

@@ -450,7 +450,7 @@ function tierMotes(ctx: Ctx, o: GeodeDrawOptions): void {
   if (o.tier < 4 || reducedMotion() || o.golden) return;
   const colour = rgb(MATERIALS[getTier(o.tier).silhouette].energy);
   const r = rng(o.seed ^ 0x30735);
-  const count = o.tier === 6 || o.tier === 8 ? 6 : 4;
+  const count = o.tier === 6 || o.tier >= 8 ? 6 : 4;
   for (let i = 0; i < count; i++) {
     const speed = 0.14 + r() * 0.14;
     const phase = (o.time * speed + r()) % 1;

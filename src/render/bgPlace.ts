@@ -26,6 +26,7 @@ export const PLACE_LOOKS: readonly PlaceLook[] = [
   { tier: 6, ambient: 'embers', fallback: ['#4a1c18', '#8c3a1c', '#1e1618'], light: '255,142,60' },
   { tier: 7, ambient: 'gold', fallback: ['#4c1420', '#8a3a28', '#38200f'], light: '255,212,112' },
   { tier: 8, ambient: 'stars', fallback: ['#10183a', '#1f4468', '#141c2c'], light: '130,222,255' },
+  { tier: 9, ambient: 'spray', fallback: ['#2f9ad4', '#5fc4c8', '#efd29a'], light: '255,244,206' },
 ];
 
 /** The look of a place. One beyond the table borrows the last entry. */

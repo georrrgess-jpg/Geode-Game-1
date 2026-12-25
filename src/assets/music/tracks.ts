@@ -10,6 +10,7 @@ export const TRACKS = {
   dig: { file: 'music/dig.mp3', loop: 114.78, meter: 4, chart: 'Dm7|Dm7|Am7|Am7|Dm7|Dm7|Fmaj7|G|Dm7|Dm7|Em7|Am7|Bbmaj7|Cmaj7|Dm7|Dm7|Bbmaj7|Cmaj7|Am7|Am7|Dm7|Dm7|Fmaj7|G|Dm7|Bbmaj7|Em7 A7sus|Dm7|Fmaj7|Em7|Dm7|Am7|Fmaj7|Em7|Bbmaj7|A7sus|Bbmaj7|Cmaj7|Dm7|Dm7|Bbmaj7|Cmaj7|Am7|Am7' },
   fever: { file: 'music/fever.mp3', loop: 50.53 },
   rest: { file: 'music/rest.mp3', loop: 40.0, meter: 4, chart: 'Fmaj7|C/E|Dm7|Cmaj7|Fmaj7|Em7|Dm7|G7sus|Am7|Fmaj7|Dm7|G' },
+  titan: { file: 'music/titan.mp3', loop: 38.1, meter: 4, chart: 'Dm|Dm|Bb|C|Dm|Dm|F|C|Gm7|Dm|Bb|Am7|Gm7|Dm|Bb|C|Dm|Dm|Bb|C' },
 };
 
 export type TrackId = keyof typeof TRACKS;

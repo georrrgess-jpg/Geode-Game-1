@@ -5,9 +5,11 @@
  *                                                                               > limiter -> mute -> out
  *   effects     -> perc/chime/ui buses (+ room) -> sfx volume -> compressor ---/
  *
- * The effects are layered in cues.ts from the small recorded stems in assets/sfx/; breaks,
- * strikes, the vault and the mine also have recorded takes that rotate without repeating. All of
- * it is fetched from audio/ beside the page (files.ts), with synthesis standing in when it cannot.
+ * The effects are layered in cues.ts from the small recorded stems in assets/sfx/ and mixed ahead
+ * of time into packs (sfx/bake.mjs, packs.ts); breaks, strikes, the vault and the mine also have
+ * recorded takes that rotate without repeating. All of it is fetched from audio/ beside the page
+ * and decoded one file at a time while nobody strikes (files.ts), so play never waits for sound.
+ * Only what cannot be fetched is mixed here instead.
  *
  * Long sessions come first: frequent sounds are quiet, varied and rationed; rare moments are
  * loud, full and push the music and the small sounds out of the way.
@@ -16,11 +18,15 @@ import { LAYER_INSTRUMENTS } from './score';
 import { getCrystal } from '../data/catalog';
 import { TAKES } from '../assets/sfx/takes';
 import { RECUT_TIMEOUT } from '../game/balance';
+import { MOLE_CROSSING } from '../game/critter';
+import { JUMP_HOLD } from '../game/find';
 import type { GameEvent, Rarity, RockTrait, SoundSystem, UiSound } from '../shared/types';
 import { CUES, renderCue, setStem, STEM_NAMES, type BusName, type CueDef, type CueName } from './cues';
-import { createBag, createTakeLibrary, decodeAudio, fetchAudio } from './files';
+import { createBag, createTakeLibrary, decodeAudio, decodeWhen, fetchAudio } from './files';
+import { isTick, stopVibration, vibrate } from './haptics';
 import { INSTRUMENTS, INSTRUMENT_NAMES, renderInstrument, zoneFor, type InstrumentName } from './instruments';
 import { Arranger, type Note, type Scene, hallTail } from './music';
+import { clipOf, loadPack, onItsWay, type Clip } from './packs';
 import { standIn } from './standins';
 import { RENDER_RATE } from './synth';
 
@@ -47,10 +53,16 @@ const UI_CUE: Record<UiSound, CueName> = {
   skinCommon: 'skinCommon', skinRare: 'skinRare', skinEpic: 'skinEpic',
   skinLegendary: 'skinLegendary', skinCelestial: 'skinCelestial',
   mineHit: 'mineHit', mineBreak: 'mineBreak', mineFind: 'mineFind', mineStairs: 'mineStairs', mineBoss: 'mineBoss',
+  titanIntro: 'titanIntro', titanSpot: 'titanSpot', titanPerfect: 'titanPerfect', titanGood: 'titanGood',
+  titanGlance: 'titanGlance', titanTrap: 'titanTrap', titanPhase: 'titanPhase', titanBreak: 'titanBreak',
+  titanHeld: 'titanHeld', titanPrize: 'titanPrize',
+  radiantHush: 'radiantHush', radiantChime: 'radiantChime', moleRoll: 'moleRoll', moleCatch: 'moleCatch',
 };
 /** A coin or gem fountain sounds at most this many notes, however many icons fly. */
-const PICKUP_NOTES = { coin: 4, gem: 3 } as const;
-const PICKUP_GAP = { coin: 0.11, gem: 0.13 } as const;
+const PICKUP_NOTES = { coin: 12, gem: 3 } as const;
+const PICKUP_GAP = { coin: 0.075, gem: 0.13 } as const;
+/** The climb starts over after a pause this long. */
+const PICKUP_REST = 1;
 /** Level of the small sounds while a rare moment is playing. */
 const UNDER_FANFARE = 0.45;
 const UI_BUZZ: Partial<Record<UiSound, number | number[]>> = {
@@ -59,6 +71,9 @@ const UI_BUZZ: Partial<Record<UiSound, number | number[]>> = {
   vaultKey: 14, vaultDoor: [20, 60, 25, 60, 45], reelStop: 22, skinRare: 18, skinEpic: [20, 40, 35],
   skinLegendary: [30, 40, 30, 40, 70], skinCelestial: [40, 40, 40, 40, 70, 60, 130],
   mineHit: 10, mineBreak: 16, mineFind: 14, mineStairs: [20, 50, 30], mineBoss: [50, 60, 80],
+  titanIntro: [40, 60, 90], titanPerfect: 26, titanGood: 16, titanGlance: 8, titanTrap: [14, 40, 14],
+  titanPhase: [40, 40, 90], titanBreak: [60, 40, 60, 40, 140], titanHeld: 30, titanPrize: 12,
+  radiantChime: [15, 60, 15, 60, 40], moleCatch: [12, 40, 24],
 };
 const CRYSTAL_CUE: Record<Rarity, CueName> = {
   COMMON: 'crystalCommon', RARE: 'crystalRare', EPIC: 'crystalEpic', MYTHIC: 'crystalMythic',
@@ -79,7 +94,33 @@ const TRAIT_SPAWN: Record<RockTrait, CueName> = {
 const REWARD_STEPS = [0, 5, 7, 12];
 /** Upgrades bought in quick succession climb too. */
 const UPGRADE_STEPS = [0, 5, 7];
-const PICKUP_STEPS = { coin: [-7, -4, -2, 0], gem: [-5, 0, 2] } as const;
+const PICKUP_STEPS = { coin: [-7, -4, -2, 0, 3, 5, 8, 10], gem: [-5, 0, 2] } as const;
+/** The blows on a Mega: a third higher each time, up a C major chord. */
+const MEGA_STEPS = [0, 4, 7];
+/** How long the shell strains before the crystal shows (render/fxReveal.ts), and the swell each bloom opens with. */
+const SPLIT_HOLD: Record<Rarity, number> = { COMMON: 0.14, RARE: 0.22, EPIC: 0.36, MYTHIC: 0.6 };
+const SPLIT_LEAD: Record<Rarity, number> = { COMMON: 0.04, RARE: 0.1, EPIC: 0.2, MYTHIC: 0.26 };
+const GOLD_HOLD = 0.36;
+const JUMP_STEP: Record<Rarity, number> = { COMMON: 0, RARE: 0, EPIC: 1, MYTHIC: 2 };
+const PATTERN_STEP = { offset: 0, twin: 1, drift: 2, shrink: 3 } as const;
+/** Bar length of the fever piece, and of the pulse that runs under it. */
+const FEVER_BAR = (4 * 60) / 114;
+/** The giant's clock runs slower, so the total starts this long after the fever's own time. */
+const FEVER_OVERTIME = 0.8;
+/** Every hit holds the picture, and with it the fever's clock, for about this long. */
+const HIT_STOP = 0.035;
+/** From the first blow on the giant to the total, hit stops included. */
+const GIANT_STAY = 2;
+/** Hits closer together than this climb (game/frenzy.ts). */
+const CHAIN_GAP = 0.6;
+/** Small families of cues that may only take so many voices, oldest out first. */
+const POOLS: ReadonlyArray<{ cues: readonly CueName[]; max: number }> = [
+  { cues: ['coin', 'gem'], max: PICKUP_VOICES },
+  { cues: ['frenzyHit'], max: 3 },
+  { cues: ['frenzyBreak'], max: 2 },
+  { cues: ['giantHit'], max: 3 },
+  { cues: ['titanSpot'], max: 3 },
+];
 /** Bronze, silver, gold. */
 const STAR_STEPS = [0, 5, 7];
 /** Minimum gap between two starts of the same cue (seconds). */
@@ -89,6 +130,8 @@ const COOLDOWN: Partial<Record<CueName, number>> = {
   chestReady: 1, introRise: 2, introImpact: 0.6, logo: 0.8,
   vaultKey: 0.25, vaultDoor: 1.5, reelTick: 0.028, reelStop: 0.2, mineHit: 0.05, mineBreak: 0.05,
   mineFind: 0.12, mineStairs: 0.8, mineBoss: 1.5,
+  frenzyHit: 0.04, frenzyBreak: 0.09, radiantHush: 1, radiantChime: 1.5, moleCatch: 0.5, titanBreak: 2, titanHeld: 1.5,
+  titanSpot: 0.09, travel: 0.15,
 };
 /** Plain button rewards that step aside when the matching game fanfare is playing. */
 const GENERIC: ReadonlySet<CueName> = new Set<CueName>(['buy', 'claim', 'celebrate']);
@@ -96,13 +139,14 @@ const SPECIFIC: ReadonlySet<CueName> = new Set<CueName>([
   'upHammer', 'upLuck', 'upChisel', 'milestone', 'hammerEvolve', 'unlockTier', 'buyHammer',
   'levelReward', 'goalClaim', 'dailyClaim', 'chestOpen', 'shelfClaim', 'prestige',
   'levelUp', 'eraUp', 'shelfComplete', 'crystalEpic', 'crystalMythic',
-  'skillLearn', 'skillsReset', 'masteryUp', 'crystalStar', 'masteryStar',
+  'skillLearn', 'skillsReset', 'masteryUp', 'crystalStar', 'masteryStar', 'streakStep',
   'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial',
 ]);
 /** A cue that ends another's build-up: the chest stops rattling, the intro stops rising. */
 const CUTS: Partial<Record<CueName, CueName[]>> = {
   chestOpen: ['chestShake'], introImpact: ['introRise'], logo: ['introRise', 'introDusk'],
   // A reveal ends the door that led up to it (a skipped animation must not leave it grinding).
+  moleCatch: ['moleRoll'],
   reelStop: ['vaultDoor'], skinCommon: ['vaultDoor'], skinRare: ['vaultDoor'], skinEpic: ['vaultDoor'],
   skinLegendary: ['vaultDoor'], skinCelestial: ['vaultDoor'],
 };
@@ -147,6 +191,10 @@ interface PlayOpts {
   at?: number;
   rate?: number;
   vol?: number;
+  /** Which take of a cue with written steps. */
+  step?: number;
+  /** Go round for this many seconds. */
+  loop?: number;
 }
 
 /** Perceptual slider curve. */
@@ -326,14 +374,14 @@ let stemsLoading: Promise<void> | null = null;
 const stemWaiters: Array<() => void> = [];
 
 /**
- * Fetch and decode every stem once. One that cannot be had is synthesised instead, so this always
- * ends with a full set. Safe to call again with another context.
+ * Fetch and decode every stem once, should a pack be missing. One that cannot be had is synthesised
+ * instead, so this always ends with a full set. Safe to call again with another context.
  */
 export function loadStems(ctx: BaseAudioContext): Promise<void> {
   stemsLoading ??= Promise.all(STEM_NAMES.map(async (name) => {
     if (stemsDone.has(name)) return;
     try {
-      setStem(name, atRenderRate(await decodeAudio(ctx, await fetchAudio(`stems/${name}.mp3`))));
+      setStem(name, atRenderRate(await decodeAudio(ctx, await fetchAudio(`stems/${name}.mp3`), true)));
     } catch {
       setStem(name, standIn(name));
     }
@@ -389,6 +437,27 @@ export function createSound(): SoundSystem {
   let upgradeAt = -10;
   /** The one cue asked for while the stems were still decoding. */
   let waiting: { cue: CueName; opts: PlayOpts; asked: number } | null = null;
+  /** The rock is being struck or is opening; the frame belongs to the pictures. */
+  let striking = 0;
+  /** A pack failed: its cues are mixed here, as they are asked for or in quiet moments. */
+  let mixing = false;
+  let packsStarted = false;
+  let outer: Scene = 'game';
+  let titanFight = false;
+  let titanRun = 0;
+  let recutCut = 1;
+  let cutsWon = 0;
+  let megaRun = 0;
+  let chain = 0;
+  let chainAt = -10;
+  let giantRun = 0;
+  let giantAt = 0;
+  let pulseNext = 0;
+  let pulseUntil = 0;
+  let countAt = 0;
+  let frenzyPaidAt = -10;
+  /** A Radiant find has the room to itself until then. */
+  let quietUntil = 0;
   let lastPickup = -1;
   const lastKind = { coin: -1, gem: -1 };
   const pickupRun = { coin: 0, gem: 0 };
@@ -433,10 +502,7 @@ export function createSound(): SoundSystem {
       music: curve(musicLevel) * MUSIC_GAIN,
     }, (job) => jobs.push(job));
     jobs.push(
-      () => {
-        void loadStems(ctx);
-        library.load('core');
-      },
+      () => loadPacks(ctx),
       // The recorded soundtrack plays straight into the music volume (it is mastered already).
       () => {
         try {
@@ -446,8 +512,6 @@ export function createSound(): SoundSystem {
         }
       },
     );
-    // The vault's takes follow once the first seconds are over, so they are in before it is opened.
-    setTimeout(() => library.load('vault'), 5000);
     setUpJobs = jobs.length;
     const next = (): void => {
       try {
@@ -464,7 +528,8 @@ export function createSound(): SoundSystem {
   }
 
   /** Called from a user gesture: create the context and ask it to run. */
-  function unlock(): void {
+  function unlock(e?: Event): void {
+    if (e && isTick(e)) return;
     gestured = true;
     lastTap = Date.now();
     try {
@@ -514,42 +579,60 @@ export function createSound(): SoundSystem {
     buffered(`${name}:${variant}`, () => renderCue(name, variant));
 
   /** Only used by the synthesised band, should the recordings fail to decode. */
-  const sample = (name: InstrumentName, zone: number): AudioBuffer =>
-    buffered(`@${name}:${zone}`, () => renderInstrument(name, zone));
+  const sample = (name: InstrumentName, zone: number): Clip => {
+    const key = `@${name}:${zone}`;
+    const baked = clipOf(key);
+    if (baked) return baked;
+    const buf = buffered(key, () => renderInstrument(name, zone));
+    return { buffer: buf, start: 0, dur: buf.duration };
+  };
 
-  /**
-   * Decode the stems, then mix every cue one by one, starting before the first gesture and only
-   * while nobody is tapping, so neither the first tap nor the first big moment ever stutters.
-   */
-  function prewarm(): void {
-    const queue: Array<() => void> = [];
-    const cueJobs = (name: CueName): void => {
-      const def: CueDef = CUES[name];
-      // Cues with recorded takes are only synthesised if asked for before those arrive, unless
-      // the page was opened from disk and they never will.
-      if (name in TAKES && typeof location !== 'undefined' && location.protocol !== 'file:') return;
-      if (ON_DEMAND.has(name)) return;
-      for (let v = 0; v < (def.variants ?? 1); v++) {
-        const key = `${name}:${v}`;
-        queue.push(() => {
-          if (!cache.has(key) && !rendered.has(key)) rendered.set(key, renderCue(name, v));
-        });
-      }
+  /** Fetch everything that is mixed already, what the first minute needs first. */
+  function loadPacks(ctx: BaseAudioContext | null): void {
+    if (packsStarted) return;
+    if (typeof OfflineAudioContext !== 'function' && !ctx) return;
+    packsStarted = true;
+    const film = outer === 'title';
+    void (async () => {
+      const get = async (name: Parameters<typeof loadPack>[0], urgent = false): Promise<void> => {
+        if (await loadPack(name, ctx, urgent)) {
+          lastJobAt = Date.now();
+          replay();
+        } else mixHere(ctx);
+      };
+      if (film) await get('intro', true);
+      await get('first', true);
+      library.load('core');
+      for (const name of ['band', 'more', 'titan'] as const) await get(name);
+      if (!film) await get('intro');
+      library.load('vault');
+    })();
+  }
+
+  /** A cue asked for while its file was still on the way is played if that was only just now. */
+  function replay(): void {
+    const w = waiting;
+    waiting = null;
+    if (w && Date.now() - w.asked < 700) play(w.cue, w.opts);
+  }
+
+  /** The way without packs: decode the stems (or stand in for them) and mix cue by cue. */
+  function mixHere(ctx: BaseAudioContext | null): void {
+    if (mixing) return;
+    mixing = true;
+    const go = (): void => {
+      replay();
+      setTimeout(prewarm, 30);
     };
-    queue.push(() => void tailData(LIKELY_RATE, ...ROOM_TAIL));
-    queue.push(() => void tailData(LIKELY_RATE, ...HALL_TAIL));
-    queue.push(() => void hallTail(LIKELY_RATE));
-    FIRST_CUES.forEach(cueJobs);
-    // the layer played over the soundtrack would otherwise be rendered in the middle of play
-    for (const name of LAYER_INSTRUMENTS) {
-      for (const zone of INSTRUMENTS[name].zones) {
-        const key = `@${name}:${zone}`;
-        queue.push(() => {
-          if (!cache.has(key) && !rendered.has(key)) rendered.set(key, renderInstrument(name, zone));
-        });
-      }
+    if (stemsReady) go();
+    else {
+      stemWaiters.push(go);
+      void loadStems(ctx ?? new OfflineAudioContext(1, 1, RENDER_RATE));
     }
-    for (const name of Object.keys(CUES) as CueName[]) if (!FIRST_CUES.includes(name)) cueJobs(name);
+  }
+
+  /** One piece of work after another, only while nobody is tapping. */
+  function inQuiet(queue: Job[]): void {
     const step = (): void => {
       try {
         const wait = lastTap + QUIET_AFTER_TAP - Date.now();
@@ -564,23 +647,39 @@ export function createSound(): SoundSystem {
         // Mixing on demand still works.
       }
     };
-    const begin = (): void => {
-      const w = waiting;
-      waiting = null;
-      if (w && Date.now() - w.asked < 700) play(w.cue, w.opts);
-      setTimeout(step, 30);
-    };
-    if (stemsReady) begin();
-    else stemWaiters.push(begin);
-    try {
-      // Fetching and decoding need no gesture on an offline context.
-      if (typeof OfflineAudioContext === 'function') {
-        void loadStems(new OfflineAudioContext(1, 1, RENDER_RATE));
-        library.load('core');
+    setTimeout(step, 30);
+  }
+
+  /** Mix what no pack brought, so that neither the first tap nor the first big moment stutters. */
+  function prewarm(): void {
+    const queue: Job[] = [];
+    const cueJobs = (name: CueName): void => {
+      const def: CueDef = CUES[name];
+      // Cues with recorded takes are only synthesised if asked for before those arrive, unless
+      // the page was opened from disk and they never will.
+      if (name in TAKES && typeof location !== 'undefined' && location.protocol !== 'file:') return;
+      if (ON_DEMAND.has(name)) return;
+      for (let v = 0; v < (def.steps ?? def.variants ?? 1); v++) {
+        const key = `${name}:${v}`;
+        if (onItsWay(key)) continue;
+        queue.push(() => {
+          if (!cache.has(key) && !rendered.has(key)) rendered.set(key, renderCue(name, v));
+        });
       }
-    } catch {
-      // The live context decodes them after the first tap instead.
+    };
+    FIRST_CUES.forEach(cueJobs);
+    // the layer played over the soundtrack would otherwise be rendered in the middle of play
+    for (const name of LAYER_INSTRUMENTS) {
+      for (const zone of INSTRUMENTS[name].zones) {
+        const key = `@${name}:${zone}`;
+        if (onItsWay(key)) continue;
+        queue.push(() => {
+          if (!cache.has(key) && !rendered.has(key)) rendered.set(key, renderInstrument(name, zone));
+        });
+      }
     }
+    for (const name of Object.keys(CUES) as CueName[]) if (!FIRST_CUES.includes(name)) cueJobs(name);
+    inQuiet(queue);
   }
 
   // ---------- Effect voices ----------
@@ -629,9 +728,10 @@ export function createSound(): SoundSystem {
   /** Make room for a voice of the given priority, or report that there is none. */
   function claimSlot(cue: CueName, prio: number): boolean {
     prune();
-    if (cue === 'coin' || cue === 'gem') {
-      const same = voices.filter((v) => v.cue === 'coin' || v.cue === 'gem');
-      if (same.length >= PICKUP_VOICES) kill(same[0]!);
+    const pool = POOLS.find((p) => p.cues.includes(cue));
+    if (pool) {
+      const same = voices.filter((v) => pool.cues.includes(v.cue));
+      if (same.length >= pool.max) kill(same[0]!);
     }
     if (voices.length < MAX_VOICES) return true;
     let victim: Voice | null = null;
@@ -654,10 +754,23 @@ export function createSound(): SoundSystem {
     if (GENERIC.has(cue) && now - specificAt < (cue === 'celebrate' ? 1.5 : 0.15)) return;
     // A reveal screen's generic cheer never piles on top of the moment's own fanfare.
     if (cue === 'celebrate' && now < fanfareUntil) return;
+    const variants = def.variants ?? 1;
     const take = library.pick(cue);
-    if (!take && !stemsReady) {
-      waiting = { cue, opts, asked: Date.now() };
-      return;
+    let clip: Clip | null = take && { buffer: take.buffer, start: take.offset, dur: take.buffer.duration - take.offset };
+    if (!clip) {
+      const v = def.steps ? Math.min(def.steps - 1, Math.max(0, opts.step ?? 0)) : variants > 1 ? variantOf(cue, variants) : 0;
+      // Where recorded takes exist, only the first is packed to cover for them.
+      clip = clipOf(`${cue}:${v}`) ?? clipOf(`${cue}:0`);
+      if (!clip) {
+        const coming = onItsWay(`${cue}:0`);
+        if (coming || !stemsReady) {
+          waiting = { cue, opts, asked: Date.now() };
+          if (!coming) mixHere(ctx);
+          return;
+        }
+        const buf = buffer(cue, v);
+        clip = { buffer: buf, start: 0, dur: buf.duration };
+      }
     }
     if (!claimSlot(cue, def.prio)) return;
     if (SPECIFIC.has(cue)) {
@@ -667,11 +780,8 @@ export function createSound(): SoundSystem {
     const cut = CUTS[cue];
     if (cut) for (const v of voices.filter((x) => cut.includes(x.cue))) kill(v, 0.16);
     lastStart.set(cue, at);
-    const variants = def.variants ?? 1;
-    const buf = take ? take.buffer : buffer(cue, variants > 1 ? variantOf(cue, variants) : 0);
-    const offset = take ? take.offset : 0;
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = clip.buffer;
     let rate = opts.rate ?? 1;
     let vol = opts.vol ?? 1;
     // Repeating sounds never come out twice at quite the same pitch or weight.
@@ -685,22 +795,34 @@ export function createSound(): SoundSystem {
     gain.gain.value = vol;
     src.connect(gain);
     gain.connect(buses[def.bus]);
-    const voice: Voice = { cue, src, gain, prio: def.prio, startAt: at, endAt: at + (buf.duration - offset) / rate };
+    const length = opts.loop ?? clip.dur / rate;
+    if (opts.loop) {
+      src.loop = true;
+      src.loopStart = clip.start;
+      src.loopEnd = clip.start + clip.dur;
+      // Comes from afar and leaves the same way.
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(vol, at + 0.8);
+      gain.gain.setValueAtTime(vol, at + length - 0.8);
+      gain.gain.linearRampToValueAtTime(0, at + length);
+    }
+    const voice: Voice = { cue, src, gain, prio: def.prio, startAt: at, endAt: at + length };
     voices.push(voice);
     src.onended = () => release(voice);
-    src.start(at, offset);
-    src.stop(voice.endAt + 0.02);
+    src.start(at, clip.start);
+    // Its neighbour in the pack must never be heard.
+    src.stop(voice.endAt + 0.01);
     if (def.duck) duck(def.duck, def.duckTo ?? 0.42, at - now);
     if (def.prio >= 5 && def.duck) fanfareUntil = Math.max(fanfareUntil, at + Math.min(1.6, def.dur));
   }
 
   /** Celebrations that arrive together are played one after another. */
-  function jingle(cue: CueName, delay: number, rate = 1): void {
+  function jingle(cue: CueName, delay: number, rate = 1, step = 0): void {
     if (!live()) return;
     const now = graph!.ctx.currentTime;
     const at = Math.min(now + 2.6, Math.max(now + delay, nextJingle));
     nextJingle = at + 0.5;
-    play(cue, { at, rate });
+    play(cue, { at, rate, step });
   }
 
   // ---------- Music ----------
@@ -730,9 +852,9 @@ export function createSound(): SoundSystem {
     if (band.length >= MAX_MUSIC_VOICES) return;
     const inst = INSTRUMENTS[n.inst];
     const zone = zoneFor(n.inst, n.midi);
-    const buf = sample(n.inst, zone);
+    const clip = sample(n.inst, zone);
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = clip.buffer;
     const rate = Math.pow(2, (n.midi - zone) / 12);
     src.playbackRate.value = rate;
     const gain = ctx.createGain();
@@ -741,6 +863,8 @@ export function createSound(): SoundSystem {
     let end: number;
     if (inst.loop) {
       src.loop = true;
+      src.loopStart = clip.start;
+      src.loopEnd = clip.start + clip.dur;
       const attack = Math.min(inst.attack, n.dur * 0.6);
       g.setValueAtTime(0, at);
       g.linearRampToValueAtTime(n.vel, at + attack);
@@ -748,7 +872,7 @@ export function createSound(): SoundSystem {
       g.setTargetAtTime(0, at + n.dur, inst.release / 2);
       end = at + n.dur + inst.release * 3;
     } else {
-      end = at + buf.duration / rate;
+      end = at + clip.dur / rate;
       g.setValueAtTime(n.vel, at);
       if (inst.release > 0 && at + n.dur < end) {
         g.setTargetAtTime(0, at + n.dur, inst.release / 2);
@@ -765,7 +889,7 @@ export function createSound(): SoundSystem {
       const i = band.indexOf(voice);
       if (i >= 0) band.splice(i, 1);
     };
-    src.start(at);
+    src.start(at, clip.start);
     src.stop(end);
   }
 
@@ -813,7 +937,7 @@ export function createSound(): SoundSystem {
   const musicWanted = (): boolean => music && musicLevel > 0;
 
   function syncTimer(): void {
-    const wanted = !!graph && !muted && !hidden && (musicWanted() || recutUntil > 0);
+    const wanted = !!graph && !muted && !hidden && (musicWanted() || recutUntil > 0 || pulseUntil > 0);
     if (wanted && timer === null) {
       timer = setInterval(tick, TICK_MS);
       tick();
@@ -835,8 +959,18 @@ export function createSound(): SoundSystem {
           while (recutNext < now + LOOKAHEAD) {
             play('recutTick', { at: Math.max(now, recutNext), rate: 1 + (0.42 - recutGap) * 0.9 });
             recutNext = Math.max(now, recutNext) + recutGap;
-            recutGap = Math.max(0.19, recutGap * 0.93);
+            recutGap = Math.max(0.21 - recutCut * 0.025, recutGap * 0.93);
           }
+        }
+      }
+      if (pulseUntil > 0) {
+        while (pulseNext < Math.min(now + LOOKAHEAD, pulseUntil)) {
+          play('feverPulse', { at: Math.max(now, pulseNext) });
+          pulseNext = Math.max(now, pulseNext) + FEVER_BAR;
+        }
+        if (countAt > 0 && now + LOOKAHEAD / 2 > countAt) {
+          play('frenzyCount', { at: Math.max(now, countAt) });
+          countAt = 0;
         }
       }
       if (musicWanted() && bandReady && now >= musicHold) {
@@ -848,9 +982,53 @@ export function createSound(): SoundSystem {
     }
   }
 
+  /** The room holds its breath: the blow is heard, then everything but the held air sinks away. */
+  function hush(): void {
+    if (!graph) return;
+    const now = graph.ctx.currentTime;
+    for (const name of ['perc', 'ui'] as const) {
+      const g = graph.buses[name].gain;
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime(0.1, now + 0.12, 0.06);
+      g.setTargetAtTime(1, now + 0.62, 0.05);
+    }
+  }
+
+  function silence(cue: CueName, fade = 0.012): void {
+    for (const v of voices.filter((x) => x.cue === cue)) kill(v, fade);
+  }
+
+  function stopPulse(): void {
+    pulseUntil = 0;
+    countAt = 0;
+    silence('feverPulse', 0.12);
+    silence('frenzyCount', 0.05);
+    syncTimer();
+  }
+
+  /** The Titan's own music covers whatever scene the page is in. */
+  function applyScene(): void {
+    const scene: Scene = titanFight ? 'titan' : outer;
+    if (scene === arranger.scene) return;
+    if (scene === 'dig') library.load('mine');
+    if (graph) {
+      cutMusic(graph.ctx.currentTime, 0.9);
+      musicHold = graph.ctx.currentTime + 0.5;
+    }
+    if (scene === 'title') fever = false;
+    arranger.setScene(scene);
+  }
+
+  function setTitan(on: boolean): void {
+    if (titanFight === on) return;
+    titanFight = on;
+    titanRun = 0;
+    applyScene();
+  }
+
   function stopRecut(): void {
     recutUntil = 0;
-    for (const v of voices.filter((x) => x.cue === 'recutTick')) kill(v);
+    silence('recutTick');
     syncTimer();
   }
 
@@ -860,14 +1038,14 @@ export function createSound(): SoundSystem {
     if (!pattern || !haptics || !gestured || hidden) return;
     try {
       const nav = typeof navigator === 'undefined' ? undefined : navigator;
-      if (!nav || typeof nav.vibrate !== 'function') return;
+      if (!nav) return;
       // Chrome refuses (and logs) vibration before a real activation.
       const activation = (nav as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
       if (activation && !activation.hasBeenActive) return;
       const now = Date.now();
       if (now - lastBuzz < 60) return;
       lastBuzz = now;
-      nav.vibrate(pattern);
+      vibrate(pattern);
     } catch {
       // Sandboxed frames may forbid it.
     }
@@ -888,6 +1066,8 @@ export function createSound(): SoundSystem {
     switch (e.type) {
       case 'spawn': {
         const g = e.geode;
+        striking = 0;
+        megaRun = 0;
         arranger.setPlace(g.tier);
         goldenOnBench = g.isGolden;
         benchTrait = g.trait ?? null;
@@ -902,9 +1082,11 @@ export function createSound(): SoundSystem {
           const cue = SPAWN_CUE[g.rarity];
           if (cue) play(cue, { delay: 0.3, vol: fever ? 0.6 : 1 });
         }
+        if (g.pattern && g.pattern !== 'plain' && !fever) play('patternLook', { delay: 0.44, step: PATTERN_STEP[g.pattern] });
         break;
       }
       case 'swing':
+        striking = Date.now();
         if (!e.isAuto) play('whoosh');
         break;
       case 'buddy-chip':
@@ -933,7 +1115,11 @@ export function createSound(): SoundSystem {
           if (benchTrait === 'armored') {
             play('armorBreak', { delay: 0.015 });
             buzz([30, 30, 40]);
-          } else play('megaHit', { rate: 1 + 0.13 * (e.hit - 1) });
+          } else if (!e.isMega) play('megaHit');
+        }
+        if (e.isMega && e.grade !== 'MISS') {
+          play('megaHit', { rate: Math.pow(2, MEGA_STEPS[Math.min(MEGA_STEPS.length, Math.max(1, e.hit)) - 1]! / 12) });
+          if (!final) buzz([20, 30, 40]);
         }
         if ((e.grade === 'PERFECT' || e.grade === 'JACKPOT') && e.streak > 0) {
           // Past the top of the ladder the note stays, but steps back.
@@ -946,9 +1132,23 @@ export function createSound(): SoundSystem {
         if (r.isAuto) break;
         // Three layers, each from its own rotation and at its own moment: stone, crystal, pebbles.
         play(r.isMega ? 'splitBig' : 'splitStone', { delay: 0.02 + Math.random() * 0.015 });
+        // After the stone a Radiant find is silent until its own chime (ui 'radiantHush', 'radiantChime').
+        if (r.radiant && !r.fever && r.grade !== 'MISS') {
+          // Whatever else this rock earned is told after the chime has had its moment.
+          silence('goalTick', 0);
+          if (graph) nextJingle = quietUntil = graph.ctx.currentTime + 2.5;
+          break;
+        }
+        // The bloom lands as the crystal shows, not on the blow: everything else holds its breath.
+        const quick = r.fever || fever;
+        const jumped = r.jumpedFrom !== null && !quick;
+        const hold = quick ? 0.05 : (goldenOnBench ? GOLD_HOLD : SPLIT_HOLD[r.rarity]) + (jumped ? JUMP_HOLD : 0);
+        const lead = goldenOnBench ? 0.05 : SPLIT_LEAD[r.rarity];
         play(goldenOnBench ? 'splitGold' : SPLIT_CUE[r.rarity], {
-          delay: 0.09 + Math.random() * 0.04, vol: fever ? 0.75 : 1,
+          delay: Math.max(0.09, hold - lead) + Math.random() * 0.02, vol: fever ? 0.75 : 1,
         });
+        if (jumped) play('jump', { step: JUMP_STEP[r.rarity] });
+        if (hold > 0.3) duck(hold, 0.16);
         play('splitTail', { delay: 0.2 + Math.random() * 0.14, vol: fever ? 0.6 : 1 });
         // What the special rock does when it opens.
         if (r.trait === 'volatile') {
@@ -966,17 +1166,20 @@ export function createSound(): SoundSystem {
       case 'payout':
         // A dial that timed out sells without a result event: end the ticking.
         if (recutUntil > 0 && (e.source === 'sell' || e.source === 'recut')) stopRecut();
-        if (e.source === 'sell') play('sell');
+        if (e.source === 'sell') play(cutsWon > 0 ? 'recutBank' : 'sell');
+        if (e.source === 'sell' || e.source === 'recut') cutsWon = 0;
         else if (e.source === 'secret' && e.gems > 0) play('gemSpark', { delay: 0.45 });
         break;
       case 'recut-offer':
+        recutCut = 1;
+        cutsWon = 0;
         play('recutOffer', { delay: 0.6 });
         break;
       case 'recut-start':
         if (graph) {
           recutUntil = graph.ctx.currentTime + RECUT_TIMEOUT;
           recutNext = graph.ctx.currentTime + 0.08;
-          recutGap = 0.42;
+          recutGap = 0.42 * Math.pow(0.82, recutCut - 1);
           play('equipHammer', { vol: 0.6 });
           duck(2.5, 0.5);
           syncTimer();
@@ -984,23 +1187,92 @@ export function createSound(): SoundSystem {
         break;
       case 'recut-result':
         stopRecut();
-        play(e.success ? 'recutWin' : 'recutFail');
+        cutsWon = e.success ? e.cut : 0;
+        if (!e.success) play('recutFail');
+        else if (e.final) play('recutWin');
+        else play('recutCut', { step: e.cut - 1 });
         buzz(e.success ? [20, 40, 20, 40, 50] : 20);
+        break;
+      case 'recut-again':
+        recutCut = e.cut;
+        play('recutAgain', { delay: 0.1, step: e.cut - 1 });
         break;
       case 'fever-start':
         setFever(true);
         jingle('feverStart', 0.05);
         buzz([40, 40, 40, 40, 60]);
+        chain = giantRun = 0;
+        if (graph) {
+          // The same moment the fever piece starts from, so the pulse sits on its beat.
+          pulseNext = graph.ctx.currentTime + 0.08;
+          countAt = pulseNext + e.duration + FEVER_OVERTIME;
+          pulseUntil = countAt;
+          syncTimer();
+        }
+        break;
+      case 'frenzy-hit': {
+        const now = graph?.ctx.currentTime ?? 0;
+        if (e.giant) {
+          // The total cannot start while the giant still takes blows.
+          if (giantRun === 0) giantAt = now;
+          silence('frenzyCount', 0);
+          countAt = Math.max(now + 0.25, giantAt + GIANT_STAY);
+          pulseUntil = countAt + 1;
+          play('giantHit', { step: giantRun++ });
+          buzz(18);
+          break;
+        }
+        chain = now - chainAt < CHAIN_GAP ? chain + 1 : 0;
+        chainAt = now;
+        countAt += HIT_STOP;
+        pulseUntil = countAt;
+        // At the top of the stairs it rocks between two bells and steps back.
+        play('frenzyHit', chain > 12 ? { step: chain % 2 ? 10 : 12, vol: 0.6 } : { step: chain });
+        if (e.broke) play('frenzyBreak', { delay: 0.01 });
+        buzz(e.broke ? 16 : 9);
+        break;
+      }
+      case 'frenzy-end':
+        stopPulse();
+        frenzyPaidAt = graph?.ctx.currentTime ?? 0;
+        if (e.total > 0) {
+          play(e.isBest ? 'frenzyBest' : 'frenzyTotal');
+          buzz(e.isBest ? [30, 40, 30, 40, 90] : [20, 40, 40]);
+        }
         break;
       case 'fever-end':
         setFever(false);
-        play('feverEnd');
+        stopPulse();
+        // The total has just had its fanfare.
+        if ((graph?.ctx.currentTime ?? 0) - frenzyPaidAt > 0.3) play('feverEnd');
         break;
       case 'streak-saved':
         play('streakSaved', { delay: 0.12 });
         break;
       case 'streak-lost':
-        if (e.from >= 2) play('streakLost', { delay: 0.16 });
+        // The longer it was, the more there is to break.
+        if (e.from >= 2) play('streakLost', { delay: 0.16, vol: e.from >= 10 ? 1 : e.from >= 5 ? 0.75 : 0.45 });
+        break;
+      case 'streak-drop':
+        play('streakDrop', { delay: 0.14 });
+        break;
+      case 'streak-step':
+        jingle('streakStep', 0.32, 1, e.step - 1);
+        buzz(e.step >= 5 ? [20, 40, 30, 40, 60] : [14, 40, 20]);
+        break;
+      case 'mega-spots':
+        megaRun = 0;
+        play('megaSpots');
+        break;
+      case 'mega-spot':
+        play('megaSpot', { step: megaRun++ });
+        buzz(18);
+        break;
+      case 'critter':
+        play('moleCatch');
+        break;
+      case 'titan-result':
+        setTitan(false);
         break;
       case 'upgrade': {
         const cue: CueName = e.kind === 'hammer' ? 'upHammer' : e.kind === 'luck' ? 'upLuck' : 'upChisel';
@@ -1024,7 +1296,7 @@ export function createSound(): SoundSystem {
         break;
       case 'select-tier':
         arranger.setPlace(e.tier);
-        play('selectTier');
+        play('travel', { step: e.tier - 1 });
         break;
       case 'buy-hammer':
         // the fanfare plays when the forging scene reveals the hammer (ui 'forge')
@@ -1060,7 +1332,7 @@ export function createSound(): SoundSystem {
         play('shelfClaim');
         break;
       case 'goal-progress':
-        play('goalTick', { delay: 0.45 });
+        if ((graph?.ctx.currentTime ?? 0) >= quietUntil) play('goalTick', { delay: 0.45 });
         break;
       case 'goal-done':
         jingle('goalDone', 0.6);
@@ -1126,6 +1398,9 @@ export function createSound(): SoundSystem {
         specificAt = -10;
         goldenOnBench = false;
         benchTrait = null;
+        recutCut = 1;
+        cutsWon = 0;
+        stopPulse();
         stopRecut();
         stopAll();
         play('reset');
@@ -1178,8 +1453,17 @@ export function createSound(): SoundSystem {
         }
         // After this turn, so the scene and the saved place are known: the first piece goes first.
         setTimeout(() => {
+          decodeWhen(() => {
+            const now = Date.now();
+            return now - lastTap > QUIET_AFTER_TAP && now - striking > 8000;
+          });
           if (music && musicLevel > 0 && !muted) arranger.preload();
-          prewarm();
+          loadPacks(null);
+          inQuiet([
+            () => void tailData(LIKELY_RATE, ...ROOM_TAIL),
+            () => void tailData(LIKELY_RATE, ...HALL_TAIL),
+            () => void hallTail(LIKELY_RATE),
+          ]);
         }, 0);
       } catch {
         // No DOM events: stay silent.
@@ -1234,7 +1518,7 @@ export function createSound(): SoundSystem {
     setHaptics(on: boolean): void {
       haptics = on;
       try {
-        if (!on && gestured && typeof navigator !== 'undefined') navigator.vibrate?.(0);
+        if (!on && gestured) stopVibration();
       } catch {
         // Ignore.
       }
@@ -1242,14 +1526,10 @@ export function createSound(): SoundSystem {
 
     setScene(scene: Scene): void {
       try {
-        if (scene === arranger.scene) return;
-        if (scene === 'dig') library.load('mine');
-        if (graph) {
-          cutMusic(graph.ctx.currentTime, 0.9);
-          musicHold = graph.ctx.currentTime + 0.5;
-        }
-        if (scene === 'title') fever = false;
-        arranger.setScene(scene);
+        if (scene === outer) return;
+        outer = scene;
+        if (scene === 'title') titanFight = false;
+        applyScene();
       } catch {
         // Ignore.
       }
@@ -1257,6 +1537,8 @@ export function createSound(): SoundSystem {
 
     ui(kind: UiSound): void {
       try {
+        if (kind === 'titanIntro') setTitan(true);
+        else if (titanFight && (kind === 'titanBreak' || kind === 'titanHeld' || kind === 'close')) setTitan(false);
         buzz(UI_BUZZ[kind]);
         // Takes for a part of the game are fetched when it is first heard from.
         if (kind.startsWith('mine')) library.load('mine');
@@ -1278,6 +1560,18 @@ export function createSound(): SoundSystem {
           rewardAt = now;
           rate = Math.pow(2, REWARD_STEPS[Math.min(rewardRun, REWARD_STEPS.length - 1)]! / 12);
         }
+        if (kind === 'titanPerfect') {
+          play('titanPerfect', { step: titanRun++ });
+          return;
+        }
+        if (kind === 'titanGood' || kind === 'titanGlance' || kind === 'titanTrap' || kind === 'titanPhase') titanRun = 0;
+        // In a frenzy every press is a blow, and has its own bell.
+        if (kind === 'press' && pulseUntil > 0) return;
+        if (kind === 'moleRoll') {
+          if (!voices.some((v) => v.cue === 'moleRoll')) play('moleRoll', { loop: MOLE_CROSSING });
+          return;
+        }
+        if (kind === 'radiantHush') hush();
         play(UI_CUE[kind], { rate });
       } catch {
         // Ignore.
@@ -1289,21 +1583,18 @@ export function createSound(): SoundSystem {
         if (!live()) return;
         const now = graph!.ctx.currentTime;
         const gap = now - lastPickup;
-        // A fountain is a short rising flourish, not one tick for every icon that lands.
-        if (gap > 0.35) pickupRun.coin = pickupRun.gem = 0;
+        // A fountain climbs to the top of its scale, rings there a few times and falls silent.
+        if (gap > PICKUP_REST) pickupRun.coin = pickupRun.gem = 0;
         const run = pickupRun[kind];
-        if (run >= PICKUP_NOTES[kind] || gap < 0.05) {
-          if (gap <= 0.35) lastPickup = now;
-          return;
-        }
+        if (run >= PICKUP_NOTES[kind] || gap < 0.05) return;
         if (now - lastKind[kind] < PICKUP_GAP[kind]) return;
         pickupRun[kind] = run + 1;
         lastPickup = now;
         lastKind[kind] = now;
         const steps = PICKUP_STEPS[kind];
         play(kind, {
-          rate: Math.pow(2, steps[run % steps.length]! / 12),
-          vol: now < fanfareUntil ? UNDER_FANFARE : 1,
+          rate: Math.pow(2, steps[Math.min(run, steps.length - 1)]! / 12),
+          vol: (now < fanfareUntil ? UNDER_FANFARE : 1) * (run < steps.length ? 1 : 0.55),
         });
       } catch {
         // Ignore.

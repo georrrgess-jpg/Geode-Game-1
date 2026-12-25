@@ -167,7 +167,7 @@ export interface Note {
   vel: number;
 }
 
-export type Scene = 'title' | 'game' | 'dig';
+export type Scene = 'title' | 'game' | 'dig' | 'titan';
 type Comp = 'held' | 'charleston' | 'offbeat' | 'none';
 type Arp = 'guitar' | 'kalimba' | 'none';
 type Bass = 'held' | 'two' | 'walk' | 'drive' | 'none';
@@ -186,7 +186,7 @@ export interface Arrangement {
   sparkle: number;
 }
 
-export const TEMPO = { title: 80, game: 84, dig: 76, fever: 116 } as const;
+export const TEMPO = { title: 80, game: 84, dig: 76, titan: 126, fever: 116 } as const;
 
 // ---------- Theory ----------
 
@@ -560,7 +560,7 @@ export class SynthArranger {
 // ---------- Places ----------
 
 /**
- * Each of the eight places dresses the two workshop recordings differently: which plays when,
+ * Each place dresses the two workshop recordings differently: which plays when,
  * how the room sounds, and a sparse synthesised layer that follows the recording's own chords.
  */
 export interface Place {
@@ -594,6 +594,8 @@ export const PLACES: readonly Place[] = [
   { order: [['grotto', 1], ['bench', 2], ['rest', 1]], lowpass: 12000, highpass: 40, hall: 0.26, echo: 0, echoBeats: 1, motif: 'court' },
   // Meteor Crater: slow starlight.
   { order: [['rest', 1], ['bench', 1], ['grotto', 2]], lowpass: 7000, highpass: 60, hall: 0.38, echo: 0.28, echoBeats: 1.5, motif: 'stars' },
+  // Coral Lagoon: bright and open, kalimba drops ringing back off the reef.
+  { order: [['bench', 1], ['rest', 1], ['bench', 1], ['grotto', 1]], lowpass: 14000, highpass: 90, hall: 0.24, echo: 0.24, echoBeats: 1.5, motif: 'drops' },
 ];
 
 export interface LayerNote {

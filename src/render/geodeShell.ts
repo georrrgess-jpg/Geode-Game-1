@@ -27,6 +27,7 @@ export const MATERIALS: Record<Silhouette, Material> = {
   obsidian: { deep: '#06040A', base: '#1C1528', light: '#46375C', hi: '#D9C8F8', energy: '#FF7A1F' },
   royal: { deep: '#161010', base: '#423634', light: '#7A6860', hi: '#F4E5C8', energy: '#FFD640' },
   meteor: { deep: '#080521', base: '#261E5E', light: '#5843A8', hi: '#D6C6FF', energy: '#C07CFF' },
+  coral: { deep: '#053A46', base: '#0E7C88', light: '#45CFC4', hi: '#D8FFF4', energy: '#FF7A66' },
 };
 
 /** The golden geode swaps the whole rock for polished gold. */

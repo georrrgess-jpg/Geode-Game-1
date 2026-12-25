@@ -30,10 +30,10 @@
 #hud .mu-wanted.is-done::after { display: none; }
 
 /* ====================================================================== the places */
-.mu-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 4px; }
-#hud .mu-tab { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 44px; padding: 0 3px; border-radius: 22px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 45%), #0a3c40; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px rgba(255, 214, 140, 0.3), 0 3px 0 1.5px rgba(3, 24, 26, 0.7); color: var(--cream); }
+.mu-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 6px; padding: 0 4px; }
+#hud .mu-tab { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; height: 44px; padding: 0 3px; border-radius: 22px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 45%), #0a3c40; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px rgba(255, 214, 140, 0.3), 0 3px 0 1.5px rgba(3, 24, 26, 0.7); color: var(--cream); }
 #hud .mu-tab.is-active { background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent 48%), linear-gradient(180deg, #ffe478, #f29d14); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3px #fff0b0, 0 0 0 4.5px var(--ink), 0 0 13px 5px rgba(255, 196, 50, 0.55); color: var(--ink); }
-.mu-tab-ring { --p: 0; position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: conic-gradient(#5dffab calc(var(--p) * 1turn), #1d5c5c 0); box-shadow: 0 0 0 1.5px var(--ink); }
+.mu-tab-ring { --p: 0; position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: conic-gradient(#5dffab calc(var(--p) * 1turn), #1d5c5c 0); box-shadow: 0 0 0 1.5px var(--ink); }
 .mu-tab-ring::before { content: ''; position: absolute; inset: 3.5px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 45%, #14605c), #06262a); }
 .mu-tab.is-full .mu-tab-ring { background: #ffd23f; box-shadow: 0 0 0 1.5px var(--ink), 0 0 8px 2px rgba(255, 210, 60, 0.8); }
 .mu-tab-pic { position: relative; width: 30px; height: 30px; object-fit: contain; }
@@ -120,6 +120,33 @@
 .mu-seat-wanted { position: absolute; top: -7px; right: -5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #0c5f5b; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }
 .mu-seat-wanted .mu-key { width: 15px; height: 15px; }
 
+/* the shining row under the seats: small slots, nothing to tap but the line that explains them */
+.mu-pair { position: absolute; z-index: 2; left: 0; right: 0; bottom: 6px; display: grid; grid-template-columns: 1fr 1fr; padding: 0 15%; pointer-events: none; }
+.mu-pair b { justify-self: center; padding: 1px 9px 2px; border-radius: 10px; background: rgba(3, 22, 24, 0.82); box-shadow: 0 0 0 1px rgba(255, 224, 140, 0.5); font-size: 12px; font-weight: 900; white-space: nowrap; }
+.mu-pair .is-radiant { background: linear-gradient(180deg, #fff6cf, #ffc93c); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
+.mu-radiants { margin-top: 14px; padding: 6px 8px 2px; border-radius: 13px; background: linear-gradient(180deg, #3b1a0c, #230d06); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45), 0 0 0 1.5px var(--ink), 0 0 0 2.5px rgba(255, 210, 90, 0.55); }
+.mu-radiants.is-full { background: linear-gradient(180deg, #a4650d, #5e2f06); box-shadow: inset 0 0 14px #ffc93c, 0 0 0 1.5px var(--ink), 0 0 0 3.5px #ffe07a, 0 0 0 5px var(--ink); }
+.mu-radiant-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1px 8px; }
+.mu-radiant-head b { font-family: var(--display); font-weight: 400; font-size: 14.5px; color: #ffe9a8; text-shadow: 0 1.5px 0 var(--ink); }
+.mu-radiant-head span { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 800; color: #f3dfc0; }
+.mu-radiant-head .ico { width: 15px; height: 15px; }
+.mu-slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; margin-top: 5px; }
+.mu-slot { display: block; height: 42px; border-radius: 10px; background: #1a0a05; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 214, 120, 0.28); }
+.mu-slot.is-found { background: radial-gradient(circle at 50% 55%, #8a5410, #331606 78%); box-shadow: inset 0 0 8px rgba(255, 214, 90, 0.6), 0 0 0 1.5px #ffd45a; }
+.mu-slot-art { display: block; width: 100%; height: 100%; }
+.is-asleep .mu-slots { opacity: 0.55; }
+#hud .mu-how { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 44px; font-size: 12.5px; font-weight: 900; color: #ffe07a; background: none; box-shadow: none; }
+.mu-how .ico { width: 15px; height: 15px; transform: rotate(90deg); transition: transform 0.18s; }
+.mu-how.is-open .ico { transform: rotate(-90deg); }
+.mu-odds { padding-bottom: 7px; font-size: 12px; font-weight: 700; line-height: 1.35; color: #f3dfc0; }
+.mu-odds ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 6px 0; padding: 0; list-style: none; }
+.mu-odds li { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 1px; border-radius: 9px; background: rgba(0, 0, 0, 0.32); }
+.mu-odds li small { font-size: 11px; font-weight: 800; }
+.mu-odds li b { font-family: var(--display); font-weight: 400; font-size: 13px; color: #fff4dc; white-space: nowrap; }
+.mu-sure { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 224, 140, 0.25); }
+.mu-sure b { color: #ffe07a; }
+#hud .mu-tab.is-gilded { background: linear-gradient(180deg, #fff3b8, #f0a51c 60%, #c46f08); color: var(--ink); }
+
 .mu-reward { display: flex; align-items: center; gap: 10px; margin-top: 13px; padding: 6px 8px 6px 10px; border-radius: 13px; background: linear-gradient(180deg, #fffdf4, #fbeac2 70%, #f1d596); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
 .mu-set.is-ready .mu-reward { background: linear-gradient(180deg, #fff4b0, #ffc93c 60%, #f49f12); animation: kit-ready 0.9s steps(6) infinite alternate; }
 .mu-reward-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -155,10 +182,10 @@
 
 /* ====================================================================== small screens */
 @container shell (max-width: 344px) {
-  .mu-tabs { gap: 8px 6px; }
-  #hud .mu-tab { gap: 2px; }
-  .mu-tab-ring { width: 34px; height: 34px; }
-  .mu-tab-pic { width: 28px; height: 28px; }
+  .mu-tabs { gap: 8px 5px; padding: 0 2px; }
+  #hud .mu-tab { gap: 1px; padding: 0 2px; }
+  .mu-tab-ring { width: 29px; height: 29px; }
+  .mu-tab-pic { width: 25px; height: 25px; }
   .mu-tab-count { min-width: 18px; font-size: 11px; }
   #hud .mu-seat { height: 52px; }
   .mu-stars .ico { width: 25px; height: 25px; }
