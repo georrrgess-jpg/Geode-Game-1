@@ -30,7 +30,7 @@ const layout: Layout = { width: 390, height: 745, dpr: 2, safeTop: 117, safeBott
 const stage = computeStage(layout);
 const g = stageGeo(stage, layout, true);
 const view = { phase: 'IDLE', needle: 0.8, lockedNeedle: null, geode: { isGolden: false }, frenzy: null, recut: null } as unknown as RenderView;
-const say = (e: unknown): void => { for (const l of layers) l.handle?.(e as GameEvent, view, stage); };
+// the module under test registered itself last
 const own = layers[layers.length - 1]!;
 
 describe.each(Array.from({ length: MAX_TIER }, (_, i) => i + 1))('the life of place %i', (tier) => {
@@ -67,4 +67,3 @@ describe.each(Array.from({ length: MAX_TIER }, (_, i) => i + 1))('the life of pl
     expect(Math.abs(play.shove)).toBeLessThan(0.1);
   });
 });
-void say;

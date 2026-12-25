@@ -918,3 +918,8 @@
   .dg-overlay.is-recap .dg-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 14px; width: min(100%, 720px); }
   .dg-overlay.is-recap .dg-rc { gap: 7px; }
 }
+/* the trick line keeps its tails: a slimmer bar and a taller line */
+.dg-screen .dg-bossbar { gap: 3px; padding: 2px 10px 3px; }
+.dg-screen .dg-bosshp { height: 13px; }
+.dg-screen .dg-bossbar small { flex: none; line-height: 1.35; }
+@container shell (max-height: 640px) { .dg-screen .dg-bosshp { height: 11px; } }

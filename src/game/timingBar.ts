@@ -363,7 +363,7 @@ function trackLanding(view: RenderView): void {
 const heat = { v: 0, at: -1 };
 
 function trackHeat(view: RenderView): number {
-  const want = view.feverActive ? 1 : view.streak < 2 ? 0 : 1 - Math.exp((1 - view.streak) / 9);
+  const want = view.feverActive ? 1 : view.streak < 2 ? 0 : 1 - Math.exp((1 - view.streak) / 5);
   const dt = view.time - heat.at;
   heat.v = dt < 0 || dt > 1 ? want : heat.v + (want - heat.v) * Math.min(1, dt * (want < heat.v ? 4 : 7));
   heat.at = view.time;
@@ -465,7 +465,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   const art = housingFor(w, h, dpr);
   ctx.drawImage(art.frame!, rect.x - PAD, rect.y - PAD, w + PAD * 2, h + PAD * 2);
   if (hot > 0.02) {
-    ctx.globalAlpha = full * hot * (calm ? 0.9 : 0.86 + 0.14 * Math.sin(view.time * 5.3) * Math.sin(view.time * 3.1 + 1));
+    ctx.globalAlpha = full * Math.min(1, hot * 1.35) * (calm ? 0.95 : 0.93 + 0.07 * Math.sin(view.time * 5.3) * Math.sin(view.time * 3.1 + 1));
     ctx.drawImage(art.ember!, rect.x - PAD, rect.y - PAD, w + PAD * 2, h + PAD * 2);
     ctx.globalAlpha = full;
   }

@@ -294,7 +294,7 @@ export function paintEmber(ctx: Ctx, w: number, h: number): void {
     const hot = i % 3 !== 0;
     const rr = 5 + ((i * 7) % 5);
     const g = ctx.createRadialGradient(px, py, 0, px, py, rr);
-    g.addColorStop(0, hot ? 'rgba(255,246,170,0.9)' : 'rgba(110,10,0,0.75)');
+    g.addColorStop(0, hot ? 'rgba(255,206,72,0.6)' : 'rgba(120,14,0,0.7)');
     g.addColorStop(1, hot ? 'rgba(255,200,70,0)' : 'rgba(110,10,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(px - rr, py - rr, rr * 2, rr * 2);

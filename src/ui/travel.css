@@ -51,7 +51,7 @@
 .tv-bank { left: 0; right: 0; animation: tv-bank 0.1s 0.8s linear both; }
 .tv-bank.is-top { top: 0; height: calc(var(--bank-top, 90px) + 4px); background: linear-gradient(180deg, color-mix(in srgb, var(--sky) 70%, #0c2c5a), var(--sky)); }
 .tv-bank.is-bottom { bottom: 0; height: calc(var(--bank-bottom, 240px) + 4px); background: linear-gradient(0deg, color-mix(in srgb, var(--sky) 62%, #0c2c5a), color-mix(in srgb, var(--sky) 60%, #fff)); }
-.tv-bank::after { content: ''; position: absolute; left: -8%; right: -8%; height: 92px; background: var(--cloud) 0 0 / 184px 92px repeat-x; }
+.tv-bank::after { content: ''; position: absolute; left: -8%; right: -8%; height: 92px; background: var(--cloud) 0 0 / 184px 92px repeat-x, var(--cloud) 92px 16px / 184px 92px repeat-x; }
 .tv-bank.is-top::after { bottom: -50px; }
 .tv-bank.is-bottom::after { top: -48px; }
 @keyframes tv-bank { from { opacity: 0; } to { opacity: 1; } }

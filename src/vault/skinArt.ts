@@ -1538,7 +1538,7 @@ const LOOKS: Record<string, Look> = {
         additive(c, () => soft(c, 44, -78, 50 + 34 * burn, '#ff8a1e', 0.24 + 0.5 * burn));
         for (let i = 0; i < NOZZLES.length; i++) {
           const [x, y, w] = NOZZLES[i]!;
-          if (burn > 0.02) jet(c, x - 3, y + hum, (i ? 34 : 60) * burn, w * (0.7 + 0.3 * burn), run + i);
+          if (burn > 0.02) jet(c, x - 3, y + hum, (i ? 34 : 60) * burn * (p.menu ? 0.55 : 1), w * (0.7 + 0.3 * burn), run + i); // a portrait has less room
           if (p.still) continue;
           // between launches it smokes a little
           for (let j = 0; j < 3; j++) {
