@@ -72,7 +72,7 @@ export function preloadSprites(...prefixes: string[]): Promise<void> {
   return Promise.all(wanted.map((name) => load(name)?.decode().catch(() => undefined))).then(() => undefined);
 }
 
-const AT_ONCE = 6;
+const AT_ONCE = 3;
 
 /**
  * Fetch every other picture in the background, a few at a time and `first` before the rest, so a
@@ -93,4 +93,9 @@ export function warmSprites(first: string[] = []): void {
     img.addEventListener('error', next, { once: true });
   };
   for (let i = 0; i < AT_ONCE; i++) next();
+}
+
+/** Let go of pictures that will not be drawn again soon, so their decoded copies can be freed. */
+export function dropSprites(prefix: string): void {
+  for (const name of [...images.keys()]) if (name.startsWith(prefix)) images.delete(name);
 }

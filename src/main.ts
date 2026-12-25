@@ -1,6 +1,6 @@
 /** Integration and wiring. Owned by the lead orchestrator. */
 import './fonts.css';
-import { preloadSprites, warmSprites } from './render/sprites';
+import { dropSprites, preloadSprites, warmSprites } from './render/sprites';
 import './styles.css';
 import { createSound } from './audio/sound';
 import { createEngine } from './game/engine';
@@ -34,8 +34,11 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
 
   const engine = createEngine({ storage });
   const { selectedTier: here } = engine.state();
-  void preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/', 'buddy/')
-    .then(() => warmSprites([`geode/${here + 1}-`, 'workshop/', 'map/', 'vault/', 'skins/', 'dig/']));
+  /** What the bench needs is decoded at once; the rest is only fetched, once the title is over. */
+  const benchArt = preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/', 'buddy/');
+  const fetchRest = (): void => {
+    void benchArt.then(() => warmSprites([`geode/${here + 1}-`, 'place/', 'workshop/', 'map/', 'vault/', 'skins/', 'dig/']));
+  };
   const sound = createSound();
   sound.install(window);
   sound.setOptions(engine.state().muted, engine.state().music);
@@ -140,8 +143,26 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
         titleUp = false;
         engine.setPaused(false, 'title');
         sound.setScene('game');
+        dropSprites('intro/');
+        fetchRest();
       });
-  } else sound.setScene('game');
+  } else {
+    sound.setScene('game');
+    fetchRest();
+  }
+
+  // A finger on a door is the moment to decode what is behind it: the screen then opens without a hitch.
+  const BEHIND: Record<string, string[]> = {
+    'nav-map': ['map/'], 'tier-chip': ['map/'], 'vault-btn': ['vault/', 'skins/'], 'dig-btn': ['dig/'], 'shop-btn': ['skins/'],
+    'chest-btn': ['chest/'],
+  };
+  const decoded = new Set<string>();
+  shell.addEventListener('pointerdown', (ev) => {
+    const id = (ev.target as Element | null)?.closest?.<HTMLElement>('[data-testid]')?.dataset.testid ?? '';
+    if (!BEHIND[id] || decoded.has(id)) return;
+    decoded.add(id);
+    void preloadSprites(...BEHIND[id]);
+  }, { capture: true, passive: true });
 
   // Find and prize screens and the Deep Dig are solid and fill the shell: nothing drawn behind them is seen.
   const covers = shell.getElementsByClassName('reveal');
@@ -177,21 +198,21 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     requestAnimationFrame(frame);
   };
   syncLayout();
-  requestAnimationFrame(frame);
+  requestAnimationFrame((now) => {
+    frame(now);
+    const splash = document.getElementById('splash');
+    splash?.classList.add('gone');
+    setTimeout(() => splash?.remove(), 350);
+  });
 }
 
 /** As an artifact, the save is fetched from the player's account before the game is built. */
 function start(hotData: unknown): void {
   const claude = (window as unknown as { claude?: ClaudeHost }).claude;
   if (!claude?.use) return boot(hotData);
-  const note = document.createElement('p');
-  note.textContent = 'Loading your save…';
-  note.style.cssText = 'position:absolute;inset:45% 0 auto;margin:0;text-align:center;color:#fff';
-  document.getElementById('shell')!.append(note);
   void openCloudBackend(claude, 10_000)
     .catch(() => undefined)
     .then((backend) => {
-      note.remove();
       boot(hotData, backend);
     });
 }

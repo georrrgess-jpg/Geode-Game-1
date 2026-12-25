@@ -20,6 +20,30 @@ function names(dir = ''): string[] {
   });
 }
 
+/**
+ * Puts the inlined script last in the body. The bundler leaves it in the head, where the page would
+ * stay blank until every byte of it had arrived; now the splash screen paints first.
+ */
+export function scriptLast(): Plugin {
+  return {
+    name: 'geode:script-last',
+    enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const page = bundle['index.html'];
+        if (page?.type !== 'asset') return;
+        const html = String(page.source);
+        const from = html.indexOf('<script type="module"');
+        const to = html.lastIndexOf('</script>') + '</script>'.length;
+        const end = html.lastIndexOf('</body>');
+        if (from < 0 || to > end || from > html.indexOf('<body')) return;
+        page.source = html.slice(0, from) + html.slice(to, end) + html.slice(from, to) + html.slice(end);
+      },
+    },
+  };
+}
+
 const ID = '\0virtual:art';
 
 export function artFiles(): Plugin {

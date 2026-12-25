@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { artFiles } from './vite.art';
+import { artFiles, scriptLast } from './vite.art';
 
 /** Served path under audio/ -> source folder. Every .mp3 in it ships. */
 const AUDIO: Record<string, string> = {
@@ -45,7 +45,7 @@ function audioFiles(): Plugin {
 // files in dist/art/ and dist/audio/. Without them the page draws and synthesises its own.
 export default defineConfig({
   base: './',
-  plugins: [artFiles(), viteSingleFile(), audioFiles()],
+  plugins: [artFiles(), viteSingleFile(), scriptLast(), audioFiles()],
   build: {
     target: 'es2020',
     assetsInlineLimit: 100_000_000,

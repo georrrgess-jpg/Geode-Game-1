@@ -4,14 +4,41 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Geode Crack</title>
-    <meta name="claude:search" content="Geode Crack is a portrait arcade game: tap to swing a hammer and split geodes on a sunlit workbench, time the needle for perfect hits, collect 48 crystals, and upgrade hammers, geodes, luck and an auto-chisel. An idle clicker and timing game in a warm hand-drawn 2D style." />
+    <meta name="claude:search" content="Geode Crack is a portrait arcade game: time a sweeping needle, swing a hammer and break open geodes to find crystals. Travel to new places, collect rare crystals, upgrade Power, Fortune and a robot buddy, win hammer skins in the Treasure Vault, and dig for treasure in the mine. Glossy, warm, 3D-rendered gem workshop style. A timing, collecting and upgrade game for the phone." />
     <meta name="theme-color" content="#2E160B" />
+    <style>
+      /* Shown while the rest of the page arrives; main.ts takes it away with the first drawn frame. */
+      #splash { position: absolute; inset: 0; z-index: 99; display: grid; place-content: center; justify-items: center; gap: 18px; color: #fff4dc; text-align: center; background: radial-gradient(90% 60% at 50% 42%, #9c4a1c 0, #5c2f17 45%, #2e160b 100%); transition: opacity 0.3s; }
+      #splash.gone { opacity: 0; pointer-events: none; }
+      #splash svg { width: 132px; height: 132px; animation: splash-breathe 1.6s ease-in-out infinite; }
+      #splash b { font: 400 40px/1 'Lilita One', 'Trebuchet MS', sans-serif; letter-spacing: 1px; text-shadow: 0 3px 0 #2b1a14, 0 6px 18px rgba(0, 0, 0, 0.5); }
+      #splash i { position: relative; width: 168px; height: 12px; border-radius: 9px; background: #2b1a14; box-shadow: 0 0 0 2px #b36f17; overflow: hidden; }
+      #splash i::after { content: ''; position: absolute; inset: 2px; width: 44%; border-radius: 9px; background: linear-gradient(#ffe9a0, #ffb42e); animation: splash-run 1.1s ease-in-out infinite alternate; }
+      #splash p { margin: 0; font: 800 14px/1.2 'Nunito', 'Trebuchet MS', sans-serif; opacity: 0.85; }
+      @keyframes splash-breathe { 50% { transform: scale(1.06) rotate(-2deg); } }
+      @keyframes splash-run { to { transform: translateX(122%); } }
+      @media (prefers-reduced-motion: reduce) { #splash svg, #splash i::after { animation: none; } }
+    </style>
   </head>
   <body>
     <div id="app">
       <div id="shell">
         <canvas id="stage-canvas" data-testid="stage-canvas" aria-label="Geode workbench. Tap or press Space to swing the hammer."></canvas>
         <div id="hud"></div>
+        <div id="splash" role="status">
+          <svg viewBox="0 0 132 132" aria-hidden="true">
+            <path d="M22 74 34 34 70 14l34 16 14 40-16 38-40 12-32-14z" fill="#8b7a6c" stroke="#2b1a14" stroke-width="6" stroke-linejoin="round" />
+            <path d="M34 34 70 14l34 16-30 14z" fill="#b8a593" />
+            <path d="M44 74 52 50l22-8 18 12 4 24-16 20-24 2z" fill="#3a1d4a" />
+            <path d="m56 92 4-30 10-14 10 14 4 30z" fill="#ffc93c" />
+            <path d="m70 48 10 14 4 30H70z" fill="#ff8a3d" />
+            <path d="m48 90 2-18 7-9 6 9 1 18zM78 92l2-22 7-9 6 9-1 18z" fill="#2cd6c0" />
+            <path d="m62 64 8-12 2 6-6 30z" fill="#fff6d2" opacity="0.9" />
+          </svg>
+          <b>Geode Crack</b>
+          <i></i>
+          <p>Lighting the lamps</p>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
