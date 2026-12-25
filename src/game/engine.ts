@@ -133,6 +133,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let streakIsBest = false; // this streak has passed the longest one ever
   let promised: StreakPromise | null = null; // what a step of the ladder said about the next rock
   let lastTapAt = -1e9; // in seconds of play
+  let settleUntil = 0; // until then, taps in quick succession still belong to the frenzy
   const mole = createCritter({ rng, worth: () => worthAt(), chosen: () => save() });
   let missStreak = 0;
   let guardReadyAt = 0;
@@ -678,7 +679,9 @@ export function createEngine(deps: EngineDeps): Engine {
     payFrenzy();
     emit({ type: 'fever-end' });
     if (!waited || mode !== 'ready') return;
-    // The rock that stepped aside drops back in untouched. The last frantic taps land while it falls.
+    // The rock that stepped aside drops back in untouched, and the hand has to come to rest first:
+    // the last frantic taps are not blows at it.
+    settleUntil = play + 2;
     geode.spawnedAt = time;
     readyNeedle();
     emit({ type: 'spawn', geode });
@@ -970,8 +973,11 @@ export function createEngine(deps: EngineDeps): Engine {
         spots = megaSpotsFor(geode, geode.hitsDone);
         if (spots.length > 0) emit({ type: 'mega-spots', spots: spots.length });
       }
-      payout(0, unpaidGems, 'crack');
-      unpaidGems = 0;
+      // a Mega's gems are announced with its coins: between its blows the eye belongs to the weak spots
+      if (!geode.isMega) {
+        payout(0, unpaidGems, 'crack');
+        unpaidGems = 0;
+      }
     }
   }
 
@@ -1301,8 +1307,11 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function tap(): void {
     if (pauses.size > 0) return;
+    const pause = play - lastTapAt;
     lastTapAt = play;
     if (frenzy) return frenzyHit(frenzy.tap());
+    if (play < settleUntil && pause < 0.45) return;
+    settleUntil = 0;
     // a thumb on CRACK, or the keyboard, takes the open weak spots in turn
     if (spots.length > 0) return hitSpot(spots.find((s) => !s.hit));
     switch (mode) {
@@ -1316,10 +1325,13 @@ export function createEngine(deps: EngineDeps): Engine {
         if (!split) return;
         if (offer) {
           // a tap may bring the choice forward, never make it
-          if (split.t >= SKIP_AFTER) split.duration = Math.min(split.duration, split.t);
+          if (split.t >= SKIP_AFTER) split.duration = Math.min(split.duration, Math.max(split.t, split.result.showTime * 0.55));
           return;
         }
-        if (split.t >= SKIP_AFTER) spawnNext();
+        if (split.t < SKIP_AFTER) return;
+        // a find worth a longer show is brought forward, never lost before its shell has opened
+        if (split.result.showTime >= 1.9) split.duration = Math.min(split.duration, Math.max(split.t, split.result.showTime * 0.45));
+        else spawnNext();
         return;
       case 'recut':
         if (!dial) return;
@@ -1340,10 +1352,10 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function tapAt(u: number, v: number): void {
     if (pauses.size > 0) return;
+    if (!frenzy && spots.length === 0) return tap();
     lastTapAt = play;
-    if (frenzy) return frenzyHit(frenzy.tapAt(u, v));
-    if (spots.length > 0) return hitSpot(spotUnder(spots, u, v));
-    tap();
+    if (frenzy) frenzyHit(frenzy.tapAt(u, v));
+    else hitSpot(spotUnder(spots, u, v));
   }
 
   function hitSpot(spot: MegaSpot | null | undefined): void {

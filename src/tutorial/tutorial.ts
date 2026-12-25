@@ -41,7 +41,7 @@ const GOALS = 5;
 const PATIENCE = 22;
 
 /** Sheets and pop-ups: the tutorial steps aside while any of these is open. */
-const OVERLAYS = ['drawer', 'reveal', 'offline-modal', 'chest-modal', 'daily-modal', 'level-road', 'dig-screen', 'vault-screen', 'vault-intro', 'vault-found']
+const OVERLAYS = ['drawer', 'reveal', 'offline-modal', 'chest-modal', 'daily-modal', 'level-road', 'dig-screen', 'titan-fight', 'vault-screen', 'vault-intro', 'vault-found']
   .map((t) => `[data-testid="${t}"]`)
   .join(',');
 

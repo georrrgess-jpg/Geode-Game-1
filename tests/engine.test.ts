@@ -217,19 +217,17 @@ describe('Mega-Geodes', () => {
 describe('Gold Fever', () => {
   const toFever = (h: Harness): void => h.until(() => h.engine.view().feverActive, B.SPLIT_TIME + 1);
 
-  it('starts on the 10th crack, doubles Perfect, then ends', () => {
+  it('starts when the charge is full, runs its time and ends once', () => {
     const h = setup();
-    const perfect = h.engine.view().zones.perfectHalf;
     for (let i = 0; i < B.FEVER_EVERY - 1; i++) crack(h);
     expect(h.of('fever-start')).toHaveLength(0);
     expect(h.engine.state().feverCharge).toBe(B.FEVER_EVERY - 1);
     crack(h);
     toFever(h);
-    h.until(() => isReady(h.engine.view()), 3);
     expect(h.of('fever-start')).toHaveLength(1);
     expect(h.engine.view().phase).toBe('FEVER');
-    expect(h.engine.view().zones.perfectHalf).toBeCloseTo(Math.min(B.PERFECT_CAP, perfect * B.FEVER_ZONE_MULT));
-    h.until(() => !h.engine.view().feverActive, B.FEVER_DURATION + 3);
+    expect(h.engine.view().frenzy).not.toBeNull();
+    h.until(() => !h.engine.view().feverActive, B.FEVER_DURATION + 4);
     expect(h.of('fever-end')).toHaveLength(1);
   });
 
@@ -241,20 +239,23 @@ describe('Gold Fever', () => {
     toFever(h);
   });
 
-  it('has no megas, no offers and no charging while it lasts', () => {
-    // Started three rocks short of a Mega, so one would fall inside the fever.
-    const h = setup({ feverCharge: B.FEVER_EVERY - 1, rockCount: B.MEGA_EVERY - 3 });
+  it('keeps a Mega that was next, and nothing is cracked, offered or charged while it lasts', () => {
+    const h = setup({ feverCharge: B.FEVER_EVERY - 1, rockCount: B.MEGA_EVERY - 2 });
     crack(h);
     h.rng = EPIC;
     toFever(h);
-    for (let i = 0; i < 3; i++) {
-      h.until(() => isReady(h.engine.view()), 3);
-      expect(h.engine.view().geode.isMega).toBe(false);
-      const split = crack(h);
-      expect(split.result.fever).toBe(true);
+    const { geode } = h.engine.view();
+    expect(geode.isMega).toBe(true);
+    const cracks = h.engine.state().totalCracks;
+    for (let i = 0; i < 20; i++) {
+      h.engine.tap();
+      h.step(0.2);
     }
+    expect(h.engine.state().totalCracks).toBe(cracks);
     expect(h.of('recut-offer')).toHaveLength(0);
     expect(h.engine.state().feverCharge).toBe(0);
+    h.until(() => !h.engine.view().feverActive, B.FEVER_DURATION + 4);
+    expect(h.engine.view().geode).toMatchObject({ id: geode.id, isMega: true, hitsDone: 0 });
   });
 });
 

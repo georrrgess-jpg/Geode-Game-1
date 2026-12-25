@@ -623,21 +623,24 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         land();
         continue;
       }
-      const size = r * 1.5;
+      // once the next rock is coming down it leaves small and low, so it never covers that rock
+      const late = !split;
+      const size = r * (late ? 0.75 : 1.5);
+      const startY = y + r * (late ? 0.95 : -0.09);
       const node = el('img', 'fx-find');
       node.src = url;
       node.alt = '';
       node.style.width = node.style.height = `${size}px`;
       node.style.left = `${x + (flightsApart(split) ? (i ? 1 : -1) * r * 0.62 : 0) - size / 2}px`;
-      node.style.top = `${y - r * 0.09 - size / 2}px`;
+      node.style.top = `${startY - size / 2}px`;
       fxLayer.appendChild(node);
       const dx = to.x - x;
-      const dy = to.y - y;
+      const dy = to.y - startY;
       const an = animate(node, [
         { transform: 'translate(0,0) scale(1)', opacity: 1, easing: 'cubic-bezier(.3,0,.6,1)' },
-        { transform: `translate(${dx * 0.25}px, ${-r * 0.35}px) scale(0.86) rotate(-8deg)`, opacity: 1, offset: 0.3, easing: 'cubic-bezier(.5,0,.9,.7)' },
-        { transform: `translate(${dx}px, ${dy}px) scale(0.16) rotate(20deg)`, opacity: 1 },
-      ], { duration: 640, delay: i * 90, fill: 'backwards' });
+        { transform: `translate(${dx * 0.25}px, ${late ? dy * 0.2 : -r * 0.35}px) scale(0.86) rotate(-8deg)`, opacity: 1, offset: 0.3, easing: 'cubic-bezier(.5,0,.9,.7)' },
+        { transform: `translate(${dx}px, ${dy}px) scale(${late ? 0.32 : 0.16}) rotate(20deg)`, opacity: 1 },
+      ], { duration: late ? 420 : 640, delay: i * 90, fill: 'backwards' });
       if (an) an.onfinish = () => { node.remove(); land(); };
       else { node.remove(); land(); }
     }

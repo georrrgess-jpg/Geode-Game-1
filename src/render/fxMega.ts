@@ -6,7 +6,7 @@ import { MEGA_SPOT_TIME } from '../game/megaSpots';
 import { SPAWN_TIME } from '../game/balance';
 import type { Stage } from '../shared/layout';
 import type { ActiveGeode, Rarity } from '../shared/types';
-import { bakeWords, calm, claimStage, crackPicture, drawWords, GoldSpray, IdleBaker, type Words } from './fxGold';
+import { bakeWords, calm, claimStage, drawWords, GoldSpray, IdleBaker, type Words } from './fxGold';
 import { clamp, easeOutBack, easeOutCubic, TAU, type Ctx } from './fxMath';
 import { glowSprite, puffSprite } from './fxSprites';
 import { shardSprite } from './geodeSprites';
@@ -32,6 +32,7 @@ let slabsOf = -1;
 let plate: HTMLCanvasElement | null = null;
 let pipOff: HTMLCanvasElement | null = null;
 let pipOn: HTMLCanvasElement | null = null;
+let wound: HTMLCanvasElement | null = null;
 
 let up = false;
 let landed = 9;
@@ -77,6 +78,34 @@ function pip(lit: boolean): HTMLCanvasElement {
   return c;
 }
 
+/** A hole broken in the shell with the heat of the heart in it. */
+function bakeWound(): HTMLCanvasElement {
+  const px = 200;
+  const c = makeCanvas(px, px);
+  const g = c.getContext('2d')!;
+  g.translate(px / 2, px / 2);
+  g.lineJoin = 'miter';
+  const star = (k: number, fill: string): void => {
+    g.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU + ((i * 7) % 5) * 0.035;
+      // long thin splits between short bites
+      const d = (i % 2 ? 33 + ((i * 3) % 4) * 4 : 62 + ((i * 5) % 7) * 5) * (i % 2 ? k : 0.35 + 0.65 * k);
+      g.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+    }
+    g.closePath();
+    g.fillStyle = fill;
+    g.fill();
+  };
+  star(1.12, '#2A0E04');
+  star(0.95, '#8E2400');
+  star(0.8, '#F25A00');
+  star(0.62, '#FFA51E');
+  star(0.42, '#FFE36A');
+  star(0.22, '#FFFFFF');
+  return c;
+}
+
 const PLATE_W = 104;
 const PLATE_H = 27;
 function bakePlate(): HTMLCanvasElement {
@@ -95,8 +124,8 @@ function bakePlate(): HTMLCanvasElement {
 
 const baker = new IdleBaker([
   () => ((plate ??= bakePlate()), (pipOff ??= pip(false)), (pipOn ??= pip(true)), true),
-  () => (crackPicture(1), crackPicture(0), gold.bake(), glowSprite('#FFE58A'), puffSprite(DUST), true),
-  ...BONUS.map((text, i) => () => ((bonuses[i] ??= bakeWords(text, 20, true)), true)),
+  () => ((wound ??= bakeWound()), gold.bake(), glowSprite('#FFE58A'), puffSprite(DUST), true),
+  ...BONUS.map((text, i) => () => ((bonuses[i] ??= bakeWords(text, 16, true)), true)),
 ]);
 
 function bakeSlabs(g: ActiveGeode): void {
@@ -134,26 +163,24 @@ function drawSpot(ctx: Ctx, s: Stage, u: number, v: number, left: number, clock:
   const pop = calm() ? 1 : easeOutBack(clamp(age / 0.16, 0, 1));
   const px = x + u * r;
   const py = y + v * r;
-  const R = Math.max(22, r * 0.25) * pop;
+  const R = Math.max(18, r * 0.24) * pop;
   const beat = calm() ? 1 : 1 + 0.1 * Math.sin(clock * 13);
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.9;
-  const g = R * 1.65 * beat;
-  ctx.drawImage(glowSprite('#FF9A1F'), px - g, py - g, g * 2, g * 2);
-  ctx.restore();
-  ctx.drawImage(crackPicture(1), px - R * 1.15, py - R * 1.05, R * 2.3, R * 2.3);
+  const g = R * 1.9 * beat;
+  ctx.globalAlpha = 0.8;
+  ctx.drawImage(glowSprite('#FF7A10'), px - g, py - g, g * 2, g * 2);
+  ctx.globalAlpha = 1;
+  if (wound) ctx.drawImage(wound, px - R * 1.25 * beat, py - R * 1.25 * beat, R * 2.5 * beat, R * 2.5 * beat);
   // the ring is the clock: it runs out as the crack closes
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#2B1A14';
-  ctx.lineWidth = 6.5;
+  ctx.lineWidth = 5.5;
   ctx.beginPath();
-  ctx.arc(px, py, R * 1.02, 0, TAU);
+  ctx.arc(px, py, R * 1.2, 0, TAU);
   ctx.stroke();
   ctx.strokeStyle = left < 0.4 ? '#FF6A2A' : '#FFE27A';
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(px, py, R * 1.02, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(left / MEGA_SPOT_TIME, 0, 1));
+  ctx.arc(px, py, R * 1.2, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(left / MEGA_SPOT_TIME, 0, 1));
   ctx.stroke();
 }
 
@@ -172,7 +199,9 @@ function drawPips(ctx: Ctx, s: Stage, g: ActiveGeode): void {
   if (bonus > 0) {
     const swell = calm() ? 1 : 1 + 0.45 * Math.max(0, 1 - bonusAge / 0.2);
     const w = bonuses[bonus - 1];
-    if (w) drawWords(ctx, w, x + PLATE_W / 2 + 6 + w.w / 2, y, swell);
+    // the last blow's own pay stands on the right: on a narrow stage there is no room for both there
+    const edge = s.w < 360 ? -1 : 1;
+    if (w) drawWords(ctx, w, x + edge * (PLATE_W / 2 + 6 + w.w / 2), y, swell);
   }
 }
 
@@ -251,7 +280,7 @@ addLayer({
         const beat = calm() ? 1 : 0.9 + 0.1 * Math.sin(clock * 7);
         const R = r * (0.7 + 0.35 * hits);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = (0.16 + 0.15 * hits) * beat;
+        ctx.globalAlpha = (0.1 + 0.09 * hits) * beat;
         ctx.drawImage(glowSprite('#FFB63A'), x - R, y - R, R * 2, R * 2);
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;

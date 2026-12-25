@@ -105,10 +105,10 @@ describe('skills', () => {
     expect(pay(5, 'PERFECT') / pay(0, 'PERFECT')).toBeCloseTo(1.2, 1);
   });
 
-  it('Combo Master lets a streak climb past x2', () => {
-    expect([8, 10, 12, 14].map((n) => B.streakMult(n))).toEqual([2, 2, 2, 2]);
-    expect([7, 8, 9, 10, 12, 14, 40].map((n) => B.streakMult(n, 3))).toEqual([1.5, 2, 2, 2.25, 2.5, 2.75, 2.75]);
-    expect(B.streakMult(40, 1)).toBe(2.25);
+  it('Combo Master adds to what a streak pays, from 10, 12 and 14 in a row', () => {
+    const more = (n: number, r: number): number => Math.round((B.streakMult(n, r) - B.streakMult(n)) * 100) / 100;
+    expect([7, 9, 10, 12, 14, 40, 60].map((n) => more(n, 3))).toEqual([0, 0, 0.25, 0.5, 0.75, 0.75, 0.75]);
+    expect(more(40, 1)).toBe(0.25);
   });
 
   it('Keen Eye finds golden geodes more often', () => {
@@ -156,7 +156,7 @@ describe('skills', () => {
     crack(h);
     h.until(() => h.engine.view().feverActive, 5);
     expect(h.of('fever-start')[0]!.duration).toBeCloseTo(B.FEVER_DURATION + 3);
-    expect(h.engine.view().feverDuration).toBeCloseTo(10);
+    expect(h.engine.view().feverDuration).toBeCloseTo(B.FEVER_DURATION + 3);
     h.step(B.FEVER_DURATION + 1);
     expect(h.engine.view().feverActive).toBe(true);
   });

@@ -33,7 +33,7 @@ const EYES: Record<number, ReadonlyArray<readonly [x: number, y: number]>> = {
 export function titanFace(tier: number, beaten: boolean): string {
   const url = spriteUrl(`titan/trophy-${tier}`);
   const eyes = beaten ? '' : (EYES[tier] ?? EYES[2]!).map(([x, y]) => `<i style="left:${x}%;top:${y}%"></i>`).join('');
-  return `<span class="tt-face${beaten ? '' : ' is-dark'}${url ? '' : ' no-pic'}">${url ? `<img alt="" src="${url}">` : ''}${eyes}</span>`;
+  return `<span class="tt-face${beaten ? '' : ' is-dark'}${url ? '' : ' no-pic'}">${url ? `<span style="background-image:url('${url}')"></span>` : ''}${eyes}</span>`;
 }
 
 let openScreen: ((tier: number) => void) | null = null;

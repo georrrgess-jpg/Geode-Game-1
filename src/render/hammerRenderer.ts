@@ -440,7 +440,7 @@ export function drawHammerFire(ctx: Ctx, pose: HammerPose, time: number): void {
     const u = n > 1 ? i / (n - 1) - 0.5 : 0;
     const wave = Math.sin(time * 11 + i * 2.4);
     const img = flames[at * 2 + ((i + Math.floor(time * 7)) % 2)]!;
-    const h = L * (0.4 - Math.abs(u) * 0.22 + at * 0.018) * (1 + 0.16 * wave);
+    const h = L * (0.5 - Math.abs(u) * 0.26 + at * 0.02) * (1 + 0.16 * wave);
     const w = (h * FLAME_W) / FLAME_H * 1.15;
     // rooted in the metal: a flame starts below the top edge and hides its own foot
     const x = hx + cos * u * L * 0.56;

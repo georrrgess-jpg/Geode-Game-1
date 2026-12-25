@@ -17,13 +17,14 @@ import { addLayer } from './layers';
 
 const WORDS = ['CLEAN CUT!', 'SUPERB CUT!', 'MASTER CUT!'];
 const LEAVE = 0.18; // seconds the wheel takes to go once the next rock lands
-const GROW = 0.09; // how much larger each clean cut makes the crystal
+const STAND_TOP = 0.6; // the stand begins this far down a find's picture
+const GROW = 0.11; // how much larger each clean cut makes the crystal
 
 const s = {
   on: false,
   id: '',
-  /** Seconds since the wheel opened, since the last cut was settled, since the coins were taken, since it closed. */
-  t: 0, resultT: 9, stampT: -1, leaveT: 9,
+  /** Seconds since the wheel opened, since the last cut was settled, since the stamp and the coins (-1: not yet), since it closed. */
+  t: 0, resultT: 9, stampT: -1, paidT: -1, leaveT: 9,
   made: 0,
   result: null as 'win' | 'miss' | null,
   value: 0,
@@ -102,12 +103,25 @@ function wheelSprite(D: number, dpr: number): HTMLCanvasElement {
   return wheel;
 }
 
-/** The stone after `cuts` clean cuts: a brilliant's facets laid into its own shape, crisper each time. */
+/**
+ * The stone after `cuts` clean cuts: its own picture laid over itself deepens the colour and hardens
+ * every edge, and a brilliant's faces catch the light on the stone, not on its stand.
+ */
 function facets(ctx: Ctx, size: number, cuts: number): void {
   if (cuts <= 0) return;
+  const own = ctx.canvas;
   ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = 0.2 + cuts * 0.13;
+  ctx.drawImage(own, 0, 0);
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, size, size * STAND_TOP);
+  ctx.clip();
   ctx.globalCompositeOperation = 'source-atop';
-  ctx.translate(size / 2, size / 2);
+  ctx.translate(size / 2, size * 0.42);
   const n = 6 + cuts * 2;
   const inner = size * 0.19;
   const outer = size * 0.5;
@@ -123,10 +137,10 @@ function facets(ctx: Ctx, size: number, cuts: number): void {
     ctx.closePath();
     // lit from the upper left, with a flash on every third face
     const light = Math.cos((i / n) * TAU - Math.PI / 2 + 2.3);
-    const k = 0.1 + cuts * 0.055;
+    const k = 0.1 + cuts * 0.05;
     ctx.fillStyle = light > 0 || i % 3 === 0 ? `rgba(255,255,255,${k * (0.5 + Math.max(0, light))})` : `rgba(20,4,40,${k * -light})`;
     ctx.fill();
-    ctx.strokeStyle = `rgba(255,255,255,${0.16 + cuts * 0.1})`;
+    ctx.strokeStyle = `rgba(255,255,255,${0.05 + cuts * 0.05})`;
     ctx.lineWidth = 1.1;
     ctx.stroke();
   };
@@ -134,8 +148,6 @@ function facets(ctx: Ctx, size: number, cuts: number): void {
     face(at(i, inner), at(i + 1, inner), at(i + 0.5, outer), i + 0.5);
     face(at(i - 0.5, outer), at(i + 0.5, outer), at(i, inner), i);
   }
-  ctx.fillStyle = `rgba(255,255,255,${0.05 * cuts})`;
-  ctx.fillRect(-size / 2, -size / 2, size, size);
   ctx.restore();
 }
 
@@ -276,7 +288,7 @@ const blit = (ctx: Ctx, w: Words, x: number, y: number, scale: number): void => 
 // ------------------------------------------------------------------ the show
 
 const wheelRadius = (stage: Stage): number =>
-  Math.max(40, dialRadius(stage.dial, stage.y + stage.h, stage.y) - 28);
+  Math.max(40, dialRadius(stage.dial, stage.y + stage.h, stage.y) - 20);
 
 const DROP = ['#FFF3B0', '#FFFFFF', '#7CFFC0'];
 
@@ -285,7 +297,7 @@ function draw(ctx: Ctx, stage: Stage, time: number, dpr: number): void {
   const D = wheelRadius(stage);
   const { x, y } = stage.dial;
   const c = getCrystal(s.id);
-  const size = Math.round(D * 1.16);
+  const size = Math.round(D * 1.38);
   if (!s.painted || s.dpr !== dpr) {
     prepare(c, size, dpr);
     s.painted = true;
@@ -309,7 +321,7 @@ function draw(ctx: Ctx, stage: Stage, time: number, dpr: number): void {
   ctx.restore();
 
   // the light in the stone grows with every cut
-  const cy = y - D * 0.14 + (calm ? 0 : Math.sin(time * 2) * D * 0.012);
+  const cy = y - D * 0.2 + (calm ? 0 : Math.sin(time * 2) * D * 0.012);
   const swell = won ? (calm ? 1 : easeOutBack(clamp(u / 0.32, 0, 1), 2.6)) : 1;
   const grown = 1 + GROW * (won ? made - 1 + swell : made);
   const halo = size * (0.66 + 0.13 * made) * (missed ? 1 - 0.4 * clamp(u / 0.4, 0, 1) : 1);
@@ -387,14 +399,16 @@ function draw(ctx: Ctx, stage: Stage, time: number, dpr: number): void {
   }
 
   // the figure at the stone's foot: in hand, or lost
-  const foot = y + D * 0.66;
+  const foot = y + D * (missed ? 0.3 : 0.66); // a loss is told clear of the coins still paid
   const room = D * 1.5;
   const lossShown = missed && u >= 0.08;
   const f = lossShown
-    ? lettering(figure, `-${formatNum(s.lost)}`, 27, room, ['#FF8A7A', '#FF2F3D'], dpr)
-    : lettering(figure, formatNum(won ? s.value : s.inHand), 25, room, ['#FFF3A8', '#FFB526'], dpr);
+    ? lettering(figure, `-${formatNum(s.lost)}`, Math.min(32, Math.round(D * 0.46)), room, ['#FF8A7A', '#FF2F3D'], dpr)
+    : lettering(figure, formatNum(won ? s.value : s.inHand), Math.min(25, Math.round(D * 0.4)), room, ['#FFF3A8', '#FFB526'], dpr);
   const jump = calm || result === null ? 1 : 1 + 0.45 * (1 - easeOutCubic(clamp((u - 0.08) / 0.3, 0, 1)));
+  ctx.globalAlpha = full * (missed ? clamp((0.95 - u) / 0.15, 0, 1) : clamp((0.5 - s.paidT) / 0.12, 0, 1)); // the payout's own figure takes over
   blit(ctx, f, x, foot, jump);
+  ctx.globalAlpha = full;
 
   if (result && u < 1.3) {
     const text = won ? WORDS[Math.min(WORDS.length, Math.max(1, made)) - 1]! : 'CHIPPED';
@@ -409,10 +423,10 @@ function draw(ctx: Ctx, stage: Stage, time: number, dpr: number): void {
     const k = clamp(s.stampT / 0.16, 0, 1);
     const st = stampSprite(Math.max(2, dpr));
     ctx.save();
-    ctx.translate(x + D * 0.42, y + D * 0.16);
+    ctx.translate(x + D * 0.72, y - D * 0.3); // on the rim, clear of the stone and the coins
     ctx.rotate(-0.2);
     ctx.globalAlpha = full * k;
-    blit(ctx, st, 0, 0, calm ? 1 : 1 + 1.2 * (1 - easeOutCubic(k)));
+    blit(ctx, st, 0, 0, Math.min(1, D / 78) * (calm ? 1 : 1 + 1.2 * (1 - easeOutCubic(k))));
     ctx.restore();
   }
   ctx.restore();
@@ -437,7 +451,7 @@ addLayer({
         s.on = true;
         s.result = null;
         s.resultT = 9;
-        s.stampT = -1;
+        s.stampT = s.paidT = -1;
         s.painted = false;
         s.made = view.recutStage?.made ?? 0;
         s.best = view.recutStage?.best ?? 0;
@@ -453,7 +467,9 @@ addLayer({
         if (e.success && e.final && s.best > 0 && e.coins > s.best) s.stampT = -0.35; // after the word has landed
         break;
       case 'payout':
-        if (e.source === 'recut' && s.on && s.result === 'win' && view.recutStage?.banked && s.stampT === -1 && s.best > 0 && e.coins > s.best) s.stampT = 0;
+        if (e.source !== 'recut' || !s.on) break;
+        s.paidT = 0;
+        if (s.result === 'win' && view.recutStage?.banked && s.stampT === -1 && s.best > 0 && e.coins > s.best) s.stampT = 0;
         break;
       case 'spawn':
         close();
@@ -465,6 +481,7 @@ addLayer({
       s.t += dt;
       s.resultT += dt;
       if (s.stampT !== -1) s.stampT += dt;
+      if (s.paidT >= 0) s.paidT += dt;
       if (!s.on) s.leaveT += dt;
     } else if (lastDpr > 0 && view.phase === 'IDLE' && view.time - view.geode.spawnedAt > 1) {
       wheelSprite(wheelRadius(stage), lastDpr); // made on a quiet bench, never as the wheel opens

@@ -191,7 +191,7 @@ export function createVaultEntry(
     },
     paid(amount) {
       pending += amount;
-      due = performance.now() + 1500;
+      due = performance.now() + 1900;
     },
     update(clear, calm) {
       const s = engine.state();

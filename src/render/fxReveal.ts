@@ -450,7 +450,6 @@ function writeDetail(r: Reveal, size: number, dpr: number): void {
   const count = r.isNew ? `${r.collected} / ${CRYSTALS.length}` : '';
   const says = `${weight}|${count}|${r.golden}|${size}|${dpr}`;
   if (says === detailSays) return;
-  detailSays = says;
   const tone = r.golden ? '#5A2206' : ['#D9C8AE', '#F3E4C6', '#FFD452', '#8DFFF0'][r.quality]!;
   detail.paint(DETAIL_W, DETAIL_H, dpr, (c) => {
     c.font = bodyFont(size, 900);
@@ -464,6 +463,7 @@ function writeDetail(r: Reveal, size: number, dpr: number): void {
     c.fillStyle = r.golden ? '#8A2B04' : '#FFD452';
     c.fillText(count, -(a + b) / 2 + a + size * 1.1, 0);
   });
+  detailSays = says; // only now: a rehearsal may be cut short while it paints
 }
 
 /** When the name comes, after the shell gives: the crystal has been seen by then. */

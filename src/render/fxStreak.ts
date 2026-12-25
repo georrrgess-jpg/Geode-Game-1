@@ -45,16 +45,16 @@ function drawPrize(ctx: Ctx, s: Stage, layout: Layout): void {
   // out of the badge, held beside it for a moment, then home
   const from = { x: s.w - 38, y: s.y + 96 };
   const words = labels[step - 1] ?? null;
-  const half = Math.max(40, (words?.w ?? 0) / 2);
-  const hx = s.w - 74 - half;
-  const hy = s.y + 92;
+  const half = (words?.w ?? 0) / 2;
+  const hx = s.w - 104;
+  const hy = s.y + 96;
   const tx = goal === 'gems' ? layout.gemTarget.x : goal === 'chest' ? 36 : goal === 'keys' ? s.w - 36 : s.geode.x;
   const ty = goal === 'gems' ? layout.gemTarget.y : goal === 'rock' ? s.geode.y : s.y + 34;
   const out = calm() ? 1 : easeOutBack(clamp(age / HOLD_FROM, 0, 1));
   const home = easeInCubic(clamp((age - HOLD_TO) / (LIFE - HOLD_TO), 0, 1));
   const x = lerp(lerp(from.x, hx, out), tx, home);
   const y = lerp(lerp(from.y, hy, out), ty, home) - Math.sin(home * Math.PI) * 26;
-  const size = 62 * (0.4 + 0.6 * out) * (1 - 0.6 * home);
+  const size = 54 * (0.4 + 0.6 * out) * (1 - 0.6 * home);
   ctx.globalAlpha = 0.85 * (1 - home);
   ctx.drawImage(glowSprite('#FFE58A'), x - size, y - size, size * 2, size * 2);
   ctx.globalAlpha = 1 - 0.8 * easeInCubic(home);
@@ -65,7 +65,7 @@ function drawPrize(ctx: Ctx, s: Stage, layout: Layout): void {
     ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
   }
   ctx.globalAlpha = clamp((age - 0.08) * 10, 0, 1) * clamp((HOLD_TO + 0.1 - age) * 10, 0, 1);
-  if (ctx.globalAlpha > 0.01) drawWords(ctx, words, hx, hy + 41);
+  if (ctx.globalAlpha > 0.01) drawWords(ctx, words, s.w - half - 6, s.y + Math.max(131, s.h * 0.54));
   ctx.globalAlpha = 1;
 }
 

@@ -42,9 +42,9 @@ const STAMP_SIZE = 15;
 const OUTLINE = 5;
 const sprites = new Map<string, HTMLCanvasElement>();
 
-/** The size of GOOD on this stage: the longest verdict, twice as large, still fits across it. */
+/** The size of GOOD on this stage. */
 export function wordSize(stage: Stage): number {
-  return Math.min((stage.w * 0.94) / 9.4, stage.geode.r * 0.42, 44);
+  return Math.min(stage.w * 0.092, stage.geode.r * 0.42, 44);
 }
 
 function wordSprite(word: ShowWord, base: number, dpr: number): HTMLCanvasElement {
@@ -198,7 +198,7 @@ export class Verdict {
       this.label.draw(ctx, x, foot);
       ctx.restore();
     }
-    // across the upper third of the rock, where the eye already is
-    drawWord(ctx, this.word, stage, dpr, x, y - r * 0.42, this.age, VERDICT_LIFE, calm, stage.w * 0.96);
+    // across the upper third of the rock, and clear of the buttons down both sides
+    drawWord(ctx, this.word, stage, dpr, x, y - r * 0.42, this.age, VERDICT_LIFE, calm, stage.w - 118);
   }
 }

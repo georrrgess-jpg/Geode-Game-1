@@ -3,11 +3,11 @@
  * A jewelled gold meter: amber, jade and white-gold bands in a deep teal channel, and a coral pointer
  * with a soft trail. Static art is cached offscreen, so a frame is a few sprite blits.
  */
-import { coinSprite, glowSprite } from '../render/fxSprites';
+import { backingSprite, coinSprite, glowSprite } from '../render/fxSprites';
 import { bodyFont, CREAM, displayFont, formatNum } from '../shared/theme';
 import type { HitGrade, RenderView, Zones } from '../shared/types';
 import { gradeForNeedle, RECUT_TIMEOUT } from './balance';
-import { patternPay } from './pattern';
+import { PATTERN_PAY, patternPay } from './pattern';
 import { inArc, TAU, type RecutDialState } from './dialState';
 
 type Ctx = CanvasRenderingContext2D;
@@ -343,6 +343,16 @@ function drawArrows(ctx: Ctx, cx: number, cy: number, half: number, inward: bool
   }
 }
 
+let warmFor = 0;
+/** Paint what a patterned rock will need on a quiet bench, so no rock makes a canvas as it lands. */
+function warm(travel: number, h: number, dpr: number, z: Zones): void {
+  if (warmFor === dpr) return;
+  warmFor = dpr;
+  for (const pay of [PATTERN_PAY.offset, PATTERN_PAY.twin, PATTERN_PAY.shrink]) tagSprite(pay, dpr);
+  arrowSprite(dpr);
+  if (!z.second) blockFor(travel, h, dpr, { ...z, second: { center: 0.7, scale: 1 } }, false);
+}
+
 const TAG_H = 22;
 const TAG_W = 62;
 const tags = new Map<number, HTMLCanvasElement>();
@@ -632,6 +642,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     const bob = calm || held ? 0 : 1.6 * Math.sin(view.time * 6);
     drawArrows(ctx, left + travel * z.center, cy, z.perfectHalf * travel, closing, bob, dpr);
   }
+  if (view.phase === 'IDLE' && view.time - rock.spawnedAt > 1) warm(travel, h, dpr, z);
   const pay = patternPay(rock);
   if (pay > 1 && !split) drawTag(ctx, rect, view, pay, striking && lock.grade !== 'MISS' ? age : -1, calm, dpr);
 
@@ -899,7 +910,7 @@ function captionSprite(dpr: number, short: boolean, cut: number, win: number, lo
     ctx.textBaseline = 'middle';
     ctx.font = displayFont(short ? 15 : 17);
     ctx.fillStyle = '#7CFFC0';
-    ctx.fillText(cut > 1 ? `${CUT_NAMES[cut - 1] ?? 'Next cut'}: hit the green` : 'Tap on the green', CAPTION_W / 2, short ? h / 2 : 17, CAPTION_W - 16);
+    ctx.fillText(short ? `Hit the green: ${formatNum(win)}` : cut > 1 ? `${CUT_NAMES[cut - 1] ?? 'Next cut'}: hit the green` : 'Tap on the green', CAPTION_W / 2, short ? h / 2 : 17, CAPTION_W - 16);
     if (short) return;
     ctx.font = bodyFont(13, 900);
     ctx.fillStyle = CREAM;
@@ -930,8 +941,9 @@ export function drawRecutDial(
   const inside = inArc(d.angle, d.windowStart, d.windowSize);
   const end = d.windowStart + d.windowSize;
   const base = ctx.globalAlpha;
-  // once resolved the dial steps back so the result can be read
-  const alpha = base * (result === null ? Math.min(1, age / 0.15 + 0.2) : 1 - 0.65 * Math.min(1, resultT / 0.45));
+  // once resolved the ring stays as the wheel's frame, and the target and marker leave it
+  const alpha = base * (result === null ? Math.min(1, age / 0.15 + 0.2) : 1);
+  const marks = result === null ? alpha : alpha * (1 - Math.min(1, Math.max(0, (resultT - 0.35) / 0.3)));
   ctx.save();
   ctx.globalAlpha = alpha;
   // opening spring, and a punch when it resolves
@@ -944,6 +956,11 @@ export function drawRecutDial(
     ctx.translate(-x, -y);
   }
 
+  // the room steps back: the opened shell behind the ring must not compete with it
+  const dim = R * 1.75;
+  ctx.globalAlpha = alpha * 0.8;
+  ctx.drawImage(backingSprite(), x - dim, y - dim, dim * 2, dim * 2);
+  ctx.globalAlpha = alpha;
   const size = (R + DIAL_PAD) * 2;
   ctx.drawImage(ringSprite(R, dpr), x - size / 2, y - size / 2, size, size);
 
@@ -956,6 +973,7 @@ export function drawRecutDial(
   };
 
   // the target: a cut emerald band capped with gold
+  ctx.globalAlpha = marks;
   const lit = inside && result === null;
   const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(view.time * 5);
   ctx.lineCap = 'round';
@@ -998,7 +1016,7 @@ export function drawRecutDial(
 
   if (result === null) {
     const remaining = RECUT_TIMEOUT - age;
-    if (remaining < 3) countdown(ctx, x, y, R - TRACK - 12, Math.max(0.001, remaining / 3));
+    if (remaining < 3) countdown(ctx, x, y, R - TRACK - 5.5, Math.max(0.001, remaining / 3));
     const want = y + R + TRACK + 34;
     const short = want + CAPTION_H / 2 > floor;
     const h = short ? CAPTION_SHORT : CAPTION_H;

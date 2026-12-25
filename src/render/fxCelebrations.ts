@@ -282,7 +282,7 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
   const mult = streakMult(e.streak);
   let sub = '';
   if (special) sub = special;
-  else if (e.isMega && !final) sub = `${e.hitsNeeded - e.hit} more!`;
+  else if (e.isMega && !final) sub = ''; // the pips under the rock say how many are left
   else if (big && e.streak === 10) sub = `UNSTOPPABLE!  x${trimMult(mult)}`;
   else if (big && e.streak === 5) sub = `ON FIRE!  x${trimMult(mult)}`;
   else if (big && mult > 1) sub = `Streak x${trimMult(mult)}`;
@@ -406,7 +406,7 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
   const twin = e.source === 'crack' ? s.last.twin : null;
   const first = twin ? Math.round((coins * RARITY_MULT[twin[0]]) / (RARITY_MULT[twin[0]] + RARITY_MULT[twin[1]])) : 0;
   vfx.pay.show({
-    coins, gems, delay: wait, life: e.source === 'crack' ? 1.2 : 0.95, keep: e.source !== 'crack',
+    coins, gems, delay: wait, life: e.source === 'crack' && coins ? 1.2 : 0.95, keep: e.source !== 'crack',
     shares: twin && first > 0 && first < coins ? [first, coins - first] : undefined,
   });
 }

@@ -7,14 +7,14 @@ export const MEGA_SPOT_BONUS = 0.15;
 export const MEGA_SPOT_TIME = 1.2;
 
 /**
- * Where a crack can open, in rock units: all on the face of the big rock, half a radius or more apart,
+ * Where a crack can open, in rock units: all on the face of the big rock and above the pips, half a radius or more apart,
  * and none on the right shoulder where the hammer rests.
  */
 const PLACES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
-  [[-0.62, -0.3], [0.24, 0.42], [-0.1, -0.62]],
-  [[-0.5, 0.36], [0.05, -0.34], [0.5, 0.38]],
-  [[-0.66, 0.12], [-0.02, 0.52], [0.02, -0.5]],
-  [[-0.34, -0.56], [-0.44, 0.44], [0.36, 0.16]],
+  [[-0.62, -0.3], [0.28, 0.26], [-0.08, -0.62]],
+  [[-0.5, 0.24], [0.05, -0.36], [0.5, 0.26]],
+  [[-0.66, 0.1], [0, 0.28], [0.02, -0.5]],
+  [[-0.34, -0.56], [-0.42, 0.22], [0.36, 0.14]],
 ];
 
 /** The spots that open after hit number `hit`: two after the first, three after the second. */

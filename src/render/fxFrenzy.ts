@@ -379,6 +379,15 @@ addLayer({
     remember(f.rocks);
   },
 
+  drawBack(ctx, view, stage) {
+    if (!view.frenzy) return;
+    // the room steps back into warm shade, so the gold on the bench is the brightest thing in it
+    ctx.globalAlpha = 0.46 * clamp(age * 5, 0, 1);
+    ctx.fillStyle = '#4A1602';
+    ctx.fillRect(-10, stage.y - 10, stage.w + 20, stage.h + 20);
+    ctx.globalAlpha = 1;
+  },
+
   drawFront(ctx, view, stage) {
     const f = showOf(view);
     if (!f) {

@@ -123,25 +123,28 @@ export function crackPicture(stage: number): HTMLCanvasElement {
   const img = makeCanvas(px, px);
   const c = img.getContext('2d')!;
   c.translate(px / 2, px / 2);
-  c.lineCap = c.lineJoin = 'round';
+  c.lineCap = 'round';
+  c.lineJoin = 'miter';
   const arms = i ? 6 : 3;
   const trace = (): void => {
     c.beginPath();
     for (let a = 0; a < arms; a++) {
-      let x = 8;
-      let y = -34;
-      let dir = (a / arms) * TAU + 0.5;
+      let x = 6;
+      let y = -26;
+      const out = (a / arms) * TAU + 0.6 + (a % 2) * 0.35;
       c.moveTo(x, y);
-      for (let s = 0; s < 5; s++) {
-        dir += (((a * 7 + s * 5) % 5) / 5 - 0.4) * 1.1;
-        const len = 17 + ((a * 3 + s * 7) % 4) * 5;
+      const n = 3 + (a % 3);
+      for (let s = 0; s < n; s++) {
+        // sharp turns to one side and the other, as stone breaks
+        const dir = out + (s % 2 ? 0.75 : -0.6) * (0.7 + ((a * 3 + s) % 3) * 0.22);
+        const len = 34 - s * 5 + ((a * 5 + s * 7) % 3) * 6;
         x += Math.cos(dir) * len;
-        y += Math.sin(dir) * len * 0.92;
+        y += Math.sin(dir) * len * 0.9;
         c.lineTo(x, y);
       }
     }
   };
-  for (const [color, w] of [['rgba(60,20,0,0.55)', 13], ['#5A2200', 8.5], ['#FFB21A', 5], ['#FFF9D0', 2.4]] as const) {
+  for (const [color, w] of [['rgba(255,150,20,0.4)', 15], ['#401600', 9.5], ['#FF9A1A', 4.6], ['#FFFBE0', 2]] as const) {
     c.strokeStyle = color;
     c.lineWidth = w;
     trace();

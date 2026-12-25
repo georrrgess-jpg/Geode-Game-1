@@ -142,8 +142,8 @@ describe('mastery', () => {
 
 describe('streak, grades and values', () => {
   it('climbs the streak ladder', () => {
-    const ladder = [0, 1, 2, 3, 4, 5, 6, 7, 8, 30].map((n) => B.streakMult(n));
-    expect(ladder).toEqual([1, 1.1, 1.2, 1.3, 1.5, 1.5, 1.5, 1.5, 2, 2]);
+    const ladder = [0, 1, 2, 3, 4, 5, 9, 10, 15, 20, 30, 50, 80].map((n) => B.streakMult(n));
+    expect(ladder).toEqual([1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.5, 1.8, 1.9, 2, 2.2, 3, 3]);
   });
 
   it('uses the grade and rarity multipliers', () => {
@@ -159,7 +159,7 @@ describe('streak, grades and values', () => {
     expect(B.crackValue(base)).toBe(10);
     expect(B.crackValue({ ...base, grade: 'PERFECT', streak: 5 })).toBe(45);
     expect(B.crackValue({ ...base, fever: true })).toBe(20);
-    expect(B.crackValue({ ...base, mega: true })).toBe(40);
+    expect(B.crackValue({ ...base, mega: true })).toBe(10 * B.MEGA_BURST);
     expect(B.crackValue({ ...base, golden: true })).toBe(50);
     expect(B.crackValue({ ...base, boost: true })).toBe(20);
     expect(B.crackValue({ ...base, grade: 'MISS', globalMult: 0.001 })).toBe(1);

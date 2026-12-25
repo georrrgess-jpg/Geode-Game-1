@@ -8,6 +8,7 @@ import { GOOD_BAND, PERFECT_BAND, RING_START, SPOT_RADIUS } from './data';
 import type { FightView, SpotGrade, SpotKind, TitanDef } from './types';
 
 type Ctx = CanvasRenderingContext2D;
+type Point = readonly [x: number, y: number];
 const TAU = Math.PI * 2;
 
 export interface TitanLook {
@@ -575,21 +576,45 @@ export function drawBoulder(c: Ctx, size: number, def: TitanDef, state: 'idle' |
   c.lineJoin = 'round';
   c.lineCap = 'round';
   c.beginPath();
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * TAU;
-    const r = s * (0.43 + 0.035 * Math.sin(i * 2.7 + def.tier * 1.9));
-    c.lineTo(s * 0.5 + Math.cos(a) * r, s * 0.52 + Math.sin(a) * r * 0.98);
+  const rim = (i: number): Point => {
+    const a = (i / 11) * TAU;
+    const r = s * (0.44 + 0.03 * Math.sin((i % 11) * 2.7 + def.tier * 1.9));
+    return [s * 0.5 + Math.cos(a) * r, s * 0.52 + Math.sin(a) * r * 0.95];
+  };
+  // through the middles of its corners, so every corner is worn round
+  for (let i = 0; i < 11; i++) {
+    const [ax, ay] = rim(i);
+    const [bx, by] = rim(i + 1);
+    const [dx, dy] = rim(i + 2);
+    if (i === 0) c.moveTo((ax + bx) / 2, (ay + by) / 2);
+    c.quadraticCurveTo(bx, by, (bx + dx) / 2, (by + dy) / 2);
   }
   c.closePath();
-  const g = c.createRadialGradient(s * 0.34, s * 0.24, s * 0.05, s * 0.5, s * 0.55, s * 0.55);
-  g.addColorStop(0, '#fff4dc');
-  g.addColorStop(0.22, look.chips[0]);
+  const g = c.createRadialGradient(s * 0.36, s * 0.26, s * 0.04, s * 0.5, s * 0.5, s * 0.56);
+  g.addColorStop(0, look.chips[3]);
+  g.addColorStop(0.45, look.chips[0]);
   g.addColorStop(1, '#241a26');
   c.fillStyle = g;
   c.strokeStyle = INK;
   c.lineWidth = s * 0.02;
   c.fill();
   c.stroke();
+  // flat faces catching the light
+  c.save();
+  c.clip();
+  for (let i = 0; i < 11; i++) {
+    const [ax, ay] = rim(i);
+    const [bx, by] = rim(i + 1);
+    c.beginPath();
+    c.moveTo(ax, ay);
+    c.lineTo(bx, by);
+    c.lineTo(s * 0.5 + (bx - s * 0.5) * 0.6, s * 0.5 + (by - s * 0.5) * 0.6);
+    c.lineTo(s * 0.5 + (ax - s * 0.5) * 0.66, s * 0.5 + (ay - s * 0.5) * 0.66);
+    c.closePath();
+    c.fillStyle = by < s * 0.45 ? `rgba(255, 255, 255, ${i % 2 ? 0.2 : 0.09})` : `rgba(10, 4, 16, ${i % 2 ? 0.28 : 0.12})`;
+    c.fill();
+  }
+  c.restore();
   if (state !== 'idle') {
     c.strokeStyle = look.hue;
     c.lineWidth = s * 0.008;
@@ -601,7 +626,14 @@ export function drawBoulder(c: Ctx, size: number, def: TitanDef, state: 'idle' |
       c.stroke();
     }
   }
-  const [fx, fy] = look.face;
+  // the eyes go where they are clear of every spot
+  const fx = 0.5;
+  let fy = 0.5;
+  let room = 0;
+  for (let y = 0.3; y < 0.74; y += 0.02) {
+    const free = Math.min(...def.anchors.map(([ax, ay]) => Math.min(Math.hypot(ax - fx - 0.1, ay - y), Math.hypot(ax - fx + 0.1, ay - y))));
+    if (free > room) [room, fy] = [free, y];
+  }
   for (const dir of [-1, 1]) {
     const x = s * (fx + dir * 0.1);
     const y = s * fy;
@@ -630,9 +662,20 @@ export function drawBoulder(c: Ctx, size: number, def: TitanDef, state: 'idle' |
     c.arc(x * s, y * s, s * 0.05, 0, TAU);
     c.fillStyle = state === 'broken' ? '#2a2430' : look.hue;
     c.fill();
-    c.strokeStyle = '#8a5a14';
-    c.lineWidth = s * 0.016;
+    c.strokeStyle = INK;
+    c.lineWidth = s * 0.024;
     c.stroke();
+    c.strokeStyle = '#d99a2b';
+    c.lineWidth = s * 0.012;
+    c.stroke();
+    if (state === 'broken') continue;
+    c.beginPath();
+    c.moveTo(x * s - s * 0.03, y * s);
+    c.lineTo(x * s, y * s - s * 0.034);
+    c.lineTo(x * s + s * 0.03, y * s);
+    c.closePath();
+    c.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    c.fill();
   }
   if (state !== 'broken') return;
   const x = look.heart[0] * s;

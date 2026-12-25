@@ -604,7 +604,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     if (boosted) setText(boostLeft, `${view.boostCracks} left`);
 
     const mega = view.geode.isMega && !view.recutOffer && !view.recut;
-    const label = view.recut ? 'STOP!' : view.frenzy ? 'TAP FAST!' : view.megaSpots ? 'HIT CRACKS!' : mega ? `SMASH ${view.geode.hitsDone}/${view.geode.hitsNeeded}` : 'CRACK!';
+    const label = view.recut ? 'STOP!' : view.frenzy ? (view.frenzy.timeLeft > 0 ? 'TAP FAST!' : 'GOLD!') : view.megaSpots ? 'HIT THEM!' : mega ? `SMASH ${view.geode.hitsDone}/${view.geode.hitsNeeded}` : 'CRACK!';
     if (label !== labelCache) {
       labelCache = label;
       crackText.textContent = label;

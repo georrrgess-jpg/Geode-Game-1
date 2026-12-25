@@ -221,7 +221,7 @@ export class Rehearsal {
       () => warmWords(stage, layout.dpr, false),
       () => blow('GOOD'),
       () => blow('PERFECT'),
-      ...(g.hidden ? [() => moment(-0.5, 'PERFECT')] : []),
+      ...(g.hidden ? [() => moment(-0.75 * splitHold(rarity, g.isGolden, false, false, true), 'PERFECT')] : []),
       () => moment(-0.03, 'PERFECT'),
       () => moment(0.06, 'PERFECT'),
       buddies,

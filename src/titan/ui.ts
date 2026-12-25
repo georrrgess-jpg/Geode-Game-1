@@ -352,7 +352,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     if (prize.coinBonus) list.push(tile(coinIcon(), `+${Math.round(prize.coinBonus * 100)}% coins`, 'is-bonus'));
     if (prize.trophy) {
       const url = spriteUrl(`titan/trophy-${tier}`);
-      list.push(tile(url ? `<img class="ico" alt="" src="${url}">` : '', 'Trophy', 'is-trophy'));
+      list.push(tile(url ? `<span class="tt-cup" style="background-image:url('${url}')"></span>` : '', 'Trophy', 'is-trophy'));
     }
     return list;
   }
