@@ -162,7 +162,7 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
       { transform: 'none', opacity: 1, offset: 0.12 },
       { transform: 'none', opacity: 1, offset: 0.86 },
       { transform: `translateY(${up}px) scale(0.5)`, opacity: 0 },
-    ], { duration: 3400, easing: 'ease-out' });
+    ], { duration: 2600, easing: 'ease-out' });
     if (run) run.onfinish = () => wake.remove();
     else window.setTimeout(() => wake.remove(), reducedMotion() ? 3000 : 0);
   };
@@ -174,7 +174,7 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     if (e.type === 'titan-woke' && met(engine)) {
       window.clearTimeout(waitTimer);
       waiting = { tier: e.tier, rank: e.rank, tries: 0 };
-      waitTimer = window.setTimeout(announce, 900);
+      waitTimer = window.setTimeout(announce, 2600); // after the break: the crystal has its moment first
     }
     if (e.type === 'reset') {
       tried.clear();

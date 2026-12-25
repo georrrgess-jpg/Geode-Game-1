@@ -594,6 +594,8 @@
   background: linear-gradient(180deg, rgba(5, 36, 41, 0), rgba(5, 36, 41, 0.62) 55%, rgba(5, 36, 41, 0.96));
   pointer-events: none;
 }
+/* a short screen has no room for the fade: it would wash out the last row */
+@media (max-height: 600px) { .sheet-body.is-split > .scroller + :not(.scroller)::before { display: none; } }
 
 /* one way in (drawers.ts: up 24 px, a hair past, settled in 220 ms) and one way out */
 .drawer-layer.closing { pointer-events: none; }

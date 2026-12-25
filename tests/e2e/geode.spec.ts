@@ -353,7 +353,7 @@ async function openDrawer(page: Page, opener: string, kind: string, contents: st
   const sideways = await drawer.evaluate((root) =>
     [root, ...root.querySelectorAll('*')]
       .filter((el) => /(auto|scroll)/.test(getComputedStyle(el).overflowX))
-      .filter((el) => el.scrollWidth > el.clientWidth + 1 && !/tab/i.test(el.getAttribute('class') ?? ''))
+      .filter((el) => el.scrollWidth > el.clientWidth + 1 && !/tab|\buw-pan\b/i.test(el.getAttribute('class') ?? '')) // tabs and the milestone road are meant to
       .map((el) => el.getAttribute('class') ?? el.tagName),
   );
   expect.soft(sideways, `${kind} drawer scrolls sideways`).toEqual([]);

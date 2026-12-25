@@ -820,11 +820,11 @@
   gap: 3px;
   height: 24px;
   font-family: var(--display);
-  font-size: clamp(18px, 5.9cqw, 25px);
+  font-size: clamp(18px, 5.9cqw, 23px);
   line-height: 1;
   white-space: nowrap;
 }
-.up-vals > span { padding-top: 0.12em; font-size: 0.62em; color: #8a664a; }
+.up-vals > span { padding-top: 0.12em; font-size: max(11.5px, 0.62em); color: #8a664a; }
 .up-vals > b { font-weight: 400; color: #0b7d42; text-shadow: 0 1.5px 0 #fff; }
 .up-vals > b:only-child { color: var(--ink); }
 .up-vals .ico { flex: none; width: 11px; height: 11px; color: #e08a10; }

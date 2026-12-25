@@ -403,6 +403,7 @@
 #shell[data-tip-up] #hud .banner,
 #shell[data-nudge-under] #hud .banner { opacity: 0; pointer-events: none; animation: none; }
 /* whatever the stage is saying has the band first */
+#shell:has(#hud.tv-away) .trait-tag,
 #shell[data-news] .trait-tag,
 #shell[data-tip-up] .trait-tag { visibility: hidden; }
 .trait-tag {

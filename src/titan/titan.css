@@ -407,12 +407,12 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 31%;
+  top: 20%;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  height: 104px;
+  height: 74px;
   padding: 0 14px;
   color: var(--cream);
   pointer-events: none;
@@ -422,7 +422,7 @@
     linear-gradient(90deg, rgba(16, 6, 24, 0.1), rgba(16, 6, 24, 0.95) 14% 86%, rgba(16, 6, 24, 0.1));
 }
 .tt-wake::before { content: ''; position: absolute; inset: -34px 10%; z-index: -1; background: radial-gradient(closest-side, var(--light), transparent); opacity: 0.55; }
-.tt-wake-face { flex: none; width: 92px; }
+.tt-wake-face { flex: none; width: 64px; }
 .tt-wake-words { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: 250px; }
 .tt-wake-words b { font: 400 clamp(21px, 6.6cqw, 28px)/1.02 var(--display); color: #fff3cf; text-shadow: var(--outline); text-wrap: balance; }
 .tt-wake-words small { font: 400 16px/1.1 var(--display); color: var(--hue); text-shadow: var(--outline-sm); }
