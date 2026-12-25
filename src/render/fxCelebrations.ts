@@ -256,7 +256,7 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
     : { MISS: '#C9C3DD', GOOD: '#FFB02E', PERFECT: '#3CF09A', JACKPOT: '#FFD23A' }[e.grade];
 
   // one clean blow: a star where the head lands, one wave along the bench, rubble thrown clear
-  vfx.burst(x, y, r * { MISS: 0.24, GOOD: 0.34, PERFECT: 0.42, JACKPOT: 0.5 }[e.grade], e.grade === 'MISS' ? '#C9C3DD' : '#FFE45C');
+  vfx.burst(x, y, r * { MISS: 0.2, GOOD: 0.24, PERFECT: 0.3, JACKPOT: 0.36 }[e.grade], e.grade === 'MISS' ? '#C9C3DD' : '#FFE45C');
   if (e.grade !== 'MISS') {
     vfx.emit('shock', gx, stage.benchY, {
       size: r * { GOOD: 1.5, PERFECT: 1.85, JACKPOT: 2.2 }[e.grade], life: 0.34, color: jackpot ? '#FFD454' : DUST,

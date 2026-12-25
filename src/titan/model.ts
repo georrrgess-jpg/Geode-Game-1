@@ -160,6 +160,7 @@ export function titanText(result: FightResult): { headline: string; line: string
     const line =
       miss === 0 && perfect === taps ? 'Flawless.'
         : miss === 0 ? 'You never missed a spot.'
+        : fooled > 0 && miss === fooled ? (fooled === 1 ? 'Only a false spot fooled you.' : 'Only false spots fooled you.')
           : `${perfect} of ${taps} taps were Perfect.`;
     return { headline: `${RANK_NAMES[rank]} beaten`, line };
   }

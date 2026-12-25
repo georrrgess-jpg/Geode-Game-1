@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import titans_lib as T  # noqa: E402  (loads bpy, which the next two need)
 import bmesh  # noqa: E402
-from mathutils import Vector, noise  # noqa: E402
+from mathutils import Matrix, Vector, noise  # noqa: E402
 from titans_lib import P, TAU, TOWARD, UP, V, boulder, mesh_obj, round_stone  # noqa: E402
 
 UPRIGHT = Vector((0, 0, 1))
@@ -89,7 +89,7 @@ def basalt_head(state, seed=20):
     for i, x in enumerate((-0.24, 0.0, 0.24)):  # the chin is three column ends
         T.plate(T.ngon(6, 0.105, math.pi / 6), 0.5 + x / V, 0.42 + droop, 0.68, 0.14, s if i == 1 else pale, bevel=0.03)
     for side in (-1, 1):
-        T.eye(0.5 + side * 0.054, 0.245 + droop, 0.046, AMBER, mood, {'calm': dk, 'hurt': pale}.get(mood, s), side, lidded=0.3, slant=0.4, look=(0, -0.06), d=0.62)
+        T.eye(0.5 + side * 0.054, 0.245 + droop, 0.046, '#FFE14A', mood, {'calm': dk, 'hurt': pale}.get(mood, s), side, lidded=0.3, slant=0.4, look=(0, -0.06), d=0.62)
     T.mouth(0.5, 0.345 + droop, 0.15, mood, tone='grumpy', d=0.74, teeth=2)
     # the brow: two leaning ledges of columns laid on their sides
     for side in (-1, 1):
@@ -230,6 +230,7 @@ def basalt_core():
         T.crystal(P(u, v, 0.08), inward.normalized() * 0.75 + TOWARD, 0.055 * rnd.uniform(0.8, 1.3), 0.24 * rnd.uniform(0.7, 1.2),
                   T.gem('#F07A12' if i % 3 else '#FFB03A', 0.34))
     T.heart(0.5, 0.57, 0.19, '#FFB52E', d=0.42)
+    T._keep.append((0.5, 0.575, 0.13))  # cracks stay on the rock, never across the opening
     for u, v in ((0.385, 0.47), (0.615, 0.47), (0.36, 0.62), (0.64, 0.62), (0.45, 0.73), (0.55, 0.73)):
         T.cracks(u, v, AMBER, n=3, length=0.08, size=0.01, seed=6)
     for side in (-1, 1):  # half a chest plate hangs on either side
@@ -293,7 +294,7 @@ def frog(u, v, d, k, mood):
     T.rope([P(u + x * k, v - 0.004 * k + y * k, d + 0.172 * k) for x, y in m], 0.009 * k, dark)
 
 
-def reeds(seed, places, split=False):
+def reeds(seed, places):
     """Cattails and blades that stand up behind the head like a crown."""
     rnd = random.Random(seed)
     stalk, blade, head = T.paint('#7DB53A', 0.4, 0.4), T.paint('#4E9A34', 0.35, 0.5), T.rock('cattail', '#9A5A2A', '#6A3818', rough=0.7,
@@ -348,6 +349,7 @@ def pebble(state):
     a = T.anchors(1)
     beaten = state == 'broken'
     shell, dark, pale = river_rock(), river_dark(), river_pale()
+    T.dim(rim=0.62)  # its wet flank faces the rim light and burnt out white
     part = 0.03 if beaten else 0.0
     # the old boulder it lives in, and the smooth face of it
     back = round_stone(1101, 1.0, shell, P(0.5, 0.50, -0.3), (1.32, 1.0, 1.2), rough=0.14, cuts=9, sub=6)
@@ -362,21 +364,16 @@ def pebble(state):
                 0.55, 0.2, -0.45, 0.1, inside, bevel=0)
     for i, (u, v, r) in enumerate(((0.1, 0.62, 0.2), (0.9, 0.52, 0.19), (0.13, 0.42, 0.13), (0.88, 0.36, 0.12))):  # plates of the shell
         round_stone(1110 + i, r, dark, P(u, v, 0.15), (1, 0.8, 1), rough=0.12, sub=4)
-    quartz = T.rock('quartz', '#F4FAF6', '#C9DAD8', '#FFFFFF', rough=0.2, coat=0.9, bump=0.1, scale=3.0)
-    for uv, w in ((((0.115, 0.52), (0.16, 0.47), (0.17, 0.41), (0.215, 0.41)), 0.03), (((0.78, 0.36), (0.82, 0.42), (0.80, 0.49), (0.845, 0.55)), 0.034),
-                  (((0.835, 0.44), (0.87, 0.46), (0.9, 0.455)), 0.018), (((0.11, 0.57), (0.15, 0.545), (0.165, 0.5)), 0.016)):
-        line = [T.uvd(q)[:2] for q in T.smooth([P(u, v) for u, v in uv], 6)]
-        pts = T.drape(line, -0.4 * w)
-        if len(pts) > 2:
-            T.tube(pts, w, quartz, [0.3 + 0.7 * math.sin(math.pi * i / (len(pts) - 1)) for i in range(len(pts))])
     # feet
     for side in (-1, 1):
         round_stone(1120 + side, 0.27, dark, P(0.5 + side * 0.235, 0.9, 0.55), (1.15, 1.1, 0.66), rough=0.1, sub=5)
         for k in range(3):
             round_stone(1130 + k, 0.085, pale, P(0.5 + side * 0.235 + (k - 1) * 0.055, 0.925, 0.83), (1, 0.9, 0.8), rough=0.06, sub=3)
     # stubby arms: the left hand on the belly, the right one lifted beside the cheek
-    for side, pts, hand in ((-1, [(0.09, 0.66), (0.14, 0.75), (0.26, 0.785)], a[6]), (1, [(0.915, 0.67), (0.875, 0.71), (0.79, 0.645)], a[4])):
-        T.rope([P(u, v, d) for (u, v), d in zip(pts, (0.25, 0.6, 0.85))], 0.19, shell if side > 0 else shell, [0.85, 1.0, 0.95])
+    for side, pts, radii, hand in (
+            (-1, [(0.09, 0.66, 0.25), (0.14, 0.75, 0.6), (0.26, 0.785, 0.85)], [0.85, 1.0, 0.95], a[6]),
+            (1, [(0.895, 0.54, 0.2), (0.905, 0.63, 0.4), (0.875, 0.71, 0.62), (0.79, 0.645, 0.85)], [0.85, 0.92, 1.0, 0.95], a[4])):
+        T.rope([P(*q) for q in pts], 0.19, shell, radii)  # both start inside the shoulder stone
         round_stone(1140 + side, 0.255, dark, P(*hand, 0.86), (1.04, 0.8, 0.98), rough=0.07, sub=5)
         for k in range(3):
             t = (k - 1) * 0.62 + (1.15 if side < 0 else math.pi - 0.5)
@@ -399,7 +396,7 @@ def pebble(state):
              (0.44, 0.13, 0.035, -0.02, False), (0.7, 0.15, 0.04, 0.03, True), (0.745, 0.17, 0.065, 0.05, False),
              (0.785, 0.2, 0.05, 0.055, True), (0.19, 0.25, 0.13, -0.05, False), (0.83, 0.25, 0.13, 0.05, False)]
     if beaten:
-        crown = [(u + (part if u > 0.585 else -part), a_, b_ + 0.01, k, t) for u, a_, b_, k, t in crown if not 0.41 < u < 0.7]
+        crown = [(u + (part if u > 0.585 else -part), a_, b_ + 0.01, k, t) for u, a_, b_, k, t in crown if not 0.41 < u < 0.72]
     reeds(1190, crown)
     if beaten:
         frog(0.27, 0.125, 0.55, 0.95, 'dazed')
@@ -410,7 +407,8 @@ def pebble(state):
             T.crystal(P(u, v, 0.05), to.normalized() * 0.8 + TOWARD * 0.5, 0.06 * rnd.uniform(0.8, 1.25), 0.27 * rnd.uniform(0.8, 1.2),
                       T.gem('#128FC4' if i % 3 else '#5CD8F2', 0.22))
         T.heart(0.538, 0.185, 0.225, '#4DE6FA', d=0.75)
-        for u, v in ((0.38, 0.258), (0.47, 0.372), (0.68, 0.257), (0.33, 0.155), (0.73, 0.142)):
+        T._keep.append((0.54, 0.19, 0.12))  # cracks stay on the rock, never across the opening
+        for u, v in ((0.375, 0.258), (0.47, 0.372), (0.69, 0.262), (0.395, 0.21)):
             T.cracks(u, v, RIVER, n=4, length=0.09, size=0.01, seed=5)
     else:
         frog(0.585, 0.082, 0.45, 1.0, mood_of(state))
@@ -464,14 +462,6 @@ def sand(k=0):
     return T.rock('sand%d' % k, *c, rough=0.4, coat=0.4, bump=0.12, scale=1.8, grain=0.35)
 
 
-def slab_stack(cx, layers, d, deep=0.62):
-    """Eroded layers lying on one another: [(v, half width, height in picture units, material)]."""
-    for v, w, h, m in layers:
-        r, t = w * V, h * V
-        o = T.lathe(P(cx, v + h / 2, d), UPRIGHT, [(r * 0.9, 0), (r * 0.985, t * 0.12), (r, t * 0.45), (r * 0.985, t * 0.85), (r * 0.9, t)], m, 64)
-        o.scale = (1, deep, 1.04)
-
-
 def jade_leaf(p0, p1, sag, w, mat):
     """One palm frond: a bent rib with leaflets on both sides."""
     a, b = Vector(p0), Vector(p1)
@@ -511,16 +501,32 @@ def sphinx_head(state, seed=30):
     mood = mood_of(state)
     beaten = state == 'broken'
     red, cream, pale, deep = sand(0), sand(1), sand(2), sand(3)
-    # the headdress: a small canyon of its own, layer on layer, wide over the ears and falling to the shoulders
-    layers = []
-    outline = [(0.05, 0.09), (0.085, 0.155), (0.125, 0.2), (0.17, 0.232), (0.23, 0.262), (0.32, 0.285), (0.42, 0.30), (0.52, 0.315)]
-    for i in range(13):
-        v = 0.055 + i * 0.0372
+    # the headdress: level stripes of rock with straight sides and a flat top, and a striped panel down each cheek
+    outline = [(0.082, 0.15), (0.1, 0.185), (0.135, 0.214), (0.2, 0.242), (0.29, 0.275), (0.37, 0.302), (0.43, 0.312), (0.48, 0.29)]
+
+    def wide(v):
         for (v0, w0), (v1, w1) in zip(outline, outline[1:]):
-            if v0 <= v <= v1:
-                w = w0 + (w1 - w0) * (v - v0) / (v1 - v0)
-        layers.append((v, w * (1.0 if i % 2 else 0.955), 0.0385, (deep, cream, red, cream)[i % 4]))
-    slab_stack(0.5, layers, -0.08)
+            if v <= v1:
+                return w0 + (w1 - w0) * (v - v0) / (v1 - v0)
+        return outline[-1][1]
+
+    n = 14
+    rows = [0.082 + (0.48 - 0.082) * i / n for i in range(n + 1)]
+    for i, (v0, v1) in enumerate(zip(rows, rows[1:])):
+        lo, hi, t = wide(v1) * V, wide(v0) * V, (v1 - v0) * V
+        prof = [(lo * 0.965, 0), (lo, t * 0.1), (hi, t * 0.92), (hi * 0.965, t)]
+        if i == 0:
+            prof += [(hi * 0.8, t * 1.25), (0.001, t * 1.5)]
+        o = T.lathe(P(0.5, v1, -0.08), UPRIGHT, prof, (deep, cream)[i % 2], 72)
+        o.scale = (1, 0.6, 1.02)
+    swing = 0.02 if beaten else 0.0
+    for s in (-1, 1):
+        for i in range(7):
+            v, k = 0.445 + i * 0.0285, i / 6
+            half = (0.052 - 0.014 * k) * V
+            T.plate([(-half, -0.043), (half, -0.043), (half * 1.03, 0.043), (-half * 1.03, 0.043)], 0.5 + s * (0.218 + 0.004 * k + swing * k), v, 0.5 + 0.09 * k, 0.26,
+                    (cream, deep)[i % 2], bevel=0.028)
+        T.plate([(-0.125, -0.022), (0.125, -0.022), (0.125, 0.022), (-0.125, 0.022)], 0.5 + s * (0.222 + swing), 0.6365, 0.6, 0.28, T.brass(), bevel=0.02)
     # ears that stand through it
     for s in (-1, 1):
         for size, m, d in ((1.0, pale, 0.18), (0.6, deep, 0.29)):
@@ -541,21 +547,43 @@ def sphinx_head(state, seed=30):
         T.eye(0.5 + s * 0.088, 0.29, 0.056, JADE, mood, cream if mood == 'hurt' else red, s, lidded=0.3, slant=0.16, look=(0, -0.08), d=0.66)
         T.brow(0.5 + s * 0.098, 0.218, 0.13, 0.034, deep, mood, s, slant=0.24, d=0.86, seed=1320, thick=0.16)
     T.mouth(0.5, 0.443, 0.1, mood, tone='proud', teeth=0, d=0.9, inside='#5A1A18', lip=0.009)
-    # carved whiskers
+    # carved whiskers, swept down so they stay clear of the weak spots in the cheeks
     for s in (-1, 1):
-        for k in (-1, 0, 1):
-            a = P(0.5 + s * 0.085, 0.422 + k * 0.014, 0.86)
-            T.rope([a, P(0.5 + s * 0.125, 0.424 + k * 0.024, 0.84), P(0.5 + s * 0.16, 0.432 + k * 0.034, 0.76)], 0.0085, cream, [1, 0.9, 0.3], n=4)
-    # a brow band with the garland of lanterns
-    band = [(0.5 + 0.25 * math.sin(t) * 1.0, 0.365 - 0.262 * math.cos(t * 0.93)) for t in [(-1.62 + 3.24 * i / 22) for i in range(23)]]
+        for k in (0, 1):
+            T.rope([P(0.5 + s * 0.072, 0.434 + k * 0.012, 0.88), P(0.5 + s * 0.112, 0.456 + k * 0.016, 0.86), P(0.5 + s * 0.15, 0.466 + k * 0.022, 0.8)],
+                   0.0085, cream, [1, 0.9, 0.3], n=4)
+    # a brass band where the headdress meets the brow
+    band = [(0.5 + 0.226 * math.sin(t), 0.323 - 0.186 * math.cos(t)) for t in [(-1.5 + 3.0 * i / 24) for i in range(25)]]
+    T.tube([P(u, v, 0.36 - 0.1 * abs(u - 0.5) / 0.226) for u, v in band], 0.032, T.brass())
+    # lanterns on a thin string that sags down either edge of the headdress
+    for s in (-1, 1):
+        line = [(0.5 + s * x, v) for x, v in ((0.2, 0.15), (0.236, 0.225), (0.262, 0.31), (0.292, 0.41))]
+        string = []
+        for q in T.smooth([P(u, v) for u, v in line], 5):
+            u, v, _ = T.uvd(q)
+            h = T.hit(u, v)
+            string.append(P(u, v, (h[0] if h else 0.0) + 0.05))
+        T.tube(string, 0.011, T.line_mat())
+        for i, at in enumerate((4, 9, 14)):
+            lantern(string[at] + TOWARD * 0.07 - UPRIGHT * 0.05, 0.92, not beaten or i == 1)
+
+
+def shard(u, v, d, r, seed):
+    """A slab of the broken belly beside the opening at (0.5, 0.665): thick, its inner end lifted to show the pale break."""
+    rnd = random.Random(seed)
+    inward = Vector(((0.5 - u) * V, (v - 0.665) * V, 0)).normalized()
+    along = Vector((-inward.y, inward.x, 0))
     pts = []
-    for u, v in band:
-        x = abs(u - 0.5) / 0.25
-        pts.append(P(u, v, 0.42 + 0.13 * x ** 2))
-    T.tube(pts, 0.036, T.brass())
-    for i in (1, 4, 7, 15, 18, 21):
-        q = pts[i] + TOWARD * 0.09
-        lantern(q - UPRIGHT * 0.07, 1.0, not beaten or i in (4, 18))
+    for a, b in ((-0.24, -0.15), (0.24, -0.15), (0.27, 0.03), (0.13, 0.1), (0.05, 0.2), (-0.07, 0.1), (-0.25, 0.06)):
+        q = (along * a * rnd.uniform(0.88, 1.1) + inward * b * rnd.uniform(0.85, 1.15)) * r
+        pts.append((q.x, q.y))
+    o = T.plate(pts, u, v, d, 0.17, strata(), bevel=0.022)
+    o.data.materials.append(sand(1))
+    for f in o.data.polygons:
+        f.material_index = 0 if f.normal.z > 0.5 else 1
+    lift = Matrix.Rotation(0.62, 4, inward.cross(Vector((0, 0, 1))))
+    o.matrix_world = o.matrix_world @ lift
+    return o
 
 
 def sphinx(state):
@@ -569,7 +597,7 @@ def sphinx(state):
     chest = round_stone(1331, 1.0, layered, P(0.5, 0.70, -0.12), (0.92, 0.78, 0.76), rough=0.06, cuts=4, sub=6)
     sh = [round_stone(1334 + s, 0.45, layered, P(0.5 + s * 0.29, 0.655, 0.12), (0.96, 1.0, 1.12), rough=0.07, cuts=4, sub=5) for s in (-1, 1)]
     if beaten:
-        T.spread([chest] + sh, 0.02, 0.5, 0.5, 0.95)
+        T.spread([chest] + sh, 0.045, 0.5, 0.5, 0.95)
         gap = [(0.41, 0.40), (0.425, 0.50), (0.375, 0.55), (0.40, 0.61), (0.35, 0.67), (0.395, 0.72), (0.415, 0.785), (0.47, 0.80), (0.49, 0.87),
                (0.53, 0.81), (0.585, 0.795), (0.60, 0.73), (0.65, 0.675), (0.605, 0.61), (0.635, 0.55), (0.58, 0.50), (0.59, 0.40)]
         T.rift([chest], gap, -0.05, T.paint('#0C5A40', 0.3, 0.7))
@@ -597,7 +625,7 @@ def sphinx(state):
     # a broad collar of layers under the chin
     if not beaten:
         for k, (r, m) in enumerate(((0.205, deep), (0.178, cream), (0.15, red))):
-            T.plate(T.ngon(40, r * V, 0, 1.0, 0.66), 0.5, 0.545, 0.62 + 0.05 * k, 0.12, m, bevel=0.03)
+            T.plate(T.ngon(40, r * V, 0, 0.92, 0.66), 0.5, 0.545, 0.62 + 0.05 * k, 0.12, m, bevel=0.03)
     sphinx_head(state)
     # jade growing at its feet, and drifted sand
     for u, v, h, t in ((0.1, 0.93, 0.36, -0.2), (0.135, 0.94, 0.24, 0.35), (0.078, 0.94, 0.2, -0.5), (0.915, 0.93, 0.3, 0.2), (0.88, 0.94, 0.2, -0.3)):
@@ -615,14 +643,17 @@ def sphinx(state):
             T.crystal(P(u, v, 0.1), inward.normalized() * 0.75 + TOWARD, 0.055 * rnd.uniform(0.8, 1.3), 0.23 * rnd.uniform(0.7, 1.2),
                       T.gem('#0D9A66' if i % 3 else '#58E8AE', 0.24))
         T.heart(0.5, 0.645, 0.195, '#3CF0A8', d=0.6)
-        for u, v in ((0.355, 0.67), (0.645, 0.675), (0.38, 0.55), (0.63, 0.55), (0.42, 0.79), (0.585, 0.795)):
+        T._keep.append((0.5, 0.655, 0.14))  # cracks stay on the rock, never across the opening
+        for i, (side, turn, r) in enumerate(((1, 0.62, 1.0), (1, -0.02, 1.12), (1, -0.72, 1.0), (-1, 0.55, 1.05), (-1, -0.1, 1.05), (-1, -0.8, 1.05))):
+            shard(0.5 + side * math.cos(turn) * 0.162, 0.665 - math.sin(turn) * 0.17, 0.6 - 0.06 * (turn > 0.3), r, 1370 + i)
+        for u, v in ((0.31, 0.7), (0.69, 0.7), (0.4, 0.86), (0.6, 0.86)):
             T.cracks(u, v, JADE, n=4, length=0.09, size=0.01, seed=5)
     for i, (x, y) in enumerate(a):
         if beaten:
             if i in (4, 6):
                 continue
             if i in (3, 5):
-                x += 0.012 * (1 if x > 0.5 else -1)
+                x += 0.03 * (1 if x > 0.5 else -1)
         T.socket(x, y, JADE, state)
     if state == 'hurt':
         for i, (x, y) in enumerate(a):
@@ -641,7 +672,7 @@ HEART_V, HEART_K, HEART_W = 0.494, 0.435, 0.415  # where the heart outline sits 
 
 
 def teal_rock():
-    return T.rock('grotto', '#22787C', '#0C3A44', '#7FD8CC', rough=0.3, coat=0.7, bump=0.22, scale=1.5, grain=0.35)
+    return T.rock('grotto', '#22787C', '#0C3A44', '#7FD8CC', rough=0.4, coat=0.42, bump=0.22, scale=1.5, grain=0.4)
 
 
 def teal_dark():
@@ -649,7 +680,7 @@ def teal_dark():
 
 
 def teal_mid():
-    return T.rock('grotto mid', '#2F8F8E', '#155058', '#93E4D8', rough=0.32, coat=0.6, bump=0.18, scale=1.8, grain=0.3)
+    return T.rock('grotto mid', '#2F8F8E', '#155058', '#93E4D8', rough=0.4, coat=0.42, bump=0.18, scale=1.8, grain=0.35)
 
 
 def teal_pale():
@@ -801,7 +832,7 @@ def grotto(state):
     grotto_arms()
     pool = T.keep_mat('pool', lambda: T.rig.material('pool', '#1FB7B8', rough=0.05, coat=1.0, emit='#18A4A8', emit_strength=0.18))
     for r, d, m in ((0.30, 0.0, pool), (0.2, 0.02, T.paint('#6FEDE0', 0.06, 1.0)), (0.185, 0.03, pool)):
-        o = T.lathe(P(0.5, 0.955, 0.1) + UPRIGHT * d, UPRIGHT, [(r * V * 0.98, -0.03), (r * V, 0.0), (r * V * 0.97, 0.018)], m, 72)
+        o = T.lathe(P(0.5, 0.95, 0.1) + UPRIGHT * d, UPRIGHT, [(r * V * 0.98, -0.03), (r * V, 0.0), (r * V * 0.97, 0.018)], m, 72)
         o.scale = (1, 0.42, 1)
     for u, v, k in ((0.145, 0.60, 1.2), (0.855, 0.66, 1.0), (0.31, 0.875, 1.1), (0.705, 0.89, 0.85), (0.2, 0.9, 0.8), (0.79, 0.93, 0.7)):
         drop(u, v, 0.7, k)

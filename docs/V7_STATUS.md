@@ -28,3 +28,10 @@ Read this first when picking the work up in a new session. It is kept current at
    stops with a message if the code has moved under it.
 4. Paths under `/tmp` in the orders belong to the session that wrote them; the helper scripts there
    (page helpers, picture sheets) are gone in a new session and are quick to write again.
+
+## Keeping usage small
+- At most four builders at once, then one shared review and one fixer (`docs/v7/build-lean.js`).
+- Art is checked by the lead from one picture sheet, not by separate reviewers.
+- Each wave is finished, tested, saved and put on the link before the next starts, so stopping after
+  any wave leaves a complete game.
+- All work stops at 13:00 UTC on 25 December 2026.

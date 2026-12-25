@@ -95,7 +95,7 @@
 .jm-traits { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 3px; font-size: 11px; line-height: 1.2; color: #765a46; }
 .jm-traits i { display: flex; }
 .jm-traits .ico { width: 20px; height: 20px; }
-.jm-traits b { display: inline-block; margin-right: 3px; padding: 0 5px; border-radius: 8px; background: linear-gradient(180deg, #ff9a78, #cc3a1c); color: var(--cream); font-size: 11px; font-weight: 900; text-transform: uppercase; }
+.jm-traits b { display: inline-block; margin-right: 3px; padding: 0 5px; border-radius: 8px; background: linear-gradient(180deg, #cf4a22, #a02a10); color: var(--cream); font-size: 11px; font-weight: 900; text-transform: uppercase; }
 .jm-sign .kit-bar { align-self: stretch; margin: 1px 3px; height: 14px; }
 .jm-go { flex-direction: column; gap: 0; width: 100%; min-height: 46px; font-size: 15px; line-height: 1.1; }
 #hud .jm-go { padding: 3px 4px; margin-bottom: 2px; }

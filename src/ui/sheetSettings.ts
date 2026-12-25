@@ -144,6 +144,13 @@ export const settingsSheet: SheetFactory = (ctx) => {
           engine.setTutorial(0);
         }),
       );
+      save.appendChild(
+        button('btn btn-plate replay-btn', '<span>Watch the opening</span>', 'watch-film', () => {
+          sound.ui('tap');
+          ctx.close();
+          document.getElementById('shell')?.dispatchEvent(new CustomEvent('watch-film'));
+        }),
+      );
       const armed = performance.now() < armedUntil;
       const danger = el('div', 'st-danger', '<p><b>Start over</b>Erases every coin, crystal and level.</p>');
       const reset = button(

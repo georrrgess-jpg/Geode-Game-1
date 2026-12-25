@@ -1,7 +1,8 @@
 /**
  * The one big message on screen. Only one headline ever shows: a newer or more important
  * one replaces it, a delayed one (the reward after the grade) takes its place in turn.
- * It lives entirely inside the stage's news band, so it never covers the rock or the hammer.
+ * It lives in the stage's news band, clear of the rock and the hammer; the verdict on a blow is
+ * larger and may hang a little below it.
  * The words are painted once into an offscreen canvas, so a frame is a single blit.
  */
 import { bodyFont, displayFont, INK } from '../shared/theme';
@@ -37,10 +38,10 @@ interface Waiting {
 }
 
 const FILL: Record<Tone, readonly string[]> = {
-  miss: ['#FBF3E4', '#B8A892'],
-  good: ['#FFEBB8', '#F2A428'],
-  perfect: ['#D4FFE8', '#27CE7C'],
-  jackpot: ['#FFFDF0', '#FFC82E'],
+  miss: ['#FF9A78', '#D2492C'],
+  good: ['#FFDC5C', '#F5921A'],
+  perfect: ['#4DF59C', '#0CA95A'],
+  jackpot: ['#FFD23F', '#FF7A12'],
   coins: ['#FFF6C4', '#FFC22E'],
   gold: ['#FFFBE0', '#FFB71C'],
   rare: ['#E4F3FF', '#4FB6FF'],
@@ -55,10 +56,15 @@ const MAX_WAITING = 3;
 const MIN_SHOW = 0.4;
 const OVERSHOOT = 1.25;
 /** The verdict on a blow takes the band at once, but lets the blow itself be seen before it speaks. */
-const VERDICTS: ReadonlySet<Tone> = new Set<Tone>(['miss', 'good', 'perfect', 'jackpot']);
+const isVerdict = (s: HeadlineSpec): boolean => s.tone === 'miss' || s.tone === 'good' || s.splash !== undefined;
 const VERDICT_DELAY = 0.12;
 /** The words are painted no larger than this: the band they live in is short. */
 const MAX_SIZE = 33;
+/** A verdict is the loudest word there is. The place plate is away while it shows, so it gets more height. */
+const VERDICT_MAX = 48;
+const VERDICT_ROOM = 72;
+/** ...and starts this far below the band's top, clear of the jewel that hangs from the header. */
+const VERDICT_TOP = 4;
 
 export class Headline {
   private current: HeadlineSpec | null = null;
@@ -112,7 +118,7 @@ export class Headline {
   private start(spec: HeadlineSpec): void {
     this.current = spec;
     // already readable while a hit-stop holds the frame
-    this.age = spec.delay === undefined && VERDICTS.has(spec.tone) ? -VERDICT_DELAY : 0.03;
+    this.age = spec.delay === undefined && isVerdict(spec) ? -VERDICT_DELAY : 0.03;
   }
 
   update(dt: number): void {
@@ -141,7 +147,8 @@ export class Headline {
     this.paintedDpr = dpr;
     const c = (this.canvas ??= document.createElement('canvas'));
     let ctx = c.getContext('2d')!;
-    const size = Math.min(spec.size, MAX_SIZE);
+    const verdict = isVerdict(spec);
+    const size = verdict ? Math.min(spec.size * 1.08, VERDICT_MAX) : Math.min(spec.size, MAX_SIZE);
     const subSize = 15;
     ctx.font = displayFont(size);
     const tw = ctx.measureText(spec.text).width;
@@ -210,7 +217,7 @@ export class Headline {
     ctx.beginPath();
     ctx.rect(0, cy - size * 0.62, w, size * 0.55);
     ctx.clip();
-    ctx.fillStyle = 'rgba(255,255,255,0.38)';
+    ctx.fillStyle = `rgba(255,255,255,${verdict ? 0.16 : 0.38})`; // too much of it turns the colour pale
     ctx.fillText(spec.text, cx, cy);
     ctx.restore();
 
@@ -229,7 +236,7 @@ export class Headline {
     }
   }
 
-  /** (x, y) is the centre of the band; the headline never outgrows maxWidth x maxHeight. */
+  /** (x, y) is the centre of the band; the headline never outgrows maxWidth x maxHeight, but a verdict may hang lower. */
   draw(ctx: Ctx, x: number, y: number, maxWidth: number, maxHeight: number, screenWidth: number, dpr: number): void {
     const spec = this.current;
     if (!spec) return;
@@ -238,7 +245,9 @@ export class Headline {
     if (this.age < 0) return;
     const life = spec.life ?? 1;
     const k = this.age / life;
-    const fit = Math.min(1, maxWidth / (this.w * (spec.splash ? 0.98 : 1.04)), maxHeight / this.h);
+    const hang = isVerdict(spec) && maxHeight < VERDICT_ROOM;
+    const fit = Math.min(1, maxWidth / (this.w * (spec.splash ? 0.98 : 1.04)), (hang ? VERDICT_ROOM : maxHeight) / this.h);
+    const top = hang ? y - maxHeight / 2 + VERDICT_TOP : y - (this.h * fit) / 2;
     // slam: falls in from large, lands flat and wide, springs back
     const t = this.age;
     let pop = 1;
@@ -258,8 +267,8 @@ export class Headline {
     const half = (this.w * fit) / 2;
     const cx = clamp(x, half + 4, Math.max(half + 4, screenWidth - half - 4));
     const shake = spec.tone === 'miss' ? Math.sin(this.age * 46) * 5 * Math.max(0, 1 - this.age * 3) : 0;
-    // the block (main line and second line) sits centred in the band
-    const cy = y - (this.h / 2 - this.originY) * fit - easeOutCubic(k) * 2 - out * 6;
+    // the block (main line and second line) sits centred in the band, or hangs from its top
+    const cy = top + this.originY * fit - easeOutCubic(k) * 2 - out * 6;
     ctx.globalAlpha = Math.min(1, this.age / 0.07 + 0.35) * (1 - out);
     // rays fan out behind the loudest words as they land
     if (SHINY.has(spec.tone) && !this.calm && t < 0.6) {

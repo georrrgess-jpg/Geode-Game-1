@@ -110,8 +110,10 @@ const OWN_FANFARE: CueName[] = ['dailyClaim', 'levelReward', 'goalClaim'];
 /** Cues needed in the first seconds are mixed before the rest. */
 const FIRST_CUES: CueName[] = [
   'introDusk', 'introFlash', 'introSweep', 'introRise', 'introImpact', 'logo',
-  'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'good', 'perfect', 'miss', 'splitStone', 'coin',
-  'buddyChip',
+  'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'good', 'perfect',
+  // slow to mix, and a player who never pauses can meet them within the first few rocks
+  'jackpot', 'levelUp', 'crystalEpic', 'crystalMythic',
+  'miss', 'splitStone', 'coin', 'buddyChip',
 ];
 
 interface Voice {
@@ -437,8 +439,11 @@ export function createSound(): SoundSystem {
       },
       // The recorded soundtrack plays straight into the music volume (it is mastered already).
       () => {
-        arranger.attach(ctx, mix.musicVol);
-        bandReady = true;
+        try {
+          arranger.attach(ctx, mix.musicVol);
+        } finally {
+          bandReady = true; // without the recordings the synthesised band still plays
+        }
       },
     );
     // The vault's takes follow once the first seconds are over, so they are in before it is opened.

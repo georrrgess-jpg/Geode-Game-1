@@ -4,8 +4,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getHammer } from '../src/data/catalog';
-import { chestRewards, dailyRewards, goalFor, levelRewards } from '../src/data/rewards';
+import { chestRewards, dailyRewards, goalFor, levelRewards, targetBeforeV7 } from '../src/data/rewards';
 import * as B from '../src/game/balance';
+import { TUTORIAL_RARITY_STEP } from '../src/game/engine';
 import type { GeodeDebug, SaveState } from '../src/shared/types';
 import { COMMON, DAY, EPIC, FINE, HOUR, T0, crack, isReady, setup, strike, type Harness } from './harness';
 
@@ -161,6 +162,18 @@ describe('goals', () => {
     expect(h.engine.claimGoal(0)).toBeNull();
     expect(h.engine.goals()[0]!.def.title).toBe(goalFor(3, 1).title);
     expect(h.engine.state().nextGoalIndex).toBe(4);
+  });
+
+  it('never asks more of a goal on the board than it was handed out with', () => {
+    const jackpots = 3 + 5 * 12 + 4; // the sixth time round
+    const today = goalFor(jackpots, 3);
+    const then = targetBeforeV7(jackpots, 1);
+    expect([today.title, then]).toEqual(['Hit 9 Jackpots', 8]);
+    expect(goalFor(jackpots, 3, 1, 1, then)).toMatchObject({ target: 8, title: 'Hit 8 Jackpots', rewards: today.rewards });
+    // a target from an older table, or a broken save, cannot make it harder either
+    expect(goalFor(jackpots, 3, 1, 1, 400).target).toBe(9);
+    // "Earn coins" of the fifth lap, as the save from before v7 had it
+    expect(targetBeforeV7(3 + 4 * 12 + 8, 5_000)).toBe(3_000_000);
   });
 
   it('counts purchases as upgrades', () => {
@@ -421,18 +434,23 @@ describe('tutorial', () => {
     expect(h.engine.state().coins).toBe(split.result.coins);
   });
 
-  it('has no Mega or golden geodes and a Rare 4th one', () => {
+  it('has no Mega or golden geodes, and one Rare rock on the step that explains it', () => {
     const h = fresh();
     const rocks: string[] = [];
-    for (let i = 0; i < 10; i++) {
+    const next = (): void => {
+      crack(h, 'GOOD');
       h.until(() => isReady(h.engine.view()), 5);
       const g = h.engine.view().geode;
       expect(g.isMega).toBe(false);
       expect(g.isGolden).toBe(false);
       rocks.push(g.rarity);
-      crack(h, 'GOOD');
-    }
-    expect(rocks).toEqual(rocks.map((_, i) => (i === B.TUTORIAL_RARE_ROCK - 1 ? 'RARE' : 'COMMON')));
+    };
+    h.until(() => isReady(h.engine.view()), 5);
+    for (let i = 0; i < 10; i++) next();
+    expect(rocks.every((r) => r === 'COMMON')).toBe(true);
+    h.engine.setTutorial(TUTORIAL_RARITY_STEP);
+    next();
+    expect(rocks.at(-1)).toBe('RARE');
     expect(fresh({ rockCount: 40 }, EPIC).engine.view().geode.isGolden).toBe(false);
   });
 

@@ -163,19 +163,19 @@ export function rays(
 }
 
 // ---------- Canvases ----------
-/** Canvases made and pixels read back since the last blow. A break should need neither: see rehearsal.ts. */
-export const perf = { canvases: 0, readbacks: 0 };
-
 /** Pixels that may still be painted while pictures are being made ahead of time; Infinity in play. */
 let allowance = Infinity;
 let painted = 0;
 const SPENT = Symbol('allowance spent');
 
-/** Every cached picture of the stage starts here, so painting ahead can be rationed and counted. */
+/**
+ * Every cached picture of the stage starts here, so painting ahead can be rationed. Whoever paints
+ * one must have any second canvas made before the first: a ration that runs out between the two
+ * throws the first away, and the rehearsal would start it again every frame for ever.
+ */
 export function makeCanvas(w: number, h: number): HTMLCanvasElement {
   if (painted && painted + w * h > allowance) throw SPENT;
   painted += w * h;
-  perf.canvases++;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;

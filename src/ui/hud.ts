@@ -581,7 +581,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     celebrations.update(calmFor >= CALM_SECONDS && sinceScreen >= REVEAL_GAP, hold);
     // the level-up card says it all
     if (celebrations.kind === 'level') dropToasts('level');
-    const giftDue = !newcomer || sessionAge >= NEWCOMER_SECONDS;
+    const giftDue = !newcomer; // a first day finds its gift on the objective bar, never in its way
     if (dailyPending && giftDue && calmFor >= CALM_SECONDS * 2 && sinceScreen >= GIFT_GAP && !celebrations.active) {
       dailyPending = false;
       if (engine.daily().claimable) rewards.daily();
@@ -619,7 +619,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     digScreen.update(dt);
     // the keys fly once nothing stands in front of the button; the unlock card waits for a quiet bench
     const clear = !covered();
-    vaultEntry.update(clear, clear && calmFor >= CALM_SECONDS && !celebrations.active && !dailyPending);
+    vaultEntry.update(clear, clear && calmFor >= CALM_SECONDS && !celebrations.active && !(dailyPending && !newcomer));
     if (dugUp.length && !digScreen.busy) celebrations.push({ kind: 'hammer', id: dugUp.shift()! }, true);
     popups(dt, view);
     drawers.update();

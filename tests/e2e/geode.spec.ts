@@ -314,10 +314,11 @@ async function expectClean(page: Page, label: string, options: AuditOptions = {}
 }
 
 /** The resting screen: every control in place, and the fever fill inside the CRACK button. */
-async function expectMainHud(page: Page, label: string): Promise<void> {
+async function expectMainHud(page: Page, label: string, ids = HUD_IDS): Promise<void> {
   // the place plate steps out of the news band while the stage is saying something there
-  const busy = await page.evaluate(() => document.getElementById('shell')!.matches('[data-news], [data-toast], [data-trait-up], [data-nudge-under], [data-tip-up]'));
-  const required = busy ? HUD_IDS.filter((id) => id !== 'tier-chip') : HUD_IDS;
+  const busy = await page.evaluate(() => document.querySelector('[data-testid="tier-chip"].is-away') !== null ||
+    document.getElementById('shell')!.matches('[data-news], [data-toast], [data-trait-up], [data-nudge-under], [data-tip-up]'));
+  const required = busy ? ids.filter((id) => id !== 'tier-chip') : ids;
   await expectClean(page, label, { required, optional: HUD_OPTIONAL });
   const button = (await page.getByTestId('crack-btn').boundingBox())!;
   const fill = await page.getByTestId('fever-strip').evaluate((el) => {
@@ -437,7 +438,8 @@ test('a new player goes through the title screen and the whole tutorial with the
   }
   expect(await dbg(page, 'totalCracks')).toBeGreaterThan(0);
   await settle(page);
-  await expectMainHud(page, 'after the tutorial');
+  // the other buttons arrive one by one as they come to matter
+  await expectMainHud(page, 'after the tutorial', ['coins', 'gems', 'artisan', 'settings-btn', 'goal-pill', 'upgrade-hammer', 'crack-btn', 'nav-goals']);
 });
 
 test('the tutorial can be skipped, stays skipped and can be replayed from settings', async ({ page }) => {
@@ -534,6 +536,8 @@ test('the Map sells the next place and travels between places', async ({ page })
   await boot(page, { coins: getTier(2).unlockCost + 5_000 });
   // a one-time tip may hold the plate's band for a few seconds: a tap closes it
   if (await isShown(page, 'tutorial-next')) await press(page.getByTestId('tutorial-next'));
+  // the plate steps aside for a waiting Rare rock
+  await page.evaluate(() => window.__GEODE_DEBUG__!.forceRarity('COMMON'));
   await expect(page.getByTestId('tier-chip')).toHaveCSS('opacity', '1');
   await press(page.getByTestId('tier-chip'));
   await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'map');

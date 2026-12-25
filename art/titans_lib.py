@@ -99,6 +99,13 @@ def begin():
     return scene
 
 
+def dim(key=1.0, rim=1.0):
+    """Turn the key or the rim light down for a body whose gloss burns out. Call it first in a build."""
+    lights = [o for o in bpy.context.scene.objects if o.type == 'LIGHT']
+    lights[0].data.energy *= key
+    lights[2].data.energy *= rim
+
+
 def put(o, u, v, d, turn=0.0, scale=None):
     """Stand an object in the face frame: its x right, y up, z at the camera, turned clockwise-negative."""
     o.matrix_world = Matrix.Translation(P(u, v, d)) @ FACE.to_4x4() @ Matrix.Rotation(turn, 4, 'Z')
@@ -661,6 +668,7 @@ def brow(u, v, w, h, mat, mood, side, slant=0.32, d=None, seed=17, thick=None, m
     if d is None:
         d = depth(u, v) + 0.06
     deep = thick if thick is not None else h * V * 1.1
+    _keep.extend((u + k * w * 0.27, v, w * 0.25) for k in (-1, 1))  # no crack runs over a brow
     if make:
         o = make((w * V, h * V, deep))
     else:

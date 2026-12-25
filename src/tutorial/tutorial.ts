@@ -185,13 +185,19 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
 
   const tapAt = (b: Box | null, fx = 0.5, fy = 0.5, from?: 'above' | 'below'): SpotScene['hand'] => {
     if (!b) return null;
+    const x = b.x + b.w * fx;
     const y = b.y + b.h * fy;
-    // a hand from below needs room for its wrist: a control at the very foot is pointed at from above
-    const low = root.clientHeight - y < 50;
-    return { x: b.x + b.w * fx, y, from: low ? 'above' : from ?? (b.y > root.clientHeight * 0.45 ? 'above' : 'below') };
+    return { x, y, from: from ?? (b.y > root.clientHeight * 0.45 ? 'above' : 'below') };
   };
-  /** The fingertip on the word itself, coming from below so that it hides neither the word nor the card. */
-  const pointCrack = (): SpotScene['hand'] => tapAt(boxOf(root.querySelector('.crack-text')), 0.5, 0.8, 'below');
+  /** From below, or from the side when there is no room for the wrist or `under` would be hidden. */
+  const tapUp = (b: Box | null, fy: number, sideX: number, under: Box | null = null): SpotScene['hand'] => {
+    if (!b) return null;
+    const y = b.y + b.h * fy;
+    const crowded = root.clientHeight - y < 50 || (under !== null && under.y > b.y + b.h / 2);
+    return crowded ? { x: b.x + b.w * sideX, y: b.y + b.h * 0.5, from: 'right' } : tapAt(b, 0.5, fy, 'below');
+  };
+  /** The fingertip on the word itself: it hides neither the word, the flame counter nor the card. */
+  const pointCrack = (): SpotScene['hand'] => tapUp(boxOf(root.querySelector('.crack-text')), 0.8, 0.96, boxOf(root.querySelector('.crack-count')));
   const present = (...boxes: Array<Box | null>): Box[] => boxes.filter((b): b is Box => b !== null);
 
   /** The wood where the upgrade cards stand: clear while they are away, or right of Power while it is taught. */
@@ -212,6 +218,13 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   };
   const showClear = (scene: SpotScene, dt: number): void => {
     spot.show({ ...scene, keep: protect() }, dt);
+  };
+
+  const bouncePower = (delay = 0): void => {
+    animate(root.querySelector('.up-hammer')!, [
+      { transform: 'scale(1)' }, { transform: 'scale(1.1) rotate(-2deg)', offset: 0.35 },
+      { transform: 'scale(0.96) rotate(1deg)', offset: 0.7 }, { transform: 'scale(1)' },
+    ], { duration: 620, delay, easing: 'ease-out' });
   };
 
   // ---------- moving through the steps ----------
@@ -366,14 +379,11 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
           if (!isQuiet(v)) return 'wait';
           if (!bounced) {
             bounced = true;
-            animate(root.querySelector('.up-hammer')!, [
-              { transform: 'scale(1)' }, { transform: 'scale(1.1) rotate(-2deg)', offset: 0.35 },
-              { transform: 'scale(0.96) rotate(1deg)', offset: 0.7 }, { transform: 'scale(1)' },
-            ], { duration: 620, easing: 'ease-out' });
+            bouncePower();
           }
           return base('buy', 'Tap POWER to spend your coins. Every crack then pays more.', {
             dim: true, lit: present(light, power, holeOn('coins', 4)), glow: holeOn('upgrade-hammer', 0),
-            hand: tapAt(price, 0.5, 0.72, 'below'), next: patience(), slot: slotFor(true),
+            hand: tapUp(price, 0.72, 0.76), next: patience(), slot: slotFor(true),
           });
         }
         // A replay by someone who knows Power already: just say it.
@@ -613,8 +623,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     const running = now < TUTORIAL_DONE;
     sincePay += dt;
     if (now !== step) {
-      // left before the last step: the lesson was skipped
-      if (!running && step >= 0 && step < GOALS) staging.showAll();
+      // left before the last step, or before it had begun: the lesson was skipped
+      if (!running && (step < 0 ? s.totalCracks === 0 : step < GOALS)) staging.showAll();
       // fresh out of the lesson: let the player play before the first tip
       if (!running && step >= 0 && step < TUTORIAL_DONE) quietFrom = s.totalCracks;
       step = now;
@@ -624,7 +634,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       if (running) tip = null;
       setBoard(running);
     }
-    staging.update(dt, !covered && v.phase === 'IDLE' && !v.recutOffer);
+    staging.update(dt, !covered, !covered && v.phase === 'IDLE' && !v.recutOffer);
     if (running) nudge.hide();
     if (!running || now === STRIKE) sawRare = false;
     if (running && now > GOALS) return goto(TUTORIAL_DONE);
@@ -762,6 +772,10 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         advance('Powered up! Every crack pays more now.');
       } else if (e.type === 'goal-claimed' && step === GOALS && finishing <= 0) {
         claimed = PRIZE_FLIGHT;
+        // what the coins are for comes back to the board while they fly
+        hide();
+        root.classList.remove('tut-bare');
+        bouncePower(260);
       } else if (e.type === 'fever-start') {
         praise = null;
       }

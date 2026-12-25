@@ -88,12 +88,13 @@ export const goalsSheet: SheetFactory = (ctx) => {
   const take = (goal: GoalView, tier: number): HTMLButtonElement => {
     const left = Math.max(0, goal.def.target - goal.progress);
     const b = button(
-      goal.done ? 'gq-take is-ready can-buy btn btn-gold' : 'gq-take',
+      goal.done ? 'gq-take is-ready can-buy btn btn-gold' : 'gq-take btn btn-wait',
       goal.done ? '<em>Claim</em>' : `<em>${formatNum(left)} to go</em>`,
       `goal-claim-${goal.slot}`,
       () => claim(goal.slot, centreIn(ctx.root, b)),
     );
     b.disabled = !goal.done;
+    b.style.setProperty('--p', String(goal.progress / Math.max(1, goal.def.target)));
     b.setAttribute('aria-label', `${goal.done ? 'Claim' : 'Not yet'}: ${goal.def.rewards.map((r) => rewardTile(r, tier).label).join(' and ')}`);
     return b;
   };
@@ -192,8 +193,9 @@ export const goalsSheet: SheetFactory = (ctx) => {
     const left = Math.max(0, chest.need - chest.charge);
     const art = ctx.canvas('gt-pic', (c, _time, w, h, age) => paintChest(c, w, h, { age, since: -1, shake: null, ajar: ready }));
     const meter = bar(ready ? 1 : chest.charge / chest.need, { tone: 'gold' }).node;
-    const act = button(`btn ${ready ? 'btn-gold can-buy' : 'btn-slate'} gt-go`, 'Open', undefined, () => ctx.rewards.chest());
+    const act = button(`btn ${ready ? 'btn-gold can-buy' : 'btn-wait'} gt-go`, 'Open', undefined, () => ctx.rewards.chest());
     act.disabled = !ready;
+    act.style.setProperty('--p', String(chest.charge / chest.need));
     return treasure('is-chest', 'Geode Chest', art,
       ready ? `${chest.ready} ready to open` : `${left} more ${left === 1 ? 'crack' : 'cracks'}`, meter, act, ready);
   };

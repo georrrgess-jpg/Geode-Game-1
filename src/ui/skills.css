@@ -7,6 +7,8 @@
   background: var(--teal-ink);
 }
 .sk-bench {
+  /* the stones are sized by the room the card below leaves, so the points and Reset are always in sight */
+  container: bench / size;
   position: relative;
   display: flex;
   flex: 1 1 auto;
@@ -28,6 +30,8 @@
 /* ---------- the tree ---------- */
 .sk-tree { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 7px 4px 5px; }
 .sk-grid {
+  /* the height of everything in the tree but its three stones; an opened row brings its promises along */
+  --used: 240px;
   position: relative;
   display: grid;
   flex: 1 0 auto;
@@ -41,6 +45,8 @@
   overflow: clip;
   margin: auto 0;
 }
+.sk-grid:has(.sk-gate.is-open) { --used: 266px; }
+.sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 294px; }
 .sk-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .sk-wire path { fill: none; stroke-linecap: round; }
 .sk-wire .w-case { stroke: #07181b; stroke-width: 9; }
@@ -70,11 +76,11 @@
   white-space: nowrap;
 }
 .sk-branch::after { content: ''; position: absolute; left: 0; bottom: 0; width: calc(var(--p) * 100%); height: 3px; background: var(--hue); }
-.sk-branch b { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.9cqw, 15px); text-shadow: var(--outline); }
+.sk-branch b { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 4.1cqw, 15px); text-shadow: var(--outline); }
 .sk-branch small { font-size: 11px; font-weight: 900; text-shadow: 0 1px 0 var(--wood-ink); }
 
 #hud .sk-node {
-  --orb: clamp(44px, min(8cqh, 18cqw), 70px);
+  --orb: clamp(44px, min((100cqh - var(--used)) / 3, 19cqw), 70px);
   position: relative;
   z-index: 1;
   display: flex;
@@ -204,7 +210,7 @@
   border-radius: 7px;
   background: rgba(3, 26, 30, 0.82);
   font-family: var(--display);
-  font-size: clamp(11px, 3.1cqw, 12.5px);
+  font-size: clamp(11px, 3.3cqw, 12.5px);
   line-height: 1.15;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -252,9 +258,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: clamp(58px, 10cqh, 72px);
-  height: clamp(54px, 9cqh, 68px);
-  margin-top: 8px;
+  width: clamp(62px, 14cqh, 72px);
+  height: clamp(54px, 11cqh, 68px);
+  margin-top: 6px;
   color: var(--cream);
   line-height: 1;
 }
@@ -275,7 +281,7 @@
     conic-gradient(from 180deg at 50% 34%, #1c6d72, #12857d 90deg, #7fd8cc 150deg, #c6f6ee 180deg, #7fd8cc 210deg, #12857d 270deg, #1c6d72);
 }
 .sk-points b, .sk-points small { position: relative; text-shadow: var(--outline); }
-.sk-points b { margin-top: -10px; font-family: var(--display); font-weight: 400; font-size: clamp(23px, 4.4cqh, 30px); }
+.sk-points b { margin-top: -10px; font-family: var(--display); font-weight: 400; font-size: clamp(23px, 5.4cqh, 30px); }
 .sk-points small { font-size: 11px; font-weight: 900; }
 .sk-points.is-ready .sk-gemcut::before {
   background:
@@ -436,16 +442,20 @@
 .sk-learn .ico { width: 20px; height: 20px; }
 .sk-learn.btn-slate span { font-size: clamp(14px, 4.2cqw, 17px); }
 
-/* ordinary phones: the whole tree and the points under it fit without scrolling */
-@container shell (max-height: 800px) {
-  #hud .sk-node { --orb: clamp(44px, min(7.2cqh, 18cqw), 58px); gap: 1px; }
-  .sk-branch { margin-bottom: 4px; }
-  .sk-points { height: 54px; margin-top: 4px; }
+/* with rows open and little room, the promises go: the card below tells the same of the stone picked */
+@container bench (max-height: 425px) {
+  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 252px; }
+  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) .sk-promise { display: none; }
+}
+@container bench (max-height: 397px) {
+  .sk-grid:has(.sk-gate.is-open) { --used: 252px; }
+  .sk-grid:has(.sk-gate.is-open) .sk-promise { display: none; }
 }
 
-/* short phones: all three rows stay on screen, so everything says it in less room */
-@container shell (max-height: 640px) {
-  #hud .sk-node { --orb: 44px; gap: 0; }
+/* short phones, and taller ones while the browser shows its bars: everything but the stones says it in less room */
+@container shell (max-height: 690px) {
+  .sk-grid, .sk-grid:has(.sk-gate.is-open), .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 206px; }
+  #hud .sk-node { gap: 0; }
   .sk-promise { display: none; }
   .sk-bench { border-top-width: 3px; }
   .sk-tree { padding-top: 3px; padding-bottom: 3px; }
@@ -476,7 +486,6 @@
 @container shell (max-height: 540px) and (min-width: 500px) {
   .sheet-body.is-split.skills-body { flex-direction: row; }
   .sk-bench { flex: 1 1 56%; margin-right: 0; }
-  #hud .sk-node { --orb: 44px; }
   .sk-detail { flex: 0 0 43%; justify-content: center; overflow: hidden; border-top: 0; border-left: 3px solid var(--brass); }
   .sk-d-gem { display: block; width: 44px; }
   .sk-d-name { flex-direction: column; gap: 0; }

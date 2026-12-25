@@ -284,11 +284,12 @@ export function createEngine(deps: EngineDeps): Engine {
 
   // ---------------------------------------------------------------- goals
 
-  const goalDef = (goal: PinnedGoal) => goalFor(goal.index, goal.tier, goal.worth, worthAt());
+  const goalDef = (goal: PinnedGoal) => goalFor(goal.index, goal.tier, goal.worth, worthAt(), goal.target);
 
-  /** Fix a coin goal's target at today's crack worth. */
+  /** Fix a goal's target as it is today, a coin goal's at today's crack worth. */
   const pinned = (goal: PinnedGoal): PinnedGoal => {
     if (goal.worth === undefined && goalDef(goal).type === 'coins') goal.worth = worthAt(goal.tier);
+    goal.target ??= goalDef(goal).target;
     return goal;
   };
 

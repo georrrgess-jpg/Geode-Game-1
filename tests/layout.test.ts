@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { ANTICIPATION, headPoint, poseLength, recoilPose, swingKeys, swingPose, type Grip } from '../src/render/hammerSwing';
+import {
+  ANTICIPATION, headPoint, poseLength, RECOIL_TIME, recoilPose, STREAK_FOOT, swingKeys, swingPose, type Grip,
+} from '../src/render/hammerSwing';
 import {
   BANNER_TOP, computeStage, CROWN, isShortWide, PEAK, PLATE_FOOT, PLATE_RIM, PLATE_TOP, SIDE_WIDTH, type Stage,
 } from '../src/shared/layout';
@@ -15,7 +17,7 @@ const SCREENS: Record<string, [w: number, h: number, top: number, bottom: number
   '390x745': [390, 745, 117, 327],
   '390x844': [390, 844, 119, 345],
   '430x932': [430, 932, 119, 345],
-  '844x390': [640, 390, 54, 109],
+  '844x390': [800, 390, 54, 109],
   '1280x800': [423, 752, 117, 327],
 };
 
@@ -36,6 +38,8 @@ const plateOf = (s: Stage): Box => {
 };
 const chest = (s: Stage): Box => ({ x0: 0, y0: s.y, x1: SIDE_WIDTH, y1: s.y + BANNER_TOP + 62 });
 const vault = (s: Stage): Box => ({ x0: s.w - SIDE_WIDTH, y0: s.y, x1: s.w, y1: s.y + BANNER_TOP + 70 });
+/** The streak badge below the vault button, 24 px high and 5 px of rim all round, the same at every size. */
+const badge = (s: Stage): Box => ({ x0: s.w - 69, y0: s.y + 79, x1: s.w, y1: s.y + 113 });
 
 const hits = (a: Box, b: Box): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 const inside = (x: number, y: number, b: Box): boolean => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
@@ -45,7 +49,7 @@ const rockOf = (s: Stage): Box => {
   return { x0: x - r, y0: y - r * 0.84, x1: x + r, y1: y + r * 0.84 };
 };
 
-/** How much of the hammer's head is on the stage and not under a corner button, 0 to 1. */
+/** How much of the hammer's head is on the stage and not under a corner button or the badge, 0 to 1. */
 function seen(s: Stage, g: Grip, length: number): number {
   const c = headPoint(g, length);
   const [cos, sin] = [Math.cos(g.angle), Math.sin(g.angle)];
@@ -58,7 +62,7 @@ function seen(s: Stage, g: Grip, length: number): number {
       const x = c.x + u * cos - v * sin;
       const y = c.y + u * sin + v * cos;
       all++;
-      if (x >= 0 && x <= s.w && y >= s.y && !inside(x, y, chest(s)) && !inside(x, y, vault(s))) on++;
+      if (x >= 0 && x <= s.w && y >= s.y && ![chest(s), vault(s), badge(s)].some((b) => inside(x, y, b))) on++;
     }
   }
   return on / all;
@@ -115,7 +119,7 @@ describe('the hammer stays in the picture', () => {
         const g = swingPose(keys, keys.rest, t);
         expect(seen(s, g, poseLength(keys, g)), `${label} at ${t.toFixed(2)}`).toBeGreaterThan(0.75);
       }
-      for (let age = 0.1; age < 0.3; age += 0.05) {
+      for (let age = 0.09; age <= RECOIL_TIME + 0.001; age += 0.02) {
         const g = recoilPose(keys, age);
         expect(seen(s, g, poseLength(keys, g)), `${label} ${age.toFixed(2)} s after`).toBeGreaterThan(0.75);
       }
@@ -128,6 +132,11 @@ describe('the hammer stays in the picture', () => {
     const c = headPoint(keys.rest, keys.length);
     expect(c.x - keys.restLength * 0.39).toBeGreaterThan(s.geode.x + s.geode.r * 0.94);
     expect(keys.rest.y + keys.restLength * 0.2).toBeLessThan(s.bar.y);
+  });
+
+  it('knows where the streak badge ends', () => {
+    const s = stageOf('390x745');
+    expect(s.y + STREAK_FOOT).toBe(badge(s).y1);
   });
 
   it('strikes at the impact point, and a skin put on later is noticed at the next frame', () => {

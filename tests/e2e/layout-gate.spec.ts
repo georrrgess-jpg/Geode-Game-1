@@ -30,11 +30,6 @@ const LIMITS = { text: 10.95, tap: 43, contrast: 3 };
  * Matched against "<size> <screen>: <fault>".
  */
 const KNOWN: Array<{ fault: RegExp; why: string }> = [
-  { fault: /contrast .* span\.obj-top > small/, why: 'chrome.css .obj-top small needs a full outline on the orange and green goal plates' },
-  { fault: /contrast .*st-switch\.is-on > em/, why: 'goals.css .st-switch.is-on em is too bright behind the word On' },
-  { fault: /contrast .*vs-open\.is-one > b/, why: 'vault.css .vs-open.is-one is too bright behind Open 1' },
-  { fault: /contrast .*span\.vc-name > small/, why: 'vault.css .vc-name small: a rarity colour on wood needs a full outline' },
-  { fault: /contrast .*jm-traits\.is-new > span > b/, why: 'map.css .jm-traits b is too bright behind the word New' },
 ];
 
 interface Word {

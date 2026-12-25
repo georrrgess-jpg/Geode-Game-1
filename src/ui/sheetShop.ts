@@ -378,20 +378,22 @@ export const shopSheet: SheetFactory = (ctx) => {
       });
     } else if (def!.digFloor) {
       const floor = def!.digFloor;
-      action = button('btn btn-slate fg-btn', `<small>${lockIcon()}Floor</small><span class="fg-cost">${floor}</span>`, 'hammer-action', () => {
+      action = button('btn btn-wait fg-btn', `<small>${lockIcon()}Floor</small><span class="fg-cost">${floor}</span>`, 'hammer-action', () => {
         ctx.denied(action);
       });
+      action.style.setProperty('--p', String(bestFloor() / floor));
       toGo(bestFloor() / floor, `Deep Dig floor ${floor} (best ${bestFloor()})`, 'gold');
     } else {
       const hammer = id as HammerId;
       const cost = def!.gemCost;
       const can = s.gems >= cost;
       action = button(
-        `btn ${can ? 'btn-violet can-buy' : 'btn-slate'} fg-btn`,
+        `btn ${can ? 'btn-violet can-buy' : 'btn-wait'} fg-btn`,
         `<small>${can ? 'Buy' : 'Price'}</small><span class="fg-cost">${gemIcon()}${formatNum(cost)}</span>`,
         'hammer-action',
         () => buy(hammer, action),
       );
+      action.style.setProperty('--p', String(s.gems / cost));
       toGo(s.gems / cost, can ? 'You can afford it!' : `${formatNum(cost - s.gems)} more gems to go`, 'violet');
     }
     foot.appendChild(action);
@@ -458,6 +460,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     const floor = def?.digFloor;
     const cost = def?.gemCost ?? 0;
     const can = !owned && !floor && s.gems >= cost;
+    const near = !owned && !floor && s.gems >= cost * 0.6;
     const name = def ? SHORT[def.id] : 'Trusty';
     const level = mastery(id)?.level ?? 0;
     const tag = owned
@@ -467,14 +470,14 @@ export const shopSheet: SheetFactory = (ctx) => {
         ? `<span class="fg-tag is-dig">Floor ${floor}</span>`
         : `<span class="fg-tag">${gemIcon()}${formatNum(cost)}</span>`;
     const card = button(
-      `fg-card${selected === id ? ' is-selected' : ''}${equipped ? ' is-equipped' : ''}${owned ? ' is-owned' : ' is-locked'}${can ? ' is-can' : ''}${floor ? ' is-dig' : ''}`,
+      `fg-card${selected === id ? ' is-selected' : ''}${equipped ? ' is-equipped' : ''}${owned ? ' is-owned' : ' is-locked'}${can ? ' is-can' : ''}${near ? ' is-near' : ''}${floor ? ' is-dig' : ''}`,
       `<b>${name}</b>${tag}`,
       `hammer-card-${id}`,
       () => select(id),
     );
     card.style.setProperty('--accent', accentOf(id));
     card.setAttribute('aria-pressed', String(selected === id));
-    card.prepend(thumbnail('fg-card-art', visualOf(id), accentOf(id), 1.12, owned ? 0.7 : can ? 0.55 : 0, owned || can ? 0 : 0.5));
+    card.prepend(thumbnail('fg-card-art', visualOf(id), accentOf(id), 1.12, owned ? 0.7 : can ? 0.55 : 0, owned || can ? 0 : 0.15));
     if (equipped) card.appendChild(el('span', 'fg-flag', checkIcon()));
     if (!owned && !can) card.appendChild(el('span', 'fg-lock', lockIcon()));
     const slot = el('li', 'fg-slot');

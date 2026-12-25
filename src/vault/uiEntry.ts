@@ -194,7 +194,7 @@ export function createVaultEntry(
         setClass(node, 'is-ready', keys > 0);
         node.setAttribute('aria-label', `Treasure Vault, ${keys} ${keys === 1 ? 'key' : 'keys'}`);
       }
-      if (calm && s.vault.gifted && !intro && !s.tips.includes(INTRO_TIP)) {
+      if (calm && s.vault.gifted && !intro && !s.tips.includes(INTRO_TIP) && !node.closest('.is-staged:not(.show-vault)')) {
         pending = 0;
         showIntro(keys);
       }

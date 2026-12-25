@@ -195,6 +195,7 @@
   --turn: -22deg;
 }
 .tut-hand.from-above > div { --turn: 158deg; }
+.tut-hand.from-right > div { --turn: -78deg; }
 .tut-hand.lean-left > div { --turn: 26deg; }
 .tut-hand.from-above.lean-left > div { --turn: 202deg; }
 .tut-hand svg { display: block; width: 100%; height: 100%; overflow: visible; }

@@ -29,7 +29,7 @@ export interface SpotScene {
   /** The one control that glows. */
   glow: Box | null;
   /** Fingertip position and where the hand comes from. */
-  hand: { x: number; y: number; from: 'above' | 'below' } | null;
+  hand: { x: number; y: number; from: 'above' | 'below' | 'right' } | null;
   dim: boolean;
   /** Progress dot to light, or null for no dots. */
   step: number | null;
@@ -189,9 +189,10 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
     }
     const cw = card.offsetWidth;
     const ch = card.offsetHeight;
-    const handBox: Box | null = scene.hand
-      ? { x: scene.hand.x - 34, y: scene.hand.from === 'above' ? scene.hand.y - 80 : scene.hand.y, w: 74, h: 80, r: 0 }
-      : null;
+    const tip = scene.hand;
+    const handBox: Box | null = !tip ? null
+      : tip.from === 'right' ? { x: tip.x, y: tip.y - 34, w: 74, h: 60, r: 0 }
+        : { x: tip.x - 34, y: tip.from === 'above' ? tip.y - 80 : tip.y, w: 74, h: 80, r: 0 };
     const focusY = slot ? slot.y + slot.h / 2 : H * 0.2;
     let best = { x: (W - cw) / 2, y: 8, score: Infinity };
     for (let y = 8; y <= Math.max(8, H - ch - 8); y += 6) {
@@ -291,7 +292,8 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
       hand.hidden = !scene.hand;
       if (scene.hand) {
         hand.classList.toggle('from-above', scene.hand.from === 'above');
-        hand.classList.toggle('lean-left', scene.hand.x > W - 64);
+        hand.classList.toggle('from-right', scene.hand.from === 'right');
+        hand.classList.toggle('lean-left', scene.hand.from !== 'right' && scene.hand.x > W - 64);
         hand.style.left = `${Math.round(scene.hand.x)}px`;
         hand.style.top = `${Math.round(scene.hand.y)}px`;
       }

@@ -417,7 +417,7 @@
 .dg-actions { z-index: 2; flex: none; display: flex; gap: 12px; width: min(100%, 420px); margin: 0 auto; padding: 0 3px 4px; }
 .dg-actions .btn { flex: 1; min-width: 0; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 3px 6px; }
 .dg-actions b { font: 400 clamp(17px, 5.4cqw, 21px)/1.1 var(--display); }
-.dg-actions small { font-size: 11.5px; line-height: 1.1; white-space: nowrap; }
+.dg-actions small { font-size: 11.5px; line-height: 1.1; letter-spacing: 0; white-space: nowrap; }
 /* one plate says what to do until the stairs are open; then the two ways out rise in its place */
 .dg-seek {
   display: flex;

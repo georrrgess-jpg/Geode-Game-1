@@ -35,7 +35,7 @@ thumbnails; the road's "New room" prizes are relabelled "Bench upgrade". Every b
 awning the lamp and shelf hang from, and its landmark is the old `window` secret.
 
 ### 3.2 The ladder
-- **Wave 1 (eight places):** place 3 at 21 to 26 minutes (was 35 to 50), place 4 at 50 to 64, 5 at
+- **Wave 1 (eight places):** place 3 at 19 to 26 minutes (was 35 to 50), place 4 at 50 to 64, 5 at
   98 to 125, 6 at 175 to 220, 7 at 310 to 380, 8 at about ten hours. No stretch over 4 minutes with
   nothing new in the first two hours; Power maximums raised so nothing sits at its cap for more than
   10 minutes; the test player claims shelves like a real one; goals keep growing past lap three.

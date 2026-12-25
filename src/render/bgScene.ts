@@ -6,7 +6,7 @@
 import { type Ctx, type Geo, ao, glow, makeCanvas, poly, vGrad } from './bgPaint';
 import { Ambient, PlaceLife } from './bgAmbient';
 import { FRAMES, art, glassPath, place, roomPieces, shelfSpot } from './bgArt';
-import { paintBench } from './bgBench';
+import { benchSteps, paintBench } from './bgBench';
 import { paintFrame, paintTrimmings } from './bgFrame';
 import { Lamp, type LampState, flicker, paintHook } from './bgLamp';
 import {
@@ -41,7 +41,7 @@ export class Scene {
   private stillStep = NaN;
   private beamAlpha = 0;
   private beamSway = 0;
-  private lamp: Lamp;
+  private lamp!: Lamp;
   private life: Ambient;
   private drift: PlaceLife | null = null;
   private pal: EraPalette;
@@ -50,9 +50,14 @@ export class Scene {
   private complete = false;
   private hasBack = false;
   private hasFront = false;
+  /** What is still to be painted before it can be shown. */
+  private todo: Array<() => void> = [];
 
-  /** `where` is the place it stands at, or 0 for the era's own room. */
-  constructor(readonly geo: Geo, readonly era: number, private readonly dpr: number, readonly where = 0) {
+  /**
+   * `where` is the place it stands at, or 0 for the era's own room. A `staged` one is painted by
+   * calls to build(), a part at a time.
+   */
+  constructor(readonly geo: Geo, readonly era: number, private readonly dpr: number, readonly where = 0, staged = false) {
     const g = geo;
     this.pal = ERA_PALETTES[era]!;
     this.pieces = where ? ['shelf', 'bench', 'plinth', 'props'].map((n) => `${n}-${era}`).concat('scraps') : roomPieces(era);
@@ -62,9 +67,14 @@ export class Scene {
     this.life = new Ambient(g, era, dpr);
     if (where) {
       const look = placeLook(where);
-      this.bakeOutdoors();
-      this.lamp = new Lamp(g, era, placeFit(g).rail);
-      this.drift = new PlaceLife(g, look.ambient, look.light, dpr);
+      this.todo = [
+        ...this.outdoorSteps(),
+        () => {
+          this.lamp = new Lamp(g, era, placeFit(g).rail);
+          this.drift = new PlaceLife(g, look.ambient, look.light, dpr);
+        },
+      ];
+      if (!staged) while (!this.build());
       return;
     }
     const r = g.win;
@@ -74,6 +84,12 @@ export class Scene {
     this.bake();
     this.beams = this.buildBeams(g.s);
     this.lamp = new Lamp(g, era);
+  }
+
+  /** Paint the next part. True once there is nothing left to paint. */
+  build(): boolean {
+    this.todo.shift()?.();
+    return this.todo.length === 0;
   }
 
   private ready(): boolean {
@@ -87,25 +103,34 @@ export class Scene {
   }
 
   /** The bench at a place: backdrop, shelf on its cords, awning, bench and dressing. */
-  private bakeOutdoors(): void {
+  private outdoorSteps(): Array<() => void> {
     const g = this.geo;
     const where = this.where;
     // opaque: the browser can copy it without blending
     const ctx = this.base.getContext('2d', { alpha: false })!;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.complete = this.ready();
-    this.hasBack = placeArtReady(where) && paintPlaceBack(ctx, g, where);
-    this.hasFront = placeFrontReady(where);
-    if (!this.hasBack) paintPlaceFallback(ctx, g, where);
-    this.calmZone(ctx);
-    this.shelf(ctx);
-    if (this.hasBack) paintPlaceAwning(ctx, g, where);
-    paintHook(ctx, g.lamp.x, placeFit(g).rail, g.s);
-    paintBench(ctx, g, this.era, {
-      light: placeLook(where).light,
-      dressing: () => { if (this.hasBack) paintPlaceFront(ctx, g, where); },
-    });
-    this.lighting(ctx);
+    return [
+      () => {
+        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        this.complete = this.ready();
+        this.hasBack = placeArtReady(where) && paintPlaceBack(ctx, g, where);
+        this.hasFront = placeFrontReady(where);
+        if (!this.hasBack) paintPlaceFallback(ctx, g, where);
+      },
+      () => {
+        this.calmZone(ctx);
+        // a rack behind the rock has nothing to stand on until the ground is there
+        if (this.hasBack || !g.shelf.rack) this.shelf(ctx);
+        // and is only glimpsed between two rocks: what moves on it is painted once, holding still
+        if (this.hasBack && g.shelf.rack) this.life.stillShelf(ctx);
+        if (this.hasBack) paintPlaceAwning(ctx, g, where);
+        paintHook(ctx, g.lamp.x, placeFit(g).rail, g.s);
+      },
+      ...benchSteps(ctx, g, this.era, {
+        light: placeLook(where).light,
+        dressing: () => { if (this.hasBack) paintPlaceFront(ctx, g, where); },
+      }),
+      () => this.lighting(ctx),
+    ];
   }
 
   /** Paint the still parts of the room, back to front. */
@@ -362,7 +387,7 @@ export class Scene {
   /** Repaint once the last piece of the bench has loaded. */
   refresh(): void {
     if (this.complete || !this.ready()) return;
-    if (this.where) this.bakeOutdoors();
+    if (this.where) for (const step of this.outdoorSteps()) step();
     else this.bake();
   }
 

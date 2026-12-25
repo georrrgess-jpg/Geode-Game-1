@@ -110,7 +110,7 @@ export const mapSheet: SheetFactory = (ctx) => {
     } else {
       words.innerHTML = `<small>${can ? 'Ready to explore' : `Next stop ${tier} of ${TIERS.length}`}</small><h3>${t.place}</h3>`;
       if (!can) {
-        const ratio = Math.min(1, s.coins / Math.max(1, price));
+        const ratio = Math.sqrt(Math.min(1, s.coins / Math.max(1, price))); // a square root: the first coins already move the bar
         words.append(bar(ratio, { tone: 'gold', label: `${formatNum(price - s.coins)} to go` }).node);
       }
     }
@@ -186,13 +186,15 @@ export const mapSheet: SheetFactory = (ctx) => {
       const price = engine.costs().nextTier ?? t.unlockCost;
       const can = s.coins >= price;
       const buy = button(
-        `btn ${can ? 'btn-gold can-buy' : 'btn-slate'} jm-go`,
+        `btn ${can ? 'btn-gold can-buy' : 'btn-wait'} jm-go`,
         `<span>Unlock</span><span class="jm-cost">${coinIcon()}${formatNum(price)}</span>`,
         undefined,
         () => unlock(price, buy),
       );
+      buy.style.setProperty('--p', String(s.coins / Math.max(1, price)));
       board.append(
-        bar(s.coins / Math.max(1, price), { tone: 'gold', label: `${Math.floor(Math.min(1, s.coins / Math.max(1, price)) * 100)}% saved` }).node,
+        // a square root: the first coins already move the bar
+        bar(Math.sqrt(Math.min(1, s.coins / Math.max(1, price))), { tone: 'gold', label: `${formatNum(Math.max(0, price - s.coins))} to go` }).node,
         buy,
       );
     }

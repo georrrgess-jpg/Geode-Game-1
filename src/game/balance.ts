@@ -98,7 +98,6 @@ export const AUTOSAVE_SECONDS = 5;
 export const GUARD_COOLDOWN = 20;
 export const TUTORIAL_NEEDLE_SPEED = 0.8;
 export const TUTORIAL_DONE = 99;
-export const TUTORIAL_RARE_ROCK = 4;
 
 /** Full left-right-left needle cycles per second. About 1.4s end to end at tier 1. */
 export const needleSpeed = (tier: number): number => 0.36 + 0.012 * (Math.min(MAX_TIER, tier) - 1);

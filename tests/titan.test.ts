@@ -3,7 +3,7 @@ import { MAX_TIER } from '../src/data/catalog';
 import { sanitizeSave } from '../src/save/storage';
 import type { SaveState } from '../src/shared/types';
 import {
-  closeTime, DRIFT_SPEED, fightLength, GLOW_TIME, PAIR_GAP, PERFECT_BAND, PHASE_REST, PHASE_SPOTS, rankPrize, RANKS,
+  closeTime, DRIFT_PHASE, DRIFT_SPEED, fightLength, GLOW_TIME, PAIR_GAP, PERFECT_BAND, PHASE_REST, PHASE_SPOTS, rankPrize, RANKS,
   RING_START, SPOT_COUNT, SPOT_RADIUS, TITAN_HP, TITAN_WAKE, titanFor, TITANS,
 } from '../src/titan/data';
 import { createFight, gradeFor, spotOrder } from '../src/titan/fight';
@@ -181,13 +181,13 @@ describe('a fight', () => {
     }
   });
 
-  it('lets the weak spots of the last phase drift at rank III, and is hit where they are', () => {
+  it('lets the weak spots from the second phase on drift at rank III, and is hit where they are', () => {
     const { anchors } = titanFor(2)!;
     const from = new Map<number, { x: number; y: number; time: number }>();
     let drifted = 0;
     solo(2, 3, ASLEEP, (v) => {
       for (const s of v.spots) {
-        if (s.kind === 'decoy' || v.phase < 2) {
+        if (s.kind === 'decoy' || v.phase < DRIFT_PHASE) {
           expect([s.dx, s.dy]).toEqual([0, 0]);
           expect(anchors.some(([x, y]) => x === s.x && y === s.y)).toBe(true);
           continue;
@@ -200,7 +200,7 @@ describe('a fight', () => {
         }
       }
     });
-    expect(from.size).toBe(PHASE_SPOTS[2]);
+    expect(from.size).toBe(PHASE_SPOTS[1] + PHASE_SPOTS[2]);
     expect(drifted).toBeGreaterThan(100);
 
     const fight = createFight(titanFor(2)!, 2, 3);

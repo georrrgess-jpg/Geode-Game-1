@@ -475,6 +475,8 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
     // After the film the menu settles for a beat, so a skipping tap can never fall through to Play.
     if (leaving || menuAt < 0 || (film && time - menuAt < 0.25)) return;
     leaving = true;
+    // the title leaves as a still picture: every frame from here belongs to the bench coming up
+    cancelAnimationFrame(raf);
     sound.ui('claim');
     for (let i = 0; i < 18; i++) {
       const bit = document.createElement('i');
@@ -492,7 +494,6 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
     resolve();
     if (!returning) announceFirst(root, calm);
     setTimeout(() => {
-      cancelAnimationFrame(raf);
       el.remove();
       releaseVariants();
     }, calm ? 250 : 560);

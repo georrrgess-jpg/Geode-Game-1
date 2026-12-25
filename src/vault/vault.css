@@ -97,7 +97,7 @@
 .vc.is-locked .vc-frame { filter: saturate(0.6) brightness(0.8); }
 .vc-name { display: flex; flex-direction: column; align-items: center; width: 100%; text-align: center; line-height: 1.12; }
 .vc-name b { font: 400 13px/1.12 var(--display); }
-.vc-name small { color: var(--rar); font-size: 11px; font-weight: 900; letter-spacing: 0.03em; text-transform: uppercase; text-shadow: 0 1px 0 var(--ink); }
+.vc-name small { color: var(--rar); font-size: 11px; font-weight: 900; letter-spacing: 0.03em; text-transform: uppercase; text-shadow: var(--outline-sm); }
 
 /* ====================================================================== the showroom */
 .vault-screen {
@@ -264,8 +264,8 @@
   text-shadow: 0 2px 0 var(--ink);
   box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.42), inset 0 -5px 0 rgba(0, 0, 0, 0.22), 0 0 0 2.5px var(--brass-deep), 0 6px 0 2.5px var(--ink);
 }
-.vs-open.is-one { background: linear-gradient(180deg, #38d0bb, #0c6e6a); }
-.vs-open.is-ten { background: linear-gradient(180deg, #ffbe4a, #e0600f); }
+.vs-open.is-one { background: linear-gradient(180deg, #0f8a83, #085a5f); }
+.vs-open.is-ten { background: linear-gradient(180deg, #cf6212, #a03c08); }
 .vs-open b { font: 400 clamp(20px, 6.4cqw, 26px) / 1.05 var(--display); }
 .vs-open span { display: flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 900; }
 .vs-open span .ico { width: 20px; height: 20px; }
@@ -277,7 +277,6 @@
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
-.vs-open.is-off { filter: saturate(0.3) brightness(0.72); }
 .vs-note { grid-column: 1 / -1; min-height: 20px; padding-top: 9px !important; color: #ffe29a; font-size: 12.5px; font-weight: 800; line-height: 1.25; text-align: center; }
 
 .vs-info { display: grid; gap: 10px; padding-top: 6px; }

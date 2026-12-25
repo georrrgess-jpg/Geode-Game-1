@@ -11,11 +11,11 @@ import { animate, burst, centreIn } from '../ui/dom';
 import {
   buddyIcon, chestIcon, cloverIcon, crystalsIcon, goalsIcon, hammersIcon, lanternIcon, mapIcon, skillsIcon,
 } from '../ui/icons';
-import { RANK, urgent, type UrgentEntry } from '../ui/objective';
+import { KEYS_WAITING, RANK, urgent, type UrgentEntry } from '../ui/objective';
 
 export interface Staging {
-  /** `free`: nothing covers the bench and nothing is happening on it. */
-  update(dt: number, free: boolean): void;
+  /** `inPlay`: no menu or pop-up covers the bench. `free`: and nothing is happening on it. */
+  update(dt: number, inPlay: boolean, free: boolean): void;
   /** The lesson reached its last step: the goal bar is part of it. True when it arrives just now. */
   show(id: PieceId): boolean;
   /** The player chose to skip the lesson: hand over the whole game. */
@@ -36,6 +36,8 @@ interface Piece {
   due(): boolean;
   /** Something is waiting behind it: it cannot stay hidden. */
   now?(): boolean;
+  /** The bar has something better to say than its line. */
+  quiet?(): boolean;
 }
 
 const MARK = 'v7-staged';
@@ -52,6 +54,8 @@ const MAP_SAVED = 0.5;
 /** Seconds of play between two arrivals, and how long the bar speaks of one. */
 const REST = 9;
 const NEWS_SECONDS = 6;
+/** While a piece lands the shell carries `data-arriving`, so that no card opens on top of it. */
+const LANDING_MS = 1500;
 
 export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSystem): Staging {
   const has = (id: string): boolean => engine.state().tips.includes(id);
@@ -61,10 +65,18 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
     return n;
   };
 
+  /** The next place can be paid for. */
+  const canTravel = (): boolean => {
+    const cost = engine.costs().nextTier;
+    return cost !== null && engine.state().coins >= cost;
+  };
+
   const pieces: Piece[] = [
     {
       id: 'goals', nodes: '.topbar .objective, .nav-goals', icon: goalsIcon, text: () => 'Goals pay coins and gems', opens: 'nav-goals',
       due: () => engine.state().totalCracks >= GOALS_AT,
+      // the goal bar is its own announcement
+      quiet: () => true,
     },
     {
       id: 'crystals', nodes: '.nav-shelf', icon: crystalsIcon, text: () => 'See the crystals you found', opens: 'shelf-btn',
@@ -96,13 +108,13 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
         const cost = engine.costs().nextTier;
         return cost === null || engine.state().coins >= cost * MAP_SAVED;
       },
-      now: () => engine.state().unlockedTier > 1,
+      now: () => engine.state().unlockedTier > 1 || canTravel(),
+      quiet: canTravel,
     },
     {
       id: 'vault', nodes: '.vault-btn, .nav-shop', icon: hammersIcon, text: () => 'New hammers and hammer skins', opens: 'vault-btn',
       due: () => minutes() >= VAULT_MINUTES,
-      // the vault's own card points at its button
-      now: () => has('vault-intro'),
+      now: () => has('vault-intro') || engine.state().vault.keys >= KEYS_WAITING,
     },
   ];
 
@@ -110,6 +122,7 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
   let rest = 0;
   let playing = 0; // seconds of the minute now running
   let news: { piece: Piece; left: number } | null = null;
+  let landing = 0; // timer of the piece now landing
 
   const isShown = (p: Piece): boolean => has(seenId(p.id)) || has(ALL);
 
@@ -148,19 +161,20 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
         window.setTimeout(() => burst(layer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#2FE6C8'], 14, 58), 500 + i * 140);
       }
     });
+    root.setAttribute('data-arriving', p.id);
+    window.clearTimeout(landing);
+    landing = window.setTimeout(() => root.removeAttribute('data-arriving'), LANDING_MS);
     sound.ui('open');
     window.setTimeout(() => sound.ui('reward'), 500);
   };
 
-  const reveal = (p: Piece, quietly = false): void => {
+  const reveal = (p: Piece): void => {
     if (isShown(p)) return;
     engine.markTip(seenId(p.id));
     paint();
-    if (quietly) return;
     arrive(p);
     rest = REST;
-    // the goal bar is its own announcement
-    if (p.id !== 'goals') news = { piece: p, left: NEWS_SECONDS };
+    news = p.quiet?.() ? null : { piece: p, left: NEWS_SECONDS };
   };
 
   urgent((): UrgentEntry | null => {
@@ -178,19 +192,20 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
   begin();
 
   return {
-    update(dt, free) {
+    update(dt, inPlay, free) {
       if (news && (news.left -= dt) <= 0) news = null;
-      if (!staged || engine.state().tutorial < TUTORIAL_DONE) return;
+      // no time counts and nothing arrives behind a menu
+      if (!inPlay || !staged || engine.state().tutorial < TUTORIAL_DONE) return;
       rest = Math.max(0, rest - dt);
-      if (free) {
-        playing += dt;
-        const n = minutes();
-        if (playing >= 60 && n < VAULT_MINUTES) {
-          playing -= 60;
-          engine.markTip(`v7-min-${n + 1}`);
-        }
+      playing += dt;
+      const n = minutes();
+      if (playing >= 60 && n < VAULT_MINUTES) {
+        playing -= 60;
+        engine.markTip(`v7-min-${n + 1}`);
       }
-      const hurry = pieces.find((p) => !isShown(p) && p.now?.());
+      // the last arrival has been read first
+      const read = rest <= REST - NEWS_SECONDS;
+      const hurry = read && pieces.find((p) => !isShown(p) && p.now?.());
       if (hurry) return reveal(hurry);
       if (!free || rest > 0) return;
       const next = pieces.find((p) => !isShown(p) && p.due());

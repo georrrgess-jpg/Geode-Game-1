@@ -34,7 +34,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Sunlit Sandstone', place: 'Sandstone Canyon', unlockCost: 1_000_000, baseValue: 80, shell: '#D97706', accent: '#10B981', silhouette: 'sandstone',
+    name: 'Sunlit Sandstone', place: 'Sandstone Canyon', unlockCost: 800_000, baseValue: 80, shell: '#D97706', accent: '#10B981', silhouette: 'sandstone',
     crystals: [
       ['Desert Rose', '#E89B8B', '#FFD3C4', 'cluster'],
       ['Moss Jasper', '#6E8B3D', '#B7CF7A', 'nugget'],

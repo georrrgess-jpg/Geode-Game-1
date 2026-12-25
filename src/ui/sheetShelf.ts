@@ -269,7 +269,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
       `<span class="mu-prize"><b>${coinIcon()}+${Math.round(SHELF_BONUS * 100)}% coins forever</b><b>${gemIcon()}${SHELF_GEMS}</b></span>`));
     foot.querySelector('.mu-reward-info')!.appendChild(bar(found / all, { tone: 'gold' }).node);
     const claim = button(
-      `btn ${claimed ? 'btn-slate' : ready ? 'btn-gold can-buy' : 'btn-slate'} mu-claim`,
+      `btn ${claimed ? 'btn-slate' : ready ? 'btn-gold can-buy' : 'btn-wait'} mu-claim`,
       claimed ? `${checkIcon()}<span>Claimed</span>` : 'Claim',
       'shelf-claim',
       () => {
@@ -280,6 +280,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
         if (node) ctx.sparkle(node, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8']);
       },
     );
+    claim.style.setProperty('--p', String(found / all));
     claim.disabled = !ready;
     foot.appendChild(claim);
     box.appendChild(foot);

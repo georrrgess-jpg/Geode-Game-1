@@ -258,7 +258,7 @@ def cut(name, face, edge, dark, rough=0.12, coat=0.8, metal=0.0, glow=0.0, mottl
         out = lit.outputs[2]
     l.new(out, p.inputs['Base Color'])
     if aurora:
-        # northern lights caught in the ice: slow green and rose curtains
+        # northern lights caught in the ice: slow green curtains
         wave = n.new('ShaderNodeTexWave')
         wave.wave_type, wave.bands_direction = 'BANDS', 'X'
         wave.inputs['Scale'].default_value = 0.55
@@ -266,7 +266,7 @@ def cut(name, face, edge, dark, rough=0.12, coat=0.8, metal=0.0, glow=0.0, mottl
         wave.inputs['Detail'].default_value = 1.0
         wave.inputs['Detail Scale'].default_value = 0.8
         l.new(geo.outputs['Position'], wave.inputs['Vector'])
-        band = ramp(n, [(0.0, '#000000'), (0.62, '#000000'), (0.78, '#27F0B0'), (0.9, '#7DFFD8'), (1.0, '#FF8AD8')])
+        band = ramp(n, [(0.0, '#000000'), (0.62, '#000000'), (0.78, '#27F0B0'), (0.9, '#7DFFD8'), (1.0, '#C8FFB4')])
         l.new(wave.outputs['Fac'], band.inputs['Fac'])
         l.new(band.outputs['Color'], p.inputs['Emission Color'])
         p.inputs['Emission Strength'].default_value = aurora
@@ -285,18 +285,26 @@ def cut(name, face, edge, dark, rough=0.12, coat=0.8, metal=0.0, glow=0.0, mottl
     return m
 
 
-def seam_glow(m, color, scale=2.2, width=0.035, strength=3.0, warp=0.25, keep=0.5):
-    """Lets light out of a stone along the borders of an irregular net. keep = share of the net that is lit."""
+def seam_glow(m, color, scale=2.2, width=0.035, strength=3.0, warp=0.25, keep=0.5, origin=None, hush=None):
+    """Lets light out of a stone along the borders of an irregular net. keep = share of the net that is lit.
+    origin = where the stone's object stands: the net then moves with it, so a trophy wears the same seams.
+    hush = (u, v, radius): no light there, so that a face stays clear."""
     n, l, p = nodes_of(m)
-    geo = n.new('ShaderNodeNewGeometry')
+    if origin is None:
+        spot = n.new('ShaderNodeNewGeometry').outputs['Position']
+    else:
+        move = n.new('ShaderNodeVectorMath')
+        move.inputs[1].default_value = origin
+        l.new(n.new('ShaderNodeTexCoord').outputs['Object'], move.inputs[0])
+        spot = move.outputs[0]
     wob = n.new('ShaderNodeTexNoise')
     wob.inputs['Scale'].default_value = 2.6
-    l.new(geo.outputs['Position'], wob.inputs['Vector'])
+    l.new(spot, wob.inputs['Vector'])
     bend = n.new('ShaderNodeVectorMath')
     bend.operation = 'MULTIPLY_ADD'
     bend.inputs[1].default_value = (warp, warp, warp)
     l.new(wob.outputs['Color'], bend.inputs[0])
-    l.new(geo.outputs['Position'], bend.inputs[2])
+    l.new(spot, bend.inputs[2])
     net = n.new('ShaderNodeTexVoronoi')
     net.feature = 'DISTANCE_TO_EDGE'
     net.inputs['Scale'].default_value = scale
@@ -307,7 +315,7 @@ def seam_glow(m, color, scale=2.2, width=0.035, strength=3.0, warp=0.25, keep=0.
     l.new(net.outputs['Distance'], line.inputs['Value'])
     patch = n.new('ShaderNodeTexNoise')
     patch.inputs['Scale'].default_value = 1.5
-    l.new(geo.outputs['Position'], patch.inputs['Vector'])
+    l.new(spot, patch.inputs['Vector'])
     some = n.new('ShaderNodeMapRange')
     some.inputs['From Min'].default_value = 0.62 - 0.3 * keep
     some.inputs['From Max'].default_value = 0.7 - 0.3 * keep
@@ -320,8 +328,29 @@ def seam_glow(m, color, scale=2.2, width=0.035, strength=3.0, warp=0.25, keep=0.
     s.operation = 'MULTIPLY'
     s.inputs[1].default_value = strength
     l.new(k.outputs[0], s.inputs[0])
+    out = s.outputs[0]
+    if hush:
+        flat = n.new('ShaderNodeCombineXYZ')  # the picture plane, whatever the depth
+        for axis, name in ((T.RIGHT, 'X'), (T.UP, 'Y')):
+            dot = n.new('ShaderNodeVectorMath')
+            dot.operation = 'DOT_PRODUCT'
+            dot.inputs[1].default_value = axis
+            l.new(spot, dot.inputs[0])
+            l.new(dot.outputs['Value'], flat.inputs[name])
+        far = n.new('ShaderNodeVectorMath')
+        far.operation = 'DISTANCE'
+        far.inputs[1].default_value = ((hush[0] - 0.5) * T.V, (0.5 - hush[1]) * T.V, 0)
+        l.new(flat.outputs[0], far.inputs[0])
+        lit = n.new('ShaderNodeMapRange')
+        lit.inputs['From Min'].default_value, lit.inputs['From Max'].default_value = hush[2] * T.V, hush[2] * T.V * 1.15
+        l.new(far.outputs['Value'], lit.inputs['Value'])
+        calm = n.new('ShaderNodeMath')
+        calm.operation = 'MULTIPLY'
+        l.new(out, calm.inputs[0])
+        l.new(lit.outputs['Result'], calm.inputs[1])
+        out = calm.outputs[0]
     p.inputs['Emission Color'].default_value = rig.linear(color)
-    l.new(s.outputs[0], p.inputs['Emission Strength'])
+    l.new(out, p.inputs['Emission Strength'])
     return m
 
 
@@ -352,9 +381,26 @@ def split(seed, top, foot, width, n=6, u=0.5, lean=0.0):
     return ends[0] + out[1] + ends[1] + out[-1][::-1]
 
 
-def geode(objs, outline, colors, crystal, seed, back=-0.1, deep=0.42, heart=0.19, center=None, default=0.6, gem=None):
+def torn_lip(edge, center, depths, mat, seed, lift=0.1, reach=(0.02, 0.05), closed=True):
+    """The shell bent outwards round a hole: one thick piece along every side of it, no two alike."""
+    rnd = random.Random(seed)
+    n = len(edge)
+    for i in range(n if closed else n - 1):
+        j = (i + 1) % n
+        pts, up = [], lift * rnd.uniform(0.5, 1.5)
+        for (u, v), d, end in ((edge[i], depths[i], 0.06), (edge[j], depths[j], -0.06)):
+            u, v = u + (edge[j][0] - edge[i][0]) * end, v + (edge[j][1] - edge[i][1]) * end
+            r = math.hypot(u - center[0], v - center[1])
+            du, dv = (u - center[0]) / r, (v - center[1]) / r
+            k, h = rnd.uniform(*reach), up * rnd.uniform(0.75, 1.25)
+            pts += [T.P(u, v, d + h), T.P(u - du * 0.014, v - dv * 0.014, d - 0.12), T.P(u + du * k, v + dv * k, d + h * 0.45),
+                    T.P(u + du * k * 1.15, v + dv * k * 1.15, d - 0.1)]
+        hull(pts, mat, bevel=0.013)
+
+
+def geode(objs, outline, colors, crystal, seed, back=-0.1, deep=0.42, heart=0.19, center=None, default=0.6, gem=None, torn=None):
     """Open the shell: a banded agate lip, a hollow lined with crystals and the heart in the middle of it.
-    colors = the bands from the shell inwards."""
+    colors = the bands from the shell inwards. torn = the stuff of the shell, for a ragged lip of thick pieces."""
     rnd = random.Random(seed)
     cu = center or (sum(p[0] for p in outline) / len(outline), sum(p[1] for p in outline) / len(outline))
     n = len(outline)
@@ -363,11 +409,21 @@ def geode(objs, outline, colors, crystal, seed, back=-0.1, deep=0.42, heart=0.19
     lip = [min(middle + 0.3, max(middle - 0.3, d)) for d in lip]
     T.rift(objs, outline, back, rig.material('hollow', colors[-1], rough=0.4))
     steps = [(1.07, 0.02), (1.0, 0.035), (0.93, 0.0), (0.86, -0.07), (0.79, -0.16), (0.7, -0.28), (0.5, -deep), (0.02, -deep - 0.06)]
-    bm = bmesh.new()
-    rings = [[bm.verts.new(T.P(cu[0] + (u - cu[0]) * k, cu[1] + (v - cu[1]) * k,
-                               lip[i] * min(1.0, 0.2 + k) + middle * (1 - min(1.0, 0.2 + k)) + lift))
-              for i, (u, v) in enumerate(outline)] for k, lift in steps]
     bands = [colors[0]] + list(colors) + [colors[-1]] * 9
+    wild = 0.0
+    if torn:
+        torn_lip(outline, cu, lip, torn, seed + 7)
+        steps = [(1.0, 0.0), (0.9, -0.06), (0.76, -0.2), (0.66, -0.3), (0.5, -deep), (0.02, -deep - 0.06)]
+        bands, wild = list(colors) + [colors[-1]] * 9, 0.05
+    bm = bmesh.new()
+    rings = []
+    for k, lift in steps:
+        ring_ = []
+        for i, (u, v) in enumerate(outline):
+            q = k + (rnd.uniform(-wild, wild) if 0.7 < k < 1 else 0.0)  # bands that swell and thin
+            ring_.append(bm.verts.new(T.P(cu[0] + (u - cu[0]) * q, cu[1] + (v - cu[1]) * q,
+                                          lip[i] * min(1.0, 0.2 + q) + middle * (1 - min(1.0, 0.2 + q)) + lift)))
+        rings.append(ring_)
     mats = [T.paint(c, 0.22, 0.8) for c in bands[:len(steps) - 1]]
     for k in range(len(steps) - 1):
         for i in range(n):
@@ -393,38 +449,66 @@ def geode(objs, outline, colors, crystal, seed, back=-0.1, deep=0.42, heart=0.19
     T.heart(cu[0], cu[1] + 0.008, heart, gem or crystal, d=middle + 0.02, strength=0.4)
     # a tight halo: the wide one washes the cut of the gem out
     T._glows[-1] = (cu[0], cu[1], heart * 1.15, gem or crystal, 0.42)
+    T._keep.append((cu[0], cu[1], heart * 0.7))
 
 
-def fracture(x, y, color, n=5, length=0.12, wide=0.03, lit=1.7):
-    """Splits that run out of the weak spot at (x, y): straight runs, sharp turns, wide at the root and gone at the tip."""
+def fracture(x, y, color, n=5, length=0.12, wide=0.019, lit=1.15):
+    """Glowing splits that run out of the weak spot at (x, y): straight legs, sharp turns, thin all the way and gone
+    at the tip. One that would be cut short by the face or by the end of the stone is tried elsewhere, never drawn."""
     rnd = random.Random(int(x * 997) + int(y * 991) * 31)
     start = rnd.uniform(0, TAU)
     laid = []
 
-    def run(u, v, a, left, w):
-        uv, bend, k = [(u, v)], rnd.choice((-1, 1)), 0
+    def trace(u, v, a, left, size, legs):
+        """The points of one split and where it may fork, or nothing if it is shorter than `legs`."""
+        uv, bend, k, fork = [(u, v)], rnd.choice((-1, 1)), 0, None
         while left > 0:
-            leg = rnd.uniform(0.02, 0.036)
-            for _ in range(3):  # short steps, so a run follows the surface under it
-                u, v = u + math.cos(a + bend * 0.42) * leg / 3, v + math.sin(a + bend * 0.42) * leg / 3
+            leg = rnd.uniform(0.022, 0.034) * size
+            for _ in range(3):  # short steps, so a split follows the surface under it
+                u, v = u + math.cos(a + bend * 0.45) * leg / 3, v + math.sin(a + bend * 0.45) * leg / 3
                 uv.append((u, v))
             if any(math.hypot(u - ku, v - kv) < kr for ku, kv, kr in T._keep if math.hypot(ku - x, kv - y) > 0.01):
+                uv = uv[:-3]
                 break
             bend, left, k = -bend, left - leg, k + 1
-            if k == 2 and w > 0.7 and rnd.random() < 0.65:
-                run(u, v, a - bend * 0.9, left * 0.55, w * 0.6)
+            if k == 2:
+                fork = (u, v, a - bend * 0.95, left)
         pts = T.drape(uv, 0.004)
-        if len(pts) > 3:
-            laid.append((pts, w))
+        return (pts, uv, fork) if len(pts) > legs * 3 else None
 
+    used = []
     for i in range(n):
-        a = start + TAU * i / n + rnd.uniform(-0.3, 0.3)
-        run(x + math.cos(a) * 0.063, y + math.sin(a) * 0.063, a, length * rnd.uniform(0.7, 1.2), 1.0)
-    for pts, w in laid:
+        for go in range(9):
+            a = start + TAU * i / n + rnd.uniform(-0.2, 0.2) + (go + 1) // 2 * (0.3 if go % 2 else -0.3)
+            if any(abs((a - b + math.pi) % TAU - math.pi) < 0.55 for b in used):
+                continue
+            run = trace(x + math.cos(a) * 0.061, y + math.sin(a) * 0.061, a, length * rnd.uniform(0.85, 1.25), 1.0, 3)
+            if run:
+                used.append(a)
+                laid.append((run[0], run[1], 1.0))
+                if run[2] and rnd.random() < 0.7:
+                    u, v, b, left = run[2]
+                    if len(run[0]) > 6:
+                        twig = trace(u, v, b, max(0.05, left), 0.72, 3)
+                        if twig:
+                            laid.append((twig[0], twig[1], 0.62))
+                break
+    core = T.glow(T.tint(color, 0.6), lit * 1.5)
+    skin = T.glow(color, lit)
+    for pts, uv, w in laid:
         k = len(pts) - 1
-        taper = [w * (1 - i / k) ** 0.8 + 0.06 for i in range(k + 1)]
-        T.tube([p - T.TOWARD * 0.02 for p in pts], wide * 1.35, T.line_mat(), taper)
-        T.tube([p + T.TOWARD * 0.012 for p in pts], wide * 0.8, T.glow(T.tint(color, 0.25 if lit > 1 else 0.05), lit), taper)
+        taper = [w * ((1 - i / k) ** 0.7 * 0.8 + 0.2) for i in range(k + 1)]
+        T.tube([p - T.TOWARD * 0.006 for p in pts], wide * 1.45, T.line_mat(), taper)
+        T.tube([p + T.TOWARD * 0.008 for p in pts], wide * 0.92, skin, taper)
+        T.tube([p + T.TOWARD * 0.021 for p in pts], wide * 0.45, core, taper)
+        T._keep.extend((u, v, 0.012) for u, v in uv[2::2])  # splits do not cross
+        if lit > 1:
+            T._glows.extend((u, v, 0.028, color, 0.4) for u, v in uv[1::3])
+
+
+def spare(*places):
+    """No split runs over these places of the picture: (u, v, radius)."""
+    T._keep.extend(places)
 
 
 def rubble(mat, seed, places):
@@ -433,7 +517,7 @@ def rubble(mat, seed, places):
         block(seed + i, (u, v, y), (r, r * 0.8, r * 0.72), mat, n=16, jitter=0.2, bevel=0.012, turn=i * 1.3)
 
 
-def spots(tier, color, state, skip=(), lift=0.045):
+def spots(tier, color, state, skip=(), lift=0.045, split_color=None):
     """All seven weak spots, then in the hurt picture the cracks that run out of them."""
     places = T.anchors(tier)
     # lift: the floor of a mount has to clear the bulge of the stone it sits on
@@ -443,8 +527,8 @@ def spots(tier, color, state, skip=(), lift=0.045):
     if state != 'idle':
         for i, (u, v) in enumerate(places):
             if i not in skip:
-                fracture(u, v, color[i] if isinstance(color, dict) else color, n=5 if state == 'hurt' else 3,
-                         length=0.115 if state == 'hurt' else 0.085, lit=1.7 if state == 'hurt' else 0.9)
+                fracture(u, v, split_color or (color[i] if isinstance(color, dict) else color), n=5 if state == 'hurt' else 3,
+                         length=0.125 if state == 'hurt' else 0.095, lit=1.15 if state == 'hurt' else 0.75)
 
 
 # ---------------------------------------------------------------- 5: The Glacier King
@@ -460,7 +544,7 @@ def frost_stuff():
         rime=cut('rime', '#CFEBFF', '#FFFFFF', '#8AC6F6', rough=0.25, coat=0.6, glow=0.02, mottle=0.5, worn=0.8),
         snow=cut('snow', '#F1F9FF', '#FFFFFF', '#CFE6FA', rough=0.65, coat=0.0, glow=0.04, mottle=0.3, bump=0.25),
         gold=T.keep_mat('king', lambda: rig.material('king', '#FFC53A', metal=0.9, rough=0.2, coat=0.5, emit='#FFA91E', emit_strength=0.14)),
-        wool=cut('wool', '#EE4A3E', '#FF9478', '#BE2230', rough=0.6, coat=0.15, mottle=0.4, bump=0.5))
+        wool=cut('wool', '#24408F', '#8FB4FF', '#152660', rough=0.6, coat=0.15, mottle=0.4, bump=0.5))
 
 
 def beard(m, state):
@@ -496,7 +580,7 @@ def frost_face(m, mood):
         swoosh([at(0.5, 0.572, -1.1), at(u(0.065), 0.578, -1.1), at(u(0.15), 0.568, -1.02), at(u(0.235), 0.505, -0.86)],
                [0.07, 0.1, 0.078, 0.012], m['rime'])
         T.eye(u(0.09), 0.492, 0.041, '#1C8CFF', mood, m['ice'], side=s, lidded=0.42, slant=0.32, d=near(-0.7, 0.49))
-        droop = {'calm': 0.0, 'hurt': 0.012, 'dazed': -0.03}[mood]
+        droop = {'calm': 0.0, 'hurt': 0.012, 'dazed': -0.003}[mood]
         turn = {'calm': 1.0, 'hurt': 1.2, 'dazed': -0.9}[mood]
         b = [at(u(0.03), 0.442 + 0.016 * turn + droop, -0.98), at(u(0.095), 0.436 + droop, -0.98),
              at(u(0.172), 0.436 - 0.018 * turn + droop, -0.88)]
@@ -504,7 +588,9 @@ def frost_face(m, mood):
                         ((b[0], 0.055), (b[0].lerp(b[1], 0.5), 0.072), (b[1], 0.08), (b[1].lerp(b[2], 0.55), 0.072),
                          (b[2], 0.05))], m['snow'], res=0.03)
     orb(at(0.5, 0.537, -0.96), 0.105, m['pale'], (1.15, 0.9, 0.85))
-    w, v = {'calm': (0.1, 0.628), 'hurt': (0.115, 0.645), 'dazed': (0.13, 0.625)}[mood]
+    w, v = {'calm': (0.1, 0.628), 'hurt': (0.115, 0.645), 'dazed': (0.118, 0.619)}[mood]
+    spare(*((0.5 + k, 0.57 - abs(k) * 0.12, 0.036) for k in (-0.17, -0.1, -0.04, 0.04, 0.1, 0.17)),
+          *((0.5 + k, 0.436 + droop, 0.036) for k in (-0.15, -0.1, -0.05, 0.05, 0.1, 0.15)))
     T.mouth(0.5, v, w, mood, teeth=0, inside='#123A7A', tongue='#FF7A7A', lip=0.01, d=near(-1.0, v))
 
 
@@ -567,7 +653,7 @@ def frost(state):
         for k in (0.0, 0.045):  # the folds between the fingers
             x = u(0.343 + k)
             T.rope([T.P(x, 0.835, T.depth(x, 0.835) - 0.004), T.P(x + s * 0.003, 0.856, T.depth(x, 0.856) - 0.004),
-                    T.P(x + s * 0.004, 0.874, T.depth(x, 0.874) - 0.004)], 0.013, T.paint('#8E1822', 0.7, 0.0))
+                    T.P(x + s * 0.004, 0.874, T.depth(x, 0.874) - 0.004)], 0.013, T.paint('#0D1740', 0.7, 0.0))
         # snow on the shoulders
         top = at(u(0.32), 0.312, -0.1)
         drift(530 + s, [(top + Vector((s * dx, dy, dz)), r) for dx, dy, dz, r in
@@ -578,8 +664,11 @@ def frost(state):
             spire(at(u(k), 0.375 + (0.02 if k > 0.38 else -0.012), -0.52 + (0.18 if k > 0.38 else 0)), 0.035, h, m['pale'], tilt=math.pi)
     crown(m, at(0.5, 0.372, -0.2), broken=state == 'broken')
     if state == 'broken':
-        hole = split(55, 0.6, 0.955, 0.31)
-        geode([bulk], hole, ['#F2FBFF', '#5CC4FF', '#E8FAFF', '#1C6CD8', '#0A2F80'], CYAN, 56, center=(0.5, 0.785), heart=0.2)
+        # between the mouth and the feet, and inside the two beard points that are left
+        hole = [(0.47, 0.674), (0.525, 0.688), (0.568, 0.673), (0.598, 0.713), (0.638, 0.724), (0.617, 0.768), (0.645, 0.803),
+                (0.602, 0.83), (0.578, 0.872), (0.54, 0.876), (0.512, 0.912), (0.482, 0.88), (0.438, 0.876), (0.42, 0.838),
+                (0.372, 0.826), (0.386, 0.785), (0.356, 0.75), (0.4, 0.726), (0.412, 0.688)]
+        geode([bulk], hole, ['#DDF6FF', '#2F86EA', '#0A2F80'], CYAN, 56, center=(0.5, 0.785), heart=0.2, torn=m['pale'])
     beard(m, state)
     frost_face(m, mood)
     spots(5, CYAN, state, skip=(3,) if state == 'broken' else ())
@@ -634,6 +723,9 @@ def magma_stuff(state):
         plate=cut('obsidian', '#1D1F29', '#FF9A55', '#08090D', **glass),
         vein=seam_glow(cut('veined', '#1D1F29', '#FF9A55', '#08090D', **glass),
                        '#FF5A08', scale=1.7, width=0.034, strength=0.6 if cold else 3.6, keep=0.6),
+        # the head has fewer seams, so they do not fight the eyes
+        brow=seam_glow(cut('head', '#1D1F29', '#FF9A55', '#08090D', **glass),
+                       '#FF5A08', scale=1.25, width=0.026, strength=0.5 if cold else 3.0, keep=0.75),
         slate=cut('slate', '#594D50', '#FFC08A', '#2C2427', rough=0.24, coat=0.5, mottle=0.45, worn=0.6),
         lava=fire('lava', 0.4 if cold else 1.5, cold),
         slot=rig.material('slot', '#FF5A0A', rough=0.4, emit='#D8400A' if cold else '#FF5A06', emit_strength=0.6 if cold else 1.9),
@@ -642,19 +734,20 @@ def magma_stuff(state):
         smoke=cut('smoke', '#D9D0CC', '#FFFFFF', '#A39894', rough=0.9, coat=0.0, mottle=0.4, glow=0.06))
 
 
-def grille(m, u, v, w, h, curl, d, gaps=(), turn=0.0):
+def grille(m, u, v, w, h, curl, d, gaps=(), turn=0.0, bent=()):
     """A furnace mouth: an iron frame, fire behind it and bars that read as clenched teeth.
-    curl bends it: positive is a frown, negative a smile."""
-    def edge(k, grow):
+    curl bends it: positive is a frown, negative a smile. bent = how far each bar leans, in radians."""
+    def edge(grow):
         n = 14
         ww, hh = w * T.V / 2 + grow, h * T.V / 2 + grow
         xs = [(-1 + 2 * i / n) for i in range(n + 1)]
         top = [(x * ww, hh * math.sqrt(max(0.0, 1 - abs(x) ** 5)) - curl * T.V * x * x) for x in xs]
         low = [(x * ww, -hh * math.sqrt(max(0.0, 1 - abs(x) ** 5)) - curl * T.V * x * x) for x in reversed(xs)]
         return top + low[1:-1]
-    T.plate(edge(1, 0.045), u, v, d, 0.16, m['iron'], bevel=0.03, turn=turn)
-    T.plate(edge(1, 0.0), u, v, d + 0.075, 0.03, m['slot'], bevel=0, turn=turn)
-    T.plate(edge(1, -0.028), u, v, d + 0.085, 0.03, m['hot'], bevel=0, turn=turn)
+    spare(*((u + x * w, v + curl * x * x * 4, 0.024 + h / 2) for x in (-0.5, -0.38, -0.25, -0.12, 0.0, 0.12, 0.25, 0.38, 0.5)))
+    T.plate(edge(0.045), u, v, d, 0.16, m['iron'], bevel=0.03, turn=turn)
+    T.plate(edge(0.0), u, v, d + 0.075, 0.03, m['slot'], bevel=0, turn=turn)
+    T.plate(edge(-0.028), u, v, d + 0.085, 0.03, m['hot'], bevel=0, turn=turn)
     for i in range(6):
         if i in gaps:
             continue
@@ -664,12 +757,12 @@ def grille(m, u, v, w, h, curl, d, gaps=(), turn=0.0):
         cx, cz = x * w * T.V / 2, z
         rx, rz = cx * math.cos(a) - cz * math.sin(a), cx * math.sin(a) + cz * math.cos(a)
         T.plate([(-0.026, -h * T.V / 2 - 0.02), (0.026, -h * T.V / 2 - 0.02), (0.026, h * T.V / 2 + 0.02), (-0.026, h * T.V / 2 + 0.02)],
-                u + rx / T.V, v - rz / T.V, d + 0.12, 0.05, m['iron'], bevel=0.015, turn=turn)
+                u + rx / T.V, v - rz / T.V, d + 0.12, 0.05, m['iron'], bevel=0.015, turn=turn + (bent[i] if bent else 0.0))
 
 
 def magma_head(m, state):
     mood = MOOD[state]
-    block(601, (0.5, 0.3, -0.1), (0.62, 0.52, 0.53), m['plate'], n=44, square=0.72, bevel=0.035)
+    block(601, (0.5, 0.3, -0.1), (0.62, 0.52, 0.53), m['brow'], n=44, square=0.72, bevel=0.035)
     limb(603, (0.36, 0.445, -0.32), (0.64, 0.445, -0.32), 0.21, 0.21, m['slate'], flat=1.1)  # the jaw
     for s in (-1, 1):  # cheek guards
         block(605, (0.5 + s * 0.2, 0.37, -0.15), (0.13, 0.36, 0.3), m['slate'], n=24, square=0.8)
@@ -695,16 +788,17 @@ def magma_head(m, state):
     # face
     for s in (-1, 1):
         T.eye(0.5 + s * 0.127, 0.295 - 0.006 * s, 0.046, '#FFA51E', mood,
-              T.paint('#F2862A') if mood == 'hurt' else m['slate'], side=s, lidded=0.4, slant=0.3, look=(0.0, -0.06))
-        droop = {'calm': 0.0, 'hurt': 0.014, 'dazed': -0.02}[mood]
-        turn = {'calm': 0.34, 'hurt': 0.5, 'dazed': -0.4}[mood]
+              T.glow('#FF9A2E', 0.45) if mood == 'hurt' else m['slate'], side=s, lidded=0.4, slant=0.3, look=(0.0, -0.06))
+        droop = {'calm': 0.0, 'hurt': -0.004, 'dazed': -0.02}[mood]
+        turn = {'calm': 0.34, 'hurt': 0.4, 'dazed': -0.4}[mood]
         o = block(612, (0.5 + s * 0.132, 0.24 + droop, -0.74), (0.235, 0.19, 0.075), m['slate'], n=18, square=0.7, bevel=0.018)
         o.rotation_euler = (0, -s * turn, 0)
+        spare(*((0.5 + s * k, 0.24 + droop, 0.034) for k in (0.08, 0.13, 0.18)))
     d = T.depth(0.5, 0.443, 0.05) - 0.02
     if mood == 'calm':
         grille(m, 0.5, 0.441, 0.31, 0.04, 0.012, d)
     elif mood == 'hurt':
-        grille(m, 0.5, 0.445, 0.3, 0.052, 0.02, d)
+        grille(m, 0.5, 0.449, 0.3, 0.076, 0.02, d, gaps=(3,), bent=(0.0, -0.22, 0.2, 0.0, -0.3, 0.12))
     else:
         grille(m, 0.505, 0.45, 0.27, 0.048, -0.032, d, gaps=(1, 4), turn=0.06)
 
@@ -763,12 +857,8 @@ def magma(state):
     if state == 'broken':
         hole = split(65, 0.49, 0.77, 0.3)
         geode(body, hole, ['#4A3834', '#FFC27A', '#8A3A1C', '#FF9A3C', '#A82A08'], LAVA, 66, center=(0.5, 0.625), heart=0.18)
-    spots(6, LAVA, state, skip=(2, 3) if state == 'broken' else ())
-    rnd = random.Random(68)
-    for i in range(12):  # embers
-        u, v = rnd.choice(((rnd.uniform(0.04, 0.24), rnd.uniform(0.1, 0.4)), (rnd.uniform(0.68, 0.76), rnd.uniform(0.05, 0.3)),
-                           (rnd.uniform(0.76, 0.95), rnd.uniform(0.66, 0.9)), (rnd.uniform(0.05, 0.25), rnd.uniform(0.8, 0.93))))
-        orb(at(u, v, -0.5), rnd.uniform(0.012, 0.03), m['hot'])
+    spare(*((0.5 + k, 0.775, 0.03) for k in (-0.17, -0.12, -0.06, 0.0, 0.06, 0.12, 0.17)))  # the belt
+    spots(6, LAVA, state, skip=(2, 3) if state == 'broken' else (), split_color='#FF7208')
     if state != 'idle':
         T.chips(m['slate'], 67, 9 if state == 'hurt' else 7)
     if state == 'broken':
@@ -904,6 +994,7 @@ def royal_face(m, state):
         turn = {'calm': (-0.25 if s > 0 else 0.22), 'hurt': 0.45, 'dazed': -0.4}[mood]
         o = block(704, (0.5 + s * 0.09, 0.306 + lift, -0.8), (0.16, 0.09, 0.036), m['dim'], n=26, square=0.7, bevel=0.012)
         o.rotation_euler = (0, -s * turn, 0)
+        spare(*((0.5 + s * k, 0.306 + lift, 0.028) for k in (0.05, 0.09, 0.13)))
     # monocle
     if mood == 'calm':
         p = T.P(0.583, 0.352, T.depth(0.583, 0.352) + 0.02)
@@ -913,7 +1004,9 @@ def royal_face(m, state):
         p = at(0.655, 0.5, -0.72)
         T.torus(p, T.TOWARD * 0.8 + T.RIGHT * 0.5, 0.15, 0.02, m['gold'])
         T.rope([p + Vector((0, 0, 0.15)), p + Vector((-0.02, 0.05, 0.28))], 0.009, m['gold'])
+        spare((0.655, 0.5, 0.068), (0.652, 0.43, 0.03))
     # a keyhole for a nose
+    spare((0.5, 0.376, 0.034), (0.45, 0.415, 0.03), (0.55, 0.415, 0.03))
     d = T.depth(0.5, 0.376)
     T.plate([(x * 0.052, y * 0.075) for x, y in T.ngon(32, 1.0)], 0.5, 0.376, d, 0.07, m['gold'], bevel=0.018)
     ink = T.paint('#1A0D06', 0.5, 0.0)
@@ -1070,7 +1163,7 @@ def royal(state):
         for i in range(n):
             coin(at(u + rnd.uniform(-0.032, 0.032), v - i * 0.0085, -0.72 + rnd.uniform(-0.1, 0.1)), rnd.uniform(0.07, 0.085),
                  m['gold'] if i % 3 else m['dim'], tilt=rnd.uniform(-0.35, 0.35), lean=rnd.uniform(-0.1, 0.35))
-    spots(7, AMBER, state, skip=(6,) if state == 'broken' else ())
+    spots(7, AMBER, state, skip=(6,) if state == 'broken' else (), split_color='#FF9408')
     if state != 'idle':
         T.chips(m['marble'], 77, 9 if state == 'hurt' else 7)
     if state == 'broken':
@@ -1097,6 +1190,7 @@ def royal_bust():
 
 # ---------------------------------------------------------------- 8: The Fallen Star
 
+ROCK = (0.475, 0.578, 0.0)  # its middle
 GLINT = {0: '#FFC62E', 1: CYAN, 2: CYAN, 3: '#FFC62E', 4: CYAN, 5: '#FFC62E', 6: CYAN}
 
 
@@ -1108,10 +1202,10 @@ def meteor_stuff(state):
     weak = 0.5 if state == 'broken' else 2.6
     return dict(
         iron=seam_glow(cut('star-iron', '#56687A', '#5C7484', '#28313A', rough=0.5, coat=0.12, metal=0.1, mottle=0.6, scale=2.6, bump=0.3),
-                       '#1FD6E8', scale=1.5, width=0.03, strength=weak, keep=0.45),
+                       '#1FD6E8', scale=1.5, width=0.03, strength=weak, keep=0.45, origin=at(*ROCK), hush=(0.5, 0.82, 0.14)),
         dark=cut('dark-iron', '#2A3138', '#8FA6B2', '#101418', rough=0.25, coat=0.8, metal=0.35, mottle=0.5, worn=0.5),
         pale=cut('pale-iron', '#8496A3', '#E2F2F8', '#4E5D69', rough=0.35, coat=0.4, metal=0.1, mottle=0.4, worn=0.5),
-        muzzle=cut('muzzle', '#9DB0BD', '#E2F2F8', '#6C7F8C', rough=0.4, coat=0.3, mottle=0.3, glow=0.14),
+        muzzle=cut('muzzle', '#C9DAE4', '#FFFFFF', '#9CB1BE', rough=0.35, coat=0.4, mottle=0.25, glow=0.2),
         tails=[cut('tail%d' % i, a, b, c, rough=0.1, coat=1.0, glow=0.07, mottle=0.45, scale=1.2)
                for i, (a, b, c) in enumerate((('#1CC3DE', '#D9FFFF', '#0B7FA8'), ('#57E3EC', '#FFFFFF', '#1AA9C6'),
                                               ('#0E8FA6', '#7CF2F2', '#075A74'), ('#FFC53A', '#FFF3C4', '#E08A12')))],
@@ -1135,10 +1229,32 @@ def mane(m, droop=0.0, torn=False):
     for i, (a, b, c, d, r, y, k) in enumerate(tails):
         if torn and i in (7, 8):
             continue
+        if torn and i == 2:  # blown to either side of the split
+            a, b, c, d = (0.3, 0.32), (0.32, 0.15), (0.45, 0.075), (0.72, 0.1)
+        elif torn and i == 3:
+            a, b, c, d = (0.66, 0.32), (0.7, 0.2), (0.82, 0.18), (0.96, 0.25)
+        elif torn and i == 4:
+            a, b, c, d = (0.69, 0.35), (0.77, 0.26), (0.86, 0.28), (0.965, 0.345)
         drop = lambda p, j: (p[0], p[1] + droop * j)  # noqa: E731
         o = swoosh([at(*a, y), at(*drop(b, 0.3), y), at(*drop(c, 0.8), y + 0.03), at(*drop(d, 1.4), y + 0.1)],
                    [r * 0.8, r, r * 0.72, 0.008], m['tails'][k], res=14)
         o.data.splines[0].use_smooth = True
+
+
+def grin(u, v, w, d):
+    """An open, easy smile with two blunt teeth. The library's calm mouth is a line and is lost at fight size."""
+    big = w * T.V
+    top = [(-0.5, 0.15), (-0.27, 0.05), (0, 0.01), (0.27, 0.05), (0.5, 0.15)]
+    low = [(0.4, -0.12), (0.2, -0.29), (0, -0.33), (-0.2, -0.29), (-0.4, -0.12)]
+    pts = [(x * big, y * big) for x, y in T._blob(top + low + [top[0]], 5)[:-1]]
+    T.plate(pts, u, v, d, 0.03, T.paint('#5A1420', 0.4, 0.4), bevel=0)
+    T.tube([T.P(u + x / T.V, v - y / T.V, d + 0.02) for x, y in pts], 0.034, T.line_mat(), cyclic=True)
+    T.put(T.sphere((0, 0, 0), big * 0.2, T.paint('#E8685E', 0.25, 0.8)), u, v + w * 0.2, d + 0.014, scale=(1.1, 0.55, 0.1))
+    ivory = T.keep_mat('ivory', lambda: rig.material('ivory', '#FFF1D2', rough=0.25, coat=0.7, emit='#FFE9C0', emit_strength=0.08))
+    for x in (-0.17, 0.15):
+        t = [(-0.09, 0.02), (-0.085, -0.08), (-0.05, -0.13), (0.05, -0.13), (0.085, -0.08), (0.09, 0.02)]
+        T.plate([(a * big, b * big) for a, b in t], u + x * w, v - 0.035 * w, d + 0.035, 0.05, ivory, bevel=0.012)
+    T._keep.append((u, v + w * 0.08, w * 0.55))
 
 
 def meteor_face(m, state):
@@ -1146,22 +1262,33 @@ def meteor_face(m, state):
     u, v, r = 0.49, 0.662, 0.107
     d = T.depth(u, v)
     T.eye(u, v, r, '#12D2E6', mood, m['pale'], lidded=0.62 if mood == 'calm' else 0.4, slant=0.0, look=(0.0, 0.05), d=d + 0.02)
+    if mood == 'calm':  # the library's lower lid cuts so big an eye off in a straight line
+        bpy.data.objects.remove(bpy.context.scene.objects[-1])
+    # a round lower lid instead, thick in the middle
+    arc = [-math.pi / 2 + 1.12 * k / 8 for k in range(-8, 9)]
+    T.rope([T.P(u + math.cos(a) * r * 1.03, v - math.sin(a) * r * 1.03, d + 0.1) for a in arc], 0.052, m['pale'],
+           [0.35 + 0.65 * math.cos((a + math.pi / 2) / 1.12 * math.pi / 2) for a in arc], n=3)
     # one heavy brow under the middle jewel, cocked because it wonders what you are
-    lift, turn = {'calm': (0.0, -0.09), 'hurt': (0.014, 0.06), 'dazed': (-0.012, 0.2)}[mood]
+    lift, turn = {'calm': (0.013, -0.09), 'hurt': (0.022, 0.05), 'dazed': (0.046, 0.09)}[mood]
     o = block(806, (u - 0.004, 0.55 + lift, ahead(0.55, d + 0.26)), (0.4, 0.24, 0.075), m['pale'], n=34, jitter=0.06, square=0.62, bevel=0.022)
     o.rotation_euler = (0, turn, 0)
-    muzzle = block(808, (0.504, 0.834, ahead(0.834, T.depth(0.504, 0.834)) + 0.05), (0.26, 0.2, 0.125), m['muzzle'], n=60, jitter=0.02, square=0.8, bevel=0)
-    sub(muzzle)
-    w, mv = {'calm': (0.088, 0.826), 'hurt': (0.08, 0.834), 'dazed': (0.1, 0.828)}[mood]
-    T.mouth(0.503, mv, w, mood, teeth=1, tone='kind', lip=0.0095, d=T.depth(0.503, mv) + 0.015)
+    spare(*((u + k, 0.55 + lift, 0.04) for k in (-0.11, -0.05, 0.0, 0.05, 0.11)))
+    mu, mv = 0.508, 0.853
+    front = ahead(mv, T.depth(mu, mv) + 0.1)
+    sub(block(808, (mu, mv, front), (0.3, 0.2, 0.185), m['muzzle'], n=60, jitter=0.02, square=0.8, bevel=0))
+    if mood == 'calm':
+        grin(mu, mv - 0.006, 0.128, T.depth(mu, mv, 0.03) + 0.02)
+    else:
+        w, k = {'hurt': (0.115, 0.004), 'dazed': (0.13, 0.0)}[mood]
+        T.mouth(mu, mv + k, w, mood, teeth=1, tone='kind', lip=0.011, d=T.depth(mu, mv, 0.03) + 0.015)
 
 
-def pebble_hand(m, seed, u, v, side, wave):
+def pebble_hand(m, seed, u, v, side, wave, curl=False):
     """A mitten of a hand, piled up from round pebbles: a palm, three stubby fingers and a thumb towards the body."""
     sub(block(seed, (u, v, -0.35), (0.185, 0.16, 0.175), m['pale'], n=40, jitter=0.04, square=0.8, bevel=0), 1)
     for i in range(3):
         a = wave + (i - 1) * 0.62
-        k = 0.066 + (0.006 if i == 1 else 0.0)
+        k = (0.06 if curl else 0.066) + (0.006 if i == 1 else 0.0)
         sub(block(seed + 1 + i, (u + math.sin(a) * k, v - math.cos(a) * k, -0.42), (0.078, 0.09, 0.1), m['pale'], n=30, jitter=0.04,
                   square=0.8, bevel=0, turn=a), 1)
     a = wave - side * 1.75
@@ -1178,7 +1305,7 @@ def star_rock(m):
     """The meteor: one lump of iron, dented all over, with craters pressed into its face and a raised ring round the eye."""
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1.0)
-    c = at(0.475, 0.578, 0.0)
+    c = at(*ROCK)
     off = Vector((3.1, 7.7, 1.3))
     for vert in bm.verts:
         d = vert.co.normalized()
@@ -1196,18 +1323,39 @@ def star_rock(m):
     return add(bm, m['iron'], c, smooth=True)
 
 
+def burst_crown(m, rock):
+    """The rock split from its top edge down to the middle jewel, and the heart standing in the gap."""
+    cu, cv = 0.485, 0.29
+    edge = [(0.372, 0.235), (0.386, 0.272), (0.362, 0.305), (0.398, 0.335), (0.392, 0.372), (0.44, 0.39), (0.478, 0.428),
+            (0.512, 0.394), (0.566, 0.384), (0.574, 0.345), (0.612, 0.322), (0.588, 0.28), (0.606, 0.235)]
+    lip = [T.depth(u, v, default=0.3) for u, v in edge]
+    inside = T.paint('#07495E', 0.3, 0.7)
+    T.rift([rock], [(0.35, -0.05)] + edge + [(0.63, -0.05)], -0.2, inside)
+    torn_lip(edge, (cu, cv), lip, m['pale'], 861, lift=0.09, reach=(0.018, 0.042), closed=False)
+    T.plate([((u - cu) * T.V, (cv - v) * T.V) for u, v in ((0.37, 0.32), (0.4, 0.22), (0.57, 0.22), (0.6, 0.32), (0.56, 0.41), (0.48, 0.45), (0.41, 0.4))],
+            cu, cv, -0.15, 0.1, inside, bevel=0)
+    rnd = random.Random(862)
+    for i, (u, v) in enumerate(((0.375, 0.27), (0.38, 0.31), (0.4, 0.345), (0.41, 0.375), (0.45, 0.4), (0.485, 0.42), (0.52, 0.395), (0.56, 0.375),
+                                (0.575, 0.34), (0.595, 0.31), (0.59, 0.27), (0.42, 0.25), (0.55, 0.25), (0.455, 0.235), (0.515, 0.235))):
+        out = T.P(u, v, 0) - T.P(cu, 0.36, 0)  # they fan up and out, a nest for the heart
+        T.crystal(T.P(cu + (u - cu) * 0.75, cv + (v - cv) * 0.75, 0.05), out.normalized() * 0.9 + T.UP * 0.35 + T.TOWARD * 0.5,
+                  0.062 * rnd.uniform(0.8, 1.25), 0.33 * rnd.uniform(0.8, 1.2), T.gem(('#0E8FA6', '#1FC4D8', '#7CF2F2')[i % 3], 0.24), spin=rnd.uniform(0, 1))
+    T.heart(cu, cv, 0.215, '#FFB81C', d=0.62, strength=0.4)
+    T._glows[-1] = (cu, cv, 0.27, '#FFC02A', 0.4)
+    spare((cu, cv, 0.12))
+
+
 def meteor(state):
     m = meteor_stuff(state)
     mane(m, 0.05 if state == 'broken' else 0.0, torn=state == 'broken')
     rock = star_rock(m)
     meteor_face(m, state)
-    up = {'idle': (0.6, 0.72), 'hurt': (0.5, 0.6), 'broken': (0.8, 0.84)}[state]
-    limp = state == 'broken'
-    pebble_hand(m, 820, 0.12 if limp else 0.092, up[0], -1, -1.2 if limp else -0.35)
-    pebble_hand(m, 830, 0.878 if limp else 0.898, up[1], 1, 1.2 if limp else 0.4)
+    # the hands stay where they are while it flinches, or the cross-fade shows four of them: only the fingers draw in
+    limp, sore = state == 'broken', state == 'hurt'
+    pebble_hand(m, 820, 0.12 if limp else 0.092, 0.8 if limp else 0.6, -1, -1.2 if limp else (-0.2 if sore else -0.35), sore)
+    pebble_hand(m, 830, 0.878 if limp else 0.898, 0.84 if limp else 0.72, 1, 1.2 if limp else (0.25 if sore else 0.4), sore)
     if state == 'broken':
-        hole = split(85, 0.252, 0.462, 0.27, n=5, u=0.485)
-        geode([rock], hole, ['#8CA3B2', '#FFD873', '#2A3138', '#1FA9BC', '#07495E'], CYAN, 86, center=(0.485, 0.362), heart=0.155, back=-0.2, gem='#FFC02A')
+        burst_crown(m, rock)
     spots(8, GLINT, state, skip=(2,) if state == 'broken' else ())
     # stones in orbit and star dust
     rnd = random.Random(88)

@@ -10,18 +10,20 @@ import { SPAWN_TIME } from '../game/balance';
 import { getCrystal } from '../data/catalog';
 import type { GameEvent, GeodeDrawOptions, HammerVisual, HitGrade, Layout, Rarity, RenderView } from '../shared/types';
 import { drawSkinImpact, drawStageHammer, wornSkin } from '../vault/skinArt';
+import { drawCat } from './bgCritters';
+import { drawBuddy } from './buddyArt';
 import { drawCrystal } from './crystalArt';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
 import { warmBanner } from './fxBanner';
 import { drawBreakBack, drawBreakFront, drawBreakNear, drawExit } from './fxBreak';
-import { onBreak, onImpact, type Scene } from './fxCelebrations';
+import { celebrate, onBreak, onImpact, type Scene } from './fxCelebrations';
 import {
   drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, splitHold, type Reveal,
 } from './fxReveal';
 import { glowSprite } from './fxSprites';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
 import { shellName } from './geodeSprites';
-import { hasPainted, pinDensity, rationed, type Ctx } from './geodeUtil';
+import { clamp, hasPainted, pinDensity, rationed, type Ctx } from './geodeUtil';
 import { sprite } from './sprites';
 import type { Headline } from './fxHeadline';
 import { Vfx } from './vfx';
@@ -52,29 +54,38 @@ export class Rehearsal {
   private steps: Array<() => void> = [];
   private at = 0;
   private spoken = false;
+  private rock = NaN;
+  private planned = true;
 
   /** `headline` is the live one: its canvas and its letters are warmed while it has nothing to say. */
   constructor(private readonly headline: Headline) {}
 
   /** Everything the waiting rock's break needs is painted. */
   get done(): boolean {
-    return this.at >= this.steps.length;
+    return this.planned && this.at >= this.steps.length;
   }
 
   /** Call once a frame while a rock waits. `live` describes it as it is being drawn. */
   tick(view: RenderView, live: GeodeDrawOptions, stage: Stage, layout: Layout, visual: HammerVisual, calm: boolean): void {
+    const g = view.geode;
+    if (this.ctx && g.id !== this.rock) {
+      this.rock = g.id;
+      this.planned = false;
+    }
     // begin once the rock has landed: a quick player breaks it well under a second later
     if (!this.ctx || live.splitAge !== null || live.spawnAge < SPAWN_TIME * 0.5) return;
     if (live.hitAge !== null && live.hitAge < 0.4) return;
-    const g = view.geode;
     const key = [
       g.id, g.crystalId, g.twinCrystalId, g.rarity, g.isGolden, g.trait, g.stars, live.r, layout.dpr, layout.width, layout.height,
-      visual, wornSkin(), view.streak >= 3,
+      visual, wornSkin(), view.streak >= 3, view.buddyForm, view.buddyCount,
       // art that arrives later is cut up later: play it through once more
       sprite(shellName(g.tier, g.rarity, g.isGolden)) !== null, sprite(`crystal/${g.crystalId}`) !== null,
+      ...(view.buddyCount > 0 ? ['blink', 'strike'].map((pose) => sprite(`buddy/${view.buddyForm}-${pose}`) !== null) : []),
+      sprite('workshop/cat-paw') !== null, sprite('workshop/cat-happy') !== null,
     ].join();
     if (key !== this.key) {
       this.key = key;
+      this.planned = true;
       this.at = 0;
       this.steps = this.plan(view, live, stage, layout, visual, calm);
     }
@@ -150,6 +161,24 @@ export class Rehearsal {
       });
       vfx.rehearse(ctx);
     };
+    /** What a break can bring with it: it is told in the same second, by the same code. */
+    const news: GameEvent[] = [
+      { type: 'goal-done', slot: 0 },
+      { type: 'level-up', level: view.artisanLevel + 1 },
+      { type: 'chest-ready', ready: 1 },
+      { type: 'new-crystal', crystalId: g.crystalId },
+      { type: 'crystal-star', crystalId: g.crystalId, stars: 2 },
+      { type: 'streak-saved' },
+      { type: 'fever-start', duration: 1 },
+      { type: 'hammer-mastery', id: view.equippedHammer, level: 1 },
+      { type: 'mastery-star', stars: 1 },
+      { type: 'shelf-complete', tier: g.tier },
+      { type: 'buddy-chip', chips: 1, max: 1, bonus: 0 },
+    ];
+    const tell = (e: GameEvent): void => {
+      celebrate(scene, e);
+      vfx.rehearse(ctx);
+    };
     const hammer = (electric: number): void => drawStageHammer(ctx, visual, {
       x, y, angle: 0, length: stage.hammer.length, squash: 0.9, stretch: 1, flash: 1, electric,
     }, 1);
@@ -170,6 +199,15 @@ export class Rehearsal {
       drawBreakNear(ctx, stage, rv, t, g.tier, calm);
       drawRevealPlate(ctx, stage, rv, t, calm);
     };
+    /** They cheer at a good blow and strike in their own time: poses that may not have been seen yet. */
+    const buddies = (): void => {
+      for (let slot = 0; slot < Math.min(view.buddyCount, stage.buddies.length); slot++) {
+        const b = { ...stage.buddies[slot]!, form: view.buddyForm, slot, time: 1, charge: 0, pokeAge: null };
+        drawBuddy(ctx, { ...b, strikeAge: null, cheerAge: 0.1 });
+        drawBuddy(ctx, { ...b, strikeAge: 0.05, cheerAge: null });
+      }
+    };
+    const jackpot = (): void => blow('JACKPOT');
     const steps: Array<() => void> = [
       () => hammer(0),
       () => this.clearThroat(layout),
@@ -177,13 +215,14 @@ export class Rehearsal {
       () => blow('PERFECT'),
       () => moment(-0.03, 'PERFECT'),
       () => moment(0.06, 'PERFECT'),
+      buddies,
       () => burst('PERFECT'),
       () => moment(0.3, 'PERFECT'),
       () => moment(0.6, 'PERFECT'),
       () => {
         for (const age of [0.02, 0.3, 0.7]) drawSkinImpact(ctx, x, y, age, r);
       },
-      () => blow('JACKPOT'),
+      jackpot,
       () => moment(0.3, 'JACKPOT'),
       () => blow('MISS'),
       () => moment(0.3, 'MISS'),
@@ -204,13 +243,19 @@ export class Rehearsal {
       () => blow('PERFECT', hitsNeeded, 5),
       () => blow('PERFECT', hitsNeeded, 8),
       () => warmBanner(layout.dpr),
+      // the cat keeps its own hours, and its first visit may fall inside a break
       () => {
-        for (const heat of [0.4, 0.9]) {
-          drawMoodBack(ctx, stage, layout, heat, 0, 1, calm);
-          drawMoodEdges(ctx, stage, layout, heat, 0, 1, calm);
+        const k = clamp((stage.y + stage.h - stage.bar.y - stage.bar.h) / 66, 0.7, clamp(r / 97.5, 0.82, 1.3)); // its size in background.ts
+        for (const time of [0, 1]) drawCat(ctx, x, y, k, 1, time, null, view.era);
+      },
+      () => {
+        for (const [heat, fever] of [[0.4, 0], [0.9, 0], [0, 1]] as const) {
+          drawMoodBack(ctx, stage, layout, heat, fever, 1, calm);
+          drawMoodEdges(ctx, stage, layout, heat, fever, 1, calm);
         }
       },
     ];
+    steps.splice(steps.indexOf(jackpot), 0, ...news.map((e) => () => tell(e)));
     if (hitsNeeded > 1) steps.splice(3, 0, () => blow('PERFECT', 1));
     if (view.streak >= 3) steps.push(() => hammer(1), () => hammer(0));
     // whichever rock drops next: its stone, its light and its aura
@@ -220,10 +265,13 @@ export class Rehearsal {
       const next: GeodeDrawOptions = {
         ...live, rarity, golden, teaser: rarity === 'COMMON' ? null : rarity, trait: null, spawnAge: 2, hitsDone: 0, hitsNeeded: 1, hitAge: null,
       };
-      steps.push(() => {
-        drawGeodeBack(ctx, next);
-        drawGeodeFront(ctx, next);
-      });
+      // a light runs round the rim for a second out of every four: look often enough to meet it
+      for (let later = 0; later < 4.4; later += 1.1) {
+        steps.push(() => {
+          drawGeodeBack(ctx, { ...next, time: live.time + later });
+          drawGeodeFront(ctx, { ...next, time: live.time + later });
+        });
+      }
     }
     return steps;
   }

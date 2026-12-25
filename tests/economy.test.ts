@@ -292,7 +292,7 @@ describe('catalog integrity', () => {
     expect(TIERS).toHaveLength(8);
     expect(MAX_TIER).toBe(8);
     expect(TIERS.map((t) => t.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 6e4, 1e6, 1.5e7, 1e8, 1e9, 1.5e10, 2.5e11]);
+    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 6e4, 8e5, 1.5e7, 1e8, 1e9, 1.5e10, 2.5e11]);
     expect(TIERS.map((t) => t.baseValue)).toEqual([10, 30, 80, 200, 500, 1500, 4000, 10000]);
     expect(new Set(TIERS.map((t) => t.place)).size).toBe(8);
     expect(new Set(TIERS.map((t) => t.silhouette)).size).toBe(8);

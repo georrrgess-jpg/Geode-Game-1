@@ -37,6 +37,8 @@ const BACK_ANGLE = 0.6;
 /** At rest the head leans away from the rock. */
 const REST_ANGLE = 0.11;
 const REST_SCALE = 0.56;
+/** Drawn size at the top of the bounce, next to the size of the blow. */
+const RECOIL_SCALE = 0.86;
 /** Half the length and half the thickness of a head, as shares of the hammer's length. */
 const HALF_LONG = 0.5;
 const HALF_DEEP = 0.28;
@@ -46,14 +48,16 @@ const POMMEL = 0.27;
 const DIP = 0.06;
 /** The buttons in the top corners end this far below the top of the stage. */
 export const CORNER_FOOT = BANNER_TOP + 70;
-/** So does the streak badge below the vault button, a slimmer one on short screens (vault.css). */
-const STREAK_FOOT = BANNER_TOP + 128;
-const STREAK_FOOT_SHORT = BANNER_TOP + 98;
+/** So does the streak badge below the vault button, rim and all (chrome.css). */
+export const STREAK_FOOT = BANNER_TOP + 107;
 /** Share of the swing spent winding up. */
 export const ANTICIPATION = 0.5;
 export const SMEAR_TIME = 0.2;
 export const COMET_TIME = 0.34;
 export const RECOIL_TIME = 0.62;
+/** Going back to rest: the head is down by the first share of the way, and starts to the right at the second. */
+const DOWN = 0.65;
+const ASIDE = 0.2;
 
 /** How big a skin is next to a plain hammer, in shares of the hammer's length. */
 interface Bulk {
@@ -77,7 +81,7 @@ function bulkOf(id: string | null): Bulk {
   const [left, width] = box ? [box[0], box[2]] : [-50, 100];
   const side = meta.view[2]; // wings, fish and planets reach past the head
   return {
-    long: Math.max(width, side * 0.66) * size,
+    long: Math.max(width, side * 0.56) * size, // wing tips may pass under the header
     wide: Math.max(width, side * 0.76) * size,
     right: Math.max(left + width, side * 0.4) * size,
     high: (side / 2 - meta.view[1] - HEAD * 100) * size,
@@ -126,11 +130,10 @@ function tune(keys: Tuned, skin: string | null): void {
   // Waiting upright between the rock and the edge of the screen, its foot just over the meter.
   const gap = width - 4 - (geode.x + geode.r * 0.96);
   const foot = Math.min(geode.y + geode.r * 1.18, bar.y - 5);
-  let R = full * clamp(gap / (bulk.wide * full), 0.4, REST_SCALE);
+  let R = full * clamp(gap / (bulk.wide * full), 0.37, REST_SCALE);
   if (pivot.x + bulk.right * R > width - SIDE_WIDTH) {
     // the streak badge hangs over it here: a tall crown has to fit in below
-    const badge = stage.y + (stage.h < 290 ? STREAK_FOOT_SHORT : STREAK_FOOT);
-    R = Math.min(R, Math.max(full * 0.36, (foot - badge) / (HEAD + bulk.high + POMMEL)));
+    R = Math.min(R, Math.max(full * 0.36, (foot - stage.y - STREAK_FOOT) / (HEAD + bulk.high + POMMEL)));
   }
   keys.restLength = R;
   const headX = Math.min(pivot.x + full * 0.14, width - 4 - Math.max(bulk.right, faceShare + 0.02) * R);
@@ -153,11 +156,13 @@ function tune(keys: Tuned, skin: string | null): void {
   if (backX + reachX > width - SIDE_WIDTH) backY = Math.max(backY, stage.y + CORNER_FOOT + L * HALF_DEEP * 0.95);
   headAt(keys.back, backX, backY, BACK_ANGLE, L);
 
-  // Knocked back off the rock, still inside the picture and beside the corner button.
+  // Knocked back off the rock and already easing off in size, so it stays beside the corner buttons.
+  const Q = L * RECOIL_SCALE;
   headAt(
-    keys.recoil, Math.min(impact.x + L * 0.34, width - SIDE_WIDTH - L * 0.24),
-    Math.max(impact.y - L * 0.2, stage.y + L * 0.44), HIT_ANGLE + 0.66, L,
+    keys.recoil, Math.min(impact.x + L * 0.26, width - SIDE_WIDTH - Q * 0.44),
+    Math.max(impact.y - L * 0.2, stage.y + L * 0.44), HIT_ANGLE + 0.66, Q,
   );
+  keys.recoil.length = Q;
 }
 
 /** Drawn length for a pose: small at rest, growing through the wind-up, full size all through the blow. */
@@ -228,19 +233,28 @@ export function recoilPose(keys: SwingKeys, age: number): Posed {
       stretch: 0.94, flash,
     };
   }
+  const high = keys.recoil.length ?? keys.length;
   if (age < UP) {
     const k = easeOutCubic((age - HOLD) / (UP - HOLD));
-    return { ...mix(keys.hit, keys.recoil, k), length: keys.length, squash, stretch: lerp(0.94, 1.05, k), flash };
+    const length = lerp(keys.length, high, k);
+    return { ...mix(keys.hit, keys.recoil, k), length, squash, stretch: lerp(0.94, 1.05, k), flash };
   }
+  // The buttons hang in the corner it goes back to, so the head comes down small first and then
+  // slips aside below them.
   const k = clamp((age - UP) / (RECOIL_TIME - UP), 0, 1);
-  const pos = easeInOut(k);
+  const down = easeInOut(Math.min(1, k / DOWN));
+  const aside = easeInOut(clamp((k - ASIDE) / (1 - ASIDE), 0, 1));
+  const length = lerp(high, keys.restLength, down);
+  const angle = lerp(keys.recoil.angle, keys.rest.angle, easeOutBack(k, 1.5));
+  const from = headPoint(keys.recoil, high);
+  const to = headPoint(keys.rest, keys.restLength);
+  const x = lerp(from.x, to.x, aside);
+  const y = lerp(from.y, to.y, down);
   return {
-    x: lerp(keys.recoil.x, keys.rest.x, pos),
-    y: lerp(keys.recoil.y, keys.rest.y, pos),
-    angle: lerp(keys.recoil.angle, keys.rest.angle, easeOutBack(k, 1.5)),
-    length: lerp(keys.length, keys.restLength, pos),
-    squash,
-    stretch: lerp(1.05, 1, pos),
+    x: x - Math.sin(angle) * length * HEAD,
+    y: y + Math.cos(angle) * length * HEAD,
+    angle, length, squash,
+    stretch: lerp(1.05, 1, k),
     flash,
   };
 }

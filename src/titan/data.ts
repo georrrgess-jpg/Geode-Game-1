@@ -41,9 +41,9 @@ export const closeTime = (tier: number, phase: Phase, rank: TitanRank = 1): numb
 export const DECOY_RANK = 2;
 /** Which pairs of each phase have a decoy beside them; it opens together with the first of the pair. */
 export const DECOY_PAIRS: readonly (readonly number[])[] = [[], [1, 3], [0, 2, 3]];
-/** From rank III on, the spots of the last phase move toward the Titan's next anchor while open. */
+/** From rank III on, the spots move toward the Titan's next anchor while open, from this phase on. */
 export const DRIFT_RANK = 3;
-export const DRIFT_PHASE = 2;
+export const DRIFT_PHASE = 1;
 /** Picture widths a second. */
 export const DRIFT_SPEED = 0.12;
 

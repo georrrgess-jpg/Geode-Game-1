@@ -686,11 +686,10 @@ def grotto():
             if math.hypot((px - 330) / 128, (py - 176) / 104) < 1:
                 continue
             pl.rock(wall, pl.at(px, py, 9.2 + rnd.uniform(-0.4, 0.4)), size, 100 + gy * 11 + gx, (1.1, 0.75, 1), 0.14, 7)
-    # crystals growing out of the wall, small and far, between the awning and the geode
-    for px, py, h, tilt, m in [(476, 226, 0.62, 0.35, aqua), (500, 236, 0.44, 0.75, violet), (456, 236, 0.4, -0.1, aqua),
-                               (214, 214, 0.42, -0.3, aqua), (232, 222, 0.32, 0.25, violet), (742, 330, 0.5, -0.5, aqua),
-                               (560, 330, 0.4, 0.5, violet), (540, 338, 0.3, 0.05, aqua)]:
-        pillar(m, pl.at(px, py, 8.1), h, h * 0.2, (0.25, tilt), 6)
+    # crystals growing out of the wall: their feet sit inside the boulders, so they never seem to float
+    for px, py, h, tilt, m in [(478, 236, 0.8, 0.3, aqua), (506, 244, 0.62, 0.8, violet), (456, 244, 0.56, -0.25, aqua),
+                               (216, 226, 0.6, -0.35, aqua), (236, 232, 0.5, 0.2, violet)]:
+        pillar(m, pl.at(px, py, 8.7), h, h * 0.18, (0.5, tilt), 6)
     pl.halo(480, 200, 80, '#4FE3F0', 7.6, 0.16)
     pl.haze('#2C7A7C', 7.2, 270, 480, 0.45)
     pl.shaft('#FFDC8C', 190, 330, 210, 6.2, 0.55, 600)

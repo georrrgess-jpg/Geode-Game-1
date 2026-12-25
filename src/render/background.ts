@@ -28,6 +28,8 @@ const SLIDE = 0.12;
 const ARRIVE = 0.4;
 /** A picture that is only being decoded is worth this short wait before setting off. */
 const DECODE_WAIT = 0.1;
+/** When, on the way, the landmark catches the light to greet the player. */
+const GREET = 0.62;
 /** How far behind the rock's middle the bench begins, in radii: closer out of doors, to show more ground. */
 const ROOM_DEPTH = 0.56;
 const PLACE_DEPTH = 0.36;
@@ -262,6 +264,8 @@ export function createBackground(): BackgroundArt {
   /** The place the scene was made for, even when its picture is missing and the room stands in. */
   let scenePlace = 0;
   let move: Move | null = null;
+  /** The scene to go to, painted a part a frame while the old one stays on show: all at once would stall. */
+  let next: { scene: Scene; kind: Move['kind']; place: number } | null = null;
   /** When the wait for a decode began, or null. */
   let waiting: number | null = null;
   let fever: FeverArt | null = null;
@@ -293,21 +297,25 @@ export function createBackground(): BackgroundArt {
     placeGeo = stageGeo(stage, layout, true);
   };
 
-  /** Build the scene for an era at a place, and start the move there from the one on show, if any. */
-  const setOff = (
-    kind: Move['kind'] | null, seconds: number, era: number, place: number, where: number, time: number, layout: Layout,
-  ): void => {
+  const make = (era: number, where: number, layout: Layout, staged: boolean): Scene =>
+    new Scene(where ? withRack(placeGeo!, era) : roomGeo!, era, layout.dpr, where, staged);
+
+  /** Put a finished scene on show, moving there from the one before it, if any. */
+  const setOff = (made: Scene, kind: Move['kind'] | null, place: number, time: number, layout: Layout): void => {
     let from: HTMLCanvasElement | null = null;
     if (scene && kind === 'era') {
       const [c, sctx] = makeCanvas(layout.width, layout.height, layout.dpr);
       scene.draw(sctx, time, lampState);
       from = c;
     } else if (scene && kind) from = scene.picture;
+    const seconds = kind === 'era' ? CROSSFADE : kind === 'arrive' ? ARRIVE : calm ? TRAVEL_CALM : TRAVEL;
     move = from && kind ? { kind, from, at: time, time: seconds } : null;
-    scene = new Scene(where ? withRack(placeGeo!, era) : roomGeo!, era, layout.dpr, where);
+    if (kind === 'travel' && !calm && placeArtReady(place)) markPoke = time + TRAVEL * GREET;
+    scene = made;
     sceneKey = geoKey;
     scenePlace = place;
     waiting = null;
+    next = null;
   };
 
   return {
@@ -331,15 +339,23 @@ export function createBackground(): BackgroundArt {
       if (move && time - move.at >= move.time) move = null;
 
       const where = placeArtMissing(place) ? 0 : place;
-      if (!scene || sceneKey !== geoKey || rewound) setOff(null, 0, era, place, where, time, layout);
-      else if (scenePlace !== place) {
-        // a picture that only needs decoding is nearly here: do not set off towards bare colours
-        waiting ??= time;
-        if (!where || placeArtReady(place) || time - waiting >= DECODE_WAIT) {
-          setOff('travel', calm ? TRAVEL_CALM : TRAVEL, era, place, where, time, layout);
+      if (!scene || sceneKey !== geoKey || rewound) setOff(make(era, where, layout, false), null, place, time, layout);
+      else {
+        const kind = scenePlace !== place ? 'travel'
+          : scene.era !== era ? 'era'
+            : !move && (scene.where !== where || scene.outdated()) ? 'arrive' : null;
+        if (next && (!kind || next.place !== place || next.scene.era !== era || next.scene.where !== where)) next = null;
+        if (!kind) waiting = null;
+        else if (next) {
+          if (next.scene.build()) setOff(next.scene, next.kind, place, time, layout);
+        } else {
+          // a picture that only needs decoding is nearly here: do not set off towards bare colours
+          waiting ??= time;
+          if (kind !== 'travel' || !where || placeArtReady(place) || time - waiting >= DECODE_WAIT) {
+            next = { scene: make(era, where, layout, true), kind, place };
+          }
         }
-      } else if (scene.era !== era) setOff('era', CROSSFADE, era, place, where, time, layout);
-      else if (!move && (scene.where !== where || scene.outdated())) setOff('arrive', ARRIVE, era, place, where, time, layout);
+      }
 
       const now = scene!;
       const geo = now.geo;

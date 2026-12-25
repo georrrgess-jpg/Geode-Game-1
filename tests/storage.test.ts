@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { goalFor } from '../src/data/rewards';
+import { goalFor, targetBeforeV7, type PinnedGoal } from '../src/data/rewards';
 import { CHEST_EVERY, FEVER_EVERY, xpForLevel } from '../src/game/balance';
 import { SAVE_KEY, createStorage, defaultSave, sanitizeSave } from '../src/save/storage';
 import type { SaveState } from '../src/shared/types';
+import { createEngine } from '../src/game/engine';
 
 const NOW = 1_750_000_000_000;
 
@@ -161,6 +162,29 @@ describe('v2 fields', () => {
     expect(s.goals[1]).toEqual({ index: 1, tier: 1, progress: 0 });
     expect(s.nextGoalIndex).toBe(8);
     expect(sanitizeSave({ goals: 'none' }, NOW).goals).toEqual([]);
+  });
+
+  it('keeps the goals of a v6 save as near to done as they were', () => {
+    const lap = (n: number, slot: number): number => 3 + n * 12 + slot;
+    const worth = 5_000;
+    // "Earn 3,000,000 coins" and "Hit 8 Jackpots", both finished, and one Jackpot short of the same goal
+    const goals = [
+      { index: lap(4, 8), tier: 3, progress: 3_000_000, worth }, { index: lap(5, 4), tier: 3, progress: 8 },
+      { index: lap(9, 4), tier: 3, progress: 7 },
+    ];
+    const s = sanitizeSave({ version: 2, tutorial: 99, totalCracks: 500, unlockedTier: 3, goals }, NOW);
+    expect(s.goals.map((g) => g.progress)).toEqual([3_000_000, 8, 7]);
+    const engine = createEngine({ storage: createStorage(mapBackend(JSON.stringify(s))), rng: () => 0.5, now: () => NOW });
+    expect(engine.goals().map((g) => [g.def.title, g.done])).toEqual([
+      ['Earn 3,000,000 coins', true], ['Hit 8 Jackpots', true], ['Hit 8 Jackpots', false],
+    ]);
+    expect(engine.claimGoal(1)).not.toBeNull();
+    // every finished goal of the first twenty laps, at any place
+    for (let index = 0; index < 243; index++) {
+      const progress = targetBeforeV7(index, worth);
+      const [goal] = sanitizeSave({ goals: [{ index, tier: 3, progress, worth }] }, NOW).goals as PinnedGoal[];
+      expect(goal!.progress, `goal ${index}`).toBeGreaterThanOrEqual(goalFor(index, 3, worth, worth, goal!.target).target);
+    }
   });
 
   it('bounds the chest, boost and daily fields', () => {

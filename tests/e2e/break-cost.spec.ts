@@ -1,0 +1,121 @@
+/**
+ * A geode must crack without a hitch. Making a canvas or reading pixels back inside the break is what
+ * used to cost frames, so everything a break shows is painted while its rock still waits
+ * (src/render/rehearsal.ts). This plays a run of good hits, with a goal, a Mythic and Gold Fever among
+ * them, and counts at the browser's own doors, so work hidden in any file is found.
+ *
+ *   npx playwright test break-cost      about half a minute
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { TUTORIAL_DONE } from '../../src/game/balance';
+import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import type { GeodeDebug, SaveState } from '../../src/shared/types';
+
+/** A break has this long, in seconds, to show everything before the next rock is prepared. */
+const BREAK = 1.6;
+
+type Debug = GeodeDebug & { readonly rehearsed: boolean };
+type Watched = Window & { __made: string[]; __hit: { name: string; age: number } | null };
+
+/** Counts from the first line of the page on: whatever is made while `__hit` is set and the rock is open. */
+function watch(seconds: number): void {
+  const w = window as unknown as Watched;
+  w.__made = [];
+  w.__hit = null;
+  const note = (what: string): void => {
+    const hit = w.__hit;
+    if (!hit || hit.age > seconds || window.__GEODE_DEBUG__?.phase !== 'SPLITTING') return;
+    const from = (new Error().stack ?? '').split('\n').slice(3, 11).map((l) => /at (?:new )?([\w$.]+)/.exec(l)?.[1] ?? '?');
+    w.__made.push(`${hit.name}: ${what} (${from.join(' < ')})`);
+  };
+  const create = document.createElement.bind(document) as (tag: string, o?: ElementCreationOptions) => HTMLElement;
+  document.createElement = ((tag: string, o?: ElementCreationOptions) => {
+    if (tag === 'canvas') note('canvas');
+    return create(tag, o);
+  }) as typeof document.createElement;
+  const read = CanvasRenderingContext2D.prototype.getImageData;
+  CanvasRenderingContext2D.prototype.getImageData = function (...a: Parameters<typeof read>) {
+    note('readback');
+    return read.apply(this, a);
+  };
+}
+
+const today = (): string => {
+  const d = new Date();
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
+
+/** Waits for the rock to be ready, strikes it near the aim and watches the break. False: a swing that opened nothing. */
+const strike = (page: Page, name: string): Promise<boolean> =>
+  page.evaluate(
+    ([name, seconds]) =>
+      new Promise<boolean>((resolve, reject) => {
+        const game = window.__GEODE_DEBUG__ as Debug;
+        const w = window as unknown as Watched;
+        const before = game.totalCracks;
+        let ready = 0;
+        let clock = 0;
+        let last = performance.now();
+        const tick = (now: number): void => {
+          // the game's own clock: it gives a late frame no more than this
+          const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
+          last = now;
+          clock += dt;
+          const waits = game.phase === 'IDLE' || game.phase === 'FEVER';
+          const hit = w.__hit;
+          if (clock > 25) return reject(new Error(`${name}: phase ${game.phase}, rehearsed ${game.rehearsed}`));
+          if (hit) {
+            if (game.phase === 'SPLITTING') hit.age += dt;
+            if (waits || hit.age > seconds) {
+              w.__hit = null;
+              return resolve(game.totalCracks > before);
+            }
+          } else {
+            ready = waits && game.rehearsed ? ready + 1 : 0;
+            if (ready > 5 && Math.abs(game.needle - 0.5) <= 0.05) {
+              const button = document.querySelector('[data-testid="crack-btn"]')!;
+              const init = { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+              button.dispatchEvent(new PointerEvent('pointerdown', { ...init, buttons: 1 }));
+              button.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));
+              if ((game.phase as string) === 'SWINGING') w.__hit = { name, age: 0 };
+            }
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    [name, BREAK] as const,
+  );
+
+// counts do not depend on the size of the picture: a small one keeps a busy machine quick
+test.use({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 1 });
+
+test('a break makes no canvas and reads no pixels back', async ({ page }) => {
+  const save: Partial<SaveState> = {
+    ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), coins: 4200, gems: 60, lifetimeCoins: 9000,
+    hammerLevel: 6, luckLevel: 3, chiselLevel: 1, artisanLevel: 4, totalCracks: 45, rockCount: 45,
+    tierCracks: [45, 0, 0, 0, 0, 0, 0, 0], discovered: { 'pebble-agate': 9, 'chalk-quartz': 8, 'milky-opal': 3 },
+    // every tip has been seen: a tip would pause the run
+    tips: ['vault-intro', 'recut', 'fever', 'mega', 'golden', 'buddy', 'chest', 'goal', 'road', 'map', 'hammers', 'hire',
+      'fortune', 'shelf', 'skills', 'mastery', 'stars', 'epic', 'luck', 'chisel', 'dig'],
+  };
+  await page.addInitScript(([key, value]) => {
+    window.__SKIP_INTRO__ = true;
+    localStorage.setItem(key!, value!);
+  }, [SAVE_KEY, JSON.stringify(save)]);
+  await page.addInitScript(watch, BREAK);
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+
+  // the first good hits finish a goal; streaks of 3 and 5 charge the hammer and light the fire
+  let opened = 0;
+  for (let i = 1; i <= 8; i++) {
+    const what = i === 7 ? 'fever' : i === 8 ? 'MYTHIC' : 'plain';
+    if (what === 'MYTHIC') await page.evaluate(() => window.__GEODE_DEBUG__!.forceRarity('MYTHIC'));
+    if (what === 'fever') await page.evaluate(() => window.__GEODE_DEBUG__!.forceFever());
+    if (await strike(page, `hit ${i}, ${what}`)) opened++;
+  }
+  expect(await page.evaluate(() => (window as unknown as Watched).__made)).toEqual([]);
+  expect(opened, 'rocks that opened').toBeGreaterThanOrEqual(6);
+});

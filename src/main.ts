@@ -133,11 +133,25 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
 
   // The title screen covers the workbench; the game holds still until Play.
   let titleUp = false;
+  const intro = createIntro(shell, engine, sound);
+  // Settings can show the opening again.
+  shell.addEventListener('watch-film', () => {
+    if (titleUp) return;
+    titleUp = true;
+    engine.setPaused(true, 'title');
+    sound.setScene('title');
+    void intro.show({ film: true }).finally(() => {
+      titleUp = false;
+      engine.setPaused(false, 'title');
+      sound.setScene('game');
+      dropSprites('intro/');
+    });
+  });
   if (!window.__SKIP_INTRO__) {
     titleUp = true;
     engine.setPaused(true, 'title');
     sound.setScene('title');
-    void createIntro(shell, engine, sound)
+    void intro
       .show()
       .finally(() => {
         titleUp = false;

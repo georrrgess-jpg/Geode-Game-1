@@ -272,8 +272,15 @@ export class Ambient {
 
   /** Out of doors only what belongs to the bench itself comes along: the shelf and the lamp's moth. */
   outdoors(ctx: Ctx, t: number, A: number, excited: number): void {
-    this.shelf(ctx, t, A);
+    if (!this.g.shelf.rack) this.shelf(ctx, t, A);
     if (this.era === 0) this.moth(ctx, t, excited);
+  }
+
+  /** The moving things on the shelf at one moment, for a shelf that is hardly ever seen. */
+  stillShelf(ctx: Ctx): void {
+    ctx.save();
+    this.shelf(ctx, 1, 1);
+    ctx.restore();
   }
 
   private shelf(ctx: Ctx, t: number, A: number): void {

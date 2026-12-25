@@ -164,7 +164,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     collection.appendChild(grid);
     const cards = new Map<string, HTMLButtonElement>();
     // finest first: that is what there is to dream about
-    for (const skin of [...SKINS].reverse()) {
+    for (const skin of [...SKINS].reverse().sort((a, b) => tierOf(b.rarity) - tierOf(a.rarity))) {
       const card = cardNode(button('vs-card', '', `vault-card-${skin.id}`, () => {
         sound.ui('tap');
         selected = skin.id;
@@ -240,7 +240,8 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       openOne.innerHTML = `<b>Open 1</b><span>${keyImg()}1 key</span>`;
       openTen.innerHTML = `<b>Open 10</b><span>${keyImg()}10 keys</span><em>Epic or better inside</em>`;
       for (const [b, n] of [[openOne, 1], [openTen, 10]] as const) {
-        b.classList.toggle('is-off', v.keys < n);
+        for (const c of ['btn', 'btn-wait']) b.classList.toggle(c, v.keys < n);
+        b.style.setProperty('--p', String(v.keys / n));
         b.setAttribute('aria-disabled', String(v.keys < n));
       }
       openOne.classList.toggle('is-ready', v.keys >= 1);

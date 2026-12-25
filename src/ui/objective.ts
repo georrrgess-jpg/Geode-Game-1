@@ -44,7 +44,7 @@ export function urgent(source: () => UrgentEntry | null): () => void {
 }
 
 /** Vault keys worth pointing at. */
-const KEYS_WAITING = 5;
+export const KEYS_WAITING = 5;
 /** The next place is shown once no goal is past this. */
 const GOAL_NEAR = 0.5;
 /** The bar is about slow things: it is looked over this often, not every frame. */
@@ -122,6 +122,9 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   const fill = bar.querySelector('i')!;
   const reward = main.querySelector<HTMLElement>('.obj-reward')!;
 
+  /** A new player's board still has an empty place there: the bar must not lead to it. */
+  const toCome = (piece: 'map' | 'vault'): boolean => !!ui.root.parentElement?.matches(`.is-staged:not(.show-${piece})`);
+
   const rewardHtml = (g: GoalView): string => {
     const tier = engine.state().selectedTier;
     return g.def.rewards
@@ -156,8 +159,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   const nextState = (): State | null => {
     const s = engine.state();
     const cost = engine.costs().nextTier;
-    // a new player's map is still to come
-    if (cost === null || ui.root.parentElement?.matches('.is-staged:not(.show-map)')) return null;
+    if (cost === null || toCome('map')) return null;
     const saved = Math.min(1, s.coins / cost);
     const percent = Math.floor(saved * 100);
     // nought per cent is no encouragement: until then the goal has the bar
@@ -204,6 +206,8 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     offer(RANK.daily, () => (engine.daily().claimable && hooks.giftDue() ? plain('daily', giftIcon, 'Daily gift', 'Your gift is waiting', 'Open') : null));
     offer(RANK.keys, () => {
       const { keys } = s.vault;
+      // the button arrives and the Vault introduces itself before anyone is sent there
+      if (toCome('vault') || !s.tips.includes('vault-intro')) return null;
       return keys >= KEYS_WAITING ? plain('keys', keyIcon, 'Treasure Vault', `You have ${formatNum(keys)} keys`, 'Open') : null;
     });
     offer(RANK.shelf, () => {
@@ -215,6 +219,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       return null;
     });
     offer(RANK.hammer, () => {
+      if (toCome('vault')) return null;
       const hammer = HAMMERS.find((h) => !s.ownedHammers.includes(h.id) && !seenHammers.has(h.id) && s.gems >= h.gemCost);
       return hammer ? plain('hammer', hammersIcon, 'New hammer', `You can buy ${hammer.name}`, 'Shop') : null;
     });

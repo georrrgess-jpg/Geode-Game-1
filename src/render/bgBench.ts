@@ -133,19 +133,29 @@ export interface Outdoors {
   dressing: () => void;
 }
 
-export function paintBench(ctx: Ctx, g: Geo, era: number, out: Outdoors | null = null): void {
-  const img = art(`bench-${era}`);
+/** The bench from back to front, in parts that can each have a frame of their own. */
+export function benchSteps(ctx: Ctx, g: Geo, era: number, out: Outdoors | null = null): Array<() => void> {
   const light = out ? out.light : null;
-  if (out) {
-    // It stands on the ground there: shade gathers behind it.
-    ao(ctx, 0, g.backY - 20 * g.s, g.W, 20 * g.s, 'bottom', 0.5);
-  }
-  benchTop(ctx, g, era, img, light);
-  plinth(ctx, g, era, light);
-  // Where the geode rests.
-  shadow(ctx, g.cx + g.r * 0.08, g.gy + g.r * 0.9, g.r * 0.95, g.r * 0.17, 0.45);
-  shadow(ctx, g.cx, g.gy + g.r * 0.86, g.r * 0.68, g.r * 0.09, 0.55);
-  edgeProps(ctx, g, era);
-  front(ctx, g, era, img);
-  out?.dressing();
+  return [
+    () => {
+      // It stands on the ground there: shade gathers behind it.
+      if (out) ao(ctx, 0, g.backY - 20 * g.s, g.W, 20 * g.s, 'bottom', 0.5);
+      benchTop(ctx, g, era, art(`bench-${era}`), light);
+    },
+    () => {
+      plinth(ctx, g, era, light);
+      // Where the geode rests.
+      shadow(ctx, g.cx + g.r * 0.08, g.gy + g.r * 0.9, g.r * 0.95, g.r * 0.17, 0.45);
+      shadow(ctx, g.cx, g.gy + g.r * 0.86, g.r * 0.68, g.r * 0.09, 0.55);
+      edgeProps(ctx, g, era);
+    },
+    () => {
+      front(ctx, g, era, art(`bench-${era}`));
+      out?.dressing();
+    },
+  ];
+}
+
+export function paintBench(ctx: Ctx, g: Geo, era: number): void {
+  for (const step of benchSteps(ctx, g, era)) step();
 }

@@ -380,6 +380,9 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   let downAt = 0;
   let releaseTimer = 0;
 
+  /** The layout changed while the button was down: take its place again once it has settled. */
+  let unmeasured = false;
+
   const release = (): void => {
     if (!crack.classList.contains('is-down') || releaseTimer) return;
     releaseTimer = window.setTimeout(() => {
@@ -401,6 +404,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
         ],
         { duration: 360, easing: 'ease-out' },
       );
+      if (unmeasured) window.setTimeout(measure, 380);
     }, Math.max(0, MIN_PRESS_MS - (performance.now() - downAt)));
   };
 
@@ -412,7 +416,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   let crackBox: DOMRect | null = null;
   const measure = (): void => {
     // not while it is pressed or bouncing, when it is not its own size
-    if (crack.classList.contains('is-down')) return;
+    unmeasured = crack.classList.contains('is-down');
+    if (unmeasured) return;
     shellBox = root.getBoundingClientRect();
     crackBox = crack.getBoundingClientRect();
   };
@@ -519,6 +524,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     }
     setText(feverCount, view.feverActive ? `${Math.ceil(view.feverTimeLeft)}s` : `${charge}/${need}`);
     setClass(crack, 'is-fever', view.feverActive);
+    setClass(root, 'is-fever', view.feverActive);
     setClass(crack, 'is-near', !view.feverActive && charge >= need - 2);
     if (charged >= 0 && charge > charged) pop(crack.querySelector('.crack-count')!, 1.35, 320);
     charged = charge;

@@ -58,7 +58,6 @@
 .gq-take { display: flex; align-items: center; justify-content: center; align-self: stretch; min-height: 46px; border-radius: 14px; }
 #hud .gq-take { padding: 3px 4px; }
 .gq-take em { font-style: normal; font-family: var(--display); font-size: 14px; line-height: 1.1; white-space: nowrap; }
-#hud .gq-take:not(.is-ready) { background: rgba(90, 55, 20, 0.14); box-shadow: inset 0 2px 4px rgba(90, 50, 10, 0.3); color: #7a4f30; }
 .is-hero .gq-take.is-ready { min-height: 56px; }
 .is-hero .gq-take.is-ready em { font-size: 24px; letter-spacing: 0.04em; }
 .gq-take.is-ready { animation: gq-call 0.7s ease-in-out infinite alternate; }
@@ -191,7 +190,7 @@ canvas.gt-pic { width: 62px; height: 60px; filter: none; }
 .st-switch span { font-family: var(--display); font-size: 15px; line-height: 1.1; }
 .st-switch em { position: relative; display: flex; align-items: center; justify-content: flex-end; width: 64px; height: 30px; padding: 0 9px; border-radius: 16px; background: #041b1f; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6), 0 0 0 1.5px var(--wood-ink), 0 0 0 3px #4d6f6c; font-style: normal; font-size: 11px; font-weight: 900; color: #a9d4cc; }
 .st-switch em b { position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #e6efee, #7d9694 75%); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 2px 3px rgba(0, 0, 0, 0.5); transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1); }
-.st-switch.is-on em { justify-content: flex-start; background: linear-gradient(180deg, #0c8a52, #2fd584); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4), 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass); color: #fff; }
+.st-switch.is-on em { justify-content: flex-start; background: linear-gradient(180deg, #0a6b40, #12935a); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4), 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass); color: #fff; }
 .st-switch.is-on em b { transform: translateX(34px); background: radial-gradient(circle at 35% 28%, #fff, #ffd34d 45%, #c27a06); }
 
 #hud .st-slider { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 7px 1px 2px; pointer-events: auto; }

@@ -225,6 +225,8 @@ export const skillsSheet: SheetFactory = (ctx) => {
         } else {
           const st = engine.state();
           const left = Math.max(1, Math.ceil(xpForLevel(st.artisanLevel) - st.artisanXp));
+          tone = 'btn-wait';
+          learn.style.setProperty('--p', String(st.artisanXp / xpForLevel(st.artisanLevel)));
           html = info.spent >= SKILL_POINTS_MAX
             ? '<span>No points</span>'
             : `<span>No points to spend</span><small>Next in ${formatNum(left)} XP (level ${st.artisanLevel + 1})</small>`;

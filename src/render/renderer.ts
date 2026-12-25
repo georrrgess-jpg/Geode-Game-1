@@ -30,7 +30,7 @@ import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
   type Grip, type Posed, type SwingKeys,
 } from './hammerSwing';
-import { makeCanvas, perf, pinDensity } from './geodeUtil';
+import { makeCanvas, pinDensity } from './geodeUtil';
 import { Rehearsal } from './rehearsal';
 import { Vfx } from './vfx';
 
@@ -156,7 +156,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   // Reused every frame so the loop does not allocate.
   const geodeOpts = {} as GeodeDrawOptions;
-  const bgView: BackgroundView = { era: 0, place: 1, time: 0, feverActive: false };
+  const bgView: BackgroundView = { era: 0, place: 0, time: 0, feverActive: false };
   let keys: SwingKeys | null = null;
   let keysVisual: HammerVisual | null = null;
 
@@ -180,11 +180,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   const rehearsal = new Rehearsal(vfx.headline);
   const debug = typeof window === 'undefined' ? undefined : window.__GEODE_DEBUG__;
-  // for tests: pictures made and pixels read back since the last blow, and whether the next break is ready
-  if (debug) {
-    Object.assign(debug, { perf });
-    Object.defineProperty(debug, 'rehearsed', { get: () => rehearsal.done, enumerable: true, configurable: true });
-  }
+  // for tests: whether everything the waiting rock's break needs is painted
+  if (debug) Object.defineProperty(debug, 'rehearsed', { get: () => rehearsal.done, enumerable: true, configurable: true });
 
   let heldRoom: HTMLCanvasElement | null = null;
   let heldStep = NaN;
@@ -627,7 +624,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       worldTransform(ox, oy, mag);
       pushIn();
       bgView.era = view.era;
-      bgView.place = view.selectedTier;
+      if (!paused || bgView.place === 0) bgView.place = view.selectedTier; // a trip ordered from a sheet starts once the sheet is gone
       bgView.time = view.time;
       bgView.feverActive = view.feverActive;
       if (view.split && !view.recut) drawHeldRoom();
@@ -806,7 +803,6 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           }
           return;
         case 'impact':
-          perf.canvases = perf.readbacks = 0;
           impactGrade = e.grade;
           if (!e.isAuto) lastHitGrade = e.grade;
           if (!e.isAuto) {

@@ -441,7 +441,7 @@
 .obj-ico { flex: none; width: calc(var(--obj-h) - 8px); height: calc(var(--obj-h) - 8px); filter: drop-shadow(0 3px 1px rgba(20, 6, 0, 0.55)); }
 .obj-body { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; }
 .obj-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; line-height: 1; }
-.obj-top small { font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: #ffd86b; text-shadow: 0 1px 0 var(--ink); }
+.obj-top small { font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: #ffd86b; text-shadow: var(--outline-sm); }
 .obj-top b { flex: none; font-family: var(--display); font-weight: 400; font-size: 13px; color: var(--jade-hi); text-shadow: 0 1px 0 var(--ink); }
 .obj-text {
   display: -webkit-box;
@@ -451,7 +451,7 @@
   font-family: var(--display);
   font-size: clamp(12.5px, 3.8cqw, 15px);
   line-height: 1.1;
-  text-shadow: 0 1.5px 0 var(--ink);
+  text-shadow: var(--outline-sm);
 }
 .objective:not(.is-act) .obj-text { display: block; white-space: nowrap; text-overflow: ellipsis; }
 .obj-bar { display: block; height: 7px; margin-top: 1px; overflow: hidden; border-radius: 4px; background: rgba(2, 20, 22, 0.75); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); }
@@ -777,7 +777,7 @@
 #hud .upcard.can-buy .up-buy {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.12) 46%, transparent 48%),
-    linear-gradient(180deg, #7dffae, #25d066 55%, #079445);
+    linear-gradient(180deg, #1fb868, #0b8f4c 55%, #056b3a);
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.85), inset 0 -4px 0 rgba(0, 70, 30, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3px #fffbe0, 0 0 0 4.5px var(--ink), 0 5px 0 3.5px #07603a;
 }
 #hud .upcard .up-buy.pressable.is-down:not(:disabled) { translate: 0 4px; box-shadow: inset 0 2px 4px rgba(0, 40, 20, 0.45), 0 0 0 1.5px var(--ink); }
@@ -1042,6 +1042,8 @@
 .crack-twinks i:nth-child(3) { right: 4%; top: 1px; width: 13px; height: 13px; }
 /* the fever charge: a gold gauge rising along the foot of the button */
 .crack-fever { position: absolute; inset: 0; display: block; }
+/* its empty groove, so a first sliver of gold reads as the start of a gauge */
+.crack-fever::before { content: ''; position: absolute; inset: auto 0 0; height: 9px; background: rgba(2, 44, 32, 0.62); box-shadow: 0 -1.5px 0 var(--ink); }
 .crack-fever > i {
   position: absolute;
   inset: auto 0 0;
@@ -1148,6 +1150,9 @@
 .crack.is-fever .crack-face { background: linear-gradient(180deg, #c0521a, #6a1c10); box-shadow: inset 0 0 0 2.5px #fff3b0, 0 0 0 2px var(--ink), 0 5px 0 1px #4a1208, 0 6px 0 2.5px var(--ink); }
 .crack.is-fever .crack-fever > i { height: 100%; background: repeating-linear-gradient(115deg, #ffe44d 0 14px, #ff8a0a 14px 28px); transition: none; }
 .crack.is-fever .crack-text { color: #fff8c8; animation: fever-text 0.35s ease-in-out infinite alternate; }
+/* the busiest moment of the game: only the button burns, everything else stays lit and still */
+#hud.is-fever .objective.is-act .goal-pill::before, #hud.is-fever .obj-act::before, #hud.is-fever .obj-act::after,
+#hud.is-fever .crack-face::after, #hud.is-fever .crack-ico { animation: none; }
 @keyframes fever-glow {
   from { opacity: 0.45; }
   to { opacity: 1; }
@@ -1379,6 +1384,7 @@
   /* five keys (with Skills) take a third column */
   .dock:has(.navbar > :nth-child(5)) { --nav-w: 168px; grid-template-columns: minmax(0, 1fr) 23% var(--nav-w); }
   .navbar:has(> :nth-child(5)) { grid-template-columns: repeat(3, 1fr); }
+  .navbar > :nth-child(5):last-child { grid-column: span 2; }
   .nav-btn { height: auto; min-height: 44px; }
   .nav-label { font-size: 11px; letter-spacing: 0; }
   .nav-btn .dot { top: -3px; right: -4px; }

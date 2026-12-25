@@ -273,6 +273,9 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
   --rim: #e3b454;
   --edge: #3a1f0e;
   --fill: calc(clamp(0, var(--p), 1) * 100%);
+}
+/* a button that also has a face of its own (the vault's two) must still look like a well while it waits */
+#hud .btn-wait {
   background:
     linear-gradient(270deg, #ffe58a 3px, rgba(255, 196, 60, 0.4) 3px, transparent 22px) 0 0 / var(--fill) 100% no-repeat,
     linear-gradient(180deg, #ffd45e 3px, transparent 3px calc(100% - 4px), #ffd45e 0) 0 0 / var(--fill) 100% no-repeat,

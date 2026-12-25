@@ -1371,7 +1371,7 @@ export function drawStageHammer(
   ctx.scale(s / Math.sqrt(long), s * long);
   // Heads differ in reach. Slide along the face so it meets the rock where the hammer would
   // (only as the swing comes down: at rest the grip stays where the hand is).
-  ctx.translate(clamp(-pose.angle / 1.29, 0, 1) * (meta.face * big - hammerDesign(visual).face), 0);
+  ctx.translate(clamp(-pose.angle / 1.1, 0, 1) * (meta.face * big - hammerDesign(visual).face), 0);
   // the finer skins are bigger in the hand, growing upward so the pommel stays where it was
   ctx.translate(0, GROW_FROM);
   ctx.scale(big, big);

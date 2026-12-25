@@ -92,7 +92,7 @@ export function computeStage(l: Layout): Stage {
   const room = barTop - 4 - clearTop;
   // The rock is the star: as big as the width, or the height between the plate and the meter, allows.
   const r = Math.max(wide ? 38 : 44, Math.min(
-    w * 0.315, 170, room / (crown + rooted), wide ? Infinity : (barTop - 4 - JEWEL) / (PEAK + rooted),
+    w * 0.3, 170, room / (crown + rooted), wide ? Infinity : (barTop - 4 - JEWEL) / (PEAK + rooted),
   ));
   const gx = w / 2;
   const slack = Math.max(0, room - (crown + rooted) * r);

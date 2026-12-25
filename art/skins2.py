@@ -692,7 +692,6 @@ def bubblegum_glass():
 
 
 def _gum(color):
-    c = lin(color)
     gumball(9, color, (0, 0, 0))
 
 

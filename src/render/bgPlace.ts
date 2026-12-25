@@ -71,10 +71,12 @@ function start(tier: number): Fetch {
   return f;
 }
 
-/** Starts the lazy load of a place and of the one after it. Cheap to call every frame. */
+/** Starts the lazy load of a place and of the ones next to it. Cheap to call every frame. */
 export function requestPlaceArt(tier: number): void {
-  start(tier);
+  const own = start(tier);
   start(tier + 1);
+  // the way back can wait until the place itself is here
+  if (tier > 1 && own.settled) start(tier - 1);
 }
 
 /** Whether the back picture can be painted without a decode in the middle of a frame. */
@@ -137,7 +139,10 @@ export interface PlaceFit {
  */
 export function placeFit(g: Geo): PlaceFit {
   const wide = g.W > (g.bottom - g.top) * 1.6;
-  const k = (Math.max(g.W, 0.93 * (g.bottom - g.top)) / PIC_W) * 1.03;
+  // On the narrowest phones buttons and rock leave little of the landmark: a step closer lets it
+  // stand further in. Any more would push the ground out of sight behind the bench.
+  const near = 1 + 0.08 * clamp((360 - g.W) / 40, 0, 1);
+  const k = (Math.max(g.W, 0.93 * (g.bottom - g.top)) / PIC_W) * 1.03 * near;
   // a little right of the tap spot, out from under the side buttons
   const aim = g.win.x + g.win.w / 2 + (wide ? 0 : g.r * 0.07);
   const x = clamp(aim - MARK.x * k, g.W - PIC_W * k, 0);

@@ -3,7 +3,7 @@
  * `window.localStorage` can throw, and then the save lives in memory for the rest of the session.
  */
 import { CRYSTALS, getTier, HAMMERS, MAX_TIER } from '../data/catalog';
-import { goalFor, type PinnedGoal } from '../data/rewards';
+import { goalFor, targetBeforeV7, type PinnedGoal } from '../data/rewards';
 import {
   ARTISAN_MAX, CHEST_EVERY, FEVER_EVERY, GOAL_SLOTS, legacyPowerCredit, SKILL_MAX, SKILL_POINTS_MAX,
   SKILL_ROW_LEVELS, TUTORIAL_DONE, xpForLevel,
@@ -79,8 +79,13 @@ function goalList(v: unknown): GoalState[] {
     if (goals.some((other) => other.index === index)) continue;
     const tier = int(g.tier, 1, MAX_TIER);
     const worth = int(g.worth, 0, MAX_AMOUNT);
-    const { target } = goalFor(index, tier, worth || getTier(tier).baseValue);
-    goals.push({ index, tier, progress: int(g.progress, 0, target), ...(worth ? { worth } : {}) });
+    const aim = worth || getTier(tier).baseValue;
+    const today = goalFor(index, tier, aim).target;
+    // A goal without a target was handed out before v7, when it could be lower than today.
+    const target = Math.min(today, int(g.target, 1, MAX_AMOUNT, 0) || targetBeforeV7(index, aim));
+    goals.push({
+      index, tier, progress: int(g.progress, 0, target), ...(worth ? { worth } : {}), ...(target < today ? { target } : {}),
+    });
   }
   return goals;
 }

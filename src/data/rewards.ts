@@ -115,8 +115,11 @@ interface Template {
 export const GOAL_LAPS = 12;
 const goalSteps = (lap: number): number => Math.min(3, lap) + Math.max(0, Math.min(GOAL_LAPS, lap) - 3) / 3;
 
-/** A coin goal remembers what a crack was worth when it was handed out, so its target stays put. */
-export type PinnedGoal = GoalState & { worth?: number };
+/**
+ * A goal on the board remembers its target, and a coin goal also what a crack was worth when it was handed
+ * out, so neither a richer player nor a new goal table moves it.
+ */
+export type PinnedGoal = GoalState & { worth?: number; target?: number };
 
 /** From this lap on "Buy an upgrade" asks for one, not two. */
 const UPGRADE_GOAL_EASES = 3;
@@ -156,27 +159,49 @@ function goalTitle(type: GoalType, n: number): string {
   }
 }
 
+const templateOf = (index: number): { t: Template; lap: number } =>
+  index < FIRST.length
+    ? { t: FIRST[index]!, lap: 0 }
+    : { t: CYCLE[(index - FIRST.length) % CYCLE.length]!, lap: Math.floor((index - FIRST.length) / CYCLE.length) };
+
 /**
  * Goal number `index` (0, 1, 2 ...) as handed out at `tier`. `aim` is the crack worth a coin goal's
  * target is set by (the one at hand-out), `pay` the one a coin reward is paid at (the current one).
+ * `held` is the target a goal already on the board came with: it counts unless today's is lower.
  */
 export function goalFor(
-  index: number, tier: number, aim: number = worthSource(tier), pay: number = worthSource(),
+  index: number, tier: number, aim: number = worthSource(tier), pay: number = worthSource(), held = Infinity,
 ): GoalDef {
-  const lap = index < FIRST.length ? 0 : Math.floor((index - FIRST.length) / CYCLE.length);
-  const t = index < FIRST.length ? FIRST[index]! : CYCLE[(index - FIRST.length) % CYCLE.length]!;
+  const { t, lap } = templateOf(index);
   const steps = goalSteps(lap);
   const raw = Math.min(t.most ?? Infinity, t.target + (t.grow ?? 0) * steps);
   const count = raw < 20 ? Math.floor(raw + 1e-9) : Math.round(raw / 5) * 5;
-  const target =
+  const target = Math.min(
+    held,
     t.type === 'coins' ? crackReward(count, aim)
     // Upgrades get dearer and rarer, so this one shrinks instead.
     : t.type === 'upgrade' && lap >= UPGRADE_GOAL_EASES ? 1
-    : count;
+    : count,
+  );
   const rewards: Reward[] = t.coinCracks
     ? [priced(coins((t.coinCracks * count) / t.target), pay)]
     : [gems(Math.floor((t.gems ?? 5) + (t.gemGrow ?? 0) * steps + 1e-9))];
   return { type: t.type, target, title: goalTitle(t.type, target), rewards };
+}
+
+/**
+ * The target of a goal handed out before goals carried theirs (v6 and older): counts grew for three laps and
+ * then stood still. A goal finished back then must still be finished when its save is loaded today.
+ */
+export function targetBeforeV7(index: number, aim: number): number {
+  const { t, lap } = templateOf(index);
+  switch (t.type) {
+    case 'coins': return crackReward(t.target * (1 + Math.min(3, lap)), aim);
+    case 'streak': return Math.min(8, t.target + lap);
+    case 'mega': case 'fever': case 'recut': return t.target + Math.min(2, lap);
+    case 'upgrade': return t.target;
+    default: return t.target * (1 + Math.min(3, lap));
+  }
 }
 
 // ---------- Chest ----------

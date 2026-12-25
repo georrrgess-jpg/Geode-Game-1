@@ -102,7 +102,7 @@ function driftFrom(def: TitanDef, anchor: number): Point {
 function decoyAnchor(def: TitanDef, tier: number, phase: Phase, pair: readonly number[], rand: () => number): number {
   const taken: Point[] = pair.flatMap((anchor): Point[] => {
     const from = def.anchors[anchor]!;
-    if (phase !== DRIFT_PHASE) return [from];
+    if (phase < DRIFT_PHASE) return [from];
     const [dx, dy] = driftFrom(def, anchor);
     const seconds = closeTime(tier, phase, DRIFT_RANK);
     return [from, [from[0] + dx * seconds, from[1] + dy * seconds]];
@@ -132,7 +132,7 @@ function layOut(def: TitanDef, tier: number, rank: TitanRank): Group[] {
     const size = PHASE_GROUP[phase];
     return Array.from({ length: PHASE_SPOTS[phase] / size }, (_, n): Group => {
       const anchors = order.slice(id, id + size);
-      const drifts = rank >= DRIFT_RANK && phase === DRIFT_PHASE;
+      const drifts = rank >= DRIFT_RANK && phase >= DRIFT_PHASE;
       const weak = anchors.map((anchor) => place('weak', anchor, drifts, id++));
       if (rank < DECOY_RANK || !DECOY_PAIRS[phase]!.includes(n)) return { phase, weak, spots: weak };
       const decoy = place('decoy', decoyAnchor(def, tier, phase, anchors, rand), false, decoyId++);
@@ -260,12 +260,12 @@ export function createFight(def: TitanDef, tier: number, rank: TitanRank = 1): T
       let hit: Spot | null = null;
       for (const spot of groups[turn]!.spots) {
         if (spot.over || spot.opensAt > view.time) continue;
-        if (Math.hypot(x - spot.open.x, y - spot.open.y) > SPOT_RADIUS) continue;
+        if (!(Math.hypot(x - spot.open.x, y - spot.open.y) <= SPOT_RADIUS)) continue; // also when a side of the picture was 0
         if (!hit || spot.open.ring < hit.open.ring) hit = spot;
       }
       if (!hit) return null;
       const { id, kind } = hit.open;
-      const seen = view.time - Math.min(MAX_TAP_LATE, Math.max(0, late));
+      const seen = view.time - Math.min(MAX_TAP_LATE, Math.max(0, late || 0));
       const grade = kind === 'decoy' ? 'MISS' : gradeFor(ringOf(hit, seen));
       spend(hit, grade);
       refresh();
