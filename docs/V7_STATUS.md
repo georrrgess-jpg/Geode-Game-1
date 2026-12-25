@@ -1,6 +1,7 @@
 # Where the v7 update stands
 
 Read this first when picking the work up in a new session. It is kept current at every milestone.
+The rules for working beside other chats are in `CLAUDE.md`; preferences and handoffs are in `docs/HANDOFF.md`.
 
 ## Safe points
 - **Last fully tested version:** commit `0cee8e3` (598 unit tests, 23 browser tests, layout gate at seven sizes),
@@ -56,4 +57,4 @@ Read this first when picking the work up in a new session. It is kept current at
 - Art is checked by the lead from one picture sheet, not by separate reviewers.
 - Each wave is finished, tested, saved and put on the link before the next starts, so stopping after
   any wave leaves a complete game.
-- All work stops at 13:00 UTC on 25 December 2026.
+- All work stops at 13:00 UTC on 25 December 2026. (That stop was for this push only. It is over.)

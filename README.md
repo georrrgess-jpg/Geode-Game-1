@@ -101,3 +101,8 @@ npm run test:e2e
 The design is in `docs/DESIGN_V6.md`, on top of `docs/DESIGN_V5.md`, `docs/DESIGN_V4.md`, `docs/DESIGN_V3.md`, `docs/DESIGN_V2.md` and `docs/CONTRACT.md`;
 the newest wins where they differ.
 `docs/ANALYSIS.md` is an audit of pacing, accessibility and robustness.
+
+## Working on it from several chats or accounts
+
+Start with `CLAUDE.md` (branches, worktrees, claims, merging), then `docs/HANDOFF.md` (preferences and handoff notes) and
+`docs/V7_STATUS.md` (what is done and open). The newest design is `docs/DESIGN_V7.md`.
