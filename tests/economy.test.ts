@@ -22,12 +22,12 @@ describe('cost curves', () => {
   it('follows the hammer, luck and chisel formulas', () => {
     expect([1, 2, 3, 4, 5].map(B.hammerCost)).toEqual([60, 120, 250, 400, 700]);
     expect([1, 2, 3, 4].map(B.luckCost)).toEqual([600, 900, 1400, 2200]);
-    expect([1, 2, 3, 4].map(B.chiselCost)).toEqual([1500, 2800, 5000, 9000]);
-    expect(B.chiselUpgradeCost(0)).toBe(1500);
-    expect(B.chiselUpgradeCost(1)).toBe(2800);
+    expect([1, 2, 3, 4].map(B.chiselCost)).toEqual([1800, 3000, 5500, 10000]);
+    expect(B.chiselUpgradeCost(0)).toBe(1800);
+    expect(B.chiselUpgradeCost(1)).toBe(3000);
     expect(B.upgradeCost('hammer', 2)).toBe(B.hammerCost(2));
     expect(B.upgradeCost('luck', 2)).toBe(B.luckCost(2));
-    expect(B.upgradeCost('chisel', 0)).toBe(1500);
+    expect(B.upgradeCost('chisel', 0)).toBe(1800);
   });
 
   it('only ever asks a round price', () => {
@@ -72,7 +72,7 @@ describe('cost curves', () => {
     expect(B.hammerValueMult(6)).toBeCloseTo(2);
     expect(B.hammerValueMult(21)).toBeCloseTo(5 * B.POWER_SURGE_MULT ** 2);
     expect(B.xpForLevel(1)).toBe(100);
-    expect(B.xpForLevel(2)).toBe(300);
+    expect(B.xpForLevel(2)).toBe(290);
   });
 });
 
@@ -143,7 +143,7 @@ describe('mastery', () => {
 describe('streak, grades and values', () => {
   it('climbs the streak ladder', () => {
     const ladder = [0, 1, 2, 3, 4, 5, 9, 10, 15, 20, 30, 50, 80].map((n) => B.streakMult(n));
-    expect(ladder).toEqual([1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.5, 1.8, 1.9, 2, 2.2, 3, 3]);
+    expect(ladder).toEqual([1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.5, 1.7, 1.8, 1.9, 2.1, 2.6, 2.6]);
   });
 
   it('uses the grade and rarity multipliers', () => {
@@ -292,7 +292,7 @@ describe('catalog integrity', () => {
     expect(TIERS).toHaveLength(8);
     expect(MAX_TIER).toBe(8);
     expect(TIERS.map((t) => t.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 6e4, 8e5, 1.5e7, 1e8, 1e9, 1.5e10, 2.5e11]);
+    expect(TIERS.map((t) => t.unlockCost)).toEqual([0, 6e4, 8e5, 1.6e7, 1.6e8, 1.2e9, 2e10, 6e11]);
     expect(TIERS.map((t) => t.baseValue)).toEqual([10, 30, 80, 200, 500, 1500, 4000, 10000]);
     expect(new Set(TIERS.map((t) => t.place)).size).toBe(8);
     expect(new Set(TIERS.map((t) => t.silhouette)).size).toBe(8);

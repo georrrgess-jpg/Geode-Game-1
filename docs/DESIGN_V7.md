@@ -193,7 +193,7 @@ Shared types (in `src/shared/types.ts`): `RockLook { mirror, tilt, scale, hue, b
   words slam across the rock and are gone in 0.45 s. Twin rocks show both crystals. First finds get
   a NEW stamp, the count and a flight to the Crystals tab. Keys fly to the Vault button, no words.
 - **Gold Fever** is an 8 second frenzy with no needle: small gold rocks pour in, every tap strikes,
-  a giant rock ends it, a total counts up against the player's best. Worth about 8 Perfect cracks.
+  a giant rock ends it, a total counts up against the player's best. Worth about 6 Perfect cracks (8 opened the places too early).
 - **Streak ladder** at 5, 10, 15, 20, 30, 50 with prizes (2 gems, a key, a sure Rare, a chest, 2
   keys, a golden rock), pay up to x3, the needle 3% faster a step, flames on the hammer. A Good drops
   one step; only a Miss ends it. A step pays once per streak.

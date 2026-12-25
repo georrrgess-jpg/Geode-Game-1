@@ -3,7 +3,7 @@
  * top. The rules are in src/game/frenzy.ts; this only draws what they say.
  */
 import type { FrenzyShow } from '../game/frenzy';
-import { COUNT_TIME, dropTime } from '../game/frenzy';
+import { BACK_V, COUNT_TIME, FRONT_V, dropTime } from '../game/frenzy';
 import type { Stage } from '../shared/layout';
 import { formatNum } from '../shared/theme';
 import type { FrenzyRock, RenderView } from '../shared/types';
@@ -188,7 +188,7 @@ function drawRock(ctx: Ctx, s: Stage, r: FrenzyRock): void {
   const x = rockX(s, r);
   const y = rockY(s, r);
   // a shadow on the bench that tightens as the rock comes down
-  const floor = r.giant ? s.benchY : s.geode.y + s.geode.r * ((r.r < 0.45 ? -0.1 : 0.46) + FLOOR * r.r);
+  const floor = r.giant ? s.benchY : s.geode.y + s.geode.r * ((r.r < 0.6 ? BACK_V : FRONT_V) + FLOOR * r.r);
   const near = clamp(1 - (floor - (y + R * FLOOR)) / (s.geode.r * 2), 0, 1);
   ctx.globalAlpha = 0.42 * near;
   ctx.fillStyle = '#2A1002';

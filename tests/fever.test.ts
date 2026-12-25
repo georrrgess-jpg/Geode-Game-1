@@ -36,13 +36,13 @@ const mean = (n: number, of: (seed: number) => number): number =>
   Array.from({ length: n }, (_, i) => of(i * 71 + 5)).reduce((a, b) => a + b, 0) / n;
 
 describe('what a frenzy pays', () => {
-  it('8 Perfect cracks for an average one, less for a slow hand, never more than 12', () => {
-    expect(mean(40, (s) => play(22, 8, s).pay)).toBeCloseTo(8, 0);
+  it('about 6 Perfect cracks for an average one, less for a slow hand, never more than 12', () => {
+    expect(mean(40, (s) => play(22, 8, s).pay)).toBeCloseTo(5.8, 0);
     const slow = mean(40, (s) => play(10, 4, s).pay);
-    expect(slow).toBeGreaterThan(3);
-    expect(slow).toBeLessThan(4.5);
+    expect(slow).toBeGreaterThan(2);
+    expect(slow).toBeLessThan(3.5);
     const superb = mean(40, (s) => play(35, 18, s).pay);
-    expect(superb).toBeGreaterThan(10);
+    expect(superb).toBeGreaterThan(7.5);
     expect(superb).toBeLessThanOrEqual(12);
     expect(play(500, 100).pay).toBeLessThanOrEqual(12);
   });

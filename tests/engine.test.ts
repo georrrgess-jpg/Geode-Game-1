@@ -209,6 +209,9 @@ describe('Mega-Geodes', () => {
     h.step(0.5);
     const first = speed();
     strike(h);
+    // the needle stands until the weak spots have opened and closed again
+    h.until(() => h.engine.view().megaSpots !== null, 1);
+    h.until(() => h.engine.view().megaSpots === null, 2);
     h.step(B.HIT_RECOVER_TIME + 0.05);
     expect(speed() / first).toBeCloseTo(B.MEGA_SPEEDUP, 1);
   });

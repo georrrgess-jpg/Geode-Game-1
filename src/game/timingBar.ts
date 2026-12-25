@@ -792,17 +792,6 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     }
   }
 
-  // blows landed on a Mega-Geode
-  const g = view.geode;
-  if (g.isMega && !split) {
-    // under the meter; above its left end while the fever countdown has that strip
-    const y = view.feverActive ? rect.y - 15 : rect.y + h + (h <= 20 ? 9 : 11);
-    for (let i = 0; i < g.hitsNeeded; i++) {
-      const px = view.feverActive ? rect.x + 12 + i * 17 : middle + (i - (g.hitsNeeded - 1) / 2) * 19;
-      if (i < g.hitsDone) jewel(ctx, px, y, 5.5, 6, '#FFFFFF', '#FFD84A', '#D98200');
-      else jewel(ctx, px, y, 5.5, 6, '#6FB8AE', '#23706A', '#0B3F3C');
-    }
-  }
   ctx.restore();
 }
 

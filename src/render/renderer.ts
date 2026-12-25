@@ -821,7 +821,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       vfx.verdict.draw(ctx, stage, d, foot, reduced);
       // the coins come out from behind the sum, so it can always be read
       vfx.drawCoins(ctx);
-      vfx.pay.draw(ctx, stage.geode.x, foot, stage.geode.r, layout.width - 24, d, reduced);
+      // and it stands clear of the name on the plate below it
+      vfx.pay.draw(ctx, stage.geode.x, Math.min(foot, stage.bar.y - 35), stage.geode.r, layout.width - 24, d, reduced);
       // one thing at a time in the news band: the grade, then the news
       if (!view.recut && !view.frenzy && !vfx.words && !vfx.hushed && !vfx.headline.busy) {
         vfx.banner.draw(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, d, reduced);

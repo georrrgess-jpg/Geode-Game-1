@@ -45,7 +45,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Deep Amethyst', place: 'Amethyst Grotto', unlockCost: 15_000_000, baseValue: 200, shell: '#3B2F4A', accent: '#D946EF', silhouette: 'slate',
+    name: 'Deep Amethyst', place: 'Amethyst Grotto', unlockCost: 16_000_000, baseValue: 200, shell: '#3B2F4A', accent: '#D946EF', silhouette: 'slate',
     crystals: [
       ['Plum Quartz', '#8E4A8E', '#D9A3D9', 'point'],
       ['Lilac Cluster', '#B99BF0', '#EBDFFF', 'cluster'],
@@ -56,7 +56,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Frost Geode', place: 'Frozen Cavern', unlockCost: 100_000_000, baseValue: 500, shell: '#334155', accent: '#00E5FF', silhouette: 'frost',
+    name: 'Frost Geode', place: 'Frozen Cavern', unlockCost: 160_000_000, baseValue: 500, shell: '#334155', accent: '#00E5FF', silhouette: 'frost',
     crystals: [
       ['Ice Shard', '#BDEBFF', '#FFFFFF', 'shard'],
       ['Glacier Quartz', '#8AD0E8', '#E0F8FF', 'point'],
@@ -67,7 +67,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Obsidian Magma', place: 'Magma Rift', unlockCost: 1_000_000_000, baseValue: 1_500, shell: '#18181B', accent: '#F97316', silhouette: 'obsidian',
+    name: 'Obsidian Magma', place: 'Magma Rift', unlockCost: 1_200_000_000, baseValue: 1_500, shell: '#18181B', accent: '#F97316', silhouette: 'obsidian',
     crystals: [
       ['Charred Glass', '#4B4453', '#FF9A5A', 'shard'],
       ['Ember Flint', '#C2501F', '#FFB36B', 'nugget'],
@@ -78,7 +78,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Gilded Royal', place: 'Royal Vault', unlockCost: 15_000_000_000, baseValue: 4_000, shell: '#44403C', accent: '#FACC15', silhouette: 'royal',
+    name: 'Gilded Royal', place: 'Royal Vault', unlockCost: 20_000_000_000, baseValue: 4_000, shell: '#44403C', accent: '#FACC15', silhouette: 'royal',
     crystals: [
       ['Gilt Calcite', '#EBC85E', '#FFF3BF', 'cluster'],
       ['Pearl Drop', '#F4ECE3', '#FFD9E8', 'drop'],
@@ -89,7 +89,7 @@ const TIER_ROWS: Array<{
     ],
   },
   {
-    name: 'Cosmic Meteor', place: 'Meteor Crater', unlockCost: 250_000_000_000, baseValue: 10_000, shell: '#1E1B4B', accent: '#A855F7', silhouette: 'meteor',
+    name: 'Cosmic Meteor', place: 'Meteor Crater', unlockCost: 600_000_000_000, baseValue: 10_000, shell: '#1E1B4B', accent: '#A855F7', silhouette: 'meteor',
     crystals: [
       ['Dust Fragment', '#9A8FB8', '#E5DCFF', 'nugget'],
       ['Moon Quartz', '#DCE3F5', '#FFFFFF', 'point'],

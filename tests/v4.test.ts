@@ -203,7 +203,7 @@ describe('level 60 and Mastery Stars', () => {
 
 describe('rank maximums', () => {
   it('raises the Power maximum every rank and lifts it at level 40', () => {
-    expect([1, 5, 10, 15, 20, 25, 30, 35].map(B.powerCap)).toEqual([15, 25, 45, 60, 85, 120, 150, 200]);
+    expect([1, 5, 10, 15, 20, 25, 30, 35].map(B.powerCap)).toEqual([15, 27, 45, 60, 85, 120, 150, 200]);
     expect(B.powerCap(4)).toBe(15);
     expect(B.powerCap(40)).toBe(Infinity);
   });
@@ -216,7 +216,7 @@ describe('rank maximums', () => {
     expect(h.engine.state().hammerLevel).toBe(15);
     h.debug.grantXp(1600); // levels 1 to 5
     expect(h.engine.state().artisanLevel).toBeGreaterThanOrEqual(5);
-    expect(h.engine.upgradeLimit('hammer').cap).toBe(25);
+    expect(h.engine.upgradeLimit('hammer').cap).toBe(27);
     expect(h.engine.buyHammer()).toBe(true);
   });
 
@@ -234,10 +234,10 @@ describe('rank maximums', () => {
   });
 
   it('pays gifted Power levels past the maximum as the coins they would cost', () => {
-    const h = setup({ artisanLevel: 5, hammerLevel: 24 });
+    const h = setup({ artisanLevel: 5, hammerLevel: 26 });
     const paid = h.engine.claimLevel(5)!; // +2 Power, room for one
-    expect(paid).toEqual([{ kind: 'power', amount: 1 }, { kind: 'coins', amount: B.hammerCost(25) }]);
-    expect(h.engine.state()).toMatchObject({ hammerLevel: 25, coins: B.hammerCost(25) });
+    expect(paid).toEqual([{ kind: 'power', amount: 1 }, { kind: 'coins', amount: B.hammerCost(27) }]);
+    expect(h.engine.state()).toMatchObject({ hammerLevel: 27, coins: B.hammerCost(27) });
   });
 
   it('hands out no "buy an upgrade" goal while everything is at its maximum', () => {

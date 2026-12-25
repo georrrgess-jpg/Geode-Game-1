@@ -1,8 +1,8 @@
 /**
  * Gold Fever as a frenzy: no needle, every tap is a strike, gold rocks pour in.
  *
- * The pay, in "Perfect cracks" (what a Perfect usually pays right now, luck and streak included): a small rock is 0.318 on
- * average and a tap on the giant 0.125, so 22 rocks and 8 taps make 22 x 0.318 + 8 x 0.125 = 8.0.
+ * The pay, in "Perfect cracks" (what a Perfect usually pays right now, luck and streak included): a small rock is 0.22 on
+ * average and a tap on the giant 0.125, so 22 rocks and 8 taps make 22 x 0.22 + 8 x 0.125 = 5.8.
  * Past 24 rocks and 12 giant taps the rest pay less, and nothing takes a fever past 12. All of it grows
  * with the length of the fever, so a longer one is worth having.
  */
@@ -49,7 +49,7 @@ export interface Frenzy {
   done(): boolean;
 }
 
-export const ROCK_PAY = 0.318;
+export const ROCK_PAY = 0.22;
 export const GIANT_TAP_PAY = 0.125;
 export const FULL_PAY_ROCKS = 24;
 export const FULL_PAY_TAPS = 12;
@@ -63,13 +63,16 @@ export const COUNT_TIME = 1.2;
 export const TOTAL_TIME = 2;
 /** A longer pause between two breaks ends the chain. */
 const CHAIN_GAP = 0.6;
+/** Where the front and the back row lie at rest. */
+export const FRONT_V = 0.35;
+export const BACK_V = -0.27;
 /** Broken rocks and the drops that replace them. */
 const SLOTS = [
-  { u: 0, v: 0.46, r: 0.5 },
-  { u: -1.04, v: 0.46, r: 0.48 },
-  { u: 1.04, v: 0.46, r: 0.48 },
-  { u: -0.53, v: -0.1, r: 0.41 },
-  { u: 0.53, v: -0.1, r: 0.41 },
+  { u: 0, v: FRONT_V, r: 0.64 },
+  { u: -1.34, v: FRONT_V, r: 0.62 },
+  { u: 1.34, v: FRONT_V, r: 0.62 },
+  { u: -0.69, v: BACK_V, r: 0.54 },
+  { u: 0.69, v: BACK_V, r: 0.54 },
 ] as const;
 const DROP_FROM = 2.1;
 const GRAVITY_TIME = 0.24;

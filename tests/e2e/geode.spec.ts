@@ -134,8 +134,8 @@ async function dismissOne(page: Page): Promise<boolean> {
   return true;
 }
 
-/** Waits until nothing blocks input and the game has stayed ready for a moment. */
-async function settle(page: Page): Promise<void> {
+/** Waits until nothing blocks input and a rock has stayed ready for a moment. A Gold Fever is played out unless `orFever`. */
+async function settle(page: Page, orFever = false): Promise<void> {
   const deadline = Date.now() + 30_000;
   let calm = 0;
   while (Date.now() < deadline) {
@@ -144,7 +144,7 @@ async function settle(page: Page): Promise<void> {
       continue;
     }
     const phase = await dbg(page, 'phase');
-    calm = phase === 'IDLE' || phase === 'FEVER' ? calm + 1 : 0;
+    calm = phase === 'IDLE' || (orFever && phase === 'FEVER') ? calm + 1 : 0;
     if (calm >= 4) return;
     await page.waitForTimeout(120);
   }
@@ -217,6 +217,8 @@ const HUD_IDS = [
   'coins', 'gems', 'artisan', 'settings-btn', 'tier-chip', 'chest-btn', 'vault-btn', 'goal-pill',
   'upgrade-hammer', 'upgrade-luck', 'upgrade-chisel', 'crack-btn', 'nav-map', 'shop-btn', 'nav-skills', 'shelf-btn', 'nav-goals',
 ];
+/** The ones on the stage itself. */
+const STAGE_IDS = ['tier-chip', 'chest-btn', 'vault-btn'];
 /** fever-strip is not listed: it is the fill inside the CRACK button and is checked separately. */
 const HUD_OPTIONAL = ['streak', 'mute-btn'];
 
@@ -650,12 +652,13 @@ test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and r
       await page.screenshot({ path: shot('02_perfect_split.png') });
     }
     if (!sawFever && (await dbg(page, 'totalCracks')) >= 10) {
-      await settle(page); // a re-cut offer holds back the next rock, and the fever with it
+      await settle(page, true); // a re-cut offer holds back the next rock, and the fever with it
       await expect.poll(() => dbg(page, 'feverActive'), { timeout: 8_000 }).toBe(true);
       sawFever = true;
-      await page.waitForTimeout(700); // banner and golden rain
+      await page.waitForTimeout(700); // the gold rocks have landed
       await page.screenshot({ path: shot('03_fever_or_recut.png') });
-      await expectMainHud(page, 'gold fever');
+      // the frenzy has the stage to itself: the place plate and the side buttons step out
+      await expectMainHud(page, 'gold fever', HUD_IDS.filter((id) => !STAGE_IDS.includes(id)));
     }
   }
   expect(await dbg(page, 'totalCracks')).toBeGreaterThanOrEqual(12);

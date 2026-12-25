@@ -108,7 +108,7 @@ export const floorCracks = (floor: number): number =>
  * included), so the dig follows the player's own pace. A dig takes a minute in which no rock is cracked,
  * so it pays well over the cracks missed.
  */
-export const DIG_PAY = 6.8;
+export const DIG_PAY = 8.8;
 // The average is kept in plain Good common cracks, so it follows upgrades and places at once.
 export const CRACK_AVG_START = 4;
 export const CRACK_AVG_WINDOW = 100;

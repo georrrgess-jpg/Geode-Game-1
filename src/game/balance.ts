@@ -86,14 +86,14 @@ export const HIT_RECOVER_TIME = 0.2; // between Mega-Geode hits
 export const SPAWN_TIME = 0.4; // drop-in; taps accepted from half of this
 export const MEGA_EVERY = 10;
 export const MEGA_HITS = 3;
-export const MEGA_BURST = 3;
+export const MEGA_BURST = 2;
 export const MEGA_SPEEDUP = 1.1; // needle speed factor per hit already landed
 export const FEVER_EVERY = 20;
 export const FEVER_EVERY_CRUSHER = 15;
 export const FEVER_DURATION = 8;
 export const FEVER_PAYOUT = 2;
 export const FEVER_ROCK_XP = 2; // for each small rock broken in the frenzy
-export const FEVER_ROCKS_PER_GEM = 2;
+export const FEVER_ROCKS_PER_GEM = 3;
 export const FEVER_NEEDLE_SPEED = 0.8;
 export const FEVER_ZONE_MULT = 2;
 export const AUTOSAVE_SECONDS = 5;
@@ -185,7 +185,7 @@ export const hammerValueMult = (L: number): number =>
 
 /** Fortune and Buddy turn steeper part of the way up, so there is still something to save for late on. */
 export const luckCost = priceSeries(600, 1.55, [[13, 1.76]]);
-export const chiselCost = priceSeries(1_500, 1.8, [[9, 2]]);
+export const chiselCost = priceSeries(1_700, 1.8, [[9, 2]]);
 /** Price of the upgrade from the current level (level 0 buys the unlock). */
 export const chiselUpgradeCost = (current: number): number => chiselCost(current + 1);
 
@@ -221,7 +221,7 @@ export const upgradeCost = (kind: UpgradeKind, level: number): number =>
  * The last entry lifts the limit for good.
  */
 export const POWER_CAPS: ReadonlyArray<{ level: number; cap: number }> = [
-  { level: 1, cap: 15 }, { level: 5, cap: 25 }, { level: 10, cap: 45 }, { level: 15, cap: 60 },
+  { level: 1, cap: 15 }, { level: 5, cap: 27 }, { level: 10, cap: 45 }, { level: 15, cap: 60 },
   { level: 20, cap: 85 }, { level: 25, cap: 120 }, { level: 30, cap: 150 }, { level: 35, cap: 200 },
   { level: 40, cap: Infinity },
 ];
@@ -301,7 +301,7 @@ export const BOOST_MULT = 2;
 
 /** What a streak pays from each step of the ladder on (src/game/streak.ts holds the prizes). */
 export const STREAK_LADDER: ReadonlyArray<readonly [number, number]> = [
-  [5, 1.5], [10, 1.8], [15, 1.9], [20, 2], [30, 2.2], [50, 3],
+  [5, 1.5], [10, 1.7], [15, 1.8], [20, 1.9], [30, 2.1], [50, 2.6],
 ];
 
 export function streakMult(streak: number, combo = 0): number {
@@ -377,7 +377,7 @@ export const ARTISAN_MAX = 60;
  * From ARTISAN_MAX on it is the price of each Mastery Star.
  */
 export const XP_FIRST = 100;
-export const XP_STEP = 200;
+export const XP_STEP = 190;
 export const xpForLevel = (level: number): number =>
   XP_FIRST + XP_STEP * (Math.min(ARTISAN_MAX, Math.max(1, Math.floor(level))) - 1);
 export const ROAD_MAX_LEVEL = ARTISAN_MAX;
