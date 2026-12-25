@@ -314,6 +314,7 @@ export const mapSheet: SheetFactory = (ctx) => {
   const summit = (): HTMLElement => {
     const info = engine.prestigeInfo();
     const stop = el('li', 'jm-summit');
+    stop.style.setProperty('--sky', placeSky(TIERS.length));
     const gate = button(
       `jm-gate${info.eligible ? ' is-ready' : ''}${info.unlocked ? '' : ' is-locked'}`,
       `<span class="jm-gate-star"><i></i>${shardIcon()}</span><span class="jm-gate-text"><small>The summit</small><b>Starlight Prestige</b><em>${
@@ -353,7 +354,9 @@ export const mapSheet: SheetFactory = (ctx) => {
       world.appendChild(summit());
       // highest first: the player climbs the page
       for (let tier = TIERS.length; tier >= 1; tier--) world.appendChild(place(tier));
-      world.appendChild(el('li', 'jm-start', '<span>The journey starts here</span>'));
+      const foot = el('li', 'jm-start', '<span>The journey starts here</span>');
+      foot.style.setProperty('--sky', placeSky(1));
+      world.appendChild(foot);
       scroller.append(world, rarityGuide(), rockGuide());
       root.append(headBox, scroller);
       // only the islands in view move; the browser tells which, so scrolling reads no layout

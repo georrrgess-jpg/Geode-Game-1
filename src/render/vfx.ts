@@ -331,13 +331,13 @@ export class Vfx {
       if (launched >= n) break;
       if (c.on) continue;
       // fanned evenly to both sides; every other one is thrown high, the rest low enough to hop
-      const side = (launched % 2 ? 1 : -1) * (0.25 + 0.75 * (((launched * 0.618) % 1) * 0.8 + rand(0, 0.2)));
+      const side = (launched % 2 ? 1 : -1) * (0.4 + 0.6 * (((launched * 0.618) % 1) * 0.8 + rand(0, 0.2)));
       const high = launched % 3 !== 0;
       c.on = true;
       c.gem = kind === 'gem';
-      c.x = x + side * 12;
+      c.x = x + side * spread * 0.4; // from beside the crystal, never through it
       c.y = y;
-      c.vx = side * spread * 3.1 * push;
+      c.vx = side * spread * 2.5 * push;
       c.vy = -(high ? rand(430, 620) : rand(230, 330)) * push;
       c.floor = floor;
       c.tx = tx;
@@ -345,7 +345,7 @@ export class Vfx {
       c.age = -delay;
       c.loose = (brisk ? 0.24 : 0.34) + launched * apart;
       c.dur = c.loose + (brisk ? rand(0.25, 0.29) : rand(0.36, 0.44));
-      c.size = kind === 'gem' ? 23 : 23;
+      c.size = 23;
       c.spin = rand(0, 3);
       launched++;
     }

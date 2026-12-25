@@ -37,6 +37,8 @@ export interface WalletTargets {
 const CARD_STEP = 0.3;
 /** A tap that hurries must not also collect: the button takes taps from anywhere only after this. */
 const ANYWHERE_MS = 420;
+/** A great prize is called out on the plaque itself. */
+const CHEERS = ['', '', 'Great prize!', 'Superb prize!'] as const;
 /** What is left of a sequence plays out in this long once the player taps. */
 const HURRY_MS = 260;
 /** The scenes are soft, large pictures: this is sharp enough and much cheaper than full density. */
@@ -311,6 +313,14 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     });
   };
 
+  /** The plaque turns over and calls out a great prize; an everyday one keeps its title. */
+  const cheer = (plaque: HTMLElement, grand: Grand): void => {
+    const word = CHEERS[grand];
+    if (!word) return;
+    plaque.querySelector('span')!.textContent = word;
+    plaque.classList.add('is-cheer');
+  };
+
   const turnLight = (light: Light, hue: string, age: number): void => {
     light.from = light.to;
     light.to = hue;
@@ -372,6 +382,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       const at = mouth();
       burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8'], 46, 170 + grand * 30);
       later(140, () => burst(fxLayer, at.x, at.y - 40, ['#FF6AD5', '#B78CFF', '#FFFFFF'], 30, 140));
+      later(520, () => cheer(title, grand));
       later(done, () => collectButton(n, actions, 'chest-claim', tiles, rewards, bank));
     };
     n.addEventListener('click', open);
@@ -520,6 +531,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
           sound.ui('chestOpen');
           const at = mouth();
           burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF6AD5', '#2FE6C8'], 44, 180);
+          cheer(title, grand);
           week.querySelector<HTMLElement>('.is-today')?.classList.add('is-got', 'just-got');
           tiles.forEach((t) => t.classList.remove('is-hidden'));
           leap(tiles, todays, tier, mouth, 0.12, (hue) => turnLight(light, hue, age));

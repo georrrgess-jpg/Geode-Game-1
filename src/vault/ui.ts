@@ -250,6 +250,8 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
             paint();
             pop(stand, 1.12, 360);
           }));
+        } else if (skin.source === 'titan') {
+          action.appendChild(el('p', 'vs-from', 'Beat all eight Titans to win it.')); // not in the vault's draw
         } else {
           const can = v.dust >= cost;
           const craft = button(`vs-btn is-craft${can ? '' : ' is-off'}`, `${dustImg()}<span>${can ? 'Craft for' : 'Craft:'} ${cost.toLocaleString('en-US')}</span>`, 'vault-craft', () => {

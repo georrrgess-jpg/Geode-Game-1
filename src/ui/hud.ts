@@ -250,7 +250,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   /** Hammers found underground wait for the rock in front of the player, and the draft waits for them. */
   const dugUp: HammerId[] = [];
-  const digScreen = createDigScreen(digLayer, ui, () => celebrations.active || rewards.active || dugUp.length > 0);
+  const digScreen = createDigScreen(digLayer, ui, () => celebrations.active || rewards.active);
   const digEntry = createDigEntry(ui, fxLayer, {
     open: () => digScreen.show(),
     news: (title, text) => icoToast('dig', lanternIcon(), title, text),
@@ -744,6 +744,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       }
       case 'unlock-tier':
         celebrations.push({ kind: 'tier', tier: e.tier }, inMenu);
+        travel.expectCard();
         break;
       case 'select-tier':
         pop(banner, 1.12);

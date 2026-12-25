@@ -500,25 +500,30 @@ const TITAN_STONES: ReadonlyArray<readonly [number, number, string]> = [
 const TITAN_LIGHTS = TITAN_STONES.map((s) => s[2]);
 /** Loose chips about the great fist: x, y, size, how fast each bobs. */
 const CHIPS: ReadonlyArray<readonly [number, number, number, number]> = [[-46, -123, 0.62, 1.3], [-6, -128, 0.8, 1], [40, -120, 0.52, 1.6]];
-const FISSURE = [['#24124a', 13], ['#ff9a14', 7], ['#fff2b0', 2.6]] as const;
+const FISSURE = [['#24124a', 26], ['#ff9a14', 17], ['#fff2b0', 8]] as const;
 
-/** Jagged cracks running out over the bench. `grow` 0..1 is how far they have run. */
+/** Jagged cracks running out over the bench, each narrowing to a point. `grow` 0..1 is how far they have run. */
 function fissure(c: Ctx, n: number, reach: number, grow: number, width: number, color: string): void {
-  c.strokeStyle = color;
-  c.lineWidth = width;
+  c.fillStyle = color;
   c.beginPath();
   for (let i = 0; i < n; i++) {
-    const a = ((i + 0.6 * hash(i * 2.9)) * TAU) / n;
-    const far = reach * (0.6 + 0.5 * hash(i * 3.7));
-    c.moveTo(0, 0);
-    for (let j = 1; j <= 5; j++) {
-      const d = Math.min(j / 5, grow) * far;
-      const b = a + (hash(i * 7.3 + j * 1.9) - 0.5) * 0.62;
-      c.lineTo(Math.cos(b) * d, Math.sin(b) * d * 0.46);
-      if (j / 5 >= grow) break;
+    const a = ((i + 0.55 * hash(i * 2.9 + 1)) * TAU) / n;
+    const far = reach * (0.55 + 0.55 * hash(i * 3.7)) * grow;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    // out along one lip, back along the other
+    for (let j = 0; j <= 14; j++) {
+      const s = j <= 7 ? j : 14 - j;
+      const bend = s ? (hash(i * 7.3 + s * 1.9) - 0.5) * reach * 0.15 * Math.min(1, grow * 1.4) : 0;
+      const off = bend + (j <= 7 ? 0.5 : -0.5) * width * (1 - s / 7);
+      const d = (s / 7) * far;
+      const x = ca * d - sa * off;
+      const y = (sa * d + ca * off) * 0.48;
+      if (j) c.lineTo(x, y);
+      else c.moveTo(x, y);
     }
   }
-  c.stroke();
+  c.fill();
 }
 
 const LOOKS: Record<string, Look> = {
@@ -1531,7 +1536,8 @@ const LOOKS: Record<string, Look> = {
       if (!p.ghost) {
         soft(c, 0, -84, 108, '#0c2c66', 0.46);
         additive(c, () => soft(c, 44, -78, 50 + 34 * burn, '#ff8a1e', 0.24 + 0.5 * burn));
-        for (const [i, [x, y, w]] of NOZZLES.entries()) {
+        for (let i = 0; i < NOZZLES.length; i++) {
+          const [x, y, w] = NOZZLES[i]!;
           if (burn > 0.02) jet(c, x - 3, y + hum, (i ? 34 : 60) * burn, w * (0.7 + 0.3 * burn), run + i);
           if (p.still) continue;
           // between launches it smokes a little
@@ -1648,9 +1654,8 @@ const LOOKS: Record<string, Look> = {
         const base = c.globalAlpha;
         c.save();
         c.translate(0, u * 10);
-        c.lineJoin = c.lineCap = 'round';
         c.globalAlpha = base * Math.min(1, k * 2);
-        for (const [color, w] of FISSURE) fissure(c, 9, u * 215, run, u * w * (0.35 + 0.65 * k), color);
+        for (const [color, w] of FISSURE) fissure(c, 11, u * 190, run, u * w * (0.3 + 0.7 * k), color);
         c.restore();
         c.globalAlpha = base;
         ring(c, 0, u * 12, u * (30 + 290 * (1 - k ** 3)), u * 9 * k, '#ffc040', k * k, 0.42);

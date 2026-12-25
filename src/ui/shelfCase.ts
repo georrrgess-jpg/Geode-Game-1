@@ -266,7 +266,7 @@ export function holdToTurn(stage: HTMLElement, piece: TurningCrystal, twin: HTML
   const end = (ev: PointerEvent): void => {
     if (ev.pointerId !== id) return;
     id = -1;
-    const brisk = ev.timeStamp - since < 340 || (Math.abs(speed) > 0.5 && ev.timeStamp - lastAt < 90);
+    const brisk = ev.timeStamp - since < 480 || (Math.abs(speed) > 0.32 && ev.timeStamp - lastAt < 120);
     const next = ev.type === 'pointerup' && brisk && Math.abs(dx) > 32 && Math.abs(dx) > Math.abs(dy) * 1.2;
     const way = dx < 0 ? 1 : -1;
     dx = dy = 0;

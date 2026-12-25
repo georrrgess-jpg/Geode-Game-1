@@ -2,10 +2,10 @@
  * The looks of the place rules: the mark on the meter, the dressing on the shell, the burst when the
  * mark is hit, and the stars of a shower. Every picture is painted once, while the bench is idle.
  */
-import { ruleShown, RULES, SEAL_PAY, MARK_PAY, starAt, rigRule, type PlaceRule, type RuleView } from '../game/placeRules';
+import { ruleShown, RULES, SEAL_PAY, MARK_PAY, STAR_REACH, starAt, rigRule, type PlaceRule, type RuleView } from '../game/placeRules';
 import { displayFont, formatNum } from '../shared/theme';
 import type { RenderView, SoundSystem } from '../shared/types';
-import type { Stage } from '../shared/layout';
+import { SIDE_WIDTH, type Stage } from '../shared/layout';
 import { bakeGlyphs, bakeWords, calm, drawFigures, drawWords, IdleBaker, type Words } from './fxGold';
 import { clamp, easeOutBack, easeOutCubic, starPath, TAU, type Ctx } from './fxMath';
 import { gemSprite, glowSprite } from './fxSprites';
@@ -160,10 +160,10 @@ const waterPicture = (): HTMLCanvasElement => pic('water', WATER, 34, (c) => {
 });
 
 /** Points of the glowing seam from the crown to the foot, in radii. */
-const SEAM = [-0.1, -0.74, 0.02, -0.56, -0.13, -0.38, 0.05, -0.18, -0.07, 0.02, 0.12, 0.2, 0.0, 0.4, 0.09, 0.6] as const;
+const SEAM = [-0.06, -0.76, 0.03, -0.62, -0.09, -0.5, -0.02, -0.34, 0.12, -0.22, 0.02, -0.06, 0.09, 0.08, -0.08, 0.22, -0.01, 0.38, -0.12, 0.5, -0.05, 0.62] as const;
 const SEAM_TWIGS = [
-  [0.02, -0.56, 0.2, -0.5, 0.27, -0.58], [-0.13, -0.38, -0.3, -0.3, -0.36, -0.36], [0.05, -0.18, 0.24, -0.12, 0.32, -0.18],
-  [-0.07, 0.02, -0.26, 0.08, -0.34, 0.02], [0.12, 0.2, 0.3, 0.26, 0.36, 0.2],
+  [-0.09, -0.5, -0.24, -0.4, -0.27, -0.24, -0.42, -0.14], [0.12, -0.22, 0.29, -0.26, 0.38, -0.12],
+  [0.09, 0.08, 0.26, 0.17, 0.3, 0.33, 0.44, 0.4], [-0.08, 0.22, -0.22, 0.25],
 ] as const;
 const VEINS = [
   [-0.5, -0.36, -0.34, -0.2, -0.44, -0.08, -0.2, 0.06, -0.3, 0.22, -0.12, 0.38], [0.1, -0.72, 0.0, -0.5, 0.2, -0.42, 0.08, -0.2, 0.3, -0.04],
@@ -445,10 +445,10 @@ export function drawRuleShell(ctx: Ctx, view: RenderView, stage: Stage, spawnAge
     case 'seam':
     case 'charged': {
       const size = SHELL * k;
-      const flicker = v.id === 'charged' && !still && Math.sin(t * 23) + Math.sin(t * 13.7) > 1.1 ? 0.45 : 1;
+      const flicker = v.id === 'charged' && !still && Math.sin(t * 23) + Math.sin(t * 13.7) > 1.3 ? 0.62 : 1;
       ctx.globalAlpha = base * show * (0.3 + 0.35 * beat);
       ctx.drawImage(glowSprite(HALO[v.id]), x - r * 0.72, y - r * 0.95, r * 1.44, r * 1.8);
-      ctx.globalAlpha = base * show * (0.78 + 0.22 * beat) * flicker;
+      ctx.globalAlpha = base * show * (0.86 + 0.14 * beat) * flicker;
       ctx.drawImage(shellPicture(v.id), x - size / 2, y - size / 2, size, size);
       break;
     }
@@ -507,7 +507,9 @@ let fullAge = 9;
 let showerSeed = -1;
 let wasFull = false;
 
-const starX = (s: Stage, u: number): number => clamp(s.geode.x + u * s.geode.r, 27, s.w - 27);
+/** The fan of stars stays between the round buttons at the sides, which would hide them and take their taps. */
+const starX = (s: Stage, u: number): number =>
+  s.geode.x + (u / STAR_REACH) * Math.min(STAR_REACH * s.geode.r, Math.max(60, s.w / 2 - SIDE_WIDTH - 24));
 const starY = (s: Stage, v: number): number => Math.max(s.y + 30, s.geode.y + v * s.geode.r);
 /** Half of the area a finger can hit: well over 44 px across. */
 const reach = (s: Stage): number => Math.max(32, s.geode.r * 0.32);
@@ -612,7 +614,9 @@ function drawHit(ctx: Ctx, stage: Stage): void {
       ctx.drawImage(orbPicture(), x + Math.cos(a) * d - bit / 2, y + Math.sin(a) * d - bit / 2, bit, bit);
     }
   }
-  const bx = clamp(stage.bar.x + 9 + (stage.bar.w - 18) * hitAt, stage.bar.x + 34, stage.bar.x + stage.bar.w - 34);
+  // the streak's words stand in the middle of this line: the figure keeps to its own side of them
+  const aside = (stage.bar.w - 18) * (hitAt - 0.5);
+  const bx = clamp(x + (aside < 0 ? Math.min(aside, -88) : Math.max(aside, 88)), stage.bar.x + 30, stage.bar.x + stage.bar.w - 30);
   const pop = easeOutBack(clamp(hitAge / 0.2, 0, 1));
   ctx.globalAlpha = clamp((1 - k) * 3, 0, 1);
   drawWords(ctx, pays.get(hitPay) ?? null, bx, stage.bar.y - 34 - 16 * out, pop);
@@ -642,9 +646,9 @@ addLayer({
     if (e.type === 'impact' && view.rule?.hit && !told) {
       told = true;
       hitAge = 0;
-      hitAt = view.rule.center;
-      hitPay = view.rule.pay;
-      if (view.rule.id) hitRule = view.rule.id;
+      hitAt = view.rule.won.at;
+      hitPay = view.rule.won.pay;
+      hitRule = view.rule.won.id;
     }
   },
 

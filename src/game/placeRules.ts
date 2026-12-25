@@ -27,10 +27,10 @@ const SEAL_PASSES = 2;
 
 export const RULES: Record<PlaceRule, RuleDef> = {
   seam: { name: 'Seam rock', line: `Hit the pink mark: ×${MARK_PAY}`, place: 2, hue: '#ff7ad2' },
-  charged: { name: 'Charged rock', line: `Strike as the spark meets the needle: ×${MARK_PAY}`, place: 5, hue: '#74d8ff' },
-  sealed: { name: 'Sealed rock', line: `Break the seal early: up to ×${SEAL_PAY[0]}`, place: 7, hue: '#ffcf4a' },
-  shower: { name: 'Star shower', line: 'Crack it, then tap the stars', place: 8, hue: '#ffe25a' },
-  tidal: { name: 'Tidal rock', line: `Hit the green under water: ×${MARK_PAY}`, place: 9, hue: '#5fe0ff' },
+  charged: { name: 'Charged rock', line: `Strike when they meet: ×${MARK_PAY}`, place: 5, hue: '#74d8ff' },
+  sealed: { name: 'Sealed rock', line: `Strike early: up to ×${SEAL_PAY[0]}`, place: 7, hue: '#ffcf4a' },
+  shower: { name: 'Star shower', line: 'Break it, catch the stars', place: 8, hue: '#ffe25a' },
+  tidal: { name: 'Tidal rock', line: `Hit green under water: ×${MARK_PAY}`, place: 9, hue: '#5fe0ff' },
 };
 const ORDER = Object.keys(RULES) as PlaceRule[];
 
@@ -38,6 +38,8 @@ const ORDER = Object.keys(RULES) as PlaceRule[];
 export const HOME_SHARE = 0.14;
 export const LATER_SHARE = 0.06;
 
+/** How far out a star can fly, in the units of `starAt`. */
+export const STAR_REACH = 1.46;
 /** Star pieces of a shower: how many, how long they hang in the air, and what each pays of a crack. */
 export const STARS_MIN = 3;
 export const STARS_MAX = 5;
@@ -98,7 +100,8 @@ export function starAt(seed: number, i: number, n: number, t: number, out: { u: 
   // fanned out evenly, so no two pieces ever hide behind one another
   const lane = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
   const wide = 1.36 + 0.1 * ruleDraw(seed, 20 + i);
-  const high = 1.02 - 0.3 * Math.abs(lane) + 0.1 * ruleDraw(seed, 30 + i);
+  // every other piece hangs lower, so neighbours stay clear of one another on a small phone too
+  const high = 1.02 - 0.3 * Math.abs(lane) - (i % 2 ? 0.42 : 0) + 0.1 * ruleDraw(seed, 30 + i);
   // quick out of the rock, a long hang at the top, then down
   const go = 1 - (1 - Math.min(1, k / 0.45)) ** 3;
   out.u = lane * wide * go;
@@ -149,6 +152,8 @@ export interface RuleView {
   pass: number;
   /** Null until the strike; then whether it was on the mark. */
   hit: boolean | null;
+  /** What was hit, where, and what it paid: kept until the next rock, for the burst. */
+  won: { id: PlaceRule; at: number; pay: number };
   /** The player has never hit this rule's mark: the stage points at it. */
   first: boolean;
   shower: Shower;
@@ -172,6 +177,7 @@ export function createPlaceRules(host: RuleHost) {
   const shower: Shower = { seed: 0, n: 0, t: -1, caught: [], got: 0, coins: 0, full: false };
   const view: RuleView = {
     id: null, center: 0.5, half: 0, spark: -1, pay: 1, step: 0, pass: 0, hit: null, first: false, shower,
+    won: { id: 'seam', at: 0.5, pay: 1 },
   };
   let rock = -1;
   let seed = 0;
@@ -277,12 +283,15 @@ export function createPlaceRules(host: RuleHost) {
       if (rule === 'shower') return grade;
       view.hit = view.half > 0 && Math.abs(needle - view.center) <= view.half;
       if (!view.hit) return grade;
+      view.won.id = rule;
+      view.won.at = view.center;
+      view.won.pay = view.pay;
       host.learn(doneTip(rule));
       return grade === 'JACKPOT' ? grade : 'PERFECT';
     },
 
     /** What the crack pays on top: 1 unless the mark was hit. */
-    bonus: (): number => (view.hit === true && live() ? view.pay : 1),
+    bonus: (): number => (view.hit === true && live() ? view.won.pay : 1),
 
     /** The shell has opened: a star shower lets its pieces go. */
     opened(): void {

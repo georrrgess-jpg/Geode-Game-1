@@ -897,6 +897,7 @@ export function playOpening(host: HTMLElement, ui: UiContext, results: OpenResul
       show.glow = glow * k;
       if (tier === 4) show.aurora = k;
     });
+    clock.speed = 1; // a hurried show ends at an easy pace
     if (find.duplicate) await landStar(card, find);
   }
 

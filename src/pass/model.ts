@@ -102,7 +102,8 @@ export function createPass(deps: PassDeps): PassModel {
   }
 
   function hear(e: GameEvent): void {
-    if (e.type === 'level-up') sync();
+    if (e.type === 'reset') paid = [];
+    if (e.type === 'reset' || e.type === 'level-up') sync();
     if (!deps.open()) return;
     const { daily } = deps.data();
     for (let i = 0; i < daily.length; i++) {
@@ -112,10 +113,6 @@ export function createPass(deps: PassDeps): PassModel {
     if (e.type === 'goal-claimed') gain(XP.goal);
     else if (e.type === 'unlock-tier') gain(XP.place);
     else if (e.type === 'titan-result' && e.won && e.newMedal) gain(XP.titan);
-    else if (e.type === 'reset') {
-      paid = [];
-      sync();
-    }
   }
 
   return {

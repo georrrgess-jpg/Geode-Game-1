@@ -165,8 +165,7 @@ describe('in the game', () => {
     });
     engine.setTutorial(B.TUTORIAL_DONE);
     engine.update(0.05);
-    const s0 = engine.state();
-    s0.unlockedTier = s0.selectedTier = place;
+    Object.assign(engine.state(), { unlockedTier: place, selectedTier: place });
     engine.selectTier(place);
     if (rig) rigRule(rig);
     let coins = 0;

@@ -249,6 +249,7 @@
 .vs-plate h2 { font-size: 23px; line-height: 1.1; text-shadow: 0 2px 0 var(--ink); }
 .vs-blurb { color: #f1d9ab; font-size: 13px; line-height: 1.25; }
 .vs-action { display: flex; justify-content: center; min-height: 50px; padding-top: 6px; }
+.vs-from { align-self: center; color: #ffe08a; font-size: 14px; font-weight: 800; line-height: 1.2; }
 
 .vs-btn, .vo-btn {
   display: inline-flex;
@@ -401,6 +402,13 @@
   .vault-screen[data-tab='skins'] .vs-plate { align-self: end; }
   .vault-screen[data-tab='skins'] .vs-plate h2 { display: inline-block; font-size: 20px; }
   .vault-screen[data-tab='skins'] .vs-collection { padding-top: 12px; }
+}
+@container vault (max-height: 700px) {
+  .vault-screen[data-tab='skins'] .vs-blurb { display: none; }
+}
+/* a wide, low screen has no row to spare: the pages stand in the head, beside the title */
+@container vault (min-aspect-ratio: 23 / 20) {
+  .vs-tabs { position: absolute; right: 200px; top: 8px; width: min(38cqw, 340px); padding: 0; }
 }
 
 /* ====================================================================== the opening */

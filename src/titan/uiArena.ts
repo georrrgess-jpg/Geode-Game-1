@@ -226,7 +226,7 @@ function strokeCracks(g: Ctx, path: Path2D, hue: string, k: number): void {
 
 /** A line that a break would take from one point to another, with splinters off it. */
 function jag(path: Path2D, x0: number, y0: number, x1: number, y1: number, rnd: () => number): void {
-  const steps = 5;
+  const steps = 4;
   const dx = x1 - x0;
   const dy = y1 - y0;
   path.moveTo(x0, y0);
@@ -235,9 +235,9 @@ function jag(path: Path2D, x0: number, y0: number, x1: number, y1: number, rnd: 
     const x = x0 + (dx * i) / steps - dy * off;
     const y = y0 + (dy * i) / steps + dx * off;
     path.lineTo(x, y);
-    if (i < steps && rnd() > 0.45) {
-      const turn = rnd() > 0.5 ? 0.42 : -0.42;
-      path.lineTo(x + dx * 0.2 - dy * turn, y + dy * 0.2 + dx * turn);
+    if (i < steps && rnd() > 0.76) {
+      const turn = rnd() > 0.5 ? 0.24 : -0.24;
+      path.lineTo(x + dx * 0.26 - dy * turn, y + dy * 0.26 + dx * turn);
       path.moveTo(x, y);
     }
   }
@@ -268,12 +268,12 @@ export function drawCracks(g: Ctx, size: number, def: TitanDef, look: TitanLook,
       jag(path, x0, y0, x1, y1, rnd);
     }
   } else {
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * TAU + rnd() * 0.5;
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU + rnd() * 0.5;
       jag(path, size * (0.5 + Math.cos(a) * 0.47), size * (0.52 + Math.sin(a) * 0.47), size * (0.5 + Math.cos(a) * 0.17), size * (0.54 + Math.sin(a) * 0.17), rnd);
     }
   }
-  strokeCracks(g, path, look.hue, size / 512);
+  strokeCracks(g, path, look.hue, (size / 512) * 0.86);
   // the face stays awake: nothing runs over it
   const [fx, fy, frx, fry] = look.face;
   g.save();
@@ -402,12 +402,12 @@ export function bakeWound(hue: string, seed: number): HTMLCanvasElement {
   if (!g) return c;
   const rnd = dice(seed + 7);
   const path = new Path2D();
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * TAU + rnd() * 0.6;
-    const far = 62 + rnd() * 32;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + rnd() * 0.7;
+    const far = 60 + rnd() * 34;
     jag(path, 96 + Math.cos(a) * 32, 96 + Math.sin(a) * 32, 96 + Math.cos(a) * far, 96 + Math.sin(a) * far, rnd);
   }
-  strokeCracks(g, path, hue, 0.72);
+  strokeCracks(g, path, hue, 0.66);
   return c;
 }
 

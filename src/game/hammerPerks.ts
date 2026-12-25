@@ -27,12 +27,12 @@ export interface PerkDef {
 
 export const PERKS: Record<HammerId, PerkDef> = {
   magnet: { name: 'Coin pull', gives: '+5% coins', line: 'Pulls 3 big coins out of the rock, worth 5% of the crack', share: 0.05 },
-  guard: { name: 'Spare shield', gives: 'Shield up', line: 'Raises a spare shield that saves one more streak', shield: 1 },
-  fever: { name: 'Flame burst', gives: '+1 Fever', line: 'Counts as one more crack toward Gold Fever', fever: 1 },
+  guard: { name: 'Spare shield', gives: '+1 streak save', line: 'Raises a spare shield that saves one more streak', shield: 1 },
+  fever: { name: 'Flame burst', gives: '+1 to Fever', line: 'Counts as one more crack toward Gold Fever', fever: 1 },
   prism: { name: 'Rainbow flash', gives: '+1 gem', line: 'Splits the light and leaves 1 gem', gems: 1 },
   lucky: { name: 'Clover shower', gives: '+1 gem', line: 'Rains four-leaf clovers and leaves 1 gem', gems: 1 },
   cosmic: { name: 'Comet strike', gives: '+10% coins', line: 'A comet hits the rock for 10% of the crack', share: 0.1 },
-  drill: { name: 'Deep bore', gives: '+1 chest', line: 'Counts as one more crack toward the next chest', chest: 1 },
+  drill: { name: 'Deep bore', gives: '+1 to chest', line: 'Counts as one more crack toward the next chest', chest: 1 },
   ember: { name: 'Ring of fire', gives: '+5% coins', line: 'Burns 5% more coins out of the crack', share: 0.05 },
   starfall: { name: 'Falling star', gives: '+1 gem', line: 'A star falls and leaves 1 gem', gems: 1 },
 };

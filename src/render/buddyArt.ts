@@ -36,6 +36,8 @@ export interface BuddyMood {
   woke: number;
   wince: number;
   gasp: number;
+  /** Since his hand was met. */
+  joy: number;
   /** Where the needle is, -1 to 1: his eyes and weight follow it a little. */
   look: number;
 }
@@ -125,12 +127,12 @@ function litPose(ctx: Ctx, img: HTMLImageElement, name: string, device: number):
     const y = pad - b.y0 * px;
     c.imageSmoothingQuality = 'high';
     const dark = sliver(img, x, y, px, INK, 0, 0);
-    const line = Math.max(1.2, 2.1 * u);
+    const line = Math.max(1.4, 2.6 * u);
     for (let i = 0; i < 16; i++) c.drawImage(dark, Math.cos((i / 16) * TAU) * line, Math.sin((i / 16) * TAU) * line);
     c.drawImage(img, x, y, px, px);
     // more depth: the render was lit from the front, which flattens it
-    c.globalCompositeOperation = 'soft-light';
-    c.globalAlpha = 0.6;
+    c.globalCompositeOperation = 'multiply';
+    c.globalAlpha = 0.42;
     c.drawImage(img, x, y, px, px);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-atop';
@@ -139,10 +141,10 @@ function litPose(ctx: Ctx, img: HTMLImageElement, name: string, device: number):
     low.addColorStop(1, 'rgba(58,18,40,0.34)');
     c.fillStyle = low;
     c.fillRect(0, 0, w, h);
-    c.globalAlpha = 0.6;
-    c.drawImage(sliver(img, x, y, px, '#BFEBFF', 2.4 * u, 0.8 * u), 0, 0);
-    c.globalAlpha = 0.95;
-    c.drawImage(sliver(img, x, y, px, '#FFF3C2', -2.7 * u, 2.3 * u), 0, 0);
+    c.globalAlpha = 0.32;
+    c.drawImage(sliver(img, x, y, px, '#BFEBFF', 1.9 * u, 0.6 * u), 0, 0);
+    c.globalAlpha = 0.85;
+    c.drawImage(sliver(img, x, y, px, '#FFEFB8', -2 * u, 1.7 * u), 0, 0);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
   });
@@ -251,11 +253,17 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mo
   const wince = mood && mood.wince >= 0 && mood.wince < WINCE_TIME ? mood.wince / WINCE_TIME : null;
   const gasp = mood && mood.gasp >= 0 && mood.gasp < GASP_TIME ? mood.gasp / GASP_TIME : null;
   const woke = mood && mood.woke >= 0 && mood.woke < WAKE_TIME ? mood.woke / WAKE_TIME : null;
+  const joy = mood && mood.joy >= 0 && mood.joy < 1 ? mood.joy : null;
   let back = 0;
   if (hand > 0.01) {
     // two jumps with the hand held high
     hop = Math.max(hop, Math.abs(Math.sin(o.time * 6.2)) * 20 * hand);
     squash += Math.sin(o.time * 12.4) * 0.05 * hand * calm;
+  }
+  if (joy !== null) {
+    hop = Math.max(hop, Math.abs(Math.sin(joy * Math.PI * 3)) * 26 * (1 - joy));
+    squash += Math.sin(joy * Math.PI * 6) * 0.1 * (1 - joy);
+    tilt += Math.sin(joy * Math.PI * 4) * 0.13 * (1 - joy) * calm;
   }
   if (wince !== null) {
     const k = Math.sin(Math.min(1, wince * 2.4) * Math.PI * 0.5) * (1 - easeInOut(clamp(wince * 1.6 - 0.6, 0, 1)));
@@ -289,7 +297,7 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mo
   const lunge = -wind * 5 + hit * 9 + back;
 
   const blink = t % 3.7 < 0.12 || (t + 1.9) % 8.3 < 0.11;
-  const happy = poke !== null || (cheerK !== null && cheerK < 0.85) || hand > 0.05 || doze > 0.3 || yawn > 0.25;
+  const happy = poke !== null || (cheerK !== null && cheerK < 0.85) || hand > 0.05 || joy !== null || doze > 0.3 || yawn > 0.25;
   const pose = strike !== null && strike < POSE_TIME ? 'strike' : happy || blink ? 'blink' : 'idle';
   // asking for all three keeps every pose decoded before it is first needed
   const idle = sprite(`buddy/${index}-idle`);

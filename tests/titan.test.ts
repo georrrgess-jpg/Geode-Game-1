@@ -374,6 +374,17 @@ describe('ranks and rewards', () => {
     expect(entry(far)).toMatchObject({ rank: 3, nextRank: null, cracksToWake: 0, fights: 3, trophy: true });
   });
 
+  it('gives the Titan Knuckle once, to whoever has beaten all eight', () => {
+    const h = setup(save(Array.from({ length: 8 }, () => 60), [1, 1, 1, 1, 1, 1, 0, 1], { unlockedTier: 8 }));
+    beat(h, 1);
+    expect(h.stored().vault.owned.titanfist).toBeUndefined();
+    beat(h, 7);
+    expect(h.of('titan-result').at(-1)!.rewards).toContainEqual({ kind: 'skin', amount: 1, skin: 'titanfist' });
+    expect(h.stored().vault.owned.titanfist).toBe(1);
+    beat(h, 7);
+    expect(h.stored().vault.owned.titanfist).toBe(1);
+  });
+
   it('pays every rank once', () => {
     const h = setup(save([0, 300], [], { selectedTier: 2 }));
     const { keys } = h.engine.state().vault;

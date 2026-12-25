@@ -33,7 +33,7 @@ const SWOOSH = { cover: 230, end: 620 };
 const CALM = { cover: 30, back: 400, end: 1500 };
 
 interface Hooks {
-  /** Something bigger has the screen: the trip waits for it. */
+  /** Something bigger has the screen, or is about to: the trip waits for it. */
   busy(): boolean;
   closeSheets(): void;
   rock(): { x: number; y: number; r: number };
@@ -41,6 +41,8 @@ interface Hooks {
 }
 
 export interface Travel {
+  /** A new place shows its card first: the trip gives it a few frames to take the screen. */
+  expectCard(): void;
   /** A place was chosen: set off as soon as the screen is free. */
   go(tier: number): void;
   update(): void;
@@ -108,10 +110,8 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     ui.lock('travel', true);
     show('is-swoosh', `<i class="tv-veil"></i>${clouds(6)}`, tier);
     root.append(node!); // a quick trip passes in front of everything
-    at(SWOOSH.cover, () => {
-      hooks.closeSheets();
-      ui.lock('travel', false);
-    });
+    hooks.closeSheets();
+    at(SWOOSH.cover, () => ui.lock('travel', false));
     at(SWOOSH.end, () => finish(0));
   };
 
@@ -119,8 +119,8 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     ui.lock('travel', true);
     show(`is-calm${first ? ' is-first' : ''}`, `<i class="tv-veil"></i>${first ? title(tier) : ''}`, tier);
     placeName();
+    hooks.closeSheets();
     at(CALM.cover, () => {
-      hooks.closeSheets();
       ui.lock('travel', false);
       node?.classList.add('is-open');
     });
@@ -162,7 +162,8 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     hooks.closeSheets();
     rockAloft = true;
     at(BEAT.cover, () => ui.lock('travel', false)); // the scenery sets off behind the cloud
-    at(BEAT.name, () => sound.ui('arrival'));
+    // the swell takes a good second to open on its chord, and that belongs to the name
+    at(BEAT.name - 1050, () => sound.ui('arrival'));
     at(BEAT.drop, drop);
     at(BEAT.land, () => box.classList.add('is-landed'));
     at(BEAT.back, () => {
@@ -183,12 +184,23 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
   };
 
   return {
+    expectCard() {
+      patience = 3;
+    },
     go(tier) {
       waiting = tier;
-        this.update();
+      this.update();
     },
     update() {
-      if (waiting === null || hooks.busy() || patience-- > 0) return;
+      if (waiting === null) return;
+      if (hooks.busy()) {
+        patience = 0;
+        return;
+      }
+      if (patience > 0) {
+        patience--;
+        return;
+      }
       const tier = waiting;
       waiting = null;
       if (tier === engine.state().selectedTier) start(tier);

@@ -37,6 +37,8 @@ interface Fly {
 interface Sign {
   /** Between the far scenery and the bench. `dx`, `dy` is how far that scenery has drifted. */
   draw(ctx: Ctx, t: number, A: number, dx: number, dy: number): void;
+  /** What hangs from the canopy, in front of everything else. `hem` is the canopy's lowest point. */
+  front?(ctx: Ctx, t: number, A: number, dx: number, hem: number): void;
   /** Something larger that a blow sets off, `age` seconds after it. `big` for a great find. */
   event?(ctx: Ctx, age: number, A: number, big: boolean): void;
   a: Sprite;
@@ -115,7 +117,7 @@ function gulls(ctx: Ctx, g: Geo, up: Sprite, down: Sprite, t: number, A: number,
     const y = y0 + (i * 17 + Math.sin(t * 0.6 + i * 2) * 9) * g.s;
     // a few beats, then a long glide
     const beat = frac(t * 0.23 + i * 0.5) < 0.42 && frac(t * 3.1 + i * 0.3) < 0.5;
-    at(ctx, beat ? up : down, x, y, (27 - i * 7) * g.s, A * 0.92);
+    at(ctx, beat ? up : down, x, y, (36 - i * 9) * g.s, A * 0.95);
   }
 }
 
@@ -155,8 +157,8 @@ const river: Maker = (g, f, dpr) => {
   const down = fly(false);
   const drop = seed('220,246,255', 3.6, dpr);
   const spotX = (i: number, n: number): number =>
-    ((i + n) % 2 ? 0.74 + noise(i, n) * 0.2 : 0.07 + noise(i, n) * 0.22) * g.W;
-  const spotY = (i: number, n: number): number => g.top + (0.42 + noise(i + 9, n) * 0.42) * (g.backY - g.top);
+    ((i + n) % 2 ? 0.63 + noise(i, n) * 0.2 : 0.2 + noise(i, n) * 0.19) * g.W;
+  const spotY = (i: number, n: number): number => g.top + (0.24 + noise(i + 9, n) * 0.4) * (g.backY - g.top);
   return {
     a: sprite(24, 24, 12, 12, dpr, (c) => leaf(c, -9, 0, 18, 0, '#ffb2cb', 1.1)),
     b: sprite(24, 24, 12, 12, dpr, (c) => leaf(c, -9, 0, 18, 0, '#a5e35c', 1.1)),
@@ -188,7 +190,7 @@ const river: Maker = (g, f, dpr) => {
         const x = from + (to - from) * e + Math.sin(t * 2.3 + i) * 4 * s;
         const y = spotY(i, n) + (spotY(i, n + 1) - spotY(i, n)) * e - Math.sin(e * Math.PI) * 20 * s + Math.sin(t * 3.7 + i * 2) * 3 * s;
         const face = (leg - n < 0.5 ? to > from : spotX(i, n + 2) > to) ? 1 : -1;
-        turned(ctx, frac(t * 13 + i * 0.4) < 0.5 ? up : down, x + dx * 1.6, y, (0.74 - i * 0.1) * s, Math.sin(e * Math.PI) * 0.16 * face, face, A);
+        turned(ctx, frac(t * 13 + i * 0.4) < 0.5 ? up : down, x + dx * 1.6, y, (1.12 - i * 0.14) * s, Math.sin(e * Math.PI) * 0.16 * face, face, A);
       }
     },
   };
@@ -252,8 +254,8 @@ const coast: Maker = (g, f, dpr) => {
       ctx.globalCompositeOperation = 'source-over';
       gulls(ctx, g, up, down, t, A, g.top + (g.backY - g.top) * 0.3);
       for (let i = 0; i < 4; i++) {
-        const x = (i % 2 ? 0.84 + i * 0.02 : 0.07 + i * 0.075) * g.W + dx * (1.4 + i * 0.3);
-        const y = f.y + dy + (470 - (i % 3) * 58) * f.k + Math.sin(t * 0.9 + i * 1.9) * 6 * s;
+        const x = (i % 2 ? 0.66 + i * 0.045 : 0.25 + i * 0.045) * g.W + dx * (1.4 + i * 0.3);
+        const y = g.top + (0.36 + noise(i, 6) * 0.24) * (g.backY - g.top) + dy + Math.sin(t * 0.9 + i * 1.9) * 6 * s;
         for (let j = 0; j < 2; j++) {
           const q = frac(t * 0.24 + j / 2 + i * 0.29);
           at(ctx, steam, x + Math.sin(q * 5 + i) * 7 * s, y + (8 - q * 40) * s, (20 + q * 30) * s, A * Math.sin(q * Math.PI) * 0.5);
@@ -334,7 +336,7 @@ const desert: Maker = (g, f, dpr) => {
       const a = t * 0.34;
       const hx = g.W * (0.5 + 0.44 * Math.cos(a));
       turned(ctx, shade, g.W * (0.5 + 0.5 * Math.cos(a - 0.35)) + dx, Y + (418 + 44 * Math.sin(a)) * f.k, 1.5 * s, -0.2 * Math.sin(a), 1, A * 0.85);
-      turned(ctx, hawk, hx, Y + (196 + 36 * Math.sin(a)) * f.k, (0.52 + 0.12 * Math.sin(a)) * s, 0.24 * Math.sin(a), 1 - 0.12 * Math.abs(Math.sin(t * 0.8)), A);
+      turned(ctx, hawk, hx, Y + (196 + 36 * Math.sin(a)) * f.k, (0.66 + 0.14 * Math.sin(a)) * s, 0.24 * Math.sin(a), 1 - 0.12 * Math.abs(Math.sin(t * 0.8)), A);
       for (let i = 0; i < 4; i++) {
         const q = frac(t * (0.085 + i * 0.022) + i * 0.31);
         at(ctx, sand, (q * 1.7 - 0.35) * g.W + dx * i, Y + (500 + i * 24 + Math.sin(t * 0.7 + i) * 5) * f.k, (170 + i * 30) * s, A * 0.7 * Math.sin(q * Math.PI));
@@ -358,7 +360,7 @@ const desert: Maker = (g, f, dpr) => {
 /** The crystal cave: chimes hang from the roof and light up in turn, the great crystals breathe, spores rise. */
 const cave: Maker = (g, f, dpr) => {
   const s = g.s;
-  const hang = [[0.2, 34, 0], [0.27, 58, 1], [0.345, 40, 0], [0.655, 38, 1], [0.725, 56, 0]] as const;
+  const hang = [[0.2, 20, 0], [0.265, 42, 1], [0.335, 26, 0], [0.655, 24, 1], [0.72, 44, 0]] as const;
   const lights = [halo('226,130,255'), halo('110,255,232')];
   const chime = hang.map(([, len, blue]) => sprite(26, len + 40, 13, 0, dpr, (c) => {
     c.beginPath();
@@ -400,18 +402,19 @@ const cave: Maker = (g, f, dpr) => {
         at(ctx, spore, side * g.W + Math.sin(t * 0.6 + i * 2) * 14 * s + dx * 1.8, g.backY - q * (g.backY - g.top) * 0.95,
           (13 + noise(i, 4) * 12) * s, A * Math.sin(q * Math.PI) * (0.6 + 0.4 * Math.sin(t * 2 + i)));
       }
-      // the chimes ring one after the other, faster while the wind blows
-      const hem = f.y + dy;
+    },
+    // the chimes ring one after the other, faster while the wind blows
+    front(ctx, t, A, dx, hem) {
       for (let i = 0; i < hang.length; i++) {
         const [u, len, blue] = hang[i]!;
         const x = u * g.W + dx * 2;
         const sway = Math.sin(t * 1.3 + i * 1.1) * (0.05 + play.wind * 0.34);
         const ring = Math.max(0, Math.sin((t * 0.32 - i * 0.11) * TAU));
         const lit = Math.min(1, ring * ring * ring * ring + play.wind * (0.5 + 0.5 * Math.sin(t * 9 - i * 1.4)));
-        const y = Math.max(g.top, hem);
+        const y = hem - 5 * s;
         const tip = (len + 17) * s;
         ctx.globalCompositeOperation = 'lighter';
-        at(ctx, lights[blue]!, x - Math.sin(sway) * tip, y + Math.cos(sway) * tip, (38 + lit * 44) * s, A * (0.25 + 0.75 * lit));
+        at(ctx, lights[blue]!, x - Math.sin(sway) * tip, y + Math.cos(sway) * tip, (46 + lit * 50) * s, A * (0.34 + 0.66 * lit));
         ctx.globalCompositeOperation = 'source-over';
         turned(ctx, chime[i]!, x, y, s, sway, 1, A);
       }
@@ -477,14 +480,16 @@ const ice: Maker = (g, f, dpr) => {
       const y = f.y + dy + 96 * f.k;
       ctx.globalCompositeOperation = 'lighter';
       const lift = 1 + play.wind * 0.5;
-      wave(ctx, violet, t, y + 12 * s, span * 0.46, A * 0.42 * lift, 0.35);
-      wave(ctx, green, t * 1.15, y - 4 * s, span * 0.54, A * 0.6 * lift, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      wave(ctx, violet, t, y + 22 * s, span * 0.5, A * Math.min(1, 0.66 * lift), 0.35);
+      wave(ctx, green, t * 1.15, y + 2 * s, span * 0.6, A * Math.min(1, 0.8 * lift), 0);
+      ctx.globalCompositeOperation = 'lighter';
       at(ctx, lampGlow, f.x + dx + 170 * f.k, f.y + dy + 277 * f.k, (120 + 16 * Math.sin(t * 2.1)) * f.k, A * (0.6 + 0.12 * Math.sin(t * 5.3)));
       ctx.globalCompositeOperation = 'source-over';
       for (let i = 0; i < 7; i++) {
         const q = frac(t * (0.04 + noise(i, 1) * 0.03) + noise(i, 2));
         const side = i % 2 ? 0.7 + noise(i, 3) * 0.28 : 0.02 + noise(i, 3) * 0.28;
-        turned(ctx, flake, side * g.W + Math.sin(t * 0.5 + i * 1.7) * 18 * s + dx * 2, g.top + q * span, (0.4 + noise(i, 4) * 0.4) * s,
+        turned(ctx, flake, side * g.W + Math.sin(t * 0.5 + i * 1.7) * 18 * s + dx * 2, g.top + q * span, (0.62 + noise(i, 4) * 0.5) * s,
           t * (i % 2 ? 0.4 : -0.3) + i, 1, A * Math.min(1, Math.min(q * 8, (1 - q) * 6)) * 0.95);
       }
     },
@@ -610,21 +615,23 @@ const vault: Maker = (g, f, dpr) => {
         const p = Math.max(0, Math.sin(t * 1.4 + i * 1.9));
         at(ctx, twinkle, X + x * f.k, Y + y * f.k, 30 * s * p, A * p * p);
       }
-      for (let i = 0; i < 2; i++) {
-        const x = (i ? 0.715 : 0.285) * g.W + dx * 2;
-        const y = Math.max(g.top, Y + 40 * f.k);
-        const sway = Math.sin(t * 1.25 + i * 1.8) * (0.09 + play.wind * 0.3);
-        const reach = 64 * 0.82 * s;
-        ctx.globalCompositeOperation = 'lighter';
-        at(ctx, lights, x - Math.sin(sway) * reach, y + Math.cos(sway) * reach, (124 + 10 * Math.sin(t * 3 + i)) * s, A * 0.72);
-        ctx.globalCompositeOperation = 'source-over';
-        turned(ctx, lantern, x, y, 0.82 * s, sway, 1, A);
-      }
       for (let i = 0; i < 8; i++) {
         const q = frac(t * (0.045 + noise(i, 1) * 0.03) + noise(i, 2));
         const side = i % 2 ? 0.7 + noise(i, 3) * 0.28 : 0.02 + noise(i, 3) * 0.28;
         turned(ctx, i % 3 ? one : two, side * g.W + Math.sin(t * 0.9 + i * 1.7) * 20 * s + dx * 2, g.top + q * (g.backY - g.top),
-          (0.5 + noise(i, 4) * 0.4) * s, Math.sin(t * 0.8 + i) * 0.9, Math.cos(t * 2.2 + i * 1.3), A * Math.min(1, Math.min(q * 8, (1 - q) * 6)));
+          (0.66 + noise(i, 4) * 0.45) * s, Math.sin(t * 0.8 + i) * 0.9, Math.cos(t * 2.2 + i * 1.3), A * Math.min(1, Math.min(q * 8, (1 - q) * 6)));
+      }
+    },
+    front(ctx, t, A, dx, hem) {
+      for (let i = 0; i < 2; i++) {
+        const x = (i ? 0.665 : 0.245) * g.W + dx * 2;
+        const y = hem - 16 * s;
+        const sway = Math.sin(t * 1.25 + i * 1.8) * (0.09 + play.wind * 0.3);
+        const reach = 64 * 0.86 * s;
+        ctx.globalCompositeOperation = 'lighter';
+        at(ctx, lights, x - Math.sin(sway) * reach, y + Math.cos(sway) * reach, (128 + 10 * Math.sin(t * 3 + i)) * s, A * 0.7);
+        ctx.globalCompositeOperation = 'source-over';
+        turned(ctx, lantern, x, y, 0.86 * s, sway, 1, A);
       }
     },
   };
@@ -690,8 +697,8 @@ const moon: Maker = (g, f, dpr) => {
         at(ctx, fall, g.W * (1.1 - q * (0.95 + i * 0.12)) + dx, g.top + (0.02 + i * 0.09 + q * 0.52) * span, (96 - i * 16) * s, A * Math.min(1, Math.sin(q * Math.PI) * 1.7));
       }
       for (let i = 0; i < 4; i++) {
-        const x = (i % 2 ? 0.86 + (i - 1) * 0.04 : 0.1 + i * 0.07) * g.W + dx * (1.6 + i * 0.3);
-        const y = Y + (470 - i * 44) * f.k + Math.sin(t * 0.7 + i * 2) * 8 * s;
+        const x = (i % 2 ? 0.66 + i * 0.05 : 0.24 + i * 0.06) * g.W + dx * (1.6 + i * 0.3);
+        const y = g.top + (0.34 + noise(i, 8) * 0.26) * span + Math.sin(t * 0.7 + i * 2) * 8 * s;
         turned(ctx, rock, x, y, (0.7 - i * 0.12) * s, t * (i % 2 ? 0.12 : -0.16) + i, 1, A);
       }
     },
@@ -867,6 +874,14 @@ export class PlaceSign {
     shown = this;
     ctx.save();
     this.sign.draw(ctx, t, A, dx, dy);
+    ctx.restore();
+  }
+
+  /** After the bench and the canopy are drawn. */
+  front(ctx: Ctx, t: number, A: number, dx: number, hem: number): void {
+    if (!this.sign.front) return;
+    ctx.save();
+    this.sign.front(ctx, t, A, dx, hem);
     ctx.restore();
   }
 

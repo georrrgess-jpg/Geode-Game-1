@@ -167,6 +167,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
   let artReady = false; // the logo is rebuilt once the rendered art has decoded
   let placeReady = false; // so is the scenery of a returning player's title
   let scene: Home | null = null;
+  let sceneKey = '';
 
   // what the lettering was last built from: new scenery alone does not rebuild it
   let wordsArt = false;
@@ -208,7 +209,11 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
     const l = computeTitleLayout(w, h);
     picture = { layout: l, logo: (fontReady === wordsFont && words) || buildLogo(l.logo.w, dpr), dpr };
     wordsFont = fontReady;
-    if (home) scene = bakeHome(picture, who);
+    if (home) {
+      const now = `${w}x${h}@${dpr}:${placeReady}`;
+      scene = bakeHome(picture, who, now === sceneKey ? scene : null);
+      sceneKey = now;
+    }
     place(play, l.play.x, l.play.y, l.play.w, l.play.h);
     play.style.fontSize = `${Math.round(home ? Math.min(l.play.h * 0.46, l.play.w * 0.125) : l.play.h * 0.56)}px`;
     if (status) place(status, l.status.x, l.status.y);
@@ -466,6 +471,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
       // A drawing fault must never leave the player stuck on the title.
       console.warn('title frame failed', err);
       showMenu();
+      if (smashAt >= 0) handOver();
     }
     if (!handed) raf = requestAnimationFrame(loop);
   };

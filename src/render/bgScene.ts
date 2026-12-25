@@ -44,6 +44,7 @@ export class Scene {
   private far: HTMLCanvasElement | null = null;
   private near: HTMLCanvasElement | null = null;
   private sign: PlaceSign | null = null;
+  private hem = 0;
   /** When it was first shown at rest. */
   private since = Infinity;
   /** The glazing and whatever else crosses the glass, re-laid over the moving scenery. */
@@ -165,6 +166,7 @@ export class Scene {
   private farFit(): FarFit {
     const g = this.geo;
     const f = placeFit(g);
+    this.hem = f.hem;
     const zoom = 1 + (this.pad * 2) / g.W;
     return { k: f.k * zoom, x: g.W / 2 + (f.x - g.W / 2) * zoom, y: f.mark.y + (f.y - f.mark.y) * zoom };
   }
@@ -505,9 +507,13 @@ export class Scene {
       dy = clamp(Math.sin(t * 0.17 + 2) * 1.1 * roam + Math.abs(play.shove) * 0.22, -2, 2);
     }
     ctx.drawImage(this.far, -pad + dx, y0 + dy, g.W + pad * 2, y1 - y0);
-    this.sign.draw(ctx, lamp.calm ? 21.4 : t + play.blown, A * clamp((t - this.since) / FADE_IN, 0, 1), dx, dy);
+    const tm = lamp.calm ? 21.4 : t + play.blown;
+    const seen = A * clamp((t - this.since) / FADE_IN, 0, 1);
+    this.sign.draw(ctx, tm, seen, dx, dy);
     ctx.globalAlpha = A;
     ctx.drawImage(this.near, 0, y0, g.W, y1 - y0);
+    this.sign.front(ctx, tm, seen, dx, this.hem);
+    ctx.globalAlpha = A;
     // the header and the bench hide the rest of the scenery: those parts come from the whole picture
     const { width: w, height: h } = this.base;
     if (y0 > 0) ctx.drawImage(this.base, 0, 0, w, y0 * dpr, 0, 0, g.W, y0);

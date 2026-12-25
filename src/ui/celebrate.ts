@@ -10,7 +10,7 @@ import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
 import { drawGeodePreview } from '../render/geodeRenderer';
 import { drawHammerPreview } from '../render/hammerRenderer';
-import { drawSprite, sprite, spriteUrl } from '../render/sprites';
+import { drawSprite, preloadSprites, sprite, spriteUrl } from '../render/sprites';
 import './celebrate.css';
 import { CREAM, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { EquippedHammer, HammerId, HammerVisual, Reward } from '../shared/types';
@@ -91,6 +91,73 @@ function bigStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
   ctx.stroke();
   ctx.restore();
   sparkle(ctx, x - r * 0.22, y - r * 0.3, r * 0.2, '#FFFDF0');
+}
+
+/** A framed view into a place, `w` wide, standing on its foot at (0, 0). `k`: seconds since it rose. */
+function placeCard(ctx: CanvasRenderingContext2D, tier: number, w: number, k: number): void {
+  const h = w * 1.18;
+  const back = sprite(`place/${tier}-back`);
+  const front = sprite(`place/${tier}-front`);
+  const map = sprite(`map/${tier}`);
+  if (!back && !map) return;
+  ctx.save();
+  ctx.translate(-w / 2, -h);
+  const frame = baked('place-frame', 300, 354, (c) => {
+    c.lineJoin = 'round';
+    const ring = (inset: number, rad: number, wide: number, ink: string | CanvasGradient): void => {
+      c.beginPath();
+      c.roundRect(inset, inset, 300 - inset * 2, 354 - inset * 2, rad);
+      c.lineWidth = wide;
+      c.strokeStyle = ink;
+      c.stroke();
+    };
+    const gold = c.createLinearGradient(0, 0, 300, 354);
+    gold.addColorStop(0, '#FFF6C4');
+    gold.addColorStop(0.3, '#F6BE3C');
+    gold.addColorStop(0.55, '#FFEFA6');
+    gold.addColorStop(1, '#A8640C');
+    ring(10, 26, 20, INK);
+    ring(10, 26, 14, gold);
+    ring(17.5, 19, 2, 'rgba(60,26,2,0.7)');
+  });
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(w * 0.035, w * 0.035, w * 0.93, h - w * 0.07, w * 0.07);
+  ctx.clip();
+  ctx.fillStyle = '#0B2A2E';
+  ctx.fillRect(0, 0, w, h);
+  // the view draws nearer, the front of it faster than the back
+  const near = 1 - easeOut(k / 2.6);
+  const cover = (img: CanvasImageSource & { width: number; height: number }, grow: number): void => {
+    const s = Math.max(w / img.width, h / img.height) * grow;
+    ctx.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s);
+  };
+  if (back) cover(back, 1.28 - near * 0.16);
+  if (back && front) {
+    // the front is only the foot of the picture
+    const f = (h / back.height) * (1.24 - near * 0.24);
+    ctx.drawImage(front, (w - front.width * f) / 2, h - front.height * f * 0.94, front.width * f, front.height * f);
+  }
+  // the place itself, sharp in front of its soft backdrop
+  if (map) {
+    const m = w * (0.98 - near * 0.2);
+    ctx.drawImage(map, (w - m) / 2, h * 0.54 - m / 2, m, m);
+  }
+  // a sheen across the glass
+  const p = ((k * 0.42) % 1.5) * 1.6 - 0.4;
+  if (p < 1.3) {
+    ctx.globalAlpha = 0.34;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(w * p, 0);
+    ctx.lineTo(w * (p + 0.16), 0);
+    ctx.lineTo(w * (p - 0.12), h);
+    ctx.lineTo(w * (p - 0.28), h);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.drawImage(frame, 0, 0, w, h);
+  ctx.restore();
 }
 
 /** The rendered hammer when it is ready, the painted one until then. */
@@ -356,6 +423,7 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
   switch (r.kind) {
     case 'tier': {
       const t = getTier(r.tier);
+      void preloadSprites(`place/${t.tier}-`, `map/${t.tier}`);
       // what a crack pays with the upgrades held now, as the Map counts it
       const worth = (tier: number): string => {
         const { hammerLevel, tierCracks } = ctxUi.engine.state();
@@ -399,6 +467,17 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
           } else if (!open && whole) ctx.drawImage(whole, -R * 1.45, -R * 1.45, R * 2.9, R * 2.9);
           else drawGeodePreview(ctx, t.tier, 0, 0, R, 1, time, { open });
           ctx.restore();
+          // the way opens: a view of the new place rises between the halves and lands on the plinth
+          const up = reducedMotion() ? 1 : clamp01((k - 0.1) / 0.34);
+          if (open && up > 0) {
+            const down = k - 0.44;
+            const land = down < 0 || reducedMotion() ? 0 : Math.exp(-down * 8) * Math.cos(down * 24) * 0.12;
+            ctx.save();
+            ctx.translate(cx, cy + R * 1.12 - Math.sin(up * Math.PI) * R * 0.5);
+            ctx.scale((0.35 + 0.65 * up) * (1 + land), (0.35 + 0.65 * up) * (1 - land));
+            placeCard(ctx, t.tier, R * 1.62, k);
+            ctx.restore();
+          }
           flash(ctx, cx, cy, R, k);
         },
       };

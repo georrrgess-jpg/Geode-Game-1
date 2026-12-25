@@ -18,15 +18,15 @@ const QUIET = 20;
 /** The first few raised hands say what to do. */
 const TAUGHT = 3;
 const CLAP_TIME = 0.42;
-const METER_TIME = 2;
+const METER_TIME = 1.7;
 /** The Spotter comes with the second buddy: his flag stands for this long on every new rock. */
 const FLAG_FROM = 0.35;
 const FLAG_TIME = 1.7;
 /** Where the hand is, in hundredths of his height from his feet. */
 const HAND_X = 36;
-const HAND_Y = -112;
+const HAND_Y = -104;
 
-const mood = (): BuddyMood => ({ hand: 0, wave: 0, doze: 0, yawn: NEVER, woke: NEVER, wince: NEVER, gasp: NEVER, look: 0 });
+const mood = (): BuddyMood => ({ hand: 0, wave: 0, doze: 0, yawn: NEVER, woke: NEVER, wince: NEVER, gasp: NEVER, joy: NEVER, look: 0 });
 const moods = [mood(), mood(), mood()];
 
 let quiet = 0;
@@ -94,7 +94,7 @@ function drawClap(ctx: Ctx, stage: Stage): void {
   const k = (0.35 + 0.75 * easeOutBack(clamp(p * 2.4, 0, 1))) * Math.max(0.62, s);
   ctx.save();
   ctx.globalAlpha *= clamp((1 - p) * 3, 0, 1);
-  ctx.translate(x, y - 14 * s);
+  ctx.translate(x, y);
   ctx.rotate(p * 0.25);
   drawProp(ctx, 'burst', 0, 0, k * 0.8);
   ctx.rotate(-p * 0.6);
@@ -146,7 +146,7 @@ function drawCall(ctx: Ctx, stage: Stage): void {
   if (up < 0.05) return;
   const beat = calm() ? 1 : 1 + Math.sin(five * 13) * 0.07;
   ctx.save();
-  ctx.translate(x + 3 * s, y - 14 * s);
+  ctx.translate(x, y);
   ctx.globalAlpha *= up * clamp((FIVE_TIME - five) * 5, 0, 1);
   const k = Math.max(0.42, 0.64 * s) * beat;
   ctx.save();
@@ -206,6 +206,7 @@ addLayer({
         five = NEVER;
         clap = 0;
         clapDue = true;
+        moods[0]!.joy = 0;
         count = e.count;
         paid = e.gems;
         break;
@@ -213,7 +214,7 @@ addLayer({
         five = clap = NEVER;
         clapDue = false;
         quiet = 0;
-        for (const m of moods) Object.assign(m, { hand: 0, doze: 0, yawn: NEVER, woke: NEVER, wince: NEVER, gasp: NEVER });
+        for (const m of moods) Object.assign(m, { hand: 0, doze: 0, yawn: NEVER, woke: NEVER, wince: NEVER, gasp: NEVER, joy: NEVER });
         break;
       default:
         break;
@@ -227,7 +228,8 @@ addLayer({
     const resting = view.phase === 'IDLE' && !view.frenzy && !view.recutOffer && !view.swing && !view.split;
     const was = quiet;
     quiet = resting ? quiet + dt : 0;
-    const up = five < 0 || five > FIVE_TIME ? 0
+    // it stays for the clap itself, then comes down
+    const up = clap < 0.36 ? 1 - easeInOut(clamp((clap - 0.2) / 0.16, 0, 1)) : five < 0 || five > FIVE_TIME ? 0
       : Math.min(easeOutBack(clamp(five / 0.18, 0, 1)), 1 - easeInOut(clamp((five - FIVE_TIME + 0.16) / 0.16, 0, 1)));
     for (let i = 0; i < moods.length; i++) {
       const m = moods[i]!;
@@ -235,6 +237,7 @@ addLayer({
       m.woke = Math.min(NEVER, m.woke + dt);
       m.wince = Math.min(NEVER, m.wince + dt);
       m.gasp = Math.min(NEVER, m.gasp + dt);
+      m.joy = Math.min(NEVER, m.joy + dt);
       // they nod off one after another
       const late = QUIET + i * 1.1;
       if (was < late && quiet >= late) m.yawn = 0;

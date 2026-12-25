@@ -6,15 +6,16 @@
 import { BUDDY_FORMS, UPGRADE_INFO } from '../data/rewards';
 import {
   buddyChipMax, buddyCount, buddyForm, buddyFullBonus, chiselInterval, GRADE_MULT, HAMMER_LOOK_LEVELS,
-  hammerLookForLevel, heavyMult, LUCK_MAX, MILESTONE_EVERY, MILESTONE_GEMS, niceCoins, POWER_CAPS, POWER_STEP,
+  hammerVisual, heavyMult, LUCK_MAX, MILESTONE_EVERY, MILESTONE_GEMS, niceCoins, POWER_CAPS, POWER_STEP,
   POWER_SURGE_EVERY, POWER_SURGE_MULT, RARITY_MULT,
   rarePercent, rarityOdds, upgradeCap,
 } from '../game/balance';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawGeodePreview } from '../render/geodeRenderer';
-import { drawHammerPreview } from '../render/hammerRenderer';
+import { setHammerForce } from '../render/hammerElement';
 import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Rarity, UpgradeKind } from '../shared/types';
+import { drawStageHammer, wornSkin } from '../vault/skinArt';
 import './upgrade.css';
 import { pedestalBase, sparkle, spriteImg } from './art';
 import { burst, centreIn, el, flyIcons, holdRepeat, pop, reducedMotion, setClass, setText } from './dom';
@@ -87,9 +88,13 @@ function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(
   } else {
     const paint = kind === 'hammer'
       ? (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
-        const size = Math.min(w * 0.56, h * 0.94);
+        const size = Math.min(w * 0.56, h * 0.88);
         pedestalBase(c, w / 2, h * 0.87, size * 0.44);
-        drawHammerPreview(c, hammerLookForLevel(upgradeLevel(engine, kind)), w / 2, h * 0.87 - size * 0.5 + Math.sin(time * 2) * 3, size, time);
+        setHammerForce(upgradeLevel(engine, kind));
+        // the very hammer on the bench: its shape, its element and its bands
+        drawStageHammer(c, hammerVisual(upgradeLevel(engine, kind), engine.state().equippedHammer), {
+          x: w / 2 + size * 0.2, y: h * 0.87 - size * 0.13 + Math.sin(time * 2) * 3, angle: -0.42, length: size * (wornSkin() ? 0.5 : 0.58), squash: 1, electric: 0,
+        }, time);
       }
       : (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
         const size = Math.min(w * 0.5, h * 0.84);
@@ -110,10 +115,13 @@ function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(
       setText(plate.querySelector('b')!, String(level));
       if (kind === 'luck') return;
       const next = nextForm(kind, level);
-      node.querySelector('.uw-caption b')!.textContent = formName(kind, level);
+      // a special hammer or a skin has no level looks: every tenth level gives it a band instead
+      const own = kind === 'hammer' && (!!wornSkin() || engine.state().equippedHammer !== 'standard');
+      node.querySelector('.uw-caption b')!.textContent = own ? 'Your hammer' : formName(kind, level);
       node.querySelector('.uw-caption small')!.textContent =
         kind === 'chisel' && level === 0 ? 'Joins you at level 1'
-          : next ? `Becomes ${next.name} at level ${next.level}` : kind === 'hammer' ? 'The finest hammer there is' : 'Fully grown';
+          : kind === 'hammer' && (own || !next) && !atLimit(engine, kind) ? `A new glowing band at level ${(Math.floor(level / 10) + 1) * 10}`
+          : next && !own ? `Becomes ${next.name} at level ${next.level}` : kind === 'hammer' ? 'The finest hammer there is' : 'Fully grown';
     },
   };
 }

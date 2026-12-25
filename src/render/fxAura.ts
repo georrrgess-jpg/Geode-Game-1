@@ -26,8 +26,8 @@ interface Fire {
 
 /** Streaks of 5, 10, 15, 20, 30 and 50, in the colours the hammer burns in. */
 const FIRES: readonly Fire[] = [
-  { tint: ['#FF6A1A', '#FFB03A', '#FFF0B0'], each: 2, reach: 0.34, tall: 0.42, embers: 5, sparks: 0 },
-  { tint: ['#FF5A0A', '#FFA21F', '#FFF0A0'], each: 4, reach: 0.68, tall: 0.5, embers: 7, sparks: 0 },
+  { tint: ['#FF6A1A', '#FFB03A', '#FFF0B0'], each: 3, reach: 0.44, tall: 0.44, embers: 7, sparks: 0 },
+  { tint: ['#FF5A0A', '#FFA21F', '#FFF0A0'], each: 4, reach: 0.7, tall: 0.52, embers: 8, sparks: 0 },
   { tint: ['#FF3B14', '#FF9A1F', '#FFF2A0'], each: 6, reach: 1, tall: 0.6, embers: 9, sparks: 0 },
   { tint: ['#1560FF', '#45B8FF', '#E6FBFF'], each: 6, reach: 1, tall: 0.7, embers: 10, sparks: 3 },
   { tint: ['#7FA8FF', '#D6E8FF', '#FFFFFF'], each: 7, reach: 1, tall: 0.8, embers: 11, sparks: 4 },

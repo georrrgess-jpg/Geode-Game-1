@@ -88,7 +88,7 @@ describe('pass model', () => {
       b.pass.hear(e);
       return b.save.xp - before;
     };
-    const won = { type: 'titan-result', tier: 1, rank: 1, medal: 1, score: 1, rewards: [] } as const;
+    const won = { type: 'titan-result' as const, tier: 1, rank: 1 as const, medal: 1 as const, score: 1, rewards: [] };
     expect(add(claimedGoal)).toBe(XP.goal);
     expect(add({ type: 'unlock-tier', tier: 2 })).toBe(XP.place);
     expect(add({ ...won, won: true, newMedal: true })).toBe(XP.titan);

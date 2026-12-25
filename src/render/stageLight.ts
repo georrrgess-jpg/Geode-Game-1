@@ -8,7 +8,7 @@ import type { Stage } from '../shared/layout';
 import type { Rarity, RenderView } from '../shared/types';
 import { IdleBaker } from './fxGold';
 import { glowSprite, puffSprite } from './fxSprites';
-import { SpriteCache, clamp, reducedMotion, rng, type Ctx } from './geodeUtil';
+import { SpriteCache, clamp, dprOf, reducedMotion, rng, type Ctx } from './geodeUtil';
 import { addLayer, stageTaken } from './layers';
 
 /** Dark, base, light. */
@@ -49,8 +49,8 @@ const Y0 = 0.4;
 const WIDE = 2.6;
 const TALL = 0.86;
 /** The rim: an ellipse just under the widest part of the stone's foot. */
-const RIM = { y: 0.735, x: 0.85, h: 0.135 };
-const FOOT = { y: 0.985, x: 0.52, h: 0.052 };
+const RIM = { y: 0.698, x: 0.85, h: 0.13 };
+const FOOT = { y: 0.965, x: 0.52, h: 0.052 };
 
 const rgbOf = (hex: string): string => {
   const n = parseInt(hex.slice(1), 16);
@@ -107,7 +107,7 @@ function cushion(c: Ctx, v: Three, a: number, b: number): void {
     const y = y0 + Math.sin(t) * 0.112;
     const face = Math.abs(Math.sin(t));
     const rx = 0.06 + 0.095 * face;
-    const ry = 0.074 + 0.012 * face;
+    const ry = 0.066 + 0.01 * face;
     const g = c.createRadialGradient(x - rx * 0.3, y - ry * 0.62, 0, x, y, rx * 1.12);
     g.addColorStop(0, v[2]);
     g.addColorStop(0.42, v[1]);
@@ -223,14 +223,14 @@ function paintBack(c: Ctx, s: Setting): void {
 function paintFront(c: Ctx, s: Setting): void {
   const m = s.metal;
   // the stone presses its shade into the cushion
-  oval(c, 0.02, 0.76, 0.74, 0.11, '20,6,6', 0.7);
+  oval(c, 0.02, 0.73, 0.74, 0.11, '20,6,6', 0.7);
   cushion(c, s.velvet, 0, Math.PI);
   const bowl = (): void => {
     c.beginPath();
     c.ellipse(0, RIM.y, RIM.x, RIM.h, 0, 0, Math.PI);
-    c.bezierCurveTo(-0.8, 0.9, -0.62, 0.97, -FOOT.x, FOOT.y);
+    c.bezierCurveTo(-0.8, 0.87, -0.62, 0.945, -FOOT.x, FOOT.y);
     c.ellipse(0, FOOT.y, FOOT.x, FOOT.h, 0, Math.PI, 0, true);
-    c.bezierCurveTo(0.62, 0.97, 0.8, 0.9, RIM.x, RIM.y);
+    c.bezierCurveTo(0.62, 0.945, 0.8, 0.87, RIM.x, RIM.y);
     c.closePath();
   };
   bowl();
@@ -246,13 +246,13 @@ function paintFront(c: Ctx, s: Setting): void {
     for (const [d, w, col] of [[0, 0.022, `rgba(${rgbOf(m[0])},0.85)`], [0.018, 0.012, `rgba(${rgbOf(m[2])},0.8)`]] as const) {
       c.beginPath();
       c.moveTo(x * RIM.x + d, RIM.y + y * RIM.h);
-      c.quadraticCurveTo(x * 0.74 + d, 0.95 + y * 0.05, x * FOOT.x + d, FOOT.y + y * FOOT.h);
+      c.quadraticCurveTo(x * 0.74 + d, 0.92 + y * 0.05, x * FOOT.x + d, FOOT.y + y * FOOT.h);
       c.lineWidth = w;
       c.strokeStyle = col;
       c.stroke();
     }
   }
-  const low = c.createLinearGradient(0, 0.86, 0, 1.06);
+  const low = c.createLinearGradient(0, 0.83, 0, 1.03);
   low.addColorStop(0, 'rgba(30,10,2,0.5)');
   low.addColorStop(0.35, 'rgba(30,10,2,0)');
   low.addColorStop(0.7, 'rgba(30,10,2,0.1)');
@@ -273,8 +273,8 @@ function paintFront(c: Ctx, s: Setting): void {
   c.strokeStyle = 'rgba(255,255,244,0.95)';
   c.stroke();
   for (const k of [-1, 1]) {
-    claw(c, m, k * 0.8, 0.8, k * 0.755, 0.54, 0.066);
-    claw(c, m, k * 0.45, 0.87, k * 0.425, 0.65, 0.07);
+    claw(c, m, k * 0.8, 0.765, k * 0.755, 0.51, 0.066);
+    claw(c, m, k * 0.45, 0.835, k * 0.425, 0.625, 0.07);
     jewel(c, m, s.gem, k * 0.235, RIM.y + RIM.h * 0.962, 0.034);
     jewel(c, m, s.gem, k * 0.64, RIM.y + RIM.h * 0.66, 0.03);
   }
@@ -359,11 +359,6 @@ const baker = new IdleBaker([
   () => (glowSprite(POOL.MYTHIC), glowSprite(GOLD_POOL), glintSprite(true), true),
 ]);
 
-const dprNow = (ctx: Ctx): number => {
-  const m = ctx.getTransform();
-  return clamp(Math.round(Math.hypot(m.a, m.b) * 2) / 2, 0.5, 3);
-};
-
 /** How far the cradle gives under a landing or a blow, in radii. */
 const give = (view: RenderView): number => {
   if (reducedMotion()) return 0;
@@ -373,9 +368,20 @@ const give = (view: RenderView): number => {
   return (a + b) * 0.022;
 };
 
+// the two pictures on show, kept at hand so that a frame looks nothing up
+const shown = { tier: 0, r: 0, dpr: 0, back: null as HTMLCanvasElement | null, front: null as HTMLCanvasElement | null };
+
 function seat(ctx: Ctx, view: RenderView, stage: Stage, front: boolean): void {
   const { x, y, r } = stage.geode;
-  const img = seatPart(tier, r, dprNow(ctx), front);
+  const dpr = dprOf(ctx);
+  if (shown.tier !== tier || shown.r !== r || shown.dpr !== dpr) {
+    shown.tier = tier;
+    shown.r = r;
+    shown.dpr = dpr;
+    shown.back = seatPart(tier, r, dpr, false);
+    shown.front = seatPart(tier, r, dpr, true);
+  }
+  const img = (front ? shown.front : shown.back)!;
   ctx.drawImage(img, x + X0 * r, y + (Y0 + (front ? give(view) : 0)) * r, WIDE * r, TALL * r);
 }
 
@@ -453,22 +459,25 @@ const litSince = new Map<string, number>();
 let litNext = 0;
 let edge: HTMLCanvasElement | null = null;
 
-/** The outline of the stone along one side: its shape with the same shape, moved, cut out of it. */
+/**
+ * The outline of the stone along one side: its shape with the same shape, moved, cut out of it. Made at
+ * half size, which costs a quarter and leaves the light with a soft edge.
+ */
 function sideLight(c: Ctx, img: Picture, w: number, h: number, dx: number, dy: number, rgb: string, a: number): void {
   edge ??= document.createElement('canvas');
-  edge.width = w;
-  edge.height = h;
+  const ew = (edge.width = Math.ceil(w / 2));
+  const eh = (edge.height = Math.ceil(h / 2));
   const e = edge.getContext('2d');
   if (!e) return;
-  e.drawImage(img, 0, 0, w, h);
+  e.drawImage(img, 0, 0, ew, eh);
   e.globalCompositeOperation = 'destination-out';
-  e.drawImage(img, dx, dy, w, h);
+  e.drawImage(img, dx / 2, dy / 2, ew, eh);
   e.globalCompositeOperation = 'source-in';
   e.fillStyle = `rgb(${rgb})`;
-  e.fillRect(0, 0, w, h);
+  e.fillRect(0, 0, ew, eh);
   c.globalCompositeOperation = 'screen';
   c.globalAlpha = a;
-  c.drawImage(edge, 0, 0);
+  c.drawImage(edge, 0, 0, w, h);
   c.globalAlpha = 1;
 }
 
@@ -493,7 +502,7 @@ function paintLit(c: Ctx, img: Picture, w: number, h: number, mirror: boolean, s
   light('multiply', 0.5, 0.72, 1.15, '70,44,84', 0.62);
   light('multiply', 0, 1.12, 0.72, '56,22,30', 0.8);
   light('screen', 0, 0.98, 0.5, rgbOf(s.velvet[1]), 0.42);
-  for (const [d, a] of [[0.075, 0.26], [0.05, 0.26], [0.026, 0.3]] as const) {
+  for (const [d, a] of [[0.066, 0.36], [0.03, 0.42]] as const) {
     sideLight(c, img, w, h, -way * k * d, k * d * 0.35, s.cool, a);
     sideLight(c, img, w, h, way * k * d * 0.7, k * d * 0.9, '255,190,96', a * 0.62);
   }

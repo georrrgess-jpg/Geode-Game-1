@@ -187,7 +187,7 @@ function drawSpot(ctx: Ctx, s: Stage, u: number, v: number, left: number, clock:
 function drawPips(ctx: Ctx, s: Stage, g: ActiveGeode): void {
   if (!plate || !pipOff || !pipOn) return;
   const x = s.geode.x;
-  const y = s.bar.y - PLATE_H / 2 - 5;
+  const y = s.bar.y - PLATE_H / 2 - 13;
   ctx.drawImage(plate, x - PLATE_W / 2, y - PLATE_H / 2, PLATE_W, PLATE_H);
   const side = PIP * 2 + 4;
   for (let i = 0; i < g.hitsNeeded; i++) {

@@ -17,7 +17,7 @@ import type { PassController } from '../pass/types';
 import { createVault } from '../vault/model';
 import { skinById } from '../vault/catalog';
 import { DUPLICATE_DUST, KEY_REWARD, type KeySource, type VaultController } from '../vault/types';
-import { TITAN_WAKE, titanFor } from '../titan/data';
+import { TITAN_FIST, TITAN_WAKE, titanFor, TITANS } from '../titan/data';
 import { createTitans } from '../titan/model';
 import type { TitanMedal } from '../titan/types';
 import {
@@ -638,7 +638,9 @@ export function createEngine(deps: EngineDeps): Engine {
     cracks: (tier) => state.tierCracks[tier - 1] ?? 0,
     unlockedTier: () => state.unlockedTier,
     finish: (tier, { rank, won, medal, score }, newMedal, rewards) => op(() => {
-      grant(rewards, 'titan', (paid) =>
+      // whoever has beaten every one of them is given their fist
+      const all = won && !state.vault.owned[TITAN_FIST] && TITANS.every((t) => (state.titan.medals[t.tier - 1] ?? 0) > 0);
+      grant(all ? [...rewards, { kind: 'skin', amount: 1, skin: TITAN_FIST }] : rewards, 'titan', (paid) =>
         ({ type: 'titan-result', tier, rank, won, medal, newMedal, score, rewards: paid }));
       save();
     }),

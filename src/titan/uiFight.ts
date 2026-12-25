@@ -321,6 +321,8 @@ export function createPainter(calm: () => boolean): FightPainter {
   }
 
   function say(key: WordKey, x: number, y: number): void {
+    // the last word makes room for this one
+    for (const o of said) o.t = Math.max(o.t, WORD_LIFE * 0.72);
     const s = said[nextSaid++ % said.length]!;
     s.key = key;
     const half = words[key].width / dpr / 2 + 6;
@@ -426,7 +428,7 @@ export function createPainter(calm: () => boolean): FightPainter {
       for (const [u, v] of place.eyes) {
         const x = (u - 0.5) * side;
         const y = (v - FEET) * side;
-        const s = side * (0.2 + 0.12 * eyes);
+        const s = side * (0.11 + 0.05 * eyes);
         c.globalAlpha = Math.min(1, eyes);
         c.drawImage(glow, x - s * 0.8, y - s * 0.55, s * 1.6, s * 1.1);
         c.drawImage(white, x - s * 0.3, y - s * 0.22, s * 0.6, s * 0.44);

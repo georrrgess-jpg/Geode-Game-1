@@ -437,7 +437,7 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
     spread = 60;
   }
   // out of a rock they hop on the bench; from the cat or the cart they are drawn straight home
-  const floor = found ? stage.benchY + r * 0.12 : 0;
+  const floor = found ? stage.benchY + r * 0.04 : 0;
   if (nCoins) {
     vfx.fly('coin', auto ? 3 : count(s, nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait, found, floor);
   }

@@ -31,7 +31,7 @@
 .sk-tree { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 7px 4px 5px; }
 .sk-grid {
   /* the height of everything in the tree but its three stones; an opened row brings its promises along */
-  --used: 226px;
+  --used: 252px;
   position: relative;
   display: grid;
   flex: 1 0 auto;
@@ -45,8 +45,8 @@
   overflow: clip;
   margin: auto 0;
 }
-.sk-grid:has(.sk-gate.is-open) { --used: 252px; }
-.sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 280px; }
+.sk-grid:has(.sk-gate.is-open) { --used: 268px; }
+.sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 284px; }
 .sk-veil { position: absolute; top: 0; bottom: 0; width: 33.34%; background: radial-gradient(62% 56% at 50% 46%, color-mix(in srgb, var(--hue) 62%, transparent), transparent), linear-gradient(0deg, color-mix(in srgb, var(--hue) 34%, transparent), transparent 80%); transition: opacity 0.9s; pointer-events: none; }
 .sk-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .sk-wire path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
@@ -112,7 +112,7 @@
   clip-path: var(--cut);
   background: linear-gradient(150deg, #e8d9b0, #8a6a30 45%, #c9a860 62%, #5a431c);
 }
-.sk-dial { width: 122%; height: 122%; margin: -11%; overflow: visible; }
+.sk-dial { position: relative; width: 122%; height: 122%; margin: -11%; overflow: visible; }
 .sk-dial * { fill: none; }
 .sk-dial .d-rim { stroke: #2a180a; stroke-width: 15; }
 .sk-dial .d-bed { stroke: #8f6a2c; stroke-width: 11.5; }
@@ -146,9 +146,9 @@
 .sk-socket::before {
   content: '';
   grid-area: 1 / 1;
-  width: 176%;
-  height: 176%;
-  margin: -38%;
+  width: 166%;
+  height: 166%;
+  margin: -33%;
   border-radius: 50%;
   background: radial-gradient(closest-side, var(--hue) 45%, transparent);
   opacity: 0;
@@ -184,7 +184,7 @@
   text-shadow: 0 1.5px 0 var(--wood-ink);
 }
 .sk-crown {
-  bottom: -9px;
+  bottom: -4px;
   left: 50%;
   translate: -50% 0;
   padding: 0 7px 1px;
@@ -226,6 +226,7 @@
 .sk-pips { display: flex; justify-content: center; gap: 3px; height: 9px; margin-top: 2px; }
 .sk-pips i { width: 7px; height: 7px; rotate: 45deg; border-radius: 1.5px; background: #0a2023; box-shadow: 0 0 0 1.5px var(--wood-ink), inset 0 0 0 1px rgba(255, 224, 160, 0.4); }
 .sk-pips i.on { background: linear-gradient(135deg, #fff, var(--hue) 60%); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 6px var(--hue); }
+.sk-node .sk-name, .sk-node .sk-promise { position: relative; z-index: 2; }
 .sk-name {
   max-width: 100%;
   overflow: hidden;
@@ -477,23 +478,25 @@
 
 /* with rows open and little room, the promises go: the card below tells the same of the stone picked */
 @container bench (max-height: 440px) or (max-width: 345px) {
-  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 240px; }
+  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 244px; }
   .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) .sk-promise { display: none; }
 }
 @container bench (max-height: 415px) {
-  .sk-grid:has(.sk-gate.is-open) { --used: 240px; }
+  .sk-grid:has(.sk-gate.is-open) { --used: 254px; }
   .sk-grid:has(.sk-gate.is-open) .sk-promise { display: none; }
 }
 
 /* short phones, and taller ones while the browser shows its bars: everything but the stones says it in less room */
 @container shell (max-height: 690px) {
-  .sk-grid, .sk-grid:has(.sk-gate.is-open), .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 194px; }
+  .sk-grid, .sk-grid:has(.sk-gate.is-open) { --used: 210px; }
+  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 198px; }
   #hud .sk-node { gap: 0; }
   .sk-promise { display: none; }
   .sk-bench { border-top-width: 3px; }
   .sk-tree { padding-top: 3px; padding-bottom: 3px; }
   .sk-branch { margin-bottom: 3px; padding: 1px 2px 4px; }
   .sk-name { margin-top: 3px; padding: 0 4px 1px; }
+  .sk-crown { bottom: 0; padding: 0 5px; line-height: 12px; }
   .sk-grid { grid-template-rows: auto auto minmax(20px, 1fr) auto minmax(20px, 1fr) auto auto; }
   .sk-gatetag { height: 15px; font-size: 11px; }
   .sk-gatetag .ico { width: 11px; height: 11px; }

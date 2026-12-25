@@ -47,7 +47,26 @@ export class Lamp {
 
   /** `rail` is the height of the awning rail it hangs from out of doors; in the room it hangs from the roof. */
   constructor(private readonly g: Geo, private readonly era: number, private readonly rail: number | null = null) {
-    this.halo = sprite(128, 128, 64, 64, 1, (c) => glow(c, 0, 0, 64, ERA_PALETTES[era]!.glow, 0.85));
+    this.halo = sprite(160, 236, 80, 64, 1, (c) => {
+      const light = ERA_PALETTES[era]!.glow;
+      glow(c, 0, 0, 64, light, 0.85);
+      // the cone of light it throws, in thin layers so that its edges stay soft; it swings with the lamp
+      const fall = c.createLinearGradient(0, 4, 0, 170);
+      fall.addColorStop(0, `rgba(${light},0.13)`);
+      fall.addColorStop(0.5, `rgba(${light},0.06)`);
+      fall.addColorStop(1, `rgba(${light},0)`);
+      c.fillStyle = fall;
+      for (let i = 0; i < 8; i++) {
+        const k = 1 - i / 8;
+        c.beginPath();
+        c.moveTo(-15 * k, 4);
+        c.lineTo(15 * k, 4);
+        c.lineTo(78 * k, 170);
+        c.lineTo(-78 * k, 170);
+        c.closePath();
+        c.fill();
+      }
+    });
     const [burst, b] = makeCanvas(128, 128, 1);
     b.translate(64, 64);
     const grad = b.createRadialGradient(0, 0, 10, 0, 0, 64);

@@ -184,7 +184,7 @@
 .uw-road-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; padding: 0 13px; }
 .uw-road-head b { flex: none; font-family: var(--display); font-weight: 400; font-size: 15px; line-height: 1.15; text-shadow: var(--outline-sm); }
 .uw-road-head span { min-width: 0; padding: 3px 10px 4px; border-radius: 11px; background: linear-gradient(180deg, #fff2ae, #ffc93c); box-shadow: inset 0 1px 0 #fff, 0 0 0 1.5px var(--wood-ink); color: var(--wood-ink); font-size: 11.5px; line-height: 1.15; text-align: right; text-wrap: balance; }
-.uw-pan { margin-top: 9px; padding: 4px 6px 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: none; }
+.uw-pan { padding: 13px 6px 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: none; }
 .uw-pan::-webkit-scrollbar { display: none; }
 .uw-miles { --pitch: clamp(80px, 23.4cqw, 104px); position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: var(--pitch); width: calc(var(--n, 6) * var(--pitch)); }
 .uw-mile { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
@@ -266,7 +266,10 @@
 @container shell (max-width: 344px) {
   .uw-side { padding-left: 9px; padding-right: 9px; }
   .uw-side b .ico, .uw-side.is-next b .ico { width: 21px; height: 21px; }
-  .uw-side.is-next { padding-left: 13px; }
+  .uw-side.is-next { padding-left: 11px; padding-right: 5px; }
+  .uw-side.is-next > span:not(.odds-bar) { column-gap: 4px; }
+  .uw-stat { padding-left: 2px; padding-right: 2px; }
+  .uw-stat span { font-size: 12px; gap: 2px; }
   .uw-buy { gap: 8px; padding-left: 12px; padding-right: 12px; }
   .uw-buy-info b { font-size: 16px; }
   .uw-buy-btn { min-width: 132px; }

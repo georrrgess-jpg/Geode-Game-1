@@ -282,8 +282,16 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.65) 50%, transparent 60%) 160% 0 / 260% 100% no-repeat;
+  overflow: hidden;
   z-index: -1;
+}
+.intro-play i::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 250, 220, 0.62) 50%, transparent 80%);
+  transform: translateX(-110%);
 }
 /* cut stones set into the frame at either end */
 .intro-play::before,
@@ -419,7 +427,7 @@
 
 /* ---------- entrances and exit ---------- */
 .intro.is-menu .intro-play { animation: intro-pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both, intro-pulse 2.6s ease-in-out 1s infinite; }
-.intro.is-menu .intro-play i { animation: intro-sweep 3.4s steps(6) 0.9s infinite; }
+.intro.is-menu .intro-play i::after { animation: intro-sweep 3.4s ease-in-out 0.9s infinite; }
 .intro.is-menu .intro-line { animation: intro-rise 0.45s ease-out 0.14s both; }
 .intro.is-menu .intro-toggles { animation: intro-rise 0.45s ease-out 0.24s both; }
 /* opened straight on the title: it is simply there */
@@ -454,8 +462,8 @@
   50% { scale: 1.035; }
 }
 @keyframes intro-sweep {
-  0% { background-position: 160% 0; }
-  34%, 100% { background-position: -60% 0; }
+  0% { transform: translateX(-110%); }
+  34%, 100% { transform: translateX(250%); }
 }
 @keyframes intro-rise {
   from { opacity: 0; transform: translateY(16px); }

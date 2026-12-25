@@ -43,7 +43,20 @@ const STAR = 'icon/star';
 // ---------------------------------------------------------------- pictures
 
 const PIP = 60; // pixels of a baked pip, glow and all
-interface Kit { id: HammerId; on: HTMLCanvasElement; off: HTMLCanvasElement; ring: HTMLCanvasElement; rays: HTMLCanvasElement; mote: HTMLCanvasElement; mote2: HTMLCanvasElement; comet: HTMLCanvasElement; name: Words | null; gives: Words | null; ready: Words | null }
+interface Kit {
+  id: HammerId;
+  glow: HTMLCanvasElement;
+  on: HTMLCanvasElement;
+  off: HTMLCanvasElement;
+  ring: HTMLCanvasElement;
+  rays: HTMLCanvasElement;
+  mote: HTMLCanvasElement;
+  mote2: HTMLCanvasElement;
+  comet: HTMLCanvasElement;
+  name: Words | null;
+  gives: Words | null;
+  ready: Words | null;
+}
 let kit: Kit | null = null;
 let making: Partial<Kit> = {};
 let wanted: HammerId | null = null;
@@ -185,7 +198,7 @@ function paintComet(tint: Tint): HTMLCanvasElement {
 }
 
 const baker = new IdleBaker([
-  () => (bakeGlyphs(), sprite(FLAMES), sprite(CLOVER), sprite(STAR), sprite(HERO[wanted!]), glowSprite(TINTS[wanted!][0]), true),
+  () => (bakeGlyphs(), sprite(FLAMES), sprite(CLOVER), sprite(STAR), sprite(HERO[wanted!]), (making.glow = glowSprite(TINTS[wanted!][0])), true),
   () => ((making.on = paintPip(TINTS[wanted!], true)), (making.off = paintPip(TINTS[wanted!], false)), true),
   () => ((making.ring = paintRing(TINTS[wanted!])), true),
   () => ((making.rays = paintRays(wanted!, TINTS[wanted!])), true),
@@ -398,7 +411,7 @@ function drawHero(ctx: Ctx, stage: Stage, layout: Layout): void {
     const py = lerp(lerp(y - r * 0.1, hy, out), ty, home) - Math.sin(home * Math.PI) * r * 0.3;
     const size = r * (n === 3 ? 0.46 : 0.58) * (0.3 + 0.7 * out) * (1 - 0.55 * home);
     ctx.globalAlpha = 0.9 * (1 - home);
-    ctx.drawImage(glowSprite(TINTS[id][0]), px - size, py - size, size * 2, size * 2);
+    ctx.drawImage(kit!.glow, px - size, py - size, size * 2, size * 2);
     ctx.globalAlpha = 1;
     stamp(ctx, img, px, py, size, calm() ? 0 : Math.sin(at * 9 + i) * 0.16 * (1 - home));
   }
@@ -436,7 +449,7 @@ function drawShow(ctx: Ctx, stage: Stage, layout: Layout): void {
     if (f < 1) {
       const g = r * (1.1 + f * 1.3);
       ctx.globalAlpha = (1 - f) * (calm() ? 0.4 : 0.85);
-      ctx.drawImage(glowSprite(TINTS[id][0]), hit.x - g, hit.y - g, g * 2, g * 2);
+      ctx.drawImage(k.glow, hit.x - g, hit.y - g, g * 2, g * 2);
     }
     const w = clamp(since / 0.5, 0, 1);
     if (w < 1) {
@@ -459,15 +472,29 @@ function drawCallout(ctx: Ctx, stage: Stage, layout: Layout): void {
   const pop = calm() ? 1 : easeOutBack(clamp(t / 0.22, 0, 1));
   ctx.globalAlpha = clamp((LIFE - age) * 5, 0, 1) * clamp(t * 10, 0, 1);
   const half = Math.max(k.name.w, k.gives?.w ?? 0, gainW + 24) / 2;
-  const x = layout.width - half - 5;
+  const x = Math.min(layout.width - half - 5, arc.x + arc.rx + half + 8);
+  const { x: gx, y: gy, r } = stage.geode;
+  if (gy + r * 0.62 - arc.limit < 62 && x - half < gx + 112) {
+    // a small phone: the pay of the crack needs the room, so only the gain is said, under the streak badge
+    const px = 16;
+    const w = gain ? (gainW * px) / 21 + 19 : (k.gives?.w ?? 0) * 0.8;
+    const cx = layout.width - w / 2 - 4;
+    const cy = arc.limit + 5 + (stepAge < 1.2 ? 20 : 0);
+    if (gain) {
+      stamp(ctx, picture(3), cx - w / 2 + 8, cy, 18);
+      drawFigures(ctx, gain, cx + 9, cy, px);
+    } else drawWords(ctx, k.gives, cx, cy, 0.8 * pop);
+    ctx.globalAlpha = 1;
+    return;
+  }
   const low = stepAge < 1.2 ? 36 : 0;
   const y = clamp(arc.y - 14 + low, arc.limit + 14, stage.bar.y - 52);
   drawWords(ctx, k.name, x, y, pop);
   if (gain) {
     const px = 21;
-    const left = x - (gainW + 26) / 2;
+    const left = x - (gainW + 25) / 2;
     stamp(ctx, picture(3), left + 11, y + 28, 24);
-    drawFigures(ctx, gain, left + 25, y + 28, px);
+    drawFigures(ctx, gain, left + 25 + gainW / 2, y + 28, px);
   } else drawWords(ctx, k.gives, x, y + 27, pop);
   ctx.globalAlpha = 1;
 }
@@ -579,7 +606,7 @@ addLayer({
       const beat = calm() ? 0.8 : 0.72 + Math.sin(time * 5) * 0.2;
       const q = arc.size * 3.6;
       ctx.globalAlpha = shown * beat;
-      ctx.drawImage(glowSprite(TINTS[kit.id][0]), arc.x - q, arc.y - q, q * 2, q * 2);
+      ctx.drawImage(kit.glow, arc.x - q, arc.y - q, q * 2, q * 2);
       ctx.save();
       ctx.translate(arc.x, arc.y);
       if (!calm()) ctx.rotate(time * 0.7);

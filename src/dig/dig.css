@@ -814,6 +814,7 @@
   text-shadow: var(--outline);
 }
 .dg-strike.is-now { background: radial-gradient(circle at 40% 30%, #ff8a5a, #c0140c); box-shadow: 0 0 0 2.5px #ffe58a, 0 0 0 5px var(--ink), 0 0 16px 8px rgba(255, 60, 20, 0.75); }
+.dg-strike.at-mark { right: auto; translate: -50% -50%; box-shadow: 0 0 0 2.5px var(--ink); }
 /* the part that stops the blow */
 .dg-mark {
   position: absolute;

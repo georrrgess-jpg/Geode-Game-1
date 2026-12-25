@@ -116,7 +116,9 @@ export class PayWord {
     return w;
   }
 
-  private plate(ctx: Ctx, s: Strip, x: number, y: number, coins: number, gems: number, k: number, room: number): void {
+  private plate(
+    ctx: Ctx, s: Strip, x: number, y: number, coins: number, gems: number, k: number, room: number, glint = -1,
+  ): void {
     const size = s.size;
     const money = coins > 0 ? `+${formatNum(coins)}` : '';
     const stones = gems > 0 ? `+${formatNum(gems)}` : '';
@@ -147,6 +149,20 @@ export class PayWord {
       ctx.drawImage(gemSprite(), at, -g * 0.5, g, g);
       this.line(ctx, s, stones, at + g * 1.05, 0, small, 1);
     }
+    if (glint > 0 && glint < 1) {
+      // a slanted light inside the rim, brightest halfway
+      const gx = -w / 2 + h * 0.4 + (w - h * 0.8) * glint;
+      const lean = h * 0.18;
+      const wide = size * 0.3 * Math.sin(Math.PI * glint);
+      ctx.globalAlpha *= 0.55 * Math.sin(Math.PI * glint);
+      ctx.fillStyle = '#FFF8D8';
+      ctx.beginPath();
+      ctx.moveTo(gx + lean - wide, -h * 0.44);
+      ctx.lineTo(gx + lean + wide, -h * 0.44);
+      ctx.lineTo(gx - lean + wide, h * 0.44);
+      ctx.lineTo(gx - lean - wide, h * 0.44);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -168,7 +184,7 @@ export class PayWord {
       // a last kick when the count is full
       const land = t - (p.shares ? 0 : COUNT_UP);
       const kick = calm || land < 0 ? 0 : 0.16 * Math.exp(-land * 14) * Math.cos(land * 26);
-      this.plate(ctx, s, x, y, p.coins * up, Math.ceil(p.gems * up), (p.shares ? 1 : pop) * (1 + kick), room);
+      this.plate(ctx, s, x, y, p.coins * up, Math.ceil(p.gems * up), (p.shares ? 1 : pop) * (1 + kick), room, calm ? -1 : land / 0.3);
     }
     ctx.globalAlpha = base;
   }

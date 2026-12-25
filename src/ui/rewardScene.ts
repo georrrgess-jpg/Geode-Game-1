@@ -687,7 +687,7 @@ export function paintHonourScene(ctx: Ctx, w: number, h: number, zone: Zone, sho
     const star = sprite('icon/star');
     const r = size * (at === 0 ? 0.23 : 0.18) * (stars > 3 ? 0.88 : 1);
     const x = cx + at * size * 0.215;
-    const y = floor - size * (0.83 - Math.abs(at) * 0.075);
+    const y = Math.max(zone.y + r * 0.62, floor - size * (0.83 - Math.abs(at) * 0.075));
     if (star) spin(ctx, star, x, y, r * (2 - pop), (1 - pop) * 2 + at * 0.2);
     if (t < 0.4) sparkle(ctx, x, y, r * Math.sin((t / 0.4) * Math.PI) * 0.9, '#FFFFFF');
   }

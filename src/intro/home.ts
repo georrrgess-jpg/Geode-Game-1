@@ -132,7 +132,8 @@ function paintFront(l: TitleLayout, dpr: number, tier: number): Home['front'] {
   });
 }
 
-export function bakeHome(p: Picture, who: HomeWho): Home {
+/** `same` is a title already painted at this size: its scenery is kept, only the words are new. */
+export function bakeHome(p: Picture, who: HomeWho, same: Home | null): Home {
   const L = p.layout;
   const { hero, ledgeY, w, landscape } = L;
   const R = hero.r;
@@ -145,8 +146,8 @@ export function bakeHome(p: Picture, who: HomeWho): Home {
   ];
   return {
     who, pad,
-    back: paintBack(L, p.dpr, who.tier, pad),
-    front: paintFront(L, p.dpr, who.tier),
+    back: same?.back ?? paintBack(L, p.dpr, who.tier, pad),
+    front: same?.front ?? paintFront(L, p.dpr, who.tier),
     burst: { ...p, layout: { ...L, stage: { x: hero.x, y: hero.y, r: hero.r } } },
     buddies: spots.slice(0, clamp(who.buddyCount, 0, 3)),
     hammer: { x: hero.x - R * 1.42, y: ledgeY + R * 0.16, size: R * 2.25 },

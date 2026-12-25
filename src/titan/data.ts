@@ -64,6 +64,8 @@ export const EARLY_WIN_SCORE = 2;
 // ---------- Prizes ----------
 /** Percent added to all coins for good by beating rank II, and again by rank III. */
 export const RANK_COIN_PERCENT = 5;
+/** The hammer skin given once, to whoever has beaten every Titan. */
+export const TITAN_FIST = 'titanfist';
 
 export interface RankPrize {
   rewards: Reward[];

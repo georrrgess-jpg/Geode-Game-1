@@ -1009,7 +1009,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   document.addEventListener('visibilitychange', freeze);
 
   engine.on((e) => {
-    if (e.type === 'titan-result' && open) paid = { rewards: e.rewards, fresh: e.newMedal };
+    if (e.type === 'titan-result' && open) paid = { rewards: e.rewards, fresh: e.newMedal || e.rewards.some((x) => x.kind === 'skin') };
   });
 
   function hide(): void {

@@ -113,7 +113,7 @@
 .mu-twin::before { content: ''; position: absolute; left: 4%; right: 4%; bottom: -9%; height: 24%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 224, 122, 0.7), transparent); }
 .mu-twin-art { position: relative; display: block; width: 100%; height: 100%; }
 .mu-twin:not(.is-found) .mu-twin-art { animation: mu-breathe 1.9s ease-in-out infinite alternate; }
-#hud .mu-pair { position: absolute; z-index: 3; right: 4%; top: 15%; padding: 1px 9px 2px; border-radius: 10px; background: rgba(3, 22, 24, 0.86); box-shadow: 0 0 0 1px rgba(255, 224, 140, 0.55); font-size: 11.5px; font-weight: 900; line-height: 1.35; white-space: nowrap; color: #ffe9a8; pointer-events: none; }
+#hud .mu-pair { position: absolute; z-index: 3; right: 6%; top: 18%; padding: 1px 9px 2px; border-radius: 10px; background: rgba(3, 22, 24, 0.86); box-shadow: 0 0 0 1px rgba(255, 224, 140, 0.55); font-size: 11.5px; font-weight: 900; line-height: 1.35; white-space: nowrap; color: #ffe9a8; pointer-events: none; }
 #hud .mu-pair.is-radiant { background: linear-gradient(180deg, #fff6cf, #ffc93c); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
 
 /* the pane in front: its glare slides the other way when the crystal turns */
@@ -133,7 +133,7 @@
 .mu-plate::after { right: 8px; }
 .mu-plate h3 { padding: 0 48px; font-family: var(--display); font-weight: 400; font-size: clamp(20px, 6.6cqw, 27px); line-height: 1.1; }
 .mu-plate q { display: block; margin: 1px 0 2px; font-size: 12.5px; font-weight: 800; font-style: italic; line-height: 1.25; color: #6b3a14; quotes: none; text-wrap: balance; }
-.mu-plate p { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 4px; font-size: 11.5px; font-weight: 700; line-height: 1.3; color: #5a3b26; text-wrap: balance; }
+.mu-plate p { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 4px; padding: 0 12px; font-size: 11.5px; font-weight: 700; line-height: 1.3; color: #5a3b26; text-wrap: balance; }
 .mu-plate p b { font-weight: 900; color: var(--ink); }
 .mu-plate .ico { flex: none; width: 15px; height: 15px; }
 

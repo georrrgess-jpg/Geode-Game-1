@@ -83,8 +83,18 @@ export const shelfSheet: SheetFactory = (ctx) => {
     tab = c.tier;
     ctx.refresh();
   };
-  const toTop = (node: Element | null, block: ScrollLogicalPosition = 'start'): void =>
-    node?.scrollIntoView({ block, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  /** Only the sheet itself may scroll: scrollIntoView would shift the frame around it as well. */
+  const bringUp = (sel: string): void => {
+    const node = ctx.root.querySelector(sel);
+    const body = node?.closest('.sheet-body');
+    if (!node || !body) return;
+    const a = node.getBoundingClientRect();
+    const b = body.getBoundingClientRect();
+    body.scrollTo({
+      top: body.scrollTop + a.top - b.top - Math.max(10, (b.height - a.height) / 2),
+      behavior: reducedMotion() ? 'auto' : 'smooth',
+    });
+  };
 
   /** Coins the museum adds today: full sets, crystal stars and full Radiant rows. */
   const bonus = (): { sets: number; stars: number; radiant: number; all: number } => {
@@ -156,7 +166,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
     // the free seat after the last place holds the whole museum
     const total = button('mu-total', `<i style="--p:${totalFound() / CRYSTALS.length}">${coinIcon()}</i><b>${percent(bonus().all)}</b>`, undefined, () => {
       sound.ui('tick');
-      toTop(ctx.root.querySelector('.mu-summary'), 'center');
+      bringUp('.mu-summary');
     });
     total.setAttribute('aria-label', `Whole museum: ${totalFound()} of ${CRYSTALS.length} found, ${percent(bonus().all)} coins`);
     row.appendChild(total);
@@ -344,7 +354,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
         const b = button(`mu-ledge${n === all ? ' is-full' : ''}${locked ? ' is-locked' : ''}${gilded ? ' is-gilded' : ''}`, '', undefined, () => {
           sound.ui('tick');
           show(starOf(t.tier));
-          toTop(ctx.root.querySelector('.mu-case'), 'center');
+          bringUp('.mu-case');
         });
         b.style.setProperty('--accent', t.accent);
         b.setAttribute('aria-label', `Show the ${t.place} shelf, ${n} of ${all} found`);

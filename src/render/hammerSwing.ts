@@ -416,10 +416,12 @@ export function drawSmear(
   const hot = style === 'gold' ? GOLD_INKS : own;
   // wide enough to stand out all round a head as deep as a crown
   const wide = style === 'comet' || visual === 'starfall' || visual === 'ember' ? 0.62 : style === 'gold' ? 0.58 : 0.54;
-  // the whole haft sweeps the air: a thin fan, with cuts of speed in it
-  blade(ctx, L, 0, N, 0.56, 0.5, hot[1], alpha * 0.3);
-  blade(ctx, L, 3, N, 0.42, 0.03, hot[2], alpha * 0.75);
-  blade(ctx, L, 5, N - 1, 0.27, 0.022, hot[2], alpha * 0.6);
+  // the hammer turns about its middle, so the air is cut at both ends: past the crown, and by the pommel
+  blade(ctx, L, 0, N, HEAD + 0.6, 0.25, own[0], alpha * 0.6);
+  blade(ctx, L, 2, N, HEAD + 0.62, 0.17, hot[1], alpha * 0.92);
+  blade(ctx, L, 4, N, HEAD + 0.66, 0.085, '#FFFFFF', alpha);
+  blade(ctx, L, 1, N, -0.12, 0.11, hot[0], alpha * 0.55);
+  blade(ctx, L, 3, N, -0.13, 0.05, hot[2], alpha * 0.9);
   // on a hot streak the special hammer's colour stays as the rim of the gold
   blade(ctx, L, 0, N, HEAD + 0.02, wide, own[0], alpha * 0.6);
   blade(ctx, L, 1, N, HEAD + 0.06, wide * 0.84, hot[0], alpha * 0.85);
@@ -427,8 +429,8 @@ export function drawSmear(
   blade(ctx, L, 5, N, HEAD + 0.16, wide * 0.5, hot[2], alpha);
   // the leading edge, white hot
   blade(ctx, L, 6, N, HEAD + wide * 0.88, 0.05, '#FFFFFF', alpha);
-  // two slivers cut loose, outside and inside the arc
-  blade(ctx, L, 5, N - 1, HEAD + wide + 0.1, 0.026, hot[2], alpha * 0.9);
+  // and one sliver cut loose outside the arc
+  blade(ctx, L, 6, N - 1, HEAD + 0.93, 0.024, hot[2], alpha * 0.85);
 
   ctx.globalAlpha = alpha;
   for (let i = 3; i <= N; i++) {

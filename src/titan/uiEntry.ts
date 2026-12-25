@@ -5,7 +5,7 @@
 import { setTrophies } from '../render/fxTrophy';
 import { spriteUrl } from '../render/sprites';
 import type { Engine } from '../shared/types';
-import { button, el, type UiContext } from '../ui/dom';
+import { animate, button, el, reducedMotion, type UiContext } from '../ui/dom';
 import { chestIcon, coinIcon, keyIcon } from '../ui/icons';
 import { RANK, urgent, type UrgentEntry } from '../ui/objective';
 import { rewardTile } from '../ui/text';
@@ -13,6 +13,7 @@ import { rankPrize } from './data';
 import { RANK_NAMES } from './model';
 import type { TitanEntry, TitanRank } from './types';
 import { createTitanScreen, rankPips } from './ui';
+import { lookOf } from './uiFight';
 
 /** Titans join the game with the second place. */
 const OPENS_AT = 2;
@@ -127,11 +128,59 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     };
   });
 
+  // ---- it wakes: a banner over the bench, which then sinks into the objective bar with its Fight button
+  const wake = el('div', 'tt-wake', '<span class="tt-wake-face"></span><span class="tt-wake-words"><small></small><b></b></span>', 'titan-wake');
+  wake.setAttribute('role', 'status');
+  let waiting: { tier: number; rank: TitanRank; tries: number } | null = null;
+  let waitTimer = 0;
+  const announce = (): void => {
+    if (!waiting) return;
+    const { tier, rank } = waiting;
+    const quiet = hooks.ready() && !screen.open && !ui.root.querySelector('[data-testid="drawer"], [data-testid="reveal"], [data-testid="chest-modal"]');
+    if (!quiet) {
+      // the bar says it too, so a busy bench never has to be interrupted
+      if (waiting.tries++ < 40) waitTimer = window.setTimeout(announce, 500);
+      else waiting = null;
+      return;
+    }
+    waiting = null;
+    const t = engine.titan.view().titans.find((x) => x.tier === tier);
+    if (!t) return;
+    wake.style.setProperty('--hue', lookOf(tier).hue);
+    wake.style.setProperty('--light', lookOf(tier).light);
+    wake.querySelector('.tt-wake-face')!.innerHTML = titanFace(tier, t.rank > 0);
+    wake.querySelector('b')!.textContent = t.def.name;
+    wake.querySelector('small')!.textContent = `${RANK_NAMES[rank]} is awake`;
+    layer.append(wake);
+    ui.sound.ui('bossEnter');
+    const bar = ui.root.querySelector('.objective')?.getBoundingClientRect();
+    const own = wake.getBoundingClientRect();
+    const up = bar ? bar.top + bar.height / 2 - own.top - own.height / 2 : -160;
+    const run = animate(wake, [
+      { transform: 'translateX(-110%)', opacity: 1 },
+      { transform: 'translateX(2%)', opacity: 1, offset: 0.09 },
+      { transform: 'none', opacity: 1, offset: 0.12 },
+      { transform: 'none', opacity: 1, offset: 0.86 },
+      { transform: `translateY(${up}px) scale(0.5)`, opacity: 0 },
+    ], { duration: 3400, easing: 'ease-out' });
+    if (run) run.onfinish = () => wake.remove();
+    else window.setTimeout(() => wake.remove(), reducedMotion() ? 3000 : 0);
+  };
+
   const sync = (): void => setTrophies(met(engine) ? engine.state().titan.medals : []);
   sync();
   engine.on((e) => {
     if (e.type === 'titan-result' || e.type === 'reset' || e.type === 'unlock-tier') sync();
-    if (e.type === 'reset') tried.clear();
+    if (e.type === 'titan-woke' && met(engine)) {
+      window.clearTimeout(waitTimer);
+      waiting = { tier: e.tier, rank: e.rank, tries: 0 };
+      waitTimer = window.setTimeout(announce, 900);
+    }
+    if (e.type === 'reset') {
+      tried.clear();
+      waiting = null;
+      wake.remove();
+    }
   });
 
   // Tests and pictures: put a Titan within reach, then walk in.

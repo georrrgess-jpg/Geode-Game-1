@@ -187,8 +187,8 @@ function hammerSprite(visual: HammerVisual): (time: number, size: number, dpr: n
         g.globalCompositeOperation = 'source-atop';
         g.rotate(-0.45);
         const at = Math.sin(turnAt(time) * 1.6) * size * 0.75;
-        g.globalAlpha = 0.75;
-        g.drawImage(sheen(), at - size * 0.17, -size, size * 0.34, size * 2);
+        g.globalAlpha = 0.5;
+        g.drawImage(sheen(), at - size * 0.13, -size, size * 0.26, size * 2);
         g.globalAlpha = 1;
         g.globalCompositeOperation = 'source-over';
       }

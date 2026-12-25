@@ -29,7 +29,7 @@ export const SKINS: readonly SkinDef[] = [
   { id: 'sunscarab', name: 'Sun Scarab', rarity: 'LEGENDARY', blurb: 'It opens its wings for a perfect hit.' },
   { id: 'worldtree', name: 'World Tree', rarity: 'CELESTIAL', blurb: 'A whole season in every swing.' },
   { id: 'rocketfist', name: 'Rocket Fist', rarity: 'LEGENDARY', blurb: 'Three, two, one.' },
-  { id: 'titanfist', name: 'Titan Knuckle', rarity: 'LEGENDARY', blurb: 'Eight Titans, eight stones, one fist.' },
+  { id: 'titanfist', name: 'Titan Knuckle', rarity: 'LEGENDARY', blurb: 'One stone for each Titan you beat.', source: 'titan' },
 ];
 
 export const skinById = (id: string): SkinDef | undefined => SKINS.find((s) => s.id === id);

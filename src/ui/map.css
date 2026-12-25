@@ -120,7 +120,7 @@
 .jm-traits { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 3px; font-size: 11px; line-height: 1.2; color: #765a46; }
 .jm-traits i { display: flex; }
 .jm-traits .ico { width: 20px; height: 20px; }
-.jm-traits b { display: inline-block; margin-right: 3px; padding: 0 5px; border-radius: 8px; background: linear-gradient(180deg, #cf4a22, #a02a10); color: var(--cream); font-size: 11px; font-weight: 900; text-transform: uppercase; }
+.jm-traits b { display: inline-block; margin-right: 3px; padding: 0 5px; border-radius: 8px; background: linear-gradient(180deg, #cf4a22, #a02a10); color: var(--cream); font-size: 11px; font-weight: 900; }
 .jm-sign .kit-bar { align-self: stretch; margin: 1px 3px; height: 14px; }
 .jm-go { flex-direction: column; gap: 0; width: 100%; min-height: 46px; font-size: 15px; line-height: 1.1; }
 #hud .jm-go { padding: 3px 4px; margin-bottom: 2px; }
@@ -147,6 +147,7 @@
 
 /* ====================================================================== the summit and the trailhead */
 .jm-summit { padding: 16px 3px 26px; }
+.jm-summit::before { content: ''; position: absolute; inset: 0 -60cqw; background: linear-gradient(0deg, color-mix(in srgb, color-mix(in srgb, var(--sky) 62%, #0d4a78) 50%, #104370), #0b2d52 85%); }
 #hud .jm-gate { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; width: calc(100% - 6px); min-height: 92px; margin: 0 3px; padding: 9px 13px 9px 8px; overflow: hidden; border-radius: 46px 46px 16px 16px; text-align: left; color: var(--cream);
   background:
     radial-gradient(1.5px 1.5px at 22% 24%, #fff 60%, transparent), radial-gradient(1.5px 1.5px at 67% 70%, #fff 60%, transparent),
@@ -160,12 +161,14 @@
 .jm-gate-star i { position: absolute; inset: -18px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 236, 170, 0.45) 0 8deg, transparent 8deg 22deg); -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent); mask-image: radial-gradient(closest-side, #000 25%, transparent); animation: kit-turn 16s linear infinite; }
 .jm-gate-star .ico { position: relative; width: 54px; height: 54px; filter: drop-shadow(0 0 8px rgba(255, 230, 130, 0.9)); }
 .jm-gate-text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
-.jm-gate-text small { font-size: 11px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; color: #8df3ff; }
+.jm-gate-text small { font-size: 12px; font-weight: 900; color: #8df3ff; }
 .jm-gate-text b { font-family: var(--display); font-weight: 400; font-size: clamp(16px, 5.2cqw, 20px); line-height: 1.1; text-shadow: var(--outline); }
 .jm-gate-text em { font-style: normal; font-weight: 900; font-size: 11.5px; color: #ffd98a; }
 .jm-gate-text span { font-size: 11px; color: var(--kit-dim); }
 .jm-gate-go { flex: none; width: 24px; height: 24px; }
-.jm-start { position: relative; z-index: 1; display: flex; justify-content: center; padding: 0 0 20px; }
+.jm-start { position: relative; z-index: 1; display: flex; justify-content: center; padding: 0 0 26px; }
+.jm-start::before { content: ''; position: absolute; inset: 0 -60cqw; background: linear-gradient(180deg, color-mix(in srgb, var(--sky) 62%, #0d4a78), #0e3f36); }
+.jm-start span { position: relative; }
 .jm-start span { padding: 5px 16px; border-radius: 14px; background: linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass); font-family: var(--display); font-size: 13px; }
 
 /* ====================================================================== the two guides */

@@ -485,6 +485,7 @@ export function createSound(): SoundSystem {
   /** Where the bench stands (1 to 9): an arrival rings that place's chord. */
   let place = 1;
   const climbs = new Map<UiSound, { run: number; at: number }>();
+  let chipRate = 1;
   const voices: Voice[] = [];
   let band: MusicVoice[] = [];
   const lastStart = new Map<CueName, number>();
@@ -1108,9 +1109,11 @@ export function createSound(): SoundSystem {
         if (!e.isAuto) play('whoosh');
         break;
       case 'buddy-chip':
-        // Climbs a little as the chips add up; silent under a rare moment.
-        if (graph && graph.ctx.currentTime >= fanfareUntil) {
-          play('buddyChip', { rate: 1 + 0.22 * Math.min(1, e.chips / Math.max(1, e.max)) });
+        // Climbs a little as the chips add up; silent under a rare moment, and where the pick
+        // that the stage shows is already heard as it lands.
+        chipRate = 1 + 0.22 * Math.min(1, e.chips / Math.max(1, e.max));
+        if (graph && graph.ctx.currentTime >= Math.max(fanfareUntil, (lastStart.get('buddyPick') ?? -10) + 4)) {
+          play('buddyChip', { rate: chipRate });
         }
         break;
       case 'impact': {
@@ -1598,13 +1601,18 @@ export function createSound(): SoundSystem {
         const rest = CLIMB[kind];
         if (rest !== undefined) {
           const c = climbs.get(kind);
-          const run = c && now - c.at < rest ? c.run + 1 : 0;
+          // A star made of the pieces just caught lands with its whole chord.
+          const whole = kind === 'starLand' && now - (climbs.get('rulePiece')?.at ?? -10) < 1.5;
+          const run = whole ? 2 : c && now - c.at < rest ? c.run + 1 : 0;
           climbs.set(kind, { run, at: now });
           play(UI_CUE[kind], { step: run });
           return;
         }
         // Work in the background: never over a rare moment.
-        if (kind === 'buddyPick' && now < fanfareUntil) return;
+        if (kind === 'buddyPick') {
+          if (now >= fanfareUntil) play('buddyPick', { rate: chipRate });
+          return;
+        }
         if (kind === 'arrival') {
           // Over the fanfare of a place just opened it stays below, and in the fanfare's key.
           const opened = now - (lastStart.get('unlockTier') ?? -10) < 3;

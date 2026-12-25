@@ -562,7 +562,7 @@ const STACK_W = 34;
 const STACK_H = 44;
 const Q = 4;
 
-export const LEVELS_A_BAND = 10;
+const LEVELS_A_BAND = 10;
 let bands = 0;
 let painted = -1;
 /** Seconds since the newest band was won. */
@@ -724,7 +724,9 @@ const TOP = -45;
 
 /** The bands of force on the haft. Drawn before the head where the caller can, so it may hide them as it squashes. */
 export function drawForceBands(ctx: Ctx, pose: Held, time: number, top = TOP): void {
-  if (pose.ghost || !bands || painted < 0 || !stack || !halos) return;
+  if (pose.ghost || painted < 0) return;
+  if (painted !== bands) paintBands(); // Power was bought a moment ago
+  if (!bands || !stack || !halos) return;
   const base = ctx.globalAlpha;
   const t = calm() ? 0 : time;
   const y = clamp(top, TOP, -15) - 5;
@@ -847,9 +849,8 @@ addLayer({
     for (let i = 0; i < DUST; i++) dustAge[i]! += dt;
     falling = !!view.swing && !view.swing.isAuto && view.swing.t > 0.5;
     setHammerForce(view.hammerLevel);
-    if (painted >= 0 && painted !== bands) paintBands();
-    // the hammer in hand first, then one picture a frame while nothing moves
-    if (view.split || view.swing || job >= jobs.length) return;
+    // one picture a frame, and only while the bench is still
+    if (job >= jobs.length || view.phase !== 'IDLE' || view.split || view.swing || view.time - view.geode.spawnedAt < 0.8) return;
     if (jobs[job]!()) job++;
   },
 
@@ -898,9 +899,4 @@ function drawBlow(ctx: Ctx, x: number, y: number, r: number, a: Art): void {
     const far = r * (0.2 + (0.62 + 0.24 * ((i * 7) % 3) / 2) * out);
     stamp(ctx, a.mote, x + Math.cos(turn) * far, y + Math.sin(turn) * far + p * p * r * 0.34, r * 0.3 * (1 - p * 0.55), 1 - p * p, turn + p * 3);
   }
-}
-
-/** Paints whatever is still missing, for callers that cannot wait for an idle bench. */
-export function warmElements(): void {
-  for (; job < jobs.length; job++) jobs[job]!();
 }

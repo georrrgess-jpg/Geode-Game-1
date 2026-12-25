@@ -241,6 +241,10 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
       mark.style.top = `${((rowOf(b.mark) - 2 + 0.5) / 3) * 100}%`;
     }
     count.hidden = !b.reach;
+    // while it winds up the count sits in the middle of the mark, where the eye already is
+    count.classList.toggle('at-mark', b.mark >= 0);
+    count.style.left = b.mark >= 0 ? mark.style.left : '';
+    count.style.top = b.mark >= 0 ? mark.style.top : '';
     if (count.textContent !== String(b.attackIn)) {
       count.textContent = String(b.attackIn);
       if (b.reach) animate(count, [{ scale: '1.7' }, { scale: '1' }], { duration: 260, easing: 'ease-out' });

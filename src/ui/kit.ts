@@ -32,6 +32,9 @@
  *   Sheets that fill their height: add the .sheet-<kind> to the height list in kit.css, and use
  *   root.classList.add('is-split') with a .scroller[data-scroll] as before.
  *   Cards draw their gold rim outside their box: give lists 4px side room (.kit-card has it).
+ *   Materials for your own boxes, all in kit.css: --kit-enamel (a surface), --kit-trim (brass edge),
+ *   --kit-img-wood (planks). A bar placed right after an is-split sheet's .scroller gets the 24px
+ *   fade above it by itself; end the list with 30px of padding so its last row clears the fade.
  */
 import './kit.css';
 import { spriteUrl } from '../render/sprites';

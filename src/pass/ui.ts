@@ -128,7 +128,7 @@ export function passPart(ctx: SheetContext, cheer: (title: string, rewards: Rewa
         pop(tile, 1.06, 300);
         sound.ui('tap');
         const c = centreIn(ctx.root, tile);
-        floatLabel(ctx.fx, c.x, c.y - 30, step.state === 'claimed' ? 'Claimed' : `Reach level ${step.level}`, 'pass');
+        floatLabel(ctx.fx, c.x, c.y - 30, step.state === 'claimed' ? 'Claimed' : say(step.rewards), 'pass');
       },
     );
     tile.setAttribute('aria-label', `Level ${step.level}: ${say(step.rewards)}. ${

@@ -616,10 +616,16 @@ export function paintPulse(ctx: Ctx, color: string): void {
   const run = (a: number): CanvasGradient => blend(ctx.createLinearGradient(0, 0, PULSE_W, 0), [
     [0, `rgba(${rgb},0)`], [0.6, `rgba(${rgb},${a * 0.55})`], [0.86, `rgba(${rgb},${a})`], [0.94, `rgba(255,255,255,${a})`], [1, 'rgba(255,255,255,0)'],
   ]);
-  ctx.fillStyle = run(0.5);
-  ctx.fillRect(0, 2, PULSE_W, PULSE_H - 4);
-  ctx.fillStyle = run(0.95);
-  for (const y of [1, PULSE_H - 9]) ctx.fillRect(0, y, PULSE_W, 8);
+  const body = run(0.5);
+  const rail = run(0.95);
+  // row by row, each set back a little more towards the rails, so the front bulges like a wave
+  for (let y = 0; y < PULSE_H; y++) {
+    const v = (y + 0.5) / PULSE_H * 2 - 1;
+    const back = 9 * v * v;
+    ctx.setTransform(1, 0, 0, 1, -back, 0);
+    ctx.fillStyle = Math.abs(v) > 0.68 ? rail : body;
+    ctx.fillRect(back, y, PULSE_W, 1);
+  }
 }
 
 export const STAR = 32;

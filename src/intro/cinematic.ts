@@ -721,7 +721,9 @@ function drawFind(ctx: Ctx, p: Picture, f: Frame, actors = true): void {
     layer(ctx, sprite('intro/ground'), w / 2, top, gw, gh);
     ctx.fillStyle = '#170d0e';
     ctx.fillRect(-w * 0.3, top + gh - 2, w * 1.6, Math.max(0, h * 1.3 - top - gh));
-    wash(ctx, '20,10,12', -w * 0.3, top + gh * 0.55, w * 1.6, gh * 0.47, 0.95);
+    wash(ctx, '20,10,12', -w * 0.3, top + gh * 0.55, w * 1.6, gh * 0.45, 1);
+    ctx.fillStyle = '#140a0c'; // the same dark on, so that the picture's foot does not show
+    ctx.fillRect(-w * 0.3, top + gh - 1, w * 1.6, Math.max(0, h * 1.3 - top - gh));
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     glow(ctx, fx, rest, R * 3.1, '255,176,76', 0.72 - lifted * 0.16, 0.4);
