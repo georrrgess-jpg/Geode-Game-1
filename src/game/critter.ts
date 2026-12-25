@@ -3,22 +3,24 @@
  * steps out and rides in plain sight; missing him costs nothing.
  */
 import type { CritterView, Reward } from '../shared/types';
-import { crackReward } from './balance';
+import { BOOST_MULT, crackReward } from './balance';
 
 /** Seconds of active play between two visits. */
 export const MOLE_EVERY: readonly [number, number] = [150, 240];
 /** Seconds one crossing takes. */
 export const MOLE_CROSSING = 8;
+/** He finds the workshop once this place is open: the first twenty minutes have enough to show. */
+export const MOLE_FROM_PLACE = 3;
 export const MOLE_BOOST = 10;
-export const MOLE_COIN_CRACKS = 15;
+export const MOLE_COIN_CRACKS = 10;
 
 export type MolePrize = 'coins' | 'boost' | 'keys' | 'chest';
 /** What he may carry, and how often. The numbers his tip prints. */
 export const MOLE_ODDS: ReadonlyArray<{ kind: MolePrize; chance: number; label: string }> = [
-  { kind: 'coins', chance: 0.6, label: `Coins of ${MOLE_COIN_CRACKS} cracks` },
-  { kind: 'boost', chance: 0.2, label: `Double coins, ${MOLE_BOOST} cracks` },
-  { kind: 'keys', chance: 0.15, label: 'Vault key' },
-  { kind: 'chest', chance: 0.05, label: 'Golden cart: a chest' },
+  { kind: 'coins', chance: 0.6, label: 'coins' },
+  { kind: 'boost', chance: 0.2, label: `${BOOST_MULT}x coins` },
+  { kind: 'keys', chance: 0.15, label: 'key' },
+  { kind: 'chest', chance: 0.05, label: 'chest' },
 ];
 
 export interface CritterDeps {

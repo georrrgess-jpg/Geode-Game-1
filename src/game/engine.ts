@@ -28,7 +28,7 @@ import type {
 } from '../shared/types';
 import * as B from './balance';
 import { installDebugHook } from './debugHook';
-import { createCritter } from './critter';
+import { createCritter, MOLE_FROM_PLACE } from './critter';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
 import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
 import { MEGA_SPOT_BONUS, MEGA_SPOT_DELAY, megaSpotsFor, spotUnder } from './megaSpots';
@@ -55,15 +55,15 @@ const EPSILON = 1e-9;
 const SPARE_LEVEL_GEMS = 5;
 const SPARE_FEVER_GEMS = 20;
 const SPARE_CHEST_GEMS = 10;
-/** Nothing special about the rock: what the QA hook and the tutorial start from. */
 /** Dice cast by the rock itself, for the Radiants and the mole: they never shift the other dice. */
 const rockDice = (seed: number): number => {
-  let t = (seed ^ 0x5ad1a47) + 0x6d2b79f5;
+  let t = (seed ^ 0x5bac1c6) + 0x6d2b79f5;
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
+/** Nothing special about the rock: what the QA hook and the tutorial start from. */
 const PLAIN = {
   isMega: false, isGolden: false, hitsNeeded: 1, trait: null, twinCrystalId: null, hidden: null, pattern: 'plain', patternBonus: 1,
 } as const;
@@ -1229,7 +1229,7 @@ export function createEngine(deps: EngineDeps): Engine {
     phaseTime += dt;
     // the mole keeps clear of anything that must not be interrupted
     // (and stands still behind a frenzy or the Re-cut wheel, where every tap has another meaning)
-    if (!frenzy && !dial) mole.update(dt, play - lastTapAt < 10 && !feverActive && !offer && !dial && !inTutorial() && !geode.isMega && geode.trait !== 'volatile');
+    if (!frenzy && !dial) mole.update(dt, play - lastTapAt < 10 && !feverActive && !offer && !dial && !inTutorial() && state.unlockedTier >= MOLE_FROM_PLACE && !geode.isMega && geode.trait !== 'volatile');
     saveTimer += dt;
     if (saveTimer >= B.AUTOSAVE_SECONDS) {
       save();

@@ -135,10 +135,10 @@ export class Rehearsal {
     const { x, y } = stage.hammer.impact;
     const r = stage.geode.r;
     const rarity = g.hidden ?? g.rarity;
-    const reveal = (miss: boolean, style: BreakStyle): Reveal => ({
-      rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden, !!g.shine), seed: g.seed, crystal,
+    const reveal = (miss: boolean, style: BreakStyle, shine: boolean): Reveal => ({
+      rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden, shine), seed: g.seed, crystal,
       twin: g.twinCrystalId ? getCrystal(g.twinCrystalId) : null, style, from: g.hidden ? g.rarity : null, quality: 3, grams: 888,
-      best: false, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, radiant: g.shine, newRadiant: g.shine, life: 9, settle: 0,
+      best: false, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, radiant: shine, newRadiant: shine, life: 9, settle: 0,
     });
     const scene: Scene = {
       vfx, stage, layout, reduced: calm, lean: false, inFever: false, tier: g.tier, rarity, trait: g.trait, boost: false,
@@ -187,8 +187,8 @@ export class Rehearsal {
       x, y, angle: 0, length: stage.hammer.length, squash: 0.9, stretch: 1, flash: 1, electric,
     }, 1);
     /** The whole picture `u` seconds after the shell gives (before it, while it strains, when negative). */
-    const moment = (u: number, grade: HitGrade, style: BreakStyle = 'halves'): void => {
-      const rv = reveal(grade === 'MISS', style);
+    const moment = (u: number, grade: HitGrade, style: BreakStyle = 'halves', shine = !!g.shine): void => {
+      const rv = reveal(grade === 'MISS', style, shine);
       const t = Math.max(0, rv.hold + u);
       const o: GeodeDrawOptions = {
         ...live, splitAge: u < 0 ? null : u, grade, spawnAge: 5, hitAge: Math.max(0, t),
@@ -224,6 +224,8 @@ export class Rehearsal {
       ...(g.hidden ? [() => moment(-0.75 * splitHold(rarity, g.isGolden, false, false, true, !!g.shine), 'PERFECT')] : []),
       () => moment(-0.03, 'PERFECT'),
       () => moment(0.06, 'PERFECT'),
+      // one that may come out Radiant may also come out plain
+      ...(g.shine ? [-0.03, 0.06, 0.3, 0.6].map((u) => () => moment(u, 'PERFECT', 'halves', false)) : []),
       buddies,
       () => burst('PERFECT'),
       () => moment(0.3, 'PERFECT'),

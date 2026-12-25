@@ -404,7 +404,7 @@ export const hammerVisual = (L: number, equipped: EquippedHammer): HammerVisual 
 // ---------- Global multipliers & values ----------
 export const SHELF_BONUS = 0.1;
 /** What each full row of Radiant crystals adds to all coins, for good. */
-export const RADIANT_ROW_BONUS = 0.05;
+export const RADIANT_ROW_BONUS = 0.03;
 export const shelfMult = (claimed: number): number => 1 + SHELF_BONUS * claimed;
 export const SHARD_BONUS = 0.2;
 export const shardMult = (totalShards: number): number => 1 + SHARD_BONUS * totalShards;
@@ -483,7 +483,7 @@ export const crackReward = (cracks: number, worth: number): number => nice(crack
 
 // ---------- Prestige ----------
 export const PRESTIGE_TIER = 6;
-export const PRESTIGE_DIVISOR = 12_000_000;
+export const PRESTIGE_DIVISOR = 16_000_000;
 /** A fourth root: lifetime coins grow a hundredfold after T6, the shard count only about threefold. */
 export const prestigeShards = (lifetimeCoins: number, totalShards: number): number =>
   Math.max(0, Math.floor(Math.sqrt(Math.sqrt(Math.max(0, lifetimeCoins) / PRESTIGE_DIVISOR)) + 1e-9) - totalShards);

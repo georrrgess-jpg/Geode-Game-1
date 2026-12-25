@@ -35,6 +35,8 @@ let feet = 0;
 let k = 0.3;
 let seen = false;
 let fade = 0;
+/** The name of a find stands taller than the meter: he walks along its top meanwhile. */
+let lift = 0;
 let time = 0;
 let kind: RewardKind = 'coins';
 let golden = false;
@@ -45,15 +47,17 @@ let published = false;
 
 /** He walks on the rim of the meter, below the foot of the rock. */
 function measure(stage: Stage): void {
-  feet = stage.bar.y - 3;
+  feet = stage.bar.y - 3 - lift;
   k = clamp(stage.geode.r * 0.56, 46, 66) / MOLE_H;
 }
 
-/** Pictures that are asked for early, and the one that is painted here, on a quiet frame. */
+/** Pictures that are asked for early, and what is painted here, on a quiet frame. */
 function prepare(): void {
+  if (goldCart) return;
   for (const name of PICTURES) sprite(name);
+  glowSprite('#FFC82E');
   const cart = sprite('critter/cart');
-  if (goldCart || !cart) return;
+  if (!cart) return;
   goldCart = makeCanvas(CART_W, CART_H);
   const c = goldCart.getContext('2d')!;
   c.drawImage(cart, 0, 0, CART_W, CART_H);
@@ -251,6 +255,7 @@ addLayer({
       if (!view.split && view.phase === 'IDLE') prepare();
       return;
     }
+    lift += clamp((view.split ? 11 : 0) - lift, -80 * dt, 80 * dt);
     measure(stage);
     kind = c.prize.kind;
     golden = c.golden;

@@ -10,7 +10,7 @@ export const RADIANT_PAY = 2;
 /** After this many cracks without one, the next crystal still missing its Radiant is Radiant. */
 export const RADIANT_SURE_AT = 200;
 /** On a Perfect opening hit. */
-export const RADIANT_ODDS: Readonly<Record<Rarity, number>> = { COMMON: 1 / 160, RARE: 1 / 50, EPIC: 1 / 16, MYTHIC: 1 / 4 };
+export const RADIANT_ODDS: Readonly<Record<Rarity, number>> = { COMMON: 1 / 200, RARE: 1 / 60, EPIC: 1 / 20, MYTHIC: 1 / 5 };
 export const RADIANT_GRADE: Readonly<Record<HitGrade, number>> = { MISS: 0, GOOD: 0.5, PERFECT: 1, JACKPOT: 2 };
 /** Seconds a Radiant is shown on top of its crystal's usual time: the hush, and a good look. */
 export const RADIANT_HUSH = 0.5;
@@ -19,8 +19,11 @@ export const RADIANT_LINGER = 0.7;
 const found = (state: SaveState, id: string): boolean => (state.discovered[id] ?? 0) > 0;
 export const hasRadiant = (state: SaveState, id: string): boolean => (state.radiant[id] ?? 0) > 0;
 
+/** From this place on: the first twenty minutes have enough that is new. */
+export const RADIANT_FROM_PLACE = 3;
 /** They begin once any place has given all of its crystals. */
-export const radiantOpen = (state: SaveState): boolean => TIERS.some((t) => t.crystalIds.every((id) => found(state, id)));
+export const radiantOpen = (state: SaveState): boolean =>
+  state.unlockedTier >= RADIANT_FROM_PLACE && TIERS.some((t) => t.crystalIds.every((id) => found(state, id)));
 
 export const radiantChance = (rarity: Rarity, grade: HitGrade): number => Math.min(1, RADIANT_ODDS[rarity] * RADIANT_GRADE[grade]);
 

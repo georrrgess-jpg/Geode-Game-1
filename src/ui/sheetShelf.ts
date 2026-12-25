@@ -4,7 +4,7 @@
  * Crystals not found yet stand as shadows that say where, and how often, they turn up.
  */
 import { CRYSTALS, getCrystal, getTier, TIERS } from '../data/catalog';
-import { RADIANT_GRADE, RADIANT_PAY } from '../game/radiant';
+import { RADIANT_FROM_PLACE, RADIANT_GRADE, RADIANT_PAY } from '../game/radiant';
 import { CRYSTAL_STAR_AT, CRYSTAL_STAR_BONUS, RADIANT_ROW_BONUS, rarityOdds, SHELF_BONUS, SHELF_GEMS } from '../game/balance';
 import { drawCrystal } from '../render/crystalArt';
 import { drawRadiantCrystal } from '../render/crystalRadiant';
@@ -320,7 +320,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
     box.dataset.testid = 'radiant-row';
     const bonus = `+${Math.round(RADIANT_ROW_BONUS * 100)}% coins`;
     box.appendChild(el('div', 'mu-radiant-head',
-      `<b>Radiant ${row.found}/${sizeOf(tab)}</b><span>${row.full ? `${checkIcon()}${bonus} forever` : info.open ? `Full row: ${coinIcon()}${bonus}` : 'Complete any place to wake them'}</span>`));
+      `<b>Radiant ${row.found}/${sizeOf(tab)}</b><span>${row.full ? `${checkIcon()}${bonus} forever` : info.open ? `Full row: ${coinIcon()}${bonus}` : engine.state().unlockedTier < RADIANT_FROM_PLACE ? `They wake at place ${RADIANT_FROM_PLACE}` : 'Complete any place to wake them'}</span>`));
     const slots = el('div', 'mu-slots');
     for (const x of inTier(tab)) {
       const n = shining(x.id);

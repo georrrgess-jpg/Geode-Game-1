@@ -11,7 +11,7 @@ import './tutorial.css';
 import { MOLE_ODDS } from '../game/critter';
 import { TRAITS } from '../data/traits';
 import {
-  BOOST_MULT, buddyFullBonus,
+  buddyFullBonus,
   GOLDEN_MULT, HAMMER_MASTERY_BONUS, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_FAIL_MULT, RECUT_WIN_MULT,
   SHELF_BONUS, TUTORIAL_DONE,
 } from '../game/balance';
@@ -530,7 +530,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         return say('Gold Fever!', 'Tap the gold rocks as fast as you can!');
       case 'mole':
         if (!v.critter) return null;
-        return say('Tap the mole!', MOLE_ODDS.map((o) => `${percent(o.chance)}% ${{ coins: 'coins', boost: `${BOOST_MULT}x coins`, keys: 'key', chest: 'chest' }[o.kind]}`).join(', '));
+        return say('Tap the mole!', MOLE_ODDS.map((o) => `${percent(o.chance)}% ${o.label}`).join(', '));
       case 'mega':
         if (!v.geode.isMega) return null;
         return say('Mega Geode', `Land ${MEGA_HITS} hits: big coins and ${MEGA_GEMS} gems.`);

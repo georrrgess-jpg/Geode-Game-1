@@ -16,6 +16,7 @@ function game(raw: object | null = null, seed = 5) {
   const storage = createStorage({ getItem: () => memory, setItem: (_k, v) => void (memory = v), removeItem: () => void (memory = null) });
   const engine = createEngine({ storage, rng: dice(seed), now: () => 1_750_000_000_000 });
   engine.setTutorial(B.TUTORIAL_DONE);
+  if (!raw) (engine.state() as SaveState).unlockedTier = 3;
   const events: GameEvent[] = [];
   engine.on((e) => void events.push(e));
   return { engine, events, storage, state: engine.state() as SaveState };
@@ -38,7 +39,7 @@ describe('Radiant crystals', () => {
       for (let i = 0; i < N; i++) if (rollRadiant(state, rand, crystalOf(rarity), rarity, grade)) n++;
       return n / N;
     };
-    for (const [rarity, oneIn] of [['COMMON', 160], ['RARE', 50], ['EPIC', 16], ['MYTHIC', 4]] as const) {
+    for (const [rarity, oneIn] of [['COMMON', 200], ['RARE', 60], ['EPIC', 20], ['MYTHIC', 5]] as const) {
       expect(rate(rarity, 'PERFECT') * oneIn, rarity).toBeGreaterThan(0.85);
       expect(rate(rarity, 'PERFECT') * oneIn, rarity).toBeLessThan(1.15);
       expect(radiantChance(rarity, 'JACKPOT')).toBeCloseTo(2 / oneIn);
@@ -112,7 +113,7 @@ describe('Radiant crystals', () => {
 
   it('a row takes the average player about an hour to an hour and a half at one place', () => {
     const took: number[] = [];
-    for (const home of [2, 3, 4]) {
+    for (const home of [3, 4, 5]) {
       for (let seed = 1013; seed <= 7091; seed += 1013) {
         const r = simulate({ hours: 7, seed, home, digs: false, untilRow: home });
         took.push((r.rowAt[home] ?? 420) - r.tierAt[home]!);
@@ -189,7 +190,7 @@ describe('the cart mole', () => {
     }
     for (const { kind, chance } of MOLE_ODDS) expect(Math.abs(seen[kind]! / 10_000 - chance), kind).toBeLessThan(0.015);
     expect(MOLE_ODDS.reduce((n, o) => n + o.chance, 0)).toBeCloseTo(1);
-    expect(prizeOf('coins', 100)).toEqual({ kind: 'coins', amount: 1500 });
+    expect(prizeOf('coins', 100)).toEqual({ kind: 'coins', amount: 1000 });
   });
 
   it('pays once, and never shows in the tutorial or to a player who has stopped', () => {
