@@ -1,23 +1,24 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
+import { STREAK_STEPS } from '../game/streak';
 import './chrome.css';
 import { getCrystal, getTier, HAMMERS } from '../data/catalog';
 import { createDigScreen } from '../dig/ui';
 import { createDigEntry } from '../dig/uiEntry';
+import { createTitanUi } from '../titan/uiEntry';
 import { setWornSkin } from '../vault/skinArt';
 import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
 import {
-  BOOST_MULT, buddyCount, buddyForm, HAMMER_LOOK_LEVELS, RECUT_WIN_MULT, masteryProgress, TUTORIAL_DONE, xpForLevel,
+  BOOST_MULT, buddyCount, buddyForm, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
-import { OFFER_REVEAL_SECONDS } from '../game/engine';
-import { drawCrystal } from '../render/crystalArt';
+import { FLIGHT_TIME } from '../game/find';
 import { spriteUrl } from '../render/sprites';
 import { BANNER_TOP, computeStage, PLATE_HEIGHT, PLATE_TOP, type Stage } from '../shared/layout';
-import { formatNum, RARITY_LABEL } from '../shared/theme';
+import { formatNum } from '../shared/theme';
 import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, SoundSystem, UpgradeKind } from '../shared/types';
 import { createCelebrations } from './celebrate';
-import { createDock, type NavKey } from './dock';
-import {
+import { createDock, createRecutPanel, type NavKey } from './dock';
+import { reducedMotion, animate,
   burst, button, centreIn, createArtLoop, el, floatLabel, flyIcons, pop, setClass, setText, type UiContext,
 } from './dom';
 import { createDrawers, type DrawerKind, type OpenOptions } from './drawers';
@@ -147,8 +148,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   let chestShown = false;
   const chestDot = chestBtn.querySelector<HTMLElement>('.dot')!;
 
-  const streak = el('div', 'streak', `${flameIcon('streak-flame')}<b>×0</b><small>streak</small>`, 'streak');
+  const streak = el('div', 'streak', `<span class="streak-top">${flameIcon('streak-flame')}<b>0</b></span><small></small>`, 'streak');
   const streakValue = streak.querySelector('b')!;
+  const streakPrize = streak.querySelector('small')!;
 
   for (const n of [chestBtn, streak]) n.style.top = `${BANNER_TOP}px`;
   // the stage reserves exactly this much for the plate, so a crown never ends up behind it
@@ -195,27 +197,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     floatLabel(fxLayer, from.x - 40, from.y + 46, words.join(' · '), 'gain');
   }
 
-  const recut = el('div', 'recut');
-  const recutPick = el('div', 'recut-pick', '<b class="recut-title">A great find! Choose:</b>');
-  const recutRow = el('div', 'recut-row');
-  const sell = button('btn btn-gold recut-btn', `<small>Sell now</small><span>${coinIcon()}<b></b></span>`, 'recut-sell', () => {
-    engine.sellOffer();
-    sound.ui('claim');
-  });
-  const go = button('btn btn-violet recut-btn', `<small>Re-cut it</small><span><b>${RECUT_WIN_MULT}×</b> or half</span>`, 'recut-go', () => {
-    engine.startRecut();
-    sound.ui('tap');
-  });
-  const sellValue = sell.querySelector('b')!;
-  recutRow.append(sell, go);
-  const recutTimer = el('div', 'recut-timer', '<i></i>');
-  const recutFill = recutTimer.firstElementChild as HTMLElement;
-  // The buttons sit where the cards were; CRACK's place only holds the clock, so a tap in rhythm lands on nothing.
-  const recutFoot = el('div', 'recut-foot', '<small>No pick? It sells when the bar runs out.</small>');
-  recutFoot.prepend(recutTimer);
-  recutPick.append(recutRow);
-  recut.append(recutPick, recutFoot);
-  recut.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+  const recut = createRecutPanel(ui);
 
   stageLayer.append(banner, chestBtn, streak);
 
@@ -246,11 +228,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   // The goal bar is the header's second row, directly under the wallet.
   topbar.append(objective.node);
   // The sell or re-cut offer stands over the upgrade cards and CRACK, clear of the new crystal.
-  dock.node.append(recut);
+  dock.node.append(recut.node);
 
   const digLayer = el('div', 'layer layer-dig');
   const vaultLayer = el('div', 'layer layer-vault');
-  root.append(stageLayer, topbar, toastHost, dock.node, drawerLayer, digLayer, vaultLayer, revealLayer, fxLayer);
+  const titanLayer = el('div', 'layer layer-titan');
+  root.append(stageLayer, topbar, toastHost, dock.node, drawerLayer, digLayer, titanLayer, vaultLayer, revealLayer, fxLayer);
 
   const rewards = createRewardModals(revealLayer, fxLayer, ui, { coins: () => coinIco, gems: () => gemIco });
   const drawers = createDrawers(drawerLayer, fxLayer, ui, rewards);
@@ -274,6 +257,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const vaultScreen = createVaultScreen(vaultLayer, ui);
   const vaultEntry = createVaultEntry(ui, { fx: fxLayer, screen: vaultLayer }, { open: () => vaultScreen.show() });
   stageLayer.append(vaultEntry.node);
+  const titanScreen = createTitanUi(ui, titanLayer, {
+    closeSheets: () => drawers.close(),
+    ready: () => !digScreen.open && !vaultScreen.open && !rewards.active && !celebrations.active,
+  });
 
   let newCrystals = false;
   let dailyPending = false;
@@ -302,6 +289,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       if (!rewards.holding) rewards.close();
     } else if (vaultScreen.open) vaultScreen.escape();
     else if (vaultEntry.introOpen) vaultEntry.closeIntro();
+    else if (titanScreen.open) titanScreen.escape();
     else if (digScreen.open) digScreen.hide();
     else if (drawers.kind) drawers.close();
   });
@@ -335,7 +323,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   /** Announcements wait while something else has the player's attention. */
   const covered = (): boolean =>
-    !!drawers.kind || digScreen.open || vaultScreen.open || vaultEntry.introOpen || rewards.active || celebrations.active || titleUp() ||
+    !!drawers.kind || digScreen.open || titanScreen.open || vaultScreen.open || vaultEntry.introOpen || rewards.active || celebrations.active || titleUp() ||
     engine.state().tutorial < TUTORIAL_DONE;
 
   /** News that waited behind a pop-up may no longer be true: the chest was opened, the goal claimed. */
@@ -450,7 +438,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   function roll(c: Counter, target: number, dt: number): void {
     if (c.shown !== target) {
-      c.shown += (target - c.shown) * Math.min(1, dt * 11);
+      c.shown += (target - c.shown) * Math.min(1, dt * 16);
       if (Math.abs(target - c.shown) < 1) c.shown = target;
     }
     const text = formatNum(Math.round(c.shown));
@@ -460,6 +448,25 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       shapes.set(c.node, shape);
       fit(c.node);
     }
+  }
+
+  /** Paid already, but still in the air: the pill counts it only as its coins land. */
+  const aloft = { coins: 0, gems: 0, age: 0, flush: 0 };
+  /** A payout whose coins never report in is counted after this long all the same. */
+  const LOST = 2.8;
+
+  function settleAloft(dt: number): void {
+    if (!aloft.coins && !aloft.gems) return;
+    aloft.age += dt;
+    if (aloft.age > LOST) aloft.flush = aloft.flush || 0.15;
+    if (!aloft.flush) return;
+    // the next rock is being struck: what is left comes in at once
+    const part = Math.min(1, dt / aloft.flush);
+    aloft.flush = Math.max(0, aloft.flush - dt);
+    aloft.coins = part >= 1 ? 0 : aloft.coins * (1 - part);
+    aloft.gems = part >= 1 ? 0 : aloft.gems * (1 - part);
+    coins.shown = Math.max(0, engine.state().coins - aloft.coins);
+    gems.shown = Math.max(0, engine.state().gems - aloft.gems);
   }
 
   const cache = {
@@ -495,7 +502,13 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (view.streak !== cache.streak) {
       const up = view.streak > cache.streak && cache.streak >= 0;
       cache.streak = view.streak;
-      streakValue.textContent = `×${view.streak}`;
+      // how far to the next step of the ladder, as a count and as the rim filling up, and what waits there
+      const next = view.streakNext;
+      const from = STREAK_STEPS[view.streakStep - 1] ?? 0;
+      streakValue.textContent = next ? `${view.streak}/${next.at}` : `×${view.streak}`;
+      streakPrize.textContent = next ? next.label : 'Blazing';
+      streak.style.setProperty('--p', (next ? (view.streak - from) / (next.at - from) : 1).toFixed(3));
+      streak.dataset.step = String(view.streakStep);
       setClass(streak, 'on', view.streak > 0);
       setClass(streak, 'is-electric', view.streak >= 5);
       if (up && view.streak > 0) pop(streak, 1.3, 380);
@@ -527,17 +540,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     setClass(banner, 'is-away', !!(great || (view.swing && !view.swing.isAuto) || view.split || view.recutOffer || view.recut));
 
     // the find is shown before the choice about it is asked
-    const offer = view.split && view.split.t < OFFER_REVEAL_SECONDS ? null : view.recutOffer;
+    const offer = view.recutOffer; // (the engine holds it back until then)
     if (!!offer !== cache.offer) {
       cache.offer = !!offer;
-      setClass(recut, 'on', cache.offer);
       dock.offer(cache.offer);
-      if (offer) {
-        setText(sellValue, `+${formatNum(offer.value)}`);
-        pop(recutRow, 1.1, 380);
-      }
     }
-    if (offer) recutFill.style.transform = `scaleX(${Math.max(0, offer.timeLeft / Math.max(0.1, offer.duration)).toFixed(3)})`;
+    recut.update(view, !!offer);
   }
 
   function syncDots(): void {
@@ -573,7 +581,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     breather = rewards.active ? BETWEEN_SCREENS : Math.max(0, breather - dt);
     const hold = title || breather > 0;
     const calm =
-      !hold && !drawers.kind && !digScreen.open && !vaultScreen.open && !vaultEntry.introOpen && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
+      !hold && !drawers.kind && !digScreen.open && !titanScreen.open && !vaultScreen.open && !vaultEntry.introOpen && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
       !view.recutOffer && !view.recut && !view.feverActive;
     calmFor = calm ? calmFor + dt : 0;
     if (celebrations.active || rewards.active) sinceScreen = 0;
@@ -588,14 +596,63 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     }
   }
 
+  /** First finds on their way to the Crystals tab. */
+  const flights: string[] = [];
+
+  /** The find leaves the bench and drops into the Crystals tab, which answers. Nothing to tap. */
+  function flyHome(view: RenderView): void {
+    if (!flights.length) return;
+    const split = view.split;
+    if (view.recutOffer || view.recut) return;
+    if (split) {
+      const r = split.result.rarity;
+      const held = (r === 'EPIC' || r === 'MYTHIC') && !split.result.isAuto;
+      if (held || split.t < split.duration - FLIGHT_TIME) return;
+    }
+    const tab = dock.node.querySelector<HTMLElement>('[data-testid="shelf-btn"]');
+    const { x, y, r } = stageNow().geode;
+    for (const [i, id] of flights.splice(0).entries()) {
+      if (!tab || !tab.offsetWidth) continue;
+      const to = centreIn(root, tab);
+      const land = (): void => {
+        pop(tab, 1.22, 420);
+        burst(fxLayer, to.x, to.y, ['#FFD23F', '#FFF4DC', getCrystal(id).color], 12, 44);
+      };
+      const url = spriteUrl(`crystal/${id}`);
+      if (!url || reducedMotion()) {
+        land();
+        continue;
+      }
+      const size = r * 1.5;
+      const node = el('img', 'fx-find');
+      node.src = url;
+      node.alt = '';
+      node.style.width = node.style.height = `${size}px`;
+      node.style.left = `${x + (flightsApart(split) ? (i ? 1 : -1) * r * 0.62 : 0) - size / 2}px`;
+      node.style.top = `${y - r * 0.09 - size / 2}px`;
+      fxLayer.appendChild(node);
+      const dx = to.x - x;
+      const dy = to.y - y;
+      const an = animate(node, [
+        { transform: 'translate(0,0) scale(1)', opacity: 1, easing: 'cubic-bezier(.3,0,.6,1)' },
+        { transform: `translate(${dx * 0.25}px, ${-r * 0.35}px) scale(0.86) rotate(-8deg)`, opacity: 1, offset: 0.3, easing: 'cubic-bezier(.5,0,.9,.7)' },
+        { transform: `translate(${dx}px, ${dy}px) scale(0.16) rotate(20deg)`, opacity: 1 },
+      ], { duration: 640, delay: i * 90, fill: 'backwards' });
+      if (an) an.onfinish = () => { node.remove(); land(); };
+      else { node.remove(); land(); }
+    }
+  }
+  const flightsApart = (split: RenderView['split']): boolean => !!split?.result.isNewCrystal && !!split.result.isNewTwin;
+
   function update(dt: number, view: RenderView): void {
     fromReward = false;
     sessionAge += dt;
     if (!insetCache) measure();
     const s = engine.state();
     if (!rewards.holding) {
-      roll(coins, s.coins, dt);
-      roll(gems, s.gems, dt);
+      settleAloft(dt);
+      roll(coins, Math.max(0, s.coins - aloft.coins), dt);
+      roll(gems, Math.max(0, s.gems - aloft.gems), dt);
     }
     if (s.artisanLevel !== cache.level || s.artisanXp !== cache.xp) {
       cache.level = s.artisanLevel;
@@ -613,6 +670,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     }
 
     syncStage(view);
+    flyHome(view);
     dock.update(view);
     syncDots();
     digEntry.update();
@@ -694,17 +752,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       case 'new-crystal': {
         const c = getCrystal(e.crystalId);
         newCrystals = true;
-        if (c.rarity === 'EPIC' || c.rarity === 'MYTHIC') celebrations.push({ kind: 'crystal', id: c.id });
-        else if (engine.state().tutorial >= TUTORIAL_DONE) {
-          toast(`crystal:${c.id}`, '<canvas class="toast-art"></canvas>', `New ${RARITY_LABEL[c.rarity]} crystal`, c.name, (canvas) => {
-            const dpr = Math.min(2, window.devicePixelRatio || 1);
-            canvas.width = canvas.height = 30 * dpr;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return;
-            ctx.scale(dpr, dpr);
-            drawCrystal(ctx, c, 15, 15, 28, 0.5);
-          });
-        }
+        flights.push(c.id); // its show is on the stage: here it only goes home
         break;
       }
       case 'shelf-complete':
@@ -731,6 +779,16 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       case 'buddy-chip':
         dock.chip();
         break;
+      case 'payout':
+        if (e.source === 'crack' || e.source === 'sell' || e.source === 'recut') {
+          aloft.coins += Math.max(0, e.coins);
+          aloft.gems += Math.max(0, e.gems);
+          aloft.age = aloft.flush = 0;
+        }
+        break;
+      case 'swing':
+        if (!e.isAuto && (aloft.coins || aloft.gems)) aloft.flush = 0.15;
+        break;
       case 'impact':
         if (!e.isAuto) dock.impact(e.grade);
         break;
@@ -747,10 +805,23 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         pop(streak, 1.35, 500);
         break;
       case 'streak-lost':
-        if (e.from >= 2) {
+        if (e.from >= 3) {
           const at = centreIn(root, streak);
           burst(fxLayer, at.x, at.y, ['#B8A8B8', '#8A7A8A', '#FF7A2F'], 10, 42);
+          // the badge itself is already starting over: its broken shell falls away with the count reached
+          const shell = el('div', 'streak on is-lost', `<span class="streak-top"><b></b></span><small></small>
+            <svg viewBox="0 0 64 31" aria-hidden="true"><path d="M37 0l-9 9 8 5-9 8 5 9"/></svg>`);
+          shell.querySelector('b')!.textContent = `×${e.from}`;
+          shell.querySelector('small')!.textContent = e.isBest ? 'New best' : `Best ${e.best}`;
+          shell.style.top = streak.style.top;
+          shell.addEventListener('animationend', () => shell.remove(), { once: true });
+          streak.after(shell);
         }
+        break;
+      case 'streak-step':
+        streak.classList.remove('is-step');
+        void streak.offsetWidth; // start the flash over
+        streak.classList.add('is-step');
         break;
       case 'fever-start':
         dock.pulseFever();
@@ -764,6 +835,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'prestige':
         digScreen.hide();
+        titanScreen.hide();
         vaultScreen.hide();
         drawers.close();
         celebrations.clear();
@@ -773,6 +845,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'reset':
         digScreen.hide();
+        titanScreen.hide();
         vaultScreen.hide();
         vaultEntry.reset();
         setWornSkin(null);
@@ -789,6 +862,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         newcomer = true;
         sessionAge = 0;
         objective.reset();
+        aloft.coins = aloft.gems = aloft.flush = 0;
+        flights.length = 0;
         coins.shown = engine.state().coins;
         gems.shown = engine.state().gems;
         cache.level = cache.xp = -1;
@@ -805,7 +880,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     },
     update,
     handle,
-    bump(kind) {
+    bump(kind, left) {
+      const at = kind === 'coin' ? 'coins' : 'gems';
+      // each one that lands brings its share, and the last brings the exact sum
+      aloft[at] = left > 0 ? aloft[at] * (1 - 1 / (left + 1)) : 0;
+      aloft.age = 0;
+      if (!aloft[at]) (at === 'coins' ? coins : gems).shown = engine.state()[at];
       const now = performance.now();
       if (now - lastBump < 45) return;
       lastBump = now;

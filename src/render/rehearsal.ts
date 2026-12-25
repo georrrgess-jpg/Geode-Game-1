@@ -8,22 +8,23 @@
 import type { Stage } from '../shared/layout';
 import { SPAWN_TIME } from '../game/balance';
 import { getCrystal } from '../data/catalog';
-import type { GameEvent, GeodeDrawOptions, HammerVisual, HitGrade, Layout, Rarity, RenderView } from '../shared/types';
+import type { BreakStyle, GameEvent, GeodeDrawOptions, HammerVisual, HitGrade, Layout, Rarity, RenderView } from '../shared/types';
 import { drawSkinImpact, drawStageHammer, wornSkin } from '../vault/skinArt';
 import { drawCat } from './bgCritters';
 import { drawBuddy } from './buddyArt';
-import { drawCrystal } from './crystalArt';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
 import { warmBanner } from './fxBanner';
 import { drawBreakBack, drawBreakFront, drawBreakNear, drawExit } from './fxBreak';
 import { celebrate, onBreak, onImpact, type Scene } from './fxCelebrations';
 import {
-  drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, splitHold, type Reveal,
+  drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, splitHold, stepAt, type Reveal,
 } from './fxReveal';
+import { warmPay } from './fxPay';
+import { warmWords } from './fxShowcase';
 import { glowSprite } from './fxSprites';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
 import { shellName } from './geodeSprites';
-import { clamp, hasPainted, pinDensity, rationed, type Ctx } from './geodeUtil';
+import { clamp, hasPainted, rationed, type Ctx } from './geodeUtil';
 import { sprite } from './sprites';
 import type { Headline } from './fxHeadline';
 import { Vfx } from './vfx';
@@ -76,10 +77,10 @@ export class Rehearsal {
     if (!this.ctx || live.splitAge !== null || live.spawnAge < SPAWN_TIME * 0.5) return;
     if (live.hitAge !== null && live.hitAge < 0.4) return;
     const key = [
-      g.id, g.crystalId, g.twinCrystalId, g.rarity, g.isGolden, g.trait, g.stars, live.r, layout.dpr, layout.width, layout.height,
+      g.id, g.crystalId, g.twinCrystalId, g.rarity, g.hidden, g.isGolden, g.trait, g.stars, live.r, layout.dpr, layout.width, layout.height,
       visual, wornSkin(), view.streak >= 3, view.buddyForm, view.buddyCount,
       // art that arrives later is cut up later: play it through once more
-      sprite(shellName(g.tier, g.rarity, g.isGolden)) !== null, sprite(`crystal/${g.crystalId}`) !== null,
+      sprite(shellName(g.tier, g.rarity, g.isGolden)) !== null, sprite(shellName(g.tier, g.hidden ?? g.rarity, g.isGolden)) !== null, sprite(`crystal/${g.crystalId}`) !== null,
       ...(view.buddyCount > 0 ? ['blink', 'strike'].map((pose) => sprite(`buddy/${view.buddyForm}-${pose}`) !== null) : []),
       sprite('workshop/cat-paw') !== null, sprite('workshop/cat-happy') !== null,
     ].join();
@@ -133,13 +134,15 @@ export class Rehearsal {
     const crystal = getCrystal(g.crystalId);
     const { x, y } = stage.hammer.impact;
     const r = stage.geode.r;
-    const reveal = (miss: boolean): Reveal => ({
-      rarity: g.rarity, golden: g.isGolden, miss, hold: splitHold(g.rarity, g.isGolden, false, false), seed: g.seed, crystal,
-      twin: g.twinCrystalId ? getCrystal(g.twinCrystalId) : null,
+    const rarity = g.hidden ?? g.rarity;
+    const reveal = (miss: boolean, style: BreakStyle): Reveal => ({
+      rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden), seed: g.seed, crystal,
+      twin: g.twinCrystalId ? getCrystal(g.twinCrystalId) : null, style, from: g.hidden ? g.rarity : null, quality: 3, grams: 888,
+      best: false, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, life: 9, settle: 0,
     });
     const scene: Scene = {
-      vfx, stage, layout, reduced: calm, lean: false, inFever: false, tier: g.tier, rarity: g.rarity, trait: g.trait, boost: false,
-      last: { auto: false, fever: false, golden: g.isGolden }, note: '',
+      vfx, stage, layout, reduced: calm, lean: false, inFever: false, tier: g.tier, rarity, trait: g.trait, boost: false,
+      last: { auto: false, fever: false, golden: g.isGolden, wait: 0, twin: null }, note: '',
       hammerHead: () => ({ x, y }), spinHammer: nothing, cheer: nothing, pokeBuddy: nothing, shake: nothing, hitStop: nothing, punch: nothing,
     };
     const hitsNeeded = Math.max(1, g.hitsNeeded);
@@ -154,7 +157,7 @@ export class Rehearsal {
       onBreak(scene, {
         type: 'split',
         result: {
-          grade, tier: g.tier, crystalId: g.crystalId, rarity: g.rarity, coins: 0, gems: 0, isMega: g.isMega, isAuto: false,
+          grade, tier: g.tier, crystalId: g.crystalId, rarity, coins: 0, gems: 0, isMega: g.isMega, isAuto: false,
           isNewCrystal: true, streak: 1, fever: false, trait: g.trait, twinCrystalId: g.twinCrystalId,
           traitGems: g.trait === 'studded' ? 2 : 0, isNewTwin: false, radiant: false, isNewRadiant: false,
           look: g.look, size: 1, quality: 0, isBest: false, jumpedFrom: null, patternBonus: g.patternBonus, showTime: 1,
@@ -184,10 +187,13 @@ export class Rehearsal {
       x, y, angle: 0, length: stage.hammer.length, squash: 0.9, stretch: 1, flash: 1, electric,
     }, 1);
     /** The whole picture `u` seconds after the shell gives (before it, while it strains, when negative). */
-    const moment = (u: number, grade: HitGrade): void => {
-      const rv = reveal(grade === 'MISS');
+    const moment = (u: number, grade: HitGrade, style: BreakStyle = 'halves'): void => {
+      const rv = reveal(grade === 'MISS', style);
       const t = Math.max(0, rv.hold + u);
-      const o: GeodeDrawOptions = { ...live, splitAge: u < 0 ? null : u, grade, spawnAge: 5, hitAge: Math.max(0, t) };
+      const o: GeodeDrawOptions = {
+        ...live, splitAge: u < 0 ? null : u, grade, spawnAge: 5, hitAge: Math.max(0, t),
+        rarity: t < stepAt(rv) ? g.rarity : rarity, look: { ...g.look, breakStyle: style },
+      };
       drawRevealDim(ctx, stage, layout, rv, t);
       drawBreakBack(ctx, stage, rv, t, calm);
       drawGeodeBack(ctx, o);
@@ -212,14 +218,19 @@ export class Rehearsal {
     const steps: Array<() => void> = [
       () => hammer(0),
       () => this.clearThroat(layout),
+      () => warmWords(stage, layout.dpr, false),
       () => blow('GOOD'),
       () => blow('PERFECT'),
+      ...(g.hidden ? [() => moment(-0.5, 'PERFECT')] : []),
       () => moment(-0.03, 'PERFECT'),
       () => moment(0.06, 'PERFECT'),
       buddies,
       () => burst('PERFECT'),
       () => moment(0.3, 'PERFECT'),
       () => moment(0.6, 'PERFECT'),
+      () => warmPay(r, layout.dpr),
+      () => warmWords(stage, layout.dpr, true),
+      ...(['lid', 'shatter', 'peel', 'spin'] as const).map((style) => () => moment(0.3, 'PERFECT', style)),
       () => {
         for (const age of [0.02, 0.3, 0.7]) drawSkinImpact(ctx, x, y, age, r);
       },
@@ -231,15 +242,6 @@ export class Rehearsal {
       // the coins fly home, the next rock lands, a buddy's chip raises dust, the comet hammer leaves a trail
       () => {
         for (const color of ['#FFC93C', '#4FF0D0', '#E9D3AE', '#FFF3B0', '#FFD452', '#F3DFC0', '#FFD24A', '#FFF2A8']) glowSprite(color);
-      },
-      // its picture on the note that names a new find, which the header paints at its own density
-      () => {
-        pinDensity(Math.min(2, window.devicePixelRatio || 1));
-        try {
-          drawCrystal(ctx, crystal, 15, 15, 28, 0.5);
-        } finally {
-          pinDensity(layout.dpr);
-        }
       },
       () => blow('PERFECT', hitsNeeded, 5),
       () => blow('PERFECT', hitsNeeded, 8),

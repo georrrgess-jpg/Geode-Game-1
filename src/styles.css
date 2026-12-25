@@ -777,6 +777,7 @@ div.up-buy {
 /* ---------- effects ---------- */
 .fx-fly, .fx-wave, .fx-label { position: absolute; pointer-events: none; font-style: normal; }
 .fx-fly { width: 22px; height: 22px; }
+.fx-find { position: absolute; pointer-events: none; will-change: transform; }
 .fx-wave { border-radius: 26px; border: 4px solid #d9ffe9; box-shadow: 0 0 14px 4px rgba(124, 242, 156, 0.8); }
 .fx-wave.is-fever { border-color: #fff3b0; box-shadow: 0 0 18px 6px rgba(255, 190, 40, 0.9); }
 .fx-label { z-index: 1; font-family: var(--display); font-size: 17px; white-space: nowrap; color: var(--cream); text-shadow: var(--outline); }

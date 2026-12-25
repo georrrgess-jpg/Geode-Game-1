@@ -14,8 +14,8 @@ import {
   shaftSprite,
 } from './fxSprites';
 import { Label } from './label';
-import { drawShowcase, type ShowcaseSpec } from './fxShowcase';
-import { sharpSprite } from './sprites';
+import { PayWord } from './fxPay';
+import { Verdict } from './fxShowcase';
 
 export const PARTICLE_CAP = 180;
 const COIN_POOL = 28;
@@ -127,8 +127,11 @@ export class Vfx {
   hushed = false;
   /** Reduced motion: whole-screen flashes are turned well down. */
   calm = false;
-  /** Timed by the wall clock: the slow-motion beat slows the world, not the fanfare. */
-  private show: { spec: ShowcaseSpec; start: number } | null = null;
+  /** The words on the last blow, and what the find paid. */
+  readonly verdict = new Verdict();
+  readonly pay = new PayWord();
+  /** Set by the renderer while a great find's words have the top of the stage. */
+  words = false;
   private cursor = 0;
   private time = 0;
   private flashColor = '#FFFFFF';
@@ -137,7 +140,7 @@ export class Vfx {
   private flashPeak = 0;
 
   /** Called when a flying coin or gem reaches its HUD target. */
-  onArrive: (kind: 'coin' | 'gem') => void = () => {};
+  onArrive: (kind: 'coin' | 'gem', left: number) => void = () => {};
 
   clear(): void {
     for (const p of this.parts) p.on = false;
@@ -147,32 +150,13 @@ export class Vfx {
     this.headline.clear();
     this.banner.clear();
     this.flashLife = 0;
-    this.show = null;
-  }
-
-  /** The big moment: the find held up over a darkened stage. A bigger one replaces a smaller. */
-  showcase(spec: ShowcaseSpec): void {
-    const age = this.showAge();
-    if (this.show && age < this.show.spec.life * 0.6 && this.show.spec.level > spec.level) return;
-    this.show = { spec, start: performance.now() + (spec.delay ?? 0) * 1000 };
+    this.verdict.clear();
+    this.pay.clear();
   }
 
   /** A word or a ribbon is in the news band right now. */
   get newsUp(): boolean {
-    return !this.hushed && (this.showcasing || this.headline.text !== null || this.banner.text !== null);
-  }
-
-  get showcasing(): boolean {
-    return this.show !== null && this.showAge() < this.show.spec.life;
-  }
-
-  private showAge(): number {
-    return this.show ? (performance.now() - this.show.start) / 1000 : 0;
-  }
-
-  /** Put the reward under the showcase, so it never fights the headline for the same spot. */
-  showcaseReward(text: string): void {
-    if (this.show) this.show.spec.reward = text;
+    return !this.hushed && (this.words || this.headline.text !== null || this.banner.text !== null);
   }
 
   count(): number {
@@ -311,9 +295,11 @@ export class Vfx {
 
   /** Launch n coin or gem icons on arcs from (x, y) into the HUD target. */
   fly(
-    kind: 'coin' | 'gem', n: number, x: number, y: number, tx: number, ty: number, spread: number, delay = 0,
+    kind: 'coin' | 'gem', n: number, x: number, y: number, tx: number, ty: number, spread: number, delay = 0, brisk = false,
   ): void {
     let launched = 0;
+    // a payout's coins are all home before the next rock is
+    const apart = brisk ? Math.min(0.03, 0.26 / n) : 0.045;
     for (const c of this.coins) {
       if (launched >= n) break;
       if (c.on) continue;
@@ -327,13 +313,20 @@ export class Vfx {
       c.my = y + Math.sin(a) * d - spread * 0.55;
       c.tx = tx;
       c.ty = ty;
-      c.age = -delay - launched * 0.045;
-      c.dur = rand(0.6, 0.78);
+      c.age = -delay - launched * apart;
+      c.dur = brisk ? rand(0.42, 0.5) : rand(0.6, 0.78);
       c.size = kind === 'gem' ? 23 : 22;
       launched++;
     }
     // Pool exhausted: still report the pickup so the HUD reacts.
-    if (launched === 0 && n > 0) this.onArrive(kind);
+    if (launched === 0 && n > 0) this.onArrive(kind, 0);
+  }
+
+  /** How many of a kind are still in the air. */
+  private aloft(gem: boolean): number {
+    let n = 0;
+    for (const c of this.coins) if (c.on && c.gem === gem) n++;
+    return n;
   }
 
   /** dt is the world's time (slowed by hit-stop); real is the wall's, for words and flashes. */
@@ -377,7 +370,7 @@ export class Vfx {
         c.on = false;
         this.emit('twinkle', c.tx, c.ty, { size: 17, life: 0.3, color: c.gem ? '#BFFFF3' : '#FFF3B0' });
         this.ring(c.tx, c.ty, 24, c.gem ? '#5CF5D8' : '#FFD452', 0.25);
-        this.onArrive(c.gem ? 'gem' : 'coin');
+        this.onArrive(c.gem ? 'gem' : 'coin', this.aloft(c.gem));
       }
     }
     for (const t of this.tags) {
@@ -386,9 +379,10 @@ export class Vfx {
       if (t.age >= 0.95) t.on = false;
     }
     if (!this.hushed) this.headline.update(real);
+    this.verdict.update(real);
+    this.pay.update(dt); // in step with its coins
     // ribbons take turns with the grade words for the one band at the top
-    if (!this.showcasing && !this.hushed) this.banner.update(real, !this.holdBanner && !this.headline.busy);
-    if (this.show && this.showAge() >= this.show.spec.life) this.show = null;
+    if (!this.words && !this.hushed) this.banner.update(real, !this.holdBanner && !this.headline.busy);
     for (const r of this.rays) {
       if (!r.on) continue;
       r.age += dt;
@@ -434,10 +428,6 @@ export class Vfx {
       if (p.kind === 'chip' || p.kind === 'rock') for (let v = 0; v < 4; v++) rockSprite(p.color, v);
       p.age = p.life * 0.3;
       this.drawOne(ctx, p);
-    }
-    if (this.show) {
-      glowSprite(this.show.spec.glow);
-      sharpSprite(this.show.spec.sprite, 1000); // the large render starts to load now, not as it is held up
     }
   }
 
@@ -724,11 +714,8 @@ export class Vfx {
     ctx.restore();
   }
 
-  /** The small tags, then the headline, or the showcase that takes its place. */
+  /** The small tags, then the headline. */
   drawText(ctx: Ctx, x: number, y: number, maxWidth: number, maxHeight: number, width: number, dpr: number): void {
-    const age = this.showAge();
-    const showing = this.show !== null && age >= 0 && age < this.show.spec.life;
-    if (showing) drawShowcase(ctx, this.show!.spec, age);
     for (const t of this.tags) {
       // room for a usual label is found with the first frame, not in the middle of a break
       if (!t.dpr) t.label.reserve(170, 26, dpr);
@@ -744,7 +731,7 @@ export class Vfx {
       t.label.draw(ctx, tx, t.y - easeOutCubic(k) * 10);
     }
     ctx.globalAlpha = 1;
-    if (!showing && !this.hushed) this.headline.draw(ctx, x, y, maxWidth, maxHeight, width, dpr);
+    if (!this.words && !this.hushed) this.headline.draw(ctx, x, y, maxWidth, maxHeight, width, dpr);
   }
 
   private writeTag(ctx: Ctx, t: Tag, dpr: number): void {

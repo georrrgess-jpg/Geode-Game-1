@@ -80,18 +80,20 @@ function priceSeries(first: number, growth: number, knees: Array<[step: number, 
 // ---------- Timing / pacing ----------
 export const MAX_DT = 0.05;
 export const SWING_TIME = 0.12; // tap -> impact (s)
-export const SPLIT_TIME = 1.55; // final impact -> next geode
+export const SPLIT_TIME = 1.45; // final impact -> next geode, for a plain find (see showTime in find.ts)
 export const FEVER_SPLIT_TIME = 0.5;
 export const HIT_RECOVER_TIME = 0.2; // between Mega-Geode hits
 export const SPAWN_TIME = 0.4; // drop-in; taps accepted from half of this
 export const MEGA_EVERY = 10;
 export const MEGA_HITS = 3;
-export const MEGA_BURST = 4;
+export const MEGA_BURST = 3;
 export const MEGA_SPEEDUP = 1.1; // needle speed factor per hit already landed
 export const FEVER_EVERY = 20;
 export const FEVER_EVERY_CRUSHER = 15;
-export const FEVER_DURATION = 7;
+export const FEVER_DURATION = 8;
 export const FEVER_PAYOUT = 2;
+export const FEVER_ROCK_XP = 2; // for each small rock broken in the frenzy
+export const FEVER_ROCKS_PER_GEM = 2;
 export const FEVER_NEEDLE_SPEED = 0.8;
 export const FEVER_ZONE_MULT = 2;
 export const AUTOSAVE_SECONDS = 5;
@@ -110,6 +112,23 @@ export const RECUT_DIAL_SPEED = 3.0; // rad/s
 export const RECUT_WINDOW = 1.1; // rad
 export const RECUT_TIMEOUT = 8; // dial ignored this long -> sells at face value
 export const RECUT_RESULT_TIME = 1.0;
+/** Seconds the cut crystal is shown off after banking, before the next rock drops. */
+export const RECUT_BANK_TIME = 0.9;
+/**
+ * The three cuts. `win` multiplies what is in hand; `window` and `speed` scale RECUT_WINDOW and
+ * RECUT_DIAL_SPEED. For a player who hits the first window 70% of the time the second cut is about
+ * even (0.97 of banking) and the third a true gamble (0.70), as a miss always pays half the first value.
+ */
+export const RECUT_STEPS: ReadonlyArray<{ win: number; window: number; speed: number }> = [
+  { win: RECUT_WIN_MULT, window: 1, speed: 1 },
+  { win: 1.6, window: 0.8, speed: 1.1 },
+  { win: 1.6, window: 0.64, speed: 1.3 },
+];
+/** Coins in hand after `cuts` clean cuts of a find worth `value`. */
+export const recutWorth = (value: number, cuts: number): number =>
+  cuts <= 0 ? value : Math.max(1, niceCoins(RECUT_STEPS.slice(0, cuts).reduce((v, s) => v * s.win, value)));
+/** What a miss at any cut leaves. */
+export const recutLeft = (value: number): number => Math.max(1, niceCoins(value * RECUT_FAIL_MULT));
 
 // ---------- Upgrades ----------
 /**
@@ -280,11 +299,17 @@ export const GOLDEN_MULT = 5;
 export const GOLDEN_AFTER_ROCKS = 8;
 export const BOOST_MULT = 2;
 
+/** What a streak pays from each step of the ladder on (src/game/streak.ts holds the prizes). */
+export const STREAK_LADDER: ReadonlyArray<readonly [number, number]> = [
+  [5, 1.5], [10, 1.8], [15, 1.9], [20, 2], [30, 2.2], [50, 3],
+];
+
 export function streakMult(streak: number, combo = 0): number {
-  // Combo Master adds a step past x2 per rank: x2.25 at 10 in a row, x2.5 at 12, x2.75 at 14.
-  for (let r = Math.min(SKILL_MAX.combo, combo); r > 0; r--) if (streak >= 8 + 2 * r) return 2 + COMBO_STEP * r;
-  if (streak >= 8) return 2;
-  return [1, 1.1, 1.2, 1.3, 1.5, 1.5, 1.5, 1.5][Math.max(0, streak)]!;
+  let mult = 1 + 0.1 * Math.min(4, Math.max(0, streak));
+  for (const [at, pays] of STREAK_LADDER) if (streak >= at) mult = pays;
+  // Combo Master adds x0.25 per rank on top: from 10 in a row, 12 and 14.
+  for (let r = Math.min(SKILL_MAX.combo, combo); r > 0; r--) if (streak >= 8 + 2 * r) return mult + COMBO_STEP * r;
+  return mult;
 }
 
 export const MASTERY_THRESHOLDS = [0, 25, 100, 300, 800];

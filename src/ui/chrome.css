@@ -483,11 +483,75 @@
 .objective .obj-act { flex: none; min-width: 68px; height: 100%; min-height: 44px; padding: 0 9px; font-size: 17px; }
 #hud .objective .obj-act.pressable.is-down { translate: 0 3px; }
 
-/* one slim line under the vault button, clear of the hammer's grip */
-#hud .stage-layer > .streak { display: flex; justify-content: center; gap: 3px; height: 24px; margin-top: 78px; border-radius: 13px; }
-#hud .stage-layer > .streak small { display: none; }
-#hud .stage-layer > .streak .streak-flame { width: 15px !important; height: 17px !important; }
-#hud .stage-layer > .streak b { font-size: 16px; text-shadow: var(--outline-sm); }
+/* The streak: a slim badge under the vault button, clear of the hammer's grip (STREAK_FOOT). Its rim fills
+   toward the next step of the ladder, whose prize is written under the count. */
+#hud .stage-layer > .streak {
+  --p: 0;
+  --hot: #ff8a1f;
+  right: 3px;
+  display: grid;
+  grid-template: 13px 11px / 1fr;
+  align-content: center;
+  justify-items: center;
+  width: 64px;
+  height: 31px;
+  margin-top: 74.5px;
+  border-radius: 12px;
+  background: conic-gradient(var(--hot) calc(var(--p) * 1turn), #4a2a18 0);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 5px 8px rgba(30, 10, 0, 0.35);
+}
+#hud .stage-layer > .streak::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(255, 220, 160, 0.3), transparent 48%), linear-gradient(180deg, #7a3a16, #2e1407);
+}
+#hud .stage-layer > .streak > * { position: relative; }
+#hud .streak-top { display: flex; align-items: center; gap: 2px; height: 13px; }
+#hud .stage-layer > .streak .streak-flame { width: 12px !important; height: 14px !important; }
+#hud .stage-layer > .streak b { font-size: 15px; line-height: 13px; text-shadow: 0 1.5px 0 var(--ink); }
+#hud .stage-layer > .streak small {
+  grid-column: auto;
+  font-size: 11px;
+  line-height: 11px;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  white-space: nowrap;
+  color: #ffe29a;
+}
+#hud .streak:is([data-step='1'], [data-step='2'], [data-step='3']) { box-shadow: 0 0 0 1.5px var(--ink), 0 0 14px 4px rgba(255, 150, 30, 0.7); }
+#hud .stage-layer > .streak[data-step='4'] { --hot: #4fc0ff; box-shadow: 0 0 0 1.5px var(--ink), 0 0 14px 5px rgba(60, 160, 255, 0.8); }
+#hud .stage-layer > .streak:is([data-step='5'], [data-step='6']) { --hot: #fff6d0; box-shadow: 0 0 0 1.5px var(--ink), 0 0 16px 6px rgba(255, 244, 200, 0.85); }
+#hud .stage-layer > .streak::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fffbe0, #ffc62e);
+  opacity: 0;
+  pointer-events: none;
+}
+#hud .stage-layer > .streak.is-step::after { animation: streak-flash 420ms ease-out; }
+@keyframes streak-flash { from { opacity: 1; transform: scale(1.3); } to { opacity: 0; transform: scale(1); } }
+/* what is left of a lost streak: cracked through, it drops away */
+#hud .stage-layer > .streak.is-lost { z-index: 2; background: #6a5a58; animation: streak-fall 640ms cubic-bezier(0.5, 0, 0.9, 0.6) forwards; }
+#hud .stage-layer > .streak.is-lost::before { background: linear-gradient(180deg, #6b5a58, #2f2426); }
+#hud .streak.is-lost svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 2.5; }
+@keyframes streak-fall {
+  0% { transform: none; opacity: 1; }
+  12% { transform: translate(-3px, 0) rotate(-4deg); }
+  24% { transform: translate(3px, 0) rotate(4deg); }
+  45% { transform: translate(0, 3px) rotate(7deg); opacity: 1; }
+  100% { transform: translate(8px, 120px) rotate(34deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes streak-fall { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+}
+/* the frenzy and the Mega rock take the whole stage: the plate and the side buttons step out (src/render/fxGold.ts) */
+#shell:is([data-frenzy], [data-mega]) #hud .stage-layer > :is(.banner, .chest-btn, .vt-entry, .dg-entry),
+#shell[data-frenzy] #hud .stage-layer > .streak { opacity: 0; pointer-events: none; }
+#hud .stage-layer > :is(.chest-btn, .vt-entry, .dg-entry) { transition: opacity 180ms; }
 
 /* announcements: a small chip in the stage's news band; the goal bar stays as it is */
 .toasts { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
@@ -545,12 +609,27 @@
 /* one choice at a time: the menu steps back while the offer stands */
 .dock:has(> .recut.on) .navbar { opacity: 0.5; }
 .dock:has(> .recut.on) .nav-btn .dot { display: none; }
-.recut-pick { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 9px; min-height: 0; }
-.recut-title { font-family: var(--display); font-weight: 400; font-size: clamp(16px, 5.4cqw, 22px); color: #ffd86b; text-align: center; text-shadow: 0 2px 0 var(--ink); }
-.recut-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-.recut-btn { flex-direction: column; gap: 2px; height: clamp(56px, 13cqh, 108px); padding: 6px; font-size: 20px; }
-.recut-btn span { display: flex; align-items: center; gap: 4px; }
+.recut-pick { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 8px; min-height: 0; }
+.recut-head { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; }
+.recut-title { font-family: var(--display); font-weight: 400; font-size: clamp(16px, 5.4cqw, 22px); line-height: 1.1; color: #ffd86b; text-shadow: 0 2px 0 var(--ink); white-space: nowrap; }
+/* one jewel a cut: set in gold once made, bright while it is on offer */
+.recut-pips { display: flex; gap: 7px; padding: 0 3px; }
+.recut-pips i { width: 12px; height: 12px; border-radius: 3px; background: #0a3d40; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #4f8a84; transform: rotate(45deg); }
+.recut-pips i.done { background: linear-gradient(135deg, #fff6c4, #ffb51f 60%, #d97a00); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #ffdf7a; }
+.recut-pips i.next { background: linear-gradient(135deg, #e8ff9e, #58dd22); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #fff4dc; }
+.recut-row { display: grid; grid-template-columns: 0.86fr 1.14fr; gap: 9px; }
+#hud .recut-btn { flex-direction: column; justify-content: center; gap: 1px; min-width: 0; height: clamp(64px, 13cqh, 108px); padding: 4px 6px; font-size: clamp(18px, 5.6cqw, 24px); line-height: 1.1; text-shadow: none; color: #2b1206; }
+#hud .recut-btn small { font-size: 12px; line-height: 1.2; letter-spacing: 0.02em; text-transform: none; color: inherit; }
+#hud .recut-btn .recut-note { font-weight: 800; }
+.recut-btn span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .recut-btn b { font-weight: 400; }
+/* the bigger number wears the loudest colour on the panel: the green the wheel asks for */
+#hud .recut-cut { --a: #e2ff6e; --b: #4fd41f; --edge: #1c6a0c; }
+#hud .is-again .recut-cut { --a: #fff07a; --b: #ff9a14; --edge: #9a4406; }
+.recut-cut::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; box-shadow: 0 0 14px 5px rgba(190, 255, 90, 0.85); opacity: 0; pointer-events: none; animation: recut-beckon 1.5s ease-in-out infinite; }
+.is-again .recut-cut::after { box-shadow: 0 0 14px 5px rgba(255, 205, 70, 0.9); }
+@keyframes recut-beckon { 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .recut-cut::after { animation: none; opacity: 0.5; } }
 .recut-foot { display: flex; flex: none; flex-direction: column; justify-content: center; gap: 8px; height: calc(var(--crack-h) - 8px); padding: 0 8px; }
 .recut-foot small { font-size: 12px; line-height: 1.2; color: #c6ece2; text-align: center; }
 .recut-timer { height: 10px; overflow: hidden; border-radius: 5px; background: var(--teal-ink); box-shadow: 0 0 0 2px var(--ink); }

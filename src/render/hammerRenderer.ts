@@ -366,6 +366,94 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
 export function drawHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: number): void {
   setTrailVisual(visual);
   paintHammer(ctx, visual, pose, time, HEAD_Y);
+  drawHammerFire(ctx, pose, time);
+}
+
+// ---------------------------------------------------------------- the streak's fire
+
+/** Outer, middle and core of the flame at each step of the ladder; the first step only glows. */
+const FIRE = [
+  ['#FF5A0A', '#FFA21F', '#FFF0A0'], // 10: orange
+  ['#FF5A0A', '#FFB52E', '#FFF6C0'], // 15: orange, more of it
+  ['#1560FF', '#45B8FF', '#E6FBFF'], // 20: blue
+  ['#9FC8FF', '#EAF6FF', '#FFFFFF'], // 30: white
+  ['#FFB01F', '#FFF0B0', '#FFFFFF'], // 50: white gold, under a crown of sparks
+] as const;
+const FLAME_W = 40;
+const FLAME_H = 72;
+const flames: HTMLCanvasElement[] = [];
+let fire = 0;
+
+/** The step of the ladder the hammer in the player's hand burns at. */
+export function setHammerFire(step: number): void {
+  fire = step;
+}
+
+/** Paints the flames, two shapes to a colour. True: nothing more to do. */
+export function bakeFlames(): boolean {
+  if (flames.length) return true;
+  for (const [outer, mid, core] of FIRE) {
+    for (const lean of [-1, 1]) {
+      const made = layer(FLAME_W * 2, FLAME_H * 2);
+      if (!made) return true;
+      const [c, g] = made;
+      g.scale(2, 2);
+      g.translate(FLAME_W / 2, FLAME_H - 6);
+      const lick = (w: number, h: number, color: string, alpha: number): void => {
+        g.beginPath();
+        g.moveTo(-w * 0.55, 0);
+        g.bezierCurveTo(-w * 1.15, -h * 0.4, -w * 0.15 + lean * 2, -h * 0.5, lean * w * 0.45, -h);
+        g.bezierCurveTo(lean * w * 0.35 + w * 0.3, -h * 0.62, w * 1.15, -h * 0.34, w * 0.55, 0);
+        g.quadraticCurveTo(0, h * 0.09, -w * 0.55, 0);
+        const fade = g.createLinearGradient(0, 4, 0, -h);
+        fade.addColorStop(0, color);
+        fade.addColorStop(0.6, color);
+        fade.addColorStop(1, `${color}30`);
+        g.globalAlpha = alpha;
+        g.fillStyle = fade;
+        g.fill();
+      };
+      lick(17, 63, outer, 0.35);
+      lick(14, 56, outer, 0.85);
+      lick(9.5, 40, mid, 0.95);
+      lick(5, 22, core, 1);
+      flames.push(c);
+    }
+  }
+  return true;
+}
+
+/** Flames stand upright however the hammer is held. At most eight pictures. */
+export function drawHammerFire(ctx: Ctx, pose: HammerPose, time: number): void {
+  if (fire < 2 || pose.ghost || pose.electric <= 0.01 || !flames.length) return;
+  const at = Math.min(fire, 6) - 2;
+  const crown = fire >= 6;
+  const n = crown ? 5 : Math.min(6, 3 + at);
+  const L = pose.length;
+  const sin = Math.sin(pose.angle);
+  const cos = Math.cos(pose.angle);
+  const hx = pose.x + sin * L * 0.86;
+  const hy = pose.y - cos * L * 0.86;
+  ctx.save();
+  ctx.globalAlpha *= pose.electric * (pose.alpha ?? 1);
+  for (let i = 0; i < n; i++) {
+    const u = n > 1 ? i / (n - 1) - 0.5 : 0;
+    const wave = Math.sin(time * 11 + i * 2.4);
+    const img = flames[at * 2 + ((i + Math.floor(time * 7)) % 2)]!;
+    const h = L * (0.4 - Math.abs(u) * 0.22 + at * 0.018) * (1 + 0.16 * wave);
+    const w = (h * FLAME_W) / FLAME_H * 1.15;
+    // rooted in the metal: a flame starts below the top edge and hides its own foot
+    const x = hx + cos * u * L * 0.56;
+    const y = hy + sin * u * L * 0.56 + L * 0.03;
+    ctx.drawImage(img, x - w / 2, y - h, w, h);
+  }
+  if (crown) {
+    for (let i = 0; i < 3; i++) {
+      const a = time * 2.2 + (i * TAU) / 3;
+      sparkle(ctx, hx + Math.cos(a) * L * 0.36, hy - L * 0.42 + Math.sin(a) * L * 0.09, L * (0.055 + 0.03 * Math.sin(time * 9 + i * 2)), '#FFFBD8');
+    }
+  }
+  ctx.restore();
 }
 
 /** Portraits use a shorter haft so the head is the hero. */

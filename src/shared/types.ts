@@ -339,6 +339,8 @@ export interface CrackResult {
   patternBonus: number;
   /** Seconds the find is shown before the next rock drops or an offer opens. */
   showTime: number;
+  /** How many different crystals have been found, this one included. */
+  collected?: number;
 }
 
 export type SecretId = 'lamp' | 'window' | 'cat' | 'chisel';
@@ -448,6 +450,26 @@ export interface RecutDial {
   windowSize: number; // radians
 }
 
+/** The find on the cutting wheel, from the first offer until the next rock. */
+export interface RecutStage {
+  /** The cut on offer or in progress, 1 to maxCuts. */
+  cut: number;
+  maxCuts: number;
+  /** Coins in hand after a win or a miss at this cut. */
+  win: number;
+  lose: number;
+  /** Coins in hand now. */
+  value: number;
+  /** Clean cuts so far. */
+  made: number;
+  /** A win is in hand and waiting to be banked or risked. */
+  canBank: boolean;
+  /** The coins have been taken. */
+  banked: boolean;
+  /** The best re-cut before this one. */
+  best: number;
+}
+
 export interface RenderView {
   time: number; // engine seconds since start
   phase: GamePhase;
@@ -492,7 +514,7 @@ export interface RenderView {
   /** The step of the streak ladder reached (0 = none) and the next one ahead. */
   streakStep: number;
   streakNext: { at: number; label: string } | null;
-  recutStage: { cut: number; maxCuts: number; win: number; lose: number; canBank: boolean } | null;
+  recutStage: RecutStage | null;
   /** The cart mole while he crosses the bench. */
   critter: CritterView | null;
 }
@@ -617,6 +639,7 @@ export interface GeodeDrawOptions {
   rarity: Rarity; // drives the shell's look
   golden: boolean;
   trait?: RockTrait | null; // v4 special rock
+  look?: RockLook; // how this rock differs from its kind; none in portraits
 }
 
 /** Input to drawBuddy (buddyArt.ts). */
@@ -663,7 +686,8 @@ export interface Renderer {
   pointer(x: number, y: number, view: RenderView): SecretId | 'critter' | 'block' | null;
   /** Shell pixels to rock units, for Engine.tapAt. */
   toRock(x: number, y: number): { u: number; v: number };
-  onPickup(fn: (kind: 'coin' | 'gem') => void): void;
+  /** `left`: how many of that kind are still on their way. */
+  onPickup(fn: (kind: 'coin' | 'gem', left: number) => void): void;
   particleCount(): number;
 }
 
@@ -695,7 +719,7 @@ export interface Hud {
   update(dt: number, view: RenderView): void;
   handle(e: GameEvent): void;
   /** A flying coin/gem arrived: bounce the matching pill. */
-  bump(kind: 'coin' | 'gem'): void;
+  bump(kind: 'coin' | 'gem', left: number): void;
 }
 
 export interface GeodeDebug {
@@ -727,6 +751,10 @@ export interface GeodeDebug {
   forceTrait(trait: RockTrait): void;
   /** Open the Deep Dig with full lanterns, plus this much ore. */
   openDig(ore?: number): void;
+  /** Wake a place's Titan at this rank (rank I by default) and open its fight. */
+  openTitan(tier: number, rank?: TitanRank): void;
+  /** The Titan fight on screen, with its spots in shell pixels; null outside one. */
+  readonly titanFight: { hp: number; phase: number; spots: Array<{ x: number; y: number; ring: number; trap: boolean }> } | null;
   /** Open every place up to this one and go there. */
   forcePlace(tier: number): void;
 }

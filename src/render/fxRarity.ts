@@ -39,8 +39,9 @@ const ROOMS: Record<Exclude<Grade, 'COMMON'>, Room> = {
     rays: 8, ray: ['110,205,255'], strength: 0.2,
   },
   EPIC: {
-    stops: [[0, 'rgba(225,140,255,0.12)'], [0.2, 'rgba(146,44,220,0.6)'], [0.5, 'rgba(58,8,104,0.93)'], [1, 'rgba(24,2,50,1)']],
-    rays: 12, ray: ['226,140,255', '140,90,255'], strength: 0.46,
+    // deep navy: the rays are the crystal's own colour (see roomSprite)
+    stops: [[0, 'rgba(120,160,230,0.1)'], [0.2, 'rgba(26,52,112,0.66)'], [0.5, 'rgba(8,20,56,0.95)'], [1, 'rgba(3,8,28,1)']],
+    rays: 12, ray: [], strength: 0.5,
   },
   MYTHIC: {
     stops: [[0, 'rgba(255,230,140,0.28)'], [0.13, 'rgba(190,60,8,0.74)'], [0.27, 'rgba(84,4,30,0.96)'], [0.55, 'rgba(26,0,14,1)'], [1, 'rgba(14,0,8,1)']],
@@ -56,8 +57,10 @@ const ROOMS: Record<Exclude<Grade, 'COMMON'>, Room> = {
 export const ROOM_ALPHA: Record<Grade, number> = { COMMON: 0.3, RARE: 0.74, EPIC: 0.84, MYTHIC: 0.93, GOLDEN: 0.82 };
 
 /** The room for a rank: coloured night with its own fan of rays baked in (one blit for both). */
-export function roomSprite(grade: Exclude<Grade, 'COMMON'>): HTMLCanvasElement {
-  return sprite(`room-${grade}`, 256, 256, (c) => {
+export function roomSprite(grade: Exclude<Grade, 'COMMON'>, own: string): HTMLCanvasElement {
+  const n = parseInt(own.slice(1), 16);
+  const light = `${n >> 16},${(n >> 8) & 255},${n & 255}`;
+  return sprite(grade === 'EPIC' ? `room-${grade}-${own}` : `room-${grade}`, 256, 256, (c) => {
     const room = ROOMS[grade];
     const g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
     for (const [at, col] of room.stops) g.addColorStop(at, col);
@@ -65,7 +68,7 @@ export function roomSprite(grade: Exclude<Grade, 'COMMON'>): HTMLCanvasElement {
     c.fillRect(0, 0, 256, 256);
     c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < room.rays; i++) {
-      const col = room.ray[i % room.ray.length]!;
+      const col = room.ray[i % room.ray.length] ?? light;
       const fan = c.createRadialGradient(128, 128, 10, 128, 128, 120);
       fan.addColorStop(0, `rgba(${col},${room.strength})`);
       fan.addColorStop(0.55, `rgba(${col},${room.strength * 0.55})`);
@@ -143,8 +146,8 @@ export function drawSpikes(ctx: Ctx, stage: Stage, r: Reveal, u: number, calm: b
   const { x, y } = stage.geode;
   const R = stage.geode.r;
   // pale cores on the coloured night: these have to read as solid crystal, not as more light
-  const own = grade === 'MYTHIC' || grade === 'GOLDEN' ? GOLD : grade === 'EPIC' ? '#E66BFF' : '#48BFFF';
-  const second = grade === 'MYTHIC' ? '#FF4FB4' : grade === 'EPIC' ? '#8E5BFF' : '#A8ECFF';
+  const own = grade === 'MYTHIC' || grade === 'GOLDEN' ? GOLD : grade === 'EPIC' ? r.crystal.color : '#48BFFF';
+  const second = grade === 'MYTHIC' ? '#FF4FB4' : grade === 'EPIC' ? r.crystal.color2 : '#A8ECFF';
   const looks = [spikeSprite(own), spikeSprite(second)];
   const fade = 1 - clamp((u - 0.95) / 0.3, 0, 1);
   if (fade <= 0) return;
@@ -165,12 +168,12 @@ export function drawSpikes(ctx: Ctx, stage: Stage, r: Reveal, u: number, calm: b
   ctx.globalAlpha = base;
 }
 
-const BOLT: Partial<Record<Grade, string>> = { EPIC: '#C86BFF', MYTHIC: '#FFC52E', GOLDEN: '#FFD84A' };
+const BOLT: Partial<Record<Grade, string>> = { EPIC: '#9FC4FF', MYTHIC: '#FFC52E', GOLDEN: '#FFD84A' };
 
 /** Arcs of lightning crawling round the straining shell, and snapping once as it gives. */
 export function drawBolts(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: boolean): void {
   const color = BOLT[gradeOf(r)];
-  if (!color || calm) return;
+  if (!color || calm || (r.from && t < r.hold * 0.5)) return;
   const u = t - r.hold;
   const power = u < 0 ? clamp(t / r.hold, 0, 1) : 1 - clamp(u / 0.4, 0, 1);
   if (power <= 0.05) return;
@@ -217,7 +220,7 @@ const beamSprite = (): HTMLCanvasElement => sprite('sky', 64, 8, (c) => {
 
 /** Mythic only: a beam finds the rock from above while rings close in on it like a heartbeat. */
 export function drawCalling(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: boolean): void {
-  if (gradeOf(r) !== 'MYTHIC') return;
+  if (gradeOf(r) !== 'MYTHIC' || (r.from && t < r.hold * 0.5)) return;
   const { x, y } = stage.geode;
   const R = stage.geode.r;
   const u = t - r.hold;
@@ -249,7 +252,7 @@ export function drawCalling(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: 
 const RAINBOW = ['#FF5D73', '#FFB020', '#FFE45C', '#4BE38A', '#4FB6FF', '#B36BFF'];
 const frames = new Map<string, CanvasGradient>();
 
-/** The frame the whole stage lights up with: violet for Epic, a turning rainbow for Mythic. */
+/** The frame the whole stage lights up with: a thin violet rim for Epic, a turning rainbow for Mythic. */
 export function drawRankFrame(ctx: Ctx, stage: Stage, width: number, r: Reveal, u: number, calm: boolean): void {
   const grade = gradeOf(r);
   if (grade === 'COMMON' || grade === 'RARE' || u <= 0) return;
@@ -269,7 +272,7 @@ export function drawRankFrame(ctx: Ctx, stage: Stage, width: number, r: Reveal, 
     }
     ctx.strokeStyle = g;
   } else ctx.strokeStyle = grade === 'GOLDEN' ? GOLD : RARITY_COLOR.EPIC;
-  const line = grade === 'MYTHIC' ? 9 : 6;
+  const line = grade === 'MYTHIC' ? 9 : grade === 'EPIC' ? 3 : 6;
   ctx.lineWidth = line;
   ctx.strokeRect(line / 2, stage.y + line / 2, width - line, stage.h - line);
   ctx.globalAlpha = base;

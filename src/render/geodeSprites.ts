@@ -3,7 +3,7 @@
  * its find, the erupting cluster, the locked silhouette, broken chunks and soft light beams.
  */
 import type { CrystalDef, Rarity } from '../shared/types';
-import { TAU, type Ctx, type Pt, SpriteCache, css, mixRgb, rgb, rng, tracePoly, traceSmooth } from './geodeUtil';
+import { TAU, type Ctx, type Pt, SpriteCache, css, makeCanvas, mixRgb, rgb, rng, tracePoly, traceSmooth } from './geodeUtil';
 import { META } from './geodeMeta';
 import { pairs } from './geodeShell';
 import { PRISM, TONES } from './geodeRarity';
@@ -358,4 +358,29 @@ export function shardSprite(tier: number, rarity: Rarity, golden: boolean, i: nu
     c.lineWidth = 2;
     c.stroke();
   });
+}
+
+const warmths = new WeakMap<object, Array<HTMLCanvasElement | undefined>>();
+
+/** The same stone in slightly cooler or warmer light: painted once for each picture of it. */
+export function warmthOf(img: HTMLCanvasElement | HTMLImageElement, warmth: -1 | 1): HTMLCanvasElement {
+  let pair = warmths.get(img);
+  if (!pair) warmths.set(img, (pair = []));
+  const at = warmth < 0 ? 0 : 1;
+  const hit = pair[at];
+  if (hit) return hit;
+  const w = (img as HTMLImageElement).naturalWidth || img.width;
+  const h = (img as HTMLImageElement).naturalHeight || img.height;
+  const canvas = makeCanvas(w, h);
+  const c = canvas.getContext('2d')!;
+  c.drawImage(img, 0, 0, w, h);
+  c.globalCompositeOperation = 'soft-light';
+  c.globalAlpha = 0.34;
+  c.fillStyle = warmth < 0 ? '#2F8CFF' : '#FF8A1E';
+  c.fillRect(0, 0, w, h);
+  c.globalAlpha = 1;
+  // the wash stays inside the stone
+  c.globalCompositeOperation = 'destination-in';
+  c.drawImage(img, 0, 0, w, h);
+  return (pair[at] = canvas);
 }

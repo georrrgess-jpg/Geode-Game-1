@@ -292,6 +292,8 @@ describe('Re-Cut offer', () => {
     const { h, value } = offer();
     expect(value).toBeGreaterThan(0);
     expect(h.engine.state().coins).toBe(0);
+    expect(h.engine.view().recutOffer).toBeNull(); // the find is seen first
+    h.until(() => h.engine.view().recutOffer !== null, 3);
     expect(h.engine.view().recutOffer?.value).toBe(value);
   });
 
@@ -351,6 +353,7 @@ describe('Re-Cut offer', () => {
       return h.of('recut-result').length > 0;
     }, 6, FINE);
     h.step(B.RECUT_RESULT_TIME + 0.2);
+    h.engine.recutBank(); // a win waits to be banked or risked
     const result = h.of('recut-result')[0]!;
     expect(result.success).toBe(success);
     expect(result.coins).toBe(B.niceCoins(value * mult));

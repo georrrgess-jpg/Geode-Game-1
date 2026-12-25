@@ -31,7 +31,7 @@ export const SKILLS: SkillDef[] = [
   def('heavy', 'Heavy Blow', 'strike', 1, (r) =>
     r ? `Perfect and Jackpot pay ${pct(B.HEAVY_STEP * r)}% more` : 'Perfect and Jackpot pay as normal'),
   def('combo', 'Combo Master', 'strike', 2, (r) =>
-    r ? `Streaks reach x${2 + B.COMBO_STEP * r} at ${8 + 2 * r} in a row` : 'Streaks stop at x2'),
+    r ? `+x${B.COMBO_STEP * r} coins from ${8 + 2 * r} in a row` : 'No extra coins for a streak'),
   def('keen', 'Keen Eye', 'fortune', 0, (r) =>
     r ? `Golden geodes ${pct(B.KEEN_STEP * r)}% more often` : 'Golden geodes at the normal rate'),
   def('appraiser', 'Appraiser', 'fortune', 1, (r) =>

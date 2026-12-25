@@ -14,31 +14,36 @@ import type { DigController } from '../dig/types';
 import { createVault } from '../vault/model';
 import { skinById } from '../vault/catalog';
 import { DUPLICATE_DUST, KEY_REWARD, type KeySource, type VaultController } from '../vault/types';
+import { TITAN_WAKE, titanFor } from '../titan/data';
 import { createTitans } from '../titan/model';
+import type { TitanMedal } from '../titan/types';
 import {
   chestRewards, dailyRewards, goalFor, levelRewards, setWorthSource, type PinnedGoal,
 } from '../data/rewards';
 import { MAX_AMOUNT, MAX_BOOST, MAX_CHESTS, MAX_LEVEL } from '../save/storage';
 import type {
-  ActiveGeode, CrackResult, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase,
-  GoalType, HitGrade, MasteryInfo, MegaSpot, PrestigeInfo, Rarity, RenderView, Reward, RockTrait, SaveState, SkillId,
-  SkillsInfo, SkillView, UpgradeKind, UpgradeLimit, Zones,
+  ActiveGeode, BreakStyle, CrackResult, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase,
+  GoalType, HitGrade, MasteryInfo, MegaSpot, PrestigeInfo, Rarity, RecutStage, RenderView, Reward, RockTrait, SaveState,
+  SkillId, SkillsInfo, SkillView, UpgradeKind, UpgradeLimit, Zones,
 } from '../shared/types';
 import * as B from './balance';
 import { installDebugHook } from './debugHook';
 import { createCritter } from './critter';
-import { disguise, findMult, rollFind, rollLook, showTime } from './find';
+import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
 import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
 import { MEGA_SPOT_BONUS, megaSpotsFor, spotUnder } from './megaSpots';
-import { applyPattern, needleSpeedFor, rollPattern } from './pattern';
+import {
+  applyPattern, needleSpeedFor, PATTERN_AFTER_CRACKS, PATTERN_PAY, PATTERN_SHOW, PLAIN_ROLL, rollPattern, type PatternRoll,
+} from './pattern';
 import { RADIANT_PAY, radiantInfo, radiantMult, rollRadiant } from './radiant';
-import { afterGood, stepAt, stepRewards, streakNext } from './streak';
+import { afterGood, stepAt, stepPromise, stepRewards, streakNext, type StreakPromise } from './streak';
 import { inArc, TAU, type RecutDialState } from './dialState';
 
 /** A tap this long into a split (with nothing on offer) jumps to the next rock. */
 const SKIP_AFTER = 0.34;
 /** The find is shown first: the Sell or Re-cut choice appears, and its clock starts, this long into a split. */
-export const OFFER_REVEAL_SECONDS = 0.9;
+/** The shortest showing before a choice is offered; the view holds the offer back until the find's own is over. */
+export const OFFER_REVEAL_SECONDS = 1.5;
 /** The lesson's step about coloured shells: the only one that puts a Rare rock on the bench. */
 export const TUTORIAL_RARITY_STEP = 3;
 /** Dial taps this soon after the dial opens are treated as the tail of a double tap. */
@@ -99,11 +104,19 @@ export function createEngine(deps: EngineDeps): Engine {
   let dial: RecutDialState | null = null;
   let dialStart = 0;
   let held = 0; // coins earned but not yet credited (offer or dial)
+  let cutBase = 0; // what the find on the wheel was worth before the first cut
+  let cutsMade = 0;
+  let cutBest = 0; // the best re-cut before this one
+  let banking = 0; // seconds left of showing off a banked find
+  const cutStage: RecutStage = {
+    cut: 1, maxCuts: B.RECUT_STEPS.length, win: 0, lose: 0, value: 0, made: 0, canBank: false, banked: false, best: 0,
+  };
   let lastGrade: HitGrade | null = null;
   let hitAge: number | null = null;
 
   // ----- per-geode tallies -----
   let hitGrades: HitGrade[] = [];
+  let patternAge = 0; // seconds the needle has been free since the last blow
   let crackGems = 0; // every gem this geode awarded
   let unpaidGems = 0; // credited but not yet announced with a payout
   let chips = 0; // buddy chips on the rock on the bench
@@ -118,6 +131,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let streak = 0;
   let stepPaid = 0; // highest step of the ladder paid since the streak began
   let streakIsBest = false; // this streak has passed the longest one ever
+  let promised: StreakPromise | null = null; // what a step of the ladder said about the next rock
   let lastTapAt = -1e9; // in seconds of play
   const mole = createCritter({ rng, worth: () => worthAt(), chosen: () => save() });
   let missStreak = 0;
@@ -185,7 +199,7 @@ export function createEngine(deps: EngineDeps): Engine {
         steady: rank('steady'),
       }),
     );
-    if (geode) applyPattern(zones, geode, time - geode.spawnedAt);
+    if (geode) applyPattern(zones, geode, patternAge);
   }
 
   function sync(): void {
@@ -222,7 +236,8 @@ export function createEngine(deps: EngineDeps): Engine {
       view.split = viewSplit;
     } else view.split = null;
     view.recut = dial;
-    view.recutOffer = offer;
+    // the find is seen whole before the choice about it is asked
+    view.recutOffer = offer && (!split || split.t >= split.duration) ? offer : null;
     view.hammerLevel = state.hammerLevel;
     view.luckLevel = state.luckLevel;
     view.chiselLevel = state.chiselLevel;
@@ -243,7 +258,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view.megaSpots = spots.length > 0 ? spots : null;
     view.streakStep = stepAt(streak);
     view.streakNext = streakNext(streak);
-    view.recutStage = null;
+    view.recutStage = cutBase > 0 ? cutStage : null;
     view.critter = mole.view();
     view.buddyForm = B.buddyForm(state.chiselLevel);
     view.buddyCount = B.buddyCount(state.chiselLevel);
@@ -635,6 +650,14 @@ export function createEngine(deps: EngineDeps): Engine {
 
   // ---------------------------------------------------------------- fever
 
+  /** What a Perfect usually pays right now: the streak in hand, the skills, and the usual luck with shells. */
+  function perfectWorth(): number {
+    const odds = B.rarityOdds(state.luckLevel, state.equippedHammer);
+    let luck = 0;
+    for (const r of ['COMMON', 'RARE', 'EPIC', 'MYTHIC'] as const) luck += odds[r] * B.RARITY_MULT[r];
+    return worthAt() * B.GRADE_MULT.PERFECT * luck * B.streakMult(streak, rank('combo')) * B.heavyMult(rank('heavy'), 'PERFECT');
+  }
+
   function startFever(): void {
     feverActive = true;
     feverLength = B.feverDuration(rank('fever'), state.equippedHammer);
@@ -642,7 +665,7 @@ export function createEngine(deps: EngineDeps): Engine {
     state.feverCharge = 0;
     emit({ type: 'fever-start', duration: feverLength });
     frenzy = createFrenzy({
-      rng, duration: feverLength, worth: worthAt() * B.FEVER_PAYOUT, best: state.records.bestFever, tier: state.selectedTier,
+      rng, duration: feverLength, worth: perfectWorth(), best: state.records.bestFever, tier: state.selectedTier,
     });
     bumpGoals('fever', 1);
   }
@@ -651,20 +674,29 @@ export function createEngine(deps: EngineDeps): Engine {
     if (!feverActive) return;
     feverActive = false;
     feverLeft = 0;
+    const waited = frenzy !== null;
     payFrenzy();
     emit({ type: 'fever-end' });
+    if (!waited || mode !== 'ready') return;
+    // The rock that stepped aside drops back in untouched. The last frantic taps land while it falls.
+    geode.spawnedAt = time;
+    readyNeedle();
+    emit({ type: 'spawn', geode });
   }
 
   /** The frenzy is over, or cut short: its whole total is paid at once. */
   function payFrenzy(): void {
     if (!frenzy) return;
-    const { total, count } = frenzy.view();
+    const { total, count, gems } = frenzy.view();
     frenzy = null;
     const coins = Math.floor(total);
     const isBest = coins > state.records.bestFever;
     if (isBest) state.records.bestFever = coins;
     emit({ type: 'frenzy-end', total: coins, count, best: state.records.bestFever, isBest });
-    payout(coins, 0, 'fever');
+    state.gems += gems;
+    // the needle would have earned this in the same time
+    gainXp(count * B.FEVER_ROCK_XP);
+    payout(coins, gems, 'fever');
     save();
   }
 
@@ -699,8 +731,27 @@ export function createEngine(deps: EngineDeps): Engine {
   const hitsFor = (mega: boolean, trait: RockTrait | null): number =>
     mega ? B.MEGA_HITS : trait === 'armored' ? B.ARMORED_HITS : 1;
 
+  const patternFor = (tier: number, rock: Pick<ActiveGeode, 'seed' | 'isMega' | 'isGolden' | 'trait'>): PatternRoll =>
+    inTutorial() || state.totalCracks < PATTERN_AFTER_CRACKS ? PLAIN_ROLL : rollPattern(tier, rock);
+
+  /** A patterned rock shows its green first: the needle waits at the end of the meter farthest from it. */
+  function readyNeedle(): void {
+    patternAge = 0;
+    if (!holdsNeedle()) return;
+    refreshZones();
+    needlePhase = zones.center < 0.5 ? 0.5 : 0;
+  }
+
+  const holdsNeedle = (): boolean =>
+    geode.pattern !== 'plain' && geode.pattern !== 'shrink' && geode.hitsDone === 0 && !feverActive &&
+    time - geode.spawnedAt < PATTERN_SHOW;
+
   function makeGeode(tier: number, mega: boolean): ActiveGeode {
     let rarity = rollRarity();
+    // the ladder's promise is kept in the open: this shell never plays it down
+    const sure = promised !== null && !inTutorial() && !(promised === 'golden' && mega) ? promised : null;
+    if (sure) promised = null;
+    if (sure === 'rare' && rarity === 'COMMON') rarity = 'RARE';
     // The coloured shell arrives with the step that explains it, and plain rock before it makes it stand out.
     if (inTutorial() && !lessonRareDone) rarity = state.tutorial === TUTORIAL_RARITY_STEP ? 'RARE' : 'COMMON';
     const def = getTier(tier);
@@ -709,24 +760,22 @@ export function createEngine(deps: EngineDeps): Engine {
     const introduced = state.tips.includes(B.STUDDED_INTRO_DONE);
     const intro = !introduced && !mega && !inTutorial() && state.totalCracks >= B.STUDDED_INTRO_CRACKS;
     const isGolden =
-      !intro && !mega && !inTutorial() && state.rockCount >= B.GOLDEN_AFTER_ROCKS &&
-      rng() < B.goldenChance(rank('keen'), state.equippedHammer);
+      sure === 'golden' || (!intro && !mega && !inTutorial() && state.rockCount >= B.GOLDEN_AFTER_ROCKS &&
+      rng() < B.goldenChance(rank('keen'), state.equippedHammer));
     const seed = Math.floor(rng() * 0x1_0000_0000) >>> 0;
     // A special rock: never a Mega or golden one, and none during the lesson.
     let trait: RockTrait | null = null;
     let twinCrystalId: string | null = null;
     const traits = def.tier > 1 || introduced ? B.traitsAt(def.tier) : [];
-    if (intro) trait = 'studded';
+    if (intro && !isGolden) trait = 'studded';
     else if (!mega && !isGolden && !inTutorial() && traits.length && rng() < B.TRAIT_CHANCE) {
       trait = traits[Math.min(traits.length - 1, Math.floor(rng() * traits.length))]!;
       if (trait === 'twin') ({ rarity, crystalId, twinCrystalId } = twinPair(def.tier, rarity, rollRarity(), crystalId));
     }
     // some shells hide a rarer heart: they show the lower rarity until they break
     const plain = !mega && !isGolden && !trait && !inTutorial();
-    const shown = plain ? disguise(rng, rarity) : null;
-    const { pattern, bonus } = inTutorial()
-      ? { pattern: 'plain' as const, bonus: 1 }
-      : rollPattern(rng, def.tier, { seed, isMega: mega, isGolden, trait });
+    const shown = plain && !sure ? disguise(rng, rarity) : null;
+    const { pattern, bonus } = patternFor(def.tier, { seed, isMega: mega, isGolden, trait });
     return {
       id: nextGeodeId++,
       tier: def.tier,
@@ -753,6 +802,7 @@ export function createEngine(deps: EngineDeps): Engine {
     split = null;
     offer = null;
     dial = null;
+    cutBase = cutsMade = banking = 0;
     locked = null;
     recover = 0;
     hitAge = null;
@@ -770,10 +820,12 @@ export function createEngine(deps: EngineDeps): Engine {
     clearStrikeState();
     mode = 'ready';
     state.rockCount++;
-    if (booted && !feverActive && state.feverCharge >= feverNeed()) startFever();
-    const mega = !feverActive && !inTutorial() && state.rockCount % B.MEGA_EVERY === 0;
+    const mega = !inTutorial() && state.rockCount % B.MEGA_EVERY === 0;
     geode = makeGeode(state.selectedTier, mega);
+    readyNeedle();
     emit({ type: 'spawn', geode });
+    // the new rock waits behind the frenzy, and is still there after it
+    if (booted && !feverActive && state.feverCharge >= feverNeed()) startFever();
   }
 
   const untouched = (): boolean => mode === 'ready' && geode.hitsDone === 0;
@@ -788,8 +840,11 @@ export function createEngine(deps: EngineDeps): Engine {
     // A special rock stays special unless its trait is unknown at that place.
     const trait = geode.trait && tier >= B.TRAIT_PLACE[geode.trait] ? geode.trait : null;
     const crystalId = crystalFor(tier, geode.hidden ?? geode.rarity, rng());
+    const { pattern, bonus } = patternFor(tier, { ...geode, trait });
     geode = {
       ...geode,
+      pattern,
+      patternBonus: bonus,
       look: rollLook(geode.seed, tier),
       id: nextGeodeId++,
       tier,
@@ -803,16 +858,22 @@ export function createEngine(deps: EngineDeps): Engine {
       hitsNeeded: hitsFor(geode.isMega, trait),
       spawnedAt: time,
     };
+    readyNeedle();
     emit({ type: 'spawn', geode });
   }
 
   // ---------------------------------------------------------------- held coins
 
+  function keepBest(coins: number): void {
+    if (coins > state.records.bestRecut) state.records.bestRecut = coins;
+  }
+
   function sellHeldCoins(): void {
     const value = held;
     held = 0;
     offer = null;
-    payout(value, 0, 'sell');
+    if (cutsMade > 0) keepBest(value);
+    payout(value, 0, cutsMade > 0 ? 'recut' : 'sell');
   }
 
   /** Sell anything on offer or on the dial, leaving a valid phase behind. */
@@ -857,6 +918,7 @@ export function createEngine(deps: EngineDeps): Engine {
       const step = stepAt(streak);
       if (step > stepPaid) {
         stepPaid = step;
+        promised = stepPromise(step) ?? promised;
         grant(stepRewards(step), 'goal', (rewards) => ({ type: 'streak-step', step, streak, rewards }));
       }
       return;
@@ -882,6 +944,7 @@ export function createEngine(deps: EngineDeps): Engine {
   function impact(): void {
     const { grade, fever } = swing;
     geode.hitsDone++;
+    if (geode.hitsDone < geode.hitsNeeded) patternAge = 0;
     hitAge = 0;
     lastGrade = grade;
     hitGrades.push(grade);
@@ -932,6 +995,9 @@ export function createEngine(deps: EngineDeps): Engine {
     return false;
   }
 
+  /** How the last rock opened: the next one opens another way. */
+  let lastBreak: BreakStyle | null = null;
+
   function finalImpact(grade: HitGrade, fever: boolean): void {
     const tier = geode.tier;
     const trait = geode.trait;
@@ -942,9 +1008,13 @@ export function createEngine(deps: EngineDeps): Engine {
     let sum = 0;
     const boost = state.boostCracks > 0;
     const mult = globalMult(); // before this crack adds to the collection or the hammer
-    for (const g of hitGrades) {
+    const blows = hitGrades.length;
+    for (let i = 0; i < blows; i++) {
+      const g = hitGrades[i]!;
+      // the shrinking green pays for the blow it made harder, not for the whole Mega
+      const weight = geode.pattern === 'shrink' && i === blows - 1 ? geode.patternBonus : 1;
       for (const c of crystals) {
-        sum += B.crackValue({
+        sum += weight * B.crackValue({
           tier, hammerLevel: state.hammerLevel, grade: g, rarity: c.rarity, stars: geode.stars,
           streak, combo: rank('combo'), globalMult: mult, fever, mega: geode.isMega,
           golden: geode.isGolden, boost,
@@ -959,7 +1029,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const chipped = 1 + B.buddyBonus(state.chiselLevel, chips);
     const radiant = !inTutorial() && rollRadiant(state, rng, crystal, rarity, hitGrades[0] ?? grade);
     const isNewRadiant = radiant && !(state.radiant[crystal.id]! > 0);
-    const extra = findMult(find.quality) * geode.patternBonus * (1 + spotBonus) * (radiant ? RADIANT_PAY : 1);
+    const extra = findMult(find.quality) * (geode.pattern === 'shrink' ? 1 : geode.patternBonus) * (1 + spotBonus) * (radiant ? RADIANT_PAY : 1);
     const value = Math.max(1, B.niceCoins((sum / Math.max(1, hitGrades.length)) * chipped * extra));
     const gain = (gems: number): void => {
       state.gems += gems;
@@ -1030,10 +1100,12 @@ export function createEngine(deps: EngineDeps): Engine {
       isMega: geode.isMega, isAuto: false, isNewCrystal: isNew, streak, fever,
       trait, twinCrystalId: twin?.id ?? null, traitGems, isNewTwin,
       radiant, isNewRadiant,
-      look: geode.look, size: find.size, quality: find.quality, isBest: best > 0 && find.size > best,
+      look: breakLook(geode.look, geode.seed, tier, grade, lastBreak), size: find.size, quality: find.quality, isBest: best > 0 && find.size > best,
       jumpedFrom: geode.hidden ? geode.rarity : null, patternBonus: geode.patternBonus,
+      collected: Object.values(state.discovered).filter((n) => n > 0).length,
     };
-    const result: CrackResult = { ...found, showTime: showTime(found, burning) };
+    lastBreak = found.look.breakStyle;
+    const result: CrackResult = { ...found, showTime: showTime(found, burning, geode.isGolden) };
     split = { t: 0, result, duration: result.showTime };
     mode = 'split';
     emit({ type: 'split', result });
@@ -1043,7 +1115,10 @@ export function createEngine(deps: EngineDeps): Engine {
     // 6. offer or pay
     if (B.offersRecut(rarity) && !fever && !feverActive && !inTutorial()) {
       held = value;
-      offer = { value, timeLeft: B.RECUT_OFFER_SECONDS, duration: B.RECUT_OFFER_SECONDS };
+      cutBase = value;
+      cutsMade = 0;
+      cutBest = state.records.bestRecut;
+      openOffer();
       payout(0, unpaidGems, 'crack');
       emit({ type: 'recut-offer', value, crystalId: crystal.id });
     } else payout(value, unpaidGems, 'crack');
@@ -1062,14 +1137,52 @@ export function createEngine(deps: EngineDeps): Engine {
   function resolveDial(): void {
     if (!dial) return;
     const success = inArc(dial.angle, dial.windowStart, dial.windowSize);
-    const coins = Math.max(1, B.niceCoins(held * (success ? B.RECUT_WIN_MULT : B.RECUT_FAIL_MULT)));
-    held = 0;
+    const cut = cutsMade + 1;
+    const final = !success || cut >= B.RECUT_STEPS.length;
+    const coins = success ? B.recutWorth(cutBase, cut) : B.recutLeft(cutBase);
+    if (success) cutsMade = cut;
+    held = final ? 0 : coins;
     dial.result = success ? 'win' : 'miss';
     dial.resultT = 0;
-    if (coins > state.records.bestRecut) state.records.bestRecut = coins;
-    emit({ type: 'recut-result', success, coins, cut: 1, final: true });
-    payout(coins, 0, 'recut');
-    if (success) bumpGoals('recut', 1);
+    stageCut(coins, final);
+    if (success && final) keepBest(coins);
+    emit({ type: 'recut-result', success, coins, cut, final });
+    if (final) payout(coins, 0, 'recut');
+    if (success && cut === 1) bumpGoals('recut', 1);
+    save();
+  }
+
+  /** Bring what the panel and the stage show of the wheel up to date. */
+  function stageCut(value: number, banked = false): void {
+    const top = B.RECUT_STEPS.length;
+    cutStage.cut = Math.min(top, cutsMade + 1);
+    cutStage.win = B.recutWorth(cutBase, cutStage.cut);
+    cutStage.lose = B.recutLeft(cutBase);
+    cutStage.value = value;
+    cutStage.made = cutsMade;
+    cutStage.canBank = cutsMade > 0 && !banked;
+    cutStage.banked = banked;
+    cutStage.best = cutBest;
+  }
+
+  /** Ask: take what is in hand, or put it on the wheel? */
+  function openOffer(): void {
+    offer = { value: held, timeLeft: B.RECUT_OFFER_SECONDS, duration: B.RECUT_OFFER_SECONDS };
+    stageCut(held);
+  }
+
+  function offerAgain(): void {
+    openOffer();
+    emit({ type: 'recut-again', cut: cutStage.cut, win: cutStage.win, lose: cutStage.lose });
+  }
+
+  /** Take the coins of a won cut; the crystal is shown off for a moment before the next rock. */
+  function bank(): void {
+    if (mode !== 'recut' || cutsMade <= 0 || held <= 0 || dial?.result !== 'win') return;
+    const coins = held;
+    sellHeldCoins();
+    stageCut(coins, true);
+    banking = B.RECUT_BANK_TIME;
     save();
   }
 
@@ -1088,7 +1201,7 @@ export function createEngine(deps: EngineDeps): Engine {
     // A fever charge handed out as a reward starts on the rock already waiting.
     if (
       mode === 'ready' && recover <= 0 && !feverActive && state.feverCharge >= feverNeed() &&
-      geode.hitsDone === 0 && !geode.isMega
+      geode.hitsDone === 0
     ) startFever();
 
     if (frenzy) {
@@ -1114,7 +1227,8 @@ export function createEngine(deps: EngineDeps): Engine {
         (feverActive ? B.FEVER_NEEDLE_SPEED : 1) *
         (geode.trait === 'volatile' ? B.VOLATILE_SPEED : 1) *
         (inTutorial() ? B.TUTORIAL_NEEDLE_SPEED : 1);
-      needlePhase = (needlePhase + dt * speed) % 1;
+      if (!holdsNeedle()) needlePhase = (needlePhase + dt * speed) % 1;
+      patternAge += dt;
     }
     // Buddies wait out the tutorial so every strike in it is the player's own.
     const interval = inTutorial() ? 0 : B.chiselInterval(state.chiselLevel, rank('trainer'));
@@ -1122,7 +1236,8 @@ export function createEngine(deps: EngineDeps): Engine {
 
     switch (mode) {
       case 'ready':
-        if (recover > 0) {
+        // the needle waits while weak spots are open
+        if (recover > 0 && spots.length === 0) {
           recover -= dt;
           if (recover <= 0) {
             recover = 0;
@@ -1147,7 +1262,7 @@ export function createEngine(deps: EngineDeps): Engine {
         }
         split.t += dt;
         if (offer) {
-          if (split.t >= OFFER_REVEAL_SECONDS) offer.timeLeft = Math.max(0, offer.timeLeft - dt);
+          if (split.t >= split.duration) offer.timeLeft = Math.max(0, offer.timeLeft - dt);
           if (offer.timeLeft <= 0) {
             sellHeldCoins();
             spawnNext();
@@ -1162,12 +1277,21 @@ export function createEngine(deps: EngineDeps): Engine {
         if (split) split.t += dt;
         if (dial.result === null) {
           dial.t += dt;
-          dial.angle = (dialStart + B.RECUT_DIAL_SPEED * dial.t) % TAU;
-          // Ignored dial: sell at face value.
+          dial.angle = (dialStart + B.RECUT_DIAL_SPEED * B.RECUT_STEPS[cutsMade]!.speed * dial.t) % TAU;
+          // Ignored dial: what is in hand is paid.
           if (dial.t >= B.RECUT_TIMEOUT) spawnNext();
         } else {
           dial.resultT += dt;
-          if (dial.resultT >= B.RECUT_RESULT_TIME) spawnNext();
+          if (banking > 0) {
+            banking -= dt;
+            if (banking <= 0) spawnNext();
+          } else if (offer) {
+            offer.timeLeft = Math.max(0, offer.timeLeft - dt);
+            if (offer.timeLeft <= 0) bank();
+          } else if (dial.resultT >= B.RECUT_RESULT_TIME) {
+            if (held > 0) offerAgain();
+            else spawnNext();
+          }
         }
         break;
     }
@@ -1179,22 +1303,35 @@ export function createEngine(deps: EngineDeps): Engine {
     if (pauses.size > 0) return;
     lastTapAt = play;
     if (frenzy) return frenzyHit(frenzy.tap());
+    // a thumb on CRACK, or the keyboard, takes the open weak spots in turn
+    if (spots.length > 0) return hitSpot(spots.find((s) => !s.hit));
     switch (mode) {
       case 'ready':
-        if (recover > 0 || time - geode.spawnedAt < B.SPAWN_TIME / 2) return;
+        if (recover > 0 || time - geode.spawnedAt < B.SPAWN_TIME / 2 || holdsNeedle()) return;
         startSwing();
         return;
       case 'split':
         // An open offer is decided by its own Sell and Re-cut buttons only (or its timer), so
         // tapping in rhythm can never sell by accident.
-        if (!split || offer) return;
+        if (!split) return;
+        if (offer) {
+          // a tap may bring the choice forward, never make it
+          if (split.t >= SKIP_AFTER) split.duration = Math.min(split.duration, split.t);
+          return;
+        }
         if (split.t >= SKIP_AFTER) spawnNext();
         return;
       case 'recut':
         if (!dial) return;
         if (dial.result === null) {
           if (dial.t >= DIAL_ARM) resolveDial();
-        } else if (dial.resultT >= RESULT_SKIP_AFTER) spawnNext();
+        } else if (banking > 0) {
+          if (banking <= B.RECUT_BANK_TIME - RESULT_SKIP_AFTER) spawnNext();
+        } else if (!offer && dial.resultT >= RESULT_SKIP_AFTER) {
+          // as with the first offer, a tap in rhythm may hurry the choice along but never make it
+          if (held > 0) offerAgain();
+          else spawnNext();
+        }
         return;
       default:
         return;
@@ -1205,10 +1342,14 @@ export function createEngine(deps: EngineDeps): Engine {
     if (pauses.size > 0) return;
     lastTapAt = play;
     if (frenzy) return frenzyHit(frenzy.tapAt(u, v));
-    const spot = spotUnder(spots, u, v);
-    if (!spot) return tap();
+    if (spots.length > 0) return hitSpot(spotUnder(spots, u, v));
+    tap();
+  }
+
+  function hitSpot(spot: MegaSpot | null | undefined): void {
+    if (!spot) return;
     spot.hit = true;
-    spotBonus += MEGA_SPOT_BONUS;
+    spotBonus = Math.round((spotBonus + MEGA_SPOT_BONUS) * 100) / 100;
     emit({ type: 'mega-spot', index: spot.index, bonus: spotBonus });
   }
 
@@ -1248,6 +1389,7 @@ export function createEngine(deps: EngineDeps): Engine {
     streak = 0;
     stepPaid = 0;
     streakIsBest = false;
+    promised = null;
     missStreak = 0;
     guardReadyAt = 0;
     chiselTimer = 0;
@@ -1305,6 +1447,7 @@ export function createEngine(deps: EngineDeps): Engine {
   function rigTrait(trait: RockTrait): void {
     rigGeode({
       ...PLAIN, trait, hitsNeeded: hitsFor(false, trait),
+      ...(trait === 'twin' ? { pattern: 'twin' as const, patternBonus: PATTERN_PAY.twin } : {}),
       twinCrystalId: trait === 'twin' ? twinFor(geode.tier, geode.rarity, geode.crystalId, rng()) : null,
     });
   }
@@ -1324,9 +1467,8 @@ export function createEngine(deps: EngineDeps): Engine {
     aim: () => zones.center,
     audioState: () => 'none',
     forceFever: () => op(() => {
-      releaseHeld();
-      startFever();
-      if (mode === 'ready' && geode.isMega && geode.hitsDone === 0) rigGeode({ ...PLAIN });
+      readyUp();
+      if (!frenzy) startFever();
     }),
     forceRecut: () => op(() => {
       readyUp();
@@ -1336,7 +1478,7 @@ export function createEngine(deps: EngineDeps): Engine {
     forceMega: () => op(() => {
       readyUp();
       endFever();
-      rigGeode({ ...PLAIN, isMega: true, hitsNeeded: B.MEGA_HITS });
+      rigGeode({ ...PLAIN, isMega: true, hitsNeeded: B.MEGA_HITS, pattern: 'shrink', patternBonus: PATTERN_PAY.shrink });
     }),
     forceGolden: () => op(() => {
       readyUp();
@@ -1380,6 +1522,14 @@ export function createEngine(deps: EngineDeps): Engine {
       if (ore && Number.isFinite(ore) && ore > 0) state.dig.ore += Math.floor(ore);
       save();
     }),
+    titanFight: () => null, // the screen fills this in
+    openTitan: (tier: number, rank = 1) => op(() => {
+      if (!titanFor(tier)) return;
+      state.unlockedTier = Math.max(state.unlockedTier, tier);
+      state.tierCracks[tier - 1] = Math.max(state.tierCracks[tier - 1] ?? 0, TITAN_WAKE[rank - 1]!);
+      state.titan.medals[tier - 1] = (rank - 1) as TitanMedal;
+      save();
+    }),
     grantGems: (n: number) => op(() => {
       if (!Number.isFinite(n) || n <= 0) return;
       state.gems += Math.floor(n);
@@ -1421,7 +1571,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     tap: () => op(tap),
     tapAt: (u, v) => op(() => tapAt(u, v)),
-    recutBank: () => {},
+    recutBank: () => op(bank),
 
     buyHammer: () => op(() => buy('hammer')),
     buyLuck: () => op(() => buy('luck')),
@@ -1480,20 +1630,23 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
 
     sellOffer: () => op(() => {
+      if (offer && mode === 'recut') return bank();
       if (mode !== 'split' || !offer || !split) return;
       sellHeldCoins();
       save();
       if (split.t >= SKIP_AFTER) spawnNext();
     }),
     startRecut: () => op(() => {
-      if (mode !== 'split' || !offer) return;
+      if (!offer || !(mode === 'split' || mode === 'recut')) return;
       offer = null;
+      stageCut(held);
+      const windowSize = B.RECUT_WINDOW * B.RECUT_STEPS[cutsMade]!.window;
       mode = 'recut';
       dialStart = rng() * TAU;
       // The target sits well ahead of the needle so there is time to read it.
-      const lead = 1.8 + rng() * (TAU - 1.8 - B.RECUT_WINDOW - 0.4);
+      const lead = 1.8 + rng() * (TAU - 1.8 - windowSize - 0.4);
       dial = {
-        angle: dialStart, windowStart: (dialStart + lead) % TAU, windowSize: B.RECUT_WINDOW,
+        angle: dialStart, windowStart: (dialStart + lead) % TAU, windowSize,
         t: 0, result: null, resultT: 0,
       };
       emit({ type: 'recut-start' });

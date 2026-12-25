@@ -41,7 +41,7 @@ export function breakZoom(view: RenderView, r: Reveal | null): number {
   const u = t - r.hold;
   const kick = [0.055, 0.075, 0.1, 0.13][rank]! * Math.exp(-u * 6.5);
   // then a slow lean in on the find, let go before the next rock
-  const lean = [0.018, 0.028, 0.045, 0.06][rank]! * smooth(u / 0.7) * (1 - smooth((t - 1.05) / 0.45));
+  const lean = [0.018, 0.028, 0.045, 0.06][rank]! * smooth(u / 0.7) * (1 - smooth((t - Math.max(0.9, view.split.duration - 0.5)) / 0.45));
   return (kick + lean) * scale;
 }
 
@@ -216,7 +216,9 @@ export function drawBreakFront(
   const base = ctx.globalAlpha;
 
   if (!calm && u < FADE_FROM + FADE_FOR) {
-    const n = Math.round((r.miss ? 7 : [11, 15, 20, 26][rank]!) * (lean ? 0.6 : 1));
+    // a shell that opens cleanly throws less than one that shatters
+    const mess = r.style === 'shatter' ? 1.25 : r.style === 'halves' ? 0.9 : 0.6;
+    const n = Math.round((r.miss ? 7 : [11, 15, 20, 26][rank]! * mess) * (lean ? 0.6 : 1));
     const tw = breakClock(u, rank);
     const floor = (stage.benchY - y) / R + 0.04;
     const fade = 1 - smooth((u - FADE_FROM) / FADE_FOR);
@@ -301,7 +303,7 @@ export function drawBreakFront(
   }
   ctx.globalCompositeOperation = 'source-over';
   // the halves come down: dust off the bench on both sides
-  const land = (u - 0.33) / 0.4;
+  const land = (u - (r.style === 'peel' ? 0.7 : 0.33)) / 0.4;
   if (!calm && land > 0 && land < 1) {
     const img = glowSprite('#E8CFA8');
     for (const side of [-1, 1]) {

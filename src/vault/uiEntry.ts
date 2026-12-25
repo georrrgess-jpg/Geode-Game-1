@@ -1,7 +1,7 @@
 /** The Treasure Vault button on the right of the workbench, and the moment it first appears. */
 import { TUTORIAL_DONE } from '../game/balance';
 import { BANNER_TOP } from '../shared/layout';
-import { animate, burst, button, centreIn, el, floatLabel, flyIcons, pop, setClass, setText, type UiContext } from '../ui/dom';
+import { animate, burst, button, centreIn, el, flyIcons, pop, setClass, setText, type UiContext } from '../ui/dom';
 import { skinById } from './catalog';
 import { art, cardNode, dustImg, img, keyImg } from './uiArt';
 import { SKIN_RARITY, type OpenResult } from './types';
@@ -75,11 +75,16 @@ export function createVaultEntry(
   );
   node.style.top = `${BANNER_TOP}px`;
   node.hidden = true;
-  const face = node.querySelector<HTMLElement>('.vb-face')!;
-  const count = node.querySelector<HTMLElement>('.vb-keys b')!;
+  const badge = node.querySelector<HTMLElement>('.vb-keys')!;
+  const count = badge.querySelector<HTMLElement>('b')!;
 
   let pending = 0;
   let shown = -1;
+  /** When the last keys were won: the coins of the same blow go first. */
+  let due = 0;
+  /** Keys in flight, and until when the badge says how many came. */
+  let flying = 0;
+  let said = 0;
   let intro: HTMLElement | null = null;
   let found: HTMLElement | null = null;
 
@@ -160,17 +165,22 @@ export function createVaultEntry(
     card.querySelector<HTMLElement>('.vi-go')?.focus({ preventScroll: true });
   }
 
+  /** Keys hop from the bench into the button, whose own badge says how many came. */
   function arrive(amount: number): void {
-    const to = centreIn(root, face);
-    const from = { x: root.clientWidth / 2, y: root.clientHeight * 0.42 };
-    flyIcons(layers.fx, from, to, keyImg(), Math.min(5, amount + 1));
+    const to = centreIn(root, badge);
+    // from beside the rock, on the button's own side, so they never cross the find
+    flyIcons(layers.fx, { x: to.x - root.clientWidth * 0.12, y: to.y + root.clientHeight * 0.2 }, to, keyImg(), Math.min(5, amount));
+    flying += amount;
     window.setTimeout(() => {
+      flying = Math.max(0, flying - amount);
       if (!node.isConnected || node.hidden) return;
-      pop(node, 1.3, 520);
-      burst(layers.fx, to.x, to.y, ['#FFD23F', '#FFF4DC', '#2CC4B0'], 14, 52);
-      // beside and below the button, so the words never sit on it
-      floatLabel(layers.fx, to.x - 84, to.y + 62, amount === 1 ? '+1 key' : `+${amount} keys`, 'vault');
-    }, 420);
+      said = performance.now() + 900;
+      shown = -1;
+      setText(count, `+${amount}`);
+      pop(badge, 1.45, 420);
+      pop(node, 1.12, 420);
+      burst(layers.fx, to.x, to.y, ['#FFD23F', '#FFF4DC', '#2CC4B0'], 12, 44);
+    }, 430);
     sound.ui('claim');
   }
 
@@ -181,14 +191,15 @@ export function createVaultEntry(
     },
     paid(amount) {
       pending += amount;
+      due = performance.now() + 1500;
     },
     update(clear, calm) {
       const s = engine.state();
       const unlocked = s.tutorial >= TUTORIAL_DONE;
       if (node.hidden === unlocked) node.hidden = !unlocked;
       if (!unlocked) return;
-      const keys = s.vault.keys;
-      if (keys !== shown) {
+      const keys = Math.max(0, s.vault.keys - pending - flying);
+      if (keys !== shown && performance.now() >= said) {
         shown = keys;
         setText(count, keys > 99 ? '99+' : String(keys));
         setClass(node, 'is-ready', keys > 0);
@@ -198,17 +209,17 @@ export function createVaultEntry(
       const waiting = !!node.closest('.is-staged:not(.show-vault), [data-arriving="vault"]');
       if (calm && s.vault.gifted && !intro && !s.tips.includes(INTRO_TIP) && !waiting) {
         pending = 0;
-        showIntro(keys);
+        showIntro(s.vault.keys);
       }
       if (calm && !intro && !found && s.vault.unseen.length) showFound(s.vault.unseen);
-      if (clear && !waiting && pending > 0 && !intro && !found) {
+      if (clear && !waiting && pending > 0 && performance.now() >= due && !intro && !found) {
         arrive(pending);
         pending = 0;
       }
     },
     closeIntro,
     reset() {
-      pending = 0;
+      pending = flying = said = 0;
       closeFound(false);
       closeIntro();
     },

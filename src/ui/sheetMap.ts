@@ -18,6 +18,7 @@ import {
   checkIcon, coinIcon, lockIcon, mapIcon, pinIcon, shardIcon, starIcon, toIcon, traitIcon,
 } from './icons';
 import { bar, divider } from './kit';
+import { titanLine, titanSign } from '../titan/uiEntry';
 import './map.css';
 
 const RARITIES: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
@@ -177,6 +178,8 @@ export const mapSheet: SheetFactory = (ctx) => {
           ? bar(1, { tone: 'gold', label: 'Mastered!' }).node
           : bar(prog.ratio, { tone: 'gold', label: `${formatNum(prog.next - prog.have)} to star ${prog.stars + 1}` }).node,
       );
+      const titan = titanLine(engine, tier);
+      if (titan) board.append(titan);
       board.appendChild(
         here
           ? el('div', 'jm-status', `${checkIcon()}<span>Digging here</span>`)
@@ -324,7 +327,7 @@ export const mapSheet: SheetFactory = (ctx) => {
       const next = engine.costs().nextTier;
       const prog = next === null ? 1 : Math.floor(Math.min(1, s.coins / next) * 100);
       return [s.unlockedTier, s.selectedTier, s.luckLevel, s.equippedHammer, s.tierCracks.join(), prog,
-        engine.prestigeInfo().shards, next !== null && s.coins >= next, s.hammerLevel, engine.coinMultiplier()].join('|');
+        engine.prestigeInfo().shards, next !== null && s.coins >= next, s.hammerLevel, engine.coinMultiplier(), titanSign(engine)].join('|');
     },
     render(root) {
       root.classList.add('is-split', 'jm-body');

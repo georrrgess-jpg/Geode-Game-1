@@ -5,7 +5,7 @@
  * menus use drawSkinPortrait and skinImageUrl.
  */
 import { clamp, hash, sparkle, TAU, type Ctx } from '../render/fxMath';
-import { drawHammer, hammerDesign, type HammerPose } from '../render/hammerRenderer';
+import { drawHammer, drawHammerFire, hammerDesign, type HammerPose } from '../render/hammerRenderer';
 import { setTrailVisual } from '../render/hammerSwing';
 import { sprite, spriteUrl } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
@@ -1385,6 +1385,7 @@ export function drawStageHammer(
     ghost, still, spread,
   });
   ctx.restore();
+  drawHammerFire(ctx, pose, time);
 }
 
 /** Seconds a skin's impact burst lasts; calls with a larger age draw nothing. */

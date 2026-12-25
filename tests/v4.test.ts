@@ -390,7 +390,7 @@ describe('special rocks', () => {
     expect(h.engine.state().discovered).toEqual({ [a.id]: 1, [b.id]: 1 });
     const one = crack(rigged(), 'GOOD').result.coins;
     const sum = (B.RARITY_MULT[a.rarity] + B.RARITY_MULT[b.rarity]) / B.RARITY_MULT.COMMON;
-    expect(result.coins / one).toBeCloseTo(sum, 1);
+    expect(result.coins / one).toBeCloseTo(sum * result.patternBonus, 1); // two greens are harder, and pay more
   });
 
   it.each(['COMMON', 'RARE', 'EPIC', 'MYTHIC'] as const)('twin: a %s shell still holds two different crystals', (rarity: Rarity) => {

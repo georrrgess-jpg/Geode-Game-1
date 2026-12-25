@@ -3,18 +3,22 @@
  * part; then the find rises inside a fan of rays in its rarity's colour. A twin rock's second
  * crystal climbs out after the first. Everything is a function of the split's age.
  */
-import { RARITY_COLOR } from '../shared/theme';
+import { bodyFont, displayFont, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Stage } from '../shared/layout';
-import type { CrystalDef, Layout, Rarity } from '../shared/types';
+import type { BreakStyle, CrystalDef, FindQuality, Layout, Rarity } from '../shared/types';
+import { CRYSTALS } from '../data/catalog';
+import { GOLDEN_MULT } from '../game/balance';
+import { FLIGHT_TIME, isGreat, JUMP_HOLD, QUALITY_NAME, QUALITY_SCALE } from '../game/find';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
 import { drawRarityBadge } from './rarity';
-import { displayFont } from '../shared/theme';
 import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
 import { drawStrain } from './fxBreak';
 import { drawSpikes, gradeOf, ROOM_ALPHA, roomSprite } from './fxRarity';
 import { CRYSTAL_TIPS } from './crystalMeta';
-import { backingSprite, glowSprite, shaftSprite, spotSprite } from './fxSprites';
+import { drawWord, wordSize } from './fxShowcase';
+import { backingSprite, drawBurstRays, glowSprite, shaftSprite, spotSprite } from './fxSprites';
 import { makeCanvas, remember } from './geodeUtil';
+import { Label } from './label';
 
 export interface Reveal {
   rarity: Rarity;
@@ -25,13 +29,40 @@ export interface Reveal {
   seed: number;
   crystal: CrystalDef;
   twin: CrystalDef | null;
+  style: BreakStyle;
+  /** What the shell showed when it hid something rarer, or null. */
+  from: Rarity | null;
+  quality: FindQuality;
+  grams: number;
+  best: boolean;
+  isNew: boolean;
+  newTwin: boolean;
+  collected: number;
+  mirror: boolean;
+  tilt: number;
+  /** Seconds the find is shown; a tap may cut it short. */
+  life: number;
+  /** 0 while a great find is up at the lens, 1 once it stands on its stand. */
+  settle: number;
 }
 
-export function splitHold(rarity: Rarity, golden: boolean, auto: boolean, fever: boolean): number {
+const SEAM_TURN: Record<BreakStyle, number> = { halves: 0, peel: 0, lid: Math.PI / 2, shatter: 0.7, spin: -0.75 };
+
+/** A great find gets the one beat: it comes to the lens, is named, and settles. */
+export const great = (r: Reveal): boolean => !r.miss && !r.twin && isGreat(r.rarity, r.golden, r.isNew);
+/** A held find stays on its stand until the choice about it is made. */
+const offered = (r: Reveal): boolean => r.rarity === 'EPIC' || r.rarity === 'MYTHIC';
+/** The first find of a crystal has left for the Crystals tab. */
+export const flown = (r: Reveal, t: number): boolean => (r.isNew || r.newTwin) && !offered(r) && t >= r.life - FLIGHT_TIME;
+/** When a disguised shell shows its true colour. */
+export const stepAt = (r: Reveal): number => (r.from ? r.hold * 0.5 : 0);
+const COMMON_SEAM = '#FFF0CE';
+
+export function splitHold(rarity: Rarity, golden: boolean, auto: boolean, fever: boolean, jump = false): number {
   if (auto) return 0;
   // the rarer the find, the longer the shell strains; common ones give at once
-  const base = golden ? 0.3 : { COMMON: 0.06, RARE: 0.16, EPIC: 0.34, MYTHIC: 0.62 }[rarity];
-  return fever ? Math.min(0.05, base) : base;
+  const base = golden ? 0.36 : { COMMON: 0.14, RARE: 0.22, EPIC: 0.36, MYTHIC: 0.6 }[rarity];
+  return fever ? Math.min(0.05, base) : base + (jump ? JUMP_HOLD : 0);
 }
 
 /** The split age handed to the geode art: null (still whole) while the shell holds. */
@@ -41,7 +72,8 @@ export function warpSplit(t: number, hold: number): number | null {
 
 export function revealColor(r: Reveal): string {
   if (r.golden) return '#FFC82E';
-  return r.rarity === 'COMMON' ? r.crystal.color2 : RARITY_COLOR[r.rarity];
+  // an Epic shines in its crystal's own colour: purple stays on its badge
+  return r.rarity === 'COMMON' ? r.crystal.color2 : r.rarity === 'EPIC' ? r.crystal.color : RARITY_COLOR[r.rarity];
 }
 
 export const rankOf = (r: Reveal): number => (r.golden ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[r.rarity]);
@@ -59,6 +91,8 @@ let dimKey = '';
  */
 export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal, t: number): void {
   if (r.miss) return;
+  t -= stepAt(r); // a disguised rock keeps its secret until it changes colour
+  if (t < 0) return;
   const grade = gradeOf(r);
   // a great find darkens the room slowly, so the wait itself says something is coming
   const a = ROOM_ALPHA[grade] * clamp(t / (grade === 'MYTHIC' ? 0.3 : 0.09), 0, 1);
@@ -78,7 +112,7 @@ export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal,
   const py = Math.round(top * dpr);
   const pw = Math.max(1, Math.round(right * dpr) - px);
   const ph = Math.max(1, Math.round(foot * dpr) - py);
-  const key = `${grade}|${turn.toFixed(3)}|${px},${py},${pw},${ph}|${x},${y},${size},${dpr}`;
+  const key = `${grade}|${r.crystal.color}|${turn.toFixed(3)}|${px},${py},${pw},${ph}|${x},${y},${size},${dpr}`;
   if (!dimCanvas) dimCanvas = makeCanvas(pw, ph);
   if (key !== dimKey) {
     dimKey = key;
@@ -90,7 +124,7 @@ export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal,
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, pw, ph);
     c.setTransform(dpr, 0, 0, dpr, -px, -py);
-    const img = grade === 'COMMON' ? spotSprite() : roomSprite(grade);
+    const img = grade === 'COMMON' ? spotSprite() : roomSprite(grade, r.crystal.color);
     if (turns) {
       c.translate(x, y);
       c.rotate(turn);
@@ -130,10 +164,16 @@ export function drawRevealRays(ctx: Ctx, stage: Stage, r: Reveal, t: number, cal
 export function drawRevealFront(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: number, calm: boolean): void {
   const { x, y } = stage.geode;
   const R = stage.geode.r;
-  const color = revealColor(r);
-  const rank = rankOf(r);
+  const hiding = r.from !== null && t < stepAt(r);
+  const color = !hiding ? revealColor(r) : r.from === 'COMMON' ? COMMON_SEAM : RARITY_COLOR[r.from!];
+  const rank = hiding ? { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[r.from!] : rankOf(r);
   ctx.save();
   if (!r.miss && r.hold > 0 && t < r.hold + 0.14) {
+    ctx.save();
+    // the light runs where the shell will part
+    ctx.translate(x, y);
+    ctx.rotate(SEAM_TURN[r.style]);
+    ctx.translate(-x, -y);
     // a jagged blade of light down the middle, swelling until the shell gives
     const k = clamp(t / r.hold, 0, 1);
     const fade = t > r.hold ? 1 - (t - r.hold) / 0.14 : 1;
@@ -182,6 +222,23 @@ export function drawRevealFront(ctx: Ctx, stage: Stage, r: Reveal, t: number, ti
     seam(R * (0.015 + 0.06 * k));
     ctx.globalAlpha = 1;
     drawStrain(ctx, x, y, R, color, rank, k, fade, r.seed, calm);
+    ctx.restore();
+    const since = t - stepAt(r);
+    if (r.from && since >= 0 && since < 0.3) {
+      // the true colour breaks through in one wave
+      const p = since / 0.3;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = (1 - p) * 0.9;
+      const w = R * (0.9 + easeOutCubic(p) * 1.3);
+      ctx.drawImage(glowSprite(color), x - w, y - w, w * 2, w * 2);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2 + R * 0.12 * (1 - p);
+      ctx.beginPath();
+      ctx.arc(x, y, w, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
   }
 
   const u = t - r.hold;
@@ -208,63 +265,152 @@ export function drawRevealFront(ctx: Ctx, stage: Stage, r: Reveal, t: number, ti
   ctx.restore();
 }
 
+/** The sprite of a find is painted once at this size (radii); every quality is drawn from it. */
+const PAINTED = 1.9;
+const TWIN_SIZE = 1.14;
+/** Where the finds stand: their foot, below the rock's centre. */
+const STAND = 0.66;
+
+/** How large the find stands, in radii. */
+const restSize = (r: Reveal): number => 1.5 * QUALITY_SCALE[r.quality]!;
+
 /**
- * The star of the moment: the find grows out of the stone and is held above it on a dark
- * backing, so it reads on any rock, ice included. It covers the smaller one the art draws.
+ * The star of the moment: the find grows out of the stone and is held above it on a dark backing,
+ * so it reads on any rock, ice included. A great one comes right up to the lens first and then
+ * settles on its stand; it is never shown again after that.
  */
 export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: number, calm: boolean): void {
-  const u = t - r.hold;
   if (r.miss) return;
   const { x, y } = stage.geode;
   const R = stage.geode.r;
-  const rest = R * 1.6;
-  if (u <= 0.08) {
-    warmSpecimen(ctx, r.crystal, rest); // paint it before it is needed, not on its first frame
+  const start = 0.06;
+  const u = t - r.hold - start;
+  if (u <= 0) {
+    // paint them before they are needed, not on their first frame
+    if (warmSpecimen(ctx, r.crystal, R * PAINTED)) return;
+    if (r.twin) warmSpecimen(ctx, r.twin, R * PAINTED);
     return;
   }
-  const rise = easeOutCubic(clamp((u - 0.08) / 0.4, 0, 1));
-  const grow = easeOutBack(clamp((u - 0.08) / 0.34, 0, 1), 1.9);
-  const bob = calm ? 0 : Math.sin(time * 2.1) * R * 0.025 * clamp((u - 0.6) / 0.3, 0, 1);
-  const cy = y + R * 0.4 - rise * R * 0.56 + bob;
-  const size = rest * grow;
-  const back = clamp((u - 0.08) / 0.12, 0, 1);
+  if (flown(r, t)) return;
+  if (r.twin) {
+    // side by side at one size, each over its own half of the shell
+    drawFind(ctx, r, r.crystal, x - R * 0.62, y + R * STAND, R * TWIN_SIZE, R, u, time, calm, r.crystal.color2, -0.05);
+    drawFind(ctx, r, r.twin, x + R * 0.62, y + R * STAND, R * TWIN_SIZE, R, u - 0.09, time + 1.3, calm, r.twin.color2, 0.05);
+    return;
+  }
+  const rest = restSize(r) * R;
+  if (!great(r)) {
+    drawFind(ctx, r, r.crystal, x, y + R * STAND, rest, R, u, time, calm, revealColor(r), r.tilt * 0.6);
+    return;
+  }
+  const peak = Math.min(rest * 1.25, R * 2.1);
+  const k = r.settle * r.settle * (3 - 2 * r.settle);
+  const sway = calm ? 0 : Math.sin(u * 3.1) * 0.035 * (1 - k);
+  drawFind(ctx, r, r.crystal, x, y + R * (0.92 + (STAND - 0.92) * k), peak + (rest - peak) * k, R, u, time, calm, revealColor(r), sway);
+}
+
+function drawFind(
+  ctx: Ctx, r: Reveal, c: CrystalDef, x: number, foot: number, full: number, R: number, u: number, time: number, calm: boolean,
+  light: string, lean: number,
+): void {
+  if (u <= 0) return;
+  const rise = easeOutCubic(clamp(u / 0.34, 0, 1));
+  const size = full * easeOutBack(clamp(u / 0.32, 0, 1), 1.7);
+  const bob = calm ? 0 : Math.sin(time * 2.1) * R * 0.022 * clamp((u - 0.5) / 0.3, 0, 1);
+  const cy = foot - size / 2 + (1 - rise) * R * 0.25 + bob;
+  const back = clamp(u / 0.12, 0, 1);
+  const good = r.quality;
   ctx.save();
   const base = ctx.globalAlpha;
-  // a soft shade under the find only: the opened halves beside it stay solid
-  const br = R * (0.62 + 0.18 * rise);
+  if (good === 3) {
+    // only a Flawless one has its own star of light
+    const star = size * (0.95 + 0.04 * Math.sin(time * 4));
+    ctx.save();
+    ctx.translate(x, cy);
+    ctx.rotate(calm ? 0 : time * 0.5);
+    ctx.scale(star, star);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = base * back * 0.6;
+    drawBurstRays(ctx, '#FFF3B0');
+    ctx.restore();
+  }
+  // a soft shade under the find only: the opened shell beside it stays solid
+  const br = size * 0.52;
   ctx.globalAlpha = base * back * 0.6;
   ctx.drawImage(backingSprite(), x - br, cy - br, br * 2, br * 2);
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = base * back * 0.3;
-  const halo = size * 0.66;
-  ctx.drawImage(glowSprite(revealColor(r)), x - halo, cy - halo, halo * 2, halo * 2);
+  ctx.globalAlpha = base * back * (0.24 + good * 0.09);
+  const halo = size * (0.62 + good * 0.05);
+  ctx.drawImage(glowSprite(light), x - halo, cy - halo, halo * 2, halo * 2);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = base;
   // it turns once on its way up, catching the light
-  const spin = calm ? 1 : easeOutCubic(clamp((u - 0.08) / 0.46, 0, 1));
+  const spin = calm ? 1 : easeOutCubic(clamp(u / 0.4, 0, 1));
   ctx.save();
   ctx.translate(x, cy);
-  ctx.scale(Math.max(0.5, Math.abs(Math.cos(spin * TAU))), 1);
-  drawSpecimenSprite(ctx, r.crystal, 0, 0, size, rest, false);
+  ctx.rotate(lean);
+  ctx.scale(Math.max(0.5, Math.abs(Math.cos(spin * TAU))) * (r.mirror ? -1 : 1), 1);
+  drawSpecimenSprite(ctx, c, 0, 0, size, R * PAINTED, false);
   ctx.restore();
-  // glints as it arrives, one after another on its points
-  const tips = CRYSTAL_TIPS[r.crystal.id];
-  const glints = 1 + rankOf(r);
-  for (let i = 0; i < glints; i++) {
-    const g = (u - 0.4 - i * 0.11) / 0.36;
-    if (g <= 0 || g >= 1) continue;
-    const spot = tips?.[i % tips.length] ?? [0.34, -0.48];
-    sparkle(ctx, x + spot[0] * size / 2, cy + spot[1] * size / 2, R * 0.3 * Math.sin(g * Math.PI), '#FFFFFF');
+  // small glints on its own points: the better the piece, the more of them
+  const tips = CRYSTAL_TIPS[c.id];
+  if (tips && !calm) {
+    const n = Math.min(tips.length, 1 + good);
+    for (let i = 0; i < n; i++) {
+      const wave = Math.sin(time * 2.7 + i * 2.1 + r.seed);
+      if (wave < 0.4 || u < 0.4) continue;
+      const spot = tips[i]!;
+      sparkle(ctx, x + (spot[0] * size * (r.mirror ? -1 : 1)) / 2, cy + (spot[1] * size) / 2, R * (0.1 + good * 0.025) * ((wave - 0.4) / 0.6), '#FFFFFF');
+    }
   }
-  if (r.twin && u > 0.2) drawTwin(ctx, stage, r.twin, u - 0.2, time, calm);
+  if (good === 3 && !calm) {
+    const p = clamp((u - 0.3) / 0.45, 0, 1);
+    if (p > 0 && p < 1) sparkle(ctx, x + size * 0.2, cy - size * 0.34, size * 0.36 * Math.sin(p * Math.PI), '#FFFFFF', p * 0.5);
+  }
   ctx.restore();
 }
 
 const plates = new Map<string, HTMLCanvasElement>();
 
-/** The find's rank and name on one line, painted once: the rarity's shape, colour and word together. */
-function plateSprite(c: CrystalDef, width: number, h: number, dpr: number): HTMLCanvasElement {
-  const key = `${c.id}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
+function plateBody(ctx: Ctx, width: number, h: number, colour: string, golden: boolean): void {
+  ctx.beginPath();
+  ctx.roundRect(0, 0, width, h, h / 2);
+  if (golden) {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#FFF0A0');
+    g.addColorStop(0.45, '#FFC630');
+    g.addColorStop(1, '#D98608');
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = '#220f08';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = golden ? '#5A2A06' : colour;
+  ctx.stroke();
+}
+
+/** Write `parts` centred on (x, y), shrunk together until they fit `room`. */
+function writeLine(ctx: Ctx, parts: ReadonlyArray<readonly [string, number, string]>, x: number, y: number, room: number, gap: number): void {
+  const measure = (k: number): number => parts.reduce((w, [text, size]) => {
+    ctx.font = displayFont(size * k);
+    return w + ctx.measureText(text).width;
+  }, gap * (parts.length - 1) * k);
+  let k = 1;
+  const wide = measure(1);
+  if (wide > room) k = room / wide;
+  let at = x - measure(k) / 2;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  for (const [text, size, colour] of parts) {
+    ctx.font = displayFont(size * k);
+    ctx.fillStyle = colour;
+    ctx.fillText(text, at, y);
+    at += ctx.measureText(text).width + gap * k;
+  }
+}
+
+/** The find's rank and name, painted once: the rarity's shape, colour and word together. A twin's holds both names. */
+function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanvasElement {
+  const key = `${r.crystal.id}|${r.twin?.id ?? ''}|${r.golden}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
   let canvas = plates.get(key);
   if (canvas) return canvas;
   const pad = 3;
@@ -272,41 +418,56 @@ function plateSprite(c: CrystalDef, width: number, h: number, dpr: number): HTML
   const ctx = canvas.getContext('2d')!;
   ctx.scale(dpr, dpr);
   ctx.translate(pad, pad);
-  const colour = RARITY_COLOR[c.rarity];
-  ctx.beginPath();
-  ctx.roundRect(0, 0, width, h, h / 2);
-  ctx.fillStyle = '#220f08';
-  ctx.fill();
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = colour;
-  ctx.stroke();
-  drawRarityBadge(ctx, c.rarity, h * 0.56, h / 2, h * 0.56);
-  let size = h * 0.5;
-  const small = (): string => displayFont(size * 0.74);
-  const room = width - h * 1.5;
-  const measure = (): [number, number] => {
-    ctx.font = small();
-    const rank = ctx.measureText(c.rarity).width;
-    ctx.font = displayFont(size);
-    return [rank, ctx.measureText(c.name).width];
-  };
-  let [rank, name] = measure();
-  const gap = h * 0.28;
-  if (rank + gap + name > room) {
-    size *= room / (rank + gap + name);
-    [rank, name] = measure();
+  const colour = RARITY_COLOR[r.crystal.rarity];
+  plateBody(ctx, width, h, colour, r.golden);
+  if (r.twin) {
+    ctx.fillStyle = 'rgba(255,244,220,0.35)';
+    ctx.fillRect(width / 2 - 1, h * 0.18, 2, h * 0.64);
+    [r.crystal, r.twin].forEach((c, i) => {
+      const left = (width / 2) * i;
+      drawRarityBadge(ctx, c.rarity, left + (i ? h * 0.42 : h * 0.5), h / 2, h * 0.34);
+      const from = left + h * (i ? 0.82 : 0.9);
+      const to = left + width / 2 - h * (i ? 0.4 : 0.14);
+      writeLine(ctx, [[c.name, h * 0.36, c.rarity === 'COMMON' ? '#FFF4DC' : RARITY_COLOR[c.rarity]]], (from + to) / 2, h * 0.53, to - from, 0);
+    });
+    return remember(plates, key, canvas, 8);
   }
-  const left = h + (width - h * 1.2 - rank - gap - name) / 2;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = colour;
-  ctx.font = small();
-  ctx.fillText(c.rarity, left, h * 0.54);
-  ctx.font = displayFont(size);
-  ctx.fillStyle = '#FFF4DC';
-  ctx.fillText(c.name, left + rank + gap, h * 0.53);
+  drawRarityBadge(ctx, r.crystal.rarity, h * 0.54, h / 2, h * 0.5);
+  const rank: readonly [string, number, string] = r.golden
+    ? [`Golden x${GOLDEN_MULT}`, h * 0.33, '#8A2B04'] : [RARITY_LABEL[r.crystal.rarity], h * 0.32, colour];
+  writeLine(ctx, [rank, [r.crystal.name, h * 0.38, r.golden ? '#3A1604' : '#FFF4DC']], h * 0.5 + width / 2 - h * 0.12, h * 0.36, width - h * 1.55, h * 0.2);
   return remember(plates, key, canvas, 8);
 }
+
+/** The line under the name is this very find's: its weight, its quality and the count of kinds. */
+const detail = new Label();
+let detailSays = '';
+const DETAIL_W = 230;
+const DETAIL_H = 20;
+
+function writeDetail(r: Reveal, size: number, dpr: number): void {
+  const weight = `${r.grams} g, ${QUALITY_NAME[r.quality]}`;
+  const count = r.isNew ? `${r.collected} / ${CRYSTALS.length}` : '';
+  const says = `${weight}|${count}|${r.golden}|${size}|${dpr}`;
+  if (says === detailSays) return;
+  detailSays = says;
+  const tone = r.golden ? '#5A2206' : ['#D9C8AE', '#F3E4C6', '#FFD452', '#8DFFF0'][r.quality]!;
+  detail.paint(DETAIL_W, DETAIL_H, dpr, (c) => {
+    c.font = bodyFont(size, 900);
+    c.textBaseline = 'middle';
+    c.textAlign = 'left';
+    const a = c.measureText(weight).width;
+    const b = count ? c.measureText(count).width + size * 1.1 : 0;
+    c.fillStyle = tone;
+    c.fillText(weight, -(a + b) / 2, 0);
+    if (!count) return;
+    c.fillStyle = r.golden ? '#8A2B04' : '#FFD452';
+    c.fillText(count, -(a + b) / 2 + a + size * 1.1, 0);
+  });
+}
+
+/** When the name comes, after the shell gives: the crystal has been seen by then. */
+export const nameAt = (r: Reveal): number => (great(r) ? 0.5 : 0.34);
 
 /**
  * The find's name, once it has risen. It takes the place of the resting sweep meter (drawn after
@@ -314,39 +475,61 @@ function plateSprite(c: CrystalDef, width: number, h: number, dpr: number): HTML
  */
 export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: boolean): void {
   if (r.miss) return;
-  const k = clamp((t - r.hold - 0.26) / 0.2, 0, 1);
-  if (k <= 0) return;
-  const dpr = ctx.getTransform().a;
   const { x, y, w, h } = stage.bar;
   // a touch larger than the meter, so its needle and end studs do not peep out round the edges
   const width = Math.min(w + 26, stage.w - 10);
-  const tall = h + 16;
-  const img = plateSprite(r.crystal, width, tall, dpr);
+  const tall = h + 20;
+  const dpr = ctx.getTransform().a;
+  const small = Math.max(11, tall * 0.25);
+  // written on a quiet frame before it shows
+  if (!r.twin) writeDetail(r, small, dpr);
+  const age = t - r.hold - nameAt(r);
+  const k = clamp(age / 0.2, 0, 1);
+  if (k <= 0) return;
+  const img = plateSprite(r, width, tall, dpr);
   const pop = calm ? 1 : easeOutBack(k, 2);
+  const cy = y + h / 2 - 3;
   ctx.save();
-  ctx.globalAlpha = clamp(k * 2, 0, 1);
-  ctx.translate(x + w / 2, y + h / 2 - 3);
+  ctx.globalAlpha *= clamp(k * 2, 0, 1);
+  ctx.save();
+  ctx.translate(x + w / 2, cy);
   ctx.scale(pop, pop);
   ctx.drawImage(img, -img.width / dpr / 2, -img.height / dpr / 2, img.width / dpr, img.height / dpr);
+  if (!r.twin) detail.draw(ctx, tall * 0.4, tall * 0.23);
+  ctx.restore();
+  // the stamp comes down on the name a moment later
+  const right = x + w / 2 + width / 2;
+  const top = cy - tall / 2;
+  if (r.isNew || r.best) {
+    const at = r.twin ? x + w / 2 - 34 : right - (r.isNew ? 25 : 46);
+    drawWord(ctx, r.isNew ? 'new' : 'best', stage, dpr, at, top - 5, age - 0.16, 9, calm, Infinity, 0.09);
+  }
+  if (r.newTwin) drawWord(ctx, 'new', stage, dpr, right - 25, top - 5, age - 0.24, 9, calm, Infinity, 0.09);
   ctx.restore();
 }
 
-/** The second crystal of a twin rock: flies up out of the heart and hangs over the right half. */
-function drawTwin(ctx: Ctx, stage: Stage, c: CrystalDef, u: number, time: number, calm: boolean): void {
+const RANK_WORD = { COMMON: null, RARE: 'rare', EPIC: 'epic', MYTHIC: 'mythic' } as const;
+
+/** "Upgraded!" as the shell changes colour, then the rank as the crystal arrives. */
+export function drawRevealWords(ctx: Ctx, stage: Stage, r: Reveal, t: number, dpr: number, calm: boolean): void {
+  if (r.miss) return;
   const { x, y } = stage.geode;
   const R = stage.geode.r;
-  const k = easeOutCubic(clamp(u / 0.4, 0, 1));
-  const px = x + R * 1.18 * k;
-  const py = y - R * 0.62 * k - Math.sin(k * Math.PI) * R * 0.45 + (calm ? 0 : Math.sin(time * 2.4) * R * 0.03 * k);
-  const size = R * 0.86 * easeOutBack(clamp(u / 0.35, 0, 1), 2.4);
-  if (size < 2) return;
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.drawImage(glowSprite(c.color2), px - size * 0.8, py - size * 0.8, size * 1.6, size * 1.6);
-  ctx.globalCompositeOperation = 'source-over';
-  drawSpecimenSprite(ctx, c, px, py, size, R * 0.86, false);
-  for (let i = 0; i < 3; i++) {
-    const a = time * 2.2 + (i * TAU) / 3;
-    sparkle(ctx, px + Math.cos(a) * size * 0.55, py + Math.sin(a) * size * 0.35, size * 0.09, '#FFFFFF');
-  }
+  if (r.from) drawWord(ctx, 'upgraded', stage, dpr, x, y - R * 0.1, t - stepAt(r) - 0.05, 0.5, calm, stage.w * 0.9);
+  const word = r.golden ? 'golden' : great(r) || r.from ? RANK_WORD[r.rarity] : null;
+  if (!word || (r.twin && !r.from)) return;
+  const wide = stage.w > stage.h * 2;
+  // over the crystal, between the side buttons; a sideways phone has its room beside the rock
+  const at = wide ? stage.news.x + stage.news.w / 2 : x;
+  const top = wide ? stage.news.y + stage.news.h / 2 : stage.y + wordSize(stage) * 0.75 + 10;
+  drawWord(ctx, word, stage, dpr, at, top, t - r.hold - 0.15, Math.max(0.6, r.life - r.hold - 0.3), calm, wide ? stage.news.w : stage.w - 150);
+}
+
+/** Whether a word has the top of the stage, so the place plate steps aside. */
+export const wordsUp = (r: Reveal, t: number): boolean => !r.miss && (great(r) || r.from !== null) && t < r.life;
+
+/** Seconds after the impact at which a find's coins set off: once it has been seen, and before the next rock. */
+export function payAt(r: Reveal, fever: boolean): number {
+  if (fever) return 0.2;
+  return r.hold + (r.miss ? 0.25 : r.golden ? 1.05 : great(r) ? 0.8 : r.isNew || r.newTwin ? 0.62 : 0.44);
 }

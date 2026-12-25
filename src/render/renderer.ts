@@ -4,12 +4,15 @@
  * buddy, bonus tag, mood edges, sweep meter or re-cut dial, particles, coins, milestone ribbon,
  * then the one headline.
  */
+import { FLIGHT_TIME } from '../game/find';
 import { getCrystal } from '../data/catalog';
 import { hammerVisual } from '../game/balance';
 import { drawRecutDial, drawTimingBar } from '../game/timingBar';
 import { computeStage, type Stage } from '../shared/layout';
 import { RARITY_COLOR } from '../shared/theme';
+import type { Rarity } from '../shared/types';
 import type {
+  BreakStyle, CrackResult, FindQuality,
   ActiveGeode, BackgroundView, BuddyDrawOptions, GameEvent, GeodeDrawOptions, HammerVisual, HitGrade, Layout,
   Renderer, RenderView, SecretId,
 } from '../shared/types';
@@ -22,7 +25,10 @@ import {
   celebrate, flourish, headlineSpot, onBreak, onImpact, onPayout, pokeFx, type Scene,
 } from './fxCelebrations';
 import { clamp, lerp, rand, TAU } from './fxMath';
-import { drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, rankOf, splitHold, warpSplit, type Reveal } from './fxReveal';
+import {
+  drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, drawRevealWords, flown, great, payAt, rankOf, splitHold,
+  stepAt, warpSplit, wordsUp, type Reveal,
+} from './fxReveal';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
 import { drawSkinImpact, drawStageHammer, skinOwnsTrail } from '../vault/skinArt';
 import { hammerDesign } from './hammerRenderer';
@@ -35,7 +41,7 @@ import { Rehearsal } from './rehearsal';
 import { Vfx } from './vfx';
 import { layers, stageTaken } from './layers';
 import './fxFrenzy';
-import './fxMega';
+import { megaLift, megaScale } from './fxMega';
 import './fxStreak';
 import './fxRecut';
 import './fxRadiant';
@@ -79,8 +85,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   };
   let stage: Stage = computeStage(layout);
   let spot = headlineSpot(stage);
-  let pickup: (kind: 'coin' | 'gem') => void = () => {};
-  vfx.onArrive = (kind) => pickup(kind);
+  let pickup: (kind: 'coin' | 'gem', left: number) => void = () => {};
+  vfx.onArrive = (kind, left) => pickup(kind, left);
 
   const motion = typeof window !== 'undefined' && window.matchMedia
     ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -187,9 +193,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   };
 
   const rehearsal = new Rehearsal(vfx.headline);
+  /** For pictures and tests: the next break opens this way, whatever was rolled. The pay is not touched. */
+  const staged: { style?: BreakStyle; quality?: FindQuality; shell?: Rarity } = {};
+  const stagedFor = (res: CrackResult): void => {
+    if (staged.style) res.look = { ...res.look, breakStyle: staged.style };
+    if (staged.quality !== undefined) res.quality = staged.quality;
+  };
   const debug = typeof window === 'undefined' ? undefined : window.__GEODE_DEBUG__;
   // for tests: whether everything the waiting rock's break needs is painted
   if (debug) Object.defineProperty(debug, 'rehearsed', { get: () => rehearsal.done, enumerable: true, configurable: true });
+  if (debug) Object.defineProperty(debug, 'staged', { value: staged, enumerable: true, configurable: true });
 
   let heldRoom: HTMLCanvasElement | null = null;
   let heldStep = NaN;
@@ -268,7 +281,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     get rarity() { return current?.geode.rarity ?? 'COMMON'; },
     get trait() { return current?.geode.trait ?? null; },
     get boost() { return boostLive; },
-    last: { auto: false, fever: false, golden: false },
+    last: { auto: false, fever: false, golden: false, wait: 0, twin: null },
     note: '',
     hammerHead() {
       const L = stage.hammer.length;
@@ -359,10 +372,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   function geodeOptions(view: RenderView): GeodeDrawOptions {
     const g = view.geode;
+    if (staged.shell && !g.hidden && g.rarity !== staged.shell && !view.split) {
+      g.hidden = g.rarity;
+      g.rarity = staged.shell;
+    }
     const o = geodeOpts;
     o.x = stage.geode.x;
-    o.y = stage.geode.y;
-    o.r = stage.geode.r;
+    o.y = stage.geode.y - stage.geode.r * megaLift(g);
+    o.r = stage.geode.r * megaScale(g);
     o.tier = g.tier;
     o.stars = g.stars;
     o.seed = g.seed;
@@ -377,7 +394,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     o.trait = g.trait;
     o.grade = view.split?.result.grade ?? impactGrade ?? view.lastGrade;
     o.fever = view.feverActive;
-    o.rarity = g.rarity;
+    // a disguised rock shows its true colour before it gives
+    const told = !!reveal?.from && !!view.split && view.split.t >= stepAt(reveal);
+    o.rarity = told ? reveal!.rarity : g.rarity;
+    o.look = view.split ? view.split.result.look : g.look;
     o.golden = g.isGolden;
     return o;
   }
@@ -551,7 +571,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       deniedAge += step;
       vfx.headline.calm = vfx.calm = reduced;
       vfx.hushed = paused;
-      vfx.holdBanner = !!view.split && view.split.t < Math.min(1.1, view.split.duration * 0.75);
+      vfx.holdBanner = !!view.split;
+      if (reveal && view.split) {
+        const life = (reveal.life = view.split.duration);
+        // it comes back from the lens just before it leaves, or at once when a tap says so
+        const home = life - 0.3 - (flown(reveal, life) ? FLIGHT_TIME : 0);
+        reveal.settle = !great(reveal) ? 1 : clamp(reveal.settle + (view.split.t >= home ? dt / 0.28 : 0), 0, 1);
+      }
+      vfx.words = !!reveal && !!view.split && wordsUp(reveal, view.split.t);
       vfx.update(step, dt);
       for (const l of layers) l.update?.(step, view, stage);
       if (breaking && (!view.split || view.split.t >= (reveal?.hold ?? 0))) {
@@ -568,8 +595,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (exit.t >= exit.life) exit = null;
       }
       revealMix = clamp(revealMix + (view.split ? dt * 30 : -dt * 6), 0, 1);
-      const target = view.streak >= 8 ? 1 : view.streak >= 5 ? 0.65 : view.streak >= 3 ? 0.32 : 0;
-      heat += clamp(target - heat, -dt * 2, dt * 2.5);
+      // nothing red burns while a great find is on show
+      const grand = !!view.split && !!reveal && !reveal.miss && rankOf(reveal) >= 2;
+      const target = grand ? 0 : view.streak >= 8 ? 1 : view.streak >= 5 ? 0.65 : view.streak >= 3 ? 0.32 : 0;
+      heat += clamp(target - heat, -dt * (grand ? 6 : 2), dt * 2.5);
       feverMix += clamp((view.feverActive ? 1 : 0) - feverMix, -dt * 2.5, dt * 3);
       boostLive = view.boostCracks > 0;
       chips.update(view, stage, clock, vfx, reduced);
@@ -645,7 +674,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       // (Gold Fever has already dimmed the room)
       if (lit && !view.feverActive) {
         ctx.save();
-        ctx.globalAlpha = revealMix * (1 - 0.35 * clamp(revealT - 1.2, 0, 1));
+        ctx.globalAlpha = revealMix * (1 - 0.35 * clamp(revealT - Math.max(1.2, lit.life - 0.3), 0, 1));
         drawRevealDim(ctx, stage, layout, lit, revealT);
         ctx.restore();
       }
@@ -787,9 +816,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       for (const l of layers) l.drawFront?.(ctx, view, stage, layout);
       ctx.setTransform(d, 0, 0, d, 0, 0);
       vfx.drawFlash(ctx, layout.width, layout.height);
+      const foot = Math.min(stage.geode.y + stage.geode.r, stage.bar.y - 26);
+      if (reveal && view.split) drawRevealWords(ctx, stage, reveal, view.split.t, d, reduced);
+      vfx.verdict.draw(ctx, stage, d, foot, reduced);
+      // the coins come out from behind the sum, so it can always be read
       vfx.drawCoins(ctx);
+      vfx.pay.draw(ctx, stage.geode.x, foot, stage.geode.r, layout.width - 24, d, reduced);
       // one thing at a time in the news band: the grade, then the news
-      if (!view.recut && !vfx.showcasing && !vfx.hushed && !vfx.headline.busy) {
+      if (!view.recut && !vfx.words && !vfx.hushed && !vfx.headline.busy) {
         vfx.banner.draw(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, d, reduced);
       }
       vfx.drawText(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, layout.width, d);
@@ -831,24 +865,41 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           scene.last.auto = e.result.isAuto;
           scene.last.fever = e.result.fever;
           scene.last.golden = view.geode.isGolden;
+          stagedFor(e.result);
           reveal = {
             rarity: e.result.rarity,
             golden: view.geode.isGolden,
             miss: e.result.grade === 'MISS' || e.result.isAuto,
-            hold: splitHold(e.result.rarity, view.geode.isGolden, e.result.isAuto, e.result.fever),
+            hold: splitHold(e.result.rarity, view.geode.isGolden, e.result.isAuto, e.result.fever, !!e.result.jumpedFrom),
             seed: view.geode.seed,
             crystal: getCrystal(e.result.crystalId),
             twin: e.result.twinCrystalId ? getCrystal(e.result.twinCrystalId) : null,
+            style: e.result.look.breakStyle,
+            from: e.result.fever || e.result.isAuto ? null : e.result.jumpedFrom,
+            quality: e.result.quality,
+            grams: e.result.size,
+            best: e.result.isBest,
+            isNew: e.result.isNewCrystal,
+            newTwin: e.result.isNewTwin,
+            collected: e.result.collected ?? 0,
+            mirror: e.result.look.mirror,
+            tilt: e.result.look.tilt,
+            life: e.result.showTime,
+            settle: 0,
           };
+          scene.last.wait = payAt(reveal, e.result.fever);
+          scene.last.twin = reveal.twin && !reveal.miss ? [reveal.crystal.rarity, reveal.twin.rarity] : null;
           revealT = 0;
           breaking = e;
           return;
         case 'spawn':
           // geodeOpts still describes the rock that is leaving
           if (wasOpen && reveal && !paused) {
-            exit = { o: { ...geodeOpts }, crystal: reveal.miss ? null : reveal.crystal, t: 0, life: 0.3 };
+            exit = { o: { ...geodeOpts }, crystal: reveal.miss || flown(reveal, view.split?.t ?? reveal.life) ? null : reveal.crystal, t: 0, life: 0.3 };
           }
           wasOpen = false;
+          vfx.verdict.clear();
+          vfx.pay.hurry();
           impactGrade = null;
           traitTimer = 0.6;
           scene.note = '';

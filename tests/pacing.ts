@@ -55,6 +55,9 @@ export interface SimReport {
   traits: Record<string, number>;
   gemsBy: Record<string, number>;
   cracks: number;
+  /** How often each step of the streak ladder was paid, and what the coins came from, in cracks' worth. */
+  steps: number[];
+  worthBy: Record<string, number>;
   mythics: number;
   goldens: number;
   chests: number;
@@ -99,7 +102,7 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     longestBroke: 0, brokeEndedAt: 0, brokeBeforeLastPlace: 0, brokeByHour11: 0, lullFirst2h: 0, lullFirst2hEndedAt: 0,
     levelByHour: [], upgradesByHour: Array<number>(Math.ceil(hours)).fill(0), goalsByHour: Array<number>(Math.ceil(hours)).fill(0),
     capped: { total: 0, longest: 0, times: 0 },
-    skillsMaxedAt: 0, masteryStars: 0, hammerMastery: 0, crystalStars: 0, traits: {}, gemsBy: {}, cracks: 0, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, shardsWhenEligible: 0,
+    skillsMaxedAt: 0, masteryStars: 0, hammerMastery: 0, crystalStars: 0, traits: {}, gemsBy: {}, cracks: 0, steps: [], worthBy: {}, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, shardsWhenEligible: 0,
     shardsAtEnd: 0, shardsAtHour10: 0,
     dig: { runs: 0, banked: 0, collapsed: 0, bestFloor: 0, floors: 0, seconds: 0, coins: 0, gems: 0, gearLevels: 0 }, end: { level: 1, power: 1, fortune: 1, buddy: 0, tier: 1, coins: 0, lifetime: 0 },
   };
@@ -129,7 +132,15 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
         if (e.result.rarity === 'MYTHIC') report.mythics++;
         if (e.result.trait) report.traits[e.result.trait] = (report.traits[e.result.trait] ?? 0) + 1;
         break;
+      case 'streak-step':
+        report.steps[e.step] = (report.steps[e.step] ?? 0) + 1;
+        break;
       case 'payout':
+        if (e.coins > 0) {
+          const st = engine.state();
+          const each = B.crackWorth({ tier: st.selectedTier, hammerLevel: st.hammerLevel, stars: 1, globalMult: 1 });
+          report.worthBy[e.source] = (report.worthBy[e.source] ?? 0) + e.coins / each;
+        }
         report.gemsEarned += e.gems;
         report.gemsBy[e.source] = (report.gemsBy[e.source] ?? 0) + e.gems;
         break;
@@ -261,9 +272,22 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     shopIn -= dt;
     engine.update(dt);
     dialAge = v.phase === 'RECUT' ? dialAge + dt : 0;
-    if (v.phase === 'RECUT') {
+    if (v.frenzy || v.megaSpots) {
+      // no needle: five taps a second through a frenzy, and most weak spots found in time
+      if (wait <= 0) {
+        if (v.frenzy || rng() < 0.7) engine.tap();
+        wait = v.frenzy ? 0.2 : 0.4;
+      }
+    } else if (v.phase === 'RECUT' && v.recutOffer) {
+      // a win in hand is banked more often than risked
+      recutWins = null;
+      dialAge = 0;
+      if (rng() < 0.3) engine.startRecut();
+      else engine.recutBank();
+    } else if (v.phase === 'RECUT') {
       if (v.recut && dialAge > 0.4) {
-        recutWins ??= rng() < 0.6;
+        // the narrower, faster cuts after the first are hit less often
+        recutWins ??= rng() < [0.6, 0.46, 0.33][(v.recutStage?.cut ?? 1) - 1]!;
         const turn = Math.PI * 2;
         const past = (((v.recut.angle - v.recut.windowStart) % turn) + turn) % turn;
         if (past < v.recut.windowSize === recutWins) engine.tap();
@@ -278,12 +302,12 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     } else if ((v.phase === 'IDLE' || v.phase === 'FEVER') && wait <= 0 && Math.abs(v.needle - target) < 0.015) {
       engine.tap();
       spread = gauss() * aim;
-      target = Math.max(0.02, Math.min(0.98, 0.5 + spread));
+      target = Math.max(0.02, Math.min(0.98, v.zones.center + spread));
       wait = 0.45 + rng() * 0.3;
     } else if (v.geode.trait === 'volatile') {
       // the same slip in time lands further off on a faster needle
-      target = Math.max(0.02, Math.min(0.98, 0.5 + spread * B.VOLATILE_SPEED));
-    } else target = Math.max(0.02, Math.min(0.98, 0.5 + spread));
+      target = Math.max(0.02, Math.min(0.98, v.zones.center + spread * B.VOLATILE_SPEED));
+    } else target = Math.max(0.02, Math.min(0.98, v.zones.center + spread));
     if (shopIn <= 0) {
       shopIn = 1;
       const opened = engine.state().unlockedTier;
