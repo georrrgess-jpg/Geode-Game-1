@@ -1,12 +1,13 @@
 # work/crystals-scroll
-- Status: ready to merge
+- Status: merged
 - Chat: account A, Crystals screen scrolling
-- Claimed: 2026-12-26 00:55 UTC. Last update: 2026-12-26 01:00 UTC
+- Claimed: 2026-12-26 00:55 UTC. Last update: 2026-12-26 01:11 UTC
 - Goal: the Crystals screen keeps one length while it scrolls; the test statement in the status file is corrected.
 - Files: `src/ui/shelf.css`, `docs/V7_STATUS.md`
 - Touches prices, saves, build or the game link: no
 
 ## Handoff
+- Merged 2026-12-26 01:11 UTC by account A into the shared branch, merge commit `e2a7433`. Nothing is left to do on this branch.
 - Last commit: ee9910d (the fix; the documents follow it), pushed: yes
 - Done: rows on the Crystals screen are always laid out at their true height; the browser test statement in the status file is corrected.
 - Not done, and the next step: merge when the person says so, then all 44 browser tests, then the game link.

@@ -4,14 +4,15 @@ Read this first when picking the work up in a new session. It is kept current at
 The rules for working beside other chats are in `CLAUDE.md`; preferences and handoffs are in `docs/HANDOFF.md`.
 
 ## Safe points
-- **Last tested version:** commit `0cee8e3`, 12:54 UTC on 25 December 2026. Later commits on the shared branch change
-  only documents. The version before it is `20751a4`.
+- **Last fully tested version:** merge commit `e2a7433`, 26 December 2026: `npm ci`, the type check, 598 unit tests, the build
+  (498 files) and all 44 browser tests passed. It holds `work/lockfile-sync` and `work/crystals-scroll`; its files were
+  tested in a trial merge first. The version before it is `0cee8e3`.
 - **Correction, 26 December 2026:** this file used to call `0cee8e3` fully tested. It was not. All 598 unit tests passed,
   but the final round ran only 32 of the 44 browser tests: the script that split them skipped the 12 written inside
   loops or groups (`layout holds at`, `scrolling`, `the vault fits at`). The same script tested `20751a4`.
 - Those 12 ran on 26 December on an identical build: 10 passed, 2 failed (`every menu has a fixed length` at 320x568 and
-  844x390, the Crystals screen). Commit `ee9910d` on `work/crystals-scroll` fixes both. It is not on the shared branch
-  or the game link yet.
+  844x390, the Crystals screen). Commit `ee9910d` on `work/crystals-scroll` fixes both. It is on the shared branch,
+  but not on the game link yet.
 - Two tests failed once on a busy machine and passed when run alone: `a break makes no canvas` and the layout gate at 390x844.
 - **On the game link:** the build of `0cee8e3`, every file compared with it, so it still has the Crystals fault. From now on
   the link is only changed with a build that passed all 44. `LAYOUT_FULL=1 npx playwright test --list` shows them; compare the count.

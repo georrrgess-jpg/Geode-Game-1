@@ -1,12 +1,13 @@
 # work/lockfile-sync
-- Status: ready to merge
+- Status: merged
 - Chat: account B, lock file repair
-- Claimed: 2026-12-26 00:40 UTC. Last update: 2026-12-26 01:01 UTC
+- Claimed: 2026-12-26 00:40 UTC. Last update: 2026-12-26 01:11 UTC
 - Goal: make `npm ci` work again by bringing `package-lock.json` back in step with `package.json`.
 - Files: `package-lock.json`
 - Touches prices, saves, build or the game link: yes, build (development packages only)
 
 ## Handoff
+- Merged 2026-12-26 01:11 UTC by account A into the shared branch, merge commit `1914d9f`. Nothing is left to do on this branch.
 - Last commit: e2fda68 (the fix; this file follows it), pushed: yes
 - Done: lock file regenerated with `npm install --package-lock-only`. `@types/node` 26.6.12 to 22.20.8,
   `undici-types` 8.9.0 to 6.21.0, header matched to `package.json`. All other package entries are unchanged.
