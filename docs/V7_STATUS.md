@@ -4,16 +4,19 @@ Read this first when picking the work up in a new session. It is kept current at
 The rules for working beside other chats are in `CLAUDE.md`; preferences and handoffs are in `docs/HANDOFF.md`.
 
 ## Safe points
-- **Last fully tested version:** merge commit `e2a7433`, 26 December 2026: `npm ci`, the type check, 598 unit tests, the build
-  (498 files) and all 44 browser tests passed. It holds `work/lockfile-sync` and `work/crystals-scroll`; its files were
-  tested in a trial merge first. The version before it is `0cee8e3`.
+- **Last tested version:** merge commit `e2a7433`, 26 December 2026, which holds `work/lockfile-sync` and `work/crystals-scroll`.
+  `npm ci`, the type check, 598 unit tests and the build (498 files) passed. Browser tests: 44 of 44 in a trial merge of the same
+  files, then 43 of 44 after the push. The version before it is `0cee8e3`.
 - **Correction, 26 December 2026:** this file used to call `0cee8e3` fully tested. It was not. All 598 unit tests passed,
   but the final round ran only 32 of the 44 browser tests: the script that split them skipped the 12 written inside
   loops or groups (`layout holds at`, `scrolling`, `the vault fits at`). The same script tested `20751a4`.
 - Those 12 ran on 26 December on an identical build: 10 passed, 2 failed (`every menu has a fixed length` at 320x568 and
   844x390, the Crystals screen). Commit `ee9910d` on `work/crystals-scroll` fixes both. It is on the shared branch,
   but not on the game link yet.
-- Two tests failed once on a busy machine and passed when run alone: `a break makes no canvas` and the layout gate at 390x844.
+- **Open: `a break makes no canvas` fails now and then on a busy machine** (in 2 of 3 full rounds on
+  26 December; alone it passed 4 of 4). Both failures were the same: on the first hit after loading, one small picture in
+  `Object.render > drawParticles > drawOne` is painted during the break instead of before it. It should join `src/render/rehearsal.ts`.
+- The layout gate at 390x844 failed once on a busy machine (contrast of a "2x coins" toast) and has passed since.
 - **On the game link:** the build of `0cee8e3`, every file compared with it, so it still has the Crystals fault. From now on
   the link is only changed with a build that passed all 44. `LAYOUT_FULL=1 npx playwright test --list` shows them; compare the count.
 - Commits named "Checkpoint (untested)" are automatic backups of work in progress. They may not
