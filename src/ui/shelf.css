@@ -230,7 +230,8 @@
 .mu-wall-head { display: flex; align-items: center; gap: 9px; font-family: var(--display); font-weight: 400; font-size: 16px; color: var(--kit-gold-lite); text-shadow: 0 1.5px 0 var(--ink); }
 .mu-wall-head::before, .mu-wall-head::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--kit-gold)); }
 .mu-wall-head::after { transform: scaleX(-1); }
-#hud .mu-ledge { position: relative; display: block; width: 100%; margin-top: 12px; padding: 6px 9px 12px; border-radius: 13px; text-align: left; color: var(--cream); content-visibility: auto; contain-intrinsic-size: auto 98px;
+/* always laid out at its true height: a guessed height for rows out of sight made the list shrink while scrolling */
+#hud .mu-ledge { position: relative; display: block; width: 100%; margin-top: 12px; padding: 6px 9px 12px; border-radius: 13px; text-align: left; color: var(--cream);
   background: repeating-linear-gradient(90deg, rgba(40, 16, 6, 0.16) 0 2px, transparent 2px 26px), linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: inset 0 1.5px 0 rgba(255, 214, 160, 0.45), 0 0 0 1.5px var(--ink); }
 .mu-ledge-head { display: flex; align-items: center; gap: 7px; min-height: 22px; padding: 0 1px 4px; }
 .mu-ledge-head .ico { flex: none; width: 17px; height: 17px; }
