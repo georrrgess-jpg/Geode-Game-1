@@ -5,7 +5,7 @@
  */
 import { SpriteCache, type Ctx } from './geodeUtil';
 import { GRID, SPRITE_BOUNDS } from './spriteBounds';
-import { spriteUrl } from './sprites';
+import { spriteName } from './sprites';
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
 
@@ -50,10 +50,9 @@ export interface Bounds {
 
 const WHOLE: Bounds = { x0: 0, y0: 0, x1: 1, y1: 1 };
 const known = new WeakMap<Picture, Bounds>();
-let table: Array<[string, Bounds]> | null = null;
 
 /**
- * Looked up by the picture's address in a table made offline (art/sprite_bounds.py): reading its
+ * Looked up by the picture's name in a table made offline (art/sprite_bounds.py): reading its
  * pixels here would force it to be decoded and copied back, in the middle of a break. A picture
  * the table does not know is drawn whole.
  */
@@ -61,14 +60,9 @@ export function boundsOf(img: Picture): Bounds {
   let b = known.get(img);
   if (b) return b;
   b = WHOLE;
-  const src = img.getAttribute?.('src')?.split('?again')[0];
-  if (src) {
-    table ??= Object.entries(SPRITE_BOUNDS).flatMap(([name, [x0, y0, x1, y1]]) => {
-      const url = spriteUrl(name);
-      return url ? [[url, { x0: x0 / GRID, y0: y0 / GRID, x1: x1 / GRID, y1: y1 / GRID }] as [string, Bounds]] : [];
-    });
-    b = table.find(([url]) => url === src)?.[1] ?? WHOLE;
-  }
+  const name = spriteName(img);
+  const box = name === undefined ? undefined : SPRITE_BOUNDS[name];
+  if (box) b = { x0: box[0] / GRID, y0: box[1] / GRID, x1: box[2] / GRID, y1: box[3] / GRID };
   known.set(img, b);
   return b;
 }

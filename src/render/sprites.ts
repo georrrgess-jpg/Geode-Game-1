@@ -1,17 +1,49 @@
 /// <reference types="vite/client" />
 /**
  * Pre-rendered 3D sprites (src/assets/<group>/<name>.webp). The first screen's are inlined into the
- * page; the rest are files beside it, in art/ (see vite.art.ts). Every caller must cope with a
- * sprite that is missing or not decoded yet.
+ * page; the rest come from art/ beside it, as single files or in packs (see vite.art.ts). Every caller
+ * must cope with a sprite that is missing or not decoded yet.
  */
-import { beside, inlined } from 'virtual:art';
+import { beside, inlined, packs } from 'virtual:art';
+import { fetchPack } from '../shared/pack';
 
 const urls = new Map<string, string>(Object.entries(inlined));
 for (const name of beside) urls.set(name, `art/${name}.webp`);
+const packOf = new Map<string, string>();
+for (const [pack, list] of Object.entries(packs)) for (const name of list) packOf.set(name, pack);
 const images = new Map<string, HTMLImageElement>();
+const names = new WeakMap<object, string>();
+const opened = new Map<string, Promise<void>>();
 
-/** A URL for DOM use, e.g. spriteUrl('icon/coin'). */
+/**
+ * A URL for DOM use, e.g. spriteUrl('icon/coin'). A packed picture (<owner>_<part>, rocks, workshop
+ * pieces) has none until its pack has arrived: those are for the canvas, or wait for loadPack().
+ */
 export const spriteUrl = (name: string): string | undefined => urls.get(name);
+
+/** Does the art exist at all, arrived or not? */
+export const hasSprite = (name: string): boolean => urls.has(name) || packOf.has(name);
+
+/** The name a picture from sprite() was asked for by. */
+export const spriteName = (img: object): string | undefined => names.get(img);
+
+/** Fetch a pack, e.g. loadPack('skins-phoenix'). Settles once its pictures have URLs, or cannot have them. */
+export function loadPack(pack: string): Promise<void> {
+  let job = opened.get(pack);
+  if (!job) {
+    job = fetchPack(`art/pack/${pack}.json`, 'image/webp').then((list) => {
+      for (const [name, url] of Object.entries(list)) {
+        urls.set(name, url);
+        const img = images.get(name);
+        if (img) img.src = url;
+      }
+    }, () => {
+      opened.delete(pack); // the next one who wants it asks again
+    });
+    opened.set(pack, job);
+  }
+  return job;
+}
 
 const RETRY_MS = [1_500, 6_000, 20_000];
 
@@ -20,17 +52,29 @@ function load(name: string): HTMLImageElement | null {
   let img = images.get(name);
   if (img) return img;
   const url = urls.get(name);
-  if (!url || typeof Image === 'undefined') return null;
+  const pack = packOf.get(name);
+  if ((!url && !pack) || typeof Image === 'undefined') return null;
   img = new Image();
   img.decoding = 'async';
-  let tries = 0;
-  img.onerror = () => {
-    const wait = RETRY_MS[tries++];
-    if (wait !== undefined && !url.startsWith('data:')) setTimeout(() => (img!.src = `${url}?again=${tries}`), wait);
-  };
-  img.src = url;
   images.set(name, img);
+  names.set(img, name);
+  if (url) {
+    let tries = 0;
+    img.onerror = () => {
+      const wait = RETRY_MS[tries++];
+      if (wait !== undefined && !/^(data|blob):/.test(url)) setTimeout(() => (img!.src = `${url}?again=${tries}`), wait);
+    };
+    img.src = url;
+  } else void loadPack(pack!);
   return img;
+}
+
+/** Settles when the picture can be drawn without a pause, or cannot be had. */
+async function decoded(name: string): Promise<void> {
+  const img = load(name);
+  if (!img) return;
+  if (!img.src) await loadPack(packOf.get(name)!);
+  await img.decode().catch(() => undefined);
 }
 
 /** The decoded image, or null while it is missing or still loading. */
@@ -54,7 +98,7 @@ export function drawSprite(
   ctx: CanvasRenderingContext2D, name: string, x: number, y: number, w: number, h: number = w,
 ): boolean {
   let img: HTMLImageElement | null;
-  if (urls.has(heroOf(name))) {
+  if (hasSprite(heroOf(name))) {
     const m = ctx.getTransform();
     img = sharpSprite(name, Math.max(Math.abs(w) * Math.hypot(m.a, m.b), Math.abs(h) * Math.hypot(m.c, m.d)));
   } else img = sprite(name);
@@ -68,8 +112,8 @@ export function drawSprite(
  * left out: they cost memory, so they decode when something first draws that big.
  */
 export function preloadSprites(...prefixes: string[]): Promise<void> {
-  const wanted = [...urls.keys()].filter((n) => !n.includes('/hero/') && prefixes.some((p) => n.startsWith(p)));
-  return Promise.all(wanted.map((name) => load(name)?.decode().catch(() => undefined))).then(() => undefined);
+  const wanted = [...new Set([...urls.keys(), ...packOf.keys()])].filter((n) => !n.includes('/hero/') && prefixes.some((p) => n.startsWith(p)));
+  return Promise.all(wanted.map(decoded)).then(() => undefined);
 }
 
 const AT_ONCE = 3;
@@ -83,11 +127,14 @@ export function warmSprites(first: string[] = []): void {
     const i = first.findIndex((p) => n.startsWith(p));
     return i < 0 ? first.length : i;
   };
-  const queue = beside.filter((n) => !images.has(n) && !n.includes('/hero/')).sort((a, b) => rank(a) - rank(b));
+  const single = beside.filter((n) => !images.has(n) && !n.includes('/hero/')).map((n) => ({ at: rank(n), pack: '', name: n }));
+  const packed = Object.entries(packs).filter(([p]) => !opened.has(p)).map(([pack, list]) => ({ at: rank(list[0]!), pack, name: '' }));
+  const queue = [...single, ...packed].sort((a, b) => a.at - b.at);
   const next = (): void => {
-    const name = queue.shift();
-    const img = name && load(name);
-    if (!name) return;
+    const one = queue.shift();
+    if (!one) return;
+    if (one.pack) return void loadPack(one.pack).then(next);
+    const img = load(one.name);
     if (!img || img.complete) return next();
     img.addEventListener('load', next, { once: true });
     img.addEventListener('error', next, { once: true });

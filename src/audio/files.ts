@@ -4,10 +4,35 @@
  * rejects here, and the caller falls back to synthesis.
  */
 import { TAKES } from '../assets/sfx/takes';
+import { bytesOf, fetchRaw } from '../shared/pack';
+
+/** The build ships takes and stems in packs (vite.config.ts); the dev server serves them one by one. */
+function packFor(path: string): string | null {
+  const take = /^takes\/([A-Za-z]+)_/.exec(path);
+  if (take) return `takes-${(TAKES as Record<string, { group: string }>)[take[1]!]?.group ?? 'core'}`;
+  return path.startsWith('stems/') && !path.startsWith('stems/pack-') ? 'stems' : null;
+}
+
+const packs = new Map<string, Promise<Record<string, string>>>();
+
+function openPack(name: string): Promise<Record<string, string>> {
+  let job = packs.get(name);
+  if (!job) {
+    packs.set(name, (job = fetchRaw(`audio/pack/${name}.json`)));
+    job.catch(() => packs.delete(name));
+  }
+  return job;
+}
 
 export async function fetchAudio(path: string): Promise<ArrayBuffer> {
   // fetch() refuses file: URLs, noisily; do not even ask.
   if (typeof location !== 'undefined' && location.protocol === 'file:') throw new Error('no files from disk');
+  const pack = import.meta.env?.PROD ? packFor(path) : null;
+  if (pack) {
+    const data = (await openPack(pack))[path];
+    if (!data) throw new Error(`audio missing: ${path}`);
+    return bytesOf(data).buffer;
+  }
   const url = typeof document === 'undefined' ? `audio/${path}` : new URL(`audio/${path}`, document.baseURI).href;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`audio ${res.status}: ${path}`);
