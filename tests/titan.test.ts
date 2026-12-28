@@ -108,14 +108,14 @@ describe('the late Titans sleep longer', () => {
     return { ...s, titan: titan as SaveState['titan'] };
   };
 
-  it('wakes at 25, 300 and 900 rocks from the sixth place on, and as before until there', () => {
-    expect(TIERS.map((t) => wakeAt(t).join())).toEqual([...Array<string>(5).fill('25,100,300'), ...Array<string>(3).fill('25,300,900')]);
-    const h = setup(save([0, 0, 0, 0, 0, 299], [0, 0, 0, 0, 0, 1], { selectedTier: 6 }));
+  it('wakes at 25, 400 and 800 rocks from the sixth place on, and as before until there', () => {
+    expect(TIERS.map((t) => wakeAt(t).join())).toEqual([...Array<string>(5).fill('25,100,300'), ...Array<string>(3).fill('25,400,800')]);
+    const h = setup(save([0, 0, 0, 0, 0, 399], [0, 0, 0, 0, 0, 1], { selectedTier: 6 }));
     expect(entry(h, 6)).toMatchObject({ nextRank: 2, cracksToWake: 1, fights: 1 });
     crack(h);
     expect(h.of('titan-woke')).toEqual([{ type: 'titan-woke', tier: 6, rank: 2 }]);
     beat(h, 6);
-    expect(entry(h, 6)).toMatchObject({ nextRank: 3, cracksToWake: 600 });
+    expect(entry(h, 6)).toMatchObject({ nextRank: 3, cracksToWake: 400 });
   });
 
   it('what an old save had awake stays awake, now and after every later start', () => {
@@ -126,7 +126,7 @@ describe('the late Titans sleep longer', () => {
     h.reload();
     expect(entry(h, 7)).toMatchObject({ cracksToWake: 0, fights: 2 });
     beat(h, 7);
-    expect(entry(h, 7)).toMatchObject({ rank: 2, nextRank: 3, cracksToWake: 750 }); // this one had never been awake
+    expect(entry(h, 7)).toMatchObject({ rank: 2, nextRank: 3, cracksToWake: 650 }); // this one had never been awake
 
     const far = setup(old(400));
     beat(far, 7);
@@ -136,13 +136,13 @@ describe('the late Titans sleep longer', () => {
   });
 
   it('keeps nothing that slept, and nothing in a game begun since', () => {
-    expect(entry(setup(old(99)), 7)).toMatchObject({ nextRank: 2, cracksToWake: 201 });
+    expect(entry(setup(old(99)), 7)).toMatchObject({ nextRank: 2, cracksToWake: 301 });
     const h = setup(save([0, 0, 0, 0, 0, 0, 98], [0, 0, 0, 0, 0, 0, 1], { selectedTier: 7 }));
     for (let i = 0; i < 4; i++) crack(h);
     h.engine.flush();
     h.reload();
     expect(h.stored().titan.kept).toEqual([]);
-    expect(entry(h, 7)).toMatchObject({ nextRank: 2, cracksToWake: 198, fights: 1 });
+    expect(entry(h, 7)).toMatchObject({ nextRank: 2, cracksToWake: 298, fights: 1 });
   });
 
   it('counts for the long aim, for two tabs and for junk', () => {
