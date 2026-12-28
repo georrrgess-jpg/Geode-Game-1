@@ -458,7 +458,7 @@ type Picture = HTMLImageElement | HTMLCanvasElement;
  */
 const STAGE_LIGHT = 0.34;
 
-const lit = new SpriteCache(8, 2_400_000);
+const lit = new SpriteCache(8, 1_000_000);
 const litSince = new Map<string, number>();
 let edge: HTMLCanvasElement | null = null;
 

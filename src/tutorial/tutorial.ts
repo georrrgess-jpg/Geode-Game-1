@@ -717,7 +717,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     const now = s.tutorial ?? TUTORIAL_DONE;
     const running = now < TUTORIAL_DONE;
     if (s.totalCracks > KNOWS_TRAITS) for (const t of TRAIT_IDS) if (!s.tips.includes(TRAIT_TIP(t))) engine.markTip(TRAIT_TIP(t));
-    traitLabel.update(v, covered || finishing > 0 ? null : stageNow, tipSpeaks(v, running));
+    // (nor over the name of a place just reached, while that is still fading)
+    traitLabel.update(v, covered || finishing > 0 || find('arrival') ? null : stageNow, tipSpeaks(v, running));
     sincePay += dt;
     if (now !== step) {
       // left before the last step, or before it had begun: the lesson was skipped

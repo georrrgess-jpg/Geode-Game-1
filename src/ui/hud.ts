@@ -6,7 +6,7 @@ import { getCrystal, getTier } from '../data/catalog';
 import { createDigScreen } from '../dig/ui';
 import { createDigEntry } from '../dig/uiEntry';
 import { createTitanUi } from '../titan/uiEntry';
-import { arrivalTip, createTravel } from './travel';
+import { createTravel } from './travel';
 import { setWornSkin } from '../vault/skinArt';
 import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
@@ -335,11 +335,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   });
 
   const travel = createTravel(ui, {
-    busy: () => celebrations.active || rewards.active || digScreen.open || titanScreen.open || vaultScreen.open,
+    busy: () => celebrations.active || rewards.active || digScreen.open || titanScreen.open || vaultScreen.open || titleShown(),
     closeSheets: () => drawers.close(),
     rock: () => stageNow().geode,
     insets: () => ({ safeTop: topbar.offsetHeight, safeBottom: dock.node.offsetHeight }),
   });
+  travel.resume();
 
   // tests open every pop-up by name; the hook itself was put up by the engine
   if (window.__GEODE_DEBUG__) Object.assign(window.__GEODE_DEBUG__, { forceReveal, forceGranted: rewards.granted, forceDaily: rewards.daily });
@@ -728,7 +729,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     setClass(vaultEntry.node, 'is-asked', vault);
   }
 
-  const titleUp = (): boolean => travel.active || !!root.parentElement?.querySelector('[data-testid="title-screen"]');
+  const titleShown = (): boolean => !!root.parentElement?.querySelector('[data-testid="title-screen"]');
+  const titleUp = (): boolean => travel.active || titleShown();
 
   /** Between two blows on one rock, or with its weak spots waiting, the bench is not quiet. */
   const midRock = (view: RenderView): boolean => view.geode.hitsDone > 0 || view.megaSpots !== null;
@@ -910,8 +912,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         if (!inMenu && !fromReward) dock.show.prize(e.kind);
         break;
       case 'unlock-tier':
-        // the journey there comes first, then what the place brings; a place seen before (prestige) needs no card
-        if (!engine.state().tips.includes(arrivalTip(e.tier))) celebrations.push({ kind: 'tier', tier: e.tier }, true);
+        // the journey there tells what the place brings: one show, no card after it
+        travel.bought(e.tier);
         break;
       case 'select-tier':
         pop(banner, 1.12);
@@ -1069,6 +1071,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         dailyPending = false;
         greeting = 0;
         travel.cancel();
+        travel.resume();
         newcomer = engine.state().tutorial < TUTORIAL_DONE;
         sessionAge = 0;
         objective.reset();

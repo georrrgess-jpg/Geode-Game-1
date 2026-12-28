@@ -46,7 +46,7 @@ import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
   type Grip, type Posed, type SwingKeys,
 } from './hammerSwing';
-import { makeCanvas, pinDensity, rationed } from './geodeUtil';
+import { makeCanvas, pinDensity, rationed, setSpriteRoom } from './geodeUtil';
 import { tally } from './sprites';
 import { holdStones } from './fxImpact';
 import { Rehearsal, silentContext } from './rehearsal';
@@ -1041,6 +1041,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       setStage(l);
       canvas.width = Math.round(l.width * l.dpr);
       canvas.height = Math.round(l.height * l.dpr);
+      setSpriteRoom(canvas.width * canvas.height);
       sizeHeldRoom();
       repaintAll = true;
       ahead = null;
