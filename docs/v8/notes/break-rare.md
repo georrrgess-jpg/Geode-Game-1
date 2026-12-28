@@ -21,3 +21,5 @@ recut-fever: a stone won through all three cuts keeps its light 1.5 s (`RECUT_FU
   Peak of a strike: Common 2.6 to 4, Rare and Armoured 3.4 to 4.6, Golden 4 to 5.8, perk or Mega 4.5 to 6. So 3 screens is met only by plain rocks early
   in a streak. The room alone is 1 to 1.3; what is left to cut is the streak's fire and glow (0.7), the golden aura (0.47)
   and the coloured room behind a great find (0.47).
+- Gold Fever's pale nugget was cut straight at places 3 and 8: its mould is narrower (0.06 for 0.2) and fits its picture at all nine.
+- On low stages (slim news band) GOLDEN! and MEGA GEODE! are smaller, and a Mega leaves out its line of hits: the plate on it counts them.
