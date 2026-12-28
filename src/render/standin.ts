@@ -78,20 +78,6 @@ const TOOLS: Record<string, string> = {
 function mine(part: string): string {
   if (BORROWED[part]) return spriteUrl(BORROWED[part]) ?? NOTHING;
   if (TOOLS[part]) return svg(inked(TOOLS[part]));
-  const pit = /^tile-pit-(\w+)$/.exec(part);
-  if (pit) return svg(`<path d="M0 0h48v48H0z" fill="${DEPTHS[pit[1]!]?.[3] ?? '#2A1710'}"/>`, true);
-  const tile = /^tile-(\w+)-(\d)-(\d)$/.exec(part);
-  if (tile) {
-    const c = DEPTHS[tile[1]!]?.[Number(tile[2])] ?? '#A86234';
-    const marks = [
-      '<circle cx="13" cy="15" r="2.500"/><circle cx="33" cy="30" r="3"/><circle cx="18" cy="36" r="2"/>', '<path d="M2 26h20V8M22 26v20M22 18h24" fill="none" stroke-width="2.500"/>',
-      '<path d="M2 30l14-12 12 10 18-14M16 18V3M28 28l4 17" fill="none" stroke-width="3"/>',
-    ][Number(tile[2])]!;
-    return svg(`<rect x="1.500" y="1.500" width="45" height="45" rx="6" fill="${c}" stroke="${LINE}" stroke-width="2.500"/><path d="M6 6h36" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".3"/>`
-      + `<g fill="${LINE}" stroke="${LINE}" opacity=".32"${tile[3] === '1' ? ' transform="matrix(-1 0 0 1 48 0)"' : ''}>${marks}</g>`, true);
-  }
-  if (part.startsWith('crack-')) return svg(`<path d="M24 4l-4 12 7 7-5 9 4 12M27 23l12-4M22 32l-13 3${part.endsWith('2') ? 'M20 16L8 11M27 23l12 14' : ''}" fill="none" stroke="${LINE}" stroke-width="3" stroke-linecap="round"/>`, true);
-  if (part.startsWith('chunk-')) return svg(inked('<path d="M8 30l6-15 15-5 12 12-4 15-17 3z" fill="#A08366"/>'));
   const boss = /^boss-(\w+)/.exec(part);
   if (boss) {
     const c = DEPTHS[boss[1]!] ?? DEPTHS.soil!;

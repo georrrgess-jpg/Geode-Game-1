@@ -98,7 +98,9 @@ class Visit {
       for (const b of document.querySelectorAll('button, [role="button"], [role="tab"]')) {
         if (!seen(b)) continue;
         const label = (b as HTMLElement).innerText?.trim();
-        const drawn = !!label || [b, ...b.querySelectorAll('*')].some((e) => e instanceof SVGElement || (e instanceof HTMLImageElement && !broken(e))
+        // the floor of the mine draws a plain block of the rock's colour by itself; one that was dug away is a hole
+        const block = b.matches('.dg-cell') && (b.matches('.is-deep') || getComputedStyle(b, '::before').backgroundImage.includes('gradient'));
+        const drawn = !!label || block || [b, ...b.querySelectorAll('*')].some((e) => e instanceof SVGElement || (e instanceof HTMLImageElement && !broken(e))
           || (e instanceof HTMLCanvasElement && painted(e)) || (e !== b && getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && seen(e)) || paints(e) || paints(e, '::before') || paints(e, '::after'));
         if (!drawn) bad.add(`nothing on ${say(b)}`);
         if (!label && !b.getAttribute('aria-label') && !b.getAttribute('aria-labelledby') && !b.getAttribute('title') && !b.textContent?.trim()) bad.add(`no name for ${say(b)}`);
