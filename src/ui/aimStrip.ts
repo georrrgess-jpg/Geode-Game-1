@@ -1,0 +1,136 @@
+/** The long aim, in the slot of the way to the next place once there is no next place (aims.ts). It says one thing and
+ *  leads to where that is done. In a long quiet stretch it is named once on the goal bar, before the last place too. */
+import { MAX_TIER } from '../data/catalog';
+import { aimShare, createAimKeeper, type Aim } from '../game/aims';
+import { formatNum } from '../shared/theme';
+import type { GameEvent } from '../shared/types';
+import { isBuddyId } from '../buddy/roster';
+import { buddyPortrait } from '../buddy/portrait';
+import { openTitans } from '../titan/uiEntry';
+import { spriteImg } from './art';
+import { button, pop, setClass, setText, type UiContext } from './dom';
+import type { DrawerKind, OpenOptions } from './drawers';
+import { mapIcon, trophyIcon } from './icons';
+import { RANK, urgent } from './objective';
+
+export interface AimStrip {
+  node: HTMLElement;
+  /** `dt`: seconds of play. */
+  update(dt: number): void;
+  handle(e: GameEvent): void;
+}
+
+/** Read this often: it is about slow things. */
+const LOOK_EVERY = 0.5;
+/** Minutes in which only numbers grew, until the bar names the aim. */
+const QUIET = 10 * 60;
+/** Told from this place on: the first hour has enough to say. */
+const TELL_FROM = 4;
+/** A reached aim stands full for this long. */
+const DONE_FOR = 2.4;
+
+/** What makes a stretch of play not empty. */
+const isNews = (e: GameEvent): boolean =>
+  e.type === 'new-crystal' || e.type === 'unlock-tier' || e.type === 'buddy-hatched' || e.type === 'chapter-prize'
+  || e.type === 'titan-woke' || e.type === 'prestige' || e.type === 'buddy-mastery'
+  || (e.type === 'radiant' && e.isNew) || (e.type === 'titan-result' && e.newMedal);
+
+export const aimCount = (a: Aim): string => (a.need > 1 ? `${formatNum(a.have)}/${formatNum(a.need)}` : '');
+
+export function createAimStrip({ engine }: UiContext, open: (kind: DrawerKind, opts: OpenOptions, fromKeyboard: boolean) => void): AimStrip {
+  const keeper = createAimKeeper();
+  let aim: Aim | null = null;
+  let done: Aim | null = null;
+  let doneFor = 0;
+  let quiet = 0;
+  let wait = 0;
+  let said = '';
+  let drawn = '';
+  let all = 0; // seconds in which the last place still counts as just opened
+  let opened = 0; // how often that was
+
+  const go = (a: Aim, fromKeyboard: boolean): void => {
+    if (a.kind === 'record') openTitans();
+    else if (a.kind === 'buddy') open('buddies', {}, fromKeyboard);
+    else if (a.kind === 'level') open('road', {}, fromKeyboard);
+    else open('map', { tier: a.place }, fromKeyboard);
+  };
+  const face = (a: Aim): Node => {
+    if (a.buddy && isBuddyId(a.buddy)) return buddyPortrait(a.buddy, 28);
+    return spriteImg(a.place ? `map/${a.place}` : '', '', a.place ? mapIcon() : trophyIcon());
+  };
+
+  const node = button('next-strip aim-strip', '<span class="ns-track"><i class="ns-fill"></i><b></b></span><span class="ns-pic"></span>',
+    'long-aim', (ev) => { if (aim) go(aim, ev.detail === 0); });
+  node.hidden = true;
+  const words = node.querySelector('b')!;
+  const fill = node.querySelector<HTMLElement>('.ns-fill')!;
+  const pic = node.querySelector<HTMLElement>('.ns-pic')!;
+
+  // one line on the bar, once for each aim, and only when nothing else has happened for a good while
+  urgent(() => {
+    if (!aim || done || engine.state().unlockedTier < TELL_FROM || (all <= 0 && quiet < QUIET)) return null;
+    const a = aim;
+    return {
+      id: all > 0 ? `all-open-${opened}` : `aim-${a.id}`, rank: RANK.goal - 0.5, icon: () => (a.place ? mapIcon() : trophyIcon()),
+      label: all > 0 ? 'Every place is open. Next:' : 'Nearly yours', text: a.text, ratio: aimShare(a), go: () => go(a, false),
+    };
+  });
+
+  function draw(a: Aim, full: boolean): void {
+    const count = aimCount(a);
+    const text = full ? `${a.text}: done!` : count ? `${a.text}: ${count}` : a.text;
+    const key = `${a.id}|${text}`;
+    if (key === said) return;
+    said = key;
+    if (a.id !== drawn) {
+      drawn = a.id;
+      pic.replaceChildren(face(a));
+    }
+    setText(words, text);
+    fill.style.transform = `scaleX(${full ? 1 : aimShare(a).toFixed(3)})`;
+    node.setAttribute('aria-label', full ? text : `Your long aim: ${text}. Go there.`);
+  }
+
+  return {
+    node,
+    update(dt) {
+      quiet += dt;
+      all -= dt;
+      doneFor -= dt;
+      wait -= dt;
+      if (wait > 0) return;
+      wait = LOOK_EVERY;
+      const s = engine.state();
+      const shows = engine.costs().nextTier === null;
+      const { aim: next, reached } = keeper.look(s);
+      aim = next;
+      if (reached && shows && !node.hidden) {
+        done = reached;
+        doneFor = DONE_FOR;
+        pop(node, 1.04, 380);
+      } else if (doneFor <= 0) done = null;
+      const show = done ?? aim;
+      if (node.hidden !== (!shows || !show)) node.hidden = !shows || !show;
+      setClass(node, 'is-full', !!done);
+      if (show && shows) draw(show, !!done);
+    },
+    handle(e) {
+      if (isNews(e)) {
+        quiet = 0;
+        all = 0;
+        if (e.type === 'unlock-tier' && e.tier === MAX_TIER) {
+          all = 60;
+          opened++;
+        }
+      }
+      if (e.type === 'reset') {
+        keeper.reset();
+        aim = done = null;
+        quiet = 0;
+        all = 0;
+        said = drawn = '';
+      }
+    },
+  };
+}

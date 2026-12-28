@@ -29,10 +29,12 @@ import { reducedMotion, animate,
 import { installPass } from '../pass/ui';
 import { createDrawers, type DrawerKind, type OpenOptions } from './drawers';
 import {
-  buddyIcon, coinIcon, flameIcon, gearIcon, gemIcon, installIconDefs, keyIcon, lanternIcon, starIcon, trophyIcon, boostIcon,
+  buddyIcon, coinIcon, flameIcon, gearIcon, gemIcon, hammerIcon, installIconDefs, keyIcon, lanternIcon, starIcon, trophyIcon, boostIcon,
 } from './icons';
 import { createNest } from './nest';
 import { createNextStrip } from './nextStrip';
+import { createAimStrip } from './aimStrip';
+import { roundRocks } from '../game/aims';
 import { createObjective, type ObjectiveKind } from './objective';
 import { createRewardModals } from './rewardModals';
 import { chestGrade, chestPicture, parcelPicture } from './rewardScene';
@@ -259,7 +261,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   // The goal bar is the header's second row, directly under the wallet; the way to the next place runs along its foot.
   const nextStrip = createNextStrip(ui, (fromKeyboard) => open('map', {}, fromKeyboard));
-  topbar.append(objective.node, nextStrip.node);
+  const aimStrip = createAimStrip(ui, open);
+  topbar.append(objective.node, nextStrip.node, aimStrip.node);
   // The sell or re-cut offer stands over the upgrade cards and CRACK, clear of the new crystal.
   dock.node.append(recut.node);
 
@@ -330,6 +333,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   /** Play since a pop-up last covered the game, and since this visit began. */
   let sinceScreen = GIFT_GAP;
   let sessionAge = 0;
+  /** Rocks opened at the last look; -1 for a game just loaded. */
+  let rocksTold = -1;
   let newcomer = engine.state().tutorial < TUTORIAL_DONE;
   /** Set while the events of a claim are arriving: they are the prizes, not the player's own taps. */
   let fromReward = false;
@@ -832,6 +837,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     }
 
     syncStage(view);
+    if (!benchHidden()) aimStrip.update(dt);
+    const round = rocksTold < 0 ? null : roundRocks(rocksTold, s.totalCracks);
+    rocksTold = s.totalCracks;
+    if (round) icoToast('round', hammerIcon(), round.title, round.text);
     flyHome(view);
     dock.update(view);
     syncDots();
@@ -853,6 +862,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   function handle(e: GameEvent): void {
     /** A reveal caused from inside a sheet is shown at once. */
     const inMenu = drawers.kind !== null;
+    aimStrip.handle(e);
     switch (e.type) {
       // a claim announces itself first; what it grants follows in the same breath
       case 'level-reward':
@@ -1010,6 +1020,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         celebrations.push({ kind: 'prestige', shards: e.shards, total: engine.state().totalShards }, true);
         break;
       case 'reset':
+        rocksTold = -1;
         digScreen.hide();
         titanScreen.hide();
         vaultScreen.hide();
