@@ -269,6 +269,22 @@ function skeleton(body: TitanBody, drawn: boolean, calm: () => boolean): Rig {
     const [bx, by, bw, bh]: Box = c.box;
     ctx.drawImage(sheet, bx, by, bw, bh, (bx - c.joint[0]) / PX, (by - c.joint[1]) / PX, bw / PX, bh / PX);
   }
+  /** Soft dark behind an icicle, so it stands out from his crown of the same ice. A fill, not a picture: a frame has its budget. */
+  let dusk: CanvasGradient | null = null;
+  function shade(ctx: CanvasRenderingContext2D): void {
+    if (!dusk) {
+      dusk = ctx.createRadialGradient(0, 0, 3, 0, 0, 13);
+      dusk.addColorStop(0, 'rgba(6,16,34,0.85)');
+      dusk.addColorStop(0.5, 'rgba(6,16,34,0.6)');
+      dusk.addColorStop(1, 'rgba(6,16,34,0)');
+    }
+    ctx.save();
+    ctx.translate(0, 13);
+    ctx.scale(1, 1.75);
+    ctx.fillStyle = dusk;
+    ctx.fillRect(-13, -13, 26, 26);
+    ctx.restore();
+  }
   /** Draws one part where the last solve put it. */
   function part(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement | null, i: number, dx: number, dy: number, k: number): void {
     const o = i * 8;
@@ -606,6 +622,7 @@ function skeleton(body: TitanBody, drawn: boolean, calm: () => boolean): Rig {
         ctx.translate(p.x, p.y);
         ctx.rotate(p.turn * RAD);
         ctx.scale(p.scale, p.scale);
+        if (p.name === 'icicle' && !drawn && sheet) shade(ctx);
         drawCell(ctx, sheet, p.name);
         ctx.restore();
       }
