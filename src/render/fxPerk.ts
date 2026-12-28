@@ -34,7 +34,7 @@ const TINTS: Record<HammerId, Tint> = {
 };
 /** The picture that stands for what the perk brings. */
 const HERO: Record<HammerId, string> = {
-  magnet: 'icon/coin', guard: 'icon/skills', fever: 'icon/fever', prism: 'icon/gem', lucky: 'icon/gem',
+  magnet: 'icon/coin', guard: 'icon/shield', fever: 'icon/fever', prism: 'icon/gem', lucky: 'icon/gem',
   cosmic: 'icon/coin', drill: 'icon/chest', ember: 'icon/coin', starfall: 'icon/gem',
 };
 const FLAMES = 'icon/fever';
@@ -536,7 +536,7 @@ function drawPips(ctx: Ctx, view: RenderView, stage: Stage): void {
   }
   if (perk.shield) {
     ctx.globalAlpha = shown;
-    stamp(ctx, sprite('icon/skills'), stage.bar.x + stage.bar.w - 6, stage.bar.y - 13, 20);
+    stamp(ctx, sprite('icon/shield'), stage.bar.x + stage.bar.w - 6, stage.bar.y - 13, 20);
   }
   if (sparkAge < 0.32 && !still) {
     // the light of a Perfect goes from the blow to its pip
