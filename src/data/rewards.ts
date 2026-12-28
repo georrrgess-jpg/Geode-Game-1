@@ -284,9 +284,11 @@ export function rewardLabel(x: Reward): string {
     case 'chest': return x.amount === 1 ? 'Geode chest' : `${n} geode chests`;
     case 'hammer': return getHammer(x.hammer!).name;
     case 'fever': return 'Gold Fever';
-    case 'workshop': return `New bench: ${ERAS[x.era ?? 0]!.name}`;
+    case 'workshop': return `New bench${ERAS[x.era ?? 0] ? `: ${ERAS[x.era ?? 0]!.name}` : ''}`;
     case 'keys': return x.amount === 1 ? 'Vault key' : `${n} vault keys`;
     case 'skin': return skinById(x.skin ?? '')?.name ?? 'Hammer skin';
+    case 'egg': return x.epic ? 'Epic egg for your nest' : 'Egg for your nest';
+    case 'forge': return 'Free forge step';
   }
 }
 
@@ -300,7 +302,7 @@ export const UPGRADE_INFO = {
 export const BUDDY_FORMS = [
   { form: 0, level: 1, name: 'Pip the Cogling' },
   { form: 1, level: 5, name: 'Sprocket' },
-  { form: 2, level: 10, name: 'Brass Golem' },
+  { form: 2, level: 10, name: 'Moss Golem' },
   { form: 3, level: 15, name: 'Crystal Sprite' },
   { form: 4, level: 20, name: 'Star Automaton' },
 ] as const;

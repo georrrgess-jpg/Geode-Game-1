@@ -717,4 +717,4 @@ if __name__ == '__main__':
     if sys.argv[1:2] == ['arena']:
         arena(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0)
         sys.exit()
-    R.main('magma', build, SLOTS, CRACKS, SAME)
+    R.main('magma', build, SLOTS, CRACKS, SAME, feet=[(-14.2, 11.5, -0.4), (14.2, 11.5, -0.4)])

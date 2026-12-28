@@ -9,6 +9,7 @@ import { createTravel } from './travel';
 import { setWornSkin } from '../vault/skinArt';
 import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
+import { visit } from './ask';
 import {
   BOOST_MULT, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
@@ -284,7 +285,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   setWornSkin(engine.state().vault.worn);
   const vaultScreen = createVaultScreen(vaultLayer, ui);
   const vaultEntry = createVaultEntry(ui, { fx: fxLayer, screen: vaultLayer }, {
-    open: () => vaultScreen.show(),
+    open: () => {
+      visit('vault', engine);
+      vaultScreen.show();
+    },
     said: (amount, from) => icoToast('keys', keyIcon(), from, amount > 1 ? `+${amount} keys` : '+1 key'),
   });
   stageLayer.append(vaultEntry.node);
@@ -303,7 +307,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   // tests open every pop-up by name; the hook itself was put up by the engine
   if (window.__GEODE_DEBUG__) Object.assign(window.__GEODE_DEBUG__, { forceReveal, forceGranted: rewards.granted, forceDaily: rewards.daily });
 
-  let newCrystals = false;
   let dailyPending = false;
   let calmFor = 0;
   let breather = 0;
@@ -315,7 +318,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   let fromReward = false;
 
   function open(kind: DrawerKind, opts: OpenOptions, fromKeyboard: boolean): void {
-    if (kind === 'shelf') newCrystals = false;
     if (kind === 'shop') objective.sawShop();
     drawers.open(kind, { ...opts, fromKeyboard });
   }
@@ -651,22 +653,20 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     dock.offer(on);
   }
 
-  /** Finished things on the menu, most pressing first: only the first of them gets the dock's one bead. */
+  /** One badge on the stage, one bead in the dock and one light on the Vault, all chosen in one place (ask.ts). */
   function syncDots(): void {
-    const s = engine.state();
-    const road = engine.levelRoad();
-    // one dot, chosen together with the goal bar and the stage badge (ask.ts); a new find or a new start comes after those
-    const next = engine.costs().nextTier;
-    const bead: NavKey | null = objective.ask().dock ?? (newCrystals ? 'shelf'
-      : engine.prestigeInfo().eligible && !(next !== null && s.coins >= next) ? 'map' : null);
-    const claims = road.claimable.length;
-    const key = `${claims}|${bead}`;
-    if (key === cache.dots) return;
-    cache.dots = key;
+    const { stage, dock: key, dockCount, vault } = objective.ask();
+    const claims = engine.levelRoad().claimable.length;
+    const now = `${claims}|${stage}|${key}|${dockCount}|${vault}`;
+    if (now === cache.dots) return;
+    cache.dots = now;
     artisanDot.hidden = !claims;
     artisanDot.textContent = claims ? String(claims) : '';
     setClass(artisan, 'has-dot', claims > 0);
-    dock.bead(bead);
+    dock.bead(key, dockCount);
+    setClass(chestBtn, 'is-asked', stage === 'chest');
+    setClass(digEntry.node, 'is-asked', stage === 'dig');
+    setClass(vaultEntry.node, 'is-asked', vault);
   }
 
   const titleUp = (): boolean => travel.active || !!root.parentElement?.querySelector('[data-testid="title-screen"]');
@@ -702,7 +702,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (view.recutOffer || view.recut) return;
     if (split) {
       const r = split.result.rarity;
-      const held = (r === 'EPIC' || r === 'MYTHIC') && !split.result.isAuto;
+      const held = (r === 'EPIC' || r === 'MYTHIC' || split.result.isMega) && !split.result.isAuto; // (a Mega's find stays to the last)
       if (held || split.t < split.duration - FLIGHT_TIME) return;
     }
     const tab = dock.node.querySelector<HTMLElement>('[data-testid="shelf-btn"]');
@@ -865,7 +865,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'new-crystal': {
         const c = getCrystal(e.crystalId);
-        newCrystals = true;
         flights.push(c.id); // its show is on the stage: here it only goes home
         break;
       }
@@ -981,7 +980,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         toasts.clear();
         clearGoalNews();
         seenLook = 1;
-        newCrystals = false;
         dailyPending = false;
         travel.cancel();
         newcomer = true;

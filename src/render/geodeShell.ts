@@ -243,14 +243,26 @@ export function buildFracture(style: BreakStyle, seed: number, from: Pt, geo: Ge
       const far = d * (1 + off(d > 2 ? 0 : 0.16));
       return [cx + Math.cos(a) * far, cy + Math.sin(a) * far];
     }));
-    f.pieces.push(pieceOf(at[0]!, geo));
+    // every side is torn, and both of its neighbours share the very same tear
+    const torn = new Map<string, Pt[]>();
+    const side = (a: Pt, b: Pt): Pt[] => {
+      const there = `${a}|${b}`;
+      const hit = torn.get(there);
+      if (hit) return hit;
+      const line = jag([a, b], 0.15, 0.032);
+      torn.set(there, line);
+      torn.set(`${b}|${a}`, [...line].reverse());
+      return line;
+    };
+    const ringed = (corners: readonly Pt[]): Pt[] => corners.flatMap((p, i) => side(p, corners[(i + 1) % corners.length]!).slice(0, -1));
+    f.pieces.push(pieceOf(ringed(at[0]!), geo));
     for (let ring = 1; ring < at.length; ring++) {
       for (let i = 0; i < spokes; i++) {
         const j = (i + 1) % spokes;
         const quad = [at[ring - 1]![i]!, at[ring]![i]!, at[ring]![j]!, at[ring - 1]![j]!];
         if (!quad.some(inShell) && !inShell(pieceOf(quad, geo).mid)) continue;
-        f.pieces.push(pieceOf(quad, geo));
-        f.craze.push([quad[0]!, quad[1]!], [quad[0]!, quad[3]!]);
+        f.pieces.push(pieceOf(ringed(quad), geo));
+        f.craze.push(side(quad[0]!, quad[1]!), side(quad[0]!, quad[3]!));
       }
     }
     f.routes = [
@@ -279,18 +291,36 @@ export function buildFracture(style: BreakStyle, seed: number, from: Pt, geo: Ge
   return f;
 }
 
-/** Trace the first `k` (0 to 1) of a line. */
-export function traceTo(ctx: Ctx, pts: readonly Pt[], k: number): void {
-  let left = 0;
-  for (let i = 1; i < pts.length; i++) left += Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
-  left *= clamp(k);
-  ctx.moveTo(pts[0]![0], pts[0]![1]);
-  for (let i = 1; i < pts.length && left > 0; i++) {
-    const [ax, ay] = pts[i - 1]!;
-    const [bx, by] = pts[i]!;
-    const long = Math.hypot(bx - ax, by - ay);
-    const u = long > left ? left / long : 1;
-    ctx.lineTo(ax + (bx - ax) * u, ay + (by - ay) * u);
-    left -= long;
+const rail: number[] = [];
+/** The first `k` (0 to 1) of a line as a crack: `w` wide at the blow, of uneven width, and nothing at its tip. */
+export function traceCrack(ctx: Ctx, pts: readonly Pt[], k: number, w: number): void {
+  let long = 0;
+  for (let i = 1; i < pts.length; i++) long += Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
+  const end = long * clamp(k);
+  if (end <= 0) return;
+  rail.length = 0;
+  let at = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i]!;
+    const p = pts[Math.max(0, i - 1)]!;
+    const n = pts[Math.min(pts.length - 1, i + 1)]!;
+    const step = Math.hypot(x - p[0], y - p[1]);
+    if (at + step >= end && i) {
+      const u = (end - at) / (step || 1);
+      rail.push(p[0] + (x - p[0]) * u, p[1] + (y - p[1]) * u, 0, 0);
+      break;
+    }
+    at += step;
+    const d = Math.hypot(n[0] - p[0], n[1] - p[1]) || 1;
+    const half = (w / 2) * (1 - at / end) ** 0.65 * (i % 2 ? 1.25 : 0.8);
+    rail.push(x, y, (-(n[1] - p[1]) / d) * half, ((n[0] - p[0]) / d) * half);
   }
+  for (let i = 0; i < rail.length; i += 4) {
+    const x = rail[i]! + rail[i + 2]!;
+    const y = rail[i + 1]! + rail[i + 3]!;
+    if (i) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+  }
+  for (let i = rail.length - 4; i >= 0; i -= 4) ctx.lineTo(rail[i]! - rail[i + 2]!, rail[i + 1]! - rail[i + 3]!);
+  ctx.closePath();
 }

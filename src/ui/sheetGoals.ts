@@ -4,15 +4,16 @@
  */
 import { formatNum } from '../shared/theme';
 import type { GoalType, Reward } from '../shared/types';
-import { firstGoal, type FirstGoalId } from '../game/firstGoals';
+import { firstGoal } from '../game/firstGoals';
 import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
 import { HAND } from '../tutorial/hand';
 import { animate, burst, button, centreIn, el, flyIcons, reducedMotion, setClass, setText, slam, type UiContext } from './dom';
 import type { SheetFactory } from './drawers';
+import { FIRST_HOW, FIRST_ICON } from './goalNow';
 import {
-  buddyIcon, checkIcon, chestIcon, chevronIcon, cloverIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, giftIcon, goalsIcon,
-  hammerIcon, starIcon, streakIcon, trophyIcon,
+  checkIcon, chevronIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, giftIcon, goalsIcon,
+  hammerIcon, starIcon, streakIcon,
 } from './icons';
 import { button as kitButton, stateLine } from './kit';
 import { passPart, stampIcon, TASK_ICON } from '../pass/ui';
@@ -29,11 +30,6 @@ const picture = (name: string) => (): string => {
 export const GOAL_ICON: Record<GoalType, () => string> = {
   crack: geodeIcon, perfect: goalsIcon, jackpot: () => starIcon(), rare: picture('geode/1-rare'), streak: streakIcon, upgrade: hammerIcon,
   mega: picture('geode/1-golden'), fever: flameIcon, recut: crystalsIcon, coins: coinIcon,
-};
-
-export const FIRST_ICON: Record<FirstGoalId, () => string> = {
-  crack: geodeIcon, power: hammerIcon, perfect: goalsIcon, streak: streakIcon, crystals: crystalsIcon, fortune: cloverIcon,
-  rare: picture('geode/1-rare'), level: trophyIcon, pip: buddyIcon, chest: chestIcon,
 };
 
 // ====================================================================== the moment something big is collected
@@ -287,7 +283,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
     if (key !== first.key) {
       first.key = key;
       first.node.innerHTML = !g ? '' : `<span class="gw-show">${FIRST_ICON[g.id]()}<i>${HAND}</i></span>
-        <div class="gw-body"><h3>${g.title}</h3>${g.need > 1
+        <div class="gw-body"><h3>${g.title}</h3><p>${FIRST_HOW[g.id]}</p>${g.need > 1
           ? `<div class="gw-line"><span class="gw-bar"><i style="transform:translateX(${((have / g.need) * 100 - 100).toFixed(1)}%)"></i></span><small>${have} of ${g.need}</small></div>` : ''}</div>`;
     }
     first.node.hidden = !g;

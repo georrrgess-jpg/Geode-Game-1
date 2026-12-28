@@ -102,6 +102,18 @@ describe('two devices', () => {
     }
   });
 
+  it('keep the shards an older save had earned at the old price', () => {
+    for (const [lifetimeCoins, shards] of [[16.5e6, 1], [270e6, 2], [1.35e9, 3]] as const) {
+      const { forge: _f, chapters: _c, roadExtra: _r, buddies: _b, ...seven } = { ...device({ lifetimeCoins, shardFloor: 0 }) };
+      const other = { ...seven, vault: { ...seven.vault, keys: 4 }, titan: phone.titan, buddies: undefined };
+      const alone = sanitizeSave(JSON.parse(JSON.stringify(seven)), 2).shardFloor;
+      expect(alone).toBe(shards);
+      const merged = withOther(JSON.stringify(seven), otherCopy(JSON.stringify(other)))!;
+      expect(JSON.parse(merged).forge, 'the merge added the new sections').toBeDefined();
+      expect(sanitizeSave(JSON.parse(merged), 2).shardFloor).toBe(shards);
+    }
+  });
+
   it('leave a save alone that has nothing to gain', () => {
     const text = JSON.stringify(desk);
     expect(withOther(text, otherCopy(text))).toBe(text);

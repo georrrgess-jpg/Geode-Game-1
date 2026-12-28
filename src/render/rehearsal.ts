@@ -20,7 +20,7 @@ import { warmBanner } from './fxBanner';
 import { drawBreakBack, drawBreakFront, drawBreakNear, drawExit } from './fxBreak';
 import { celebrate, onBreak, onImpact, type Scene } from './fxCelebrations';
 import {
-  drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, revealColor, splitHold, stepAt, type Reveal,
+  drawFindShade, drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, revealColor, splitHold, stepAt, type Reveal,
 } from './fxReveal';
 import { warmGrades } from './fxGrade';
 import { warmPay } from './fxPay';
@@ -153,9 +153,9 @@ export class Rehearsal {
     const r = stage.geode.r;
     const rarity = g.hidden ?? g.rarity;
     const reveal = (miss: boolean, style: BreakStyle, shine: boolean): Reveal => ({
-      rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden, shine), seed: g.seed, crystal,
+      rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden, shine, g.isMega), seed: g.seed, crystal,
       twin: g.twinCrystalId ? getCrystal(g.twinCrystalId) : null, style, from: g.hidden ? g.rarity : null, quality: 3, grams: 888,
-      best: false, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, radiant: shine, newRadiant: shine, life: 9, settle: 0,
+      best: false, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, radiant: shine, newRadiant: shine, life: 9, settle: 0, mega: g.isMega,
     });
     const scene: Scene = {
       vfx, stage, layout, reduced: calm, lean: false, inFever: false, tier: g.tier, rarity, trait: g.trait, boost: false,
@@ -220,6 +220,7 @@ export class Rehearsal {
       drawGeodeFront(ctx, o);
       drawRevealFront(ctx, stage, rv, t, live.time, calm);
       drawBreakFront(ctx, stage, rv, t, g.tier, false, calm, layout.width);
+      drawFindShade(ctx, stage, rv, t);
       drawHero(ctx, stage, rv, t, live.time, calm);
       drawBreakNear(ctx, stage, rv, t, g.tier, calm);
       drawRevealPlate(ctx, stage, rv, t, calm);

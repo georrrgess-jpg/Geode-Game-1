@@ -40,11 +40,30 @@ COS, SIN = math.cos(TILT), math.sin(TILT)
 PI, TAU = math.pi, math.tau
 OUT = os.path.join(rig.ASSETS, 'place')
 
-QUIET = (235, 250, 545, 640)
-LAMP = (620, 215, 80)
-LANDMARK = (172, 300, 95)
+# On a 390 px phone rows 192 to 514 show between the canopy and the bench, on a tall one 111 to 581, and the
+# rock (radius 150 to 195) stands at column 379, rows 403 to 492: the scenery lives in the two side columns
+# and above row 240. The round buttons lie over columns 12 to 109 (rows 72 to 440) and 645 to 746 (rows 75 to 388),
+# the hammer over 554 to 750 from row 370 down: a landmark stands between those and the rock, its middle near
+# column 170 (rows 190 to 350) or 600 (rows 190 to 390). bgPlace.ts SPOTS holds where each one is.
+ROCK = (379, 415, 490)
 CLEAR = (150, 630)  # the front picture is empty between these columns
-BACK_KB, FRONT_KB = 110, 45
+BACK_KB, FRONT_KB = 170, 45
+CALM_SAT = 0.35
+
+# How each room is finished: the grey the clearing behind the rock settles at (0..255) and its tint, the air
+# that lies over what is far away and how thick, the mean value of the room round the clearing, and the landmark
+# (middle, half width, half height), which the clearing leaves alone.
+LOOKS = {
+    1: dict(clear=(44, '#3F7A58'), air=('#B09A58', 0.14), mean=0.42, mark=(612, 300, 74, 110)),
+    2: dict(clear=(48, '#4A6C88'), air=('#9CB2BE', 0.16), mean=0.44, mark=(162, 290, 44, 110)),
+    3: dict(clear=(36, '#96504C'), air=('#E0A890', 0.12), mean=0.43, mark=(150, 320, 66, 110)),
+    4: dict(clear=(42, '#38806E'), air=('#2F6E68', 0.14), mean=0.36, mark=(176, 270, 74, 74)),
+    5: dict(clear=(44, '#2F7480'), air=('#4C8C98', 0.16), mean=0.40, mark=(134, 300, 62, 120)),
+    6: dict(clear=(40, '#56606E'), air=('#4C5460', 0.14), mean=0.33, mark=(163, 230, 76, 90)),
+    7: dict(clear=(40, '#3A7A58'), air=('#2C5C4A', 0.1), mean=0.37, mark=(170, 278, 70, 76)),
+    8: dict(clear=(38, '#30607C'), air=('#2C5070', 0.16), mean=0.34, mark=(604, 268, 68, 92)),
+    9: dict(clear=(42, '#2C7E88'), air=('#48A8A8', 0.24), mean=0.44, mark=(168, 270, 74, 110)),
+}
 
 lin = rig.linear
 _target = {'front': False}
@@ -90,7 +109,9 @@ def reset(samples=24, ambient=0.55, key=2.6, key_color=(1.0, 0.93, 0.82)):
     scene.cycles.max_bounces = 5
     scene.cycles.transparent_max_bounces = 32  # one for every haze, halo and shaft a ray crosses
     scene.render.threads_mode = 'FIXED'
-    scene.render.threads = 2
+    scene.render.threads = int(os.environ.get('PLACES_THREADS', 2))
+    scene.cycles.use_adaptive_sampling, scene.cycles.adaptive_threshold = True, 0.04
+    scene.render.use_persistent_data = True
     scene.view_settings.view_transform = 'Standard'
     _target['front'] = False
     _floor.update(z=3.4, far=12.0)
@@ -496,6 +517,14 @@ def box(material, pos=(0, 0, 0), size=(1, 1, 1), turn=0.0, bevel=0.03, taper=1.0
     return obj('box', bm, material, bevel=bevel)
 
 
+def lathe_disc(material, pos, r, thick=0.05, seg=48):
+    """A flat round plate facing the viewer."""
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r, depth=thick)
+    bmesh.ops.transform(bm, matrix=Matrix.Translation(Vector(pos)) @ Matrix.Rotation(PI / 2, 4, 'X'), verts=bm.verts[:])
+    return obj('plate', bm, material)
+
+
 def torus(material, pos=(0, 0, 0), major=0.5, minor=0.1, upright=False, seg=48, arc=TAU, start=0.0):
     """A ring lying flat, or standing and facing the viewer with upright=True."""
     bm = bmesh.new()
@@ -716,20 +745,30 @@ def _smooth(t):
     return t * t * (3 - 2 * t)
 
 
-def _masks(w, h):
-    """Quiet-zone masks (tight and wide feather) and the lamp mask at this picture size."""
+def _clearing(w, h):
+    """1 behind the rock wherever a screen may put it, 0 from 380 px out."""
     k = w / W
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     xx, yy = (xx + 0.5) / k, (yy + 0.5) / k
-    x0, y0, x1, y1 = QUIET
-    dx = np.maximum(np.maximum(x0 - xx, xx - x1), 0)
-    dy = np.maximum(np.maximum(y0 - yy, yy - y1), 0)
-    d = np.hypot(dx, dy)
-    lx, ly, lr = LAMP
-    lamp = 1 - _smooth((np.hypot(xx - lx, yy - ly) - lr * 0.6) / (lr * 0.9))
-    r = np.hypot((xx - W / 2) / (W * 0.62), (yy - H * 0.5) / (H * 0.62))
-    vignette = 1 - 0.12 * _smooth((r - 0.45) / 0.85)
-    return 1 - _smooth(d / 60), 1 - _smooth(d / 110), lamp, vignette, (dx + dy) == 0
+    cx, y0, y1 = ROCK
+    up = np.maximum(y0 - yy, 0)
+    d = np.hypot(xx - cx, np.maximum(up, np.maximum(yy - y1, 0)))
+    # upward it ends sooner: over the crown of the rock the sky may be bright again
+    return d, 1 - _smooth((d - 180) / (205 - 95 * _smooth(up / np.maximum(d, 1) * 1.1)))
+
+
+def _spared(w, h, mark):
+    """1 on the landmark, 0 a little way round it: it stands beside the rock and keeps its light."""
+    if not mark:
+        return 0.0
+    k = w / W
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    x, y, rx, ry = mark
+    return 1 - _smooth((np.hypot(((xx + 0.5) / k - x) / rx, ((yy + 0.5) / k - y) / ry) - 0.85) / 0.5)
+
+
+def _grey(a):
+    return a @ np.array([0.299, 0.587, 0.114], np.float32)
 
 
 def _sv(a):
@@ -737,33 +776,81 @@ def _sv(a):
     return float(np.mean((hi - lo) / np.maximum(hi, 1e-4))), float(np.mean(hi))
 
 
-def grade(img):
-    """The shared finish: gentle bloom, calm quiet zone, dimmer lamp zone, vignette."""
+def _blur(a, r):
+    a = np.clip(a, 0, 1)
+    return np.asarray(Image.fromarray((a * 255 + 0.5).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), np.float32) / 255
+
+
+def grade(img, depth, look):
+    """The shared finish: air and softness with distance, a gentle bloom, one mean value for all rooms, and the
+    clearing: the scene itself goes deep and even behind the rock instead of vanishing in a patch of fog."""
     img = img.convert('RGB')
     w, h = img.size
     k = w / W
-    tight, wide, lamp, vignette, core = _masks(w, h)
     a = np.asarray(img, np.float32) / 255
-    bright = np.clip((a.max(-1, keepdims=True) - 0.72) / 0.28, 0, 1) * a
-    soft = Image.fromarray((bright * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(13 * k))
-    b = np.asarray(soft, np.float32) / 255
-    a = 1 - (1 - a) * (1 - b * 0.38)
-    # quiet zone: softer, flatter, greyer, and pulled into the value range every crystal reads on
-    q = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2 * k))
-    # contrast shrinks around the nearby colour, not the zone's: a bright sky at its edge must not go muddy
-    near = np.asarray(q.filter(ImageFilter.GaussianBlur(45 * k)), np.float32) / 255
-    q = np.asarray(q, np.float32) / 255
-    q = near + (q - near) * 0.8
-    grey = (q @ np.array([0.3, 0.59, 0.11], np.float32))[..., None]
-    sat, _ = _sv(np.clip(q[core], 0, 1))
-    q = grey + (q - grey) * min(0.75, 0.75 * 0.5 / max(sat, 0.01))
-    a += (q - a) * tight[..., None]
-    _, val = _sv(np.clip(a[core], 0, 1))
-    pull = min(max(val, 0.31), 0.405) / max(val, 0.01)
-    a *= 1 + (pull - 1) * wide[..., None]
-    a *= 1 - 0.15 * lamp[..., None]
-    a *= vignette[..., None]
+    far = _smooth((depth - 5.0) / 5.0)[..., None]
+    tone, thick = look['air']
+    a = a + (np.array(lin(tone)[:3], np.float32) ** (1 / 2.2) - a) * far * thick
+    d, m = _clearing(w, h)
+    m = m * (1 - _spared(w, h, look.get('mark')))
+    # one soft lens: the far layer is out of focus, and so is everything in the middle
+    lens = np.maximum(far[..., 0], 0.75 * m)[..., None]
+    a = a + (_blur(a, 2.6 * k) - a) * lens
+    a = 1 - (1 - a) * (1 - _blur(np.clip((a.max(-1, keepdims=True) - 0.68) / 0.32, 0, 1) * a, 14 * k) * 0.42)
+    # the room round the clearing, above the bench line, comes to its mean by a curve that keeps black and white
+    yy = (np.arange(h) + 0.5) / k
+    seen = (m < 0.15) & ((yy > 130) & (yy < 580))[:, None]
+    bend = 1.0
+    for _ in range(5):
+        v = float((np.clip(a, 0, 1).max(-1)[seen] ** bend).mean())
+        bend *= math.log(look['mean']) / math.log(max(0.02, min(0.98, v)))
+    a = np.clip(a, 0, 1) ** bend
+    # bending the curve down makes colours shout: give back what it added
+    a = np.clip(_grey(a)[..., None] + (a - _grey(a)[..., None]) * min(1.1, bend ** -0.35), 0, 1)
+    near = _blur(a, 42 * k)
+    want, tint = look['clear']
+    tint = np.array(lin(tint)[:3], np.float32) ** (1 / 2.2)
+    flat = tint * (want / 255 / _grey(tint))
+    scale = np.clip(want / 255 / np.maximum(_grey(near), 0.02), 0.15, 1.6)[..., None]
+    q = near * scale + (a - near) * np.minimum(scale, 1) * 0.7
+    q = np.clip(q + (flat - q) * 0.34, 0, 1)
+    # quiet colour too: nothing behind the rock is more saturated than CALM_SAT
+    top = q.max(-1, keepdims=True)
+    q = top - (top - q) * np.minimum(1, CALM_SAT / np.maximum((top - q.min(-1, keepdims=True)) / np.maximum(top, 0.01), 0.01))
+    a = a + (q - a) * m[..., None]
+    r = np.hypot((np.arange(w) + 0.5) / w - 0.5, ((np.arange(h) + 0.5) / h - 0.46)[:, None])
+    a *= (1 - 0.16 * _smooth((r - 0.42) / 0.3))[..., None]
     return Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
+
+
+CARDS = ('sky', 'haze', 'halo', 'shaft', 'shade', 'card', 'beam')
+
+
+def _depth(w, h):
+    """World depth of what each pixel shows; cards of light and air do not count, and the sky is far."""
+    scene = bpy.context.scene
+    m = bpy.data.materials.new('depth')
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(nt.nodes.new('ShaderNodeNewGeometry').outputs['Position'], sep.inputs[0])
+    em = nt.nodes.new('ShaderNodeEmission')
+    nt.links.new(_math(nt, 'MULTIPLY', _math(nt, 'ADD', sep.outputs['Y'], 4.0), 1 / 20), em.inputs['Color'])
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    nt.links.new(em.outputs[0], out.inputs['Surface'])
+    hidden = [o for o in scene.objects if o.name.split('.')[0] in CARDS and not o.hide_render]
+    for o in hidden:
+        o.hide_render = True
+    layer = bpy.context.view_layer
+    layer.material_override, scene.render.film_transparent, scene.cycles.use_denoising = m, True, False
+    img = _shoot(w, h, 4)
+    layer.material_override, scene.render.film_transparent, scene.cycles.use_denoising = None, False, True
+    for o in hidden:
+        o.hide_render = False
+    a = np.asarray(img, np.float32) / 255
+    v = np.where(a[..., 0] <= 0.04045, a[..., 0] / 12.92, ((a[..., 0] + 0.055) / 1.055) ** 2.4) * 20 - 4
+    return np.where(a[..., 3] > 0.5, v, 16.0)
 
 
 def _shoot(w, h, samples):
@@ -779,7 +866,7 @@ def _shoot(w, h, samples):
 
 def _export(img, path, limit_kb, **kw):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    quality = 82
+    quality = 90
     while True:
         img.save(path, 'WEBP', quality=quality, method=6, **kw)
         if os.path.getsize(path) <= limit_kb * 1000 or quality <= 40:
@@ -796,19 +883,12 @@ def _show(want_front):
 
 
 def mock(img):
-    """A copy with stand-ins for what the game draws on top: bench, geode, lamp."""
+    """What a 390 px phone shows of it, with grey stand-ins for the rock and the bench."""
     k = img.width / W
     img = img.convert('RGB').copy()
     d = ImageDraw.Draw(img)
-
-    def disc(x, y, r, fill):
-        d.ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], fill=fill)
-
-    d.rectangle([0, 585 * k, img.width, img.height], fill='#7A4B2A')
-    disc(390, 480, 170, '#6E6A70')
-    disc(390, 480, 100, '#8C8890')
-    d.line([620 * k, 100 * k, 620 * k, 170 * k], fill='#5A4020', width=2)
-    d.polygon([(p[0] * k, p[1] * k) for p in ((590, 170), (650, 170), (690, 235), (550, 235))], fill='#F0B63C')
+    d.rectangle([0, 514 * k, img.width, img.height], fill='#8A5A34')
+    d.ellipse([(379 - 178) * k, (428 - 170) * k, (379 + 178) * k, (428 + 158) * k], fill='#A39C92')
     return img
 
 
@@ -820,20 +900,32 @@ def render_back(tier, preview=None):
     scene.camera.data.ortho_scale = H / PX
     _aim(H / 2)
     t = time.time()
+    w, h = (W // 2, H // 2) if preview else (W, H)
+    raw = _shoot(w, h, 10 if preview else scene.cycles.samples)
+    depth = _depth(w, h)
+    # raw and depth are kept, so that the finish can be tuned without rendering again
+    keep = preview or os.environ.get('GEAR_SCRATCH') or tempfile.gettempdir()
+    os.makedirs(keep, exist_ok=True)
+    np.savez_compressed(os.path.join(keep, f'{tier}-{"small" if preview else "raw"}.npz'), rgb=np.asarray(raw.convert('RGB')), depth=depth.astype(np.float16))
+    finish_back(tier, raw, depth, preview)
+    print(f'place {tier} back {time.time() - t:.0f} s', flush=True)
+
+
+def finish_back(tier, raw, depth, preview=None):
+    img = grade(raw, depth, LOOKS[tier])
     if preview:
-        raw = _shoot(W // 2, H // 2, 12)
-        img = grade(raw)
-        os.makedirs(preview, exist_ok=True)
         img.save(os.path.join(preview, f'{tier}-back.png'))
         mock(img).save(os.path.join(preview, f'{tier}-mock.png'))
     else:
-        raw = _shoot(W, H, scene.cycles.samples)
-        img = grade(raw)
         _export(img, os.path.join(OUT, f'{tier}-back.webp'), BACK_KB)
-    s, v = _sv(np.asarray(raw.convert('RGB'), np.float32)[_masks(*raw.size)[4]] / 255)
-    print(f'place {tier} back {time.time() - t:.0f} s, quiet zone before the finish: value {v:.2f} sat {s:.2f}',
-          flush=True)
     return img
+
+
+def refinish(tier, preview=None):
+    """Only the finish again, from what the last render left behind."""
+    keep = preview or os.environ.get('GEAR_SCRATCH') or tempfile.gettempdir()
+    z = np.load(os.path.join(keep, f'{tier}-{"small" if preview else "raw"}.npz'))
+    finish_back(tier, Image.fromarray(z['rgb']), z['depth'].astype(np.float32), preview)
 
 
 def _contact(w):
@@ -888,6 +980,18 @@ def render_front(tier, preview=None):
     return img
 
 
+def life_picture(tier, build, half, size=256):
+    """Something of a place that moves by itself: built round the origin, seen straight from the front on a clear film."""
+    scene = bpy.context.scene
+    build()
+    cam = scene.camera
+    cam.rotation_euler, cam.location, cam.data.ortho_scale = (PI / 2, 0, 0), (0, -30, 0), half * 2
+    scene.render.film_transparent = True
+    img = _shoot(size, size, 32)
+    _export(img, os.path.join(OUT, f'{tier}-life.webp'), 40, alpha_quality=90, exact=False)
+    return img
+
+
 def check(tier):
     """Measure the finished files. Exits non-zero when one breaks the shared rules."""
     bad = []
@@ -895,20 +999,21 @@ def check(tier):
     img = Image.open(path)
     kb = os.path.getsize(path) / 1000
     a = np.asarray(img.convert('RGB'), np.float32) / 255
-    sat, val = _sv(a[_masks(*img.size)[4]])
-    lx, ly, lr = LAMP
-    yy, xx = np.mgrid[0:img.height, 0:img.width]
-    zone = a[np.hypot(xx - lx, yy - ly) < lr].max(-1)
-    print(f'place {tier}: back {img.size} {kb:.1f} KB | quiet value {val:.2f} sat {sat:.2f} | '
-          f'lamp value {zone.mean():.2f} spread {zone.std():.2f}')
+    d, m = _clearing(*img.size)
+    ring = _grey(a)[(d > 150) & (d < 215)] * 255
+    sat, _ = _sv(a[d < 215])
+    rows = np.arange(img.height)[:, None]
+    _, val = _sv(a[(m < 0.15) & (rows > 130) & (rows < 580)])
+    print(f'place {tier}: back {img.size} {kb:.1f} KB | clearing grey {ring.mean():.0f} (95 % below '
+          f'{np.percentile(ring, 95):.0f}) sat {sat:.2f} | room value {val:.2f}')
     if img.size != (W, H) or kb > BACK_KB:
         bad.append('back size')
+    if np.percentile(ring, 95) > 75:
+        bad.append('clearing not deep')
+    if sat > 0.4:
+        bad.append('clearing saturation')
     if not 0.25 <= val <= 0.45:
-        bad.append('quiet value')
-    if sat >= 0.45:
-        bad.append('quiet saturation')
-    if zone.mean() > 0.8 or zone.std() > 0.2:
-        bad.append('lamp zone too bright or busy')
+        bad.append('room value')
     path = os.path.join(OUT, f'{tier}-front.webp')
     img = Image.open(path).convert('RGBA')
     kb = os.path.getsize(path) / 1000
@@ -926,7 +1031,7 @@ def check(tier):
 
 def run(places, argv=None):
     """The command line both place scripts share: `<script>.py 2 1`, `<script>.py 2 --preview DIR`,
-    plus --back or --front for one of the two pictures and --check to only measure."""
+    plus --back or --front for one of the two pictures, --finish to only grade again and --check to only measure."""
     args = list(sys.argv[1:] if argv is None else argv)
     preview = None
     if '--preview' in args:
@@ -936,12 +1041,14 @@ def run(places, argv=None):
     flags = {a for a in args if a.startswith('--')}
     tiers = [int(a) for a in args if not a.startswith('--')] or sorted(places)
     for tier in tiers:
-        if '--check' not in flags:
+        if '--finish' in flags:
+            refinish(tier, preview)
+        elif '--check' not in flags:
             reset()
             places[tier]()
             if '--front' not in flags:
                 render_back(tier, preview)
             if '--back' not in flags:
                 render_front(tier, preview)
-        if not preview and not flags - {'--check'}:
+        if not preview and not flags - {'--check', '--finish'}:
             check(tier)

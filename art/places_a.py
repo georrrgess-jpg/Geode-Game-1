@@ -93,49 +93,45 @@ def lighthouse(px, py, y, s=1.0):
 
 
 def cliffs():
-    pl.reset(ambient=0.6, key=3.1, key_color=(1.0, 0.88, 0.7))  # the last hour before sunset
-    basalt = pl.mat('basalt', ['#2B4D78', '#3F6890', '#5C8AB2'], 0.9, 0.26, 0.1, coat=0.8)
-    shade = pl.mat('shade', ['#3A5877', '#4A6C8B', '#5E82A0'], 0.9, 0.6, 0.06)
-    moss = pl.mat('moss', ['#2C8268', '#4FB07E', '#A5DE8E'], 3.0, 0.7, 0.3)
-    sea = pl.mat('sea', ['#1E5470', '#2F7388', '#5C97A0'], 1.6, 0.14, 0.5, coat=0.5, stretch=(0.35, 1.6, 1))
-    foam = pl.rig.material('foam', '#FFF1DC', rough=0.5, emit='#FFD9A6', emit_strength=0.3)
+    pl.reset(ambient=0.5, key=2.3, key_color=(1.0, 0.9, 0.76))  # a clear, windy evening by the sea
+    basalt = pl.mat('basalt', ['#445666', '#5E7282', '#84969E'], 0.9, 0.3, 0.1, coat=0.7)
+    shade = pl.mat('shade', ['#2B3A48', '#374857', '#4A5C6A'], 0.9, 0.6, 0.06)
+    moss = pl.mat('rust', ['#8A4522', '#C26A30', '#E8A052'], 2.4, 0.6, 0.3)  # rust lichen on the caps
+    sea = pl.mat('sea', ['#3C5A6C', '#5A7C8C', '#A8BEC4'], 1.6, 0.12, 0.5, coat=0.5, stretch=(0.35, 1.6, 1))
+    foam = pl.rig.material('foam', '#F4F1E6', rough=0.5, emit='#E8EEF0', emit_strength=0.35)
     amber = pl.gem('#FFA31A', 0.6)
-    pl.rim('#FF8E2E', 5.0)
-    pl.sky('#3F93B8', '#FFA45C', '#FFCB74', [(640, 446, 240, '#FFC45E'), (640, 446, 62, '#FFF9E2')], high='#EFA48C')
-    pl.awning('#FFF0D2', '#F0982C')
-    puff = pl.mat('puff', ['#F3A878', '#FFD2A4', '#FFE9CC'], 0.7, 0.9, 0.0, emit=0.25)
-    cloud(puff, 462, 188, 24, 0.5, 1)
-    cloud(puff, 300, 176, 26, 0.36, 2)
-    cloud(puff, 742, 292, 24, 0.42, 3)
+    pl.rim('#FFC48A', 2.6)
+    pl.sky('#4C7088', '#B8C8C4', '#F2DDB4', [(700, 360, 260, '#FFF0CC'), (40, 380, 200, '#F6E4C0')], high='#7A9CAC')
+    pl.awning('#FFF0D2', '#C4662C')
+    puff = pl.mat('puff', ['#A9B4B8', '#E0DCD0', '#FFF4E0'], 0.7, 0.9, 0.0, emit=0.25)
+    cloud(puff, 566, 214, 24, 0.5, 1)
+    cloud(puff, 250, 190, 26, 0.36, 2)
+    cloud(puff, 716, 268, 24, 0.36, 3)
     pl.ground(None, 3.55, 14.0, material=sea, lump=0.03)
-    # far headland, a row of soft blue columns stepping down to the sea behind the geode
-    steps = [(-60, 190), (235, 206), (300, 236), (390, 212), (470, 236), (535, 272), (575, 322), (605, 390), (630, 520)]
+    # the great stack behind the rock: columns that rise like organ pipes
+    steps = [(196, 520), (222, 420), (250, 330), (290, 268), (340, 232), (400, 222), (470, 238), (520, 280), (556, 350), (590, 430), (612, 520)]
 
     def headland(px, y):
         for (ax, ay), (bx, by) in zip(steps, steps[1:]):
-            if px <= bx:
+            if ax <= px <= bx:
                 return ay + (by - ay) * (px - ax) / (bx - ax)
         return None
 
-    columns(shade, None, ((-40, 628), (9.0, 10.2)), 0.36, headland, 5, jitter=0.14)
-    pl.haze('#7FA6B4', 7.0, 330, 540, 0.4)
-    pl.halo(648, 440, 170, '#FF9A3A', 8.5, 0.5)
-    pl.halo(648, 520, 60, '#FFC46A', 6.0, 0.8)
-    # the lighthouse stands on the nearest, highest steps
-    stand = [(-40, 215), (40, 250), (78, 330), (112, 372), (232, 372), (262, 440), (300, 520), (330, 580)]
+    columns(shade, None, ((196, 612), (9.0, 10.2)), 0.34, headland, 5, jitter=0.16)
+    pl.haze('#A9BEC6', 7.0, 380, 560, 0.4)
+    # the lighthouse stands on the nearest, highest steps, in the gap between the round buttons and the rock
+    stand = [(-40, 330), (30, 348), (86, 376), (130, 386), (200, 390), (216, 436), (240, 520), (270, 590)]
 
     def stack(px, y):
         for (ax, ay), (bx, by) in zip(stand, stand[1:]):
             if px <= bx:
-                if 112 <= px <= 232:
-                    return 372 + (4.0 - y) * 26
-                return ay + (by - ay) * (px - ax) / (bx - ax) + (4.0 - y) * 30
+                return ay + (by - ay) * (px - ax) / (bx - ax) + (4.0 - y) * 28
         return None
 
-    columns(basalt, moss, ((-40, 325), (3.0, 5.0)), 0.33, stack, 8, jitter=0.06)
-    lighthouse(172, 388, 3.75, 1.1)
-    pl.halo(172, 250, 95, '#FFB65A', 1.0, 0.55)
-    low = [(655, 560), (675, 500), (705, 430), (745, 360), (800, 318), (860, 305)]
+    columns(basalt, moss, ((-40, 268), (3.0, 5.0)), 0.3, stack, 8, jitter=0.07)
+    lighthouse(165, 388, 3.75, 1.16)
+    pl.halo(165, 240, 90, '#FFC87A', 1.0, 0.5)
+    low = [(590, 590), (616, 520), (646, 452), (684, 392), (726, 350), (770, 322), (860, 300)]
 
     def right(px, y):
         for (ax, ay), (bx, by) in zip(low, low[1:]):
@@ -143,17 +139,17 @@ def cliffs():
                 return ay + (by - ay) * (px - ax) / (bx - ax) + (5.0 - y) * 26
         return None
 
-    columns(basalt, moss, ((655, 840), (3.6, 5.4)), 0.33, right, 13, jitter=0.08)
-    pl.haze('#E2A06C', 2.7, 440, 620, 0.2)
+    columns(basalt, moss, ((590, 850), (3.6, 5.4)), 0.3, right, 13, jitter=0.1)
     # hexagon pavement at the water's edge, running under the bench
-    columns(basalt, moss, ((-40, 830), (-2.4, 2.2)), 0.42,
-            lambda px, y: pl.pixel((0, y, pl.floor(y)))[1] - 14 - 26 * abs(px - 390) / 390, 21, cap_from=0.75,
+    columns(basalt, moss, ((-40, 830), (-2.4, 1.6)), 0.42,
+            lambda px, y: pl.pixel((0, y, pl.floor(y)))[1] - 6 - 26 * abs(px - 390) / 390, 21, cap_from=0.75,
             jitter=0.07)
     rnd = random.Random(4)
-    for i in range(26):
-        px = rnd.uniform(-10, 790)
-        p = pl.on_floor(px, rnd.uniform(2.4, 3.4))
-        pl.ball(foam, p, rnd.uniform(0.04, 0.09), (2.4, 1, 0.5), 2)
+    for i in range(70):  # surf at the feet of the cliffs
+        side = i % 3
+        px = rnd.uniform(196, 268) if side == 0 else rnd.uniform(560, 640) if side == 1 else rnd.uniform(-10, 790)
+        p = pl.on_floor(px, rnd.uniform(2.6, 4.4) if side == 2 else rnd.uniform(3.4, 4.6))
+        pl.ball(foam, p, rnd.uniform(0.025, 0.06), (3.2, 1, 0.4), 2)
     with pl.front():
         # the two ends are cousins, not mirror images
         for px, foot, top, r in [(12, 712, 616, 0.32), (62, 716, 642, 0.27), (28, 724, 678, 0.27),
@@ -213,8 +209,33 @@ def reeds(blade, head, pos, h, seed, n=7, tails=3):
         pl.rod(head, b - d * 0.26 * h, b - d * 0.02 * h, 0.055 * h, None, 16, 0.02)
 
 
+WHEEL = (-0.3, 0.2, 0.5)  # on the front of the mill: across, up, radius
+
+
+def mill_wheel(at, r):
+    """The big wheel, seen from the front."""
+    rimwood = pl.mat('rimwood', ['#A85420', '#D98A40', '#F0B060'], 3.0, 0.35, 0.1, coat=0.5)
+    dark = pl.mat('spoke', ['#5E3418', '#8A5228', '#A96A36'], 3.0, 0.45, 0.2, coat=0.35)
+    brass = pl.gold('#FFC347', 0.22)
+    wx, wy, wz = at
+    for y in (wy - 0.1, wy + 0.1):
+        pl.torus(rimwood, (wx, y, wz), r * 0.9, r * 0.075, True, 48)
+    pl.torus(dark, (wx, wy - 0.1, wz), r * 0.5, r * 0.05, True, 40)
+    for i in range(12):
+        a = i / 12 * TAU + 0.13
+        o = pl.box(rimwood, (0, 0, -0.14 * r), (0.11 * r, 0.27, 0.3 * r), bevel=0.012)
+        o.matrix_world = (Matrix.Translation((wx + math.cos(a) * r * 0.97, wy, wz + math.sin(a) * r * 0.97))
+                          @ Matrix.Rotation(math.pi / 2 - a, 4, 'Y'))
+        if i % 2 == 0:
+            pl.rod(dark, (wx, wy - 0.12, wz), (wx + math.cos(a) * r * 0.9, wy - 0.12, wz + math.sin(a) * r * 0.9),
+                   0.06 * r, None, 12)
+    pl.rod(dark, (wx, wy - 0.24, wz), (wx, wy + 0.2, wz), 0.15 * r, None, 24, 0.015)
+    pl.rod(brass, (wx, wy - 0.28, wz), (wx, wy - 0.22, wz), 0.1 * r, None, 24, 0.015)
+
+
 def mill(pos, turn=0.18, s=1.0):
-    """The water mill: stone foot, honey planks, a shingled roof and a big wheel facing the viewer."""
+    """The water mill: stone foot, honey planks, a shingled roof and a big wheel facing the viewer.
+    In the game a second picture of the wheel turns on top of it."""
     stone = pl.mat('footing', ['#8C8F92', '#B7B2A6', '#D8CFBC'], 3.0, 0.55, 0.25, coat=0.15)
     plank = pl.mat('plank', ['#B9743A', '#DB9A52', '#F2BE74'], 2.2, 0.5, 0.15, coat=0.25, stretch=(0.5, 1, 4))
     dark = pl.mat('timber', ['#5E3418', '#8A5228', '#A96A36'], 3.0, 0.45, 0.2, coat=0.35)
@@ -262,97 +283,78 @@ def mill(pos, turn=0.18, s=1.0):
         pl.box(dark, (0.04, -0.385, 0.36), (0.22, 0.05, 0.24), bevel=0.02)
         pl.box(lit, (0.04, -0.405, 0.385), (0.16, 0.04, 0.185), bevel=0.015)
         pl.box(dark, (0.04, -0.42, 0.385), (0.022, 0.03, 0.185), bevel=0.005)
-        # the wheel
-        rimwood = pl.mat('rimwood', ['#CC611C', '#F0923C'], 3.0, 0.35, 0.08, coat=0.5)
-        wx, wy, wz, r = 0.45, -0.62, 0.24, 0.45
-        for y in (wy - 0.09, wy + 0.09):
-            pl.torus(rimwood, (wx, y, wz), r * 0.93, 0.04, True, 40)
-        pl.torus(dark, (wx, wy - 0.09, wz), r * 0.55, 0.024, True, 32)
-        for i in range(12):
-            a = i / 12 * TAU + 0.13
-            o = pl.box(rimwood, (0, 0, -0.06), (0.05, 0.25, 0.13), bevel=0.012)
-            o.matrix_world = (Matrix.Translation((wx + math.cos(a) * r, wy, wz + math.sin(a) * r))
-                              @ Matrix.Rotation(math.pi / 2 - a, 4, 'Y'))
-            if i % 2 == 0:
-                pl.rod(dark, (wx, wy - 0.09, wz), (wx + math.cos(a) * r * 0.93, wy - 0.09, wz + math.sin(a) * r * 0.93),
-                       0.028, None, 10)
-        pl.rod(dark, (wx, wy - 0.2, wz), (wx, 0, wz), 0.07, None, 20, 0.015)
-        pl.rod(brass, (wx, wy - 0.23, wz), (wx, wy - 0.18, wz), 0.05, None, 20, 0.015)
+        pl.lathe_disc(pl.plain('#22140C', 0.8), (WHEEL[0], -0.4, WHEEL[1]), WHEEL[2] * 0.98, 0.05)
+        mill_wheel((WHEEL[0], -0.62, WHEEL[1]), WHEEL[2] * 0.93)  # a little smaller than the turning one that covers it
     b = Vector(pos)
     pl.point((b.x - 0.05 * s, b.y - 1.0, b.z + 0.55 * s), '#FFBE66', 5, 0.2)
 
 
 def riverbank():
-    pl.reset(ambient=0.62, key=2.9, key_color=(1.0, 0.89, 0.72))
-    grass = pl.mat('grass', ['#4FA23A', '#7CC548', '#B4E25E'], 1.5, 0.65, 0.2, coat=0.1)
-    wood1 = pl.mat('hill1', ['#5C9C80', '#74B08C', '#8CC498'], 0.8, 0.8, 0.05)
-    wood2 = pl.mat('hill2', ['#2C6A3C', '#3A7E44', '#4F944C'], 0.8, 0.7, 0.05)
-    water = pl.mat('water', ['#237FA6', '#38A2C0', '#7ACFD8'], 1.5, 0.16, 0.4, coat=0.4, stretch=(0.35, 1.6, 1))
-    foam = pl.rig.material('foam', '#FFFFFF', rough=0.5, emit='#E8FBFF', emit_strength=0.3)
-    stone = pl.mat('stone', ['#8D99A3', '#B4BCBF', '#DAD9CF'], 2.6, 0.4, 0.15, coat=0.35)
-    bark = pl.mat('bark', ['#6B3F20', '#99602F'], 4, 0.6, 0.3)
-    leaves = pl.mat('leaves', ['#3E9A40', '#66BE48', '#A6DD55'], 2.4, 0.55, 0.3, coat=0.15)
+    pl.reset(ambient=0.42, key=2.4, key_color=(1.0, 0.84, 0.6))  # a warm evening, the sun low on the left
+    grass = pl.mat('grass', ['#2F6B34', '#4F9440', '#86B84E'], 1.5, 0.65, 0.2, coat=0.1)
+    wood1 = pl.mat('hill1', ['#5F8A6A', '#7DA070', '#A3B47A'], 0.8, 0.8, 0.05)
+    wood2 = pl.mat('hill2', ['#1E4C38', '#2A6344', '#3D7A4C'], 0.8, 0.7, 0.05)
+    water = pl.mat('water', ['#1E5F66', '#3C8A80', '#C9B46A'], 1.5, 0.12, 0.4, coat=0.5, stretch=(0.35, 1.6, 1))
+    foam = pl.rig.material('foam', '#FFF6E0', rough=0.5, emit='#FFE9B8', emit_strength=0.35)
+    stone = pl.mat('stone', ['#6E7468', '#948F7C', '#C0B394'], 2.6, 0.4, 0.15, coat=0.35)
+    bark = pl.mat('bark', ['#5A331A', '#85522A'], 4, 0.6, 0.3)
+    leaves = pl.mat('leaves', ['#2C6E3A', '#4C9440', '#9CBC4C'], 2.4, 0.55, 0.3, coat=0.15)
+    gold_leaf = pl.mat('goldleaf', ['#8A7A2C', '#C49A38', '#F0C85A'], 2.4, 0.55, 0.3, coat=0.15)
     blade = pl.mat('blade', ['#4E9C35', '#86C945'], 2.0, 0.45, 0.05, coat=0.3)
     cat = pl.mat('cattail', ['#7A421D', '#A8652E'], 3.0, 0.55, 0.1, coat=0.2)
-    sand = pl.mat('sand', ['#DDBB7C', '#F3DCA0'], 2.0, 0.7, 0.2)
-    pl.sky('#3FA6E6', '#FFD2A6', '#FFE2B8', [(10, 340, 200, '#FFEFB4')], high='#86CBEA')
-    pl.awning('#FFF6E0', '#6DBB45')
-    puff = pl.mat('puff', ['#FFD9BE', '#FFF0DE', '#FFFFFF'], 0.7, 0.9, 0.0, emit=0.3)
-    cloud(puff, 470, 168, 26, 0.5, 4)
-    cloud(puff, 285, 196, 26, 0.36, 5)
-    cloud(puff, 706, 232, 26, 0.4, 6)
+    pl.rim('#FFB45A', 3.2, -1)
+    pl.sky('#3F7E8C', '#F2B862', '#FFD886', [(96, 330, 260, '#FFE7A6'), (70, 338, 60, '#FFF8DC')], high='#9DAE8C')
+    pl.awning('#FFF1D2', '#4E9A44')
+    puff = pl.mat('puff', ['#E8A878', '#FFD3A0', '#FFEBC8'], 0.7, 0.9, 0.0, emit=0.3)
+    cloud(puff, 236, 214, 26, 0.36, 5)
+    cloud(puff, 520, 196, 26, 0.42, 4)
     pl.ground(None, 3.5, 14.0, material=water, lump=0.02)
-    pl.ridge(wood1, 12.0, [(-60, 330), (60, 322), (220, 300), (330, 262), (470, 250), (600, 292), (720, 330), (840, 316)],
+    pl.ridge(wood1, 12.0, [(-60, 352), (60, 356), (170, 330), (330, 250), (470, 236), (600, 262), (720, 290), (840, 280)],
              2.0, 0.1, 1)
-    pl.haze('#FFD9AE', 11.0, 260, 470, 0.4)
-    # the wooded hill behind the geode is deep and even, so the finish has nothing to darken there
-    crown = [(-60, 500), (40, 400), (120, 322), (200, 284), (270, 262), (340, 236), (420, 222), (500, 238), (560, 288),
-             (612, 362), (680, 440), (740, 500)]
+    pl.haze('#FFC880', 11.0, 260, 470, 0.4)
+    # the wooded hill behind the rock: the deep of the picture
+    crown = [(130, 520), (180, 430), (230, 330), (290, 268), (340, 236), (420, 222), (500, 234), (580, 262), (660, 300),
+             (740, 330), (840, 350)]
     pl.ridge(wood2, 9.0, crown, 1.6, 0.12, 4)
     rnd = random.Random(9)
-    for i in range(150):
+    for i in range(170):
         k = rnd.random() * (len(crown) - 3) + 1
         (ax, ay), (bx, by) = crown[int(k)], crown[int(k) + 1]
         t = k % 1
-        drop = (i / 150) ** 1.2 * 230
+        drop = (i / 170) ** 1.2 * 230
         r = rnd.uniform(0.26, 0.42)
         px, py = ax + (bx - ax) * t, ay + (by - ay) * t + drop + r * 62
         if py < 500:
-            pl.ball(wood2, pl.at(px, py, 7.9 - drop * 0.008), r, (1, 0.8, 1.05))
-    pl.haze('#7FB59A', 6.6, 400, 560, 0.3)
-    # left bank with the mill, right bank with its trees
-    pl.ridge(grass, 5.2, [(-60, 398), (60, 388), (184, 397), (226, 424), (262, 500), (292, 580)], 1.2, 0.05, 2)
-    mill(pl.at(144, 392, 4.0), 0.16, 1.16)
-    pl.ridge(grass, 5.4, [(530, 580), (572, 508), (640, 452), (730, 428), (840, 418)], 1.2, 0.05, 7)
-    tree(bark, leaves, pl.at(704, 452, 5.0), 1.75, 3)
-    tree(bark, leaves, pl.at(778, 446, 4.7), 1.35, 11)
-    tree(bark, leaves, pl.at(628, 470, 5.2), 0.95, 17)
-    tree(bark, leaves, pl.at(26, 398, 5.6), 1.5, 23)
-    # the tail race runs from the wheel down to the river
-    fall = [pl.at(212, 402, 3.0), pl.at(202, 440, 2.7), pl.at(178, 482, 2.5), pl.at(146, 530, 2.3), pl.at(138, 575, 2.0)]
-    pl.ribbon(water, fall, [0.1, 0.13, 0.17, 0.24, 0.32])
-    for i in range(16):
-        q = pl.at(210 + rnd.uniform(-34, 36), 408 + rnd.uniform(-7, 8), 2.85)
+            pl.leafy(wood2, pl.at(px, py, 7.9 - drop * 0.008), r, i, (1.15, 0.8, 0.9))
+    pl.haze('#C9A860', 6.6, 420, 560, 0.24)
+    # right bank: the mill, its wheel turned to the viewer; art/places_a.py wheel makes the turning one
+    pl.ridge(grass, 5.2, [(462, 590), (494, 510), (522, 430), (561, 364), (635, 344), (840, 338)], 1.2, 0.05, 2)
+    mill(pl.at(649, 346, 4.0), -0.1, 1.16)
+    tree(bark, gold_leaf, pl.at(738, 326, 5.6), 1.5, 11)
+    tree(bark, leaves, pl.at(545, 372, 5.6), 0.7, 17)
+    fall = [pl.at(611, 374, 3.0), pl.at(608, 410, 2.7), pl.at(612, 466, 2.4), pl.at(616, 530, 2.2), pl.at(606, 600, 2.0)]
+    pl.ribbon(water, fall, [0.12, 0.16, 0.2, 0.28, 0.36])
+    for i in range(18):
+        q = pl.at(611 + rnd.uniform(-42, 42), 380 + rnd.uniform(-7, 9), 2.85)
         pl.ball(foam, q, rnd.uniform(0.03, 0.075), sub=2)
-    for i, (px, py, s) in enumerate([(232, 452, 0.13), (164, 438, 0.12), (222, 502, 0.16), (128, 484, 0.13),
-                                     (200, 540, 0.14), (92, 522, 0.16)]):
+    for i, (px, py, s) in enumerate([(562, 414, 0.15), (648, 408, 0.14), (656, 470, 0.18), (570, 486, 0.16), (712, 446, 0.16)]):
         pl.rock(stone, pl.at(px, py, 2.5), s, 70 + i, (1.2, 1, 0.8), 0.12, 5)
-    # stepping stones over the bend
-    for i, (px, y, r) in enumerate([(300, 2.9, 0.27), (372, 2.7, 0.31), (452, 2.7, 0.29), (528, 2.9, 0.31), (596, 3.1, 0.25)]):
-        p = pl.on_floor(px, y)
-        pl.cyl(stone, (p.x, p.y, p.z - 0.1), r * 1.05, r, 0.26, 32, 0.08)
-        pl.torus(foam, (p.x, p.y, p.z + 0.02), r * 1.1, 0.02)
-    # near bank
-    pl.ridge(sand, 1.4, [(-60, 566), (120, 582), (390, 606), (650, 584), (840, 560)], 0.9, 0.04, 3)
-    pl.ridge(grass, -3.1, [(-60, 590), (140, 606), (390, 632), (640, 608), (840, 586)], 0.9, 0.05, 5)
-    petals = [pl.glow('#FFF3A0', 0.35), pl.glow('#FF9FBF', 0.35), pl.glow('#FFFFFF', 0.3)]
-    for i in range(34):
-        px = rnd.choice([rnd.uniform(0, 130), rnd.uniform(650, 780)])
-        pl.ball(petals[i % 3], pl.at(px, rnd.uniform(430, 505) + (24 if px > 390 else 0), 3.6 if px < 390 else 3.8),
-                0.035, (1, 1, 0.8), 2)
-    for px, py, h, seed in [(66, 560, 0.62, 5), (724, 556, 0.6, 6), (642, 566, 0.42, 7)]:
+    # left: open water with the sun on it, a near bank with a willow and tall reeds
+    for i in range(46):
+        t = rnd.random()
+        p = pl.at(70 + rnd.uniform(-1, 1) * (26 + 60 * t), 446 + 96 * t, 6.0 - 3 * t)
+        pl.ball(foam, p, rnd.uniform(0.02, 0.05) * (0.8 + t), (4.2, 1, 0.3), 2)
+    pl.ridge(grass, 3.4, [(-60, 474), (30, 482), (92, 506), (150, 546), (190, 600)], 1.0, 0.05, 6)
+    tree(bark, leaves, pl.at(-6, 474, 3.4), 2.35, 23)
+    for i in range(26):  # the willow's hanging strands
+        px, top = 2 + (i * 37) % 118, 248 + (i * 53) % 50
+        for j in range(6 + i % 5):
+            pl.leafy(leaves if i % 3 else gold_leaf, pl.at(px + 3 * math.sin(j + i), top + j * 13, 2.6 + 0.1 * (i % 5)), 0.074 - 0.005 * j, i * 9 + j,
+                     (0.8, 0.8, 1.3))
+    for px, py, h, seed in [(112, 548, 1.18, 5), (160, 566, 0.8, 6), (70, 520, 0.9, 8), (742, 566, 0.62, 9)]:
         reeds(blade, cat, pl.at(px, py, 1.9), h, seed)
-    pl.shaft('#FFF1C4', -120, 120, 300, 2.2, 0.16, 600)
+    pl.ridge(grass, -3.1, [(-60, 590), (140, 606), (390, 632), (640, 608), (840, 586)], 0.9, 0.05, 5)
+    pl.shaft('#FFD98C', -160, 60, 330, 2.2, 0.26, 620)
     with pl.front():
         dew = pl.gem('#38DFF5', 0.4)
         pebble = [pl.mat('pb1', ['#7C8B97', '#A3B0B6'], 3, 0.3, 0.08, coat=0.6),
@@ -445,7 +447,7 @@ def arch(material, px, foot, y, inner, outer, height, depth=0.34, seed=0):
             p = mid + half * sx
             z = p.z + base.z
             ledge = 0.05 * math.copysign(abs(math.sin(z * 8.5 + seed)) ** 0.5, math.sin(z * 8.5 + seed))
-            lump = 1 + 0.1 * pl.noise.noise(Vector((p.x * 1.6 + seed, sy, p.z * 1.6)))
+            lump = 1 + 0.04 * pl.noise.noise(Vector((p.x * 1.6 + seed, sy, p.z * 1.6)))
             row.append(bm.verts.new((base.x + p.x * lump + ledge * (1 if p.x > 0 else -1) * (0.3 + 0.7 * abs(sx)),
                                      y + sy * (depth + ledge * 0.6) * lump, base.z + p.z * (0.97 + 0.03 * lump))))
         rows.append(row)
@@ -512,59 +514,63 @@ def lanterns(path, colors, size=0.2, y=1.2):
 
 
 def canyon():
-    pl.reset(ambient=0.62, key=3.0, key_color=(1.0, 0.9, 0.74))
+    pl.reset(ambient=0.42, key=2.4, key_color=(1.0, 0.86, 0.7))
     tones = strata()
-    layers = pl.banded('layers', ['#DB5429', '#EE8238', '#E4662F', '#F9AE5C', '#EC7836'], 0.95, 0.5, 0.2, 0.22)
-    soft = pl.banded('soft', ['#E07A4C', '#EC9A60', '#E48A54', '#F2B276'], 1.2, 0.7, 0.0, 0.25)
-    sand = pl.mat('sand', ['#EFA24E', '#F9BE6C', '#FFDB94'], 1.2, 0.75, 0.25, stretch=(0.5, 2.2, 1))
-    water = pl.mat('water', ['#0FA7A0', '#2CCBBB', '#A5F3DF'], 2.0, 0.08, 0.2, coat=0.6, stretch=(0.5, 1.6, 1))
-    leaf = pl.mat('leaf', ['#1F9A55', '#48C15C', '#A2E35A'], 2.0, 0.4, 0.05, coat=0.35)
-    bark = pl.mat('bark', ['#A8693A', '#D29A5C'], 3, 0.6, 0.2, coat=0.1)
-    pl.sky('#1FA3B4', '#FFE2A0', '#FFC06C', [(40, 330, 220, '#FFF3C0')], high='#8ED8C4')
-    pl.awning('#FFE9BC', '#22AE84')
-    puff = pl.mat('puff', ['#FFE3BC', '#FFF6E4', '#FFFFFF'], 0.7, 0.9, 0.0, emit=0.3)
-    cloud(puff, 706, 262, 26, 0.36, 6)
-    # a jade pool fills the middle ground, so the ground behind the geode is deep and calm by itself
-    pool = pl.mat('pool', ['#17666C', '#227C7C', '#359A92'], 1.2, 0.22, 0.3, coat=0.2, stretch=(0.4, 1.4, 1))
-    pl.ground(None, 3.5, 13.0, material=pool, lump=0.02)
-    pl.ridge(sand, 4.4, [(-60, 500), (90, 498), (190, 510), (262, 560), (300, 640)], 1.0, 0.05, 3)
-    pl.ridge(sand, 4.4, [(500, 640), (548, 560), (610, 510), (700, 500), (840, 500)], 1.0, 0.05, 6)
+    rose = [pl.mat('rose', [c, d], 1.6, 0.6, 0.15, coat=0.12) for c, d in
+            (('#8A3F38', '#A5524A'), ('#B8705C', '#CC8870'), ('#9C4C44', '#B4645A'), ('#D29A7C', '#E8B898'), ('#A65A4E', '#BE7464'))]
+    layers = pl.banded('layers', ['#A54C3E', '#C97A5C', '#B25C4A', '#E4AC84', '#BF6A52'], 0.95, 0.5, 0.2, 0.22)
+    sand = pl.mat('sand', ['#B87A5C', '#D89A74', '#F0BE94'], 1.2, 0.75, 0.25, stretch=(0.5, 2.2, 1))
+    wood = pl.mat('wood', ['#8A5228', '#BC7E44', '#E8B46C'], 3.0, 0.55, 0.2, coat=0.2)
+    rope = pl.plain('#D9B27A', 0.7)
+    leaf = pl.mat('leaf', ['#4C7A3C', '#7E9E4C', '#B8C468'], 2.0, 0.4, 0.05, coat=0.3)
+    pl.rim('#FFD9A8', 2.4)
+    # shade all round, one bright gap of sky
+    pl.sky('#6FB4BC', '#FFE6B4', '#F8C48C', [(400, 190, 230, '#FFF8DC')], high='#CFE2CC')
+    pl.awning('#FFE9BC', '#B8503C')
+    pl.ground(None, 3.5, 13.0, material=sand, lump=0.05)
+    # the gorge closes behind the rock, wall behind wall
+    dusk = [pl.mat('dusk', [c, d], 1.0, 0.75, 0.06) for c, d in (('#6E3A3A', '#7E4644'), ('#7E4644', '#8E5450'), ('#623434', '#724040'))]
+    for px, top, y, r, seed in [(300, 268, 11.0, 1.0, 2), (480, 282, 10.6, 1.0, 7), (390, 330, 9.6, 1.1, 4)]:
+        mesa(dusk, px, top, y, r, seed, foot=1.0, taper=0.8, layer=(0.4, 0.7))
+    pl.haze('#E0A088', 8.6, 300, 540, 0.3)
+    # the two walls: undercut layers that lean in over the path
+    for px, top, y, r, seed in [(-30, 120, 7.4, 1.25, 1), (26, 206, 7.0, 0.62, 3), (800, 120, 7.2, 1.2, 2), (704, 206, 6.8, 0.6, 5),
+                                (268, 360, 6.8, 0.42, 9), (128, 404, 9.0, 0.4, 13), (176, 372, 9.6, 0.42, 14), (640, 326, 6.2, 0.46, 11)]:
+        mesa(rose, px, top, y, r, seed, foot=0.4, taper=1.06 if top < 220 else 0.9, layer=(0.22, 0.46))
+    # the landmark: a stone arch on the left, the hanging bridge from its shoulder to the other wall
+    for px, top, y, r, seed in [(62, 448, 4.2, 0.66, 4), (194, 456, 4.0, 0.5, 0), (-10, 470, 3.8, 0.6, 6)]:
+        mesa(tones, px, top, y, r, seed, layer=(0.16, 0.28), taper=0.94)
+    arch(layers, 150, 442, 4.4, 0.46, 0.88, 2.2, 0.34, 1)
+    pl.halo(150, 348, 120, '#FFD49C', 5.7, 0.22)
+    pl.point(pl.at(150, 364, 5.3), '#FFD9A0', 10, 0.3)
+    a, b, sag, y = (156, 208), (690, 206), 240, 4.6
+    n, pts = 44, []
+    for i in range(n + 1):
+        t = i / n
+        pts.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + (sag - (a[1] + b[1]) / 2) * 4 * t * (1 - t)))
+    for i in range(n):
+        p, q = pl.at(*pts[i], y), pl.at(*pts[i + 1], y)
+        pl.box(wood, p, (0.118, 0.62, 0.075), bevel=0.014, tilt=0.06 * math.sin(i * 2.7))
+        for d in (-0.25, 0.25):
+            up = Vector((0, d, 0.34))
+            pl.rod(rope, p + up, q + up, 0.03, None, 8)
+            if i % 3 == 0:
+                pl.rod(rope, p + Vector((0, d, 0)), p + up, 0.018, None, 6)
+    for px, py in (a, b):
+        for d in (-0.25, 0.25):
+            pl.rod(wood, pl.at(px, py + 8, y + d), pl.at(px, py - 46, y + d), 0.05, 0.045, 12, 0.01)
+    # right: low shelves, a dry tree and a path lantern
+    for px, top, y2, r, seed in [(764, 420, 4.4, 0.72, 3), (668, 480, 4.0, 0.5, 6)]:
+        mesa(tones, px, top, y2, r, seed, layer=(0.16, 0.28), taper=0.92)
+    for px, py, r, seed in [(748, 408, 0.24, 1), (776, 398, 0.3, 2), (716, 418, 0.16, 3), (20, 456, 0.2, 5)]:
+        pl.leafy(leaf, pl.at(px, py, 4.2), r, seed, (1.3, 1, 0.75))
+    lanterns([(642, 366), (668, 366), (694, 366)], ['#FFA92E'], 0.12, 3.9)
+    pl.shaft('#FFE8BC', 330, 470, 210, 6.0, 0.34, 560)
     pl.ridge(sand, -3.1, [(-60, 556), (110, 572), (210, 606), (390, 650), (570, 606), (670, 570), (840, 554)], 0.8, 0.05, 3)
-    # far mesas in cool shade: the calm shape behind the geode, each with a sunlit cap
-    cool = [pl.mat('cool', [c, c], 1.0, 0.75, 0.05) for c in ('#2F7078', '#3A7F86', '#296870', '#468E92', '#34777E')]
-    for px, top, y, r, seed in [(410, 218, 11.0, 1.05, 2), (282, 256, 10.4, 0.8, 7), (522, 270, 10.2, 0.78, 4)]:
-        mesa(cool, px, top + 13, y, r, seed, foot=1.2, taper=0.86, layer=(0.38, 0.62))
-        mesa([soft], px, top, y, r * 0.88, seed, foot=pl.at(px, top + 14, y).z, taper=0.97)
-    pl.haze('#7DB3A8', 8.0, 380, 540, 0.25)
-    # the far arch on the right, hazy
-    arch(soft, 690, 500, 7.0, 0.55, 1.12, 2.15, 0.5, 5)
-    mesa([soft], 800, 262, 7.6, 0.6, 3)
-    pl.halo(690, 440, 190, '#FFC27A', 5.6, 0.3)
-    # left tower, then the ledge that carries the oasis arch
-    mesa(tones, -6, 150, 5.0, 0.8, 1)
-    for px, top, y, r, seed in [(120, 398, 4.6, 1.15, 2), (232, 408, 4.4, 0.72, 5), (20, 420, 3.6, 0.7, 4), (150, 470, 3.4, 0.9, 0)]:
-        mesa(tones, px, top, y, r, seed, layer=(0.18, 0.3), taper=0.95)
-    arch(layers, 172, 402, 4.1, 0.5, 0.93, 1.92, 0.3, 1)
-    # the oasis behind it, lit from inside so the arch reads as a doorway to something green
-    oasis = pl.mat('oasis', ['#2FAE5E', '#5CD068', '#B4EE66'], 2.0, 0.4, 0.05, coat=0.35, emit=0.32)
-    back = pl.at(172, 398, 5.6)
-    pl.halo(172, 335, 110, '#FFF0A8', 6.4, 0.6)
-    for dx, dz, r, seed in [(-0.4, 0.16, 0.27, 1), (0.38, 0.14, 0.3, 2), (0.08, 0.1, 0.22, 3), (-0.16, 0.12, 0.2, 4)]:
-        pl.leafy(oasis, back + Vector((dx, 0.3, dz)), r, seed)
-    pl.cyl(water, pl.at(172, 402, 4.5) - Vector((0, 0, 0.1)), 0.42, 0.42, 0.12, 40)
-    palm(bark, oasis, pl.at(158, 398, 4.7), 0.92, 0.12, 5, 8)
-    lanterns([(140, 262), (172, 262), (204, 262)], ['#FFA92E'], 0.11, 3.9)  # the warm light in the landmark
-    pl.point(pl.at(176, 350, 3.4), '#FFC46A', 5, 0.2)
-    pl.point(pl.at(172, 330, 4.3), '#FFE9A8', 14, 0.3)
-    # right: a low shelf with a palm
-    for px, top, y, r, seed in [(770, 452, 3.8, 0.75, 3), (688, 498, 3.4, 0.62, 6)]:
-        mesa(tones, px, top, y, r, seed, layer=(0.16, 0.28), taper=0.92)
-    palm(bark, leaf, pl.at(742, 452, 3.6), 1.2, -0.2, 8)
-    lanterns([(226, 92), (388, 160), (550, 92)], ['#FFB13A', '#2FCF97', '#FF7A3E', '#FFC845'], 0.19)
     rnd = random.Random(3)
-    for i in range(9):
-        px = rnd.choice([rnd.uniform(-10, 210), rnd.uniform(580, 780)])
-        pl.rock(tones[i % 7], pl.at(px, rnd.uniform(536, 566), 2.8), rnd.uniform(0.1, 0.19), 20 + i, (1.2, 1, 0.75), 0.12)
+    for i in range(11):
+        px = rnd.choice([rnd.uniform(-10, 210), rnd.uniform(570, 780)])
+        pl.rock(tones[i % 7], pl.at(px, rnd.uniform(500, 566), 2.8), rnd.uniform(0.1, 0.19), 20 + i, (1.2, 1, 0.75), 0.12)
     with pl.front():
         jade = pl.gem('#17DB8C', 0.45)
         cactus = pl.mat('cactus', ['#1E8F4E', '#3DB862', '#86DC6A'], 3, 0.4, 0.1, coat=0.3)
@@ -665,89 +671,100 @@ def mushroom(cap, stem, pos, h, lean=0.0):
 
 
 def grotto():
-    pl.reset(ambient=0.5, key=2.6, key_color=(1.0, 0.88, 0.68))
-    stone = pl.mat('stone', ['#14606F', '#1E8791', '#4DBDB2'], 1.1, 0.36, 0.2, coat=0.5)
-    wall = pl.mat('wall', ['#1B6470', '#25808A', '#38A39E'], 0.8, 0.55, 0.12, coat=0.2)
-    dim = pl.mat('dim', ['#155866', '#1E7882', '#33A09C'], 1.2, 0.5, 0.2, coat=0.25)
-    pool = pl.mat('pool', ['#0C5A66', '#14808A', '#3DB9B4'], 1.3, 0.1, 0.35, coat=0.6, stretch=(0.4, 1.5, 1))
-    moss = pl.mat('moss', ['#2F9468', '#63C27C'], 3.0, 0.7, 0.2)
-    violet = crystal('violet', '#7A1FE0', '#D9A2FF', 0.5)
-    magenta = crystal('magenta', '#C81FC0', '#FFB0F2', 0.45)
-    aqua = crystal('aqua', '#0FA6C8', '#B8FBFF', 0.45)
-    pl.sky('#1C5F66', '#2A7475', '#1E5F68', [(330, 178, 300, '#7FD2B4'), (326, 170, 170, '#FFD26E'), (318, 160, 74, '#FFF3C4')])
-    pl.awning('#1FA7A0', '#8E55D9')
+    pl.reset(ambient=0.34, key=1.7, key_color=(1.0, 0.88, 0.68))
+    stone = pl.mat('stone', ['#1C4A48', '#2C6A62', '#4F9480'], 1.1, 0.36, 0.2, coat=0.5)
+    wall = pl.mat('wall', ['#1A4442', '#255A54', '#357468'], 0.8, 0.55, 0.12, coat=0.2)
+    dim = pl.mat('dim', ['#1A4846', '#28625A', '#438470'], 1.2, 0.5, 0.2, coat=0.25)
+    pool = pl.mat('pool', ['#0E4646', '#1A6660', '#47A48E'], 1.3, 0.08, 0.3, coat=0.6, stretch=(0.4, 1.5, 1))
+    moss = pl.mat('moss', ['#3C7A34', '#6FA844', '#B4D25C'], 3.0, 0.75, 0.35, emit=0.05)
+    violet = crystal('violet', '#7A1FE0', '#D9A2FF', 0.75)
+    magenta = crystal('magenta', '#B428D0', '#FFB0F2', 0.7)
+    aqua = crystal('aqua', '#0FA6A8', '#B8FFE8', 0.4)
+    ivy = pl.mat('ivy', ['#3E8B3A', '#79B945', '#C0DE66'], 2.5, 0.55, 0.15, coat=0.2, emit=0.08)
+    pl.rim('#7FE0C0', 1.6)
+    pl.sky('#0E3A3A', '#123F3E', '#1C5A54', [(379, 360, 150, '#2F7A6A')])
+    pl.awning('#EADFB8', '#1F8A78')
     rnd = random.Random(12)
-    # the back wall, left open where the daylight falls in
-    for gy in range(7):
-        for gx in range(11):
-            px = -40 + gx * 86 + (gy % 2) * 40 + rnd.uniform(-14, 14)
-            py = 70 + gy * 76 + rnd.uniform(-12, 12)
-            size = rnd.uniform(0.62, 0.86)
-            if math.hypot((px - 330) / 128, (py - 176) / 104) < 1:
+    # walls of worn boulders that close round a tunnel: the lanterns show the way in
+    for gy in range(9):
+        for gx in range(13):
+            px = -40 + gx * 72 + (gy % 2) * 36 + rnd.uniform(-14, 14)
+            py = 70 + gy * 62 + rnd.uniform(-12, 12)
+            off = math.hypot((px - 370) / 150, (py - 390) / 170)
+            if off < 1:
                 continue
-            pl.rock(wall, pl.at(px, py, 9.2 + rnd.uniform(-0.4, 0.4)), size, 100 + gy * 11 + gx, (1.1, 0.75, 1), 0.14, 7)
-    # crystals growing out of the wall: their feet sit inside the boulders, so they never seem to float
-    for px, py, h, tilt, m in [(478, 236, 0.8, 0.3, aqua), (506, 244, 0.62, 0.8, violet), (456, 244, 0.56, -0.25, aqua),
-                               (216, 226, 0.6, -0.35, aqua), (236, 232, 0.5, 0.2, violet)]:
-        pillar(m, pl.at(px, py, 8.7), h, h * 0.18, (0.5, tilt), 6)
-    pl.halo(480, 200, 80, '#4FE3F0', 7.6, 0.16)
-    pl.haze('#2C7A7C', 7.2, 270, 480, 0.45)
-    pl.shaft('#FFDC8C', 190, 330, 210, 6.2, 0.55, 600)
-    ivy = pl.mat('ivy', ['#3E9B4A', '#79C955', '#B6E86A'], 2.5, 0.5, 0.1, coat=0.2, emit=0.12)
-    for px, top, n, seed in [(262, 118, 5, 1), (292, 108, 3, 2), (366, 104, 6, 3), (396, 112, 3, 4)]:
+            y = 11.5 - 4.6 * min(1.0, (off - 1) / 1.3)
+            pl.rock(wall if gx % 3 else dim, pl.at(px, py, y + rnd.uniform(-0.4, 0.4)), rnd.uniform(0.56, 0.8), 100 + gy * 13 + gx,
+                    (1.1, 0.75, 1), 0.14, 7)
+    # one violet seam, high up on the right
+    seam = [(566, 196), (600, 214), (640, 208), (678, 232), (716, 226), (752, 252)]
+    for i, (px, py) in enumerate(seam):
+        for j in range(3):
+            h = 0.42 + 0.34 * ((i * 7 + j * 5) % 5) / 5
+            pillar((violet, magenta, violet)[j], pl.at(px + (j - 1) * 13, py + 10, 5.8), h, h * 0.2,
+                   (0.6 + 0.2 * j, (j - 1) * 0.6 + 0.1 * math.sin(i * 3)), 6)
+    pl.halo(660, 214, 150, '#A85CFF', 5.2, 0.42)
+    pl.point(pl.at(660, 250, 4.6), '#B070FF', 12, 0.4)
+    # moss drapes from every ledge
+    for px, top, n, seed in [(92, 140, 7, 1), (268, 122, 4, 2), (30, 330, 5, 3), (520, 132, 5, 4), (548, 126, 8, 5), (744, 320, 6, 6),
+                             (62, 170, 4, 7), (700, 296, 4, 8)]:
         for i in range(n):
-            pl.leafy(ivy, pl.at(px + 5 * math.sin(i * 1.7 + seed), top + i * 17, 7.8), 0.13 - 0.013 * i, seed * 9 + i,
-                     (1.1, 0.8, 1))
-    for px, tip, y, r, seed in [(62, 232, 4.8, 0.3, 1), (8, 330, 4.4, 0.42, 2), (244, 196, 5.4, 0.2, 3),
-                                (462, 206, 5.2, 0.24, 4), (516, 168, 5.6, 0.2, 5), (742, 262, 4.6, 0.3, 6),
-                                (786, 372, 4.2, 0.36, 7), (436, 150, 5.8, 0.16, 8)]:
+            pl.leafy(ivy, pl.at(px + 6 * math.sin(i * 1.7 + seed), top + i * 17, 5.2), 0.16 - 0.013 * i, seed * 9 + i, (1.1, 0.8, 1))
+    for px, tip, y, r, seed in [(8, 260, 4.4, 0.42, 2), (268, 196, 6.4, 0.2, 3), (470, 186, 6.2, 0.24, 4), (786, 210, 4.2, 0.36, 7),
+                                (436, 158, 6.8, 0.16, 8), (330, 170, 6.8, 0.16, 9)]:
         stalactite(stone if px < 300 else dim, px, tip, y, r, seed)
     pl.ground(None, 3.5, 13.0, material=pool, lump=0.02)
-    # left ledge with the pillar
-    for i, (px, py, y, s) in enumerate([(40, 470, 4.4, 0.95), (160, 478, 4.2, 0.92), (258, 512, 4.0, 0.6), (-20, 440, 4.6, 0.8),
-                                        (90, 548, 3.4, 0.55), (206, 560, 3.2, 0.42), (10, 566, 3.2, 0.5)]):
-        pl.rock(stone, pl.at(px, py, y), s, 200 + i, (1.2, 0.9, 0.95), 0.14, 8, 5)
-    pl.leafy(moss, pl.at(36, 398, 3.9), 0.28, 3, (1.5, 1, 0.4))
-    pl.leafy(moss, pl.at(272, 462, 3.6), 0.2, 4, (1.5, 1, 0.4))
-    pillar(violet, pl.at(166, 414, 3.8), 2.02, 0.4, (0.03, 0.05))
-    for px, py, h, r, tx, ty, m in [(112, 412, 1.05, 0.2, 0.1, -0.42, violet), (226, 414, 1.12, 0.21, 0.1, 0.4, magenta),
-                                    (140, 420, 0.7, 0.15, 0.35, -0.2, magenta), (198, 422, 0.62, 0.14, 0.4, 0.22, violet),
-                                    (84, 418, 0.55, 0.12, 0.2, -0.7, aqua), (250, 424, 0.5, 0.11, 0.2, 0.75, aqua)]:
-        pillar(m, pl.at(px, py, 3.55), h, r, (tx, ty), 6)
-    pl.halo(166, 330, 150, '#A24DFF', 5.2, 0.35)
-    pl.point(pl.at(170, 380, 3.0), '#C27BFF', 8, 0.3)
-    # a miner's lantern left at its foot
+    # the lantern chain: six lamps on one chain that runs from beside the buttons into the depth
+    iron = pl.plain('#3A2A1C', 0.5, 0.6)
     brass = pl.gold('#FFC347', 0.22)
-    foot = pl.at(168, 430, 2.9)
-    pl.cyl(brass, foot, 0.115, 0.1, 0.05, 24, 0.012)
-    pl.cyl(pl.glow('#FFC85A', 4.5), foot + Vector((0, 0, 0.05)), 0.075, 0.075, 0.17, 20, 0.0)
-    for i in range(4):
-        a = i / 4 * TAU + 0.6
-        q = foot + Vector((math.cos(a) * 0.09, math.sin(a) * 0.09, 0.04))
-        pl.rod(brass, q, q + Vector((0, 0, 0.19)), 0.011)
-    pl.cyl(brass, foot + Vector((0, 0, 0.22)), 0.12, 0.04, 0.08, 24, 0.012)
-    pl.torus(brass, foot + Vector((0, 0, 0.34)), 0.06, 0.012, True, 24)
-    pl.halo(168, 412, 90, '#FFB347', 2.6, 0.5)
-    pl.point(foot + Vector((0.05, -0.5, 0.2)), '#FFB95A', 6, 0.1)
-    # right ledge, further back and quieter
-    for i, (px, py, y, s) in enumerate([(738, 500, 5.4, 0.8), (654, 530, 5.2, 0.5), (800, 470, 5.6, 0.7), (720, 566, 4.0, 0.5),
-                                        (796, 560, 3.8, 0.55)]):
+    lit = pl.glow('#FFC65A', 5.0)
+    chain = [(138, 194, 2.6, 0.26), (190, 232, 3.6, 0.21), (227, 264, 5.0, 0.16), (253, 290, 6.6, 0.12), (272, 310, 8.4, 0.09), (286, 324, 10.0, 0.07)]
+    ends = [(40, 130, 2.0)] + [(px, py, y) for px, py, y, _ in chain]
+    for (ax, ay, ad), (bx, by, bd) in zip(ends, ends[1:]):
+        prev = None
+        for i in range(9):
+            t = i / 8
+            q = pl.at(ax + (bx - ax) * t, ay + (by - ay) * t + 12 * math.sin(t * math.pi), ad + (bd - ad) * t)
+            if prev is not None:
+                pl.rod(iron, prev, q, 0.02, None, 6)
+            prev = q
+    for i, (px, py, y, r) in enumerate(chain):
+        c = pl.at(px, py, y) - Vector((0, 0, r * 2.1))
+        pl.rod(iron, c + Vector((0, 0, r * 1.5)), c + Vector((0, 0, r * 2.1)), r * 0.09, None, 8)
+        pl.cyl(brass, c + Vector((0, 0, r * 0.8)), r * 0.98, r * 0.2, r * 0.7, 24, 0.012)
+        pl.cyl(lit, c + Vector((0, 0, -r * 0.75)), r * 0.66, r * 0.66, r * 1.55, 24, 0.0)
+        pl.cyl(brass, c + Vector((0, 0, -r * 1.05)), r * 0.9, r * 0.8, r * 0.34, 24, 0.012)
+        for j in range(6):
+            a = j / 6 * TAU + 0.3
+            o = Vector((math.cos(a) * r * 0.74, math.sin(a) * r * 0.74, 0))
+            pl.rod(brass, c + o + Vector((0, 0, -r * 0.8)), c + o + Vector((0, 0, r * 0.85)), r * 0.07, None, 8)
+        x, z = pl.pixel(c)
+        pl.halo(x, z, 260 * r + 26, '#FFB24A', y - 0.6, 0.62)
+        pl.point(c + Vector((0.05, -r * 2.4, -r)), '#FFB95A', 90 * r * r + 3, 0.15)
+    # ledges at both sides, thick with moss; toadstools instead of crystals
+    for i, (px, py, y, s) in enumerate([(30, 500, 4.4, 0.95), (130, 520, 4.2, 0.72), (-20, 440, 4.6, 0.7), (90, 560, 3.4, 0.5), (190, 552, 3.4, 0.34)]):
+        pl.rock(stone, pl.at(px, py, y), s, 200 + i, (1.2, 0.9, 0.95), 0.14, 8, 5)
+    for i, (px, py, y, s) in enumerate([(738, 500, 5.0, 0.95), (644, 526, 4.8, 0.55), (800, 440, 5.2, 0.8), (720, 566, 4.0, 0.5)]):
         pl.rock(dim, pl.at(px, py, y), s, 230 + i, (1.2, 0.9, 0.9), 0.14, 8, 5)
-    for px, py, h, r, tx, ty, m in [(720, 452, 1.15, 0.24, 0.05, -0.08, violet), (676, 474, 0.72, 0.16, 0.1, -0.4, magenta),
-                                    (764, 452, 0.85, 0.18, 0.1, 0.34, aqua), (640, 494, 0.4, 0.1, 0.1, -0.5, aqua)]:
-        pillar(m, pl.at(px, py, 5.0), h, r, (tx, ty), 6)
-    pl.halo(716, 420, 120, '#8F4BE8', 6.4, 0.25)
-    pl.haze('#2B7E84', 3.0, 440, 640, 0.18)
+    for px, py, r, seed in [(20, 414, 0.34, 3), (84, 442, 0.24, 4), (140, 466, 0.22, 5), (742, 420, 0.36, 6), (690, 456, 0.22, 7), (634, 484, 0.2, 8),
+                            (778, 392, 0.26, 9), (184, 526, 0.16, 10)]:
+        pl.leafy(moss, pl.at(px, py, 3.7), r, seed, (1.5, 1, 0.42))
+    cap = pl.mat('capb', ['#1FC7A8', '#8FF5D4'], 3, 0.3, 0.05, coat=0.5, emit=0.5)
+    stem = pl.plain('#D8F4E6', 0.5)
+    for px, py, h, lean in [(110, 440, 0.36, -0.1), (134, 452, 0.24, 0.16), (704, 440, 0.4, 0.1), (726, 432, 0.26, -0.2), (660, 470, 0.22, 0.1)]:
+        mushroom(cap, stem, pl.at(px, py, 3.4), h, lean)
+    pl.haze('#245E58', 3.0, 440, 640, 0.18)
     pl.ridge(stone, -3.1, [(-60, 566), (110, 582), (250, 610), (390, 640), (540, 610), (670, 580), (840, 560)], 0.8, 0.1, 3)
+    honey = crystal('honey', '#E07C14', '#FFE6A0', 0.6)  # lamp light, not the violet of the seam
     with pl.front():
         cap = pl.mat('cap', ['#1FC7C2', '#7FF5E4'], 3, 0.3, 0.05, coat=0.5, emit=0.45)
         stem = pl.plain('#D8F4E6', 0.5)
         for i, (px, py, y, size) in enumerate([(2, 676, 0.2, 0.54), (70, 712, -0.2, 0.32), (782, 660, 0.2, 0.56),
                                                (724, 704, -0.2, 0.36)]):
             pl.rock(stone, pl.at(px, py, y), size, 60 + i, (1.15, 0.95, 0.95), 0.14, 8, 5)
-        for px, dx, h, r, ty, m in [(92, 0, 1.0, 0.17, 0.02, violet), (92, 0.18, 0.6, 0.12, 0.42, magenta),
-                                    (92, -0.18, 0.62, 0.13, -0.4, violet), (92, 0.27, 0.34, 0.08, 0.7, aqua),
-                                    (676, 0, 0.6, 0.13, -0.04, aqua), (676, 0.15, 0.38, 0.09, 0.4, violet),
+        for px, dx, h, r, ty, m in [(92, 0, 1.0, 0.17, 0.02, honey), (92, 0.18, 0.6, 0.12, 0.42, aqua),
+                                    (92, -0.18, 0.62, 0.13, -0.4, honey), (92, 0.27, 0.34, 0.08, 0.7, aqua),
+                                    (676, 0, 0.6, 0.13, -0.04, aqua), (676, 0.15, 0.38, 0.09, 0.4, honey),
                                     (676, -0.13, 0.36, 0.08, -0.5, aqua)]:
             pillar(m, pl.at(px, 712, -0.8) + Vector((dx, -0.02 * h, 0)), h, r, (0.12, ty), 6)
         for px, py, h, lean in [(40, 660, 0.3, -0.1), (58, 676, 0.2, 0.15), (24, 668, 0.17, -0.2),
@@ -757,7 +774,21 @@ def grotto():
         pl.rock(stone, pl.at(646, 715, -1.2), 0.1, 71, (1.2, 1, 0.8), 0.12)
 
 
+def wheel_picture():
+    """The turning wheel of place 1: `<n>-life.webp`, 256 px, straight from the front, its light the same all round."""
+    pl.reset(ambient=1.0, key=1.2, key_color=(1.0, 0.86, 0.66))
+
+    def build():
+        pl.lathe_disc(pl.plain('#22140C', 0.8), (0, 0.4, 0), 1.06, 0.05)
+        mill_wheel((0, 0, 0), 1.0)
+
+    pl.life_picture(1, build, 1.14)
+
+
 PLACES = {1: riverbank, 2: cliffs, 3: canyon, 4: grotto}
 
 if __name__ == '__main__':
-    pl.run(PLACES)
+    if sys.argv[1:] == ['wheel']:
+        wheel_picture()
+    else:
+        pl.run(PLACES)

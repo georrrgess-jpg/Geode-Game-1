@@ -15,6 +15,9 @@ export const STAND_WIDE = 0.62;
 export const STAND_LOW = STAND_WIDE * 0.5 * (1 - STAND.y);
 /** Degrees between two frames of a sheet, and how far a finger may turn it. */
 const STEP = 70 / 15;
+/** How much of a step two frames share, and how much narrower the head looks from one frame to the next. */
+const CROSS = 0.06;
+const NARROWS = 0.018;
 /** The older stills carry their haft further down in the picture. */
 const FOOT_STILL = 0.975;
 /** Seconds a sheet stays decoded after its hammer has left the stand. It weighs 12 MB. */
@@ -97,18 +100,21 @@ export function drawStanding(ctx: Ctx, visual: HammerVisual, x: number, y: numbe
   const last = sheet.cols * sheet.rows - 1;
   const at = Math.max(0, Math.min(last, sheet.rest + degrees / STEP));
   const from = Math.floor(at);
-  // eased between two frames, so it mostly shows one of them whole
+  // whole frames, or a moon that moves within the hammer shows twice: they cross only in a sliver around the
+  // change, about 40 ms of the slow sway
   const part = at - from;
-  const blend = part * part * (3 - 2 * part);
+  const blend = Math.max(0, Math.min(1, (part - 0.5) / CROSS + 0.5));
   const fw = img.naturalWidth / sheet.cols;
   const fh = img.naturalHeight / sheet.rows;
-  const wide = (tall * sheet.w) / sheet.h;
+  const base = (tall * sheet.w) / sheet.h;
   const put = (k: number): void => {
+    // the turn goes on between the frames: a frame is drawn a hair narrower or wider the further it is from its angle
+    const wide = base * (1 - (at - k) * NARROWS);
     ctx.drawImage(img, (k % sheet.cols) * fw, Math.floor(k / sheet.cols) * fh, fw, fh, x - wide / 2, y - tall * FOOT, wide, tall);
   };
   const alpha = ctx.globalAlpha;
-  put(from);
-  if (blend > 0.02 && from < last) {
+  if (blend < 1) put(from);
+  if (blend > 0) {
     ctx.globalAlpha = alpha * blend;
     put(from + 1);
     ctx.globalAlpha = alpha;

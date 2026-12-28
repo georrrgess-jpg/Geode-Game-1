@@ -220,12 +220,8 @@ addLayer({
       hits = e.hit;
       hitAge = 0;
       if (e.grade === 'MISS') return;
-      // a real slab comes off each time, and a heavier one with each hit
-      throwSlabs(stage, 2 + e.hit, 0.35, -0.45, 0.2 + e.hit * 0.05);
-      if (e.hit >= e.hitsNeeded) {
-        gold.coins(calm() ? 10 : 30, x, y - r * 0.3, 25, 900, 0.65);
-        throwSlabs(stage, 6, -0.2, -0.2, 0.3);
-      }
+      // a real slab comes off each time, and a heavier one with each hit; at the last one everything stands still
+      if (e.hit < e.hitsNeeded) throwSlabs(stage, 2 + e.hit, 0.35, -0.45, 0.2 + e.hit * 0.05);
     } else if (e.type === 'mega-spot') {
       bonus = clamp(Math.round(e.bonus / 0.15), 1, BONUS.length);
       bonusAge = 0;

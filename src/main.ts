@@ -53,6 +53,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   sound.setVolumes(save.musicVol ?? 0.8, save.sfxVol ?? 1);
   sound.setHaptics(save.haptics ?? true);
   sound.handle({ type: 'select-tier', tier: save.selectedTier }); // the music of the saved place
+  sound.handle({ type: 'equip-hammer', id: save.equippedHammer });
 
   const renderer = createRenderer(canvas);
   onHighFive(() => engine.highFive());

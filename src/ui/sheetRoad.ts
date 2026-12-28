@@ -8,7 +8,7 @@ import { drawBuddyModule } from '../buddy/draw';
 import { ERAS, getHammer, getTier } from '../data/catalog';
 import { levelRewards } from '../data/rewards';
 import * as B from '../game/balance';
-import { stopAt } from '../game/roadExtra';
+import { LATE_GEMS, stopAt } from '../game/roadExtra';
 import { hasSprite, spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Engine, LevelRoadInfo, Reward } from '../shared/types';
@@ -71,11 +71,14 @@ export function unlocksAt(level: number, credit = 0): Unlock[] {
 export function mergeRewards(list: Reward[]): Reward[] {
   const by = new Map<string, Reward>();
   for (const x of list) {
-    const key = x.kind === 'hammer' ? `hammer:${x.hammer}` : x.kind;
+    const key = x.kind === 'hammer' ? `hammer:${x.hammer}` : x.kind === 'skin' ? `skin:${x.skin}` : x.kind;
     const seen = by.get(key);
     if (!seen) by.set(key, { ...x });
     else if (x.kind === 'workshop') seen.era = Math.max(seen.era ?? 0, x.era ?? 0);
-    else if (x.kind !== 'hammer') seen.amount += x.amount;
+    else if (x.kind === 'egg') {
+      seen.amount += x.amount;
+      if (x.epic) seen.epic = true;
+    } else if (x.kind !== 'hammer') seen.amount += x.amount;
   }
   return [...by.values()];
 }
@@ -108,10 +111,12 @@ const WHAT: Record<Reward['kind'], (x: Reward) => string> = {
   workshop: (x) => ERAS[x.era ?? 0]?.blurb ?? 'A new bench to work at.',
   keys: () => 'Keys open skins in the Vault.',
   skin: () => 'A new look for your hammer.',
+  egg: () => 'Crack rocks to warm it, then a buddy hatches.',
+  forge: () => 'One of your hammers is forged a step, free.',
 };
 const ART: Record<Reward['kind'], PrizeArt> = {
   coins: 'coins', gems: 'gems', power: 'power', fortune: 'fortune', buddy: 'buddy', boost: 'double', chest: 'chest', hammer: 'hammer', fever: 'fever',
-  workshop: 'bench', keys: 'key', skin: 'skin',
+  workshop: 'bench', keys: 'key', skin: 'skin', egg: 'egg', forge: 'power',
 };
 const BASE: Partial<Record<Reward['kind'], BaseKind>> = { power: 'tile', fortune: 'tile', buddy: 'tile', chest: 'crate' };
 
@@ -133,11 +138,12 @@ const prizeName = (x: Reward, tier: number): string => {
 
 const skinPicture = (id: string): string | undefined => [`skins/stills_${id}`, `skins/${id}`].find(hasSprite);
 
-/** What the engine pays at a stop from level 42 on while the thing itself is still to come (LATE_GEMS). */
+/** The thing a stop from level 42 on is about, once it is in the game; before that the stop pays gems. */
 function lateStop(level: number): Partial<Stop> | null {
   const x = stopAt(level);
   if (!x) return null;
-  if (x.what === 'egg') return { art: 'egg', name: x.name, what: 'Crack rocks to warm it, then a buddy hatches.', sort: 'egg' };
+  if (x.what === 'egg') return { art: 'egg', name: x.name, what: WHAT.egg({ kind: 'egg', amount: 1 }), sort: 'egg' };
+  if (x.what === 'forge') return { art: 'power', name: x.name, what: WHAT.forge({ kind: 'forge', amount: 1 }), sort: 'forge' };
   if (x.what === 'skin' && skinById(x.skin ?? '')) {
     return { art: 'skin', own: skinPicture(x.skin!), name: x.name, what: 'A new look for your hammer.', sort: 'skin' };
   }
@@ -147,9 +153,10 @@ function lateStop(level: number): Partial<Stop> | null {
   return null;
 }
 
-function stopOf(level: number, tier: number, credit: number): Stop {
-  const list = levelRewards(level);
-  const title = RANKS.find((r) => r.level === level && level > 1);
+/** `had`: the ordinary prize of this level was collected before the later one came, so only that one stands here. */
+export function stopOf(level: number, tier: number, credit: number, had = false): Stop {
+  const list = had ? [] : levelRewards(level);
+  const title = had ? undefined : RANKS.find((r) => r.level === level && level > 1);
   const late = lateStop(level);
   const extra = stopAt(level);
   const lead = list.find((x) => x.kind === 'hammer') ?? list.find((x) => x.kind === 'workshop') ?? list.find((x) => x.kind === 'buddy' && x.amount === 1);
@@ -157,12 +164,13 @@ function stopOf(level: number, tier: number, credit: number): Stop {
   const rest = list.filter((x) => x !== main || late).map((x) => prizeName(x, tier));
   // (the thing is named once it can be handed over; before that the stop says what it really pays)
   if (extra?.chests) rest.push(`${extra.chests} more ${extra.chests === 1 ? 'chest' : 'chests'}`);
-  if (extra?.what === 'forge') rest.unshift('a free forge step');
-  else if (extra && !late) rest.unshift('500 gems more');
-  const opens = unlocksAt(level, credit).filter((u) => u.key === 'power' || u.key === 'row').map((u) => u.text);
+  if (extra && !late && !had) rest.unshift(`${LATE_GEMS} gems more`);
+  const opens = had ? [] : unlocksAt(level, credit).filter((u) => u.key === 'power' || u.key === 'row').map((u) => u.text);
   const hero = !!(late || lead);
   let s: Stop;
-  if (level === 1 || !main) {
+  if (had && !late) {
+    s = { base: 'stone', art: 'gems', name: `${LATE_GEMS} gems`, more: rest, what: WHAT.gems({ kind: 'gems', amount: LATE_GEMS }), hero: false, sort: 'prize' };
+  } else if (level === 1 || !main && !late) {
     s = { base: 'stone', art: 'point', name: 'Your road starts here', more: [], what: 'Crack rocks to climb.', hero: false, sort: 'prize' };
   } else if (late) {
     s = { base: 'pedestal', art: 'egg', name: '', what: '', sort: 'prize', ...late, more: rest, hero: true };
@@ -289,6 +297,8 @@ export function createLevels(ctx: SheetContext): JourneyView {
 
   // ---------------------------------------------------------------- state
   let info: LevelRoadInfo = engine.levelRoad();
+  /** Collected in an older version, before a later prize came to stand here. */
+  const hadBefore = (level: number): boolean => info.claimed.includes(level) && info.claimable.includes(level);
   let tier = engine.state().selectedTier;
   let credit = powerCredit(engine);
   let wide = 0;
@@ -368,7 +378,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
   };
 
   const fillRow = (row: HTMLElement, level: number, state: State): void => {
-    const s = stopOf(level, tier, credit);
+    const s = stopOf(level, tier, credit, hadBefore(level));
     const right = level % 2 === 0;
     const base = BASE_W[s.base];
     row.className = `jl-row is-${state}${right ? ' is-right' : ''}${s.hero ? ' is-hero' : ''} on-${s.base}`;
@@ -591,7 +601,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     hush();
     if (open) return;
     sound.ui('tick');
-    const s = stopOf(level, tier, credit);
+    const s = stopOf(level, tier, credit, hadBefore(level));
     const box = el('div', 'jl-card', '<b></b><p></p><small></small>');
     box.dataset.of = String(level);
     box.setAttribute('role', 'status');
@@ -648,7 +658,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
   function take(level: number): void {
     if (waiting.has(level)) return;
     hush();
-    const s = stopOf(level, tier, credit);
+    const s = stopOf(level, tier, credit, hadBefore(level));
     const got = engine.claimLevel(level);
     if (!got) return ctx.denied(rows.get(level)?.node ?? collectAll);
     sound.ui('roadStep');
@@ -712,10 +722,12 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const main = act({ kind: 'go', label: use ? use[0] : 'Continue', testid: 'road-prize-ok', onClick: () => { sound.ui('tap'); done(); use?.[1](); } });
     // a hammer that was owned already is forged a step instead
     const forged = s.art === 'hammer' && !hammer;
-    const tiles = got.filter((x) => !['hammer', 'skin'].includes(x.kind) && !(x.kind === 'workshop' && s.sort === 'bench') && !(x.kind === 'buddy' && s.sort === 'egg'));
+    const tiles = got.filter((x) => !['hammer', 'skin', 'egg', 'forge'].includes(x.kind) && !(x.kind === 'workshop' && s.sort === 'bench') && !(x.kind === 'buddy' && s.sort === 'egg'));
     hero = rewardFrame({
       kicker: `Level ${level}`, title: s.name, picture,
-      lines: [forged ? 'You had it already, so it is forged one step.' : s.what],
+      lines: [forged ? 'You had it already, so it is forged one step.'
+        : s.sort === 'skin' && !skin ? 'You own it already, so it pays gems.'
+          : s.sort === 'forge' && !got.some((x) => x.kind === 'forge') ? 'Nothing is left to forge, so it pays gems.' : s.what],
       chips: mergeRewards(tiles).slice(0, 3).map((x) => ({ icon: rewardTile(x, tier).icon, word: rewardTile(x, tier).short })),
       buttons: use ? [main, act({ kind: 'quiet', label: 'Later', testid: 'road-prize-later', onClick: done })] : [main],
       cls: 'jl-frame', testid: 'road-prize',

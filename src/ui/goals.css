@@ -125,6 +125,7 @@
 .gw-show > i { position: absolute; right: 7px; bottom: 3px; width: 38px; height: 48px; transform-origin: 40% 10%; animation: gw-tap 1.6s ease-in-out infinite; }
 .gw-show > i svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .gw-first h3 { font-size: var(--t20); }
+.gw-first p { margin: 3px 0 0; font-size: 13px; line-height: 1.25; }
 @keyframes gw-tap { 0%, 55%, 100% { transform: translate(3px, 5px); } 68% { transform: translate(-2px, -3px) scale(0.94); } 80% { transform: translate(3px, 5px); } }
 
 /* ---------------------------------------------------------------- something big is collected: a medal, then the prize */
