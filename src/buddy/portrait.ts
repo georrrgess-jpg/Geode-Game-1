@@ -10,7 +10,7 @@ import { buddyReady, drawBuddyModule, extentOf, gild, type BuddyShow } from './d
 import { masteryStep } from './mastery';
 import { masteryLook, TRICK_FROM, TRICK_TIME } from './stage';
 import type { BuddyModule } from './types';
-import { getBuddy, OLD_FORMS, type BuddyDef, type BuddyId, type BuddyRarity, type PerkKind } from './roster';
+import { getBuddy, OLD_FORMS, type BuddyId, type BuddyRarity, type PerkKind } from './roster';
 
 /** Dark, main, light: the style guide's six rarities, with atlas in the colours of Celestial. */
 export const HUE: Readonly<Record<BuddyRarity, readonly [string, string, string]>> = {
@@ -153,13 +153,6 @@ export function fitFigure(id: BuddyId, w: number, h: number, most: number, trick
   }
   // half way up he is squashed 8% wider, and he may be leaning to the finger
   return Math.min(most, ((w / 2 - 4) / (r.sweep * 1.08 + r.up * 0.05)) * 100, ((w * 0.86) / (2 * Math.max(r.left, r.right))) * 100, (h / (r.up + 11)) * 100);
-}
-
-/** him, her or it, as his own words have it. */
-export function themOf(def: BuddyDef): string {
-  if (def.whom) return def.whom;
-  const own = `${def.blurb} ${def.trick}`;
-  return /\b(she|her)\b/i.test(own) ? 'her' : /\b(he|him|his)\b/i.test(own) ? 'him' : /\bits?\b/i.test(own) ? 'it' : 'him';
 }
 
 export interface Figure {

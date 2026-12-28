@@ -63,7 +63,7 @@ export function unlocksAt(level: number, credit = 0): Unlock[] {
   }
   if (B.SKILL_ROW_LEVELS?.includes(level)) out.push({ key: 'row', icon: skillsIcon(), text: 'New skill row' });
   if (level - 1 <= (B.SKILL_POINTS_MAX ?? 0)) out.push({ key: 'skill', icon: skillsIcon(), text: '+1 skill point' });
-  if (level === B.ARTISAN_MAX) out.push({ key: 'mastery', icon: masteryStarIcon(), text: 'Mastery Stars begin' });
+  if (level === B.ARTISAN_MAX) out.push({ key: 'mastery', icon: masteryStarIcon(), text: 'Master levels begin' });
   return out;
 }
 
@@ -843,7 +843,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const p = part();
     xpFill.style.transform = `translateX(${(p * 100 - 100).toFixed(2)}%)`;
     xpBar.setAttribute('aria-valuenow', String(Math.round(p * 100)));
-    xpBar.title = `${formatNum(Math.floor(info.xp))} of ${formatNum(info.xpNeeded)} XP`;
+    xpBar.title = `${Math.floor((info.xp / Math.max(1, info.xpNeeded)) * 100)}% to the next level`;
   };
 
   /** Past the last stop the road goes on in steps of ten: a chest at the fifth, a skin at the tenth. */
