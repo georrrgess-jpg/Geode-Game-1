@@ -7,6 +7,7 @@
  * ready behind them; `is-smashing`, `is-through` and `is-leaving` are the way out.
  */
 import './intro.css';
+import { onBench } from '../render/benchArt';
 import { keep, preloadSprites, release, sprite } from '../render/sprites';
 import { CRYSTALS, getTier } from '../data/catalog';
 import { hammerVisual } from '../game/balance';
@@ -548,7 +549,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
       const { selectedTier } = engine.state();
       const { worn } = engine.state().vault;
       // the bench goes on using its place, its crystals and the worn skin
-      const inUse = (name: string): boolean => name.startsWith(`place/${selectedTier}-`) || name.startsWith('crystal/') || (!!worn && name.includes(worn));
+      const inUse = (name: string): boolean => name.startsWith(`place/${selectedTier}-`) || onBench(name) || (!!worn && name.includes(worn));
       for (const g of groups) release(g, 2, inUse);
       if (film) release('intro/', 1);
     }, calm ? 250 : 420);

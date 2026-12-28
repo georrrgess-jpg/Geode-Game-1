@@ -8,9 +8,10 @@ import {
   STAR_PRIZES, TITAN_WAKE, titanFor, TITANS,
 } from './data';
 import { createDuel, type DuelResult } from './duel';
+import { markOf, marksWon, recordTime, timeOf } from './records';
 import { lossAt, type StarKind, starBit, starCount, titanCode } from './save';
 import type {
-  DuelPaid, FightResult, RestlessView, TitanController, TitanDef, TitanDuel, TitanEntry, TitanMedal, TitanRank, TitanSave,
+  DuelPaid, FightResult, RestlessView, TitanController, TitanDef, TitanDuel, TitanEntry, TitanMedal, TitanRank, TitanSave, TitanView,
 } from './types';
 
 export interface TitanDeps {
@@ -97,6 +98,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
       attempts: save.attempts[tier - 1] ?? 0,
       trophy: rank === 3,
       stars: save.stars[tier - 1] ?? 0,
+      times: [timeOf(save.times, tier, 1), timeOf(save.times, tier, 2), timeOf(save.times, tier, 3)],
       losses: [lost(1), lost(2), lost(3)],
       goOn: [on(1), on(2), on(3)],
     };
@@ -133,6 +135,10 @@ export function createTitans(deps: TitanDeps): TitanModel {
     return now && { tier: now.restlessTier, done: now.restlessPaid > 0, coins: minuteCoins(RESTLESS_MINUTES, newest()).amount };
   }
 
+  const replay = (): TitanView['replay'] => ({
+    coins: minuteCoins(REPLAY_MINUTES, newest()).amount, left: Math.max(0, REPLAYS_PAID - (todays()?.replays ?? 0)),
+  });
+
   /** The save may have been wiped or replaced under the fight. */
   const stands = (tier: number, rank: TitanRank): boolean =>
     tier <= deps.unlockedTier() && missing(tier, rank) === 0 && beaten(tier) >= rank - 1;
@@ -145,6 +151,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
     const n = lossAt(tier, stage);
     const newMedal = won && stage > beaten(tier);
     const newStars: StarKind[] = [];
+    let record: DuelPaid['record'] = null;
     // A win that went on from a later phase is a win; only stars, and the score, need a whole duel.
     if (won) {
       save.losses[n] = 0;
@@ -164,6 +171,11 @@ export function createTitans(deps: TitanDeps): TitanModel {
         newStars.push(kind);
       }
       save.best[i] = Math.max(save.best[i] ?? 0, r.score);
+      const time = recordTime(r);
+      const before = timeOf(save.times, tier, stage);
+      const isBest = !before || time < before;
+      if (isBest) save.times[n] = time;
+      record = { time, mark: markOf(tier, stage, time), before, isBest };
     }
     const today = won && keepToday();
     if (newMedal) save.medals[i] = stage;
@@ -194,7 +206,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
     deps.finish(tier, {
       won, rank: stage, medal: won ? stage : 0, score: r.score, perfect: r.perfect, good: r.good, hurt: r.hurt, fooled: r.fooled,
     }, newMedal, rewards);
-    return { newMedal, newStars, rewards, restless: calm, dry };
+    return { newMedal, newStars, rewards, restless: calm, record, dry };
   }
 
   /** True the first time only. */
@@ -209,6 +221,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
   return {
     view: () => ({
       titans: TITANS.map(entry), coinBonus: coinBonus(), stars: starsAll(), chestWaits: chestWaits(), restless: restless(),
+      replay: replay(), marks: [marksWon(deps.data().times, 1), marksWon(deps.data().times, 2), marksWon(deps.data().times, 3)],
     }),
     takeChest() {
       if (!chestWaits()) return false;

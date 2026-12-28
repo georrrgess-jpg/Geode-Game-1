@@ -9,7 +9,7 @@ import {
   SKILL_ROW_LEVELS, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
 import { getSkill } from '../data/skills';
-import { blankBuddies, sanitiseBuddies, type BuddiesSave } from '../buddy/save';
+import { blankBuddies, buddiesOf } from '../buddy/save';
 import { sanitiseChapters } from '../game/chapters';
 import { sanitiseForge } from '../game/forging';
 import { blankRoadExtra, sanitiseRoadExtra } from '../game/roadExtra';
@@ -18,6 +18,7 @@ import { defaultDig, sanitizeDig } from '../dig/model';
 import { defaultVault, sanitizeVault } from '../vault/model';
 import { defaultTitan, sanitizeTitan } from '../titan/save';
 import { defaultPass, keysOwedFromV7, sanitizePass } from '../pass/save';
+import { joinTabs } from './merge';
 import type { EquippedHammer, GoalState, HammerId, SaveState, SaveStorage, SkillId } from '../shared/types';
 
 export const SAVE_KEY = 'geode_crack_v2';
@@ -147,17 +148,6 @@ const hasProgress = (s: SaveState): boolean =>
   s.luckLevel > 1 || s.chiselLevel > 0 || s.unlockedTier > 1 || s.artisanLevel > 1 || s.totalShards > 0;
 
 /** Turns anything at all into a valid SaveState, keeping every field that is still usable. */
-/**
- * A save from before the eggs has its friends from the Buddy upgrade. Whoever has started over stands at
- * level 0 and must not lose one: a first shard asks for far more than all of them cost.
- */
-export function buddiesOf(raw: Record<string, unknown>): BuddiesSave {
-  const forms = int(raw.totalShards, 0, MAX_AMOUNT) > 0 ? 20 : int(raw.chiselLevel, 0, MAX_LEVEL);
-  const mine = sanitiseBuddies(raw.buddies, forms);
-  // a Buddy level without any buddy: the section was never filled
-  return forms > 0 && mine.laid === 0 && !mine.lead ? sanitiseBuddies(undefined, forms) : mine;
-}
-
 export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState {
   const base = defaultSave(now);
   if (!isRecord(raw)) return base;
@@ -304,12 +294,26 @@ export function createStorage(backend?: Pick<Storage, 'getItem' | 'setItem' | 'r
   let memory: string | null = null;
   /** True once a write or removal failed: the backend is then older than the in-memory copy. */
   let backendStale = false;
+  /** What this page last read or wrote there. Anything else was written by another tab. */
+  let known: string | null | undefined;
+  /** The save of that other tab: the running game knows nothing of it, so it goes into every write. */
+  let otherTab: string | null = null;
+
+  const read = (): string | null => {
+    try {
+      return store!.getItem(SAVE_KEY);
+    } catch {
+      return null;
+    }
+  };
 
   return {
     load(): SaveState {
       if (store && !backendStale) {
         try {
-          return parse(store.getItem(SAVE_KEY) ?? memory);
+          known = store.getItem(SAVE_KEY);
+          otherTab = null;
+          return parse(known ?? memory);
         } catch {
           // Unreadable backend: fall through to the in-memory copy.
         }
@@ -324,14 +328,18 @@ export function createStorage(backend?: Pick<Storage, 'getItem' | 'setItem' | 'r
       }
       if (!store) return;
       try {
-        store.setItem(SAVE_KEY, memory);
+        const there = read();
+        if (there !== null && known !== undefined && there !== known && !backendStale) otherTab = there;
+        store.setItem(SAVE_KEY, otherTab === null ? memory : joinTabs(memory, otherTab));
+        known = read(); // the account's copy may add to what it is given
         backendStale = false;
       } catch {
         backendStale = true;
       }
     },
     clear(): void {
-      memory = null;
+      memory = otherTab = null;
+      known = null;
       if (!store) return;
       try {
         store.removeItem(SAVE_KEY);

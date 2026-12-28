@@ -63,6 +63,42 @@ describe('account save', () => {
     backend.setItem('k', save(1, 950));
     await vi.advanceTimersByTimeAsync(20_000);
     expect(h.writes).toEqual([]);
+    // and the next visit, which reads it in time, goes on with it, not with the new game written later
+    const next = host(save(500, 100));
+    const again = await open(next.claude);
+    expect(JSON.parse(again.getItem('k')!)).toMatchObject({ totalCracks: 500 });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(next.writes).toEqual([]);
+  });
+
+  it('goes on with an evening played without the account, and takes the mark off', async () => {
+    const away = host(save(500, 100), 1e9);
+    const backend = await open(away.claude);
+    backend.setItem('k', save(620, 900));
+    expect(JSON.parse(local!)).toMatchObject({ totalCracks: 620, apart: true });
+    const h = host(save(500, 100));
+    const again = await open(h.claude);
+    expect(again.getItem('k')).toBe(save(620, 900));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.writes).toEqual([save(620, 900)]);
+    again.setItem('k', save(621, 950));
+    expect(local).toBe(save(621, 950));
+  });
+
+  it('starting over stays, also on the next visit', async () => {
+    const h = host(save(500, 100));
+    const backend = await open(h.claude);
+    backend.removeItem('k');
+    backend.setItem('k', save(0, 900));
+    await vi.advanceTimersByTimeAsync(5000);
+    const again = await open(host(h.writes.at(-1)!).claude);
+    expect(again.getItem('k')).toBe(save(0, 900));
+  });
+
+  it('is not led by a clock that ran ahead', async () => {
+    vi.setSystemTime(10_000);
+    local = save(50, 10_000);
+    expect((await open(host(save(40, 1e15)).claude)).getItem('k')).toBe(save(50, 10_000));
   });
 });
 

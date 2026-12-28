@@ -37,14 +37,74 @@ export function warmDots(colors: readonly string[]): void {
   for (const color of colors) dotSprite(color);
 }
 
+/**
+ * The wide lights that stand behind a worn skin, painted once at the size they have on the screen. They are
+ * round, so they need no turning with the hammer, and a plain copy costs a fifth of stretching the small dot.
+ */
+interface Field { img: HTMLCanvasElement; size: number; used: number }
+const fields = new Map<string, Field>();
+/** Sizes are this far apart: a breathing light passes through a few of them. */
+const STEP = 1.02;
+const WIDE = 14;
+const KEPT = 16;
+let resting: 'no' | 'use' | 'make' = 'no';
+let turn = 0;
+
+/** Run `fn` with the wide lights copied from fields. `make`: new ones may be painted now, no show is on. */
+export function withFields(make: boolean, fn: () => void): void {
+  resting = make ? 'make' : 'use';
+  turn++;
+  try {
+    fn();
+  } finally {
+    resting = 'no';
+  }
+}
+/** Another skin is worn: its lights are others. */
+export const dropFields = (): void => fields.clear();
+
+function field(ctx: Ctx, dot: HTMLCanvasElement, x: number, y: number, r: number, color: string): boolean {
+  const m = ctx.getTransform();
+  // squashed or slanted lights are stretched as ever
+  if (Math.abs(m.a - m.d) > 0.004 * Math.abs(m.a) + 0.002 || Math.abs(m.b + m.c) > 0.004) return false;
+  const step = Math.round(Math.log(2 * r * Math.hypot(m.a, m.b)) / Math.log(STEP));
+  const key = `${color}${step}`;
+  let f = fields.get(key);
+  if (!f) {
+    if (resting !== 'make') return false;
+    const size = Math.round(STEP ** step);
+    const img = document.createElement('canvas');
+    img.width = img.height = size;
+    const g = img.getContext('2d');
+    if (!g) return false;
+    g.drawImage(dot, 0, 0, size, size);
+    fields.set(key, (f = { img, size, used: turn }));
+    if (fields.size > KEPT) {
+      let oldest = key;
+      for (const [name, one] of fields) if (one.used < fields.get(oldest)!.used) oldest = name;
+      if (oldest !== key) fields.delete(oldest);
+    }
+    resting = 'use'; // one a frame
+  }
+  f.used = turn;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(f.img, Math.round(m.a * x + m.c * y + m.e - f.size / 2), Math.round(m.b * x + m.d * y + m.f - f.size / 2));
+  ctx.setTransform(m);
+  return true;
+}
+
 /** A soft round light. `color` is '#rrggbb'. */
 export function soft(ctx: Ctx, x: number, y: number, r: number, color: string, alpha = 1): void {
   if (!(alpha > 0.004) || !(r > 0)) return;
   const img = dotSprite(color);
   if (!img) return;
   const base = ctx.globalAlpha;
-  const quality = ctx.imageSmoothingQuality;
   ctx.globalAlpha = base * Math.min(1, alpha);
+  if (r > WIDE && resting !== 'no' && field(ctx, img, x, y, r, color)) {
+    ctx.globalAlpha = base;
+    return;
+  }
+  const quality = ctx.imageSmoothingQuality;
   ctx.imageSmoothingQuality = 'low'; // soft light needs no costly resampling
   ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
   ctx.imageSmoothingQuality = quality;

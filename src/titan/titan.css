@@ -182,7 +182,6 @@
 /* the last stage brings five things */
 .tt-prizes:has(> :nth-child(4)) { gap: 5px; }
 .tt-prizes:has(> :nth-child(4)) b { font-size: 11px; }
-.tt-prizes.is-had { opacity: 0.55; }
 .tt-stars { display: flex; justify-content: center; gap: 6px; width: 100%; }
 .tt-stars span { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 3px; min-width: 0; max-width: 118px; }
 .tt-stars svg { width: 32px; height: 32px; }
@@ -388,7 +387,7 @@
 .th-restless .kb { flex: none; min-width: 92px; }
 
 .th-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 10px; }
-#hud .th-card { position: relative; display: flex; flex-direction: column; gap: 5px; height: 106px; padding: 7px 9px 0; border-radius: 14px; background: linear-gradient(180deg, #96592b, #5f3216); box-shadow: inset 0 1.5px 0 rgba(255, 224, 170, 0.45), 0 0 0 2px var(--line), 0 3px 0 1px rgba(42, 19, 12, 0.6); color: var(--cream); text-align: left; }
+#hud .th-card { position: relative; display: flex; flex-direction: column; gap: 4px; height: 104px; padding: 7px 9px 0; border-radius: 14px; background: linear-gradient(180deg, #96592b, #5f3216); box-shadow: inset 0 1.5px 0 rgba(255, 224, 170, 0.45), 0 0 0 2px var(--line), 0 3px 0 1px rgba(42, 19, 12, 0.6); color: var(--cream); text-align: left; }
 #hud .th-card.is-fresh { box-shadow: inset 0 1.5px 0 rgba(255, 224, 170, 0.45), 0 0 0 2px var(--line), 0 0 0 4px #ffc53f, 0 0 0 5.5px var(--line); }
 #hud .th-card.is-asleep { background: linear-gradient(180deg, #5c3a24, #3a2114); }
 .th-name { font: 400 16px/1.1 var(--display); white-space: nowrap; text-shadow: var(--outline-sm); }
@@ -477,4 +476,41 @@
   .tt-word.is-win { top: 8%; }
   .tt-word.is-win b { font-size: clamp(42px, 14cqw, 60px); }
   .tt-word.is-win small { font-size: 16px; }
+}
+
+/* ---------- best times: a stop watch in the metal of its mark ---------- */
+.tr-watch { display: block; width: 100%; height: 100%; overflow: visible; --rim: #6b4529; --face: #3a2012; --hand: #a87b52; }
+.tr-watch.m1 { --rim: #d9874a; --face: #ffe6cf; --hand: #6b2f0e; }
+.tr-watch.m2 { --rim: #b8c9d8; --face: #f6fbff; --hand: #33475a; }
+.tr-watch.m3 { --rim: #ffb62e; --face: #fff6d8; --hand: #8a3c08; }
+.tr-knob, .tr-rim { fill: var(--rim); stroke: var(--line); stroke-width: 2.2; stroke-linejoin: round; }
+.tr-face { fill: var(--face); stroke: var(--line); stroke-width: 1.4; }
+.tr-hand { fill: none; stroke: var(--hand); stroke-width: 2.6; stroke-linecap: round; }
+.tr-row { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 360px; padding: 6px 12px 6px 9px; border-radius: 12px; background: rgba(122, 68, 31, 0.14); color: var(--parchment-ink); text-align: left; }
+.tr-row > i { flex: none; width: 32px; height: 36px; }
+.tr-row > span { flex: 1; min-width: 0; }
+.tr-row b { display: block; font: 400 20px/1.05 var(--display); font-variant-numeric: tabular-nums; }
+.tr-row small { display: block; margin-top: 2px; font: 800 13px/1.15 var(--body); }
+.tr-row em { flex: none; font: 800 13px/1.15 var(--body); text-align: right; }
+.tr-row em:empty { display: none; }
+.tr-row.is-best { background: linear-gradient(180deg, #fff0b4, #ffd36a); box-shadow: 0 0 0 2px var(--line); }
+.th-watches { position: absolute; left: 50%; bottom: -7px; display: flex; gap: 1px; transform: translateX(-50%); }
+.th-watches .tr-watch { width: 17px; height: 19px; }
+.th-watches .tr-knob, .th-watches .tr-rim { stroke-width: 3.6; }
+.th-watches .tr-hand { stroke-width: 4; }
+.th-watches .tr-face { stroke: none; }
+.tt-again { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 3px 0 2px; text-align: center; }
+.tt-again b { display: flex; align-items: center; gap: 5px; font: 400 20px/1.1 var(--display); }
+.tt-again .ico { width: 24px; height: 24px; }
+.tt-again small { font: 800 13px/1.1 var(--body); }
+.th-pays { display: flex; align-items: center; justify-content: center; gap: 5px; margin: -3px auto; font: 800 13px/1.2 var(--body); color: #ffe7bd; }
+.th-pays span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.th-pays .ico { width: 17px; height: 17px; }
+.is-records .tr-watch { width: 28px; height: 32px; }
+.th-mark.is-all b { color: #ffe27a; }
+/* gold everywhere: the hall itself wears it */
+.is-golden .th-head { box-shadow: 0 0 0 2px var(--line), 0 0 0 5px #ffc53f, 0 0 0 7px #fff6d8, 0 0 0 8.500px var(--line); }
+@container shell (max-width: 350px) {
+  .th-watches .tr-watch { width: 15px; height: 17px; }
+  .th-pays { font-size: 11px; }
 }
