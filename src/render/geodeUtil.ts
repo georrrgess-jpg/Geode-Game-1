@@ -263,6 +263,11 @@ export function bucket(px: number): number {
 }
 
 const caches: SpriteCache[] = [];
+/** The limits below are meant for a phone's stage of 390 by 745 at density 1.75, the most we draw. A larger one gets more room, a smaller one no less. */
+let room = 1;
+export function setSpriteRoom(stagePixels: number): void {
+  room = Math.max(1, stagePixels / (390 * 745 * 1.75 ** 2));
+}
 const clockMs = (): number => (typeof performance === 'undefined' ? 0 : performance.now());
 
 /** Lets go of all that no cache was asked for since then (performance.now()): the rocks and finds of a place that was left. */
@@ -321,7 +326,7 @@ export class SpriteCache {
     }
     this.map.set(key, canvas);
     this.pixels += canvas.width * canvas.height;
-    while (this.map.size > 1 && (this.map.size > this.maxEntries || this.pixels > this.maxPixels)) {
+    while (this.map.size > 1 && (this.map.size > this.maxEntries || this.pixels > this.maxPixels * room)) {
       this.drop(this.map.keys().next().value as string);
     }
     return canvas;
