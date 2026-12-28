@@ -307,9 +307,10 @@ export function createLevels(ctx: SheetContext): JourneyView {
 
   const foot = el('div', 'jl-foot');
   const collectAll = act({ kind: 'claim', label: 'Collect', testid: 'level-claim-all', onClick: () => takeAll() });
-  const toBig = button('jl-chip', '<span></span>', 'road-next-big', () => jump(bigLevel));
   const toMe = button('jl-chip', `${pinIcon()}<span>Back to me</span>`, 'road-jump', () => jump(0));
-  foot.append(toMe, toBig, collectAll);
+  foot.append(toMe);
+  // several prizes at once are taken in the head, where nothing lies under the button
+  head.append(collectAll);
   stage.append(scroller, rail, foot);
   node.append(head, stage);
 
@@ -326,7 +327,6 @@ export function createLevels(ctx: SheetContext): JourneyView {
   const lands = new Map<number, HTMLElement[]>();
   /** Paid already, still standing there until its turn in "Collect all". */
   const waiting = new Set<number>();
-  let bigLevel = 0;
   let card: { node: HTMLElement; at: number } | null = null;
   let hero: RewardFrame | null = null;
 
@@ -587,10 +587,11 @@ export function createLevels(ctx: SheetContext): JourneyView {
     collectAll.hidden = !(ready > 1 || (ready === 1 && !seen));
     if (!collectAll.hidden) setText(collectAll.querySelector('b')!, `Collect ${ready}`);
     // one gold button at a time: while this one shows, those at the stops are quiet
-    setClass(stage, 'has-all', !collectAll.hidden);
-    // the strip under the road is never empty, so the road never changes its height
-    toBig.hidden = lost || !bigLevel;
-    toMe.hidden = !toBig.hidden;
+    setClass(node, 'has-all', !collectAll.hidden);
+    toMe.hidden = !lost;
+    // words do not shine through the way back; they return as soon as the stop comes clear of it
+    const clear = toMe.hidden ? Infinity : top + high - (wide < 350 ? 38 : 30);
+    for (const [l, row] of rows) row.node.toggleAttribute('data-under', yOf(l) > clear);
   };
 
   // ---------------------------------------------------------------- moving about
@@ -882,12 +883,6 @@ export function createLevels(ctx: SheetContext): JourneyView {
     info = engine.levelRoad();
     tier = engine.state().selectedTier;
     credit = powerCredit(engine);
-    bigLevel = 0;
-    for (let l = info.level + 1; l <= TOP_LEVEL && !bigLevel; l++) if (['hammer', 'egg', 'bench', 'skin'].includes(stopOf(l, tier, credit).sort)) bigLevel = l;
-    if (bigLevel) {
-      const { sort } = stopOf(bigLevel, tier, credit);
-      toBig.querySelector('span')!.textContent = `Next ${sort === 'bench' ? 'workshop' : sort}: level ${bigLevel}`;
-    }
   };
 
   function patch(): void {

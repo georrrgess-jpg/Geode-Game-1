@@ -19,8 +19,7 @@
 
 /* ---------------------------------------------------------------- the ground */
 .jl-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; overflow: clip; }
-.jl-stage { --strip: calc(56px + env(safe-area-inset-bottom, 0px)); }
-.jl-scroll { position: absolute; inset: 0 0 var(--strip); scrollbar-width: none; }
+.jl-scroll { position: absolute; inset: 0; scrollbar-width: none; }
 .jl-scroll::-webkit-scrollbar { display: none; }
 .jl-world { position: relative; overflow: hidden; overflow: clip; contain: layout paint size style; }
 .jl-ground { isolation: isolate; }
@@ -111,8 +110,9 @@
 /* what stands there, on the free side */
 .jl-words { position: absolute; left: calc(var(--x) + var(--base) / 2 + 10px); top: -12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: var(--room); translate: 0 -50%; color: #fff; text-align: left; pointer-events: none; }
 .jl-row .jl-words { transition: opacity 0.14s, visibility 0.14s; }
-/* one gold button at a time: while the strip has it, the stops ask quietly */
-#hud .jl-stage.has-all .jl-take { background: linear-gradient(180deg, #8d5128, #5c2f17); box-shadow: inset 0 1.5px 0 rgba(255, 224, 170, 0.4), 0 0 0 1.5px var(--line), 0 3px 0 1.5px #2a130c; color: var(--cream); }
+.jl-row[data-under] .jl-words { opacity: 0; visibility: hidden; }
+/* one gold button at a time: while the head has it, the stops ask quietly */
+#hud .jl.has-all .jl-take { background: linear-gradient(180deg, #8d5128, #5c2f17); box-shadow: inset 0 1.5px 0 rgba(255, 224, 170, 0.4), 0 0 0 1.5px var(--line), 0 3px 0 1.5px #2a130c; color: var(--cream); }
 .jl-row.is-right .jl-words { left: 8px; align-items: flex-end; text-align: right; }
 .jl-words b { font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1.12; text-shadow: var(--outline-sm), 0 0 7px rgba(42, 16, 6, 0.8); text-wrap: balance; }
 .jl-words small { font-size: var(--t13); font-weight: 900; line-height: 1.18; color: #fff3cf; text-shadow: var(--outline-sm), 0 0 6px rgba(42, 16, 6, 0.9); text-wrap: balance; }
@@ -151,7 +151,7 @@
 .jl-master-road small { position: absolute; left: 50%; bottom: -17px; translate: -50% 0; font-family: var(--display); font-size: var(--t13); line-height: 1; font-style: normal; text-shadow: var(--outline-sm); }
 
 /* ---------------------------------------------------------------- the rail: nine gems, and you */
-#hud .jl-rail { position: absolute; z-index: 2; right: 0; top: 0; bottom: var(--strip); width: 44px; touch-action: none; cursor: pointer; }
+#hud .jl-rail { position: absolute; z-index: 2; right: 0; top: 0; bottom: 0; width: 44px; touch-action: none; cursor: pointer; }
 .jl-rail-track { position: absolute; right: 3px; top: 6px; bottom: 6px; width: 22px; border-radius: 11px; background: rgba(42, 21, 10, 0.72); box-shadow: 0 0 0 1.5px rgba(255, 214, 140, 0.55); }
 .jl-rail-track > * { position: absolute; left: 0; top: 6px; }
 .jl-rail-track u { left: 2px; width: 18px; border-radius: 9px; background: rgba(255, 244, 220, 0.34); }
@@ -160,12 +160,14 @@
 .jl-rail-name { position: absolute; right: 40px; top: 0; padding: 5px 12px 6px; border-radius: 12px; background: var(--parchment); box-shadow: 0 0 0 2px var(--line), 0 4px 9px rgba(20, 8, 2, 0.45); color: var(--parchment-ink); font-family: var(--display); font-weight: 400; font-size: var(--t16); white-space: nowrap; pointer-events: none; }
 .jl-rail-name[hidden] { display: none; }
 
-/* ---------------------------------------------------------------- the strip under the road */
-.jl-foot { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: var(--strip); padding: 0 12px env(safe-area-inset-bottom, 0px); background: linear-gradient(180deg, #6a381c, #4a2412); box-shadow: 0 -2px 0 var(--brass-mid), 0 -7px 14px rgba(20, 8, 2, 0.35); }
+/* ---------------------------------------------------------------- the way back, only when you are out of sight */
+.jl-foot { position: absolute; z-index: 3; left: 10px; bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
 .jl-foot > [hidden] { display: none !important; }
 #hud .jl-chip { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 1px; border-radius: 22px; background: linear-gradient(180deg, #6a381c, #43200f); box-shadow: 0 0 0 1.5px var(--line), 0 0 0 3px #d79a3a, 0 5px 9px rgba(20, 8, 2, 0.5); color: var(--cream); font-family: var(--display); font-size: var(--t13); white-space: nowrap; }
 .jl-chip .ico { width: 20px; height: 20px; }
-#hud .jl-foot .kb { min-height: 46px; margin-left: auto; padding: 2px 18px 4px; font-size: var(--t16); }
+/* several prizes wait: the button stands where the next prize stood */
+#hud .jl-head .kb { flex: none; min-height: 46px; padding: 2px 16px 4px; font-size: var(--t16); }
+#hud .jl-head .kb[hidden], .jl.has-all :is(.jl-goal, .jl-who p span) { display: none; }
 
 /* ---------------------------------------------------------------- a great prize fills the page */
 .sheet > .jl-frame { z-index: 20; background: radial-gradient(90% 60% at 50% 42%, #a8622a, #5c2f17 45%, var(--velvet) 85%); }

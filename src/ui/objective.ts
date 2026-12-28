@@ -284,9 +284,9 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     const clock = performance.now();
     if (clock < lookAt) return;
     lookAt = clock + LOOK_EVERY_MS;
-    // a find has the eye to itself: whatever is new here waits for the next rock
+    // a find has the eye to itself: whatever is new here waits for the next rock (an announcement still goes when its time is up)
     const { split, recut, recutOffer } = engine.view();
-    if ((split || recut || recutOffer) && !news && !touched && cache && engine.state().tutorial >= TUTORIAL_DONE) {
+    if ((split || recut || recutOffer) && !news && !touched && !now?.entry && cache && engine.state().tutorial >= TUTORIAL_DONE) {
       lookedAt = clock;
       return;
     }
