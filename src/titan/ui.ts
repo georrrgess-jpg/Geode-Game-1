@@ -6,14 +6,16 @@
 import './titan.css';
 import { hammerLook } from '../dig/uiArt';
 import { sprite, spriteUrl } from '../render/sprites';
+import { holdTone, speaks } from '../audio/speaks';
 import type { GeodeDebug, Reward, UiSound } from '../shared/types';
 import { animate, burst, button as press, el, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
 import { coinIcon } from '../ui/icons';
 import { button, page } from '../ui/kit';
+import { formatNum } from '../shared/theme';
 import { rewardTile } from '../ui/text';
 import { bodyFor } from './bodies';
 import type { Phase } from './data';
-import { rankPrize, RANKS, SLOWER_AFTER, STAR_FLAMES, STAR_GEMS } from './data';
+import { rankPrize, RANKS, SLOWER_AFTER, STAR_FLAMES, STAR_GEMS, STARS_ALL } from './data';
 import { deckFor } from './decks';
 import type { DuelResult, DuelView } from './duel';
 import { coreSpots } from './rig';
@@ -21,6 +23,7 @@ import { starBit, type StarKind } from './save';
 import type { DuelPaid, TitanDuel, TitanEntry, TitanRank } from './types';
 import { fetchTitan, titanPortrait } from './uiArena';
 import { createScene, lookOf, type Weight } from './uiFight';
+import { FLAME, hallPage, ROMAN, STAR } from './uiHall';
 import { HURT, type SwipeDir, type Verb } from './verbs';
 
 export { titanPortrait };
@@ -30,13 +33,15 @@ export interface TitanScreen {
   /** What a test needs to play a duel. */
   probe(): GeodeDebug['titanFight'];
   show(tier: number): void;
+  /** All eight of them. */
+  showHall(): void;
   hide(): void;
   escape(): void;
 }
 
-type Stop = 'card' | 'duel' | 'ending' | 'result';
+type Stop = 'hall' | 'card' | 'duel' | 'ending' | 'result';
 type Cue = 'titanIntro' | 'bossEnter' | 'titanGlance' | 'titanPrize' | 'duelWindup' | 'duelParry' | 'duelPerfect' | 'duelDodge' | 'duelHold'
-  | 'duelStrike' | 'duelHurt' | 'duelArmour' | 'duelFinish' | 'duelLaugh' | 'reward' | 'titanPhase';
+  | 'titanBreak' | 'duelStrike' | 'duelHurt' | 'duelArmour' | 'duelFinish' | 'duelLaugh' | 'reward' | 'titanPhase';
 
 /** Between a frame being drawn and the glass showing it. */
 const SCREEN_LAG = 0.04;
@@ -49,7 +54,6 @@ const NAME_AT = 1.5;
 const SHORT = 1.9;
 const COUNT_STEP = 0.6;
 const PIPS = [1, 2, 3] as const;
-const ROMAN = ['', 'I', 'II', 'III'] as const;
 const calm = reducedMotion;
 
 const STARS: ReadonlyArray<readonly [StarKind, string]> = [['win', 'Win'], ['flames', `${['', 'One', 'Two', 'Three'][STAR_FLAMES]} flames left`], ['clean', 'Clean break']];
@@ -78,9 +82,7 @@ function medalHtml(tier: number, rank: TitanRank): string {
   return `<span class="tt-medal r${rank}${rank === 3 && url ? ' is-cup' : ''}">${pic}${rank === 3 && url ? '' : `<em>${ROMAN[rank]}</em>`}</span>`;
 }
 
-const FLAME = `<svg viewBox="0 0 28 34" aria-hidden="true"><path class="tt-glass" d="M8 6h12l3 5v14l-3 5H8l-3-5V11z"/><g class="tt-fire"><path d="M14 8c4 5 6 8 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 1-2 0-5 1-8z" fill="#f2560c"/><path d="M14 16c2 2 3 4 3 5.500a3 3 0 0 1-6 0c0-2 2-3 3-5.500z" fill="#fff6d0"/></g><path class="tt-frame" d="M10 2h8v4h-8zM7 30h14v3H7zM5 11h18M5 25h18"/></svg><u></u>`;
 const EGG = '<svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4c9 0 15 12 15 21 0 11-6 18-15 18S9 36 9 25C9 16 15 4 24 4z" fill="#c98f4e" stroke="#2a130c" stroke-width="3"/><path d="M13 20c3-8 7-13 11-13 1 6-3 13-11 13z" fill="#ffe9b0"/><path d="M15 30l6-6 5 5 6-8 5 5c0 9-5 14-13 14-5 0-8-4-9-10z" fill="#2cc4b0"/><path d="M21 24l5 5-2 11-5-9z" fill="#c9fff2"/></svg>';
-const STAR = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.500l4.200 8.700 9.500 1.300-6.900 6.600 1.700 9.500L16 24l-8.500 4.600 1.700-9.500-6.900-6.600 9.500-1.300z"/></svg>';
 const HAND = '<svg viewBox="0 0 48 56" aria-hidden="true"><path d="M17 5c3 0 5 2 5 5v15l3-1c2-.6 4 .4 5 2 2-1 5 0 6 2 3-1 6 1 6 4v9c0 9-6 13-13 13-8 0-12-3-16-10L6 32c-1.500-3 .5-5 3-5 1.500 0 2.500.8 3 1.500V10c0-3 2-5 5-5z"/></svg>';
 
 export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScreen {
@@ -128,7 +130,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   const haltButtons = el('div', 'tt-halt-buttons');
   haltButtons.append(
     button({ kind: 'go', label: 'Go on', testid: 'titan-resume', onClick: () => countDown() }),
-    button({ kind: 'quiet', label: 'Leave the duel', testid: 'titan-leave', onClick: () => hide() }),
+    button({ kind: 'quiet', label: 'Leave the duel', testid: 'titan-leave', onClick: () => leave() }),
   );
   halt.append(haltButtons);
   const host = el('div', 'tt-host');
@@ -137,6 +139,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   // ------------------------------------------------------------ state
   let open = false;
   let stop: Stop = 'card';
+  /** The hall is where this visit began: every way out of a card or a fight leads back there. */
+  let fromHall = false;
   let entry: TitanEntry | null = null;
   let stage: TitanRank = 1;
   let duel: TitanDuel | null = null;
@@ -222,6 +226,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   function showFlames(v: DuelView): void {
     if (lantern.childElementCount !== v.flamesMax) {
       lantern.innerHTML = `<i class="tt-flame">${FLAME}</i>`.repeat(v.flamesMax);
+      setClass(lantern, 'is-eight', engine.titan.view().stars >= STARS_ALL);
       flames = -1;
     }
     if (flames === v.flames) return;
@@ -310,6 +315,34 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     return node;
   }
 
+  function showHall(): void {
+    duel = null;
+    entry = null;
+    dropTimers();
+    endLesson();
+    hush();
+    scene.clear();
+    paused = autoPaused = false;
+    counting = -1;
+    setClass(screen, 'is-paused', false);
+    setClass(screen, 'is-dark', false);
+    go('hall');
+    const node = hallPage({
+      view: () => engine.titan.view(),
+      open: (tier) => { showCard(tier); },
+      takeChest: () => {
+        const took = engine.titan.takeChest();
+        if (took) cue('titanPrize');
+        return took;
+      },
+      close: () => hide(),
+      denied: () => sound.ui('denied'),
+    });
+    setCard(node, 'is-page');
+    animate(node, [{ transform: 'translateY(28px)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.9,.3,1.1)' });
+  }
+  const leave = (): void => { if (fromHall && open) showHall(); else hide(); };
+
   /** The page before a duel: who he is, his trick, which stage, what it brings, one green button. */
   function showCard(tier: number): void {
     const found = find(tier);
@@ -331,6 +364,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     const plates = el('div', 'tt-plates');
     plates.setAttribute('role', 'radiogroup');
     const win = el('div', 'tt-win');
+    const today = engine.titan.view().restless;
     const draw = (): void => {
       const t = entry!;
       const beaten = t.rank >= stage;
@@ -356,7 +390,9 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
         el('h3', '', beaten ? 'Prize already won' : 'First win brings'), prizes,
         starRow(t, stage),
         ...(t.goOn[stage - 1]! > 0 ? [button({ kind: 'quiet', label: `Go on from part ${t.goOn[stage - 1]! + 1}`, testid: 'titan-card-goon', onClick: () => void start(t.goOn[stage - 1]!) })] : []),
-        slowSwitch(t.losses[stage - 1]!) ?? (t.goOn[stage - 1]! > 0 ? '' : el('p', 'tt-note', open ? `Each new star brings ${STAR_GEMS} gems` : 'All three stars are yours')),
+        slowSwitch(t.losses[stage - 1]!) ?? (t.goOn[stage - 1]! > 0 ? '' : today && !today.done && today.tier === tier
+          ? el('p', 'tt-note is-restless', `Restless today: beat it for ${coinIcon()}<b>${formatNum(today.coins)}</b> more`)
+          : el('p', 'tt-note', open ? `Each new star brings ${STAR_GEMS} gems` : 'All three stars are yours')),
       );
     };
     draw();
@@ -365,7 +401,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     body.append(face, facts);
     const card = page({
       title: found.def.name, body, foot: button({ kind: 'go', label: 'Fight', testid: 'titan-start', onClick: () => void start(0) }), testid: 'titan-intro', cls: 'tt-page',
-      onClose: () => hide(),
+      onClose: () => leave(),
     });
     go('card');
     setCard(card.el, 'is-page');
@@ -378,6 +414,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     if (!entry || starting || stop === 'duel') return;
     starting = true;
     const { tier } = entry;
+    speaks({ titan: tier });
     // his pictures are on their way since the card opened; after a moment the drawn boulder steps in
     await Promise.race([fetchTitan(tier), new Promise((ok) => setTimeout(ok, 1800))]);
     starting = false;
@@ -518,8 +555,11 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
           const m = v.move?.move;
           learn(m?.order ? 'order' : verb === 'dodge' && m && !m.side ? 'any' : verb!);
           if (verb === 'dodge') {
+            // What rushes past goes the way the picture goes, away from the blow.
+            const way = m?.side === 'left' ? 1 : m?.side === 'right' ? -1 : fromX < scene.frame.w / 2 ? 1 : -1;
+            speaks({ away: m?.blocked ? 0 : way });
             cue('duelDodge');
-            scene.step(m?.side === 'left' ? 1 : m?.side === 'right' ? -1 : fromX < scene.frame.w / 2 ? 1 : -1);
+            scene.step(way);
           } else {
             cue(perfect ? 'duelPerfect' : 'duelParry');
             if (verb === 'hold') scene.strike(0, -38, perfect ? 'perfect' : 'good', 0);
@@ -571,10 +611,18 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   function beat(v: DuelView): void {
     const m = v.act === 'string' ? v.move : null;
     if (!m || m.move.order) return;
-    if (m.id !== beatId) { beatId = m.id; beats = 0; }
-    if (beats === 0 && m.left <= 0.5) { beats = 1; cue('duelWindup'); }
-    if (beats === 1 && m.left <= 0.25 && m.real) { beats = 2; cue('duelWindup'); }
-    if (m.held && heldId !== m.id) { heldId = m.id; cue('duelHold'); }
+    if (m.id !== beatId) {
+      beatId = m.id;
+      beats = 0;
+      const { verb, side } = m.move;
+      speaks({ verb, side: side === 'left' ? -1 : side ? 1 : 0 });
+    }
+    if (beats === 0 && m.left <= 0.5) { beats = 1; speaks({ beat: 1 }); cue('duelWindup'); }
+    if (beats === 1 && m.left <= 0.25 && m.real) { beats = 2; speaks({ beat: 2 }); cue('duelWindup'); }
+    if (m.held && heldId !== m.id) {
+      const hold = holdTone(m.left, m.move.beam ?? 1.2, rate);
+      if (hold !== null) { heldId = m.id; speaks({ hold }); cue('duelHold'); }
+    }
   }
 
   // ------------------------------------------------------------ the endings
@@ -598,7 +646,10 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
       skip = null;
       showWon(r, dues);
     };
-    const words = (): void => say('Victory!', 'win', 3, r.clean ? 'Clean break' : '');
+    const words = (): void => {
+      say('Victory!', 'win', 3, r.clean ? 'Clean break' : '');
+      cue('titanBreak');
+    };
     // what flies at the player is what he pays, nothing else
     const loot = [...new Set((paid?.rewards ?? dues?.rewards ?? []).map((x) => ({ coins: 'coin', keys: 'key', gems: 'gem' } as Record<string, string>)[x.kind]))]
       .map((name) => (name ? sprite(`icon/${name}`) : null)).filter((p) => p !== null);
@@ -658,10 +709,12 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     if (!nextOpen && fresh && found.nextRank && found.cracksToWake > 0) {
       card.append(el('p', 'tt-note', `Stage ${found.nextRank} opens after ${found.cracksToWake} more ${found.cracksToWake === 1 ? 'crack' : 'cracks'} here`));
     }
+    if (dues?.dry) card.append(el('p', 'tt-note', 'No more coins today'));
+    else if (dues?.restless) card.append(el('p', 'tt-note', 'It is calm again until tomorrow'));
     const buttons = el('div', 'tt-buttons');
     if (nextOpen) {
       buttons.append(
-        button({ kind: 'later', label: 'Done', testid: 'titan-back', onClick: () => hide() }),
+        button({ kind: 'later', label: 'Done', testid: 'titan-back', onClick: () => leave() }),
         button({
           kind: 'go', label: 'Next stage', testid: 'titan-next', onClick: () => {
             stage = found.fights!;
@@ -670,7 +723,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
           },
         }),
       );
-    } else buttons.append(button({ kind: 'go', label: 'Done', testid: 'titan-back', onClick: () => hide() }));
+    } else buttons.append(button({ kind: 'go', label: 'Done', testid: 'titan-back', onClick: () => leave() }));
     card.append(buttons);
     go('result');
     setCard(card, 'is-end');
@@ -727,7 +780,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
         button({ kind: 'later', label: 'Start again', note: 'Counts for the stars', testid: 'titan-retry', onClick: () => void again(0) }),
       );
     } else buttons.append(button({ kind: 'go', label: 'Start again', testid: 'titan-retry', onClick: () => void again(0) }));
-    buttons.append(button({ kind: 'quiet', label: 'Back to the bench', testid: 'titan-back', onClick: () => hide() }));
+    buttons.append(button({ kind: 'quiet', label: fromHall ? 'Back to the Titans' : 'Back to the bench', testid: 'titan-back', onClick: () => leave() }));
     card.append(buttons);
     go('result');
     setCard(card, 'is-end');
@@ -743,7 +796,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     raf = requestAnimationFrame(frame);
     const real = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    if (stop === 'card') return;
+    if (stop === 'card' || stop === 'hall') return;
     if (paused) {
       if (counting < 0) return;
       const was = Math.ceil(counting / COUNT_STEP);
@@ -899,6 +952,24 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     if (e.type === 'titan-result' && open) paid = { rewards: e.rewards };
   });
 
+  function enter(): void {
+    open = true;
+    slower = false;
+    screen.classList.remove('leaving');
+    layer.append(screen);
+    ui.lock('titan', true);
+    engine.setPaused(true, 'titan');
+    setClass(screen, 'is-wide', screen.clientWidth > screen.clientHeight);
+    fit();
+    if (typeof ResizeObserver === 'function') {
+      resizer = new ResizeObserver(fit);
+      resizer.observe(screen);
+    }
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+    screen.focus({ preventScroll: true });
+  }
+
   function hide(): void {
     if (!open) return;
     open = false;
@@ -943,27 +1014,21 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     },
     show(tier) {
       if (open || !find(tier)?.fights) return;
-      open = true;
-      slower = false;
-      screen.classList.remove('leaving');
-      layer.append(screen);
-      ui.lock('titan', true);
-      engine.setPaused(true, 'titan');
-      setClass(screen, 'is-wide', screen.clientWidth > screen.clientHeight);
-      fit();
+      fromHall = false;
+      enter();
       showCard(tier);
-      if (typeof ResizeObserver === 'function') {
-        resizer = new ResizeObserver(fit);
-        resizer.observe(screen);
-      }
-      last = performance.now();
-      raf = requestAnimationFrame(frame);
-      screen.focus({ preventScroll: true });
+    },
+    showHall() {
+      if (open) return;
+      fromHall = true;
+      enter();
+      showHall();
     },
     hide,
     escape() {
       if (stop === 'duel' && !paused) pause();
-      else hide();
+      else if (stop === 'hall') hide();
+      else leave();
     },
   };
 }

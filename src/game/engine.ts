@@ -46,7 +46,7 @@ import { createCritter, MOLE_FROM_PLACE } from './critter';
 import { forgeBonus, forgeHammer, forgeStep, roadHammer, type ForgeStep } from './forging';
 import { LATE_GEMS, payPast, roadStops, stopAt, stopRewards, stopsDue, stopsLate, type RoadStop } from './roadExtra';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
-import { CHEST_OPENED, countFirstHit, settleFirstGoals, stepFirstGoals } from './firstGoals';
+import { CHEST_OPENED, countFirstHit, onBoard, settleFirstGoals, stepFirstGoals } from './firstGoals';
 import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
 import { createPerks, perkCoins, PERKS } from './hammerPerks';
 import { MEGA_SPOT_BONUS, MEGA_SPOT_DELAY, megaSpotsFor, spotUnder } from './megaSpots';
@@ -820,6 +820,11 @@ export function createEngine(deps: EngineDeps): Engine {
     data: () => state.titan,
     cracks: (tier) => state.tierCracks[tier - 1] ?? 0,
     unlockedTier: () => state.unlockedTier,
+    today,
+    chest: (rewards) => op(() => {
+      grant(rewards, 'titan', (paid) => ({ type: 'titan-stars', rewards: paid }));
+      save();
+    }),
     finish: (tier, { rank, won, medal, score }, newMedal, rewards) => op(() => {
       // whoever has beaten every one of them is given their fist
       const all = won && !state.vault.owned[TITAN_FIST] && TITANS.every((t) => (state.titan.medals[t.tier - 1] ?? 0) > 0);
@@ -838,7 +843,7 @@ export function createEngine(deps: EngineDeps): Engine {
     open: () => !inTutorial() && state.artisanLevel >= PASS_OPEN_LEVEL,
     today,
     has: (system) => (system === 'mole' ? state.unlockedTier >= MOLE_FROM_PLACE
-      : system === 'dig' ? state.totalCracks >= DIG_UNLOCK_CRACKS
+      : system === 'dig' ? state.totalCracks >= DIG_UNLOCK_CRACKS && onBoard(state, 'dig')
       : state.unlockedTier >= 2 && titans.view().titans.some((t) => t.state === 'awake')),
     emit,
     pay: (level, rewards) => grant(rewards, 'pass', (paid) => ({ type: 'pass-claimed', level, rewards: paid })),
@@ -1855,7 +1860,7 @@ export function createEngine(deps: EngineDeps): Engine {
           } else if (offer) {
             offer.timeLeft = Math.max(0, offer.timeLeft - dt);
             if (offer.timeLeft <= 0) bank();
-          } else if (dial.resultT >= B.RECUT_RESULT_TIME) {
+          } else if (dial.resultT >= (cutsMade >= B.RECUT_STEPS.length ? B.RECUT_FULL_TIME : B.RECUT_RESULT_TIME)) {
             if (held > 0) offerAgain();
             else spawnNext();
           }

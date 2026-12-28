@@ -524,7 +524,7 @@ for (const [width, height] of SIZES) {
 // Every reward, with the longest words it can carry, at every size: the way out is always in sight.
 const REWARDS = [
   'tier', 'hammer', 'evolve', 'era', 'crystal', 'shelf-complete', 'shelf-claim', 'prestige', 'level10', 'level20', 'level30', 'buddy',
-  'hammer-mastery', 'crystal-star', 'mastery-star', 'hatch', 'forge', 'chapter', 'granted', 'many', 'daily',
+  'hammer-mastery', 'crystal-star', 'mastery-star', 'hatch', 'forge', 'chapter', 'level15', 'level60', 'chapter3', 'place-star', 'granted', 'many', 'daily',
 ] as const;
 
 /** The hooks of the reward frame (celebrate.ts, hud.ts). */
@@ -534,13 +534,13 @@ interface RewardHooks {
   forceDaily(): void;
 }
 
-async function bench(page: import('@playwright/test').Page, width: number, height: number): Promise<void> {
+async function bench(page: import('@playwright/test').Page, width: number, height: number, more: object = {}): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.addInitScript(([key, value]) => {
     window.__SKIP_INTRO__ = true;
     localStorage.setItem(key!, value!);
     window.requestAnimationFrame = (cb) => window.setTimeout(() => cb(performance.now()), 60);
-  }, [SAVE_KEY, JSON.stringify({ ...defaultSave(), ...busySave() })]);
+  }, [SAVE_KEY, JSON.stringify({ ...defaultSave(), ...busySave(), ...more })]);
   await page.goto('/');
   await page.waitForFunction(() => 'forceReveal' in (window.__GEODE_DEBUG__ ?? {}));
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -558,15 +558,35 @@ function raise(kind: string): void {
   else if (kind === 'many') {
     const all = ['coins', 'gems', 'power', 'fortune', 'buddy', 'boost', 'chest', 'fever', 'keys'].map((k) => ({ kind: k, amount: 12 }));
     g.forceGranted('28 level rewards', [...all, ...hammers]);
-  } else g.forceReveal(level ? 'level' : kind, { longest: true, level: level ? Number(level[1]) : undefined });
+  } else if (kind === 'chapter3') g.forceReveal('chapter', { longest: true, level: 3 });
+  else g.forceReveal(level ? 'level' : kind, { longest: true, level: level ? Number(level[1]) : undefined });
 }
 
 /** Runs in the page: what of the reward now on screen is out of the shell, on top of something else, or too small. */
 function askew(kind: string): string[] {
   const out: string[] = [];
   const shell = document.querySelector('#shell')!.getBoundingClientRect();
-  const frame = [...document.querySelectorAll<HTMLElement>('.rf:not(.leaving)')].pop();
+  const frame = [...document.querySelectorAll<HTMLElement>('.rf:not(.leaving), .mo:not(.leaving)')].pop();
   if (!frame) return ['it never came'];
+  if (frame.matches('.mo')) {
+    // a moment over the bench goes by itself: no button, but its words and its picture are whole and clear of each other
+    for (const a of frame.getAnimations({ subtree: true })) if (Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)) a.finish();
+    const box = frame.getBoundingClientRect();
+    if (frame.querySelector('button')) out.push('a moment has a button');
+    if (box.height < 120) out.push(`it has ${box.height.toFixed(0)} px`);
+    const parts = [...frame.querySelectorAll<HTMLElement>('.mo-kick, .mo-word, .mo-pips, .mo-art, .mo-row')];
+    if (parts.length < 2) out.push('it shows nothing');
+    parts.forEach((e, i) => {
+      const r = e.getBoundingClientRect();
+      if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5) out.push(`${e.className} "${e.textContent}" is cut`);
+      if (e.matches('.mo-word') && e.scrollWidth > e.clientWidth + 1) out.push(`"${e.textContent}" is too wide`);
+      for (const other of parts.slice(i + 1)) {
+        const o = other.getBoundingClientRect();
+        if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 2 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 2) out.push(`${e.className} stands on ${other.className}`);
+      }
+    });
+    return out;
+  }
   for (const a of frame.getAnimations({ subtree: true })) if (Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)) a.finish();
   const part = (q: string): DOMRect => frame.querySelector(q)!.getBoundingClientRect();
   const [head, picture, foot] = [part('.rf-head'), part('.rf-picture'), part('.rf-foot')];
@@ -629,7 +649,7 @@ test.describe('in motion', () => {
         const bad = await page.evaluate(async (kind) => {
           document.querySelector<HTMLElement>('[data-testid="reveal-skip"]')?.click();
           await new Promise((done) => setTimeout(done, 90));
-          const frame = [...document.querySelectorAll<HTMLElement>('.rf:not(.leaving)')].pop()!;
+          const frame = [...document.querySelectorAll<HTMLElement>('.rf:not(.leaving), .mo:not(.leaving)')].pop()!;
           const moves = document.getAnimations();
           moves.forEach((a) => a.pause());
           const seen = new Set<string>();
@@ -658,6 +678,79 @@ test.describe('in motion', () => {
       expect([...found]).toEqual([]);
     });
   }
+});
+
+test.describe('a reward and the hammer', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  // The scene is painted, so no DOM box tells whether the edge of its canvas cuts something.
+  for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
+    test(`the hammer and the badge of a tenth level come in whole at ${width}x${height}`, async ({ page }) => {
+      for (const hammer of ['magnet', 'cosmic'] as const) {
+        await bench(page, width, height, { ownedHammers: ['magnet', 'cosmic'], equippedHammer: hammer });
+        await page.evaluate(raise, 'level10');
+        const cut = await page.evaluate(async () => {
+          const out = new Set<string>();
+          let drawn = 0;
+          let from = 0;
+          // up to the blow: then paper flies, and may leave the screen
+          while (!from || performance.now() - from < 440) {
+            await new Promise((done) => setTimeout(done, 25));
+            for (const name of ['reveal-art', 'reveal-fx']) {
+              const c = document.querySelector<HTMLCanvasElement>(`.rf:not(.leaving) .${name}`);
+              // 300 wide: not yet laid out
+              if (!c || c.width === 300) continue;
+              from ||= performance.now();
+              const ctx = c.getContext('2d')!;
+              const solid = (x: number, y: number, w: number, h: number): boolean =>
+                ctx.getImageData(x, y, w, h).data.some((v, i) => i % 4 === 3 && v > 90);
+              if (solid(0, 0, c.width, c.height)) drawn++;
+              if (solid(0, 0, 1, c.height)) out.add(`${name} left`);
+              if (solid(c.width - 1, 0, 1, c.height)) out.add(`${name} right`);
+              if (solid(0, 0, c.width, 1)) out.add(`${name} top`);
+            }
+          }
+          return { cut: [...out], drawn };
+        });
+        expect(cut.cut, `${hammer}: cut by an edge`).toEqual([]);
+        expect(cut.drawn).toBeGreaterThan(3);
+      }
+    });
+  }
+
+  test('nothing is struck while a moment hides the timing bar', async ({ page }) => {
+    await bench(page, 390, 745);
+    const crack = page.getByTestId('crack-btn');
+    const moment = page.locator('.mo:not(.leaving)');
+    const phase = (): Promise<string> => page.evaluate(() => window.__GEODE_DEBUG__!.phase);
+    for (const press of [() => crack.click(), () => page.mouse.click(195, 300), () => page.keyboard.press('Space')]) {
+      await expect.poll(phase).toBe('IDLE');
+      await page.evaluate(raise, 'era');
+      await expect(moment).toBeVisible();
+      await page.waitForTimeout(400);
+      await press();
+      await expect(moment).toHaveCount(0);
+      expect(await phase(), 'the first press only sends the cloth away').toBe('IDLE');
+    }
+    await page.waitForTimeout(300);
+    await crack.click();
+    await expect.poll(phase, { message: 'the next one strikes' }).not.toBe('IDLE');
+  });
+
+  test('every other moment leaves the timing bar in view, and CRACK strikes through it', async ({ page }) => {
+    for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
+      await bench(page, width, height);
+      await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.phase)).toBe('IDLE');
+      await page.evaluate(raise, 'level15');
+      const box = (await page.getByTestId('moment').boundingBox())!;
+      const dock = (await page.getByTestId('crack-btn').boundingBox())!;
+      expect(dock.y - box.y - box.height, 'room for the bar').toBeGreaterThan(34);
+      await page.waitForTimeout(400);
+      await page.getByTestId('crack-btn').click();
+      await expect(page.locator('.mo:not(.leaving)')).toHaveCount(0);
+      expect(await page.evaluate(() => window.__GEODE_DEBUG__!.phase)).not.toBe('IDLE');
+    }
+  });
 });
 
 test('no menu grows or shrinks while it is scrolled', async ({ page }) => {

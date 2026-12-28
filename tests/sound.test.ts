@@ -9,6 +9,11 @@ import { DEEP, PACKS } from '../src/assets/sfx/packs';
 import { CRYSTALS } from '../src/data/catalog';
 import type { GameEvent, UiSound } from '../src/shared/types';
 import { setWornSkin } from '../src/vault/skinArt';
+import { BUDDIES } from '../src/buddy/roster';
+import { holdTone, LONGEST_HOLD, speaks } from '../src/audio/speaks';
+import { createDuel } from '../src/titan/duel';
+import { CALLERS, TOOL_OF } from '../src/audio/voices';
+import { PLACES } from '../src/assets/sfx/places';
 
 const defs = CUES as Record<CueName, CueDef>;
 const names = Object.keys(CUES) as CueName[];
@@ -426,6 +431,138 @@ describe('the mix', () => {
     expect([1, 2, 3, 4, 5].map((r) => step('steady', r, null))).toEqual([0, 1, 2, 3, 4]);
     expect(step('combo', 3, null)).toBe(4);
     expect(['steady', 'keen', 'scholar'].map((id) => step(id, 5, 'learnMaster'))).toEqual([0, 1, 2]);
+  });
+
+  it('plays a wind-up as two rising beats, each verb in its own colour, and a feint as one', async () => {
+    const { sound, ctx, go } = await desk();
+    const { length } = renderCue('duelWindup', 0);
+    const beats = (): Array<number | undefined> => ctx.log.filter((x) => x.buffer.length === length).map((x) => x.buffer.data.reduce((n, y) => n + y * y, 0));
+    const energy = [0, 1, 2, 3, 4, 5, 6, 7].map((v) => renderCue('duelWindup', v).reduce((n, y) => n + y * y, 0));
+    const played = (): number[] => beats().map((e) => energy.findIndex((x) => Math.abs(x - e!) < 1e-6 * x));
+    for (const [verb, i] of [['parry', 0], ['dodge', 1], ['hold', 2], ['strike', 3]] as const) {
+      go(3);
+      ctx.log.length = 0;
+      speaks({ verb });
+      sound.ui('duelWindup'); // a feint: the second rise never comes
+      go(0.5);
+      sound.ui('duelWindup');
+      go(0.25);
+      sound.ui('duelWindup');
+      expect(played(), verb).toEqual([i * 2, i * 2, i * 2 + 1]);
+    }
+  });
+
+  it('holds its breath before the blow that ends a Titan, and saves the motif for the word', async () => {
+    const { sound, ctx, go } = await desk();
+    speaks({ titan: 6 });
+    sound.ui('duelFinish');
+    expect(Math.min(...ctx.log.map((x) => x.at)) - ctx.currentTime).toBeGreaterThanOrEqual(0.2);
+    go(1.1);
+    ctx.log.length = 0;
+    sound.ui('titanBreak');
+    expect(ctx.log).toHaveLength(1);
+    expect(ctx.log[0]!.at).toBeCloseTo(ctx.currentTime, 2);
+  });
+
+  it('ends the tone of a Hold as the beam ends, however early, late or slowly it is held', async () => {
+    const { sound, ctx, go } = await desk();
+    const { length } = renderCue('duelHold', 0);
+    let longest = 0;
+    for (const rate of [1, 0.5]) {
+      for (const early of [0.9, 0.5, 0, -0.14]) {
+        // The real duel says whether the thumb counts and when the beam is over.
+        const duel = createDuel({ tier: 4, stage: 3, attempt: 1 });
+        const v = duel.view();
+        const dt = 1 / 60;
+        let id = 0;
+        let pressed = 0;
+        let due = 0;
+        let heard = 0;
+        go(20);
+        ctx.log.length = 0;
+        for (let i = 0; i < 60 * 200 && v.flames > 0 && !v.done; i++) {
+          duel.update(dt * rate);
+          go(dt);
+          const m = v.act === 'string' ? v.move : null;
+          if (m?.move.verb === 'parry' && !m.answered && m.move.sign !== 'feint' && Math.abs(m.left) < 0.02) duel.press(v.time);
+          if (m?.move.verb === 'dodge' && !m.answered && m.left < 0.2) duel.swipe(m.move.blocked ? 'up' : m.move.side === 'left' ? 'right' : 'left', v.time);
+          if (m?.move.verb !== 'hold') continue;
+          if (pressed !== m.id && m.left <= early) { pressed = m.id; duel.press(v.time); }
+          if (!m.held || id === m.id) continue;
+          due = ctx.currentTime + (m.left + m.move.beam!) / rate;
+          longest = Math.max(longest, m.move.beam!);
+          const hold = holdTone(m.left, m.move.beam!, rate);
+          if (hold === null) continue;
+          id = m.id;
+          speaks({ hold });
+          sound.ui('duelHold');
+          const tone = ctx.log.filter((x) => x.buffer.length === length).at(-1)!;
+          expect(Math.abs(tone.end - due), `early ${early}, clock ${rate}`).toBeLessThan(0.02);
+          heard++;
+        }
+        expect(heard, `early ${early}, clock ${rate}`).toBeGreaterThan(0);
+      }
+    }
+    expect(longest).toBeLessThanOrEqual(LONGEST_HOLD);
+  });
+
+  it('winds a Dodge up on the side of the blow, and rushes past on the other', async () => {
+    const { sound, ctx, go } = await desk();
+    /** Where the last sound that moves ended up. */
+    const ends = (): number => ctx.nodes.flatMap((n) => n.pan.events.filter((e) => e[0] === 'ramp').map((e) => e[1])).at(-1)!;
+    for (const side of [-1, 1]) {
+      go(3);
+      speaks({ verb: 'dodge', side, beat: 2, away: null });
+      sound.ui('duelWindup');
+      expect(Math.sign(ends())).toBe(side);
+      go(0.3);
+      sound.ui('duelDodge');
+      expect(ends()).toBeCloseTo(-side * 0.9);
+      go(1);
+      speaks({ away: 0 }); // both sides are shut: straight up
+      sound.ui('duelDodge');
+      expect(ends()).toBeCloseTo(0);
+    }
+    speaks({ beat: 0, away: null });
+  });
+
+  it('lets a beaten Titan fall without another cry, and the next one cry again', async () => {
+    const { sound, ctx, go } = await desk();
+    speaks({ titan: 3 });
+    const cries = new Set([0, 1, 2].map((v) => renderCue('titanHurt', 2 * 3 + v).length));
+    const energy = (d: Float32Array): number => d.reduce((n, y) => n + y * y, 0);
+    const own = [0, 1, 2].map((v) => energy(renderCue('titanHurt', 2 * 3 + v)));
+    /** Cries that are begun or booked and not taken back before they begin. */
+    const cry = (): number => ctx.log.filter((x) => cries.has(x.buffer.length) && x.end > x.at && own.some((e) => Math.abs(e - energy(x.buffer.data)) < 1e-6 * e)).length;
+    go(5);
+    sound.ui('duelStrike');
+    expect(cry()).toBe(1);
+    sound.ui('duelFinish'); // the cry of the blow before was only booked: it is taken back
+    expect(ctx.log.filter((x) => cries.has(x.buffer.length) && x.end > ctx.currentTime + 0.2 && x.at < ctx.currentTime + 0.15)).toHaveLength(0);
+    ctx.log.length = 0;
+    for (let i = 0; i < 8; i++) {
+      go(0.4);
+      sound.ui('duelStrike');
+    }
+    expect(cry()).toBe(0);
+    sound.ui('titanIntro');
+    go(0.5);
+    sound.ui('duelStrike');
+    expect(cry()).toBe(1);
+  });
+
+  it('gives every buddy its own call, tool and turn', () => {
+    expect(CALLERS).toEqual(BUDDIES.map((b) => b.id));
+    expect(defs.buddyCall.steps).toBe(BUDDIES.length);
+    for (const b of BUDDIES) expect(TOOL_OF[b.id], b.id).toBeDefined();
+  });
+
+  it('has air for all nine places and the dig, in two loops that never start over together', () => {
+    expect(Object.keys(PLACES)).toHaveLength(10);
+    for (const { bytes, loops } of Object.values(PLACES)) {
+      expect(bytes[1] - bytes[0]).toBeLessThanOrEqual(110_000);
+      expect(Math.abs(loops.a[1] - loops.b[1])).toBeGreaterThan(1);
+    }
   });
 
   it('speaks every name the game can ask for, with no file at all', async () => {

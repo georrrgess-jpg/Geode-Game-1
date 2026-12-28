@@ -9,6 +9,11 @@ const STAR_AT: Record<StarKind, number> = { win: 0, flames: 1, clean: 2 };
 /** The bit of one star in `stars[tier - 1]`: won, three flames left, clean break, for each stage. */
 export const starBit = (stage: TitanRank, kind: StarKind): number => 1 << ((stage - 1) * 3 + STAR_AT[kind]);
 const ALL_STARS = 0b111_111_111;
+export const starCount = (bits: number): number => {
+  let n = 0;
+  for (let b = bits & ALL_STARS; b; b &= b - 1) n++;
+  return n;
+};
 /** Where a stage of a Titan is counted in `losses`. */
 export const lossAt = (tier: number, stage: TitanRank): number => (tier - 1) * 3 + stage - 1;
 
@@ -24,10 +29,13 @@ const zeros = (): number[] => Array.from({ length: MAX_TIER }, () => 0);
 export const defaultTitan = (): TitanSave => ({
   medals: zeros(), best: zeros(), attempts: zeros(), woken: [],
   stars: zeros(), losses: Array.from({ length: MAX_TIER * 3 }, () => 0),
+  starChest: 0, restlessDay: '', restlessTier: 0, restlessPaid: 0, replays: 0,
 });
 
 const whole = (v: unknown, max: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0;
+
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v));
 
 /** Anything at all becomes a valid section; places added since the save was written start at nothing. */
 export function sanitizeTitan(raw: unknown): TitanSave {
@@ -39,6 +47,7 @@ export function sanitizeTitan(raw: unknown): TitanSave {
     return like.map((_, i) => whole(list[i], max));
   };
   const woken = Array.isArray(r.woken) ? (r.woken as unknown[]) : [];
+  const day = isDay(r.restlessDay) ? r.restlessDay : '';
   return {
     medals: fill(r.medals, 3),
     best: fill(r.best, 1e9),
@@ -46,6 +55,24 @@ export function sanitizeTitan(raw: unknown): TitanSave {
     woken: [...new Set(woken)].filter(isCode),
     stars: fill(r.stars, ALL_STARS),
     losses: fill(r.losses, 99, base.losses),
+    starChest: whole(r.starChest, 1),
+    restlessDay: day,
+    restlessTier: day ? whole(r.restlessTier, MAX_TIER) : 0,
+    restlessPaid: day ? whole(r.restlessPaid, 1) : 0,
+    replays: day ? whole(r.replays, 99) : 0,
+  };
+}
+
+type Today = Pick<TitanSave, 'restlessDay' | 'restlessTier' | 'restlessPaid' | 'replays'>;
+/** The later day counts; of one day, whatever either copy was paid is paid. */
+function mergeToday(a: TitanSave, b: TitanSave): Today {
+  const same = a.restlessDay === b.restlessDay;
+  const late = b.restlessDay > a.restlessDay ? b : a;
+  return {
+    restlessDay: late.restlessDay,
+    restlessTier: late.restlessTier || (same ? b.restlessTier : 0),
+    restlessPaid: same ? Math.max(a.restlessPaid, b.restlessPaid) : late.restlessPaid,
+    replays: same ? Math.max(a.replays, b.replays) : late.replays,
   };
 }
 
@@ -67,5 +94,7 @@ export function mergeTitan(a: TitanSave, b: TitanSave): TitanSave {
       if (beaten(a) === beaten(b)) return n;
       return (beaten(a) ? a.losses[i] : b.losses[i]) ?? 0;
     }),
+    starChest: Math.max(a.starChest, b.starChest),
+    ...mergeToday(a, b),
   };
 }

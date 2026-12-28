@@ -80,7 +80,7 @@ export function stageBadge(chests: number, lanterns: number, quiet: number): Ask
 }
 
 /** Under which name a button arrives on the board of a new game, where that is not its own. */
-const PIECE: Partial<Record<DockKey, string>> = { shelf: 'crystals', shop: 'vault' };
+const PIECE: Partial<Record<DockKey, string>> = { shelf: 'crystals', shop: 'hammers' };
 
 export interface DockOffer {
   key: DockKey;
@@ -141,7 +141,7 @@ function offersOf(engine: Engine): DockOffer[] {
   const found = Object.keys(s.discovered).length;
   if (shelved < 0) shelved = found;
   return dockOffers(s, engine.costs().nextTier, {
-    pass: engine.pass.waiting(), gift: engine.daily().claimable, finds: found - shelved, prestige: engine.prestigeInfo().eligible,
+    pass: engine.pass.waiting(), gift: onBoard(s, 'gift') && engine.daily().claimable, finds: found - shelved, prestige: engine.prestigeInfo().eligible,
   });
 }
 

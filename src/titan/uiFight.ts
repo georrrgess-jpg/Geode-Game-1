@@ -428,6 +428,8 @@ export function createScene(calm: () => boolean): Scene {
     const e = 1 - (1 - u) ** 3;
     const over = -(rig.body.size[1] - (hasBody() ? 3 : -8));
     toScreen(fin.x * (1 - e), fin.y + (over - fin.y) * e + calmOf(calm, Math.sin(clock * 2.4) * 1.3 * e), gem);
+    // the words of the win stand above it, however tall he is
+    if (frame.h > frame.w) gem.y = Math.max(gem.y, frame.h * 0.25 * (1 - endK));
     gem.k = 1 + (fin.clean ? 0.36 : 0.12) * e + 0.35 * Math.sin(u * Math.PI);
   }
   /** Rays and light behind him, once the crystal is out. */

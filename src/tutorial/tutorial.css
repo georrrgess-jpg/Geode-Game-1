@@ -126,7 +126,7 @@
   .tut-say canvas { width: 40px; height: 40px; }
   .tut-words b { font-size: 14px; }
   .tut-words p, .tut-card.is-praise .tut-words p { font-size: 12.5px; line-height: 1.22; }
-  .tut-foot { margin-top: 3px; }
+  .tut-foot { margin-top: -6px; }
   .tut-card.is-praise .tut-foot { min-height: 14px; margin-top: 3px; padding-bottom: 4px; justify-content: center; }
   .tut-card.is-praise button { display: none; }
   .tut-card.is-brief { display: flex; align-items: center; gap: 7px; padding: 6px 9px; }
@@ -145,9 +145,12 @@
   box-shadow: 0 0 0 2px #ffc22e, 0 0 0 4px #152425, 0 5px 12px rgba(30, 10, 0, 0.45);
   transition: none;
 }
-.tut-card.is-chip .tut-say canvas,
 .tut-card.is-chip .tut-skip,
 .tut-card.is-chip .tut-dots { display: none; }
+.tut-card.is-chip .tut-say { gap: 7px; }
+.tut-card.is-chip .tut-say canvas { display: block; width: 36px; height: 36px; box-shadow: 0 0 0 1.5px #ffc22e, 0 0 0 3px #152425; }
+/* beside a slim band the words need all of it */
+@container shell (max-width: 370px) { .tut-card.is-chip .tut-say canvas { display: none; } }
 .tut-card.is-chip .tut-words { text-align: center; }
 .tut-card.is-chip .tut-words b { margin: 0; font-size: 14px; line-height: 1.15; }
 .tut-card.is-chip .tut-words p { font-size: 11px; line-height: 1.15; }
@@ -260,17 +263,17 @@
 #shell.is-staged:not(.show-crystals) .nav-shelf,
 #shell.is-staged:not(.show-skills) .nav-skills,
 #shell.is-staged:not(.show-map) .nav-map,
-#shell.is-staged:not(.show-vault) .nav-shop { visibility: hidden; }
+#shell.is-staged:not(.show-hammers) .nav-shop { visibility: hidden; }
 #shell.is-staged:not(.show-goals) .nav-goals *,
 #shell.is-staged:not(.show-crystals) .nav-shelf *,
 #shell.is-staged:not(.show-skills) .nav-skills *,
 #shell.is-staged:not(.show-map) .nav-map *,
-#shell.is-staged:not(.show-vault) .nav-shop * { visibility: hidden !important; }
+#shell.is-staged:not(.show-hammers) .nav-shop * { visibility: hidden !important; }
 #shell.is-staged:not(.show-goals) .nav-goals::before,
 #shell.is-staged:not(.show-crystals) .nav-shelf::before,
 #shell.is-staged:not(.show-skills) .nav-skills::before,
 #shell.is-staged:not(.show-map) .nav-map::before,
-#shell.is-staged:not(.show-vault) .nav-shop::before {
+#shell.is-staged:not(.show-hammers) .nav-shop::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -291,12 +294,12 @@
 #shell.is-staged:not(.show-crystals) .nav-shelf :is(.nav-ico, .nav-ico *),
 #shell.is-staged:not(.show-skills) .nav-skills :is(.nav-ico, .nav-ico *),
 #shell.is-staged:not(.show-map) .nav-map :is(.nav-ico, .nav-ico *),
-#shell.is-staged:not(.show-vault) .nav-shop :is(.nav-ico, .nav-ico *) { visibility: visible !important; }
+#shell.is-staged:not(.show-hammers) .nav-shop :is(.nav-ico, .nav-ico *) { visibility: visible !important; }
 #shell.is-staged:not(.show-goals) .nav-goals .nav-ico,
 #shell.is-staged:not(.show-crystals) .nav-shelf .nav-ico,
 #shell.is-staged:not(.show-skills) .nav-skills .nav-ico,
 #shell.is-staged:not(.show-map) .nav-map .nav-ico,
-#shell.is-staged:not(.show-vault) .nav-shop .nav-ico {
+#shell.is-staged:not(.show-hammers) .nav-shop .nav-ico {
   position: relative;
   z-index: 1;
   margin: auto;
@@ -310,7 +313,7 @@
 #shell.is-staged:not(.show-crystals) .nav-shelf .nav-label,
 #shell.is-staged:not(.show-skills) .nav-skills .nav-label,
 #shell.is-staged:not(.show-map) .nav-map .nav-label,
-#shell.is-staged:not(.show-vault) .nav-shop .nav-label { display: none; }
+#shell.is-staged:not(.show-hammers) .nav-shop .nav-label { display: none; }
 
 /* ---------- the way to the next place, on the goal bar: one slim line ---------- */
 .objective[data-kind='next'] .goal-face {

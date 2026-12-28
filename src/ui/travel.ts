@@ -41,8 +41,6 @@ interface Hooks {
 }
 
 export interface Travel {
-  /** A new place shows its card first: the trip gives it a few frames to take the screen. */
-  expectCard(): void;
   /** A place was chosen: set off as soon as the screen is free. */
   go(tier: number): void;
   update(): void;
@@ -53,8 +51,6 @@ export interface Travel {
 export function createTravel(ui: UiContext, hooks: Hooks): Travel {
   const { engine, sound, root } = ui;
   let waiting: number | null = null;
-  /** A frame or two for the card of a new place to take the screen first. */
-  let patience = 0;
   let node: HTMLElement | null = null;
   let timers: number[] = [];
   /** The rock waits above the clouds until its beat. */
@@ -194,23 +190,13 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
   };
 
   return {
-    expectCard() {
-      patience = 3;
-    },
     go(tier) {
       waiting = tier;
       this.update();
     },
     update() {
       if (waiting === null) return;
-      if (hooks.busy()) {
-        patience = 0;
-        return;
-      }
-      if (patience > 0) {
-        patience--;
-        return;
-      }
+      if (hooks.busy()) return;
       const tier = waiting;
       waiting = null;
       if (tier === engine.state().selectedTier) start(tier);

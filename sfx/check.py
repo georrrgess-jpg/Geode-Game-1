@@ -33,7 +33,13 @@ from scipy.io import wavfile
 
 CHAIN_DB = 20 * math.log10(0.8 * 0.92 * 1.29)  # cues.ts CHAIN_GAIN: buffer to speaker
 
-BLOWS = ['good', 'perfect', 'splitStone', 'splitBig', 'mineHit', 'mineBreak', 'thud', 'miss', 'strikeBody', 'megaHit', 'volatileBlast', 'jackpot', 'megaThud', 'giantHit']
+BLOWS = ['good', 'perfect', 'splitStone', 'splitBig', 'mineHit', 'mineBreak', 'thud', 'miss', 'strikeBody', 'megaHit', 'volatileBlast', 'jackpot', 'megaThud', 'giantHit',
+         'duelParry', 'duelPerfect', 'duelStrike', 'duelArmour', 'duelFinish']
+#: A voice must be heard on a phone as well: the same 5 dB.
+THROATS = ['titanIntro', 'titanPhase', 'titanHeld', 'titanGrunt', 'titanHurt', 'titanBreak', 'titanYield', 'bossEnter', 'bossPhase', 'mineBoss', 'buddyCall', 'duelWindup', 'duelHold', 'duelHurt']
+#: Cues whose takes are somebody each: no two of them may be the same picture.
+CAST = {'titanIntro': 'River Basalt Sphinx Grotto Glacier Furnace Vault Star'.split(), 'titanPhase': None, 'titanBreak': None, 'titanYield': None,
+        'buddyCall': 'pip sprocket mossy button flint golem lamplighter barnaby quill sprite automaton gearwing frostkit emberpup delver prismfox atlas'.split()}
 FINDS = ['splitCommon', 'splitRare', 'splitEpic', 'splitMythic', 'radiantChime']
 #: 95 % of the energy is over by then (seconds).
 DONE_BY = {
@@ -43,7 +49,7 @@ DONE_BY = {
     'claim': 1.0, 'buy': 1.0, 'reward': 1.0, 'tabTick': 0.08, 'recutTick': 0.12, 'roadStep': 0.25,
 }
 #: The families the later orders make anew (cues.ts says which): measured, reported, not failed.
-WAITING = ('titan', 'boss', 'mineBoss', 'mineStairs')
+WAITING = ('mineStairs',)
 #: The Vault, from least to most: six pictures on one time axis.
 LADDER = ['skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial']
 
@@ -143,6 +149,23 @@ def likeness(folder: Path, cues: dict) -> list[tuple[float, str, str]]:
     return sorted(out, reverse=True)
 
 
+def cast(folder: Path) -> list[tuple[str, list[tuple[float, int, int]]]]:
+    """How much the voices of a family are like each other, in finer steps of time than whole scenes need."""
+    out = []
+    for name in CAST:
+        pics = []
+        while (p := folder / f'{name}_{len(pics)}.wav').exists():
+            pics.append(picture(*load(p), 40, 0.04 if name == 'buddyCall' else 0.06))
+        rows = []
+        for i, a in enumerate(pics):
+            for j in range(i + 1, len(pics)):
+                n = max(a.shape[1], pics[j].shape[1])
+                x, y = (np.pad(q, ((0, 0), (0, n - q.shape[1]))) for q in (a, pics[j]))
+                rows.append((float(np.sum(x * y)) / math.sqrt(float(np.sum(x * x)) * float(np.sum(y * y)) + 1e-20), i, j))
+        out.append((name, sorted(rows, reverse=True)))
+    return out
+
+
 def repeats(folder: Path, cues: dict) -> list[tuple[float, str, int, int]]:
     """Takes that hold the same recording: best match of their waveforms within 20 ms of each other."""
     out = []
@@ -210,6 +233,12 @@ def pages(folder: Path, out: Path, before: Path | None) -> None:
     plt.close(fig)
     draw('bench', [(folder / f'{n}_0.wav', n) for n in ['uiTap', 'uiPress', 'uiOpen', 'uiClose', 'tabTick', 'denied', 'buy', 'claim', 'upHammer', 'upLuck', 'upChisel', 'skillLearn', 'countUp', 'pageTurn', 'padlock', 'parcel', 'roadStep', 'roadStamp', 'recutTick', 'vaultKey']], 1.0)
     draw('steps', [(folder / f'{n}_{v}.wav', f'{n} {v}') for n, k in [('rollStep', 6), ('skinEquip', 6), ('learnMaster', 3)] for v in range(k)] + [(folder / f'{n}_0.wav', n) for n in ['vaultRoll', 'dustPour', 'placeSeal']], 2.6)
+    who = lambda cue: [(folder / f'{cue}_{i}.wav', f'{cue}: {n}') for i, n in enumerate(CAST[cue] or CAST['titanIntro'])]
+    draw('titans', who('titanIntro'), 2.0)
+    draw('falls', who('titanBreak') + who('titanYield'), 2.6)
+    draw('calls', who('buddyCall'), 0.6)
+    draw('duel', [(folder / f'duelWindup_{v}.wav', f'{n} {v % 2 + 1}') for v, n in enumerate('parry parry dodge dodge hold hold strike strike'.split())] +
+         [(folder / f'{n}_0.wav', n) for n in ['duelParry', 'duelPerfect', 'duelDodge', 'duelStrike', 'duelArmour', 'duelHurt', 'duelFinish', 'eggCrack']], 1.0)
     draw('blows', pair(blows), 0.6)
     draw('finds', pair(FINDS + ['splitGold']), 3.0)
     draw('small', pair(['coin', 'gem', 'uiTap', 'whoosh']), 0.5)
@@ -265,7 +294,7 @@ def main() -> int:
                 fault(cue, f'{who} is {m["lufs"]:.1f} LUFS, not {aim}')
             if m['peak'] > -2:
                 fault(cue, f'{who} peaks at {m["peak"]:.1f} dBTP')
-            if cue in BLOWS and m['loss'] > 5:
+            if cue in BLOWS + THROATS and m['loss'] > 5:
                 fault(cue, f'{who} loses {m["loss"]:.1f} dB on a small speaker')
             if m['top'] > 10:
                 fault(cue, f'{who} has {m["top"]:.1f} % above 5 kHz')
@@ -280,9 +309,17 @@ def main() -> int:
     for c, a, b in alike:
         if c < 0.85:
             break
+        if a.startswith('titan') and b.startswith('titan'):
+            continue  # one throat
         text = f'{a} and {b} are {c:.2f} alike'
         (later if a.startswith(WAITING) or b.startswith(WAITING) else bad).append(text)
     print('most alike:', ', '.join(f'{a}/{b} {c:.2f}' for c, a, b in alike[:8]))
+    for name, rows_ in cast(args.dir):
+        names = CAST[name] or CAST['titanIntro']
+        print(f'{name}, most alike:', ', '.join(f'{names[i]}/{names[j]} {c:.2f}' for c, i, j in rows_[:4]))
+        for c, i, j in rows_:
+            if c >= (0.92 if name == 'titanYield' else 0.85):  # all eight sing one tune there
+                fault(name, f'{names[i]} and {names[j]} are {c:.2f} alike')
     twins = repeats(args.dir, cues)
     for c, name, i, j in twins:
         if c > 0.9:

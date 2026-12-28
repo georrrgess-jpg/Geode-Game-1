@@ -5,8 +5,8 @@
  */
 import { isReady, nestEgg } from '../buddy/eggs';
 import { getTier } from '../data/catalog';
-import { TUTORIAL_DONE } from '../game/balance';
-import type { FirstGoal, FirstGoalId } from '../game/firstGoals';
+import { TUTORIAL_DONE, xpForLevel } from '../game/balance';
+import { onBoard, type FirstGoal, type FirstGoalId } from '../game/firstGoals';
 import { askRest, createBarPicker, forgetAsks, RANK, visit, type Asks, type Candidate } from './ask';
 import { formatNum } from '../shared/theme';
 import type { GoalView, Reward } from '../shared/types';
@@ -179,6 +179,27 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     // level 3 of the road holds the egg: it is claimed right here
     const claim = g.id === 'pip' && !engine.state().buddies.firstDone && engine.levelRoad().claimable.length > 0;
     const have = Math.min(g.have, g.need);
+    // what costs coins shows the way to its price, and a level the way to its last crack: a bar that stands still says nothing
+    const price = g.id === 'power' ? engine.costs().hammer : g.id === 'fortune' ? engine.costs().luck : 0;
+    if (price && have < g.need) {
+      const coins = Math.min(price, Math.floor(engine.state().coins));
+      const rich = coins >= price;
+      const what = g.id === 'power' ? 'Power' : 'Fortune';
+      return {
+        kind: 'goal', slot: 0, icon: FIRST_ICON[g.id], key: `f|${g.id}|${coins}|${price}`, label: 'Your goal',
+        text: rich ? g.title : `Earn coins for ${what}`, count: rich ? '' : `${formatNum(coins)}/${formatNum(price)}`,
+        ratio: coins / price, reward: '', act: '', target: FIRST_TARGET[g.id],
+      };
+    }
+    if (g.id === 'level' && have < g.need) {
+      const { artisanLevel, artisanXp } = engine.state();
+      const part = Math.min(1, artisanXp / xpForLevel(artisanLevel));
+      const at = Math.floor((part + (artisanLevel - 1)) / (g.need - 1) * 100);
+      return {
+        kind: 'goal', slot: 0, icon: FIRST_ICON.level, key: `f|level|${at}`, label: 'Your goal', text: g.title, count: `${at}%`,
+        ratio: at / 100, reward: '', act: '', target: onBoard(engine.state(), 'levels') ? FIRST_TARGET.level : undefined,
+      };
+    }
     return {
       kind: claim ? 'level' : 'goal', slot: 0, icon: FIRST_ICON[g.id], key: `f|${g.id}|${have}|${claim}`,
       label: 'Your goal', text: g.title, count: g.need > 1 ? `${have}/${g.need}` : '',
@@ -201,13 +222,14 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     const cost = engine.costs().nextTier;
     if (cost !== null && s.coins >= cost) {
       out.push({ id: `place-${s.unlockedTier + 1}`, rank: RANK.place,
-        make: () => plain('place', mapIcon, 'New place!', `Unlock ${getTier(s.unlockedTier + 1).place}`, 'Go') });
+        make: () => plain('place', mapIcon, 'New place!', `Travel to ${getTier(s.unlockedTier + 1).place}`, 'Go') });
     }
     const egg = nestEgg(s.buddies);
     if (egg && isReady(egg)) {
       out.push({ id: `egg-${egg.n}`, rank: RANK.egg, make: () => plain('egg', buddyIcon, 'It is knocking!', 'Hatch your egg', 'Hatch') });
     }
-    const level = engine.levelRoad().claimable[0];
+    // (a new game hears of levels at the third)
+    const level = onBoard(s, 'levels') ? engine.levelRoad().claimable[0] : undefined;
     if (level !== undefined) {
       const make = (): State => plain('level', trophyIcon, 'Level reward', `Claim your level ${level} prize`, 'Claim');
       // told once when it is reached; after that the badge keeps it
