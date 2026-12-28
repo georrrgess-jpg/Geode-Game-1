@@ -1168,7 +1168,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         case 'swing':
           if (!e.isAuto) {
             lastActive = lastPlayed = clock;
-            swingFrom = lastGrip ? { x: lastGrip.x, y: lastGrip.y, angle: lastGrip.angle } : null;
+            swingFrom = lastGrip && { ...lastGrip }; // with its size, should a twirl or a bounce be cut short
             if (spinDur > 0) spinDur = 0;
             idleTwirl = false;
             impactAge = 99;

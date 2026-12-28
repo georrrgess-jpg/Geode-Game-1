@@ -6,7 +6,6 @@
 import { STREAK_STEPS } from '../game/streak';
 import { getCrystal, getHammer, getTier, TIERS } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
-import { getSkill } from '../data/skills';
 import {
   GOLDEN_MULT, RARITY_MULT, SPAWN_TIME, streakMult,
 } from '../game/balance';
@@ -395,6 +394,8 @@ let fromGoal = false;
 export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): void {
   const { stage, layout, vfx } = s;
   const { x, y, r } = stage.geode;
+  // the page of a chest or a gift has carried its prizes home itself (ui/rewardModals.ts)
+  if (e.source === 'chest' || e.source === 'daily') return;
   const coins = Math.max(0, e.coins);
   const gems = Math.max(0, e.gems);
   // the gems of an upgrade's fifth segment fly from its card (ui/upgradeShow.ts), not out of the rock
@@ -702,15 +703,6 @@ export function celebrate(s: Scene, e: GameEvent): void {
       twinkles(s, x, y - r * 0.5, r, 10, metal.color, 0.8);
       break;
     }
-    case 'skill-learned': {
-      const skill = getSkill(e.id);
-      vfx.banner.show({
-        key: 'skill', icon: 'skill', title: skill.name, sub: e.rank >= skill.max ? `Rank ${e.rank}: mastered!` : `Skill rank ${e.rank}`,
-        color: '#3C8CF0', deep: '#122E78',
-      });
-      ascend(s, x, '#8FD0FF', e.rank >= skill.max ? 5 : 2);
-      break;
-    }
     case 'level-reward': {
       vfx.raysAt(x, y, r * 2, GEM_TEAL, 1);
       confetti(s, x, y, 18, -Math.PI / 2, Math.PI * 1.2);
@@ -734,13 +726,12 @@ export function celebrate(s: Scene, e: GameEvent): void {
     }
     case 'chest-opened':
     case 'daily-claimed': {
-      vfx.raysAt(x, y, r * 2.2, COIN_GOLD, 1.2);
-      vfx.ring(x, y, r * 1.6, COIN_GOLD, 0.6);
-      confetti(s, x, y, 26, -Math.PI / 2, Math.PI * 1.4);
+      // its page was the party: the rock had no part in it
       s.cheer();
       break;
     }
     case 'boost-start': {
+      if (e.onPage) break; // its page was the party
       vfx.ring(x, y, r * 1.9, COIN_GOLD, 0.7);
       vfx.ring(x, y, r * 2.2, '#FFF2A8', 0.8, 0.12);
       for (let i = 0; i < count(s, 18); i++) {

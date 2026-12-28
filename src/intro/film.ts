@@ -20,6 +20,8 @@ export const BEAT = {
 /** Seconds after the last blow: the held breath, the logo, the change into the title, its menu. */
 export const BREATH = 0.14;
 export const OPEN = { shards: 0.9, logo: 1.15, title: 1.55, ui: 2, end: 3.6 } as const;
+/** Seconds after the opening at which the first crystal has landed in its cup: from then on the shelf shows it. */
+export const HEART_HOME = 1.95;
 export const BLOWS = 3;
 export const WIND = 0.09;
 export const SLAM = 0.08;
@@ -513,8 +515,8 @@ export function drawHeart(ctx: Ctx, s: Stone, r: Room, l: TitleLayout, f: FilmFr
   if (!img || age < 0.03) return;
   const { r: R, x } = s;
   const rise = easeOutBack(span(age, 0.03, 0.5), 1.3);
-  const home = easeInOut(span(age, 1.4, 1.95));
-  if (home >= 1) return;
+  const home = easeInOut(span(age, 1.4, HEART_HOME));
+  if (home >= 1) return; // from here on it stands in its cup (HEART_HOME)
   const midY = s.y - R * (0.1 + 0.55 * rise);
   // it lands exactly as the title will show it: same size, foot on the shelf
   const there = heartSize(r, f.under);

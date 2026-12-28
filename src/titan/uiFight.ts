@@ -17,6 +17,8 @@ import { BAND_H, CORE_BIG, createSigns, ringReach, softLight, type Signs } from 
 
 export { lookOf };
 
+/** Upright he stays below the health bar and the line under it: on a short phone a raised hand and its ring lay under them. */
+const UNDER_BAR = 154;
 const TAU = Math.PI * 2;
 const LINE = '#2A130C';
 const FEET = 0.82;
@@ -1138,7 +1140,7 @@ export function createScene(calm: () => boolean): Scene {
       frame.w = w; frame.h = h; frame.wide = wide;
       frame.x = w / 2;
       frame.feet = h * (wide ? 0.9 : FEET);
-      frame.figure = 100 * Math.min((h * (wide ? 0.8 : 0.64)) / sh, (wide ? w * 0.5 : w * 0.965) / sw);
+      frame.figure = 100 * Math.min((wide ? h * 0.8 : Math.min(h * 0.64, h * 0.82 - UNDER_BAR)) / sh, (wide ? w * 0.5 : w * 0.965) / sw);
       frame.thumbX = w / 2;
       frame.thumbY = wide ? h - 78 : Math.min(h - 88, h * 0.86);
       frame.floorY = Math.min(frame.feet + 6, h - BAND_H / 2 - 4);

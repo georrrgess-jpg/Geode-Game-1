@@ -643,7 +643,7 @@ export function createEngine(deps: EngineDeps): Engine {
         }
         case 'boost':
           state.boostCracks = Math.min(MAX_BOOST, state.boostCracks + amount);
-          emit({ type: 'boost-start', cracks: state.boostCracks });
+          emit({ type: 'boost-start', cracks: state.boostCracks, ...(source === 'chest' || source === 'daily' ? { onPage: true as const } : {}) });
           paid.push({ ...reward });
           break;
         case 'chest': {

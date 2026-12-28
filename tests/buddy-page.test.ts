@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buddyModule, castIds } from '../src/buddy/cast';
 import { EGG_ODDS, FEATS } from '../src/buddy/eggs';
+import { leftNow } from '../src/buddy/draw';
 import { fitFigure, reachOf } from '../src/buddy/portrait';
 import { BUDDIES, HATCHABLE, type BuddyId } from '../src/buddy/roster';
+import type { BuddyModule } from '../src/buddy/types';
 import { oddsNow, wayTo } from '../src/ui/sheetBuddies';
 
 describe('the odds the page shows', () => {
@@ -54,5 +56,19 @@ describe('the room for a buddy', () => {
   it('is there for somebody without a module too', () => {
     const missing = BUDDIES.find((b) => !buddyModule(b.id));
     if (missing) expect(fitFigure(missing.id, 320, 200, 220)).toBeGreaterThan(80);
+  });
+});
+
+describe('a part whose size changes while he lives', () => {
+  it('is drawn as big as live() has just made it, not as it was at the start', () => {
+    const tail: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+    const poses = { idle: { tail }, blink: { tail }, windup: { tail }, hit: { tail }, cheer: { tail } };
+    const m: BuddyModule = {
+      id: 'x', pack: '', size: 1, parts: [{ name: 'tail', box: [-40, -20, 40, 20], joint: [0, 0], parent: null }], poses, tip: [0, 0],
+      live: (t) => void (tail[3] = tail[4] = t),
+      hatch: { seconds: 1, assets: [], build: () => ({ frame: () => undefined, finish: () => undefined, dispose: () => undefined }) },
+    };
+    const idle = Float64Array.from([1, 0, 0, 0, 0]);
+    expect([0, 0.5, 1].map((t) => leftNow(m, idle, 0, t, {}, 0, 1) + 0)).toEqual([0, -20, -40]);
   });
 });
