@@ -8,6 +8,7 @@
 import { getTier, TIERS } from '../data/catalog';
 import { placeLook } from '../render/bgPlace';
 import { addLayer } from '../render/layers';
+import { spriteUrl } from '../render/sprites';
 import { dressFlight, fetchClouds, flyingIsle } from './clouds';
 import { el, reducedMotion, type UiContext } from './dom';
 import { placeFacts } from './scenes/place';
