@@ -6,6 +6,7 @@
  *   < >      the left or right half of the floor is hit: Dodge     [ ]   the same with the way out blocked: swipe up
  *   X        the whole floor shakes: Dodge any way                 H H+ H++   a beam of 1.2, 1.5, 1.8 s: Hold
  *   C3       a chunk that comes back three times: Parry            c     a coal: Parry          K   a catch: Hold
+ *   i ii     an icicle that freezes in the air, then shoots; two hang there and come one after the other: Parry
  *   o021     eyes 0, 2, 1 blink: tap that order; `!` after an eye marks the lie
  *   ?<><     shown first, then done without a sign                 &LR   shown first, then done with its signs
  *   -        a rest of one beat
@@ -103,12 +104,12 @@ export const DECKS: readonly TitanDeck[] = [
     'H L H | H H+ L | R H H+ | H+ R H | L H H',
     'H H+ R | H+ H L | R H+ H | L H H+ | H L H+',
     'H+ L H | H R H+ | R H+ H | B H H+ | H H+ B',
-    'H L r H+ R | L H+ l H R | H r L H H+ | R H l L H+ | H+ R r L H',
-    'H+ r H L R | L H l R H+ | H l L R H+ | H R r L H+ | R H+ l H H',
-    'H l H+ B L | B H++ r H R | H r R H+ L | H+ B l R H | L H l R H+',
-    'H < l R H+ | R H+ > r H | < H r H+ | H L r > H+ | > H++ l H',
-    'H++ > r H | H < l R H+ | R H+ l < H | > H r H+ L | < H l H++',
-    'H < H+ | H+ > H | H++ < H | H > H++ | H+ < H+',
+    'H i r H+ R | L H+ i l H | H r i H H+ | R H l i H+ | H+ i r L H',
+    'H+ r H i R | L H i l H+ | H l L i H+ | H i r L H+ | i H+ l H H',
+    'H l H+ i L | B H++ r H i | H r i H+ L | H+ i l R H | i H l R H+',
+    'H < l ii H+ | i H+ > r H | < H ii H+ | H i r > H+ | > H++ l H',
+    'H++ > r H | H < ii H+ | i H+ l < H | > H i H+ L | < H l H++',
+    'H ii H+ | H+ > H | H++ < H | H > H++ | H+ < H+',
   ], { p2: { opening: 'beard' } }),
   deck(6, 'His fist stops, then hits. Watch the vent on his brow.', 0, [0.42, 0.22, 0.16], [
     'L~ R X | R~ L~ X | L X R~ | X L~ R | R L~ X',
@@ -225,6 +226,8 @@ export function layString(text: string, stage: TitanRank, gap: number, beat = 0,
         const limb = throws++ % 2 ? 'R' : 'L';
         land('parry', limb, { prop: 'chunk', rally: [i, turns] }, windup);
       });
+    } else if (head === 'i') {
+      for (let i = 0; i < word.length; i++) land('parry', 'prop', { prop: 'icicle', pose: 'windR', ...(word.length > 1 ? { rally: [i, word.length] as const } : {}) });
     } else if (head === 'o') {
       const order = [...word.slice(1)].filter((c) => c !== '!').map(Number);
       const lie = word.indexOf('!');
@@ -259,7 +262,7 @@ export function drumLine(s: DuelString): string {
   const words = s.text.split(' ').filter((w) => w !== '-' && !/^[?&]/.test(w));
   let w = 0;
   for (const m of s.moves) {
-    const word = m.rally ? 'C' : words[w]![0]!;
+    const word = words[w]![0]!;
     if (!m.rally || m.rally[0] === m.rally[1] - 1) w++;
     const from = Math.round(m.at * 10);
     row[from] = word;

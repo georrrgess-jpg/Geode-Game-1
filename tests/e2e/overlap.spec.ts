@@ -442,6 +442,19 @@ test('where the nest is in sight, the greeting names it and is no door', async (
   await expect(page.getByTestId('toast-door')).toHaveCount(0);
 });
 
+for (const [width, height] of [[844, 390], [390, 745]] as const) {
+  test(`the word about a waiting chest stands beside it at ${width}x${height}`, async ({ page }) => {
+    await boot(page, { width, height, save: player('late') });
+    const word = page.getByTestId('nudge').locator('b');
+    await expect.poll(async () => { await pass(page, 500); return (await word.count()) && (await word.isVisible()) ? await word.textContent() : ''; }, { timeout: 60_000 }).toContain('chest');
+    const w = (await word.boundingBox())!;
+    for (const id of ['chest-btn', 'dig-btn']) {
+      const b = (await page.getByTestId(id).boundingBox())!;
+      expect(w.x >= b.x + b.width - 1 || w.y >= b.y + b.height - 1 || w.y + w.height <= b.y + 1, `${id} is free`).toBe(true);
+    }
+  });
+}
+
 test('Gold Fever and the sign of the place never share their words', async ({ page }) => {
   for (const [width, height] of SIZES) {
     await boot(page, { width, height, save: player('late') });

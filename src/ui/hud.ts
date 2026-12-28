@@ -895,8 +895,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     // a new bench is unveiled in its own moment: until then the old one stays
     if (celebrations.oldEra !== null) view.era = celebrations.oldEra;
     fromReward = false;
-    // a breath later: by then the bench has found out whether it has room for the nest
-    if (eggsLaid && sessionAge > 0.2) welcomeBack();
+    // (the nest itself is told of a new egg further down: only then is it known whether it stands in sight)
+    if (eggsLaid && nest.full) welcomeBack();
     sessionAge += dt;
     if (!insetCache) measure();
     const s = engine.state();
