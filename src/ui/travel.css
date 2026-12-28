@@ -56,6 +56,23 @@
 .tv-bank.is-bottom::after { top: -48px; }
 @keyframes tv-bank { from { opacity: 0; } to { opacity: 1; } }
 
+/* the rendered sky (clouds.ts): the drawn one above stays for the time before its pictures are here */
+.is-air .tv-cloud:nth-of-type(3n + 1) { background-image: var(--cloud-b); }
+.is-air .tv-cloud:nth-of-type(3n + 2) { background-image: var(--cloud-c); }
+.is-air .tv-fog { background: radial-gradient(circle at 50% 45%, #fffdf6 0, #fff5e4 55%, #ecdcdc 100%); }
+.is-air .tv-wall:is(.is-left, .is-right) { background: var(--cloud-wall) 100% 50% / cover no-repeat; animation-name: tv-part-left; }
+.is-air .tv-wall.is-right { scale: -1 1; background-position: 100% 86%; background-size: auto 142%; }
+/* the island comes up out of the sea of cloud and stays over it */
+.is-air .tv-isle { animation-name: tv-rise-isle; animation-timing-function: linear; }
+@keyframes tv-rise-isle { 0% { transform: translate(var(--from-x, 0px), var(--from-y, 9cqh)) scale(var(--from-s, 0.34)); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); } 46% { transform: translateY(-13cqh) scale(0.82); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6); } 100% { transform: translateY(-4cqh) scale(2.7); } }
+.is-air .tv-bank::after { left: 0; right: 0; height: 130px; background: var(--cloud-bank) 50% 0 / 480px 130px repeat-x; }
+.is-air .tv-bank.is-top::after { bottom: -78px; }
+.is-air .tv-bank.is-bottom::after { top: -76px; }
+/* the lower half: the ground of the place in the shade of the clouds, there from the start of the flight */
+.is-air .tv-bank.is-bottom { background: linear-gradient(180deg, rgba(38, 16, 10, 0.18), rgba(38, 16, 10, 0.34) 40%, rgba(28, 12, 8, 0.66)), var(--ground, none) 50% 0 / 100% auto, var(--sky); animation: tv-sea 0.42s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes tv-sea { from { transform: translateY(calc(100% + 80px)); } to { transform: none; } }
+.tv.is-swoosh.is-air .tv-veil { background: linear-gradient(90deg, rgba(255, 246, 230, 0) 0, #f3e4dc 17%, #fffaf0 50%, #f3e4dc 83%, rgba(255, 246, 230, 0) 100%); }
+
 /* ---------------------------------------------------------------- the name */
 .tv-name { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--roof, 240px) + 6px); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding: 8px 14px; text-align: center; transition: opacity 0.26s, transform 0.3s ease-in; }
 .is-mid > .tv-name { height: 78%; justify-content: center; }
