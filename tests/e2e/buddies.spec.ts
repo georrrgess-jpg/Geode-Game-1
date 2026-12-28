@@ -138,6 +138,30 @@ test('an egg that is ready hatches with its own scene, and he can come along at 
   expect(errors).toEqual([]);
 });
 
+test('a tap before the Skip button is there counts, the second half of a double tap does not', async ({ page }) => {
+  await boot(page, ready('golem'));
+  /** Taps the nest, and the picture once the show is `ms` old; is the button there yet? */
+  const tapAt = (ms: number): Promise<boolean> => page.evaluate(async (wait) => {
+    document.querySelector<HTMLElement>('[data-testid="nest"]')!.click();
+    const start = performance.now();
+    const frame = (): Promise<number> => new Promise(requestAnimationFrame);
+    while (performance.now() - start < wait) await frame();
+    const room = document.querySelector('.k-hatch')!;
+    const early = room.querySelector<HTMLElement>('.ht-skip')!.hidden;
+    room.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return early;
+  }, ms);
+  expect(await tapAt(60)).toBe(true);
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.k-hatch.is-scene')).toBeVisible();
+  await boot(page, ready('golem'));
+  expect(await tapAt(500)).toBe(true);
+  await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 2000 });
+  // the tap that skipped has not closed the card as well
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId('reveal-continue')).toBeEnabled();
+});
+
 test('on the card nobody is cut by the edge with his arms up', async ({ page }) => {
   for (const size of [[320, 568], [390, 745]] as Array<[number, number]>) {
     for (const id of FIVE.slice(1)) {

@@ -27,8 +27,8 @@ interface Rig {
   names: string[];
   images: (HTMLImageElement | null)[];
   parent: Int16Array;
-  /** dx, dy, turn, sx, sy of every part in every pose, in the order of POSES. */
-  poses: Float64Array;
+  /** Every part in every pose, in the order of POSES. The module's own rows, not a copy: some write into theirs in live(). */
+  rows: PartPose[];
   /** 1 for a part the blow or the cheer moves: its breath waits meanwhile. */
   busy: Uint8Array;
   /** 1 for what it holds in its hand, and the way that points in the picture. */
@@ -66,11 +66,7 @@ function rigOf(m: BuddyModule): Rig {
     const at = new Map(m.parts.map((p, i) => [p.name, i]));
     const n = m.parts.length;
     const live = new Float64Array(n * 3);
-    const poses = new Float64Array(N * n * 5);
-    POSES.forEach((pose, k) => m.parts.forEach((p, i) => {
-      const [dx, dy, turn, sx = 1, sy = 1] = m.poses[pose][p.name] ?? REST;
-      poses.set([dx, dy, turn, sx, sy], (k * n + i) * 5);
-    }));
+    const rows = POSES.flatMap((pose) => m.parts.map((p) => m.poses[pose][p.name] ?? REST));
     const low = m.parts.filter((p) => !p.when && !LIGHT.test(p.name) && p.box[1] + p.box[3] > -8);
     rig = {
       names: m.parts.map((p) => `buddy/${m.id}_${p.name}`),
@@ -79,7 +75,7 @@ function rigOf(m: BuddyModule): Rig {
         const up = p.parent === null ? -1 : at.get(p.parent) ?? -1;
         return up < i ? up : -1;
       }),
-      poses,
+      rows,
       busy: Uint8Array.from(m.parts, (p) => (['windup', 'hit', 'cheer'] as const).some((pose) => {
         const to = m.poses[pose][p.name];
         return to && (to[0] || to[1] || to[2]);
@@ -262,7 +258,7 @@ export function drawBuddyPoses(
 
 /** Works out where every part is: the poses by their shares, breath, trick, parents, a tool that has left the hand. */
 function place(m: BuddyModule, share: Float64Array, t: number, show: BuddyShow): void {
-  const { parent, poses, busy, tool, along, swung, live, matrix, seen, set } = rigOf(m);
+  const { parent, rows, busy, tool, along, swung, live, matrix, seen, set } = rigOf(m);
   const n = parent.length;
   const raise = share[CHEER]!;
   const short = raise > 0 && raise < 1 ? 1 - FORESHORTEN * Math.sin(raise * Math.PI) : 1;
@@ -292,12 +288,12 @@ function place(m: BuddyModule, share: Float64Array, t: number, show: BuddyShow):
     for (let p = 0; p < N; p++) {
       const w = share[p]!;
       if (w === 0) continue;
-      const o = (p * n + i) * 5;
-      x += poses[o]! * w;
-      y += poses[o + 1]! * w;
-      turn += poses[o + 2]! * w;
-      sx += poses[o + 3]! * w;
-      sy += poses[o + 4]! * w;
+      const row = rows[p * n + i]!;
+      x += row[0] * w;
+      y += row[1] * w;
+      turn += row[2] * w;
+      sx += (row[3] ?? 1) * w;
+      sy += (row[4] ?? 1) * w;
     }
     // a pose may be overshot, but nothing turns inside out by it
     if (sx < 0) sx = 0;

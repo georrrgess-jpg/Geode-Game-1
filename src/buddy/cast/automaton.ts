@@ -166,6 +166,7 @@ const automaton: BuddyModule = {
             const shut = Math.sin((i - 3.5) * 0.42) * (1 - u);
             h.pic(i % 2 ? 'buddyhatch/automaton_ribB' : 'buddyhatch/automaton_rib', shut * 22, -SEAT - 2, lean, 0.72 + 0.28 * u, 1 - 0.1 * u);
           }
+          h.pic('buddyhatch/automaton_lantern', 0, -SEAT, 0.035 * Math.sin(5), 1, undefined, 1 - span(t, 1.0, 1.16));
           const lift = easeOutBack(span(t, 1.62, 2.02), 1.2);
           if (lift > 0.05) h.pic('buddyhatch/automaton_stage', 0, -SEAT + 3, 0, 0.7 + 0.3 * lift, lift);
           const lamp = easeInOut(span(t, 2.1, 2.3));
