@@ -19,15 +19,15 @@ export interface Material {
 }
 
 export const MATERIALS: Record<Silhouette, Material> = {
-  pebble: { deep: '#3B4268', base: '#8D95A8', light: '#C3C9D4', hi: '#FCF6E9', energy: '#BFE8FF' },
-  cobble: { deep: '#121830', base: '#3E4A63', light: '#6F809B', hi: '#CBD8EA', energy: '#FFB020' },
-  sandstone: { deep: '#65250F', base: '#C46A22', light: '#F0A344', hi: '#FFE5A8', energy: '#3EF0A8' },
-  slate: { deep: '#140A27', base: '#3E2B5A', light: '#6C5196', hi: '#CDB2F2', energy: '#E070FF' },
-  frost: { deep: '#122650', base: '#3F6C9F', light: '#85BEE2', hi: '#F4FDFF', energy: '#00E5FF' },
-  obsidian: { deep: '#06040A', base: '#1C1528', light: '#46375C', hi: '#D9C8F8', energy: '#FF7A1F' },
-  royal: { deep: '#161010', base: '#423634', light: '#7A6860', hi: '#F4E5C8', energy: '#FFD640' },
-  meteor: { deep: '#080521', base: '#261E5E', light: '#5843A8', hi: '#D6C6FF', energy: '#C07CFF' },
-  coral: { deep: '#053A46', base: '#0E7C88', light: '#45CFC4', hi: '#D8FFF4', energy: '#FF7A66' },
+  pebble: { deep: '#565A4C', base: '#A9AC9B', light: '#CDCBB6', hi: '#F5EFDC', energy: '#BFFFE4' },
+  cobble: { deep: '#232C42', base: '#56698A', light: '#8FA5C4', hi: '#D2E0F0', energy: '#FFB020' },
+  sandstone: { deep: '#8A3A26', base: '#D9803E', light: '#F5C478', hi: '#FFF0CE', energy: '#7CF0D8' },
+  slate: { deep: '#524A66', base: '#A39DB4', light: '#C9C3D2', hi: '#F4F0F8', energy: '#E29CFF' },
+  frost: { deep: '#123E8C', base: '#2F86DC', light: '#8CD4F8', hi: '#F4FDFF', energy: '#8CF0FF' },
+  obsidian: { deep: '#17131A', base: '#383238', light: '#6E6266', hi: '#C9B4AC', energy: '#FF7A1F' },
+  royal: { deep: '#0A3A2A', base: '#147A50', light: '#3FB880', hi: '#FFE28A', energy: '#FFD640' },
+  meteor: { deep: '#10264A', base: '#33689F', light: '#6BA4DA', hi: '#D6EEFF', energy: '#7FE4FF' },
+  coral: { deep: '#8A6A50', base: '#F0DDBA', light: '#FFF3DA', hi: '#FFFFFF', energy: '#FF9A84' },
 };
 
 /** The golden geode swaps the whole rock for polished gold. */
@@ -49,17 +49,32 @@ export interface Geometry {
 export const pairs = (flat: readonly number[]): Pt[] =>
   Array.from({ length: flat.length >> 1 }, (_, i) => [flat[i * 2]!, flat[i * 2 + 1]!] as Pt);
 
+/** A twin is the stone of its place drawn twice: how small, and how far each stands from the middle. */
+export const TWIN = { k: 0.76, x: 0.36 } as const;
+
+/** The outline of two such stones grown together, with the waist between them. */
+function twinOutline(one: readonly Pt[]): Pt[] {
+  const y = (v: number): number => FLOOR + (v - FLOOR) * TWIN.k;
+  // walk the right-hand stone from the waist over its far side and back, then the left one the other way
+  const right = one.map(([px, py]) => [TWIN.x - px * TWIN.k, y(py)] as Pt).filter((p) => p[0] >= 0);
+  const at = (p: Pt): number => Math.atan2(p[1] - 0.25, p[0]);
+  right.sort((a, b) => at(a) - at(b));
+  return [...right, ...right.map(([px, py]) => [-px, py] as Pt).reverse()];
+}
+
 export const tracePath = (ctx: Ctx, geo: Geometry): void => tracePoly(ctx, geo.outline);
 
-export function buildGeometry(kind: Silhouette, tier: number, seed: number): Geometry {
+export function buildGeometry(kind: Silhouette, tier: number, seed: number, twin = false): Geometry {
   const r = rng(seed ^ 0x9e3779b9);
   const rendered = META.outline[String(tier)];
-  const outline: Pt[] = rendered
+  const one: Pt[] = rendered
     ? pairs(rendered)
     : Array.from({ length: 24 }, (_, i) => {
       const a = (i / 24) * TAU;
       return [Math.cos(a) * 0.9, Math.min(FLOOR, 0.06 + Math.sin(a) * 0.8)] as Pt;
     });
+
+  const outline = twin ? twinOutline(one) : one;
 
   const split: Pt[] = [];
   const steps = 11;
@@ -206,7 +221,10 @@ export function buildFracture(style: BreakStyle, seed: number, from: Pt, geo: Ge
   const [cx, cy] = from;
   const way = cx < 0 ? -1 : 1;
   if (style === 'lid') {
-    const edge: Pt[] = Array.from({ length: 13 }, (_, i) => [-0.88 + (1.76 * i) / 12, lidEdge(seed, i)]);
+    // round the front of the stone, where the rendered bowl has its lip (left to right)
+    const lip = META.bowl[String(geo.tier)]?.lip;
+    const edge: Pt[] = lip ? pairs(lip).slice(0, 25).reverse().filter((_, i) => i % 2 === 0)
+      : Array.from({ length: 13 }, (_, i) => [-0.88 + (1.76 * i) / 12, lidEdge(seed, i)]);
     if (way > 0) edge.reverse();
     f.routes = [
       [...jag([from, edge[2]!]), ...edge.slice(3)],
