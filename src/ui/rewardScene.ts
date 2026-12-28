@@ -11,10 +11,11 @@ import { formatNum } from '../shared/theme';
 import { BOOST_MULT, rewardCoins } from '../game/balance';
 import type { Reward, RewardKind } from '../shared/types';
 import { skinById } from '../vault/catalog';
-import { PIP_EGG, PLACE_EGG, spriteImg } from './art';
+import { ERAS } from '../data/catalog';
+import { benchArt, goldRockIcon, PIP_EGG, PLACE_EGG, spriteImg } from './art';
 import { animate, el, reducedMotion } from './dom';
 import {
-  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, giftIcon, hammerIcon, hammersIcon, keyIcon, shardIcon, workshopIcon,
+  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, gemIcon, giftIcon, hammerIcon, hammersIcon, keyIcon, shardIcon, workshopIcon,
 } from './icons';
 import { worthOf } from './prizeStage';
 import { rewardTile } from './text';
@@ -434,13 +435,13 @@ export type PrizeObject = RewardKind | 'egg' | 'dust';
 const EGG_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="rs-egg" cx=".36" cy=".26" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".24" stop-color="#dff6ff"/><stop offset=".66" stop-color="#6cc3ee"/><stop offset="1" stop-color="#1f5f9c"/></radialGradient></defs>
   <path d="M50 6c20 0 32 27 32 47 0 22-14 37-32 37S18 75 18 53C18 33 30 6 50 6z" fill="url(#rs-egg)" stroke="${INK}" stroke-width="4"/><g fill="#1f5f9c" opacity=".5"><circle cx="38" cy="62" r="5"/><circle cx="64" cy="34" r="4"/><circle cx="62" cy="68" r="3.500"/><circle cx="35" cy="40" r="3"/></g></svg>`;
 
-/** The rendered object (chest/prize_*), the icon that stands in for it, and how that one is heaped up: left, top and width in percent. */
-const OBJECTS: Record<PrizeObject, { art: string; icon: () => string; heap?: ReadonlyArray<readonly [number, number, number]> }> = {
+/** The rendered object (chest/prize_*, or `own`: a picture other pages show for the same prize), the icon that stands in for it, and how that one is heaped up: left, top and width in percent. */
+const OBJECTS: Record<PrizeObject, { art: string; own?: string; icon: () => string; heap?: ReadonlyArray<readonly [number, number, number]> }> = {
   coins: { art: 'coins', icon: coinIcon, heap: [[17, 22, 44], [40, 20, 44], [0, 53, 46], [54, 53, 46], [27, 50, 48]] },
   gems: { art: 'gems', icon: gemIcon, heap: [[24, 6, 52], [0, 44, 54], [46, 42, 56]] },
   keys: { art: 'key', icon: keyIcon },
-  boost: { art: 'lamp', icon: boostIcon },
-  fever: { art: 'bell', icon: flameIcon },
+  boost: { art: '', own: 'land/road_double', icon: boostIcon },
+  fever: { art: '', icon: goldRockIcon },
   hammer: { art: 'case', icon: hammersIcon },
   skin: { art: '', icon: hammersIcon },
   power: { art: '', icon: hammerIcon },
@@ -455,14 +456,15 @@ const OBJECTS: Record<PrizeObject, { art: string; icon: () => string; heap?: Rea
 
 /** A prize as a thing that can stand on a table: a heap of coins, a key, an egg. */
 export function prizeObject(kind: PrizeObject): HTMLElement {
-  const { art, icon, heap } = OBJECTS[kind];
+  const { art, own, icon, heap } = OBJECTS[kind];
   const node = el('span', `rs-obj is-${kind}`);
-  const name = `chest/prize_${art}`;
-  if (art && hasSprite(name)) {
+  const name = own ?? `chest/prize_${art}`;
+  if ((own || art) && hasSprite(name)) {
     // (its shadow is in the picture)
     node.classList.add('is-art');
     node.append(spriteImg(name, 'rs-obj-art', icon()));
   } else if (kind === 'chest') node.append(spriteImg('chest/closed', 'rs-obj-art', icon()));
+  else if (kind === 'fever') node.append(spriteImg('geode/1-golden', 'rs-obj-art', icon()));
   else if (heap) {
     for (const [x, y, w] of heap) {
       const one = el('span', 'rs-obj-one', icon());
@@ -496,6 +498,13 @@ function eggObject(r: Reward): HTMLElement {
   return node;
 }
 
+/** The bench of its era, as the Level Road shows it. */
+function benchObject(era = 0): HTMLElement {
+  const node = el('span', 'rs-obj is-workshop is-art');
+  node.append(spriteImg(benchArt(era), 'rs-obj-art', workshopIcon()));
+  return node;
+}
+
 /** The figure and the word beside a prize. */
 export function prizeWords(r: Reward, tier: number): [string, string] {
   const many = r.amount !== 1;
@@ -511,7 +520,7 @@ export function prizeWords(r: Reward, tier: number): [string, string] {
     case 'fever': return ['Gold', 'Fever'];
     case 'hammer': return ['New', 'hammer'];
     case 'skin': return ['Skin', skinById(r.skin ?? '')?.name ?? 'new'];
-    case 'workshop': return ['New', 'bench'];
+    case 'workshop': return ['New', ERAS[r.era ?? 0]?.name ?? 'bench'];
     case 'egg': return many ? [`${r.amount}`, 'eggs'] : ['Egg', r.epic ? 'epic' : 'for the nest'];
     case 'forge': return ['+1', 'forge step'];
   }
@@ -557,7 +566,7 @@ function prizeTile(r: Reward, tier: number): HTMLElement {
   tile.setAttribute('role', 'img');
   tile.setAttribute('aria-label', t.label);
   tile.append(el('i', 'rw-tile-flare'), el('i', 'rs-under'), r.kind === 'hammer' && r.hammer ? hammerObject(r.hammer) : r.kind === 'skin' && r.skin ? skinObject(r.skin)
-    : r.kind === 'egg' || (r.kind === 'buddy' && r.amount === 1) ? eggObject(r) : prizeObject(r.kind), el('b', '', figure), el('small', '', word));
+    : r.kind === 'egg' || (r.kind === 'buddy' && r.amount === 1) ? eggObject(r) : r.kind === 'workshop' ? benchObject(r.era) : prizeObject(r.kind), el('b', '', figure), el('small', '', word));
   return tile;
 }
 

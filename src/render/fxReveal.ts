@@ -268,6 +268,14 @@ let dimKey = '';
  * canvas of the stage's size only when it has visibly changed, and copied from there. It stays put
  * while the camera shakes: in light this soft that cannot be seen.
  */
+/** Has the colour of the room come up in full, and does it stand still? Then it can be kept with the picture of the room. */
+export function dimStands(r: Reveal, t: number): boolean {
+  if (r.miss) return false;
+  const kind = roomOf(r);
+  return !!kind && kind !== 'EPIC' && t - (kind === 'RARE' || kind === 'TWIN' ? r.hold : stepAt(r)) >= dimTime(kind);
+}
+const dimTime = (kind: string): number => (kind === 'RARE' || kind === 'MYTHIC' ? 0.2 : kind === 'RADIANT' ? 0.45 : 0.3);
+
 export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal, t: number): void {
   if (r.miss) return;
   // nothing for a Common; a Rare colours the room as it opens; a great one darkens it while the shell strains
@@ -275,7 +283,7 @@ export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal,
   if (!kind) return;
   t -= kind === 'RARE' || kind === 'TWIN' ? r.hold : stepAt(r);
   if (t < 0) return;
-  const a = ROOM_ALPHA[kind] * clamp(t / (kind === 'RARE' || kind === 'MYTHIC' ? 0.2 : kind === 'RADIANT' ? 0.45 : 0.3), 0, 1);
+  const a = ROOM_ALPHA[kind] * clamp(t / dimTime(kind), 0, 1);
   if (a <= 0) return;
   const { x, y } = stage.geode;
   const size = Math.max(layout.width * 2.3, stage.geode.r * 8.4);

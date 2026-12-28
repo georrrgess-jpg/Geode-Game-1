@@ -4,10 +4,10 @@
  * drawn here. A drawing is made once and then kept as a picture address.
  */
 import { hasSprite, spriteArrived, spriteUrl } from '../render/sprites';
-import { spriteImg } from './art';
+import { goldRockIcon, spriteImg } from './art';
 import { el } from './dom';
 import {
-  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, geodeIcon, gemIcon, hammerIcon, keyIcon, skillsIcon, trophyIcon, workshopIcon,
+  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, geodeIcon, gemIcon, hammerIcon, keyIcon, skillsIcon, trophyIcon, workshopIcon,
 } from './icons';
 
 export interface Land {
@@ -209,7 +209,7 @@ const EGG = `<img class="ico" alt="" draggable="false" src="${uri(
 const STAND_IN: Record<PrizeArt, () => string> = {
   coins: coinIcon, coins2: coinIcon, gems: gemIcon, double: boostIcon, boost: boostIcon, power: hammerIcon, fortune: cloverIcon, buddy: buddyIcon,
   chest: chestIcon, chests: chestIcon, key: keyIcon, skillrow: skillsIcon, point: skillsIcon, hammer: hammerIcon, skin: hammerIcon, egg: () => EGG,
-  bench: workshopIcon, title: trophyIcon, fever: flameIcon,
+  bench: workshopIcon, title: trophyIcon, fever: () => goldRockIcon(),
 };
 
 /** A prize: its own picture if the game has one (`own`), else the road's picture of its kind, else the icon. */

@@ -1368,6 +1368,15 @@ def main():
     quick = '--quick' in args
     names = [a for a in args if a != '--quick'] or list(PRIZES) + list(LIFE) + ['base_' + b.rstrip('_') for b in BASES]
     for n in names:
+        if n == 'icon':  # icon/boost: double coins is this one thing on every page, small ones too
+            pic = Image.open(os.path.join(rig.ASSETS, 'land', 'road_double.webp')).convert('RGBA')
+            pic = pic.crop(pic.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox())
+            k = 122 / max(pic.size)
+            pic = pic.resize((round(pic.width * k), round(pic.height * k)), Image.LANCZOS)
+            page = Image.new('RGBA', (128, 128), (0, 0, 0, 0))
+            page.paste(pic, ((128 - pic.width) // 2, (128 - pic.height) // 2))
+            page.save(os.path.join(rig.ASSETS, 'icon', 'boost.webp'), 'WEBP', quality=86, method=6)
+            continue
         shoot(n, quick, out)
 
 

@@ -6,7 +6,8 @@ import { MASTERY_AT, masteryStep } from '../buddy/mastery';
 import { BUDDIES, getBuddy } from '../buddy/roster';
 import { getCrystal, getTier, TIERS } from '../data/catalog';
 import type { Rarity, SaveState } from '../shared/types';
-import { RANKS as STAGES, TITAN_WAKE, TITANS } from '../titan/data';
+import { RANKS as STAGES, TITANS, wakeAt } from '../titan/data';
+import { toWake } from '../titan/save';
 import { MARKS_ALL, marksWon } from '../titan/records';
 import { ARTISAN_MAX, MASTERY_THRESHOLDS, xpForLevel } from './balance';
 import { chapterOf } from './chapters';
@@ -62,8 +63,8 @@ export function aims(s: SaveState): Aim[] {
     const medal = s.titan.medals[place - 1] ?? 0;
     const stage = STAGES[medal];
     if (titan && stage) {
-      const wake = TITAN_WAKE[medal]!;
-      if (cracks < wake) {
+      const wake = wakeAt(place)[medal]!;
+      if (toWake(s.titan, place, stage, cracks) > 0) {
         add({ id: `wake-${place}-${stage}`, kind: 'titan', place, text: `Wake ${short(titan.name)}, stage ${stage}`, there: 'wake its Titan', have: cracks, need: wake, rocks: wake - cracks });
       } else {
         const lost = s.titan.losses[(place - 1) * 3 + medal] ?? 0;
@@ -109,7 +110,7 @@ export function aims(s: SaveState): Aim[] {
   } else if (at >= ARTISAN_MAX) {
     const need = (Math.floor(s.masteryStars / PAST_CHEST_EVERY) + 1) * PAST_CHEST_EVERY;
     const rocks = Math.ceil(((need - s.masteryStars) * xpForLevel(ARTISAN_MAX) - s.artisanXp) / ROCK_XP);
-    add({ id: `stars-${need}`, kind: 'level', text: 'Mastery Stars to a chest', have: s.masteryStars, need, rocks });
+    add({ id: `stars-${need}`, kind: 'level', text: `Master level ${ARTISAN_MAX + need}, chest`, have: ARTISAN_MAX + s.masteryStars, need: ARTISAN_MAX + need, rocks });
   }
 
   if (s.titan.medals.some((m) => m >= 3)) {

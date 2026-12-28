@@ -81,7 +81,7 @@
 .tv-name h2 span { background: linear-gradient(180deg, #fff 18%, color-mix(in srgb, var(--sky) 38%, #fff) 48%, var(--sky) 88%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; -webkit-text-stroke: 0; }
 .tv-name h2::before { content: attr(data-name); position: absolute; inset: 0; z-index: -1; -webkit-text-stroke: 9px var(--ink); }
 .tv-name p { position: relative; margin: 0; padding: 3px 13px 4px; border-radius: 13px; background: rgba(20, 10, 6, 0.8); color: var(--cream); font-size: 13px; font-weight: 800; line-height: 1.2; animation: tv-rise 0.243s 1.183s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
-@keyframes tv-stamp { 0% { opacity: 0; transform: scale(2.5) rotate(-7deg); } 45% { opacity: 1; transform: scale(0.92) rotate(1.4deg); } 68% { transform: scale(1.05) rotate(-0.6deg); } 100% { opacity: 1; transform: none; } }
+@keyframes tv-stamp { 0% { opacity: 0; transform: scale(var(--from, 1)) rotate(-7deg); } 45% { opacity: 1; transform: scale(0.92) rotate(1.4deg); } 68% { transform: scale(min(1.05, var(--from, 1.05))) rotate(-0.6deg); } 100% { opacity: 1; transform: none; } }
 @keyframes tv-rise { from { opacity: 0; transform: translateY(14px) scale(0.7); } to { opacity: 1; transform: none; } }
 .tv.is-over > .tv-name { opacity: 0; transform: translateY(-22px); }
 

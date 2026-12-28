@@ -7,11 +7,11 @@ import { TUTORIAL_DONE } from '../game/balance';
 import { rewardLabel } from '../data/rewards';
 import { skinById } from '../vault/catalog';
 import { spriteUrl } from '../render/sprites';
-import { spriteImg } from '../ui/art';
+import { goldRockIcon, spriteImg } from '../ui/art';
 import { animate, burst, button, centreIn, el, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
 import type { SheetContext } from '../ui/drawers';
 import {
-  checkIcon, chestIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon, hammersIcon, lanternIcon, mapIcon, starIcon, streakIcon,
+  checkIcon, chestIcon, crystalsIcon, geodeIcon, goalsIcon, hammersIcon, lanternIcon, mapIcon, starIcon, streakIcon,
   trophyIcon,
 } from '../ui/icons';
 import { basePicture, type PrizeArt, prizePicture } from '../ui/journeyArt';
@@ -41,7 +41,7 @@ const picture = (name: string, otherwise: () => string) => (): string => {
 /** What each task of the day asks for, as a picture. */
 export const TASK_ICON: Record<string, () => string> = {
   perfects: goalsIcon, jackpots: () => starIcon(), rares: picture('geode/1-rare', geodeIcon), chest: chestIcon, streak: streakIcon,
-  frenzy: flameIcon, megas: picture('geode/1-golden', geodeIcon), recuts: crystalsIcon, spots: hammersIcon, epics: crystalsIcon,
+  frenzy: () => goldRockIcon(), megas: picture('geode/1-common', geodeIcon), recuts: crystalsIcon, spots: hammersIcon, epics: crystalsIcon,
   mole: picture('critter/mole-0', geodeIcon), titan: trophyIcon, boss: lanternIcon,
 };
 

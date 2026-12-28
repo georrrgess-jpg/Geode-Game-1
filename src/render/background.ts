@@ -418,7 +418,7 @@ export function createBackground(): BackgroundArt {
         if (begun) while (!begun.build());
         setOff(begun ?? make(era, where, layout, false), null, place, time, layout);
       }
-      else {
+      else if (!view.breaking) {
         // Behind the clouds of a trip the next place is painted already, and waits until they part.
         const goal = scenePlace === place && view.bound ? view.bound : place;
         const early = goal !== place;

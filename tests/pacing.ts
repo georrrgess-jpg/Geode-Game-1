@@ -10,7 +10,7 @@ import * as B from '../src/game/balance';
 import { createEngine } from '../src/game/engine';
 import { createStorage } from '../src/save/storage';
 import type { Engine, GameEvent, SkillsInfo, SkillView } from '../src/shared/types';
-import { TITAN_WAKE } from '../src/titan/data';
+import { wakeAt } from '../src/titan/data';
 import { botStep } from './digBot';
 
 export interface SimOptions {
@@ -165,7 +165,7 @@ export function simulate({ company = 'best', hours, aim = 0.11, thrift = 0.08, s
     const cracks = engine.state().tierCracks[tier - 1] ?? 0;
     for (const [stage, keys] of [[1, 3], [3, 5]] as const) {
       const code = tier * 10 + stage;
-      if (tier === 9 || tier >= engine.state().unlockedTier || beaten.has(code) || cracks < TITAN_WAKE[stage - 1]) continue;
+      if (tier === 9 || tier >= engine.state().unlockedTier || beaten.has(code) || cracks < wakeAt(tier)[stage - 1]!) continue;
       beaten.add(code);
       countKeys('titan', keys);
     }
