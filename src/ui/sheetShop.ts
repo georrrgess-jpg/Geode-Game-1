@@ -7,6 +7,7 @@ import {
   DRILL_CHEST_STEP, EMBER_FEVER_BONUS, FEVER_EVERY_CRUSHER, GUARD_COOLDOWN, HAMMER_LOOK_LEVELS,
   HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS, hammerCoinMult, hammerLookForLevel, LUCKY_ODDS_BONUS,
 } from '../game/balance';
+import { freeHammerLevel } from '../data/rewards';
 import { FORGE_BONUS, FORGE_COST, forgeStep, nextForge } from '../game/forging';
 import { PERK_PIPS } from '../game/hammerPerks';
 import { drawHammerPreview } from '../render/hammerRenderer';
@@ -31,6 +32,8 @@ import './shop.css';
 const LOOK_ACCENT: Record<string, string> = {
   wood: '#E9AE6A', iron: '#A9C2E8', brass: '#F2B84B', gold: '#FFD23F', plasma: '#7CF6FF',
 };
+/** This few levels before the road gives a hammer, waiting for it is the first thing to offer. */
+const FREE_SOON = 5;
 const IDS: EquippedHammer[] = ['standard', ...ALL_HAMMERS.map((h) => h.id)];
 const ROMAN = ['I', 'II', 'III'] as const;
 
@@ -371,6 +374,16 @@ export const shopSheet: SheetFactory = (ctx) => {
     return [[...coins, ...traits].join(''), fact(skillIcon('combo'), `Every ${PERK_PIPS} Perfects: ${PERK[id]}`)];
   };
 
+  /** A hammer the Level Road will give for nothing: at which level, and how many are left to it (0: it waits there). */
+  const freeOf = (id: EquippedHammer): { level: number; left: number } | null => {
+    const s = state();
+    const level = id === 'standard' || owns(id) ? null : freeHammerLevel(id);
+    return level === null || s.claimedLevels.includes(level) ? null : { level, left: Math.max(0, level - s.artisanLevel) };
+  };
+  const freeWords = ({ level, left }: { level: number; left: number }): [string, string] =>
+    left ? [`Free at level ${level}`, `${left} ${left === 1 ? 'level' : 'levels'} to go`] : ['Free on the road', 'Yours to collect now'];
+  const toRoad = (): void => ctx.open('road');
+
   // ---------------------------------------------------------------- the rack
   interface Cell { node: HTMLButtonElement; peg: HTMLElement; tag: HTMLElement; flag: HTMLElement; visual: HammerVisual }
   const cells = new Map<EquippedHammer, Cell>();
@@ -452,16 +465,23 @@ export const shopSheet: SheetFactory = (ctx) => {
       } }));
     }
     const short = def.gemCost - s.gems;
+    const buy = (kind: 'go' | 'quiet'): HTMLElement => button({ kind, label: 'Buy', price: `${gemIcon()}${formatNum(def.gemCost)}`, testid: kind === 'go' ? 'hammer-action' : 'hammer-buy', onClick: () => {
+      strike = true;
+      if (!engine.purchaseSpecialHammer(def.id)) ctx.denied(box);
+      ctx.refresh();
+    } });
+    // nearly there for nothing: that is the way to it, and gems are only for who cannot wait
+    const free = freeOf(id);
+    if (free && free.left <= FREE_SOON) {
+      const [label, note] = freeWords(free);
+      return put(button({ kind: 'go', label, note, testid: 'hammer-action', onClick: toRoad }), ...(short > 0 ? [] : [buy('quiet')]));
+    }
     if (short > 0) {
       return put(button({ kind: 'later', label: `${formatNum(short)} more gems`, testid: 'hammer-action', onClick: () => {
         openCard(hintCard('Gems come from Jackpots and goals', () => ctx.open('goals')));
       } }));
     }
-    put(button({ kind: 'go', label: 'Buy', price: `${gemIcon()}${formatNum(def.gemCost)}`, testid: 'hammer-action', onClick: () => {
-      strike = true;
-      if (!engine.purchaseSpecialHammer(def.id)) ctx.denied(box);
-      ctx.refresh();
-    } }));
+    put(buy('go'));
   };
 
   // ---------------------------------------------------------------- the small card over the rack
@@ -564,7 +584,7 @@ export const shopSheet: SheetFactory = (ctx) => {
   };
 
   // ---------------------------------------------------------------- the page
-  interface Parts { root: HTMLElement; tint: HTMLElement; live: HTMLElement; name: HTMLElement; notches: HTMLButtonElement; facts: HTMLElement[]; act: HTMLElement }
+  interface Parts { root: HTMLElement; tint: HTMLElement; live: HTMLElement; name: HTMLElement; notches: HTMLButtonElement; free: HTMLButtonElement; facts: HTMLElement[]; act: HTMLElement }
   let parts: Parts | null = null;
   let painted = false;
   const last = { id: '' as string, notches: '', facts: '', act: '' };
@@ -610,6 +630,10 @@ export const shopSheet: SheetFactory = (ctx) => {
     }
     parts.notches.hidden = !owned;
     parts.notches.setAttribute('aria-label', id === 'standard' ? 'Its five forms' : `Forged ${step} of 3, and its notches`);
+    // close to it the button below says the same
+    const free = freeOf(id);
+    parts.free.hidden = !free || free.left <= FREE_SOON;
+    if (free) freeWords(free).forEach((text, i) => setText(parts!.free.children[i] as HTMLElement, text));
     const lines = facts(id);
     if (last.facts !== lines.join()) {
       last.facts = lines.join();
@@ -617,7 +641,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     }
     IDS.forEach(patchCell);
     const next = id === 'standard' ? null : nextForge(s, id);
-    const key = [id, owned, s.equippedHammer === id, owned ? !!next && s.gems >= next.cost && next.step : s.gems].join();
+    const key = [id, owned, s.equippedHammer === id, owned ? !!next && s.gems >= next.cost && next.step : s.gems, free?.left].join();
     if (last.act !== key) {
       last.act = key;
       act(parts.act);
@@ -631,7 +655,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     currency: 'gems',
     signature() {
       const s = state();
-      return `${selected}|${s.gems}|${s.ownedHammers.length}|${s.equippedHammer}|${s.hammerLevel}|${forgeStep(s, selected)}|${engine.hammerMastery(selected).level}|${engine.dig.view().unlocked}`;
+      return `${selected}|${s.gems}|${s.ownedHammers.length}|${s.equippedHammer}|${s.hammerLevel}|${forgeStep(s, selected)}|${engine.hammerMastery(selected).level}|${engine.dig.view().unlocked}|${freeOf(selected)?.left}`;
     },
     render(root) {
       root.classList.add('hs');
@@ -643,7 +667,9 @@ export const shopSheet: SheetFactory = (ctx) => {
       const name = el('h3');
       const notches = press('hs-notches', '', 'hammer-notches', () => openCard(selected === 'standard' ? looksCard : forgeCard));
       const head = el('div', 'hs-name');
-      head.append(name, notches);
+      const free = press('hs-free', '<b></b><small></small>', 'hammer-free', toRoad);
+      free.hidden = true;
+      head.append(name, notches, free);
       const lines = [el('p', 'hs-line'), el('p', 'hs-line')];
       const words = el('div', 'hs-facts');
       words.append(...lines);
@@ -657,7 +683,7 @@ export const shopSheet: SheetFactory = (ctx) => {
       }
       const box = el('div', 'hs-act');
       root.append(stage, head, words, rack, box);
-      parts = { root, tint: stage.querySelector('.hs-tint')!, live: stage.querySelector('.hs-art')!, name, notches, facts: lines, act: box };
+      parts = { root, tint: stage.querySelector('.hs-tint')!, live: stage.querySelector('.hs-art')!, name, notches, free, facts: lines, act: box };
       sync();
     },
     // a small card left open is not what the next visit is about
