@@ -112,6 +112,8 @@ export const RECUT_DIAL_SPEED = 3.0; // rad/s
 export const RECUT_WINDOW = 1.1; // rad
 export const RECUT_TIMEOUT = 8; // dial ignored this long -> sells at face value
 export const RECUT_RESULT_TIME = 1.0;
+/** A stone won through all its cuts keeps the light a little longer. */
+export const RECUT_FULL_TIME = 1.5;
 /** Seconds the cut crystal is shown off after banking, before the next rock drops. */
 export const RECUT_BANK_TIME = 0.9;
 /**

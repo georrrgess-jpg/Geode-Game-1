@@ -1860,7 +1860,7 @@ export function createEngine(deps: EngineDeps): Engine {
           } else if (offer) {
             offer.timeLeft = Math.max(0, offer.timeLeft - dt);
             if (offer.timeLeft <= 0) bank();
-          } else if (dial.resultT >= B.RECUT_RESULT_TIME) {
+          } else if (dial.resultT >= (cutsMade >= B.RECUT_STEPS.length ? B.RECUT_FULL_TIME : B.RECUT_RESULT_TIME)) {
             if (held > 0) offerAgain();
             else spawnNext();
           }

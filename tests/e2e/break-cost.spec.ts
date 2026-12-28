@@ -92,11 +92,11 @@ const strike = (page: Page, name: string): Promise<boolean> =>
 test.use({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 1 });
 
 /** A bench past its lessons, with a buddy at work. */
-async function open(page: Page): Promise<void> {
+async function open(page: Page, discovered: SaveState['discovered'] = { 'pebble-agate': 9, 'chalk-quartz': 8, 'milky-opal': 3 }): Promise<void> {
   const save: Partial<SaveState> = {
     ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), coins: 4200, gems: 60, lifetimeCoins: 9000,
     hammerLevel: 6, luckLevel: 3, chiselLevel: 1, artisanLevel: 4, totalCracks: 45, rockCount: 45,
-    tierCracks: [45, 0, 0, 0, 0, 0, 0, 0], discovered: { 'pebble-agate': 9, 'chalk-quartz': 8, 'milky-opal': 3 },
+    tierCracks: [45, 0, 0, 0, 0, 0, 0, 0], discovered,
     // every tip has been seen: a tip would pause the run
     tips: ['vault-intro', 'recut', 'fever', 'mega', 'golden', 'buddy', 'chest', 'goal', 'road', 'map', 'hammers', 'hire',
       'fortune', 'shelf', 'skills', 'mastery', 'stars', 'epic', 'luck', 'chisel', 'dig'],
@@ -144,6 +144,28 @@ test('the great finds tell their stories from pictures made before', async ({ pa
   }
   expect(await page.evaluate(() => (window as unknown as Watched).__made)).toEqual([]);
 });
+
+for (const place of [1, 5, 9]) {
+  test(`an Epic, a Mythic and the choice to cut them need no new picture, place ${place}`, async ({ page }) => {
+    // (an empty shelf: a full one would open its prize over the bench)
+    await open(page, {});
+    await page.evaluate((t) => window.__GEODE_DEBUG__!.forcePlace(t), place);
+    for (const what of ['EPIC', 'MYTHIC', 'twin EPIC', 'Radiant EPIC']) {
+      await page.evaluate((kind) => {
+        const game = window.__GEODE_DEBUG__!;
+        game.forceRarity(kind === 'MYTHIC' ? 'MYTHIC' : 'EPIC');
+        if (kind.startsWith('twin')) game.forceTrait('twin');
+        if (kind.startsWith('Radiant')) game.forceRadiant();
+      }, what);
+      let open = false;
+      for (let blow = 0; blow < 4 && !open; blow++) open = await strike(page, what);
+      expect(open, `${what} opened`).toBe(true);
+      // sell it, so that the next rock comes (a Radiant is never offered)
+      if (!what.startsWith('Radiant')) await page.getByTestId('recut-sell').dispatchEvent('click');
+    }
+    expect(await page.evaluate(() => (window as unknown as Watched).__made)).toEqual([]);
+  });
+}
 
 test('a buddy may chip in any shade and shape of stone', async ({ page }) => {
   // menus are built ahead in idle time (ui/drawers.ts), whenever the browser finds some: a canvas made there is
