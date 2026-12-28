@@ -4,11 +4,13 @@
  *   npx playwright test vault
  */
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { SaveState } from '../../src/shared/types';
+import { STAR_COPIES } from '../../src/vault/stars';
+import { SKIN_RARITIES, type SkinRarity } from '../../src/vault/types';
 import { expectClean } from './audit';
 
 const SHOTS = fileURLToPath(new URL('../../screenshots/', import.meta.url));
@@ -308,3 +310,121 @@ test('an opening without its pictures can still be played', async ({ page }) => 
   await press(page.getByTestId('vault-wear-won'));
   await expect(page.getByTestId('vault-in-use')).toBeVisible();
 });
+
+/** Id and rarity of every skin, read from the files: the game's own list needs its bundler. */
+const SKIN_DIR = new URL('../../src/vault/skins/', import.meta.url);
+const SKINS = readdirSync(SKIN_DIR).filter((f) => f.endsWith('.ts') && !f.endsWith('.meta.ts')).flatMap((f) => {
+  const found = /def: \{\s*id: '(\w+)'[^}]*?rarity: '(\w+)'/.exec(readFileSync(new URL(f, SKIN_DIR), 'utf8'));
+  return found ? [{ id: found[1]!, rarity: found[2] as SkinRarity }] : [];
+});
+/** Every skin owned, each with this many copies, but for the one the dust is saved for. */
+const ownAll = (copies: (rarity: SkinRarity) => number, pinned: string | null): Partial<SaveState['vault']> => ({
+  owned: Object.fromEntries(SKINS.filter((k) => k.id !== pinned).map((k) => [k.id, copies(k.rarity)])),
+  pinned, keys: 12, dust: 38_000, dustEarned: 38_000,
+});
+for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
+  test(`the words of a copy end clear of the buttons at ${width}x${height}`, async ({ context }) => {
+    test.setTimeout(90_000);
+    expect(SKINS.length).toBeGreaterThan(60);
+    const last = (r: SkinRarity): number => STAR_COPIES[r].at(-1)!;
+    // the last star with the longest goal, then all stars with the dust on the heap
+    for (const [vault, rarities] of [
+      [ownAll((r) => last(r) - 1, 'worldheart'), SKIN_RARITIES.slice(0, 5)],
+      [ownAll((r) => last(r) - 1, 'eclipse'), SKIN_RARITIES.slice(5)],
+      [ownAll((r) => last(r) + 3, null), SKIN_RARITIES],
+    ] as const) {
+      const tab = await context.newPage();
+      await tab.setViewportSize({ width, height });
+      await open(tab, vault, { tips: SEEN });
+      for (const rarity of rarities) {
+        await tab.evaluate((r) => window.__GEODE_DEBUG__!.forceRarity6(r), rarity);
+        await tab.getByTestId(rarity === rarities[0] ? 'vault-open-1' : 'vault-again').click();
+        await press(tab.getByTestId('vault-skip'));
+        await expect(tab.getByTestId('vault-done')).toBeVisible();
+        await expect(tab.locator(`.vo-text.r-${rarity.toLowerCase()} .vo-told`)).toBeVisible();
+        await tab.waitForTimeout(700);
+        const label = `${rarity}, ${vault.pinned ?? 'no goal'}`;
+        const [words, told, row] = await Promise.all(['.vo-text', '.vo-told', '.vo-actions'].map((q) => tab.locator(q).boundingBox()));
+        expect.soft(row!.y - told!.y - told!.height, `room over the buttons: ${label}`).toBeGreaterThanOrEqual(11);
+        expect.soft(words!.y, `inside the screen: ${label}`).toBeGreaterThanOrEqual(0);
+        await expectClean(tab, label, { required: ['vault-done', 'vault-again'] });
+        if (process.env.COPY_SHOTS) await tab.screenshot({ path: `${process.env.COPY_SHOTS}/${width}_${rarity}_${vault.pinned}.png` });
+      }
+      await tab.close();
+    }
+  });
+}
+
+for (const [rarity, seconds] of [['CELESTIAL', 3], ['PRIMORDIAL', 4.5]] as const) {
+  test(`a ${rarity.toLowerCase()} copy plays its own scene and paints within reason`, async ({ page }) => {
+    const made = await watchCanvases(page);
+    await page.addInitScript(() => {
+      // screens painted a frame on the canvas of the opening: what falls outside it costs nothing
+      const seen = { most: 0, area: 0 };
+      (window as unknown as { __paint: typeof seen }).__paint = seen;
+      const proto = CanvasRenderingContext2D.prototype;
+      // a picture may be painted in parts: only what a clipped rectangle lets through counts
+      type Cut = { back: DOMMatrix; x: number; y: number; w: number; h: number } | undefined;
+      const clips = new WeakMap<object, Cut[]>();
+      const paths = new WeakMap<object, Cut>();
+      const { save, restore, rect, clip, beginPath, clearRect: clear } = proto;
+      const stack = (c: object): Cut[] => clips.get(c) ?? clips.set(c, [undefined]).get(c)!;
+      proto.save = function (this: CanvasRenderingContext2D) { stack(this).push(stack(this).at(-1)); save.call(this); };
+      proto.restore = function (this: CanvasRenderingContext2D) { if (stack(this).length > 1) stack(this).pop(); restore.call(this); };
+      proto.beginPath = function (this: CanvasRenderingContext2D) { paths.delete(this); beginPath.call(this); };
+      proto.rect = function (this: CanvasRenderingContext2D, x, y, w, h) { paths.set(this, { back: this.getTransform().inverse(), x, y, w, h }); rect.call(this, x, y, w, h); };
+      proto.clip = function (this: CanvasRenderingContext2D, ...a: unknown[]) {
+        if (paths.get(this)) stack(this)[stack(this).length - 1] = paths.get(this);
+        (clip as (...a: unknown[]) => void).apply(this, a);
+      } as typeof proto.clip;
+      proto.clearRect = function (this: CanvasRenderingContext2D, ...a) {
+        if (this.canvas.classList.contains('vo-canvas')) {
+          seen.most = Math.max(seen.most, seen.area);
+          seen.area = 0;
+        }
+        clear.apply(this, a);
+      };
+      const draw = proto.drawImage as (...a: unknown[]) => void;
+      proto.drawImage = function (this: CanvasRenderingContext2D, img: { width: number; height: number }, ...a: number[]) {
+        const c = this.canvas;
+        if (c.classList.contains('vo-canvas') && this.globalAlpha > 0.004) {
+          const [x, y, w, h] = a.length > 4 ? a.slice(4) as [number, number, number, number] : [a[0]!, a[1]!, a[2] ?? img.width, a[3] ?? img.height];
+          const m = this.getTransform();
+          const cut = clips.get(this)?.at(-1);
+          let inside = 0;
+          for (let i = 0; i < 100; i++) {
+            const [px, py] = [x + w * ((i % 10) + 0.5) / 10, y + h * (Math.floor(i / 10) + 0.5) / 10];
+            const [sx, sy] = [m.a * px + m.c * py + m.e, m.b * px + m.d * py + m.f];
+            if (sx < 0 || sy < 0 || sx > c.width || sy > c.height) continue;
+            const q = cut && cut.back.transformPoint({ x: sx, y: sy });
+            if (!q || (q.x >= cut.x && q.y >= cut.y && q.x <= cut.x + cut.w && q.y <= cut.y + cut.h)) inside++;
+          }
+          seen.area += (inside / 100) * Math.abs(w * h * (m.a * m.d - m.b * m.c)) / (c.width * c.height);
+        }
+        draw.call(this, img, ...a);
+      } as typeof proto.drawImage;
+    });
+    await page.setViewportSize({ width: 390, height: 745 });
+    await open(page, ownAll(() => 2, null), { tips: SEEN });
+    // the first one fetches the pictures, the second is looked at
+    for (const button of ['vault-open-1', 'vault-again']) {
+      await page.evaluate((r) => window.__GEODE_DEBUG__!.forceRarity6(r), rarity);
+      await press(page.getByTestId(button));
+      if (button === 'vault-again') break;
+      await press(page.getByTestId('vault-skip'));
+      await expect(page.getByTestId('vault-done')).toBeVisible();
+      await page.waitForTimeout(1500);
+    }
+    await page.waitForTimeout(900);
+    await page.evaluate(() => ((window as unknown as { __paint: { most: number } }).__paint.most = 0));
+    await made.start();
+    const began = Date.now();
+    await expect(page.getByTestId('vault-result-name')).toBeVisible({ timeout: 30_000 });
+    expect((Date.now() - began) / 1000, 'it takes its time').toBeGreaterThan(seconds - 0.2);
+    // a Primordial skin mixes its own colours, one small sheet a frame, wherever it is shown
+    if (rarity !== 'PRIMORDIAL') expect(await made.list()).toEqual([]);
+    const most = await page.evaluate(() => (window as unknown as { __paint: { most: number } }).__paint.most);
+    if (process.env.COPY_SHOTS) console.log(rarity, 'screens', most.toFixed(2));
+    expect(most, 'screens painted in one frame').toBeLessThan(4.5);
+  });
+}
