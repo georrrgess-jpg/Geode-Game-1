@@ -1,5 +1,3 @@
-diff --git a/src/titan/ui.ts b/src/titan/ui.ts
-index df3d7ae..5d40308 100644
 --- a/src/titan/ui.ts
 +++ b/src/titan/ui.ts
 @@ -6,6 +6,7 @@
@@ -10,16 +8,16 @@ index df3d7ae..5d40308 100644
  import type { GeodeDebug, Reward, UiSound } from '../shared/types';
  import { animate, burst, button as press, el, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
  import { coinIcon } from '../ui/icons';
-@@ -36,7 +37,7 @@ export interface TitanScreen {
+@@ -40,7 +41,7 @@
  
- type Stop = 'card' | 'duel' | 'ending' | 'result';
+ type Stop = 'hall' | 'card' | 'duel' | 'ending' | 'result';
  type Cue = 'titanIntro' | 'bossEnter' | 'titanGlance' | 'titanPrize' | 'duelWindup' | 'duelParry' | 'duelPerfect' | 'duelDodge' | 'duelHold'
 -  | 'duelStrike' | 'duelHurt' | 'duelArmour' | 'duelFinish' | 'duelLaugh' | 'reward' | 'titanPhase';
 +  | 'titanBreak' | 'duelStrike' | 'duelHurt' | 'duelArmour' | 'duelFinish' | 'duelLaugh' | 'reward' | 'titanPhase';
  
  /** Between a frame being drawn and the glass showing it. */
  const SCREEN_LAG = 0.04;
-@@ -378,6 +379,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
+@@ -413,6 +414,7 @@
      if (!entry || starting || stop === 'duel') return;
      starting = true;
      const { tier } = entry;
@@ -27,7 +25,7 @@ index df3d7ae..5d40308 100644
      // his pictures are on their way since the card opened; after a moment the drawn boulder steps in
      await Promise.race([fetchTitan(tier), new Promise((ok) => setTimeout(ok, 1800))]);
      starting = false;
-@@ -518,8 +520,11 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
+@@ -553,8 +555,11 @@
            const m = v.move?.move;
            learn(m?.order ? 'order' : verb === 'dodge' && m && !m.side ? 'any' : verb!);
            if (verb === 'dodge') {
@@ -40,7 +38,7 @@ index df3d7ae..5d40308 100644
            } else {
              cue(perfect ? 'duelPerfect' : 'duelParry');
              if (verb === 'hold') scene.strike(0, -38, perfect ? 'perfect' : 'good', 0);
-@@ -571,10 +576,18 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
+@@ -606,10 +611,18 @@
    function beat(v: DuelView): void {
      const m = v.act === 'string' ? v.move : null;
      if (!m || m.move.order) return;
@@ -63,7 +61,7 @@ index df3d7ae..5d40308 100644
    }
  
    // ------------------------------------------------------------ the endings
-@@ -598,7 +611,10 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
+@@ -633,7 +646,10 @@
        skip = null;
        showWon(r, dues);
      };
