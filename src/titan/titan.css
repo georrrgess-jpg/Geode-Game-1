@@ -354,6 +354,9 @@
   .tt-wake .tt-face i, .obj-ico .tt-face i { animation: none; }
 }
 
+/* a hair over 44: on a page that slides in, 44 measures 43.99998 */
+#hud .tt-card [data-testid='titan-all'], #hud .tt-win [data-testid='titan-card-goon'] { min-height: 46px; }
+
 /* tapped, and his pictures are still on their way: the button stays down */
 #hud .tt-screen .kb-go[aria-busy='true'] { translate: 0 3px; filter: saturate(0.6) brightness(0.86); }
 #hud .tt-screen .kb-go[aria-busy='true'] b { animation: tt-wait 0.9s ease-in-out infinite alternate; }
@@ -361,7 +364,7 @@
 @media (prefers-reduced-motion: reduce) { #hud .tt-screen .kb-go[aria-busy='true'] b { animation: none; } }
 
 /* on the cream of the card */
-#hud .tt-win [data-testid='titan-card-goon'] { min-height: 44px; margin: 0; color: #7a3a12; text-shadow: none; }
+#hud .tt-win [data-testid='titan-card-goon'] { margin: 0; color: #7a3a12; text-shadow: none; }
 
 /* ---------- the hall: today's one, all eight, what the stars bring ---------- */
 .th-page { color: var(--cream); }
