@@ -437,13 +437,15 @@ const headBox = (body: TitanBody): number => {
   const crown = body.parts.find((p) => p.name === 'crown') ?? body.parts.find((p) => p.name === 'head');
   return Math.max(46, (crown?.box[2] ?? 500) / PX);
 };
+/** Heads whose picture is much wider than the face, for the crystals or the cloth beside it: these are seen from closer. */
+const CLOSER: Partial<Record<number, number>> = { 3: 1.08, 4: 1.36 };
 /** Head and shoulders of a rig in a square of `px`. */
 export function drawHead(g: Ctx, rig: Rig, px: number, t: number): void {
   const { body } = rig;
   const root = body.poses.idleA;
   const [hx, hy] = root.head ?? [0, -40];
   const [bx, by] = root.body ?? [0, -16];
-  const k = px / (headBox(body) * 1.42);
+  const k = (px / (headBox(body) * 1.42)) * (CLOSER[body.tier] ?? 1);
   rig.draw(g, px / 2 - (hx + bx) * k, px * 0.66 - (hy + by) * k, 100 * k, t);
 }
 
