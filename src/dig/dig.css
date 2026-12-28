@@ -152,7 +152,7 @@
   box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 224, 170, 0.18);
 }
 .dg-haul { position: relative; }
-.dg-haul::after { content: ''; position: absolute; inset: -2px; border-radius: 19px; box-shadow: 0 0 0 2px var(--brass-mid), 0 0 14px 3px rgba(255, 190, 70, 0.6); opacity: 0; pointer-events: none; }
+.dg-haul::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 3px var(--brass-mid), 0 0 14px 3px rgba(255, 190, 70, 0.6); opacity: 0; pointer-events: none; }
 .dg-haul.is-atrisk::after { animation: dg-beat 1.15s ease-in-out infinite; }
 @keyframes dg-beat { 0%, 60%, 100% { opacity: 0.25; } 14% { opacity: 1; } 28% { opacity: 0.45; } 40% { opacity: 0.9; } }
 .dg-amt { display: inline-flex; align-items: center; gap: 3px; font: 400 16px/1 var(--display); }

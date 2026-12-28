@@ -28,8 +28,8 @@ export interface Fx {
   crumble(at: Spot, mood: string, kind: number, size: number, power: number): void;
   /** Splinters of a vein's crystal, ringing away from it. */
   splinters(at: Spot, tint: number, count: number, power: number, size: number): void;
-  /** Make the glows of these colours ahead of time, one a frame, so no blow has to. */
-  warm(colors: readonly string[]): void;
+  /** Make the glows of these colours ahead of time, one a frame, and the white flash of this hammer, so no blow has to. */
+  warm(colors: readonly string[], hammer: HammerVisual): void;
   /** The white star of a blow, for two or three frames. */
   star(at: Spot, size: number, color: string): void;
   /** Dynamite: fire that opens and tears into smoke, over what it scorched. */
@@ -636,8 +636,15 @@ export function createFx(): Fx {
         });
       }
     },
-    warm(colors) {
+    warm(colors, visual) {
       chores = colors.map((c) => () => void soft(c));
+      chores.push(() => {
+        if (!ctx) return;
+        ctx.save();
+        ctx.globalAlpha = 0;
+        drawStageHammer(ctx, visual, { x: 0, y: 0, angle: 0, length: 40, squash: 1, electric: 0, alpha: 0, flash: 1 }, clock);
+        ctx.restore();
+      });
     },
     star(at, size, color) {
       push({ kind: 'star', x: at.x, y: at.y, size, color, life: 0.11, angle: rnd(0, 1) });

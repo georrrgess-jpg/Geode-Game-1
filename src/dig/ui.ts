@@ -281,7 +281,8 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     syncHaul(shown);
     if (!baked) {
       baked = true;
-fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLORS, '#fff0c8', '#ffd25a', '#ffd060', '#4ff0dc', '#1c0a04', '#ffc94a', '#fff6d8', '#ffffff'])]);
+fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLORS, '#fff0c8', '#ffd25a', '#ffd060', '#4ff0dc', '#1c0a04', '#ffc94a', '#fff6d8', '#ffffff',
+        '#c9a070', '#8a6a50', '#7a6050', '#8fce4a', '#cfeaff', '#fff6d0', '#ffb040', '#ffd23f', '#7ff6e4'])], hammerLook(engine.state(), v.perk.hammer));
     }
 
     const left = run.swings;
@@ -874,7 +875,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
         later(performance.now() + (calm ? 0 : 900), () => {
           setText(goalTitle, 'Cave-in!');
           setText(goalText, `You keep ${kept}% of the haul.`);
-          fx.dust(centre(), '#8a6a50', 8, s * 2.6);
+          fx.dust(centre(), '#8a6a50', 5, s * 1.9);
           fx.word(centre(), 'CAVE-IN!', 46, '#ffb07a', 0, 1.3, 9, `You keep ${kept}%`);
           animate(haulPill, [{ translate: '0 0' }, { translate: '-6px 3px' }, { translate: '5px 0' }, { translate: '0 0' }], { duration: 300 });
         });
@@ -1231,6 +1232,8 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     stop = next;
     screen.dataset.stop = next;
     campHost.innerHTML = '';
+    // a payday cut short leaves no cart behind
+    if (next !== 'floor') domFx.replaceChildren();
     if (next === 'camp') {
       hideCard();
       fx.clear();
