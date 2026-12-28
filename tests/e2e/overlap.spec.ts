@@ -263,3 +263,26 @@ test('on the map nothing covers the prize of the Great Geode', async ({ page }) 
     expect(over, `${width}x${height}`).toEqual([]);
   }
 });
+
+test('a level of three digits clears the arrow, and leaves the picture in sight', async ({ page }) => {
+  for (const [width, height] of SIZES) {
+    await boot(page, { width, height, save: { ...player('late'), hammerLevel: 128, luckLevel: 118, chiselLevel: 108 } });
+    await pass(page, 600);
+    const over = await page.evaluate(() => {
+      const meet = (a: DOMRect, b: DOMRect): number => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const out: string[] = [];
+      const levels = [...document.querySelectorAll('.up-lv')].filter((e) => e.getBoundingClientRect().width);
+      if (levels.length !== 3) out.push(`${levels.length} levels in sight`);
+      for (const lv of levels) {
+        const card = lv.closest('.upcard')!, at = lv.getBoundingClientRect();
+        const go = card.querySelector('.up-go')?.getBoundingClientRect();
+        if (go?.width && meet(at, go) > 1) out.push(`${lv.textContent} meets the arrow`);
+        const ico = card.querySelector('.up-ico')!.getBoundingClientRect();
+        const share = meet(at, ico) / (ico.width * ico.height);
+        if (share > 0.25) out.push(`${lv.textContent} hides ${Math.round(share * 100)} % of its picture`);
+      }
+      return out;
+    });
+    expect(over, `${width}x${height}`).toEqual([]);
+  }
+});

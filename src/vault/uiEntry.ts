@@ -6,7 +6,7 @@ import { skinById, SKINS } from './catalog';
 import { dayVein, primordialDay } from './scenes/_day';
 import { setSkinStars } from './skinFx';
 import { starsOf } from './stars';
-import { art, cardNode, dustImg, img, keyImg } from './uiArt';
+import { art, cardNode, dustImg, img, keyImg, keyUrl } from './uiArt';
 import { SKIN_RARITY, type KeySource, type OpenResult } from './types';
 import './vault.css';
 
@@ -157,7 +157,7 @@ export function createVaultEntry(
     const panel = el('div', 'vi-card');
     const picture = el('div', 'vi-art');
     picture.append(el('i', 'vi-rays'), img(art('icon'), 'vi-ico'));
-    picture.appendChild(img(art('key'), 'vi-key')); // one, as many as are given
+    picture.appendChild(img(keyUrl(), 'vi-key')); // one, as many as are given
     panel.append(
       picture,
       el('h2', '', 'The Treasure Vault is open!'),
