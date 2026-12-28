@@ -20,7 +20,7 @@ import { toldByScene } from './ui/celebrate';
 import { createHud } from './ui/hud';
 import { createIntro } from './intro/intro';
 import { createTutorial } from './tutorial/tutorial';
-import type { GeodeDebug, SaveState } from './shared/types';
+import type { EquippedHammer, GeodeDebug, SaveState } from './shared/types';
 
 interface HotHost {
   hot?: {
@@ -46,8 +46,8 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const inHand = (level = engine.state().hammerLevel) => hammerVisual(level, engine.state().equippedHammer);
   /** A dig goes on with the hammer it was begun with. */
   const inMine = () => {
-    const { dig, hammerLevel } = engine.state();
-    return dig.run ? [hammerVisual(hammerLevel, dig.run.hammer)] : [];
+    const { dig, hammerLevel, equippedHammer } = engine.state();
+    return dig.run ? [hammerVisual(hammerLevel, (dig.run.hammer ?? equippedHammer) as EquippedHammer)] : [];
   };
   /** The rock on the bench and the hammer in hand are decoded at once, everything else once the title is over. */
   const benchArt = Promise.all([preloadSprites(...rockArt(engine.view().geode)), stockHammers(inHand(), ...inMine())]);
