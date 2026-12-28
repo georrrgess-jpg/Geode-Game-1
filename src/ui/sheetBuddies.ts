@@ -8,7 +8,7 @@ import { castIds, buddyModule } from '../buddy/cast';
 import { drawCushion, warmHatch } from '../buddy/hatch';
 import { CRACK_AT, EGG_ODDS, EPIC_SURE_AFTER, FEATS, featProgress, isReady, nestEgg, rocksToEgg } from '../buddy/eggs';
 import { lender, MASTERY_AT, masteryProgress, perkAmount, perkShare, perkText } from '../buddy/mastery';
-import { buddyPortrait, createFigure, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, themOf, wearHue, type Figure } from '../buddy/portrait';
+import { buddyPortrait, createFigure, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure } from '../buddy/portrait';
 import { BUDDIES, getBuddy, HATCHABLE, OLD_FORMS, type BuddyDef, type BuddyId, type BuddyRarity } from '../buddy/roster';
 import { borrow, TRICK_FROM } from '../buddy/stage';
 import { TITANS } from '../titan/data';
@@ -244,7 +244,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
         foot.replaceChildren();
         if (owned && s.lead === def.id) foot.append(stateLine('At your bench'));
         else if (owned) {
-          const b = action({ kind: 'go', label: `Take ${themOf(def)} to the bench`, testid: 'buddy-bring', onClick: () => bring(chosen, 0, b) });
+          const b = action({ kind: 'go', label: 'Bring to the bench', testid: 'buddy-bring', onClick: () => bring(chosen, 0, b) });
           foot.append(b);
         } else if (laid) foot.append(el('p', 'bd-way', `<b>In your nest</b><small>Open rocks to warm the egg</small>`));
         else {

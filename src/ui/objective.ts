@@ -5,20 +5,20 @@
  */
 import { isReady, nestEgg } from '../buddy/eggs';
 import { getTier } from '../data/catalog';
-import { TUTORIAL_DONE, xpForLevel } from '../game/balance';
+import { SHELF_BONUS, TUTORIAL_DONE, xpForLevel } from '../game/balance';
 import { onBoard, type FirstGoal, type FirstGoalId } from '../game/firstGoals';
-import { askRest, createBarPicker, forgetAsks, RANK, visit, type Asks, type Candidate } from './ask';
+import { askRest, createBarPicker, forgetAsks, fullRow, RANK, visit, type Asks, type Candidate } from './ask';
 import { formatNum } from '../shared/theme';
 import type { GoalView, Reward } from '../shared/types';
 import { animate, button, el, pop, setClass, setText, type UiContext } from './dom';
 import { FIRST_ICON, goalNow } from './goalNow';
-import { buddyIcon, mapIcon, trophyIcon } from './icons';
+import { buddyIcon, crystalsIcon, mapIcon, trophyIcon } from './icons';
 import { GOAL_ICON } from './sheetGoals';
 import { rewardTile } from './text';
 
 export type ObjectiveKind = 'goal' | 'claim' | 'chest' | 'daily' | 'level' | 'place' | 'shelf' | 'hammer';
 
-export { KEYS_WAITING, RANK } from './ask';
+export { RANK } from './ask';
 
 /** Something waiting for the player, as another part of the game describes it. */
 export interface UrgentEntry {
@@ -56,8 +56,6 @@ export interface ObjectiveHooks {
   open(kind: ObjectiveKind, fromKeyboard: boolean): void;
   /** The button on the bar: do it now. */
   act(kind: ObjectiveKind, from: Element, slot: number): void;
-  /** Whether the daily gift may be offered yet (a brand new player is left alone for a while). */
-  giftDue(): boolean;
 }
 
 export interface Objective {
@@ -107,11 +105,14 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   const { engine } = ui;
   const node = el('div', 'objective');
   let now: State | null = null;
+  /** The player has just used the bar: it answers at once, even beside a find. */
+  let touched = false;
   const picker = createBarPicker();
 
   /** The bar does what its message says; only the goal kinds tell the bar and its button apart. */
   const go = (from: Element, fromKeyboard: boolean, isAct: boolean): void => {
     if (!now) return;
+    touched = true;
     const { kind, slot, entry } = now;
     if (kind === 'entry') entry?.go(from);
     else if (kind === 'egg') engine.hatch();
@@ -224,6 +225,12 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       out.push({ id: `place-${s.unlockedTier + 1}`, rank: RANK.place,
         make: () => plain('place', mapIcon, 'New place!', `Travel to ${getTier(s.unlockedTier + 1).place}`, 'Go') });
     }
+    // a full row of crystals raises all pay for good: it waits here until it is taken
+    const row = onBoard(s, 'crystals') ? fullRow(s) : undefined;
+    if (row) {
+      out.push({ id: `shelf-${row}`, rank: RANK.shelf,
+        make: () => plain('shelf', crystalsIcon, 'All six found!', `${getTier(row).place} pays +${Math.round(SHELF_BONUS * 100)}% coins`, 'Collect') });
+    }
     const egg = nestEgg(s.buddies);
     if (egg && isReady(egg)) {
       out.push({ id: `egg-${egg.n}`, rank: RANK.egg, make: () => plain('egg', buddyIcon, 'It is knocking!', 'Hatch your egg', 'Hatch') });
@@ -277,6 +284,13 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     const clock = performance.now();
     if (clock < lookAt) return;
     lookAt = clock + LOOK_EVERY_MS;
+    // a find has the eye to itself: whatever is new here waits for the next rock (an announcement still goes when its time is up)
+    const { split, recut, recutOffer } = engine.view();
+    if ((split || recut || recutOffer) && !news && !touched && !now?.entry && cache && engine.state().tutorial >= TUTORIAL_DONE) {
+      lookedAt = clock;
+      return;
+    }
+    touched = false;
     const seconds = Math.min(0.5, (clock - lookedAt) / 1000);
     lookedAt = clock;
     const st = pick(seconds);

@@ -101,6 +101,21 @@ test('the camp: one view, one green button, the true words about keys, and a sta
   expect(errors).toEqual([]);
 });
 
+test('before the first dig the camp says one thing: what digging is for', async ({ page }) => {
+  await page.goto('/');
+  const errors = await openDig(page, { ore: 0, bestFloor: 0, runs: 0, fiveWins: 0, milestones: [] });
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(120);
+    expect(await badFit(page, ['.dg-first', '.dg-campfoot', '[data-testid="dig-start"]']), `${width}x${height}`).toEqual([]);
+  }
+  await expect(page.getByTestId('dig-first')).toContainText('a new hammer at floor 5');
+  for (const later of ['dig-tab-gear', 'dig-way-words', 'dig-perk', 'dig-gear-picks']) await expect(page.getByTestId(later)).toBeHidden();
+  await page.getByTestId('dig-start').click();
+  await expect(page.getByTestId('dig-floor')).toHaveText('Floor 1');
+  expect(errors).toEqual([]);
+});
+
 test('the camp: gear tells what it does, and the list keeps its height and its place', async ({ page }) => {
   await page.goto('/');
   await openDig(page, { ore: 70 });
