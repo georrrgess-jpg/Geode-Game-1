@@ -9,7 +9,7 @@ import { V4_RANKS } from '../data/ranks';
 import {
   GOLDEN_MULT, RARITY_MULT, SPAWN_TIME, streakMult,
 } from '../game/balance';
-import { BANNER_HEIGHT, BANNER_TOP, SIDE_WIDTH, type Stage } from '../shared/layout';
+import { BANNER_HEIGHT, BANNER_TOP, NEWS_HEIGHT, SIDE_WIDTH, type Stage } from '../shared/layout';
 import { COIN_GOLD, EMBER, EMERALD, formatNum, GEM_TEAL, RARITY_COLOR } from '../shared/theme';
 import type {
   ActiveGeode, GameEvent, HitGrade, Layout, Point, Rarity, RockTrait, SecretId,
@@ -519,16 +519,18 @@ export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
   let tone: Tone;
   let size: number;
   let sub = '';
+  // a low stage has only a slim band over the crown: smaller words, and a Mega's plate already counts its hits
+  const low = s.stage.news.h < NEWS_HEIGHT;
   if (g.isGolden) {
     text = 'GOLDEN!';
     tone = 'gold';
-    size = 44;
+    size = low ? 36 : 44;
     sub = `${GOLDEN_MULT}x coins`;
   } else {
     text = 'MEGA GEODE!';
     tone = 'fever';
-    size = 36;
-    sub = rarity ? `${rarity}  \u00B7  ${g.hitsNeeded} hits` : `${g.hitsNeeded} hits`;
+    size = low ? 28 : 36;
+    if (!low) sub = rarity ? `${rarity}  \u00B7  ${g.hitsNeeded} hits` : `${g.hitsNeeded} hits`;
   }
   vfx.headline.show({ text, tone, size: textSize(s, size), sub, delay, prio: P_SPAWN, life: 1 });
 }
