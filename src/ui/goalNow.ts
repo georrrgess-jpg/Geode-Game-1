@@ -68,7 +68,7 @@ const ratio = (g: GoalView): number => g.progress / Math.max(1, g.def.target);
 /** The goal shown last, for each engine: its number, how far it was, at which rock it last moved, and the stuck one it took over from. */
 const shown = new WeakMap<Engine, { index: number; progress: number; rock: number; parked: number }>();
 
-/** In a new game Power stops once until a level is reached: from then on the purse is for the second place, unless a prize lies there to be taken. */
+/** In a new game Power soon waits for a level or costs too much: from then on the purse is for the second place, unless a prize lies there to be taken. */
 function powerFirst(engine: Engine, first: FirstGoal | null): Aim | null {
   const s = engine.state();
   if (!s.tips.includes(NEW_GAME) || s.unlockedTier > 1) return first;
@@ -76,8 +76,10 @@ function powerFirst(engine: Engine, first: FirstGoal | null): Aim | null {
   const { cap, nextCapLevel } = engine.upgradeLimit('hammer');
   const { nextTier: cost, hammer, luck } = engine.costs();
   if (cost === null) return first;
-  const dear = (first?.id === 'power' && tooDear(hammer, s.unlockedTier, cost)) || (first?.id === 'fortune' && tooDear(luck, s.unlockedTier, cost));
-  if (!dear && (nextCapLevel === null || s.hammerLevel < cap)) return first;
+  // Power waits for a level, or its next one is dear (its price only rises, so from there on it stays with the place)
+  const saves = (nextCapLevel !== null && s.hammerLevel >= cap) || tooDear(hammer, s.unlockedTier, cost)
+    || (first?.id === 'fortune' && tooDear(luck, s.unlockedTier, cost));
+  if (!saves) return first;
   return { id: 'place', title: `Save for ${getTier(s.unlockedTier + 1).place}`, have: Math.min(cost, Math.floor(s.coins)), need: cost };
 }
 

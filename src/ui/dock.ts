@@ -177,7 +177,9 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       run = now;
       return purchase(kind, first);
     });
-    card.append(info, el('i', 'up-halo'), el('i', 'up-heat', '<i></i>'), buy, el('i', 'up-go'));
+    const later = el('i', 'up-later');
+    later.append(spriteImg('map/2', '', mapIcon()));
+    card.append(info, el('i', 'up-halo'), el('i', 'up-heat', '<i></i>'), buy, el('i', 'up-go'), later);
     cardsRow.appendChild(card);
     cards[kind] = {
       node: card,
@@ -286,7 +288,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       setText(card.level, t.level === 0 ? 'New' : `Lv ${t.level}`);
       const { stars: have, max: most } = engine.fortuneStars();
       setClass(card.node, 'is-star', star);
-      setText(card.effect, star ? `${have} of ${most} stars` : t.effect);
+      setText(card.effect, star ? `${have} of ${most} stars` : can && dear(kind) ? 'Place 2 first' : t.effect);
       // what you have, small; what the next coin buys, big
       card.vals.innerHTML = t.next === null ? `<b>${t.now}</b>` : `${t.later ? `<em>Lv ${t.later}:</em>` : ''}<span>${t.now}</span>${toIcon('to')}<b>${t.next}</b>`;
       setClass(card.vals, 'is-later', !!t.later);
@@ -306,7 +308,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       );
       card.buy.setAttribute(
         'aria-label',
-        maxed ? `${t.name} is at its maximum` : star ? `Fortune star ${have + 1} of ${most} for ${formatNum(price)} coins${can ? '' : ', not enough coins yet'}.` : `Upgrade ${t.name} for ${formatNum(price)} coins${can ? '' : ', not enough coins yet'}. Hold to buy more.`,
+        maxed ? `${t.name} is at its maximum` : star ? `Fortune star ${have + 1} of ${most} for ${formatNum(price)} coins${can ? '' : ', not enough coins yet'}.` : `Upgrade ${t.name} for ${formatNum(price)} coins${can ? '' : ', not enough coins yet'}. ${can && dear(kind) ? 'Better save for the next place first.' : 'Hold to buy more.'}`,
       );
     }
   };
