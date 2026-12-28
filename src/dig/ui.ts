@@ -855,6 +855,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
         dropPrize(e.gained);
         say('Boss beaten!', `${keys ? `+${keys}. ` : ''}${prize ? 'Now open its chest.' : 'Now bank it or go deeper.'}`, 2600, 'is-found');
         holdFor(1500);
+        if (reducedMotion()) holdUntil = performance.now() + 1100; // time to read who fell
         break;
       }
       case 'wind':
