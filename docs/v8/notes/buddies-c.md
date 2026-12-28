@@ -1,0 +1,2 @@
+- c1 (gearwing, frostkit, emberpup): frostkit is a wide figure (about 130 units with the icicle), give him room on the bench; art/sprite_bounds.py was not run, it writes a shared file.
+- c1: after `python art/buddies4.py parts frostkit|emberpup` always run `effects` (it makes the soft eyelids from the finished head), then `still` and `boxes`.
