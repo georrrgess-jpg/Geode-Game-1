@@ -134,7 +134,7 @@
 }
 .artisan-art { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 /* rewards waiting: a "!" at the medal's right shoulder, off its picture and away from the screen's corner */
-.artisan .dot { right: -5px; top: -3px; min-width: 19px; width: 19px; height: 19px; padding: 0; font-size: 0; }
+.artisan .dot { right: -5px; top: 0; min-width: 19px; width: 19px; height: 19px; padding: 0; font-size: 0; }
 .artisan .dot::after { content: '!'; font-size: 13px; }
 .artisan.has-dot .artisan-ring { box-shadow: 0 0 0 1.5px var(--ink), 0 0 14px 7px rgba(255, 215, 60, 0.85); }
 
@@ -344,7 +344,7 @@
   to { opacity: 0; transform: scale(0.85); }
 }
 .toast-art, .toast-ico { flex: none; width: 30px; height: 30px; }
-.toast-body { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.toast-body { white-space: nowrap; display: flex; flex-direction: column; min-width: 0; text-align: left; }
 .toast-body small { font-size: 11px; line-height: 1.1; color: #ffd98a; }
 .toast-body b { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.6cqw, 13.5px); line-height: 1.1; white-space: nowrap; }
 .toast-prize { display: inline-flex; align-items: center; gap: 3px; }
@@ -439,7 +439,8 @@
   filter: drop-shadow(0 4px 2px rgba(40, 14, 0, 0.5));
 }
 .up-ico > * { display: block; width: 100%; height: 100%; object-fit: contain; }
-.up-hammer .up-img { transform-origin: 50% 25%; transform: translateY(9%) rotate(16deg) scale(1.42); }
+/* of the hammer only the head: the handle would run under the name */
+.up-hammer .up-img { clip-path: inset(0 0 40%); transform-origin: 50% 30%; transform: translate(20%, 20%) rotate(20deg) scale(1.42); }
 .up-chisel .up-img { transform-origin: 50% 88%; transform: translateY(-6%) scale(1.14); }
 .up-luck .up-img { transform: scale(0.86); }
 .upcard.is-new .up-img { filter: grayscale(0.85) brightness(0.55); }
@@ -458,8 +459,8 @@
 }
 .up-lv {
   position: absolute;
-  left: -1px;
-  top: -5px;
+  left: -3px;
+  top: -11px;
   height: 18px;
   padding: 0 7px;
   border-radius: 9px 9px 9px 3px;
@@ -927,9 +928,9 @@
 /* idle: the hammer lifts and taps now and then (rotate, so a real strike can still use transform) */
 @keyframes crack-ready {
   0%, 68%, 100% { rotate: 0deg; }
-  76% { rotate: -26deg; }
-  82% { rotate: 12deg; }
-  88% { rotate: -4deg; }
+  76% { rotate: -13deg; }
+  82% { rotate: 6deg; }
+  88% { rotate: -3deg; }
 }
 .crack-text {
   font-family: var(--display);
@@ -1078,26 +1079,29 @@
 }
 
 @container shell (max-height: 700px) {
-  .topbar { --obj-h: 44px; gap: 7px 9px; padding-top: calc(5px + env(safe-area-inset-top, 0px)); padding-bottom: 8px; }
+  .topbar { --obj-h: 44px; gap: 7px 9px; padding-top: calc(7px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
   .dock { --gap: 5px; --head-h: 34px; --crack-h: 62px; --nav-h: 48px; --nav-ico: 34px; --card-h: 141px; --foot: 53px; --pic: 48px; padding-top: 7px; padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); }
   .up-vals { height: 21px; font-size: clamp(17px, 5.6cqw, 22px); }
   .up-pips { height: 8px; bottom: 0; }
   .up-plate { padding-bottom: 7px; }
   .up-pips i { height: 6px; }
   #hud .upcard .up-buy { margin: 4px 5px 5px; }
-  .artisan .dot { top: -2px; }
+  .artisan .dot { top: 0; }
 }
 @container shell (max-height: 600px) {
-  .topbar { --obj-h: 44px; gap: 6px 9px; padding-top: calc(3px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
+  .topbar { --obj-h: 44px; gap: 6px 9px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); padding-bottom: 4px; }
   .dock { --gap: 4px; --head-h: 30px; --crack-h: 60px; --nav-h: 44px; --nav-ico: 28px; --card-h: 104px; --foot: 51px; --pic: 32px; padding-top: 7px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
   .up-vals { height: 19px; font-size: clamp(16px, 5.4cqw, 20px); }
   /* the level pips stay on the details sheet, so the rock gets their room */
   .up-pips, .up-effect { display: none; }
   .up-plate { padding-bottom: 2px; }
   /* low cards: the whole picture and its name share the first row */
-  .up-ico { left: 5px; top: -4px; margin-left: 0; }
+  .up-ico { left: 5px; top: -6px; margin-left: 0; }
+  .up-hammer .up-img { transform: translate(4%, 20%) rotate(20deg) scale(1.3); }
   .up-name { align-self: stretch; margin: 0 4px 5px 37px; font-size: 13px; text-align: left; }
-  .up-lv { left: 37px; top: -9px; height: 16px; padding: 0 5px; border-radius: 8px; font-size: 11px; line-height: 16px; }
+  /* the picture keeps the left, so the arrow steps down to the price and leaves the level its room */
+  .up-go { top: auto; right: -3px; bottom: 34px; width: 20px; height: 20px; }
+  .up-lv { left: 38px; top: -9px; height: 16px; padding: 0 5px; border-radius: 8px; font-size: 11px; line-height: 16px; }
   .obj-top b { font-size: 12px; }
   #hud .upcard .up-buy { margin: 3px 4px 4px; }
   #hud .nav-btn { padding-bottom: 3px; }
@@ -1149,11 +1153,11 @@
   .topbar {
     --obj-h: 44px;
     grid-template-columns: 50px minmax(0, 1fr) 118px 128px 44px;
-    padding-top: calc(3px + env(safe-area-inset-top, 0px));
-    padding-bottom: 5px;
+    padding-top: calc(6px + env(safe-area-inset-top, 0px));
+    padding-bottom: 3px;
   }
   .topbar > * { grid-row: 1; }
-  .artisan .dot { top: -1px; }
+  .artisan .dot { top: 0; }
   .topbar .artisan { grid-column: 1; }
   .topbar .objective { grid-column: 2; }
   .topbar .coin-pill { grid-column: 3; }
@@ -1173,7 +1177,7 @@
     --nav-w: 108px;
     --card-h: 97px;
     --foot: 51px;
-    --pic: 44px;
+    --pic: 38px;
     grid-template-columns: minmax(0, 1fr) 31% var(--nav-w);
     grid-template-areas: 'cards crack nav';
     align-items: stretch;
@@ -1185,7 +1189,9 @@
   .toast-art, .toast-ico { width: 26px; height: 26px; }
   /* no height: the picture stands beside its name and number */
   #hud .up-info { display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: 18px minmax(0, 1fr); justify-items: center; align-items: center; }
-  .up-ico { left: 0; top: 2px; margin-left: 0; }
+  /* under the level, which hangs on the card's upper edge */
+  .up-ico { left: 2px; top: 8px; margin-left: 0; }
+  .up-hammer .up-img { transform: translate(4%, 20%) rotate(20deg) scale(1.25); }
   .up-lit { background-position: 0 0, 0 0, calc(var(--pic) * -0.75) calc(var(--pic) * -0.75); }
   .up-name { grid-area: 1 / 2; margin: 2px 0 0; font-size: 13px; }
   .up-plate { grid-area: 2 / 2; justify-content: center; align-self: stretch; justify-self: stretch; margin: 1px 4px 1px 0; padding: 0; }
@@ -1195,7 +1201,7 @@
   /* long numbers shrink, so what you have and what you get both stay */
   .up-vals.is-long { gap: 1px; font-size: 13px; letter-spacing: -0.02em; }
   .up-vals .ico, .up-vals.is-long .ico { width: 8px; height: 8px; }
-  .up-lv { top: auto; bottom: 0; left: -4px; height: 16px; padding: 0 5px; font-size: 11px; line-height: 16px; }
+  .up-lv { top: -9px; left: -3px; height: 16px; padding: 0 5px; font-size: 11px; line-height: 16px; }
   #hud .upcard .up-buy { margin: 3px 4px 4px; }
   .crack.is-long .crack-main { padding: 0 4px 14px; }
   .crack.is-long.is-boost .crack-main { padding-left: 40px; }

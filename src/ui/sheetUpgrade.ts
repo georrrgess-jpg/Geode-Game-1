@@ -128,7 +128,7 @@ function stage(ctx: SheetContext, kind: UpgradeKind): Stage {
     if (skin) {
       setHammerForce(hammerLevel);
       // a skin is wider than the plain hammers, so it is held a little smaller, its foot in the notch
-      const length = tall * 0.5;
+      const length = (tall - 16) * 0.45; // (the tallest wear mountains and wings)
       drawStageHammer(c, visual, { x: cx, y: notch - length * 0.24 - up, angle: 0, length, squash: 1, electric: 0 }, time);
     } else {
       // the mallet wears its bands, which are drawn for the view from the front: it stands still

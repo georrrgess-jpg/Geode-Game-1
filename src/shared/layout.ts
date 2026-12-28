@@ -171,7 +171,7 @@ export function computeStage(l: Layout): Stage {
     sign: { x: gx + r * 0.94, y: Math.max(gy - r * 0.86, wide ? 0 : y + NEWS_TOP + newsH + 17), r: 14 },
     floatText: { x: gx, y: Math.max(gy - r * 1.18, y + clearTop + 10) },
     news: wide
-      ? { x: 6, y: y + h * 0.56, w: Math.min(w * 0.3, gx - r - 16), h: 58 }
+      ? { x: 12, y: y + h * 0.56, w: Math.min(w * 0.3, gx - r - 16) - 6, h: 58 } // (its frame is 4 wide)
       : { x: SIDE_WIDTH, y: y + NEWS_TOP, w: w - SIDE_WIDTH * 2, h: newsH },
     // the hidden spots flank the crown of the rock, clear of it and of the side buttons
     lamp: wide ? { x: w - 108, y: y + h * 0.28, r: 28 } : { x: w - 84, y: y + 40, r: 22 },

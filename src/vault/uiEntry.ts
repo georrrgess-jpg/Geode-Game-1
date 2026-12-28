@@ -6,7 +6,7 @@ import { skinById, SKINS } from './catalog';
 import { dayVein, primordialDay } from './scenes/_day';
 import { setSkinStars } from './skinFx';
 import { starsOf } from './stars';
-import { art, cardNode, dustImg, img, keyImg } from './uiArt';
+import { art, cardNode, dustImg, img, keyImg, keyUrl } from './uiArt';
 import { SKIN_RARITY, type KeySource, type OpenResult } from './types';
 import './vault.css';
 
@@ -16,7 +16,7 @@ const GLOW_AT = 5;
 /** Where a key came from, over the line that says how many. (The first one has a card of its own; the chest, the daily gift and the Level Road have shown theirs.) */
 const SOURCE: Partial<Record<KeySource, string>> = {
   cracks: 'Key from your cracks', boss: 'Key from the dig boss',
-  crystal: 'Key from a crystal', shelf: 'Keys from a full shelf', wanted: 'Keys from a wanted crystal', titan: 'Keys from the Titan',
+  crystal: 'Key from a crystal', shelf: 'Keys from a full shelf', wanted: 'The wanted crystal', titan: 'Keys from the Titan',
   radiant: 'Keys from a Radiant row', pass: 'Key from the pass', critter: 'Key from the mole', streak: 'Key from your streak',
 };
 
@@ -156,7 +156,7 @@ export function createVaultEntry(
     const panel = el('div', 'vi-card');
     const picture = el('div', 'vi-art');
     picture.append(el('i', 'vi-rays'), img(art('icon'), 'vi-ico'));
-    picture.appendChild(img(art('key'), 'vi-key')); // one, as many as are given
+    picture.appendChild(img(keyUrl(), 'vi-key')); // one, as many as are given
     panel.append(
       picture,
       el('h2', '', 'The Treasure Vault is open!'),

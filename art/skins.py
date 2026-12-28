@@ -379,211 +379,330 @@ def rollingpin_body():
 
 
 # ====================================================================== RARE
+def _tide():
+    """Cut and layered sapphire, pearl, silver gilt and ship's timber."""
+    brass = L.worked('#8A5210', '#E0A02C', '#FFD66A', edge='#FFF0B4', metal=1.0, rough=0.2, coat=0.4, relief='fine', strength=0.05, wear=0.8, dirt=0.8)
+    oak_ = L.worked('#4A2412', '#8E4E24', '#C07A3C', edge='#E8B070', rough=0.36, coat=0.5, grain='x', scale=1.2, strength=0.3, wear=0.8, dirt=0.8)
+    pearl = fresnel('#EAD9CF', '#7FA8E0', emit=0.03, rough=0.14, metal_=0.0, blend=0.36, mid='#E3C6D2')
+    foam = fresnel('#E9F1F7', '#5FA8EA', emit=0.04, rough=0.24, metal_=0.0, blend=0.36)
+    return brass, oak_, pearl, foam
+
+
+CREST = [(33, 0, -8), (41, 0, 11), (36, 0, 31), (21, 0, 44), (2, 0, 48), (-16, 0, 43), (-29, 0, 32), (-34, 0, 20), (-28, 0, 11)]
+
+
+def _crest(k, lift=0.0, y=0.0):
+    """A point of the wave's spine, k = 0 at the stern to 1 at the hooked tip, moved outwards by `lift`."""
+    pts = spline(CREST, 101)
+    i = max(0, min(100, k * 100))
+    j = min(99, int(i))
+    p = pts[j].lerp(pts[j + 1], i - j)
+    t = (pts[min(100, j + 1)] - pts[max(0, j - 1)]).normalized()
+    out = Vector((t.z, 0, -t.x))
+    return Vector((p.x + out.x * lift, y, p.z + out.z * lift)), out, t
+
+
+def _facets(path, widths, thicks, tones, n, sides=8, seed=1):
+    """A loft cut like a stone: rings turned half a step against each other, three tones of one gem."""
+    pts, w, th = spline(path, n), interp(widths, n), interp(thicks, n)
+    bm = bmesh.new()
+    rows = []
+    for i, ((_, s, up), p) in enumerate(zip(frames(pts), pts)):
+        rows.append([bm.verts.new((p + s * (math.cos(a) * w[i]) + up * (math.sin(a) * th[i])) * U)
+                     for a in (TAU * (j + 0.5 * (i % 2)) / sides for j in range(sides))])
+    for i, (a, b) in enumerate(zip(rows, rows[1:])):
+        for j in range(sides):
+            k = (j + 1) % sides
+            if i % 2:
+                bm.faces.new((a[j], b[k], b[j]))
+                bm.faces.new((a[j], a[k], b[k]))
+            else:
+                bm.faces.new((a[j], a[k], b[j]))
+                bm.faces.new((a[k], b[k], b[j]))
+    bm.faces.new(rows[0][::-1])
+    bm.faces.new(rows[-1])
+    obj = L.mesh_obj('facets', bm, tones[0], False)
+    for t in tones[1:]:
+        obj.data.materials.append(t)
+    R = seeded(seed)
+    for p in obj.data.polygons:
+        p.material_index = R.choice((0, 0, 1, 1, 2)) if len(tones) > 2 else 0
+    return obj
+
+
 def sapphiretide_body():
-    water = vcol(rough=0.05, metal_=0.25, coat=1.0, emit=0.34, rim='#C8F4FF')
-    foam = mat('#F4FDFF', rough=0.22, coat=1.0, emit='#BCE8FF', strength=0.45)
-    silver = metal('#E4EEFA', 0.12, coat=0.6)
-    silver_d = metal('#8CA0C0', 0.28, 'hammered', 0.2)
-    sapph = gem('#0A5CFF', 0.55)
-    light = gem('#4FD8FF', 0.9)
+    brass, timber, pearl, foam = _tide()
+    sapph = gem('#0A52F0', 0.42)
+    cut = [rig.material('cut', c, metal=0.5, rough=0.09, coat=0.6, emit=c, emit_strength=g) for c, g in
+           (('#0A3FD8', 0.34), ('#062A9C', 0.28), ('#2C86FF', 0.5))]
+    for o in bpy.context.scene.collection.objects:
+        if o.type == 'LIGHT' and o.location.x > 0 and o.location.y > 0:
+            o.data.energy *= 0.3  # the amber rim stands so close that it bleaches the wave's shoulder
+    glass = [fresnel('#0C5CE8', '#7CD4FF', emit=0.45, blend=0.42), fresnel('#18A0F0', '#C8F6FF', emit=0.5, blend=0.42)]
 
-    deep = ['#04146E', '#0838C0', '#0A78F0', '#30C0FF', '#8CEBFF']
+    with head(rot=(9, 0, 22)):
+        # the hammer: a stave-built barrel in ship's brass, struck on a broad domed face
+        zz = -9
+        for i in range(12):
+            a = TAU * (i + 0.5) / 12
+            loft([(-36, 13.2 * math.cos(a), zz + 13.2 * math.sin(a)), (0, 14.6 * math.cos(a), zz + 14.6 * math.sin(a)),
+                  (38, 12.6 * math.cos(a), zz + 12.6 * math.sin(a))], [3.75, 4.1, 3.6], [2.2] * 3, timber, n=18, sides=12, power=0.6,
+                 normal=(0, math.cos(a), math.sin(a)))
+        bar(0, 12.6, 74, mat('#2A130C', rough=0.8), zz=zz)
+        for x, r in ((-31, 16.4), (24, 16.2)):
+            bar(x, r, 4.6, brass, bevel=1.2, zz=zz)
+        for x in (-31, 24):
+            for phi in (-30, 5, 40):
+                p = L.around(16.4, x, phi)
+                ball(1.3, brass, at=(p[0], p[1], p[2] + zz), detail=3)
+        L.smooth_lathe([(12, 30), (16.5, 32), (15.2, 36), (17.6, 39), (18.8, 43), (18.4, 49), (16.6, 52), (14.2, 52.6), (13.4, 51.4), (0.1, 51.4)], brass,
+                       at=(0, 0, zz), rot=(0, -90, 0))
+        ball(13.4, pearl, at=(-51, 0, zz), scale=(0.24, 1, 1))
+        L.smooth_lathe([(12.6, 34), (15, 36), (14.4, 40), (9, 43), (4.6, 44), (3.6, 47), (0.1, 48.6)], brass, at=(0, 0, zz), rot=(0, 90, 0))
 
-    def wave(path, w, th, cols, depth=0.0, n=70):
-        p = [(x, y + depth, zz) for x, y, zz in path]
-        loft(p, w, th, water, n=n, sides=28, power=1.15, colors=cols,
-             cross=lambda u, a: (1 + 0.05 * math.sin(a * 3 + u * 40), 1))
-        return p
+        # the wave, back to front: the cut crest, then sheets of lighter glass that part and curl inside it
+        def spine(lift, y, k0=0.0, k1=1.0, n=16):
+            return [tuple(_crest(k0 + (k1 - k0) * i / (n - 1), lift, y)[0]) for i in range(n)]
+        _facets(spine(0, 3), [7, 12.5, 13.5, 13, 12, 10.5, 8.4, 5.6, 0.3], [7, 11, 12, 11, 10, 9, 7, 5, 0.3], cut, n=22, sides=9, seed=4)
+        sheets = [([(29, 0, -8), (35, 0, 13), (24, 0, 28), (6, 0, 33), (-9, 0, 28), (-18, 0, 18), (-14, 0, 11), (-8, 0, 14)], 7.6, -5, glass[0]),
+                  ([(24, 0, -8), (25, 0, 9), (15, 0, 18.5), (2, 0, 20), (-5, 0, 14), (-2, 0, 9), (3, 0, 11)], 6.2, -8, glass[1]),
+                  ([(25, 0, -5), (38, 0, 8), (38, 0, 22), (29, 0, 27), (22, 0, 21.5), (26, 0, 17)], 5.2, -11, glass[1])]
+        for path, w, y, m in sheets:
+            pts = [(x, y, h) for x, _, h in path]
+            loft(pts, [w * 0.8, w, w, w * 0.85, w * 0.66, w * 0.45, 0.3], [5, 6, 6, 5, 4, 2.6, 0.3], m, n=60, sides=20, power=1.15)
+            ridge = spline([(x, yy - 5.4, h) for x, yy, h in pts], 30)[4:27]
+            tube([tuple(q) for q in ridge], 0.75, brass, radii=[0.3 + 0.7 * math.sin(PI * (j + 0.5) / 23) for j in range(23)])
+        # foam: enamel claws along the lip with pearls caught between them
+        lip = [tuple(_crest(k / 20, 8.4 - 4.0 * max(0, k / 20 - 0.5), -2)[0]) for k in range(7, 21)]
+        loft(lip, [0.4, 1.6, 2.6, 3.0, 3.0, 2.6, 1.8, 0.4], [0.4, 2.4, 3.4, 4, 4, 3.4, 2.4, 0.4], foam, n=60, sides=16)
+        for k, s in ((0.34, 0.6), (0.45, 0.85), (0.56, 1.05), (0.67, 1.18), (0.78, 1.1), (0.89, 0.85)):
+            p, out, fwd = _crest(k, 7.9 - 3.2 * max(0, k - 0.5), -2)
+            loft([tuple(p - fwd * 7 * s - out * 2), tuple(p + (out * 2.4 - fwd * 0.5) * s), tuple(p + (fwd * 5.5 + out * 6.0) * s),
+                  tuple(p + (fwd * 11.0 + out * 6.4) * s), tuple(p + (fwd * 14.6 + out * 3.4) * s), tuple(p + (fwd * 14.4 - out * 0.8) * s)],
+                 [1.0, 4.6 * s, 4.0 * s, 2.8 * s, 1.7 * s, 0.5], [1.0, 4.4 * s, 3.8 * s, 2.7 * s, 1.6 * s, 0.5], foam, n=40, sides=16)
+        for k, r in ((0.3, 1.7), (0.4, 2.3), (0.51, 2.9), (0.62, 3.4), (0.73, 3.3), (0.84, 2.8), (0.94, 2.2)):
+            ball(r, pearl, at=tuple(_crest(k, 7.2 - 5 * max(0, k - 0.5), -7.5)[0]), detail=4)
 
-    with head(rot=(9, 0, 17)):
-        # the body of the swell: the striking face is its blunt leading end
-        loft([(-44, 0, -10), (-30, 0, -13), (-6, 0, -12), (20, 0, -11), (38, 0, -8), (50, 0, 2)],
-             [13.5, 16, 15, 14.5, 10, 2], [15, 19, 18, 16, 11, 2], water, n=50, sides=30, power=0.85,
-             colors=['#30C0FF', '#0A78F0', '#0838C0', '#04146E', '#0838C0', '#30C0FF'])
-        # the breaker: rises from the tail and curls over towards the strike
-        main = wave([(46, 0, -6), (38, 0, 16), (20, 0, 34), (-4, 0, 41), (-25, 0, 33), (-35, 0, 18), (-30, 0, 5),
-                     (-18, 0, 4), (-13, 0, 13), (-19, 0, 18)],
-                    [8, 15, 17, 15, 12, 10, 8, 6, 4, 1.2], [9, 12, 12, 11, 9.5, 8, 6.5, 5, 3.5, 1.2],
-                    ['#0838C0', '#030E58', '#04146E', '#0838C0', '#0A60E0', '#18A0FF', '#90E8FF'], depth=1)
-        wave([(48, 0, -10), (32, 0, 6), (12, 0, 17), (-6, 0, 20), (-15, 0, 14), (-11, 0, 9), (-5, 0, 11)],
-             [6, 10, 10, 7.5, 5, 3, 0.8], [5, 6, 6, 5, 3.5, 2.5, 0.8], ['#0838C0', '#0A78F0', '#30C0FF', '#B8F4FF'],
-             depth=-12, n=50)
-        wave([(52, 0, 2), (48, 0, 20), (37, 0, 35), (26, 0, 40), (20, 0, 36), (23, 0, 31)],
-             [7, 8, 7, 4.6, 2.8, 0.7], [6, 7, 6, 4, 2.4, 0.7], ['#04146E', '#0A78F0', '#30C0FF', '#C8F8FF'],
-             depth=10, n=40)
-        # foam along the lip, breaking into claws
-        lip = spline([(34, -6, 30), (20, -8, 47), (-4, -8, 54), (-27, -7, 43), (-41, -5, 24), (-42, -4, 9)], 60)
-        tube([tuple(p) for p in lip[::4]], 1.7, foam, radii=[0.25 + 0.75 * math.sin(PI * (i + 0.6) / 16) for i in range(15)])
-        R = seeded(21)
-        for i, size in ((8, 0.7), (16, 1.0), (25, 1.3), (35, 1.45), (45, 1.3), (54, 1.05)):
-            p = lip[i]
-            out = Vector((p.x, 0, p.z - 8)).normalized()
-            fwd = Vector((-out.z, 0, out.x))
-            tip = p + (out * 8.0 + fwd * 8.0) * size
-            curl = tip + (fwd * 5.0 - out * 4.0) * size
-            hook = curl - (fwd * 0.5 + out * 4.0) * size
-            loft([tuple(p - fwd * 3), tuple(p + (out * 6.0 + fwd * 1.6) * size), tuple(tip), tuple(curl), tuple(hook)],
-                 [2.6, 3.6 * size, 2.4 * size, 1.4 * size, 0.15], [2.2, 2.8 * size, 1.9 * size, 1.1 * size, 0.15], foam,
-                 n=32, sides=12)
-            ball(1.5 * size, foam, at=tuple(curl + (fwd * 4.0 + out * 0.6) * size + Vector((0, -2, 0))), detail=3)
-        for k, r in ((16, 1.6), (24, 2.2), (33, 1.3), (43, 2.0), (51, 1.4)):
-            p = lip[k] + Vector((R.uniform(-2, 2), -4, R.uniform(-6, -3)))
-            ball(r, foam, at=tuple(p), detail=3)
-        # spray flung ahead of the wave
-        for x, zz, r in ((-52, 17, 2.6), (-55, 27, 1.7), (-48, 34, 1.3)):
-            loft([(x, -4, zz), (x + 2.5, -4, zz + 1), (x + 6.5, -4, zz + 3.6)], [r, r * 0.7, 0.1], [r, r * 0.7, 0.1],
-                 light, n=10, sides=10)
-        # inner flow lines of light
-        for off, r in ((-6, 0.9), (1, 0.7), (7, 0.55)):
-            pts = spline([(36, -12, 14 + off * 0.5), (18, -13, 27 + off), (-4, -12, 33 + off * 0.8),
-                          (-22, -10, 26 + off * 0.3), (-28, -8, 16)], 20)
-            tube([tuple(p) for p in pts], r, foam, radii=[math.sin(PI * (i + 0.5) / 20) for i in range(20)])
-        # the sapphire set in a silver shell
-        sx, sz = 8, -10
+        # a gilt scallop with its pearl, where wave and barrel meet
+        sx, sz = 3, -17
         for i in range(9):
-            a = math.radians(-10 + 25 * i)
-            loft([(sx, -19.5, sz), (sx + 16 * math.cos(a), -20, sz + 16 * math.sin(a))], [1.8, 4.3], [2.4, 1.6],
-                 silver, n=8, sides=12)
-            ball(2.0, silver, at=(sx + 17 * math.cos(a), -20.4, sz + 17 * math.sin(a)), detail=3)
-        set_stone(8.6, 9.6, sapph, silver, (sx, -22.5, sz), sides=12, claws=4)
-        ball(2.0, light, at=(sx - 2.5, -28, sz + 3), detail=3)
-        # striking face: a silver-rimmed cabochon
-        bar(-45, 15.5, 6, silver_d, bevel=1.8, zz=-10)
-        torus(14.4, 2.0, silver, at=(-47.6, 0, -10), rot=(0, 90, 0))
-        ball(12, sapph, at=(-47.5, 0, -10), scale=(0.4, 1, 1))
-        for i in range(8):
-            a = TAU * i / 8
-            ball(1.7, silver, at=(-48.6, 14.4 * math.cos(a), -10 + 14.4 * math.sin(a)), detail=3)
-        socket(silver_d, silver, 10.5, -22, -31)
+            a = math.radians(18 + 18 * i)
+            ln = 17.5 - 3.0 * abs(math.cos(a))
+            loft([(sx, -15.5, sz), (sx + ln * 0.6 * math.cos(a), -19.5, sz + ln * 0.6 * math.sin(a)), (sx + ln * math.cos(a), -17.5, sz + ln * math.sin(a))],
+                 [1.2, 2.3, 2.7], [1.6, 2.2, 1.4], foam if i % 2 else brass, n=14, sides=14)
+        ball(4.6, pearl, at=(sx, -21, sz + 2.5), detail=4)
+        torus(4.9, 1.0, brass, at=(sx, -19, sz + 2.5), rot=(90, 0, 0))
+        socket(brass, brass, 9.6, -20, -31)
 
-    haft(metal('#C8D8EE', 0.14, coat=0.6), leather('#12408C'), leather('#A8E4FF'), silver)
-    for ph in (0, PI):
-        tube([(6.0 * math.cos(a), 6.0 * math.sin(a), z(y)) for a, y in
-              ((ph + i * 0.55, -35 - i * 1.05) for i in range(32))], 1.15, sapph if ph else light)
-    lathe([(4.6, z(4)), (8.8, z(9)), (8.2, z(15)), (4.0, z(19))], silver)
-    loft([(0, 0, z(17)), (0, 0, z(23)), (0, 0, z(30))], [3, 6.2, 0.2], [3, 6.2, 0.2], light, n=6, sides=8, smooth=False)
-    set_stone(3.6, 4.2, sapph, silver, (0, -8.6, z(11.5)), claws=0)
+    # the haft: walnut, a rope grip between brass ferrules, a sapphire in the pommel
+    haft(L.worked('#4A2412', '#8E4E24', '#C07A3C', edge='#E8B070', rough=0.36, coat=0.5, grain='z', scale=1.4, strength=0.25), timber, timber, brass, crisscross=False)
+    hemp = L.worked('#8A5A24', '#D8A862', '#F4D69C', rough=0.75, coat=0.0, relief='fine', strength=0.3, scale=2.0, wear=0.4, dirt=0.85, reach=2.5)
+    rope(helix(z(0), z(-30), 6.6, 8.5), hemp, coil=1.05, strand=1.0, pitch=7.5, n=420)
+    L.smooth_lathe([(4.6, z(3)), (8.4, z(6)), (9.4, z(11)), (8.2, z(17)), (5.0, z(20)), (4.2, z(22)), (0.1, z(23))], brass)
+    set_stone(4.6, 5.0, sapph, brass, (0, -8.6, z(11.5)), claws=0)
+    ball(5.4, pearl, at=(0, 0, z(26.6)), detail=4)
+    torus(4.6, 1.2, brass, at=(0, 0, z(22.6)))
 
 
 def toadstool_body():
-    red = vcol(rough=0.16, coat=1.0, emit=0.1, bump=0.06)
-    cream = noisy(mat('#FFF0CE', rough=0.5, coat=0.2), [(0.4, '#E8CC9C'), (0.6, '#FFF4DA')], scale=5, bump=0.2)
-    gill = mat('#FFD9A8', rough=0.55, emit='#FFA860', strength=0.22)
-    gill_d = mat('#C88A5C', rough=0.6)
-    spot = mat('#FFFBE8', rough=0.3, coat=0.8, emit='#FFF0A8', strength=0.9)
-    ink = mat('#3A1C14', rough=0.3, coat=0.6)
-    blush = mat('#FF8A8A', rough=0.5, emit='#FF6A7A', strength=0.15)
-    moss = noisy(mat('#4E8A2C', rough=0.9), [(0.4, '#2E5A1C'), (0.6, '#94CC48')], scale=12, bump=0.8)
-    leaf = mat('#52B83C', rough=0.35, coat=0.8)
+    import skins6 as S6
+    brass = _workshop_brass()
+    red = L.worked('#8C0608', '#B40A08', '#C41008', edge='#FF7A50', rough=0.22, coat=0.6, strength=0.0,
+                   wear=0.0, dirt=0.35, soot='#3A0408')
+    pale = L.worked('#C88A4C', '#FFD79A', '#FFF0CC', edge='#FFFAEA', rough=0.36, coat=0.6, grain='z', scale=0.8, strength=0.14,
+                    soot='#6A3C1C')
+    gill = L.worked('#A8703C', '#F2CF98', '#FFEAC4', edge='#FFF8E4', rough=0.4, coat=0.4, strength=0.0, soot='#54290F', dirt=0.95, reach=7)
+    pearl = fresnel('#FFEBCB', '#BFE0FF', emit=0.05, rough=0.12, metal_=0.12, blend=0.42, mid='#FFD8CE')
+    green = fresnel('#04603A', '#A8FFC8', emit=0.3, mid='#10B468')
+    ink = mat('#1E0E08', rough=0.05, coat=1.0)
+    L._nodes(pale)[2].inputs['Emission Color'].default_value = lin('#FFC27A')
+    L._nodes(pale)[2].inputs['Emission Strength'].default_value = 0.10     # the cap shades it: keep the face readable
+    line = mat('#4A2010', rough=0.3, coat=0.7)
+    blush = mat('#F0504A', rough=0.15, coat=1.0, emit='#F0504A', strength=0.12)
+    moss = (mat('#1E4A12', rough=0.9), mat('#4E9A24', rough=0.7), mat('#9ACB3C', rough=0.7))
+    amber = L.worked('#B04404', '#F5831F', '#FFB04A', edge='#FFD898', rough=0.16, coat=0.8, strength=0.0, wear=0.0, dirt=0.0)
 
-    def cap_point(u, a, lift=0.0):
-        """u = 0 at the crown, 1 at the rim."""
-        r = 52 * math.sin(u * PI / 2) ** 0.9 + lift * math.sin(u * PI / 2)
-        zz = 2 + 38 * math.cos(u * PI / 2) ** 0.85 + lift * math.cos(u * PI / 2)
-        wob = 1 + 0.02 * math.sin(a * 5 + 1) * u
-        return Vector((r * wob * math.cos(a), r * 0.62 * wob * math.sin(a), zz + 1.6 * math.sin(a * 3) * u ** 3))
-
-    with head(rot=(16, -7, 12)):
-        cols = ramp(['#FF5A2A', '#F02A22', '#D4121E', '#B00A20', '#E8301E'], 30)
-
-        def dome(u, v):
-            return cap_point(u * 0.999 + 0.001, v * TAU), cols[int(u * 29)]
-
-        surface(30, 72, dome, red, caps=True)
-        tube([tuple(cap_point(1, TAU * i / 40)) for i in range(40)], 2.6, mat('#FF7A3A', rough=0.2, coat=1.0,
-             emit='#E04010', strength=0.2), closed=True)
-
+    with head(rot=TOAD_TILT):
+        surface(40, 96, lambda u, v: (_toad_cap(u * 0.999 + 0.001, v * TAU), None), red, caps=True)
+        # the rim: a bevelled brass band with a row of beads
+        def rim(profile):
+            n = len(profile)
+            def fn(u, v):
+                a = u * TAU
+                dr, dz = profile[int(round(v * n)) % n]
+                return (5 + (47 + dr) * math.cos(a), (32 + dr) * math.sin(a), -5 + dz), None
+            o = surface(121, n, fn, brass, caps=False)
+            b = o.modifiers.new('b', 'BEVEL')
+            b.width, b.segments, b.limit_method = 0.35 * U, 3, 'ANGLE'
+        rim([(-1.5, 3.4), (0.4, 3.0), (2.4, 0.6), (2.6, -1.6), (0.6, -4.2), (-3, -4.2)])
+        for i in range(64):
+            a = TAU * i / 64
+            ball(0.95, brass, at=(5 + 49.7 * math.cos(a), 34.7 * math.sin(a), -5.4), detail=2)
+        # a row of inlaid brass leaves over the rim
+        for i in range(34):
+            a = PI + PI * (i + 0.5) / 34
+            pts = [_spot_frame(_toad_cap, u_, a) for u_ in (0.965, 0.93, 0.885)]
+            loft([tuple(p + n * 0.1) for p, n in pts], [0.3, 1.25, 0.12], [0.3, 0.55, 0.12], brass, n=12, sides=10, normal=tuple(pts[1][1]))
+        # the gills: carved blades fanning from the stem to the rim
+        N = 72
         def under(u, v):
             a = v * TAU
-            p = cap_point(1, a) * 1.0
-            k = 1 - u * 0.74
-            return (p.x * k, p.y * k, -0.5 - 5.5 * u), None
-
-        surface(8, 72, under, gill, caps=False)
-        for i in range(54):
-            a = TAU * i / 54
-            p = cap_point(1, a)
-            tube([(p.x * 0.96, p.y * 0.96, -0.6), (p.x * 0.6, p.y * 0.6, -4.6), (p.x * 0.3, p.y * 0.3, -6.4)], 0.75,
-                 gill_d)
-        # the spots, raised like little pearls
-        for u, a, r in ((0.12, 4.2, 9.5), (0.55, 4.55, 7.8), (0.56, 3.55, 6.6), (0.72, 5.3, 6.0), (0.86, 4.05, 4.4),
-                        (0.88, 4.95, 3.8), (0.45, 5.9, 5.4), (0.83, 2.95, 4.6), (0.62, 2.4, 5.4), (0.9, 5.85, 3.6),
-                        (0.35, 1.3, 6.5), (0.33, 2.7, 3.2), (0.93, 3.45, 2.6), (0.7, 6.1, 2.8)):
-            p = cap_point(u, a)
-            du = cap_point(min(1, u + 0.02), a) - cap_point(u - 0.02, a)
-            da = cap_point(u, a + 0.03) - cap_point(u, a - 0.03)
-            n = du.cross(da).normalized()
-            if n.dot(p - Vector((0, 0, 4))) < 0:
-                n = -n
-            o = ball(r, spot, at=tuple(p + n * 0.2), scale=(1, 1, 0.34), detail=4)
-            o.rotation_mode = 'QUATERNION'
-            o.rotation_quaternion = n.to_track_quat('Z', 'Y')
-        # a plump stalk with a very proud face
-        lathe([(11, -33), (16.5, -29), (19.5, -20), (17.5, -10), (13.5, -4)], cream, sides=64)
+            k = 1 - u
+            w = 0.5 + 0.5 * math.cos(a * N)
+            zz = -8.2 - 10.5 * u ** 0.8 - 2.6 * w * math.sin(PI * min(1, u * 1.15)) ** 0.6
+            return (5 * k + (13 + 33 * k) * math.cos(a), (12 + 19 * k) * math.sin(a), zz), None
+        surface(16, N * 8, under, gill, caps=False)
+        # pearl spots in brass settings
+        for u, a, r in ((0.33, 4.45, 8.4), (0.70, 4.95, 6.6), (0.66, 4.12, 5.6), (0.80, 5.55, 5.2), (0.52, 5.45, 4.6),
+                        (0.88, 4.52, 3.4), (0.42, 3.55, 5.0), (0.90, 5.22, 2.6), (0.93, 5.9, 3.0), (0.14, 1.2, 5.2),
+                        (0.50, 4.86, 2.2), (0.74, 4.5, 2.0), (0.62, 3.5, 2.6)):
+            p, n = _spot_frame(_toad_cap, u, a)
+            _facing(lathe([(0.1, r * 0.42), (r * 0.42, r * 0.38), (r * 0.76, r * 0.24), (r * 0.98, 0), (r, -1.4)][::-1], pearl), p + n * 0.5, n)
+            _facing(torus(r + 0.35, 0.34 + r * 0.12, brass), p + n * 0.25, n)
+        # the striking face, let into the left side
+        cyl(16.2, 14, red, at=(-38, 0, 6), rot=(0, 90, 0), bevel=0.5, sides=64)
+        torus(16.6, 1.8, brass, at=(-39.5, 0, 6), rot=(0, 90, 0))
+        before = set(bpy.context.scene.collection.objects)
+        S6.striker(-50.0, 18, brass, green, depth=11)
+        jewel(13.2, 13.2, green, at=(-50.1, 0, 0), rot=(0, 0, -90), sides=10, height=0.26)
+        turned([o for o in bpy.context.scene.collection.objects if o not in before and o.parent is None], at=(0, 0, 6))
+        # the stem: carved pale wood, and its face
+        S = L.smooth_lathe([(13.5, -40), (17.2, -36), (18.6, -29), (17.2, -22), (13.6, -15)], pale, sides=96)
+        def on(x, zz, lift=0.0):
+            # it looks towards the rock, clear of the charm that hangs from the collar
+            r = 18.4 - 0.022 * abs(zz + 29) ** 2 + lift
+            x -= 5.0
+            return (x, -math.sqrt(max(1, r * r - x * x)), zz)
         for s in (-1, 1):
-            tube([(s * 10.5, -16.8, -14.5), (s * 7.2, -18.8, -11.6), (s * 3.8, -19.4, -14.2)], 1.15, ink)
-            tube([(s * 10.8, -16.4, -8.6), (s * 7, -18.6, -6.8), (s * 3.6, -19, -8.2)], 0.8, ink)
-            ball(3.4, blush, at=(s * 11.2, -16, -19.6), scale=(1, 0.4, 0.72))
-        tube([(-4.6, -19.4, -20.2), (-1.5, -20.6, -23), (2.5, -20.4, -22.4), (5.6, -18.8, -19)], 1.05, ink)
-        # a frilled skirt and a collar of moss
-        def skirt(u, v):
-            a = v * TAU
-            r = 13 + 10 * u + 1.6 * u * math.sin(a * 11)
-            return (r * math.cos(a), r * 0.85 * math.sin(a), -29 - 5 * u + 1.8 * u * math.sin(a * 11)), None
-
-        surface(6, 88, skirt, cream, caps=False)
-        # the sidekick
-        loft([(26, -12, -30), (31, -13, -22), (32, -13, -14)], [4.6, 4.0, 3.4], [4.6, 4.0, 3.4], cream, n=12, sides=14)
-        for dome_r, zz in ((11.5, -12),):
-            lathe([(dome_r, zz - 1), (dome_r * 0.94, zz + 3), (dome_r * 0.62, zz + 7.5), (dome_r * 0.2, zz + 9)],
-                  mat('#FF8A1E', rough=0.2, coat=1.0, emit='#FF6A00', strength=0.2), at=(32, -13, 0), sides=40)
-            for x, y, h, r in ((28, -21, 3.6, 2.4), (36, -20, 2.4, 1.8), (32, -17.5, 7.6, 1.9)):
-                ball(r, spot, at=(x, y, zz + h), scale=(1, 0.5, 0.8), detail=3)
+            ex, turn = s * 5.8 - 4.5, s * 20 - 32
+            ball(1, ink, at=on(ex, -24.8, -0.7), scale=(2.7, 1.7, 3.5), rot=(0, 0, turn), detail=4)
+            torus(1, 0.16, brass, at=on(ex, -24.8, -0.1), rot=(90, 0, turn), scale=(3.0, 3.8, 3.0))
+            ball(0.95, glow('#FFFFFF', 3), at=on(ex - 0.9, -23.4, 1.0), detail=3)
+            ball(1, blush, at=on(s * 9.2 - 3.9, -30.4, -0.7), scale=(2.7, 1.5, 2.0), rot=(0, 0, s * 34 - 27), detail=4)
+            tube([on(ex + s * 2.3, -19.8, 0.2), on(ex + s * 0.2, -18.8, 0.2), on(ex - s * 2.0, -19.7, 0.2)], 0.72, line)
+        # the smile sits further round than the eyes: the charm's bracket ends just beside it
+        tube([on(x - 7.9, zz + 1.5, 0.1) for x, zz in ((-3.5, -30.8), (-1.8, -33), (0, -33.6), (1.8, -33), (3.5, -30.8))], 0.95, line)
         for s in (-1, 1):
-            ball(1.0, ink, at=(32 + s * 2.4, -16.8, -20), detail=2)
-        # a snail out for a stroll on top
-        body = mat('#FFC89A', rough=0.3, coat=0.8, emit='#E8905A', strength=0.1)
-        shell_m = vcol(rough=0.2, coat=1.0, emit=0.18)
-        base = cap_point(0.42, 5.55)
-        bx, by, bz = base.x, base.y - 2, base.z + 1.5
-        loft([(bx + 12, by, bz - 2.6), (bx + 3, by, bz + 0.5), (bx - 7, by, bz + 2), (bx - 10, by, bz + 7)],
-             [0.8, 3.6, 3.8, 3.0], [0.8, 3.0, 3.2, 3.0], body, n=20, sides=14)
-        spiral = []
-        for i in range(60):
-            k = i / 59
-            a = -1.2 + TAU * 2.3 * k
-            r = 7.6 * (1 - k * 0.86)
-            spiral.append((bx + 3 + r * math.cos(a), by - 1.5 - k * 2.6, bz + 8 + r * math.sin(a)))
-        loft(spiral, [4.6, 3.6, 2.4, 0.9], [4.6, 3.6, 2.4, 0.9], shell_m, n=70, sides=16,
-             colors=['#2FD8C0', '#1890C8', '#7A5CF0', '#FF8AD0'])
-        for dx in (-2.4, 1.6):
-            tube([(bx - 10 + dx, by - 1, bz + 8), (bx - 12 + dx * 1.8, by - 2, bz + 15)], 0.7, body)
-            ball(1.6, ink, at=(bx - 12 + dx * 1.8, by - 2.6, bz + 15.6), detail=3)
-        R = seeded(8)
-        for i in range(34):
-            a = R.uniform(0, TAU)
-            ball(R.uniform(1.6, 3.3), moss, at=(12 * math.cos(a), 10 * math.sin(a), -31.5 + R.uniform(-1.5, 1.5)),
-                 detail=2)
+            for i in range(3):      # chip-carved leaves at the sides of the stem
+                a = (0.9 if s > 0 else 1.4) + 0.32 * i      # clear of the face, which looks to the left
+                r = 17.6 - i * 0.2
+                loft([(s * r * math.sin(a), -r * math.cos(a), -37 + i), (s * (r + 1) * math.sin(a), -(r + 1) * math.cos(a), -30), (s * (r - 0.6) * math.sin(a), -(r - 0.6) * math.cos(a), -21)],
+                     [0.3, 1.5, 0.2], [0.3, 1.0, 0.2], pale, n=14, sides=10)
+        # the brass collar in a ring of moss
+        lathe([(9, -46), (12.8, -45), (13.4, -43), (13.4, -40.5), (14.6, -39.5), (14.2, -37.8), (9, -37.6)], brass, sides=72)
+        for i in range(16):
+            a = TAU * (i + 0.5) / 16
+            ball(1.0, brass, at=(13.6 * math.cos(a), 13.6 * math.sin(a), -41.8), detail=2)
+        for i, (a, r) in enumerate(((3.5, 3.9), (3.95, 3.2), (5.65, 3.6), (6.05, 4.2), (4.35, 2.2), (5.3, 2.4))):
+            _moss_cushion((14.6 * math.cos(a), 14.6 * math.sin(a), -38.2), r, (1.2, 0.8, 0.75), i, moss)
+        # the little one beside it
+        loft([(17, -10, -40), (24, -12, -36), (27.5, -12.5, -27)], [3.4, 3.0, 2.6], [3.4, 3.0, 2.6], pale, n=20, sides=18)
+        lathe([(9.2, 0), (9.0, 1.6), (7.6, 5), (4.6, 7.6), (0.1, 8.6)], amber, at=(28, -12.5, -27.4), sides=48)
+        torus(9.2, 0.9, brass, at=(28, -12.5, -27.2))
+        lathe([(2.4, -3), (8.8, -0.4), (8.8, 0.2)], gill, at=(28, -12.5, -27.2), sides=48)
+        for a, u_, r in ((4.4, 0.62, 1.7), (5.4, 0.7, 1.4), (4.9, 0.25, 1.5), (3.7, 0.75, 1.1)):
+            def small(u, b):
+                return Vector((28 + 9.0 * math.sin(u * PI / 2) * math.cos(b), -12.5 + 9.0 * math.sin(u * PI / 2) * math.sin(b), -26.6 + 8 * math.cos(u * PI / 2)))
+            p, n = _spot_frame(small, u_, a)
+            ball(r, pearl, at=tuple(p), detail=3)
+        _toad_snail_shell(brass, pearl)
+        _moss_cushion((SNAIL[0] + 11, SNAIL[1] + 1, SNAIL[2] - 7.5), 3.4, (1.5, 1, 0.6), 21, moss)
+        _moss_cushion((SNAIL[0] - 3, SNAIL[1] - 5, SNAIL[2] - 4.4), 2.0, (1.6, 0.8, 0.6), 22, moss)
 
-    stalk = noisy(mat('#FFF0CE', rough=0.45, coat=0.3), [(0.42, '#E4C490'), (0.62, '#FFF2D6')], scale=2.4,
-                  stretch=(3, 3, 0.4), bump=0.35)
-    loft([(0, 0, z(2)), (0.6, 0, z(-28)), (-0.8, 0, z(-52)), (0, 0, z(-64))], [5.2, 5.0, 6.0, 8.5],
-         [5.2, 5.0, 6.0, 8.5], stalk, n=30, sides=22)
-    vine = mat('#3E8A2C', rough=0.5)
-    tube(helix(z(-31), z(-60), 6.6, 2.6), 1.15, vine)
-    for y, a in ((-38, 3.6), (-50, 0.2)):
-        c = Vector((8 * math.cos(a), -5, z(y)))
-        d = Vector((math.cos(a), -0.2, 0.55)).normalized()
-        loft([tuple(c - d * 1), tuple(c + d * 6), tuple(c + d * 13 + Vector((0, 0, 2)))], [0.6, 4.6, 0.2],
-             [0.5, 1.0, 0.2], leaf, n=16, sides=12, power=1.3)
-        tube([tuple(c), tuple(c + d * 10)], 0.4, moss)
-    haft(None, leather('#3E6A24'), leather('#E8C078'), mat('#8A5A2C', rough=0.35, coat=0.7), shaft_obj=False,
-         ferrules=(-30, 2))
-    # an acorn for a pommel
-    lathe([(5.6, z(4)), (8.6, z(7)), (9.2, z(11))], noisy(mat('#8A5A2C', rough=0.6), [(0.4, '#5A3416'), (0.6, '#B0783C')],
-          scale=14, bump=1.0), sides=40)
-    lathe([(8.4, z(11)), (8.0, z(17)), (4.6, z(22)), (1.0, z(24))], mat('#E8A040', rough=0.15, coat=1.0, emit='#C87818',
-          strength=0.1), sides=40)
+    haft(pale, L.leather('#2C6A2E'), L.leather('#F0C878'), brass, top=-52, r=6.0)
+    # carved rings where the haft meets the collar, and an acorn of walnut and amber
+    lathe([(5.6, z(4)), (8.6, z(6)), (9.3, z(9.6)), (8.4, z(11.4))][::-1], L.worked('#4A2410', '#8A4A20', '#C07A3C', edge='#E8AC6C',
+          rough=0.4, coat=0.4, relief='pebble', strength=0.6), sides=48)
+    torus(8.7, 0.8, brass, at=(0, 0, z(11.6)))
+    lathe([(8.0, z(12)), (7.6, z(16.5)), (4.4, z(21)), (0.6, z(23))][::-1], fresnel('#C05A06', '#FFF0B0', emit=0.35, mid='#FFAA26'), sides=10)
+
+
+def _spot_frame(point, u, a):
+    """The place and the outward direction of a point on a dome given as point(u, a)."""
+    p = point(u, a)
+    du = point(min(1, u + 0.02), a) - point(max(0.001, u - 0.02), a)
+    da = point(u, a + 0.03) - point(u, a - 0.03)
+    n = du.cross(da).normalized()
+    if n.dot(p - point(1, a) * 0.2) < 0:
+        n = -n
+    return p, n
+
+
+def _facing(obj, p, n):
+    """Set obj on a surface, its local +Z along the normal."""
+    obj.location = Vector(p) * U
+    obj.rotation_mode = 'QUATERNION'
+    obj.rotation_quaternion = Vector(n).to_track_quat('Z', 'Y')
+    return obj
+
+
+def _workshop_brass():
+    return L.worked('#7A4408', '#F0AE34', '#FFD974', edge='#FFF6CE', metal=1.0, rough=0.2, coat=0.35, soot='#4E2408',
+                    strength=0.06, relief='fine')
+
+
+def _moss_cushion(at, r, sc, seed, mats):
+    """A cushion of moss: a dark heart under a coat of little sprigs."""
+    R = seeded(seed)
+    ball(r * 0.9, mats[0], at=at, scale=sc, detail=3)
+    for i in range(int(60 + r * r * 9)):
+        d = Vector((R.uniform(-1, 1), R.uniform(-1, 0.4), R.uniform(-0.5, 1))).normalized()
+        p = Vector(at) + Vector((d.x * r * sc[0], d.y * r * sc[1], d.z * r * sc[2]))
+        k = R.uniform(0.34, 0.62)
+        _facing(ball(k, mats[1 if R.random() < 0.6 else 2], scale=(1, 1, 2.1), detail=1), p, d + Vector((0, 0, 0.5)))
+
+
+TOAD_TILT = (6, -3, 19)
+SNAIL = (22, -6, 32.6)      # local to the head: where the snail sits
+
+
+def _toad_cap(u, a, lift=0.0):
+    """The cap: u = 0 at the crown, 1 at the rim."""
+    s, c = math.sin(u * PI / 2), math.cos(u * PI / 2)
+    r = s ** 0.88
+    return Vector((5 + (47 + lift) * r * math.cos(a), (32 + lift) * r * math.sin(a), -5 + (38 + lift) * max(0, c) ** 0.8))
+
+
+def _toad_snail_shell(brass, pearl):
+    """A cabochon shell of blue enamel wound with brass, a ruby at its heart."""
+    enamel = vcol(rough=0.1, metal_=0.35, coat=1.0, emit=0.12)
+    x, y, zz = SNAIL
+    pts = []
+    for i in range(70):
+        k = i / 69
+        a = -0.9 - TAU * 1.75 * k
+        r = 7.2 * (1 - k) ** 0.9 + 0.6
+        pts.append((x + 1 + r * math.cos(a), y - k * 3.0, zz + 5.6 + r * math.sin(a)))
+    loft(pts, [4.7, 3.9, 2.6, 1.6], [4.9, 4.2, 3.2, 2.2], enamel, n=110, sides=20, colors=['#0C4CC8', '#1478EC', '#18B4E8', '#8CF8F0'])
+    wire = []
+    for i in range(70):
+        k = i / 69
+        a = -0.9 - TAU * 1.75 * k
+        r = 7.2 * (1 - k) ** 0.9 + 0.6
+        t = interp([4.9, 4.2, 3.2, 2.2], 70)[i]
+        wire.append((x + 1 + r * 1.06 * math.cos(a), y - k * 3.0 - t, zz + 5.6 + r * 1.06 * math.sin(a)))
+    tube(wire[2:52], 0.62, brass)
+    set_stone(2.1, 2.1, gem('#FF2A48', 0.5), brass, (x + 1, y - 6.6, zz + 5.6), sides=8, claws=0)
+    # its foot, lying along the cap
+    loft([(x + 15, y, zz - 6.4), (x + 7, y, zz - 3.4), (x - 5, y, zz - 0.8), (x - 11, y, zz + 0.2)], [0.5, 2.4, 2.6, 1.6], [0.5, 2.8, 3.0, 2.0],
+         pearl, n=24, sides=16)
+
+
+def toadstool_snail():
+    """The snail's head and neck, drawn behind the body so that the shell and the cap hide its end."""
+    brass = _workshop_brass()
+    skin_ = L.worked('#D88A5A', '#FFDDB8', '#FFF4E0', rough=0.18, coat=1.0, strength=0.0, wear=0.0, dirt=0.4, soot='#A8582C')
+    ink = mat('#1E0E08', rough=0.05, coat=1.0)
+    x, y, zz = SNAIL
+    with head(rot=TOAD_TILT):
+        loft([(x - 1, y, zz + 1), (x - 7.5, y, zz + 2.2), (x - 11.4, y, zz + 6.4), (x - 13.2, y, zz + 10.4)], [3.4, 3.4, 3.2, 3.0], [3.4, 3.4, 3.2, 3.0], skin_, n=26, sides=18)
+        ball(3.9, skin_, at=(x - 13.6, y, zz + 11.4), scale=(1.12, 1, 0.95))
+        for dx, h in ((-1.8, 4.2), (2.0, 4.8)):
+            tube([(x - 13.6 + dx * 0.7, y - 0.5, zz + 14), (x - 13.8 + dx * 1.3, y - 1, zz + 14 + h * 0.5), (x - 14.4 + dx * 1.8, y - 1, zz + 13 + h)], 0.7, brass)
+            ball(1.75, ink, at=(x - 14.4 + dx * 1.8, y - 1.2, zz + 13.4 + h), detail=4)
+            ball(0.55, glow('#FFFFFF', 3), at=(x - 15.0 + dx * 1.8, y - 2.8, zz + 14.1 + h), detail=2)
+        ball(1.0, mat('#F0504A', rough=0.2, coat=1.0), at=(x - 14.6, y - 3.6, zz + 10.2), scale=(1.2, 0.5, 0.8), detail=3)
+        tube([(x - 17.0, y - 2.0, zz + 10.0), (x - 15.6, y - 3.4, zz + 9.0), (x - 13.6, y - 3.8, zz + 9.2)], 0.35, mat('#4A2010', rough=0.4))
 
 
 # ---------------------------------------------------------------- clockwork
@@ -707,123 +826,144 @@ def clockwork_body():
 
 
 def frostpine_body():
-    bark = grain('#1C120E', '#4A3426', '#7A5A42', axis='x', scale=1.2, rough=0.7, coat=0.1, bump=1.0)
-    cut = grain('#8A6644', '#C8A070', '#E8CC9C', axis='z', scale=0.7, rough=0.5)
-    needle = vcol(rough=0.35, coat=0.6, emit=0.12, rim='#A8E8FF', rim_strength=0.5)
-    snow = noisy(mat('#F2F8FF', rough=0.55, coat=0.3, emit='#9CC4F0', strength=0.16), [(0.4, '#D8EAFF'), (0.6, '#FFFFFF')],
-                 scale=6, bump=0.35)
-    ice = fresnel('#1668C8', '#E8FCFF', emit=0.55, mid='#58C8F8', metal_=0.35)
-    ice_l = fresnel('#4AB8F0', '#FFFFFF', emit=0.8, mid='#B0ECFF')
-    silver = metal('#DCE8F8', 0.14, coat=0.6)
-    berry = gem('#FF1E3A', 0.3, rough=0.08)
-    cone_m = noisy(mat('#7A4420', rough=0.55, coat=0.2), [(0.4, '#4A2610'), (0.62, '#A8662E')], scale=9)
+    import skins6 as S6
+    _BAUBLES.clear()
+    brass = _workshop_brass()
+    steel = L.worked('#39506E', '#A9C2DE', '#E2F0FF', edge='#FFFFFF', metal=1.0, rough=0.2, coat=0.4, soot='#16283C', strength=0.05, relief='fine')
+    bark = L.worked('#24120A', '#5C3218', '#8E5830', edge='#C08A54', rough=0.6, coat=0.15, grain='x', scale=1.3, strength=0.7, dirt=0.9, reach=4,
+                    soot='#120804')
+    ice = fresnel('#0E5CC8', '#E8FAFF', emit=0.36, mid='#38ACF4', metal_=0.25)
+    ice_l = fresnel('#58BCF8', '#FFFFFF', emit=0.5, mid='#A8E4FF')
+    snow = noisy(mat('#F4F9FF', rough=0.5, coat=0.35, emit='#B8D8FF', strength=0.14), [(0.35, '#D8E9FC'), (0.6, '#FFFFFF')], scale=5, bump=0.25)
+    glint = glow('#FFFFFF', 2.4)
+    boughs = vcol(rough=0.34, coat=0.7, emit=0.04)
+    gems = {'ruby': fresnel('#C00A20', '#FFD0C8', emit=0.45, mid='#FF3040'), 'amber': fresnel('#D86A04', '#FFF6C0', emit=0.5, mid='#FFB420'),
+            'sky': fresnel('#0A62D0', '#F0FFFF', emit=0.45, mid='#38B8FF')}
 
-    def snow_blob(at, r, sc=(1, 1, 0.55)):
-        rock(r * sc[0], r * sc[1], r * sc[2], snow, at=at, amp=0.12, freq=1.5, seed=int(abs(at[0] * 3 + at[2])), detail=4)
-
-    with head(rot=(12, 0, 20)):
+    with head(rot=PINE_TILT):
+        # the log, with plates of real bark
         def log(u, v):
-            x = -34 + 68 * u
+            x = -36 + 72 * u
             a = v * TAU
-            r = 19.5 + noise.noise(Vector((x * 0.08, math.cos(a) * 2, math.sin(a) * 2))) * 2.2 \
-                - max(0, math.sin(a * 13 + noise.noise(Vector((x * 0.1, a, 0))) * 3)) ** 4 * 1.6
-            return (x, r * math.cos(a), r * math.sin(a) - 4), None
-        surface(40, 64, log, bark, caps=True)
-        # both faces capped in cut ice
-        for s in (-1, 1):
-            torus(19.4, 2.4, silver, at=(s * 33, 0, -4), rot=(0, 90, 0))
-            rock(11.5, 20.5, 20.5, ice, at=(s * 39, 0, -4), amp=0.1, freq=2.2, seed=3 + s, detail=2, smooth=False)
-            for i in range(7):
-                a = TAU * i / 7 + 0.5
-                crystal(12 + 4 * (i % 2), 4.0, ice_l if i % 2 else ice,
-                        at=(s * 38, 14 * math.cos(a), -4 + 14 * math.sin(a)), rot=(math.degrees(-a) + 90, s * 52, 0),
-                        tip=0.55)
-            ball(5.5, ice_l, at=(s * 49.5, 0, -4), scale=(0.6, 1, 1), detail=1)
-        # silver band with a snowflake
-        along_x(lathe([(19, -7), (21.6, -5.6), (21.6, 5.6), (19, 7)], silver, sides=72)).location = V(0, 0, -4)
+            q = Vector((x * 0.055, math.cos(a) * 3.2, math.sin(a) * 3.2))
+            crack = abs(noise.noise(q * 1.5)) + 0.5 * abs(noise.noise(q * 3.1 + Vector((4, 1, 7))))
+            r = 16.8 + 3.0 * min(1, crack * 3.4) + 0.8 * noise.noise(q * 0.7)
+            return (x, r * math.cos(a), r * math.sin(a) - 3), None
+        surface(150, 220, log, bark, caps=True)
+        # a sawn knot
+        lathe([(0.1, 1.6), (2.8, 1.5), (3.0, 0.8), (3.6, 1.4), (4.6, 0.8), (5.2, -1)][::-1], L.worked('#7A4420', '#D89C5C', '#F4CC90', rough=0.4, grain='z', rings=True, coat=0.3),
+              at=(-20, -18.6, -2), rot=(84, 0, -8))
+        for x, w in ((-28, 4.6), (28, 4.6)):
+            cyl(21.4, w, brass, at=(x, 0, -3), rot=(0, 90, 0), bevel=0.8, sides=72)
+            for s in (-1, 1):
+                torus(21.4, 0.8, brass, at=(x + s * w / 2, 0, -3), rot=(0, 90, 0))
+            for i in range(14):
+                a = TAU * i / 14
+                ball(1.15, steel, at=(x, 21.6 * math.cos(a), -3 + 21.6 * math.sin(a)), detail=2)
+        # the striking face: a brass cap with a cut block of ice
+        before = set(bpy.context.scene.collection.objects)
+        S6.striker(-44.2, 21.6, brass, ice, depth=11.4, facets=10)
+        jewel(16, 16, ice, at=(-44.3, 0, 0), rot=(0, 0, -90), sides=10, height=0.26)
+        # and a cluster of cut ice at the other end
+        cyl(20.4, 5, brass, at=(36, 0, 0), rot=(0, 90, 0), bevel=1.2, sides=72)
+        torus(17, 1.4, brass, at=(38.6, 0, 0), rot=(0, 90, 0))
+        crystal(20, 10, ice, at=(34, -4, 2), rot=(0, 84, 8), tip=0.55)
+        for x_, a, ln, r, m_ in ((35, 0.2, 12, 5.4, ice), (35, 1.2, 15, 5.6, ice_l), (35, 2.2, 10, 5, ice), (35, 3.3, 14, 5.6, ice_l), (35, 4.1, 13, 5.2, ice_l), (35, 5.0, 16, 5.8, ice), (35, 5.8, 11, 4.6, ice_l)):
+            crystal(ln, r, m_, at=(x_, 11.5 * math.cos(a), 11.5 * math.sin(a)), rot=(0, 90 - 26 * math.sin(a), 26 * math.cos(a)), tip=0.6)
+        turned([o for o in bpy.context.scene.collection.objects if o not in before and o.parent is None], at=(0, 0, -3))
+
+        # the medal: a flake of ice on steel blue
+        cyl(12.4, 3, L.enamel('#1258A8'), at=(2, -20.6, -3), rot=(90, 0, 0), sides=64)
+        torus(12.6, 1.5, brass, at=(2, -21.6, -3), rot=(90, 0, 0))
         for i in range(6):
             a = TAU * i / 6 + PI / 2
             c, s = math.cos(a), math.sin(a)
-            tube([(0, -24, -4), (12 * c, -23.4, -4 + 12 * s)], 1.15, ice_l)
-            for t, ln in ((6.0, 4.0), (9.0, 2.8)):
+            tube([(2, -23, -3), (2 + 9.6 * c, -23, -3 + 9.6 * s)], 0.95, ice_l)
+            for t, ln in ((5.0, 3.6), (7.6, 2.4)):
                 for side in (-1, 1):
-                    b = a + side * 0.85
-                    tube([(t * c, -24, -4 + t * s), (t * c + ln * math.cos(b), -23.6, -4 + t * s + ln * math.sin(b))], 0.7,
-                         ice_l)
-        set_stone(3.8, 3.8, gem('#58D8FF', 0.9), silver, (0, -25, -4), sides=6, claws=0)
+                    b = a + side * 0.9
+                    tube([(2 + t * c, -23, -3 + t * s), (2 + t * c + ln * math.cos(b), -23, -3 + t * s + ln * math.sin(b))], 0.62, ice_l)
+        set_stone(2.9, 2.9, gem('#2FA8FF', 0.7), brass, (2, -24, -3), sides=6, claws=0)
 
-        # the little pine standing on the log
-        def tier(base, r, h, cols, seed):
-            rc = ramp(cols, 12)
-            R = seeded(seed)
-            jit = [R.uniform(0.86, 1.14) for _ in range(9)]
+        # the pine: rows of carved boughs
+        cx, cy = 3, -1
+        cyl(4.6, 10, bark, at=(cx, cy, 18), bevel=1)
+        green = ['#06382C', '#0C5A44', '#1A8662', '#52C49A']
+        lathe([(15, 21), (10, 32), (6, 45), (1, 58)], mat('#052A20', rough=0.8), at=(cx, cy, 0))
+        rows = ((22, 26, 13, 15), (30, 21.5, 12, 14), (38, 17, 10, 12.5), (45.5, 12.5, 9, 11), (52, 8, 7, 9))
+        for ri, (base, r, n, ln) in enumerate(rows):
+            for i in range(n):
+                a = TAU * (i + 0.5 * (ri % 2)) / n + 0.13
+                o = Vector((math.cos(a), math.sin(a) * 0.72, 0))
+                root = Vector((cx, cy, base + ln * 0.62)) + o * (r * 0.2)
+                tip = Vector((cx, cy, base - 3.4)) + o * r
+                S6.feather(root, tip, r * 0.27 + 0.6, green, boughs, normal=(o.x, o.y, 1.0), lift=2.4, barbs=7, n=20, m=9)
+                if o.y < 0.35:
+                    m1, m2, m3 = (root.lerp(tip, k) for k in (0.48, 0.76, 0.99))
+                    up = Vector((o.x * 1.2, o.y * 1.6, 2.6))
+                    loft([tuple(m1 + up * 1.1), tuple(m2 + up * 1.0), tuple(m3 + up * 0.75)], [0.3, r * 0.105 + 0.9, 0.7], [0.3, 1.5, 0.6], snow, n=14, sides=10,
+                         normal=(o.x, o.y, 1))
+        # cut glass baubles on the bough tips
+        for k, (name, x, y, zz, r) in enumerate((('ruby', -10, -21, 21, 3.8), ('amber', 5, -22, 22.5, 4.0), ('sky', 19, -16, 23, 3.5), ('amber', -6, -18, 32, 3.4),
+                                        ('ruby', 9, -17, 34, 3.4), ('sky', -0.5, -14, 42.5, 3.1), ('sky', -18, -10, 26.5, 2.9), ('ruby', 6.5, -10, 49.5, 2.7))):
+            _bauble(f'{k}{name}', (x, y, zz), r, gems[name], brass)
+        # the star
+        plate(star_outline(8.6, 4.0), 2.6, brass, at=(cx, cy - 1, 61), bevel=0.7)
+        set_stone(2.7, 2.7, gem('#A8ECFF', 1.2), brass, (cx, cy - 3, 61), sides=8, claws=0)
 
-            def fn(u, v):
-                a = v * TAU
-                k = int(v * 9) % 9
-                tooth = 1 - 0.34 * abs(((v * 9) % 1) - 0.5) * 2
-                rr = r * (u ** 0.85) * (1 - (1 - tooth * jit[k]) * u ** 2)
-                droop = 4.5 * u ** 3 * tooth
-                return (rr * math.cos(a), rr * 0.66 * math.sin(a), base + h * (1 - u) - droop), rc[int(u * 11)]
-
-            surface(16, 90, fn, needle, caps=False)
-            # snow lying on the branch tips
-            for k in range(9):
-                a = TAU * (k + 0.5) / 9
-                if math.sin(a) > 0.45:
-                    continue
-                c, s = math.cos(a), math.sin(a)
-                loft([(c * r * 0.42, s * r * 0.3, base + h * 0.56), (c * r * 0.72, s * r * 0.5, base + h * 0.22),
-                      (c * r * 1.0 * jit[k], s * r * 0.66 * jit[k], base - 2.0)], [1.2, 3.2, 1.6], [1.0, 2.2, 1.2], snow,
-                     n=14, sides=12)
-
-        pine = ['#1E6A50', '#177052', '#0E5444', '#2A8A66']
-        cyl(5, 8, bark, at=(3, 0, 17), bevel=1)
-        for base, r, h, sd in ((18, 25, 21, 1), (31, 19.5, 18, 2), (43, 13.5, 17, 3)):
-            before = set(bpy.context.scene.collection.objects)
-            tier(base, r, h, pine, sd)
-            group([o for o in bpy.context.scene.collection.objects if o not in before and o.parent is None], at=(3, 0, 0))
-        for i in range(6):
-            a = TAU * i / 6 + PI / 2
-            crystal(8.5 if i % 2 == 0 else 6.5, 2.0, ice_l, at=(3, -1, 63), rot=(0, math.degrees(PI / 2 - a), 0), tip=0.7)
-        ball(3.6, gem('#B8F4FF', 2.0), at=(3, -3, 63), detail=2)
-        for x, zz, r in ((-20, 15, 12), (-30, 11, 9), (-9, 16, 9), (20, 15, 11), (31, 11, 9), (11, 16, 7)):
-            snow_blob((x, -3, zz), r)
-        # holly and a pine cone nestled in the snow
-        green = mat('#1E7A44', rough=0.2, coat=1.0, emit='#10502C', strength=0.2)
-        for ang, x0 in ((2.6, -19), (1.35, -16), (0.55, -13)):
+        for i, (x, y, zz, sx, sy, sz) in enumerate(((-17, -4, 15.5, 11, 12, 4.6), (-4, -9, 16.5, 10, 9, 4.0), (12, -9, 16.6, 12, 9, 4.2), (20, -3, 15.8, 6, 11, 3.8), (-38, -3, 18.6, 8, 13, 4.6), (32, -3, 18.6, 10, 13, 4.8),
+                                                        (-30, -13, 14.6, 5, 5, 4.2), (8, -14.6, 13.0, 11, 5.4, 4.8), (16.5, -15.2, 11.4, 6, 4.4, 5.2), (27, -14, 12.4, 6, 5, 5.6), (-9, -15, 12.8, 5, 5, 3.4))):
+            _snowdrift((x, y, zz), (sx, sy, sz), i + 2, snow, glint)
+        # holly in enamel, with ruby berries
+        leaf = L.worked('#0A4A24', '#14843E', '#3CC468', edge='#C8FFD0', rough=0.14, coat=1.0, strength=0.0)
+        for ang, y in ((2.75, -19), (1.95, -18), (0.75, -18)):
             d = Vector((math.cos(ang), 0, math.sin(ang)))
-            base = Vector((-17, -17, 17))
-            loft([tuple(base), tuple(base + d * 7 + Vector((0, -1, 0))), tuple(base + d * 14)], [0.6, 4.6, 0.3],
-                 [0.6, 1.0, 0.3], green, n=18, sides=14, power=1.5,
-                 cross=lambda u, a: (1 + 0.22 * math.sin(u * 30), 1))
-            tube([tuple(base), tuple(base + d * 12)], 0.4, silver)
-        for x, zz in ((-19, 16), (-13.5, 17.5), (-16, 21)):
-            ball(3.3, berry, at=(x, -20, zz))
-        for i in range(34):
-            k = i / 34
-            a = i * 2.4
-            r = 7.0 * math.sin(PI * (0.12 + 0.8 * k))
-            p = Vector((22 + r * math.cos(a), -17 + r * math.sin(a) * 0.8, 24 - k * 15))
-            loft([tuple(p), tuple(p + Vector((math.cos(a) * 2.6, math.sin(a) * 2.2, -1.6)))], [2.5, 0.8], [1.8, 0.6],
-                 cone_m, n=5, sides=8)
-        # icicles hanging from the belly of the log
-        for x, ln, r in ((-41, 17, 3.2), (-33, 26, 4.2), (-25, 14, 2.8), (-17, 20, 3.2), (17, 18, 3.0), (25, 28, 4.3),
-                         (33, 15, 3.0), (41, 21, 3.4)):
-            for dx, k in ((0, 1.0), (3.6, 0.45)):
-                top = -20 if abs(x) < 34 else -18
-                loft([(x + dx, -7, top), (x + dx + 0.6, -7, top - ln * k * 0.5), (x + dx, -7, top - ln * k)],
-                     [r * k + 0.4, r * k * 0.6, 0.12], [r * k + 0.4, r * k * 0.6, 0.12], ice if k == 1 else ice_l, n=10,
-                     sides=7, smooth=False)
-            snow_blob((x + 1, -7, -20), r + 2.2, (1.1, 1, 0.45))
-        socket(silver, ice_l, 10, -18, -29)
+            b = Vector((-21, y, 16))
+            loft([tuple(b), tuple(b + d * 6 + Vector((0, -1.4, 0))), tuple(b + d * 12)], [0.6, 4.0, 0.3], [0.5, 0.9, 0.3], leaf, n=26, sides=14, power=1.4,
+                 cross=lambda u, a: (1 + 0.26 * abs(math.sin(u * 12)), 1))
+            tube([tuple(b + Vector((0, -1, 0))), tuple(b + d * 6 + Vector((0, -2.4, 0))), tuple(b + d * 10.4 + Vector((0, -0.6, 0)))], 0.35, brass)
+        for x, zz in ((-23.4, 15.4), (-18.4, 14.8), (-20.8, 19)):
+            ball(2.7, gems['ruby'], at=(x, -21.4, zz), detail=4)
+        # chimes of cut ice hang from brass under the bands
+        for x, ln, r in ((-41, 17, 3.2), (-33.5, 27, 4.4), (-26, 20, 3.6), (-19, 13, 2.8), (19, 14, 2.8), (26, 22, 3.7), (33.5, 28, 4.5), (41, 16, 3.2)):
+            top = -24.6 if abs(x) < 40 else -23
+            ball(1.5, brass, at=(x, -6, top + 0.4), detail=3)
+            lathe([(0.8, 0), (r * 0.8, -1.4), (r * 0.86, -3.6)], brass, at=(x, -6, top), sides=24)
+            lathe([(r * 0.72, -3), (r, -ln * 0.42), (r * 0.62, -ln * 0.68), (0.05, -ln)], ice_l if ln > 21 or ln < 15 else ice, at=(x, -6, top), sides=6).data.polygons.foreach_set('use_smooth', [False] * 20)
+        socket(steel, brass, 9.6, -21, -34)
 
-    birch = noisy(mat('#F4F0E8', rough=0.5, coat=0.3), [(0.3, '#3A2E28'), (0.4, '#E8E2D8'), (0.62, '#FFFDF6')], scale=2.6,
-                  stretch=(1, 1, 5.5), bump=0.3)
-    haft(birch, leather('#14406C'), leather('#E0F4FF'), silver)
-    tube(helix(z(-35), z(-62), 6.0, 2.4), 0.8, ice_l)
-    lathe([(4.6, z(4)), (8.8, z(8)), (8.8, z(11)), (5, z(14))], silver)
-    loft([(0, 0, z(12)), (0, 0, z(19)), (0, 0, z(31))], [5, 6.6, 0.15], [5, 6.6, 0.15], ice, n=8, sides=6, smooth=False)
+    haft(_dark_walnut(), L.leather('#20508C'), L.leather('#D8E8F8'), brass, top=-48, r=5.8)
+    lathe([(5, z(4)), (8.8, z(7)), (9, z(10)), (6.4, z(13))][::-1], brass)
+    torus(9.1, 0.8, steel, at=(0, 0, z(8.5)))
+    lathe([(4.8, z(12)), (7, z(18)), (0.05, z(31))][::-1], ice, sides=6).data.polygons.foreach_set('use_smooth', [False] * 14)
+
+
+_BAUBLES = {}     # where they hang, for the lights in src/vault/skins/frostpine.ts
+PINE_TILT = (8, 0, 18)
+
+
+def _snowdrift(at, sc, seed, snow, glint):
+    """Packed snow with a few crystals that catch the light."""
+    rock(sc[0], sc[1], sc[2], snow, at=at, amp=0.1, freq=1.4, seed=seed, detail=5)
+    R = seeded(seed)
+    for i in range(int(sc[0] * 1.7)):
+        d = Vector((R.uniform(-1, 1), R.uniform(-1, -0.1), R.uniform(0.1, 1))).normalized()
+        ball(R.uniform(0.3, 0.6), glint, at=(at[0] + d.x * sc[0], at[1] + d.y * sc[1], at[2] + d.z * sc[2]), detail=1)
+
+
+def _bauble(name, at, r, stone, trim):
+    """A cut glass ball on a brass cap."""
+    ball(r, stone, at=at, detail=2).data.polygons.foreach_set('use_smooth', [False] * 320)
+    torus(r * 1.0, r * 0.13, trim, at=at)
+    cyl(r * 0.42, r * 0.5, trim, at=(at[0], at[1], at[2] + r * 1.08), bevel=0.2, sides=20)
+    torus(r * 0.3, r * 0.1, trim, at=(at[0], at[1], at[2] + r * 1.6), rot=(90, 0, 0))
+    e = link(bpy.data.objects.new(name, None))
+    e.location = V(*at)
+    _BAUBLES[name] = e
+
+
+def _dark_walnut():
+    return L.worked('#2E140A', '#6E3818', '#A46432', edge='#D8965A', rough=0.36, coat=0.5, grain='z', strength=0.25)
 
 
 # ====================================================================== EPIC
@@ -1128,101 +1268,151 @@ def billow(puffs, material, cols):
     paint(me, [stops[int(max(0, min(1, v.normal.z * 0.55 + 0.5)) * 31)] for v in me.vertices])
 
 
+DRUM_TILT = (9, 0, 21)
+DRUM_ARC, DRUM_AT = 46.5, (27, 58.5, 90, 121.5, 153)
+
+
 def _drum_mats():
-    goldm = gold(0.16, '#FFC440')
-    lacquer = noisy(mat('#C0101C', rough=0.1, coat=1.0, emit='#C0101C', strength=0.1), [(0.42, '#A00814'), (0.6, '#DC1C22')],
-                    scale=2.2, stretch=(4, 0.4, 4))
-    black = mat('#140E20', rough=0.14, coat=1.0)
-    skin = noisy(mat('#FFF0D0', rough=0.55, coat=0.15, emit='#FFD89C', strength=0.16), [(0.4, '#F0D8AC'), (0.62, '#FFF6DC')],
-                 scale=3.4, bump=0.15)
-    bolt = mat('#FFE640', rough=0.15, coat=1.0, emit='#FFC800', strength=1.1)
-    cloud = vcol(rough=0.2, coat=1.0, emit=0.12, rim='#A8D8FF', rim_strength=0.7)
-    blue = gem('#20B8FF', 0.8)
-    return goldm, lacquer, black, skin, bolt, cloud, blue
+    brass = L.worked('#8A5210', '#E0A238', '#FFD468', edge='#FFF0B4', metal=1.0, rough=0.2, coat=0.35, relief='fine', strength=0.08,
+                     dirt=0.6, soot='#4A220A', reach=4.0)
+    pale = metal('#FFE2A0', 0.15, coat=0.5)
+    lacquer = L.worked('#4E0306', '#940C10', '#B81E16', edge='#F0905A', rough=0.24, coat=0.4, grain='x', scale=0.8, strength=0.14, dirt=0.6,
+                       soot='#1C0304', wear=0.6)
+    hide = L.worked('#C89A5E', '#F0D09A', '#FDEBC4', edge='#FFF0D0', rough=0.6, coat=0.08, relief='pebble', strength=0.12, scale=0.8, dirt=0.5,
+                    soot='#7A4418', reach=6.0)
+    stone = L.worked('#46627E', '#7898B8', '#A8C6DC', edge='#DCE8EC', rough=0.36, coat=0.45, strength=0.1, dirt=0.8, soot='#1A2230',
+                     reach=9.0, wear=0.5)
+    # a breath of their own light, so that hide stays cream and lacquer red on a dark bench
+    for m, colour, k in ((hide, '#FFE2B0', 0.24), (lacquer, '#C01008', 0.07)):
+        p = m.node_tree.nodes['Principled BSDF']
+        p.inputs['Emission Color'].default_value = lin(colour)
+        p.inputs['Emission Strength'].default_value = k
+    return brass, pale, lacquer, hide, stone
+
+
+def _topaz():
+    """Three tones of one stone: which facet gets which is decided by the way it looks."""
+    return [mat(c, metal=0.35, rough=0.06, coat=1.0, emit=c, strength=e)
+            for c, e in (('#A03A00', 0.2), ('#F07E00', 0.3), ('#FFC02E', 0.42))]
+
+
+def cut_stone(points, depth, tones, at=(0, 0, 0), rot=(0, 0, 0), rim=1.6, table=1):
+    """An outline cut like a gem: a flat table and sloping facets, light towards the upper left."""
+    bm = bmesh.new()
+    front = [bm.verts.new(V(x, 0, zz)) for x, zz in points]
+    back = [bm.verts.new(V(x, depth * 0.5, zz)) for x, zz in points]
+    face = bm.faces.new(front)
+    bm.faces.new(list(reversed(back)))
+    n = len(points)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((front[i], back[i], back[j], front[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bmesh.ops.inset_region(bm, faces=[face], thickness=rim * U, depth=depth * 0.5 * U, use_even_offset=True)
+    obj = L.mesh_obj('cut', bm, None, False)
+    for t in tones:
+        obj.data.materials.append(t)
+    for p in obj.data.polygons:
+        k = p.normal.dot(Vector((-0.6, 0, 0.8)))
+        p.material_index = table if abs(p.normal.y) > 0.95 else 2 if k > 0.25 else 0 if k < -0.25 else 1
+    return L.place(obj, at, rot)
+
+
+BOLT = [(4.4, 17.2), (-12.0, -2.8), (-3.4, -2.2), (-8.0, -19.2), (12.6, 4.8), (3.8, 4.2), (12.2, 17.2)]
 
 
 def thunderdrum_emblem():
-    """A golden thunderbolt on a night-blue boss, centred on the render frame."""
-    goldm, lacquer, black, skin, bolt, cloud, blue = _drum_mats()
-    navy = L.enamel('#141C6A', emit=0.2)
-    cyl(17.2, 3.0, navy, rot=(90, 0, 0), bevel=1.2)
-    torus(17.6, 1.5, goldm, rot=(90, 0, 0))
-    zig = [(4.6, 15.4), (-9.6, -2.0), (-2.2, -1.6), (-5.8, -15.8), (10.4, 3.4), (2.4, 3.0), (9.6, 15.4)]
-    plate([(x * 1.13, zz * 1.13) for x, zz in zig], 2.6, black, at=(0, -2.2, 0), bevel=0.6)
-    plate(zig, 3.4, bolt, at=(0, -4.0, 0), bevel=1.2, taper=0.86)
-    for i in range(8):
-        a = TAU * i / 8 + PI / 8
-        ball(1.15, goldm, at=(14 * math.cos(a), -2.6, 14 * math.sin(a)), detail=2)
-
-
-def thunderdrum_drum():
-    goldm, lacquer, black, skin, bolt, cloud, blue = _drum_mats()
-    cyl(19.5, 2.0, skin, at=(0, 0, 0), rot=(90, 0, 0), bevel=0.4)
-    cyl(10, 4, goldm, at=(0, -1.8, 0), rot=(90, 0, 0), bevel=2)
+    """The bolt on the hide: topaz in a mount of gold leaf. It beats by itself, so it is a part of its own."""
+    brass, pale, lacquer, hide, stone = _drum_mats()
+    before = set(bpy.context.scene.collection.objects)
+    cx, cz = (sum(p[i] for p in BOLT) / len(BOLT) for i in (0, 1))
+    leaf = gold(0.16, '#FFCF4A')
+    plate([(cx + (x - cx) * 1.36, cz + (zz - cz) * 1.24) for x, zz in BOLT], 2.4, mat('#2E0506', rough=0.2, coat=1.0), at=(0, 1.2, 0), bevel=0.7)
+    plate([(cx + (x - cx) * 1.2, cz + (zz - cz) * 1.14) for x, zz in BOLT], 2.8, leaf, bevel=0.9)
+    cut_stone(BOLT, 4.4, _topaz(), at=(0, -1.6, 0), rim=1.7)
+    group([o for o in bpy.context.scene.collection.objects if o not in before and o.parent is None], rot=DRUM_TILT)
 
 
 def thunderdrum_head():
-    goldm, lacquer, black, skin, bolt, cloud, blue = _drum_mats()
-    with head(rot=(7, 0, 9)):
-        # the barrel drum, its face turned to us
-        lathe([(30, -17), (35.5, -11), (37.5, 0), (35.5, 11), (30, 17)], lacquer, rot=(90, 0, 0), sides=80)
-        for y in (-17.5, 17.5):
-            torus(30.2, 3.0, goldm, at=(0, y, 0), rot=(90, 0, 0))
-        torus(26.6, 1.6, black, at=(0, -19.4, 0), rot=(90, 0, 0))
-        cyl(27.5, 3, skin, at=(0, -18, 0), rot=(90, 0, 0), bevel=0.8)
-        torus(22.4, 1.3, L.enamel('#D8182C', emit=0.25), at=(0, -19.7, 0), rot=(90, 0, 0))
-        for i in range(24):
-            a = TAU * i / 24
-            ball(2.0, goldm, at=(30.4 * math.cos(a), -20.2, 30.4 * math.sin(a)), detail=3)
-        for i in range(14):
-            a = TAU * i / 14 + 0.2
-            ball(1.6, goldm, at=(36.6 * math.cos(a), -6, 36.6 * math.sin(a)), detail=2)
-        # the halo of little drums, joined by a golden arc
-        arc = [(49 * math.cos(math.radians(a)), 8, 49 * math.sin(math.radians(a))) for a in range(12, 169, 13)]
-        tube(arc, 2.2, goldm)
-        for i, a in enumerate((18, 54, 90, 126, 162)):
-            ra = math.radians(a)
-            cx, cz = 49 * math.cos(ra), 49 * math.sin(ra)
-            r = 10.5 if i == 2 else 9.2
-            cyl(r, 11, lacquer, at=(cx, 6, cz), rot=(90, 0, 0), bevel=2.6)
-            torus(r - 0.4, 1.6, goldm, at=(cx, 0.4, cz), rot=(90, 0, 0))
-            cyl(r - 1.8, 1.5, skin, at=(cx, 0.2, cz), rot=(90, 0, 0), bevel=0.4)
-            ball(r * 0.3, blue, at=(cx, -0.8, cz), scale=(1, 0.5, 1), detail=2)
-        for a in (36, 72, 108, 144):
-            ra = math.radians(a)
-            c, s = math.cos(ra), math.sin(ra)
-            zig = [(51, -1.6), (58, -4.6), (57, -0.6), (68, 0.4), (60, 2.0), (61, 5.0), (51, 2.0)]
-            plate([(r * c - t * s, r * s + t * c) for r, t in zig], 4, bolt, at=(0, 8, 0), bevel=1.2)
-        # striking faces: gold-bound bosses
-        for s in (-1, 1):
-            bar(s * 39, 12.5, 8, black, bevel=2)
-            torus(12.8, 1.5, goldm, at=(s * 42.6, 0, 0), rot=(0, 90, 0))
-            bar(s * 45.5, 11, 5.4, goldm, bevel=2.2)
-            ball(5.0, blue, at=(s * 48, 0, 0), scale=(0.55, 1, 1), detail=2)
-        # storm clouds boiling round the haft
-        puffs = ((-31, -11, -30, 9), (-20, -14, -34, 11.5), (-6, -17, -38, 9.5), (8, -17, -37, 10.5), (22, -14, -33, 12),
-                 (33, -11, -29, 8.5), (-12, -20, -28, 9), (13, -21, -29, 8), (0, -22, -32, 7.5), (-40, -8, -28, 5.5),
-                 (42, -8, -27, 5), (-26, -16, -26, 7), (28, -16, -25, 6.5))
-        billow([(x, y, zz, r) for x, y, zz, r in puffs], cloud, ['#1C1C58', '#34449C', '#6C8CE4', '#C4DCFF'])
-        for x, s in ((-33, -1), (33, 1)):
-            scroll(x, -30, 7.5, 1.4, goldm, depth=-22, radius=1.1, phase=PI / 2, hand=-s)
-        for x, zz, k in ((-26, -40, 1.0), (24, -41, 0.85)):
-            zig = [(0, 0), (-6, -11), (-1.5, -10), (-5, -22), (6, -7), (1.2, -8), (5.5, 1)]
-            plate([(x + px * k, zz + pz * k) for px, pz in zig], 3.6, bolt, at=(0, -13, 0), bevel=1.1)
+    brass, pale, lacquer, hide, stone = _drum_mats()
+    topaz = _topaz()
+    ink = mat('#2E0506', rough=0.2, coat=1.0)
+    paint_ = noisy(mat('#7C0C10', rough=0.8), [(0.36, '#5E0206'), (0.62, '#8E070C')], scale=2.4, emit=0.1)
+    stone_ = gem('#FF8C00', 0.22)
+    amber = mat('#F08000', metal=0.2, rough=0.08, coat=1.0, emit='#E86A00', strength=0.25)
+    with head(DRUM_TILT):
+        # the hammer: a turned lacquer barrel through the drum, a brass striking face on its left end
+        for s, end in ((-1, 41), (1, 37)):
+            lathe([(13.6, 0), (14.6, 26), (13.2, 33), (13.2, end)], lacquer, at=(0, 2, 0), rot=(0, 90 * s, 0), sides=72)
+            torus(14.6, 1.7, brass, at=(s * 32, 2, 0), rot=(0, 90, 0))
+        lathe([(14.6, 35), (17.4, 37), (18.0, 40), (16.4, 41.6), (14.4, 42.0), (14.4, 47.6), (17.0, 48), (17.8, 51), (16.6, 53.4), (14.4, 54)],
+              brass, at=(0, 2, 0), rot=(0, -90, 0), sides=80)
+        lathe([(14.9, 41.6), (16.0, 44.8), (14.9, 48.2)], lacquer, at=(0, 2, 0), rot=(0, -90, 0), sides=80)
+        torus(12.6, 1.0, pale, at=(-54, 2, 0), rot=(0, 90, 0))
+        cyl(11.4, 1.6, lacquer, at=(-54, 2, 0), rot=(0, 90, 0), bevel=0.5)
+        set_stone(4.6, 4.6, stone_, brass, (-55, 2, 0), rot=(0, 0, -90), sides=10)
+        lathe([(14.2, 35), (16.2, 37), (16.4, 41), (14.4, 44), (8, 46), (5, 49), (0.5, 50.5)], brass, at=(0, 2, 0), rot=(0, 90, 0), sides=80)
+        # the drum: lacquered staves, two brass hoops, a hide nailed over the front
+        lathe([(29, -15), (34, -10), (35.8, 0), (34.4, 10), (29.6, 15)], lacquer, rot=(90, 0, 0), sides=96)
+        for i in range(30):   # the seams between the staves
+            c, s = math.cos(TAU * i / 30), math.sin(TAU * i / 30)
+            tube([(r * c, y, r * s) for r, y in ((29.4, -14.6), (33.9, -10), (35.75, 0), (34.3, 10))], 0.42, ink)
+        torus(29.0, 2.1, brass, at=(0, -15.0, 0), rot=(90, 0, 0))
+        lathe([(26.6, 14), (26.6, 17), (25.4, 18.6), (23.6, 18.2), (12, 18.0), (0.1, 18.0)], hide, rot=(90, 0, 0), sides=96)
+        torus(25.4, 1.2, ink, at=(0, -17.4, 0), rot=(90, 0, 0))
+        for i in range(20):
+            a = TAU * i / 20
+            ball(1.95, pale, at=(29.0 * math.cos(a), -16.8, 29.0 * math.sin(a)), scale=(1, 0.8, 1), detail=3)
+        cyl(19.6, 1.0, paint_, at=(0, -18.2, 0), rot=(90, 0, 0), bevel=0.3)
+        torus(19.8, 0.95, pale, at=(0, -18.6, 0), rot=(90, 0, 0))
+        # rays of gold leaf round the bolt
+        for i in range(16):
+            a = TAU * i / 16
+            r0, r1, w = 9.6, (17.6 if i % 2 else 14.6), 0.13
+            plate([(r0 * math.cos(a - w), r0 * math.sin(a - w)), (r1 * math.cos(a), r1 * math.sin(a)), (r0 * math.cos(a + w), r0 * math.sin(a + w))],
+                  0.8, pale, at=(0, -18.8, 0), bevel=0.2)
+        # the ring of little drums on its brass arc
+        r0 = DRUM_ARC
+        tube([(r0 * math.cos(math.radians(a)), 7, 2 + r0 * math.sin(math.radians(a))) for a in range(18, 163, 12)], 2.0, brass)
+        for i, a in enumerate(DRUM_AT):
+            cx, cz = r0 * math.cos(math.radians(a)), 2 + r0 * math.sin(math.radians(a))
+            r = 10.8 if i == 2 else 9.6
+            lathe([(r * 0.7, -8), (r * 0.96, -5), (r, 0), (r, 4)], lacquer, at=(cx, 4, cz), rot=(90, 0, 0), sides=56)
+            torus(r - 0.3, 1.5, brass, at=(cx, 0, cz), rot=(90, 0, 0))
+            lathe([(r * 0.92, 3), (r * 0.88, 5.0), (0.1, 5.2)], hide, at=(cx, 4, cz), rot=(90, 0, 0), sides=56)
+            torus(r * 0.3, 0.6, brass, at=(cx, -1.3, cz), rot=(90, 0, 0))
+            ball(r * 0.3, amber, at=(cx, -1.2, cz), scale=(1, 0.55, 1), detail=4)
+        for j in range(4):
+            a = math.radians((DRUM_AT[j] + DRUM_AT[j + 1]) / 2)
+            before = set(bpy.context.scene.collection.objects)
+            side = -1 if j < 2 else 1
+            zig = [(x * 0.86, zz * 0.78) for x, zz in ((4.2, 13), (-6.4, -1), (-1.4, -1), (-3.0, -13), (7.6, 3.6), (2.4, 3.6), (8.6, 13))]
+            cut_stone([(x * side, zz) for x, zz in zig][::side], 5, topaz, rim=1.6)
+            ball(2.8, brass, at=(0, 1, -7.4), detail=3)
+            group([o for o in bpy.context.scene.collection.objects if o not in before and o.parent is None],
+                  at=(55 * math.cos(a), 5, 2 + 55 * math.sin(a)), rot=(0, 90 - math.degrees(a), 0))
+        # a storm cloud carved from blue-grey stone carries it, with curls of brass let in
+        puffs = ((-26, -9, -29, 8.5), (-15, -13, -32, 10.5), (-2, -16, -35, 10), (12, -14, -33, 10.5), (24, -10, -29, 9),
+                 (-34, -6, -26, 5.5), (33, -7, -26, 5.8), (-8, -18, -27, 7), (6, -18, -27, 6.6))
+        billow([(x, y, zz, r) for x, y, zz, r in puffs], stone, ['#3A4756', '#DCE8EC'])
+        for x, zz, r, s in ((-22, -31, 5.6, -1), (21, -31, 5.6, 1), (-1, -34, 5.0, 1)):
+            scroll(x, zz, r, 1.35, pale, depth=-24.5, radius=0.95, phase=PI / 2, hand=-s)
+        lathe([(12, -36), (11, -41), (8.6, -43), (8.6, -46)], brass, sides=56)
 
 
 def thunderdrum_haft():
-    goldm, lacquer, black, skin, bolt, cloud, blue = _drum_mats()
-    haft(black, leather('#16308C'), leather('#FFD860'), goldm, top=-56)
-    pts = [(0, -6.0, z(-35)), (4, -5.2, z(-40)), (-3.6, -5.4, z(-45)), (4, -5.2, z(-50)), (-2, -5.8, z(-55))]
-    tube(pts, 1.25, bolt, smooth=False)
-    torus(6.0, 1.1, goldm, at=(0, 0, z(-58)))
-    lathe([(4.6, z(4)), (9.0, z(8)), (8.4, z(11))], goldm)
-    ball(7.2, blue, at=(0, 0, z(16)), detail=2)
-    for i in range(4):
-        a = TAU * i / 4 + 0.6
-        tube([(7 * math.cos(a), 7 * math.sin(a), z(10)), (8.6 * math.cos(a), 8.6 * math.sin(a), z(17)),
-              (3 * math.cos(a), 3 * math.sin(a), z(24))], 1.2, goldm)
+    brass, pale, lacquer, hide, stone = _drum_mats()
+    walnut = L.wood('#3E1A0C', '#8A4822', axis='z')
+    stone_ = gem('#FF8C00', 0.22)
+
+    def pommel():
+        lathe([(7.4, z(4)), (9.8, z(6)), (9.8, z(9)), (8.0, z(11)), (8.8, z(13.5)), (7.6, z(20)), (3.8, z(24)), (0.5, z(25.4))], brass)
+        set_stone(4.6, 5.0, stone_, brass, (0, -8.6, z(15.6)), sides=10)
+
+    haft(walnut, leather('#8E1C16'), pale, brass, pommel, top=-62)
+    torus(6.0, 1.5, brass, at=(0, 0, z(-46)))
+    for y in (-42, -50):
+        torus(5.6, 0.7, pale, at=(0, 0, z(y)))
 
 
 # ====================================================================== LEGENDARY
@@ -1985,19 +2175,20 @@ SKINS = {
     'riverslate': dict(parts=['body']),
     'rollingpin': dict(parts=['body']),
     'sapphiretide': dict(parts=['body'], bloom=0.3),
-    'toadstool': dict(parts=['body'], bloom=0.32),
+    # the snail's head lies behind the body
+    'toadstool': dict(parts=['snail', 'body'], bloom=0.2),
     'clockwork': dict(parts=['body', 'gear', 'cog', 'key', 'hands'], bloom=0.2,
                       still=[P('gear', at=(27, -103)), P('cog', at=(-29, -101)), P('key', at=(0, -117)), P('body'),
                              P('hands', at=(-1, -82), rot=40)]),
-    'frostpine': dict(parts=['body'], bloom=0.28),
+    'frostpine': dict(parts=['body'], bloom=0.17),
     'amethyst': dict(parts=['haft', 'head', 'shard'], bloom=0.4,
                      still=[P('shard', at=(-55, -112), k=0.8), P('haft'), P('head'), P('shard', at=(56, -62)),
                             P('shard', at=(-52, -48), k=0.66)]),
     'koilantern': dict(parts=['haft', 'head', 'koi', 'koi2'], bloom=0.36,
                        still=[P('haft'), P('head'), P('koi', at=(47, -62), rot=62, k=0.92),
                               P('koi2', at=(-48, -98), rot=242, k=0.92)]),
-    'thunderdrum': dict(parts=['haft', 'head', 'emblem'], bloom=0.34,
-                        still=[P('haft'), P('head'), P('emblem', at=(2.6, -76.6), k=0.99)]),
+    'thunderdrum': dict(parts=['haft', 'head', 'emblem'], bloom=0.14,
+                        still=[P('haft'), P('head'), P('emblem', at=(7.3, -76.8))]),
     'phoenix': dict(parts=['wing', 'tail', 'haft', 'head'], bloom=0.22,
                     still=[P('wing', mirror=True), P('wing'), P('tail'), P('haft'), P('head')]),
     'leviathan': dict(parts=['haft', 'head', 'pearl', 'neck'], bloom=0.34,

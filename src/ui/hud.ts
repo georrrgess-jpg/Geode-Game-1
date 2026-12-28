@@ -406,11 +406,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (item.rich) said.innerHTML = item.text;
     else said.textContent = item.text;
     toastHost.appendChild(toastNode);
-    const { news } = stageNow();
-    toastHost.style.left = `${news.x}px`;
-    toastHost.style.top = `${news.y}px`;
-    toastHost.style.width = `${news.w}px`;
-    toastHost.style.height = `${news.h}px`;
     shell.setAttribute('data-toast', '');
     item.shown?.();
   }
@@ -515,6 +510,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     put(digEntry.node, side.dig);
     put(nest.node, nestUpper ? side.chest : side.nest);
     put(vaultEntry.node, side.vault);
+    const { news } = stage;
+    for (const [k, v] of [['left', news.x], ['top', news.y], ['width', news.w], ['height', news.h]] as const) toastHost.style[k] = `${v}px`;
     const { ribbon } = stageRects(stage);
     for (const [n, b] of [[streak, side.streak], [banner, ribbon!]] as const) {
       put(n, b);
@@ -619,7 +616,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       streak.dataset.step = String(view.streakStep);
       setClass(streak, 'on', view.streak > 0);
       setClass(streak, 'is-electric', view.streak >= 5);
-      if (up && view.streak > 0) pop(streak, 1.3, 380);
+      if (up && view.streak > 0) pop(streak, 1.18, 380);
     }
 
     // a dish stands there only while there is something in it to do
@@ -954,7 +951,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       case 'chest-ready':
         chestBtn.hidden = false;
         pop(chestBtn, 1.3, 700);
-        if (!inMenu) burstAt(chestBtn, ['#FFD23F', '#FFF4DC', '#C98BFF']);
+        // (nor over the Titans, the Vault or a reward: whatever covers the bench makes it inert)
+        if (!inMenu && !stageLayer.inert) burstAt(chestBtn, ['#FFD23F', '#FFF4DC', '#C98BFF']);
         break;
       case 'buddy-chip':
         dock.chip();
@@ -982,7 +980,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         icoToast('boost', boostIcon(), `${BOOST_MULT}x coins`, 'Boost used up');
         break;
       case 'streak-saved':
-        pop(streak, 1.35, 500);
+        pop(streak, 1.18, 500);
         break;
       case 'streak-lost':
         if (e.from >= 3) {
