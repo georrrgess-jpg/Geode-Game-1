@@ -33,7 +33,10 @@ const held = (arm: number, lean: number, slide = 0): Move => {
   return [-Math.sin(a) * slide, Math.cos(a) * slide, lean - arm];
 };
 
-/** Clockwise is positive: the left arm goes out and up with plus, the right one with minus. */
+/**
+ * Clockwise is positive: the left arm goes out and up with plus, the right one with minus. Forearm turns beyond 180 are
+ * meant: the hand rises before his chest. The short way round is a wide swing off the screen.
+ */
 const POSES: Record<DuelPose, Record<string, Move>> = {
   // nose in the air, the sceptre planted beside him
   idleA: pose({
@@ -46,13 +49,13 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
   }),
   // the sleeve goes up as if something smelled
   windL: pose({
-    body: [2, 0, 7], head: [2, 1, 9], browL: [0, 1, 16], browR: [0, -0.8, 4], armUpL: [1, -2, 92], armLowL: [0, 0, 74], handL: [0, 0, 8],
+    body: [2, 0, 7], head: [2, 1, 9], browL: [0, 1, 16], browR: [0, -0.8, 4], armUpL: [1, -2, 92], armLowL: [0, 0, -286], handL: [0, 0, 8],
     armUpR: [0, 0, -12], armLowR: [0, 0, 12], sceptre: held(7, 4, -5),
   }),
   // the sceptre goes up
   windR: pose({
-    body: [-2, 0, -7], head: [-2, 1, -9], browL: [0, -0.8, -4], browR: [0, 1, -16], armUpR: [-1, -2, -88], armLowR: [0, 0, -62],
-    armUpL: [0, 0, -6], armLowL: [0, 0, -14], sceptre: held(-157, 6, 17),
+    body: [-2, 0, -7], head: [-2, 1, -9], browL: [0, -0.8, -4], browR: [0, 1, -16], armUpR: [-1, -2, -88], armLowR: [0, 0, 298],
+    armUpL: [0, 0, -6], armLowL: [0, 0, -14], sceptre: held(203, 6, 17),
   }),
   hitL: pose({
     body: [2, 2, 8, 1.04, 1.02], head: [3, 5, 5, 1.06, 1.06], browL: [0, 1.4, 14], browR: [0, 1.4, -14], armUpL: [6, 2, -22, 1.05, 0.85], armLowL: [0, 0, -34, 1.12, 0.9],
@@ -64,8 +67,8 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
   }),
   // both sleeves up: the sceptre comes down on the floor
   both: pose({
-    body: [0, -2, 0, 0.97, 1.05], head: [0, 2, 0], browL: [0, 1.2, 18], browR: [0, 1.2, -18], armUpL: [1, -3, 112], armLowL: [0, 0, 46], armUpR: [-1, -3, -108],
-    armLowR: [0, 0, -46], sceptre: held(-154, -2, 17),
+    body: [0, -2, 0, 0.97, 1.05], head: [0, 2, 0], browL: [0, 1.2, 18], browR: [0, 1.2, -18], armUpL: [1, -3, 112], armLowL: [0, 0, -314], armUpR: [-1, -3, -108],
+    armLowR: [0, 0, 314], sceptre: held(206, -2, 17),
   }),
   // leaning back 12 degrees, a whole winter in his cheeks: away from the sceptre, so nothing hides them
   breath: pose({
@@ -74,7 +77,7 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
   }),
   // the crown slips over one eye
   stagger: pose({
-    body: [-3, 1, 14], head: [2, 2, 9], crown: [5.5, 9, 21], browL: [0, -1, -16], browR: [0, 0, 12], armUpL: [0, -1, 92], armLowL: [0, 0, 40],
+    body: [-3, 1, 14], head: [2, 2, 9], crown: [5.5, 9, 21], browL: [0, -1, -16], browR: [0, 0, 12], armUpL: [0, -1, 92], armLowL: [0, 0, -320],
     armUpR: [-1, 0, -26], armLowR: [0, 0, 20], loose1: [0, 0, 12], loose2: [0, 0, 14], loose3: [0, 0, 16], sceptre: held(8, 3, -4),
   }),
   // the crown spins on, the owl looks out
