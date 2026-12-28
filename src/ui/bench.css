@@ -16,7 +16,7 @@
 }
 /* the ribbon is slim, the place to tap is not */
 /* (the header's rail lies over the upper part of it, so it reaches further down) */
-#hud .banner::before { content: ''; position: absolute; inset: -6px -3px -22px; }
+#hud .banner::before { content: ''; position: absolute; inset: -6px -3px -25px; }
 /* (it comes back when the line that sent it away has gone) */
 #hud .stage-layer > .banner { transition: opacity 0.35s 0.2s, translate 0.12s, scale 0.12s; }
 #hud .stage-layer > .banner.is-away { opacity: 0; pointer-events: none; transition-duration: 0.08s; transition-delay: 0s; }
