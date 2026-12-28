@@ -32,18 +32,18 @@ export default {
   meta,
   voice: 'glass',
   motes: 'petal',
-  half: 58,
+  half: 64,
   trail: TRAIL(['#173c92', '#4f97ec', '#e8f4ff'], 'drop', 9, 1.14, 0.15, 0.55),
   draw(p) {
     const c = p.ctx;
     const t = p.t;
     const calm = p.still;
     // the quill stands in its cup, nods in thought and shivers after a blow
-    const lean = 0.42 * (0.35 + 0.65 * p.spread);
+    const lean = 0.7 * (0.3 + 0.7 * p.spread);
     const nod = Math.sin(t * 1.3) * 0.035 + Math.max(0, Math.sin(t * 0.55)) ** 12 * Math.sin(t * 8) * 0.06;
     if (!p.ghost) {
-      soft(c, 0, -84, 58, '#2f86f0', 0.24);
-      free(p, 'quill', 31, -101, lean + nod + p.down * 0.4 + (calm ? 0 : ringing(17, 3) * 0.3), 0.78);
+      soft(c, 0, -84, 66, '#2f86f0', 0.24);
+      free(p, 'quill', 36, -105, lean + nod + p.down * 0.4 + (calm ? 0 : ringing(17, 3) * 0.3), 0.62);
     }
     at(p, 'haft');
     head(p, () => {
@@ -51,7 +51,7 @@ export default {
       // the lid claps after a blow, and now and then it peeps open
       const peep = Math.max(0, Math.sin(t * 0.7 + 1)) ** 24 * 0.22;
       const clap = calm ? 0 : Math.abs(ringing(12, 3.6)) * 0.95;
-      free(p, 'lid', 12, -110, peep + clap, 1);
+      free(p, 'lid', 13, -116, peep + clap, 1.17);
     });
   },
   impact(c, seed, age, u) {
@@ -106,7 +106,7 @@ export default {
       const lift = clamp((age - 0.48 - 0.12 * end) / 0.2, 0, 1);
       if (img && lift < 1) {
         const q = pen(wrote, u, seed);
-        const s = u * 1.35;
+        const s = u * 1.2;
         c.save();
         c.globalAlpha = base * (1 - lift);
         c.translate(q.x + u * 30 * lift, q.y - u * (6 + 60 * lift));

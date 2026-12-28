@@ -144,10 +144,10 @@ def stormglass_haft():
 
 
 def stormglass_puff():
-    """One piece of cloud; the game sends several round inside the glass."""
-    m = vcol(rough=0.45, coat=0.25, emit=0.16, rim='#D8F2FF', rim_strength=0.5)
+    """One piece of cloud, lit from below by the storm in it; the game sends several round inside the glass."""
+    m = vcol(rough=0.45, coat=0.25, emit=0.22)
     billow([(-9, 0, -1, 6.5), (-2, -1, 3, 8.6), (7, 0, 1, 7.4), (12.5, 0, -2.5, 4.6), (-14, 0, -3, 4.2), (1, -2, -3, 6.5)], m,
-           ['#1E3044', '#365268', '#6F93A8', '#C6DCE6', '#F6FCFF'])
+           ['#FFA820', '#FFB840', '#F4B466', '#9A8F92', '#6E8CA4', '#B4D0E0', '#F6FCFF'])
 
 
 def stormglass_cup():
@@ -320,79 +320,94 @@ def _jelly_mats():
     return brass, pale, dark, glass
 
 
-DOME = smooth_profile([(12, 40), (18.5, 37.5), (26.5, 30), (31, 19), (31.8, 8), (32.2, -1), (36, -9), (40, -13)], 60)
+BELL = smooth_profile([(10, 43), (19, 41.6), (28, 36.5), (34.6, 28), (38, 17), (38.6, 6), (37, -4), (34.5, -9)], 60)
 
 
 def on_dome(u, a, off=0.0):
     """The jelly swims to the left: its crown at -x, its hem to the right. a = 180 degrees is toward us, 90 up."""
-    r, h = DOME[max(0, min(59, int(u * 59)))]
-    flute = abs(math.cos(a * 5))
-    rr = r * (1 - 0.055 * (1 - flute) ** 2 * u) + off
-    drop = 4.2 * max(0, u - 0.7) / 0.3 * (flute - 0.5)
-    return (-(h - drop) - 2, rr * math.cos(a), rr * math.sin(a))
+    t = max(0, min(58.999, u * 59))
+    (r0, h0), (r1, h1) = BELL[int(t)], BELL[int(t) + 1]
+    r, h = r0 + (r1 - r0) * (t % 1), h0 + (h1 - h0) * (t % 1)
+    rr = r * (1 - 0.03 * (0.5 + 0.5 * math.cos(a * 16)) * max(0, u - 0.35)) + off
+    return -h - 2, rr * math.cos(a), rr * math.sin(a)
+
+
+SWIM = 15  # the bell noses a little upward, as they swim; the walnut stays level
+
+
+def smooth01(k):
+    k = max(0, min(1, k))
+    return k * k * (3 - 2 * k)
+
+
+def blend(a, b, k):
+    return tuple(a[j] + (b[j] - a[j]) * k for j in range(len(a)))
 
 
 def jellybell_dome():
-    brass, pale, dark, glass = _jelly_mats()
-    cols = ramp(['#04364A', '#07596C', '#0B8A90', '#17BDAE', '#58E6CC', '#B4FCE8'], 60)
+    """One round bell of glass with its light inside: the organs are painted soft, as if seen through it."""
     d = math.radians
-    with head(rot=(6, 0, 13)):
+    glass = vcol(rough=0.07, metal_=0.15, coat=1.0, emit=0.3, rim='#B8FFF0', rim_strength=0.7)
+    cols = ramp(['#0A7F8C', '#056A7E', '#045E76', '#067888', '#12A5A4', '#6FEBD4'], 60)
+    honey, lamp = lin('#FFB93C'), lin('#FFF3C4')
+    with head(rot=(6, SWIM, 13)):
         def dome(u, v):
             a = v * TAU
-            return on_dome(u, a), cols[int(max(0, min(1, u + 0.07 * math.cos(a * 10) + 0.1 * math.sin(a))) * 59)]
-        surface(60, 200, dome, glass, caps=False)
-        for i in range(10):
-            a = TAU * (i + 0.5) / 10
-            tube([on_dome(u, a, 0.2) for u in (0.16, 0.36, 0.56, 0.72, 0.86, 0.98)], 0.62, pale, radii=[0.4, 0.8, 1, 1, 1.1, 1.2])
-        tube([on_dome(1.0, TAU * i / 100, 0.2) for i in range(100)], 1.35, brass, closed=True)
-        # the loops every moon jelly wears, here of lamp light; the yoke crosses behind them
-        lamp = fresnel('#F0A428', '#FFF6D0', emit=0.75, mid='#FFCB5E')
-        for mid in (180, 108, 36, -36, -108):
-            pts = []
-            for k in range(16):
-                t = TAU * k / 16
-                pts.append(on_dome(0.33 + 0.10 * math.cos(t), d(mid) + 0.27 * math.sin(t), 0.3))
-            tube(pts, 1.7, lamp, closed=True)
-        inner = mat('#06303C', rough=0.4)
-        along_x(lathe([(31, 8), (28, 5), (12, 3), (0.4, 3)], inner, sides=64))
-        ruff = vcol(rough=0.12, coat=1.0, emit=0.4)
-        rc = ramp(['#1C9C98', '#9CF5DE', '#F2FFF8'], 10)
-
-        def ruffle(u, v):
-            a = v * TAU
-            r = 25 + 7 * u + 2.6 * u * math.sin(a * 13)
-            return (6 + 10.5 * u + 1.4 * math.cos(a * 13), r * math.cos(a), r * math.sin(a)), rc[int(u * 9)]
-        surface(10, 200, ruffle, ruff, caps=False)
+            c = cols[int(max(0, min(1, u + 0.05 * math.sin(a))) * 59)]
+            # the glow in the middle of the bell, toward us
+            near = math.cos(a - d(172))
+            c = blend(c, lin('#3FE6D0'), 0.8 * math.exp(-((u - 0.55) / 0.24) ** 2) * max(0, near) ** 3)
+            # fine canals from the crown to the hem
+            c = blend(c, lin('#D8FFF2'), 0.5 * max(0, math.cos(a * 16)) ** 10 * smooth01((u - 0.3) / 0.4))
+            # four horseshoes of honey light round the middle
+            for mid in (d(167), d(95), d(239), d(23), d(-49)):
+                da = (a - mid + PI) % TAU - PI
+                x, y = (u - 0.47) / 0.135, da / 0.34
+                r = math.hypot(x, y)
+                open_ = smooth01((0.95 - x) / 0.5)  # the horseshoe opens toward the hem
+                c = blend(c, honey, 0.95 * math.exp(-((r - 1) / 0.36) ** 2) * open_)
+                c = blend(c, lamp, 0.9 * math.exp(-((r - 1) / 0.17) ** 2) * open_)
+            return on_dome(u, a), c
+        surface(130, 420, dome, glass, caps=False)
+        along_x(lathe([(34, 4), (28, 1), (12, 0), (0.4, 0)], mat('#0A5F6C', rough=0.4, emit='#19B0A8', strength=0.3), sides=64))
         w = glow('#FFFFFF', 1.2)
-        patch(lambda u, a: on_dome(u, a, 0.9), 0.24, 0.4, d(137), d(147), w)
-        patch(lambda u, a: on_dome(u, a, 0.9), 0.47, 0.54, d(134), d(146), w)
-        patch(lambda u, a: on_dome(u, a, 0.9), 0.74, 0.9, d(135), d(140), w)
+        patch(lambda u, a: on_dome(u, a, 0.6), 0.2, 0.62, d(122), d(129), w)
+        patch(lambda u, a: on_dome(u, a, 0.6), 0.68, 0.75, d(122), d(128), w)
+        patch(lambda u, a: on_dome(u, a, 0.6), 0.72, 0.9, d(243), d(247), w)
+
+
+def jellybell_skirt():
+    """The frill under the bell: two pale layers in deep waves."""
+    m = vcol(rough=0.2, coat=0.8, emit=0.12)
+    rc = ramp(['#066E7C', '#1BAFA8', '#66DCCA', '#BDF6E6', '#F2FFFA'], 40)
+    with head(rot=(6, SWIM, 13)):
+        for layer, (r0, r1, long, waves, amp) in enumerate(((33.5, 43.5, 15, 11, 3.6), (27, 34, 23, 9, 3.4))):
+            def frill(u, v, r0=r0, r1=r1, long=long, waves=waves, amp=amp, layer=layer):
+                a = v * TAU
+                q = math.sin(a * waves + layer)
+                fine = math.sin(a * waves * 3 + 1)
+                r = r0 + (r1 - r0) * math.sin(u * PI / 2) + u * u * (amp * q + 0.6 * fine)
+                x = 4 + long * u + u * u * (4.2 * math.cos(a * waves + layer) + 0.7 * fine)
+                k = 0.05 + 0.68 * u ** 1.6 + 0.27 * q * u
+                return (x, r * math.cos(a), r * math.sin(a)), rc[int(max(0, min(1, k)) * 39)]
+            surface(26, 460, frill, m, caps=False)
+            tube([frill(1.0, i / 230)[0] for i in range(230)], 0.8, mat('#EFFFF8', rough=0.25, coat=0.8, emit='#CFFFF0', strength=0.25), closed=True, res=2)
 
 
 def jellybell_head():
-    """The nose it strikes with, the yoke round its middle and the collar down to the haft."""
+    """The nose it strikes with, and the slim brass fork that carries the bell by a pin, so that the glass stays free."""
     brass, pale, dark, glass = _jelly_mats()
     wood = walnut('x', 1.6)
+    d = math.radians
     with head(rot=(6, 0, 13)):
-        along_x(lathe([(16.8, -41.5), (18.2, -43), (18, -45.5), (14.6, -47)], brass, sides=72))
-        torus(17.9, 0.9, pale, at=(-42.6, 0, 0), rot=(0, 90, 0))
+        along_x(lathe([(15.5, -42), (18.2, -43.4), (18, -45.5), (14.6, -47)], brass, sides=72))
+        torus(17.9, 0.9, pale, at=(-43, 0, 0), rot=(0, 90, 0))
         along_x(lathe([(14, -46), (15.8, -48), (18.4, -52), (18.8, -56), (17.6, -59), (14, -60.4), (0.4, -61)], wood, sides=72))
         along_x(lathe([(18.8, -51.6), (19.7, -52.4), (19.7, -55.4), (18.8, -56.2)], brass, sides=72))
-        # the yoke: only the near half, the far one is hidden by the bell
-        for r, w, t, m in ((34.8, 5.2, 2.2, brass), (36, 1.1, 1.8, pale)):
-            loft([(-3 + 0 * a, r * math.cos(math.radians(a)), r * math.sin(math.radians(a))) for a in range(86, 275, 9)], [w] * 22, [t] * 22, m, n=90, sides=20,
-                 power=0.6, normal=(0, -1, 0))
-        for a in range(108, 265, 24):
-            q = math.radians(a)
-            if a != 180:
-                ball(1.7, pale, at=(-3, 36.6 * math.cos(q), 36.6 * math.sin(q)), detail=3)
-        set_stone(6.4, 6.4, gem('#FFB62E', 0.5), pale, (-3, -37.6, 0), sides=10, claws=4)
-        # the crown on top
-        lathe([(8, 32), (8.6, 35), (5, 37.5), (4, 40), (5.6, 42)], brass, at=(-3, 0, 0), sides=40)
-        jewel(5.2, 6.6, gem('#19C9B4', 0.55), at=(-3, 0, 48), sides=8, height=0.9)
-        for s in (-1, 1):
-            tube([(-3 + s * 4.6, -1, 41), (-3 + s * 6.4, -2, 47), (-3 + s * 2.4, -2.6, 54)], 1.0, pale, radii=[1.2, 1, 0.5])
-        socket(brass, pale, 11.5, -32, -44)
+        for r, w, t, m in ((40.6, (3.0, 2.6, 2.3, 2.6), 1.5, brass), (41.9, (0.8, 0.7, 0.6, 0.6), 1.1, pale)):
+            loft([(0, r * math.cos(d(a)), r * math.sin(d(a))) for a in range(184, 275, 6)], w, [t] * 4, m, n=60, sides=20, power=0.6, normal=(0, -1, 0))
+        set_stone(4.6, 4.6, gem('#FFB62E', 0.55), pale, (0, -42.2, 0), sides=10, claws=4)
+        socket(brass, pale, 11.5, -37, -46)
 
 
 def jellybell_haft():
@@ -404,20 +419,29 @@ def jellybell_haft():
     ball(2.2, pale, at=(0, 0, z(28.4)), detail=3)
 
 
+ARM = [(0, 0, 0), (15, 0, 4), (31, 0, 0), (42, 0, -13), (43, 0, -29), (37, 0, -43), (34, 0, -57), (39, 0, -70), (51, 0, -74), (60, 0, -65), (57, 0, -54), (48, 0, -55)]
+
+
 def jellybell_arm():
-    """A frilled arm of pale glass, streaming to the right from the middle of the frame."""
-    m = vcol(rough=0.12, coat=1.0, emit=0.4, rim='#FFFFFF', rim_strength=0.5)
-    cols = ramp(['#1FA49C', '#58DCC8', '#B8FBE6', '#F4FFF8'], 30)
+    """A long ruffled arm of pale glass: it streams right from the middle of the frame, droops and curls."""
+    m = vcol(rough=0.2, coat=0.8, emit=0.16)
+    cols = ramp(['#0F9898', '#45CDBC', '#A2F0DC', '#E6FFF4', '#FFFFFF'], 40)
+    pts = spline(ARM, 260)
+    fr = K.frames(pts)
 
     def fn(u, v):
+        t = u * 259
+        i = min(259, int(t + 0.5))
+        p, (tan, side, up) = pts[i], fr[i]
         k = v * 2 - 1
-        w = (8.2 * (1 - u) ** 0.65 + 1.0) * (1 + 0.05 * math.sin(u * 40))
-        edge = abs(k) ** 1.6
-        return (52 * u + 1.6 * edge * math.sin(u * 50 + k), 3.4 * edge * math.sin(u * 46 + (2 if k > 0 else 0)),
-                k * w + 1.8 * math.sin(u * 9) + 1.3 * edge * math.sin(u * 46)), cols[int(max(0, min(1, 0.12 + 0.62 * edge + 0.3 * u)) * 29)]
-    surface(200, 25, fn, m, wrap=False, caps=False)
-    tube([(52 * u, -1.4, 1.8 * math.sin(u * 9)) for u in [i / 12 for i in range(13)]], 1.0, fresnel('#F0A428', '#FFF6D0', emit=0.6, mid='#FFCB5E'),
-         radii=[1.2 - 0.08 * i for i in range(13)])
+        edge = abs(k) ** 1.5
+        w = 1.2 + 7.2 * (1 - u) ** 1.05 * min(1, 0.55 + u * 4)
+        wave = u * 62 + (1.7 if k > 0 else 0)
+        q = p + side * (k * w * (1 + 0.16 * edge * math.sin(wave))) + up * (edge * w * 0.5 * math.cos(wave)) + tan * (edge * 1.2 * math.sin(wave + 0.8))
+        return tuple(q), cols[int(max(0, min(1, 0.1 + 0.7 * edge + 0.16 * u + 0.12 * edge * math.cos(wave))) * 39)]
+    surface(420, 31, fn, m, wrap=False, caps=False)
+    tube([tuple(p + Vector((0, -1.2, 0))) for p in pts[::8]], 0.9, fresnel('#F0A428', '#FFF6D0', emit=0.6, mid='#FFCB5E'),
+         radii=[1.2 - 0.028 * i for i in range(len(pts[::8]))])
 
 
 def jellybell_bead():
@@ -464,9 +488,13 @@ def cut_glass(rings, sides, fn):
     return bm
 
 
+BLOCK = 1.17  # the block and its well are the picture; the quill only signs it
+
+
 def inkwell_head():
     brass, pale, dark, hide, thread = _desk_mats()
     with head(rot=(11, 0, 19)):
+        before = set(bpy.context.scene.collection.objects)
         wood = walnut('x', 1.4)
         for s in (-1, 1):
             box(24, 32, 33, hide, at=(s * 34, 0, -2), bevel=4)
@@ -485,7 +513,7 @@ def inkwell_head():
             box(3.4, 30, 31, wood, at=(s * 51.8, 0, -2), bevel=1.6)
             box(2.4, 31.5, 34, pale, at=(s * 44.2, 0, -2), bevel=0.9)
             box(4.4, 35, 36, brass, at=(s * 22, 0, -2), bevel=1.6)
-        box(66, 30, 7, wood, at=(0, 0, -21.6), bevel=2.4)
+        box(66, 30, 7, mat('#7A4020', rough=0.75), at=(0, 0, -21.6), bevel=2.4)
         box(40, 34, 5, brass, at=(0, 0, -18), bevel=1.6)
         # the well: eight sides of cut glass, ink up to the shoulder
         ink = fresnel('#0A2A78', '#CFEAFF', emit=0.35, mid='#1E5CD0', blend=0.35)
@@ -513,7 +541,8 @@ def inkwell_head():
         # the pen's cup, behind on the right
         lathe([(6, 12), (7.4, 13.5), (6.6, 17), (7.6, 23), (8.2, 25), (6, 25.4)], brass, at=(33, 5, 0), sides=40)
         torus(8, 0.9, pale, at=(33, 5, 24.6))
-        socket(brass, pale, 11.5, -23, -39)
+        K.turned([o for o in bpy.context.scene.collection.objects if o not in before and o.parent is None], at=(0, 0, 1), scale=BLOCK)
+        socket(brass, pale, 12, -26, -41)
 
 
 def inkwell_lid():
@@ -579,14 +608,14 @@ def P(part, x=None, y=0.0, rot=0.0, k=1.0, kx=None):
 
 SKINS = {
     'stormglass': dict(parts=['haft', 'head', 'puff', 'cup', 'glass'], bare=['glass'], loose=['puff', 'cup'], bloom=0.2,
-                       still=[P('haft'), P('head'), P('puff', 16, -97, k=0.72), P('puff', -6, -94, k=0.8), P('puff', 14, -76, k=0.95), P('puff', -5, -80, k=0.9),
+                       still=[P('haft'), P('head'), P('lamp', 0, 0), P('puff', 16, -97, k=0.72), P('puff', -6, -94, k=0.8), P('puff', 14, -76, k=0.95), P('puff', -5, -80, k=0.9),
                               P('bolt', 0, 0), P('glass'), P('cup', -4, -133.4, k=0.84, kx=-1), P('arms', 0, 0), P('cup', 26.5, -128.7), P('cup', -11.5, -127.6, kx=-1)]),
     'snowglobe': dict(parts=['haft', 'head', 'bell', 'glass'], bare=['glass'], loose=['bell'], bloom=0.2,
                       still=[P('bell', -26, -61, 6, 0.95), P('bell', 25, -59, -6, 0.95), P('haft'), P('head'), P('glass')]),
-    'jellybell': dict(parts=['haft', 'head', 'dome', 'arm', 'bead', 'drop'], loose=['arm', 'bead', 'drop'], bloom=0.2,
-                      still=[P('arm', 12, -89, 12), P('arm', 12, -71, 24, 0.9), P('strings', 0, 0), P('haft'), P('dome'), P('head')]),
+    'jellybell': dict(parts=['haft', 'head', 'dome', 'skirt', 'arm', 'bead', 'drop'], loose=['arm', 'bead', 'drop'], bloom=0.2, quality=78,
+                      still=[P('arm', 14, -98, -8, 1.0), P('strings', 0, 0), P('arm', 10, -76, 8, 0.96), P('arm', 6, -60, 22, 0.8), P('skirt'), P('haft'), P('dome'), P('head')]),
     'inkwell': dict(parts=['haft', 'head', 'quill', 'lid'], loose=['quill', 'lid'], bloom=0.16,
-                    still=[P('quill', 31, -101, 24, 0.78), P('haft'), P('head'), P('lid', 11, -110, 0)]),
+                    still=[P('quill', 36, -105, 40, 0.62), P('haft'), P('head'), P('lid', 13, -116, 0, 1.17)]),
 }
 
 
@@ -630,15 +659,15 @@ def strings(canvas, parts):
     """The tentacles at rest, as src/vault/skins/jellybell.ts draws them."""
     from PIL import ImageDraw
     s = canvas.width / SPAN
-    for y0, n in ((-104, 7), (-92, 6), (-80, 7), (-68, 5), (-57, 6)):
+    for y0, n in ((-88, 11), (-66, 10)):
         at, x, y, a = [], 14.0, float(y0), 0.12
         for _ in range(n + 1):
             at.append((x, y))
-            x, y, a = x + 7.2 * math.cos(a), y + 7.2 * math.sin(a), a + 0.14
+            x, y, a = x + 6 * math.cos(a), y + 6 * math.sin(a), a + 0.14
         px = [((x + SPAN / 2) * s, (y - K.CY + SPAN / 2) * s) for x, y in at]
         ImageDraw.Draw(canvas).line(px, fill=(255, 220, 130, 255), width=max(1, round(s)))
         for i, (x, y) in enumerate(at):
-            place(canvas, parts['drop' if i == n else 'bead'], x, y, 0, 1.05 - 0.05 * i if i < n else 0.85, None)
+            place(canvas, parts['drop' if i == n else 'bead'], x, y, 0, 0.74 - 0.03 * i if i < n else 0.66, None)
 
 
 def arms(canvas):
@@ -661,6 +690,16 @@ def forked(canvas):
     ImageDraw.Draw(canvas).line(px, fill=(255, 250, 220, 255), width=round(1.7 * s), joint='curve')
 
 
+def lamp(canvas):
+    """The warm light that stays in the bottle between two strokes."""
+    from PIL import ImageDraw
+    s = canvas.width / SPAN
+    x, y = (5 + SPAN / 2) * s, (-80 - K.CY + SPAN / 2) * s
+    warm = Image.new('RGBA', canvas.size, (255, 196, 92, 0))
+    ImageDraw.Draw(warm).ellipse((x - 17 * s, y - 14 * s, x + 17 * s, y + 14 * s), fill=(255, 196, 92, 215))
+    canvas.alpha_composite(warm.filter(ImageFilter.GaussianBlur(4.2 * s)))
+
+
 def still(skin, parts):
     size = parts['head'].width
     canvas = Image.new('RGBA', (size, size), (0, 0, 0, 0))
@@ -669,6 +708,8 @@ def still(skin, parts):
             strings(canvas, parts)
         elif part == 'arms':
             arms(canvas)
+        elif part == 'lamp':
+            lamp(canvas)
         elif part == 'bolt':
             forked(canvas)
         elif x is None:
