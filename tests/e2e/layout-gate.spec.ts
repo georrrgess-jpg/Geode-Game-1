@@ -155,6 +155,9 @@ function inspect(limits: typeof LIMITS): Look {
     const text = node.nodeValue!.replace(/\s+/g, ' ').trim();
     const e = node.parentElement;
     if (!text || !e || /^(style|script|title)$/i.test(e.tagName) || !shown(e)) continue;
+    // a box of one pixel holds words for screen readers only: nobody sees them, cut or whole
+    const own = e as HTMLElement;
+    if (own.offsetWidth <= 1 && own.offsetHeight <= 1 && getComputedStyle(e).overflow === 'hidden') continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
@@ -234,7 +237,7 @@ function inspect(limits: typeof LIMITS): Look {
       };
       const reach = (dx: number, dy: number): number => {
         let k = 0;
-        while (k < 26 && mine(cx + dx * (k + 1), cy + dy * (k + 1))) k++;
+        while (k < limits.tap && mine(cx + dx * (k + 1), cy + dy * (k + 1))) k++;
         return k;
       };
       w = Math.max(w, reach(1, 0) + reach(-1, 0) + 1);

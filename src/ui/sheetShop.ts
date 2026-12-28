@@ -33,7 +33,7 @@ const SHORT: Record<HammerId, string> = {
 
 /** What the perk brings, as a picture in the middle of its pips. */
 const PERK_ICON: Record<HammerId, string> = {
-  magnet: 'icon/coin', guard: 'icon/skills', fever: 'icon/fever', prism: 'icon/gem', lucky: 'icon/fortune',
+  magnet: 'icon/coin', guard: 'icon/shield', fever: 'icon/fever', prism: 'icon/gem', lucky: 'icon/fortune',
   cosmic: 'icon/star', drill: 'icon/chest', ember: 'icon/fever', starfall: 'icon/star',
 };
 

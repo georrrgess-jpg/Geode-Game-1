@@ -67,6 +67,10 @@ describe('sanitizeSave', () => {
     expect(sanitizeSave(old, NOW).shardFloor).toBe(13);
     expect(sanitizeSave({ ...old, lifetimeCoins: 13_000_000 }, NOW).shardFloor).toBe(1);
     expect(sanitizeSave({ ...old, shardFloor: 2 }, NOW).shardFloor).toBe(2);
+    // the second time, with version 8: 30^4 x 16M coins were 30 shards in version 7 and stay 30
+    const { forge: _forge, ...seven } = { ...old, shardFloor: 2, lifetimeCoins: 30 ** 4 * 16_000_000 };
+    expect(sanitizeSave(seven, NOW).shardFloor).toBe(30);
+    expect(sanitizeSave(sanitizeSave(seven, NOW), NOW).shardFloor).toBe(30);
   });
 
   it.each([undefined, null, 0, 'junk', true, [], [1, 2]])('returns defaults for %j', (raw) => {

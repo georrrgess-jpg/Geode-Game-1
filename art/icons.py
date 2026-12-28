@@ -1,9 +1,9 @@
 """The HUD, nav, skill, trait and control icons: src/assets/icon/<name>.webp.
 
-    python art/icons.py [name ...]
+    python art/icons.py [--preview folder] [name ...]
 
-Volumes are domed (L.pillow), lit by the shared rig plus two coloured rims (L.studio), and
-finished with edge light, bloom, an ink keyline and a soft drop shadow (L.finish).
+The version 8 set is the table SET below: one model each in icons_lib.py, the light of rig.py and L.finish8.
+The functions marked @icon are the older set with the older finish, until they move into SET too.
 """
 import math
 import os
@@ -17,7 +17,8 @@ from mathutils import Matrix, Vector  # noqa: E402
 
 import rig  # noqa: E402
 import icons_lib as L  # noqa: E402
-from icons_lib import FRONT, TAU  # noqa: E402
+from icons_lib import (  # noqa: E402
+    FRONT, TAU, arc_pts, circle, curve, disc, gear_pts, grouped, heart_pts)
 
 rad = math.radians
 ICONS = {}
@@ -67,74 +68,6 @@ def enamel(color, glow=0.12):
 # ---------- shared parts ----------
 
 
-def disc(r, depth, material, y=0.0, bev=0.06, seg=96, x=0.0, z=0.0):
-    return L.lathe([(0, -depth / 2), (r - bev, -depth / 2), (r, -depth / 2 + bev), (r, depth / 2 - bev),
-                    (r - bev, depth / 2), (0, depth / 2)], material, seg=seg, rot=FRONT, loc=(x, y, z))
-
-
-def grouped(before, angle=0.0, axis='Y', move=(0, 0, 0), scale=1.0):
-    objs = L.objects_since(before)
-    if scale != 1.0:
-        L.transform_all(objs, Matrix.Scale(scale, 4))
-    if angle:
-        L.turn(objs, angle, axis=axis)
-    if move != (0, 0, 0):
-        L.transform_all(objs, Matrix.Translation(move))
-    return objs
-
-
-def circle(r, cx=0.0, cz=0.0, n=48, sx=1.0, sz=1.0):
-    return L.ngon(n, r, 0, cx, cz, sx, sz)
-
-
-def heart_pts(size, cx=0.0, cz=0.0, n=56):
-    """A heart with its point at (cx, cz), lobes upwards, `size` tall."""
-    out = []
-    for i in range(n):
-        t = math.pi + i / n * TAU
-        x = 16 * math.sin(t) ** 3
-        z = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
-        out.append((cx + x / 29 * size, cz + (z + 17) / 29 * size))
-    return out
-
-
-def arc_pts(r, a0, a1, n=20, cx=0.0, cz=0.0):
-    return [(cx + math.cos(rad(a0 + (a1 - a0) * i / n)) * r, cz + math.sin(rad(a0 + (a1 - a0) * i / n)) * r)
-            for i in range(n + 1)]
-
-
-def curve(start, *segments, steps=14):
-    """Sample a chain of cubic beziers [(c1, c2, end), ...] into a polygon."""
-    out, p0 = [], Vector(start)
-    for c1, c2, end in segments:
-        p1, p2, p3 = Vector(c1), Vector(c2), Vector(end)
-        for i in range(steps):
-            t = i / steps
-            out.append(tuple(p0 * (1 - t) ** 3 + p1 * 3 * t * (1 - t) ** 2 + p2 * 3 * t * t * (1 - t) + p3 * t ** 3))
-        p0 = p3
-    return out
-
-
-def gear_pts(teeth, outer, inner, cx=0.0, cz=0.0, spin=0.0):
-    pts = []
-    for i in range(teeth):
-        base = i / teeth * TAU + spin
-        step = TAU / teeth
-        for frac, r in ((-0.3, inner), (-0.17, outer), (0.17, outer), (0.3, inner), (0.5, inner * 0.99)):
-            pts.append((cx + math.cos(base + frac * step) * r, cz + math.sin(base + frac * step) * r))
-    return pts
-
-
-def stud(x, z, r, material, y):
-    return L.ball((x, y, z), r, material)
-
-
-def rimmed(pts, rim_mat, face_mat, inner_pts, y=0.0, depth=0.3, bulge=0.12, width=0.2):
-    """A raised frame behind a domed face."""
-    L.pillow(pts, depth, rim_mat, y=y, bulge=0.07, width=0.12)
-    L.pillow(inner_pts, 0.1, face_mat, y=y - depth / 2 - 0.05, bulge=bulge, width=width)
-
-
 def brilliant(x, z, s, color, y=-0.3, n=8, frame=True, glow=0.45):
     if frame:
         L.ring((x, y + 0.04, z), s * 1.08, s * 0.2, pale_gold())
@@ -146,17 +79,6 @@ def shard_gem(x, z, s, color, y=-0.3, lean=0.0, glow=0.55):
     c, sn = math.cos(lean), math.sin(lean)
     L.cut([(x + px * c - pz * sn, z + px * sn + pz * c) for px, pz in pts], s * 0.5, L.gemmat(color, glow=glow), y=y,
           table=0.42, seed=int(abs(x * 31 + z * 17)) + 3)
-
-
-def coin_at(x, y, z, r, tilt=0.0, lean=0.0):
-    before = L.names()
-    disc(r, r * 0.24, deep_gold(), bev=r * 0.06)
-    L.ring((0, -r * 0.13, 0), r * 0.84, r * 0.13, gold())
-    disc(r * 0.38, r * 0.1, pale_gold(), y=-r * 0.14, bev=r * 0.03, seg=6)
-    objs = L.objects_since(before)
-    L.turn(objs, tilt, axis='X')
-    L.turn(objs, lean, axis='Y')
-    L.transform_all(objs, Matrix.Translation((x, y, z)))
 
 
 def hammer(head_mat, band_mat, wood_mat, length=2.2, head_w=1.45, head_h=0.76, jewel=None, y=0.0):
@@ -209,93 +131,7 @@ def crystal_mats():
     return vio, blue, pink, teal
 
 
-# ---------- currency ----------
-
-
-@icon((0.25, 0.22, 0.13), (0.78, 0.74, 0.07))
-def coin():
-    face = L.gold('#FFB012', 0.26, 0.05)
-    recess = L.gold('#C25E00', 0.36, 0.0)
-    rim, hi = L.gold('#FFC92E', 0.17, 0.06), pale_gold()
-    before = L.names()
-    disc(1.0, 0.36, deep_gold(), bev=0.07)
-    for i in range(48):  # reeded edge
-        a = i / 48 * TAU
-        L.box((math.cos(a) * 0.995, 0.02, math.sin(a) * 0.995), (0.075, 0.34, 0.055), rim, bev=0.018, rot=(0, -a, 0))
-    L.ring((0, -0.19, 0), 0.9, 0.125, rim)
-    disc(0.79, 0.04, face, y=-0.19, bev=0.01)
-    L.ring((0, -0.21, 0), 0.66, 0.05, hi)
-    disc(0.62, 0.03, recess, y=-0.215, bev=0.01)
-    for i in range(16):
-        a = i / 16 * TAU
-        L.ball((math.cos(a) * 0.775, -0.215, math.sin(a) * 0.775), 0.047, hi)
-    # the raised gem emblem
-    gemlike = L.jewel('coin', '#C86A00', '#FFC21E', '#FFF2A0', glow=0.32, metal=0.6, rough=0.08, cells=0.01,
-                      amount=0.0)
-    L.cut([(0, 0.58), (0.46, 0.04), (0, -0.58), (-0.46, 0.04)], 0.32, gemlike, y=-0.23, table=0.3, seed=2, back=0.0,
-          bev=0.03, spread=1.3, jitter=0.1)
-    for sx in (-1, 1):
-        L.cut(L.ngon(4, 0.14, 0, sx * 0.45, -0.02, 0.6, 1.25), 0.1, hi, y=-0.23, table=0.1, seed=3, back=0.1)
-    grouped(before, rad(-28), 'Z')
-    L.turn(L.objects_since(before), rad(-8), axis='X')
-
-
-@icon((0.28, 0.24, 0.14), (0.75, 0.3, 0.08), bounce=(190, 120, 255), bloom=0.15, rim=0.35, contrast=1.16,
-      sat=1.3)
-def gem():
-    m = L.jewel('teal', '#021E52', '#007E9C', '#12E6BC', glow=0.14, metal=0.6, cells=2.4, amount=0.32,
-                white='#B8FFEC')
-    n = 8
-
-    def ring3(r, z, off):
-        return [(math.cos((i + off) / n * TAU - math.pi / 2) * r, math.sin((i + off) / n * TAU - math.pi / 2) * r, z)
-                for i in range(n)]
-
-    verts = ring3(0.62, 0.66, 0.5) + ring3(0.98, 0.42, 0.0) + ring3(1.18, 0.1, 0.5) + [(0, 0, -1.12)]
-    faces = [list(range(n))]
-    for i in range(n):
-        j = (i + 1) % n
-        faces += [[j, n + j, i], [i, n + j, n + i], [n + i, 2 * n + i, n + j], [n + j, 2 * n + i, 2 * n + j],
-                  [2 * n + i, 3 * n, 2 * n + j]]
-
-    def tone(k, c):
-        a = math.atan2(c.x, -c.y)
-        cell = int(math.floor((a + math.pi) / (TAU / 16)))
-        if c.z > 0.62:
-            return 0.66
-        if c.z < 0.02:  # alternating pavilion fire
-            return (0.78, 0.16, 0.48, 0.06)[cell % 4]
-        return max(0.05, min(0.94, (0.9, 0.36, 0.62, 0.2)[cell % 4] + (k - 0.5) * 0.4))
-
-    before = L.names()
-    L.mesh(verts, faces, m, bev=0.022, bev_seg=1, seed=11, jitter=0.45, tone=tone)
-    edge = L.candy('#C8FFF4', 0.7)
-    girdle = ring3(1.175, 0.1, 0.5)
-    L.tube(girdle, 0.018, edge, cyclic=True, smooth=False)
-    L.tube(ring3(0.62, 0.66, 0.5), 0.014, edge, cyclic=True, smooth=False)
-    grouped(before, rad(10), 'X')
-
-
-@icon((0.22, 0.24, 0.1))
-def xp():
-    for s in (-1, 1):
-        for i, (ang, ln, col) in enumerate([(38, 0.72, '#FFF2C0'), (14, 0.66, '#FFD45A'), (-10, 0.54, '#FFAE1E')]):
-            c, sn = math.cos(rad(ang)) * s, math.sin(rad(ang))
-            x0, z0 = s * 0.8, 0.14 - i * 0.26
-            pts = [(x0 - sn * 0.0, z0 - 0.19), (x0 + c * ln, z0 + sn * ln - 0.02), (x0 + c * ln * 0.82, z0 + sn * ln + 0.14),
-                   (x0, z0 + 0.2)]
-            L.pillow(pts, 0.14, L.candy(col, 0.14, 0.14, 0.6), y=0.16 + i * 0.03, bulge=0.12, width=0.14)
-    rim = L.gold('#FFC031', 0.17, 0.08)
-    L.pillow(L.ngon(6, 1.2, rad(90)), 0.34, rim, bulge=0.1, width=0.16)
-    L.extrude(L.ngon(6, 0.99, rad(90)), 0.06, L.mat('#06464A', rough=0.3), y=-0.27, bev=0.02)
-    face = L.jewel('xpf', '#04514E', '#12B5A5', '#A8FFF0', glow=0.42, cells=2.2)
-    L.cut(L.ngon(6, 0.93, rad(90)), 0.13, face, y=-0.3, table=0.8, seed=8, back=0.0)
-    for x, z in L.ngon(6, 1.08, rad(90)):
-        L.ball((x, -0.27, z), 0.085, pale_gold())
-    L.text('XP', 0.98, deep_gold(), loc=(0.035, -0.44, -0.07), extrude_d=0.04, offset=0.038)
-    L.text('XP', 0.98, L.candy('#FFF6D0', 0.75), loc=(0, -0.52, -0.02), extrude_d=0.05, offset=0.024)
-    L.pillow(L.star_pts(5, 0.34, 0.16, cz=1.2), 0.12, L.candy('#FFE45A', 0.5), y=-0.3, bulge=0.12, width=0.1,
-             step=0.03)
+# ---------- the older set: finished by icons-b ----------
 
 
 @icon((0.5, 0.4, 0.14), (0.2, 0.3, 0.07))
@@ -328,279 +164,7 @@ def shard():
     L.turn(objs, rad(-18), axis='Y')
 
 
-# ---------- upgrades ----------
-
-
-@icon((0.2, 0.26, 0.11), (0.8, 0.14, 0.06), bounce=(255, 170, 90))
-def power():
-    burst(-0.95, 0.66, 1.06, 0.42, 9, '#FF6A08', 0.55, 0.9, rad(8))
-    burst(-0.95, 0.66, 0.78, 0.34, 9, '#FFE040', 0.45, 1.1, rad(28))
-    group = hammer(steel(), gold(), wood(), length=2.35, head_w=1.36, head_h=0.84,
-                   jewel=L.jewel('pw', '#8A0A10', '#FF2E1E', '#FFC04A', glow=0.8))
-    L.turn(group, rad(-40))
-    for x, z, s in [(-1.2, -0.12, 0.13), (-0.52, 1.18, 0.1)]:
-        L.rock((x, -0.3, z), s, stone('chip'), seed=int(s * 91), rough=0.3, sub=1)
-
-
-@icon((0.27, 0.2, 0.11), (0.76, 0.6, 0.07), bounce=(255, 230, 110))
-def fortune():
-    leaf = enamel('#11AE4C', 0.12)
-    lit = enamel('#5FE06C', 0.22)
-    vein = L.candy('#C6FFB0', 0.45)
-    L.tube([(0, 0.15, -0.1), (0.1, 0.18, -0.72), (0.46, 0.15, -1.2), (0.82, 0.08, -1.22)], 0.11, enamel('#0C7F3E'))
-    for k in range(4):
-        before = L.names()
-        L.pillow(heart_pts(1.14), 0.16, leaf, bulge=0.3, width=0.34)
-        L.pillow(heart_pts(0.66, 0, 0.3), 0.06, lit, y=-0.31, bulge=0.14, width=0.22)
-        L.tube([(0, -0.46, 0.05), (0.02, -0.53, 0.45), (0, -0.44, 0.82)], 0.028, vein, taper=[1.0, 0.8, 0.15])
-        grouped(before, rad(45 + 90 * k))
-    L.ring((0, -0.5, 0), 0.2, 0.075, gold())
-    brilliant(0, 0, 0.17, '#FFC21E', y=-0.56, frame=False, glow=0.7)
-    for x, z, s in [(-0.55, 0.62, 0.12), (0.7, -0.42, 0.085)]:
-        L.ball((x, -0.58, z), s, L.candy('#D8FFF0', 0.55, 0.02, 0.6), scale=(1, 0.6, 1))
-
-
-@icon((0.22, 0.3, 0.09), (0.84, 0.52, 0.05))
-def buddy():
-    """Pip's head: a golden gear-bug with a cream face, jeweller's goggles and two little mitts."""
-    shell = L.gold('#FFB82A', 0.2, 0.09)
-    deep = L.gold('#E4881A', 0.26, 0.06)
-    pale = pale_gold()
-    face = L.candy('#FFF0D6', 0.2, 0.25, 0.0)
-    ink = L.candy('#1B1030', 0.0, 0.08)
-    before = L.names()
-    L.extrude(gear_pts(10, 1.22, 1.0), 0.36, deep, y=0.24, bev=0.09)
-    L.ball((0, 0.1, 0), 1.0, shell, scale=(1.02, 0.72, 0.96))
-    L.ball((0, -0.42, -0.1), 0.78, face, scale=(1.06, 0.52, 0.9))
-    L.ring((0, -0.62, -0.1), 0.78, 0.085, pale)
-    for s_ in (-1, 1):
-        x = s_ * 0.32
-        L.ball((x, -0.79, -0.04), 0.24, L.candy('#FFFFFF', 0.25), scale=(1, 0.45, 1.14))
-        L.ball((x - s_ * 0.02, -0.89, -0.06), 0.175, L.candy('#0FB8A8', 0.3), scale=(1, 0.45, 1.12))
-        L.ball((x - s_ * 0.02, -0.95, -0.06), 0.1, ink, scale=(1, 0.4, 1.15))
-        L.ball((x - 0.08, -1.02, 0.03), 0.055, L.candy('#FFFFFF', 1.3))
-        L.ball((x + 0.06, -1.0, -0.14), 0.026, L.candy('#FFFFFF', 1.3))
-        L.ball((s_ * 0.53, -0.74, -0.34), 0.12, L.candy('#FF5C86', 0.4, 0.4), scale=(1.25, 0.35, 0.7))
-        # goggles pushed up on the brow
-        L.ring((s_ * 0.34, -0.74, 0.55), 0.23, 0.075, L.gold('#FFE68A', 0.12, 0.12), rot=(rad(72), 0, 0))
-        L.ball((s_ * 0.34, -0.71, 0.55), 0.19, L.candy('#42E8FF', 0.55, 0.03, 0.5), scale=(1, 0.45, 0.92))
-    L.tube([(-0.7, -0.45, 0.6), (0, -0.76, 0.57), (0.7, -0.45, 0.6)], 0.065, L.mat('#5A2A22', rough=0.4))
-    L.tube([(-0.17, -0.89, -0.42), (0, -0.92, -0.54), (0.17, -0.89, -0.42)], 0.045, ink)
-    L.tube([(0, 0, 0.9), (0.04, 0, 1.2)], 0.08, pale)
-    L.ball((0.05, -0.1, 1.3), 0.19, L.candy('#4AF4FF', 1.0, 0.03))
-    for s_ in (-1, 1):
-        L.ball((s_ * 1.02, -0.5, -0.66), 0.27, shell, scale=(1, 0.85, 0.92))
-        L.ring((s_ * 0.93, -0.45, -0.5), 0.17, 0.06, pale, rot=(rad(20), s_ * rad(40), 0))
-    grouped(before, rad(-12), 'Z')
-
-
-# ---------- nav ----------
-
-
-@icon((0.76, 0.14, 0.08), (0.2, 0.3, 0.05))
-def map():
-    paper = L.grain(L.mat('#FBDF9E', rough=0.55), 24, 0.25)
-    paper2 = L.grain(L.mat('#D7A55C', rough=0.55), 24, 0.25)
-    xs = [-1.18, -0.4, 0.38, 1.16]
-    ys = [0.0, -0.26, 0.08, -0.22]
-    for i in range(3):
-        lo, hi = -0.86 + (i % 2) * 0.16, 0.66 + ((i + 1) % 2) * 0.16
-        v = [(xs[i], ys[i], lo), (xs[i + 1], ys[i + 1], -0.86 + ((i + 1) % 2) * 0.16),
-             (xs[i + 1], ys[i + 1], 0.66 + (i % 2) * 0.16), (xs[i], ys[i], hi)]
-        v += [(x, y + 0.13, z) for x, y, z in v]
-        L.mesh(v, [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]],
-               paper if i != 1 else paper2, bev=0.035)
-    for x, s in ((-1.18, -1), (1.16, 1)):  # rolled edges
-        y = 0.04 if s < 0 else -0.16
-        L.tube([(x, y, -0.88), (x, y, 0.84)], 0.09, L.mat('#B8823C', rough=0.45), smooth=False)
-        for z in (-0.92, 0.88):
-            L.ball((x, y, z), 0.12, gold())
-    sea = [(-1.06, 0.3), (-0.7, 0.52), (-0.44, 0.3), (-0.5, -0.02), (-0.74, 0.06), (-1.06, -0.12)]
-    L.pillow(sea, 0.08, enamel('#17A6F0', 0.22), y=-0.16, bulge=0.08, width=0.16)
-    wood_ = [(0.34, -0.2), (0.7, 0.04), (1.06, -0.16), (1.02, -0.62), (0.68, -0.72), (0.36, -0.52)]
-    L.pillow(wood_, 0.1, enamel('#3FBE4C', 0.14), y=-0.18, bulge=0.12, width=0.2)
-    for x, z, h in [(-0.26, 0.02, 0.66), (0.06, 0.04, 0.46)]:  # 3D mountains
-        L.lathe([(0, 0), (h * 0.55, 0), (0, h)], L.candy('#9A6446', 0.06, 0.45), seg=7, smooth=False,
-                loc=(x, -0.36, z))
-        L.lathe([(0, h * 0.56), (h * 0.27, h * 0.56), (0, h * 1.04)], L.candy('#FFFFFF', 0.3), seg=7,
-                smooth=False, loc=(x, -0.37, z))
-    for x, z in [(0.6, -0.42), (0.84, -0.5), (0.74, -0.22)]:
-        L.lathe([(0, 0), (0.14, 0), (0, 0.4)], enamel('#0E6E38'), seg=8, smooth=False, loc=(x, -0.36, z))
-    for i, (x, z) in enumerate([(-0.78, -0.54), (-0.46, -0.42), (-0.14, -0.44), (0.14, -0.26)]):
-        L.ball((x, -0.34, z), 0.11, enamel('#F0301C', 0.3))
-    red = enamel('#FF2E2A', 0.2)
-    pin = [(math.cos(a) * 0.62 + 0.42, math.sin(a) * 0.62 + 0.74) for a in [rad(d) for d in range(-40, 221, 10)]]
-    pin.append((0.42, -0.34))
-    L.pillow(pin, 0.26, red, y=-0.56, bulge=0.3, width=0.45)
-    L.ring((0.42, -1.0, 0.76), 0.26, 0.08, pale_gold())
-    L.ball((0.42, -0.98, 0.76), 0.23, L.candy('#FFF8E4', 0.55))
-
-
-@icon((0.2, 0.18, 0.09), (0.84, 0.24, 0.07))
-def hammers():
-    """Two chunky jewelled mallets, crossed, big enough to read on the nav key."""
-    ruby = L.jewel('hm', '#7A2408', '#FF6A1E', '#FFD0A8', glow=0.6)
-    a = hammer(gold(), enamel('#E84A1C', 0.2), wood(), length=2.5, head_w=1.2, head_h=0.86, jewel=ruby, y=0.2)
-    L.turn(a, rad(44))
-    b = hammer(L.silver('#7FD8D8', 0.2), gold(), wood(), length=2.5, head_w=1.2, head_h=0.86,
-               jewel=L.gemmat('#19E0E8', glow=0.7), y=-0.42)
-    L.turn(b, rad(-44))
-    L.pillow(L.star_pts(5, 0.44, 0.2, cz=-0.12), 0.14, L.candy('#FFE45A', 0.6), y=-0.95, bulge=0.18, width=0.14,
-             step=0.03)
-
-
-@icon((0.38, 0.14, 0.11), (0.82, 0.46, 0.07), (0.16, 0.5, 0.05), glow=((150, 90, 255), 0.55))
-def crystals():
-    vio, blue, pink, teal = crystal_mats()
-    L.rock((0, 0.02, -0.96), 0.66, L.mottled('cr', '#4A3426', '#A98D74', scale=3.5, rough=0.6), seed=3, rough=0.18,
-           sub=4, scale=(1.8, 1.0, 0.5))
-    L.point_crystal((-0.5, 0.0, -0.78), 1.42, 0.33, blue, lean=rad(-32), seed=5, spin=0.45)
-    L.point_crystal((0.5, 0.0, -0.78), 1.28, 0.32, pink, lean=rad(34), seed=9, spin=0.5)
-    L.point_crystal((0.0, 0.12, -0.84), 2.2, 0.47, vio, lean=rad(2), seed=2, spin=0.42)
-    L.point_crystal((-0.22, -0.46, -0.98), 0.78, 0.21, teal, lean=rad(-15), seed=12, spin=0.3)
-    L.point_crystal((0.36, -0.42, -0.98), 0.62, 0.18, blue, lean=rad(21), seed=14, spin=0.3)
-    L.point_crystal((-0.86, -0.18, -0.92), 0.56, 0.16, pink, lean=rad(-52), seed=18, spin=0.3)
-    L.point_crystal((0.9, -0.14, -0.94), 0.5, 0.15, vio, lean=rad(56), seed=21, spin=0.3)
-    for i, x in enumerate((-0.72, -0.05, 0.66)):
-        L.ball((x, -0.72, -1.02 - (i % 2) * 0.08), 0.11, L.candy(('#7CF4FF', '#FFD24A', '#FF7AC0')[i], 0.7))
-
-
-@icon((0.26, 0.26, 0.08))
-def goals():
-    red = enamel('#F0243A', 0.14)
-    cream = L.candy('#FFF1D6', 0.14, 0.2)
-    before = L.names()
-    disc(1.1, 0.36, deep_gold(), bev=0.12)
-    L.ring((0, -0.19, 0), 1.04, 0.11, gold())
-    for i, r in enumerate((0.93, 0.68, 0.44, 0.21)):
-        L.pillow(circle(r), 0.08, red if i % 2 == 0 else cream, y=-0.2 - i * 0.07, bulge=0.05, width=0.1,
-                 step=0.06)
-    for x, z in L.ngon(6, 1.05, rad(30)):
-        L.ball((x, -0.27, z), 0.065, pale_gold())
-    grouped(before, rad(16), 'Z')
-    tip = Vector((0.02, -0.5, 0.0))
-    d = Vector((0.62, -0.52, 0.6)).normalized()
-    L.tube([tip, tip + d * 1.66], 0.085, wood(), smooth=False)
-    L.tube([tip, tip + d * 0.22], 0.12, pale_gold(), smooth=False, taper=[0.2, 1.0])
-    side = d.cross(Vector((0, 1, 0))).normalized()
-    up = side.cross(d).normalized()
-    feather = enamel('#12C8F0', 0.35)
-    for s in (side, -side, up):
-        a, b = tip + d * 1.08, tip + d * 1.72
-        v = [a, b, b + s * 0.4 + d * 0.12, a + s * 0.4 + d * 0.12]
-        v += [p + Vector((0, 0.06, 0)) for p in v]
-        L.mesh(v, [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], feather,
-               bev=0.025)
-    burst(0.02, 0.0, 0.34, 0.1, 6, '#FFF2A0', -0.5, 1.2, rad(12))
-
-
-@icon((0.2, 0.16, 0.11), (0.8, 0.7, 0.07), (0.84, 0.24, 0.05), glow=((60, 230, 200), 0.5))
-def skills():
-    """A skill crest: a teal enamel shield in gold, a big star on it and a chevron that says "up"."""
-    def shield(k, cz=0.0):
-        pts = curve((0, 1.16), ((0.36, 0.94), (0.72, 0.9), (1.06, 0.94)), ((1.14, 0.1), (0.9, -0.66), (0, -1.2)),
-                    ((-0.9, -0.66), (-1.14, 0.1), (-1.06, 0.94)), ((-0.72, 0.9), (-0.36, 0.94), (0, 1.16)), steps=12)
-        return [(x * k, z * k + cz) for x, z in pts]
-
-    L.pillow(shield(1.08), 0.36, deep_gold(), bulge=0.08, width=0.14)
-    L.pillow(shield(0.94), 0.14, gold(), y=-0.2, bulge=0.05, width=0.1)
-    L.pillow(shield(0.79), 0.1, enamel('#0E9C92', 0.22), y=-0.3, bulge=0.14, width=0.34)
-    L.pillow(L.star_pts(5, 0.7, 0.33, cz=0.2), 0.2, L.candy('#FFD83A', 0.5, 0.08, 0.35), y=-0.52, bulge=0.26,
-             width=0.2, step=0.04)
-    chevron = [(-0.5, -0.66), (0.0, -0.34), (0.5, -0.66), (0.5, -0.45), (0.0, -0.13), (-0.5, -0.45)]
-    L.pillow(chevron, 0.14, L.candy('#5CF28C', 0.5, 0.1, 0.3), y=-0.55, bulge=0.1, width=0.08, step=0.03)
-    for x, z in ((-0.8, 0.74), (0.8, 0.74), (0.0, -0.96)):
-        L.ball((x, -0.34, z), 0.095, pale_gold())
-
-
-@icon((0.2, 0.3, 0.1), (0.72, 0.72, 0.05))
-def settings():
-    """A steel cog with a jewel hub, and a small golden one meshed into it."""
-    before = L.names()
-    L.pillow(gear_pts(8, 1.14, 0.86, -0.22, 0.2), 0.4, L.silver('#9DB2F0', 0.22), bulge=0.1, width=0.12, crease=35)
-    L.ring((-0.22, -0.32, 0.2), 0.6, 0.11, L.silver('#EEF3FF', 0.14))
-    disc(0.46, 0.1, L.candy('#3A2478', 0.1), y=-0.3, x=-0.22, z=0.2, bev=0.03)
-    L.ring((-0.22, -0.38, 0.2), 0.38, 0.08, gold())
-    brilliant(-0.22, 0.2, 0.3, '#18B8FF', y=-0.42, frame=False, glow=0.6)
-    L.pillow(gear_pts(7, 0.68, 0.49, 0.72, -0.72, 0.2), 0.28, gold(), y=-0.42, bulge=0.1, width=0.1, crease=35)
-    L.ring((0.72, -0.66, -0.72), 0.25, 0.08, pale_gold())
-    disc(0.17, 0.1, L.mat('#4A1E10', rough=0.5), y=-0.62, x=0.72, z=-0.72, bev=0.02)
-    grouped(before, rad(-10), 'Z')
-
-
 # ---------- rewards and states ----------
-
-
-@icon((0.25, 0.24, 0.11), (0.7, 0.66, 0.07), size=192)
-def chest():
-    """Crimson and gold, lid thrown open on a heap of coins and jewels."""
-    lac = L.grain(L.candy('#9A0C30', 0.1, 0.2), 7, 0.25)
-    g, pale = gold(), pale_gold()
-    before = L.names()
-    L.box((0, 0, -0.66), (2.14, 1.2, 0.9), lac, bev=0.11)
-    # the open lid, leaning back behind the heap: velvet inside, a thick gold rim
-    arc = [(math.cos(rad(a)) * 1.11, 0.16 + math.sin(rad(a)) * 0.82) for a in range(180, -1, -9)]
-    inner = L.names()
-    L.extrude(arc, 0.3, lac, y=0.0, bev=0.08, smooth=True)
-    L.pillow([(x * 0.86, 0.2 + (z - 0.16) * 0.78) for x, z in arc], 0.06, enamel('#5A0828', 0.08), y=-0.18,
-             bulge=0.1, width=0.4)
-    L.tube([(x, -0.2, z) for x, z in arc], 0.12, g)
-    for a in (38, 90, 142):
-        L.ball((math.cos(rad(a)) * 1.11, -0.32, 0.16 + math.sin(rad(a)) * 0.82), 0.09, pale)
-    lid = L.objects_since(inner)
-    L.turn(lid, rad(-16), pivot=(0, 0, 0.16), axis='X')
-    L.transform_all(lid, Matrix.Translation((0, 0.56, 0.06)))
-    # the treasure
-    L.ball((0, 0.05, -0.3), 0.92, L.gold('#FFAE12', 0.34, 0.16), scale=(1.06, 0.52, 0.66))
-    rnd = random.Random(7)
-    for i in range(30):
-        x = rnd.uniform(-0.88, 0.88)
-        z = -0.12 + (1 - abs(x)) * rnd.uniform(0.05, 0.46)
-        coin_at(x, rnd.uniform(-0.45, 0.2), z, rnd.uniform(0.17, 0.23), rad(rnd.uniform(-65, 15)),
-                rad(rnd.uniform(-30, 30)))
-    for x, z, s, c in [(-0.42, 0.34, 0.25, '#14D8F0'), (0.42, 0.26, 0.21, '#B84CFF'), (0.04, 0.6, 0.2, '#FF2E68'),
-                       (-0.82, 0.02, 0.15, '#1EE07C')]:
-        brilliant(x, z, s, c, y=-0.46, frame=False, glow=0.65)
-    # gold furniture on the box
-    for x in (-0.86, 0.86):
-        L.box((x, -0.02, -0.66), (0.24, 1.28, 0.96), g, bev=0.05)
-        for z in (-0.92, -0.62, -0.36):
-            L.ball((x, -0.68, z), 0.07, pale)
-    L.box((0, 0, -0.2), (2.28, 1.32, 0.2), g, bev=0.07)
-    L.box((0, 0, -1.12), (2.28, 1.32, 0.18), g, bev=0.07)
-    L.pillow([(-0.4, -0.08), (0.4, -0.08), (0.4, -0.6), (0, -0.92), (-0.4, -0.6)], 0.14, pale, y=-0.68, bulge=0.1,
-             width=0.16)
-    brilliant(0, -0.42, 0.21, '#2FD8F5', y=-0.86, frame=False)
-    grouped(before, rad(-14), 'Z')
-
-
-@icon((0.2, 0.42, 0.1), (0.82, 0.18, 0.08), (0.7, 0.72, 0.05), size=192, glow=((255, 210, 90), 0.7))
-def gift():
-    boxm = enamel('#0C8C84', 0.1)
-    lid = enamel('#18B4A4', 0.14)
-    rib = gold()
-    before = L.names()
-    L.box((0, 0, -0.66), (1.72, 1.14, 1.02), boxm, bev=0.13)
-    L.box((0, -0.02, -0.66), (0.36, 1.24, 1.04), rib, bev=0.06)
-    L.box((0, 0, -0.13), (1.6, 1.0, 0.06), L.candy('#FFF0A0', 2.0, 0.3, 0.0), bev=0.01)
-    for x, z in [(-0.5, -0.48), (0.54, -0.82), (-0.5, -0.94), (0.54, -0.42)]:
-        L.pillow(L.star_pts(4, 0.17, 0.06, cx=x, cz=z), 0.04, L.candy('#E4FFF8', 0.6), y=-0.6, bulge=0.04,
-                 width=0.06, step=0.025)
-    grouped(before, rad(-14), 'Z')
-    for x, z, s, c in [(-0.62, 0.02, 0.19, '#14D8F0'), (0.02, 0.14, 0.23, '#FF3E82'), (0.64, 0.0, 0.17, '#1EE07C')]:
-        shard_gem(x, z, s, c, y=-0.4, lean=-x * 0.5)
-    before = L.names()  # the lid, tossed up
-    L.box((0, 0, 0.5), (1.98, 1.32, 0.4), lid, bev=0.13)
-    L.box((0, -0.02, 0.5), (0.38, 1.4, 0.45), rib, bev=0.07)
-    for s in (-1, 1):
-        loop = curve((0, 0.74), ((s * 0.16, 1.5), (s * 1.04, 1.56), (s * 0.92, 1.0)),
-                     ((s * 0.84, 0.66), (s * 0.34, 0.66), (0, 0.74)), steps=12)
-        L.tube([(x, -0.1, z) for x, z in loop], 0.135, rib, cyclic=True)
-        L.tube([(s * 0.08, -0.6, 0.74), (s * 0.48, -0.82, 0.62), (s * 0.66, -0.8, 0.32)], 0.1, rib,
-               taper=[1.0, 1.0, 0.7])
-    L.ball((0, -0.16, 0.8), 0.24, rib)
-    objs = grouped(before, rad(-14), 'Z')
-    L.turn(objs, rad(13), pivot=(0, 0, 0.5), axis='Y')
 
 
 @icon((0.76, 0.3, 0.08), (0.2, 0.74, 0.05))
@@ -621,89 +185,6 @@ def calendar():
             done = (i + k * 4) < 3
             L.box((x, -0.1, z), (0.34, 0.12, 0.26), enamel('#22C85A' if done else '#8B5CF6', 0.22), bev=0.07)
     brilliant(0.86, -0.82, 0.36, '#14D8F0', y=-0.66, frame=True, glow=0.55)
-
-
-@icon((0.24, 0.24, 0.11), (0.8, 0.7, 0.07))
-def boost():
-    disc(1.06, 0.36, gold(), bev=0.14)
-    face = L.jewel('bf', '#081C8C', '#1B6CF5', '#6CD8FF', glow=0.36, cells=2.0, amount=0.25)
-    L.cut(L.ngon(16, 0.88), 0.14, face, y=-0.2, table=0.72, seed=3, back=0.0)
-    L.ring((0, -0.2, 0), 0.9, 0.07, pale_gold())
-    for a in range(0, 360, 45):
-        L.ball((math.cos(rad(a)) * 1.0, -0.2, math.sin(rad(a)) * 1.0), 0.075, pale_gold())
-    bolt = [(0.3, 1.28), (-0.62, -0.1), (-0.1, -0.08), (-0.36, -1.28), (0.66, 0.2), (0.1, 0.2), (0.66, 1.28)]
-    L.pillow(bolt, 0.24, deep_gold(), y=-0.46, bulge=0.06, width=0.1)
-    for x, z, sz in [(-1.06, 0.82, 0.3), (1.08, -0.8, 0.24), (-0.96, -0.9, 0.15)]:
-        burst(x, z, sz, sz * 0.24, 4, '#9CF6FF', -0.4, 1.6, rad(90))
-    cx = sum(p[0] for p in bolt) / len(bolt)
-    L.pillow([(cx + (x - cx) * 0.8, z * 0.87) for x, z in bolt], 0.1, L.candy('#FFE02E', 0.65, 0.08, 0.2), y=-0.64,
-             bulge=0.16, width=0.18, step=0.035)
-
-
-@icon((0.34, 0.6, 0.08), (0.8, 0.18, 0.06), glow=((255, 120, 30), 0.85), bounce=(255, 220, 90))
-def fever():
-    outer = curve((0.12, 1.36), ((0.2, 0.76), (0.56, 0.66), (0.72, 0.3)), ((0.86, 0.44), (0.9, 0.68), (0.84, 0.88)),
-                  ((1.18, 0.48), (1.2, 0.0), (1.06, -0.36)), ((0.9, -0.94), (0.46, -1.18), (-0.02, -1.18)),
-                  ((-0.58, -1.18), (-1.06, -0.82), (-1.06, -0.18)), ((-1.06, 0.3), (-0.86, 0.6), (-0.68, 0.94)),
-                  ((-0.6, 0.56), (-0.52, 0.36), (-0.34, 0.26)), ((-0.56, 0.74), (-0.3, 1.1), (0.12, 1.36)))
-    mid = curve((0.04, 0.68), ((0.1, 0.2), (0.7, 0.04), (0.7, -0.46)), ((0.7, -0.92), (0.38, -1.1), (0.0, -1.1)),
-                ((-0.42, -1.1), (-0.72, -0.86), (-0.7, -0.46)), ((-0.68, -0.14), (-0.48, 0.0), (-0.38, 0.14)),
-                ((-0.36, -0.08), (-0.26, -0.18), (-0.12, -0.2)), ((-0.32, 0.16), (-0.22, 0.48), (0.04, 0.68)))
-    core = curve((0.0, 0.0), ((0.08, -0.32), (0.4, -0.44), (0.38, -0.72)), ((0.38, -0.96), (0.2, -1.04), (0, -1.04)),
-                 ((-0.22, -1.04), (-0.4, -0.92), (-0.38, -0.68)), ((-0.36, -0.4), (-0.08, -0.32), (0.0, 0.0)))
-    L.pillow(outer, 0.3, L.candy('#FF1E08', 0.5, 0.14), y=0.18, bulge=0.3, width=0.5)
-    L.pillow(mid, 0.14, L.candy('#FF8A00', 0.8, 0.14), y=-0.24, bulge=0.26, width=0.42)
-    L.pillow(core, 0.08, L.candy('#FFE850', 1.15, 0.14), y=-0.54, bulge=0.2, width=0.28)
-    for x, z, s in [(-1.02, 0.86, 0.1), (0.62, 1.12, 0.085), (1.2, -0.72, 0.07)]:
-        L.cut([(x, z + s * 1.5), (x + s, z), (x, z - s), (x - s, z)], s, L.candy('#FFC02E', 1.4), y=-0.1, table=0.4,
-              seed=2)
-
-
-@icon((0.24, 0.58, 0.09), (0.7, 0.14, 0.07))
-def lock():
-    L.tube([(-0.58, 0, 0.0), (-0.58, 0, 0.56), (-0.41, 0, 0.98), (0, 0, 1.16), (0.41, 0, 0.98), (0.58, 0, 0.56),
-            (0.58, 0, 0.0)], 0.19, steel())
-    for x in (-0.58, 0.58):
-        L.ring((x, 0, 0.36), 0.22, 0.07, gold(), rot=(0, 0, 0))
-    body = curve((0, 0.34), ((0.6, 0.34), (0.98, 0.34), (1.0, 0.04)), ((1.08, -0.56), (0.86, -1.2), (0, -1.26)),
-                 ((-0.86, -1.2), (-1.08, -0.56), (-1.0, 0.04)), ((-0.98, 0.34), (-0.6, 0.34), (0, 0.34)))
-    L.pillow(body, 0.42, L.gold('#FFB41E', 0.2, 0.07), bulge=0.18, width=0.3)
-    L.ring((0, -0.4, -0.46), 0.5, 0.09, pale_gold())
-    disc(0.45, 0.1, L.jewel('lk', '#2A0E66', '#6A2FD0', '#B48CFF', glow=0.3), y=-0.4, z=-0.46, seg=24)
-    hole = L.candy('#FFF0B0', 0.8)
-    disc(0.16, 0.1, hole, y=-0.47, z=-0.36)
-    L.extrude([(-0.07, -0.4), (0.07, -0.4), (0.13, -0.74), (-0.13, -0.74)], 0.1, hole, y=-0.47, bev=0.02)
-    for x, z in [(-0.72, 0.06), (0.72, 0.06), (-0.58, -0.94), (0.58, -0.94)]:
-        L.ball((x, -0.38, z), 0.085, pale_gold())
-
-
-@icon((0.76, 0.22, 0.1), bounce=(255, 240, 140))
-def check():
-    path = [(-0.86, -0.02), (-0.28, -0.56), (0.9, 0.62)]
-    L.pillow(L.stroke(path, 0.8), 0.24, L.candy('#FFF8E4', 0.3, 0.2), y=0.12, bulge=0.1, width=0.14)
-    L.pillow(L.stroke(path, 0.54), 0.14, enamel('#12C446', 0.22), y=-0.14, bulge=0.24, width=0.27, step=0.035)
-    L.tube([(-0.82, -0.44, 0.06), (-0.3, -0.45, -0.42), (0.78, -0.44, 0.62)], 0.045, L.candy('#D4FFC0', 1.0),
-           smooth=False, taper=[0.4, 1.0, 0.4])
-
-
-@icon((0.3, 0.32, 0.11), (0.74, 0.68, 0.06))
-def star():
-    L.pillow(L.star_pts(5, 1.28, 0.66), 0.28, L.gold('#FF9E0C', 0.2, 0.09), bulge=0.12, width=0.14)
-    face = L.jewel('sf', '#C25A00', '#FFB400', '#FFE96C', glow=0.36, metal=0.7, rough=0.1, cells=0.01, amount=0.0)
-
-    def tone(k, c):
-        a = math.atan2(c.z, c.x) - math.pi / 2
-        return 0.86 if int(math.floor(a / (math.pi / 5))) % 2 else 0.5
-
-    pts = L.star_pts(5, 1.02, 0.52)
-    verts = [(x, -0.26, z) for x, z in pts] + [(0, -0.72, 0), (0, -0.2, 0)]
-    faces = []
-    for i in range(10):
-        j = (i + 1) % 10
-        faces += [[i, j, 10], [j, i, 11]]
-    L.mesh(verts, faces, face, bev=0.022, bev_seg=1, seed=1, tone=tone)
-    for x, z in L.star_pts(5, 1.12, 0.52)[::2]:
-        L.ball((x, -0.22, z), 0.07, pale_gold())
 
 
 @icon((0.2, 0.24, 0.11), (0.78, 0.18, 0.07))
@@ -763,48 +244,6 @@ def cstar2():
 @icon((0.28, 0.3, 0.13), (0.76, 0.66, 0.08), name='cstar-3', size=96, line=4.2)
 def cstar3():
     crystal_star(3)
-
-
-@icon((0.28, 0.24, 0.09))
-def streak():
-    """Rising combo chevrons under a spark."""
-    cols = [('#FF1E52', 0.3), ('#FF8200', 0.4), ('#FFD21E', 0.55)]
-    for i, (col, g) in enumerate(cols):
-        z = -0.92 + i * 0.66
-        w = 1.14 - i * 0.14
-        pts = [(-w, z - 0.3), (0, z + 0.36), (w, z - 0.3), (w, z + 0.12), (0, z + 0.8), (-w, z + 0.12)]
-        L.pillow(pts, 0.24, L.candy(col, g, 0.1, 0.25), y=-i * 0.16, bulge=0.18, width=0.2)
-    flame = curve((0.06, 1.62), ((0.14, 1.2), (0.62, 1.04), (0.56, 0.6)), ((0.5, 0.2), (-0.5, 0.2), (-0.56, 0.6)),
-                  ((-0.6, 0.9), (-0.4, 1.06), (-0.3, 1.24)), ((-0.24, 0.96), (-0.08, 0.98), (-0.1, 1.06)),
-                  ((-0.16, 1.3), (-0.08, 1.5), (0.06, 1.62)), steps=10)
-    L.pillow(flame, 0.2, L.candy('#FF3A06', 0.6, 0.14), y=-0.56, bulge=0.2, width=0.3)
-    L.pillow([(x * 0.6, 0.38 + (z - 0.3) * 0.62) for x, z in flame], 0.1, L.candy('#FFD21E', 1.0), y=-0.86,
-             bulge=0.14, width=0.22, step=0.035)
-    for x, z, sz in [(-0.92, 0.9, 0.22), (0.96, 1.1, 0.18)]:
-        burst(x, z, sz, sz * 0.26, 4, '#FFFFFF', -0.3, 1.4, rad(90))
-
-
-@icon((0.26, 0.2, 0.11), (0.72, 0.5, 0.06), size=192)
-def trophy():
-    g = L.gold('#FFB81E', 0.16, 0.08)
-    pale = pale_gold()
-    L.lathe([(0, -0.34), (0.18, -0.32), (0.52, -0.08), (0.72, 0.34), (0.8, 0.88), (0.9, 1.02), (0.8, 1.08),
-             (0.68, 0.92), (0.0, 0.84)], g)
-    L.ring((0, 0, 1.02), 0.85, 0.085, pale, rot=(0, 0, 0))
-    L.ring((0, 0, 0.12), 0.65, 0.055, pale, rot=(0, 0, 0))
-    for s in (-1, 1):
-        L.tube([(s * 0.72, 0, 0.9), (s * 1.24, 0, 0.92), (s * 1.24, 0, 0.36), (s * 0.82, 0, 0.1),
-                (s * 0.48, 0, 0.02)], 0.115, g)
-        L.ball((s * 1.14, 0, 0.98), 0.14, pale)
-    L.lathe([(0, -0.82), (0.38, -0.8), (0.3, -0.68), (0.14, -0.6), (0.11, -0.4), (0.22, -0.33), (0, -0.3)], g)
-    base = enamel('#6326C8', 0.1)
-    L.lathe([(0, -1.26), (0.74, -1.26), (0.74, -1.12), (0.6, -1.08), (0.56, -0.82), (0, -0.82)], base, seg=8)
-    L.ring((0, 0, -1.12), 0.72, 0.045, pale, rot=(0, 0, 0))
-    L.box((0, -0.6, -0.98), (0.62, 0.12, 0.2), pale, bev=0.05)
-    L.ring((0, -0.78, 0.48), 0.29, 0.06, pale)
-    brilliant(0, 0.48, 0.27, '#F0204E', y=-0.82, frame=False)
-    for x, z, s in [(-0.34, 1.16, 0.2), (0.3, 1.14, 0.17), (0.0, 1.28, 0.25)]:
-        shard_gem(x, z, s, '#22D8FF' if x else '#B44CFF', y=-0.1, lean=-x * 0.6)
 
 
 @icon((0.22, 0.34, 0.09), (0.78, 0.26, 0.07))
@@ -1197,160 +636,9 @@ def trait_twin():
     brilliant(0, -0.66, 0.22, '#FFB400', y=-0.76, frame=False, glow=0.7)
 
 
-# ---------- deep dig ----------
-
-
-@icon((0.2, 0.28, 0.11), (0.8, 0.62, 0.07), glow=((255, 190, 60), 0.85), bounce=(255, 210, 110), size=176)
-def lantern():
-    """A brass miner's lantern with a live flame: one fills every few cracks and pays for a Deep Dig."""
-    brass, dark, pale = gold(), deep_gold(), pale_gold()
-    L.ring((0, 0.1, 1.16), 0.42, 0.085, brass)  # carry ring
-    L.lathe([(0, 0.62), (0.78, 0.62), (0.7, 0.8), (0.34, 1.02), (0.16, 1.14), (0, 1.16)], brass, seg=48)
-    L.lathe([(0, 0.5), (0.82, 0.5), (0.86, 0.6), (0.82, 0.68), (0, 0.68)], dark, seg=48)
-    # the glass: a glowing amber chimney with a flame standing in front of it
-    L.lathe([(0, -0.72), (0.5, -0.72), (0.68, -0.4), (0.7, 0.0), (0.56, 0.42), (0.44, 0.52), (0, 0.52)],
-            L.candy('#FF9A0E', 0.85, 0.05), seg=48)
-    flame = curve((0.04, 0.4), ((0.1, 0.08), (0.42, -0.04), (0.42, -0.3)), ((0.42, -0.56), (0.22, -0.66), (0, -0.66)),
-                  ((-0.22, -0.66), (-0.42, -0.56), (-0.4, -0.3)), ((-0.38, -0.04), (-0.04, 0.06), (0.04, 0.4)))
-    L.pillow(flame, 0.06, L.candy('#FFE23A', 1.2, 0.1), y=-0.74, bulge=0.12, width=0.2, step=0.035)
-    L.pillow([(x * 0.55, z * 0.55 - 0.24) for x, z in flame], 0.05, L.candy('#FFFBE0', 1.8, 0.1), y=-0.9,
-             bulge=0.08, width=0.12, step=0.025)
-    for x, y in ((-0.66, -0.36), (0.66, -0.36)):  # cage bars
-        L.tube([(x * 0.9, y, -0.74), (x * 1.16, y - 0.06, -0.1), (x * 0.8, y, 0.56)], 0.085, brass)
-    L.lathe([(0, -1.14), (0.82, -1.14), (0.9, -1.02), (0.78, -0.9), (0.62, -0.72), (0, -0.72)], brass, seg=48)
-    L.ring((0, 0, -0.74), 0.62, 0.075, pale, rot=(0, 0, 0))
-    L.ring((0, 0, 0.52), 0.6, 0.065, pale, rot=(0, 0, 0))
-    brilliant(0, -0.95, 0.15, '#19E0E8', y=-0.92, frame=True, glow=0.7)
-
-
 # ---------- control glyphs ----------
 
 GLYPH = dict(size=96, line=4.6, rim=0.45, bloom=0.1, sat=1.14, gloss=0.6, thick=0.045)
-
-
-def cream():
-    return L.candy('#FFE6AE', 0.12, 0.12, 0.05)
-
-
-def button_disc(color, r=1.22):
-    disc(r, 0.3, gold(), bev=0.13)
-    L.pillow(circle(r * 0.83), 0.08, enamel(color, 0.2), y=-0.17, bulge=0.14, width=0.4, step=0.06)
-
-
-def glyph_stroke(path, width, mat_=None, y=0.0, bulge=0.2):
-    L.pillow(L.stroke(path, width), 0.2, mat_ or cream(), y=y, bulge=bulge, width=width * 0.5, step=width * 0.09)
-
-
-@icon(name='close', **GLYPH)
-def close():
-    x = [(-0.74, 0.74), (-0.3, 0), (-0.74, -0.74)]
-    del x
-    a, b = 0.34, 0.86
-    pts = [(-b, b - a), (-b + a, b), (0, a), (b - a, b), (b, b - a), (a, 0), (b, -b + a), (b - a, -b), (0, -a),
-           (-b + a, -b), (-b, -b + a), (-a, 0)]
-    L.pillow(pts, 0.34, cream(), bulge=0.26, width=0.26)
-
-
-@icon(name='help', **dict(GLYPH, size=128))
-def help_():
-    button_disc('#0E9C92')
-    hook = [(-0.38, 0.3), (-0.33, 0.55), (-0.08, 0.68), (0.2, 0.64), (0.38, 0.44), (0.35, 0.2), (0.12, 0.02),
-            (0.02, -0.12), (0.02, -0.26)]
-    glyph_stroke(hook, 0.27, y=-0.44, bulge=0.14)
-    L.pillow(circle(0.18, 0.02, -0.62), 0.18, cream(), y=-0.44, bulge=0.16, width=0.18, step=0.03)
-
-
-@icon(name='info', **dict(GLYPH, size=128))
-def info():
-    button_disc('#1786F0')
-    glyph_stroke([(0, 0.12), (0, -0.55)], 0.34, y=-0.44, bulge=0.14)
-    L.pillow(circle(0.21, 0, 0.55), 0.18, cream(), y=-0.44, bulge=0.18, width=0.2, step=0.03)
-
-
-@icon(name='play', **GLYPH)
-def play():
-    pts = curve((-0.6, 0.9), ((-0.6, 1.08), (-0.42, 1.1), (-0.28, 1.02)), ((0.2, 0.74), (0.66, 0.46), (0.92, 0.18)),
-                ((1.02, 0.06), (1.02, -0.06), (0.92, -0.18)), ((0.66, -0.46), (0.2, -0.74), (-0.28, -1.02)),
-                ((-0.42, -1.1), (-0.6, -1.08), (-0.6, -0.9)), ((-0.6, -0.3), (-0.6, 0.3), (-0.6, 0.9)), steps=8)
-    L.pillow(pts, 0.34, cream(), bulge=0.3, width=0.45)
-
-
-def speaker():
-    horn = [(-1.2, 0.36), (-0.72, 0.36), (-0.04, 0.96), (0.14, 0.9), (0.14, -0.9), (-0.04, -0.96), (-0.72, -0.36),
-            (-1.2, -0.36)]
-    L.pillow(horn, 0.34, cream(), bulge=0.24, width=0.3)
-    L.box((-0.72, -0.14, 0), (0.14, 0.56, 0.82), gold(), bev=0.04)
-
-
-@icon(name='sound-on', **GLYPH)
-def sound_on():
-    speaker()
-    cyan = enamel('#22C8FF', 0.55)
-    for r in (0.6, 1.04):
-        L.pillow(L.stroke(arc_pts(r, -46, 46, 14, 0.06, 0), 0.23), 0.18, cyan, y=-0.05, bulge=0.12, width=0.11,
-                 step=0.028)
-
-
-@icon(name='sound-off', **GLYPH)
-def sound_off():
-    speaker()
-    red = enamel('#FF3A3A', 0.35)
-    for a, b in (((0.46, 0.4), (1.24, -0.4)), ((0.46, -0.4), (1.24, 0.4))):
-        glyph_stroke([a, b], 0.27, red, y=-0.1 - (a[1] > 0) * 0.04, bulge=0.14)
-
-
-def quavers():
-    pink = enamel('#C44CFF', 0.3)
-    glyph_stroke([(-0.42, -0.58), (-0.42, 0.72)], 0.23, pink, y=0.04, bulge=0.1)
-    glyph_stroke([(0.74, -0.32), (0.74, 0.98)], 0.23, pink, y=0.04, bulge=0.1)
-    L.pillow([(-0.52, 0.56), (0.84, 0.84), (0.84, 1.16), (-0.52, 0.88)], 0.26, pink, bulge=0.12, width=0.14)
-    for cx, cz in ((-0.74, -0.66), (0.42, -0.4)):
-        pts = []
-        for i in range(36):
-            a = i / 36 * TAU
-            px, pz = math.cos(a) * 0.45, math.sin(a) * 0.34
-            c, s = math.cos(rad(24)), math.sin(rad(24))
-            pts.append((cx + px * c - pz * s, cz + px * s + pz * c))
-        L.pillow(pts, 0.24, pink, y=-0.08, bulge=0.26, width=0.32)
-
-
-@icon(name='note', **GLYPH)
-def note():
-    quavers()
-
-
-@icon(name='note-off', **GLYPH)
-def note_off():
-    quavers()
-    glyph_stroke([(-1.02, 0.92), (1.02, -0.92)], 0.3, cream(), y=-0.34, bulge=0.1)
-    glyph_stroke([(-0.98, 0.88), (0.98, -0.88)], 0.17, enamel('#FF3A3A', 0.35), y=-0.54, bulge=0.1)
-
-
-@icon(name='haptic', **GLYPH)
-def haptic():
-    before = L.names()
-    L.box((0, 0, 0), (0.98, 0.34, 1.9), cream(), bev=0.2)
-    L.box((0, -0.18, 0.06), (0.72, 0.06, 1.34), enamel('#5A2AD0', 0.35), bev=0.03)
-    L.ball((0, -0.19, -0.76), 0.1, gold(), scale=(1, 0.5, 1))
-    brilliant(0, 0.06, 0.24, '#20E8FF', y=-0.24, frame=False, glow=0.8)
-    grouped(before, rad(-12))
-    cyan = enamel('#22C8FF', 0.55)
-    for s in (-1, 1):
-        for k, h in ((0.82, 0.46), (1.14, 0.28)):
-            glyph_stroke([(s * k, h), (s * (k + 0.1), 0), (s * k, -h)], 0.17, cyan, bulge=0.08)
-
-
-@icon(name='replay', **GLYPH)
-def replay():
-    green = enamel('#19C855', 0.3)
-    glyph_stroke(arc_pts(0.8, 115, -175, 36), 0.36, green, bulge=0.16)
-    a = rad(115)
-    cx, cz = math.cos(a) * 0.8, math.sin(a) * 0.8
-    t = (-math.sin(a), math.cos(a))  # pointing back around the ring
-    n = (math.cos(a), math.sin(a))
-    head = [(cx + t[0] * 0.62, cz + t[1] * 0.62), (cx + n[0] * 0.46 - t[0] * 0.04, cz + n[1] * 0.46 - t[1] * 0.04),
-            (cx - n[0] * 0.46 - t[0] * 0.04, cz - n[1] * 0.46 - t[1] * 0.04)]
-    L.pillow(head, 0.26, green, y=-0.06, bulge=0.16, width=0.2)
 
 
 @icon(name='pin', **GLYPH)
@@ -1362,9 +650,78 @@ def pin():
     L.ball((0, -0.45, 0.42), 0.3, L.candy('#FFF4DC', 0.45), scale=(1, 0.5, 1))
 
 
+# ---------- version 8 ----------
+
+# name: (model, size, mostly shown at, camera tilt, lean, sparks). Sizes are the shown size times 3, 192 at most.
+SET = {
+    'coin': (L.coin, 144, 34, 8, 0, ((0.27, 0.24, 0.09),)),
+    'gem': (L.gem, 144, 34, 12, 0, ((0.3, 0.2, 0.09),)),
+    'key': (L.key, 144, 34, 10, 42, ()),
+    'map': (L.journey_map, 120, 38, 12, 0, ()),
+    'hammers': (L.hammers, 120, 38, 10, 0, ()),
+    'skills': (L.claw_gem, 120, 38, 12, 0, ((0.36, 0.2, 0.09),)),
+    'crystals': (L.crystal_shelf, 120, 38, 10, 0, ((0.4, 0.2, 0.09),)),
+    'goals': (L.medal, 120, 38, 8, 0, ()),
+    'aim': (L.aim, 120, 34, 6, 0, ()),
+    'chest': (L.chest, 192, 48, 20, 0, ()),
+    'gift': (L.gift, 176, 48, 24, 0, ()),
+    'lantern': (L.lantern, 144, 38, 10, 0, ()),
+    'trophy': (L.trophy, 176, 48, 12, 0, ()),
+    'star': (L.star, 144, 34, 0, 0, ()),
+    'xp': (L.xp, 128, 32, 6, 0, ()),
+    'boost': (L.boost, 128, 34, 6, 0, ()),
+    'fever': (L.flame, 144, 38, 4, 0, ()),
+    'streak': (L.streak, 128, 32, 6, 0, ()),
+    'stamp': (L.stamp, 128, 32, 16, 0, ()),
+    'power': (L.power, 144, 38, 10, 0, ()),
+    'fortune': (L.fortune, 192, 64, 6, 0, ()),
+    'buddy': (L.buddy, 144, 38, 10, 0, ()),
+    'settings': (L.settings, 120, 34, 10, 0, ()),
+    'info': (L.info, 96, 28, 4, 0, ()),
+    'help': (L.help_mark, 96, 28, 4, 0, ()),
+    'lock': (L.lock, 128, 32, 8, 0, ()),
+    'shield': (L.shield, 120, 34, 0, 0, ()),
+    'check': (L.check, 96, 28, 4, 0, ()),
+    'close': (L.close, 96, 28, 4, 0, ()),
+    'play': (L.play, 96, 28, 4, 0, ()),
+    'replay': (L.replay, 96, 28, 4, 0, ()),
+    'sound-on': (L.sound_on, 96, 28, 8, 0, ()),
+    'sound-off': (L.sound_off, 96, 28, 8, 0, ()),
+    'note': (L.note, 96, 28, 8, 0, ()),
+    'note-off': (L.note_off, 96, 28, 8, 0, ()),
+    'haptic': (L.haptic, 96, 28, 6, 0, ()),
+}
+LIMIT = 9000
+FINISH = {'gem': {'form': 0.12}, 'crystals': {'form': 0.12}, 'skills': {'form': 0.4}}  # warm shade dulls blue and green stones
+
+
+def draw(name, preview=None):
+    model, size, shown, tilt, lean, sparks = SET[name]
+    scene = rig.reset(view=3.8, tilt=tilt)
+    scene.cycles.samples = 8 if preview else 24
+    scene.cycles.adaptive_threshold = 0.04
+    scene.view_settings.exposure = 0.22
+    objs = model()
+    if lean:
+        L.turn(objs, rad(lean))
+    img = L.finish8(L.shoot(size * (1 if preview else 2)), size, shown, sparks, **FINISH.get(name, {}))
+    if preview:
+        img.save(os.path.join(preview, name + '.png'))
+    else:
+        L.save_under(img, 'icon/' + name, LIMIT)
+    print('icon', name, flush=True)
+
+
 def main(wanted):
+    preview = None
+    if wanted and wanted[0] == '--preview':
+        preview, wanted = wanted[1], wanted[2:]
+        os.makedirs(preview, exist_ok=True)
+    for name in SET:
+        if not wanted or name in wanted:
+            draw(name, preview)
     for name, fn in ICONS.items():
-        if wanted and name not in wanted:
+        if preview or name not in wanted:  # the older set only by name
             continue
         opt = dict(OPTS[name])
         size = opt.pop('size')
