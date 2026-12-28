@@ -1,16 +1,11 @@
 /** A new place, seen once the journey there is over: its picture is hung in the hall, and its Titan passes by outside. */
 import { getTier } from '../../data/catalog';
-import { MOLE_FROM_PLACE } from '../../game/critter';
-import { crackWorth, masteryStars } from '../../game/balance';
-import { RULES, type PlaceRule } from '../../game/placeRules';
-import { sprite, spriteUrl } from '../../render/sprites';
+import { sprite } from '../../render/sprites';
 import { titanFor } from '../../titan/data';
-import { titanFace } from '../../titan/uiEntry';
 import { easeOutBack } from '../art';
 import type { UiContext } from '../dom';
-import type { RewardChip } from '../frame';
+import { placeFacts } from '../placeFacts';
 import { placeSky } from '../travel';
-import { coinIcon, crystalsIcon, geodeIcon, trophyIcon } from '../icons';
 import { baked } from '../prizeStage';
 import { clamp01, easeOut, RUG, spotIn, underneath, type BigScene, type Ctx } from './hall';
 
@@ -24,19 +19,6 @@ const EYE = 0.31;
 const EYES: ReadonlyArray<readonly [left: number, right: number, y: number]> = [
   [0.42, 0.61, 0.5], [0.38, 0.61, 0.39], [0.41, 0.625, 0.48], [0.39, 0.59, 0.49], [0.38, 0.61, 0.38], [0.35, 0.61, 0.37], [0.38, 0.6, 0.41], [0.36, 0.625, 0.465],
 ];
-
-const moleIcon = (): string => {
-  const url = spriteUrl('critter/mole-0');
-  return url ? `<img alt="" src="${url}">` : trophyIcon();
-};
-
-/** The one new thing a place brings, in two or three words. */
-function newHere(place: number): RewardChip {
-  const rule = (Object.keys(RULES) as PlaceRule[]).find((r) => RULES[r].place === place);
-  if (place === MOLE_FROM_PLACE) return { icon: moleIcon(), word: 'New here: the mole' };
-  if (rule) return { icon: geodeIcon(), word: `New here: ${RULES[rule].name.toLowerCase()}` };
-  return { icon: crystalsIcon(), word: 'Six new crystals' };
-}
 
 const mix = (a: string, b: string, k: number): string => {
   const at = (c: string, i: number): number => parseInt(c.slice(i, i + 2), 16);
@@ -216,28 +198,13 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
   ctx.restore();
 }
 
-/** What a place brings: its pay, its new thing and its Titan. The journey there tells them (travel.ts). */
-export function placeFacts(ui: UiContext, tier: number): RewardChip[] {
-  const { hammerLevel, tierCracks } = ui.engine.state();
-  const worth = (n: number): number => crackWorth({
-    tier: n, hammerLevel, stars: masteryStars(tierCracks[n - 1] ?? 0), globalMult: ui.engine.coinMultiplier(),
-  });
-  const more = tier > 1 ? worth(tier) / Math.max(1, worth(tier - 1)) : 1;
-  const said = more >= 3 ? String(Math.round(more)) : more.toFixed(1).replace(/\.0$/, '');
-  return [
-    { icon: coinIcon(), word: more > 1.05 ? `Rocks pay ${said} times more` : 'Richer rocks' },
-    newHere(tier),
-    ...(titanFor(tier) ? [{ icon: titanFace(tier, false), word: 'A Titan sleeps here' }] : []),
-  ];
-}
-
 export function placeScene(ui: UiContext, tier: number, calm: boolean): BigScene {
   const t = getTier(tier);
   return {
     kicker: 'New place',
     title: t.place,
     lines: [],
-    chips: placeFacts(ui, tier),
+    chips: placeFacts(ui.engine, tier),
     hue: t.accent,
     strikeAt: HUNG,
     art: ['hammer/shop_', ...(titanFor(tier) ? [`titan/head-${tier}`] : [])],
