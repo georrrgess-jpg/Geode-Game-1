@@ -55,6 +55,8 @@ interface Counter {
 }
 
 interface Toast {
+  /** Where a tap on it leads. */
+  go?: () => void;
   key: string;
   icon: string;
   title: string;
@@ -390,7 +392,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const toasts = new Map<string, () => void>();
   let toastNode: HTMLElement | null = null;
 
-  function toast(key: string, icon: string, title: string, text: string, more: Pick<Toast, 'rich' | 'shown'> = {}, seconds = TOAST_SECONDS): void {
+  function toast(key: string, icon: string, title: string, text: string, more: Pick<Toast, 'rich' | 'shown' | 'go'> = {}, seconds = TOAST_SECONDS): void {
     dropToasts(key);
     while (toasts.size >= 4) {
       const oldest = toasts.keys().next().value!;
@@ -428,7 +430,15 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const said = toastNode.querySelector('b')!;
     if (item.rich) said.innerHTML = item.text;
     else said.textContent = item.text;
-    toastHost.appendChild(toastNode);
+    const node = toastNode;
+    if (item.go) {
+      node.classList.add('is-door');
+      node.setAttribute('role', 'button');
+      node.dataset.testid = 'toast-door';
+      node.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      node.addEventListener('click', (ev) => { ev.stopPropagation(); dropToasts(item.key); item.go!(); });
+    }
+    toastHost.appendChild(node);
     shell.setAttribute('data-toast', '');
     item.shown?.();
   }
@@ -842,7 +852,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (!welcomed && sessionAge < 10) {
       welcomed = true;
       greeting = WELCOME_SECONDS;
-      toast('eggs', `<span class="toast-ico">${placeEggIcon()}</span>`, 'Welcome back!', `${eggsLaid === 1 ? 'An egg waits' : `${eggsLaid} eggs wait`} in the nest`, {
+      // on a low stage the nest may have given its place to a dish: then the line itself is the way to the egg
+      const away = nest.node.hidden;
+      const eggs = eggsLaid === 1 ? 'your egg' : `your ${eggsLaid} eggs`;
+      toast('eggs', `<span class="toast-ico">${placeEggIcon()}</span>`, 'Welcome back!', away ? `Tap to see ${eggs}` : `${eggsLaid === 1 ? 'An egg waits' : `${eggsLaid} eggs wait`} in the nest`, {
+        ...(away ? { go: () => open('buddies', {}, false) } : {}),
         // it may have to wait for the title or another line
         shown: () => { greeting = WELCOME_SECONDS; },
       }, WELCOME_SECONDS);

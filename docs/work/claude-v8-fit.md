@@ -8,7 +8,7 @@
 - Run: `npx playwright test overlap scroll` for two phones; `LAYOUT_FULL=1` for all sizes and ten minutes at 390x745; `FIT_ONLY=vault,hatch` for a part; `FIT_SHOTS=dir` for a picture of every fault.
 - What may cross an edge is named in `fit.ts` (`AIR`): light, dust, wallpaper. Anything else there needs a reason beside it.
 - Known exceptions, by design: a moment (`.mo`) draws a curtain over the stage, so what lies under it is not a neighbour; the sum of a crack has its row over the foot of the dish.
-- One more, chosen for want of room: `MEGA GEODE!` and `GOLDEN!` may touch the crown of the rock for a moment, never its face.
+- One more, chosen for want of room: `MEGA GEODE!`, `GOLDEN!` and the grade of a blow may touch the crown of the rock for a moment, never its face.
 - A hint (`.tut-nudge`) waits while something is being told (rule in `src/ui/bench.css`), and the evenings watch it.
 - A track two pixels taller than its frame looks right and still scrolls: the pass came back with that, and only `scroll.spec.ts` saw it. After a change to a list, run it with `FIT_ONLY`.
 - Open, in files of others: tall worn skins go under the header at the blow (`src/render/hammerSwing.ts`, `tune()`).

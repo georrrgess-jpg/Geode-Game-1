@@ -418,6 +418,20 @@ for (const [width, height] of SIZES) {
   });
 }
 
+test('where the nest has given its place to a dish, the greeting itself leads to the eggs', async ({ page }) => {
+  await boot(page, { width: 320, height: 568, save: { ...player('early'), chestsReady: 1 } });
+  const door = page.getByTestId('toast-door');
+  await expect.poll(async () => { await pass(page, 250); return door.count(); }, { timeout: 30_000 }).toBe(1);
+  await pass(page, 400);
+  await expect(page.getByTestId('nest')).toBeHidden();
+  await expect(door).toContainText('Tap to see your');
+  expect((await door.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await door.click();
+  await pass(page, 600);
+  await expect(page.locator('.sheet-buddies')).toBeVisible();
+  await expect(door).toHaveCount(0);
+});
+
 test('Gold Fever and the sign of the place never share their words', async ({ page }) => {
   for (const [width, height] of SIZES) {
     await boot(page, { width, height, save: player('late') });
