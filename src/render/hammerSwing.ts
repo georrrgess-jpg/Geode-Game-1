@@ -75,13 +75,16 @@ const SIZE = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12,
 function bulkOf(id: string | null): Bulk {
   const meta = id ? SKIN_META[id] : undefined;
   if (!id || !meta) return PLAIN;
-  const size = SIZE[skinById(id)?.rarity ?? 'COMMON'] / 100;
+  const rarity = skinById(id)?.rarity ?? 'COMMON';
+  const finest = rarity === 'PRIMORDIAL';
+  const size = SIZE[rarity] / 100;
   const box = meta.parts.head ?? meta.parts.body;
   const [left, width] = box ? [box[0], box[2]] : [-50, 100];
   const side = meta.view[2]; // wings, fish and planets reach past the head
   return {
     long: Math.max(width, side * 0.56) * size, // wing tips may pass under the header
-    wide: Math.max(width, side * 0.76) * size,
+    // a Primordial is seen to be the biggest at rest: its splinters and claw tips may pass over the rock's edge
+    wide: (finest ? side * 0.62 : Math.max(width, side * 0.76)) * size,
     right: Math.max(left + width, side * 0.4) * size,
     high: (side / 2 - meta.view[1] - HEAD * 100) * size,
   };

@@ -1553,18 +1553,36 @@ def fur(dark, base, light, scale=0.16):
     return _textured([(0.34, dark), (0.5, base), (0.66, light)], (scale, scale, scale * 2.4), 0.78, bump=0.9, detail=7)
 
 
+def strands(x, z, r, material, y=0.0, sc=(1, 1, 1), count=1500, length=3.4, comb=(0, 0, -1), **kw):
+    """Fur over a ball(): the same short strands the mole wears."""
+    import critter
+    return critter.fur((x, y, z), tuple(r * k for k in sc), material, count=count, length=length, comb=comb, unit=1, **kw)
+
+
+def coat(dark, base, light, **kw):
+    """A flatter colour for the strands themselves: each one is a single tone."""
+    return _textured([(0.3, dark), (0.5, base), (0.7, light)], (0.3, 0.3, 0.3), 0.7, bump=0.0, detail=3)
+
+
+GINGER, CREAM = ('#E8801F', '#FF9E3E', '#FFC06C'), ('#F2DCB4', '#FFF2D8', '#FFFCF0')
+
+
 def cat_head(happy):
     reset(tilt=4, ambient=0.75, samples=36, key=2.5)
     orange = fur('#E0741C', '#FF9C3C', '#FFC270')
     cream = fur('#F0D8B0', '#FFF2DA', '#FFFDF4', 0.25)
     stripe = fur('#9C440C', '#C86018', '#E07824')
     ball(0, 0, 25, orange, 0, (1.14, 0.8, 0.93))
+    strands(0, 0, 25, coat(*GINGER), 0, (1.12, 0.79, 0.91), 2600, 4.2, keep=lambda d: not (abs(d.x) < 0.8 and d.z < 0.42 and d.y < -0.45), seed=3)
     for d in (-1, 1):
         prism([(d * 8, 14), (d * 29, 3), (d * 27, 31)], orange, 2, 9, 4)
         prism([(d * 14, 15), (d * 25, 9), (d * 24.5, 25)], mat('#FF8CA4', 0.6), -4, 3, 1.2)
         for dz in (-1, -8):
-            ball(d * 24, dz - 2, 6, orange, -3, (1.45, 0.7, 0.7))
+            ball(d * 23, dz - 2, 6, orange, -3, (1.3, 0.7, 0.7))
+            strands(d * 23, dz - 2, 6, coat(*GINGER), -3, (1.3, 0.7, 0.7), 240, 4.4, comb=(d, 0, -0.35), seed=5)
         ball(d * 7, -11, 9.5, cream, -15.5, (1.1, 0.8, 0.82))
+        strands(d * 7, -11, 9.5, coat(*CREAM), -15.5, (1.1, 0.8, 0.82), 700, 2.8, comb=(d, 0, -0.5), seed=6,
+                keep=lambda q, d=d: q.x * d > 0.05)
         ex, ez = d * 11.5, 1.5
         if happy:
             flat_tube([(ex - 6, ez - 2), (ex - 3, ez + 2.4), (ex, ez + 3.4), (ex + 3, ez + 2.4), (ex + 6, ez - 2)], 1.5,
@@ -1591,17 +1609,32 @@ def cat_parts():
     orange = lambda: fur('#E0741C', '#FF9C3C', '#FFC270')  # noqa: E731
     cream = lambda: fur('#F0D8B0', '#FFF2DA', '#FFFDF4', 0.25)  # noqa: E731
     reset(tilt=4, ambient=0.75, samples=32, key=2.5)
-    ball(0, -2, 23, orange(), 0, (1.1, 0.8, 0.96))
-    ball(0, -4, 13, cream(), -13, (0.9, 0.6, 1.1))
+    # sitting up: sloping shoulders, two forelegs, a bib of long fur
+    ball(0, -4, 22, orange(), 0, (1.02, 0.8, 1.04))
+    strands(0, -4, 22, coat(*GINGER), 0, (1.02, 0.8, 1.04), 2200, 4.4, seed=2)
+    stripe = coat('#A84C10', '#C8641C', '#DA7826')
+    for d in (-1, 1):
+        for k, z in enumerate((4, -5)):
+            strands(d * (19 - k * 0.5), z, 4.4, stripe, -9, (1.1, 0.8, 0.5), 160, 4.6, comb=(-d * 0.8, 0, -0.7), seed=4 + k)
+        tube([(d * 11, -14, -6), (d * 11.5, -17, -18), (d * 11, -18, -30)], 6.4, orange(), smooth=True)
+        strands(d * 11.2, -16, 7, coat(*GINGER), -15.5, (0.98, 1.0, 1.7), 700, 3.6, seed=8)
+    ball(0, 0, 11, cream(), -14, (1.05, 0.7, 1.25))
+    strands(0, 1, 11.5, coat(*CREAM), -14, (1.1, 0.75, 1.3), 900, 6.4, seed=9)
     render('cat-body', -28, 28, -28, 24, 140, outline=2.0, quality=80)
     reset(tilt=4, ambient=0.75, samples=32, key=2.5)
     m = orange()
     tube([(0, 0, 0), (-18, 0, 5), (-22, 0, 22), (-17, 0, 40)], 6.2, m, smooth=True)
     ball(-17, 40, 6.2, cream(), 0, (1, 1, 1.15))
+    for i in range(9):  # fluffier towards the tip
+        t = i / 8
+        x, z = (-6 - 13 * t * 1.6, 1.2 + 6 * t) if t < 0.5 else (-20.6 + 3.4 * (t - 0.5) * 2, 9 + 30 * (t - 0.5) * 2)
+        strands(x, z, 6.4 + t * 1.2, coat(*(GINGER if i % 3 or i > 6 else ('#A84C10', '#C8641C', '#DA7826'))) if i < 7 else coat(*CREAM), 0,
+                (1, 1, 1), 320, 4.2, comb=(-1, 0, 0.3) if t < 0.5 else (0.1, 0, 1), seed=20 + i)
     render('cat-tail', -30, 8, -8, 50, 100, outline=2.0, quality=80)
     reset(tilt=8, ambient=0.7, samples=32, key=2.6)
     m = cream()
     ball(0, 0, 9.5, m, 0, (1, 0.9, 0.9))
+    strands(0, 1, 9, coat(*CREAM), 0, (1, 0.9, 0.86), 500, 2.4, seed=11, keep=lambda d: d.z > -0.2)
     for d in (-1, 0, 1):
         ball(d * 5.4, -3.6, 3.6, m, -6)
         ball(d * 2.7, -5, 0.5, mat('#C08858'), -9.4, (1, 1, 5), 2)
@@ -1665,19 +1698,30 @@ def ivy():
 def wing():
     """One butterfly wing pair (the right half), in pearl so the canvas can tint it."""
     reset(tilt=0, ambient=0.75, samples=32, key=2.4, rims=False)
-    pearl = mat('#E8E8EC', 0.2, coat=0.7)
-    deep = mat('#A8A8B4', 0.25, coat=0.7)
+    pearl, deep, rim = mat('#F2F2F4', 0.25, coat=0.7), mat('#C4C4CC', 0.3, coat=0.7), mat('#54545E', 0.4, coat=0.4)
     def lobe(p0, p1, p2, p3):
         """A rounded wing outline from the body and back, as one smooth loop."""
         return [tuple((1 - t) ** 3 * p0[k] + 3 * (1 - t) ** 2 * t * p1[k] + 3 * (1 - t) * t * t * p2[k] + t ** 3 * p3[k]
                       for k in (0, 1)) for t in (i / 30 for i in range(31))]
 
-    prism(lobe((1, 1), (5, 25), (29, 26), (20, 6)) + lobe((20, 6), (17, 0), (9, 0), (2, 0))[1:], pearl, 0, 1.6, 0.6)
-    prism(lobe((1, -1), (15, 2), (23, -12), (11, -16)) + lobe((11, -16), (4, -18), (2, -8), (1, -3))[1:], deep, 0.4, 1.6, 0.6)
-    for x, z, r in ((14, 11, 3.4), (10, -8, 2.2), (19, 16, 1.2)):
-        ball(x, z, r, glow_mat('#FFFFFF', 1.1), -1.4, (1, 0.4, 1))
-    for pts in (((1, 1), (10, 8), (19, 17)), ((1, 1), (11, 2), (19, 7)), ((1, -1), (9, -7), (13, -13))):
-        flat_tube(pts, 0.5, mat('#6C6C7C'), -1.2, False, True)
+    top = lobe((1, 1), (5, 25), (29, 26), (20, 6)) + lobe((20, 6), (17, 0), (9, 0), (2, 0))[1:]
+    low = lobe((1, -1), (15, 2), (23, -12), (11, -16)) + lobe((11, -16), (4, -18), (2, -8), (1, -3))[1:]
+
+    def shrink(pts, k, cx, cz):
+        return [(cx + (x - cx) * k, cz + (z - cz) * k) for x, z in pts]
+
+    prism(top, rim, 0, 1.6, 0.6)
+    prism(shrink(top, 0.82, 9, 8), pearl, -0.7, 1.4, 0.5)
+    prism(low, rim, 0.4, 1.6, 0.6)
+    prism(shrink(low, 0.8, 7, -7), deep, -0.3, 1.4, 0.5)
+    for pts in (((3, 3), (8, 11), (12, 18)), ((3, 3), (12, 8), (19, 14)), ((3, 2), (11, 3), (18, 7)), ((3, -3), (9, -6), (14, -8)),
+                ((3, -3), (6, -9), (10, -13))):
+        flat_tube(pts, 0.34, rim, -1.6, False, True)
+    for x, z, r in ((14.5, 11.4, 2.3), (10.2, -8.6, 1.7)):
+        ball(x, z, r, rim, -1.5, (1, 0.4, 1))
+        ball(x, z, r * 0.6, glow_mat('#FFFFFF', 1.0), -2.2, (1, 0.4, 1))
+    for x, z in ((21.2, 17.4), (22, 13.4), (18.4, 20), (14.6, -13.6)):
+        ball(x, z, 0.75, glow_mat('#FFFFFF', 1.0), -1.6, (1, 0.4, 1), sub=2)
     render('wing', 0, 24, -17, 23, 72, outline=1.3, quality=84)
 
 

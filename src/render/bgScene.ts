@@ -11,7 +11,7 @@ import { benchSteps, paintBench } from './bgBench';
 import { paintFrame, paintTrimmings } from './bgFrame';
 import { Lamp, type LampState, flicker, paintHook } from './bgLamp';
 import {
-  awningShade, paintPlaceAwning, paintPlaceBack, paintPlaceFallback, paintPlaceFront, placeArtReady, placeFit, placeFrontReady,
+  awningShade, paintPlaceAwning, paintPlaceBack, paintPlaceFallback, paintPlaceFront, placeArtReady, placeFit, placeFrontReady, placeMark,
   placeLook,
 } from './bgPlace';
 import { type Sprite, put, sprite } from './bgSprite';
@@ -44,7 +44,6 @@ export class Scene {
   private far: HTMLCanvasElement | null = null;
   private near: HTMLCanvasElement | null = null;
   private sign: PlaceSign | null = null;
-  private hem = 0;
   /** When it was first shown at rest. */
   private since = Infinity;
   /** The glazing and whatever else crosses the glass, re-laid over the moving scenery. */
@@ -134,7 +133,6 @@ export class Scene {
         if (!this.hasBack) paintPlaceFallback(ctx, g, where);
       },
       () => {
-        this.calmZone(ctx);
         // a rack behind the rock has nothing to stand on until the ground is there
         if (this.hasBack || !g.shelf.rack) this.shelf(ctx);
         // and is only glimpsed between two rocks: what moves on it is painted once, holding still
@@ -166,19 +164,18 @@ export class Scene {
   private farFit(): FarFit {
     const g = this.geo;
     const f = placeFit(g);
-    this.hem = f.hem;
     const zoom = 1 + (this.pad * 2) / g.W;
-    return { k: f.k * zoom, x: g.W / 2 + (f.x - g.W / 2) * zoom, y: f.mark.y + (f.y - f.mark.y) * zoom };
+    return { k: f.k * zoom, x: g.W / 2 + (f.x - g.W / 2) * zoom, y: f.pin + (f.y - f.pin) * zoom };
   }
 
   private scenery(ctx: Ctx): boolean {
     const g = this.geo;
     const zoom = 1 + (this.pad * 2) / g.W;
-    const { mark } = placeFit(g);
+    const { pin } = placeFit(g);
     ctx.save();
-    ctx.translate(g.W / 2, mark.y);
+    ctx.translate(g.W / 2, pin);
     ctx.scale(zoom, zoom);
-    ctx.translate(-g.W / 2, -mark.y);
+    ctx.translate(-g.W / 2, -pin);
     const done = paintPlaceBack(ctx, g, this.where);
     ctx.restore();
     return done;
@@ -198,7 +195,6 @@ export class Scene {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, pad * dpr, -y0 * dpr);
     this.scenery(ctx);
-    this.calmZone(ctx);
     awningShade(ctx, g, pad);
     ao(ctx, -pad, g.backY - 20 * g.s, g.W + pad * 2, 20 * g.s, 'bottom', 0.5);
     this.lighting(ctx, pad);
@@ -320,10 +316,8 @@ export class Scene {
     lifted(ctx, s, () => place(ctx, art(`shelf-${this.era}`), FRAMES.shelf, x, y, u));
   }
 
-  /** A soft pool of shade behind the geode, ringed with warm light, so shells and crystals pop. */
+  /** Indoors: a soft pool of shade behind the geode, ringed with warm light, so shells and crystals pop. */
   private calmZone(ctx: Ctx): void {
-    // a place brings its own pool of light or shade (bgPlace.ts)
-    if (this.where) return;
     const g = this.geo;
     ctx.save();
     ctx.beginPath();
@@ -359,8 +353,9 @@ export class Scene {
     const s = g.s;
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    glow(ctx, g.lamp.x - 14 * s, g.lamp.y + 30 * s, (this.era === 0 ? 160 : 130) * s, p.glow,
-      (this.where ? 0.2 : 0.3) * p.glowAlpha);
+    // out of doors it stays at the side: the clearing behind the rock is meant to be deep
+    glow(ctx, g.lamp.x - (this.where ? 0 : 14) * s, g.lamp.y + 30 * s, (this.where ? 80 : this.era === 0 ? 160 : 130) * s, p.glow,
+      (this.where ? 0.16 : 0.3) * p.glowAlpha);
     ctx.restore();
     this.vignette(ctx, pad);
     // The strips behind the HUD and the dock fall into shadow.
@@ -508,8 +503,6 @@ export class Scene {
     this.sign.draw(ctx, tm, seen, dx, dy);
     ctx.globalAlpha = A;
     ctx.drawImage(this.near, 0, y0, g.W, y1 - y0);
-    this.sign.front(ctx, tm, seen, dx, this.hem);
-    ctx.globalAlpha = A;
     // the header and the bench hide the rest of the scenery: those parts come from the whole picture
     const { width: w, height: h } = this.base;
     if (y0 > 0) ctx.drawImage(this.base, 0, 0, w, y0 * dpr, 0, 0, g.W, y0);
@@ -527,9 +520,14 @@ export class Scene {
     this.lamp.draw(ctx, tm, lamp, A);
   }
 
+  /** Where the landmark of the place is on screen, and how far round it a tap counts and its light reaches. */
+  landmark(): { x: number; y: number; r: number } {
+    return placeMark(this.farFit(), this.where);
+  }
+
   /** The landmark's reaction, `age` seconds after the tap, or its greeting to somebody who arrives. */
   answer(ctx: Ctx, age: number, calm: boolean, greet: boolean): void {
-    const { x, y, r } = placeFit(this.geo).mark;
+    const { x, y, r } = this.landmark();
     this.drift?.answer(ctx, x, y, r, age, ctx.globalAlpha, calm, greet);
   }
 

@@ -44,7 +44,7 @@ const OLD: Record<string, object> = {
   late: {
     version: 2, tutorial: 99, coins: 9e12, gems: 9000, lifetimeCoins: 4e13, hammerLevel: 95, luckLevel: 45, chiselLevel: 22, unlockedTier: 9, selectedTier: 8,
     artisanLevel: 46, artisanXp: 900, claimedLevels: [2, 3], totalCracks: 7000, chestsReady: 9, chestCharge: 3, discovered: everything, radiant: radiant(1, 2),
-    vault: vault7({ keys: 40, keysEarned: 500, keysSpent: 460, opens: 460, owned: Object.fromEntries(SKINS.map((s, i) => [s.id, 1 + (i % 9)])), sinceCelestial: 190, dust: 7000, dustEarned: 9000, dustSpent: 2000 }),
+    vault: vault7({ keys: 40, keysEarned: 500, keysSpent: 460, opens: 460, owned: Object.fromEntries(SKINS.filter((s) => s.rarity !== 'PRIMORDIAL').map((s, i) => [s.id, 1 + (i % 9)])), sinceCelestial: 190, dust: 7000, dustEarned: 9000, dustSpent: 2000 }),
   },
   v6: {
     version: 2, tutorial: 99, coins: 500_000, gems: 300, lifetimeCoins: 4e7, hammerLevel: 25, luckLevel: 12, chiselLevel: 6, unlockedTier: 3, selectedTier: 3, artisanLevel: 14,

@@ -7,6 +7,9 @@ import meta from './moonmoth.meta';
 /** After a Perfect she throws her wings wide and takes her time to fold them again: 0..1. */
 const flare = (since: number): number => clamp(since / 0.12, 0, 1) * clamp((1.9 - since) / 0.9, 0, 1);
 
+/** Moonlight on the open wings at a Perfect: a third of a second, as the head comes back into the picture. */
+const moonlit = (since: number): number => clamp((since - 0.16) / 0.08, 0, 1) * clamp((0.48 - since) / 0.2, 0, 1);
+
 export default {
   def: { id: 'moonmoth', name: 'Moon Moth', rarity: 'EPIC', blurb: 'She follows the lamp.' },
   meta,
@@ -23,16 +26,30 @@ export default {
     const breath = 0.5 + 0.5 * Math.sin(run * 1.15) * (1.4 - 0.4 * Math.sin(run * 1.15) ** 2);
     const open = lerp(lerp(0.8, 0.94, breath) - 0.24 * p.down, 1.05, wide) * (0.84 + 0.16 * p.spread);
     const lift = (breath - 0.5) * 0.07 - 0.12 * wide + 0.16 * p.down;
+    const moon = p.ghost || p.still ? 0 : p.menu ? moonlit(run % 6) : mood.fine ? moonlit(mood.since) : 0;
     const lamp = clamp(0.5 + 0.35 * (1 - breath) + wide * 0.6 + 0.04 * Math.sin(run * 11), 0, 1.3);
     if (!p.ghost) {
-      soft(c, 0, -92, 88, '#0a4a44', 0.4);
-      soft(c, 0, -104, 70, '#8cffcc', 0.16 + 0.26 * wide);
+      soft(c, 0, -98, 92, '#06302e', 0.42);
+      // dusk behind each pair of wings: pale mint would melt into a pale wall
+      for (const side of [1, -1]) soft(c, side * 34 * open, -114, 66, '#04282a', 0.6);
+      soft(c, 0, -104, 70, '#8cffcc', 0.08 + 0.26 * wide);
     }
     for (const side of [1, -1]) {
       c.save();
       c.scale(side, 1);
       swung(p, 'hind', -4, -102, -lift * 0.7 + 0.03 * Math.sin(run * 1.15 - 0.9), open, 1);
       swung(p, 'fore', -4, -108, lift, open, 1);
+      if (moon > 0.02) {
+        // the wings once more, as light: it keeps to their shape and needs no picture of its own
+        const base = c.globalAlpha;
+        c.globalAlpha = base * 0.6 * moon; // the veins still show
+        additive(c, () => {
+          swung(p, 'hind', -4, -102, -lift * 0.7 + 0.03 * Math.sin(run * 1.15 - 0.9), open, 1);
+          swung(p, 'fore', -4, -108, lift, open, 1);
+          soft(c, 30 * open, -118, 40, '#d8fff0', 0.6);
+        });
+        c.globalAlpha = base;
+      }
       c.restore();
     }
     at(p, 'haft');

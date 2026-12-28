@@ -490,11 +490,18 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const n = f.el;
     const { actions } = f;
     const cards = opens.map((u) => el('span', 'rw-unlock', `<i>${u.icon}</i><b>${u.text}</b>`));
+    // what does not lie in the hand: an egg is in the nest, and a thing that is still being made comes by itself
+    const eggs = got.filter((r) => r.kind === 'egg').length;
+    const notes = [
+      ...(eggs ? [eggs > 1 ? `${eggs} eggs are in your nest` : 'An egg is in your nest'] : []),
+      ...got.flatMap((r) => (r.follows ? [`${r.follows} follows later, free`] : [])),
+    ];
     if (cards.length) {
       const row = el('div', 'rw-unlocks');
       row.append(el('small', '', 'Now open'), ...cards);
       f.foot.insertBefore(row, actions);
     }
+    if (notes.length) f.foot.insertBefore(el('p', 'rw-notes', notes.join('<br>')), actions);
     actions.appendChild(el('p', 'rw-hint'));
     f.fit();
     const badge = el('div', 'rs-badge');

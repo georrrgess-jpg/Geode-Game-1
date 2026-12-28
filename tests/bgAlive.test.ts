@@ -38,10 +38,9 @@ describe.each(Array.from({ length: MAX_TIER }, (_, i) => i + 1))('the life of pl
   const sign = new PlaceSign(g, placeFit(g), tier, 2);
 
   it('moves without a bad number, and stays a small number of pictures', () => {
-    for (let t = 0; t < 40; t += 0.37) {
+    for (let t = 0; t < 70; t += 0.37) {
       drawn = 0;
       sign.draw(ctx, t, 1, 3, 1);
-      sign.front(ctx, t, 1, 3, g.top + 30);
       expect(drawn).toBeGreaterThan(0);
       expect(drawn).toBeLessThanOrEqual(48);
     }

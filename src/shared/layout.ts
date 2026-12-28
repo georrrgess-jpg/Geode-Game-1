@@ -28,7 +28,7 @@ export interface Stage {
   helpers: Array<{ x: number; y: number; size: number }>;
   /** Everything that hangs beside the rock (stage buttons, streak): shell px like the rest. */
   side: { chest: Box; dig: Box; nest: Box; streak: Box; vault: Box; /** Room for the nest only while a dish above it is away. */ tight: boolean };
-  /** The small sign of what is special about the rock, on the stand's right foot. */
+  /** The small sign of what is special about the rock, over its right shoulder. */
   sign: { x: number; y: number; r: number };
   /** Anchor for rising grade and coin text. */
   floatText: Point;
@@ -157,7 +157,7 @@ export function computeStage(l: Layout): Stage {
       { x: gx + r * 1.05, y: shelfY, size: small },
     ],
     side,
-    sign: { x: gx + r * 0.93, y: Math.min(gy + r * 0.74, bar.y - barH * 0.25 - 17), r: 14 },
+    sign: { x: gx + r * 0.94, y: Math.max(gy - r * 0.86, wide ? 0 : y + NEWS_TOP + newsH + 17), r: 14 },
     floatText: { x: gx, y: Math.max(gy - r * 1.18, y + clearTop + 10) },
     news: wide
       ? { x: 6, y: y + h * 0.56, w: Math.min(w * 0.3, gx - r - 16), h: 58 }

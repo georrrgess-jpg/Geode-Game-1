@@ -213,16 +213,16 @@ function backdrop(c: Ctx, rarity: SkinRarity, size: number, t: number): void {
     return;
   }
   const star = rarity === 'CELESTIAL';
-  soft(c, 0, 0, r, star ? '#6a40ff' : '#ff9010', 0.66);
+  soft(c, 0, 0, r, star ? '#1f4fd8' : '#ff9010', 0.66);
   additive(c, () => {
     if (star) {
-      const cols = ['#30ffa8', '#30c8ff', '#9a6cff', '#ff5cc8'];
+      const cols = ['#8fe9ff', '#30c8ff', '#5f8cff', '#dff6ff'];
       cols.forEach((col, i) => rays(c, 0, 0, r * 0.12, r * 0.98, 4, col, 0.2, t * 0.22 + (i * Math.PI) / 8));
     } else {
       rays(c, 0, 0, r * 0.12, r * 0.98, 12, '#ffc850', 0.24, t * 0.2);
     }
   });
-  soft(c, 0, 0, r * 0.62, star ? '#ff6ab8' : '#ffd060', 0.4);
+  soft(c, 0, 0, r * 0.62, star ? '#9fdcff' : '#ffd060', 0.4);
 }
 
 /** Animated portrait centred at (x, y) inside a size x size box. */

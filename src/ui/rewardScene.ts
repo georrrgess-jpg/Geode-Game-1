@@ -392,6 +392,7 @@ const OBJECTS: Record<PrizeObject, { art: string; icon: () => string; heap?: Rea
   workshop: { art: '', icon: workshopIcon },
   egg: { art: 'egg', icon: () => EGG_SVG },
   dust: { art: 'dust', icon: shardIcon },
+  forge: { art: '', icon: hammersIcon },
 };
 
 /** A prize as a thing that can stand on a table: a heap of coins, a key, an egg. */
@@ -437,6 +438,8 @@ export function prizeWords(r: Reward, tier: number): [string, string] {
     case 'hammer': return ['New', 'hammer'];
     case 'skin': return ['New', 'skin'];
     case 'workshop': return ['New', 'bench'];
+    case 'egg': return many ? [`${r.amount}`, 'eggs'] : ['Egg', r.epic ? 'epic' : 'for the nest'];
+    case 'forge': return ['+1', 'forge step'];
   }
 }
 

@@ -6,6 +6,8 @@ import type { GoalType, GoalView, Reward } from '../shared/types';
 import { paintChest } from './art';
 import { burst, button, centreIn, el, flyIcons, pop } from './dom';
 import type { SheetFactory } from './drawers';
+import type { FirstGoal } from '../game/firstGoals';
+import { FIRST_HOW, FIRST_ICON, goalNow } from './goalNow';
 import {
   checkIcon, coinIcon, flameIcon, gemIcon, geodeIcon, goalsIcon, hammerIcon, hammersIcon, starIcon, crystalsIcon,
   trophyIcon,
@@ -103,18 +105,18 @@ export const goalsSheet: SheetFactory = (ctx) => {
   };
 
   /** Short quests are counted out pip by pip; long ones fill a bar. */
-  const meter = (goal: GoalView): HTMLElement => {
-    const have = Math.min(goal.progress, goal.def.target);
+  const meter = (progress: number, target: number): HTMLElement => {
+    const have = Math.min(progress, target);
     const box = el('div', 'gq-meter');
-    if (goal.def.target <= 10) {
-      const pips = el('ol', 'gq-pips', Array.from({ length: goal.def.target },
+    if (target <= 10) {
+      const pips = el('ol', 'gq-pips', Array.from({ length: target },
         (_, i) => `<li class="${i < have ? 'is-on' : i === have ? 'is-next' : ''}"></li>`).join(''));
       pips.setAttribute('aria-hidden', 'true');
       box.appendChild(pips);
     } else {
-      box.appendChild(bar(ratioOf(goal), { tone: 'gold' }).node);
+      box.appendChild(bar(have / Math.max(1, target), { tone: 'gold' }).node);
     }
-    box.appendChild(el('b', '', `${formatNum(have)} / ${formatNum(goal.def.target)}`));
+    box.appendChild(el('b', '', `${formatNum(have)} / ${formatNum(target)}`));
     return box;
   };
 
@@ -126,6 +128,17 @@ export const goalsSheet: SheetFactory = (ctx) => {
     return dial;
   };
 
+  /** One of the first ten of a new game. It pays nothing by itself, so the thing to do stands on the stage. */
+  const firstCard = (goal: FirstGoal): HTMLElement => {
+    const li = el('li', 'gq-card is-hero is-first', '', 'goal-card-first');
+    li.appendChild(badge('Do this next', 'green', 'kit-flag'));
+    li.appendChild(el('div', 'gq-show', `<i class="gq-rays"></i><span class="gq-loot"><span class="gq-prize">${FIRST_ICON[goal.id]()}</span></span>`));
+    const words = el('div', 'gq-body', `<h3>${goal.title}</h3><p>${FIRST_HOW[goal.id]}</p>`);
+    li.append(words);
+    if (goal.need > 1) li.append(meter(goal.have, goal.need));
+    return li;
+  };
+
   /** The quest closest to paying: its prize on a lit stage, its progress big. */
   const heroCard = (goal: GoalView, tier: number): HTMLElement => {
     const li = el('li', `gq-card is-hero${goal.done ? ' is-done' : ''}`, '', `goal-card-${goal.slot}`);
@@ -134,7 +147,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
     const head = el('div', 'gq-head');
     head.append(dialFor(goal), el('div', 'gq-body',
       `<h3>${goal.def.title}</h3><p>${goal.done ? 'Done! Collect your reward' : HOW[goal.def.type]}</p>`));
-    li.append(head, meter(goal), ...take(goal, tier));
+    li.append(head, meter(goal.progress, goal.def.target), ...take(goal, tier));
     return li;
   };
 
@@ -144,7 +157,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
     li.append(
       dialFor(goal),
       el('div', 'gq-body', `<h3>${goal.def.title}</h3>`),
-      meter(goal),
+      meter(goal.progress, goal.def.target),
       el('span', 'gq-loot', prizes(goal, tier)),
       ...take(goal, tier),
     );
@@ -226,7 +239,9 @@ export const goalsSheet: SheetFactory = (ctx) => {
       const c = engine.chest();
       const d = engine.daily();
       const r = engine.levelRoad();
+      const { first } = goalNow(engine);
       return [
+        first && `${first.id}:${first.have}`,
         engine.goals().map((g) => `${g.def.title}:${g.progress}:${g.done}`).join(),
         c.ready, c.charge, d.claimable, d.day, r.claimable.length, r.level, Math.floor(r.xp), engine.state().nextGoalIndex,
         engine.state().selectedTier, pass.signature(),
@@ -236,12 +251,14 @@ export const goalsSheet: SheetFactory = (ctx) => {
       const tier = engine.state().selectedTier;
       const goals = engine.goals();
       const ready = goals.filter((g) => g.done).length;
-      const lead = [...goals].sort((a, b) => Number(b.done) - Number(a.done) || ratioOf(b) - ratioOf(a))[0];
+      const { first, goal } = goalNow(engine);
+      const lead = first ? null : goal;
 
       const layout = el('div', 'gq-layout');
       const main = el('div', 'gq-col');
       main.appendChild(divider(ready ? `${ready} ${ready === 1 ? 'goal' : 'goals'} done` : 'Goals'));
       const list = el('ol', 'gq-list kit-stagger');
+      if (first) list.appendChild(firstCard(first));
       if (lead) list.appendChild(heroCard(lead, tier));
       for (const goal of goals) if (goal.slot !== lead?.slot) list.appendChild(sideCard(goal, tier));
       main.appendChild(list);

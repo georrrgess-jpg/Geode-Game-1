@@ -153,6 +153,19 @@ describe('the later prizes of the road', () => {
     expect(h.engine.state().gems).toBe(s.gems);
   });
 
+  it('always have something to show for a claim', () => {
+    const h = setup({ artisanLevel: 60, claimedLevels: everyLevel, ownedHammers: ['magnet'], equippedHammer: 'magnet' });
+    const got = Object.fromEntries(h.engine.levelRoad().claimable.map((level) => [level, h.engine.claimLevel(level)!]));
+    for (const { level, name } of ROAD_STOPS) {
+      expect(got[level]!.length, `level ${level}`).toBeGreaterThan(0);
+      const late = h.engine.state().roadExtra.late.includes(level);
+      expect(got[level]!.some((r) => r.follows === name), `level ${level}`).toBe(late);
+    }
+    expect(got[42]).toEqual([{ kind: 'egg', amount: 1 }]);
+    expect(got[55]).toEqual([{ kind: 'egg', amount: 1, epic: true }]);
+    expect(got[50]).toEqual([{ kind: 'chest', amount: 1 }, { kind: 'forge', amount: 1 }]);
+  });
+
   it('go on past the last level: a chest every fifth star, more every tenth', () => {
     const save = sanitiseRoadExtra(undefined);
     expect(payPast(save, 4)).toEqual({ chests: 0, big: 0 });

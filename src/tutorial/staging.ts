@@ -1,7 +1,8 @@
 /**
  * A new player meets the interface one piece at a time: first the rock, CRACK and Power, then each
- * further button as the player reaches what it is for. Every piece keeps its own place on the board
- * from the start, so nothing moves when one arrives. What has been shown is kept in the save (as tip
+ * further button as the player reaches what it is for. Nothing looks unfinished meanwhile: the keys of the
+ * dock lie under wooden lids with their picture carved in, the cards that are there share the row, and the
+ * stage has the height of the bars that are not. What has been shown is kept in the save (as tip
  * ids), so a reload hides nothing again. A save from before this has none of it and shows everything.
  */
 import { getTier, MAX_TIER } from '../data/catalog';
