@@ -9,7 +9,7 @@ const today = (): string => {
 };
 const FIVE = ['pip', 'sprocket', 'golem', 'sprite', 'automaton'];
 
-async function boot(page: Page, buddies: object, size: [number, number] = [390, 745]): Promise<string[]> {
+async function boot(page: Page, buddies: object, size: [number, number] = [390, 745], more: object = {}): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -18,6 +18,7 @@ async function boot(page: Page, buddies: object, size: [number, number] = [390, 
     ...defaultSave(), tutorial: TUTORIAL_DONE, coins: 9e6, chiselLevel: 22, hammerLevel: 40, luckLevel: 20, unlockedTier: 6, selectedTier: 5,
     artisanLevel: 30, claimedLevels: Array.from({ length: 29 }, (_, i) => i + 2), totalCracks: 4000, rockCount: 4000, lastSeen: Date.now(), dailyLast: today(), dailyCount: 6,
     buddies: { lead: 'pip', helpers: [], owned: { pip: { rocks: 320, seen: true } }, eggs: [], meter: 257, laid: 3, sinceEpic: 3, seed: 7, feats: [], given: ['welcome'], firstDone: true, wears: null, ...buddies },
+    ...more,
   };
   await page.addInitScript(([key, raw]) => {
     window.__SKIP_INTRO__ = true;
@@ -146,6 +147,48 @@ test('a copy plays short and fills the bar', async ({ page }) => {
   await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 6000 });
   await expect(page.getByTestId('reveal')).toContainText('learned something');
   await expect(page.locator('.ht-bar')).toContainText('350 of 400', { timeout: 3000 });
+});
+
+test('the nest egg has gone before the scene plays, where nothing may move too', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // with his pictures his own scene plays; a copy gets the short general one
+  for (const owned of [{ pip: { rocks: 320, seen: true } }, Object.fromEntries(FIVE.map((id) => [id, { rocks: 150, seen: true }]))]) {
+    await boot(page, { ...ready('sprite'), owned });
+    await press(page, 'nest');
+    await expect(page.locator('.k-hatch.is-scene.is-playing')).toBeVisible({ timeout: 6000 });
+    const egg = await page.locator('.k-hatch').evaluate((n) => [n.classList.contains('is-scene'), getComputedStyle(n.querySelector('.ht-travel')!).opacity]);
+    expect(egg).toEqual([true, '0']);
+    await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 12_000 });
+  }
+});
+
+test('early on the Buddy card leads to the page, and closing it lets the pictures go', async ({ page }) => {
+  const errors = await boot(page, { owned: Object.fromEntries(FIVE.map((id) => [id, { rocks: 4600, seen: true }])) }, [390, 745], { chiselLevel: 2, tips: ['vault-intro'] });
+  await press(page, 'upgrade-info-chisel');
+  const way = page.getByTestId('all-buddies');
+  await expect(way).toBeVisible();
+  const box = (await way.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await way.click();
+  await expect(page.locator('.sheet-buddies')).toBeVisible();
+  const weight = (): Promise<number> => page.evaluate(() => {
+    const w = (window.__GEODE_DEBUG__ as unknown as { weight: { pictures: number; canvases: number } }).weight;
+    return w.pictures;
+  });
+  await page.waitForTimeout(1500);
+  const before = await weight();
+  for (const id of FIVE.slice(1)) {
+    await press(page, `buddy-${id}`);
+    await page.waitForTimeout(500);
+  }
+  expect(await weight()).toBeGreaterThan(before + 4);
+  await page.waitForTimeout(8500);
+  // only the one on the page is left of them
+  expect(await weight()).toBeLessThan(before + 3);
+  await press(page, 'drawer-close');
+  await page.waitForTimeout(8800);
+  expect(await weight()).toBeLessThan(before + 0.6);
+  expect(errors).toEqual([]);
 });
 
 test('it is still a hatching without pictures and without motion', async ({ page }) => {

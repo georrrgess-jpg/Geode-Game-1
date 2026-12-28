@@ -5,7 +5,7 @@
 import { clamp, easeInOut, easeOutBack, type Ctx } from '../render/fxMath';
 import { hold, loadPack, preloadSprites, release } from '../render/sprites';
 import { buddyModule } from './cast';
-import { buddyReady, buddyStands, drawBuddyPoses, hasTool, leftNow, type BuddyShow } from './draw';
+import { buddyReady, buddyStands, drawBuddyPoses, hasTool, leftNow, letGo, type BuddyShow } from './draw';
 import { POSES, type BuddyModule, type Pose } from './types';
 
 /** Mastery steps at which something is seen to change. */
@@ -27,10 +27,39 @@ const TRIES = 4;
 const kept = new Set<string>();
 const group = (id: string): string => `buddy/${id}_`;
 
-/** For release(): pictures of somebody who is on the bench stay. */
-export function onBench(name: string): boolean {
+/** Groups a page or a hatching is drawing just now, and how many of them do. */
+const lent = new Map<string, number>();
+
+/** Pictures of somebody who is on the bench, or whom a page still shows, stay. */
+function needed(name: string): boolean {
   for (const id of kept) if (name.startsWith(group(id))) return true;
+  for (const g of lent.keys()) if (name.startsWith(g)) return true;
   return false;
+}
+
+function leave(g: string, seconds: number): void {
+  release(g, seconds, needed);
+  const id = /^buddy\/(.+)_$/.exec(g)?.[1];
+  const m = id === undefined ? undefined : buddyModule(id);
+  if (m) setTimeout(() => needed(g) || letGo(m), seconds * 1000 + 50);
+}
+
+/**
+ * Keeps a group of pictures ('buddy/<id>_', 'buddyhatch/') for whoever is drawing it. Call what it returns when
+ * that is over: once nobody needs them, they are let go `seconds` later.
+ */
+export function borrow(g: string, seconds: number): () => void {
+  lent.set(g, (lent.get(g) ?? 0) + 1);
+  hold(g);
+  let back = false;
+  return () => {
+    if (back) return;
+    back = true;
+    const left = lent.get(g)! - 1;
+    if (left > 0) return void lent.set(g, left);
+    lent.delete(g);
+    leave(g, seconds);
+  };
 }
 
 /** Everything he can wear, ready to draw. */
@@ -53,7 +82,7 @@ export function company(ids: readonly (string | null)[]): void {
   for (const id of kept) {
     if (ids.includes(id)) continue;
     kept.delete(id);
-    release(group(id), 45, onBench);
+    leave(group(id), 45);
   }
   for (const id of ids) {
     if (!id || kept.has(id)) continue;

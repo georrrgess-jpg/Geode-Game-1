@@ -14,7 +14,7 @@ import { rewardFrame } from '../ui/frame';
 import { starIcon } from '../ui/icons';
 import { button, meter, stateLine } from '../ui/kit';
 import { nestSpot } from '../ui/nest';
-import { hold, preloadSprites, release, sprite, spriteArrived } from '../render/sprites';
+import { preloadSprites, sprite, spriteArrived } from '../render/sprites';
 import { safeLight } from '../vault/scenes';
 import type { ScenePlayer } from '../vault/scenes/types';
 import { CUSHION, easeInOut, easeOutBack, play, SEAT, span, type Hatch } from './cast/_hatch';
@@ -23,7 +23,7 @@ import { buddyReady } from './draw';
 import { MASTERY_AT, masteryProgress } from './mastery';
 import { createFigure, drawStill, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, themOf, wearHue, type Figure } from './portrait';
 import { getBuddy, type BuddyId, type FeatId } from './roster';
-import { onBench } from './stage';
+import { borrow } from './stage';
 import type { BuddyModule, HatchStage } from './types';
 import '../ui/buddies.css';
 
@@ -242,7 +242,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
   const light = safeLight();
   let shone = 0;
 
-  for (const group of [`buddy/${o.id}_`, 'buddyhatch/']) hold(group);
+  const giveBack = [`buddy/${o.id}_`, 'buddyhatch/'].map((group) => borrow(group, 30));
   void warmHatch(o.id).then(() => (ready = true));
 
   const measure = (w: number, h: number): void => {
@@ -305,8 +305,9 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
       seconds = 0.2;
     }
     node.classList.add('is-playing');
-    // the egg of his kind turns into his own in a breath of light
-    const gone = { duration: calm ? 160 : 300, easing: 'ease-out', fill: 'forwards' } as const;
+    // the egg of his kind turns into his own in a breath of light; it is gone even where nothing may move
+    travel.style.opacity = '0';
+    const gone = { duration: 300, easing: 'ease-out' } as const;
     animate(travel, [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.1)', opacity: 0 }], gone);
     if (!calm) animate(puff, [{ transform: 'scale(0.5)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.35 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: 480 });
   };
@@ -415,8 +416,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     for (const stop of stops) stop();
     stops = [];
     player?.dispose();
-    release(`buddy/${o.id}_`, 30, onBench);
-    release('buddyhatch/', 30);
+    for (const back of giveBack) back();
   }
   function leave(): void {
     if (over) return;

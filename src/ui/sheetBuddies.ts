@@ -10,7 +10,7 @@ import { CRACK_AT, EGG_ODDS, EPIC_SURE_AFTER, FEATS, featProgress, isReady, nest
 import { lender, MASTERY_AT, masteryProgress, perkAmount, perkShare, perkText } from '../buddy/mastery';
 import { buddyPortrait, createFigure, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, themOf, wearHue, type Figure } from '../buddy/portrait';
 import { BUDDIES, getBuddy, HATCHABLE, OLD_FORMS, type BuddyDef, type BuddyId, type BuddyRarity } from '../buddy/roster';
-import { TRICK_FROM } from '../buddy/stage';
+import { borrow, TRICK_FROM } from '../buddy/stage';
 import { TITANS } from '../titan/data';
 import { preloadSprites } from '../render/sprites';
 import { formatNum } from '../shared/theme';
@@ -56,6 +56,20 @@ export const buddiesSheet: SheetFactory = (ctx) => {
   let figure: Figure | null = null;
   let figureOf = '';
   let sync = (): void => undefined;
+  /** Whose pictures the page keeps just now, and how to give them back. */
+  let shown: BuddyId | null = null;
+  let giveBack: Array<() => void> = [];
+  const keepOnly = (id: BuddyId | null): void => {
+    if (id === shown) return;
+    const before = giveBack;
+    shown = id;
+    // a look around the grid should not leave everybody in a phone's memory
+    giveBack = id ? [borrow(`buddy/${id}_`, 8), borrow('buddyhatch/stage_cushion', 8)] : [];
+    for (const back of before) back();
+    if (!id) return;
+    void partsReady(id);
+    void preloadSprites('buddyhatch/stage_cushion');
+  };
 
   const choose = (id: BuddyId): void => {
     chosen = id;
@@ -92,6 +106,11 @@ export const buddiesSheet: SheetFactory = (ctx) => {
       return JSON.stringify([b.lead, b.helpers, b.owned, b.meter, b.eggs, chosen]);
     },
     patch: () => sync(),
+    away: () => {
+      keepOnly(null);
+      figure = null;
+      figureOf = ''; // made anew at the next visit, with the gold edge a master lost meanwhile
+    },
     render(root) {
       root.classList.add('bd-body');
 
@@ -142,7 +161,10 @@ export const buddiesSheet: SheetFactory = (ctx) => {
         figure?.look((ev.clientX - box.left - box.width / 2) / (box.width * 0.45));
       };
       ctx.page.el.addEventListener('pointermove', near);
-      ctx.onDrop(() => ctx.page.el.removeEventListener('pointermove', near));
+      ctx.onDrop(() => {
+        ctx.page.el.removeEventListener('pointermove', near);
+        keepOnly(null);
+      });
       stage.addEventListener('pointerdown', (ev) => {
         near(ev);
         if ((ev.target as Element).closest('button') || !figure) return;
@@ -287,15 +309,12 @@ export const buddiesSheet: SheetFactory = (ctx) => {
         setClass(root, 'is-missing', !mine);
 
         // who stands there
+        keepOnly(mine ? chosen : null);
         const who = `${chosen}|${mine ? p.step : 'x'}`;
         if (who !== figureOf) {
           const changed = figureOf !== '';
           figureOf = who;
           figure = mine ? createFigure(chosen, rocks, calm) : null;
-          if (mine) {
-            void partsReady(chosen);
-            void preloadSprites('buddyhatch/stage_cushion');
-          }
           shape.replaceChildren(...(mine ? [] : [buddyPortrait(chosen, 200, { shade: true })]));
           if (changed) {
             animate(mine ? canvas : shape, [{ transform: 'translateY(16px) scale(0.94)', opacity: 0.2 }, { transform: 'none', opacity: 1 }],
