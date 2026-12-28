@@ -9,7 +9,7 @@ import { CHAPTER_PRIZES, tickText } from '../game/chapters';
 import { hasSprite } from '../render/sprites';
 import { drawGeodePreview } from '../render/geodeRenderer';
 import { formatNum, INK } from '../shared/theme';
-import { openTitan, titanFace, titanSign } from '../titan/uiEntry';
+import { openTitan, openTitans, titanFace, titansMet, titanSign } from '../titan/uiEntry';
 import type { TitanEntry } from '../titan/types';
 import { glow, rays, sparkle, spriteImg } from './art';
 import { animate, button, el, reducedMotion, setClass } from './dom';
@@ -318,6 +318,11 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       gauge(p.ratio, p.next === null ? 'All five stars' : `${formatNum(to)} more ${to === 1 ? 'rock' : 'rocks'} to star ${p.stars + 1}`);
       const more = button('jp-more', '<span>More</span>', 'place-more', () => showPanel('more'));
       more.setAttribute('aria-label', `Crystals and rocks of ${t.place}`);
+      if (titansMet(engine)) {
+        const all = button('jp-more tt-all', `<i>${titanFace(tier, true)}</i><span>Titans</span>`, 'titans-open', openTitans);
+        all.setAttribute('aria-label', 'All Titans');
+        head.append(all);
+      }
       head.append(more);
       const why = reason(tier);
       say(why.icon, why.text);

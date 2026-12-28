@@ -24,6 +24,9 @@ const STIRS = 30;
 const AWAKE = RANK.place + 5;
 const TRIED = RANK.hammer + 5;
 const ASLEEP = RANK.hammer + 10;
+/** The restless Titan of the day is spoken of from this place on, after everything else that is new. */
+const RESTLESS_FROM = 3;
+const STIRRED = RANK.goal - 1;
 
 /** Eyes of each trophy picture, for the dark shape shown before the first win. */
 const EYES: Record<number, ReadonlyArray<readonly [x: number, y: number]>> = {
@@ -40,6 +43,11 @@ export function titanFace(tier: number, beaten: boolean): string {
 
 let openScreen: ((tier: number) => void) | null = null;
 export const openTitan = (tier: number): void => openScreen?.(tier);
+let openAll: (() => void) | null = null;
+/** The page with all eight. */
+export const openTitans = (): void => openAll?.();
+/** Whether Titans are part of this game yet. */
+export const titansMet = (engine: Engine): boolean => met(engine);
 
 const met = (engine: Engine): boolean => engine.state().unlockedTier >= OPENS_AT;
 
@@ -99,6 +107,23 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     screen.show(tier);
   };
   openScreen = show;
+  openAll = () => {
+    if (!met(engine) || !hooks.ready()) return;
+    hooks.closeSheets();
+    screen.showHall();
+  };
+
+  // today's restless one borrows the bar for a moment, once a visit
+  urgent((): UrgentEntry | null => {
+    if (engine.state().unlockedTier < RESTLESS_FROM) return null;
+    const { restless, titans } = engine.titan.view();
+    if (!restless || restless.done) return null;
+    const { name } = titans[restless.tier - 1]!.def;
+    return {
+      id: `titan-restless-${restless.tier}`, rank: STIRRED, icon: () => titanFace(restless.tier, true), label: 'Restless today',
+      text: name, act: 'Go', go: () => openAll?.(),
+    };
+  });
 
   const awake = (t: TitanEntry): boolean => t.nextRank !== null && t.fights === t.nextRank;
   urgent((): UrgentEntry | null => {
