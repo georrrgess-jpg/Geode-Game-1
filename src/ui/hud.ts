@@ -34,6 +34,7 @@ import {
   coinIcon, flameIcon, gearIcon, gemIcon, hammerIcon, installIconDefs, keyIcon, lanternIcon, starIcon, trophyIcon, boostIcon,
 } from './icons';
 import { createNest } from './nest';
+import { hushHammer } from '../render/upgradeAnswer';
 import { createNextStrip } from './nextStrip';
 import { createAimStrip } from './aimStrip';
 import { roundRocks } from '../game/aims';
@@ -460,6 +461,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const GOAL_HOLD = 8;
   /** What was just bought answers first (upgradeShow.ts): a goal it finished keeps still this long. */
   const AFTER_BUY_MS = 850;
+  /** A new hammer bought on the bench: the card has said its number, then the forge scene opens. */
+  const EVOLVE_AFTER_MS = 400;
   let boughtAt = -1e9;
 
   function goalPaid(rewards: readonly Reward[]): void {
@@ -615,6 +618,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   /** Paid already, but still in the air: the pill counts it only as its coins land. */
   const aloft = { coins: 0, gems: 0, age: 0, flush: 0 };
+  /** Gems of an upgrade's fifth segment that are still on their way from its card. */
+  let fromCard = 0;
+  let cardRound = 0;
   /** A payout whose coins never report in is counted after this long all the same. */
   const LOST = 2.8;
 
@@ -629,7 +635,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     aloft.coins = part >= 1 ? 0 : aloft.coins * (1 - part);
     aloft.gems = part >= 1 ? 0 : aloft.gems * (1 - part);
     coins.shown = Math.max(0, engine.state().coins - aloft.coins - goalNews.coins);
-    gems.shown = Math.max(0, engine.state().gems - aloft.gems - goalNews.gems);
+    gems.shown = Math.max(0, engine.state().gems - aloft.gems - goalNews.gems - fromCard);
   }
 
   const cache = {
@@ -707,7 +713,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       placeSide();
     }
     if (nest.node.hidden !== nestAway) nest.node.hidden = nestAway;
-    nextStrip.update(view);
+    nextStrip.update(Math.round(coins.shown));
 
     objective.update();
     setClass(stageLayer, 'is-recutting', !!view.recut);
@@ -882,7 +888,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       const quiet = view.phase === 'IDLE' && !root.hasAttribute('data-reveal-pending');
       if (goalNews.titles.length && !unseen && (quiet || goalNews.age > GOAL_HOLD) && performance.now() - boughtAt >= AFTER_BUY_MS) tellGoal();
       roll(coins, Math.max(0, s.coins - aloft.coins - goalNews.coins), dt);
-      roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems), dt);
+      roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems - (drawers.kind ? 0 : fromCard)), dt);
     }
     if (s.artisanLevel + s.masteryStars !== cache.level || s.artisanXp !== cache.xp) {
       cache.level = s.artisanLevel + s.masteryStars;
@@ -947,7 +953,14 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         }
         break;
       case 'milestone':
-        if (!inMenu && !fromReward) dock.show.prize(e.kind);
+        if (!inMenu && !fromReward) {
+          const home = dock.show.prize(e.kind);
+          const round = cardRound;
+          if (home) {
+            fromCard += e.gems;
+            window.setTimeout(() => { if (round === cardRound) fromCard -= e.gems; }, home);
+          }
+        }
         break;
       case 'unlock-tier':
         // the journey there tells what the place brings: one show, no card after it
@@ -968,7 +981,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
           seenLook = look.level;
           // after a prestige it is a hammer from long ago: a line is enough
           if (engine.state().totalShards > 0) icoToast('evolve', hammerIcon(), `Power ${look.level}`, `+${Math.round((POWER_SURGE_MULT - 1) * 100)}% coins`);
-          else celebrations.push({ kind: 'evolve', visual: e.visual, level: engine.state().hammerLevel }, inMenu && !fromReward);
+          else {
+            hushHammer();
+            celebrations.push({ kind: 'evolve', visual: e.visual, level: engine.state().hammerLevel }, !fromReward, inMenu ? 0 : EVOLVE_AFTER_MS);
+          }
         }
         break;
       }
@@ -1115,7 +1131,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         newcomer = engine.state().tutorial < TUTORIAL_DONE;
         sessionAge = 0;
         objective.reset();
-        aloft.coins = aloft.gems = aloft.flush = 0;
+        aloft.coins = aloft.gems = aloft.flush = fromCard = 0;
+        cardRound++;
         flights.length = 0;
         coins.shown = engine.state().coins;
         gems.shown = engine.state().gems;
@@ -1141,7 +1158,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       // each one that lands brings its share, and the last brings the exact sum
       aloft[at] = left > 0 ? aloft[at] * (1 - 1 / (left + 1)) : 0;
       aloft.age = 0;
-      if (!aloft[at]) (at === 'coins' ? coins : gems).shown = Math.max(0, engine.state()[at] - goalNews[at]);
+      if (!aloft[at]) (at === 'coins' ? coins : gems).shown = Math.max(0, engine.state()[at] - goalNews[at] - (at === 'gems' ? fromCard : 0));
       const now = performance.now();
       if (now - lastBump < 45) return;
       lastBump = now;

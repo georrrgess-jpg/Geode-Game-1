@@ -84,6 +84,8 @@ const PAST_SKINS = SKINS.filter((s) => s.rarity === 'LEGENDARY').map((s) => s.id
 const GOAL_REST = 6;
 /** Dial taps this soon after the dial opens are treated as the tail of a double tap. */
 const DIAL_ARM = 0.18;
+/** Until the needle is this close before the green, in rad, a tap could only lose: the bench does not take it (tooEarly in dialState.ts). */
+const DIAL_NEAR = 0.35;
 /** A tap may dismiss the dial result after this long. */
 const RESULT_SKIP_AFTER = 0.35;
 /** Away for longer than this, a crystal in hand is sold and a Gold Fever paid. */
@@ -1806,6 +1808,12 @@ export function createEngine(deps: EngineDeps): Engine {
     return getTier(tier).crystalIds.every((id) => (state.discovered[id] ?? 0) > 0);
   }
 
+  /** Seconds after which a tap can win something in this round of the dial. */
+  function dialArmsAt(d: RecutDialState): number {
+    const lead = (((d.windowStart - dialStart) % TAU) + TAU) % TAU;
+    return Math.max(DIAL_ARM, (lead - DIAL_NEAR) / (B.RECUT_DIAL_SPEED * B.RECUT_STEPS[cutsMade]!.speed));
+  }
+
   function resolveDial(): void {
     if (!dial) return;
     const success = inArc(dial.angle, dial.windowStart, dial.windowSize);
@@ -1815,6 +1823,7 @@ export function createEngine(deps: EngineDeps): Engine {
       secondTry = true;
       dialStart = dial.angle;
       dial.t = 0;
+      dial.armed = false;
       emit({ type: 'recut-start' });
       return;
     }
@@ -1974,6 +1983,7 @@ export function createEngine(deps: EngineDeps): Engine {
         if (split) split.t += dt;
         if (dial.result === null) {
           dial.t += dt;
+          dial.armed = dial.t >= dialArmsAt(dial);
           dial.angle = (dialStart + B.RECUT_DIAL_SPEED * B.RECUT_STEPS[cutsMade]!.speed * dial.t) % TAU;
           // Ignored dial: what is in hand is paid.
           if (dial.t >= B.RECUT_TIMEOUT) spawnNext();
@@ -2028,7 +2038,7 @@ export function createEngine(deps: EngineDeps): Engine {
       case 'recut':
         if (!dial) return;
         if (dial.result === null) {
-          if (dial.t >= DIAL_ARM) resolveDial();
+          if (dial.t >= DIAL_ARM) resolveDial(); // (a finger waits longer: tooEarly in dialState.ts)
         } else if (banking > 0) {
           if (banking <= B.RECUT_BANK_TIME - RESULT_SKIP_AFTER) spawnNext();
         } else if (!offer && dial.resultT >= RESULT_SKIP_AFTER) {
@@ -2438,7 +2448,7 @@ export function createEngine(deps: EngineDeps): Engine {
       const lead = 1.8 + rng() * (TAU - 1.8 - windowSize - 0.4);
       dial = {
         angle: dialStart, windowStart: (dialStart + lead) % TAU, windowSize,
-        t: 0, result: null, resultT: 0,
+        t: 0, armed: false, result: null, resultT: 0,
       };
       emit({ type: 'recut-start' });
     }),

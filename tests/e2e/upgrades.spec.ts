@@ -345,6 +345,11 @@ for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
           if (!onCrack && y > 0 && y < innerHeight) out.push([x, y]);
         }
       }
+      // the top bar as well, all but the settings, which stay as a way out
+      for (const node of document.querySelectorAll('.topbar > :not([data-testid="settings-btn"])')) {
+        const r = node.getBoundingClientRect();
+        if (r.width) for (let x = r.left + 8; x < r.right; x += 40) out.push([x, r.top + r.height / 2]);
+      }
       return out;
     });
     expect(places.length).toBeGreaterThan(80);
@@ -427,5 +432,79 @@ test('a goal that a purchase finished waits until the purchase has had its answe
   });
   expect(told, 'the bar speaks after the card').toBeGreaterThan(800);
   expect(told, 'and it does speak').toBeLessThan(4000);
+  expect(problems).toEqual([]);
+});
+
+test('the gems of a fifth segment are counted when they land, and the strip tells the sum of the purse', async ({ page }) => {
+  const problems = await bench(page, { chestsReady: 0, luckLevel: 14, coins: 3e6, unlockedTier: 4, selectedTier: 4 });
+  const seen = await page.evaluate(async () => {
+    const gems = (): string => document.querySelector('[data-testid="gems"]')!.textContent!;
+    const from = performance.now();
+    const start = gems();
+    let moved = 0;
+    const apart: string[] = [];
+    document.querySelector<HTMLElement>('[data-testid="upgrade-luck"]')!.click();
+    while (performance.now() - from < 2500) {
+      await new Promise(requestAnimationFrame);
+      if (!moved && gems() !== start) moved = performance.now() - from;
+      const purse = document.querySelector('[data-testid="coins"]')!.textContent!;
+      const strip = document.querySelector('.next-strip .ns-track b span:last-child')!.textContent!.split(' / ')[0]!;
+      if (strip && strip !== purse) apart.push(`${purse} and ${strip}`);
+    }
+    return { start, end: gems(), moved, apart };
+  });
+  expect(seen.end).not.toBe(seen.start);
+  expect(seen.moved, 'not before the first gem is home').toBeGreaterThan(900);
+  expect(seen.apart.length, seen.apart.slice(0, 5).join(', ')).toBeLessThan(3);
+  expect(problems).toEqual([]);
+});
+
+test('a new hammer bought on the bench is shown at once', async ({ page }) => {
+  const problems = await bench(page, { chestsReady: 0, hammerLevel: 39 });
+  const after = await page.evaluate(async () => {
+    const from = performance.now();
+    document.querySelector<HTMLElement>('[data-testid="upgrade-hammer"]')!.click();
+    while (!document.querySelector('[data-testid="reveal"]') && performance.now() - from < 6000) await new Promise(requestAnimationFrame);
+    return performance.now() - from;
+  });
+  expect(after).toBeGreaterThan(350);
+  expect(after).toBeLessThan(1100);
+  expect(problems).toEqual([]);
+});
+
+test('a second tap in the first moment of a re-cut costs nothing, wherever it falls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 745 });
+  const problems = await bench(page, { freeCut: false, chestsReady: 0 });
+  await page.evaluate(() => window.__GEODE_DEBUG__!.forceRecut());
+  await page.waitForTimeout(700);
+  await page.getByTestId('crack-btn').dispatchEvent('pointerdown', { button: 0, clientX: 1, clientY: 1 });
+  await page.getByTestId('crack-btn').dispatchEvent('pointerup');
+  await expect(page.getByTestId('recut-go')).toBeVisible({ timeout: 9000 });
+  const seen = await page.evaluate(async () => {
+    const dock = document.querySelector('.dock')!;
+    const [crack, stage] = ['crack-btn', 'stage-canvas'].map((id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!);
+    document.querySelector<HTMLElement>('[data-testid="recut-go"]')!.click();
+    const from = performance.now();
+    let taps = 0;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    // three ways to tap, over and over, as long as the button is grey
+    while (dock.hasAttribute('data-cut-early') && performance.now() - from < 4000) {
+      crack!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 195, clientY: 640 }));
+      crack!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      stage!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 195, clientY: 280 }));
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+      taps++;
+      if (dock.hasAttribute('data-cut-done')) return { early: performance.now() - from, taps, done: true };
+      await new Promise(requestAnimationFrame);
+    }
+    return { early: performance.now() - from, taps, done: dock.hasAttribute('data-cut-done') };
+  });
+  expect(seen.done, 'the cut is still open').toBe(false);
+  expect(seen.early).toBeGreaterThan(450);
+  expect(seen.taps).toBeGreaterThan(5);
+  // from now on a tap cuts
+  await page.getByTestId('crack-btn').dispatchEvent('pointerdown', { button: 0, clientX: 1, clientY: 1 });
+  await expect(page.locator('.dock')).toHaveAttribute('data-cut-done', '');
   expect(problems).toEqual([]);
 });

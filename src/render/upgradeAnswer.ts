@@ -31,8 +31,16 @@ const rest = (): Clock => ({ wait: -1, t: IDLE, big: false });
 const clocks: Record<UpgradeKind, Clock> = { hammer: rest(), luck: rest(), chisel: rest() };
 const spots: Record<UpgradeKind, { x: number; y: number }> = { hammer: { x: 0, y: 0 }, luck: { x: 0, y: 0 }, chisel: { x: 0, y: 0 } };
 
+/** A new hammer has a scene of its own (celebrate.ts): the one on the bench does not answer first. */
+export function hushHammer(): void {
+  Object.assign(clocks.hammer, rest());
+  hushed = performance.now() + 700;
+}
+let hushed = 0;
+
 /** An upgrade arrived. `big`: it filled the fifth segment. */
 export function answerUpgrade(kind: UpgradeKind, big = false): void {
+  if (kind === 'hammer' && performance.now() < hushed) return;
   const c = clocks[kind];
   if (c.wait < 0) {
     c.wait = Math.max(ANSWER_WAIT, ANSWER_GAP - c.t);
