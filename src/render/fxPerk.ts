@@ -112,9 +112,9 @@ function paintRing(tint: Tint): HTMLCanvasElement {
   const c = img.getContext('2d')!;
   const g = c.createRadialGradient(96, 96, 52, 96, 96, 94);
   g.addColorStop(0, withAlpha(tint[0], 0));
-  g.addColorStop(0.55, withAlpha(tint[0], 0.55));
-  g.addColorStop(0.78, withAlpha(tint[2], 1));
-  g.addColorStop(0.86, withAlpha(tint[0], 0.8));
+  g.addColorStop(0.5, withAlpha(tint[0], 0.12));
+  g.addColorStop(0.78, withAlpha(tint[0], 0.75));
+  g.addColorStop(0.86, withAlpha(tint[2], 1));
   g.addColorStop(1, withAlpha(tint[0], 0));
   c.fillStyle = g;
   c.fillRect(0, 0, 192, 192);
@@ -444,18 +444,12 @@ function drawShow(ctx: Ctx, stage: Stage, layout: Layout): void {
   }
   const since = age - strike;
   if (since >= 0) {
-    // the flash and the ring of the second blow
+    // the flash of the second blow (its ring runs behind the rock: over it, it would hide the find)
     const f = clamp(since / 0.34, 0, 1);
     if (f < 1) {
-      const g = r * (1.1 + f * 1.3);
-      ctx.globalAlpha = (1 - f) * (calm() ? 0.4 : 0.85);
+      const g = r * (0.7 + f * 0.5);
+      ctx.globalAlpha = (1 - f) * (calm() ? 0.4 : 0.8);
       ctx.drawImage(k.glow, hit.x - g, hit.y - g, g * 2, g * 2);
-    }
-    const w = clamp(since / 0.5, 0, 1);
-    if (w < 1) {
-      const q = r * (0.5 + easeOutCubic(w) * 1.75);
-      ctx.globalAlpha = 1 - w * w;
-      ctx.drawImage(k.ring, x - q, y - q, q * 2, q * 2);
     }
     ctx.globalAlpha = 1;
   }
@@ -472,16 +466,16 @@ function drawCallout(ctx: Ctx, stage: Stage, layout: Layout): void {
   const pop = calm() ? 1 : easeOutBack(clamp(t / 0.22, 0, 1));
   ctx.globalAlpha = clamp((LIFE - age) * 5, 0, 1) * clamp(t * 10, 0, 1);
   const half = Math.max(k.name.w, k.gives?.w ?? 0, gainW + 24) / 2;
-  const x = Math.min(layout.width - half - 5, arc.x + arc.rx + half + 8);
+  const x = Math.min(layout.width - half - 14, arc.x + arc.rx + half + 8);
   const { x: gx, y: gy, r } = stage.geode;
   if (gy + r * 0.62 - arc.limit < 62 && x - half < gx + 112) {
     // a small phone: the pay of the crack needs the room, so only the gain is said, under the streak badge
-    const px = 16;
+    const px = 14;
     const w = gain ? (gainW * px) / 21 + 19 : (k.gives?.w ?? 0) * 0.8;
-    const cx = layout.width - w / 2 - 4;
+    const cx = layout.width - w / 2 - 7;
     const cy = arc.limit + 5 + (stepAge < 1.2 ? 20 : 0);
     if (gain) {
-      stamp(ctx, picture(3), cx - w / 2 + 8, cy, 18);
+      stamp(ctx, picture(3), cx - w / 2 + 7, cy, 16);
       drawFigures(ctx, gain, cx + 9, cy, px);
     } else drawWords(ctx, k.gives, cx, cy, 0.8 * pop);
     ctx.globalAlpha = 1;
@@ -616,9 +610,16 @@ addLayer({
     if (age > 0.1 && age < LIFE && kit.id === id) {
       const { x, y, r } = stage.geode;
       const t = clamp((age - 0.1) / 0.3, 0, 1);
-      const q = r * (1.2 + 1.3 * easeOutCubic(t));
+      const q = r * (1.2 + 0.7 * easeOutCubic(t));
+      const w = (age - (id === 'cosmic' ? 0.24 : GATHER)) / 0.45;
+      if (w > 0 && w < 1) {
+        // the magnet pulls its ring in, the others throw theirs out
+        const s = r * (0.9 + 0.85 * (id === 'magnet' ? 1 - easeInCubic(w) : easeOutCubic(w)));
+        ctx.globalAlpha = id === 'magnet' ? Math.sin(w * Math.PI) : 1 - w * w;
+        ctx.drawImage(kit.ring, x - s, y - s, s * 2, s * 2);
+      }
       ctx.save();
-      ctx.globalAlpha = 0.8 * clamp((LIFE - age) * 2, 0, 1);
+      ctx.globalAlpha = 0.7 * clamp((LIFE - age) * 2, 0, 1);
       ctx.translate(x, y);
       if (!calm()) ctx.rotate(age * 0.9);
       ctx.drawImage(kit.rays, -q, -q, q * 2, q * 2);

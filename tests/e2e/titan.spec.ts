@@ -178,6 +178,28 @@ test('a loss blames nobody: it shows the way made, offers slower blows, and star
   expect((await probe(page))!.flames).toBeGreaterThanOrEqual(4);
 });
 
+test('Fight shows at once that it was tapped, and a card closed in the meantime starts nothing', async ({ page }) => {
+  await page.route('**/titan-magma*', async (route) => {
+    await new Promise((ok) => setTimeout(ok, 6000));
+    await route.continue().catch(() => undefined); // the page may be gone by then
+  });
+  await openCard(page);
+  const fight = page.getByTestId('titan-start');
+  await fight.click();
+  await expect(fight).toBeDisabled();
+  await expect(fight).toHaveText('Getting ready');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('titan-fight')).toHaveCount(0);
+  await page.evaluate((t) => window.__GEODE_DEBUG__!.openTitan(t), FURNACE);
+  await expect(fight).toBeEnabled();
+  await page.waitForTimeout(2500); // longer than any start waits for its pictures
+  await expect(page.getByTestId('titan-intro')).toBeVisible();
+  await expect(fight).toHaveText('Fight');
+  // and a tap that is meant does begin
+  await fight.click();
+  await expect.poll(async () => (await probe(page))?.act, { timeout: 8000 }).toBeTruthy();
+});
+
 test('stops when it should, counts back in, and is played by keys too', async ({ page }) => {
   await openCard(page);
   await page.getByTestId('titan-start').click();
