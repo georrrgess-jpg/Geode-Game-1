@@ -29,7 +29,7 @@ const baker = new IdleBaker([
   bakeFlames,
   ...LABELS.map((text, i) => () => ((labels[i] ??= bakeWords(text, 17, true)), true)),
   // decoded ahead, so the first prize does not arrive without its picture
-  () => (sprite('icon/gem'), sprite('vault/key'), sprite('icon/chest'), glowSprite('#FFE58A'), true),
+  () => (sprite('icon/gem'), sprite('icon/key'), sprite('icon/chest'), glowSprite('#FFE58A'), true),
 ]);
 
 function prizeOf(at: number, rewards: readonly Reward[], view: RenderView): void {
@@ -38,7 +38,7 @@ function prizeOf(at: number, rewards: readonly Reward[], view: RenderView): void
   // the rock after this one: shown as it will look here
   const tier = view.selectedTier;
   icon = stepPromise(at) === 'golden' ? `geode/${tier}-golden` : goal === 'rock' ? `geode/${tier}-rare`
-    : goal === 'keys' ? 'vault/key' : goal === 'chest' ? 'icon/chest' : 'icon/gem';
+    : goal === 'keys' ? 'icon/key' : goal === 'chest' ? 'icon/chest' : 'icon/gem';
 }
 
 function drawPrize(ctx: Ctx, s: Stage, layout: Layout): void {

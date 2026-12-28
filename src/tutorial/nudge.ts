@@ -34,14 +34,15 @@ export function createNudge(root: HTMLElement): Nudge {
 
   return {
     show(target, label, under = false, clear = null) {
+      const news = root.hasAttribute('data-trait-up') || root.hasAttribute('data-toast');
       // a word hung from the goal bar takes the news band: a rock's name plate comes first
-      if (under && (root.hasAttribute('data-trait-up') || root.hasAttribute('data-toast'))) return hide();
+      if (under && news) return hide();
       root.toggleAttribute('data-nudge-under', under);
       if (!W || !H) {
         W = root.clientWidth;
         H = root.clientHeight;
       }
-      const key = `${label}|${Math.round(target.x)},${Math.round(target.y)},${Math.round(target.w)}|${W}x${H}`;
+      const key = `${label}|${Math.round(target.x)},${Math.round(target.y)},${Math.round(target.w)}|${W}x${H}|${news}`;
       if (!el.isConnected) {
         root.appendChild(el);
         shown = '';
@@ -54,8 +55,8 @@ export function createNudge(root: HTMLElement): Nudge {
       ring.style.height = `${target.h + 8}px`;
       ring.style.borderRadius = `${target.r + 4}px`;
       word.textContent = label;
-      // a badge up in the header has the wallet beside it: the ring says it without a word
-      word.hidden = !under && target.y < 20;
+      // a badge up in the header has the wallet beside it, a dish on the stage the news band above it: the ring says it without a word
+      word.hidden = !under && (target.y < 20 || (news && target.y < H / 2));
       if (word.hidden) return;
       const half = word.offsetWidth / 2;
       const x = Math.min(W - half - 6, Math.max(half + 6, target.x + target.w / 2));
