@@ -1,6 +1,6 @@
 /** The one goal the game points at. The bar and the Goals sheet both ask here, so they always name the same. */
 import { TUTORIAL_DONE } from '../game/balance';
-import { firstGoal, type FirstGoal, type FirstGoalId } from '../game/firstGoals';
+import { firstGoal, NEW_GAME, type FirstGoal, type FirstGoalId } from '../game/firstGoals';
 import type { Engine, GoalView, Reward } from '../shared/types';
 import { isReady } from '../buddy/eggs';
 import { pipEggIcon } from './art';
@@ -8,6 +8,8 @@ import { chestIcon, cloverIcon, crystalsIcon, geodeIcon, goalsIcon, hammerIcon, 
 
 /** By so much of its way another goal must lead before it takes the place of the one shown. */
 const GOAL_LEAD = 0.4;
+/** A goal that has not moved for so many rocks lets the next one have the bar. */
+const STUCK_ROCKS = 20;
 /** The goal every new player starts with, and the one the lesson ends on. */
 const LESSON_GOAL = 0;
 
@@ -57,8 +59,18 @@ export interface GoalNow {
 }
 
 const ratio = (g: GoalView): number => g.progress / Math.max(1, g.def.target);
-/** The number of the goal shown last, for each engine. */
-const shown = new WeakMap<Engine, number>();
+/** The goal shown last, for each engine: its number, how far it was, at which rock it last moved, and the stuck one it took over from. */
+const shown = new WeakMap<Engine, { index: number; progress: number; rock: number; parked: number }>();
+
+/** In a new game Power stops once until a level is reached: then that level is the aim, unless a prize lies there to be taken. */
+function powerFirst(engine: Engine, first: FirstGoal | null): FirstGoal | null {
+  const s = engine.state();
+  if (!s.tips.includes(NEW_GAME) || s.unlockedTier > 1) return first;
+  if (first?.id === 'pip' || first?.id === 'level' || (first?.id === 'chest' && engine.chest().ready > 0)) return first;
+  const { cap, nextCapLevel } = engine.upgradeLimit('hammer');
+  if (nextCapLevel === null || s.hammerLevel < cap) return first;
+  return { id: 'level', title: `Reach level ${nextCapLevel}: more Power`, have: s.artisanLevel, need: nextCapLevel };
+}
 
 export function goalNow(engine: Engine): GoalNow {
   const s = engine.state();
@@ -72,9 +84,19 @@ export function goalNow(engine: Engine): GoalNow {
     if (green) return { first: null, goal: green };
   }
   // it stays with one goal until that is done, unless another is well ahead of it
-  const kept = goals.find((g) => s.goals[g.slot]?.index === shown.get(engine));
+  const last = shown.get(engine);
+  const indexOf = (g: GoalView): number => s.goals[g.slot]?.index ?? -1;
+  let parked = last?.parked ?? -1;
+  let kept = goals.find((g) => indexOf(g) === last?.index);
+  if (kept && last && kept.progress === last.progress && s.totalCracks - last.rock >= STUCK_ROCKS) {
+    // the nearest of the others has its turn; this one comes back when that one is stuck as well
+    const stuck = kept;
+    kept = goals.filter((g) => g !== stuck && !g.done).sort((a, b) => ratio(b) - ratio(a))[0] ?? stuck;
+    parked = kept === stuck ? -1 : indexOf(stuck);
+  }
   let best = goals.find((g) => g.done) ?? kept ?? goals[0];
-  if (best && !best.done) for (const g of goals) if (ratio(g) > ratio(best) + (best === kept ? GOAL_LEAD : 0)) best = g;
-  shown.set(engine, best ? (s.goals[best.slot]?.index ?? -1) : -1);
-  return { first: firstGoal(s), goal: best ?? null };
+  if (best && !best.done) for (const g of goals) if (indexOf(g) !== parked && ratio(g) > ratio(best) + (best === kept ? GOAL_LEAD : 0)) best = g;
+  const index = best ? indexOf(best) : -1;
+  if (index !== last?.index || best!.progress !== last.progress) shown.set(engine, { index, progress: best?.progress ?? 0, rock: s.totalCracks, parked });
+  return { first: powerFirst(engine, firstGoal(s)), goal: best ?? null };
 }

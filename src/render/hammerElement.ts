@@ -716,8 +716,18 @@ export function drawElementBack(ctx: Ctx, visual: HammerVisual, pose: Held, time
     const turn = e.motion === 'spin' ? -t * 5 : e.motion === 'glint' ? t * 0.5 : 0;
     stamp(ctx, a.veil[0]!, 0, HY, VEIL * 1.32, base * (0.85 + 0.15 * Math.sin(t * 3.1)), turn);
   }
+  else veil(ctx, a, e, t, base);
   motes(ctx, e, a.mote, t, false, base);
   ctx.globalAlpha = base;
+}
+
+/** The threads of the magnet, or the light of the shield. */
+function veil(ctx: Ctx, a: Art, e: Element, t: number, base: number): void {
+  if (e.motion === 'pull') {
+    // a crackle: the threads jump, and dim between some jumps
+    const step = Math.floor(t * 12);
+    stamp(ctx, a.veil[step % 2]!, 0, HY, VEIL, base * (hash(step) > 0.25 ? 1 : 0.45), (step % 5) * 0.12);
+  } else stamp(ctx, a.veil[0]!, 0, HY, VEIL * (1 + 0.025 * Math.sin(t * 2.6)), base * (0.78 + 0.22 * Math.sin(t * 2.6)));
 }
 
 /** Room for the bands: from under the head (a deep one pushes them down) to over the pommel. */
@@ -754,23 +764,12 @@ export function drawForceBands(ctx: Ctx, pose: Held, time: number, top = TOP): v
 const CORD = 9;
 
 /** In front of the hammer: the element's lights, its charm on a cord, and the gleam of the wind-up. */
-export function drawElementFront(ctx: Ctx, visual: HammerVisual, pose: Held, time: number, full: boolean, top = TOP): void {
+export function drawElementFront(ctx: Ctx, visual: HammerVisual, pose: Held, time: number, top = TOP): void {
   if (pose.ghost) return;
   const base = ctx.globalAlpha;
   const t = calm() ? 0 : time;
   if (isSpecial(visual) && art[visual]) {
     const a = art[visual]!;
-    const e = ELEMENTS[visual];
-    if (full) {
-      if (e.motion === 'pull') {
-        // a crackle: the threads jump, and dim between some jumps
-        const step = Math.floor(t * 12);
-        stamp(ctx, a.veil[step % 2]!, 0, HY, VEIL, base * (hash(step) > 0.25 ? 1 : 0.45), (step % 5) * 0.12);
-      } else if (e.motion === 'shield') {
-        stamp(ctx, a.veil[0]!, 0, HY, VEIL * (1 + 0.025 * Math.sin(t * 2.6)), base * (0.78 + 0.22 * Math.sin(t * 2.6)));
-      }
-      motes(ctx, e, a.mote, t, true, base);
-    }
     // the charm hangs straight down however the hammer is held, and sways a little
     ctx.globalAlpha = base;
     const y = clamp(top, TOP, -15) - 4;

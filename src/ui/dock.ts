@@ -24,6 +24,8 @@ export interface DockHooks {
   /** The page of the buddies: where the Buddy card leads once there is nothing more to buy on it. */
   buddies(fromKeyboard: boolean): void;
   nav(key: NavKey, fromKeyboard: boolean): void;
+  /** A key still under its lid was tapped. */
+  lid(key: NavKey, icon: string, label: string): void;
   /** Where the coins come from when you spend them. */
   coinIcon: Element;
   coinPill: HTMLElement;
@@ -529,6 +531,19 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     navNodes[n.key] = b;
     nav.appendChild(b);
   }
+
+  // the keys under a lid take no taps themselves: the row does it for them
+  nav.addEventListener('click', (ev) => {
+    if (ev.target !== nav) return;
+    const under = NAV.find(({ key }) => {
+      const r = navNodes[key].getBoundingClientRect();
+      return ev.clientX >= r.left && ev.clientX <= r.right && getComputedStyle(navNodes[key]).visibility === 'hidden';
+    });
+    if (!under) return;
+    shake(navNodes[under.key]);
+    sound.ui('tap');
+    hooks.lid(under.key, under.icon, under.label);
+  });
 
   node.append(cardsRow, crack, nav);
 

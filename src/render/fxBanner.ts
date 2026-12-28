@@ -211,6 +211,11 @@ export class Banner {
     if (this.current?.key === key) this.current = null;
   }
 
+  /** The player strikes again: the ribbon on screen has been seen, the ones behind it keep their turn. */
+  struck(): void {
+    this.current = null;
+  }
+
   show(spec: BannerSpec): void {
     if (spec.key) {
       const i = this.queue.findIndex((q) => q.key === spec.key);

@@ -132,76 +132,19 @@ export function setEarlyPower(level: number): void {
   early = level;
 }
 
-/** A hoop round the barrel, bowed as the barrel is: `x` its middle, `h` half its height, `w` its width. */
-function hoop(ctx: Ctx, x: number, top: number, foot: number, w: number): void {
-  const bow = -7;
-  const path = (inset: number): void => {
-    ctx.beginPath();
-    ctx.moveTo(x - w / 2 + inset, top + inset * 0.4);
-    ctx.quadraticCurveTo(x - w / 2 + inset + bow, (top + foot) / 2, x - w / 2 + inset, foot - inset * 0.4);
-    ctx.lineTo(x + w / 2 - inset, foot - 1 - inset * 0.4);
-    ctx.quadraticCurveTo(x + w / 2 - inset + bow, (top + foot) / 2, x + w / 2 - inset, top - 1 + inset * 0.4);
-    ctx.closePath();
-  };
-  ctx.fillStyle = '#2A130C';
-  path(-1.4);
-  ctx.fill();
-  ctx.fillStyle = COPPER ??= copper(ctx);
-  path(0);
-  ctx.fill();
-  // a worn edge that catches the lamp, and three rivets
-  ctx.strokeStyle = 'rgba(255,226,196,0.85)';
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.moveTo(x - w / 2 + 1, top + 1);
-  ctx.quadraticCurveTo(x - w / 2 + 1 + bow, (top + foot) / 2, x - w / 2 + 1, foot - 2);
-  ctx.stroke();
-  for (let i = 0; i < 3; i++) {
-    const u = 0.2 + i * 0.3;
-    const y = top + (foot - top) * u;
-    const rx = x + bow * 2 * u * (1 - u);
-    disc(ctx, rx, y + 0.5, 1.9, '#5A230C');
-    disc(ctx, rx, y, 1.6, '#FFD2A8');
-  }
-}
-let COPPER: CanvasGradient | null = null;
-/** Lit from above, dark below, with one bright line: made once, it is the same for every hoop. */
-function copper(ctx: Ctx): CanvasGradient {
-  const g = ctx.createLinearGradient(0, -31, 0, 27);
-  for (const [at, col] of [[0, '#8A3E18'], [0.1, '#E88A50'], [0.24, '#FFD9B4'], [0.36, '#E07C40'], [0.66, '#B4501F'], [0.88, '#6E2A0E'], [1, '#A85426']] as const) g.addColorStop(at, col);
-  return g;
-}
+/** One cell of hammer/wood-dress (art/hammers.py dress): 320x240 of the still's 448, from (64, 28), its head 160 units to 448. */
+const Q = 448 / 160;
+const CELL_WIDE = 320;
+/** Only down to where the head is cut from the haft (HEAD_BOTTOM in hammerRenderer.ts). */
+const CELL_TALL = Math.round(82 * Q) - 28;
 
-/** A sign cut into the wood and filled with light. */
-function rune(ctx: Ctx, t: number): void {
-  const shine = 0.72 + 0.28 * beat(t, 2.6);
-  glow(ctx, 3, -1, 21, '#FF8A1E', 0.55 * shine);
-  const cut = (): void => {
-    ctx.beginPath();
-    ctx.moveTo(3, -14);
-    ctx.lineTo(3, 12);
-    ctx.moveTo(-6, -5);
-    ctx.lineTo(3, -14);
-    ctx.lineTo(12, -5);
-    ctx.moveTo(-5, 7);
-    ctx.lineTo(3, 0);
-    ctx.lineTo(11, 7);
-  };
-  ctx.lineCap = ctx.lineJoin = 'round';
-  for (const [wide, color] of [[6.4, '#3A1608'], [3.6, '#FF9A22'], [1.5, '#FFF6C8']] as const) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = wide;
-    cut();
-    ctx.stroke();
-  }
-}
-
-/** Over the mallet, about the middle of its head. */
+/** Over the mallet, about the middle of its head: first two riveted hoops, then a rune inlaid with amber as well. */
 export function dressMallet(ctx: Ctx, t: number, level = early): void {
-  if (level >= RUNE_AT) rune(ctx, t);
   if (level < BANDS_AT) return;
-  hoop(ctx, -24, -27, 25, 9);
-  hoop(ctx, 28, -32, 22, 8);
+  const img = sprite('hammer/wood-dress');
+  const lit = level >= RUNE_AT;
+  if (img) ctx.drawImage(img, lit ? CELL_WIDE : 0, 0, CELL_WIDE, CELL_TALL, 64 / Q - 80, 28 / Q - 54, CELL_WIDE / Q, CELL_TALL / Q);
+  if (lit) glow(ctx, 7, 4, 22, '#FF8A1E', 0.2 + 0.3 * beat(t, 2.6));
 }
 
 export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {

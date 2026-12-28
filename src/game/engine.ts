@@ -386,7 +386,7 @@ export function createEngine(deps: EngineDeps): Engine {
       const place = getTier(state.unlockedTier + 1);
       viewNext.name = place.name;
       viewNext.art = `map/${place.tier}`;
-      viewNext.share = B.placeWay(state.coins, state.lifetimeCoins, cost, getTier(state.unlockedTier).unlockCost);
+      viewNext.share = B.placeWay(state.coins, cost);
     }
     view.nextPlace = cost === null ? null : viewNext;
   }

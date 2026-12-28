@@ -146,7 +146,22 @@ const isMega = (o: GeodeDrawOptions): boolean => o.hitsNeeded > 1 && o.trait !==
 const innerTone = (l: Look): RGB =>
   l.golden ? GOLD_GLOW : l.rarity === 'COMMON' ? rgb(materialOf(l).energy) : TONES[l.rarity].glow;
 
-/** The pocket of crystals breathes with light, and glints drift about inside it. */
+/**
+ * Two stars of light at most stand on a waiting rock, in the colour of its rarity, so that its face can be read.
+ * One belongs to the ridges, or to the gems of a strap (geodeTraits.ts); tips, pocket and rim take turns at the other.
+ */
+const TURN = 2.4;
+const starColour = (l: Pick<Look, 'golden' | 'rarity'>): string =>
+  l.golden ? '#FFE48A' : l.rarity === 'COMMON' ? '#FFFFFF' : TONES[l.rarity].pale;
+/** Clear of the stone: motes that drift over it are only light. */
+const beside = (o: GeodeDrawOptions, x: number, y: number): boolean => Math.hypot(x - o.x, (y - o.y) * 1.05) > o.r;
+/** 0 to 1 while it is this one's turn at the second star, else 0. */
+function turnOf(o: GeodeDrawOptions, which: 0 | 1 | 2): number {
+  const at = o.time / TURN + (o.seed % 13);
+  return Math.floor(at) % 3 === which ? Math.sin((at % 1) * Math.PI) : 0;
+}
+
+/** The pocket of crystals breathes with light, and a glint drifts about inside it. */
 function windowLight(ctx: Ctx, o: GeodeDrawOptions, l: Look, win: readonly number[]): void {
   const [x, y, rx, ry] = win as [number, number, number, number];
   const calm = reducedMotion();
@@ -156,27 +171,21 @@ function windowLight(ctx: Ctx, o: GeodeDrawOptions, l: Look, win: readonly numbe
   const boost = l.rarity === 'COMMON' && !l.golden ? 1 : 1.3;
   orb(ctx, x, y, rx * 1.75, tone, (0.12 + beat * 0.34) * boost, ry * 1.75);
   orb(ctx, x, y, rx * 0.75, mixRgb(tone, [255, 255, 255], 0.6), 0.08 + beat * 0.4, ry * 0.75);
-  for (let i = 0; i < 3; i++) {
-    const a = calm ? (i ? 0 : 0.7) : clamp(Math.sin(t * 2.6 + i * 2.2) * 1.7 - 0.6);
-    glint(ctx, x + Math.sin(t * 0.5 + i * 2.4) * rx * 0.62, y + Math.cos(t * 0.7 + i * 1.7) * ry * 0.55,
-      0.085 * (0.5 + a * 0.5), '#FFFFFF', a);
-  }
+  const a = calm ? 0.7 : turnOf(o, 1);
+  glint(ctx, x + Math.sin(t * 0.5) * rx * 0.62, y + Math.cos(t * 0.7) * ry * 0.55, 0.11 * (0.5 + a * 0.5), starColour(l), a);
 }
 
-/** Glints catch the facet ridges one after another, and now and then one runs over the crown. */
+/** A glint catches the facet ridges one after another. */
 function travellingGlints(ctx: Ctx, o: GeodeDrawOptions, l: Look, spots: readonly number[]): void {
-  if (reducedMotion()) return;
-  const tint = l.golden ? '#FFF6C8' : '#FFFFFF';
   const n = spots.length >> 1;
-  for (let j = 0; j < 3 && n; j++) {
-    const clock = o.time * 0.85 + j * 0.37;
-    const i = (Math.floor(clock) * 5 + j * 4 + (o.seed % 11)) % n;
-    const a = Math.pow(Math.sin((clock % 1) * Math.PI), 3);
-    const x = spots[i * 2]!;
-    const y = spots[i * 2 + 1]!;
-    orb(ctx, x, y, 0.13, [255, 250, 235], a * 0.55);
-    glint(ctx, x, y, 0.16 * (0.45 + a * 0.55), tint, a);
-  }
+  if (reducedMotion() || !n || o.trait === 'studded') return;
+  const clock = o.time * 0.85;
+  const i = (Math.floor(clock) * 5 + (o.seed % 11)) % n;
+  const a = Math.pow(Math.sin((clock % 1) * Math.PI), 2);
+  const x = spots[i * 2]!;
+  const y = spots[i * 2 + 1]!;
+  orb(ctx, x, y, 0.13, [255, 250, 235], a * 0.55);
+  glint(ctx, x, y, 0.16 * (0.45 + a * 0.55), starColour(l), a);
 }
 
 /** The upper edge of each outline, left to right: sorted once, walked every frame. */
@@ -185,8 +194,8 @@ const rims = new WeakMap<Geometry, Pt[]>();
 /** A star of light sliding along the upper rim. */
 function rimRunner(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void {
   if (reducedMotion() || isMega(o)) return;
-  const k = ((o.time + (o.seed % 53) / 11) % 4.4) / 1.3;
-  if (k >= 1) return;
+  if (turnOf(o, 2) <= 0) return;
+  const k = (o.time / TURN + (o.seed % 13)) % 1;
   let rim = rims.get(geo);
   if (!rim) rims.set(geo, rim = geo.outline.filter((p) => p[1] < 0.05).sort((a, b) => a[0] - b[0]));
   if (rim.length < 2) return;
@@ -194,14 +203,15 @@ function rimRunner(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void 
     const f = clamp(u) * (rim.length - 1);
     const a = rim[Math.floor(f)]!;
     const b = rim[Math.min(rim.length - 1, Math.floor(f) + 1)]!;
-    return [lerp(a[0], b[0], f % 1) * 0.95, lerp(a[1], b[1], f % 1) * 0.95];
+    // just inside the edge: cards leave little room over the rock
+    return [lerp(a[0], b[0], f % 1) * 0.9, lerp(a[1], b[1], f % 1) * 0.9];
   };
   const fade = Math.sin(k * Math.PI);
-  const colour = l.golden ? '#FFE48A' : l.rarity === 'COMMON' ? '#FFFFFF' : TONES[l.rarity].pale;
+  const colour = starColour(l);
   strokeLine(ctx, [at(k - 0.2), at(k - 0.13), at(k - 0.06), at(k)], alpha(colour, fade * 0.7), 0.028);
   const [x, y] = at(k);
-  orb(ctx, x, y, 0.2, innerTone(l), fade * 0.8);
-  glint(ctx, x, y, 0.19 * fade, '#FFFFFF', fade);
+  orb(ctx, x, y, 0.14, innerTone(l), fade * 0.8);
+  glint(ctx, x, y, 0.14 * fade, colour, fade);
 }
 
 const MOTES: Record<Rarity, number> = { COMMON: 0, RARE: 7, EPIC: 11, MYTHIC: 16 };
@@ -225,7 +235,7 @@ function rarityMotes(ctx: Ctx, o: GeodeDrawOptions, l: Look): void {
     const colour = l.rarity === 'MYTHIC' && i % 2 ? rgb(PRISM[i % 5]![0]) : tone;
     const size = o.r * (0.02 + r() * 0.03);
     orb(ctx, x, y, size * 3.6, colour, a * 0.85);
-    glint(ctx, x, y, size * (i % 3 ? 1.1 : 2.2), '#FFFFFF', a);
+    if (beside(o, x, y)) glint(ctx, x, y, size * (i % 3 ? 1.1 : 2.2), '#FFFFFF', a);
   }
 }
 
@@ -264,15 +274,16 @@ function shellLife(ctx: Ctx, o: GeodeDrawOptions, l: Look): void {
         const x = lerp(a[0], b[0], k % 1);
         const y = lerp(a[1], b[1], k % 1);
         orb(ctx, x, y, 0.15, tone.glow, 0.85);
-        glint(ctx, x, y, 0.07, '#FFFFFF', 0.9);
       }
     }
   }
   ctx.globalCompositeOperation = 'source-over';
-  pairs(fx.tips).forEach(([x, y], i) => {
-    const a = calm ? 0 : clamp(Math.sin(t * 2.3 + i * 2.1) * 2.2 - 1.2);
-    glint(ctx, x, y, 0.15 * (0.4 + a * 0.6), '#FFFFFF', a);
-  });
+  const lit = calm ? 0 : turnOf(o, 0);
+  const tips = fx.tips.length >> 1;
+  if (lit > 0 && tips) {
+    const i = Math.floor(t / TURN + (o.seed % 13)) % tips;
+    glint(ctx, fx.tips[i * 2]!, fx.tips[i * 2 + 1]!, 0.15 * (0.4 + lit * 0.6), starColour(l), lit);
+  }
   ctx.globalCompositeOperation = 'lighter';
   // armour covers the pocket and the ridges until it is knocked off
   if (o.trait !== 'armored' || o.hitsDone > 0) {
@@ -478,7 +489,7 @@ function masteryRing(ctx: Ctx, o: GeodeDrawOptions, a: number): void {
   ctx.restore();
 }
 
-/** Little rocks circling the floating meteor. */
+/** Little rocks circling the floating meteor: they fade as they come before it, its face stays clear. */
 function satellites(ctx: Ctx, o: GeodeDrawOptions, front: boolean): void {
   const img = sprite('geode/8-common');
   if (!img) return;
@@ -486,10 +497,13 @@ function satellites(ctx: Ctx, o: GeodeDrawOptions, front: boolean): void {
     const a = o.time * 0.75 + (i * TAU) / 3 + (o.seed % 7);
     const s = Math.sin(a);
     if (s >= 0 !== front) continue;
+    const seen = front ? clamp((Math.abs(Math.cos(a)) * 1.24 - 0.98) / 0.14) : 1;
+    if (seen <= 0) continue;
     const x = o.x + Math.cos(a) * o.r * 1.24;
     const y = o.y - o.r * 0.06 + s * o.r * 0.28 - Math.cos(a) * o.r * 0.24;
     const size = o.r * (0.34 - i * 0.06) * (1 + s * 0.2);
     ctx.save();
+    ctx.globalAlpha *= seen;
     ctx.translate(x, y);
     ctx.rotate(a * 1.3);
     ctx.drawImage(img, -size / 2, -size * (BOX_TOP / BOX_W), size, size);
@@ -512,7 +526,7 @@ function tierMotes(ctx: Ctx, o: GeodeDrawOptions): void {
     const a = Math.sin(phase * Math.PI);
     const s = o.r * (0.022 + r() * 0.025);
     orb(ctx, x, y, s * 3, colour, a * 0.75);
-    glint(ctx, x, y, s, '#FFFFFF', a * 0.85);
+    if (beside(o, x, y)) glint(ctx, x, y, s, '#FFFFFF', a * 0.85);
   }
 }
 

@@ -10,7 +10,7 @@ import { drawHammer, drawHammerFire, hammerDesign, type HammerPose } from '../re
 import { setTrailVisual } from '../render/hammerSwing';
 import { hasSprite, loadPack, spriteUrl } from '../render/sprites';
 import type { HammerVisual, HitGrade } from '../shared/types';
-import { additive, bolt, drawTrail, rays, ring, soft, starBurst, starHalo, starReach, starShimmer, starTrail, twinkle, dropFields, withFields } from './skinFx';
+import { additive, bolt, drawTrail, rays, ring, soft, starBurst, starHalo, starReach, starShimmer, starTrail, twinkle, dropFields, underBlast, withFields } from './skinFx';
 import { BURST, drawLadder, trailOf, warmLadder } from './skinLadder';
 import { skinModule } from './skins';
 import { HY, ready, tellMood } from './skins/_kit';
@@ -122,9 +122,9 @@ function fit(c: Ctx, pose: HammerPose, half: number): { spread: number; shift: n
   };
 }
 
-/** The hammer as it appears in play: the worn skin if any, else `visual`. Grip at pose.x/y. */
+/** The hammer as it appears in play: the worn skin if any, else `visual`. Grip at pose.x/y. `plain`: without the lights about its head. */
 export function drawStageHammer(
-  ctx: CanvasRenderingContext2D, visual: HammerVisual, pose: HammerPose, time: number,
+  ctx: CanvasRenderingContext2D, visual: HammerVisual, pose: HammerPose, time: number, plain = false,
 ): void {
   const id = worn;
   const look = id ? skinModule(id) : undefined;
@@ -157,9 +157,9 @@ export function drawStageHammer(
   ctx.translate(0, GROW_FROM);
   ctx.scale(big, big);
   ctx.translate(0, -GROW_FROM);
-  drawElementBack(ctx, visual, pose, time, true); // the special hammer shows on every skin
+  if (!plain) drawElementBack(ctx, visual, pose, time, true); // the special hammer shows on every skin, behind its head
   if (pose.electric > 0.01 && !ghost) charge(ctx, pose.electric, time);
-  if (!ghost) starHalo(ctx, 0, HY, 34, still ? 0 : time);
+  if (!ghost && !plain) starHalo(ctx, 0, HY, 34, still ? 0 : time);
   withFields(mood.since > QUIET, () => look.draw({
     ctx, id, meta,
     t: still ? 0 : time,
@@ -174,7 +174,7 @@ export function drawStageHammer(
   ctx.transform(0.94, 0, 0, BAND_SLIM, 0, foot);
   drawForceBands(ctx, pose, time, under);
   ctx.transform(1 / 0.94, 0, 0, 1 / BAND_SLIM, 0, -foot / BAND_SLIM);
-  drawElementFront(ctx, visual, pose, time, true, under);
+  drawElementFront(ctx, visual, pose, time, under);
   ctx.restore();
   // the tree wears its streak as seasons; flames would set its crown alight
   if (id !== 'worldtree') drawHammerFire(ctx, pose, time);
@@ -208,8 +208,12 @@ export function warmSkin(id: string): boolean {
 /** Seconds a skin's impact burst lasts; calls with a larger age draw nothing. */
 export const SKIN_IMPACT_SECONDS = 1.15;
 
+/** How wide the light of a burst may be (of the target radius) and how strong; `share` is what a rock leaves of it that takes more blows. */
+const BLAST = 1.15;
+const CORE = 0.6;
+
 /** The worn skin's own burst at the point of impact. `age` in seconds, `r` the target radius. */
-export function drawSkinImpact(ctx: CanvasRenderingContext2D, x: number, y: number, age: number, r: number): void {
+export function drawSkinImpact(ctx: CanvasRenderingContext2D, x: number, y: number, age: number, r: number, share = 1): void {
   const look = worn ? skinModule(worn) : undefined;
   if (!look || !(age >= 0) || age >= SKIN_IMPACT_SECONDS || !(r > 0)) return;
   ctx.save();
@@ -217,9 +221,12 @@ export function drawSkinImpact(ctx: CanvasRenderingContext2D, x: number, y: numb
   if (calm()) ring(ctx, 0, 0, r * 0.7, r * 0.05, '#ffffff', 1 - age / 0.4, 0.5);
   else {
     const u = (r / 100) * BURST;
-    look.impact(ctx, mood.blows, age, u * starReach());
-    drawLadder(ctx, look, age, u);
-    starBurst(ctx, age, u);
+    // the wide light of it is gone in a quarter of a second: the rock and its cracks are what the player looks for
+    underBlast(r * BLAST, share * CORE * clamp((0.25 - age) / 0.12, 0, 1), () => {
+      look.impact(ctx, mood.blows, age, u * starReach());
+      drawLadder(ctx, look, age, u);
+      starBurst(ctx, age, u);
+    });
   }
   ctx.restore();
 }

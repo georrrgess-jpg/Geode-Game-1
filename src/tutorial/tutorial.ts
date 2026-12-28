@@ -363,11 +363,11 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   };
 
   /** The goal every new player starts on, while it is still open. */
-  const firstGoal = (): { done: boolean; left: number } | null => {
+  const firstGoal = (): { done: boolean; left: number; gems: boolean } | null => {
     const s = engine.state();
     const goals = engine.goals();
     const g = goals.find((x) => s.goals[x.slot]?.index === 0) ?? goals.find((x) => x.done);
-    return g ? { done: g.done, left: Math.max(1, g.def.target - g.progress) } : null;
+    return g ? { done: g.done, left: Math.max(1, g.def.target - g.progress), gems: g.def.rewards[0]?.kind === 'gems' } : null;
   };
 
   /** A finished goal is paid on the spot, whichever step the lesson is at: nothing keeps a prize waiting. */
@@ -377,7 +377,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     if (!claim) return null;
     if (!isQuiet(v)) return isReady(v) ? 'wait' : null;
     const bar = boxOf(root.querySelector('.topbar .objective'));
-    return base('claim', 'Tap Claim. The coins buy more Power.', {
+    return base('claim', firstGoal()?.gems ? 'Tap Claim. Gems buy new hammers later.' : 'Tap Claim. The coins buy more Power.', {
       title: 'Goal done!', dim: true, lit: present(stageLight(stageNow()), bar && { ...bar, r: 16 }), glow: claim,
       hand: tapAt(claim, 0.5, 0.82, 'below'), slot: slotFor(),
     });
@@ -656,7 +656,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
 
   const runNudge = (dt: number, v: RenderView): void => {
     idle += dt;
-    if (idle < IDLE_NUDGE || v.megaSpots || v.phase !== 'IDLE' || v.recutOffer) return nudge.hide();
+    if (idle < IDLE_NUDGE || v.megaSpots || v.geode.hitsDone > 0 || v.phase !== 'IDLE' || v.recutOffer) return nudge.hide();
     for (const [testid, label] of nudgeTargets()) {
       const box = holeOn(testid, 0);
       if (box) return nudge.show(box, label, testid === 'goal-pill', testid === 'crack-btn' ? null : holeOn('crack-btn', 0));

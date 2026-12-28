@@ -44,6 +44,11 @@ import { GOAL_ICON, openAt, showHaul } from './sheetGoals';
 import { rankArt, rankFor, rewardTile } from './text';
 import { voice } from './voice';
 
+/** Under a lid of the dock (tutorial/staging.ts): when it opens. */
+const LID_OPENS: Record<NavKey, string> = {
+  map: 'Opens in a few rocks', shop: 'Opens at place 3', skills: 'Opens at place 2', shelf: 'Opens with 3 crystals', goals: 'Opens with your first rock',
+};
+
 interface Counter {
   node: HTMLElement;
   shown: number;
@@ -118,6 +123,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   const coinPill = el('div', 'pill coin-pill', `<span class="pill-ico">${coinIcon()}</span><span class="pill-val" data-testid="coins">0</span>`);
   coinPill.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+  coinPill.addEventListener('click', () => {
+    sound.ui('tap');
+    toast('coins', `<span class="toast-ico">${coinIcon()}</span>`, 'Coins', 'They buy upgrades and places');
+  });
   const gemPill = button(
     'pill gem-pill',
     `<span class="pill-ico">${gemIcon()}</span><span class="pill-val" data-testid="gems">0</span>`,
@@ -125,7 +134,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     (ev) => {
       if (onBoard(engine.state(), 'hammers')) return open('shop', {}, ev.detail === 0);
       sound.ui('tap');
-      toast('gems', `<span class="toast-ico">${gemIcon()}</span>`, 'Gems', 'Save them for new hammers');
+      toast('gems', `<span class="toast-ico">${gemIcon()}</span>`, 'Gems', 'Hammers open at place 3');
     },
   );
   gemPill.setAttribute('aria-label', 'Gems. Open the Hammer Shop.');
@@ -240,7 +249,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       else if (r.kind === 'coins') flyIcons(fxLayer, from, centreIn(root, coinIco), coinIcon(), 8);
     }
     const words = got.map((r) => (r.kind === 'coins' || r.kind === 'gems' ? `+${formatNum(r.amount)} ${r.kind}` : rewardTile(r, engine.state().selectedTier).label));
-    floatLabel(fxLayer, from.x - 40, from.y + 46, words.join(' · '), 'gain');
+    // it rises to the foot of the news band and stays out of it: the word of a strike has that room
+    const { news } = stageNow();
+    floatLabel(fxLayer, from.x - 40, Math.max(from.y + 46, news.y + news.h + 48), words.join(' · '), 'gain');
   }
 
   const recut = createRecutPanel(ui);
@@ -263,6 +274,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     info: (kind, fromKeyboard) => open('upgrade', { upgrade: kind }, fromKeyboard),
     buddies: (fromKeyboard) => open('buddies', {}, fromKeyboard),
     nav: (key: NavKey, fromKeyboard) => open(key, {}, fromKeyboard),
+    // a lid answers too: what lies under it, and when it opens
+    lid: (key, icon, label) => toast('lid', `<span class="toast-ico">${icon}</span>`, label, LID_OPENS[key]),
   });
 
   // The goal bar is the header's second row, directly under the wallet; the way to the next place runs along its foot.
@@ -687,7 +700,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
     // the plate leaves the picture to a great rock, to every swing and break, and to the choice after them
     const great = view.geode.rarity !== 'COMMON';
-    setClass(banner, 'is-away', !!(great || (view.swing && !view.swing.isAuto) || view.split || view.recutOffer || view.recut));
+    setClass(banner, 'is-away', !!(great || (view.swing && !view.swing.isAuto) || view.split || view.recutOffer || view.recut || voice.busy()));
 
     // the find is shown before the choice about it is asked
     const offer = view.recutOffer; // (the engine holds it back until then)
@@ -733,6 +746,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const titleShown = (): boolean => !!root.parentElement?.querySelector('[data-testid="title-screen"]');
   const titleUp = (): boolean => travel.active || titleShown();
 
+  /** Between two blows on one rock, or with its weak spots waiting, the bench is not quiet. */
+  const midRock = (view: RenderView): boolean => view.geode.hitsDone > 0 || view.megaSpots !== null;
+
   /** Popups take turns, and never interrupt a strike, a choice, fever, the title or the tutorial. */
   function popups(dt: number, view: RenderView): void {
     const title = titleUp();
@@ -740,7 +756,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const hold = title || breather > 0;
     const calm =
       !hold && !drawers.kind && !digScreen.open && !titanScreen.open && !vaultScreen.open && !vaultEntry.introOpen && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
-      !view.recutOffer && !view.recut && !view.feverActive && !objective.telling;
+      !midRock(view) && !view.recutOffer && !view.recut && !view.feverActive && !objective.telling;
     greeting = Math.max(0, greeting - dt);
     calmFor = calm && !greeting ? calmFor + dt : 0;
     if (celebrations.active || rewards.active) sinceScreen = 0;
@@ -882,7 +898,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     drawers.update();
     // the canvas still speaks for itself: while it does, the voice waits
     voice.hold(covered() || shell.hasAttribute('data-news'));
-    voice.rockOpen(view.phase !== 'IDLE' || !!view.split || !!view.recutOffer || !!view.recut);
+    voice.rockOpen(view.phase !== 'IDLE' || midRock(view) || !!view.split || !!view.recutOffer || !!view.recut);
     art.tick(dt);
   }
 
