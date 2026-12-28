@@ -56,3 +56,18 @@ sharpness expect more. Task times are single runs too, at normal speed of the ma
 - `paint-budget.spec.ts`, "sixty strikes in a row", keeps it so.
 - Sixty strikes at place 5, medians in screens, before and after: plain rock at rest 4.0 and 2.4 (Megas counted in before, apart after), its strike 4.6 and 3.2; golden strike 5.3 and 4.1; perk 6.7 and 3.9. A Mega-Geode is still 3.2 at rest and 4.6 as it is struck.
 - No new room is begun while a rock is open (`breaking` in `BackgroundView`). A header that changes its height still lays the stage out again: nothing in it may appear in the middle of a break.
+
+## Round 3: layouts forced inside a frame, and the room at another sharpness
+
+- `src/ui/stageBox.ts` keeps one measurement of the screen, the header and the dock, renewed by a ResizeObserver. Ask it, not
+  `clientWidth` or `offsetHeight`, for anything that runs in a frame.
+- The lesson and the tips look around ten times a second. They now do so as the next frame opens, before anything has been
+  written to the page; what a card is placed by is measured when it comes up and twice after that.
+- A purse number is measured with a canvas first; the page is only asked when it may not fit.
+- When the governor changes the sharpness, the old room stays, stretched, until the new one has been painted in parts.
+- Forced layouts and styles in frames, processor at a quarter of its speed. Early save, 45 s before and 30 s after: 239 (845 ms),
+  then 12 (69 ms). New game, 35 s each: 422 to 445 (1405 to 1789 ms), then 338 to 343 (687 to 712 ms). What is left there is mostly
+  the lesson's first look at a new card.
+- Longest frame when the sharpness changes, four changes: 262, 344, 215, 229 ms, then 149, 213, 156, 168 ms. The largest part left is
+  the front layer of the room (`splitNear`), still painted in one go.
+- `tests/e2e/smooth.spec.ts` holds both.

@@ -288,7 +288,7 @@ export function createBackground(): BackgroundArt {
   let scenePlace = 0;
   let move: Move | null = null;
   /** The scene to go to, painted a part a frame while the old one stays on show: all at once would stall. */
-  let next: { scene: Scene; kind: Move['kind']; place: number } | null = null;
+  let next: { scene: Scene; kind: Move['kind'] | 'sharp'; place: number; key: string } | null = null;
   /** The very first room, painted a part at a time under the title. */
   let first: { scene: Scene; key: string; place: number } | null = null;
   /** When the wait for a decode began, or null. */
@@ -322,6 +322,9 @@ export function createBackground(): BackgroundArt {
   // Geometry only changes with the layout: keep both cameras until it does.
   let geoStage: Stage | null = null;
   let geoKey = '';
+  /** The same without the sharpness: a room of another sharpness still fits, and stays until the new one is painted. */
+  let sizeKey = '';
+  let sceneSize = '';
   let roomGeo: Geo | null = null;
   let placeGeo: Geo | null = null;
 
@@ -331,7 +334,8 @@ export function createBackground(): BackgroundArt {
   const measure = (stage: Stage, layout: Layout): void => {
     if (stage === geoStage) return;
     geoStage = stage;
-    geoKey = [layout.width, layout.height, layout.dpr, layout.safeTop, layout.safeBottom].join();
+    sizeKey = [layout.width, layout.height, layout.safeTop, layout.safeBottom].join();
+    geoKey = `${sizeKey},${layout.dpr}`;
     roomGeo = stageGeo(stage, layout, false);
     placeGeo = stageGeo(stage, layout, true);
   };
@@ -358,6 +362,7 @@ export function createBackground(): BackgroundArt {
     }
     scene = made;
     sceneKey = geoKey;
+    sceneSize = sizeKey;
     scenePlace = place;
     waiting = null;
     next = first = null;
@@ -412,7 +417,7 @@ export function createBackground(): BackgroundArt {
 
       const where = placeArtMissing(place) ? 0 : place;
       const furnished = piecesIn(era, where);
-      if (!scene || sceneKey !== geoKey || rewound) {
+      if (!scene || sceneSize !== sizeKey || rewound) {
         // what was painted under the title is finished in one go should Play come early
         const begun = first && first.key === geoKey && first.place === place && first.scene.era === era && first.scene.where === where ? first.scene : null;
         if (begun) while (!begun.build());
@@ -426,24 +431,26 @@ export function createBackground(): BackgroundArt {
         const there = !early ? where : placeArtMissing(goal) ? 0 : goal;
         const kind = scenePlace !== goal ? 'travel'
           : scene.era !== era ? 'era'
-            : !move && (scene.where !== where || scene.outdated()) ? 'arrive' : null;
-        if (next && (!kind || next.place !== goal || next.scene.era !== era || next.scene.where !== there)) next = null;
+            : !move && (scene.where !== where || scene.outdated()) ? 'arrive'
+              : !move && sceneKey !== geoKey ? 'sharp' : null;
+        if (next && (!kind || next.key !== geoKey || next.place !== goal || next.scene.era !== era || next.scene.where !== there)) next = null;
         if (!kind || early) waiting = null;
         if (next) {
-          if (next.scene.build() && !early) setOff(next.scene, next.kind, place, time, layout);
+          if (next.scene.build() && !early) setOff(next.scene, next.kind === 'sharp' ? null : next.kind, place, time, layout);
         } else if (early) {
-          if (there && placeArtReady(goal) && piecesIn(era, there)) next = { scene: make(era, there, layout, true), kind: 'travel', place: goal };
+          if (there && placeArtReady(goal) && piecesIn(era, there)) next = { scene: make(era, there, layout, true), kind: 'travel', place: goal, key: geoKey };
         } else if (kind) {
           // a picture that only needs decoding is nearly here: do not set off towards bare colours
           waiting ??= time;
           const here = kind !== 'travel' || !where || placeArtReady(place) || time - waiting >= DECODE_WAIT;
           if (here && (furnished || time - waiting >= PIECES_WAIT)) {
-            next = { scene: make(era, where, layout, true), kind, place };
+            next = { scene: make(era, where, layout, true), kind, place, key: geoKey };
           }
         }
       }
 
       const now = scene!;
+      now.stretched = sceneKey !== geoKey;
       const geo = now.geo;
       const p = move ? clamp((time - move.at) / move.time, 0, 1) : 1;
       const out = 1 - (1 - p) * (1 - p) * (1 - p);
