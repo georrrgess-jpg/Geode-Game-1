@@ -333,6 +333,8 @@
 .vk-card.r-primordial { z-index: 1; }
 /* the rarest family has a shelf of its own: three across, larger than any other card */
 .vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; padding: 15px 9px 24px; }
+/* with no skin in use the plain hammer leads the row: smaller, so that all three still stand beside it */
+.vk-list > .r-primordial > .vk-grid:has(> .is-plain) { grid-template-columns: minmax(0, 0.7fr) repeat(3, minmax(0, 1fr)); gap: 20px 16px; align-items: center; }
 /* a Primordial lights its neighbours */
 .vk-card.r-primordial .vc-face::before { content: ''; position: absolute; inset: -14%; background: radial-gradient(closest-side, rgba(255, 110, 40, 0.75) 62%, transparent); }
 /* missing: its own shape in the dark, with a rim in the colour of its rarity */
@@ -415,6 +417,7 @@
   .vk-list { grid-area: 2 / 2 / 4 / 3; }
   .vk-grid { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); }
   .vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 118px)); }
+  .vk-list > .r-primordial > .vk-grid:has(> .is-plain) { grid-template-columns: minmax(0, 82px) repeat(3, minmax(0, 118px)); }
   .vi-card.is-facts { gap: 6px; width: min(100%, 660px); padding: 10px 18px 12px; }
   .vq { columns: 2; column-gap: 26px; }
   .vq h3 { break-after: avoid; }
