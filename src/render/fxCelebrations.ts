@@ -312,7 +312,7 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
   vfx.lag = later;
   const special = traitImpact(s, e.grade, final, x, y);
   vfx.lag = 0;
-  const mult = streakMult(e.streak);
+  const mult = e.streakPays ?? streakMult(e.streak);
   let sub = '';
   if (special) sub = special;
   else if (e.isMega && !final) sub = ''; // the pips under the rock say how many are left

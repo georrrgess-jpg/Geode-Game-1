@@ -144,6 +144,17 @@ export function sanitiseBuddies(raw: unknown, chiselLevel: number): BuddiesSave 
   return save;
 }
 
+/**
+ * The section of a whole save. One from before the eggs has its friends from the Buddy upgrade. Whoever has started over
+ * stands at level 0 and must not lose one: a first shard asks for far more than all of them cost.
+ */
+export function buddiesOf(raw: Record<string, unknown>): BuddiesSave {
+  const forms = int(raw.totalShards, 1e18) > 0 ? 20 : int(raw.chiselLevel, 999);
+  const mine = sanitiseBuddies(raw.buddies, forms);
+  // a Buddy level without any buddy: the section was never filled
+  return forms > 0 && mine.laid === 0 && !mine.lead ? sanitiseBuddies(undefined, forms) : mine;
+}
+
 /** Puts these in their places as far as they are owned; somebody always leads once there is anybody. */
 function seat(save: BuddiesSave, lead: unknown, helpers: readonly unknown[]): void {
   save.lead = isBuddyId(lead) && own(save, lead) ? lead : null;
@@ -187,12 +198,22 @@ export function mergeBuddies(a: BuddiesSave, b: BuddiesSave): BuddiesSave {
   for (const egg of near.eggs) {
     if (egg.from && !save.eggs.some((e) => e.from === egg.from) && !openedIn(far, egg, near)) save.eggs.push({ ...egg });
   }
+  if (near === a) {
+    // The game goes on from the copy that has laid less. An egg in its nest whose number belongs to another egg over
+    // there was never opened there: it stays, under a name of its own so that it comes over only once.
+    for (const egg of near.eggs) {
+      if (egg.from) continue;
+      const own = near.seed !== far.seed || far.eggs.some((e) => e.n === egg.n && eggKey(e) !== eggKey(egg));
+      const name = `kept-${egg.n}`;
+      if (own && DEED.test(name) && !far.given.includes(name)) save.eggs.push({ ...egg, n: 0, from: name });
+    }
+  }
   save.laid = far.laid;
   save.seed = far.seed || near.seed;
   save.meter = near.laid === far.laid ? Math.max(near.meter, far.meter) : far.meter;
   save.sinceEpic = far.sinceEpic;
   save.feats = [...new Set([...a.feats, ...b.feats])];
-  save.given = [...new Set([...a.given, ...b.given])];
+  save.given = [...new Set([...a.given, ...b.given, ...save.eggs.flatMap((e) => (e.from && !isFeat(e.from) ? [e.from] : []))])];
   save.firstDone = a.firstDone || b.firstDone;
   save.wears = a.wears ?? b.wears;
   const first = a.lead ? a : b;

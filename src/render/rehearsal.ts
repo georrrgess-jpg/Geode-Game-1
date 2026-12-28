@@ -47,6 +47,8 @@ const RATION = 24_000;
 const FREE_MS = 1.2;
 
 const nothing = (): void => {};
+/** What may drop next. */
+const NEXT = ['COMMON', 'RARE', 'EPIC', 'GOLDEN', 'MYTHIC'] as const;
 
 /** Lights of what stirs round a waiting rock, a hot streak and a fever: see rockLife() and ambience() in renderer.ts. */
 const IDLE_GLOWS = [
@@ -74,13 +76,17 @@ export class Rehearsal {
   private spoken = false;
   private rock = NaN;
   private planned = true;
+  /** The same for the rocks that may drop next: they wait until the title has gone, and with it its pictures. */
+  private later: Array<() => void> = [];
+  private laterKey = '';
+  private early = false;
 
   /** `headline` is the live one: its canvas and its letters are warmed while it has nothing to say. */
   constructor(private readonly headline: Headline) {}
 
   /** Everything the waiting rock's break needs is painted. */
   get done(): boolean {
-    return this.planned && this.at >= this.steps.length;
+    return this.planned && this.at >= this.steps.length && (this.early || this.later.length === 0);
   }
 
   /**
@@ -89,6 +95,7 @@ export class Rehearsal {
    */
   tick(view: RenderView, live: GeodeDrawOptions, stage: Stage, layout: Layout, visual: HammerVisual, calm: boolean, early = false): void {
     const g = view.geode;
+    this.early = early;
     if (this.ctx && g.id !== this.rock) {
       this.rock = g.id;
       this.planned = false;
@@ -111,10 +118,18 @@ export class Rehearsal {
       this.at = 0;
       this.steps = this.plan(view, live, stage, layout, visual, calm);
     }
+    if (!early) {
+      const next = [g.id, stage.geode.r, layout.dpr, ...NEXT.map((look) => sprite(shellName(g.tier, look === 'GOLDEN' ? 'COMMON' : look, look === 'GOLDEN')) !== null)].join();
+      if (next !== this.laterKey) {
+        this.laterKey = next;
+        this.later = this.nextRocks(live, stage);
+      }
+    }
     const start = performance.now();
-    while (this.at < this.steps.length) {
+    while (this.at < this.steps.length || (!early && this.later.length > 0)) {
       let painted = false;
-      const step = this.steps[this.at]!;
+      const own = this.at < this.steps.length;
+      const step = own ? this.steps[this.at]! : this.later[0]!;
       const through = rationed(RATION, () => {
         this.reset(layout.dpr);
         try {
@@ -123,7 +138,8 @@ export class Rehearsal {
           painted = hasPainted();
         }
       });
-      if (through) this.at++;
+      if (through && own) this.at++;
+      else if (through) this.later.shift();
       if (painted || performance.now() - start > FREE_MS) return;
     }
     this.steps.length = this.at = 0;
@@ -317,12 +333,19 @@ export class Rehearsal {
     const own = { ctx, view, stage, layout, r, calm };
     for (const step of rehearsedSteps()) steps.push(() => step(own));
     if (view.streak >= 3) steps.push(() => hammer(1), () => hammer(0));
-    // whichever rock drops next: its stone, its light and its aura
-    for (const look of ['COMMON', 'RARE', 'EPIC', 'GOLDEN', 'MYTHIC'] as const) {
+    return steps;
+  }
+
+  /** Whichever rock drops next: its stone, its light and its aura. */
+  private nextRocks(live: GeodeDrawOptions, stage: Stage): Array<() => void> {
+    const ctx = this.ctx!;
+    const steps: Array<() => void> = [];
+    for (const look of NEXT) {
       const golden = look === 'GOLDEN';
       const rarity: Rarity = golden ? 'COMMON' : look;
       const next: GeodeDrawOptions = {
-        ...live, rarity, golden, teaser: rarity === 'COMMON' ? null : rarity, trait: null, spawnAge: 2, hitsDone: 0, hitsNeeded: 1, hitAge: null,
+        ...live, x: stage.geode.x, y: stage.geode.y, r: stage.geode.r, rarity, golden, teaser: rarity === 'COMMON' ? null : rarity,
+        trait: null, spawnAge: 2, hitsDone: 0, hitsNeeded: 1, hitAge: null,
       };
       // a light runs round the rim for a second out of every four: look often enough to meet it
       for (let later = 0; later < 4.4; later += 1.1) {

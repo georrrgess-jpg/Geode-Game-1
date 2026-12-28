@@ -39,6 +39,8 @@ const SLIDE = 0.12;
 const ARRIVE = 0.4;
 /** A picture that is only being decoded is worth this short wait before setting off. */
 const DECODE_WAIT = 0.1;
+/** And so are the pieces of a new workshop. */
+const PIECES_WAIT = 1.5;
 /** When, on the way, the landmark catches the light to greet the player. */
 const GREET = 0.62;
 /** How far behind the rock's middle the bench begins, in radii: closer out of doors, to show more ground. */
@@ -303,10 +305,18 @@ export function createBackground(): BackgroundArt {
   let flights: Array<{ at: number; variant: number }> = [];
   let flightCount = 0;
   const cat = new CatVisits();
-  let piecesIn = false;
-  void preloadSprites('workshop/').then(() => {
-    piecesIn = true;
-  });
+  /** The workshop pieces of an era, once asked for: true when they can be drawn. The walls and windows of the other eras stay packed. */
+  const pieces = new Map<string, boolean>();
+  const piecesIn = (era: number, where: number): boolean => {
+    const key = `${era}|${where ? 1 : 0}`;
+    const known = pieces.get(key);
+    if (known !== undefined) return known;
+    pieces.set(key, false);
+    const own = where ? ['shelf', 'bench', 'plinth', 'props', 'lamp'] : ['wall', 'window', 'view', 'shelf', 'bench', 'plinth', 'props', 'lamp'];
+    const any = where ? ['scraps', 'cat-'] : ['scraps', 'cat-', 'ivy', 'sparrow', 'wing', 'drop'];
+    void preloadSprites(...own.map((n) => `workshop/${n}-${era}`), ...any.map((n) => `workshop/${n}`)).then(() => pieces.set(key, true));
+    return false;
+  };
   const calm = reducedMotion();
   const lampState: LampState = { poked: null, calm };
 
@@ -371,8 +381,8 @@ export function createBackground(): BackgroundArt {
       if (scene && sceneKey === geoKey && scenePlace === place && scene.era === era) return true;
       requestPlaceArt(place);
       const missing = placeArtMissing(place);
-      if (!piecesIn || (!missing && !placeArtReady(place))) return false;
       const where = missing ? 0 : place;
+      if (!piecesIn(era, where) || (!missing && !placeArtReady(place))) return false;
       if (!first || first.key !== geoKey || first.place !== place || first.scene.era !== era || first.scene.where !== where) {
         first = { scene: make(era, where, layout, true), key: geoKey, place };
         return false;
@@ -402,6 +412,7 @@ export function createBackground(): BackgroundArt {
       if (move && time - move.at >= move.time) move = null;
 
       const where = placeArtMissing(place) ? 0 : place;
+      const furnished = piecesIn(era, where);
       if (!scene || sceneKey !== geoKey || rewound) {
         // what was painted under the title is finished in one go should Play come early
         const begun = first && first.key === geoKey && first.place === place && first.scene.era === era && first.scene.where === where ? first.scene : null;
@@ -409,17 +420,25 @@ export function createBackground(): BackgroundArt {
         setOff(begun ?? make(era, where, layout, false), null, place, time, layout);
       }
       else {
-        const kind = scenePlace !== place ? 'travel'
+        // Behind the clouds of a trip the next place is painted already, and waits until they part.
+        const goal = scenePlace === place && view.bound ? view.bound : place;
+        const early = goal !== place;
+        if (early) requestPlaceArt(goal);
+        const there = !early ? where : placeArtMissing(goal) ? 0 : goal;
+        const kind = scenePlace !== goal ? 'travel'
           : scene.era !== era ? 'era'
             : !move && (scene.where !== where || scene.outdated()) ? 'arrive' : null;
-        if (next && (!kind || next.place !== place || next.scene.era !== era || next.scene.where !== where)) next = null;
-        if (!kind) waiting = null;
-        else if (next) {
-          if (next.scene.build()) setOff(next.scene, next.kind, place, time, layout);
-        } else {
+        if (next && (!kind || next.place !== goal || next.scene.era !== era || next.scene.where !== there)) next = null;
+        if (!kind || early) waiting = null;
+        if (next) {
+          if (next.scene.build() && !early) setOff(next.scene, next.kind, place, time, layout);
+        } else if (early) {
+          if (there && placeArtReady(goal) && piecesIn(era, there)) next = { scene: make(era, there, layout, true), kind: 'travel', place: goal };
+        } else if (kind) {
           // a picture that only needs decoding is nearly here: do not set off towards bare colours
           waiting ??= time;
-          if (kind !== 'travel' || !where || placeArtReady(place) || time - waiting >= DECODE_WAIT) {
+          const here = kind !== 'travel' || !where || placeArtReady(place) || time - waiting >= DECODE_WAIT;
+          if (here && (furnished || time - waiting >= PIECES_WAIT)) {
             next = { scene: make(era, where, layout, true), kind, place };
           }
         }

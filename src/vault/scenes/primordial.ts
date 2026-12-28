@@ -157,6 +157,11 @@ function build(s: SceneStage): ScenePlayer {
     rg.setTransform(k2, 0, 0, k2, 0, 0);
     hall(rg);
     rg.drawImage(c.canvas, 0, 0, w, h); // the dark, the stone and the last glow, just as they stand
+    // and the dark the room had when it broke: here once, and not over every plate of every frame
+    rg.globalAlpha = 0.16;
+    rg.fillStyle = '#0c0402';
+    rg.fillRect(0, 0, w, h);
+    rg.globalAlpha = 1;
   }
   function scorch(): void {
     if (!rg || holds === 'after') return;
@@ -668,10 +673,6 @@ function build(s: SceneStage): ScenePlayer {
       c.globalAlpha = alpha * face;
       const [sx, sy] = [clamp((p.x + bx) * k2, 0, room.width - 1), clamp((p.y + by) * k2, 0, room.height - 1)];
       c.drawImage(room, sx, sy, Math.min(bw * k2, room.width - sx), Math.min(bh * k2, room.height - sy), bx, by, bw, bh);
-      // the dark the room had when it broke
-      c.globalAlpha = alpha * face * 0.16;
-      c.fillStyle = '#0c0402';
-      c.fillRect(bx, by, bw, bh);
       c.globalAlpha = alpha;
     }
     if (face < 0.99) {
