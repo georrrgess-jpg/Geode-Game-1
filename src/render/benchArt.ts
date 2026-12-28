@@ -12,6 +12,8 @@ import { hold, keep, preloadSprites, release } from './sprites';
 
 /** Seconds a place that was left stays, should the player turn back. */
 const LEFT_BEHIND = 40;
+/** Seconds until what was painted from them goes: the new place has painted its own by then, and those are quickly made again. */
+const REPAINTED = 12;
 /** The parts it opens into, and its plain self: the title shows that one, and the stones round a meteor are cut from it. */
 const extras = (tier: number): string[] => [`geode/${tier}-half`, `geode/${tier}-bowl`, `geode/${tier}-common`, 'geode/burst'];
 
@@ -41,7 +43,7 @@ export function stockPlace(tier: number): Promise<unknown> {
   if (tier === stocked) return Promise.resolve();
   if (stocked) {
     const left = performance.now();
-    setTimeout(() => forgetBefore(left), LEFT_BEHIND * 1000);
+    setTimeout(() => forgetBefore(left), REPAINTED * 1000);
   }
   const near = (t: number): boolean => Math.abs(t - tier) <= 1;
   if (stocked) {
