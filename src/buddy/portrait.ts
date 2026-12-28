@@ -128,6 +128,9 @@ const REST = [0, 0, 0, 1, 1] as const;
 /** A part he does not show is parked this far away and further (`AWAY` in cast/): it is no part of his size. */
 const PARKED = 1500;
 
+/** This much of a light's width can be seen. */
+const LIT = 0.8;
+
 /** How far his pictures reach from his feet in drawn units (his own size counted in): resting, and with his arms up. */
 export function reachOf(m: BuddyModule, outfit = true): Reach {
   const out: Reach = { left: 0, right: 0, up: 0, tall: 0, wide: 0, sweep: 0 };
@@ -157,15 +160,18 @@ export function reachOf(m: BuddyModule, outfit = true): Reach {
       const [pa, pb, pc, pd, pe, pf] = (p.parent !== null && placed.get(p.parent)) || [1, 0, 0, 1, 0, 0];
       const at = [pa! * a + pc! * b, pb! * a + pd! * b, pa! * c + pc! * d, pb! * c + pd! * d, pa! * e + pc! * f + pe!, pb! * e + pd! * f + pf!];
       placed.set(p.name, at);
-      // light ends in nothing by itself: it is no part of his size either
-      if (LIGHT.test(p.name) || Math.abs(at[4]!) > PARKED || Math.abs(at[5]!) > PARKED) continue;
-      const [x, y, w, h] = p.box;
+      const light = LIGHT.test(p.name);
+      if (Math.abs(at[4]!) > PARKED || Math.abs(at[5]!) > PARKED) continue;
+      const [bx, y, bw, h] = p.box;
+      // light ends in nothing by itself: only its brighter middle has to stay on the screen, and it makes nobody taller
+      const w = light ? bw * LIT : bw;
+      const x = bx + (bw - w) / 2;
       for (const px of [x, x + w]) {
         for (const py of [y, y + h]) {
           const gx = (at[0]! * px + at[2]! * py + at[4]!) * m.size;
           const gy = (at[1]! * px + at[3]! * py + at[5]!) * m.size;
           out.sweep = Math.max(out.sweep, Math.abs(gx));
-          if (u > 0 && u < 1) continue;
+          if (light || (u > 0 && u < 1)) continue;
           out.left = Math.max(out.left, -gx);
           out.right = Math.max(out.right, gx);
           out.up = Math.max(out.up, -gy);
