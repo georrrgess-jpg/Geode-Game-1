@@ -5,24 +5,25 @@
 import type { CrystalDef, Rarity } from '../shared/types';
 import { TAU, type Ctx, type Pt, SpriteCache, css, makeCanvas, mixRgb, rgb, rng, tracePoly, traceSmooth } from './geodeUtil';
 import { META } from './geodeMeta';
-import { pairs } from './geodeShell';
+import { FLOOR, GOLD, MATERIALS, TWIN, pairs } from './geodeShell';
 import { PRISM, TONES } from './geodeRarity';
+import { getTier } from '../data/catalog';
 import { sprite } from './sprites';
 
 /** The square every geode sprite covers, in radii around the geode centre. */
 export const BOX_X = 1.3;
 export const BOX_TOP = 1.55;
 export const BOX_W = 2.6;
-/** Source pixels per side. */
-const SRC = 512;
+/** Source pixels per side: what a composed picture is painted at, at most. */
+const SRC = 640;
 
 export const shellName = (tier: number, rarity: Rarity, golden: boolean): string =>
   `geode/${tier}-${golden ? 'golden' : rarity.toLowerCase()}`;
 
-const halves = new SpriteCache(10, 2_700_000);
+const halves = new SpriteCache(10, 4_100_000);
 const bursts = new SpriteCache(5, 1_400_000);
 const misc = new SpriteCache(64, 1_800_000);
-const tints = new SpriteCache(4, 1_100_000);
+const tints = new SpriteCache(4, 1_700_000);
 const shards = new SpriteCache(60, 560_000);
 
 /** Draw a box-sized picture at radius r around the current origin. */
@@ -93,32 +94,22 @@ export function halfSprite(l: HalfLook, px: number): HTMLCanvasElement | null {
     unit(c, size);
     const body = rgb(l.crystal.color);
     const pale = rgb(l.crystal.color2);
-    // Pale finds keep some shadow between their points.
     const bright = (body[0] * 0.3 + body[1] * 0.55 + body[2] * 0.15) / 255;
-    c.globalCompositeOperation = 'multiply';
-    c.globalAlpha = Math.max(0, bright - 0.45) * 0.9;
-    path(cave);
-    c.fillStyle = '#9C90C0';
-    c.fill();
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'color';
-    path(cave);
-    c.fillStyle = l.crystal.color;
-    c.fill();
-    c.globalCompositeOperation = 'overlay';
-    c.globalAlpha = 0.6;
-    path(cave);
-    c.fill();
-    // Inner agate takes a wash of the same colour.
-    c.globalCompositeOperation = 'soft-light';
-    c.globalAlpha = 0.75;
-    path(face);
-    c.fill();
-    c.globalAlpha = 1;
+    if (l.crystal.id.startsWith('twin-')) {
+      // the two hearts of a twin differ in colour; any other stone keeps the druse of its place
+      for (const [mode, a] of [['color', 0.9], ['overlay', 0.4]] as const) {
+        c.globalCompositeOperation = mode;
+        c.globalAlpha = a;
+        path(cave);
+        c.fillStyle = l.crystal.color;
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    }
     c.globalCompositeOperation = 'lighter';
     const g = c.createRadialGradient(mx, my + 0.08, 0, mx, my, 0.55);
     const room = 1 - 0.85 * bright;
-    g.addColorStop(0, css(pale, (l.miss ? 0.14 : 0.6) * room));
+    g.addColorStop(0, css(pale, (l.miss ? 0.1 : 0.42) * room));
     g.addColorStop(0.55, css(body, (l.miss ? 0.06 : 0.22) * room));
     g.addColorStop(1, css(body, 0));
     path(cave);
@@ -141,6 +132,86 @@ export function halfSprite(l: HalfLook, px: number): HTMLCanvasElement | null {
       c.fillRect(-BOX_X, -BOX_TOP, BOX_W, BOX_W);
       c.globalCompositeOperation = 'source-over';
     }
+  });
+}
+
+/** The part of the box the opening of a bowl fills, in radii: left, top, width, height. */
+export const MOUTH_BOX = [-1.1, -0.5, 2.2, 0.95] as const;
+
+/**
+ * The hollow under the lid, looked into from above: agate rim and druse of its place, the find glowing in its
+ * heart. Only the cut and what stands in it; the outside of the bowl stays the shell the player struck.
+ */
+export function mouthSprite(l: HalfLook, px: number): HTMLCanvasElement | null {
+  const img = sprite(`geode/${l.tier}-bowl`);
+  const meta = META.bowl[String(l.tier)];
+  if (!img || !meta) return null;
+  const [bx, by, bw, bh] = MOUTH_BOX;
+  const k = side(px) / BOX_W;
+  return halves.get(`mouth|${halfKey(l, px)}`, bw * k, bh * k, (c) => {
+    const lip = pairs(meta.lip);
+    const cave = pairs(meta.cave);
+    const path = (pts: Pt[]): void => {
+      c.beginPath();
+      traceSmooth(c, pts);
+    };
+    c.setTransform(k, 0, 0, k, -bx * k, -by * k);
+    c.imageSmoothingQuality = 'high';
+    c.save();
+    // the lip, and room above its far side for the points that look out
+    c.beginPath();
+    lip.slice(0, 25).forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.lineTo(-BOX_X, by);
+    c.lineTo(BOX_X, by);
+    c.closePath();
+    c.clip();
+    c.drawImage(img, -BOX_X, -BOX_TOP, BOX_W, BOX_W);
+    c.restore();
+    c.globalCompositeOperation = 'source-atop';
+    if (l.golden) {
+      for (const [mode, fill] of [['color', '#FFB300'], ['soft-light', '#FFE066']] as const) {
+        c.globalCompositeOperation = mode;
+        path(lip);
+        traceSmooth(c, cave);
+        c.fillStyle = fill;
+        c.fill('evenodd');
+      }
+    }
+    // the near wall keeps the lamp off the nearest points
+    const [mx, my] = meta.mid as Pt;
+    const low = Math.max(...cave.map((p) => p[1]));
+    const shadow = c.createLinearGradient(0, my, 0, low);
+    shadow.addColorStop(0, 'rgba(26,10,20,0)');
+    shadow.addColorStop(1, 'rgba(26,10,20,0.5)');
+    c.globalCompositeOperation = 'source-atop';
+    path(cave);
+    c.fillStyle = shadow;
+    c.fill();
+    const body = rgb(l.crystal.color);
+    const room = 1 - 0.7 * ((body[0] * 0.3 + body[1] * 0.55 + body[2] * 0.15) / 255);
+    c.save();
+    path(cave);
+    c.clip();
+    c.translate(mx, my + 0.02);
+    c.scale(1, 0.36);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.62);
+    g.addColorStop(0, css(rgb(l.crystal.color2), 0.75 * room));
+    g.addColorStop(0.5, css(body, 0.5 * room));
+    g.addColorStop(1, css(body, 0));
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = g;
+    c.fillRect(-1, -1, 2, 2);
+    c.restore();
+    const ring = l.rarity !== 'COMMON' ? TONES[l.rarity].body : l.golden || l.stars >= 4 ? '#FFC52E' : null;
+    if (ring) {
+      path(lip);
+      for (const [w, col] of [[0.07, css(rgb(ring), 0.3)], [0.03, ring], [0.009, '#FFFFFF']] as const) {
+        c.strokeStyle = col;
+        c.lineWidth = w;
+        c.stroke();
+      }
+    }
+    c.globalCompositeOperation = 'source-over';
   });
 }
 
@@ -176,7 +247,7 @@ export function burstSprite(crystal: CrystalDef, px: number): HTMLCanvasElement 
   });
 }
 
-/** A not-yet-reached place: the stone as a dark violet shape with a lit edge. */
+/** A not-yet-reached place: the stone as a dark walnut shape with a lit edge. */
 export function lockedSprite(tier: number, px: number): HTMLCanvasElement | null {
   const img = sprite(`geode/${tier}-common`);
   if (!img) return null;
@@ -186,9 +257,9 @@ export function lockedSprite(tier: number, px: number): HTMLCanvasElement | null
     c.drawImage(img, 0, 0, size, size);
     c.globalCompositeOperation = 'source-atop';
     const g = c.createLinearGradient(size * 0.2, size * 0.2, size * 0.8, size * 0.9);
-    g.addColorStop(0, 'rgba(96,72,160,0.88)');
-    g.addColorStop(0.5, 'rgba(46,32,88,0.93)');
-    g.addColorStop(1, 'rgba(20,12,40,0.96)');
+    g.addColorStop(0, 'rgba(120,82,56,0.88)');
+    g.addColorStop(0.5, 'rgba(66,38,24,0.93)');
+    g.addColorStop(1, 'rgba(34,18,12,0.96)');
     c.fillStyle = g;
     c.fillRect(0, 0, size, size);
     c.globalCompositeOperation = 'source-over';
@@ -213,9 +284,10 @@ export function chunkSprite(tier: number, golden: boolean, index: number): HTMLC
     tracePoly(c, pts);
     c.clip();
     // A patch from the heart of the stone.
-    const sx = SRC * (0.34 + (i % 3) * 0.12);
-    const sy = SRC * (0.5 + ((i / 3) | 0) * 0.12);
-    const cut = SRC * 0.18;
+    const src = img.naturalWidth;
+    const sx = src * (0.34 + (i % 3) * 0.12);
+    const sy = src * (0.56 + ((i / 3) | 0) * 0.12);
+    const cut = src * 0.18;
     c.drawImage(img, sx - cut / 2, sy - cut / 2, cut, cut, 0, 0, 56, 56);
     const g = c.createLinearGradient(8, 8, 48, 50);
     g.addColorStop(0, 'rgba(255,255,255,0.35)');
@@ -226,13 +298,13 @@ export function chunkSprite(tier: number, golden: boolean, index: number): HTMLC
     c.restore();
     c.beginPath();
     tracePoly(c, pts);
-    c.strokeStyle = 'rgba(30,16,46,0.8)';
+    c.strokeStyle = 'rgba(42,19,12,0.8)';
     c.lineWidth = 2;
     c.stroke();
   });
 }
 
-/** The stone's own picture washed for a special rock: scorched for volatile, two-coloured for twin. */
+/** The stone's own picture washed for a special rock: scorched for volatile, two grown together for twin. */
 export function tintSprite(tier: number, rarity: Rarity, golden: boolean, kind: 'volatile' | 'twin', px: number): HTMLCanvasElement | null {
   const name = shellName(tier, rarity, golden);
   const img = sprite(name);
@@ -240,19 +312,52 @@ export function tintSprite(tier: number, rarity: Rarity, golden: boolean, kind: 
   const size = side(px);
   return tints.get(`${kind}|${name}|${size}`, size, size, (c) => {
     c.imageSmoothingQuality = 'high';
-    c.drawImage(img, 0, 0, size, size);
-    const g = c.createLinearGradient(size * 0.24, 0, size * 0.76, 0);
-    if (kind === 'volatile') {
-      g.addColorStop(0, '#7A1420');
-      g.addColorStop(1, '#8A1A14');
-    } else {
-      g.addColorStop(0, '#00C8F0');
-      g.addColorStop(0.42, '#1896F0');
-      g.addColorStop(0.58, '#E01C9C');
-      g.addColorStop(1, '#FF2E86');
+    if (kind === 'twin') {
+      // the same stone twice, grown together at the waist: each half is painted inside its own clip
+      for (const side of [-1, 1] as const) {
+        const place = (): void => {
+          c.translate(side * TWIN.x, FLOOR);
+          c.scale(-side * TWIN.k, TWIN.k);
+          c.translate(0, -FLOOR);
+        };
+        c.save();
+        unit(c, size);
+        c.beginPath();
+        c.rect(side < 0 ? -BOX_X : 0, -BOX_TOP, BOX_X, BOX_W);
+        c.clip();
+        c.save();
+        place();
+        c.drawImage(img, -BOX_X, -BOX_TOP, BOX_W, BOX_W);
+        c.restore();
+        c.fillStyle = side < 0 ? '#12B8F4' : '#F0249A';
+        for (const [mode, a] of [['color', 0.42], ['soft-light', 0.5]] as const) {
+          c.globalCompositeOperation = mode;
+          c.globalAlpha = a;
+          c.fillRect(-BOX_X, -BOX_TOP, BOX_W, BOX_W);
+        }
+        // darker towards the seam, so the two read as two
+        const g = c.createLinearGradient(0, 0, side * 0.3, 0);
+        g.addColorStop(0, 'rgba(38,18,8,0.6)');
+        g.addColorStop(1, 'rgba(38,18,8,0)');
+        c.globalCompositeOperation = 'source-over';
+        c.globalAlpha = 1;
+        c.fillStyle = g;
+        c.fillRect(-BOX_X, -BOX_TOP, BOX_W, BOX_W);
+        c.globalCompositeOperation = 'destination-in';
+        place();
+        c.drawImage(img, -BOX_X, -BOX_TOP, BOX_W, BOX_W);
+        c.restore();
+      }
+      return;
     }
+    c.drawImage(img, 0, 0, size, size);
+    // heat climbing from the foot; the stone stays the stone of its place
+    const g = c.createLinearGradient(0, size * 0.95, 0, size * 0.3);
+    g.addColorStop(0, '#FF3A10');
+    g.addColorStop(0.55, '#B02414');
+    g.addColorStop(1, '#6A1A18');
     c.fillStyle = g;
-    for (const [mode, a] of kind === 'volatile' ? [['color', 0.7], ['multiply', 0.45]] as const : [['color', 0.85], ['soft-light', 0.8]] as const) {
+    for (const [mode, a] of [['color', 0.36], ['multiply', 0.28]] as const) {
       c.globalCompositeOperation = mode;
       c.globalAlpha = a;
       c.fillRect(0, 0, size, size);
@@ -296,6 +401,7 @@ const shardKey = (tier: number, rarity: Rarity, golden: boolean, i: number): str
 export function shardSprite(tier: number, rarity: Rarity, golden: boolean, i: number): HTMLCanvasElement | null {
   const img = sprite(shellName(tier, rarity, golden));
   if (!img) return null;
+  const stone = golden ? GOLD : MATERIALS[getTier(tier).silhouette];
   return shards.get(shardKey(tier, rarity, golden, i), SHARD_PX, SHARD_PX, (c) => {
     const r = rng(tier * 131 + i * 29 + 3);
     const n = 7 + (i % 3);
@@ -316,7 +422,7 @@ export function shardSprite(tier: number, rarity: Rarity, golden: boolean, i: nu
     // the depth of the chunk, seen along its lower side
     for (let d = 10; d > 0; d -= 2) {
       trace(pts.map(([x, y]) => [x + d * 0.6, y + d] as Pt));
-      c.fillStyle = d === 10 ? '#1c0d26' : d > 4 ? '#4a3242' : '#6b4c56';
+      c.fillStyle = d === 10 ? '#2A130C' : d > 4 ? stone.deep : stone.base;
       c.fill();
     }
     c.save();
@@ -324,9 +430,10 @@ export function shardSprite(tier: number, rarity: Rarity, golden: boolean, i: nu
     c.clip();
     // a patch from well inside the stone's silhouette
     const a = (i / SHARDS) * TAU;
-    const sx = SRC * (0.5 + Math.cos(a) * 0.15);
-    const sy = SRC * (0.6 + Math.sin(a) * 0.1);
-    const cut = SRC * 0.22;
+    const src = img.naturalWidth;
+    const sx = src * (0.5 + Math.cos(a) * 0.15);
+    const sy = src * (0.62 + Math.sin(a) * 0.1);
+    const cut = src * 0.2;
     c.drawImage(img, sx - cut / 2, sy - cut / 2, cut, cut, 0, 0, SHARD_PX, SHARD_PX);
     // broken faces round a peak: lit from the upper left
     const peak: Pt = [40 + r() * 10, 37 + r() * 10];
@@ -375,7 +482,7 @@ export function warmthOf(img: HTMLCanvasElement | HTMLImageElement, warmth: -1 |
   const c = canvas.getContext('2d')!;
   c.drawImage(img, 0, 0, w, h);
   c.globalCompositeOperation = 'soft-light';
-  c.globalAlpha = 0.34;
+  c.globalAlpha = 0.2; // more turns basalt brown and ice grey
   c.fillStyle = warmth < 0 ? '#2F8CFF' : '#FF8A1E';
   c.fillRect(0, 0, w, h);
   c.globalAlpha = 1;
