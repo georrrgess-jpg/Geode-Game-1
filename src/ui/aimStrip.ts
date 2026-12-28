@@ -121,7 +121,8 @@ export function createAimStrip({ engine }: UiContext, open: (kind: DrawerKind, o
       calm += dt;
       doneFor -= dt;
       wait -= dt;
-      if (wait > 0) return;
+      // (never over an open rock: the strip makes the header higher, and the whole room is laid out again)
+      if (wait > 0 || engine.view().split) return;
       wait = LOOK_EVERY;
       const s = engine.state();
       const shows = engine.costs().nextTier === null;
