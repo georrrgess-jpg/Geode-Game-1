@@ -18,7 +18,7 @@ Four critics who built nothing judged the joined game (commit c4ae30f). Every fi
 
 ## Second look: is it really fixed?
 Checked on 60bcde3 at 08:15 UTC by a chat that built none of it. "Seen" means in the running game (390x745 unless another size is named), "read" means in the code only.
-55 findings: 46 fixed, 8 half fixed, 1 not fixed.
+55 findings: 46 fixed, 8 half fixed, 1 not fixed. At 10:17 UTC on 577ca50: 50 fixed, 4 half fixed, 1 not fixed (only the four rows that name that commit were looked at again).
 
 | Finding | Weight | Verdict |
 |---|---|---|
@@ -36,7 +36,7 @@ Checked on 60bcde3 at 08:15 UTC by a chat that built none of it. "Seen" means in
 | A12 | should | Fixed. Seen: lidded glass eyes, closed when beaten, rings whole |
 | A13 | should | Fixed. Seen: gold fan with a few points in the colour of the place |
 | A14 | should | Fixed. Seen: enamel, brass, wood and glass |
-| A15 | should | Half fixed. Seen: clear at 390 px. At 320x568 the level plate still lies on the hammer, and on a mastered buddy it cuts the word "Buddy" in half |
+| A15 | should | Fixed on 577ca50. Seen: the names of all three cards are whole at 320x568, the hammer stands beside the level plate |
 | A16 | should | Half fixed. Seen: bigger, paler ice crystals, plainly unlike a Common. Still blue on blue, so it can pass for frost |
 | M1 | must | Fixed. Read: tips wait while weak spots are open |
 | M2 | must | Fixed. Seen: the bar says 9.4M / 1.2B |
@@ -45,8 +45,8 @@ Checked on 60bcde3 at 08:15 UTC by a chat that built none of it. "Seen" means in
 | M5 | must | Fixed. Read: the note closes with the page |
 | M6 | should | Fixed. Seen: no upgrade words over the plate |
 | M7 | should | Fixed. Seen: the Vault says Meteor Crater |
-| M8 | should | Half fixed. Seen at 320x568 with a chest and the Deep Dig on the bench: no nest and no other mark for it, while the greeting says "An egg waits in the nest" |
-| M9 | should | Half fixed. Seen at 320x568: about two thirds of the first Primordial row shows. The row "At hand" and the foot "In use" still take the room of a whole row |
+| M8 | should | Fixed on 577ca50. Seen at 320x568: where the nest has no room the greeting itself says "Tap to see your egg" |
+| M9 | should | Fixed on 577ca50. Seen at 320x568: the first view shows a whole row of skins with their names |
 | M10 | should | Fixed. Seen: nothing lies on the signs |
 | M11 | should | Fixed. Seen: before the first dig one hammer and one sentence |
 | M12 | should | Fixed. Read: one total, the step stands on the crystal |
@@ -54,7 +54,7 @@ Checked on 60bcde3 at 08:15 UTC by a chat that built none of it. "Seen" means in
 | P1 | must | Fixed. Seen: Mossy on his card; the other two by the test in buddies.spec |
 | P2 | must | Fixed. Read: covered by the save tests |
 | P3 | must | Fixed. Read: a claimed prize carries a mark of its season and level, paid once |
-| P4 | must | Half fixed. Seen: the stand in the shop wears the colour of the place. The trophy on the bench is drawn but stands wholly behind the lead buddy at 320, 390 and 430 px (`fxTrophy.ts`, x = `stage.x - 5`) |
+| P4 | must | Fixed on 577ca50. Seen: the trophy hangs on a shelf in plain sight at 320, 390 and 430 px, the stand wears the colour of the place |
 | P5 | should | Fixed. Seen: the last stop holds ten chests and gems |
 | P6 | should | Fixed. Seen: the card shows the buddy at the bench |
 | P7 | should | Fixed. Seen: no broken frames, all ten hammers in the shop with every picture blocked |
