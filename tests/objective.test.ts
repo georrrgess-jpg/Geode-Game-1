@@ -57,6 +57,18 @@ describe('the goal bar', () => {
     for (let i = 0; i < 500; i++) expect(bar.pick([{ ...titan, stays: true }, goal], 0.1)!.id).toBe(titan.id);
   });
 
+  it('takes a line away that has been up long enough, but none that stays', () => {
+    const bar = createBarPicker();
+    const titan = { id: 'titan-2-1', rank: RANK.place + 5 };
+    expect(bar.pick([titan, goal], 0.1)!.id).toBe(titan.id);
+    bar.enough();
+    expect(bar.pick([titan, goal], 0)!.id).toBe('goal');
+    const egg = { id: 'egg-1', rank: RANK.egg };
+    expect(bar.pick([egg, goal], 0.1)!.id).toBe('egg-1');
+    bar.enough();
+    expect(bar.pick([egg, goal], 0.1)!.id).toBe('egg-1');
+  });
+
   it('gives the goal its time between two pieces of news', () => {
     const bar = createBarPicker();
     const all = [{ id: 'titan-2-1', rank: RANK.place + 5 }, { id: 'level-9', rank: RANK.prize }, goal];

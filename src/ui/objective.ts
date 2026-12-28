@@ -7,7 +7,7 @@ import { isReady, nestEgg } from '../buddy/eggs';
 import { getTier } from '../data/catalog';
 import { SHELF_BONUS, TUTORIAL_DONE, xpForLevel } from '../game/balance';
 import { onBoard } from '../game/firstGoals';
-import { askRest, createBarPicker, forgetAsks, fullRow, RANK, visit, type Asks, type Candidate } from './ask';
+import { askRest, BORROW, createBarPicker, forgetAsks, fullRow, RANK, visit, type Asks, type Candidate } from './ask';
 import { formatNum } from '../shared/theme';
 import type { GoalView, Reward } from '../shared/types';
 import { animate, button, el, pop, setClass, setText, type UiContext } from './dom';
@@ -310,13 +310,17 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   let lookAt = 0;
   let lookedAt = 0;
   let inShow = false;
+  let cameAt = 0; // when the line on the bar came
   let rest: Omit<Asks, 'bar'> = { stage: null, dock: null, dockCount: '', vault: false };
 
   const update = (hidden = false): void => {
     const clock = performance.now();
     const { swing, split, recut, recutOffer } = engine.view();
     const show = !!(swing || split || recut || recutOffer);
-    if (inShow && !show) lookAt = 0; // a quick player leaves it only a moment between two rocks
+    if (inShow && !show) {
+      lookAt = 0; // a quick player leaves it only a moment between two rocks
+      if (!hidden && clock - cameAt >= BORROW * 1000) picker.enough();
+    }
     inShow = show;
     if (clock < lookAt) return;
     lookAt = clock + LOOK_EVERY_MS;
@@ -359,6 +363,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     // something new to do: make it noticed
     const topic = st.entry?.id ?? st.kind;
     if (shown && shown !== topic && (st.act || st.entry)) pop(node, 1.02, 420);
+    if (shown !== topic) cameAt = clock;
     shown = topic;
   };
 
