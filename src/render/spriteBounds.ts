@@ -267,6 +267,7 @@ export const SPRITE_BOUNDS: Readonly<Record<string, readonly [number, number, nu
   'hammer/starfall': [16, 5, 74, 90],
   'hammer/starfall_forge': [11, 8, 90, 83],
   'hammer/starfall_turn': [0, 0, 95, 96],
+  'hammer/wood-dress': [3, 6, 94, 96],
   'hammer/wood': [19, 8, 77, 90],
   'hammer/wood_turn': [1, 0, 95, 96],
 };
