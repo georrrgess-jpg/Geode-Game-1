@@ -20,8 +20,10 @@ import { warmBanner } from './fxBanner';
 import { drawBreakBack, drawBreakFront, drawBreakNear, drawExit } from './fxBreak';
 import { celebrate, onBreak, onImpact, type Scene } from './fxCelebrations';
 import {
-  drawFindShade, drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, revealColor, splitHold, stepAt, type Reveal,
+  drawHero, paintFind, shellLeft, soft, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, revealColor, splitHold,
+  stepAt, drawFindShade, type Reveal,
 } from './fxReveal';
+import { drawOutlines, outlined } from './fxRarity';
 import { warmGrades } from './fxGrade';
 import { warmPay } from './fxPay';
 import { warmWords } from './fxShowcase';
@@ -155,7 +157,7 @@ export class Rehearsal {
     const reveal = (miss: boolean, style: BreakStyle, shine: boolean): Reveal => ({
       rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden, shine, g.isMega), seed: g.seed, crystal,
       twin: g.twinCrystalId ? getCrystal(g.twinCrystalId) : null, style, from: g.hidden ? g.rarity : null, quality: 3, grams: 888,
-      best: false, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, radiant: shine, newRadiant: shine, life: 9, settle: 0, mega: g.isMega,
+      best: false, rock: live, mega: g.isMega, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, radiant: shine, newRadiant: shine, life: 9, settle: 0,
     });
     const scene: Scene = {
       vfx, stage, layout, reduced: calm, lean: false, inFever: false, tier: g.tier, rarity, trait: g.trait, boost: false,
@@ -211,13 +213,21 @@ export class Rehearsal {
         ...live, splitAge: u < 0 ? null : u, grade, spawnAge: 5, hitAge: Math.max(0, t),
         rarity: t < stepAt(rv) ? g.rarity : rarity, look: { ...g.look, breakStyle: style },
       };
-      setStrain({ t, hold: rv.hold, cracks: 14, color: revealColor(rv), glow: 1 });
+      rv.rock = o;
+      setStrain(soft(rv) ? null : { t, hold: rv.hold, cracks: 14, color: revealColor(rv), glow: 1 });
       drawRevealDim(ctx, stage, layout, rv, t);
       drawBreakBack(ctx, stage, rv, t, calm);
       drawGeodeBack(ctx, o);
       drawRevealRays(ctx, stage, rv, t, calm);
-      drawGeodeCore(ctx, o);
-      drawGeodeFront(ctx, o);
+      if (shellLeft(rv, t) > 0.01) {
+        drawGeodeCore(ctx, o);
+        drawGeodeFront(ctx, o);
+      }
+      if (u < 0) paintFind('skin', ctx, stage, rv, t, layout.width, calm);
+      if (outlined(rv, t, calm)) {
+        drawOutlines(ctx, stage, layout.width, o, 0, { x, y, angle: 0 }, stage.hammer.length, `${visual}|${wornSkin()}`, (c, px, py) =>
+          drawStageHammer(c, visual, { x: px, y: py, angle: 0, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, 0));
+      }
       drawRevealFront(ctx, stage, rv, t, live.time, calm);
       drawBreakFront(ctx, stage, rv, t, g.tier, false, calm, layout.width);
       drawFindShade(ctx, stage, rv, t);
@@ -252,11 +262,14 @@ export class Rehearsal {
       () => moment(-0.03, 'PERFECT'),
       () => moment(0.06, 'PERFECT'),
       // one that may come out Radiant may also come out plain
+      ...(g.shine ? [() => moment(-9, 'PERFECT')] : []),
       ...(g.shine ? [-0.03, 0.06, 0.3, 0.6].map((u) => () => moment(u, 'PERFECT', 'halves', false)) : []),
       buddies,
       () => burst('PERFECT'),
       () => moment(0.3, 'PERFECT'),
       () => moment(0.6, 'PERFECT'),
+      // a great find tells its story for longer: its last points, the spark of a pair, the written word
+      ...(rarity === 'MYTHIC' || g.shine || g.isGolden || g.twinCrystalId ? [0.75, 0.9, 1.3].map((u) => () => moment(u, 'PERFECT')) : []),
       () => warmPay(r, layout.dpr),
       () => warmWords(layout.dpr),
       ...(['lid', 'shatter', 'peel', 'spin'] as const).map((style) => () => moment(0.3, 'PERFECT', style)),
