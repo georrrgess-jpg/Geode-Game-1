@@ -262,12 +262,34 @@ export function bucket(px: number): number {
   return Math.round(128 * Math.pow(1.12, Math.ceil(Math.log(v / 128) / Math.log(1.12) - 1e-6)));
 }
 
+const caches: SpriteCache[] = [];
+const clockMs = (): number => (typeof performance === 'undefined' ? 0 : performance.now());
+
+/** Lets go of all that no cache was asked for since then (performance.now()): the rocks and finds of a place that was left. */
+export function forgetBefore(then: number): void {
+  for (const c of caches) c.forgetBefore(then);
+}
+
 /** LRU cache of offscreen canvases bounded by entry count and total pixels. */
 export class SpriteCache {
   private readonly map = new Map<string, HTMLCanvasElement>();
+  private readonly asked = new Map<string, number>();
   private pixels = 0;
 
-  constructor(private readonly maxEntries: number, private readonly maxPixels: number) {}
+  constructor(private readonly maxEntries: number, private readonly maxPixels: number) {
+    caches.push(this);
+  }
+
+  forgetBefore(then: number): void {
+    for (const [key, at] of this.asked) if (at < then) this.drop(key);
+  }
+
+  private drop(key: string): void {
+    const old = this.map.get(key);
+    if (old) this.pixels -= old.width * old.height;
+    this.map.delete(key);
+    this.asked.delete(key);
+  }
 
   has(key: string): boolean {
     return this.map.has(key);
@@ -275,6 +297,7 @@ export class SpriteCache {
 
   get(key: string, w: number, h: number, paint: (ctx: Ctx) => void): HTMLCanvasElement {
     const hit = this.map.get(key);
+    this.asked.set(key, clockMs());
     if (hit) {
       this.map.delete(key);
       this.map.set(key, hit);
@@ -290,10 +313,7 @@ export class SpriteCache {
     this.map.set(key, canvas);
     this.pixels += canvas.width * canvas.height;
     while (this.map.size > 1 && (this.map.size > this.maxEntries || this.pixels > this.maxPixels)) {
-      const oldest = this.map.keys().next().value as string;
-      const old = this.map.get(oldest)!;
-      this.pixels -= old.width * old.height;
-      this.map.delete(oldest);
+      this.drop(this.map.keys().next().value as string);
     }
     return canvas;
   }

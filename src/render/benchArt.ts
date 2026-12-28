@@ -7,6 +7,7 @@ import { CRYSTALS } from '../data/catalog';
 import type { ActiveGeode, HammerVisual } from '../shared/types';
 import { shellName } from './geodeSprites';
 import { traitArt } from './geodeTraits';
+import { forgetBefore } from './geodeUtil';
 import { hold, keep, preloadSprites, release } from './sprites';
 
 /** Seconds a place that was left stays, should the player turn back. */
@@ -38,6 +39,10 @@ export const onBench = (name: string): boolean =>
 /** Decodes all that may drop at this place, and lets go of the place before. */
 export function stockPlace(tier: number): Promise<unknown> {
   if (tier === stocked) return Promise.resolve();
+  if (stocked) {
+    const left = performance.now();
+    setTimeout(() => forgetBefore(left), LEFT_BEHIND * 1000);
+  }
   const near = (t: number): boolean => Math.abs(t - tier) <= 1;
   if (stocked) {
     for (const g of groupsOf(stocked)) release(g, LEFT_BEHIND, onBench);
