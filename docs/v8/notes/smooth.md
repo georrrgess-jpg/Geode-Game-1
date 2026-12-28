@@ -71,3 +71,11 @@ sharpness expect more. Task times are single runs too, at normal speed of the ma
 - Longest frame when the sharpness changes, four changes: 262, 344, 215, 229 ms, then 149, 213, 156, 168 ms. The largest part left is
   the front layer of the room (`splitNear`), still painted in one go.
 - `tests/e2e/smooth.spec.ts` holds both.
+- "Sixty strikes in a row" moves with luck: the rarity of the find decides what a strike paints. Forced, ten strikes each, median and
+  dearest: Common 3.00 and 3.76, Rare 3.25 and 3.74, Epic 4.12 and 4.65, Mythic 4.39 and 4.56. "Plain" mixes them, so a run with
+  many Epics can pass its 3.5. Perk now has twice as many strikes, at the same limits.
+- Open point: a perk strike by its find, twelve each, median and dearest: Common 3.65 and 4.29, Rare 3.88 and 4.04, Epic 4.41 and
+  4.65, Mythic 4.48 and 4.60. With an Epic or a Mythic it stands right at its limit of 4.5.
+- Open point: the find in the test is still left to chance. Forcing it on every strike (Common and Rare, with Epic and Mythic in a
+  row of their own at 4.5) was green three times in a row, but no Mega-Geode turned up any more, so their limits checked nothing.
+  It was left out for that. Whoever takes it up should force a few Mega-Geodes as well.
