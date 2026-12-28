@@ -41,11 +41,17 @@ Read this first when picking the work up. The rules for working beside other cha
 ## Third round (28 December, 08:00 to 10:30 UTC)
 Six critics played the joined game as six different people (a newcomer, a returning player, one near the end, an animation director, an art
 director, and one who only held the game against the person's list). What they found, who mended it and what was decided is in
-`docs/v8/notes/round3.md`; four of them looked a second time and confirmed that nearly all of it is gone.
-In the player's words: the saving for place 2 has a name and a bar, dear upgrades no longer invite before it, a Titan's news waits for the
+`docs/v8/notes/round3.md`; five of them looked a second time and confirmed that nearly all of it is gone.
+In plain words: the saving for place 2 has a name and a bar, dear upgrades no longer invite before it, a Titan's news waits for the
 player, a too early tap costs nothing in a re-cut, the Skills shine as cut gems, unowned skins can be found by their rarity's gem, the bench keeps
 the rock in the middle when everything is lit, late Power levels show what they pay, gems can buy double coins (three times a day), the Glacier
 King throws icicles, pages close in one motion.
+
+## The last version and its tests
+The game as built is commit `227e3d1`; what came after it on this branch are notes, status and tests only.
+- `npx tsc --noEmit` clean; `npx vitest run` 1204 of 1204, with the pacing on its seeds; 436 files, 58 MB, page 3.7 MB.
+- Browser, 390x745 (the tests about layout at their own smaller set of sizes): all 24 spec files, 399 of 399.
+- Browser with `LAYOUT_FULL=1`, every size: FULLRUN
 
 ## Left open on purpose
 - Place 9 has no Titan of its own.
@@ -54,6 +60,8 @@ King throws icicles, pages close in one motion.
 - Late Power levels still pay in three figures, so two neighbouring levels can show the same number; the card then names the next level that
   shows a gain. Why it was left: `docs/v8/notes/upgrades.md`.
 - On a phone held sideways below 640 px the Power card has no room for that line.
+- When the game lowers or raises its sharpness by itself, one frame still takes long (about 0.15 to 0.2 s on a computer slowed down four times;
+  0.2 to 0.35 s before). See `docs/v8/notes/smooth.md`.
 
 ## Not checked by anybody
 - The sounds by ear: only levels, lengths, spectrograms and voices at once were measured.
