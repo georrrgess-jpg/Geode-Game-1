@@ -47,20 +47,28 @@ export const spotIn = (w: number, h: number): Spot => ({ x: w / 2, y: h / 2, r: 
 /** Something heavy that fell: 1 as it lands, then a short dying shiver. */
 export const settle = (t: number): number => (t <= 0 ? 0 : Math.exp(-9 * t) * Math.sin(t * 26));
 
+/** `end`: where the board with the words begins. Nothing is painted under it, for it hides everything. */
 export function paintHall(
-  ctx: Ctx, w: number, h: number, s: Spot & { hue: string; time: number; age: number; strikeAt: number; calm: boolean },
+  ctx: Ctx, w: number, h: number, s: Spot & { hue: string; time: number; age: number; strikeAt: number; calm: boolean; end?: number },
 ): void {
   const { x, y, r, calm } = s;
   const floor = y + r * RUG;
   const since = calm ? 9 : s.age - s.strikeAt;
   const lit = since >= 0 ? 0.62 + 0.38 * easeOut(since / 0.4) : 0.45;
-  ctx.fillStyle = '#1C0E07';
-  ctx.fillRect(0, 0, w, h);
+  const end = Math.min(h, s.end ?? h);
   const room = sprite(ROOM.room);
   if (room) {
     const wide = Math.max(2 * Math.max(x, w - x), (floor / RUG_Y) * 0.75, (Math.min(h - floor, r * 1.25) / (1 - RUG_Y)) * 0.75);
     const high = wide / 0.75;
-    ctx.drawImage(room, x - wide * RUG_X, floor - high * RUG_Y, wide, high);
+    const top = floor - high * RUG_Y;
+    // only the part in sight, and plain dark only where the picture ends
+    const from = Math.max(0, -top);
+    const to = Math.min(high, end - top);
+    const k = room.naturalHeight / high;
+    ctx.drawImage(room, 0, from * k, room.naturalWidth, (to - from) * k, x - wide * RUG_X, top + from, wide, to - from);
+    ctx.fillStyle = '#1C0E07';
+    if (top > 0) ctx.fillRect(0, 0, w, top + 1);
+    if (top + high < end) ctx.fillRect(0, top + high - 1, w, end - top - high + 1);
   } else if (!hasSprite(ROOM.room)) {
     ctx.drawImage(baked('hall-plain', 64, 128, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 128);
@@ -74,7 +82,7 @@ export function paintHall(
   }
   // the hall waits in the half dark; the light comes with the blow
   ctx.fillStyle = `rgba(22,9,3,${(0.62 - 0.52 * lit).toFixed(3)})`;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, 0, w, end);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   const lamp = sprite(ROOM.lamp);
@@ -99,7 +107,7 @@ export function paintHall(
     }
     drift(ctx, w, floor, x, r, s.hue, s.time, 12);
   }
-  shade(ctx, w, h);
+  shade(ctx, w, h, end);
 }
 
 /** The soft dark under a thing that stands on the rug. */

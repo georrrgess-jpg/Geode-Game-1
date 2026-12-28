@@ -22,6 +22,7 @@ import type { JourneyView } from './journey';
 import { fetchClouds } from './clouds';
 import { LANDS, paintLand } from './journeyArt';
 import { bar, button as act, stateLine } from './kit';
+import { preparePrestige } from './scenes/prestige';
 import './map.css';
 
 /** The Lagoon has no Titan of its own: the last one stands for them all there. */
@@ -162,6 +163,12 @@ export function createPlaces(ctx: SheetContext): JourneyView {
   scroller.addEventListener('scroll', paintNear, { passive: true });
   const way = el('div', 'jp-way');
   const isles = el('div', 'jp-isles');
+  // far clouds beside the mountain, where the page is wider than it: [height, from the left in %, size]
+  for (const [y, x, size] of [[430, -26, 0.8], [545, 74, 0.7], [690, -30, 0.95], [835, 76, 0.85], [960, -34, 0.8]] as const) {
+    const far = el('i', 'jp-far');
+    far.style.cssText = `top:${y}px;left:${x}%;transform:scale(${size})`;
+    world.append(far);
+  }
   world.append(hill, way, isles);
   scroller.append(world);
   const card = el('section', 'jp-card', '', 'place-card');
@@ -586,6 +593,7 @@ export const prestigeSheet: SheetFactory = (ctx) => {
       ));
       const foot = ctx.page.foot;
       if (info.eligible) {
+        preparePrestige();
         const go = button('kb kb-claim pr-go', '<i></i><span>Hold to prestige</span>', 'prestige-go', (ev) => {
           // a keyboard has no hold: the key is the answer
           if (ev.detail === 0 && !engine.prestige()) ctx.denied(go);

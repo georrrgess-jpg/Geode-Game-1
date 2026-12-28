@@ -14,7 +14,7 @@ const named = readdirSync(SCENES).filter((f) => f.endsWith('.ts')).flatMap((file
 
 describe('pictures of the reward scenes', () => {
   it('finds the names', () => {
-    expect(named.map(([, name]) => name)).toEqual(expect.arrayContaining(['titan/head-#', 'map/#', 'place/#-back']));
+    expect(named.map(([, name]) => name)).toEqual(expect.arrayContaining(['titan/head-#', 'map/#', 'land/#_ground']));
   });
 
   it.each(named)('%s: %s has a file for every place', (_file, name) => {

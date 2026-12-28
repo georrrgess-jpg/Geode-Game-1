@@ -16,14 +16,14 @@ import { GRID, SPRITE_BOUNDS } from '../render/spriteBounds';
 import { sprite } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { EquippedHammer, HammerId, HammerVisual } from '../shared/types';
-import { clamp01, easeOut, glow, sparkle, spriteImg } from './art';
+import { goldRockIcon, clamp01, easeOut, glow, sparkle, spriteImg } from './art';
 import { animate, button as press, el, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetFactory } from './drawers';
 import {
   createStandArt, crownOf, drawParts, drawStand, drawStanding, FRAME_TALL, roomReady, STAND_LOW, stillBox, TURN_LEAST, TURN_MOST, turns,
 } from './hammerStand';
 import {
-  checkIcon, chestIcon, cloverIcon, coinIcon, crossIcon, flameIcon, gemIcon, hammersIcon, skillIcon, starIcon, shieldIcon,
+  checkIcon, chestIcon, cloverIcon, coinIcon, crossIcon, gemIcon, hammersIcon, skillIcon, starIcon, shieldIcon,
 } from './icons';
 import { button, stateLine } from './kit';
 import { coinsPerCrack } from './text';
@@ -41,12 +41,12 @@ const ROMAN = ['I', 'II', 'III'] as const;
 const TRAIT: Record<HammerId, Array<[icon: () => string, text: string]>> = {
   magnet: [],
   guard: [[shieldIcon, `Saves a streak every ${GUARD_COOLDOWN}s`]],
-  fever: [[flameIcon, `Gold Fever every ${FEVER_EVERY_CRUSHER} rocks`]],
+  fever: [[goldRockIcon, `Gold Fever every ${FEVER_EVERY_CRUSHER} rocks`]],
   prism: [[() => skillIcon('steady'), '+35% Jackpot zone'], [gemIcon, '+1 a Jackpot']],
   lucky: [[cloverIcon, `+${Math.round((LUCKY_ODDS_BONUS - 1) * 100)}% rare geodes`]],
   cosmic: [[() => skillIcon('steady'), '+20% Perfect zone']],
   drill: [[chestIcon, `Chests ${DRILL_CHEST_STEP} rocks sooner`]],
-  ember: [[flameIcon, `Fever ${EMBER_FEVER_BONUS}s longer`]],
+  ember: [[goldRockIcon, `Fever ${EMBER_FEVER_BONUS}s longer`]],
   starfall: [[starIcon, 'Twice the golden geodes']],
 };
 /** What its perk gives when it goes off (game/hammerPerks.ts). */

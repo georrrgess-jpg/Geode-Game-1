@@ -39,7 +39,7 @@ import { baked, drift, halo, haze, impact, lay, type Light, overhead, plinth, sh
 import { chapterScene } from './scenes/chapter';
 import { type BigScene, paintHall } from './scenes/hall';
 import { levelScene, levelWeight } from './scenes/level';
-import { momentFor, type MomentBox, type Playing, playMoment } from './scenes/moment';
+import { CLOTH, momentFor, type MomentBox, type Playing, playMoment } from './scenes/moment';
 import { placeScene } from './scenes/place';
 import { prestigeScene } from './scenes/prestige';
 import { opensNow, rankSprite, roadIsPaying } from './sheetRoad';
@@ -574,7 +574,14 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       }
       return centre;
     };
+    /** Where the walnut board begins, if it lies under the picture and not beside it; it slides in from a little below. */
+    let end = 0;
+    const endOf = (h: number): number => {
+      if (end <= 0) end = frame.foot.offsetLeft < frame.picture.offsetWidth ? frame.foot.offsetTop + 14 : h;
+      return end;
+    };
     const onResize = (): void => {
+      end = 0;
       centre = null;
     };
     window.addEventListener('resize', onResize);
@@ -627,7 +634,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       stops.push(ui.art.add(bg, (ctx, time, w, h, age) => {
         const c = locate();
         if (scene) {
-          paintHall(ctx, w, h, { ...c, time, age, hue: spec.color, strikeAt: spec.burstAt, calm });
+          paintHall(ctx, w, h, { ...c, end: endOf(h), time, age, hue: spec.color, strikeAt: spec.burstAt, calm });
           return;
         }
         paintTheatre(ctx, w, h, {
@@ -752,6 +759,10 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     if (words.length) actions.andMore(words.length > 2 ? `${words.length} more steps done` : words.join(', '));
   };
 
+  /** A new bench waits this long at most for the picture of its cloth. */
+  const CLOTH_WAIT_MS = 1500;
+  let clothBy = 0;
+
   const api: Celebrations = {
     push(reveal, urgent = false) {
       // The whole screen is for the rare moments only. An ordinary level-up is told by the badge
@@ -760,6 +771,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       if (reveal.kind === 'era') {
         // two benches at once: the first is skipped, the oldest stays on show
         oldEra ??= Math.max(0, reveal.era - 1);
+        clothBy = performance.now() + CLOTH_WAIT_MS;
+        void preloadSprites(CLOTH).then(() => (clothBy = 0));
         const old = queue.findIndex((q) => q.reveal.kind === 'era');
         if (old >= 0) queue.splice(old, 1);
       }
@@ -788,7 +801,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         const r = queue[q]!.reveal;
         if (r.kind === 'level' && ui.engine.state().claimedLevels.includes(r.level)) queue.splice(q, 1);
       }
-      const i = queue.findIndex((q) => q.urgent || calm);
+      const i = queue.findIndex((q) => (q.urgent || calm) && !(q.reveal.kind === 'era' && performance.now() < clothBy));
       if (i < 0) return;
       if (!queue[i]!.urgent && row === 0) trim();
       row = row >= MOST_IN_ROW ? 1 : row + 1;

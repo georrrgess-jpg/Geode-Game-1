@@ -6,10 +6,10 @@ import { formatNum } from '../shared/theme';
 import type { Reward } from '../shared/types';
 import { KEY_REWARD } from '../vault/types';
 import { onBoard } from '../game/firstGoals';
-import { spriteImg } from './art';
+import { goldRockIcon, spriteImg } from './art';
 import { animate, burst, button as press, centreIn, el, flyIcons, pop, reducedMotion, slam, type UiContext } from './dom';
 import { rewardFrame, type RewardFrame } from './frame';
-import { boostIcon, coinIcon, crossIcon, flameIcon, gemIcon, keyIcon, trophyIcon } from './icons';
+import { boostIcon, coinIcon, crossIcon, gemIcon, keyIcon, trophyIcon } from './icons';
 import { button, meter, stateLine } from './kit';
 import { grandeur, worthOf } from './prizeStage';
 import {
@@ -303,7 +303,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       if (kind in tenths) tenths[kind as keyof typeof tenths]++;
     }
     const odds = el('ul', 'rw-odds');
-    for (const [icon, word, n] of [[boostIcon(), '2x coins', tenths.boost], [gemIcon(), 'More gems', tenths.gems], [flameIcon(), 'Gold Fever', tenths.fever]] as const) {
+    for (const [icon, word, n] of [[boostIcon(), '2x coins', tenths.boost], [gemIcon(), 'More gems', tenths.gems], [goldRockIcon(), 'Gold Fever', tenths.fever]] as const) {
       odds.append(el('li', '', `<i>${icon}</i><span>${word}</span><b>${n * 10}%</b>`));
     }
     const left = info.need - info.charge;

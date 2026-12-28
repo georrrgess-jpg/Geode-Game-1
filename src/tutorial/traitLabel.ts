@@ -101,7 +101,9 @@ export function createTraitLabel(root: HTMLElement): TraitLabel {
       const { ribbon } = stageRects(s);
       node.style.left = `${ribbon!.x + ribbon!.w / 2}px`;
       node.style.top = `${ribbon!.y}px`;
-      node.style.width = `${ribbon!.w}px`;
+      // as wide as its words, and never wider than the stage
+      node.style.minWidth = `${ribbon!.w}px`;
+      node.style.maxWidth = `${root.clientWidth - 24}px`;
       sign.style.left = `${s.sign.x - s.sign.r}px`;
       sign.style.top = `${s.sign.y - s.sign.r}px`;
       sign.style.width = sign.style.height = `${s.sign.r * 2}px`;

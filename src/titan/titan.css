@@ -312,7 +312,8 @@
 /* ---------- the portrait ---------- */
 .tt-face { position: relative; display: block; width: 100%; aspect-ratio: 1; }
 .tt-face span, .tt-cup { display: block; width: 100%; height: 100%; background: center / contain no-repeat; }
-.tt-face.is-dark span { filter: brightness(0.16) saturate(0.5) drop-shadow(0 0 1px rgba(255, 214, 120, 0.9)); }
+/* one that sleeps is carved out of walnut, like the buddies still to be met (.bd-pic.is-shade) */
+.tt-face.is-dark > span, .th-head.is-dark > .th-pic { filter: grayscale(1) contrast(1.15) brightness(0.3) sepia(1) saturate(2.9) hue-rotate(-18deg) drop-shadow(-1px -1px 0 #d8924a); }
 .tt-face i { position: absolute; width: 13%; height: 9%; translate: -50% -50%; border-radius: 50%; background: #ffe14d; box-shadow: 0 0 5px 2px rgba(255, 150, 30, 0.9); }
 .tt-face.no-pic { border-radius: 40% 44% 38% 42%; background: radial-gradient(circle at 35% 30%, #57414f, #1d1220); }
 
@@ -375,8 +376,10 @@
 .th-page .wallet path { fill: #ffc53f; stroke: var(--line); stroke-width: 3; }
 .th-head { position: relative; display: block; flex: none; width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle at 50% 42%, var(--light), var(--hue) 42%, #2a120a 96%); box-shadow: 0 0 0 2px var(--line), 0 0 0 5px #a4622c, 0 0 0 6.5px var(--line); }
 .th-pic { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: 0 0 36px 36px; object-fit: contain; }
-.th-head.is-dark { background: radial-gradient(circle at 50% 42%, #8d5a36, #4a2814 60%, #2a120a); }
-.th-head.is-dark .th-pic { filter: brightness(0); opacity: 0.88; }
+/* behind the carving a pool of the light it will bring */
+.th-head.is-dark { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--hue) 72%, #a4622c), color-mix(in srgb, var(--hue) 38%, #7a441f) 52%, #4a2814 100%); }
+.th-eye { position: absolute; width: 11%; height: 8%; translate: -50% -50%; border-radius: 50%; background: #ffe14d; box-shadow: 0 0 5px 2px rgba(255, 150, 30, 0.9); }
+.th-eyes ~ .th-eye { display: none; }
 
 /* the pictures may never come: his eyes are enough */
 .th-eyes { position: absolute; inset: 14%; display: flex; align-items: center; justify-content: center; gap: 22%; border-radius: 50%; background: rgba(42, 18, 10, 0.8); }

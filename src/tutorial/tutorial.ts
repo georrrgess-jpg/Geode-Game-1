@@ -16,7 +16,7 @@ import { TRAITS } from '../data/traits';
 import { themOf } from '../buddy/portrait';
 import { BUDDIES, type BuddyId } from '../buddy/roster';
 import {
-  buddyFullBonus,
+  buddyFullBonus, FEVER_EVERY, FEVER_EVERY_CRUSHER,
   GOLDEN_MULT, HAMMER_MASTERY_BONUS, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_WIN_MULT,
   SHELF_BONUS, TUTORIAL_DONE,
 } from '../game/balance';
@@ -83,14 +83,14 @@ const RARE_LINE: Record<Exclude<Rarity, 'COMMON'>, string> = {
 };
 
 type TipId =
-  | 'mole' | 'pattern' | 'recut' | 'fever' | 'mega' | 'golden' | 'buddy' | 'chest'
-  | 'goal' | 'road' | 'map' | 'hammers' | 'hire' | 'fortune' | 'shelf'
+  | 'mole' | 'pattern' | 'recut' | 'fever' | 'fever-near' | 'mega' | 'golden' | 'buddy' | 'chest'
+  | 'road' | 'map' | 'hammers' | 'hire' | 'fortune' | 'shelf'
   | 'skills' | 'mastery' | 'stars' | `trait-${RockTrait}`;
 
 const TRAIT_IDS = Object.keys(TRAITS) as RockTrait[];
 /** Tips about the rock in front of you: they cannot wait their turn. */
 const TRAIT_TIP = (t: RockTrait): TipId => `trait-${t}`;
-const URGENT: ReadonlySet<TipId> = new Set<TipId>(['recut', 'fever', 'mega', 'golden', 'pattern', ...TRAIT_IDS.map((t) => `trait-${t}` as const)]);
+const URGENT: ReadonlySet<TipId> = new Set<TipId>(['recut', 'fever', 'fever-near', 'mega', 'golden', 'pattern', ...TRAIT_IDS.map((t) => `trait-${t}` as const)]);
 /** Whoever has opened so many rocks has met them all: the ribbon and the sign are enough. */
 const KNOWS_TRAITS = 300;
 /** What a special rock does: one line in the chip, on the narrowest phone too. */
@@ -102,15 +102,18 @@ const TRAIT_TIPS: Record<RockTrait, string> = {
 };
 /** The control each menu tip points at. */
 const TIP_TARGET: Partial<Record<TipId, string>> = {
-  chest: 'chest-btn', goal: 'goal-pill', road: 'artisan', map: 'nav-map', hammers: 'shop-btn', hire: 'goal-pill',
+  'fever-near': 'fever-count', chest: 'chest-btn', road: 'artisan', map: 'nav-map', hammers: 'shop-btn', hire: 'goal-pill',
   fortune: 'upgrade-luck', shelf: 'shelf-btn', skills: 'nav-skills', mastery: 'shop-btn', stars: 'shelf-btn',
 };
+/** This many cracks before the first Gold Fever the count on CRACK is explained. */
+const FEVER_NEAR = 5;
+const feverNeed = (v: RenderView): number => (v.equippedHammer === 'fever' ? FEVER_EVERY_CRUSHER : FEVER_EVERY);
 /** Quiet time after one tip before the next one about the menus. */
 const TIP_REST = 14;
 /** Cracks of plain play between a tip (or a pop-up) and the next tip that can wait. */
 const TIP_CRACKS = 6;
 /** Tips needed to play what is on screen right now: they never wait for the gap. */
-const ESSENTIAL: ReadonlySet<TipId> = new Set<TipId>(['recut', 'mega', 'mole']);
+const ESSENTIAL: ReadonlySet<TipId> = new Set<TipId>(['recut', 'mega', 'mole', 'fever-near']);
 const POPUPS = '[data-testid="reveal"], [data-testid="chest-modal"], [data-testid="daily-modal"]';
 
 export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSystem): Tutorial {
@@ -570,6 +573,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       // the find gets its fanfare first
       ['recut', () => offered > RECUT_TIP_AFTER && find('recut-go') !== null],
       ['fever', () => v.feverActive],
+      // told before the first one comes, never after it
+      ['fever-near', () => calm && !seen.includes('fever') && !v.feverActive && feverNeed(v) - s.feverCharge <= FEVER_NEAR],
       ['mole', () => v.critter !== null && !v.split],
       ['mega', () => ready && v.geode.isMega && v.geode.hitsDone === 0],
       ['golden', () => ready && v.geode.isGolden],
@@ -580,7 +585,6 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       ['pattern', () => calm && moved(v) && v.time - v.geode.spawnedAt > 0.7],
       ['buddy', () => ready && s.chiselLevel > 0 && s.chiselLevel <= BUDDY_TIP_LEVEL && s.buddies.lead !== null && Object.keys(s.buddies.owned).length === 1],
       ['chest', () => ready && s.chestsReady > 0],
-      ['goal', () => calm && engine.goals().some((g) => g.done)],
       ['road', () => calm && onBoard(s, 'levels') && engine.levelRoad().claimable.length > 0],
       ['skills', () => calm && engine.skills().points > 0 && engine.skills().spent === 0],
       ['mastery', () => calm && engine.hammerMastery(s.equippedHammer).level > 0],
@@ -625,6 +629,9 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       case 'fever':
         if (!v.feverActive) return null;
         return say('Gold Fever!', 'Tap the gold rocks as fast as you can!');
+      case 'fever-near':
+        if (v.feverActive) return null;
+        return point('fever-count', `Gold Fever at ${feverNeed(v)}`, 'Then the rocks turn to gold.');
       case 'mole':
         if (!v.critter) return null;
         return say('Tap the mole!', MOLE_ODDS.map((o) => `${percent(o.chance)}% ${o.label}`).join(', '));
@@ -643,9 +650,6 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       case 'chest':
         if (engine.state().chestsReady <= 0) return null;
         return point('chest-btn', 'Chest ready!', 'Tap the chest for three prizes.');
-      case 'goal':
-        if (!engine.goals().some((g) => g.done)) return null;
-        return point('goal-pill', 'Goal complete!', 'Tap the gold button for your prize.');
       case 'road':
         if (engine.levelRoad().claimable.length === 0) return null;
         return point('artisan', 'Level reward', 'Tap your badge at the top.');

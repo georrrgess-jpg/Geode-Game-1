@@ -59,11 +59,10 @@ Not done, for somebody else:
 - Tests: `tests/away.test.ts` (short, long and no return, a second tab, travel after each blow).
 
 ## Round 3: hours 4 to 9, the hammer from long ago, the level past 60
-- **Late Titans** (`wakeAt` in `src/titan/data.ts`): from the sixth place on stages 2 and 3 wake at 300 and 900 rocks instead of 100 and 300.
+- **Late Titans** (`wakeAt` in `src/titan/data.ts`): from the sixth place on stages 2 and 3 wake at 400 and 800 rocks instead of 100 and 300.
   An old save writes down once what it had awake (`kept` in the Titan section, `src/titan/save.ts`), and that stays awake.
 - Longest stretch without an aim in twelve hours (`tests/diary.ts`, no crafting), before and after:
-  seed 12345: 81 to 55 min, seed 7: 84 to 65 min, seed 99: 71 to 64 min. The two over an hour are at Royal Vault, from about 6:00 to 7:00.
-- **Proposed, not built:** 400 and 800 rocks instead of 300 and 900. Same way of measuring: 46, 54 and 49 min.
-  Also tried: 450 and 900 gives 53, 54, 52; 500 and 1,000 gives 42, 58, 50; 300 and 600 gives 69, 57, 51.
+  seed 12345: 81 to 46 min, seed 7: 84 to 54 min, seed 99: 71 to 49 min.
+- Also tried, in the same order: 300 and 900 (built first) gives 55, 65, 64; 450 and 900 gives 53, 54, 52; 500 and 1,000 gives 42, 58, 50; 300 and 600 gives 69, 57, 51.
 - After a prestige Power 10, 20, 30 and 40 are told in one line on the bench. The forging scene is for the first time.
 - The badge on the bench counts on past 60 (level 60 with 40 Mastery Stars is 100), and the long aim says "Master level 100, chest".

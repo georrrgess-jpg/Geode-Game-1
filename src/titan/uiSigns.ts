@@ -199,10 +199,13 @@ export interface Signs {
   arc(c: Ctx, x: number, y: number, r: number, at: number | null, green: number, held: boolean, t: number): void;
 }
 
+/** The Sphinx's lit eyes and seals, left, middle, right: LIT in art/titan_sandstone.py, as light as they come out there. */
+export const SEAL_HUES = ['#3CF27A', '#38CDFF', '#FF86E0'] as const;
+
 export function createSigns(): Signs {
   const gold = crystal(CORE, '#FFE98C', GOLD, 'rgba(176,96,0,0.5)');
   const big = crystal(CORE_BIG, '#FFF3B0', '#FFC21F', 'rgba(176,80,0,0.55)');
-  const seal = ['#FF7A4A', '#3FC7FF', '#7BE08A'].map((hue) => crystal(66, '#ffffff', hue, 'rgba(30,10,40,0.4)'));
+  const seal = SEAL_HUES.map((hue) => crystal(66, '#ffffff', hue, 'rgba(30,10,40,0.4)'));
   const sealOff = crystal(66, '#a79a8e', '#77695e', 'rgba(30,10,10,0.5)');
   const shine = softLight('#FFE27A', 160);
   const white = softLight('#FFFFFF', 160);

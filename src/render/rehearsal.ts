@@ -245,7 +245,7 @@ export class Rehearsal {
       }
       if (u < 0) paintFind('skin', ctx, stage, rv, t, layout.width, calm);
       if (outlined(rv, t, calm)) {
-        drawOutlines(ctx, stage, layout.width, o, 0, { x, y, angle: 0 }, stage.hammer.length, `${visual}|${wornSkin()}`, (c, px, py) =>
+        drawOutlines(ctx, stage, layout.width, o, 0, { x, y, angle: 0 }, stage.hammer.length, `${visual}|${wornSkin()}`, t - rv.hold, (c, px, py) =>
           drawStageHammer(c, visual, { x: px, y: py, angle: 0, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, 0));
       }
       drawRevealFront(ctx, stage, rv, t, live.time, calm);
@@ -254,6 +254,8 @@ export class Rehearsal {
       drawHero(ctx, stage, rv, t, live.time, calm);
       drawBreakNear(ctx, stage, rv, t, g.tier, calm);
       drawRevealPlate(ctx, stage, rv, t, calm);
+      // a kind found before has no stamp, and so a plate of its own
+      drawRevealPlate(ctx, stage, { ...rv, isNew: false, newRadiant: false }, t, calm);
       setStrain(null);
     };
     /** They cheer at a good blow and strike in their own time: poses that may not have been seen yet. */

@@ -47,7 +47,7 @@ import { voice } from './voice';
 
 /** Under a lid of the dock (tutorial/staging.ts): when it opens. */
 const LID_OPENS: Record<NavKey, string> = {
-  map: 'Opens in a few rocks', shop: 'Opens at place 3', skills: 'Opens at place 2', shelf: 'Opens with 3 crystals', goals: 'Opens with your first rock',
+  map: 'Opens in a few rocks', shop: 'Opens at place 2', skills: 'Opens at place 2', shelf: 'Opens with 3 crystals', goals: 'Opens with your first rock',
 };
 
 interface Counter {
@@ -135,7 +135,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     (ev) => {
       if (onBoard(engine.state(), 'hammers')) return open('shop', {}, ev.detail === 0);
       sound.ui('tap');
-      toast('gems', `<span class="toast-ico">${gemIcon()}</span>`, 'Gems', 'Hammers open at place 3');
+      toast('gems', `<span class="toast-ico">${gemIcon()}</span>`, 'Gems', 'Hammers open at place 2');
     },
   );
   gemPill.setAttribute('aria-label', 'Gems. Open the Hammer Shop.');
