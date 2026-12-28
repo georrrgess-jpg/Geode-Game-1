@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ROAD_STOPS } from '../src/game/roadExtra';
 import type { Reward } from '../src/shared/types';
 import { mergeRewards, stopOf } from '../src/ui/sheetRoad';
+import { rewardTile } from '../src/ui/text';
 import { setup } from './harness';
 
 const upTo = (n: number): number[] => Array.from({ length: n - 1 }, (_, i) => i + 2);
@@ -39,6 +40,14 @@ describe('later prizes on the road', () => {
     }
   });
 
+  it('have something to say when only eggs are collected together', () => {
+    const paid = ROAD_STOPS.map((s) => s.level).filter((l) => l !== 42 && l !== 55);
+    const { engine } = setup({ artisanLevel: 60, claimedLevels: upTo(60), roadExtra: { paid, late: [], given: [], past: 0 } });
+    expect(engine.levelRoad().claimable).toEqual([42, 55]);
+    const card = mergeRewards(engine.levelRoad().claimable.flatMap((l) => engine.claimLevel(l)!));
+    expect(card.map((x) => rewardTile(x, 9).short)).toEqual(['Egg', 'Epic egg']);
+  });
+
   it('are kept apart when collected together', () => {
     const list: Reward[] = [
       { kind: 'skin', amount: 1, skin: 'terrarium' }, { kind: 'gems', amount: 5 }, { kind: 'skin', amount: 1, skin: 'coralcrown' },
@@ -46,7 +55,7 @@ describe('later prizes on the road', () => {
     ];
     expect(mergeRewards(list)).toEqual([
       { kind: 'skin', amount: 1, skin: 'terrarium' }, { kind: 'gems', amount: 12 }, { kind: 'skin', amount: 1, skin: 'coralcrown' },
-      { kind: 'egg', amount: 2, epic: true },
+      { kind: 'egg', amount: 1 }, { kind: 'egg', amount: 1, epic: true },
     ]);
   });
 });

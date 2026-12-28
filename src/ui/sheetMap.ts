@@ -18,7 +18,7 @@ import {
   buddyIcon, checkIcon, coinIcon, crossIcon, crystalsIcon, hammersIcon, lockIcon, mapIcon, shardIcon, starIcon, toIcon, traitIcon, trophyIcon,
 } from './icons';
 import type { JourneyView } from './journey';
-import { LANDS } from './journeyArt';
+import { LANDS, paintLand, paintMist } from './journeyArt';
 import { bar, button as act, stateLine } from './kit';
 import './map.css';
 
@@ -53,13 +53,19 @@ export const PLACES_HEIGHT = PEAK + ISLE + (COUNT - 1) * STEP + FOOT;
 const WIDE = 460;
 const yOf = (tier: number): number => PLACES_HEIGHT - FOOT - ISLE / 2 - (tier - 1) * STEP;
 
-/** The mountain itself, drawn once: nine belts of rock in the colours of the lands, narrower and narrower. */
-function mountain(): string {
-  const H = PLACES_HEIGHT;
-  const top = 150;
-  /** Half its width at a height, with ledges. */
-  const half = (y: number): number => 118 + ((y - top) / (H - top)) * 130;
-  const edge = (y: number, side: number): number => 195 + side * (half(y) + Math.sin(y * 0.043 + side) * 9 + Math.sin(y * 0.11 + side * 2) * 5);
+/** Where the mountain begins, under the clouds of the summit. */
+const CREST = 150;
+/** The edge of the mountain at a height, with ledges; `side` -1 or 1. On a page 390 px wide. */
+const edge = (y: number, side: number): number => {
+  const half = 118 + ((y - CREST) / (PLACES_HEIGHT - CREST)) * 130;
+  return 195 + side * (half + Math.sin(y * 0.043 + side) * 9 + Math.sin(y * 0.11 + side * 2) * 5);
+};
+interface Belt { from: number; to: number; outline: string; lip: string }
+/** One belt of it: from its wavy upper lip down to a little behind the belt below. */
+function belt(n: number): Belt {
+  // (the top one starts behind the clouds of the summit)
+  const from = n === COUNT ? CREST + 75 : yOf(n) - STEP / 2 - 6;
+  const to = n === 1 ? PLACES_HEIGHT : yOf(n) + STEP / 2 + 10;
   const side = (from: number, to: number, s: number): string => {
     let d = '';
     const n = Math.max(1, Math.round(Math.abs(to - from) / 22));
@@ -69,14 +75,20 @@ function mountain(): string {
     }
     return d;
   };
+  const wave = Array.from({ length: 6 }, (_, i) => `q${i % 2 ? '10 14 ' : '16 -14 '}${((edge(from, 1) - edge(from, -1)) / 6).toFixed(1)} 0`).join('');
+  const lip = `M${edge(from, -1).toFixed(0)} ${from}${wave}`;
+  return { from, to, lip, outline: `${lip}${side(from, to, 1)}${side(to, from, -1)}z` };
+}
+const BELTS = Array.from({ length: COUNT }, (_, i) => belt(i + 1));
+
+/** The mountain without its pictures, drawn once: nine belts in the colours of the lands, narrower and narrower. */
+function mountain(): string {
+  const H = PLACES_HEIGHT;
   let belts = '';
   for (let n = 1; n <= COUNT; n++) {
-    const a = Math.max(top, n === COUNT ? top : yOf(n) - STEP / 2 - 6);
-    const b = n === 1 ? H : yOf(n) + STEP / 2 + 10;
+    const { from: a, to: b, outline: d, lip } = BELTS[n - 1]!;
     const l = LANDS[n - 1]!;
-    const wave = Array.from({ length: 6 }, (_, i) => `q${i % 2 ? '10 14 ' : '16 -14 '}${((edge(a, 1) - edge(a, -1)) / 6).toFixed(1)} 0`).join('');
-    const d = `M${edge(a, -1).toFixed(0)} ${a}${wave}${side(a, b, 1)}${side(b, a, -1)}z`;
-    belts = `<path d="${d}" fill="${l.ground}"/><path d="${d}" fill="url(#f)"/><path d="M${edge(a, -1).toFixed(0)} ${a}${wave}" fill="none" stroke="${l.hi}" stroke-width="7" stroke-linecap="round" opacity=".85"/>` + belts;
+    belts = `<path d="${d}" fill="${l.ground}" stroke="#59463f" stroke-width="12" stroke-linejoin="round"/><path d="${d}" fill="url(#f)"/><path d="${lip}" fill="none" stroke="${l.hi}" stroke-width="7" stroke-linecap="round" opacity=".85"/>` + belts;
     for (let i = 0; i < 7; i++) {
       const y = a + 24 + ((i * 37 + n * 13) % Math.max(30, b - a - 40));
       const x = edge(y, -1) + 18 + ((i * 83 + n * 41) % Math.max(20, edge(y, 1) - edge(y, -1) - 70));
@@ -106,6 +118,35 @@ export function createPlaces(ctx: SheetContext): JourneyView {
   world.style.height = `${PLACES_HEIGHT}px`;
   const hill = el('div', 'jp-hill');
   hill.style.backgroundImage = mountainUrl ||= mountain();
+  // the painted belts, the lowest in front, each cut out once at the width of a phone and scaled with the page
+  const belts = hasSprite('land/1_ground') ? BELTS.map(({ from, to, outline }, i) => {
+    const box = el('div', 'jp-belt', '<i></i>');
+    const [a, b] = [edge(to, -1), edge(to, 1)];
+    box.style.cssText = `top:${from - 16}px;height:${to - from + 16}px;clip-path:path("${outline.replace(/([ML][\d.-]+) ([\d.-]+)/g, (_, x: string, y: string) => `${x} ${Number(y) - from + 16}`)}")`;
+    const pic = box.firstElementChild as HTMLElement;
+    pic.style.cssText = `left:${a - 8}px;width:${b - a + 16}px;background-color:${LANDS[i]!.ground}`;
+    return { box, pic, n: i + 1, from, to, painted: false };
+  }) : [];
+  for (const b of [...belts].reverse()) {
+    hill.append(b.box);
+    // cloud lies where one land ends and the next begins
+    if (b.n < COUNT) {
+      const mist = el('div', 'jp-cloud');
+      mist.style.top = `${b.from - 21}px`;
+      paintMist(mist);
+      if (b.n % 2) mist.style.scale = '-1 1';
+      hill.append(mist);
+    }
+  }
+  /** Only the lands near the window are fetched. */
+  const paintNear = (): void => {
+    for (const b of belts) {
+      if (b.painted || b.to < scroller.scrollTop - 400 || b.from > scroller.scrollTop + high + 400) continue;
+      b.painted = true;
+      paintLand(b.pic, b.n);
+    }
+  };
+  scroller.addEventListener('scroll', paintNear, { passive: true });
   const way = el('div', 'jp-way');
   const isles = el('div', 'jp-isles');
   world.append(hill, way, isles);
@@ -422,8 +463,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     if (now === wide && left === Math.round((w - now) / 2)) return true;
     wide = now;
     left = Math.round((w - now) / 2);
-    hill.style.width = `${wide}px`;
-    hill.style.transform = `translateX(${left}px)`;
+    hill.style.transform = `translateX(${left}px) scaleX(${wide / 390})`;
     for (let tier = 1; tier <= COUNT; tier++) put(tier);
     drawWay();
     return true;
@@ -449,6 +489,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       if (!measure()) return;
       patch();
       scroller.scrollTop = yOf(s.selectedTier) - high / 2;
+      paintNear();
     },
   };
 }
