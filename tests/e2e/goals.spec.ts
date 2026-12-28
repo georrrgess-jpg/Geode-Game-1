@@ -247,3 +247,22 @@ test("Pip's egg: one tap takes it, and its card on the page does what the bar do
   expect((await readSave(page)).buddies.lead).toBe('pip');
   expect(errors).toEqual([]);
 });
+
+test('the next goal brings the picture of its own prize', async ({ page }) => {
+  const kind = (i: number): string => goalFor(i, 3).rewards[0]!.kind;
+  const next = Array.from({ length: 60 }, (_, i) => i).find((i) => i > BIG + 2 && kind(i) !== kind(BIG))!;
+  // (a big goal waits to be collected; the small ones pay by themselves)
+  await boot(page, { ...waitingSave(), nextGoalIndex: next });
+  const picture = (): Promise<string> => page.locator('[data-testid="goal-card-0"] .gw-prize > span').innerHTML();
+  await press(page, 'nav-goals');
+  const before = await picture();
+  await press(page, 'goal-claim-0');
+  await expect.poll(async () => (await readSave(page)).goals[0]!.index).toBe(next);
+  await expect.poll(picture).not.toBe(before);
+  // the same as on a page that opens with this goal
+  const turned = await picture();
+  await page.reload();
+  await page.waitForFunction(() => (window as unknown as { __GEODE_DEBUG__?: GeodeDebug }).__GEODE_DEBUG__?.phase === 'IDLE');
+  await press(page, 'nav-goals');
+  await expect.poll(picture).toBe(turned);
+});

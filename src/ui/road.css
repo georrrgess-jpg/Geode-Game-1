@@ -9,6 +9,7 @@
 .jl-who { flex: 1; min-width: 0; }
 .jl-who p { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
 .jl-who b { font-family: var(--display); font-weight: 400; font-size: var(--t20); line-height: 1.15; }
+.jl-who b { white-space: nowrap; }
 .jl-who p span { font-size: var(--t13); font-weight: 800; color: #ffe7bd; }
 .jl-xp { display: block; height: 14px; margin-top: 4px; overflow: hidden; overflow: clip; border-radius: 7px; background: rgba(24, 9, 2, 0.75); box-shadow: 0 0 0 1px rgba(255, 224, 170, 0.25); }
 .jl-xp i { display: block; width: 100%; height: 100%; border-radius: 7px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, #ffd45e, #f08a1c); transition: transform 0.25s ease-out; }
@@ -193,6 +194,7 @@
 .jl-flyer-pic > .ico { width: 100%; height: 100%; }
 
 @container shell (max-width: 344px) {
+  .jl-who b.is-long { font-size: var(--t16); }
   .jl-row.is-hero .jl-prize-box { --art: 80px; }
   #hud .jl-chip { padding-inline: 11px; }
   .jl-master-road { gap: 4px; }

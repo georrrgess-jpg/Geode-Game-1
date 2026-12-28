@@ -2,6 +2,7 @@
  * Goals: two tabs. "Now" holds three goals and the three tasks of today, each a row that turns gold and is then its
  * own button; "Pass" is the stamp card (pass/ui.ts). Rows are built once and only patched while the page is open.
  */
+import { goldRockIcon } from './art';
 import { formatNum } from '../shared/theme';
 import type { GoalType, Reward } from '../shared/types';
 import { TUTORIAL_DONE } from '../game/balance';
@@ -13,7 +14,7 @@ import { animate, burst, button, centreIn, el, floatLabel, flyIcons, pop, reduce
 import type { SheetFactory } from './drawers';
 import { claimPip, FIRST_HOW, FIRST_ICON, goalNow, PIP_HOW, pipStep } from './goalNow';
 import {
-  checkIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon,
+  checkIcon, coinIcon, crystalsIcon, geodeIcon, goalsIcon,
   hammerIcon, starIcon, streakIcon,
 } from './icons';
 import { button as kitButton, stateLine } from './kit';
@@ -34,7 +35,7 @@ const picture = (name: string) => (): string => {
 
 export const GOAL_ICON: Record<GoalType, () => string> = {
   crack: geodeIcon, perfect: goalsIcon, jackpot: () => starIcon(), rare: picture('geode/1-rare'), streak: streakIcon, upgrade: hammerIcon,
-  mega: picture('geode/1-golden'), fever: flameIcon, recut: crystalsIcon, coins: coinIcon,
+  mega: picture('geode/1-common'), fever: goldRockIcon, recut: crystalsIcon, coins: coinIcon,
 };
 
 // ====================================================================== the moment something big is collected
@@ -141,6 +142,7 @@ function makeRow(cls: string, id: string, claimId: string, take: (from: { x: num
   let hit: HTMLButtonElement | null = null;
   let was: RowData | null = null;
   let picHtml = '';
+  let prizeHtml = '';
 
   const write = (d: RowData): void => {
     const html = d.done ? checkIcon() : d.icon();
@@ -151,7 +153,8 @@ function makeRow(cls: string, id: string, claimId: string, take: (from: { x: num
     track.setAttribute('aria-valuenow', String(Math.round(p * 100)));
     // the title already says how many it takes: the count begins with the first one
     setText(count, d.ready || d.done || d.need <= 1 || d.have <= 0 ? '' : `${formatNum(Math.min(d.have, d.need))} of ${formatNum(d.need)}`);
-    if (was?.prize !== d.prize || was?.key !== d.key) prizePic.innerHTML = d.prize;
+    // (compared with what is drawn: `was` already is the new one while the card turns)
+    if (d.prize !== prizeHtml) prizePic.innerHTML = prizeHtml = d.prize;
     setText(amount, d.amount);
     prize.setAttribute('aria-label', d.says);
     setClass(node, 'is-big', !!d.big);

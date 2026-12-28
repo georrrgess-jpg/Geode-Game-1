@@ -5,7 +5,7 @@
  * stage has the height of the bars that are not. What has been shown is kept in the save (as tip
  * ids), so a reload hides nothing again. A save from before this has none of it and shows everything.
  */
-import { getCrystal, getTier, MAX_TIER } from '../data/catalog';
+import { getCrystal, getTier, HAMMERS, MAX_TIER } from '../data/catalog';
 import { TUTORIAL_DONE } from '../game/balance';
 import { LADDER, NEW_GAME, onBoard, SHOW_ALL } from '../game/firstGoals';
 import type { Engine, SoundSystem } from '../shared/types';
@@ -69,9 +69,8 @@ const SKILL_POINTS = 2;
 const SKILLS_LATE = 108;
 const VAULT_ROCKS = 25;
 const VAULT_LATE = 165;
-/** Place 3: the first hammer can be bought, or nearly. */
-const HAMMER_GEMS = 90;
-const HAMMERS_LATE = 40;
+/** The hammers come with place 2, or as soon as the gems pay for the first of them: from then on gems are for something. */
+const FIRST_HAMMER = Math.min(...HAMMERS.map((h) => h.gemCost).filter((cost) => cost > 0));
 /** Five minutes at place 3. */
 const DIG_ROCKS = 85;
 
@@ -163,7 +162,7 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
     },
     {
       id: 'hammers', nodes: '.nav-shop, .gem-pill', icon: hammersIcon, text: () => 'Gems buy new hammers', opens: 'shop-btn',
-      due: () => place() > 3 || (place() > 2 && (engine.state().gems >= HAMMER_GEMS || rocksAt(3) >= HAMMERS_LATE)),
+      due: () => place() > 1 || engine.state().gems >= FIRST_HAMMER,
       now: () => engine.state().ownedHammers.length > 1,
     },
     {

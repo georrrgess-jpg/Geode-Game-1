@@ -54,7 +54,7 @@ export function foundCard(finds: OpenResult[], actions: { ok(): void; see?(): vo
   for (const find of finds) {
     const skin = skinById(find.skinId);
     if (!skin) continue;
-    const row = el('li', `r-${find.rarity.toLowerCase()}`, `<span><b></b><small>${SKIN_RARITY[find.rarity].label}</small><em>${find.duplicate ? `${dustImg()}+${find.dust} dust` : 'NEW'}</em></span>`);
+    const row = el('li', `r-${find.rarity.toLowerCase()}`, `<span><b></b><small>${SKIN_RARITY[find.rarity].label}</small><em>${find.duplicate ? `${dustImg()}+${find.dust.toLocaleString('en-US')} dust` : 'NEW'}</em></span>`);
     row.querySelector('b')!.textContent = skin.name;
     row.prepend(cardNode(el('i'), skin, false, true));
     list.appendChild(row);

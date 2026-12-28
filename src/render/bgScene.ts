@@ -15,6 +15,7 @@ import {
   placeLook,
 } from './bgPlace';
 import { type Sprite, put, sprite } from './bgSprite';
+import { drawTiles, filledTiles } from './lightSheet';
 import { ERA_PALETTES, type EraPalette } from './palettes';
 
 export type { LampState } from './bgLamp';
@@ -38,11 +39,15 @@ const PAD = 7;
 const SET_OFF = 2.6;
 const FADE_IN = 0.7;
 
+/** The part of the stage between header and dock, a little wider than it shows. What lies outside is not painted. */
+export const seen = { top: 0, foot: Infinity };
+
 export class Scene {
   private base: HTMLCanvasElement;
   /** Out of doors: the strip above the bench once more, as scenery alone and as what stands before it. */
   private far: HTMLCanvasElement | null = null;
   private near: HTMLCanvasElement | null = null;
+  private nearTiles: number[] = [];
   private sign: PlaceSign | null = null;
   /** When it was first shown at rest. */
   private since = Infinity;
@@ -219,6 +224,7 @@ export class Scene {
     ctx.globalCompositeOperation = 'source-in';
     ctx.drawImage(this.base, 0, 0, g.W, g.H);
     this.near = c;
+    this.nearTiles = filledTiles(c);
   }
 
   /** Paint the still parts of the room, back to front. */
@@ -499,14 +505,18 @@ export class Scene {
     }
     ctx.drawImage(this.far, -pad + dx, y0 + dy, g.W + pad * 2, y1 - y0);
     const tm = lamp.calm ? 21.4 : t + play.blown;
-    const seen = A * clamp((t - this.since) / FADE_IN, 0, 1);
-    this.sign.draw(ctx, tm, seen, dx, dy);
+    const shows = A * clamp((t - this.since) / FADE_IN, 0, 1);
+    this.sign.draw(ctx, tm, shows, dx, dy);
     ctx.globalAlpha = A;
-    ctx.drawImage(this.near, 0, y0, g.W, y1 - y0);
+    // (most of it is empty)
+    drawTiles(ctx, this.near, this.nearTiles, 0, y0, 1 / dpr);
     // the header and the bench hide the rest of the scenery: those parts come from the whole picture
     const { width: w, height: h } = this.base;
-    if (y0 > 0) ctx.drawImage(this.base, 0, 0, w, y0 * dpr, 0, 0, g.W, y0);
-    ctx.drawImage(this.base, 0, y1 * dpr, w, h - y1 * dpr, 0, y1, g.W, g.H - y1);
+    const top = Math.max(0, Math.floor(seen.top * dpr));
+    const foot = Math.min(h, Math.ceil(seen.foot * dpr));
+    const [s0, s1] = [Math.round(y0 * dpr), Math.round(y1 * dpr)];
+    if (s0 > top) ctx.drawImage(this.base, 0, top, w, s0 - top, 0, top / dpr, g.W, (s0 - top) / dpr);
+    if (foot > s1) ctx.drawImage(this.base, 0, s1, w, foot - s1, 0, s1 / dpr, g.W, (foot - s1) / dpr);
   }
 
   /** Out of doors: what moves over the still picture. `mix` fades the place's own life in on arrival. */

@@ -13,7 +13,7 @@ import {
   bakeCrystal, bakeDust, bakeFlare, bakeRay, bakeWeather, lookOf, OVER_H, OVER_W, paintRoom, placeOf, type Room, type TitanPlace,
 } from './uiArena';
 import { bakeStar, breakOpen, burstOff, type Score, scoreOf } from './uiFinale';
-import { BAND_H, CORE_BIG, createSigns, ringReach, softLight, type Signs } from './uiSigns';
+import { BAND_H, CORE_BIG, createSigns, ringReach, SEAL_HUES, softLight, type Signs } from './uiSigns';
 
 export { lookOf };
 
@@ -97,6 +97,8 @@ export interface Scene {
   /** The core under a finger, or -1; for the three seals 0, 1, 2. */
   coreAt(x: number, y: number): number;
   sealAt(x: number, y: number): number;
+  /** The three seals on her body, in screen pixels: null while she is not drawn. */
+  seals(): Array<{ x: number; y: number } | null>;
   /** Screen places of what waits to be struck. */
   cores(): Array<{ id: number; x: number; y: number }>;
   /** 0 far off and black, 1 in front of you; `lit`: his eyes; `dark`: how much of him is a shadow. */
@@ -175,6 +177,7 @@ export function createScene(calm: () => boolean): Scene {
   let place: TitanPlace = placeOf(2);
   let glow = softLight('#ffffff');
   let hot = softLight('#ff8a2a');
+  let sealLight: readonly HTMLCanvasElement[] = []; // the Sphinx's three colours, for her storm
   let air: HTMLCanvasElement | null = null;
   let flare: HTMLCanvasElement | null = null;
   let dust: HTMLCanvasElement | null = null;
@@ -806,7 +809,7 @@ export function createScene(calm: () => boolean): Scene {
       const m = v.move;
       const told = i < 3 && m?.move.order && m.blink >= 0 && m.move.order[m.blink] === i && m.blink !== m.move.lie;
       c.globalAlpha = veil * (told ? 0.6 : i < 3 ? 0.16 : 0.4);
-      c.drawImage(i < 3 ? glow : hot, seat.x - s / 2, seat.y - s / 2, s, s);
+      c.drawImage(sealLight[i % 3] ?? glow, seat.x - s / 2, seat.y - s / 2, s, s);
     }
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
@@ -977,6 +980,11 @@ export function createScene(calm: () => boolean): Scene {
     sealSpot.x = frame.thumbX + (i - 1) * Math.min(112, frame.w * 0.29);
     sealSpot.y = frame.thumbY - (i === 1 ? 14 : 0);
     return sealSpot;
+  }
+  function worn(i: number): { x: number; y: number } | null {
+    if (!hasBody() || !rig.where(`seal${i + 1}`, spot)) return null;
+    toScreen(spot.x, spot.y, seat);
+    return seat;
   }
 
   function flying(dt: number, over: boolean): void {
@@ -1170,6 +1178,7 @@ export function createScene(calm: () => boolean): Scene {
         place = placeOf(next);
         glow = softLight('#ffffff');
         hot = softLight(look.breath);
+        sealLight = tier === 3 ? SEAL_HUES.map((hue) => softLight(hue)) : [];
         air = bakeWeather(place);
         flare = bakeFlare(look.hue);
         dust = bakeDust(place.floor[0]);
@@ -1229,12 +1238,24 @@ export function createScene(calm: () => boolean): Scene {
       return best;
     },
     sealAt(x, y) {
+      let best = -1;
+      let least = 52;
       for (let i = 0; i < 3; i++) {
         const p = seal(i);
-        if (Math.hypot(p.x - x, p.y - y) < 52) return i;
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d < least) [least, best] = [d, i];
       }
-      return -1;
+      if (best >= 0) return best;
+      // the seal she wears herself is as good an answer
+      least = 40;
+      for (let i = 0; i < 3; i++) {
+        const p = worn(i);
+        const d = p ? Math.hypot(p.x - x, p.y - y) : least;
+        if (d < least) [least, best] = [d, i];
+      }
+      return best;
     },
+    seals: () => [0, 1, 2].map((i) => { const p = worn(i); return p && { x: p.x, y: p.y }; }),
     cores: () => shown.filter((s) => s.id >= 0 && clock - s.at < 0.05).map(({ id, x, y }) => ({ id, x, y })),
     enter(n, l, d) { near = n; lit = l; dark = d; },
     open() {

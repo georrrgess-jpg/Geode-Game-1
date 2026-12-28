@@ -42,6 +42,11 @@ interface Look {
   tip: boolean;
   gift: boolean;
   rockOpen: boolean;
+  lesson: boolean;
+  /** The count to Gold Fever on CRACK is to be seen. */
+  count: boolean;
+  fever: boolean;
+  said: string;
 }
 
 /** One look at the game, and one deed of a player who knows nothing: strikes near the green, buys what shines, closes what opens. */
@@ -72,6 +77,10 @@ const turn = (page: Page, t: number): Promise<Look> => page.evaluate((now) => {
     tip: !!chip && !leaving,
     gift: !!id('daily-modal') || !!all('[data-testid="goals-gift"]')[0],
     rockOpen: g.phase === 'SPLITTING' || g.phase === 'SWINGING',
+    lesson: document.getElementById('shell')!.classList.contains('tut-on'),
+    count: !!id('fever-count'),
+    fever: !!all('.crack.is-fever')[0],
+    said: chip?.textContent ?? '',
   };
   const screen = all('[data-testid="reveal"],[data-testid="chest-modal"],[data-testid="daily-modal"],[data-testid="vault-intro"],[data-testid="drawer"],[data-testid="vault-screen"]').at(-1);
   if (screen) {
@@ -122,11 +131,16 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
   let other = { text: '', seconds: 0 };
   let done = { text: '', seconds: 0 };
   let row = 0;
+  let toldAt = Infinity;
+  let feverAt = Infinity;
   for (let t = 0; t < 600; t = Math.round((t + STEP) * 10) / 10) {
     await page.clock.runFor(STEP * 1000);
     const now = await turn(page, t);
     for (const id of now.arrived) if (!arrivals.some((a) => a.id === id)) arrivals.push({ id, at: t });
     expect(now.gift && !now.arrived.includes('show-gift'), `the daily gift is out before its turn at ${t.toFixed(1)} s`).toBe(false);
+    expect(now.lesson && now.count, `the lesson shows a count it does not explain at ${t.toFixed(1)} s`).toBe(false);
+    if (/Gold Fever at 20/.test(now.said)) toldAt = Math.min(toldAt, t);
+    if (now.fever) feverAt = Math.min(feverAt, t);
     if (/Basalt Cliffs/.test(now.text)) place2 = Math.min(place2, t);
     expect(now.tip && now.rockOpen, `a tip stands over an open rock at ${t.toFixed(1)} s`).toBe(false);
     // an egg that knocks, a full crystal row and a place that can be paid for wait for the player; everything else is news
@@ -142,6 +156,7 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
   }
   const list = arrivals.map((a) => `${a.id} ${a.at.toFixed(0)}`).join(', ');
   console.log(list);
+  expect(toldAt, `Gold Fever is told at ${toldAt}, the first came at ${feverAt}`).toBeLessThan(feverAt);
   expect(place2, 'the next place has a name').toBeLessThan(75);
   expect(arrivals.length, list).toBeLessThanOrEqual(9);
   expect(arrivals.length, list).toBeGreaterThanOrEqual(6);
@@ -239,4 +254,39 @@ test('the welcome of a returning player is read before the daily gift opens', as
   }
   for (let i = 0; i < 40 && !(await gift.count()); i++) await page.clock.runFor(200);
   await expect(gift).toBeVisible();
+});
+
+/** A new game past its first two minutes, with all that has arrived by then. */
+const underWay = (over: Partial<SaveState>): Partial<SaveState> => ({
+  tutorial: TUTORIAL_DONE, dailyLast: '2026-03-02', totalCracks: 90, hammerLevel: 8, luckLevel: 2,
+  tips: [NEW_GAME, LADDER, 'fever', 'v8-first-done', 'v7-min-1', 'v7-min-2',
+    ...['goals', 'map', 'crystals', 'fortune', 'levels', 'buddy', 'chest', 'gift', 'skills'].map((id) => `v7-show-${id}`)],
+  ...over,
+});
+
+test('the hammers come with place 2, or once the gems pay for the first of them', async ({ page, context }) => {
+  await boot(page, underWay({ gems: 249 }));
+  for (let t = 0; t < 12; t++) await page.clock.runFor(1000);
+  await expect(page.locator('#shell')).not.toHaveClass(/show-hammers/);
+  for (const over of [{ gems: 250 }, { unlockedTier: 2, selectedTier: 2 }]) {
+    const other = await context.newPage();
+    await boot(other, underWay(over));
+    for (let t = 0; t < 12; t++) await other.clock.runFor(1000);
+    await expect(other.locator('#shell')).toHaveClass(/show-hammers/);
+    await other.close();
+  }
+});
+
+test('a hint fades under the page that opens, never over it', async ({ page }) => {
+  await boot(page, underWay({ chestsReady: 1 }));
+  for (let t = 0; t < 40 && !(await page.locator('.tut-card.is-chip').isVisible()); t++) await page.clock.runFor(500);
+  await expect(page.locator('.tut-card.is-chip')).toBeVisible();
+  // in the very picture in which the page appears
+  const order = await page.evaluate(() => {
+    document.querySelector<HTMLElement>('[data-testid="nav-goals"]')!.click();
+    const z = (css: string): number => Number(getComputedStyle(document.querySelector(css)!).zIndex);
+    return { open: !!document.querySelector('.layer-drawer > *'), hint: z('.tut'), page: z('.layer-drawer') };
+  });
+  expect(order.open).toBe(true);
+  expect(order.hint).toBeLessThan(order.page);
 });

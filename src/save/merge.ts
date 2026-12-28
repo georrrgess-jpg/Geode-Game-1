@@ -61,7 +61,7 @@ function claimsOf(raw: Raw, given: readonly string[]): Claims {
 }
 
 const sectionsOf = (raw: Raw): Sections => ({
-  vault: sanitizeVault(raw.vault), titan: sanitizeTitan(raw.titan), buddies: buddiesOf(raw), forge: sanitiseForge(raw.forge),
+  vault: sanitizeVault(raw.vault), titan: sanitizeTitan(raw.titan, raw.tierCracks), buddies: buddiesOf(raw), forge: sanitiseForge(raw.forge),
   chapters: sanitiseChapters(raw.chapters), roadExtra: sanitiseRoadExtra(raw.roadExtra),
 });
 

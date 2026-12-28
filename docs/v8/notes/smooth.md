@@ -47,3 +47,12 @@ sharpness expect more. Task times are single runs too, at normal speed of the ma
   what it needs today; lower those numbers when a scene gets cheaper. "Worst" there is the 99th percentile.
 - `break-cost.spec.ts` allows up to 59 layout reads with a worn Primordial: all come from `measure` in `src/ui/hud.ts`.
 - Not measured: a real phone, a whole Titan fight for memory, an hour of play in one piece (20 to 45 rocks were).
+
+## The strike (paint under a hot streak)
+- `lightSheet.ts`: soft light and mostly empty layers are cut into tiles once and blended only where they show. What lies behind the rock is left out: `rockHearts.ts` says how much of each rock is opaque. After a new picture in `src/assets/geode` run `python3 tools/v8/rock-hearts.py`; a rock missing from the table hides nothing and still looks right.
+- The fire's light on wall and bench, the warmth of the room and the pool of lamp light are one sheet while a streak burns (`fxAura.ts`; `fire.light` tells the others to step back).
+- The room is not painted under header and dock (`seen` in `bgScene.ts`). The clip already hid that part, so about 0.45 of the saving is work the graphics chip mostly skipped before.
+- The colour of the room behind a find goes onto the kept picture of the room once it stands still.
+- `paint-budget.spec.ts`, "sixty strikes in a row", keeps it so.
+- Sixty strikes at place 5, medians in screens, before and after: plain rock at rest 4.0 and 2.4 (Megas counted in before, apart after), its strike 4.6 and 3.2; golden strike 5.3 and 4.1; perk 6.7 and 3.9. A Mega-Geode is still 3.2 at rest and 4.6 as it is struck.
+- No new room is begun while a rock is open (`breaking` in `BackgroundView`). A header that changes its height still lays the stage out again: nothing in it may appear in the middle of a break.

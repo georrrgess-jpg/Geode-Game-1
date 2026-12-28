@@ -25,6 +25,7 @@ import { preloadSprites, sprite } from './sprites';
 import { drawSpecimenSprite } from './crystalArt';
 import { drawTrimmed, scaledCopy } from './blit';
 import { easeInOut, hash, shade } from './fxMath';
+import { drawTiles, lightTiles, rockHides, STRUCK } from './lightSheet';
 import { glintSprite, litShell } from './stageLight';
 import { breakClock } from './fxBreak';
 import { shaftSprite } from './fxSprites';
@@ -414,6 +415,11 @@ function aura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
   const y = o.y - r * 0.05;
   const calm = reducedMotion();
   const pulse = calm ? 0.6 : 0.5 + 0.5 * Math.sin(time * 2.4);
+  if (isMega(o)) {
+    // Mega-Geode: a heavy, breathing orange aura.
+    const slow = 0.5 + 0.5 * Math.sin(time * 3.2);
+    orb(ctx, x, y, r * (1.55 + slow * 0.1), [255, 130, 40], (0.55 + slow * 0.22) * a);
+  }
   if (l.golden) {
     orb(ctx, x, y, r * (1.6 + pulse * 0.08), GOLD_GLOW, (0.62 + pulse * 0.16) * a);
     beams(ctx, x, y, r * 1.7, 10, time * 0.22, ['#FFC52E', '#FFF3B0'], 0.5 * a);
@@ -438,18 +444,21 @@ const AURA_SCALE = 0.5;
 const AURA_REACH = 1.8;
 let auraCanvas: HTMLCanvasElement | null = null;
 let auraKey = '';
+let auraShape = '';
+let auraTiles: number[] = [];
 
 /**
- * The aura of a golden, Epic or Mythic stone is several wide, turning layers of light. At rest they
- * are painted together onto one canvas a few times a second, and that is copied each frame.
+ * The aura of a golden, a Mega or a rare stone is wide, turning layers of light. At rest they
+ * are painted together onto one canvas a few times a second, and that is copied each frame, but for
+ * what lies behind the stone itself.
  */
 function cachedAura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
-  const great = l.golden || l.rarity === 'EPIC' || l.rarity === 'MYTHIC';
+  const lit = l.golden || l.rarity !== 'COMMON' || isMega(o);
   // a still portrait (no frames to save) and the drop-in's fade are painted directly
-  if (!great || a < 0.999 || o.seed === previewSeed(o.tier)) return aura(ctx, o, l, a);
+  if (!lit || a < 0.999 || o.seed === previewSeed(o.tier)) return aura(ctx, o, l, a);
   const k = dprOf(ctx) * AURA_SCALE;
   const half = Math.ceil(o.r * AURA_REACH * k);
-  const key = `${Math.floor(o.time * AURA_HZ)}|${l.rarity}|${l.golden ? 1 : 0}|${o.r}|${k}`;
+  const key = `${Math.floor(o.time * AURA_HZ)}|${l.rarity}|${l.golden ? 1 : 0}|${isMega(o) ? 1 : 0}|${o.r}|${k}`;
   if (!auraCanvas) auraCanvas = makeCanvas(half * 2, half * 2);
   const c = auraCanvas.getContext('2d');
   if (!c) return aura(ctx, o, l, a);
@@ -461,8 +470,20 @@ function cachedAura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
     c.setTransform(k, 0, 0, k, half - o.x * k, half - o.y * k);
     aura(c, o, l, 1);
   }
-  const size = (half * 2) / k;
-  ctx.drawImage(auraCanvas, o.x - size / 2, o.y - size / 2, size, size);
+  // it lands: until it stands nothing is hidden behind it
+  const stands = o.spawnAge > SPAWN_TIME * 1.5;
+  const shell = stands ? shellName(o.tier, l.rarity, l.golden) : '';
+  const size = Math.min(1, sizeOf(o)) * (o.hitAge !== null && o.hitAge < 0.4 ? STRUCK : 1);
+  const shape = `${half}|${l.rarity}|${shell}|${size}`;
+  if (shape !== auraShape) {
+    auraShape = shape;
+    const u = o.r * k;
+    const foot = { x: half, y: half + u * 0.73, rx: u * 1.3, ry: u * 0.34 };
+    auraTiles = lightTiles(half * 2, half * 2, [
+      { x: half, y: half - u * 0.05, rx: u * 1.74, ry: u * 1.74 }, ...(l.rarity === 'EPIC' || l.rarity === 'MYTHIC' ? [foot] : []),
+    ], stands ? rockHides(shell, half, half, u, size) : null);
+  }
+  drawTiles(ctx, auraCanvas, auraTiles, o.x - half / k, o.y - half / k, 1 / k);
 }
 
 /** Mastery shows as a ring of light on the bench, never competing with the rarity. */
@@ -1727,11 +1748,6 @@ export function drawGeodeBack(ctx: CanvasRenderingContext2D, o: GeodeDrawOptions
   const near = clamp(1 - p.air * 0.8);
   cachedAura(ctx, o, l, p.alpha);
   traitAura(ctx, o, p.alpha);
-  if (isMega(o)) {
-    // Mega-Geode: a heavy, breathing orange aura.
-    const pulse = 0.5 + 0.5 * Math.sin(o.time * 3.2);
-    orb(ctx, x, y - r * 0.05, r * (1.55 + pulse * 0.1), [255, 130, 40], (0.55 + pulse * 0.22) * p.alpha);
-  }
   if (o.fever) orb(ctx, x, y, r * 1.35, [255, 196, 50], 0.42);
   if (getTier(o.tier).silhouette === 'meteor' && o.spawnAge > SPAWN_TIME) satellites(ctx, o, false);
   if (l.rarity === 'MYTHIC' && o.spawnAge > SPAWN_TIME * 0.5) {
