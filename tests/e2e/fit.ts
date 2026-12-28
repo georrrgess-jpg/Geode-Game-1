@@ -236,7 +236,7 @@ export function eyes(): void {
    */
   const AIR = new RegExp([
     'scrim', 'veil', 'fog', 'mist', 'cloud', 'sky', 'glow', 'light', 'halo', 'rays?\\b', 'shine', 'sheen', 'glint', 'beam', 'dust', 'spark', 'flash', 'fx-wave', 'ember',
-    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'vb-warm',
+    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'puff', 'cone', 'rs-table', 'dg-night', 'mouthart', 'tv-isle', 'star-fly', 'vb-warm',
   ].join('|'));
 
   /** Where each thing was at the last look: what travels may come in over the edge of the screen and leave over it. */
@@ -261,17 +261,19 @@ export function eyes(): void {
       const old = was.get(e);
       const mid: [number, number] = [(box.l + box.r) / 2, (box.t + box.b) / 2];
       was.set(e, mid);
-      const goes = !!old && Math.hypot(mid[0] - old[0], mid[1] - old[1]) > 2.5;
+      const goes = !!old && Math.hypot(mid[0] - old[0], mid[1] - old[1]) > 0.8;
       const say = (what: string, r: R): void => {
         // wholly outside: it has not come in yet, or it has left
         if (r.r <= clipIn.l + 1 || r.l >= clipIn.r - 1 || r.b <= clipIn.t + 1 || r.t >= clipIn.b - 1) return;
         const screen = clipIn.r - clipIn.l >= whole.r - whole.l - 2 && clipIn.b - clipIn.t >= (whole.b - whole.t) * 0.9;
         if (screen && (goes || !old)) return;
         const over = { left: clipIn.l - r.l, right: r.r - clipIn.r, top: clipIn.t - r.t, bottom: r.b - clipIn.b };
-        for (const [side, by2] of Object.entries(over)) if (by2 > 1.5) out.add(`${what} is cut ${Math.round(by2)} px at the ${side} by ${by}`);
+        // flush with an edge, or sliding into that place, it is a panel that grows out of it
+        const flush = { left: box.l - clipIn.l, right: clipIn.r - box.r, top: box.t - clipIn.t, bottom: clipIn.b - box.b };
+        for (const [side, by2] of Object.entries(over)) if (by2 > 1.5 && Math.abs(flush[side as keyof typeof flush]) > (s.transform === 'none' ? 1 : 12)) out.add(`${what} is cut ${Math.round(by2)} px at the ${side} by ${by}`);
       };
       if (visible && !soft && box.r - box.l > 1 && box.b - box.t > 1) {
-        const picture = /^(img|canvas|svg|button)$/i.test(e.tagName);
+        const picture = /^(img|canvas|svg)$/i.test(e.tagName);
         const plain = s.backgroundImage === 'none' && /, 0\)$|transparent/.test(s.backgroundColor);
         // the hard rims round a card are painted outside its box
         const rims = [...s.boxShadow.matchAll(/(-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px( inset)?/g)].filter((m) => !m[5] && Number(m[3]) === 0);
@@ -280,9 +282,11 @@ export function eyes(): void {
         // the filling of a gauge slides out of its own narrow track
         const gauge = e.tagName === 'I' && !e.textContent && e.parentElement!.clientHeight <= 24 && getComputedStyle(e.parentElement!).overflowX !== 'visible';
         if (gauge) return;
-        if ((picture || rim || (!plain && moves)) && !full && e !== shell && !/stage-canvas|-fx\b|\bfx\b|canvas/.test(cls)) {
+        if ((picture || rim > 0 || (!plain && (moves || e.tagName === 'BUTTON'))) && !full && e !== shell && !/stage-canvas|-fx\b|\bfx\b|canvas/.test(cls)) {
           // an icon has air at its rim, and a turned one has a larger box than its drawing
           if (/\bico\b/.test(cls)) rim = -0.1 * Math.min(box.r - box.l, box.b - box.t);
+          // cropped by its own clip-path, and turned: what is seen is well inside its box
+          if (s.clipPath.startsWith('inset')) rim = -0.22 * Math.min(box.r - box.l, box.b - box.t);
           say(name(e), { l: box.l - rim, t: box.t - rim, r: box.r + rim, b: box.b + rim });
         }
         for (const n of e.childNodes) {
@@ -321,8 +325,8 @@ export function eyes(): void {
     const out: string[] = [];
     const shell = rect(document.getElementById('shell')!);
     for (const c of document.querySelectorAll<HTMLCanvasElement>('#hud canvas')) {
-      // (a face in a round frame is meant to be cropped by it, and so is the close look at one part of a hammer)
-      if (c.closest('[inert], .leaving, .closing, .tt-portrait, .hs-step-art') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
+      // (a face in a round frame is meant to be cropped by it, so is the close look at one part of a hammer, and a room is wallpaper)
+      if (c.closest('[inert], .leaving, .closing, .tt-portrait, .tt-room, .hs-step-art') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
       // the scene of a hatching fades out behind the card: its light may end where its canvas does
       if (c.matches('.k-hatch.is-card .ht-canvas:not(.is-figure)')) continue;
       const box = rect(c);

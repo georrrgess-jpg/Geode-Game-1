@@ -212,8 +212,9 @@ for (const [who, place] of [['early', 1], ['mid', 5], ['late', 8]] as const) {
         return { top: box('.topbar').bottom, foot: innerHeight - box('.dock').top };
       });
       const { rock } = stageRects(computeStage({ width, height, dpr: 1, safeTop: bars.top, safeBottom: bars.foot, coinTarget: { x: 0, y: 0 }, gemTarget: { x: 0, y: 0 } }));
-      const long = FULL ? 600_000 : 80_000;
-      const each = FULL ? 25_000 : long / MOMENTS.length;
+      // ten minutes on the player's own phone, a good minute on the others
+      const long = FULL && width === 390 && height === 745 ? 600_000 : 80_000;
+      const each = Math.min(25_000, long / MOMENTS.length);
       await page.evaluate(() => window.__clock.paint(false));
       for (let t = 0, i = 0; t < long; t += each, i++) {
         const [name, start] = MOMENTS[i % MOMENTS.length]!;

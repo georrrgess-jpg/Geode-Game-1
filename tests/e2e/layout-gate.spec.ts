@@ -423,6 +423,12 @@ for (const [width, height] of SIZES) {
     ] as const) {
       if (!wanted(name)) continue;
       await click(id, 420);
+      // a sheet that is late, or was never opened, must not pass as the bench behind it
+      await expect(page.getByTestId('drawer-close').filter({ visible: true }), `${name} is open`).toHaveCount(1);
+      await page.waitForFunction(() => {
+        const sheet = document.querySelector('.layer-drawer .sheet:not(.closing)')?.getBoundingClientRect();
+        return !!sheet && sheet.top < innerHeight - 100 && sheet.left < innerWidth / 2;
+      }, undefined, { timeout: 5000 });
       await checkAll(name, stops);
       if (name === 'goals') {
         await click('goals-tab-pass', 300);
