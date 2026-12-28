@@ -429,3 +429,19 @@ test('a goal that a purchase finished waits until the purchase has had its answe
   expect(told, 'and it does speak').toBeLessThan(4000);
   expect(problems).toEqual([]);
 });
+
+test('before the second place a dear upgrade can be bought at a tap, but its card does not invite', async ({ page }) => {
+  const early = { coins: 40_000, lifetimeCoins: 60_000, artisanLevel: 5, hammerLevel: 16, luckLevel: 4, chiselLevel: 2 };
+  await bench(page, { ...early, unlockedTier: 1, selectedTier: 1, tierCracks: [130] });
+  const [power, fortune] = [page.locator('.up-hammer'), page.locator('.up-luck')];
+  await expect(fortune).toHaveClass(/can-buy/);
+  await expect(power).toHaveClass(/is-dear/);
+  await expect(power).not.toHaveClass(/can-buy|is-best|is-max/);
+  await expect(power.locator('.up-price')).toHaveText(/\d/);
+  const level = await power.locator('.up-lv').textContent();
+  await press(page, 'upgrade-hammer');
+  await expect(power.locator('.up-lv')).not.toHaveText(level!);
+
+  await bench(page, { ...early, unlockedTier: 2, selectedTier: 2, tierCracks: [130, 5] });
+  await expect(power).toHaveClass(/can-buy/);
+});

@@ -15,4 +15,5 @@ wall, digging against cracking). A lower price needs other numbers moved with it
 
 What was done instead: until place 2 is bought, neither the bar nor the large card in Goals asks for an upgrade above 8 % of
 its price, and once Power waits for a level both say "Save for Basalt Cliffs" with purse and price (`src/ui/goalNow.ts`).
-The upgrade cards themselves still light up when they can be paid.
+The card of such an upgrade can be bought with one tap as ever, but it stays quiet: no green, no arrow, no pulse, no idle hint
+(`tooDear` in `src/game/balance.ts`). `tests/pacing.test.ts` holds the second player of the table to 20 minutes.
