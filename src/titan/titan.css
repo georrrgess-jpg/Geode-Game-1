@@ -162,7 +162,11 @@
 .tt-card-face { position: relative; }
 .tt-card-face::before { content: ''; position: absolute; inset: -14% -34%; background: radial-gradient(closest-side, var(--light), transparent); opacity: 0.4; }
 .tt-portrait { position: relative; display: block; overflow: hidden; border-radius: 50%; background: center 46% / 82% no-repeat; background-color: #2a120a; box-shadow: 0 0 0 3px var(--line), 0 0 0 9px #e9a536, 0 0 0 10px #fff0b4, 0 0 0 12px var(--line); }
-.tt-portrait canvas { display: block; background: radial-gradient(circle at 50% 45%, #a8481c, #2a120a 72%); width: 100%; height: 100%; }
+.tt-portrait canvas { display: block; background: radial-gradient(circle at 50% 45%, #a8481c, #2a120a 72%); width: 100%; height: 100%; transition: opacity 0.2s; }
+.tt-portrait > i { position: absolute; top: 50%; left: 38%; width: 11%; height: 8%; translate: -50% -50%; border-radius: 50%; background: #ffe14d; box-shadow: 0 0 8px 3px rgba(255, 150, 30, 0.9); opacity: 0; transition: opacity 0.2s; }
+.tt-portrait > i + i { left: 62%; }
+.tt-portrait.is-waiting canvas { opacity: 0; }
+.tt-portrait.is-waiting > i { opacity: 1; }
 .tt-facts { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: 400px; }
 .tt-trick { max-width: 330px; font: 800 16px/1.3 var(--body); text-align: center; text-wrap: balance; }
 .tt-plates { display: flex; gap: 10px; width: 100%; }
@@ -327,6 +331,7 @@
   box-shadow: 0 0 0 2px var(--hue), 0 0 0 3.5px var(--line), 0 0 18px 6px var(--light);
 }
 .tt-wake-face { flex: none; width: 38px; }
+.tt-wake-face.is-off { position: absolute; pointer-events: none; }
 .tt-wake-words { display: flex; flex-direction: column; min-width: 0; }
 .tt-wake-words b { font: 400 clamp(13px, 4cqw, 18px)/1 var(--display); color: #fff3cf; text-shadow: var(--outline-sm); text-wrap: balance; }
 .tt-wake-words small { font: 800 11px/1.15 var(--body); color: var(--hue); white-space: nowrap; }

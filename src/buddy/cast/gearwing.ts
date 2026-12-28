@@ -233,7 +233,7 @@ const gearwing: BuddyModule = {
           fix = smooth(span(t, 3.86, 4.0)) * (1 - smooth(span(t, 4.26, 4.36)));
           turn = -1.6 + 0.8 * easeOutBack(span(t, 4.0, 4.1), 2) + 0.8 * easeOutBack(span(t, 4.16, 4.26), 2);
           const cheer = span(t, 4.36, 4.5);
-          if (go < 1) h.shine(0, y - 60 * size, 70, 0.4 * (1 - go), 0);
+          if (go < 1) h.shine(0, y - 60 * size, 70, 0.4 * Math.sin(go * Math.PI), 0);
           h.shine(0, -66, 96, 0.4 * hold(span(t, 2.98, 3.7), 0.3), 0);
           h.shade(0, y, 30 * size, 20 * Math.sin(go * Math.PI));
           h.buddy(act, 0, y - 5 * Math.sin(cheer * Math.PI), cheer > 0 ? 'cheer' : 'idle', cheer > 0 ? 'idle' : 'blink', cheer > 0 ? cheer : 1, t, size * 0.94, 0.03 * jolt(t, 3.0, 0.4, 3));

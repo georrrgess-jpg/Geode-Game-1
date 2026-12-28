@@ -36,7 +36,13 @@ export interface BuddyModule {
   live(t: number, set: SetPart): void;
   /** Its 0.8 s trick (mastery step 2). */
   trick?(t: number, set: SetPart): void;
-  hatch: { seconds: number; assets: readonly string[]; build(s: HatchStage): ScenePlayer };
+  hatch: {
+    seconds: number;
+    assets: readonly string[];
+    /** The scene goes on with the very egg from the nest, so the host takes its own away without a word. */
+    ownEgg?: true;
+    build(s: HatchStage): ScenePlayer;
+  };
 }
 
 export interface HatchStage extends SceneBase {

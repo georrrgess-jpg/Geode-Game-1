@@ -120,6 +120,12 @@ interface Template {
  * third of a step. That follows what a player gains in the time (wider Perfect zones, more rares, dearer
  * rocks), so a goal takes about as long late in the game as early.
  */
+/** The level whose reward on the road is this hammer, or null: the shop has to say so before it takes gems for it. */
+export const freeHammerLevel = (id: string): number | null => {
+  const at = Object.keys(ROAD).find((level) => ROAD[+level]!.some((x) => x.hammer === id));
+  return at === undefined ? null : +at;
+};
+
 export const GOAL_LAPS = 12;
 const goalSteps = (lap: number): number => Math.min(3, lap) + Math.max(0, Math.min(GOAL_LAPS, lap) - 3) / 3;
 

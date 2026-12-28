@@ -243,6 +243,7 @@
 #shell .cards, #shell .upcard { transition: opacity 0.28s ease; }
 #shell.tut-bare .cards,
 #shell.tut-solo .upcard:not(.up-hammer) { opacity: 0; visibility: hidden; transition: opacity 0.2s ease, visibility 0s 0.2s; }
+#shell.tut-at-once :is(.cards, .upcard) { transition: none !important; }
 
 /* ---------- a new save meets the interface one piece at a time (staging.ts) ---------- */
 /* what is not there yet leaves no gap: the stage and the other cards have its room */

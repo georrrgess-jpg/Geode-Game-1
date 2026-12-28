@@ -803,8 +803,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   /** Eggs laid in one breath: what an old save had earned before there were any. One line for all of them, right after the start. */
   let eggsLaid = 0;
+  let welcomed = false;
   function welcomeBack(): void {
-    if (eggsLaid > 0 && sessionAge < 10) {
+    // once: a further egg in these first seconds must not push the line away while it is read
+    if (!welcomed && sessionAge < 10) {
+      welcomed = true;
       greeting = WELCOME_SECONDS;
       toast('eggs', `<span class="toast-ico">${buddyIcon()}</span>`, 'Welcome back!', `${eggsLaid === 1 ? 'An egg waits' : `${eggsLaid} eggs wait`} in the nest`, {
         // it may have to wait for the title or another line
@@ -1017,7 +1020,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         dock.pulseFever();
         break;
       case 'vault-keys':
-        vaultEntry.paid(e.amount, e.source);
+        // the page of a chest or a gift has shown its key and flown it home
+        if (e.source !== 'chest' && e.source !== 'daily') vaultEntry.paid(e.amount, e.source);
         vaultScreen.refresh();
         break;
       case 'vault-wear':

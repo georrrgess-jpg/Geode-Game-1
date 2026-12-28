@@ -31,6 +31,11 @@ const rest = row();
 const proud: Row = [0, -6, 0, 1, 1];
 const lit = { lamp, halo, mound };
 
+/** What came from the nest. The board holds it this long, and all that follows the shoves comes this much sooner than it is written. */
+const EGG = 'nest/egg_legendary';
+const DROP = 0.27;
+const EARLY = 0.55;
+
 const delver: BuddyModule = {
   id: 'delver',
   pack: 'buddy-delver',
@@ -104,8 +109,9 @@ const delver: BuddyModule = {
     set('armL', 0, 0, 0.3 * Math.sin(p * 40) * there);
   },
   hatch: {
-    seconds: 6.4,
-    assets: ['buddyhatch/delver_bench', 'buddyhatch/delver_hill', 'buddyhatch/delver_plank', 'buddyhatch/delver_lantern', 'buddy/delver_headcap'],
+    seconds: 5.85,
+    ownEgg: true,
+    assets: [EGG, 'buddyhatch/delver_bench', 'buddyhatch/delver_hill', 'buddyhatch/delver_plank', 'buddyhatch/delver_lantern', 'buddy/delver_headcap'],
     build(s) {
       const { ctx, w, h: high } = s;
       const k = Math.min(w / 184, (high * 0.94) / 178);
@@ -146,36 +152,44 @@ const delver: BuddyModule = {
       const boards = [[-26, -46, 74, -9, 1], [20, 40, 92, 11, 0.86], [-4, 62, 60, -14, 0.7]] as const;
 
       return play(s, {
-        seconds: 6.4,
-        moments: [1.95, 3.3, 6.3],
+        seconds: 5.85,
+        moments: [0.18, 2.75, 5.75],
         glow: '#C8782E',
         colours: ['#FFE2A0', '#8E5C38', '#643A20', '#FFC05A'],
         cues: [
-          [0.12, (h) => (h.stage.sound('chestShake'), h.stage.buzz([12, 40, 12]))],
-          [0.62, (h) => (h.stage.sound('chestShake'), h.stage.buzz([16, 40, 20]), h.burst('dust', 6, 0, -4, 60, 14, 7, 0.6, 0, 60))],
-          ...shoves.map((at, i) => [at, (h: Hatch) => {
+          // the board gives way under the egg
+          [0.06, (h) => (h.stage.sound('eggCrack'), h.stage.buzz(10), h.burst('chip', 4, 0, -4, 70, 40, 2.6, 0.5, 1, 44))],
+          [DROP, (h) => {
+            h.stage.sound('mineBreak');
+            h.stage.buzz(24);
+            h.burst('chip', 12, 0, -6, 110, 120, 3.6, 0.8, 1, 60);
+            h.burst('dust', 8, 0, -4, 90, 24, 9, 0.6, 0, 50);
+          }],
+          ...shoves.map((at, i) => [at - EARLY, (h: Hatch) => {
             h.stage.sound(i ? 'mineHit' : 'mineBreak');
             h.stage.buzz(18 + i * 8);
             h.burst('chip', 9, 0, -8 - i * 10, 120, 130, 4, 1, 1 + (i % 2), 40);
             h.burst('dust', 8, 0, -8 - i * 8, 90, 26, 11, 0.7, 0, 50);
           }] as const),
-          [2.5, (h) => (h.stage.sound('mineFind'), h.burst('chip', 6, 8, -46, 60, 60, 3, 0.8, 1, 18))],
-          [2.82, (h) => h.stage.sound('step')],
-          [3.72, (h) => (h.stage.sound('buddyHatch'), h.stage.buzz(26), h.burst('chip', 16, 0, -40, 160, 150, 4, 1, 1, 50), h.burst('dust', 8, 0, -30, 110, 40, 12, 0.7, 0, 50))],
-          [4.12, (h) => (h.stage.buzz(30), h.burst('dust', 8, 0, 6, 100, 12, 10, 0.6, 0, 40))],
-          [4.32, (h) => h.burst('chip', 14, 0, -70, 150, 60, 2.8, 0.8, 2, 40)],
-          [5.12, (h) => {
+          [2.5 - EARLY, (h) => (h.stage.sound('mineFind'), h.burst('chip', 6, 8, -46, 60, 60, 3, 0.8, 1, 18))],
+          [2.82 - EARLY, (h) => h.stage.sound('step')],
+          [3.72 - EARLY, (h) => (h.stage.sound('buddyHatch'), h.stage.buzz(26), h.burst('chip', 16, 0, -40, 160, 150, 4, 1, 1, 50), h.burst('dust', 8, 0, -30, 110, 40, 12, 0.7, 0, 50))],
+          [4.12 - EARLY, (h) => (h.stage.buzz(30), h.burst('dust', 8, 0, 6, 100, 12, 10, 0.6, 0, 40))],
+          [4.32 - EARLY, (h) => h.burst('chip', 14, 0, -70, 150, 60, 2.8, 0.8, 2, 40)],
+          [5.12 - EARLY, (h) => {
             h.stage.sound('starLand');
             h.stage.buzz(18);
             h.burst('spark', 12, -56, -24, 90, 60, 5, 0.9, 3, 10);
             h.burst('ring', 1, -56, -18, 0, 0, 54, 0.6, 0);
           }],
-          [5.5, (h) => (h.stage.sound('buddyCall'), h.burst('spark', 12, 0, -90, 110, 60, 4.5, 0.9, 0, 80))],
+          [5.5 - EARLY, (h) => (h.stage.sound('buddyCall'), h.burst('spark', 12, 0, -90, 110, 60, 4.5, 0.9, 0, 80))],
         ],
-        draw(h, t) {
+        draw(h, now) {
+          // the egg has its moment first; from there on everything is timed by the shoves
+          const t = now < DROP ? now : now + EARLY;
           const was = ctx.globalAlpha;
           const gift = easeOutCubic(span(t, 5.1, 5.7));
-          const dark = easeInOut(span(t, 0, 0.5)) * (0.62 - 0.44 * gift);
+          const dark = easeInOut(span(now, 0, 0.5)) * (0.62 - 0.44 * gift);
           ctx.globalAlpha = was * dark;
           ctx.fillStyle = '#0B0402';
           ctx.fillRect(-half, top, half * 2, low - top);
@@ -185,7 +199,7 @@ const delver: BuddyModule = {
           ctx.globalAlpha = was;
 
           // the whole bench trembles, more each time, and jumps at every shove
-          const near = span(t, 0.05, 1.1) * (1 - span(t, 2.1, 2.5));
+          const near = span(now, 0, 0.5) * (1 - span(t, 2.1, 2.5));
           let quake = near * 1.1 * Math.sin(t * 63) * (0.4 + 0.6 * Math.abs(Math.sin(t * 6.1)));
           let up = 0;
           for (let i = 0; i < 3; i++) {
@@ -200,6 +214,36 @@ const delver: BuddyModule = {
             ctx.fillStyle = '#9C5A2A';
             ctx.fillRect(-80, -3, 160, 22);
           }
+          // the egg from the nest: it settles, the boards crack, and it is gone through them; the hole keeps its light
+          const fall = span(now, DROP, DROP + 0.22);
+          const hole = easeOutCubic(span(now, DROP - 0.03, DROP + 0.09)) * (1 - span(up, 0.3, 0.8));
+          if (hole > 0) {
+            ctx.fillStyle = '#1C0D07';
+            ctx.beginPath();
+            for (let i = 0; i < 14; i++) {
+              const a = (i / 14) * TAU;
+              const far = (i % 2 ? 43 : 50) * hole;
+              if (i) ctx.lineTo(Math.cos(a) * far, 1.5 + Math.sin(a) * far * 0.13);
+              else ctx.moveTo(far, 1.5);
+            }
+            ctx.fill();
+          }
+          if (fall < 1) {
+            const tip = 0.07 * Math.sin(now * 38) * span(now, 0.04, DROP);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(-half, top, half * 2, 3 - top);
+            ctx.clip();
+            if (fall <= 0) h.shade(0, -1, 36);
+            ctx.translate(0, -13 + 11 * span(now, 0, DROP) + 112 * fall * fall);
+            ctx.rotate(tip);
+            const egg = s.sprite(EGG);
+            if (egg) ctx.drawImage(egg, -53, -98, 106, 106);
+            else h.egg(0, 0, 0, '#F2B632', '#7A4A10');
+            ctx.restore();
+          }
+          h.shine(0, -6, 64, 0.85 * hole * (0.8 + 0.2 * Math.sin(now * 21)), 3);
+          h.shine(0, -30, 46, 0.4 * hole, 0);
           for (const [x, far, tall, spin, big] of boards) {
             const u = span(t, 1.15, 2.05);
             if (u > 0 && u < 1) h.pic('buddyhatch/delver_plank', x + far * u, -6 - tall * 4 * u * (1 - u) + 30 * u * u, spin * u, big, undefined, Math.min(1, (1 - u) * 6));

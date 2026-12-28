@@ -6,7 +6,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { PRESTIGE_DIVISOR, TUTORIAL_DONE } from '../../src/game/balance';
-import { getTier } from '../../src/data/catalog';
+import { ERAS, getTier } from '../../src/data/catalog';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { SaveState } from '../../src/shared/types';
 
@@ -67,8 +67,14 @@ for (const [w, h, least] of [[390, 745, 5], [320, 568, 3]] as const) {
     expect(await roadHeight(page)).toBe(ROAD);
     await expect(page.getByTestId('reveal')).toHaveCount(0);
 
-    // the rest at once, then one card
+    // the rest at once: the newest bench and the egg have a page each, then one card
     await page.getByTestId('level-claim-all').click();
+    for (const name of [ERAS[2]!.name, "Pip's egg"]) {
+      await expect(page.getByTestId('road-prize')).toContainText(name, { timeout: 4_000 });
+      await expect(page.getByTestId('reveal')).toHaveCount(0);
+      await page.waitForTimeout(500);
+      await page.getByTestId('road-prize-ok').click();
+    }
     await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 4_000 });
     expect(await roadHeight(page)).toBe(ROAD);
     expect(errors).toEqual([]);
@@ -127,6 +133,28 @@ test('a finished road offers only the later prizes, and says so when two eggs ar
   await expect(page.getByTestId('road-stop-55')).toHaveAttribute('aria-label', 'Level 55: An Epic egg. Collect it.');
   await page.getByTestId('level-claim-all').click();
   await expect(page.getByTestId('reveal')).toContainText('2 eggs are in your nest', { timeout: 6_000 });
+});
+
+test('several levels at once: a skin and an egg have a page each with picture and name, the tray holds the rest', async ({ page }) => {
+  const due = [42, 43, 44, 45];
+  await boot(page, { artisanLevel: 46, claimedLevels: Array.from({ length: 45 }, (_, i) => i + 2).filter((l) => !due.includes(l)), tips: ['road-land-7', 'road-land-8'] });
+  await page.getByTestId('artisan').click();
+  await page.waitForTimeout(700);
+  await page.getByTestId('level-claim-all').click();
+  const prize = page.getByTestId('road-prize');
+  await expect(prize).toContainText('Pocket Jungle', { timeout: 6_000 });
+  await expect(prize.locator('.jl-hero-pic')).toBeVisible();
+  await expect(page.getByTestId('reveal')).toHaveCount(0);
+  await expect(page.getByTestId('road-prize-ok')).toHaveText('Use it');
+  await page.getByTestId('road-prize-ok').click();
+  await expect(prize).toContainText('egg', { timeout: 4_000 });
+  await expect(page.getByTestId('road-prize-ok')).toHaveText('Continue');
+  await page.waitForTimeout(500);
+  await page.getByTestId('road-prize-ok').click();
+  const tray = page.getByTestId('reveal');
+  await expect(tray).toContainText('coins', { timeout: 6_000 });
+  await expect(tray).not.toContainText('Jungle');
+  await expect(prize).toHaveCount(0);
 });
 
 test('Places: a tap looks, the slate says what is short, the summit leads to Prestige', async ({ page }) => {

@@ -1,6 +1,6 @@
 /** Buying Power, Fortune and Buddy: the number, the pile of quick buys, the sheet, and a new hammer. */
 import { expect, test, type Page } from '@playwright/test';
-import { hammerCost, priceTo } from '../../src/game/balance';
+import { hammerCost, LUCK_MAX, priceTo } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { SaveState } from '../../src/shared/types';
 
@@ -297,4 +297,32 @@ test('without its pictures and without motion every upgrade can still be bought'
     await page.waitForTimeout(250);
   }
   expect(problems).toEqual([]);
+});
+
+test('Fortune at its top sells its stars on the card, one at a time, and rests when all ten are there', async ({ page }) => {
+  const top = { luckLevel: LUCK_MAX, unlockedTier: 6, selectedTier: 6, hammerLevel: 60, artisanLevel: 40, tierCracks: [150, 150, 150, 150, 150, 40] };
+  await bench(page, { ...top, coins: 9e15 });
+  const card = page.locator('.up-luck');
+  const price = card.locator('.up-price');
+  const stars = (): Promise<number> => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!) as SaveState).fortuneStar, SAVE_KEY);
+  await expect(card).toHaveClass(/can-buy/);
+  await expect(card).not.toHaveClass(/is-max/);
+  await expect(card.locator('.up-effect')).toHaveText('0 of 10 stars');
+  const first = await price.textContent();
+  expect(first).toMatch(/\d/);
+  await press(page, 'upgrade-luck');
+  await expect(card.locator('.up-gain')).toHaveText('+2% Mythic');
+  await expect(card.locator('.up-effect')).toHaveText('1 of 10 stars');
+  expect(await stars()).toBe(1);
+  for (let i = 1; i < 10; i++) await press(page, 'upgrade-luck');
+  await expect(card).toHaveClass(/is-max/);
+  await expect(price).toContainText('10 of 10');
+  expect(await stars()).toBe(10);
+});
+
+test('a Fortune star that costs too much still shows its price', async ({ page }) => {
+  await bench(page, { luckLevel: LUCK_MAX, unlockedTier: 6, selectedTier: 6, coins: 5, gems: 0 });
+  const card = page.locator('.up-luck');
+  await expect(card).not.toHaveClass(/can-buy|is-max/);
+  await expect(card.locator('.up-price')).toHaveText(/\d/);
 });

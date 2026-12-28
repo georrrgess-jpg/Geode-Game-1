@@ -121,6 +121,7 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
   let place2 = Infinity;
   let other = { text: '', seconds: 0 };
   let done = 0;
+  let row = 0;
   for (let t = 0; t < 600; t = Math.round((t + STEP) * 10) / 10) {
     await page.clock.runFor(STEP * 1000);
     const now = await turn(page, t);
@@ -128,8 +129,11 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
     expect(now.gift && !now.arrived.includes('show-gift'), `the daily gift is out before its turn at ${t.toFixed(1)} s`).toBe(false);
     if (/Basalt Cliffs/.test(now.text)) place2 = Math.min(place2, t);
     expect(now.tip && now.rockOpen, `a tip stands over an open rock at ${t.toFixed(1)} s`).toBe(false);
-    // an egg that knocks and a place that can be paid for wait for the player; everything else is news
-    const goal = ['', 'goal', 'claim', 'egg', 'place'].includes(now.kind);
+    // an egg that knocks, a full crystal row and a place that can be paid for wait for the player; everything else is news
+    const goal = ['', 'goal', 'claim', 'egg', 'shelf', 'place'].includes(now.kind);
+    // (the row's own button must really clear it)
+    row = now.kind === 'shelf' ? row + STEP : 0;
+    expect(row, `the full crystal row cannot be collected at ${t.toFixed(1)} s`).toBeLessThan(30);
     other = goal ? { text: '', seconds: 0 } : { text: now.text, seconds: now.text === other.text ? other.seconds + STEP : 0 };
     expect(other.seconds, `"${other.text}" holds the bar at ${t.toFixed(1)} s`).toBeLessThan(6.6);
     done = now.bar === 'Goal done!' ? done + STEP : 0;
@@ -145,6 +149,25 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
     if (a.at > 120) expect(a.at - arrivals[i]!.at, list).toBeGreaterThanOrEqual(90);
   });
   expect(problems).toEqual([]);
+});
+
+test('no upgrade card stands on the first bench before Power is taught', async ({ page }) => {
+  // looked at in every frame from the first one on, as the bench is seen through the opening title
+  await page.addInitScript(() => {
+    const w = window as unknown as { __cards: number };
+    w.__cards = 0;
+    const look = (): void => {
+      const cards = document.querySelector('.cards');
+      if (cards && getComputedStyle(cards).visibility === 'visible') w.__cards++;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.waitForTimeout(1200);
+  await expect(page.locator('#shell')).toHaveClass(/tut-bare/);
+  expect(await page.evaluate(() => (window as unknown as { __cards: number }).__cards)).toBe(0);
 });
 
 /** Half a minute of play in which nothing may arrive. */
