@@ -256,6 +256,11 @@ function drawHill(ctx: Ctx, s: Stage, layout: Layout): void {
   ctx.globalAlpha = 1;
 }
 
+/** The hill, if there is one now. No coin of it may pass before the find. */
+export function drawMegaHill(ctx: Ctx, stage: Stage, layout: Layout): void {
+  if (hill >= opens && hill >= 0) drawHill(ctx, stage, layout);
+}
+
 let clock = 0;
 /** The engine drops its list with the last tap, and the burst still needs the place. */
 const lastSpots: Array<{ u: number; v: number; index: number } | undefined> = [];
@@ -354,7 +359,8 @@ addLayer({
       if (!view.split) drawPips(ctx, stage, g);
     }
     gold.draw(ctx);
-    if (hill >= opens && hill >= 0) drawHill(ctx, stage, layout);
+    // (while the find stands there the renderer draws it, behind the crystal)
+    if (!view.split) drawMegaHill(ctx, stage, layout);
   },
 });
 

@@ -50,7 +50,7 @@ import { Rehearsal, silentContext } from './rehearsal';
 import { Vfx } from './vfx';
 import { layers, stageTaken } from './layers';
 import './fxFrenzy';
-import { megaLift, megaScale } from './fxMega';
+import { drawMegaHill, megaLift, megaScale } from './fxMega';
 import './fxStreak';
 import { cutTells, cutWords } from './fxRecut';
 import { mountPrism, showPrism } from './fxRadiant';
@@ -937,6 +937,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         // the coins pass behind the find, and stay where they are while the camera moves
         ctx.save();
         ctx.setTransform(d, 0, 0, d, 0, 0);
+        drawMegaHill(ctx, stage, layout);
         vfx.drawCoins(ctx);
         ctx.restore();
         drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
