@@ -104,7 +104,7 @@ async function press(target: Locator): Promise<void> {
 /** Closes whichever modal, sheet, tip or offer is blocking play. */
 async function dismissOne(page: Page): Promise<boolean> {
   if (await isShown(page, 'arrival')) {
-    // on the way to a place: what the place brings is shown once the trip is over
+    // on the way to a place, which also tells what the place brings
     await expect(page.getByTestId('arrival')).toBeHidden();
   } else if (await isShown(page, 'chest-modal')) {
     // The chest opens by itself, then offers its Collect button.
