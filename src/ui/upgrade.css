@@ -92,6 +92,12 @@
   text-shadow: 0 1px 0 #fff0b0;
   animation: uw-stamp 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
 }
+/* the way to everybody's page: a felt pad in brass, like the helpers' there. It has the stamp's corner; the board says MAX */
+#hud .uw-all { position: absolute; top: 8px; right: 3px; z-index: 2; display: grid; justify-items: center; width: 76px; min-height: 70px; padding: 0; color: var(--cream); }
+.uw-all > i { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 50% 28%, var(--felt), var(--felt-deep) 78%); box-shadow: inset 0 3px 7px rgba(3, 26, 28, 0.6), 0 0 0 1.5px var(--wood-ink), 0 0 0 3.5px #ffdf86, 0 0 0 5px var(--wood-ink), 0 6px 9px 2px rgba(20, 6, 0, 0.5); }
+.uw-all .ico { width: 40px; height: 40px; }
+.uw-all span { margin-top: -7px; padding: 1px 8px 2px; border-radius: 9px; background: linear-gradient(180deg, #fff2ae, #ffc93c); box-shadow: inset 0 1px 0 #fff, 0 0 0 1.5px var(--wood-ink); color: var(--wood-ink); font-size: 11px; font-weight: 900; line-height: 14px; white-space: nowrap; z-index: 1; }
+.is-maxed .uw-stage.is-chisel .uw-seal { display: none; }
 .is-maxed .uw-stage.is-luck .uw-seal { top: 8px; font-size: 18px; }
 @keyframes uw-stamp { from { opacity: 0; transform: scale(2.6) rotate(-14deg); } }
 

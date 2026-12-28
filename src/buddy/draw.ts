@@ -172,6 +172,13 @@ export function gild(m: BuddyModule): boolean {
   return false;
 }
 
+/** Lets go of its pictures and its gold edge, which would otherwise stay as long as the game is open. */
+export function letGo(m: BuddyModule): void {
+  const rig = rigs.get(m);
+  rig?.images.fill(null);
+  rig?.gold.fill(null);
+}
+
 /** Half its width where it stands, in drawn units; 0 for one that floats. */
 export const footOf = (m: BuddyModule): number => rigOf(m).foot;
 /** Has it something in its hand that can be thrown or dropped? */

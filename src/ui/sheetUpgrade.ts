@@ -21,7 +21,7 @@ import type { Rarity, UpgradeKind } from '../shared/types';
 import { drawStageHammer, wornSkin } from '../vault/skinArt';
 import './upgrade.css';
 import { pedestalBase, sparkle, spriteImg } from './art';
-import { burst, centreIn, el, flyIcons, holdRepeat, pop, reducedMotion, setClass, setText } from './dom';
+import { burst, button, centreIn, el, flyIcons, holdRepeat, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
 import { buddyIcon, checkIcon, cloverIcon, coinIcon, crackIcon, gemIcon, geodeIcon, hammerIcon, lockIcon, toIcon, trophyIcon } from './icons';
 import { bar as kitBar, divider } from './kit';
@@ -97,7 +97,8 @@ function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(
         }, time);
       }
       : (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
-        const size = Math.min(w * 0.5, h * 0.84);
+        // room over him for a raised tool, and beside him for the way to everybody
+        const size = Math.min(w * 0.44, h * 0.72);
         pedestalBase(c, w / 2, h * 0.86, size * 0.52);
         const { buddies } = engine.state();
         const id = buddies.lead ?? 'pip';
@@ -110,6 +111,10 @@ function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(
         }
       };
     node.append(ctx.canvas('uw-art', paint), plate, seal, el('div', 'uw-caption', '<b></b><small></small>'));
+    // the way to everybody: who comes along, how the next one is met
+    if (kind === 'chisel' && Object.keys(engine.state().buddies.owned).length) {
+      node.append(button('uw-all', `<i>${buddyIcon()}</i><span>All buddies</span>`, 'all-buddies', () => ctx.open('buddies')));
+    }
   }
 
   return {
