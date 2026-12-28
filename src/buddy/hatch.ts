@@ -21,7 +21,7 @@ import { CUSHION, easeInOut, easeOutBack, play, SEAT, span, type Hatch } from '.
 import { buddyModule } from './cast';
 import { buddyReady } from './draw';
 import { MASTERY_AT, masteryProgress } from './mastery';
-import { createFigure, drawStill, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, themOf, wearHue, type Figure } from './portrait';
+import { createFigure, drawStill, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure } from './portrait';
 import { getBuddy, type BuddyId, type FeatId } from './roster';
 import { borrow } from './stage';
 import type { BuddyModule, HatchStage } from './types';
@@ -153,12 +153,15 @@ function words(o: HatchOrder, ui: UiContext): { kicker: string; title: string; l
     const have = mine?.rocks ?? o.mastery;
     const before = masteryProgress(Math.max(0, have - o.mastery));
     const now = masteryProgress(have);
-    const top = before.next ?? MASTERY_AT[4];
+    const said = el('p', 'ht-perk', `<i>${starIcon()}</i><b>Mastery +${o.mastery}</b>`);
+    const short = def.name.replace(/,? (the|of) .*|,.*/, '');
+    // nothing is left to learn: no bar that says 12.2K of 4,500
+    if (before.next === null) return { kicker: 'An old friend again', title: `${short} is glad to see you`, lines: [said, el('span', 'ht-chip', 'Every mastery learned')], fill: null };
+    const top = before.next;
     const bar = meter(before.have, top, 'rocks');
     bar.el.classList.add('ht-bar');
-    const said = el('p', 'ht-perk', `<i>${starIcon()}</i><b>Mastery +${o.mastery}</b>`);
     return {
-      kicker: 'An old friend again', title: `${def.name.replace(/,? (the|of) .*|,.*/, '')} learned something`, lines: [said, bar.el],
+      kicker: 'An old friend again', title: `${short} learned something`, lines: [said, bar.el],
       fill: () => {
         if (now.step === before.step) return bar.set(have, top);
         bar.set(top, top);
@@ -218,7 +221,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     buttons.push(button({ kind: 'go', label: 'Continue', testid: 'reveal-continue', onClick: answer() }));
   } else {
     buttons.push(
-      button({ kind: 'go', label: `Take ${themOf(def)} to the bench`, testid: 'hatch-bring', onClick: answer(() => ui.engine.bring(o.id, 0)) }),
+      button({ kind: 'go', label: 'Bring to the bench', testid: 'hatch-bring', onClick: answer(() => ui.engine.bring(o.id, 0)) }),
       button({ kind: 'quiet', label: 'Later', testid: 'reveal-continue', onClick: answer() }),
     );
   }

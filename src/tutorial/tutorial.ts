@@ -13,6 +13,8 @@ import { isReady as isReadyEgg } from '../buddy/eggs';
 import { onBoard } from '../game/firstGoals';
 import { formatNum } from '../shared/theme';
 import { TRAITS } from '../data/traits';
+import { themOf } from '../buddy/portrait';
+import { BUDDIES, type BuddyId } from '../buddy/roster';
 import {
   buddyFullBonus,
   GOLDEN_MULT, HAMMER_MASTERY_BONUS, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_WIN_MULT,
@@ -481,6 +483,13 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     scene.key === 'buy-told' || scene.key === 'rare-told' || scene.key === 'goals';
 
   // ---------- one-time tips ----------
+  /** Whoever has raised a buddy this far, or has two, has met him long ago. */
+  const BUDDY_TIP_LEVEL = 5;
+  const THEIRS: Record<string, string> = { him: 'His', her: 'Her', it: 'Its' };
+  const whomOf = (id: BuddyId | null): string => {
+    const def = BUDDIES.find((b) => b.id === id);
+    return def ? themOf(def) : 'him';
+  };
   const nextHammerCost = (owned: readonly string[]): number =>
     Math.min(...HAMMERS.filter((h) => !owned.includes(h.id)).map((h) => h.gemCost));
 
@@ -506,8 +515,10 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   const tipWanted = (v: RenderView, resting: boolean): TipId | null => {
     const s = engine.state();
     const seen = s.tips ?? [];
-    const ready = v.phase === 'IDLE' || v.phase === 'FEVER';
-    const calm = v.phase === 'IDLE' && !v.recutOffer;
+    // a great rock under blows, with its timed weak spots, is no moment for the menus
+    const smashing = v.megaSpots !== null || (v.geode.isMega && v.geode.hitsDone > 0);
+    const ready = isReady(v) && !smashing;
+    const calm = v.phase === 'IDLE' && !v.recutOffer && !smashing;
     const test: Array<[TipId, () => boolean]> = [
       // the find gets its fanfare first
       ['recut', () => offered > RECUT_TIP_AFTER && find('recut-go') !== null],
@@ -520,7 +531,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         `trait-${t}`, () => ready && v.geode.trait === t && v.geode.hitsDone === 0 && v.time - v.geode.spawnedAt > 0.7,
       ]),
       ['pattern', () => calm && moved(v) && v.time - v.geode.spawnedAt > 0.7],
-      ['buddy', () => ready && s.chiselLevel > 0 && s.buddies.lead !== null],
+      ['buddy', () => ready && s.chiselLevel > 0 && s.chiselLevel <= BUDDY_TIP_LEVEL && s.buddies.lead !== null && Object.keys(s.buddies.owned).length === 1],
       ['chest', () => ready && s.chestsReady > 0],
       ['goal', () => calm && engine.goals().some((g) => g.done)],
       ['road', () => calm && onBoard(s, 'levels') && engine.levelRoad().claimable.length > 0],
@@ -581,13 +592,13 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         return say('Golden Geode!', `Pays ${GOLDEN_MULT}x coins. Aim for the middle!`);
       case 'buddy':
         // his own face, or the smith would seem to be the buddy
-        return { ...say('Meet your buddy', `His chips pay up to +${percent(buddyFullBonus(engine.state().chiselLevel))}% coins.`), buddy: engine.state().buddies.lead ?? undefined };
+        return { ...say('Meet your buddy', `${THEIRS[whomOf(engine.state().buddies.lead)]} chips pay up to +${percent(buddyFullBonus(engine.state().chiselLevel))}% coins.`), buddy: engine.state().buddies.lead ?? undefined };
       case 'chest':
         if (engine.state().chestsReady <= 0) return null;
         return point('chest-btn', 'Chest ready!', 'Tap the chest for three prizes.');
       case 'goal':
         if (!engine.goals().some((g) => g.done)) return null;
-        return point('goal-pill', 'Goal complete!', 'Tap Claim to take your prize.');
+        return point('goal-pill', 'Goal complete!', 'Tap the gold button for your prize.');
       case 'road':
         if (engine.levelRoad().claimable.length === 0) return null;
         return point('artisan', 'Level reward', 'Tap your badge at the top.');
@@ -645,7 +656,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
 
   const runNudge = (dt: number, v: RenderView): void => {
     idle += dt;
-    if (idle < IDLE_NUDGE || v.phase !== 'IDLE' || v.recutOffer) return nudge.hide();
+    if (idle < IDLE_NUDGE || v.megaSpots || v.phase !== 'IDLE' || v.recutOffer) return nudge.hide();
     for (const [testid, label] of nudgeTargets()) {
       const box = holeOn(testid, 0);
       if (box) return nudge.show(box, label, testid === 'goal-pill', testid === 'crack-btn' ? null : holeOn('crack-btn', 0));
@@ -799,11 +810,13 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     nudge.hide();
     idle = 0;
     const scene = !tip.id.startsWith('trait-') || tip.rock === v.geode.id ? tipScene(tip.id, v) : null;
-    if (scene && !tip.up) return;
+    // hello is said once: when a find cuts in, it does not come back
+    const cutIn = tip.id === 'buddy' && !tip.up && tip.age > 0;
+    if (scene && !tip.up && !cutIn) return;
     if (!news) tip.age += dt;
     // every tip leaves on its own
-    const spent = tip.age > (tip.id === 'fever' ? 4.5 : tip.id === 'recut' ? 10 : tip.id.startsWith('trait-') ? 4 : 7);
-    if (!scene || spent) {
+    const spent = tip.age > (tip.id === 'fever' ? 4.5 : tip.id === 'recut' ? 10 : tip.id === 'buddy' || tip.id.startsWith('trait-') ? 4 : 7);
+    if (!scene || spent || cutIn) {
       endTip();
       return;
     }

@@ -11,7 +11,7 @@ import type { Engine, SaveState } from '../shared/types';
 
 /** Order on the goal bar, sooner first. Whatever ranks after a goal never shows while there is one. */
 export const RANK = {
-  lesson: -10, news: 0, place: 10, prize: 16, egg: 18, goal: 20, level: 30, chest: 40, daily: 50, keys: 60, shelf: 70, hammer: 80,
+  lesson: -10, news: 0, place: 10, prize: 16, shelf: 17, egg: 18, goal: 20, level: 30, last: 80,
 } as const;
 
 export interface Candidate {
@@ -21,8 +21,10 @@ export interface Candidate {
 }
 /** Seconds a piece of news may borrow the bar, once. */
 export const BORROW = 6;
+/** And this long the goal then has it to itself, so that one can be held on to. */
+export const GOAL_REST = 20;
 /** These stay until the player has done them; everything else before a goal only borrows the bar. */
-const STAYS = new Set<number>([RANK.lesson, RANK.place, RANK.egg]);
+const STAYS = new Set<number>([RANK.lesson, RANK.place, RANK.shelf, RANK.egg]);
 
 export interface BarPicker {
   pick<T extends Candidate>(all: readonly T[], seconds: number): T | null;
@@ -33,22 +35,31 @@ export interface BarPicker {
 export function createBarPicker(): BarPicker {
   const spent = new Map<string, number>();
   let last: string | null = null;
+  /** Seconds the goal has had since the last loan. */
+  let rested = Infinity;
   return {
     pick(all, seconds) {
       if (last !== null) spent.set(last, (spent.get(last) ?? 0) + seconds);
+      const before = last;
+      const goal = all.some((c) => c.rank === RANK.goal);
       last = null;
       let best: (typeof all)[number] | null = null;
       for (const c of all) {
         const borrows = c.rank < RANK.goal && !STAYS.has(c.rank);
         if (borrows && (spent.get(c.id) ?? 0) >= BORROW) continue;
+        // (a new piece of the game is told at once)
+        if (borrows && goal && c.rank > RANK.news && c.id !== before && rested < GOAL_REST) continue;
         if (!best || c.rank < best.rank) best = c;
       }
       if (best && best.rank < RANK.goal && !STAYS.has(best.rank)) last = best.id;
+      if (last !== null && last !== before) rested = 0;
+      else if (best?.rank === RANK.goal) rested += seconds;
       return best;
     },
     reset() {
       spent.clear();
       last = null;
+      rested = Infinity;
     },
   };
 }
@@ -104,17 +115,22 @@ const NOTHING_ELSE: AlsoWaiting = { pass: 0, gift: false, finds: 0, prestige: fa
 const GOALS = 'goals-';
 const waitsIn = (mark: string): number => Number(mark.slice(GOALS.length));
 
+/** The first place whose six crystals are all found and whose bonus has not been taken. */
+export const fullRow = (s: Readonly<SaveState>): number | undefined =>
+  TIERS.find((t) => !s.shelfClaimed.includes(t.tier) && t.crystalIds.every((id) => (s.discovered[id] ?? 0) > 0))?.tier;
+
 /** What waits behind each button, best first. */
 export function dockOffers(s: Readonly<SaveState>, nextTier: number | null, also = NOTHING_ELSE): DockOffer[] {
   const out: DockOffer[] = [];
   const { points, goals, tasks } = waitingCounts(s);
   if (nextTier !== null && s.coins >= nextTier) out.push({ key: 'map', mark: `place-${s.unlockedTier + 1}` });
+  // a full row pays on every rock from then on, so it goes before the prizes
+  const full = fullRow(s);
+  if (full) out.push({ key: 'shelf', mark: `shelf-${s.shelfClaimed.length}-${full}` });
   const prizes = goals + tasks + also.pass;
   if (prizes || also.gift) {
     out.push({ key: 'goals', mark: `${GOALS}${prizes + (also.gift ? 1 : 0)}`, count: prizes });
   }
-  const full = TIERS.filter((t) => !s.shelfClaimed.includes(t.tier) && t.crystalIds.every((id) => (s.discovered[id] ?? 0) > 0));
-  if (full[0]) out.push({ key: 'shelf', mark: `shelf-${full.length}-${full[0].tier}` });
   if (points > 0) out.push({ key: 'skills', mark: `points-${s.artisanLevel}`, count: points });
   const hammer = HAMMERS.find((h) => !s.ownedHammers.includes(h.id) && s.gems >= h.gemCost);
   if (hammer) out.push({ key: 'shop', mark: `hammer-${hammer.id}` });
@@ -122,7 +138,7 @@ export function dockOffers(s: Readonly<SaveState>, nextTier: number | null, also
     const steps = s.ownedHammers.filter((id) => forgeStep(s, id) < 3 && s.gems >= FORGE_COST[forgeStep(s, id) as 0 | 1 | 2]);
     if (steps[0] && s.unlockedTier >= FORGE_PLACE) out.push({ key: 'shop', mark: `forge-${forgeStep(s, steps[0])}` });
   }
-  if (also.finds > 0 && !full[0]) out.push({ key: 'shelf', mark: `finds-${Object.keys(s.discovered).length}` });
+  if (also.finds > 0 && !full) out.push({ key: 'shelf', mark: `finds-${Object.keys(s.discovered).length}` });
   if (also.prestige && out[0]?.key !== 'map') out.push({ key: 'map', mark: 'prestige' });
   return out.filter((o) => onBoard(s, PIECE[o.key] ?? o.key));
 }

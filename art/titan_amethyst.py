@@ -816,30 +816,36 @@ def after(k):
         json.dump(j, f)
 
 
-def trophy(preview=None):
-    """The shelf's bust: her face in bronze, her skin in stone, the crystals cast with it. 192 px."""
-    def bust():
-        T.dim(key=0.95, rim=0.55, back=0.6)
-        m = stuff()
-        bronze = B.cut('bronze', '#B9763A', '#FFD79A', '#6B3A1C', rough=0.34, coat=0.3, metal=0.7, mottle=0.45, worn=0.7)
-        dark = B.cut('bronze dark', '#7A4726', '#D59A5C', '#3E2214', rough=0.38, coat=0.2, metal=0.7, mottle=0.5, worn=0.6)
-        light = B.cut('bronze light', '#D79A52', '#FFE7B8', '#8E5A2C', rough=0.28, coat=0.3, metal=0.8, mottle=0.3, worn=0.6)
-        rock = B.cut('bust stone', '#7C7480', '#CFC8D2', '#4A4350', rough=0.6, coat=0.1, mottle=0.5, worn=0.5)
-        m.update(face=bronze, skin=rock, dark=dark, cream=light, agate=dark, lilac=bronze, lid=dark, plum=dark, blush=bronze, white=light, teal=light, moss=rock,
-                 gem=dark, mid=light, pale=bronze, night=dark, gold=light)
-        head(m)
-        for i, (x, lean, h) in enumerate(((-4.3, -0.22, 18.5), (-1.55, -0.07, 22), (1.55, 0.07, 22), (4.3, 0.22, 18.5))):  # without the horns, so that the face is as large as the shelf allows
-            spike((x, 80, -2), (lean, 1, 0.12), 2.5, h, m['mid' if i % 2 else 'pale'], spin=0.26, shoulder=0.72)
-        lids(m, 'half')
-        for s in (-1, 1):
-            T._disc(EYE[2] * R.U * 1.03, 0.34, m['deep']).matrix_world = R.face(s * EYE[0], EYE[1], ED) @ Matrix.Rotation(0.12, 4, 'X')
-        mouth(m, 'shut')
-    T.HEAD[4] = bust
-    path = T.render(4, 'trophy', preview)
-    if not preview:
-        img = Image.open(path).convert('RGBA').resize((192, 192), Image.LANCZOS)
-        img.save(path, 'WEBP', quality=88, method=6, alpha_quality=90)
-        print(path, os.path.getsize(path))
+def trophy(draft=False):
+    """The shelf's bust: the diva herself. Her rough skin is violet agate here, for small she must read as violet, not grey."""
+    R.begin(bounce='#24505A', key=1.0, rim=0.5)
+    m = stuff()
+    wax = dict(rough=0.3, coat=0.6, mottle=0.45, scale=1.8, worn=0.5, bump=0.06)
+    m['skin'] = B.cut('violet skin', '#7A42B8', '#C99AF4', '#46207A', **wax)
+    m['dark'] = B.cut('violet dark', '#4C2584', '#9A66D8', '#2A1150', **wax)
+    before = set(bpy.context.scene.objects)
+    head(m)
+    old = set(bpy.context.scene.objects)
+    crown(m)
+    bpy.context.view_layer.update()
+    for o in set(bpy.context.scene.objects) - old:  # the horns closer in, so that the face is as large as the shelf allows
+        o.matrix_world = Matrix.Translation(P(-5.5 if o.matrix_world.translation.x > 0 else 5.5, 1) - P(0, 0)) @ o.matrix_world
+    for i in range(4):
+        crest(m, i, False)
+    pupils(m)
+    lids(m, 'open')
+    mouth(m, 'shut')
+    for s in (-1, 1):
+        old = set(bpy.context.scene.objects)
+        earring(m)
+        if s > 0:
+            bpy.context.view_layer.update()
+            for o in set(bpy.context.scene.objects) - old:
+                o.matrix_world = Matrix.Translation(P(43.2, 0) - P(0, 0)) @ o.matrix_world
+    # a cup of agate holds the point of the heart
+    turned((0, 50.5, 0), [(12, 0), (9.5, 1.0), (7.6, 4.5), (8.6, 7.5), (10.6, 9.6), (9.4, 9.8), (0.01, 7)], m['agate'], (0, 1, 0))
+    ring((0, 58.6, 0), 10.0, 0.8, m['gold'], (0, 1, 0))
+    M.seat(4, [o for o in bpy.context.scene.objects if o not in before], (0.02, 0.015, 0.98, 0.785), 188, 124, draft)
 
 
 # ---------------------------------------------------------------- the arena: a grotto built like an opera house
@@ -992,7 +998,7 @@ if __name__ == '__main__':
     if job == 'twins':
         after(float(sys.argv[2]))
     elif job == 'trophy':
-        trophy(*sys.argv[2:3])
+        trophy('draft' in sys.argv)
     elif job == 'arena':
         arena(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0)
     else:

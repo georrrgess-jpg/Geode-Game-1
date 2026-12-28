@@ -5,7 +5,7 @@ import { hash, poly, shade, sparkle, starPath, TAU, withAlpha, type Ctx } from '
 import { makeCanvas, remember } from './geodeUtil';
 
 const SPRITE = 72;
-const MAX_GLOWS = 96;
+const MAX_GLOWS = 160;
 
 let coin: HTMLCanvasElement | null = null;
 let gem: HTMLCanvasElement | null = null;
@@ -300,7 +300,8 @@ export function splinterSprite(color: string): HTMLCanvasElement {
     ctx.strokeStyle = shade(color, -0.55);
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    remember(splinters, color, c, 32);
+    // (room for the colour of every crystal: what the rehearsal painted must still be here at the break)
+    remember(splinters, color, c, 96);
   }
   return c;
 }

@@ -55,7 +55,7 @@ export function keysBody(v: VaultView): HTMLElement {
 }
 
 export function createOpenPage(
-  ui: UiContext, hooks: { open(count: 1 | 10, from: HTMLElement): void; ask(title: string, body: HTMLElement, testid: string): void },
+  ui: UiContext, hooks: { open(count: 1 | 10, from: HTMLElement): void; place(tier: number): void; ask(title: string, body: HTMLElement, testid: string): void },
 ): OpenPage {
   const { engine } = ui;
   const node = el('div', 'vp vp-open', '', 'vault-page-open');
@@ -80,7 +80,11 @@ export function createOpenPage(
   const facts = el('div', 'vd-facts');
   const next = meter(0, 1, 'rocks to the next key');
   next.el.dataset.testid = 'vault-next-key';
-  const wanted = el('div', 'vd-wanted', '', 'vault-wanted');
+  // it leads to the place where it is found
+  const wanted = button('vd-wanted', '', 'vault-wanted', () => {
+    const w = engine.vault.view().wanted;
+    if (w && !w.done) hooks.place(getCrystal(w.crystalId).tier);
+  });
   const goal = el('div', 'vd-goal', '', 'vault-goal');
   const saved = meter(0, 1, 'dust');
   goal.append(el('b'), saved.el);
@@ -115,8 +119,8 @@ export function createOpenPage(
         const crystal = getCrystal(v.wanted.crystalId);
         wanted.innerHTML = `<p><b></b><small></small></p><span>${v.wanted.done ? 'Found' : `${keyImg()}+${v.wanted.keys}`}</span>`;
         wanted.prepend(img(spriteUrl(`crystal/${crystal.id}`) ?? '', ''));
-        wanted.querySelector('b')!.textContent = `Wanted today: ${crystal.name}`;
-        wanted.querySelector('small')!.textContent = v.wanted.done ? 'A new one is wanted tomorrow' : `Crack one from the ${getTier(crystal.tier).name}`;
+        wanted.querySelector('b')!.textContent = `Wanted: ${crystal.name}`;
+        wanted.querySelector('small')!.textContent = v.wanted.done ? 'A new one is wanted tomorrow' : `Today in ${getTier(crystal.tier).place}`;
       }
       const pin = v.pinned && !v.owned[v.pinned] ? skinById(v.pinned) : undefined;
       goal.hidden = !pin;

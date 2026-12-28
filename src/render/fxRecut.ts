@@ -828,7 +828,12 @@ rehearse('the re-cut wheel', ({ ctx, stage, view }) => {
   lapSprite(inDisc(R) + 1, dpr);
   bladeSprite(dpr);
   badgeSprite(1, dpr);
-  if (view.geode.rarity !== 'EPIC' && view.geode.rarity !== 'MYTHIC') return;
+  const rarity = view.geode.hidden ?? view.geode.rarity;
+  if (rarity !== 'EPIC' && rarity !== 'MYTHIC') return;
+  // the offer comes while the shell still opens: the lights and slivers of this stone are wanted by then
+  const own = getCrystal(view.geode.crystalId).color2;
+  splinterSprite(own);
+  for (const hue of [own, '#5AC8FF']) glowSprite(hue);
   // the canvases of the stones, so that the offer only paints
   const px = stoneSize(R);
   for (const name of ['stone-a', 'stone-b', 'chipped', 'corner']) if (!surfaces.has(name)) paint(name, px, px, dpr, () => {});

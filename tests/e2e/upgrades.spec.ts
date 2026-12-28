@@ -1,0 +1,300 @@
+/** Buying Power, Fortune and Buddy: the number, the pile of quick buys, the sheet, and a new hammer. */
+import { expect, test, type Page } from '@playwright/test';
+import { hammerCost, priceTo } from '../../src/game/balance';
+import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import type { SaveState } from '../../src/shared/types';
+
+const today = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const KINDS = ['hammer', 'luck', 'chisel'] as const;
+const FIELD = { hammer: 'hammerLevel', luck: 'luckLevel', chisel: 'chiselLevel' } as const;
+
+async function bench(page: Page, over: Partial<SaveState> = {}, block = false): Promise<string[]> {
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !block) problems.push(m.text()); });
+  if (block) await page.route('**/art/**', (r) => r.abort());
+  const save = { ...defaultSave(), coins: 9e9, gems: 100, lifetimeCoins: 9e9, totalCracks: 400, rockCount: 400, tutorial: 999, artisanLevel: 19,
+    claimedLevels: Array.from({ length: 18 }, (_, i) => i + 2), hammerLevel: 31, luckLevel: 11, chiselLevel: 6, unlockedTier: 3, selectedTier: 3,
+    tierCracks: [150, 150, 100], dailyLast: today(), dailyCount: 3, tips: ['vault-intro'], ...over };
+  await page.addInitScript(([key, value]) => {
+    window.__SKIP_INTRO__ = true;
+    if (!localStorage.getItem(key!)) localStorage.setItem(key!, value!);
+  }, [SAVE_KEY, JSON.stringify(save)]);
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.waitForTimeout(700);
+  return problems;
+}
+const read = (page: Page): Promise<SaveState> => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), SAVE_KEY);
+const press = (page: Page, id: string): Promise<void> => page.evaluate((k) => document.querySelector<HTMLElement>(`[data-testid="${k}"]`)!.click(), id);
+
+test('a buy turns the number over in its card and leaves the bench free', async ({ page }) => {
+  const problems = await bench(page);
+  for (const kind of KINDS) {
+    const card = page.locator(`.up-${kind}`);
+    const then = await card.locator('.up-vals b').first().textContent();
+    const level = (await read(page))[FIELD[kind]];
+    await press(page, `upgrade-${kind}`);
+    await expect(card).toHaveClass(/is-rolling/);
+    expect(await card.locator('.up-roll b').allTextContents().then((t) => t.join(''))).toBe(then);
+    await expect(card.locator('.up-gain')).toHaveText(/^\+/);
+    expect(await page.evaluate(() => window.__GEODE_DEBUG__!.phase), 'the rock can still be hit').toBe('IDLE');
+    await expect(card).not.toHaveClass(/is-rolling/, { timeout: 2000 });
+    await expect.poll(async () => (await read(page))[FIELD[kind]]).toBe(level + 1);
+  }
+  expect(problems).toEqual([]);
+});
+
+test('ten quick buys do not pile up, and the number is right at every frame', async ({ page }) => {
+  const problems = await bench(page, { luckLevel: 11 });
+  const seen = await page.evaluate(async () => {
+    const buy = document.querySelector<HTMLElement>('[data-testid="upgrade-luck"]')!;
+    const card = document.querySelector<HTMLElement>('.up-luck')!;
+    const level = (): number => Number(/\d+/.exec(card.querySelector('.up-lv')!.textContent!)![0]);
+    const number = (): number => parseInt([...card.querySelectorAll('.up-roll b')].map((b) => b.textContent).join(''), 10);
+    const wrong: string[] = [];
+    const flying: number[] = [];
+    let live = true;
+    const start = level();
+    buy.click();
+    const base = number() - 1;
+    const watch = (): void => {
+      if (number() !== base + (level() - start)) wrong.push(`level ${level()} shows ${number()}`);
+      flying.push(document.querySelectorAll('.up-coin, .up-spark, .up-gem').length);
+      if (live) requestAnimationFrame(watch);
+    };
+    await new Promise((done) => setTimeout(done, 60));
+    watch();
+    for (let i = 1; i < 10; i++) {
+      buy.click();
+      await new Promise((done) => setTimeout(done, 70));
+    }
+    const gain = card.querySelector('.up-gain')!.textContent;
+    await new Promise((done) => setTimeout(done, 1500));
+    live = false;
+    return { wrong, most: Math.max(...flying), end: flying[flying.length - 1]!, by: level() - start, gain, rolling: card.classList.contains('is-rolling') };
+  });
+  expect(seen.wrong).toEqual([]);
+  expect(seen.by).toBe(10);
+  expect(seen.gain, 'the gains add up').toBe('+10% rare');
+  expect(seen.most, 'the same few nodes fly again and again').toBeLessThanOrEqual(25);
+  expect(seen.rolling).toBe(false);
+  expect(problems).toEqual([]);
+});
+
+test('holding a card buys on, and stops at the prize of the fifth segment', async ({ page }) => {
+  await bench(page, { luckLevel: 10 });
+  const box = (await page.getByTestId('upgrade-luck').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1700);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const { luckLevel, gems } = await read(page);
+  expect(luckLevel).toBe(15);
+  expect(gems).toBeGreaterThanOrEqual(105);
+});
+
+/** Presses, and tells where every gem in sight flew: how many were seen, and which left the screen or lay on `clear`. */
+const gemFlight = (page: Page, id: string, clear = ''): Promise<{ seen: number; bad: string[] }> => page.evaluate(([k, spare]) => new Promise((done) => {
+  const bad: string[] = [];
+  let seen = 0;
+  const start = performance.now();
+  document.querySelector<HTMLElement>(`[data-testid="${k}"]`)!.click();
+  const parked = new Map<Element, { x: number; y: number }>();
+  const look = (): void => {
+    for (const g of document.querySelectorAll('.up-gem')) {
+      if (Number(getComputedStyle(g).opacity) < 0.05) continue;
+      seen++;
+      const r = g.getBoundingClientRect();
+      const at = `${Math.round(r.x)},${Math.round(r.y)}`;
+      if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push(`outside at ${at}`);
+      // passing over words is fine, resting on them is not
+      const was = parked.get(g);
+      parked.set(g, { x: r.x, y: r.y });
+      if (!spare || !was || Math.hypot(r.x - was.x, r.y - was.y) > 1) continue;
+      for (const n of document.querySelectorAll(spare)) {
+        const b = n.getBoundingClientRect();
+        if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) bad.push(`rests on ${n.className} at ${at}`);
+      }
+    }
+    if (performance.now() - start < 1500) requestAnimationFrame(look);
+    else done({ seen, bad });
+  };
+  requestAnimationFrame(look);
+}), [id, clear] as const);
+
+for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as const) {
+  test(`the gems of a full row stay on the screen at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    const problems = await bench(page, { hammerLevel: 34, luckLevel: 19, chiselLevel: 19 });
+    for (const kind of KINDS) {
+      const flight = await gemFlight(page, `upgrade-${kind}`);
+      expect(flight.seen, `gems seen for ${kind}`).toBeGreaterThan(5);
+      expect(flight.bad, kind).toEqual([]);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test(`in the sheet the gems rest on no number and reach a purse at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await bench(page, { hammerLevel: 34, luckLevel: 19, chiselLevel: 14 });
+    for (const kind of KINDS) {
+      await press(page, `upgrade-info-${kind}`);
+      await page.waitForTimeout(500);
+      const flight = await gemFlight(page, 'detail-buy', '.uw-line, .uw-next, .uw-odds');
+      expect(flight.seen, `gems seen for ${kind}`).toBeGreaterThan(5);
+      expect(flight.bad, kind).toEqual([]);
+      await expect(page.locator('.uw-gems')).toHaveClass(/is-on/);
+      await expect(page.locator('.uw-gems')).toBeHidden({ timeout: 3000 });
+      await press(page, 'drawer-close');
+      await page.waitForTimeout(300);
+    }
+  });
+
+  test(`the gain can be read on the card at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await bench(page);
+    for (const kind of KINDS) {
+      await press(page, `upgrade-${kind}`);
+      const gain = await page.evaluate((k) => {
+        const node = document.querySelector(`.up-${k} .up-gain`)!;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const [a, card] = [range.getBoundingClientRect(), node.closest('.upcard')!.getBoundingClientRect()];
+        const style = getComputedStyle(node);
+        return { seen: style.visibility === 'visible' && a.height > 10, size: parseFloat(style.fontSize), inside: a.left >= card.left && a.right <= card.right && a.top >= card.top };
+      }, kind);
+      expect(gain, kind).toMatchObject({ seen: true, inside: true });
+      expect(gain.size).toBeGreaterThanOrEqual(11);
+    }
+  });
+}
+
+test('the Buddy sheet promises only what the level gives', async ({ page }) => {
+  await bench(page, { chiselLevel: 7 });
+  const lead = (await read(page)).buddies.lead;
+  await press(page, 'upgrade-info-chisel');
+  await expect(page.locator('.uw-next')).toContainText('Level 10: one more chip');
+  await press(page, 'detail-more');
+  await expect(page.locator('.uw-back')).not.toContainText(/look|helper/i);
+  await press(page, 'detail-more');
+  for (let i = 0; i < 3; i++) await press(page, 'detail-buy');
+  await expect(page.getByTestId('detail-level')).toHaveText('Level 10');
+  expect((await read(page)).buddies.lead).toBe(lead);
+});
+
+for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as const) {
+  test(`the sheets are one glance at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    const problems = await bench(page);
+    for (const kind of KINDS) {
+      await press(page, `upgrade-info-${kind}`);
+      await page.waitForTimeout(500);
+      const sheet = await page.evaluate(() => {
+        const node = document.querySelector('.sheet-upgrade')!;
+        const body = node.querySelector('.uw-body')!;
+        const texts = [...node.querySelectorAll('*')].filter((n) => {
+          const r = n.getBoundingClientRect();
+          if (!r.width || !r.height || getComputedStyle(n).visibility === 'hidden' || n.closest('.is-behind')) return false;
+          if (n.classList.contains('roll')) return !!n.textContent;
+          return !n.closest('.roll') && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim());
+        });
+        return { texts: texts.length, grows: body.scrollHeight - body.clientHeight, tall: node.getBoundingClientRect().height };
+      });
+      expect(sheet.texts, `pieces of text for ${kind}`).toBeLessThanOrEqual(14);
+      expect(sheet.grows).toBeLessThanOrEqual(1);
+      const level = (await read(page))[FIELD[kind]];
+      await press(page, 'detail-buy');
+      await expect(page.getByTestId('detail-level')).toHaveText(`Level ${level + 1}`);
+      await press(page, 'detail-more');
+      await expect(page.locator('.uw-back')).toBeVisible();
+      await page.waitForTimeout(900);
+      expect(await page.evaluate(() => document.querySelector('.sheet-upgrade')!.getBoundingClientRect().height), 'details do not change the sheet').toBe(sheet.tall);
+      await press(page, 'detail-more');
+      await expect(page.locator('.uw-back')).toBeHidden();
+      await press(page, 'drawer-close');
+      await page.waitForTimeout(300);
+    }
+    expect(problems).toEqual([]);
+  });
+}
+
+test('from Power 60 one press can buy up to the next surge', async ({ page }) => {
+  await bench(page, { hammerLevel: 63, artisanLevel: 40, claimedLevels: Array.from({ length: 39 }, (_, i) => i + 2), coins: 9e12 });
+  await press(page, 'upgrade-info-hammer');
+  await page.waitForTimeout(400);
+  const { coins } = await read(page);
+  await press(page, 'bulk-surge');
+  await expect(page.getByTestId('detail-buy')).toContainText('To level 70');
+  await press(page, 'detail-buy');
+  await expect(page.getByTestId('detail-level')).toHaveText('Level 70', { timeout: 4000 });
+  await page.waitForTimeout(400);
+  const after = await read(page);
+  expect(after.hammerLevel).toBe(70);
+  expect(coins - after.coins).toBe(priceTo(70, 63));
+});
+
+test('at a limit the sheet says so and offers no button', async ({ page }) => {
+  // Fortune above its limit (an old save), with its stars not open yet
+  await bench(page, { luckLevel: 33 });
+  await press(page, 'upgrade-info-luck');
+  await expect(page.getByTestId('detail-level')).toHaveText('Level 33, highest');
+  await expect(page.locator('.uw-state')).toHaveText('Highest level');
+  await expect(page.getByTestId('detail-buy')).toBeHidden();
+});
+
+test('a Buddy at his highest level leads to all buddies instead of a sheet with nothing to buy', async ({ page }) => {
+  await bench(page, { chiselLevel: 22 });
+  await press(page, 'upgrade-info-chisel');
+  await expect(page.locator('.sheet-buddies')).toBeVisible();
+});
+
+for (const how of ['taps', 'skip', 'alone', 'calm'] as const) {
+  test(`a new hammer is forged: ${how}`, async ({ page }) => {
+    if (how === 'calm') await page.emulateMedia({ reducedMotion: 'reduce' });
+    const problems = await bench(page, { hammerLevel: 9 });
+    await press(page, 'upgrade-hammer');
+    await expect(page.getByTestId('reveal')).toBeVisible();
+    const start = Date.now();
+    if (how === 'taps') {
+      for (let i = 0; i < 3; i++) {
+        await page.waitForTimeout(200);
+        await page.mouse.click(195, 300);
+      }
+    }
+    if (how === 'skip') await press(page, 'reveal-skip');
+    const take = page.getByTestId('reveal-continue');
+    await expect(take).toBeVisible({ timeout: 6000 });
+    if (how === 'skip' || how === 'calm') expect(Date.now() - start, 'at once').toBeLessThan(1500);
+    await expect(take).toHaveText('Take it');
+    await expect(page.getByTestId('reveal')).toContainText('Iron Pick');
+    await page.waitForTimeout(600);
+    await take.click();
+    await expect(page.getByTestId('reveal')).toBeHidden();
+    expect((await read(page)).hammerLevel).toBe(10);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('without its pictures and without motion every upgrade can still be bought', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const problems = await bench(page, { hammerLevel: 3, muted: true }, true);
+  const { coins } = await read(page);
+  await press(page, 'upgrade-hammer');
+  await page.waitForTimeout(700);
+  expect((await read(page)).coins).toBeGreaterThanOrEqual(coins - hammerCost(3));
+  for (const kind of KINDS) {
+    await press(page, `upgrade-info-${kind}`);
+    await page.waitForTimeout(400);
+    const level = (await read(page))[FIELD[kind]];
+    await press(page, 'detail-buy');
+    await expect(page.getByTestId('detail-level')).toHaveText(`Level ${level + 1}`);
+    await press(page, 'drawer-close');
+    await page.waitForTimeout(250);
+  }
+  expect(problems).toEqual([]);
+});

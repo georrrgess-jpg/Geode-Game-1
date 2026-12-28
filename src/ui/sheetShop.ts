@@ -249,10 +249,13 @@ function standing(visual: HammerVisual, cls: string, name = ''): HTMLElement {
   const foot = stillBox(visual, 1).foot;
   const size = 1 / (foot - top / GRID);
   const node = el('span', cls);
-  const img = spriteImg(`hammer/${visual}`, 'hs-pic', name && `<em>${name.split(/[ -]/)[0]}</em>`);
+  const inWords = `<em>${name.split(/[ -]/)[0]}</em>`;
+  const img = spriteImg(`hammer/${visual}`, 'hs-pic', name && inWords);
   node.style.setProperty('--size', `${(size * 100).toFixed(1)}%`);
   node.style.setProperty('--sink', `${((1 - Math.min(foot, low / GRID)) * size * -100).toFixed(1)}%`);
   node.append(img);
+  // a picture that cannot be fetched gives its place on the shelf to the hammer's name
+  if (name) img.addEventListener('error', () => img.replaceWith(el('span', 'hs-pic', inWords)), { once: true });
   return node;
 }
 
@@ -656,6 +659,11 @@ export const shopSheet: SheetFactory = (ctx) => {
       root.append(stage, head, words, rack, box);
       parts = { root, tint: stage.querySelector('.hs-tint')!, live: stage.querySelector('.hs-art')!, name, notches, facts: lines, act: box };
       sync();
+    },
+    // a small card left open is not what the next visit is about
+    opening() {
+      card?.remove();
+      card = null;
     },
     patch() {
       sync();

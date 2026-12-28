@@ -30,11 +30,14 @@ export const defaultTitan = (): TitanSave => ({
   medals: zeros(), best: zeros(), attempts: zeros(), woken: [],
   stars: zeros(), losses: Array.from({ length: MAX_TIER * 3 }, () => 0),
   starChest: 0, restlessDay: '', restlessTier: 0, restlessPaid: 0, replays: 0,
+  times: Array.from({ length: MAX_TIER * 3 }, () => 0),
 });
 
 const whole = (v: unknown, max: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0;
 
+/** An hour, in tenths of a second: no duel lasts that long. */
+const LONGEST = 36_000;
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v));
 
 /** Anything at all becomes a valid section; places added since the save was written start at nothing. */
@@ -60,6 +63,7 @@ export function sanitizeTitan(raw: unknown): TitanSave {
     restlessTier: day ? whole(r.restlessTier, MAX_TIER) : 0,
     restlessPaid: day ? whole(r.restlessPaid, 1) : 0,
     replays: day ? whole(r.replays, 99) : 0,
+    times: fill(r.times, LONGEST, base.times),
   };
 }
 
@@ -76,11 +80,12 @@ function mergeToday(a: TitanSave, b: TitanSave): Today {
   };
 }
 
-/** Two copies of one game joined: the higher of each number, every star and notice either has. */
+/** Two copies of one game joined: the higher of each number, the better of each time, every star and notice either has. */
 export function mergeTitan(a: TitanSave, b: TitanSave): TitanSave {
   const higher = (x: number[], y: number[]): number[] =>
     Array.from({ length: Math.max(x.length, y.length) }, (_, i) => Math.max(x[i] ?? 0, y[i] ?? 0));
   const medals = higher(a.medals, b.medals);
+  const quicker = (x: number, y: number): number => (x && y ? Math.min(x, y) : x || y);
   return {
     medals,
     best: higher(a.best, b.best),
@@ -96,5 +101,6 @@ export function mergeTitan(a: TitanSave, b: TitanSave): TitanSave {
     }),
     starChest: Math.max(a.starChest, b.starChest),
     ...mergeToday(a, b),
+    times: Array.from({ length: Math.max(a.times.length, b.times.length) }, (_, i) => quicker(a.times[i] ?? 0, b.times[i] ?? 0)),
   };
 }

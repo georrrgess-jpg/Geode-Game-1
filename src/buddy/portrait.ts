@@ -105,6 +105,9 @@ export interface Reach { left: number; right: number; up: number; /** The widest
 const REACH_AT = [0, 1, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9];
 const REST = [0, 0, 0, 1, 1] as const;
 
+/** A part he does not show is parked this far away and further (`AWAY` in cast/): it is no part of his size. */
+const PARKED = 1500;
+
 /** How far his pictures reach from his feet in drawn units (his own size counted in): resting, and with his arms up. */
 export function reachOf(m: BuddyModule): Reach {
   const out: Reach = { left: 0, right: 0, up: 0, sweep: 0 };
@@ -125,6 +128,7 @@ export function reachOf(m: BuddyModule): Reach {
       const [pa, pb, pc, pd, pe, pf] = (p.parent !== null && placed.get(p.parent)) || [1, 0, 0, 1, 0, 0];
       const at = [pa! * a + pc! * b, pb! * a + pd! * b, pa! * c + pc! * d, pb! * c + pd! * d, pa! * e + pc! * f + pe!, pb! * e + pd! * f + pf!];
       placed.set(p.name, at);
+      if (Math.abs(at[4]!) > PARKED || Math.abs(at[5]!) > PARKED) continue;
       const [x, y, w, h] = p.box;
       for (const px of [x, x + w]) {
         for (const py of [y, y + h]) {

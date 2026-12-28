@@ -23,7 +23,8 @@
 .cb-wanted-words { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
 .cb-wanted-words b { font-family: var(--display); font-size: var(--t16); font-weight: 400; line-height: 1.1; }
 .cb-wanted-words small { font-size: var(--t13); font-weight: 800; line-height: 1.2; color: #7a3d08; }
-.cb-wanted-key .ico { display: block; width: 32px; height: 32px; }
+.cb-wanted-key { display: flex; align-items: center; gap: 2px; font: 400 16px/1 var(--display); }
+.cb-wanted-key .ico { display: block; width: 28px; height: 28px; }
 
 /* ---------------------------------------------------------------- a shelf */
 .cb-rows { display: grid; gap: 14px; }

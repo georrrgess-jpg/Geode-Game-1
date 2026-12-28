@@ -112,6 +112,8 @@ export const RECUT_DIAL_SPEED = 3.0; // rad/s
 export const RECUT_WINDOW = 1.1; // rad
 export const RECUT_TIMEOUT = 8; // dial ignored this long -> sells at face value
 export const RECUT_RESULT_TIME = 1.0;
+/** A stone won through all its cuts keeps the light a little longer. */
+export const RECUT_FULL_TIME = 1.5;
 /** Seconds the cut crystal is shown off after banking, before the next rock drops. */
 export const RECUT_BANK_TIME = 0.9;
 /**
@@ -216,6 +218,12 @@ export const isMilestone = (level: number): boolean => level > 0 && level % MILE
 export const nextMilestone = (level: number): number => (Math.floor(level / MILESTONE_EVERY) + 1) * MILESTONE_EVERY;
 export const upgradeCost = (kind: UpgradeKind, level: number): number =>
   kind === 'hammer' ? hammerCost(level) : kind === 'luck' ? luckCost(level) : chiselUpgradeCost(level);
+/** The price of Power from level `from` up to `level` in one go; `credit` as in legacyPowerCredit. */
+export function priceTo(level: number, from: number, credit = 0): number {
+  let sum = 0;
+  for (let l = from; l < level; l++) sum += hammerCost(l - credit);
+  return sum;
+}
 /**
  * Power's maximum rises with the artisan's rank: from `level` on, Power can be bought up to `cap`.
  * The last entry lifts the limit for good.
@@ -495,6 +503,19 @@ export const crackReward = (cracks: number, worth: number): number => nice(crack
 // ---------- Prestige ----------
 export const PRESTIGE_TIER = 6;
 export const PRESTIGE_DIVISOR = 19_000_000;
+/**
+ * How far the way to the next place is, 0 to 1: all that was ever earned, from what the last place left behind to
+ * about what the next one takes. Buying never sets it back, and it moves about evenly with the time played. Only the price in the purse makes it 1.
+ */
+export function placeWay(coins: number, lifetimeCoins: number, cost: number, lastCost: number): number {
+  if (coins >= cost) return 1;
+  // after starting over the lifetime says nothing any more
+  if (lifetimeCoins > cost * 4) return Math.min(0.95, coins / cost);
+  const all = lifetimeCoins / 1.5;
+  const way = lastCost > 0 ? Math.log(Math.max(1, all / lastCost)) / Math.log(cost / lastCost) : Math.sqrt(all / cost);
+  return Math.min(0.95, way);
+}
+
 /** A fourth root: lifetime coins grow a hundredfold after T6, the shard count only about threefold. */
 const shardsFor = (lifetimeCoins: number, divisor: number): number =>
   Math.floor(Math.sqrt(Math.sqrt(Math.max(0, lifetimeCoins) / divisor)) + 1e-9);

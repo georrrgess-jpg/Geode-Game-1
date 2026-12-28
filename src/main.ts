@@ -1,7 +1,8 @@
 /** Integration and wiring. Owned by the lead orchestrator. */
 import './fonts.css';
+import { onBench, rockArt, stockHammers, stockPlace } from './render/benchArt';
 import { requestPlaceArt } from './render/bgPlace';
-import { dropSprites, hold, keep, preloadSprites, release, warmSprites, weight } from './render/sprites';
+import { dropSprites, heaviest, hold, keep, preloadSprites, release, warmSprites, weight } from './render/sprites';
 import './styles.css';
 import { createSound, soundBusy } from './audio/sound';
 import { createEngine } from './game/engine';
@@ -11,7 +12,7 @@ import { radiantOpensAt } from './render/fxRadiant'; // after the renderer, whic
 import { createQuality } from './render/quality';
 import { createStorage } from './save/storage';
 import { openCloudBackend, type ClaudeHost } from './save/cloud';
-import { MAX_DT } from './game/balance';
+import { hammerVisual, HAMMER_LOOK_EVERY, MAX_DT } from './game/balance';
 import { ofWornSkin, setSkinTint, setSkinTitans } from './vault/skinArt';
 import { getCrystal } from './data/catalog';
 import { toldByScene } from './ui/celebrate';
@@ -39,12 +40,21 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   if (carried) storage.save(carried);
 
   const engine = createEngine({ storage, perks: true });
+  let titleUp = false;
   const { selectedTier: here } = engine.state();
-  /** What the bench needs is decoded at once; the rest is only fetched, once the title is over. */
-  const benchArt = preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/');
+  const inHand = (level = engine.state().hammerLevel) => hammerVisual(level, engine.state().equippedHammer);
+  /** The rock on the bench and the hammer in hand are decoded at once, everything else once the title is over. */
+  const benchArt = Promise.all([preloadSprites(...rockArt(engine.view().geode)), stockHammers(inHand())]);
   requestPlaceArt(here); // the place itself is the first thing seen after Play
+  const stock = (): Promise<unknown> => {
+    const { hammerLevel, selectedTier } = engine.state();
+    return Promise.all([stockPlace(selectedTier), stockHammers(inHand(), inHand(hammerLevel + HAMMER_LOOK_EVERY))]);
+  };
+  let restAsked = false;
   const fetchRest = (): void => {
-    void benchArt.then(() => warmSprites(['chest/', 'gift/', `geode/${here + 1}-`, 'place/', 'workshop/', 'map/', 'vault/', 'skins/', 'dig/']));
+    if (restAsked) return;
+    restAsked = true;
+    void benchArt.then(stock).then(() => warmSprites(['chest/', 'gift/', 'vault/', 'skins/stills_', 'map/', `geode/${here + 1}-`, 'place/', 'workshop/', 'skins/', 'dig/']));
   };
   const sound = createSound();
   sound.install(window);
@@ -55,6 +65,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   sound.setHaptics(save.haptics ?? true);
   sound.handle({ type: 'select-tier', tier: save.selectedTier }); // the music of the saved place
   sound.handle({ type: 'equip-hammer', id: save.equippedHammer });
+  if (save.buddies.lead) sound.handle({ type: 'buddy-brought', id: save.buddies.lead, slot: 0 });
 
   const renderer = createRenderer(canvas);
   onHighFive(() => engine.highFive());
@@ -74,6 +85,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     sound.handle(e);
     hud.handle(e);
     tutorial.handle(e);
+    if (!titleUp && (e.type === 'select-tier' || e.type === 'equip-hammer' || e.type === 'hammer-evolve')) setTimeout(() => void stock(), 60); // (not in the frame of the tap)
     if (e.type === 'high-five') sound.ui('highFive');
     else if (e.type === 'buddy-chip') setTimeout(() => sound.ui('buddyPick'), 200); // as the pick lands
     if (e.type === 'critter-out') sound.ui('moleRoll');
@@ -180,6 +192,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
       words: { get: () => renderer.words?.() ?? [], enumerable: true, configurable: true },
     } satisfies Partial<Record<keyof GeodeDebug, PropertyDescriptor>>);
     Object.defineProperty(debug, 'weight', { get: weight, configurable: true }); // megabytes of pictures, for tests
+    Object.defineProperty(debug, 'pictures', { value: heaviest, configurable: true });
   }
 
   (window as unknown as { claude?: HotHost }).claude?.hot?.snapshot?.(() => {
@@ -188,7 +201,6 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   });
 
   // The title screen covers the workbench; the game holds still until Play.
-  let titleUp = false;
   let playedFrom = 0;
   const titles = shell.getElementsByClassName('intro');
   /** The title's menu, or its first question, stands still enough to work behind. */
@@ -223,7 +235,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   };
   /** Play: the bench is handed over once it is ready, and at the latest when the title has faded. */
   const HAND_OVER = 220;
-  const dropTitle = (then?: () => void): void => {
+  const dropTitle = (): void => {
     const until = performance.now() + HAND_OVER;
     showHud(true);
     const go = (): void => {
@@ -241,7 +253,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
       setTimeout(() => {
         if (!titleUp) dropSprites('intro/');
       }, 1500);
-      if (then) setTimeout(then, 400);
+      fetchRest();
     };
     go();
   };
@@ -254,16 +266,18 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   });
   if (!window.__SKIP_INTRO__) {
     raiseTitle();
-    void intro.show().finally(() => dropTitle(fetchRest));
+    void intro.show().finally(() => dropTitle());
   } else {
     sound.setScene('game');
     fetchRest();
   }
 
   // A finger on a door is the moment to decode what is behind it: the screen then opens without a hitch.
+  // Only what is drawn on a canvas there: pages show their pictures by address, and all the skins would unpack 125 MB.
   const BEHIND: Record<string, string[]> = {
-    'nav-map': ['map/'], 'tier-chip': ['map/'], 'vault-btn': ['vault/', 'skins/'], 'dig-btn': ['dig/'], 'shop-btn': ['skins/'],
-    'chest-btn': ['chest/'],
+    'nav-map': ['map/'], 'tier-chip': ['map/'], 'dig-btn': ['dig/'], 'shop-btn': ['hammer/'],
+    'vault-btn': ['vault/roll_geode', 'vault/roll_seam', 'vault/roll_rest', 'vault/plinth', 'vault/dial', 'vault/wheel'],
+    'chest-btn': ['chest/stage', 'chest/lock'], // (all of its three grades would unpack 30 MB)
   };
   /** When a finger last touched anything but the rock: a menu may be built in the frames after it. */
   let menuTouched = -1e9;
@@ -290,9 +304,11 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     { of: digs, groups: ['dig/'], open: false },
     { of: titans, groups: ['titan/'], open: false },
     { of: vaults, groups: ['vault/', 'skins/'], open: false },
+    { of: forges, groups: ['hammer/', 'skins/'], open: false },
     { of: sheets, groups: ['map/', 'chest/', 'gift/'], open: false },
     { of: covers, groups: ['chest/', 'gift/', 'map/'], open: false },
   ];
+  const stays = (name: string): boolean => ofWornSkin(name) || onBench(name);
   let screens = 0;
   /** Called once a frame: reads live lists, never the layout. */
   const watchScreens = (now: number): void => {
@@ -305,7 +321,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
       // opened again before its time was up, by any way in: what it draws stays
       for (const group of g.groups) {
         if (open) hold(group);
-        else if (!GROUPS.some((other) => other.open && other.groups.includes(group))) release(group, 30, ofWornSkin);
+        else if (!GROUPS.some((other) => other.open && other.groups.includes(group))) release(group, 30, stays);
       }
     }
     if (n !== screens) menuTouched = now; // a pop-up nobody touched is a menu being built, too

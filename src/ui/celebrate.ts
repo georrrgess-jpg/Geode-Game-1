@@ -10,32 +10,29 @@
  *                                                      shelf-complete, shelf-claim
  *   big      a scene in rewardFrame, 2 to 4 s, one     level 10, 20 ..., tier (after the journey there), chapter at 5,
  *            tap skips it (scenes/, forge.ts)          prestige, hammer, evolve, forge, hatch
- *   tests    only by forceReveal                       crystal, buddy
  *
  * One after another, never more than three in a row; the rest is said in one line.
  */
 import { openHatch, type HatchOrder, type HatchShow } from '../buddy/hatch';
 import { BUDDIES, type BuddyId } from '../buddy/roster';
 import { FORGE_BONUS, forgeStep } from '../game/forging';
-import { CRYSTALS, ERAS, getCrystal, getHammer, getTier, HAMMERS } from '../data/catalog';
-import { BUDDY_FORMS } from '../data/rewards';
+import { CRYSTALS, ERAS, getHammer, getTier, HAMMERS } from '../data/catalog';
 import {
-  buddyCount, buddyForm, CRYSTAL_STAR_BONUS, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, hammerLookForLevel,
-  MILESTONE_EVERY, MILESTONE_GEMS,
+  HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, hammerLookForLevel,
+  MILESTONE_GEMS, POWER_SURGE_MULT,
 } from '../game/balance';
-import { drawBuddyPreview } from '../render/buddyArt';
-import { drawCrystal } from '../render/crystalArt';
-import { drawSprite, keep, preloadSprites, release, spriteUrl } from '../render/sprites';
+import { keep, preloadSprites, release } from '../render/sprites';
 import './celebrate.css';
-import { CREAM, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
+import { CREAM } from '../shared/theme';
 import type { EquippedHammer, GameEvent, HammerId, HammerVisual } from '../shared/types';
-import { clamp01, easeOut, easeOutBack, flash, glow, rays, sparkle, spring } from './art';
+import { clamp01, easeOut, easeOutBack, sparkle } from './art';
 import { button as press, centreIn, el, reducedMotion, slam, type Painter, type UiContext } from './dom';
 import { setUp } from './hammerStand';
 import { createForge, type Forge, type ForgeOptions } from './forge';
+import { createEvolve, type Evolve } from './evolve';
 import { rewardFrame, type RewardChip } from './frame';
 import {
-  buddyIcon, crystalStarIcon, gemIcon, hammerIcon, trophyIcon,
+  coinIcon, gemIcon, hammerIcon, trophyIcon,
 } from './icons';
 import { button, stateLine } from './kit';
 import { baked, drift, halo, haze, impact, lay, type Light, overhead, plinth, shade, shards, softLayer } from './prizeStage';
@@ -52,12 +49,10 @@ export type Reveal =
   | { kind: 'hammer'; id: HammerId }
   | { kind: 'evolve'; visual: HammerVisual; level: number }
   | { kind: 'era'; era: number }
-  | { kind: 'crystal'; id: string }
   | { kind: 'shelf-complete'; tier: number }
   | { kind: 'shelf-claim'; tier: number }
   | { kind: 'prestige'; shards: number; total: number }
   | { kind: 'level'; level: number }
-  | { kind: 'buddy'; level: number; joined: boolean }
   | { kind: 'hammer-mastery'; id: EquippedHammer; level: number }
   | { kind: 'crystal-star'; id: string; stars: number }
   | { kind: 'mastery-star'; stars: number }
@@ -103,10 +98,6 @@ const IGNORE_MS = 450;
 const MOST_PAPER = 60;
 /** More than this many in one go would be a queue, not a treat. */
 const MOST_IN_ROW = 3;
-/** A great discovery waits for the in-play fanfare, then takes the screen without waiting for calm. */
-const DISCOVERY_DELAY_MS = 1900;
-/** Where the thing on show stands, in radii under the middle of its stage, if not at the foot of it. */
-const STAND: Partial<Record<Reveal['kind'], number>> = { buddy: 0.87, crystal: 0.94 };
 const PRISM = ['#FF3D9A', '#FFB020', '#FFF07A', '#19F0B4', '#1FDCFF', '#B44DFF'];
 
 // ---------- the theatre: the stage every big moment (reveals and reward sequences) is played on ----------
@@ -293,19 +284,6 @@ const chip = (icon: string, word: string): RewardChip => ({ icon, word });
 /** 0.001 -> "0.1", without the float noise. */
 const percent = (v: number): number => Math.round(v * 1000) / 10;
 
-/** The six crystals of a place as little velvet seats: what is in, what is still missing. */
-function shelfRow(tier: number, id: string, ui: UiContext): string {
-  const found = ui.engine.state().discovered;
-  const set = CRYSTALS.filter((c) => c.tier === tier).sort((a, b) => a.slot - b.slot);
-  const have = set.filter((c) => (found[c.id] ?? 0) > 0 || c.id === id).length;
-  const seats = set.map((c) => {
-    const url = spriteUrl(`crystal/${c.id}`);
-    const got = (found[c.id] ?? 0) > 0 || c.id === id;
-    return `<li class="${got ? 'is-got' : ''}${c.id === id ? ' is-new' : ''}" style="--rar:${RARITY_COLOR[c.rarity]}">${url ? `<img alt="" src="${url}">` : ''}</li>`;
-  }).join('');
-  return `<div class="reveal-shelf"><small>${getTier(tier).place}: ${have} of ${set.length}</small><ol>${seats}</ol></div>`;
-}
-
 /** The big ones. A hatching has a stage of its own (buddy/hatch.ts); everything else is a moment (scenes/moment.ts) and never comes here. */
 function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec {
   const calm = reducedMotion();
@@ -336,120 +314,18 @@ function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec
       const old = HAMMER_LOOK_LEVELS[i - 1]!;
       const color = ({ iron: '#A9C2E8', brass: '#F2B84B', gold: '#FFD23F', plasma: '#C86BFF' } as Record<string, string>)[r.visual] ?? '#FFD23F';
       return {
-        ribbon: 'Hammer evolved',
+        ribbon: 'New hammer',
         name: look.name,
-        line: 'Your trusty hammer has a mighty new form.',
-        chips: [chip(hammerIcon(), `Power ${Math.max(r.level, look.level)}`), chip(gemIcon(), `+${MILESTONE_GEMS} gems`)],
+        line: 'Every hit pays more from now on.',
+        chips: [
+          chip(hammerIcon(), `Power ${Math.max(r.level, look.level)}`), chip(coinIcon(), `+${Math.round((POWER_SURGE_MULT - 1) * 100)}% coins`),
+          chip(gemIcon(), `+${MILESTONE_GEMS} gems`),
+        ],
         color,
         burstAt: 0.75,
         grand: true,
         art: () => {},
         forge: { visual: look.visual, from: old.visual },
-      };
-    }
-    case 'crystal': {
-      const c = getCrystal(r.id);
-      const mythic = c.rarity === 'MYTHIC';
-      const epic = c.rarity === 'EPIC';
-      const burst = mythic ? 1.05 : epic ? 0.7 : 0.5;
-      const rays2 = mythic ? ['#FF3D9A', '#FFB020', '#FFF07A', '#19F0B4', '#1FDCFF', '#B44DFF'] : [RARITY_COLOR[c.rarity]];
-      return {
-        rarity: mythic ? 'mythic' : epic ? 'epic' : undefined,
-        ribbon: `${RARITY_LABEL[c.rarity]} find`,
-        name: c.name,
-        line: `${mythic ? 'The rarest treasure of' : 'A new treasure from'} the ${getTier(c.tier).name}. It now rests on your Crystal Shelf.`,
-        chips: [
-          chip(gemIcon(), `+${DISCOVERY_GEMS[c.rarity]} gems`),
-          chip(crystalStarIcon(1), `+${percent(CRYSTAL_STAR_BONUS)}% coins`),
-        ],
-        extra: shelfRow(c.tier, c.id, ctxUi),
-        color: RARITY_COLOR[c.rarity],
-        burstAt: burst,
-        grand: mythic || epic,
-        art: (ctx, time, w, h, age) => {
-          const cx = w / 2;
-          const cy = h * 0.47;
-          const size = Math.min(w, h) * (mythic ? 0.72 : 0.64);
-          const after = age - burst;
-          const paint = (x: number, y: number, s: number, turn: number, rot: number): void => {
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate(rot);
-            ctx.scale(turn, 1);
-            if (!drawSprite(ctx, `crystal/${c.id}`, 0, 0, s)) drawCrystal(ctx, c, 0, 0, s, time, { glow: true });
-            ctx.restore();
-          };
-          if (after < 0 && !reducedMotion()) {
-            // the build-up: a slow beat in the dark, light and motes drawn inward
-            const k = clamp01(age / burst);
-            glow(ctx, cx, cy, size * (0.25 + 0.45 * k), '#FFFFFF', k * 0.9);
-            for (let n = 0; n < 16; n++) {
-              const p = (k * 1.7 + n / 16) % 1;
-              const a = n * 2.4 + k * 3;
-              sparkle(ctx, cx + Math.cos(a) * (1 - p) * size * 0.75, cy + Math.sin(a) * (1 - p) * size * 0.75,
-                3 + 7 * p, rays2[n % rays2.length]!);
-            }
-            const shiver = Math.sin(age * 55) * k * size * 0.025;
-            ctx.save();
-            ctx.globalAlpha = 0.9;
-            paint(cx + shiver, cy, size * (0.62 - 0.24 * k), Math.cos(k * k * Math.PI * 8) || 0.1, 0);
-            ctx.restore();
-            return;
-          }
-          // the reveal: it bursts out huge, spins to face you and keeps turning
-          const k = clamp01(after / 0.6);
-          const spin = reducedMotion() ? 1 : Math.cos((1 - easeOut(k)) * Math.PI * 4);
-          const turn = (Math.abs(spin) < 0.14 ? 0.14 : spin) * (1 - 0.12 * Math.abs(Math.sin(time * 1.7)) * k);
-          rays(ctx, cx, cy, size * 0.82 * easeOut(after / 0.4), mythic ? 12 : 9, time * 0.5, RARITY_COLOR[c.rarity], 0.75);
-          rays(ctx, cx, cy, size * 0.6 * easeOut(after / 0.4), 8, -time * 0.8, '#FFF8E0', 0.55);
-          glow(ctx, cx, cy, size * 0.7, RARITY_COLOR[c.rarity], 0.85);
-          const orbit = (front: boolean): void => {
-            const n = mythic ? 12 : 7;
-            for (let i = 0; i < n; i++) {
-              const a = time * 1.3 + (i / n) * Math.PI * 2;
-              if (Math.sin(a) > 0 !== front) continue;
-              sparkle(ctx, cx + Math.cos(a) * size * 0.6, cy + Math.sin(a) * size * 0.2,
-                (front ? 11 : 7) * easeOut(after), rays2[i % rays2.length]!, time * 2);
-            }
-          };
-          orbit(false);
-          paint(cx, cy + Math.sin(time * 2) * 5, size * (0.4 + 0.6 * easeOutBack(k)), turn, Math.sin(time * 1.4) * 0.05);
-          orbit(true);
-          flash(ctx, cx, cy, size * 0.6, after);
-        },
-      };
-    }
-    case 'buddy': {
-      const count = buddyCount(r.level);
-      const form = buddyForm(r.level);
-      const def = BUDDY_FORMS[form]!;
-      const newForm = !r.joined || r.level === 1 || def.level === r.level;
-      return {
-        ribbon: r.level === 1 ? 'Meet your buddy' : r.joined ? 'A friend joins' : 'Buddy evolved',
-        name: newForm ? def.name : `${count} buddies`,
-        line: r.level === 1
-          ? 'Pip chips each waiting rock for a bonus. Only your hit opens it!'
-          : r.joined ? 'Another little helper takes a place on your bench.' : 'A mighty new shape for your little helper.',
-        chips: [chip(buddyIcon(), `Buddy level ${r.level}`), ...(r.level % MILESTONE_EVERY === 0 ? [chip(gemIcon(), `+${MILESTONE_GEMS} gems`)] : [])],
-        color: '#48B4F5',
-        burstAt: 0.6,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const cx = w / 2;
-          const cy = h / 2;
-          const size = Math.min(w, h) * 0.66;
-          const s = spring(age - 0.1);
-          rays(ctx, cx, cy, size * 0.95, 10, time * 0.4, '#BDEBFF', 0.6);
-          glow(ctx, cx, cy, size * 0.8, '#48B4F5', 0.75);
-          ctx.save();
-          ctx.translate(cx, cy + size * 0.52);
-          ctx.scale(s, s);
-          if (!drawSprite(ctx, `buddy/${form}-idle`, 0, -size * 0.52, size * 1.15)) {
-            drawBuddyPreview(ctx, form, 0, -size * 0.52, size, time);
-          }
-          ctx.restore();
-          flash(ctx, cx, cy, size * 0.55, age - 0.6);
-        },
       };
     }
     case 'forge': {
@@ -485,15 +361,10 @@ const FORCED: Record<Reveal['kind'], (longest: boolean) => Reveal> = {
   hammer: (l) => ({ kind: 'hammer', id: (l ? [...HAMMERS].sort((a, b) => b.perk.length + b.name.length - a.perk.length - a.name.length)[0]! : HAMMERS[0]!).id }),
   evolve: () => ({ kind: 'evolve', visual: 'plasma', level: 40 }),
   era: (l) => ({ kind: 'era', era: l ? ERAS.reduce((m, e, i) => (e.blurb.length > ERAS[m]!.blurb.length ? i : m), 0) : 1 }),
-  crystal: (l) => {
-    const set = CRYSTALS.filter((c) => c.rarity === 'MYTHIC');
-    return { kind: 'crystal', id: (l ? set.sort((a, b) => b.name.length - a.name.length)[0]! : set[0]!).id };
-  },
   'shelf-complete': (l) => ({ kind: 'shelf-complete', tier: l ? longestTier() : 1 }),
   'shelf-claim': (l) => ({ kind: 'shelf-claim', tier: l ? longestTier() : 1 }),
   prestige: (l) => ({ kind: 'prestige', shards: l ? 98_765 : 3, total: l ? 123_456 : 3 }),
   level: (l) => ({ kind: 'level', level: l ? 30 : 10 }),
-  buddy: (l) => ({ kind: 'buddy', level: l ? 20 : 1, joined: !l }),
   'hammer-mastery': () => ({ kind: 'hammer-mastery', id: 'standard', level: HAMMER_MASTERY_AT.length }),
   'crystal-star': (l) => ({ kind: 'crystal-star', id: l ? [...CRYSTALS].sort((a, b) => b.name.length - a.name.length)[0]!.id : CRYSTALS[0]!.id, stars: 3 }),
   'mastery-star': (l) => ({ kind: 'mastery-star', stars: l ? 12_345 : 1 }),
@@ -517,7 +388,7 @@ let forced: ((reveal: Reveal) => void) | null = null;
 export function forceReveal(kind: Reveal['kind'], o: { longest?: boolean; level?: number } = {}): void {
   const r = FORCED[kind](!!o.longest);
   if (o.level !== undefined) {
-    if (r.kind === 'level' || r.kind === 'buddy') r.level = o.level;
+    if (r.kind === 'level') r.level = o.level;
     else if (r.kind === 'tier') r.tier = o.level;
     else if (r.kind === 'era') r.era = o.level;
     else if (r.kind === 'chapter') r.at = o.level === 3 ? 3 : 5;
@@ -590,7 +461,12 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
     const stops: Array<() => void> = [];
     const extras: HTMLButtonElement[] = [];
-    let forge: Forge | null = null;
+    let forge: Forge | Evolve | null = null;
+    /** A tap on the room while the show runs: a blow of the smith, or the end of the show. */
+    const nudge = (): void => {
+      if (forge && 'blow' in forge) forge.blow();
+      else forge?.skip();
+    };
     let skipper: HTMLButtonElement | null = null;
     const close = (): void => {
       // during the forging a dismissal only hurries it along; clear() (readyAt 0) still closes
@@ -628,7 +504,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       }
     }
     const cont = button({
-      kind: extras.length ? 'quiet' : 'go', label: reveal.kind === 'level' && extras.length ? 'Later' : 'Continue', testid: 'reveal-continue', onClick: close,
+      kind: extras.length ? 'quiet' : 'go', label: reveal.kind === 'level' && extras.length ? 'Later' : reveal.kind === 'evolve' ? 'Take it' : 'Continue', testid: 'reveal-continue', onClick: close,
     });
     cont.disabled = true;
     extras.forEach((b) => (b.disabled = true));
@@ -650,9 +526,9 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     };
     if (spec.forge) {
       node.classList.add('is-forge');
-      skipper = press('reveal-skip', 'Tap to skip', 'reveal-skip', () => forge?.skip());
+      skipper = press('reveal-skip', spec.forge.from ? 'Skip' : 'Tap to skip', 'reveal-skip', () => forge?.skip());
       node.appendChild(skipper);
-      node.addEventListener('pointerdown', () => forge?.skip());
+      node.addEventListener('pointerdown', nudge);
     } else {
       if (!scene) ui.sound.ui('celebrate');
       for (const [at, name] of scene?.sounds ?? []) {
@@ -684,11 +560,12 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     if (spec.forge) {
       const evolving = !!spec.forge.from;
       stops.push(setUp(spec.forge.visual));
-      forge = createForge({
+      if (evolving) stops.push(setUp(spec.forge.from!));
+      const show = {
         ...spec.forge,
         calm: reducedMotion(),
         locate,
-        cue(name) {
+        cue(name: 'build' | 'reveal' | 'strike') {
           // an evolution brings its own fanfare with the event (sound.ts)
           if (spec.forge!.step) {
             // the work first, then the fanfare
@@ -706,9 +583,10 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
           if (current?.node === node) current.readyAt = performance.now() + IGNORE_MS;
           arm();
         },
-      });
+      };
+      forge = spec.forge.from ? createEvolve({ ...show, from: spec.forge.from, accent: spec.color }) : createForge(show);
       // the title and the words are laid out, only unseen, so the hammer knows where to stand
-      stops.push(ui.art.add(bg, forge.paint, BACKDROP_DPR));
+      stops.push(ui.art.add(bg, forge.paint, evolving ? 2 : BACKDROP_DPR));
       return;
     }
 
@@ -720,7 +598,6 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       }
       paintTheatre(ctx, w, h, {
         x: c.x, y: c.y, r: c.r, hue: spec.color, time, age, burstAt: spec.burstAt, prism: spec.rarity === 'mythic', grand: spec.grand,
-        stand: STAND[reveal.kind],
       });
     }, BACKDROP_DPR));
 
@@ -815,7 +692,6 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       // The whole screen is for the rare moments only. An ordinary level-up is told by the badge
       // and a note on the goal bar, and an Epic find by its showcase on the stage.
       if (reveal.kind === 'level' && levelWeight(reveal.level) === 'small') return;
-      if (reveal.kind === 'crystal' && getCrystal(reveal.id).rarity !== 'MYTHIC') return;
       if (reveal.kind === 'era') {
         // two benches at once: the first is skipped, the oldest stays on show
         oldEra ??= Math.max(0, reveal.era - 1);
@@ -846,12 +722,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         const r = queue[q]!.reveal;
         if (r.kind === 'level' && ui.engine.state().claimedLevels.includes(r.level)) queue.splice(q, 1);
       }
-      // a sell or re-cut choice on screen is never covered
-      const offering = ui.root.querySelector('.recut.on') !== null;
-      const due = (q: (typeof queue)[number]): boolean =>
-        !offering && q.reveal.kind === 'crystal' && getCrystal(q.reveal.id).rarity === 'MYTHIC'
-        && performance.now() - q.at >= DISCOVERY_DELAY_MS;
-      const i = queue.findIndex((q) => q.urgent || calm || due(q));
+      const i = queue.findIndex((q) => q.urgent || calm);
       if (i < 0) return;
       if (!queue[i]!.urgent && row === 0) trim();
       row = row >= MOST_IN_ROW ? 1 : row + 1;

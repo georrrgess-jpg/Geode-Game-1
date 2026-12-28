@@ -5,12 +5,12 @@ import { V4_RANKS } from '../data/ranks';
 import { rewardLabel, UPGRADE_INFO } from '../data/rewards';
 import {
   BOOST_MULT, buddyChipMax, buddyFullBonus, HAMMER_LOOK_LEVELS, hammerValueMult, MILESTONE_EVERY, MILESTONE_GEMS,
-  masteryMult, masteryStars, nextMilestone, niceCoins, POWER_SURGE_EVERY, POWER_SURGE_MULT, rarePercent, rarityOdds, rewardCoins,
+  masteryMult, masteryStars, nextMilestone, niceCoins, POWER_SURGE_EVERY, POWER_SURGE_MULT, rarePercent, rewardCoins,
   upgradeCap,
 } from '../game/balance';
 import { spriteUrl } from '../render/sprites';
-import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
-import type { Engine, EquippedHammer, Rarity, Reward, UpgradeKind } from '../shared/types';
+import { formatNum } from '../shared/theme';
+import type { Engine, Reward, UpgradeKind } from '../shared/types';
 import {
   boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, hammerIcon, hammersIcon, keyIcon, workshopIcon,
 } from './icons';
@@ -130,16 +130,6 @@ export function upgradeText(engine: Engine, kind: UpgradeKind): UpgradeText {
 }
 
 // ---------- Fortune's odds ----------
-const ODDS_ORDER: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
-
-/** One bar split into the four rarities by their real chances (a sliver keeps Mythic visible). */
-export function oddsBar(level: number, hammer: EquippedHammer): string {
-  const odds = rarityOdds(level, hammer);
-  const parts = ODDS_ORDER.map(
-    (r) => `<i style="flex-grow:${(odds[r] * 1000).toFixed(1)};background:${RARITY_COLOR[r]}" title="${RARITY_LABEL[r]} ${percentText(odds[r])}"></i>`,
-  );
-  return `<span class="odds-bar">${parts.join('')}</span>`;
-}
 
 export const percentText = (v: number): string => `${v >= 0.1 ? Math.round(v * 100) : Number((v * 100).toFixed(v >= 0.01 ? 1 : 2))}%`;
 
@@ -160,7 +150,7 @@ export const RANKS: Rank[] = [
   { level: 25, name: 'Geode Sage', hue: '#6CC4FF', deep: '#2055B0' },
   { level: 30, name: 'Royal Lapidary', hue: '#C98BFF', deep: '#5B23A5' },
   { level: 35, name: 'Star Forger', hue: '#FF8AB4', deep: '#A82062' },
-  { level: 40, name: 'Cosmic Legend', hue: '#8BF5FF', deep: '#6A2FD0' },
+  { level: 40, name: 'Cosmic Legend', hue: '#8BF5FF', deep: '#0C2F72' },
   ...V4_RANKS.map((r): Rank => ({ ...r })),
 ];
 

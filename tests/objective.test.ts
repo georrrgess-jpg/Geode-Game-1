@@ -1,7 +1,8 @@
 /** What the game asks for: one thing on the goal bar, one badge on the stage, one dot in the dock. */
 import { describe, expect, it } from 'vitest';
+import { getTier } from '../src/data/catalog';
 import { FIRST_DONE, firstGoal, LADDER, NEW_GAME, onBoard, SHOW_ALL } from '../src/game/firstGoals';
-import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
+import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, fullRow, GOAL_REST, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
 import { questsFor } from '../src/pass/data';
 import type { SaveState } from '../src/shared/types';
 import { crack, setup, T0 } from './harness';
@@ -33,6 +34,20 @@ describe('the goal bar', () => {
     expect(bar.pick([{ ...titan, id: 'titan-3-1' }, goal], 0.1)!.id).toBe('titan-3-1');
   });
 
+  it('gives the goal its time between two pieces of news', () => {
+    const bar = createBarPicker();
+    const all = [{ id: 'titan-2-1', rank: RANK.place + 5 }, { id: 'level-9', rank: RANK.prize }, goal];
+    const seen: string[] = [];
+    for (let i = 0; i < 600; i++) seen.push(bar.pick(all, 0.1)!.id);
+    expect(seen[0]).toBe('titan-2-1');
+    const between = seen.indexOf('level-9') - seen.lastIndexOf('titan-2-1');
+    expect(between).toBeGreaterThan(GOAL_REST * 10 - 5);
+    expect(seen.slice(0, 40).every((id) => id === 'titan-2-1')).toBe(true);
+    // a place that can be paid for and a new piece of the game do not wait
+    expect(bar.pick([...all, { id: 'new-dig', rank: RANK.news }], 0.1)!.id).toBe('new-dig');
+    expect(bar.pick([...all, { id: 'place-4', rank: RANK.place }], 0.1)!.id).toBe('place-4');
+  });
+
   it('keeps an egg that is ready up until it is hatched', () => {
     const bar = createBarPicker();
     for (let i = 0; i < 200; i++) expect(bar.pick([goal, { id: 'egg-1', rank: RANK.egg }], 0.1)!.id).toBe('egg-1');
@@ -56,6 +71,19 @@ describe('what is on the board', () => {
   it('lets the Vault and the hammers come apart in a new one', () => {
     expect([on('vault', NEW_GAME, LADDER, 'v7-show-keys'), on('hammers', NEW_GAME, LADDER, 'v7-show-keys')]).toEqual([true, false]);
     expect([on('vault', NEW_GAME, LADDER, 'v7-show-hammers'), on('hammers', NEW_GAME, LADDER, 'v7-show-hammers')]).toEqual([false, true]);
+  });
+});
+
+describe('a full row of crystals', () => {
+  it('asks first of all prizes until its bonus is taken', () => {
+    const h = setup({ tips: [NEW_GAME, SHOW_ALL, FIRST_DONE], artisanLevel: 12, unlockedTier: 3 });
+    const s = h.engine.state() as SaveState;
+    expect(fullRow(s)).toBeUndefined();
+    s.discovered = Object.fromEntries(getTier(1).crystalIds.map((id) => [id, 1]));
+    expect(fullRow(s)).toBe(1);
+    expect(dockOffers(s, null, { pass: 2, gift: true, finds: 0, prestige: false })[0]!.key).toBe('shelf');
+    s.shelfClaimed = [1];
+    expect(fullRow(s)).toBeUndefined();
   });
 });
 

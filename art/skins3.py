@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402  (must come before bmesh)
 import bmesh  # noqa: E402
-from mathutils import Euler, Vector, noise  # noqa: E402
+from mathutils import Euler, Matrix, Vector, noise  # noqa: E402
 from PIL import Image  # noqa: E402
 
 import rig  # noqa: E402
@@ -68,105 +68,161 @@ def sheen(rough=0.5, alpha=1.0):
 
 # ====================================================================== CELESTIAL: worldtree
 SEASONS = {
-    'spring': dict(leaf=['#1E6E12', '#4FB01E', '#96E03A', '#E4FF8C'], under='#1C5A14', emit=0.16),
-    'summer': dict(leaf=['#024A30', '#0A8A48', '#1FC060', '#8CF28A'], under='#04402A', emit=0.14),
-    'autumn': dict(leaf=['#B42A08', '#F2740C', '#FFB416', '#FFF07A'], under='#7A2408', emit=0.16),
-    'winter': dict(leaf=['#5E9CE0', '#B4DCFF', '#F0FAFF', '#FFFFFF'], under='#4A78C0', emit=0.1),
+    # leaf: shadow to light; edge: the rim of cast metal round every leaf; gem: the fruit (deep, middle, light)
+    'spring': dict(leaf=['#04380E', '#127A12', '#4EB80E', '#B4EC2C'], edge='#FFDA3C', under='#0E3A18', gem=('#A80A58', '#FF3C94', '#FFD0E8')),
+    'summer': dict(leaf=['#012C22', '#006A40', '#04A858', '#4CEC8C'], edge='#FFD23C', under='#032E26', gem=('#C85A00', '#FFA814', '#FFF4B0')),
+    'autumn': dict(leaf=['#701004', '#CC3604', '#FA7C04', '#FFC428'], edge='#FFEC84', under='#521408', gem=('#8E0220', '#EE1A3A', '#FFA8AC')),
+    'winter': dict(leaf=['#123E94', '#2E7CE0', '#78BCFA', '#DCF2FF'], edge='#FFF8E4', under='#234A86', gem=('#0A32B0', '#2480FF', '#C4F4FF')),
 }
-CLUMPS = [((0, 4, 26), 38), ((-35, -2, 10), 21), ((35, 0, 9), 21), ((-29, -7, 36), 22), ((30, -5, 37), 22), ((-9, -8, 53), 21),
-          ((13, -8, 54), 20), ((-13, -21, 13), 21), ((16, -21, 18), 20), ((0, -22, 36), 18)]
+# the masses of the crown: middle, half sizes. Air between them shows the boughs and the great fruit.
+PADS = [((3, 3, 61), (27, 18, 13)), ((-33, 0, 44.5), (17.5, 15, 11.5)), ((35, 1, 42), (16.5, 15, 11)),
+        ((-45, 0, 24), (10, 11, 6.5)), ((44, -2, 19), (9, 11, 7)), ((23, -11, 21), (11, 9, 5.5)), ((-20, -10, 20), (9, 7, 4.5))]
+WT_HEAD = (7, 0, 20)
 
 
-def leaf_field(points, material, cols):
+def white_gold(shine=0.2):
+    """The metal of the World Tree, a little lit from within so it never goes grey."""
+    return mat('#FFE0A0', metal=1.0, rough=0.2, coat=0.3, emit='#FFC860', strength=shine)
+
+
+def old_bark(stretch=(4.2, 4.2, 0.5)):
+    return noisy(mat('#6E4226', rough=0.5, coat=0.15), [(0.32, '#381608'), (0.5, '#84441A'), (0.68, '#D88A3E')], scale=1.5,
+                 stretch=stretch, detail=5, distort=0.8, bump=0.8)
+
+
+def leaf_field(points, material, cols, edge):
     """Every leaf of the crown in one mesh. points: (base, direction, normal, length, width, tone)."""
     bm = bmesh.new()
     vcols = []
-    US, WS = (0.0, 0.22, 0.48, 0.76, 1.0), (0.12, 0.82, 1.0, 0.62, 0.03)
+    US, WS = (0.0, 0.2, 0.46, 0.74, 1.0), (0.12, 0.84, 1.0, 0.62, 0.03)
     for b, d, n, ln, wd, tone in points:
         s = d.cross(n).normalized()
         rows = []
         for u, w in zip(US, WS):
             row = []
-            for v in (-1, 0, 1):
-                q = b + d * (ln * u) + s * (wd * w * v) + n * (1.6 * math.sin(u * PI) + (0.9 if v else 0.0) * w)
+            for v in (-1, -0.84, -0.78, 0, 0.78, 0.84, 1):
+                rim = abs(v) > 0.8
+                q = b + d * (ln * u) + s * (wd * w * v) + n * (1.7 * math.sin(u * PI) + (1.1 * abs(v)) * w + (0.5 if rim else 0))
                 row.append(bm.verts.new(q * U))
-                vcols.append(tones(cols, tone + 0.22 * (u - 0.4) + (0.1 if v == 0 else 0)))
+                vcols.append(mix(edge, cols[2], max(0.0, 0.75 - tone)) if rim else tones(cols, tone + 0.24 * (u - 0.4) + (0.1 if v == 0 else 0)))
             rows.append(row)
         for a, c in zip(rows, rows[1:]):
-            for j in range(2):
+            for j in range(6):
                 bm.faces.new((a[j], a[j + 1], c[j + 1], c[j]))
     obj = L.mesh_obj('leaves', bm, material, True)
     paint(obj.data, vcols)
     return obj
 
 
+def gem_fruit(q, r, stone, metal_, heart=None):
+    """A cut stone hanging from a little cap of white gold."""
+    q = Vector(q)
+    prof = [(0.05, -1.25), (0.62, -0.62), (1.0, 0.05), (0.78, 0.5), (0.42, 0.72)]
+    o = lathe([(a * r, h * r) for a, h in prof], stone, at=tuple(q), sides=8)
+    for poly in o.data.polygons:
+        poly.use_smooth = False
+    o.rotation_euler = (math.radians(14), 0, math.radians(22))
+    lathe([(0.62 * r, 0.5 * r), (0.6 * r, 0.8 * r), (0.2 * r, 1.05 * r), (0.12 * r, 1.4 * r)], metal_, at=tuple(q), sides=20)
+    ball(0.16 * r, glow('#FFFFFF', 2.5), at=tuple(q + Vector((-0.36 * r, -0.86 * r, 0.16 * r))), scale=(1, 0.5, 1.5), detail=2)
+
+
 def crown(season):
     spec = SEASONS[season]
-    cols = [lin(c) for c in spec['leaf']]
-    skin = vcol(rough=0.3, coat=0.6, emit=spec['emit'])
-    under = mat(spec['under'], rough=0.7, emit=spec['under'], strength=0.25)
+    cols, edge = [lin(c) for c in spec['leaf']], lin(spec['edge'])
+    skin = vcol(rough=0.4, coat=0.25, emit=0.2)
+    under = mat(spec['under'], rough=0.7, emit=spec['under'], strength=0.3)
+    bark, wg = old_bark(), white_gold()
+    deep, mid, pale = spec['gem']
+    stone = fresnel(deep, pale, emit=0.95, rough=0.05, metal_=0.35, blend=0.42, mid=mid)
     R = seeded(12)
-    light = Vector((-0.45, -0.5, 0.74)).normalized()
-    pts, spots = [], []
-    golden = PI * (3 - math.sqrt(5))
+    light = Vector((-0.5, -0.42, 0.76)).normalized()
+    # the hammer: a log laid across the roots, with a face of white gold to the left
+    with head(rot=WT_HEAD, at=(0, 0, 1.6)):
+        def log(u, a):
+            k = 1 + 0.05 * math.sin(a * 3 + u * 9) + 0.035 * math.sin(a * 7 - u * 16)
+            return k, k
+
+        o = loft([(-46, 0, 0), (-20, 0, 0), (6, 0, 1), (28, 0, 3), (40, 0, 6), (48, 0, 13)], [14.0, 13.6, 14.0, 12.4, 8.5, 3.0],
+                 [14.0, 13.6, 14.0, 12.4, 8.5, 3.0], old_bark((0.5, 4.2, 4.2)), n=80, sides=40, cross=log)
+        # white gold runs along the log and follows it up into the last twig
+        for ph, w in ((-58, 1.1), (-22, 1.7), (16, 1.5), (52, 1.2)):
+            pts = []
+            for i in range(40):
+                u = i / 39
+                x = -36 + 84 * u
+                r = 15.0 if x < 8 else 15.0 - 11.6 * ((x - 8) / 40) ** 1.7
+                a = math.radians(ph + 24 * math.sin(u * 7 + ph))
+                lift = max(0, x) * 0.09 + (0 if x < 28 else (x - 28) ** 2 * 0.022)
+                pts.append((x, -r * math.cos(a), r * math.sin(a) + lift + 0.5))
+            tube(pts, w, wg, radii=[1] * 28 + [1 - 0.06 * k for k in range(12)])
+        # collar, neck and face
+        for x, r, t in ((-33.5, 15.6, 1.7), (-37.6, 16.2, 2.4)):
+            torus(r, t, wg, at=(x, 0, 0), rot=(0, 90, 0))
+        bar(-43.6, 15.4, 11, wg, bevel=1.0)
+        for i in range(8):
+            a = TAU * i / 8
+            ball(2.4, stone, at=(-43, -15.6 * math.cos(a), 15.6 * math.sin(a)), detail=3)
+        lathe([(15.0, 0), (18.6, 2.4), (19.0, 8.5), (17.4, 10.6), (13.6, 11.2), (12.8, 10.0), (0.05, 10.0)], wg, at=(-48, 0, 0), rot=(0, -90, 0))
+        torus(8.6, 0.7, wg, at=(-58.2, 0, 0), rot=(0, 90, 0))
+        o = lathe([(6.8, 0), (5.2, 2.4), (0.05, 3.2)], stone, at=(-57.9, 0, 0), rot=(0, -90, 0), sides=8)
+        for poly in o.data.polygons:
+            poly.use_smooth = False
+        # the socket the roots hold
+        torus(11.6, 1.6, wg, at=(2, 0, -12.6))
     with head(rot=(0, 0, 0)):
-        for ci, (c, r) in enumerate(CLUMPS):
+        # boughs: each one ends inside its own mass of leaves
+        boughs = [([(4, 3, 9), (0, 4, 24), (-5, 5, 38), (2, 5, 56)], 5.6), ([(-6, 2, 10), (-12, 3, 24), (-26, 3, 33), (-35, 2, 42)], 4.4),
+                  ([(12, 2, 9), (17, 3, 22), (29, 4, 31), (38, 3, 40)], 4.6), ([(-22, 0, 10), (-31, 0, 16), (-43, 0, 21)], 2.6),
+                  ([(34, 0, 6), (43, 0, 9), (49, 0, 15)], 2.6), ([(14, -4, 11), (18, -8, 15), (23, -10, 19)], 2.2),
+                  ([(-10, -5, 11), (-15, -8, 14), (-19, -10, 17)], 2.0)]
+        for path, r in boughs:
+            loft(path, [r * 1.25, r, r * 0.8, r * 0.5], [r * 1.25, r, r * 0.8, r * 0.5], bark, n=36, sides=16)
+            line = spline(path, 24)
+            tube([(q.x - 0.2 * r, q.y - r * (1.18 - 0.6 * i / 23), q.z) for i, q in enumerate(line)], 0.85, wg)
+        pts = []
+        golden = PI * (3 - math.sqrt(5))
+        for ci, (c, s) in enumerate(PADS):
             c = Vector(c)
-            ball(r * 0.93, under, at=tuple(c), detail=4)
-            n_ = int(0.14 * r * r) + 26
+            ball(1, under, at=tuple(c + Vector((0, 1, -1.5))), scale=tuple(v * 0.8 for v in s), detail=4)
+            area = (s[0] * s[2] + s[0] * s[1] + s[1] * s[2]) / 3
+            n_ = int(0.2 * area) + 20
             for i in range(n_):
                 h = 1 - 2 * (i + 0.5) / n_
-                a = golden * i
+                a = golden * i + ci
                 rr = math.sqrt(1 - h * h)
-                n = Vector((rr * math.cos(a), rr * math.sin(a), h))
-                if n.y > 0.45:
+                e = Vector((rr * math.cos(a), rr * math.sin(a), h))
+                if e.y > 0.5:
                     continue
-                q = c + n * r * R.uniform(0.92, 1.03)
-                if any((q - Vector(c2)).length < r2 * 0.95 for cj, (c2, r2) in enumerate(CLUMPS) if cj != ci):
-                    continue
-                down = Vector((0, 0, -1)) - n * (-n.z)
-                if down.length < 0.2:
-                    down = Vector((-0.6, -0.8, 0))
-                sway = n.cross(down.normalized())
-                d = (down.normalized() * 0.85 + n * 0.5 + sway * R.uniform(-0.65, 0.65)).normalized()
+                n = Vector((e.x / s[0], e.y / s[1], e.z / s[2])).normalized()
+                q = c + Vector((e.x * s[0], e.y * s[1], e.z * s[2])) * R.uniform(0.88, 1.0)
+                # leaves lie out and down over the edge of the mass, like tiles
+                out = Vector((e.x, e.y * 0.6, -0.42 - 0.25 * h))
+                d = out - n * out.dot(n) * 0.75
+                if d.length < 0.2:
+                    d = Vector((-0.6, -0.7, 0))
+                d = (d.normalized() + n.cross(d.normalized()) * R.uniform(-0.45, 0.45)).normalized()
                 up = (n - d * n.dot(d)).normalized()
-                lit = 0.4 + 0.3 * n.dot(light) + 0.0045 * (q.z - 18) + R.uniform(-0.13, 0.13)
-                pts.append((q - d * 3.4, d, up, R.uniform(11.2, 14.4), R.uniform(4.0, 5.1), lit))
-                if n.y < -0.45 and i % 7 == 4:
-                    spots.append((q + n * 1.6, n))
-        leaf_field(pts, skin, cols)
-        # what hangs in the branches tells the season as clearly as the colour does
-        kept = []
-        for q, n in spots:
-            if all((q - k[0]).length > 15 for k in kept):
-                kept.append((q, n))
-        if season == 'spring':
-            petal = mat('#FF9ACC', rough=0.3, coat=0.7, emit='#FF6CB8', strength=0.35)
-            petal2 = mat('#FFE4F2', rough=0.3, coat=0.7, emit='#FFC0E0', strength=0.35)
-            heart = mat('#FFD83A', rough=0.4, emit='#FFC000', strength=0.6)
-            for i, (q, n) in enumerate(kept):
-                e1 = n.orthogonal().normalized()
-                e2 = n.cross(e1)
-                k = 1.0 if i % 3 else 1.3
-                for j in range(5):
-                    a = TAU * j / 5 + i
-                    ball(2.5 * k, petal2 if i % 2 else petal, at=tuple(q + n * 1.2 + (e1 * math.cos(a) + e2 * math.sin(a)) * 2.7 * k),
-                         scale=(1, 1, 1), detail=3)
-                ball(1.7 * k, heart, at=tuple(q + n * 3.2), detail=3)
-        elif season == 'summer':
-            fruit = mat('#FFC21E', rough=0.1, coat=1.0, emit='#FFA800', strength=0.9)
-            for i, (q, n) in enumerate(kept):
-                ball(3.7 if i % 3 else 4.7, fruit, at=tuple(q + n * 1.4), detail=4)
-        elif season == 'autumn':
-            berry = mat('#E0102E', rough=0.1, coat=1.0, emit='#D00020', strength=0.35)
-            for q, n in kept:
-                for j in range(3):
-                    a = TAU * j / 3 + q.x
-                    ball(2.4, berry, at=tuple(q + n * 1.4 + Vector((math.cos(a) * 2.5, -0.5, math.sin(a) * 2.5))), detail=3)
-        else:
-            ice = fresnel('#2E9CFF', '#E8FAFF', emit=0.6)
-            for i, (q, n) in enumerate(kept):
-                L.crystal(11 if i % 2 else 8, 2.3, ice, at=(q.x, q.y - 1, q.z - 2), rot=(180, 0, 0))
+                lit = 0.36 + 0.36 * n.dot(light) + 0.26 * h + R.uniform(-0.08, 0.08)
+                k = 0.86 if s[0] < 16 else 1.0
+                pts.append((q - d * 3.6, d, up, R.uniform(11.0, 13.6) * k, R.uniform(4.3, 5.3) * k, lit))
+        leaf_field(pts, skin, cols, edge)
+        # fruit in three sizes: the great one hangs in the open heart of the crown
+        gem_fruit((3, -13, 34), 8.6, stone, wg)
+        for q in ((-33, -17, 30.5), (40, -16, 28), (-10, -20, 52), (24, -18, 50.5)):
+            gem_fruit(q, 4.9, stone, wg)
+        for q in ((-50, -12, 15.5), (-26, -18, 47), (-45, -14, 41), (13, -20, 63), (-9, -17, 69), (45, -15, 40), (33, -19, 13), (49, -13, 11), (33, -18, 39)):
+            gem_fruit(q, 3.0, stone, wg)
+    # the orbit ring: it runs through the leaves, before them and behind them
+    ring_ = []
+    for i in range(96):
+        a = TAU * i / 96
+        q = Matrix.Rotation(math.radians(13), 3, 'Y') @ Matrix.Rotation(math.radians(27), 3, 'X') @ Vector((58.5 * math.cos(a), 40 * math.sin(a), 0))
+        ring_.append(tuple(q + Vector((1, -2, 34 + HZ))))
+    tube(ring_, 1.9, white_gold(0.3), closed=True)
+    for i, r in ((57, 4.4), (86, 3.4), (70, 2.4)):
+        ball(r, stone, at=ring_[i], detail=4)
+        q = Vector(ring_[i])
+        torus(r + 0.9, 0.8, wg, at=tuple(q), rot=(70, 25, 0))
 
 
 def worldtree_head():
@@ -187,10 +243,7 @@ def worldtree_winter():
 
 def worldtree_haft():
     """The roots wind down round each other, thin out into the grip and close on a seed of light."""
-    bark = noisy(mat('#9A8C7C', rough=0.6, coat=0.25), [(0.34, '#5E5248'), (0.5, '#A08E7A'), (0.66, '#E4D6BC')], scale=1.5,
-                 stretch=(4.2, 4.2, 0.5), detail=5, distort=0.8, bump=0.7)
-    sap = glow('#4CFFB4', 2.4)
-    moss = noisy(mat('#4E9A2C', rough=0.9), [(0.4, '#2E7A1C'), (0.6, '#94D848')], scale=12, bump=0.8)
+    bark, wg = old_bark(), white_gold()
     n = 5
     #        design y, distance from the axis, turn
     rows = [(-94, 36, 2.05), (-80, 27, 1.9), (-67, 15, 1.65), (-56, 7.4, 1.35), (-42, 4.9, 0.95), (-26, 4.2, 0.5), (-12, 4.5, 0.05),
@@ -204,27 +257,40 @@ def worldtree_haft():
             return (1 + 0.07 * math.sin(a * 4 + u * 11 + k) + 0.05 * math.sin(u * 40 + a * 2 + k),) * 2
 
         loft(path, rad, rad, bark, n=110, sides=22, cross=lumpy)
-        # sap glows in the furrow between two roots
+        # white gold lies in the furrow between two roots, and runs as a finer line along each back
         b0 = a0 + PI / n
-        tube([((d + 2.9) * math.cos(b0 + t * 2.0), (d + 2.9) * math.sin(b0 + t * 2.0) * 0.86, z(y)) for y, d, t in rows[2:8]], 1.15, sap,
-             radii=[0.3, 0.8, 1, 1, 0.9, 0.4])
-    # the seed
-    ball(9.4, fresnel('#0FB878', '#E8FFF0', emit=1.2, mid='#4CF0A8'), at=(0, 0, z(11)), scale=(1, 1, 1.22), detail=5)
-    # a root that strays, and moss in the crooks
-    loft([(-9, -4, z(-52)), (-17, -5, z(-50)), (-21, -5, z(-43)), (-18, -5, z(-38))], [4.0, 3.2, 2.3, 0.9], [4.0, 3.2, 2.3, 0.9], bark, n=26, sides=16)
-    loft([(9, -4, z(-46)), (16, -5, z(-46)), (20, -5, z(-40)), (18, -5, z(-35))], [3.6, 2.8, 2.0, 0.8], [3.6, 2.8, 2.0, 0.8], bark, n=26, sides=16)
-    for x, y, h, r in ((-9, -9, -55, 3.6), (-5, -11, -57, 3.0), (10, -8, -49, 3.2), (3, -8.5, -2, 2.6), (6.5, -7.5, -4, 2.2)):
-        ball(r, moss, at=(x, y, z(h)), scale=(1.1, 0.7, 0.8), detail=3)
+        tube(spline([((d + 3.0) * math.cos(b0 + t * 2.0), (d + 3.0) * math.sin(b0 + t * 2.0) * 0.86, z(y)) for y, d, t in rows[2:8]], 60), 1.35, wg)
+        ridge = [((d + r * 1.0) * math.cos(a0 + t * 2.0), (d + r * 1.0) * math.sin(a0 + t * 2.0) * 0.86, z(y))
+                 for (y, d, t), r in zip(rows, rad)][2:13]
+        tube(spline(ridge, 90), 0.75, wg)
+    # two bands make the grip; the seed is a cut stone the roots have closed on
+    for y, r in ((-45, 10.6), (-6, 9.4)):
+        cyl(r, 4.6, wg, at=(0, 0, z(y)), bevel=1.2)
+        for dy in (-2.6, 2.6):
+            torus(r, 0.95, wg, at=(0, 0, z(y + dy)))
+        for a in (-120, -90, -60):
+            ball(1.25, fresnel('#0FB878', '#E8FFF0', emit=1.0, mid='#4CF0A8'), at=(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z(y)), detail=3)
+    seed = fresnel('#0A9A64', '#E8FFF0', emit=1.1, mid='#34E89C')
+    o = lathe([(0.1, -13), (6.4, -7), (9.6, 0.5), (6.6, 7.5), (0.1, 12)], seed, at=(0, 0, z(11)), rot=(0, 0, 20), sides=8)
+    for poly in o.data.polygons:
+        poly.use_smooth = False
+    # two roots that stray
+    loft([(-9, -4, z(-54)), (-17, -5, z(-52)), (-21, -5, z(-45)), (-18, -5, z(-40))], [4.0, 3.2, 2.3, 0.9], [4.0, 3.2, 2.3, 0.9], bark, n=26, sides=16)
+    loft([(9, -4, z(-52)), (16, -5, z(-52)), (20, -5, z(-46)), (18, -5, z(-41))], [3.6, 2.8, 2.0, 0.8], [3.6, 2.8, 2.0, 0.8], bark, n=26, sides=16)
+    ball(1.9, wg, at=(-18, -5, z(-39)), detail=3)
+    ball(1.7, wg, at=(18, -5, z(-40)), detail=3)
 
 
 def _leaf(season):
-    skin = vcol(rough=0.25, coat=0.8, emit=0.25)
-    c = SEASONS[season]['leaf']
+    spec = SEASONS[season]
+    c = spec['leaf']
     if season == 'winter':
         c = ['#2E78D8', '#5CA8F4', '#A4D6FF', '#E4F6FF']  # a single white leaf would be lost on a pale bench
-    loft([(0, 0, -13), (1.2, 0, -5), (0.8, 0, 5), (-1.5, 0, 14)], [1.0, 7.0, 6.2, 0.3], [0.8, 1.3, 1.1, 0.3], skin, n=30, sides=20,
-         colors=[c[1], c[2], c[2], c[3]])
-    tube([(0, -1.5, -17), (1.0, -1.8, -4), (-0.6, -1.4, 10)], 0.7, mat(c[3], rough=0.4, emit=c[3], strength=0.3), radii=[1.2, 1, 0.4])
+    skin, rim = vcol(rough=0.25, coat=0.8, emit=0.2), white_gold(0.25)
+    path, wide = [(0, 0, -13), (1.2, 0, -5), (0.8, 0, 5), (-1.5, 0, 14)], [1.0, 7.0, 6.2, 0.3]
+    loft([(x, 0.8, h) for x, y, h in path], [w + 1.3 for w in wide], [0.8, 1.2, 1.0, 0.3], rim, n=30, sides=20)
+    loft(path, wide, [0.8, 1.3, 1.1, 0.3], skin, n=30, sides=20, colors=[c[1], c[2], c[2], c[3]])
+    tube([(0, -1.5, -17), (1.0, -1.8, -4), (-0.6, -1.4, 10)], 0.75, rim, radii=[1.2, 1, 0.4])
 
 
 def worldtree_leaf0():
@@ -398,130 +464,166 @@ def sunscarab_haft():
 
 # ====================================================================== EPIC: dragonfly
 def _jade():
-    jade = vcol(rough=0.1, coat=1.0, emit=0.16)
-    goldm = gold(0.16, '#FFD04A')
-    eye = fresnel('#02503C', '#A8FFE0', emit=0.5, mid='#0CC48C')
-    rose = gem('#FF4A8C', 0.45)
-    return jade, goldm, eye, rose
+    enamel = vcol(rough=0.08, coat=1.0, emit=0.14)
+    goldm = L.worked('#A8620C', '#F8B42E', '#FFD66C', edge='#FFF4C4', metal=1.0, rough=0.18, coat=0.45, strength=0.05, wear=0.7, dirt=0.75, reach=2.4)
+    rose = gem('#FF1E6C', 0.42)
+    return enamel, goldm, rose
 
 
-JADE = [lin(c) for c in ('#02583E', '#06945E', '#1CCB84', '#A4FFD0')]
+EMERALD = [lin(c) for c in ('#003A28', '#007A48', '#06B870', '#7CF0B8')]
+TEAL = [lin(c) for c in ('#003048', '#006E90', '#08B0CC', '#84ECFA')]
+FLY_TILT = (7, 0, 15)
 
 
 def dragonfly_head():
-    """Seen from above: great eyes to the strike, a jewelled back, a long ringed tail."""
-    jade, goldm, eye, rose = _jade()
+    """A jeweller's dragonfly seen from above: striking drum, cut eyes, enamelled back, a long ringed tail."""
+    enamel, goldm, rose = _jade()
 
-    def blob(at, sc, tone=0.0, stripe=0.0):
+    def bead(x0, x1, r0, r1, cols, zz=0.0, yy=-4.0, belly=0.12, tone=0.0):
+        """One enamelled link along the body, light on its shoulder, dark where it meets the gold."""
         def fn(u, v):
-            t, a = max(0.01, min(0.99, u)) * PI, v * TAU
-            d = Vector((-math.cos(t), math.sin(t) * math.cos(a), math.sin(t) * math.sin(a)))
-            k = 0.42 + 0.3 * d.z - 0.22 * d.y + tone + 0.1 * noise.noise(d * 2.2) + stripe * (0.5 + 0.5 * math.cos(d.x * 16))
-            return (at[0] + d.x * sc[0], at[1] + d.y * sc[1], at[2] + d.z * sc[2]), tones(JADE, k)
-        return surface(50, 60, fn, jade)
+            a = v * TAU
+            r = (r0 + (r1 - r0) * u) * (1 + belly * math.sin(PI * u))
+            k = 0.4 + 0.3 * math.sin(a) + 0.18 * math.sin(PI * u) + tone
+            return (x0 + (x1 - x0) * u, yy - r * math.cos(a), zz + r * math.sin(a)), tones(cols, k)
+        return surface(24, 56, fn, enamel)
 
-    with head(rot=(6, 0, 0)):
-        # tail: seven beads, each with a collar of gold
-        x, r = 5.0, 8.6
-        for i in range(7):
-            ln = 6.6 - i * 0.12
-            blob((x + ln, -4 - 0.25 * i, 0.012 * (x + 5) ** 1.35 * 0.6), (ln * 1.12, r, r), 0.06 * (i % 2))
-            torus(r * 0.9, 1.6, goldm, at=(x + 0.2, -4 - 0.25 * i, 0.012 * (x + 0) ** 1.35 * 0.6), rot=(0, 90, 0))
-            x += ln * 1.12
-            r *= 0.94 if i < 5 else 1.02
+    def ring(x, r, w=1.5, zz=0.0, yy=-4.0):
+        torus(r, w, goldm, at=(x, yy, zz), rot=(0, 90, 0))
+
+    with head(rot=FLY_TILT):
+        # the striking drum: a stepped gold collar round a cut emerald
+        bar(-49.5, 13.4, 12, goldm, sides=72, bevel=1.6, yy=-4)
+        for x, r, w in ((-55.4, 13.6, 1.9), (-51.6, 13.4, 0.8), (-44.2, 13.2, 1.5)):
+            ring(x, r, w)
+        bar(-41, 9.5, 8, goldm, sides=64, bevel=1.4, yy=-4, r2=8)
+        L.jewel(11, 11, gem('#10C880', 0.45), at=(-56, -4, 0), rot=(0, 0, -90), sides=10, height=0.4)
+        for i in range(12):
+            a = TAU * i / 12
+            ball(1.25, goldm, at=(-47.9, -4 - 13.6 * math.cos(a), 13.6 * math.sin(a)), detail=3)
+        # great cut eyes in gold
         for s in (-1, 1):
-            loft([(x + 3, -6, 2.6), (x + 9, -6, 2.6 + s * 4), (x + 15, -6, 2.6 + s * 4.4)], [2.4, 1.9, 0.3], [2.4, 1.9, 0.3], goldm, n=14, sides=12)
-        # chest
-        blob((-14, -4, 0), (21, 15, 16.5), 0.04)
-        blob((-27, -5, 0), (9.5, 11, 11.5), 0.0)
-        torus(11.0, 1.4, goldm, at=(-30.5, -5, 0), rot=(0, 90, 0))
-        torus(9.4, 1.5, goldm, at=(4.6, -4, 0), rot=(0, 90, 0))
-        set_stone(8.4, 6.2, rose, goldm, at=(-14, -19.5, 0), rot=(0, 0, 0), sides=12, claws=4)
+            bm = bmesh.new()
+            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=10.8 * U)
+            o = L.mesh_obj('eye', bm, rose, False)
+            o.data.materials.append(L._tone(rose, 0.22))
+            o.data.materials.append(L._tone(rose, 1.0, 0.62))
+            for i, p in enumerate(o.data.polygons):
+                p.material_index = (0, 1, 0, 2, 1, 0, 0, 1, 2, 0, 0)[(i * 7 + i // 5) % 11]
+            o.location, o.rotation_euler = V(-35, -10, s * 12.4), (0.3, 0.5, 0.2)
+            torus(10.9, 1.5, goldm, at=(-34.6, -8.4, s * 12.4), rot=(90 + s * 14, 0, -8))
+        bead(-40, -27, 8, 9, TEAL, yy=-8)
+        # the back: two shells of enamel in gold, a great stone between
+        bead(-28, 7, 12.5, 11.5, EMERALD, belly=0.42)
+        ring(-28, 12.4, 1.7)
+        ring(7, 11.4, 1.7)
         for s in (-1, 1):
-            tube([(-27, -14.4, s * 5), (-17, -16.6, s * 9.4), (-5, -15.6, s * 8.6), (2, -12.6, s * 4)], 0.95, goldm, radii=[0.6, 1, 1, 0.5])
-            for px in (-22, -5):
-                ball(1.7, rose, at=(px, -16.6, s * 9.2), detail=3)
-        # face and eyes
-        blob((-40, -5, 0), (9.5, 9, 10), 0.18)
+            tube([(-27, -14.6, s * 6.5), (-19, -17.0, s * 11.6), (-10, -17.4, s * 12.4), (0, -16.2, s * 10.4), (7, -13.4, s * 6)], 1.0, goldm, radii=[0.8, 1.2, 1.2, 1.1, 0.7])
+            scroll(-22.6, s * 5.2, 3.2, 1.3, goldm, depth=-19.0, radius=0.75, phase=0, hand=s)
+            scroll(1.6, s * 4.6, 3.0, 1.3, goldm, depth=-19.2, radius=0.75, phase=PI, hand=-s)
+        set_stone(8.4, 7.4, rose, goldm, at=(-10.4, -21.4, 0), sides=10, claws=6)
+        # the tail: links of teal and emerald by turns, a gold ring and three beads at every joint
+        x, r = 7.0, 10.0
+        for i in range(6):
+            ln = 9.6 - i * 0.45
+            zz = 0.0052 * max(0, x - 7) ** 1.7
+            nz = 0.0052 * max(0, x + ln - 7) ** 1.7
+            nr = r * 0.915
+            bead(x + 0.6, x + ln, r, nr, TEAL if i % 2 == 0 else EMERALD, zz=(zz + nz) / 2, belly=0.16)
+            ring(x + ln + 0.2, nr + 0.5, 1.45, zz=nz)
+            for a in (-38, 0, 38):
+                ball(1.35 - 0.08 * i, goldm, at=(x + ln * 0.5, -4 - (r * 1.12) * math.cos(math.radians(a)), (zz + nz) / 2 + r * 1.12 * math.sin(math.radians(a))), detail=3)
+            x, r = x + ln, nr
+        nz = 0.0052 * (x - 7) ** 1.7
         for s in (-1, 1):
-            ball(9.6, eye, at=(-41.5, -7.5, s * 8.4), scale=(1.04, 1, 1), detail=5)
-            ball(2.2, glow('#FFFFFF', 1.8), at=(-44.8, -15.6, s * 8.4 + 3.4), detail=3)
-            tube([(-48, -6, s * 2.6), (-53, -6, s * 6), (-57, -6, s * 6.6)], 0.9, goldm, radii=[1.2, 0.8, 0.4])
-        ball(4.2, goldm, at=(-49.2, -6, 0), scale=(0.8, 1, 1), detail=4)
-        # six fine legs folded round the cane
-        for lx in (-23, -13, -3):
-            for s in (-1, 1):
-                k = 1 if lx < -8 else 0.9
-                tube([(lx, -4, s * 10), (lx + 3, -8, s * 19 * k), (lx * 0.55 + 2, -10, s * 25 * k)], 1.15, goldm, radii=[1.2, 1, 0.5])
+            loft([(x, -5, nz + s * 2), (x + 5, -5, nz + s * 5.4), (x + 11, -5, nz + s * 4.6)], [2.8, 2.4, 0.3], [2.6, 2.2, 0.3], goldm, n=18, sides=14)
+        ball(3.0, rose, at=(x + 2.4, -7, nz), detail=2)
+        # gold legs hold the collar of the haft
+        for lx, tx in ((-18, -9), (9, 9)):
+            tube([(lx, -8, -13), (lx * 1.12, -13, -20.5), (tx, -13, -26)], 1.35, goldm, radii=[1.2, 1, 0.8])
+        lathe([(6, -14), (9.6, -15), (10.2, -20), (9.0, -22), (9.0, -24.6), (10.6, -26), (10.6, -28), (8, -29)], goldm, at=(0, 0, 0), sides=64)
 
 
 WINGS = {
     # leading edge out, trailing edge back: x, z from the head centre
-    'fore': [(-23, 9), (-31, 27), (-41, 49), (-47.5, 66), (-47, 75), (-41, 78), (-33, 72), (-25, 57), (-18, 38), (-15.5, 20), (-17, 9)],
-    'hind': [(-9, 9), (-4, 25), (5, 43), (15, 58), (24, 65), (32, 64.5), (34.5, 56), (30, 42), (20, 27), (9, 15), (1, 8)],
+    'fore': [(-23, 9), (-32, 27), (-42, 49), (-48, 65), (-48, 74), (-42, 77.6), (-33, 73), (-23.5, 58), (-15.5, 39), (-13.5, 21), (-16, 9)],
+    'hind': [(-9, 9), (-4.5, 25), (4.5, 43), (14.5, 58), (24, 65), (32, 64.5), (35, 56), (31.5, 41), (22, 26), (11, 14.5), (2, 8)],
 }
 
 
 def _wing(name):
-    jade, goldm, eye, rose = _jade()
+    """Stained glass: every cell its own pane, set in gold."""
+    enamel, goldm, rose = _jade()
     ctrl = [Vector((x, 0, h)) for x, h in WINGS[name]]
-    loop = spline([tuple(p) for p in ctrl] + [tuple(ctrl[0])], 120)
+    loop = spline([tuple(p) for p in ctrl] + [tuple(ctrl[0])], 700)
     root = (loop[0] + ctrl[-1]) * 0.5
-    c = sum(ctrl, Vector((0, 0, 0))) / len(ctrl)
     tip = max(ctrl, key=lambda p: (p - root).length)
     axis = (tip - root).normalized()
     side = Vector((axis.z, 0, -axis.x))
-    ln = (tip - root).length
-    pane = sheen()
-    A, B, C_, W = (lin(q) for q in ('#1CFFA0', '#12B4FF', '#B84CFF', '#E8FFF8'))
+    ln = max((p - root).dot(axis) for p in loop)
+    flat = [((p - root).dot(axis) / ln, (p - root).dot(side)) for p in loop]
 
-    def shade(q, edge):
-        """Clear glass with a milky rim and soft bands of colour, brightest near the tip."""
-        u = (q - root).dot(axis) / ln
-        s = (q - root).dot(side)
-        col = mix(mix(A, B, smooth(0.15, 0.7, u)), C_, 0.7 * smooth(0.62, 1.0, u))
-        band = smooth(0.8, 1.0, math.sin(u * 7.4 + s * 0.13 + 0.8))
-        col = mix(col, W, 0.65 * band + 0.55 * edge ** 3)
-        return (col[0], col[1], col[2], min(0.92, 0.46 + 0.26 * band + 0.36 * edge ** 2.4 + 0.06 * u))
+    def inside(u, s):
+        """A point u along the wing, s = -1..1 from its leading to its trailing edge."""
+        u = max(0.03, min(0.992, u))
+        cuts = [a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0]) for a, b in zip(flat, flat[1:]) if (a[0] - u) * (b[0] - u) <= 0 and a[0] != b[0]]
+        lo, hi = min(cuts), max(cuts)
+        return root + axis * (ln * u) + side * (lo + (hi - lo) * (s + 1) / 2)
+
+    R = seeded(3 if name == 'fore' else 8)
+    pane = sheen()
+    GREEN, SEA, SKY, VIOLET, W = (lin(q) for q in ('#06D880', '#00C4BC', '#18A4FF', '#B466FF', '#F0FFF8'))
+    rows = [0.03, 0.17, 0.31, 0.44, 0.56, 0.68, 0.79, 0.9, 0.992]
+    lanes = [-1, -0.58, 0.12, 1]
+    slant = [0.0, 0.05, -0.02, -0.07]
+    nodes_ = [[(u + (slant[j] + R.uniform(-0.012, 0.012) if 0 < i < len(rows) - 1 else 0), s + (R.uniform(-0.06, 0.06) if 0 < j < 3 else 0))
+               for j, s in enumerate(lanes)] for i, u in enumerate(rows)]
+
+    def corner(i, j, k, m):
+        """Inside cell (i, j) at k along, m across."""
+        a, b, c, d = nodes_[i][j], nodes_[i + 1][j], nodes_[i][j + 1], nodes_[i + 1][j + 1]
+        return [(a[q] * (1 - k) + b[q] * k) * (1 - m) + (c[q] * (1 - k) + d[q] * k) * m for q in (0, 1)]
 
     with head(rot=(6, 0, 0)):
         bm = bmesh.new()
-        rings, vcols = [], []
-        rows = 14
-        for i in range(rows + 1):
-            k = i / rows
-            ring_ = []
-            for p in loop[:-1]:
-                q = c + (p - c) * max(0.002, k)
-                ring_.append(bm.verts.new((q + Vector((0, -7 + 0.5 * math.sin(k * 9), 0))) * U))
-                vcols.append(shade(q, k))
-            rings.append(ring_)
-        for a, b in zip(rings, rings[1:]):
-            for j in range(len(a)):
-                j2 = (j + 1) % len(a)
-                bm.faces.new((a[j], a[j2], b[j2], b[j]))
+        vcols = []
+        N = 7
+        for i in range(len(rows) - 1):
+            for j in range(3):
+                u = (rows[i] + rows[i + 1]) / 2 + R.uniform(-0.1, 0.1) + 0.06 * (j - 1)
+                tint = mix(mix(GREEN, SEA, smooth(0.05, 0.45, u)), mix(SKY, VIOLET, smooth(0.72, 1.0, u)), smooth(0.45, 0.85, u))
+                tint = mix(tint, W, R.choice((0.0, 0.05, 0.16, 0.3)))
+                grid = []
+                for a in range(N + 1):
+                    line = []
+                    for b in range(N + 1):
+                        k, m = a / N, b / N
+                        p = inside(*corner(i, j, k, m))
+                        line.append(bm.verts.new((p + Vector((0, -7, 0))) * U))
+                        # each pane is deep at its foot and catches light along the upper edge
+                        lit = max(0.0, 1 - m * 1.5) * (0.35 + 0.65 * k)
+                        col = mix(mix(mix((0, 0, 0, 1), tint, 0.62), tint, 0.3 + 0.7 * k), W, 0.5 * lit ** 1.6)
+                        vcols.append((col[0], col[1], col[2], 0.84 + 0.12 * lit))
+                    grid.append(line)
+                for a in range(N):
+                    for b in range(N):
+                        bm.faces.new((grid[a][b], grid[a + 1][b], grid[a + 1][b + 1], grid[a][b + 1]))
         paint(L.mesh_obj('pane', bm, pane, True).data, vcols)
-        vein = mat('#0FA070', metal=0.4, rough=0.15, coat=1.0, emit='#0C9060', strength=0.35)
-        tube([(p.x, -7.4, p.z) for p in loop[:-1:4]], 1.15, vein, closed=True)
-
-        def inside(u, s):
-            """A point u along the wing, s = -1..1 from its leading to its trailing edge."""
-            base_ = root + axis * (ln * u)
-            hits = sorted((p - base_).dot(side) for p in loop if abs((p - base_).dot(axis)) < ln * 0.03)
-            if not hits:
-                return base_
-            return base_ + side * (hits[0] + (hits[-1] - hits[0]) * (s + 1) / 2)
-
-        for s in (-0.45, 0.12, 0.6):
-            pts = [inside(0.05 + 0.88 * i / 12, s) for i in range(13)]
-            tube([(p.x, -7.6, p.z) for p in pts], 0.55, vein, radii=[1.5 - i * 0.09 for i in range(13)])
-        for i in range(8):
-            u = 0.2 + i * 0.095
-            a, b = inside(u, -1), inside(u + 0.05 * (1 if i % 2 else -1), 1)
-            tube([(a.x, -7.6, a.z), ((a.x + b.x) / 2, -7.6, (a.z + b.z) / 2 + 1), (b.x, -7.6, b.z)], 0.34, vein)
-        # the coloured cell by the tip that every dragonfly wears
-        p, q = inside(0.8, -0.9), inside(0.91, -0.78)
-        tube([(p.x, -8, p.z), (q.x, -8, q.z)], 2.3, rose, radii=[0.9, 1.0])
+        ink = mat('#2A130C', rough=0.9)
+        edge = [(p.x, -7.4, p.z) for p in loop[:-1:20]]
+        tube([(x, -5.4, h) for x, _, h in edge], 2.1, ink, closed=True)
+        n = len(edge)
+        # the leading edge is the stout one
+        tube(edge, 1.35, goldm, closed=True, radii=[1.25 if i < n * 0.45 else 0.85 for i in range(n)])
+        for j in (1, 2):
+            pts = [inside(*corner(min(i, len(rows) - 2), j, 0.0 if i < len(rows) - 1 else 1.0, 0.0)) for i in range(len(rows))]
+            tube([(p.x, -7.8, p.z) for p in pts], 0.8, goldm, radii=[1.3 - 0.09 * i for i in range(len(pts))])
+        for i in range(1, len(rows) - 1):
+            pts = [inside(*nodes_[i][j]) for j in range(4)]
+            tube([(p.x, -7.7, p.z) for p in pts], 0.55, goldm, smooth=False)
+        # the jewel by the tip that every dragonfly wears
+        q = inside(0.845, -0.55)
+        set_stone(3.0, 3.0, rose, goldm, at=(q.x, -9, q.z), sides=8, claws=0)
 
 
 def dragonfly_fore():
@@ -532,48 +634,45 @@ def dragonfly_hind():
     _wing('hind')
 
 
-def _bamboo():
-    cane = noisy(mat('#A8D848', rough=0.2, coat=0.8, emit='#8CC030', strength=0.08), [(0.32, '#7CB82A'), (0.55, '#B0DE50'), (0.75, '#E4F48C')], scale=1.0,
-                 stretch=(3.5, 3.5, 0.35), detail=3)
-    node = mat('#5C9422', rough=0.35, coat=0.5)
-    silk = mat('#F03A7C', rough=0.35, coat=0.5, emit='#D01858', strength=0.12)
-    return cane, node, silk
+def _sprig(points, widths, enamel, goldm):
+    """An enamelled leaf with a gold rib."""
+    loft(points, widths, [w * 0.3 + 0.2 for w in widths], enamel, n=30, sides=18, colors=['#00603C', '#0CA868', '#5CECA8'])
+    mid = spline(points, 9)
+    tube([(p.x, p.y - 1.5, p.z) for p in mid[:-1]], 0.55, goldm, radii=[1.3 - 0.1 * i for i in range(8)])
 
 
 def dragonfly_haft():
-    cane, node, silk = _bamboo()
-    joints = [-86, -56, -30, -6, 17]
+    """Polished cane with gold at every joint, a grip of silk cord and a tassel."""
+    enamel, goldm, rose = _jade()
+    cane = L.worked('#8A4408', '#D07C1C', '#F2AC44', edge='#FFDC90', rough=0.2, coat=0.9, grain='z', strength=0.12, wear=0.4, dirt=0.5)
+    silk = mat('#E01E62', rough=0.32, coat=0.4, emit='#C01050', strength=0.1)
+    silk_d = mat('#A80E48', rough=0.4, coat=0.3)
+    joints = [-86, -41, -23, 1, 17]
     for a, b in zip(joints, joints[1:]):
-        n = 9
-        prof = []
-        for i in range(n):
-            u = i / (n - 1)
-            r = 6.6 + 1.5 * abs(2 * u - 1) ** 5
-            prof.append((r, z(b) + 0.7 + (z(a) - z(b) - 1.4) * u))
-        lathe(prof, cane, sides=48)
+        lathe([(7.2 + 1.5 * abs(2 * i / 12 - 1) ** 5, z(b) + 0.7 + (z(a) - z(b) - 1.4) * i / 12) for i in range(13)], cane, sides=56)
     for y in joints[1:-1]:
-        torus(7.4, 1.35, node, at=(0, 0, z(y)))
-        torus(7.7, 0.6, cane, at=(0, 0, z(y) - 1.8))
-    lathe([(7.4, z(17)), (7.0, z(19.4)), (4.4, z(19.8)), (4.0, z(17))], node, sides=40)
-    # silk binding with a tail of ribbon
-    for i in range(6):
-        torus(7.7, 1.25, silk, at=(0, 0, z(-22 + i * 2.2)))
-    ball(3.6, silk, at=(4.5, -7, z(-16)), detail=4)
-    for pts in ([(5, -7, z(-15)), (12, -8, z(-9)), (12, -8, z(0)), (17, -8, z(7))], [(5, -7, z(-15)), (15, -8, z(-13)), (19, -8, z(-5)), (25, -8, z(-3))]):
-        loft(pts, [1.0, 2.6, 2.8, 2.2], [0.7, 0.7, 0.7, 0.5], silk, n=30, sides=14)
-    # a sprig from the second joint
-    skin = vcol(rough=0.22, coat=0.8, emit=0.14)
-    tube([(-5, -3, z(-29)), (-11, -4, z(-36)), (-15, -5, z(-39))], 1.3, node, radii=[1.2, 1, 0.7])
-    for tipx, tipy in ((-31, -51), (-37, -37), (-27, -25)):
-        a, b = Vector((-14, -5, z(-38))), Vector((tipx, -7, z(tipy)))
-        m = (a + b) / 2 + Vector((0, -1, 3))
-        loft([tuple(a), tuple(m), tuple(b)], [0.8, 3.7, 0.2], [0.6, 0.9, 0.2], skin, n=26, sides=16, colors=['#2C8A24', '#6CCB38', '#D0F47C'])
+        lathe([(7, z(y + 3)), (9.0, z(y + 2.6)), (8.4, z(y + 1.2)), (9.8, z(y)), (8.4, z(y - 1.2)), (9.0, z(y - 2.6)), (7, z(y - 3))], goldm, sides=56)
+    # silk cord wound between two joints, a gold thread crossing it
+    for i in range(9):
+        torus(7.8, 1.3, silk if i % 4 else silk_d, at=(0, 0, z(-19.2 + i * 2.1)))
+    for sign in (1, -1):
+        pts = []
+        for i in range(34):
+            a = sign * i * 0.42 + (0 if sign > 0 else PI)
+            pts.append((9.2 * math.cos(a), 9.2 * math.sin(a), z(-19.6 + i * 17.6 / 33)))
+        tube(pts, 0.6, goldm)
+    lathe([(7.4, z(14.6)), (9.8, z(15.4)), (10.2, z(17.4)), (8.6, z(19.0)), (4.4, z(20.6)), (0.8, z(21))], goldm, sides=56)
+    # a tassel on the right
+    tube([(6, -8, z(-3)), (13, -9, z(-4)), (15.6, -9, z(1))], 1.0, silk)
+    ball(2.7, goldm, at=(15.8, -9, z(2.4)), detail=4)
+    for i in range(5):
+        t = i - 2
+        tube([(15.8 + t * 0.6, -9 - (i % 2), z(4)), (16 + t * 1.2, -9 - (i % 2), z(9)), (16.4 + t * 1.5, -9, z(15 - abs(t)))], 1.05, silk if i % 2 == 0 else silk_d)
 
 
 def dragonfly_leaf():
-    skin = vcol(rough=0.22, coat=0.8, emit=0.2)
-    loft([(0, 0, -17), (1.5, 0, -6), (0.8, 0, 6), (-2, 0, 18)], [0.7, 4.6, 3.8, 0.2], [0.6, 1.1, 0.9, 0.2], skin, n=30, sides=16,
-         colors=['#2C8A24', '#5CC434', '#A0E454', '#DCF88C'])
+    enamel, goldm, rose = _jade()
+    _sprig([(0, 0, -17), (1.5, 0, -6), (0.8, 0, 6), (-2, 0, 18)], [0.7, 5.0, 4.2, 0.2], vcol(rough=0.12, coat=1.0, emit=0.18), goldm)
 
 
 # ====================================================================== RARE: boombox
@@ -582,97 +681,106 @@ CONES = [(-23, -15.4, -5), (25, -15.4, -5)]
 
 
 def _hifi():
-    pink = vcol(rough=0.12, coat=1.0, emit=0.1)
-    hot = enamel_('#FF2A92')
-    teal = enamel_('#0CC4B8')
-    chrome = metal('#E8F0F6', 0.1, None, 0.1, 0.6)
-    dark = mat('#1C1838', rough=0.25, coat=0.8)
-    cream = mat('#FFF6E2', rough=0.2, coat=0.9, emit='#FFF0D0', strength=0.08)
-    lemon = mat('#FFE22E', rough=0.15, coat=1.0, emit='#FFD000', strength=0.2)
-    return pink, hot, teal, chrome, dark, cream, lemon
-
-
-def enamel_(color):
-    return mat(color, rough=0.12, coat=1.0, emit=color, strength=0.1)
+    walnut = L.worked('#642E10', '#B06226', '#E09A48', edge='#F4C47C', rough=0.34, coat=0.45, grain='x', rings=True, strength=0.12)
+    teal = L.worked('#0A5C58', '#17A195', '#34C6B4', edge='#E8C070', metal=0.2, rough=0.16, coat=1.0, wear=0.5, strength=0.03)
+    brass = L.worked('#8A4E0C', '#E8A934', '#FFD774', edge='#FFF0BC', metal=1.0, rough=0.2, coat=0.35, soot='#3A1A08', strength=0.05)
+    dark = mat('#1E0F0A', rough=0.4, coat=0.2)
+    cloth = L.worked('#3C100E', '#8E2A20', '#B4452F', edge='#D4714A', rough=0.7, coat=0.0, relief='pebble', strength=0.5, scale=1.6)
+    paper = mat('#F2DFB4', rough=0.4, coat=0.4)
+    weave = L.worked('#A87A3C', '#E2C080', '#F4DDA8', edge='#FFF0CC', rough=0.75, coat=0.0, relief='pebble', strength=0.5, scale=1.6)
+    sapphire = fresnel('#0F4FC0', '#7CC0FF', emit=0.25, mid='#2478EA')
+    return walnut, teal, brass, dark, cloth, paper, weave, sapphire
 
 
 def boombox_head():
-    pink, hot, teal, chrome, dark, cream, lemon = _hifi()
+    """A walnut case with an enamelled front, brass all round and a sapphire on the aerial."""
+    walnut, teal, brass, dark, cloth, paper, weave, sapphire = _hifi()
     with head(rot=TILT_B):
-        box(90, 27, 52, hot, bevel=8)
-        box(84, 4, 46, teal, at=(0, -12.4, 0), bevel=5)
-        # chrome strip round the front, as on a car
-        for h in (-23.6, 23.6):
-            tube([(-38, -14.2, h), (0, -14.6, h), (38, -14.2, h)], 0.9, chrome)
+        box(90, 27, 52, walnut, bevel=6)
+        box(80, 4, 42.5, teal, at=(0, -12.4, 0), bevel=5)
+        # a brass wire lets the enamel into the wood
+        edge = []
+        for cx, cz, a0 in ((35.5, 16.8, 0), (-35.5, 16.8, 90), (-35.5, -16.8, 180), (35.5, -16.8, 270)):
+            edge += [(cx + 5 * math.cos(math.radians(a0 + k)), -14.0, cz + 5 * math.sin(math.radians(a0 + k))) for k in (0, 45, 90)]
+        tube(edge, 0.95, brass, closed=True)
+        for x in (-42.6, 42.6):
+            for h in (-22.8, 22.8):
+                ball(1.7, brass, at=(x, -12.9, h), detail=3)
         for x, y, h in CONES:
-            cyl(17.6, 3.4, cream, at=(x, y + 1.2, h), rot=(90, 0, 0), bevel=1.2)
-            torus(16.6, 1.5, chrome, at=(x, y - 0.6, h), rot=(90, 0, 0))
+            cyl(17.6, 3.4, dark, at=(x, y + 1.2, h), rot=(90, 0, 0), bevel=1.2)
+            torus(16.8, 1.9, brass, at=(x, y - 0.6, h), rot=(90, 0, 0))
             for i in range(6):
                 a = TAU * (i + 0.5) / 6
-                ball(1.0, dark, at=(x + 16.6 * math.cos(a), y - 2.0, h + 16.6 * math.sin(a)), detail=2)
+                ball(1.05, dark, at=(x + 16.8 * math.cos(a), y - 2.4, h + 16.8 * math.sin(a)), detail=2)
         # the deck: window, two reels, a cassette with a label
-        box(15.5, 4, 20, chrome, at=(1, -14.4, -5.6), bevel=2.2)
+        box(15.5, 4, 20, brass, at=(1, -14.4, -5.6), bevel=2.2)
         box(12.5, 3, 16.4, dark, at=(1, -15.9, -5.6), bevel=1.6)
-        box(10.6, 1.6, 9.8, lemon, at=(1, -17.3, -3.4), bevel=1.0)
+        box(10.6, 1.6, 9.8, paper, at=(1, -17.3, -3.4), bevel=1.0)
         for x in (-1.4, 3.4):
-            torus(1.7, 0.6, cream, at=(x, -18.5, -3.2), rot=(90, 0, 0))
-        for i, c in enumerate((hot, cream, cream)):
+            torus(1.7, 0.6, brass, at=(x, -18.5, -3.2), rot=(90, 0, 0))
+        for i, c in enumerate((cloth, brass, brass)):
             box(3.0, 2.2, 2.4, c, at=(-3 + i * 4, -17.4, -11.2), bevel=0.6)
         # the dark display the game lights up, dials either side
-        box(43, 3.4, 11, chrome, at=(1, -14.2, 16), bevel=2.4)
+        box(43, 3.4, 11, brass, at=(1, -14.2, 16), bevel=2.4)
         box(40, 2.8, 8.4, dark, at=(1, -15.6, 16), bevel=1.6)
         for x in (-32, 34):
-            cyl(5.4, 5, chrome, at=(x, -15.6, 16), rot=(90, 0, 0), bevel=1.2)
-            cyl(4.2, 5.4, lemon if x > 0 else hot, at=(x, -16.4, 16), rot=(90, 0, 0), bevel=1.0)
-            box(1.1, 1, 4, cream, at=(x, -19.2, 17.4), bevel=0.4)
-        # the end that strikes: one big bass speaker
-        cyl(22.4, 5, chrome, at=(-45.5, 0, 0), rot=(0, 90, 0), bevel=1.6)
-        lathe([(20.4, 0), (20.0, 2.6), (17.4, 3.6), (15, 2.0), (6.6, -2.0), (6.2, -1.6), (4.6, 1.2), (0.4, 2.4)], teal, at=(-47.6, 0, 0), rot=(0, -90, 0))
-        torus(17.8, 1.6, lemon, at=(-50.4, 0, 0), rot=(0, 90, 0))
-        # handle, buttons along the top, aerial
-        tube([(-33, 0, 24), (-33, 0, 37), (-26, 0, 43), (0, 0, 44), (26, 0, 43), (33, 0, 37), (33, 0, 24)], 3.6, teal)
-        cyl(5.2, 35, cream, at=(0, 0, 43.8), rot=(0, 90, 0), bevel=2.2)
-        for x in (-11, 0, 11):
-            torus(5.3, 0.9, hot, at=(x, 0, 43.8), rot=(0, 90, 0))
-        for i, c in enumerate((lemon, cream, teal, cream)):
+            L.gear(5.6, 18, 5, brass, at=(x, -15.6, 16), rot=(0, 0, 0))
+            cyl(4.0, 5.4, walnut, at=(x, -16.4, 16), rot=(90, 0, 0), bevel=1.0)
+            box(1.1, 1, 4, brass, at=(x, -19.2, 17.4), bevel=0.4)
+        # the end that strikes: one big bass speaker, cloth in a brass hoop
+        cyl(22.4, 5, brass, at=(-45.5, 0, 0), rot=(0, 90, 0), bevel=1.6)
+        lathe([(20.4, 0), (20.0, 2.6), (17.4, 3.6), (15, 2.0), (6.6, -2.0), (6.2, -1.6)], cloth, at=(-47.6, 0, 0), rot=(0, -90, 0))
+        lathe([(6.8, -2.0), (6.2, -0.6), (4.6, 1.4), (0.4, 2.6)], brass, at=(-47.6, 0, 0), rot=(0, -90, 0))
+        torus(17.8, 1.7, brass, at=(-50.4, 0, 0), rot=(0, 90, 0))
+        # handle, keys along the top, aerial
+        tube([(-33, 0, 24), (-33, 0, 37), (-26, 0, 43), (0, 0, 44), (26, 0, 43), (33, 0, 37), (33, 0, 24)], 3.3, brass)
+        for x in (-33, 33):
+            lathe([(6.6, 24), (6.4, 27.4), (4.4, 29.2), (3.4, 31)], brass, at=(x, 0, 0), sides=32)
+        lathe([(4.2, -17.5), (5.3, -15), (5.7, 0), (5.3, 15), (4.2, 17.5)], walnut, at=(0, 0, 43.8), rot=(0, 90, 0))
+        for x in (-17.2, 17.2):
+            torus(4.9, 1.2, brass, at=(x, 0, 43.8), rot=(0, 90, 0))
+        for i, c in enumerate((brass, paper, paper, paper)):
             box(7, 7, 4.5, c, at=(-13.5 + i * 9, -4, 27.4), bevel=1.4)
         base_, tip = Vector((40, 6, 25)), Vector((57, 6, 73))
-        ball(4.2, chrome, at=tuple(base_), detail=4)
+        ball(4.2, brass, at=tuple(base_), detail=4)
         for a, b, r in ((0, 0.45, 1.7), (0.4, 0.75, 1.25), (0.7, 1.0, 0.85)):
-            tube([tuple(base_.lerp(tip, a)), tuple(base_.lerp(tip, b))], r, chrome)
-        ball(3.4, hot, at=tuple(tip), detail=4)
-        # rubber feet and the cable's collar
-        lathe([(10.4, -25), (11.4, -28), (9.8, -33), (7.4, -35)], chrome, sides=48)
+            tube([tuple(base_.lerp(tip, a)), tuple(base_.lerp(tip, b))], r, brass)
+        ball(3.4, sapphire, at=tuple(tip), detail=4)
+        # the collar the haft goes into
+        lathe([(10.4, -25), (11.4, -28), (9.8, -33), (7.4, -35)], brass, sides=48)
 
 
 def boombox_cone():
-    """One speaker cone: the game swells it to the beat."""
-    pink, hot, teal, chrome, dark, cream, lemon = _hifi()
+    """One speaker cone, cloth round a sapphire: the game swells it to the beat."""
+    walnut, teal, brass, dark, cloth, paper, weave, sapphire = _hifi()
     with head(rot=TILT_B, at=(0, 0, -HZ)):
-        lathe([(15.6, 0), (15.3, 1.6), (13.6, 2.6), (12.0, 1.4), (5.4, -2.6)], hot, rot=(90, 0, 0))
-        torus(14.0, 1.3, dark, at=(0, -1.8, 0), rot=(90, 0, 0))
-        for r in (11.0, 8.6):
-            torus(r, 0.35, lemon, at=(0, -0.2 + (11 - r) * 0.35, 0), rot=(90, 0, 0))
-        ball(5.9, chrome, at=(0, 0.6, 0), scale=(1, 0.62, 1), detail=5)
+        lathe([(15.6, 0), (15.3, 1.6), (13.6, 2.6), (12.0, 1.4), (5.4, -2.6)], weave, rot=(90, 0, 0))
+        torus(14.6, 1.0, brass, at=(0, -1.9, 0), rot=(90, 0, 0))
+        torus(9.6, 0.5, brass, at=(0, 0.3, 0), rot=(90, 0, 0))
+        torus(5.7, 1.2, brass, at=(0, 0.4, 0), rot=(90, 0, 0))
+        ball(5.3, sapphire, at=(0, 0.4, 0), scale=(1, 0.7, 1), detail=5)
 
 
 def boombox_note():
-    pink, hot, teal, chrome, dark, cream, lemon = _hifi()
+    brass = _hifi()[2]
     for x, h in ((-7, -8), (8, -5)):
-        ball(5.4, lemon, at=(x, 0, h), scale=(1.15, 0.7, 0.86), rot=(0, 20, 0), detail=4)
-        tube([(x + 4.8, 0, h + 1), (x + 4.8, 0, h + 20)], 1.3, lemon)
-    loft([(-2.8, 0, 12), (12.8, 0, 15)], [2.6, 2.6], [1.6, 1.6], lemon, n=8, sides=14)
+        ball(5.4, brass, at=(x, 0, h), scale=(1.15, 0.7, 0.86), rot=(0, 20, 0), detail=4)
+        tube([(x + 4.8, 0, h + 1), (x + 4.8, 0, h + 20)], 1.3, brass)
+    loft([(-2.8, 0, 12), (12.8, 0, 15)], [2.6, 2.6], [1.6, 1.6], brass, n=8, sides=14)
 
 
 def boombox_haft():
-    """A coiled cable, stretched over a teal rod, down to its chrome plug."""
-    pink, hot, teal, chrome, dark, cream, lemon = _hifi()
-    cyl(4.6, 58, teal, at=(0, 0, z(-26)), bevel=0.8)
-    tube(helix(z(-47), z(1), 6.0, 10.5, n=210), 2.15, hot, res=3)
-    lathe([(5.6, z(1)), (8.4, z(2.4)), (8.8, z(6)), (7.8, z(14)), (6.6, z(16))], dark, sides=48)
-    for y in (6.4, 9, 11.6):
-        torus(8.2 - (y - 6) * 0.1, 0.9, hot, at=(0, 0, z(y)))
-    lathe([(5.6, z(15.6)), (5.8, z(18)), (4.0, z(18.6)), (4.0, z(27.4)), (4.6, z(28)), (4.6, z(29.4)), (3.0, z(31)), (4.0, z(33)), (0.6, z(37))], chrome, sides=40)
+    """Walnut bound in oxblood leather, down to the brass plug it all runs from."""
+    walnut, teal, brass, dark, cloth, paper, weave, sapphire = _hifi()
+    hide = L.worked('#46190A', '#984018', '#C4662C', edge='#E49C58', rough=0.55, coat=0.12, relief='pebble', strength=0.3, soot='#1C0905', reach=3.0)
+    cyl(5.6, 58, walnut, at=(0, 0, z(-26)), bevel=0.8)
+    L.binding(z(-1), z(-44), 6.7, 6.3, 6.4, hide, lap=1.3)
+    for y in (-45.6, -0.4):
+        torus(6.7, 1.7, brass, at=(0, 0, z(y)))
+    lathe([(5.6, z(0.4)), (8.2, z(1.8)), (8.8, z(5)), (7.9, z(13.4)), (6.6, z(15.8))], teal, sides=48)
+    for y in (2.6, 13.6):
+        torus(8.3 - (y - 2) * 0.05, 0.9, brass, at=(0, 0, z(y)))
+    lathe([(5.6, z(15.6)), (5.8, z(18)), (4.0, z(18.6)), (4.0, z(27.4)), (4.6, z(28)), (4.6, z(29.4)), (3.0, z(31)), (4.0, z(33)), (0.6, z(37))], brass, sides=40)
     torus(4.1, 0.8, dark, at=(0, 0, z(22)))
 
 
@@ -694,54 +802,111 @@ def fuse(objs, material, voxel=1.1, rounds=14):
     return out
 
 
+def cut_in(m):
+    """Darken a worked material by its 'col' attribute: paint left behind in carved lines."""
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    p = nodes['Principled BSDF']
+    at = nodes.new('ShaderNodeAttribute')
+    at.attribute_name = 'col'
+    was = p.inputs['Base Color'].links[0].from_socket
+    links.new(L._mix(nodes, links, was, at.outputs['Color'], 1.0, 'MULTIPLY'), p.inputs['Base Color'])
+    return m
+
+
+def scales(x, y, w, h):
+    """Overlapping feathers, tips to the right: 0 on a feather, 1 in the line round it."""
+    best = 0.0
+    r = h * 1.25
+    for row in range(int(x // h) - 2, int(x // h) + 2):  # the row nearer the head lies on top
+        off = w / 2 if row % 2 else 0.0
+        k = round((y - off) / w)
+        d = r - math.hypot(x - row * h, (y - off - k * w) * h * 2.2 / w)
+        if d > 0:
+            best = 1 - smooth(0.25, 1.35, d)
+            break
+    return best
+
+
 def rubberduck_body():
-    rubber = mat('#FFE60F', rough=0.2, coat=0.9, emit='#FFD800', strength=0.12)
-    beak = mat('#FF7A12', rough=0.18, coat=0.9, emit='#FF5A00', strength=0.12)
-    ink = mat('#141020', rough=0.05, coat=1.0)
-    white = mat('#FFFFFF', rough=0.12, coat=1.0, emit='#FFFFFF', strength=0.08)
-    blue = mat('#1E7CF0', rough=0.12, coat=1.0, emit='#0A60E0', strength=0.1)
+    """A decoy carved from one block and lacquered: the feathers are cut, not moulded."""
+    def lacquer(dark, main, light, axis='x', **kw):
+        return L.worked(dark, main, light, edge='#F6D79A', rough=0.24, coat=0.85, grain=axis, strength=0.08, soot='#5A2A0A',
+                        **{'wear': 0.5, 'dirt': 0.6, 'reach': 4.0, 'rings': True, **kw})
+
+    honey = cut_in(lacquer('#F2C25A', '#FBBC26', '#FFDA5C', scale=0.9))
+    bill = lacquer('#B24406', '#E4660A', '#F28C24', rings=False)
+    walnut = L.worked('#50240C', '#9A541E', '#CC8436', edge='#E6AE62', rough=0.36, coat=0.3, grain='z', strength=0.12)
+    brass = L.worked('#7E4A10', '#D29A38', '#EFC66C', edge='#FBE6B0', metal=1.0, rough=0.26, coat=0.3, soot='#3A1A08', strength=0.06)
+    bead = mat('#160C08', rough=0.05, coat=1.0)
+    line = Vector((0.40, 0.20, 0.06))  # what is left of the colour in a cut
+
     with head(rot=(7, 0, 16)):
         body = loft([(-31, 0, -13), (-24, 0, -15), (-8, 0, -20), (12, 0, -20), (29, 0, -13), (41, 0, 0), (49, 0, 13)],
-                    [6, 17, 26, 27, 21, 10.5, 1.6], [6, 17, 25, 26, 20, 10, 1.6], rubber, n=60, sides=40)
-        neck = ball(17.5, rubber, at=(-16, 0, 1), scale=(1, 1, 1.1))
-        skull = ball(23.5, rubber, at=(-20, 0, 21), scale=(1.03, 0.98, 1))
-        fuse([body, neck, skull], rubber)
+                    [6, 17, 26, 27, 21, 10.5, 1.6], [6, 17, 25, 26, 20, 10, 1.6], honey, n=60, sides=40)
+        neck = ball(17.5, honey, at=(-16, 0, 1), scale=(1, 1, 1.1))
+        skull = ball(23.5, honey, at=(-20, 0, 21), scale=(1.03, 0.98, 1))
+        block = fuse([body, neck, skull], honey, voxel=0.62, rounds=26)
+        me = bpy.data.meshes.new_from_object(block.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        block.modifiers.clear()
+        block.data = me
+        cols = []
+        normals = [v.normal.copy() for v in me.vertices]  # read first: moving a point makes Blender count them all again
+        for v, out in zip(me.vertices, normals):
+            q = v.co / U
+            # breast feathers fade out towards the back, the tail has three long cuts
+            on = smooth(-37, -30, q.x) * (1 - smooth(-15, -5, q.x)) * smooth(-37, -30, q.z) * (1 - smooth(-9, -3, q.z))
+            g = on * scales(q.x + 40, q.z, 8.6, 6.4)
+            along = smooth(30, 35, q.x) * (1 - smooth(46, 48, q.x))
+            mid = (q.x - 29) * 1.13 - 15
+            for d in (-5.0, 0.6, 6.0):
+                g = max(g, along * (1 - smooth(0.3, 1.0, abs(q.z - mid - d * (49 - q.x) / 16))))
+            v.co -= out * (0.9 * g * U)
+            cols.append((*(Vector((1, 1, 1)).lerp(line, g * 0.85)), 1))
+        paint(me, cols)
         # a curl of feathers on the crown
         for d, ln in ((-7, 9), (0, 13), (7, 9)):
-            loft([(-19, 0, 41), (-17 + d * 0.5, 0, 46), (-12 + d, 0, 44 + ln * 0.7)], [3.4, 3.0, 0.7], [3.2, 2.8, 0.7], rubber, n=18, sides=16)
-        # wings pressed into the sides
+            o = loft([(-19, 0, 41), (-17 + d * 0.5, 0, 46), (-12 + d, 0, 44 + ln * 0.7)], [3.4, 3.0, 0.7], [3.2, 2.8, 0.7], honey, n=18, sides=16,
+                     colors=['#FFFFFF', '#FFFFFF'])
+        # wings in relief: small feathers at the shoulder, four long ones behind
         for s in (-1, 1):
-            loft([(-10, s * 24, -13), (4, s * 28.5, -15), (19, s * 25, -9), (31, s * 19, 2)], [6, 13, 10.5, 1.4], [3, 5, 4.4, 1.2], rubber,
-                 n=40, sides=26, normal=(0, s, 0))
-            tube([(6, s * 32.6, -22), (15, s * 30.4, -18), (22, s * 27, -12)], 0.9, mat('#E8B800', rough=0.3), radii=[0.4, 1, 0.4])
-        # a smiling beak
-        loft([(-38, 0, 15.6), (-45, 0, 15.6), (-52, 0, 15.2), (-57, 0, 16.6)], [11.5, 11.5, 9.0, 3.0], [4.2, 3.7, 2.8, 1.4], beak, n=36, sides=30, normal=(0, 0, 1))
-        loft([(-38, 0, 10), (-45, 0, 9.4), (-51, 0, 10.4)], [9.4, 8.6, 3.0], [3.6, 3.0, 1.2], beak, n=26, sides=28, normal=(0, 0, 1))
-        for s in (-1,):  # the far eye would only show as a bump on the brow
-            ball(6.6, white, at=(-31.5, s * 16.4, 27), scale=(0.72, 0.66, 1.05), rot=(0, 0, s * -32), detail=5)
-            ball(4.9, ink, at=(-33.6, s * 18.6, 26.6), scale=(0.72, 0.62, 1.05), rot=(0, 0, s * -32), detail=5)
-            ball(1.6, glow('#FFFFFF', 1.6), at=(-35.6, s * 21.2, 29.6), detail=3)
-            ball(4.0, mat('#FF9A3C', rough=0.3, emit='#FF7A20', strength=0.2), at=(-24.5, s * 21.8, 15.6), scale=(1, 0.35, 0.72), rot=(0, 0, s * -14), detail=4)
-        # suds where the brush handle goes in
-        R = seeded(6)
-        for i in range(22):
-            a = TAU * i / 11 + (0.3 if i > 10 else 0)
-            q = 13.5 if i > 10 else 10
-            ball(R.uniform(4.2, 6.6), white, at=(2 + q * math.cos(a), q * math.sin(a), -45 - (0 if i > 10 else 5)), detail=4)
-        for x, y, h, r in ((-14, -14, -40, 4.4), (17, -13, -41, 5.0), (21, -9, -36.5, 3.2)):
-            ball(r, white, at=(x, y, h), detail=4)
-    # the handle of a bath brush, striped like a deckchair
-    band = vcol(rough=0.1, coat=1.0, emit=0.1)
-    bl, wh = lin('#1470F0'), lin('#FFFFFF')
+            path = spline([(-10, s * 23.4, -13), (4, s * 28, -15), (19, s * 24.6, -9), (31, s * 18.6, 2)], 101)
+            wide, thick = interp([6, 13, 10.5, 1.4], 101), interp([3, 5, 4.4, 1.2], 101)
 
-    def stick(u, v):
-        a, y = v * TAU, -32 + 40 * u
-        r = 6.4 + 1.2 * smooth(0.4, 1, u)
-        return (r * math.cos(a), r * math.sin(a), z(y)), bl if ((y + 32) / 6.7) % 2 < 1 else wh
+            def wing(u, v):
+                a = v * TAU
+                i = min(100, int(u * 100 + 0.5))
+                p, w = path[i], wide[i]
+                t = path[min(100, i + 1)] - path[max(0, i - 1)]
+                up = Vector((-t.z, 0, t.x)).normalized()
+                k = math.cos(a)
+                g = (1 - smooth(0.40, 0.47, u)) * scales(u * 46 + 3, k * w, 7.6, 6.2)
+                for e in (-0.52, 0.0, 0.52):
+                    g = max(g, smooth(0.44, 0.5, u) * (1 - smooth(0.4, 1.15, abs(k - e) * w)))
+                g = max(g, 1 - smooth(0.5, 1.4, abs(u - 0.45 + 0.05 * k * k) * 46)) * smooth(0.05, 0.14, 1 - abs(k))
+                g *= smooth(0.0, 0.08, u) * (1 - smooth(0.93, 1.0, u))
+                q = p + up * (w * k) + Vector((0, 1, 0)) * (thick[i] * math.sin(a) - (s * 1.0 * g if s * math.sin(a) > 0 else 0))
+                return tuple(q), (*(Vector((1, 1, 1)).lerp(line, g * 0.85)), 1)
 
-    surface(240, 48, stick, band)
-    lathe([(7.4, z(7.4)), (9.4, z(9)), (9.4, z(12)), (7.2, z(13.6))], blue, sides=48)
-    torus(8.2, 3.4, blue, at=(0, 0, z(22.5)), rot=(90, 0, 0))
+            surface(220, 200, wing, honey)
+        # the bill, in orange lacquer
+        loft([(-38, 0, 15.6), (-45, 0, 15.6), (-52, 0, 15.2), (-57, 0, 16.6)], [11.5, 11.5, 9.0, 3.0], [4.2, 3.7, 2.8, 1.4], bill, n=36, sides=30, normal=(0, 0, 1))
+        loft([(-38, 0, 10), (-45, 0, 9.4), (-51, 0, 10.4)], [9.4, 8.6, 3.0], [3.6, 3.0, 1.2], bill, n=26, sides=28, normal=(0, 0, 1))
+        ball(0.9, bead, at=(-46.5, -6.4, 18.4), detail=3)
+        # a glass eye set in brass; the far one would only show as a bump on the brow
+        torus(5.2, 1.0, brass, at=(-32.0, -17.4, 27), rot=(90, 0, -34), scale=(0.86, 1.05, 1))
+        ball(4.9, bead, at=(-32.0, -17.2, 27), scale=(0.86, 0.6, 1.05), rot=(0, 0, -34), detail=5)
+        ball(1.4, glow('#FFF6E4', 1.4), at=(-34.0, -20.2, 29.4), detail=3)
+        # a brass ring for a collar
+        torus(19.2, 2.4, brass, at=(-16.8, 0, 2.0), rot=(0, 8, 0))
+        # the turned cup it stands on
+        lathe([(9, -34), (13.6, -37), (16.6, -40.4), (17.2, -43), (15.2, -46.4), (11.4, -49.6), (8.4, -54)], walnut, at=(2, 0, 0), sides=64)
+        torus(16.6, 1.6, brass, at=(2, 0, -42.4))
+    # the haft: turned walnut, brass at both ends and a ring to hang it by
+    lathe([(6.6, z(-34)), (6.4, z(-30)), (7.6, z(-27)), (7.6, z(-25.6)), (6.0, z(-22)), (6.2, z(-14)), (7.4, z(-5)), (7.7, z(0)), (7.0, z(5)), (6.4, z(8))],
+          walnut, sides=56)
+    torus(6.9, 1.1, brass, at=(0, 0, z(-29.4)))
+    lathe([(7.4, z(6.4)), (9.2, z(8)), (9.4, z(9.6)), (9.2, z(11.6)), (7.2, z(13.6)), (4, z(15))], brass, sides=48)
+    torus(8.2, 3.2, brass, at=(0, 0, z(22.5)), rot=(90, 0, 0))
 
 
 # ====================================================================== the catalogue

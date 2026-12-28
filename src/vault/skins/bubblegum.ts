@@ -15,7 +15,7 @@ export default {
   meta,
   voice: 'glass',
   motes: 'bubble',
-  trail: TRAIL(['#ff1f86', '#35c8ff', '#fff2fa'], 'bubble', 10),
+  trail: TRAIL(['#c01e50', '#ffc53f', '#fff2e0'], 'bubble', 10),
   draw(p) {
     const c = p.ctx;
     if (p.flash > 0.5 && !p.ghost) jolted = p.t;
@@ -27,7 +27,7 @@ export default {
       power = 0.28;
     }
     const amp = p.still ? 0 : power * Math.exp(-age * 2.6);
-    if (!p.ghost) soft(c, 0, -90, 74, '#ff4aa6', 0.28 + 0.05 * Math.sin(p.t * 2));
+    if (!p.ghost) soft(c, 0, -90, 74, '#d8345f', 0.24 + 0.05 * Math.sin(p.t * 2));
     at(p, 'haft');
     head(p, () => {
       headPart(p, 3.6);
@@ -43,14 +43,14 @@ export default {
       at(p, 'glass');
     });
     if (p.ghost) return;
-    glints(p, [[-14, -112], [24, -122], [27, -48], [-46, -92]], 6, '#ffd0ea');
+    glints(p, [[-14, -112], [24, -122], [27, -48], [-46, -92]], 6, '#ffeccc');
   },
   impact(c, _seed, age, u) {
-    slam(c, age, u, '#ff5cb4', 96);
+    slam(c, age, u, '#ee5c84', 96);
     if (age < 0.6) {
       const k = 1 - age / 0.6;
-      ring(c, 0, u * 12, u * (26 + 230 * age), u * 7 * k, '#ff3c9c', k, 0.42);
-      ring(c, 0, u * 12, u * (12 + 160 * age), u * 4 * k, '#8fe0ff', k, 0.42);
+      ring(c, 0, u * 12, u * (26 + 230 * age), u * 7 * k, '#d02a5c', k, 0.42);
+      ring(c, 0, u * 12, u * (12 + 160 * age), u * 4 * k, '#ffc53f', k, 0.42);
     }
     bounce(0, 0, age, 1.12, 15, 330 * u, 1150 * u, u * 34, 58, (x, y, k, i) => {
       const part = GUMS[i % 3]!;
@@ -60,6 +60,6 @@ export default {
       const s = u * (0.72 + 0.3 * hash(i + 58)) * Math.min(1, k * 5);
       c.drawImage(img, x - (b[2] / 2) * s, y - (b[3] / 2) * s, b[2] * s, b[3] * s);
     });
-    sparks(c, age, u, 'star', ['#ff8ac6', '#ffffff'], 10, 300, 3.4, 0.5, 300, 59);
+    sparks(c, age, u, 'star', ['#ffc53f', '#fff4dc'], 10, 300, 3.4, 0.5, 300, 59);
   },
 } satisfies SkinModule;

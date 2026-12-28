@@ -1,553 +1,630 @@
 /**
- * Upgrade details for Power, Fortune and Buddy: the thing itself on a lit stage, now against next on
- * two cards, a road of what comes at which level in pictures, and one big button.
- * Buying updates everything in place, so the animation is never cut off. Styles: upgrade.css.
+ * The upgrade sheet for Power, Fortune and Buddy, read in one glance: the thing itself on its stage, one line
+ * from what it does now to what it will do, the next prize with the steps to it, and one button. Everything else
+ * (odds, pay of a Perfect, limits, all prizes) is one card behind "Details", which stands over the same room, so
+ * the sheet never grows. Buying brings the parts up to date in place and the thing on the stage answers.
  */
-import { stepOf } from '../buddy/mastery';
+import { buddyModule } from '../buddy/cast';
+import { buddyReady, drawBuddyModule } from '../buddy/draw';
+import { masteryProgress } from '../buddy/mastery';
 import { getBuddy } from '../buddy/roster';
-import { drawShowcase } from '../buddy/stage';
+import { getTier } from '../data/catalog';
 import { UPGRADE_INFO } from '../data/rewards';
 import {
-  buddyChipMax, buddyFullBonus, chiselInterval, GRADE_MULT, HAMMER_LOOK_LEVELS,
-  hammerVisual, heavyMult, LUCK_MAX, MILESTONE_EVERY, MILESTONE_GEMS, niceCoins, POWER_CAPS, POWER_STEP,
-  POWER_SURGE_EVERY, POWER_SURGE_MULT, RARITY_MULT,
-  rarePercent, rarityOdds, upgradeCap,
+  buddyChipMax, chiselInterval, FORTUNE_STAR_PLACE, GRADE_MULT, HAMMER_LOOK_LEVELS, hammerVisual, heavyMult, LUCK_MAX,
+  MILESTONE_EVERY, MILESTONE_GEMS, niceCoins, nextMilestone, POWER_CAPS, POWER_SURGE_EVERY, POWER_SURGE_MULT, priceTo, RARITY_MULT, rarityOdds,
 } from '../game/balance';
-import { drawBuddyPreview } from '../render/buddyArt';
+import { RADIANT_ODDS, RADIANT_PAY, radiantOpen } from '../game/radiant';
+import { drawBuddy } from '../render/buddyArt';
 import { drawGeodePreview } from '../render/geodeRenderer';
+import { BANDS_AT, dressMallet, RUNE_AT, setEarlyPower } from '../render/hammerDesigns';
 import { setHammerForce } from '../render/hammerElement';
+import { FOOT, ROOM } from '../render/hammerSheets';
+import { sprite } from '../render/sprites';
+import { ANSWER_TIME, hopAt, liftAt, paintHeat, paintLanding, paintSeam, swingAt } from '../render/upgradeAnswer';
 import { formatNum, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Rarity, UpgradeKind } from '../shared/types';
 import { drawStageHammer, wornSkin } from '../vault/skinArt';
-import './upgrade.css';
-import { pedestalBase, sparkle, spriteImg } from './art';
-import { burst, button, centreIn, el, flyIcons, holdRepeat, pop, reducedMotion, setClass, setText } from './dom';
+import { glow, pedestalBase, spriteImg } from './art';
+import { animate, centreIn, el, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
-import { buddyIcon, checkIcon, cloverIcon, coinIcon, crackIcon, gemIcon, geodeIcon, hammerIcon, lockIcon, toIcon, trophyIcon } from './icons';
-import { bar as kitBar, divider } from './kit';
-import { atLimit, bonusText, coinsPerCrack, levelOfMax, oddsBar, percentText, secondsText, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
+import { drawStand, drawStanding, setUp, STAND_LOW } from './hammerStand';
+import { buddyIcon, coinIcon, gemIcon, hammerIcon, starIcon, toIcon } from './icons';
+import { button as kitButton, stateLine } from './kit';
+import { malletPicture } from './mallet';
+import { atLimit, coinsPerCrack, percentText, secondsText, UPGRADE_LOOK, upgradeLevel } from './text';
+import './upgrade.css';
+import { GEMS_HOME, gainText, holdToBuy, leadForm, leadPicture, payCoins, payGems, rollHtml, worthText } from './upgradeShow';
 
+type Paint = CanvasRenderingContext2D;
+
+/** From this Power on, one press may also buy every level up to the next surge. */
+const BULK_FROM = 60;
+const BULK_STEP_MS = 90;
+/** Buys closer together than this count as one: the thing on the stage answers them together. */
+const TOGETHER_S = 0.9;
+/** Where the rug lies in the picture of the room, as a share of its height. */
+const RUG = 0.71;
 const RARITIES: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
+/** From the top of the preview rock to the foot of its pedestal, and from its middle down, in radii. */
+const ROCK_TALL = 1.95;
+const ROCK_FOOT = 1.23;
+const SURGE = `+${Math.round((POWER_SURGE_MULT - 1) * 100)}% coins`;
+const RADIANT_HUE = '#FF9FE4';
 
-const BUDDY_CAP = upgradeCap('chisel');
-const EVOLVE_AT = HAMMER_LOOK_LEVELS.slice(1).map((l) => l.level);
-
-const EXPLAIN: Record<UpgradeKind, string> = {
-  hammer:
-    `Each level adds ${Math.round(POWER_STEP * 100)}% of this place's base pay, and every ${POWER_SURGE_EVERY}th level ` +
-    `multiplies all of it by ${POWER_SURGE_MULT}. The hammer evolves at Power ${EVOLVE_AT.join(', ')}.`,
-  luck:
-    `Each level adds more Rare, Epic and Mythic geodes, from ${rarePercent(1)}% up to ${rarePercent(LUCK_MAX)}%. ` +
-    `They pay ${RARITY_MULT.RARE}×, ${RARITY_MULT.EPIC}× and ${RARITY_MULT.MYTHIC}×. ` +
-    'Some rocks hide a rarer crystal than they show. The odds stay the same.',
-  chisel:
-    `Buddies chip the waiting rock: ${buddyChipMax(1)} to ${buddyChipMax(BUDDY_CAP)} chips, worth ` +
-    `${bonusText(buddyFullBonus(1))} to ${bonusText(buddyFullBonus(BUDDY_CAP))} more pay on that rock. ` +
-    'Only your hit opens it, and nothing is earned while you are away.',
-};
-
-// ---------- the workbench ----------
-
-/** The next new look of the hammer after `level`, if there is one. Buddies come out of eggs, not with levels. */
-function nextForm(kind: UpgradeKind, level: number): { level: number; name: string } | undefined {
-  if (kind === 'hammer') return HAMMER_LOOK_LEVELS.find((l) => l.level > level);
-  return undefined;
+// ====================================================================== the stage
+/** The hammer room, painted once: it holds still. */
+function roomPicture(ctx: SheetContext): HTMLCanvasElement {
+  const canvas = el('canvas', 'uw-room');
+  let seen = 0;
+  // the loop only asks whether it is due; the picture itself is painted when the room arrives or the sheet changes size
+  const paint = (c: Paint, w: number, h: number): void => {
+    const room = sprite(ROOM.room);
+    if (!room) return;
+    const floor = h * 0.83;
+    const k = Math.max(w / room.naturalWidth, floor / (room.naturalHeight * RUG), (h - floor) / (room.naturalHeight * (1 - RUG)));
+    c.drawImage(room, w / 2 - (room.naturalWidth * k) / 2, floor - room.naturalHeight * k * RUG, room.naturalWidth * k, room.naturalHeight * k);
+    const lamp = sprite(ROOM.lamp);
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 0.9;
+    if (lamp) c.drawImage(lamp, w / 2 - h * 0.85, h * 0.42 - h * 0.85, h * 1.7, h * 1.7);
+  };
+  const look = (): void => {
+    const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+    const ready = !!sprite(ROOM.room) && !!sprite(ROOM.lamp);
+    const key = ready ? w * 10_000 + h : 0;
+    if (w < 2 || h < 2 || !key) return void window.setTimeout(() => canvas.isConnected && look(), 60);
+    if (key === seen) return;
+    seen = key;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const c = canvas.getContext('2d');
+    if (!c) return;
+    c.scale(dpr, dpr);
+    paint(c, w, h);
+  };
+  const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(look) : null;
+  watch?.observe(canvas);
+  ctx.onDrop(() => watch?.disconnect());
+  return canvas;
 }
 
-const formName = (level: number): string =>
-  [...HAMMER_LOOK_LEVELS].reverse().find((l) => level >= l.level)?.name ?? HAMMER_LOOK_LEVELS[0]!.name;
+interface Stage {
+  node: HTMLElement;
+  /** Whatever stands on it got better. */
+  answer(big: boolean): void;
+  /** The gems of a full row park beside it and go up into a purse that shows for that moment. */
+  prize(from: { x: number; y: number }): void;
+  sync(): void;
+}
 
-/** The upgrade in the flesh. The pictures read the level as they draw, so buying changes them at once. */
-function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(): void } {
+function stage(ctx: SheetContext, kind: UpgradeKind): Stage {
   const { engine } = ctx;
-  const look = UPGRADE_LOOK[kind];
-  // the light is CSS: the canvas only draws the thing itself
-  const node = el('div', `uw-stage is-${kind}`, '<i class="uw-beams"></i><i class="uw-lamp"></i>');
-  node.style.setProperty('--hue', look.hue);
-  node.style.setProperty('--deep', look.deep);
-  const plate = el('div', 'uw-plate', '<small>Level</small><b></b>');
-  const seal = el('i', 'uw-seal', 'MAX');
+  const node = el('div', `uw-stage is-${kind}`);
+  const pill = el('b', 'uw-level');
+  pill.dataset.testid = 'detail-level';
+  /** Seconds into the answer, by the clock of the art loop, and until the next one starts. */
+  let since = 99;
+  let wait = -1;
+  let owed = false;
+  let last = 0;
+  let big = false;
+  /** What the odds and the level take of Fortune's stage. */
+  let oddsRoom = 55;
+  let pillEnd = 0;
+  let pillFoot = 0;
 
-  if (kind === 'luck') {
-    const crest = el('div', 'uw-crest', cloverIcon());
-    const row = el('div', 'uw-geodes');
-    for (const r of RARITIES) {
-      const cell = el('div', 'uw-geode');
-      cell.style.setProperty('--rar', RARITY_COLOR[r]);
-      cell.append(
-        ctx.canvas('uw-geode-art', (c, time, w, h) => {
-          const tier = engine.state().selectedTier;
-          drawGeodePreview(c, tier, w / 2, h / 2 + 2, Math.min(w, h) * 0.42, 1, time, { rarity: r, locked: false });
-        }),
-        el('b', '', RARITY_LABEL[r]),
-        el('span', 'uw-pay', `${coinIcon()}×${RARITY_MULT[r]}`),
-      );
-      row.appendChild(cell);
-    }
-    node.append(crest, row, plate, seal);
-  } else {
-    const paint = kind === 'hammer'
-      ? (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
-        const size = Math.min(w * 0.56, h * 0.88);
-        pedestalBase(c, w / 2, h * 0.87, size * 0.44);
-        setHammerForce(upgradeLevel(engine, kind));
-        // the very hammer on the bench: its shape, its element and its bands
-        drawStageHammer(c, hammerVisual(upgradeLevel(engine, kind), engine.state().equippedHammer), {
-          x: w / 2 + size * 0.2, y: h * 0.87 - size * 0.13 + Math.sin(time * 2) * 3, angle: -0.42, length: size * (wornSkin() ? 0.5 : 0.58), squash: 1, electric: 0,
-        }, time);
+  const paintHammer = (c: Paint, time: number, w: number, h: number): void => {
+    const { equippedHammer, hammerLevel } = engine.state();
+    const visual = hammerVisual(hammerLevel, equippedHammer);
+    const skin = wornSkin();
+    const tall = Math.min(h * 0.86, w * 0.8) / (0.9 + STAND_LOW * 0.7);
+    const notch = h - 9 - tall * STAND_LOW * 0.86;
+    const cx = w / 2;
+    drawStand(c, cx, notch, tall);
+    const up = liftAt(since) * (h / 200);
+    const s = tall / 160;
+    if (skin) {
+      setHammerForce(hammerLevel);
+      // a skin is wider than the plain hammers, so it is held a little smaller, its foot in the notch
+      const length = (tall - 16) * 0.45; // (the tallest wear mountains and wings)
+      drawStageHammer(c, visual, { x: cx, y: notch - length * 0.24 - up, angle: 0, length, squash: 1, electric: 0 }, time);
+    } else {
+      // the mallet wears its bands, which are drawn for the view from the front: it stands still
+      const plain = visual === 'wood';
+      const sway = plain || since < ANSWER_TIME ? 0 : Math.sin(time * 1.1) * 7;
+      setEarlyPower(hammerLevel);
+      if (!drawStanding(c, visual, cx, notch - up, tall, sway)) {
+        drawStageHammer(c, visual, { x: cx, y: notch - tall * 0.08 - up, angle: 0, length: tall * 0.62, squash: 1, electric: 0 }, time);
+      } else if (plain) {
+        c.save();
+        c.translate(cx, notch - up - tall * (FOOT - 54 / 160));
+        c.scale(s, s);
+        dressMallet(c, time, hammerLevel);
+        c.restore();
       }
-      : (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
-        // room over him for a raised tool, and beside him for the way to everybody
-        const size = Math.min(w * 0.44, h * 0.72);
-        pedestalBase(c, w / 2, h * 0.86, size * 0.52);
-        const { buddies } = engine.state();
-        const id = buddies.lead ?? 'pip';
-        if (!drawShowcase(c, id, stepOf(buddies, id), w / 2, h * 0.86, size * 0.92, time, reducedMotion())) {
-          drawBuddyPreview(c, engine.view().buddyForm, w / 2, h * 0.86 - size / 2, size, time);
-        }
-        for (let i = 0; i < 5; i++) {
-          const a = time * 0.8 + i * 1.26;
-          sparkle(c, w / 2 + Math.cos(a) * size * 0.8, h / 2 + Math.sin(a) * size * 0.34, 3 + 3 * Math.abs(Math.sin(time * 3 + i)), '#FFF8DC');
-        }
-      };
-    node.append(ctx.canvas('uw-art', paint), plate, seal, el('div', 'uw-caption', '<b></b><small></small>'));
-    // the way to everybody: who comes along, how the next one is met
-    if (kind === 'chisel' && Object.keys(engine.state().buddies.owned).length) {
-      node.append(button('uw-all', `<i>${buddyIcon()}</i><span>All buddies</span>`, 'all-buddies', () => ctx.open('buddies')));
     }
-  }
+    paintHeat(c, since, cx, notch - up - tall * (skin ? 0.56 : FOOT - 54 / 160), 0, s, big);
+  };
 
+  const paintRock = (c: Paint, time: number, w: number, h: number): void => {
+    // it stands in the room above the odds, clear of them and of the level in the corner
+    const floor = h - oddsRoom - 6;
+    const under = pillFoot + 4;
+    let r = Math.min(h * 0.36, w * 0.26, (floor - 5) / ROCK_TALL);
+    let cx = w / 2;
+    if (cx - r * 1.05 < pillEnd + 6 && floor - r * ROCK_TALL < under) {
+      const low = (floor - under) / ROCK_TALL;
+      if (low > r * 0.72) r = low;
+      else cx = Math.min(w - r * 1.1, pillEnd + 6 + r * 1.05);
+    }
+    const y = floor - r * ROCK_FOOT;
+    glow(c, cx, y, r * 1.7, '#3FCB7C', 0.34);
+    pedestalBase(c, cx, y + r * 0.76, r * 0.8);
+    drawGeodePreview(c, engine.state().selectedTier, cx, y, r, 1, time, { rarity: 'RARE' });
+    paintSeam(c, since, cx, y, r * 0.86, big);
+  };
+
+  const paintBuddy = (c: Paint, time: number, w: number, h: number): void => {
+    const size = Math.min(h * 0.68, w * 0.44);
+    const foot = h * 0.88;
+    const { lead } = engine.view();
+    glow(c, w / 2, foot - size * 0.5, size * 0.95, '#48B4F5', 0.34);
+    paintLanding(c, since, w / 2, foot, size, big);
+    c.save();
+    c.translate(w / 2, foot - hopAt(since) * (h / 160));
+    const module = lead ? buddyModule(lead) : undefined;
+    if (module && buddyReady(module)) {
+      c.scale(size / 100, size / 100);
+      const blow = swingAt(since);
+      drawBuddyModule(c, module, blow !== null && blow < 0.3 ? 'hit' : 'idle', 'idle', 1, time);
+    } else {
+      drawBuddy(c, {
+        x: 0, y: 0, size, form: leadForm(engine), slot: 0, time, charge: 0, strikeAge: swingAt(since), pokeAge: null, cheerAge: null,
+      });
+    }
+    c.restore();
+  };
+
+  const paint = kind === 'hammer' ? paintHammer : kind === 'luck' ? paintRock : paintBuddy;
+  const art = ctx.canvas('uw-art', (c, time, w, h) => {
+    since = Math.min(99, since + Math.min(0.1, Math.max(0, time - last)));
+    if (wait >= 0) {
+      wait -= Math.max(0, time - last);
+      if (wait < 0) {
+        since = 0;
+        big = owed;
+        owed = false;
+      }
+    }
+    last = time;
+    paint(c, time, w, h);
+  }, 3);
+  const odds = kind === 'luck' ? el('div', 'uw-odds') : null;
+  const purse = el('span', 'uw-gems', `${gemIcon()}<b></b>`);
+  const [purseIcon, purseText] = [purse.firstElementChild!, purse.lastElementChild!];
+  let purseTimer = 0;
+  node.append(roomPicture(ctx), art, pill, purse, ...(odds ? [odds] : []));
+  // the rock makes room for the odds and the level: measured when they change, never while it is painted
+  if (odds && typeof ResizeObserver === 'function') {
+    const watch = new ResizeObserver(() => {
+      if (!node.clientHeight) return;
+      oddsRoom = node.clientHeight - odds.offsetTop;
+      pillEnd = pill.offsetLeft + pill.offsetWidth;
+      pillFoot = pill.offsetTop + pill.offsetHeight;
+    });
+    for (const n of [node, odds, pill]) watch.observe(n);
+    ctx.onDrop(() => watch.disconnect());
+  }
+  ctx.onDrop(() => window.clearTimeout(purseTimer));
+
+  let bars: HTMLElement[] = [];
+  let numbers: HTMLElement[] = [];
   return {
     node,
+    answer(isBig) {
+      // quick buys are answered together (upgradeAnswer.ts does the same on the bench)
+      if (wait < 0) wait = Math.max(0.24, TOGETHER_S - since);
+      owed ||= isBig;
+    },
+    prize(from) {
+      const { gems } = engine.state();
+      const still = reducedMotion();
+      if (still || !purse.classList.contains('is-on')) setText(purseText, formatNum(still ? gems : gems - MILESTONE_GEMS));
+      purse.classList.add('is-on');
+      window.clearTimeout(purseTimer);
+      purseTimer = window.setTimeout(() => {
+        setText(purseText, formatNum(engine.state().gems));
+        purseTimer = window.setTimeout(() => purse.classList.remove('is-on'), 900);
+      }, GEMS_HOME);
+      // they hang low at its right side, off the thing itself and off every number
+      const a = ctx.root.getBoundingClientRect();
+      const b = node.getBoundingClientRect();
+      const foot = odds ? node.clientHeight - odds.offsetTop + 24 : 42;
+      payGems(ctx.fx, from, centreIn(ctx.root, purseIcon), purseIcon, { x: b.right - a.left - 68, y: b.bottom - a.top - foot });
+    },
     sync() {
       const level = upgradeLevel(engine, kind);
-      setText(plate.querySelector('b')!, String(level));
-      if (kind === 'luck') return;
-      const next = nextForm(kind, level);
-      // a special hammer or a skin has no level looks: every tenth level gives it a band instead
-      const own = kind === 'hammer' && (!!wornSkin() || engine.state().equippedHammer !== 'standard');
-      node.querySelector('.uw-caption b')!.textContent = own ? 'Your hammer' : kind === 'hammer' ? formName(level) : getBuddy(engine.state().buddies.lead ?? 'pip').name;
-      node.querySelector('.uw-caption small')!.textContent =
-        kind === 'chisel' ? (engine.state().buddies.lead ? `Mastery ${stepOf(engine.state().buddies, engine.state().buddies.lead!)} of 5` : 'Hatches from your first egg')
-          : kind === 'hammer' && (own || !next) && !atLimit(engine, kind) ? `A new glowing band at level ${(Math.floor(level / 10) + 1) * 10}`
-          : next && !own ? `Becomes ${next.name} at level ${next.level}` : 'The finest hammer there is';
+      const { cap } = engine.upgradeLimit(kind);
+      setText(pill, level === 0 ? 'New' : level > cap ? `Level ${level}, highest` : `Level ${level}`);
+      if (!odds) return;
+      const parts = oddsNow(ctx);
+      if (bars.length !== parts.length) {
+        odds.innerHTML = `<span class="uw-odds-bar">${parts.map((p) => `<i style="background:${p.hue}"></i>`).join('')}</span>` +
+          `<span class="uw-odds-row">${parts.map((p, i) => `<b style="--rar:${p.hue}" title="${p.name}"${i ? '' : ' hidden'}></b>`).join('')}</span>`;
+        bars = [...odds.querySelectorAll<HTMLElement>('i')];
+        numbers = [...odds.querySelectorAll<HTMLElement>('b')];
+      }
+      parts.forEach((p, i) => {
+        // wide enough to be seen, however rare
+        bars[i]!.style.flexGrow = String(Math.max(0.018, p.share));
+        const was = numbers[i]!.textContent;
+        if (setText(numbers[i]!, percentText(p.share)) && was) pop(numbers[i]!, 1.25, 300);
+      });
     },
   };
 }
 
-// ---------- now against next ----------
-
-interface Stat {
-  label: string;
-  now: string;
-  /** Null when this level changes nothing. */
-  next: string | null;
-  hue?: string;
-  /** What one more level adds to the big number. */
-  plus?: string;
+/** The chance of each kind of rock at this Fortune, and what it pays. */
+function oddsNow(ctx: SheetContext): Array<{ name: string; hue: string; share: number; pay: number }> {
+  const state = ctx.engine.state();
+  const odds = rarityOdds(state.luckLevel, state.equippedHammer, state.fortuneStar);
+  const list: Array<{ name: string; hue: string; share: number; pay: number }> = RARITIES.map((r) => ({ name: RARITY_LABEL[r], hue: RARITY_COLOR[r] as string, share: odds[r], pay: RARITY_MULT[r] }));
+  if (radiantOpen(state)) {
+    list.push({ name: 'Radiant', hue: RADIANT_HUE, share: RARITIES.reduce((n, r) => n + odds[r] * RADIANT_ODDS[r], 0), pay: RADIANT_PAY });
+  }
+  return list;
 }
 
-function stats(ctx: SheetContext, kind: UpgradeKind): Stat[] {
+// ====================================================================== the next prize
+interface Prize {
+  key: string;
+  picture(): HTMLElement;
+  /** Something not seen yet: only its outline shows. */
+  dark: boolean;
+  words: string;
+  far: string;
+  /** Steps on the way there: how many there are, how many are done, and which bring gems. */
+  steps: number;
+  done: number;
+  gemAt(i: number): boolean;
+}
+
+const icon = (html: string): HTMLElement => el('span', 'uw-pic-ico', html);
+const levelsLeft = (n: number): string => (n === 1 ? '1 level to go' : `${n} levels to go`);
+
+function nextPrize(ctx: SheetContext, kind: UpgradeKind): Prize | null {
   const { engine } = ctx;
+  const s = engine.state();
   const level = upgradeLevel(engine, kind);
-  const max = atLimit(engine, kind);
-  const row = (label: string, now: string, next: string, hue?: string): Stat => ({ label, now, next: max || now === next ? null : next, hue });
+  const gemAt = (from: number) => (i: number): boolean => (from + i + 1) % MILESTONE_EVERY === 0;
+
   if (kind === 'hammer') {
-    const good = coinsPerCrack(engine, level);
-    const next = coinsPerCrack(engine, level + 1);
-    // Heavy Blow pays more for a well-aimed hit
-    const heavy = engine.state().skills.heavy ?? 0;
-    const perfect = GRADE_MULT.PERFECT * heavyMult(heavy, 'PERFECT');
-    const jackpot = GRADE_MULT.JACKPOT * heavyMult(heavy, 'JACKPOT');
-    return [
-      { ...row('A Good hit pays', formatNum(good), formatNum(next)), plus: next > good ? `+${formatNum(next - good)}` : '' },
-      row('Perfect hit', formatNum(niceCoins(good * perfect)), formatNum(niceCoins(next * perfect))),
-      row('Jackpot', formatNum(niceCoins(good * jackpot)), formatNum(niceCoins(next * jackpot))),
-    ];
-  }
-  if (kind === 'luck') {
-    const hammer = engine.state().equippedHammer;
-    const now = rarityOdds(level, hammer);
-    const next = rarityOdds(level + 1, hammer);
-    return [
-      row('Rare or better', percentText(1 - now.COMMON), percentText(1 - next.COMMON)),
-      ...(['RARE', 'EPIC', 'MYTHIC'] as Rarity[]).map((r) =>
-        row(`${RARITY_LABEL[r]} geodes`, percentText(now[r]), percentText(next[r]), RARITY_COLOR[r])),
-    ];
-  }
-  const off = level === 0;
-  const trainer = engine.state().skills.trainer ?? 0;
-  return [
-    row('Full chip bonus', off ? 'Off' : bonusText(buddyFullBonus(level)), bonusText(buddyFullBonus(level + 1))),
-    row('Chips on a rock', String(buddyChipMax(level)), String(buddyChipMax(level + 1))),
-    row('A chip every', off ? 'Off' : secondsText(chiselInterval(level, trainer)), secondsText(chiselInterval(level + 1, trainer))),
-  ];
-}
-
-/** Two cards, what it does now and what it will do, with the smaller numbers on a strip below. */
-function board(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(): void } {
-  const { engine } = ctx;
-  const node = el('div', 'uw-board');
-  const lead = kind === 'hammer' ? coinIcon() : kind === 'luck' ? geodeIcon() : buddyIcon();
-  return {
-    node,
-    sync() {
-      const level = upgradeLevel(engine, kind);
-      const max = atLimit(engine, kind);
-      const hammer = engine.state().equippedHammer;
-      const [main, ...rest] = stats(ctx, kind);
-      if (!main) return;
-      const odds = (l: number): string => (kind === 'luck' ? oddsBar(l, hammer) : '');
-      node.innerHTML =
-        '<div class="uw-duel">' +
-          `<div class="uw-side is-now"><small>Now, level ${level}</small><b>${lead}${main.now}</b><span>${main.label}</span>${odds(level)}</div>` +
-          `<i class="uw-arrow">${max ? checkIcon() : toIcon()}</i>` +
-          (max
-            ? `<div class="uw-side is-next is-top"><small>Highest level</small><b>${trophyIcon()}MAX</b><span>Nothing left to add</span></div>`
-            : `<div class="uw-side is-next"><small>Next, level ${level + 1}</small><b>${lead}${main.next ?? main.now}</b><span>${main.label}${main.plus ? `<em>${main.plus}</em>` : ''}</span>` +
-              `${odds(level + 1)}</div>`) +
-        '</div>' +
-        `<div class="uw-lines">${rest.map((x) =>
-          `<div class="uw-stat${x.next === null ? ' is-same' : ''}"${x.hue ? ` style="--rar:${x.hue}"` : ''}>` +
-            `<small>${x.hue ? '<u></u>' : ''}${x.label}</small><span>${x.next === null ? '' : `<s>${x.now}</s>${toIcon()}`}<b>${x.next ?? x.now}</b></span></div>`).join('')}</div>`;
-    },
-  };
-}
-
-// ---------- the road to the next prize ----------
-
-interface Mark {
-  level: number;
-  /** The whole prize in words, for the banner. */
-  text: string;
-  /** The one thing to say under the picture. */
-  label: string;
-  pic: HTMLElement;
-  gems: boolean;
-}
-
-const picture = (icon: string): HTMLElement => el('span', 'uw-pic-ico', icon);
-
-/** Everything a level brings, or nothing at all. */
-function markAt(ctx: SheetContext, kind: UpgradeKind, l: number): Mark | null {
-  const gems = l % MILESTONE_EVERY === 0;
-  const gemText = `${MILESTONE_GEMS} gems`;
-  if (kind === 'chisel') {
-    const chips = l > 1 && buddyChipMax(l) > buddyChipMax(l - 1);
-    const bits = [chips ? `${buddyChipMax(l)} chips` : '', gems ? gemText : ''].filter(Boolean);
-    if (!bits.length) return null;
-    const pic = picture(chips ? crackIcon() : gemIcon());
-    return { level: l, text: bits.join(', '), label: bits[0]!, pic, gems };
-  }
-  if (kind === 'luck') {
-    // Fortune's cap falls between milestones: it is its own last mark
-    if (l !== 1 && !gems && l !== LUCK_MAX) return null;
-    const { equippedHammer, selectedTier } = ctx.engine.state();
-    const shell = l < 10 ? 'common' : l < 20 ? 'rare' : l < LUCK_MAX ? 'epic' : 'mythic';
-    const label = `${rarePercent(l, equippedHammer)}% rare`;
+    const plain = s.equippedHammer === 'standard' && !wornSkin();
+    if (level < RUNE_AT) {
+      const at = level < BANDS_AT ? BANDS_AT : RUNE_AT;
+      const from = level < BANDS_AT ? 0 : BANDS_AT;
+      return {
+        key: `dress${at}`, picture: () => malletPicture(at, 'uw-pic-img'), dark: true, steps: at - from, done: level - from, gemAt: gemAt(from),
+        words: `Level ${at}: ${at === BANDS_AT ? 'copper bands' : 'a glowing rune'}`, far: levelsLeft(at - level),
+      };
+    }
+    const at = (Math.floor(level / POWER_SURGE_EVERY) + 1) * POWER_SURGE_EVERY;
+    const look = HAMMER_LOOK_LEVELS.find((l) => l.level === at);
+    const visual = look?.visual ?? hammerVisual(level, s.equippedHammer);
     return {
-      level: l, text: l === LUCK_MAX ? 'Fully lucky' : [label, gems ? gemText : ''].filter(Boolean).join(', '), label, gems,
-      pic: spriteImg(`geode/${selectedTier}-${shell}`, 'uw-pic-img', geodeIcon()),
+      key: `surge${at}${visual}${plain}`, picture: () => spriteImg(`hammer/${visual}`, 'uw-pic-img', hammerIcon()), dark: !!look, steps: POWER_SURGE_EVERY,
+      done: level - (at - POWER_SURGE_EVERY), gemAt: gemAt(at - POWER_SURGE_EVERY),
+      words: `Level ${at}: ${look ? `new hammer, ${SURGE.split(' ')[0]}` : SURGE}`, far: levelsLeft(at - level),
     };
   }
-  if (l !== 1 && !gems) return null;
-  const form = HAMMER_LOOK_LEVELS.find((x) => x.level === l);
-  const surge = l > 1 && l % POWER_SURGE_EVERY === 0;
-  const bits = [form?.name ?? '', surge ? `Pay ×${POWER_SURGE_MULT}` : '', gems ? gemText : ''].filter(Boolean);
-  return {
-    level: l, text: bits.join(', '), label: bits[0]!, gems,
-    pic: form ? spriteImg(`hammer/${form.visual}`, 'uw-pic-img', hammerIcon()) : picture(surge ? hammerIcon() : gemIcon()),
-  };
-}
 
-const ROAD_LENGTH = 9;
-
-/** The marks around `level`: one behind the last reached, then as many as the road shows. */
-function marksFrom(ctx: SheetContext, kind: UpgradeKind, level: number): Mark[] {
-  const cap = upgradeCap(kind);
-  const out: Mark[] = [];
-  let behind = 0;
-  for (let l = Math.min(level, cap); l >= 1 && behind < 2; l--) {
-    const m = markAt(ctx, kind, l);
-    if (!m) continue;
-    out.unshift(m);
-    behind++;
-  }
-  for (let l = level + 1; out.length < ROAD_LENGTH && l <= cap; l++) {
-    const m = markAt(ctx, kind, l);
-    if (m) out.push(m);
-  }
-  return out;
-}
-
-/** A picture road: every level that brings something, a bead where you stand, the way walked lit up. */
-function track(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(bought: boolean): void } {
-  const { engine } = ctx;
-  const node = el('div', 'uw-road');
-  const head = el('div', 'uw-road-head');
-  const pan = el('div', 'uw-pan');
-  const list = el('ol', 'uw-miles');
-  pan.append(list);
-  node.append(head, pan);
-  let marks: Mark[] = [];
-
-  const build = (level: number): void => {
-    marks = marksFrom(ctx, kind, level);
-    list.replaceChildren(el('i', 'uw-rail', '<i></i>'), ...marks.map((m) => {
-      const mile = el('li', 'uw-mile', `<b>${m.level}</b><span>${m.label}</span>`);
-      const pic = el('i', 'uw-pic');
-      pic.append(m.pic);
-      if (m.gems) pic.append(el('em', '', `${gemIcon()}${MILESTONE_GEMS}`));
-      mile.prepend(pic);
-      return mile;
-    }), el('i', 'uw-bead', '<b></b>'));
-    list.style.setProperty('--n', String(marks.length));
-  };
-
-  return {
-    node,
-    sync(bought) {
-      const level = upgradeLevel(engine, kind);
-      const last = marks[marks.length - 1];
-      // a new stretch is laid only when the old one runs out, so a purchase never rebuilds the pictures
-      if (!marks.length || (last && level >= (marks[marks.length - 3] ?? last).level && last.level < upgradeCap(kind))) build(level);
-      const at = marks.findIndex((m) => m.level > level);
-      const next = at < 0 ? undefined : marks[at];
-      const from = at > 0 ? marks[at - 1]!.level : 0;
-      // between two studs the bead keeps clear of both numbers
-      const steps = next ? next.level - from - 2 : 0;
-      const spot = !next ? marks.length - 1
-        : level === from ? at - 1
-          : at - 0.64 + 0.28 * (steps > 0 ? (level - from - 1) / steps : 0.5);
-      list.style.setProperty('--at', Math.max(-0.36, spot).toFixed(3));
-      const left = next ? next.level - level : 0;
-      head.innerHTML = next
-        ? `<b>${left === 1 ? 'One more level' : `${left} more levels`}</b><span>${next.text}</span>`
-        : '<b>Every prize collected</b><span>Nothing left to unlock</span>';
-      setText(list.querySelector('.uw-bead b')!, String(level));
-      list.querySelectorAll<HTMLElement>('.uw-mile').forEach((mile, i) => {
-        const m = marks[i]!;
-        setClass(mile, 'is-past', m.level <= level);
-        setClass(mile, 'is-next', m === next);
-        if (bought && m.level === level) replay(mile, 'just-won');
-      });
-      // keep where you stand a third of the way in
-      const show = (): void => {
-        const pitch = list.clientWidth / Math.max(1, marks.length);
-        pan.scrollTo({ left: Math.max(0, (spot + 0.5) * pitch - pan.clientWidth * 0.3), behavior: bought && !reducedMotion() ? 'smooth' : 'auto' });
+  if (kind === 'luck') {
+    if (level >= LUCK_MAX) {
+      const { open, stars, max, step } = engine.fortuneStars();
+      if (stars >= max) return null;
+      return {
+        key: open ? 'stars' : 'star', picture: () => icon(starIcon()), dark: false, steps: max, done: stars, gemAt: () => false,
+        words: open ? `Star ${stars + 1} of ${max}: Mythic +${Math.round(step * 100)}%` : 'Fortune stars',
+        far: open ? 'More Mythic rocks, for good' : `Open at ${getTier(FORTUNE_STAR_PLACE).place}`,
       };
-      if (pan.isConnected) show();
-      else requestAnimationFrame(show);
-    },
-  };
-}
-
-/** "Where is the ceiling?": the road to the current maximum, and what lifts it. */
-function capCard(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(): void } {
-  const { engine } = ctx;
-  const node = el('div', 'uw-cap', `<div class="uw-cap-top"><small>Level</small><b></b><span></span></div>`);
-  const meter = kitBar(0, { tone: 'gold', large: true });
-  const note = el('p', 'uw-cap-note');
-  node.append(meter.node, note);
-  return {
-    node,
-    sync() {
-      const level = upgradeLevel(engine, kind);
-      const limit = engine.upgradeLimit(kind);
-      const open = !Number.isFinite(limit.cap);
-      const max = level >= limit.cap;
-      node.querySelector('b')!.textContent = levelOfMax(engine, kind);
-      const left = limit.cap - level;
-      node.querySelector('span')!.textContent = open ? 'No maximum' : max ? 'MAX' : `${left} to max`;
-      meter.set(open ? 1 : level / limit.cap);
-      setClass(node, 'is-max', max);
-      const lifted = limit.nextCapLevel === null ? undefined : POWER_CAPS.find((c) => c.level === limit.nextCapLevel);
-      // (a save from before the limits keeps a head start on every one of them)
-      const to = lifted && Number.isFinite(lifted.cap) ? `raises the maximum to ${lifted.cap + engine.state().powerCredit}` : 'removes the maximum';
-      note.innerHTML = limit.rankCap && limit.nextCapLevel !== null
-        ? `${lockIcon()}<span>Artisan level <b>${limit.nextCapLevel}</b> ${to}. You are level ${engine.state().artisanLevel}.</span>`
-        : `${trophyIcon()}<span>${
-          open ? 'Your rank has removed the limit: keep going.'
-            : max ? 'Fully upgraded: there is nothing higher.'
-              : `The top level is ${limit.cap}.`
-        }</span>`;
-    },
-  };
-}
-
-/** Power only: every rank's maximum on one board, with where you stand. */
-function capLadder(ctx: SheetContext): HTMLElement {
-  const { artisanLevel: at, powerCredit } = ctx.engine.state();
-  const box = el('div', 'uw-ladder');
-  box.appendChild(divider('Maximum by artisan level'));
-  const grid = el('ol');
-  const here = [...POWER_CAPS].reverse().find((c) => at >= c.level);
-  const next = POWER_CAPS.find((c) => c.level > at);
-  for (const c of POWER_CAPS) {
-    const state = c === here ? 'is-here' : c === next ? 'is-next' : c.level < at ? 'is-past' : '';
-    const tag = c === here ? 'You' : c === next ? 'Next' : '';
-    grid.appendChild(el(
-      'li', state,
-      `<small>Artisan ${c.level}</small>${Number.isFinite(c.cap) ? `<b>${c.cap + powerCredit}</b>` : '<b class="is-words">No limit</b>'}` +
-        `${tag ? `<em>${tag}</em>` : ''}${c.level < at && c !== here ? checkIcon() : ''}`,
-    ));
+    }
+    const at = Math.min(LUCK_MAX, nextMilestone(level));
+    const from = Math.floor(level / MILESTONE_EVERY) * MILESTONE_EVERY;
+    const last = at === LUCK_MAX && at % MILESTONE_EVERY !== 0;
+    return {
+      key: `luck${last}`, picture: () => icon(last ? starIcon() : gemIcon()), dark: false, steps: at - from, done: level - from, gemAt: gemAt(from),
+      words: `Level ${at}: ${last ? 'Fortune stars' : `${MILESTONE_GEMS} gems`}`, far: levelsLeft(at - level),
+    };
   }
-  box.appendChild(grid);
-  return box;
+
+  if (atLimit(engine, kind)) {
+    const { lead } = engine.view();
+    const have = (lead && s.buddies.owned[lead]?.rocks) || 0;
+    const m = masteryProgress(have);
+    return {
+      key: `lead${lead}`, picture: () => spriteImg(leadPicture(engine), 'uw-pic-img', buddyIcon()), dark: false, steps: 5, done: m.step, gemAt: () => false,
+      words: `Mastery ${m.step} of 5`,
+      far: m.next === null ? `${lead ? getBuddy(lead).name : 'Buddy'} is mastered` : `${formatNum(m.have)} of ${formatNum(m.next)} rocks together`,
+    };
+  }
+  // whichever comes first: a chip more, or the gems of every fifth level. Who comes along is decided by eggs, not here.
+  let at = level + 1;
+  const brings = (l: number): string => (l === 1 ? (engine.view().lead ? 'starts chipping' : 'Pip joins you') : buddyChipMax(l) > buddyChipMax(l - 1) ? 'one more chip' : l % MILESTONE_EVERY === 0 ? `${MILESTONE_GEMS} gems` : '');
+  while (!brings(at)) at++;
+  let from = at - 1;
+  while (from > 0 && !brings(from)) from--;
+  const word = brings(at);
+  return {
+    key: `buddy${at}${engine.view().lead}`, picture: () => (word.endsWith('gems') ? icon(gemIcon()) : spriteImg(leadPicture(engine), 'uw-pic-img', buddyIcon())),
+    dark: at === 1 && !engine.view().lead, steps: at - from, done: level - from, gemAt: gemAt(from), words: `Level ${at}: ${word}`, far: levelsLeft(at - level),
+  };
 }
 
-/** Restarts a CSS animation class. */
-function replay(node: Element, cls: string): void {
-  node.classList.remove(cls);
-  void (node as HTMLElement).offsetWidth;
-  node.classList.add(cls);
+// ====================================================================== details
+const rowHtml = (label: string, value: string, hue = ''): string =>
+  `<li${hue ? ` style="--rar:${hue}" class="has-hue"` : ''}><span>${label}</span><b>${value}</b></li>`;
+
+function detailsHtml(ctx: SheetContext, kind: UpgradeKind): string {
+  const { engine } = ctx;
+  const s = engine.state();
+  const level = upgradeLevel(engine, kind);
+  const list = (title: string, rows: string[]): string => `<h3>${title}</h3><ul>${rows.join('')}</ul>`;
+  if (kind === 'hammer') {
+    // Heavy Blow pays more for a well-aimed hit
+    const heavy = s.skills.heavy ?? 0;
+    const pay = (grade: 'GOOD' | 'PERFECT' | 'JACKPOT'): string => {
+      const good = coinsPerCrack(engine, level);
+      return `${coinIcon()}${formatNum(grade === 'GOOD' ? good : niceCoins(good * GRADE_MULT[grade] * heavyMult(heavy, grade)))}`;
+    };
+    const { artisanLevel, powerCredit } = s;
+    const caps = POWER_CAPS.filter((c, i) => c.level > artisanLevel || (POWER_CAPS[i + 1]?.level ?? Infinity) > artisanLevel).slice(0, 4);
+    return list('What a hit pays', [rowHtml('Good', pay('GOOD')), rowHtml('Perfect', pay('PERFECT')), rowHtml('Jackpot', pay('JACKPOT'))]) +
+      list('Prizes', [
+        rowHtml(`Every ${MILESTONE_EVERY} levels`, `${gemIcon()}${MILESTONE_GEMS}`), rowHtml(`Every ${POWER_SURGE_EVERY} levels`, SURGE),
+        rowHtml('A new hammer at', HAMMER_LOOK_LEVELS.slice(1).map((l) => l.level).join(', ')),
+      ]) +
+      list('Highest Power', caps.map((c) => rowHtml(c.level > artisanLevel ? `From your level ${c.level}` : 'Now', Number.isFinite(c.cap) ? String(c.cap + powerCredit) : 'No limit')));
+  }
+  if (kind === 'luck') {
+    const hidden = radiantOpen(s) ? '<p>Any rock can hold a Radiant crystal. It pays double.</p>' : '';
+    return list('Chance and pay', oddsNow(ctx).map((o) => rowHtml(o.name, `${percentText(o.share)}<em>pays ×${o.pay}</em>`, o.hue))) +
+      list('Prizes', [
+        rowHtml(`Every ${MILESTONE_EVERY} levels`, `${gemIcon()}${MILESTONE_GEMS}`), rowHtml(`At level ${LUCK_MAX}`, 'Fortune stars'),
+      ]) + `${hidden}<p>Some rocks hide a rarer crystal than they show.</p>`;
+  }
+  const trainer = s.skills.trainer ?? 0;
+  return list('Your buddy', [
+    rowHtml('Chips on a rock', String(buddyChipMax(level))), rowHtml('A chip every', level ? secondsText(chiselInterval(level, trainer)) : 'Off'),
+  ]) + list('Prizes', [rowHtml(`Every ${MILESTONE_EVERY} levels`, `${gemIcon()}${MILESTONE_GEMS}`), rowHtml('More chips at', '5, 10, 15')]) +
+    '<p>Buddies chip the waiting rock. Only your hit opens it.</p>';
 }
 
+// ====================================================================== the sheet
 export const upgradeSheet: SheetFactory = (ctx) => {
   const { engine } = ctx;
   const kind: UpgradeKind = ctx.opts.upgrade ?? 'hammer';
-  const look = UPGRADE_LOOK[kind];
-  let cheerTimer = 0;
-  let sync: (bought?: boolean) => void = () => {};
-
+  const what = kind === 'hammer' ? 'coins a hit' : kind === 'luck' ? 'better rocks' : 'pay a rock';
+  let sync: (from?: number) => void = () => {};
+  let bench: Stage | null = null;
+  let bulk = false;
+  let run = 0;
   let lastBuy = -1e9;
-  let combo = 0;
 
-  /**
-   * The level-up moment: the coins pour into the bench, then it goes off (beam, shock waves, shards,
-   * the new level stamped over it). Quick buys build a combo; a level with a prize gets a banner too.
-   */
-  const celebrate = (level: number, prize: Mark | null): void => {
-    const bench = ctx.root.querySelector<HTMLElement>('.sheet .uw-stage');
-    if (!bench) return;
-    const now = performance.now();
-    combo = now - lastBuy < 1200 ? combo + 1 : 1;
-    lastBuy = now;
-    const count = combo;
-    const calm = reducedMotion();
-    const gain = upgradeText(engine, kind).bought;
-    const art = bench.querySelector<HTMLElement>('.uw-art, .uw-geodes') ?? bench;
-    const at = centreIn(ctx.root, art);
-    const buy = ctx.find('detail-buy');
-    if (!calm && buy) flyIcons(ctx.fx, centreIn(ctx.root, buy), at, coinIcon(), Math.min(11, 5 + count));
-
-    const impact = (): void => {
-      if (!bench.isConnected) return;
-      replay(bench, 'is-bought');
-      const table = ctx.root.querySelector('.sheet .uw-board');
-      if (table) replay(table, 'is-flash');
-      const body = bench.closest('.sheet-body');
-      if (body) replay(body, 'is-surge');
-      const button_ = ctx.find('detail-buy');
-      if (button_) replay(button_, 'is-fired');
-      bench.querySelector('.uw-boom')?.remove();
-      const shards = calm ? '' : Array.from({ length: 16 }, (_, i) =>
-        `<i class="uw-shard" style="--a:${i * 22.5 + (i % 3) * 7}deg;--d:${86 + (i % 4) * 30}px;--c:${look.burst[i % look.burst.length]}"></i>`).join('');
-      const boom = el('div', 'uw-boom',
-        `<i class="uw-beam"></i><i class="uw-wave"></i><i class="uw-wave is-late"></i>${shards}` +
-          `<p class="uw-word"><small>${level === 1 && kind === 'chisel' ? 'Hired!' : 'Level up!'}</small><b>${level}</b>${
-            count > 1 ? `<em>x${count} combo</em>` : ''}</p><strong class="uw-gain">${gain}</strong>`);
-      boom.setAttribute('aria-live', 'polite');
-      bench.appendChild(boom);
-      window.setTimeout(() => boom.remove(), 1150);
-      if (!calm) burst(ctx.fx, at.x, at.y, look.burst, Math.min(48, (prize ? 36 : 18) + count * 4), prize ? 190 : 130);
-      if (!prize) return;
-      ctx.sound.ui('celebrate');
-      window.clearTimeout(cheerTimer);
-      bench.querySelector('.uw-cheer')?.remove();
-      const cheer = el('div', 'uw-cheer', `<i class="uw-rays"></i><em>Level ${level}!</em><b>${prize.text}</b>`);
-      cheer.setAttribute('aria-live', 'polite');
-      bench.appendChild(cheer);
-      cheerTimer = window.setTimeout(() => cheer.remove(), 1700);
-    };
-    if (calm) impact();
-    else window.setTimeout(impact, 200);
+  const starring = (): boolean => kind === 'luck' && atLimit(engine, kind) && engine.fortuneStars().open && engine.fortuneStars().cost !== null;
+  /** The level one press leads to. */
+  const goal = (): number => {
+    const level = upgradeLevel(engine, kind);
+    if (!bulk || kind !== 'hammer') return level + 1;
+    return Math.min(engine.upgradeLimit(kind).cap, (Math.floor(level / POWER_SURGE_EVERY) + 1) * POWER_SURGE_EVERY);
+  };
+  const price = (): number => {
+    if (starring()) return engine.fortuneStars().cost!;
+    const level = upgradeLevel(engine, kind);
+    return bulk && kind === 'hammer' ? priceTo(goal(), level, engine.state().powerCredit) : engine.costs()[kind];
   };
 
-  const purchase = (): boolean => {
-    const level = upgradeLevel(engine, kind);
-    const cost = engine.costs()[kind];
+  /** One level. False ends a held button: too poor, at the top, or a prize worth looking at. */
+  const buyOne = (): boolean => {
     const node = ctx.find('detail-buy');
-    if (atLimit(engine, kind)) return false;
-    if (engine.state().coins < cost) {
+    const level = upgradeLevel(engine, kind);
+    const star = starring();
+    if (atLimit(engine, kind) && !star) return false;
+    if (engine.state().coins < (star ? engine.fortuneStars().cost! : engine.costs()[kind])) {
       if (node) ctx.denied(node);
       return false;
     }
-    const prize = markAt(ctx, kind, level + 1);
-    const ok = kind === 'hammer' ? engine.buyHammer() : kind === 'luck' ? engine.buyLuck() : engine.buyChisel();
+    const ok = star ? engine.buyFortuneStar() : kind === 'hammer' ? engine.buyHammer() : kind === 'luck' ? engine.buyLuck() : engine.buyChisel();
     if (!ok) return false;
-    if (node) ctx.sparkle(node, look.burst);
-    // Update in place so a held button survives.
-    sync(true);
-    celebrate(level + 1, prize);
-    if (atLimit(engine, kind)) return false;
-    // a held button stops at every prize, so it can be seen
-    return (level + 1) % MILESTONE_EVERY !== 0;
+    const now = performance.now();
+    const quick = now - lastBuy < 400;
+    lastBuy = now;
+    const wallet = ctx.page.el.querySelector('.wallet .ico');
+    if (node && wallet) payCoins(ctx.fx, centreIn(ctx.root, wallet), centreIn(ctx.root, node), quick);
+    const prize = !star && (level + 1) % MILESTONE_EVERY === 0;
+    if (prize) {
+      const gem = ctx.page.body.querySelector('.uw-steps .is-next-gem') ?? ctx.page.body.querySelector('.uw-next');
+      // behind the open details there is nothing to see
+      if (gem && !gem.closest('.is-behind')) bench?.prize(centreIn(ctx.root, gem));
+    }
+    sync(level);
+    bench?.answer(prize);
+    return !atLimit(engine, kind) && !prize;
+  };
+
+  const press = (): boolean => {
+    if (run) return false;
+    if (!bulk) return buyOne();
+    const to = goal();
+    if (engine.state().coins < price()) {
+      const node = ctx.find('detail-buy');
+      if (node) ctx.denied(node);
+      return false;
+    }
+    const step = (): void => {
+      run = 0;
+      if (upgradeLevel(engine, kind) >= to || !ctx.page.el.isConnected) return sync(-1);
+      buyOne();
+      run = window.setTimeout(step, BULK_STEP_MS);
+    };
+    step();
+    return false;
   };
 
   return {
     title: UPGRADE_INFO[kind].name,
-    icon: look.icon(),
-    wallet: () => `${coinIcon()}<span>${formatNum(engine.state().coins)}</span>`,
+    icon: UPGRADE_LOOK[kind].icon(),
+    currency: 'coins',
     signature() {
-      // Levels and coins are refreshed in place.
       const s = engine.state();
-      return [kind, s.equippedHammer, s.selectedTier, s.artisanLevel].join('|');
+      return [s.hammerLevel, s.luckLevel, s.chiselLevel, s.fortuneStar, s.equippedHammer, s.selectedTier, s.artisanLevel, engine.view().lead, Math.floor(s.coins)].join('|');
     },
+    patch: () => sync(),
     render(root) {
-      root.classList.add('is-split', 'up-body');
-      window.clearTimeout(cheerTimer);
-      const scroller = el('div', 'scroller');
-      scroller.dataset.scroll = '';
-      const bench = stage(ctx, kind);
-      const table = board(ctx, kind);
-      const road = track(ctx, kind);
-      const cap = capCard(ctx, kind);
-      const intro = el('p', 'uw-explain', EXPLAIN[kind]);
-      scroller.append(bench.node, table.node, road.node, cap.node);
-      if (kind === 'hammer') scroller.append(capLadder(ctx));
-      scroller.append(intro);
+      root.classList.add('uw-body');
+      if (kind === 'hammer') ctx.onDrop(setUp(hammerVisual(engine.state().hammerLevel, engine.state().equippedHammer)));
+      else ctx.onDrop(setUp('magnet')); // the room alone
+      const show = (bench = stage(ctx, kind));
+      const front = el('div', 'uw-front');
+      const line = el('p', 'uw-line', `<span class="uw-now roll"></span>${toIcon('uw-to')}<span class="uw-then roll"></span><small></small>`);
+      const [nowNode, thenNode] = [line.querySelector('.uw-now')!, line.querySelector('.uw-then')!];
+      const unit = line.querySelector('small')!;
+      const next = el('div', 'uw-next', '<i class="uw-pic"></i><div><b></b><small></small></div><span class="uw-steps"></span>');
+      const nextPic = next.querySelector('.uw-pic')!;
+      const steps = next.querySelector('.uw-steps')!;
+      front.append(show.node, line, next);
 
-      const bar = el('div', 'uw-buy');
-      const info = el('div', 'uw-buy-info');
-      const buy = el('button', 'btn btn-big uw-buy-btn', '', 'detail-buy');
-      buy.type = 'button';
-      buy.classList.add('pressable');
-      buy.addEventListener('pointerdown', (ev) => {
-        ev.stopPropagation();
-        buy.classList.add('is-down');
+      const back = el('div', 'uw-back');
+      back.dataset.scroll = '';
+      back.hidden = true;
+
+      const foot = el('div', 'uw-foot');
+      const buy = kitButton({ kind: 'go', label: 'Upgrade', price: '<i></i>', note: ' ', testid: 'detail-buy' });
+      buy.classList.add('uw-buy-btn');
+      holdToBuy(buy, press);
+      const state = el('div', 'uw-state');
+      const more = el('div', 'uw-more');
+      const amount = el('div', 'uw-amount');
+      amount.setAttribute('role', 'group');
+      amount.setAttribute('aria-label', 'Levels a press buys');
+      const picks = [false, true].map((many) => {
+        const b = el('button', 'uw-pick', '', many ? 'bulk-surge' : 'bulk-one');
+        b.type = 'button';
+        b.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          bulk = many;
+          ctx.sound.ui('tap');
+          sync(-1);
+        });
+        return b;
       });
-      for (const e of ['pointerup', 'pointerleave', 'pointercancel']) buy.addEventListener(e, () => buy.classList.remove('is-down'));
-      holdRepeat(buy, purchase);
-      bar.append(info, buy);
-      root.append(scroller, bar);
+      amount.append(...picks);
+      const details = kitButton({ kind: 'quiet', label: 'Details', testid: 'detail-more', onClick: () => {
+        const open = back.hidden;
+        if (open) back.innerHTML = detailsHtml(ctx, kind);
+        back.hidden = !open;
+        setClass(front, 'is-behind', open);
+        front.inert = open;
+        back.scrollTop = 0;
+        setText(details.querySelector('b')!, open ? 'Back' : 'Details');
+        ctx.sound.ui(open ? 'open' : 'close');
+        if (open) animate(back, [{ transform: 'translateY(20px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.2,.9,.3,1.1)' });
+      } });
+      more.append(amount, details);
+      // the way to everybody: who comes along, how the next one is met
+      if (kind === 'chisel' && Object.keys(engine.state().buddies.owned).length) {
+        more.append(kitButton({ kind: 'quiet', label: 'All buddies', testid: 'all-buddies', onClick: () => ctx.open('buddies') }));
+      }
+      foot.append(buy, state, more);
+      root.append(front, back, foot);
 
+      let prizeKey = '';
       let shown = '';
-      sync = (bought = false) => {
+      /** `from`: the level the thing had until a moment ago, when it was bought right here. -1: only look again. */
+      sync = (from) => {
         const level = upgradeLevel(engine, kind);
-        const max = atLimit(engine, kind);
-        const cost = engine.costs()[kind];
-        const can = engine.state().coins >= cost;
-        const key = `${level}|${can}|${cost}|${max}`;
+        const star = starring();
+        const max = atLimit(engine, kind) && !star;
+        const cost = price();
+        const { coins, fortuneStar, equippedHammer, selectedTier } = engine.state();
+        const can = coins >= cost;
+        const key = [level, fortuneStar, cost, can, bulk, run, equippedHammer, selectedTier, engine.view().lead, wornSkin(), engine.upgradeLimit(kind).cap, can ? 0 : coins].join('|');
         if (key === shown) return;
         shown = key;
-        setClass(root, 'is-maxed', max);
-        bench.sync();
-        table.sync();
-        road.sync(bought);
-        cap.sync();
-        const t = upgradeText(engine, kind);
-        const limit = engine.upgradeLimit(kind);
-        const lifts = limit.rankCap && limit.nextCapLevel !== null;
-        info.innerHTML = `<b>${level === 0 ? 'Not yet hired' : `Level ${levelOfMax(engine, kind)}`}</b>` +
-          `<small>${max ? (lifts ? `Artisan level ${limit.nextCapLevel} lifts it` : 'All done') : t.gain}</small>`;
-        buy.className = `btn btn-big uw-buy-btn pressable ${max ? 'btn-state' : can ? 'btn-green can-buy' : 'btn-wait'}`;
-        buy.style.setProperty('--p', (engine.state().coins / cost).toFixed(3));
-        buy.innerHTML = max ? `${checkIcon()}<span>${lifts ? 'Full for now' : 'Full'}</span>` : `<small>${level === 0 ? 'Hire' : 'Upgrade'}</small><span>${coinIcon()}${formatNum(cost)}</span>`;
-        buy.disabled = max;
-        if (bought) pop(info, 1.08, 260);
+        const bought = from !== undefined && from >= 0 && from !== level;
+        show.sync();
+
+        // now and then
+        const top = atLimit(engine, kind);
+        const text = worthText(engine, kind, level);
+        nowNode.innerHTML = rollHtml(bought ? worthText(engine, kind, from) : text, text);
+        const to = bulk ? goal() : level + 1;
+        const after = top ? '' : worthText(engine, kind, to);
+        thenNode.innerHTML = rollHtml(bought && after ? worthText(engine, kind, Math.min(to, from + 1)) : after, after);
+        setClass(line, 'is-top', top);
+        setClass(line, 'is-long', text.length + after.length > 13);
+        setText(unit, what);
+        line.setAttribute('aria-label', top ? `${text} ${what}` : `${text} now, ${after} next, ${what}`);
+
+        // the next prize and the way to it
+        const prize = nextPrize(ctx, kind);
+        next.hidden = !prize;
+        if (prize) {
+          if (prize.key !== prizeKey) {
+            prizeKey = prize.key;
+            nextPic.replaceChildren(prize.picture());
+            setClass(nextPic, 'is-dark', prize.dark);
+            if (bought) pop(nextPic, 1.15, 360);
+          }
+          setText(next.querySelector('b')!, prize.words);
+          // Fortune has its odds to read: there the steps alone say how far it is
+          setText(next.querySelector('small')!, kind === 'luck' && prize.key !== 'star' ? '' : prize.far);
+          if (steps.childElementCount !== prize.steps) steps.innerHTML = '<i></i>'.repeat(prize.steps);
+          let first = true;
+          [...steps.children].forEach((n, i) => {
+            const on = i < prize.done;
+            const fresh = bought && on && !n.classList.contains('on');
+            setClass(n, 'on', on);
+            const gem = prize.gemAt(i);
+            if (gem !== !!n.firstElementChild) n.innerHTML = gem ? gemIcon() : '';
+            setClass(n, 'is-next-gem', gem && !on && first);
+            if (gem && !on) first = false;
+            if (fresh) animate(n, [{ transform: 'none' }, { transform: 'scaleY(1.9)', offset: 0.35 }, { transform: 'none' }], { duration: 260, delay: 100, easing: 'ease-out' });
+          });
+        }
+
+        // the one button, or the plain words that stand where it was
+        buy.hidden = max;
+        state.hidden = !max;
+        if (max) {
+          const { nextCapLevel } = engine.upgradeLimit(kind);
+          const words = nextCapLevel === null ? 'Highest level' : `Highest level until you are level ${nextCapLevel}`;
+          if (state.textContent !== words) state.replaceChildren(stateLine(words));
+        } else {
+          setClass(buy, 'kb-go', can);
+          setClass(buy, 'kb-later', !can);
+          setText(buy.querySelector('b')!, star ? 'Add a star' : level === 0 && !engine.view().lead ? 'Hire Pip' : bulk ? `To level ${to}` : 'Upgrade');
+          buy.querySelector('.kb-price')!.innerHTML = `${coinIcon()}${formatNum(cost)}`;
+          const note = buy.querySelector('small')!;
+          note.hidden = can;
+          setText(note, can ? '' : `${formatNum(cost - coins)} short`);
+          buy.setAttribute('aria-label', `${star ? 'Add a Fortune star' : `Upgrade ${UPGRADE_INFO[kind].name}`} for ${formatNum(cost)} coins, ${gainText(engine, kind, level, star ? level : to)}`);
+        }
+        const many = kind === 'hammer' && level >= BULK_FROM && !max;
+        amount.hidden = !many;
+        if (!many) bulk = false;
+        else {
+          const surgeAt = Math.min(engine.upgradeLimit(kind).cap, (Math.floor(level / POWER_SURGE_EVERY) + 1) * POWER_SURGE_EVERY);
+          setText(picks[0]!, '1');
+          setText(picks[1]!, `to ${surgeAt}`);
+          picks.forEach((b, i) => {
+            setClass(b, 'is-on', !!i === bulk);
+            b.setAttribute('aria-pressed', String(!!i === bulk));
+          });
+        }
+        if (!back.hidden) back.innerHTML = detailsHtml(ctx, kind);
       };
-      // Play is paused while the sheet is open, so coins and levels only change through this button.
       sync();
     },
   };

@@ -215,7 +215,9 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
   {
     const look = hammerVisual(engine.state().hammerLevel, engine.state().equippedHammer);
     const face = el('span', 'vc-face');
-    face.append(el('i', 'vc-bg'), img(spriteUrl(`hammer/${look}`) || spriteUrl('hammer/wood') || '', 'vc-pic'), img(art('frame-common'), 'vc-frame'));
+    const pic = img(spriteUrl(`hammer/${look}`) || spriteUrl('hammer/wood') || '', 'vc-pic');
+    pic.style.transform = 'scale(1.42)'; // the hammers' pictures have wide margins; beside the skins this one looked tiny
+    face.append(el('i', 'vc-bg'), pic, img(art('frame-common'), 'vc-frame'));
     plain.append(face, el('span', 'vk-in', checkIcon()));
     plain.setAttribute('aria-label', 'Plain hammer, no skin');
     cards.set(PLAIN, plain);
@@ -254,16 +256,23 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     list.replaceChildren();
     const wanted = SKINS.filter((s) => (own === 'all' || (own === 'owned') === !!v.owned[s.id]) && (!rarity || s.rarity === rarity));
     const used = new Set<string>();
+    // the plain hammer leads the first row there is, but never the Primordials': they keep a shelf to themselves
+    let first: Node[] = own === 'missing' || rarity ? [] : [plain];
     if (own !== 'missing') {
       const near = [v.worn, ...v.favourites].filter((id): id is string => !!id && wanted.some((s) => s.id === id));
       for (const id of near) used.add(id);
-      section('hand', 'At hand', [...(rarity ? [] : [plain]), ...[...used].map((id) => cards.get(id)!)]);
+      const alone = used.size > 0 || wanted.some((s) => s.rarity === 'PRIMORDIAL' && inVault(s));
+      section('hand', 'At hand', alone ? [...first, ...[...used].map((id) => cards.get(id)!)] : []);
+      if (alone) first = [];
     }
     for (const r of [...SKIN_RARITIES].reverse()) {
       const all = SKINS.filter((s) => s.rarity === r && inVault(s));
       const items = wanted.filter((s) => s.rarity === r && inVault(s) && !used.has(s.id));
-      section('rarity', SKIN_RARITY[r].label, items.map((s) => cards.get(s.id)!), { have: all.filter((s) => v.owned[s.id]).length, of: all.length, r });
+      if (!items.length) continue;
+      section('rarity', SKIN_RARITY[r].label, [...first, ...items.map((s) => cards.get(s.id)!)], { have: all.filter((s) => v.owned[s.id]).length, of: all.length, r });
+      first = [];
     }
+    section('hand', 'At hand', first);
     section('feats', 'Feats', wanted.filter((s) => !inVault(s) && !used.has(s.id)).map((s) => feat(s, v)));
     if (!list.childElementCount || (own === 'owned' && !wanted.length)) {
       const empty = el('div', 'vk-empty', '<p></p>');
@@ -300,7 +309,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     foot.replaceChildren();
     if (has) {
       if (inUse) {
-        const state = stateLine(skin ? 'In use' : 'In use, with no skin');
+        const state = stateLine('In use');
         state.dataset.testid = 'vault-in-use';
         foot.appendChild(state);
       } else foot.appendChild(kitButton({ kind: 'go', label: skin ? 'Use this skin' : 'Use the plain hammer', testid: 'vault-wear', onClick: () => void use(skin?.id ?? null) }));
@@ -363,7 +372,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     stage.classList.toggle('is-gilded', !!skin && has && level >= most);
     setText(line, !skin ? 'Your own hammer, as it was forged.'
       : !has ? skin.blurb
-      : level < most ? `Copy ${copies} of ${copies + toNextStar(skin.id, copies)} to star ${level + 1}: ${STAR_LOOK[level]}`
+      : level < most ? `${toNextStar(skin.id, copies)} more ${toNextStar(skin.id, copies) === 1 ? 'copy' : 'copies'}: ${STAR_LOOK[level]}`
       : `All stars earned. ${skin.blurb}`);
     const crafts = !!skin && !has && inVault(skin);
     dust.el.hidden = !crafts;

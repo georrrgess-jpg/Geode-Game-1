@@ -10,7 +10,7 @@ import { drawHammer, drawHammerFire, hammerDesign, type HammerPose } from '../re
 import { setTrailVisual } from '../render/hammerSwing';
 import { hasSprite, loadPack, spriteUrl } from '../render/sprites';
 import type { HammerVisual, HitGrade } from '../shared/types';
-import { additive, bolt, drawTrail, rays, ring, soft, starBurst, starHalo, starReach, starShimmer, starTrail, twinkle } from './skinFx';
+import { additive, bolt, drawTrail, rays, ring, soft, starBurst, starHalo, starReach, starShimmer, starTrail, twinkle, dropFields, withFields } from './skinFx';
 import { BURST, drawLadder, trailOf, warmLadder } from './skinLadder';
 import { skinModule } from './skins';
 import { HY, ready, tellMood } from './skins/_kit';
@@ -27,6 +27,7 @@ const STILLS_AFTER_MS = 300;
 export function setWornSkin(id: string | null): void {
   if (id !== worn) {
     mood.blows = mood.perfects = 0;
+    dropFields();
     if (id) warmLadder(id);
   }
   worn = id;
@@ -75,6 +76,8 @@ export function setSkinTitans(count: number): void {
 }
 
 const UNIT = 100;
+/** This long after a blow no show can be on: time to paint a light ahead. */
+const QUIET = 6;
 
 const calmQuery =
   typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -84,6 +87,7 @@ const calm = (): boolean => !!calmQuery?.matches;
 /** Size on the bench by rarity: a Legendary or Celestial is visibly the bigger tool. */
 const STAGE_SIZE: Record<SkinRarity, number> = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12, PRIMORDIAL: 1.25 };
 const GROW_FROM = 18;
+const BAND_SLIM = 0.62;
 
 /** A streak charge on a skin: a gold halo and crackling arcs round the head. */
 function charge(c: Ctx, k: number, time: number): void {
@@ -156,16 +160,20 @@ export function drawStageHammer(
   drawElementBack(ctx, visual, pose, time, true); // the special hammer shows on every skin
   if (pose.electric > 0.01 && !ghost) charge(ctx, pose.electric, time);
   if (!ghost) starHalo(ctx, 0, HY, 34, still ? 0 : time);
-  look.draw({
+  withFields(mood.since > QUIET, () => look.draw({
     ctx, id, meta,
     t: still ? 0 : time,
     squash: 1 + (pose.squash - 1) * 0.45,
     flash: ghost ? 0 : pose.flash ?? 0,
     ghost, still, spread, down: still ? 0 : clamp(-pose.angle / 1.1, 0, 1), menu: false,
-  });
+  }));
   if (!ghost && !still) starShimmer(ctx, 0, HY, 34, time);
   const under = meta.parts.head ? b[1] + b[3] + 5 : undefined;
+  // Power's bands sit on the grip as slim rings, so the skin's own haft still shows between and below them
+  const foot = (under ?? b[1] + b[3]) * (1 - BAND_SLIM);
+  ctx.transform(0.94, 0, 0, BAND_SLIM, 0, foot);
   drawForceBands(ctx, pose, time, under);
+  ctx.transform(1 / 0.94, 0, 0, 1 / BAND_SLIM, 0, -foot / BAND_SLIM);
   drawElementFront(ctx, visual, pose, time, true, under);
   ctx.restore();
   // the tree wears its streak as seasons; flames would set its crown alight

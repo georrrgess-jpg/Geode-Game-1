@@ -52,6 +52,7 @@ import { holdStones } from './fxImpact';
 import { Rehearsal, silentContext } from './rehearsal';
 import { Vfx } from './vfx';
 import { layers, stageTaken } from './layers';
+import { benchHeat, benchHop, benchLift, benchSwing } from './upgradeAnswer';
 import './fxFrenzy';
 import { drawMegaHill, megaLift, megaScale } from './fxMega';
 import './fxStreak';
@@ -359,6 +360,20 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   /** Does the picture of the room stand still this frame? Then so does its clock. */
   const roomHeld = (): boolean => held === 'room' || (held === 'gold' && gold >= 1);
 
+  /** While the clouds of a trip keep the rock aloft its pictures are made, a few a frame: it then drops without a hitch. */
+  function rockAhead(view: RenderView): void {
+    const to = (silent ??= silentContext());
+    if (!to) return;
+    to.canvas.width = 1; // a round cut short leaves states behind
+    to.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
+    const o: GeodeDrawOptions = { ...geodeOptions(view), spawnAge: 5, hitAge: null };
+    rationed(AHEAD, () => {
+      drawGeodeBack(to, o);
+      drawGeodeCore(to, o);
+      drawGeodeFront(to, o);
+    });
+  }
+
   /** The first frame after the title, made in parts while the title still covers the bench. */
   function planAhead(): Array<() => boolean> {
     silent ??= silentContext();
@@ -427,6 +442,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   function sightBackdrop(view: RenderView): void {
     bgView.era = view.era;
     if (!paused || bgView.place === 0) bgView.place = view.selectedTier; // a trip ordered from a sheet starts once the sheet is gone
+    bgView.bound = view.selectedTier;
     if (roomHeld()) roomLag = Math.max(0, view.time - bgView.time);
     else if (view.time < roomLag) roomLag = 0; // the game began again
     bgView.time = view.time - roomLag;
@@ -460,6 +476,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       pose.angle = lerp(pose.angle, 0.05, tuck);
     }
     if (deniedAge < 0.4) pose.angle += Math.sin(deniedAge * 42) * 0.13 * (1 - deniedAge / 0.4);
+    if (!swinging) pose.y -= benchLift(); // Power was bought
     return pose;
   }
 
@@ -641,11 +658,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     // once the rock holds every chip it can
     const full = (view.buddyChipMax ?? 0) > 0 && (view.buddyChips ?? 0) >= view.buddyChipMax;
     buddy.charge = clock < struck[i]! ? 1 : full ? 0 : view.chiselProgress;
-    buddy.strikeAge = since(struck[i]!);
+    buddy.strikeAge = (i === 0 ? benchSwing() : null) ?? since(struck[i]!);
     buddy.pokeAge = since(poked[i]!);
     buddy.cheerAge = since(cheered[i]!);
     ctx.save();
     if (oldLead()) ctx.translate(0, -Math.sin(Math.PI * dash) * b.size * 0.22); // (in his own parts he leaps by himself)
+    if (i === 0) ctx.translate(0, -benchHop());
     drawBuddy(ctx, buddy, buddyMood(i));
     ctx.restore();
   }
@@ -825,6 +843,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     }
 
     const taken = stageTaken(view);
+    if (taken && !view.split && !view.frenzy) rockAhead(view);
     if (!taken) {
       // geode: wiggles with the idle twirl, and crouches under a falling hammer
       ctx.save();
@@ -957,6 +976,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       setForged(forgeStep(view, view.equippedHammer));
       skinBench(k, !view.split);
       if (near > 0) drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric, alpha: near }, clock);
+      if (near > 0) benchHeat(ctx, pose, poseLength(k, pose) * (1 - 0.32 * tuck));
       // the worn skin's own burst where the head landed
       if (impactAge >= SKIN_ON_TOP && impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') skinImpact();
       // a breath before a Mythic there is only the outline of rock and hammer

@@ -4,20 +4,25 @@
  */
 import { formatNum } from '../shared/theme';
 import type { GoalType, Reward } from '../shared/types';
+import { TUTORIAL_DONE } from '../game/balance';
 import { firstGoal, onBoard } from '../game/firstGoals';
 import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
 import { HAND } from '../tutorial/hand';
-import { animate, burst, button, centreIn, el, flyIcons, reducedMotion, setClass, setText, slam, type UiContext } from './dom';
+import { animate, burst, button, centreIn, el, floatLabel, flyIcons, pop, reducedMotion, setClass, setText, slam, type UiContext } from './dom';
 import type { SheetFactory } from './drawers';
 import { FIRST_HOW, FIRST_ICON } from './goalNow';
 import {
-  checkIcon, chevronIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, giftIcon, goalsIcon,
+  checkIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon,
   hammerIcon, starIcon, streakIcon,
 } from './icons';
 import { button as kitButton, stateLine } from './kit';
+import { openTitans, titanFace, titansMet } from '../titan/uiEntry';
 import { passPart, stampIcon, TASK_ICON } from '../pass/ui';
 import { PASS_OPEN_LEVEL } from '../pass/data';
+import { dayWords } from './rewardModals';
+import { chestGrade, chestPicture, parcelPicture } from './rewardScene';
+import { mergeRewards } from './sheetRoad';
 import { rewardTile } from './text';
 import './goals.css';
 
@@ -180,6 +185,36 @@ function makeRow(cls: string, id: string, claimId: string, take: (from: { x: num
   };
 }
 
+// ====================================================================== a door to a chest or a gift
+interface DoorData {
+  /** Another one: the picture is changed. */
+  key: string;
+  picture(): HTMLElement;
+  title: string;
+  text: string;
+  says: string;
+  ready: boolean;
+}
+
+function makeDoor(id: string, onClick: () => void): { node: HTMLButtonElement; set(d: DoorData): void } {
+  const node = button('gw-door', '<span class="gw-door-pic"></span><span class="gw-door-say"><b></b><small></small></span>', id, onClick);
+  const pic = node.querySelector('.gw-door-pic')!;
+  const title = node.querySelector('b')!;
+  const text = node.querySelector('small')!;
+  let key = '';
+  return {
+    node,
+    set(d) {
+      if (d.key !== key) pic.replaceChildren(d.picture());
+      key = d.key;
+      setText(title, d.title);
+      setText(text, d.text);
+      setClass(node, 'is-ready', d.ready);
+      node.setAttribute('aria-label', d.says);
+    },
+  };
+}
+
 // ====================================================================== the page
 /** The tab the next opening should show; news on the goal bar may ask for the pass. */
 let wanted = 0;
@@ -211,14 +246,27 @@ export const goalsSheet: SheetFactory = (ctx) => {
   };
 
   /** Stamps fly to the pass: its word is right there in the tabs. */
-  const takeTask = (id: string, from: { x: number; y: number }): void => {
+  const takeTask = (id: string, from: { x: number; y: number }): number => {
     const stamps = engine.pass.collect(id);
-    if (!stamps) return;
+    if (!stamps) return 0;
     sound.ui('passClaim');
     burst(ctx.fx, from.x, from.y, ['#FFC53F', '#FFF0B4', '#2CC4B0'], 16, 60);
     const to = ctx.page.el.querySelector('[data-testid="goals-tab-pass"]');
     if (to) flyIcons(ctx.fx, from, centreIn(ctx.root, to), stampIcon(), 5);
+    collect.stamps += stamps;
     ctx.refresh();
+    return stamps;
+  };
+  /** They have arrived: the tab says how many. */
+  const stampsHome = (stamps: number): void => {
+    if (!stamps) return;
+    window.setTimeout(() => {
+      const to = ctx.page.el.querySelector('[data-testid="goals-tab-pass"]');
+      if (!to?.isConnected) return;
+      const at = centreIn(ctx.root, to);
+      pop(to, 1.08, 320);
+      floatLabel(ctx.fx, at.x, at.y + 46, `+${stamps} stamps`, 'stamps');
+    }, reducedMotion() ? 0 : 560);
   };
 
   const collectAll = (): void => {
@@ -237,11 +285,13 @@ export const goalsSheet: SheetFactory = (ctx) => {
         else got.push({ ...r });
       }
     }
+    let stamps = 0;
     for (const q of engine.pass.view().quests) {
       if (!q.ready) continue;
       const prize = ctx.find(`pass-quest-${q.id}`)?.querySelector('.gw-prize');
-      takeTask(q.id, centreIn(ctx.root, prize ?? collect.node));
+      stamps += takeTask(q.id, centreIn(ctx.root, prize ?? collect.node));
     }
+    stampsHome(stamps);
     if (got.length) {
       sound.ui('claim');
       haul(done > 1 ? `${done} goals done` : 'Goal done', got, medal);
@@ -250,30 +300,46 @@ export const goalsSheet: SheetFactory = (ctx) => {
   };
 
   // ---------------------------------------------------------------- the parts of "Now"
-  const collect = { node: el('div', 'gw-collect'), shown: '' };
+  const collect = { node: el('div', 'gw-collect'), shown: '', stamps: 0 };
   collect.node.hidden = true;
   const goalList = el('ol', 'gw-list');
   const goalRows: Row[] = [];
   const first = { node: el('div', 'gw-first', '', 'first-goal'), key: '' };
-  /** In a new game the gift has its own turn (staging.ts); whoever has had one keeps it. */
+  /** In a new game chest and gift each have their own turn (staging.ts); whoever has had a gift keeps it. */
   const giftHere = (): boolean => onBoard(engine.state(), 'gift') || engine.state().dailyLast !== '';
-  const todayBox = el('section', 'gw-today', '<h3 class="gw-head">Today</h3>');
+  const chestHere = (): boolean => onBoard(engine.state(), 'chest');
+  const todayBox = el('section', 'gw-today', '<h3 class="gw-head">Today<small>New tasks tomorrow</small></h3>');
   const taskList = el('ol', 'gw-list is-tasks');
   todayBox.appendChild(taskList);
   const tasks = new Map<string, Row>();
   let taskKey = '';
   const foot = el('div', 'gw-foot');
-  let footKey = '';
+  const soon = el('p', '', `Daily tasks open at level ${PASS_OPEN_LEVEL}`);
+  // the bench shows chest and gift only when they can be opened: here is where to see what they will bring
+  const chestDoor = makeDoor('goals-chest', () => ctx.rewards.chest());
+  const giftDoor = makeDoor('goals-gift', () => ctx.rewards.daily());
+  const doors = el('div', 'gw-doors');
+  const hallDoor = makeDoor('goals-titans', openTitans);
+  doors.append(chestDoor.node, giftDoor.node, hallDoor.node);
+  foot.append(doors, soon);
 
   const syncCollect = (): void => {
     const c = waitingCounts(engine.state());
     const ready = c.goals + c.tasks;
-    const say = !offered ? '' : ready ? (ready > 1 ? `Collect all, ${ready}` : 'Collect') : 'All collected';
+    // the button names what it gives, all rows together
+    const prizes = mergeRewards(engine.goals().filter((g) => g.done).flatMap((g) => g.def.rewards)).map((r) => {
+      const t = rewardTile(r, engine.state().selectedTier);
+      return t.icon + t.short;
+    });
+    const stamps = c.tasks ? engine.pass.view().quests.reduce((n, q) => n + (q.ready ? q.xp : 0), 0) : 0;
+    if (stamps) prizes.unshift(`${stampIcon()}${stamps}`);
+    const price = prizes.slice(0, 3).join('');
+    const say = !offered ? '' : ready ? `Collect${price}` : collect.stamps ? `${collect.stamps} stamps added to your Pass` : 'All collected';
     if (say === collect.shown) return;
     collect.shown = say;
     collect.node.hidden = !say;
     collect.node.replaceChildren(...(!say ? [] : ready
-      ? [kitButton({ kind: 'claim', label: say, testid: 'goals-collect', onClick: collectAll })]
+      ? [kitButton({ kind: 'claim', label: 'Collect', price, testid: 'goals-collect', onClick: collectAll })]
       : [stateLine(say)]));
   };
 
@@ -319,7 +385,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       taskKey = key;
       tasks.clear();
       taskList.replaceChildren(...v.quests.map((q) => {
-        const row = makeRow('is-task', `pass-quest-${q.id}`, `task-claim-${q.id}`, (from) => takeTask(q.id, from), () => ctx.root);
+        const row = makeRow('is-task', `pass-quest-${q.id}`, `task-claim-${q.id}`, (from) => stampsHome(takeTask(q.id, from)), () => ctx.root);
         tasks.set(q.id, row);
         return row.node;
       }));
@@ -334,15 +400,36 @@ export const goalsSheet: SheetFactory = (ctx) => {
 
   const syncFoot = (): void => {
     const s = engine.state();
-    const gift = giftHere() && engine.daily().claimable;
-    const key = gift ? 'gift' : s.artisanLevel >= PASS_OPEN_LEVEL ? 'new' : 'soon';
-    if (key === footKey) return;
-    footKey = key;
-    if (key === 'gift') {
-      foot.replaceChildren(button('gw-gift', `${giftIcon()}<b>Your gift is ready</b>${chevronIcon()}`, 'goals-gift', () => ctx.rewards.daily()));
-    } else {
-      foot.innerHTML = `<p>${key === 'new' ? 'New tasks tomorrow' : `Daily tasks open at level ${PASS_OPEN_LEVEL}`}</p>`;
-    }
+    soon.hidden = s.artisanLevel >= PASS_OPEN_LEVEL;
+    chestDoor.node.hidden = !chestHere();
+    giftDoor.node.hidden = !giftHere();
+    hallDoor.node.hidden = !titansMet(engine);
+    doors.hidden = s.tutorial < TUTORIAL_DONE || (chestDoor.node.hidden && giftDoor.node.hidden);
+    if (doors.hidden) return;
+    const chest = engine.chest();
+    const ready = chest.ready > 0;
+    const how = ready ? (chest.ready > 1 ? `${chest.ready} are ready` : 'Ready now') : `${chest.charge} of ${chest.need} rocks`;
+    chestDoor.set({
+      key: `${ready}${chest.key}`, picture: () => chestPicture(chestGrade(chest.key), ready), title: 'Chest', text: how, ready,
+      says: `Geode chest, ${how}${chest.key ? ', holds a key' : ''}`,
+    });
+    setClass(chestDoor.node, 'has-key', chest.key);
+    const gift = engine.daily();
+    const day = gift.claimable ? gift.day : (gift.day % 7) + 1;
+    const words = gift.claimable ? 'Ready now' : dayWords(day, s.selectedTier);
+    giftDoor.set({
+      key: String(day), picture: () => parcelPicture(day, 'closed'), title: gift.claimable ? 'Your gift' : 'Tomorrow', text: words, ready: gift.claimable,
+      says: gift.claimable ? `Open your gift of day ${day}` : `Tomorrow's gift: ${words}`,
+    });
+    if (hallDoor.node.hidden) return;
+    const { titans } = engine.titan.view();
+    const last = [...titans].reverse().find((t) => t.rank > 0) ?? titans[0]!;
+    const beaten = titans.filter((t) => t.rank > 0).length;
+    const tale = `${beaten} of ${titans.length} beaten`;
+    hallDoor.set({
+      key: `${last.tier}|${last.rank > 0}`, picture: () => el('span', 'gw-titan', titanFace(last.tier, last.rank > 0)), title: 'Titans', text: tale, ready: false,
+      says: `Titans, ${tale}`,
+    });
   };
 
   // ---------------------------------------------------------------- both tabs
@@ -387,6 +474,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       visits++;
       const c = waitingCounts(engine.state());
       offered = c.goals + c.tasks;
+      collect.stamps = 0;
       scroll[0] = scroll[1] = 0;
       const to = wanted;
       wanted = 0;
@@ -399,7 +487,8 @@ export const goalsSheet: SheetFactory = (ctx) => {
       const s = engine.state();
       return [
         visits, engine.goals().map((g) => `${s.goals[g.slot]?.index}:${g.progress}:${g.def.rewards[0]?.amount}`).join(), s.selectedTier,
-        first.key && firstGoal(s)?.have, giftHere() && engine.daily().claimable, s.artisanLevel, pass.signature(),
+        first.key && firstGoal(s)?.have, chestHere(), giftHere(), titansMet(engine) && engine.titan.view().titans.map((t) => t.rank).join(''), engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey,
+        s.artisanLevel, pass.signature(),
       ].join('|');
     },
     render(root) {

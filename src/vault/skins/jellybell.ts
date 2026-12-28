@@ -11,6 +11,21 @@ const LINK = 6;
 const ARMS = [[14, -98, -0.14, 1], [10, -76, 0.14, 0.96], [6, -60, 0.38, 0.8]] as const;
 const SLICES = 9;
 
+/** The arm at half its size, near what the bench shows: nine slices cut from the large picture cost three times as much. */
+let small: { of: HTMLImageElement; img: HTMLCanvasElement } | null = null;
+function smallArm(of: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+  if (small?.of === of) return small.img;
+  const img = document.createElement('canvas');
+  img.width = Math.round(of.naturalWidth / 2);
+  img.height = Math.round(of.naturalHeight / 2);
+  const g = img.getContext('2d');
+  if (!g) return of;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(of, 0, 0, img.width, img.height);
+  small = { of, img };
+  return img;
+}
+
 /** One ruffled arm, laid in upright slices that lean one after the other, so a wave runs along it. */
 function arm(p: Paint, j: number, pulse: number): void {
   const [x, y, turn, size] = ARMS[j]!;
@@ -28,7 +43,8 @@ function arm(p: Paint, j: number, pulse: number): void {
   if (p.still) c.drawImage(img, b[0], b[1], b[2], b[3]);
   else {
     const w = b[2] / SLICES;
-    const cut = img.naturalWidth / SLICES;
+    const cloth = p.menu ? img : smallArm(img);
+    const cut = cloth.width / SLICES;
     // free at the tip, held at the root
     const at_ = (i: number): number => (i / SLICES) * 3.4 * Math.sin(p.t * 2.1 - i * 0.62 + j * 2.1);
     for (let i = 0; i < SLICES; i++) {
@@ -39,7 +55,7 @@ function arm(p: Paint, j: number, pulse: number): void {
       const more = i < SLICES - 1 ? 0.35 : 0;
       c.save();
       c.transform(1, lean, 0, 1, 0, from - lean * left);
-      c.drawImage(img, i * cut, 0, cut + (more * cut) / w, img.naturalHeight, left, b[1], w + more, b[3]);
+      c.drawImage(cloth, i * cut, 0, cut + (more * cut) / w, cloth.height, left, b[1], w + more, b[3]);
       c.restore();
     }
   }

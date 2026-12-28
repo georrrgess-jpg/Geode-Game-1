@@ -37,6 +37,14 @@ export const PAST_CHEST_EVERY = 5;
 export const PAST_BIG_EVERY = 10;
 const MAX_PAST = 1_000;
 
+/**
+ * A prize another copy of this save has collected: its key (or with 'step-' its forge step) came over with that copy,
+ * so claiming it here pays the rest. A level of the road, a shelf, a level of a pass season, a day's gift.
+ */
+export type ClaimMark = `${'road' | 'step' | 'shelf'}-${number}` | `pass-${number}-${number}` | `day-${string}`;
+const MARK = /^((road|step|shelf)-\d{1,3}|pass-\d{1,5}-\d{1,3}|day-\d{4}-\d\d-\d\d)$/;
+const MAX_MARKS = 400;
+
 export interface RoadExtraSave {
   /** Stops that have been collected. */
   paid: number[];
@@ -46,6 +54,8 @@ export interface RoadExtraSave {
   given: number[];
   /** Mastery Stars that have been looked at for a prize. */
   past: number;
+  /** Only in a save that was joined with another copy. */
+  elsewhere?: ClaimMark[];
 }
 export interface RoadExtraView extends RoadStop {
   paid: boolean;
@@ -66,16 +76,21 @@ export function sanitiseRoadExtra(raw: unknown): RoadExtraSave {
   const paid = levels(r.paid);
   const late = levels(r.late, paid);
   const past = typeof r.past === 'number' && Number.isFinite(r.past) ? Math.min(MAX_PAST, Math.max(0, Math.floor(r.past))) : 0;
-  return { paid, late, given: levels(r.given, late), past };
+  const marks = (Array.isArray(r.elsewhere) ? [...new Set(r.elsewhere as unknown[])] : [])
+    .filter((m): m is ClaimMark => typeof m === 'string' && MARK.test(m)).slice(-MAX_MARKS);
+  return { paid, late, given: levels(r.given, late), past, ...(marks.length ? { elsewhere: marks } : {}) };
 }
 
-/** Two copies of one player's road: what either has collected is collected. */
+/** Two copies of one player's road, `a` the one being played: what either has collected is collected. */
 export function mergeRoadExtra(a: RoadExtraSave, b: RoadExtraSave): RoadExtraSave {
   const either = (key: 'paid' | 'late' | 'given'): number[] => LEVELS.filter((l) => a[key].includes(l) || b[key].includes(l));
   // Paid late on one device and with the thing itself on the other: nothing is owed.
   const real = LEVELS.filter((l) => [a, b].some((s) => s.paid.includes(l) && !s.late.includes(l)));
   const late = either('late');
-  return { paid: either('paid'), late, given: late.filter((l) => real.includes(l) || either('given').includes(l)), past: Math.max(a.past, b.past) };
+  return {
+    paid: either('paid'), late, given: late.filter((l) => real.includes(l) || either('given').includes(l)), past: Math.max(a.past, b.past),
+    ...(a.elsewhere ? { elsewhere: a.elsewhere } : {}),
+  };
 }
 
 export const stopAt = (level: number): RoadStop | undefined => ROAD_STOPS.find((s) => s.level === level);
@@ -91,6 +106,8 @@ export function stopRewards(stop: RoadStop, ready: boolean): Reward[] {
     case 'skin': return [...chests, { kind: 'skin', amount: 1, skin: stop.skin }];
     case 'bench': return [...chests, { kind: 'workshop', amount: 1, era: stop.era }];
     case 'forge': return [...chests, { kind: 'forge', amount: 1 }];
+    // the hall's doors opened as the level was reached (ui/scenes/level.ts): what is collected here is its purse
+    case 'entrance': return [...chests, { kind: 'gems', amount: LATE_GEMS }];
     default: return chests;
   }
 }

@@ -19,7 +19,7 @@
 .mo-art > * { width: 100%; height: 100%; object-fit: contain; }
 .mo-shelf { position: relative; display: flex; flex-direction: column; align-items: center; }
 .mo-shelf > .mo-art { position: relative; z-index: 1; animation: mo-set 0.36s cubic-bezier(0.55, 0, 0.9, 0.5) both; }
-@keyframes mo-set { 0% { opacity: 0; transform: translateY(-46%); } 30% { opacity: 1; } 88% { transform: none; } 94% { transform: translateY(2px); } 100% { transform: none; } }
+@keyframes mo-set { 0% { opacity: 0; transform: translateY(-8%) scale(0.92); } 30% { opacity: 1; } 88% { transform: none; } 94% { transform: translateY(2px); } 100% { transform: none; } }
 .mo-plank { display: block; width: calc(var(--pic) * 1.75); height: 14px; margin-top: calc(var(--pic) * -0.06); border-radius: 5px; background: linear-gradient(180deg, #ffd9a0 0 1px, #c07a3c 2px, #8a4a20 9px, #4a2412); box-shadow: 0 0 0 2px var(--line), inset 0 -3px 0 #ffc53f, 0 8px 10px rgba(20, 8, 2, 0.55); }
 .mo-badge { position: relative; display: grid; place-items: center; width: calc(var(--pic) * 1.16); height: calc(var(--pic) * 1.08); }
 .mo-badge > .mo-art { width: calc(var(--pic) * 0.86); height: calc(var(--pic) * 0.86); animation: mo-set 0.3s cubic-bezier(0.55, 0, 0.9, 0.5) both; }

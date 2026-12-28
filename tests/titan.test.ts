@@ -261,7 +261,7 @@ describe('a duel over a save', () => {
 
     const again = duel(h, 1, { stage: 1 });
     playDuel(again, exact, 1 / 60);
-    expect(again.paid()).toEqual({ newMedal: false, newStars: [], rewards: [], restless: false, dry: true });
+    expect(again.paid()).toEqual({ newMedal: false, newStars: [], rewards: [], restless: false, record: { time: expect.any(Number), mark: 3, before: expect.any(Number), isBest: expect.any(Boolean) }, dry: true });
     expect(h.engine.state().gems).toBe(gems + 30);
 
     // stage 2 pays gems of its own: one sum
@@ -287,7 +287,7 @@ describe('a duel over a save', () => {
     expect(on.view().phase).toBe(1);
     playDuel(on, exact, 1 / 60);
     expect(on.view().done).toMatchObject({ won: true, counts: false });
-    expect(on.paid()).toEqual({ newMedal: true, newStars: [], rewards: rankPrize(1, 1).rewards, restless: false, dry: false });
+    expect(on.paid()).toEqual({ newMedal: true, newStars: [], rewards: rankPrize(1, 1).rewards, restless: false, record: null, dry: false });
     expect(entry(h)).toMatchObject({ rank: 1, stars: 0, losses: [0, 0, 0], goOn: [0, 0, 0], best: 0 });
     // the prize once, the stars still to be won
     const again = duel(h, 1, { stage: 1, slower: true });

@@ -5,7 +5,7 @@ import meta from './cactusbloom.meta';
 
 /** Flowers on the cactus: x, y, size, phase of its opening. */
 const FLOWERS: ReadonlyArray<readonly [number, number, number, number]> = [
-  [21, -103, 0.5, 2.2], [43, -112, 0.62, 4.1], [-4, -124, 1, 0],
+  [-26.5, -115.4, 0.4, 2.2], [38, -124.3, 0.5, 4.1], [8.1, -130.3, 0.8, 0],
 ];
 
 export default {
@@ -13,12 +13,12 @@ export default {
   meta,
   voice: 'wood',
   motes: 'petal',
-  trail: TRAIL(['#0a8a44', '#ff4aa4', '#ffe6f2'], 'petal', 17, 1.2, 0.2, 0.5),
+  trail: TRAIL(['#17a066', '#f2809e', '#ffe6ea'], 'petal', 17, 1.2, 0.2, 0.5),
   draw(p) {
     const c = p.ctx;
     if (!p.ghost) {
-      soft(c, 0, -82, 90, '#0a6a3c', 0.36);
-      soft(c, 0, -112, 60, '#ff5cb0', 0.34 + 0.06 * Math.sin(p.t * 1.4));
+      soft(c, 0, -82, 90, '#0a6a4a', 0.34);
+      soft(c, 4, -114, 60, '#f2809e', 0.3 + 0.06 * Math.sin(p.t * 1.4));
     }
     at(p, 'haft');
     head(p, () => {
@@ -38,19 +38,19 @@ export default {
       if (u < 1) {
         const base = c.globalAlpha;
         c.globalAlpha = base * clamp(u * 8, 0, 1) * clamp((1 - u) * 4, 0, 1);
-        free(p, 'petal', -24 - u * 26 + Math.sin(u * 11) * 9, -116 + u * 92, 1.2 + Math.sin(u * 11 + 0.9) * 0.9, 0.62);
+        free(p, 'petal', -14 - u * 34 + Math.sin(u * 11) * 9, -122 + u * 98, 1.2 + Math.sin(u * 11 + 0.9) * 0.9, 0.62);
         c.globalAlpha = base;
       }
     }
     drift(p, 7, 0, -110, 96, 40, 34, 0.26, '#ffd84a', 1.3, 60);
-    glints(p, [[-4, -126], [43, -114], [-27, -52], [24, -52]], 6, '#ffc0e0');
+    glints(p, [[8, -132], [38, -126], [-49, -72], [7, -66]], 6, '#ffd8c8');
   },
   impact(c, _seed, age, u) {
-    slam(c, age, u, '#ff7cc0', 104);
+    slam(c, age, u, '#ff94ac', 104);
     if (age < 0.6) {
       const k = 1 - age / 0.6;
-      ring(c, 0, u * 12, u * (28 + 270 * age), u * 8 * k, '#20c860', k, 0.42);
-      ring(c, 0, u * 12, u * (14 + 190 * age), u * 4 * k, '#a8f07a', k, 0.42);
+      ring(c, 0, u * 12, u * (28 + 270 * age), u * 8 * k, '#1cb878', k, 0.42);
+      ring(c, 0, u * 12, u * (14 + 190 * age), u * 4 * k, '#ffd36a', k, 0.42);
     }
     if (age < 0.42) {
       // a flower opens out of the blow
@@ -69,7 +69,7 @@ export default {
       }
     }
     debris(c, 'cactusbloom', 'petal', age, u, 16, 330, 1.5, 1.1, 61);
-    sparks(c, age, u, 'shard', ['#20c860', '#8ce85a', '#fff6d8'], 14, 330, 4.6, 0.7, 520, 62);
+    sparks(c, age, u, 'shard', ['#17a066', '#8ef0b8', '#ffd05a'], 14, 330, 4.6, 0.7, 520, 62);
     sparks(c, age, u, 'spore', ['#ffd84a', '#fff0a0'], 12, 230, 3.2, 0.95, 80, 63);
   },
 } satisfies SkinModule;

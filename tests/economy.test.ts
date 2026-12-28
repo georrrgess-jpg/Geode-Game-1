@@ -19,6 +19,16 @@ function mulberry32(seed: number): () => number {
 const RARITIES: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
 
 describe('cost curves', () => {
+  it('prices a whole stretch of Power as the sum of its single levels', () => {
+    let sum = 0;
+    for (let l = 63; l < 70; l++) sum += B.hammerCost(l);
+    expect(B.priceTo(70, 63)).toBe(sum);
+    expect(B.priceTo(64, 63)).toBe(B.hammerCost(63));
+    expect(B.priceTo(63, 63)).toBe(0);
+    // levels carried over from an old save are not paid for again
+    expect(B.priceTo(70, 63, 10)).toBe(B.priceTo(60, 53));
+  });
+
   it('follows the hammer, luck and chisel formulas', () => {
     expect([1, 2, 3, 4, 5].map(B.hammerCost)).toEqual([60, 120, 250, 400, 700]);
     expect([1, 2, 3, 4].map(B.luckCost)).toEqual([600, 900, 1400, 2200]);
@@ -425,5 +435,29 @@ describe('number formatting', () => {
     for (const n of [1, 12_345, 7_654_321, 9.99e11, 3.3e15, 1e18]) {
       expect(formatNum(n).length).toBeLessThanOrEqual(7);
     }
+  });
+});
+
+describe('the way to the next place', () => {
+  it('only goes forward while you earn, whatever you buy, and is full only when the purse has the price', () => {
+    for (let tier = 1; tier < MAX_TIER; tier++) {
+      const cost = getTier(tier + 1).unlockCost;
+      const last = getTier(tier).unlockCost;
+      let before = 0;
+      for (let k = 0; k <= 40; k++) {
+        const all = last * 1.5 + (cost * 2 - last * 1.5) * (k / 40);
+        const way = B.placeWay(0, all, cost, last);
+        expect(way).toBeGreaterThanOrEqual(before);
+        expect(way).toBeLessThanOrEqual(0.95);
+        before = way;
+      }
+      expect(B.placeWay(cost - 1, cost * 2, cost, last)).toBeLessThan(1);
+      expect(B.placeWay(cost, cost, cost, last)).toBe(1);
+    }
+  });
+
+  it('counts the purse after starting over, when the lifetime says nothing', () => {
+    expect(B.placeWay(0, 1e12, 60_000, 0)).toBe(0);
+    expect(B.placeWay(30_000, 1e12, 60_000, 0)).toBe(0.5);
   });
 });

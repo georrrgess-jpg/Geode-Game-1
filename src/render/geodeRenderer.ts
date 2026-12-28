@@ -32,12 +32,6 @@ import { heartbeat, traitAura, traitFront, traitArt, traitSkin, traitSplit, warm
 
 const geometries = new Map<string, Geometry>();
 
-/**
- * How much of the stage's light goes over the stone. The renders bring their own key light, rim and shade; at full
- * strength the lamp's warm wash on top of that turns ice and iron grey.
- */
-const STAGE_LIGHT = 0.34;
-
 // Split pose. Widest point stays about 1.6 r, including the spring overshoot.
 const HALF_SPREAD = 0.9;
 const HALF_TILT = 0.09;
@@ -92,10 +86,10 @@ function paintShell(ctx: Ctx, l: Look, r: number, on: GeodeDrawOptions | null = 
     const lit = on?.look
       ? litShell(still, l.tier, on.look.mirror, on.splitAge === null && on.spawnAge > SPAWN_TIME + 0.3 && (on.hitAge ?? 9) > 0.5, on.time)
       : null;
-    drawTrimmed(ctx, still, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
+    if (!lit || lit.mix < 1) drawTrimmed(ctx, still, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
     if (lit) {
       const before = ctx.globalAlpha;
-      ctx.globalAlpha = before * lit.mix * STAGE_LIGHT;
+      ctx.globalAlpha = before * lit.mix;
       drawTrimmed(ctx, lit.img, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
       ctx.globalAlpha = before;
     }
@@ -135,12 +129,7 @@ function paintShellPart(ctx: Ctx, o: GeodeDrawOptions, l: Look, box: Piece['box'
     const px = ((pic as HTMLImageElement).naturalWidth || pic.width) / BOX_W;
     ctx.drawImage(pic, (x0 + BOX_X) * px, (y0 + BOX_TOP) * px, (x1 - x0) * px, (y1 - y0) * px, x0, y0, x1 - x0, y1 - y0);
   };
-  part(still);
-  if (!lit) return;
-  const before = ctx.globalAlpha;
-  ctx.globalAlpha = before * STAGE_LIGHT;
-  part(lit);
-  ctx.globalAlpha = before;
+  part(lit ?? still);
 }
 
 /** A Mega-Geode is the one held by straps; an armoured rock also takes two hits but is not one. */

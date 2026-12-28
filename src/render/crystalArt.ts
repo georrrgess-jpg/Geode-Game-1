@@ -12,9 +12,7 @@ import {
 import { getTier } from '../data/catalog';
 import { MATERIALS, shadeOf } from './geodeShell';
 import { CRYSTAL_TIPS } from './crystalMeta';
-import { preloadSprites, sharpSprite, sprite } from './sprites';
-
-void preloadSprites('crystal/');
+import { sharpSprite, sprite } from './sprites';
 
 const sprites = new SpriteCache(72, 5_000_000);
 
@@ -744,8 +742,8 @@ function flourishBack(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number, 
       orb(ctx, x, cy, h, mixRgb(col, rgb('#4FB6FF'), 0.6), 0.55);
       break;
     case 'EPIC':
-      orb(ctx, x, cy, h * 1.04, mixRgb(col, rgb('#C86BFF'), 0.6), 0.7);
-      rays(ctx, x, cy, h * 0.98, 8, -time * 0.22, () => '#E7B4FF', 0.24);
+      orb(ctx, x, cy, h * 1.04, mixRgb(col, rgb(c.color2), 0.6), 0.7);
+      rays(ctx, x, cy, h * 0.98, 8, -time * 0.22, () => c.color2, 0.24);
       break;
     case 'MYTHIC':
       orb(ctx, x, cy, h * 1.06, rgb('#FFB020'), 0.75);
@@ -810,7 +808,7 @@ function flourishFront(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number,
       const ox = x + Math.cos(a) * h * 0.86;
       const oy = y - h * 0.08 + Math.sin(a) * h * 0.28 + Math.sin(time * 2 + i) * h * 0.05;
       const s = h * 0.075 * (1 + Math.sin(a) * 0.3);
-      glint(ctx, ox, oy, s * 1.6, c.rarity === 'MYTHIC' ? hsl(time * 70 + i * 72, 95, 70) : '#E7B4FF', 0.95);
+      glint(ctx, ox, oy, s * 1.6, c.rarity === 'MYTHIC' ? '#FFD873' : c.color2, 0.95);
     }
   }
 }

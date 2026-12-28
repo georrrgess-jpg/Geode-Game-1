@@ -6,5 +6,4 @@ export const TAKES = {
   skinCelestial: { count: 1, group: 'vault' },
   skinPrimordial: { count: 1, group: 'vault' },
   mineStairs: { count: 2, group: 'mine' },
-  mineBoss: { count: 2, group: 'mine' },
 } as const;

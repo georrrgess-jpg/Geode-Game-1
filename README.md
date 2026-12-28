@@ -1,6 +1,6 @@
 # Geode Crack
 
-A 9:16 mobile web game: swing a hammer, split geodes, collect 54 crystals and 26 hammer skins across nine places, fight eight Titans, mine the Deep Dig, and upgrade your workshop.
+A 9:16 mobile web game: swing a hammer, split geodes, collect 54 crystals and 68 hammer skins across nine places, hatch 17 buddies, fight eight Titans, mine the Deep Dig, and upgrade your workshop.
 Vite + TypeScript + Canvas 2D + Web Audio. The art is original 3D rendered from the scripts in `art/`.
 The music and sound effects are original, rendered from the scripts in `music/` and `sfx/` with the FluidR3 GM soundfont (MIT licence).
 
@@ -74,7 +74,7 @@ npm run test:e2e
 - Every 10th rock is a Mega Geode, every 20 cracks start Gold Fever (tap the falling gold rocks), every 60 fill a chest.
 - Some rocks are special: Gem-studded, Volatile (faster needle), Armored (two hits) and Twin (two crystals).
 - Cracking rocks wakes each of the first eight places' Titan: tap its glowing spots in time, three ranks each.
-- Keys earned by playing open the Treasure Vault for hammer skins (Common to Celestial, odds shown in the game).
+- Keys earned by playing open the Treasure Vault for hammer skins (Common to Primordial, odds shown in the game).
 - Lanterns open the Deep Dig: tap blocks to mine a floor, find the stairs, then go deeper or bank the haul.
 - Levels earn skill points for the Skills tree (9 skills, 41 ranks). The level cap is 60, then endless Mastery Stars.
 - Each upgrade has a maximum that rises with your rank. Hammers gain mastery and crystals gain stars with use.
@@ -105,4 +105,4 @@ the newest wins where they differ.
 ## Working on it from several chats or accounts
 
 Start with `CLAUDE.md` (branches, worktrees, claims, merging), then `docs/HANDOFF.md` (preferences and handoff notes) and
-`docs/V7_STATUS.md` (what is done and open). The newest design is `docs/DESIGN_V7.md`.
+`docs/V8_STATUS.md` (what is done and open). The newest design is `docs/DESIGN_V8.md`.

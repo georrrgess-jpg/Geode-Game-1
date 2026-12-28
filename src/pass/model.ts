@@ -22,6 +22,8 @@ export interface PassDeps {
   /** Give the prizes and announce them; `level` 0 is a finished season. Returns what was really paid. */
   pay(level: number, rewards: Reward[]): Reward[];
   save(): void;
+  /** What a level pays, where that is not simply `passRewards`. */
+  prizes?(season: number, level: number): readonly Reward[];
 }
 
 export interface PassModel extends PassController {
@@ -46,6 +48,7 @@ export function mergePrizes(list: readonly Reward[]): Reward[] {
 
 export function createPass(deps: PassDeps): PassModel {
   let paid: readonly Reward[] = [];
+  const prizes = (level: number): readonly Reward[] => deps.prizes?.(deps.data().season, level) ?? passRewards(level);
 
   const levelNow = (): number => Math.min(PASS_MAX_LEVEL, Math.floor(deps.data().xp / XP_PER_LEVEL));
 
@@ -107,7 +110,7 @@ export function createPass(deps: PassDeps): PassModel {
     const season = seasonOf(day);
     if (s.season >= 0 && season > s.season) {
       collectAll();
-      const owed = mergePrizes(waitingLevels().flatMap((l) => passRewards(l)));
+      const owed = mergePrizes(waitingLevels().flatMap(prizes));
       [s.season, s.xp, s.claimed] = [season, 0, []];
       if (owed.length) paid = deps.pay(0, owed);
       deps.save();
@@ -145,14 +148,14 @@ export function createPass(deps: PassDeps): PassModel {
       const s = deps.data();
       if (!deps.open() || !Number.isInteger(level) || level < 1 || level > levelNow() || s.claimed.includes(level)) return null;
       s.claimed = [...s.claimed, level].sort((a, b) => a - b);
-      return deps.pay(level, mergePrizes(passRewards(level)));
+      return deps.pay(level, mergePrizes(prizes(level)));
     },
     claimAll() {
       const levels = deps.open() ? waitingLevels() : [];
       if (!levels.length) return null;
       const s = deps.data();
       s.claimed = [...s.claimed, ...levels].sort((a, b) => a - b);
-      return deps.pay(levels[levels.length - 1]!, mergePrizes(levels.flatMap((l) => passRewards(l))));
+      return deps.pay(levels[levels.length - 1]!, mergePrizes(levels.flatMap(prizes)));
     },
     seenPaid() {
       paid = [];
