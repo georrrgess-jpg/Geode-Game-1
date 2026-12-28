@@ -1,5 +1,5 @@
 /** Plain-language words and numbers for upgrades, ranks and rewards. */
-import { pipEggIcon, placeEggIcon, spriteHtml } from './art';
+import { benchArt, pipEggIcon, placeEggIcon, spriteHtml } from './art';
 import { eggPicture } from './egg';
 import { getHammer } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
@@ -223,7 +223,7 @@ export function rewardTile(x: Reward, tier: number): RewardTile {
     case 'fever':
       return { icon: flameIcon(), short: 'Fever', label: rewardLabel(x), hue };
     case 'workshop':
-      return { icon: workshopIcon(), short: 'New room', label: rewardLabel(x), hue };
+      return { icon: spriteHtml(benchArt(x.era ?? 0), 'ico', workshopIcon()), short: 'New bench', label: rewardLabel(x), hue };
     case 'keys':
       return { icon: keyIcon(), short: x.amount === 1 ? '1 key' : `${x.amount} keys`, label: rewardLabel(x), hue };
     case 'skin':

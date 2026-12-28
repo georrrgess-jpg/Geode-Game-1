@@ -162,6 +162,12 @@ export function createPlaces(ctx: SheetContext): JourneyView {
   scroller.addEventListener('scroll', paintNear, { passive: true });
   const way = el('div', 'jp-way');
   const isles = el('div', 'jp-isles');
+  // far clouds beside the mountain, where the page is wider than it: [height, from the left in %, size]
+  for (const [y, x, size] of [[430, -26, 0.8], [545, 74, 0.7], [690, -30, 0.95], [835, 76, 0.85], [960, -34, 0.8]] as const) {
+    const far = el('i', 'jp-far');
+    far.style.cssText = `top:${y}px;left:${x}%;transform:scale(${size})`;
+    world.append(far);
+  }
   world.append(hill, way, isles);
   scroller.append(world);
   const card = el('section', 'jp-card', '', 'place-card');
