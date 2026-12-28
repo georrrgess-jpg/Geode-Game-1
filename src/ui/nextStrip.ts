@@ -42,18 +42,20 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
       }
       const full = share >= 1;
       // the words count the purse, as the Journey does; the hammer walks with all that was ever earned
-      const words = `${name}: ${formatNum(Math.max(0, cost - s.coins))} to go`;
-      const key = `${words}|${Math.floor(share * 100)}`;
+      const words = `${formatNum(Math.max(0, cost - s.coins))} to go`;
+      // around half way both sides of the hammer are short: there the picture of the place stands for its name
+      const short = share > 0.24 && share < 0.72;
+      const key = `${name}|${words}|${short}|${Math.floor(share * 100)}`;
       if (key === said) return;
       said = key;
       setClass(node, 'is-full', full);
-      setText(line, full ? `Travel to ${name}` : words);
+      setText(line, full ? `Travel to ${name}` : short ? words : `${name}: ${words}`);
       // the words keep to the longer side of the hammer (bench.css), so it never walks over them
       setClass(node, 'is-past', share >= 0.49);
       line.style.setProperty('--at', share.toFixed(3));
       fill.style.transform = `scaleX(${share.toFixed(3)})`;
       lane.style.transform = `translateX(${(share * 100).toFixed(1)}%)`;
-      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${words}. Open the Journey.`);
+      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${name}, ${words}. Open the Journey.`);
     },
   };
 }
