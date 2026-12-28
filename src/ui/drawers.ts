@@ -250,13 +250,16 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
   const ahead = new Map<DrawerKind, Opened>();
   let aheadTimer = 0;
 
+  // a Titan, a dig, an opening or a prize fills the screen: the bench is idle under it, and every frame is theirs
+  const scenes = ['tt-screen', 'dg-screen', 'vault-screen', 'reveal'].map((c) => ui.root.getElementsByClassName(c));
+
   const buildAhead = (): void => {
     aheadTimer = 0;
     const kind = AHEAD.find((k) => !ahead.has(k) && !kept.some((o) => o.kind === k) && now?.kind !== k);
     if (!kind) return;
     const go = (): void => {
       // not under a page that is open, and not while a rock is breaking: every frame counts then
-      if (!now && !ahead.has(kind) && ui.engine.view().phase === 'IDLE') {
+      if (!now && !ahead.has(kind) && ui.engine.view().phase === 'IDLE' && !scenes.some((c) => c.length)) {
         const o = build(kind, `${kind}||`, {});
         render(o);
         o.signature = o.sheet.signature();
