@@ -341,6 +341,9 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       ui.lock('vault', false);
       node.classList.add('leaving');
       node.inert = true;
+      // whoever opens it again at once finds the new page, not the one that is fading
+      node.querySelectorAll('[data-testid]').forEach((n) => n.removeAttribute('data-testid'));
+      node.removeAttribute('data-testid');
       const fade = animate(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
       if (fade) fade.onfinish = () => node.remove();
       else node.remove();
