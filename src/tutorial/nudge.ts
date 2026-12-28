@@ -59,11 +59,13 @@ export function createNudge(root: HTMLElement): Nudge {
       word.hidden = !under && (target.y < 20 || (news && target.y < H / 2));
       if (word.hidden) return;
       const half = word.offsetWidth / 2;
+      // where the header ends: a phone on its side has a low one
+      const onStage = target.y >= (root.querySelector<HTMLElement>('.stage-layer')?.offsetTop || 90);
       // a dish on the stage is what the word speaks of: it stands beside it, at its middle
-      const beside = !under && target.y > 90 && target.y < H / 2 && target.x < W / 4 && target.w < W / 4;
+      const beside = !under && onStage && target.y < H / 2 && target.x < W / 4 && target.w < W / 4;
       const x = beside ? target.x + target.w + 10 + half : Math.min(W - half - 6, Math.max(half + 6, target.x + target.w / 2));
       // worn like a badge on the control's edge: low enough to stay off the meter above the dock
-      let y = beside ? target.y + (target.h - word.offsetHeight) / 2 : !under && target.y > 90 ? target.y - 12 : target.y + target.h - 2;
+      let y = beside ? target.y + (target.h - word.offsetHeight) / 2 : !under && onStage ? target.y - 12 : target.y + target.h - 2;
       const covers = (): boolean => !!clear && x - half < clear.x + clear.w && x + half > clear.x &&
         y < clear.y + clear.h && y + word.offsetHeight > clear.y;
       // fully clear of both: the bob only ever lifts it further away
