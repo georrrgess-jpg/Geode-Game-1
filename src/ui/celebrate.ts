@@ -1,8 +1,6 @@
 /** Full-screen reveal celebrations: sunburst, confetti, item art and a queue. */
-import { buddyModule } from '../buddy/cast';
-import { buddyReady, drawBuddyModule } from '../buddy/draw';
-import { MASTERY_AT } from '../buddy/mastery';
-import { BUDDIES, getBuddy, OLD_FORMS, type BuddyId, type BuddyRarity } from '../buddy/roster';
+import { openHatch, type HatchOrder, type HatchShow } from '../buddy/hatch';
+import { BUDDIES, type BuddyId } from '../buddy/roster';
 import { FORGE_BONUS } from '../game/forging';
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier, HAMMERS } from '../data/catalog';
 import { BUDDY_FORMS, levelRewards } from '../data/rewards';
@@ -73,9 +71,6 @@ const IGNORE_MS = 450;
 const DISCOVERY_DELAY_MS = 1900;
 /** Where the thing on show stands, in radii under the middle of its stage, if not at the foot of it. */
 const STAND: Partial<Record<Reveal['kind'], number>> = { buddy: 0.87, crystal: 0.94, tier: 0.96 };
-const BUDDY_COLOR: Record<BuddyRarity, string> = {
-  COMMON: '#48B4F5', RARE: '#2F7BFF', EPIC: '#B44DFF', LEGENDARY: '#FFB62E', CELESTIAL: '#FF5FB8',
-};
 const PRISM = ['#FF3D9A', '#FFB020', '#FFF07A', '#19F0B4', '#1FDCFF', '#B44DFF'];
 
 function bigStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number): void {
@@ -379,7 +374,8 @@ function shelfRow(tier: number, id: string, ui: UiContext): string {
   return `<div class="reveal-shelf"><small>${getTier(tier).place}: ${have} of ${set.length}</small><ol>${seats}</ol></div>`;
 }
 
-function describe(r: Reveal, ctxUi: UiContext): Spec {
+/** (a hatching has a stage of its own: buddy/hatch.ts) */
+function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec {
   switch (r.kind) {
     case 'tier': {
       const t = getTier(r.tier);
@@ -698,45 +694,6 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         },
       };
     }
-    case 'hatch': {
-      const def = getBuddy(r.id);
-      const color = BUDDY_COLOR[def.rarity];
-      const leads = ctxUi.engine.state().buddies.lead === r.id;
-      return {
-        ribbon: r.repeat ? 'An old friend again' : 'A new buddy',
-        name: def.name,
-        line: r.repeat ? 'You know this buddy already, so the egg adds to the mastery.' : `${def.perk.line}, once he has seen ${MASTERY_AT[0]} rocks as your lead.`,
-        chips: [
-          chip(starIcon(), def.rarity[0] + def.rarity.slice(1).toLowerCase()),
-          ...(r.repeat ? [chip(trophyIcon(), `+${r.mastery} mastery`)] : leads ? [chip(buddyIcon(), 'Leads now')] : []),
-        ],
-        color,
-        burstAt: 0.6,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const cx = w / 2;
-          const cy = h / 2;
-          const size = Math.min(w, h) * 0.66;
-          const s = spring(age - 0.1);
-          rays(ctx, cx, cy, size * 0.95, 10, time * 0.4, color, 0.5);
-          glow(ctx, cx, cy, size * 0.8, color, 0.75);
-          ctx.save();
-          ctx.translate(cx, cy + size * 0.52);
-          ctx.scale(s, s);
-          const made = buddyModule(r.id);
-          if (made && buddyReady(made)) {
-            const k = (size / 100) * made.size;
-            ctx.scale(k, k);
-            drawBuddyModule(ctx, made, age > 0.6 && age < 1.6 ? 'cheer' : 'idle', 'idle', 1, time);
-          } else {
-            const form = Math.max(0, OLD_FORMS.findIndex((f) => f.id === r.id));
-            if (!drawSprite(ctx, `buddy/${form}-idle`, 0, -size * 0.52, size * 1.15)) drawBuddyPreview(ctx, form, 0, -size * 0.52, size, time);
-          }
-          ctx.restore();
-          flash(ctx, cx, cy, size * 0.55, age - 0.6);
-        },
-      };
-    }
     case 'forge': {
       const hm = getHammer(r.id);
       const step = ['I', 'II', 'III'][r.step - 1] ?? 'III';
@@ -947,6 +904,10 @@ const FORCED: Record<Reveal['kind'], (longest: boolean) => Reveal> = {
 };
 const longestTier = (): number => CRYSTALS.map((c) => c.tier).reduce((m, t) => (getTier(t).name.length > getTier(m).name.length ? t : m), 1);
 
+let again: ((id: BuddyId) => void) | null = null;
+/** Plays a buddy's hatching once more, over the page that asks for it. */
+export const seeHatchAgain = (id: BuddyId): void => again?.(id);
+
 let forced: ((reveal: Reveal) => void) | null = null;
 
 /** Put a reveal on screen now, over whatever is there. `level` picks the level or place. For tests and the debug hook only. */
@@ -963,7 +924,27 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
   const queue: Array<{ reveal: Reveal; urgent: boolean; at: number }> = [];
   let current: { node: HTMLElement; close: () => void; readyAt: number; kind: Reveal['kind'] } | null = null;
 
+  /** The stage of a hatching: it closes itself, and clear() ends it at once. */
+  const hatching = (order: HatchOrder): void => {
+    const run: { show?: HatchShow } = {};
+    const mine = {
+      get node() {
+        return run.show!.node;
+      },
+      close: () => (mine.readyAt === 0 ? run.show?.end() : run.show?.dismiss()),
+      readyAt: 1,
+      kind: 'hatch' as const,
+    };
+    run.show = openHatch(host, ui, order, () => {
+      if (current === mine) current = null;
+      ui.lock('reveal', false);
+    });
+    current = mine;
+    ui.lock('reveal', true);
+  };
+
   const show = (reveal: Reveal): void => {
+    if (reveal.kind === 'hatch') return hatching(reveal);
     const spec = describe(reveal, ui);
     const calm = reducedMotion();
     const ladder = spec.level !== undefined;
@@ -1009,14 +990,6 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       extras.push(button({ kind: 'go', label: 'Equip now', onClick: () => {
         if (performance.now() < (current?.readyAt ?? 0)) return;
         ui.engine.equipHammer(id);
-        close();
-      } }));
-    }
-    if (reveal.kind === 'hatch' && ui.engine.state().buddies.owned[reveal.id] && ui.engine.state().buddies.lead !== reveal.id) {
-      const { id } = reveal;
-      extras.push(button({ kind: 'go', label: 'Bring along', onClick: () => {
-        if (performance.now() < (current?.readyAt ?? 0)) return;
-        ui.engine.bring(id, 0);
         close();
       } }));
     }
@@ -1257,6 +1230,9 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     },
   };
 
+  again = (id) => {
+    if (!current) hatching({ id, repeat: false, mastery: 0, again: true });
+  };
   forced = (reveal) => {
     api.clear();
     show(reveal);
@@ -1271,7 +1247,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     else if (e.type === 'mastery-star') {
       if (seenStars === 0 || Math.floor(e.stars / 5) > Math.floor(seenStars / 5)) api.push({ kind: 'mastery-star', stars: e.stars });
       seenStars = e.stars;
-    } else if (e.type === 'buddy-hatched') api.push({ kind: 'hatch', id: e.id, repeat: e.repeat, mastery: e.mastery });
+    } else if (e.type === 'buddy-hatched') api.push({ kind: 'hatch', id: e.id, repeat: e.repeat, mastery: e.mastery }, true); // asked for with a tap
     else if (e.type === 'hammer-forged') api.push({ kind: 'forge', id: e.id, step: e.step }, true);
     else if (e.type === 'chapter-prize') api.push({ kind: 'chapter', place: e.place, at: e.at });
     else if (e.type === 'reset') seenStars = 0;
