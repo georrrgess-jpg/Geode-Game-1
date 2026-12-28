@@ -303,7 +303,7 @@ const IN_SCALE: ReadonlySet<number> = new Set([0, 2, 4, 5, 7, 9]);
 
 /**
  * Which take suits the chord that is playing: its root at rest, its fifth or ninth while more is to
- * come. Never the one heard last, and the one before that only if it fits much better: with every
+ * come. Never the one heard last, and the one before that only if no other note of the chord is left: with every
  * take in the scale the second best still fits. `next` is the bag's own choice, which wins a tie.
  */
 export function tuned(
@@ -312,7 +312,7 @@ export function tuned(
   const score = (i: number): number => {
     const pc = (((tones[i]! + semis) % 12) + 12) % 12;
     let s = i === next ? 0.1 : 0;
-    if (i === heard[1]) s -= 1.5;
+    if (i === heard[1]) s -= 2.5;
     if (!IN_SCALE.has(pc)) return s - 4;
     if (!chord) return s;
     const [root, third, fifth] = chord;

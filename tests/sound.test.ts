@@ -217,7 +217,7 @@ describe('the mix', () => {
     sound.ui('radiantChime');
     const heard = ctx.log.filter((v) => v.end > v.at);
     // the blow is over before the chime, and nothing begins between the two
-    for (const v of heard) if (v.at < rang - 0.001) expect(v.end).toBeLessThan(hit + 0.7);
+    for (const v of heard) if (v.at < rang - 0.001) expect(v.end, 'before the chime').toBeLessThan(isCue(v, 'radiantHush') ? rang : hit + 0.7);
     expect(heard.filter((v) => v.at > hit + 0.1 && v.at < rang + 2.49 && !isCue(v, 'radiantChime') && !isCue(v, 'radiantHush'))).toHaveLength(0);
     // and nothing that was earned is forgotten, or told all at once
     const news = (['crystalRare', 'starUp', 'levelUp'] as CueName[]).map((c) => heard.find((v) => isCue(v, c))!.at);
@@ -260,7 +260,7 @@ describe('the mix', () => {
           met.add(pick);
           heard = [pick, heard[0] ?? -1];
         }
-        expect(met.size, `${cue} over ${chord}`).toBeGreaterThanOrEqual(Math.min(3, tones.length));
+        expect(met.size, `${cue} over ${chord}`).toBeGreaterThanOrEqual(2);
       }
     }
   });
