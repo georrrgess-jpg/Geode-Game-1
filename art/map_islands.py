@@ -1,8 +1,8 @@
-"""The eight places on the Map, one floating island each.
+"""The places on the Journey, each seated on a low piece of its own ground. (The ninth is in art/lagoon.py.)
 
     python art/map_islands.py            # all eight -> src/assets/map/1..8.webp
     python art/map_islands.py 3 6        # only these
-    python art/map_islands.py 3 --out /some/dir   # preview renders elsewhere
+    python art/map_islands.py 3 --quick --out /some/dir   # a small preview, elsewhere
 """
 import math
 import os
@@ -435,410 +435,612 @@ def light(pos, color, energy, radius=0.2):
     bpy.context.scene.collection.objects.link(o)
 
 
-# ---------- the eight places ----------
+# ---------- the nine places, seated on the ground (version 8) ----------
+# Everything above is also used by art/lands.py: leave it as it is. New parts for the places go here.
+
+TILT, VIEW = 35.0, 3.03   # how the picture is taken
+BASE_Z, BASE_Y = -0.22, 0.63  # the foot of every place lies this deep, its middle at this height of the picture
+BYTES = {1: 25354, 2: 20412, 3: 22556, 4: 19910, 5: 19790, 6: 25558, 7: 23786, 8: 29624, 9: 26168}  # no file may grow
+
+
+def soft(name, colors, rough=0.6, scale=1.5, coat=0.0, bump=0.04, stretch=(1, 1, 1), metal=0.0, emit=0.0):
+    """Two or three tones in large calm patches; no grain."""
+    return mat(name, colors, scale, rough, bump, metal, coat, 0.6, stretch, emit)
+
+
+def lit(name, colors, rough=0.6, coat=0.0):
+    """Pale on top, deep below: leaves, moss and snow painted with a broad brush."""
+    m = rig.material(name, colors[0], rough=rough, coat=coat)
+    nt = m.node_tree
+    geo, sep = nt.nodes.new('ShaderNodeNewGeometry'), nt.nodes.new('ShaderNodeSeparateXYZ')
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    el = ramp.color_ramp.elements
+    el[0].position, el[0].color = 0.0, rig.linear(colors[0])
+    el[1].position, el[1].color = 0.92, rig.linear(colors[-1])
+    for i in range(1, len(colors) - 1):
+        el.new(0.86 * i / (len(colors) - 1)).color = rig.linear(colors[i])
+    nt.links.new(geo.outputs['Normal'], sep.inputs[0])
+    nt.links.new(sep.outputs['Z'], ramp.inputs['Fac'])
+    nt.links.new(ramp.outputs['Color'], nt.nodes['Principled BSDF'].inputs['Base Color'])
+    return m
+
+
+def disc(m, z0, z1, r0, r1, seed=0, wob=0.018, at=(0, 0), ry=1.0, bevel=0.03, n=72):
+    """A layer of ground: a round slab whose edge wanders a little. The same seed gives the same edge."""
+    rs = random.Random(seed)
+    ph = [(rs.uniform(0, TAU), rs.uniform(0.5, 1) * wob, f) for f in (2, 3, 5)]
+    bm = bmesh.new()
+    lo, hi = [], []
+    for i in range(n):
+        a = i / n * TAU
+        k = 1 + sum(w * math.sin(a * f + p) for p, w, f in ph)
+        x, y = math.cos(a) * k, math.sin(a) * k * ry
+        lo.append(bm.verts.new((at[0] + x * r0, at[1] + y * r0, z0)))
+        hi.append(bm.verts.new((at[0] + x * r1, at[1] + y * r1, z1)))
+    for i in range(n):
+        bm.faces.new((lo[i], lo[(i + 1) % n], hi[(i + 1) % n], hi[i]))
+    bm.faces.new(hi)
+    return obj('disc', bm, m, bevel=bevel)
+
+
+def stone_at(m, x, y, z, size, seed, squash=(1.1, 0.95, 0.8)):
+    """A worn boulder with a few broad faces."""
+    return rock(m, (x, y, z), size, seed, squash, 0.1, 4)
+
+
+def rim_stones(m, spots, z=-0.15, radius=1.14):
+    """Boulders half sunk in the edge: (degrees, size)."""
+    for i, (deg, s) in enumerate(spots):
+        a = math.radians(deg)
+        stone_at(m, math.cos(a) * radius, math.sin(a) * radius, z, s, 500 + i * 7)
+
+
+def bar(m, a, b, r0, r1=None, seg=16, bevel=0.0):
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r0, radius2=r0 if r1 is None else r1, depth=d.length)
+    o = obj('bar', bm, m, bevel=bevel)
+    o.matrix_world = Matrix.Translation((a + b) / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    return o
+
+
+def crown(leaves, pos, r, seed, lumps=7):
+    """Foliage as a few big round tufts."""
+    rs = random.Random(seed)
+    x, y, z = pos
+    ball(leaves, pos, r * 0.8, sub=4)
+    for i in range(lumps):
+        a = i / lumps * TAU + rs.uniform(-0.2, 0.2)
+        k = r * rs.uniform(0.4, 0.6)
+        ball(leaves, (x + math.cos(a) * r * 0.62, y + math.sin(a) * r * 0.62, z + r * rs.uniform(-0.36, 0.2)), k, (1, 1, 0.86), 4)
+    ball(leaves, (x - r * 0.12, y - r * 0.1, z + r * 0.52), r * 0.62, (1, 1, 0.8), 4)
+
+
+def round_tree(bark, leaves, x, y, h, seed):
+    bar(bark, (x, y, -0.03), (x, y, h * 0.6), h * 0.085, h * 0.06)
+    crown(leaves, (x, y, h * 0.72), h * 0.31, seed)
+
+
+def fir(bark, leaves, snow, x, y, h):
+    bar(bark, (x, y, -0.03), (x, y, h * 0.3), h * 0.07)
+    for i in range(3):
+        r, z = h * (0.3 - i * 0.075), h * (0.16 + i * 0.24)
+        cyl(leaves, (x, y, z), r, 0.01, h * 0.42, 20, 0.02)
+        cyl(snow, (x, y, z + h * 0.17), r * 0.64, 0.01, h * 0.27, 20, 0.02)
+
+
+def crag(m, pos, r, h, seed, cap=None, top=0.0, sides=9, bend=1.25, snowline=0.55):
+    """A mountain in broad faces. top > 0 leaves an open mouth, cap paints everything above the snowline."""
+    rs = random.Random(seed)
+    k = [[rs.uniform(0.86, 1.12) for _ in range(sides)] for _ in range(4)]
+    turn = rs.uniform(0, TAU)
+
+    def point(j, t, grow=0.0):
+        f = t * 3
+        i = min(2, int(f))
+        w = k[i][j] * (1 - f + i) + k[i + 1][j] * (f - i)
+        d = (top + (r - top) * (1 - t) ** bend) * w + grow
+        a = turn + (j + 0.3 * (t * 3 % 1)) / sides * TAU
+        return pos[0] + math.cos(a) * d, pos[1] + math.sin(a) * d, pos[2] + h * t + grow * 0.6
+
+    def skin(material, heights, grow):
+        bm = bmesh.new()
+        rows = [[bm.verts.new(point(j, t(j) if callable(t) else t, grow)) for j in range(sides)] for t in heights]
+        for a, b in zip(rows, rows[1:]):
+            for j in range(sides):
+                bm.faces.new((a[j], a[(j + 1) % sides], b[(j + 1) % sides], b[j]))
+        if top < 0.02 or grow:
+            bm.faces.new(rows[-1])
+        obj('crag', bm, material, smooth=False, bevel=0.02)
+
+    skin(m, (0, 0.33, 0.66, 1.0), 0.0)
+    if cap:
+        skin(cap, (lambda j: snowline + (0.16 if j % 2 else -0.05), 0.84, 1.0), 0.025)
+
+
+def palm_tree(bark, leaves, nut, x, y, h, lean, seed, k=1.0):
+    n = 8
+    for i in range(n):
+        t = i / n
+        cyl(bark, (x + lean * t ** 1.5, y, -0.02 + h * t), (0.066 - t * 0.02) * k, (0.052 - t * 0.02) * k, h / n * 1.2, 14, 0.01)
+    top = Vector((x + lean, y, h))
+    rs = random.Random(seed)
+    for i in range(8):
+        a = i / 8 * TAU + rs.uniform(-0.12, 0.12)
+        e = Vector((math.cos(a), math.sin(a), 0)) * k
+        # each leaf is a ridge with two falling sides
+        bm = bmesh.new()
+        rows = []
+        for s in range(9):
+            t = s / 8
+            w = 0.115 * k * math.sin(math.pi * min(1, 0.12 + t * 0.9)) ** 0.8
+            c = top + e * 0.5 * t + Vector((0, 0, k * (0.34 * t - 0.6 * t * t)))
+            side = Vector((-math.sin(a), math.cos(a), 0)) * w
+            rows.append([bm.verts.new(c - side - Vector((0, 0, w * 0.45))), bm.verts.new(c), bm.verts.new(c + side - Vector((0, 0, w * 0.45)))])
+        for p, q in zip(rows, rows[1:]):
+            for j in range(2):
+                bm.faces.new((p[j], p[j + 1], q[j + 1], q[j]))
+        obj('leaf', bm, leaves, smooth=False)
+    for d in (-1, 1):
+        ball(nut, (top.x + d * 0.05 * k, top.y - 0.06 * k, top.z - 0.04 * k), 0.055 * k)
+
+
+def daylight(sky, amount=0.45, sun=3.3, fill=0.55, exposure=0.0):
+    """The light of the painted lands, turned a little to the front so that standing things show their faces."""
+    scene = rig.reset(view=VIEW, tilt=TILT)
+    for o in [o for o in scene.collection.objects if o.type == 'LIGHT']:
+        bpy.data.objects.remove(o)
+    for direction, color, energy, angle in (((1.0, 0.45, -1.5), '#FFEBCC', sun, 6), ((-1.0, -0.2, -0.6), '#8CD6FF', 0.8, 12)):
+        d = bpy.data.lights.new('sun', 'SUN')
+        d.energy, d.color, d.angle = energy, rig.linear(color)[:3], math.radians(angle)
+        o = bpy.data.objects.new('sun', d)
+        o.rotation_euler = Vector(direction).to_track_quat('-Z', 'Y').to_euler()
+        scene.collection.objects.link(o)
+    nodes = scene.world.node_tree.nodes
+    nodes['Background'].inputs['Strength'].default_value = fill
+    for e in (n for n in nodes if n.type == 'VALTORGB'):
+        for s in e.color_ramp.elements:
+            s.color = [s.color[i] * (1 - amount) + rig.linear(sky)[i] * amount for i in range(3)] + [1.0]
+    scene.view_settings.exposure = exposure
+    a = math.radians(TILT)
+    up = Vector((0, math.sin(a), math.cos(a)))
+    scene.camera.location = Vector((0, 0, BASE_Z)) + up * (BASE_Y - 0.5) * VIEW + Vector((0, -math.cos(a), math.sin(a))) * 10
+    return scene
+
 
 def riverbank():
-    grass = mat('grass', ['#2F8F35', '#55C23C', '#A6E24A'], 3.4, 0.75, 0.5)
-    soil = mat('soil', ['#7A4A28', '#B4793F'], 5, 0.8, 0.5)
-    stone = mat('stone', ['#6F7C8E', '#9DACBC', '#C9D4DC'], 4, 0.55, 0.4)
-    water = mat('water', ['#0F86D8', '#21B8EE', '#7FE3FF'], 2.6, 0.08, 0.18, coat=0.6, stretch=(2.4, 1, 1))
-    foam = rig.material('foam', '#F2FDFF', rough=0.5, emit='#CFF4FF', emit_strength=0.35)
-    sand = mat('sand', ['#D9B56C', '#F6DC97'], 6, 0.8, 0.3)
-    bark = mat('bark', ['#5B3418', '#8A5526'], 8, 0.8, 0.6, stretch=(3, 3, 0.6))
-    leaves = mat('leaves', ['#1E8A3A', '#45C141', '#C4EE4C'], 6, 0.6, 0.6)
-    island(grass, soil, stone, 1)
-    path = [(-0.55, 0.95, 0.06), (-0.12, 0.45, 0.062), (0.2, 0.08, 0.062), (0.02, -0.45, 0.062), (0.22, -0.9, 0.055),
-            (0.28, -1.2, -0.03)]
-    ribbon(sand, path, [0.2, 0.25, 0.3, 0.27, 0.27, 0.24], -0.008)
-    ribbon(water, path, [0.12, 0.15, 0.2, 0.18, 0.19, 0.17], 0.012)
-    ribbon(water, [(0.28, -1.19, 0.0), (0.3, -1.27, -0.2), (0.31, -1.27, -0.55), (0.32, -1.24, -0.95)],
-           [0.17, 0.16, 0.13, 0.08])
-    rnd = random.Random(3)
-    for i in range(34):
-        ball(foam, (0.31 + rnd.uniform(-0.2, 0.2), -1.27 + rnd.uniform(-0.08, 0.06), rnd.uniform(-1.02, -0.8)),
-             rnd.uniform(0.015, 0.05), sub=2)
-    tree(bark, leaves, (-0.66, 0.15, 0.04), 0.92, 4)
-    tree(bark, leaves, (-0.36, 0.62, 0.04), 0.7, 9)
-    tree(bark, leaves, (0.72, 0.45, 0.04), 0.8, 14)
-    tree(bark, leaves, (0.88, -0.02, 0.04), 0.52, 19)
-    for i, (x, y, s) in enumerate([(-0.35, -0.55, 0.17), (-0.17, -0.7, 0.1), (0.48, -0.3, 0.13), (0.35, -0.62, 0.08),
-                                   (0.45, 0.2, 0.09), (-0.8, -0.35, 0.12)]):
-        rock(stone, (x, y, 0.06), s, 30 + i)
-    geode_gem = rig.gem('dew', '#38E1FF', 0.35)
-    cluster(geode_gem, (-0.56, -0.62, 0.02), 0.3, 5, 4)
-    cluster(rig.gem('honey', '#FFC93C', 0.3), (0.68, -0.55, 0.02), 0.24, 7, 4)
-    petals = [glowing('p1', '#FFF3A0', 0.3), glowing('p2', '#FF7FB0', 0.3), glowing('p3', '#FFFFFF', 0.25)]
-    for i, (x, y) in enumerate(scatter(rnd, 60, 1.0, [(0.1, 0.0, 0.36), (0.1, -0.7, 0.3), (-0.2, 0.5, 0.25)])):
-        ball(petals[i % 3], (x, y, 0.085), 0.022, (1, 1, 0.6), 2)
+    daylight('#CFE6E8', exposure=0.1)
+    grass = soft('grass', ['#46A93A', '#63C443', '#93D64E'], 0.7, 1.3)
+    soil = soft('soil', ['#80502C', '#A86E3A'], 0.8)
+    stone = soft('stone', ['#87929A', '#AAB4B8', '#CDD4D2'], 0.6, 2.0)
+    water = soft('water', ['#1787D4', '#27B4EC', '#62D6F6'], 0.1, 1.4, 0.6)
+    foam = rig.material('foam', '#E4F6FA', rough=0.5)
+    sand = soft('sand', ['#E2BE74', '#F3D793'], 0.8)
+    bark = soft('bark', ['#6A3D1E', '#8F5A2C'], 0.7)
+    wood = soft('wood', ['#9C5A2A', '#C98444'], 0.55, 3.0)
+    leaves = lit('leaves', ['#157A34', '#35AE3F', '#A6DE4C'])
+    disc(soil, BASE_Z, -0.05, 1.26, 1.24, 1)
+    disc(grass, -0.09, 0.0, 1.24, 1.21, 1, bevel=0.045)
+    rim_stones(stone, [(200, 0.17), (217, 0.11), (236, 0.14), (315, 0.15), (332, 0.1), (351, 0.15), (172, 0.12)], -0.13)
+    path = [(-0.42, 1.12, 0), (-0.2, 0.62, 0), (0.14, 0.2, 0), (-0.02, -0.3, 0), (0.2, -0.78, 0), (0.28, -1.17, 0)]
+    ribbon(sand, path, [0.24, 0.27, 0.31, 0.31, 0.32, 0.29], 0.008)
+    ribbon(water, path, [0.16, 0.19, 0.23, 0.23, 0.24, 0.22], 0.02)
+    # over the edge and into a puddle at its foot
+    ribbon(water, [(0.28, -1.16, 0.021), (0.29, -1.25, -0.01), (0.295, -1.29, -0.1), (0.3, -1.3, BASE_Z)], [0.22, 0.21, 0.2, 0.2])
+    disc(water, BASE_Z, BASE_Z + 0.02, 0.32, 0.31, 7, 0.05, (0.3, -1.36), 0.4, 0.008)
+    for i, (x, y, r) in enumerate([(0.14, -1.36, 0.06), (0.25, -1.39, 0.075), (0.38, -1.385, 0.065), (0.47, -1.35, 0.05)]):
+        ball(foam, (x, y, BASE_Z + 0.03), r, (1.1, 1, 0.75))
+    # a plank bridge
+    arch = [(0.01 + x, 0.13 - 0.55 * x * x) for x in (-0.36, -0.18, 0.0, 0.18, 0.36)]
+    for x, z in arch:
+        o = cyl(wood, (0, 0, -0.17), 0.12, 0.12, 0.34, 4, 0.016)
+        o.matrix_world = (Matrix.Translation((x, -0.28, z)) @ Matrix.Rotation((x - 0.01) * 1.0, 4, 'Y') @ Matrix.Diagonal((1, 1, 0.4, 1))
+                          @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Rotation(math.pi / 4, 4, 'Z'))
+    for y in (-0.44, -0.13):
+        for (x0, z0), (x1, z1) in zip(arch, arch[1:]):
+            bar(bark, (x0, y, z0 + 0.15), (x1, y, z1 + 0.15), 0.025)
+        for x, z in arch[::2]:
+            bar(bark, (x, y, z), (x, y, z + 0.18), 0.032)
+    round_tree(bark, leaves, -0.7, 0.32, 1.36, 4)
+    round_tree(bark, leaves, 0.6, 0.56, 1.2, 14)
+    round_tree(bark, leaves, 0.92, 0.04, 0.72, 19)
+    for x, y, s in ((-0.45, -0.62, 0.15), (0.62, -0.66, 0.12), (-0.62, -0.5, 0.09)):
+        stone_at(stone, x, y, 0.04, s, int(s * 1000))
+    cluster(rig.gem('dew', '#19C6EE', 0.25), (-0.84, -0.42, -0.01), 0.36, 5, 4)
+    cluster(rig.gem('honey', '#FFB92E', 0.22), (0.86, -0.5, -0.01), 0.32, 7, 4)
+    petals = [soft('p1', ['#FFE27A', '#FFE27A']), soft('p2', ['#FF8FB4', '#FF8FB4']), soft('p3', ['#FFF6E4', '#FFF6E4'])]
+    for i, (x, y) in enumerate([(-0.3, -0.92), (-0.62, -0.84), (0.5, 0.02), (0.72, -0.2), (-0.45, 0.02), (-1.0, 0.0), (0.12, 0.88), (0.3, 0.72)]):
+        ball(petals[i % 3], (x, y, 0.025), 0.036, (1, 1, 0.6))
 
 
 def cliffs():
-    moss = mat('moss', ['#2E5E66', '#41817E', '#83BFA0'], 4, 0.7, 0.5)
-    basalt = mat('basalt', ['#2E3A52', '#4B5C7A', '#7C8FAD'], 6, 0.42, 0.45)
-    dark = mat('dark', ['#232B40', '#475470'], 5, 0.5, 0.5)
-    sea = mat('sea', ['#0B5C9E', '#1293C9', '#6FE0E8'], 3, 0.08, 0.3, coat=0.6)
-    foam = rig.material('foam', '#EFFDFF', rough=0.5, emit='#CDEFFF', emit_strength=0.3)
-    amber = rig.gem('amber', '#FFA31A', 0.55)
-    island(sea, dark, dark, 2)
+    daylight('#C8D8DE', 0.4, 3.5, exposure=0.1)
+    tones = [soft('b%d' % i, c, 0.5, 1.6) for i, c in enumerate((['#566884', '#677C9A'], ['#697F9E', '#8096B2'], ['#4A5A74', '#5A6C88']))]
+    moss = lit('moss', ['#3E7A5C', '#5B9E6C', '#8CC98A'])
+    sea = soft('sea', ['#0C84CC', '#1CA8E0', '#58D2EC'], 0.1, 1.5, 0.6)
+    foam = rig.material('foam', '#DDF1F4', rough=0.5)
+    amber = rig.gem('amber', '#FFB222', 0.3)
     rnd = random.Random(11)
 
-    def stack(cx, cy, rows, peak, r=0.12):
+    def column(x, y, h, r, green=False):
+        prism(tones[rnd.randrange(3)], (x, y, BASE_Z), h - BASE_Z, r, sides=6, tip=0, twist=math.pi / 6, bevel=0.02)
+        if green:
+            prism(moss, (x, y, h - 0.02), 0.05, r * 0.96, sides=6, tip=0, twist=math.pi / 6, bevel=0.02)
+
+    disc(tones[2], BASE_Z, -0.06, 1.1, 1.1, 2, 0.0)
+    disc(sea, -0.07, -0.03, 1.1, 1.1, 2, 0.0, bevel=0)
+    # the edge is a ring of low columns
+    n = 26
+    for i in range(n):
+        a = i / n * TAU
+        back = max(0.0, math.sin(a))
+        column(math.cos(a) * 1.13, math.sin(a) * 1.13, (-0.02, 0.05, -0.05, 0.02)[i % 4] + back * 0.2, 0.138, i % 4 == 1)
+
+    def stack(cx, cy, rows, peak, r):
         for gx in range(-rows, rows + 1):
             for gy in range(-rows, rows + 1):
-                x = cx + (gx + (gy % 2) * 0.5) * r * 1.72
-                y = cy + gy * r * 1.5
+                x, y = cx + (gx + (gy % 2) * 0.5) * r * 1.74, cy + gy * r * 1.5
                 d = math.hypot(x - cx, y - cy) / (rows * r * 1.75)
-                if d > 1.05:
+                if d > 1.05 or math.hypot(x, y) > 1.12:
                     continue
-                h = max(0.08, peak * (1 - d * 0.75) + rnd.uniform(-0.12, 0.12))
-                prism(basalt, (x, y, -0.02), h, r * 0.99, sides=6, tip=0, twist=math.pi / 6, bevel=0.016)
-                if h > peak * 0.55:
-                    prism(moss, (x, y, h - 0.025), 0.04, r * 0.93, sides=6, tip=0, twist=math.pi / 6)
+                h = max(0.1, peak * (1 - d * 0.72) + rnd.uniform(-0.1, 0.1))
+                column(x, y, h, r, h > peak * 0.5)
 
-    stack(-0.48, 0.3, 3, 0.92)
-    stack(0.62, 0.2, 2, 0.62, 0.11)
-    stack(0.0, -0.62, 1, 0.22, 0.11)
-    torus(foam, (-0.48, 0.3, 0.02), 0.62, 0.03, 0.6, 1.5, 3)
-    torus(foam, (0.62, 0.2, 0.02), 0.4, 0.028, 0.6, 1.5, 9)
-    for i, (x, y) in enumerate(scatter(rnd, 46, 1.08, [(-0.48, 0.3, 0.55), (0.62, 0.2, 0.33)])):
-        ball(foam, (x, y, 0.04), rnd.uniform(0.012, 0.03), (1.6, 1, 0.5), 2)
-    cluster(amber, (0.12, -0.12, 0.02), 0.62, 21, 6)
-    cluster(amber, (-0.72, -0.5, 0.02), 0.32, 22, 4)
-    cluster(amber, (-0.45, 0.24, 0.9), 0.3, 23, 4)
-    cluster(amber, (0.8, -0.45, 0.02), 0.26, 24, 4)
-    light((0.1, -0.45, 0.35), '#FFB347', 9)
+    stack(-0.42, 0.44, 2, 1.24, 0.155)
+    stack(0.66, 0.42, 1, 0.72, 0.155)
+    disc(foam, -0.04, -0.022, 0.6, 0.59, 3, 0.05, (-0.42, 0.36), 0.95, 0)
+    disc(foam, -0.04, -0.022, 0.38, 0.37, 9, 0.05, (0.66, 0.34), 0.95, 0)
+    cluster(amber, (0.2, -0.32, -0.04), 0.74, 21, 6)
+    cluster(amber, (-0.62, -0.62, -0.04), 0.42, 22, 4)
+    cluster(amber, (0.76, -0.48, -0.04), 0.36, 24, 4)
+    for x, y, r in ((-0.18, -0.78, 0.13), (0.42, -0.76, 0.1), (-0.9, -0.3, 0.1)):
+        disc(foam, -0.04, -0.024, r, r, int(r * 100), 0.06, (x, y), 0.45, 0)
 
 
 def canyon():
-    sand = mat('sand', ['#E2873A', '#F4AE55', '#FFD585'], 2.6, 0.85, 0.35, stretch=(1, 2.6, 1))
-    layers = banded('layers', ['#B9452B', '#E06A32', '#F59B45', '#C9522E', '#FFC978'], 6.4)
-    deep = banded('deep', ['#7E2F2C', '#A8442F', '#C9622F', '#8E3A2C'], 7.0)
-    cactus = mat('cactus', ['#13803F', '#2FB455', '#8BE06A'], 9, 0.5, 0.35)
-    water = mat('water', ['#06A99B', '#19D3BE', '#9CF7E4'], 3, 0.07, 0.15, coat=0.6)
-    leaves = mat('leaves', ['#0F9A52', '#3CCB57', '#B7EE52'], 7, 0.55, 0.4)
-    bark = mat('bark', ['#8A5A2B', '#C08A48'], 10, 0.8, 0.6)
-    jade = rig.gem('jade', '#14E08A', 0.4)
-    island(sand, layers, deep, 3)
+    daylight('#F2E2C8', 0.4, 3.3, exposure=0.06)
+    sand = soft('sand', ['#EDA24E', '#F8BF6C', '#FFD890'], 0.8, 1.2)
+    red = soft('red', ['#B4472A', '#C95C32'], 0.7)
+    rust = soft('rust', ['#D9713A', '#E98A48'], 0.7)
+    cream = soft('cream', ['#F6C684', '#FFDCA2'], 0.7)
+    bands = [red, rust, cream, rust, red, cream]
+    cactus = lit('cactus', ['#11743C', '#2BA352', '#7ED668'], 0.5)
+    leaves = lit('leaves', ['#13854A', '#35B656', '#A2DE50'], 0.5)
+    bark = soft('bark', ['#8E5A2A', '#BC8446'], 0.7, 4)
+    nut = soft('nut', ['#7A4A1E', '#A06428'], 0.5)
+    water = soft('water', ['#06A99B', '#19CDBA', '#6EE8D4'], 0.1, 1.6, 0.6)
+    jade = rig.gem('jade', '#14D884', 0.2)
+    disc(red, BASE_Z, -0.14, 1.26, 1.25, 3)
+    disc(cream, -0.15, -0.095, 1.22, 1.22, 3, bevel=0.01)
+    disc(rust, -0.1, -0.04, 1.24, 1.23, 3, bevel=0.01)
+    disc(sand, -0.05, 0.0, 1.23, 1.2, 3)
 
-    def mesa(cx, cy, r, h, seed):
+    def mesa(cx, cy, r, h, seed, n=6):
         z = -0.02
-        rnd = random.Random(seed)
-        tiers = [(1.0, 0.92, 0.42), (0.84, 0.76, 0.34), (0.66, 0.62, 0.24)]
-        for k0, k1, part in tiers:
-            o = cyl(layers, (cx + rnd.uniform(-0.03, 0.03), cy, z), r * k0, r * k1, h * part, 40, 0.02)
-            for v in o.data.vertices:
-                a = math.atan2(v.co.y - cy, v.co.x - cx)
-                wob = 1 + 0.16 * noise.noise(Vector((math.cos(a) * 3 + seed, math.sin(a) * 3, v.co.z * 2)))
-                v.co.x = cx + (v.co.x - cx) * wob
-                v.co.y = cy + (v.co.y - cy) * wob
-            z += h * part
+        for i in range(n):
+            t = i / n
+            k = 1 - 0.34 * t - (0.05 if i % 2 else 0)
+            dz = h / n
+            disc(bands[(i + seed) % 6], z, z + dz * 1.04, r * k, r * (k - 0.03), seed * 9 + i // 2, 0.05, (cx, cy), 0.9, 0.02, 40)
+            z += dz
+        disc(sand, z - 0.01, z + 0.03, r * 0.66, r * 0.6, seed * 9 + 2, 0.05, (cx, cy), 0.9, 0.015, 40)
 
-    mesa(-0.58, 0.34, 0.42, 1.0, 4)
-    mesa(0.6, 0.4, 0.34, 0.72, 8)
-    mesa(0.9, -0.1, 0.17, 0.36, 12)
-    # a stone arch between the mesas
-    pts = 15
-    for i in range(pts):
-        a = math.pi * i / (pts - 1)
-        rock(layers, (0.02 - math.cos(a) * 0.3, 0.72, math.sin(a) * 0.46 + 0.02), 0.105 - 0.03 * math.sin(a), 60 + i,
-             (1, 1, 1))
-    cyl(water, (0.12, -0.36, 0.035), 0.43, 0.43, 0.02, 56)
-    torus(mat('bank', ['#C9772F', '#F1B25C'], 8, 0.8, 0.5), (0.12, -0.36, 0.045), 0.45, 0.04, 0.7, 0.9, 5)
-
-    def palm(x, y, h, lean, seed):
-        for i in range(9):
-            t = i / 9
-            cyl(bark, (x + lean * t * t, y, 0.02 + h * t * 0.95), 0.052 - t * 0.02, 0.043 - t * 0.016, h / 8, 10)
-        top = (x + lean, y, 0.02 + h)
-        rnd = random.Random(seed)
-        for i in range(8):
-            a = i / 8 * TAU + rnd.uniform(-0.2, 0.2)
-            ex, ey = math.cos(a), math.sin(a)
-            ribbon(leaves, [top, (top[0] + ex * 0.17, top[1] + ey * 0.17, top[2] + 0.09),
-                            (top[0] + ex * 0.4, top[1] + ey * 0.4, top[2] - 0.12)], [0.035, 0.09, 0.006])
-        ball(mat('nut', ['#7A4A1E', '#B9772F'], 12, 0.6, 0.3), (top[0], top[1] - 0.05, top[2] - 0.02), 0.055)
-
-    palm(-0.36, -0.42, 0.78, -0.2, 3)
-    palm(0.6, -0.36, 0.56, 0.18, 5)
-    for x, y, h in [(-0.82, -0.25, 0.4), (0.3, 0.18, 0.28)]:
-        cyl(cactus, (x, y, 0), 0.075, 0.07, h, 14)
-        ball(cactus, (x, y, h), 0.07)
-        for side, at in ((-1, 0.45), (1, 0.62)):
-            ball(cactus, (x + side * 0.09, y, h * at), 0.047, (2.1, 1, 1))
-            cyl(cactus, (x + side * 0.15, y, h * at), 0.043, 0.04, h * 0.3, 10)
-            ball(cactus, (x + side * 0.15, y, h * at + h * 0.3), 0.04)
-    cluster(jade, (-0.55, -0.7, 0.01), 0.38, 31, 5)
-    cluster(jade, (0.45, -0.78, 0.01), 0.26, 32, 4)
-    rnd = random.Random(8)
-    for i, (x, y) in enumerate(scatter(rnd, 18, 1.02, [(0.12, -0.36, 0.55), (-0.58, 0.34, 0.45), (0.6, 0.4, 0.38)])):
-        rock(layers, (x, y, 0.04), rnd.uniform(0.03, 0.07), 80 + i)
+    mesa(-0.62, 0.44, 0.44, 1.2, 4, 7)
+    mesa(0.66, 0.46, 0.38, 0.86, 8, 5)
+    # a stone arch between them
+    for i in range(9):
+        a = math.pi * i / 8
+        o = rock(bands[i % 3], (0, 0, 0), 0.12, 60 + i, (1, 1, 1), 0.06)
+        o.location = (0.05 - math.cos(a) * 0.27, 0.66, math.sin(a) * 0.52 + 0.04)
+    disc(red, 0.0, 0.03, 0.5, 0.48, 5, 0.04, (0.12, -0.42), 0.8, 0.012)
+    disc(water, 0.02, 0.036, 0.42, 0.42, 5, 0.04, (0.12, -0.42), 0.8, 0)
+    palm_tree(bark, leaves, nut, -0.5, -0.38, 0.84, -0.16, 3)
+    palm_tree(bark, leaves, nut, 0.76, -0.3, 0.6, 0.12, 5, 0.85)
+    x, y, h = -0.94, -0.3, 0.46
+    bar(cactus, (x, y, -0.02), (x, y, h), 0.085, 0.08)
+    ball(cactus, (x, y, h), 0.08)
+    for s, t in ((-1, 0.42), (1, 0.6)):
+        bar(cactus, (x, y, h * t), (x + s * 0.15, y, h * t), 0.045)
+        bar(cactus, (x + s * 0.15, y, h * t), (x + s * 0.15, y, h * t + 0.15), 0.045)
+        ball(cactus, (x + s * 0.15, y, h * t), 0.045)
+        ball(cactus, (x + s * 0.15, y, h * t + 0.15), 0.045)
+    cluster(jade, (-0.46, -0.84, -0.01), 0.4, 31, 5)
+    cluster(jade, (0.72, -0.76, -0.01), 0.3, 32, 4)
+    for x, y, s in ((0.98, -0.52, 0.1), (-0.14, -1.0, 0.07), (0.14, 0.2, 0.08), (0.36, -1.0, 0.06)):
+        stone_at(rust, x, y, 0.03, s, int(s * 1000))
 
 
 def grotto():
-    floor = mat('floor', ['#35225C', '#573A8C', '#8E65C4'], 4, 0.6, 0.5)
-    stone = mat('stone', ['#3B2A62', '#5D4590', '#8F74C0'], 4.5, 0.5, 0.6)
-    under = mat('under', ['#241640', '#4B3275'], 5, 0.6, 0.6)
-    violet = rig.gem('violet', '#A53BFF', 0.55)
-    pink = rig.gem('pink', '#FF4FD8', 0.65)
-    lilac = rig.gem('lilac', '#C79BFF', 0.45)
-    pool = glowing('pool', '#B44CFF', 1.0)
-    island(floor, stone, under, 4)
-    # the cave: a horseshoe of boulders around a split geode wall
-    rnd = random.Random(17)
-    for i in range(19):
-        a = math.pi * i / 18
-        x, y = math.cos(a) * 0.82, 0.18 + math.sin(a) * 0.55
-        h = math.sin(a) * 0.5
-        rock(stone, (x, y, 0.12 + h * 0.3), 0.24 + h * 0.1, 100 + i, (1, 1, 1.2))
-        if 0.15 < a < 2.99:
-            rock(stone, (x * 0.86, y + 0.04, 0.34 + h * 0.85), 0.18 + h * 0.08, 140 + i, (1.1, 1, 1))
-    for i in range(16):
-        a = math.pi * (i + 0.5) / 16
-        x, z = math.cos(a) * 0.52, 0.1 + math.sin(a) * 0.62
-        h = rnd.uniform(0.2, 0.34)
-        prism(violet if i % 3 else pink, (x, 0.45, z), h, h * 0.24,
-              (math.radians(20), -math.atan2(math.cos(a), math.sin(a)) * -1 + math.pi))
-    cluster(violet, (0.0, 0.2, 0.02), 0.82, 41, 7)
-    cluster(pink, (-0.52, -0.2, 0.02), 0.5, 42, 5)
-    cluster(lilac, (0.55, -0.12, 0.02), 0.56, 43, 5)
-    cluster(violet, (0.42, -0.72, 0.02), 0.28, 44, 4)
-    cluster(lilac, (-0.72, -0.62, 0.02), 0.24, 45, 4)
-    cluster(pink, (-0.82, 0.55, 0.45), 0.32, 46, 4)
-    cluster(violet, (0.82, 0.5, 0.45), 0.36, 47, 4)
-    cyl(pool, (-0.12, -0.62, 0.03), 0.27, 0.27, 0.02, 40)
-    torus(stone, (-0.12, -0.62, 0.05), 0.29, 0.045, 0.9, 1.2, 2)
-    for i, (x, y) in enumerate(scatter(rnd, 22, 1.0, [(-0.12, -0.62, 0.35), (0.0, 0.2, 0.4)])):
-        ball(pink if i % 2 else lilac, (x, y, 0.07), rnd.uniform(0.012, 0.028), sub=1)
-    light((0, -0.1, 0.55), '#D36BFF', 26)
+    daylight('#DCCFD2', 0.4, 3.9, 0.6, 0.12)
+    floor = soft('floor', ['#6E6466', '#857874', '#9C8E86'], 0.65, 1.3)
+    stone = soft('stone', ['#847A80', '#A29699', '#C2B6B2'], 0.6, 1.6)
+    dark = soft('dark', ['#5B525C', '#716771'], 0.65)
+    hollow = rig.material('hollow', '#3A2348', rough=0.6)
+    violet = rig.gem('violet', '#9B3DF0', 0.28)
+    pink = rig.gem('pink', '#E060E8', 0.28)
+    lilac = rig.gem('lilac', '#C39BFF', 0.24)
+    disc(dark, BASE_Z, -0.08, 1.26, 1.23, 4)
+    disc(floor, -0.1, 0.0, 1.22, 1.19, 4)
+    rim_stones(stone, [(196, 0.15), (240, 0.17), (308, 0.16), (344, 0.15)], -0.13)
+    # the cave: a dome of boulders split open in front
+    for i in range(9):
+        a = math.pi * i / 8
+        x, up = math.cos(a), math.sin(a)
+        s = (0.36, 0.3, 0.38, 0.3, 0.4, 0.31, 0.37, 0.3, 0.36)[i]
+        rock(stone, (x * 0.82, 0.36 + 0.05 * (i % 2), 0.1 + up * 0.86), s, 100 + i, (1, 1, 1), 0.05, 4)
+        rock(dark, (x * 0.6, 0.72, 0.12 + up * 0.62), 0.42, 140 + i, (1, 0.9, 1), 0.05, 4)
+    cluster(lilac, (-0.68, 0.34, 0.86), 0.34, 46, 4)
+    cluster(violet, (0.5, 0.36, 1.12), 0.36, 47, 4)
+    ball(hollow, (0, 0.62, 0.3), 0.68, (1, 0.35, 0.95), 4)
+    for i in range(9):
+        a = math.pi * (i + 0.5) / 9
+        c, s = math.cos(a), math.sin(a)
+        base = Vector((c * 0.6, 0.34, 0.14 + s * 0.66))
+        bar(violet if i % 2 else pink, base, base + Vector((-c, -0.35, -s)) * 0.3, 0.1, 0.0, 6)
+    cluster(violet, (0.0, 0.12, -0.02), 0.94, 41, 7)
+    cluster(pink, (-0.62, -0.26, -0.02), 0.52, 42, 5)
+    cluster(lilac, (0.64, -0.2, -0.02), 0.58, 43, 5)
+    cluster(violet, (0.56, -0.8, -0.02), 0.34, 44, 4)
+    disc(stone, -0.01, 0.05, 0.36, 0.33, 6, 0.04, (-0.16, -0.7), 0.8, 0.02)
+    disc(soft('pool', ['#7C4BD8', '#A77CF4'], 0.08, 2.0, 0.6, emit=0.25), 0.03, 0.055, 0.27, 0.27, 6, 0.04, (-0.16, -0.7), 0.8, 0)
 
 
 def frozen():
-    snow = mat('snow', ['#B9DCF5', '#E6F5FF', '#FFFFFF'], 3, 0.45, 0.3, coat=0.2)
-    ice = mat('ice', ['#4FB6E8', '#8ADBF7', '#D2F6FF'], 4, 0.12, 0.35, coat=0.8)
-    rockm = mat('rockm', ['#2F4C73', '#4C78A3', '#85B4D6'], 5, 0.4, 0.5)
-    crystal = rig.gem('cryo', '#19D8FF', 0.45)
-    deep = rig.gem('sapph', '#2E7BF6', 0.45)
-    pale = rig.gem('pale', '#BDF2FF', 0.35)
-    leaves = mat('leaves', ['#12506B', '#1D7A80', '#45AFA0'], 9, 0.7, 0.4)
-    bark = mat('bark', ['#4A3226', '#7A5438'], 8, 0.8, 0.5)
-    island(snow, ice, rockm, 5, lump=0.09)
-    rnd = random.Random(23)
-    for i in range(34):
-        a = math.radians(rnd.uniform(5, 355))
-        z = -0.07
-        r = outline_radius(a, 1.18, 5) * 1.02
-        h = rnd.uniform(0.1, 0.34)
-        cyl(pale if i % 3 else crystal, (math.cos(a) * r, math.sin(a) * r, z - h), 0.003, h * 0.14, h, 6, 0)
-    # the mountain and its cave mouth
-    for i, (x, y, z, s) in enumerate([(-0.05, 0.5, 0.2, 0.45), (-0.45, 0.42, 0.1, 0.32), (0.42, 0.45, 0.14, 0.36),
-                                      (-0.02, 0.55, 0.62, 0.3), (-0.05, 0.57, 0.92, 0.17)]):
-        rock(rockm, (x, y, z), s, 200 + i, (1, 0.9, 1.15), 0.3, 5)
-        rock(snow, (x, y + 0.02, z + s * 0.62), s * 0.7, 220 + i, (1.05, 0.95, 0.5), 0.22)
-    cyl(glowing('mouth', '#35E6FF', 2.2), (0, 0, 0), 0.19, 0.19, 0.02, 32).matrix_world = (
-        Matrix.Translation((-0.02, 0.05, 0.17)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
-    torus_pts = 11
-    for i in range(torus_pts):
-        a = math.pi * i / (torus_pts - 1)
-        rock(ice, (-0.02 - math.cos(a) * 0.25, 0.03, 0.14 + math.sin(a) * 0.26), 0.085, 240 + i, (1, 1, 1))
-    cluster(crystal, (-0.62, -0.18, 0.04), 0.66, 51, 6)
-    cluster(deep, (0.68, -0.22, 0.04), 0.54, 52, 5)
-    cluster(pale, (0.1, -0.72, 0.04), 0.36, 53, 5)
-    pine(bark, leaves, snow, (0.84, 0.28, 0.02), 0.68, 1)
-    pine(bark, leaves, snow, (-0.9, 0.22, 0.02), 0.58, 2)
-    pine(bark, leaves, snow, (-0.3, -0.72, 0.02), 0.4, 3)
-    cyl(ice, (0.32, -0.34, 0.05), 0.28, 0.28, 0.02, 40)
-    for i, (x, y) in enumerate(scatter(rnd, 16, 1.0, [(0.32, -0.34, 0.35), (-0.02, 0.4, 0.55)])):
-        rock(snow, (x, y, 0.04), rnd.uniform(0.04, 0.085), 260 + i)
-    light((-0.02, -0.25, 0.25), '#4FE8FF', 10)
+    daylight('#D3E6F6', 0.6, 3.0, 0.52, -0.16)
+    snow = lit('snow', ['#A2C8E4', '#C4DFF1', '#E2F0F8'], 0.5)
+    ice = soft('ice', ['#4DB2E4', '#74CBF0', '#A6E2F8'], 0.12, 1.5, 0.7)
+    slate = soft('slate', ['#456486', '#5C7FA3'], 0.55)
+    crystal = rig.gem('cryo', '#16C8F2', 0.25)
+    deep = rig.gem('sapph', '#2E76F0', 0.25)
+    leaves = lit('leaves', ['#12525C', '#1F7A72', '#3FA088'])
+    bark = soft('bark', ['#5A3A26', '#7A5438'])
+    disc(ice, BASE_Z, -0.06, 1.25, 1.21, 5, bevel=0.04)
+    disc(snow, -0.09, 0.0, 1.25, 1.21, 5, bevel=0.045)
+    # the snow hangs over the shelf in soft lobes
+    rs = random.Random(23)
+    for i in range(12):
+        a = math.radians(188 + i * 14.9)
+        s = rs.uniform(0.09, 0.17)
+        ball(snow, (math.cos(a) * 1.12, math.sin(a) * 1.12, -0.07), s, (1.2, 0.9, 0.62))
+    crag(slate, (0.02, 0.5, -0.03), 0.72, 1.42, 7, snow, snowline=0.5)
+    crag(slate, (-0.52, 0.42, -0.03), 0.46, 0.8, 3, snow, snowline=0.5)
+    crag(slate, (0.56, 0.44, -0.03), 0.5, 0.92, 12, snow, snowline=0.5)
+    # the cave mouth
+    glow = rig.material('mouth', '#0E5A8C', rough=0.3, emit='#2FC8F4', emit_strength=0.9)
+    ball(glow, (0.0, -0.06, 0.12), 0.26, (1, 0.35, 1.15), 4)
+    for i in range(9):
+        a = math.pi * i / 8
+        stone_at(ice, -math.cos(a) * 0.29, -0.1, 0.05 + math.sin(a) * 0.36, 0.105, 240 + i, (1, 1, 1))
+    cluster(crystal, (-0.62, -0.3, -0.02), 0.66, 51, 6)
+    cluster(deep, (0.6, -0.36, -0.02), 0.52, 52, 5)
+    fir(bark, leaves, snow, 0.95, 0.1, 0.72)
+    fir(bark, leaves, snow, -0.98, 0.12, 0.64)
+    fir(bark, leaves, snow, -0.34, -0.78, 0.44)
+    disc(ice, 0.0, 0.015, 0.33, 0.32, 8, 0.05, (0.22, -0.78), 0.62, 0.006)
 
 
 def magma():
-    crust = cracked('crust', '#2B1A1E', '#FFD23F', 2.6, 6.0, 0.075)
-    stone = mat('stone', ['#2A1E2C', '#4A3040', '#6E4650'], 5, 0.38, 0.6)
-    under = cracked('under', '#1E1219', '#FFB000', 3.4, 4.0, 0.045)
-    lava = cracked('lava', '#D93A00', '#FFF07A', 5.0, 7.0, 0.3)
-    hot = glowing('hot', '#FF6A00', 4.0)
-    ruby = rig.gem('ruby', '#FF1F4B', 0.55)
-    ember = rig.gem('ember', '#FF8A00', 0.75)
-    obsidian = rig.material('obs', '#241826', metal=0.3, rough=0.12, coat=1.0)
-    island(crust, stone, under, 6)
-    # the volcano
-    n, rings = 64, 16
-    bm = bmesh.new()
-    made = []
-    for i in range(rings + 1):
-        t = i / rings
-        r = 0.7 * (1 - t) ** 1.35 + 0.17
-        z = -0.02 + 0.92 * t
-        ring = []
-        for j in range(n):
-            a = j / n * TAU
-            k = 1 + 0.2 * noise.fractal(Vector((math.cos(a) * 3, math.sin(a) * 3, t * 3)), 0.8, 2.0, 4)
-            ring.append(bm.verts.new((-0.1 + math.cos(a) * r * k, 0.34 + math.sin(a) * r * k, z)))
-        made.append(ring)
-    for i in range(rings):
-        for j in range(n):
-            bm.faces.new((made[i][j], made[i][(j + 1) % n], made[i + 1][(j + 1) % n], made[i + 1][j]))
-    bm.normal_update()
-    obj('volcano', bm, stone)
-    cyl(lava, (-0.1, 0.34, 0.86), 0.17, 0.17, 0.03, 32)
-    torus(stone, (-0.1, 0.34, 0.9), 0.19, 0.045, 1.0, 1.1, 4)
-    for side, end in ((-0.11, (-0.45, -0.34)), (0.14, (0.32, -0.3))):
-        ribbon(lava, [(-0.1 + side, 0.2, 0.93), (-0.1 + side * 1.5, 0.05, 0.62), (-0.1 + side * 2.0, -0.12, 0.34),
-                      (end[0], end[1], 0.09)], [0.05, 0.055, 0.065, 0.09], 0.02)
-    cyl(lava, (0.02, -0.55, 0.035), 0.4, 0.4, 0.02, 40)
-    torus(stone, (0.02, -0.55, 0.05), 0.43, 0.065, 0.9, 1.4, 8)
-    rnd = random.Random(31)
-    for i in range(26):
-        ball(hot, (-0.1 + rnd.gauss(0, 0.17), 0.3 + rnd.gauss(0, 0.1), rnd.uniform(1.0, 1.36)),
-             rnd.uniform(0.012, 0.032), sub=2)
-    for x, y, h in [(-0.82, 0.05, 0.56), (-0.68, 0.22, 0.34), (0.8, 0.2, 0.66), (0.66, 0.02, 0.36), (0.9, -0.12, 0.3)]:
-        prism(obsidian, (x, y, -0.02), h, h * 0.2, (rnd.uniform(-0.12, 0.12), rnd.uniform(-0.2, 0.2)), 5, 0.45)
-    cluster(ruby, (-0.66, -0.42, 0.03), 0.46, 61, 5)
-    cluster(ember, (0.66, -0.45, 0.03), 0.42, 62, 5)
-    for i, (x, y) in enumerate(scatter(rnd, 15, 1.0, [(0.02, -0.55, 0.52), (-0.1, 0.34, 0.7)])):
-        rock(stone, (x, y, 0.04), rnd.uniform(0.045, 0.095), 300 + i)
-    light((0.0, -0.55, 0.3), '#FF7A1A', 14)
-    light((-0.1, 0.25, 1.15), '#FF8A2A', 9)
+    daylight('#E6D2C4', 0.4, 4.0, 0.65, 0.16)
+    top = soft('top', ['#6E5850', '#86695E'], 0.55, 1.4)
+    stone = soft('stone', ['#5C4844', '#7A605A'], 0.5, 1.6)
+    dark = soft('dark', ['#3E3233', '#52423F'], 0.55)
+    lava = soft('lava', ['#F04A08', '#FF7A14', '#FFB02E'], 0.35, 2.2, emit=0.75)
+    core = soft('core', ['#FFA022', '#FFD04A'], 0.35, 2.2, emit=0.8)
+    ember = rig.gem('ember', '#FF8A00', 0.35)
+    ruby = rig.gem('ruby', '#F0244A', 0.25)
+    obsidian = rig.material('obs', '#8A7078', metal=0.3, rough=0.2, coat=0.8)
+    disc(dark, BASE_Z, -0.15, 1.26, 1.24, 6)
+    disc(lava, -0.16, -0.08, 1.215, 1.215, 6, bevel=0)
+    disc(top, -0.09, 0.0, 1.23, 1.18, 6)
+    rim_stones(stone, [(196, 0.15), (226, 0.15), (318, 0.16), (344, 0.14)], -0.13)
+    crag(stone, (-0.02, 0.36, -0.03), 0.86, 1.16, 5, top=0.24, sides=11, bend=1.5)
+    disc(lava, 1.02, 1.06, 0.23, 0.22, 4, 0.02, (-0.02, 0.36), bevel=0)
+    disc(core, 1.05, 1.075, 0.14, 0.13, 4, 0.04, (-0.02, 0.33), bevel=0)
+    for m, k, lift in ((lava, 1.0, 0.0), (core, 0.45, 0.018)):
+        ribbon(m, [(0.0, 0.2, 1.1 + lift), (0.02, 0.06, 0.86 + lift), (0.0, -0.12, 0.46 + lift), (0.03, -0.32, 0.2 + lift), (0.08, -0.56, 0.05 + lift)],
+               [0.12 * k, 0.12 * k, 0.14 * k, 0.17 * k, 0.24 * k])
+        # glowing cracks in the ground
+        for a, b, c_ in (((-0.3, -0.62), (-0.52, -0.84), (-0.68, -0.96)), ((0.46, -0.72), (0.68, -0.86), (0.76, -0.9)), ((-0.36, -0.5), (-0.7, -0.3), (-1.08, -0.3)),
+                         ((0.42, -0.5), (0.72, -0.26), (1.1, -0.2))):
+            ribbon(m, [(*a, 0.006 + lift * 0.4), (*b, 0.006 + lift * 0.4), (*c_, 0.006 + lift * 0.4)], [0.045 * k, 0.035 * k, 0.012 * k])
+        # the pool runs over the edge
+        disc(m, 0.0, 0.02 + lift * 0.6, 0.48 * (1 if m is lava else 0.72), 0.47 * (1 if m is lava else 0.7), 8, 0.05, (0.08, -0.72), 0.62, 0)
+        ribbon(m, [(0.1, -0.9, 0.022 + lift * 0.6), (0.13, -1.17, 0.018 + lift * 0.6), (0.135, -1.27, -0.05), (0.14, -1.3, BASE_Z)],
+               [0.2 * k, 0.16 * k, 0.14 * k, 0.14 * k], 0.004 if m is core else 0.0)
+    disc(lava, BASE_Z, BASE_Z + 0.02, 0.26, 0.25, 7, 0.05, (0.14, -1.34), 0.4, 0)
+    for x, y, h, t in ((-0.92, 0.12, 0.62, -0.1), (0.9, 0.2, 0.72, 0.12), (0.7, 0.04, 0.42, -0.08)):
+        prism(obsidian, (x, y, -0.03), h, h * 0.2, (0.05, t), 5, 0.45, bevel=0.015)
+    cluster(ruby, (-0.68, -0.52, -0.02), 0.5, 61, 5)
+    cluster(ember, (0.74, -0.48, -0.02), 0.46, 62, 5)
+    for x, y, z, r in ((-0.12, 0.3, 1.22, 0.05), (0.1, 0.34, 1.3, 0.038), (0.0, 0.3, 1.4, 0.03), (0.2, 0.3, 1.18, 0.028), (-0.24, 0.3, 1.36, 0.024)):
+        ball(core, (x, y, z), r)
 
 
 def vault():
-    marble = mat('marble', ['#D9CBE8', '#FFF6E8', '#FFFFFF'], 2.2, 0.18, 0.08, coat=0.6)
-    tile = mat('tile', ['#B9A0DA', '#E9DCF7', '#FFF4DC'], 3.0, 0.2, 0.12, coat=0.5)
-    base = mat('base', ['#6B4A8E', '#9B77B8', '#C9A6CF'], 4, 0.45, 0.45)
-    under = mat('under', ['#4A3167', '#7B5A95'], 5, 0.55, 0.6)
-    gold = rig.gold('gold', '#FFC83A', 0.2)
-    red = mat('carpet', ['#A50F3A', '#E01E4E'], 14, 0.7, 0.4)
-    sapphire = rig.gem('sapphire', '#2F62FF', 0.45)
-    topaz = rig.gem('topaz', '#FF9A2E', 0.45)
-    leaves = mat('leaves', ['#14804A', '#35B856', '#A8E45A'], 8, 0.5, 0.4)
-    island(tile, gold, base, 7, lump=0.02)
-    torus(gold, (0, 0, 0.03), 1.06, 0.035, 0.8)
-    for i, (w, z) in enumerate([(0.74, 0.0), (0.66, 0.09), (0.58, 0.18)]):
-        cyl(marble, (0, 0.3, z), w, w, 0.09, 64, 0.016)
-    ribbon(red, [(0, -1.1, 0.07), (0, -0.6, 0.07), (0, -0.45, 0.075)], [0.17, 0.17, 0.17])
-    for i, z in enumerate([0.095, 0.185, 0.275]):
-        ribbon(red, [(0, -0.45 + i * 0.09, z), (0, -0.26 + i * 0.08, z)], [0.15, 0.15])
-    cyl(rig.material('door', '#3A1E5C', rough=0.35, metal=0.4), (0, 0.3, 0.27), 0.27, 0.27, 0.5, 32)
-    for i in range(10):
-        a = i / 10 * TAU + TAU / 20
-        x, y = math.cos(a) * 0.45, 0.3 + math.sin(a) * 0.45
-        cyl(gold, (x, y, 0.27), 0.07, 0.07, 0.05, 20)
-        cyl(marble, (x, y, 0.31), 0.046, 0.04, 0.46, 20)
-        cyl(gold, (x, y, 0.75), 0.04, 0.072, 0.06, 20)
-    cyl(marble, (0, 0.3, 0.81), 0.57, 0.57, 0.09, 64, 0.014)
-    cyl(gold, (0, 0.3, 0.9), 0.54, 0.5, 0.05, 64, 0.01)
+    daylight('#F0E8DC', 0.45, 3.1, 0.52, 0.0)
+    marble = soft('marble', ['#E6D9BE', '#F4E9D0', '#FBF3E0'], 0.3, 1.2, 0.3)
+    shade = soft('shade', ['#CDB88E', '#DFCCA4'], 0.4, 1.2, 0.2)
+    gold = rig.gold('gold', '#F6B22E', 0.24)
+    pale = rig.gold('pale', '#FFDC82', 0.2)
+    red = soft('carpet', ['#B01838', '#CC2A48'], 0.65, 3)
+    green = rig.material('door', '#0F6B47', rough=0.4, coat=0.3)
+    sapphire = rig.gem('sapphire', '#2A6CF0', 0.22)
+    ruby = rig.gem('ruby', '#E5324A', 0.22)
+    leaves = lit('leaves', ['#12703C', '#2FA24C', '#94D658'])
+    disc(shade, BASE_Z, -0.12, 1.27, 1.27, 0, 0, bevel=0.02)
+    disc(gold, -0.13, -0.09, 1.215, 1.215, 0, 0, bevel=0.01)
+    disc(marble, -0.1, 0.0, 1.2, 1.2, 0, 0, bevel=0.025)
+    torus(gold, (0, 0, 0.0), 1.06, 0.022, 0.5)
+    for w, z in ((0.82, 0.0), (0.72, 0.09)):
+        cyl(marble, (0, 0.34, z), w, w, 0.09, 72, 0.02)
+    floor = 0.18
+    ribbon(red, [(0, -1.2, 0.0), (0, -0.8, 0.0), (0, -0.485, 0.0)], [0.17] * 3, 0.014)
+    ribbon(red, [(0, -1.19, 0.014), (0, -1.215, -0.02), (0, -1.225, -0.1)], [0.17] * 3)
+    ribbon(red, [(0, -0.48, 0.012), (0, -0.49, 0.1), (0, -0.44, 0.104), (0, -0.385, 0.104)], [0.17] * 4)
+    ribbon(red, [(0, -0.38, 0.1), (0, -0.392, 0.19), (0, -0.3, 0.194), (0, 0.0, 0.194)], [0.17] * 4)
+    cyl(shade, (0, 0.38, floor), 0.36, 0.36, 0.56, 40)
+    door = cyl(gold, (0, 0, 0), 0.17, 0.17, 0.05, 40, 0.01)
+    door.matrix_world = Matrix.Translation((0, 0.05, floor + 0.3)) @ Matrix.Rotation(math.pi / 2, 4, 'X')
+    door = cyl(green, (0, 0, 0), 0.125, 0.125, 0.08, 40, 0.01)
+    door.matrix_world = Matrix.Translation((0, 0.05, floor + 0.3)) @ Matrix.Rotation(math.pi / 2, 4, 'X')
+    for i in range(8):
+        a = i / 8 * TAU + TAU / 16
+        x, y = math.cos(a) * 0.56, 0.34 + math.sin(a) * 0.56
+        cyl(gold, (x, y, floor), 0.095, 0.09, 0.06, 24)
+        cyl(marble, (x, y, floor + 0.05), 0.068, 0.058, 0.52, 24)
+        cyl(gold, (x, y, floor + 0.54), 0.06, 0.095, 0.07, 24)
+    z = floor + 0.6
+    cyl(marble, (0, 0.34, z), 0.69, 0.69, 0.1, 72, 0.02)
+    cyl(gold, (0, 0.34, z + 0.09), 0.62, 0.59, 0.05, 72, 0.012)
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=32, radius=0.46)
+    bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=32, radius=0.54)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.001], context='VERTS')
-    bmesh.ops.translate(bm, verts=bm.verts[:], vec=(0, 0.3, 0.94))
+    for v in bm.verts:
+        v.co = Vector((v.co.x, v.co.y + 0.34, v.co.z * 0.86 + z + 0.13))
     bm.normal_update()
     obj('dome', bm, gold)
-    for i in range(16):
-        a = i / 16 * TAU
-        for k in range(1, 9):
-            b = k / 9 * math.pi / 2
-            ball(rig.gold('rib', '#FFE08A', 0.14), (math.cos(a) * math.cos(b) * 0.462,
-                 0.3 + math.sin(a) * math.cos(b) * 0.462, 0.94 + math.sin(b) * 0.462), 0.017, sub=2)
-    cyl(gold, (0, 0.3, 1.39), 0.06, 0.02, 0.1, 20)
-    prism(topaz, (0, 0.3, 1.46), 0.2, 0.065)
-    coins(gold, (-0.62, -0.32, 0.02), 110, 0.13, 3)
-    coins(gold, (0.66, -0.3, 0.02), 90, 0.12, 9)
-    coins(gold, (0.36, -0.68, 0.02), 26, 0.08, 12)
-    cluster(sapphire, (-0.6, -0.34, 0.16), 0.3, 71, 4)
-    cluster(topaz, (0.66, -0.3, 0.14), 0.28, 72, 4)
-    for side in (-1, 1):
-        cyl(gold, (side * 0.86, 0.28, 0.0), 0.11, 0.13, 0.15, 24)
-        leafy(leaves, (side * 0.86, 0.28, 0.3), 0.15, 5 + side)
-        leafy(leaves, (side * 0.86, 0.28, 0.46), 0.09, 9 + side)
-        cyl(gold, (side * 0.3, -0.72, 0.0), 0.03, 0.022, 0.34, 14)
-        prism(sapphire, (side * 0.3, -0.72, 0.34), 0.18, 0.05)
-    light((0, -0.2, 0.5), '#C38BFF', 6)
+    for i in range(10):
+        a = (i + 0.5) / 10 * TAU
+        pts = []
+        for k in range(11):
+            b = k / 11 * math.pi / 2
+            pts.append(Vector((math.cos(a) * math.cos(b) * 0.545, 0.34 + math.sin(a) * math.cos(b) * 0.545, z + 0.13 + math.sin(b) * 0.545 * 0.86)))
+        for p, q in zip(pts, pts[1:]):
+            bar(pale, p, q, 0.018, seg=8)
+    cyl(gold, (0, 0.34, z + 0.57), 0.09, 0.05, 0.08, 24)
+    ball(ruby, (0, 0.34, z + 0.7), 0.08, sub=1)
+    rnd = random.Random(3)
+    for cx, cy, count, sp in ((-0.66, -0.46, 26, 0.13), (0.68, -0.44, 24, 0.12)):
+        ball(gold, (cx, cy, -0.02), 0.2, (1.1, 0.9, 0.62))
+        for i in range(count):
+            x, y = rnd.gauss(0, sp), rnd.gauss(0, sp * 0.8)
+            o = cyl(pale if i % 3 == 0 else gold, (0, 0, -0.014), 0.075, 0.075, 0.028, 24, 0.006)
+            o.location = (cx + x, cy + y, 0.02 + max(0, 0.13 - (x * x + y * y) * 3))
+            o.rotation_euler = (rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), 0)
+    cluster(sapphire, (-0.68, -0.42, 0.08), 0.34, 71, 4)
+    cluster(ruby, (0.7, -0.4, 0.08), 0.3, 72, 4)
+    for s in (-1, 1):
+        cyl(gold, (s * 0.96, 0.24, 0), 0.1, 0.14, 0.17, 28)
+        crown(leaves, (s * 0.96, 0.24, 0.32), 0.17, 5)
+        crown(leaves, (s * 0.96, 0.24, 0.55), 0.11, 9)
 
 
 def crater():
-    dust = mat('dust', ['#2A2262', '#453B9A', '#7566C8'], 3.6, 0.65, 0.6)
-    rim = mat('rim', ['#352B73', '#5F50AE', '#9C8ADD'], 5, 0.55, 0.6)
-    under = mat('under', ['#171142', '#38297A'], 5, 0.6, 0.6)
-    meteor = cracked('meteor', '#2C1D52', '#9FF6FF', 3.4, 7.0, 0.07)
-    nodes = meteor.node_tree.nodes
-    for node in nodes:
-        if node.type == 'VALTORGB' and len(node.color_ramp.elements) == 3:
-            els = node.color_ramp.elements
-            els[0].color, els[1].color, els[2].color = (rig.linear('#6A1FD0'), rig.linear('#FF4FD8'),
-                                                        rig.linear('#9FF6FF'))
-    violet = rig.gem('violet', '#8B3BFF', 0.6)
-    cyan = rig.gem('cyan', '#2FF0FF', 0.6)
-    magenta = rig.gem('magenta', '#FF4FD8', 0.6)
-    star = glowing('star', '#EAF6FF', 3.0)
+    daylight('#A8BCE8', 0.5, 4.0, 0.65, 0.2)
+    dust = soft('dust', ['#3F5698', '#5069AE', '#6782C2'], 0.65, 1.3)
+    rim = soft('rim', ['#4C64A8', '#6C86C8', '#90A8DC'], 0.6, 1.7)
+    night = soft('night', ['#22305F', '#2F4078'], 0.6)
+    ice = soft('ice', ['#1C94D4', '#38BCEC', '#8CE4F6'], 0.08, 1.8, 0.7, emit=0.3)
+    body = soft('body', ['#4A5C94', '#7488C0'], 0.45, 1.8)
+    glow = rig.material('vein', '#7CE8F6', rough=0.3, emit='#5CDCF4', emit_strength=0.9)
+    cyan = rig.gem('cyan', '#22CCF0', 0.28)
+    sun = rig.material('sun', '#FFC53F', metal=0.2, rough=0.25, coat=0.4, emit='#FFA21A', emit_strength=0.25)
+    tail = [soft('t%d' % i, [c, c], 0.4, emit=e) for i, (c, e) in enumerate((('#FFC23A', 0.7), ('#BDF2FA', 0.7), ('#FF9A2E', 0.7)))]
+    disc(night, BASE_Z, -0.09, 1.26, 1.23, 8)
+    disc(dust, -0.11, 0.0, 1.23, 1.19, 8)
+    rim_stones(rim, [(192, 0.17), (214, 0.12), (238, 0.15), (264, 0.11), (292, 0.14), (318, 0.17), (344, 0.14)], -0.13)
+    # the wall of the crater and the ice in it
+    for i in range(17):
+        a = i / 17 * TAU + 0.1
+        stone_at(rim, math.cos(a) * 0.74, math.sin(a) * 0.7, 0.03, 0.19 + 0.03 * math.sin(i * 2.4), 400 + i, (1.15, 1.05, 0.85))
+    disc(ice, 0.0, 0.06, 0.64, 0.64, 4, 0.02, bevel=0)
+    # the fallen star: chiselled rock, its cracks full of light
+    c, r = Vector((0.0, 0.08, 0.5)), 0.47
+    ball(glow, c, r * 0.86, sub=4)
+    rs = random.Random(9)
+    seeds = [Vector((math.cos(i * 2.39996) * math.sqrt(1 - z * z), math.sin(i * 2.39996) * math.sqrt(1 - z * z), z))
+             for i, z in ((i, 1 - 2 * (i + 0.5) / 13) for i in range(13))]
+    seeds = [(s + Vector((rs.uniform(-0.36, 0.36), rs.uniform(-0.36, 0.36), rs.uniform(-0.36, 0.36)))).normalized() for s in seeds]
+    for i, s in enumerate(seeds):  # one plate for every seed: the part of the ball that is nearest to it
+        deep = (0.99, 0.91, 0.95)[i % 3]
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=4, radius=r * 1.06)
+        for o in seeds:
+            if o is not s:
+                n = (o - s).normalized()
+                bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(s + o) * r * 0.5 - n * 0.022, plane_no=n, clear_outer=True)
+        for v in bm.verts:
+            over = v.co.dot(s) - r * deep
+            if over > 0:
+                v.co -= s * over
+            v.co += c
+        bm.normal_update()
+        obj('plate', bm, body, bevel=0.012)
+    # its tail: long flames, ice inside and gold outside, all from behind the stone
+    d = Vector((0.62, 0.12, 0.78)).normalized()
+    across = Vector((0.78, 0, -0.62))
+    for k, w, ln, m in ((0.0, 0.26, 1.02, 1), (0.2, 0.17, 0.86, 0), (-0.2, 0.17, 0.84, 0), (0.34, 0.11, 0.66, 2), (-0.34, 0.11, 0.62, 2)):
+        a = c + across * k + Vector((0, 0.16, 0)) + d * 0.1
+        bar(tail[m], a, a + d * ln - across * k * 0.25, w, 0.0, 14)
+    cluster(cyan, (-0.92, -0.2, -0.02), 0.56, 81, 5)
+    cluster(cyan, (0.94, -0.14, -0.02), 0.46, 82, 5)
+    cluster(cyan, (-0.3, -0.98, -0.02), 0.32, 84, 4)
 
-    def bowl(x, y):
-        d = math.hypot(x, y - 0.05)
-        return -0.0 if d > 0.72 else -0.02 * (1 - (d / 0.72) ** 2)
+    def star(x, y, z, s):
+        bm = bmesh.new()
+        ring = [bm.verts.new((math.sin(i * math.pi / 5) * s * (0.46 if i % 2 else 1), 0, math.cos(i * math.pi / 5) * s * (0.46 if i % 2 else 1))) for i in range(10)]
+        front, back = bm.verts.new((0, -s * 0.34, 0)), bm.verts.new((0, s * 0.34, 0))
+        for i in range(10):
+            bm.faces.new((ring[i], ring[(i + 1) % 10], front))
+            bm.faces.new((ring[(i + 1) % 10], ring[i], back))
+        bm.normal_update()
+        obj('star', bm, sun, smooth=False).matrix_world = Matrix.Translation((x, y, z)) @ Matrix.Rotation(-0.3, 4, 'X') @ Matrix.Rotation(0.2, 4, 'Y')
 
-    island(dust, rim, under, 8, height=bowl)
-    torus(rim, (0, 0.02, 0.02), 0.66, 0.13, 0.9, 1.3, 6)
-    rnd = random.Random(41)
-    for i in range(24):
-        a = i / 24 * TAU + rnd.uniform(-0.1, 0.1)
-        rock(rim, (math.cos(a) * 0.7, 0.02 + math.sin(a) * 0.7, 0.07), rnd.uniform(0.07, 0.15), 400 + i)
-    cyl(glowing('pool', '#7C3AED', 0.9), (0, 0.02, 0.04), 0.52, 0.52, 0.02, 48)
-    rock(meteor, (0.0, 0.08, 0.52), 0.4, 77, (1, 1, 1), 0.3, 5)
-    # a comet tail streaming up and away
-    tail = [glowing('t1', '#FF5FE0', 2.0), glowing('t2', '#7DF3FF', 2.6), glowing('t3', '#B07CFF', 2.0)]
-    lean = math.atan2(0.75, 0.6)
-    for i in range(16):
-        off = rnd.gauss(0, 0.1)
-        start = Vector((0.16 + off * 0.75, rnd.uniform(-0.05, 0.3), 0.72 - off))
-        streak = cyl(tail[i % 3], (0, 0, 0), rnd.uniform(0.025, 0.055), 0.002, rnd.uniform(0.4, 0.95) - abs(off), 8, 0)
-        streak.matrix_world = Matrix.Translation(start) @ Matrix.Rotation(lean, 4, 'Y')
-    for i in range(24):
-        t = rnd.random()
-        ball(tail[i % 3], (0.3 + t * 0.7 + rnd.gauss(0, 0.07), 0.1, 0.84 + t * 0.56 + rnd.gauss(0, 0.07)),
-             0.022 * (1 - t) + 0.006, sub=2)
-    cluster(cyan, (-0.82, -0.28, 0.02), 0.5, 81, 5)
-    cluster(magenta, (0.82, -0.3, 0.02), 0.42, 82, 5)
-    cluster(violet, (-0.6, 0.66, 0.02), 0.52, 83, 5)
-    cluster(violet, (0.2, -0.86, 0.02), 0.3, 84, 4)
-    for x, y, z, s in [(-0.82, 0.1, 0.86, 0.1), (0.86, 0.0, 0.62, 0.07), (-0.55, -0.1, 1.18, 0.055)]:
-        rock(rim, (x, y, z), s, int(s * 1000), (1, 1, 1))
-        prism(cyan if x < -0.7 else magenta, (x, y, z + s * 0.5), s * 1.6, s * 0.34)
-    for i in range(16):
-        x, z = rnd.uniform(-1.2, 1.2), rnd.uniform(0.35, 1.45)
-        if abs(x) < 0.55 and z < 1.0:
-            continue
-        s = rnd.uniform(0.012, 0.022)
-        ball(star, (x, 0.5, z), s, (0.35, 0.35, 2.6), 1)
-        ball(star, (x, 0.5, z), s, (2.6, 0.35, 0.35), 1)
-    light((0, -0.5, 0.6), '#B45CFF', 14)
+    star(0.5, -0.92, 0.1, 0.17)
+    star(-0.62, 0.7, 0.42, 0.13)
 
 
 PLACES = [riverbank, cliffs, canyon, grotto, frozen, magma, vault, crater]
 
 
-def build(index):
-    rig.reset(view={6: 2.92, 7: 3.08}.get(index, 2.82), tilt=27)
+def shoot(index, out=None, quick=False, samples=32):
+    """Take the picture: warm ink line, clean edge, no larger a file than it was."""
+    import io
+    from PIL import Image, ImageEnhance, ImageFilter
     scene = bpy.context.scene
-    if index in (5, 7):
-        scene.view_settings.exposure = -0.22  # pale places must keep their detail
-    # frame a little above the ground so roots and towers both fit
-    scene.camera.location.z += {1: -0.09, 7: 0.14}.get(index, 0.02)
-    PLACES[index - 1]()
+    px = 192 if quick else 384
+    scene.render.resolution_x = scene.render.resolution_y = px
+    scene.cycles.samples = 8 if quick else samples
+    scene.cycles.adaptive_threshold = 0.04
+    scene.cycles.max_bounces = 5
+    file = os.path.join(bpy.app.tempdir, 'r.png')
+    scene.render.filepath = file
+    bpy.ops.render.render(write_still=True)
+    img = Image.open(file).convert('RGBA')
+    alpha = img.getchannel('A')  # the places lead, the land steps back: a little more colour than the light gives
+    img = ImageEnhance.Contrast(ImageEnhance.Color(img.convert('RGB')).enhance(1.16)).enhance(1.06).convert('RGBA')
+    img.putalpha(alpha)
+    line = img.getchannel('A').filter(ImageFilter.MaxFilter(5 if quick else 9)).filter(ImageFilter.GaussianBlur(0.7)).point(lambda v: int(v * 0.9))
+    done = Image.new('RGBA', img.size, (*rig.INK, 0))
+    done.putalpha(line)
+    done.alpha_composite(img)
+    box = done.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox()
+    free = [round(v / px * 100, 1) for v in (box[0], box[1], px - box[2], px - box[3])]
+    path = os.path.join(out or rig.ASSETS, *([] if out else ['map']), f'{index}.webp')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    q = 88
+    while True:
+        b = io.BytesIO()
+        done.save(b, 'WEBP', quality=q, method=6, alpha_quality=90)
+        if b.tell() <= BYTES[index] or q < 40:
+            break
+        q -= 2
+    open(path, 'wb').write(b.getvalue())
+    print('wrote', path, b.tell(), 'q', q, 'free % left top right bottom', free, 'SHORT OF ROOM' if min(free) < 5.4 else '', flush=True)
 
 
 def main():
     args = sys.argv[1:]
+    quick = '--quick' in args
     out = None
     if '--out' in args:
         i = args.index('--out')
         out = args[i + 1]
         del args[i:i + 2]
-    if out:
-        rig.ASSETS = out
-    for index in [int(a) for a in args] or range(1, 9):
-        build(index)
-        path = rig.render(f'map/{index}', 384, outline=1.2, quality=82, samples=48)
-        print('wrote', path, os.path.getsize(path))
+    for index in [int(a) for a in args if a != '--quick'] or range(1, 9):
+        PLACES[index - 1]()
+        shoot(index, out, quick)
 
 
 main()
