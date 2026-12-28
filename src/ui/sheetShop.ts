@@ -8,7 +8,7 @@ import {
   HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS, hammerCoinMult, hammerLookForLevel, LUCKY_ODDS_BONUS,
 } from '../game/balance';
 import { freeHammerLevel } from '../data/rewards';
-import { FORGE_BONUS, FORGE_COST, forgeStep, nextForge } from '../game/forging';
+import { FORGE_BONUS, FORGE_COST, forgeStep, GEM_BOOST, nextForge } from '../game/forging';
 import { PERK_PIPS } from '../game/hammerPerks';
 import { drawHammerPreview } from '../render/hammerRenderer';
 import { ROOM } from '../render/hammerSheets';
@@ -20,7 +20,7 @@ import { clamp01, easeOut, glow, sparkle, spriteImg } from './art';
 import { animate, button as press, el, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetFactory } from './drawers';
 import {
-  createStandArt, crownOf, drawParts, drawStand, drawStanding, FRAME_TALL, roomReady, STAND_LOW, stillBox, TURN_LEAST, TURN_MOST, turns,
+  allHere, createStandArt, crownOf, drawParts, drawStand, drawStanding, FRAME_TALL, roomReady, onItsWay, STAND_LOW, stillBox, TURN_LEAST, TURN_MOST, turns,
 } from './hammerStand';
 import {
   checkIcon, chestIcon, cloverIcon, coinIcon, crossIcon, flameIcon, gemIcon, hammersIcon, skillIcon, starIcon, shieldIcon,
@@ -75,6 +75,8 @@ const STRIKE_S = 0.3;
 /** It drops this far, and never comes closer to the upper edge than this. */
 const DROP_PX = 20;
 const EDGE_PX = 3;
+/** The page comes up whole; for pictures that do not arrive it does not wait longer than this. */
+const WHOLE_MS = 1500;
 /** Two motes of dust a second, each in the light this long. */
 const DUST = 10;
 const DUST_S = 5;
@@ -145,7 +147,7 @@ function paintShow(c: CanvasRenderingContext2D, show: Show, accent: string, time
   const put = (visual: HammerVisual, step: number, degrees: number): void => {
     // a still cannot turn: it leans a very little, on its foot
     if (!turns(visual)) c.rotate(degrees * LEAN);
-    if (!drawStanding(c, visual, 0, 0, tall, degrees, step)) drawHammerPreview(c, visual, 0, -tall * 0.5, tall * 0.8, 0);
+    if (!drawStanding(c, visual, 0, 0, tall, degrees, step) && !onItsWay(visual)) drawHammerPreview(c, visual, 0, -tall * 0.5, tall * 0.8, 0);
   };
   if (show.old && age < OUT_S && !calm) {
     const k = clamp01(age / OUT_S);
@@ -298,9 +300,11 @@ export const shopSheet: SheetFactory = (ctx) => {
   let watching = 0;
 
   /** The room and the turntables are let go of soon after the page has left the screen, and fetched when it is back. */
-  const wake = (stage: HTMLElement): void => {
+  const wake = (stage: HTMLElement, whole: () => void): void => {
     if (watching) return;
     art.show(show.visual);
+    // the room, the stand, the hammer and the rack are shown together, once all of them are here
+    void Promise.race([allHere([show.visual]).catch(() => undefined), new Promise((go) => window.setTimeout(go, WHOLE_MS))]).then(whole);
     watching = window.setInterval(() => {
       if (stage.isConnected) return;
       window.clearInterval(watching);
@@ -313,12 +317,20 @@ export const shopSheet: SheetFactory = (ctx) => {
     const stage = el('div', 'hs-stage');
     const room = still('hs-room', roomReady, paintRoom);
     let first = true;
+    let whole = false;
     const live = ctx.canvas('hs-art', (c, time, w, h) => {
       clock = time;
       if (!watching) {
-        wake(stage);
-        room.again();
+        whole = false;
+        if (parts) setClass(parts.root, 'is-whole', false);
+        wake(stage, () => {
+          whole = true;
+          first = true;
+          room.again();
+          if (parts) setClass(parts.root, 'is-whole', true);
+        });
       }
+      if (!whole) return;
       if (first) {
         // it swings round to you as you come in: this one can be turned
         first = false;
@@ -455,7 +467,19 @@ export const shopSheet: SheetFactory = (ctx) => {
           if (!engine.forge(id as HammerId)) ctx.denied(box);
         } }));
       }
-      const line = stateLine('In your hand');
+      const left = engine.gemBoostsLeft();
+      if (left) {
+        const lacks = GEM_BOOST.cost - s.gems;
+        return put(button({
+          kind: lacks > 0 ? 'later' : 'go', label: `Double coins, ${GEM_BOOST.rocks} rocks`, price: `${gemIcon()}${GEM_BOOST.cost}`,
+          note: lacks > 0 ? `${formatNum(lacks)} more gems` : `${left} left today`, testid: 'hammer-action', onClick: () => {
+            if (lacks > 0) openCard(hintCard('Gems come from Jackpots and goals', () => ctx.open('goals')));
+            else if (!engine.buyGemBoost()) ctx.denied(box);
+            ctx.refresh();
+          },
+        }));
+      }
+      const line = stateLine(left === 0 ? 'More double coins tomorrow' : 'In your hand');
       line.dataset.testid = 'hammer-action';
       return put(line);
     }
@@ -664,7 +688,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     }
     IDS.forEach(patchCell);
     const next = id === 'standard' ? null : nextForge(s, id);
-    const key = [id, owned, s.equippedHammer === id, owned ? !!next && s.gems >= next.cost && next.step : s.gems, free?.left].join();
+    const key = [id, owned, s.equippedHammer === id, owned ? !!next && s.gems >= next.cost && next.step : s.gems, free?.left, engine.gemBoostsLeft() && [engine.gemBoostsLeft(), Math.min(GEM_BOOST.cost, s.gems)]].join();
     if (last.act !== key) {
       last.act = key;
       act(parts.act);
@@ -678,7 +702,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     currency: 'gems',
     signature() {
       const s = state();
-      return `${selected}|${s.gems}|${s.ownedHammers.length}|${s.equippedHammer}|${s.hammerLevel}|${forgeStep(s, selected)}|${engine.hammerMastery(selected).level}|${engine.dig.view().unlocked}|${freeOf(selected)?.left}`;
+      return `${selected}|${s.gems}|${s.ownedHammers.length}|${s.equippedHammer}|${s.hammerLevel}|${forgeStep(s, selected)}|${engine.gemBoostsLeft()}|${engine.hammerMastery(selected).level}|${engine.dig.view().unlocked}|${freeOf(selected)?.left}`;
     },
     render(root) {
       root.classList.add('hs');

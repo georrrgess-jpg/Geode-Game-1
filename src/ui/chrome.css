@@ -167,22 +167,6 @@
   text-shadow: 0 2px 0 var(--ink);
 }
 .gem-pill .pill-ico { width: 37px; height: 37px; filter: drop-shadow(0 0 6px rgba(80, 232, 255, 0.8)) drop-shadow(0 3px 1px rgba(20, 6, 0, 0.6)); }
-/* the little plus: gems lead to the Hammer Shop */
-#hud .gem-pill::after {
-  content: '+';
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 7px;
-  background: linear-gradient(180deg, var(--jade-hi), var(--jade) 55%, var(--jade-deep));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 0 1.5px var(--ink);
-  font-family: var(--display);
-  font-size: 18px;
-  line-height: 1;
-  text-shadow: 0 1.5px 0 var(--ink);
-}
 .coin-pill.is-short { animation: short 0.5s ease-out; }
 @keyframes short {
   30% { background: #b3243b; }
@@ -363,7 +347,7 @@
   --head-h: 36px;
   --crack-h: 66px;
   --nav-h: 52px;
-  --nav-ico: 34px;
+  --nav-ico: 42px;
   --card-h: 154px;
   --foot: 55px;
   --pic: 55px;
@@ -1003,8 +987,8 @@
 .crack.is-recut .crack-fever, .crack.is-recut .crack-boost { display: none; }
 
 
-/* ---------- navigation: five keys of one deep enamel, each icon in a pool of its own light ---------- */
-.navbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 9px; min-width: 0; margin-top: 2px; padding: 0 2px; }
+/* ---------- navigation: five keys of one walnut, each stained in its own tint ---------- */
+.navbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 9px; min-width: 0; margin-top: 8px; padding: 0 2px; }
 .nav-btn {
   position: relative;
   display: flex;
@@ -1021,16 +1005,17 @@
 .nav-skills { --k1: #ffe59a; --k2: #dda032; --k3: #7e4d0e; }
 .nav-shelf { --k1: #2cc4b0; --k2: #12857d; --k3: #0a4f52; }
 .nav-goals { --k1: #a4f08c; --k2: #37b848; --k3: #146a27; }
-/* a walnut key in a brass ring; its colour is a dish of felt let into the wood behind the icon */
+/* a walnut key in a brass ring, stained in its own dark tint; a dish of felt is let into the wood, and the picture stands up out of it */
 #hud .nav-btn {
+  --up: 6px; /* how far the picture is lifted out of its dish */
   --at: 50% calc(100% - 13px - var(--nav-ico) / 2);
-  --r: calc(var(--nav-ico) * 0.6 - 2px);
+  --r: calc(var(--nav-ico) * 0.5);
   padding: 0 0 4px;
   background:
     radial-gradient(circle at 42% 24%, rgba(255, 250, 226, 0.42), transparent 34%),
     radial-gradient(circle at var(--at), var(--k1) 0, var(--k2) calc(var(--r) * 0.62), var(--k3) calc(var(--r) - 2px), rgba(24, 8, 2, 0.95) calc(var(--r) - 1px), rgba(24, 8, 2, 0.95) var(--r), #ffd98c calc(var(--r) + 0.7px), #b87a2c calc(var(--r) + 2px), rgba(30, 10, 2, 0.6) calc(var(--r) + 2.7px), transparent calc(var(--r) + 5px)),
     repeating-linear-gradient(93deg, rgba(40, 14, 4, 0.2) 0 1px, transparent 1px 7px, rgba(255, 206, 140, 0.08) 7px 9px, transparent 9px 13px),
-    linear-gradient(180deg, #a8642f, #8a4a22 40%, #5c2f17);
+    linear-gradient(180deg, color-mix(in srgb, #a8642f 62%, var(--k2)), color-mix(in srgb, #8a4a22 58%, var(--k3)) 45%, color-mix(in srgb, #5c2f17 55%, var(--k3)));
   box-shadow: inset 0 2px 0 rgba(255, 214, 158, 0.7), inset 0 -5px 0 rgba(30, 10, 2, 0.4), 0 0 0 1.5px var(--ink),
     0 0 0 3.5px #ecc06a, 0 0 0 5px var(--ink), 0 5px 0 4px #4a220c, 0 11px 11px 3px rgba(20, 6, 0, 0.45);
   color: var(--cream);
@@ -1049,7 +1034,7 @@
   translate: 0 2px;
   box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.45), 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fffbe0, 0 0 0 5px var(--ink);
 }
-.nav-ico { width: var(--nav-ico); height: var(--nav-ico); margin-top: -4px; filter: drop-shadow(0 4px 2px rgba(0, 18, 22, 0.6)); transition: transform 0.2s var(--spring); }
+.nav-ico { position: relative; top: calc(-1 * var(--up)); width: var(--nav-ico); height: var(--nav-ico); margin-top: -4px; filter: drop-shadow(0 4px 2px rgba(0, 18, 22, 0.6)); transition: transform 0.2s var(--spring); }
 .nav-btn.is-down .nav-ico { transform: scale(1.2) rotate(-6deg); }
 .nav-label { font-family: var(--display); font-size: 11px; line-height: 1.1; letter-spacing: 0.03em; white-space: nowrap; color: var(--cream); text-shadow: var(--outline-sm); }
 /* one bead for all news: same size, same corner, counted or not */
@@ -1080,12 +1065,12 @@
 /* ====================================================================== heights and widths */
 /* tall phones: a little more generous */
 @container shell (min-height: 781px) {
-  .dock { --gap: 9px; --head-h: 42px; --crack-h: 72px; --nav-h: 56px; --nav-ico: 36px; --card-h: 174px; --pic: 78px; }
+  .dock { --gap: 9px; --head-h: 42px; --crack-h: 72px; --nav-h: 56px; --nav-ico: 45px; --card-h: 174px; --pic: 78px; }
 }
 
 @container shell (max-height: 700px) {
   .topbar { --obj-h: 44px; gap: 7px 9px; padding-top: calc(7px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
-  .dock { --gap: 5px; --head-h: 34px; --crack-h: 62px; --nav-h: 48px; --nav-ico: 34px; --card-h: 141px; --foot: 53px; --pic: 48px; padding-top: 7px; padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); }
+  .dock { --gap: 5px; --head-h: 34px; --crack-h: 62px; --nav-h: 48px; --nav-ico: 40px; --card-h: 141px; --foot: 53px; --pic: 48px; padding-top: 7px; padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); }
   .up-vals { height: max(20px, 0.95em); font-size: clamp(17px, 5.4cqw, 21px); }
   .up-pips { height: 8px; bottom: 2px; }
   .up-plate { padding-bottom: 10px; }
@@ -1095,7 +1080,7 @@
 }
 @container shell (max-height: 600px) {
   .topbar { --obj-h: 44px; gap: 6px 9px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); padding-bottom: 4px; }
-  .dock { --gap: 4px; --head-h: 30px; --crack-h: 60px; --nav-h: 44px; --nav-ico: 28px; --card-h: 104px; --foot: 51px; --pic: 32px; padding-top: 7px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+  .dock { --gap: 4px; --head-h: 30px; --crack-h: 60px; --nav-h: 44px; --nav-ico: 35px; --card-h: 104px; --foot: 51px; --pic: 32px; padding-top: 7px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
   .up-vals { height: max(19px, 0.95em); font-size: clamp(16px, 5.4cqw, 20px); }
   /* the level pips stay on the details sheet, so the rock gets their room */
   .up-pips, .up-effect { display: none; }
@@ -1131,7 +1116,6 @@
   .pill, #hud button.pill { gap: 1px; padding: 0 4px 0 0; }
   .pill-ico { width: 30px; height: 30px; }
   .gem-pill .pill-ico { width: 27px; height: 27px; }
-  #hud .gem-pill::after { width: 14px; height: 16px; border-radius: 5px; font-size: 14px; }
   .pill-val { font-size: 16px; }
   .cards { gap: 7px; }
   .dock { padding-left: 8px; padding-right: 8px; }

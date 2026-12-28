@@ -11,7 +11,7 @@ import {
 import { getSkill } from '../data/skills';
 import { blankBuddies, buddiesOf } from '../buddy/save';
 import { sanitiseChapters } from '../game/chapters';
-import { sanitiseForge } from '../game/forging';
+import { sanitiseForge, sanitiseGemBoosts } from '../game/forging';
 import { blankRoadExtra, sanitiseRoadExtra } from '../game/roadExtra';
 import { DIG_HAMMERS } from '../dig/data';
 import { defaultDig, sanitizeDig } from '../dig/model';
@@ -254,6 +254,7 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     forge: sanitiseForge(raw.forge),
     chapters: sanitiseChapters(raw.chapters),
     roadExtra: sanitiseRoadExtra(raw.roadExtra),
+    ...(sanitiseGemBoosts(raw.gemBoosts) ? { gemBoosts: sanitiseGemBoosts(raw.gemBoosts) } : {}),
     ...(int(raw.born, 0, MAX_AMOUNT) > 0 ? { born: int(raw.born, 0, MAX_AMOUNT) } : {}),
   };
   const owed = keysOwedFromV7(raw.pass, save.pass);

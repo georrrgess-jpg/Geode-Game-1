@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_HAMMERS } from '../src/data/catalog';
 import {
-  FORGE_COST, forgeBonus, forgeHammer, mergeForge, nextForge, roadHammer, sanitiseForge, type ForgeState,
+  allForged, FORGE_COST, forgeBonus, forgeHammer, GEM_BOOST, gemBoostsLeft, mergeForge, nextForge, roadHammer, sanitiseForge, sanitiseGemBoosts, type ForgeState,
 } from '../src/game/forging';
 
 describe('forging', () => {
@@ -40,5 +40,20 @@ describe('forging', () => {
     }
     expect(sanitiseForge({ guard: 2, ember: 99, drill: 1.7 })).toEqual({ guard: 2, ember: 3, drill: 1 });
     expect(mergeForge({ guard: 1, ember: 3 }, { guard: 2, magnet: 1 })).toEqual({ magnet: 1, guard: 2, ember: 3 });
+  });
+
+  it('has one more use for gems when nothing is left to forge: three a day', () => {
+    const full = Object.fromEntries(ALL_HAMMERS.map(({ id }) => [id, 3])) as ForgeState['forge'];
+    expect(allForged({ forge: full })).toBe(true);
+    expect(allForged({ forge: { ...full, ember: 2 } })).toBe(false);
+    expect(allForged({ forge: {} })).toBe(false);
+    expect(GEM_BOOST).toEqual({ cost: 250, rocks: 20, perDay: 3 });
+    expect(gemBoostsLeft(undefined, '2026-12-28')).toBe(3);
+    expect(gemBoostsLeft({ day: '2026-12-28', n: 2 }, '2026-12-28')).toBe(1);
+    expect(gemBoostsLeft({ day: '2026-12-28', n: 3 }, '2026-12-29')).toBe(3);
+    for (const raw of [undefined, null, 1, {}, { day: 'x', n: 1 }, { day: '2026-12-28' }, { day: '2026-12-28', n: 0 }, { day: '2026-12-28', n: NaN }]) {
+      expect(sanitiseGemBoosts(raw)).toBeUndefined();
+    }
+    expect(sanitiseGemBoosts({ day: '2026-12-28', n: 99 })).toEqual({ day: '2026-12-28', n: 3 });
   });
 });

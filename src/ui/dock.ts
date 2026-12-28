@@ -29,6 +29,8 @@ export interface DockHooks {
   /** Where the coins come from when you spend them. */
   coinIcon: Element;
   coinPill: HTMLElement;
+  /** This many coins are missing for the card that was pressed. */
+  short(missing: number): void;
 }
 
 export interface Dock {
@@ -111,13 +113,20 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   };
 
   /** One purchase. False ends a held repeat: too poor, maxed, or a milestone worth stopping for. */
-  const purchase = (kind: UpgradeKind): boolean => {
+  const purchase = (kind: UpgradeKind, first: boolean): boolean => {
+    const need = (cost: number): void => {
+      // a held repeat that has spent everything needs no word
+      if (first && engine.state().coins < cost) hooks.short(Math.ceil(cost - engine.state().coins));
+    };
     const level = upgradeLevel(engine, kind);
     const card = cards[kind];
     const star = starPrice(kind);
     if (star !== null) {
       // one star at a time: they cost minutes of play
-      if (engine.state().coins < star || !engine.buyFortuneStar()) deny(card);
+      if (engine.state().coins < star || !engine.buyFortuneStar()) {
+        deny(card);
+        need(star);
+      }
       return false;
     }
     if (atLimit(engine, kind)) {
@@ -127,6 +136,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     }
     if (engine.state().coins < engine.costs()[kind]) {
       deny(card);
+      need(engine.costs()[kind]);
       return false;
     }
     const ok = kind === 'hammer' ? engine.buyHammer() : kind === 'luck' ? engine.buyLuck() : engine.buyChisel();
@@ -158,7 +168,13 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     const buy = el('button', 'up-buy', `<i class="up-fill"></i><span class="up-price"></span>`, `upgrade-${kind}`);
     buy.type = 'button';
     pressable(buy);
-    holdToBuy(buy, () => purchase(kind));
+    let run = 0;
+    holdToBuy(buy, () => {
+      const now = performance.now();
+      const first = now - run > 450;
+      run = now;
+      return purchase(kind, first);
+    });
     card.append(info, el('i', 'up-halo'), el('i', 'up-heat', '<i></i>'), buy, el('i', 'up-go'));
     cardsRow.appendChild(card);
     cards[kind] = {

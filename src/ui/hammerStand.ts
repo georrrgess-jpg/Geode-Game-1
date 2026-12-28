@@ -89,6 +89,19 @@ export function roomUp(): () => void {
   return () => drop(SHOP);
 }
 
+/** A finger is on the way to the hammer room: its pictures are fetched now, and let go of again if nobody comes in. */
+let warm = 0;
+let cool: (() => void) | null = null;
+export function warmRoom(visual: HammerVisual): void {
+  window.clearTimeout(warm);
+  cool?.();
+  cool = setUp(visual);
+  warm = window.setTimeout(() => {
+    cool?.();
+    cool = null;
+  }, 4000);
+}
+
 /** Its picture is still on the way: a show leaves the spot empty for that moment instead of drawing a plain one. */
 export const onItsWay = (visual: HammerVisual): boolean => hasSprite(`hammer/${visual}`) && !sprite(`hammer/${visual}`);
 export const standOnItsWay = (): boolean => hasSprite(ROOM.stand) && !sprite(ROOM.stand);
