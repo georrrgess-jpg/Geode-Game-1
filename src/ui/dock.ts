@@ -3,6 +3,7 @@ import { tooEarly } from '../game/dialState';
 import {
   BOOST_MULT, FEVER_EVERY, FEVER_EVERY_CRUSHER, hammerVisual, isMilestone, MILESTONE_EVERY,
 } from '../game/balance';
+import { tooDear } from '../game/balance';
 import { masteryProgress } from '../buddy/mastery';
 import { formatNum } from '../shared/theme';
 import type { HitGrade, RenderView, UpgradeKind } from '../shared/types';
@@ -243,12 +244,14 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     const coins = engine.state().coins;
     const stars = starPrice('luck');
     const costs = stars === null ? engine.costs() : { ...engine.costs(), luck: stars };
+    // before the second place a dear one can be bought as ever, but nothing about its card invites to it
+    const dear = (kind: UpgradeKind): boolean => tooDear(costs[kind], engine.state().unlockedTier, costs.nextTier);
     // one thing on the screen calls at a time: the objective when it can be acted on, else the cheapest card in reach
     let best: UpgradeKind | null = null;
     objective ??= root.querySelector('.objective');
     if (!objective?.classList.contains('is-act')) {
       for (const kind of UPGRADE_KINDS) {
-        if (costs[kind] <= coins && (stars !== null && kind === 'luck' || !atLimit(engine, kind)) && (!best || costs[kind] < costs[best])) best = kind;
+        if (costs[kind] <= coins && !dear(kind) && (stars !== null && kind === 'luck' || !atLimit(engine, kind)) && (!best || costs[kind] < costs[best])) best = kind;
       }
     }
     for (const kind of UPGRADE_KINDS) {
@@ -273,10 +276,11 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
         card.pic.replaceChildren(pic.includes('+') ? malletPicture(t.level, 'up-img') : spriteImg(pic, 'up-img', UPGRADE_LOOK[kind].icon()));
       }
       const beyond = maxed ? after(kind, limit.rankCap ? limit.nextCapLevel : null) : '';
-      const sig = `${card.full}|${beyond}|${star && engine.fortuneStars().stars}|${t.level}|${t.now}|${t.next}|${price}|${can}|${limit.cap}|${limit.nextCapLevel}`;
+      const sig = `${card.full}|${beyond}|${star && engine.fortuneStars().stars}|${t.level}|${t.now}|${t.next}|${price}|${can}|${dear(kind)}|${limit.cap}|${limit.nextCapLevel}`;
       if (sig === card.cache) continue;
       card.cache = sig;
-      setClass(card.node, 'can-buy', can);
+      setClass(card.node, 'can-buy', can && !dear(kind));
+      setClass(card.node, 'is-dear', can && dear(kind));
       setClass(card.node, 'is-max', maxed);
       setClass(card.node, 'is-new', t.level === 0);
       setText(card.level, t.level === 0 ? 'New' : `Lv ${t.level}`);
