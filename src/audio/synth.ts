@@ -3,7 +3,14 @@
  * so a playing sound costs a single buffer source.
  */
 
-export const RENDER_RATE = 32000;
+/**
+ * Samples a second. The browser mixes at 32 kHz, which carries everything a cue has and keeps the
+ * buffers small; sfx/bake.mjs has the time to mix at 48.
+ */
+export let RENDER_RATE = 32000;
+export function setRenderRate(rate: number): void {
+  RENDER_RATE = rate;
+}
 const TAU = Math.PI * 2;
 
 // Sine lookup: several times faster than Math.sin in the render loops.
@@ -159,6 +166,40 @@ export function noise(b: Buf, t: number, amp: number, o: NoiseOpts = {}): void {
     if (left < 0.008) env *= left / 0.008;
     if (o.am) env *= 1 - o.am[1] * (0.5 + 0.5 * sin(o.am[0] * s));
     b.data[start + i]! += y * env * amp;
+  }
+}
+
+/**
+ * A heavy knock pushed into tanh, a little off centre: the note itself, and the second and third
+ * harmonic a small speaker can say when it cannot say the note.
+ */
+export function driven(b: Buf, t: number, f: number, amp: number, tau: number, push = 2.4, a = 0.0015): void {
+  const start = Math.floor(t * RENDER_RATE);
+  const n = Math.min(b.data.length - start, Math.floor((a + tau * 6) * RENDER_RATE));
+  const lean = 0.35;
+  const rest = Math.tanh(push * lean);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const s = i / RENDER_RATE;
+    // It starts a third high and sags, like anything that gives under a blow.
+    phase += (f * (1 + 0.35 * Math.exp(-s / 0.012))) / RENDER_RATE;
+    const env = Math.min(1, s / a) * Math.exp(-s / tau) * Math.min(1, (n - i) / 200);
+    b.data[start + i]! += (Math.tanh(push * env * (sin(phase) + lean)) - Math.tanh(push * env * lean)) * amp / (1 + rest);
+  }
+}
+
+/** The first answers of a small stone room, each darker and later than the last. */
+export function answers(b: Buf, amp: number): void {
+  const d = b.data;
+  const dry = d.slice();
+  for (const [ms, level, soft] of [[9.3, 0.5, 0.5], [16.1, -0.38, 0.4], [24.7, 0.3, 0.3], [37.9, -0.22, 0.22], [52.3, 0.15, 0.16]] as const) {
+    const late = Math.floor((ms / 1000) * RENDER_RATE);
+    const k = Math.min(1, soft * (32000 / RENDER_RATE));
+    let low = 0;
+    for (let i = late; i < d.length; i++) {
+      low += k * (dry[i - late]! - low);
+      d[i]! += low * level * amp;
+    }
   }
 }
 

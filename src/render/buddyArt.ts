@@ -1,5 +1,5 @@
 /**
- * The buddies: five rendered characters (art/buddies.py), each with idle, blink and strike
+ * The buddies: five rendered characters (art/buddies2.py; each strike picture has the tool on the rock), each with idle, blink and strike
  * poses, brought to life here with bob, hop, lunge and small glows. The main buddy and the
  * helper on the left face right; slot 1 stands right of the geode and is mirrored.
  */
@@ -25,7 +25,6 @@ export const APPROACH = 0.2;
 
 /** The sprite's box in design space: feet centre at (0,0), about 100 units tall. */
 const BOX = { x: -65, y: -124, size: 140 };
-const TIP_RAISED = { x: 58, y: -50 };
 const TIP_STRUCK = { x: 66, y: -28 };
 
 /** What he feels, set by buddyStage.ts. Ages are seconds since it began; NEVER when it has not. */
@@ -72,11 +71,11 @@ interface Form {
 }
 
 const FORMS: readonly Form[] = [
-  { crest: [-20, -66], hover: () => 0, shadow: 30, spark: '#FFE27A', core: [3, -93, 9] },
-  { crest: [16, -86], hover: () => 0, shadow: 27, spark: '#FFB45A', core: [-9, -106, 9] },
-  { crest: [-27, -70], hover: () => 0, shadow: 45, spark: '#FFB03A', core: [7, -43, 17] },
-  { crest: [-18, -82], hover: (t) => 9 + Math.sin(t * 2.3) * 4, shadow: 22, spark: '#B9F6FF', core: [6, -37, 12] },
-  { crest: [-19, -84], hover: (t) => 2 + Math.sin(t * 1.8) * 2, shadow: 30, spark: '#8CF6FF', core: [8, -39, 14] },
+  { crest: [-18, -74], hover: () => 0, shadow: 30, spark: '#FFE27A', core: [50, -78, 8] },
+  { crest: [-14, -92], hover: () => 0, shadow: 22, spark: '#FFD98A', core: [13, -80, 15] },
+  { crest: [-24, -68], hover: () => 0, shadow: 48, spark: '#FFB03A', core: [7, -24, 9] },
+  { crest: [-16, -70], hover: (t) => 4 + Math.sin(t * 2.3) * 3, shadow: 24, spark: '#B9F6FF', core: [4, -36, 10] },
+  { crest: [-16, -88], hover: () => 0, shadow: 24, spark: '#FFE08A', core: [59, -89, 9] },
 ];
 
 /** Their old pictures, by form. */
@@ -310,7 +309,7 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mo
 
     const [cx, cy, cr] = form.core;
     light(ctx, cx, cy, cr * (1 + charge * 0.5), form.spark, (0.12 + 0.12 * Math.sin(t * 3) + charge * charge * 0.4) * (1 - doze));
-    if (wind > 0.15) light(ctx, TIP_RAISED.x - 6, TIP_RAISED.y - 16, 14 + wind * 12 + Math.sin(t * 18) * 2, form.spark, wind * 0.8);
+    if (wind > 0.15) light(ctx, cx, cy, 14 + wind * 12 + Math.sin(t * 18) * 2, form.spark, wind * 0.8);
     if (contact > 0) impact(ctx, contact, form.spark);
     // the sprite and the star robot trail motes of light
     if (index >= 3) {

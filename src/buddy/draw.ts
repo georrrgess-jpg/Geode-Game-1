@@ -112,6 +112,8 @@ const FORESHORTEN = 0.3;
 /** The trick is this long, and what belongs to it fades in and out at its ends. */
 const TRICK = 0.8;
 const FADE = 0.12;
+/** Some modules hide a part by moving it thousands of units off. Beyond this it is not there. */
+const AWAY = 1000;
 const tricking = (show: BuddyShow): boolean => show.trick !== undefined && show.trick >= 0;
 const wanted = (when: BuddyPart['when'], show: BuddyShow): boolean =>
   !when || (when === 'effect' ? tricking(show) : show[when] === true);
@@ -259,7 +261,8 @@ function place(m: BuddyModule, share: Float64Array, t: number, show: BuddyShow):
     const calm = Math.max(0, 1 - share[2]! - share[3]! - share[4]!);
     if (calm < 1) {
       for (let i = 0; i < n; i++) {
-        if (!busy[i]) continue;
+        // (a part put away stays away: half of the way back would show it)
+        if (!busy[i] || Math.abs(live[i * 3]!) + Math.abs(live[i * 3 + 1]!) > AWAY) continue;
         live[i * 3] = live[i * 3]! * calm;
         live[i * 3 + 1] = live[i * 3 + 1]! * calm;
         live[i * 3 + 2] = live[i * 3 + 2]! * calm;
@@ -358,7 +361,8 @@ function place(m: BuddyModule, share: Float64Array, t: number, show: BuddyShow):
     matrix[at + 3] = md;
     matrix[at + 4] = me;
     matrix[at + 5] = mf;
-    seen[i] = sx === 0 || sy === 0 || !wanted(part.when, show) ? 0 : 1;
+    const away = Math.abs(me) + Math.abs(mf) > AWAY;
+    seen[i] = away || sx === 0 || sy === 0 || !wanted(part.when, show) ? 0 : 1;
   }
 }
 

@@ -850,8 +850,6 @@ export interface Hud {
   handle(e: GameEvent): void;
   /** A flying coin/gem arrived: bounce the matching pill. */
   bump(kind: 'coin' | 'gem', left: number): void;
-  /** The page of the buddies, unless something else has the screen. */
-  openBuddies(): void;
 }
 
 export interface GeodeDebug {

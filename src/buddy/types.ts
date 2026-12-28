@@ -16,7 +16,7 @@ export interface BuddyPart {
   joint: readonly [number, number];
   /** Moves with this part. A parent stands before its children in the list; the list is also the drawing order. */
   parent: string | null;
-  /** Shown only once mastery has earned it. */
+  /** Shown only once mastery has earned it; an 'effect' only while a trick runs. */
   when?: 'outfit' | 'effect' | 'aura';
 }
 

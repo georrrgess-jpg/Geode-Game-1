@@ -1,0 +1,1 @@
+- buddies-b, second half (lamplighter, barnaby, quill): art/buddies3b.py, boxes in _boxesB2.ts. No sprite_bounds run: that file is shared, run art/sprite_bounds.py once when all new buddy pictures are in. The bench does not draw buddy modules yet, so the `tip` values (lamplighter 84,-34; barnaby 74,-23; quill 54,-26) are only checked in the viewer.
