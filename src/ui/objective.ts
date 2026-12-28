@@ -88,6 +88,8 @@ export interface PaidGoals {
 /** The bar stands gold until its line has been read, longer than its prize is under way; then it turns to the next goal. */
 const HOLD_MS = 1300;
 const FLIP_MS = 200;
+/** A strike and its break take about this long. */
+const SHOW_MS = 2800;
 
 interface State {
   kind: ObjectiveKind | 'egg' | 'entry';
@@ -311,7 +313,8 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   let lookAt = 0;
   let lookedAt = 0;
   let inShow = false;
-  let cameAt = 0; // when the line on the bar came
+  let cameAt = 0; // when the line on the bar came, and whether a break has passed since
+  let sawShow = false;
   let rest: Omit<Asks, 'bar'> = { stage: null, dock: null, dockCount: '', vault: false };
 
   const update = (hidden = false): void => {
@@ -320,10 +323,12 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     const show = !!(swing || split || recut || recutOffer);
     if (inShow && !show) {
       lookAt = 0; // a quick player leaves it only a moment between two rocks
-      if (!hidden && clock - cameAt >= BORROW * 1000) picker.enough();
+      sawShow = true;
     }
     inShow = show;
     if (clock < lookAt) return;
+    // it has stood through one break, and with the next one it would stand too long: it goes while the bench is quiet
+    if (sawShow && !show && !hidden && clock - cameAt >= BORROW * 1000 - SHOW_MS) picker.enough();
     lookAt = clock + LOOK_EVERY_MS;
     // from the strike to the end of the show the eye is on the rock: the line stays, its seconds stand still, and
     // whatever is new waits for the next rock, a finished goal too
@@ -364,7 +369,10 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     // something new to do: make it noticed
     const topic = st.entry?.id ?? st.kind;
     if (shown && shown !== topic && (st.act || st.entry)) pop(node, 1.02, 420);
-    if (shown !== topic) cameAt = clock;
+    if (shown !== topic) {
+      cameAt = clock;
+      sawShow = false;
+    }
     shown = topic;
   };
 
