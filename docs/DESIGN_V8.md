@@ -122,9 +122,9 @@ Journey: nine places, then the Great Geode.
 | 4:30 | Level road, level 3 prize: Pip's egg | the badge opens itself once |
 | 6 | Pip hatches after 15 rocks, then the Buddy card | his own scene |
 | 8 | chest | it stands on the bench |
-| 8 to 12 | place 2, daily gift, then skills with 2 points, then re-cut | travel scene |
+| 8 to 12 | place 2, daily gift, then skills with 2 points, then re-cut, then Hammers (earlier if the gems pay for the first one) | travel scene |
 | end of place 2 | first Titan, first key, Vault with one sure Rare | shadow at the window |
-| place 3 | Hammers, mole, five minutes later Deep Dig | gems pill glows |
+| place 3 | Mole, five minutes later Deep Dig | gems pill glows |
 | place 4 | pass, Radiants, forging | chapter card |
 | place 5 on | one new rule each, feat eggs, Titans stage 2 and 3 | "New here" on the Journey |
 | place 8 on | Fortune stars, road prizes 42 to 60 | |

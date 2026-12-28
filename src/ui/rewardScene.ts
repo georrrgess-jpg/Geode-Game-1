@@ -11,10 +11,10 @@ import { formatNum } from '../shared/theme';
 import { BOOST_MULT, rewardCoins } from '../game/balance';
 import type { Reward, RewardKind } from '../shared/types';
 import { skinById } from '../vault/catalog';
-import { PIP_EGG, PLACE_EGG, spriteImg } from './art';
+import { goldRockIcon, PIP_EGG, PLACE_EGG, spriteImg } from './art';
 import { animate, el, reducedMotion } from './dom';
 import {
-  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, giftIcon, hammerIcon, hammersIcon, keyIcon, shardIcon, workshopIcon,
+  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, gemIcon, giftIcon, hammerIcon, hammersIcon, keyIcon, shardIcon, workshopIcon,
 } from './icons';
 import { worthOf } from './prizeStage';
 import { rewardTile } from './text';
@@ -440,7 +440,7 @@ const OBJECTS: Record<PrizeObject, { art: string; icon: () => string; heap?: Rea
   gems: { art: 'gems', icon: gemIcon, heap: [[24, 6, 52], [0, 44, 54], [46, 42, 56]] },
   keys: { art: 'key', icon: keyIcon },
   boost: { art: 'lamp', icon: boostIcon },
-  fever: { art: 'bell', icon: flameIcon },
+  fever: { art: '', icon: goldRockIcon },
   hammer: { art: 'case', icon: hammersIcon },
   skin: { art: '', icon: hammersIcon },
   power: { art: '', icon: hammerIcon },
@@ -463,6 +463,7 @@ export function prizeObject(kind: PrizeObject): HTMLElement {
     node.classList.add('is-art');
     node.append(spriteImg(name, 'rs-obj-art', icon()));
   } else if (kind === 'chest') node.append(spriteImg('chest/closed', 'rs-obj-art', icon()));
+  else if (kind === 'fever') node.append(spriteImg('geode/1-golden', 'rs-obj-art', icon()));
   else if (heap) {
     for (const [x, y, w] of heap) {
       const one = el('span', 'rs-obj-one', icon());
