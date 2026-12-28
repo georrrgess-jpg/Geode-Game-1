@@ -5,9 +5,9 @@
  * sfx/render.py: FluidR3 instruments and synthesised rock, metal and air) plus a little live
  * synthesis. A cue is mixed once into a mono buffer, so playing it costs one source.
  *
- * The cues listed in assets/sfx/takes.ts (breaks, strikes, the vault and the mine) also have
- * several richer recorded takes (music/takes.py). Those play once they have been fetched; the
- * recipe here covers for them until then, and wherever files cannot be loaded.
+ * The cues listed in assets/sfx/takes.ts (the three great openings of the Vault, the dig's stairs and
+ * boss) are recorded whole (sfx/vault.py, music/takes.py). Those play once they have been fetched;
+ * the recipe here covers for them until then, and wherever files cannot be loaded.
  *
  * Loudness is written down, not left to chance: `lufs` is the loudest 400 ms (K-weighted) the
  * cue should reach at the speaker with the effects slider full. The ladder:
@@ -249,6 +249,56 @@ function bowed(b: Buf, t: number, midi: number, amp: number, dur: number, a: num
   noise(b, t, amp * 0.09, { type: 'hp', f: 5200, q: 0.7, a: a * 0.7, tau: dur * 0.12, dur: dur * 0.5 });
 }
 
+/** Every act at a bench begins alike: the lever, its ratchet, and at 140 ms the brass stamp. What answers is the difference. */
+function lever(b: Buf, amp: number): void {
+  wood(b, 0, 0.5 * amp, 430, 0.02);
+  for (let i = 0; i < 4; i++) brass(b, 0.03 + i * 0.026, 1500 + i * 130, 0.16 * amp, 0.008);
+  driven(b, 0.14, 195, 0.55 * amp, 0.04);
+  brass(b, 0.14, 784, 0.42 * amp, 0.05);
+  noise(b, 0.14, 0.4 * amp, { type: 'bp', f: 2900, q: 1, tau: 0.006 });
+}
+
+/** Two lips and a breath: a note that slides into place. */
+function whistle(b: Buf, t: number, midi: number, amp: number, dur: number): void {
+  const f = hz(midi);
+  tone(b, t, f * 0.94, amp, { to: f, glide: 0.05, a: 0.025, tau: dur * 0.6, dur, vib: [5.6, 0.006] });
+  tone(b, t, f * 1.88, amp * 0.12, { to: f * 2, glide: 0.05, a: 0.03, tau: dur * 0.4, dur });
+  noise(b, t, amp * 0.3, { type: 'bp', f, q: 9, a: 0.02, tau: dur * 0.5, dur });
+}
+
+/** Paper: a dry sweep with a grain in it. */
+function paper(b: Buf, t: number, amp: number, dur: number, from: number, to: number): void {
+  noise(b, t, amp, { type: 'bp', f: from, to, q: 0.8, a: dur * 0.45, tau: dur * 0.3, dur, am: [61, 0.55] });
+  for (let i = 0; i < 9; i++) noise(b, t + b.rand() * dur * 0.9, amp * (0.3 + b.rand() * 0.5), { type: 'bp', f: 1800 + b.rand() * 2600, q: 2.5, a: 0.0004, tau: 0.002 });
+}
+
+/** A drop falling into still water. */
+function drop(b: Buf, t: number, f: number, amp: number): void {
+  noise(b, t, amp * 0.4, { type: 'bp', f: 3200, q: 1, a: 0.0004, tau: 0.003 });
+  tone(b, t, f * 1.5, amp * 0.5, { to: f * 0.9, glide: 0.018, a: 0.0008, tau: 0.012 });
+  tone(b, t + 0.022, f * 0.8, amp, { to: f * 1.9, glide: 0.07, a: 0.004, tau: 0.03 });
+}
+
+/** What a hammer in a skin is made of, as one short stamp: wood, glass, metal, stone, beast, star. */
+function matter(b: Buf, t: number, kind: number, amp: number): void {
+  if (kind === 0) {
+    wood(b, t, amp, 620, 0.03);
+    wood(b, t + 0.012, amp * 0.5, 940, 0.02);
+  } else if (kind === 1) tap(b, t, G6, amp, 0.11);
+  else if (kind === 2) {
+    brass(b, t, 1318, amp * 0.7, 0.1);
+    noise(b, t, amp * 0.4, { type: 'bp', f: 4200, q: 1, tau: 0.004 });
+  } else if (kind === 3) {
+    stone(b, t, amp, 1.25, 1);
+    grains(b, t + 0.01, amp * 0.5, 12, 0.12, 1);
+  } else if (kind === 4) {
+    // A short breath through teeth, and claws on the bench.
+    noise(b, t, amp, { type: 'bp', f: 520, to: 340, q: 2.2, a: 0.012, tau: 0.045, dur: 0.2, am: [38, 0.8] });
+    noise(b, t, amp * 0.6, { type: 'bp', f: 1500, to: 900, q: 2, a: 0.01, tau: 0.04, dur: 0.18, am: [38, 0.8] });
+    for (let i = 0; i < 3; i++) wood(b, t + i * 0.018, amp * 0.34, 1500 + i * 210, 0.006);
+  } else [C7, C7 + 7, C7 + 12].forEach((m, i) => tone(b, t + i * 0.045, hz(m), amp * (0.5 - i * 0.1), { a: 0.002, tau: 0.06 + i * 0.03 }));
+}
+
 /** Every place's first chord. */
 const PLACE_CHORDS = [
   [C5, E5, G5, C6], [D4, A4, D5, F5], [E4, G4, C5, E5], [F4, C5, E5, A5], [A5, C6, E6, A6],
@@ -283,14 +333,13 @@ function whoosh(k: number, len: number, lufs: number): CueDef {
 
 export const CUES = {
   // ----- Interface -----
-  // Still to come (sound-rare): each act its own wood and brass. Until then tap, press, open, close
-  // and denied are wood; whatever stays here keeps to small, under 6 kHz and at most 0.25 s.
+  // Wood and brass. What only answers a finger stays small, under 6 kHz and at most 0.25 s.
   uiTap: {
     dur: 0.12, lufs: -36, prio: 2, bus: 'small', variants: 5,
     render: (b, v) => {
       const k = [1, 1.09, 0.93, 1.16, 1.03][v % 5]!;
       wood(b, 0, 0.8, 760 * k, 0.014);
-      noise(b, 0, 0.5, { type: 'bp', f: 3600 * k, q: 1.2, a: 0.0004, tau: 0.0028 });
+      noise(b, 0, 0.95, { type: 'bp', f: 3700 * k, q: 1, a: 0.0004, tau: 0.003 });
     },
   },
   /** The big chunky button: body, knock and a tiny upward bounce. */
@@ -328,6 +377,106 @@ export const CUES = {
       const k = [1, 1.05, 0.96, 1.08, 0.93][v % 5]!;
       brass(b, 0, 1900 * k, 0.4, 0.008);
       noise(b, 0, 0.4, { type: 'bp', f: 3400 * k, q: 1.6, a: 0.0003, tau: 0.002 });
+    },
+  },
+  /** A drawer's label turned over: a small brass detent on wood. */
+  tabTick: {
+    dur: 0.08, lufs: -34, prio: 2, bus: 'small', variants: 5,
+    render: (b, v) => {
+      const k = [1, 1.06, 0.95, 1.1, 0.98][v % 5]!;
+      brass(b, 0, 1480 * k, 0.4, 0.01);
+      wood(b, 0.002, 0.5, 660 * k, 0.01);
+    },
+  },
+  /** Number wheels run and slow down: soft clicks, the last one a detent. */
+  countUp: {
+    dur: 1.0, lufs: -32, prio: 2, bus: 'small',
+    render: (b) => {
+      for (let i = 0, at = 0, gap = 0.026; i < 17; i++, at += gap, gap *= 1.09) {
+        const last = i === 16;
+        wood(b, at, last ? 0.8 : 0.34 + i * 0.012, last ? 560 : 880 - i * 9, last ? 0.018 : 0.006);
+        brass(b, at, last ? 1318 : 1900 + (i % 2) * 180, last ? 0.34 : 0.14, last ? 0.04 : 0.006);
+      }
+    },
+  },
+  /** A leaf of the book: it lifts, bends, and lies down. */
+  pageTurn: {
+    dur: 0.5, lufs: -30, prio: 2, bus: 'small', variants: 3,
+    render: (b, v) => {
+      const k = [1, 1.08, 0.94][v % 3]!;
+      paper(b, 0, 0.5, 0.13, 1500 * k, 3200 * k);
+      paper(b, 0.13, 0.6, 0.2, 3300 * k, 1200 * k);
+      wood(b, 0.31, 0.3, 300 * k, 0.016);
+      noise(b, 0.31, 0.3, { type: 'bp', f: 1100, q: 0.9, tau: 0.01 });
+    },
+  },
+  /** A brass padlock springs, swings on its hasp, and rings on the table. */
+  padlock: {
+    dur: 1.0, lufs: -21, prio: 3, bus: 'small', steps: 3, lp: 9000,
+    render: (b, v) => {
+      const k = Math.pow(2, [0, 2, 5][v]! / 12);
+      brass(b, 0, 1046 * k, 0.6, 0.035);
+      driven(b, 0, 215, 0.4, 0.025);
+      noise(b, 0, 0.5, { type: 'bp', f: 3200, q: 1.2, tau: 0.004 });
+      noise(b, 0.05, 0.12, { type: 'bp', f: 1500, to: 2300, q: 3, a: 0.04, tau: 0.03, dur: 0.12, am: [48, 0.8] });
+      for (const [at, a] of [[0.3, 0.6], [0.39, 0.32], [0.45, 0.18], [0.49, 0.1]] as const) {
+        wood(b, at, a * 0.7, 340, 0.02);
+        brass(b, at, 784 * k, a * 0.8, 0.11);
+      }
+    },
+  },
+  /** String snaps, the paper opens at 200 ms, the lid is up at 500. */
+  parcel: {
+    dur: 1.0, lufs: -23, prio: 3, bus: 'small', lp: 9000,
+    render: (b) => {
+      tone(b, 0, 260, 0.3, { to: 520, glide: 0.06, a: 0.01, tau: 0.03, dur: 0.07, shape: 'tri' });
+      noise(b, 0.06, 0.8, { type: 'bp', f: 2600, q: 0.9, a: 0.0004, tau: 0.007 });
+      tone(b, 0.06, 390, 0.4, { to: 210, glide: 0.09, a: 0.001, tau: 0.03 });
+      paper(b, 0.2, 0.8, 0.16, 1300, 3400);
+      paper(b, 0.35, 0.6, 0.16, 2900, 1700);
+      wood(b, 0.5, 0.7, 330, 0.03);
+      driven(b, 0.5, 180, 0.3, 0.03);
+      note(b, 'harp', C5, 0.52, 0.3, { dur: 0.45 });
+      note(b, 'harp', G5, 0.58, 0.3, { dur: 0.4 });
+    },
+  },
+  /** One stone further down the road. */
+  roadStep: {
+    dur: 0.4, lufs: -26, prio: 3, bus: 'small', variants: 4, lp: 7000,
+    render: (b, v) => {
+      const k = [1, 1.07, 0.94, 1.12][v % 4]!;
+      driven(b, 0, 185 * k, 0.4, 0.028);
+      stone(b, 0, 0.8, 0.9 * k, 1);
+      grains(b, 0.02, 0.4, 12, 0.14, 0.8);
+      stone(b, 0.085, 0.24, 1.25 * k, 0.7);
+    },
+  },
+  /** Wax, and the brass that is pressed into it and pulled away. */
+  roadStamp: {
+    dur: 0.9, lufs: -20, prio: 4, bus: 'reward',
+    render: (b) => {
+      driven(b, 0, 172, 0.7, 0.045);
+      wood(b, 0, 0.5, 300, 0.03);
+      noise(b, 0.01, 0.3, { type: 'bp', f: 650, to: 380, q: 1.2, a: 0.02, tau: 0.05, dur: 0.2 });
+      noise(b, 0.23, 0.16, { type: 'bp', f: 900, to: 2300, q: 2.5, a: 0.03, tau: 0.02, dur: 0.07 });
+      brass(b, 0.28, 1046, 0.4, 0.14);
+      note(b, 'vibes', C5, 0.28, 0.34, { dur: 0.6 });
+      note(b, 'vibes', G5, 0.28, 0.26, { dur: 0.6 });
+    },
+  },
+  /** The seal of a whole place: it comes down once, and the horns stand up. */
+  placeSeal: {
+    dur: 2.6, lufs: -15.5, prio: 5, bus: 'reward', duck: 1.8, duckTo: 0.3,
+    render: (b) => {
+      noise(b, 0, 0.16, { type: 'bp', f: 500, to: 1300, q: 1, a: 0.12, tau: 0.02, dur: 0.16 });
+      driven(b, 0.16, 140, 0.9, 0.09, 3);
+      wood(b, 0.16, 0.6, 260, 0.04);
+      anvil(b, 0.16, F5 - 12, 0.4, 1.2);
+      noise(b, 0.18, 0.22, { type: 'bp', f: 600, to: 340, q: 1.2, a: 0.02, tau: 0.07, dur: 0.3 });
+      noise(b, 0.44, 0.14, { type: 'bp', f: 900, to: 2300, q: 2.5, a: 0.03, tau: 0.03, dur: 0.09 });
+      s(b, 'horns', 0.52, 0.9, -7, { a: 0.02 });
+      s(b, 'horns', 1.12, 0.8, 0, { a: 0.1 });
+      note(b, 'vibes', C5, 1.12, 0.4);
     },
   },
   /** A tutorial step done. */
@@ -440,7 +589,7 @@ export const CUES = {
     },
   },
   claim: {
-    dur: 1.1, lufs: -18, prio: 4, bus: 'reward', variants: 2, jitter: 0.004,
+    dur: 1.1, lufs: -19.5, prio: 4, bus: 'reward', variants: 2, jitter: 0.004,
     render: (b, v) => {
       // Coins run together and end on the root.
       wood(b, 0, 0.3, 520, 0.018);
@@ -450,15 +599,11 @@ export const CUES = {
       note(b, 'vibes', C5, 0.185, 0.4, { dur: 0.7 });
     },
   },
+  /** The lever, its ratchet, the brass stamp, and the price on the counter: the main act, so louder than a claim. */
   buy: {
-    dur: 0.7, lufs: -18, prio: 3, bus: 'small', lp: 9000,
+    dur: 0.7, lufs: -17.5, prio: 3, bus: 'small', lp: 9000,
     render: (b) => {
-      // The lever, its ratchet, and the brass stamp.
-      wood(b, 0, 0.5, 430, 0.02);
-      for (let i = 0; i < 4; i++) brass(b, 0.03 + i * 0.026, 1500 + i * 130, 0.16, 0.008);
-      driven(b, 0.14, 195, 0.55, 0.04);
-      brass(b, 0.14, 784, 0.5, 0.09);
-      noise(b, 0.14, 0.4, { type: 'bp', f: 2900, q: 1, tau: 0.006 });
+      lever(b, 1);
       disc(b, 0.2, 2093, 0.24);
       disc(b, 0.26, 2637, 0.2);
     },
@@ -849,11 +994,15 @@ export const CUES = {
       }
     },
   },
+  /** The cutting wheel touches the stone once a turn: a tick with grit in it. */
   recutTick: {
-    dur: 0.12, lufs: -32, prio: 2, bus: 'small',
-    render: (b) => {
-      note(b, 'marimba', C6, 0, 0.8, { dur: 0.1 });
-      s(b, 'knock', 0, 0.5, 7, { dur: 0.08 });
+    dur: 0.14, lufs: -30, prio: 2, bus: 'small', variants: 4, jitter: 0.012, lp: 7500,
+    render: (b, v) => {
+      const k = [1, 1.03, 0.97, 1.05][v % 4]!;
+      wood(b, 0, 0.5, 980 * k, 0.007);
+      brass(b, 0, 2350 * k, 0.3, 0.012);
+      noise(b, 0.002, 0.5, { type: 'bp', f: 3900 * k, q: 1.4, a: 0.004, tau: 0.014, dur: 0.07, am: [190, 0.8] });
+      grains(b, 0.004, 0.35, 7, 0.05, 1.1 * k);
     },
   },
   recutOffer: {
@@ -1368,33 +1517,36 @@ export const CUES = {
   },
 
   // ----- Upgrades and unlocks -----
+  /** The bench's three acts share the lever. Power answers with the anvil. */
   upHammer: {
-    dur: 1.2, lufs: -17, prio: 4, bus: 'blow',
+    dur: 1.2, lufs: -17, prio: 4, bus: 'blow', lp: 12000,
     render: (b) => {
-      s(b, 'thudA', 0, 0.55, 2);
-      s(b, 'anvil', 0, 0.6, 2);
-      s(b, 'anvil', 0.11, 0.35, 7);
-      run(b, 'celesta', 0.18, [E6, G6, C7], 0.055, 0.32);
-      s(b, 'sparkle', 0.26, 0.2, 0, { dur: 0.8 });
+      lever(b, 0.8);
+      anvil(b, 0.25, G5, 0.8, 0.85);
+      driven(b, 0.25, 175, 0.5, 0.045, 2.8);
+      snap(b, 0.25, 0.4, 1);
+      grains(b, 0.27, 0.22, 14, 0.25, 1.4);
     },
   },
+  /** Fortune: dry leaves shaken, and the bell they were hiding. */
   upLuck: {
-    dur: 1.2, lufs: -18, prio: 4, bus: 'reward',
+    dur: 1.3, lufs: -17, prio: 4, bus: 'reward',
     render: (b) => {
-      // Dry leaves shaken, and the bell they were hiding.
-      wood(b, 0, 0.3, 480, 0.02);
-      [0.02, 0.1, 0.18, 0.24, 0.29].forEach((at, i) => noise(b, at, 0.4 + i * 0.05, { type: 'bp', f: 3300 + i * 200, q: 1.2, a: 0.018, tau: 0.012, dur: 0.07 }));
-      note(b, 'bell', G5, 0.33, 0.7);
-      note(b, 'bell', D6, 0.42, 0.55);
+      lever(b, 0.8);
+      [0.2, 0.26, 0.31, 0.35].forEach((at, i) => noise(b, at, 0.36 + i * 0.05, { type: 'bp', f: 3300 + i * 200, q: 1.2, a: 0.018, tau: 0.012, dur: 0.07 }));
+      note(b, 'bell', G5, 0.4, 0.75);
+      note(b, 'bell', D6, 0.49, 0.6);
     },
   },
+  /** Buddy: two whistled notes, and it comes. */
   upChisel: {
-    dur: 1.2, lufs: -18, prio: 4, bus: 'blow',
+    dur: 1.0, lufs: -17, prio: 4, bus: 'reward',
     render: (b) => {
-      ratchet(b, 0, 9, 0.5, 0.05, 0.88);
-      s(b, 'anvil', 0.33, 0.45, 10);
-      note(b, 'marimba', G5, 0.34, 0.55);
-      run(b, 'celesta', 0.39, [C6, G6], 0.07, 0.45);
+      lever(b, 0.8);
+      whistle(b, 0.25, C6, 0.55, 0.16);
+      whistle(b, 0.41, G6, 0.6, 0.34);
+      wood(b, 0.66, 0.24, 900, 0.012);
+      wood(b, 0.73, 0.2, 1020, 0.012);
     },
   },
   milestone: {
@@ -1771,15 +1923,53 @@ export const CUES = {
   },
 
   // ----- v4: skills and long-term goals -----
+  /** A gem pressed into its claw, and a string plucked: one more, and one higher, for every rank. */
   skillLearn: {
-    dur: 1.2, lufs: -18, prio: 5, bus: 'reward', duck: 0.8,
-    render: (b) => {
-      // A gem pressed into its claw, and the string under it plucked.
+    dur: 1.3, lufs: [-19.5, -19, -18.5, -18, -17], prio: 5, bus: 'reward', steps: 5, duck: 0.8,
+    render: (b, v) => {
       brass(b, 0, 1318, 0.35, 0.02);
       wood(b, 0.03, 0.5, 460, 0.02);
-      note(b, 'harp', C5, 0.07, 0.9);
-      note(b, 'harp', G5, 0.075, 0.5);
-      tap(b, 0.24, G6, 0.4, 0.13);
+      for (let i = 0; i <= v; i++) {
+        const last = i === v;
+        note(b, 'harp', [C5, E5, G5, A5, C6][i]!, 0.07 + i * 0.075, last ? 0.95 : 0.45);
+        if (last) {
+          note(b, 'harp', [C5, E5, G5, A5, C6][i]! - 12, 0.07 + i * 0.075, 0.5);
+          tap(b, 0.2 + i * 0.075, [C6, E6, G6, A6, C7][i]!, 0.36, 0.1 + v * 0.02);
+        }
+      }
+    },
+  },
+  /** The last rank of a skill. Strike: the anvil. Fortune: the harp. Workshop: a clock that strikes. */
+  learnMaster: {
+    dur: 2.6, lufs: -15, prio: 5, bus: 'reward', steps: 3, duck: 1.8, duckTo: 0.3,
+    render: (b, v) => {
+      if (v === 0) {
+        [[0, C5], [0.16, G5], [0.32, C6], [0.56, C5]].forEach(([at, m], i) => {
+          anvil(b, at!, m!, 0.5 + i * 0.1, i < 3 ? 0.26 : 1.9);
+          driven(b, at!, 172 + i * 10, 0.45 + i * 0.1, 0.045, 2.8);
+          snap(b, at!, 0.3, 1);
+        });
+        anvil(b, 0.56, G5, 0.5, 1.9);
+        anvil(b, 0.56, E5 + 12, 0.26, 1.6);
+        grains(b, 0.58, 0.3, 30, 0.7, 1.3);
+      } else if (v === 1) {
+        s(b, 'gliss', 0, 0.5);
+        run(b, 'harp', 0.46, [C4, G4, C5, E5, G5, A5, D6], 0.03, 0.62);
+        run(b, 'harp', 1.0, [E6, D6, G6], 0.11, 0.4);
+        bowed(b, 0.5, G5, 0.16, 1.9, 0.3);
+      } else {
+        // The wheels run up, the hammer falls, and three bells tell the hour.
+        for (let i = 0; i < 12; i++) {
+          brass(b, i * 0.05, i % 2 ? 2100 : 1680, 0.24 + i * 0.02, 0.011);
+          wood(b, i * 0.05, 0.22, i % 2 ? 900 : 720, 0.007);
+        }
+        for (const [at, m, a] of [[0.62, C5, 0.6], [0.92, E5, 0.6], [1.22, G4, 0.85]] as const) {
+          wood(b, at, 0.35, 380, 0.02);
+          note(b, 'bell', m + 12, at, a);
+          brass(b, at, hz(m), a * 0.5, 0.32);
+        }
+        for (let i = 0; i < 6; i++) brass(b, 1.42 + i * 0.16, i % 2 ? 2100 : 1680, 0.09, 0.009);
+      }
     },
   },
   skillsReset: {
@@ -1916,15 +2106,55 @@ export const CUES = {
   },
 
   // ----- Treasure Vault -----
-  // Still to come (sound-rare): six rarities, six instruments, timed to the scenes; vaultRoll,
-  // vaultHush, dustPour, skinPrimordial and skinEquip borrow from here by UI_CUE in sound.ts.
+  // Six rarities, six instruments, written to the beat tables of their scenes. Legendary, Celestial and
+  // Primordial are recorded (sfx/vault.py); their recipes here stand in where files cannot be had.
+  /** In over its wards, a turn, and the lock's clunk at 250 ms. */
   vaultKey: {
-    dur: 0.9, lufs: -19, prio: 4, bus: 'small', variants: 2, jitter: 0.01,
+    dur: 0.6, lufs: -21, prio: 4, bus: 'small', variants: 2, jitter: 0.01, lp: 8000,
     render: (b, v) => {
-      ratchet(b, 0, 4, 0.45, 0.07, 1);
-      s(b, 'knock', 0.32, 0.9, -7 + v);
-      s(b, 'thudA', 0.34, 0.5, -2);
-      note(b, 'celesta', E6, 0.4, 0.2, { dur: 0.45 });
+      for (let i = 0; i < 4; i++) brass(b, 0.004 + i * 0.03, 1650 + i * 170 + v * 90, 0.22, 0.007);
+      noise(b, 0.13, 0.14, { type: 'bp', f: 1300, to: 2100, q: 2, a: 0.05, tau: 0.03, dur: 0.11, am: [55, 0.6] });
+      wood(b, 0.25, 0.7, 300 + v * 16, 0.03);
+      driven(b, 0.25, 175, 0.6, 0.035);
+      brass(b, 0.252, 620, 0.35, 0.06);
+    },
+  },
+  /** The key's clunk, then a rough stone that comes nearer on a brass track. The scene that follows cuts it off. */
+  vaultRoll: {
+    dur: 2.3, lufs: -26, prio: 4, bus: 'blow', duck: 2, duckTo: 0.5, lp: 7000,
+    render: (b) => {
+      for (let i = 0; i < 4; i++) brass(b, 0.01 + i * 0.035, 1650 + i * 170, 0.2, 0.007);
+      wood(b, 0.25, 0.8, 300, 0.03);
+      driven(b, 0.25, 175, 0.6, 0.04);
+      brass(b, 0.252, 620, 0.35, 0.06);
+      noise(b, 0.45, 0.24, { type: 'bp', f: 260, to: 480, q: 1.6, a: 0.05, tau: 0.09, dur: 0.3, am: [27, 0.7] });
+      noise(b, 0.55, 0.62, { type: 'bp', f: 240, to: 520, q: 0.9, a: 1.3, tau: 0.5, dur: 1.72, am: [9, 0.5] });
+      noise(b, 0.55, 0.3, { type: 'bp', f: 700, to: 1700, q: 1.1, a: 1.35, tau: 0.5, dur: 1.72, am: [18, 0.6] });
+      // The joints of the track, closer together as it gathers way.
+      for (let at = 0.62, gap = 0.21; at < 2.2; at += gap, gap *= 0.93) {
+        const near = 0.2 + 0.5 * ((at - 0.55) / 1.7);
+        stone(b, at, near * 0.8, 0.8 + b.rand() * 0.15, 0.8);
+        brass(b, at + 0.006, 1050 + b.rand() * 260, near * 0.22, 0.016);
+      }
+    },
+  },
+  /** The seam climbs a rarity: wood, glass, silver, gold, star, and for the last one a low bell with nothing on top. */
+  rollStep: {
+    dur: 0.9, lufs: [-26, -25, -24, -23, -22, -21], prio: 4, bus: 'reward', steps: 6,
+    render: (b, v) => {
+      wood(b, 0, 0.18, 420, 0.012);
+      if (v === 0) note(b, 'marimba', C5, 0, 0.9);
+      else if (v === 1) tap(b, 0, E5 + 12, 0.7, 0.12);
+      else if (v === 2) brass(b, 0, hz(G5), 0.6, 0.18);
+      else if (v === 3) {
+        note(b, 'bell', A5, 0, 0.8, { dur: 0.8 });
+        anvil(b, 0, A5, 0.3, 0.6);
+      } else if (v === 4) {
+        [C6, G6, C7 + 2].forEach((m, i) => ring(b, i * 0.014, m, 0.4 - i * 0.08, 0.22));
+      } else {
+        partials(b, 0, hz(G4 - 12), 0.8, [[1, 0.8, 0.26], [2, 0.9, 0.24], [2.4, 0.6, 0.2], [3, 0.5, 0.16], [4.5, 0.25, 0.1]], 0.002);
+        driven(b, 0, 98, 0.4, 0.09);
+      }
     },
   },
   vaultDoor: {
@@ -1943,8 +2173,8 @@ export const CUES = {
   },
   /** One cell passing the reel's pointer: fires many times a second. */
   reelTick: {
-    dur: 0.07, lufs: -31, prio: 1, bus: 'small', variants: 4, jitter: 0.02,
-    render: (b, v) => { s(b, 'knock', 0, 1, [12, 11, 13, 12][v % 4]!, { dur: 0.05 }); },
+    dur: 0.07, lufs: -31, prio: 1, bus: 'small', variants: 3, jitter: 0.02,
+    render: (b, v) => { s(b, 'knock', 0, 1, [12, 11, 13][v % 3]!, { dur: 0.05 }); },
   },
   reelStop: {
     dur: 0.8, lufs: -18, prio: 4, bus: 'small', variants: 2, jitter: 0.006,
@@ -1956,68 +2186,175 @@ export const CUES = {
     },
   },
   // Skin reveals: each rarity is longer, fuller and louder than the one below.
+  /** A crate of straw. 0 the planks fall, 0.35 the lid pops, 0.5 it hops onto the bench: two notes of a harp. */
   skinCommon: {
-    dur: 0.9, lufs: -21, prio: 4, bus: 'reward', variants: 2, jitter: 0.004,
+    dur: 1.6, lufs: -26, prio: 4, bus: 'reward', variants: 2, jitter: 0.004, duck: 0.8, duckTo: 0.6,
     render: (b, v) => {
-      note(b, 'harp', v ? D5 : C5, 0, 0.6);
-      note(b, 'harp', v ? A5 : G5, 0.09, 0.6);
+      wood(b, 0, 0.8, 330, 0.034);
+      wood(b, 0.05, 0.45, 450, 0.024);
+      wood(b, 0.115, 0.35, 390, 0.026);
+      noise(b, 0.16, 0.12, { type: 'bp', f: 900, to: 1500, q: 1.5, a: 0.06, tau: 0.04, dur: 0.17, am: [44, 0.8] }); // the rope
+      wood(b, 0.35, 0.95, 640, 0.02);
+      paper(b, 0.36, 0.2, 0.2, 2600, 3600); // straw
+      wood(b, 0.5, 0.5, 270, 0.03);
+      note(b, 'harp', v ? A4 : G4, 0.5, 0.6);
+      note(b, 'harp', v ? D5 : C5, 0.66, 0.8);
     },
   },
+  /** Ten crates at once: the ripple after the first, up a wooden ladder. */
+  crateKnock: {
+    dur: 0.35, lufs: -29, prio: 3, bus: 'small', steps: 10,
+    render: (b, v) => {
+      wood(b, 0, 0.8, 340 + v * 34, 0.026);
+      wood(b, 0.028, 0.3, 560 + v * 40, 0.014);
+      note(b, 'marimba', STAIRS[v]! - 12, 0.002, 0.34, { dur: 0.3 });
+    },
+  },
+  /** A tide pool. 0 a drop, 0.2 the ring of water, a rim tone that swells to 1.1, where the glass opens into drops: four notes. */
   skinRare: {
-    dur: 1.5, lufs: -18, prio: 4, bus: 'reward', variants: 2, jitter: 0.004, duck: 1.2, duckTo: 0.45,
-    render: (b) => {
-      run(b, 'celesta', 0, [C5, E5, G5, C6], 0.075, 0.55);
-      run(b, 'harp', 0, [C5, E5, G5, C6], 0.075, 0.4);
-      s(b, 'sparkle', 0.24, 0.2);
+    dur: 2.6, lufs: -22, prio: 4, bus: 'reward', variants: 2, jitter: 0.004, duck: 2, duckTo: 0.4,
+    render: (b, v) => {
+      const up = v ? [D5, A5, D6, F6] : [C5, G5, C6, E6];
+      drop(b, 0, 760, 0.62);
+      noise(b, 0.2, 0.1, { type: 'bp', f: 700, to: 1500, q: 1.2, a: 0.25, tau: 0.2, dur: 0.8, am: [2.6, 0.6] });
+      bowed(b, 0.2, up[1]!, 0.5, 1.5, 0.8);
+      bowed(b, 0.5, up[2]!, 0.3, 1.3, 0.55);
+      up.forEach((m, i) => {
+        note(b, 'celesta', m + 12, 1.1 + i * 0.09, 0.62 + i * 0.06);
+        tap(b, 1.1 + i * 0.09, m + 12, 0.13, 0.07);
+      });
+      for (let i = 0; i < 7; i++) drop(b, 1.48 + i * 0.075 + b.rand() * 0.03, 800 + b.rand() * 900, 0.24 * (1 - i / 11));
     },
   },
+  /** A geode that opens from inside. Blows at 0.5, 0.9 and 1.2, silence from 1.5, the halves at 1.7, crystals from 1.75, the skin at 2.1. */
   skinEpic: {
-    dur: 2.6, lufs: -15, prio: 5, bus: 'reward', variants: 2, jitter: 0.004, duck: 2.4, duckTo: 0.3,
-    render: (b) => {
-      s(b, 'gliss', 0, 0.5);
-      s(b, 'choir', 0.25, 0.5, 0, { a: 0.15 });
-      s(b, 'thudB', 0.28, 0.6);
-      run(b, 'celesta', 0.3, [C5, E5, A5, C6, E6, A6], 0.075, 0.45);
-      s(b, 'sparkle', 0.5, 0.35);
+    dur: 4.2, lufs: -19, prio: 5, bus: 'reward', variants: 2, jitter: 0.004, duck: 3.4, duckTo: 0.25,
+    render: (b, v) => {
+      const low = v ? -2 : 0;
+      driven(b, 0, 150, 0.34, 0.05);
+      stone(b, 0, 0.3, 0.6, 1.6);
+      [0.5, 0.9, 1.2].forEach((at, i) => {
+        // Muffled by the shell; the crack it leaves is not.
+        driven(b, at, 104 + i * 9, 0.62 + i * 0.12, 0.07, 3);
+        driven(b, at, 214 + i * 14, 0.3 + i * 0.06, 0.04, 2);
+        note(b, 'harp', [A4, C5, D5][i]! - 12 + low, at, 0.42);
+        snap(b, at + 0.006, 0.14 + i * 0.07, 0.8);
+        grains(b, at + 0.01, 0.2 + i * 0.1, 12 + i * 6, 0.1, 0.9);
+      });
+      // Not even an echo until the shell gives.
+      const from = Math.floor(1.5 * b.data.length / 4.2);
+      const fade = Math.floor(0.03 * b.data.length / 4.2);
+      for (let i = from - fade; i < b.data.length; i++) b.data[i]! *= Math.max(0, (from - i) / fade);
+      s(b, 'break', 1.7, 0.3, -3);
+      note(b, 'bell', A4 - 12 + low, 1.7, 0.9);
+      partials(b, 1.7, hz(A4 - 12 + low), 0.4, [[1, 0.8, 0.9], [2, 0.7, 0.7], [2.4, 0.4, 0.5], [3, 0.3, 0.4]], 0.002);
+      [A4 - 12, E4, A4, C5, E5].forEach((m, i) => note(b, 'harp', m + low, 1.7 + i * 0.012, 0.6));
+      const crown = [A5, C6, D6, E6, G6, A6, C7, C7 + 2, C7 + 4, C7 + 2, C7 + 7, C7 + 9];
+      crown.forEach((m, i) => tap(b, 1.75 + i * 0.04, m + low, 0.21 + i * 0.012, 0.09 + i * 0.01));
+      [A4, E5, A5, C6].forEach((m, i) => note(b, 'harp', m + low, 2.1 + i * 0.035, 0.72));
+      note(b, 'bell', E5 + low, 2.1, 0.6);
+      note(b, 'harp', C6 + 9 + low, 2.7, 0.34);
+      for (let i = 0; i < 10; i++) tap(b, 2.3 + i * 0.11 + b.rand() * 0.05, [C7, C7 + 4, C7 + 7, A6][i % 4]! + low, 0.11 * (1 - i / 13), 0.1);
     },
   },
+  /** The forge: gold runs, three blows at 1.4, 1.9 and 2.4, steam, horns at 2.9 and 3.6. */
   skinLegendary: {
-    dur: 3.8, lufs: -12.5, prio: 5, bus: 'reward', grand: true, jitter: 0.004, duck: 3.8, duckTo: 0.18,
+    dur: 5.8, lufs: -16, prio: 5, bus: 'reward', grand: true, jitter: 0, duck: 5, duckTo: 0.18,
     render: (b) => {
-      s(b, 'roll', 0, 0.4, 0, { dur: 0.5 });
-      s(b, 'boom', 0.45, 0.6);
-      s(b, 'timp', 0.45, 0.6);
-      s(b, 'stab', 0.45, 0.55);
-      s(b, 'stab', 0.62, 0.55, 2);
-      s(b, 'horns', 0.8, 0.8);
-      s(b, 'choir', 0.8, 0.55);
-      coins(b, 0.85, 0.16, 30, 1.5);
-      run(b, 'celesta', 0.9, [C6, E6, G6, C7], 0.095, 0.38);
-      s(b, 'sparkle', 1.0, 0.35);
-      s(b, 'sparkle', 2.0, 0.2, -5);
+      noise(b, 0, 0.3, { type: 'bp', f: 2400, to: 420, q: 0.8, a: 0.05, tau: 1.2, dur: 1.4, am: [11, 0.6] });
+      noise(b, 0, 0.7, { type: 'bp', f: 320, to: 200, q: 0.8, a: 1.3, tau: 0.1, dur: 1.42, am: [8, 0.4] });
+      ([[1.4, G4], [1.9, G4], [2.4, C5]] as const).forEach(([at, m], i) => {
+        anvil(b, at, m, 0.5 + i * 0.08, 0.5 + i * 0.2);
+        driven(b, at, 100, 0.8, 0.11, 3);
+        driven(b, at, 205, 0.4, 0.05);
+        grains(b, at + 0.02, 0.2, 14, 0.4, 1.4);
+      });
+      noise(b, 2.58, 0.2, { type: 'hp', f: 2600, q: 0.7, a: 0.16, tau: 0.25, dur: 1.1 });
+      s(b, 'stab', 2.9, 0.7, -12);
+      s(b, 'stab', 3.16, 0.7, -8);
+      s(b, 'horns', 3.6, 1.1);
+      s(b, 'timp', 3.6, 0.5);
+      driven(b, 3.6, 170, 0.4, 0.045);
+      for (let i = 0; i < 26; i++) disc(b, 3 + i * 0.07 + b.rand() * 0.03, 1900 + b.rand() * 1200, 0.05 * (1 - i / 40), 1.4);
     },
   },
+  /** The observatory: a dome slides, rings from 1.8, star lines from 3.0, nothing from 4.8, the choir at 5.2, the name at 7.0. */
   skinCelestial: {
-    dur: 6.5, lufs: -10.5, prio: 5, bus: 'reward', grand: true, jitter: 0, duck: 7, duckTo: 0.08,
+    dur: 9.0, lufs: -13, prio: 5, bus: 'reward', grand: true, jitter: 0, duck: 8, duckTo: 0.08,
     render: (b) => {
-      s(b, 'boom', 0, 0.6);
-      s(b, 'bell72', 0, 0.45);
-      s(b, 'choir', 0.05, 0.3, 0, { a: 0.2 });
-      run(b, 'harp', 0.25, [C4, E4, G4, A4, C5, E5, G5, A5, C6, E6, G6], 0.11, 0.4);
-      s(b, 'riser', 0, 0.45, 0, { from: 1.2 });
-      s(b, 'boom', 1.5, 0.9);
-      s(b, 'timp', 1.5, 0.8);
-      s(b, 'stab', 1.5, 0.6);
-      s(b, 'horns', 1.55, 0.85);
-      s(b, 'horns', 2.45, 0.75, 7);
-      s(b, 'choir', 1.5, 0.7, 0, { a: 0.1 });
-      s(b, 'choir', 3.0, 0.6, 5, { a: 0.3 });
-      s(b, 'strings', 1.6, 0.6, 0);
-      s(b, 'gliss', 1.5, 0.45);
-      coins(b, 1.6, 0.13, 40, 2.4);
-      run(b, 'celesta', 1.6, [C6, E6, G6, C7, A6, C7], 0.24, 0.45);
-      for (const [at, semi] of [[1.6, 0], [2.5, -5], [3.5, 3], [4.4, -2]] as const) s(b, 'sparkle', at, 0.35, semi);
+      noise(b, 0, 0.3, { type: 'bp', f: 380, q: 0.9, a: 0.3, tau: 0.3, dur: 0.95, am: [21, 0.5] });
+      wood(b, 0.8, 0.3, 230, 0.06);
+      noise(b, 0.3, 0.1, { type: 'bp', f: 700, to: 1500, q: 1, a: 2, tau: 1.5, dur: 4.4, am: [0.4, 0.5] });
+      bowed(b, 1, C5, 0.2, 3.7, 1.4);
+      bowed(b, 1.8, G5, 0.16, 2.9, 1.1);
+      [G4, C5, D5, G5].forEach((m, i) => ring(b, 1.8 + i * 0.3, m, 0.34, 0.55));
+      [E5, G5, A5, C6, C6 - 1, D6, E6, G6].forEach((m, i) => note(b, 'harp', m, 3 + i * 0.2, 0.42, { dur: Math.min(1, 1.78 - i * 0.2) }));
+      s(b, 'choir', 5.2, 0.9, 0, { a: 0.08 });
+      s(b, 'choir', 5.21, 0.6, 5, { a: 0.1 });
+      s(b, 'choir', 6.2, 0.7, 7, { a: 0.6 });
+      ring(b, 5.2, C6, 0.34, 0.8);
+      bowed(b, 5.3, C6, 0.26, 3.4, 0.5);
+      [G6, C7, C7 + 2, C7 + 4, C7 + 7].forEach((m, i) => ring(b, 7 + i * 0.075, m, 0.2, 0.4));
     },
+  },
+  /** Starts 0.9 s into its scene, in the dark: a heart, the stone, a voice alone, and the motif with all that the house has. */
+  skinPrimordial: {
+    dur: 12.6, lufs: -11, prio: 5, bus: 'reward', grand: true, jitter: 0, duck: 11.6, duckTo: 0,
+    render: (b) => {
+      for (const at of [0, 0.2, 0.8, 1]) {
+        const a = at === 0.2 || at === 1 ? 0.28 : 0.5;
+        driven(b, at, 55, a, 0.1, 3);
+        driven(b, at, 180, a * 0.6, 0.05, 2);
+      }
+      snap(b, 1.5, 0.8, 0.8);
+      grains(b, 1.5, 0.6, 60, 0.8, 0.9);
+      roar(b, 1.52, 1.5, 0.3, 70);
+      // One string, bowed low.
+      for (const [at, m, dur] of [[2.9, 48, 1.2], [4, 45, 1.2], [5.1, 43, 1.7], [6.9, 60, 0.9], [7.6, 65, 1], [8.5, 67, 1.3]] as const) {
+        [1, 0.7, 0.5, 0.34, 0.2, 0.12].forEach((a, i) => tone(b, at, hz(m) * (i + 1), a * 0.2, { a: 0.09, tau: dur * 0.6, dur, vib: [5.4, 0.004] }));
+      }
+      [C5, D5, E5, G5, A5, C6, D6, G6].forEach((m, i) => tap(b, 5.7 + i * 0.15, m, 0.24 + i * 0.015, 0.2));
+      note(b, 'bell', C5, 6.9, 0.4);
+      s(b, 'strings', 7.6, 0.3, 5, { a: 0.05, dur: 1 });
+      note(b, 'bell', F5, 7.6, 0.4);
+      s(b, 'strings', 8.5, 0.4, 7, { a: 0.05, dur: 1.2 });
+      s(b, 'choir', 8.5, 0.4, 7, { a: 0.1, dur: 1.2 });
+      note(b, 'bell', G5, 8.5, 0.45);
+      s(b, 'roll', 8.85, 0.3);
+      for (const [name, a, semi] of [['timp', 0.7, 5], ['boom', 0.4, 0], ['horns', 1.1, 5], ['choir', 0.9, 5], ['strings', 0.8, 5], ['gliss', 0.4, 5]] as const) s(b, name, 9.7, a, semi);
+      note(b, 'bell', A5, 9.7, 0.7);
+      for (let i = 0; i < 10; i++) tap(b, 9.7 + i * 0.08, [A6, C7, C7 + 5, C7 + 9][i % 4]!, 0.14, 0.2);
+      driven(b, 11.75, 55, 0.2, 0.1, 3);
+      driven(b, 11.75, 180, 0.12, 0.05, 2);
+    },
+  },
+  /** One more of what you have: two tones melt into one, and the dust runs off. */
+  dustPour: {
+    dur: 1.6, lufs: -24, prio: 4, bus: 'reward', duck: 1, duckTo: 0.5,
+    render: (b) => {
+      for (const k of [1, 2.004]) {
+        tone(b, 0, hz(E5) * k, 0.36 / k, { to: hz(G5) * k, glide: 0.3, a: 0.05, tau: 0.32, dur: 1.2 });
+        tone(b, 0, hz(C6) * k, 0.3 / k, { to: hz(G5) * k, glide: 0.3, a: 0.05, tau: 0.32, dur: 1.2 });
+      }
+      tap(b, 0.32, G6, 0.2, 0.14);
+      noise(b, 0.34, 0.12, { type: 'bp', f: 4200, to: 2600, q: 0.8, a: 0.12, tau: 0.3, dur: 1.1 });
+      for (let i = 0; i < 44; i++) noise(b, 0.36 + Math.pow(i / 44, 1.3) * 0.95 + b.rand() * 0.02, 0.4 * (1 - i / 60), { type: 'bp', f: 2300 + b.rand() * 3400, q: 9, a: 0.0004, tau: 0.004 });
+    },
+  },
+  /** A skin put on: what it is made of, set down on the bench. In the order of `matter`. */
+  skinEquip: {
+    dur: 0.8, lufs: -24, prio: 3, bus: 'reward', steps: 6,
+    render: (b, v) => {
+      noise(b, 0, 0.16, { type: 'bp', f: 800, to: 1700, q: 1, a: 0.05, tau: 0.03, dur: 0.12 });
+      wood(b, 0.1, 0.3, 360, 0.022);
+      matter(b, 0.1, v, 0.8);
+      matter(b, 0.23, v, 0.34);
+    },
+  },
+  /** The same under a blow, 8 dB below a Perfect. */
+  skinBlow: {
+    dur: 0.45, lufs: -25, prio: 2, bus: 'blow', steps: 6,
+    render: (b, v) => { matter(b, 0.004, v, 0.8); },
   },
 
   // ----- Deep Dig -----

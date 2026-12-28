@@ -2,8 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { FIRST_DONE, firstGoal, NEW_GAME } from '../src/game/firstGoals';
 import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
+import { questsFor } from '../src/pass/data';
 import type { SaveState } from '../src/shared/types';
-import { crack, setup } from './harness';
+import { crack, setup, T0 } from './harness';
+
+/** The harness's day: today's gift has been had. */
+const TODAY = new Date(T0).toLocaleDateString('sv-SE');
 
 const goal = { id: 'goal', rank: RANK.goal };
 
@@ -137,6 +141,25 @@ describe('the badge and the dot', () => {
     visit('shop', engine);
     visit('vault', engine);
     expect(askRest(engine, 0.1)).toMatchObject({ dock: null, vault: false });
+    forgetAsks();
+  });
+
+  it('puts what can be collected first, and lights the Goals dot again only for more of it', () => {
+    forgetAsks();
+    const day = questsFor('2026-01-02', () => true).map((q, i) => ({ id: q.id, progress: i < 2 ? q.target : 0, claimed: false }));
+    const h = setup({ artisanLevel: 5, gems: 260 });
+    const s = h.engine.state() as SaveState;
+    s.pass = { ...s.pass, xp: 0, daily: day };
+    s.dailyLast = TODAY;
+    const marks = (): string[] => dockOffers(s, null).map((o) => o.mark);
+    expect(marks()[0]).toBe('goals-2');
+    expect(dockOffers(s, null)[0]!.count).toBe(2);
+    visit('goals', h.engine);
+    expect(askRest(h.engine, 0.1).dock).not.toBe('goals');
+    day[0]!.claimed = true; // one collected: that is no news
+    expect(askRest(h.engine, 0.1).dock).not.toBe('goals');
+    s.pass.xp = 300; // a prize of the pass came: that is
+    expect(askRest(h.engine, 0.1).dock).toBe('goals');
     forgetAsks();
   });
 

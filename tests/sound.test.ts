@@ -8,6 +8,7 @@ import { lowpass, loudness, RENDER_RATE } from '../src/audio/synth';
 import { DEEP, PACKS } from '../src/assets/sfx/packs';
 import { CRYSTALS } from '../src/data/catalog';
 import type { GameEvent, UiSound } from '../src/shared/types';
+import { setWornSkin } from '../src/vault/skinArt';
 
 const defs = CUES as Record<CueName, CueDef>;
 const names = Object.keys(CUES) as CueName[];
@@ -62,7 +63,8 @@ class FakeContext {
   log: Started[] = [];
   destination = new FakeNode(this);
   constructor() { FakeContext.last = this; }
-  private node = (): FakeNode => new FakeNode(this);
+  nodes: FakeNode[] = [];
+  private node = (): FakeNode => { const n = new FakeNode(this); this.nodes.push(n); return n; };
   createGain = this.node; createBufferSource = this.node; createBiquadFilter = this.node; createConvolver = this.node;
   createWaveShaper = this.node; createDynamicsCompressor = this.node; createStereoPanner = this.node; createDelay = this.node;
   createBuffer(c: number, n: number, r: number): FakeBuffer { return new FakeBuffer(c, n, r); }
@@ -75,7 +77,7 @@ class FakeContext {
 async function desk(): Promise<{ sound: ReturnType<typeof createSound>; ctx: FakeContext; go: (s: number) => void }> {
   const listeners = new Map<string, () => void>();
   const target = { addEventListener: (type: string, f: () => void) => listeners.set(type, f) } as unknown as Window;
-  vi.stubGlobal('window', { AudioContext: FakeContext });
+  vi.stubGlobal('window', { AudioContext: FakeContext, setTimeout: () => 0 });
   vi.stubGlobal('location', { protocol: 'file:' });
   const sound = createSound();
   sound.setHaptics(false);
@@ -270,6 +272,162 @@ describe('the mix', () => {
     expect(GOLD_HOLD).toBeCloseTo(beatOf({ rarity: 'RARE', golden: true }).burst / 1000, 3);
   });
 
+  it('ends the dark with the first heartbeat of a Primordial', async () => {
+    const { sound, ctx, go } = await desk();
+    sound.ui('tap');
+    const chain: FakeNode[] = [];
+    for (let n: FakeNode | undefined = ctx.log[0]!.to[0]; n; n = n.next[0]) chain.push(n);
+    sound.ui('vaultHush');
+    const shut = chain.find((n) => n.gain.events.some(([kind, v]) => kind === 'to' && v === 0))!;
+    go(0.9);
+    sound.ui('skinPrimordial');
+    expect(shut.gain.events.at(-1)).toEqual(['to', 1, ctx.currentTime]);
+    expect(ctx.log.at(-1)!.at).toBeCloseTo(ctx.currentTime, 3);
+  });
+
+  it('rolls up to the truth, stops for the scene, and lets ten crates ripple', async () => {
+    const { sound, ctx, go } = await desk();
+    learn('vaultRoll', 'rollStep', 'skinCommon', 'crateKnock');
+    go(5);
+    ctx.log.length = 0;
+    sound.ui('vaultRoll');
+    go(0.75);
+    for (let i = 0; i < 3; i++) {
+      sound.ui('vaultRoll');
+      go(0.15);
+    }
+    expect(ctx.log.map((v) => v.buffer.length)).toEqual([made.get('vaultRoll:0')!, made.get('rollStep:0')!, made.get('rollStep:1')!, made.get('rollStep:2')!].map((d) => d.length));
+    const rolling = ctx.log[0]!;
+    sound.ui('skinCommon');
+    expect(rolling.end).toBeLessThan(ctx.currentTime + 0.4);
+    const before = ctx.log.length;
+    for (let i = 0; i < 9; i++) {
+      go(0.08);
+      sound.ui('skinCommon');
+    }
+    expect(ctx.log).toHaveLength(before + 9);
+    expect(ctx.log.slice(before).every((v) => isCue(v, 'crateKnock'))).toBe(true);
+  });
+
+  /** The two gains the dark shuts: the one every effect passes, and the music's. */
+  const gates = (sound: ReturnType<typeof createSound>, ctx: FakeContext): { effects: FakeNode; music: FakeNode } => {
+    sound.ui('tap');
+    const chain: FakeNode[] = [];
+    for (let n: FakeNode | undefined = ctx.log.at(-1)!.to[0]; n; n = n.next[0]) chain.push(n);
+    const before = new Map(ctx.nodes.map((n) => [n, n.gain.events.length]));
+    sound.ui('vaultHush');
+    const shut = ctx.nodes.filter((n) => n.gain.events.slice(before.get(n)).some(([kind, v]) => kind === 'to' && v === 0));
+    expect(shut).toHaveLength(2);
+    return { effects: shut.find((n) => chain.includes(n))!, music: shut.find((n) => !chain.includes(n))! };
+  };
+  /** What is booked on a gain from now on: a cancel takes back all that was to come. */
+  const booked = (n: FakeNode): Array<[string, number, number]> => {
+    const last = n.gain.events.map(([kind]) => kind).lastIndexOf('cancel');
+    return n.gain.events.slice(last + 1);
+  };
+
+  it('starts with the key again, however soon after a skipped scene', async () => {
+    const { sound, ctx, go } = await desk();
+    learn('vaultRoll', 'rollStep');
+    const over: UiSound[][] = [
+      ...(['skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial'] as const).map((k): UiSound[] => [k, 'reelStop']),
+      ['skinCommon'], ['vaultHush'], ['reelStop'], ['close'],
+    ];
+    for (const end of over) {
+      go(20);
+      sound.ui('vaultRoll');
+      go(0.4);
+      sound.ui('vaultRoll');
+      for (const kind of end) {
+        go(0.15);
+        sound.ui(kind);
+      }
+      go(0.3);
+      ctx.log.length = 0;
+      sound.ui('vaultRoll');
+      go(0.75);
+      sound.ui('vaultRoll');
+      expect(ctx.log, end.join()).toHaveLength(2);
+      expect(isCue(ctx.log[0]!, 'vaultRoll'), end.join()).toBe(true);
+      expect(ctx.log[1]!.buffer.length, end.join()).toBe(made.get('rollStep:0')!.length);
+      expect(ctx.log[1]!.buffer.data.every((x, i) => i % 97 || x === made.get('rollStep:0')![i]), end.join()).toBe(true);
+    }
+  });
+
+  it('gives the music back when an opening is cut short', async () => {
+    const { sound, ctx, go } = await desk();
+    const { music } = gates(sound, ctx);
+    for (const cue of ['vaultRoll', 'skinRare', 'skinEpic', 'skinLegendary', 'skinPrimordial'] as const) {
+      for (const by of ['dustPour', 'reelStop', 'close'] as const) {
+        if (cue === 'vaultRoll' && by === 'dustPour') continue; // a copy is told after its scene, never in the roll
+        go(20);
+        ctx.log.length = 0;
+        sound.ui(cue);
+        go(0.5);
+        expect(booked(music).at(-1)![2], `${cue} holds the music`).toBeGreaterThan(ctx.currentTime + 1);
+        sound.ui(by);
+        const now = ctx.currentTime;
+        expect(ctx.log[0]!.end, `${cue}, ${by}`).toBeLessThan(now + 0.2);
+        expect(ctx.log.length, by).toBeGreaterThan(1);
+        const back = booked(music).at(-1)!;
+        expect(back.slice(0, 2), `${cue}, ${by}`).toEqual(['to', 1]);
+        // the dust that a copy becomes takes a second of its own
+        expect(back[2] - now, `${cue}, ${by}`).toBeCloseTo(by === 'dustPour' ? 1 : 0, 3);
+      }
+    }
+  });
+
+  it('brings the light back when it is skipped in the dark', async () => {
+    const { sound, ctx, go } = await desk();
+    const { music, effects } = gates(sound, ctx);
+    for (const by of ['reelStop', 'close'] as const) {
+      go(20);
+      sound.ui('vaultRoll');
+      go(1);
+      const rolling = ctx.log.at(-1)!;
+      sound.ui('vaultHush');
+      expect(rolling.end).toBeLessThan(ctx.currentTime + 0.2);
+      go(0.4);
+      sound.ui(by);
+      for (const n of [music, effects]) expect(booked(n), by).toEqual([['to', 1, ctx.currentTime]]);
+    }
+  });
+
+  it('puts the skin under the blow: at Perfects, and from Legendary up at every hit', async () => {
+    const { sound, ctx, go } = await desk();
+    learn('skinBlow');
+    const heard = (grade: string): boolean => {
+      go(4);
+      ctx.log.length = 0;
+      sound.handle({ ...impact(0), grade } as GameEvent);
+      return ctx.log.some((v) => isCue(v, 'skinBlow'));
+    };
+    expect(heard('PERFECT')).toBe(false);
+    setWornSkin('bubblegum');
+    expect([heard('GOOD'), heard('PERFECT'), heard('MISS')]).toEqual([false, true, false]);
+    setWornSkin('dragonkiln');
+    expect([heard('GOOD'), heard('PERFECT'), heard('MISS')]).toEqual([true, true, false]);
+    setWornSkin(null);
+    expect(heard('PERFECT')).toBe(false);
+  });
+
+  it('climbs with every rank, and gives each branch its own mastery', async () => {
+    const { sound, ctx, go } = await desk();
+    learn('skillLearn', 'learnMaster');
+    const step = (id: string, rank: number, kind: UiSound | null): number => {
+      go(3);
+      sound.handle({ type: 'skill-learned', id, rank } as GameEvent);
+      go(0.2);
+      if (kind) sound.ui(kind);
+      const cue = kind === 'learnMaster' ? 'learnMaster' : 'skillLearn';
+      const d = ctx.log.at(-1)!.buffer.data;
+      return Array.from({ length: 5 }, (_, i) => made.get(`${cue}:${i}`)).findIndex((m) => m?.length === d.length && m.every((x, i) => i % 97 || x === d[i]));
+    };
+    expect([1, 2, 3, 4, 5].map((r) => step('steady', r, null))).toEqual([0, 1, 2, 3, 4]);
+    expect(step('combo', 3, null)).toBe(4);
+    expect(['steady', 'keen', 'scholar'].map((id) => step(id, 5, 'learnMaster'))).toEqual([0, 1, 2]);
+  });
+
   it('speaks every name the game can ask for, with no file at all', async () => {
     const { sound, ctx, go } = await desk();
     const { UI_NAMES } = await import('../src/audio/sound');
@@ -319,6 +477,12 @@ describe('the cues', () => {
       }
     }
   }, 20_000);
+
+  it('give every rarity of the Vault its own weight, the greatest last', () => {
+    const ladder = (['skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial'] as CueName[]).map((n) => defs[n]);
+    expect(ladder.map((d) => d.lufs)).toEqual([-26, -22, -19, -16, -13, -11]);
+    for (let i = 1; i < ladder.length; i++) expect(ladder[i]!.dur).toBeGreaterThan(ladder[i - 1]!.dur);
+  });
 
   it('grow louder from Common to Radiant', () => {
     const lufs = ['splitCommon', 'splitRare', 'splitEpic', 'splitMythic', 'radiantChime'].map((n) => defs[n as CueName].lufs as number);

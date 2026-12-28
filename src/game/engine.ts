@@ -477,8 +477,8 @@ export function createEngine(deps: EngineDeps): Engine {
       goal.progress = next;
       emit({ type: 'goal-progress', slot });
       if (next < def.target) return;
-      // the lesson shows how a prize is taken; after it goals pay by themselves
-      if (inTutorial()) emit({ type: 'goal-done', slot });
+      // the lesson shows how a prize is taken, a big one is collected by hand; the others pay by themselves
+      if (inTutorial() || def.big) emit({ type: 'goal-done', slot });
       goalsDue = true;
     });
   }
@@ -494,15 +494,19 @@ export function createEngine(deps: EngineDeps): Engine {
    * finished together, as after the lesson, follow one another, so that each is seen for itself.
    */
   function settleGoals(): void {
-    const done = state.goals.flatMap((goal, slot) => (goal.progress >= goalDef(goal).target ? [slot] : []));
+    // a big one is collected by hand: it waits on its row
+    const done = state.goals.flatMap((goal, slot) => {
+      const def = goalDef(goal);
+      return !def.big && goal.progress >= def.target ? [{ slot, def }] : [];
+    });
     // what a save brings along finished is paid in one go: there is nothing to watch
     const now = settledOnce ? done.slice(0, 1) : done;
     settledOnce = true;
     goalsDue = done.length > now.length;
     if (now.length === 0) return;
     goalRest = play + GOAL_REST;
-    for (const slot of now) {
-      emit({ type: 'goal-done', slot, auto: true });
+    for (const { slot, def } of now) {
+      emit({ type: 'goal-done', slot, auto: true, def });
       payGoal(slot);
     }
     save();
@@ -841,6 +845,11 @@ export function createEngine(deps: EngineDeps): Engine {
   const passControls: PassController = {
     view: () => pass.view(),
     waiting: () => pass.waiting(),
+    collect: (id) => op(() => {
+      const stamps = pass.collect(id);
+      if (stamps) save();
+      return stamps;
+    }),
     claim: (level) => op(() => {
       const paid = pass.claim(level);
       if (!paid) return refuse();

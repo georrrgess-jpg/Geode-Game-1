@@ -40,10 +40,12 @@ DONE_BY = {
     'uiTap': 0.08, 'uiTick': 0.08, 'reelTick': 0.08, 'buddyChip': 0.08, 'buddyPick': 0.08,
     'uiPress': 0.25, 'uiOpen': 0.25, 'uiClose': 0.25, 'denied': 0.25,
     'good': 0.4, 'perfect': 0.4, 'splitStone': 0.4, 'mineHit': 0.4, 'mineBreak': 0.4, 'miss': 0.4, 'thud': 0.4,
-    'claim': 1.0, 'buy': 1.0, 'reward': 1.0,
+    'claim': 1.0, 'buy': 1.0, 'reward': 1.0, 'tabTick': 0.08, 'recutTick': 0.12, 'roadStep': 0.25,
 }
 #: The families the later orders make anew (cues.ts says which): measured, reported, not failed.
-WAITING = ('titan', 'boss', 'skin', 'vault', 'reel', 'mineBoss', 'mineStairs')
+WAITING = ('titan', 'boss', 'mineBoss', 'mineStairs')
+#: The Vault, from least to most: six pictures on one time axis.
+LADDER = ['skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial']
 
 
 def energy_400(x: np.ndarray, sr: int) -> float:
@@ -193,6 +195,21 @@ def pages(folder: Path, out: Path, before: Path | None) -> None:
     blows = ['good', 'perfect', 'splitStone', 'mineHit', 'mineBreak', 'thud', 'miss', 'jackpot']
     pair = lambda names: ([(before / f'{n}_0.wav', f'{n}, before') for n in names] if before else []) + \
         [(folder / f'{n}_0.wav', f'{n}, now') for n in names]
+    fig, axes = plt.subplots(len(LADDER), 1, figsize=(13, 13), sharex=True)
+    for ax, name in zip(axes, LADDER):
+        x, sr = load(folder / f'{name}_0.wav')
+        x = np.pad(x, (0, max(0, int(12.8 * sr) - len(x))))[:int(12.8 * sr)]
+        f, t, z = signal.stft(x, sr, nperseg=2048, noverlap=1536)
+        ax.pcolormesh(t, f, 20 * np.log10(np.abs(z) + 1e-7), vmin=-95, vmax=-28, cmap='magma', shading='auto', rasterized=True)
+        ax.set_yscale('log')
+        ax.set_ylim(40, 14000)
+        ax.set_title(name[4:], fontsize=9, loc='left')
+        ax.set_xticks(range(13))
+    fig.tight_layout()
+    fig.savefig(out / 'ladder.png', dpi=80)
+    plt.close(fig)
+    draw('bench', [(folder / f'{n}_0.wav', n) for n in ['uiTap', 'uiPress', 'uiOpen', 'uiClose', 'tabTick', 'denied', 'buy', 'claim', 'upHammer', 'upLuck', 'upChisel', 'skillLearn', 'countUp', 'pageTurn', 'padlock', 'parcel', 'roadStep', 'roadStamp', 'recutTick', 'vaultKey']], 1.0)
+    draw('steps', [(folder / f'{n}_{v}.wav', f'{n} {v}') for n, k in [('rollStep', 6), ('skinEquip', 6), ('learnMaster', 3)] for v in range(k)] + [(folder / f'{n}_0.wav', n) for n in ['vaultRoll', 'dustPour', 'placeSeal']], 2.6)
     draw('blows', pair(blows), 0.6)
     draw('finds', pair(FINDS + ['splitGold']), 3.0)
     draw('small', pair(['coin', 'gem', 'uiTap', 'whoosh']), 0.5)
@@ -258,6 +275,8 @@ def main() -> int:
                 fault(cue, f'{who} is over after {m["done"]:.2f} s, not {DONE_BY[cue]}')
             v += 1
     alike = likeness(args.dir, cues)
+    steps = [(c, a, b) for c, a, b in alike if a in LADDER and b in LADDER]
+    print('six rarities:', ', '.join(f'{a[4:]}/{b[4:]} {c:.2f}' for c, a, b in steps[:5]))
     for c, a, b in alike:
         if c < 0.85:
             break

@@ -1,0 +1,7 @@
+/* The Journey: one page, two tabs. The tabs' own rules are in map.css (Places) and road.css (Levels). */
+.sheet-body.jn-body { overflow: hidden; overflow: clip; padding: 0; background: #16314a; }
+.jn { position: relative; flex: 1; min-height: 0; }
+.jn > section { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.jn > section[hidden] { display: none; }
+/* the first tap on a tab must land, not start a text choice or a drag of the picture */
+.jn img { -webkit-user-drag: none; pointer-events: none; }

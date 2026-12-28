@@ -423,6 +423,10 @@ for (const [width, height] of SIZES) {
       if (!wanted(name)) continue;
       await click(id, 420);
       await checkAll(name, stops);
+      if (name === 'goals') {
+        await click('goals-tab-pass', 300);
+        await checkAll('pass', 2);
+      }
       await click('drawer-close', 240);
     }
 
