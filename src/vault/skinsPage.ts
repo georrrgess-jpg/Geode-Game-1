@@ -223,7 +223,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
   const passing = new IntersectionObserver((seen) => {
     if (led) return;
     const top = seen.find((one) => one.isIntersecting);
-    if (top) light([...shelves].find(([, part]) => part === top.target)?.[0] ?? null);
+    if (top) light([...shelves].find(([r, part]) => part === top.target && part.classList.contains(rarityClass(r)))?.[0] ?? null);
   }, { root: list, rootMargin: '-12% 0px -87% 0px' });
   const cards = new Map<string, HTMLButtonElement>();
   const tap = (id: string | null): void => {
@@ -254,8 +254,8 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     cards.set(skin.id, card);
   }
 
-  function section(key: string, title: string, items: Node[], count?: { have: number; of: number; r: SkinRarity }): void {
-    if (!items.length) return;
+  function section(key: string, title: string, items: Node[], count?: { have: number; of: number; r: SkinRarity }): HTMLElement | null {
+    if (!items.length) return null;
     const part = el('section', count ? rarityClass(count.r) : '');
     if (count) shelves.set(count.r, part);
     const head = el('h3', 'vk-head', `${count ? gemSvg(count.r) : ''}<b></b>${count ? `<span>${count.have} of ${count.of}</span><i><u style="transform:scaleX(${count.have / count.of})"></u></i>` : ''}`);
@@ -264,6 +264,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     grid.append(...items);
     part.append(head, grid);
     list.appendChild(part);
+    return part;
   }
 
   /** A feat card stands beside what to do for it. */
@@ -285,12 +286,13 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     passing.disconnect();
     const wanted = SKINS.filter((s) => (own === 'all' || (own === 'owned') === !!v.owned[s.id]));
     const used = new Set<string>();
+    let hand: HTMLElement | null = null;
     // What is in the hand or has a heart comes first, in slim cards, with the plain hammer in front.
     // The Primordials keep their shelf to themselves and never leave it.
     if (own !== 'missing') {
       const near = [v.worn, ...v.favourites].filter((id): id is string => !!id && wanted.some((s) => s.id === id && s.rarity !== 'PRIMORDIAL'));
       for (const id of near) used.add(id);
-      section('hand', 'At hand', [plain, ...[...used].map((id) => cards.get(id)!)]);
+      hand = section('hand', 'At hand', [plain, ...[...used].map((id) => cards.get(id)!)]);
     }
     for (const r of [...SKIN_RARITIES].reverse()) {
       const all = SKINS.filter((s) => s.rarity === r && inVault(s));
@@ -298,7 +300,13 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
       if (!items.length) continue;
       section('rarity', SKIN_RARITY[r].label, items.map((s) => cards.get(s.id)!), { have: all.filter((s) => v.owned[s.id]).length, of: all.length, r });
     }
-    section('feats', 'Feats', wanted.filter((s) => !inVault(s) && !used.has(s.id)).map((s) => feat(s, v)));
+    const feats = wanted.filter((s) => !inVault(s) && !used.has(s.id));
+    const deeds = section('feats', 'Feats', feats.map((s) => feat(s, v)));
+    // a rarity whose skins all stand at hand or among the feats has no shelf: its gem leads to them there
+    for (const s of wanted) {
+      const part = used.has(s.id) ? hand : feats.includes(s) ? deeds : null;
+      if (part && !shelves.has(s.rarity)) shelves.set(s.rarity, part);
+    }
     if (!list.childElementCount || (own === 'owned' && !wanted.length)) {
       const empty = el('div', 'vk-empty', '<p></p>');
       empty.firstElementChild!.textContent = own === 'missing' ? 'You have found all skins.' : 'No skins yet. Keys open them.';
