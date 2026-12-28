@@ -5,7 +5,7 @@
 import { formatNum } from '../shared/theme';
 import type { GoalType, Reward } from '../shared/types';
 import { TUTORIAL_DONE } from '../game/balance';
-import { onBoard } from '../game/firstGoals';
+import { firstGoal, onBoard } from '../game/firstGoals';
 import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
 import { HAND } from '../tutorial/hand';
@@ -355,7 +355,8 @@ export const goalsSheet: SheetFactory = (ctx) => {
           ? `<div class="gw-line"><span class="gw-bar"><i style="transform:translateX(${((have / g.need) * 100 - 100).toFixed(1)}%)"></i></span><small>${have} of ${g.need}</small></div>` : ''}</div>`;
     }
     first.node.hidden = !g;
-    return !!g;
+    // (the level that Power waits for has no goals of its own to stand in for)
+    return !!firstGoal(engine.state());
   };
 
   const syncGoals = (alone: boolean): void => {
