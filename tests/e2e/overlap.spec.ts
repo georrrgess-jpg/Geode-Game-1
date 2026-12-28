@@ -364,9 +364,9 @@ test('a level of three digits clears the arrow, and leaves the picture in sight'
   }
 });
 
-test('the word of a reminder lies on nothing: not on CRACK, a badge, the place sign or the dish it speaks of', async ({ page }) => {
-  test.setTimeout(FULL ? 400_000 : 150_000);
-  for (const [width, height] of SIZES) {
+for (const [width, height] of SIZES) {
+  test(`the word of a reminder lies on nothing at ${width}x${height}: not on CRACK, a badge, the place sign or the dish it speaks of`, async ({ page }) => {
+    test.setTimeout(150_000);
     for (const [what, more] of [['chest', { chestsReady: 1 }], ['skills', { chestsReady: 0, skills: {} }]] as const) {
       await boot(page, { width, height, save: { ...player('early'), claimedLevels: Array.from({ length: 60 }, (_, i) => i + 2), ...more } });
       await expect.poll(async () => {
@@ -387,8 +387,8 @@ test('the word of a reminder lies on nothing: not on CRACK, a badge, the place s
       });
       expect(over, `${what} at ${width}x${height}`).toEqual([]);
     }
-  }
-});
+  });
+}
 
 // (a tip is said once, so every size has a save of its own)
 for (const [width, height] of SIZES) {
