@@ -1,0 +1,8 @@
+# titan-1 to titan-screen, titan-fight, scenes: the River Warden (src/titan/bodies/pebble.ts)
+- For the owner of src/titan/poses.ts and rig.ts: `git apply docs/v8/notes/titan-1-frog.patch` (croak on every beat, frog never hides during a wind-up, and tests/titan-frog.test.ts for both). Without it he croaks only 0.3 s before the blow. The next line describes the state with the patch.
+- The frog is the part `frog` (cells frogCalm, frogHide); his cheeks are the part `vent` on it (ventOff empty, ventOn full). For tier 1 poses.ts fills them 0.15 s before every beat of a real wind-up and for the last 0.3 s. rig.ts keeps his habit (yawn, frog hides its eyes) out of every pose but rest, as for mouth and eyes. tests/titan-frog.test.ts guards both. A croak in the sound can follow the same rule.
+- The part `perch` is a knob of the bare shoulder under the frog, hidden by plate3 while that is on. Frog and cheeks are drawn before the raised left forearm (z 63, 64), so nothing covers the sign. A new pose must leave the frog's feet on it: `frog` about [0..12, 0..5].
+- Break: the slab is the part `door` (move it to the side), behind it lies the lit hollow with crystals; prop `heart` is the crystal for the player, prop `drop` one drop of water, `coreWhole coreCracked coreOpen` as in the Furnace. Smile asleep: eyes `shut`, mouth `shut`.
+- `stone1..4` are one flat stone at four turns; `eyesAngry` is his aiming face: one eye wide, the other nearly shut.
+- Raised forearms are written the long way round (-314 instead of 46): the arm folds before his chest and does not sweep out of the screen. Worth copying for the other bodies.
+- `glow` of the arena is the risen water with foam round his stone (phases 2 and 3, `lighter`, over back and mid).
