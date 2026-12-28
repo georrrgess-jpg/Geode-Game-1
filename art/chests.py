@@ -6,6 +6,7 @@ chest names     <grade>_<part>: grade walnut, silver, gold; part body, lid, half
 lock names      lock, lockopen
 stage names     table, room, cone, keylight
 prize names     prize_coins, prize_gems, prize_key, prize_egg, prize_lamp, prize_bell, prize_case, prize_dust
+thrown names    toss_coin, toss_edge, toss_sky, toss_ruby, toss_leaf, toss_violet: single pieces that fly out of the box
 treasure        hoard: the heap in the open box, drawn over any <grade>_body (its front wall is cut out already)
 old names       old: writes closed, peek, ajar, swing, high, open, over from the walnut parts and the hoard (run after them)
 anchors         prints where locks, keyhole, hinge and foot lie, as fractions of the picture
@@ -1133,6 +1134,19 @@ def prize(name):
     save(dress(img, 1.8, shine=0.15, shadow=foot_shadow(img)), 'chest/prize_' + name, 15_000)
 
 
+def toss(name):
+    """One coin or one stone in the air: no table under it, so no shadow."""
+    studio()
+    if name in ('coin', 'edge'):
+        coin(mint('#F0960E'), mint(), (0, 0, 20), (52, 14, 10) if name == 'coin' else (22, 38, 0))
+    else:
+        tone = dict(sky='#12B4E6', ruby='#E8213F', leaf='#14C46A', violet='#9A3DF0')[name]
+        big_gem(rig.gem(name, tone, glow=0.24), 13, (0, 0, 20), (30, -22, 12))
+    bpy.context.view_layer.update()
+    fit((96, 96), side=0.06, below=0.06, above=0.06)
+    save(dress(snap((96, 96), 32), 1.8, shine=0.15), 'chest/toss_' + name, 6_000)
+
+
 # ---------------------------------------------------------------- the old names
 def old():
     """The seven frames older code shows one after another, laid together from the walnut parts."""
@@ -1181,6 +1195,8 @@ def main(names):
             globals()[name]()
         elif name.startswith('prize_'):
             prize(name[6:])
+        elif name.startswith('toss_'):
+            toss(name[5:])
         else:
             grade, part = name.split('_')
             img = chest(grade, part)

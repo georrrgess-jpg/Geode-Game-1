@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getTier } from '../src/data/catalog';
 import { FIRST_DONE, firstGoal, LADDER, NEW_GAME, onBoard, SHOW_ALL } from '../src/game/firstGoals';
 import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, fullRow, GOAL_REST, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
+import { goalNow } from '../src/ui/goalNow';
 import { questsFor } from '../src/pass/data';
 import type { SaveState } from '../src/shared/types';
 import { crack, setup, T0 } from './harness';
@@ -51,6 +52,31 @@ describe('the goal bar', () => {
   it('keeps an egg that is ready up until it is hatched', () => {
     const bar = createBarPicker();
     for (let i = 0; i < 200; i++) expect(bar.pick([goal, { id: 'egg-1', rank: RANK.egg }], 0.1)!.id).toBe('egg-1');
+  });
+});
+
+describe('the goal on the bar', () => {
+  it('gives way to another one after twenty rocks without a step', () => {
+    const h = setup({ tips: [NEW_GAME, SHOW_ALL, FIRST_DONE], unlockedTier: 3, artisanLevel: 12, tutorial: 999 });
+    const s = h.engine.state() as SaveState;
+    const at = (): number => goalNow(h.engine).goal!.slot;
+    const first = at();
+    s.totalCracks += 19;
+    expect(at()).toBe(first);
+    s.totalCracks += 1;
+    const second = at();
+    expect(second).not.toBe(first);
+    for (let i = 0; i < 19; i++) {
+      s.totalCracks += 1;
+      expect(at()).toBe(second); // and it does not jump back
+    }
+  });
+
+  it('is the level that Power waits for, in a new game', () => {
+    const h = setup({ tips: [NEW_GAME, SHOW_ALL, FIRST_DONE], artisanLevel: 4, hammerLevel: 15, tutorial: 999 });
+    expect(goalNow(h.engine).first).toMatchObject({ id: 'level', need: 5 });
+    (h.engine.state() as SaveState).tips = [SHOW_ALL, FIRST_DONE];
+    expect(goalNow(h.engine).first).toBeNull();
   });
 });
 

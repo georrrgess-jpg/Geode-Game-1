@@ -570,7 +570,8 @@ export interface RenderView {
   /** t = seconds since the final impact; duration = when the next rock comes (unless a re-cut is offered). */
   split: { t: number; result: CrackResult; duration: number } | null;
   recut: RecutDial | null;
-  recutOffer: { value: number; timeLeft: number; duration: number } | null;
+  /** `waits`: the first offer of a save, which shows no clock and has plenty of time. */
+  recutOffer: { value: number; timeLeft: number; duration: number; waits?: boolean } | null;
   hammerLevel: number;
   luckLevel: number;
   chiselLevel: number;
@@ -843,7 +844,7 @@ export type UiSound =
   | 'duelWindup' | 'duelParry' | 'duelPerfect' | 'duelDodge' | 'duelHold' | 'duelStrike' | 'duelHurt' | 'duelArmour'
   | 'duelFinish' | 'duelLaugh'
   | 'hammerForged' | 'learn' | 'learnMaster' | 'roadStep' | 'roadStamp' | 'tabTick' | 'countUp' | 'padlock' | 'parcel'
-  | 'pageTurn' | 'placeSeal';
+  | 'pageTurn' | 'placeSeal' | 'recutOffer';
 
 export interface SoundSystem {
   /** Attach the capture-phase pointerdown/keydown listeners that create and resume the AudioContext. */

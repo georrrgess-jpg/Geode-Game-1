@@ -326,3 +326,54 @@ test('a Fortune star that costs too much still shows its price', async ({ page }
   await expect(card).not.toHaveClass(/can-buy|is-max/);
   await expect(card.locator('.up-price')).toHaveText(/\d/);
 });
+
+for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
+  test(`while the blade runs a tap anywhere on the board buys and opens nothing at ${width}x${height}`, async ({ page }) => {
+    const problems = await bench(page, { freeCut: false, chestsReady: 0 });
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    const places = await page.evaluate(() => {
+      const out: Array<[number, number]> = [];
+      const crack = document.querySelector('[data-testid="crack-btn"]')!.getBoundingClientRect();
+      for (const row of document.querySelectorAll('.dock > :is(.cards, .navbar)')) {
+        const r = row.getBoundingClientRect();
+        for (let y = r.top - 6; y < r.bottom; y += 17) for (let x = r.left + 3; x < r.right; x += 23) {
+          const onCrack = x > crack.left - 8 && x < crack.right + 8 && y > crack.top - 8 && y < crack.bottom + 8;
+          if (!onCrack && y > 0 && y < innerHeight) out.push([x, y]);
+        }
+      }
+      return out;
+    });
+    expect(places.length).toBeGreaterThan(80);
+    // several wheels, because one runs for seconds only
+    let at = 0;
+    for (let round = 0; round < 12 && at < places.length; round++) {
+      await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.phase), { timeout: 9000 }).toBe('IDLE');
+      await page.evaluate(() => window.__GEODE_DEBUG__!.forceRecut());
+      await page.waitForTimeout(700);
+      await page.getByTestId('crack-btn').dispatchEvent('pointerdown', { button: 0, clientX: 1, clientY: 1 });
+      await page.getByTestId('crack-btn').dispatchEvent('pointerup');
+      await expect(page.getByTestId('recut-go')).toBeVisible({ timeout: 9000 });
+      await press(page, 'recut-go');
+      await expect(page.locator('.dock')).toHaveAttribute('data-cutting', '');
+      const before = await page.evaluate(() => window.__GEODE_DEBUG__!.coins);
+      const till = Date.now() + 4500;
+      while (at < places.length && Date.now() < till) await page.mouse.click(...places[at++]!);
+      expect(await page.evaluate(() => window.__GEODE_DEBUG__!.phase), 'the blade still runs').toBe('RECUT');
+      expect(await page.evaluate(() => window.__GEODE_DEBUG__!.coins), 'nothing was bought').toBe(before);
+      expect(await page.locator('.sheet').filter({ visible: true }).count(), 'nothing was opened').toBe(0);
+      await page.getByTestId('crack-btn').dispatchEvent('pointerdown', { button: 0, clientX: 1, clientY: 1 });
+      await page.getByTestId('crack-btn').dispatchEvent('pointerup');
+      await page.waitForTimeout(1300);
+      const bank = page.getByTestId('recut-sell');
+      if (await bank.isVisible()) await press(page, 'recut-sell');
+    }
+    expect(at, 'every place was tapped').toBe(places.length);
+    // and afterwards the board is open again
+    await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.phase), { timeout: 9000 }).toBe('IDLE');
+    const level = (await read(page)).luckLevel;
+    await page.getByTestId('upgrade-luck').click();
+    await expect.poll(async () => (await read(page)).luckLevel).toBe(level + 1);
+    expect(problems).toEqual([]);
+  });
+}

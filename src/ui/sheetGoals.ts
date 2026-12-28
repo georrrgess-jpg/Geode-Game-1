@@ -11,7 +11,7 @@ import { spriteUrl } from '../render/sprites';
 import { HAND } from '../tutorial/hand';
 import { animate, burst, button, centreIn, el, floatLabel, flyIcons, pop, reducedMotion, setClass, setText, slam, type UiContext } from './dom';
 import type { SheetFactory } from './drawers';
-import { claimPip, FIRST_HOW, FIRST_ICON, PIP_HOW, pipStep } from './goalNow';
+import { claimPip, FIRST_HOW, FIRST_ICON, goalNow, PIP_HOW, pipStep } from './goalNow';
 import {
   checkIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon,
   hammerIcon, starIcon, streakIcon,
@@ -355,7 +355,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
 
   /** The first ten goals of a new game come one at a time, large, with a hand that shows what to do. */
   const syncFirst = (): boolean => {
-    const g = firstGoal(engine.state());
+    const g = goalNow(engine).first;
     const have = g ? Math.min(g.have, g.need) : 0;
     const step = g?.id === 'pip' ? pipStep(engine) : null;
     const key = g ? `${g.id}|${g.title}|${have}|${step}` : '';
@@ -371,7 +371,8 @@ export const goalsSheet: SheetFactory = (ctx) => {
       }
     }
     first.node.hidden = !g;
-    return !!g;
+    // (the level that Power waits for has no goals of its own to stand in for)
+    return !!firstGoal(engine.state());
   };
 
   const syncGoals = (alone: boolean): void => {
@@ -503,7 +504,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       const s = engine.state();
       return [
         visits, engine.goals().map((g) => `${s.goals[g.slot]?.index}:${g.progress}:${g.def.rewards[0]?.amount}`).join(), s.selectedTier,
-        first.key && `${firstGoal(s)?.title}${firstGoal(s)?.have}`, chestHere(), giftHere(), titansMet(engine) && engine.titan.view().titans.map((t) => t.rank).join(''), engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey,
+        first.key && `${goalNow(engine).first?.title}${goalNow(engine).first?.have}`, chestHere(), giftHere(), titansMet(engine) && engine.titan.view().titans.map((t) => t.rank).join(''), engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey,
         s.artisanLevel, pass.signature(),
       ].join('|');
     },

@@ -181,6 +181,25 @@ describe('the mix', () => {
   const firstOf = (rarity: string): GameEvent => ({ type: 'new-crystal', crystalId: CRYSTALS.find((c) => c.rarity === rarity)!.id } as GameEvent);
   const LEVEL = { type: 'level-up', level: 5 } as GameEvent;
 
+  it('rings for the choice only when its buttons come, and once for the coins', async () => {
+    const { sound, ctx, go } = await desk();
+    learn('recutOffer', 'sell', 'recutBank', 'recutWin', 'claim');
+    const heard = (e: () => void): CueName[] => {
+      go(5);
+      ctx.log.length = 0;
+      e();
+      return (['recutOffer', 'sell', 'recutBank', 'recutWin', 'claim'] as CueName[]).filter((n) => ctx.log.some((v) => isCue(v, n)));
+    };
+    const paid = (source: string): void => sound.handle({ type: 'payout', coins: 90, gems: 0, source } as GameEvent);
+    const cut = (n: number, final: boolean): void => sound.handle({ type: 'recut-result', success: true, coins: 90, cut: n, final } as GameEvent);
+    expect(heard(() => sound.handle({ type: 'recut-offer', value: 90, crystalId: CRYSTALS[0]!.id } as GameEvent))).toEqual([]);
+    expect(heard(() => sound.ui('recutOffer'))).toEqual(['recutOffer']);
+    expect(heard(() => paid('sell'))).toEqual(['sell']);
+    cut(1, false);
+    expect(heard(() => paid('recut')), 'a win taken home').toEqual(['recutBank']);
+    expect(heard(() => { cut(3, true); paid('recut'); }), 'the last cut').toEqual(['recutWin']);
+  });
+
   it('always lets a step of the streak be heard', async () => {
     const { sound, ctx, go } = await desk();
     learn('ladder0', 'ladder1', 'ladder2', 'ladder3');

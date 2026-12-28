@@ -1221,6 +1221,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
             if (spinDur > 0) spinDur = 0;
             idleTwirl = false;
             impactAge = 99;
+            vfx.banner.struck();
           }
           return;
         case 'impact':
