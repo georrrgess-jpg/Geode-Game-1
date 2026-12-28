@@ -1048,7 +1048,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       // a breath before a Mythic there is only the outline of rock and hammer
       if (reveal && view.split && outlined(reveal, view.split.t, reduced)) {
         drawOutlines(
-          ctx, stage, layout.width, geodeOpts, beatOf(reveal).lift * (stage.geode.r / 96), pose, stage.hammer.length, toolKey(visual), paintTool,
+          ctx, stage, layout.width, geodeOpts, beatOf(reveal).lift * (stage.geode.r / 96), pose, stage.hammer.length, toolKey(visual),
+          view.split.t - reveal.hold, paintTool,
         );
       }
       // nothing stands in front of the find

@@ -39,3 +39,12 @@
 - W12: `fitCard()` in `portrait.ts` sizes the prize card. Light, stars and an outfit not yet earned are no part of a buddy's
   size any more; a rarer one gets a larger share, Atlas the largest at all five sizes. While arms swing out he ducks a little
   (`Figure.room`), so they stay on the screen. Lamplighter, Golem and Emberpup grew too.
+
+## Round 3, art 1: the hollows buddies chip into the rock
+- `art/chips.py` renders four shapes of hollow into one strip of eight per place, `geode/<place>-chips.webp`. It travels in
+  that rock's pack, so the build has no more files than before. The script also finds the eight spots of each rock (off the gem
+  belt, off the middle of the face, away from crystals where it can) and writes them to `src/render/chipSpots.ts`.
+  Each hollow has the colour of the stone at its own spot. Run it again after `art/geodes.py`.
+- `src/render/bgChips.ts` draws them on the rock as it stands (turned, mirrored, sized). Three stay, the fourth and oldest
+  fades within 0.6 s while the newest opens. The drawn marks of `buddyProps.ts` are gone.
+- Known: on place 9 the coral ball, and on place 4 a gem window, leave so little free stone on one side that a hollow may touch them.

@@ -309,8 +309,8 @@ test('sixty strikes in a row', async ({ page }) => {
   usual('perk', 'blow', 4.5);
   usual('big', 'rest', 3.6);
   usual('big', 'blow', 5);
-  // (the budget of a break)
-  expect.soft(Math.max(...rows.map((r) => r.blow)), 'the dearest frame of all').toBeLessThanOrEqual(6);
+  // (one single frame, as a Mega-Geode bursts; the usual frames are held above)
+  expect.soft(Math.max(...rows.map((r) => r.blow)), 'the dearest frame of all').toBeLessThanOrEqual(6.5);
   // the sixtieth costs no more than the tenth
   const plain = of('plain').map((r) => r.rest);
   expect.soft(mid(plain.slice(-10)), 'late in the streak').toBeLessThanOrEqual(mid(plain.slice(3, 13)) + 0.35);

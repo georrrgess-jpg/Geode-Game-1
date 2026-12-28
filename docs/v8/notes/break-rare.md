@@ -23,3 +23,15 @@ recut-fever: a stone won through all three cuts keeps its light 1.5 s (`RECUT_FU
   and the coloured room behind a great find (0.47).
 - Gold Fever's pale nugget was cut straight at places 3 and 8: its mould is narrower (0.06 for 0.2) and fits its picture at all nine.
 - On low stages (slim news band) GOLDEN! and MEGA GEODE! are smaller, and a Mega leaves out its line of hits: the plate on it counts them.
+
+## Third round
+- **Mythic, the breath before the burst** (`drawOutlines`): the dark eases in over 200 ms, to 0.6 at most; the line of light grows with it
+  and the burst throws it outwards for 160 ms. No hard cut any more.
+- **Seals** (`rarity.ts`): a Common is a pebble of seven uneven points with two stone tones and a glint, on the plate and in the Crystals sheet.
+  A Radiant plate carries the four-pointed rainbow star the map already uses, whatever the crystal's rarity.
+- **Words**: SILVER FRAME (was STAR), HAMMER NOTCH 1 (was MASTERY), MASTER LEVEL 61 (was MASTERY STAR 1), "Master levels to a chest".
+  They now match the tips, the sheets and the big moments. Names in the code are unchanged.
+- **Common break**: the find used to pop up and hang. It leaps, lands with its weight at 250 ms (`LEAP_LAND`), gives and springs back,
+  and dust shoots out from under its foot. Nothing got longer: name and coins come when they came.
+- **A plate painted mid-break**: the rehearsal only knew the plate with a stamp on it, so every find of a known kind made a canvas as its name came
+  (break-cost failed on the shared branch too). Both plates are painted ahead now.
