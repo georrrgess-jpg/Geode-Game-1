@@ -577,6 +577,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
       const side = m && m.id % 2 ? -1 : 1;
       at.x = side * 6;
       at.y = -18;
+      if (m?.move.prop === 'icicle') { at.x = -6; at.y = -32; }
     }
     scene.strike(at.x, at.y, weight, amount);
   }

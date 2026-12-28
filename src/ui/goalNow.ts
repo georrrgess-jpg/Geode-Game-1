@@ -1,6 +1,6 @@
 /** The one goal the game points at. The bar and the Goals sheet both ask here, so they always name the same. */
 import { getTier } from '../data/catalog';
-import { TUTORIAL_DONE } from '../game/balance';
+import { tooDear, TUTORIAL_DONE } from '../game/balance';
 import { firstGoal, NEW_GAME, type FirstGoal, type FirstGoalId } from '../game/firstGoals';
 import type { Engine, GoalView, Reward } from '../shared/types';
 import { isReady } from '../buddy/eggs';
@@ -11,8 +11,6 @@ import { chestIcon, cloverIcon, crystalsIcon, geodeIcon, goalsIcon, hammerIcon, 
 const GOAL_LEAD = 0.4;
 /** A goal that has not moved for so many rocks lets the next one have the bar. */
 const STUCK_ROCKS = 20;
-/** Until the second place is bought nothing asks for an upgrade that costs more than this share of its price: it would pull against the aim. */
-const ASK_SHARE = 0.08;
 /** The goal every new player starts with, and the one the lesson ends on. */
 const LESSON_GOAL = 0;
 
@@ -78,7 +76,7 @@ function powerFirst(engine: Engine, first: FirstGoal | null): Aim | null {
   const { cap, nextCapLevel } = engine.upgradeLimit('hammer');
   const { nextTier: cost, hammer, luck } = engine.costs();
   if (cost === null) return first;
-  const dear = (first?.id === 'power' && hammer > cost * ASK_SHARE) || (first?.id === 'fortune' && luck > cost * ASK_SHARE);
+  const dear = (first?.id === 'power' && tooDear(hammer, s.unlockedTier, cost)) || (first?.id === 'fortune' && tooDear(luck, s.unlockedTier, cost));
   if (!dear && (nextCapLevel === null || s.hammerLevel < cap)) return first;
   return { id: 'place', title: `Save for ${getTier(s.unlockedTier + 1).place}`, have: Math.min(cost, Math.floor(s.coins)), need: cost };
 }
@@ -90,7 +88,7 @@ function fits(engine: Engine, g: GoalView): boolean {
   const open = [['hammer', hammer], ['luck', luck], ['chisel', chisel]] as const;
   const s = engine.state();
   const level = { hammer: s.hammerLevel, luck: s.luckLevel, chisel: s.chiselLevel };
-  return open.some(([kind, price]) => price <= nextTier * ASK_SHARE && level[kind] < engine.upgradeLimit(kind).cap);
+  return open.some(([kind, price]) => !tooDear(price, s.unlockedTier, nextTier) && level[kind] < engine.upgradeLimit(kind).cap);
 }
 
 export function goalNow(engine: Engine): GoalNow {

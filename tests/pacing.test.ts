@@ -61,6 +61,13 @@ describe.each(SEEDS)('the ladder for an average player (seed %i)', (seed) => {
   });
 });
 
+describe('a beginner who buys what the cards invite to', () => {
+  // wide of the green, and no dig: it opens at the third place. Above this share a card stays quiet (balance.ts, tooDear)
+  it.each([...SEEDS, 99, 2024])('opens the second place within twenty minutes (seed %i)', (seed) => {
+    expect(simulate({ hours: 0.5, aim: 0.18, thrift: 0.08, digs: false, seed }).tierAt[2] ?? Infinity).toBeLessThanOrEqual(20);
+  });
+});
+
 describe('pacing for an average player', () => {
   it('puts up no wall once only Power is left to buy', () => {
     // Before v7 this player waited 96 minutes just before level 40.
