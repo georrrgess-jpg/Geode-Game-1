@@ -7,16 +7,18 @@ import { cosmosAssets, createCosmos } from '../cosmos';
 import { createFx, PRISM } from '../fx';
 import type { SceneStage, VaultScene } from './types';
 
-const SKY = 0.5;
-const ARRIVE = 3.5;
-const BEATS = [0.3, 0.55, 0.75, 0.9];
+// the times of the sound skinCelestial: four bells, a breath of silence, then the choir
+const SKY = 0.6;
+const BEATS = [1.8, 2.1, 2.4, 2.7];
+const HUSH = 4.8;
+const ARRIVE = 5.2;
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const easeOut = (k: number): number => 1 - Math.pow(1 - k, 3);
 
 const scene: VaultScene = {
   rarity: 'CELESTIAL',
-  seconds: 4.3,
+  seconds: 7,
   skinAt: ARRIVE,
   assets: ['vault/orrery', ...cosmosAssets()],
   build(s: SceneStage) {
@@ -33,11 +35,13 @@ const scene: VaultScene = {
       frame(t, dt) {
         if (!begun) {
           begun = true;
-          if (!ended) s.sound('vaultHush');
+          if (!ended) s.sound('skinCelestial');
         }
-        const k = clamp01((t - SKY) / (ARRIVE - SKY));
+        const k = clamp01((t - SKY) / (HUSH - SKY));
+        // everything stands still before the skin is there
+        const time = t < HUSH ? t : Math.max(HUSH, t - (ARRIVE - HUSH));
         s.dim(0.7 * clamp01(t / 0.5));
-        const sky = { w: s.w, h: s.h, x: home.x, y: home.y, base: Math.min(s.w * 0.36, 150 * u), time: t };
+        const sky = { w: s.w, h: s.h, x: home.x, y: home.y, base: Math.min(s.w * 0.36, 150 * u), time };
         if (k > 0) cosmos.paint(ctx, { ...sky, k, after: t >= ARRIVE ? 1 : 0 }, dt, spark);
         if (t < 1.5) {
           // no blast: the pieces let go of each other and rise
@@ -53,9 +57,8 @@ const scene: VaultScene = {
         if (t < ARRIVE) {
           fx.glow(home.x, home.y, 170 * u * clamp01(k * 1.4), '#ffffff', 0.22 * k);
           fx.rays({ x: home.x, y: home.y, r: Math.max(s.w, s.h) * 0.55, color: 'prism', alpha: 0.4, speed: 0.22, n: 18 }, clamp01(k * 1.6 - 0.6));
-          if (beat < 4 && k > BEATS[beat]!) {
+          if (beat < 4 && t >= BEATS[beat]!) {
             fx.ring(home.x, home.y, Math.max(s.w, s.h) * 0.6, 22 * u, 0.45, PRISM[beat]!, 7 * u);
-            if (!ended) s.sound('reelStop');
             beat++;
           }
         } else {
@@ -69,7 +72,6 @@ const scene: VaultScene = {
           if (!arrived) {
             arrived = true;
             if (!ended) {
-              s.sound('skinCelestial');
               s.buzz([40, 30, 80]);
               fx.burst(home.x, home.y, 60, PRISM, 620 * u, 'star');
               fx.burst(home.x, home.y, 40, PRISM, 480 * u, 'confetti', 420 * u);

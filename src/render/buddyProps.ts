@@ -1,5 +1,5 @@
 /**
- * Small things the buddies use and show: the pick, the raised hand, the marks over their heads, the bites
+ * Small things the buddies use and show: the raised hand, the marks over their heads, the bites
  * they leave, the friendship heart. All are painted once, while the bench is idle, and only copied after.
  */
 import { displayFont, INK } from '../shared/theme';
@@ -15,7 +15,7 @@ export interface Prop {
   ay: number;
 }
 
-export type PropId = 'pick' | 'hand' | 'burst' | 'rays' | 'alert' | 'drop' | 'snore' | 'heart' | 'heartOff' | 'plate' | 'flag' | 'bite0' | 'bite1' | 'bite2';
+export type PropId = 'hand' | 'burst' | 'rays' | 'alert' | 'drop' | 'snore' | 'heart' | 'heartOff' | 'plate' | 'flag' | 'bite0' | 'bite1' | 'bite2';
 
 interface Recipe {
   w: number;
@@ -39,46 +39,6 @@ function fade(c: Ctx, x0: number, y0: number, x1: number, y1: number, ...stops: 
   return g;
 }
 
-function paintPick(c: Ctx): void {
-  // the handle: ash wood with a lit edge
-  const shaft = (w: number, color: string | CanvasGradient, dx = 0): void => {
-    c.beginPath();
-    c.moveTo(26 + dx, 52);
-    c.lineTo(26 + dx, 14);
-    c.strokeStyle = color;
-    c.lineWidth = w;
-    c.stroke();
-  };
-  shaft(11, INK);
-  shaft(7, fade(c, 22, 0, 30, 0, '#FFD08A', '#C9762F', '#7A3E16'));
-  shaft(1.6, 'rgba(255,244,214,0.9)', -2);
-  const head = (): void => {
-    c.beginPath();
-    c.moveTo(1.5, 24);
-    c.quadraticCurveTo(8, 6, 26, 5);
-    c.quadraticCurveTo(44, 6, 50.5, 24);
-    c.quadraticCurveTo(40, 15, 26, 16.5);
-    c.quadraticCurveTo(12, 15, 1.5, 24);
-    c.closePath();
-  };
-  head();
-  c.fillStyle = fade(c, 0, 4, 0, 24, '#FFFFFF', '#BFE4F5', '#5E8FB8');
-  c.fill();
-  head();
-  ink(c, 2.6);
-  c.beginPath();
-  c.moveTo(9, 14.5);
-  c.quadraticCurveTo(17, 8.4, 26, 8.2);
-  ink(c, 1.8, '#FFFFFF');
-  // the brass collar
-  c.beginPath();
-  c.roundRect(20, 3, 12, 15.5, 3.4);
-  c.fillStyle = fade(c, 20, 0, 32, 0, '#FFF0A8', '#FFC637', '#B9720F');
-  c.fill();
-  c.beginPath();
-  c.roundRect(20, 3, 12, 15.5, 3.4);
-  ink(c, 2.3);
-}
 
 function paintHand(c: Ctx): void {
   const fingers: ReadonlyArray<readonly [number, number, number, number, number]> = [
@@ -358,7 +318,6 @@ const paintBite = (seed: number) => (c: Ctx): void => {
 };
 
 const RECIPES: Readonly<Record<PropId, Recipe>> = {
-  pick: { w: 52, h: 58, ax: 26, ay: 50, q: 2.5, paint: paintPick },
   hand: { w: 72, h: 118, ax: 36, ay: 110, q: 2.2, paint: paintHand },
   burst: { w: 120, h: 120, ax: 60, ay: 60, q: 1.8, paint: paintBurst },
   rays: { w: 140, h: 140, ax: 70, ay: 70, q: 1.6, paint: paintRays },

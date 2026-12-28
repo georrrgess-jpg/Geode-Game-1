@@ -422,7 +422,8 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     c.globalCompositeOperation = 'lighter';
     put(c, warm, hx, hy, size * (1.1 + 0.5 * (1 - flare)), undefined, flare * 0.8);
     c.globalCompositeOperation = 'source-over';
-    if (s.stars) starBar(c, hx, hy + size * 0.5 + 12 * u, u, s.stars.from + (s.stars.to - s.stars.from) * smooth(seg(copy, 1.02, 1.5)), '#ffb62e', seg(copy, 0.6, 0.8));
+    // gone when the words come with their own row of stars
+    starBar(s, smooth(seg(copy, 1.02, 1.3)), seg(copy, 0.6, 0.8) * (1 - seg(copy, SHORT - 0.22, SHORT)), '#ffb62e');
   }
 
   /** Everything at one moment, without what flies about. */

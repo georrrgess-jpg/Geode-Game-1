@@ -581,7 +581,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         return say('Golden Geode!', `Pays ${GOLDEN_MULT}x coins. Aim for the middle!`);
       case 'buddy':
         // his own face, or the smith would seem to be the buddy
-        return { ...say('Meet your buddy', `His chips pay up to +${percent(buddyFullBonus(engine.state().chiselLevel))}% coins.`), buddy: v.buddyForm };
+        return { ...say('Meet your buddy', `His chips pay up to +${percent(buddyFullBonus(engine.state().chiselLevel))}% coins.`), buddy: engine.state().buddies.lead ?? undefined };
       case 'chest':
         if (engine.state().chestsReady <= 0) return null;
         return point('chest-btn', 'Chest ready!', 'Tap the chest for three prizes.');

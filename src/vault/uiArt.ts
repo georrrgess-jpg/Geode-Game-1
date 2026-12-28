@@ -2,6 +2,7 @@
 import { drawSprite, spriteUrl } from '../render/sprites';
 import { el } from '../ui/dom';
 import { drawSkinPortrait, skinImageUrl, whenStills } from './skinArt';
+import { SKIN_BOUNDS } from './skinBounds';
 import { starHalo, starShimmer } from './skinFx';
 import { MAX_STARS } from './stars';
 import { SKIN_RARITY, type SkinDef, type SkinRarity } from './types';
@@ -14,6 +15,9 @@ export const img = (src: string, cls: string): HTMLImageElement => {
   node.alt = '';
   node.draggable = false;
   node.decoding = 'async';
+  // without its picture a card keeps its colours and shape, not the browser's torn page
+  node.onerror = () => void (node.style.visibility = 'hidden');
+  node.onload = () => void (node.style.visibility = '');
   return node;
 };
 
@@ -44,6 +48,24 @@ export function paintSkin(ctx: CanvasRenderingContext2D, id: string, x: number, 
 
 export const rarityClass = (r: SkinRarity): string => `r-${r.toLowerCase()}`;
 
+/** The card face, and the part of it a skin may fill, in the same units. */
+const FACE = [100, 130] as const;
+const ROOM = [73, 98] as const;
+/** The share of its outline a well-filled skin covers: thin ones may stand a little over the room, full ones stay under it. */
+const FULL = 0.45;
+
+/** Lays a still over the card by what is drawn in it, so skins look equally large whatever their picture's margins. */
+function fitPic(pic: HTMLImageElement, id: string): void {
+  const [w, h, x, y, bw, bh, full] = SKIN_BOUNDS[id]?.[0] ?? [320, 320, 30, 20, 260, 280, FULL];
+  const even = Math.max(0.94, Math.min(1.09, Math.sqrt(FULL / full)));
+  const k = Math.min(ROOM[0] / bw, ROOM[1] / bh) * even;
+  const s = pic.style;
+  s.width = `${((w * k) / FACE[0]) * 100}%`;
+  s.height = `${((h * k) / FACE[1]) * 100}%`;
+  s.left = `${50 - (((x + bw / 2) * k) / FACE[0]) * 100}%`;
+  s.top = `${50 - (((y + bh / 2) * k) / FACE[1]) * 100}%`;
+}
+
 /**
  * A rarity card: backing, the skin, the rendered frame and its name. `locked` shows a silhouette,
  * `small` leaves the name off.
@@ -54,11 +76,14 @@ export function cardNode<T extends HTMLElement>(node: T, skin: SkinDef, locked =
   const face = el('span', 'vc-face');
   const pic = img(skinPic(skin.id), 'vc-pic');
   // the stills travel together and may still be on their way: until then the plain mallet stands in
-  if (!skinImageUrl(skin.id)) void whenStills().then(() => skinImageUrl(skin.id) && (pic.src = skinImageUrl(skin.id)));
-  face.append(el('i', 'vc-bg'), pic);
-  const frame = art(`frame-${skin.rarity.toLowerCase()}`);
-  // while a rarity has no rendered frame the style sheet draws one
-  face.append(frame ? img(frame, 'vc-frame') : el('i', 'vc-frame vc-rim'));
+  const place = (): void => {
+    if (!skinImageUrl(skin.id)) return;
+    pic.src = skinImageUrl(skin.id);
+    fitPic(pic, skin.id);
+  };
+  if (skinImageUrl(skin.id)) place();
+  else void whenStills().then(place);
+  face.append(el('i', 'vc-bg'), pic, img(art(`frame-${skin.rarity.toLowerCase()}`), 'vc-frame'));
   node.append(face);
   if (!small) node.append(el('span', 'vc-name', `<b></b><small>${SKIN_RARITY[skin.rarity].label}</small>`));
   const name = node.querySelector('.vc-name b');
@@ -77,3 +102,18 @@ export function load(url: string): HTMLImageElement {
   }
   return node;
 }
+
+/** A cut stone in the colours of a rarity (CSS: --lite, --mid, --edge). Every rarity has a cut of its own, so grey is enough to tell them apart. */
+const CUTS: Record<SkinRarity, string> = {
+  COMMON: '5,5 19,5 19,19 5,19',
+  RARE: '12,3 21,12 12,21 3,12',
+  EPIC: '12,2 20.500,7 20.500,17 12,22 3.500,17 3.500,7',
+  LEGENDARY: '7,3 17,3 22,9.500 12,22 2,9.500',
+  CELESTIAL: '12,1 14.600,8.600 22.500,8.700 16.200,13.500 18.500,21.200 12,16.700 5.500,21.200 7.800,13.500 1.500,8.700 9.400,8.600',
+  PRIMORDIAL: '13,1 18,6 23,9 19,14 20,22 12,19 6,23 5,15 1,11 7,8',
+};
+export const gemSvg = (r: SkinRarity, cls = ''): string => {
+  const cut = CUTS[r];
+  return `<svg class="vg ${rarityClass(r)} ${cls}" viewBox="0 0 24 24" aria-hidden="true"><polygon class="vg-a" points="${cut}"/>`
+    + `<g transform="translate(12 12) scale(.56) translate(-12 -12)"><polygon class="vg-b" points="${cut}"/></g><path class="vg-c" d="M7.500 9.500l3-3.500 2.500.5-4 4z"/></svg>`;
+};

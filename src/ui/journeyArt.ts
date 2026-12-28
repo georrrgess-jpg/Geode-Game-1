@@ -140,6 +140,16 @@ export function paintLand(node: HTMLElement, n: number): void {
   if (hasSprite(name)) void spriteArrived(name).then((late) => late && put(late));
 }
 
+/** The bank of cloud over a seam; without its picture the css draws one. */
+export function paintMist(node: HTMLElement): void {
+  // (a plain band stays behind the thick of the cloud: a picture that never comes must not lay the seam bare)
+  const band = 'linear-gradient(180deg, transparent 38%, #f4ead8 50%, #f4ead8 60%, transparent 72%)';
+  const put = (url: string): void => void (node.style.background = `url("${url}") 50% 0 / ${TILE_W}px 100% repeat-x, ${band}`);
+  const url = spriteUrl('land/mist');
+  if (url) put(url);
+  else if (hasSprite('land/mist')) void spriteArrived('land/mist').then((late) => late && put(late));
+}
+
 // ====================================================================== the bases
 export type BaseKind = 'stone' | 'tile' | 'crate' | 'hexagon' | 'pedestal' | 'crown';
 /** Their widths on the road, in CSS px. */

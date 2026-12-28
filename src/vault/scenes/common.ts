@@ -150,7 +150,7 @@ const scene: VaultScene = {
       frame(t, dt) {
         if (!begun) {
           begun = true;
-          if (!ended) s.sound('mineHit');
+          if (!ended) s.sound('skinCommon'); // the planks, the lid and the landing are all in it
         }
         s.dim(0.18 * clamp01(t / 0.5));
         fx.glow(s.x, s.ground + 4 * u, 120 * u, '#140702', 0.7, 0.24);
@@ -168,7 +168,6 @@ const scene: VaultScene = {
         if (!popped && t >= LID) {
           popped = true;
           if (!ended) {
-            s.sound('mineBreak');
             s.buzz(16);
             fx.burst(s.x, top, 12, ['#c9a26a'], 190 * u, 'spark');
           }
@@ -176,7 +175,6 @@ const scene: VaultScene = {
         if (!landed && t >= LAND) {
           landed = true;
           if (!ended) {
-            s.sound('skinCommon');
             for (const side of [-1, 1]) for (let i = 0; i < 5; i++) fx.emit({ kind: 'spark', x: s.x + side * 50 * u, y: s.ground - 48 * u, vx: side * (30 + Math.random() * 90) * u, vy: -Math.random() * 40 * u, drag: 3, color: '#c9a26a', size: (5 + Math.random() * 7) * u, life: 0.45 });
           }
         }

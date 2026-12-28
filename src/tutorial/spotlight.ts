@@ -4,6 +4,9 @@
  * card's buttons take input, so the control being taught is never blocked.
  */
 import { getCrystal } from '../data/catalog';
+import { buddyModule } from '../buddy/cast';
+import { buddyStands, drawBuddyModule, type BuddyShow } from '../buddy/draw';
+import { OLD_FORMS, type BuddyId } from '../buddy/roster';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
 import { drawSprite, sprite } from '../render/sprites';
@@ -44,7 +47,7 @@ export interface SpotScene {
   /** A crystal to show in place of the coach's face. */
   crystal?: string;
   /** The form of the buddy it tells of, in place of the coach's face. */
-  buddy?: number;
+  buddy?: BuddyId;
   /** A one-time tip: a small chip that sits exactly here, and a tap anywhere on it closes it. */
   band?: Box;
 }
@@ -65,6 +68,8 @@ const FEATHER = 16;
 /** The shade is all soft edges: half size is plenty and costs a quarter. */
 const SHADE_SCALE = 0.5;
 const FACE = 112;
+const STANDING: BuddyShow = { still: true };
+
 /** The smith's head in his picture, as parts of its side. */
 const HEAD = { x: 0.265, y: 0.25, size: 0.47 };
 
@@ -258,16 +263,23 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
     card.style.top = `${Math.round(best.y)}px`;
   };
 
-  const paintBuddy = (form: number): void => {
-    const name = `buddy/${form}-idle`;
-    const key = sprite(name) ? name : `${name}-drawn`;
+  /** The buddy on the bench, in his own parts; a drawn one until they are there, tried again every time. */
+  const paintBuddy = (id: BuddyId): void => {
+    const own = buddyModule(id);
+    const ready = own !== undefined && buddyStands(own);
+    const key = ready ? `buddy ${id}` : `buddy ${id} drawn`;
     if (key === faceKey) return;
     faceKey = key;
     face.clearRect(0, 0, FACE, FACE);
     face.save();
     face.scale(2, 2);
     try {
-      if (!drawSprite(face, name, 28, 36, 84)) drawBuddyPreview(face, form, 27, 34, 84, 0);
+      face.save();
+      face.translate(26, 53);
+      face.scale(0.53, 0.53);
+      const drawn = own !== undefined && drawBuddyModule(face, own, 'idle', 'idle', 1, 0, STANDING);
+      face.restore();
+      if (!drawn) drawBuddyPreview(face, Math.max(0, OLD_FORMS.findIndex((f) => f.id === id)), 27, 28, 62, 0);
     } catch {
       // The card works without its picture.
     }
@@ -275,7 +287,7 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
   };
 
   /** The smith of the title and the film, who blinks now and then, or the crystal or buddy being talked about. */
-  const paintFace = (crystal: string | undefined, buddy: number | undefined): void => {
+  const paintFace = (crystal: string | undefined, buddy: BuddyId | undefined): void => {
     if (buddy !== undefined) return paintBuddy(buddy);
     const blink = !crystal && time % 3.4 < 0.14;
     const key = crystal ?? (blink ? 'blink' : 'stand');

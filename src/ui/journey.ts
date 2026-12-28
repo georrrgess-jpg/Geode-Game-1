@@ -16,8 +16,8 @@ export interface JourneyView {
   /** Changes whenever something on it must be redrawn. */
   sign(): string;
   patch(): void;
-  /** It is on the screen now: stand where the player is. */
-  arrive(): void;
+  /** It is on the screen now: stand where the player is, or at the place somebody was sent to. */
+  arrive(tier?: number): void;
   /** Something can be collected here. */
   waits?(): boolean;
 }
@@ -28,6 +28,8 @@ export const journeySheet: SheetFactory = (ctx) => {
   const views: JourneyView[] = [createPlaces(ctx), createLevels(ctx)];
   let at = 0;
   let signs: string[] = [];
+  /** The place the page was opened for, until it is shown. */
+  let sentTo: number | undefined;
 
   const mark = (): void => {
     const waits = !!views[1]!.waits?.();
@@ -38,7 +40,8 @@ export const journeySheet: SheetFactory = (ctx) => {
     views.forEach((v, k) => (v.node.hidden = k !== i));
     if (ctx.page.el.dataset.drawer) ctx.page.el.dataset.drawer = KINDS[i];
     views[i]!.patch();
-    views[i]!.arrive();
+    views[i]!.arrive(sentTo);
+    sentTo = undefined;
     mark();
   };
 
@@ -76,7 +79,8 @@ export const journeySheet: SheetFactory = (ctx) => {
       ctx.sound.ui('tabTick');
       show(i);
     },
-    arrive(kind) {
+    arrive(kind, opts) {
+      sentTo = opts.tier;
       const to = Math.max(0, KINDS.indexOf(kind));
       if (ctx.page.tab() === to) return show(to);
       ctx.page.tab(to);

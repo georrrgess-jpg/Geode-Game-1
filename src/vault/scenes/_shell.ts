@@ -51,11 +51,38 @@ const boulder = (): HTMLCanvasElement => (plain ??= canvas(PX, PX, (c) => {
 
 export const restPicture = (): CanvasImageSource => sprite('vault/roll_rest') ?? boulder();
 
-/** The light in the seam, in one colour with a white heart. */
+/** The seam of a Primordial: this colour stands for a line of its own, see `chargeSeam`. Its light is gold. */
+export const EMBER = '#ff4a3d';
+export const GOLD = '#ffc53f';
+
+/** White-hot in the middle, then gold, an ember edge, and burnt black where it has eaten into the stone. */
+function chargeSeam(ctx: Ctx, pic: CanvasImageSource, size: number): void {
+  const layer = canvas(size, size, () => undefined);
+  const c = layer.getContext('2d');
+  if (!c) return;
+  ctx.clearRect(0, 0, size, size);
+  for (const [color, wide] of [['#120300', 0.02], [EMBER, 0.0135], [GOLD, 0.0075], ['#ffffff', 0]] as const) {
+    c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, size, size);
+    const n = wide ? 14 : 1;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      c.drawImage(pic, Math.cos(a) * wide * size, Math.sin(a) * wide * size, size, size);
+    }
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = color;
+    c.fillRect(0, 0, size, size);
+    ctx.drawImage(layer, 0, 0);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** The light in the seam, in one colour with a white heart. Of the ember seam only the resting picture is ever asked for. */
 export function tintSeam(ctx: Ctx, pic: CanvasImageSource, size: number, color: string, sx = 0, sy = 0, cell = 0): void {
   const take = (): void => (cell ? ctx.drawImage(pic, sx, sy, cell, cell, 0, 0, size, size) : ctx.drawImage(pic, 0, 0, size, size));
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
+  if (color === EMBER && !cell) return chargeSeam(ctx, pic, size);
   ctx.clearRect(0, 0, size, size);
   take();
   ctx.globalCompositeOperation = 'source-in';

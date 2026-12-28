@@ -143,7 +143,7 @@ test('Now: the finished rows are the buttons, once each, and the list stands sti
 test('Pass: seven tiles or so, a chosen prize, one button for all that is ready', async ({ page }) => {
   const errors = await boot(page, waitingSave());
   await press(page, 'nav-goals');
-  await press(page, 'goals-tab-pass');
+  await page.getByTestId('goals-tab-pass').click(); // (waits until the page has slid in)
   await expect(page.getByTestId('pass-chosen')).toBeVisible();
   const tiles = page.locator('.ps-tile');
   expect(await tiles.count()).toBeLessThanOrEqual(9);
