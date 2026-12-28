@@ -56,8 +56,7 @@ export function rewardStage(kind: 'chest' | 'gift' | 'honour'): RewardStage {
   const node = el('div', `rs is-${kind}`);
   const room = el('div', 'rs-box');
   const table = el('span', 'rs-table');
-  table.append(spriteImg('chest/stage_table', 'rs-table-art', hasSprite('chest/stage_table') ? '' : drawnTable()));
-  table.classList.toggle('is-drawn', !hasSprite('chest/stage_table'));
+  table.append(spriteImg('chest/stage_table', 'rs-table-art', drawnTable()));
   const show = el('div', 'rs-show');
   const back = el('div', 'rs-back');
   const cone = el('i', 'rs-cone');
@@ -289,7 +288,7 @@ export type ParcelPart = 'closed' | 'open' | 'lid';
 /** One of the week's parcels, shut or open, or the lid on its own. */
 export function parcelPicture(day: number, part: ParcelPart): HTMLElement {
   const name = `gift/${day}_${part}`;
-  const node = el('span', `rs-parcel is-${part}`);
+  const node = el('span', `rs-parcel is-${part}${day === 4 ? ' is-teal' : ''}`);
   if (hasSprite(name)) node.append(spriteImg(name, 'rs-parcel-art', part === 'lid' ? '' : giftIcon()));
   else {
     // no picture of it: the icon stands for them all
@@ -448,8 +447,8 @@ export function prizeWords(r: Reward, tier: number): [string, string] {
  * beside the chest. x from the middle, y from the middle of the table top, in u. More than five need the tray.
  */
 const SPOTS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
-  [], [[0, 44]], [[-52, 44], [52, 44]], [[-88, 42], [88, 42], [0, 42]], [[-111, 36], [-37, 36], [37, 36], [111, 36]],
-  [[-128, -8], [128, -8], [-60, 46], [60, 46], [0, 46]],
+  [], [[0, 44]], [[-52, 44], [52, 44]], [[-88, 42], [88, 42], [0, 42]], [[-114, 36], [-38, 36], [38, 36], [114, 36]],
+  [[-132, -14], [132, -14], [-62, 46], [62, 46], [0, 46]],
 ];
 export const TABLE_HOLDS = SPOTS.length - 1;
 
