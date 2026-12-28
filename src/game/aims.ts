@@ -169,9 +169,8 @@ export function createAimKeeper(): AimKeeper {
 /** Every so many rocks the bench has a word to say. It pays nothing. */
 export const ROUND_ROCKS = 500;
 const ROUND_LINES = [
-  'The hammer remembers every one', 'Laid in a row they would leave the valley', 'The broom has asked for a raise',
-  'Somewhere a mountain feels lighter', 'That is a fair little hill of shells', 'Your buddies counted twice to be sure',
-  'Enough pebbles for a garden path', 'The bench has never creaked once',
+  'The hammer remembers each', 'A row across the valley', 'The broom wants a raise', 'Some mountain feels lighter',
+  'A fair little hill of shells', 'Your buddies counted twice', 'Enough for a garden path', 'The bench never creaked',
 ] as const;
 /** The word for a round number passed since `before`; null for none. */
 export function roundRocks(before: number, now: number): { title: string; text: string } | null {

@@ -131,5 +131,6 @@ describe('round numbers of rocks', () => {
     expect(roundRocks(1_000, 1_001)).toBeNull();
     expect(roundRocks(1_499, 1_503)?.title).toBe('1,500 rocks!');
     expect(roundRocks(5_000, 0)).toBeNull();
+    for (let n = 1_000; n <= 6_000; n += ROUND_ROCKS) expect(roundRocks(n - 1, n)!.text.length).toBeLessThanOrEqual(28);
   });
 });

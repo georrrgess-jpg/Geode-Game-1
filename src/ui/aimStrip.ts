@@ -1,5 +1,5 @@
 /** The long aim, in the slot of the way to the next place once there is no next place (aims.ts). It says one thing and
- *  leads to where that is done. In a long quiet stretch it is named once on the goal bar, before the last place too. */
+ *  leads to where that is done. Before that, a long quiet stretch has it named once on the goal bar. */
 import { MAX_TIER } from '../data/catalog';
 import { aimShare, createAimKeeper, type Aim } from '../game/aims';
 import { formatNum } from '../shared/theme';
@@ -43,6 +43,7 @@ export function createAimStrip({ engine }: UiContext, open: (kind: DrawerKind, o
   let done: Aim | null = null;
   let doneFor = 0;
   let quiet = 0;
+  let lookedAt = 0;
   let wait = 0;
   let said = '';
   let drawn = '';
@@ -67,13 +68,16 @@ export function createAimStrip({ engine }: UiContext, open: (kind: DrawerKind, o
   const fill = node.querySelector<HTMLElement>('.ns-fill')!;
   const pic = node.querySelector<HTMLElement>('.ns-pic')!;
 
-  // one line on the bar, once for each aim, and only when nothing else has happened for a good while
+  // one line on the bar, once: when the last place opens, and before that when nothing has happened for a good while
   urgent(() => {
-    if (!aim || done || engine.state().unlockedTier < TELL_FROM || (all <= 0 && quiet < QUIET)) return null;
+    // (under a card or a menu nobody could read it)
+    if (!aim || done || performance.now() - lookedAt > 250 || engine.state().unlockedTier < TELL_FROM || (all <= 0 && (quiet < QUIET || !node.hidden))) return null;
     const a = aim;
     return {
-      id: all > 0 ? `all-open-${opened}` : `aim-${a.id}`, rank: RANK.goal - 0.5, icon: () => (a.place ? mapIcon() : trophyIcon()),
-      label: all > 0 ? 'Every place is open. Next:' : 'Nearly yours', text: a.text, ratio: aimShare(a), go: () => go(a, false),
+      id: all > 0 ? `all-open-${opened}` : `aim-${a.id}`, rank: all > 0 ? RANK.place + 1 : RANK.goal - 0.5, icon: () => (a.place ? mapIcon() : trophyIcon()),
+      label: all > 0 ? 'Every place is open' : 'Nearly yours',
+      // the aim itself stands right below by then
+      text: all > 0 ? 'Now finish what waits there' : a.text, ratio: all > 0 ? undefined : aimShare(a), go: () => go(a, false),
     };
   });
 
@@ -95,6 +99,7 @@ export function createAimStrip({ engine }: UiContext, open: (kind: DrawerKind, o
   return {
     node,
     update(dt) {
+      lookedAt = performance.now();
       quiet += dt;
       all -= dt;
       doneFor -= dt;
