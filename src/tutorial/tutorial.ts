@@ -506,8 +506,10 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   const tipWanted = (v: RenderView, resting: boolean): TipId | null => {
     const s = engine.state();
     const seen = s.tips ?? [];
-    const ready = v.phase === 'IDLE' || v.phase === 'FEVER';
-    const calm = v.phase === 'IDLE' && !v.recutOffer;
+    // a great rock under blows, with its timed weak spots, is no moment for the menus
+    const smashing = v.megaSpots !== null || (v.geode.isMega && v.geode.hitsDone > 0);
+    const ready = isReady(v) && !smashing;
+    const calm = v.phase === 'IDLE' && !v.recutOffer && !smashing;
     const test: Array<[TipId, () => boolean]> = [
       // the find gets its fanfare first
       ['recut', () => offered > RECUT_TIP_AFTER && find('recut-go') !== null],
@@ -645,7 +647,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
 
   const runNudge = (dt: number, v: RenderView): void => {
     idle += dt;
-    if (idle < IDLE_NUDGE || v.phase !== 'IDLE' || v.recutOffer) return nudge.hide();
+    if (idle < IDLE_NUDGE || v.megaSpots || v.phase !== 'IDLE' || v.recutOffer) return nudge.hide();
     for (const [testid, label] of nudgeTargets()) {
       const box = holeOn(testid, 0);
       if (box) return nudge.show(box, label, testid === 'goal-pill', testid === 'crack-btn' ? null : holeOn('crack-btn', 0));
