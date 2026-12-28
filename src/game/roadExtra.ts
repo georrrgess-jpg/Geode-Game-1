@@ -20,7 +20,7 @@ export interface RoadStop {
 }
 
 export const ROAD_STOPS: readonly RoadStop[] = [
-  { level: 42, what: 'egg', name: 'A place egg' },
+  { level: 42, what: 'egg', name: 'A new egg' },
   { level: 44, what: 'skin', name: 'Pocket Jungle', skin: 'terrarium' },
   { level: 47, what: 'bench', name: 'Your seventh bench', era: 6 },
   { level: 50, what: 'forge', name: 'A forge step', chests: 1 },

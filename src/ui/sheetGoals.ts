@@ -1,287 +1,420 @@
-/** Goals: the three treasures waiting to be collected, the quests in hand and what comes after them. */
-import { dailyRewards, goalFor, levelRewards } from '../data/rewards';
-import { MEGA_EVERY } from '../game/balance';
+/**
+ * Goals: two tabs. "Now" holds three goals and the three tasks of today, each a row that turns gold and is then its
+ * own button; "Pass" is the stamp card (pass/ui.ts). Rows are built once and only patched while the page is open.
+ */
 import { formatNum } from '../shared/theme';
-import type { GoalType, GoalView, Reward } from '../shared/types';
-import { paintChest } from './art';
-import { burst, button, centreIn, el, flyIcons, pop } from './dom';
+import type { GoalType, Reward } from '../shared/types';
+import { firstGoal } from '../game/firstGoals';
+import { waitingCounts } from '../game/waiting';
+import { spriteUrl } from '../render/sprites';
+import { HAND } from '../tutorial/hand';
+import { animate, burst, button, centreIn, el, flyIcons, reducedMotion, setClass, setText, slam, type UiContext } from './dom';
 import type { SheetFactory } from './drawers';
-import type { FirstGoal } from '../game/firstGoals';
-import { FIRST_HOW, FIRST_ICON, goalNow } from './goalNow';
+import { FIRST_HOW, FIRST_ICON } from './goalNow';
 import {
-  checkIcon, coinIcon, flameIcon, gemIcon, geodeIcon, goalsIcon, hammerIcon, hammersIcon, starIcon, crystalsIcon,
-  trophyIcon,
+  checkIcon, chevronIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, giftIcon, goalsIcon,
+  hammerIcon, starIcon, streakIcon,
 } from './icons';
-import { badge, bar, divider, medal } from './kit';
-import { passPart } from '../pass/ui';
-import { rankAt, rankBadge } from './sheetRoad';
-import { parcelPicture } from './rewardScene';
+import { button as kitButton, stateLine } from './kit';
+import { passPart, stampIcon, TASK_ICON } from '../pass/ui';
+import { PASS_OPEN_LEVEL } from '../pass/data';
 import { rewardTile } from './text';
 import './goals.css';
 
+/** A rock out of its pack once that is there, the plain one until then. */
+const picture = (name: string) => (): string => {
+  const url = spriteUrl(name);
+  return url ? `<img class="ico" alt="" draggable="false" src="${url}">` : geodeIcon();
+};
+
 export const GOAL_ICON: Record<GoalType, () => string> = {
-  crack: geodeIcon, perfect: goalsIcon, jackpot: starIcon, rare: crystalsIcon, streak: flameIcon, upgrade: hammerIcon,
-  mega: hammersIcon, fever: flameIcon, recut: crystalsIcon, coins: coinIcon,
+  crack: geodeIcon, perfect: goalsIcon, jackpot: () => starIcon(), rare: picture('geode/1-rare'), streak: streakIcon, upgrade: hammerIcon,
+  mega: picture('geode/1-golden'), fever: flameIcon, recut: crystalsIcon, coins: coinIcon,
 };
 
-/** One plain line that tells the player how to move each goal forward. */
-const HOW: Record<GoalType, string> = {
-  crack: 'Tap CRACK to split geodes',
-  perfect: 'Stop the sweep in the green window',
-  jackpot: 'Stop the sweep on the gold bar',
-  rare: 'Fortune brings rarer geodes',
-  streak: 'Land Perfect hits back to back',
-  upgrade: 'Buy from the cards above CRACK',
-  mega: `Every ${MEGA_EVERY}th rock is a Mega Geode`,
-  fever: 'Keep cracking to fill the fever bar',
-  recut: 'Take a re-cut on a great crystal',
-  coins: 'Every coin you earn counts',
-};
+// ====================================================================== the moment something big is collected
+export interface Haul {
+  /** What the prize was for: it is stamped as a medal first. Without it the prizes come at once. */
+  medal?: string;
+  title: string;
+  rewards: readonly Reward[];
+  tier: number;
+  /** Where a prize flies to in the end; null where the screen shows no purse for it. */
+  purse(kind: Reward['kind']): Element | null;
+}
+const HAUL_MS = 1400;
 
-const ratioOf = (g: GoalView): number => Math.min(1, g.progress / Math.max(1, g.def.target));
+/** The medal is struck, the prize leaps out of it and leaves for its purse: 1.4 s, and nothing waits for it. */
+export function showHaul(ui: Pick<UiContext, 'root' | 'sound'> & { fx: HTMLElement }, h: Haul): void {
+  const { fx } = ui;
+  fx.querySelector('.gm-haul')?.remove();
+  const node = el('div', `gm-haul${h.medal ? ' has-medal' : ''}`, `<i class="gm-shade"></i><i class="gm-rays"></i><i class="gm-ring"></i>${
+    h.medal ? `<span class="gm-medal is-big"><i class="gm-ribbon"></i><span class="gm-pic">${h.medal}</span></span>` : ''
+  }<strong></strong><div class="gm-prizes" style="--n:${Math.min(4, h.rewards.length)}">${h.rewards.slice(0, 4).map((r) => {
+    const t = rewardTile(r, h.tier);
+    return `<span>${t.icon}<b>${t.short}</b></span>`;
+  }).join('')}</div>`);
+  const word = node.querySelector('strong')!;
+  word.textContent = h.title;
+  node.setAttribute('role', 'status');
+  fx.appendChild(node);
+  const ease = 'cubic-bezier(.2,.9,.3,1)';
+  const start = h.medal ? 420 : 0;
+  const medal = node.querySelector<HTMLElement>('.gm-medal');
+  if (medal) {
+    // brass is heavy: it hangs, falls, and stands still
+    animate(medal, [
+      { transform: 'translateY(-26px) scale(1.5)', opacity: 0 }, { transform: 'translateY(-30px) scale(1.56)', opacity: 1, offset: 0.55 },
+      { transform: 'translateY(0) scale(.96)', offset: 0.86 }, { transform: 'none' },
+    ], { duration: 330, easing: 'ease-in' });
+    animate(node.querySelector('.gm-ring')!, [{ transform: 'scale(.4)', opacity: 0.95 }, { transform: 'scale(1.7)', opacity: 0 }],
+      { duration: 460, delay: 285, easing: ease });
+    window.setTimeout(() => {
+      const c = centreIn(ui.root, medal);
+      burst(fx, c.x, c.y, ['#FFF0B4', '#FFC53F', '#FFB46B'], 18, 96);
+    }, reducedMotion() ? 0 : 290);
+  }
+  slam(word, { delay: h.medal ? 240 : 0 });
+  const prizes = [...node.querySelectorAll<HTMLElement>('.gm-prizes > span')];
+  prizes.forEach((p, i) => animate(p, [
+    { transform: `translateY(${h.medal ? 96 : 40}px) scale(.2)`, opacity: 0 }, { transform: 'translateY(-16px) scale(1.12)', opacity: 1, offset: 0.62 },
+    { transform: 'none', opacity: 1 },
+  ], { duration: 340, delay: start + i * 60, easing: 'ease-out', fill: 'backwards' }));
+  window.setTimeout(() => {
+    prizes.forEach((p, i) => {
+      const r = h.rewards[i]!;
+      const to = h.purse(r.kind);
+      if (to && node.isConnected) flyIcons(fx, centreIn(ui.root, p), centreIn(ui.root, to), rewardTile(r, h.tier).icon, 6);
+    });
+    const out = animate(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' });
+    if (out) out.onfinish = () => node.remove();
+    else window.setTimeout(() => node.remove(), 500);
+  }, HAUL_MS - 220);
+}
+
+// ====================================================================== a row
+/** What a row shows; everything in it can change while it stays the same row. */
+interface RowData {
+  /** Another one: the row turns over to it. */
+  key: string;
+  icon(): string;
+  title: string;
+  have: number;
+  need: number;
+  prize: string;
+  amount: string;
+  /** The prize in words, for those who listen. */
+  says: string;
+  big?: boolean;
+  ready: boolean;
+  /** Finished and collected: nothing left to do here. */
+  done?: boolean;
+}
+
+interface Row {
+  node: HTMLElement;
+  set(d: RowData): void;
+}
+
+const FLIP_MS = 200;
+
+function makeRow(cls: string, id: string, claimId: string, take: (from: { x: number; y: number }) => void, root: () => HTMLElement): Row {
+  const node = el('li', `gw-row ${cls}`,
+    `<div class="gw-face"><span class="gm-medal"><i class="gm-ribbon"></i><span class="gm-pic"></span></span>
+      <div class="gw-body"><h3></h3><div class="gw-line"><span class="gw-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></span><small></small></div></div>
+      <span class="gw-prize"><span></span><b></b></span></div>`, id);
+  const q = <T extends Element>(s: string): T => node.querySelector<T>(s)!;
+  const face = q<HTMLElement>('.gw-face');
+  const pic = q('.gm-pic');
+  const title = q('h3');
+  const track = q('.gw-bar');
+  const fill = q<HTMLElement>('.gw-bar i');
+  const count = q<HTMLElement>('small');
+  const prize = q('.gw-prize');
+  const prizePic = q('.gw-prize > span');
+  const amount = q('.gw-prize b');
+  let hit: HTMLButtonElement | null = null;
+  let was: RowData | null = null;
+  let picHtml = '';
+
+  const write = (d: RowData): void => {
+    const html = d.done ? checkIcon() : d.icon();
+    if (html !== picHtml) pic.innerHTML = picHtml = html;
+    setText(title, d.title);
+    const p = d.done ? 1 : Math.max(0, Math.min(1, d.have / Math.max(1, d.need)));
+    fill.style.transform = `translateX(${(p * 100 - 100).toFixed(2)}%)`;
+    track.setAttribute('aria-valuenow', String(Math.round(p * 100)));
+    // the title already says how many it takes: the count begins with the first one
+    setText(count, d.ready || d.done || d.need <= 1 || d.have <= 0 ? '' : `${formatNum(Math.min(d.have, d.need))} of ${formatNum(d.need)}`);
+    if (was?.prize !== d.prize || was?.key !== d.key) prizePic.innerHTML = d.prize;
+    setText(amount, d.amount);
+    prize.setAttribute('aria-label', d.says);
+    setClass(node, 'is-big', !!d.big);
+    setClass(node, 'is-ready', d.ready);
+    setClass(node, 'is-done', !!d.done);
+    if (d.ready && !hit) {
+      hit = button('gw-hit', '', claimId, () => take(centreIn(root(), prize)));
+      node.appendChild(hit);
+    } else if (!d.ready && hit) {
+      hit.remove();
+      hit = null;
+    }
+    hit?.setAttribute('aria-label', `Collect ${d.says}: ${d.title}`);
+    was = d;
+  };
+
+  return {
+    node,
+    set(d) {
+      if (!was || was.key === d.key || !node.isConnected) return write(d);
+      // the next goal comes round on the same card
+      const out = animate(face, [{ transform: 'rotateX(0)' }, { transform: 'rotateX(88deg)' }], { duration: FLIP_MS / 2, easing: 'ease-in', fill: 'forwards' });
+      if (!out) return write(d);
+      was = d;
+      out.onfinish = () => {
+        write(d);
+        out.cancel();
+        animate(face, [{ transform: 'rotateX(-88deg)' }, { transform: 'rotateX(0)' }], { duration: FLIP_MS / 2, easing: 'ease-out' });
+      };
+    },
+  };
+}
+
+// ====================================================================== the page
+/** The tab the next opening should show; news on the goal bar may ask for the pass. */
+let wanted = 0;
+export const openAt = (tab: 0 | 1): void => void (wanted = tab);
 
 export const goalsSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
+  let now: HTMLElement | null = null;
+  let tab = 0;
+  /** What was ready when the page opened: the big button keeps its room as long as the page is open. */
+  let offered = 0;
+  let visits = 0;
+  const scroll = [0, 0];
 
-  const chips = (rewards: Reward[], tier: number): string =>
-    rewards
-      .map((r) => {
-        const t = rewardTile(r, tier);
-        return `<span class="gl-chip">${t.icon}<b>${t.short}</b></span>`;
-      })
-      .join('');
+  const purse = (kind: Reward['kind']): Element | null => (kind === 'coins' ? ctx.root.querySelector('.coin-pill') : null);
+  const haul = (title: string, rewards: readonly Reward[], medal?: string): void =>
+    showHaul(ctx, { title, rewards, medal, tier: engine.state().selectedTier, purse });
+  const pass = passPart(ctx, haul);
 
-  const claim = (slot: number, from: { x: number; y: number }): void => {
+  // ---------------------------------------------------------------- collecting
+  const takeGoal = (slot: number): void => {
+    const view = engine.goals()[slot];
+    if (!view?.done) return;
     const rewards = engine.claimGoal(slot);
     if (!rewards) return;
     sound.ui('claim');
-    burst(ctx.fx, from.x, from.y, ['#FFD23F', '#FFF4DC', '#7CF29C', '#FFB347'], 34, 120);
-    cheer('Quest complete!', rewards);
-    const wallet = ctx.root.querySelector('.sheet .wallet');
-    if (wallet && rewards.some((r) => r.kind === 'gems')) flyIcons(ctx.fx, from, centreIn(ctx.root, wallet), gemIcon(), 8);
-    const coins = ctx.root.querySelector('.coin-pill');
-    if (coins && rewards.some((r) => r.kind === 'coins')) flyIcons(ctx.fx, from, centreIn(ctx.root, coins), coinIcon(), 9);
+    haul(view.def.title, rewards, GOAL_ICON[view.def.type]());
     ctx.refresh();
-    const fresh = ctx.find(`goal-card-${slot}`);
-    if (fresh) {
-      fresh.classList.add('is-fresh');
-      pop(fresh, 1.05, 420);
+  };
+
+  /** Stamps fly to the pass: its word is right there in the tabs. */
+  const takeTask = (id: string, from: { x: number; y: number }): void => {
+    const stamps = engine.pass.collect(id);
+    if (!stamps) return;
+    sound.ui('passClaim');
+    burst(ctx.fx, from.x, from.y, ['#FFC53F', '#FFF0B4', '#2CC4B0'], 16, 60);
+    const to = ctx.page.el.querySelector('[data-testid="goals-tab-pass"]');
+    if (to) flyIcons(ctx.fx, from, centreIn(ctx.root, to), stampIcon(), 5);
+    ctx.refresh();
+  };
+
+  const collectAll = (): void => {
+    const got: Reward[] = [];
+    let medal = '';
+    let done = 0;
+    for (const g of engine.goals()) {
+      if (!g.done) continue;
+      const rewards = engine.claimGoal(g.slot);
+      if (!rewards) continue;
+      done++;
+      medal ||= GOAL_ICON[g.def.type]();
+      for (const r of rewards) {
+        const same = got.find((x) => x.kind === r.kind);
+        if (same) same.amount += r.amount;
+        else got.push({ ...r });
+      }
+    }
+    for (const q of engine.pass.view().quests) {
+      if (!q.ready) continue;
+      const prize = ctx.find(`pass-quest-${q.id}`)?.querySelector('.gw-prize');
+      takeTask(q.id, centreIn(ctx.root, prize ?? collect.node));
+    }
+    if (got.length) {
+      sound.ui('claim');
+      haul(done > 1 ? `${done} goals done` : 'Goal done', got, medal);
+    }
+    ctx.refresh();
+  };
+
+  // ---------------------------------------------------------------- the parts of "Now"
+  const collect = { node: el('div', 'gw-collect'), shown: '' };
+  collect.node.hidden = true;
+  const goalList = el('ol', 'gw-list');
+  const goalRows: Row[] = [];
+  const first = { node: el('div', 'gw-first', '', 'first-goal'), key: '' };
+  const todayBox = el('section', 'gw-today', '<h3 class="gw-head">Today</h3>');
+  const taskList = el('ol', 'gw-list is-tasks');
+  todayBox.appendChild(taskList);
+  const tasks = new Map<string, Row>();
+  let taskKey = '';
+  const foot = el('div', 'gw-foot');
+  let footKey = '';
+
+  const syncCollect = (): void => {
+    const c = waitingCounts(engine.state());
+    const ready = c.goals + c.tasks;
+    const say = !offered ? '' : ready ? (ready > 1 ? `Collect all, ${ready}` : 'Collect') : 'All collected';
+    if (say === collect.shown) return;
+    collect.shown = say;
+    collect.node.hidden = !say;
+    collect.node.replaceChildren(...(!say ? [] : ready
+      ? [kitButton({ kind: 'claim', label: say, testid: 'goals-collect', onClick: collectAll })]
+      : [stateLine(say)]));
+  };
+
+  /** The first ten goals of a new game come one at a time, large, with a hand that shows what to do. */
+  const syncFirst = (): boolean => {
+    const g = firstGoal(engine.state());
+    const have = g ? Math.min(g.have, g.need) : 0;
+    const key = g ? `${g.id}|${g.title}|${have}` : '';
+    if (key !== first.key) {
+      first.key = key;
+      first.node.innerHTML = !g ? '' : `<span class="gw-show">${FIRST_ICON[g.id]()}<i>${HAND}</i></span>
+        <div class="gw-body"><h3>${g.title}</h3><p>${FIRST_HOW[g.id]}</p>${g.need > 1
+          ? `<div class="gw-line"><span class="gw-bar"><i style="transform:translateX(${((have / g.need) * 100 - 100).toFixed(1)}%)"></i></span><small>${have} of ${g.need}</small></div>` : ''}</div>`;
+    }
+    first.node.hidden = !g;
+    return !!g;
+  };
+
+  const syncGoals = (alone: boolean): void => {
+    const s = engine.state();
+    for (const g of engine.goals()) {
+      let row = goalRows[g.slot];
+      if (!row) {
+        row = goalRows[g.slot] = makeRow('is-goal', `goal-card-${g.slot}`, `goal-claim-${g.slot}`, () => takeGoal(g.slot), () => ctx.root);
+        goalList.appendChild(row.node);
+      }
+      const tiles = g.def.rewards.map((r) => rewardTile(r, s.selectedTier));
+      row.set({
+        key: String(s.goals[g.slot]?.index), icon: GOAL_ICON[g.def.type], title: g.def.title, have: g.progress, need: g.def.target,
+        prize: tiles[0]!.icon, amount: tiles[0]!.short, says: tiles.map((t) => t.label).join(' and '), big: g.def.big, ready: g.done,
+      });
+      // while the first ten goals run, only a big prize that waits stands beside them
+      row.node.hidden = alone && !g.done;
+    }
+    goalList.hidden = alone && !engine.goals().some((g) => g.done);
+  };
+
+  const syncToday = (): void => {
+    const v = engine.pass.view();
+    todayBox.hidden = !v.open;
+    const key = v.quests.map((q) => q.id).join();
+    if (key !== taskKey) {
+      taskKey = key;
+      tasks.clear();
+      taskList.replaceChildren(...v.quests.map((q) => {
+        const row = makeRow('is-task', `pass-quest-${q.id}`, `task-claim-${q.id}`, (from) => takeTask(q.id, from), () => ctx.root);
+        tasks.set(q.id, row);
+        return row.node;
+      }));
+    }
+    for (const q of v.quests) {
+      tasks.get(q.id)?.set({
+        key: q.id, icon: TASK_ICON[q.id] ?? geodeIcon, title: q.title, have: q.progress, need: q.target, prize: stampIcon(), amount: String(q.xp),
+        says: `${q.xp} stamps`, ready: q.ready, done: q.done,
+      });
     }
   };
 
-  /** The reward, held up high for a moment: rays, the prize and what it was for. */
-  const cheer = (title: string, rewards: Reward[]): void => {
-    const tier = engine.state().selectedTier;
-    ctx.fx.querySelector('.gq-cheer')?.remove();
-    const node = el('div', `gq-cheer${rewards.length > 2 ? ' is-many' : ''}`, `<i></i><strong>${title}</strong><div>${rewards.map((r) => {
-      const t = rewardTile(r, tier);
-      return `<span>${t.icon}<b>${t.short}</b></span>`;
-    }).join('')}</div>`);
-    ctx.fx.appendChild(node);
-    const middle = centreIn(ctx.root, ctx.root.querySelector<HTMLElement>('.sheet') ?? ctx.root);
-    burst(ctx.fx, middle.x, middle.y, ['#FFD23F', '#FFF4DC', '#7CF29C', '#57E6D2'], 40, 190);
-    setTimeout(() => node.remove(), 1500);
-  };
-
-  const pass = passPart(ctx, cheer);
-
-  const prizes = (goal: GoalView, tier: number): string =>
-    goal.def.rewards.map((r) => {
-      const t = rewardTile(r, tier);
-      return `<span class="gq-prize">${t.icon}<b>${t.short}</b></span>`;
-    }).join('');
-
-  /** The Claim button of a quest. Until it can be pressed there is none: the meter says how far it is. */
-  const take = (goal: GoalView, tier: number): HTMLButtonElement[] => {
-    if (!goal.done) return [];
-    const b = button(
-      'gq-take is-ready can-buy btn btn-gold',
-      '<em>Claim</em>',
-      `goal-claim-${goal.slot}`,
-      () => claim(goal.slot, centreIn(ctx.root, b)),
-    );
-    b.setAttribute('aria-label', `Claim: ${goal.def.rewards.map((r) => rewardTile(r, tier).label).join(' and ')}`);
-    return [b];
-  };
-
-  /** Short quests are counted out pip by pip; long ones fill a bar. */
-  const meter = (progress: number, target: number): HTMLElement => {
-    const have = Math.min(progress, target);
-    const box = el('div', 'gq-meter');
-    if (target <= 10) {
-      const pips = el('ol', 'gq-pips', Array.from({ length: target },
-        (_, i) => `<li class="${i < have ? 'is-on' : i === have ? 'is-next' : ''}"></li>`).join(''));
-      pips.setAttribute('aria-hidden', 'true');
-      box.appendChild(pips);
+  const syncFoot = (): void => {
+    const s = engine.state();
+    const gift = engine.daily().claimable;
+    const key = gift ? 'gift' : s.artisanLevel >= PASS_OPEN_LEVEL ? 'new' : 'soon';
+    if (key === footKey) return;
+    footKey = key;
+    if (key === 'gift') {
+      foot.replaceChildren(button('gw-gift', `${giftIcon()}<b>Your gift is ready</b>${chevronIcon()}`, 'goals-gift', () => ctx.rewards.daily()));
     } else {
-      box.appendChild(bar(have / Math.max(1, target), { tone: 'gold' }).node);
+      foot.innerHTML = `<p>${key === 'new' ? 'New tasks tomorrow' : `Daily tasks open at level ${PASS_OPEN_LEVEL}`}</p>`;
     }
-    box.appendChild(el('b', '', `${formatNum(have)} / ${formatNum(target)}`));
-    return box;
   };
 
-  const dialFor = (goal: GoalView): HTMLElement => {
-    const dial = el('span', 'gq-dial');
-    dial.style.setProperty('--p', `${ratioOf(goal) * 360}deg`);
-    dial.appendChild(medal(GOAL_ICON[goal.def.type](), 'md', goal.done ? 'is-lit' : ''));
-    dial.appendChild(el('i', '', goal.done ? checkIcon() : `${Math.floor(ratioOf(goal) * 100)}%`));
-    return dial;
+  // ---------------------------------------------------------------- both tabs
+  const syncDot = (): void => {
+    const c = waitingCounts(engine.state());
+    // one dot at most, on the tab that is not open
+    ctx.page.dot(tab !== 0 && c.goals + c.tasks > 0 ? 0 : tab !== 1 && c.prizes > 0 ? 1 : null);
   };
 
-  /** One of the first ten of a new game. It pays nothing by itself, so the thing to do stands on the stage. */
-  const firstCard = (goal: FirstGoal): HTMLElement => {
-    const li = el('li', 'gq-card is-hero is-first', '', 'goal-card-first');
-    li.appendChild(badge('Do this next', 'green', 'kit-flag'));
-    li.appendChild(el('div', 'gq-show', `<i class="gq-rays"></i><span class="gq-loot"><span class="gq-prize">${FIRST_ICON[goal.id]()}</span></span>`));
-    const words = el('div', 'gq-body', `<h3>${goal.title}</h3><p>${FIRST_HOW[goal.id]}</p>`);
-    li.append(words);
-    if (goal.need > 1) li.append(meter(goal.have, goal.need));
-    return li;
+  const sync = (): void => {
+    if (!now) return;
+    syncCollect();
+    syncGoals(syncFirst());
+    syncToday();
+    syncFoot();
+    pass.sync();
+    syncDot();
   };
 
-  /** The quest closest to paying: its prize on a lit stage, its progress big. */
-  const heroCard = (goal: GoalView, tier: number): HTMLElement => {
-    const li = el('li', `gq-card is-hero${goal.done ? ' is-done' : ''}`, '', `goal-card-${goal.slot}`);
-    li.appendChild(badge(goal.done ? 'Reward ready!' : 'Do this next', goal.done ? 'red' : 'green', 'kit-flag'));
-    li.appendChild(el('div', 'gq-show', `<i class="gq-rays"></i><span class="gq-loot">${prizes(goal, tier)}</span>`));
-    const head = el('div', 'gq-head');
-    head.append(dialFor(goal), el('div', 'gq-body',
-      `<h3>${goal.def.title}</h3><p>${goal.done ? 'Done! Collect your reward' : HOW[goal.def.type]}</p>`));
-    li.append(head, meter(goal.progress, goal.def.target), ...take(goal, tier));
-    return li;
-  };
-
-  /** The other quests in hand, side by side. */
-  const sideCard = (goal: GoalView, tier: number): HTMLElement => {
-    const li = el('li', `gq-card is-side${goal.done ? ' is-done' : ''}`, '', `goal-card-${goal.slot}`);
-    li.append(
-      dialFor(goal),
-      el('div', 'gq-body', `<h3>${goal.def.title}</h3>`),
-      meter(goal.progress, goal.def.target),
-      el('span', 'gq-loot', prizes(goal, tier)),
-      ...take(goal, tier),
-    );
-    return li;
-  };
-
-  const upcoming = (tier: number): HTMLElement => {
-    const next = engine.state().nextGoalIndex;
-    const list = el('ol', 'gq-next kit-stagger');
-    for (let i = 0; i < 3; i++) {
-      const def = goalFor(next + i, tier);
-      list.appendChild(
-        el('li', '', `<span class="gq-mini">${GOAL_ICON[def.type]()}</span><span class="gq-next-title">${def.title}</span>` +
-          `<span class="gl-rewards">${chips(def.rewards, tier)}</span>`),
-      );
-    }
-    return list;
-  };
-
-  const treasure = (cls: string, title: string, art: Node, note: string, extra: Node, act: HTMLButtonElement, ready: boolean): HTMLElement => {
-    const box = el('div', `gt-card ${cls}${ready ? ' is-ready' : ''}`);
-    const stage = el('div', 'gt-art');
-    stage.appendChild(art);
-    const words = el('div', 'gt-words');
-    words.append(el('h4', '', title), el('small', 'gt-note', note), extra);
-    box.append(stage, words, act);
-    return box;
-  };
-
-  const dailyCard = (tier: number): HTMLElement => {
-    const daily = engine.daily();
-    const today = rewardTile(dailyRewards(daily.day, tier)[0]!, tier);
-    const pips = el('ol', 'gt-pips');
-    pips.setAttribute('aria-label', `Day ${daily.day} of 7`);
-    for (let day = 1; day <= 7; day++) {
-      const got = day < daily.day || (day === daily.day && !daily.claimable);
-      pips.appendChild(el('li', `${got ? 'is-got' : ''}${day === daily.day && daily.claimable ? ' is-today' : ''}`));
-    }
-    const art = el('span', 'gt-pic');
-    art.append(parcelPicture(daily.claimable ? daily.day : (daily.day % 7) + 1, 'closed'));
-    const act = button(`btn ${daily.claimable ? 'btn-gold can-buy' : 'btn-plate'} gt-go`, daily.claimable ? 'Open' : 'See week', undefined,
-      () => ctx.rewards.daily());
-    return treasure('is-daily', 'Daily Gift', art,
-      daily.claimable ? `Day ${daily.day}: ${today.short} waiting` : `Day ${daily.day} done`, pips, act, daily.claimable);
-  };
-
-  const chestCard = (): HTMLElement => {
-    const chest = engine.chest();
-    const ready = chest.ready > 0;
-    const left = Math.max(0, chest.need - chest.charge);
-    const art = ctx.canvas('gt-pic', (c, _time, w, h, age) => paintChest(c, w, h, { age, since: -1, shake: null, ajar: ready }));
-    const meter = bar(ready ? 1 : chest.charge / chest.need, { tone: 'gold' }).node;
-    const act = button(`btn ${ready ? 'btn-gold can-buy' : 'btn-wait'} gt-go`, ready ? 'Open' : 'Look', undefined, () => ctx.rewards.chest());
-    act.style.setProperty('--p', String(chest.charge / chest.need));
-    return treasure('is-chest', 'Geode Chest', art,
-      ready ? `${chest.ready} ready to open` : `${left} more ${left === 1 ? 'crack' : 'cracks'}`, meter, act, ready);
-  };
-
-  const roadCard = (tier: number): HTMLElement => {
-    const road = engine.levelRoad();
-    const waiting = road.claimable.length;
-    const art = el('span', 'gt-pic', rankBadge(road.level, 'is-card', true));
-    const meter = bar(road.xp / Math.max(1, road.xpNeeded), { tone: 'xp' }).node;
-    meter.title = `${formatNum(Math.floor(road.xp))} / ${formatNum(road.xpNeeded)} XP`;
-    const gives = levelRewards(waiting ? road.claimable[0]! : road.level + 1);
-    const act = button(`btn ${waiting ? 'btn-gold can-buy' : 'btn-plate'} gt-go`, 'View', undefined, () => ctx.open('road'));
-    const box = treasure('is-road', 'Level Road', art,
-      waiting ? `${waiting} ${waiting === 1 ? 'reward' : 'rewards'} to claim` : gives.length ? 'Next level gives' : rankAt(road.level).name,
-      meter, act, waiting > 0);
-    if (!waiting && gives.length) box.querySelector('.gt-note')!.insertAdjacentHTML('beforeend', ` ${chips(gives.slice(0, 1), tier)}`);
-    return box;
+  const show = (i: number): void => {
+    const { body, foot: pageFoot } = ctx.page;
+    scroll[tab] = body.scrollTop;
+    tab = i;
+    if (!now) return;
+    now.hidden = i !== 0;
+    pass.node.hidden = i !== 1;
+    pageFoot.replaceChildren(...(i === 1 ? [pass.foot] : []));
+    body.scrollTop = scroll[i] ?? 0;
+    if (i === 1) pass.shown();
+    syncDot();
   };
 
   return {
     title: 'Goals',
     icon: goalsIcon(),
-    wallet: () => `${gemIcon()}<span>${formatNum(engine.state().gems)}</span>`,
+    tabs: [{ label: 'Now', testid: 'goals-tab-now' }, { label: 'Pass', testid: 'goals-tab-pass' }],
+    onTab(i) {
+      sound.ui('tabTick');
+      show(i);
+    },
+    opening() {
+      visits++;
+      const c = waitingCounts(engine.state());
+      offered = c.goals + c.tasks;
+      scroll[0] = scroll[1] = 0;
+      const to = wanted;
+      wanted = 0;
+      sync();
+      pass.opening();
+      if (ctx.page.tab() !== to) ctx.page.tab(to);
+      else show(to);
+    },
     signature() {
-      const c = engine.chest();
-      const d = engine.daily();
-      const r = engine.levelRoad();
-      const { first } = goalNow(engine);
+      const s = engine.state();
       return [
-        first && `${first.id}:${first.have}`,
-        engine.goals().map((g) => `${g.def.title}:${g.progress}:${g.done}`).join(),
-        c.ready, c.charge, d.claimable, d.day, r.claimable.length, r.level, Math.floor(r.xp), engine.state().nextGoalIndex,
-        engine.state().selectedTier, pass.signature(),
+        visits, engine.goals().map((g) => `${s.goals[g.slot]?.index}:${g.progress}:${g.def.rewards[0]?.amount}`).join(), s.selectedTier,
+        first.key && firstGoal(s)?.have, engine.daily().claimable, s.artisanLevel, pass.signature(),
       ].join('|');
     },
     render(root) {
-      const tier = engine.state().selectedTier;
-      const goals = engine.goals();
-      const ready = goals.filter((g) => g.done).length;
-      const { first, goal } = goalNow(engine);
-      const lead = first ? null : goal;
-
-      const layout = el('div', 'gq-layout');
-      const main = el('div', 'gq-col');
-      main.appendChild(divider(ready ? `${ready} ${ready === 1 ? 'goal' : 'goals'} done` : 'Goals'));
-      const list = el('ol', 'gq-list kit-stagger');
-      if (first) list.appendChild(firstCard(first));
-      if (lead) list.appendChild(heroCard(lead, tier));
-      for (const goal of goals) if (goal.slot !== lead?.slot) list.appendChild(sideCard(goal, tier));
-      main.appendChild(list);
-      const today = pass.today();
-      if (today) main.appendChild(today);
-
-      const side = el('div', 'gq-col gq-side');
-      const vault = el('div', 'gt-row kit-stagger');
-      vault.append(dailyCard(tier), chestCard(), roadCard(tier));
-      side.append(divider('Treasures'), vault, divider('Up next'), upcoming(tier));
-
-      // the trophy shelf closes the sheet: how far this workshop has come
-      const s = engine.state();
-      const tally = el('div', 'gq-tally',
-        `<span>${geodeIcon()}<b>${formatNum(s.totalCracks)}</b><small>Geodes</small></span>` +
-          `<span>${trophyIcon()}<b>${formatNum(Math.max(0, s.nextGoalIndex - goals.length))}</b><small>Goals done</small></span>` +
-          `<span>${coinIcon()}<b>${formatNum(s.lifetimeCoins)}</b><small>Earned</small></span>`);
-      side.appendChild(tally);
-      layout.append(pass.panel(), main, side);
-      root.appendChild(layout);
-      if (root.isConnected) pass.settle();
+      now = el('div', 'gw-now');
+      const left = el('div', 'gw-col');
+      left.append(collect.node, first.node, goalList);
+      const right = el('div', 'gw-col');
+      right.append(todayBox, foot);
+      now.append(left, right);
+      root.classList.add('is-goals');
+      root.append(now, pass.node);
+      sync();
+      show(tab);
     },
-    // (built ahead it has no widths yet)
-    shown: () => pass.settle(),
+    shown() {
+      if (tab === 1) pass.shown();
+    },
+    patch: sync,
   };
 };

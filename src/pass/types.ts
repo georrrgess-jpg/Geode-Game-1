@@ -4,6 +4,7 @@ import type { Reward } from '../shared/types';
 export interface QuestState {
   id: string;
   progress: number;
+  /** Its stamps have been handed over. */
   claimed: boolean;
 }
 
@@ -41,6 +42,9 @@ export interface PassQuest {
   progress: number;
   target: number;
   xp: number;
+  /** Finished, its stamps still to be collected. */
+  ready: boolean;
+  /** Finished and collected. */
   done: boolean;
 }
 
@@ -68,6 +72,8 @@ export interface PassController {
   view(): PassView;
   /** Prizes that can be claimed now. Cheap: asked several times a second. */
   waiting(): number;
+  /** Take the stamps of a finished task of today; 0 if there is nothing to take. What is left pays itself at midnight. */
+  collect(id: string): number;
   claim(level: number): Reward[] | null;
   /** Every waiting prize as one hand. */
   claimAll(): Reward[] | null;

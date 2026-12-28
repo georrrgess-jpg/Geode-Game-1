@@ -11,6 +11,7 @@ the root of the stone, flashes of a second colour and a thin glossy coat on top.
 bloom from the gem alone and glints on its points.
 
     python art/crystals.py [--hero] [--preview DIR] [id ...]
+    python art/crystals.py --soften      lets glints that older renders cut at the edge taper out instead
 """
 import colorsys
 import json
@@ -28,6 +29,7 @@ import bmesh  # noqa: E402
 from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from mathutils import Euler, Vector  # noqa: E402
 from PIL import Image, ImageChops, ImageDraw, ImageFilter  # noqa: E402
+import hammers_lib as H  # noqa: E402
 import icons_lib as L  # noqa: E402
 from icons_lib import TAU  # noqa: E402
 
@@ -45,7 +47,7 @@ TIPS = []  # world positions of gem points, for glints
 def catalog():
     src = open(os.path.join(rig.ROOT, 'src', 'data', 'catalog.ts'), encoding='utf-8').read()
     rows = re.findall(r"\['([^']+)', '(#[0-9A-Fa-f]{6})', '(#[0-9A-Fa-f]{6})', '([a-z]+)'\]", src)
-    assert len(rows) == 48, len(rows)
+    assert len(rows) % 6 == 0, len(rows)
     out = []
     for i, (name, color, color2, shape) in enumerate(rows):
         out.append(dict(id=re.sub(r'[^a-z0-9]+', '-', name.lower()), color=color, color2=color2, shape=shape,
@@ -1069,14 +1071,15 @@ def base(c, m, side):
         for x, ln, lean in [(-0.66, 0.34, -36), (0.64, 0.3, 40)]:
             pt(side, x, -0.82, ln, ln * 0.28, lean=lean, y=-0.4, seed=s + 30, glint=False)
     elif rarity == 'EPIC':
-        obsidian = L.mottled('obs', '#22083E', '#5A2A9E', scale=2.6, rough=0.14, metal=0.5, relief=0.25)
+        # walnut with one amethyst stud: violet belongs to the stone, not to the furniture
+        walnut = H.wood('#5C2F17', '#C07A3C', axis='x', scale=1.5, rough=0.3)
         trim = L.gold('#FFCB45', 0.16, 0.1)
-        plinth([(0, -1.18), (1.0, -1.18), (1.03, -1.05), (0.88, -0.93), (0.82, -0.7), (0, -0.66)], obsidian,
+        plinth([(0, -1.18), (1.0, -1.18), (1.03, -1.05), (0.88, -0.93), (0.82, -0.7), (0, -0.66)], walnut,
                seg=6, bev=0.035)
         plinth([(0.98, -1.12), (1.07, -1.07), (0.98, -1.0)], trim, seg=6, bev=0.012)
         plinth([(0.8, -0.76), (0.9, -0.7), (0.8, -0.63), (0.6, -0.63)], trim, seg=6, bev=0.012)
-        for i, (x, size, y) in enumerate([(0.0, 0.16, -0.7), (-0.55, 0.095, -0.56), (0.55, 0.095, -0.56)]):
-            base_jewel(f'ej{i}', '#C43CFF', L.ngon(6, size, rad(90), x, -0.9), size * 0.8, y)
+        L.extrude(L.ngon(6, 0.225, rad(90), 0.0, -0.9), 0.08, trim, y=-0.62, bev=0.025)
+        base_jewel('ej', '#A63CFF', L.ngon(6, 0.165, rad(90), 0.0, -0.9), 0.13, -0.72)
         for x, ln, lean in [(-0.66, 0.42, -40), (0.66, 0.38, 44)]:
             pt(side, x, -0.7, ln, ln * 0.27, lean=lean, y=-0.32, seed=s + 30, glint=False)
     else:
@@ -1274,7 +1277,11 @@ def render(c, size=256, folder='crystal/', quality=80, preview=None):
     chosen = pick(points, 5, size * 0.17, size)
     pale_tint = tuple(int(x * 255) for x in L.rgbf(hsv(h, 0.25, 1.0)))
     for i, (x, y) in enumerate(chosen[:count]):
-        glint(img, x, y, size * (0.1, 0.066, 0.052, 0.045)[i], pale_tint)
+        # a spike that would reach the edge of the picture is made shorter, then moved down: never cut
+        r = size * (0.1, 0.066, 0.052, 0.045)[i]
+        room = min(x, size - x) - 3 * k
+        r = min(r, max(size * 0.04, room / 0.9), max(size * 0.062, (y - 3 * k) / 1.15))
+        glint(img, x, max(y, r * 1.15 + 3 * k), r, pale_tint)
     if preview:
         img.save(os.path.join(preview, c['id'] + '.webp'), 'WEBP', quality=90)
     else:
@@ -1300,6 +1307,31 @@ def write_meta(tips):
                 f'{body};\n')
 
 
+def soften():
+    """Pictures whose glint runs into an edge: their outer pixels fade. Rendering them anew places it inside."""
+    for folder in ('crystal', 'crystal/hero'):
+        for name in sorted(os.listdir(os.path.join(rig.ASSETS, folder))):
+            path = os.path.join(rig.ASSETS, folder, name)
+            if not name.endswith('.webp') or name.startswith('cabinet_'):
+                continue
+            img = Image.open(path).convert('RGBA')
+            w, h = img.size
+            alpha = img.getchannel('A')
+            edge = max(max(alpha.crop(box_).tobytes()) for box_ in ((0, 0, w, 2), (0, 0, 2, h), (w - 2, 0, w, h)))
+            if edge <= 20:
+                continue
+            n = round(w * 0.055)
+            veil = Image.new('L', img.size, 255)
+            d = ImageDraw.Draw(veil)
+            for i in range(n):
+                t = i / n
+                d.rectangle([i, i, w - 1 - i, h], outline=int(255 * t * t * (3 - 2 * t)))
+            d.rectangle([n, h - 4, w - 1 - n, h], fill=255)
+            img.putalpha(ImageChops.multiply(alpha, veil))
+            img.save(path, 'WEBP', quality=80 if w <= 256 else 70, method=6, alpha_quality=90)
+            print('softened', folder, name, edge, flush=True)
+
+
 def main(wanted, heroes_only=False, preview=None):
     tips = {}
     for c in catalog():
@@ -1322,4 +1354,7 @@ if __name__ == '__main__':
         preview = args[i + 1]
         del args[i:i + 2]
         os.makedirs(preview, exist_ok=True)
+    if '--soften' in args:
+        soften()
+        sys.exit()
     main([a for a in args if a != '--hero'], heroes_only='--hero' in args, preview=preview)

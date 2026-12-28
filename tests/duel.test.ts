@@ -153,6 +153,25 @@ describe('the tricks', () => {
   });
 });
 
+describe('the first Titan teaches', () => {
+  it('starts with single slaps on the whole ring and brings one new thing a part', () => {
+    const seen = new Set<string>();
+    deckFor(1).stages[0]!.forEach((plan, phase) => {
+      const fresh = new Set<string>();
+      for (const text of plan.strings) {
+        for (const m of layString(text, 1, deckFor(1).gap[0], plan.beat).moves) {
+          expect(m.verb).toBe('parry');
+          expect(m.sign).toBeUndefined();
+          const kind = m.prop ? 'stone' : m.limb === 'both' ? 'both hands' : 'slap';
+          if (!seen.has(kind)) fresh.add(kind);
+        }
+      }
+      expect([...fresh], `part ${phase + 1}`).toHaveLength(1);
+      fresh.forEach((k) => seen.add(k));
+    });
+  });
+});
+
 describe('the verbs', () => {
   it('judge a tap by its distance from the blow', () => {
     expect([0, 0.07, -0.07].map((o) => judge(o))).toEqual(['perfect', 'perfect', 'perfect']);

@@ -3,7 +3,7 @@
  * comes from the kit; this file opens it fast and keeps it right.
  *
  * Opening: the first picture of a page already has its first screenful, and the slide carries it in; bare planks are
- * never shown. Map, Goals and Skills are built ahead in idle time, so their tap only has to lay them out. What a sheet
+ * never shown. The Journey, Goals and Skills are built ahead in idle time, so their tap only has to lay them out. What a sheet
  * hands to `ctx.later` follows in slices of 6 ms.
  */
 import type { UpgradeKind } from '../shared/types';
@@ -14,8 +14,8 @@ import { formatNum } from '../shared/theme';
 import { visit } from './ask';
 import type { RewardModals } from './rewardModals';
 import { goalsSheet } from './sheetGoals';
-import { mapSheet, prestigeSheet } from './sheetMap';
-import { roadSheet } from './sheetRoad';
+import { journeySheet } from './journey';
+import { prestigeSheet } from './sheetMap';
 import { settingsSheet } from './sheetSettings';
 import { shelfSheet } from './sheetShelf';
 import { shopSheet } from './sheetShop';
@@ -61,6 +61,8 @@ export interface Sheet {
   /** Changes whenever something on the sheet must be redrawn. */
   signature(): string;
   render(root: HTMLElement): void;
+  /** A visit begins: before anything is brought up to date, whether the page is new, built ahead or kept. */
+  opening?(): void;
   /** The content stands on the screen for the first time. A page built ahead has no sizes to measure before that. */
   shown?(root: HTMLElement): void;
   /**
@@ -74,16 +76,18 @@ export interface Sheet {
   wallet?(): string;
   tabs?: ReadonlyArray<PageTab | string>;
   onTab?(i: number): void;
+  /** Opened, laid out and about to be painted, every time: under which name, and with what in mind. */
+  arrive?(kind: DrawerKind, opts: OpenOptions): void;
 }
 
 export type SheetFactory = (ctx: SheetContext) => Sheet;
 
 const FACTORIES: Record<DrawerKind, SheetFactory> = {
-  map: mapSheet,
+  map: journeySheet,
   shop: shopSheet,
   shelf: shelfSheet,
   goals: goalsSheet,
-  road: roadSheet,
+  road: journeySheet,
   upgrade: upgradeSheet,
   settings: settingsSheet,
   prestige: prestigeSheet,
@@ -246,13 +250,16 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
   const ahead = new Map<DrawerKind, Opened>();
   let aheadTimer = 0;
 
+  // a Titan, a dig, an opening or a prize fills the screen: the bench is idle under it, and every frame is theirs
+  const scenes = ['tt-screen', 'dg-screen', 'vault-screen', 'reveal'].map((c) => ui.root.getElementsByClassName(c));
+
   const buildAhead = (): void => {
     aheadTimer = 0;
     const kind = AHEAD.find((k) => !ahead.has(k) && !kept.some((o) => o.kind === k) && now?.kind !== k);
     if (!kind) return;
     const go = (): void => {
       // not under a page that is open, and not while a rock is breaking: every frame counts then
-      if (!now && !ahead.has(kind) && ui.engine.view().phase === 'IDLE') {
+      if (!now && !ahead.has(kind) && ui.engine.view().phase === 'IDLE' && !scenes.some((c) => c.length)) {
         const o = build(kind, `${kind}||`, {});
         render(o);
         o.signature = o.sheet.signature();
@@ -336,11 +343,13 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
   const open = (kind: DrawerKind, opts: OpenOptions = {}): void => {
     visit(kind, ui.engine);
     if (now) close();
-    const key = `${kind}|${opts.tier ?? ''}|${opts.upgrade ?? ''}`;
+    // the level road is a tab of the Journey: one page under two names
+    const home = kind === 'road' ? 'map' : kind;
+    const key = home === 'map' ? 'map||' : `${kind}|${opts.tier ?? ''}|${opts.upgrade ?? ''}`;
     const was = kept.findIndex((k) => k.key === key);
-    const early = was < 0 && key === `${kind}||` ? ahead.get(kind) : undefined;
-    if (early) ahead.delete(kind);
-    const o = was >= 0 ? kept.splice(was, 1)[0]! : early ?? build(kind, key, opts);
+    const early = was < 0 && key === `${home}||` ? ahead.get(home) : undefined;
+    if (early) ahead.delete(home);
+    const o = was >= 0 ? kept.splice(was, 1)[0]! : early ?? build(home, key, opts);
     window.clearTimeout(o.leaving);
     o.wrap.classList.remove('closing');
     const section = o.page.el;
@@ -350,6 +359,7 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
     section.dataset.drawer = kind;
     cross(o)!.dataset.testid = 'drawer-close';
     now = o;
+    o.sheet.opening?.();
     opener = opts.fromKeyboard ? (document.activeElement as HTMLElement | null) : null;
     layer.appendChild(o.wrap);
     ui.lock('drawer', true);
@@ -362,6 +372,7 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
         showPurse(o);
         present(o);
       } else fill(o, was >= 0);
+      o.sheet.arrive?.(kind, opts);
       // what has changed since it was built ahead is put right once the page is on its way in
       window.setTimeout(() => {
         sound.ui('open');

@@ -239,9 +239,10 @@ export function drawFloor(g: Ctx, cx: number, cy: number, side: number, w: numbe
 
 // ------------------------------------------------------------ light, crystals, dust
 /** A crystal of the place, with its light and dark faces. */
-export function bakeCrystal(color: string): HTMLCanvasElement {
-  const [c, g] = sheet(64);
+export function bakeCrystal(color: string, px = 64): HTMLCanvasElement {
+  const [c, g] = sheet(px);
   if (!g) return c;
+  g.scale(px / 64, px / 64);
   const face = (ink: string, ...points: Point[]): void => {
     g.beginPath();
     for (const [x, y] of points) g.lineTo(x, y);
@@ -416,7 +417,7 @@ export function paintRoom(room: Room, tier: number, w: number, h: number, cx: nu
 /** Everything a Titan is drawn from, on its way. */
 export async function fetchTitan(tier: number): Promise<void> {
   const body = bodyFor(tier);
-  const names = body ? [body.sheet, body.arena.back, body.arena.mid, body.arena.front, body.arena.glow] : [`titan/${tier}`, `place/${tier}-back`];
+  const names = body ? [body.sheet, body.arena.back, body.arena.mid, body.arena.front, body.arena.glow] : [`place/${tier}-back`];
   await Promise.all(names.map((n) => (n ? spriteArrived(n) : undefined)));
   await ready(names);
 }

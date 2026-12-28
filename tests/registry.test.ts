@@ -23,7 +23,7 @@ const files = (dir: string, skip: RegExp): string[] =>
   existsSync(ROOT + dir)
     ? readdirSync(ROOT + dir).filter((n) => n.endsWith('.ts') && !skip.test(n)).map((n) => n.slice(0, -3)).sort()
     : [];
-const NOT_ONE = /^(index\.ts|types\.ts|_.*)$|\.meta\.ts$/;
+const NOT_ONE = /^(index\.ts|types\.ts|stage\.ts|roll\.ts|_.*)$|\.meta\.ts$/;
 const art = (name: string): boolean => existsSync(`${ROOT}assets/${name}.webp`);
 
 /** Pictures a module names that nobody has rendered yet. Add a line with the module, take it out when the art lands. */

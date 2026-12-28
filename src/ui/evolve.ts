@@ -144,7 +144,7 @@ const smith = (): HTMLCanvasElement => made('smith', 420, (g) => {
   g.fill();
 });
 
-export function createEvolve(o: ForgeOptions & { from: HammerVisual }): Evolve {
+export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: string }): Evolve {
   /** When each blow landed. */
   const hits: number[] = [];
   let now = 0;

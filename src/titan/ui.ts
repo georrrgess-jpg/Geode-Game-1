@@ -36,7 +36,7 @@ export interface TitanScreen {
 
 type Stop = 'card' | 'duel' | 'ending' | 'result';
 type Cue = 'titanIntro' | 'bossEnter' | 'titanGlance' | 'titanPrize' | 'duelWindup' | 'duelParry' | 'duelPerfect' | 'duelDodge' | 'duelHold'
-  | 'duelStrike' | 'duelHurt' | 'duelArmour' | 'duelFinish' | 'duelLaugh' | 'reward';
+  | 'duelStrike' | 'duelHurt' | 'duelArmour' | 'duelFinish' | 'duelLaugh' | 'reward' | 'titanPhase';
 
 /** Between a frame being drawn and the glass showing it. */
 const SCREEN_LAG = 0.04;
@@ -112,8 +112,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   stopButton.setAttribute('aria-label', 'Pause');
   head.append(stopButton);
   const lantern = el('div', 'tt-lantern', '', 'titan-lantern');
-  const armour = el('div', 'tt-armour', '<span><i></i></span><span><i></i></span><span><i></i></span>', 'titan-armour');
-  const bars = [...armour.children].map((n) => ({ node: n as HTMLElement, fill: n.firstElementChild as HTMLElement, now: -1 }));
+  const armour = el('div', 'tt-armour', '<span><u></u><i></i><b>1</b></span><span><u></u><i></i><b>2</b></span><span><u></u><i></i><b>3</b></span>', 'titan-armour');
+  const bars = [...armour.children].map((n) => ({ node: n as HTMLElement, trail: n.querySelector('u')!, fill: n.querySelector('i')!, now: -1 }));
   const litNode = el('small', 'tt-lit', 'Hammer lit: +3');
   hud.append(head, lantern, armour, litNode);
 
@@ -159,6 +159,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   let heldId = 0;
   let rate = 1;
   let slowLeft = 0;
+  /** Past the rest of the ending. */
+  let skip: (() => void) | null = null;
   let wordLeft = 0;
   let lesson: Lesson | null = null;
   let taught = 0; // the blow that was slowed for a lesson
@@ -200,7 +202,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   }
 
   // ------------------------------------------------------------ one word at a time
-  function say(text: string, tone: 'good' | 'perfect' | 'plain' | 'big' | 'name' = 'plain', seconds = 0.6, small = ''): void {
+  function say(text: string, tone: 'good' | 'perfect' | 'plain' | 'big' | 'name' | 'win' = 'plain', seconds = 0.6, small = ''): void {
     setText(wordB, text);
     setText(wordS, small);
     word.className = `tt-word is-${tone} is-on`;
@@ -244,13 +246,22 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
       setClass(b.node, 'is-live', i === v.phase && !v.done);
       setClass(b.node, 'is-gone', left <= 0);
       if (b.now === left) return;
+      const lost = b.now - left;
+      const move = `translateX(${(left - 100).toFixed(1)}%)`;
       b.now = left;
-      b.fill.style.transform = `translateX(${(left - 100).toFixed(1)}%)`;
+      b.fill.style.transform = move;
+      // what was just knocked off stays white for a moment
+      b.trail.style.transform = move;
+      if (lost >= 12 && !calm()) {
+        animate(armour, [{ transform: 'none' }, { transform: 'translate(-5px, 2px)' }, { transform: 'translate(4px, -2px)' }, { transform: 'translate(-2px, 1px)' }, { transform: 'none' }], { duration: 240 });
+      }
     });
     setClass(litNode, 'is-on', v.lit && v.act !== 'finish' && !v.done);
   }
   function showPhase(n: number): void {
     if (phase === n) return;
+    // the last part: he loses his temper, and the light with it
+    if (n === 2 && phase >= 0 && stop === 'duel') cue('titanPhase');
     phase = n;
     screen.dataset.phase = String(n);
   }
@@ -344,7 +355,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
       win.replaceChildren(
         el('h3', '', beaten ? 'Prize already won' : 'First win brings'), prizes,
         starRow(t, stage),
-        slowSwitch(t.losses[stage - 1]!) ?? el('p', 'tt-note', open ? `Each new star brings ${STAR_GEMS} gems` : 'All three stars are yours'),
+        ...(t.goOn[stage - 1]! > 0 ? [button({ kind: 'quiet', label: `Go on from part ${t.goOn[stage - 1]! + 1}`, testid: 'titan-card-goon', onClick: () => void start(t.goOn[stage - 1]!) })] : []),
+        slowSwitch(t.losses[stage - 1]!) ?? (t.goOn[stage - 1]! > 0 ? '' : el('p', 'tt-note', open ? `Each new star brings ${STAR_GEMS} gems` : 'All three stars are yours')),
       );
     };
     draw();
@@ -374,6 +386,10 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     const worn = s.vault.worn;
     const hammer = (worn ? (sprite(`skins/stills_${worn}`) ?? sprite(`skins/${worn}`)) : null) ?? sprite(`hammer/${hammerLook(s)}`);
     scene.prepare(tier, hammer);
+    screen.dataset.tier = String(tier);
+    // drifting snow is in front of the room, light is behind it
+    if (tier === 5) scene.room.ground.after(glow);
+    else scene.room.ground.before(glow);
     const body = bodyFor(tier);
     glow.style.backgroundImage = body?.arena.glow && spriteUrl(body.arena.glow) ? `url('${spriteUrl(body.arena.glow)}')` : '';
     duel = engine.titan.beginDuel(tier, { stage, from, slower, spots: coreSpots(scene.rig.body) });
@@ -404,6 +420,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     go('duel');
     setClass(screen, 'is-dark', !calm());
     setClass(screen, 'is-named', false);
+    setClass(screen, 'is-breaking', false);
+    skip = null;
     if (met.has(tier) || from > 0 || calm()) for (let i = 0; i < SHORT * 20; i++) duel.update(0.05);
     met.add(tier);
     last = performance.now();
@@ -571,14 +589,37 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
       later(calm() ? 0.2 : 1.3, () => showLost(r));
       return;
     }
-    if (r.clean && !calm()) slowLeft = 0.6;
+    setClass(screen, 'is-breaking', true);
     cue('duelFinish');
-    scene.strikeHeart(r.clean ? 2 : 1);
-    later(calm() ? 0 : 0.12, () => {
-      if (!calm()) animate(flash, [{ opacity: 0.35 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
-      say(r.clean ? 'Clean break' : 'Broken open', 'big', 1.5);
+    let shown = false;
+    const card = (): void => {
+      if (shown || stop !== 'ending') return;
+      shown = true;
+      skip = null;
+      showWon(r, dues);
+    };
+    const words = (): void => say('Victory!', 'win', 3, r.clean ? 'Clean break' : '');
+    // what flies at the player is what he pays, nothing else
+    const loot = [...new Set((paid?.rewards ?? dues?.rewards ?? []).map((x) => ({ coins: 'coin', keys: 'key', gems: 'gem' } as Record<string, string>)[x.kind]))]
+      .map((name) => (name ? sprite(`icon/${name}`) : null)).filter((p) => p !== null);
+    scene.strikeHeart(r.clean, loot, (what) => {
+      if (what === 'burst') cue('duelStrike');
+      else if (what === 'open') {
+        if (!calm()) animate(flash, [{ opacity: r.clean ? 0.35 : 0.22 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
+        cue('duelArmour');
+      } else if (what === 'top') words();
+      else if (what === 'sit') cue('bossEnter');
+      else card();
     });
-    later(calm() ? 0.4 : 2, () => showWon(r, dues));
+    if (calm()) {
+      words();
+      later(1.2, card);
+      return;
+    }
+    // who has seen it often may go on with a tap
+    later(1, () => { if (!shown) skip = card; });
+    // should the picture stand still for any reason, the prize must not wait for it
+    later(6, card);
   }
 
   function panel(cls: string): HTMLElement {
@@ -598,7 +639,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     const fresh = dues?.newMedal ?? false;
     const card = panel('is-won');
     const medal = el('div', `tt-crest${r.clean ? ' is-clean' : ''}`, medalHtml(tier, r.stage));
-    const title = el('div', 'tt-title', `<h2>${r.clean ? 'Clean break' : `Stage ${r.stage} won`}</h2>`);
+    const title = el('div', 'tt-title', `<h2>${r.clean && r.counts ? 'Clean break' : `Stage ${r.stage} won`}</h2>`);
     const line = el('p', 'tt-line');
     line.textContent = !r.counts ? 'Win a full run for the stars.'
       : r.hurt === 0 ? 'Not one hit taken.' : `${r.perfect} Perfect, ${r.flames} ${r.flames === 1 ? 'flame' : 'flames'} left.`;
@@ -624,6 +665,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
         button({
           kind: 'go', label: 'Next stage', testid: 'titan-next', onClick: () => {
             stage = found.fights!;
+            slower = false; // that was help for the stage before
             void again(0);
           },
         }),
@@ -634,23 +676,19 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     setCard(card, 'is-end');
 
     if (calm()) return;
-    animate(medal, [{ transform: 'translateY(-120px) scale(1.7)', opacity: 0 }, { transform: 'translateY(0) scale(0.92)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 460, delay: 160, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'backwards' });
-    // one by one: the stars that are new, then every prize out of the open stone onto its place
-    let wait = 0.62;
+    // the sheet comes up already filled; then each thing on it has its small moment
+    animate(medal, [{ transform: 'scale(1)' }, { transform: 'scale(1.16) rotate(-5deg)', offset: 0.4 }, { transform: 'none' }], { duration: 420, delay: 220, easing: 'ease-out' });
+    let wait = 0.45;
     for (const star of card.querySelectorAll<HTMLElement>('.tt-stars .is-new')) {
-      animate(star, [{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'scale(0.94)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: wait * 1000, fill: 'backwards', easing: 'ease-out' });
-      later(wait + 0.18, () => cue('titanPrize'));
-      wait += 0.24;
+      animate(star, [{ transform: 'none' }, { transform: 'scale(1.3)', offset: 0.4 }, { transform: 'none' }], { duration: 320, delay: wait * 1000, easing: 'ease-out' });
+      later(wait + 0.1, () => cue('titanPrize'));
+      wait += 0.2;
     }
     tiles.forEach((tile, i) => {
-      const delay = wait + i * 0.3;
-      animate(tile, [
-        { transform: `translate(${(tiles.length / 2 - i - 0.5) * 70}px, -190px) scale(0.3)`, opacity: 0 },
-        { transform: `translate(${(tiles.length / 2 - i - 0.5) * 40}px, -230px) scale(1.15)`, opacity: 1, offset: 0.4 },
-        { transform: 'translateY(0) scale(1.08, 0.9)', opacity: 1, offset: 0.8 },
-        { transform: 'none', opacity: 1 },
-      ], { duration: 520, delay: delay * 1000, easing: 'ease-in-out', fill: 'backwards' });
-      later(delay + 0.42, () => {
+      const delay = wait + i * 0.22;
+      animate(tile, [{ transform: 'none' }, { transform: 'translateY(-9px) scale(1.12)', offset: 0.4 }, { transform: 'translateY(0) scale(1.05, 0.93)', offset: 0.75 }, { transform: 'none' }],
+        { duration: 380, delay: delay * 1000, easing: 'ease-in-out' });
+      later(delay + 0.16, () => {
         cue('titanPrize');
         const at = tile.getBoundingClientRect();
         burst(screen, at.left - box.left + at.width / 2, at.top - box.top + at.height / 2, [lookOf(tier).hue, '#fff6d8'], 9, 46);
@@ -765,6 +803,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   }
   screen.addEventListener('pointerdown', (ev) => {
     ev.stopPropagation();
+    if (ev.button <= 0 && skip && stop === 'ending') { ev.preventDefault(); skip(); return; }
     if (ev.button > 0 || !playing() || (ev.target instanceof Element && ev.target.closest('button'))) return;
     ev.preventDefault();
     const v = duel!.view();
@@ -807,6 +846,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   screen.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') return;
     ev.stopPropagation();
+    if (skip && stop === 'ending' && !ev.repeat && (ev.code === 'Space' || ev.code === 'Enter')) { ev.preventDefault(); skip(); return; }
     if (!playing() || ev.repeat || (ev.target instanceof Element && ev.target.closest('button'))) return;
     const v = duel!.view();
     const dir = ARROWS[ev.key];
