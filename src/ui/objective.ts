@@ -307,7 +307,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     act.setAttribute('aria-label', `${st.act}: ${st.text}`);
     // something new to do: make it noticed
     const topic = st.entry?.id ?? st.kind;
-    if (shown && shown !== topic && (st.act || st.entry)) pop(node, 1.05, 420);
+    if (shown && shown !== topic && (st.act || st.entry)) pop(node, 1.02, 420);
     shown = topic;
   };
 
@@ -318,7 +318,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     node,
     update,
     bump() {
-      pop(main.firstElementChild!, 1.05, 300);
+      pop(main.firstElementChild!, 1.02, 300);
     },
     ask,
     paid(n) {

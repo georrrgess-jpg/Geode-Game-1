@@ -136,8 +136,12 @@ export function computeStage(l: Layout): Stage {
   const free = wide ? r * 0.75 : Math.min(foot - under, gx - r * 0.86 - 4);
   const size = clamp(free, 34, wide ? 72 : r * 0.75);
   const main = { x: wide ? gx - r * 1.45 : Math.max(8 + size * 0.5, gx - r * 1.57), y: foot, size };
-  const small = r * 0.42;
-  const shelfY = gy + r * 0.5;
+  // the two helpers look over the back of the bench, each in the gap between a dish and the rock
+  const shelfY = gy - r * 0.55;
+  const flank = r * 0.8;
+  const leftGap = [side.chest.x + dish + 4, gx - flank] as const;
+  const rightGap = [gx + flank, side.vault.x - 4] as const;
+  const small = clamp(Math.min(leftGap[1] - leftGap[0], rightGap[1] - rightGap[0]) + 4, 24, r * 0.5);
   return {
     x, y, w, h,
     geode: { x: gx, y: gy, r },
@@ -153,8 +157,8 @@ export function computeStage(l: Layout): Stage {
     chisel: main,
     buddies: [main],
     helpers: [
-      { x: gx - r * 1.03, y: shelfY, size: small },
-      { x: gx + r * 1.05, y: shelfY, size: small },
+      { x: (leftGap[0] + leftGap[1]) / 2, y: shelfY, size: small },
+      { x: (rightGap[0] + rightGap[1]) / 2, y: shelfY, size: small },
     ],
     side,
     sign: { x: gx + r * 0.94, y: Math.max(gy - r * 0.86, wide ? 0 : y + NEWS_TOP + newsH + 17), r: 14 },

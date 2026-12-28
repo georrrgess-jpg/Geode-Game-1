@@ -874,8 +874,8 @@ export function createLevels(ctx: SheetContext): JourneyView {
     if (form >= 0) pal.append(spriteImg(`buddy/${form}-idle`, 'jl-pal'));
     else if (built) {
       pal.append(ctx.canvas('jl-pal', (c, time, w, h) => {
-        c.translate(w / 2, h * 0.96);
-        c.scale(h / 118, h / 118);
+        c.translate(w / 2, h * 0.9);
+        c.scale(h / 140, h / 140);
         drawBuddyModule(c, built, 'idle', 'idle', 1, time);
       }));
     }

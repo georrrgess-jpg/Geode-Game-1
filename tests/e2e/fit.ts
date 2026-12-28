@@ -199,7 +199,7 @@ export interface Eyes {
   /** Pictures drawn on a canvas that end in a straight line at its edge, now. (Slow: not on every frame.) */
   edges(): string[];
   /** Words on words and cards on cards at the bench, now. */
-  meets(): string[];
+  meets(rock?: { x: number; y: number; w: number; h: number }): string[];
   /** Lists that can be scrolled now, longest first. */
   lists(): HTMLElement[];
   name(e: Element): string;
@@ -208,7 +208,7 @@ declare global {
   interface Window { __eyes: Eyes }
 }
 
-function eyes(): void {
+export function eyes(): void {
   type R = { l: number; t: number; r: number; b: number };
   const name = (e: Element): string => {
     const id = (e as HTMLElement).dataset?.testid;
@@ -236,7 +236,7 @@ function eyes(): void {
    */
   const AIR = new RegExp([
     'scrim', 'veil', 'fog', 'mist', 'cloud', 'sky', 'glow', 'light', 'halo', 'rays?\\b', 'shine', 'sheen', 'glint', 'beam', 'dust', 'spark', 'flash', 'fx-wave', 'ember',
-    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'vb-warm',
+    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'vb-warm',
   ].join('|'));
 
   /** Where each thing was at the last look: what travels may come in over the edge of the screen and leave over it. */
@@ -275,12 +275,14 @@ function eyes(): void {
         const plain = s.backgroundImage === 'none' && /, 0\)$|transparent/.test(s.backgroundColor);
         // the hard rims round a card are painted outside its box
         const rims = [...s.boxShadow.matchAll(/(-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px( inset)?/g)].filter((m) => !m[5] && Number(m[3]) === 0);
-        const rim = Math.max(0, ...rims.map((m) => Number(m[4])));
+        let rim = Math.max(0, ...rims.map((m) => Number(m[4])));
         const full = box.r - box.l >= whole.r - whole.l - 2;
         // the filling of a gauge slides out of its own narrow track
         const gauge = e.tagName === 'I' && !e.textContent && e.parentElement!.clientHeight <= 24 && getComputedStyle(e.parentElement!).overflowX !== 'visible';
         if (gauge) return;
         if ((picture || rim || (!plain && moves)) && !full && e !== shell && !/stage-canvas|-fx\b|\bfx\b|canvas/.test(cls)) {
+          // an icon has air at its rim, and a turned one has a larger box than its drawing
+          if (/\bico\b/.test(cls)) rim = -0.1 * Math.min(box.r - box.l, box.b - box.t);
           say(name(e), { l: box.l - rim, t: box.t - rim, r: box.r + rim, b: box.b + rim });
         }
         for (const n of e.childNodes) {
@@ -319,8 +321,10 @@ function eyes(): void {
     const out: string[] = [];
     const shell = rect(document.getElementById('shell')!);
     for (const c of document.querySelectorAll<HTMLCanvasElement>('#hud canvas')) {
-      // (a face in a round frame is meant to be cropped by it)
-      if (c.closest('[inert], .leaving, .closing, .tt-portrait') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
+      // (a face in a round frame is meant to be cropped by it, and so is the close look at one part of a hammer)
+      if (c.closest('[inert], .leaving, .closing, .tt-portrait, .hs-step-art') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
+      // the scene of a hatching fades out behind the card: its light may end where its canvas does
+      if (c.matches('.k-hatch.is-card .ht-canvas:not(.is-figure)')) continue;
       const box = rect(c);
       if (box.r <= shell.l || box.l >= shell.r || box.b <= shell.t || box.t >= shell.b) continue;
       const g = c.getContext('2d');
@@ -342,8 +346,8 @@ function eyes(): void {
   };
 
   /** What speaks or stands over the bench: none of these may touch another, nor the rock while the needle runs. */
-  const CARDS = '.toast:not(.leaving), .recut, .streak.on, .banner:not(.is-away), .chest-btn, [data-testid="dig-btn"], .nest, [data-testid="vault-btn"], .mo:not(.leaving), .fx-label, .fx-stamp, .coach, .tip, .tt-wake, .up-stamp, .up-boom';
-  const meets = (): string[] => {
+  const CARDS = '.toast:not(.leaving), .recut, .streak.on:not(.is-lost), .banner:not(.is-away), .chest-btn, [data-testid="dig-btn"], .nest, [data-testid="vault-btn"], .mo:not(.leaving), .fx-label, .fx-stamp, .coach, .tip, .tt-wake, .up-stamp, .up-boom';
+  const meets: Eyes['meets'] = (rock) => {
     const out: string[] = [];
     const root = document.getElementById('hud')!;
     const shown = (e: Element): boolean => {
@@ -353,14 +357,29 @@ function eyes(): void {
       return o > 0.25;
     };
     const sheet = [...document.querySelectorAll('.sheet, .rf, .vault-screen, .tt-screen, .dg-screen')].some((e) => !e.closest('.closing, .leaving') && shown(e));
-    const cards = [...root.querySelectorAll(CARDS)].filter(shown).map((e) => ({ n: name(e), r: rect(e), e: e as Element | null }));
+    // a moment draws a curtain over the whole stage: what lies in the dark under it is no neighbour, what is said over it is
+    const moment = [...root.querySelectorAll('.mo:not(.leaving)')].some(shown);
+    const under = '.streak, .banner, .chest-btn, .dg-entry, .nest, .vault-btn';
+    const cards = [...document.querySelectorAll(CARDS)].filter((e) => shown(e) && !(moment && e.matches(under))).map((e) => ({ n: name(e), r: rect(e.matches('.tut-nudge') ? e.querySelector('b')! : e), e: e as Element | null }));
     const at = document.getElementById('shell')!.getBoundingClientRect();
-    if (!sheet) for (const w of window.__GEODE_DEBUG__!.words) cards.push({ n: 'words on the stage', r: { l: at.left + w.x, t: at.top + w.y, r: at.left + w.x + w.w, b: at.top + w.y + w.h }, e: null });
+    // (their pictures have air and a glow above and below the letters)
+    if (!sheet && !moment) for (const w of window.__GEODE_DEBUG__!.words) cards.push({ n: `words "${(w as { text?: string }).text ?? ''}"`, r: { l: at.left + w.x, t: at.top + w.y + w.h * 0.18, r: at.left + w.x + w.w, b: at.top + w.y + w.h * 0.82 }, e: null });
     const over = (a: R, b: R): [number, number] => [Math.min(a.r, b.r) - Math.max(a.l, b.l), Math.min(a.b, b.b) - Math.max(a.t, b.t)];
+    // the needle runs: the rock and the green are what you look at
+    if (rock && !sheet && !moment && window.__GEODE_DEBUG__!.phase === 'IDLE') {
+      // (the outermost tip of the crown is air on both sides, and the sum of a crack has its row over the foot of the dish)
+      const box = { l: at.left + rock.x, t: at.top + rock.y + rock.h * 0.12, r: at.left + rock.x + rock.w, b: at.top + rock.y + rock.h * 0.62 };
+      for (const c of cards) {
+        const [w, h] = over(c.r, box);
+        if (w > 4 && h > 4) out.push(`${c.n} lies ${Math.round(w)}x${Math.round(h)} on the rock while the needle runs`);
+      }
+    }
     cards.forEach((a, i) => {
       if (sheet && a.e && /\btoast\b/.test(a.n)) out.push(`${a.n} over a sheet`);
       for (const b of cards.slice(i + 1)) {
         if (a.e && b.e && (a.e.contains(b.e) || b.e.contains(a.e))) continue;
+        // the word of a hint is worn like a badge on the dish it points at
+        if (/tut-nudge/.test(a.n + b.n) && /chest-btn|dig-btn|nest|vault-btn/.test(a.n + b.n)) continue;
         const [w, h] = over(a.r, b.r);
         if (w > 2 && h > 2) out.push(`${a.n} meets ${b.n} by ${Math.round(w)}x${Math.round(h)}`);
       }

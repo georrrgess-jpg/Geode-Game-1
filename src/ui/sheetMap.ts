@@ -319,7 +319,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       const more = button('jp-more', '<span>More</span>', 'place-more', () => showPanel('more'));
       more.setAttribute('aria-label', `Crystals and rocks of ${t.place}`);
       if (titansMet(engine)) {
-        const all = button('jp-more tt-all', `<i>${titanFace(tier, true)}</i><span>Titans</span>`, 'titans-open', openTitans);
+        const all = button('jp-more tt-all', `<i>${titanFace(Math.min(tier, 8), true)}</i><span>Titans</span>`, 'titans-open', openTitans);
         all.setAttribute('aria-label', 'All Titans');
         head.append(all);
       }

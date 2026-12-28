@@ -16,7 +16,7 @@ const GLOW_AT = 5;
 /** Where a key came from, over the line that says how many. (The first one has a card of its own.) */
 const SOURCE: Partial<Record<KeySource, string>> = {
   cracks: 'Key from your cracks', chest: 'Key from the chest', daily: 'Key from the daily gift', boss: 'Key from the dig boss',
-  crystal: 'Key from a crystal', shelf: 'Keys from a full shelf', wanted: 'Keys from a wanted crystal', titan: 'Keys from the Titan',
+  crystal: 'Key from a crystal', shelf: 'Keys from a full shelf', wanted: 'The wanted crystal', titan: 'Keys from the Titan',
   radiant: 'Keys from a Radiant row', pass: 'Key from the pass', critter: 'Key from the mole', streak: 'Key from your streak',
   road: 'Key from the Level Road',
 };

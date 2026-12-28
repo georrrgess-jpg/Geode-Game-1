@@ -17,6 +17,7 @@ import {
   hammerIcon, starIcon, streakIcon,
 } from './icons';
 import { button as kitButton, stateLine } from './kit';
+import { openTitans, titanFace, titansMet } from '../titan/uiEntry';
 import { passPart, stampIcon, TASK_ICON } from '../pass/ui';
 import { PASS_OPEN_LEVEL } from '../pass/data';
 import { dayWords } from './rewardModals';
@@ -302,7 +303,8 @@ export const goalsSheet: SheetFactory = (ctx) => {
   const chestDoor = makeDoor('goals-chest', () => ctx.rewards.chest());
   const giftDoor = makeDoor('goals-gift', () => ctx.rewards.daily());
   const doors = el('div', 'gw-doors');
-  doors.append(chestDoor.node, giftDoor.node);
+  const hallDoor = makeDoor('goals-titans', openTitans);
+  doors.append(chestDoor.node, giftDoor.node, hallDoor.node);
   foot.append(doors, soon);
 
   const syncCollect = (): void => {
@@ -377,6 +379,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
     soon.hidden = s.artisanLevel >= PASS_OPEN_LEVEL;
     chestDoor.node.hidden = !chestHere();
     giftDoor.node.hidden = !giftHere();
+    hallDoor.node.hidden = !titansMet(engine);
     doors.hidden = s.tutorial < TUTORIAL_DONE || (chestDoor.node.hidden && giftDoor.node.hidden);
     if (doors.hidden) return;
     const chest = engine.chest();
@@ -393,6 +396,15 @@ export const goalsSheet: SheetFactory = (ctx) => {
     giftDoor.set({
       key: String(day), picture: () => parcelPicture(day, 'closed'), title: gift.claimable ? 'Your gift' : 'Tomorrow', text: words, ready: gift.claimable,
       says: gift.claimable ? `Open your gift of day ${day}` : `Tomorrow's gift: ${words}`,
+    });
+    if (hallDoor.node.hidden) return;
+    const { titans } = engine.titan.view();
+    const last = [...titans].reverse().find((t) => t.rank > 0) ?? titans[0]!;
+    const beaten = titans.filter((t) => t.rank > 0).length;
+    const tale = `${beaten} of ${titans.length} beaten`;
+    hallDoor.set({
+      key: `${last.tier}|${last.rank > 0}`, picture: () => el('span', 'gw-titan', titanFace(last.tier, last.rank > 0)), title: 'Titans', text: tale, ready: false,
+      says: `Titans, ${tale}`,
     });
   };
 
@@ -450,7 +462,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       const s = engine.state();
       return [
         visits, engine.goals().map((g) => `${s.goals[g.slot]?.index}:${g.progress}:${g.def.rewards[0]?.amount}`).join(), s.selectedTier,
-        first.key && firstGoal(s)?.have, chestHere(), giftHere(), engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey,
+        first.key && firstGoal(s)?.have, chestHere(), giftHere(), titansMet(engine) && engine.titan.view().titans.map((t) => t.rank).join(''), engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey,
         s.artisanLevel, pass.signature(),
       ].join('|');
     },

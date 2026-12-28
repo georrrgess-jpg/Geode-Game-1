@@ -8,6 +8,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { computeStage, stageRects } from '../../src/shared/layout';
+import { TITAN_WAKE } from '../../src/titan/data';
 import { BUDDIES } from '../../src/buddy/roster';
 import { ALL_SIZES, boot, FULL, player, raise, REWARDS, SCREENS, SOME_SIZES, tap, walk } from './fit';
 
@@ -181,3 +183,82 @@ for (const [width, height] of SIZES) {
     expect(found).toEqual([]);
   });
 }
+
+/** The moments that fall together, one after another, all the while somebody plays on. */
+const MOMENTS: Array<[string, () => void]> = [
+  ['level up with a Mythic', () => { const g = window.__GEODE_DEBUG__!; g.forceRarity('MYTHIC'); g.grantXp(2_000); }],
+  ['re-cut', () => window.__GEODE_DEBUG__!.forceRecut()],
+  ['egg ready in Fever', () => { const g = window.__GEODE_DEBUG__!; g.forceFever(); g.layEgg('workshop'); }],
+  ['chest and golden rock', () => { const g = window.__GEODE_DEBUG__!; g.forceGolden(); g.forceChest(); }],
+  ['mole and mega', () => { const g = window.__GEODE_DEBUG__!; g.forceMega(); g.forceCritter('keys'); }],
+  ['radiant find with a full perk', () => { const g = window.__GEODE_DEBUG__!; g.forceRadiant(); g.forcePerk(); }],
+  ['chest while travelling', () => { const g = window.__GEODE_DEBUG__!; g.setPlace(g.tier > 1 ? g.tier - 1 : 2); g.forceChest(); }],
+  ['rich', () => { const g = window.__GEODE_DEBUG__!; g.grantCoins(1e6); g.grant('keys', 3); }],
+];
+
+for (const [who, place] of [['early', 1], ['mid', 5], ['late', 8]] as const) {
+  for (const [width, height] of SIZES) {
+    test(`an evening at place ${place} brings no two things together at ${width}x${height}`, async ({ page }) => {
+      test.setTimeout(500_000);
+      const save = player(who);
+      // the Titan of this place wakes in the middle of it, and the player was away for a day
+      const cracks = save.tierCracks.slice();
+      cracks[place - 1] = TITAN_WAKE[1] - 3;
+      const titan = { ...save.titan, medals: save.titan.medals.map((m, i) => (i === place - 1 ? 1 : m)) };
+      await boot(page, { width, height, save: { ...save, tierCracks: cracks, titan, lastSeen: Date.now() - 26 * 36e5 } });
+      const found = new Set<string>();
+      const bars = await page.evaluate(() => {
+        const box = (q: string): DOMRect => document.querySelector(q)!.getBoundingClientRect();
+        return { top: box('.topbar').bottom, foot: innerHeight - box('.dock').top };
+      });
+      const { rock } = stageRects(computeStage({ width, height, dpr: 1, safeTop: bars.top, safeBottom: bars.foot, coinTarget: { x: 0, y: 0 }, gemTarget: { x: 0, y: 0 } }));
+      const long = FULL ? 600_000 : 80_000;
+      const each = FULL ? 25_000 : long / MOMENTS.length;
+      await page.evaluate(() => window.__clock.paint(false));
+      for (let t = 0, i = 0; t < long; t += each, i++) {
+        const [name, start] = MOMENTS[i % MOMENTS.length]!;
+        await page.evaluate(start);
+        const seen = await page.evaluate(async ([ms, rock]) => {
+          const seen = new Map<string, number>();
+          let last = -9e9;
+          let at = 0;
+          await window.__clock.run(ms, (now) => {
+            at++;
+            const g = window.__GEODE_DEBUG__!;
+            const hit = (id: string): void => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click();
+            // a hand of middling skill, which also closes what stands in its way
+            if (now - last > 1500 || (now - last > 700 && Math.abs(g.needle - g.aim) < 0.06)) {
+              last = now;
+              for (const id of ['offline-collect', 'reveal-continue', 'recut-sell', 'tutorial-skip']) hit(id);
+              hit('crack-btn');
+            }
+            if (at % 5) return;
+            for (const m of window.__eyes.meets(rock)) {
+              const key = m.replace(/ by \d+x\d+| \d+x\d+/, '');
+              seen.set(key, (seen.get(key) ?? 0) + 1);
+            }
+          }, 1, 1000 / 30);
+          // one look is a thing on its way out; what is seen twice, a player sees as well
+          return [...seen].filter(([, n]) => n > 1).map(([k, n]) => `${k} (${n} looks)`);
+        }, [each, rock] as const);
+        for (const s of seen) found.add(`${name}: ${s}`);
+        if (seen.length) await page.evaluate(() => window.__clock.paint(true)).then(() => pass(page, 60)).then(() => picture(page, `${width}-evening-${place}-${i}`)).then(() => page.evaluate(() => window.__clock.paint(false)));
+      }
+      expect([...found]).toEqual([]);
+    });
+  }
+}
+
+test('on the map nothing covers the prize of the Great Geode', async ({ page }) => {
+  for (const [width, height] of SIZES) {
+    await boot(page, { width, height, save: { ...player('late'), selectedTier: 9 } });
+    await tap(page, 'nav-map');
+    await pass(page, 900);
+    const over = await page.evaluate(() => {
+      const plate = document.querySelector('.jp-peak-words')!.getBoundingClientRect();
+      return [...document.querySelectorAll('.jp-pin, .jp-label, .jp-medal')].map((e) => ({ n: window.__eyes.name(e), r: e.getBoundingClientRect() }))
+        .filter(({ r }) => r.width && Math.min(r.right, plate.right) - Math.max(r.left, plate.left) > 1 && Math.min(r.bottom, plate.bottom) - Math.max(r.top, plate.top) > 1).map(({ n }) => n);
+    });
+    expect(over, `${width}x${height}`).toEqual([]);
+  }
+});
