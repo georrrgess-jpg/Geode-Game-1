@@ -9,6 +9,7 @@ import {
   TAU, type Ctx, type Pt, type RGB, clamp, css, dprOf, easeOutCubic, fillPoly, glint, lerp, orb, reducedMotion, rng,
   strokeLine, tracePoly, bucket,
 } from './geodeUtil';
+import { TONES } from './geodeRarity';
 import { type Geometry, FLOOR, pairs, tracePath, wedge } from './geodeShell';
 import { BOX_TOP, BOX_W, BOX_X, tintSprite } from './geodeSprites';
 import { META } from './geodeMeta';
@@ -19,7 +20,6 @@ const EMBER: RGB = [255, 140, 30];
 const CYAN: RGB = [20, 210, 255];
 const MAGENTA: RGB = [255, 40, 160];
 const STEEL: RGB = [170, 200, 255];
-const GEM_GLINT = ['#FFD0D8', '#CFE4FF', '#D2FFE6', '#EFD8FF', '#FFEBC0', '#FFFFFF'];
 
 /** Seconds the armour takes to fly apart. */
 const BREAK_TIME = 0.9;
@@ -190,10 +190,12 @@ function studdedSkin(ctx: Ctx, o: GeodeDrawOptions): void {
     const x = g[i * 3]!;
     const y = g[i * 3 + 1]!;
     const size = g[i * 3 + 2]!;
-    const a = calm ? (i < 2 ? 0.8 : 0) : clamp(Math.sin(time * 2.1 + i * 2.2) * 2 - 1);
+    // one after the other: two stars at most stand on a waiting rock (geodeRenderer.ts)
+    const at = time * 0.7;
+    const a = calm ? (i ? 0 : 0.8) : Math.floor(at) % (g.length / 3) === i ? Math.sin((at % 1) * Math.PI) : 0;
     if (a <= 0) continue;
     orb(ctx, x, y, size * 1.7, [255, 250, 230], a * 0.4);
-    glint(ctx, x - size * 0.25, y - size * 0.35, size * 1.8 * (0.5 + a * 0.5), GEM_GLINT[i % GEM_GLINT.length]!, a);
+    glint(ctx, x - size * 0.25, y - size * 0.35, size * 1.8 * (0.5 + a * 0.5), o.golden ? '#FFE48A' : o.rarity === 'COMMON' ? '#FFFFFF' : TONES[o.rarity].pale, a);
   }
   ctx.restore();
 }

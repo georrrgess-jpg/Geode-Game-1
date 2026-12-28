@@ -39,6 +39,8 @@ import { wordBox } from './fxShowcase';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setStrain, type Strain } from './geodeRenderer';
 import { forgeStep } from '../game/forging';
 import { setForged } from './hammerDesigns';
+import { rehearse } from './rehearse';
+import { drawAside, readyAside, stepAside } from './hammerAside';
 import { drawSkinImpact, drawStageHammer, setSkinMood, setSkinTint, skinOwnsTrail, wornSkin } from '../vault/skinArt';
 import { BENCH_SECONDS, commonShare, drawLadderBench, type Bench } from '../vault/skinLadder';
 import { hammerDesign } from './hammerRenderer';
@@ -241,6 +243,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     return { type: 'split', result: { ...e.result, isMega: false, ...(soft(reveal) ? { rarity: 'COMMON' as const } : null) } };
   };
   /** The hammer of the hand, upright and still, for the frame of outlines. */
+  rehearse('hammer aside', () => {
+    if (wornSkin()) readyAside(stage, layout);
+  });
   const paintTool = (c: CanvasRenderingContext2D, x: number, y: number): void =>
     drawStageHammer(c, keysVisual!, { x, y, angle: 0, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, 0);
   const toolKey = (visual: HammerVisual): string => `${visual}|${wornSkin()}`;
@@ -485,7 +490,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   /** The skin's own burst where the head landed. */
   function skinImpact(): void {
     ctx.save();
-    drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r * 0.6);
+    drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r * 0.6, reveal ? 1 : 0.5); // a rock that takes more blows must show its cracks
     ctx.restore();
   }
   const bench: Bench = { x: 0, y: 0, r: 0, hitX: 0, hitY: 0, benchY: 0, footX: 0, footY: 0 };
@@ -979,7 +984,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       setForged(forgeStep(view, view.equippedHammer));
       skinBench(k, !view.split);
-      if (near > 0) drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric, alpha: near }, clock);
+      const inHand = { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric, alpha: near };
+      const found = !!reveal && !!view.split && !reveal.miss && !view.recut && (rankOf(reveal) >= 1 || !!reveal.twin)
+        && view.split.t > reveal.hold + beatOf(reveal).alone / 1000 - 0.06;
+      const aside = stepAside(found && !!wornSkin(), !!view.swing, clock, reduced);
+      if (near > 0) {
+        if (aside) drawAside(ctx, visual, inHand, clock, stage, layout);
+        else drawStageHammer(ctx, visual, inHand, clock);
+      }
       if (near > 0) benchHeat(ctx, pose, poseLength(k, pose) * (1 - 0.32 * tuck));
       // the worn skin's own burst where the head landed
       if (impactAge >= SKIN_ON_TOP && impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') skinImpact();
