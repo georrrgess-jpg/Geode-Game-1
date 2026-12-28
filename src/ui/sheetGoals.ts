@@ -11,7 +11,7 @@ import { spriteUrl } from '../render/sprites';
 import { HAND } from '../tutorial/hand';
 import { animate, burst, button, centreIn, el, floatLabel, flyIcons, pop, reducedMotion, setClass, setText, slam, type UiContext } from './dom';
 import type { SheetFactory } from './drawers';
-import { FIRST_HOW, FIRST_ICON } from './goalNow';
+import { claimPip, FIRST_HOW, FIRST_ICON, PIP_HOW, pipStep } from './goalNow';
 import {
   checkIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon,
   hammerIcon, starIcon, streakIcon,
@@ -343,16 +343,32 @@ export const goalsSheet: SheetFactory = (ctx) => {
       : [stateLine(say)]));
   };
 
+  /** The card does what the goal bar does: it leads to the bench, and takes or hatches Pip's egg there. */
+  const goFirst = (): void => {
+    const step = firstGoal(engine.state())?.id === 'pip' ? pipStep(engine) : null;
+    sound.ui('tap');
+    ctx.close();
+    if (step === 'hatch') return void engine.hatch();
+    const egg = step === 'claim' ? claimPip(engine) : null;
+    if (egg) ctx.rewards.granted(egg.title, egg.got);
+  };
+
   /** The first ten goals of a new game come one at a time, large, with a hand that shows what to do. */
   const syncFirst = (): boolean => {
     const g = firstGoal(engine.state());
     const have = g ? Math.min(g.have, g.need) : 0;
-    const key = g ? `${g.id}|${g.title}|${have}` : '';
+    const step = g?.id === 'pip' ? pipStep(engine) : null;
+    const key = g ? `${g.id}|${g.title}|${have}|${step}` : '';
     if (key !== first.key) {
       first.key = key;
-      first.node.innerHTML = !g ? '' : `<span class="gw-show">${FIRST_ICON[g.id]()}<i>${HAND}</i></span>
-        <div class="gw-body"><h3>${g.title}</h3><p>${FIRST_HOW[g.id]}</p>${g.need > 1
+      first.node.innerHTML = !g ? '' : `<span class="gw-show">${FIRST_ICON[g.id]()}${step === 'warm' || step === 'soon' ? '' : `<i>${HAND}</i>`}</span>
+        <div class="gw-body"><h3>${g.title}</h3><p>${step ? PIP_HOW[step] : FIRST_HOW[g.id]}</p>${g.need > 1
           ? `<div class="gw-line"><span class="gw-bar"><i style="transform:translateX(${((have / g.need) * 100 - 100).toFixed(1)}%)"></i></span><small>${have} of ${g.need}</small></div>` : ''}</div>`;
+      if (g) {
+        const hit = button('gw-tap', '', 'first-goal-go', goFirst);
+        hit.setAttribute('aria-label', `${g.title}. ${step ? PIP_HOW[step] : FIRST_HOW[g.id]}.`);
+        first.node.append(hit);
+      }
     }
     first.node.hidden = !g;
     return !!g;
@@ -487,7 +503,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       const s = engine.state();
       return [
         visits, engine.goals().map((g) => `${s.goals[g.slot]?.index}:${g.progress}:${g.def.rewards[0]?.amount}`).join(), s.selectedTier,
-        first.key && firstGoal(s)?.have, chestHere(), giftHere(), titansMet(engine) && engine.titan.view().titans.map((t) => t.rank).join(''), engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey,
+        first.key && `${firstGoal(s)?.title}${firstGoal(s)?.have}`, chestHere(), giftHere(), titansMet(engine) && engine.titan.view().titans.map((t) => t.rank).join(''), engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey,
         s.artisanLevel, pass.signature(),
       ].join('|');
     },

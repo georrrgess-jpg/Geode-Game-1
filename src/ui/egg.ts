@@ -1,4 +1,4 @@
-/** The picture of a buddy's egg: in the nest, on the level road and as a prize. */
+/** A drawn egg in its nest: it stands in until the rendered one has arrived (art.ts). */
 import type { BuddyRarity } from '../buddy/roster';
 
 /** Shell and shade by rarity. */
@@ -14,7 +14,7 @@ const CRACKS = ['M50 14l-5 9 9 6-6 8', 'M30 34l9 3-3 8 9 4', 'M70 38l-9 2 5 8-9 
 /** Two pictures on one page must not share a gradient: the first may stand in something hidden. */
 let made = 0;
 
-/** The egg in its nest, in a square. Its cracks are groups the style sheet shows one by one. */
+/** The egg in its nest, in a square. */
 export function eggPicture(rarity: BuddyRarity, cls = ''): string {
   const [light, mid, dark] = SHELL[rarity];
   const id = `ne-g${++made}`;

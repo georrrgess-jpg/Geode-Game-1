@@ -42,7 +42,7 @@ import { levelScene, levelWeight } from './scenes/level';
 import { momentFor, type MomentBox, type Playing, playMoment } from './scenes/moment';
 import { placeScene } from './scenes/place';
 import { prestigeScene } from './scenes/prestige';
-import { roadIsPaying, unlocksAt } from './sheetRoad';
+import { opensNow, roadIsPaying } from './sheetRoad';
 
 export type Reveal =
   | { kind: 'tier'; tier: number }
@@ -492,7 +492,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     }
     if (reveal.kind === 'level') {
       // the first thing the level opened is one tap away; the prize itself waits at the badge
-      const opened = unlocksAt(reveal.level).map((u) => u.key);
+      const opened = opensNow(ui.engine, reveal.level).map((u) => u.key);
       const go: [string, () => void] | null = opened.includes('row') || opened.includes('skill') ? ['Open skills', actions.openSkills]
         : opened.includes('power') ? ['Raise Power', actions.openPower] : null;
       if (go) {
