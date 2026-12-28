@@ -3,7 +3,7 @@
  * opened from disk, say). Rougher than the recordings, but every cue still speaks.
  */
 import type { StemName } from './cues';
-import { createBuf, finish, noise, partials, tone, type Buf } from './synth';
+import { createBuf, finish, noise, partials, tone, RENDER_RATE, type Buf } from './synth';
 
 const hz = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);
 
@@ -33,9 +33,16 @@ function metal(b: Buf, f: number, tau: number): void {
   partials(b, 0, f, 0.6, [[1, 1, tau], [1.51, 0.6, tau * 0.7], [2.32, 0.4, tau * 0.5], [3.18, 0.25, tau * 0.3]], 0.001);
 }
 
+/** Five modes of a brass disc, and two bounces. */
+function coin(b: Buf, f: number): void {
+  for (const [at, amp] of [[0, 0.7], [0.055, 0.28], [0.085, 0.14]] as const) {
+    partials(b, at, f, amp, [[1, 1, 0.045], [1.47, 0.7, 0.038], [2.09, 0.5, 0.03], [2.56, 0.36, 0.025], [3.4, 0.22, 0.018]], 0.0006);
+  }
+}
+
 function chord(b: Buf, midis: number[], a: number, tau: number): void {
   for (const m of midis) {
-    [1, 0.45, 0.22, 0.1].forEach((amp, i) => tone(b, 0, hz(m) * (i + 1), amp * 0.3, { a, tau, dur: b.data.length / 32000 }));
+    [1, 0.45, 0.22, 0.1].forEach((amp, i) => tone(b, 0, hz(m) * (i + 1), amp * 0.3, { a, tau, dur: b.data.length / RENDER_RATE }));
   }
 }
 
@@ -52,9 +59,10 @@ const RECIPES: Record<StemName, [seconds: number, render: (b: Buf) => void]> = {
   boom: [0.6, (b) => { tone(b, 0, 110, 1, { to: 38, glide: 0.25, tau: 0.16 }); noise(b, 0, 0.5, { type: 'lp', f: 220, tau: 0.09 }); }],
   whoosh: [0.3, (b) => noise(b, 0, 1, { type: 'bp', f: 500, to: 2600, q: 1.2, a: 0.11, tau: 0.05 })],
   knock: [0.12, (b) => { tone(b, 0, 520, 1, { to: 420, glide: 0.03, tau: 0.018, shape: 'tri' }); noise(b, 0, 0.4, { f: 1800, tau: 0.004 }); }],
-  coinA: [0.2, (b) => metal(b, 2350, 0.035)],
-  coinB: [0.2, (b) => metal(b, 2900, 0.03)],
-  anvil: [0.9, (b) => metal(b, 1046, 0.18)],
+  coinA: [0.25, (b) => coin(b, 2093)],
+  coinB: [0.25, (b) => coin(b, 2349)],
+  // The pitch of the recording: tuned layers move it by what it is off a C.
+  anvil: [0.9, (b) => metal(b, 690, 0.22)],
   shatter: [0.5, (b) => { noise(b, 0, 1, { type: 'hp', f: 2500, tau: 0.05 }); grit(b, 20, 0.3); }],
   fizz: [1.0, (b) => noise(b, 0, 0.8, { type: 'hp', f: 3000, a: 0.05, tau: 0.22, am: [38, 0.8] })],
   blast: [0.7, (b) => { noise(b, 0, 1, { type: 'lp', f: 1800, to: 200, tau: 0.14 }); thud(b, 150); }],
