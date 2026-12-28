@@ -1,106 +1,128 @@
 /**
- * What moves over the Titan's picture: spots and their rings, hammer hits, chips, words and light, on
- * one canvas over the whole screen. Every effect lives in a fixed pool and every soft light is a
- * picture made ahead of time, so a frame allocates nothing.
+ * The duel as a picture: the room and its camera, the Titan, the hammer that comes in from the edge, and
+ * everything that flies. One live canvas over two painted ones. Every effect lives in a fixed pool and
+ * every soft light is painted before the entrance, so a frame makes nothing.
  */
-import { displayFont, INK } from '../shared/theme';
-import { GOOD_BAND, PERFECT_BAND, RING_START, SPOT_RADIUS } from './data';
+import { displayFont } from '../shared/theme';
+import { bodyFor } from './bodies';
+import type { DuelView } from './duel';
+import { type Actor, createActor } from './poses';
+import { createRig, type Rig } from './rig';
+import { sprite } from '../render/sprites';
 import {
-  bakeCrystal, bakeDust, bakeFlare, bakeRay, bakeWeather, bakeWound, cutLoose, LOOSE_SIZE, placeOf, type Loose, type TitanPlace,
+  bakeCrystal, bakeDust, bakeFlare, bakeWeather, lookOf, OVER_H, OVER_W, paintRoom, placeOf, type Room, type TitanPlace,
 } from './uiArena';
-import type { FightView, SpotGrade, SpotKind, TitanDef } from './types';
+import { BAND_H, CORE_BIG, createSigns, softLight, type Signs } from './uiSigns';
 
-type Ctx = CanvasRenderingContext2D;
-type Point = readonly [x: number, y: number];
+export { lookOf };
+
 const TAU = Math.PI * 2;
+const LINE = '#2A130C';
+const FEET = 0.82;
+/** The hammer: from the edge to the blow, back from it, and away. */
+const SWING = 0.09;
+const REBOUND = 0.16;
+/** A tap counts from when the player saw it, a little before now. */
+const LAG = 0.035;
+const AWAY = 0.12;
+const CHIPS = 64;
+const GEMS = 40;
+const MOTES = 16;
+const calmOf = (calm: () => boolean, v: number): number => (calm() ? 0 : v);
 
-export interface TitanLook {
-  /** Rings and glow: bright, and never the colour of the body they are drawn on. */
-  hue: string;
-  /** Light behind the Titan. */
-  light: string;
-  chips: readonly [string, string, string, string];
-  /** Centre and half sizes of the face, which stays awake while cracks spread over the rest. */
-  face: readonly [x: number, y: number, rx: number, ry: number];
-  /** The crystal heart in the broken picture. */
-  heart: readonly [x: number, y: number];
-}
-
-const LOOKS: Record<number, TitanLook> = {
-  1: { hue: '#5df4ff', light: '#8fe08a', chips: ['#b9b4a8', '#7fb84a', '#5df4ff', '#fff4dc'], face: [0.5, 0.5, 0.27, 0.19], heart: [0.538, 0.185] },
-  2: { hue: '#ffcf33', light: '#ffb23e', chips: ['#5d7ba6', '#34486b', '#ffcf33', '#a8c2e6'], face: [0.5, 0.27, 0.15, 0.17], heart: [0.5, 0.57] },
-  3: { hue: '#4dffb8', light: '#ffc46a', chips: ['#e08a4a', '#f4d6a0', '#4dffb8', '#b04a2a'], face: [0.5, 0.35, 0.24, 0.14], heart: [0.5, 0.645] },
-  4: { hue: '#ffa2ff', light: '#5fe0d0', chips: ['#2f7f80', '#c65bff', '#ffa2ff', '#9fe8dc'], face: [0.5, 0.53, 0.28, 0.14], heart: [0.5, 0.315] },
-  5: { hue: '#8ff8ff', light: '#7cc8ff', chips: ['#4f9dff', '#e8f8ff', '#8ff8ff', '#ffc94a'], face: [0.5, 0.5, 0.2, 0.15], heart: [0.5, 0.785] },
-  6: { hue: '#ffe14d', light: '#ff7a2a', chips: ['#4a3430', '#ff7a1f', '#ffe14d', '#8a6a5a'], face: [0.5, 0.34, 0.24, 0.15], heart: [0.5, 0.625] },
-  7: { hue: '#5cffe6', light: '#ffd45e', chips: ['#ffd23f', '#fff4dc', '#2aa58c', '#ffe99a'], face: [0.5, 0.37, 0.17, 0.09], heart: [0.5, 0.752] },
-  8: { hue: '#ffe25a', light: '#54e6f2', chips: ['#6b7480', '#46dfe8', '#ffe25a', '#c9d3dd'], face: [0.5, 0.68, 0.2, 0.22], heart: [0.485, 0.29] },
+/** What a blow of the hammer weighs. */
+export type Weight = 'good' | 'perfect' | 'strike' | 'last' | 'armour' | 'finish';
+const HEFT: Record<Weight, { stop: number; shake: number; chips: number; flare: number }> = {
+  good: { stop: 0.04, shake: 4, chips: 6, flare: 0.7 },
+  perfect: { stop: 0.08, shake: 8, chips: 11, flare: 1.2 },
+  strike: { stop: 0.04, shake: 4, chips: 7, flare: 0.8 },
+  last: { stop: 0.08, shake: 8, chips: 14, flare: 1.3 },
+  armour: { stop: 0.14, shake: 14, chips: 26, flare: 1.7 },
+  finish: { stop: 0.22, shake: 14, chips: 30, flare: 2.4 },
 };
-export const lookOf = (tier: number): TitanLook => LOOKS[tier] ?? LOOKS[2]!;
 
-const WORDS = {
-  PERFECT: ['Perfect!', '#6dff93'], GOOD: ['Good', '#ffd23f'], GLANCE: ['Glance', '#dfe5ea'],
-  MISS: ['Missed', '#ffb09a'], TRAP: ['Trap!', '#ff6a5e'],
-  d1: ['-1', '#fff4dc'], d2: ['-2', '#ffd23f'], d3: ['-3', '#8dffa8'],
-} as const;
-type WordKey = keyof typeof WORDS;
-const WORD_LIFE = 0.75;
-const DMG_LIFE = 0.42;
-const SHOCK_LIFE = 0.4;
-const HAMMER_LIFE = 0.26;
-const FLARE_LIFE = 0.34;
-const DUST_LIFE = 0.9;
-const PIECE_LIFE = 1.5;
-const CHIPS = 84;
-const MOTES = 30;
-const GEMS = 46;
-/** Where the picture's feet are: it leans and turns about them. */
-export const FEET = 0.92;
-const DASH: number[] = [0, 0];
-const SOLID: number[] = [];
-
-function soft(color: string, size = 128): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  if (!g) return c;
-  const r = size / 2;
-  const grad = g.createRadialGradient(r, r, 0, r, r, r);
-  grad.addColorStop(0, color);
-  grad.addColorStop(0.35, `${color}aa`);
-  grad.addColorStop(0.7, `${color}2b`);
-  grad.addColorStop(1, `${color}00`);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, size, size);
-  return c;
+/** Where things are on the screen, in CSS pixels. */
+export interface Frame {
+  w: number;
+  h: number;
+  wide: boolean;
+  /** Between his feet. */
+  x: number;
+  feet: number;
+  /** The figure is this high; a hundredth of it is a unit. */
+  figure: number;
+  /** The thumb's place, and the middle of a struck half of the floor. */
+  thumbX: number;
+  thumbY: number;
+  floorY: number;
 }
 
-/** Rays that fade toward their ends, turned slowly behind the heart. */
-function sunburst(color: string, size = 512): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  if (!g) return c;
-  const r = size / 2;
-  g.translate(r, r);
-  const grad = g.createRadialGradient(0, 0, 0, 0, 0, r);
-  // open in the middle: the heart itself must be seen
-  grad.addColorStop(0.12, `${color}00`);
-  grad.addColorStop(0.3, `${color}dd`);
-  grad.addColorStop(1, `${color}00`);
-  g.fillStyle = grad;
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * TAU;
-    const half = i % 2 ? 0.07 : 0.13;
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.arc(0, 0, r, a - half, a + half);
-    g.fill();
-  }
-  return c;
+export interface Scene {
+  readonly canvas: HTMLCanvasElement;
+  readonly room: Room;
+  readonly frame: Frame;
+  readonly rig: Rig;
+  /** Seconds the whole world stands still for the weight of a blow. */
+  readonly stop: number;
+  resize(w: number, h: number): void;
+  /** Everything a duel needs is painted here, before its entrance. */
+  prepare(tier: number, hammer: HTMLImageElement | null): void;
+  /** The room again, once its pictures are here. */
+  paint(): void;
+  /** The hammer comes down on a place given in units from the feet, or on a core. */
+  strike(x: number, y: number, weight: Weight, damage: number): void;
+  /** The last blow, on his heart. */
+  strikeHeart(crystals: number): void;
+  /** On a core by its id: where it was drawn last. */
+  strikeCore(id: number, weight: Weight, damage: number): void;
+  hurt(): void;
+  /** A foot or a fist on the floor; -1, 0, 1 for the side. */
+  stomp(power: number, side?: number): void;
+  /** The player steps aside. */
+  step(side: number): void;
+  /** Where the finger is, for his eyes and the bar round it. */
+  touch(x: number, y: number): void;
+  /** The core under a finger, or -1; for the three seals 0, 1, 2. */
+  coreAt(x: number, y: number): number;
+  sealAt(x: number, y: number): number;
+  /** Screen places of what waits to be struck. */
+  cores(): Array<{ id: number; x: number; y: number }>;
+  /** 0 far off and black, 1 in front of you; `lit`: his eyes; `dark`: how much of him is a shadow. */
+  enter(near: number, lit: number, dark: number): void;
+  /** Open for good: the crystal shows in him. */
+  open(): void;
+  /** Where the camera goes for the cards at the end. */
+  ending(on: boolean): void;
+  readonly hammerHeld: number;
+  clear(): void;
+  /** `dt` is the world's time, `real` the clock's; `v` null keeps him idle. */
+  draw(dt: number, real: number, v: DuelView | null): void;
 }
 
-/** A splinter of stone, flying off with a hit. */
+function digits(): HTMLCanvasElement[] {
+  return [...'0123456789-'].map((ch) => {
+    const c = document.createElement('canvas');
+    const g = c.getContext('2d');
+    if (!g) return c;
+    const font = displayFont(56);
+    g.font = font;
+    c.width = Math.ceil(g.measureText(ch).width) + 16;
+    c.height = 76;
+    g.font = font;
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.lineWidth = 14;
+    g.strokeStyle = LINE;
+    g.strokeText(ch, 8, 40);
+    const shine = g.createLinearGradient(0, 16, 0, 62);
+    shine.addColorStop(0, '#ffffff');
+    shine.addColorStop(0.6, '#ffd23f');
+    g.fillStyle = shine;
+    g.fillText(ch, 8, 40);
+    return c;
+  });
+}
+
 function shard(color: string): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = c.height = 40;
@@ -108,888 +130,735 @@ function shard(color: string): HTMLCanvasElement {
   if (!g) return c;
   g.lineJoin = 'round';
   g.beginPath();
-  g.moveTo(36, 17);
-  g.lineTo(19, 35);
-  g.lineTo(5, 21);
-  g.lineTo(21, 7);
+  for (const [x, y] of [[36, 17], [19, 35], [5, 21], [21, 7]] as const) g.lineTo(x, y);
   g.closePath();
   g.fillStyle = color;
   g.fill();
-  g.strokeStyle = INK;
+  g.strokeStyle = LINE;
   g.lineWidth = 4;
   g.stroke();
   g.fillStyle = 'rgba(255, 255, 255, 0.4)';
   g.beginPath();
-  g.moveTo(30, 17);
-  g.lineTo(21, 10);
-  g.lineTo(10, 21);
+  for (const [x, y] of [[30, 17], [21, 10], [10, 21]] as const) g.lineTo(x, y);
   g.fill();
   return c;
 }
 
-/** One weak spot or trap. Also draws the lesson on the card before the fight. */
-export function drawSpot(
-  c: Ctx, x: number, y: number, r: number, ring: number, kind: SpotKind, hue: string,
-  glow: HTMLCanvasElement, white: HTMLCanvasElement, time: number,
-): void {
-  const trap = kind === 'decoy';
-  const off = Math.abs(ring - 1);
-  const perfect = !trap && off <= PERFECT_BAND;
-  const line = Math.max(3, r * 0.1);
-  c.globalCompositeOperation = 'lighter';
-  c.globalAlpha = trap ? 0.6 : 0.62;
-  c.drawImage(glow, x - r * 1.5, y - r * 1.5, r * 3, r * 3);
-  if (perfect) {
-    c.globalAlpha = 0.95;
-    c.drawImage(white, x - r * 1.7, y - r * 1.7, r * 3.4, r * 3.4);
-  }
-  c.globalCompositeOperation = 'source-over';
-  c.globalAlpha = 1;
-  c.lineCap = 'round';
-
-  if (trap) {
-    // a cross, not only a colour: a trap must read without seeing red
-    const k = r * 0.5;
-    for (let pass = 0; pass < 2; pass++) {
-      c.strokeStyle = pass ? '#ff4433' : '#2a0508';
-      c.lineWidth = pass ? r * 0.2 : r * 0.36;
-      c.beginPath();
-      c.moveTo(x - k, y - k);
-      c.lineTo(x + k, y + k);
-      c.moveTo(x + k, y - k);
-      c.lineTo(x - k, y + k);
-      c.stroke();
-    }
-  } else {
-    // the band that counts as Perfect, with the edge to meet in its middle
-    c.beginPath();
-    c.arc(x, y, r, 0, TAU);
-    c.strokeStyle = 'rgba(12, 8, 20, 0.62)';
-    c.lineWidth = r * PERFECT_BAND * 2 + 5;
-    c.stroke();
-    c.strokeStyle = perfect ? '#ffffff' : hue;
-    c.globalAlpha = perfect ? 0.9 : 0.36;
-    c.lineWidth = r * PERFECT_BAND * 2;
-    c.stroke();
-    c.globalAlpha = 1;
-    c.strokeStyle = '#ffffff';
-    c.lineWidth = 2;
-    c.stroke();
-  }
-
-  if (ring <= 0.06) return;
-  c.globalAlpha = Math.min(1, (RING_START - ring) * 5 + 0.15) * (ring < 1 - GOOD_BAND ? 0.55 : 1);
-  if (trap) {
-    DASH[0] = r * ring * 0.42;
-    DASH[1] = r * ring * 0.366;
-    c.setLineDash(DASH);
-    c.lineDashOffset = -time * 40;
-    c.lineCap = 'butt';
-  }
-  c.beginPath();
-  c.arc(x, y, r * ring, 0, TAU);
-  c.strokeStyle = 'rgba(12, 8, 20, 0.75)';
-  c.lineWidth = line + (perfect || trap ? 8 : 5);
-  c.stroke();
-  c.strokeStyle = trap ? '#ff6a55' : perfect ? '#ffffff' : hue;
-  c.lineWidth = line + (perfect ? 3 : trap ? 2 : 0);
-  c.stroke();
-  if (trap) c.setLineDash(SOLID);
-  c.globalAlpha = 1;
-}
-
-export interface FightPainter {
-  readonly canvas: HTMLCanvasElement;
-  setTitan(tier: number): void;
-  resize(w: number, h: number): void;
-  /** The pieces that can break off, cut from its picture once that has arrived. */
-  setBody(img: HTMLImageElement): void;
-  /** Where the picture is this frame, in screen pixels. */
-  place(x: number, y: number, side: number): void;
-  /** How far the body is knocked from there: pixels, and a turn about its feet. The spots stay put. */
-  lean(x: number, y: number, turn: number): void;
-  /** Where damage numbers fly to. */
-  aim(x: number, y: number): void;
-  hit(x: number, y: number, grade: SpotGrade, kind: SpotKind, damage: number, hammer: HTMLImageElement | null, heat: number): void;
-  missed(x: number, y: number): void;
-  ripple(x: number, y: number): void;
-  /** A foot comes down: dust and a ring along the floor. */
-  stomp(power: number): void;
-  /** The pieces of a phase break off; the holes stay. */
-  shed(phase: number): void;
-  /** It bursts into the crystals of its place. */
-  burst(u: number, v: number): void;
-  /** Light in the eyes, and light through every crack: 0 to 1. */
-  setGlow(eyes: number, beams: number): void;
-  setHeart(on: boolean): void;
-  /** A looping lesson about a ring, for the card before the fight. */
-  lesson(c: Ctx, w: number, h: number, rank: number, time: number): void;
-  clear(): void;
-  draw(dt: number, view: FightView | null, bigDamage: () => void): void;
-}
-
-export function createPainter(calm: () => boolean): FightPainter {
+export function createScene(calm: () => boolean): Scene {
   const canvas = document.createElement('canvas');
-  canvas.className = 'tt-fx';
+  canvas.className = 'tt-live';
   const c = canvas.getContext('2d')!;
+  const room: Room = { back: document.createElement('canvas'), ground: document.createElement('canvas') };
+  room.back.className = 'tt-room';
+  room.ground.className = 'tt-room';
+  const frame: Frame = { w: 1, h: 1, wide: false, x: 0, feet: 0, figure: 100, thumbX: 0, thumbY: 0, floorY: 0 };
+
   let dpr = 1;
-  let w = 1;
-  let h = 1;
-  let px = 0;
-  let py = 0;
-  let side = 300;
-  let barX = 0;
-  let barY = 0;
-  let time = 0;
-  let look = lookOf(2);
   let tier = 0;
-  let glow = soft('#ffffff');
-  const white = soft('#ffffff');
-  const red = soft('#ff3b28');
-  let rays: HTMLCanvasElement | null = null;
+  let rig: Rig = createRig(null, { calm });
+  let actor: Actor = createActor(rig);
+  let signs: Signs | null = null;
+  let hammer: HTMLImageElement | null = null;
+  let look = lookOf(2);
   let place: TitanPlace = placeOf(2);
+  let glow = softLight('#ffffff');
+  let hot = softLight('#ff8a2a');
   let air: HTMLCanvasElement | null = null;
-  let wound: HTMLCanvasElement[] = [];
   let flare: HTMLCanvasElement | null = null;
-  let ray: HTMLCanvasElement | null = null;
   let dust: HTMLCanvasElement | null = null;
   let shards: HTMLCanvasElement[] = [];
   let crystals: HTMLCanvasElement[] = [];
-  let loose: Loose[] = [];
-  /** Pieces gone so far. */
-  let gone = 0;
-  let leanX = 0;
-  let leanY = 0;
-  let turn = 0;
-  let eyes = 0;
-  let beams = 0;
-  const words = {} as Record<WordKey, HTMLCanvasElement>;
-  let wordsFor = 0;
+  let heartPic: HTMLCanvasElement | null = null;
+  let numbers: HTMLCanvasElement[] = [];
 
-  const said = Array.from({ length: 6 }, () => ({ key: 'GOOD' as WordKey, x: 0, y: 0, t: 9 }));
-  const dmg = Array.from({ length: 5 }, () => ({ key: 'd1' as WordKey, x: 0, y: 0, t: 9 }));
-  const shocks = Array.from({ length: 8 }, () => ({ x: 0, y: 0, t: 9, r: 0, color: '#fff' }));
+  let t = 0; // the world's clock
+  let clock = 0; // the real one
+  let stop = 0;
+  let quake = 0;
+  let quakeFor = 0;
+  let near = 1;
+  let lit = 0;
+  let dark = 0;
+  let veil = 0;
+  let shadeNow = 0;
+  let opened = false;
+  let ended = false;
+  let endK = 0;
+  let punch = 0;
+  let leanTo = 0;
+  let lean = 0;
+  let leanAt = -9;
+  let zoom = 1;
+  let grip = 0; // how far the last hammer has grown
+  let touchX = 0;
+  let touchY = 0;
+  let touched = false;
+  let beamNow = 0;
+  let floorHit = 0;
+  let centre = 0;
+  let ringX = 0;
+  let ringY = 0;
+  const cam = { x: 0, y: 0, k: 1 };
+  const spot = { x: 0, y: 0 };
+  const seat = { x: 0, y: 0 };
+  /** Cores as drawn last: id, x, y in screen pixels. */
+  const shown = Array.from({ length: 16 }, () => ({ id: -1, x: 0, y: 0, big: false, at: -9 }));
+
+  const swing = { on: false, t: 0, x: 0, y: 0, dir: 1, weight: 'good' as Weight, damage: 0, hit: false };
   const chips = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, s: 0, t: 9, life: 1, pic: 0 }));
-  const motes = Array.from({ length: MOTES }, (_, i) => ({ x: ((i * 61) % 97) / 97, y: ((i * 37) % 89) / 89, k: 0.65 + ((i * 29) % 17) / 21 }));
-  const wounds = Array.from({ length: 10 }, () => ({ u: 0, v: 0, t: 99, on: false, pic: 0 }));
+  const gems = Array.from({ length: GEMS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, s: 0, t: 9, life: 1, pic: 0 }));
+  const shocks = Array.from({ length: 6 }, () => ({ x: 0, y: 0, t: 9, r: 0, flat: 1 }));
   const flares = Array.from({ length: 4 }, () => ({ x: 0, y: 0, t: 9, r: 0 }));
   const puffs = Array.from({ length: 14 }, () => ({ x: 0, y: 0, vx: 0, t: 9, s: 0 }));
-  const pieces = Array.from({ length: 6 }, () => ({ of: 0, x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, t: 9 }));
-  const gems = Array.from({ length: GEMS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, s: 0, t: 9, life: 1, pic: 0 }));
-  const strike = { x: 0, y: 0, t: 9, left: false, img: null as HTMLImageElement | null };
-  let nextSaid = 0;
-  let nextDmg = 0;
-  let nextShock = 0;
-  let nextChip = 0;
-  let nextWound = 0;
-  let nextFlare = 0;
-  let nextPuff = 0;
-  let nextGem = 0;
-  let heart = false;
-  let heartAge = 0;
+  const hits = Array.from({ length: 6 }, () => ({ x: 0, y: 0, t: 9, n: 0, big: false }));
+  const motes = Array.from({ length: MOTES }, (_, i) => ({ x: ((i * 61) % 97) / 97, y: ((i * 37) % 89) / 89, k: 0.65 + ((i * 29) % 17) / 21 }));
+  let nChip = 0;
+  let nGem = 0;
+  let nShock = 0;
+  let nFlare = 0;
+  let nPuff = 0;
+  let nHit = 0;
 
-  /** The words are drawn once, as pictures: stroked text every frame is slow. */
-  function makeWords(): void {
-    const size = Math.max(21, Math.min(34, side * 0.078));
-    const key = Math.round(size * dpr);
-    if (key === wordsFor) return;
-    wordsFor = key;
-    for (const k of Object.keys(WORDS) as WordKey[]) {
-      const [text, color] = WORDS[k];
-      const el = document.createElement('canvas');
-      const g = el.getContext('2d');
-      if (!g) continue;
-      const font = displayFont(size * (k === 'PERFECT' ? 1.16 : 1) * dpr);
-      g.font = font;
-      const edge = size * 0.3 * dpr;
-      el.width = Math.ceil(g.measureText(text).width + edge * 2);
-      el.height = Math.ceil(size * 1.6 * dpr);
-      g.font = font;
-      g.textBaseline = 'middle';
-      g.lineJoin = 'round';
-      g.lineWidth = edge;
-      g.strokeStyle = INK;
-      g.strokeText(text, edge, el.height * 0.54);
-      g.strokeText(text, edge, el.height * 0.48);
-      const shine = g.createLinearGradient(0, el.height * 0.2, 0, el.height * 0.72);
-      shine.addColorStop(0.1, '#ffffff');
-      shine.addColorStop(0.55, color);
-      g.fillStyle = shine;
-      g.fillText(text, edge, el.height * 0.48);
-      words[k] = el;
-    }
-  }
+  const unit = (): number => frame.figure / 100;
+  /** From units at his feet to where the camera shows them. */
+  const toScreen = (x: number, y: number, out: { x: number; y: number }): void => {
+    const u = unit();
+    out.x = (x * u) * cam.k + frame.x + cam.x;
+    out.y = (y * u) * cam.k + frame.feet + cam.y;
+  };
 
-  function say(key: WordKey, x: number, y: number): void {
-    // the last word makes room for this one
-    for (const o of said) o.t = Math.max(o.t, WORD_LIFE * 0.72);
-    const s = said[nextSaid++ % said.length]!;
-    s.key = key;
-    const half = words[key].width / dpr / 2 + 6;
-    s.x = Math.max(half, Math.min(w - half, x));
-    s.y = y;
-    s.t = 0;
-  }
-  function shock(x: number, y: number, r: number, color: string): void {
-    const s = shocks[nextShock++ % shocks.length]!;
-    s.x = x;
-    s.y = y;
-    s.r = r;
-    s.color = color;
-    s.t = 0;
-  }
-  function spray(x: number, y: number, count: number, power: number): void {
+  function chip(x: number, y: number, n: number, force: number): void {
     if (calm()) return;
-    for (let i = 0; i < count; i++) {
-      const p = chips[nextChip++ % CHIPS]!;
+    for (let i = 0; i < n; i++) {
+      const p = chips[nChip++ % CHIPS]!;
       const a = Math.random() * TAU;
-      const v = power * (0.35 + Math.random() * 0.8);
-      p.x = x;
-      p.y = y;
-      p.vx = Math.cos(a) * v;
-      p.vy = Math.sin(a) * v - power * 0.35;
-      p.a = a;
-      p.va = (Math.random() - 0.5) * 16;
-      p.s = side * (0.009 + Math.random() * 0.017);
-      p.t = 0;
-      p.life = 0.5 + Math.random() * 0.5;
+      const v = force * (0.45 + Math.random() * 0.75);
+      p.x = x + Math.cos(a) * 26; p.y = y + Math.sin(a) * 26; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v - force * 0.45;
+      p.a = a; p.va = (Math.random() - 0.5) * 16; p.s = 9 + Math.random() * 15; p.t = 0; p.life = 0.55 + Math.random() * 0.4;
       p.pic = i % 4;
     }
   }
-
-  /** A picture by its middle, turned; the caller puts the transform back. */
-  function turned(img: HTMLCanvasElement, x: number, y: number, ww: number, hh: number, a: number): void {
-    const cos = Math.cos(a) * dpr;
-    const sin = Math.sin(a) * dpr;
-    c.setTransform(cos, sin, -sin, cos, x * dpr, y * dpr);
-    c.drawImage(img, -ww / 2, -hh / 2, ww, hh);
-  }
-  const straight = (): void => c.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  /** What is in the air here, thicker as the fight goes on. */
-  function drawAir(dt: number, view: FightView | null): void {
-    if (!air) return;
-    const many = view ? 12 + view.phase * 8 : 16;
-    const tilt = place.weather === 'streak' ? Math.atan2(place.vy, place.vx) : 0;
-    const ratio = air.height / air.width;
-    const fight = view ? 0.62 : 0.9;
-    c.globalCompositeOperation = place.shines ? 'lighter' : 'source-over';
+  function burst(x: number, y: number, n: number): void {
+    const many = calm() ? Math.min(8, n) : n;
     for (let i = 0; i < many; i++) {
-      const m = motes[i]!;
-      m.x += ((place.vx * h) / w) * m.k * dt;
-      m.y += place.vy * m.k * dt;
-      if (m.x > 1.2) m.x -= 1.4;
-      else if (m.x < -0.2) m.x += 1.4;
-      if (m.y > 1.1) m.y -= 1.2;
-      else if (m.y < -0.1) m.y += 1.2;
-      const s = place.size * m.k;
-      c.globalAlpha = fight * (place.shines ? 0.6 + 0.4 * Math.sin(time * 2.6 + i) : 0.92);
-      turned(air, (m.x + Math.sin(time * 0.9 + i) * place.sway) * w, m.y * h, s, s * ratio, place.spin ? time * place.spin * (i % 2 ? 1 : -1) + i : tilt);
+      const p = gems[nGem++ % GEMS]!;
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.7;
+      const v = 260 + Math.random() * 430;
+      p.x = x; p.y = y; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v;
+      p.a = Math.random() * TAU; p.va = (Math.random() - 0.5) * 10; p.s = 18 + Math.random() * 24; p.t = 0; p.life = 1.5 + Math.random() * 0.7;
+      p.pic = i % crystals.length;
     }
-    straight();
-    c.globalCompositeOperation = 'source-over';
-    c.globalAlpha = 1;
+  }
+  function shake(px: number): void {
+    if (calm()) return;
+    quake = Math.max(quake, px);
+    quakeFor = 0.32;
+  }
+  function shock(x: number, y: number, r: number, flat = 1): void {
+    const s = shocks[nShock++ % shocks.length]!;
+    s.x = x; s.y = y; s.r = r; s.t = 0; s.flat = flat;
+  }
+  function puff(x: number, y: number, power: number): void {
+    if (calm()) return;
+    for (let i = 0; i < 6; i++) {
+      const p = puffs[nPuff++ % puffs.length]!;
+      const side = i % 2 ? 1 : -1;
+      p.x = x + side * i * 6; p.y = y; p.vx = side * (70 + i * 26) * power; p.t = 0; p.s = (54 + i * 9) * power;
+    }
   }
 
-  /** What the fight has done to its body: holes, cracks and the light in them. Moves with the body. */
-  function drawBody(dt: number, still: boolean): void {
-    const cos = Math.cos(turn) * dpr;
-    const sin = Math.sin(turn) * dpr;
-    c.setTransform(cos, sin, -sin, cos, (px + side * 0.5 + leanX) * dpr, (py + side * FEET + leanY) * dpr);
-    const beat = still ? 0.5 : 0.5 + 0.5 * Math.sin(time * 5);
-    for (let i = 0; i < gone && i < loose.length; i++) {
-      const l = loose[i]!;
-      const s = LOOSE_SIZE * side;
-      const x = (l.u - 0.5) * side;
-      const y = (l.v - FEET) * side;
-      c.drawImage(l.hole, x - s / 2, y - s / 2, s, s);
-      c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = 0.24 + beat * 0.26;
-      c.drawImage(glow, x - s / 2, y - s / 2, s, s);
-      c.globalCompositeOperation = 'source-over';
-      c.globalAlpha = 1;
+  function land(): void {
+    swing.hit = true;
+    const heft = HEFT[swing.weight];
+    const { x, y } = swing;
+    stop = Math.max(stop, calmOf(calm, heft.stop));
+    shake(heft.shake);
+    chip(x, y, heft.chips, 330 + heft.chips * 7);
+    shock(x, y, 46 + heft.flare * 30);
+    const f = flares[nFlare++ % flares.length]!;
+    f.x = x; f.y = y; f.r = 74 * heft.flare; f.t = 0;
+    punch = Math.max(punch, heft.flare * 0.022);
+    if (swing.damage > 0 && (swing.weight === 'strike' || swing.weight === 'last' || swing.weight === 'armour')) {
+      const n = hits[nHit++ % hits.length]!;
+      n.x = x; n.y = y - 26; n.n = Math.round(swing.damage); n.t = 0; n.big = swing.weight !== 'strike';
     }
-    for (const n of wounds) {
-      if (!n.on) continue;
-      n.t += dt;
-      const s = side * 0.4;
-      const x = (n.u - 0.5) * side;
-      const y = (n.v - FEET) * side;
-      const hot = Math.max(0, 1 - n.t * 1.6);
-      c.globalAlpha = 0.92;
-      c.drawImage(wound[n.pic]!, x - s / 2, y - s / 2, s, s);
-      c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = 0.14 + beat * 0.12 + hot * 0.7;
-      c.drawImage(glow, x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9);
-      c.globalCompositeOperation = 'source-over';
+    if (swing.weight === 'finish') {
+      opened = true;
+      burst(x, y, 20 * swing.damage); // twice as many for a clean break
     }
-    if (eyes > 0.01) {
-      c.globalCompositeOperation = 'lighter';
-      for (const [u, v] of place.eyes) {
-        const x = (u - 0.5) * side;
-        const y = (v - FEET) * side;
-        const s = side * (0.11 + 0.05 * eyes);
-        c.globalAlpha = Math.min(1, eyes);
-        c.drawImage(glow, x - s * 0.8, y - s * 0.55, s * 1.6, s * 1.1);
-        c.drawImage(white, x - s * 0.3, y - s * 0.22, s * 0.6, s * 0.44);
-      }
-      c.globalCompositeOperation = 'source-over';
-    }
-    c.globalAlpha = 1;
-    straight();
-    if (beams <= 0 || !ray) return;
-    // light through every crack, just before it bursts
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = Math.min(1, beams * 1.2);
-    for (let i = 0; i < wounds.length; i++) {
-      const n = wounds[i]!;
-      if (!n.on) continue;
-      const x = px + leanX + n.u * side;
-      const y = py + leanY + n.v * side;
-      for (let k = 0; k < 2; k++) {
-        const a = Math.atan2(n.v - 0.52, n.u - 0.5) + (k - 0.5) * 0.9 + Math.sin(time * 3 + i) * 0.16;
-        const long = side * (0.12 + beams * (0.62 + 0.1 * (i % 3)));
-        turned(ray, x + Math.cos(a) * long * 0.5, y + Math.sin(a) * long * 0.5, long, side * 0.13 * (0.6 + beams), a);
-      }
-    }
-    straight();
-    c.globalCompositeOperation = 'source-over';
-    c.globalAlpha = 1;
+  }
+  function blow(x: number, y: number, weight: Weight, damage: number): void {
+    if (swing.on && !swing.hit) land();
+    swing.on = true; swing.hit = false; swing.t = 0;
+    swing.x = x; swing.y = y; swing.weight = weight; swing.damage = damage;
+    // it comes from the side with more room, so all of it is seen
+    swing.dir = x <= frame.x + 1 || weight === 'finish' ? 1 : -1;
+    grip = 0;
+    if (calm()) { swing.t = SWING; land(); }
   }
 
-  function drawWord(key: WordKey, x: number, y: number, scale: number): void {
-    const img = words[key];
-    const ww = (img.width / dpr) * scale;
-    const hh = (img.height / dpr) * scale;
-    c.drawImage(img, x - ww / 2, y - hh / 2, ww, hh);
-  }
-
-  /** Arrowheads ahead of a spot that will drift. */
-  function arrows(x: number, y: number, dx: number, dy: number, r: number): void {
-    const a = Math.atan2(dy, dx);
+  // ------------------------------------------------------------ drawing
+  /** The hammer with its struck face at (x, y): `back` is how far it is drawn back, in radians. */
+  function drawHammer(x: number, y: number, dir: number, len: number, back: number, slide: number, alpha: number, trail: number): void {
     c.save();
+    c.globalAlpha = alpha;
     c.translate(x, y);
-    c.rotate(a);
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    for (let i = 0; i < 2; i++) {
-      const at = r * (1.3 + i * 0.3 + ((time * 0.8) % 0.3));
+    c.scale(dir, 1);
+    const tilt = -0.34;
+    // from the face to the end of the handle, turned as it stands at the blow
+    const hx = 0.33 * len;
+    const hy = 0.55 * len;
+    const px = hx * Math.cos(tilt) - hy * Math.sin(tilt);
+    const py = hx * Math.sin(tilt) + hy * Math.cos(tilt);
+    c.translate(px + slide * len * 0.7, py + slide * len * 0.45);
+    if (trail > 0) {
+      // a tapered arc behind the head
+      const r = Math.hypot(hx, hy);
+      const at = Math.atan2(-hy, -hx) + tilt + back;
       c.beginPath();
-      c.moveTo(at - r * 0.12, -r * 0.2);
-      c.lineTo(at + r * 0.06, 0);
-      c.lineTo(at - r * 0.12, r * 0.2);
-      c.strokeStyle = 'rgba(12, 8, 20, 0.8)';
-      c.lineWidth = 7;
-      c.stroke();
-      c.strokeStyle = '#ffffff';
-      c.lineWidth = 3;
+      c.arc(0, 0, r * 1.2, at, at + 0.95 * trail);
+      c.arc(-r * 0.06, r * 0.05, r * 0.82, at + 0.95 * trail, at, true);
+      c.closePath();
+      c.fillStyle = 'rgba(255, 244, 220, 0.55)';
+      c.fill();
+    }
+    c.rotate(tilt + back);
+    if (hammer) {
+      const tall = (len * hammer.naturalHeight) / hammer.naturalWidth;
+      c.drawImage(hammer, -len * 0.5, -tall * 0.915, len, tall);
+    } else {
+      c.fillStyle = '#9C5A2A';
+      c.strokeStyle = LINE;
+      c.lineWidth = 4;
+      c.beginPath();
+      c.roundRect(-len * 0.05, -len * 0.55, len * 0.1, len * 0.55, 6);
+      c.roundRect(-len * 0.34, -len * 0.8, len * 0.62, len * 0.32, 10);
+      c.fill();
       c.stroke();
     }
     c.restore();
   }
-
-  function drawFight(view: FightView): void {
-    const r = SPOT_RADIUS * side;
-    for (const s of view.next) {
-      const x = px + s.x * side;
-      const y = py + s.y * side;
-      const near = Math.max(0.25, 1 - s.opensIn / 1.5);
-      const trap = s.kind === 'decoy';
-      const beat = calm() ? 1 : 0.85 + 0.15 * Math.sin(time * 9);
-      c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = near * beat;
-      c.drawImage(trap ? red : glow, x - r * 1.6, y - r * 1.6, r * 3.2, r * 3.2);
-      c.globalCompositeOperation = 'source-over';
-      if (trap) {
-        c.globalAlpha = 1;
-        drawSpot(c, x, y, r, 0, 'decoy', look.hue, red, white, time);
-        continue;
-      }
-      c.globalAlpha = near;
-      c.beginPath();
-      c.arc(x, y, r * (1.3 - 0.3 * near), 0, TAU);
-      c.strokeStyle = 'rgba(12, 8, 20, 0.7)';
-      c.lineWidth = 7;
-      c.stroke();
-      c.strokeStyle = look.hue;
-      c.lineWidth = 3;
-      c.stroke();
-      c.globalAlpha = 1;
-      if (s.dx || s.dy) arrows(x, y, s.dx, s.dy, r);
+  const reach = (): number => Math.min(240, frame.figure * (rig.body.size[0] / 100) * 0.58);
+  function drawSwing(real: number): void {
+    if (!swing.on) return;
+    if (swing.t < SWING) {
+      swing.t = Math.min(SWING, swing.t + real);
+      const p = swing.t / SWING;
+      const e = p * p;
+      drawHammer(swing.x, swing.y, swing.dir, reach(), 1.35 * (1 - e), 1 - e, 1, p);
+      if (swing.t >= SWING) land();
+      return;
     }
-    // the most urgent ring on top
-    for (let i = view.spots.length - 1; i >= 0; i--) {
-      const s = view.spots[i]!;
-      const x = px + s.x * side;
-      const y = py + s.y * side;
-      if (s.dx || s.dy) arrows(x, y, s.dx, s.dy, r);
-      drawSpot(c, x, y, r, s.ring, s.kind, look.hue, s.kind === 'decoy' ? red : glow, white, time);
-    }
+    if (stop <= 0) swing.t += real;
+    const u = swing.t - SWING;
+    if (u > REBOUND + AWAY) { swing.on = false; return; }
+    const b = Math.min(1, u / REBOUND);
+    const back = calmOf(calm, 0.62 * (1 - (1 - b) * (1 - b)));
+    const a = Math.max(0, (u - REBOUND) / AWAY);
+    drawHammer(swing.x, swing.y, swing.dir, reach(), back, a * 0.8, 1 - a, 0);
   }
 
-  return {
-    canvas,
-    setTitan(t) {
-      if (t === tier) return;
-      tier = t;
-      look = lookOf(t);
-      place = placeOf(t);
-      glow = soft(look.hue);
-      rays = sunburst(look.hue);
-      air = bakeWeather(place);
-      wound = [bakeWound(look.hue, t), bakeWound(look.hue, t + 20), bakeWound(look.hue, t + 40)];
-      flare = bakeFlare(look.hue);
-      ray = bakeRay(look.hue);
-      dust = bakeDust(place.floor[0]);
-      shards = look.chips.map(shard);
-      crystals = [look.hue, look.chips[0], look.hue, look.chips[1], look.light].map(bakeCrystal);
-      loose = [];
-    },
-    setBody(img) {
-      if (!loose.length) loose = cutLoose(tier, look, img);
-    },
-    lean(x, y, a) {
-      leanX = x;
-      leanY = y;
-      turn = a;
-    },
-    setGlow(e, b) {
-      eyes = e;
-      beams = b;
-    },
-    stomp(power) {
-      if (calm()) return;
-      const y = py + side * 0.96;
-      for (let i = 0; i < 6; i++) {
-        const p = puffs[nextPuff++ % puffs.length]!;
-        const dir = i % 2 ? 1 : -1;
-        p.x = px + side * (0.5 + dir * (0.1 + i * 0.045));
-        p.y = y + (i % 3) * side * 0.012;
-        p.vx = dir * side * (0.28 + i * 0.07) * power;
-        p.s = side * (0.13 + (i % 3) * 0.05) * (0.7 + power * 0.5);
-        p.t = 0;
-      }
-    },
-    shed(phase) {
-      const from = gone;
-      gone = Math.min(6, phase * 3);
-      if (calm()) return;
-      for (let i = from; i < gone && i < loose.length; i++) {
-        const l = loose[i]!;
-        const p = pieces[i]!;
-        p.of = i;
-        p.x = px + l.u * side;
-        p.y = py + l.v * side;
-        const out = Math.atan2(l.v - 0.6, l.u - 0.5);
-        p.vx = Math.cos(out) * side * (0.75 + (i % 3) * 0.12);
-        p.vy = Math.sin(out) * side * 0.5 - side * (0.75 + (i % 2) * 0.2);
-        p.a = 0;
-        p.va = (i % 2 ? 1 : -1) * (3 + i);
-        p.t = 0;
-        spray(p.x, p.y, 7, side * 0.7);
-        shock(p.x, p.y, side * 0.17, look.hue);
-      }
-    },
-    burst(u, v) {
-      const x = px + u * side;
-      const y = py + v * side;
-      spray(x, y, 60, side * 1.5);
-      shock(x, y, side * 0.42, '#ffffff');
-      shock(x, y, side * 0.66, look.hue);
-      shock(x, y, side * 0.95, look.light);
-      if (calm()) return;
-      for (let i = 0; i < GEMS; i++) {
-        const p = gems[nextGem++ % GEMS]!;
-        const a = (i / GEMS) * TAU + Math.random() * 0.3;
-        const far = side * (0.45 + Math.random() * 1.25);
-        p.x = x + Math.cos(a) * side * 0.12;
-        p.y = y + Math.sin(a) * side * 0.12;
-        p.vx = Math.cos(a) * far;
-        p.vy = Math.sin(a) * far - side * 0.75;
-        p.a = a;
-        p.va = (Math.random() - 0.5) * 11;
-        p.s = side * (0.05 + Math.random() * 0.085);
-        p.t = 0;
-        p.life = 1.5 + Math.random() * 0.8;
-        p.pic = i % 5;
-      }
-    },
-    resize(width, height) {
-      w = width;
-      h = height;
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      const bw = Math.round(w * dpr);
-      const bh = Math.round(h * dpr);
-      if (canvas.width !== bw || canvas.height !== bh) {
-        canvas.width = bw;
-        canvas.height = bh;
-      }
-    },
-    place(x, y, s) {
-      px = x;
-      py = y;
-      if (s !== side) side = s;
-    },
-    aim(x, y) {
-      barX = x;
-      barY = y;
-      makeWords();
-    },
-    hit(x, y, grade, kind, damage, hammer, heat) {
-      const sx = px + x * side;
-      const sy = py + y * side;
-      const r = SPOT_RADIUS * side;
-      const trap = kind === 'decoy';
-      const best = grade === 'PERFECT';
-      say(trap ? 'TRAP' : grade, sx, sy - r * 1.25);
-      strike.x = sx;
-      strike.y = sy;
-      strike.t = 0;
-      strike.left = x < 0.5;
-      strike.img = hammer;
-      shock(sx, sy, r * (best ? 2.5 : 1.7), trap ? '#ff4433' : best ? '#ffffff' : look.hue);
-      if (best) shock(sx, sy, r * 1.7, look.hue);
-      if (trap) return;
-      const solid = grade !== 'GLANCE';
-      spray(sx, sy, best ? 20 + heat * 3 : solid ? 12 + heat : 4, side * (best ? 1.05 + heat * 0.06 : solid ? 0.75 : 0.45));
-      if (solid) {
-        const f = flares[nextFlare++ % flares.length]!;
-        f.x = sx;
-        f.y = sy;
-        f.r = side * (best ? 0.7 + heat * 0.06 : 0.36);
-        f.t = 0;
-        // the same place again only makes its cracks glow afresh
-        let n = wounds.find((o) => o.on && Math.hypot(o.u - x, o.v - y) < 0.07);
-        if (!n) {
-          n = wounds[nextWound++ % wounds.length]!;
-          n.u = x;
-          n.v = y;
-          n.pic = nextWound % 3;
-          n.on = true;
-        }
-        n.t = 0;
-      }
-      const d = dmg[nextDmg++ % dmg.length]!;
-      d.key = `d${Math.min(3, Math.max(1, damage))}` as WordKey;
-      d.x = sx;
-      d.y = sy;
-      d.t = 0;
-    },
-    missed(x, y) {
-      say('MISS', px + x * side, py + y * side);
-    },
-    ripple(x, y) {
-      shock(x, y, 24, 'rgba(255,255,255,0.7)');
-    },
-    setHeart(on) {
-      heart = on;
-      heartAge = 0;
-    },
-    lesson(g, lw, lh, rank, t) {
-      const r = lh * 0.235;
-      const cycle = 1.7;
-      const k = (t % cycle) / cycle;
-      // closes to just inside the edge, is tapped there, and starts over
-      const ring = Math.max(0.98, 2.1 - k * 1.7);
-      const tapped = k > 0.66;
-      g.clearRect(0, 0, lw, lh);
-      const move = rank === 3 ? (k - 0.35) * lw * 0.3 : 0;
-      const x = (rank === 2 ? lw * 0.3 : lw / 2) + move;
-      const y = lh / 2;
-      const size = rank === 2 ? r * 0.72 : r;
-      drawSpot(g, x, y, size, ring, 'weak', look.hue, glow, white, t);
-      if (rank === 2) drawSpot(g, lw * 0.73, y, size, Math.max(0.6, 2.1 - k * 1.5), 'decoy', look.hue, red, white, t);
-      if (!tapped) return;
-      const p = Math.min(1, (k - 0.66) / 0.26);
-      g.globalAlpha = 1 - p;
-      g.beginPath();
-      g.arc(x, y, size * (1 + p * 1.1), 0, TAU);
-      g.strokeStyle = '#7dff9c';
-      g.lineWidth = 4;
-      g.stroke();
-      g.globalAlpha = 1;
-    },
-    clear() {
-      for (const list of [said, dmg, shocks, chips, flares, puffs, pieces, gems]) for (const e of list) e.t = 9;
-      for (const n of wounds) n.on = false;
-      strike.t = 9;
-      heart = false;
-      gone = 0;
-      eyes = beams = 0;
-    },
-    draw(dt, view, landed) {
-      time += dt;
-      c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      c.clearRect(0, 0, w, h);
-      const still = calm();
+  /** The middle of his belly, where the last crystal sits. */
+  function heartAt(out: { x: number; y: number }): void {
+    const drawnBody = !!bodyFor(tier) && !sprite(rig.body.sheet); // the boulder stands in: its cores are elsewhere
+    if (drawnBody || !rig.where(rig.body.cores.findIndex((k) => k.part === 'body'), out)) { out.x = 0; out.y = -32; }
+  }
 
-      if (!still) drawAir(dt, view);
-      if (!heart) drawBody(dt, still);
-
-      if (heart && rays) {
-        heartAge += dt;
-        const x = px + look.heart[0] * side;
-        const y = py + look.heart[1] * side;
-        const grow = Math.min(1, heartAge * 2.4);
-        const s = side * 1.15 * grow * (still ? 1 : 1 + 0.04 * Math.sin(time * 5));
-        c.save();
-        c.globalCompositeOperation = 'lighter';
-        c.globalAlpha = 0.62;
-        c.translate(x, y);
-        c.rotate(still ? 0 : time * 0.35);
-        c.drawImage(rays, -s / 2, -s / 2, s, s);
-        c.restore();
-        c.globalCompositeOperation = 'lighter';
-        c.globalAlpha = 0.22;
-        c.drawImage(glow, x - s * 0.3, y - s * 0.3, s * 0.6, s * 0.6);
-        c.globalCompositeOperation = 'source-over';
-        c.globalAlpha = 1;
-      }
-
-      if (dust) {
-        for (const p of puffs) {
-          if (p.t >= DUST_LIFE) continue;
-          p.t += dt;
-          const k = Math.min(1, p.t / DUST_LIFE);
-          p.x += p.vx * dt * (1 - k);
-          const s = p.s * (0.6 + 1.5 * k);
-          c.globalAlpha = (1 - k) * 0.85;
-          c.drawImage(dust, p.x - s / 2, p.y - s * 0.62, s, s * 0.8);
-        }
-        c.globalAlpha = 1;
-      }
-
-      if (view && !view.done) drawFight(view);
-
-      for (const s of shocks) {
-        if (s.t >= SHOCK_LIFE) continue;
-        s.t += dt;
-        const p = Math.min(1, s.t / SHOCK_LIFE);
-        const out = 1 - (1 - p) * (1 - p);
-        c.globalAlpha = 1 - p;
+  /** What he breathes at you: three wedges of light, one inside the other, wavering. */
+  function drawBeam(v: DuelView): void {
+    const m = v.move;
+    const holds = m?.move.verb === 'hold' && !m.answered;
+    const want = holds && m.left <= 0 ? 1 : 0;
+    beamNow += (want - beamNow) * 0.35;
+    if (!holds && beamNow < 0.03) return;
+    if (!rig.where('door', spot) && !rig.where('mouth', spot)) { spot.x = 0; spot.y = -40; }
+    toScreen(spot.x, spot.y, seat);
+    const { x, y } = seat;
+    c.globalCompositeOperation = 'lighter';
+    if (holds && m.left > 0) {
+      // he draws breath: light gathers where it will come from
+      const s = (60 + 150 * m.p) * (1 + 0.06 * Math.sin(clock * 40));
+      c.globalAlpha = 0.35 + 0.6 * m.p;
+      c.drawImage(hot, x - s / 2, y - s / 2, s, s);
+    }
+    if (beamNow >= 0.03) {
+      const held = !!m?.held;
+      const tx = touched ? touchX : frame.thumbX;
+      const ty = held ? (touched ? touchY : frame.thumbY) - 92 : frame.h + 40;
+      const colors = [look.breath, look.breath, '#fff6dc'];
+      const alphas = [0.7, 0.5, 0.9];
+      const wide = [62, 40, 19];
+      for (let i = 0; i < 3; i++) {
+        // the outer flame covers, so it is seen on snow and on gold too
+        c.globalCompositeOperation = i ? 'lighter' : 'source-over';
+        const w = wide[i]! * beamNow * (1 + 0.09 * Math.sin(clock * 47 + i * 2));
+        c.globalAlpha = alphas[i]! * beamNow;
+        c.fillStyle = colors[i]!;
         c.beginPath();
-        c.arc(s.x, s.y, s.r * (0.35 + 0.65 * out), 0, TAU);
-        c.strokeStyle = s.color;
-        c.lineWidth = Math.max(1, s.r * 0.13 * (1 - p));
-        c.stroke();
+        c.moveTo(x - w * 0.34, y);
+        c.quadraticCurveTo((x + tx) / 2 - w * 0.75, (y + ty) / 2, tx - w, ty);
+        c.lineTo(tx + w, ty);
+        c.quadraticCurveTo((x + tx) / 2 + w * 0.75, (y + ty) / 2, x + w * 0.34, y);
+        c.closePath();
+        c.fill();
       }
-      if (flare) {
-        c.globalCompositeOperation = 'lighter';
-        for (const f of flares) {
-          if (f.t >= FLARE_LIFE) continue;
-          f.t += dt;
-          const p = Math.min(1, f.t / FLARE_LIFE);
-          const s = f.r * (0.55 + 0.45 * Math.min(1, p * 4)) * (1 - p * 0.35);
-          c.globalAlpha = still ? (1 - p) * 0.6 : 1 - p * p;
-          turned(flare, f.x, f.y, s, s, p * 0.4);
+      c.globalAlpha = 0.9 * beamNow;
+      c.drawImage(hot, x - 70, y - 70, 140, 140);
+      if (held) {
+        // it breaks on the raised hammer
+        c.drawImage(glow, tx - 120, ty - 90, 240, 180);
+        c.globalCompositeOperation = 'source-over';
+        drawHammer(tx - 74, ty + 8, 1, 150, 0.34 + calmOf(calm, Math.sin(clock * 52) * 0.02), 0, 1, 0);
+      }
+      if (held && !calm() && Math.random() < 0.5) chip(tx + (Math.random() - 0.5) * 60, ty, 1, 260);
+    }
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+  }
+
+  function drawEyes(): void {
+    if (lit <= 0) return;
+    const p = rig.body.parts.find((q) => q.name === 'pupils');
+    const one = !bodyFor(tier) ? place.eyes : null;
+    const s = frame.figure * 0.26 * near;
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = Math.min(1, lit);
+    const n = one ? one.length : 2;
+    for (let i = 0; i < n; i++) {
+      if (one) {
+        spot.x = one[i]![0] * 100 - 50;
+        spot.y = one[i]![1] * 100 - 96;
+      } else {
+        rig.where('eyes', spot);
+        spot.x += (i ? 1 : -1) * (p ? (p.box[2] - p.box[3]) / 20 : 8);
+      }
+      const x = frame.x + spot.x * unit() * near * cam.k + cam.x;
+      const y = frame.feet + spot.y * unit() * near * cam.k + cam.y;
+      c.drawImage(hot, x - s / 2, y - s / 2, s, s);
+      c.drawImage(glow, x - s / 5, y - s / 5, s / 2.5, s / 2.5);
+    }
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
+
+  function drawTitan(v: DuelView | null, dt: number): void {
+    t += dt;
+    const core = rig.body.cores.length - 1;
+    const real = !!bodyFor(tier) && !!sprite(rig.body.sheet);
+    if (opened && real && rig.body.cells.heart && rig.where(core, spot)) {
+      rig.prop('heart', spot.x, spot.y - 1, 0, 0.94 + 0.04 * Math.sin(clock * 4), 1);
+    } else if (v?.act === 'finish' && real && rig.body.cells.coreOpen && rig.where(core, spot)) {
+      rig.prop('coreOpen', spot.x, spot.y, 0, 1.25 + 0.12 * Math.sin(clock * 9), 1);
+    }
+    c.save();
+    c.translate(frame.x + cam.x, frame.feet + cam.y);
+    c.scale(cam.k * near, cam.k * near);
+    const broken = opened && !real ? sprite(`titan/${tier}-broken`) : null;
+    if (broken) {
+      // the old picture of him lying open, its heart in the light
+      c.rotate(calmOf(calm, Math.sin(clock * 2.2) * 0.02));
+      c.drawImage(broken, -frame.figure / 2, -frame.figure * 0.96, frame.figure, frame.figure);
+    } else rig.draw(c, 0, 0, frame.figure, t);
+    c.restore();
+
+    // only he is on this canvas so far: a tint laid over what is there is a tint of him
+    const want = v?.act === 'opening' ? 0.12 : 0;
+    shadeNow += (want - shadeNow) * 0.2;
+    const cover = Math.max(dark, veil * 0.9, shadeNow);
+    if (cover > 0.01) {
+      c.globalCompositeOperation = 'source-atop';
+      c.globalAlpha = cover;
+      c.fillStyle = v?.veil === 'sand' ? '#c08a4c' : '#1a0c07';
+      c.fillRect(0, 0, frame.w, frame.h);
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = 'source-over';
+    }
+    if (veil > 0.05 && v?.veil !== 'sand') {
+      // in the dark his heart and his fists still glow
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = veil * 0.85;
+      for (const part of ['handL', 'handR', core] as const) {
+        if (!rig.where(part, spot)) continue;
+        toScreen(spot.x, spot.y, seat);
+        const s = frame.figure * 0.3;
+        c.drawImage(hot, seat.x - s / 2, seat.y - s / 2, s, s);
+      }
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = 'source-over';
+    }
+    drawEyes();
+  }
+
+  function drawHeart(v: DuelView): void {
+    // a body with no core of its own: a crystal in the light of the crack
+    if (rig.body.cells.coreOpen && bodyFor(tier)) return;
+    heartAt(spot);
+    toScreen(spot.x, spot.y, seat);
+    const s = 74 * (1 + 0.06 * Math.sin(clock * 8)) * Math.min(1, v.since * 3);
+    if (heartPic) c.drawImage(heartPic, seat.x - s / 2, seat.y - s / 2, s, s);
+  }
+
+  function drawSigns(v: DuelView): void {
+    if (!signs) return;
+    const r = Math.max(30, Math.min(42, frame.figure * 0.1));
+    if (v.tell) signs.tell(c, v.tell, frame.x, frame.w, frame.floorY);
+    const m = v.act === 'string' ? v.move : null;
+    if (m && !(m.answered && m.move.verb !== 'dodge')) {
+      const { verb, limb, order, prop } = m.move;
+      if (order) signs.seals(c, m, seal, clock);
+      else if (verb === 'dodge') signs.floor(c, m, frame.x, frame.w, frame.floorY, clock);
+      else if (verb === 'hold') signs.hold(c, m, touched && m.held ? touchX : frame.thumbX, touched && m.held ? touchY : frame.thumbY, clock);
+      else {
+        const side = limb === 'L' ? -1 : limb === 'R' ? 1 : m.id % 2 ? -1 : 1;
+        if (prop) { spot.x = side * (30 - 26 * m.p); spot.y = -40 + 26 * m.p; }
+        else if (limb === 'both') { spot.x = 0; spot.y = -44; }
+        else {
+          rig.where(limb === 'L' ? 'handL' : 'handR', spot);
+          // the last stretch flies as the big hand: the ring stays on it
+          const to = rig.body.poses[limb === 'L' ? 'hitL' : 'hitR'].blow;
+          if (!to || m.left > 0.14) { ringX = spot.x; ringY = spot.y; } else {
+            const k = Math.min(1, 1 - m.left / 0.13) ** 2;
+            spot.x = ringX + (to[0] - ringX) * k;
+            spot.y = ringY + (to[1] - ringY) * k;
+          }
         }
-        straight();
+        toScreen(spot.x, spot.y + (prop || limb === 'both' ? 0 : -3), seat);
+        const pad = r * 1.3;
+        signs.ring(c, Math.max(pad, Math.min(frame.w - pad, seat.x)), seat.y, r, m);
+        if (tier === 7 && !rig.body.cells.ventOn && m.real && m.left < 0.6 && rig.where('head', spot)) {
+          // the gem of his crown, lit
+          toScreen(spot.x, spot.y - 26, seat);
+          c.globalCompositeOperation = 'lighter';
+          c.drawImage(hot, seat.x - 60, seat.y - 60, 120, 120);
+          c.globalCompositeOperation = 'source-over';
+          c.drawImage(crystals[0]!, seat.x - 21, seat.y - 21, 42, 42);
+        }
+      }
+    }
+    if (v.act === 'opening') {
+      if (v.opening === 'dial') {
+        toScreen(0, -44, seat);
+        signs.dial(c, seat.x, seat.y, Math.min(84, frame.figure * 0.21), v.dial, clock);
+      }
+      for (let i = 0; i < v.cores.length; i++) {
+        const core = v.cores[i]!;
+        if (v.opening !== 'cores' || !rig.where(core.spot, spot)) { spot.x = core.x * rig.body.size[0]; spot.y = core.y * rig.body.size[0]; }
+        toScreen(spot.x, spot.y, seat);
+        const slot = shown[core.id % shown.length]!;
+        const edge = CORE_BIG / 2;
+        slot.id = core.id; slot.big = core.big; slot.at = clock;
+        slot.x = Math.max(edge, Math.min(frame.w - edge, seat.x));
+        slot.y = seat.y;
+        signs.core(c, slot.x, slot.y, core.age, core.left, core.big, core.need, clock);
+      }
+    }
+    if (v.act === 'finish') {
+      heartAt(spot);
+      toScreen(spot.x, spot.y, seat);
+      const arc = Math.min(150, frame.w * 0.4, frame.h - seat.y - 36);
+      if (v.since > 0.5) {
+        c.globalAlpha = Math.min(1, (v.since - 0.5) * 3);
+        signs.arc(c, seat.x, seat.y, arc, v.needle, v.green, v.held, clock);
+        c.globalAlpha = 1;
+      }
+      // the hammer goes up and grows while you hold
+      grip += ((v.held ? 1 : 0) - grip) * (v.held ? 0.07 : 0.2);
+      const len = 120 + 140 * grip;
+      // all of it on the screen, over his shoulder
+      const x = Math.min(frame.w - len * 1.06, seat.x + 10);
+      const y = seat.y - 44 - len * 0.41;
+      if (grip > 0.05) {
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = 0.5 * grip;
+        const s = len * 1.55;
+        c.drawImage(hot, x - s * 0.4, y - s * 0.5, s, s);
+        c.globalAlpha = 1;
         c.globalCompositeOperation = 'source-over';
       }
-      for (const p of chips) {
-        if (p.t >= p.life) continue;
-        p.t += dt;
-        p.vy += side * 3 * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.a += p.va * dt;
-        c.globalAlpha = Math.max(0, Math.min(1, (p.life - p.t) * 4));
-        const s = p.s * 3;
-        turned(shards[p.pic]!, p.x, p.y, s, s, p.a);
-      }
-      for (const p of pieces) {
-        if (p.t >= PIECE_LIFE) continue;
-        p.t += dt;
-        p.vy += side * 2.4 * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.a += p.va * dt;
-        c.globalAlpha = Math.max(0, Math.min(1, (PIECE_LIFE - p.t) * 3));
-        const s = LOOSE_SIZE * side * 1.12;
-        const l = loose[p.of];
-        if (l) turned(l.piece, p.x, p.y, s, s, p.a);
-      }
-      const ground = py + side * 0.97;
-      for (const p of gems) {
-        if (p.t >= p.life) continue;
-        p.t += dt;
-        p.vy += side * 2.5 * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.a += p.va * dt;
-        if (p.y > ground && p.vy > 0) {
-          p.y = ground;
-          p.vy *= -0.4;
-          p.vx *= 0.62;
-          p.va *= 0.5;
-        }
-        c.globalAlpha = Math.max(0, Math.min(1, (p.life - p.t) * 2.6));
-        turned(crystals[p.pic]!, p.x, p.y, p.s, p.s, p.a);
-      }
-      straight();
-      c.globalAlpha = 1;
+      drawHammer(x, y, 1, len, 0.62 + 0.16 * grip + calmOf(calm, grip * Math.sin(clock * 38) * 0.012), 0, 1, 0);
+    }
+  }
 
-      if (strike.t < HAMMER_LIFE) {
-        const p = strike.t / HAMMER_LIFE;
-        strike.t += dt;
-        const img = strike.img;
-        if (img) {
-          // it lands with the tap and springs back: the hand is the one on the glass
-          const len = side * 0.42;
-          const dir = strike.left ? -1 : 1;
-          const back = still ? 0 : p * p * 0.7;
-          c.save();
-          c.globalAlpha = p < 0.55 ? 1 : (1 - p) / 0.45;
-          c.translate(strike.x, strike.y);
-          c.scale(dir, 1);
-          c.rotate(-0.5 + back);
-          // the striking face of every hammer picture is a fifth in from its left edge
-          const tall = (len * img.naturalHeight) / img.naturalWidth;
-          c.drawImage(img, -len * 0.2 + back * len * 0.2, -tall * 0.36, len, tall);
-          c.restore();
-        }
-      }
-      for (const d of dmg) {
-        if (d.t >= DMG_LIFE) continue;
-        d.t += dt;
-        const p = Math.min(1, d.t / DMG_LIFE);
-        const e = p * p;
-        if (p >= 1) landed();
-        drawWord(d.key, d.x + (barX - d.x) * e, d.y + (barY - d.y) * e - Math.sin(p * Math.PI) * 26, 1.15 - 0.35 * p);
-      }
-      for (const s of said) {
-        if (s.t >= WORD_LIFE) continue;
-        s.t += dt;
-        const p = s.t / WORD_LIFE;
-        const pop = still ? 1 : p < 0.16 ? 0.6 + p * 3.6 : 1.176 - Math.min(0.176, (p - 0.16) * 1.4);
-        c.globalAlpha = Math.max(0, Math.min(1, (1 - p) * 4));
-        drawWord(s.key, s.x, s.y - p * 20, pop);
+  const sealSpot = { x: 0, y: 0 };
+  function seal(i: number): { x: number; y: number } {
+    sealSpot.x = frame.thumbX + (i - 1) * Math.min(112, frame.w * 0.29);
+    sealSpot.y = frame.thumbY - (i === 1 ? 14 : 0);
+    return sealSpot;
+  }
+
+  function flying(dt: number, over: boolean): void {
+    if (!over) {
+      // dust lies behind the signs
+      for (const p of puffs) {
+        if (p.t >= 0.8) continue;
+        p.t += dt;
+        const k = p.t / 0.8;
+        p.x += p.vx * dt * (1 - k);
+        const s = p.s * (0.6 + k);
+        c.globalAlpha = (1 - k) * 0.7;
+        if (dust) c.drawImage(dust, p.x + cam.x - s / 2, p.y + cam.y - s * 0.55 - k * 14, s, s * 0.8);
       }
       c.globalAlpha = 1;
+      return;
+    }
+    for (const s of shocks) {
+      if (s.t >= 0.34) continue;
+      s.t += dt;
+      const k = s.t / 0.34;
+      c.globalAlpha = (1 - k) * 0.8;
+      c.beginPath();
+      c.ellipse(s.x, s.y, s.r * (0.3 + k), s.r * (0.3 + k) * s.flat, 0, 0, TAU);
+      c.lineWidth = 9 * (1 - k) + 1;
+      c.strokeStyle = '#fff4dc';
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'lighter';
+    for (const f of flares) {
+      if (f.t >= 0.24) continue;
+      f.t += dt;
+      const k = f.t / 0.24;
+      const s = f.r * 2 * (0.75 + k * 0.5);
+      c.globalAlpha = 1 - k;
+      if (flare) c.drawImage(flare, f.x - s / 2, f.y - s / 2, s, s);
+    }
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+    for (const list of [chips, gems]) {
+      const pics = list === chips ? shards : crystals;
+      for (const p of list) {
+        if (p.t >= p.life) continue;
+        p.t += dt;
+        p.vy += 1250 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.a += p.va * dt;
+        if (list === gems && p.y > frame.feet + cam.y + 24 && p.vy > 0) {
+          p.vy *= -0.42;
+          p.vx *= 0.6;
+          p.va *= 0.5;
+          p.y = frame.feet + cam.y + 24;
+        }
+        c.save();
+        c.translate(p.x, p.y);
+        c.rotate(p.a);
+        c.globalAlpha = Math.min(1, (p.life - p.t) * 4);
+        c.drawImage(pics[p.pic]!, -p.s / 2, -p.s / 2, p.s, p.s);
+        c.restore();
+      }
+    }
+    for (const n of hits) {
+      if (n.t >= 0.7) continue;
+      n.t += dt;
+      const k = n.t / 0.7;
+      const pop = calm() ? 1 : k < 0.14 ? 0.6 + k * 4.6 : 1.25 - Math.min(0.25, (k - 0.14) * 2);
+      const size = (n.big ? 62 : 46) * pop;
+      const text = String(n.n);
+      const s = size / 76;
+      let wide = 0;
+      for (const ch of text) wide += (numbers[+ch]!.width - 14) * s;
+      let x = Math.max(6, Math.min(frame.w - wide - 6, n.x - wide / 2));
+      const y = n.y - 34 * (1 - (1 - k) * (1 - k)) - size;
+      c.globalAlpha = Math.min(1, (1 - k) * 3);
+      for (const ch of text) {
+        const pic = numbers[+ch]!;
+        c.drawImage(pic, x, y, pic.width * s, size);
+        x += (pic.width - 14) * s;
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  function weather(dt: number): void {
+    if (calm() || !air) return;
+    if (place.shines) c.globalCompositeOperation = 'lighter';
+    const streak = place.weather === 'streak';
+    for (let i = 0; i < MOTES; i++) {
+      const m = motes[i]!;
+      m.x = (m.x + place.vx * m.k * dt + 1.2) % 1.2;
+      m.y = (m.y + place.vy * m.k * dt + 1.1) % 1.1;
+      const s = place.size * m.k;
+      const x = (m.x - 0.1 + Math.sin(clock * m.k + i) * place.sway) * frame.w + cam.x * 1.3;
+      const y = (m.y - 0.05) * frame.h;
+      c.globalAlpha = 0.75 * m.k;
+      if (streak) c.drawImage(air, x, y, s, s * 0.09);
+      else c.drawImage(air, x - s / 2, y - s / 2, s, s);
+    }
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
+
+  function camera(real: number, v: DuelView | null): void {
+    const finish = v?.act === 'finish' || (v?.done?.won && !ended);
+    zoom += ((finish && !calm() ? 1.18 : 1) - zoom) * (1 - Math.exp(-real * (finish ? 3 : 6)));
+    punch *= Math.exp(-real * 11);
+    if (clock - leanAt > 0.3) leanTo = 0;
+    lean += (leanTo - lean) * (1 - Math.exp(-real * 15));
+    endK += ((ended ? 1 : 0) - endK) * (calm() ? 1 : 1 - Math.exp(-real * 5.5));
+    let dx = lean;
+    let dy = 0;
+    if (quakeFor > 0) {
+      quakeFor -= real;
+      const k = Math.max(0, quakeFor / 0.32);
+      dx += Math.sin(clock * 78) * quake * k * k;
+      dy += Math.cos(clock * 93) * quake * k * k * 0.8;
+      if (quakeFor <= 0) quake = 0;
+    }
+    // at the end he sits above the stone with the prizes, or beside it
+    const small = frame.wide ? 1 : Math.min(0.8, (frame.h * 0.5 - 30) / (frame.figure * rig.body.size[1] / 100));
+    cam.k = zoom * (1 + punch) * (1 + (small - 1) * endK);
+    // he sways: near as you are, the middle between his head and his heart stays in the middle
+    const near = finish && !frame.wide && rig.where('head', spot) ? spot.x * unit() * 0.5 : 0;
+    centre += (near - centre) * (1 - Math.exp(-real * 5));
+    cam.x = dx - centre + (frame.wide ? (frame.w * 0.24 - frame.x) * endK : 0);
+    // in the last blow the eye goes to his heart, so his feet sink a little
+    cam.y = dy + (zoom - 1) * frame.figure * 0.3 + (frame.wide ? 0 : (frame.h * 0.5 - frame.feet) * endK);
+    const ox = (OVER_W - 1) * frame.w / 2 + frame.x;
+    const oy = (OVER_H - 1) * frame.h / 2 + frame.feet;
+    room.ground.style.transform = `translate(${(frame.x + cam.x - cam.k * ox).toFixed(2)}px, ${(frame.feet + cam.y - cam.k * oy).toFixed(2)}px) scale(${cam.k.toFixed(4)})`;
+    const far = 1 + (cam.k - 1) * (cam.k > 1 ? 0.55 : 0.8);
+    room.back.style.transform = `translate(${(frame.x + cam.x * 0.6 - far * ox).toFixed(2)}px, ${(frame.feet + cam.y * 0.85 - far * oy).toFixed(2)}px) scale(${far.toFixed(4)})`;
+  }
+
+  const scene: Scene = {
+    canvas, room, frame,
+    get rig() { return rig; },
+    get stop() { return stop; },
+    get hammerHeld() { return grip; },
+    resize(w, h) {
+      if (!w || !h) return;
+      const wide = w > h;
+      const [sw, sh] = rig.body.size;
+      frame.w = w; frame.h = h; frame.wide = wide;
+      frame.x = w / 2;
+      frame.feet = h * (wide ? 0.9 : FEET);
+      frame.figure = 100 * Math.min((h * (wide ? 0.8 : 0.64)) / sh, (wide ? w * 0.5 : w * 0.965) / sw);
+      frame.thumbX = w / 2;
+      frame.thumbY = wide ? h - 78 : Math.min(h - 88, h * 0.86);
+      frame.floorY = Math.min(frame.feet + 6, h - BAND_H / 2 - 4);
+      dpr = Math.min(2.25, window.devicePixelRatio || 1);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      for (const r of [room.back, room.ground]) {
+        r.style.width = `${w * OVER_W}px`;
+        r.style.height = `${h * OVER_H}px`;
+      }
+      scene.paint();
+    },
+    paint() {
+      if (tier) paintRoom(room, tier, frame.w, frame.h, frame.x, frame.feet, frame.figure * (rig.body.size[0] / 100));
+    },
+    prepare(next, img) {
+      hammer = img;
+      const body = bodyFor(next);
+      rig = createRig(body, { tier: next, picture: body ? undefined : `titan/${next}`, calm });
+      // his hurt is shown when the hammer lands, a swing after the tap
+      actor = createActor(rig, calm() ? 0 : SWING + LAG);
+      signs ??= createSigns();
+      if (!numbers.length) numbers = digits();
+      if (tier !== next) {
+        tier = next;
+        look = lookOf(next);
+        place = placeOf(next);
+        glow = softLight('#ffffff');
+        hot = softLight(look.breath);
+        air = bakeWeather(place);
+        flare = bakeFlare(look.hue);
+        dust = bakeDust(place.floor[0]);
+        shards = look.chips.map(shard);
+        crystals = [look.hue, look.light, '#fff4dc'].map(bakeCrystal);
+        heartPic = bakeCrystal(look.light);
+      }
+      scene.clear();
+      scene.resize(frame.w, frame.h);
+    },
+    strike(x, y, weight, damage) {
+      toScreen(x, y, seat);
+      blow(seat.x, seat.y, weight, damage);
+    },
+    strikeHeart(n) {
+      heartAt(spot);
+      scene.strike(spot.x, spot.y, 'finish', n);
+    },
+    strikeCore(id, weight, damage) {
+      const s = shown.find((k) => k.id === id);
+      if (s) blow(s.x, s.y, weight, damage);
+      else scene.strike(0, -44, weight, damage);
+    },
+    hurt() { shake(4); },
+    stomp(power, side = 0) {
+      const x = frame.x + side * frame.figure * 0.3;
+      puff(x, frame.feet + 4, power);
+      shock(x, frame.feet + cam.y, 90 * power, 0.24);
+      shake(4 + 6 * power);
+    },
+    step(side) {
+      leanTo = calmOf(calm, -side * 30);
+      leanAt = clock;
+    },
+    touch(x, y) {
+      touched = true;
+      // the bar has to fit round the thumb
+      touchX = Math.max(80, Math.min(frame.w - 80, x));
+      touchY = Math.max(frame.h * 0.5, Math.min(frame.h - 40, y));
+      rig.look((x - frame.x) / (frame.w / 2), (y - frame.h * 0.4) / (frame.h / 2));
+    },
+    coreAt(x, y) {
+      let best = -1;
+      let least = 54;
+      for (const s of shown) {
+        if (s.id < 0 || clock - s.at > 0.05) continue;
+        const d = Math.hypot(s.x - x, s.y - y) - (s.big ? 8 : 0);
+        if (d < least) [least, best] = [d, s.id];
+      }
+      return best;
+    },
+    sealAt(x, y) {
+      for (let i = 0; i < 3; i++) {
+        const p = seal(i);
+        if (Math.hypot(p.x - x, p.y - y) < 52) return i;
+      }
+      return -1;
+    },
+    cores: () => shown.filter((s) => s.id >= 0 && clock - s.at < 0.05).map(({ id, x, y }) => ({ id, x, y })),
+    enter(n, l, d) { near = n; lit = l; dark = d; },
+    open() { opened = true; },
+    ending(on) { ended = on; },
+    clear() {
+      t = 0; stop = 0; quake = quakeFor = 0; near = 1; lit = dark = veil = shadeNow = 0; opened = ended = false; endK = 0; punch = 0; lean = leanTo = centre = 0;
+      zoom = 1; grip = 0; beamNow = 0; floorHit = 0; swing.on = false; touched = false;
+      for (const s of shown) s.id = -1;
+      for (const list of [chips, gems, shocks, flares, puffs, hits]) for (const p of list) p.t = 9;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, canvas.width, canvas.height);
+    },
+    draw(dt, real, v) {
+      clock += real;
+      stop = Math.max(0, stop - real);
+      camera(real, v);
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.globalAlpha = 1;
+      c.clearRect(0, 0, frame.w, frame.h);
+      const m = v?.move;
+      veil += ((v?.veil ? 1 : 0) - veil) * (1 - Math.exp(-real * 5));
+      if (v) actor.play(v);
+      else rig.pose('idleA', 300);
+      // the floor is struck even when you have left it
+      if (v?.act === 'string' && m?.move.verb === 'dodge' && m.left <= 0 && floorHit !== m.id) {
+        floorHit = m.id;
+        scene.stomp(1.1, m.move.side === 'left' ? -1 : m.move.side === 'right' ? 1 : 0);
+      }
+      drawTitan(v, dt);
+      flying(dt, false);
+      weather(dt);
+      if (v) {
+        drawBeam(v);
+        if (v.act === 'finish') drawHeart(v);
+        drawSigns(v);
+      }
+      drawSwing(real);
+      flying(stop > 0 ? 0 : real, true);
     },
   };
-}
-
-/** Stands in for a Titan whose picture is missing or late: a boulder of its place, with eyes. */
-export function drawBoulder(c: Ctx, size: number, def: TitanDef, state: 'idle' | 'hurt' | 'broken'): void {
-  const look = lookOf(def.tier);
-  const s = size;
-  c.clearRect(0, 0, s, s);
-  c.lineJoin = 'round';
-  c.lineCap = 'round';
-  c.beginPath();
-  const rim = (i: number): Point => {
-    const a = (i / 11) * TAU;
-    const r = s * (0.44 + 0.03 * Math.sin((i % 11) * 2.7 + def.tier * 1.9));
-    return [s * 0.5 + Math.cos(a) * r, s * 0.52 + Math.sin(a) * r * 0.95];
-  };
-  // through the middles of its corners, so every corner is worn round
-  for (let i = 0; i < 11; i++) {
-    const [ax, ay] = rim(i);
-    const [bx, by] = rim(i + 1);
-    const [dx, dy] = rim(i + 2);
-    if (i === 0) c.moveTo((ax + bx) / 2, (ay + by) / 2);
-    c.quadraticCurveTo(bx, by, (bx + dx) / 2, (by + dy) / 2);
-  }
-  c.closePath();
-  const g = c.createRadialGradient(s * 0.36, s * 0.26, s * 0.04, s * 0.5, s * 0.5, s * 0.56);
-  g.addColorStop(0, look.chips[3]);
-  g.addColorStop(0.45, look.chips[0]);
-  g.addColorStop(1, '#241a26');
-  c.fillStyle = g;
-  c.strokeStyle = INK;
-  c.lineWidth = s * 0.02;
-  c.fill();
-  c.stroke();
-  // flat faces catching the light
-  c.save();
-  c.clip();
-  for (let i = 0; i < 11; i++) {
-    const [ax, ay] = rim(i);
-    const [bx, by] = rim(i + 1);
-    c.beginPath();
-    c.moveTo(ax, ay);
-    c.lineTo(bx, by);
-    c.lineTo(s * 0.5 + (bx - s * 0.5) * 0.6, s * 0.5 + (by - s * 0.5) * 0.6);
-    c.lineTo(s * 0.5 + (ax - s * 0.5) * 0.66, s * 0.5 + (ay - s * 0.5) * 0.66);
-    c.closePath();
-    c.fillStyle = by < s * 0.45 ? `rgba(255, 255, 255, ${i % 2 ? 0.2 : 0.09})` : `rgba(10, 4, 16, ${i % 2 ? 0.28 : 0.12})`;
-    c.fill();
-  }
-  c.restore();
-  if (state !== 'idle') {
-    c.strokeStyle = look.hue;
-    c.lineWidth = s * 0.008;
-    for (const [x, y] of def.anchors) {
-      c.beginPath();
-      c.moveTo(x * s, y * s);
-      c.lineTo((x + 0.09) * s, (y + 0.05) * s);
-      c.lineTo((x + 0.1) * s, (y + 0.12) * s);
-      c.stroke();
-    }
-  }
-  // the eyes go where they are clear of every spot
-  const fx = 0.5;
-  let fy = 0.5;
-  let room = 0;
-  for (let y = 0.3; y < 0.74; y += 0.02) {
-    const free = Math.min(...def.anchors.map(([ax, ay]) => Math.min(Math.hypot(ax - fx - 0.1, ay - y), Math.hypot(ax - fx + 0.1, ay - y))));
-    if (free > room) [room, fy] = [free, y];
-  }
-  for (const dir of [-1, 1]) {
-    const x = s * (fx + dir * 0.1);
-    const y = s * fy;
-    c.strokeStyle = INK;
-    c.lineWidth = s * 0.014;
-    if (state === 'idle') {
-      c.beginPath();
-      c.arc(x, y, s * 0.05, 0, TAU);
-      c.fillStyle = '#fffdf2';
-      c.fill();
-      c.stroke();
-      c.beginPath();
-      c.arc(x - dir * s * 0.008, y, s * 0.022, 0, TAU);
-      c.fillStyle = INK;
-      c.fill();
-    } else {
-      c.beginPath();
-      c.moveTo(x + dir * s * 0.04, y - s * 0.035);
-      c.lineTo(x - dir * s * 0.035, y);
-      c.lineTo(x + dir * s * 0.04, y + s * 0.035);
-      c.stroke();
-    }
-  }
-  for (const [x, y] of def.anchors) {
-    c.beginPath();
-    c.arc(x * s, y * s, s * 0.05, 0, TAU);
-    c.fillStyle = state === 'broken' ? '#2a2430' : look.hue;
-    c.fill();
-    c.strokeStyle = INK;
-    c.lineWidth = s * 0.024;
-    c.stroke();
-    c.strokeStyle = '#d99a2b';
-    c.lineWidth = s * 0.012;
-    c.stroke();
-    if (state === 'broken') continue;
-    c.beginPath();
-    c.moveTo(x * s - s * 0.03, y * s);
-    c.lineTo(x * s, y * s - s * 0.034);
-    c.lineTo(x * s + s * 0.03, y * s);
-    c.closePath();
-    c.fillStyle = 'rgba(255, 255, 255, 0.65)';
-    c.fill();
-  }
-  if (state !== 'broken') return;
-  const x = look.heart[0] * s;
-  const y = look.heart[1] * s;
-  const k = s * 0.09;
-  c.beginPath();
-  c.moveTo(x, y + k);
-  c.bezierCurveTo(x - k * 1.7, y - k * 0.1, x - k * 0.9, y - k * 1.4, x, y - k * 0.45);
-  c.bezierCurveTo(x + k * 0.9, y - k * 1.4, x + k * 1.7, y - k * 0.1, x, y + k);
-  c.fillStyle = look.hue;
-  c.strokeStyle = '#ffffff';
-  c.lineWidth = s * 0.012;
-  c.fill();
-  c.stroke();
+  return scene;
 }
