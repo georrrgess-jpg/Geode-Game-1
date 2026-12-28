@@ -130,6 +130,28 @@ describe('the rig', () => {
     }
   });
 
+  it('carries the paws of the Fallen Star round him, each one under its light', () => {
+    const body = BODIES.find((b) => b?.id === 'meteor')!;
+    const rig = createRig(body, still);
+    const actor = createActor(rig);
+    const { ctx, seen } = canvas();
+    const at = { x: 0, y: 0 };
+    let lit = 0;
+    playDuel(createDuel({ tier: 8, stage: 2, attempt: 1 }), human(4), 1 / 60, 400, (v) => {
+      seen.pictures = 0;
+      actor.play(v);
+      frame(rig, ctx, v.time);
+      if (v.act !== 'opening' || v.opening !== 'orbit' || v.since < 0.5) return;
+      for (const core of v.cores) {
+        lit++;
+        rig.where(core.spot, at);
+        expect(at.x).toBeCloseTo(core.x * body.size[0], 0);
+        expect(at.y).toBeCloseTo(core.y * body.size[0], 0);
+      }
+    });
+    expect(lit).toBeGreaterThan(30);
+  });
+
   it('never leaves him without a hand, however a blow ends', () => {
     // every picture of this sheet has its own x, so a frame can be read back: which hands, and how solid
     const seen = new Map<number, number>();

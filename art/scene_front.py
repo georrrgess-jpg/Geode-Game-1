@@ -1,7 +1,7 @@
 """The vault's front: the hall with its round door and brass track, the rough geode that rolls down it, and
 the props of the Common and Rare scenes.
 
-    python art/scene_front.py [hall door roll rest crate lid bits glass drop] [--quick]
+    python art/scene_front.py [hall door roll rest crate lid bits glass pool] [--quick]
 
 One unit is one geode radius. The hall is seen by a camera whose numbers src/vault/scenes/roll.ts repeats:
 at rest the geode is 6 units away and 100 px in radius, at the door 16 units away, with the eye 1.44 units
@@ -504,15 +504,205 @@ def glass():
     save(img, 'scene/rare_glass', 82)
 
 
-def drop():
-    rig.reset(view=2.3, tilt=6)
-    prof = [(0.0, 40), (3, 30), (9, 14), (18, -2), (24, -16), (22, -29), (13, -37), (0.0, -40)]
-    L.smooth_lathe(prof, river(1.3))
-    save(keyline(shoot(192, 192, 24), 1.0), 'scene/rare_drop', 82)
+def drop_glass(name='drop', deep='#072C7C'):
+    """Clear blue glass: dark in the heart, a bright edge, and the light it gathers low on the side away from the key."""
+    m = rig.material(name, '#2F86F0', rough=0.03, coat=1.0)
+    n, l, p = L._nodes(m)
+    lw = n.new('ShaderNodeLayerWeight')
+    lw.inputs['Blend'].default_value = 0.4
+    body_ = L._ramp(n, l, lw.outputs['Facing'], (0.0, deep), (0.4, '#1257C8'), (0.7, '#3FA4FF'), (0.92, '#C9EBFF'), (1.0, '#FFFFFF'))
+    geo = n.new('ShaderNodeNewGeometry')
+    dot = n.new('ShaderNodeVectorMath')
+    dot.operation = 'DOT_PRODUCT'
+    dot.inputs[1].default_value = (0.5, -0.62, -0.6)
+    l.new(geo.outputs['Normal'], dot.inputs[0])
+    pool_ = L._ramp(n, l, dot.outputs['Value'], (0.0, '#000000'), (0.62, '#000000'), (0.93, '#4FC4F0'), (1.0, '#C8F6FF'))
+    add = n.new('ShaderNodeMixRGB')
+    add.blend_type = 'ADD'
+    add.inputs['Fac'].default_value = 1.0
+    a, b = (r.outputs['Color'] if hasattr(r, 'outputs') else r for r in (body_, pool_))
+    l.new(a, add.inputs['Color1'])
+    l.new(b, add.inputs['Color2'])
+    l.new(add.outputs['Color'], p.inputs['Base Color'])
+    l.new(add.outputs['Color'], p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = 0.55
+    return m
+
+
+def caustic(size, cells=5, seed=3):
+    """The net of light under moving water, 0 to 1, meeting itself at every edge: thin where two cells touch, brighter at the knots."""
+    rs = np.random.RandomState(seed)
+    yy, xx = np.mgrid[0:size, 0:size] / size
+    wx = xx + 0.030 * np.sin(math.tau * (2 * yy + 0.2)) + 0.018 * np.sin(math.tau * (3 * xx + yy))
+    wy = yy + 0.030 * np.sin(math.tau * (2 * xx + 0.6)) + 0.018 * np.sin(math.tau * (3 * yy - xx))
+    out = np.zeros((size, size))
+    for layer, n in enumerate((cells, cells + 2)):
+        far = []
+        for i in range(n):
+            for j in range(n):
+                px, py = (i + rs.uniform(0.1, 0.9)) / n, (j + rs.uniform(0.1, 0.9)) / n
+                dx, dy = (wx - px + 0.5) % 1 - 0.5, (wy - py + 0.5) % 1 - 0.5
+                far.append(np.hypot(dx, dy) * n)
+        far = np.sort(np.stack(far), 0)[:3]
+        line = np.exp(-((far[1] - far[0]) / 0.075) ** 2)
+        knot = np.exp(-((far[2] - far[0]) / 0.17) ** 2)
+        out += (0.62 * line + 0.6 * knot) * (1.0 if layer == 0 else 0.45)
+    return np.clip(out, 0, 1)
+
+
+def _picture(arr, name):
+    h, w = arr.shape[:2]
+    img = bpy.data.images.new(name, w, h)
+    px = np.ones((h, w, 4), 'f')
+    px[..., :3] = arr[::-1]
+    img.pixels.foreach_set(px.ravel())
+    img.pack()
+    return img
+
+
+BASIN = 60  # the outer edge; 150 px in the scene
+WATER = 52
+
+
+def basin():
+    """The pool: a round brass basin, wet stones along its inside, deep sapphire water with light on its floor."""
+    s = rig.reset(view=3.2, tilt=math.degrees(math.asin(0.2)))
+    m = VA.Mats()
+    rnd = L.seeded(6)
+    L.smooth_lathe([(46, -7), (53, -6.4), (57.5, -3.6), (58.6, 0.4), (59.6, 1.6), (59.4, 2.7), (57.4, 3.1), (55.6, 2.3), (55, 0.4)], m.brass, sides=128)
+    L.torus(58.0, 0.62, m.gold, at=(0, 0, 3.0))
+    L.torus(57.3, 0.8, m.gold, at=(0, 0, -4.2))
+    for k in range(28):
+        a = (k + 0.5) / 28 * math.tau
+        L.ball(1.15, m.pale, at=(math.cos(a) * 58.8, math.sin(a) * 58.8, -1.6), scale=(1, 1, 1.0))
+    for k in range(9):
+        a = -math.pi / 2 + (k - 4) * 0.36
+        L.jewel(2.1, 2.1, (m.sapphire, m.aqua)[k % 2], at=(math.cos(a) * 59.4, math.sin(a) * 59.4, -1.4), rot=(0, 0, math.degrees(a) + 90))
+    # the water: a mirror over a floor that light plays on, darker toward the middle
+    n = 512
+    yy, xx = (np.mgrid[0:n, 0:n] / (n - 1) - 0.5) * 2
+    r = np.hypot(xx, yy)
+    net = caustic(256, 5)
+    k = (np.arange(n) * 256 * 1.5 / n).astype(int) % 256
+    net = net[np.ix_((k * 1).astype(int), k)]
+    deep, edge = np.array([0.002, 0.014, 0.105]), np.array([0.005, 0.075, 0.34])
+    q = np.clip((r - 0.25) / 0.75, 0, 1)[..., None] ** 1.6
+    col = deep * (1 - q) + edge * q + net[..., None] ** 1.4 * np.array([0.05, 0.40, 0.72]) * (0.22 + 0.75 * q)
+    water = rig.material('water', '#020A24', rough=0.16, coat=0.35)
+    nd, lk, p = L._nodes(water)
+    tex = nd.new('ShaderNodeTexImage')
+    tex.image = _picture(np.clip(col, 0, 1), 'floor')
+    tex.image.colorspace_settings.name = 'Non-Color'
+    co = nd.new('ShaderNodeTexCoord')
+    lk.new(co.outputs['Generated'], tex.inputs['Vector'])
+    lk.new(tex.outputs['Color'], p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = 0.9
+    L.cyl(55.4, 0.6, water, at=(0, 0, 0.6), bevel=0, sides=128)
+    # stones, dark with water and glossy, half under
+    tones = [L.worked('#1B1A24', c, h, rough=0.12, coat=1.0, relief='pebble', strength=0.12, scale=0.8)
+             for c, h in (('#4A4C5C', '#8C93A8'), ('#5B4A44', '#A58C7C'), ('#33475E', '#7FA0BC'), ('#6A675F', '#BDB6A6'))]
+    a = 0.0
+    while a < math.tau - 0.05:
+        big = rnd.uniform(2.0, 3.7)
+        front = math.sin(a) < -0.35
+        L.ball(big, tones[rnd.randrange(4)], at=(math.cos(a) * (54.2 - big * 0.7), math.sin(a) * (54.2 - big * 0.7), 0.7),
+               scale=(1.25, 0.95, 0.42 if front else 0.7), rot=(0, 0, math.degrees(a) + 90 + rnd.uniform(-15, 15)), detail=4)
+        if rnd.random() < 0.4:
+            b, d = a + rnd.uniform(-0.05, 0.05), 54 - big * 2.6
+            L.ball(big * 0.6, tones[rnd.randrange(4)], at=(math.cos(b) * d, math.sin(b) * d, 0.6), scale=(1.2, 1, 0.5), detail=4)
+        a += big * 2.35 / 52
+    s.cycles.max_bounces = 6
+    return keyline(shoot(640, 256, 40), 1.6)
+
+
+def crown():
+    """A splash the moment after the hit: a thin wall of water thrown up and out, a bead at each point."""
+    import bmesh
+    rig.reset(view=3.0, tilt=16)
+    mat = drop_glass('crown', '#0E46AE')
+    bm = bmesh.new()
+    around, up, points = 144, 16, 11
+    rnd = L.seeded(9)
+    tall = [rnd.uniform(0.72, 1.08) for _ in range(points)]
+    lean = [rnd.uniform(-0.25, 0.25) for _ in range(points)]
+    tips = []
+    for side in (1, -1):
+        rows = []
+        for j in range(up + 1):
+            v = j / up
+            row = []
+            for i in range(around):
+                f = i / around * points
+                k = int(f + 0.5) % points
+                d = f - round(f)
+                peak = max(0.0, 1 - abs(d) * 2) ** 1.7
+                h = (15 + 27 * peak * tall[k]) * v
+                rr = 21 + 5 * math.sin(v * 2.0) + 15 * v ** 2 * (0.75 + 0.45 * peak) + side * (1.5 * (1 - v) + 0.5)
+                a = (i / around + lean[k] * peak * v * 0.05) * math.tau
+                row.append(bm.verts.new(L.V(math.cos(a) * rr, math.sin(a) * rr, h - 20)))
+                if side == 1 and j == up and abs(d) < 1e-6 + 0.5 / around * points:
+                    tips.append((math.cos(a) * rr, math.sin(a) * rr, h - 20, tall[k]))
+            rows.append(row)
+        for j in range(up):
+            for i in range(around):
+                q = (rows[j][i], rows[j][(i + 1) % around], rows[j + 1][(i + 1) % around], rows[j + 1][i])
+                bm.faces.new(q if side == 1 else q[::-1])
+        if side == 1:
+            outer = rows
+    for i in range(around):
+        bm.faces.new((outer[up][i], outer[up][(i + 1) % around], rows[up][(i + 1) % around], rows[up][i]))
+    L.mesh_obj('crown', bm, mat)
+    for x, y, z, big in tips:
+        L.ball(2.9 * big, mat, at=(x, y, z + 1.5), scale=(1, 1, 1.2), detail=4)
+        if big > 0.9:
+            L.ball(1.9 * big, mat, at=(x * 1.13, y * 1.13, z + 10), detail=4)
+    img = keyline(shoot(512, 320, 32), 1.6)
+    # thin water lets the light through
+    img.putalpha(img.getchannel('A').point(lambda v: int(v * 0.9)))
+    return img.resize((256, 160), Image.LANCZOS)
+
+
+def drops():
+    """Three drops: falling, round, and one still pulling itself together."""
+    out = []
+    shapes = ([(0.0, 42), (2.2, 33), (7, 17), (16, 0), (22, -15), (21, -28), (13, -37), (0.0, -40)],
+              [(0.0, 31), (15, 27), (27, 13), (30, -2), (26, -17), (14, -28), (0.0, -31)],
+              [(0.0, 36), (10, 32), (15, 22), (14, 11), (18, 0), (25, -13), (23, -27), (12, -35), (0.0, -37)])
+    for i, prof in enumerate(shapes):
+        rig.reset(view=2.3, tilt=6)
+        L.smooth_lathe(prof, drop_glass(), rot=(0, (0, 0, 14)[i], 0))
+        img = shoot(384, 384, 32)
+        # clear in the middle, whole at the edge
+        a = np.asarray(img.getchannel('A')).astype(float)
+        rim_ = 255 - np.asarray(img.getchannel('A').filter(ImageFilter.GaussianBlur(26))).astype(float)
+        img.putalpha(Image.fromarray((a * np.clip(0.78 + rim_ / 255 * 0.6, 0, 1)).astype('uint8')))
+        out.append(keyline(img, 2.0).resize((96, 96), Image.LANCZOS))
+    return out
+
+
+def pool():
+    """Everything wet of the Rare scene on one sheet of 640 by 512; src/vault/scenes/rare.ts repeats the places."""
+    q = 3 if QUICK else 1
+    sheet = Image.new('RGBA', (640, 512))
+    sheet.alpha_composite(basin().resize((640, 256)) if q > 1 else basin(), (0, 0))
+    a = Image.fromarray((caustic(256) * 255).astype('uint8'))
+    wide = Image.new('L', (768, 768))
+    for x in range(3):
+        for y in range(3):
+            wide.paste(a, (x * 256, y * 256))
+    soft = wide.filter(ImageFilter.GaussianBlur(2.2)).crop((256, 256, 512, 512))
+    halo = wide.filter(ImageFilter.GaussianBlur(9)).crop((256, 256, 512, 512))
+    net = Image.new('RGBA', (256, 256), (150, 222, 255, 255))
+    net.putalpha(ImageChops.add(soft.point(lambda v: int(v * 0.85)), halo.point(lambda v: int(v * 0.35))))
+    sheet.paste(net, (0, 256))
+    sheet.paste(crown(), (256, 256))
+    for i, d in enumerate(drops()):
+        sheet.paste(d, (256 + i * 128 + 16, 416))
+    save(sheet, 'scene/rare_pool', 82, 80)
 
 
 if __name__ == '__main__':
-    todo = [a for a in sys.argv[1:] if not a.startswith('-')] or ['hall', 'door', 'roll', 'rest', 'crate', 'lid', 'bits', 'glass', 'drop']
+    todo = [a for a in sys.argv[1:] if not a.startswith('-')] or ['hall', 'door', 'roll', 'rest', 'crate', 'lid', 'bits', 'glass', 'pool']
     for name in todo:
         globals()[name]()
         print('done', name, flush=True)

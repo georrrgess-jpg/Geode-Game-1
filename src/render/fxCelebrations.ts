@@ -9,7 +9,7 @@ import { V4_RANKS } from '../data/ranks';
 import {
   GOLDEN_MULT, RARITY_MULT, SPAWN_TIME, streakMult,
 } from '../game/balance';
-import { BANNER_HEIGHT, BANNER_TOP, SIDE_WIDTH, type Stage } from '../shared/layout';
+import { BANNER_HEIGHT, BANNER_TOP, NEWS_HEIGHT, SIDE_WIDTH, type Stage } from '../shared/layout';
 import { COIN_GOLD, EMBER, EMERALD, formatNum, GEM_TEAL, RARITY_COLOR } from '../shared/theme';
 import type {
   ActiveGeode, GameEvent, HitGrade, Layout, Point, Rarity, RockTrait, SecretId,
@@ -327,15 +327,15 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
   // streak escalation: a burst of fire that climbs to the streak badge
   if (big && STREAK_STEPS.includes(e.streak)) {
     const hot = e.streak >= 10;
-    beckon(s, anchors(s).streak, hot ? '#FF5D4D' : EMBER, hot ? 11 : 7);
+    beckon(s, anchors(s).streak, hot ? '#FFB02E' : EMBER, hot ? 11 : 7);
     for (let i = 0; i < count(s, hot ? 20 : 12); i++) {
       vfx.emit('flame', gx + rand(-r * 1.4, r * 1.4), stage.benchY + rand(-4, 12), {
         vy: rand(-260, -90), drag: 1.2, size: rand(r * 0.08, r * 0.17), life: rand(0.5, 0.95), delay: later + rand(0, 0.15),
-        color: i % 2 ? '#FF4A1F' : '#FF9A1F',
+        color: i % 2 ? '#FF8A1F' : '#FFB02E',
       });
     }
     if (hot) {
-      confetti(s, gx, gy - r, 10, -Math.PI / 2, Math.PI, ['#FF5D4D', '#FFB020', '#FFE45C']);
+      confetti(s, gx, gy - r, 10, -Math.PI / 2, Math.PI, ['#FFF3B0', '#FFB020', '#FFE45C']);
     }
   }
 }
@@ -519,16 +519,18 @@ export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
   let tone: Tone;
   let size: number;
   let sub = '';
+  // a low stage has only a slim band over the crown: smaller words, and a Mega's plate already counts its hits
+  const low = s.stage.news.h < NEWS_HEIGHT;
   if (g.isGolden) {
     text = 'GOLDEN!';
     tone = 'gold';
-    size = 44;
+    size = low ? 36 : 44;
     sub = `${GOLDEN_MULT}x coins`;
   } else {
     text = 'MEGA GEODE!';
     tone = 'fever';
-    size = 36;
-    sub = rarity ? `${rarity}  \u00B7  ${g.hitsNeeded} hits` : `${g.hitsNeeded} hits`;
+    size = low ? 28 : 36;
+    if (!low) sub = rarity ? `${rarity}  \u00B7  ${g.hitsNeeded} hits` : `${g.hitsNeeded} hits`;
   }
   vfx.headline.show({ text, tone, size: textSize(s, size), sub, delay, prio: P_SPAWN, life: 1 });
 }
