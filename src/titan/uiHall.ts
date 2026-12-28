@@ -8,7 +8,7 @@ import { formatNum } from '../shared/theme';
 import { animate, burst, button as press, el, pop, setClass } from '../ui/dom';
 import { chestIcon, coinIcon } from '../ui/icons';
 import { button, page } from '../ui/kit';
-import { RANKS, STAR_PRIZES, STARS_ALL, TITAN_WAKE } from './data';
+import { RANKS, STAR_PRIZES, STARS_ALL, wakeAt } from './data';
 import { clockText, MARK_NAMES, markOf, MARKS_ALL } from './records';
 import { type StarKind, starBit } from './save';
 import type { TitanEntry, TitanRank, TitanView } from './types';
@@ -33,15 +33,24 @@ export interface HallHooks {
 const short = (name: string): string => name.replace(/^The /, '');
 /** Cracks one that sleeps still asks for, in the words that fit its state. */
 const wakes = (t: TitanEntry): string => {
-  if (t.state === 'hidden') return `Wakes after ${TITAN_WAKE[0]} rocks at ${getTier(t.tier).place}`;
+  if (t.state === 'hidden') return `Wakes after ${wakeAt(t.tier)[0]} rocks at ${getTier(t.tier).place}`;
   return `Wakes after ${t.cracksToWake} more ${t.cracksToWake === 1 ? 'rock' : 'rocks'}`;
 };
+
+/** Both eyes of each head picture, in percent: left, right, how far down. */
+const HEAD_EYES = [
+  [41.7, 62.3, 49], [38.6, 61.4, 39.5], [42.5, 59.2, 41.7], [36.4, 62.7, 43.4], [37.7, 62.3, 38.6], [35.1, 61, 37.3], [37.7, 61, 41.2], [36.8, 63.2, 47.8],
+] as const;
 
 function headOf(tier: number, asleep: boolean): HTMLElement {
   const node = el('span', `th-head${asleep ? ' is-dark' : ''}`);
   node.style.setProperty('--light', lookOf(tier).light);
   node.style.setProperty('--hue', lookOf(tier).hue);
   node.append(spriteImg(`titan/head-${tier}`, 'th-pic'));
+  if (asleep) {
+    const [left, right, y] = HEAD_EYES[tier - 1]!;
+    node.insertAdjacentHTML('beforeend', `<i class="th-eye" style="left:${left}%;top:${y}%"></i><i class="th-eye" style="left:${right}%;top:${y}%"></i>`);
+  }
   return node;
 }
 

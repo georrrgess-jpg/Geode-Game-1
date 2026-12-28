@@ -951,25 +951,15 @@ def prize_gems():
     big_gem(teal, 11, (5, -15, 9), (40, 6, 70))
 
 
-def key_parts(m, s, stone):
-    torus(9.5, 2.6, m, at=(0, 0, 34), rot=(90, 0, 0))
-    for a in (0, 120, 240):
-        t = math.radians(a + 90)
-        torus(5.0, 1.8, s, at=(12.5 * math.cos(t), 0, 34 + 12.5 * math.sin(t)), rot=(90, 0, 0))
-    set_gem(6, 6, stone, s, at=(0, -1.6, 34), claws=0)
-    cyl(3.0, 42, m, at=(0, 0, 4), bevel=1)
-    for z in (21, 17, -13):
-        torus(3.4, 1.5, s, at=(0, 0, z))
-    box(13, 3.6, 5, m, at=(7, 0, -9.5), bevel=1)
-    box(9, 3.6, 4.4, m, at=(5.5, 0, -2.6), bevel=1)
-    box(3.2, 3.6, 9, m, at=(12, 0, -8), bevel=1)
-    ball(3.6, s, at=(0, 0, -17.5))
-
-
 def prize_key():
-    """Leaning back a little, standing on its bit: a key lying flat is only a line."""
-    parts = L.collect(lambda: key_parts(mint('#F0960E'), mint(), rig.gem('t', '#10D0C0', glow=0.4)))
-    group(parts, at=(0, 0, 21), rot=(-12, 34, -14))
+    """The key of icon/key, the one model of a vault key: leaning back a little, for a key lying flat is only a line."""
+    import icons_lib as I
+
+    def model():
+        made = I.key()
+        I.transform_all(made, Matrix.Scale(0.62, 4))
+        return made
+    group(L.collect(model), at=(0, 0, 24), rot=(-12, 38, -10))
 
 
 def prize_egg():

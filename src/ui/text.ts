@@ -1,5 +1,5 @@
 /** Plain-language words and numbers for upgrades, ranks and rewards. */
-import { pipEggIcon, placeEggIcon, spriteHtml } from './art';
+import { benchArt, goldRockIcon, pipEggIcon, placeEggIcon, spriteHtml } from './art';
 import { eggPicture } from './egg';
 import { getHammer } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
@@ -13,7 +13,7 @@ import { spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Engine, Reward, UpgradeKind } from '../shared/types';
 import {
-  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, hammerIcon, hammersIcon, keyIcon, workshopIcon,
+  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, gemIcon, hammerIcon, hammersIcon, keyIcon, workshopIcon,
 } from './icons';
 
 export const UPGRADE_KINDS: UpgradeKind[] = ['hammer', 'luck', 'chisel'];
@@ -221,9 +221,9 @@ export function rewardTile(x: Reward, tier: number): RewardTile {
     case 'hammer':
       return { icon: hammersIcon(), short: 'Hammer', label: getHammer(x.hammer!).name, hue: getHammer(x.hammer!).accent };
     case 'fever':
-      return { icon: flameIcon(), short: 'Fever', label: rewardLabel(x), hue };
+      return { icon: goldRockIcon(), short: 'Fever', label: rewardLabel(x), hue };
     case 'workshop':
-      return { icon: workshopIcon(), short: 'New room', label: rewardLabel(x), hue };
+      return { icon: spriteHtml(benchArt(x.era ?? 0), 'ico', workshopIcon()), short: 'New bench', label: rewardLabel(x), hue };
     case 'keys':
       return { icon: keyIcon(), short: x.amount === 1 ? '1 key' : `${x.amount} keys`, label: rewardLabel(x), hue };
     case 'skin':

@@ -10,7 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { computeStage, stageRects } from '../../src/shared/layout';
-import { TITAN_WAKE } from '../../src/titan/data';
+import { wakeAt } from '../../src/titan/data';
 import { BUDDIES } from '../../src/buddy/roster';
 import { ALL_SIZES, boot, FULL, player, raise, REWARDS, SCREENS, SOME_SIZES, tap, walk } from './fit';
 
@@ -215,10 +215,13 @@ for (const [width, height] of SIZES) {
     test.setTimeout(400_000);
     const found: string[] = [];
     const look = watcher(page, width, found);
-    await boot(page, { width, height, save: player('late') });
+    // three places that were bought and not seen yet: each gets its whole arrival
+    const late = player('late');
+    await boot(page, { width, height, save: { ...late, tips: [...late.tips!, 'bought-2', 'bought-5', 'bought-9'] } });
     for (const place of wanted('travel') ? [2, 5, 9] : []) {
       await page.evaluate((n) => window.__GEODE_DEBUG__!.setPlace(n), place);
       await look(`travel to ${place}`, 2400);
+      await expect(page.locator('.tv-facts')).toHaveCount(1);
       // what the new place brings
       await look(`arrived at ${place}`, 3000);
       await tap(page, 'reveal-continue');
@@ -276,9 +279,11 @@ for (const [who, place] of [['early', 1], ['mid', 5], ['late', 8]] as const) {
     test(`an evening at place ${place} brings no two things together at ${width}x${height}`, async ({ page }) => {
       test.setTimeout(500_000);
       const save = player(who);
+      // the trip in "chest while travelling" is a first arrival
+      save.tips = [...save.tips!, `bought-${place > 1 ? place - 1 : 2}`];
       // the Titan of this place wakes in the middle of it, and the player was away for a day
       const cracks = save.tierCracks.slice();
-      cracks[place - 1] = TITAN_WAKE[1] - 3;
+      cracks[place - 1] = wakeAt(place)[1] - 3;
       const titan = { ...save.titan, medals: save.titan.medals.map((m, i) => (i === place - 1 ? 1 : m)) };
       await boot(page, { width, height, save: { ...save, tierCracks: cracks, titan, lastSeen: Date.now() - 26 * 36e5 } });
       const found = new Set<string>();
@@ -364,9 +369,9 @@ test('a level of three digits clears the arrow, and leaves the picture in sight'
   }
 });
 
-test('the word of a reminder lies on nothing: not on CRACK, a badge, the place sign or the dish it speaks of', async ({ page }) => {
-  test.setTimeout(FULL ? 400_000 : 150_000);
-  for (const [width, height] of SIZES) {
+for (const [width, height] of SIZES) {
+  test(`the word of a reminder lies on nothing at ${width}x${height}: not on CRACK, a badge, the place sign or the dish it speaks of`, async ({ page }) => {
+    test.setTimeout(150_000);
     for (const [what, more] of [['chest', { chestsReady: 1 }], ['skills', { chestsReady: 0, skills: {} }]] as const) {
       await boot(page, { width, height, save: { ...player('early'), claimedLevels: Array.from({ length: 60 }, (_, i) => i + 2), ...more } });
       await expect.poll(async () => {
@@ -387,8 +392,8 @@ test('the word of a reminder lies on nothing: not on CRACK, a badge, the place s
       });
       expect(over, `${what} at ${width}x${height}`).toEqual([]);
     }
-  }
-});
+  });
+}
 
 // (a tip is said once, so every size has a save of its own)
 for (const [width, height] of SIZES) {

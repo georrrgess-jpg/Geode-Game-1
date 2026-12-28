@@ -3,7 +3,7 @@ import { hasSprite, spriteArrived, spriteUrl } from '../render/sprites';
 import { INK } from '../shared/theme';
 import { el, reducedMotion } from './dom';
 import { eggPicture } from './egg';
-import { hammersIcon } from './icons';
+import { geodeIcon, hammersIcon } from './icons';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -51,8 +51,14 @@ export function spriteHtml(name: string, cls: string, fallback = ''): string {
 export const PIP_EGG = 'nest/egg_common';
 /** An egg nobody has laid yet, as the road and the places promise it. */
 export const PLACE_EGG = 'land/road_egg';
+/** The bench of an era, for every place that names it as a prize. */
+export const benchArt = (era: number): string => [`land/road_bench${era}`, 'land/road_bench'].find(hasSprite) ?? '';
 export const pipEggIcon = (): string => spriteHtml(PIP_EGG, 'ico', eggPicture('COMMON', 'ico'));
 export const placeEggIcon = (): string => spriteHtml(PLACE_EGG, 'ico', eggPicture('COMMON', 'ico'));
+/** Gold Fever is a run of golden rocks, and that is its picture. The flame belongs to the streak. */
+export function goldRockIcon(cls = ''): string {
+  return spriteHtml('geode/1-golden', `ico is-gold-rock ${cls}`.trim(), geodeIcon());
+}
 export const standIcon = (): string => spriteHtml('hammer/shop_stand', 'ico is-stand', hammersIcon());
 
 export const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));

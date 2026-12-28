@@ -123,7 +123,8 @@ describe('sanitizeSave', () => {
     const rest = Array(MAX_TIER - 8).fill(0);
     expect(s).toEqual({
       ...old, tierCracks: [...old.tierCracks, ...rest],
-      titan: { ...defaultSave(NOW).titan, medals: [...old.titan.medals, ...rest], best: [...eight, ...rest], attempts: [...eight, ...rest], woken: [11, 82] },
+      titan: { ...defaultSave(NOW).titan, medals: [...old.titan.medals, ...rest], best: [...eight, ...rest], attempts: [...eight, ...rest], woken: [11, 82],
+        kept: [62, 63, 72, 73, 82, 83] }, // awake after 100 and 300 rocks, as it was then
     });
     expect(Object.keys(s.discovered)).toHaveLength(48);
   });

@@ -18,6 +18,8 @@ import type {
 } from '../shared/types';
 import { createBackground, GILD_STEPS } from './background';
 import { BuddyChips, APPROACH } from './bgChips';
+import { seen } from './bgScene';
+import { fire } from './lightSheet';
 import { breakZoom, drawBlowRing, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
 import { drawBuddy } from './buddyArt';
 import { buddyMood, oldLead } from './buddyStage';
@@ -27,7 +29,7 @@ import {
 } from './fxCelebrations';
 import { clamp, lerp, rand, TAU } from './fxMath';
 import {
-  beatOf, drawHero, paintFind, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, drawRevealWords, flown, great, payAt,
+  beatOf, dimStands, drawHero, paintFind, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, drawRevealWords, flown, great, payAt,
   plateBox, rankOf, revealColor, shellLeft, soft, splitHold, stepAt, warpSplit, wordNow, wordsUp, drawFindShade, payFootOf,
   type Reveal,
 } from './fxReveal';
@@ -93,6 +95,7 @@ const FLASH_LEAST = 0.2;
 const AHEAD = 40_000;
 /** How far painting reaches under the header and dock, past their trim and rounded corners. */
 const HIDDEN_BLEED = 24;
+const WHOLE = { top: 0, foot: Infinity };
 
 /** Events usually raised from a sheet or modal; they play once it closes. */
 const DEFERRABLE: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
@@ -259,7 +262,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   let heldRoom: HTMLCanvasElement | null = null;
   /** What it shows: the room behind a blow, or the gold room of a fever, which takes a few frames to paint. */
-  let held: 'none' | 'room' | 'gold' = 'none';
+  let held: 'none' | 'room' | 'stale' | 'gold' = 'none';
   let heldPlace = '';
   let gilded = 0;
   /** How much of the gold room is seen. */
@@ -301,9 +304,17 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     return heldRoom;
   }
 
-  function drawRoom(to: CanvasRenderingContext2D): void {
+  /** The room's own glow as it was when its picture was taken. */
+  let warmth = 0;
+  /** Is the colour of a find on the kept room? */
+  let tinted = false;
+  /** How much of that colour is left: it goes as the find's time runs out. */
+  const roomShare = (r: Reveal): number => 1 - 0.35 * clamp(revealT - Math.max(1.2, r.life - 0.3), 0, 1);
+  const tintStands = (): boolean => !!reveal && revealMix >= 1 && roomShare(reveal) === 1 && dimStands(reveal, revealT);
+
+  function drawRoom(to: CanvasRenderingContext2D, glow = heat * (1 - fire.light)): void {
     bg.draw(to, stage, bgView, layout);
-    drawMoodBack(to, stage, layout, heat, 0, clock, reduced);
+    drawMoodBack(to, stage, layout, glow, 0, clock, reduced);
   }
 
   /** The canvas a still room is painted on, ready to be drawn to. */
@@ -313,7 +324,20 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     return to;
   }
 
-  const showHeld = (): void => ctx.drawImage(heldRoom!, 0, 0, layout.width, layout.height);
+  /** A room that is kept is painted to its edges, whatever shows of it now. */
+  function wholly(paint: () => void): void {
+    const { top, foot } = seen;
+    Object.assign(seen, WHOLE);
+    paint();
+    Object.assign(seen, { top, foot });
+  }
+
+  const showHeld = (): void => {
+    const { width, height } = heldRoom!;
+    const top = Math.max(0, Math.floor(seen.top * layout.dpr));
+    const foot = Math.min(height, Math.ceil(seen.foot * layout.dpr));
+    ctx.drawImage(heldRoom!, 0, top, width, foot - top, 0, top / layout.dpr, layout.width, (foot - top) / layout.dpr);
+  };
 
   /**
    * What stands behind the rock. While it is struck and flies apart the room barely changes and nobody is
@@ -321,6 +345,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
    * Gold Fever does the same with a room turned gold, so its many layers are paid for only once.
    */
   function drawBackdrop(view: RenderView): void {
+    // the colour is about to go: the room is painted afresh without it
+    if (tinted && !(held === 'room' && tintStands())) {
+      if (held === 'room') held = 'stale';
+      tinted = false;
+    }
     const where = `${bgView.place}|${bgView.era}`;
     if (held !== 'none' && where !== heldPlace) held = 'none';
     if (view.feverActive) {
@@ -332,7 +361,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       if (gilded <= GILD_STEPS) {
         const to = heldContext();
-        if (to && gilded === 0) bg.draw(to, stage, bgView, layout);
+        if (to && gilded === 0) wholly(() => bg.draw(to, stage, bgView, layout));
         else if (to) bg.gild(to, gilded - 1);
         gilded++;
       }
@@ -343,13 +372,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     else if (held !== 'gold' && busy) {
       if (held !== 'room') {
         const to = heldContext();
-        if (to) drawRoom(to);
+        if (held !== 'stale') warmth = heat * (1 - fire.light);
+        if (to) wholly(() => drawRoom(to, warmth));
         held = 'room';
+        tinted = false;
         heldPlace = where;
       }
       showHeld();
     } else {
-      if (held === 'room') held = 'none';
+      if (held !== 'gold') held = 'none';
       drawRoom(ctx);
       if (gold > 0) {
         ctx.save();
@@ -453,6 +484,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     if (roomHeld()) roomLag = Math.max(0, view.time - bgView.time);
     else if (view.time < roomLag) roomLag = 0; // the game began again
     bgView.time = view.time - roomLag;
+    bgView.breaking = view.split !== null;
     bgView.feverActive = view.feverActive;
   }
 
@@ -822,8 +854,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     ctx.globalCompositeOperation = 'source-over';
     // the header and dock are solid, so nothing painted behind them is ever seen
     ctx.save();
+    Object.assign(seen, WHOLE);
     if (!repaintAll) {
       const top = layout.safeTop - HIDDEN_BLEED;
+      // (as much more as the camera shakes it now; its zoom only pushes outwards)
+      const shaken = Math.ceil(mag) + 2;
+      seen.top = top - shaken;
+      seen.foot = layout.height - layout.safeBottom + HIDDEN_BLEED + shaken;
       ctx.setTransform(d, 0, 0, d, 0, 0);
       ctx.beginPath();
       ctx.rect(0, top, layout.width, layout.height - layout.safeBottom + HIDDEN_BLEED - top);
@@ -838,10 +875,18 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     const lit = reveal && revealMix > 0.01 && !view.recut ? reveal : null;
     // (Gold Fever has already dimmed the room)
     if (lit && !view.feverActive) {
-      ctx.save();
-      ctx.globalAlpha = revealMix * (1 - 0.35 * clamp(revealT - Math.max(1.2, lit.life - 0.3), 0, 1));
-      drawRevealDim(ctx, stage, layout, lit, revealT);
-      ctx.restore();
+      if (!tinted) {
+        ctx.save();
+        ctx.globalAlpha = revealMix * roomShare(lit);
+        drawRevealDim(ctx, stage, layout, lit, revealT);
+        ctx.restore();
+        // once it stands it goes onto the kept room: one picture a frame instead of two
+        const to = held === 'room' && tintStands() ? heldContext() : null;
+        if (to) {
+          drawRevealDim(to, stage, layout, lit, revealT);
+          tinted = true;
+        }
+      }
     }
     for (const l of layers) l.drawBack?.(ctx, view, stage, layout);
     vfx.drawRays(ctx);
