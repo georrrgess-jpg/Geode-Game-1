@@ -95,7 +95,6 @@ const FLASH_LEAST = 0.2;
 const AHEAD = 40_000;
 /** How far painting reaches under the header and dock, past their trim and rounded corners. */
 const HIDDEN_BLEED = 24;
-const SHAKE_ROOM = 24;
 const WHOLE = { top: 0, foot: Infinity };
 
 /** Events usually raised from a sheet or modal; they play once it closes. */
@@ -854,9 +853,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     Object.assign(seen, WHOLE);
     if (!repaintAll) {
       const top = layout.safeTop - HIDDEN_BLEED;
-      // (the camera may shake it by a few pixels more)
-      seen.top = top - SHAKE_ROOM;
-      seen.foot = layout.height - layout.safeBottom + HIDDEN_BLEED + SHAKE_ROOM;
+      // (as much more as the camera shakes it now; its zoom only pushes outwards)
+      const shaken = Math.ceil(mag) + 2;
+      seen.top = top - shaken;
+      seen.foot = layout.height - layout.safeBottom + HIDDEN_BLEED + shaken;
       ctx.setTransform(d, 0, 0, d, 0, 0);
       ctx.beginPath();
       ctx.rect(0, top, layout.width, layout.height - layout.safeBottom + HIDDEN_BLEED - top);

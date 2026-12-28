@@ -172,7 +172,7 @@ function drawLight(ctx: Ctx, step: number, bench: number, dpr: number, behind: B
 }
 
 /** The light is out before the flames are: while a rock lies open they are low, and its own light fills the room. */
-const glowing = (): number => clamp((up - 0.25) / 0.7, 0, 1);
+const glowing = (): number => clamp((up - 0.45) / 0.5, 0, 1);
 
 function drawFire(ctx: Ctx, bench: number, dpr: number, behind: Behind): void {
   const step = shown - 1;
