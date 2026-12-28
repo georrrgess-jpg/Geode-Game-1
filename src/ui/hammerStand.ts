@@ -5,7 +5,7 @@
  */
 import { FOOT, hammerSheet, ROOM, STAND, type HammerSheet } from '../render/hammerSheets';
 import { GRID, SPRITE_BOUNDS } from '../render/spriteBounds';
-import { hasSprite, keep, loadPack, release, sprite } from '../render/sprites';
+import { hasSprite, keep, loadPack, preloadSprites, release, sprite } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
 
 type Ctx = CanvasRenderingContext2D;
@@ -78,6 +78,20 @@ export function setUp(visual: HammerVisual): () => void {
     for (const g of groups) drop(g, LINGER);
   };
 }
+
+/** Settles when a show with these hammers can be drawn whole. The room must be kept by setUp(). */
+export const allHere = (visuals: HammerVisual[], still?: HammerVisual): Promise<void> =>
+  preloadSprites(SHOP, ...(still ? [`hammer/${still}`] : []), ...visuals.flatMap((v) => [`hammer/${v}`, ...heavy(v)]));
+
+/** Have the room alone decoded. Returns the way to let go of it. */
+export function roomUp(): () => void {
+  take(SHOP);
+  return () => drop(SHOP);
+}
+
+/** Its picture is still on the way: a show leaves the spot empty for that moment instead of drawing a plain one. */
+export const onItsWay = (visual: HammerVisual): boolean => hasSprite(`hammer/${visual}`) && !sprite(`hammer/${visual}`);
+export const standOnItsWay = (): boolean => hasSprite(ROOM.stand) && !sprite(ROOM.stand);
 
 /** The pictures of an open shop: the room, and never more than two hammers however fast it is leafed through. */
 export function createStandArt(): { show(visual: HammerVisual): void; ahead(visuals: HammerVisual[]): void; letGo(): void } {

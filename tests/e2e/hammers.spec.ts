@@ -265,6 +265,33 @@ test('dragging turns the hammer, a swipe takes the next one', async ({ page }) =
   await expect(page.locator('.hs-name')).toContainText('Streak-Guard');
 });
 
+/** Forces a show and says how long it stood in its dark room before it began. */
+const waited = (page: Page, kind: string, level?: number): Promise<number> => page.evaluate(([k, l]) => new Promise<number>((done) => {
+  const from = performance.now();
+  window.__GEODE_DEBUG__!.forceReveal!(k as string, l ? { level: l as number } : {});
+  const look = (): void => (document.querySelector('.reveal.is-waiting') ? void requestAnimationFrame(look) : done(performance.now() - from));
+  requestAnimationFrame(look);
+}), [kind, level] as const);
+
+test('a great show waits for its pictures, but never long', async ({ page }) => {
+  // the turntable of the new hammer is still on its way, as on a slow line
+  await page.route('**/art/pack/hammer-plasma*', async (route) => {
+    await new Promise((go) => setTimeout(go, 9000));
+    await route.continue().catch(() => undefined);
+  });
+  await shop(page, { ...RICH, hammerLevel: 24 });
+  const late = await waited(page, 'evolve');
+  expect(late).toBeGreaterThan(900);
+  expect(late).toBeLessThan(2000);
+  await expect(page.getByTestId('reveal')).toBeVisible();
+});
+
+test('one Power below a new hammer its pictures are ready', async ({ page }) => {
+  await shop(page, { ...RICH, hammerLevel: 39 });
+  await page.waitForTimeout(2500);
+  expect(await waited(page, 'evolve')).toBeLessThan(400);
+});
+
 for (const [width, height] of [[320, 568], [390, 745], [844, 390]] as const) {
   test(`a hammer the road gives for nothing says so before gems are spent at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });

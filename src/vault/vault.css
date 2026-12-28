@@ -220,6 +220,7 @@
 .vd-sure .vg { width: 18px; height: 18px; }
 .vd-opens { display: flex; gap: 12px; width: 100%; max-width: 380px; padding-bottom: 5px; }
 #hud .vd-opens .kb { flex: 1 1 0; min-height: 60px; padding-inline: 8px; }
+#hud .vd-opens .is-wood { --edge: #3a1c0b; background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 32%), linear-gradient(180deg, #9a5a2a, #6f3a18); color: #fff; text-shadow: var(--outline-sm); }
 #hud .vd-opens .kb[hidden] { display: none; }
 .vd-opens .kb-line { flex-wrap: wrap; gap: 0 8px; }
 .vd-opens .kb-price { font: 800 13px/1.2 var(--body); }
