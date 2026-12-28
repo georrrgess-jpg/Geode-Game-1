@@ -44,12 +44,13 @@ def cast_gold(rough=0.2, **kw):
 
 
 def pearl_gold():
-    return L.worked('#90A4D0', '#F0F2FC', '#FFFFFF', edge='#FFFFFF', metal=0.55, rough=0.26, coat=0.8, soot='#3C5CA4', strength=0.03, relief='fine')
+    return L.worked('#B88A50', '#FFF0D2', '#FFFCEE', edge='#FFFFFF', metal=0.25, rough=0.28, coat=0.8, soot='#7A5230', strength=0.03, relief='fine')
 
 
 def white_gold(rough=0.17, **kw):
-    return L.worked('#7C8CB4', '#E4E6F2', '#FFFFFF', edge='#FFFFFF', metal=1.0, rough=rough, coat=0.5,
-                    soot='#2E4A86', strength=0.05, relief='fine', **kw)
+    """Warm and pale: the light of the scene is cool from above, so the metal itself leans to cream."""
+    return L.worked('#9A6636', '#F4D29C', '#FFE9C0', edge='#FFFAE8', metal=1.0, rough=rough, coat=0.4,
+                    soot='#5E3A1E', strength=0.05, relief='fine', **kw)
 
 
 def walnut(axis='x', scale=1.0, **kw):
@@ -291,15 +292,15 @@ SKY_R = 33.0
 
 def _stag():
     w = white_gold()
-    warm = L.worked('#A87A30', '#FFE2A0', '#FFF6DC', edge='#FFFFFF', metal=1.0, rough=0.16, coat=0.5, soot='#5A3A18', strength=0.05)
-    ice = fresnel('#0A4AA8', '#F0FCFF', emit=0.55, mid='#58C8FF', metal_=0.1)
-    deep = fresnel('#081C52', '#58B8FF', emit=0.25, mid='#0E3C94')
+    warm = L.worked('#A8702A', '#FFD27A', '#FFEEC0', edge='#FFFFFF', metal=1.0, rough=0.16, coat=0.5, soot='#5A3A18', strength=0.05)
+    ice = fresnel('#C87408', '#FFFBE6', emit=0.5, mid='#FFCB58', metal_=0.1)       # comet light, frozen: pale gold
+    deep = fresnel('#1C0A28', '#C08A70', emit=0.25, mid='#42184C', rough=0.3)                  # night enamel, a violet near black
     return w, warm, ice, deep
 
 
 def cometstag_haft():
     w, warm, ice, deep = _stag()
-    haft(mat('#0E2C6C', metal=0.4, rough=0.18, coat=1.0), L.leather('#173C86'), w, w, top=-62, r=5.2)
+    haft(mat('#FFF0D6', rough=0.3, coat=1.0), L.leather('#F6E6CA'), cast_gold(), w, top=-62, r=5.2)
     # a ribbon of starlight winds up the shaft
     tube(helix(z(-32), z(-58), 6.0, 1.3), 1.1, ice)
     # a drop of comet ice in a white gold claw
@@ -316,13 +317,15 @@ def cometstag_head():
     """The ring of sky: a disc of night in a white gold hoop, the striking stone at its left."""
     w, warm, ice, deep = _stag()
     with head(rot=(6, 0, 12)):
-        night = mat('#0B2A5C', rough=0.12, coat=1.0, emit='#0A3A9C', strength=0.3)
-        noisy(night, [(0.3, '#06143C'), (0.5, '#0E3A8C'), (0.62, '#2A7CD8'), (0.74, '#A8E8FF')], scale=1.05, detail=5, distort=1.2, emit=0.5)
+        night = mat('#1C0E28', rough=0.6, emit='#1C0E28', strength=0.3)
+        noisy(night, [(0.32, '#10061C'), (0.48, '#240D30'), (0.6, '#5E2646'), (0.71, '#FFB860')], scale=1.05, detail=5, distort=1.2, emit=0.55)
+        # no shine on the sky: it would turn the night grey
+        K._nodes(night)[2].inputs['Specular IOR Level'].default_value = 0.05
         cyl(SKY_R, 5, night, at=(0, 2, 0), rot=(90, 0, 0), sides=96)
         torus(SKY_R + 1.5, 4.0, deep, rot=(90, 0, 0))
         torus(SKY_R + 1.5, 1.0, w, at=(0, -3.6, 0), rot=(90, 0, 0))
-        torus(SKY_R - 2.6, 1.5, w, at=(0, -3.2, 0), rot=(90, 0, 0))
-        torus(SKY_R + 5.4, 1.7, w, at=(0, -1.4, 0), rot=(90, 0, 0))
+        torus(SKY_R - 2.6, 1.5, warm, at=(0, -3.2, 0), rot=(90, 0, 0))
+        torus(SKY_R + 5.4, 1.7, warm, at=(0, -1.4, 0), rot=(90, 0, 0))
         # hours of the night: little stones round the hoop
         for i in range(16):
             a = TAU * (i + 0.5) / 16
@@ -332,12 +335,12 @@ def cometstag_head():
         R = seeded(8)
         for i in range(34):
             a, q = R.uniform(0, TAU), (SKY_R - 5) * math.sqrt(R.random())
-            ball(R.choice((0.35, 0.45, 0.8)), glow('#F4FCFF', 4), at=(q * math.cos(a), -0.8, q * math.sin(a)), detail=2)
+            ball(R.choice((0.35, 0.45, 0.8)), glow('#FFF4D0', 4), at=(q * math.cos(a), -0.8, q * math.sin(a)), detail=2)
         # the striking head grows out of the hoop
         lathe([(14.5, -47), (16.4, -45), (16.4, -40), (13, -37), (11.4, -32), (12.4, -27)], w, rot=(0, 90, 0))
         torus(16.6, 1.1, warm, at=(-42.6, 0, 0), rot=(0, 90, 0))
         torus(12.4, 1.2, warm, at=(-33.4, 0, 0), rot=(0, 90, 0))
-        lathe([(0.1, -52), (7.6, -51), (12.6, -47.4), (13.4, -45)], deep, rot=(0, 90, 0), sides=12)
+        lathe([(0.1, -52), (7.6, -51), (12.6, -47.4), (13.4, -45)], ice, rot=(0, 90, 0), sides=12)
         torus(13.4, 1.5, w, at=(-46.6, 0, 0), rot=(0, 90, 0))
         # and is balanced by a tail of cut comet ice
         lathe([(12, 28), (12.4, 33), (9, 37), (9.6, 40)], w, rot=(0, 90, 0))
@@ -359,11 +362,11 @@ def cometstag_stag():
         for i in range(15):
             u, side_ = (i // 3) / 4, i % 3
             p = Vector((-24 + 9 * u + side_ * 3.6, y - 4.2 - 3.6 * u - (1.6 if side_ == 1 else 0), 27 - 19 * u + side_ * 1.6))
-            feather(p, p + Vector((-3.6 + 2.6 * side_ + 1.5 * u, -1.0, -14)), 2.7, ['#8CA0C8', '#F4F6FF', '#FFFFFF'], vcol(rough=0.2, metal_=0.9, coat=0.5), lift=1.4, barbs=5)
+            feather(p, p + Vector((-3.6 + 2.6 * side_ + 1.5 * u, -1.0, -14)), 2.7, ['#B88A54', '#FFEED0', '#FFFFFF'], vcol(rough=0.24, metal_=0.6, coat=0.5), lift=1.4, barbs=5)
         # head
         loft([(-17.4, y, 34.5), (-22.6, y, 35), (-29, y, 31), (-34.6, y, 27), (-36.6, y, 25.6)], [4.0, 5.4, 4.2, 2.9, 1.6], [4.0, 4.8, 3.6, 2.7, 1.6], w, n=40, sides=24)
-        ball(1.5, mat('#0B1C44', rough=0.2, coat=1), at=(-36.8, y - 0.6, 26.8), scale=(0.9, 1.1, 0.8), detail=3)
-        ball(1.9, fresnel('#041C70', '#FFFFFF', emit=1.0, mid='#1E90FF'), at=(-25.4, y - 4.0, 34.0), scale=(1.15, 0.6, 0.95), detail=4)
+        ball(1.5, mat('#3A1C12', rough=0.2, coat=1), at=(-36.8, y - 0.6, 26.8), scale=(0.9, 1.1, 0.8), detail=3)
+        ball(1.9, fresnel('#2A0E04', '#FFF0C0', emit=0.9, mid='#E87A10'), at=(-25.4, y - 4.0, 34.0), scale=(1.15, 0.6, 0.95), detail=4)
         for dy, k in ((-3.6, 1.0), (3, 0.9)):
             loft([(-17.5, y + dy, 37), (-12, y + dy * 1.5, 40.5), (-6.4, y + dy * 1.7, 40.4)], [1.6, 2.7 * k, 0.2], [1.2, 1.2, 0.2], w, n=18, sides=14)
         # legs: fore tucked and reaching, hind thrown back
@@ -380,11 +383,11 @@ def cometstag_stag():
         leg([(20, 4, -8), (24, 5, -19), (32, 5, -21), (36, 5, -29), (40, 5, -36)], [7.0, 4.6, 2.9, 2.1, 1.6], w)
         # tail and a girdle of stars
         for i in range(4):
-            feather((26, y - 1, -3), (36 + i, y - 2, 6 - i * 5), 2.8, ['#8CA0C8', '#F4F6FF', '#8AE0FF'], vcol(rough=0.2, metal_=0.8, coat=0.5), lift=1.6, barbs=6)
+            feather((26, y - 1, -3), (36 + i, y - 2, 6 - i * 5), 2.8, ['#B88A54', '#FFEED0', '#FFD87C'], vcol(rough=0.24, metal_=0.6, coat=0.5), lift=1.6, barbs=6)
         for i, (px, pz) in enumerate(((16, 0.5), (9, 2.5), (1.5, 1.4), (-6, 6.5), (-12.6, 12.6))):
             K.ball(1.35, ice, at=(px, y - (8.4 if i in (0, 3) else 7.4) + (1.4 if i == 4 else 0), pz), detail=3)
-        scroll(18.5, -4, 4.6, 1.3, warm, depth=y - 8.4, radius=0.7, phase=0.6)
-        scroll(-8, 4.5, 3.8, 1.2, warm, depth=y - 9.0, radius=0.65, phase=2.6)
+        scroll(18.5, -4, 4.6, 1.3, cast_gold(), depth=y - 8.4, radius=0.7, phase=0.6)
+        scroll(-8, 4.5, 3.8, 1.2, cast_gold(), depth=y - 9.0, radius=0.65, phase=2.6)
 
 
 def _antler(at, k, lean, m_, y):
@@ -399,14 +402,14 @@ def _antler(at, k, lean, m_, y):
     for b, m, t in (((-2.6, 7), (-9, 9), (-14, 16)), ((-1.6, 15), (-8, 21), (-10, 31)), ((4, 25), (1, 33), (3, 43)), ((13, 31), (13, 38), (18, 47)),
                     ((21, 33), (28, 37), (33, 44))):
         loft([q(*b), q(*m), q(*t)], [2.1, 1.7, 0.3], [2.0, 1.6, 0.3], m_, n=26, sides=14)
-        ball(1.35, glow('#F4FEFF', 3), at=tuple(q(*t)), detail=3)
+        ball(1.35, glow('#FFFAE4', 3), at=tuple(q(*t)), detail=3)
 
 
 def cometstag_antlers():
-    """Two antlers of glass. Turn about the brow, local (-19, 38)."""
+    """Two antlers of gold with the light in them. Turn about the brow, local (-19, 38)."""
     w, warm, ice, deep = _stag()
-    far = fresnel('#0C3C9C', '#A8E8FF', emit=0.4, mid='#2C90E8', metal_=0.1)
-    near = fresnel('#4CB4F4', '#FFFFFF', emit=0.75, mid='#C8F4FF', metal_=0.05)
+    far = fresnel('#8A4E08', '#FFDE98', emit=0.35, mid='#D08C20', metal_=0.4)
+    near = fresnel('#E89A18', '#FFFDF0', emit=0.6, mid='#FFD670', metal_=0.3)
     with head(rot=(6, 0, 12)):
         _antler((-15, 38), 0.92, 27, far, -9)
         _antler((-20.4, 37.6), 0.94, 3, near, -17)
@@ -416,17 +419,17 @@ def cometstag_antlers():
 def cometstag_tail():
     """The comet's tail the antlers stream into: ribbons of light glass, faded out by soften()."""
     w, warm, ice, deep = _stag()
-    glass = fresnel('#1C7CF0', '#E8F6FF', emit=0.85, mid='#5CB4FF', metal_=0.0)
-    blue = fresnel('#0E50C8', '#8CDCFF', emit=0.6, mid='#2488F0', metal_=0.0)
+    glass = fresnel('#F29A30', '#FFF6E0', emit=0.85, mid='#FFD48A', metal_=0.0)
+    amber = fresnel('#C05810', '#FFD69A', emit=0.65, mid='#F49A34', metal_=0.0)
     with head(rot=(6, 0, 12)):
-        for pts, r_, m_, y in (([(-2, 60), (16, 70), (40, 66), (62, 48), (76, 22)], 4.4, glass, -8), ([(6, 58), (26, 61), (46, 54), (62, 38), (70, 14)], 3.6, blue, -5),
-                               ([(4, 52), (24, 53), (42, 45), (55, 29), (60, 8)], 3.0, glass, -3), ([(-4, 66), (20, 74), (48, 69), (70, 53), (81, 34)], 2.2, blue, -6)):
+        for pts, r_, m_, y in (([(-2, 60), (16, 70), (40, 66), (62, 48), (76, 22)], 4.4, glass, -8), ([(6, 58), (26, 61), (46, 54), (62, 38), (70, 14)], 3.6, amber, -5),
+                               ([(4, 52), (24, 53), (42, 45), (55, 29), (60, 8)], 3.0, glass, -3), ([(-4, 66), (20, 74), (48, 69), (70, 53), (81, 34)], 2.2, amber, -6)):
             loft([(x, y, zz) for x, zz in pts], [0.3, r_ * 0.8, r_, r_ * 0.7, 0.2], [0.3, 1.8, 2.0, 1.4, 0.2], m_, n=80, sides=14, power=1.2)
         R = seeded(3)
         for i in range(26):
             u = R.random()
             p = spline([(6, 0, 62), (30, 0, 64), (52, 0, 50), (70, 0, 22)], 40)[int(u * 39)]
-            ball(R.uniform(0.5, 1.5) * (1 - 0.5 * u), glow('#F4FEFF', 3), at=(p.x + R.uniform(-7, 7), -10, p.z + R.uniform(-8, 8)), detail=2)
+            ball(R.uniform(0.5, 1.5) * (1 - 0.5 * u), glow('#FFFAE4', 3), at=(p.x + R.uniform(-7, 7), -10, p.z + R.uniform(-8, 8)), detail=2)
 
 
 def cometstag_star():
@@ -629,12 +632,12 @@ def krakenchest_coin():
 # ====================================================================== CELESTIAL: moongarden
 def _moon():
     w = white_gold()
-    stone = noisy(mat('#E8EEFF', rough=0.55, coat=0.2, emit='#7CA8FF', strength=0.05),
-                  [(0.32, '#7C98D8'), (0.44, '#BCCCF4'), (0.6, '#DCE4FA')], scale=1.6, detail=4, bump=0.3)
-    leaf = noisy(mat('#1C5C6C', rough=0.6), [(0.35, '#062C40'), (0.5, '#0C5060'), (0.66, '#2C8C8C')], scale=7, bump=0.7)
-    roof = fresnel('#081C50', '#70B8FF', emit=0.15, mid='#0C348C')
+    stone = noisy(mat('#FFF0D8', rough=0.42, coat=0.45, emit='#FFE4B8', strength=0.1),
+                  [(0.32, '#E2BC88'), (0.44, '#FAE6C4'), (0.6, '#FFF8E6')], scale=1.6, detail=4, bump=0.3)
+    leaf = noisy(mat('#2F9A3A', rough=0.6, emit='#2F9A3A', strength=0.08), [(0.35, '#14601F'), (0.5, '#2FA03A'), (0.66, '#8EDB50')], scale=7, emit=0.12, bump=0.7)
+    roof = fresnel('#06402A', '#8CF0B4', emit=0.18, mid='#0E8A50')
     lamp = glow('#FFA830', 1.9)
-    bark = L.worked('#0A1838', '#1C3468', '#4C70B0', metal=0.3, rough=0.4, coat=0.4, soot='#060E24')
+    bark = L.worked('#3A1C0E', '#7E4424', '#B87440', metal=0.0, rough=0.42, coat=0.4, soot='#1E0E06')
     return w, stone, leaf, roof, lamp, bark
 
 
@@ -648,13 +651,13 @@ def on_arc(a, r_=ARC_R):
 
 def moongarden_haft():
     w, stone, leaf, roof, lamp, bark = _moon()
-    haft(mat('#C4D0F0', metal=0.3, rough=0.24, coat=1.0), L.leather('#1C468E'), w, w, top=-58, r=5.2)
+    haft(walnut('z'), L.leather('#1E7A3C'), cast_gold(), w, top=-58, r=5.2)
     # two dark roots wind down from the garden
     for ph in (0.4, 3.5):
         tube(helix(z(-56), z(-32), 6.2, 1.0, phase=ph), 1.3, bark)
     # a drop of water, held at the foot
     lathe([(5.6, z(4)), (7.6, z(7)), (6.8, z(10)), (4, z(11))][::-1], w)
-    lathe([(0.1, z(9)), (4.6, z(11.6)), (6.2, z(16)), (4.8, z(20.5)), (0.1, z(23.4))][::-1], fresnel('#0A4AA8', '#F4FEFF', emit=0.5, mid='#4CC0FF'), sides=48)
+    lathe([(0.1, z(9)), (4.6, z(11.6)), (6.2, z(16)), (4.8, z(20.5)), (0.1, z(23.4))][::-1], fresnel('#0A6A38', '#F0FFE8', emit=0.45, mid='#34D47C'), sides=48)
     for i in range(4):
         a = TAU * i / 4 + 0.7
         tube([(6.6 * math.cos(a), 6.6 * math.sin(a), z(8)), (7.2 * math.cos(a), 7.2 * math.sin(a), z(14)), (4.4 * math.cos(a), 4.4 * math.sin(a), z(20))], 1.0, w, radii=[1.2, 1, 0.3])
@@ -669,11 +672,11 @@ def night_side(w):
         # moonrise: a clear blue low behind the pavilion, near black under the crescent
         k = max(0.0, 1 - math.hypot((x_ - 6) / 31, (z_ - 7) / 29)) ** 1.0
         n_ = 0.5 + 0.5 * noise.noise(Vector((x_ * 0.09, z_ * 0.09, 3.0)))
-        c = interp([lin('#041444'), lin('#0C44B0'), lin('#4CA8FF')], 101)[min(100, int(100 * min(1, k * (0.75 + 0.4 * n_))))]
+        c = interp([lin('#06141E'), lin('#0C3A48'), lin('#3E9C94')], 101)[min(100, int(100 * min(1, k * (0.75 + 0.4 * n_))))]
         return (ox + x_, 5.0 - 3.0 * math.sqrt(max(0, 1 - u * u)), oz + z_), c
     surface(40, 96, sky, vcol(rough=0.6, coat=0.0, emit=0.75), caps=False)
     torus(35, 1.0, w, at=(ox, 5, oz), rot=(90, 0, 0))
-    star = glow('#D8F0FF', 1.2)
+    star = glow('#FFF0C8', 1.2)
     for x_, z_, r_ in ((-6, 22, 0.8), (7, 28, 0.6), (17, 20, 0.9), (25, 13, 0.6), (-13, 10, 0.6), (28, 0, 0.6), (13, 27, 0.45), (-2, 14, 0.45), (22, 22, 0.45)):
         ball(r_, star, at=(ox + x_, 1.2, oz + z_), detail=2)
 
@@ -688,7 +691,7 @@ def moongarden_head():
         loft(path, wide, [w_ * 0.98 for w_ in wide], stone, n=150, sides=56)
         night_side(w)
         # craters with worn rims
-        shade = mat('#4C70C4', rough=0.6)
+        shade = mat('#C08E5C', rough=0.6)
         for deg, off, r_ in ((146, 0, 5.0), (166, -4, 2.8), (124, -1, 3.0), (212, 3, 4.4), (236, -4, 2.8), (194, -5, 2.0), (108, 0, 2.0), (133, 5, 1.6), (226, 6, 1.8)):
             a = math.radians(deg)
             px, pz = on_arc(a, ARC_R + off)
@@ -697,8 +700,8 @@ def moongarden_head():
             py = -math.sqrt(max(1, rad * rad - off * off))
             torus(r_, r_ * 0.2, stone, at=(px, py + 0.1, pz), rot=(90 - off * 4, 0, 0))
             ball(r_ * 0.94, shade, at=(px, py + r_ * 0.36, pz), scale=(1, 0.5, 1), detail=4)
-        # a vine of white gold along the moon, set with ice
-        ice = fresnel('#0A4AB8', '#F0FCFF', emit=0.55, mid='#48B4FF')
+        # a vine of white gold along the moon, set with emeralds
+        ice = fresnel('#0A7A3C', '#F0FFE8', emit=0.5, mid='#3CDC84')
         for off, y_ in ((0.93, 0.3), (-0.93, 0.3)):
             pts = []
             for i in range(61):
@@ -712,22 +715,22 @@ def moongarden_head():
                 for i in range(3, 60, 4):
                     if not 24 <= i <= 38:
                         ball(1.7, ice, at=(pts[i][0], pts[i][1] - 0.7, pts[i][2]), detail=3)
-        # tips of cut ice
+        # tips of cut emerald
         for deg0, k in ((68, 1), (330, -1)):
             a = math.radians(deg0)
             x_, z_ = on_arc(a)
             d = Vector((-math.sin(a), 0, math.cos(a))) * -k
             a2 = math.radians(deg0 + 9 * k)
             q = Vector((on_arc(a2)[0], 0, on_arc(a2)[1]))
-            crystal(12, 3.6, fresnel('#1C6CE0', '#F4FEFF', emit=0.6, mid='#7CD8FF'), at=tuple(q), rot=(0, math.degrees(math.atan2(d.x, d.z)), 0))
+            crystal(12, 3.6, fresnel('#0E8A48', '#F4FFE8', emit=0.5, mid='#58E898'), at=tuple(q), rot=(0, math.degrees(math.atan2(d.x, d.z)), 0))
             torus(4.4, 1.3, w, at=tuple(q), rot=(0, math.degrees(math.atan2(d.x, d.z)), 0))
         # the striking head on the moon's back
         lathe([(12, -31), (12.6, -35), (15.4, -38), (16.8, -41), (16.8, -45), (15, -47.4)][::-1], w, at=(-3, 0, -1), rot=(0, 90, 0))
         torus(16.9, 1.1, w, at=(-46, 0, -1), rot=(0, 90, 0))
         torus(14.4, 1.6, w, at=(-50, 0, -1), rot=(0, 90, 0))
-        lathe([(0.1, -53.6), (8, -53), (12.6, -50.6), (14, -48)], fresnel('#0A2C7C', '#C8F0FF', emit=0.35, mid='#2C84E8'), at=(0, 0, -1), rot=(0, 90, 0), sides=12)
+        lathe([(0.1, -53.6), (8, -53), (12.6, -50.6), (14, -48)], fresnel('#04582C', '#D8FFD0', emit=0.35, mid='#1FC068'), at=(0, 0, -1), rot=(0, 90, 0), sides=12)
         # cup that takes the haft
-        lathe([(6, -53.5), (9.4, -51.5), (10.2, -48), (12.4, -43.5)], mat('#0E2C6C', metal=0.4, rough=0.2, coat=1.0), at=(3, 0, 0))
+        lathe([(6, -53.5), (9.4, -51.5), (10.2, -48), (12.4, -43.5)], walnut('z'), at=(3, 0, 0))
         for zz, q in ((-52, 9.6), (-47.2, 10.9)):
             torus(q, 1.0, w, at=(3, 0, zz))
 
@@ -735,22 +738,23 @@ def moongarden_head():
 def moongarden_garden():
     """Terraces, pavilion, trees and lamps, in the arms of the moon."""
     w, stone, leaf, roof, lamp, bark = _moon()
-    wall = noisy(mat('#0B2A5C', rough=0.4, coat=0.5), [(0.36, '#0A2458'), (0.5, '#103878'), (0.66, '#2C60A8')], scale=2.2, bump=0.3)
+    wall = noisy(mat('#B8804C', rough=0.5, coat=0.3), [(0.36, '#8A5630'), (0.5, '#BC8450'), (0.66, '#E2B47C')], scale=2.2, bump=0.3)
+    brass = cast_gold()
     with head(rot=(17, 0, 13)):
         cx = 7
-        paving = mat('#D8E2FA', rough=0.4, coat=0.4)
+        paving = mat('#FFF0D4', rough=0.4, coat=0.4)
         for r_, z0, h, dx in ((26.5, -27, 7, 0), (19.5, -20, 6.5, 1), (12.6, -13.5, 5.5, 2)):
             cyl(r_, h, wall, at=(cx + dx, 0, z0 + h / 2), bevel=0.8, sides=64)
             torus(r_ + 0.3, 0.9, w, at=(cx + dx, 0, z0 + h))
-            torus(r_ - 2.6, 1.7, leaf, at=(cx + dx, 0, z0 + h + 0.2), scale=(1, 1, 0.8))
+            torus(r_ - 2.8, 2.5, leaf, at=(cx + dx, 0, z0 + h + 0.2), scale=(1, 1, 0.8))
             # arches cut in the wall
             for i in range(int(r_ / 2.6)):
                 a = math.radians(-162 + 144 * (i + 0.5) / int(r_ / 2.6))
-                ball(1.5, lamp if i % 3 == 1 else mat('#040C24', rough=0.6), at=(cx + dx + r_ * math.cos(a), r_ * math.sin(a), z0 + h * 0.45), scale=(1, 0.6, 1.5), rot=(0, 0, math.degrees(a) + 90), detail=3)
+                ball(1.5, lamp if i % 3 == 1 else mat('#3A1A0C', rough=0.6), at=(cx + dx + r_ * math.cos(a), r_ * math.sin(a), z0 + h * 0.45), scale=(1, 0.6, 1.5), rot=(0, 0, math.degrees(a) + 90), detail=3)
         # a stair down the front and the stream beside it
         for i in range(10):
             box(6.4, 3.0, 1.9, paving, at=(cx + 1.4, -11.5 - i * 1.65, -8.6 - i * 1.95), bevel=0.35)
-        water = fresnel('#1C8CF0', '#FFFFFF', emit=0.8, mid='#8CE4FF')
+        water = fresnel('#24B0C8', '#FFFFFF', emit=0.7, mid='#9CF0EC')
         loft([(cx + 9, -9, -7), (cx + 10, -13, -8.6), (cx + 10.4, -17, -15), (cx + 11, -22, -20.4), (cx + 11.4, -24, -27), (cx + 11, -24.4, -34)],
              [1.6, 2.0, 1.9, 2.3, 2.2, 0.3], [0.7, 0.8, 0.8, 0.9, 0.8, 0.2], water, n=50, sides=12)
         # the pavilion
@@ -767,11 +771,11 @@ def moongarden_garden():
         L.smooth_lathe(smooth, roof, at=(px, 0, 0))
         for i in range(8):
             a = TAU * i / 8
-            tube([(px + q * 1.03 * math.cos(a), q * 1.03 * math.sin(a), h_) for q, h_ in smooth], 0.62, w)
+            tube([(px + q * 1.03 * math.cos(a), q * 1.03 * math.sin(a), h_) for q, h_ in smooth], 0.62, brass)
             ball(1.1, w, at=(px + 14.4 * math.cos(a), 14.4 * math.sin(a), zb + 15), detail=2)
         ball(1.7, lamp, at=(px, 0, zb + 35.4), detail=3)
         torus(1.7, 0.5, w, at=(px, 0, zb + 33.2))
-        # trees: dark trunks under silver leaves; the crowns are a part of their own
+        # trees: trunks under blossom; the crowns are a part of their own
         for tx, tz, lean, k in TREES:
             b = Vector((tx, -9, tz))
             tip = b + Vector((lean, 0, 15 * k))
@@ -786,11 +790,11 @@ def moongarden_garden():
             q, h_ = ((25, -19.4) if i % 2 else (18, -13))
             if abs(q * math.cos(a) - 1.4) < 4.4:
                 continue
-            ball(R.uniform(1.5, 2.6), leaf, at=(cx + q * math.cos(a), q * math.sin(a) + 1, h_), detail=3)
+            ball(R.uniform(2.0, 3.1), leaf, at=(cx + q * math.cos(a), q * math.sin(a) + 1, h_), detail=3)
         for x_, y_, z_ in LAMPS:
-            cyl(0.55, 7, w, at=(x_, y_, z_ - 3.4), bevel=0.1, sides=12)
+            cyl(0.55, 7, brass, at=(x_, y_, z_ - 3.4), bevel=0.1, sides=12)
             ball(1.75, lamp, at=(x_, y_, z_ + 0.8), detail=3)
-            lathe([(2.2, 2.0), (1.4, 3), (0.2, 4)], w, at=(x_, y_, z_))
+            lathe([(2.2, 2.0), (1.4, 3), (0.2, 4)], brass, at=(x_, y_, z_))
 
 
 TREES = ((-8, -20, -1.0, 0.82), (31, -20, 2.4, 1.0))       # local x, z, lean, size
@@ -798,10 +802,10 @@ LAMPS = ((-7.5, -24.6, -14), (2.6, -27.6, -14.6), (13.8, -27, -14.6), (24.6, -20
 
 
 def moongarden_bloom():
-    """A crown of silver leaves in a few round clumps, modelled about its own middle; it stands on both trees."""
+    """A crown of blossom, green showing between, in a few round clumps, modelled about its own middle; it stands on both trees."""
     w, stone, leaf, roof, lamp, bark = _moon()
-    silver = vcol(rough=0.45, coat=0.1, emit=0.14)
-    core = mat('#142C64', rough=0.7)
+    blossom = vcol(rough=0.5, coat=0.1, emit=0.16)
+    core = mat('#2C7A34', rough=0.7)
     for i, (x_, y_, z_, r_) in enumerate(((-9.4, 0, -2.4, 5.4), (9.6, 0, -1.6, 5.6), (0.2, -2.4, -3.2, 5.8), (-4.8, -1, 5.0, 5.8), (5.4, 0, 6.2, 5.4))):
         c = Vector((x_, y_, z_))
         ball(r_ * 0.86, core, at=tuple(c), detail=4)
@@ -816,13 +820,14 @@ def moongarden_bloom():
             down = (Vector((0, 0, -1)) - d * -d.z)
             down = down.normalized() if down.length > 0.2 else d.orthogonal().normalized()
             p0 = c + d * r_ * 0.9 - down * 1.4
-            tone = ['#84A8EC', '#D0DEFA', '#E6EEFF'] if d.z > -0.1 and (d.z > 0.3 or d.x < 0.4) else ['#3C68C4', '#98B8F0', '#D0E0FF']
-            feather(p0, p0 + down * 6.0 + d * 2.2, 3.7, tone, silver, normal=d, barbs=1, n=10, m=7, lift=0.6)
+            tone = ['#F07CA4', '#FFC2D4', '#FFF2F0'] if d.z > -0.1 and (d.z > 0.3 or d.x < 0.4) else ['#B43C6C', '#EE86AC', '#FFC4D6']
+            feather(p0, p0 + down * 6.0 + d * 2.2, 3.7, tone, blossom, normal=d, barbs=1, n=10, m=7, lift=0.6)
 
 
 def moongarden_lantern():
     """Hangs from the upper horn; modelled about the point it hangs from."""
     w, stone, leaf, roof, lamp, bark = _moon()
+    w = cast_gold()
     for i in range(5):
         torus(1.1, 0.4, w, at=(0, 0, -1 - i * 1.7), rot=(90 if i % 2 else 0, 90, 0), scale=(1.3, 1, 1))
     lathe([(0.6, -9), (3.8, -11.4), (4.4, -12.4), (3.6, -12.8)][::-1], w)
@@ -836,9 +841,9 @@ def moongarden_lantern():
 def moongarden_phases():
     """The hoop of moon phases that turns behind the crescent, about its own middle."""
     w, stone, leaf, roof, lamp, bark = _moon()
-    old = L.worked('#34487C', '#8898C4', '#C8D4F0', edge='#E8F0FF', metal=1.0, rough=0.28, coat=0.3, soot='#14265C', strength=0.08, relief='fine')
-    light = mat('#D0DCF4', rough=0.4, coat=0.4, emit='#A8D0FF', strength=0.12)
-    night = mat('#0B2458', rough=0.2, coat=0.8)
+    old = L.worked('#7A4A1C', '#D8A85C', '#F6D898', edge='#FFF0C8', metal=1.0, rough=0.26, coat=0.3, soot='#3E2008', strength=0.08, relief='fine')
+    light = mat('#FFF0D4', rough=0.4, coat=0.4, emit='#FFE0B0', strength=0.12)
+    night = mat('#0C4430', rough=0.2, coat=0.8)
     torus(53, 0.95, old, rot=(90, 0, 0))
     n = 8
     for i in range(n):
@@ -860,7 +865,7 @@ def moongarden_phases():
 
 
 def moongarden_petal():
-    feather((-7, 0, 0), (8, 0, 1), 4.6, ['#5CB0FF', '#D8F4FF', '#FFFFFF'], vcol(rough=0.3, coat=0.7, emit=0.3), bend=1.4, lift=1.4, barbs=2)
+    feather((-7, 0, 0), (8, 0, 1), 4.6, ['#F0689C', '#FFC8D8', '#FFFFFF'], vcol(rough=0.3, coat=0.7, emit=0.3), bend=1.4, lift=1.4, barbs=2)
 
 
 # ====================================================================== EPIC: owlclock
@@ -1112,11 +1117,11 @@ def griffin_still(p):
 
 
 SKINS = {
-    'moongarden': dict(quality=79, still=moongarden_still, parts=['phases', 'haft', 'head', 'garden', 'bloom', 'lantern', 'petal'], loose=['phases', 'bloom', 'lantern', 'petal'], bloom=0.2),
+    'moongarden': dict(quality=74, still=moongarden_still, parts=['phases', 'haft', 'head', 'garden', 'bloom', 'lantern', 'petal'], loose=['phases', 'bloom', 'lantern', 'petal'], bloom=0.2),
     'owlclock': dict(still=owlclock_still, parts=['haft', 'head', 'dial', 'hour', 'minute', 'pupil', 'pendulum', 'owlet', 'gear', 'honey'],
                      loose=['hour', 'minute', 'pupil', 'owlet', 'gear', 'honey'], bloom=0.16, part_px={'honey': 132}),
     'krakenchest': dict(still=krakenchest_still, parts=['armr', 'haft', 'eyes', 'head', 'lid', 'arml', 'coin'], loose=['coin'], bloom=0.16),
-    'cometstag': dict(parts=['haft', 'head', 'tail', 'stag', 'antlers', 'star'], loose=['star'], faded={'tail': (-8, 78)}, bloom=0.35),
+    'cometstag': dict(parts=['haft', 'head', 'tail', 'stag', 'antlers', 'star'], loose=['star'], faded={'tail': (-8, 78)}, bloom=0.24),
     'griffin': dict(still=griffin_still, parts=['quill', 'wing', 'haft', 'head', 'crest', 'lid', 'feather'], loose=['feather'], hide=['lid'], bloom=0.18),
 }
 

@@ -27,7 +27,7 @@ function constellation(c: Ctx, age: number): void {
   c.beginPath();
   c.moveTo(x(0), y(0));
   for (let i = 1; i <= Math.floor(drawn); i++) c.lineTo(x(i), y(i));
-  for (const [color, w, a] of [['#58c8ff', 3.4, 0.24], ['#f2fcff', 0.9, 0.9]] as const) {
+  for (const [color, w, a] of [['#4cdc8c', 3.4, 0.24], ['#fff8e8', 0.9, 0.9]] as const) {
     c.strokeStyle = color;
     c.lineWidth = w;
     c.globalAlpha = base * alpha * a;
@@ -35,7 +35,7 @@ function constellation(c: Ctx, age: number): void {
   }
   c.globalAlpha = base;
   for (let i = 0; i <= drawn; i++) {
-    soft(c, x(i), y(i), 6, '#58c8ff', alpha * 0.8);
+    soft(c, x(i), y(i), 6, '#4cdc8c', alpha * 0.8);
     soft(c, x(i), y(i), 2.6, '#ffffff', alpha);
   }
 }
@@ -47,23 +47,23 @@ export default {
   motes: 'petal',
   half: 58,
   constellation: STARS.slice(0, 12),
-  trail: TRAIL(['#0b2a5c', '#3c84f0', '#a8e4ff', '#ffffff'], 'petal', 32, 1.4, 0.3, 0.38),
+  trail: TRAIL(['#0e4a34', '#30b868', '#ffc4d6', '#fffaf0'], 'petal', 32, 1.4, 0.3, 0.38),
   draw(p) {
     const c = p.ctx;
     const run = p.still ? 0 : p.t;
     const age = sinceFine(p);
     const breath = Math.sin(run * 1.2);
     if (!p.ghost) {
-      soft(c, 2, HY, 104, '#0b2a5c', 0.88);
+      soft(c, 2, HY, 104, '#0c2a26', 0.88);
       additive(c, () => {
         // moonlight round the moon, and veils of aurora behind it
-        soft(c, 4, -84, 66, '#3c84f0', 0.3 + 0.05 * breath);
+        soft(c, 4, -84, 66, '#e8b068', 0.3 + 0.05 * breath);
         for (let i = 0; i < 5; i++) {
           const s = Math.sin(run * 0.6 + i * 1.5);
           c.save();
           c.translate(-40 + i * 22 + s * 6, -118 - 6 * s);
           c.scale(0.36, 1.2);
-          soft(c, 0, 0, 38, i % 2 ? '#30e0c8' : '#5c9cff', 0.2 + 0.08 * s);
+          soft(c, 0, 0, 38, i % 2 ? '#38dc84' : '#f08cb0', 0.2 + 0.08 * s);
           c.restore();
         }
       });
@@ -71,7 +71,7 @@ export default {
       for (let i = 0; i < 9; i++) {
         const near = i % 3 === 0;
         const v = near ? (run * 0.05 + hash(i * 3.3)) % 1 : hash(i * 3.3);
-        twinkle(c, -64 + v * 128, -142 + hash(i * 7.1) * 88, (near ? 4.6 : 2.8) * (0.7 + 0.3 * Math.sin(run * 2 + i * 2)), '#a8e4ff', near ? Math.sin(v * Math.PI) : 0.7, i);
+        twinkle(c, -64 + v * 128, -142 + hash(i * 7.1) * 88, (near ? 4.6 : 2.8) * (0.7 + 0.3 * Math.sin(run * 2 + i * 2)), '#ffeec4', near ? Math.sin(v * Math.PI) : 0.7, i);
       }
     }
     // the hoop of moon phases turns once in a while; a Perfect hurries it on
@@ -88,7 +88,7 @@ export default {
       const turn = p.menu ? Math.floor((p.t + 3.2) / 6) % 2 : mood.perfects % 2;
       TREES.forEach(([x, y, k], i) => {
         const v = i === turn && age < 1.5 ? Math.sin(clamp(age / 0.3, 0, 1) * Math.PI * 0.5) * clamp((1.5 - age) / 0.6, 0, 1) : 0;
-        if (v > 0) additive(c, () => soft(c, x, y, 34 * v, '#7fe6ff', 0.6 * v));
+        if (v > 0) additive(c, () => soft(c, x, y, 34 * v, '#ff9cc0', 0.6 * v));
         free(p, 'bloom', x, y, 0.035 * Math.sin(run * 1.4 + i * 2), k * (1 + 0.02 * Math.sin(run * 1.9 + i) + 0.3 * v));
       });
       free(p, 'lantern', HORN[0], HORN[1], 0.13 * Math.sin(run * 1.7) + 0.5 * p.down);
@@ -122,10 +122,10 @@ export default {
       if (age < 1.2) additive(c, () => constellation(c, age));
     }
     shine(p, 'garden', 5.3);
-    glints(p, [[-36, -108], [-8, -124], [-48, -86], [34, -60], [0, 12]], 6.5, '#a8ecff');
+    glints(p, [[-36, -108], [-8, -124], [-48, -86], [34, -60], [0, 12]], 6.5, '#fff0c8');
   },
   impact(c, seed, age, u) {
-    slam(c, age, u, '#7fc8ff', 76);
+    slam(c, age, u, '#5ce49a', 76);
     const fine = mood.fine;
     if (age < 1) {
       const k = 1 - age / 1;
@@ -138,7 +138,7 @@ export default {
         c.scale(1, 0.55);
         c.rotate((i * Math.PI * 2) / n + 0.3 + age * 0.3);
         c.globalAlpha = base * k * 0.75;
-        c.fillStyle = i % 2 ? '#7fd8ff' : '#d8f4ff';
+        c.fillStyle = i % 2 ? '#ffa4c4' : '#fff0e4';
         const r = u * (44 + 112 * out);
         c.beginPath();
         c.moveTo(u * 14 * out, 0);
@@ -148,10 +148,10 @@ export default {
         c.restore();
       }
       c.globalAlpha = base;
-      ring(c, 0, u * 4, u * (30 + 250 * out), u * 8 * k, '#7fe6ff', k * 0.9, 0.5);
-      if (fine) ring(c, 0, u * 4, u * (20 + 180 * out), u * 6 * k, '#d8f4ff', k * 0.9, 0.5);
+      ring(c, 0, u * 4, u * (30 + 250 * out), u * 8 * k, '#5ce49a', k * 0.9, 0.5);
+      if (fine) ring(c, 0, u * 4, u * (20 + 180 * out), u * 6 * k, '#fff0d0', k * 0.9, 0.5);
     }
     debris(c, 'moongarden', 'petal', age, u, fine ? 12 : 7, 360, 1.8, 1.12, 100 + (seed % 9));
-    sparks(c, age, u, 'drop', ['#7fe6ff', '#ffffff', '#ffc870'], fine ? 10 : 7, 420, 5, 1.0, 190, 101);
+    sparks(c, age, u, 'drop', ['#8cf0b4', '#ffd0e0', '#ffc870'], fine ? 10 : 7, 420, 5, 1.0, 190, 101);
   },
 } satisfies SkinModule;
