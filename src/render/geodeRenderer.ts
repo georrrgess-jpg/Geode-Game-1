@@ -203,14 +203,15 @@ function rimRunner(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void 
     const f = clamp(u) * (rim.length - 1);
     const a = rim[Math.floor(f)]!;
     const b = rim[Math.min(rim.length - 1, Math.floor(f) + 1)]!;
-    return [lerp(a[0], b[0], f % 1) * 0.95, lerp(a[1], b[1], f % 1) * 0.95];
+    // just inside the edge: cards leave little room over the rock
+    return [lerp(a[0], b[0], f % 1) * 0.9, lerp(a[1], b[1], f % 1) * 0.9];
   };
   const fade = Math.sin(k * Math.PI);
   const colour = starColour(l);
   strokeLine(ctx, [at(k - 0.2), at(k - 0.13), at(k - 0.06), at(k)], alpha(colour, fade * 0.7), 0.028);
   const [x, y] = at(k);
-  orb(ctx, x, y, 0.2, innerTone(l), fade * 0.8);
-  glint(ctx, x, y, 0.19 * fade, colour, fade);
+  orb(ctx, x, y, 0.14, innerTone(l), fade * 0.8);
+  glint(ctx, x, y, 0.14 * fade, colour, fade);
 }
 
 const MOTES: Record<Rarity, number> = { COMMON: 0, RARE: 7, EPIC: 11, MYTHIC: 16 };
