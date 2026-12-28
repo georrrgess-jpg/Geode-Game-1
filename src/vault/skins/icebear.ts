@@ -6,17 +6,17 @@ import meta from './icebear.meta';
 
 const ease = (x: number): number => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
 
-/** The roar at a Perfect, 0..1: jaws open at once, close slowly. In the menu he shows it now and then. */
+/** The roar at a Perfect, 0..1: jaws open at once and stay open until the hammer swings back from under the grade word. In the menu he shows it now and then. */
 function roaring(p: Paint): number {
   if (p.still) return 0;
   const age = p.menu ? p.t % 6 - 3.6 : mood.fine ? mood.since : 99;
-  return age < 0 ? 0 : ease(age / 0.1) * (1 - ease((age - 0.75) / 0.2));
+  return age < 0 ? 0 : ease(age / 0.1) * (1 - ease((age - 1) / 0.2));
 }
 
 /** He shakes the snow off after a blow, and every so often for no reason. */
 function shaking(p: Paint): number {
   if (p.still) return 0;
-  const age = !p.menu && mood.since < 2.2 ? mood.since - (mood.fine ? 1.1 : 0.45) : (p.t + 3) % 7.5 - 6.6;
+  const age = !p.menu && mood.since < 2.2 ? mood.since - (mood.fine ? 1.3 : 0.45) : (p.t + 3) % 7.5 - 6.6;
   return age > 0 && age < 0.75 ? Math.sin((age / 0.75) * Math.PI) : 0;
 }
 

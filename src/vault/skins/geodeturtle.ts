@@ -43,7 +43,7 @@ export default {
   meta,
   voice: 'stone',
   motes: 'leaf',
-  trail: TRAIL(['#4e8a1e', '#ee4f88', '#ffe0dc'], 'petal', 18, 1.2, 0.2, 0.5),
+  trail: TRAIL(['#d42a72', '#f4609a', '#ffb4cc', '#fff0ea'], 'petal', 20, 1.24, 0.23, 0.4),
   draw(p) {
     const c = p.ctx;
     const run = p.still ? 0 : p.t;

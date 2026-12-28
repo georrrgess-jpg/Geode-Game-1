@@ -722,8 +722,22 @@ def yarnball_haft():
 
 # ====================================================================== COMMON: milkchurn
 def tin():
-    return L.worked('#4A463F', '#918C80', '#B4AD9E', edge='#E8E2D2', metal=.62, rough=.5, coat=.08, relief='hammered', strength=.10, scale=.6, wear=.6, dirt=.6,
-                    soot='#2A2420')
+    return L.worked('#747A80', '#A6ACB0', '#C6CACA', edge='#F2F0E8', metal=.94, rough=.27, coat=.15, relief='hammered', strength=.035, scale=.35, wear=.5, dirt=.5,
+                    soot='#3A3432', name='tin')
+
+
+def tin_lights():
+    """Two tall softboxes and a cool rim that only the tin sees: brass, milk and wood keep the light of the other skins."""
+    lit = bpy.data.collections.new('tin')
+    for o in bpy.context.scene.objects:
+        if o.type == 'MESH' and any(m and m.name.startswith('tin') for m in o.data.materials):
+            lit.objects.link(o)
+    for at_, energy, colour, wide, tall in (((-2.6, -5.2, 2.2), 80, (1.0, .97, .92), .6, 4.5), ((3.6, -4.2, 2.2), 78, (.72, .86, 1.0), .6, 4.5),
+                                            ((4.6, 1.6, 2.6), 200, (.62, .84, 1.0), 1.0, 4.0), ((-4.6, 1.4, 2.4), 160, (.70, .88, 1.0), 1.0, 4.0),
+                                            ((.6, -4.5, -3.0), 45, (1.0, .66, .30), 2.5, 1.0)):
+        o = rig._area(at_, energy, colour, 1.0)
+        o.data.shape, o.data.size, o.data.size_y = 'RECTANGLE', wide, tall
+        o.light_linking.receiver_collection = lit
 
 
 CHURN = [(23, -36), (27.4, -35), (28.6, -32), (28.4, -14), (28.2, 6), (27.4, 14), (23.4, 22), (17.4, 28), (15.4, 31.5), (15.2, 37), (18.6, 41), (19.6, 42.6)]
@@ -731,7 +745,9 @@ CHURN = [(23, -36), (27.4, -35), (28.6, -32), (28.4, -14), (28.2, 6), (27.4, 14)
 
 def churn_body(material):
     pts = spline([(r, 0, h) for r, h in CHURN], 130)
-    dents = [(math.radians(-62), -20, 9, 3.6), (math.radians(-112), 12, 8, 2.4), (math.radians(-28), 8, 9, 3.4), (math.radians(-140), -24, 7, 3)]
+    # where bare tin shows: on the shoulder, under it, and beside the foot
+    dents = [(math.radians(-142), 20, 7, 3.8), (math.radians(-94), 20.5, 5.5, 3.2), (math.radians(-128), -26, 6.5, 3.6), (math.radians(-76), -25.5, 5.5, 3.2),
+             (math.radians(-122), 8.6, 5, 2.6)]
 
     def side(u, v):
         p = pts[min(129, int(round(u * 129)))]
@@ -795,6 +811,7 @@ def milkchurn_head():
                 ball(1.3, metal('#FFE08A', .2), at=(-9.4, 19.6 * math.cos(TAU * i / 8 + .3), 19.6 * math.sin(TAU * i / 8 + .3)), detail=3)
         cyl(11, 9, dark, at=(-4, 0, -38), bevel=1.6)
         torus(11.4, 1.6, gold_, at=(-4, 0, -42))
+    tin_lights()
 
 
 def milkchurn_lid():
