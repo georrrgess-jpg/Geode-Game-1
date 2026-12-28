@@ -1,4 +1,4 @@
-/** The way to the next place, under the goal bar: a hammer walks towards its picture as you earn (placeWay in balance.ts). */
+/** The way to the next place, under the goal bar: a hammer walks towards its picture as the purse fills (placeWay in balance.ts). */
 import { getTier } from '../data/catalog';
 import type { RenderView } from '../shared/types';
 import { formatNum } from '../shared/theme';
@@ -41,8 +41,8 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
         pic.replaceChildren(spriteImg(picture, '', mapIcon()));
       }
       const full = share >= 1;
-      // the words count the purse, as the Journey does; the hammer walks with all that was ever earned
-      const words = `${name}: ${formatNum(Math.max(0, cost - s.coins))} to go`;
+      // words, hammer and the Journey all count the purse
+      const words = `${name} ${formatNum(Math.min(cost, s.coins))} / ${formatNum(cost)}`;
       const key = `${words}|${Math.floor(share * 100)}`;
       if (key === said) return;
       said = key;
