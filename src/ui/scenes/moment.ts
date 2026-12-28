@@ -6,7 +6,6 @@
 import './moment.css';
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier } from '../../data/catalog';
 import { ARTISAN_MAX, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, SHELF_BONUS } from '../../game/balance';
-import { hasSprite } from '../../render/sprites';
 import { formatNum, RARITY_COLOR } from '../../shared/theme';
 import type { UiSound } from '../../shared/types';
 import { spriteHtml } from '../art';
@@ -82,10 +81,9 @@ export function momentFor(r: Reveal, ui: UiContext): Moment | null {
     }
     case 'chapter': {
       if (r.at === 5) return null;
-      const cup = `titan/trophy-${r.place}`;
       return {
         cls: 'is-trophy', kicker: getTier(r.place).place, word: 'Trophy won', hue: '#FFC53F', ms: 1600,
-        html: `<div class="mo-shelf">${spriteHtml(hasSprite(cup) ? cup : `map/${r.place}`, 'mo-art', trophyIcon())}${SPARKS}${PLANK}</div>${pips(3, 5, (off) => (off ? '<b></b>' : checkIcon()))}`,
+        html: `<div class="mo-shelf">${spriteHtml(`map/${r.place}`, 'mo-art', trophyIcon())}${SPARKS}${PLANK}</div>${pips(3, 5, (off) => (off ? '<b></b>' : checkIcon()))}`,
         sounds: [[330, 'press']],
       };
     }

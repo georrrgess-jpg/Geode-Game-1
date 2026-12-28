@@ -2,10 +2,12 @@
  * The ways to a Titan: a line on the objective bar and one on each place of the Map. Nothing here ever
  * opens by itself.
  */
+import { getTier } from '../data/catalog';
 import { setTrophies } from '../render/fxTrophy';
 import { spriteUrl } from '../render/sprites';
 import type { Engine } from '../shared/types';
 import { animate, button, el, type UiContext } from '../ui/dom';
+import { setStandColour } from '../ui/hammerStand';
 import { chestIcon, coinIcon, keyIcon } from '../ui/icons';
 import { RANK, urgent, type UrgentEntry } from '../ui/objective';
 import { rewardTile } from '../ui/text';
@@ -182,10 +184,15 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     if (run) run.onfinish = () => wake.remove();
   };
 
-  const sync = (): void => setTrophies(met(engine) ? engine.state().titan.medals : []);
+  const sync = (): void => {
+    const s = engine.state();
+    setTrophies(met(engine) ? s.titan.medals : [], s.chapters);
+    // a finished chapter gives the hammers' stand its colour, wherever it is shown
+    setStandColour(s.chapters[s.selectedTier] === 5 ? getTier(s.selectedTier).accent : null);
+  };
   sync();
   engine.on((e) => {
-    if (e.type === 'titan-result' || e.type === 'reset' || e.type === 'unlock-tier') sync();
+    if (e.type === 'titan-result' || e.type === 'reset' || e.type === 'unlock-tier' || e.type === 'chapter-prize' || e.type === 'select-tier') sync();
     if (e.type === 'titan-woke' && met(engine)) {
       // one of the stage's lines: it waits until the crystal has had its moment and the bench is still
       unsay?.();
