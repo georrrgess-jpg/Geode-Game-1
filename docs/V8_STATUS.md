@@ -6,7 +6,13 @@ Read this first when picking the work up. The rules for working beside other cha
 ## In short
 - Version 8 was built on 27 and 28 December 2026 on `claude/focused-lamport-p8itqt` by one leading chat, a coordinating chat and about
   twenty helpers on branches `claude/v8-*`. All of them are merged there, and on 28 December the person had it merged into the
-  shared branch. **It is not on the game link yet:** the link belongs to another account, and only that one updates it (see `CLAUDE.md`).
+  shared branch.
+- **On the game link since 28 December 2026, 14:44 UTC:** the build of commit `e704a07`, updated by account A, the only one that updates the link
+  (see `CLAUDE.md`). All 436 files were compared with the build by checksum. Before the update `npm ci`, the type check, the build and
+  `npx vitest run` (1204 of 1204) passed on that commit, and a real version 7 save opened in the build with nothing lost. The browser tests were
+  not run again: the game itself is unchanged since `227e3d1`, where they passed. The link held the build of `0cee8e3` (version 7) before.
+- One update of the link takes at most 256 paths, added and removed ones together, so it went up in two parts: first the page, sounds and main
+  pictures in replace mode, then the other 214 pictures.
 - A private test copy with separate progress exists on the account that built version 8. It is not the game link.
 - Design: `docs/DESIGN_V8.md`. Work orders: `docs/v8/orders/`. What each builder left behind: `docs/v8/notes/`. Findings of the critics and what
   became of them: `docs/v8/notes/round1.md`, `round2.md`, `round3.md`. Every joining and its tests: `docs/v8/STATUS.md`.

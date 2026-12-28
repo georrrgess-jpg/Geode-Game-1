@@ -63,6 +63,6 @@ the code where they differ. Continue on a branch only when its chat has stopped;
 On 25 December 2026, 23:30 UTC, no other branch, pull request or claim existed on GitHub, and no work was half built.
 Next steps are under "Known and open" and "Later" in `docs/V7_STATUS.md`.
 
-On 28 December 2026 version 8 was finished on `claude/focused-lamport-p8itqt` and merged into the shared branch. It is not on the game link yet:
-the account that owns the link updates it from the shared branch, after looking at the live version first.
+On 28 December 2026 version 8 was finished on `claude/focused-lamport-p8itqt` and merged into the shared branch. It is on the
+game link since 14:44 UTC that day (commit `e704a07`). Only the account that owns the link updates it, after looking at the live version first.
 Start with `docs/V8_STATUS.md`; the handoff of its chat is in `docs/work/claude-focused-lamport-p8itqt.md`.
