@@ -446,6 +446,15 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
       card();
     } else card();
   });
+  /** Skips the scene, now or as soon as the button is there. */
+  const hurry = (): void => {
+    if (!skip.hidden) skip.click();
+    else if (age > STRAY) wish = true;
+  };
+  // a tap anywhere on the picture does what the button does; the card has buttons of its own
+  node.addEventListener('click', () => {
+    if (cardAge < 0 && age > STRAY) hurry();
+  });
   // he turns to the finger, and is glad to be touched
   const watch = (ev: PointerEvent): void => {
     if (!figure) return;
@@ -469,8 +478,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     dismiss() {
       if (cardAge >= 0) {
         if (cardAge >= IGNORE) leave();
-      } else if (!skip.hidden) skip.click();
-      else if (age > STRAY) wish = true;
+      } else hurry();
     },
     end: leave,
   };

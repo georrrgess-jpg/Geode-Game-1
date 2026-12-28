@@ -155,8 +155,11 @@ test('a tap before the Skip button is there counts, the second half of a double 
   await page.waitForTimeout(1500);
   await expect(page.locator('.k-hatch.is-scene')).toBeVisible();
   await boot(page, ready('golem'));
-  expect(await tapAt(450)).toBe(true);
+  expect(await tapAt(500)).toBe(true);
   await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 2000 });
+  // the tap that skipped has not closed the card as well
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId('reveal-continue')).toBeEnabled();
 });
 
 test('on the card nobody is cut by the edge with his arms up', async ({ page }) => {
