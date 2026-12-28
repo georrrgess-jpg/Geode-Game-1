@@ -22,7 +22,7 @@ export const FIRST_HOW: Record<FirstGoalId, string> = {
   crystals: 'Every geode may hide a new one',
   fortune: 'Tap the Fortune card above CRACK',
   rare: 'Look for a rock in another colour',
-  level: 'Every crack brings you XP',
+  level: 'Every crack fills your badge',
   pip: 'It lies on your Level Road',
   chest: 'Tap the chest beside the rock',
 };

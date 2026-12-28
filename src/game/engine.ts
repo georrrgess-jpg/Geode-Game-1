@@ -46,7 +46,7 @@ import { createCritter, MOLE_FROM_PLACE } from './critter';
 import { forgeBonus, forgeHammer, forgeStep, roadHammer, type ForgeStep } from './forging';
 import { LATE_GEMS, payPast, roadStops, stopAt, stopRewards, stopsDue, stopsLate, type RoadStop } from './roadExtra';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
-import { CHEST_OPENED, countFirstHit, settleFirstGoals, stepFirstGoals } from './firstGoals';
+import { CHEST_OPENED, countFirstHit, onBoard, settleFirstGoals, stepFirstGoals } from './firstGoals';
 import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
 import { createPerks, perkCoins, PERKS } from './hammerPerks';
 import { MEGA_SPOT_BONUS, MEGA_SPOT_DELAY, megaSpotsFor, spotUnder } from './megaSpots';
@@ -830,7 +830,7 @@ export function createEngine(deps: EngineDeps): Engine {
     open: () => !inTutorial() && state.artisanLevel >= PASS_OPEN_LEVEL,
     today,
     has: (system) => (system === 'mole' ? state.unlockedTier >= MOLE_FROM_PLACE
-      : system === 'dig' ? state.totalCracks >= DIG_UNLOCK_CRACKS
+      : system === 'dig' ? state.totalCracks >= DIG_UNLOCK_CRACKS && onBoard(state, 'dig')
       : state.unlockedTier >= 2 && titans.view().titans.some((t) => t.state === 'awake')),
     emit,
     pay: (level, rewards) => grant(rewards, 'pass', (paid) => ({ type: 'pass-claimed', level, rewards: paid })),

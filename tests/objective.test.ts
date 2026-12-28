@@ -1,6 +1,6 @@
 /** What the game asks for: one thing on the goal bar, one badge on the stage, one dot in the dock. */
 import { describe, expect, it } from 'vitest';
-import { FIRST_DONE, firstGoal, NEW_GAME } from '../src/game/firstGoals';
+import { FIRST_DONE, firstGoal, LADDER, NEW_GAME, onBoard, SHOW_ALL } from '../src/game/firstGoals';
 import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
 import type { SaveState } from '../src/shared/types';
 import { crack, setup } from './harness';
@@ -35,9 +35,38 @@ describe('the goal bar', () => {
   });
 });
 
+describe('what is on the board', () => {
+  const on = (piece: string, ...tips: string[]): boolean => onBoard({ tips }, piece);
+
+  it('keeps for every older game what it had', () => {
+    for (const piece of ['levels', 'gift', 'hammers', 'vault', 'dig']) {
+      expect(on(piece)).toBe(true); // begun before pieces came one by one
+      expect(on(piece, NEW_GAME, LADDER, SHOW_ALL)).toBe(true); // the lesson was skipped
+      expect(on(piece, NEW_GAME, LADDER)).toBe(false);
+    }
+    // the version before: levels and the gift were open from the start, the Vault and the hammers came as one
+    expect([on('levels', NEW_GAME), on('gift', NEW_GAME), on('hammers', NEW_GAME), on('vault', NEW_GAME)]).toEqual([true, true, false, false]);
+    expect([on('hammers', NEW_GAME, 'v7-show-vault'), on('vault', NEW_GAME, 'v7-show-vault')]).toEqual([true, true]);
+  });
+
+  it('lets the Vault and the hammers come apart in a new one', () => {
+    expect([on('vault', NEW_GAME, LADDER, 'v7-show-keys'), on('hammers', NEW_GAME, LADDER, 'v7-show-keys')]).toEqual([true, false]);
+    expect([on('vault', NEW_GAME, LADDER, 'v7-show-hammers'), on('hammers', NEW_GAME, LADDER, 'v7-show-hammers')]).toEqual([false, true]);
+  });
+});
+
 describe('the first ten goals', () => {
   const HERE = [NEW_GAME, 'v7-show-fortune', 'v7-show-chest'];
   const look = (s: Pick<SaveState, never>): string | undefined => firstGoal(s as SaveState)?.id;
+
+  it('do not ask for rocks again after a lesson that ended on five', () => {
+    const h = setup({ tips: HERE });
+    const s = h.engine.state() as SaveState;
+    s.tips = [NEW_GAME];
+    s.totalCracks = 7;
+    crack(h, 'GOOD');
+    expect(look(s)).toBe('power');
+  });
 
   it('come one at a time to a new game, in the order that teaches it', () => {
     const h = setup({ tips: HERE, coins: 1e6 });

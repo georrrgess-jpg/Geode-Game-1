@@ -1,12 +1,12 @@
 /**
  * The onboarding view: the workbench stays fully lit while the boards round it are dimmed, one
- * control glows, a hand taps it, and a speech card sits on the clear wood of the dock. Only the
+ * control glows, a hand taps it, and the smith's speech card sits on the clear wood of the dock. Only the
  * card's buttons take input, so the control being taught is never blocked.
  */
 import { getCrystal } from '../data/catalog';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
-import { drawSprite } from '../render/sprites';
+import { drawSprite, sprite } from '../render/sprites';
 import { HAND } from './hand';
 
 export interface Box {
@@ -43,6 +43,8 @@ export interface SpotScene {
   keep: Box[];
   /** A crystal to show in place of the coach's face. */
   crystal?: string;
+  /** The form of the buddy it tells of, in place of the coach's face. */
+  buddy?: number;
   /** A one-time tip: a small chip that sits exactly here, and a tap anywhere on it closes it. */
   band?: Box;
 }
@@ -63,6 +65,35 @@ const FEATHER = 16;
 /** The shade is all soft edges: half size is plenty and costs a quarter. */
 const SHADE_SCALE = 0.5;
 const FACE = 112;
+/** The smith's head in his picture, as parts of its side. */
+const HEAD = { x: 0.265, y: 0.25, size: 0.47 };
+
+/** The smith in a few strokes, for when his picture is late or missing. */
+function drawnSmith(c: CanvasRenderingContext2D): void {
+  const dot = (x: number, y: number, r: number, fill: string): void => {
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fillStyle = fill;
+    c.fill();
+  };
+  dot(56, 62, 38, '#f6d3b0');
+  c.beginPath();
+  c.arc(56, 56, 40, Math.PI, 0);
+  c.fillStyle = '#b5602f';
+  c.fill();
+  for (const x of [41, 71]) {
+    dot(x, 40, 10, '#e8a21c');
+    dot(x, 40, 6.5, '#7fe6ea');
+    dot(x, 66, 11, '#ffffff');
+    dot(x, 67, 7, '#17606a');
+  }
+  c.beginPath();
+  c.arc(56, 80, 9, 0.2, Math.PI - 0.2);
+  c.strokeStyle = '#2a130c';
+  c.lineWidth = 3.5;
+  c.lineCap = 'round';
+  c.stroke();
+}
 
 const overlap = (a: Box, b: Box, pad = 0): number => {
   const w = Math.min(a.x + a.w, b.x + b.w + pad) - Math.max(a.x, b.x - pad);
@@ -227,24 +258,45 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
     card.style.top = `${Math.round(best.y)}px`;
   };
 
-  /** The coach, who blinks now and then, or the crystal being talked about. */
-  const paintFace = (crystal: string | undefined): void => {
-    const blink = !crystal && time % 3.4 < 0.14;
-    const key = crystal ?? (blink ? 'blink' : 'idle');
+  const paintBuddy = (form: number): void => {
+    const name = `buddy/${form}-idle`;
+    const key = sprite(name) ? name : `${name}-drawn`;
     if (key === faceKey) return;
+    faceKey = key;
     face.clearRect(0, 0, FACE, FACE);
     face.save();
     face.scale(2, 2);
     try {
+      if (!drawSprite(face, name, 28, 36, 84)) drawBuddyPreview(face, form, 27, 34, 84, 0);
+    } catch {
+      // The card works without its picture.
+    }
+    face.restore();
+  };
+
+  /** The smith of the title and the film, who blinks now and then, or the crystal or buddy being talked about. */
+  const paintFace = (crystal: string | undefined, buddy: number | undefined): void => {
+    if (buddy !== undefined) return paintBuddy(buddy);
+    const blink = !crystal && time % 3.4 < 0.14;
+    const key = crystal ?? (blink ? 'blink' : 'stand');
+    if (key === faceKey) return;
+    const smith = crystal ? null : sprite(`intro/title_smith-${key}`);
+    // until his picture has decoded the old one stays; at the very first somebody is drawn in his place
+    if (!crystal && !smith && faceKey) return;
+    face.clearRect(0, 0, FACE, FACE);
+    face.save();
+    try {
       if (crystal) {
+        face.scale(2, 2);
         drawCrystal(face, getCrystal(crystal), 28, 28, 46, 0.5, { glow: true });
-        faceKey = key;
+      } else if (smith) {
+        const { x, y, size } = HEAD;
+        const px = smith.naturalWidth;
+        face.drawImage(smith, x * px, y * px, size * px, size * px, 0, 0, FACE, FACE);
       } else {
-        const drawn = (blink && drawSprite(face, 'buddy/0-blink', 28, 29, 60)) || drawSprite(face, 'buddy/0-idle', 28, 29, 60);
-        if (!drawn) drawBuddyPreview(face, 0, 27, 28, 62, time);
-        // until his picture has decoded he is drawn, and tried again
-        faceKey = drawn ? key : '';
+        drawnSmith(face);
       }
+      faceKey = crystal || smith ? key : '';
     } catch {
       // The card works without its mascot.
       faceKey = key;
@@ -315,7 +367,7 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
         hand.style.left = `${Math.round(scene.hand.x)}px`;
         hand.style.top = `${Math.round(scene.hand.y)}px`;
       }
-      if (!band) paintFace(scene.crystal);
+      paintFace(scene.crystal, scene.buddy);
     },
     hide(now = false) {
       // (what is already on its way out finishes going)

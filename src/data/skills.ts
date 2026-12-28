@@ -38,7 +38,7 @@ export const SKILLS: SkillDef[] = [
     r ? `Crystals you already have pay ${pct(B.APPRAISER_STEP * r)}% more` : 'Repeat crystals pay as normal'),
   def('hunter', 'Treasure Hunter', 'fortune', 2, (r) => `A chest every ${B.chestNeed(r)} cracks`),
   def('scholar', 'Scholar', 'workshop', 0, (r) =>
-    r ? `${pct(B.SCHOLAR_STEP * r)}% more XP from every crack` : 'Normal XP from cracks'),
+    r ? `Levels fill ${pct(B.SCHOLAR_STEP * r)}% faster` : 'Levels fill at the normal pace'),
   def('fever', 'Fever Heart', 'workshop', 1, (r) => `Gold Fever lasts ${one(B.feverDuration(r))} seconds`),
   def('trainer', 'Buddy Trainer', 'workshop', 2, (r) =>
     r ? `Buddies chip ${pct(B.TRAINER_STEP * r)}% faster` : 'Buddies chip at their normal pace'),

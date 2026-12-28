@@ -6,7 +6,7 @@ import type { GoalType, GoalView, Reward } from '../shared/types';
 import { paintChest } from './art';
 import { burst, button, centreIn, el, flyIcons, pop } from './dom';
 import type { SheetFactory } from './drawers';
-import type { FirstGoal } from '../game/firstGoals';
+import { onBoard, type FirstGoal } from '../game/firstGoals';
 import { FIRST_HOW, FIRST_ICON, goalNow } from './goalNow';
 import {
   checkIcon, coinIcon, flameIcon, gemIcon, geodeIcon, giftIcon, goalsIcon, hammerIcon, hammersIcon, starIcon, crystalsIcon,
@@ -186,6 +186,9 @@ export const goalsSheet: SheetFactory = (ctx) => {
     return box;
   };
 
+  /** In a new game the gift has its own turn (staging.ts); whoever has had one keeps the row. */
+  const giftArrived = (): boolean => onBoard(engine.state(), 'gift') || engine.state().dailyLast !== '';
+
   const dailyCard = (tier: number): HTMLElement => {
     const daily = engine.daily();
     const today = rewardTile(dailyRewards(daily.day, tier)[0]!, tier);
@@ -242,7 +245,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       return [
         first && `${first.id}:${first.have}`,
         engine.goals().map((g) => `${g.def.title}:${g.progress}:${g.done}`).join(),
-        c.ready, c.charge, d.claimable, d.day, r.claimable.length, r.level, Math.floor(r.xp), engine.state().nextGoalIndex,
+        c.ready, c.charge, giftArrived(), d.claimable, d.day, r.claimable.length, r.level, Math.floor(r.xp), engine.state().nextGoalIndex,
         engine.state().selectedTier, pass.signature(),
       ].join('|');
     },
@@ -266,7 +269,8 @@ export const goalsSheet: SheetFactory = (ctx) => {
 
       const side = el('div', 'gq-col gq-side');
       const vault = el('div', 'gt-row kit-stagger');
-      vault.append(dailyCard(tier), chestCard(), roadCard(tier));
+      if (giftArrived()) vault.appendChild(dailyCard(tier));
+      vault.append(chestCard(), roadCard(tier));
       side.append(divider('Treasures'), vault, divider('Up next'), upcoming(tier));
 
       // the trophy shelf closes the sheet: how far this workshop has come
