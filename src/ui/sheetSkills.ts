@@ -197,7 +197,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
         if (st.halo.style.opacity !== glow) st.fire.style.opacity = st.halo.style.opacity = glow;
         st.node.setAttribute('aria-pressed', String(id === picked));
         st.node.setAttribute('aria-label',
-          `${s.name}, rank ${s.rank} of ${s.max}. ${s.lockedReason ? `Opens at level ${s.minLevel}.` : s.canLearn ? 'Can be learned.' : ''}`);
+          `${s.name}, ${s.rank} of ${s.max} points. ${s.lockedReason ? `Opens at level ${s.minLevel}.` : s.canLearn ? 'Can be learned.' : ''}`);
       };
 
       const showCard = (roll = false): void => {

@@ -807,32 +807,18 @@ def arena(name, k):
         R.layer('basalt', 'front', k, budget=44_000)
 
 
-def trophy(k=1.0):
-    """The bust for the shelf: his helmet cast in bronze over dark stone, on the plinth all trophies share."""
-    T.begin()
+def trophy(draft=False):
+    """The bust for the shelf: his helmet of blue basalt and iron, shutters up, both lamps lit."""
+    R.begin(bounce='#3E5A66', key=1.12, rim=0.8)
     m = stuff()
-    m['slate'], m['pale'] = m['bronze'], B.cut('light', '#B08A55', '#FFE9BC', '#4C7A6E', rough=0.28, coat=0.3, metal=0.7, mottle=0.5, worn=0.7)
-    m['iron'] = m['rock']
     before = set(bpy.context.scene.objects)
     head(m)
     crown(m)
     crook(m)
     pupils(m)
-    lids(m, 'half')
+    lids(m, 'open')
     mouth(m, 'shut')
-    T._fit([o for o in bpy.context.scene.objects if o not in before], (0.1, 0.05, 0.9, 0.79))
-    T._glows.clear()
-    T.plinth(0.76, 0.93)
-    img = T._finish(T._shoot(384, 32), 'trophy')
-    img = img.crop(img.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox())
-    q = min(170 / img.width, 166 / img.height)  # the margins of the style guide: 5.5 % round it, 8 % below
-    img = img.resize((round(img.width * q), round(img.height * q)), Image.LANCZOS)
-    page = Image.new('RGBA', (192, 192), (0, 0, 0, 0))
-    page.paste(img, ((192 - img.width) // 2, 176 - img.height))
-    img = page
-    path = os.path.join(R.SHEETS, 'trophy-2.webp')
-    img.save(path, 'WEBP', quality=88, method=6)
-    print(path, os.path.getsize(path), img.getchannel('A').getbbox())
+    M.seat(2, [o for o in bpy.context.scene.objects if o not in before], (0.03, 0.02, 0.97, 0.785), 188, 124, draft)
 
 
 def painted(k):
@@ -882,7 +868,7 @@ if __name__ == '__main__':
         arena(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0)
         sys.exit()
     if job == 'trophy':
-        trophy()
+        trophy('draft' in sys.argv)
         sys.exit()
     if job == 'painted':
         painted(float(sys.argv[2]))
