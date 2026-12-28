@@ -6,16 +6,12 @@ import sys
 
 TAU = math.tau
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROWS = [('sea-glass', '#7FD6C2', '#E6FFF8', 'shard'), ('shell-agate', '#F3C9B0', '#FFF1E4', 'nugget'),
-        ('coral-branch', '#FF6F61', '#FFC2B0', 'cluster'), ('lagoon-aquamarine', '#2EC4D6', '#C8F7FF', 'prism'),
-        ('pearl-moon', '#F6F1FF', '#BFE9FF', 'orb'), ('tide-queen', '#12B5A6', '#FFD36E', 'crown')]
 
 
 # ====================================================================== crystals
-def crystals(wanted):
-    import crystals as k
+def crystal_shapes(k):
+    """Hands the six shapes of the lagoon to `k`, the module art/crystals.py, which gives every crystal the same finish."""
     L, V = k.L, k.Vector
-    k.STONE.append(('#0F4C5C', '#F0D9BC'))
     Z = k.BASE_Z
 
     def outline(cx, cz, w, h, n, turn, power):
@@ -36,31 +32,77 @@ def crystals(wanted):
             pts.append((ax + (bx - ax) * soft, az + (bz - az) * soft))
         return [(cx + x, cz + z) for x, z in k.spun([(x * size, z * size) for x, z in pts], 0, 0, turn)]
 
+    def worn(gem, points, cx, cz, turn, size, depth, y, seed, tips=(), tilt=0.0):
+        """A shard the sea has rolled for years: soft corners, broad quiet planes, a frosted skin that is lightest at its rim."""
+        pts = [(x * size, z * size) for x, z in points]
+        for q0 in (0.2, 0.22, 0.25, 0.25):  # cutting corners again and again rounds them, but the sides stay
+            pts = [((1 - q) * a[0] + q * b[0], (1 - q) * a[1] + q * b[1]) for a, b in zip(pts, pts[1:] + pts[:1]) for q in (q0, 1 - q0)]
+        pts = k.spun(pts, 0, 0, turn)
+        n = len(pts)
+        # a flat table, a round shoulder, a thin rim
+        rows = [(1 - 0.3 * (1 - math.cos(t * math.pi / 24)), math.sin(t * math.pi / 24)) for t in range(13)] + [(0.45, 1.03), (0.2, 1.05)]
+        phase = seed * 1.7
+
+        def swell(x, z):  # the flats left from the bottle it once was
+            return 1 + 0.1 * math.sin(x * 2.6 / size + phase) * math.cos(z * 2.1 / size - phase)
+
+        verts = []
+        for side_ in (-1, 1):
+            for q, up in rows:
+                verts += [(x * q, side_ * depth * up * swell(x * q, z * q), z * q) for x, z in pts]
+        half = len(rows) * n
+        verts += [(0, -depth * swell(0, 0), 0), (0, depth * swell(0, 0), 0)]
+        faces = []
+        for h in range(2):
+            for r in range(len(rows) - 1):
+                faces += [[h * half + r * n + i, h * half + r * n + (i + 1) % n, h * half + (r + 1) * n + (i + 1) % n, h * half + (r + 1) * n + i]
+                          for i in range(n)]
+            last = h * half + (len(rows) - 1) * n
+            faces += [[last + i, last + (i + 1) % n, 2 * half + h] for i in range(n)]
+
+        def frost(p, nrm, tone):
+            table = max(0.0, min(1.0, (-nrm.y - 0.6) / 0.38))
+            rim = max(0.0, 1 - max(0.0, -nrm.y) * 1.5) ** 1.5
+            grain = 0.016 * math.sin(p.x * 61 + math.sin(p.z * 43) * 2) * math.sin(p.z * 57 + math.sin(p.x * 39) * 2)
+            through = 0.53 + 0.08 * (p.x - p.z) / size + 0.07 * math.sin(p.x * 3.1 / size + p.z * 4.3 / size + phase)
+            return table * through + (1 - table) * (0.38 + 0.46 * (-0.62 * nrm.x + 0.78 * nrm.z)) + 0.34 * rim + grain
+
+        def deep_glow(v):  # light gathers low on the side away from the lamp
+            return max(0.0, 1 - math.hypot(v.x - 0.24 * size, v.z + 0.34 * size) / size * 1.1)
+
+        obj = k.gem_obj(verts, faces, gem, loc=(cx, y, cz), rot=(k.rad(tilt), 0, 0), seed=seed, bev=0.0, paint=frost, core=deep_glow)
+        for i in tips:
+            x, z = pts[round(i * n) % n]
+            k.TIPS.append(V((cx + x * 0.9, y - depth * 0.5, cz + z * 0.9)))
+        return obj
+
     def sea_glass(c, m, side, deep):
-        """Three wave-worn shards, one big, leaning on each other."""
+        """Three wave-worn shards of frosted glass, bedded in the rock and leaning on each other."""
         s = c['seed']
-        amber = k.Gem('warm', '#F2B25A', '#FFF0C0')
-        k.brilliant(deep, rounded([(-0.5, -0.8), (0.42, -0.72), (0.52, 0.5), (-0.34, 0.86)], 0.5, 0.22, 24, 0.92), 0.12, y=0.22,
-                    seed=s + 1, table=0.74, glint=(4,))
-        k.brilliant(m, rounded([(-0.72, -0.74), (0.6, -0.84), (0.5, 0.2), (-0.1, 1.02), (-0.66, 0.5)], -0.22, 0.42, -14, 1.02),
-                    0.16, y=0.0, seed=s, table=0.76, glint=(6, 9))
-        k.brilliant(amber, rounded([(-0.5, -0.4), (0.52, -0.44), (0.3, 0.5), (-0.3, 0.44)], 0.52, -0.3, 10, 0.62), 0.12, y=-0.42,
-                    seed=s + 2, table=0.7)
+        skin = dict(clear=0.0, gloss=0.55, rough=0.42, core=0.26)
+        aqua = k.Gem('aqua', c['color'], c['color2'], **skin)
+        teal = k.Gem('teal', '#2FA9B8', '#C4F6FF', **skin)
+        amber = k.Gem('warm', '#EFA544', '#FFE9B0', **skin)
+        k.seat(0.0, -0.08, Z + 0.024, 0.86, 0.52)
+        worn(teal, [(-0.5, -0.8), (0.5, -0.8), (0.62, 0.3), (0.34, 0.92), (-0.44, 0.7)], 0.5, 0.04, 20, 0.98, 0.17, 0.16, s + 1, tips=(0.55,))
+        worn(aqua, [(-0.74, -0.8), (0.7, -0.84), (0.72, 0.0), (0.12, 1.06), (-0.46, 0.98), (-0.62, 0.2)], -0.28, 0.2, -9, 1.06, 0.24, -0.02, s,
+             tips=(0.6, 0.86))
+        worn(amber, [(-0.68, -0.44), (0.66, -0.46), (0.44, 0.5), (-0.24, 0.56)], 0.46, -0.44, 6, 0.62, 0.16, -0.38, s + 2)
 
     def shell(c, m, side, deep):
         """A fan shell: ribs opening from the hinge, banded across."""
         s = c['seed']
-        warm = k.Gem('rib', '#E8714E', '#FFDCC4', bands=0.4, cells=2.6)
-        light = k.Gem('rib2', '#F7B48E', '#FFF1DC', bands=0.4, cells=2.6)
+        warm = k.Gem('rib', '#EE9474', '#FFE4D2')
+        light = k.Gem('rib2', '#FBD8C2', '#FFF6EC')
         n, hinge = 9, -0.52
         for i in range(n):
             t = i / (n - 1) * 2 - 1
             ln = 1.66 - 0.3 * t * t
             half = [(0.03, 0.0), (0.09, 0.3), (0.16, 0.62), (0.215, 0.84), (0.2, 0.94), (0.1, 1.0)]  # a rib, round at its rim
             rib = [(x, z * ln) for x, z in half] + [(-x, z * ln) for x, z in reversed(half)]
-            k.brilliant(warm if i % 2 else light, k.spun(rib, t * 0.08, hinge, t * 72), 0.15, y=-0.04 - 0.14 * (1 - t * t) - 0.05 * (i % 2),
-                        seed=s + i, table=0.42, bev=0.012, center=(t * 0.08 + math.sin(k.rad(t * 72)) * ln * 0.6,
-                                                                   hinge + math.cos(k.rad(t * 72)) * ln * 0.6), glint=(5,) if i in (1, 4, 7) else ())
+            ridge = k.spun([(0.0, ln * q) for q in (0.2, 0.55, 0.88)], t * 0.08, hinge, t * 72)
+            k.ridge_blade(warm if i % 2 else light, k.spun(rib, t * 0.08, hinge, t * 72), ridge, 0.16, y=-0.04 - 0.14 * (1 - t * t) - 0.05 * (i % 2),
+                          seed=s + i, bev=0.012, tips=(5,) if i in (1, 4, 7) else ())
         for d in (-1, 1):
             k.brilliant(warm, [(d * 0.06, hinge - 0.02), (d * 0.62, hinge + 0.02), (d * 0.5, hinge + 0.3), (d * 0.1, hinge + 0.24)], 0.12,
                         y=-0.2, seed=s + 20)
@@ -71,7 +113,7 @@ def crystals(wanted):
 
         def arm(x, z, lean, ln, w, level, y):
             nx, nz = x + math.sin(k.rad(lean)) * ln, z + math.cos(k.rad(lean)) * ln
-            g = (deep, m, side)[min(2, level)]
+            g = (m, m, side)[min(2, level)]
             k.crystal(g, x, z, ln * 1.22, w, lean=lean, y=y, seed=int(rnd.random() * 999), tip=w * 0.9, glint=level >= 2)
             if level >= 2:
                 return
@@ -86,18 +128,19 @@ def crystals(wanted):
     def aquamarine(c, m, side, deep):
         """Three step-cut hexagons like a piece of honeycomb."""
         s = c['seed']
-        for i, (x, z, r, g, y) in enumerate([(-0.6, -0.2, 0.52, deep, 0.1), (0.62, -0.16, 0.48, side, 0.06), (0.02, 0.42, 0.8, m, -0.08)]):
+        k.seat(0.0, -0.08, -0.62, 0.8, 0.46)
+        for i, (x, z, r, g, y) in enumerate([(-0.7, -0.24, 0.5, deep, -0.1), (0.72, -0.27, 0.46, side, -0.14), (0.02, 0.16, 0.84, m, -0.08)]):
             k.brilliant(g, L.ngon(6, r, k.rad(90), x, z), 0.26 * r / 0.6, y=y, seed=s + i, table=0.56, bev=0.014, glint=(0, 1) if i == 2 else (0,))
             k.brilliant(m if i != 2 else side, L.ngon(6, r * 0.42, k.rad(90), x, z), 0.08, y=y - 0.27 * r / 0.6, seed=s + i + 9, table=0.6, bev=0.008)
 
     def pearl_ball(at, r, name='pearl'):
-        pearl = L.mottled(name, '#EE8FC0', '#7FC0F2', scale=1.7, rough=0.1, metal=0.45, relief=0.015)
+        pearl = L.mottled(name, '#F2B9C6', '#A9D6EE', scale=1.7, rough=0.1, metal=0.45, relief=0.015)
         ramp = pearl.node_tree.nodes['Color Ramp'].color_ramp.elements
         ramp[0].position, ramp[1].position = 0.32, 0.7
         ramp.new(0.5).color = k.rig.linear('#F3DCCB')
         p = pearl.node_tree.nodes['Principled BSDF']
         p.inputs['Coat Weight'].default_value = 1.0
-        p.inputs['Emission Color'].default_value = k.rig.linear('#C8A8E8')
+        p.inputs['Emission Color'].default_value = k.rig.linear('#F2D8C8')
         p.inputs['Emission Strength'].default_value = 0.05
         o = L.ball(at, r, pearl)
         if o is not None:
@@ -149,8 +192,7 @@ def crystals(wanted):
         for x, zz, q in ((-0.46, 1.34, 0.12), (0.46, 1.34, 0.12), (-0.8, 0.95, 0.1), (0.8, 0.95, 0.1)):
             pearl_ball((x, -0.06, zz), q, 'pearlet')
         k.TIPS.append(V((0, -0.3, 1.72)))
-        L.lathe([(0.5, -0.4), (0.74, -0.4), (0.8, -0.3), (0.78, -0.04), (0.84, 0.06), (0.74, 0.1), (0.5, 0.08)], gold, seg=10,
-                scale=(1, 0.62, 1), loc=(0, 0, Z + 0.34), smooth=False, bev=0.022)
+        k.coronet(c, s, [])
         zz = Z + 0.18
         k.brilliant(k.Gem('coraljewel', '#FF5F6E', '#FFE0D8', lift=0.05), L.ngon(8, 0.18, k.rad(90), 0, zz), 0.1, y=-0.5, seed=s + 8, bev=0.006)
         for x in (-0.44, 0.44):
@@ -158,14 +200,17 @@ def crystals(wanted):
 
     k.VARIANTS.update({'sea-glass': sea_glass, 'shell-agate': shell, 'coral-branch': coral, 'lagoon-aquamarine': aquamarine,
                        'pearl-moon': moon, 'tide-queen': queen})
-    k.catalog = lambda: [dict(id=i, color=a, color2=b, shape=sh, tier=9, slot=n, rarity=k.SLOT_RARITY[n], seed=(48 + n) * 17 + 3)
-                         for n, (i, a, b, sh) in enumerate(ROWS)]
+
+
+def crystals(wanted):
+    import crystals as k
+    ids = ['sea-glass', 'shell-agate', 'coral-branch', 'lagoon-aquamarine', 'pearl-moon', 'tide-queen']
     preview = None
     if '--preview' in wanted:
         i = wanted.index('--preview')
         preview = wanted[i + 1]
         wanted = wanted[:i] + wanted[i + 2:]
-    k.main(wanted, preview=preview)
+    k.main(wanted or ids, preview=preview)
 
 
 # ====================================================================== the backdrop
