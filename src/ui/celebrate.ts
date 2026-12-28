@@ -348,7 +348,7 @@ function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec
 
 /** A scene from src/ui/scenes, in the frame. */
 const staged = (b: BigScene): Spec => ({
-  ribbon: b.kicker, name: b.title, line: b.lines, chips: b.chips, color: b.hue, burstAt: b.strikeAt, grand: false, art: b.paint, scene: b,
+  ribbon: b.kicker, name: b.title, line: b.lines, extra: b.extra, chips: b.chips, color: b.hue, burstAt: b.strikeAt, grand: false, art: b.paint, scene: b,
 });
 
 interface Confetto {

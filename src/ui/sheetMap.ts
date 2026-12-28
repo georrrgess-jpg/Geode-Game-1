@@ -11,7 +11,7 @@ import { drawGeodePreview } from '../render/geodeRenderer';
 import { formatNum } from '../shared/theme';
 import { openTitan, openTitans, titanFace, titansMet, titanSign } from '../titan/uiEntry';
 import type { TitanEntry } from '../titan/types';
-import { glow, spriteImg } from './art';
+import { glow, spriteHtml, spriteImg } from './art';
 import { rockPays } from './text';
 import { animate, button, el, reducedMotion, setClass } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
@@ -545,7 +545,7 @@ export const prestigeSheet: SheetFactory = (ctx) => {
       card.append(
         hasSprite('land/peak') ? spriteImg('land/peak', 'pr-peak') : el('span', 'pr-peak', PEAK_SVG),
         info.unlocked
-          ? el('div', 'pr-shards', `<b>${shardIcon()}+${formatNum(info.shards)}</b><span>Star ${info.shards === 1 ? 'Shard' : 'Shards'} for you</span>`)
+          ? el('div', 'pr-shards', `<b>${spriteHtml('land/shard', 'pr-star', shardIcon())}+${formatNum(info.shards)}</b><span>Star ${info.shards === 1 ? 'Shard' : 'Shards'} for you</span>`)
           : el('div', 'pr-shards is-locked', `<b>${lockIcon()}</b><span>Unlock ${getTier(PRESTIGE_TIER).place} first</span>`),
       );
       root.appendChild(card);
