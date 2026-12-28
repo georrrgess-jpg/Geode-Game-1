@@ -29,9 +29,9 @@ export interface Mood {
 
 export const MOODS: readonly Mood[] = [
   { key: 'soil', name: 'Old Workings', glow: '#ffb04a', chips: ['#c07a44', '#cdae8a', '#8a6a66'] },
-  { key: 'crystal', name: 'Crystal Grotto', glow: '#4ff0dc', chips: ['#4f9a90', '#90bccb', '#4a6a8c'] },
-  { key: 'magma', name: 'Magma Deep', glow: '#ff6a24', chips: ['#a4492f', '#a68078', '#5a4046'] },
-  { key: 'abyss', name: 'Star Abyss', glow: '#8fc0ff', chips: ['#3e66ac', '#93a8cc', '#5674ac'] },
+  { key: 'crystal', name: 'Crystal Grotto', glow: '#4ff0dc', chips: ['#4e8066', '#8faec0', '#6c98bc'] },
+  { key: 'magma', name: 'Magma Deep', glow: '#ff6a24', chips: ['#84463a', '#7a5c60', '#6c585e'] },
+  { key: 'abyss', name: 'Star Abyss', glow: '#8fc0ff', chips: ['#4c78c4', '#c4daf6', '#86a8e0'] },
 ];
 /** The shaft changes after every boss. */
 export const moodOf = (floor: number): Mood => MOODS[Math.min(MOODS.length - 1, Math.floor((Math.max(1, floor) - 1) / 5))]!;
