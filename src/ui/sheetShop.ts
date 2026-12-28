@@ -253,6 +253,8 @@ function closeUp(visual: HammerVisual, cls: string): HTMLElement {
   node.style.setProperty('--wide', `${((GRID / (right - left)) * 100).toFixed(1)}%`);
   node.style.setProperty('--mid', share(-(left + right) / 2));
   node.style.setProperty('--top', share(-top));
+  // (without the empty edges of the picture)
+  node.style.setProperty('--crop', `inset(${share(top)} ${share(GRID - right)} 0 ${share(left)})`);
   const img = spriteImg(`hammer/${visual}`, 'hs-head', hammersIcon());
   // (a picture that cannot be fetched leaves a drawn hammer; its name stands below in any case)
   img.addEventListener('error', () => img.replaceWith(el('span', 'hs-head', hammersIcon())), { once: true });

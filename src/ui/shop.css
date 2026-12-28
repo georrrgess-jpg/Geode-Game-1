@@ -68,7 +68,8 @@
 /* from close by: the head fills the niche, the haft runs down behind the ledge */
 .hs-cell .hs-peg { position: absolute; z-index: 1; left: 8%; right: 8%; top: 5px; bottom: var(--foot); clip-path: inset(-12px -12px 0); transform-origin: 50% 100%; transition: transform 0.18s var(--ease-land); }
 .hs-cell.is-selected .hs-peg { transform: scale(1.07); }
-.hs-head { position: absolute; left: 50%; top: 0; width: var(--wide); height: auto; aspect-ratio: 1; max-width: none; translate: var(--mid) var(--top); pointer-events: none; }
+.hs-head { position: absolute; left: 50%; top: 0; width: var(--wide); height: auto; aspect-ratio: 1; max-width: none; translate: var(--mid) var(--top); clip-path: var(--crop); pointer-events: none; }
+span.hs-head { clip-path: none; }
 .hs-head .ico { width: 100%; height: 100%; }
 .hs-pic { position: absolute; left: 50%; bottom: var(--sink); height: var(--size); width: auto; aspect-ratio: 1; max-width: none; translate: -50% 0; pointer-events: none; }
 @keyframes hs-late { from { opacity: 0; } }
