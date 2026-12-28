@@ -41,8 +41,10 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
         pic.replaceChildren(spriteImg(picture, '', mapIcon()));
       }
       const full = share >= 1;
-      // words, hammer and the Journey all count the purse
-      const words = `${name} ${formatNum(Math.min(cost, s.coins))} / ${formatNum(cost)}`;
+      // words, hammer and the Journey all count the purse; around half way there is only room for the
+      // numbers beside the hammer, and the picture stands for the name
+      const sum = `${formatNum(Math.min(cost, s.coins))} / ${formatNum(cost)}`;
+      const words = share > 0.24 && share < 0.72 ? sum : `${name} ${sum}`;
       const key = `${words}|${Math.floor(share * 100)}`;
       if (key === said) return;
       said = key;
@@ -53,7 +55,7 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
       line.style.setProperty('--at', share.toFixed(3));
       fill.style.transform = `scaleX(${share.toFixed(3)})`;
       lane.style.transform = `translateX(${(share * 100).toFixed(1)}%)`;
-      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${words}. Open the Journey.`);
+      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${name}, ${sum} coins. Open the Journey.`);
     },
   };
 }
