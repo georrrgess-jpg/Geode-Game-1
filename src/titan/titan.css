@@ -26,11 +26,19 @@
 .tt-glow { background: center / 100% 100% no-repeat; opacity: 0; transition: opacity 0.8s; }
 .tt-screen[data-phase='1'] .tt-glow { opacity: 1; }
 .tt-screen[data-phase='2'] .tt-glow { opacity: 0.55; }
+/* snow and sand drift by: the picture fits its own edge */
+.tt-screen:is([data-tier='3'], [data-tier='5']) .tt-glow { width: 200%; background-size: 50% 100%; background-repeat: repeat-x; animation: tt-drift 11s linear infinite; }
+@keyframes tt-drift { to { transform: translateX(-50%); } }
+/* the star's own light is the dawn after the night */
+.tt-screen[data-tier='8'][data-phase='1'] .tt-glow { opacity: 0; }
+.tt-screen[data-tier='8'][data-phase='2'] .tt-glow { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .tt-screen .tt-glow { animation: none !important; } }
 .tt-dark { background: radial-gradient(circle at 50% 52%, rgba(20, 8, 4, 0.2), rgba(14, 6, 3, 0.86) 78%); opacity: 0; transition: opacity 0.6s; }
 .tt-screen[data-phase='1'] .tt-dark { opacity: 0.4; }
-.tt-screen[data-phase='2'] .tt-dark { opacity: 0.85; }
+.tt-screen[data-phase='2'] .tt-dark { background: radial-gradient(circle at 50% 50%, rgba(255, 96, 20, 0.12), rgba(96, 16, 6, 0.62) 62%, rgba(40, 4, 2, 0.95)); opacity: 0.82; }
 .tt-screen.is-dark .tt-dark { background: radial-gradient(circle at 50% 46%, rgba(120, 50, 16, 0.5), rgba(10, 4, 2, 0.95) 72%); opacity: 1; transition: none; }
-.tt-screen[data-stop='result'] .tt-dark { opacity: 0.25; }
+.tt-screen.is-breaking .tt-dark { opacity: 0.62; }
+.tt-screen[data-stop='result'] .tt-dark { opacity: 0.35; }
 .tt-hurt { background: radial-gradient(circle at 50% 55%, transparent 42%, rgba(196, 30, 20, 0.62)); opacity: 0; }
 .tt-flash { background: #fff6e0; opacity: 0; }
 
@@ -55,19 +63,24 @@
 .tt-flame.is-out .tt-glass { fill: #3a2012; }
 /* the wisp that is left of a flame */
 .tt-flame > u { position: absolute; left: 50%; top: 2px; width: 14px; height: 18px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 244, 220, 0.85), transparent); opacity: 0; }
-.tt-armour { display: flex; justify-content: center; gap: 6px; width: 100%; max-width: 316px; height: 12px; margin-top: 5px; }
-.tt-armour > span { position: relative; flex: 0 1 100px; overflow: hidden; border-radius: 6px; background: #2a1108; box-shadow: 0 0 0 2px var(--line); opacity: 0.72; }
-.tt-armour i { position: absolute; inset: 0; border-radius: 5px; background: linear-gradient(180deg, #e0a04a, #a8620c); transition: transform 0.14s ease-out; }
-.tt-armour .is-live { opacity: 1; box-shadow: 0 0 0 2px var(--line), 0 0 0 3.5px var(--brass-mid); }
-.tt-armour .is-live i { background: linear-gradient(180deg, #fff0b4, #ffc53f 55%, #d98a1a); }
-.tt-armour .is-gone { background: #6b4526; opacity: 0.8; }
+.tt-armour { display: flex; justify-content: center; gap: 4px; width: 100%; max-width: 330px; height: 28px; margin-top: 5px; padding: 4px; border-radius: 11px; background: linear-gradient(180deg, #ffe9a0, #d9942a 45%, #8f5a14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 0 2px var(--line), 0 3px 0 1px rgba(42, 19, 12, 0.6); }
+.tt-armour > span { position: relative; flex: 0 1 108px; overflow: hidden; border-radius: 5px; background: #2a1108; box-shadow: 0 0 0 1.5px var(--line); }
+.tt-armour > span:first-child { border-radius: 8px 5px 5px 8px; }
+.tt-armour > span:last-child { border-radius: 5px 8px 8px 5px; }
+.tt-armour i, .tt-armour u { position: absolute; inset: 0; background: linear-gradient(180deg, #d99a52, #9c5a1c 60%, #7c420f); transition: transform 0.12s ease-out; }
+.tt-armour u { background: #ffffff; transition: transform 0.45s ease-in 0.22s; }
+.tt-armour b { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font: 400 14px/1 var(--display); color: #ffe9c4; text-shadow: var(--outline-sm); opacity: 0.8; }
+.tt-armour .is-live i { background: linear-gradient(180deg, #ffd9a0, #ff8a2a 40%, #d63a12); }
+.tt-armour .is-live b { opacity: 1; }
+.tt-armour .is-gone { background: #3a2214; }
+.tt-armour .is-gone b { opacity: 0.35; }
 .tt-lit { margin-top: 7px; padding: 1px 10px; border-radius: 9px; background: rgba(42, 19, 12, 0.78); color: #ffd23f; font: 800 13px/1.4 var(--body); opacity: 0; transform: translateY(-5px); transition: opacity 0.18s, transform 0.18s; }
 .tt-lit.is-on { opacity: 1; transform: none; }
 /* on its side the screen has room beside him, not above */
 .is-wide .tt-hud { align-items: flex-start; padding-right: max(12px, env(safe-area-inset-right)); padding-left: max(12px, env(safe-area-inset-left)); }
 .is-wide .tt-pause { margin-left: auto; }
 .is-wide .tt-head > b { flex: none; font-size: 16px; }
-.is-wide .tt-armour { width: 210px; }
+.is-wide .tt-armour { width: 230px; }
 
 /* ---------- one word at a time ---------- */
 .tt-word { position: absolute; left: 50%; top: 72%; display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 24px); transform: translate(-50%, -50%); opacity: 0; pointer-events: none; text-align: center; white-space: nowrap; transition: opacity 0.14s; }
@@ -85,6 +98,11 @@
 .tt-screen:not(.is-wide) .tt-word.is-hint:is(.for-strike, .for-dial) { top: 92%; }
 /* clear of the arc, and the hand below it */
 .tt-word.is-hint.for-finish { top: 24%; }
+/* over the crystal, where his name stood */
+.tt-word.is-win { top: 9.5%; }
+.tt-word.is-win b { font-size: clamp(50px, 17cqw, 76px); line-height: 0.95; color: #ffe27a; }
+.tt-word.is-win small { font-size: 21px; color: #a5ffbf; }
+.tt-screen.is-breaking .tt-hud { opacity: 0; transition: opacity 0.35s; }
 .tt-hand.is-finish { bottom: 1%; }
 .is-wide .tt-word { left: 18%; top: 62%; max-width: 34%; }
 .is-wide .tt-word:is(.is-big, .is-name) { width: 34%; }
@@ -366,3 +384,6 @@
   .tt-fire, .tt-armour i, .tt-switch u, .tt-lit { transition: none; }
   .tt-wake .tt-face i, .obj-ico .tt-face i { animation: none; }
 }
+
+/* on the cream of the card */
+#hud .tt-win [data-testid='titan-card-goon'] { min-height: 44px; margin: 0; color: #7a3a12; text-shadow: none; }

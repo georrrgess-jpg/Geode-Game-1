@@ -174,7 +174,7 @@ describe('a buddy at work', () => {
       expect(e.left, id).toBeLessThan(-15);
       expect(e.left, id).toBeGreaterThan(-130);
       expect(e.right, id).toBeGreaterThan(15);
-      expect(e.right, id).toBeLessThan(140);
+      expect(e.right, id).toBeLessThan(130);
       expect(e.top, id).toBeLessThan(-60);
       expect(e.top, id).toBeGreaterThan(-220);
     }

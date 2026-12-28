@@ -51,7 +51,7 @@ test('a tap chooses, a second one takes him to the bench, a helper finds his pla
   await toPage(page);
   await expect(page.getByTestId('buddy-name')).toContainText('Pip the Cogling');
   await press(page, 'buddy-golem');
-  await expect(page.getByTestId('buddy-name')).toContainText('Brass Golem');
+  await expect(page.getByTestId('buddy-name')).toContainText('Moss Golem');
   await expect(page.getByTestId('buddy-pip')).toHaveClass(/is-lead/);
   await press(page, 'buddy-golem');
   await expect(page.getByTestId('buddy-golem')).toHaveClass(/is-lead/);

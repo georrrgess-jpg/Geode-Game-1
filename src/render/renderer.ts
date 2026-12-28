@@ -36,6 +36,8 @@ import { EDGE } from './meterArt';
 import { wordBox } from './fxShowcase';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setStrain, type Strain } from './geodeRenderer';
 import { drawSkinImpact, drawStageHammer, setSkinMood, skinOwnsTrail } from '../vault/skinArt';
+import { forgeStep } from '../game/forging';
+import { setForged } from './hammerDesigns';
 import { hammerDesign } from './hammerRenderer';
 import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
@@ -882,6 +884,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           }, clock);
         }
       }
+      setForged(forgeStep(view, view.equippedHammer));
       drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
       // the worn skin's own burst where the head landed
       if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {

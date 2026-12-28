@@ -6,8 +6,8 @@
  *   effects     -> blow/reward/small/voice (+ room) -> sfx volume -> hold -> compressor ---/
  *
  * The effects are layered in cues.ts, some from the small recorded stems in assets/sfx/, and mixed
- * ahead of time into packs (sfx/bake.mjs, packs.ts); the vault and the mine also have recorded
- * takes that rotate without repeating. All of it is fetched from audio/ beside the page
+ * ahead of time into packs (sfx/bake.mjs, packs.ts); the three great openings and the
+ * mine are recorded takes (sfx/vault.py, music/takes.py). All of it is fetched from audio/ beside the page
  * and decoded one file at a time while nobody strikes (files.ts), so play never waits for sound.
  * Only what cannot be fetched is mixed here instead.
  *
@@ -19,11 +19,16 @@
  */
 import { LAYER_INSTRUMENTS } from './score';
 import { getCrystal } from '../data/catalog';
+import { getSkill } from '../data/skills';
 import { TAKES } from '../assets/sfx/takes';
 import { RECUT_TIMEOUT } from '../game/balance';
 import { MOLE_CROSSING } from '../game/critter';
 import { JUMP_HOLD } from '../game/find';
-import type { GameEvent, Rarity, RockTrait, SoundSystem, UiSound } from '../shared/types';
+import type { GameEvent, Rarity, RockTrait, SkillBranch, SoundSystem, UiSound } from '../shared/types';
+import { wornSkin } from '../vault/skinArt';
+import { skinModule } from '../vault/skins';
+import type { Voice as SkinVoice } from '../vault/skins/_kit';
+import type { SkinRarity } from '../vault/types';
 import { CUES, renderCue, setStem, STEM_NAMES, type BusName, type CueDef, type CueName } from './cues';
 import { createBag, createTakeLibrary, decodeAudio, decodeWhen, fetchAudio } from './files';
 import { isTick, stopVibration, vibrate } from './haptics';
@@ -64,18 +69,34 @@ const UI_CUE: Record<UiSound, CueName> = {
   buddyPick: 'buddyPick', highFive: 'highFive', passClaim: 'passClaim', arrival: 'arrival', bossEnter: 'bossEnter',
   bossPhase: 'bossPhase', bossDown: 'bossDown', perkFull: 'perkFull', perkSpend: 'perkSpend', ruleHit: 'ruleHit',
   rulePiece: 'rulePiece', starLand: 'starLand', cardFlip: 'cardFlip', sealStep: 'sealStep',
-  // version 8: the nearest sound of today until each has its own
-  skinPrimordial: 'skinCelestial', vaultRoll: 'reelTick', vaultHush: 'radiantHush', skinEquip: 'claim', dustPour: 'reward',
+  // version 8: eggs and duels borrow the nearest sound until each has its own
+  skinPrimordial: 'skinPrimordial', vaultRoll: 'vaultRoll', vaultHush: 'radiantHush', skinEquip: 'skinEquip', dustPour: 'dustPour',
   eggLand: 'thud', eggCrack: 'mineHit', buddyHatch: 'celebrate', buddyCall: 'buddyPick', buddyEquip: 'highFive',
   duelWindup: 'titanSpot', duelParry: 'titanGood', duelPerfect: 'titanPerfect', duelDodge: 'titanGlance', duelHold: 'perkFull',
   duelStrike: 'titanGood', duelHurt: 'titanTrap', duelArmour: 'titanGlance', duelFinish: 'titanBreak', duelLaugh: 'titanHeld',
-  hammerForged: 'buyHammer', learn: 'skillLearn', learnMaster: 'celebrate', roadStep: 'step', roadStamp: 'sealStep',
-  tabTick: 'uiTick', countUp: 'uiTick', padlock: 'vaultKey', parcel: 'uiOpen', pageTurn: 'cardFlip', placeSeal: 'sealStep',
+  hammerForged: 'buyHammer', learn: 'skillLearn', learnMaster: 'learnMaster', roadStep: 'roadStep', roadStamp: 'roadStamp',
+  tabTick: 'tabTick', countUp: 'countUp', padlock: 'padlock', parcel: 'parcel', pageTurn: 'pageTurn', placeSeal: 'placeSeal',
 };
 /** Every name the page may ask for. */
 export const UI_NAMES = Object.keys(UI_CUE) as UiSound[];
 /** Sounds that go up their written scale while they keep coming: the pause that starts them over (seconds). */
-const CLIMB: Partial<Record<UiSound, number>> = { rulePiece: 1.2, sealStep: 2, starLand: 1.8 };
+const CLIMB: Partial<Record<UiSound, number>> = { rulePiece: 1.2, sealStep: 2, starLand: 1.8, padlock: 2 };
+/** What a skin is made of, in the order of `matter` in cues.ts, and the rarities whose skins are heard at every blow. */
+const VOICES: readonly SkinVoice[] = ['wood', 'glass', 'metal', 'stone', 'beast', 'star'];
+const EVERY_BLOW: ReadonlySet<SkinRarity> = new Set<SkinRarity>(['LEGENDARY', 'CELESTIAL', 'PRIMORDIAL']);
+const BRANCH_STEP: Record<SkillBranch, number> = { strike: 0, fortune: 1, workshop: 2 };
+/** The roll of the Vault: calls of `vaultRoll` closer together than this climb the rarities (seconds). */
+const ROLL_REST = 1.6;
+/** Each of these says that a roll is over, however it ended: the next call of `vaultRoll` is a new key. */
+const ROLL_OVER: ReadonlySet<UiSound> = new Set<UiSound>([
+  'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial', 'vaultHush', 'reelStop', 'close',
+]);
+/** Cues of an opening that keep the music down for as long as they mean to last. */
+const HOLDS_MUSIC: ReadonlySet<CueName> = new Set<CueName>([
+  'vaultRoll', 'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial',
+]);
+/** Crates that open this soon after another are one ripple (seconds). */
+const RIPPLE = 0.35;
 /** A coin or gem fountain sounds at most this many notes, however many icons fly. */
 const PICKUP_NOTES = { coin: 12, gem: 3 } as const;
 const PICKUP_GAP = { coin: 0.075, gem: 0.13 } as const;
@@ -88,6 +109,8 @@ const UI_BUZZ: Partial<Record<UiSound, number | number[]>> = {
   chestShake: [14, 45, 14, 45, 20], chestOpen: [20, 30, 25, 30, 55], introImpact: [45, 35, 70],
   vaultKey: 14, vaultDoor: [20, 60, 25, 60, 45], reelStop: 22, skinRare: 18, skinEpic: [20, 40, 35],
   skinLegendary: [30, 40, 30, 40, 70], skinCelestial: [40, 40, 40, 40, 70, 60, 130],
+  skinPrimordial: [60, 140, 35, 565, 60, 140, 35], // its two heartbeats, as they are heard
+  skinEquip: 14, roadStep: 8, roadStamp: 16, padlock: 14, placeSeal: [20, 50, 60],
   mineHit: 10, mineBreak: 16, mineFind: 14, mineStairs: [20, 50, 30], mineBoss: [50, 60, 80],
   titanIntro: [40, 60, 90], titanPerfect: 26, titanGood: 16, titanGlance: 8, titanTrap: [14, 40, 14],
   titanPhase: [40, 40, 90], titanBreak: [60, 40, 60, 40, 140], titanHeld: 30, titanPrize: 12,
@@ -156,7 +179,7 @@ const BLOW_LASTS = 1.8;
 const WORTH_HEARING = 0.06;
 /** Who gives way when a blow asks for more: chips and ticks, then coins, then the tail, then the ladder. */
 const FIRST_OUT: ReadonlyArray<readonly CueName[]> = [
-  ['buddyChip', 'buddyPick', 'goalTick'], ['coin', 'gem'], ['splitTail'], ['whoosh', 'whooshLight', 'whooshHeavy', 'rockLayer'],
+  ['buddyChip', 'buddyPick', 'goalTick'], ['coin', 'gem'], ['splitTail'], ['skinBlow'], ['whoosh', 'whooshLight', 'whooshHeavy', 'rockLayer'],
   ['ladder0', 'ladder1', 'ladder2', 'ladder3', 'ladder4', 'ladder5'],
 ];
 const isGrand = (cue: CueName): boolean => !!(CUES[cue] as CueDef).grand;
@@ -203,6 +226,8 @@ const COOLDOWN: Partial<Record<CueName, number>> = {
   titanSpot: 0.09, travel: 0.15,
   buddyPick: 0.12, highFive: 0.25, passClaim: 0.12, arrival: 1.5, bossEnter: 1.5, bossPhase: 1, bossDown: 2,
   perkFull: 0.6, perkSpend: 0.3, ruleHit: 0.05, rulePiece: 0.05, starLand: 0.08, cardFlip: 0.05, sealStep: 0.05,
+  vaultRoll: 1.2, rollStep: 0.05, skinPrimordial: 2, dustPour: 0.6, skinEquip: 0.1, skinBlow: 0.05, countUp: 0.35, tabTick: 0.05,
+  learnMaster: 1, placeSeal: 1, roadStep: 0.06, parcel: 0.4, pageTurn: 0.1,
 };
 /** Plain button rewards that step aside when the matching game fanfare is playing. */
 const GENERIC: ReadonlySet<CueName> = new Set<CueName>(['buy', 'claim', 'celebrate']);
@@ -211,8 +236,8 @@ const SPECIFIC: ReadonlySet<CueName> = new Set<CueName>([
   'levelReward', 'goalClaim', 'dailyClaim', 'chestOpen', 'shelfClaim', 'prestige',
   'levelUp', 'eraUp', 'shelfComplete', 'crystalEpic', 'crystalMythic',
   'skillLearn', 'skillsReset', 'masteryUp', 'crystalStar', 'masteryStar', 'streakStep',
-  'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial',
-  'highFive', 'passClaim', 'starLand', 'sealStep', 'perkSpend', 'bossDown',
+  'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial', 'skinEquip', 'learnMaster', 'roadStamp',
+  'placeSeal', 'highFive', 'passClaim', 'starLand', 'sealStep', 'perkSpend', 'bossDown',
 ]);
 /** A cue that ends another's build-up: the chest stops rattling, the intro stops rising. */
 const CUTS: Partial<Record<CueName, CueName[]>> = {
@@ -221,8 +246,14 @@ const CUTS: Partial<Record<CueName, CueName[]>> = {
   arrival: ['travel'], perkSpend: ['perkFull'], bossDown: ['bossEnter', 'bossPhase'],
   // A reveal ends the door that led up to it (a skipped animation must not leave it grinding).
   moleCatch: ['moleRoll'],
-  reelStop: ['vaultDoor'], skinCommon: ['vaultDoor'], skinRare: ['vaultDoor'], skinEpic: ['vaultDoor'],
-  skinLegendary: ['vaultDoor'], skinCelestial: ['vaultDoor'],
+  // The stone that rolled up stops dead as its scene begins.
+  skinCommon: ['vaultDoor', 'vaultRoll'], skinRare: ['vaultDoor', 'vaultRoll'], skinEpic: ['vaultDoor', 'vaultRoll'],
+  skinLegendary: ['vaultDoor', 'vaultRoll'], skinCelestial: ['vaultDoor', 'vaultRoll'], skinPrimordial: ['vaultDoor', 'vaultRoll'],
+  // A copy: the first second of its scene, then the two become one.
+  dustPour: ['skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial'],
+  // A scene that was skipped lands on its last picture, and leaving the Vault ends whatever still sings.
+  reelStop: ['vaultDoor', 'vaultRoll', 'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial'],
+  uiClose: ['vaultRoll', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial'],
 };
 const OWN_FANFARE: CueName[] = ['dailyClaim', 'levelReward', 'goalClaim'];
 /** Cues needed in the first seconds are mixed before the rest. */
@@ -322,6 +353,12 @@ export function tuned(
   let pick = -1;
   for (let i = 0; i < tones.length; i++) if (i !== heard[0] && (pick < 0 || score(i) > score(pick))) pick = i;
   return Math.max(0, pick);
+}
+
+/** The skin on the hammer: what it is made of, and how rare it is. */
+function wornVoice(): { voice: SkinVoice; rarity: SkinRarity } | null {
+  const look = skinModule(wornSkin() ?? '');
+  return look ? { voice: look.voice ?? 'wood', rarity: look.def.rarity } : null;
 }
 
 /** Perceptual slider curve. */
@@ -656,6 +693,8 @@ export function createSound(): SoundSystem {
   /** Where the bench stands (1 to 9): an arrival rings that place's chord. */
   let place = 1;
   const climbs = new Map<UiSound, { run: number; at: number }>();
+  /** The skill learned last: its rank and branch speak through `learn` and `learnMaster`. */
+  let learned = { step: 0, branch: 0 };
   let chipRate = 1;
   const voices: Voice[] = [];
   let band: MusicVoice[] = [];
@@ -828,7 +867,7 @@ export function createSound(): SoundSystem {
       };
       if (film) await get('intro', true);
       await get('first', true);
-      for (const name of ['band', 'more', 'world', 'titan'] as const) await get(name);
+      for (const name of ['band', 'more', 'vault', 'world', 'titan'] as const) await get(name);
       if (!film) await get('intro');
       library.load('vault');
     })();
@@ -1074,7 +1113,13 @@ export function createSound(): SoundSystem {
       for (const v of voices.filter((x) => GENERIC.has(x.cue) && now - x.startAt < 0.15)) kill(v);
     }
     const cut = CUTS[cue];
-    if (cut) for (const v of voices.filter((x) => cut.includes(x.cue))) kill(v, 0.16);
+    if (cut) {
+      for (const v of voices.filter((x) => cut.includes(x.cue))) {
+        kill(v, 0.16);
+        // It took the music and the other effects away for as long as it meant to last.
+        if (isGrand(v.cue) || HOLDS_MUSIC.has(v.cue)) giveBack();
+      }
+    }
     lastStart.set(cue, at);
     const src = ctx.createBufferSource();
     src.buffer = clip.buffer;
@@ -1207,8 +1252,30 @@ export function createSound(): SoundSystem {
   /** The dark before a Primordial: no music, no effects, no echo of either. */
   function goDark(): void {
     if (!graph) return;
+    for (const v of voices.filter((x) => x.cue === 'vaultRoll')) kill(v, 0.1); // or it is there again when the dark ends
     stepBack(graph.duck.gain, DARK, 0, 0, 0.03, 0.4);
     stepBack(graph.hold.gain, DARK, 0, 0, 0.03, 0.01);
+  }
+
+  /** What stood aside for a great cue that is cut short comes back now. */
+  function giveBack(): void {
+    const now = graph!.ctx.currentTime;
+    for (const node of [graph!.duck, ...BUS_NAMES.map((n) => graph!.room[n])]) {
+      steps.delete(node.gain);
+      node.gain.cancelScheduledValues(now);
+      node.gain.setTargetAtTime(1, now, 0.3);
+    }
+  }
+
+  const isDark = (): boolean => !!graph && (steps.get(graph.hold.gain) ?? []).some((s) => s.until > graph!.ctx.currentTime);
+
+  function endDark(): void {
+    if (!graph) return;
+    const now = graph.ctx.currentTime;
+    const { gain } = graph.hold;
+    steps.delete(gain);
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(1, now, 0.002);
   }
 
   function playNote(n: Note): void {
@@ -1503,6 +1570,11 @@ export function createSound(): SoundSystem {
           // (under the coins of a jackpot it stays lower)
           play('rockLayer', { step: (place - 1) * 3 + layerTake(), rate: 0.97 + Math.random() * 0.06, vol: e.grade === 'GOOD' ? 0.8 : e.grade === 'PERFECT' ? 1 : 0.6 });
         }
+        // And one that is the skin's: at a clean hit, from Legendary up at every one.
+        const worn = wornVoice();
+        if (worn && e.grade !== 'MISS' && (e.grade !== 'GOOD' || EVERY_BLOW.has(worn.rarity))) {
+          play('skinBlow', { step: VOICES.indexOf(worn.voice), rate: 0.97 + Math.random() * 0.06, vol: e.grade === 'GOOD' ? 0.56 : fever ? 0.8 : 1 });
+        }
         if (!final) {
           if (benchTrait === 'armored') {
             play('armorBreak', { delay: 0.015 });
@@ -1785,7 +1857,9 @@ export function createSound(): SoundSystem {
         denied();
         break;
       case 'skill-learned':
-        play('skillLearn');
+        // The last rank has the string plucked right up to the octave, however few came before it.
+        learned = { step: Math.min(4, e.rank >= getSkill(e.id).max ? 4 : e.rank - 1), branch: BRANCH_STEP[getSkill(e.id).branch] };
+        play('skillLearn', { step: learned.step });
         buzz(18);
         break;
       case 'skills-reset':
@@ -1958,6 +2032,15 @@ export function createSound(): SoundSystem {
         if (kind.startsWith('mine')) library.load('mine');
         else if (kind.startsWith('vault')) library.load('vault');
         if (!graph) return;
+        if (ROLL_OVER.has(kind)) {
+          climbs.delete('vaultRoll');
+          lastStart.delete('vaultRoll');
+        }
+        // Skipped in the dark before a Primordial: the light comes back at once.
+        if ((kind === 'reelStop' || kind === 'close') && isDark()) {
+          endDark();
+          giveBack();
+        }
         // Claim screens borrow the chest sound; skip it when that claim has its own fanfare.
         if (kind === 'chestOpen') {
           const now = graph.ctx.currentTime;
@@ -2010,6 +2093,34 @@ export function createSound(): SoundSystem {
           const run = whole ? 2 : c && now - c.at < rest ? c.run + 1 : 0;
           climbs.set(kind, { run, at: now });
           play(UI_CUE[kind], { step: run });
+          return;
+        }
+        if (kind === 'vaultRoll') {
+          // The first call is the key and the rolling stone; every one after it the next rarity of the seam.
+          const c = climbs.get(kind);
+          const step = c && now - c.at < ROLL_REST ? c.run + 1 : -1;
+          climbs.set(kind, { run: step, at: now });
+          if (step < 0) play('vaultRoll');
+          else play('rollStep', { step });
+          return;
+        }
+        if (kind === 'skinCommon') {
+          const c = climbs.get(kind);
+          const run = c && now - c.at < RIPPLE ? c.run + 1 : 0;
+          climbs.set(kind, { run, at: now });
+          if (run) {
+            play('crateKnock', { step: (run - 1) % 10 });
+            return;
+          }
+        }
+        // Its scene begins in the dark that vaultHush made, and the first heartbeat is what ends it.
+        if (kind === 'skinPrimordial') endDark();
+        if (kind === 'learn' || kind === 'learnMaster') {
+          play(UI_CUE[kind], { step: kind === 'learn' ? learned.step : learned.branch });
+          return;
+        }
+        if (kind === 'skinEquip') {
+          play('skinEquip', { step: Math.max(0, VOICES.indexOf(wornVoice()?.voice ?? 'wood')) });
           return;
         }
         // Work in the background: never over a rare moment.

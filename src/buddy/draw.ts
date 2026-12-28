@@ -40,6 +40,8 @@ interface Rig {
   live: Float64Array;
   /** a, b, c, d, e, f of every part. */
   matrix: Float64Array;
+  /** 1 for a part that is only light. */
+  light: Uint8Array;
   /** 1 for what is seen in this frame. */
   seen: Uint8Array;
   /** The gold edge of a master: every part's shape, a little larger. Made by gild(). */
@@ -50,6 +52,8 @@ interface Rig {
   foot: number;
   set: SetPart;
 }
+/** Parts that are only light: they fade to nothing by themselves, so their boxes say nothing about where the figure ends. */
+const LIGHT = /^(aura|shine|halo|glow)/;
 const rigs = new WeakMap<BuddyModule, Rig>();
 
 const REST: PartPose = [0, 0, 0];
@@ -67,7 +71,7 @@ function rigOf(m: BuddyModule): Rig {
       const [dx, dy, turn, sx = 1, sy = 1] = m.poses[pose][p.name] ?? REST;
       poses.set([dx, dy, turn, sx, sy], (k * n + i) * 5);
     }));
-    const low = m.parts.filter((p) => !p.when && p.box[1] + p.box[3] > -8);
+    const low = m.parts.filter((p) => !p.when && !LIGHT.test(p.name) && p.box[1] + p.box[3] > -8);
     rig = {
       names: m.parts.map((p) => `buddy/${m.id}_${p.name}`),
       images: m.parts.map(() => null),
@@ -85,6 +89,7 @@ function rigOf(m: BuddyModule): Rig {
       swung: Uint8Array.from(m.parts, (p) => (Math.abs((m.poses.cheer[p.name] ?? REST)[2]) > SWUNG ? 1 : 0)),
       live,
       matrix: new Float64Array(n * 6),
+      light: Uint8Array.from(m.parts, (p) => (LIGHT.test(p.name) ? 1 : 0)),
       seen: new Uint8Array(n),
       gold: m.parts.map(() => null),
       free: at.get('armL') ?? -1,
@@ -143,8 +148,8 @@ const EDGE = 1.9;
  * nothing much goes on: it paints. Without it he has only his soft light.
  */
 export function gild(m: BuddyModule): boolean {
-  const { gold, images } = rigOf(m);
-  const i = m.parts.findIndex((p, at) => !gold[at] && images[at] && (!p.when || p.when === 'outfit'));
+  const { gold, images, light } = rigOf(m);
+  const i = m.parts.findIndex((p, at) => !gold[at] && !light[at] && images[at] && (!p.when || p.when === 'outfit'));
   if (i < 0) return true;
   const img = images[i]!;
   const [, , w, h] = m.parts[i]!.box;
@@ -382,9 +387,9 @@ export function extentOf(m: BuddyModule): Extent {
     share[pose] = 1 - up;
     share[CHEER] = share[CHEER]! + up;
     place(m, share, 0.4, show);
-    const { matrix, seen } = rigOf(m);
+    const { matrix, seen, light } = rigOf(m);
     m.parts.forEach(({ box: [x, y, w, h] }, i) => {
-      if (!seen[i]) return;
+      if (!seen[i] || light[i]) return;
       const at = i * 6;
       for (const px of [x, x + w]) {
         for (const py of [y, y + h]) {
@@ -409,15 +414,14 @@ export function extentOf(m: BuddyModule): Extent {
 /** How far left of its feet it is in this very frame, leaning and squashed as it is about to be drawn: below zero, in drawn units. */
 export function leftNow(m: BuddyModule, share: Float64Array, give: number, t: number, show: BuddyShow, lean: number, squash: number): number {
   place(m, share, t, show);
-  const { matrix, seen } = rigOf(m);
+  const { matrix, seen, light } = rigOf(m);
   const wide = show.still ? 1 : 1 + give;
   const kx = (Math.cos(lean) * wide) / Math.sqrt(squash);
   const ky = (-Math.sin(lean) * squash) / wide;
   let left = 0;
   for (let i = 0; i < seen.length; i++) {
     const part = m.parts[i]!;
-    // (the light behind a master fades out by itself)
-    if (!seen[i] || part.when === 'aura') continue;
+    if (!seen[i] || light[i]) continue;
     const at = i * 6;
     const [x, y, w, h] = part.box;
     const a = matrix[at]! * kx + matrix[at + 1]! * ky;

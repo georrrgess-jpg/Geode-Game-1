@@ -393,7 +393,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
             bounced = true;
             bouncePower();
           }
-          return base('buy', 'Tap POWER to spend your coins. Every crack then pays more.', {
+          return base('buy', 'Tap POWER. Every crack then pays more.', {
             dim: true, lit: present(light, power, holeOn('coins', 4)), glow: holeOn('upgrade-hammer', 0),
             hand: tapUp(price, 0.72, 0.76), next: patience(), slot: slotFor(),
           });
@@ -413,7 +413,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
           advance();
           return 'wait';
         }
-        return strikeScene(v, 'streak', 'Green means Perfect. Perfects in a row build a streak that pays more.');
+        return strikeScene(v, 'streak', 'Perfects in a row build a streak that pays more.');
       }
       case RARITY: {
         const rarity = v.geode.rarity;
@@ -432,7 +432,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       case LEVEL: {
         if (!isQuiet(v) && !paused) return 'wait';
         const badge = holeOn('artisan', 2);
-        return base('level', 'Cracking earns XP. Every level brings a prize. Tap your badge to see them.', {
+        return base('level', 'Every level brings a prize. Tap your badge to see them.', {
           dim: true, lit: present(light, badge), glow: badge, hand: tapAt(badge, 0.6, 0.8, 'below'), next: 'Next', slot: slotFor(),
         });
       }

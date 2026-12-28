@@ -21,7 +21,9 @@ const RATE = 48000;
 const BAND_RATE = 32000; // the coded band sounds as it always did
 const GAP = 0.06;
 const ROLL = 0.1; // of a looping note, repeated on both sides of it
-const BITRATE = { band: '64k', world: '80k', titan: '80k' };
+const BITRATE = { band: '64k', world: '80k', titan: '80k', vault: '80k' };
+/** Heard only where skins are won. */
+const VAULT = /^(vault|reel|roll|crate|dust|skin(?!Blow))/;
 /** Emptied first, so that no take of yesterday is measured today. */
 const check = process.argv.includes('--check') ? process.argv[process.argv.indexOf('--check') + 1] : null;
 
@@ -32,7 +34,7 @@ const FIRST = [
   'whooshLight', 'whooshHeavy', 'rockLayer', 'miss', 'good', 'perfect', 'jackpot', 'splitStone', 'splitTail', 'splitCommon', 'splitRare', 'splitEpic',
   'splitMythic', 'splitGold', 'splitBig', 'crystalCommon', 'crystalRare', 'spawnRare', 'spawnEpic', 'coin', 'gem',
   'buddyChip', 'ladder0', 'ladder1', 'ladder2', 'ladder3', 'ladder4', 'ladder5', 'patternLook', 'upHammer', 'upLuck',
-  'upChisel', 'sell', 'levelUp', 'streakLost', 'streakDrop', 'goalTick', 'goalDone', 'equipHammer',
+  'upChisel', 'sell', 'levelUp', 'streakLost', 'streakDrop', 'goalTick', 'goalDone', 'equipHammer', 'tabTick', 'countUp', 'skillLearn', 'skinBlow',
 ];
 
 if (check) {
@@ -73,7 +75,7 @@ function trimmed(d, rate = RATE) {
   return out;
 }
 
-const packs = { intro: [], first: [], more: [], world: [], titan: [], band: [] };
+const packs = { intro: [], first: [], more: [], vault: [], world: [], titan: [], band: [] };
 const rows = [];
 /** Cues with a floor under them: two at once are one too many (sound.ts takes it from the later one). */
 const deep = [];
@@ -91,8 +93,16 @@ function bottomOf(d) {
 }
 for (const [name, def] of Object.entries(CUES)) {
   // Long, and never asked for before their recorded takes are in.
-  if (name in TAKES && (name.startsWith('skin') || name === 'vaultDoor')) continue;
-  const pack = INTRO.includes(name) ? 'intro' : FIRST.includes(name) ? 'first' : name.startsWith('titan') ? 'titan' : /^(arrival|boss)/.test(name) ? 'world' : 'more';
+  if (name in TAKES && name.startsWith('skin')) {
+    // Measured as it is heard: the recording, and beside it what stands in for it.
+    if (check) {
+      ff(['-i', join(OUT, 'takes', `${name}_0.mp3`), '-ac', '1', '-ar', String(RATE), '-c:a', 'pcm_f32le', '-af', 'pan=mono|c0=0.5*c0+0.5*c1', join(check, `${name}_0.wav`)]);
+      const data = trimmed(renderCue(name, 0));
+      ff(['-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', join(check, `${name}_standin.wav`)], bytes(data));
+    }
+    continue;
+  }
+  const pack = INTRO.includes(name) ? 'intro' : FIRST.includes(name) ? 'first' : name.startsWith('titan') ? 'titan' : /^(arrival|boss)/.test(name) ? 'world' : VAULT.test(name) ? 'vault' : 'more';
   // Cues with recorded takes only need one stand-in until those arrive.
   const count = def.steps ?? (name in TAKES ? 1 : def.variants ?? 1);
   for (let v = 0; v < count; v++) {

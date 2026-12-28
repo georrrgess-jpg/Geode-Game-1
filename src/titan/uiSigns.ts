@@ -14,6 +14,9 @@ export const BLUE = '#2F86F0';
 export const GOLD = '#FFD23F';
 /** The band on the floor. */
 export const BAND_H = 96;
+/** The pictures of lit ground: taller than the band, for their rims fade out. */
+const GROUND_W = 300;
+const GROUND_H = 132;
 /** How large a gold crystal is, and the last one of an opening. */
 export const CORE = 64;
 export const CORE_BIG = 82;
@@ -83,29 +86,62 @@ export function softLight(color: string, size = 128): HTMLCanvasElement {
   }, 1);
 }
 
-function band(): HTMLCanvasElement {
-  // one tile of the striped floor: red, white bars leaning, dark rails above and below
-  return paint(240, BAND_H, (g) => {
-    g.fillStyle = DANGER;
-    g.fillRect(0, 0, 240, BAND_H);
-    g.fillStyle = 'rgba(255,255,255,0.86)';
-    for (let x = -120; x < 300; x += 48) {
-      g.beginPath();
-      g.moveTo(x, BAND_H); g.lineTo(x + 44, 0); g.lineTo(x + 62, 0); g.lineTo(x + 18, BAND_H);
-      g.fill();
-    }
-    const deep = g.createLinearGradient(0, 0, 0, BAND_H);
-    deep.addColorStop(0, 'rgba(120,10,4,0.5)');
-    deep.addColorStop(0.3, 'rgba(120,10,4,0)');
-    deep.addColorStop(1, 'rgba(120,10,4,0.35)');
-    g.fillStyle = deep;
-    g.fillRect(0, 0, 240, BAND_H);
-    for (const y of [0, BAND_H - 7]) {
-      g.fillStyle = LINE;
-      g.fillRect(0, y, 240, 7);
-      g.fillStyle = '#ffffff';
-      g.fillRect(0, y ? y + 2 : 2, 240, 3);
-    }
+/** Danger, painted on the floor as one looks along it: the ground bursts open round the place where it will be hit. */
+function hotGround(): HTMLCanvasElement {
+  return paint(GROUND_W, GROUND_H, (g) => {
+    const mx = GROUND_W / 2;
+    // everything is drawn as seen from above, then laid flat
+    g.translate(mx, GROUND_H / 2);
+    g.scale(1, GROUND_H / GROUND_W);
+    const heat = g.createRadialGradient(0, 0, 0, 0, 0, mx);
+    heat.addColorStop(0, 'rgba(255,190,80,0.95)');
+    heat.addColorStop(0.2, 'rgba(255,104,28,0.95)');
+    heat.addColorStop(0.5, 'rgba(232,38,14,0.88)');
+    heat.addColorStop(0.76, 'rgba(188,16,8,0.62)');
+    heat.addColorStop(1, 'rgba(120,0,0,0)');
+    g.fillStyle = heat;
+    g.fillRect(-mx, -mx, GROUND_W, GROUND_W);
+    g.lineJoin = 'miter';
+    // long cracks to the rim, each with a branch; a dark lip round a bright cleft
+    const crack = (ink: string, thick: number): void => {
+      g.fillStyle = ink;
+      const cleft = (x: number, y: number, a: number, long: number, wide: number, seed: number): void => {
+        const pts: Array<readonly [number, number, number]> = [];
+        for (let s = 0; s <= 6; s++) {
+          const k = s / 6;
+          const bend = s && s < 6 ? (((seed * 13 + s * 29) % 11) / 11 - 0.5) * long * 0.17 : 0;
+          pts.push([x + Math.cos(a) * long * k - Math.sin(a) * bend, y + Math.sin(a) * long * k + Math.cos(a) * bend, wide * (1 - k) ** 0.7]);
+        }
+        g.beginPath();
+        for (const [px, py, w] of pts) g.lineTo(px - Math.sin(a) * w, py + Math.cos(a) * w);
+        for (const [px, py, w] of pts.reverse()) g.lineTo(px + Math.sin(a) * w, py - Math.cos(a) * w);
+        g.fill();
+      };
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * TAU + ((i * 7) % 5) * 0.07;
+        const long = mx * (0.66 + ((i * 11) % 7) * 0.035);
+        cleft(0, 0, a, long, thick * 2.3, i);
+        const at = long * 0.45;
+        cleft(Math.cos(a) * at, Math.sin(a) * at, a + (i % 2 ? 0.75 : -0.75), long * 0.4, thick * 1.25, i + 4);
+      }
+    };
+    crack('rgba(52,8,4,0.9)', 3.6);
+    crack('#FFD65E', 1.7);
+  });
+}
+
+/** The way out: ground in a warm light. */
+function safeGround(): HTMLCanvasElement {
+  return paint(GROUND_W, GROUND_H, (g) => {
+    const mx = GROUND_W / 2;
+    g.translate(mx, GROUND_H / 2);
+    g.scale(1, GROUND_H / GROUND_W);
+    const warm = g.createRadialGradient(0, 0, 0, 0, 0, mx);
+    warm.addColorStop(0, 'rgba(255,226,140,0.8)');
+    warm.addColorStop(0.5, 'rgba(255,190,70,0.5)');
+    warm.addColorStop(1, 'rgba(255,160,40,0)');
+    g.fillStyle = warm;
+    g.fillRect(-mx, -mx, GROUND_W, GROUND_W);
   });
 }
 
@@ -168,7 +204,8 @@ export function createSigns(): Signs {
   const sealOff = crystal(66, '#a79a8e', '#77695e', 'rgba(30,10,10,0.5)');
   const shine = softLight('#FFE27A', 160);
   const white = softLight('#FFFFFF', 160);
-  const tile = band();
+  const danger = hotGround();
+  const safe = safeGround();
   const arrow = chevron();
   const pointer = needle();
 
@@ -179,11 +216,11 @@ export function createSigns(): Signs {
     c.strokeStyle = ink;
     c.stroke();
   };
-  const stripes = (c: Ctx, from: number, to: number, y: number): void => {
-    for (let x = from; x < to; x += 240) {
-      const n = Math.min(240, to - x);
-      c.drawImage(tile, 0, 0, n * 2, BAND_H * 2, x, y - BAND_H / 2, n, BAND_H);
-    }
+  /** Lit ground from `from` to `to`; its rim fades a little beyond both. */
+  const ground = (c: Ctx, pic: HTMLCanvasElement, from: number, to: number, y: number, grow = 1): void => {
+    const w = (to - from) * 1.34 * grow;
+    const h = GROUND_H * grow;
+    c.drawImage(pic, (from + to) / 2 - w / 2, y - h / 2, w, h);
   };
   const arrows = (c: Ctx, x: number, y: number, turn: number, t: number): void => {
     c.save();
@@ -239,8 +276,16 @@ export function createSigns(): Signs {
       const show = Math.min(1, m.p * 8);
       const from = side === 'right' ? mid : 0;
       const to = side === 'left' ? mid : w;
-      c.globalAlpha = show * (m.left < 0.4 ? 0.95 : 0.62 + 0.2 * Math.abs(Math.sin(t * 9)));
-      stripes(c, from, to, y);
+      if (!m.answered && side && !blocked) {
+        // the other half waits in a warm light
+        c.globalAlpha = show * 0.85;
+        ground(c, safe, side === 'left' ? mid : 0, side === 'left' ? w : mid, y);
+      }
+      // it swells and grows hotter the nearer the blow
+      const beat = Math.abs(Math.sin(t * 9));
+      const last = m.left < 0.4;
+      c.globalAlpha = show * (last ? 1 : 0.72 + 0.2 * beat);
+      ground(c, danger, from, to, y, 0.94 + 0.08 * m.p + (last ? 0.03 * beat : 0));
       if (m.answered) { c.globalAlpha = 1; return; }
       c.globalAlpha = show;
       if (blocked) arrows(c, mid, y - 78, -Math.PI / 2, t);
@@ -255,7 +300,7 @@ export function createSigns(): Signs {
     tell(c, side, mid, w, y) {
       if (side !== '<' && side !== '>') return;
       c.globalAlpha = 0.85;
-      stripes(c, side === '<' ? 0 : mid, side === '<' ? mid : w, y);
+      ground(c, danger, side === '<' ? 0 : mid, side === '<' ? mid : w, y);
       c.globalAlpha = 1;
     },
 
