@@ -132,11 +132,13 @@
 .gw-door small::first-letter { text-transform: uppercase; }
 
 /* the first ten goals: one, large, with a hand */
-.gw-first { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 14px; height: 120px; padding: 0 16px 0 10px; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), transparent 7%), linear-gradient(180deg, #fff4dc, #f3d9ab); box-shadow: inset 0 -3px 0 rgba(168, 98, 12, 0.32), 0 0 0 1.5px var(--line), 0 4px 7px 1px rgba(20, 8, 2, 0.5); color: var(--parchment-ink); }
+.gw-first { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 14px; height: 120px; padding: 0 16px 0 10px; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), transparent 7%), linear-gradient(180deg, #fff4dc, #f3d9ab); box-shadow: inset 0 -3px 0 rgba(168, 98, 12, 0.32), 0 0 0 1.5px var(--line), 0 4px 7px 1px rgba(20, 8, 2, 0.5); color: var(--parchment-ink); }
 .gw-show { position: relative; display: grid; place-items: center; width: 104px; height: 100px; border-radius: var(--r-chip); background: radial-gradient(70% 65% at 50% 40%, #1fa297, #0c5a5c 85%); box-shadow: inset 0 2px 5px rgba(3, 30, 32, 0.6); }
 .gw-show > .ico { width: 78px; height: 78px; margin: -8px 14px 0 0; filter: drop-shadow(0 4px 3px rgba(3, 20, 20, 0.55)); }
 .gw-show > i { position: absolute; right: 7px; bottom: 3px; width: 38px; height: 48px; transform-origin: 40% 10%; animation: gw-tap 1.6s ease-in-out infinite; }
 .gw-show > i svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#hud .gw-tap { position: absolute; inset: 0; border-radius: inherit; background: none; }
+#hud .gw-tap:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
 .gw-first h3 { font-size: var(--t20); }
 .gw-first p { margin: 3px 0 0; font-size: 13px; line-height: 1.25; }
 @keyframes gw-tap { 0%, 55%, 100% { transform: translate(3px, 5px); } 68% { transform: translate(-2px, -3px) scale(0.94); } 80% { transform: translate(3px, 5px); } }

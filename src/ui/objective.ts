@@ -11,8 +11,9 @@ import { askRest, createBarPicker, forgetAsks, fullRow, RANK, visit, type Asks, 
 import { formatNum } from '../shared/theme';
 import type { GoalView, Reward } from '../shared/types';
 import { animate, button, el, pop, setClass, setText, type UiContext } from './dom';
+import { pipEggIcon, placeEggIcon } from './art';
 import { FIRST_ICON, goalNow } from './goalNow';
-import { buddyIcon, crystalsIcon, mapIcon, trophyIcon } from './icons';
+import { crystalsIcon, mapIcon, trophyIcon } from './icons';
 import { GOAL_ICON } from './sheetGoals';
 import { rewardTile } from './text';
 
@@ -234,7 +235,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     }
     const egg = nestEgg(s.buddies);
     if (egg && isReady(egg)) {
-      out.push({ id: `egg-${egg.n}`, rank: RANK.egg, make: () => plain('egg', buddyIcon, 'It is knocking!', 'Hatch your egg', 'Hatch') });
+      out.push({ id: `egg-${egg.n}`, rank: RANK.egg, make: () => plain('egg', egg.from === 'first' ? pipEggIcon : placeEggIcon, 'It is knocking!', 'Hatch your egg', 'Hatch') });
     }
     // (a new game hears of levels at the third)
     const level = onBoard(s, 'levels') ? engine.levelRoad().claimable[0] : undefined;

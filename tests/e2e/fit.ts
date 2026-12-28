@@ -146,7 +146,7 @@ export const SCREENS: Screen[] = [
   { name: 'vault-odds', open: ['vault-btn', 'vault-tab-open', 'vault-odds-btn'], close: [() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), 'vault-close'] },
   { name: 'vault-keys', open: ['vault-btn', 'vault-tab-open', 'vault-keys-btn'], close: [() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), 'vault-close'] },
   { name: 'vault-skins', open: ['vault-btn', 'vault-tab-skins'], close: ['vault-tab-open', 'vault-close'] },
-  { name: 'titans', open: ['nav-map', 'titans-open'], close: ['drawer-close'] },
+  { name: 'titans', open: ['nav-goals', 'goals-tab-now', 'goals-titans'], close: ['drawer-close'] },
   { name: 'titan-card', open: [() => window.__GEODE_DEBUG__!.openTitan(3)], close: ['titan-back'] },
   { name: 'dig-gear', open: [() => window.__GEODE_DEBUG__!.openDig(70), 'dig-btn'], close: ['dig-close'] },
   { name: 'dig-relics', open: [() => window.__GEODE_DEBUG__!.openDig(70), 'dig-btn', 'dig-tab-relics'], close: ['dig-tab-gear', 'dig-close'] },
@@ -374,7 +374,9 @@ export function eyes(): void {
       // (the outermost tip of the crown is air on both sides, and the sum of a crack has its row over the foot of the dish)
       const box = { l: at.left + rock.x, t: at.top + rock.y + rock.h * 0.12, r: at.left + rock.x + rock.w, b: at.top + rock.y + rock.h * 0.62 };
       for (const c of cards) {
-        const [w, h] = over(c.r, box);
+        // a great rock says its own name as it lands: that may rest on its crown, not on its face
+        const own = /^words "(MEGA GEODE!|GOLDEN!)"$/.test(c.n);
+        const [w, h] = over(c.r, own ? { ...box, t: at.top + rock.y + rock.h * 0.27 } : box);
         if (w > 4 && h > 4) out.push(`${c.n} lies ${Math.round(w)}x${Math.round(h)} on the rock while the needle runs`);
       }
     }

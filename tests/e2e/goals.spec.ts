@@ -6,6 +6,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { HAMMER_LOOK_LEVELS, TUTORIAL_DONE, rewardCoins } from '../../src/game/balance';
+import { LADDER, NEW_GAME } from '../../src/game/firstGoals';
 import { goalFor, isBigGoal } from '../../src/data/rewards';
 import { QUEST_XP, questsFor, seasonOf, XP_PER_LEVEL } from '../../src/pass/data';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
@@ -169,6 +170,25 @@ test('Pass: seven tiles or so, a chosen prize, one button for all that is ready'
   expect(errors).toEqual([]);
 });
 
+test('Pass: the shelf begins at its left edge, and each of the first prizes can be chosen there', async ({ page }) => {
+  const errors = await boot(page, { ...waitingSave(), pass: { ...waitingSave().pass!, xp: 0, claimed: [] } });
+  await press(page, 'nav-goals');
+  await page.getByTestId('goals-tab-pass').click();
+  const chosen = page.getByTestId('pass-chosen');
+  await expect(chosen).toContainText('3 gems');
+  const shelf = (await page.locator('.ps-shelf').boundingBox())!;
+  const first = (await page.getByTestId('pass-level-1').boundingBox())!;
+  expect(first.x - shelf.x).toBeLessThan(40);
+  for (const [level, words] of [[2, 'Double coins'], [1, '3 gems'], [3, '4 gems'], [2, 'Double coins'], [4, 'chest']] as const) {
+    await page.getByTestId(`pass-level-${level}`).click();
+    await expect(chosen).toContainText(words);
+    await expect(page.getByTestId(`pass-level-${level}`)).toHaveClass(/is-middle/);
+    await page.waitForTimeout(500); // (it stays chosen when the shelf has come to rest)
+    await expect(chosen).toContainText(words);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the dock lights up for what can be collected, and rests after a visit', async ({ page }) => {
   await boot(page, waitingSave());
   const dot = (): Promise<string | null> => page.evaluate(() => (window as unknown as { __GEODE_DEBUG__: { ask(): { dock: string | null } } }).__GEODE_DEBUG__.ask().dock);
@@ -178,4 +198,52 @@ test('the dock lights up for what can be collected, and rests after a visit', as
   await press(page, 'drawer-close');
   await page.waitForTimeout(700);
   expect(await dot()).not.toBe('goals');
+});
+
+test("Pip's egg: one tap takes it, and its card on the page does what the bar does", async ({ page }) => {
+  const did = ['crack', 'power', 'perfect', 'streak', 'crystals', 'fortune', 'rare', 'level'].map((id) => `v8-did-${id}`);
+  const errors = await boot(page, {
+    tips: [NEW_GAME, LADDER, 'v7-show-goals', 'v7-show-map', 'v7-show-crystals', 'v7-show-fortune', 'v7-show-levels', 'v8-now-pip-0', ...did],
+    totalCracks: 60, artisanLevel: 3, hammerLevel: 5,
+  });
+  const card = page.getByTestId('first-goal');
+  const egg = (): Promise<number | undefined> => readSave(page).then((s) => s.buddies.eggs[0]?.rocks);
+  await expect(page.getByTestId('goal-pill')).toContainText("Claim Pip's egg");
+  await press(page, 'nav-goals');
+  await expect(card).toContainText("Claim Pip's egg");
+  await expect(card.locator('.gw-show i')).toHaveCount(1);
+  await press(page, 'first-goal-go');
+  // levels 2 and 3 in one hand, the egg among them; keys are explained while there is no Vault
+  const hand = page.getByTestId('reveal');
+  await expect(hand).toContainText('2 level rewards');
+  await expect(hand.locator('.rw-tile.is-buddy img[src]')).toHaveCount(1);
+  await expect(hand).toContainText('Keys open the Vault');
+  await expect(hand).not.toContainText('skill point');
+  await page.getByTestId('reveal-continue').click({ timeout: 9000 });
+  await expect(hand).toHaveCount(0);
+  await expect(page.getByTestId('goal-pill')).toContainText("Warm Pip's egg");
+
+  // it warms: the page says how, and there is no hand that points at nothing
+  await page.getByTestId('nav-goals').click(); // (waits until the reward page has faded)
+  await expect(card).toContainText('Crack rocks to warm it');
+  await expect(card.locator('.gw-show i')).toHaveCount(0);
+  await press(page, 'first-goal-go');
+  await expect(page.getByTestId('drawer')).toHaveCount(0);
+
+  // it is ready: the same card hatches it
+  await page.evaluate((key) => {
+    const s = JSON.parse(localStorage.getItem(key)!) as SaveState;
+    s.buddies.eggs[0]!.rocks = s.buddies.eggs[0]!.need;
+    localStorage.setItem(key, JSON.stringify(s));
+    window.addEventListener('pagehide', () => localStorage.setItem(key, JSON.stringify(s)));
+  }, SAVE_KEY);
+  await page.reload();
+  await page.waitForFunction(() => (window as unknown as { __GEODE_DEBUG__?: GeodeDebug }).__GEODE_DEBUG__?.phase === 'IDLE');
+  await expect(page.getByTestId('goal-pill')).toContainText('Hatch your egg');
+  await press(page, 'nav-goals');
+  await expect(card).toContainText("Hatch Pip's egg");
+  await press(page, 'first-goal-go');
+  await expect.poll(egg).toBeUndefined();
+  expect((await readSave(page)).buddies.lead).toBe('pip');
+  expect(errors).toEqual([]);
 });

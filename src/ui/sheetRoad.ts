@@ -13,7 +13,8 @@ import { hasSprite, spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Engine, HammerId, LevelRoadInfo, Reward } from '../shared/types';
 import { skinById } from '../vault/catalog';
-import { spriteImg } from './art';
+import { onBoard } from '../game/firstGoals';
+import { PIP_EGG, spriteImg } from './art';
 import { animate, burst, button, centreIn, el, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetContext } from './drawers';
 import { rewardFrame, type RewardFrame } from './frame';
@@ -66,6 +67,10 @@ export function unlocksAt(level: number, credit = 0): Unlock[] {
   if (level === B.ARTISAN_MAX) out.push({ key: 'mastery', icon: masteryStarIcon(), text: 'Master levels begin' });
   return out;
 }
+
+/** The same, as it may be told now: skill points count silently until the Skills button is on the board of a new game. */
+export const opensNow = (engine: Engine, level: number): Unlock[] =>
+  unlocksAt(level, powerCredit(engine)).filter((u) => (u.key !== 'skill' && u.key !== 'row') || onBoard(engine.state(), 'skills'));
 
 /** Rewards of several claims as one hand: amounts added up, one card per kind, and one each per hammer and skin. */
 export function mergeRewards(list: Reward[]): Reward[] {
@@ -173,7 +178,7 @@ export function stopOf(level: number, tier: number, credit: number, had = false)
   } else if (late) {
     s = { base: 'pedestal', art: 'egg', name: '', what: '', sort: 'prize', ...late, more: rest, hero: true };
   } else {
-    const own = main.kind === 'hammer' ? `hammer/${main.hammer}` : main.kind === 'workshop' ? `land/road_bench${main.era}` : undefined;
+    const own = main.kind === 'buddy' && main.amount === 1 ? PIP_EGG : main.kind === 'hammer' ? `hammer/${main.hammer}` : main.kind === 'workshop' ? `land/road_bench${main.era}` : undefined;
     s = {
       base: hero ? 'pedestal' : B.SKILL_ROW_LEVELS.includes(level) ? 'hexagon' : BASE[main.kind] ?? 'stone',
       art: main.kind === 'buddy' && main.amount === 1 ? 'egg' : main.kind === 'chest' && main.amount > 1 ? 'chests' : main.kind === 'coins' && level > 20 ? 'coins2' : ART[main.kind],

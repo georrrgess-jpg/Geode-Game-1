@@ -59,9 +59,11 @@ LOOKS = {
     3: dict(clear=(36, '#96504C'), air=('#E0A890', 0.12), mean=0.43, mark=(150, 320, 66, 110)),
     4: dict(clear=(42, '#38806E'), air=('#2F6E68', 0.14), mean=0.36, mark=(176, 270, 74, 74)),
     5: dict(clear=(44, '#2F7480'), air=('#4C8C98', 0.16), mean=0.40, mark=(134, 300, 62, 120)),
-    6: dict(clear=(40, '#56606E'), air=('#4C5460', 0.14), mean=0.33, mark=(163, 230, 76, 90)),
+    6: dict(clear=(40, '#6A3C40'), air=('#A02A1E', 0.42), mean=0.36, mark=((163, 250, 78, 130), (628, 250, 62, 130)),
+            light=('#FF6A20', 0.2, 580, 300), snap=0.6),
     7: dict(clear=(40, '#3A7A58'), air=('#2C5C4A', 0.1), mean=0.37, mark=(170, 278, 70, 76)),
-    8: dict(clear=(38, '#30607C'), air=('#2C5070', 0.16), mean=0.34, mark=(604, 268, 68, 92)),
+    8: dict(clear=(38, '#30607C'), air=('#3E7FB4', 0.2), mean=0.38, mark=((618, 280, 66, 130), (138, 310, 58, 120), (236, 206, 36, 36)),
+            light=('#4FB4E8', 0.26, 560, 300), snap=0.55),
     9: dict(clear=(42, '#2C7E88'), air=('#48A8A8', 0.24), mean=0.44, mark=(168, 270, 74, 110)),
 }
 
@@ -763,8 +765,9 @@ def _spared(w, h, mark):
         return 0.0
     k = w / W
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    x, y, rx, ry = mark
-    return 1 - _smooth((np.hypot(((xx + 0.5) / k - x) / rx, ((yy + 0.5) / k - y) / ry) - 0.85) / 0.5)
+    marks = mark if isinstance(mark[0], tuple) else (mark,)
+    return np.max([1 - _smooth((np.hypot(((xx + 0.5) / k - x) / rx, ((yy + 0.5) / k - y) / ry) - 0.85) / 0.5)
+                   for x, y, rx, ry in marks], axis=0)
 
 
 def _grey(a):
@@ -807,6 +810,14 @@ def grade(img, depth, look):
     a = np.clip(a, 0, 1) ** bend
     # bending the curve down makes colours shout: give back what it added
     a = np.clip(_grey(a)[..., None] + (a - _grey(a)[..., None]) * min(1.1, bend ** -0.35), 0, 1)
+    if 'snap' in look:  # shapes stand out from their surroundings: the tones round each edge are pulled apart
+        a = np.clip(a + (a - _blur(a, 16 * k)) * look['snap'], 0, 1)
+    if 'light' in look:  # what lies below lights the air and the walls: strongest at `row`, gone `reach` above it
+        ink, power, row, reach = look['light']
+        up = np.clip(1 - np.abs(yy - row) / reach, 0, 1)[:, None, None] ** 1.3
+        glow_ = np.array(lin(ink)[:3], np.float32) ** (1 / 2.2) * up * power
+        a = 1 - (1 - a) * (1 - glow_ * (0.35 + 0.65 * _grey(a)[..., None] / max(0.05, look['mean'])).clip(0, 1.2))
+        a = np.clip(a, 0, 1)
     near = _blur(a, 42 * k)
     want, tint = look['clear']
     tint = np.array(lin(tint)[:3], np.float32) ** (1 / 2.2)

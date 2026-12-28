@@ -29,11 +29,13 @@ export interface Harness {
   reload(): void;
 }
 
-/** A player who has finished the tutorial and met the first gem rock, unless `save` says otherwise. */
-export function setup(save: Partial<SaveState> = {}, rng: number = COMMON, start = true): Harness {
-  const data = new Map<string, string>();
+/**
+ * A player who has finished the tutorial and met the first gem rock, unless `save` says otherwise. Two games with the
+ * same `data` are two tabs of one browser: the second begins from what the first has written.
+ */
+export function setup(save: Partial<SaveState> = {}, rng: number = COMMON, start = true, data = new Map<string, string>()): Harness {
   const base = { ...defaultSave(T0), tutorial: B.TUTORIAL_DONE, tips: [B.STUDDED_INTRO_DONE] };
-  data.set(SAVE_KEY, JSON.stringify({ ...base, ...save }));
+  if (!data.has(SAVE_KEY)) data.set(SAVE_KEY, JSON.stringify({ ...base, ...save }));
   const storage = createStorage({
     getItem: (k) => data.get(k) ?? null,
     setItem: (k, v) => void data.set(k, v),
