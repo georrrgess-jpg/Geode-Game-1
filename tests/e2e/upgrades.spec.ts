@@ -239,11 +239,18 @@ test('from Power 60 one press can buy up to the next surge', async ({ page }) =>
 });
 
 test('at a limit the sheet says so and offers no button', async ({ page }) => {
-  await bench(page, { chiselLevel: 22 });
-  await press(page, 'upgrade-info-chisel');
-  await expect(page.getByTestId('detail-level')).toHaveText('Level 22, highest');
+  // Fortune at its top, with its stars not open yet
+  await bench(page, { luckLevel: 31, chiselLevel: 22 });
+  await press(page, 'upgrade-info-luck');
+  await expect(page.getByTestId('detail-level')).toHaveText('Level 31, highest');
   await expect(page.locator('.uw-state')).toHaveText('Highest level');
   await expect(page.getByTestId('detail-buy')).toBeHidden();
+});
+
+test('a Buddy at his highest level leads to all buddies instead of a sheet with nothing to buy', async ({ page }) => {
+  await bench(page, { chiselLevel: 22 });
+  await press(page, 'upgrade-info-chisel');
+  await expect(page.locator('.sheet-buddies')).toBeVisible();
 });
 
 for (const how of ['taps', 'skip', 'alone', 'calm'] as const) {
