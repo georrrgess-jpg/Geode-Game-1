@@ -79,6 +79,7 @@ const UI_CUE: Record<UiSound, CueName> = {
   duelStrike: 'duelStrike', duelHurt: 'duelHurt', duelArmour: 'duelArmour', duelFinish: 'duelFinish', duelLaugh: 'titanHeld',
   hammerForged: 'buyHammer', learn: 'skillLearn', learnMaster: 'learnMaster', roadStep: 'roadStep', roadStamp: 'roadStamp',
   tabTick: 'tabTick', countUp: 'countUp', padlock: 'padlock', parcel: 'parcel', pageTurn: 'pageTurn', placeSeal: 'placeSeal',
+  recutOffer: 'recutOffer',
 };
 /** Every name the page may ask for. */
 export const UI_NAMES = Object.keys(UI_CUE) as UiSound[];
@@ -1817,14 +1818,14 @@ export function createSound(): SoundSystem {
       case 'payout':
         // A dial that timed out sells without a result event: end the ticking.
         if (recutUntil > 0 && (e.source === 'sell' || e.source === 'recut')) stopRecut();
-        if (e.source === 'sell') play(cutsWon > 0 ? 'recutBank' : 'sell');
+        if (e.source === 'sell') play('sell');
+        else if (e.source === 'recut' && cutsWon > 0) play('recutBank'); // the last cut has its own fanfare
         if (e.source === 'sell' || e.source === 'recut') cutsWon = 0;
         else if (e.source === 'secret' && e.gems > 0) play('gemSpark', { delay: 0.45 });
         break;
       case 'recut-offer':
         recutCut = 1;
-        cutsWon = 0;
-        play('recutOffer', { delay: 0.6 });
+        cutsWon = 0; // its chime comes with its buttons (recutPanel.ts)
         break;
       case 'recut-start':
         if (graph) {
@@ -1838,7 +1839,7 @@ export function createSound(): SoundSystem {
         break;
       case 'recut-result':
         stopRecut();
-        cutsWon = e.success ? e.cut : 0;
+        cutsWon = e.success && !e.final ? e.cut : 0;
         if (!e.success) play('recutFail');
         else if (e.final) play('recutWin');
         else play('recutCut', { step: e.cut - 1 });

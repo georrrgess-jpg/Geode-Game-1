@@ -48,6 +48,9 @@
 .recut-foot small { font-size: 12px; line-height: 1.2; color: #c6ece2; text-align: center; }
 .recut-timer { height: 10px; overflow: hidden; border-radius: 5px; background: var(--teal-ink); box-shadow: 0 0 0 2px var(--ink); }
 .recut-timer i { display: block; height: 100%; transform-origin: left center; background: linear-gradient(90deg, #7cf29c, #ffd23f); }
+/* the first time one line says it all, and nothing runs */
+.recut.is-first :is(.recut-timer, .recut-risk) { display: none; }
+#hud .recut.is-first .recut-foot small { font-size: 15px; font-weight: 800; color: #8cf0b4; }
 @container shell (max-height: 620px) {
   .recut-pick { gap: 5px; }
   .recut-risk { margin-top: 5px; }

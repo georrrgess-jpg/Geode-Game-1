@@ -10,3 +10,8 @@
 - `rockPays` in `src/ui/text.ts` is the one way a screen says what a rock pays. It asks `crackWorth`, as the engine does.
 - A chest or a gift shows its prizes on its own page. The bench must not celebrate them again: payouts of source `chest` or `daily` do not fly, their keys do not float, and their boost carries `onPage`.
 - Fortune sells its stars on the card, one a tap, until all ten are there.
+
+## L9, N14, K3, K6
+- The sledge is `hammer/shop_smith` (not `hammer/smith`): under that name it loads and leaves with the hammer room. Script: `art/hammer_smith.py`. `CROWN` in `evolve.ts` says where each old hammer is struck.
+- The first offer of a save has no clock (`recutOffer.waits`). The tip `v8-cut-asked` remembers it; a save that had the coach's tip `recut` or has cut before is not new.
+- `recutPanel.ts` rings `recutOffer` as the buttons come. The coins ring from the payout alone: `sell`, `recutBank` for a win taken home, `recutWin` for the last cut.
