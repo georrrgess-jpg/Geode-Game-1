@@ -5,7 +5,7 @@ import { getCrystal, getTier, HAMMERS, TIERS } from '../data/catalog';
 import { createDigScreen } from '../dig/ui';
 import { createDigEntry } from '../dig/uiEntry';
 import { createTitanUi } from '../titan/uiEntry';
-import { createTravel } from './travel';
+import { arrivalTip, createTravel } from './travel';
 import { setWornSkin } from '../vault/skinArt';
 import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
@@ -255,11 +255,15 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const rewards = createRewardModals(revealLayer, fxLayer, ui, { coins: () => coinIco, gems: () => gemIco });
   const drawers = createDrawers(drawerLayer, fxLayer, ui, rewards);
   const celebrations = createCelebrations(revealLayer, ui, {
-    openShelf: (tier) => drawers.open('shelf', { tier }),
-    claimLevel: (level) => {
-      const got = engine.claimLevel(level);
-      if (got) rewards.granted(`Level ${level} reward`, got);
+    openSkills: () => open('skills', {}, false),
+    openPower: () => open('upgrade', { upgrade: 'hammer' }, false),
+    box: () => {
+      const { x, y, w, h, geode, benchY, bar } = stageNow();
+      // over an open menu a moment has the whole screen; over the bench it stays off the header and the dock
+      if (drawers.kind) return { x: 0, y: 0, w: root.clientWidth, h: root.clientHeight, rock: geode, benchY, foot: bar.y, bar: null };
+      return { x, y, w, h, rock: geode, benchY, foot: y + h, bar: bar.y };
     },
+    andMore: (text) => icoToast('more', trophyIcon(), 'Also done', text),
   });
 
   /** Hammers found underground wait for the rock in front of the player, and the draft waits for them. */
@@ -688,9 +692,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     calmFor = calm ? calmFor + dt : 0;
     if (celebrations.active || rewards.active) sinceScreen = 0;
     else sinceScreen += dt;
-    celebrations.update(calmFor >= CALM_SECONDS && sinceScreen >= REVEAL_GAP, hold);
-    // the level-up card says it all
-    if (celebrations.kind === 'level') dropToasts('level');
+    celebrations.update(calmFor >= CALM_SECONDS && (sinceScreen >= REVEAL_GAP || celebrations.inRow), hold);
     const giftDue = !newcomer; // a first day finds its gift on the objective bar, never in its way
     if (dailyPending && giftDue && calmFor >= CALM_SECONDS * 2 && sinceScreen >= GIFT_GAP && !celebrations.active) {
       dailyPending = false;
@@ -759,6 +761,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   function update(dt: number, view: RenderView): void {
     travel.update();
+    // a new bench is unveiled in its own moment: until then the old one stays
+    if (celebrations.oldEra !== null) view.era = celebrations.oldEra;
     fromReward = false;
     sessionAge += dt;
     if (!insetCache) measure();
@@ -833,8 +837,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       }
       case 'unlock-tier':
-        celebrations.push({ kind: 'tier', tier: e.tier }, inMenu);
-        travel.expectCard();
+        // the journey there comes first, then what the place brings; a place seen before (prestige) needs no card
+        if (!engine.state().tips.includes(arrivalTip(e.tier))) celebrations.push({ kind: 'tier', tier: e.tier }, true);
         break;
       case 'select-tier':
         pop(banner, 1.12);
@@ -854,7 +858,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       }
       case 'level-up': {
         celebrations.push({ kind: 'level', level: e.level });
-        icoToast('level', trophyIcon(), `Level ${e.level}!`, 'Tap your badge to claim');
         pop(artisan, 1.3, 500);
         const at = centreIn(root, artisan);
         burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#2FE6C8'], 16, 52);
@@ -875,10 +878,13 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       case 'shelf-claim':
         celebrations.push({ kind: 'shelf-claim', tier: e.tier }, true);
         break;
-      case 'star-up':
-        icoToast('star', starIcon(), getTier(e.tier).place, `Mastery star ${e.stars} of 5`);
+      case 'star-up': {
+        // it flies from the rock into the plate of its place
+        const { geode } = stageNow();
+        if (e.tier === engine.state().selectedTier) flyIcons(fxLayer, { x: geode.x, y: geode.y }, centreIn(root, bannerStars.hidden ? banner : bannerStars), starIcon(), 1);
         pop(banner, 1.14);
         break;
+      }
       case 'goal-progress':
         objective.bump();
         break;
