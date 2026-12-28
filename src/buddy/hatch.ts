@@ -47,7 +47,9 @@ export interface HatchShow {
 /** From the nest to the middle, and how long the pictures may take before the general scene has to do. */
 const GATHER = 0.4;
 const PATIENCE = 3;
-const SKIP_AFTER = 1.5;
+const SKIP_AFTER = 0.6;
+/** A tap this soon is the second half of the tap on the nest. Any later one counts, even before the button is there. */
+const STRAY = 0.3;
 /** The card takes no tap this long, so that one meant for the scene does not close it. */
 const IGNORE = 0.45;
 const REPEAT_SECONDS = 1.6;
@@ -236,6 +238,8 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
   let sceneAge = -1;
   let seconds = 0;
   let cardAge = -1;
+  /** Tapped before the button came: it is pressed as soon as it does. */
+  let wish = false;
   let player: ScenePlayer | null = null;
   let figure: Figure | null = null;
   let stops: Array<() => void> = [];
@@ -310,6 +314,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     node.classList.add('is-playing');
     // the egg of his kind turns into his own in a breath of light; it is gone even where nothing may move
     travel.style.opacity = '0';
+    if (own && module.hatch.ownEgg) return;
     const gone = { duration: 300, easing: 'ease-out' } as const;
     animate(travel, [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.1)', opacity: 0 }], gone);
     if (!calm) animate(puff, [{ transform: 'scale(0.5)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.35 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: 480 });
@@ -391,7 +396,8 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     if (glow !== shone) flash.style.opacity = String((shone = glow));
     if (cardAge < 0) {
       if (skip.hidden && age > (o.again || o.repeat ? 0 : SKIP_AFTER)) skip.hidden = false;
-      if (sceneAge >= seconds) card();
+      if (wish && !skip.hidden) skip.click();
+      else if (sceneAge >= seconds) card();
       return;
     }
     cardAge += dt;
@@ -464,6 +470,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
       if (cardAge >= 0) {
         if (cardAge >= IGNORE) leave();
       } else if (!skip.hidden) skip.click();
+      else if (age > STRAY) wish = true;
     },
     end: leave,
   };

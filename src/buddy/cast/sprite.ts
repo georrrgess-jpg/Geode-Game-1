@@ -84,7 +84,7 @@ const sprite: BuddyModule = {
       }, { blink: BUD });
       /** Five notes, five pieces of the crack: how far each has run. */
       const notes = [0.3, 0.55, 0.8, 1.02, 1.22] as const;
-      const path = (t: number): number => 23 * easeInOut(span(t, 2.75, 2.93)) - 56 * easeInOut(span(t, 3.02, 3.24)) + 33 * easeInOut(span(t, 3.4, 3.62));
+      const path = (t: number): number => 20 * easeInOut(span(t, 2.75, 2.93)) - 42 * easeInOut(span(t, 3.02, 3.24)) + 22 * easeInOut(span(t, 3.4, 3.62));
 
       return play(s, {
         seconds: 4.4,
@@ -155,6 +155,8 @@ const sprite: BuddyModule = {
           const size = 0.86 + 0.14 * easeOutBack(open);
           if (cheer > 0) h.buddy(act, x, up, 'cheer', 'idle', cheer, t, size);
           else h.buddy(act, x, up, 'idle', 'blink', easeOutBack(open, 1.2) * (1 - hide), t, size, clamp((x - back) * 0.012, -0.2, 0.2));
+          // the glass goes as he grows in it, not from one picture to the next
+          h.pic('buddyhatch/sprite_glass', 0, y, 0, 1.05 + 0.2 * open, 1 + 0.1 * open, 1 - span(t, 2.14, 2.3));
           const lit = span(t, 3.5, 3.7) * (1 - span(t, 3.9, 4.3));
           if (lit > 0) {
             ctx.save();
