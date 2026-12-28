@@ -70,8 +70,10 @@ export interface Objective {
   bump(): void;
   /** Goals that have paid themselves: the bar stands full until told() turns it gold for a moment. */
   paid(news: PaidGoals): void;
-  /** The rock lies still: from here their prize leaves. The bar turns to the next goal when it has arrived. */
+  /** The rock lies still: from here their prize leaves. The bar turns to the next goal once it could be read. */
   told(): HTMLElement;
+  /** It is telling right now: a card that can wait lets it finish. */
+  readonly telling: boolean;
   /** What the bar, the stage badge and the dock should say now: one thing each (ask.ts). */
   ask(): Asks;
   /** The player has seen the hammer shop: its dot goes. */
@@ -84,8 +86,8 @@ export interface PaidGoals {
   icon: string;
   rewards: readonly Reward[];
 }
-/** How long the prize of a goal is under way, and the turn of the bar to the next one. */
-export const PAID_MS = 700;
+/** The bar stands gold until its line has been read, longer than its prize is under way; then it turns to the next goal. */
+const HOLD_MS = 1300;
 const FLIP_MS = 200;
 
 interface State {
@@ -318,10 +320,13 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       lookAt = 0;
     },
     told() {
-      turnAt = performance.now() + PAID_MS;
+      turnAt = performance.now() + HOLD_MS;
       lookAt = 0;
       update();
       return reward;
+    },
+    get telling() {
+      return !!news && turnAt > 0;
     },
     sawShop: () => visit('shop', engine),
     reset() {

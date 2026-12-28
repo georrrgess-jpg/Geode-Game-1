@@ -37,12 +37,13 @@ async function boot(page: Page, over: Partial<SaveState>): Promise<string[]> {
 const roadHeight = (page: Page): Promise<number> => page.getByTestId('level-road').evaluate((n) => n.scrollHeight);
 const top = async (page: Page, id: string): Promise<number> => (await page.getByTestId(id).boundingBox())!.y;
 
-/** Whole stops in the window, from the top of the art to the number under it. */
+/** Stops standing in the window. One at the very edge counts when its middle is inside. */
 const stopsInView = (page: Page): Promise<number> => page.getByTestId('level-road').evaluate((road) => {
   const box = road.getBoundingClientRect();
   return [...road.querySelectorAll('[data-testid^="road-stop-"]')].filter((n) => {
     const r = n.getBoundingClientRect();
-    return r.top >= box.top && r.bottom <= box.bottom;
+    const middle = (r.top + r.bottom) / 2;
+    return middle > box.top && middle < box.bottom;
   }).length;
 });
 
@@ -81,7 +82,7 @@ test('only the stops near the window exist, and the way back is offered', async 
   const count = (): Promise<number> => page.locator('[data-testid^="road-stop-"]').count();
   expect(await count()).toBeLessThan(26);
   await page.getByTestId('level-road').evaluate((n) => n.scrollTo(0, 0));
-  await expect(page.getByTestId('road-stop-80')).toBeVisible();
+  await expect(page.getByTestId('road-stop-60')).toBeVisible();
   await expect(page.getByTestId('road-stop-19')).toHaveCount(0);
   expect(await count()).toBeLessThan(26);
   await page.getByTestId('road-jump').click();

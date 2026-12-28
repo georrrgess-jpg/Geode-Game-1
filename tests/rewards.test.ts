@@ -150,13 +150,13 @@ describe('goals', () => {
     expect(h.stored().goals).toHaveLength(3);
   });
 
-  it('makes every fifth goal a big one that pays about three times as much and waits to be collected', () => {
+  it('makes every fifth goal a big one that pays like the others and waits to be collected', () => {
     const big = Array.from({ length: 60 }, (_, i) => i).filter(isBigGoal);
     expect(big[0]).toBeGreaterThanOrEqual(10);
     big.slice(1).forEach((n, i) => expect(n - big[i]!).toBe(5));
-    // the same kind of goal a lap apart, once big and once small
+    // the pay follows the ladder of its kind alone (tests/pacing.test.ts hangs on it): no less than the same goal a lap before
     const pay = (i: number): number => goalFor(i, 3, 5000, 5000).rewards[0]!.amount;
-    for (const i of big) if (goalFor(i, 3).type === goalFor(i + 12, 3).type) expect(pay(i) / pay(i + 12)).toBeGreaterThan(1.7);
+    for (const i of big.filter((n) => n >= 15)) expect(pay(i)).toBeGreaterThanOrEqual(pay(i - 12));
     const at = big[0]!;
     const def = goalFor(at, 1);
     expect(def.big).toBe(true);

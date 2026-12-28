@@ -365,10 +365,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     }));
   }
 
+  /** A menu or a scene stands in front of the bench. */
+  const benchHidden = (): boolean =>
+    !!drawers.kind || digScreen.open || titanScreen.open || vaultScreen.open || vaultEntry.introOpen || rewards.active || celebrations.active || titleUp();
   /** Announcements wait while something else has the player's attention. */
-  const covered = (): boolean =>
-    !!drawers.kind || digScreen.open || titanScreen.open || vaultScreen.open || vaultEntry.introOpen || rewards.active || celebrations.active || titleUp() ||
-    engine.state().tutorial < TUTORIAL_DONE;
+  const covered = (): boolean => benchHidden() || engine.state().tutorial < TUTORIAL_DONE;
 
   function showToast(item: Toast): void {
     toastHost.textContent = '';
@@ -399,7 +400,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
    * their prize back until the line that explains it can be read. Several become one line.
    */
   const goalNews = { titles: [] as string[], icon: '', prizes: [] as Reward[], coins: 0, gems: 0, age: 0 };
-  /** The purse waits no longer than this for its line: a player who strikes without a pause leaves no quiet moment. */
+  /** The purse waits no longer than this for its line: a player who strikes without a pause leaves no quiet moment.
+   *  Time behind a menu or a scene does not count, as the line could not be read there. */
   const GOAL_HOLD = 8;
 
   function goalPaid(rewards: readonly Reward[]): void {
@@ -676,7 +678,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const hold = title || breather > 0;
     const calm =
       !hold && !drawers.kind && !digScreen.open && !titanScreen.open && !vaultScreen.open && !vaultEntry.introOpen && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
-      !view.recutOffer && !view.recut && !view.feverActive;
+      !view.recutOffer && !view.recut && !view.feverActive && !objective.telling;
     calmFor = calm ? calmFor + dt : 0;
     if (celebrations.active || rewards.active) sinceScreen = 0;
     else sinceScreen += dt;
@@ -757,8 +759,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const s = engine.state();
     if (!rewards.holding) {
       settleAloft(dt);
-      if ((goalNews.age += dt) > GOAL_HOLD || drawers.kind) goalNews.coins = goalNews.gems = 0;
-      if (goalNews.titles.length && !drawers.kind && (view.phase === 'IDLE' || goalNews.age > GOAL_HOLD)) tellGoal();
+      const unseen = goalNews.titles.length > 0 && benchHidden();
+      if (!unseen) goalNews.age += dt;
+      if (goalNews.age > GOAL_HOLD || drawers.kind) goalNews.coins = goalNews.gems = 0;
+      // a scene about to start goes first, or it would cover the bar halfway through its line
+      const quiet = view.phase === 'IDLE' && !root.hasAttribute('data-reveal-pending');
+      if (goalNews.titles.length && !unseen && (quiet || goalNews.age > GOAL_HOLD)) tellGoal();
       roll(coins, Math.max(0, s.coins - aloft.coins - goalNews.coins), dt);
       roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems), dt);
     }

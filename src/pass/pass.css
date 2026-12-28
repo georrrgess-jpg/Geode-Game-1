@@ -93,10 +93,21 @@
 .ps-paid b { font-family: var(--display); font-weight: 400; font-size: var(--t16); }
 #hud .ps-card .kb-quiet { display: block; margin: 4px auto 0; color: var(--parchment-ink); }
 
+@container shell (max-height: 700px) {
+  .ps-tab { gap: 8px; }
+  .ps-shelf { height: 222px; }
+  #hud .ps-shelf .ps-tile { top: 26px; }
+}
 @container shell (max-height: 600px) {
   .ps-tab { gap: 6px; }
-  .ps-shelf { height: 200px; }
-  .ps-shelf .ps-tile { top: 20px !important; }
+  .ps-head { min-height: 84px; }
+  .ps-case { width: 80px; height: 80px; }
+  /* a lower tile, not one higher up: its crest needs the room above it */
+  .ps-shelf { height: 172px; }
+  .ps-plank { height: 52px; }
+  #hud .ps-shelf .ps-tile { top: 20px; height: 148px; transform-origin: 50% 100px; }
+  .ps-dish { height: 100px; }
+  .ps-num { bottom: 5px; }
   .ps-chosen { min-height: 104px; padding-block: 2px; }
   .ps-stand { height: 98px; }
   .ps-prize { width: 74px; height: 74px; }
@@ -107,7 +118,9 @@
 }
 @container shell (max-height: 540px) and (min-width: 500px) {
   .ps-tab { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px; }
-  .ps-side { display: flex; flex-direction: column; gap: 6px; }
+  .ps-side { display: flex; flex-direction: column; gap: 4px; }
+  .ps-head { min-height: 76px; }
+  .ps-case { width: 72px; height: 72px; }
   .ps-main { order: 0; }
   .ps-shelf { margin: 0; border-radius: 12px; }
 }

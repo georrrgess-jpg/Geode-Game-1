@@ -310,8 +310,8 @@
 /* a goal has paid itself: gold, a flash as it turns, until the next one comes round */
 .objective.is-paid .goal-face { background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.1) 46%, transparent 48%), linear-gradient(180deg, #ffd873, #ffb92e 60%, #d9820f); color: var(--ink); }
 .objective.is-paid :is(.obj-top small, .obj-text, .obj-reward em) { color: var(--ink); text-shadow: none; }
-.objective.is-paid .goal-pill::before { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: 15px; background: #fffbe6; opacity: 0; animation: obj-paid 0.4s ease-out; pointer-events: none; }
-@keyframes obj-paid { from { opacity: 0.9; } to { opacity: 0; } }
+.objective.is-paid .goal-pill::before { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: 15px; background: #fffbe6; opacity: 0; animation: obj-paid 0.18s ease-out; pointer-events: none; }
+@keyframes obj-paid { from { opacity: 0.6; } to { opacity: 0; } }
 .objective .obj-act { flex: none; min-width: 68px; height: 100%; min-height: 44px; padding: 0 9px; font-size: 17px; }
 #hud .objective .obj-act.pressable.is-down { translate: 0 3px; }
 

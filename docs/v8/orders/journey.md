@@ -84,3 +84,5 @@ E2E_PORT=4360 npx playwright test <your specs>
 - Each gate needs 136 px with the seam in its middle, not 72: the stops, gates and master road take 7,488 px, not 6,976. Fixed from the first frame, never growing.
 - Draw order: lands, road, mist, gate, stops. The road is at x 195 (of 390) within 55 px of every seam.
 - Prizes large enough to read; no boxes of text over the lands: let the pictures be seen.
+
+**New end: everything finished by 04:15 UTC.** Fewer things, finished well. Do not re-read big pictures or logs.

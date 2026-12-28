@@ -182,12 +182,11 @@ const templateOf = (index: number): { t: Template; lap: number } =>
 
 const roundCount = (raw: number): number => (raw < 20 ? Math.floor(raw + 1e-9) : Math.round(raw / 5) * 5);
 
-/** Every fifth goal is a big one, once the first ten minutes with their own goals are over. */
+/**
+ * Every fifth goal is a big one, once the first ten minutes with their own goals are over: a medal, a scene, taken by hand.
+ * It pays what any goal pays. Shifting pay from the small ones to it moved places and idle minutes out of the pacing windows.
+ */
 export const isBigGoal = (index: number): boolean => index >= 12 && index % 5 === 2;
-const BIG_PAY = 2.1;
-/** What the big ones pay more, the four others between them pay less: an hour of goals is worth what it was. */
-const SMALL_PAY = 0.7;
-const goalShare = (index: number): number => (isBigGoal(index) ? BIG_PAY : index >= 8 ? SMALL_PAY : 1);
 
 /**
  * Goal number `index` (0, 1, 2 ...) as handed out at `tier`. `aim` is the crack worth a coin goal's
@@ -207,10 +206,9 @@ export function goalFor(
     : t.type === 'upgrade' && lap >= UPGRADE_GOAL_EASES ? 4
     : count,
   );
-  const share = goalShare(index);
   const rewards: Reward[] = t.coinCracks
-    ? [priced(coins((t.coinCracks * count * share) / t.target), pay)]
-    : [gems(Math.floor(((t.gems ?? 5) + (t.gemGrow ?? 0) * steps) * share + 1e-9))];
+    ? [priced(coins((t.coinCracks * count) / t.target), pay)]
+    : [gems(Math.floor((t.gems ?? 5) + (t.gemGrow ?? 0) * steps + 1e-9))];
   return { type: t.type, target, title: goalTitle(t.type, target), rewards, ...(isBigGoal(index) && { big: true }) };
 }
 

@@ -5,11 +5,11 @@
  *   npx playwright test goals
  */
 import { expect, test, type Page } from '@playwright/test';
-import { TUTORIAL_DONE, rewardCoins } from '../../src/game/balance';
+import { HAMMER_LOOK_LEVELS, TUTORIAL_DONE, rewardCoins } from '../../src/game/balance';
 import { goalFor, isBigGoal } from '../../src/data/rewards';
 import { QUEST_XP, questsFor, seasonOf, XP_PER_LEVEL } from '../../src/pass/data';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
-import type { GeodeDebug, SaveState } from '../../src/shared/types';
+import type { GeodeDebug, GoalState, SaveState } from '../../src/shared/types';
 
 const BIG = Array.from({ length: 30 }, (_, i) => i).find(isBigGoal)!;
 
@@ -65,6 +65,52 @@ test('a finished goal pays by itself and is replaced', async ({ page }) => {
   await expect.poll(() => coins(page)).toBe(rewardCoins(goalFor(0, 1).rewards[0]!.amount, 1));
   await expect.poll(async () => (await readSave(page)).goals[0]!.index).toBe(3);
   await expect(page.getByTestId('goal-claim-0')).toHaveCount(0);
+});
+
+test('a goal and a new hammer from one purchase: the scene first, then the bar says what was paid', async ({ page }) => {
+  const index = Array.from({ length: 60 }, (_, i) => i).find((i) => i > 10 && !isBigGoal(i) && goalFor(i, 2).type === 'upgrade')!;
+  const next = HAMMER_LOOK_LEVELS.find((l) => l.level > 5)!.level;
+  const { target } = goalFor(index, 2);
+  const errors = await boot(page, {
+    coins: 1e9, hammerLevel: next - 1, luckLevel: 5, unlockedTier: 2, selectedTier: 2, artisanLevel: 5, claimedLevels: [2, 3, 4, 5], totalCracks: 190,
+    // pinned as the game saves it: without its target an old, lower one would count and pay at once
+    goals: [{ index, tier: 2, progress: target - 1, target } as GoalState, { index: BIG + 1, tier: 2, progress: 0 }, { index: BIG + 2, tier: 2, progress: 0 }],
+    nextGoalIndex: 60,
+  });
+  // every frame, as the bar is gold for little more than a second
+  await page.evaluate(() => {
+    const seen = { text: '', under: 0, gold: 0, late: 0 };
+    Object.assign(window, { seen });
+    const look = (): void => {
+      const scene = !!document.querySelector('[data-testid="reveal"]');
+      const paid = document.querySelector<HTMLElement>('.objective.is-paid');
+      if (paid && scene) seen.under++;
+      if (paid && !scene) {
+        seen.gold ||= performance.now();
+        seen.text = paid.textContent ?? '';
+        seen.late = performance.now();
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  type Seen = { text: string; under: number; gold: number; late: number };
+  const seen = (): Promise<Seen> => page.evaluate(() => ({ ...(window as unknown as { seen: Seen }).seen }));
+  await press(page, 'upgrade-hammer');
+  await expect(page.getByTestId('reveal')).toBeVisible();
+  await page.waitForTimeout(2_000);
+  expect((await seen()).gold).toBe(0);
+  // a press during the forging only hurries it along
+  await expect(async () => {
+    await page.getByTestId('reveal-continue').click({ force: true, timeout: 500 });
+    await expect(page.getByTestId('reveal')).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+  await expect.poll(async () => (await seen()).text).toContain(goalFor(index, 2).title);
+  await expect(page.locator('.objective.is-paid')).toHaveCount(0);
+  const { under, gold, late } = await seen();
+  expect(under).toBe(0);
+  expect(late - gold, 'long enough to read').toBeGreaterThan(1_000);
+  expect(errors).toEqual([]);
 });
 
 test('Now: the finished rows are the buttons, once each, and the list stands still', async ({ page }) => {

@@ -383,22 +383,25 @@ export function createLevels(ctx: SheetContext): JourneyView {
     });
     stop.setAttribute('aria-label', `Level ${level}: ${s.name}${s.more.length ? `, ${s.more.join(', ')}` : ''}. ${
       state === 'ready' ? 'Collect it.' : state === 'collected' ? 'Collected.' : state === 'start' ? '' : 'Ahead.'}`);
-    if (s.hero && state !== 'collected') stop.append(el('i', 'jl-rays'));
-    stop.append(basePicture(s.base));
+    // (the button keeps its size when what stands on it shrinks)
+    const look = el('span', 'jl-look');
+    if (s.hero && state !== 'collected') look.append(el('i', 'jl-rays'));
+    look.append(basePicture(s.base));
     if (state === 'next') {
       const ring = el('span', 'jl-ring', '<svg viewBox="0 0 100 62" aria-hidden="true"><ellipse cx="50" cy="31" rx="46" ry="27" pathLength="100"/><ellipse class="r-fill" cx="50" cy="31" rx="46" ry="27" pathLength="100"/></svg>');
-      stop.append(ring);
+      look.append(ring);
     }
     if (state !== 'start') {
       const prize = prizePicture(s.art, 'jl-prize', s.own);
       const box = el('span', 'jl-prize-box');
       box.append(prize);
       if (s.base === 'crown' && s.art !== 'title') box.append(spriteImg(`rank/${RANKS.findIndex((r) => r.level === level) + 1}`, 'jl-mark'));
-      stop.append(box);
+      look.append(box);
     }
-    if (state === 'ready') stop.append(el('i', 'jl-glint'));
-    if (state === 'collected' || state === 'start') stop.append(el('span', 'jl-tick', state === 'start' ? '<b>1</b>' : checkIcon()));
-    else stop.append(el('b', 'jl-num', String(level)));
+    if (state === 'ready') look.append(el('i', 'jl-glint'));
+    if (state === 'collected' || state === 'start') look.append(el('span', 'jl-tick', state === 'start' ? '<b>1</b>' : checkIcon()));
+    else look.append(el('b', 'jl-num', String(level)));
+    stop.append(look);
     row.append(stop);
     if (state === 'collected' || state === 'start') return;
     const words = el('div', 'jl-words');
@@ -509,7 +512,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     if (card && Math.abs(card.at - top) > 60) hush();
   };
   /** Where you stand in the window: low, so what is ahead shows, but over what floats at the foot. */
-  const stand = (): number => Math.min(high * 0.7, high - 150);
+  const stand = (): number => Math.min(high * 0.7, high - 180);
   const railHigh = (): number => high - 24;
 
   const meSpot = (): Spot => {
