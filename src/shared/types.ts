@@ -458,6 +458,8 @@ export type GameEvent =
     type: 'titan-result'; tier: number; rank: TitanRank; won: boolean; medal: TitanMedal; newMedal: boolean;
     score: number; rewards: Reward[];
   }
+  /** The chest for a number of Titan stars was taken by hand. */
+  | { type: 'titan-stars'; rewards: Reward[] }
   | { type: 'radiant'; crystalId: string; isNew: boolean; coins: number }
   | { type: 'critter'; prize: Reward }
   /** The cart mole has set out across the bench. */

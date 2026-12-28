@@ -4,12 +4,13 @@
  */
 import type { Reward } from '../shared/types';
 import {
-  type Phase, RANK_COIN_PERCENT, rankPrize, RANKS, STAR_FLAMES, STAR_GEMS, TITAN_WAKE, titanFor, TITANS,
+  minuteCoins, type Phase, RANK_COIN_PERCENT, rankPrize, RANKS, REPLAY_MINUTES, REPLAYS_PAID, RESTLESS_MINUTES, STAR_FLAMES, STAR_GEMS,
+  STAR_PRIZES, TITAN_WAKE, titanFor, TITANS,
 } from './data';
 import { createDuel, type DuelResult } from './duel';
-import { lossAt, type StarKind, starBit, titanCode } from './save';
+import { lossAt, type StarKind, starBit, starCount, titanCode } from './save';
 import type {
-  DuelPaid, FightResult, TitanController, TitanDef, TitanDuel, TitanEntry, TitanMedal, TitanRank, TitanSave,
+  DuelPaid, FightResult, RestlessView, TitanController, TitanDef, TitanDuel, TitanEntry, TitanMedal, TitanRank, TitanSave,
 } from './types';
 
 export interface TitanDeps {
@@ -17,8 +18,12 @@ export interface TitanDeps {
   /** Cracks made at a place. */
   cracks(tier: number): number;
   unlockedTier(): number;
+  /** The player's local day, as 2026-01-31, or '' if the clock cannot be read. */
+  today(): string;
   /** A fight is over and written down: pay, announce and save. */
   finish(tier: number, result: FightResult, newMedal: boolean, rewards: Reward[]): void;
+  /** The chest for the stars is taken by hand: pay, announce and save. */
+  chest(rewards: Reward[]): void;
 }
 
 export interface TitanWoke {
@@ -32,6 +37,20 @@ export interface TitanModel extends TitanController {
   /** 0.05 for every rank II and rank III beaten. */
   coinBonus(): number;
 }
+
+/** A clock set back by more than a trip across the world starts a new day after all. */
+const CLOCK_SLACK_MS = 2 * 86_400_000;
+const dayNumber = (day: string): number => Math.round(Date.parse(day) / 86_400_000);
+/** Days in a row land far apart. */
+const scatter = (n: number): number => {
+  const x = Math.imul(n ^ (n >>> 7), 0x9e3779b1) >>> 0;
+  return (x ^ (x >>> 15)) >>> 0;
+};
+const addTo = (rewards: Reward[], more: Reward): void => {
+  const same = rewards.find((x) => x.kind === more.kind);
+  if (same) same.amount += more.amount;
+  else rewards.push(more);
+};
 
 export function createTitans(deps: TitanDeps): TitanModel {
   let current: TitanDuel | null = null;
@@ -83,6 +102,37 @@ export function createTitans(deps: TitanDeps): TitanModel {
     };
   }
 
+  const starsAll = (): number => TITANS.reduce((n, t) => n + starCount(deps.data().stars[t.tier - 1] ?? 0), 0);
+  const chestWaits = (): boolean => !deps.data().starChest && starsAll() >= STAR_PRIZES[0];
+  const newest = (): number => deps.unlockedTier();
+
+  /**
+   * Today's restless Titan: one of those awake, never the one before it. Reading it changes nothing; a crack or a
+   * fight writes it down, and then one that wakes during the day changes nothing either. Null on a clock that
+   * cannot be read.
+   */
+  function todays(): Pick<TitanSave, 'restlessDay' | 'restlessTier' | 'restlessPaid' | 'replays'> | null {
+    const { restlessDay: last, restlessTier: before, restlessPaid, replays } = deps.data();
+    const day = deps.today();
+    if (!day) return null;
+    const fresh = last === '' || day > last || Date.parse(last) - Date.parse(day) > CLOCK_SLACK_MS;
+    if (!fresh && before && fights(before)) return { restlessDay: last, restlessTier: before, restlessPaid, replays };
+    const awake = TITANS.map((t) => t.tier).filter((tier) => fights(tier) !== null);
+    const pool = awake.length > 1 ? awake.filter((tier) => tier !== before) : awake;
+    const restlessDay = fresh ? day : last;
+    const restlessTier = pool[scatter(dayNumber(restlessDay)) % pool.length];
+    return restlessTier ? { restlessDay, restlessTier, restlessPaid: fresh ? 0 : restlessPaid, replays: fresh ? 0 : replays } : null;
+  }
+  function keepToday(): boolean {
+    const now = todays();
+    if (now) Object.assign(deps.data(), now);
+    return !!now;
+  }
+  function restless(): RestlessView | null {
+    const now = todays();
+    return now && { tier: now.restlessTier, done: now.restlessPaid > 0, coins: minuteCoins(RESTLESS_MINUTES, newest()).amount };
+  }
+
   /** The save may have been wiped or replaced under the fight. */
   const stands = (tier: number, rank: TitanRank): boolean =>
     tier <= deps.unlockedTier() && missing(tier, rank) === 0 && beaten(tier) >= rank - 1;
@@ -115,19 +165,36 @@ export function createTitans(deps: TitanDeps): TitanModel {
       }
       save.best[i] = Math.max(save.best[i] ?? 0, r.score);
     }
+    const today = won && keepToday();
     if (newMedal) save.medals[i] = stage;
     const rewards = newMedal ? rankPrize(tier, stage).rewards : [];
     if (newStars.length > 0) {
       // One chip for all gems: the prize of stage 2 and the stars together.
-      const amount = newStars.length * STAR_GEMS;
-      const gems = rewards.find((x) => x.kind === 'gems');
-      if (gems) gems.amount += amount;
-      else rewards.push({ kind: 'gems', amount });
+      addTo(rewards, { kind: 'gems', amount: newStars.length * STAR_GEMS });
+    }
+    let calm = false; // it brought today's coins of the restless one
+    let dry = false;
+    if (today) {
+      if (tier === save.restlessTier && !save.restlessPaid) {
+        save.restlessPaid = 1;
+        calm = true;
+        addTo(rewards, minuteCoins(RESTLESS_MINUTES, newest()));
+      } else if (!newMedal) {
+        dry = save.replays >= REPLAYS_PAID;
+        if (!dry) {
+          save.replays++;
+          addTo(rewards, minuteCoins(REPLAY_MINUTES, newest()));
+        }
+      }
+    }
+    if (won && chestWaits()) {
+      save.starChest = 1;
+      rewards.push({ kind: 'chest', amount: 1 });
     }
     deps.finish(tier, {
       won, rank: stage, medal: won ? stage : 0, score: r.score, perfect: r.perfect, good: r.good, hurt: r.hurt, fooled: r.fooled,
     }, newMedal, rewards);
-    return { newMedal, newStars, rewards };
+    return { newMedal, newStars, rewards, restless: calm, dry };
   }
 
   /** True the first time only. */
@@ -140,11 +207,20 @@ export function createTitans(deps: TitanDeps): TitanModel {
   }
 
   return {
-    view: () => ({ titans: TITANS.map(entry), coinBonus: coinBonus() }),
+    view: () => ({
+      titans: TITANS.map(entry), coinBonus: coinBonus(), stars: starsAll(), chestWaits: chestWaits(), restless: restless(),
+    }),
+    takeChest() {
+      if (!chestWaits()) return false;
+      deps.data().starChest = 1;
+      deps.chest([{ kind: 'chest', amount: 1 }]);
+      return true;
+    },
     coinBonus,
     crack(tier) {
       const first = !cracked;
       cracked = true;
+      keepToday();
       for (const def of TITANS) {
         const rank = nextRank(def.tier);
         if (!rank || fights(def.tier) !== rank) continue;
@@ -171,6 +247,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
         // Leaving during the entrance is no attempt.
         if (!counted && view.act !== 'enter') {
           counted = true;
+          keepToday();
           const { attempts: tries } = deps.data();
           tries[tier - 1] = (tries[tier - 1] ?? 0) + 1;
           announce(tier, stage);

@@ -28,6 +28,25 @@ export const FIRST_WIN_CRACKS = [300, 600, 700, 1800, 2000, 2000, 3200, 4700] as
 export const STAR_GEMS = 10;
 /** Flames left at the end that make the second star. */
 export const STAR_FLAMES = 3;
+/** Three stars for each of three stages, over all eight. */
+export const STARS_ALL = 72;
+/** At so many stars: a chest, gold frames in the hall, a lantern with a colour for each flame. Only the first is a payment. */
+export const STAR_PRIZES = [24, 48, 72] as const;
+
+/**
+ * What a fought minute pays at each place, in plain cracks there: half of what a minute at the bench brings as the
+ * place opens. At the whole of it a simulated player with one restless win in two hours, 75 seconds each, opened the
+ * sixth place minutes too early; at half he opens every place in its window.
+ */
+const MINUTE = [25, 50, 58, 150, 167, 167, 267, 392, 400] as const;
+/** The first win of the day over the restless Titan, and any other win over a stage already beaten, in fought minutes at the newest place. */
+export const RESTLESS_MINUTES = 3;
+export const REPLAY_MINUTES = 1;
+/** So many of the others pay in one day. */
+export const REPLAYS_PAID = 3;
+export const minuteCoins = (minutes: number, place: number): Reward =>
+  crackCoins(minutes * MINUTE[Math.max(1, Math.min(MINUTE.length, place)) - 1]!, place);
+
 /** Losses in a row at a stage from which slower blows are offered. */
 export const SLOWER_AFTER = 2;
 
