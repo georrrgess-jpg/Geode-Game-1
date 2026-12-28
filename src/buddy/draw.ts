@@ -398,6 +398,8 @@ export function extentOf(m: BuddyModule): Extent {
     m.parts.forEach(({ box: [x, y, w, h] }, i) => {
       if (!seen[i] || light[i]) return;
       const at = i * 6;
+      // parked away because it is not shown now
+      if (Math.abs(matrix[at + 4]!) > 1500 || Math.abs(matrix[at + 5]!) > 1500) return;
       for (const px of [x, x + w]) {
         for (const py of [y, y + h]) {
           e!.left = Math.min(e!.left, matrix[at]! * px + matrix[at + 2]! * py + matrix[at + 4]!);

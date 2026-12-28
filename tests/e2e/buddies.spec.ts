@@ -1,6 +1,7 @@
 /** The buddies' page, the egg on the nest and the hatching, at the sizes where something could be cut. */
 import { expect, test, type Page } from '@playwright/test';
 import { BUDDIES } from '../../src/buddy/roster';
+import { getTier } from '../../src/data/catalog';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 
@@ -211,3 +212,44 @@ test('it is still a hatching without pictures and without motion', async ({ page
   await press(page, 'reveal-continue');
   await toPage(page);
 });
+
+test('hello is said once, for four seconds, in the right words, and only for a first buddy', async ({ page }) => {
+  const whom = BUDDIES.find((b) => b.whom === 'her' || /\bher\b/i.test(`${b.blurb} ${b.trick}`))!;
+  const alone = { lead: whom.id, owned: { [whom.id]: { rocks: 0, seen: true } } };
+  const hello = page.getByText('Meet your buddy');
+  // every other lesson has been heard, so nothing else can be in its way
+  const tips = ['vault-intro', 'recut', 'fever', 'mole', 'mega', 'golden', 'pattern', 'chest', 'goal', 'road', 'map', 'hammers', 'hire', 'fortune', 'shelf',
+    'skills', 'mastery', 'stars', 'trait-studded', 'trait-volatile', 'trait-armored', 'trait-twin'];
+  await boot(page, alone, [390, 745], { chiselLevel: 3, tips });
+  await expect(hello).toBeVisible();
+  await expect(page.getByText(/^Her chips pay up to/)).toBeVisible();
+  await expect(hello).toBeHidden({ timeout: 6000 });
+  await boot(page, { owned: { pip: { rocks: 9, seen: true }, golem: { rocks: 9, seen: true } } }, [390, 745], { chiselLevel: 3, tips });
+  await page.waitForTimeout(2000);
+  await expect(hello).toBeHidden();
+  await boot(page, {}, [390, 745], { chiselLevel: 6, tips });
+  await page.waitForTimeout(2000);
+  await expect(hello).toBeHidden();
+});
+
+for (const [w, h] of [[320, 568], [390, 745], [430, 932]] as const) {
+  test(`the hammer on the way to the next place never walks over the words at ${w}x${h}`, async ({ page }) => {
+    await boot(page, {}, [w, h], { unlockedTier: 2, selectedTier: 2, coins: 0 });
+    const closest = await page.evaluate(async (cost) => {
+      const node = document.querySelector<HTMLElement>('.next-strip')!;
+      const [words, lane, walker, pic] = ['b', '.ns-lane', '.ns-walker', '.ns-pic'].map((q) => node.querySelector<HTMLElement>(q)!) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+      lane.style.transition = 'none';
+      let least = Infinity;
+      for (let i = 0; i <= 100; i++) {
+        if (i) window.__GEODE_DEBUG__!.grantCoins(cost / 100);
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        const [a, b, c] = [range.getBoundingClientRect(), walker.getBoundingClientRect(), pic.getBoundingClientRect()];
+        least = Math.min(least, Math.max(b.left - a.right, a.left - b.right), c.left - a.right);
+      }
+      return least;
+    }, getTier(3).unlockCost);
+    expect(closest).toBeGreaterThan(1);
+  });
+}

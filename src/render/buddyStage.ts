@@ -245,7 +245,7 @@ function shaded(b: Behind, own: boolean, shut: boolean): HTMLCanvasElement {
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-atop';
-    c.fillStyle = 'rgba(38,20,12,0.4)';
+    c.fillStyle = 'rgba(38,20,12,0.16)';
     c.fillRect(0, 0, w, h);
   });
 }
@@ -273,12 +273,15 @@ function dress(b: Behind, view: RenderView, i: number, size: number, dpr: number
 
 function drawHelpers(ctx: Ctx, view: RenderView, stage: Stage): void {
   const dpr = dprOf(ctx);
-  const n = Math.min(behind.length, view.buddyCount - 1);
+  const n = Math.min(stage.helpers.length, view.buddyCount - 1);
   for (let i = 0; i < n; i++) {
     const at = stage.helpers[i]!;
     const b = behind[i]!;
     dress(b, view, i, at.size, dpr);
     if (!b.open) continue;
+    // his perch: the lead's foot plate, half as big
+    const plate = at.size * 0.9;
+    ctx.drawImage(basePlate(plate * 2, dpr), at.x - plate / 2, at.y - 4, plate, 9);
     const still = calm();
     const m = moods[i + 1]!;
     const hop = hops[i]! < 0.4 && !still ? Math.sin((hops[i]! / 0.4) * Math.PI) * at.size * 0.3 : 0;

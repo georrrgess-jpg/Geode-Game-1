@@ -214,6 +214,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     measure();
     if (player && playing) player.dispose();
     Object.assign(base, geometry());
+    clearButtons();
     if (player && playing) {
       // the scene was built for the old size: build it again and go on from the same moment
       player = playing();
@@ -448,6 +449,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     pip.classList.add('is-on');
     line.textContent = `Star ${now}: ${STAR_LOOK[now - 1]}`;
     line.classList.add('is-up');
+    clearButtons();
     text.classList.toggle('is-gilded', now >= maxStars(find.skin.id));
     sound.ui('starLand');
     animate(pip, [{ transform: 'scale(1.8)' }, { transform: 'scale(0.86)', offset: 0.55 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
@@ -473,6 +475,19 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     return line;
   }
 
+  /** The words of a copy are the longest: they are lifted until they end clear of the buttons, which may still be on their way. */
+  function clearButtons(): void {
+    const text = content.querySelector<HTMLElement>('.vo-text');
+    if (!text?.querySelector('.vo-told')) return;
+    let row = content.querySelector<HTMLElement>('.vo-actions');
+    const stand = row ? null : el('div', 'vo-actions', '<i class="vo-btn"></i>');
+    if (stand) content.append((row = stand));
+    text.style.marginTop = '';
+    const over = text.offsetTop + text.offsetHeight + (beside ? new DOMMatrix(getComputedStyle(text).transform).f : 0) + 12 - row!.offsetTop;
+    if (over > 0) text.style.marginTop = `${-Math.ceil(over)}px`;
+    stand?.remove();
+  }
+
   async function words(find: Find, passing = false): Promise<void> {
     over = !passing;
     hint.hidden = true;
@@ -490,11 +505,13 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
       ? `<span class="vo-tag">Copy ${find.copies}, ${dustImg()}+${find.dust} dust</span>`
       : '<span class="vo-tag is-new">New</span>'));
     if (find.duplicate) {
+      // the stars and the dust share a line wherever both fit on it
+      const told = el('div', 'vo-told');
       text.append(
         el('span', 'vo-stars', starRow(had, maxStars(find.skin.id)), 'vault-result-stars'),
-        el('p', 'vo-next', starLine(find.skin.id, find.copies - 1)),
-        dustLine(find),
+        told,
       );
+      told.append(el('p', 'vo-next', starLine(find.skin.id, find.copies - 1)), dustLine(find));
     }
     // the rarest name was burnt in by its scene, with its odds: both stand there already
     const burnt = find.rarity === 'PRIMORDIAL' && !isCopy(find);
@@ -503,6 +520,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     if (burnt && !find.duplicate && !o.replay) text.append(el('p', 'vo-next is-told', primordialLine()));
     if (o.replay) text.querySelector('.vo-line')?.remove();
     content.replaceChildren(text);
+    clearButtons();
     if (!spoke) sound.ui(CUE[find.rarity]);
     // the dust of a copy runs into its meter
     if (isCopy(find) && find.dust > 0 && !passing) sound.ui('dustPour');
@@ -609,6 +627,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
         row.appendChild(button(`vo-btn is-${c.look}`, c.html, c.id, () => c.pick()));
       }
       content.appendChild(row);
+      clearButtons();
       animate(row, [{ transform: 'translateY(24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, fill: 'backwards', easing: 'cubic-bezier(.2,.9,.3,1.1)' });
       row.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     },
