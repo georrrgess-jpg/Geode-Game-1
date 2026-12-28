@@ -38,9 +38,9 @@ const CHUNKS = ['chunk1', 'chunk2', 'chunk3', 'chunk4', 'chunk5', 'chunk6', 'chu
 
 /** An icicle of the King's hangs in the air until this long before it lands. */
 const SHOOT = 0.26;
-/** Where the two hang, by their upper ends, and how large. */
-const ICE_X = [-38, -30] as const;
-const ICE_Y = [-80, -102] as const;
+/** Where the two hang, by their upper ends, and how large: the second one clear of his crown, also while he leans. */
+const ICE_X = [-38, -35] as const;
+const ICE_Y = [-80, -118] as const;
 const ICE_SMALL = 0.8;
 /** Where icicle `n` of a pair is: x, y of its upper end, turn, scale. It grows, turns its tip to the player, then shoots. */
 export function icicleAt(m: MoveView, n: number, out: { x: number; y: number; turn: number; scale: number }): void {
