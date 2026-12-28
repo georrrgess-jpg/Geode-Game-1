@@ -6,6 +6,7 @@ Heads are modelled around their own centre with the striking face towards -x.
 
     python art/skins.py [skin ...] [--samples N] [--export-only] [--sheet PATH]
 """
+import tempfile
 import json
 import math
 import os
@@ -22,7 +23,7 @@ import rig  # noqa: E402
 import hammers_lib as L  # noqa: E402
 from skins_lib import *  # noqa: E402,F401,F403
 
-SCRATCH = os.environ.get('SKIN_SCRATCH', '/tmp/claude-0/s/834942362517/scratchpad/skins')
+SCRATCH = os.environ.get('SKIN_SCRATCH', os.path.join(tempfile.gettempdir(), 'skins'))
 RAW = os.path.join(SCRATCH, 'raw')
 OUT = os.path.join(rig.ASSETS, 'skins')
 META_TS = os.path.join(rig.ROOT, 'src', 'vault', 'skinMeta.ts')
