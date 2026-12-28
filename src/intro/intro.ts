@@ -15,9 +15,9 @@ import type { Engine, Rarity, SoundSystem } from '../shared/types';
 import { HAND } from '../tutorial/hand';
 import { BEAT, BLOWS, BREATH, drawFilm, drawSparks, OPEN, SLAM, WIND, type FilmFrame } from './film';
 import { buildLogo, type Logo } from './logo';
-import { bakeView, fitRoom, type Room } from './room';
+import { bakeView, fitRoom, HEART_CUP, type Room } from './room';
 import { clamp, WARM_LIGHTS } from './scene';
-import { drawGiving, drawTitle, PLAY_HIT, shelfOf, titleLayout, titlePictures, touchedAt, warmLead, type TitleLayout, type TitleWho } from './title';
+import { drawGiving, drawTitle, logoFoot, PLAY_HIT, shelfOf, titleLayout, titlePictures, touchedAt, warmLead, type TitleLayout, type TitleWho } from './title';
 
 export interface Intro {
   /**
@@ -97,14 +97,14 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
   const found = CRYSTALS.filter((c) => (save.discovered[c.id] ?? 0) > 0);
   const who: TitleWho = {
     tier: save.selectedTier, skin: save.vault.worn, hammer: hammerVisual(save.hammerLevel, save.equippedHammer),
-    lead: view.lead ?? null, buddyForm: view.buddyForm, buddyCount: view.buddyCount,
+    lead: view.lead ?? null, buddyForm: view.buddyForm, buddyCount: view.buddyCount, leadStep: view.wear?.[0] ?? 0,
     best: found.sort((a, b) => (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) || b.tier - a.tier).slice(0, 5).map((c) => c.id),
     chest: returning && engine.chest().ready > 0,
   };
   const shelf = shelfOf(who);
-  /** While the film runs the last cup is still empty. */
+  /** While the film runs the crystal's cup is still empty. */
   const filmShelf = [...shelf];
-  filmShelf[filmShelf.length - 1] = null;
+  filmShelf[HEART_CUP] = null;
 
   const next = view.nextPlace ?? null;
   const goal = next ? `${getTier(save.selectedTier).place}, ${Math.floor(clamp(next.share) * 100)}% to ${getTier(save.unlockedTier + 1).place}` : '';
@@ -203,6 +203,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
     if (before && before !== room) room.view = null;
     bakeView(room, who.tier);
     layout = titleLayout(room);
+    f.under = logoFoot(layout);
     if (titleReady) warmLead(ctx, layout, who);
     const { play: p, logo: words } = layout;
     const key = `${Math.round(words.w)}:${!!sprite('intro/title_logo-a')}:${fontReady}`;
@@ -267,7 +268,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
   const taps = [0, 1, 2].map(() => ({ x: 0, y: 0, at: -9 }));
   let tapNo = 0;
   const f: FilmFrame = {
-    time: 0, tilt: { x: 0, y: 0 }, calm, light: 1, lean: false, rattle: 0, poke: { what: 'none', cup: -1, age: 99 }, smash: -1, arrive: 99, logo: 1,
+    time: 0, tilt: { x: 0, y: 0 }, calm, light: 1, lean: false, under: 0, rattle: 0, poke: { what: 'none', cup: -1, age: 99 }, smash: -1, arrive: 99, logo: 1,
     u: 0, started: -1, blows: 0, hit: 99, swing: -1, open: -1,
   };
 

@@ -1,5 +1,5 @@
 /**
- * The hero art: eight places, four rarity dressings and the golden geode, with drop-in,
+ * The hero art: nine places, four rarities and the golden geode, with drop-in,
  * tremble, Mega-Geode and split states. The stones are 3D renders (art/geodes.py); light,
  * cracks and motion run per frame.
  */
@@ -13,12 +13,12 @@ import {
 } from './geodeUtil';
 import {
   type Fracture, type Geometry, type Material, type Piece, CUT, FLOOR, GOLD, MATERIALS, buildFracture, buildGeometry, lidEdge, pairs, tracePath,
-  traceTo, wedge,
+  traceCrack, wedge,
 } from './geodeShell';
 import { PRISM, RANK, TONES } from './geodeRarity';
 import {
   BOX_TOP, BOX_W, BOX_X, BURST_ROOT, type HalfLook, beamSprite, blit, burstSprite, chunkSprite, halfSprite, hasHalf,
-  lockedSprite, shellName, warmthOf,
+  lockedSprite, MOUTH_BOX, mouthSprite, shellName, tintSprite, warmthOf,
 } from './geodeSprites';
 import { META } from './geodeMeta';
 import { preloadSprites, sprite } from './sprites';
@@ -28,9 +28,15 @@ import { easeInOut, hash, shade } from './fxMath';
 import { glintSprite, litShell } from './stageLight';
 import { breakClock } from './fxBreak';
 import { shaftSprite } from './fxSprites';
-import { heartbeat, traitAura, traitFront, traitSkin, traitSplit, warmTrait } from './geodeTraits';
+import { heartbeat, traitAura, traitFront, traitArt, traitSkin, traitSplit, warmTrait } from './geodeTraits';
 
 const geometries = new Map<string, Geometry>();
+
+/**
+ * How much of the stage's light goes over the stone. The renders bring their own key light, rim and shade; at full
+ * strength the lamp's warm wash on top of that turns ice and iron grey.
+ */
+const STAGE_LIGHT = 0.34;
 
 // Split pose. Widest point stays about 1.6 r, including the spring overshoot.
 const HALF_SPREAD = 0.9;
@@ -53,11 +59,11 @@ const lookOf = (o: GeodeDrawOptions): Look => ({
   warmth: !o.look || Math.abs(o.look.hue) < 2 ? 0 : o.look.hue < 0 ? -1 : 1,
 });
 
-function geometry(tier: number, seed: number): Geometry {
-  const key = `${tier}|${seed}`;
+function geometry(tier: number, seed: number, twin = false): Geometry {
+  const key = `${tier}|${seed}|${twin ? 2 : 1}`;
   let v = geometries.get(key);
   if (!v) {
-    v = buildGeometry(getTier(tier).silhouette, getTier(tier).tier, seed);
+    v = buildGeometry(getTier(tier).silhouette, getTier(tier).tier, seed, twin);
     geometries.set(key, v);
     if (geometries.size > 32) geometries.delete(geometries.keys().next().value as string);
   }
@@ -72,6 +78,11 @@ const previewSeed = (tier: number): number => tier * 7919 + 17;
 /** The stone itself, around the current origin. A plain shaded stand-in until it has loaded. */
 function paintShell(ctx: Ctx, l: Look, r: number, on: GeodeDrawOptions | null = null): void {
   const img = sprite(shellName(l.tier, l.rarity, l.golden));
+  if (img && on?.trait === 'twin') {
+    const two = tintSprite(l.tier, l.rarity, l.golden, 'twin', bucket(r * dprOf(ctx)));
+    if (two) blit(ctx, two, r);
+    return;
+  }
   if (img) {
     // resampled once to the size it is drawn at: at rest it is then copied pixel for pixel
     const side = BOX_W * r * dprOf(ctx);
@@ -81,10 +92,10 @@ function paintShell(ctx: Ctx, l: Look, r: number, on: GeodeDrawOptions | null = 
     const lit = on?.look
       ? litShell(still, l.tier, on.look.mirror, on.splitAge === null && on.spawnAge > SPAWN_TIME + 0.3 && (on.hitAge ?? 9) > 0.5, on.time)
       : null;
-    if (!lit || lit.mix < 1) drawTrimmed(ctx, still, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
+    drawTrimmed(ctx, still, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
     if (lit) {
       const before = ctx.globalAlpha;
-      ctx.globalAlpha = before * lit.mix;
+      ctx.globalAlpha = before * lit.mix * STAGE_LIGHT;
       drawTrimmed(ctx, lit.img, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
       ctx.globalAlpha = before;
     }
@@ -118,10 +129,18 @@ function paintShellPart(ctx: Ctx, o: GeodeDrawOptions, l: Look, box: Piece['box'
   const side = BOX_W * o.r * dprOf(ctx);
   const sized = side <= img.naturalWidth * 1.25 ? scaledCopy(img, side, side) : img;
   const still = l.warmth && l.rarity === 'COMMON' && !l.golden ? warmthOf(sized, l.warmth) : sized;
-  const pic = (o.look && litShell(still, l.tier, o.look.mirror, false, o.time)?.img) || still;
-  const px = ((pic as HTMLImageElement).naturalWidth || pic.width) / BOX_W;
+  const lit = o.look ? litShell(still, l.tier, o.look.mirror, false, o.time)?.img : null;
   const [x0, y0, x1, y1] = box;
-  ctx.drawImage(pic, (x0 + BOX_X) * px, (y0 + BOX_TOP) * px, (x1 - x0) * px, (y1 - y0) * px, x0, y0, x1 - x0, y1 - y0);
+  const part = (pic: HTMLImageElement | HTMLCanvasElement): void => {
+    const px = ((pic as HTMLImageElement).naturalWidth || pic.width) / BOX_W;
+    ctx.drawImage(pic, (x0 + BOX_X) * px, (y0 + BOX_TOP) * px, (x1 - x0) * px, (y1 - y0) * px, x0, y0, x1 - x0, y1 - y0);
+  };
+  part(still);
+  if (!lit) return;
+  const before = ctx.globalAlpha;
+  ctx.globalAlpha = before * STAGE_LIGHT;
+  part(lit);
+  ctx.globalAlpha = before;
 }
 
 /** A Mega-Geode is the one held by straps; an armoured rock also takes two hits but is not one. */
@@ -218,6 +237,7 @@ function rarityMotes(ctx: Ctx, o: GeodeDrawOptions, l: Look): void {
 function shellLife(ctx: Ctx, o: GeodeDrawOptions, l: Look): void {
   const fx = META.fx[`${l.tier}-${l.golden ? 'golden' : l.rarity.toLowerCase()}`];
   if (!fx) return;
+  if (o.trait === 'twin') return; // its light runs along the waist: see geodeTraits
   const calm = reducedMotion();
   const t = o.time;
   ctx.save();
@@ -235,6 +255,8 @@ function shellLife(ctx: Ctx, o: GeodeDrawOptions, l: Look): void {
     for (const v of veins) {
       strokeLine(ctx, v, css(tone.glow, 0.05 + beat * 0.2), 0.085);
       strokeLine(ctx, v, css(tone.glow, 0.08 + beat * 0.32), 0.032);
+      // a soft light that follows the gap instead of one glow in the middle, which would bleach the crystals
+      for (let i = 1; i < v.length; i += 2) orb(ctx, v[i]![0], v[i]![1], 0.24, tone.glow, 0.06 + beat * 0.16);
     }
     if (!calm) {
       for (let i = 0; i < veins.length; i += 2) {
@@ -346,8 +368,8 @@ function applyPose(ctx: Ctx, o: GeodeDrawOptions, p: Pose): void {
   ctx.globalAlpha *= p.alpha;
 }
 
-/** A Mega keeps its own size; any other rock is a little larger or smaller than its kind. */
-const sizeOf = (o: GeodeDrawOptions): number => (o.look && !isMega(o) ? o.look.scale : 1);
+/** A Mega keeps its own size; any other rock is a little larger or smaller than its kind, and a volatile one is swollen. */
+const sizeOf = (o: GeodeDrawOptions): number => (o.look && !isMega(o) ? o.look.scale : 1) * (o.trait === 'volatile' ? 1.05 : 1);
 
 /** The same size and side for what stands upright on the resting line: the opened pieces and their trimmings. */
 function applyLook(ctx: Ctx, o: GeodeDrawOptions): void {
@@ -359,8 +381,8 @@ function applyLook(ctx: Ctx, o: GeodeDrawOptions): void {
 }
 
 function contactShadow(ctx: Ctx, x: number, y: number, w: number, a: number): void {
-  orb(ctx, x, y, w * 1.2, [26, 10, 30], a * 0.62, w * 0.23);
-  orb(ctx, x, y, w * 0.8, [20, 6, 24], a * 0.8, w * 0.12);
+  orb(ctx, x, y, w * 1.05, [38, 18, 8], a * 0.72, w * 0.18);
+  orb(ctx, x, y, w * 0.72, [30, 12, 6], a * 0.8, w * 0.1);
 }
 
 const rainbow = (time: number, offset = 0): string => hsl(time * 90 + offset, 95, 66);
@@ -561,14 +583,36 @@ function fractureOf(o: GeodeDrawOptions, style: BreakStyle): Fracture {
     const sin = Math.sin(-tilt);
     const k = sizeOf(o);
     const from: Pt = [((CONTACT[0] * cos - CONTACT[1] * sin) / k) * flip, (CONTACT[0] * sin + CONTACT[1] * cos) / k];
-    f = buildFracture(style, o.seed, from, geometry(o.tier, o.seed));
+    f = buildFracture(style, o.seed, from, geometry(o.tier, o.seed, o.trait === 'twin'));
     fractures.set(key, f);
     if (fractures.size > 12) fractures.delete(fractures.keys().next().value as string);
   }
   return f;
 }
 
-/** Light in a crack: ink on both sides, so it reads on pale stone and dark. */
+/** A crack: a dark split that runs thin towards its tip, with light in its depth. */
+function crackLine(ctx: Ctx, pts: readonly Pt[], k: number, color: string, width: number, glowing: number): void {
+  if (k <= 0) return;
+  const base = ctx.globalAlpha;
+  const fill = (tone: string, w: number, a: number): void => {
+    ctx.globalAlpha = base * a;
+    ctx.fillStyle = tone;
+    ctx.beginPath();
+    traceCrack(ctx, pts, k, w);
+    ctx.fill();
+  };
+  if (glowing > 0) {
+    ctx.globalCompositeOperation = 'lighter';
+    fill(color, width * 5, 0.34 * glowing);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  fill(INK, width * 2.1, 0.94);
+  fill(color, width, 1);
+  if (glowing > 0) fill('#FFFFFF', width * 0.3, 0.75);
+  ctx.globalAlpha = base;
+}
+
+/** Seams of light that run on from edge to edge: ink on both sides, so they read on pale stone and dark. */
 function crackLines(ctx: Ctx, color: string, width: number, glowing: number, trace: () => void): void {
   const base = ctx.globalAlpha;
   const line = (stroke: string, w: number, a: number): void => {
@@ -586,7 +630,6 @@ function crackLines(ctx: Ctx, color: string, width: number, glowing: number, tra
   }
   line(INK, width * 1.9, 0.92);
   line(color, width * 1.1, 1);
-  line('#FFFFFF', width * 0.5, 1);
   ctx.globalAlpha = base;
 }
 
@@ -602,25 +645,21 @@ function strainCracks(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
     if (styleOf(o) === 'shatter') {
       // crazing: the whole face at once, fine and dark
       const k = clamp((s.t - s.hold + 0.16) / 0.13);
-      for (const [stroke, w] of [['rgba(38,16,10,0.85)', 0.05], ['#FFF6DC', 0.018]] as const) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = w;
+      const lines = (tone: string, w: number): void => {
+        ctx.fillStyle = tone;
         ctx.beginPath();
-        for (const pts of f.craze) traceTo(ctx, pts, k);
-        ctx.stroke();
-      }
+        for (const pts of f.craze) traceCrack(ctx, pts, k, w);
+        ctx.fill();
+      };
+      lines('rgba(30,12,8,0.9)', 0.075);
+      if (s.glow > 0) lines(s.color, 0.026);
     }
     if (net) {
-      crackLines(ctx, s.color, 0.03, s.glow, () => {
-        for (const w of f.web) {
-          const k = clamp((run - 0.35 - w.at * 0.4) / 0.25);
-          if (k > 0) traceTo(ctx, w.pts, k);
-        }
-      });
+      for (const w of f.web) crackLine(ctx, w.pts, clamp((run - 0.35 - w.at * 0.4) / 0.25), s.color, 0.036, s.glow * 0.7);
     }
     const main = net ? clamp(run / 0.5) : run;
-    if (s.cracks > 1) crackLines(ctx, s.color, 0.042, s.glow, () => traceTo(ctx, f.routes[1]!, main ** 0.8 * 0.98));
-    crackLines(ctx, s.color, 0.05, s.glow, () => traceTo(ctx, f.routes[0]!, main));
+    if (s.cracks > 1) crackLine(ctx, f.routes[1]!, main ** 0.8 * 0.98, s.color, 0.058, s.glow);
+    crackLine(ctx, f.routes[0]!, main, s.color, 0.07, s.glow);
   });
 }
 
@@ -698,17 +737,38 @@ function megaBands(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
   });
 }
 
+/** Chips knocked out of a rock that takes more than one blow: one more for each hit. Golden, mythic and twin rocks crack only. */
+function scars(ctx: Ctx, o: GeodeDrawOptions, l: Look): boolean {
+  if (o.hitsNeeded < 2 || l.golden || l.rarity === 'MYTHIC' || o.trait === 'twin' || o.trait === 'armored') return false;
+  let seen = false;
+  for (let i = 1; i <= 3; i++) {
+    const img = sprite(`geode/${l.tier}-scar${i}`); // asked for while the rock is whole, so it is decoded by the first blow
+    if (!img || i > o.hitsDone) continue;
+    seen = true;
+    ctx.save();
+    if (i === Math.min(3, o.hitsDone)) ctx.globalAlpha *= clamp((o.hitAge ?? 1) / 0.05);
+    blit(ctx, img, o.r);
+    ctx.restore();
+  }
+  return seen;
+}
+
 function megaCracks(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void {
   // a rock that opens at one blow has cracks of its own (strainCracks)
+  const chipped = scars(ctx, o, l);
   const stage = o.hitsNeeded > 1 ? Math.min(2, o.hitsDone) : 0;
   if (stage <= 0) return;
-  const tone = l.golden ? GOLD_GLOW : l.rarity === 'COMMON' ? rgb(materialOf(l).energy) : TONES[l.rarity].glow;
+  // from an Epic on the crack burns in the crystal's own colour: it is seen before the stone gives
+  const tone = l.golden ? GOLD_GLOW : l.rarity === 'COMMON' ? rgb(materialOf(l).energy)
+    : l.rarity === 'RARE' ? TONES.RARE.glow : rgb(o.crystal.color);
+  const rare = !l.golden && (l.rarity === 'EPIC' || l.rarity === 'MYTHIC');
   const colour = css(tone);
+  const core = rare ? css(mixRgb(tone, [255, 255, 255], 0.72)) : '#FFFBEA';
   const age = o.hitAge ?? 10;
   const grow = easeOutCubic(clamp(age / 0.16));
   const flash = clamp(1 - age / 0.3);
   const pulse = 0.85 + 0.15 * Math.sin(o.time * 9);
-  const width = (stage === 1 ? 0.036 : 0.062) * (1 + flash * 0.4);
+  const width = (stage === 1 ? 0.036 : 0.062) * (rare ? (stage === 1 ? 1.7 : 1.1) : chipped ? 0.7 : 1) * (1 + flash * 0.4);
 
   // Cracks reveal outward from where they started as each hit lands.
   const reveal = (pts: Pt[], k: number): Pt[] => {
@@ -727,9 +787,18 @@ function megaCracks(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void
     const mainK = stage === 1 ? grow : lerp(0.66, 1, grow);
     for (const b of geo.branches) {
       if (b.stage > stage) continue;
-      crackPath(ctx, reveal(b.pts, b.stage === stage ? grow : 1), colour, '#FFFBEA', width * 0.7, pulse, 0.1);
+      crackPath(ctx, reveal(b.pts, b.stage === stage ? grow : 1), colour, core, width * (rare ? 0.55 : 0.7), pulse, 0.1);
     }
-    crackPath(ctx, reveal(main, mainK), colour, '#FFFBEA', width, pulse, stage === 1 ? 0.2 : 0.8);
+    crackPath(ctx, reveal(main, mainK), colour, core, width, pulse, stage === 1 ? 0.2 : 0.8);
+    if (strain) {
+      // the last blow: white fire runs down the whole of it, from end to end
+      const run = clamp(strain.t / Math.max(0.05, strain.hold * 0.75));
+      ctx.globalCompositeOperation = 'lighter';
+      strokeLine(ctx, reveal(geo.split, run), css(tone, 0.55), 0.3);
+      ctx.globalCompositeOperation = 'source-over';
+      strokeLine(ctx, reveal(geo.split, run), '#FFE9A0', 0.13);
+      strokeLine(ctx, reveal(geo.split, run), '#FFFFFF', 0.075);
+    }
     if (stage === 2) {
       // The shell is coming apart: a widening seam of light.
       const seam = geo.split.map(([x, y], i) => [x - 0.035 - (i % 3) * 0.012, y] as Pt);
@@ -842,7 +911,8 @@ function splitBack(ctx: Ctx, o: GeodeDrawOptions): void {
   if (s.jackpot && s.t > 20) {
     beams(ctx, x, cy, r * 1.9 * lerp(0.5, 1, s.a), 14, -time * 0.5, ['#FFD84A', '#FFFBE8'], 0.7 * s.a);
   }
-  if (mythic) {
+  // (a portrait's ring; in play stars stand there: fxRarity)
+  if (mythic && s.t > 20) {
     ctx.save();
     ctx.globalAlpha *= strength * 0.75;
     ctx.lineWidth = Math.max(1.2, r * 0.028);
@@ -872,9 +942,13 @@ function splitCore(ctx: Ctx, o: GeodeDrawOptions): void {
   if (s.style === 'lid') {
     ctx.save();
     applyLook(ctx, o);
-    ctx.translate(x, y);
+    ctx.translate(x, y + r * FLOOR);
+    ctx.rotate(bowlRock(o, s.t));
+    ctx.translate(0, -r * FLOOR);
     ctx.scale(r, r);
-    mouth(ctx, o, 0, CUT, MOUTH_RX, MOUTH_RY);
+    const lip = lipOf(o.tier);
+    if (lip) mouth(ctx, o, lip.x, lip.y, lip.rx, lip.ry);
+    else mouth(ctx, o, 0, CUT, MOUTH_RX, MOUTH_RY);
     ctx.restore();
     // light rises out of the bowl while the cap is in the air
     const shine = clamp((s.t - 0.04) / 0.14) * clamp((1 - s.t) / 0.4);
@@ -929,12 +1003,57 @@ const glowRoom = (hex: string): number => {
 const MOUTH_RX = 0.86;
 const MOUTH_RY = 0.25;
 
-/** The hollow seen from above: a rim of agate round a bed of crystal, in radii. */
-function mouth(ctx: Ctx, o: GeodeDrawOptions, x: number, y: number, rx: number, ry: number): void {
+interface Lip {
+  pts: Pt[];
+  /** Middle and half size of the opening. */
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+const lips = new Map<number, Lip | null>();
+
+/** Where this place's rock is cut when its lid comes off. Null: no picture of it, the drawn opening stands in. */
+function lipOf(tier: number): Lip | null {
+  let l = lips.get(tier);
+  if (l === undefined) {
+    const flatPts = META.bowl[String(tier)]?.lip;
+    l = null;
+    if (flatPts) {
+      const pts = pairs(flatPts);
+      const xs = pts.map((p) => p[0]);
+      const ys = pts.map((p) => p[1]);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      l = { pts, x: (x0 + x1) / 2, y: (y0 + y1) / 2, rx: (x1 - x0) / 2, ry: (y1 - y0) / 2 };
+    }
+    lips.set(tier, l);
+  }
+  return l && sprite(`geode/${tier}-bowl`) ? l : null;
+}
+
+/**
+ * The hollow seen from above, in radii: this place's own agate and druse, squeezed to rx by ry. `down` turns it
+ * over, for the underside of the lid.
+ */
+function mouth(ctx: Ctx, o: GeodeDrawOptions, x: number, y: number, rx: number, ry: number, down = false): void {
+  const lip = lipOf(o.tier);
+  const img = lip && mouthSprite(halfLook(o, false), bucket(o.r * dprOf(ctx)));
+  if (!lip || !img) return drawnMouth(ctx, o, x, y, rx, ry);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(rx / lip.rx, ((down ? -1 : 1) * ry) / lip.ry);
+  ctx.translate(-lip.x, -lip.y);
+  ctx.drawImage(img, ...MOUTH_BOX);
+  ctx.restore();
+}
+
+/** The same without its picture: a rim of agate round a bed of crystal. */
+function drawnMouth(ctx: Ctx, o: GeodeDrawOptions, x: number, y: number, rx: number, ry: number): void {
   const l = lookOf(o);
-  const rim = l.golden ? '#FFD45C' : l.rarity !== 'COMMON' ? TONES[l.rarity].body : '#F6DDB0';
+  const stone = materialOf(l);
+  const rim = l.golden ? '#FFD45C' : l.rarity !== 'COMMON' ? TONES[l.rarity].body : stone.light;
   const bands: ReadonlyArray<readonly [number, string]> = [
-    [1, '#3A2230'], [0.96, rim], [0.86, '#A9682F'], [0.8, '#FBE9C6'], [0.72, o.crystal.color], [0.5, o.crystal.color2],
+    [1, '#2A130C'], [0.96, rim], [0.86, stone.base], [0.8, stone.hi], [0.72, o.crystal.color], [0.5, o.crystal.color2],
   ];
   for (const [k, fill] of bands) {
     ctx.beginPath();
@@ -967,6 +1086,12 @@ function mouth(ctx: Ctx, o: GeodeDrawOptions, x: number, y: number, rx: number, 
 
 /** A line of broken stone across the shell, the same for both parts. */
 function tornEdge(ctx: Ctx, o: GeodeDrawOptions, front: boolean): void {
+  const lip = lipOf(o.tier);
+  if (lip) {
+    // from the left end round the front to the right; the lid was sitting on that very line
+    for (let i = lip.pts.length / 2; i >= 0; i--) ctx.lineTo(lip.pts[i]![0], lip.pts[i]![1]);
+    return;
+  }
   const n = 12;
   for (let i = 0; i <= n; i++) {
     const u = i / n;
@@ -977,16 +1102,37 @@ function tornEdge(ctx: Ctx, o: GeodeDrawOptions, front: boolean): void {
   }
 }
 
+/** Where the cap is `t` seconds after it came off: its middle (radii from the rock's), its size and how far it has gone over. */
+export interface LidPose { x: number; y: number; size: number; over: number }
+const lid: LidPose = { x: 0, y: 0, size: 1, over: 0 };
+/** The middle of the cap, in the shell's own radii: it turns about this point. */
+const LID_MID = 0.42;
+/** No part of a cap, its crown included, is further from its middle than this. */
+export const LID_REACH = 0.98;
+export function lidPose(t: number, calm = false): LidPose {
+  const k = calm ? 1 : clamp(t / LID_TIME);
+  // it pops up small and quick, and is out of the band of news before the find's rank is said there
+  const go = easeOutCubic(clamp(k / 0.34));
+  lid.over = easeInOut(clamp((k - 0.06) / 0.94));
+  lid.size = lerp(1, 0.6, go);
+  lid.x = 0.56 * easeInOut(clamp(k / 0.8));
+  lid.y = -LID_MID + 0.12 * go + 0.42 * k * k - Math.sin(clamp(k / 0.3) * Math.PI) * 0.16;
+  return lid;
+}
+const LID_TIME = 0.62;
+
+/** How far the bowl still rocks after the blow, in radians. */
+const bowlRock = (o: GeodeDrawOptions, t: number): number =>
+  reducedMotion() ? 0 : (o.seed & 1 ? -1 : 1) * Math.sin(t * 13) * Math.exp(-t * 6) * 0.13;
+
 /** The lower half stays on the bench as a bowl, and the cap goes over once and lands behind. */
 function lidOff(ctx: Ctx, o: GeodeDrawOptions, s: SplitState): void {
   const { x, y, r } = o;
   const side = o.seed & 1 ? 1 : -1;
   const calm = reducedMotion();
-  const k = calm ? 1 : clamp(s.t / 0.62);
+  const at = lidPose(s.t, calm);
   const settle = s.t > 0.62 && !calm ? Math.exp(-(s.t - 0.62) * 9) * Math.sin((s.t - 0.62) * 26) * 0.1 : 0;
-  // it hops straight up first, then goes over
-  const over = easeInOut(clamp((k - 0.08) / 0.92));
-  const turn = side * ((TAU + 0.42) * over + settle);
+  const turn = side * ((TAU + 0.42) * at.over + settle);
   const shell = (): void => {
     ctx.save();
     ctx.scale(1 / r, 1 / r);
@@ -995,11 +1141,10 @@ function lidOff(ctx: Ctx, o: GeodeDrawOptions, s: SplitState): void {
   };
   // the crown, behind the bowl
   ctx.save();
-  ctx.translate(x + side * r * 1.02 * easeOutCubic(over), y + r * (0.36 * k * k - Math.sin(Math.min(1, k * 1.05) * Math.PI) * 0.78));
-  const small = lerp(1, 0.72, over);
-  ctx.scale(r * small, r * small);
+  ctx.translate(x + side * r * at.x, y + r * at.y);
+  ctx.scale(r * at.size, r * at.size);
   ctx.rotate(turn);
-  ctx.translate(0, 0.42 * Math.min(1, over * 6)); // it tumbles about its own middle
+  ctx.translate(0, LID_MID); // it tumbles about its own middle
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(-2, -2);
@@ -1013,12 +1158,16 @@ function lidOff(ctx: Ctx, o: GeodeDrawOptions, s: SplitState): void {
   ctx.restore();
   // its hollow turns to us as it goes over
   const seen = clamp(0.25 - Math.cos(turn));
-  if (seen > 0) mouth(ctx, o, 0, CUT, MOUTH_RX * 0.97, MOUTH_RY * 1.5 * seen);
+  if (seen > 0) {
+    const lip = lipOf(o.tier);
+    if (lip) mouth(ctx, o, lip.x, lip.y, lip.rx, lip.ry * Math.min(1, seen), true);
+    else mouth(ctx, o, 0, CUT, MOUTH_RX * 0.97, MOUTH_RY * 1.5 * seen);
+  }
   ctx.restore();
   // the bowl, rocking once
   ctx.save();
   ctx.translate(x, y + r * FLOOR);
-  ctx.rotate(calm ? 0 : -side * Math.sin(s.t * 13) * Math.exp(-s.t * 6) * 0.13);
+  ctx.rotate(bowlRock(o, s.t));
   ctx.translate(0, -r * FLOOR);
   ctx.scale(r, r);
   ctx.save();
@@ -1032,17 +1181,30 @@ function lidOff(ctx: Ctx, o: GeodeDrawOptions, s: SplitState): void {
   ctx.clip();
   shell();
   ctx.restore();
+  if (lipOf(o.tier)) {
+    ctx.restore();
+    return; // the picture has its own polished rim
+  }
   ctx.lineJoin = 'round';
   ctx.beginPath();
   tornEdge(ctx, o, true);
-  ctx.strokeStyle = '#5B3524';
-  ctx.lineWidth = 0.1;
-  ctx.stroke();
-  ctx.strokeStyle = '#FFEBC4';
+  const stone = materialOf(lookOf(o));
+  ctx.strokeStyle = stone.deep;
   ctx.lineWidth = 0.055;
   ctx.stroke();
+  // the lamp catches the lip in places
+  ctx.strokeStyle = stone.hi;
+  ctx.lineWidth = 0.017;
+  ctx.lineCap = 'butt';
+  ctx.setLineDash(LIP);
+  ctx.globalAlpha *= 0.8;
+  ctx.stroke();
+  ctx.setLineDash(WHOLE);
   ctx.restore();
 }
+
+const LIP = [0.21, 0.09, 0.08, 0.05, 0.3, 0.12];
+const WHOLE: number[] = [];
 
 /** How a loose piece has moved, in radii and radians, `t` seconds after the shell gave. */
 interface Move { x: number; y: number; rot: number; sx: number; sy: number; px: number; py: number }
@@ -1058,6 +1220,12 @@ function tumble(o: GeodeDrawOptions, i: number, k: number, dirX: number, far: nu
   move.rot = (h(5) - 0.5) * 2.6 * go + Math.sign(dirX) * 0.35 * go;
   move.sx = move.sy = 1 - 0.34 * k;
 }
+
+/** A loose piece stays this near the middle of a plain stone (radii), so nothing lands on the buddy, the hammer or a dish. */
+const STAY = 1.2;
+/** The pieces of a Mega draw together as they fall, or they would bury the bench. */
+const MEGA_HEAP = 0.62;
+const heapOf = (o: GeodeDrawOptions, t: number): number => (isMega(o) ? lerp(1, MEGA_HEAP, easeInOut(clamp(t / 0.34))) : 1);
 
 function moveOf(o: GeodeDrawOptions, s: SplitState, i: number, piece: Piece, tilt: number, flip: number): Move {
   const t = reducedMotion() ? 5 : s.t;
@@ -1106,11 +1274,25 @@ function moveOf(o: GeodeDrawOptions, s: SplitState, i: number, piece: Piece, til
       m.sx = lerp(1, 1.25, e);
     }
   }
+  if (s.style === 'shatter' || s.style === 'spin') {
+    const half = ((piece.box[2] - piece.box[0]) / 2) * m.sx * 0.8;
+    const most = Math.max(0, STAY / (isMega(o) ? 1.25 * MEGA_HEAP : 1) - half);
+    const over = Math.abs(m.px + m.x) - Math.max(most, Math.abs(m.px));
+    if (over > 0) m.x -= Math.sign(m.x) * over;
+  }
   return m;
 }
 
 /** Crazed pieces hang in the air this long. */
 const HANG = 0.12;
+
+function heap(ctx: Ctx, o: GeodeDrawOptions, t: number): void {
+  const k = heapOf(o, t);
+  if (k === 1) return;
+  ctx.translate(o.x, o.y + o.r * FLOOR);
+  ctx.scale(k, k);
+  ctx.translate(-o.x, -o.y - o.r * FLOOR);
+}
 
 /** A shell that does not open in two: its own pieces, cut along the cracks that ran over it. */
 function broken(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, geo: Geometry): void {
@@ -1120,12 +1302,14 @@ function broken(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, geo: Geometry): vo
   const tilt = o.look?.tilt ?? 0;
   const flip = o.look?.mirror ? -1 : 1;
   const size = sizeOf(o);
-  const lining = l.golden ? '#D98608' : o.crystal.color;
+  const stuff = materialOf(l);
+  const inner = shade(stuff.deep, 0.1);
   const stone = (): void => {
     ctx.rotate(tilt);
     ctx.scale(size * flip, size);
   };
   ctx.save();
+  heap(ctx, o, s.t);
   ctx.translate(o.x, o.y);
   ctx.scale(r, r);
   // through the first gaps the light inside is seen
@@ -1155,19 +1339,26 @@ function broken(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, geo: Geometry): vo
     ctx.scale(m.sx, m.sy);
     ctx.translate(-m.px, -m.py);
     stone();
-    const rim = (color: string, width: number): void => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
+    // the thickness of the shell: seen where it broke, on the side turned from the lamp
+    const turn = m.rot + tilt;
+    const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+    const depth = (dx: number, dy: number, color: string): void => {
+      const ox = ((dx * cos + dy * sin) * flip) / size;
+      const oy = (dy * cos - dx * sin) / size;
+      ctx.fillStyle = color;
       ctx.beginPath();
       for (const [a, b] of piece.rim) {
+        const ka = 0.72 + 0.55 * hash(a[0] * 31 + a[1] * 17);
+        const kb = 0.72 + 0.55 * hash(b[0] * 31 + b[1] * 17);
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(b[0], b[1]);
+        ctx.lineTo(b[0] + ox * kb, b[1] + oy * kb);
+        ctx.lineTo(a[0] + ox * ka, a[1] + oy * ka);
+        ctx.closePath();
       }
-      ctx.stroke();
+      ctx.fill('nonzero');
     };
-    // the broken side: ink, a band of the crystal, a bright edge
-    rim(INK, 0.15);
-    rim(lining, 0.11);
+    depth(0.034, 0.046, inner);
     ctx.save();
     ctx.beginPath();
     piece.poly.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -1175,7 +1366,28 @@ function broken(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, geo: Geometry): vo
     ctx.clip();
     paintShellPart(ctx, o, l, piece.box);
     ctx.restore();
-    rim('#FFF3D6', 0.026);
+    // and its edge catches the light where it faces the lamp, now wider, now not at all
+    const lx = (-0.6 * cos - 0.8 * sin) * flip;
+    const ly = -0.8 * cos + 0.6 * sin;
+    ctx.fillStyle = stuff.hi;
+    ctx.globalAlpha *= 0.72;
+    ctx.beginPath();
+    for (const [a, b] of piece.rim) {
+      const mx = (a[0] + b[0]) / 2;
+      const my = (a[1] + b[1]) / 2;
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      let nx = -(b[1] - a[1]) / long;
+      let ny = (b[0] - a[0]) / long;
+      if (nx * (piece.mid[0] - mx) + ny * (piece.mid[1] - my) > 0) [nx, ny] = [-nx, -ny];
+      const facing = nx * lx + ny * ly;
+      if (facing < 0.2) continue;
+      const w = 0.03 * facing * (0.5 + hash(mx * 41 + my * 23));
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.lineTo(mx - nx * w, my - ny * w);
+      ctx.closePath();
+    }
+    ctx.fill();
     ctx.restore();
   });
   ctx.restore();
@@ -1210,6 +1422,7 @@ function placeOf(o: GeodeDrawOptions, s: SplitState, side: -1 | 1): Place {
 function pieces(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, geo: Geometry): void {
   if (s.style !== 'halves' && s.style !== 'lid') return broken(ctx, o, s, geo);
   ctx.save();
+  heap(ctx, o, s.t);
   applyLook(ctx, o);
   if (s.style === 'lid') lidOff(ctx, o, s);
   else {
@@ -1244,13 +1457,18 @@ function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1,
     ctx.closePath();
     ctx.clip();
     paintShell(ctx, lookOf(o), r, o);
-    // A bright seam along the fresh break.
+    // the fresh break: its thickness in shade on one half, a lit edge on the other
     ctx.save();
     ctx.scale(r, r);
     ctx.beginPath();
     tracePath(ctx, geo);
     ctx.clip();
-    strokeLine(ctx, geo.split, 'rgba(255,246,214,0.6)', 0.05);
+    const stone = materialOf(lookOf(o));
+    if (side < 0) strokeLine(ctx, geo.split, stone.deep, 0.085);
+    else {
+      ctx.globalAlpha *= 0.75;
+      strokeLine(ctx, geo.split, stone.hi, 0.03);
+    }
     ctx.restore();
     ctx.restore();
   }
@@ -1381,14 +1599,14 @@ const SPARKS: Array<[number, number]> = [
 
 function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
   const s = splitState(o);
-  const geo = geometry(o.tier, o.seed);
+  const geo = geometry(o.tier, o.seed, o.trait === 'twin');
   const { x, y, r, time } = o;
   const rarity = o.crystal.rarity;
   const rank = RANK[rarity];
   const spec = BLAZE[rank]!;
   ctx.save();
   ctx.translate(0, pz.dy);
-  if (rarity === 'MYTHIC' && !s.miss) {
+  if (rarity === 'MYTHIC' && !s.miss && s.t > 20) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(r * 1.18, r * 1.18);
@@ -1405,7 +1623,7 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
     ctx.rotate(o.look?.tilt ?? 0);
     ctx.scale(sizeOf(o) * (o.look?.mirror ? -1 : 1), sizeOf(o));
     ctx.globalAlpha *= last;
-    withShellClip(ctx, geo, r, () => crackLines(ctx, strain!.color, 0.05, strain!.glow, () => traceTo(ctx, fractureOf(o, 'halves').routes[0]!, 1)));
+    withShellClip(ctx, geo, r, () => crackLine(ctx, fractureOf(o, 'halves').routes[0]!, 1, strain!.color, 0.07, strain!.glow));
     ctx.restore();
   }
   ctx.save();
@@ -1458,7 +1676,7 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
     orb(ctx, x, y, r * 0.25, [255, 244, 214], flash * (rank >= 2 ? 0.6 : 0.35), r * 1.1);
     ctx.restore();
   }
-  if (rarity === 'MYTHIC' && !s.miss) {
+  if (rarity === 'MYTHIC' && !s.miss && s.t > 20) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(r * 1.18, r * 1.18);
@@ -1479,7 +1697,7 @@ export function drawGeodeExit(ctx: CanvasRenderingContext2D, o: GeodeDrawOptions
   ctx.translate(o.x, o.y + o.r * (FLOOR + k * k * 0.5));
   ctx.scale(1 + k * 0.45, 1 - k * 0.12);
   ctx.translate(-o.x, -o.y - o.r * FLOOR);
-  pieces(ctx, o, splitState(o), geometry(o.tier, o.seed));
+  pieces(ctx, o, splitState(o), geometry(o.tier, o.seed, o.trait === 'twin'));
   ctx.restore();
 }
 
@@ -1552,7 +1770,7 @@ export function drawGeodeFront(ctx: CanvasRenderingContext2D, o: GeodeDrawOption
     return;
   }
   const l = lookOf(o);
-  const geo = geometry(o.tier, o.seed);
+  const geo = geometry(o.tier, o.seed, o.trait === 'twin');
   ctx.save();
   applyPose(ctx, o, p);
   const spinning = strain && styleOf(o) === 'spin' && !reducedMotion() ? spinTurn(strain.t, strain.hold) : null;
@@ -1606,7 +1824,7 @@ export function drawGeodePreview(
   // Some callers paint once: repaint when a picture that was still decoding arrives.
   const needed = opts?.locked ? [shellName(def.tier, 'COMMON', false)]
     : [shellName(def.tier, rarity, golden), ...(opts?.open ? [`geode/${def.tier}-half`, 'geode/burst'] : []),
-      ...(opts?.trait && opts.trait !== 'volatile' ? [`geode/trait-${opts.trait === 'armored' ? 'armor' : opts.trait}`] : [])];
+      ...(opts?.trait ? traitArt(def.tier, opts.trait) : [])];
   if (needed.some((n) => !sprite(n)) && !waiting.has(ctx)) {
     waiting.add(ctx);
     const at = ctx.getTransform();
@@ -1628,12 +1846,12 @@ export function drawGeodePreview(
     const rr = r * 0.92;
     ctx.save();
     const pulse = 0.5 + 0.5 * Math.sin(time * 1.6 + tier);
-    orb(ctx, x, y, r, [140, 112, 220], 0.34 + pulse * 0.14);
+    orb(ctx, x, y, r, [216, 146, 74], 0.24 + pulse * 0.14);
     contactShadow(ctx, x, y + rr * FLOOR, rr * 0.9, 0.5);
     ctx.translate(x, y);
     const img = lockedSprite(def.tier, bucket(rr * dprOf(ctx)));
     if (img) blit(ctx, img, rr);
-    orb(ctx, 0, -rr * 0.05, rr * 0.55, [190, 160, 255], 0.4);
+    orb(ctx, 0, -rr * 0.05, rr * 0.55, [255, 200, 130], 0.3);
     ctx.font = displayFont(r * 0.82);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1642,7 +1860,7 @@ export function drawGeodePreview(
     ctx.lineWidth = Math.max(2, r * 0.1);
     ctx.strokeStyle = alpha(INK, 0.85);
     ctx.strokeText('?', 0, qy);
-    ctx.fillStyle = `rgba(232,220,255,${(0.76 + pulse * 0.22).toFixed(3)})`;
+    ctx.fillStyle = `rgba(255,236,206,${(0.76 + pulse * 0.22).toFixed(3)})`;
     ctx.fillText('?', 0, qy);
     ctx.restore();
     return;

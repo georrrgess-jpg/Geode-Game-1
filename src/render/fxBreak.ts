@@ -8,8 +8,8 @@ import type { Stage } from '../shared/layout';
 import type { CrystalDef, GeodeDrawOptions, RenderView } from '../shared/types';
 import { drawSpecimenSprite } from './crystalArt';
 import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, shade, sparkle, TAU, type Ctx } from './fxMath';
-import { drawCalling, drawGoldRain, drawRankFrame } from './fxRarity';
-import { beatOf, paintFind, rankOf, revealColor, type Reveal } from './fxReveal';
+import { drawRankFrame } from './fxRarity';
+import { beatOf, paintFind, rankOf, revealColor, soft, type Reveal } from './fxReveal';
 import { FLARE_H, FLARE_W, flareSprite, glowSprite, SPLINTER_H, SPLINTER_W, splinterSprite } from './fxSprites';
 import { drawGeodeExit } from './geodeRenderer';
 import { shardSprite, SHARDS } from './geodeSprites';
@@ -50,6 +50,9 @@ export function breakZoom(view: RenderView, r: Reveal | null): number {
 /** Nothing is cut by the header: what comes near it grows faint over the last stretch. */
 const VEIL = 24;
 const under = (top: number, y: number): number => clamp((y - top) / VEIL, 0, 1);
+/** Once the find's rank is about to be said, loose stones keep out of the band it is said in. */
+const lidOver = (stage: Stage, u: number): number =>
+  stage.w > stage.h * 2 ? stage.y : stage.y + (stage.news.y + stage.news.h - VEIL * 0.5 - stage.y) * smooth((u - 0.04) / 0.14);
 
 // ---------- the points behind a find ----------
 
@@ -129,7 +132,8 @@ export function drawPoints(ctx: Ctx, stage: Stage, r: Reveal, u: number, calm: b
     ctx.translate(x + Math.sin(a) * R * 0.2, y + R * 0.62);
     ctx.rotate(a);
     if (calm) ctx.globalAlpha *= k;
-    ctx.drawImage(pointSprite(i % 2 ? second : own), -wide / 2, -long, wide, long);
+    // a Mythic grows its first colour, then its second
+    ctx.drawImage(pointSprite((fan.length > 5 ? i > 4 : i % 2) ? second : own), -wide / 2, -long, wide, long);
     ctx.restore();
   });
 }
@@ -149,7 +153,7 @@ export function drawBlowRing(ctx: Ctx, stage: Stage, u: number, color: string, c
   ctx.restore();
 }
 
-/** Behind the stone: the calling of a Mythic, light on the bench and the rings of the rarity's own shape. */
+/** Behind the stone: light on the bench and the rings of the rarity's own shape. */
 export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: boolean): void {
   const u = t - r.hold;
   if (r.miss) return;
@@ -159,12 +163,11 @@ export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm
   const color = revealColor(r);
   ctx.save();
   const base = ctx.globalAlpha;
-  drawCalling(ctx, stage, r, t, calm);
   if (u <= 0) {
     ctx.restore();
     return;
   }
-  if (rank) {
+  if (rank && !r.twin) {
     // light pooling on the bench under the find
     ctx.globalCompositeOperation = 'lighter';
     const pool = smooth(u / 0.25) * (1 - 0.55 * smooth((u - 0.5) / 0.9));
@@ -173,7 +176,7 @@ export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm
     ctx.drawImage(glowSprite(color), x - pw, stage.benchY - pw * 0.16, pw * 2, pw * 0.32);
     ctx.globalCompositeOperation = 'source-over';
   }
-  const outline = calm || r.golden ? [] : rarityOutline(r.rarity);
+  const outline = calm || r.golden || r.radiant ? [] : rarityOutline(r.rarity);
   for (let wave = 0; wave < (outline.length ? beatOf(r).rings : 0); wave++) {
     const s = (u - 0.02 - wave * 0.13) / 0.55;
     if (s <= 0 || s >= 1) continue;
@@ -234,6 +237,7 @@ export function drawBreakFront(
   const color = revealColor(r);
   ctx.save();
   const base = ctx.globalAlpha;
+  const ceiling = lidOver(stage, u);
 
   if (!calm && u < FADE_FROM + FADE_FOR) {
     const n = Math.round((r.miss ? 7 : beatOf(r).stones) * (lean ? 0.6 : 1));
@@ -255,7 +259,7 @@ export function drawBreakFront(
       const size = R * (0.08 + h(4) ** 2 * 0.17) * clamp(u / 0.04, 0.5, 1) * (0.4 + 0.6 * fade);
       const tumble = 0.86 + 0.14 * Math.cos(h(5) * TAU + moved * (5 + h(6) * 9));
       ctx.save();
-      ctx.globalAlpha = base * clamp(fade * 4, 0, 1) * under(stage.y, y + py * R - size);
+      ctx.globalAlpha = base * clamp(fade * 4, 0, 1) * under(ceiling, y + py * R - size);
       ctx.translate(x + px * R, y + py * R);
       ctx.rotate(h(7) * TAU + moved * (h(8) - 0.5) * 13);
       ctx.scale(tumble, 1);
@@ -266,7 +270,7 @@ export function drawBreakFront(
 
   // slivers of the crystal itself fly further and faster than the stone, flashing as they turn
   if (!calm && !r.miss && u < 0.9) {
-    const n = Math.round([0, 5, 8, 12][rank]! * (lean ? 0.55 : 1));
+    const n = soft(r) ? 0 : Math.round([0, 5, 8, 12][rank]! * (lean ? 0.55 : 1));
     const floor = (stage.benchY - y) / R + 0.06;
     const tw = breakClock(u, rank);
     const fade = 1 - smooth((u - 0.6) / 0.3);
@@ -283,7 +287,7 @@ export function drawBreakFront(
       if (long < 1) continue;
       const wide = long * (SPLINTER_W / SPLINTER_H) * (0.35 + 0.65 * Math.abs(Math.cos(moved * 11 + i)));
       ctx.save();
-      ctx.globalAlpha = base * under(stage.y, y + py * R - long * 0.5);
+      ctx.globalAlpha = base * under(ceiling, y + py * R - long * 0.5);
       ctx.translate(x + px * R, y + py * R);
       // pointing along the way it flies, then tumbling to rest
       ctx.rotate(Math.atan2(vy + GRAVITY * moved, vx) + Math.PI / 2 + moved * moved * (h(5) - 0.5) * 9);
@@ -295,14 +299,13 @@ export function drawBreakFront(
   if (!r.miss) {
     paintFind('front', ctx, stage, r, t, width, calm);
     drawRankFrame(ctx, stage, width, r, u, calm);
-    drawGoldRain(ctx, stage, width, r, u, calm);
   }
 
   ctx.globalCompositeOperation = 'lighter';
   if (rank) {
     // a great find: a thin streak of light across the lens at the instant of the break
     const k = u / 0.3;
-    if (rank >= 2 && k < 1) {
+    if (rank >= 2 && k < 1 && !soft(r)) {
       const w = R * (2.2 + rank * 0.3) * (0.55 + 0.45 * easeOutCubic(clamp(u / 0.07, 0, 1)));
       const hh = w * (FLARE_H / FLARE_W) * (1.3 - k);
       ctx.globalAlpha = base * clamp((1 - k) * 4, 0, 1);
@@ -310,7 +313,7 @@ export function drawBreakFront(
     }
     // glitter drifting down through the light afterwards
     const settle = smooth((u - 0.3) / 0.3);
-    if (!calm && settle > 0) {
+    if (!calm && settle > 0 && !soft(r)) {
       const n = (lean ? 2 : 3) * rank;
       for (let i = 0; i < n; i++) {
         const phase = (u * (0.22 + hash(i * 4.2) * 0.2) + hash(i + r.seed)) % 1;
@@ -324,7 +327,7 @@ export function drawBreakFront(
   ctx.globalCompositeOperation = 'source-over';
   // the shell comes down: dust along the bench line on both sides, never over the find
   const land = (u - (r.style === 'spin' ? 0.55 : 0.4)) / 0.4;
-  if (!calm && land > 0 && land < 1) {
+  if (!calm && land > 0 && land < 1 && !soft(r)) {
     const img = glowSprite('#E8CFA8');
     for (const side of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
@@ -341,7 +344,7 @@ export function drawBreakFront(
 /** A few slabs that come straight at the lens, huge and gone in half a second. */
 export function drawBreakNear(ctx: Ctx, stage: Stage, r: Reveal, t: number, tier: number, calm: boolean): void {
   const u = t - r.hold;
-  if (u <= 0 || r.miss || calm) return;
+  if (u <= 0 || r.miss || calm || soft(r)) return;
   const rank = rankOf(r);
   const k = breakClock(u, rank) / 0.5;
   if (k >= 1) return;

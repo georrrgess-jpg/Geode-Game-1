@@ -28,7 +28,7 @@ if (typeof document !== 'undefined') document.documentElement.style.setProperty(
 export const arrivalTip = (tier: number): string => `arrive-${tier}`;
 
 /** The beats of an arrival in ms; travel.css counts on the same ones. */
-const BEAT = { cover: 880, name: 1180, drop: 1640, land: 1890, back: 2260, end: 2640 };
+const BEAT = { cover: 710, name: 955, drop: 1330, land: 1580, back: 1840, end: 2140 };
 const SWOOSH = { cover: 230, end: 620 };
 const CALM = { cover: 30, back: 400, end: 1500 };
 
@@ -144,6 +144,8 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
 
   const arrive = (tier: number): void => {
     ui.lock('travel', true);
+    // it sets off from the island that was tapped, where that is still on the screen
+    const tapped = root.querySelector(`[data-testid="map-node-${tier}"] .jp-art`)?.getBoundingClientRect();
     const isle = spriteUrl(`map/${tier}`);
     const box = show(
       'is-first',
@@ -153,6 +155,14 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
         `${title(tier)}<div class="tv-dust">${'<i></i>'.repeat(8)}</div><span class="tv-skip">Tap to skip</span>`,
       tier,
     );
+    const flyer = box.querySelector<HTMLElement>('.tv-isle');
+    if (tapped?.width && flyer) {
+      const home = box.getBoundingClientRect();
+      const zoom = home.width / Math.max(1, box.offsetWidth);
+      box.style.setProperty('--from-x', `${Math.round((tapped.left + tapped.width / 2 - home.left - home.width / 2) / zoom)}px`);
+      box.style.setProperty('--from-y', `${Math.round((tapped.top + tapped.height / 2 - home.top - home.height * 0.45) / zoom)}px`);
+      box.style.setProperty('--from-s', (tapped.width / zoom / Math.max(1, flyer.offsetWidth)).toFixed(3));
+    }
     placeName();
     box.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
@@ -163,7 +173,7 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     rockAloft = true;
     at(BEAT.cover, () => ui.lock('travel', false)); // the scenery sets off behind the cloud
     // the swell takes a good second to open on its chord, and that belongs to the name
-    at(BEAT.name - 1050, () => sound.ui('arrival'));
+    at(Math.max(0, BEAT.name - 1050), () => sound.ui('arrival'));
     at(BEAT.drop, drop);
     at(BEAT.land, () => box.classList.add('is-landed'));
     at(BEAT.back, () => {

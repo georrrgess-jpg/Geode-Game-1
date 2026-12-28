@@ -1,7 +1,8 @@
 /** Pictures shared by the vault screens: the skins' stills, the rarity cards and the Blender sprites. */
 import { drawSprite, spriteUrl } from '../render/sprites';
 import { el } from '../ui/dom';
-import { drawSkinPortrait, skinImageUrl } from './skinArt';
+import { drawSkinPortrait, skinImageUrl, whenStills } from './skinArt';
+import { SKIN_BOUNDS } from './skinBounds';
 import { starHalo, starShimmer } from './skinFx';
 import { MAX_STARS } from './stars';
 import { SKIN_RARITY, type SkinDef, type SkinRarity } from './types';
@@ -14,6 +15,9 @@ export const img = (src: string, cls: string): HTMLImageElement => {
   node.alt = '';
   node.draggable = false;
   node.decoding = 'async';
+  // without its picture a card keeps its colours and shape, not the browser's torn page
+  node.onerror = () => void (node.style.visibility = 'hidden');
+  node.onload = () => void (node.style.visibility = '');
   return node;
 };
 
@@ -42,17 +46,25 @@ export function paintSkin(ctx: CanvasRenderingContext2D, id: string, x: number, 
   else drawSprite(ctx, 'hammer/wood', x, y + Math.sin(time * 2) * size * 0.015, size * 0.86);
 }
 
-/** Card backing colours, centre then edge. */
-export const BACKING: Record<SkinRarity, [string, string]> = {
-  COMMON: ['#8d9aa8', '#3c4350'],
-  RARE: ['#3f9dff', '#0c2f72'],
-  EPIC: ['#b05cf5', '#3b1066'],
-  LEGENDARY: ['#ffb62e', '#8a3a06'],
-  CELESTIAL: ['#ff8ccb', '#2a1a6a'],
-  PRIMORDIAL: ['#ff4a3d', '#120a08'],
-};
-
 export const rarityClass = (r: SkinRarity): string => `r-${r.toLowerCase()}`;
+
+/** The card face, and the part of it a skin may fill, in the same units. */
+const FACE = [100, 130] as const;
+const ROOM = [73, 98] as const;
+/** The share of its outline a well-filled skin covers: thin ones may stand a little over the room, full ones stay under it. */
+const FULL = 0.45;
+
+/** Lays a still over the card by what is drawn in it, so skins look equally large whatever their picture's margins. */
+function fitPic(pic: HTMLImageElement, id: string): void {
+  const [w, h, x, y, bw, bh, full] = SKIN_BOUNDS[id]?.[0] ?? [320, 320, 30, 20, 260, 280, FULL];
+  const even = Math.max(0.94, Math.min(1.09, Math.sqrt(FULL / full)));
+  const k = Math.min(ROOM[0] / bw, ROOM[1] / bh) * even;
+  const s = pic.style;
+  s.width = `${((w * k) / FACE[0]) * 100}%`;
+  s.height = `${((h * k) / FACE[1]) * 100}%`;
+  s.left = `${50 - (((x + bw / 2) * k) / FACE[0]) * 100}%`;
+  s.top = `${50 - (((y + bh / 2) * k) / FACE[1]) * 100}%`;
+}
 
 /**
  * A rarity card: backing, the skin, the rendered frame and its name. `locked` shows a silhouette,
@@ -62,15 +74,22 @@ export function cardNode<T extends HTMLElement>(node: T, skin: SkinDef, locked =
   node.classList.add('vc', rarityClass(skin.rarity));
   node.classList.toggle('is-locked', locked);
   const face = el('span', 'vc-face');
-  face.append(el('i', 'vc-bg'), img(skinPic(skin.id), 'vc-pic'), img(art(`frame-${skin.rarity.toLowerCase()}`), 'vc-frame'));
+  const pic = img(skinPic(skin.id), 'vc-pic');
+  // the stills travel together and may still be on their way: until then the plain mallet stands in
+  const place = (): void => {
+    if (!skinImageUrl(skin.id)) return;
+    pic.src = skinImageUrl(skin.id);
+    fitPic(pic, skin.id);
+  };
+  if (skinImageUrl(skin.id)) place();
+  else void whenStills().then(place);
+  face.append(el('i', 'vc-bg'), pic, img(art(`frame-${skin.rarity.toLowerCase()}`), 'vc-frame'));
   node.append(face);
   if (!small) node.append(el('span', 'vc-name', `<b></b><small>${SKIN_RARITY[skin.rarity].label}</small>`));
   const name = node.querySelector('.vc-name b');
   if (name) name.textContent = skin.name;
   return node;
 }
-
-// ---------------------------------------------------------------- canvas cards (the reel)
 
 const images = new Map<string, HTMLImageElement>();
 
@@ -84,66 +103,17 @@ export function load(url: string): HTMLImageElement {
   return node;
 }
 
-/** Everything the reel draws, decoded before it starts so no frame waits on a picture. */
-export function decodeAll(urls: string[]): Promise<unknown> {
-  return Promise.all(urls.map((u) => load(u).decode().catch(() => undefined)));
-}
-
-/** One rarity card as a bitmap of w x h device pixels, so a frame of the reel is a handful of copies. */
-export function cardBitmap(skin: SkinDef, w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
-  const [mid, edge] = BACKING[skin.rarity];
-  const g = ctx.createRadialGradient(w / 2, h * 0.42, w * 0.06, w / 2, h / 2, h * 0.62);
-  g.addColorStop(0, mid);
-  g.addColorStop(1, edge);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.roundRect(w * 0.09, h * 0.09, w * 0.82, h * 0.82, w * 0.08);
-  ctx.fill();
-  const pic = load(skinPic(skin.id));
-  if (pic.complete && pic.naturalWidth) {
-    const s = w * 0.78;
-    ctx.drawImage(pic, (w - s) / 2, h * 0.46 - s / 2, s, s);
-  }
-  const frame = load(art(`frame-${skin.rarity.toLowerCase()}`));
-  if (frame.complete && frame.naturalWidth) ctx.drawImage(frame, 0, 0, w, h);
-  return c;
-}
-
-/** The face-down card on the reel: teal and brass like the doors, its rim lit in what the find truly is. */
-export function backBitmap(rarity: SkinRarity, w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
-  const plate = (inset: number, fill: string | CanvasGradient): void => {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.roundRect(w * inset, w * inset, w * (1 - inset * 2), h - w * inset * 2, w * Math.max(0.03, 0.12 - inset));
-    ctx.fill();
-  };
-  let rim: string | CanvasGradient = SKIN_RARITY[rarity].color;
-  if (rarity === 'CELESTIAL') {
-    rim = ctx.createLinearGradient(0, 0, w, h);
-    ['#ff7ec0', '#ffd27a', '#8dffc4', '#6fd8ff', '#b59bff'].forEach((color, i) => (rim as CanvasGradient).addColorStop(i / 4, color));
-  }
-  plate(0, '#2b1a14');
-  plate(0.025, rim);
-  plate(0.075, '#2b1a14');
-  plate(0.09, '#e0a83a');
-  const g = ctx.createRadialGradient(w / 2, h * 0.45, w * 0.05, w / 2, h / 2, h * 0.6);
-  g.addColorStop(0, '#36d6c2');
-  g.addColorStop(1, '#0a4f52');
-  plate(0.125, g);
-  const key = load(art('key'));
-  if (key.complete && key.naturalWidth) {
-    const s = Math.min((w * 0.62) / key.naturalWidth, (h * 0.56) / key.naturalHeight);
-    ctx.drawImage(key, (w - key.naturalWidth * s) / 2, (h - key.naturalHeight * s) / 2, key.naturalWidth * s, key.naturalHeight * s);
-  }
-  return c;
-}
+/** A cut stone in the colours of a rarity (CSS: --lite, --mid, --edge). Every rarity has a cut of its own, so grey is enough to tell them apart. */
+const CUTS: Record<SkinRarity, string> = {
+  COMMON: '5,5 19,5 19,19 5,19',
+  RARE: '12,3 21,12 12,21 3,12',
+  EPIC: '12,2 20.500,7 20.500,17 12,22 3.500,17 3.500,7',
+  LEGENDARY: '7,3 17,3 22,9.500 12,22 2,9.500',
+  CELESTIAL: '12,1 14.600,8.600 22.500,8.700 16.200,13.500 18.500,21.200 12,16.700 5.500,21.200 7.800,13.500 1.500,8.700 9.400,8.600',
+  PRIMORDIAL: '13,1 18,6 23,9 19,14 20,22 12,19 6,23 5,15 1,11 7,8',
+};
+export const gemSvg = (r: SkinRarity, cls = ''): string => {
+  const cut = CUTS[r];
+  return `<svg class="vg ${rarityClass(r)} ${cls}" viewBox="0 0 24 24" aria-hidden="true"><polygon class="vg-a" points="${cut}"/>`
+    + `<g transform="translate(12 12) scale(.56) translate(-12 -12)"><polygon class="vg-b" points="${cut}"/></g><path class="vg-c" d="M7.500 9.500l3-3.500 2.500.5-4 4z"/></svg>`;
+};

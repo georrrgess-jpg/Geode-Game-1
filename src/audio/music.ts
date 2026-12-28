@@ -16,7 +16,7 @@ import { decodeAudio, fetchAudio } from './files';
 import { clipOf, onItsWay, type Clip } from './packs';
 import { INSTRUMENTS, renderInstrument, zoneFor, type InstrumentName } from './instruments';
 import {
-  layerNotes, PLACES, SynthArranger, type Motif, type Note, type Place, type Scene,
+  layerNotes, urgentNotes, PLACES, SynthArranger, type Motif, type Note, type Place, type Scene,
 } from './score';
 import { RENDER_RATE } from './synth';
 
@@ -31,6 +31,8 @@ const PIECES: Record<TrackId, { file: string; loop: number; meter?: number; char
 const LAYER: Record<Motif, number> = {
   drops: 1.1, drone: 0.7, strum: 2.2, glass: 1.6, frost: 0.65, embers: 1.2, court: 1.55, stars: 0.65,
 };
+/** Level of the drum in the last part of a Titan fight, the same in every place. */
+const URGENT = 0.75;
 /** Crossfade lengths in seconds. */
 const FADE = { resume: 1.2, scene: 2.2, rotate: 5, toFever: 0.8, toTitan: 0.9, fromFever: 2.2, stop: 0.25 };
 /** Level at the middle of a fade: two pieces crossing keep the loudness even. */
@@ -59,32 +61,45 @@ interface Room {
   delay: DelayNode;
 }
 
-const hallTails = new Map<number, Float32Array<ArrayBuffer>[]>();
+interface Tail {
+  pair: Float32Array<ArrayBuffer>[];
+  channel: number;
+  at: number;
+  low: number;
+}
+const hallTails = new Map<number, Tail>();
+/** Samples between two looks at the clock. */
+const HALL_STRIDE = 2048;
 
-/** Computed once a sample rate; the sound system asks for it ahead of the first tap. */
-export function hallTail(rate: number): Float32Array<ArrayBuffer>[] {
-  let pair = hallTails.get(rate);
-  if (pair) return pair;
+/**
+ * The hall's echo, computed once a sample rate and a slice at a time: works for `ms` at most and
+ * says whether it is whole. The sound system asks for it in quiet moments.
+ */
+export function growHall(rate: number, ms: number): boolean {
   const length = Math.floor(rate * 2.6);
-  pair = [new Float32Array(length), new Float32Array(length)];
-  for (const d of pair) {
-    let low = 0;
-    for (let i = 0; i < length; i++) {
+  let tail = hallTails.get(rate);
+  if (!tail) hallTails.set(rate, (tail = { pair: [new Float32Array(length), new Float32Array(length)], channel: 0, at: 0, low: 0 }));
+  const began = performance.now();
+  while (tail.channel < 2) {
+    const d = tail.pair[tail.channel]!;
+    const stop = Math.min(length, tail.at + HALL_STRIDE);
+    let { low } = tail;
+    for (let i = tail.at; i < stop; i++) {
       const t = i / length;
       // The tail darkens as it dies.
       low += (0.45 - 0.3 * t) * (Math.random() * 2 - 1 - low);
-      d[i] = low * Math.pow(1 - t, 3) * Math.min(1, i / (rate * 0.03));
+      d[i] = low * (1 - t) * (1 - t) * (1 - t) * Math.min(1, i / (rate * 0.03));
     }
+    tail.low = low;
+    tail.at = stop;
+    if (stop >= length) {
+      tail.channel++;
+      tail.at = 0;
+      tail.low = 0;
+    }
+    if (performance.now() - began >= ms) break;
   }
-  hallTails.set(rate, pair);
-  return pair;
-}
-
-function hallImpulse(ctx: BaseAudioContext): AudioBuffer {
-  const pair = hallTail(ctx.sampleRate);
-  const ir = ctx.createBuffer(2, pair[0]!.length, ctx.sampleRate);
-  pair.forEach((d, c) => ir.getChannelData(c).set(d));
-  return ir;
+  return tail.channel >= 2;
 }
 
 function buildRoom(ctx: BaseAudioContext, out: AudioNode): Room {
@@ -102,10 +117,6 @@ function buildRoom(ctx: BaseAudioContext, out: AudioNode): Room {
   low.connect(out);
   const hall = ctx.createGain();
   hall.gain.value = 0;
-  const convolver = ctx.createConvolver();
-  convolver.buffer = hallImpulse(ctx);
-  low.connect(convolver);
-  convolver.connect(hall);
   hall.connect(out);
   const delay = ctx.createDelay(2);
   const feedback = ctx.createGain();
@@ -147,6 +158,7 @@ export class Arranger {
   /** The first piece, fetched and decoded before there is a context to play it. */
   private early: { id: TrackId; buffer: Promise<AudioBuffer> } | null = null;
   private room: Room | null = null;
+  private hallStands = false;
   private place = 0;
   /** Which entry of the place's order is playing. */
   private step = 0;
@@ -155,6 +167,9 @@ export class Arranger {
   /** Seconds the current turn has been heard before this deck. */
   private heard = 0;
   private readonly samples = new Map<string, AudioBuffer>();
+  /** The last part of a Titan fight, and the beat at which its drum came in. */
+  private urgent = false;
+  private urgentFrom = -1;
   private fadeIn = FADE.resume;
   private readonly synth: SynthArranger;
 
@@ -170,6 +185,7 @@ export class Arranger {
     this.buffers.clear();
     this.broken.clear();
     this.samples.clear();
+    this.hallStands = false;
     try {
       this.room = buildRoom(ctx, out);
       this.colour(ctx.currentTime, 0.01);
@@ -177,6 +193,43 @@ export class Arranger {
       this.room = null; // plays dry
     }
     this.load(this.wanted());
+  }
+
+  /**
+   * The echo of the hall, which `attach` leaves out: a slice of the work at a time, then the
+   * convolver in a turn of its own. True once it stands. Until then the pieces play a little drier.
+   */
+  raiseHall(ms: number): boolean {
+    const { ctx, room } = this;
+    if (!ctx || !room || this.hallStands) return true;
+    if (hallTails.get(ctx.sampleRate)?.channel !== 2) {
+      growHall(ctx.sampleRate, ms);
+      return false;
+    }
+    this.hallStands = true;
+    const { pair } = hallTails.get(ctx.sampleRate)!;
+    const ir = ctx.createBuffer(2, pair[0]!.length, ctx.sampleRate);
+    pair.forEach((d, c) => ir.getChannelData(c).set(d));
+    const convolver = ctx.createConvolver();
+    convolver.buffer = ir;
+    room.low.connect(convolver);
+    convolver.connect(room.hall);
+    return true;
+  }
+
+  /** The chord that is sounding, as pitch classes: root, third (or fourth), fifth. Null where nobody wrote it down. */
+  chordAt(at: number): readonly [root: number, third: number, fifth: number] | null {
+    const deck = this.deck;
+    const track = deck && PIECES[deck.id];
+    if (!deck || !track?.chart) return null;
+    const bars = track.chart.split('|');
+    const position = (((deck.offset + at - deck.startAt) % track.loop) + track.loop) % track.loop;
+    const bar = (position / track.loop) * bars.length;
+    const names = bars[Math.min(bars.length - 1, Math.floor(bar))]!.split(' ');
+    const name = /^([A-G])([b#]?)(m(?!aj))?(.*)/.exec(names[Math.floor((bar % 1) * names.length)]!);
+    if (!name) return null;
+    const root = ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[name[1]!]! + (name[2] === '#' ? 1 : name[2] === 'b' ? 11 : 0)) % 12;
+    return [root, (root + (name[4]!.includes('sus') ? 5 : name[3] ? 3 : 4)) % 12, (root + 7) % 12];
   }
 
   /**
@@ -222,10 +275,17 @@ export class Arranger {
     if (scene === 'title') this.fever = false;
     this.fadeIn = scene === 'titan' ? FADE.toTitan : FADE.scene;
     this.synth.setScene(scene);
+    this.setUrgent(false);
     if (scene === 'title') this.positions.delete('title');
     if (scene === 'dig' || scene === 'titan') this.positions.delete(scene);
     // The piece playing now carries on until the new one has arrived (see `schedule`).
     if (this.ctx) this.load(this.wanted());
+  }
+
+  /** The drum over the fight piece, for the last part of a Titan fight. */
+  setUrgent(on: boolean): void {
+    this.urgent = on;
+    this.urgentFrom = -1;
   }
 
   /**
@@ -361,10 +421,16 @@ export class Arranger {
       for (const n of layerNotes(this.setting.motif, chord, bar, beat, meter, this.turn, rest)) {
         this.pluck(deck.gain, n.inst, n.midi, at + n.late * beatLength, n.beats * beatLength, n.vel);
       }
+      if (this.urgent && deck.id === 'titan') {
+        if (this.urgentFrom < 0) this.urgentFrom = deck.beat;
+        for (const n of urgentNotes(chord, deck.beat, meter, deck.beat - this.urgentFrom)) {
+          this.pluck(deck.gain, n.inst, n.midi, at + n.late * beatLength, n.beats * beatLength, n.vel, URGENT);
+        }
+      }
     }
   }
 
-  private pluck(out: AudioNode, name: InstrumentName, midi: number, at: number, length: number, vel: number): void {
+  private pluck(out: AudioNode, name: InstrumentName, midi: number, at: number, length: number, vel: number, layer = LAYER[this.setting.motif]): void {
     const ctx = this.ctx!;
     const inst = INSTRUMENTS[name];
     const zone = zoneFor(name, midi);
@@ -378,7 +444,7 @@ export class Arranger {
     const rate = Math.pow(2, (midi - zone) / 12);
     src.playbackRate.value = rate;
     const gain = ctx.createGain();
-    const level = vel * inst.level * LAYER[this.setting.motif];
+    const level = vel * inst.level * layer;
     const attack = Math.max(0.005, Math.min(inst.attack, length * 0.5));
     const release = Math.max(0.3, inst.release);
     gain.gain.setValueAtTime(0, at);

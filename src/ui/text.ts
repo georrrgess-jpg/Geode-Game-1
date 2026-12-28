@@ -1,9 +1,10 @@
 /** Plain-language words and numbers for upgrades, ranks and rewards. */
+import { eggPicture } from './egg';
 import { getHammer, getTier } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
-import { BUDDY_FORMS, rewardLabel, UPGRADE_INFO } from '../data/rewards';
+import { rewardLabel, UPGRADE_INFO } from '../data/rewards';
 import {
-  BOOST_MULT, buddyChipMax, buddyCount, buddyFullBonus, HAMMER_LOOK_LEVELS, hammerValueMult, MILESTONE_EVERY, MILESTONE_GEMS,
+  BOOST_MULT, buddyChipMax, buddyFullBonus, HAMMER_LOOK_LEVELS, hammerValueMult, MILESTONE_EVERY, MILESTONE_GEMS,
   masteryMult, masteryStars, nextMilestone, niceCoins, POWER_SURGE_EVERY, POWER_SURGE_MULT, rarePercent, rarityOdds, rewardCoins,
   upgradeCap,
 } from '../game/balance';
@@ -21,9 +22,6 @@ export const UPGRADE_LOOK: Record<UpgradeKind, { icon: () => string; hue: string
   luck: { icon: cloverIcon, hue: '#3FCB7C', deep: '#137A50', burst: ['#7CF29C', '#FFD23F', '#FFF4DC'] },
   chisel: { icon: buddyIcon, hue: '#48B4F5', deep: '#1D62B8', burst: ['#5CC8FF', '#F2C14E', '#FFF4DC'] },
 };
-
-/** The buddy level that brings the second helper (usually between two milestones). */
-const SECOND_BUDDY = Array.from({ length: upgradeCap('chisel') }, (_, i) => i + 1).find((l) => buddyCount(l) > 1) ?? upgradeCap('chisel');
 
 export const upgradeLevel = (engine: Engine, kind: UpgradeKind): number => {
   const s = engine.state();
@@ -112,24 +110,22 @@ export function upgradeText(engine: Engine, kind: UpgradeKind): UpgradeText {
   }
   if (level === 0) {
     return {
-      ...base, effect: 'Bonus pay', now: 'Off', next: bonusText(buddyFullBonus(1)), unlock: 'Meet Pip',
-      gain: 'Pip chips rocks for you', bought: '',
+      ...base, effect: 'Bonus pay', now: 'Off', next: bonusText(buddyFullBonus(1)), unlock: s.buddies.lead ? '3 chips a rock' : 'Meet Pip',
+      gain: s.buddies.lead ? 'Your buddy chips rocks for you' : 'Pip chips rocks for you', bought: '',
     };
   }
   const full = buddyFullBonus(level);
-  const form = BUDDY_FORMS.find((f) => f.level === milestone);
-  const second = level < SECOND_BUDDY && milestone > SECOND_BUDDY;
   const moreChips = buddyChipMax(level) > buddyChipMax(level - 1);
-  const joined = level === 1 || buddyCount(level) > buddyCount(level - 1);
+  // New friends come out of eggs. Only Pip ever came with a level: the first one, when nobody was there yet.
+  const pipCame = level === 1 && s.buddies.lead === 'pip' && s.buddies.owned.pip?.rocks === 0;
   return {
     ...base,
     effect: 'Chip bonus',
     now: bonusText(full),
     next: maxed ? null : bonusText(buddyFullBonus(level + 1)),
-    unlock: maxed ? 'Fully grown' : second ? '2nd buddy' : form ? form.name : `+${MILESTONE_GEMS} gems`,
-    unlockAt: second ? SECOND_BUDDY : milestone,
-    gain: maxed ? 'Fully grown' : `Chip bonus ${bonusText(buddyFullBonus(level + 1))}`,
-    bought: level === 1 ? 'Pip joins you!' : joined ? 'A new buddy joins!' : moreChips ? '+1 chip per rock!' : `Chip bonus ${bonusText(full)}`,
+    unlock: maxed ? 'Best chip bonus' : `+${MILESTONE_GEMS} gems`,
+    gain: maxed ? 'Best chip bonus' : `Chip bonus ${bonusText(buddyFullBonus(level + 1))}`,
+    bought: pipCame ? 'Pip joins you!' : level > 1 && moreChips ? '+1 chip per rock!' : `Chip bonus ${bonusText(full)}`,
   };
 }
 
@@ -205,7 +201,7 @@ export interface RewardTile {
 const HUES: Record<Reward['kind'], string> = {
   coins: '#FFC93C', gems: '#2FE6C8', power: '#FF8A4C', fortune: '#3FCB7C', buddy: '#48B4F5',
   boost: '#43A9F5', chest: '#E9A968', hammer: '#C98BFF', fever: '#FF6A3D', workshop: '#F2B8A0',
-  keys: '#F0C24A', skin: '#FF7FB0',
+  keys: '#F0C24A', skin: '#FF7FB0', egg: '#E8C48C', forge: '#FF8A4C',
 };
 
 export function rewardTile(x: Reward, tier: number): RewardTile {
@@ -237,5 +233,9 @@ export function rewardTile(x: Reward, tier: number): RewardTile {
       return { icon: keyIcon(), short: x.amount === 1 ? '1 key' : `${x.amount} keys`, label: rewardLabel(x), hue };
     case 'skin':
       return { icon: hammersIcon(), short: 'Skin', label: rewardLabel(x), hue };
+    case 'egg':
+      return { icon: eggPicture(x.epic ? 'EPIC' : 'COMMON', 'ico'), short: x.epic ? 'Epic egg' : 'Egg', label: rewardLabel(x), hue: x.epic ? '#C98BFF' : hue };
+    case 'forge':
+      return { icon: hammerIcon(), short: 'Forge', label: rewardLabel(x), hue };
   }
 }

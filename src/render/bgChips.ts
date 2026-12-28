@@ -5,21 +5,20 @@
 import { getTier } from '../data/catalog';
 import type { Stage } from '../shared/layout';
 import type { RenderView } from '../shared/types';
-import { SECOND_TAP } from './buddyArt';
+import { APPROACH, SECOND_TAP } from './buddyArt';
 import { drawProp, type PropId } from './buddyProps';
-import { handAt, takeClap } from './buddyStage';
+import { handAt, leadTip, takeClap } from './buddyStage';
 import { clamp, easeInOut, hash, shade, TAU, type Ctx } from './fxMath';
 import { glowSprite } from './fxSprites';
 import type { Vfx } from './vfx';
 
-/** Seconds a buddy takes to hop in before its blow lands. */
-export const APPROACH = 0.2;
+export { APPROACH };
 /** Long enough at the rock for both taps of the pick. */
 const HOLD = 0.27;
 const BITES: readonly PropId[] = ['bite0', 'bite1', 'bite2'];
 const RETURN = 0.28;
-/** Where each buddy bites, as a canvas angle: left, right, lower left. */
-const SIDE = [Math.PI * 1.08, -Math.PI * 0.08, Math.PI * 0.78];
+/** Where each buddy bites, as a canvas angle: lower left (as high as the lead can jump), right, upper left. */
+const SIDE = [Math.PI * 0.86, -Math.PI * 0.08, Math.PI * 1.12];
 
 /**
  * How much lighter than the shell each kind of chip is: the lump that tumbles out, the spray round it and
@@ -70,7 +69,7 @@ export class BuddyChips {
     const { x, r } = stage.geode;
     return slot === 1
       ? Math.min(0, x + r * 0.86 + b.size * 0.36 - b.x)
-      : Math.max(0, x - r * 0.86 - b.size * 0.36 - b.x);
+      : Math.max(0, x - r * 0.86 - b.size * leadTip() - b.x);
   }
 
   /** Position of chip number i: rings the side its buddy works from. */

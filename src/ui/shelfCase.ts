@@ -1,21 +1,29 @@
 /**
- * The museum's pictures: a crystal that turns under the finger, its frosted double for one not found
- * yet, and the golden outline of a Radiant still missing. Every picture is painted once; from then on
- * only transforms and opacity move, so the case costs nothing while it stands there.
+ * Pictures of the crystal cabinet: a crystal on its shelf, the dark shape of one not found yet, the great one on
+ * its card that turns with the finger, the Radiant lamp, and the art of the cabinet itself. Everything is painted
+ * once; from then on only transforms and opacity move.
  */
-import { CRYSTAL_TIPS } from '../render/crystalMeta';
-import { spriteUrl } from '../render/sprites';
+import { drawCrystal } from '../render/crystalArt';
+import { spriteArrived, spriteUrl } from '../render/sprites';
 import type { CrystalDef } from '../shared/types';
 import { el, reducedMotion } from './dom';
 
+/** The rendered wood, lamp, rings and tongs come in a pack; shelf.css draws a plain cabinet until they are here. */
+if (typeof document !== 'undefined') {
+  for (const name of ['bay', 'lamp', 'ring1', 'ring2', 'ring3', 'tongs']) {
+    void spriteArrived(`crystal/cabinet_${name}`).then((url) => {
+      if (!url) return;
+      document.documentElement.style.setProperty(`--cb-${name}`, `url("${url}")`);
+      document.documentElement.classList.add('has-cabinet');
+    });
+  }
+}
+
 const pictures = new Map<string, HTMLImageElement>();
 
-const urlOf = (c: CrystalDef, large: boolean): string =>
-  (large ? spriteUrl(`crystal/hero/${c.id}`) : undefined) ?? spriteUrl(`crystal/${c.id}`) ?? '';
-
 /** Runs `then` with the decoded picture: at once when it is here already. */
-function withPicture(url: string, then: (img: HTMLImageElement) => void): void {
-  if (!url) return;
+function withPicture(url: string, then: (img: HTMLImageElement) => void, missing: () => void): void {
+  if (!url) return missing();
   let img = pictures.get(url);
   if (!img) {
     img = new Image();
@@ -24,256 +32,158 @@ function withPicture(url: string, then: (img: HTMLImageElement) => void): void {
   }
   const ready = img;
   if (ready.complete && ready.naturalWidth > 0) then(ready);
-  else ready.addEventListener('load', () => then(ready), { once: true });
+  else {
+    ready.addEventListener('load', () => then(ready), { once: true });
+    ready.addEventListener('error', missing, { once: true });
+  }
 }
 
-/** A square canvas painted once its picture has arrived. */
-function baked(cls: string, url: string, px: number, paint: (g: CanvasRenderingContext2D, img: HTMLImageElement) => void): HTMLCanvasElement {
+/** Without its picture a crystal is drawn, once. */
+function drawn(c: CrystalDef, node: HTMLCanvasElement, locked: boolean): void {
+  const g = node.getContext('2d');
+  if (g) drawCrystal(g, c, node.width / 2, node.height / 2, node.width * 0.92, 0, { locked });
+}
+
+function picture(c: CrystalDef, url: string, cls: string, px: number, lazy: boolean): HTMLElement {
+  const img = el('img', cls);
+  if (lazy) img.loading = 'lazy';
+  img.decoding = 'async';
+  img.alt = '';
+  img.draggable = false;
+  img.onerror = () => {
+    const node = el('canvas', cls);
+    node.width = node.height = px;
+    drawn(c, node, false);
+    img.replaceWith(node);
+  };
+  img.src = url;
+  return img;
+}
+
+const smallUrl = (c: CrystalDef): string => spriteUrl(`crystal/${c.id}`) ?? '';
+const largeUrl = (c: CrystalDef): string => spriteUrl(`crystal/hero/${c.id}`) ?? smallUrl(c);
+
+/** The shape alone, cut out of the light behind it: a bright edge where the lamp catches it, a breath of its colour. */
+function shape(c: CrystalDef, url: string, cls: string, px: number): HTMLCanvasElement {
   const node = el('canvas', cls);
   node.width = node.height = px;
   withPicture(url, (img) => {
     const g = node.getContext('2d');
     if (!g) return;
     g.imageSmoothingQuality = 'high';
-    paint(g, img);
-  });
-  return node;
-}
-
-let blur: HTMLCanvasElement | null = null;
-
-/** Seen through frosted glass: the colours run together and only the outline stays sharp. */
-function paintFrost(g: CanvasRenderingContext2D, img: HTMLImageElement, px: number): void {
-  blur ??= document.createElement('canvas');
-  blur.width = blur.height = 18;
-  const s = blur.getContext('2d')!;
-  s.drawImage(img, 0, 0, 18, 18);
-  for (let i = 0; i < 4; i++) g.drawImage(blur, 0, 0, px, px);
-  const veil = g.createLinearGradient(0, 0, px * 0.65, px);
-  veil.addColorStop(0, 'rgba(240,255,255,0.72)');
-  veil.addColorStop(0.42, 'rgba(176,226,228,0.4)');
-  veil.addColorStop(0.7, 'rgba(24,70,78,0.42)');
-  veil.addColorStop(1, 'rgba(4,28,34,0.72)');
-  g.fillStyle = veil;
-  g.fillRect(0, 0, px, px);
-  g.globalCompositeOperation = 'destination-in';
-  g.drawImage(img, 0, 0, px, px);
-  // a breath of rime along the upper edge
-  g.globalCompositeOperation = 'source-atop';
-  g.globalAlpha = 0.16;
-  g.drawImage(img, 0, 0, px, px);
-}
-
-/** Thumbnails wait their turn, a few a frame, so opening the sheet never stalls on them. */
-const waiting: Array<() => void> = [];
-let running = false;
-function whenQuiet(job: () => void): void {
-  waiting.push(job);
-  if (running) return;
-  running = true;
-  const next = (): void => {
-    waiting.shift()?.();
-    waiting.shift()?.();
-    if (waiting.length) requestAnimationFrame(next);
-    else running = false;
-  };
-  window.setTimeout(next, 420);
-}
-
-/** A crystal on a shelf: its picture, or its frosted double. `soon` for the ones in plain view. */
-export function specimenPic(c: CrystalDef, mine: boolean, cls: string, soon = true): HTMLElement {
-  const url = urlOf(c, false);
-  if (mine) {
-    const img = el('img', cls);
-    img.src = url;
-    img.alt = '';
-    img.draggable = false;
-    img.decoding = 'async';
-    if (!soon) img.loading = 'lazy';
-    return img;
-  }
-  const node = el('canvas', `${cls} is-frosted`);
-  node.width = node.height = soon ? 144 : 88;
-  const go = (): void => withPicture(url, (img) => {
-    const g = node.getContext('2d');
-    if (g) paintFrost(g, img, node.width);
-  });
-  if (soon) go();
-  else whenQuiet(go);
-  return node;
-}
-
-/** The gold edge of a Radiant nobody has seen yet: the shape stamped wide, its middle taken out. */
-export function goldOutline(c: CrystalDef, cls: string): HTMLCanvasElement {
-  const px = 220;
-  return baked(cls, urlOf(c, false), px, (g, img) => {
-    const pad = 9;
-    const size = px - pad * 2;
-    const ring = (far: number, alpha: number): void => {
-      g.globalAlpha = alpha;
-      for (let i = 0; i < 20; i++) {
-        const a = (i / 20) * Math.PI * 2;
-        g.drawImage(img, pad + Math.cos(a) * far, pad + Math.sin(a) * far, size, size);
-      }
-    };
-    ring(8, 0.1);
-    ring(3, 1);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = 'source-in';
-    const gold = g.createLinearGradient(0, 0, px * 0.5, px);
-    gold.addColorStop(0, '#FFF6C8');
-    gold.addColorStop(0.45, '#FFC93C');
-    gold.addColorStop(1, '#C9790E');
-    g.fillStyle = gold;
+    g.drawImage(img, 0, 0, px, px);
+    // multiplied by itself, its soft glow falls away and only the hard outline is left
+    g.globalCompositeOperation = 'destination-in';
+    for (let i = 0; i < 5; i++) g.drawImage(img, 0, 0, px, px);
+    g.globalCompositeOperation = 'source-atop';
+    const dark = g.createLinearGradient(0, 0, 0, px);
+    dark.addColorStop(0, '#08383B');
+    dark.addColorStop(1, '#031518');
+    g.globalAlpha = 0.93;
+    g.fillStyle = dark;
     g.fillRect(0, 0, px, px);
-    g.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < 3; i++) g.drawImage(img, pad, pad, size, size);
-    // a hint of a body inside, so that it reads as a thing and not as a wire
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 0.16;
-    g.drawImage(img, pad, pad, size, size);
-  });
+    g.globalAlpha = 0.13;
+    g.fillStyle = c.color;
+    g.fillRect(0, 0, px, px);
+    g.globalCompositeOperation = 'destination-over';
+    g.globalAlpha = 0.3;
+    const d = px / 80;
+    g.drawImage(img, -d, -d, px, px);
+  }, () => drawn(c, node, true));
+  return node;
 }
 
-/** Mixes the gem's own colour towards black for the sides that only show when it is turned. */
-function sideOf(c: CrystalDef): string {
-  const n = parseInt(c.color.slice(1), 16);
-  const part = (v: number, to: number): number => Math.round(v * 0.42 + to * 0.58);
-  return `rgb(${part((n >> 16) & 255, 26)},${part((n >> 8) & 255, 16)},${part(n & 255, 40)})`;
+/** A crystal in its arch: 52 px, so 156 real ones. The pictures of rows far below are fetched when they come near. */
+export function specimenPic(c: CrystalDef, mine: boolean): HTMLElement {
+  if (!mine) return shape(c, smallUrl(c), 'cb-pic is-dark', 156);
+  return picture(c, smallUrl(c), 'cb-pic', 156, true);
 }
 
 export interface TurningCrystal {
-  /** Everything that stands in the case. */
   node: HTMLElement;
-  body: HTMLElement;
-  mirror: HTMLElement;
+  /** The layer the plain picture hangs in: the card swaps it for the Radiant one. */
+  face: HTMLElement;
 }
 
-/** The great crystal: a few layers deep, so that it has sides, with a light that slides across it. */
+/** The great crystal on its card. Two layers, gem and shadow, lean against each other under the finger. */
 export function turningCrystal(c: CrystalDef, mine: boolean): TurningCrystal {
-  const url = urlOf(c, true);
-  const node = el('div', 'mu-stand');
-  const mirror = el('div', 'mu-mirror');
-  const body = el('div', 'mu-body');
-  const sway = el('div', 'mu-sway');
-  const turned = el('div', 'mu-sway');
+  const node = el('div', 'cb-turn');
+  const shade = el('i', 'cb-shade');
+  const face = el('div', 'cb-face');
   if (mine) {
-    for (let i = 3; i >= 1; i--) {
-      const side = baked('mu-side', url, 150, (g, img) => {
-        g.drawImage(img, 0, 0, 150, 150);
-        g.globalCompositeOperation = 'source-atop';
-        g.fillStyle = sideOf(c);
-        g.globalAlpha = 0.82;
-        g.fillRect(0, 0, 150, 150);
-      });
-      side.style.transform = `translateZ(${-i * 5}px)`;
-      sway.appendChild(side);
-    }
-    const gem = el('img', 'mu-gem');
-    gem.src = url;
-    gem.alt = '';
-    gem.draggable = false;
-    sway.appendChild(gem);
-    // a bright copy, seen through a slanted slit that slides over it
-    const slit = el('div', 'mu-slit');
-    const lit = el('div', 'mu-lit');
-    lit.appendChild(baked('', url, 300, (g, img) => {
-      g.drawImage(img, 0, 0, 300, 300);
-      g.globalCompositeOperation = 'lighter';
-      g.drawImage(img, 0, 0, 300, 300);
-      g.globalCompositeOperation = 'source-atop';
-      g.fillStyle = 'rgba(255,255,244,0.5)';
-      g.fillRect(0, 0, 300, 300);
-      g.globalCompositeOperation = 'destination-in';
-      g.drawImage(img, 0, 0, 300, 300);
-    }));
-    slit.appendChild(lit);
-    sway.appendChild(slit);
-    for (const [i, tip] of (CRYSTAL_TIPS[c.id] ?? []).slice(0, 5).entries()) {
-      const star = el('i', 'mu-twinkle');
-      star.style.left = `${50 + tip[0] * 50}%`;
-      star.style.top = `${50 + tip[1] * 50}%`;
-      star.style.animationDelay = `${-i * 0.77}s`;
-      sway.appendChild(star);
-    }
-    const back = el('img');
-    back.src = url;
-    back.alt = '';
-    back.draggable = false;
-    turned.appendChild(back);
-  } else {
-    sway.appendChild(baked('mu-gem is-frosted', url, 300, (g, img) => paintFrost(g, img, 300)));
-    sway.appendChild(el('b', 'mu-ask', '?'));
-    turned.appendChild(baked('is-frosted', url, 120, (g, img) => paintFrost(g, img, 120)));
-  }
-  mirror.appendChild(turned);
-  body.appendChild(sway);
-  node.append(mirror, body);
-  return { node, body, mirror };
-}
+    // in a box of its own: the card takes it off and on again
+    const holder = el('div');
+    holder.appendChild(picture(c, largeUrl(c), 'cb-big', 480, false));
+    face.appendChild(holder);
+  } else face.appendChild(shape(c, largeUrl(c), 'cb-big is-dark', 480));
+  node.append(shade, face);
 
-const limit = (v: number, most: number): number => Math.max(-most, Math.min(most, v));
-
-/** Hold and move to turn the crystal; a quick flick goes on to the next one. */
-export function holdToTurn(stage: HTMLElement, piece: TurningCrystal, twin: HTMLElement | null, glass: HTMLElement, flick: (step: 1 | -1) => void): void {
+  const lean = (x: number, y: number): void => {
+    face.style.transform = `rotateY(${(x * 26).toFixed(1)}deg) rotateX(${(-y * 14).toFixed(1)}deg) translate3d(${(x * 7).toFixed(1)}px,${(y * 3).toFixed(1)}px,0)`;
+    shade.style.transform = `translate3d(${(-x * 12).toFixed(1)}px,0,0)`;
+  };
   let id = -1;
   let fromX = 0;
   let fromY = 0;
-  let since = 0;
-  let dx = 0;
-  let dy = 0;
-  let lastX = 0;
-  let lastAt = 0;
-  let speed = 0;
-  const slit = piece.body.querySelector<HTMLElement>('.mu-slit');
-  const lit = piece.body.querySelector<HTMLElement>('.mu-lit');
-
-  const pose = (): void => {
-    const turn = limit(dx * 0.32, 36);
-    const nod = limit(-dy * 0.14, 9);
-    const slide = limit(dx * 0.12, 22);
-    piece.body.style.transform = `translate3d(${slide}px,0,0) rotateX(${nod}deg) rotateY(${turn}deg)`;
-    piece.mirror.style.transform = `translate3d(${slide}px,0,0) scaleY(-1) rotateY(${turn}deg)`;
-    if (twin) twin.style.transform = `translate3d(${slide * 0.4}px,0,0) rotateY(${turn * 0.6}deg)`;
-    glass.style.transform = `translate3d(${-slide * 1.7}px,0,0)`;
-    // the light runs against the turn, as it does on a real facet
-    if (slit && lit) {
-      slit.style.transform = `translate3d(${-turn * 2}%,0,0)`;
-      lit.style.transform = `translate3d(${turn * 2}%,0,0)`;
-    }
-  };
-
-  stage.addEventListener('pointerdown', (ev) => {
-    if (id !== -1 || (ev.target as Element).closest('button')) return;
+  const clamp = (v: number): number => Math.max(-1, Math.min(1, v));
+  node.addEventListener('pointerdown', (ev) => {
+    if (id !== -1 || reducedMotion()) return;
     id = ev.pointerId;
-    fromX = lastX = ev.clientX;
+    fromX = ev.clientX;
     fromY = ev.clientY;
-    since = lastAt = ev.timeStamp;
-    dx = dy = speed = 0;
-    stage.setPointerCapture?.(ev.pointerId);
-    stage.classList.add('is-held');
+    node.setPointerCapture?.(ev.pointerId);
+    node.classList.add('is-held');
   });
-  stage.addEventListener('pointermove', (ev) => {
-    if (ev.pointerId !== id) return;
-    dx = ev.clientX - fromX;
-    dy = ev.clientY - fromY;
-    const dt = ev.timeStamp - lastAt;
-    if (dt > 0) speed = speed * 0.4 + ((ev.clientX - lastX) / dt) * 0.6;
-    lastX = ev.clientX;
-    lastAt = ev.timeStamp;
-    if (!reducedMotion()) pose();
+  node.addEventListener('pointermove', (ev) => {
+    if (ev.pointerId === id) lean(clamp((ev.clientX - fromX) / 90), clamp((ev.clientY - fromY) / 90));
   });
   const end = (ev: PointerEvent): void => {
     if (ev.pointerId !== id) return;
     id = -1;
-    const brisk = ev.timeStamp - since < 480 || (Math.abs(speed) > 0.32 && ev.timeStamp - lastAt < 120);
-    const next = ev.type === 'pointerup' && brisk && Math.abs(dx) > 32 && Math.abs(dx) > Math.abs(dy) * 1.2;
-    const way = dx < 0 ? 1 : -1;
-    dx = dy = 0;
-    stage.classList.remove('is-held');
-    for (const n of [piece.body, piece.mirror, twin, glass, slit, lit]) if (n) n.style.transform = '';
-    if (next) flick(way);
+    node.classList.remove('is-held');
+    face.style.transform = shade.style.transform = '';
   };
-  stage.addEventListener('pointerup', end);
-  stage.addEventListener('pointercancel', end);
+  node.addEventListener('pointerup', end);
+  node.addEventListener('pointercancel', end);
+  return { node, face };
+}
+
+const HUES = ['#FF6B6B', '#FFB13D', '#FFE45C', '#4FE08C', '#43C7FF', '#C58BFF'];
+
+/** The Radiant lamp at the end of a row: a cut prism of six pieces, each lit by one Radiant of the place. */
+export function prism(lit: readonly boolean[]): string {
+  const at = (i: number, r: number): string => {
+    const a = ((i * 60 - 90) * Math.PI) / 180;
+    return `${(20 + Math.cos(a) * r).toFixed(1)} ${(20 + Math.sin(a) * r).toFixed(1)}`;
+  };
+  const full = lit.every(Boolean);
+  const pieces = lit.map((on, i) =>
+    `<path d="M${at(i, 6)}L${at(i, 17)}L${at(i + 1, 17)}L${at(i + 1, 6)}Z" fill="${on ? HUES[i] : '#0C3B3E'}" stroke="${on ? '#FFF8E0' : '#2C6A68'}" stroke-width="0.9" stroke-linejoin="round"/>` +
+    (on ? `<path d="M${at(i, 11)}L${at(i, 17)}L${at(i + 1, 17)}Z" fill="#fff" opacity="0.4"/>` : '')).join('');
+  return `<svg class="cb-prism" viewBox="0 0 40 40" aria-hidden="true">${pieces}<path d="M${[0, 1, 2, 3, 4, 5].map((i) => at(i, 6)).join('L')}Z" fill="${full ? '#FFFDF0' : '#174F50'}" stroke="${full ? '#fff' : '#3B7F7A'}" stroke-width="0.9"/></svg>`;
+}
+
+const SEEN_KEY = 'geode_shelf_seen';
+let memory: string | null = null;
+
+/**
+ * Finds that have never stood on the shelf before; asking puts them there. Kept beside the save, not in it: if it is
+ * lost, a crystal is merely set down again. A collection older than this list counts as seen.
+ */
+export function freshFinds(found: readonly string[]): Set<string> {
+  let known = memory;
+  try {
+    known = window.localStorage.getItem(SEEN_KEY) ?? memory;
+  } catch {
+    // no storage: this visit remembers
+  }
+  memory = found.join();
+  try {
+    window.localStorage.setItem(SEEN_KEY, memory);
+  } catch {
+    // as above
+  }
+  if (known === null) return new Set(found.length <= 2 ? found : []);
+  const old = new Set(known.split(','));
+  return new Set(found.filter((id) => !old.has(id)));
 }

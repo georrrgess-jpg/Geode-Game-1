@@ -1,15 +1,16 @@
 /**
- * The buddies: five rendered characters (art/buddies.py), each with idle, blink and strike
+ * The buddies: five rendered characters (art/buddies2.py; each strike picture has the tool on the rock), each with idle, blink and strike
  * poses, brought to life here with bob, hop, lunge and small glows. The main buddy and the
  * helper on the left face right; slot 1 stands right of the geode and is mirrored.
  */
+import { extentOf, footOf, freeHand } from '../buddy/draw';
+import type { Actor } from '../buddy/stage';
 import type { BuddyDrawOptions } from '../shared/types';
 import { INK } from '../shared/theme';
-import { boundsOf } from './blit';
+import { OLD_FORMS } from '../buddy/roster';
 import { drawProp } from './buddyProps';
 import { clamp, disc, easeInOut, easeOutBack, heartPath, inkStroke, lerp, sparkle, TAU, type Ctx } from './fxMath';
 import { glowSprite } from './fxSprites';
-import { dprOf, makeCanvas, SpriteCache } from './geodeUtil';
 import { sprite } from './sprites';
 
 const POKE_TIME = 1.1;
@@ -17,12 +18,13 @@ const CHEER_TIME = 1.4;
 const STRIKE_TIME = 0.42;
 /** How long the strike pose is held. */
 const POSE_TIME = 0.3;
-/** The pick's second tap, after the first. */
+/** The second, lighter tap of a blow, after the first. */
 export const SECOND_TAP = 0.17;
+/** Seconds a buddy takes to hop in before its blow lands. */
+export const APPROACH = 0.2;
 
 /** The sprite's box in design space: feet centre at (0,0), about 100 units tall. */
 const BOX = { x: -65, y: -124, size: 140 };
-const TIP_RAISED = { x: 58, y: -50 };
 const TIP_STRUCK = { x: 66, y: -28 };
 
 /** What he feels, set by buddyStage.ts. Ages are seconds since it began; NEVER when it has not. */
@@ -40,6 +42,14 @@ export interface BuddyMood {
   joy: number;
   /** Where the needle is, -1 to 1: his eyes and weight follow it a little. */
   look: number;
+  /** Whoever works at the rock, in his own parts. Without one the old picture stands in. */
+  actor?: Actor;
+  /** How high he has jumped for his blow, in stage pixels. */
+  lift?: number;
+  /** Told by the drawing: he was poked, or is cheering. */
+  glad?: boolean;
+  /** And where his open hand is, in stage pixels. */
+  palm?: { x: number; y: number };
 }
 export const NEVER = 99;
 export const YAWN_TIME = 1.5;
@@ -58,23 +68,24 @@ interface Form {
   spark: string;
   /** A soft light on its core: position, radius. */
   core: readonly [number, number, number];
-  /** The hand that holds the tool. */
-  grip: readonly [number, number];
 }
 
 const FORMS: readonly Form[] = [
-  { crest: [-20, -66], hover: () => 0, shadow: 30, spark: '#FFE27A', core: [3, -93, 9], grip: [42, -29] },
-  { crest: [16, -86], hover: () => 0, shadow: 27, spark: '#FFB45A', core: [-9, -106, 9], grip: [36, -29] },
-  { crest: [-27, -70], hover: () => 0, shadow: 45, spark: '#FFB03A', core: [7, -43, 17], grip: [47, -39] },
-  { crest: [-18, -82], hover: (t) => 9 + Math.sin(t * 2.3) * 4, shadow: 22, spark: '#B9F6FF', core: [6, -37, 12], grip: [33, -29] },
-  { crest: [-19, -84], hover: (t) => 2 + Math.sin(t * 1.8) * 2, shadow: 30, spark: '#8CF6FF', core: [8, -39, 14], grip: [39, -35] },
+  { crest: [-18, -74], hover: () => 0, shadow: 30, spark: '#FFE27A', core: [50, -78, 8] },
+  { crest: [-14, -92], hover: () => 0, shadow: 22, spark: '#FFD98A', core: [13, -80, 15] },
+  { crest: [-24, -68], hover: () => 0, shadow: 48, spark: '#FFB03A', core: [7, -24, 9] },
+  { crest: [-16, -70], hover: (t) => 4 + Math.sin(t * 2.3) * 3, shadow: 24, spark: '#B9F6FF', core: [4, -36, 10] },
+  { crest: [-16, -88], hover: () => 0, shadow: 24, spark: '#FFE08A', core: [59, -89, 9] },
 ];
+
+/** Their old pictures, by form. */
+const OLD = FORMS.map((_, i) => ({ idle: `buddy/${i}-idle`, blink: `buddy/${i}-blink`, strike: `buddy/${i}-strike` }));
+/** Those who have one. */
+const OWN: ReadonlySet<string> = new Set(OLD_FORMS.map((f) => f.id));
 
 const motion = typeof window !== 'undefined' && window.matchMedia
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null;
-
-const GRIP_STRUCK = [40, -33] as const;
 
 /** A copied glow: a gradient built for three buddies in every frame is not free. */
 function light(ctx: Ctx, x: number, y: number, r: number, color: string, alpha: number): void {
@@ -83,72 +94,6 @@ function light(ctx: Ctx, x: number, y: number, r: number, color: string, alpha: 
   ctx.globalAlpha = was * Math.min(1, alpha);
   ctx.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2);
   ctx.globalAlpha = was;
-}
-
-// ---------------------------------------------------------------- the lit pose
-
-/** Wide enough for the outline round a pose, in the units of BOX. */
-const RIM = 5;
-const lit = new SpriteCache(40, 2_800_000);
-let cutout: HTMLCanvasElement | null = null;
-
-/** The picture's shape in one colour, less the same shape moved by (dx, dy): a sliver along the other side. */
-function sliver(img: HTMLImageElement, x: number, y: number, px: number, color: string, dx: number, dy: number): HTMLCanvasElement {
-  const c = cutout!.getContext('2d')!;
-  c.globalCompositeOperation = 'source-over';
-  c.clearRect(0, 0, cutout!.width, cutout!.height);
-  c.drawImage(img, x, y, px, px);
-  c.globalCompositeOperation = 'source-in';
-  c.fillStyle = color;
-  c.fillRect(0, 0, cutout!.width, cutout!.height);
-  if (dx || dy) {
-    c.globalCompositeOperation = 'destination-out';
-    c.drawImage(img, x + dx, y + dy, px, px);
-  }
-  return cutout!;
-}
-
-/**
- * A pose with a dark outline, more depth and a bright edge on the lamp's side, so he stands out from a pale
- * bench as clearly as the hammer does. Painted once for each size.
- */
-function litPose(ctx: Ctx, img: HTMLImageElement, name: string, device: number): void {
-  const px = Math.round(device);
-  const u = px / BOX.size;
-  const pad = Math.ceil(RIM * u);
-  const b = boundsOf(img);
-  const w = Math.ceil((b.x1 - b.x0) * px) + pad * 2;
-  const h = Math.ceil((b.y1 - b.y0) * px) + pad * 2;
-  if (!cutout) cutout = makeCanvas(1, 1);
-  const art = lit.get(`${name}|${px}`, w, h, (c) => {
-    if (cutout!.width < w) cutout!.width = w;
-    if (cutout!.height < h) cutout!.height = h;
-    const x = pad - b.x0 * px;
-    const y = pad - b.y0 * px;
-    c.imageSmoothingQuality = 'high';
-    const dark = sliver(img, x, y, px, INK, 0, 0);
-    const line = Math.max(1.4, 2.6 * u);
-    for (let i = 0; i < 16; i++) c.drawImage(dark, Math.cos((i / 16) * TAU) * line, Math.sin((i / 16) * TAU) * line);
-    c.drawImage(img, x, y, px, px);
-    // more depth: the render was lit from the front, which flattens it
-    c.globalCompositeOperation = 'multiply';
-    c.globalAlpha = 0.42;
-    c.drawImage(img, x, y, px, px);
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'source-atop';
-    const low = c.createLinearGradient(0, h * 0.5, 0, h);
-    low.addColorStop(0, 'rgba(58,18,40,0)');
-    low.addColorStop(1, 'rgba(58,18,40,0.34)');
-    c.fillStyle = low;
-    c.fillRect(0, 0, w, h);
-    c.globalAlpha = 0.32;
-    c.drawImage(sliver(img, x, y, px, '#BFEBFF', 1.9 * u, 0.6 * u), 0, 0);
-    c.globalAlpha = 0.85;
-    c.drawImage(sliver(img, x, y, px, '#FFEFB8', -2 * u, 1.7 * u), 0, 0);
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'source-over';
-  });
-  ctx.drawImage(art, BOX.x + b.x0 * BOX.size - pad / u, BOX.y + b.y0 * BOX.size - pad / u, w / u, h / u);
 }
 
 /** A tiny extra so a helper reads as a different individual: a bow or a sprig. */
@@ -191,8 +136,7 @@ function accessory(ctx: Ctx, slot: number, x: number, y: number, lw: number, t: 
 }
 
 /** Sparks and chips flying off the tool as it lands. */
-function impact(ctx: Ctx, k: number, color: string): void {
-  const { x, y } = TIP_STRUCK;
+function impact(ctx: Ctx, k: number, color: string, x = TIP_STRUCK.x, y = TIP_STRUCK.y): void {
   sparkle(ctx, x, y, 24 * k, color, 0.2);
   sparkle(ctx, x, y, 13 * k, '#FFFFFF', 0.9);
   ctx.lineCap = 'round';
@@ -206,19 +150,24 @@ function impact(ctx: Ctx, k: number, color: string): void {
   }
 }
 
-/** The pick's angle: down at the first tap and the second, a short bounce between them. */
-function pickTurn(t: number): number {
-  const down = 1.32;
-  if (t < 0.045) return down;
-  if (t < 0.115) return lerp(down, 0.42, easeInOut((t - 0.045) / 0.07));
-  if (t < SECOND_TAP) return lerp(0.42, down, ((t - 0.115) / (SECOND_TAP - 0.115)) ** 2);
-  return t < 0.24 ? down : lerp(down, 0.3, easeInOut(clamp((t - 0.24) / 0.18, 0, 1)));
+/** How long an unfinished picture is waited for before an old one takes its place. */
+export const PATIENCE = 6;
+const palm = { x: 0, y: 0 };
+
+/**
+ * How far he steps forward to stay clear of the edge of the screen: into it as he throws his arms up, and in
+ * any one frame at least as far as he needs just then. `x` and `gap` in his own units, like the answer.
+ */
+export function stepAside(actor: Actor, x: number, gap: number, lean: number, squash: number): number {
+  const wide = actor.wide;
+  return Math.max(0, wide > 0 ? (gap - x - extentOf(actor.module!).left) * wide : 0, gap - x - actor.left(lean, squash));
 }
 
 /** One buddy standing on the bench. */
 export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mood: BuddyMood | null = null): void {
-  const s = o.size / 100;
-  if (!(s > 0)) return;
+  if (!(o.size > 0)) return;
+  const actor = mood?.actor?.ready ? mood.actor : null;
+  const s = (o.size / 100) * (actor?.module!.size ?? 1);
   const index = clamp(Math.floor(o.form), 0, FORMS.length - 1);
   const form = FORMS[index]!;
   const calm = motion?.matches ? 0.3 : 1;
@@ -246,6 +195,7 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mo
     hop = Math.abs(Math.sin(cheerK * Math.PI * 3)) * 20 * (1 - cheerK * 0.5);
     squash += Math.sin(cheerK * Math.PI * 6) * 0.08;
   }
+  if (mood) mood.glad = (poke !== null && poke < 0.8) || (cheerK !== null && cheerK < 0.75);
   // what he feels
   const hand = mood ? mood.hand : 0;
   const doze = mood ? mood.doze : 0;
@@ -275,7 +225,7 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mo
     const k = gasp < 0.12 ? gasp / 0.12 : 1 - easeInOut(clamp((gasp - 0.6) / 0.4, 0, 1));
     squash *= 1 + 0.13 * k;
     tilt -= 0.1 * k;
-    back = -10 * k;
+    back = (actor ? -3 : -10) * k; // (the camera pushes in as well: his wings must stay in the picture)
     hop += Math.sin(clamp(gasp / 0.3, 0, 1) * Math.PI) * 20;
   }
   if (woke !== null) {
@@ -292,81 +242,84 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mo
   }
   if (mood && doze < 0.05) tilt += mood.look * 0.035 * calm;
   // anticipation crouch, then the lunge
-  squash *= 1 - wind * 0.07 + contact * 0.08;
-  const lean = -wind * 0.13 + hit * 0.14 + tilt;
-  const lunge = -wind * 5 + hit * 9 + back;
+  if (!actor) squash *= 1 - wind * 0.07 + contact * 0.08;
+  const lean = actor ? tilt : -wind * 0.13 + hit * 0.14 + tilt;
+  const room = actor ? stepAside(actor, o.x / s, 5 / s, lean, squash) : 0;
+  const lunge = actor ? back + Math.max(18 * hand, room) : -wind * 5 + hit * 9 + back;
 
   const blink = t % 3.7 < 0.12 || (t + 1.9) % 8.3 < 0.11;
   const happy = poke !== null || (cheerK !== null && cheerK < 0.85) || hand > 0.05 || joy !== null || doze > 0.3 || yawn > 0.25;
   const pose = strike !== null && strike < POSE_TIME ? 'strike' : happy || blink ? 'blink' : 'idle';
   // asking for all three keeps every pose decoded before it is first needed
-  const idle = sprite(`buddy/${index}-idle`);
-  const poses = { idle, blink: sprite(`buddy/${index}-blink`), strike: sprite(`buddy/${index}-strike`) };
-  const img = poses[pose] ?? idle;
+  const idle = actor ? null : sprite(OLD[index]!.idle);
+  const other = actor ? null : pose === 'idle' ? (sprite(OLD[index]!.blink), sprite(OLD[index]!.strike), null) : sprite(OLD[index]![pose]);
+  const img = other ?? idle;
 
-  const hover = form.hover(t * calm);
+  const hover = actor ? 0 : form.hover(t * calm);
   const mirror = o.slot === 1 ? -1 : 1;
 
   ctx.save();
-  // the render is brought down to its on-screen size once, not resampled from full size each frame
-  const device = BOX.size * s * dprOf(ctx);
   ctx.translate(o.x, o.y);
   ctx.scale(s * mirror, s);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
   // contact shadow stays on the bench
-  const air = hover + hop * calm;
+  const air = hover + hop * calm + (actor ? (mood!.lift ?? 0) / s : 0);
   ctx.fillStyle = 'rgba(30,27,46,0.34)';
   ctx.beginPath();
-  ctx.ellipse(lunge * 0.5, 1, Math.max(8, form.shadow - air * 0.35), 6.5, 0, 0, TAU);
+  const under = actor ? footOf(actor.module!) * 1.1 || 21 : form.shadow;
+  ctx.ellipse(lunge * 0.5, 1, Math.max(8, under - air * 0.35), 6.5, 0, 0, TAU);
   ctx.fill();
 
   ctx.translate(lunge, -air);
   ctx.rotate(lean);
   ctx.scale(1 / Math.sqrt(squash), squash);
-  if (hand > 0.01) {
-    // behind him, so the arm grows out of his shoulder
-    ctx.save();
-    ctx.translate(27, -52 + (1 - hand) * 46);
-    ctx.rotate(0.24 + mood!.wave);
-    drawProp(ctx, 'hand', 0, 0, 0.72 * (0.5 + 0.5 * hand));
-    ctx.restore();
-  }
-  if (img) {
-    litPose(ctx, img, `${index}${poses[pose] ? pose : 'idle'}`, device);
+  if (actor) {
+    actor.draw(ctx);
+    if (mood!.palm && freeHand(actor.module!, palm)) {
+      mood!.palm.x = Math.max(26, o.x + (lunge + palm.x) * s * mirror);
+      mood!.palm.y = o.y + (palm.y * squash - air) * s;
+    }
+    if (contact > 0) impact(ctx, contact, form.spark, actor.module!.tip[0], actor.module!.tip[1]);
+  } else if (mood?.actor?.module && !OWN.has(mood.actor.id!) && mood.actor.life < PATIENCE) {
+    // his own pictures are on their way, and nobody else should stand here meanwhile
   } else {
-    disc(ctx, 0, -38, 32, form.spark);
-    ctx.beginPath();
-    ctx.arc(0, -38, 32, 0, TAU);
-    inkStroke(ctx, 3);
-  }
-
-  const [cx, cy, cr] = form.core;
-  light(ctx, cx, cy, cr * (1 + charge * 0.5), form.spark, (0.12 + 0.12 * Math.sin(t * 3) + charge * charge * 0.4) * (1 - doze));
-  if (wind > 0.15) light(ctx, TIP_RAISED.x - 6, TIP_RAISED.y - 16, 14 + wind * 12 + Math.sin(t * 18) * 2, form.spark, wind * 0.8);
-  // the pick comes up over his shoulder, bites, bounces and bites again
-  if (strike !== null || wind > 0.2) {
-    const turn = strike === null ? lerp(0.35, -0.62, easeInOut(clamp((wind - 0.2) / 0.8, 0, 1))) : pickTurn(strike);
-    const size = strike === null ? easeOutBack(clamp((wind - 0.2) / 0.35, 0, 1)) : 1 - easeInOut(clamp((strike - 0.31) / 0.11, 0, 1));
-    const [gx, gy] = strike === null ? form.grip : GRIP_STRUCK;
-    if (size > 0.02) {
+    if (hand > 0.01) {
+      // behind him, so the arm grows out of his shoulder
       ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(turn);
-      drawProp(ctx, 'pick', 0, 0, 0.92 * size);
+      ctx.translate(27, -52 + (1 - hand) * 46);
+      ctx.rotate(0.24 + mood!.wave);
+      drawProp(ctx, 'hand', 0, 0, 0.72 * (0.5 + 0.5 * hand));
       ctx.restore();
     }
-  }
-  if (contact > 0) impact(ctx, contact, form.spark);
-  // the sprite and the star robot trail motes of light
-  if (index >= 3) {
-    for (let i = 0; i < 4; i++) {
-      const p = (t * 0.45 + i / 4) % 1;
-      sparkle(ctx, -40 + ((i * 29) % 80), -8 - p * 84, 6 * Math.sin(p * Math.PI) * calm, i % 2 ? form.spark : '#FFF4A8');
+    if (img) {
+      ctx.drawImage(img, BOX.x, BOX.y, BOX.size, BOX.size);
+    } else {
+      disc(ctx, 0, -38, 32, form.spark);
+      ctx.beginPath();
+      ctx.arc(0, -38, 32, 0, TAU);
+      inkStroke(ctx, 3);
+      // no picture came at all: at least he looks at the rock
+      for (const x of [2, 20]) {
+        disc(ctx, x, -44, 6.5, '#FFFFFF');
+        disc(ctx, x + 2.4, -43, happy || blink ? 1.2 : 3.6, INK);
+      }
     }
+
+    const [cx, cy, cr] = form.core;
+    light(ctx, cx, cy, cr * (1 + charge * 0.5), form.spark, (0.12 + 0.12 * Math.sin(t * 3) + charge * charge * 0.4) * (1 - doze));
+    if (wind > 0.15) light(ctx, cx, cy, 14 + wind * 12 + Math.sin(t * 18) * 2, form.spark, wind * 0.8);
+    if (contact > 0) impact(ctx, contact, form.spark);
+    // the sprite and the star robot trail motes of light
+    if (index >= 3) {
+      for (let i = 0; i < 4; i++) {
+        const p = (t * 0.45 + i / 4) % 1;
+        sparkle(ctx, -40 + ((i * 29) % 80), -8 - p * 84, 6 * Math.sin(p * Math.PI) * calm, i % 2 ? form.spark : '#FFF4A8');
+      }
+    }
+    if (o.slot > 0) accessory(ctx, o.slot, form.crest[0], form.crest[1], clamp(2 / s, 2, 4), t);
   }
-  if (o.slot > 0) accessory(ctx, o.slot, form.crest[0], form.crest[1], clamp(2 / s, 2, 4), t);
   ctx.restore();
 
   // reactions float upright above the head

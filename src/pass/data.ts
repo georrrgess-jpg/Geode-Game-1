@@ -56,6 +56,13 @@ export const daysLeftOn = (day: string): number => {
   return SEASON_DAYS - (d < 0 ? d + SEASON_DAYS : d);
 };
 
+/** One a season, thirteen a year. */
+export const SEASON_NAMES = [
+  'The amber trail', 'The salt road', 'The lantern pass', 'The river of slate', 'The fern valley', 'The copper hills', 'The long summer',
+  'The sunken bay', 'The harvest moon', 'The cedar crossing', 'The ember coast', 'The misty ridge', 'The frost fair',
+] as const;
+export const seasonName = (season: number): string => SEASON_NAMES[Math.max(0, season) % SEASON_NAMES.length]!;
+
 // ---------- Today ----------
 export interface QuestDef {
   id: string;

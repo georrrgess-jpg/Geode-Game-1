@@ -67,6 +67,10 @@ describe('sanitizeSave', () => {
     expect(sanitizeSave(old, NOW).shardFloor).toBe(13);
     expect(sanitizeSave({ ...old, lifetimeCoins: 13_000_000 }, NOW).shardFloor).toBe(1);
     expect(sanitizeSave({ ...old, shardFloor: 2 }, NOW).shardFloor).toBe(2);
+    // the second time, with version 8: 30^4 x 16M coins were 30 shards in version 7 and stay 30
+    const { forge: _forge, ...seven } = { ...old, shardFloor: 2, lifetimeCoins: 30 ** 4 * 16_000_000 };
+    expect(sanitizeSave(seven, NOW).shardFloor).toBe(30);
+    expect(sanitizeSave(sanitizeSave(seven, NOW), NOW).shardFloor).toBe(30);
   });
 
   it.each([undefined, null, 0, 'junk', true, [], [1, 2]])('returns defaults for %j', (raw) => {
@@ -119,7 +123,7 @@ describe('sanitizeSave', () => {
     const rest = Array(MAX_TIER - 8).fill(0);
     expect(s).toEqual({
       ...old, tierCracks: [...old.tierCracks, ...rest],
-      titan: { medals: [...old.titan.medals, ...rest], best: [...eight, ...rest], attempts: [...eight, ...rest], woken: [11, 82], stars: s.titan.stars, losses: s.titan.losses },
+      titan: { ...defaultSave(NOW).titan, medals: [...old.titan.medals, ...rest], best: [...eight, ...rest], attempts: [...eight, ...rest], woken: [11, 82] },
     });
     expect(Object.keys(s.discovered)).toHaveLength(48);
   });
@@ -214,10 +218,13 @@ describe('v2 fields', () => {
     expect(engine.goals().map((g) => [g.def.title, g.done])).toEqual([
       ['Earn 3,000,000 coins', true], ['Hit 8 Jackpots', true], ['Hit 8 Jackpots', false],
     ]);
-    // out of the lesson nobody has to claim: both are paid as the game begins, and the unfinished one stays
+    // out of the lesson an ordinary one is paid as the game begins; a big one waits to be collected, and the unfinished one stays
     const gems = engine.state().gems;
     engine.setPaused(false);
     engine.update(1 / 30);
+    expect(engine.goals().map((g) => g.done)).toEqual([false, true, false]);
+    expect(engine.goals()[1]!.def.big).toBe(true);
+    expect(engine.claimGoal(1)).not.toBeNull();
     expect(engine.state().gems).toBeGreaterThan(gems);
     expect(engine.goals()[2]).toMatchObject({ progress: 7, def: { title: 'Hit 8 Jackpots' } });
     expect(engine.goals().some((g) => g.done)).toBe(false);

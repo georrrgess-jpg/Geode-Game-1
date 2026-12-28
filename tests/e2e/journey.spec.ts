@@ -1,0 +1,155 @@
+/**
+ * The Journey: Places and Levels on one page. The road has its full length before anything is built and keeps it
+ * whatever is collected; it climbs; collecting happens on it. Places: a tap looks, the card's one button acts.
+ *
+ *   npx playwright test journey
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { PRESTIGE_DIVISOR, TUTORIAL_DONE } from '../../src/game/balance';
+import { getTier } from '../../src/data/catalog';
+import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import type { SaveState } from '../../src/shared/types';
+
+const ROAD = 60 * 104 + 8 * 136 + 230 + 300 + 64;
+
+async function boot(page: Page, over: Partial<SaveState>): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const day = new Date();
+  const two = (n: number): string => String(n).padStart(2, '0');
+  const today = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+  const save = { ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today, ...over, tips: ['vault-intro', ...(over.tips ?? [])] };
+  await page.addInitScript(([key, value]) => {
+    if (!sessionStorage.getItem('seeded')) localStorage.setItem(key!, value!);
+    sessionStorage.setItem('seeded', '1');
+  }, [SAVE_KEY, JSON.stringify(save)]);
+  await page.addInitScript(() => {
+    window.__SKIP_INTRO__ = true;
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await expect(page.getByTestId('crack-btn')).toBeVisible();
+  await page.waitForTimeout(600); // the first rock lands
+  return errors;
+}
+
+const roadHeight = (page: Page): Promise<number> => page.getByTestId('level-road').evaluate((n) => n.scrollHeight);
+const top = async (page: Page, id: string): Promise<number> => (await page.getByTestId(id).boundingBox())!.y;
+
+/** Stops standing in the window. One at the very edge counts when its middle is inside. */
+const stopsInView = (page: Page): Promise<number> => page.getByTestId('level-road').evaluate((road) => {
+  const box = road.getBoundingClientRect();
+  return [...road.querySelectorAll('[data-testid^="road-stop-"]')].filter((n) => {
+    const r = n.getBoundingClientRect();
+    const middle = (r.top + r.bottom) / 2;
+    return middle > box.top && middle < box.bottom;
+  }).length;
+});
+
+// (a stretch with no bridge in the window: a bridge takes the room of most of a stop)
+for (const [w, h, least] of [[390, 745, 5], [320, 568, 3]] as const) {
+  test(`the road climbs, shows ${least} stops and never changes its height at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    const errors = await boot(page, { artisanLevel: 9, tips: ['road-land-3'] });
+    await page.getByTestId('artisan').click();
+    await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'road');
+    await page.waitForTimeout(700);
+    expect(await roadHeight(page)).toBe(ROAD);
+    expect(await stopsInView(page)).toBeGreaterThanOrEqual(least);
+    expect(await top(page, 'road-stop-10'), 'the next level is higher up').toBeLessThan(await top(page, 'road-stop-9'));
+
+    // one is collected where it stands: the one after it waits, nothing pops up, nothing moves
+    const before = await top(page, 'road-stop-8');
+    await page.getByTestId('level-claim-9').click();
+    await expect(page.getByTestId('level-claim-9')).toHaveCount(0);
+    expect(await top(page, 'road-stop-8')).toBeCloseTo(before, 0);
+    expect(await roadHeight(page)).toBe(ROAD);
+    await expect(page.getByTestId('reveal')).toHaveCount(0);
+
+    // the rest at once, then one card
+    await page.getByTestId('level-claim-all').click();
+    await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 4_000 });
+    expect(await roadHeight(page)).toBe(ROAD);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('only the stops near the window exist, and the way back is offered', async ({ page }) => {
+  await boot(page, { artisanLevel: 19, claimedLevels: Array.from({ length: 18 }, (_, i) => i + 2), tips: ['road-land-5'] });
+  await page.getByTestId('artisan').click();
+  await page.waitForTimeout(700);
+  const count = (): Promise<number> => page.locator('[data-testid^="road-stop-"]').count();
+  expect(await count()).toBeLessThan(26);
+  await page.getByTestId('level-road').evaluate((n) => n.scrollTo(0, 0));
+  await expect(page.getByTestId('road-stop-60')).toBeVisible();
+  await expect(page.getByTestId('road-stop-19')).toHaveCount(0);
+  expect(await count()).toBeLessThan(26);
+  await page.getByTestId('road-jump').click();
+  await expect(page.getByTestId('road-stop-20')).toBeInViewport();
+  await page.getByTestId('road-stop-20').click();
+  await expect(page.getByTestId('level-road')).toContainText('1 level to go');
+});
+
+test('a hammer on the road fills the page once and can be taken in hand there', async ({ page }) => {
+  await boot(page, { artisanLevel: 20, claimedLevels: Array.from({ length: 18 }, (_, i) => i + 2), ownedHammers: ['magnet'], equippedHammer: 'magnet', tips: ['road-land-5'] });
+  await page.getByTestId('artisan').click();
+  await page.waitForTimeout(700);
+  await page.getByTestId('level-claim-20').click();
+  await expect(page.getByTestId('road-prize')).toBeVisible();
+  await expect(page.getByTestId('road-prize-ok')).toHaveText('Equip');
+  await page.getByTestId('road-prize-ok').click();
+  await expect(page.getByTestId('road-prize')).toHaveCount(0);
+  await expect(page.getByTestId('drawer')).toBeVisible();
+  await expect(page.getByTestId('reveal')).toHaveCount(0);
+});
+
+test('a hammer that was owned already is forged, and tells it on one page', async ({ page }) => {
+  await boot(page, { artisanLevel: 20, claimedLevels: Array.from({ length: 18 }, (_, i) => i + 2), ownedHammers: ['guard'], tips: ['road-land-5'] });
+  await page.getByTestId('artisan').click();
+  await page.waitForTimeout(700);
+  await page.getByTestId('level-claim-20').click();
+  await expect(page.getByTestId('road-prize')).toContainText('forged to step I.');
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId('reveal')).toHaveCount(0);
+  await page.getByTestId('road-prize-ok').click();
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId('road-prize')).toHaveCount(0);
+  await expect(page.getByTestId('reveal')).toHaveCount(0);
+});
+
+test('a finished road offers only the later prizes, and says so when two eggs are collected together', async ({ page }) => {
+  const paid = [44, 47, 50, 53, 57, 60];
+  await boot(page, { artisanLevel: 60, claimedLevels: Array.from({ length: 59 }, (_, i) => i + 2), roadExtra: { paid, late: [], given: [], past: 0 }, tips: ['road-land-9'] });
+  await page.getByTestId('artisan').click();
+  await page.waitForTimeout(700);
+  // level 55 is in reach of the window: its old chests, gems and title are not promised again
+  await expect(page.getByTestId('road-stop-55')).toHaveAttribute('aria-label', 'Level 55: An Epic egg. Collect it.');
+  await page.getByTestId('level-claim-all').click();
+  await expect(page.getByTestId('reveal')).toContainText('2 eggs are in your nest', { timeout: 6_000 });
+});
+
+test('Places: a tap looks, the slate says what is short, the summit leads to Prestige', async ({ page }) => {
+  const errors = await boot(page, { unlockedTier: 6, selectedTier: 6, coins: 5, lifetimeCoins: 16 * PRESTIGE_DIVISOR });
+  await page.getByTestId('nav-map').click();
+  await expect(page.getByTestId('place-card')).toContainText(getTier(6).place);
+  await page.waitForTimeout(400);
+  await page.getByTestId('map-node-5').click();
+  await expect(page.getByTestId('place-card')).toContainText(getTier(5).place);
+  await expect(page.getByTestId('place-go')).toHaveText('Travel');
+  await page.getByTestId('place-chapter').click();
+  await expect(page.getByTestId('place-panel-close')).toBeVisible();
+  await page.getByTestId('place-panel-close').click();
+  await page.getByTestId('map-node-7').click();
+  await expect(page.getByTestId('place-go')).toContainText('short');
+  await page.getByTestId('place-go').click();
+  await expect(page.getByTestId('place-go')).toHaveText('Back to the rock');
+  // the two tabs are one page
+  await page.getByTestId('journey-levels').click();
+  await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'road');
+  await expect(page.getByTestId('level-road')).toBeVisible();
+  await page.getByTestId('journey-places').click();
+  await page.getByTestId('prestige-btn').click();
+  await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'prestige');
+  expect(errors).toEqual([]);
+});

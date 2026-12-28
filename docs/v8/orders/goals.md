@@ -74,3 +74,6 @@ E2E_PORT=4354 npx playwright test <your specs>
 - Reduced motion, a blocked `art/` folder and muted sound must still give a playable screen. No console errors. Nothing overlaps, is cut, or grows while scrolling.
 - Report: what the player sees now, pictures or film strips (paths under S), numbers measured, lines you need from others, what you left out.
 - Never run git commands that write. Public repository: no names, addresses, private links or model names in any file. No em dashes in the interface.
+
+**New end: everything finished by 04:15 UTC.** Fewer things, finished well. Do not re-read big pictures or logs.
+Big goals (every fifth) keep medal, scene and collecting by hand but pay the normal prize: triple pay broke the pacing tests in every split tried.

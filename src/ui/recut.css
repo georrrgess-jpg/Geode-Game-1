@@ -15,6 +15,13 @@
   pointer-events: auto;
 }
 .recut.on { display: flex; }
+/* while the blade runs there is one thing to do: the rest of the board steps back and takes no taps */
+.dock > :is(.cards, .navbar) { transition: opacity 0.18s ease-out; }
+.dock[data-cutting] > :is(.cards, .navbar) { opacity: 0.4; pointer-events: none; }
+/* the button has had its tap: grey at once, not a colour that still asks for one */
+.dock[data-cut-done] .crack.is-recut .crack-face { background: linear-gradient(180deg, #7a665a, #59473c 45%, #35271f); box-shadow: inset 0 2px 0 rgba(255, 240, 214, 0.25), 0 0 0 2px var(--ink), 0 5px 0 1px #21150e, 0 6px 0 2.5px var(--ink); }
+.dock[data-cut-done] .crack.is-recut :is(.crack-glow, .crack-twinks, .crack-aura) { visibility: hidden; }
+.dock[data-cut-done] .crack.is-recut .crack-main { opacity: 0.45; }
 /* one choice at a time: the menu steps back while the offer stands */
 .dock:has(> .recut.on) .navbar { opacity: 0.5; }
 .dock:has(> .recut.on) .nav-btn .dot { display: none; }
@@ -26,27 +33,36 @@
 .recut-pips i { width: 12px; height: 12px; border-radius: 3px; background: #0a3d40; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #4f8a84; transform: rotate(45deg); }
 .recut-pips i.done { background: linear-gradient(135deg, #fff6c4, #ffb51f 60%, #d97a00); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #ffdf7a; }
 .recut-pips i.next { background: linear-gradient(135deg, #e8ff9e, #58dd22); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #fff4dc; }
-.recut-row { display: grid; grid-template-columns: 0.86fr 1.14fr; gap: 9px; }
-#hud .recut-btn { flex-direction: column; justify-content: center; gap: 1px; min-width: 0; height: clamp(64px, 13cqh, 108px); padding: 4px 6px; font-size: clamp(18px, 5.6cqw, 24px); line-height: 1.1; text-shadow: none; color: #2b1206; }
-#hud .recut-btn small { font-size: clamp(12px, 3.6cqw, 15px); line-height: 1.2; letter-spacing: 0.02em; text-transform: none; color: inherit; }
-#hud .recut-btn .recut-note { font-weight: 800; }
-.recut-btn span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.recut-btn b { font-weight: 400; }
-/* the bigger number wears the loudest colour on the panel: the green the wheel asks for */
-#hud .recut-cut { --a: #e2ff6e; --b: #4fd41f; --edge: #1c6a0c; }
-#hud .is-again .recut-cut { --a: #fff07a; --b: #ff9a14; --edge: #9a4406; }
-.recut-cut::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; box-shadow: 0 0 14px 5px rgba(190, 255, 90, 0.85); opacity: 0; pointer-events: none; animation: recut-beckon 1.5s ease-in-out infinite; }
-.is-again .recut-cut::after { box-shadow: 0 0 14px 5px rgba(255, 205, 70, 0.9); }
+.recut-row { display: grid; grid-template-columns: 1fr 1.16fr; gap: 10px; }
+/* what you hold is gold, what you may win is the green the wheel asks for */
+#hud .recut-btn { flex-direction: column; justify-content: center; gap: 2px; min-width: 0; height: clamp(62px, 12.4cqh, 96px); padding: 4px 6px; border-radius: 14px; font-size: clamp(17px, 5.2cqw, 22px); line-height: 1.1; white-space: nowrap; }
+.recut-btn > i { display: block; width: clamp(26px, 5cqh, 38px); height: clamp(26px, 5cqh, 38px); }
+#hud .recut-btn .ico { width: 100%; height: 100%; }
+#hud .recut-cut { --a: #22b866; --b: #0e7a3c; --edge: #06401f; }
+.recut-cut::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; box-shadow: 0 0 13px 5px rgba(140, 240, 180, 0.8); opacity: 0; pointer-events: none; animation: recut-beckon 2s ease-in-out infinite; }
 @keyframes recut-beckon { 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .recut-cut::after { animation: none; opacity: 0.5; } }
+.recut-risk { margin: 3px 0 0; font-size: 13px; font-weight: 800; line-height: 1.2; color: #fff4dc; text-align: center; }
+.recut-risk.is-free { color: #8cf0b4; }
 .recut-foot { display: flex; flex: none; flex-direction: column; justify-content: center; gap: 8px; height: calc(var(--crack-h) - 8px); padding: 0 8px; }
 .recut-foot small { font-size: 12px; line-height: 1.2; color: #c6ece2; text-align: center; }
 .recut-timer { height: 10px; overflow: hidden; border-radius: 5px; background: var(--teal-ink); box-shadow: 0 0 0 2px var(--ink); }
 .recut-timer i { display: block; height: 100%; transform-origin: left center; background: linear-gradient(90deg, #7cf29c, #ffd23f); }
+@container shell (max-height: 620px) {
+  .recut-pick { gap: 5px; }
+  .recut-risk { margin-top: 5px; }
+  #hud .recut-btn { height: 58px; font-size: 17px; }
+  .recut-btn > i { width: 24px; height: 24px; }
+  .recut-title { font-size: 16px; }
+  .recut-pips i { width: 10px; height: 10px; }
+  .recut-foot { gap: 5px; height: calc(var(--crack-h) - 20px); }
+}
 @container shell (max-height: 540px) and (min-width: 500px) {
   /* the offer covers the cards and CRACK side by side, as they stand here */
   .recut { inset: 3px calc(var(--nav-w) + 17px + env(safe-area-inset-right, 0px)) calc(3px + env(safe-area-inset-bottom, 0px)) 7px; flex-direction: row; gap: 10px; }
-  .recut-pick { gap: 4px; }
+  .recut { padding: 4px 6px; }
+  .recut-pick { gap: 3px; }
+  #hud .recut-btn { flex-direction: row; gap: 6px; height: 46px; }
   .recut-title { font-size: 15px; }
   .recut-foot { width: 31%; height: auto; }
 }

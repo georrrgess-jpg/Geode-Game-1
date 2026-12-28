@@ -6,12 +6,13 @@
 import { isReady, nestEgg } from '../buddy/eggs';
 import { getTier } from '../data/catalog';
 import { TUTORIAL_DONE } from '../game/balance';
-import { firstGoal, type FirstGoalId } from '../game/firstGoals';
+import type { FirstGoal, FirstGoalId } from '../game/firstGoals';
 import { askRest, createBarPicker, forgetAsks, RANK, visit, type Asks, type Candidate } from './ask';
 import { formatNum } from '../shared/theme';
-import type { GoalView } from '../shared/types';
-import { button, el, pop, setClass, setText, type UiContext } from './dom';
-import { buddyIcon, chestIcon, cloverIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon, hammerIcon, mapIcon, trophyIcon } from './icons';
+import type { GoalView, Reward } from '../shared/types';
+import { animate, button, el, pop, setClass, setText, type UiContext } from './dom';
+import { FIRST_ICON, goalNow } from './goalNow';
+import { buddyIcon, mapIcon, trophyIcon } from './icons';
 import { GOAL_ICON } from './sheetGoals';
 import { rewardTile } from './text';
 
@@ -45,14 +46,6 @@ export function urgent(source: () => UrgentEntry | null): () => void {
 
 /** The bar is about slow things: it is looked over this often, not every frame. */
 const LOOK_EVERY_MS = 120;
-/** By so much of its way another goal must lead before it takes the bar from the one shown. */
-const GOAL_LEAD = 0.4;
-/** The goal every new player starts with, and the one the lesson ends on. */
-const FIRST_GOAL = 0;
-const FIRST_ICON: Record<FirstGoalId, () => string> = {
-  crack: geodeIcon, power: hammerIcon, perfect: goalsIcon, streak: flameIcon, crystals: crystalsIcon, fortune: cloverIcon,
-  rare: crystalsIcon, level: trophyIcon, pip: buddyIcon, chest: chestIcon,
-};
 /** Where a tap on it leads; the others open the goals. */
 const FIRST_TARGET: Partial<Record<FirstGoalId, string>> = {
   power: 'upgrade-info-hammer', crystals: 'shelf-btn', fortune: 'upgrade-info-luck', level: 'artisan', pip: 'artisan', chest: 'chest-btn',
@@ -72,12 +65,27 @@ export interface Objective {
   update(): void;
   /** Nudge it: goal progress was made. */
   bump(): void;
+  /** Goals that have paid themselves: the bar stands full until told() turns it gold for a moment. */
+  paid(news: PaidGoals): void;
+  /** The rock lies still: from here their prize leaves. The bar turns to the next goal once it could be read. */
+  told(): HTMLElement;
+  /** It is telling right now: a card that can wait lets it finish. */
+  readonly telling: boolean;
   /** What the bar, the stage badge and the dock should say now: one thing each (ask.ts). */
   ask(): Asks;
   /** The player has seen the hammer shop: its dot goes. */
   sawShop(): void;
   reset(): void;
 }
+
+export interface PaidGoals {
+  title: string;
+  icon: string;
+  rewards: readonly Reward[];
+}
+/** The bar stands gold until its line has been read, longer than its prize is under way; then it turns to the next goal. */
+const HOLD_MS = 1300;
+const FLIP_MS = 200;
 
 interface State {
   kind: ObjectiveKind | 'egg' | 'entry';
@@ -132,9 +140,9 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   const fill = bar.querySelector('i')!;
   const reward = main.querySelector<HTMLElement>('.obj-reward')!;
 
-  const rewardHtml = (g: GoalView): string => {
+  const rewardHtml = (rewards: readonly Reward[]): string => {
     const tier = engine.state().selectedTier;
-    return g.def.rewards
+    return rewards
       .slice(0, 2)
       .map((r) => {
         const t = rewardTile(r, tier);
@@ -147,25 +155,27 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     kind: k, slot: 0, icon, key: `${k}|${msg}`, label: lab, text: msg, count: '', ratio: null, reward: '', act: go,
   });
 
-  const goalState = (g: GoalView): State => ({
-    kind: g.done ? 'claim' : 'goal',
+  const goalState = (g: GoalView): State => {
+    // the others pay by themselves in a moment: they stand full, with nothing to press
+    const done = g.done && (!!g.def.big || engine.state().tutorial < TUTORIAL_DONE);
+    return {
+    kind: done ? 'claim' : 'goal',
     slot: g.slot,
     // once done, the big picture is the prize itself
-    icon: g.done ? () => rewardTile(g.def.rewards[0]!, engine.state().selectedTier).icon : GOAL_ICON[g.def.type],
+    icon: done ? () => rewardTile(g.def.rewards[0]!, engine.state().selectedTier).icon : GOAL_ICON[g.def.type],
     // the coin reward grows with Power, so its amount is part of what was drawn
-    key: `g|${g.slot}|${g.def.title}|${g.progress}|${g.done}|${engine.state().selectedTier}|${g.def.rewards[0]?.amount}`,
-    label: g.done ? 'Goal done!' : 'Your goal',
+    key: `g|${g.slot}|${g.def.title}|${g.progress}|${done}|${engine.state().selectedTier}|${g.def.rewards[0]?.amount}`,
+    label: done ? (g.def.big ? 'Big goal done!' : 'Goal done!') : g.def.big ? 'Big goal' : 'Your goal',
     text: g.def.title,
-    count: g.done ? '' : `${formatNum(Math.min(g.progress, g.def.target))}/${formatNum(g.def.target)}`,
-    ratio: g.done ? null : Math.min(1, g.progress / Math.max(1, g.def.target)),
-    reward: rewardHtml(g),
-    act: g.done ? 'Claim' : '',
-  });
+    count: done ? '' : `${formatNum(Math.min(g.progress, g.def.target))}/${formatNum(g.def.target)}`,
+    ratio: done ? null : Math.min(1, g.progress / Math.max(1, g.def.target)),
+    reward: rewardHtml(g.def.rewards),
+    act: done ? (g.def.big ? 'Collect' : 'Claim') : '',
+  };
+  };
 
   /** The first ten goals of a new game stand in for the ordinary ones, which run on in the Goals sheet. */
-  const firstState = (): State | null => {
-    const g = firstGoal(engine.state());
-    if (!g) return null;
+  const firstState = (g: FirstGoal): State => {
     // level 3 of the road holds the egg: it is claimed right here
     const claim = g.id === 'pip' && !engine.state().buddies.firstDone && engine.levelRoad().claimable.length > 0;
     const have = Math.min(g.have, g.need);
@@ -206,26 +216,25 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     return out;
   };
 
+  let news: PaidGoals | null = null;
+  let turnAt = 0; // when the bar turns to the next goal; 0 while the news has not been told
+  // during a break it only stands full; it turns gold as the prize flies, when the eye is free
+  const paidState = (n: PaidGoals): State => ({
+    kind: 'goal', slot: 0, icon: () => n.icon, key: `${turnAt ? 'paid' : 'full'}|${n.title}|${n.rewards.map((r) => r.amount).join()}`,
+    label: turnAt ? 'Goal done!' : 'Your goal',
+    text: n.title, count: '', ratio: 1, reward: rewardHtml(n.rewards), act: '',
+  });
+
   /** What matters most right now. */
   const pick = (seconds: number): State | null => {
+    if (news && turnAt && performance.now() >= turnAt) news = null;
+    if (news) return paidState(news);
     const s = engine.state();
-    const goals = engine.goals();
-    const learning = s.tutorial < TUTORIAL_DONE;
-    if (learning) {
-      // The lesson ends on this goal, so nothing takes its place on the bar until it is claimed.
-      const first = goals.find((g) => s.goals[g.slot]?.index === FIRST_GOAL) ?? goals.find((g) => g.done);
-      if (first) return goalState(first);
-    }
-    const score = (g: GoalView): number => g.progress / Math.max(1, g.def.target);
-    // the bar stays with one goal until it is done, unless another is well ahead of it
-    const kept = goals.find((g) => s.goals[g.slot]?.index === onBar);
-    let best = goals.find((g) => g.done) ?? kept ?? goals[0];
-    if (!best?.done) for (const g of goals) if (score(g) > score(best!) + (best === kept ? GOAL_LEAD : 0)) best = g;
-    onBar = best ? (s.goals[best.slot]?.index ?? -1) : -1;
-    if (learning) return best ? goalState(best) : null;
+    const { first, goal: best } = goalNow(engine);
+    if (s.tutorial < TUTORIAL_DONE) return best ? goalState(best) : null;
     const all = waiting();
-    const first = firstState();
-    const goal = first ?? (best ? goalState(best) : null);
+    // a big prize that waits comes before the next lesson
+    const goal = first && !(best?.done && best.def.big) ? firstState(first) : best ? goalState(best) : null;
     if (goal) all.push({ id: 'goal', rank: RANK.goal, make: () => goal });
     return picker.pick(all, seconds)?.make() ?? null;
   };
@@ -236,12 +245,11 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     egg: 'Hatch it', entry: 'Open',
   };
 
-  let onBar = -1; // index of the goal the bar tells of
   let cache = '';
   let shown = '';
   let lookAt = 0;
   let lookedAt = 0;
-  let rest: Omit<Asks, 'bar'> = { stage: null, dock: null, vault: false };
+  let rest: Omit<Asks, 'bar'> = { stage: null, dock: null, dockCount: '', vault: false };
 
   const update = (): void => {
     const clock = performance.now();
@@ -254,7 +262,11 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     const key = st ? st.key : '';
     now = st;
     if (key === cache) return;
+    // the paid goal goes over the top, the next one comes up from below
+    const turned = cache.startsWith('paid|') && !key.startsWith('paid|');
     cache = key;
+    setClass(node, 'is-paid', key.startsWith('paid|'));
+    if (turned && st) animate(main, [{ transform: 'rotateX(-80deg)' }, { transform: 'none' }], { duration: FLIP_MS, easing: 'ease-out' });
     node.hidden = !st;
     if (!st) return;
     node.dataset.kind = st.kind;
@@ -287,9 +299,24 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       pop(main.firstElementChild!, 1.05, 300);
     },
     ask,
+    paid(n) {
+      news = n;
+      turnAt = 0;
+      lookAt = 0;
+    },
+    told() {
+      turnAt = performance.now() + HOLD_MS;
+      lookAt = 0;
+      update();
+      return reward;
+    },
+    get telling() {
+      return !!news && turnAt > 0;
+    },
     sawShop: () => visit('shop', engine),
     reset() {
       picker.reset();
+      news = null;
       forgetAsks();
       cache = '';
       shown = '';

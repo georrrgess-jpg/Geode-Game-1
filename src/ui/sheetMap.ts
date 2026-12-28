@@ -1,376 +1,503 @@
 /**
- * The Map: islands that float in the sky, one over the other, from the riverbank up. A dotted road joins
- * them and lights up as far as the player has come; the stretch to the next place fills with the savings.
+ * The Journey, tab Places: nine islands on a winding path up one mountain, the Great Geode at its top. A tap looks at
+ * a place, and the card at the foot says the one thing that matters there and holds the one button. Styles: map.css.
  */
-import { CRYSTALS, getTier, TIERS } from '../data/catalog';
+import { getCrystal, getTier, TIERS } from '../data/catalog';
 import { TRAITS, type TraitDef } from '../data/traits';
-import {
-  crackWorth, expertShare, masteryProgress, PRESTIGE_TIER, RARITY_MULT, rarityOdds, SHARD_BONUS,
-} from '../game/balance';
-import { placeLook } from '../render/bgPlace';
+import { crackWorth, masteryProgress, PRESTIGE_TIER, SHARD_BONUS } from '../game/balance';
+import { CHAPTER_PRIZES, tickText } from '../game/chapters';
+import { hasSprite } from '../render/sprites';
 import { drawGeodePreview } from '../render/geodeRenderer';
-import { spriteUrl } from '../render/sprites';
-import { formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
-import type { Rarity } from '../shared/types';
+import { formatNum, INK } from '../shared/theme';
+import { openTitan, openTitans, titanFace, titansMet, titanSign } from '../titan/uiEntry';
+import type { TitanEntry } from '../titan/types';
 import { glow, rays, sparkle, spriteImg } from './art';
-import { button, el } from './dom';
-import type { SheetFactory } from './drawers';
+import { animate, button, el, reducedMotion, setClass } from './dom';
+import type { SheetContext, SheetFactory } from './drawers';
 import {
-  checkIcon, coinIcon, lockIcon, mapIcon, pinIcon, shardIcon, starIcon, toIcon, traitIcon,
+  buddyIcon, checkIcon, coinIcon, crossIcon, crystalsIcon, hammersIcon, lockIcon, mapIcon, shardIcon, starIcon, toIcon, traitIcon, trophyIcon,
 } from './icons';
-import { bar, divider } from './kit';
-import { titanLine, titanSign } from '../titan/uiEntry';
-import { placeSky } from './travel';
+import type { JourneyView } from './journey';
+import { LANDS, paintLand, paintMist } from './journeyArt';
+import { bar, button as act, stateLine } from './kit';
 import './map.css';
 
-const RARITIES: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
 const ALL_TRAITS = Object.values(TRAITS);
-
-/** How full the savings look: a square root, so the first coins already move the bar and the road. */
-const saved = (coins: number, price: number): number => Math.sqrt(Math.min(1, coins / Math.max(1, price)));
-
 const traitsAt = (tier: number): TraitDef[] => ALL_TRAITS.filter((t) => tier >= t.place);
 
-const stars = (n: number): string =>
-  `<span class="jm-stars" aria-label="${n} of 5 mastery stars">${Array.from({ length: 5 }, (_, i) => starIcon('', i >= n)).join('')}</span>`;
-
-/** The special rocks that turn up at a place, with the newcomer named. */
-function traitLine(tier: number): string {
-  const here = traitsAt(tier);
-  if (!here.length) return '';
-  const fresh = here.find((t) => t.place === tier);
-  const icons = here.map((t) => `<i title="${t.name}">${traitIcon(t.id)}</i>`).join('');
-  return `<p class="jm-traits${fresh ? ' is-new' : ''}">${icons}<span>${
-    fresh ? `<b>New</b> ${fresh.name} rocks` : 'Special rocks'
-  }</span></p>`;
-}
-
-/** Where a place's island stands: left, right, or (the one you are at) in the middle. */
-const lane = (tier: number, here: boolean): number => (here ? 50 : tier % 2 === 1 ? 72 : 28);
-
-/** Dots of the road on either side of an island. */
-const HALF = 7;
-const curve = (a: number, b: number, c: number, d: number, t: number): number => {
-  const u = 1 - t;
-  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+/** The one new thing a place brings, for its card and as a dark shape in the mist before. */
+const NEW_HERE: Readonly<Record<number, { icon: () => string; text: string }>> = {
+  1: { icon: () => traitIcon('studded'), text: 'Rocks studded with gems' },
+  2: { icon: () => titanFace(2, true), text: 'Titans, and the Vault' },
+  3: { icon: () => traitIcon('volatile'), text: 'Volatile rocks and the cart mole' },
+  4: { icon: () => traitIcon('armored'), text: 'Armored rocks' },
+  5: { icon: () => traitIcon('twin'), text: 'Twin and charged rocks' },
+  6: { icon: shardIcon, text: 'Starlight Prestige' },
+  7: { icon: lockIcon, text: 'Sealed rocks: strike early' },
+  8: { icon: starIcon, text: 'Star showers' },
+  9: { icon: crystalsIcon, text: 'Tidal rocks' },
 };
 
-/**
- * The road through one stop: in from the place below at the bottom middle, past the island, out at the
- * top middle. `lit` is how far along the whole road the player has come, counted in dots.
- */
-function road(tier: number, x: number, lit: number, down: boolean): HTMLElement {
-  const first = (tier - 1) * HALF * 2;
-  let html = '';
-  for (let i = 0; i < HALF * 2; i++) {
-    if (i < HALF && !down) continue;
-    const t = ((i % HALF) + 0.5) / HALF;
-    const [px, py] = i < HALF
-      ? [curve(50, 50, x, x, t), curve(100, 80, 86, 62, t)]
-      : [curve(x, x, 50, 50, t), curve(62, 34, 24, 0, t)];
-    const n = first + i;
-    html += `<i class="${n < lit ? 'on' : ''}${n === Math.ceil(lit) - 1 ? ' is-head' : ''}" style="left:${px.toFixed(1)}%;top:${py.toFixed(1)}%"></i>`;
-  }
-  return el('div', 'jm-road', html);
-}
-
 /** The pin that stands on the current place. */
-const PIN = `<span class="jm-pin" aria-hidden="true"><svg viewBox="0 0 48 66"><defs><linearGradient id="jm-pin-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a86"/><stop offset=".55" stop-color="#ee3b46"/><stop offset="1" stop-color="#a8122c"/></linearGradient></defs><path d="M24 63C20 51 4 41 4 23.500a20 20 0 1 1 40 0C44 41 28 51 24 63z" fill="url(#jm-pin-fill)" stroke="#2b1a14" stroke-width="3.500" stroke-linejoin="round"/><circle cx="24" cy="23.500" r="9.500" fill="#fff6dc" stroke="#2b1a14" stroke-width="3"/><path d="M10.500 19c1.500-5.500 5.500-9 10.500-10" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="3.500" stroke-linecap="round"/></svg></span>`;
+const PIN = `<span class="jp-pin" aria-hidden="true"><svg viewBox="0 0 48 66"><defs><linearGradient id="jp-pin-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a86"/><stop offset=".55" stop-color="#ee3b46"/><stop offset="1" stop-color="#a8122c"/></linearGradient></defs><path d="M24 63C20 51 4 41 4 23.500a20 20 0 1 1 40 0C44 41 28 51 24 63z" fill="url(#jp-pin-fill)" stroke="#2b1a14" stroke-width="3.500" stroke-linejoin="round"/><circle cx="24" cy="23.500" r="9.500" fill="#fff6dc" stroke="#2b1a14" stroke-width="3"/><path d="M10.500 19c1.500-5.500 5.500-9 10.500-10" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="3.500" stroke-linecap="round"/></svg></span>`;
 
-export const mapSheet: SheetFactory = (ctx) => {
+// ---------------------------------------------------------------- where everything stands
+/** From one island to the next, and the size of one. */
+const STEP = 132;
+const ISLE = 150;
+/** The summit over the ninth island, and the ground under the first. */
+const PEAK = 236;
+const FOOT = 34;
+const COUNT = TIERS.length;
+export const PLACES_HEIGHT = PEAK + ISLE + (COUNT - 1) * STEP + FOOT;
+const WIDE = 460;
+const yOf = (tier: number): number => PLACES_HEIGHT - FOOT - ISLE / 2 - (tier - 1) * STEP;
+
+/** Where the mountain begins, under the clouds of the summit. */
+const CREST = 150;
+/** The edge of the mountain at a height, with ledges; `side` -1 or 1. On a page 390 px wide. */
+const edge = (y: number, side: number): number => {
+  const half = 118 + ((y - CREST) / (PLACES_HEIGHT - CREST)) * 130;
+  return 195 + side * (half + Math.sin(y * 0.043 + side) * 9 + Math.sin(y * 0.11 + side * 2) * 5);
+};
+interface Belt { from: number; to: number; outline: string; lip: string }
+/** One belt of it: from its wavy upper lip down to a little behind the belt below. */
+function belt(n: number): Belt {
+  // (the top one starts behind the clouds of the summit)
+  const from = n === COUNT ? CREST + 75 : yOf(n) - STEP / 2 - 6;
+  const to = n === 1 ? PLACES_HEIGHT : yOf(n) + STEP / 2 + 10;
+  const side = (from: number, to: number, s: number): string => {
+    let d = '';
+    const n = Math.max(1, Math.round(Math.abs(to - from) / 22));
+    for (let i = 0; i <= n; i++) {
+      const y = from + ((to - from) * i) / n;
+      d += `L${edge(y, s).toFixed(0)} ${y.toFixed(0)}`;
+    }
+    return d;
+  };
+  const wave = Array.from({ length: 6 }, (_, i) => `q${i % 2 ? '10 14 ' : '16 -14 '}${((edge(from, 1) - edge(from, -1)) / 6).toFixed(1)} 0`).join('');
+  const lip = `M${edge(from, -1).toFixed(0)} ${from}${wave}`;
+  return { from, to, lip, outline: `${lip}${side(from, to, 1)}${side(to, from, -1)}z` };
+}
+const BELTS = Array.from({ length: COUNT }, (_, i) => belt(i + 1));
+
+/** The mountain without its pictures, drawn once: nine belts in the colours of the lands, narrower and narrower. */
+function mountain(): string {
+  const H = PLACES_HEIGHT;
+  let belts = '';
+  for (let n = 1; n <= COUNT; n++) {
+    const { from: a, to: b, outline: d, lip } = BELTS[n - 1]!;
+    const l = LANDS[n - 1]!;
+    belts = `<path d="${d}" fill="${l.ground}" stroke="#59463f" stroke-width="12" stroke-linejoin="round"/><path d="${d}" fill="url(#f)"/><path d="${lip}" fill="none" stroke="${l.hi}" stroke-width="7" stroke-linecap="round" opacity=".85"/>` + belts;
+    for (let i = 0; i < 7; i++) {
+      const y = a + 24 + ((i * 37 + n * 13) % Math.max(30, b - a - 40));
+      const x = edge(y, -1) + 18 + ((i * 83 + n * 41) % Math.max(20, edge(y, 1) - edge(y, -1) - 70));
+      belts += `<path d="M${x.toFixed(0)} ${y.toFixed(0)}l9-7 20 0 10 7-7 9-24 1z" fill="${i % 2 ? l.hi : l.deep}" opacity=".5"/>`;
+    }
+  }
+  return `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 ${H}" preserveAspectRatio="none"><defs><linearGradient id="f"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset=".62" stop-color="#1a0c1c" stop-opacity=".05"/><stop offset="1" stop-color="#1a0c1c" stop-opacity=".5"/></linearGradient></defs>${belts}</svg>`,
+  )}")`;
+}
+let mountainUrl = '';
+
+/** The summit until its render is here: snow, and a great shell half open with light in it. */
+const PEAK_SVG = `<svg class="jp-peak-pic" viewBox="0 0 390 236" aria-hidden="true"><defs><linearGradient id="jp-snow" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#d5ecfa"/><stop offset="1" stop-color="#7fa3cf"/></linearGradient><linearGradient id="jp-shell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8924a"/><stop offset=".5" stop-color="#8a4c20"/><stop offset="1" stop-color="#3f2010"/></linearGradient><radialGradient id="jp-heart" cx=".5" cy=".6"><stop offset="0" stop-color="#fffbe0"/><stop offset=".4" stop-color="#ffd23f"/><stop offset="1" stop-color="#f5761f"/></radialGradient><radialGradient id="jp-halo"><stop offset="0" stop-color="#fff3b0" stop-opacity=".95"/><stop offset="1" stop-color="#ffd23f" stop-opacity="0"/></radialGradient></defs>
+<path d="M46 236l44-62 26 8 34-46 30 10 16-14 22 16 26-8 30 44 28-6 42 58z" fill="url(#jp-snow)"/><path d="M196 132l22 16 26-8 30 44 28-6 42 58H230l-14-48z" fill="#5f86b8" opacity=".45"/>
+<circle cx="195" cy="92" r="104" fill="url(#jp-halo)"/>
+<path d="M118 104c-4 44 32 72 77 72s81-28 77-72c-10-14-34 6-46-6s-22 8-34 2-24 8-36 0-28 8-38 4z" fill="url(#jp-shell)" stroke="#2a130c" stroke-width="4" stroke-linejoin="round"/>
+<path d="M130 60c4-34 36-50 68-48 38 2 62 24 62 54-10 8-20-4-32 4s-20-4-32 2-22-6-34 2-24-6-32-14z" fill="url(#jp-shell)" stroke="#2a130c" stroke-width="4" stroke-linejoin="round" transform="rotate(-9 195 60)"/>
+<path d="M128 108l14-26 12 16 12-34 14 28 14-44 16 42 14-28 10 36 12-16 14 26c-16 12-36 10-66 10s-50 2-66-10z" fill="url(#jp-heart)" stroke="#7a3608" stroke-width="3" stroke-linejoin="round"/><path d="M194 48l-8 62M166 64l2 46M224 64l-6 44M142 82l8 26" stroke="#fff" stroke-width="2.500" opacity=".7"/>
+<path d="M140 126c6 22 22 34 40 40" fill="none" stroke="#ffd9a0" stroke-width="5" stroke-linecap="round" opacity=".7"/></svg>`;
+
+export function createPlaces(ctx: SheetContext): JourneyView {
   const { engine, sound } = ctx;
-  let near: IntersectionObserver | null = null;
-
-  const travel = (tier: number): void => {
-    if (engine.selectTier(tier)) sound.ui('tap'); // the trip closes the Map itself
-  };
-
-  const unlock = (price: number, node: HTMLElement): void => {
-    if (engine.state().coins < (engine.costs().nextTier ?? price) || !engine.unlockNextTier()) {
-      ctx.denied(node);
-      return;
+  const node = el('section', 'jp');
+  const scroller = el('div', 'scroller jp-scroll');
+  const world = el('div', 'jp-world');
+  world.style.height = `${PLACES_HEIGHT}px`;
+  const hill = el('div', 'jp-hill');
+  hill.style.backgroundImage = mountainUrl ||= mountain();
+  // the painted belts, the lowest in front, each cut out once at the width of a phone and scaled with the page
+  const belts = hasSprite('land/1_ground') ? BELTS.map(({ from, to, outline }, i) => {
+    const box = el('div', 'jp-belt', '<i></i>');
+    const [a, b] = [edge(to, -1), edge(to, 1)];
+    box.style.cssText = `top:${from - 16}px;height:${to - from + 16}px;clip-path:path("${outline.replace(/([ML][\d.-]+) ([\d.-]+)/g, (_, x: string, y: string) => `${x} ${Number(y) - from + 16}`)}")`;
+    const pic = box.firstElementChild as HTMLElement;
+    pic.style.cssText = `left:${a - 8}px;width:${b - a + 16}px;background-color:${LANDS[i]!.ground}`;
+    return { box, pic, n: i + 1, from, to, painted: false };
+  }) : [];
+  for (const b of [...belts].reverse()) {
+    hill.append(b.box);
+    // cloud lies where one land ends and the next begins
+    if (b.n < COUNT) {
+      const mist = el('div', 'jp-cloud');
+      mist.style.top = `${b.from - 21}px`;
+      paintMist(mist);
+      if (b.n % 2) mist.style.scale = '-1 1';
+      hill.append(mist);
     }
-    ctx.refresh();
+  }
+  /** Only the lands near the window are fetched. */
+  const paintNear = (): void => {
+    for (const b of belts) {
+      if (b.painted || b.to < scroller.scrollTop - 400 || b.from > scroller.scrollTop + high + 400) continue;
+      b.painted = true;
+      paintLand(b.pic, b.n);
+    }
+  };
+  scroller.addEventListener('scroll', paintNear, { passive: true });
+  const way = el('div', 'jp-way');
+  const isles = el('div', 'jp-isles');
+  world.append(hill, way, isles);
+  scroller.append(world);
+  const card = el('section', 'jp-card', '', 'place-card');
+  const panel = el('section', 'jp-panel');
+  panel.hidden = true;
+  node.append(scroller, panel, card);
+
+  let picked = engine.state().selectedTier;
+  /** The slate button has been asked once: it now offers the way to the coins. */
+  let asked = false;
+  let wide = 0;
+  let left = 0;
+  let high = 0;
+  const seen = new Map<number, string>();
+  const nodes = new Map<number, HTMLElement>();
+
+  const titanAt = (tier: number): TitanEntry | null => {
+    if (engine.state().unlockedTier < 2) return null;
+    const t = engine.titan.view().titans.find((x) => x.tier === tier);
+    return t && t.state !== 'hidden' ? t : null;
+  };
+  const awake = (t: TitanEntry | null): boolean => !!t && t.nextRank !== null && t.fights === t.nextRank;
+  const xOf = (tier: number): number => Math.round(wide * (tier % 2 ? 0.28 : 0.72));
+  const price = (): number | null => engine.costs().nextTier;
+  const savings = (): number => {
+    const p = price();
+    return p === null ? 1 : Math.min(1, engine.state().coins / Math.max(1, p));
   };
 
-  /** The expedition bar: how far you are, what comes next and how close it is. */
-  const compass = (): HTMLElement => {
+  // ---------------------------------------------------------------- the islands
+  const makeIsle = (tier: number): HTMLElement => {
     const s = engine.state();
-    const price = engine.costs().nextTier;
-    const done = price === null || s.unlockedTier >= TIERS.length;
-    const tier = done ? TIERS.length : s.unlockedTier + 1;
-    const t = getTier(tier);
-    const can = !done && s.coins >= price;
-    const box = el('div', `jm-dest${can ? ' is-ready' : ''}`);
-    box.style.setProperty('--sky', placeSky(tier));
-
-    const art = el('div', 'jm-dest-art');
-    art.append(spriteImg(`map/${tier}`, 'jm-dest-pic', mapIcon()));
-    if (!done && !can) art.append(el('span', 'jm-dest-lock', lockIcon()));
-
-    const words = el('div', 'jm-dest-words');
-    if (done) {
-      const have = TIERS.reduce((n, x) => n + masteryProgress(s.tierCracks[x.tier - 1] ?? 0).stars, 0);
-      words.innerHTML = `<small>The whole map is yours</small><h3>Master every place</h3>`;
-      words.append(bar(have / (TIERS.length * 5), { tone: 'gold', label: `${have} / ${TIERS.length * 5} stars` }).node);
-    } else {
-      words.innerHTML = `<small>${can ? 'Ready to explore' : `Next stop ${tier} of ${TIERS.length}`}</small><h3>${t.place}</h3>`;
-      if (!can) {
-        words.append(bar(saved(s.coins, price), { tone: 'gold', label: `${formatNum(s.coins)} of ${formatNum(price)}` }).node);
-      }
-    }
-    box.append(art, words);
-    if (can) {
-      const go = button(
-        'btn btn-gold can-buy jm-dest-go', `<span>Unlock</span><span class="jm-cost">${coinIcon()}${formatNum(price)}</span>`,
-        undefined, () => unlock(price, go),
-      );
-      box.append(go);
-    }
-    return box;
-  };
-
-  /** The signpost beside an island. */
-  const sign = (tier: number): HTMLElement => {
-    const s = engine.state();
-    const t = getTier(tier);
-    const unlocked = tier <= s.unlockedTier;
+    const open = tier <= s.unlockedTier;
     const here = tier === s.selectedTier;
     const next = tier === s.unlockedTier + 1;
-    const far = !unlocked && !next;
-    const prog = masteryProgress(s.tierCracks[tier - 1] ?? 0);
-    const found = t.crystalIds.filter((id) => (s.discovered[id] ?? 0) > 0).length;
-    const gems = t.crystalIds
-      .map((id) => {
-        const c = CRYSTALS.find((x) => x.id === id)!;
-        const have = (s.discovered[id] ?? 0) > 0;
-        return `<i class="${have ? 'is-found' : ''}" style="--c:${c.color};--rar:${RARITY_COLOR[c.rarity]}"></i>`;
-      })
-      .join('');
-    // what one crack there would pay with the upgrades held now
-    const best = { tier: s.unlockedTier, stars: masteryProgress(s.tierCracks[s.unlockedTier - 1] ?? 0).stars };
-    const worth = formatNum(crackWorth({
-      tier, hammerLevel: s.hammerLevel, stars: unlocked ? prog.stars : 1, globalMult: engine.coinMultiplier(), best,
-    }));
-
-    const board = el('div', 'jm-sign');
-    const kicker = here ? 'You are here' : next ? 'Next stop' : `Stop ${tier}`;
-    board.innerHTML = `<small class="jm-kicker">${here ? pinIcon() : ''}${kicker}</small><h3>${t.place}</h3>`;
-
-    if (far) {
-      const danger = traitsAt(tier).map((x) => `<i title="${x.name}">${traitIcon(x.id)}</i>`).join('');
-      board.insertAdjacentHTML(
-        'beforeend',
-        `<span class="jm-price">${lockIcon()}${coinIcon()}<b>${formatNum(t.unlockCost)}</b></span>` +
-          (danger ? `<span class="jm-far-traits">${danger}</span>` : ''),
-      );
-      return board;
-    }
-
-    board.insertAdjacentHTML(
-      'beforeend',
-      (unlocked ? stars(prog.stars) : '') +
-        `<div class="jm-facts"><p class="jm-worth">${coinIcon()}<span><b>${worth}</b><small>a geode</small></span></p>` +
-        `<p class="jm-found"><span class="jm-dots">${gems}</span><small>${
-          unlocked ? `${found}/${t.crystalIds.length} crystals` : `${t.crystalIds.length} crystals`
-        }</small></p></div>` +
-        (tier < s.unlockedTier ? `<p class="jm-expert">Pays ${Math.round(expertShare(tier, prog.stars, best) * 100)}% of your best place</p>` : '') +
-        (here || next ? traitLine(tier) : ''),
-    );
-
-    if (unlocked) {
-      board.append(
-        prog.next === null
-          ? bar(1, { tone: 'gold', label: 'Mastered!' }).node
-          : bar(prog.ratio, { tone: 'gold', label: `${formatNum(prog.next - prog.have)} to star ${prog.stars + 1}` }).node,
-      );
-      const titan = titanLine(engine, tier);
-      if (titan) board.append(titan);
-      board.appendChild(
-        here
-          ? el('div', 'jm-status', `${checkIcon()}<span>Digging here</span>`)
-          : button('btn btn-green jm-go', 'Travel here', undefined, () => travel(tier)),
-      );
-    } else {
-      const price = engine.costs().nextTier ?? t.unlockCost;
-      const can = s.coins >= price;
-      const buy = button(
-        `btn ${can ? 'btn-gold can-buy' : 'btn-wait'} jm-go`,
-        `<span>Unlock</span><span class="jm-cost">${coinIcon()}${formatNum(price)}</span>`,
-        undefined,
-        () => unlock(price, buy),
-      );
-      buy.style.setProperty('--p', String(s.coins / Math.max(1, price)));
-      board.append(
-        bar(saved(s.coins, price), { tone: 'gold', label: can ? 'Ready!' : `${formatNum(price - s.coins)} to go` }).node,
-        buy,
-      );
-    }
-    return board;
-  };
-
-  /** How far along the road the player is, in dots: past the newest island, then as far as the savings reach. */
-  const reach = (): number => {
-    const s = engine.state();
-    const price = engine.costs().nextTier;
-    const ahead = price === null ? 1 : saved(s.coins, price);
-    return (s.unlockedTier - 1) * HALF * 2 + HALF + ahead * HALF * 2;
-  };
-
-  const place = (tier: number): HTMLElement => {
-    const s = engine.state();
     const t = getTier(tier);
-    const unlocked = tier <= s.unlockedTier;
-    const here = tier === s.selectedTier;
-    const next = tier === s.unlockedTier + 1;
-    const far = !unlocked && !next;
-    const x = lane(tier, here);
-
-    const stop = el(
-      'li',
-      `jm-stop ${here ? 'is-here' : x < 50 ? 'art-left' : 'art-right'}${unlocked ? ' is-open' : next ? ' is-next' : ' is-far'}`,
-      '', `map-node-${tier}`,
-    );
-    stop.style.setProperty('--sky', placeSky(tier));
-    stop.style.setProperty('--up', tier < TIERS.length ? placeSky(tier + 1) : '#123f63');
-    stop.style.setProperty('--down', placeSky(Math.max(1, tier - 1)));
-    stop.style.setProperty('--glow', `rgb(${placeLook(tier).light})`);
-    if (here) stop.dataset.focus = '';
-
-    stop.append(el('i', 'jm-land'), road(tier, x, reach(), tier > 1), el('i', 'jm-puff p0'), el('i', 'jm-puff p1'));
-
-    const isle = el('div', 'jm-isle');
-    isle.append(el('i', 'jm-ground'), el('i', 'jm-shade'));
-    if (here || next) isle.append(el('i', 'jm-rays'));
-    const art = el('div', 'jm-bob');
-    art.appendChild(
-      spriteUrl(`map/${tier}`)
-        ? spriteImg(`map/${tier}`, 'jm-art')
-        : ctx.canvas('jm-art', (c, time, w, h) => {
+    const stars = open ? masteryProgress(s.tierCracks[tier - 1] ?? 0).stars : 0;
+    const titan = open ? titanAt(tier) : null;
+    const b = button(`jp-isle ${here ? 'is-here' : open ? 'is-open' : next ? 'is-next' : 'is-far'}`, '', `map-node-${tier}`, () => pick(tier));
+    b.setAttribute('aria-label', `${t.place}${here ? ', you are here' : open ? `, ${stars} of 5 stars` : next ? ', the next place' : ', still ahead'}`);
+    b.append(el('i', 'jp-shade'));
+    if (next) {
+      b.append(el('span', 'jp-ring', `<svg viewBox="0 0 100 60" aria-hidden="true"><ellipse cx="50" cy="30" rx="46" ry="26" pathLength="100"/><ellipse class="r-fill" cx="50" cy="30" rx="46" ry="26" pathLength="100"/></svg>`));
+    }
+    const art = el('span', 'jp-art');
+    art.append(
+      hasSprite(`map/${tier}`)
+        ? spriteImg(`map/${tier}`, 'jp-pic')
+        : ctx.canvas('jp-pic', (c, time, w, h) => {
             glow(c, w / 2, h / 2, w * 0.5, t.accent, 0.6);
-            drawGeodePreview(c, tier, w / 2, h / 2, w * 0.3, 1, time, { locked: far });
+            drawGeodePreview(c, tier, w / 2, h / 2, w * 0.3, 1, time, { locked: !open });
           }),
     );
     if (here) art.insertAdjacentHTML('beforeend', PIN);
-    isle.append(art);
-    if (!here) isle.append(el('span', 'jm-stone', unlocked ? `<b>${tier}</b>` : lockIcon()));
-    isle.append(el('i', 'jm-puff p2'));
-    if (far) isle.append(el('i', 'jm-puff p3'), el('i', 'jm-puff p4'));
-    if (here || next) for (let i = 0; i < 3; i++) isle.appendChild(el('i', `jm-twinkle t${i}`));
-    stop.append(isle, sign(tier));
-
-    if (unlocked && !here) stop.addEventListener('click', () => travel(tier));
-    if (next) {
-      stop.addEventListener('click', () => {
-        const price = engine.costs().nextTier ?? t.unlockCost;
-        const buy = stop.querySelector<HTMLElement>('.jm-go');
-        if (buy && engine.state().coins < price) ctx.denied(buy);
-      });
+    b.append(art);
+    if (!open && !next) b.append(el('span', 'jp-mist', `<i></i><i></i><em>${NEW_HERE[tier]!.icon()}</em>`));
+    if (titan && (titan.rank || awake(titan))) {
+      const up = awake(titan);
+      b.append(el('span', `jp-medal${titan.rank ? ' is-won' : ''}${up ? ' is-awake' : ''}`, up ? '!' : 'I'.repeat(titan.rank)));
     }
-    return stop;
+    const label = el('span', 'jp-label', '<b></b>');
+    label.querySelector('b')!.textContent = t.place;
+    if (open) label.insertAdjacentHTML('beforeend', `<span class="jp-stars">${Array.from({ length: 5 }, (_, i) => starIcon('', i >= stars)).join('')}</span>`);
+    b.append(label);
+    return b;
   };
-
-  const rarityGuide = (): HTMLElement => {
+  const isleKey = (tier: number): string => {
     const s = engine.state();
-    const odds = rarityOdds(s.luckLevel, s.equippedHammer);
-    const guide = el('div', 'jm-guide');
-    guide.appendChild(divider('Rarity on the shell'));
-    const row = el('div', 'jm-guide-row');
-    for (const r of RARITIES) {
-      const pct = odds[r] * 100;
-      const cell = el('div', 'jm-cell');
-      cell.style.setProperty('--rar', RARITY_COLOR[r]);
-      cell.append(
-        ctx.canvas('jm-cell-art', (c, time, w, h) => {
-          drawGeodePreview(c, s.selectedTier, w / 2, h / 2 + 2, Math.min(w, h) * 0.42, 1, time, { rarity: r, locked: false });
-        }),
-        el('b', '', RARITY_LABEL[r]),
-        el('span', 'jm-pay', `${coinIcon()}×${RARITY_MULT[r]}`),
-        el('small', '', `${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`),
-      );
-      row.appendChild(cell);
-    }
-    guide.appendChild(row);
-    return guide;
+    const t = titanAt(tier);
+    return [tier <= s.unlockedTier, tier === s.unlockedTier + 1, tier === s.selectedTier, masteryProgress(s.tierCracks[tier - 1] ?? 0).stars, t?.rank, awake(t)].join('|');
   };
 
-  const rockGuide = (): HTMLElement => {
+  /** The path from island to island, gold as far as you have come and saved. */
+  const drawWay = (): void => {
+    const pt = (tier: number): [number, number] => [xOf(tier), yOf(tier) + 30];
+    let d = `M${pt(1).join(' ')}`;
+    for (let n = 2; n <= COUNT; n++) {
+      const [x0, y0] = pt(n - 1);
+      const [x1, y1] = pt(n);
+      d += `C${x0} ${y0 - 72} ${x1} ${y1 + 72} ${x1} ${y1}`;
+    }
+    const [lx, ly] = pt(COUNT);
+    d += `C${lx} ${ly - 80} ${wide / 2} ${PEAK + 40} ${wide / 2} ${PEAK - 30}`;
+    const legs = COUNT;
+    way.innerHTML = `<svg width="${wide}" height="${PLACES_HEIGHT}" viewBox="0 0 ${wide} ${PLACES_HEIGHT}" aria-hidden="true"><path class="w-ink" d="${d}"/><path class="w-kerb" d="${d}"/><path class="w-bed" d="${d}"/><path class="w-lit" d="${d}"/><path class="w-dots" d="${d}"/></svg>`;
+    const line = way.querySelector<SVGPathElement>('.w-lit')!;
+    const total = line.getTotalLength();
+    // where each island stands along the line: the legs are alike but for the last
+    const leg = (total - 150) / (legs - 1);
+    line.dataset.leg = String(leg);
+    way.style.transform = `translateX(${left}px)`;
+    paintWay();
+  };
+  const paintWay = (): void => {
+    const line = way.querySelector<SVGPathElement>('.w-lit');
+    if (!line) return;
+    const done = (engine.state().unlockedTier - 1 + savings()) * Number(line.dataset.leg);
+    line.style.strokeDasharray = `${done.toFixed(0)} 9999`;
+  };
+
+  // ---------------------------------------------------------------- the card
+  const pick = (tier: number): void => {
+    if (tier !== picked) sound.ui('tick');
+    picked = tier;
+    asked = false;
+    hidePanel();
+    markPicked();
+    cardKey = '';
+    drawCard();
+    if (tier === engine.state().selectedTier || reducedMotion()) return;
+    animate(card.firstElementChild ?? card, [{ transform: 'translateY(10px)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+  };
+  const markPicked = (): void => nodes.forEach((n, tier) => {
+    setClass(n, 'is-picked', tier === picked);
+    n.setAttribute('aria-pressed', String(tier === picked));
+  });
+
+  /** The one thing worth knowing about an open place. */
+  const reason = (tier: number): { icon: string; text: string } => {
     const s = engine.state();
-    const guide = el('div', 'jm-guide');
-    guide.appendChild(divider('Special rocks'));
-    const list = el('ul', 'jm-rocks');
-    for (const t of ALL_TRAITS) {
-      const open = s.unlockedTier >= t.place;
-      list.appendChild(el(
-        'li', open ? '' : 'is-locked',
-        `<span class="kit-medal is-sm">${traitIcon(t.id)}</span><span><b>${t.name}</b><small>${t.rule}</small></span>` +
-          `<em>${open ? 'In play' : `${lockIcon()}${getTier(t.place).place}`}</em>`,
-      ));
-    }
-    guide.appendChild(list);
-    return guide;
+    const titan = titanAt(tier);
+    if (awake(titan)) return { icon: titanFace(tier, true), text: `${titan!.def.name} is awake` };
+    const cracks = s.tierCracks[tier - 1] ?? 0;
+    if (cracks < 25 && tier > 1) return { icon: NEW_HERE[tier]!.icon(), text: `New here: ${NEW_HERE[tier]!.text.charAt(0).toLowerCase()}${NEW_HERE[tier]!.text.slice(1)}` };
+    const missing = getTier(tier).crystalIds.filter((id) => !(s.discovered[id]! > 0)).length;
+    if (missing) return { icon: crystalsIcon(), text: `${missing} ${missing === 1 ? 'crystal' : 'crystals'} missing` };
+    if (titan?.nextRank && titan.cracksToWake > 0) return { icon: titanFace(tier, titan.rank > 0), text: `Titan wakes in ${titan.cracksToWake} ${titan.cracksToWake === 1 ? 'rock' : 'rocks'}` };
+    const open = engine.chapter(tier).ticks.find((t) => !t.done);
+    if (open?.id === 'radiant') return { icon: crystalsIcon(), text: `${open.need - open.have} Radiants missing` };
+    if (open) return { icon: starIcon(), text: tickText(open.id, tier) };
+    return { icon: trophyIcon(), text: 'Everything done here' };
   };
 
-  const summit = (): HTMLElement => {
-    const info = engine.prestigeInfo();
-    const stop = el('li', 'jm-summit');
-    stop.style.setProperty('--sky', placeSky(TIERS.length));
-    const gate = button(
-      `jm-gate${info.eligible ? ' is-ready' : ''}${info.unlocked ? '' : ' is-locked'}`,
-      `<span class="jm-gate-star"><i></i>${shardIcon()}</span><span class="jm-gate-text"><small>The summit</small><b>Starlight Prestige</b><em>${
-        info.eligible
-          ? `+${formatNum(info.shards)} Star Shards waiting`
-          : info.unlocked ? 'Earn more for your next shard' : `Reach ${getTier(PRESTIGE_TIER).place} to unlock`
-      }</em><span>+${Math.round(SHARD_BONUS * 100)}% coins forever per shard</span></span>${info.unlocked ? toIcon('jm-gate-go') : lockIcon('jm-gate-go')}`,
-      'prestige-btn',
-      () => {
-        sound.ui('tap');
-        ctx.open('prestige');
-      },
-    );
-    stop.appendChild(gate);
-    return stop;
+  const tickIcon = (id: string, tier: number): string =>
+    id === 'crystals' ? crystalsIcon() : id === 'stars' ? starIcon() : id === 'radiant' ? '<i class="jp-radiant"></i>' : id.startsWith('titan') ? titanFace(tier, true) : mapIcon();
+
+  let cardKey = '';
+  const drawCard = (): void => {
+    const s = engine.state();
+    const tier = picked;
+    const t = getTier(tier);
+    const open = tier <= s.unlockedTier;
+    const next = tier === s.unlockedTier + 1;
+    const here = tier === s.selectedTier;
+    const cost = price();
+    const cracks = s.tierCracks[tier - 1] ?? 0;
+    const titan = titanAt(tier);
+    const key = [tier, open, here, next ? `${formatNum(s.coins)}|${cost}` : '', cracks, asked, awake(titan), titan?.cracksToWake, engine.chapter(tier).done, Object.keys(s.discovered).length].join('|');
+    if (key === cardKey) return;
+    cardKey = key;
+    const box = el('div', 'jp-card-in');
+    const head = el('div', 'jp-card-head', '<div><h3></h3></div>');
+    head.querySelector('h3')!.textContent = t.place;
+    const title = head.firstElementChild!;
+    const gauge = (share: number, words: string): void => {
+      title.append(el('span', 'jp-gauge', `<i style="transform:translateX(${(Math.min(1, share) * 100 - 100).toFixed(1)}%)"></i>`), el('small', '', words));
+    };
+    const line = el('p', 'jp-why');
+    const say = (icon: string, text: string): void => {
+      line.innerHTML = `<span>${icon}</span><b></b>`;
+      line.querySelector('b')!.textContent = text;
+    };
+    const foot = el('div', 'jp-card-foot');
+    if (open) {
+      const p = masteryProgress(cracks);
+      const to = p.next === null ? 0 : p.next - p.have;
+      gauge(p.ratio, p.next === null ? 'All five stars' : `${formatNum(to)} more ${to === 1 ? 'rock' : 'rocks'} to star ${p.stars + 1}`);
+      const more = button('jp-more', '<span>More</span>', 'place-more', () => showPanel('more'));
+      more.setAttribute('aria-label', `Crystals and rocks of ${t.place}`);
+      if (titansMet(engine)) {
+        const all = button('jp-more tt-all', `<i>${titanFace(tier, true)}</i><span>Titans</span>`, 'titans-open', openTitans);
+        all.setAttribute('aria-label', 'All Titans');
+        head.append(all);
+      }
+      head.append(more);
+      const why = reason(tier);
+      say(why.icon, why.text);
+      const ch = engine.chapter(tier);
+      const ticks = button('jp-ticks', ch.ticks.map((k) => `<i class="${k.done ? 'is-done' : ''}">${tickIcon(k.id, tier)}${k.id.endsWith('3') ? '<em>III</em>' : ''}</i>`).join(''), 'place-chapter', () => showPanel('chapter'));
+      ticks.setAttribute('aria-label', `Chapter: ${ch.done} of 5 done. What they are.`);
+      foot.append(ticks);
+      if (here && awake(titan)) foot.append(act({ kind: 'go', label: 'Fight', testid: 'place-go', onClick: () => openTitan(tier) }));
+      else if (here) foot.append(stateLine('You are here'));
+      else {
+        foot.append(act({ kind: 'go', label: 'Travel', testid: 'place-go', onClick: () => {
+          if (engine.selectTier(tier)) sound.ui('tap'); // the trip closes the page itself
+        } }));
+      }
+    } else if (next && cost !== null) {
+      const short = cost - s.coins;
+      gauge(s.coins / cost, `${formatNum(Math.min(cost, s.coins))} of ${formatNum(cost)} coins`);
+      say(asked ? coinIcon() : NEW_HERE[tier]!.icon(), asked ? 'Crack rocks to earn the rest' : `Brings: ${NEW_HERE[tier]!.text.charAt(0).toLowerCase()}${NEW_HERE[tier]!.text.slice(1)}`);
+      const b: HTMLButtonElement = short <= 0
+        ? act({ kind: 'go', label: 'Unlock', price: `${coinIcon()}${formatNum(cost)}`, testid: 'place-go', onClick: () => {
+            if (!engine.unlockNextTier()) return ctx.denied(b);
+            ctx.refresh();
+          } })
+        : asked ? act({ kind: 'go', label: 'Back to the rock', testid: 'place-go', onClick: () => ctx.close() })
+          : act({ kind: 'later', label: `${formatNum(short)} short`, testid: 'place-go', onClick: () => {
+              asked = true;
+              sound.ui('denied');
+              drawCard();
+            } });
+      foot.append(b);
+    } else {
+      title.append(el('small', '', `Opens after ${getTier(tier - 1).place}`));
+      say(NEW_HERE[tier]!.icon(), `Brings: ${NEW_HERE[tier]!.text.charAt(0).toLowerCase()}${NEW_HERE[tier]!.text.slice(1)}`);
+      foot.append(el('p', 'jp-far', `${coinIcon()}<span>${formatNum(t.unlockCost)} coins, when you get there</span>`));
+    }
+    box.append(head, line, foot);
+    card.replaceChildren(box);
   };
+
+  // ---------------------------------------------------------------- the two things behind the card
+  let shown = '';
+  const hidePanel = (): void => {
+    panel.hidden = true;
+    shown = '';
+  };
+  const showPanel = (what: 'more' | 'chapter'): void => {
+    sound.ui('tick');
+    if (shown === what) return hidePanel();
+    shown = what;
+    const s = engine.state();
+    const tier = picked;
+    const t = getTier(tier);
+    panel.textContent = '';
+    const head = el('header', '', '<h4></h4>');
+    head.querySelector('h4')!.textContent = what === 'more' ? t.place : `Chapter ${tier}: five ticks`;
+    const x = button('close-btn', `<span>${crossIcon()}</span>`, 'place-panel-close', hidePanel);
+    x.setAttribute('aria-label', 'Close');
+    head.append(x);
+    const body = el('div', 'jp-panel-body');
+    if (what === 'chapter') {
+      const ch = engine.chapter(tier);
+      for (const k of ch.ticks) {
+        const row = el('p', `jp-tick${k.done ? ' is-done' : ''}`, `<i>${tickIcon(k.id, tier)}</i><span></span><b>${k.done ? checkIcon() : `${formatNum(k.have)} of ${formatNum(k.need)}`}</b>`);
+        row.querySelector(':scope > span')!.textContent = tickText(k.id, tier);
+        body.append(row);
+      }
+      const prizes = CHAPTER_PRIZES.map((p) => `<p class="${ch.done >= p.at ? 'is-done' : ''}">${ch.done >= p.at ? checkIcon() : `<b>${p.at}</b>`}${
+        p.trophy ? `${trophyIcon()}<span>Trophy for your bench</span>` : `${hammersIcon()}${buddyIcon()}<span>Hammer stand and a place egg</span>`}</p>`).join('');
+      body.append(el('div', 'jp-prizes', prizes));
+    } else {
+      const best = { tier: s.unlockedTier, stars: masteryProgress(s.tierCracks[s.unlockedTier - 1] ?? 0).stars };
+      const worth = crackWorth({ tier, hammerLevel: s.hammerLevel, stars: masteryProgress(s.tierCracks[tier - 1] ?? 0).stars, globalMult: engine.coinMultiplier(), best });
+      body.append(el('p', 'jp-pays', `${coinIcon()}<span>A rock here pays <b>${formatNum(worth)}</b></span>`));
+      const finds = el('div', 'jp-finds');
+      for (const id of t.crystalIds) {
+        const have = (s.discovered[id] ?? 0) > 0;
+        const cell = el('span', have ? '' : 'is-unknown');
+        cell.append(spriteImg(`crystal/${id}`, 'jp-find', crystalsIcon()), el('small', '', have ? getCrystal(id).name : 'Not found yet'));
+        finds.append(cell);
+      }
+      body.append(finds);
+      for (const r of traitsAt(tier)) body.append(el('p', 'jp-rock', `<i>${traitIcon(r.id)}</i><span><b>${r.name}</b>${r.rule}</span>`));
+      const titan = titanAt(tier);
+      if (titan?.fights) {
+        const row = el('p', 'jp-rock', `<i>${titanFace(tier, true)}</i><span><b>${titan.def.name}</b>${awake(titan) ? 'Awake' : 'Beaten. You can fight again.'}</span>`);
+        row.append(button('jp-again', '<span>Fight</span>', `titan-go-${tier}`, () => openTitan(tier)));
+        body.append(row);
+      }
+    }
+    panel.append(head, body);
+    panel.hidden = false;
+    animate(panel, [{ transform: 'translateY(24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.2,.9,.3,1.1)' });
+  };
+  scroller.addEventListener('click', hidePanel);
+
+  // ---------------------------------------------------------------- the summit
+  const peak = button('jp-peak', '', 'prestige-btn', () => {
+    sound.ui('tap');
+    ctx.open('prestige');
+  });
+  peak.append(hasSprite('land/peak') ? spriteImg('land/peak', 'jp-peak-pic') : el('span', 'jp-peak-art', PEAK_SVG), el('span', 'jp-peak-words', '<b>The Great Geode</b><small></small>'));
+  let peakKey = '';
+  const drawPeak = (): void => {
+    const p = engine.prestigeInfo();
+    const words = p.eligible ? `Prestige: +${formatNum(p.shards)} Star Shards` : p.unlocked ? `Prestige: +${Math.round(SHARD_BONUS * 100)}% coins a shard` : `Prestige opens at ${getTier(PRESTIGE_TIER).place}`;
+    if (words === peakKey) return;
+    peakKey = words;
+    peak.querySelector('small')!.textContent = words;
+    setClass(peak, 'is-ready', p.eligible);
+  };
+
+  const patch = (): void => {
+    for (let tier = 1; tier <= COUNT; tier++) {
+      const key = isleKey(tier);
+      if (seen.get(tier) !== key) {
+        seen.set(tier, key);
+        const n = makeIsle(tier);
+        const old = nodes.get(tier);
+        if (old) old.replaceWith(n);
+        else isles.append(n);
+        nodes.set(tier, n);
+        put(tier);
+      }
+      const ring = nodes.get(tier)!.querySelector<SVGElement>('.r-fill');
+      if (ring) ring.style.strokeDasharray = `${(savings() * 100).toFixed(1)} 200`;
+    }
+    markPicked();
+    paintWay();
+    drawPeak();
+    drawCard();
+  };
+  const put = (tier: number): void => {
+    const n = nodes.get(tier);
+    if (n && wide) n.style.transform = `translate(${left + xOf(tier) - ISLE / 2}px, ${yOf(tier) - ISLE / 2}px)`;
+  };
+  isles.append(peak);
+
+  const measure = (): boolean => {
+    const w = scroller.clientWidth;
+    high = scroller.clientHeight;
+    if (!w || !high) return false;
+    const now = Math.min(WIDE, w);
+    if (now === wide && left === Math.round((w - now) / 2)) return true;
+    wide = now;
+    left = Math.round((w - now) / 2);
+    hill.style.transform = `translateX(${left}px) scaleX(${wide / 390})`;
+    for (let tier = 1; tier <= COUNT; tier++) put(tier);
+    drawWay();
+    return true;
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => void (wide && measure())).observe(scroller);
 
   return {
-    title: 'Map',
-    icon: mapIcon(),
-    wallet: () => `${coinIcon()}<span>${formatNum(engine.state().coins)}</span>`,
-    signature() {
+    node,
+    sign() {
       const s = engine.state();
-      const next = engine.costs().nextTier;
-      const prog = next === null ? 1 : Math.floor(Math.min(1, s.coins / next) * 100);
-      return [s.unlockedTier, s.selectedTier, s.luckLevel, s.equippedHammer, s.tierCracks.join(), prog,
-        engine.prestigeInfo().shards, next !== null && s.coins >= next, s.hammerLevel, engine.coinMultiplier(), titanSign(engine)].join('|');
+      const p = price();
+      return [s.unlockedTier, s.selectedTier, s.tierCracks.join(), Object.keys(s.discovered).length, p === null ? '' : `${formatNum(s.coins)}|${s.coins >= p}`,
+        engine.prestigeInfo().shards, titanSign(engine)].join('|');
     },
-    render(root) {
-      root.classList.add('is-split', 'jm-body');
-      const headBox = el('div', 'jm-top');
-      headBox.append(compass());
-
-      const scroller = el('div', 'scroller jm-scroll');
-      scroller.dataset.scroll = '';
-      const world = el('ol', 'jm-world');
-      world.appendChild(summit());
-      // highest first: the player climbs the page
-      for (let tier = TIERS.length; tier >= 1; tier--) world.appendChild(place(tier));
-      const foot = el('li', 'jm-start', '<span>The journey starts here</span>');
-      foot.style.setProperty('--sky', placeSky(1));
-      world.appendChild(foot);
-      scroller.append(world, rarityGuide(), rockGuide());
-      root.append(headBox, scroller);
-      // only the islands in view move; the browser tells which, so scrolling reads no layout
-      near?.disconnect();
-      const stops = world.querySelectorAll('.jm-stop, .jm-summit');
-      if (typeof IntersectionObserver === 'function') {
-        near = new IntersectionObserver((seen) => {
-          for (const e of seen) e.target.classList.toggle('is-near', e.isIntersecting);
-        }, { root: scroller, rootMargin: '60px 0px' });
-        stops.forEach((n) => near!.observe(n));
-      } else stops.forEach((n) => n.classList.add('is-near'));
+    patch,
+    arrive(tier) {
+      const s = engine.state();
+      hidePanel();
+      asked = false;
+      const p = price();
+      // you stand in the middle; the card already speaks of the next place once it can be opened
+      picked = tier ?? (p !== null && s.coins >= p ? s.unlockedTier + 1 : s.selectedTier);
+      if (!measure()) return;
+      patch();
+      scroller.scrollTop = yOf(tier ?? s.selectedTier) - high / 2;
+      paintNear();
     },
   };
-};
+}
 
 export const prestigeSheet: SheetFactory = (ctx) => {
   const { engine } = ctx;
@@ -454,7 +581,7 @@ export const prestigeSheet: SheetFactory = (ctx) => {
         el(
           'div', 'pr-keep',
           `<div class="keep">${checkIcon()}<h4>You keep</h4><p>Gems, hammers, crystals, shelf bonuses, stars and your level</p></div>` +
-            `<div class="lose">${toIcon()}<h4>Starts over</h4><p>Coins, Power, Fortune, Buddy and the places on your map</p></div>`,
+            `<div class="lose">${toIcon()}<h4>Starts over</h4><p>Coins, Power, Fortune, Buddy and the places you opened</p></div>`,
         ),
       );
       const foot = el('div', 'pr-foot');
@@ -462,7 +589,7 @@ export const prestigeSheet: SheetFactory = (ctx) => {
         if (!engine.prestige()) ctx.denied(go);
       });
       go.disabled = !info.eligible;
-      foot.append(go, button('btn btn-slate pr-back', 'Back to the map', undefined, () => ctx.open('map')));
+      foot.append(go, button('btn btn-slate pr-back', 'Back to the Journey', undefined, () => ctx.open('map')));
       root.appendChild(foot);
     },
   };

@@ -7,7 +7,7 @@
 import { FLIGHT_TIME } from '../game/find';
 import { getCrystal } from '../data/catalog';
 import { hammerVisual } from '../game/balance';
-import { drawRecutDial, drawTimingBar, GRADE_COLOR } from '../game/timingBar';
+import { drawTimingBar, GRADE_COLOR } from '../game/timingBar';
 import { computeStage, type Stage } from '../shared/layout';
 import { RARITY_COLOR } from '../shared/theme';
 import type { Rarity } from '../shared/types';
@@ -20,22 +20,27 @@ import { createBackground, GILD_STEPS } from './background';
 import { BuddyChips, APPROACH } from './bgChips';
 import { breakZoom, drawBlowRing, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
 import { drawBuddy } from './buddyArt';
-import { buddyMood } from './buddyStage';
+import { buddyMood, oldLead } from './buddyStage';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
 import {
   celebrate, flourish, headlineSpot, onBreak, onImpact, onPayout, pokeFx, type Scene,
 } from './fxCelebrations';
 import { clamp, lerp, rand, TAU } from './fxMath';
 import {
-  beatOf, drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, drawRevealWords, flown, great, payAt, plateBox,
-  plateTop, rankOf, revealColor, splitHold, stepAt, warpSplit, wordNow, wordsUp, type Reveal,
+  beatOf, drawHero, paintFind, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, drawRevealWords, flown, great, payAt,
+  plateBox, rankOf, revealColor, shellLeft, soft, splitHold, stepAt, warpSplit, wordNow, wordsUp, drawFindShade, payFootOf,
+  type Reveal,
 } from './fxReveal';
 import type { WordBox } from './fxGrade';
+import { drawOutlines, heart, outlined } from './fxRarity';
 import { payHeight } from './fxPay';
 import { EDGE } from './meterArt';
 import { wordBox } from './fxShowcase';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setStrain, type Strain } from './geodeRenderer';
-import { drawSkinImpact, drawStageHammer, setSkinMood, skinOwnsTrail } from '../vault/skinArt';
+import { forgeStep } from '../game/forging';
+import { setForged } from './hammerDesigns';
+import { drawSkinImpact, drawStageHammer, setSkinMood, setSkinTint, skinOwnsTrail, wornSkin } from '../vault/skinArt';
+import { BENCH_SECONDS, commonShare, drawLadderBench, type Bench } from '../vault/skinLadder';
 import { hammerDesign } from './hammerRenderer';
 import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
@@ -48,10 +53,11 @@ import { Rehearsal, silentContext } from './rehearsal';
 import { Vfx } from './vfx';
 import { layers, stageTaken } from './layers';
 import './fxFrenzy';
-import { megaLift, megaScale } from './fxMega';
+import { drawMegaHill, megaLift, megaScale } from './fxMega';
 import './fxStreak';
-import './fxRecut';
-import './fxRadiant';
+import { cutTells, cutWords } from './fxRecut';
+import { mountPrism, showPrism } from './fxRadiant';
+import './fxMelt';
 import './fxTrophy';
 import './fxMole';
 import { drawRuleShell } from './fxPlaceRule';
@@ -72,6 +78,8 @@ const DEFER_MAX = 12;
 const AWAY_AFTER = 6;
 /** How long after a blow the worn skin's burst is still asked to draw. */
 const SKIN_IMPACT = 1.5;
+/** For its first moment that burst is on top of the stone's chips and sparks. */
+const SKIN_ON_TOP = 0.18;
 /** Seconds in which the gold of Gold Fever comes up, once it is painted, and goes. */
 const GOLD_IN = 0.28;
 const GOLD_OUT = 0.5;
@@ -218,9 +226,22 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   /** For pictures and tests: the next break opens this way, whatever was rolled. The pay is not touched. */
   const staged: { style?: BreakStyle; quality?: FindQuality; shell?: Rarity } = {};
   const stagedFor = (res: CrackResult): void => {
-    if (staged.style) res.look = { ...res.look, breakStyle: staged.style };
+    // a Mega falls apart in two whole halves
+    const style = staged.style ?? (res.isMega ? 'halves' : null);
+    if (style) res.look = { ...res.look, breakStyle: style };
     if (staged.quality !== undefined) res.quality = staged.quality;
   };
+  /** What the room throws about at a break. Glass that opens and gold that melts throw nothing; a Mega brings its own coins (fxMega.ts). */
+  const tamed = (e: Extract<GameEvent, { type: 'split' }>): Extract<GameEvent, { type: 'split' }> => {
+    if (!reveal || reveal.miss || (!soft(reveal) && !e.result.isMega)) return e;
+    scene.last.golden = false;
+    return { type: 'split', result: { ...e.result, isMega: false, ...(soft(reveal) ? { rarity: 'COMMON' as const } : null) } };
+  };
+  /** The hammer of the hand, upright and still, for the frame of outlines. */
+  const paintTool = (c: CanvasRenderingContext2D, x: number, y: number): void =>
+    drawStageHammer(c, keysVisual!, { x, y, angle: 0, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, 0);
+  const toolKey = (visual: HammerVisual): string => `${visual}|${wornSkin()}`;
+  mountPrism(canvas.parentElement);
   const debug = typeof window === 'undefined' ? undefined : window.__GEODE_DEBUG__;
   // for tests: whether everything the waiting rock's break needs is painted
   if (debug) Object.defineProperty(debug, 'rehearsed', { get: () => rehearsal.done, enumerable: true, configurable: true });
@@ -442,6 +463,33 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     return pose;
   }
 
+  /** The skin's own burst where the head landed. */
+  function skinImpact(): void {
+    ctx.save();
+    drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r * 0.6);
+    ctx.restore();
+  }
+  const bench: Bench = { x: 0, y: 0, r: 0, hitX: 0, hitY: 0, benchY: 0, footX: 0, footY: 0 };
+  /** What the blows of a finer skin leave under the hammer. */
+  function skinBench(k: SwingKeys, shut: boolean): void {
+    const { geode, hammer } = stage;
+    const length = k.rest.length ?? k.restLength;
+    Object.assign(bench, geode);
+    bench.hitX = hammer.impact.x;
+    bench.hitY = hammer.impact.y;
+    bench.benchY = stage.benchY;
+    bench.footX = k.rest.x - Math.sin(k.rest.angle) * length * 0.27;
+    bench.footY = k.rest.y + length * 0.25;
+    drawLadderBench(ctx, wornSkin(), bench, lastHitGrade === 'MISS' ? BENCH_SECONDS : impactAge, clock, shut, reduced);
+  }
+  /** The white star of a contact makes way for that burst: set while onImpact runs. */
+  let starShare = 1;
+  const contactStar = vfx.burst.bind(vfx);
+  vfx.burst = (x, y, size, color) => {
+    const share = color === '#FFFFFF' ? starShare : 1;
+    if (share > 0) contactStar(x, y, size * share, color);
+  };
+
   const scene: Scene = {
     vfx,
     get stage() { return stage; },
@@ -517,6 +565,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   function apply(e: GameEvent): void {
     if (e.type === 'payout' && e.source === 'perk') return; // its show carries them home (fxPerk.ts)
     if (e.type === 'payout') onPayout(scene, e);
+    else if (e.type === 'recut-result') lastActive = clock; // the wheel has a show of its own (fxRecut.ts)
     else {
       celebrate(scene, e);
       lastActive = clock;
@@ -596,7 +645,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     buddy.pokeAge = since(poked[i]!);
     buddy.cheerAge = since(cheered[i]!);
     ctx.save();
-    ctx.translate(0, -Math.sin(Math.PI * dash) * b.size * 0.22);
+    if (oldLead()) ctx.translate(0, -Math.sin(Math.PI * dash) * b.size * 0.22); // (in his own parts he leaps by himself)
     drawBuddy(ctx, buddy, buddyMood(i));
     ctx.restore();
   }
@@ -726,7 +775,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   }
 
   /** The lower edge of the sum. */
-  const payFoot = (): number => plateTop(stage) - 8;
+  const payFoot = (): number => payFootOf(stage);
   /** The line under a verdict shares that row with the sum, and gives way to it. */
   const subRow = (): number | null => (vfx.pay.up ? null : payFoot() - payHeight(stage.geode.r) / 2);
 
@@ -766,7 +815,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     for (const l of layers) l.drawBack?.(ctx, view, stage, layout);
     vfx.drawRays(ctx);
     if (lit && view.split) drawBreakBack(ctx, stage, lit, view.split.t, reduced);
+    // (the common ring steps back behind the burst of a worn skin)
+    ctx.globalAlpha = commonShare(wornSkin());
     drawBlowRing(ctx, stage, clock - blowAt - 0.11, blowTint, reduced);
+    ctx.globalAlpha = 1;
     if (exit) {
       setStrain(null);
       drawExit(ctx, stage, exit, reduced);
@@ -797,15 +849,18 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const beat = reveal && view.split && !reveal.miss ? beatOf(reveal) : null;
       const strained = beat ? clamp(view.split!.t / Math.max(0.01, reveal!.hold - beat.still / 1000), 0, 1) : 0;
       if (beat && rankOf(reveal!) >= 2 && view.split!.t < reveal!.hold && !reduced) {
-        const swell = 1 + strained * strained * 0.05;
-        const tremble = strained < 1 ? Math.sin(clock * 140) * stage.geode.r * 0.02 * strained : 0;
+        // gold sags as it softens; a Mythic's heart lifts the stone; glass does not stir
+        const beats = reveal!.rarity === 'MYTHIC' && !soft(reveal!) ? heart(beat.contact + view.split!.t * 1000) : 0;
+        const swell = reveal!.radiant ? 1 : 1 + strained * strained * 0.05 + beats * 0.045;
+        const tremble = strained < 1 && !reveal!.radiant && !beats ? Math.sin(clock * 140) * stage.geode.r * 0.02 * strained : 0;
         ctx.translate(stage.geode.x + tremble, stage.benchY);
         ctx.scale(swell, swell);
         ctx.translate(-stage.geode.x, -stage.benchY);
       }
       const options = geodeOptions(view);
       wasOpen = view.split !== null;
-      drawGeodeBack(ctx, options);
+      // (what opens softly stands on its own light: see fxRadiant.ts and fxMelt.ts)
+      if (!reveal || !view.split || view.split.t < reveal.hold || !soft(reveal)) drawGeodeBack(ctx, options);
       // the greater the find, the higher the stone lifts off the bench before it bursts
       if (beat && beat.lift && !reduced) {
         const late = view.split!.t - reveal!.hold;
@@ -818,7 +873,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         strain.cracks = reveal.miss ? 1 : beatOf(reveal).cracks;
         strain.color = reveal.miss || (reveal.rarity === 'COMMON' && !reveal.golden && !reveal.radiant) ? '#FFFFFF' : revealColor(reveal);
         strain.glow = reveal.miss ? 0 : clamp(rankOf(reveal) * 0.4, 0, 1);
-        setStrain(strain);
+        if (reveal.rarity === 'MYTHIC' && !soft(reveal)) strain.glow = 0.35 + 1.3 * heart(beatOf(reveal).contact + strain.t * 1000);
+        // glass and gold do not crack
+        setStrain(soft(reveal) && reveal.hold > 0.1 ? null : strain);
       } else setStrain(null);
       if (lit) {
         ctx.save();
@@ -826,8 +883,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         drawRevealRays(ctx, stage, lit, revealT, reduced);
         ctx.restore();
       }
-      drawGeodeCore(ctx, options);
-      drawGeodeFront(ctx, options);
+      const left = reveal && view.split ? shellLeft(reveal, view.split.t) : 1;
+      if (left > 0.01) {
+        ctx.save();
+        ctx.globalAlpha *= left;
+        drawGeodeCore(ctx, options);
+        drawGeodeFront(ctx, options);
+        ctx.restore();
+      }
+      if (reveal && view.split && view.split.t < reveal.hold) paintFind('skin', ctx, stage, reveal, view.split.t, layout.width, reduced);
       if (!view.split) drawRuleShell(ctx, view, stage, options.spawnAge);
       if (!view.split) chips.drawMarks(ctx, view, stage, clock, options.spawnAge);
       ctx.restore();
@@ -835,9 +899,18 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       if (reveal && view.split) {
         drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
         drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced, layout.width);
+        drawFindShade(ctx, stage, reveal, view.split.t);
       }
 
-      drawBuddyAt(view, 0); // (the helpers stand behind the rock: buddyStage.ts)
+      // everybody steps out of the way of the re-cut wheel
+      const near = 1 - tuck;
+      if (near > 0) {
+        ctx.save();
+        ctx.globalAlpha *= near;
+        ctx.translate(-tuck * 30, 0);
+        drawBuddyAt(view, 0); // (the helpers stand behind the rock: buddyStage.ts)
+        ctx.restore();
+      }
 
       // hammer and its smear
       const k = keysFor(view);
@@ -881,26 +954,36 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           }, clock);
         }
       }
-      drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
+      setForged(forgeStep(view, view.equippedHammer));
+      skinBench(k, !view.split);
+      if (near > 0) drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric, alpha: near }, clock);
       // the worn skin's own burst where the head landed
-      if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
-        ctx.save();
-        drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r * 0.6);
-        ctx.restore();
+      if (impactAge >= SKIN_ON_TOP && impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') skinImpact();
+      // a breath before a Mythic there is only the outline of rock and hammer
+      if (reveal && view.split && outlined(reveal, view.split.t, reduced)) {
+        drawOutlines(
+          ctx, stage, layout.width, geodeOpts, beatOf(reveal).lift * (stage.geode.r / 96), pose, stage.hammer.length, toolKey(visual), paintTool,
+        );
       }
       // nothing stands in front of the find
       if (reveal && view.split) {
+        // the coins pass behind the find, and stay where they are while the camera moves
+        ctx.save();
+        ctx.setTransform(d, 0, 0, d, 0, 0);
+        drawMegaHill(ctx, stage, layout);
+        vfx.drawCoins(ctx);
+        ctx.restore();
         drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
         if (!layout.lean) drawBreakNear(ctx, stage, reveal, view.split.t, geodeOpts.tier, reduced);
       }
     }
     vfx.drawParticles(ctx);
+    if (!taken && impactAge < SKIN_ON_TOP && lastHitGrade !== 'MISS') skinImpact();
 
     // instruments stay steady
     ctx.setTransform(d, 0, 0, d, 0, 0);
     drawMoodEdges(ctx, stage, layout, heat, feverMix, clock, reduced);
-    if (view.recut) drawRecutDial(ctx, stage.dial, view, d, stage.y + stage.h, stage.y);
-    else if (!view.recutOffer && !taken) {
+    if (!view.recut && !view.recutOffer && !taken) {
       drawTimingBar(ctx, stage.bar, view, d);
       // the find's name takes the resting meter's place, so it never hides the rock
       if (reveal && view.split) drawRevealPlate(ctx, stage, reveal, view.split.t, reduced);
@@ -912,9 +995,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     if (reveal && view.split) drawRevealWords(ctx, reveal, view.split.t, spot, d, reduced);
     vfx.verdict.draw(ctx, stage, spot, subRow(), d, reduced);
     // the coins come out from behind the sum, so it can always be read
-    vfx.drawCoins(ctx);
+    if (taken || !reveal || !view.split) vfx.drawCoins(ctx);
     // and it has a row of its own, clear of the name on the plate below it
-    vfx.pay.draw(ctx, stage.geode.x, payFoot(), stage.geode.r, layout.width - 24, d, reduced);
+    if (!cutTells()) vfx.pay.draw(ctx, stage.geode.x, payFoot(), stage.geode.r, layout.width - 24, d, reduced);
     // one thing at a time in the news band: the grade, then the news
     if (!view.recut && !view.frenzy && !vfx.words && !vfx.verdict.up && !vfx.hushed && !vfx.headline.busy) {
       vfx.banner.draw(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, d, reduced);
@@ -987,7 +1070,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       if (breaking && (!view.split || view.split.t >= (reveal?.hold ?? 0))) {
         const e = breaking;
         breaking = null;
-        onBreak(scene, e);
+        onBreak(scene, tamed(e));
       }
       if (view.split) revealT = view.split.t;
       const zoom = reduced ? 0 : breakZoom(view, reveal) * (layout.lean ? 0.6 : 1);
@@ -1016,7 +1099,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
 
       electric += clamp((view.streak >= 5 ? 1 : 0) - electric, -dt * 3, dt * 4);
-      tuck += clamp((view.recut || view.phase === 'RECUT' ? 1 : 0) - tuck, -dt * 4, dt * 4);
+      tuck += clamp((view.recut || view.phase === 'RECUT' ? 1 : 0) - tuck, -dt * 5, dt * 6.7);
       ambience(view, step);
 
       const restful = view.phase === 'IDLE' && !paused && !view.recutOffer && !view.swing && !view.split;
@@ -1067,18 +1150,21 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
             blowTint = e.grade === 'GOOD' ? '#FFFFFF' : GRADE_COLOR[e.grade];
             cometTrail(view);
           }
+          starShare = e.isAuto ? 1 : commonShare(wornSkin());
           onImpact(scene, e);
+          starShare = 1;
           return;
         case 'split':
           scene.last.auto = e.result.isAuto;
           scene.last.fever = e.result.fever;
           scene.last.golden = view.geode.isGolden;
+          if (!e.result.isAuto) setSkinTint(getCrystal(e.result.crystalId).color);
           stagedFor(e.result);
           reveal = {
             rarity: e.result.rarity,
             golden: view.geode.isGolden,
             miss: e.result.grade === 'MISS' || e.result.isAuto,
-            hold: splitHold(e.result.rarity, view.geode.isGolden, e.result.isAuto, e.result.fever, !!e.result.jumpedFrom, e.result.radiant),
+            hold: splitHold(e.result.rarity, view.geode.isGolden, e.result.isAuto, e.result.fever, !!e.result.jumpedFrom, e.result.radiant, e.result.isMega),
             seed: view.geode.seed,
             crystal: getCrystal(e.result.crystalId),
             twin: e.result.twinCrystalId ? getCrystal(e.result.twinCrystalId) : null,
@@ -1096,13 +1182,17 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
             newRadiant: e.result.isNewRadiant,
             life: e.result.showTime,
             settle: 0,
+            rock: geodeOpts,
+            mega: e.result.isMega && !e.result.isAuto && !e.result.fever,
           };
           scene.last.wait = payAt(reveal, e.result.fever);
           scene.last.twin = reveal.twin && !reveal.miss ? [reveal.crystal.rarity, reveal.twin.rarity] : null;
+          scene.last.mega = reveal.mega;
           revealT = 0;
           breaking = e;
           // the lamp goes down while the shell of a great one strains; the next rock brings it back
-          if (!reveal.miss && !e.result.fever && (reveal.rarity === 'EPIC' || reveal.rarity === 'MYTHIC')) dim(0.45, 340);
+          if (!reveal.miss && !e.result.fever && rankOf(reveal) >= 2) dim(reveal.rarity === 'MYTHIC' ? 0.3 : 0.45, reveal.rarity === 'MYTHIC' ? 250 : 340);
+          if (reveal.radiant && !reveal.miss && !e.result.fever) showPrism(reveal.hold + beatOf(reveal).contact / 1000, reveal.life, layout.safeBottom, reduced);
           return;
         case 'spawn':
           // geodeOpts still describes the rock that is leaving
@@ -1193,8 +1283,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       bgView.feverActive = view.feverActive;
       const id = bg.hitTest(x, y, stage, bgView);
       if (id) {
-        bg.poke(id, bgView.time);
-        pokeFx(scene, id);
+        if (!bg.poke(id, bgView.time)) pokeFx(scene, id);
       }
       return id;
     },
@@ -1220,7 +1309,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       const plate = reveal && view.split ? plateBox(stage, reveal, t) : null;
       if (plate) out.push(plate);
-      const sum = vfx.pay.box(stage.geode.x, payFoot(), stage.geode.r);
+      cutWords(out, stage);
+      const sum = cutTells() ? null : vfx.pay.box(stage.geode.x, payFoot(), stage.geode.r);
       if (sum) out.push(sum);
       // passing news and ribbons keep to the band
       const news = vfx.words || vfx.verdict.up || vfx.hushed ? null : vfx.headline.text ?? vfx.banner.text;

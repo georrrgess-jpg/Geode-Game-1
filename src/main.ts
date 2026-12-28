@@ -12,7 +12,8 @@ import { createQuality } from './render/quality';
 import { createStorage } from './save/storage';
 import { openCloudBackend, type ClaudeHost } from './save/cloud';
 import { MAX_DT } from './game/balance';
-import { ofWornSkin } from './vault/skinArt';
+import { ofWornSkin, setSkinTint, setSkinTitans } from './vault/skinArt';
+import { getCrystal } from './data/catalog';
 import { createHud } from './ui/hud';
 import { createIntro } from './intro/intro';
 import { createTutorial } from './tutorial/tutorial';
@@ -39,7 +40,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const engine = createEngine({ storage, perks: true });
   const { selectedTier: here } = engine.state();
   /** What the bench needs is decoded at once; the rest is only fetched, once the title is over. */
-  const benchArt = preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/', 'buddy/');
+  const benchArt = preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/');
   requestPlaceArt(here); // the place itself is the first thing seen after Play
   const fetchRest = (): void => {
     void benchArt.then(() => warmSprites(['chest/', 'gift/', `geode/${here + 1}-`, 'place/', 'workshop/', 'map/', 'vault/', 'skins/', 'dig/']));
@@ -52,13 +53,22 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   sound.setVolumes(save.musicVol ?? 0.8, save.sfxVol ?? 1);
   sound.setHaptics(save.haptics ?? true);
   sound.handle({ type: 'select-tier', tier: save.selectedTier }); // the music of the saved place
+  sound.handle({ type: 'equip-hammer', id: save.equippedHammer });
+  if (save.buddies.lead) sound.handle({ type: 'buddy-brought', id: save.buddies.lead, slot: 0 });
 
   const renderer = createRenderer(canvas);
   onHighFive(() => engine.highFive());
   const hud = createHud(hudRoot, engine, sound);
   const tutorial = createTutorial(shell, engine, sound);
 
+  // two skins show how the player is doing: the colour of the last find, and a stone for every Titan beaten
+  const countTitans = (): void => setSkinTitans(engine.state().titan.medals.filter((m) => m >= 3).length);
+  countTitans();
+  let found = '';
   engine.on((e) => {
+    if (e.type === 'titan-result') countTitans();
+    const find = engine.view().split?.result.crystalId ?? found;
+    if (find !== found) setSkinTint(getCrystal((found = find)).color);
     renderer.handle(e, engine.view());
     sound.handle(e);
     hud.handle(e);
@@ -69,10 +79,9 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     if (e.type === 'egg-laid') sound.ui('eggLand');
     if (e.type === 'egg-crack') sound.ui('eggCrack');
     if (e.type === 'egg-ready') sound.ui('buddyCall');
-    if (e.type === 'buddy-hatched') sound.ui('buddyHatch');
     if (e.type === 'buddy-brought') sound.ui('buddyEquip');
-    if (e.type === 'hammer-forged') sound.ui('hammerForged');
     if (e.type === 'chapter-prize') sound.ui('placeSeal');
+    if (e.type === 'buddy-mastery') sound.ui('buddyCall');
     if (e.type === 'perk-charge' && e.full) sound.ui('perkFull');
     if (e.type === 'perk-fire') sound.ui('perkSpend');
     else if (e.type === 'radiant') {
@@ -136,7 +145,11 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     const rect = stageBox();
     const secret = renderer.pointer(ev.clientX - rect.left, ev.clientY - rect.top, engine.view());
     if (secret === 'critter') engine.claimCritter();
-    else if (secret && secret !== 'block') engine.claimSecret(secret);
+    else if (secret && secret !== 'block') {
+      engine.claimSecret(secret);
+      // the lead leads to his page (a raised hand is met before this: buddyStage.ts answers 'block')
+      if (secret === 'chisel' && engine.view().phase === 'IDLE' && !engine.view().recutOffer) hud.openBuddies();
+    }
     else if (!secret) {
       const at = renderer.toRock(ev.clientX - rect.left, ev.clientY - rect.top);
       engine.tapAt(at.u, at.v);

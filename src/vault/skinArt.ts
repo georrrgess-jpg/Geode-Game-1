@@ -11,6 +11,7 @@ import { setTrailVisual } from '../render/hammerSwing';
 import { hasSprite, loadPack, spriteUrl } from '../render/sprites';
 import type { HammerVisual, HitGrade } from '../shared/types';
 import { additive, bolt, drawTrail, rays, ring, soft, starBurst, starHalo, starReach, starShimmer, starTrail, twinkle } from './skinFx';
+import { BURST, drawLadder, trailOf, warmLadder } from './skinLadder';
 import { skinModule } from './skins';
 import { HY, ready, tellMood } from './skins/_kit';
 import type { SkinRarity } from './types';
@@ -24,7 +25,10 @@ const STILLS_AFTER_MS = 300;
 
 /** The vault calls this on load and whenever the worn skin changes. */
 export function setWornSkin(id: string | null): void {
-  if (id !== worn) mood.blows = mood.perfects = 0;
+  if (id !== worn) {
+    mood.blows = mood.perfects = 0;
+    if (id) warmLadder(id);
+  }
   worn = id;
   if (!settled && typeof window !== 'undefined') {
     settled = true;
@@ -136,7 +140,7 @@ export function drawStageHammer(
   ctx.save();
   ctx.globalAlpha *= pose.alpha ?? 1;
   ctx.imageSmoothingQuality = 'medium'; // the parts are drawn near their own size
-  const trail = look.trail ?? starTrail(); // the first star gives a plain skin its own ribbon
+  const trail = trailOf(look) ?? starTrail(); // the first star gives a plain skin its own ribbon
   if (trail && !ghost && !still) drawTrail(ctx, trail, pose.x - shift, pose.y, pose.angle, pose.length, time);
   ctx.translate(pose.x - shift, pose.y);
   ctx.rotate(pose.angle);
@@ -179,8 +183,10 @@ export function drawSkinImpact(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.translate(x, y);
   if (calm()) ring(ctx, 0, 0, r * 0.7, r * 0.05, '#ffffff', 1 - age / 0.4, 0.5);
   else {
-    look.impact(ctx, mood.blows, age, (r / 100) * starReach());
-    starBurst(ctx, age, r / 100);
+    const u = (r / 100) * BURST;
+    look.impact(ctx, mood.blows, age, u * starReach());
+    drawLadder(ctx, look, age, u);
+    starBurst(ctx, age, u);
   }
   ctx.restore();
 }
@@ -213,16 +219,16 @@ function backdrop(c: Ctx, rarity: SkinRarity, size: number, t: number): void {
     return;
   }
   const star = rarity === 'CELESTIAL';
-  soft(c, 0, 0, r, star ? '#6a40ff' : '#ff9010', 0.66);
+  soft(c, 0, 0, r, star ? '#1f4fd8' : '#ff9010', 0.66);
   additive(c, () => {
     if (star) {
-      const cols = ['#30ffa8', '#30c8ff', '#9a6cff', '#ff5cc8'];
+      const cols = ['#8fe9ff', '#30c8ff', '#5f8cff', '#dff6ff'];
       cols.forEach((col, i) => rays(c, 0, 0, r * 0.12, r * 0.98, 4, col, 0.2, t * 0.22 + (i * Math.PI) / 8));
     } else {
       rays(c, 0, 0, r * 0.12, r * 0.98, 12, '#ffc850', 0.24, t * 0.2);
     }
   });
-  soft(c, 0, 0, r * 0.62, star ? '#ff6ab8' : '#ffd060', 0.4);
+  soft(c, 0, 0, r * 0.62, star ? '#9fdcff' : '#ffd060', 0.4);
 }
 
 /** Animated portrait centred at (x, y) inside a size x size box. */

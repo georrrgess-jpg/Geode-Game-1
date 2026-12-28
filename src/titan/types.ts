@@ -1,4 +1,4 @@
-/** Titans: one great geode per place, beaten by tapping weak spots as rings close on them. */
+/** Titans: one great geode per place, beaten in a duel at three stages (the code says rank, the player reads stage). */
 import type { Reward } from '../shared/types';
 import type { Phase } from './data';
 import type { Duel, DuelOptions } from './duel';
@@ -19,6 +19,16 @@ export interface TitanSave {
   stars: number[];
   /** Duels lost since the last win, stage by stage: `losses[(tier - 1) * 3 + stage - 1]`. */
   losses: number[];
+  /** The chest for 24 stars has been paid: 0 or 1. */
+  starChest: number;
+  /** The local day the three fields below speak of, as 2026-01-31, or ''. */
+  restlessDay: string;
+  /** Today's restless Titan, or 0. */
+  restlessTier: number;
+  /** Its coins have been won today: 0 or 1. */
+  restlessPaid: number;
+  /** Other wins over stages already beaten that paid coins today. */
+  replays: number;
 }
 
 export interface TitanDef {
@@ -26,13 +36,7 @@ export interface TitanDef {
   id: string;
   name: string;
   blurb: string;
-  /** Seven points of the Titan picture (0..1 of its sides) where weak spots can open. */
-  anchors: ReadonlyArray<readonly [x: number, y: number]>;
 }
-
-export type SpotGrade = 'MISS' | 'GLANCE' | 'GOOD' | 'PERFECT';
-/** A decoy looks almost like a weak spot; leaving it alone is right, tapping it is a miss. */
-export type SpotKind = 'weak' | 'decoy';
 
 export interface FightResult {
   won: boolean;
@@ -43,62 +47,9 @@ export interface FightResult {
   score: number;
   perfect: number;
   good: number;
-  glance: number;
-  miss: number;
-  /** How many of the misses were taps on a decoy. */
+  /** Hits taken, and how many of them by answering a feint. */
+  hurt: number;
   fooled: number;
-}
-
-export interface SpotView {
-  id: number;
-  kind: SpotKind;
-  x: number;
-  y: number;
-  /** Where it moves while open, in picture sizes a second; both 0 for a spot that stays put. */
-  dx: number;
-  dy: number;
-}
-
-/**
- * One object that lives as long as the fight: its lists and their entries are filled in again by every
- * update and tap, so copy what has to be kept (`spent` entries and `done` never change once made).
- */
-export interface FightView {
-  rank: TitanRank;
-  /** Turns over as the last spot of a phase is spent, so a rest already belongs to the phase ahead. */
-  phase: 0 | 1 | 2;
-  time: number; // seconds since the fight began
-  hp: number;
-  hpMax: number;
-  /** Seconds left of the rest between two phases; 0 when there is none. */
-  rest: number;
-  /** Open spots. `ring` closes from 2.6 to 0; 1 = exactly on the spot. */
-  spots: ReadonlyArray<SpotView & { ring: number }>;
-  /** Spots starting to glow: shown ahead of their ring, and not to be hit yet. */
-  next: ReadonlyArray<SpotView & { opensIn: number }>;
-  /**
-   * Every spot tapped or closed so far, in order, `at` that second of the fight. A decoy is listed only
-   * when it was tapped: one left alone just closes.
-   */
-  spent: ReadonlyArray<{ id: number; kind: SpotKind; x: number; y: number; grade: SpotGrade; at: number }>;
-  perfect: number;
-  good: number;
-  glance: number;
-  miss: number;
-  fooled: number;
-  /** False once even Perfect taps on every spot left could not win. */
-  winnable: boolean;
-  done: null | FightResult;
-}
-
-export interface TitanFight {
-  update(dt: number): void;
-  /**
-   * A tap in picture coordinates (0..1). What it hit, or null when no spot is under the finger.
-   * `late` is how many seconds behind the screen the tap arrives: the ring is judged as it was then.
-   */
-  tap(x: number, y: number, late?: number): { id: number; kind: SpotKind; grade: SpotGrade } | null;
-  view(): FightView;
 }
 
 export interface TitanEntry {
@@ -113,7 +64,7 @@ export interface TitanEntry {
   nextRank: TitanRank | null;
   /** Cracks until `nextRank` can be fought; 0 when it can, or when there is none. */
   cracksToWake: number;
-  /** The rank `begin` would start now; a rank already beaten is a replay for score only. */
+  /** The rank a duel would be at now; one already beaten is a replay for its open stars. */
   fights: TitanRank | null;
   best: number;
   attempts: number;
@@ -127,10 +78,19 @@ export interface TitanEntry {
   goOn: readonly [Phase, Phase, Phase];
 }
 
+/** The one Titan of today that pays more. */
+export interface RestlessView {
+  tier: number;
+  /** Beaten today already. */
+  done: boolean;
+  /** What the first win over it brings, on top of all else. */
+  coins: number;
+}
+
 export interface TitanDuelOptions extends Pick<DuelOptions, 'slower' | 'spots'> {
   /** Any stage beaten, or the next one if it is awake. Left out: the one `fights` names. */
   stage?: TitanRank;
-  /** No further than `goOn` of that stage; such a duel is for practice and pays nothing. */
+  /** No further than `goOn` of that stage; such a duel can win the medal and its prize, but no stars. */
   from?: Phase;
 }
 
@@ -140,6 +100,10 @@ export interface DuelPaid {
   newStars: readonly StarKind[];
   /** The first win and the new stars together, already paid. */
   rewards: readonly Reward[];
+  /** It was today's restless Titan, and this win paid its coins. */
+  restless: boolean;
+  /** A win over a stage already beaten that brought no coins: today's are used up. */
+  dry: boolean;
 }
 
 export interface TitanDuel extends Duel {
@@ -151,15 +115,18 @@ export interface TitanView {
   titans: readonly TitanEntry[];
   /** 0.05 for every rank II and rank III beaten. */
   coinBonus: number;
+  /** Stars won, of `STARS_ALL`. */
+  stars: number;
+  /** The chest for 24 stars can be taken: two joined copies of a save may reach it without a win. */
+  chestWaits: boolean;
+  /** Null while every Titan sleeps, or on an unreadable clock. */
+  restless: RestlessView | null;
 }
 
 export interface TitanController {
   view(): TitanView;
-  /**
-   * The next unbeaten rank that is awake, or else the highest one beaten again. Null when that Titan can
-   * not be fought. The fight pays and saves by itself when it ends.
-   */
-  begin(tier: number): TitanFight | null;
-  /** The version 8 fight, under the same rules: null when it can not be fought, pays and saves by itself. */
+  /** Null when it can not be fought. The duel pays and saves by itself when it ends; only the one begun last counts. */
   beginDuel(tier: number, options?: TitanDuelOptions): TitanDuel | null;
+  /** Take the chest that waits; false when there is none. */
+  takeChest(): boolean;
 }

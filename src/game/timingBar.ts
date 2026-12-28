@@ -370,6 +370,10 @@ function trackHeat(view: RenderView): number {
   return heat.v;
 }
 
+/** The zone that was hit answers this strongly, for this long (s). */
+const PULSE_LIGHT = 0.4;
+const PULSE_FOR = 0.12;
+
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
 /** Light in the grade's colour runs out both ways from the hit, and lights the jewel at each end. */
@@ -475,7 +479,8 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   const closing = rock.pattern === 'shrink' && rock.hitsDone >= rock.hitsNeeded - 1;
   const block = blockFor(travel, h, dpr, z, closing);
   const off = Math.abs(view.needle - centre);
-  const flash = striking ? (1 - age / FLASH_SECONDS) ** 2 : 0;
+  // one short pulse of the zone that was hit, never as bright as what happens on the stone
+  const flash = striking ? PULSE_LIGHT * Math.max(0, 1 - age / PULSE_FOR) : 0;
   const lit = (half: number): number => (off > half ? 0 : Math.min(1, 0.5 + (half - off) / 0.03));
   const litGood = held ? (lock.grade === 'GOOD' ? flash : 0) : lit(z.goodHalf);
   const litPerfect = held ? (lock.grade === 'PERFECT' || lock.grade === 'JACKPOT' ? flash : 0) : lit(z.perfectHalf);
@@ -530,7 +535,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     const miss = lock.grade === 'MISS';
     const good = lock.grade === 'GOOD';
     const half = lock.grade === 'JACKPOT' ? Math.max(z.jackpotHalf, 0.03) : lock.grade === 'PERFECT' ? z.perfectHalf : z.goodHalf;
-    ctx.globalAlpha = full * flash * (miss ? 0.4 : 0.85);
+    ctx.globalAlpha = full * flash;
     ctx.fillStyle = miss ? '#FF4F6E' : lock.grade === 'PERFECT' ? '#F2FF8A' : '#FFFFFF';
     const from = miss ? rect.x + 1 : Math.max(rect.x + 2, mid - half * travel);
     const to = miss ? rect.x + w - 1 : Math.min(rect.x + w - 2, mid + half * travel);
@@ -539,7 +544,8 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     ctx.fill();
     ctx.globalAlpha = full;
   }
-  if (!calm) drawPulse(ctx, rect, left + travel * landing.pos, landed, landing.grade);
+  // only a Jackpot runs on along the whole meter, and only once the first crack has been seen
+  if (!calm && landing.grade === 'JACKPOT') drawPulse(ctx, rect, left + travel * landing.pos, landed - 0.26, landing.grade);
 
   // ghost of the last strike, once the needle is moving again (Mega-Geode)
   if (locked && lock.releasedAt !== null) {
@@ -582,14 +588,13 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     const color = lightOf(lock.grade);
     const big = lock.grade === 'JACKPOT' ? 1.6 : lock.grade === 'PERFECT' ? 1.25 : 0.85;
     if (lock.grade !== 'MISS') {
-      ctx.globalAlpha = full * (1 - k) ** 1.5;
-      ctx.drawImage(glowSprite(color), px - 11 * big, cy - 62 * big, 22 * big, 124 * big);
-      ctx.drawImage(glowSprite('#FFFFFF'), px - 26 * big, cy - 20 * big, 52 * big, 40 * big);
+      ctx.globalAlpha = full * PULSE_LIGHT * (1 - k) ** 1.5;
+      ctx.drawImage(glowSprite(color), px - 11 * big, cy - 40 * big, 22 * big, 80 * big);
     }
     const out = 1 - (1 - k) ** 3;
     // a dead-centre hit throws a turning starburst out of the sweet spot
     if (lock.grade === 'JACKPOT') {
-      ctx.globalAlpha = full * (1 - k) ** 2;
+      ctx.globalAlpha = full * PULSE_LIGHT * (1 - k) ** 2;
       ctx.fillStyle = '#FFF3A8';
       ctx.beginPath();
       for (let i = 0; i < 12; i++) {
@@ -601,13 +606,13 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
       }
       ctx.fill();
     }
-    ctx.globalAlpha = full * (1 - k);
+    ctx.globalAlpha = full * 0.55 * (1 - k);
     ctx.strokeStyle = color;
-    ctx.lineWidth = 4 * (1 - k) + 0.5;
+    ctx.lineWidth = 3 * (1 - k) + 0.5;
     ctx.beginPath();
     ctx.ellipse(px, cy, 8 + 36 * out * big, 12 + 17 * out * big, 0, 0, TAU);
     ctx.stroke();
-    ctx.globalAlpha = full * Math.min(1, (1 - k) * 2);
+    ctx.globalAlpha = full * 0.7 * Math.min(1, (1 - k) * 2);
     sparks(ctx, px, cy, age, STRIKE_SPARKS[lock.grade], color, 46 * big);
     ctx.globalAlpha = full;
   }
@@ -652,7 +657,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
 }
 
 /** Clear of the marker's jewel, which waits at that same end while the pattern is shown. */
-const TAG_INSET = 24;
+const TAG_SCALE = 0.86;
 
 /** The pay figure, hung on the frame at the end away from the green. It jumps when the strike earns it. */
 function drawTag(ctx: Ctx, rect: Rect, view: RenderView, pay: number, struck: number, calm: boolean, dpr: number): void {
@@ -662,15 +667,15 @@ function drawTag(ctx: Ctx, rect: Rect, view: RenderView, pay: number, struck: nu
   const pop = struck >= 0 && struck < 0.3 && !calm ? 1 + 0.35 * Math.sin((Math.PI * struck) / 0.3) : 1;
   const scale = (land < 1 ? 1 + 0.5 * (1 - land) : 1) * pop;
   const right = view.zones.second !== null || view.zones.center <= 0.55;
-  // a Mega's marker never waits, and its pips need the room further in
-  const inset = TAG_W / 2 + (view.geode.pattern === 'shrink' ? -8 : TAG_INSET);
+  const inset = (TAG_W * TAG_SCALE) / 2 - 6;
   // twin greens have the room between them, and the figure is for both
   const x = view.zones.second !== null ? rect.x + rect.w / 2 : right ? rect.x + rect.w - inset : rect.x + inset;
-  const y = rect.y - bezelOf(rect.h) - TAG_H / 2 + 2;
+  // printed in the end cap; twin greens leave no end free, so there it stays on the frame
+  const y = view.zones.second !== null ? rect.y - bezelOf(rect.h) - TAG_H / 2 + 2 : rect.y + rect.h / 2;
   ctx.save();
   ctx.globalAlpha *= land;
   ctx.translate(x, y);
-  ctx.scale(scale, scale);
+  ctx.scale(scale * TAG_SCALE, scale * TAG_SCALE);
   ctx.drawImage(tagSprite(pay, dpr), -TAG_W / 2, -TAG_H / 2, TAG_W, TAG_H);
   ctx.restore();
 }

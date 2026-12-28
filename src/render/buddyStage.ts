@@ -4,20 +4,26 @@
  * bgChips.ts, the figures in buddyArt.ts, the rules in game/buddies.ts.
  */
 import { FIVE_TIME, FIVE_WAIT, FRIEND_GEMS, FRIEND_STEPS } from '../game/buddies';
-import { OLD_FORMS, type BuddyId } from '../buddy/roster';
+import { buddyModule } from '../buddy/cast';
+import { buddyReady, drawBuddyPoses, gild, type BuddyShow } from '../buddy/draw';
+import { MASTERY_AT } from '../buddy/mastery';
+import { OLD_FORMS } from '../buddy/roster';
+import { Actor, company, masteryLook, TOSS_TIME, TRICK_FROM } from '../buddy/stage';
+import { POSES } from '../buddy/types';
 import { BASE, type Stage } from '../shared/layout';
 import type { RenderView } from '../shared/types';
-import { drawBuddy, NEVER, YAWN_TIME, type BuddyMood } from './buddyArt';
+import { APPROACH, drawBuddy, NEVER, PATIENCE, YAWN_TIME, type BuddyMood } from './buddyArt';
 import { drawProp, PROPS, prop } from './buddyProps';
 import { bakeWords, calm, drawWords, IdleBaker, type Words } from './fxGold';
 import { clamp, easeInOut, easeOutBack, easeOutCubic, type Ctx } from './fxMath';
 import { glowSprite } from './fxSprites';
 import { dprOf, SpriteCache } from './geodeUtil';
 import { addLayer } from './layers';
+import { rehearse } from './rehearse';
 import { sprite } from './sprites';
 
 /** Seconds without a tap before he yawns; he is asleep a yawn later. */
-const QUIET = 20;
+const QUIET = 38.8;
 const CLAP_TIME = 0.42;
 const METER_TIME = 1.7;
 /** The Spotter comes with the second buddy: his flag stands for this long on every new rock. */
@@ -29,6 +35,11 @@ const HAND_Y = -104;
 
 const mood = (): BuddyMood => ({ hand: 0, wave: 0, doze: 0, yawn: NEVER, woke: NEVER, wince: NEVER, gasp: NEVER, joy: NEVER, look: 0 });
 const moods = [mood(), mood(), mood()];
+const lead = new Actor();
+moods[0]!.actor = lead;
+moods[0]!.palm = { x: 0, y: 0 };
+/** How far to the right his tool strikes, in heights: he walks only as far as he has to. */
+export const leadTip = (): number => (lead.ready ? ((lead.module!.tip[0] - 4) * lead.module!.size) / 100 : 0.36);
 
 let quiet = 0;
 let five = NEVER;
@@ -39,13 +50,17 @@ let paid = 0;
 let clock = 0;
 let ask: (() => boolean) | null = null;
 
+/** What each mastery step brings, in one word: MASTERY_GIFTS in buddy/mastery.ts. */
+const GIFTS = ['Perk!', 'Trick!', 'Outfit!', 'Stronger!', 'Mastered!'] as const;
+const gifts: Array<Words | null> = GIFTS.map(() => null);
 const steps: Array<Words | null> = Array.from({ length: FRIEND_STEPS }, () => null);
 let prize: Words | null = null;
 
 const baker = new IdleBaker([
   ...PROPS.map((id) => () => prop(id) !== null),
-  () => (glowSprite('#FFE27A'), glowSprite('#FFB54A'), true),
+  () => (glowSprite('#FFE27A'), glowSprite('#FFB54A'), glowSprite('#FFD24A'), true),
   () => (prize = bakeWords(`+${FRIEND_GEMS} gems`, 17, true)) !== null,
+  ...GIFTS.map((word, i) => () => (gifts[i] = bakeWords(word, 13, true)) !== null),
   ...steps.map((_, i) => () => (steps[i] = bakeWords(`${i + 1}/${FRIEND_STEPS}`, 15)) !== null),
 ]);
 
@@ -65,8 +80,11 @@ export const buddyMood = (slot: number): BuddyMood => moods[slot] ?? moods[0]!;
 
 export const handAt = (stage: Stage): { x: number; y: number } => {
   const b = stage.buddies[0]!;
+  if (lead.ready && moods[0]!.hand > 0.05) return moods[0]!.palm!;
   return { x: b.x + (HAND_X * b.size) / 100, y: b.y + (HAND_Y * b.size) / 100 };
 };
+
+const clapAt = { x: 0, y: 0 };
 
 /** Any tap: he is awake again, with a start if he had nodded off. */
 function touch(): void {
@@ -86,7 +104,7 @@ function over(x: number, y: number, stage: Stage): boolean {
 }
 
 function drawClap(ctx: Ctx, stage: Stage): void {
-  const { x, y } = handAt(stage);
+  const { x, y } = clapAt;
   const s = stage.buddies[0]!.size / 100;
   const p = clap / CLAP_TIME;
   const k = (0.35 + 0.75 * easeOutBack(clamp(p * 2.4, 0, 1))) * Math.max(0.62, s);
@@ -94,17 +112,17 @@ function drawClap(ctx: Ctx, stage: Stage): void {
   ctx.globalAlpha *= clamp((1 - p) * 3, 0, 1);
   ctx.translate(x, y);
   ctx.rotate(p * 0.25);
-  drawProp(ctx, 'burst', 0, 0, k * 0.8);
+  drawProp(ctx, 'burst', 0, 0, k * (lead.ready ? 0.46 : 0.8)); // (his face stays to be seen)
   ctx.rotate(-p * 0.6);
   drawProp(ctx, 'rays', 0, 0, k * (0.7 + 0.5 * easeOutCubic(p)));
   ctx.restore();
 }
 
 /** The friendship heart fills by a tenth with every high five; full, it pays. */
-function drawMeter(ctx: Ctx, stage: Stage): void {
+function drawMeter(ctx: Ctx): void {
   const t = clap - 0.16;
   if (t < 0 || t > METER_TIME) return;
-  const at = handAt(stage);
+  const at = clapAt;
   const full = paid > 0;
   const n = full ? FRIEND_STEPS : count % FRIEND_STEPS;
   const come = easeOutBack(clamp(t / 0.22, 0, 1));
@@ -181,45 +199,94 @@ function drawFlagAt(ctx: Ctx, x: number, y: number, k: number, t: number): void 
 
 // ---------------------------------------------------------------- the base he stands on, and who came along
 
-/** Until buddies have pictures of their own each is drawn by the old form it grew from. */
-const formOf = (id: BuddyId): number => Math.max(0, OLD_FORMS.findIndex((f) => f.id === id));
+/** Which old picture is his, for as long as his own are missing: -1 for the new ones, who never had any. */
+const formOf = (id: string): number => OLD_FORMS.findIndex((f) => f.id === id);
 
-/** The two at the back, as forms. */
-const back: number[] = [];
-function whoCame(view: RenderView): readonly number[] {
-  const helpers = (view as { helpers?: readonly BuddyId[] }).helpers;
-  back.length = helpers ? Math.min(2, helpers.length) : clamp(view.buddyCount - 1, 0, 2);
-  for (let i = 0; i < back.length; i++) back[i] = helpers ? formOf(helpers[i]!) : view.buddyForm;
-  return back;
-}
-
-const stills = new SpriteCache(6, 400_000);
+const stills = new SpriteCache(12, 600_000);
 /** When each of them last jumped: his chip went into the rock. */
 const hops = [NEVER, NEVER];
 
-/** One of the company, standing still in the shade of the room: painted once. */
-function shaded(form: number, size: number, dpr: number): HTMLCanvasElement {
-  const ready = sprite(`buddy/${form}-idle`) !== null;
-  const w = Math.ceil(size * 1.5 * dpr);
-  const h = Math.ceil(size * 1.45 * dpr);
-  return stills.get(`h${form}|${w}|${ready ? 1 : 0}`, w, h, (c) => {
-    c.setTransform(dpr, 0, 0, dpr, w / 2, size * 1.35 * dpr);
-    drawBuddy(c, { x: 0, y: 0, size, form, slot: 1, time: 0.4, charge: 0, strikeAge: null, pokeAge: null, cheerAge: null });
+/** The two at the back: small, in the shade, each painted twice (eyes open, eyes shut) and only copied after. */
+interface Behind {
+  id: string | null;
+  step: number;
+  size: number;
+  dpr: number;
+  /** 0 nothing yet, 1 the old picture, 2 his own parts. */
+  drawn: 0 | 1 | 2;
+  /** When he came, by the stage's clock. */
+  since: number;
+  open: HTMLCanvasElement | null;
+  shut: HTMLCanvasElement | null;
+}
+const nobody = (): Behind => ({ id: null, step: -1, size: 0, dpr: 0, drawn: 0, since: 0, open: null, shut: null });
+const behind = [nobody(), nobody()];
+const STILL = new Float64Array(POSES.length);
+const wearing: BuddyShow = { still: true };
+/** Room round him in his picture, in heights: wings, a hat, the light of a master. */
+const SHADE = { w: 1.5, h: 1.45, foot: 1.27 };
+
+function shaded(b: Behind, own: boolean, shut: boolean): HTMLCanvasElement {
+  const { size, dpr } = b;
+  const w = Math.ceil(size * SHADE.w * dpr);
+  const h = Math.ceil(size * SHADE.h * dpr);
+  return stills.get(`h${b.id}|${b.step}|${w}|${own ? 1 : 0}${shut ? 1 : 0}`, w, h, (c) => {
+    c.imageSmoothingQuality = 'high';
+    c.setTransform(dpr, 0, 0, dpr, w / 2, size * SHADE.foot * dpr);
+    if (own) {
+      const m = buddyModule(b.id!)!;
+      STILL.fill(0);
+      STILL[shut ? 1 : 0] = 1;
+      c.scale((size * m.size) / 100, (size * m.size) / 100);
+      drawBuddyPoses(c, m, STILL, 0, 0, masteryLook(b.step, wearing));
+    } else {
+      const old = { x: 0, y: 0, size, form: Math.max(0, formOf(b.id!)), slot: 0, time: shut ? 0.05 : 0.4, charge: 0, strikeAge: null, pokeAge: null, cheerAge: null };
+      drawBuddy(c, old);
+    }
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-atop';
-    c.fillStyle = 'rgba(38,20,12,0.42)';
+    c.fillStyle = 'rgba(38,20,12,0.4)';
     c.fillRect(0, 0, w, h);
   });
 }
 
+/** Paints a helper anew when somebody else came along or he wears something new, never while a rock breaks. */
+function dress(b: Behind, view: RenderView, i: number, size: number, dpr: number): void {
+  const id = here[i + 1] ?? null;
+  const step = view.wear?.[i + 1] ?? 0;
+  const same = b.id === id && b.step === step && b.size === size && b.dpr === dpr;
+  if (same && (b.drawn === 2 || !id)) return;
+  if (!same) {
+    if (view.split && b.open && b.id === id) return;
+    Object.assign(b, { id, step, size, dpr, drawn: 0, since: clock, open: null, shut: null });
+    if (!id) return;
+  }
+  const m = buddyModule(id!);
+  const own = m !== undefined && buddyReady(m, masteryLook(step, wearing));
+  // somebody new has no old picture of his own: after a while he borrows one
+  const old = Math.max(formOf(id!), !m || clock - b.since > PATIENCE ? 0 : -1);
+  if (!own && (b.drawn === 1 || old < 0 || !sprite(`buddy/${old}-idle`))) return;
+  b.open = shaded(b, own, false);
+  b.shut = shaded(b, own, true);
+  b.drawn = own ? 2 : 1;
+}
+
 function drawHelpers(ctx: Ctx, view: RenderView, stage: Stage): void {
   const dpr = dprOf(ctx);
-  const who = whoCame(view);
-  for (let i = 0; i < who.length; i++) {
+  const n = Math.min(behind.length, view.buddyCount - 1);
+  for (let i = 0; i < n; i++) {
     const at = stage.helpers[i]!;
-    const img = shaded(who[i]!, at.size, dpr);
-    const hop = hops[i]! < 0.4 && !calm() ? Math.sin((hops[i]! / 0.4) * Math.PI) * at.size * 0.3 : 0;
-    ctx.drawImage(img, at.x - at.size * 0.75, at.y - at.size * 1.35 - hop, at.size * 1.5, at.size * 1.45);
+    const b = behind[i]!;
+    dress(b, view, i, at.size, dpr);
+    if (!b.open) continue;
+    const still = calm();
+    const m = moods[i + 1]!;
+    const hop = hops[i]! < 0.4 && !still ? Math.sin((hops[i]! / 0.4) * Math.PI) * at.size * 0.3 : 0;
+    // breath: he grows a little and shrinks a little, his feet where they are
+    const breath = still ? 1 : 1 + 0.022 * Math.sin(clock * 2.3 + i * 2);
+    const shut = m.doze > 0.3 || (m.wince >= 0 && m.wince < 0.4) || (!still && (clock + i * 1.7) % (3.9 + i) < 0.11);
+    const h = at.size * SHADE.h * breath;
+    ctx.drawImage(shut && b.shut ? b.shut : b.open, at.x - (at.size * SHADE.w) / 2, at.y - at.size * SHADE.foot * breath - hop, at.size * SHADE.w, h);
   }
 }
 
@@ -280,6 +347,10 @@ function pipPicture(lit: boolean, dpr: number): HTMLCanvasElement {
     }
   });
 }
+rehearse('gems of the lead', ({ ctx }) => {
+  pipPicture(false, dprOf(ctx));
+  pipPicture(true, dprOf(ctx));
+});
 
 /** The lead's foot plate with a gem for every chip he can put into this rock. */
 function drawBase(ctx: Ctx, stage: Stage): void {
@@ -306,12 +377,116 @@ function drawChipPips(ctx: Ctx, view: RenderView, stage: Stage): void {
   }
 }
 
+// ---------------------------------------------------------------- the lead's own day
+
+/** Who stands here, in the order of view.wear. */
+const here: (string | null)[] = [null, null, null];
+/** Seconds until he shows what he thinks of that blow. */
+let praise = 0;
+/** For somebody without a trick yet: how long he goes on cheering. */
+let cheering = 0;
+/** The mastery step he has reached and not yet shown, 0 for none; and the show itself, in seconds. */
+let grown = 0;
+let party = NEVER;
+let partyStep = 0;
+/** The step he is dressed for: the new coat goes on when he catches his tool, not before. */
+let worn = 0;
+let gilded = false;
+const PARTY_TIME = 1.2;
+const LEAP_TIME = 0.6;
+const CATCH = 0.12 + TOSS_TIME;
+/** Whoever has nothing to throw crouches and jumps instead, and shows his trick when it is what he has learned. */
+const CROUCH = 0.15;
+const JUMP_TIME = 0.5;
+/** When the new coat and the light come: as he catches his tool, or at the top of his jump. */
+const shine = (): number => (lead.canThrow ? CATCH : CROUCH + JUMP_TIME / 2);
+
+/** Does the old picture still stand in for him? */
+export const oldLead = (): boolean => here[0] !== null && !lead.ready && formOf(here[0]) >= 0;
+
+function meet(view: RenderView): void {
+  let changed = false;
+  for (let i = 0; i < 3; i++) {
+    const id = (i ? view.helpers?.[i - 1] : view.lead) ?? null;
+    if (id === here[i]) continue;
+    here[i] = id;
+    changed = true;
+  }
+  if (!changed) return;
+  company(here);
+  if (!lead.become(here[0]!)) return;
+  worn = view.wear?.[0] ?? 0;
+  gilded = false;
+  grown = 0;
+  party = NEVER;
+  praise = cheering = 0;
+}
+
+function perform(dt: number, view: RenderView, resting: boolean): void {
+  const m = moods[0]!;
+  // (while his hand is up he keeps still for it, and does his trick after)
+  const offering = five < FIVE_TIME || clap < 0.6;
+  if (praise > 0 && !offering && (praise -= dt) <= 0 && !view.frenzy) {
+    if (worn >= TRICK_FROM) lead.trick = 0;
+    else cheering = 0.75;
+  }
+  cheering = Math.max(0, cheering - dt);
+  party = Math.min(NEVER, party + dt);
+  // he waits with his good news until the find is gone and the next rock lies there
+  if (grown > 0 && resting && view.time - view.geode.spawnedAt > 0.5 && lead.blow > 0.5) {
+    partyStep = grown;
+    grown = 0;
+    party = 0;
+    m.yawn = NEVER;
+  }
+  const throws = lead.canThrow;
+  const top = shine();
+  if (throws && party < 0.12 + dt && party >= 0.12) lead.tossed = 0;
+  const landed = CROUCH + JUMP_TIME;
+  if (!throws && !calm() && partyStep === TRICK_FROM && party < landed + dt && party >= landed) lead.trick = 0;
+  if (party >= top && party < NEVER) worn = partyStep;
+  else if (party >= NEVER && grown === 0) worn = view.wear?.[0] ?? 0;
+  masteryLook(worn, lead.show);
+  // the gold edge of a master is painted ahead, a part a frame, while a rock lies waiting
+  if (!gilded && Math.max(worn, partyStep, view.wear?.[0] ?? 0) >= MASTERY_AT.length && lead.ready && resting && view.time - view.geode.spawnedAt > 0.8) {
+    gilded = gild(lead.module!);
+  }
+
+  const glad = m.glad === true || m.hand > 0.05 || (m.joy >= 0 && m.joy < 1) || cheering > 0 || (party >= (throws ? CATCH : CROUCH) && party < PARTY_TIME);
+  const tired = m.doze > 0.3 || (m.yawn < YAWN_TIME * 0.8 && m.yawn > YAWN_TIME * 0.12) || (m.wince >= 0 && m.wince < 0.4);
+  const staring = (m.gasp >= 0 && m.gasp < 1.2) || (lead.dropped >= 0 && lead.dropped < 2.6) || (throws && party < CATCH);
+  // the engine holds its count at zero once the rock is full
+  const soon = resting && view.chiselProgress > 0 && view.time - view.geode.spawnedAt > 0.5 ? (1 - view.chiselProgress) * view.chiselInterval : NEVER;
+  lead.step(dt, staring ? 'still' : !throws && party < CROUCH ? 'crouch' : glad ? 'glad' : tired ? 'shut' : 'awake', soon, calm());
+}
+
+/** A new mastery step: a word on his base while the tool flies or he jumps, and light with the new coat. */
+function drawParty(ctx: Ctx, stage: Stage): void {
+  if (party > PARTY_TIME + 0.2) return;
+  const b = stage.buddies[0]!;
+  const word = gifts[partyStep - 1];
+  const come = easeOutBack(clamp(party / 0.2, 0, 1));
+  const gone = clamp((party - PARTY_TIME) / 0.2, 0, 1);
+  ctx.save();
+  const top = shine();
+  if (party > top && party < top + 0.45) {
+    const p = (party - top) / 0.45;
+    const r = b.size * (0.5 + 0.35 * p);
+    ctx.globalAlpha = 0.55 * (1 - p);
+    ctx.drawImage(glowSprite('#FFD24A'), b.x - r, b.y - (moods[0]!.lift ?? 0) - b.size * 0.5 - r, r * 2, r * 2);
+  }
+  ctx.globalAlpha = Math.min(1, party * 8) * (1 - gone);
+  if (word) drawWords(ctx, word, Math.max(word.w / 2 + 4, b.x), b.y + 2, calm() ? 1 : 0.6 + 0.4 * come);
+  ctx.restore();
+}
+
 addLayer({
-  handle(e) {
+  handle(e, view, stage) {
     switch (e.type) {
       case 'buddy-chip': {
-        const slot = (Math.max(1, e.chips) - 1) % (1 + back.length);
+        const slot = (Math.max(1, e.chips) - 1) % clamp(view.buddyCount, 1, 3);
         if (slot > 0) hops[slot - 1] = 0;
+        else lead.blow = -APPROACH;
         break;
       }
       case 'swing':
@@ -321,10 +496,16 @@ addLayer({
         if (e.grade === 'MISS' && !e.isAuto) moods.forEach((m, i) => (m.wince = -0.08 - i * 0.05));
         break;
       case 'split':
-        if (e.result.rarity === 'MYTHIC' && e.result.grade !== 'MISS') moods.forEach((m, i) => (m.gasp = -0.62 - i * 0.07));
+        if (e.result.rarity === 'MYTHIC' && e.result.grade !== 'MISS') {
+          moods.forEach((m, i) => (m.gasp = -0.62 - i * 0.07));
+          if (lead.canThrow) lead.dropped = -0.68;
+        } else if (e.result.grade === 'PERFECT' || e.result.grade === 'JACKPOT') praise = 0.4;
         break;
       case 'spawn':
         if (e.geode.rarity === 'MYTHIC') moods.forEach((m, i) => (m.gasp = -0.4 - i * 0.07));
+        break;
+      case 'buddy-mastery':
+        if (e.id === view.lead) grown = e.step;
         break;
       case 'five-up':
         five = -FIVE_WAIT;
@@ -335,13 +516,18 @@ addLayer({
         clap = 0;
         clapDue = true;
         moods[0]!.joy = 0;
+        if (worn < TRICK_FROM) praise = 0; // (he has cheered enough)
         count = e.count;
+        Object.assign(clapAt, handAt(stage)); // where the two palms met
         paid = e.gems;
         break;
       case 'reset':
         five = clap = NEVER;
         clapDue = false;
         quiet = 0;
+        lead.rest();
+        praise = grown = 0;
+        party = NEVER;
         for (const m of moods) Object.assign(m, { hand: 0, doze: 0, yawn: NEVER, woke: NEVER, wince: NEVER, gasp: NEVER, joy: NEVER });
         break;
       default:
@@ -349,8 +535,9 @@ addLayer({
     }
   },
 
-  update(dt, view) {
+  update(dt, view, stage) {
     clock += dt;
+    meet(view);
     five = Math.min(NEVER, five + dt);
     clap = Math.min(NEVER, clap + dt);
     for (let i = 0; i < hops.length; i++) hops[i] = Math.min(NEVER, hops[i]! + dt);
@@ -375,6 +562,12 @@ addLayer({
       m.look = resting ? view.needle * 2 - 1 : m.look * 0.9;
     }
     moods[0]!.hand = up;
+    perform(dt, view, resting);
+    // one leap for both taps: up as he runs in, the blow at the top of it, the second tap on the way down
+    const leap = (lead.blow + APPROACH) / LEAP_TIME;
+    const jump = lead.canThrow ? 0 : (party - CROUCH) / JUMP_TIME;
+    moods[0]!.lift = calm() ? 0 : leap > 0 && leap < 1 ? Math.sin(leap * Math.PI) * stage.geode.r * 0.4
+      : jump > 0 && jump < 1 ? 4 * jump * (1 - jump) * stage.buddies[0]!.size * (stage.side.tight ? 0.2 : 0.5) : 0; // (on a low stage a dish hangs just over him)
     moods[0]!.wave = calm() ? 0 : Math.sin(clock * 17) * 0.13;
     baker.tick(resting && view.time - view.geode.spawnedAt > 0.7);
   },
@@ -389,9 +582,10 @@ addLayer({
     if (view.frenzy || view.recut || view.buddyCount < 1) return;
     drawFlag(ctx, view, stage);
     drawChipPips(ctx, view, stage);
+    drawParty(ctx, stage);
     if (isUp()) drawCall(ctx, stage);
     if (clap < CLAP_TIME) drawClap(ctx, stage);
-    drawMeter(ctx, stage);
+    drawMeter(ctx);
   },
 
   pointer(x, y, view, stage) {

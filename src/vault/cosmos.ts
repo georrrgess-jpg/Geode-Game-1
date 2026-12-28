@@ -3,18 +3,16 @@
  * gyroscope rings close in and spin up, crystals spiral down out of the dark, and the hammer's shape
  * gathers in white light at the heart of it. Everything is baked once, then only moved.
  */
-import { spriteUrl } from '../render/sprites';
 import { PRISM } from './fx';
-import { art, load, skinPic } from './uiArt';
+import { sprite } from '../render/sprites';
+import { load, skinPic } from './uiArt';
 
 type Ctx = CanvasRenderingContext2D;
 
 const GEMS = ['dawn-star', 'solar-crown', 'violet-geode', 'oasis-heart', 'sun-topaz', 'emerald-spire', 'dusk-sovereign', 'dew-prism'];
 
-const gemUrl = (id: string): string => spriteUrl(`crystal/${id}`) ?? '';
-
-/** What the sequence draws, for decoding ahead of time. */
-export const cosmosAssets = (): string[] => [art('orrery'), ...GEMS.map(gemUrl)];
+/** What the sequence draws, by name, for decoding ahead of time. */
+export const cosmosAssets = (): string[] => GEMS.map((id) => `crystal/${id}`);
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const easeOut = (k: number): number => 1 - Math.pow(1 - k, 3);
@@ -131,18 +129,18 @@ export interface CosmosFrame {
 }
 
 export interface Cosmos {
-  paint(ctx: Ctx, frame: CosmosFrame, spark: (x: number, y: number, color: string) => void): void;
+  paint(ctx: Ctx, frame: CosmosFrame, dt: number, spark: (x: number, y: number, color: string) => void): void;
 }
 
 export function createCosmos(skinId: string): Cosmos {
   galaxy(); // painted ahead, so the arrival's first frame does not wait for it
-  const ring = load(art('orrery'));
-  const gems = GEMS.map((id) => load(gemUrl(id)));
+  const ring = sprite('vault/orrery');
+  const gems = GEMS.map((id) => sprite(`crystal/${id}`));
   const shape = silhouette(skinId);
-  const ready = (i: HTMLImageElement): boolean => i.complete && i.naturalWidth > 0;
+  let owed = 0;
 
   return {
-    paint(ctx, f, spark) {
+    paint(ctx, f, dt, spark) {
       const { w, h, x, y, base, time, k, after } = f;
       // the sky
       const side = Math.hypot(w, h) * 1.04;
@@ -156,7 +154,7 @@ export function createCosmos(skinId: string): Cosmos {
 
       // the gyroscope: in from beyond the screen, spinning ever faster
       const form = easeOut(clamp01(k / 0.55));
-      if (ready(ring)) {
+      if (ring) {
         for (let i = 0; i < 3; i++) {
           const r = base * [1.04, 0.86, 1.22][i]! * (after ? 1 : 1 + 2.4 * (1 - form));
           const spin = time * (0.5 + i * 0.3) + (after ? 0 : k * k * 11 * (i % 2 ? -1 : 1));
@@ -174,10 +172,14 @@ export function createCosmos(skinId: string): Cosmos {
       if (after) return;
 
       // crystals spiral down into the heart
+      // sparks by the second, so a fast screen gets no more of them than a slow one
+      owed += dt * 42;
+      const shed = Math.floor(owed);
+      owed -= shed;
       const reach = Math.max(w, h) * 0.6;
       gems.forEach((gem, i) => {
         const fall = clamp01((k - 0.06 - (i % 4) * 0.03) / 0.78);
-        if (fall <= 0 || fall >= 1 || !ready(gem)) return;
+        if (fall <= 0 || fall >= 1 || !gem) return;
         const a = (i / gems.length) * Math.PI * 2 + fall * fall * 8 + time * 0.5;
         const radius = reach * Math.pow(1 - fall, 1.25) + base * 0.12;
         const size = base * (0.2 + 0.22 * (1 - fall));
@@ -186,7 +188,7 @@ export function createCosmos(skinId: string): Cosmos {
         ctx.globalAlpha = clamp01(fall * 6) * clamp01((1 - fall) * 7);
         ctx.drawImage(gem, gx - size / 2, gy - size / 2, size, size);
         ctx.globalAlpha = 1;
-        if (Math.random() < 0.7) spark(gx, gy, PRISM[i % PRISM.length]!);
+        if (i < shed || (shed && (i + Math.floor(time * 9)) % gems.length < shed)) spark(gx, gy, PRISM[i % PRISM.length]!);
       });
 
       // the shape of the thing gathers in the light
