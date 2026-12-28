@@ -14,6 +14,12 @@ export interface BuddyShow {
 }
 const PLAIN: BuddyShow = {};
 
+const TRICK = 0.8;
+const FADE = 0.12;
+/** How much of the trick's effect parts is seen `t` seconds into it. */
+export const effectAt = (t: number | undefined): number =>
+  t === undefined || t <= 0 || t >= TRICK ? 0 : Math.min(1, t / FADE, (TRICK - t) / FADE);
+
 /** What is worked out once for a module: names, parents by index, and room for one frame's numbers. */
 interface Rig {
   names: string[];
@@ -133,8 +139,12 @@ export function drawBuddyModule(
     matrix[at + 4] = me;
     matrix[at + 5] = mf;
     if (part.when && !show[part.when]) continue;
+    // an effect belongs to the trick: it comes and goes with it, softly
+    const seen = part.when === 'effect' ? effectAt(show.trick) : 1;
+    if (seen <= 0) continue;
     const box = part.box;
     ctx.save();
+    if (seen < 1) ctx.globalAlpha *= seen;
     ctx.transform(ma, mb, mc, md, me, mf);
     ctx.drawImage(sprite(names[i]!)!, box[0], box[1], box[2], box[3]);
     ctx.restore();

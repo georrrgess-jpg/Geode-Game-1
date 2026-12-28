@@ -1,0 +1,4 @@
+- art/skins6.py: `GEAR_SCRATCH=<folder> python art/skins6.py <skin>[:part,part] [--quick]` renders, `--export` writes the game's files from the finals. `feather()`, `striker()`, `drum()`, `sleeve()`, `soften()` there can be used by other lanes.
+- The impact of a skin gets `unit` = 0.6 of the rock's radius / 100, so a mark as wide as the rock is about 165 units from the middle.
+- tests/pacing.test.ts "first prestige worth a handful of shards" fails on the start commit too (18, limit 17), without any new skin.
+- moongarden: the tree crowns are placed twice, as CROWNS in art/skins6.py (still) and TREES in moongarden.ts (game); keep them the same. owlclock has a tenth part, `honey`: one crystal standing on (0,0), drawn six times by impact().

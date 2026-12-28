@@ -11,14 +11,33 @@ void preloadSprites('icon/', 'rank/');
 const svg = (body: string, cls = '', box = '0 0 48 48', style = ''): string =>
   `<svg class="ico ${cls}" viewBox="${box}"${style ? ` style="${style}"` : ''} aria-hidden="true" focusable="false">${body}</svg>`;
 
+/** Drawn stand-ins, in case a picture is missing: ink below, brass and gem on top. */
+const DRAWN: Record<string, string> = {
+  key:
+    '<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M33 9a6 6 0 1 1 0 12a6 6 0 0 1 0-12zM28 20L10 38M15 33l5 5M20 28l5 5" stroke="#2A130C" stroke-width="8"/>' +
+    '<path d="M33 9a6 6 0 1 1 0 12a6 6 0 0 1 0-12zM28 20L10 38M15 33l5 5M20 28l5 5" stroke="#FFC53F" stroke-width="4.5"/></g><circle cx="33" cy="15" r="3" fill="#D21E58"/>',
+  aim:
+    '<circle cx="24" cy="24" r="19" fill="#FFC53F" stroke="#2A130C" stroke-width="2.5"/><circle cx="24" cy="24" r="14" fill="#E5324A"/>' +
+    '<circle cx="24" cy="24" r="9" fill="#FFF0D2"/><circle cx="24" cy="24" r="4.5" fill="#E5324A"/>',
+  shield:
+    '<path d="M24 4l9 4 9 1v14c0 9-7 16-18 21C13 39 6 32 6 23V9l9-1z" fill="#FFC53F" stroke="#2A130C" stroke-width="2.5" stroke-linejoin="round"/>' +
+    '<path d="M24 10l12 4v9c0 6-5 11-12 15z" fill="#0A5F5E"/><path d="M24 10l-12 4v9c0 6 5 11 12 15z" fill="#2CC4B0"/>' +
+    '<path d="M24 16l2.400 4.800 5.300.8-3.900 3.700.9 5.200-4.700-2.500-4.700 2.500.9-5.200-3.900-3.700 5.300-.8z" fill="#FFC53F"/>',
+  stamp:
+    '<g stroke="#2A130C" stroke-width="2.5" stroke-linejoin="round"><path d="M10 36h28v5H10z" fill="#E5324A"/><path d="M9 28h30v8H9z" fill="#FFC53F"/>' +
+    '<path d="M20 28c1-5-1-6-3-9c-3-5 1-12 7-12s10 7 7 12c-2 3-4 4-3 9z" fill="#9C5A2A"/></g>',
+};
+
 /** The rendered sprite icon/<name>, or <group>/<name>. `pad` adds air around it, in 48ths of the icon. */
-const art = (name: string, cls: string, pad = 0, style = ''): string =>
-  svg(
-    `<image href="${spriteUrl(name.includes('/') ? name : `icon/${name}`) ?? ''}" width="48" height="48"/>`,
+const art = (name: string, cls: string, pad = 0, style = ''): string => {
+  const url = spriteUrl(name.includes('/') ? name : `icon/${name}`);
+  return svg(
+    url || !DRAWN[name] ? `<image href="${url ?? ''}" width="48" height="48"/>` : DRAWN[name],
     `ico-art ${cls}`,
     `${-pad} ${-pad} ${48 + pad * 2} ${48 + pad * 2}`,
     style,
   );
+};
 
 /** Add the arrows' shared shading to the document (once per HUD root). */
 export function installIconDefs(root: HTMLElement): void {
@@ -28,7 +47,7 @@ export function installIconDefs(root: HTMLElement): void {
   holder.innerHTML =
     '<svg width="0" height="0" focusable="false"><defs><linearGradient id="gc-shine" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="#fff" stop-opacity="0.65"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.05"/>' +
-    '<stop offset="1" stop-color="#140828" stop-opacity="0.32"/></linearGradient></defs></svg>';
+    '<stop offset="1" stop-color="#2A130C" stop-opacity="0.32"/></linearGradient></defs></svg>';
   root.appendChild(holder);
 }
 
@@ -38,7 +57,9 @@ const shaded = (d: string, cls: string): string =>
 // ---------- currency and upgrades ----------
 export const coinIcon = (cls = ''): string => art('coin', cls);
 export const gemIcon = (cls = ''): string => art('gem', cls);
-export const keyIcon = (cls = ''): string => art('vault/key', cls);
+export const keyIcon = (cls = ''): string => art('key', cls);
+/** One stamp on the pass card. */
+export const stampIcon = (cls = ''): string => art('stamp', cls);
 export const xpIcon = (cls = ''): string => art('xp', cls);
 export const shardIcon = (cls = ''): string => art('shard', cls);
 export const hammerIcon = (cls = ''): string => art('power', cls);
@@ -52,6 +73,8 @@ export const mapIcon = (cls = ''): string => art('map', cls);
 export const hammersIcon = (cls = ''): string => art('hammers', cls);
 export const crystalsIcon = (cls = ''): string => art('crystals', cls);
 export const goalsIcon = (cls = ''): string => art('goals', cls);
+/** Hitting the middle: how to aim. */
+export const aimIcon = (cls = ''): string => art('aim', cls);
 /** The Skills button in the bottom bar. */
 export const skillsIcon = (cls = ''): string => art('skills', cls);
 export const gearIcon = (cls = ''): string => art('settings', cls);
@@ -71,6 +94,8 @@ export const streakIcon = (cls = ''): string => art('streak', cls);
 export const trophyIcon = (cls = ''): string => art('trophy', cls);
 export const crownIcon = (cls = ''): string => art('crown', cls);
 export const moonIcon = (cls = ''): string => art('moon', cls);
+/** The Guard hammer's spare shield. */
+export const shieldIcon = (cls = ''): string => art('shield', cls);
 export const lockIcon = (cls = ''): string => art('lock', cls);
 export const checkIcon = (cls = ''): string => art('check', cls, 1);
 export const starIcon = (cls = '', off = false): string =>
