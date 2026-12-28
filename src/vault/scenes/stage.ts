@@ -541,7 +541,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     size: () => at,
     shell: shellOf,
     async ready(shows) {
-      const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', ...shows.flatMap(([scene]) => scene.assets)]);
+      const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', ...shows.flatMap(([scene, find]) => [...scene.assets, `skins/${find.skin.id}`])]);
       // painted once out of sight, and again when its still has come: that fetches the model and makes its glows
       const primer = document.createElement('canvas').getContext('2d');
       const prime = (): void => {
@@ -561,11 +561,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
           preloadSprites(...names),
           // some scenes cut a shape from the still of the skin
           whenStills().then(() => Promise.all(shows.map(([, find]) => load(skinPic(find.skin.id)).decode()))).catch(() => undefined),
-        ]).then(() => {
-          all = true;
-          // the parts of the skins too, if they come in time: the lights they mix are then made here as well (warmSkin)
-          return preloadSprites(...shows.map(([, find]) => `skins/${find.skin.id}_`));
-        }),
+        ]).then(() => (all = true)),
         new Promise((r) => window.setTimeout(r, WAIT_MS)),
       ]);
       if (clock.dead) return;

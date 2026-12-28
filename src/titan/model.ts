@@ -37,6 +37,8 @@ export interface TitanModel extends TitanController {
   crack(tier: number): TitanWoke | null;
   /** 0.05 for every rank II and rank III beaten. */
   coinBonus(): number;
+  /** Another save lies under it now: nothing the last game did is remembered. */
+  reset(): void;
 }
 
 /** A clock set back by more than a trip across the world starts a new day after all. */
@@ -57,6 +59,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
   let current: TitanDuel | null = null;
   const reached = new Map<number, Phase>(); // how far the last lost duel got, by lossAt()
   let cracked = false; // since the game was loaded
+  let saves = 0; // counts the saves that lay under it
 
   const beaten = (tier: number): TitanMedal => (deps.data().medals[tier - 1] ?? 0) as TitanMedal;
   const nextRank = (tier: number): TitanRank | null => RANKS[beaten(tier)] ?? null;
@@ -230,6 +233,11 @@ export function createTitans(deps: TitanDeps): TitanModel {
       return true;
     },
     coinBonus,
+    reset() {
+      reached.clear();
+      cracked = false;
+      saves++;
+    },
     crack(tier) {
       const first = !cracked;
       cracked = true;
@@ -254,9 +262,12 @@ export function createTitans(deps: TitanDeps): TitanModel {
         tier, stage, attempt: attempts[tier - 1] ?? 0, from, slower: options.slower, spots: options.spots,
       });
       const view = duel.view();
+      const born = saves;
       let counted = false;
       let paid: DuelPaid | null = null;
       const follow = (): void => {
+        // Begun over another save: it plays to its end, but counts and pays nothing here.
+        if (born !== saves) return;
         // Leaving during the entrance is no attempt.
         if (!counted && view.act !== 'enter') {
           counted = true;
