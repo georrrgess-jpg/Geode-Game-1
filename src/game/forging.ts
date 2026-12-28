@@ -39,6 +39,23 @@ export function forgeHammer(state: ForgeState, id: HammerId): boolean {
   return true;
 }
 
+/** Every special hammer owned and at its third step: gems have nothing left to buy here. */
+export const allForged = (state: Pick<ForgeState, 'forge'>): boolean => ALL_HAMMERS.every(({ id }) => forgeStep(state, id) === 3);
+
+/** What they buy from then on: double coins for a few rocks, a few times a day. */
+export const GEM_BOOST = { cost: 250, rocks: 20, perDay: 3 } as const;
+/** How many were bought, and on which local day. */
+export interface GemBoostSave { day: string; n: number }
+export const gemBoostsLeft = (save: GemBoostSave | undefined, day: string): number =>
+  save && save.day === day ? Math.max(0, GEM_BOOST.perDay - save.n) : GEM_BOOST.perDay;
+/** Undefined for a save that never bought one, so an older save stays as it is. */
+export function sanitiseGemBoosts(raw: unknown): GemBoostSave | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const { day, n } = raw as Record<string, unknown>;
+  if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || typeof n !== 'number' || !(n >= 1)) return undefined;
+  return { day, n: Math.min(GEM_BOOST.perDay, Math.floor(n)) };
+}
+
 /** What a hammer on the level road gives: the hammer, else its next forge step and gems, else gems. */
 export function roadHammer(owned: boolean, step: ForgeStep): { hammer: boolean; step: ForgeStep; gems: number } {
   if (!owned) return { hammer: true, step, gems: 0 };

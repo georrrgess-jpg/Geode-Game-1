@@ -4,6 +4,7 @@
  * Time is driven by update(), randomness by a fixed value and the wall clock by a variable.
  */
 import { describe, expect, it } from 'vitest';
+import { tooEarly } from '../src/game/dialState';
 import { getHammer, getTier, MAX_TIER } from '../src/data/catalog';
 import * as B from '../src/game/balance';
 import { CUT_ASKED, FIRST_OFFER_SECONDS, OFFER_REVEAL_SECONDS } from '../src/game/engine';
@@ -292,6 +293,30 @@ describe('Re-Cut offer', () => {
     const past = (((v.recut!.angle - v.recut!.windowStart) % turn) + turn) % turn;
     return past > v.recut!.windowSize + 0.5 && past < turn - 0.5;
   };
+
+  it('says when the needle comes up to the green: before that no finger is passed on', () => {
+    const { h } = offer();
+    for (let round = 0; round < 3; round++) {
+      h.engine.startRecut();
+      const { windowStart, angle } = h.engine.view().recut!;
+      const turn = Math.PI * 2;
+      const lead = (windowStart - angle + turn) % turn;
+      expect(tooEarly(h.engine.view())).toBe(true);
+      let t = 0;
+      while (tooEarly(h.engine.view()) && t < 4) {
+        h.step(1 / 60);
+        t += 1 / 60;
+      }
+      const speed = B.RECUT_DIAL_SPEED * B.RECUT_STEPS[round]!.speed;
+      expect(Math.abs(t - (lead - 0.35) / speed)).toBeLessThan(0.05);
+      expect(dialInWindow(h.engine.view()), 'still before the green').toBe(false);
+      h.until(() => dialInWindow(h.engine.view()), 3);
+      expect(tooEarly(h.engine.view())).toBe(false);
+      h.engine.tap();
+      expect(h.of('recut-result')).toHaveLength(round + 1);
+      if (round < 2) h.until(() => h.engine.view().recutOffer !== null, 4);
+    }
+  });
 
   it('holds the coins until the offer is settled', () => {
     const { h, value } = offer();

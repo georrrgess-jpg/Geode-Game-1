@@ -7,6 +7,7 @@ import './moment.css';
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier } from '../../data/catalog';
 import { ARTISAN_MAX, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, SHELF_BONUS } from '../../game/balance';
 import { formatNum, RARITY_COLOR } from '../../shared/theme';
+import { spriteUrl } from '../../render/sprites';
 import type { UiSound } from '../../shared/types';
 import { spriteHtml } from '../art';
 import type { Reveal } from '../celebrate';
@@ -83,7 +84,7 @@ export function momentFor(r: Reveal, ui: UiContext): Moment | null {
       if (r.at === 5) return null;
       return {
         cls: 'is-trophy', kicker: getTier(r.place).place, word: 'Trophy won', hue: '#FFC53F', ms: 1600,
-        html: `<div class="mo-shelf">${spriteHtml(`map/${r.place}`, 'mo-art', trophyIcon())}${SPARKS}${PLANK}</div>${pips(3, 5, (off) => (off ? '<b></b>' : checkIcon()))}`,
+        html: `<div class="mo-shelf">${spriteHtml(`map/${r.place}`, 'mo-art', trophyIcon())}${spriteHtml('land/foot', 'mo-foot', PLANK)}${SPARKS}</div>${pips(3, 5, (off) => (off ? '<b></b>' : checkIcon()))}`,
         sounds: [[330, 'press']],
       };
     }
@@ -98,7 +99,7 @@ export function momentFor(r: Reveal, ui: UiContext): Moment | null {
       const own = r.id === 'standard' ? null : getHammer(r.id);
       return {
         cls: 'is-notches', kicker: own?.name ?? 'Trusty Hammer', word: r.level >= HAMMER_MASTERY_AT.length ? 'Mastered' : `Notch ${r.level}`, hue: own?.accent ?? '#FFC53F', ms: 1500,
-        html: `<div class="mo-shelf">${spriteHtml(`hammer/${own?.id ?? look.visual}`, 'mo-art', hammerIcon())}${SPARKS}</div>${pips(r.level, HAMMER_MASTERY_AT.length, () => '<b></b>')}`,
+        html: `<div class="mo-shelf">${spriteHtml(`hammer/${own?.id ?? look.visual}`, 'mo-art', hammerIcon())}${SPARKS}</div>${pips(r.level, HAMMER_MASTERY_AT.length, (off) => starIcon('', off))}`,
         sounds: [[480, 'starLand']],
       };
     }
@@ -125,37 +126,23 @@ export function momentFor(r: Reveal, ui: UiContext): Moment | null {
   }
 }
 
-/** A sheet of crimson velvet over rock and bench, cut to this stage. */
+/** The rendered velvet (art/cloth.py): one picture, the top of the rock at its upper edge, its fringe at the lower one. */
+export const CLOTH = 'land/cloth';
+/** Wide over high; how far it may be drawn out sideways; how far its ends hang out of the picture on either side. */
+const CLOTH_WIDE = 1.55;
+const DRAWN = 1.3;
+const ENDS = 0.06;
+
+/** The cloth over rock and bench, laid out for this stage. */
 function cloth(b: MomentBox, zoom: number): string {
-  const at = (x: number, y: number): [number, number] => [b.rock.x + (x - b.rock.x) * zoom - b.x, b.foot + (y - b.foot) * zoom - b.y];
-  const [cx, top] = at(b.rock.x, b.rock.y - b.rock.r * 1.06);
-  const [, table] = at(0, b.benchY - b.rock.r * 0.3);
-  const [, hem] = at(0, b.foot - 3);
-  const r = b.rock.r * zoom;
-  const [l, w, h] = [-24, b.w + 24, b.h];
-  const edge = `M${l} ${table}C${cx - r * 1.7} ${table} ${cx - r * 1.35} ${table - r * 0.1} ${cx - r * 1.02} ${top + r * 0.62}C${cx - r * 0.8} ${top + r * 0.1} ${cx - r * 0.45} ${top} ${cx} ${top}C${cx + r * 0.45} ${top} ${cx + r * 0.8} ${top + r * 0.1} ${cx + r * 1.02} ${top + r * 0.62}C${cx + r * 1.35} ${table - r * 0.1} ${cx + r * 1.7} ${table} ${w} ${table}`;
-  const n = Math.max(7, Math.round(b.w / 46));
-  const step = (w - l) / n;
-  let wave = '';
-  for (let i = n; i > 0; i--) wave += `Q${l + (i - 0.5) * step} ${hem + 9} ${l + (i - 1) * step} ${hem}`;
-  const body = `${edge}L${w} ${hem}${wave}Z`;
-  // folds run down from the rock and spread over the table
-  const folds = Array.from({ length: n * 2 }, (_, i) => {
-    const foot = l + (i + 0.5) * (step / 2);
-    const head = cx + (foot - cx) * 0.5;
-    const y = Math.abs(head - cx) < r ? top + r * 0.12 + ((head - cx) / r) ** 2 * r * 0.55 : table;
-    const wide = step * (i % 2 ? 0.17 : 0.12);
-    return `<path d="M${head} ${y}C${head} ${table} ${foot - wide} ${table} ${foot - wide} ${hem + 5}L${foot + wide} ${hem + 5}C${foot + wide * 0.4} ${table} ${head + 3} ${table} ${head} ${y}Z" fill="${i % 2 ? '#4A0914' : '#FF7A80'}" opacity="${i % 2 ? 0.5 : 0.3}"/>`;
-  }).join('');
-  return `<svg class="mo-cloth" width="${b.w + 48}" height="${h}" viewBox="-24 0 ${b.w + 48} ${h}" aria-hidden="true"><defs>
-<linearGradient id="mo-velvet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E0455A"/><stop offset=".45" stop-color="#B01E36"/><stop offset="1" stop-color="#6E0D1D"/></linearGradient>
-<radialGradient id="mo-sheen" cx=".36" cy=".2" r=".55"><stop offset="0" stop-color="#FFC0B4" stop-opacity=".6"/><stop offset="1" stop-color="#FF8A80" stop-opacity="0"/></radialGradient>
-<clipPath id="mo-shape"><path d="${body}"/></clipPath></defs>
-<path d="${body}" fill="url(#mo-velvet)" stroke="#2A130C" stroke-width="4" stroke-linejoin="round"/>
-<g clip-path="url(#mo-shape)">${folds}<ellipse cx="${cx}" cy="${top + r * 0.7}" rx="${r * 1.05}" ry="${r * 0.9}" fill="url(#mo-sheen)"/>
-<path d="M${w} ${hem - 9}${wave.replace(/ (-?[\d.]+)(?=Q|$)/g, (_m, y: string) => ` ${Number(y) - 9}`)}" fill="none" stroke="#2A130C" stroke-width="13"/>
-<path d="M${w} ${hem - 9}${wave.replace(/ (-?[\d.]+)(?=Q|$)/g, (_m, y: string) => ` ${Number(y) - 9}`)}" fill="none" stroke="#FFC53F" stroke-width="8"/>
-<path d="M${w} ${hem - 11}${wave.replace(/ (-?[\d.]+)(?=Q|$)/g, (_m, y: string) => ` ${Number(y) - 11}`)}" fill="none" stroke="#FFF0B4" stroke-width="2"/></g></svg>`;
+  const y = (v: number): number => b.foot + (v - b.foot) * zoom - b.y;
+  const top = y(b.rock.y - b.rock.r * 1.1);
+  const foot = y(b.foot) + 6;
+  const wide = Math.max(b.w / (1 - ENDS * 2), (foot - top) * CLOTH_WIDE);
+  // on a wide stage it is a larger cloth, not a longer one
+  const high = Math.max(foot - top, wide / CLOTH_WIDE / DRAWN);
+  const url = spriteUrl(CLOTH);
+  return `<div class="mo-cloth${url ? '' : ' is-plain'}" style="left:${b.rock.x - b.x - wide / 2}px;top:${foot - high}px;width:${wide}px;height:${high}px">${url ? `<img src="${url}" alt="" draggable="false">` : ''}</div>`;
 }
 
 /** How near the bench comes while its cloth is pulled away. */

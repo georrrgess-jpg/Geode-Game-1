@@ -30,5 +30,7 @@ Every run differs a little. "Aim" is what the goal bar said longest.
 Before the changes to N6 the same script saw "Reach a x7 streak" for seven minutes on end and "Hit 5 Jackpots" for five,
 and never read of level 5. Now a goal that has not moved for twenty rocks lets the next one have the bar.
 
+(Since round 3 the bar says "Save for Basalt Cliffs" where the table reads "Reach level 5".)
+
 Still open: a player who seldom lands a Perfect keeps "Land 3 Perfects in a row" for four minutes (3 to 6), because the
 first ten goals come strictly in order. The next place costs 60K and the purse holds under 10K after 20 minutes of this play.

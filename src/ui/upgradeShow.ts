@@ -12,7 +12,7 @@ import { formatNum } from '../shared/theme';
 import type { Engine, UpgradeKind } from '../shared/types';
 import { animate, centreIn, el, pop, reducedMotion, setClass, setText } from './dom';
 import { coinIcon, gemIcon } from './icons';
-import { atLimit, bonusText, coinsPerCrack, UPGRADE_LOOK, upgradeLevel } from './text';
+import { atLimit, growsAt, bonusText, coinsPerCrack, UPGRADE_LOOK, upgradeLevel } from './text';
 
 interface Point { x: number; y: number }
 
@@ -31,7 +31,7 @@ export function worthText(engine: Engine, kind: UpgradeKind, level: number): str
 /** What the levels from `from` to `to` have added. */
 export function gainText(engine: Engine, kind: UpgradeKind, from: number, to: number): string {
   const by = worth(engine, kind, to) - worth(engine, kind, from);
-  if (kind === 'hammer') return by > 0 ? `+${formatNum(by)} coins` : 'Stronger hits';
+  if (kind === 'hammer') return by > 0 ? `+${formatNum(by)} coins` : `More at level ${growsAt(engine, to)}`;
   if (kind === 'luck') return `+${by}% rare`;
   return from === 0 && engine.view().lead === 'pip' ? 'Pip joins you' : `${bonusText(by)} pay`;
 }
@@ -191,8 +191,8 @@ export interface ShowCard {
 export interface UpgradeShow {
   /** A level was bought from its card. */
   bought(kind: UpgradeKind): void;
-  /** That level filled the fifth segment: its gems go home. */
-  prize(kind: UpgradeKind): void;
+  /** That level filled the fifth segment: its gems go home. Returns when the first is there, in ms; 0 if none fly. */
+  prize(kind: UpgradeKind): number;
 }
 
 /**
@@ -332,7 +332,7 @@ export function createUpgradeShow(o: {
       // small shells have no segments, and a finished card has none either: then the gems jump out of its number
       const gem = seenIn(root, card.pips.lastElementChild);
       const from = gem ?? seenIn(root, card.roll, card.buy);
-      if (!from || !pill) return;
+      if (!from || !pill) return 0;
       card.full = true;
       o.sync(kind);
       card.node.classList.add('is-paying');
@@ -344,6 +344,7 @@ export function createUpgradeShow(o: {
       }, 900);
       // over the card's picture, never over the needle's bar right above the cards
       payGems(fx, from, to, pill, { x: from.x - 14, y: from.y - (gem ? 60 : 36) });
+      return reducedMotion() ? 0 : GEMS_HOME;
     },
   };
 }

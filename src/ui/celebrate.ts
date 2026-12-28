@@ -39,7 +39,7 @@ import { baked, drift, halo, haze, impact, lay, type Light, overhead, plinth, sh
 import { chapterScene } from './scenes/chapter';
 import { type BigScene, paintHall } from './scenes/hall';
 import { levelScene, levelWeight } from './scenes/level';
-import { momentFor, type MomentBox, type Playing, playMoment } from './scenes/moment';
+import { CLOTH, momentFor, type MomentBox, type Playing, playMoment } from './scenes/moment';
 import { placeScene } from './scenes/place';
 import { prestigeScene } from './scenes/prestige';
 import { opensNow, rankSprite, roadIsPaying } from './sheetRoad';
@@ -62,8 +62,8 @@ export type Reveal =
   | { kind: 'place-star'; place: number; stars: number };
 
 export interface Celebrations {
-  /** urgent: the player caused it from a menu, so show it at once. */
-  push(reveal: Reveal, urgent?: boolean): void;
+  /** urgent: the player caused it, so show it at once, or `afterMs` from now. */
+  push(reveal: Reveal, urgent?: boolean, afterMs?: number): void;
   /** `calm`: nothing is going on, so passive reveals may interrupt. `hold`: show nothing at all. */
   update(calm: boolean, hold: boolean): void;
   dismiss(): void;
@@ -318,7 +318,7 @@ function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec
       const i = Math.max(1, HAMMER_LOOK_LEVELS.findIndex((l) => l.visual === r.visual));
       const look = HAMMER_LOOK_LEVELS[i]!;
       const old = HAMMER_LOOK_LEVELS[i - 1]!;
-      const color = ({ iron: '#A9C2E8', brass: '#F2B84B', gold: '#FFD23F', plasma: '#C86BFF' } as Record<string, string>)[r.visual] ?? '#FFD23F';
+      const color = ({ iron: '#A9C2E8', brass: '#F2B84B', gold: '#FFD23F', plasma: '#2CC4B0' } as Record<string, string>)[r.visual] ?? '#FFD23F';
       return {
         ribbon: 'New hammer',
         name: look.name,
@@ -574,7 +574,14 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       }
       return centre;
     };
+    /** Where the walnut board begins, if it lies under the picture and not beside it; it slides in from a little below. */
+    let end = 0;
+    const endOf = (h: number): number => {
+      if (end <= 0) end = frame.foot.offsetLeft < frame.picture.offsetWidth ? frame.foot.offsetTop + 14 : h;
+      return end;
+    };
     const onResize = (): void => {
+      end = 0;
       centre = null;
     };
     window.addEventListener('resize', onResize);
@@ -627,7 +634,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       stops.push(ui.art.add(bg, (ctx, time, w, h, age) => {
         const c = locate();
         if (scene) {
-          paintHall(ctx, w, h, { ...c, time, age, hue: spec.color, strikeAt: spec.burstAt, calm });
+          paintHall(ctx, w, h, { ...c, end: endOf(h), time, age, hue: spec.color, strikeAt: spec.burstAt, calm });
           return;
         }
         paintTheatre(ctx, w, h, {
@@ -752,14 +759,20 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     if (words.length) actions.andMore(words.length > 2 ? `${words.length} more steps done` : words.join(', '));
   };
 
+  /** A new bench waits this long at most for the picture of its cloth. */
+  const CLOTH_WAIT_MS = 1500;
+  let clothBy = 0;
+
   const api: Celebrations = {
-    push(reveal, urgent = false) {
+    push(reveal, urgent = false, afterMs = 0) {
       // The whole screen is for the rare moments only. An ordinary level-up is told by the badge
       // and a note on the goal bar, and an Epic find by its showcase on the stage.
       if (reveal.kind === 'level' && levelWeight(reveal.level) === 'small') return;
       if (reveal.kind === 'era') {
         // two benches at once: the first is skipped, the oldest stays on show
         oldEra ??= Math.max(0, reveal.era - 1);
+        clothBy = performance.now() + CLOTH_WAIT_MS;
+        void preloadSprites(CLOTH).then(() => (clothBy = 0));
         const old = queue.findIndex((q) => q.reveal.kind === 'era');
         if (old >= 0) queue.splice(old, 1);
       }
@@ -769,7 +782,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         const old = queue.findIndex((q) => q.reveal.kind === reveal.kind && !(lesser && q.reveal.kind === 'level' && levelWeight(q.reveal.level) === 'big'));
         if (old >= 0) queue.splice(old, 1);
       }
-      const at = performance.now();
+      const at = performance.now() + afterMs;
       if (urgent) queue.unshift({ reveal, urgent, at });
       else queue.push({ reveal, urgent, at });
       ui.root.toggleAttribute('data-reveal-pending', true);
@@ -788,7 +801,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         const r = queue[q]!.reveal;
         if (r.kind === 'level' && ui.engine.state().claimedLevels.includes(r.level)) queue.splice(q, 1);
       }
-      const i = queue.findIndex((q) => q.urgent || calm);
+      const i = queue.findIndex((q) => (q.urgent ? performance.now() >= q.at : calm) && !(q.reveal.kind === 'era' && performance.now() < clothBy));
       if (i < 0) return;
       if (!queue[i]!.urgent && row === 0) trim();
       row = row >= MOST_IN_ROW ? 1 : row + 1;

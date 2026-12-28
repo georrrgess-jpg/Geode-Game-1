@@ -1,24 +1,42 @@
 /**
  * What the buddies do to the waiting rock: which one strikes, the hop in and out, chips flying and
- * the gouges they leave. (The count is on the lead's own base: buddyStage.ts.) Buddies never swing the hammer.
+ * the hollows they leave. (The count is on the lead's own base: buddyStage.ts.) Buddies never swing the hammer.
  */
 import { getTier } from '../data/catalog';
 import type { Stage } from '../shared/layout';
 import type { RenderView } from '../shared/types';
 import { APPROACH, SECOND_TAP } from './buddyArt';
-import { drawProp, type PropId } from './buddyProps';
 import { handAt, leadTip, takeClap } from './buddyStage';
-import { clamp, easeInOut, hash, shade, TAU, type Ctx } from './fxMath';
+import { CHIP_SPOTS } from './chipSpots';
+import { clamp, easeInOut, shade, TAU, type Ctx } from './fxMath';
 import { glowSprite } from './fxSprites';
+import { sprite } from './sprites';
 import type { Vfx } from './vfx';
 
 export { APPROACH };
 /** Long enough at the rock for both taps of the pick. */
 const HOLD = 0.27;
-const BITES: readonly PropId[] = ['bite0', 'bite1', 'bite2'];
 const RETURN = 0.28;
-/** Where each buddy bites, as a canvas angle: lower left (as high as the lead can jump), right, upper left. */
+/** Which way chips fly from the side each buddy strikes, as a canvas angle: lower left (as high as the lead can jump), right, upper left. */
 const SIDE = [Math.PI * 0.86, -Math.PI * 0.08, Math.PI * 1.12];
+/**
+ * The hollows each buddy works through, for one, two and three on the bench: 0 to 3 on the left (one below
+ * the gem belt, three above it), 4 to 7 the same on the right. No hollow comes round again while it can still be seen.
+ */
+const ROUNDS: ReadonlyArray<ReadonlyArray<readonly number[]>> = [[[0, 1, 2, 3]], [[0, 1, 2, 3], [5, 4]], [[0, 1], [5, 4], [2, 3]]];
+/** Hollows that stay. One more is there for a moment: the oldest closes while the newest opens. */
+export const HOLLOWS = 3;
+/** Seconds the oldest takes to go. */
+const CLOSES = 0.6;
+/** One hollow's picture: a square of the strip, and how many radii it spans on the rock. */
+const CELL = 128;
+const SPAN = 0.38;
+
+/** Which hollow chip number i is, on the side of the canvas its buddy strikes. */
+export function hollowOf(i: number, count: number): number {
+  const round = ROUNDS[count - 1]![i % count]!;
+  return round[Math.floor(i / count) % round.length]!;
+}
 
 /**
  * How much lighter than the shell each kind of chip is: the lump that tumbles out, the spray round it and
@@ -28,6 +46,9 @@ export const CHIP_SHADES = [0.12, 0.2, 0.25] as const;
 const [LUMP, SPRAY, CRUMB] = CHIP_SHADES;
 /** The dust a blow raises. */
 export const CHIP_DUST = '#F3DFC0';
+
+/** One strip of hollows per place, in the colours of its rock (art/chips.py). */
+const ART = CHIP_SPOTS.map((_, i) => `geode/${i + 1}-chips`);
 
 const PAPER = ['#5CE0FF', '#FF7BA9', '#8CF26B'];
 
@@ -72,15 +93,20 @@ export class BuddyChips {
       : Math.max(0, x - r * 0.86 - b.size * leadTip() - b.x);
   }
 
-  /** Position of chip number i: rings the side its buddy works from. */
-  private spot(view: RenderView, stage: Stage, i: number): { x: number; y: number; a: number } {
+  /** Where chip number i sits: on the stone as it stands, turned, mirrored and sized like it. `cell` is its picture. */
+  private spot(view: RenderView, stage: Stage, i: number): { x: number; y: number; a: number; cell: number } {
     const count = clamp(view.buddyCount, 1, 3);
-    const seed = view.geode.seed % 9973;
-    const turn = Math.floor(i / count);
-    const a = SIDE[i % count]! + (hash(seed + i * 7.13) - 0.5) * 0.5 + (turn % 2 ? 0.34 : -0.12) * (i % 2 ? 1 : -1);
-    const out = clamp(0.66 - turn * 0.13 + (hash(seed + i * 3.7) - 0.5) * 0.12, 0.28, 0.72);
-    const { x, y, r } = stage.geode;
-    return { x: x + Math.cos(a) * r * out, y: y + Math.sin(a) * r * out * 0.82, a };
+    const { look } = view.geode;
+    const wanted = hollowOf(i, count);
+    // what is on the right of a mirrored rock was made on its left
+    const cell = look.mirror ? (wanted + 4) % 8 : wanted;
+    const at = CHIP_SPOTS[view.geode.tier - 1]![cell]!;
+    const sx = look.mirror ? -at[0] : at[0];
+    const cos = Math.cos(look.tilt);
+    const sin = Math.sin(look.tilt);
+    const { x, y } = stage.geode;
+    const r = stage.geode.r * look.scale;
+    return { x: x + (sx * cos - at[1] * sin) * r, y: y + (sx * sin + at[1] * cos) * r, a: SIDE[i % count]!, cell };
   }
 
   /** Throw debris as each blow lands. */
@@ -171,25 +197,30 @@ export class BuddyChips {
     }
   }
 
-  /** A small glowing bite in the shell for each chip, brighter for a moment when it is new. */
+  /** The hollows of the newest chips. A new one is large and warm for a moment. */
   drawMarks(ctx: Ctx, view: RenderView, stage: Stage, clock: number, spawnAge: number): void {
     let chips = view.buddyChips ?? 0;
     for (const p of this.pending) if (p) chips--;
     if (chips <= 0 || spawnAge < 0.45) return;
-    const { r } = stage.geode;
-    const seed = view.geode.seed % 9973;
-    const fresh = clock - this.popAt;
-    const warm = glowSprite('#FFB54A');
+    const img = sprite(ART[view.geode.tier - 1]!);
+    if (!img) return;
+    const size = stage.geode.r * view.geode.look.scale * SPAN;
+    const age = clock - this.popAt;
+    const isNew = age >= 0 && age < 0.5 ? 1 - age / 0.5 : 0;
     const was = ctx.globalAlpha;
-    for (let i = 0; i < Math.min(chips, 24); i++) {
+    for (let i = Math.max(0, chips - 1 - HOLLOWS); i < chips; i++) {
+      const left = i < chips - HOLLOWS ? 1 - age / CLOSES : 1;
+      if (left <= 0) continue;
       const p = this.spot(view, stage, i);
-      const isNew = i === chips - 1 && fresh >= 0 && fresh < 0.5 ? 1 - fresh / 0.5 : 0;
-      const k = (r * (0.105 + hash(seed + i * 31) * 0.02) * (1 + 0.55 * isNew * isNew)) / 11.5;
-      const halo = 11.5 * k * (2.1 + isNew * 1.8);
-      ctx.globalAlpha = was * Math.min(1, 0.36 + 0.12 * Math.sin(clock * 2.6 + i * 1.9) + isNew * 0.6);
-      ctx.drawImage(warm, p.x - halo, p.y - halo, halo * 2, halo * 2);
-      ctx.globalAlpha = was;
-      drawProp(ctx, BITES[(seed + i) % BITES.length]!, p.x, p.y, k);
+      const pop = i === chips - 1 ? isNew : 0;
+      const w = size * (1 + 0.4 * pop * pop);
+      ctx.globalAlpha = was * clamp(left, 0, 1);
+      ctx.drawImage(img, p.cell * CELL, 0, CELL, CELL, p.x - w / 2, p.y - w / 2, w, w);
+      if (pop > 0) {
+        ctx.globalAlpha = was * pop * 0.7;
+        ctx.drawImage(glowSprite('#FFB54A'), p.x - w * 0.7, p.y - w * 0.7, w * 1.4, w * 1.4);
+      }
     }
+    ctx.globalAlpha = was;
   }
 }

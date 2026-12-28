@@ -1,11 +1,11 @@
 /**
- * The tab "My skins": a stage with the chosen skin, one row of filters, the cabinet three across with every name, and one button.
+ * The tab "My skins": a stage with the chosen skin, one row with a gem for each rarity, the cabinet three across with every name, and one button.
  * Cards are made once and only move when the filter changes: a tap never builds the cabinet again.
  */
 import { hammerVisual } from '../game/balance';
 import { spriteUrl } from '../render/sprites';
 import { animate, button, el, reducedMotion, setText, shake, type UiContext } from '../ui/dom';
-import { checkIcon, pinIcon, playIcon, replayIcon } from '../ui/icons';
+import { checkIcon, lockIcon, pinIcon, playIcon, replayIcon } from '../ui/icons';
 import { button as kitButton, meter, stateLine } from '../ui/kit';
 import { skinById, SKINS } from './catalog';
 import { inVault } from './model';
@@ -30,7 +30,6 @@ const KEEP = 'geode-vault-filter';
 const PLAIN = 'plain';
 
 const HEART = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2.500 12 2.500 8.300 2.500 5.300 4.800 3.200 7.500 3.200c1.900 0 3.500 1 4.500 2.700 1-1.700 2.600-2.700 4.500-2.700 2.700 0 5 2.100 5 5.100C21.500 12 19 15.500 12 21z"/></svg>';
-const CROSS = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round"/></svg>';
 
 /** What to do for a skin that no key opens. */
 const FEAT: Record<'titan' | 'pass', string> = {
@@ -40,11 +39,11 @@ const FEAT: Record<'titan' | 'pass', string> = {
 
 const num = (n: number): string => n.toLocaleString('en-US');
 
-function recall(): { own: Own; rarity: SkinRarity | null } | null {
+function recall(): Own | null {
   try {
-    const [own, r] = (localStorage.getItem(KEEP) ?? '').split('|');
-    if (!OWN.some(([k]) => k === own)) return null;
-    return { own: own as Own, rarity: SKIN_RARITIES.includes(r as SkinRarity) ? r as SkinRarity : null };
+    // (an older version kept a rarity behind a stroke)
+    const kept = (localStorage.getItem(KEEP) ?? '').split('|')[0];
+    return OWN.find(([k]) => k === kept)?.[0] ?? null;
   } catch {
     return null;
   }
@@ -55,10 +54,9 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
   const first = engine.vault.view();
   /** null is the plain hammer. */
   let chosen: string | null = first.worn;
-  const kept = recall();
-  let own: Own = kept?.own ?? (Object.keys(first.owned).length ? 'owned' : 'all');
-  let rarity = SKINS.some((s) => s.rarity === kept?.rarity) ? kept!.rarity : null;
-  let gems = rarity !== null;
+  let own: Own = recall() ?? (Object.keys(first.owned).length ? 'owned' : 'all');
+  /** The row shows Owned, All and Missing in place of the gems. */
+  let asking = false;
 
   const node = el('div', 'vp vp-skins', '', 'vault-page-skins');
 
@@ -103,7 +101,9 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
   });
   again.setAttribute('aria-label', 'See its opening again');
   tools.append(tryIt, heart, pin, again);
-  words.append(name, rank, stars, line, dust.el, tools);
+  const facts = el('div', 'vk-facts');
+  facts.append(rank, stars);
+  words.append(name, facts, line, dust.el, tools);
   const stamp = el('b', 'vk-stamp', `${checkIcon()}In use`);
   stamp.setAttribute('aria-hidden', 'true');
   stage.append(niche, canvas, words, stamp);
@@ -141,55 +141,73 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
   const owns = el('div', 'vk-owns');
   const ownTabs = new Map(OWN.map(([key, label]) => {
     const b = button('vk-own', `<span>${label}</span><b></b>`, `vault-filter-${key}`, () => {
-      if (own === key) return;
+      asking = false;
+      if (own === key) {
+        sound.ui('tabTick');
+        markFilter();
+        return;
+      }
       own = key;
       refilter();
     });
     owns.appendChild(b);
     return [key, b] as const;
   }));
-  const toGems = button('vk-gems-btn', `${gemSvg('LEGENDARY')}${gemSvg('EPIC')}${gemSvg('RARE')}`, 'vault-filter-gems', () => {
-    gems = true;
+  // the gems stand in the row; which skins they lead through is asked for with the button in front of them
+  const gemRow = el('div', 'vk-gems');
+  const which = button('vk-which', '<span></span><b></b>', 'vault-filter-own', () => {
+    asking = true;
     sound.ui('tabTick');
     markFilter();
   });
-  toGems.setAttribute('aria-label', 'Show one rarity');
-  owns.appendChild(toGems);
-  const gemRow = el('div', 'vk-gems');
+  gemRow.appendChild(which);
+  /** The shelves that stand in the cabinet now. */
+  const shelves = new Map<SkinRarity, HTMLElement>();
+  let here: SkinRarity | null = null;
   const gemTabs = new Map([...SKIN_RARITIES].reverse().filter((r) => SKINS.some((s) => s.rarity === r)).map((r) => {
-    const b = button('vk-gem', `${gemSvg(r)}`, `vault-filter-${r.toLowerCase()}`, () => {
-      rarity = rarity === r ? null : r;
-      refilter();
-    });
-    b.setAttribute('aria-label', `Only ${SKIN_RARITY[r].label}`);
+    const b = button('vk-gem', gemSvg(r), `vault-jump-${r.toLowerCase()}`, () => jump(r));
+    b.setAttribute('aria-label', `Go to ${SKIN_RARITY[r].label}`);
     gemRow.appendChild(b);
     return [r, b] as const;
   }));
-  const back = button('vk-gem is-back', CROSS, 'vault-filter-clear', () => {
-    gems = false;
-    if (rarity) {
-      rarity = null;
-      refilter();
+  bar.append(owns, gemRow);
+
+  function jump(r: SkinRarity): void {
+    const part = shelves.get(r);
+    if (!part) {
+      sound.ui('denied');
+      hooks.say(own === 'missing' ? `You have every ${SKIN_RARITY[r].label} skin.` : `No ${SKIN_RARITY[r].label} skin yet.`);
       return;
     }
     sound.ui('tabTick');
-    markFilter();
-  });
-  back.setAttribute('aria-label', 'All rarities');
-  gemRow.appendChild(back);
-  bar.append(owns, gemRow);
+    list.scrollTop += part.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    // the last shelves may be too short to reach the top: the gem that was tapped is lit all the same, until a finger scrolls on
+    led = true;
+    light(r);
+  }
+
+  function light(r: SkinRarity | null): void {
+    if (here === r) return;
+    here = r;
+    for (const [key, b] of gemTabs) b.setAttribute('aria-current', String(key === r));
+  }
+  /** A tapped gem leads, not the place of the list. */
+  let led = false;
 
   function markFilter(): void {
-    owns.hidden = gems;
-    gemRow.hidden = !gems;
+    owns.hidden = !asking;
+    gemRow.hidden = asking;
     for (const [key, b] of ownTabs) b.setAttribute('aria-pressed', String(key === own));
-    for (const [r, b] of gemTabs) b.setAttribute('aria-pressed', String(r === rarity));
+    const label = OWN.find(([key]) => key === own)![1];
+    setText(which.querySelector('span')!, label);
+    setText(which.querySelector('b')!, ownTabs.get(own)!.querySelector('b')!.textContent ?? '');
+    which.setAttribute('aria-label', `Showing ${label}. Choose owned, all or missing skins`);
   }
 
   function refilter(): void {
     sound.ui('tabTick');
     try {
-      localStorage.setItem(KEEP, `${own}|${rarity ?? ''}`);
+      localStorage.setItem(KEEP, own);
     } catch {
       // a private window: it lasts as long as the page
     }
@@ -200,6 +218,13 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
   // ---------------------------------------------------------------- the cabinet
   const list = el('div', 'vk-list', '', 'vault-grid');
   list.tabIndex = -1;
+  for (const by of ['pointerdown', 'wheel', 'keydown']) list.addEventListener(by, () => (led = false), { passive: true });
+  // which shelf lies under the upper edge: the browser says so, nothing is measured while the list scrolls
+  const passing = new IntersectionObserver((seen) => {
+    if (led) return;
+    const top = seen.find((one) => one.isIntersecting);
+    if (top) light([...shelves].find(([, part]) => part === top.target)?.[0] ?? null);
+  }, { root: list, rootMargin: '-12% 0px -87% 0px' });
   const cards = new Map<string, HTMLButtonElement>();
   const tap = (id: string | null): void => {
     if (chosen !== id) {
@@ -224,7 +249,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
   }
   for (const skin of SKINS) {
     const card = cardNode(button('vk-card', '', `vault-card-${skin.id}`, () => tap(skin.id)), skin, false, true);
-    card.append(el('span', 'vk-pips'), el('span', 'vk-loved', HEART), el('span', 'vk-in', checkIcon()), el('i', 'vk-new'), el('span', 'vk-name'));
+    card.append(el('span', 'vk-pips'), el('span', 'vk-loved', HEART), el('span', 'vk-in', checkIcon()), el('i', 'vk-new'), el('span', 'vk-lock', lockIcon()), el('span', 'vk-name'));
     card.lastElementChild!.textContent = skin.name;
     cards.set(skin.id, card);
   }
@@ -232,6 +257,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
   function section(key: string, title: string, items: Node[], count?: { have: number; of: number; r: SkinRarity }): void {
     if (!items.length) return;
     const part = el('section', count ? rarityClass(count.r) : '');
+    if (count) shelves.set(count.r, part);
     const head = el('h3', 'vk-head', `${count ? gemSvg(count.r) : ''}<b></b>${count ? `<span>${count.have} of ${count.of}</span><i><u style="transform:scaleX(${count.have / count.of})"></u></i>` : ''}`);
     head.querySelector('b')!.textContent = title;
     const grid = el('div', `vk-grid is-${key}`);
@@ -255,14 +281,16 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     const v = engine.vault.view();
     markFilter();
     list.replaceChildren();
-    const wanted = SKINS.filter((s) => (own === 'all' || (own === 'owned') === !!v.owned[s.id]) && (!rarity || s.rarity === rarity));
+    shelves.clear();
+    passing.disconnect();
+    const wanted = SKINS.filter((s) => (own === 'all' || (own === 'owned') === !!v.owned[s.id]));
     const used = new Set<string>();
     // What is in the hand or has a heart comes first, in slim cards, with the plain hammer in front.
     // The Primordials keep their shelf to themselves and never leave it.
     if (own !== 'missing') {
       const near = [v.worn, ...v.favourites].filter((id): id is string => !!id && wanted.some((s) => s.id === id && s.rarity !== 'PRIMORDIAL'));
       for (const id of near) used.add(id);
-      section('hand', 'At hand', [...(rarity ? [] : [plain]), ...[...used].map((id) => cards.get(id)!)]);
+      section('hand', 'At hand', [plain, ...[...used].map((id) => cards.get(id)!)]);
     }
     for (const r of [...SKIN_RARITIES].reverse()) {
       const all = SKINS.filter((s) => s.rarity === r && inVault(s));
@@ -273,8 +301,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     section('feats', 'Feats', wanted.filter((s) => !inVault(s) && !used.has(s.id)).map((s) => feat(s, v)));
     if (!list.childElementCount || (own === 'owned' && !wanted.length)) {
       const empty = el('div', 'vk-empty', '<p></p>');
-      const label = rarity ? `${SKIN_RARITY[rarity].label} skins` : 'skins';
-      empty.firstElementChild!.textContent = own === 'missing' ? `You have found all ${label}.` : `No ${label} yet. Keys open them.`;
+      empty.firstElementChild!.textContent = own === 'missing' ? 'You have found all skins.' : 'No skins yet. Keys open them.';
       if (own !== 'missing') {
         empty.appendChild(button('kb kb-quiet', 'See what is out there', 'vault-see-missing', () => {
           own = 'all';
@@ -283,6 +310,8 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
       }
       list.appendChild(empty);
     }
+    for (const [r, b] of gemTabs) b.setAttribute('aria-disabled', String(!shelves.has(r)));
+    for (const part of list.children) passing.observe(part);
   }
 
   function reveal(): void {
@@ -407,6 +436,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     setText(ownTabs.get('owned')!.querySelector('b')!, String(found));
     setText(ownTabs.get('all')!.querySelector('b')!, String(SKINS.length));
     setText(ownTabs.get('missing')!.querySelector('b')!, String(SKINS.length - found));
+    markFilter();
     paintFoot(v, skin);
   }
 
@@ -419,13 +449,13 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
       choose(id);
       if (own === 'missing' || !cards.get(id ?? PLAIN)?.isConnected) {
         own = 'owned';
-        rarity = null;
-        gems = false;
       }
+      asking = false;
       fill();
       reveal();
     },
     enter() {
+      asking = false;
       fill();
       paint(engine.vault.view());
       reveal();
@@ -433,6 +463,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     leave: () => trial.stop(),
     dispose() {
       sizes.disconnect();
+      passing.disconnect();
       trial.dispose();
     },
   };

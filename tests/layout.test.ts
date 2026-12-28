@@ -238,3 +238,17 @@ describe('the two who came along', () => {
     }
   });
 });
+
+describe('the shelf with what was won here', () => {
+  it.each(Object.keys(SCREENS))('hangs in plain sight at %s, on nobody and on nothing', (name) => {
+    const s = stageOf(name);
+    if (wideOf(s)) return expect(s.trophy).toBeNull();
+    const { x, y, k } = s.trophy!;
+    expect(k).toBeGreaterThanOrEqual(0.62);
+    // the board is 46 wide, the prize on it 42 high (fxTrophy.ts)
+    const shelf: Box = { x0: x - 23 * k, y0: y - 42 * k, x1: x + 23 * k, y1: y + 7 * k };
+    const others: Box[] = [plateOf(s), of(s.side.chest), of(s.side.dig), ...(s.side.tight ? [] : [of(s.side.nest)])];
+    for (const b of [...s.buddies, ...s.helpers]) others.push({ x0: b.x - b.size / 2, y0: b.y - b.size, x1: b.x + b.size / 2, y1: b.y });
+    for (const o of others) expect(Math.min(shelf.x1, o.x1) - Math.max(shelf.x0, o.x0) > 0.5 && Math.min(shelf.y1, o.y1) - Math.max(shelf.y0, o.y0) > 0.5, JSON.stringify([shelf, o])).toBe(false);
+  });
+});

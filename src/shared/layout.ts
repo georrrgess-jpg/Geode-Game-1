@@ -26,6 +26,8 @@ export interface Stage {
   buddies: Array<{ x: number; y: number; size: number }>;
   /** The two who came along: small, each on a little perch between the rock and the dishes. Whoever has no room is not here. */
   helpers: Array<{ x: number; y: number; size: number }>;
+  /** The little wall shelf with what was won here: middle and upper edge of its board, and how large. Sideways there is none: it stands on the table. */
+  trophy: { x: number; y: number; k: number } | null;
   /** Everything that hangs beside the rock (stage buttons, streak): shell px like the rest. */
   side: { chest: Box; dig: Box; nest: Box; streak: Box; vault: Box; /** Room for the nest only while a dish above it is away. */ tight: boolean };
   /** The small sign of what is special about the rock, over its right shoulder. */
@@ -156,8 +158,24 @@ export function computeStage(l: Layout): Stage {
     ];
     for (const g of gaps) if (g.to - g.from >= small * 0.7) helpers.push({ x: (g.from + g.to) / 2, y: g.y, size: small });
   }
+  // The shelf hangs over the rock's left shoulder: under the words, beside the dishes, above the helper and the lead.
+  let trophy: Stage['trophy'] = null;
+  if (!wide) {
+    const from = side.chest.x + dish + 3;
+    const roof = y + NEWS_TOP + newsH + 2;
+    // the rock slopes away here: the room is as wide as at the board's height
+    const room = (board: number): number => {
+      const up = Math.min(1, Math.max(0, (gy - board) / (r * PEAK)));
+      return gx - r * 1.08 * Math.sqrt(1 - up * up) - from;
+    };
+    const lowest = Math.min(foot - size * 1.2, ...helpers.filter((f) => f.x < gx).map((f) => f.y - f.size * 1.15)) - 5;
+    const k = Math.max(0.62, Math.min(1.1, room(Math.min(lowest, roof + 40)) / 44, (lowest - roof) / 42));
+    const board = Math.max(roof + 42 * k, Math.min(lowest, gy - r * 0.72));
+    trophy = { x: from + Math.max(22 * k, Math.min(room(board) / 2, 34)), y: board, k };
+  }
   return {
     x, y, w, h,
+    trophy,
     geode: { x: gx, y: gy, r },
     benchY: gy + r * 0.82,
     bar,

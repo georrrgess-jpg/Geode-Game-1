@@ -43,7 +43,7 @@ import { installDebugHook } from './debugHook';
 import { createFives, FRIEND_GEMS, FRIEND_STEPS, GIFT_MAX } from './buddies';
 import { chapterDeed, chapterOf, payChapter } from './chapters';
 import { createCritter, MOLE_FROM_PLACE } from './critter';
-import { forgeBonus, forgeHammer, forgeStep, roadHammer, type ForgeStep } from './forging';
+import { allForged, forgeBonus, forgeHammer, forgeStep, GEM_BOOST, gemBoostsLeft, roadHammer, type ForgeStep } from './forging';
 import { LATE_GEMS, payPast, roadStops, stopAt, stopRewards, stopsDue, stopsLate, type ClaimMark, type RoadStop } from './roadExtra';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
 import { CHEST_OPENED, countFirstHit, onBoard, settleFirstGoals, stepFirstGoals } from './firstGoals';
@@ -65,7 +65,8 @@ const SKIP_AFTER = 0.34;
 export const OFFER_REVEAL_SECONDS = 1.5;
 /** The lesson's step about coloured shells: the only one that puts a Rare rock on the bench. */
 export const TUTORIAL_RARITY_STEP = 3;
-/** Pip's egg comes at this rock when level 3 of the road was collected long ago. */
+/** Pip's egg is the prize of this level of the road; whoever has not fetched it by this rock is brought it. */
+const PIP_LEVEL = 3;
 const PIP_BY_ROCK = 40;
 /** The tip of a save that has heard of the egg its old Buddy level brought. */
 const WELCOME_EGG_TOLD = 'v8-welcome-egg';
@@ -84,6 +85,8 @@ const PAST_SKINS = SKINS.filter((s) => s.rarity === 'LEGENDARY').map((s) => s.id
 const GOAL_REST = 6;
 /** Dial taps this soon after the dial opens are treated as the tail of a double tap. */
 const DIAL_ARM = 0.18;
+/** Until the needle is this close before the green, in rad, a tap could only lose: the bench does not take it (tooEarly in dialState.ts). */
+const DIAL_NEAR = 0.35;
 /** A tap may dismiss the dial result after this long. */
 const RESULT_SKIP_AFTER = 0.35;
 /** Away for longer than this, a crystal in hand is sold and a Gold Fever paid. */
@@ -1595,6 +1598,23 @@ export function createEngine(deps: EngineDeps): Engine {
     return egg !== null;
   }
 
+  /**
+   * There is one egg of Pip's. Brought to the nest it is the prize of level 3, and the road counts it as collected.
+   * A game that has had it, with that level still open, gets there and then what the level would have paid.
+   */
+  function settlePip(): void {
+    if (state.artisanLevel < PIP_LEVEL || inTutorial()) return;
+    const open = !state.claimedLevels.includes(PIP_LEVEL);
+    const had = state.buddies.firstDone;
+    if (!had && (state.totalCracks < PIP_BY_ROCK || !firstEgg())) return;
+    if (!open) return;
+    state.claimedLevels = [...state.claimedLevels, PIP_LEVEL].sort((a, b) => a - b);
+    if (had && state.buddies.lead && state.chiselLevel < levelCap('chisel')) return void raise('chisel', 1);
+    // (the few gems the road always added to an egg that was there already)
+    state.gems += SPARE_LEVEL_GEMS;
+    payout(0, SPARE_LEVEL_GEMS, 'level');
+  }
+
   /** A Buddy level before any egg has hatched: Pip comes by himself, out of his egg if it was waiting. */
   function hirePip(): void {
     const { buddies } = state;
@@ -1633,7 +1653,7 @@ export function createEngine(deps: EngineDeps): Engine {
       feverPart--;
       state.feverCharge = Math.min(feverNeed(), state.feverCharge + 1);
     }
-    if (state.totalCracks >= PIP_BY_ROCK && state.artisanLevel >= 3 && !inTutorial() && !buddies.firstDone) firstEgg();
+    settlePip();
     const news = warmEggs(buddies, eggs);
     if (news?.cracked) emit({ type: 'egg-crack', egg: news.cracked, share: eggShare(news.cracked) });
     if (news?.ready) emit({ type: 'egg-ready', egg: news.ready });
@@ -1806,6 +1826,12 @@ export function createEngine(deps: EngineDeps): Engine {
     return getTier(tier).crystalIds.every((id) => (state.discovered[id] ?? 0) > 0);
   }
 
+  /** Seconds after which a tap can win something in this round of the dial. */
+  function dialArmsAt(d: RecutDialState): number {
+    const lead = (((d.windowStart - dialStart) % TAU) + TAU) % TAU;
+    return Math.max(DIAL_ARM, (lead - DIAL_NEAR) / (B.RECUT_DIAL_SPEED * B.RECUT_STEPS[cutsMade]!.speed));
+  }
+
   function resolveDial(): void {
     if (!dial) return;
     const success = inArc(dial.angle, dial.windowStart, dial.windowSize);
@@ -1815,6 +1841,7 @@ export function createEngine(deps: EngineDeps): Engine {
       secondTry = true;
       dialStart = dial.angle;
       dial.t = 0;
+      dial.armed = false;
       emit({ type: 'recut-start' });
       return;
     }
@@ -1974,6 +2001,7 @@ export function createEngine(deps: EngineDeps): Engine {
         if (split) split.t += dt;
         if (dial.result === null) {
           dial.t += dt;
+          dial.armed = dial.t >= dialArmsAt(dial);
           dial.angle = (dialStart + B.RECUT_DIAL_SPEED * B.RECUT_STEPS[cutsMade]!.speed * dial.t) % TAU;
           // Ignored dial: what is in hand is paid.
           if (dial.t >= B.RECUT_TIMEOUT) spawnNext();
@@ -2028,7 +2056,7 @@ export function createEngine(deps: EngineDeps): Engine {
       case 'recut':
         if (!dial) return;
         if (dial.result === null) {
-          if (dial.t >= DIAL_ARM) resolveDial();
+          if (dial.t >= DIAL_ARM) resolveDial(); // (a finger waits longer: tooEarly in dialState.ts)
         } else if (banking > 0) {
           if (banking <= B.RECUT_BANK_TIME - RESULT_SKIP_AFTER) spawnNext();
         } else if (!offer && dial.resultT >= RESULT_SKIP_AFTER) {
@@ -2438,7 +2466,7 @@ export function createEngine(deps: EngineDeps): Engine {
       const lead = 1.8 + rng() * (TAU - 1.8 - windowSize - 0.4);
       dial = {
         angle: dialStart, windowStart: (dialStart + lead) % TAU, windowSize,
-        t: 0, result: null, resultT: 0,
+        t: 0, armed: false, result: null, resultT: 0,
       };
       emit({ type: 'recut-start' });
     }),
@@ -2674,6 +2702,18 @@ export function createEngine(deps: EngineDeps): Engine {
     forge: (id) => op(() => {
       if (!forgeHammer(state, id)) return deny();
       emit({ type: 'hammer-forged', id, step: forgeStep(state, id) });
+      save();
+      return true;
+    }),
+    gemBoostsLeft: () => (allForged(state) ? gemBoostsLeft(state.gemBoosts, today()) : null),
+    buyGemBoost: () => op(() => {
+      const day = today();
+      const left = gemBoostsLeft(state.gemBoosts, day);
+      if (!day || !allForged(state) || left <= 0 || state.gems < GEM_BOOST.cost || state.boostCracks + GEM_BOOST.rocks > MAX_BOOST) return deny();
+      state.gems -= GEM_BOOST.cost;
+      state.gemBoosts = { day, n: GEM_BOOST.perDay - left + 1 };
+      state.boostCracks += GEM_BOOST.rocks;
+      emit({ type: 'boost-start', cracks: state.boostCracks, onPage: true });
       save();
       return true;
     }),

@@ -1,5 +1,5 @@
 /**
- * What was won at a place stands at the left end of its table: the Titan's pennant or cup, and from three
+ * What was won at a place stands on a small shelf over the rock's left shoulder (sideways: at the left end of the table): the Titan's pennant or cup, and from three
  * ticks of its chapter on the chapter trophy, the place itself on a brass foot; with all five the foot is the
  * walnut of the hammer stand, banded in the place's colour. The picture, with its shadow, is made once while
  * the bench is idle.
@@ -96,11 +96,35 @@ function foot(g: CanvasRenderingContext2D, x: number, y: number, wide: number, b
   step(half * 0.5, top - 4, 3.5, '#fff0b8', ['#a8620c', '#ffd98a', '#8a5a14']);
 }
 
+/** The shelf it stands on: a board with its front edge, on two brackets. */
+function shelf(g: CanvasRenderingContext2D): void {
+  const y = BOX - 9;
+  g.strokeStyle = '#2b1a14';
+  g.lineWidth = 2;
+  for (const x of [BOX / 2 - 14, BOX / 2 + 11]) {
+    g.beginPath();
+    g.roundRect(x, y + 3, 3, 5, 1);
+    g.stroke();
+    g.fillStyle = '#d99a2e';
+    g.fill();
+  }
+  const wood = g.createLinearGradient(0, y - 3, 0, y + 4);
+  wood.addColorStop(0, '#c98a4e');
+  wood.addColorStop(0.5, '#a5683a');
+  wood.addColorStop(0.52, '#7c4522');
+  wood.addColorStop(1, '#5e3217');
+  g.beginPath();
+  g.roundRect(BOX / 2 - 23, y - 3, 46, 7, 2);
+  g.stroke();
+  g.fillStyle = wood;
+  g.fill();
+}
+
 /** Called between rocks only: a break never waits for it. */
-function prepare(tier: number, rank: number, paid: number): void {
+function prepare(tier: number, rank: number, paid: number, hung: boolean): void {
   const pic = rank === 3 ? sprite(`titan/trophy-${tier}`) : null;
   const island = paid >= 3 ? sprite(`map/${tier}`) : null;
-  const key = `${tier}|${rank}|${!!pic}|${paid}|${!!island}`;
+  const key = `${tier}|${rank}|${!!pic}|${paid}|${!!island}|${hung}`;
   if (key === artKey) return;
   artKey = key;
   art = null;
@@ -110,6 +134,7 @@ function prepare(tier: number, rank: number, paid: number): void {
   const g = c.getContext('2d');
   if (!g) return;
   g.scale(3, 3);
+  if (hung) shelf(g);
   const shade = g.createRadialGradient(0, 0, 0, 0, 0, 19);
   shade.addColorStop(0, 'rgba(24, 10, 4, 0.62)');
   shade.addColorStop(1, 'rgba(24, 10, 4, 0)');
@@ -140,14 +165,20 @@ function prepare(tier: number, rank: number, paid: number): void {
 }
 
 addLayer({
-  update(_dt: number, view: RenderView) {
+  update(_dt: number, view: RenderView, stage: Stage) {
     if (view.phase !== 'IDLE') return;
     const { tier } = view.geode;
-    prepare(tier, ranks[tier - 1] ?? 0, chapters[tier] ?? 0);
+    prepare(tier, ranks[tier - 1] ?? 0, chapters[tier] ?? 0, !!stage.trophy);
   },
   drawBack(ctx: CanvasRenderingContext2D, view: RenderView, stage: Stage) {
     if (!art) return;
     void view;
+    const at = stage.trophy;
+    if (at) {
+      const side = BOX * at.k;
+      ctx.drawImage(art, at.x - side / 2, at.y - (BOX - 8) * at.k, side, side);
+      return;
+    }
     // clear of the buddy, whose place is right beside it
     const x = stage.x - 5;
     const foot = Math.min(stage.benchY - stage.geode.r * 0.08, stage.bar.y - 8);
