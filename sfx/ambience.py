@@ -28,6 +28,8 @@ LONG, SHORT = 9.6, 7.9
 ROLL, GAP = 0.1, 0.06
 #: Loudness of both loops together in the file; AIR_GAIN in src/audio/air.ts brings it to -40 LUFS.
 LUFS = -28.0
+#: Birds, drips and steps stand this far in front of the noise behind them, or nobody hears them at -40.
+EVENT = 2.8
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 
 
@@ -59,7 +61,7 @@ class Loop:
 
     def put(self, y: np.ndarray, at: float, amp: float) -> None:
         i = (int(at * SR) + np.arange(len(y))) % self.n
-        np.add.at(self.x, i, y * amp)
+        np.add.at(self.x, i, y * amp * EVENT)
 
 
 def ping(f: float, tau: float, partials=((1, 1.0),), attack: float = 0.002, bend: float = 1.0) -> np.ndarray:
@@ -269,7 +271,7 @@ def main() -> None:
         a, b = Loop(LONG, 100 + i), Loop(SHORT, 200 + i)
         make(a, b)
         rms = np.sqrt((np.mean(a.x ** 2) + np.mean(b.x ** 2)) / 2)
-        forge(a, rms * 0.35)
+        forge(a, rms * 0.2)
         b.x *= 10 ** ((loudness(a.x) - 4 - loudness(b.x)) / 20)  # what happens is heard, a little behind what is always there
         both = 10 * np.log10((10 ** (loudness(a.x) / 10) + 10 ** (loudness(b.x) / 10)))
         gain = 10 ** ((LUFS - both) / 20)

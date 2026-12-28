@@ -1,4 +1,0 @@
-sound-voices (critic and fixer, read this): already done in src/audio by the lead of the sound branch, keep it
-- Five voices a blow: a voice is now booked with its real length (pitch settled first) and stops exactly when the rules think it does. Checked with 800 fixed random series.
-- The last part of a Titan fight: `titanPhase` brings a drum over the running piece (`urgentNotes` in score.ts, `setUrgent` in music.ts), `duelFinish`, `titanIntro` or leaving the fight ends it. Its four drums are in LAYER_INSTRUMENTS, so the bake packs them. With all files blocked (synthesised music) there is no drum.
-- Still wanted: a victory phrase when "Victory!" appears. src/titan/ui.ts never calls `titanBreak` today; the score of the finale is in src/titan/uiFinale.ts (`top` is the word). `titanBreak` (material falls, then the motif) must reach the motif about when the word comes, and must leave the music quiet under the won card, or a separate phrase has to do it.

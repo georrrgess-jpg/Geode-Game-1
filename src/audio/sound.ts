@@ -37,7 +37,7 @@ import { isTick, stopVibration, vibrate } from './haptics';
 import { INSTRUMENTS, INSTRUMENT_NAMES, renderInstrument, zoneFor, type InstrumentName } from './instruments';
 import { Arranger, type Note, type Scene, growHall } from './music';
 import { clipOf, fetchThroats, isDeep, loadPack, onItsWay, type Clip } from './packs';
-import { heeds, speaking, speaks } from './speaks';
+import { heeds, LONGEST_HOLD, speaking, speaks } from './speaks';
 import { standIn } from './standins';
 import { RENDER_RATE } from './synth';
 import { CALLERS, GRUNTS, HURTS, TOOL_OF, TOOL_TAKES, TOOLS, VERBS } from './voices';
@@ -269,7 +269,7 @@ const CUTS: Partial<Record<CueName, CueName[]>> = {
   // A reveal ends the door that led up to it (a skipped animation must not leave it grinding).
   moleCatch: ['moleRoll'],
   // The note of a Hold ends with whatever came of it.
-  duelPerfect: ['duelHold'], duelParry: ['duelHold'], duelStrike: ['duelHold'], duelHurt: ['duelHold'], duelDodge: ['duelHold'], duelFinish: ['duelHold', 'titanGrunt'],
+  duelPerfect: ['duelHold'], duelParry: ['duelHold'], duelStrike: ['duelHold'], duelHurt: ['duelHold'], duelDodge: ['duelHold'], duelFinish: ['duelHold', 'titanGrunt', 'titanHurt'],
   // The stone that rolled up stops dead as its scene begins.
   skinCommon: ['vaultDoor', 'vaultRoll'], skinRare: ['vaultDoor', 'vaultRoll'], skinEpic: ['vaultDoor', 'vaultRoll'],
   skinLegendary: ['vaultDoor', 'vaultRoll'], skinCelestial: ['vaultDoor', 'vaultRoll'], skinPrimordial: ['vaultDoor', 'vaultRoll'],
@@ -1547,13 +1547,15 @@ export function createSound(): SoundSystem {
       case 'bossEnter':
         // The heart of a beaten Titan sits down in its place: no roar for that.
         if (now - finishAt >= FALLING) return false;
+        finishAt = -10; // the fall ends here: the next one to step in roars again
         play('thud', { beside: true });
         return true;
       case 'titanIntro': case 'titanPhase': case 'titanHeld': case 'duelLaugh':
+        if (kind === 'titanIntro') finishAt = -10;
         play(UI_CUE[kind], { step: who });
         return true;
       case 'duelWindup': {
-        const second = !beat.second && now - beat.at < SECOND_BEAT;
+        const second = speaking.beat ? speaking.beat === 2 : !beat.second && now - beat.at < SECOND_BEAT;
         // A new string of blows: it draws breath.
         if (now - beat.at > 1.6) play('titanGrunt', { step: who * GRUNTS + gruntTake(), vol: db(-6) });
         beat = { at: now, second };
@@ -1566,11 +1568,11 @@ export function createSound(): SoundSystem {
         return true;
       }
       case 'duelDodge':
-        play('duelDodge', { pan: [0, Math.sign(speaking.side) * 0.9 || 0] });
+        play('duelDodge', { pan: [0, Math.sign(speaking.away ?? -speaking.side) * 0.9 || 0] });
         return true;
       case 'duelHold': {
         const v = play('duelHold');
-        if (v) trim(v, now + Math.min(2.2, Math.max(0.3, speaking.hold)), 0.03);
+        if (v) trim(v, now + Math.min(LONGEST_HOLD, speaking.hold), 0.03);
         return true;
       }
       case 'duelFinish':
@@ -2252,8 +2254,9 @@ export function createSound(): SoundSystem {
           rewardAt = now;
           rate = Math.pow(2, REWARD_STEPS[Math.min(rewardRun, REWARD_STEPS.length - 1)]! / 12);
         }
-        // What hits it, it says so.
-        if (kind === 'titanPerfect' || kind === 'duelPerfect' || kind === 'duelStrike') {
+        // What hits it, it says so; a beaten one only falls, whatever still bursts out of it.
+        const falls = graph.ctx.currentTime - finishAt < FALLING;
+        if (!falls && (kind === 'titanPerfect' || kind === 'duelPerfect' || kind === 'duelStrike')) {
           play('titanHurt', { step: onStage() * HURTS + hurtTake(), delay: 0.09, vol: db(-3) });
         }
         if (kind === 'titanPerfect') {
