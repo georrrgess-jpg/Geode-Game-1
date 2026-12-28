@@ -22,7 +22,7 @@ import {
   createStandArt, crownOf, drawParts, drawStand, drawStanding, FRAME_TALL, roomReady, STAND_LOW, stillBox, TURN_LEAST, TURN_MOST, turns,
 } from './hammerStand';
 import {
-  checkIcon, chestIcon, cloverIcon, coinIcon, crossIcon, flameIcon, gemIcon, hammerIcon, hammersIcon, skillIcon, starIcon, streakIcon,
+  checkIcon, chestIcon, cloverIcon, coinIcon, crossIcon, flameIcon, gemIcon, hammerIcon, hammersIcon, skillIcon, starIcon, shieldIcon,
 } from './icons';
 import { button, stateLine } from './kit';
 import { coinsPerCrack } from './text';
@@ -37,7 +37,7 @@ const ROMAN = ['I', 'II', 'III'] as const;
 /** What it does all the time besides coins, in a few words. */
 const TRAIT: Record<HammerId, Array<[icon: () => string, text: string]>> = {
   magnet: [],
-  guard: [[streakIcon, `Saves a streak every ${GUARD_COOLDOWN}s`]],
+  guard: [[shieldIcon, `Saves a streak every ${GUARD_COOLDOWN}s`]],
   fever: [[flameIcon, `Gold Fever every ${FEVER_EVERY_CRUSHER} rocks`]],
   prism: [[() => skillIcon('steady'), '+35% Jackpot zone'], [gemIcon, '+1 a Jackpot']],
   lucky: [[cloverIcon, `+${Math.round((LUCKY_ODDS_BONUS - 1) * 100)}% rare geodes`]],

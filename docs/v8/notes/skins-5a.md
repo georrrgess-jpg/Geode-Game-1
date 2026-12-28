@@ -1,0 +1,2 @@
+- art/skins9.py: `GEAR_SCRATCH=<dir> python art/skins9.py <id>[:parts] --px 832 --samples 40 --export`; a whole skin renders in about a minute. Useful for other lanes: `cut()` (faceted bodies), `cracked()` (iron with fire in its seams), `glassy()` (real glass on a clear film), `frond()`, `shaded` (a darker copy of a part for the far side).
+- src/vault/skins/_lane5.ts: `blow()` (opening of a burst that keeps the rock in sight) and `gild()` (gold ring and embers of a Legendary, only at a Perfect). Free to use.

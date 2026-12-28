@@ -154,8 +154,8 @@ export function drawSprite(
  * left out: they cost memory, so they decode when something first draws that big.
  */
 export function preloadSprites(...prefixes: string[]): Promise<void> {
-  // (the hammers' turntables and their room weigh 12 MB each unpacked: only who names them gets them)
-  const heavy = (n: string, p: string): boolean => n.startsWith('hammer/') && n.includes('_') && !p.includes('_');
+  // (the hammers' turntables weigh 12 MB each unpacked, and every buddy is fifteen parts: only who names them gets them)
+  const heavy = (n: string, p: string): boolean => /^(hammer|buddy)\//.test(n) && n.includes('_') && !p.includes('_');
   const wanted = [...new Set([...urls.keys(), ...packOf.keys()])]
     .filter((n) => !n.includes('/hero/') && prefixes.some((p) => n.startsWith(p) && !heavy(n, p)));
   return Promise.all(wanted.map(decoded)).then(() => undefined);

@@ -1,0 +1,1 @@
+hammer-shop: pictures of the hammer room are counted in src/ui/hammerStand.ts. A new film takes them with setUp(id) and lets go with what it returns; never call release('hammer/...') yourself. After new hammer stills run art/sprite_bounds.py: the stage reads the crown from it, so nothing is cut.
