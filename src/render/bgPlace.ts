@@ -201,15 +201,15 @@ function awningPath(ctx: Ctx, f: PlaceFit): void {
  * soft pool behind it, bright behind dark stone and deep behind pale stone, and the middle tone the rest of the
  * room is pulled towards. Index: tier - 1. `pool` is "r,g,b", `a` its strength at the heart.
  */
-const CALM: ReadonlyArray<{ pool: string; a: number; mid: string }> = [
+const CALM: ReadonlyArray<{ pool: string; a: number; mid: string; /** Radii it reaches, where the room must keep its own colour. */ reach?: number; /** A dark seam round the stone: its lit shoulder is as bright as the pool. */ seam?: number }> = [
   { pool: '30,42,36', a: 0.86, mid: '#7d8a70' },
   { pool: '30,34,44', a: 0.7, mid: '#6f6a66' },
   { pool: '38,32,36', a: 0.72, mid: '#85705a' },
-  { pool: '222,250,240', a: 0.95, mid: '#2f5458' },
+  { pool: '122,92,176', a: 0.82, mid: '#2f5458', reach: 1.56, seam: 0.6 },
   { pool: '16,44,70', a: 0.84, mid: '#6d97ae' },
   { pool: '255,226,186', a: 0.94, mid: '#5e352a' },
   { pool: '34,14,18', a: 0.74, mid: '#6a3a30' },
-  { pool: '208,234,255', a: 0.94, mid: '#2b3c5e' },
+  { pool: '58,104,170', a: 0.86, mid: '#2b3c5e', reach: 1.56, seam: 0.6 },
   { pool: '18,46,72', a: 0.8, mid: '#6fa9b4' },
 ];
 /** The pool reaches this far, in rock radii: 190 px on a phone. */
@@ -252,7 +252,7 @@ function quieten(ctx: Ctx, g: Geo, tier: number): void {
   all('source-over', FLATTEN, look.mid);
   all('source-over', SHADE, '#1a0c08');
   ctx.globalAlpha = 1;
-  const R = g.r * POOL_REACH;
+  const R = g.r * (look.reach ?? POOL_REACH);
   const p = ctx.createRadialGradient(g.cx, g.gy, g.r * 0.5, g.cx, g.gy, R);
   p.addColorStop(0, `rgba(${look.pool},${look.a})`);
   p.addColorStop(0.46, `rgba(${look.pool},${look.a * 0.9})`);
@@ -260,6 +260,17 @@ function quieten(ctx: Ctx, g: Geo, tier: number): void {
   p.addColorStop(1, `rgba(${look.pool},0)`);
   ctx.fillStyle = p;
   ctx.fillRect(g.cx - R, g.gy - R, R * 2, R * 2);
+  if (look.seam) {
+    const end = g.r * 1.12;
+    const q = ctx.createRadialGradient(g.cx, g.gy, g.r * 0.9, g.cx, g.gy, end);
+    q.addColorStop(0, `rgba(10,6,24,${look.seam})`);
+    q.addColorStop(0.55, `rgba(10,6,24,${look.seam * 0.7})`);
+    q.addColorStop(1, 'rgba(10,6,24,0)');
+    ctx.fillStyle = q;
+    ctx.beginPath();
+    ctx.arc(g.cx, g.gy, end, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 

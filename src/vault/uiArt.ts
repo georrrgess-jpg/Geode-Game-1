@@ -62,7 +62,10 @@ export function cardNode<T extends HTMLElement>(node: T, skin: SkinDef, locked =
   node.classList.add('vc', rarityClass(skin.rarity));
   node.classList.toggle('is-locked', locked);
   const face = el('span', 'vc-face');
-  face.append(el('i', 'vc-bg'), img(skinPic(skin.id), 'vc-pic'), img(art(`frame-${skin.rarity.toLowerCase()}`), 'vc-frame'));
+  face.append(el('i', 'vc-bg'), img(skinPic(skin.id), 'vc-pic'));
+  const frame = art(`frame-${skin.rarity.toLowerCase()}`);
+  // while a rarity has no rendered frame the style sheet draws one
+  face.append(frame ? img(frame, 'vc-frame') : el('i', 'vc-frame vc-rim'));
   node.append(face);
   if (!small) node.append(el('span', 'vc-name', `<b></b><small>${SKIN_RARITY[skin.rarity].label}</small>`));
   const name = node.querySelector('.vc-name b');
@@ -89,6 +92,35 @@ export function decodeAll(urls: string[]): Promise<unknown> {
   return Promise.all(urls.map((u) => load(u).decode().catch(() => undefined)));
 }
 
+/** Obsidian between two lines of white gold, a stone in every corner: .vc-rim in vault.css for the canvas cards. */
+function drawRim(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const line = (inset: number, width: number, color: string): void => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w * width;
+    ctx.beginPath();
+    ctx.roundRect(w * inset, w * inset, w * (1 - 2 * inset), h - w * 2 * inset, w * Math.max(0.05, 0.13 - inset));
+    ctx.stroke();
+  };
+  line(0.06, 0.1, '#120a08');
+  line(0.022, 0.018, '#fff3d0');
+  line(0.112, 0.018, '#ffb42e');
+  const at = w * 0.086;
+  for (const [x, y, color] of [[at, at, '#ff4a3d'], [w - at, at, '#ffe14a'], [w - at, h - at, '#4a9bff'], [at, h - at, '#4dea7a']] as const) {
+    const r = w * 0.072;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r, y);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff3d0';
+    ctx.lineWidth = w * 0.02;
+    ctx.stroke();
+  }
+}
+
 /** One rarity card as a bitmap of w x h device pixels, so a frame of the reel is a handful of copies. */
 export function cardBitmap(skin: SkinDef, w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -109,8 +141,10 @@ export function cardBitmap(skin: SkinDef, w: number, h: number): HTMLCanvasEleme
     const s = w * 0.78;
     ctx.drawImage(pic, (w - s) / 2, h * 0.46 - s / 2, s, s);
   }
-  const frame = load(art(`frame-${skin.rarity.toLowerCase()}`));
-  if (frame.complete && frame.naturalWidth) ctx.drawImage(frame, 0, 0, w, h);
+  const url = art(`frame-${skin.rarity.toLowerCase()}`);
+  const frame = url ? load(url) : null;
+  if (!frame) drawRim(ctx, w, h);
+  else if (frame.complete && frame.naturalWidth) ctx.drawImage(frame, 0, 0, w, h);
   return c;
 }
 

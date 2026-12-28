@@ -1,7 +1,7 @@
 """Deep Dig art: src/assets/dig/*.webp (shaft walls, floor blocks and what shows in them, stairs, props, relic icons).
 The bosses are in dig_bosses.py.
 
-    python art/dig.py [walls|bosses|props|relics|mouth|tiles|peeks|stairs|cracks]
+    python art/dig.py [walls|bosses|props|finds|mouth|tiles|stairs|cracks]
 
 Walls are seen dead on and repeat vertically: every object is placed again one tile above and
 below, and the back plane's noise is built from whole waves of the tile height.
@@ -20,6 +20,7 @@ from mathutils import Vector, noise  # noqa: E402
 from PIL import Image, ImageFilter  # noqa: E402
 
 import rig  # noqa: E402
+import icons_lib as L  # noqa: E402
 
 TAU = math.tau
 OUT = os.path.join(rig.ASSETS, 'dig')
@@ -83,15 +84,6 @@ def shard(x, y, z, r, h, color, tilt=0.0, lean=0.0, sides=6, glow=0.5):
                                   emit_strength=glow), (x, y, z))
     o.rotation_euler = (lean, tilt, 0)
     return o
-
-
-def cluster(seed, x, y, z, color, scale=1.0, n=4, aim=0.0, glow=0.5):
-    rnd = random.Random(seed)
-    for i in range(n):
-        k = 1.0 if i == 0 else rnd.uniform(0.45, 0.75)
-        t = aim + (0 if i == 0 else rnd.uniform(-0.8, 0.8))
-        shard(x + (i and rnd.uniform(-0.09, 0.09)) * scale, y - i * 0.01, z + (i and rnd.uniform(-0.07, 0.07)) * scale,
-              0.055 * scale * k, 0.34 * scale * k, color, tilt=t, lean=rnd.uniform(-0.25, 0.25), glow=glow)
 
 
 def box(x, y, z, sx, sy, sz, mat, ry=0.0, bevel=0.025):
@@ -659,100 +651,6 @@ def tiles(*only):
 
 # ---------------------------------------------------------------- what shows in a block
 
-def peek(name, size=136, samples=28):
-    shoot('peek-' + name, size, size, 2.0, outline=2.2, quality=82, samples=samples)
-
-
-def peek_coins():
-    rig.reset(view=2.0, tilt=8)
-    g = gold()
-    for k, (x, z, ry, r) in enumerate(((-0.24, -0.16, -0.3, 0.44), (0.3, 0.16, 0.25, 0.4), (0.18, -0.38, 0.05, 0.34))):
-        pts = [(math.cos(TAU * i / 36) * r, math.sin(TAU * i / 36) * r) for i in range(36)]
-        o = poly(pts, 0.15, g, y=-0.1 * k - 0.1, bevel=0.035)
-        o.location = (x, 0, z)
-        o.rotation_euler = (0, ry, 0)
-        st = poly(star_pts(5, r * 0.55, r * 0.24), 0.08, rig.gold('pg', '#FFE59A', 0.14), y=-0.1 * k - 0.2, bevel=0.015)
-        st.location = (x, 0, z)
-        st.rotation_euler = (0, ry, 0)
-    point_light(-0.8, -1.6, 0.9, (1, 0.95, 0.85), 16, 0.3)
-    peek('coins')
-
-
-def peek_ore():
-    rig.reset(view=2.0, tilt=8)
-    lead = rig.material('ore', '#5F6E9A', metal=0.85, rough=0.24, coat=0.3)
-    silver = rig.steel('silver', '#D6E4FF', 0.2)
-    for k, (x, z, r, m) in enumerate(((-0.24, -0.1, 0.42, lead), (0.3, 0.2, 0.33, silver), (0.26, -0.34, 0.3, lead),
-                                      (-0.3, 0.38, 0.2, silver))):
-        boulder(11 + k * 5, r, m, (x, -0.2 - k * 0.05, z), rough=0.2, sub=2, cuts=14)
-    point_light(-0.9, -1.6, 0.9, (1, 0.95, 0.9), 18, 0.3)
-    peek('ore')
-
-
-def peek_gem():
-    rig.reset(view=2.0, tilt=8)
-    poly([(-0.36, 0.55), (0.36, 0.55), (0.72, 0.16), (0, -0.66), (-0.72, 0.16)], 0.34, gem('#14C8AE', 0.04), bevel=0.26)
-    poly([(-0.2, 0.34), (0.2, 0.34), (0.4, 0.14), (0, -0.26), (-0.4, 0.14)], 0.2, gem('#8CFFEA', 0.2), y=-0.22,
-         bevel=0.09)
-    point_light(-0.7, -1.4, 0.8, (1, 1, 1), 16, 0.2)
-    peek('gem')
-
-
-def peek_tnt():
-    rig.reset(view=2.0, tilt=8)
-    red = rig.material('red', '#E5342C', rough=0.35, coat=0.45)
-    cap = rig.material('cap', '#8E1A16', rough=0.4, coat=0.3)
-    for k, x in enumerate((-0.36, 0.0, 0.36)):
-        y = -0.1 - (0.16 if k == 1 else 0)
-        box(x, y, -0.14, 0.33, 0.33, 1.14, red, bevel=0.15)
-        box(x, y, 0.47, 0.25, 0.25, 0.1, cap, bevel=0.05)
-    band = rig.material('band', '#3A2A22', rough=0.5)
-    for z in (0.14, -0.44):
-        box(0, -0.2, z, 1.16, 0.5, 0.15, band, bevel=0.05)
-    box(0, -0.48, -0.15, 0.46, 0.06, 0.3, rig.material('tag', '#FFF1CC', rough=0.5), bevel=0.03)
-    for i, x in enumerate((-0.13, 0.0, 0.13)):
-        box(x, -0.53, -0.15, 0.06, 0.03, 0.18, cap, bevel=0.01)
-    vein([(0.0, -0.3, 0.5), (0.04, -0.3, 0.7), (0.24, -0.32, 0.8), (0.44, -0.34, 0.74)], 0.03, '#C9A06A', 0.4)
-    poly(star_pts(7, 0.27, 0.1), 0.14, gem('#FFC21E', 2.6), y=-0.4, bevel=0.02).location = (0.5, -0.4, 0.74)
-    point_light(0.5, -0.9, 0.75, (1.0, 0.6, 0.15), 10, 0.1)
-    peek('tnt')
-
-
-def peek_swings():
-    """A brass oil flask: more swings."""
-    rig.reset(view=2.0, tilt=8)
-    brass = rig.gold('brass', '#FFB93A', 0.22)
-    glass = rig.material('oil', '#1FD6A8', metal=0.2, rough=0.06, coat=0.8, emit='#14C89A', emit_strength=0.55)
-    ball(0, -0.18, 0.52, glass, sx=1.0, sz=0.92)
-    ring(0, -0.18, 0.54, 0.075, brass, y=-0.1)
-    box(0, -0.05, 0.42, 0.3, 0.3, 0.34, brass, bevel=0.07)
-    box(0, -0.05, 0.66, 0.42, 0.36, 0.13, brass, bevel=0.05)
-    box(0, -0.05, 0.82, 0.2, 0.2, 0.22, wood(), bevel=0.07)
-    white = glow_mat('#FFFFFF', 2.2)
-    for x, z, sx, sz in ((0, -0.18, 0.34, 0.09), (0, -0.18, 0.09, 0.34)):
-        box(x, -0.74, z, sx, 0.06, sz, white, bevel=0.03)
-    point_light(-0.8, -1.5, 0.8, (1, 0.95, 0.85), 15, 0.3)
-    peek('swings')
-
-
-def peek_chest():
-    rig.reset(view=2.0, tilt=14)
-    body = rig.material('w', '#9A4E22', rough=0.45, coat=0.25)
-    g = gold()
-    box(0, 0, -0.28, 1.34, 0.72, 0.62, body, bevel=0.09)
-    lid = [(-0.67, 0.03), (-0.67, 0.22), (-0.55, 0.42), (-0.3, 0.52), (0.3, 0.52), (0.55, 0.42), (0.67, 0.22), (0.67, 0.03)]
-    poly(lid, 0.72, body, bevel=0.07)
-    for x in (-0.5, 0.5):
-        box(x, -0.03, -0.28, 0.16, 0.78, 0.66, g, bevel=0.03)
-        box(x, -0.03, 0.26, 0.16, 0.78, 0.46, g, bevel=0.03)
-    box(0, -0.4, -0.02, 1.38, 0.07, 0.11, g, bevel=0.02)
-    box(0, -0.45, -0.1, 0.3, 0.1, 0.34, g, bevel=0.06)
-    ball(0, -0.1, 0.07, rig.material('k', '#2A1408', rough=0.6), y=-0.52)
-    point_light(-0.8, -1.5, 0.9, (1, 0.9, 0.75), 18, 0.3)
-    point_light(0, -0.9, 0.0, (1, 0.75, 0.25), 6, 0.1)
-    peek('chest')
-
-
 def stairs():
     """Stone steps going down into warm light."""
     rig.reset(view=2.02, tilt=0)
@@ -818,14 +716,6 @@ def cracks():
         print('crack', level)
 
 
-def peeks(*only):
-    fns = {'coins': peek_coins, 'ore': peek_ore, 'gem': peek_gem, 'tnt': peek_tnt, 'swings': peek_swings,
-           'chest': peek_chest}
-    for name, fn in fns.items():
-        if not only or name in only:
-            fn()
-
-
 # ---------------------------------------------------------------- props
 
 def icon(name, size=96, span=2.4, outline=2.0):
@@ -856,30 +746,6 @@ def ball(x, z, r, mat, y=0.0, sx=1.0, sz=1.0):
     return o
 
 
-def ring(x, z, r, t, mat, y=0.0, a0=0.0, a1=TAU):
-    cu = bpy.data.curves.new('c', 'CURVE')
-    cu.dimensions = '3D'
-    cu.bevel_depth = t
-    cu.bevel_resolution = 6
-    cu.use_fill_caps = True
-    sp = cu.splines.new('POLY')
-    n = 48
-    sp.points.add(n)
-    for i in range(n + 1):
-        a = a0 + (a1 - a0) * i / n
-        sp.points[i].co = (x + math.cos(a) * r, y, z + math.sin(a) * r, 1)
-    return link(bpy.data.objects.new('c', cu), mat)
-
-
-def heart_pts(s=1.0, cz=0.0):
-    pts = []
-    for i in range(48):
-        t = TAU * i / 48
-        pts.append((16 * math.sin(t) ** 3 / 17 * s,
-                    (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 17 * s + cz))
-    return pts
-
-
 def star_pts(n, r0, r1, a=math.pi / 2):
     return [(math.cos(a + i * math.pi / n) * (r0 if i % 2 == 0 else r1),
              math.sin(a + i * math.pi / n) * (r0 if i % 2 == 0 else r1)) for i in range(n * 2)]
@@ -901,34 +767,6 @@ def wood():
     return rig.material('w', '#B0682E', rough=0.45, coat=0.2)
 
 
-def pickaxe():
-    # handle up the middle, a curved steel head across the top
-    box(0, 0, -0.18, 0.2, 0.18, 1.75, wood(), bevel=0.07)
-    pts = []
-    for i in range(17):
-        t = -1 + i / 8
-        pts.append((t * 1.0, 0.82 - 0.46 * t * t))
-    low = []
-    for i in range(16, -1, -1):
-        t = -1 + i / 8
-        low.append((t * 1.0, 0.82 - 0.46 * t * t - (0.3 * (1 - abs(t) ** 1.4) + 0.01)))
-    poly(pts + low[1:-1], 0.22, steel(), bevel=0.05)
-    box(0, -0.02, 0.66, 0.34, 0.32, 0.36, gold(), bevel=0.08)
-    box(0, -0.02, -0.98, 0.26, 0.24, 0.2, gold(), bevel=0.07)
-
-
-def ore():
-    dark = rig.material('d', '#5B5A78', rough=0.45, coat=0.3)
-    main = boulder(7, 0.82, dark, (0, 0, -0.12), (1.1, 0.9, 0.95), rough=0.25, sub=3, cuts=12)
-    for i, (p, nm) in enumerate(surface_points(main, 3, 5)):
-        stud(p, nm, 0.14, 0.5, ['#3FE6FF', '#7CF2C8'][i % 2], 0.7)
-    cluster(4, 0.1, -0.5, 0.3, '#5FEBFF', 2.6, n=4, glow=0.6)
-
-
-def heart():
-    poly(heart_pts(1.0), 0.45, gem('#FF3D64', 0.22), bevel=0.2)
-
-
 def chunk(seed, color):
     rig.reset(tilt=10)
     boulder(seed, 0.95, rig.material('c', color, rough=0.45, coat=0.25), rough=0.35, sub=2, cuts=10)
@@ -936,257 +774,126 @@ def chunk(seed, color):
 
 
 def props():
-    for name, fn, size in (('pick', pickaxe, 240), ('ore', ore, 96), ('heart', heart, 72)):
-        rig.reset(tilt=10)
-        fn()
-        icon(name, size, 2.4)
     for i, c in enumerate(('#C9C3D8', '#ADA6C4', '#DAD4E4')):
         chunk(i + 1, c)
 
 
-# ---------------------------------------------------------------- relic emblems
+# ---------------------------------------------------------------- what is found: one model each in icons_lib.py
 
-def r_drop():
-    pts = [(math.cos(a) * 0.62, math.sin(a) * 0.62 - 0.3) for a in [math.pi * (1 + i / 20) for i in range(21)]]
-    pts += [(0.55, 0.0), (0.0, 1.0), (-0.55, 0.0)]
-    poly(pts, 0.5, gem('#3FC8FF'), bevel=0.2)
-
-
-def r_flame():
-    poly([(0, 1.05), (0.28, 0.45), (0.55, 0.62), (0.75, 0.0), (0.62, -0.58), (0.0, -0.88), (-0.62, -0.58),
-          (-0.72, 0.02), (-0.4, 0.4), (-0.3, 0.15)], 0.4, gem('#FF6A14', 0.45), bevel=0.14)
-    poly([(0.02, 0.35), (0.32, -0.18), (0.27, -0.55), (0.0, -0.7), (-0.3, -0.52), (-0.32, -0.15)], 0.3,
-         gem('#FFD23F', 1.0), y=-0.25, bevel=0.1)
-
-
-def r_bolt():
-    poly([(0.18, 1.0), (-0.6, -0.08), (-0.08, -0.08), (-0.28, -1.0), (0.62, 0.22), (0.1, 0.22), (0.52, 1.0)], 0.35,
-         gem('#FFD21E', 0.55), bevel=0.09)
-
-
-def r_eye():
-    pts = [(-1.0 + i * 0.125, 0.55 * math.sin(math.pi * i / 16)) for i in range(17)]
-    pts += [(1.0 - i * 0.125, -0.55 * math.sin(math.pi * i / 16)) for i in range(1, 16)]
-    poly(pts, 0.3, rig.material('w', '#FFF4DC', rough=0.25, coat=0.5), bevel=0.08)
-    ball(0, 0, 0.4, gem('#8B4DFF', 0.3), y=-0.14, sx=1, sz=1)
-    ball(0, 0, 0.17, rig.material('p', '#140828', rough=0.1, coat=1), y=-0.5)
-    ball(0.12, 0.13, 0.07, rig.material('h', '#FFFFFF', emit='#FFFFFF', emit_strength=2), y=-0.66)
-    ring(0, 0.0, 1.0, 0.07, gold(), y=-0.05, a0=math.pi * 0.16, a1=math.pi * 0.84)
-
-
-def r_shield():
-    pts = [(-0.8, 0.75), (0, 0.95), (0.8, 0.75), (0.72, -0.15), (0.0, -0.95), (-0.72, -0.15)]
-    poly(pts, 0.3, gold(), bevel=0.1)
-    poly([(x * 0.7, z * 0.7 + 0.04) for x, z in pts], 0.2, gem('#2E8CFF'), y=-0.2, bevel=0.07)
-    poly(star_pts(4, 0.34, 0.11), 0.16, rig.material('w', '#FFF4DC', rough=0.2, coat=0.6), y=-0.36, bevel=0.03)
-
-
-def r_clover():
-    for k in range(4):
-        a = math.pi / 4 + k * math.pi / 2
-        pts = heart_pts(0.56, 0)
-        rot = a - math.pi / 2
-        out = []
-        for x, z in pts:
-            z2 = z + 0.55
-            out.append((x * math.cos(rot) - z2 * math.sin(rot), x * math.sin(rot) + z2 * math.cos(rot)))
-        poly(out, 0.3, gem('#2FD46A', 0.2), y=-0.02 * k, bevel=0.1)
-    ball(0, 0, 0.16, gold(), y=-0.24)
-
-
-def r_hourglass():
-    g = gold()
-    for z in (0.92, -0.92):
-        box(0, 0, z, 1.35, 0.6, 0.18, g, bevel=0.07)
-    for x in (-0.58, 0.58):
-        box(x, 0, 0, 0.11, 0.11, 1.75, g)
-    glass = gem('#9FE8FF', 0.2)
-    poly([(-0.46, 0.8), (0.46, 0.8), (0.07, 0.0), (-0.07, 0.0)], 0.4, glass, bevel=0.1)
-    poly([(-0.07, 0.0), (0.07, 0.0), (0.46, -0.8), (-0.46, -0.8)], 0.4, glass, bevel=0.1)
-    poly([(-0.28, 0.5), (0.28, 0.5), (0.0, 0.08)], 0.2, gem('#FFC22A', 0.7), y=-0.22, bevel=0.03)
-    poly([(-0.36, -0.75), (0.36, -0.75), (0.0, -0.3)], 0.2, gem('#FFC22A', 0.7), y=-0.22, bevel=0.03)
-
-
-def r_bomb():
-    ball(-0.08, -0.14, 0.72, rig.material('b', '#3A3560', metal=0.5, rough=0.18, coat=0.8))
-    box(0.35, -0.1, 0.45, 0.4, 0.4, 0.3, steel(), ry=0.7, bevel=0.08)
-    ring(0.72, 0.5, 0.26, 0.055, wood(), a0=math.pi * 0.35, a1=math.pi * 1.05)
-    poly(star_pts(6, 0.32, 0.12), 0.2, gem('#FFB01E', 2.0), y=-0.3, bevel=0.03).location = (0.82, -0.3, 0.76)
-
-
-def r_magnet():
-    red = gem('#FF3D50', 0.12)
-    ring(0, 0.05, 0.62, 0.22, red, a0=math.pi, a1=TAU)
-    for x in (-0.62, 0.62):
-        box(x, 0, 0.32, 0.44, 0.44, 0.55, red, bevel=0.05)
-        box(x, 0, 0.77, 0.45, 0.45, 0.34, steel(), bevel=0.05)
-
-
-def r_crown():
-    poly([(-0.85, -0.6), (-0.95, 0.55), (-0.45, 0.08), (0, 0.85), (0.45, 0.08), (0.95, 0.55), (0.85, -0.6)], 0.4, gold(),
-         bevel=0.08)
-    for x, z in ((-0.95, 0.62), (0, 0.93), (0.95, 0.62)):
-        ball(x, z, 0.14, gold())
-    for x, c in ((-0.45, '#3FC8FF'), (0, '#FF4F9A'), (0.45, '#7CF29C')):
-        ball(x, -0.3, 0.15, gem(c, 0.35), y=-0.22)
-
-
-def r_gem():
-    top = [(-0.48, 0.7), (0.48, 0.7), (0.95, 0.18), (0, -0.95), (-0.95, 0.18)]
-    poly(top, 0.4, gem('#B44DFF', 0.25), bevel=0.2)
-    poly([(-0.3, 0.42), (0.3, 0.42), (0.55, 0.15), (0, -0.35), (-0.55, 0.15)], 0.2, gem('#D79BFF', 0.5), y=-0.26,
-         bevel=0.07)
-
-
-def r_skull():
-    bone = rig.material('bone', '#F4EBD4', rough=0.35, coat=0.4)
-    ball(0, 0.18, 0.72, bone)
-    box(0, -0.02, -0.5, 0.82, 0.7, 0.5, bone, bevel=0.15)
-    hole = rig.material('h', '#24123C', rough=0.6)
-    for x in (-0.28, 0.28):
-        ball(x, 0.1, 0.2, hole, y=-0.6)
-        ball(x, 0.1, 0.07, gem('#FF4FD8', 3.0), y=-0.8)
-    poly([(-0.1, -0.24), (0.1, -0.24), (0, -0.04)], 0.2, hole, y=-0.66, bevel=0.02)
-    for x in (-0.2, 0, 0.2):
-        box(x, -0.38, -0.55, 0.05, 0.1, 0.25, hole, bevel=0.01)
-
-
-def r_feather():
-    pts = [(-0.62, -0.62), (-0.55, 0.05), (-0.22, 0.55), (0.3, 0.9), (0.85, 0.98), (0.7, 0.55), (0.82, 0.45),
-           (0.45, 0.05), (0.55, -0.02), (0.05, -0.4)]
-    poly(pts, 0.2, gem('#22D3C5', 0.22), bevel=0.07)
-    ring(0.95, -0.95, 1.6, 0.05, gold(), y=-0.16, a0=math.pi * 0.62, a1=math.pi * 0.9)
-    box(-0.72, -0.1, -0.75, 0.09, 0.09, 0.5, gold(), ry=0.75)
-
-
-def r_cog():
-    pts = []
-    n = 9
-    for i in range(n):
-        a = TAU * i / n
-        for da, r in ((-0.2, 0.7), (-0.12, 0.98), (0.12, 0.98), (0.2, 0.7)):
-            pts.append((math.cos(a + da) * r, math.sin(a + da) * r))
-    poly(pts, 0.34, gold(), bevel=0.06)
-    ring(0, 0, 0.36, 0.09, steel(), y=-0.2)
-    ball(0, 0, 0.2, gem('#FF7A2F', 0.6), y=-0.16)
-
-
-def r_star():
-    poly(star_pts(5, 1.02, 0.46), 0.36, gem('#FFC93C', 0.35), bevel=0.14)
-    ball(0, 0, 0.2, gem('#FFF4B0', 1.2), y=-0.18)
-
-
-def r_hammer():
-    box(0.1, 0.05, -0.28, 0.2, 0.2, 1.4, wood(), ry=0.62, bevel=0.07)
-    head = box(-0.26, -0.05, 0.36, 1.25, 0.52, 0.6, steel(), ry=0.62, bevel=0.13)
-    del head
-    box(-0.26, -0.08, 0.36, 0.28, 0.6, 0.66, gold(), ry=0.62, bevel=0.06)
-
-
-def r_coin():
-    ring(0, 0, 0.78, 0.16, gold())
-    poly([(math.cos(TAU * i / 40) * 0.74, math.sin(TAU * i / 40) * 0.74) for i in range(40)], 0.2, gold(), bevel=0.04)
-    poly(star_pts(5, 0.45, 0.2), 0.16, rig.gold('pg', '#FFE59A', 0.14), y=-0.18, bevel=0.04)
-
-
-def r_rope():
-    rope = rig.material('rope', '#D9A45C', rough=0.6, coat=0.1)
-    for i, r in enumerate((0.82, 0.6, 0.4)):
-        ring(0.0, 0.04 * i, r, 0.12, rope, y=-0.04 * i)
-    box(0.55, -0.15, -0.55, 0.3, 0.3, 0.5, gold(), ry=-0.8, bevel=0.08)
-
-
-def r_scales():
-    g = gold()
-    box(0, 0, -0.12, 0.14, 0.14, 1.5, g)
-    box(0, 0, -0.88, 0.9, 0.5, 0.18, g, bevel=0.07)
-    box(0, -0.05, 0.62, 1.75, 0.14, 0.13, g)
-    ball(0, 0.68, 0.17, gem('#FF4F9A', 0.35), y=-0.12)
-    for s, c in ((-1, '#3FE6FF'), (1, '#7CF29C')):
-        for dx in (-0.3, 0.3):
-            link_pts = [(s * 0.78, 0.62), (s * 0.78 + dx, -0.02)]
-            poly([(link_pts[0][0] - 0.025, link_pts[0][1]), (link_pts[0][0] + 0.025, link_pts[0][1]),
-                  (link_pts[1][0] + 0.025, link_pts[1][1]), (link_pts[1][0] - 0.025, link_pts[1][1])], 0.05, g, bevel=0)
-        poly([(s * 0.78 - 0.4, 0.0), (s * 0.78 + 0.4, 0.0), (s * 0.78 + 0.22, -0.26), (s * 0.78 - 0.22, -0.26)], 0.4, g)
-        ball(s * 0.78, 0.1, 0.17, gem(c, 0.4), y=-0.1)
-
-
-RELICS = {
-    'drop': r_drop, 'flame': r_flame, 'bolt': r_bolt, 'eye': r_eye, 'shield': r_shield, 'clover': r_clover,
-    'hourglass': r_hourglass, 'bomb': r_bomb, 'magnet': r_magnet, 'crown': r_crown, 'gem': r_gem, 'skull': r_skull,
-    'feather': r_feather, 'cog': r_cog, 'star': r_star, 'hammer': r_hammer, 'coin': r_coin, 'rope': r_rope,
-    'heart': heart, 'scales': r_scales,
+FINDS = {  # name: (model, size, shown at)
+    'relic-hammer': (L.relic_hammer, 168, 50),
+    'relic-flame': (L.relic_flame, 168, 50),
+    'relic-cog': (L.relic_cog, 168, 50),
+    'relic-coin': (L.pouch, 168, 50),
+    'relic-heart': (L.relic_heart, 168, 50),
+    'relic-hourglass': (L.relic_hourglass, 168, 50),
+    'relic-bolt': (L.relic_bolt, 168, 50),
+    'relic-star': (L.relic_star, 168, 50),
+    'relic-drop': (L.relic_drop, 168, 50),
+    'relic-gem': (L.relic_gem, 168, 50),
+    'relic-feather': (L.feather, 168, 50),
+    'relic-eye': (L.relic_eye, 168, 50),
+    'relic-bomb': (L.relic_bomb, 168, 50),
+    'relic-magnet': (L.relic_magnet, 168, 50),
+    'relic-skull': (L.stone_mask, 168, 50),
+    'relic-clover': (L.relic_clover, 168, 50),
+    'relic-crown': (L.crown, 168, 50),
+    'relic-rope': (L.rope, 168, 50),
+    'relic-scales': (L.scales, 168, 50),
+    'satchel': (L.satchel, 168, 50),
+    'pick': (L.pickaxe, 168, 50),
+    'ore': (L.ore, 144, 34),
+    'peek-coins': (lambda: L.in_earth(L.coin_pile, 1.0, 0.04, 1), 144, 44),
+    'peek-ore': (lambda: L.in_earth(L.ore, 1.0, 0.16, 2), 144, 44),
+    'peek-gem': (lambda: L.in_earth(L.gem, 1.0, -0.02, 3), 144, 44),
+    'peek-tnt': (lambda: L.in_earth(L.dynamite, 1.0, 0.16, 4), 144, 44),
+    'peek-swings': (lambda: L.in_earth(L.flask, 1.0, 0.12, 5), 144, 44),
+    'peek-chest': (lambda: L.in_earth(L.chest, 0.95, 0.12, 6), 144, 44),
 }
+COOL = ('peek-gem', 'peek-ore', 'ore', 'relic-feather')  # the warm shade dulls blue and green
 
 
-def relics(*only):
-    for name, fn in RELICS.items():
-        if only and name not in only:
-            continue
-        rig.reset(tilt=8)
-        fn()
-        icon('relic-' + name, 112, 2.4)
+def finds(*args):
+    """The relics, the finds that show in a block, the pick, the bag and the ore: [--preview folder] [name ...]"""
+    preview, only = None, list(args)
+    if only[:1] == ['--preview']:
+        preview, only = only[1], only[2:]
+        os.makedirs(preview, exist_ok=True)
+    for name, (model, size, shown) in FINDS.items():
+        if not only or name in only:
+            L.picture('dig/' + name, model, size, shown, tilt=12, preview=preview, rim=1.9, form=0.25 if name in COOL else 0.5)
 
 
 # ---------------------------------------------------------------- the camp's mine mouth
 
-def mouth():
-    rig.reset(tilt=10)
-    rnd = random.Random(11)
-    mats = [stone('r%d' % i, c, d, rough=0.6, coat=0.15, bump=0.8) for i, (c, d) in
-            enumerate((('#9A6842', '#6A422A'), ('#B08055', '#7E5436'), ('#7E5238', '#4E3022'), ('#C49A6E', '#8A6444')))]
-    # an arch of boulders round a dark opening
-    for i in range(17):
-        a = math.pi * (i / 16)
-        for r, size in ((1.45, 0.42), (1.95, 0.36)):
-            x = math.cos(a) * r + rnd.uniform(-0.07, 0.07)
-            z = math.sin(a) * r * 0.86 - 0.55 + rnd.uniform(-0.07, 0.07)
-            if r > 1.5 and (i % 2):
+def mouth(preview=None):
+    """The way in: field stone, walnut timbers in brass shoes, two real lanterns, rails into the warm dark."""
+    k = 1 if preview else 2
+    scene = rig.reset(view=5.2, tilt=10)
+    scene.cycles.samples = 8 if preview else 24
+    scene.cycles.adaptive_threshold = 0.04
+    scene.view_settings.exposure = 0.12
+    rad, rnd = math.radians, random.Random(11)
+    stones = [L.field_stone(), L.old_stone(), L._worked('deepstone', '#40332C', '#6E5C4E', '#94806C', edge='#D0BC9E', rough=0.62,
+                                                        coat=0.06, strength=0.12, scale=0.7, dirt=0.9, soot='#20140C', reach=6.0)]
+    for i in range(17):  # an arch of boulders round a dark opening
+        a = math.pi * i / 16
+        for r, size in ((1.5, 0.42), (1.98, 0.37)):
+            if r > 1.6 and i % 2:
                 continue
-            boulder(rnd.randrange(10 ** 6), size * rnd.uniform(0.85, 1.15), rnd.choice(mats), (x, rnd.uniform(0, 0.3), z), sub=4)
-    poly([(-1.3, -0.95)] + [(math.cos(math.pi * (1 - i / 20)) * 1.3, math.sin(math.pi * (1 - i / 20)) * 1.12 - 0.55)
-                            for i in range(21)] + [(1.3, -0.95)], 0.1,
-         rig.material('hole', '#1C0C06', rough=1.0), y=0.55, bevel=0)
-    w = wood()
+            x, z = math.cos(a) * r + rnd.uniform(-0.06, 0.06), math.sin(a) * r * 0.86 - 0.6 + rnd.uniform(-0.06, 0.06)
+            L.rock((x, rnd.uniform(0, 0.3), z), size * rnd.uniform(0.9, 1.18), rnd.choice(stones), seed=rnd.randrange(999),
+                   rough=0.24, sub=3)
+    hole = [(-1.3, -0.95)] + [(math.cos(math.pi * (1 - i / 20)) * 1.3, math.sin(math.pi * (1 - i / 20)) * 1.12 - 0.55)
+                              for i in range(21)] + [(1.3, -0.95)]
+    poly(hole, 0.1, rig.material('hole', '#1C0C06', rough=1.0), y=0.75, bevel=0)
+    b, up, along = L.brass(), L.walnut('z', 0.05), L.walnut('x', 0.05)
     for s in (-1, 1):
-        box(s * 1.02, -0.3, -0.28, 0.24, 0.26, 1.45, w, ry=s * 0.04, bevel=0.06)
-        box(s * 0.72, -0.33, 0.26, 0.15, 0.18, 0.7, w, ry=s * 0.78, bevel=0.04)
-    box(0, -0.36, 0.5, 2.55, 0.3, 0.27, w, ry=0.015, bevel=0.07)
+        L.box((s * 1.06, -0.3, -0.34), (0.3, 0.32, 1.5), up, bev=0.06)
+        L.box((s * 1.06, -0.32, -1.0), (0.4, 0.42, 0.22), b, bev=0.05)
+        L.box((s * 0.76, -0.3, 0.22), (0.16, 0.2, 0.62), up, bev=0.04, rot=(0, s * rad(45), 0))
+    L.box((0, -0.36, 0.52), (2.8, 0.38, 0.34), along, bev=0.07)
     for s in (-1, 1):
-        box(s * 1.02, -0.55, 0.5, 0.3, 0.06, 0.34, steel(), bevel=0.015)
-    # rails running into the dark
-    iron = rig.steel('iron', '#AEB8CC', 0.3)
-    for s in (-1, 1):
-        vein_pts = [(s * 0.55, -1.2, -1.13), (s * 0.22, 0.45, -0.72)]
-        cu = bpy.data.curves.new('rail', 'CURVE')
-        cu.dimensions = '3D'
-        cu.bevel_depth = 0.04
-        sp = cu.splines.new('POLY')
-        sp.points.add(1)
-        for i, p in enumerate(vein_pts):
-            sp.points[i].co = (*p, 1)
-        link(bpy.data.objects.new('rail', cu), iron)
+        L.box((s * 1.06, -0.38, 0.52), (0.3, 0.46, 0.42), b, bev=0.05)
+        for dz in (-0.1, 0.1):
+            L.ball((s * 1.06, -0.63, 0.52 + dz), 0.045, L.pale_brass())
+    L.set_stone(0, 0.54, 0.16, 'ruby', -0.6, b, glow=0.5)
+    steel_ = L.iron()
     for i in range(5):
         t = i / 5
-        box(0, -1.15 + t * 1.5, -1.17 + t * 0.4, 1.35 - t * 0.6, 0.16, 0.08, w, bevel=0.02)
+        L.box((0, -1.15 + t * 1.5, -1.2 + t * 0.42), (1.4 - t * 0.62, 0.18, 0.1), along, bev=0.025)
     for s in (-1, 1):
-        cluster(40 + s, s * 1.72, -0.5, -0.95, '#2FE6C8' if s < 0 else '#FFB01E', 2.3, n=5, aim=s * 0.35, glow=0.8)
-        # hanging lanterns in brass cages
-        ball(s * 0.72, 0.0, 0.12, rig.material('l', '#FFC04A', emit='#FF9A1E', emit_strength=3), y=-0.55, sz=1.25)
-        box(s * 0.72, -0.55, 0.23, 0.02, 0.02, 0.18, steel(), bevel=0.004)
-        brass = rig.gold('lb', '#D89A34', 0.3)
-        box(s * 0.72, -0.55, 0.16, 0.26, 0.24, 0.07, brass, bevel=0.025)
-        box(s * 0.72, -0.55, -0.18, 0.24, 0.22, 0.06, brass, bevel=0.02)
-        for dx in (-0.11, 0.11):
-            box(s * 0.72 + dx, -0.68, -0.01, 0.022, 0.022, 0.32, brass, bevel=0.004)
-        point_light(s * 0.72, -0.9, 0.02, (1.0, 0.6, 0.2), 12)
-    point_light(0, 0.2, -0.3, (1.0, 0.45, 0.1), 6)
-    shoot('mouth', 600, 368, 4.95, outline=2.0, quality=80, samples=36)
+        L.tube([(s * 0.56, -1.26, -1.12), (s * 0.22, 0.55, -0.68)], 0.055, steel_, smooth=False)
+        for dx, dz, h, w, kind, lean in ((0.0, 0.0, 1.0, 0.25, 0, 5), (0.26, -0.03, 0.62, 0.18, 1, 30), (-0.24, -0.03, 0.66, 0.18, 1, -20)):
+            pair = ('cyan', 'sapphire') if s < 0 else ('gilt', 'amber')
+            L.shard((s * (1.78 + dx), -0.6 - dz, -1.1 + dz), h, w, pair[kind], s * rad(lean))
+        g = L.names()
+        L.lantern()
+        L.grouped(g, scale=0.21, move=(s * 0.7, -0.62, 0.0))
+        L.tube([(s * 0.7, -0.62, 0.24), (s * 0.7, -0.5, 0.42)], 0.025, steel_, smooth=False)
+        point_light(s * 0.7, -0.95, 0.0, (1.0, 0.6, 0.2), 9)
+    point_light(0, 0.25, -0.3, (1.0, 0.45, 0.1), 8)
+    scene.render.resolution_x, scene.render.resolution_y = 600 * k, 368 * k
+    with tempfile.TemporaryDirectory() as tmp:
+        scene.render.filepath = os.path.join(tmp, 'r.png')
+        bpy.ops.render.render(write_still=True)
+        img = L.grade(Image.open(scene.render.filepath).convert('RGBA'), sat=1.12, contrast=1.08)
+    a = img.getchannel('A')
+    grown = a.filter(ImageFilter.GaussianBlur(3.0 * k)).point(lambda v: max(0, min(255, int((v - 14) * 7))))
+    line = Image.new('RGBA', img.size, (*rig.INK, 0))
+    line.putalpha(grown)
+    line.alpha_composite(img)
+    img = line.resize((600, 368), Image.LANCZOS)
+    if preview:
+        img.save(preview)
+    else:
+        img.save(os.path.join(OUT, 'mouth.webp'), 'WEBP', quality=80, method=6)
+        print('mouth', os.path.getsize(os.path.join(OUT, 'mouth.webp')), flush=True)
 
 
 if __name__ == '__main__':
-    what = sys.argv[1:] or ['walls', 'bosses', 'props', 'relics', 'mouth', 'tiles', 'peeks', 'stairs', 'cracks']
-    with_names = {'relics': relics, 'tiles': tiles, 'peeks': peeks}
+    what = sys.argv[1:] or ['walls', 'bosses', 'props', 'finds', 'mouth', 'tiles', 'stairs', 'cracks']
+    with_names = {'finds': finds, 'tiles': tiles}
     if what[0] == 'bosses':
         import dig_bosses
         dig_bosses.main(what[1:])
@@ -1201,5 +908,4 @@ if __name__ == '__main__':
                     import dig_bosses
                     dig_bosses.main()
                     continue
-                {'walls': walls, 'props': props, 'relics': relics, 'mouth': mouth, 'tiles': tiles,
-                 'peeks': peeks, 'stairs': stairs, 'cracks': cracks}[part]()
+                {'walls': walls, 'props': props, 'finds': finds, 'mouth': mouth, 'tiles': tiles, 'stairs': stairs, 'cracks': cracks}[part]()

@@ -6,12 +6,13 @@
 import { isReady, nestEgg } from '../buddy/eggs';
 import { getTier } from '../data/catalog';
 import { TUTORIAL_DONE } from '../game/balance';
-import { firstGoal, type FirstGoalId } from '../game/firstGoals';
+import type { FirstGoal, FirstGoalId } from '../game/firstGoals';
 import { askRest, createBarPicker, forgetAsks, RANK, visit, type Asks, type Candidate } from './ask';
 import { formatNum } from '../shared/theme';
 import type { GoalView } from '../shared/types';
 import { button, el, pop, setClass, setText, type UiContext } from './dom';
-import { buddyIcon, chestIcon, cloverIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon, hammerIcon, mapIcon, trophyIcon } from './icons';
+import { FIRST_ICON, goalNow } from './goalNow';
+import { buddyIcon, mapIcon, trophyIcon } from './icons';
 import { GOAL_ICON } from './sheetGoals';
 import { rewardTile } from './text';
 
@@ -45,14 +46,6 @@ export function urgent(source: () => UrgentEntry | null): () => void {
 
 /** The bar is about slow things: it is looked over this often, not every frame. */
 const LOOK_EVERY_MS = 120;
-/** By so much of its way another goal must lead before it takes the bar from the one shown. */
-const GOAL_LEAD = 0.4;
-/** The goal every new player starts with, and the one the lesson ends on. */
-const FIRST_GOAL = 0;
-const FIRST_ICON: Record<FirstGoalId, () => string> = {
-  crack: geodeIcon, power: hammerIcon, perfect: goalsIcon, streak: flameIcon, crystals: crystalsIcon, fortune: cloverIcon,
-  rare: crystalsIcon, level: trophyIcon, pip: buddyIcon, chest: chestIcon,
-};
 /** Where a tap on it leads; the others open the goals. */
 const FIRST_TARGET: Partial<Record<FirstGoalId, string>> = {
   power: 'upgrade-info-hammer', crystals: 'shelf-btn', fortune: 'upgrade-info-luck', level: 'artisan', pip: 'artisan', chest: 'chest-btn',
@@ -163,9 +156,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   });
 
   /** The first ten goals of a new game stand in for the ordinary ones, which run on in the Goals sheet. */
-  const firstState = (): State | null => {
-    const g = firstGoal(engine.state());
-    if (!g) return null;
+  const firstState = (g: FirstGoal): State => {
     // level 3 of the road holds the egg: it is claimed right here
     const claim = g.id === 'pip' && !engine.state().buddies.firstDone && engine.levelRoad().claimable.length > 0;
     const have = Math.min(g.have, g.need);
@@ -209,23 +200,10 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   /** What matters most right now. */
   const pick = (seconds: number): State | null => {
     const s = engine.state();
-    const goals = engine.goals();
-    const learning = s.tutorial < TUTORIAL_DONE;
-    if (learning) {
-      // The lesson ends on this goal, so nothing takes its place on the bar until it is claimed.
-      const first = goals.find((g) => s.goals[g.slot]?.index === FIRST_GOAL) ?? goals.find((g) => g.done);
-      if (first) return goalState(first);
-    }
-    const score = (g: GoalView): number => g.progress / Math.max(1, g.def.target);
-    // the bar stays with one goal until it is done, unless another is well ahead of it
-    const kept = goals.find((g) => s.goals[g.slot]?.index === onBar);
-    let best = goals.find((g) => g.done) ?? kept ?? goals[0];
-    if (!best?.done) for (const g of goals) if (score(g) > score(best!) + (best === kept ? GOAL_LEAD : 0)) best = g;
-    onBar = best ? (s.goals[best.slot]?.index ?? -1) : -1;
-    if (learning) return best ? goalState(best) : null;
+    const { first, goal: best } = goalNow(engine);
+    if (s.tutorial < TUTORIAL_DONE) return best ? goalState(best) : null;
     const all = waiting();
-    const first = firstState();
-    const goal = first ?? (best ? goalState(best) : null);
+    const goal = first ? firstState(first) : best ? goalState(best) : null;
     if (goal) all.push({ id: 'goal', rank: RANK.goal, make: () => goal });
     return picker.pick(all, seconds)?.make() ?? null;
   };
@@ -236,12 +214,11 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     egg: 'Hatch it', entry: 'Open',
   };
 
-  let onBar = -1; // index of the goal the bar tells of
   let cache = '';
   let shown = '';
   let lookAt = 0;
   let lookedAt = 0;
-  let rest: Omit<Asks, 'bar'> = { stage: null, dock: null, vault: false };
+  let rest: Omit<Asks, 'bar'> = { stage: null, dock: null, dockCount: '', vault: false };
 
   const update = (): void => {
     const clock = performance.now();

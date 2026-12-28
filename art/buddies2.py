@@ -6,7 +6,7 @@ rendered alone; `under` names those whose shadow falls on it. The boxes and join
     python art/buddies2.py black [id ...]         silhouettes, quick
     python art/buddies2.py look <id>              the whole figure, quick
     python art/buddies2.py parts <id> [part ...]  finals; `rest` for those not there yet
-    python art/buddies2.py effects | ghosts       the small extras of the tricks
+    python art/buddies2.py effects | trail | ghosts       the small extras of the tricks
     python art/buddies2.py hatch <id>             the pictures of the hatching scene
     python art/buddies2.py boxes                  writes _boxes.ts from what was rendered
 """
@@ -185,7 +185,22 @@ class Face:
         self.blush = rig.material('blush', '#FF7A5C', rough=0.6, emit='#FF6A50', emit_strength=0.12)
         self.tongue = rig.material('tongue', '#E8455A', rough=0.4, coat=0.5)
 
-    def eye(self, x, y, z, rx, rz, iris, look=0.2):
+    @staticmethod
+    def open(make):
+        """Marks what belongs to an open eye: it is away when the shut one is rendered."""
+        for o in L.collect(make):
+            o['open'] = True
+
+    @staticmethod
+    def above(make):
+        """Marks a rim or a band that lies over the lids: a lid half down must not carry a second one with it."""
+        for o in L.collect(make):
+            o['above'] = True
+
+    def eye(self, *a, **kw):
+        self.open(lambda: self._eye(*a, **kw))
+
+    def _eye(self, x, y, z, rx, rz, iris, look=0.2):
         ball(1, self.ink, at=(x, y + 1.8, z), scale=(rx + 1.2, 4, rz + 1.2))
         ball(1, self.white, at=(x, y + 0.6, z), scale=(rx, 4, rz))
         px, pz = x + rx * look, z - rz * 0.04
@@ -195,8 +210,8 @@ class Face:
         ball(rx * 0.13, self.spark, at=(px + rx * 0.3, y - 5.2, pz - rz * 0.32), detail=3)
 
     def lid(self, x, y, z, rx, rz, skin, lash=None, w=1.7):
-        """Shut: skin over the eye and one smiling line."""
-        ball(1, skin, at=(x, y - 1.2, z), scale=(rx + 1.5, 5, rz + 1.5))
+        """Shut: one smiling line. The ball only says how much of the face to lay over the eye (see `shut`)."""
+        ball(1, skin, at=(x, y - 1.2, z), scale=(rx + 1.5, 5, rz + 1.5))['over'] = True
         k = z - rz * 0.12
         tube([(x - rx * 0.95, y - 5.6, k - rz * 0.3), (x, y - 6.6, k + rz * 0.28), (x + rx * 0.95, y - 5.6, k - rz * 0.3)],
              w, lash or self.ink, radii=[0.55, 1.1, 0.55])
@@ -338,13 +353,13 @@ def pip():
         extrude(soft([(-8, 6), (8, 6), (7, -6), (-7, -6)], 2), 3, enamel('#0E6E68', '#083E40', '#2CC4B0'), at=(0, -28.6, 25.5), rot=(-34, 0, 0), bevel=1)
         # a clock's face is his face
         ball(1, dial, at=(0, -14.5, 53), scale=(24.5, 19, 20.5))
-        torus(1, 0.085, pale, at=(0, -21, 53), rot=(90, 0, 0), scale=(24.5, 20.6, 24))
+        fc.above(lambda: torus(1, 0.085, pale, at=(0, -21, 53), rot=(90, 0, 0), scale=(24.5, 20.6, 24)))
         for i in range(12):
             a = math.tau * i / 12
             if 3 * math.pi / 2 - 0.9 < a < 3 * math.pi / 2 + 0.9:
                 continue
             x, z = 20.4 * math.cos(a), 17 * math.sin(a)
-            ball(1.3, teal, at=(x, -14.5 - 19 * math.sqrt(max(0.05, 1 - (x / 24.5) ** 2 - (z / 20.5) ** 2)), 53 + z), detail=3)
+            fc.above(lambda: ball(1.3, teal, at=(x, -14.5 - 19 * math.sqrt(max(0.05, 1 - (x / 24.5) ** 2 - (z / 20.5) ** 2)), 53 + z), detail=3))
         fc.eye(-9.2, -31.5, 54.5, 7.9, 10.4, iris)
         fc.eye(10.4, -31.5, 54.5, 7.9, 10.4, iris)
         for x in (-17.5, 19):
@@ -441,11 +456,11 @@ def sprocket():
             ball(4.6, br, at=(0, 0, -26), detail=4), ball(1, lamp, at=(0, 0, 7.6), scale=(20, 20, 6)))), rot=(90, 0, 0))
         torus(5.6, 1.5, br, at=(0, 9, 14.6), rot=(0, 90, 0))
         for x in (-8.2, 8.2):
-            ball(1, fc.ink, at=(x, -13.2, 1), scale=(4.3, 2.2, 7.0))
-            ball(1.7, fc.spark, at=(x - 1.3, -15.6, 4), detail=3)
-            for k in (0, 1):
-                s = -1 if x < 0 else 1
-                tube([(x + s * 3.2, -14, 4.4 + k * 1.6), (x + s * (7.0 - k * 1.2), -14.2, 7.6 + k * 2.6)], 0.95, fc.ink, radii=[1.2, 0.5])
+            fc.open(lambda: (ball(1, fc.ink, at=(x, -13.2, 1), scale=(4.3, 2.2, 7.0)),
+                             ball(1.7, fc.spark, at=(x - 1.3, -15.6, 4), detail=3)))
+            s = -1 if x < 0 else 1
+            fc.open(lambda: [tube([(x + s * 3.2, -14, 4.4 + k * 1.6), (x + s * (7.0 - k * 1.2), -14.2, 7.6 + k * 2.6)], 0.95, fc.ink,
+                                  radii=[1.2, 0.5]) for k in (0, 1)])
         for x in (-13.6, 13.6):
             ball(1, fc.blush, at=(x, -11.6, -7), scale=(3.0, 1.2, 1.8))
         fc.smile(0, -13.8, -8, 3.2, 1.0)
@@ -455,7 +470,14 @@ def sprocket():
         L.group(L.collect(lamp_head), **turned)
     shut = glow('#FFE7A2', 0.92, base='#FFE7A2')
     with f.part('lids', (3, -15, 92)):
-        L.group(L.collect(lambda: [fc.lid(x, -11.6, 1, 3.6, 6.4, shut, w=1.4) for x in (-8.2, 8.2)]), **turned)
+        def lids():
+            for s in (-1, 1):
+                x = s * 8.2
+                fc.lid(x, -11.6, 1, 4.6, 7.4, shut, w=1.6)
+                # her lashes come down with the lid, so the place they had above it is covered too
+                ball(1, shut, at=(x + s * 5, -12.6, 7.4), scale=(3.6, 3, 4.8))['over'] = True
+                tube([(x + s * 3.6, -17.4, -1.2), (x + s * 5.4, -17.2, -0.9), (x + s * 7.0, -17.0, 0.6)], 1.0, fc.ink, radii=[1.1, 0.9, 0.4])
+        L.group(L.collect(lids), **turned)
     with f.part('grin', (8, -14, 76)):
         L.group(L.collect(lambda: fc.grin(0, -14, -8.4, 4.8, 4.6)), **turned)
     with f.part('armR', (9, -3, 51)):
@@ -533,8 +555,8 @@ def golem():
         hewn(27, 9, 8.5, st, at=(1, -19.5, 33.6), n=26, seed=12, rough=0.05)
         tube([(-6, -28.4, 40.6), (1, -29, 39.4), (8, -28.4, 40.6)], 1.0, amber, radii=[0.5, 1, 0.5])
         for x in (-8, 10):
-            ball(1, amber, at=(x, -27, 49.5), scale=(5.2, 2.6, 5.8))
-            ball(1.5, fc.spark, at=(x - 1.4, -29.4, 51.6), detail=3)
+            fc.open(lambda: (ball(1, amber, at=(x, -27, 49.5), scale=(5.2, 2.6, 5.8)),
+                             ball(1.5, fc.spark, at=(x - 1.4, -29.4, 51.6), detail=3)))
         torus(30, 2.7, br, at=(0, 1, 27.6), scale=(1.12, 0.86, 1))
         set_gem(5.4, 6, rig.gem('am', '#FF9A1E', glow=0.7), pale, at=(1, -28.5, 27), claws=4)
         moss((-3, 2, 83), 27, 17, 3, n=60, mats=greens)
@@ -618,13 +640,13 @@ def sprite():
         # hair: one curl of crystal swept back
         for x, z, a, l, w, m in ((-15, 68, -46, 17, 5.4, glass2), (-8, 73, -26, 24, 6.4, glass), (2, 74, -6, 21, 6, glass2), (11, 72, 18, 15, 5, glass)):
             crystal(l, w, m, at=(x, 2, z), rot=(0, a, 0), tip=0.6)
-        torus(17.6, 1.4, gold, at=(0, -1.6, 68.6), rot=(12, 0, 0), scale=(1.02, 0.98, 1))
-        set_gem(3, 3.8, rig.gem('sun', '#FFC53F', glow=0.8), gold, at=(1, -19.4, 65.6), claws=0)
+        fc.above(lambda: (torus(17.6, 1.4, gold, at=(0, -1.6, 68.6), rot=(12, 0, 0), scale=(1.02, 0.98, 1)),
+                          set_gem(3, 3.8, rig.gem('sun', '#FFC53F', glow=0.8), gold, at=(1, -19.4, 65.6), claws=0)))
         for x in (-8.6, 9.6):
-            ball(1, deep, at=(x, -17.8, 57), scale=(6.6, 3.4, 8.8))
-            ball(1, eye, at=(x, -19.6, 54), scale=(5.0, 2.4, 5.2))
-            ball(2.1, fc.spark, at=(x - 2.0, -22, 60.6), detail=3)
-            ball(1.0, fc.spark, at=(x + 2.4, -22, 53), detail=3)
+            fc.open(lambda: (ball(1, deep, at=(x, -17.8, 57), scale=(6.6, 3.4, 8.8)),
+                             ball(1, eye, at=(x, -19.6, 54), scale=(5.0, 2.4, 5.2)),
+                             ball(2.1, fc.spark, at=(x - 2.0, -22, 60.6), detail=3),
+                             ball(1.0, fc.spark, at=(x + 2.4, -22, 53), detail=3)))
         for x in (-15.4, 16.6):
             ball(1, rig.material('bl', '#FF9FB0', rough=0.5, emit='#FF90A8', emit_strength=0.25), at=(x, -14.4, 49.5), scale=(3.0, 1.3, 1.8))
         fc.smile(0.6, -19.4, 48.4, 2.8, 0.9)
@@ -709,7 +731,7 @@ def automaton():
             a = math.pi / 2 + math.tau * i / 5
             rivet(pale, (22.5 * math.cos(a), -7.6, 79 + 22.5 * math.sin(a)), 1.7)
         for x in (-5.8, 6.8):
-            ball(1, light, at=(x, -11.8, 79.4), scale=(2.7, 1.6, 5.0))
+            fc.open(lambda: ball(1, light, at=(x, -11.8, 79.4), scale=(2.7, 1.6, 5.0)))
             tube([(x - 3.4, -12, 87), (x, -12.6, 88.6), (x + 3.4, -12, 87)], 0.75, pale, radii=[0.5, 1.1, 0.5])
         tube([(-2.4, -12.4, 71.4), (0.6, -12.8, 70), (3.6, -12.4, 71.4)], 0.85, light, radii=[0.5, 1.1, 0.5])
     with f.part('lids', (0, -13, 85)):
@@ -799,6 +821,38 @@ def note(name, box, joint=None, **more):
         os.replace(BOXES + '.new', BOXES)
 
 
+FACE = {'pip': 'body', 'sprocket': 'head', 'golem': 'body', 'sprite': 'head', 'automaton': 'head'}
+
+
+def shut(who, fig, samples):
+    """Shut eyes: the face itself without its open eyes, cut to a soft patch, and the lash line on it. Being the
+    same face in the same light it has no edge, whatever stands beside the eye."""
+    lids = fig.parts['lids']['objs']
+    kids = [k for o in lids for k in [o, *o.children_recursive]]
+    over = [o for o in kids if o.get('over')]
+    host = {o for p in fig.parts[FACE[who]]['objs'] for o in [p, *p.children_recursive]}
+
+    def see(who_, pad=9):
+        for o in bpy.context.scene.collection.objects:
+            if o.type not in ('MESH', 'CURVE'):
+                continue  # the lamps stay on
+            o.hide_render = o not in who_
+            o.visible_camera = True
+        return shoot(over, PX, samples, pad)
+    lash = {o for o in kids if o not in over}
+    img, left, top = see({o for o in host if not o.get('open')} | lash)
+    mask = see(set(over))[0].getchannel('A').filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.GaussianBlur(1.5))  # the open eye's own shade lies round it
+    above = [k for o in host if o.get('above') for k in (o, *o.children_recursive)]
+    if above:
+        band = see(set(above))[0].getchannel('A').filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.GaussianBlur(0.8))
+        # but never so much of it that the open eye looks out
+        eyes = see({o for o in host if o.get('open')})[0].getchannel('A').filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
+        mask = ImageChops.lighter(ImageChops.subtract(mask, band), eyes)
+    line = see(lash)[0].getchannel('A')
+    img.putalpha(ImageChops.darker(img.getchannel('A'), ImageChops.lighter(mask, line)))
+    return img, left, top
+
+
 def done(who, n):
     return os.path.exists(BOXES) and f'{who}_{n}' in json.load(open(BOXES))
 
@@ -810,8 +864,11 @@ def finals(who, only=(), samples=22):
         if only and n not in only and not (only[0] == 'rest' and not done(who, n)):
             continue
         show(fig, n)
-        img, left, top = shoot(part['objs'], PX, samples)
-        cut, box_ = trim(keyline(img), left, top, PX)
+        if n == 'lids':
+            cut, box_ = trim(*shut(who, fig, samples), PX)
+        else:
+            img, left, top = shoot(part['objs'], PX, samples)
+            cut, box_ = trim(keyline(img), left, top, PX)
         size = save(cut, f'buddy/{who}_{n}')
         note(f'{who}_{n}', box_, part['joint'])
         print('PART', who, n, cut.size, size, flush=True)
@@ -880,11 +937,22 @@ def effects():
     cone = np.clip(1 - off / (0.10 + 0.34 * along), 0, 1) ** 0.8 * np.clip(1.05 - along, 0, 1) ** 1.3 * np.clip(along * 14, 0, 1)
     beam = np.dstack([np.full((n, n), 255), np.full((n, n), 226), np.full((n, n), 140), (cone * 165)]).astype('uint8')
     painted('sprocket_beam', Image.fromarray(beam, 'RGBA'), [12, -84, 76, 76], (12, -84), 55)
-    # automaton: the trail of his star, a comet's tail bent round the tip of the baton
+    trail()
+
+
+def trail():
+    """Automaton: a comet's tail bent round the tip of the baton. Its head, round and soft, lies on the left,
+    16 degrees before the turn is full; the star flies over it, clockwise (TAIL in automaton.ts)."""
+    import numpy as np
     n = 200
     y, x = np.mgrid[0:n, 0:n] / n * 2 - 1
     r, a = np.hypot(x, y), (np.arctan2(y, x) + math.pi) / math.tau
-    ring = np.clip(1 - np.abs(r - 0.74) / (0.02 + 0.15 * a), 0, 1) * a ** 1.6
+    top = 1 - 16 / 360                       # where along the turn the head is
+    k = np.clip(a / top, 0, 1)
+    wide = 0.02 + 0.13 * k
+    past = np.maximum(0, a - top) * math.tau * 0.74   # beyond it the ring closes like a ball
+    off = np.hypot(r - 0.74, past) / wide
+    ring = np.clip(1 - off, 0, 1) ** 0.9 * k ** 1.7
     tail = np.dstack([np.full((n, n), 255), np.full((n, n), 232), (np.full((n, n), 150)), ring * 235]).astype('uint8')
     tip = [63.64, -85.34]  # his baton's, as `parts automaton` notes it
     painted('automaton_trail', Image.fromarray(tail, 'RGBA'), [round(tip[0] - 17.6, 2), round(tip[1] - 17.6, 2), 35.2, 35.2], tip, 60)
@@ -1172,6 +1240,8 @@ if __name__ == '__main__':
         finals(args[0], args[1:])
     elif what == 'effects':
         effects()
+    elif what == 'trail':
+        trail()
     elif what == 'ghosts':
         ghosts()
     elif what == 'hatch':

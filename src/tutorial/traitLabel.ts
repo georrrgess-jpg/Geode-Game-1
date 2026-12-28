@@ -19,7 +19,7 @@ const RULE: Record<RockTrait, string> = {
 };
 
 /** Seconds the ribbon stands: the rock lands in the first of them. */
-const STAYS = 2.4;
+const STAYS = 1.8;
 
 export interface TraitLabel {
   /** `stage` is null while something covers the bench. `told`: a tip says it for this rock, and one voice is enough. */

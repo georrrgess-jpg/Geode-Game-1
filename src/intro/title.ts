@@ -8,7 +8,7 @@ import { buddyReady, drawBuddyModule, type BuddyShow } from '../buddy/draw';
 import { drawBuddy } from '../render/buddyArt';
 import { sprite } from '../render/sprites';
 import type { Logo } from './logo';
-import { atX, atY, cupX, CUPS, drawBench, drawFar, MID, NEAR, shadowAt, type Room, type RoomLook } from './room';
+import { atX, atY, cupX, CUPS, drawBench, drawFar, HEART_CUP, MID, NEAR, shadowAt, type Room, type RoomLook } from './room';
 import { canvasOf, clamp, drawRays, easeIn, easeInOut, easeOut, easeOutBack, glow, hash, lerp, put, span, twinkle, type Ctx } from './scene';
 
 // ---------- Layout ----------
@@ -30,6 +30,8 @@ export interface TitleLayout {
 /** The letters fill this much of the logo's picture: from its middle up, and down. */
 const LOGO_UP = 0.262;
 const LOGO_DOWN = 0.222;
+/** The lower edge of the logo over the shelf; beside it, on a wide screen, there is only the edge of the screen. */
+export const logoFoot = (l: TitleLayout): number => (l.landscape ? -8 : l.logo.y + l.logo.w * LOGO_DOWN);
 
 export function titleLayout(r: Room): TitleLayout {
   const { w, h, unit: U } = r;
@@ -50,10 +52,11 @@ export function titleLayout(r: Room): TitleLayout {
     const lw = Math.min(w * 0.46, h * 0.98, (x - 10) * 2, 620);
     return { w, h, landscape, ...at, logo: { x, y: Math.max(h * 0.32, lw * LOGO_UP + 14), w: lw }, play: { x, y: Math.min(h * 0.78, h - 104), w: Math.min(300, x * 1.8), h: 76 } };
   }
-  const lw = Math.min(w * 0.86, 560, (h * 0.228) / (LOGO_UP + LOGO_DOWN));
+  // the great crystal stands on the shelf right under it, and wants its own air
+  const lw = Math.min(w * 0.86, 560, (h * (h < 600 ? 0.178 : 0.192)) / (LOGO_UP + LOGO_DOWN));
   return {
     w, h, landscape, ...at,
-    logo: { x: w / 2, y: Math.max(h * 0.026, 10) + lw * LOGO_UP, w: lw },
+    logo: { x: w / 2, y: Math.max(h * 0.016, 10) + lw * LOGO_UP, w: lw },
     play: { x: w / 2, y: Math.max(h * 0.79, rock.y + 54), w: Math.min(300, w - 40), h: 76 },
   };
 }
@@ -80,7 +83,11 @@ export function titlePictures(who: TitleWho): string[] {
 
 /** What stands in each cup of the shelf. */
 export const shelfOf = (who: TitleWho): (string | null)[] =>
-  Array.from({ length: CUPS }, (_, i) => (i === CUPS - 1 ? 'intro/title_heart' : who.best[i] ? `crystal/${who.best[i]}` : null));
+  Array.from({ length: CUPS }, (_, i) => {
+    if (i === HEART_CUP) return 'intro/title_heart';
+    const best = who.best[i < HEART_CUP ? i : i - 1];
+    return best ? `crystal/${best}` : null;
+  });
 
 /** A skin's still if it has one, then its old picture, then the hammer itself. */
 const hammerPicture = (who: TitleWho): HTMLImageElement | null =>

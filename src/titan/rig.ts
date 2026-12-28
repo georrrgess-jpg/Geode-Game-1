@@ -46,6 +46,8 @@ const HABIT = 6;
 const BLOW_OUT = 0.13;
 const BLOW_STAY = 0.07;
 const BLOW_BACK = 0.12;
+/** The fade of a blow that was stopped. */
+const BLOW_CUT = 0.06;
 const FALL = 1.7;
 const PROPS = 16;
 const LOOSE = /^loose\d/;
@@ -139,6 +141,7 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
   const shoulders = [find('armUpL'), find('armUpR')];
   const hands = [find('handL'), find('handR')];
   const iBlow = find('blow');
+  const iShadow = find('shadow');
   const iHead = find('head');
   const iBody = find('body');
   const iEyes = find('eyes');
@@ -170,8 +173,12 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
   let gazeX = 0;
   let gazeY = 0;
   let left = 6;
+  const restX = iBody >= 0 ? table.idleA[iBody * 5]! : 0;
   let blowLimb: 'L' | 'R' | 'both' | null = null;
   let blowAt = -1;
+  /** From here on the big hand fades and the striking hand is itself again; how long the fade takes. */
+  let blowEnd = 0;
+  let blowFade = BLOW_BACK;
   let shoveSide = 0;
   let shoveForce = 0;
   let shoveAt = -1;
@@ -198,9 +205,19 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
       const i = find(name);
       if (i >= 0 && cells[cell] && (rest > 0.9 || (i !== iMouth && i !== iEyes))) brief[i] = cell;
     },
-    prop: addProp,
+    // while both the hand and its great twin are drawn, the air makes do with one spark: a frame has its budget
+    prop(name: string, x: number, y: number, turn: number, scale: number, alpha: number): void {
+      if (!blowLimb || propCount === 0) addProp(name, x, y, turn, scale, alpha);
+    },
   };
+  /** Something stopped the blow: the big hand goes at once, or he would stand there without either. */
+  function endBlow(): void {
+    if (!blowLimb || clock >= blowEnd) return;
+    blowEnd = clock;
+    blowFade = BLOW_CUT;
+  }
   function setPose(p: DuelPose, time: number, how: Ease): void {
+    if (p === 'stagger' || p === 'dizzy') endBlow();
     from.set(now);
     pose = p;
     ms = time;
@@ -234,9 +251,8 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
 
   /** The big hand: from where the striking hand was to right before the player. */
   function drawBlow(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement | null, t: number): void {
-    const u = t - blowAt;
-    const out = Math.min(1, u / BLOW_OUT);
-    const back = Math.max(0, (u - BLOW_OUT - BLOW_STAY) / BLOW_BACK);
+    const out = Math.min(1, (Math.min(t, blowEnd) - blowAt) / BLOW_OUT);
+    const back = Math.min(1, Math.max(0, (t - blowEnd) / blowFade));
     const size = 0.5 + 0.75 * eased(out, 'in') - 0.6 * back;
     for (let h = 0; h < 2; h++) {
       if (blowLimb === (h ? 'L' : 'R')) continue;
@@ -323,8 +339,8 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
         put(i, !gone && value < k + 1 ? PLATES[k]!.crack : null);
       }
     },
-    blow(limb) { blowLimb = limb; blowAt = clock; },
-    shove(side, force) { shoveSide = side; shoveForce = force; shoveAt = clock; },
+    blow(limb) { blowLimb = limb; blowAt = clock; blowEnd = clock + BLOW_OUT + BLOW_STAY; blowFade = BLOW_BACK; },
+    shove(side, force) { endBlow(); shoveSide = side; shoveForce = force; shoveAt = clock; },
     prop: addProp,
     where(name, out) {
       const core = typeof name === 'number' ? body.cores[name] : undefined;
@@ -367,7 +383,7 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
       brief.fill(null);
       rest = pose === 'idleA' && t - idleSince > 0.5 ? Math.min(1, rest + dt * 3) : Math.max(0, rest - dt * 8);
       if (body.live && !still) body.live(t, call);
-      if (blowAt >= 0 && t - blowAt > BLOW_OUT + BLOW_STAY + BLOW_BACK) { blowLimb = null; blowAt = -1; }
+      if (blowAt >= 0 && t - blowEnd > blowFade) { blowLimb = null; blowAt = -1; }
       const breath = still ? 0 : Math.sin((t / BREATH) * Math.PI * 2);
       const late = still ? 0 : Math.sin((t / BREATH - 0.25) * Math.PI * 2);
       const pushed = shoveAt < 0 || still ? 0 : Math.max(0, 1 - (t - shoveAt) / 0.26);
@@ -431,10 +447,12 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
       ctx.translate(x, y);
       ctx.scale(h / 100, h / 100);
       ctx.imageSmoothingQuality = 'high';
+      // the weight on the floor goes along with the body, half as far
+      if (iShadow >= 0 && iBody >= 0) m[iShadow * 8 + 2] = m[iShadow * 8 + 2]! + (m[iBody * 8 + 2]! - restX) * 0.5;
       for (let j = 0; j < n; j++) {
         const i = layer[j]!;
         if (hidden[i] || i === iBlow) continue;
-        if (blowLimb && ((i === hands[0] && blowLimb !== 'R') || (i === hands[1] && blowLimb !== 'L'))) continue;
+        if (blowLimb && iBlow >= 0 && t < blowEnd && ((i === hands[0] && blowLimb !== 'R') || (i === hands[1] && blowLimb !== 'L'))) continue;
         part(ctx, sheet, i, 0, 0, 1);
       }
       drawFalling(ctx, sheet, t);

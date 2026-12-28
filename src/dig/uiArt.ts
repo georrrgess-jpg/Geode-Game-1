@@ -1,4 +1,4 @@
-/** Art and small helpers shared by the Deep Dig screen (art: art/dig.py). */
+/** Art and small helpers shared by the Deep Dig screen (art: art/dig.py, finds). */
 import { hammerVisual } from '../game/balance';
 import { spriteUrl } from '../render/sprites';
 import type { EquippedHammer, HammerVisual, SaveState } from '../shared/types';
@@ -6,9 +6,12 @@ import { formatNum } from '../shared/theme';
 import { coinIcon, gemIcon, lanternIcon } from '../ui/icons';
 import type { DigBossId, DigHaul, GearId, RelicId } from './types';
 
+/** One symbol, one picture: what the icon set already has is not drawn again for the mine. */
+const SAME: Record<string, string> = { 'relic-shield': 'icon/shield' };
+
 export const digUrl = (name: string): string => spriteUrl(`dig/${name}`) ?? '';
 export const digImg = (name: string, cls = 'ico'): string =>
-  `<img class="${cls}" src="${digUrl(name)}" alt="" draggable="false">`;
+  `<img class="${cls}" src="${SAME[name] ? spriteUrl(SAME[name]) ?? '' : digUrl(name)}" alt="" draggable="false">`;
 /** The look of the hammer doing the digging; the plain one looks as its level has made it. */
 export const hammerLook = (s: Readonly<SaveState>, hammer: string = s.equippedHammer): HammerVisual =>
   hammerVisual(s.hammerLevel, hammer as EquippedHammer);
@@ -50,7 +53,7 @@ const RELIC_ART: Record<string, string> = {
 };
 export const relicImg = (id: RelicId, cls = 'ico'): string => digImg(`relic-${RELIC_ART[id] ?? 'gem'}`, cls);
 
-const GEAR_ART: Record<Exclude<GearId, 'lamp'>, string> = { picks: 'pick', satchel: 'relic-shield', rope: 'relic-rope', assay: 'relic-scales' };
+const GEAR_ART: Record<Exclude<GearId, 'lamp'>, string> = { picks: 'pick', satchel: 'satchel', rope: 'relic-rope', assay: 'relic-scales' };
 export const gearArt = (id: GearId): string => (id === 'lamp' ? lanternIcon() : digImg(GEAR_ART[id]));
 
 /** Coins, gems and ore as pills; zero entries are left out unless `all`. */

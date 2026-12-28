@@ -7,7 +7,7 @@
  */
 import { sprite } from '../render/sprites';
 import type { Logo } from './logo';
-import { atX, atY, cupX, CUPS, drawBench, drawFar, NEAR, shadowAt, type Room } from './room';
+import { atX, atY, cupX, drawBench, drawFar, HEART, HEART_CUP, heartSize, NEAR, shadowAt, type Room } from './room';
 import {
   clamp, drawRays, easeIn, easeInOut, easeOut, easeOutBack, easeSine, glow, hash, lerp, put, RAYS_COOL, span, TAU, twinkle, type Ctx,
 } from './scene';
@@ -490,6 +490,22 @@ function drawOpened(ctx: Ctx, s: Stone, r: Room, f: FilmFrame): void {
   }
 }
 
+/** Five slivers side by side in one picture, and how wide each is. */
+const SLIVERS = 5;
+const SLIVER = 112;
+
+/** A gleam that runs over the crystal's face from the foot to the tip. */
+function drawSweep(ctx: Ctx, x: number, y: number, size: number, k: number): void {
+  if (k <= 0 || k >= 1) return;
+  const a = Math.sin(k * Math.PI);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const at = y + size * (0.3 - 0.62 * k);
+  glow(ctx, x + size * (0.1 - 0.16 * k), at, size * 0.24, '255,244,214', 0.75 * a, 0.45);
+  twinkle(ctx, x - size * 0.05, at - size * 0.04, size * 0.22 * a, '#FFFFFF', a);
+  ctx.restore();
+}
+
 /** The crystal of the great geode: it rises, sheds the slivers that become the logo, and goes to its place on the shelf. */
 export function drawHeart(ctx: Ctx, s: Stone, r: Room, l: TitleLayout, f: FilmFrame): void {
   const img = sprite('intro/title_heart');
@@ -500,17 +516,21 @@ export function drawHeart(ctx: Ctx, s: Stone, r: Room, l: TitleLayout, f: FilmFr
   const home = easeInOut(span(age, 1.4, 1.95));
   if (home >= 1) return;
   const midY = s.y - R * (0.1 + 0.55 * rise);
-  const cupY = atY(r, r.shape.cups[2]) - r.unit * 0.3;
-  const hx = lerp(x, cupX(r, CUPS - 1), home);
+  // it lands exactly as the title will show it: same size, foot on the shelf
+  const there = heartSize(r, f.under);
+  const cupY = atY(r, r.shape.cups[2]) - there * (HEART.foot - 0.5);
+  const hx = lerp(x, cupX(r, HEART_CUP), home);
   const hy = lerp(midY, cupY, home) - Math.sin(home * Math.PI) * r.unit * 0.5;
-  const size = lerp(R * 1.75 * rise, r.unit * 0.68, home);
+  const size = lerp(R * 1.25 * rise, there, home);
   const pulse = 1 + 0.05 * Math.sin(age * 9) * (1 - home);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   glow(ctx, hx, hy, size * 0.6, '110,240,215', 0.5 * (1 - home * 0.6));
   ctx.restore();
-  put(ctx, img, hx, hy, size * pulse, size * pulse, Math.sin(age * 2) * 0.05 + home * TAU);
+  put(ctx, img, hx, hy, size * pulse, size * pulse, Math.sin(age * 2) * 0.05 * (1 - home));
+  drawSweep(ctx, hx, hy, size, span(age, 0.55, 1.1));
   // slivers fly up and gather where the letters will stand
+  const slivers = sprite('intro/film_slivers');
   for (let i = 0; i < 16; i++) {
     const t = span(age, OPEN.shards - 0.25 + (i % 5) * 0.035, OPEN.logo + 0.12 + (i % 4) * 0.05);
     if (t <= 0 || t >= 1) continue;
@@ -521,7 +541,13 @@ export function drawHeart(ctx: Ctx, s: Stone, r: Room, l: TitleLayout, f: FilmFr
     const ty = l.logo.y + (i % 2 ? 0.11 : -0.13) * l.logo.w;
     const px = lerp(x, tx, e) + Math.cos(a) * out;
     const py = lerp(midY, ty, e) + Math.sin(a) * out * 0.5;
-    put(ctx, img, px, py, R * (0.3 + 0.2 * Math.sin(t * Math.PI)), undefined, a + t * 5);
+    if (!slivers) continue;
+    const big = R * (0.26 + 0.2 * hash(i + 21)) * (0.7 + 0.5 * Math.sin(t * Math.PI));
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(a + t * (i % 2 ? 4 : -3.4));
+    ctx.drawImage(slivers, (i % SLIVERS) * SLIVER, 0, SLIVER, SLIVER, -big / 2, -big / 2, big, big);
+    ctx.restore();
   }
 }
 
