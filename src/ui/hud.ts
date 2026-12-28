@@ -448,6 +448,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   /** The purse waits no longer than this for its line: a player who strikes without a pause leaves no quiet moment.
    *  Time behind a menu or a scene does not count, as the line could not be read there. */
   const GOAL_HOLD = 8;
+  /** What was just bought answers first (upgradeShow.ts): a goal it finished keeps still this long. */
+  const AFTER_BUY_MS = 850;
+  let boughtAt = -1e9;
 
   function goalPaid(rewards: readonly Reward[]): void {
     if (!goalNews.titles.length) return;
@@ -459,12 +462,17 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       if (!drawers.kind && (r.kind === 'coins' || r.kind === 'gems')) goalNews[r.kind] += r.amount;
     }
     goalNews.age = 0;
+    if (performance.now() - boughtAt >= AFTER_BUY_MS) showGoal();
+  }
+
+  function showGoal(): void {
     const [first] = goalNews.titles;
     objective.paid({ title: goalNews.titles.length > 1 ? `${goalNews.titles.length} goals` : first!, icon: goalNews.icon, rewards: goalNews.prizes.map((p) => ({ ...p })) });
   }
 
   /** The rock lies still: the prize leaves the goal bar for its purse, which counts up when it arrives. */
   function tellGoal(): void {
+    showGoal();
     const from = centreIn(root, objective.told());
     for (const p of goalNews.prizes) {
       if (p.kind === 'coins') flyIcons(fxLayer, from, centreIn(root, coinIco), coinIcon(), 6);
@@ -853,7 +861,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       if (goalNews.age > GOAL_HOLD || drawers.kind) goalNews.coins = goalNews.gems = 0;
       // a scene about to start goes first, or it would cover the bar halfway through its line
       const quiet = view.phase === 'IDLE' && !root.hasAttribute('data-reveal-pending');
-      if (goalNews.titles.length && !unseen && (quiet || goalNews.age > GOAL_HOLD)) tellGoal();
+      if (goalNews.titles.length && !unseen && (quiet || goalNews.age > GOAL_HOLD) && performance.now() - boughtAt >= AFTER_BUY_MS) tellGoal();
       roll(coins, Math.max(0, s.coins - aloft.coins - goalNews.coins), dt);
       roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems), dt);
     }
@@ -912,7 +920,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       // the sheet and the reward windows tell it themselves
       case 'upgrade':
-        if (!inMenu && !fromReward) dock.show.bought(e.kind);
+        if (!inMenu && !fromReward) {
+          boughtAt = performance.now();
+          dock.show.bought(e.kind);
+        }
         break;
       case 'milestone':
         if (!inMenu && !fromReward) dock.show.prize(e.kind);

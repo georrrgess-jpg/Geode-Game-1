@@ -10,7 +10,7 @@ import { inArc, type RecutDialState } from '../game/dialState';
 import type { Stage } from '../shared/layout';
 import { displayFont, formatNum } from '../shared/theme';
 import type { CrystalDef, GameEvent, RenderView } from '../shared/types';
-import { drawSpecimenSprite } from './crystalArt';
+import { drawSpecimenSprite, specimenArrived } from './crystalArt';
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { bakeGlyphs, drawFigures, figuresWidth } from './fxGold';
 import { clamp, easeInOut, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
@@ -645,7 +645,9 @@ function draw(ctx: Ctx, stage: Stage, view: RenderView, dpr: number): void {
   const D = inDisc(R);
   const c = getCrystal(s.id);
   const size = stoneSize(R);
-  finish(); // (all of it has been painted by now, unless the choice was made at once)
+  // all of it has been painted by now, unless the choice was made at once: then the offer never planned these stones
+  if (s.on && s.result === null) getReady(view, stage);
+  finish();
   const d = view.recut as RecutDialState | null;
   const { result, resultT: u, made } = s;
   const won = result === 'win';
@@ -809,10 +811,12 @@ function getReady(view: RenderView, stage: Stage): void {
   if (!s.id || lastDpr <= 0) return;
   const size = stoneSize(placeOf(stage).R);
   const made = view.recutStage?.made ?? 0;
-  const key = `${s.id}|${view.geode.id}|${made}|${size}|${lastDpr}`;
+  // (a picture that comes late paints the stones once more)
+  const art = specimenArrived(getCrystal(s.id));
+  const key = `${s.id}|${view.geode.id}|${made}|${size}|${lastDpr}|${art}`;
   if (key !== ready) {
     // after a clean cut the stone on show is already painted: only the other one changes
-    const next = made > 0 && ready === `${s.id}|${view.geode.id}|${made - 1}|${size}|${lastDpr}`;
+    const next = made > 0 && ready === `${s.id}|${view.geode.id}|${made - 1}|${size}|${lastDpr}|${art}`;
     odd = next && !odd;
     ready = key;
     readyFor = made;

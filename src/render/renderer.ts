@@ -54,7 +54,7 @@ import { holdStones } from './fxImpact';
 import { Rehearsal, silentContext } from './rehearsal';
 import { Vfx } from './vfx';
 import { layers, stageTaken } from './layers';
-import { benchHeat, benchHop, benchLift, benchSwing } from './upgradeAnswer';
+import { benchHeat, benchHop, benchGrow, benchLift, benchPush, benchSwing } from './upgradeAnswer';
 import './fxFrenzy';
 import { drawMegaHill, megaLift, megaScale } from './fxMega';
 import './fxStreak';
@@ -483,7 +483,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       pose.angle = lerp(pose.angle, 0.05, tuck);
     }
     if (deniedAge < 0.4) pose.angle += Math.sin(deniedAge * 42) * 0.13 * (1 - deniedAge / 0.4);
-    if (!swinging) pose.y -= benchLift(); // Power was bought
+    if (!swinging) {
+      // Power was bought
+      pose.x -= benchPush();
+      pose.y -= benchLift();
+    }
     return pose;
   }
 
@@ -984,7 +988,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       setForged(forgeStep(view, view.equippedHammer));
       skinBench(k, !view.split);
-      const inHand = { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric, alpha: near };
+      const long = poseLength(k, pose) * (1 - 0.32 * tuck) * (view.swing && !view.swing.isAuto ? 1 : benchGrow());
+      const inHand = { ...pose, length: long, electric, alpha: near };
       const found = !!reveal && !!view.split && !reveal.miss && !view.recut && (rankOf(reveal) >= 1 || !!reveal.twin)
         && view.split.t > reveal.hold + beatOf(reveal).alone / 1000 - 0.06;
       const aside = stepAside(found && !!wornSkin(), !!view.swing, clock, reduced);
@@ -992,7 +997,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (aside) drawAside(ctx, visual, inHand, clock, stage, layout);
         else drawStageHammer(ctx, visual, inHand, clock);
       }
-      if (near > 0) benchHeat(ctx, pose, poseLength(k, pose) * (1 - 0.32 * tuck));
+      if (near > 0) benchHeat(ctx, pose, long);
       // the worn skin's own burst where the head landed
       if (impactAge >= SKIN_ON_TOP && impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') skinImpact();
       // a breath before a Mythic there is only the outline of rock and hammer
