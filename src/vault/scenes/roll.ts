@@ -8,13 +8,15 @@ import { el } from '../../ui/dom';
 import { createFx } from '../fx';
 import { art, img } from '../uiArt';
 import { SKIN_RARITIES, type SkinRarity } from '../types';
-import { canvas, REST, restPicture, tintSeam } from './_shell';
+import { canvas, EMBER, GOLD, REST, restPicture, tintSeam } from './_shell';
 import type { ScenePlayer, SceneStage } from './types';
 
 /** From the tap to the moment the scene takes over, by rarity. */
 export const ROLL_SECONDS = [1, 1.15, 1.3, 1.5, 1.7, 2] as const;
 /** The light of each step. A Common is lit too: warm and pale. */
-export const SEAM = ['#ffe9c4', '#3f9dff', '#b05cf5', '#ffb62e', '#7fe6ff', '#ff4a3d'] as const;
+export const SEAM = ['#ffe9c4', '#3f9dff', '#b05cf5', '#ffb62e', '#7fe6ff', EMBER] as const;
+/** What each seam throws on the things around it. */
+export const GLOW = [...SEAM.slice(0, 5), GOLD];
 
 /** How far the round door swings out, in degrees. */
 export const OPEN_WIDE = 72;
@@ -89,7 +91,7 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
   const steps = stepTimes(tier);
   const { ctx, u } = s;
   const fx = createFx(ctx);
-  fx.warm([...SEAM.slice(0, tier + 1), '#ffffff', '#ffd27a', '#ffb347', '#140702', '#c9b79c']);
+  fx.warm([...SEAM.slice(0, tier + 1), GLOW[tier]!, '#ffffff', '#ffd27a', '#ffb347', '#140702', '#c9b79c']);
   const rest = restPicture();
   const frames = sprite('vault/roll_geode');
   const seams = sprite('vault/roll_seam');
@@ -98,6 +100,8 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
   const SIDE = Math.min(480, Math.round(REST * u * Math.min(2, window.devicePixelRatio || 1)));
   const tinted = canvas(SIDE, SIDE, () => undefined);
   const tint = tinted.getContext('2d');
+  // the rarest seam is many layers deep, and comes on only when the stone stands still: painted beforehand
+  const charged = tier === 5 && still ? canvas(SIDE, SIDE, (c) => tintSeam(c, still, SIDE, EMBER)) : null;
   let shown = '';
   let step = -1;
   let since = 9;
@@ -126,6 +130,7 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
     const y = s.y + (ground - 100 * zoom + 5 * zoom - hop) * u;
     const size = REST * zoom * u;
     const color = SEAM[Math.max(0, step)]!;
+    const glow = GLOW[Math.max(0, step)]!;
     // the colour of a step is there at once; only the first light has to wake
     const lit = step > 0 ? 1 : step === 0 ? clamp01(since / 0.07) : 0;
     const pulse = step >= 0 ? Math.pow(clamp01(1 - since / 0.22), 2) : 0;
@@ -150,8 +155,9 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
     fx.glow(x, s.y + (ground - 2) * u, size * 0.5, '#140702', 0.8, 0.24);
     if (lit) {
       ctx.globalCompositeOperation = 'lighter';
-      fx.glow(x, s.y + ground * u, size * (0.8 + 0.3 * pulse), color, (0.34 + 0.3 * pulse) * lit, 0.28);
-      fx.glow(x, y, size * (0.72 + 0.25 * pulse), color, (0.32 + 0.4 * pulse) * lit);
+      fx.glow(x, s.y + ground * u, size * (0.8 + 0.3 * pulse), glow, (0.34 + 0.3 * pulse) * lit, 0.28);
+      if (step === 5) fx.glow(x, y, size * (1.05 + 0.3 * pulse), EMBER, 0.5 + 0.3 * pulse);
+      fx.glow(x, y, size * (0.72 + 0.25 * pulse), glow, (0.32 + 0.4 * pulse) * lit);
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalAlpha = alpha;
@@ -173,9 +179,10 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
     }
     last = turn;
     if (lit && (resting ? still : seams)) {
-      light(resting ? -1 : cell, color);
+      const own = step === 5 && resting ? charged : null;
+      if (!own) light(resting ? -1 : cell, color);
       ctx.globalAlpha = lit;
-      ctx.drawImage(tinted, x - half, y - half, size, size);
+      ctx.drawImage(own ?? tinted, x - half, y - half, size, size);
     }
     ctx.restore();
 

@@ -7,6 +7,8 @@ import type { HammerVisual } from '../shared/types';
 import { skinById } from '../vault/catalog';
 import { wornSkin } from '../vault/skinArt';
 import { SKIN_META } from '../vault/skinMeta';
+import { skinModule } from '../vault/skins';
+import type { SkinMeta } from '../vault/skins/_kit';
 import { clamp, disc, easeInCubic, easeInOut, easeOutBack, easeOutCubic, lerp, poly, sparkle, TAU, type Ctx } from './fxMath';
 
 export interface Grip {
@@ -35,6 +37,8 @@ const BACK_ANGLE = 0.6;
 /** At rest the head leans away from the rock. */
 const REST_ANGLE = 0.11;
 const REST_SCALE = 0.7;
+/** A skin waits larger than a plain hammer: it is worn to be seen, even if its rim passes before the rock. */
+const SKIN_REST = 1.25;
 /** Drawn size at the top of the bounce, next to the size of the blow. */
 const RECOIL_SCALE = 0.86;
 /** Half the length and half the thickness of a head, as shares of the hammer's length. */
@@ -72,8 +76,7 @@ const PLAIN: Bulk = { long: 0.96, wide: 0.88, right: 0.5, high: 0.3 };
 /** The finer skins are drawn bigger (skinArt.ts, STAGE_SIZE). */
 const SIZE = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12, PRIMORDIAL: 1.25 };
 
-function bulkOf(id: string | null): Bulk {
-  const meta = id ? SKIN_META[id] : undefined;
+function bulkOf(id: string | null, meta: SkinMeta | undefined = id ? SKIN_META[id] : undefined): Bulk {
   if (!id || !meta) return PLAIN;
   const size = SIZE[skinById(id)?.rarity ?? 'COMMON'] / 100;
   const box = meta.parts.head ?? meta.parts.body;
@@ -129,13 +132,17 @@ function tune(keys: Tuned, skin: string | null): void {
   // Waiting upright between the rock and the edge of the screen, its foot just over the meter.
   const gap = width - 6 - (geode.x + geode.r * 0.96);
   const foot = Math.min(geode.y + geode.r * 1.18, bar.y - bar.h * 0.25 - 2);
-  let R = full * clamp(gap / (bulk.wide * full), 0.34, REST_SCALE);
-  if (pivot.x + bulk.right * R > width - SIDE_WIDTH) {
+  // (a few old skins swing as if they were a plain hammer; waiting, they take their true room)
+  const held = bulkOf(skin, skin ? skinModule(skin)?.meta : undefined);
+  let R = full * clamp(gap / (held.wide * full), 0.34, REST_SCALE) * (skin ? SKIN_REST : 1);
+  // a low stage: no crest goes under the header
+  if (skin) R = Math.min(R, (foot - stage.y - 4) / (HEAD + held.high + POMMEL));
+  if (pivot.x + held.right * R > width - SIDE_WIDTH) {
     // the vault hangs over it here: a tall crown has to fit in below
-    R = Math.min(R, Math.max(full * 0.34, (foot - stage.y - cornerFoot(stage)) / (HEAD + bulk.high + POMMEL)));
+    R = Math.min(R, Math.max(full * 0.34, (foot - stage.y - cornerFoot(stage)) / (HEAD + held.high + POMMEL)));
   }
   keys.restLength = R;
-  const headX = Math.min(pivot.x + full * 0.14, width - 6 - Math.max(bulk.right, faceShare + 0.02) * R);
+  const headX = Math.min(pivot.x + full * 0.14, width - 6 - Math.max(held.right, faceShare + 0.02) * R);
   const gripY = foot - POMMEL * R;
   headAt(keys.rest, headX, gripY - Math.cos(REST_ANGLE) * R * HEAD, REST_ANGLE, R);
   keys.rest.length = R;

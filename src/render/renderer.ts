@@ -35,7 +35,8 @@ import { payHeight } from './fxPay';
 import { EDGE } from './meterArt';
 import { wordBox } from './fxShowcase';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setStrain, type Strain } from './geodeRenderer';
-import { drawSkinImpact, drawStageHammer, setSkinMood, skinOwnsTrail } from '../vault/skinArt';
+import { drawSkinImpact, drawStageHammer, setSkinMood, setSkinTint, skinOwnsTrail, wornSkin } from '../vault/skinArt';
+import { BENCH_SECONDS, commonShare, drawLadderBench, type Bench } from '../vault/skinLadder';
 import { hammerDesign } from './hammerRenderer';
 import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
@@ -72,6 +73,8 @@ const DEFER_MAX = 12;
 const AWAY_AFTER = 6;
 /** How long after a blow the worn skin's burst is still asked to draw. */
 const SKIN_IMPACT = 1.5;
+/** For its first moment that burst is on top of the stone's chips and sparks. */
+const SKIN_ON_TOP = 0.18;
 /** Seconds in which the gold of Gold Fever comes up, once it is painted, and goes. */
 const GOLD_IN = 0.28;
 const GOLD_OUT = 0.5;
@@ -442,6 +445,33 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     return pose;
   }
 
+  /** The skin's own burst where the head landed. */
+  function skinImpact(): void {
+    ctx.save();
+    drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r * 0.6);
+    ctx.restore();
+  }
+  const bench: Bench = { x: 0, y: 0, r: 0, hitX: 0, hitY: 0, benchY: 0, footX: 0, footY: 0 };
+  /** What the blows of a finer skin leave under the hammer. */
+  function skinBench(k: SwingKeys, shut: boolean): void {
+    const { geode, hammer } = stage;
+    const length = k.rest.length ?? k.restLength;
+    Object.assign(bench, geode);
+    bench.hitX = hammer.impact.x;
+    bench.hitY = hammer.impact.y;
+    bench.benchY = stage.benchY;
+    bench.footX = k.rest.x - Math.sin(k.rest.angle) * length * 0.27;
+    bench.footY = k.rest.y + length * 0.25;
+    drawLadderBench(ctx, wornSkin(), bench, lastHitGrade === 'MISS' ? BENCH_SECONDS : impactAge, clock, shut, reduced);
+  }
+  /** The white star of a contact makes way for that burst: set while onImpact runs. */
+  let starShare = 1;
+  const contactStar = vfx.burst.bind(vfx);
+  vfx.burst = (x, y, size, color) => {
+    const share = color === '#FFFFFF' ? starShare : 1;
+    if (share > 0) contactStar(x, y, size * share, color);
+  };
+
   const scene: Scene = {
     vfx,
     get stage() { return stage; },
@@ -766,7 +796,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     for (const l of layers) l.drawBack?.(ctx, view, stage, layout);
     vfx.drawRays(ctx);
     if (lit && view.split) drawBreakBack(ctx, stage, lit, view.split.t, reduced);
+    // (the common ring steps back behind the burst of a worn skin)
+    ctx.globalAlpha = commonShare(wornSkin());
     drawBlowRing(ctx, stage, clock - blowAt - 0.11, blowTint, reduced);
+    ctx.globalAlpha = 1;
     if (exit) {
       setStrain(null);
       drawExit(ctx, stage, exit, reduced);
@@ -881,13 +914,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           }, clock);
         }
       }
+      skinBench(k, !view.split);
       drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
       // the worn skin's own burst where the head landed
-      if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
-        ctx.save();
-        drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r * 0.6);
-        ctx.restore();
-      }
+      if (impactAge >= SKIN_ON_TOP && impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') skinImpact();
       // nothing stands in front of the find
       if (reveal && view.split) {
         drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
@@ -895,6 +925,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
     }
     vfx.drawParticles(ctx);
+    if (!taken && impactAge < SKIN_ON_TOP && lastHitGrade !== 'MISS') skinImpact();
 
     // instruments stay steady
     ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -1067,12 +1098,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
             blowTint = e.grade === 'GOOD' ? '#FFFFFF' : GRADE_COLOR[e.grade];
             cometTrail(view);
           }
+          starShare = e.isAuto ? 1 : commonShare(wornSkin());
           onImpact(scene, e);
+          starShare = 1;
           return;
         case 'split':
           scene.last.auto = e.result.isAuto;
           scene.last.fever = e.result.fever;
           scene.last.golden = view.geode.isGolden;
+          if (!e.result.isAuto) setSkinTint(getCrystal(e.result.crystalId).color);
           stagedFor(e.result);
           reveal = {
             rarity: e.result.rarity,
