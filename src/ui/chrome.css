@@ -331,6 +331,8 @@
   color: var(--cream);
   animation: toast-in 0.24s var(--ease-land) both;
 }
+/* a line that leads somewhere: as tall as a finger */
+.toast.is-door { min-height: 44px; pointer-events: auto; cursor: pointer; }
 /* the place plate, a rock's name and a tip chip step out of the band meanwhile */
 #shell:has(.tut-card) .trait-sign,
 #shell[data-toast] :is(.trait-tag, .trait-sign),
