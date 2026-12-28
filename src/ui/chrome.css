@@ -301,6 +301,7 @@
   pointer-events: none;
 }
 .objective.is-act .obj-top small { color: #fff4b8; }
+.objective.is-act .obj-top b { color: #fff4b8; text-shadow: var(--outline-sm); }
 .objective[data-kind='claim'] .goal-face {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.08) 46%, transparent 48%),
     linear-gradient(180deg, #37d883, #13a05c 60%, #0a7040);
