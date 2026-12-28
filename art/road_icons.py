@@ -649,6 +649,166 @@ def bench(m):
     lathe([(9, 0), (9, 1.5), (5, 3)], m.gold, at=(-36, 12, 48), sides=28)
 
 
+# The five benches a player can earn (src/data/catalog.ts ERAS 1 to 5): one set of feet, each with its own wood or
+# stone and one thing at the back that gives it its own outline. The woods are those of art/workshops.py.
+def _bench_wood(dark, light, axis='x'):
+    return L.wood(dark, light, axis, 0.7)
+
+
+def _bench_marble(a, b):
+    return L.mottled(rig.material('slab', a, rough=0.2, coat=0.6), a, b, scale=1.5, lo=0.44, hi=0.56)
+
+
+def _bench_body(m, top, front, face, knob, trim, cabinet):
+    """Planks on four legs, or a slab on a cabinet; the top ends at 48."""
+    if cabinet:
+        box(90, 36, 34, front, at=(0, 0, 23), bevel=1.6)
+        box(94, 40, 6, trim, at=(0, 0, 3), bevel=1.2)
+        for x in (-22, 22):
+            for z, h in ((30, 13), (14, 11)):
+                box(40, 3, h + 2.4, trim, at=(x, -18, z), bevel=0.8)
+                box(37, 4, h, face, at=(x, -18.6, z), bevel=0.8)
+                knob(x, z)
+        box(102, 46, 8, top, at=(0, 0, 44), bevel=2)
+        box(103, 47, 2.4, trim, at=(0, 0, 40), bevel=0.8)
+    else:
+        for x in (-37, 37):
+            for y in (-17, 17):
+                box(10, 10, 40, front, at=(x, y, 20), bevel=1.6)
+                box(11.5, 11.5, 5, trim, at=(x, y, 2.5), bevel=1)
+        box(80, 32, 5, front, at=(0, 0, 12), bevel=1.4)
+        box(66, 31, 14, front, at=(0, 0, 33), bevel=1.4)
+        for x in (-17, 17):
+            box(29, 3, 11, face, at=(x, -17, 33), bevel=1)
+            knob(x, 33)
+        for i in range(3):
+            box(100, 15, 8, top, at=(0, -15.4 + i * 15.4, 44), bevel=1.6)
+        box(101, 3, 5, trim, at=(0, -23.6, 44), bevel=1)
+
+
+def _worked_rock(m, x=0, y=-4, k=1.0, gem=None):
+    lathe([(15 * k, 0), (15 * k, 3), (12 * k, 5)], m.gold, at=(x, y, 48), sides=32)
+    r = ball(13 * k, m.slate, at=(x, y, 48 + 12 * k), detail=2, scale=(1.05, 0.95, 0.88))
+    r.data.shade_flat()
+    for i in range(5):
+        a = i / 5 * TAU
+        L.crystal((15 if i else 19) * k, 4.4 * k, gem or m.cyan, at=(x + math.cos(a) * 3.8 * k, y - 4 * k + math.sin(a) * 2.6 * k, 48 + 17 * k),
+                  rot=(math.degrees(math.sin(a)) * -0.4 + 12, math.degrees(math.cos(a)) * 0.4, 0))
+
+
+def _bench_hammer(m, x, y, turn=24, k=1.0):
+    g = group([cyl(2.8 * k, 34 * k, m.walnutz, at=(0, 0, 0)), cyl(7 * k, 21 * k, m.gold, at=(0, 0, 17 * k), rot=(0, 90, 0), bevel=1.4)])
+    g.location, g.rotation_euler = V(x, y, 48 + 6 * k), (math.radians(90), math.radians(-14), math.radians(turn))
+
+
+@prize
+def bench1(m):
+    """Oak Workbench: light oak, iron knobs, a vice and a few trusty tools."""
+    oak, front = _bench_wood('#A8621C', '#ECAA54'), _bench_wood('#7A3410', '#B8622A', 'z')
+    _bench_body(m, oak, front, _bench_wood('#8A3E14', '#CC7634'), lambda x, z: ball(3.2, m.steel, at=(x, -20, z)), m.iron, False)
+    _worked_rock(m, 4, -2)
+    _bench_hammer(m, 35, -8)
+    box(16, 14, 12, m.iron, at=(-36, -14, 53), bevel=1.6)
+    box(5, 18, 18, m.steel, at=(-29, -14, 57), bevel=1.4)
+    box(5, 18, 18, m.steel, at=(-43, -14, 57), bevel=1.4)
+    cyl(2, 26, m.gold, at=(-36, -24, 53), rot=(0, 90, 0))
+    lathe([(8, 0), (9, 14), (8.4, 14), (7, 2)], m.leather, at=(-22, 14, 48), sides=28)
+    for x, h, mat_ in ((-25, 24, m.steel), (-20, 30, m.gold), (-17, 22, m.garnet)):
+        cyl(1.9, h, m.walnutz, at=(x, 14, 48 + h / 2 + 4))
+        ball(3.6, mat_, at=(x, 14, 48 + h + 6), scale=(0.8, 0.8, 1.3))
+
+
+@prize
+def bench2(m):
+    """Brass Pegboard: red wood, brass, a board of tools behind it and a desk lamp."""
+    red, front = _bench_wood('#7E2C0C', '#D0682C'), _bench_wood('#481408', '#8C3216', 'z')
+    _bench_body(m, red, front, _bench_wood('#581A0A', '#A03C1A'),
+                lambda x, z: tube([(x - 6, -19, z + 1.5), (x - 4, -22, z - 2), (x + 4, -22, z - 2), (x + 6, -19, z + 1.5)], 1.5, m.gold), m.gold, False)
+    box(96, 4, 50, m.gold, at=(0, 21, 74), bevel=1.6)
+    box(89, 4, 43, m.felt, at=(0, 19.4, 74), bevel=1)
+    for x in (-36, -12, 12, 36):
+        for z in (60, 88):
+            ball(1.7, m.pale, at=(x, 17, z))
+    g = group([cyl(2.6, 26, m.woodz), cyl(6, 17, m.steel, at=(0, 0, 13), rot=(0, 90, 0), bevel=1.2)])
+    g.location, g.rotation_euler = V(-26, 14, 75), (0, math.radians(10), 0)
+    tube([(-4, 14, 90), (-8, 14, 80), (-4, 14, 70), (2, 14, 62)], 1.8, m.steel)
+    tube([(-4, 14, 90), (2, 14, 80), (-3, 14, 70), (-9, 14, 62)], 1.8, m.steel)
+    torus(7, 1.8, m.pale, at=(18, 14, 84), rot=(90, 0, 0))
+    _worked_rock(m, -4, -6)
+    _bench_hammer(m, -34, -10, 160, 0.9)
+    cyl(2.6, 40, m.gold, at=(38, 6, 68))
+    tube([(38, 6, 87), (36, 2, 96), (28, -3, 97), (24, -5, 91)], 2.4, m.gold)
+    lathe([(14, 0), (12, 5), (4, 13), (2.5, 15)], m.ruby, at=(24, -5, 77), sides=40)
+    ball(6, L.glow('#FFD778', 2.4), at=(24, -5, 77))
+    lathe([(9, 0), (9, 1.5), (5, 3)], m.gold, at=(38, 6, 48), sides=28)
+
+
+@prize
+def bench3(m):
+    """Velvet Jeweler Mat: mahogany and gold, gem knobs, a red mat with teal corners, a great loupe."""
+    top, front = _bench_wood('#5C160E', '#A83C22'), _bench_wood('#36080A', '#78201A')
+    gems = iter((m.teal, m.teal, m.ember, m.ember))
+    _bench_body(m, top, front, _bench_wood('#4A0E0C', '#8E2A1E'), lambda x, z: L.set_gem(3.6, 3.6, next(gems), m.pale, at=(x, -21, z)), m.gold, True)
+    box(74, 36, 2.6, m.gold, at=(0, -2, 48.6), bevel=1)
+    box(70, 32, 3, m.ruby, at=(0, -2, 49.4), bevel=1)
+    for x in (-31, 31):
+        for y in (-14, 10):
+            ball(3.4, m.gold, at=(x, y, 51))
+    brilliant(15, m.cyan, at=(-2, -4, 50))
+    brilliant(7, m.garnet, at=(-22, -10, 50))
+    brilliant(7, m.emerald, at=(17, -12, 50))
+    lathe([(11, 0), (11, 2), (5, 5), (3, 8)], m.gold, at=(38, 8, 48), sides=32)
+    tube([(38, 8, 54), (40, 8, 74), (32, 4, 90), (20, 0, 94)], 2.6, m.gold)
+    torus(15, 2.8, m.gold, at=(8, -2, 92), rot=(68, 0, 0))
+    cyl(13.6, 1.6, glass(), at=(8, -2, 92), rot=(68, 0, 0), bevel=0)
+    lathe([(10, 0), (13, 8), (12, 16), (6, 20), (6, 24), (9, 26)], m.gold, at=(-38, 8, 48), sides=36)
+    for a, mat_ in ((-14, m.garnet), (8, m.amber), (26, m.sapphire)):
+        L.crystal(20, 4.6, mat_, at=(-38, 8, 70), rot=(8, a, 0))
+
+
+@prize
+def bench4(m):
+    """Sunlit Conservatory: a pale marble slab on green drawers, an arched window with leaves behind it."""
+    green = rig.material('sage', '#1C8C5C', rough=0.3, coat=0.6)
+    _bench_body(m, _bench_marble('#F4E4C2', '#D8BC8C'), rig.material('deepsage', '#0A5A3C', rough=0.35, coat=0.5), green,
+                lambda x, z: tube([(x - 7, -20, z + 1.5), (x - 4, -23, z - 2), (x + 4, -23, z - 2), (x + 7, -20, z + 1.5)], 1.5, m.gold), m.gold, True)
+    arch = [(-34, 0), (-34, 30)] + [(34 * math.cos(math.radians(a)), 30 + 30 * math.sin(math.radians(a))) for a in range(170, 0, -10)] + [(34, 30), (34, 0)]
+    sky = L.glow('#BDEBFF', 0.75, '#BDEBFF')
+    extrude(arch, 3, sky, at=(0, 20, 48), bevel=0.4)
+    tube([(x, 18, 48 + z) for x, z in arch], 3, m.gold)
+    for a in (45, 90, 135):
+        tube([(0, 17.6, 78), (34 * math.cos(math.radians(a)), 17.6, 78 + 30 * math.sin(math.radians(a)))], 1.6, m.gold)
+    tube([(-34, 17.6, 78), (34, 17.6, 78)], 1.8, m.gold)
+    tube([(0, 17.6, 48), (0, 17.6, 78)], 1.6, m.gold)
+    leaf = rig.material('leaf', '#2FA84C', rough=0.4, coat=0.4)
+    lathe([(8, 0), (11, 13), (12.5, 13), (12.5, 16), (9, 16)], rig.material('clay', '#D8703A', rough=0.6), at=(36, 2, 48), sides=36)
+    for i in range(9):
+        a, up = i / 9 * TAU, 16 + (i % 3) * 7
+        ball(8, leaf, at=(36 + math.cos(a) * 9, 2 + math.sin(a) * 7, 60 + up), scale=(1, 0.8, 1.05), detail=3)
+    tube([(-34, 15, 50), (-40, 14, 66), (-33, 14, 82), (-38, 14, 98), (-26, 14, 110)], 1.6, leaf)
+    for i, (x, z) in enumerate(((-42, 60), (-34, 70), (-42, 80), (-31, 90), (-40, 101), (-25, 112), (-33, 107))):
+        ball(5.4, leaf, at=(x, 12, z), scale=(1.2, 0.5, 0.9), rot=(0, i * 40, 0), detail=3)
+    _worked_rock(m, -6, -8, 0.95, m.amber)
+
+
+@prize
+def bench5(m):
+    """Crystal Grand Hall: sea-green marble and gold, great crystals standing behind it like organ pipes."""
+    _bench_body(m, _bench_marble('#12766E', '#3CB0A0'), rig.material('sea', '#063A42', rough=0.3, coat=0.6),
+                rig.material('sea2', '#0C5C62', rough=0.28, coat=0.6), lambda x, z: L.set_gem(4, 4, m.amber if x < 0 else m.garnet, m.pale, at=(x, -21, z)), m.gold, True)
+    box(96, 14, 10, m.gold, at=(0, 15, 53), bevel=2)
+    for x, h, w, mat_, a in ((-36, 40, 8, m.cyan, -12), (-20, 56, 9.5, m.teal, -6), (0, 74, 12, m.cyan, 0), (20, 56, 9.5, m.amber, 6), (36, 40, 8, m.cyan, 12)):
+        L.crystal(h, w, mat_, at=(x, 14, 56), rot=(0, a, 0))
+    lathe([(13, 0), (13, 3), (7, 6), (6, 11), (10, 14)], m.gold, at=(0, -8, 48), sides=36)
+    brilliant(13, m.garnet, at=(0, -8, 58))
+    for x in (-36, 36):
+        lathe([(7, 0), (7, 2), (3, 5), (3, 12), (6, 14)], m.gold, at=(x, -10, 48), sides=28)
+        ball(6.4, L.glow('#FFE2A0', 2.0), at=(x, -10, 68))
+
+
+SMALL = {f'bench{i}': 232 for i in range(1, 6)}  # shown 80 to 88 px wide
+
+
 @prize
 def title(m):
     """A golden laurel wreath on a cushion."""
@@ -1124,7 +1284,7 @@ def points():
 def shoot(name, quick, out):
     standing = name in PRIZES
     small = name in LIFE
-    fn, size = (PRIZES[name], 280) if standing else (LIFE[name], 160) if small else BASES[{'stone': 'stone_'}.get(name[5:], name[5:])]
+    fn, size = (PRIZES[name], SMALL.get(name, 280)) if standing else (LIFE[name], 160) if small else BASES[{'stone': 'stone_'}.get(name[5:], name[5:])]
     scene = rig.reset(view=3, tilt=TILT)
     scene.view_settings.exposure = 0.16  # the prizes lead, the land steps back
     fn(M())
@@ -1162,7 +1322,7 @@ def shoot(name, quick, out):
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
     img = Image.open(path).convert('RGBA')
-    ink = 2.6 * f if small else 4.4 * f if standing or size > 250 else 3.6 * f
+    ink = 2.6 * f if small else 4.4 * f * min(1, size / 250) if standing or size > 250 else 3.6 * f
     k = max(3, int(ink) | 1)
     a = img.getchannel('A').filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.GaussianBlur(0.7)).point(lambda v: int(v * 0.9))
     done = Image.new('RGBA', img.size)
