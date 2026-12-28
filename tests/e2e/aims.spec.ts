@@ -94,3 +94,49 @@ test('after a prestige a hammer from long ago is told in one line, not forged an
   await expect(page.getByTestId('reveal')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('the goal bar holds its line from the strike to the end of the show', async ({ page }) => {
+  // an awake Titan borrows the bar for six seconds, a full row waits behind him, and a goal is done with the next rocks
+  const row = Object.fromEntries(TIERS[2]!.crystalIds.map((id) => [id, 3]));
+  const errors = await boot(page, {
+    unlockedTier: 4, selectedTier: 3, tierCracks: [400, 400, 400, 5], discovered: row, coins: 5_000, hammerLevel: 40,
+    goals: [{ index: 0, tier: 3, progress: 0 }, { index: 1, tier: 3, progress: 0 }, { index: 3, tier: 3, progress: 0 }],
+  });
+  const seen = await page.evaluate(async () => {
+    const g = (window as unknown as { __GEODE_DEBUG__: GeodeDebug }).__GEODE_DEBUG__;
+    const bar = document.querySelector('.objective')!;
+    const read = (): string => `${bar.classList.contains('is-paid')}|${bar.textContent!.replace(/\s+/g, ' ')}`;
+    const crack = document.querySelector<HTMLElement>('[data-testid="crack-btn"]')!;
+    const lines = new Set<string>();
+    const broken: string[] = [];
+    let held: string | null = null;
+    let shows = 0;
+    let still = 0;
+    const end = performance.now() + 40_000;
+    while (performance.now() < end) {
+      await new Promise((done) => requestAnimationFrame(done));
+      const now = read();
+      lines.add(now);
+      if (g.phase === 'IDLE') {
+        held = null;
+        still ||= performance.now();
+        if (performance.now() - still < 500) continue; // the time to aim
+        still = 0;
+        document.querySelector<HTMLElement>('[data-testid="recut-sell"]')?.click();
+        const o = { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+        crack.dispatchEvent(new PointerEvent('pointerdown', { ...o, buttons: 1 }));
+        crack.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 }));
+      } else if (g.phase === 'SWINGING' || g.phase === 'SPLITTING' || g.phase === 'RECUT') {
+        if (held === null) shows++;
+        else if (held !== now) broken.push(`${g.phase}: ${held} > ${now}`);
+        held = now;
+      } else held = null;
+    }
+    return { lines: [...lines], broken, shows };
+  });
+  expect(seen.shows).toBeGreaterThan(3);
+  expect(seen.lines.length, 'the bar still moves on between two rocks').toBeGreaterThan(2);
+  expect(seen.lines.some((line) => line.startsWith('true|')), 'a finished goal is still told').toBe(true);
+  expect(seen.broken).toEqual([]);
+  expect(errors).toEqual([]);
+});
