@@ -164,23 +164,66 @@ for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
   });
 }
 
-test('at most 18 pieces of text, all prices included', async ({ page }) => {
+test('at most 18 pieces of text besides the ten names on the rack, all prices included', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 745 });
   await shop(page, NEW);
   const texts = await page.evaluate(() => {
     const seen: string[] = [];
+    let names = 0;
     const range = document.createRange();
     const walk = document.createTreeWalker(document.querySelector('.sheet-body.hs')!.parentElement!, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       range.selectNodeContents(walk.currentNode);
       const e = walk.currentNode.parentElement!;
       const box = range.getBoundingClientRect();
-      if (walk.currentNode.textContent!.trim() && box.width > 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) seen.push(walk.currentNode.textContent!);
+      if (e.matches('.hs-word')) names++;
+      else if (walk.currentNode.textContent!.trim() && box.width > 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) seen.push(walk.currentNode.textContent!);
     }
-    return seen;
+    return { seen, names };
   });
-  expect(texts.length, texts.join(' | ')).toBeLessThanOrEqual(18);
+  expect(texts.names).toBe(10);
+  expect(texts.seen.length, texts.seen.join(' | ')).toBeLessThanOrEqual(18);
 });
+
+for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
+  test(`every hammer on the rack is seen from close by, with its name and price clear of it, at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await shop(page, RICH);
+    const bad = await page.evaluate(([bounds, least]) => {
+      const out: string[] = [];
+      const words = (e: Element): DOMRect => {
+        const range = document.createRange();
+        range.selectNodeContents(e);
+        return range.getBoundingClientRect();
+      };
+      const cells = [...document.querySelectorAll('.hs-cell')];
+      if (cells.length !== 10) out.push(`${cells.length} hammers`);
+      for (const cell of cells) {
+        const id = (cell as HTMLElement).dataset.testid!.replace('hammer-card-', '');
+        const box = cell.getBoundingClientRect();
+        const [x0, , x1] = bounds[`hammer/${id === 'standard' ? 'gold' : id}`]!;
+        const wide = cell.querySelector('.hs-head')!.getBoundingClientRect().width * (x1! - x0!);
+        if (wide < box.width * least || wide > box.width) out.push(`${id} is ${wide.toFixed()} of ${box.width.toFixed()} wide`);
+        const name = words(cell.querySelector('.hs-word')!);
+        const price = words(cell.querySelector('.hs-tag')!);
+        if (parseFloat(getComputedStyle(cell.querySelector('.hs-word')!).fontSize) < 11) out.push(`the name of ${id} is small`);
+        if (name.left < box.left || name.right > box.right) out.push(`the name of ${id} is cut`);
+        if (price.width && (price.top < name.bottom - 3 || price.bottom > box.bottom + 1 || price.left < box.left || price.right > box.right)) out.push(`the price of ${id} is cut`);
+        if (cell.querySelector('.hs-peg')!.getBoundingClientRect().bottom > name.top + 3) out.push(`${id} stands on its name`);
+      }
+      return out;
+    }, [PARTS, height < width ? 0.6 : 0.75] as const);
+    expect(bad).toEqual([]);
+
+    // the own hammer shows its five forms, and what Power brings the next one
+    await page.getByTestId('hammer-card-standard').click();
+    await expect(page.locator('.hs-form')).toHaveCount(5);
+    await expect(page.locator('.hs-form.is-next')).toHaveText('Power 40');
+    await expect(page.locator('.hs-form.is-now')).toHaveCount(1);
+    await page.getByTestId('hammer-card-magnet').click();
+    await expect(page.locator('.hs-form')).toHaveCount(0);
+  });
+}
 
 test('looking at another hammer changes only words and one cell', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 745 });
