@@ -19,7 +19,7 @@ import { SKILLS } from '../data/skills';
 import { DIG_HAMMERS, DIG_UNLOCK_CRACKS, MAX_LANTERNS } from '../dig/data';
 import { createDig, type DigModel } from '../dig/model';
 import type { DigController } from '../dig/types';
-import { PASS_OPEN_LEVEL } from '../pass/data';
+import { PASS_OPEN_LEVEL, passRewards } from '../pass/data';
 import { createPass } from '../pass/model';
 import type { PassController } from '../pass/types';
 import { createVault } from '../vault/model';
@@ -44,7 +44,7 @@ import { createFives, FRIEND_GEMS, FRIEND_STEPS, GIFT_MAX } from './buddies';
 import { chapterDeed, chapterOf, payChapter } from './chapters';
 import { createCritter, MOLE_FROM_PLACE } from './critter';
 import { forgeBonus, forgeHammer, forgeStep, roadHammer, type ForgeStep } from './forging';
-import { LATE_GEMS, payPast, roadStops, stopAt, stopRewards, stopsDue, stopsLate, type RoadStop } from './roadExtra';
+import { LATE_GEMS, payPast, roadStops, stopAt, stopRewards, stopsDue, stopsLate, type ClaimMark, type RoadStop } from './roadExtra';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
 import { CHEST_OPENED, countFirstHit, onBoard, settleFirstGoals, stepFirstGoals } from './firstGoals';
 import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
@@ -67,6 +67,8 @@ export const OFFER_REVEAL_SECONDS = 1.5;
 export const TUTORIAL_RARITY_STEP = 3;
 /** Pip's egg comes at this rock when level 3 of the road was collected long ago. */
 const PIP_BY_ROCK = 40;
+/** The tip of a save that has heard of the egg its old Buddy level brought. */
+const WELCOME_EGG_TOLD = 'v8-welcome-egg';
 /** Shelves filled before there were eggs: this many lay one, a day apart, and each other pays gems. */
 const OLD_SHELF_EGGS = 3;
 const OLD_SHELF_GEMS = 40;
@@ -707,6 +709,22 @@ export function createEngine(deps: EngineDeps): Engine {
     return paid;
   }
 
+  /** Another copy of this save, now joined with it, has collected this prize: its key is in the vault already. */
+  const claimedElsewhere = (mark: ClaimMark): boolean => state.roadExtra.elsewhere?.includes(mark) ?? false;
+
+  /** What is left of a prize whose key may have come over from another copy. */
+  function withoutKeys(rewards: readonly Reward[], mark: ClaimMark): readonly Reward[] {
+    if (!claimedElsewhere(mark)) return rewards;
+    const rest = rewards.filter((x) => x.kind !== 'keys');
+    return rest.length > 0 ? rest : [{ kind: 'gems', amount: SPARE_CHEST_GEMS }];
+  }
+
+  /** What a level of the road pays: a forge step that came over with another copy is its gems only. */
+  const roadPrizes = (level: number): Reward[] =>
+    withoutKeys(levelRewards(level, worthAt()), `road-${level}`).map((x) =>
+      (x.hammer && claimedElsewhere(`step-${level}`) && state.ownedHammers.includes(x.hammer)
+        ? { kind: 'gems', amount: roadHammer(true, forgeStep(state, x.hammer)).gems } : x));
+
   // ---------------------------------------------------------------- daily gift
 
   /** The player's local calendar day, or '' if the clock is unreadable. */
@@ -848,6 +866,7 @@ export function createEngine(deps: EngineDeps): Engine {
     emit,
     pay: (level, rewards) => grant(rewards, 'pass', (paid) => ({ type: 'pass-claimed', level, rewards: paid })),
     save,
+    prizes: (season, level) => withoutKeys(passRewards(level), `pass-${season}-${level}`),
   });
   listeners.push((e) => pass.hear(e));
 
@@ -1320,7 +1339,7 @@ export function createEngine(deps: EngineDeps): Engine {
       if (crystal.rarity === 'EPIC' || crystal.rarity === 'MYTHIC') payKeys('crystal');
       if (shelfFull(crystal.tier)) {
         emit({ type: 'shelf-complete', tier: crystal.tier });
-        payKeys('shelf');
+        if (!claimedElsewhere(`shelf-${crystal.tier}`)) payKeys('shelf');
         lay({ kind: 'place', from: `shelf-${crystal.tier}` });
       }
       return true;
@@ -1616,6 +1635,12 @@ export function createEngine(deps: EngineDeps): Engine {
     for (const feat of Object.keys(FEATS) as FeatId[]) {
       const egg = featProgress(state, feat).done ? layFeatEgg(buddies, feat, eggs) : null;
       if (egg) emit({ type: 'egg-laid', egg });
+    }
+    // The welcome egg was laid while the save was read. It is told once, and never during the lesson.
+    const welcome = buddies.eggs.find((e) => e.from === 'welcome');
+    if (welcome && !inTutorial() && !state.tips.includes(WELCOME_EGG_TOLD)) {
+      state.tips.push(WELCOME_EGG_TOLD);
+      emit({ type: 'egg-laid', egg: welcome });
     }
     oldShelves();
     for (const tier of TIERS) payPlace(tier.tier, true);
@@ -2434,7 +2459,7 @@ export function createEngine(deps: EngineDeps): Engine {
       const extra = stop && stopsDue(state.roadExtra, level).includes(level) ? openStop(stop) : null;
       if (!fresh && !extra) return refuse();
       if (fresh) state.claimedLevels = [...state.claimedLevels, level].sort((a, b) => a - b);
-      const paid = grant([...(fresh ? levelRewards(level, worthAt()) : []), ...(extra?.rewards ?? [])], 'level', (list) =>
+      const paid = grant([...(fresh ? roadPrizes(level) : []), ...(extra?.rewards ?? [])], 'level', (list) =>
         ({ type: 'level-reward', level, rewards: list }));
       extra?.then();
       save();
@@ -2481,7 +2506,7 @@ export function createEngine(deps: EngineDeps): Engine {
       state.dailyCount++;
       const rewards = dailyRewards(info.day, state.selectedTier, worthAt());
       const paid = grant(rewards, 'daily', (list) => ({ type: 'daily-claimed', day: info.day, rewards: list }));
-      payKeys('daily');
+      if (!claimedElsewhere(`day-${state.dailyLast}`)) payKeys('daily');
       save();
       return paid;
     }),
