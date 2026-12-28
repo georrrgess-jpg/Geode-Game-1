@@ -391,7 +391,7 @@ export type UpgradeKind = 'hammer' | 'luck' | 'chisel';
 export type GameEvent =
   | { type: 'spawn'; geode: ActiveGeode }
   | { type: 'swing'; grade: HitGrade; duration: number; isAuto: boolean; needle: number }
-  | { type: 'impact'; grade: HitGrade; hit: number; hitsNeeded: number; streak: number; isAuto: boolean; isMega: boolean }
+  | { type: 'impact'; grade: HitGrade; hit: number; hitsNeeded: number; streak: number; isAuto: boolean; isMega: boolean; /** What the streak pays, skills and all. */ streakPays?: number }
   | { type: 'split'; result: CrackResult }
   /** Coins/gems were credited. The renderer flies icons to the HUD. */
   | { type: 'payout'; coins: number; gems: number; source: 'crack' | 'sell' | 'recut' | 'offline' | 'shelf' | 'secret' | 'level' | 'goal' | 'chest' | 'daily' | 'dig' | 'titan' | 'critter' | 'pass' | 'fever' | 'perk' }

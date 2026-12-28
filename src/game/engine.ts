@@ -1250,7 +1250,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }
     emit({
       type: 'impact', grade, hit: geode.hitsDone, hitsNeeded: geode.hitsNeeded,
-      streak, isAuto: false, isMega: geode.isMega,
+      streak, isAuto: false, isMega: geode.isMega, streakPays: B.streakMult(streak, rank('combo')),
     });
     if (geode.hitsDone >= geode.hitsNeeded && !fever && !inTutorial() && state.chiselLevel > 0 && fives.blow(grade, state.totalCracks)) {
       emit({ type: 'five-up' });

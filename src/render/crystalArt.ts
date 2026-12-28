@@ -12,9 +12,7 @@ import {
 import { getTier } from '../data/catalog';
 import { MATERIALS, shadeOf } from './geodeShell';
 import { CRYSTAL_TIPS } from './crystalMeta';
-import { preloadSprites, sharpSprite, sprite } from './sprites';
-
-void preloadSprites('crystal/');
+import { sharpSprite, sprite } from './sprites';
 
 const sprites = new SpriteCache(72, 5_000_000);
 
