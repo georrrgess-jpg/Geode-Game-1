@@ -525,3 +525,18 @@ Brings me back: the Titans. Each of the four has its own trick, a clear picture 
 - The old build was not compared. Travel to a new place, hatching, Deep Dig, prestige, Legendary and rarer openings were not played.
 - Changing a buddy was followed only to its page, not to the end.
 - Most saves were built by hand, so odd mixes (for example no crystals found) are mine and not reported.
+
+## Second look, 09:20 to 09:35 UTC, commit `2ee481d`
+Five of the six went through their own findings again; the sixth (the person's list) had nothing left that was not decided. "Gone" means they
+looked for it and it was not there any more.
+
+| Critic | Gone | Better | Still as it was | New, and what became of it |
+|---|---|---|---|---|
+| Newcomer | 8 of 10 | 2 | 0 | the saving goal vanished at level 5; no upgrade for ten minutes while saving; a level prize told only during Gold Fever: ordered at once |
+| Returning player | 7 of 7 | 0 | 0 | a rarity's gem said "no Legendary yet" while one was worn; its note stayed too long; the second icicle hid before the crown: all three mended |
+| Near the end | 5 of 7 | 2 | 0 | the gem purchase broke into three lines at 320; the Power card promised a gain two levels away: both mended |
+| Animation director | 6 of 8 | 2 | 0 | the hammer shelf stood empty while the big hammer loaded (mended); the goal bar changed in the middle of a break (ordered) |
+| Art director | 7 of 10 | 3 | 0 | five weakest pictures left: Mega straps, Gold Fever, the passing Titan, the shards of the Rare, the first visit of the Deep Dig: all five redrawn |
+
+Scores that moved most (first look, second look): the news of a Titan 2 to 9, the way back to Riverbank 3 to 8, New bench 4 to 9, Hall of Titans 6 to 9,
+re-cut 6 to 9, Sphinx 6 to 9, a strike with a mastered skin 5 to 8, minutes 9 to 27 of a new game 5 to 7.
