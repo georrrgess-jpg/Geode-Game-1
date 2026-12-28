@@ -2,6 +2,20 @@
 
 Four critics who built nothing judged the joined game (commit c4ae30f). Every finding has a number; reports name it. Fixed ones are struck off by the leading chat.
 
+| Branch | Findings |
+|---|---|
+| lead (`claude/focused-lamport-p8itqt`) | P1, V1, V12; done already: P5, P6 |
+| `claude/v8-smooth` | P2, P3, M6, A2, A13, V5, V8, V9 |
+| `claude/v8-fit` | A6, A15, V3, V7, V14 |
+| `claude/v8-play` | M1 to M5, M7 to M13, P4, P7 to P12, V4, V11, V13 |
+| `claude/v8-vault` | V2, V6 |
+| `claude/v8-skins-a` | A4, A5, A14 |
+| `claude/v8-skins-b` | A7, A8 |
+| `claude/v8-titans-b` | A1, A3, A12 |
+| `claude/v8-icons-lands` | A9, A10, A11 |
+| `claude/v8-world` | A16 |
+| later | V10 |
+
 ## Art
 
 ### A1 (must) Titan fight, The Rift Furnace
@@ -212,3 +226,75 @@ Buddies the game treats as characters are called 'it': 'Take it to the bench' fo
 Dead code from the older version is still in the build. The full-screen reveals 'crystal' and 'buddy' (about 130 lines, with their texts and the Mythic timing rule in update()) are never pushed. About 30 exported functions and values have no user, such as paintChest, drawRecutDial, rankBanner, titanLine and rockSprite. The event 'offline-ready' is never sent.
 - Fix: Remove the two reveal kinds with their FORCED entries, the due() rule, shelfRow's call for them and the exports nobody uses. Keep PLATE_FOOT, LID_REACH, UI_NAMES, drumLine and withVault, which tests use.
 - Files: src/ui/celebrate.ts, src/ui/art.ts, src/game/timingBar.ts, src/ui/rankUp.ts, src/render/fxSprites.ts, src/shared/types.ts
+
+## A player after a hundred hours
+
+### V1 (must) Titan fight, any stage, first fight of a visit
+The worn skin is not used in the fight. A player wearing a Primordial or Celestial skin fights with the plain Cosmic hammer.
+- Fix: Cause, read in the source: sprite() returns null on its first call, because that call only starts the loading, and start() falls straight through to hammer/<look>. Preload skins/stills_<worn> when the hall or a Titan card opens, and wait for it in the Promise.race beside fetchTitan(tier). Also let the scene take the hammer picture later if it arrives during the entrance. Add a browser test: with a worn skin, the first fight's hammer is the skin's still.
+- Files: src/titan/ui.ts:422, src/render/sprites.ts:116
+
+### V2 (must) Vault, opening a copy of a Primordial skin
+The line "11,000 dust saved" lies under the Use it and Open again buttons and can never be read. On a Celestial copy the same line touches the buttons.
+- Fix: The Primordial name plate is taller, and .vo-text starts at a fixed offset with nothing below to hold it back. Put the dust into one line with the stars ("All three stars earned, 11,000 dust"), or measure the block and lift it when its foot passes .vo-actions minus 12 px. Test the longest text of every rarity at 390x745 and 320x568.
+- Files: src/vault/opening.css:78, src/vault/opening.css:173, src/vault/scenes/stage.ts:463
+
+### V3 (must) Journey, Places, standing at Coral Lagoon with prestige ready
+The red map pin covers the start of the prize line on the Great Geode's plate. It reads "restige: +30 Star Shards". This is the most important line on the late map.
+- Fix: img.jp-peak-pic ~ .jp-peak-words has bottom: -20px, which pushes the plate down into the pin of island 9. Move the plate up (bottom about 30 px) or shift it right of the pin, and add this pair (plate and pin at place 9) to the overlap test.
+- Files: src/ui/map.css:37, src/ui/map.css:65, src/ui/map.css:67
+
+### V4 (must) Prestige sheet and prestige scene
+The end of the road is the weakest screen of the late game. Sheet and scene show one flat drawn five-point star, not the Great Geode the whole map leads up to. Skins, keys, buddies, eggs and Titan medals are not in the "You keep" list, while "Buddy" stands under "Starts over", which reads as losing your buddies. The boxes and the gold button also touch without a gap.
+- Fix: Use the Great Geode picture (land/peak) on the sheet. In the scene let that geode open and pour the shards into the bench. Write "You keep: skins, keys, buddies, hammers, gems, crystals, Titan medals, stars, level" and "Starts over: coins, places, and the levels of Power, Fortune and Buddy". Set a 12 px gap between the blocks. Add one line on what the next round brings, for example how much faster place 9 returns.
+- Files: src/ui/sheetMap.ts:502, src/ui/celebrate.ts:826, src/ui/map.css:151
+
+### V5 (should) Bench, every Epic, Mythic, Radiant and twin find
+The room goes dark for the find, but the worn skin beside it stays at full brightness. A Primordial skin is as wide as the Mythic crystal and pulls the eye away from it. In a twin find it covers the right side of the second crystal.
+- Fix: The hammer is drawn after drawFindShade and gets nothing of the dark. While view.split is on and the rarity is Rare or better, or the rock is a twin, ease the hammer over 200 ms to about 45 % brightness, 0.85 size and 24 px to the right, and switch off its aura and element. Bring it back when the next rock lands.
+- Files: src/render/renderer.ts:952, src/render/renderer.ts:898, src/render/fxReveal.ts:392
+
+### V6 (should) Vault, copies of Celestial and Primordial skins
+For a player who owns much, most rare opens are copies, and a Primordial copy plays exactly the scene of a Celestial copy, only in red: same length, same falling silhouette, same bar, same plinth. The rarest thing in the game does not feel bigger here.
+- Fix: Epic and Legendary copies already get a short form of their own scene (shortSeconds). Do the same for the top two: Celestial with its orbit ring closing round the skin, about 3 s; Primordial about 4.5 s with darkness, the living gold vein running through the room and the skin rising out of it.
+- Files: src/vault/scenes/_copy.ts:13, src/vault/scenes/_copy.ts:24, src/vault/scenes/primordial.ts
+
+### V7 (should) Bench, helpers
+The two helpers the player chooses cannot be seen at 390 px. The right one stands wholly behind the head of the worn skin, and the left one is a brown shape half behind the rock and the lead buddy. This is not only a small phone problem.
+- Fix: The helper spots are gx -1.03 r and gx +1.05 r at 0.42 r in size. The lead ends near gx -1.2 r and the hammer head covers gx +1.0 to 1.9 r. Put both on a shelf at the back, higher up (about gy -0.55 r), one between the left dishes and the rock and one between rock and Vault dish. Use 0.5 r and a tint of 0.2 instead of 0.4.
+- Files: src/shared/layout.ts:155, src/render/buddyStage.ts:247
+
+### V8 (should) Bench, every worn skin with a special hammer
+The equipped hammer's halo, its yellow stars and the purple coil with the star badge lie across the face of every skin. They look the same on a Common skin and on a Primordial one, hide details such as the organ's keys, the heart and the clock face, and make rare skins look alike.
+- Fix: On a skin draw the hammer's element only behind the head (drawElementBack) and leave out the halo and stars of drawElementFront. Show which special hammer it is by the small badge on the grip alone. For Primordial skins leave out the coloured coil as well. (The bands that hide grips are already known; this is about the head.)
+- Files: src/vault/skinArt.ts:169, src/render/hammerElement.ts
+
+### V9 (should) Bench, streak of 10 and Mega hits
+At a streak of 10 the room is red, the blast of a rare skin is a solid yellow ball over the whole rock, and the pale Coral Lagoon rock turns cream. For roughly 0.8 to 1.2 s you cannot see the rock, its cracks or the straps you broke. Emberpup disappears in the red background.
+- Fix: In drawSkinImpact cap the additive core at 0.6 opacity and 0.7 r, and let it go within 250 ms, so that the rock shows while sparks and feathers fly on. On rocks that take more than one hit use half of that. Keep the red of the streak at the edges of the stage, with a clear zone round the rock and the lead buddy.
+- Files: src/vault/skinArt.ts:182, src/vault/skins/dawnbreaker.ts, src/render/renderer.ts:958
+
+### V10 (should) Hall of Titans
+With stage III won there is little reason to fight again: one restless Titan a day for 3 minutes of coins, then only small star goals (chest, frames, lantern at 72). The hall never says what a second win over a beaten Titan pays, nor what there is after 72 stars.
+- Fix: Give the hall a lasting goal that does not touch income: a best time for each Titan with bronze, silver and gold marks, shown on its card, and one weekly fight with a changed rule (all bluffs, or one flame) that pays 1 key once a week. Print on each beaten card what a win pays today.
+- Files: src/titan/data.ts:42, src/titan/model.ts:211, src/titan/ui.ts:366
+
+### V11 (should) Goal bar over a running find
+The bar above the stage changes colour, text and button in the middle of the Mythic and Radiant shows (from "Claim your level 42 prize" to "Restless today, Go"). It is the brightest movement in a dark room and breaks the rule that news waits for the next idle rock.
+- Fix: In objective.ts hold any change of the bar's entry while the engine shows a find (phase not IDLE, or view.split) or a re-cut is open, and apply it when the next rock has landed.
+- Files: src/ui/objective.ts, src/titan/uiEntry.ts:116
+
+### V12 (should) Radiant find, reward
+A Radiant on a Common crystal pays less than an ordinary twin: +684M and 3 gems against +1.55B and 7 gems. The rarest show in the game ends with one of the smaller sums.
+- Fix: Leave the coins as they are, or pacing moves. Add a fixed prize that is a Radiant's own: 25 gems for the first of each crystal and 10 for repeats, shown on the card beside the coins. Then check gems per hour in tests/pacing.test.ts.
+- Files: src/game/radiant.ts:9, src/game/radiant.ts:13
+
+### V13 (should) Journey, card of Coral Lagoon
+The Titans button shows an empty dark disc where the face should be.
+- Fix: titanFace(9) asks for titan/trophy-9, which does not exist, because the Lagoon has no Titan. Pass the tier of today's restless or last awake Titan when the place has none, or fall back to trophy-8.
+- Files: src/ui/sheetMap.ts:322, src/titan/uiEntry.ts:38
+
+### V14 (should) Bench upgrade tile, 320x568
+The level tag of Power is covered by the round arrow badge: "Lv 140" reads "Lv 14" and half a digit.
+- Fix: At this width .up-lv starts at left 37 px and three digits run under the badge. Anchor the tag at left 4 px, or move the badge down to the corner of the price button. Test with levels of three digits.
+- Files: src/ui/chrome.css:1102, src/ui/chrome.css:459
