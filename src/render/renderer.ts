@@ -47,6 +47,7 @@ import { holdStones } from './fxImpact';
 import { Rehearsal, silentContext } from './rehearsal';
 import { Vfx } from './vfx';
 import { layers, stageTaken } from './layers';
+import { benchHeat, benchHop, benchLift, benchSwing } from './upgradeAnswer';
 import './fxFrenzy';
 import { megaLift, megaScale } from './fxMega';
 import './fxStreak';
@@ -439,6 +440,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       pose.angle = lerp(pose.angle, 0.05, tuck);
     }
     if (deniedAge < 0.4) pose.angle += Math.sin(deniedAge * 42) * 0.13 * (1 - deniedAge / 0.4);
+    if (!swinging) pose.y -= benchLift(); // Power was bought
     return pose;
   }
 
@@ -592,11 +594,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     // once the rock holds every chip it can
     const full = (view.buddyChipMax ?? 0) > 0 && (view.buddyChips ?? 0) >= view.buddyChipMax;
     buddy.charge = clock < struck[i]! ? 1 : full ? 0 : view.chiselProgress;
-    buddy.strikeAge = since(struck[i]!);
+    buddy.strikeAge = (i === 0 ? benchSwing() : null) ?? since(struck[i]!);
     buddy.pokeAge = since(poked[i]!);
     buddy.cheerAge = since(cheered[i]!);
     ctx.save();
-    ctx.translate(0, -Math.sin(Math.PI * dash) * b.size * 0.22);
+    ctx.translate(0, -Math.sin(Math.PI * dash) * b.size * 0.22 - (i === 0 ? benchHop() : 0));
     drawBuddy(ctx, buddy, buddyMood(i));
     ctx.restore();
   }
@@ -882,6 +884,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
       }
       drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
+      benchHeat(ctx, pose, poseLength(k, pose) * (1 - 0.32 * tuck));
       // the worn skin's own burst where the head landed
       if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
         ctx.save();
