@@ -1,9 +1,9 @@
 /**
- * Small things the buddies use and show: the raised hand, the marks over their heads, the bites
- * they leave, the friendship heart. All are painted once, while the bench is idle, and only copied after.
+ * Small things the buddies use and show: the raised hand, the marks over their heads,
+ * the friendship heart. All are painted once, while the bench is idle, and only copied after.
  */
 import { displayFont, INK } from '../shared/theme';
-import { hash, heartPath, starPath, TAU, type Ctx } from './fxMath';
+import { heartPath, starPath, TAU, type Ctx } from './fxMath';
 import { makeCanvas } from './geodeUtil';
 
 export interface Prop {
@@ -15,7 +15,7 @@ export interface Prop {
   ay: number;
 }
 
-export type PropId = 'hand' | 'burst' | 'rays' | 'alert' | 'drop' | 'snore' | 'heart' | 'heartOff' | 'plate' | 'flag' | 'bite0' | 'bite1' | 'bite2';
+export type PropId = 'hand' | 'burst' | 'rays' | 'alert' | 'drop' | 'snore' | 'heart' | 'heartOff' | 'plate' | 'flag';
 
 interface Recipe {
   w: number;
@@ -253,70 +253,6 @@ function paintFlag(c: Ctx): void {
   c.fill();
 }
 
-/** One bite out of the shell: a lit lip, a dark hollow and a warm light at the bottom of it. */
-const paintBite = (seed: number) => (c: Ctx): void => {
-  c.translate(32, 32);
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  const k = 11.5;
-  for (let i = 0; i < 4; i++) {
-    const a = seed + (i / 4) * TAU + hash(seed + i * 5) * 0.7;
-    const len = k * (1.75 + hash(seed + i * 11) * 0.85);
-    const bend = (hash(seed + i * 17) - 0.5) * 1.1;
-    const trace = (d: number): void => {
-      c.beginPath();
-      c.moveTo(Math.cos(a) * k * 0.7 + d, Math.sin(a) * k * 0.7 + d);
-      c.lineTo(Math.cos(a + bend * 0.4) * len * 0.66 + d, Math.sin(a + bend * 0.4) * len * 0.66 + d);
-      c.lineTo(Math.cos(a - bend * 0.3) * len + d, Math.sin(a - bend * 0.3) * len + d);
-    };
-    trace(0.9);
-    ink(c, 1.3, 'rgba(255,246,220,0.6)');
-    trace(0);
-    ink(c, 1.9, 'rgba(52,20,6,0.9)');
-    trace(0);
-    ink(c, 0.7, '#FFB54A');
-  }
-  const bite = (scale: number, dx: number, dy: number): void => {
-    c.beginPath();
-    for (let v = 0; v < 9; v++) {
-      const a = (v / 9) * TAU + seed;
-      const rr = k * scale * (v % 2 ? 0.74 + hash(seed + v * 13) * 0.18 : 0.96 + hash(seed + v * 7) * 0.24);
-      if (v) c.lineTo(Math.cos(a) * rr + dx, Math.sin(a) * rr * 0.86 + dy);
-      else c.moveTo(Math.cos(a) * rr + dx, Math.sin(a) * rr * 0.86 + dy);
-    }
-    c.closePath();
-  };
-  bite(1.16, 0.9, 1.5);
-  c.fillStyle = 'rgba(255,248,226,0.9)';
-  c.fill();
-  bite(1.06, 0, 0);
-  c.fillStyle = '#3B1407';
-  c.fill();
-  const hot = c.createRadialGradient(0.8, 1.6, 0, 0.8, 1.6, k);
-  hot.addColorStop(0, '#FFFDEB');
-  hot.addColorStop(0.28, '#FFE27A');
-  hot.addColorStop(0.62, '#FF8F1F');
-  hot.addColorStop(1, 'rgba(150,40,8,0.15)');
-  bite(0.86, 0.5, 1.1);
-  c.fillStyle = hot;
-  c.fill();
-  // a crystal edge catching that light
-  c.beginPath();
-  c.moveTo(-3.6, 3.4);
-  c.lineTo(-0.6, -3.6);
-  c.lineTo(2.4, 2.8);
-  c.closePath();
-  c.fillStyle = 'rgba(255,255,255,0.92)';
-  c.fill();
-  c.beginPath();
-  c.moveTo(2.4, 2.8);
-  c.lineTo(-0.6, -3.6);
-  c.lineTo(5.4, 0.2);
-  c.closePath();
-  c.fillStyle = 'rgba(255,214,120,0.95)';
-  c.fill();
-};
-
 const RECIPES: Readonly<Record<PropId, Recipe>> = {
   hand: { w: 72, h: 118, ax: 36, ay: 110, q: 2.2, paint: paintHand },
   burst: { w: 120, h: 120, ax: 60, ay: 60, q: 1.8, paint: paintBurst },
@@ -328,9 +264,6 @@ const RECIPES: Readonly<Record<PropId, Recipe>> = {
   heartOff: { w: 40, h: 40, ax: 20, ay: 20, q: 2, paint: paintHeart(false) },
   plate: { w: 88, h: 36, ax: 44, ay: 18, q: 2.5, paint: paintPlate },
   flag: { w: 36, h: 44, ax: 7, ay: 42, q: 2.6, paint: paintFlag },
-  bite0: { w: 64, h: 64, ax: 32, ay: 32, q: 1.6, paint: paintBite(1.3) },
-  bite1: { w: 64, h: 64, ax: 32, ay: 32, q: 1.6, paint: paintBite(3.1) },
-  bite2: { w: 64, h: 64, ax: 32, ay: 32, q: 1.6, paint: paintBite(5.2) },
 };
 
 const made = new Map<PropId, Prop>();
