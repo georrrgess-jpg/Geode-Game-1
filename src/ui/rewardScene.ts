@@ -11,7 +11,7 @@ import { formatNum } from '../shared/theme';
 import { BOOST_MULT, rewardCoins } from '../game/balance';
 import type { Reward, RewardKind } from '../shared/types';
 import { skinById } from '../vault/catalog';
-import { spriteImg } from './art';
+import { PIP_EGG, PLACE_EGG, spriteImg } from './art';
 import { animate, el, reducedMotion } from './dom';
 import {
   boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, giftIcon, hammerIcon, hammersIcon, keyIcon, shardIcon, workshopIcon,
@@ -431,6 +431,13 @@ function skinObject(id: string): HTMLElement {
   return node;
 }
 
+/** An egg that is promised, a rare one, and Pip's own. */
+function eggObject(r: Reward): HTMLElement {
+  const node = el('span', 'rs-obj is-hammer');
+  node.append(spriteImg(r.kind === 'buddy' ? PIP_EGG : r.epic ? 'nest/egg_epic' : PLACE_EGG, 'rs-obj-art', EGG_SVG));
+  return node;
+}
+
 /** The figure and the word beside a prize. */
 export function prizeWords(r: Reward, tier: number): [string, string] {
   const many = r.amount !== 1;
@@ -491,7 +498,8 @@ function prizeTile(r: Reward, tier: number): HTMLElement {
   tile.style.setProperty('--hue', t.hue);
   tile.setAttribute('role', 'img');
   tile.setAttribute('aria-label', t.label);
-  tile.append(el('i', 'rw-tile-flare'), el('i', 'rs-under'), r.kind === 'hammer' && r.hammer ? hammerObject(r.hammer) : r.kind === 'skin' && r.skin ? skinObject(r.skin) : prizeObject(r.kind), el('b', '', figure), el('small', '', word));
+  tile.append(el('i', 'rw-tile-flare'), el('i', 'rs-under'), r.kind === 'hammer' && r.hammer ? hammerObject(r.hammer) : r.kind === 'skin' && r.skin ? skinObject(r.skin)
+    : r.kind === 'egg' || (r.kind === 'buddy' && r.amount === 1) ? eggObject(r) : prizeObject(r.kind), el('b', '', figure), el('small', '', word));
   return tile;
 }
 

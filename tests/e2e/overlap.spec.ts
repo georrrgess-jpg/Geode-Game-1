@@ -323,3 +323,14 @@ test('the word of a reminder lies on nothing: not on CRACK, a badge, the place s
     }
   }
 });
+
+test('Gold Fever and the sign of the place never share their words', async ({ page }) => {
+  for (const [width, height] of SIZES) {
+    await boot(page, { width, height, save: player('late') });
+    await pass(page, 1500);
+    await page.evaluate(() => window.__GEODE_DEBUG__!.forceFever());
+    await pass(page, 100);
+    const sign = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.banner')!).opacity));
+    expect(sign, `${width}x${height}`).toBe(0);
+  }
+});

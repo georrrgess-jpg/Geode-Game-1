@@ -5,20 +5,22 @@ Eight critics who built nothing judged the joined game (commit 3ebe4f4). Reports
 | Branch | Findings |
 |---|---|
 | `claude/v8-break` | N15 |
-| `claude/v8-buddy-home` | F10, F11, L6 |
+| `claude/v8-buddy-home` | F10, F11, L6, W12, S3 |
 | `claude/v8-dig` | L5 |
 | `claude/v8-duel` | F8, F9, C1, C2 |
+| `claude/v8-fit` | S2, S4, S5, S7, S9, S10, S11 |
 | `claude/v8-icons-lands` | L1, L2, L3, L10 |
-| `claude/v8-journey` | F6, F12, N9, L11 |
+| `claude/v8-journey` | F6, F12, N9, L11, W10 |
 | `claude/v8-late` | C3, C4 |
-| `claude/v8-menus` | B2, B8, N12, L4, L7 |
-| `claude/v8-moments` | B5, F3, F4, N4, N7, N8, N13, L13 |
-| `claude/v8-play` | B1, B4, B9, N1, N2, N3, N5, N6, N10, N11, N16 |
-| `claude/v8-skins-a` | F2 |
+| `claude/v8-menus` | B2, B8, N12, L4, L7, W14 |
+| `claude/v8-moments` | B5, F3, F4, N4, N7, N8, N13, L13, W3, W4, W6 |
+| `claude/v8-play` | B1, B4, B9, N1, N2, N3, N5, N6, N10, N11, N16, S6 |
+| `claude/v8-skins-a` | F2, W8, W9, S8 |
+| `claude/v8-skins-b` | W11 |
 | `claude/v8-sound` | K1, K2, K4, K5, K7, K8, K9 |
 | `claude/v8-titans-b` | L14 |
-| `claude/v8-upgrades` | B3, B6, F5, N14, L9, K3, K6 |
-| `claude/v8-vault` | B7, F1, F7, L8 |
+| `claude/v8-upgrades` | B3, B6, F5, N14, L9, W1, W2, W5, W13, K3, K6 |
+| `claude/v8-vault` | B7, F1, F7, L8, W7, S1 |
 | `claude/v8-world` | L12 |
 
 ## A player who comes back
@@ -288,6 +290,79 @@ Her portrait is framed much smaller than the others. The other heads fill the br
 - Files: src/assets/titan/head-4.webp, art/titan_amethyst.py (the camera of the head picture)
 
 
+## The wishes, one by one
+
+### W1 (must) Re-cut (wish 15)
+While the blade runs, the dimmed board still takes taps. A tap on a faded upgrade card spends coins, and a tap a little higher opens the Fortune sheet over the running wheel. The faded menu buttons are live too.
+- Fix: recut.css sets pointer-events none only on .cards and .navbar, but .pressable sets pointer-events auto on every button inside, and a child's own value wins. Write `.dock[data-cutting] > :is(.cards, .navbar), .dock[data-cutting] > :is(.cards, .navbar) * { pointer-events: none !important; }`, or set `inert` on both. Add a browser test that clicks a dimmed card and expects the same coins.
+- Files: src/ui/recut.css:20, src/styles.css:207
+
+### W2 (must) Hammer evolution, Power 10, 20, 30, 40 (wishes 12, 15)
+The big moment opens with a flat yellow block on a brown stick with black outlines, for about half a second. After that a flat grey vector hammer does all the striking on the 3D hammer. Both look unfinished and break the promise of 3D hammers and one style.
+- Fix: The picture of the old own hammer is not loaded when a special hammer is equipped, so drawStanding returns false and drawHammerPreview paints the fallback. Load both hammer pictures when Power is one level short of a new form, and start the scene's clock only when both are there, waiting 600 ms at most. Until then show the room and stand without a hammer. Replace smith() by a rendered hammer, for example the iron hammer's picture turned to strike, and keep the drawn one only for blocked files.
+- Files: src/ui/evolve.ts:121, src/ui/evolve.ts:230, src/ui/evolve.ts:259, src/ui/celebrate.ts:587
+
+### W3 (must) Geode chest (wish 16)
+Opening a chest is a smaller show than before. The chest is about half as wide as the old one, the upper half of the screen is empty dark leather, no coins or gems burst out, and the prizes lie at its feet with 12 px words. The old one lit the room, threw treasure and showed three big prize cards.
+- Fix: Draw the chest about 1.4 times as large and move the table up so that its middle stands near 52 % of the height. When the lid opens, turn on a warm light cone from inside the chest over the leather, and throw 14 to 18 rendered coins and gems up and out, reusing the prize pictures, transform and opacity only. Show each prize at about 1.5 times its size, with its number in 26 px and its word in 13 px.
+- Files: src/ui/rewards.css:30, src/ui/rewards.css:61, src/ui/rewards.css:110, src/ui/rewards.css:112, src/ui/rewardScene.ts
+
+### W4 (should) Daily gift (wish 16)
+The page does not say what it is or what you get today. The title is only 'Day 4'. Tomorrow and Day 7 are told, today is not. The one action, 'Tap your gift to open it', is plain text at the bottom, while every other reward page has a gold button.
+- Fix: Title 'Daily gift' with 'Day 4 of 7' under it. Add 'Today: 15 gems and a key' as the first line with small pictures, and cut the lines below to one. Use a gold button 'Open today's gift' that does the same as a tap on the parcel. Give the opening a light and a small burst like the chest.
+- Files: src/ui/rewardModals.ts:547, src/ui/rewardModals.ts:577, src/ui/rewardModals.ts:581
+
+### W5 (should) Bench, buying a normal upgrade (wish 15)
+A normal purchase is quieter than before, although better upgrade animations were promised. On Power you see a thin ring on the hammer at the edge and a number that rolls in a small box. At the same moment the goal bar turns gold and throws gems, so the eye goes there. The old one showed 'LEVEL 35!' and '+130 coins per crack' on the card.
+- Fix: Make the bought thing answer visibly. Bring the hammer 24 px into the stage at 1.25 times its size, let a bright heat line run down the head, and give it a short glow in the ember colour. On the card, let the new number land at 1.3 times and show 'Level 36' for 700 ms. Hold the goal bar's 'Goal done' until 600 ms after the purchase, so the two do not compete. Keep quick repeat buys short as now.
+- Files: src/ui/upgradeShow.ts, src/render/upgradeAnswer.ts:19, src/render/upgradeAnswer.ts:21
+
+### W6 (should) First screen for a new player (wish 20)
+The very first picture of the game is dark brown rock with a small star and 'Tap to begin'. No game name, no hammer, no geode, no colour. The old first picture, a mountain at sunset with a cabin, was more inviting. The promise was a drastically better intro.
+- Fix: Set the logo in the upper third over the rock, with its light falling on the stone. Let the teal seam glow and pulse at about three times today's brightness, with a few coloured crystals set into it. Put 'Tap to begin' under the star at 20 px or more, inside a soft light. The film can then begin as it does now.
+- Files: src/intro/intro.ts:124, src/intro/film.ts
+
+### W7 (should) Vault, winning a Primordial skin (wish 7)
+After the long scene the rarest skin in the game stands on the same teal and pink plinth as a Common, at about the same size. The black frame around it is new, but the prize itself fills less than a third of the width.
+- Fix: Give Primordial its own foot: broken obsidian with the living gold vein, as a new picture in the primordial scene pack, and draw it in place of s.plinth(). Raise the skin's final size from 210 to about 270 units for Primordial and 240 for Celestial, and check that the stone frame and the name plate leave room at 390x745 and 320x568.
+- Files: src/vault/scenes/stage.ts:240, src/vault/scenes/stage.ts:265, src/vault/scenes/primordial.ts:1039
+
+### W8 (should) Vault, My skins, no skin worn (wish 6)
+When no skin is worn or marked with a heart, the plain hammer is the first card under the heading 'Primordial 3 of 3', or '0 of 3' for a player who owns none. It reads as a Primordial skin, and it pushes the third Primordial alone into a second row. This is the first view of the page for every player who has not put on a skin.
+- Fix: In fill() the plain card is put at the front of the first rarity row when there is no 'At hand' row. Always give it the 'At hand' row, and on low screens place it as a slim card beside that heading so it costs no full row.
+- Files: src/vault/skinsPage.ts:259
+
+### W9 (should) Vault, My skins, cards (wish 6)
+A skin card no longer has a name, and missing skins are near-black shapes on dark frames. A player with few skins scrolls past more than 60 almost equal black cards and sees nothing to wish for. The old cabinet showed every skin in colour behind glass, with its name and rarity.
+- Fix: Show missing skins from Common to Legendary as the real picture at about 45 % brightness with a rim in the rarity's colour. Keep a shape only for Celestial and Primordial, but light its outline so it can be read. Put the name on one line of 11 px under every card, with three columns instead of four at 390 px if it does not fit.
+- Files: src/vault/uiArt.ts (cardNode), src/vault/vault.css, src/vault/skinsPage.ts:252
+
+### W10 (should) Journey, Levels, the road behind you (wish 10)
+Every collected stop turns into a small green tick without a picture or number. At level 46 a player scrolls through more than forty equal ticks and cannot see what was won or which level a stop is. The old build kept the prizes of each stretch in view.
+- Fix: Keep the prize picture on collected stops at about 60 % of its size, standing on the base with a small tick at its corner, and keep the level number. Named prizes such as hammers, benches, eggs and skins keep their full size. Only plain coin and gem stops may shrink further.
+- Files: src/ui/sheetRoad.ts:426, src/ui/sheetRoad.ts:441
+
+### W11 (should) Skills (wish 2)
+The colours are paler than before exactly where the player chooses. Unlearned skills are washed-out line drawings on a muted ground, and at level 5 six of nine are the same grey stone with only a name. The promise was more vibrant colours and high-quality details. With 41 points to spend, nothing on the page looks precious.
+- Fix: Skills that can be learned now: full colour gem with its glint and a gold rim, and only the pips empty. Skills still locked by level: the raw stone with a coloured window that shows the gem inside, tinted in the colour of its column, so the six stones differ. (The look was judged by eye; the CSS line was not traced.)
+- Files: src/ui/skills.css, src/ui/sheetSkills.ts
+
+### W12 (should) Hatching card of Atlas, the rarest buddy (wish 14)
+The only Celestial buddy is shown smaller on his own prize card than Commons and Rares on theirs. Barnaby and Mossy fill about two thirds of the width, Atlas about 40 %, with an empty dark sky above him.
+- Fix: fitFigure() makes him small because his clouds, trees and tricks count in his reach. Measure Atlas's body without loose extras, or let the module give a `cardScale` (about 1.5 for atlas), and give Celestial the largest share of the card. Lamplighter also looks small in the same sheet; check him too.
+- Files: src/buddy/hatch.ts:320, src/buddy/portrait.ts:150
+
+### W13 (should) Re-cut wheel (wish 15)
+Once the wheel ran without the crystal: only an empty blue disc with the number 133K in it. The player cuts nothing. It happened in one of about 25 re-cuts, so it is rare, but it empties the whole scene.
+- Fix: The cause is not proven. Likely the stone was painted into its canvas before its picture was ready, or the canvas was cleared again, and `ready` then stops a second painting. Remember in plan() whether the crystal picture was loaded, and paint the stones again when it arrives. In draw(), when cutStone is empty, draw the crystal directly with drawSpecimenSprite. Add a test that reads one pixel in the middle of the wheel for 50 seeds.
+- Files: src/render/fxRecut.ts:350, src/render/fxRecut.ts:804
+
+### W14 (should) Hammers, the shelf (wish 22)
+The ten hammers to choose from are about 60 px, stand upright in gold and brown on dark green, and carry only a price or 'Floor 5', never a name. At this size several look alike, so the player must tap each one to know which it is. 'Hammers are hard to see' was the complaint. The row of the own hammer's five forms is also gone, and one line of text replaces it.
+- Fix: Show the shelf hammers from a closer crop: head at about 80 % of the niche, handle running out of the picture, and a lighter niche behind dark heads. Put a short name of 11 px under each and the price below it. For the own hammer, show its five forms as small pictures in the text block, the next one lit with 'Power 10'.
+- Files: src/ui/sheetShop.ts, src/ui/shop.css
+
+
 ## The code
 
 ### C1 (must) Titan card after starting over
@@ -309,6 +384,64 @@ Leaving the app for one second, for example to read a message, sells the crystal
 If you travel after the first blow on a Mega Geode, the old rock comes along. The picture shows the Sandstone Canyon behind the violet Amethyst Grotto rock with "SMASH 1/3". By reading, that rock also still pays and gives crystals of the old place, although the bench says you are in the new one. An armoured rock after its first blow should behave the same.
 - Fix: Keep the Mega and its blows but move it: for a touched rock change only tier, look and crystal to the new place and keep id, hitsDone, trait and pattern, so the picture and the pay fit the place. If the old rock is meant to be finished first, say so on the Travel button and do not change the place until it is open.
 - Files: src/game/engine.ts (selectTier and moveToSelectedTier: `if (!untouched()) return;`)
+
+
+## Sizes
+
+### S1 (must) Vault opening, 1 and 10
+The opening ignores the notch and the home bar. 'Done' lies under the status bar or notch, and 'Use it', 'Open again' and 'Open 10 again' reach into the home bar, where a tap can be taken as a swipe.
+- Fix: opening.css has no safe-area value at all. Line 195 (.vo-skip, also used for Done): top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)). Lines 174, 275 and 294 (.vo-actions): add env(safe-area-inset-bottom) to bottom, and left/right insets to the sides. Do the same for .vo-total and .vo-hint.
+- Files: src/vault/opening.css
+
+### S2 (must) All menu pages, landscape phone with a notch
+The pages use the insets for top and bottom only. In landscape, titles, back arrows, close buttons, the left column of Skills, Goals and Settings, and the outer edges of cards lie in the notch strip. On the bench the chest, dig, vault and key dishes do the same. The Upgrade sheet's foot buttons end 10 px from the bottom, inside the 21 px home bar.
+- Fix: In kit.css give .sheet-head, .sheet-body, .page-foot, .rf-head and .rf-foot padding-inline: max(<present value>, env(safe-area-inset-left / right)). Do the same in the pages with their own head (vault.css:122, map.css:79 and 108, road.css:164, dig.css:137, rewards.css:16). In layout.ts pass the left and right insets into the side block so the dishes stand at inset + 6. Add the bottom inset to the low variant of the Upgrade foot.
+- Files: src/ui/kit.css, src/vault/vault.css, src/ui/map.css, src/ui/shop.css, src/ui/skills.css, src/ui/goals.css, src/ui/road.css, src/ui/dig.css, src/ui/rewards.css, src/ui/upgrade.css, src/shared/layout.ts
+
+### S3 (must) Buddies page on phones with a 550 to 640 px high browser area
+The stage shrinks to 109 to 149 px. The right helper covers 'See it hatch' (only the tip of the arrow is left at 325x621), the buddy is tiny, his name lies across his body and the sentence on top runs over his head.
+- Fix: buddies.css:79 gives .bd-stage min-height: 0, and the compact step (line 192) only begins at 599 px. Raise that step to about 680 px (it hides the sentence and moves the button up), give the stage a minimum of about 170 px by making the grid cells lower, and move .bd-again to the top left or make the helper dishes smaller so they never meet.
+- Files: src/ui/buddies.css
+
+### S4 (should) Vault welcome card, landscape
+'Later' is below the edge of the card and nothing shows that the card scrolls. The only visible choice is 'Open the vault', so the card looks as if it cannot be put away.
+- Fix: In the low-screen block near vault.css:414 lay the .vi-card out in two columns (picture left, words and buttons right), or shrink the picture to about 80 px and put Open the vault and Later in one row, so that everything fits in 360 px.
+- Files: src/vault/vault.css
+
+### S5 (should) Bench, find plate at 320 px
+The 'New' stamp covers the last letter of the crystal's name. It also sticks out below the plate and touches the upgrade cards.
+- Fix: At fxReveal.ts:751 place the stamp on the top right corner of the plate, or keep its width free: move the centre of the name left by half the stamp width, or make the text smaller, when name end + 6 px is beyond the stamp's left edge.
+- Files: src/render/fxReveal.ts
+
+### S6 (should) Mega Geode with a Titan waking up
+Two layers at once: the banner 'Stage 1 is awake' slides over the bench for 2.6 s while the Mega Geode's timed targets are open and the button says 'HIT THEM!'. It covers the upper part of the rock and part of the targets.
+- Fix: In announce() (uiEntry.ts, about line 131) wait until no Mega Geode, targets, Gold Fever or sell-or-cut choice is open, then show the banner. The objective bar already carries the news in the meantime.
+- Files: src/titan/uiEntry.ts
+
+### S7 (should) Small text with too little contrast
+Several small labels are below 4.5 to 1.
+- Fix: Darken the plate or lighten the text: .crack-boost (chrome.css:948) on a dark blue plate; .th-restless words in cream on a darker red (titan.css:381 to 390); .th-mark.is-got with dark text on gold or cream on dark green; .jp-label b of far places in full cream; tip heading in a darker teal; .vk-rank for Primordial in a lighter red; .bd-plus in the light brass colour.
+- Files: src/ui/chrome.css, src/titan/titan.css, src/ui/map.css, src/ui/buddies.css, src/vault/vault.css, src/ui/tutorial.css, src/ui/dig.css, src/ui/goals.css
+
+### S8 (should) My skins at 320x568
+With 'Heart of the Mountain' chosen, the name takes two lines and pushes 'Try', 'Heart' and 'Opening' 6 px below the stage, so their bottom edges are cut off.
+- Fix: At vault.css:399 set --stage to 108px for low phones, or give the name 16 px there so that it needs less height.
+- Files: src/vault/vault.css
+
+### S9 (should) Upgrade cards, landscape
+The green round arrow covers the last letter of 'Power', so the card reads 'Powe'.
+- Fix: In the low landscape block of chrome.css (.up-name, about line 1190) keep 24 px free on the right while the card has .can-buy, or move .up-go (line 597) onto the corner of the picture on the left.
+- Files: src/ui/chrome.css
+
+### S10 (should) Text enlarged to 120 percent (text only, not page zoom)
+Four places break when letters really grow: on the Journey card '500 more rocks to star 5' prints over '6 crystals missing'; the numbers on the upgrade cards overlap their captions by 4 to 7 px; on Hammers a fact line runs 19 px out of its box; and '+42' overlaps its caption on Prestige.
+- Fix: map.css:79: use min-height instead of the fixed height of 176 px for .jp-card, so its lines push each other down. In the upgrade card window use line heights without fixed pixel heights. Let the Hammers fact line wrap (min-width: 0; overflow-wrap: anywhere).
+- Files: src/ui/map.css, src/ui/chrome.css, src/ui/hammers.css
+
+### S11 (should) Bench, 'next place' strip at 320x568
+The strip that opens the next place is only 42 px high, under the 44 px rule.
+- Fix: Give #next-place.next-strip min-height: 44px at that size, or extend its tap area by 2 px with a ::before.
+- Files: src/ui/chrome.css
 
 
 ## Sound by measurement

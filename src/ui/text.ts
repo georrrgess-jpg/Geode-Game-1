@@ -1,4 +1,5 @@
 /** Plain-language words and numbers for upgrades, ranks and rewards. */
+import { pipEggIcon, placeEggIcon, spriteHtml } from './art';
 import { eggPicture } from './egg';
 import { getHammer } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
@@ -211,7 +212,8 @@ export function rewardTile(x: Reward, tier: number): RewardTile {
     case 'fortune':
       return { icon: cloverIcon(), short: `+${x.amount} Fortune`, label: `+${x.amount} Fortune ${x.amount === 1 ? 'level' : 'levels'}`, hue };
     case 'buddy':
-      return { icon: buddyIcon(), short: `+${x.amount} Buddy`, label: rewardLabel(x), hue };
+      return x.amount === 1 ? { icon: pipEggIcon(), short: 'Egg', label: rewardLabel(x), hue: HUES.egg }
+        : { icon: buddyIcon(), short: `+${x.amount} Buddy`, label: rewardLabel(x), hue };
     case 'boost':
       return { icon: boostIcon(), short: `${BOOST_MULT}x · ${x.amount}`, label: rewardLabel(x), hue };
     case 'chest':
@@ -227,7 +229,7 @@ export function rewardTile(x: Reward, tier: number): RewardTile {
     case 'skin':
       return { icon: hammersIcon(), short: 'Skin', label: rewardLabel(x), hue };
     case 'egg':
-      return { icon: eggPicture(x.epic ? 'EPIC' : 'COMMON', 'ico'), short: x.epic ? 'Epic egg' : 'Egg', label: rewardLabel(x), hue: x.epic ? '#C98BFF' : hue };
+      return { icon: x.epic ? spriteHtml('nest/egg_epic', 'ico', eggPicture('EPIC', 'ico')) : placeEggIcon(), short: x.epic ? 'Epic egg' : 'Egg', label: rewardLabel(x), hue: x.epic ? '#C98BFF' : hue };
     case 'forge':
       return { icon: hammerIcon(), short: 'Forge', label: rewardLabel(x), hue };
   }

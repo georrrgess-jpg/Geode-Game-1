@@ -218,6 +218,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
         setText(title, s.name);
         setText(verb, def.verb(Math.min(s.max, rank + 1)));
         showNumbers(picked, rank, roll);
+        setText(flag, info.spent ? 'Good next pick' : 'Good first pick');
         setClass(card, 'is-guided', info.spent < GUIDED && s.canLearn && picked === recommend());
         setClass(card, 'has-spent', info.spent > 0);
         // the button stays under the thumb: until the last rank is seen to land, and while a hold has more to learn

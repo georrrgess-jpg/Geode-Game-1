@@ -1459,34 +1459,43 @@ export const CUES = {
   // ----- Upgrades and unlocks -----
   /** The bench's three acts share the lever. Power answers with the anvil. */
   upHammer: {
-    dur: 1.2, lufs: -17, prio: 4, bus: 'blow', lp: 12000,
-    render: (b) => {
+    dur: 1.0, lufs: -17, prio: 4, bus: 'blow', lp: 12000, variants: 3, jitter: 0.004,
+    render: (b, v) => {
       lever(b, 0.8);
-      anvil(b, 0.25, G5, 0.8, 0.85);
-      driven(b, 0.25, 175, 0.5, 0.045, 2.8);
-      snap(b, 0.25, 0.4, 1);
-      grains(b, 0.27, 0.22, 14, 0.25, 1.4);
+      // Three ways to hit an anvil: straight, with the hammer hopping once, with a light tap before it.
+      if (v === 2) anvil(b, 0.2, D6, 0.26, 0.2);
+      anvil(b, 0.25, G5, 0.8, 0.7 - v * 0.1);
+      if (v === 1) anvil(b, 0.37, G5 + 12, 0.24, 0.25);
+      driven(b, 0.25, 175 + v * 9, 0.5, 0.045, 2.8);
+      snap(b, 0.25, 0.4, 1 + v);
+      grains(b, 0.27, 0.22, 14 + v * 3, 0.25, 1.4 - v * 0.15);
     },
   },
   /** Fortune: dry leaves shaken, and the bell they were hiding. */
   upLuck: {
-    dur: 1.3, lufs: -17, prio: 4, bus: 'reward',
-    render: (b) => {
+    dur: 1.1, lufs: -17, prio: 4, bus: 'reward', variants: 3, jitter: 0.004,
+    render: (b, v) => {
       lever(b, 0.8);
-      [0.2, 0.26, 0.31, 0.35].forEach((at, i) => noise(b, at, 0.36 + i * 0.05, { type: 'bp', f: 3300 + i * 200, q: 1.2, a: 0.018, tau: 0.012, dur: 0.07 }));
-      note(b, 'bell', G5, 0.4, 0.75);
-      note(b, 'bell', D6, 0.49, 0.6);
+      // Leaves, not steam: low and soft, for this is heard many times in a row.
+      const shake = [[0.2, 0.26, 0.31, 0.35], [0.2, 0.25, 0.33], [0.19, 0.24, 0.29, 0.33, 0.37]][v]!;
+      shake.forEach((at, i) => noise(b, at, 0.14 + i * 0.02, { type: 'bp', f: 1500 + i * 110 - v * 40, q: 1.2, a: 0.018, tau: 0.012, dur: 0.07 }));
+      const [first, second] = [[G5, D6], [G5, C6], [D6, G5]][v]!;
+      // A small round bell whose own note leads: the recorded one has most of its weight above 3 kHz and hisses.
+      [[0.4, first!, 0.5], [0.49, second!, 0.42]].forEach(([at, m, amp]) => {
+        partials(b, at!, hz(m!), amp!, [[1, 1, 0.3], [2, 0.4, 0.17], [2.98, 0.14, 0.08], [4.1, 0.05, 0.04]], 0.003);
+      });
     },
   },
   /** Buddy: two whistled notes, and it comes. */
   upChisel: {
-    dur: 1.0, lufs: -17, prio: 4, bus: 'reward',
-    render: (b) => {
+    dur: 0.95, lufs: -17, prio: 4, bus: 'reward', variants: 3, jitter: 0.004,
+    render: (b, v) => {
       lever(b, 0.8);
-      whistle(b, 0.25, C6, 0.55, 0.16);
-      whistle(b, 0.41, G6, 0.6, 0.34);
-      wood(b, 0.66, 0.24, 900, 0.012);
-      wood(b, 0.73, 0.2, 1020, 0.012);
+      const [first, second] = [[C6, G6], [D6, G6], [G6, C6]][v]!;
+      whistle(b, 0.25, first!, 0.55, 0.16);
+      whistle(b, 0.41, second!, 0.6, 0.32 - v * 0.03);
+      // Its feet: two steps, a hop, three quick ones.
+      [[0.66, 0.73], [0.68], [0.62, 0.68, 0.74]][v]!.forEach((at, i) => wood(b, at, 0.24 - i * 0.03, 900 + i * 120 - v * 50, 0.012));
     },
   },
   milestone: {

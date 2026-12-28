@@ -833,7 +833,7 @@ export type UiSound =
   | 'skinCommon' | 'skinRare' | 'skinEpic' | 'skinLegendary' | 'skinCelestial'
   | 'mineHit' | 'mineBreak' | 'mineFind' | 'mineStairs' | 'mineBoss'
   | 'titanIntro' | 'titanSpot' | 'titanPerfect' | 'titanGood' | 'titanGlance' | 'titanTrap' | 'titanPhase'
-  | 'titanBreak' | 'titanHeld' | 'titanPrize'
+  | 'titanBreak' | 'titanHeld' | 'titanPrize' | 'titanWake'
   | 'radiantHush' | 'radiantChime' | 'moleRoll' | 'moleCatch'
   | 'buddyPick' | 'highFive' | 'passClaim' | 'arrival' | 'bossEnter' | 'bossPhase' | 'bossDown'
   | 'perkFull' | 'perkSpend' | 'ruleHit' | 'rulePiece' | 'starLand' | 'cardFlip' | 'sealStep'

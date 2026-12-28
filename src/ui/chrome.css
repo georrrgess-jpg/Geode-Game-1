@@ -481,7 +481,7 @@
   flex-direction: column;
   align-items: center;
   margin: 0 4px;
-  padding: 1px 0 8px;
+  padding: 0 0 12px;
   border-radius: 12px;
   background: linear-gradient(180deg, #fffef6, #fdf0c8 70%, #f4da98);
   box-shadow: inset 0 3px 4px rgba(110, 50, 0, 0.24), 0 0 0 1.5px var(--ink), 0 2px 0 1.5px rgba(255, 255, 255, 0.4);
@@ -492,7 +492,7 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  height: 24px;
+  height: 23px;
   font-family: var(--display);
   font-size: clamp(18px, 5.9cqw, 23px);
   line-height: 1;
@@ -511,7 +511,7 @@
 .up-chip { width: 7px; height: 7px; margin: 0 1px; transform: rotate(45deg); border: 1.5px solid var(--ink); border-radius: 2px; background: #cbb189; }
 .up-chip.on { background: linear-gradient(135deg, #c6fbff, #1f9fe0); box-shadow: 0 0 5px #5cc8ff; }
 /* levels to the next big step, its gem waiting at the end */
-.up-pips { display: flex; align-items: center; gap: 2.5px; position: absolute; left: 7px; right: 7px; bottom: -1px; height: 9px; }
+.up-pips { display: flex; align-items: center; gap: 2.5px; position: absolute; left: 9px; right: 7px; bottom: 2.5px; height: 9px; }
 .up-pips i { flex: 1; height: 7px; border-radius: 4px; background: #d3bd92; box-shadow: 0 0 0 1px #6b4a2c, inset 0 1.5px 1px rgba(90, 50, 10, 0.4); }
 .up-pips i.on { background: linear-gradient(180deg, #fff2b0, #ffc23a 50%, #e8860c); box-shadow: 0 0 0 1px var(--ink), 0 0 5px #ffc23a; }
 .up-prize { flex: none; width: 15px; height: 15px; margin: -3px -4px -3px 0; opacity: 0.75; }
@@ -615,6 +615,7 @@
 .upcard.can-buy .up-go { transform: scale(1); opacity: 1; }
 
 /* nothing left to buy: a calm card that shows how far its owner is on what comes next */
+.upcard.is-max .up-plate { padding-block: 4px 8px; }
 .upcard.is-max .up-pips, .upcard.is-max .up-fill, .upcard.is-max .up-halo { display: none; }
 #hud .upcard.is-max .up-buy { background: linear-gradient(180deg, rgba(20, 6, 0, 0.5), rgba(20, 6, 0, 0.34)); box-shadow: inset 0 2px 4px rgba(20, 6, 0, 0.5), 0 0 0 1px rgba(255, 240, 190, 0.35); }
 .up-road { display: flex; flex-direction: column; align-items: center; gap: 5px; width: calc(100% - 16px); }
@@ -1081,9 +1082,9 @@
 @container shell (max-height: 700px) {
   .topbar { --obj-h: 44px; gap: 7px 9px; padding-top: calc(7px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
   .dock { --gap: 5px; --head-h: 34px; --crack-h: 62px; --nav-h: 48px; --nav-ico: 34px; --card-h: 141px; --foot: 53px; --pic: 48px; padding-top: 7px; padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); }
-  .up-vals { height: 21px; font-size: clamp(17px, 5.6cqw, 22px); }
-  .up-pips { height: 8px; bottom: 0; }
-  .up-plate { padding-bottom: 7px; }
+  .up-vals { height: 20px; font-size: clamp(17px, 5.4cqw, 21px); }
+  .up-pips { height: 8px; bottom: 2px; }
+  .up-plate { padding-bottom: 10px; }
   .up-pips i { height: 6px; }
   #hud .upcard .up-buy { margin: 4px 5px 5px; }
   .artisan .dot { top: 0; }
@@ -1212,7 +1213,8 @@
   .crack-main { gap: 4px; padding-bottom: 14px; }
   .crack-ico { width: 24px; height: 24px; }
   .crack-text { font-size: 26px; }
-  .crack.is-long .crack-text { font-size: 21px; }
+  .crack.is-long .crack-text { font-size: 18px; }
+  .crack.is-long .crack-ico { width: 21px; height: 21px; }
   .crack-count { right: 50%; top: auto; bottom: 13px; translate: 50% 0; height: 18px; font-size: 11px; }
   .crack-count .ico { width: 13px; height: 13px; }
   .crack-boost { left: 9px; top: 8px; translate: none; min-width: 34px; }

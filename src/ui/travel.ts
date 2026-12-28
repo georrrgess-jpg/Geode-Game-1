@@ -35,7 +35,7 @@ const owedTip = (tier: number): string => `bought-${tier}`;
 /** The beats of an arrival in ms; travel.css counts on the same ones. */
 const BEAT = { cover: 710, name: 955, drop: 1330, land: 1580, tell: 1700 };
 /** From the first tile on: the last one has landed after 0.4 s, then there is time to read. */
-const READ = 2300;
+const READ = 4400;
 /** The name and the tiles are gone before the interface comes back over their place. */
 const LEAVE = { back: 170, end: 470 };
 /** A second tap of the same impatience does not wipe the tiles away unread. */

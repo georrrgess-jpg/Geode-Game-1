@@ -7,3 +7,5 @@
 - Rocks: the new Golden shells of places 2, 4 and 5 are dark at the edge; beside their own rays only 59 to 65 % of the outline steps by 45 (the room did not get brighter). A paler rim on those three would do.
 - Still needed in `src/render/renderer.ts`, landmark tap after `bg.hitTest`: replace `bg.poke(id, bgView.time); pokeFx(scene, id);` with
   `if (!bg.poke(id, bgView.time)) pokeFx(scene, id);`. Without it a second row of sparkles shows at the old spot.
+- Places 6 and 8 were graded again (`--finish`, nothing rendered anew): `mark` in `LOOKS` may now hold several landmarks, `snap` pulls edges apart from their surroundings, `light` is the glow from below. Both gates of the Magma Rift stand before a crimson sky; telescope, moon and fallen star of the Meteor Crater keep their light.
+- Prestige (L12): the wall opens on `land/peak`, `land/shard` is the star shard at 512 px (`art/star.py`), also on the prestige sheet. The timeline is the row of constants on top of `src/ui/scenes/prestige.ts`; `extra` of a `BigScene` is markup between its lines and its chips. Small shard icons elsewhere (`icon/shard`) still have the older, paler star.

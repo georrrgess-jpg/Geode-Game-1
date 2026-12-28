@@ -285,7 +285,7 @@ def main() -> None:
             print(f'{make.__name__:8s} {name} {l.dur:.1f} s, seam {seam(x):.2f}, peak {np.max(np.abs(x)):.2f}, {loudness(x):.1f} LUFS')
             if out:
                 wavfile.write(out / f'place{i + 1}_{name}.wav', SR, x.astype(np.float32))
-        mp3 = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '48k',
+        mp3 = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '40k',
                               '-compression_level', '0', '-map_metadata', '-1', '-id3v2_version', '0', '-write_xing', '0', '-f', 'mp3', '-'],
                              input=np.concatenate(parts).astype(np.float32).tobytes(), capture_output=True, check=True).stdout
         slices.append((len(data), len(data) + len(mp3)))

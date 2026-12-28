@@ -40,7 +40,7 @@ export const BOSS_ART: Record<DigBossId, string> = {
   drifter: 'boss-soil', shell: 'boss-crystal', tremor: 'boss-magma', eye: 'boss-abyss',
 };
 
-/** The crystals of the workshop's shelf that come out of the veins, by tint (art/dig.py's peek colours). */
+/** The crystals of the workshop's shelf that come out of the veins, by tint (in the rock: dig/vein_<tint><0 or 1>). */
 export const VEIN_CRYSTALS = [
   'golden-citrine', 'boreal-opal', 'phoenix-ruby', 'cryo-sapphire', 'emerald-spire', 'imperial-topaz',
 ] as const;
