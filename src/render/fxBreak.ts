@@ -167,6 +167,15 @@ export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm
     ctx.restore();
     return;
   }
+  if (!rank && !calm && u < 0.24) {
+    // a plain rock too lets its light out at once, for a blink
+    const s = R * (1.05 + 0.7 * easeOutCubic(u / 0.24));
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = base * 0.8 * (1 - u / 0.24);
+    ctx.drawImage(glowSprite(color), x - s, y - s, s * 2, s * 2);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = base;
+  }
   if (rank && !r.twin) {
     // light pooling on the bench under the find
     ctx.globalCompositeOperation = 'lighter';
@@ -270,7 +279,7 @@ export function drawBreakFront(
 
   // slivers of the crystal itself fly further and faster than the stone, flashing as they turn
   if (!calm && !r.miss && u < 0.9) {
-    const n = soft(r) ? 0 : Math.round([0, 5, 8, 12][rank]! * (lean ? 0.55 : 1));
+    const n = soft(r) ? 0 : Math.round([4, 5, 8, 12][rank]! * (lean ? 0.55 : 1));
     const floor = (stage.benchY - y) / R + 0.06;
     const tw = breakClock(u, rank);
     const fade = 1 - smooth((u - 0.6) / 0.3);

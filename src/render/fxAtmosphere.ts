@@ -1,5 +1,5 @@
 /**
- * The mood of the workshop: a hot streak warms the edges and lights a glow under the rock;
+ * The mood of the workshop: a step of the streak flares warm gold round the room and leaves an ember glow at its foot;
  * Gold Fever sends shafts from the roof through a room that background.ts has turned gold.
  * All cached blits, no particles.
  */
@@ -7,6 +7,15 @@ import type { Stage } from '../shared/layout';
 import type { Layout } from '../shared/types';
 import { TAU, type Ctx } from './fxMath';
 import { edgeSprites, glowSprite, shaftSprite } from './fxSprites';
+
+const EMBER = '#FF9A2E';
+/** Seconds the room is lit when a step of the streak is reached. */
+export const FLARE_TIME = 1.5;
+/** How bright it is, with `left` seconds to go: up at once, then dying down. */
+export const flareAt = (left: number): number => {
+  const k = Math.max(0, left / FLARE_TIME);
+  return Math.min(1, (1 - k) * 12) * k * (2 - k);
+};
 
 /** Behind the rock. heat is 0..1 from the streak, fever 0..1 as Gold Fever fades in and out. */
 export function drawMoodBack(
@@ -34,30 +43,42 @@ export function drawMoodBack(
     }
     ctx.globalCompositeOperation = 'source-over';
   }
-  const h = Math.max(heat, fever);
+  const h = Math.max(heat * 0.6, fever);
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = h * 0.55 * beat;
-  const glow = glowSprite(heat > 0.8 && fever < 0.1 ? '#FF3A1F' : '#FF8A1A');
+  const glow = glowSprite('#FF8A1A');
   ctx.drawImage(glow, x - r * 2.1, stage.benchY - r * 0.55, r * 4.2, r * 1.2);
   ctx.globalAlpha = h * 0.32 * beat;
   ctx.drawImage(glow, x - r * 1.3, y - r * 1.2, r * 2.6, r * 2.3);
   ctx.restore();
 }
 
-/** Over the world, under the instruments: the edges of the room catch fire. */
+/**
+ * Over the world, under the instruments. A streak lasts for most of a session, so all it leaves is a faint
+ * glow along the foot; `flare` (0..1, as a step is reached) and Gold Fever light the sides as well.
+ */
 export function drawMoodEdges(
-  ctx: Ctx, stage: Stage, layout: Layout, heat: number, fever: number, time: number, calm: boolean,
+  ctx: Ctx, stage: Stage, layout: Layout, heat: number, flare: number, fever: number, time: number, calm: boolean,
 ): void {
-  const h = Math.max(heat, fever);
-  if (h < 0.02) return;
-  const color = fever > 0.3 ? '#FF9D0A' : heat > 0.8 ? '#FF2E1A' : '#FF6A12';
-  const [across, down] = edgeSprites(color);
-  const beat = calm ? 0.75 : 0.72 + 0.28 * Math.sin(time * (fever > 0.3 ? 6 : 4));
+  const h = Math.max(flare, fever);
+  if (h < 0.02) {
+    if (heat < 0.02) return;
+    const [, down] = edgeSprites(EMBER);
+    ctx.save();
+    ctx.globalAlpha = 0.14 * heat;
+    ctx.translate(0, stage.y + stage.h);
+    ctx.scale(1, -1);
+    ctx.drawImage(down, 0, 0, layout.width, stage.h * 0.15);
+    ctx.restore();
+    return;
+  }
+  const [across, down] = edgeSprites(fever > 0.3 ? '#FF9D0A' : EMBER);
+  const beat = calm || fever < 0.3 ? 0.75 : 0.72 + 0.28 * Math.sin(time * 6);
   const side = layout.width * (0.1 + 0.08 * h);
   const foot = stage.h * (0.14 + 0.12 * h);
   const bottom = stage.y + stage.h;
   ctx.save();
-  ctx.globalAlpha = (0.35 + 0.45 * h) * beat * Math.min(1, h * 2);
+  ctx.globalAlpha = Math.max(0.14 * heat, (0.35 + 0.45 * h) * beat * Math.min(1, h * 2));
   ctx.drawImage(across, 0, stage.y, side, stage.h);
   ctx.save();
   ctx.translate(layout.width, 0);
