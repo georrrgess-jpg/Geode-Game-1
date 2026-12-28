@@ -138,7 +138,13 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     const dust = el('span', 'vs-pill is-dust', `${dustImg()}<b data-testid="vault-dust">0</b>`);
     head.append(el('h1', '', 'Vault'), dust, keys, close);
 
-    const door = createOpenPage(ui, { open: (count, from) => void start(count, from), ask: facts });
+    const door = createOpenPage(ui, {
+      open: (count, from) => void start(count, from), ask: facts,
+      place: (tier) => {
+        api.hide();
+        ui.root.dispatchEvent(new CustomEvent('go-place', { detail: tier }));
+      },
+    });
     const cabinet = createSkinsPage(ui, {
       craft: confirmCraft,
       replay: (id) => void replay(id),

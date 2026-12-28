@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buddyModule, castIds } from '../src/buddy/cast';
 import { EGG_ODDS, FEATS } from '../src/buddy/eggs';
-import { fitFigure, reachOf, themOf } from '../src/buddy/portrait';
+import { fitFigure, reachOf } from '../src/buddy/portrait';
 import { BUDDIES, HATCHABLE, type BuddyId } from '../src/buddy/roster';
 import { oddsNow, wayTo } from '../src/ui/sheetBuddies';
 
@@ -28,7 +28,7 @@ describe('how somebody missing is met', () => {
     }
   });
   it('is said without the word lead', () => {
-    for (const def of BUDDIES) expect(`${wayTo(def, () => true)} ${def.perk.line} ${themOf(def)}`).not.toMatch(/\blead/i);
+    for (const def of BUDDIES) expect(`${wayTo(def, () => true)} ${def.perk.line}`).not.toMatch(/\blead/i);
   });
 });
 

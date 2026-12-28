@@ -21,7 +21,7 @@ import { CUSHION, easeInOut, easeOutBack, play, SEAT, span, type Hatch } from '.
 import { buddyModule } from './cast';
 import { buddyReady } from './draw';
 import { MASTERY_AT, masteryProgress } from './mastery';
-import { createFigure, drawStill, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, themOf, wearHue, type Figure } from './portrait';
+import { createFigure, drawStill, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure } from './portrait';
 import { getBuddy, type BuddyId, type FeatId } from './roster';
 import { borrow } from './stage';
 import type { BuddyModule, HatchStage } from './types';
@@ -218,7 +218,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     buttons.push(button({ kind: 'go', label: 'Continue', testid: 'reveal-continue', onClick: answer() }));
   } else {
     buttons.push(
-      button({ kind: 'go', label: `Take ${themOf(def)} to the bench`, testid: 'hatch-bring', onClick: answer(() => ui.engine.bring(o.id, 0)) }),
+      button({ kind: 'go', label: 'Bring to the bench', testid: 'hatch-bring', onClick: answer(() => ui.engine.bring(o.id, 0)) }),
       button({ kind: 'quiet', label: 'Later', testid: 'reveal-continue', onClick: answer() }),
     );
   }
