@@ -1,7 +1,9 @@
 /** The Treasure Vault button on the right of the workbench, and the moment it first appears. */
 import { TUTORIAL_DONE } from '../game/balance';
+import { loadPack } from '../render/sprites';
 import { animate, burst, button, centreIn, el, flyIcons, pop, setClass, setText, type UiContext } from '../ui/dom';
 import { skinById, SKINS } from './catalog';
+import { dayVein, primordialDay } from './scenes/_day';
 import { setSkinStars } from './skinFx';
 import { starsOf } from './stars';
 import { art, cardNode, dustImg, img, keyImg } from './uiArt';
@@ -9,6 +11,8 @@ import { SKIN_RARITY, type KeySource, type OpenResult } from './types';
 import './vault.css';
 
 const INTRO_TIP = 'vault-intro';
+/** This many keys saved up light the dish once. */
+const GLOW_AT = 5;
 /** Where a key came from, over the line that says how many. (The first one has a card of its own.) */
 const SOURCE: Partial<Record<KeySource, string>> = {
   cracks: 'Key from your cracks', chest: 'Key from the chest', daily: 'Key from the daily gift', boss: 'Key from the dig boss',
@@ -16,6 +20,8 @@ const SOURCE: Partial<Record<KeySource, string>> = {
   radiant: 'Keys from a Radiant row', pass: 'Key from the pass', critter: 'Key from the mole', streak: 'Key from your streak',
   road: 'Key from the Level Road',
 };
+
+const rarest = (): void => void loadPack('scene-primordial');
 
 export interface VaultEntry {
   node: HTMLElement;
@@ -73,11 +79,15 @@ export function createVaultEntry(
   const { engine, sound, root } = ui;
   const node = button(
     'vault-btn',
-    `<span class="vb-face"><i class="vb-glow"></i><img class="vb-ico" alt="" src="${art('icon')}"></span><span class="vb-keys">${keyImg()}<b data-testid="vault-btn-keys">0</b></span>`,
+    `<i class="vb-warm"></i><span class="vb-face"><img class="vb-ico" alt="" src="${art('icon')}"></span><span class="vb-keys">${keyImg()}<b data-testid="vault-btn-keys">0</b></span>`,
     'vault-btn',
     () => {
       closeFound(false);
       closeIntro();
+      // the pictures of the usual openings come while the page is being looked at
+      void Promise.all(['vault-roll', 'scene-common', 'scene-rare', 'scene-epic'].map(loadPack))
+        // the rarest scene is the heaviest: it comes when all that is likely has come and the page has nothing to do
+        .then(() => (typeof requestIdleCallback === 'function' ? requestIdleCallback(rarest, { timeout: 4000 }) : window.setTimeout(rarest, 2500)));
       hooks.open();
     },
   );
@@ -95,6 +105,7 @@ export function createVaultEntry(
   let said = 0;
   let intro: HTMLElement | null = null;
   let found: HTMLElement | null = null;
+  let fire: HTMLElement | null = null;
 
   function closeFound(seen: boolean): void {
     const card = found;
@@ -222,8 +233,11 @@ export function createVaultEntry(
         shown = keys;
         setText(count, keys > 99 ? '99+' : String(keys));
         setClass(node, 'is-ready', keys > 0);
+        setClass(node, 'is-rich', keys >= GLOW_AT);
         node.setAttribute('aria-label', `Treasure Vault, ${keys} ${keys === 1 ? 'key' : 'keys'}`);
       }
+      // a vein of fire for the rest of the day on which a Primordial was found
+      if (primordialDay() !== !!fire) fire = fire ? (fire.remove(), null) : node.querySelector('.vb-face')!.appendChild(dayVein());
       // the button may not have come yet, or be landing right now
       const waiting = !!node.closest('.is-staged:not(.show-vault), [data-arriving="vault"]');
       if (calm && s.vault.gifted && !intro && !s.tips.includes(INTRO_TIP) && !waiting) {
