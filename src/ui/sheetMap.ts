@@ -9,7 +9,7 @@ import { CHAPTER_PRIZES, tickText } from '../game/chapters';
 import { hasSprite } from '../render/sprites';
 import { drawGeodePreview } from '../render/geodeRenderer';
 import { formatNum } from '../shared/theme';
-import { openTitan, openTitans, titanFace, titansMet, titanSign } from '../titan/uiEntry';
+import { openTitan, openTitans, titanCalls, titanFace, titansMet, titanSign } from '../titan/uiEntry';
 import type { TitanEntry } from '../titan/types';
 import { glow, spriteImg } from './art';
 import { rockPays } from './text';
@@ -191,7 +191,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     const stars = open ? masteryProgress(s.tierCracks[tier - 1] ?? 0).stars : 0;
     const titan = open ? titanAt(tier) : null;
     const b = button(`jp-isle ${here ? 'is-here' : open ? 'is-open' : next ? 'is-next' : 'is-far'}`, '', `map-node-${tier}`, () => pick(tier));
-    b.setAttribute('aria-label', `${t.place}${here ? ', you are here' : open ? `, ${stars} of 5 stars` : next ? ', the next place' : ', still ahead'}`);
+    b.setAttribute('aria-label', `${t.place}${here ? ', you are here' : open ? `, ${stars} of 5 stars` : next ? ', the next place' : ', still ahead'}${awake(titan) ? ', its Titan is awake' : ''}`);
     b.append(el('i', 'jp-shade'));
     if (next) {
       b.append(el('span', 'jp-ring', `<svg viewBox="0 0 100 60" aria-hidden="true"><ellipse cx="50" cy="30" rx="46" ry="26" pathLength="100"/><ellipse class="r-fill" cx="50" cy="30" rx="46" ry="26" pathLength="100"/></svg>`));
@@ -210,7 +210,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     if (!open && !next) b.append(el('span', 'jp-mist', `<i></i><i></i><em>${NEW_HERE[tier]!.icon()}</em>`));
     if (titan && (titan.rank || awake(titan))) {
       const up = awake(titan);
-      b.append(el('span', `jp-medal${titan.rank ? ' is-won' : ''}${up ? ' is-awake' : ''}`, up ? '!' : 'I'.repeat(titan.rank)));
+      b.append(el('span', `jp-medal${titan.rank ? ' is-won' : ''}${up ? ' is-awake' : ''}`, up ? 'Awake' : 'I'.repeat(titan.rank)));
     }
     const label = el('span', 'jp-label', '<b></b>');
     label.querySelector('b')!.textContent = t.place;
@@ -335,13 +335,15 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       const ticks = button('jp-ticks', ch.ticks.map((k) => `<i class="${k.done ? 'is-done' : ''}">${tickIcon(k.id, tier)}${k.id.endsWith('3') ? '<em>III</em>' : ''}</i>`).join(''), 'place-chapter', () => showPanel('chapter'));
       ticks.setAttribute('aria-label', `Chapter: ${ch.done} of 5 done. What they are.`);
       foot.append(ticks);
-      if (here && awake(titan)) foot.append(act({ kind: 'go', label: 'Fight', testid: 'place-go', onClick: () => openTitan(tier) }));
-      else if (here) foot.append(stateLine('You are here'));
-      else {
-        foot.append(act({ kind: 'go', label: 'Travel', testid: 'place-go', onClick: () => {
-          if (engine.selectTier(tier)) sound.ui('tap'); // the trip closes the page itself
-        } }));
-      }
+      const travel = (): void => {
+        if (engine.selectTier(tier)) sound.ui('tap'); // the trip closes the page itself
+      };
+      if (awake(titan)) {
+        setClass(foot, 'has-two', !here);
+        if (!here) foot.append(act({ kind: 'later', label: 'Travel', testid: 'place-travel', onClick: travel }));
+        foot.append(act({ kind: 'go', label: 'Fight', testid: 'place-go', onClick: () => openTitan(tier) }));
+      } else if (here) foot.append(stateLine('You are here'));
+      else foot.append(act({ kind: 'go', label: 'Travel', testid: 'place-go', onClick: travel }));
     } else if (next && cost !== null) {
       const short = cost - s.coins;
       // (no second bar: the one under the goal bar tells the way)
@@ -494,11 +496,13 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       hidePanel();
       asked = false;
       const p = price();
-      // you stand in the middle; the card already speaks of the next place once it can be opened
-      picked = tier ?? (p !== null && s.coins >= p ? s.unlockedTier + 1 : s.selectedTier);
+      // you stand in the middle; the card already speaks of the next place once it can be opened, or a Titan calls
+      const opens = p !== null && s.coins >= p;
+      const calls = opens ? null : titanCalls(engine);
+      picked = tier ?? calls ?? (opens ? s.unlockedTier + 1 : s.selectedTier);
       if (!measure()) return;
       patch();
-      scroller.scrollTop = yOf(tier ?? s.selectedTier) - high / 2;
+      scroller.scrollTop = yOf(tier ?? calls ?? s.selectedTier) - high / 2;
       paintNear();
     },
   };

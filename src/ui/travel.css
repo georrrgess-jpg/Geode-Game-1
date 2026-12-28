@@ -72,7 +72,7 @@
 .tv-facts { position: absolute; left: 0; right: 0; top: calc(100% - var(--bank-bottom, 240px) + 44px); bottom: 58px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 124px); align-content: center; max-width: none; padding: 0 12px; box-sizing: border-box; transition: opacity 0.16s, transform 0.2s ease-in; }
 .tv-facts .rf-chip { text-align: center; box-shadow: 0 0 0 2px var(--ink), 0 5px 0 1px rgba(20, 8, 2, 0.5); animation: none; opacity: 0; }
 .tv-facts .rf-chip b { font-size: 13px; }
-.tv-facts .rf-chip i { position: static; width: 44px; height: 44px; }
+.tv-facts .rf-chip > i { position: static; width: 44px; height: 44px; }
 .is-told .tv-facts .rf-chip { animation: tv-rise 0.26s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 .is-told .tv-facts .rf-chip:nth-child(2) { animation-delay: 0.08s; }
 .is-told .tv-facts .rf-chip:nth-child(3) { animation-delay: 0.16s; }
@@ -124,7 +124,7 @@
   .tv-name { padding-top: 4px; gap: 2px; }
   .tv-name h2 { font-size: clamp(26px, 9.4cqw, 44px); }
   .tv-skip { bottom: 10px; }
-  .tv-facts .rf-chip i { width: 34px; height: 34px; }
+  .tv-facts .rf-chip > i { width: 34px; height: 34px; }
 }
 @container shell (max-height: 460px) {
   .tv-facts { top: auto; bottom: 46px; grid-auto-columns: minmax(0, 190px); }

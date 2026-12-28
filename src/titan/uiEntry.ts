@@ -51,6 +51,15 @@ export const titansMet = (engine: Engine): boolean => met(engine);
 
 const met = (engine: Engine): boolean => engine.state().unlockedTier >= OPENS_AT;
 
+/** Ranks already tried this visit, as tier * 10 + rank. */
+const tried = new Set<number>();
+/** The place of a Titan that is awake and was not tried yet this visit: the one at the bench first, then the newest. */
+export function titanCalls(engine: Engine): number | null {
+  if (!met(engine)) return null;
+  const { selectedTier, unlockedTier } = engine.state();
+  const up = engine.titan.view().titans.filter((t) => t.tier <= unlockedTier && t.nextRank !== null && t.fights === t.nextRank && !tried.has(t.tier * 10 + t.nextRank));
+  return (up.find((t) => t.tier === selectedTier) ?? up.at(-1))?.tier ?? null;
+}
 
 /** Redraw the Map's line when any of this changes. */
 export const titanSign = (engine: Engine): string => engine.state().titan.medals.join();
@@ -64,8 +73,7 @@ export interface TitanUi {
 export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeSheets(): void; ready(): boolean }): TitanUi {
   const { engine } = ui;
   const screen = createTitanScreen(layer, ui);
-  /** Ranks already tried this visit, as tier * 10 + rank. */
-  const tried = new Set<number>();
+  tried.clear();
   const show = (tier: number): void => {
     if (!hooks.ready()) return;
     const t = engine.titan.view().titans.find((x) => x.tier === tier);
