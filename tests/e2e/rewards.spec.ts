@@ -158,8 +158,12 @@ for (const count of [0, 3, 6]) {
     await expect(page.locator('.rw-day')).toHaveCount(7);
     await expect(page.locator('.rw-day.is-got')).toHaveCount(count);
     const keys = await keysInPurse(page);
+    // the page says what it is and what today brings, and a gold button does what a tap on the parcel does
+    await expect(page.locator('.daily-modal .rf-title')).toHaveText('Daily gift');
+    await expect(page.locator('.rw-which')).toHaveText(`Day ${count + 1} of 7`);
+    await expect(page.locator('.rw-today')).toContainText(/Today:.*key/);
     await page.waitForTimeout(500);
-    await page.getByTestId('daily-claim').click();
+    await page.getByTestId(count === 3 ? 'daily-open' : 'daily-claim').click();
     await expect(page.locator('.rw-tile.is-keys.is-landed')).toBeVisible();
     await page.waitForTimeout(300);
     expect(await untidy(page)).toEqual([]);
@@ -175,7 +179,7 @@ test('a gift put off waits in the dish on the bench', async ({ page }) => {
   await page.getByTestId('daily-close').click();
   await expect(page.getByTestId('daily-modal')).toBeHidden();
   await page.getByTestId('gift-btn').click();
-  await expect(page.locator('.rf-title')).toHaveText('Day 2');
+  await expect(page.locator('.rw-which')).toHaveText('Day 2 of 7');
   await page.getByTestId('daily-claim').click();
   await expect(page.getByTestId('daily-modal')).toBeHidden();
   await expect(page.getByTestId('gift-btn')).toBeHidden();

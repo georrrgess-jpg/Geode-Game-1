@@ -117,7 +117,7 @@ function throwUp(pieces: readonly HTMLElement[], grade: ChestGrade, reach: numbe
   const u = host.offsetWidth / 372;
   pieces.slice(0, THROWN[grade]).forEach((piece, i, all) => {
     // a fan from left to right, each a little off its place
-    const side = ((i * 7) % all.length) / (all.length - 1) * 2 - 1;
+    const side = ((i * 5) % all.length) / (all.length - 1) * 2 - 1;
     const far = (side * 205 + (Math.random() - 0.5) * 50) * reach;
     const high = (150 + Math.random() * 150 - Math.abs(side) * 40) * reach;
     const size = 0.8 + Math.random() * 0.6;
