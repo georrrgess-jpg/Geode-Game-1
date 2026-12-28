@@ -125,23 +125,28 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
   ctx.restore();
 }
 
-export function placeScene(ui: UiContext, tier: number, calm: boolean): BigScene {
-  const t = getTier(tier);
+/** What a place brings: its pay, its new thing and its Titan. The journey there tells them (travel.ts). */
+export function placeFacts(ui: UiContext, tier: number): RewardChip[] {
   const { hammerLevel, tierCracks } = ui.engine.state();
   const worth = (n: number): number => crackWorth({
     tier: n, hammerLevel, stars: masteryStars(tierCracks[n - 1] ?? 0), globalMult: ui.engine.coinMultiplier(),
   });
   const more = tier > 1 ? worth(tier) / Math.max(1, worth(tier - 1)) : 1;
   const said = more >= 3 ? String(Math.round(more)) : more.toFixed(1).replace(/\.0$/, '');
+  return [
+    { icon: coinIcon(), word: more > 1.05 ? `Rocks pay ${said} times more` : 'Richer rocks' },
+    newHere(tier),
+    ...(titanFor(tier) ? [{ icon: trophyIcon(), word: 'A Titan sleeps here' }] : []),
+  ];
+}
+
+export function placeScene(ui: UiContext, tier: number, calm: boolean): BigScene {
+  const t = getTier(tier);
   return {
     kicker: 'New place',
     title: t.place,
     lines: [],
-    chips: [
-      { icon: coinIcon(), word: more > 1.05 ? `Rocks pay ${said} times more` : 'Richer rocks' },
-      newHere(tier),
-      ...(titanFor(tier) ? [{ icon: trophyIcon(), word: 'A Titan sleeps here' }] : []),
-    ],
+    chips: placeFacts(ui, tier),
     hue: t.accent,
     strikeAt: HUNG,
     art: ['hammer/shop_', ...(titanFor(tier) ? [`titan/${tier}`] : [])],
