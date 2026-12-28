@@ -6,7 +6,6 @@
 import { STREAK_STEPS } from '../game/streak';
 import { getCrystal, getHammer, getTier, TIERS } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
-import { getSkill } from '../data/skills';
 import {
   GOLDEN_MULT, RARITY_MULT, SPAWN_TIME, streakMult,
 } from '../game/balance';
@@ -700,15 +699,6 @@ export function celebrate(s: Scene, e: GameEvent): void {
         });
       }
       twinkles(s, x, y - r * 0.5, r, 10, metal.color, 0.8);
-      break;
-    }
-    case 'skill-learned': {
-      const skill = getSkill(e.id);
-      vfx.banner.show({
-        key: 'skill', icon: 'skill', title: skill.name, sub: e.rank >= skill.max ? `Rank ${e.rank}: mastered!` : `Skill rank ${e.rank}`,
-        color: '#3C8CF0', deep: '#122E78',
-      });
-      ascend(s, x, '#8FD0FF', e.rank >= skill.max ? 5 : 2);
       break;
     }
     case 'level-reward': {
