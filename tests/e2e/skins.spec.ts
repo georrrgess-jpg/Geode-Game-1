@@ -34,6 +34,11 @@ async function open(page: Page, vault: Partial<SaveState['vault']> = {}): Promis
 }
 const vaultOf = (page: Page): Promise<SaveState['vault']> =>
   page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!) as SaveState).vault, SAVE_KEY);
+/** Choose which skins the cabinet shows: the button before the gems asks, the row answers. */
+const show = async (page: Page, which: 'owned' | 'all' | 'missing'): Promise<void> => {
+  await page.getByTestId('vault-filter-own').click();
+  await page.getByTestId(`vault-filter-${which}`).click();
+};
 const listHeight = (page: Page): Promise<number> => page.getByTestId('vault-grid').evaluate((l) => l.scrollHeight);
 
 test('without a key the vault opens on the skins, and three taps put another one to use', async ({ page }) => {
@@ -54,26 +59,62 @@ test('without a key the vault opens on the skins, and three taps put another one
 test('the filters show what they say, and are remembered', async ({ page }) => {
   await open(page);
   const cards = page.getByTestId('vault-grid').locator('.vk-card:not(.is-plain)');
+  const which = page.getByTestId('vault-filter-own');
   await expect(cards).toHaveCount(Object.keys(OWNED).length);
-  await page.getByTestId('vault-filter-missing').click();
+  await expect(which).toContainText('Owned');
+  await show(page, 'missing');
   await expect(page.getByTestId('vault-card-phoenix')).toBeHidden();
-  await page.getByTestId('vault-filter-all').click();
-  await page.getByTestId('vault-filter-gems').click();
-  await page.getByTestId('vault-filter-legendary').click();
-  await expect(page.getByTestId('vault-grid').locator('.vk-card:not(.r-legendary)')).toHaveCount(0);
-  await page.getByTestId('vault-close').click();
-  await page.getByTestId('vault-btn').click();
-  await expect(page.getByTestId('vault-filter-legendary')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByTestId('vault-filter-clear').click();
+  await show(page, 'all');
+  await which.click();
   await expect(page.getByTestId('vault-filter-all')).toHaveAttribute('aria-pressed', 'true');
+  // the one that is on already only closes the row
+  await page.getByTestId('vault-filter-all').click();
+  await expect(which).toContainText('All');
+  await page.waitForTimeout(400);
+  await page.getByTestId('vault-close').click();
+  await expect(page.getByTestId('vault-page-skins')).toBeHidden();
+  await page.getByTestId('vault-btn').click();
+  await expect(which).toContainText('All');
 });
+
+for (const [width, height] of [[390, 745], [320, 568]] as const) {
+  test(`every gem leads to its own shelf, and nothing changes its size, at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await show(page, 'all');
+    const list = page.getByTestId('vault-grid');
+    const sizes = (): Promise<string> => page.evaluate(() => ['.vk-stage', '.vk-filter', '.vk-list'].map((q) => {
+      const b = document.querySelector(q)!.getBoundingClientRect();
+      return `${b.top} ${b.height}`;
+    }).join());
+    const before = await sizes();
+    for (const rarity of ['common', 'epic', 'primordial', 'rare', 'celestial', 'legendary']) {
+      const gem = page.getByTestId(`vault-jump-${rarity}`);
+      await gem.click();
+      await page.waitForTimeout(120);
+      await expect(gem).toHaveAttribute('aria-current', 'true');
+      await expect(page.locator('.vk-gem[aria-current="true"]')).toHaveCount(1);
+      // at the upper edge, or the list has come to its end
+      const off = await list.evaluate((l, r) => {
+        const part = l.querySelector(`section.r-${r}`)!.getBoundingClientRect().top - l.getBoundingClientRect().top;
+        return l.scrollTop + l.clientHeight >= l.scrollHeight - 2 && part > 0 && part < l.clientHeight ? 0 : Math.abs(part);
+      }, rarity);
+      expect(off, rarity).toBeLessThanOrEqual(1.5);
+      expect(await sizes()).toBe(before);
+    }
+    // a finger that scrolls on takes the light along
+    await list.dispatchEvent('pointerdown');
+    await list.evaluate((l) => (l.scrollTop = l.querySelector<HTMLElement>('section.r-epic')!.offsetTop + 20));
+    await expect(page.getByTestId('vault-jump-epic')).toHaveAttribute('aria-current', 'true');
+  });
+}
 
 for (const [width, height] of [[390, 745], [320, 568]] as const) {
   test(`every card says its whole name, and the plain hammer stands at hand, at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page);
-    for (const tab of ['owned', 'all', 'missing']) {
-      await page.getByTestId(`vault-filter-${tab}`).click();
+    for (const tab of ['owned', 'all', 'missing'] as const) {
+      await show(page, tab);
       expect(await page.locator('.vk-grid .vk-name').evaluateAll((all) => all
         .filter((e) => {
           // not scrollWidth: it is rounded, and a name is cut for a fraction of a pixel
@@ -89,7 +130,7 @@ for (const [width, height] of [[390, 745], [320, 568]] as const) {
 
 test('the cabinet never grows, jumps or slides sideways', async ({ page }) => {
   await open(page);
-  await page.getByTestId('vault-filter-all').click();
+  await show(page, 'all');
   const list = page.getByTestId('vault-grid');
   const whole = await listHeight(page);
   for (const to of [0.2, 0.5, 0.8, 1, 0.6, 0.3, 0]) {
@@ -108,7 +149,7 @@ test('the cabinet never grows, jumps or slides sideways', async ({ page }) => {
 test('a missing skin can be tried and made the dust goal; a heart marks one that is owned', async ({ page }) => {
   await open(page, { keys: 1, keysEarned: 1, dust: 100, dustEarned: 100 });
   await page.getByTestId('vault-tab-skins').click();
-  await page.getByTestId('vault-filter-all').click();
+  await show(page, 'all');
   await page.getByTestId('vault-card-dragonkiln').click();
   await page.getByTestId('vault-try').click();
   await expect(page.locator('.vk-stage')).toHaveClass(/is-trying/);
@@ -177,9 +218,9 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 745], [390, 844], [
     }
     await page.getByTestId('vault-tab-skins').click();
     await page.waitForTimeout(300);
-    await expectClean(page, 'owned', { required: ['vault-try', 'vault-heart', 'vault-filter-all', 'vault-filter-gems'] });
-    await page.getByTestId('vault-filter-all').click();
-    for (const id of ['crystalorgan', 'sapphiretide', 'titanfist', 'starheart']) {
+    await expectClean(page, 'owned', { required: ['vault-try', 'vault-heart', 'vault-filter-own', 'vault-jump-primordial', 'vault-jump-common'] });
+    await show(page, 'all');
+    for (const id of ['crystalorgan', 'sapphiretide', 'titanfist', 'starheart', 'worldheart']) {
       await page.getByTestId(`vault-card-${id}`).evaluate((c: HTMLElement) => c.click());
       await page.waitForTimeout(200);
       await expectClean(page, id, { required: ['vault-try'] });
@@ -191,7 +232,7 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 745], [390, 844], [
       });
       expect(out, id).toBe(0);
     }
-    await page.getByTestId('vault-filter-gems').click();
-    await expectClean(page, 'gems', { required: ['vault-filter-legendary', 'vault-filter-clear'] });
+    await page.getByTestId('vault-filter-own').click();
+    await expectClean(page, 'which skins', { required: ['vault-filter-owned', 'vault-filter-all', 'vault-filter-missing'] });
   });
 }

@@ -19,6 +19,7 @@ import {
   buddyFullBonus, FEVER_EVERY, FEVER_EVERY_CRUSHER,
   GOLDEN_MULT, HAMMER_MASTERY_BONUS, MEGA_GEMS, MEGA_HITS, RARITY_MULT, RECUT_WIN_MULT,
   SHELF_BONUS, TUTORIAL_DONE,
+  tooDear,
 } from '../game/balance';
 import { getTier, HAMMERS } from '../data/catalog';
 import { OFFER_REVEAL_SECONDS, TUTORIAL_RARITY_STEP } from '../game/engine';
@@ -699,7 +700,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       ['upgrade-hammer', 'hammer', s.hammerLevel], ['upgrade-luck', 'luck', s.luckLevel],
     ];
     for (const [id, kind, level] of upgrades.sort((a, b) => costs[a[1]] - costs[b[1]])) {
-      if (s.coins >= costs[kind] && level < engine.upgradeLimit(kind).cap) out.push([id, 'Upgrade ready!']);
+      if (s.coins >= costs[kind] && !tooDear(costs[kind], s.unlockedTier, costs.nextTier) && level < engine.upgradeLimit(kind).cap) out.push([id, 'Upgrade ready!']);
     }
     out.push(['crack-btn', 'Tap when it is green!']);
     return out;

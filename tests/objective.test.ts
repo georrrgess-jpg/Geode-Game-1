@@ -1,6 +1,7 @@
 /** What the game asks for: one thing on the goal bar, one badge on the stage, one dot in the dock. */
 import { describe, expect, it } from 'vitest';
 import { getTier } from '../src/data/catalog';
+import { goalFor } from '../src/data/rewards';
 import { FIRST_DONE, firstGoal, LADDER, NEW_GAME, onBoard, SHOW_ALL } from '../src/game/firstGoals';
 import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, fullRow, GOAL_REST, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
 import { goalNow } from '../src/ui/goalNow';
@@ -33,6 +34,27 @@ describe('the goal bar', () => {
     expect(held).toBeGreaterThan(BORROW - 0.2);
     expect(held).toBeLessThanOrEqual(BORROW + 0.2);
     expect(bar.pick([{ ...titan, id: 'titan-3-1' }, goal], 0.1)!.id).toBe('titan-3-1');
+  });
+
+  it('names a place that can be paid for once, then a Titan and the goal have their turns', () => {
+    const bar = createBarPicker();
+    const all = [{ id: 'place-7', rank: RANK.place }, { id: 'titan-6-1', rank: RANK.place + 5 }, goal];
+    const held: Record<string, number> = {};
+    for (let i = 0; i < 900; i++) {
+      const { id } = bar.pick(all, 0.1)!;
+      held[id] = (held[id] ?? 0) + 0.1;
+    }
+    expect(held['place-7']).toBeLessThanOrEqual(BORROW + 0.2);
+    expect(held['titan-6-1']).toBeGreaterThan(BORROW - 0.2);
+    expect(held.goal).toBeGreaterThan(70);
+  });
+
+  it('does not count what nobody could see, and keeps what stays', () => {
+    const bar = createBarPicker();
+    const titan = { id: 'titan-1-1', rank: RANK.place + 5 };
+    for (let i = 0; i < 500; i++) bar.pick([titan, goal], 0); // a scene lies over the bench
+    expect(bar.pick([titan, goal], 0.1)!.id).toBe(titan.id);
+    for (let i = 0; i < 500; i++) expect(bar.pick([{ ...titan, stays: true }, goal], 0.1)!.id).toBe(titan.id);
   });
 
   it('gives the goal its time between two pieces of news', () => {
@@ -72,9 +94,19 @@ describe('the goal on the bar', () => {
     }
   });
 
-  it('is the level that Power waits for, in a new game', () => {
+  it('never is an upgrade that is dear next to the second place', () => {
+    const at = (levels: Partial<SaveState>, tips: string[]) => goalNow(setup({ tips: [NEW_GAME, SHOW_ALL, ...tips], artisanLevel: 5, tutorial: 999, ...levels }).engine);
+    expect(at({ luckLevel: 1 }, ['v8-now-fortune-1']).first!.id).toBe('fortune');
+    expect(at({ luckLevel: 9 }, ['v8-now-fortune-9']).first!.id).toBe('place');
+    const upgrades = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find((i) => goalFor(i, 1).type === 'upgrade')!;
+    const goals = [upgrades, 900, 901].map((index) => ({ index, tier: 1, progress: 0 }));
+    expect(at({ goals }, [FIRST_DONE]).goal!.slot).toBe(0);
+    expect(at({ goals, hammerLevel: 20, luckLevel: 12, chiselLevel: 8 }, [FIRST_DONE]).goal!.slot).not.toBe(0);
+  });
+
+  it('is the next place while Power waits for a level, in a new game', () => {
     const h = setup({ tips: [NEW_GAME, SHOW_ALL, FIRST_DONE], artisanLevel: 4, hammerLevel: 15, tutorial: 999 });
-    expect(goalNow(h.engine).first).toMatchObject({ id: 'level', need: 5 });
+    expect(goalNow(h.engine).first).toMatchObject({ id: 'place', title: 'Save for Basalt Cliffs', need: getTier(2).unlockCost });
     (h.engine.state() as SaveState).tips = [SHOW_ALL, FIRST_DONE];
     expect(goalNow(h.engine).first).toBeNull();
   });

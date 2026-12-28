@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chestRewards, dailyRewards, goalFor, isBigGoal, levelRewards, targetBeforeV7 } from '../src/data/rewards';
 import * as B from '../src/game/balance';
+import { defaultSave } from '../src/save/storage';
 import { TUTORIAL_RARITY_STEP } from '../src/game/engine';
 import { ROAD_DONE_GEMS, ROAD_STEP_GEMS } from '../src/game/forging';
 import type { GeodeDebug, SaveState } from '../src/shared/types';
@@ -73,6 +74,31 @@ describe('Level Road', () => {
     expect(h.of('level-reward')[0]!.level).toBe(5);
     // the claim is announced before what it causes
     expect(h.events.findIndex((e) => e.type === 'level-reward')).toBeLessThan(h.events.findIndex((e) => e.type === 'upgrade'));
+  });
+
+  it('has one egg of Pip: brought to the nest at rock 40 it is the prize of level 3', () => {
+    const h = setup({ ...known, artisanLevel: 3, totalCracks: 38 });
+    crack(h);
+    expect(h.of('egg-laid')).toHaveLength(0);
+    expect(h.engine.levelRoad().claimable).toContain(3);
+    crack(h);
+    expect(h.of('egg-laid')).toHaveLength(1);
+    expect(h.engine.levelRoad().claimable).toEqual([2]);
+    expect(h.engine.claimLevel(3)).toBeNull();
+    h.engine.state().buddies.eggs[0]!.rocks = 15;
+    expect(h.engine.hatch()).toMatchObject({ id: 'pip', repeat: false });
+    for (let i = 0; i < 5; i++) crack(h);
+    expect(h.engine.state().chiselLevel).toBe(1);
+    expect(h.of('egg-laid')).toHaveLength(1);
+  });
+
+  it('pays a game that had the egg and never took level 3 what that level would have paid', () => {
+    const buddies = { ...defaultSave(T0).buddies, owned: { pip: { rocks: 20, seen: true } }, lead: 'pip' as const, laid: 1, given: ['first'], firstDone: true };
+    const h = setup({ ...known, artisanLevel: 4, totalCracks: 90, chiselLevel: 2, claimedLevels: [2], buddies });
+    crack(h);
+    crack(h);
+    expect(h.engine.state().chiselLevel).toBe(3);
+    expect(h.engine.levelRoad().claimable).toEqual([4]);
   });
 
   it('gives boost, chests, workshop and a free hammer', () => {

@@ -1,10 +1,11 @@
 /** The one goal the game points at. The bar and the Goals sheet both ask here, so they always name the same. */
-import { TUTORIAL_DONE } from '../game/balance';
+import { getTier } from '../data/catalog';
+import { tooDear, TUTORIAL_DONE } from '../game/balance';
 import { firstGoal, NEW_GAME, type FirstGoal, type FirstGoalId } from '../game/firstGoals';
 import type { Engine, GoalView, Reward } from '../shared/types';
 import { isReady } from '../buddy/eggs';
 import { pipEggIcon } from './art';
-import { chestIcon, cloverIcon, crystalsIcon, geodeIcon, goalsIcon, hammerIcon, streakIcon, trophyIcon } from './icons';
+import { chestIcon, cloverIcon, crystalsIcon, geodeIcon, goalsIcon, hammerIcon, mapIcon, streakIcon, trophyIcon } from './icons';
 
 /** By so much of its way another goal must lead before it takes the place of the one shown. */
 const GOAL_LEAD = 0.4;
@@ -13,12 +14,16 @@ const STUCK_ROCKS = 20;
 /** The goal every new player starts with, and the one the lesson ends on. */
 const LESSON_GOAL = 0;
 
-export const FIRST_ICON: Record<FirstGoalId, () => string> = {
+/** One of the first ten, or the place to save for. */
+export type AimId = FirstGoalId | 'place';
+export type Aim = Omit<FirstGoal, 'id'> & { id: AimId };
+
+export const FIRST_ICON: Record<AimId, () => string> = {
   crack: geodeIcon, power: hammerIcon, perfect: goalsIcon, streak: streakIcon, crystals: crystalsIcon, fortune: cloverIcon,
-  rare: crystalsIcon, level: trophyIcon, pip: pipEggIcon, chest: chestIcon,
+  rare: crystalsIcon, level: trophyIcon, pip: pipEggIcon, chest: chestIcon, place: mapIcon,
 };
 /** One plain line that tells how to do each of the first ten. */
-export const FIRST_HOW: Record<FirstGoalId, string> = {
+export const FIRST_HOW: Record<AimId, string> = {
   crack: 'Tap CRACK to split geodes',
   power: 'Tap the Power card above CRACK',
   perfect: 'Stop the sweep in the green window',
@@ -29,6 +34,7 @@ export const FIRST_HOW: Record<FirstGoalId, string> = {
   level: 'Every crack fills your badge',
   pip: 'Crack rocks to warm it',
   chest: 'Tap the chest beside the rock',
+  place: 'Its rocks pay three times as much',
 };
 
 /** How it stands with Pip's egg: it waits on the road, it is on its way, it warms, it can be hatched. */
@@ -53,7 +59,7 @@ export function claimPip(engine: Engine): { title: string; got: Reward[] } | nul
 
 export interface GoalNow {
   /** One of the first ten of a new game; else null. */
-  first: FirstGoal | null;
+  first: Aim | null;
   /** The ordinary goal that is nearest, whether or not it is the one pointed at. */
   goal: GoalView | null;
 }
@@ -62,19 +68,34 @@ const ratio = (g: GoalView): number => g.progress / Math.max(1, g.def.target);
 /** The goal shown last, for each engine: its number, how far it was, at which rock it last moved, and the stuck one it took over from. */
 const shown = new WeakMap<Engine, { index: number; progress: number; rock: number; parked: number }>();
 
-/** In a new game Power stops once until a level is reached: then that level is the aim, unless a prize lies there to be taken. */
-function powerFirst(engine: Engine, first: FirstGoal | null): FirstGoal | null {
+/** In a new game Power stops once until a level is reached: from then on the purse is for the second place, unless a prize lies there to be taken. */
+function powerFirst(engine: Engine, first: FirstGoal | null): Aim | null {
   const s = engine.state();
   if (!s.tips.includes(NEW_GAME) || s.unlockedTier > 1) return first;
   if (first?.id === 'pip' || first?.id === 'level' || (first?.id === 'chest' && engine.chest().ready > 0)) return first;
   const { cap, nextCapLevel } = engine.upgradeLimit('hammer');
-  if (nextCapLevel === null || s.hammerLevel < cap) return first;
-  return { id: 'level', title: `Reach level ${nextCapLevel}: more Power`, have: s.artisanLevel, need: nextCapLevel };
+  const { nextTier: cost, hammer, luck } = engine.costs();
+  if (cost === null) return first;
+  const dear = (first?.id === 'power' && tooDear(hammer, s.unlockedTier, cost)) || (first?.id === 'fortune' && tooDear(luck, s.unlockedTier, cost));
+  if (!dear && (nextCapLevel === null || s.hammerLevel < cap)) return first;
+  return { id: 'place', title: `Save for ${getTier(s.unlockedTier + 1).place}`, have: Math.min(cost, Math.floor(s.coins)), need: cost };
+}
+
+/** Whether a goal may be asked for now: "Buy 5 upgrades" not while all of them are dear and the second place is still to come. */
+function fits(engine: Engine, g: GoalView): boolean {
+  const { nextTier, hammer, luck, chisel } = engine.costs();
+  if (g.done || g.def.type !== 'upgrade' || engine.state().unlockedTier > 1 || nextTier === null) return true;
+  const open = [['hammer', hammer], ['luck', luck], ['chisel', chisel]] as const;
+  const s = engine.state();
+  const level = { hammer: s.hammerLevel, luck: s.luckLevel, chisel: s.chiselLevel };
+  return open.some(([kind, price]) => !tooDear(price, s.unlockedTier, nextTier) && level[kind] < engine.upgradeLimit(kind).cap);
 }
 
 export function goalNow(engine: Engine): GoalNow {
   const s = engine.state();
-  const goals = engine.goals();
+  const all = engine.goals();
+  const fitting = all.filter((g) => fits(engine, g));
+  const goals = fitting.length ? fitting : all;
   if (s.tutorial < TUTORIAL_DONE) {
     // the lesson ends on this goal, so nothing takes its place until it is claimed
     const lesson = goals.find((g) => s.goals[g.slot]?.index === LESSON_GOAL) ?? goals.find((g) => g.done);

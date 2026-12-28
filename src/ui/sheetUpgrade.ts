@@ -32,7 +32,7 @@ import { drawStand, drawStanding, setUp, STAND_LOW } from './hammerStand';
 import { buddyIcon, coinIcon, gemIcon, hammerIcon, starIcon, toIcon } from './icons';
 import { button as kitButton, stateLine } from './kit';
 import { malletPicture } from './mallet';
-import { atLimit, coinsPerCrack, percentText, secondsText, UPGRADE_LOOK, upgradeLevel } from './text';
+import { atLimit, coinsPerCrack, growsAt, percentText, secondsText, UPGRADE_LOOK, upgradeLevel } from './text';
 import './upgrade.css';
 import { GEMS_HOME, gainText, holdToBuy, leadForm, leadPicture, payCoins, payGems, rollHtml, worthText } from './upgradeShow';
 
@@ -425,6 +425,13 @@ export const upgradeSheet: SheetFactory = (ctx) => {
     return bulk && kind === 'hammer' ? priceTo(goal(), level, engine.state().powerCredit) : engine.costs()[kind];
   };
 
+  // where one level does not move the number, the next great step is what the player buys, if the purse has it
+  const levelNow = upgradeLevel(engine, kind);
+  if (kind === 'hammer' && levelNow >= BULK_FROM && growsAt(engine, levelNow) > levelNow + 1) {
+    bulk = true;
+    if (engine.state().coins < price()) bulk = false;
+  }
+
   /** One level. False ends a held button: too poor, at the top, or a prize worth looking at. */
   const buyOne = (): boolean => {
     const node = ctx.find('detail-buy');
@@ -560,12 +567,15 @@ export const upgradeSheet: SheetFactory = (ctx) => {
         const text = worthText(engine, kind, level);
         nowNode.innerHTML = rollHtml(bought ? worthText(engine, kind, from) : text, text);
         const to = bulk ? goal() : level + 1;
-        const after = top ? '' : worthText(engine, kind, to);
+        // a level too small to move the number is told with the one that does (growsAt)
+        const grows = kind === 'hammer' && !bulk && !top ? growsAt(engine, level) : to;
+        const after = top ? '' : worthText(engine, kind, grows);
         thenNode.innerHTML = rollHtml(bought && after ? worthText(engine, kind, Math.min(to, from + 1)) : after, after);
         setClass(line, 'is-top', top);
         setClass(line, 'is-long', text.length + after.length > 13);
-        setText(unit, what);
-        line.setAttribute('aria-label', top ? `${text} ${what}` : `${text} now, ${after} next, ${what}`);
+        const says = grows > to ? `at level ${grows}` : what;
+        setText(unit, says);
+        line.setAttribute('aria-label', top ? `${text} ${what}` : `${text} now, ${after} next, ${says}`);
 
         // the next prize and the way to it
         const prize = nextPrize(ctx, kind);

@@ -239,6 +239,7 @@ function skeleton(body: TitanBody, drawn: boolean, calm: () => boolean): Rig {
     },
     // while both the hand and its great twin are drawn, the air makes do with one spark: a frame has its budget
     prop(name: string, x: number, y: number, turn: number, scale: number, alpha: number): void {
+      if (body.id === 'frost' && propCount >= 2) return; // his snow makes room for icicles
       if (!blowLimb || propCount === 0) addProp(name, x, y, turn, scale, alpha);
     },
   };

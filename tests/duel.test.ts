@@ -77,6 +77,15 @@ describe('the decks', () => {
     }
   });
 
+  it('give the Glacier King icicles between his breaths from stage 2 on, and pairs only at stage 3', () => {
+    const ice = (stage: number): number[] => LINES.filter((l) => l.tier === 5 && l.stage === stage)
+      .flatMap((l) => layString(l.text, l.stage, l.gap, l.beat).moves).filter((m) => m.prop === 'icicle').map((m) => m.rally?.[1] ?? 1);
+    expect(ice(1)).toEqual([]);
+    expect(new Set(ice(2))).toEqual(new Set([1]));
+    expect(ice(2).length).toBeGreaterThanOrEqual(12);
+    expect(new Set(ice(3))).toEqual(new Set([1, 2]));
+  });
+
   it('land every blow on the beat where the Titan keeps one', () => {
     for (const { tier, stage, text, gap, beat } of LINES) {
       if (!beat) continue;

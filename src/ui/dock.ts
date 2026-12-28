@@ -1,7 +1,9 @@
 /** The bottom dock: three upgrade cards, the CRACK button with its fever fill, and the nav bar. The sell or re-cut offer over it is in recutPanel.ts. */
+import { tooEarly } from '../game/dialState';
 import {
   BOOST_MULT, FEVER_EVERY, FEVER_EVERY_CRUSHER, hammerVisual, isMilestone, MILESTONE_EVERY,
 } from '../game/balance';
+import { tooDear } from '../game/balance';
 import { masteryProgress } from '../buddy/mastery';
 import { formatNum } from '../shared/theme';
 import type { HitGrade, RenderView, UpgradeKind } from '../shared/types';
@@ -29,6 +31,8 @@ export interface DockHooks {
   /** Where the coins come from when you spend them. */
   coinIcon: Element;
   coinPill: HTMLElement;
+  /** This many coins are missing for the card that was pressed. */
+  short(missing: number): void;
 }
 
 export interface Dock {
@@ -111,13 +115,20 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   };
 
   /** One purchase. False ends a held repeat: too poor, maxed, or a milestone worth stopping for. */
-  const purchase = (kind: UpgradeKind): boolean => {
+  const purchase = (kind: UpgradeKind, first: boolean): boolean => {
+    const need = (cost: number): void => {
+      // a held repeat that has spent everything needs no word
+      if (first && engine.state().coins < cost) hooks.short(Math.ceil(cost - engine.state().coins));
+    };
     const level = upgradeLevel(engine, kind);
     const card = cards[kind];
     const star = starPrice(kind);
     if (star !== null) {
       // one star at a time: they cost minutes of play
-      if (engine.state().coins < star || !engine.buyFortuneStar()) deny(card);
+      if (engine.state().coins < star || !engine.buyFortuneStar()) {
+        deny(card);
+        need(star);
+      }
       return false;
     }
     if (atLimit(engine, kind)) {
@@ -127,6 +138,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     }
     if (engine.state().coins < engine.costs()[kind]) {
       deny(card);
+      need(engine.costs()[kind]);
       return false;
     }
     const ok = kind === 'hammer' ? engine.buyHammer() : kind === 'luck' ? engine.buyLuck() : engine.buyChisel();
@@ -158,7 +170,13 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     const buy = el('button', 'up-buy', `<i class="up-fill"></i><span class="up-price"></span>`, `upgrade-${kind}`);
     buy.type = 'button';
     pressable(buy);
-    holdToBuy(buy, () => purchase(kind));
+    let run = 0;
+    holdToBuy(buy, () => {
+      const now = performance.now();
+      const first = now - run > 450;
+      run = now;
+      return purchase(kind, first);
+    });
     card.append(info, el('i', 'up-halo'), el('i', 'up-heat', '<i></i>'), buy, el('i', 'up-go'));
     cardsRow.appendChild(card);
     cards[kind] = {
@@ -226,12 +244,14 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     const coins = engine.state().coins;
     const stars = starPrice('luck');
     const costs = stars === null ? engine.costs() : { ...engine.costs(), luck: stars };
+    // before the second place a dear one can be bought as ever, but nothing about its card invites to it
+    const dear = (kind: UpgradeKind): boolean => tooDear(costs[kind], engine.state().unlockedTier, costs.nextTier);
     // one thing on the screen calls at a time: the objective when it can be acted on, else the cheapest card in reach
     let best: UpgradeKind | null = null;
     objective ??= root.querySelector('.objective');
     if (!objective?.classList.contains('is-act')) {
       for (const kind of UPGRADE_KINDS) {
-        if (costs[kind] <= coins && (stars !== null && kind === 'luck' || !atLimit(engine, kind)) && (!best || costs[kind] < costs[best])) best = kind;
+        if (costs[kind] <= coins && !dear(kind) && (stars !== null && kind === 'luck' || !atLimit(engine, kind)) && (!best || costs[kind] < costs[best])) best = kind;
       }
     }
     for (const kind of UPGRADE_KINDS) {
@@ -256,10 +276,11 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
         card.pic.replaceChildren(pic.includes('+') ? malletPicture(t.level, 'up-img') : spriteImg(pic, 'up-img', UPGRADE_LOOK[kind].icon()));
       }
       const beyond = maxed ? after(kind, limit.rankCap ? limit.nextCapLevel : null) : '';
-      const sig = `${card.full}|${beyond}|${star && engine.fortuneStars().stars}|${t.level}|${t.now}|${t.next}|${price}|${can}|${limit.cap}|${limit.nextCapLevel}`;
+      const sig = `${card.full}|${beyond}|${star && engine.fortuneStars().stars}|${t.level}|${t.now}|${t.next}|${price}|${can}|${dear(kind)}|${limit.cap}|${limit.nextCapLevel}`;
       if (sig === card.cache) continue;
       card.cache = sig;
-      setClass(card.node, 'can-buy', can);
+      setClass(card.node, 'can-buy', can && !dear(kind));
+      setClass(card.node, 'is-dear', can && dear(kind));
       setClass(card.node, 'is-max', maxed);
       setClass(card.node, 'is-new', t.level === 0);
       setText(card.level, t.level === 0 ? 'New' : `Lv ${t.level}`);
@@ -409,7 +430,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
 
   const strike = (x?: number, y?: number): void => {
     // The game first: nothing may delay the swing.
-    engine.tap();
+    if (!tooEarly(engine.view())) engine.tap();
     sound.ui('press');
     downAt = performance.now();
     window.clearTimeout(releaseTimer);

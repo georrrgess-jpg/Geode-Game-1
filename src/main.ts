@@ -1,4 +1,5 @@
 /** Integration and wiring. Owned by the lead orchestrator. */
+import { tooEarly } from './game/dialState';
 import './fonts.css';
 import { onBench, rockArt, stockHammers, stockPlace } from './render/benchArt';
 import { requestPlaceArt } from './render/bgPlace';
@@ -171,7 +172,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     }
     else if (!secret) {
       const at = renderer.toRock(ev.clientX - rect.left, ev.clientY - rect.top);
-      engine.tapAt(at.u, at.v);
+      if (!tooEarly(engine.view())) engine.tapAt(at.u, at.v);
     }
   });
   window.addEventListener('keydown', (ev) => {
@@ -179,7 +180,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     const target = ev.target as HTMLElement | null;
     if (target && target.closest('button, input, [role="dialog"]')) return;
     ev.preventDefault();
-    engine.tap();
+    if (!tooEarly(engine.view())) engine.tap();
   });
   shell.addEventListener('contextmenu', (ev) => ev.preventDefault());
 

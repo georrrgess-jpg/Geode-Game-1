@@ -1,6 +1,6 @@
 /** The way to the next place, under the goal bar: a hammer walks towards its picture as the purse fills (placeWay in balance.ts). */
 import { getTier } from '../data/catalog';
-import type { RenderView } from '../shared/types';
+import { placeWay } from '../game/balance';
 import { formatNum } from '../shared/theme';
 import { button, setClass, setText, type UiContext } from './dom';
 import { hammerIcon, mapIcon } from './icons';
@@ -9,7 +9,8 @@ import './bench.css';
 
 export interface NextStrip {
   node: HTMLElement;
-  update(view: RenderView): void;
+  /** `purse`: the coins as the purse shows them, so both tell the same sum at the same moment. */
+  update(purse: number): void;
 }
 
 export function createNextStrip({ engine }: UiContext, open: (tier: number, fromKeyboard: boolean) => void): NextStrip {
@@ -29,13 +30,13 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
 
   return {
     node,
-    update(view) {
+    update(purse) {
       const s = engine.state();
       const cost = engine.costs().nextTier;
       if (node.hidden !== (cost === null)) node.hidden = cost === null;
       if (cost === null) return;
       const name = getTier(s.unlockedTier + 1).place;
-      const share = Math.min(1, view.nextPlace?.share ?? s.coins / cost);
+      const share = Math.min(1, placeWay(purse, cost));
       const picture = `map/${s.unlockedTier + 1}`;
       if (picture !== art) {
         art = picture;
@@ -43,7 +44,7 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
       }
       const full = share >= 1;
       // words, hammer and the Journey all count the purse
-      const sum = `${formatNum(Math.min(cost, s.coins))} / ${formatNum(cost)}`;
+      const sum = `${formatNum(Math.min(cost, purse))} / ${formatNum(cost)}`;
       const words = `${name} ${sum}`;
       const key = `${words}|${Math.floor(share * 100)}`;
       if (key === said) return;

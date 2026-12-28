@@ -387,3 +387,77 @@ test('a free hammer that waits on the road is offered there, and buying still wo
   await page.getByTestId('hammer-buy').click();
   await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.gems)).toBe(7000);
 });
+
+const ALL = ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic', 'drill', 'ember', 'starfall'] as const;
+test('with every hammer forged, gems buy double coins, three times a day', async ({ page }) => {
+  const forge = Object.fromEntries(ALL.map((id) => [id, 3]));
+  await shop(page, { ...RICH, gems: 900, ownedHammers: [...ALL], forge: { ...forge, ember: 2 } });
+  // one step is still to be had: nothing of the kind is offered
+  await expect(page.getByTestId('hammer-action')).toHaveText('In your hand');
+  await page.evaluate((key) => {
+    const s = JSON.parse(localStorage.getItem(key)!) as SaveState;
+    sessionStorage.setItem('next', JSON.stringify({ ...s, forge: { ...s.forge, ember: 3 } }));
+  }, SAVE_KEY);
+  await page.addInitScript((key) => {
+    const next = sessionStorage.getItem('next');
+    if (next) localStorage.setItem(key, next);
+    sessionStorage.removeItem('next');
+  }, SAVE_KEY);
+  await page.reload();
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.waitForTimeout(700);
+  await page.getByTestId('shop-btn').click();
+  const action = page.getByTestId('hammer-action');
+  for (const left of [3, 2, 1]) {
+    await expect(action).toContainText('Double coins, 20 rocks');
+    await expect(action).toContainText(`${left} left today`);
+    await action.click();
+  }
+  await expect(action).toHaveText('More double coins tomorrow');
+  const s = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as SaveState, SAVE_KEY);
+  expect([s.gems, s.boostCracks, s.gemBoosts?.n, s.version]).toEqual([150, 60, 3, 2]);
+});
+
+test('the page comes up whole: room, stand, hammer and rack in one step', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 745 });
+  await shop(page, RICH);
+  await page.getByTestId('drawer-close').click();
+  await page.waitForTimeout(5000); // (its pictures have been let go of by now)
+  const looks = await page.evaluate(() => new Promise<number[][]>((done) => {
+    const key = document.querySelector<HTMLElement>('[data-testid="shop-btn"]')!;
+    key.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    const out: number[][] = [];
+    const from = performance.now();
+    window.setTimeout(() => key.click(), 80);
+    const look = (): void => {
+      const all = ['.hs-room', '.hs-art', '.hs-wood > *', '.hs-cell .hs-peg'].map((q) => document.querySelector(q)).filter((e) => !!e);
+      if (all.length) out.push(all.map((e) => Number(getComputedStyle(e).opacity)));
+      if (performance.now() - from < 2500) requestAnimationFrame(look);
+      else done(out);
+    };
+    look();
+  }));
+  expect(looks.every((o) => Math.max(...o) - Math.min(...o) < 0.02)).toBe(true);
+  expect(looks.at(-1)).toEqual([1, 1, 1, 1]);
+});
+
+test('a card that cannot be paid says what is missing and where coins come from, and not at every tap', async ({ page }) => {
+  await page.addInitScript(([key, save]) => {
+    window.__SKIP_INTRO__ = true;
+    localStorage.setItem(key!, save!);
+  }, [SAVE_KEY, JSON.stringify({ ...defaultSave(), ...NEW, coins: 0 })]);
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.waitForTimeout(700);
+  await page.evaluate(() => {
+    const w = window as unknown as { __said: number };
+    w.__said = 0;
+    new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => (n as HTMLElement).classList?.contains('toast-coins') && w.__said++))).observe(document.body, { childList: true, subtree: true });
+  });
+  const buy = page.locator('.up-buy').first();
+  for (let i = 0; i < 3; i++) await buy.click();
+  await expect(page.locator('.toast-coins')).toContainText(/\d short/);
+  await expect(page.locator('.toast-coins')).toContainText('Crack rocks to earn coins');
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => (window as unknown as { __said: number }).__said)).toBe(1);
+});

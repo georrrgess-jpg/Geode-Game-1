@@ -18,13 +18,16 @@ export interface Candidate {
   /** Changes when it is about something new. */
   id: string;
   rank: number;
+  /** It keeps the bar until it is done, whatever its rank. */
+  stays?: boolean;
 }
 /** Seconds a piece of news may borrow the bar, once. */
 export const BORROW = 6;
 /** And this long the goal then has it to itself, so that one can be held on to. */
 export const GOAL_REST = 20;
 /** These stay until the player has done them; everything else before a goal only borrows the bar. */
-const STAYS = new Set<number>([RANK.lesson, RANK.place, RANK.shelf, RANK.egg]);
+const STAYS = new Set<number>([RANK.lesson, RANK.shelf, RANK.egg]);
+const stays = (c: Candidate): boolean => !!c.stays || STAYS.has(c.rank);
 
 export interface BarPicker {
   pick<T extends Candidate>(all: readonly T[], seconds: number): T | null;
@@ -45,13 +48,13 @@ export function createBarPicker(): BarPicker {
       last = null;
       let best: (typeof all)[number] | null = null;
       for (const c of all) {
-        const borrows = c.rank < RANK.goal && !STAYS.has(c.rank);
+        const borrows = c.rank < RANK.goal && !stays(c);
         if (borrows && (spent.get(c.id) ?? 0) >= BORROW) continue;
-        // (a new piece of the game is told at once)
-        if (borrows && goal && c.rank > RANK.news && c.id !== before && rested < GOAL_REST) continue;
+        // (a new piece of the game and a place that can be paid for are told at once)
+        if (borrows && goal && c.rank > RANK.place && c.id !== before && rested < GOAL_REST) continue;
         if (!best || c.rank < best.rank) best = c;
       }
-      if (best && best.rank < RANK.goal && !STAYS.has(best.rank)) last = best.id;
+      if (best && best.rank < RANK.goal && !stays(best)) last = best.id;
       if (last !== null && last !== before) rested = 0;
       else if (best?.rank === RANK.goal) rested += seconds;
       return best;

@@ -20,3 +20,9 @@
 - While the blade runs, `recutPanel.ts` makes the cards and the menu `inert`. `pointer-events: none` on a row is not enough here: `.pressable` switches every button inside on again.
 - A purchase answers in this order: the card (level where the name stood, the number lands, a light of its own kind: `MOVES` in `upgradeShow.ts`), then its owner on the bench after 0.26 s (`benchPush` and `benchGrow` bring the hammer forward). A goal it finished waits: `AFTER_BUY_MS` in `hud.ts`, `afterBuy` in `fxCelebrations.ts`. Quick buys keep only the number.
 - The empty wheel: a cut chosen in the moment it was offered never planned its stones. The wheel now plans them itself, and paints them again when a picture arrives late.
+
+## Round 3
+- Re-cut: `armed` on the dial says when the needle is 0.35 rad before the green. The three doors a tap comes through (CRACK, the rock, the key) ask `tooEarly` first; the engine itself still takes a tap from 0.18 s. In the engine the rule failed 10 pacing tests, because the player tested there misses on purpose at 0.4 s and every later second then falls differently. The unchanged game fails as many when he misses at 0.5 s: those windows hold for one exact timing only.
+- Power late in the game: pay is rounded to three figures (`niceCoins`), so a level of half a percent often adds nothing at all, and "+70M" would not be true. `growsAt` finds the level that does; card and sheet name it. Whether such a level should pay is a question of pay, and open.
+- Gems of a fifth segment are kept back in `hud.ts` (`fromCard`) until the first is home. The strip to the next place counts what the purse shows.
+- A new hammer bought on the bench: `EVOLVE_AFTER_MS`; `hushHammer` keeps the small answer away (after a prestige there is only a line, so the hammer does answer).
