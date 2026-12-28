@@ -371,7 +371,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     stage.classList.toggle('is-gilded', !!skin && has && level >= most);
     setText(line, !skin ? 'Your own hammer, as it was forged.'
       : !has ? skin.blurb
-      : level < most ? `Copy ${copies} of ${copies + toNextStar(skin.id, copies)} to star ${level + 1}: ${STAR_LOOK[level]}`
+      : level < most ? `${toNextStar(skin.id, copies)} more ${toNextStar(skin.id, copies) === 1 ? 'copy' : 'copies'}: ${STAR_LOOK[level]}`
       : `All stars earned. ${skin.blurb}`);
     const crafts = !!skin && !has && inVault(skin);
     dust.el.hidden = !crafts;

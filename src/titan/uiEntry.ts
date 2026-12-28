@@ -165,10 +165,15 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
   sync();
   engine.on((e) => {
     if (e.type === 'titan-result' || e.type === 'reset' || e.type === 'unlock-tier' || e.type === 'chapter-prize' || e.type === 'select-tier') sync();
-    if (e.type === 'titan-woke' && met(engine)) {
+    // (one of another place is told by the goal bar alone)
+    if (e.type === 'titan-woke' && met(engine) && e.tier === engine.state().selectedTier) {
       // one of the stage's lines: it waits until the crystal has had its moment and the bench is still
       unsay?.();
-      unsay = voice.say({ kind: 'news', seconds: 2.6, show: () => announce(e.tier, e.rank), hide: () => wake.remove() });
+      let told = false; // cut off by a blow it does not start again: the goal bar has it
+      unsay = voice.say({ kind: 'news', seconds: 2.6, show: () => {
+        if (!told) announce(e.tier, e.rank);
+        told = true;
+      }, hide: () => wake.remove() });
     }
     if (e.type === 'reset') {
       tried.clear();

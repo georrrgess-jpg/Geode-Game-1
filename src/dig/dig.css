@@ -182,6 +182,7 @@
 .dg-goal small { font-size: 13px; line-height: 18px; }
 .dg-goal.is-coach { background: #d3f7ec; }
 .dg-goal.is-coach .dg-goaltext b { color: var(--felt-deep); }
+.dg-seek.is-early { visibility: hidden; }
 .dg-goal.is-found { background: #ffe08a; }
 .dg-goal.is-risk { background: #ffd2a4; }
 .dg-goal.is-risk .dg-goaltext b { color: #a02a08; }
