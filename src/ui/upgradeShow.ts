@@ -5,14 +5,14 @@
  *
  * Every node that flies is made once and only moved, so ten quick buys cost no more than one.
  */
-import { buddyFullBonus, MILESTONE_EVERY, MILESTONE_GEMS, rarePercent } from '../game/balance';
+import { buddyFullBonus, FORTUNE_STAR_STEP, MILESTONE_EVERY, MILESTONE_GEMS, rarePercent } from '../game/balance';
 import { hasSprite } from '../render/sprites';
 import { ANSWER_GAP, ANSWER_WAIT, ownerSpot } from '../render/upgradeAnswer';
 import { formatNum } from '../shared/theme';
 import type { Engine, UpgradeKind } from '../shared/types';
 import { animate, centreIn, el, pop, reducedMotion, setClass, setText } from './dom';
 import { coinIcon, gemIcon } from './icons';
-import { bonusText, coinsPerCrack, UPGRADE_LOOK, upgradeLevel } from './text';
+import { atLimit, bonusText, coinsPerCrack, UPGRADE_LOOK, upgradeLevel } from './text';
 
 interface Point { x: number; y: number }
 
@@ -210,6 +210,7 @@ export function createUpgradeShow(o: {
   const chains: Record<UpgradeKind, Chain> = { hammer: chain(), luck: chain(), chisel: chain() };
   const sparks = flock(fx, 'up-spark', '', 3);
   const star = el('i', 'up-star');
+  let stars = engine.state().fortuneStar;
 
   /** From the card to the owner in 160 ms, with a tail that points back the way it came. */
   const fly = (kind: UpgradeKind): void => {
@@ -246,9 +247,13 @@ export function createUpgradeShow(o: {
       const now = performance.now();
       const level = upgradeLevel(engine, kind);
       const quick = now - c.last < TOGETHER;
+      // a Fortune star comes as the same event, but no level does
+      const { fortuneStar } = engine.state();
+      const starred = kind === 'luck' && fortuneStar > stars && atLimit(engine, kind) && engine.fortuneStars().open;
+      stars = fortuneStar;
       if (!quick) {
         c.from = level - 1;
-        c.at = level - 1;
+        c.at = starred ? level : level - 1;
       }
       c.last = now;
       payCoins(fx, centreIn(root, o.coin), centreIn(root, card.buy), quick);
@@ -261,7 +266,7 @@ export function createUpgradeShow(o: {
       card.roll.innerHTML = rollHtml(worthText(engine, kind, c.at), text);
       setClass(card.roll, 'is-long', text.length > 6);
       setClass(card.roll, 'is-quick', quick);
-      setText(card.gain, gainText(engine, kind, c.from, level));
+      setText(card.gain, starred ? `+${Math.round(FORTUNE_STAR_STEP * 100)}% Mythic` : gainText(engine, kind, c.from, level));
       c.at = level;
       card.node.classList.add('is-rolling');
       window.clearTimeout(c.timer);
@@ -270,7 +275,7 @@ export function createUpgradeShow(o: {
       // its segment, with a glint; the fifth is the gem's (prize)
       const filled = ((level - 1) % MILESTONE_EVERY) + 1;
       const pip = card.pips.children[filled - 1];
-      if (pip && filled < MILESTONE_EVERY) {
+      if (pip && filled < MILESTONE_EVERY && !starred) {
         pip.appendChild(star);
         animate(pip, [{ transform: 'scale(1)' }, { transform: 'scale(1.18,1.7)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 260, delay: quick ? 0 : 120, easing: 'ease-out' });
         animate(star, [{ transform: 'scale(0) rotate(0deg)', opacity: 0 }, { transform: 'scale(1) rotate(50deg)', opacity: 1, offset: 0.4 }, { transform: 'scale(0) rotate(110deg)', opacity: 0 }],

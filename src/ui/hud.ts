@@ -1015,7 +1015,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         dock.pulseFever();
         break;
       case 'vault-keys':
-        vaultEntry.paid(e.amount, e.source);
+        // the page of a chest or a gift has shown its key and flown it home
+        if (e.source !== 'chest' && e.source !== 'daily') vaultEntry.paid(e.amount, e.source);
         vaultScreen.refresh();
         break;
       case 'vault-wear':

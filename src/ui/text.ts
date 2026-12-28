@@ -1,11 +1,11 @@
 /** Plain-language words and numbers for upgrades, ranks and rewards. */
 import { eggPicture } from './egg';
-import { getHammer, getTier } from '../data/catalog';
+import { getHammer } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
 import { rewardLabel, UPGRADE_INFO } from '../data/rewards';
 import {
-  BOOST_MULT, buddyChipMax, buddyFullBonus, HAMMER_LOOK_LEVELS, hammerValueMult, MILESTONE_EVERY, MILESTONE_GEMS,
-  masteryMult, masteryStars, nextMilestone, niceCoins, POWER_SURGE_EVERY, POWER_SURGE_MULT, rarePercent, rewardCoins,
+  BOOST_MULT, crackWorth, buddyChipMax, buddyFullBonus, HAMMER_LOOK_LEVELS, MILESTONE_EVERY, MILESTONE_GEMS,
+  masteryStars, nextMilestone, POWER_SURGE_EVERY, POWER_SURGE_MULT, rarePercent, rewardCoins,
   upgradeCap,
 } from '../game/balance';
 import { spriteUrl } from '../render/sprites';
@@ -38,14 +38,17 @@ export const levelOfMax = (engine: Engine, kind: UpgradeKind): string => {
   return level > cap ? `${level}, highest` : `${level} / ${Number.isFinite(cap) ? cap : '\u221e'}`;
 };
 
-export function coinsPerCrack(engine: Engine, hammerLevel: number): number {
-  const s = engine.state();
-  const stars = masteryStars(s.tierCracks[s.selectedTier - 1] ?? 0);
-  return Math.max(
-    1,
-    niceCoins(getTier(s.selectedTier).baseValue * hammerValueMult(hammerLevel) * masteryMult(stars) * engine.coinMultiplier()),
-  );
+/** What a plain rock pays at a place, as the engine pays it: an older place takes its share of the newest one. */
+export function rockPays(engine: Engine, tier: number, hammerLevel = engine.state().hammerLevel): number {
+  const { tierCracks, unlockedTier } = engine.state();
+  const stars = (t: number): number => masteryStars(tierCracks[t - 1] ?? 0);
+  return crackWorth({
+    tier, hammerLevel, stars: stars(tier), globalMult: engine.coinMultiplier(), best: { tier: unlockedTier, stars: stars(unlockedTier) },
+  });
 }
+
+/** The same for the place the player stands in, at any Power. */
+export const coinsPerCrack = (engine: Engine, hammerLevel: number): number => rockPays(engine, engine.state().selectedTier, hammerLevel);
 
 export const secondsText = (v: number): string => `${Number(v.toFixed(2))}s`;
 export const bonusText = (v: number): string => `+${Math.round(v * 100)}%`;
