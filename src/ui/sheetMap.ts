@@ -320,7 +320,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       gauge(p.ratio, p.next === null ? 'All five stars' : `${formatNum(to)} more ${to === 1 ? 'rock' : 'rocks'} to star ${p.stars + 1}`);
       const more = button('jp-more', '<span>More</span>', 'place-more', () => showPanel('more'));
       more.setAttribute('aria-label', `Crystals and rocks of ${t.place}`);
-      if (titansMet(engine) && !(here && awake(titan))) {
+      if (titansMet(engine)) {
         const all = button('jp-more tt-all', `<i>${titanFace(titanAt(tier) ? tier : LAST_TITAN, true)}</i><span>Titans</span>`, 'titans-open', openTitans);
         all.setAttribute('aria-label', 'All Titans');
         head.append(all);
