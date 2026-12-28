@@ -3,12 +3,12 @@ import { buddyModule } from '../buddy/cast';
 import { buddyReady, drawBuddyModule } from '../buddy/draw';
 import { MASTERY_AT } from '../buddy/mastery';
 import { BUDDIES, getBuddy, OLD_FORMS, type BuddyId, type BuddyRarity } from '../buddy/roster';
-import { FORGE_BONUS } from '../game/forging';
+import { FORGE_BONUS, forgeStep } from '../game/forging';
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier, HAMMERS } from '../data/catalog';
 import { BUDDY_FORMS, levelRewards } from '../data/rewards';
 import {
   buddyCount, buddyForm, CRYSTAL_STAR_BONUS, crackWorth, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS,
-  MASTERY_STAR_BONUS, masteryStars, MILESTONE_EVERY, MILESTONE_GEMS, SHARD_BONUS, shardMult, SHELF_BONUS, SHELF_GEMS,
+  hammerLookForLevel, MASTERY_STAR_BONUS, masteryStars, MILESTONE_EVERY, MILESTONE_GEMS, SHARD_BONUS, shardMult, SHELF_BONUS, SHELF_GEMS,
 } from '../game/balance';
 import { drawEraPreview } from '../render/background';
 import { drawBuddyPreview } from '../render/buddyArt';
@@ -20,9 +20,9 @@ import './celebrate.css';
 import { CREAM, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { EquippedHammer, HammerId, HammerVisual } from '../shared/types';
 import { clamp01, easeOut, easeOutBack, flash, glow, pedestalBase, rays, sparkle, spring } from './art';
-import { button as press, centreIn, el, reducedMotion, type Painter, type UiContext } from './dom';
+import { button as press, centreIn, el, reducedMotion, slam, type Painter, type UiContext } from './dom';
 import { setUp } from './hammerStand';
-import { createForge, type Forge } from './forge';
+import { createForge, type Forge, type ForgeOptions } from './forge';
 import { rewardFrame, type RewardChip } from './frame';
 import {
   buddyIcon, coinIcon, crystalsIcon, crystalStarIcon, gemIcon, hammerIcon, masteryStarIcon, shardIcon, starIcon, trophyIcon,
@@ -356,7 +356,7 @@ interface Spec {
   grand: boolean;
   art: Painter;
   /** A hammer is not just shown: it is forged, in a sequence of its own (see forge.ts). */
-  forge?: { visual: HammerVisual; from?: HammerVisual };
+  forge?: Pick<ForgeOptions, 'visual' | 'from' | 'step' | 'tool' | 'gems' | 'has'>;
 }
 
 const times = (v: number): string => (v < 1000 ? v.toFixed(1) : formatNum(v));
@@ -454,7 +454,7 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         burstAt: 0.75,
         grand: true,
         art: () => {},
-        forge: { visual: hm.id },
+        forge: { visual: hm.id, gems: !hm.digFloor, has: forgeStep(ctxUi.engine.state(), hm.id) },
       };
     }
     case 'evolve': {
@@ -743,22 +743,13 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
       return {
         ribbon: `Forged to ${step}`,
         name: hm.name,
-        line: r.step >= 3 ? 'It cannot be forged any further.' : 'New parts, and more coins while you hold it.',
-        chips: [chip(coinIcon(), `+${percent(r.step * FORGE_BONUS)}% coins`), chip(hammerIcon(), `Step ${r.step} of 3`)],
+        line: `+${percent(FORGE_BONUS)}% coins while you hold it`,
+        chips: [],
         color: hm.accent,
         burstAt: 0.55,
         grand: true,
-        art: (ctx, time, w, h, age) => {
-          const size = Math.min(w, h) * 0.72;
-          const k = easeOutBack(clamp01(age / 0.55));
-          glow(ctx, w / 2, h / 2, size * 0.7, hm.accent, 0.8);
-          ctx.save();
-          ctx.translate(w / 2, h / 2 + Math.sin(time * 2.2) * 5);
-          ctx.scale(k, k);
-          hammerArt(ctx, r.id, size, time);
-          ctx.restore();
-          flash(ctx, w / 2, h / 2, size * 0.5, age - 0.55);
-        },
+        art: () => {},
+        forge: { visual: hm.id, step: r.step, tool: hammerLookForLevel(ctxUi.engine.state().hammerLevel) },
       };
     }
     case 'chapter': {
@@ -1089,20 +1080,23 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
     if (spec.forge) {
       const evolving = !!spec.forge.from;
-      if (evolving) stops.push(setUp(spec.forge.visual));
+      stops.push(setUp(spec.forge.visual));
       forge = createForge({
         ...spec.forge,
-        accent: spec.color,
         calm: reducedMotion(),
         locate,
         cue(name) {
           // an evolution brings its own fanfare with the event (sound.ts)
-          if (name === 'build') ui.sound.ui('introRise');
+          if (spec.forge!.step) {
+            // (its fanfare comes with the event, too: main.ts)
+            if (name === 'strike') ui.sound.ui('step');
+          } else if (name === 'build') ui.sound.ui('introRise');
           else if (name === 'strike') ui.sound.ui('introImpact');
           else if (!evolving) ui.sound.ui('forge');
         },
         revealed() {
           node.classList.add('is-revealed');
+          slam(node.querySelector<HTMLElement>('.rf-title')!);
           skipper?.remove();
           // the tap that skipped must not also dismiss
           if (current?.node === node) current.readyAt = performance.now() + IGNORE_MS;

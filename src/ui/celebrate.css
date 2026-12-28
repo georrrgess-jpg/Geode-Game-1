@@ -55,10 +55,10 @@
 }
 
 /* ---------- the forging of a hammer (forge.ts): words stay unseen until it is raised ---------- */
-.reveal.is-forge { background: radial-gradient(90% 60% at 50% 34%, color-mix(in srgb, var(--theme) 30%, #4a2412), #1c0e07 72%); }
+.reveal.is-forge { background: linear-gradient(180deg, #2c160a, #1c0e07 60%, #3a1d0d 62%, #1c0e07); }
 .reveal.is-forge:not(.is-revealed) :is(.rf-head, .rf-foot, .rf-title) { visibility: hidden; animation: none; }
-.reveal.is-forge .rf-title { animation-delay: 0.08s; }
-.reveal.is-forge .reveal-stage { width: min(74cqw, 84cqh, 340px); }
+.reveal.is-forge .rf-title { animation: none; }
+.reveal.is-forge .reveal-stage { width: min(94cqw, 96cqh, 420px); }
 #hud .reveal-skip { position: absolute; z-index: 4; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; min-height: 44px; padding: 0 22px; border-radius: 22px; background: rgba(24, 9, 2, 0.66); color: var(--cream); font-size: var(--t13); font-weight: 900; white-space: nowrap; }
 .rf.is-tight .reveal-shelf small { display: none; }
 #hud .rf.is-tight .reveal-shelf ol { max-width: 260px; margin-inline: auto; }

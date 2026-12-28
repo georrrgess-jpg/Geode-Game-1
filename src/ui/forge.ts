@@ -1,26 +1,17 @@
 /**
- * The forging of a hammer, played when one is bought, found or evolves: a bar of hot metal is beaten
- * into shape on the anvil with three blows, the white-hot shape leaps up and gathers its element,
- * bursts into the light, then strikes the anvil itself and is raised.
+ * How a hammer comes to be: bought, found, evolved or forged a step further. It happens in the rendered hammer room.
+ * Bought: the gems fly into the stand, the room goes dark, the real hammer rises out of molten light and strikes twice
+ * with its own element. Evolved: the old form turns white hot and the new one comes out of it. Forged: the trusty hammer
+ * gives it three blows and the new part cools from white to its own colour.
  * One canvas; every glow and particle is painted once into a small sprite and then only blitted.
  */
-import { drawHammer, hammerDesign } from '../render/hammerRenderer';
+import { ROOM } from '../render/hammerSheets';
 import { sprite } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
-import { drawStand, drawStanding, STAND_LOW, standReady } from './hammerStand';
-import { clamp01, easeOut, easeOutBack } from './art';
+import { clamp01, easeOut } from './art';
+import { drawParts, drawStand, drawStanding, STAND_LOW, stillBox } from './hammerStand';
 
 type Ctx = CanvasRenderingContext2D;
-
-/** The smith's three blows. */
-const BLOWS = [0.75, 1.3, 1.9] as const;
-/** The shaped metal leaves the anvil. */
-const RISE = 2.15;
-const REVEAL = 2.95;
-const WIND = 3.3;
-const STRIKE = 3.68;
-const LIFT = 3.82;
-const DONE = 4.35;
 
 type Mote = 'spark' | 'leaf' | 'chip' | 'bolt' | 'ring' | 'shard' | 'clover' | 'star' | 'coin';
 /** How the element moves once the hammer is out. */
@@ -147,32 +138,17 @@ const moteSprite = (kind: Mote, color: string): HTMLCanvasElement =>
     }
   });
 
-const wheelSprite = (color: string): HTMLCanvasElement =>
-  cached(`wheel ${color}`, 512, (g, s) => {
-    const r = s / 2;
-    const grad = g.createRadialGradient(r, r, r * 0.1, r, r, r);
-    grad.addColorStop(0, alphaOf(color, 0.75));
-    grad.addColorStop(1, alphaOf(color, 0));
-    g.fillStyle = grad;
-    g.beginPath();
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      const half = i % 2 ? 0.07 : 0.13;
-      g.moveTo(r, r);
-      g.arc(r, r, r, a - half, a + half);
-      g.closePath();
-    }
-    g.fill();
-  });
-
-/** The hammer's own outline filled with one colour. */
+/** The hammer's own outline as hot metal, `color` at the head. */
 function silhouette(visual: HammerVisual, color: string): HTMLCanvasElement | null {
   const img = sprite(`hammer/${visual}`);
   if (!img) return null;
   return cached(`sil ${visual} ${color}`, img.naturalWidth, (g) => {
     g.drawImage(img, 0, 0);
     g.globalCompositeOperation = 'source-in';
-    g.fillStyle = color;
+    const heat = g.createLinearGradient(0, 0, 0, img.naturalHeight);
+    heat.addColorStop(0.1, color);
+    heat.addColorStop(0.9, '#FFB648');
+    g.fillStyle = heat;
     g.fillRect(0, 0, img.naturalWidth, img.naturalHeight);
   });
 }
@@ -192,55 +168,6 @@ const noise = (n: number): number => {
   const s = Math.sin(n * 127.1) * 43758.5453;
   return s - Math.floor(s);
 };
-
-/** A hammer's element drifting about it, for the showroom. `n` motes around (x, y) within `r`. */
-export function paintElement(ctx: Ctx, visual: HammerVisual, x: number, y: number, r: number, time: number, n: number): void {
-  const { colors, mote, flow } = THEMES[visual];
-  for (let i = 0; i < n; i++) {
-    const p = (time * (0.08 + noise(i + 3) * 0.1) + noise(i + 4)) % 1;
-    let px: number;
-    let py: number;
-    let alpha = Math.sin(p * Math.PI);
-    if (flow === 'orbit') {
-      const a = time * (0.45 + (i % 3) * 0.16) + i * 2.4;
-      px = x + Math.cos(a) * r * (0.75 + noise(i) * 0.5);
-      py = y + Math.sin(a) * r * (0.3 + noise(i + 1) * 0.45);
-      alpha = 0.85;
-    } else {
-      px = x + (noise(i + 5) - 0.5) * r * 2.6 + Math.sin(time + i) * 6;
-      py = y + ((flow === 'rise' ? 1 - p : p) - 0.5) * r * 1.9;
-    }
-    blit(ctx, moteSprite(mote, colors[i % 3]!), px, py, r * (0.1 + noise(i + 6) * 0.14), alpha, time * 0.8 + i);
-  }
-}
-
-// ---------- the smithy ----------
-/** An iron anvil on a stone block, its face at (x, y). */
-function anvil(ctx: Ctx, x: number, y: number, R: number): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#1A0B04';
-  const poly = (pts: number[], fill: string): void => {
-    ctx.beginPath();
-    for (let i = 0; i < pts.length; i += 2) ctx.lineTo(pts[i]! * R, pts[i + 1]! * R);
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.stroke();
-    ctx.fill();
-  };
-  // the block it stands on
-  poly([-0.62, 0.42, 0.62, 0.42, 0.72, 0.66, -0.72, 0.66], '#5A3A26');
-  poly([-0.62, 0.36, 0.62, 0.36, 0.62, 0.43, -0.62, 0.43], '#8A5B38');
-  // waist and foot
-  poly([-0.34, 0.12, 0.3, 0.12, 0.18, 0.22, 0.46, 0.34, 0.46, 0.38, -0.46, 0.38, -0.46, 0.34, -0.18, 0.22], '#33454F');
-  // the face, with its horn to the left
-  poly([-1.12, 0.02, -0.66, -0.05, 0.72, -0.05, 0.72, 0.1, 0.4, 0.14, -0.4, 0.14, -0.7, 0.1], '#5C737E');
-  ctx.fillStyle = '#C3D8DE';
-  ctx.fillRect(-0.62 * R, -0.05 * R + 1, 1.3 * R, 3);
-  ctx.restore();
-}
 
 /** A shower of sparks from a blow at (x, y), `age` seconds ago. */
 function sparks(ctx: Ctx, x: number, y: number, R: number, age: number, seed: number, n: number): void {
@@ -264,79 +191,40 @@ function sparks(ctx: Ctx, x: number, y: number, R: number, age: number, seed: nu
   ctx.restore();
 }
 
-/** The smith's own heavy hammer, swinging about its grip. */
-function smithHammer(ctx: Ctx, gx: number, gy: number, dir: number, len: number): void {
-  ctx.save();
-  ctx.translate(gx, gy);
-  ctx.rotate(dir);
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#1A0B04';
-  ctx.fillStyle = '#8A5426';
-  ctx.beginPath();
-  ctx.roundRect(-len * 0.12, -len * 0.055, len * 1.08, len * 0.11, len * 0.04);
-  ctx.stroke();
-  ctx.fill();
-  ctx.fillStyle = '#D9A15C';
-  ctx.fillRect(-len * 0.06, -len * 0.035, len * 0.92, len * 0.028);
-  const head = ctx.createLinearGradient(0, -len * 0.36, 0, len * 0.36);
-  head.addColorStop(0, '#D7E6EA');
-  head.addColorStop(0.35, '#7B929C');
-  head.addColorStop(1, '#2C3C46');
-  ctx.fillStyle = head;
-  ctx.beginPath();
-  ctx.roundRect(len * 0.8, -len * 0.36, len * 0.44, len * 0.72, len * 0.1);
-  ctx.stroke();
-  ctx.fill();
-  ctx.fillStyle = '#FFC54A';
-  ctx.fillRect(len * 0.8, -len * 0.13, len * 0.44, len * 0.07);
-  ctx.fillRect(len * 0.8, len * 0.07, len * 0.44, len * 0.07);
-  ctx.restore();
+/** How long each kind takes, and when what happens (seconds). */
+const FLY = 0.4;
+interface Beats {
+  /** The hammer begins to change, and is itself again. */
+  rise: number;
+  out: number;
+  blows: readonly number[];
+  /** The words and the way out may come. */
+  tell: number;
+  done: number;
 }
-
-/** Where the smith's hammer points at time t: raised behind, then down onto the metal. */
-function smithSwing(t: number): number {
-  const up = -1.15;
-  const high = -0.8;
-  const down = -3.55;
-  for (const b of BLOWS) {
-    if (t < b - 0.3) return up + Math.sin(t * 5) * 0.04;
-    if (t < b - 0.13) return up + (high - up) * easeOut((t - b + 0.3) / 0.17);
-    if (t < b) return high + (down - high) * ((t - b + 0.13) / 0.13) ** 2;
-    // it lies on the metal for a beat, then lifts
-    if (t < b + 0.1) return down;
-    if (t < b + 0.28) return down + (up - down) * easeOut((t - b - 0.1) / 0.18);
-  }
-  return up;
-}
-
-// ---------- poses ----------
-interface Pose {
-  hx: number; // head centre
-  hy: number;
-  angle: number;
-}
-
-const mixPose = (a: Pose, b: Pose, k: number): Pose => ({
-  hx: a.hx + (b.hx - a.hx) * k,
-  hy: a.hy + (b.hy - a.hy) * k,
-  angle: a.angle + (b.angle - a.angle) * k,
-});
-
-/** Head units above the grip (see hammerRenderer). */
-const HEAD = 80;
+const MADE: Beats = { rise: 0.4, out: 1.1, blows: [1.42, 1.78], tell: 1.92, done: 2.4 };
+const STEPPED: Beats = { rise: 0.95, out: 1.55, blows: [0.3, 0.62, 0.95], tell: 1.12, done: 1.6 };
+/** A blow: lifted this long, and down in this. */
+const LIFT = 0.19;
+const FALL = 0.09;
 
 export interface ForgeOptions {
   visual: HammerVisual;
   /** An evolving hammer: the form it leaves behind. */
   from?: HammerVisual;
-  accent: string;
+  /** A forge step: which one, and the hammer that gives the blows. */
+  step?: number;
+  tool?: HammerVisual;
+  /** Paid for with gems: they fly in from the purse. */
+  gems?: boolean;
+  /** The forge steps it already has. */
+  has?: number;
   calm: boolean;
   /** Where the hammer stands: centre and half width of the stage. */
   locate(): { x: number; y: number; r: number };
-  /** `build`, `reveal` and `strike`, each once, at the moment it is seen. */
+  /** `build`, `reveal` and `strike`, at the moment each is seen. */
   cue(name: 'build' | 'reveal' | 'strike', skipped: boolean): void;
-  /** The show is over (or was skipped). */
+  /** The words may come (or it was skipped). */
   revealed(): void;
 }
 
@@ -346,403 +234,284 @@ export interface Forge {
   readonly done: boolean;
 }
 
+/** Where the rug lies in the picture of the room, as a share of its height. */
+const RUG = 0.71;
+/** Where each forge step sits, as shares of the frame's height above the foot: from, to. */
+const PART_AT: ReadonlyArray<readonly [number, number]> = [[0.36, 0.5], [0.02, 0.34], [0.5, 0.88]];
+
 export function createForge(o: ForgeOptions): Forge {
   const theme = THEMES[o.visual];
   const [c1, c2, c3] = theme.colors;
-  const face = hammerDesign(o.visual).face;
-  let offset = o.calm ? DONE : 0;
+  const stepped = o.step !== undefined;
+  const beat = stepped ? STEPPED : MADE;
+  const has = o.step ?? o.has ?? 0;
+  let offset = o.calm ? beat.done : 0;
   let skipped = o.calm;
   let done = false;
   const fired = new Set<string>();
-  const fire = (name: 'build' | 'reveal' | 'strike'): void => {
+  const fire = (name: 'build' | 'reveal'): void => {
     if (fired.has(name)) return;
     fired.add(name);
     o.cue(name, skipped);
   };
   let age = 0;
   let struck = 0;
-  /** An evolved hammer with a turntable ends on the stand of the shop. Settled when the flash hides the change. */
-  let stands: boolean | null = null;
+  // made before the show begins, not in the middle of it
+  for (const v of [o.visual, o.from]) if (v) silhouette(v, '#FFF3CC');
+  for (const c of [...theme.colors, '#FF8A1E', '#FFE9B0', '#FFB02E', '#FFF4D0']) glowSprite(c);
+  for (const c of theme.colors) moteSprite(theme.mote, c);
 
   const paint = (ctx: Ctx, time: number, w: number, h: number, real: number): void => {
     age = real;
     const t = real + offset;
     const { x: cx, y: cy, r: R } = o.locate();
     if (!(R > 0)) return;
-    if (!skipped) fire('build');
     if (!skipped) {
-      while (struck < BLOWS.length && t >= BLOWS[struck]!) {
+      fire('build');
+      while (struck < beat.blows.length && t >= beat.blows[struck]!) {
         struck++;
         o.cue('strike', false);
       }
     }
-    if (t >= REVEAL) fire('reveal');
-    if (t >= STRIKE && !skipped) fire('strike');
-    if (t >= STRIKE + 0.3 && !done) {
+    if (t >= beat.out - 0.05) fire('reveal');
+    if (t >= beat.tell && !done) {
       done = true;
       o.revealed();
     }
 
-    const L = R * 1.3; // grip to head, plus: 100 design units
-    const s = L / 100;
-    const floor = cy + R * 0.92;
-    const hitX = o.from && standReady(o.visual) ? cx : cx - R * 0.34;
-    const build = clamp01((t - RISE) / (REVEAL - RISE));
-    const out = t >= REVEAL;
-    if (out && stands === null) stands = !!o.from && standReady(o.visual);
-    const onStand = out && !!stands;
-    const since = t - STRIKE;
-    /** Seconds since the smith's latest blow, and how many have fallen. */
-    let blows = 0;
+    const floor = cy + R * 0.98;
+    const tall = (R * 1.98) / (0.88 + STAND_LOW);
+    const notch = floor - tall * STAND_LOW;
+    const mid = notch - tall * 0.62;
     let blowAge = -1;
-    for (const b of BLOWS) {
+    let blowAt = 0;
+    beat.blows.forEach((b, i) => {
       if (t >= b) {
-        blows++;
         blowAge = t - b;
+        blowAt = i;
       }
-    }
-    const metalY = floor - R * 0.13;
+    });
+    const calm = o.calm;
+    const hot = clamp01((t - beat.rise) / (beat.out - beat.rise));
 
-    // ---- the whole frame shudders: each blow, the rising tremor, then the strike
-    const jolt = !o.calm && !out && blowAge >= 0 && blowAge < 0.25 ? (1 - blowAge / 0.25) * (5 + blows * 2.5) : 0;
-    const quake = o.calm ? 0 : !out ? build ** 3 * 4 + jolt : since > 0 && since < 0.45 ? (1 - since / 0.45) * 13 : 0;
-    // the camera leans in over the anvil and draws back as the shape leaves it
-    const zoom = o.calm || out ? 1 : 1 + 0.2 * (1 - easeOut(clamp01((t - RISE) / (REVEAL - RISE - 0.1)))) + jolt * 0.004;
+    // ---- everything shakes a little with a blow
+    const jolt = !calm && blowAge >= 0 && blowAge < 0.3 ? (1 - blowAge / 0.3) * (stepped ? 5 : 8) : 0;
     ctx.save();
-    ctx.translate(Math.sin(t * 97) * quake, Math.cos(t * 83) * quake);
-    if (zoom !== 1) {
-      ctx.translate(cx, floor);
-      ctx.scale(zoom, zoom);
-      ctx.translate(-cx, -floor);
-    }
+    if (jolt) ctx.translate(Math.sin(t * 97) * jolt, Math.cos(t * 83) * jolt * 0.7);
 
-    // ---- the furnace behind, breathing
-    if (!out) {
-      const roar = 0.8 + Math.sin(t * 13) * 0.08 + Math.sin(t * 29) * 0.05 + (blowAge >= 0 ? Math.max(0, 0.3 - blowAge) : 0);
-      ctx.globalCompositeOperation = 'lighter';
-      blit(ctx, glowSprite('#FF6A10'), cx, floor - R * 0.2, R * 4.4 * roar, 0.75 * (1 - build * 0.6));
-      blit(ctx, glowSprite('#FFB02E'), cx, floor, R * 2.2 * roar, 0.6 * (1 - build * 0.6));
-      for (let i = 0; i < 22; i++) {
-        const p = (t * (0.3 + noise(i + 120) * 0.4) + noise(i + 121)) % 1;
-        blit(ctx, moteSprite('spark', i % 2 ? '#FFB02E' : '#FF5A10'), cx + (noise(i + 122) - 0.5) * R * 3.4 + Math.sin(t * 2 + i) * 8, floor + R * 0.5 - p * R * 2.9, R * 0.1, Math.sin(p * Math.PI) * (1 - build));
-      }
-      ctx.globalCompositeOperation = 'source-over';
+    // ---- the room, and the dark that lets the metal glow
+    const room = sprite(ROOM.room);
+    if (room) {
+      const lie = floor - tall * STAND_LOW * 0.42;
+      const k = Math.max((w + 24) / room.naturalWidth, (lie + 12) / (room.naturalHeight * RUG), (h - lie + 12) / (room.naturalHeight * (1 - RUG)));
+      ctx.drawImage(room, cx - (room.naturalWidth * k) / 2, lie - room.naturalHeight * k * RUG, room.naturalWidth * k, room.naturalHeight * k);
     }
+    const dusk = calm ? 0.45 : 0.3 + 0.35 * clamp01(t / FLY) - 0.2 * clamp01((t - beat.tell) / 0.5);
+    ctx.globalAlpha = dusk;
+    ctx.fillStyle = '#140602';
+    ctx.fillRect(-20, -20, w + 40, h + 40);
+    ctx.globalAlpha = 1;
+
+    // ---- light behind the hammer: molten first, then its own colour
     ctx.globalCompositeOperation = 'lighter';
-    const reach = Math.max(w, h) * 1.5;
-    blit(ctx, wheelSprite(out ? c1 : '#E8893A'), cx, cy, reach * easeOut(out ? (t - REVEAL) / 0.5 : t / 0.8), out ? 0.55 : 0.08 + build * 0.35, time * (out ? 0.16 : 0.6));
-    if (out) blit(ctx, wheelSprite(c2), cx, cy, reach * 0.7 * easeOut((t - REVEAL) / 0.6), 0.4, -time * 0.27 + 0.3);
-    // heartbeat, quickening
-    const beat = out ? 0 : Math.max(0, Math.sin((build * build * 9 + build * 3) * Math.PI)) * build;
-    blit(ctx, glowSprite(c1), cx, cy, R * (out ? 4 : 1.6 + build * 1.6 + beat * 0.7), out ? 0.75 : build * 0.85);
-    // a column of light and a flare across the frame as it is born
-    if (out) {
-      const u = t - REVEAL;
-      const k = Math.max(0, 1 - u / 1.4);
-      blit(ctx, glowSprite('#FFF4C0'), cx, cy, R * 9 * easeOut(u / 0.2), k * 0.35);
-      if (k > 0) {
-        ctx.globalAlpha = k;
-        ctx.drawImage(glowSprite('#FFFFFF'), cx - w, cy - R * 0.08, w * 2, R * 0.16);
-        ctx.drawImage(glowSprite(c1), cx - R * 0.5 * (1 + k), -h * 0.2, R * (1 + k), h * 1.2);
-        ctx.globalAlpha = 1;
-      }
-    }
+    const own = stepped ? 0.55 : clamp01((t - beat.out) / 0.3);
+    const flare = blowAge >= 0 ? Math.max(0, 1 - blowAge / 0.35) : 0;
+    blit(ctx, glowSprite('#FF8A1E'), cx, mid, tall * 1.7, (1 - own) * clamp01(t / FLY) * 0.6);
+    blit(ctx, glowSprite(c1), cx, mid, tall * (1.6 + flare * 0.25), own * (0.42 + flare * 0.25));
     ctx.globalCompositeOperation = 'source-over';
 
-    // ---- the anvil
-    const grow = easeOutBack(clamp01(t / 0.45));
-    const tall = (R * 1.94) / (0.92 + STAND_LOW);
-    const notch = floor - tall * STAND_LOW + R * 0.08;
-    if (onStand) drawStand(ctx, cx, notch, tall);
-    else anvil(ctx, cx, floor + R * (1 - grow) * 0.8, R * (0.9 + 0.1 * grow));
-    ctx.globalCompositeOperation = 'lighter';
-    blit(ctx, glowSprite(out ? c1 : '#FF8A1E'), cx, floor + R * 0.05, R * 2.6, out ? 0.4 : 0.2 + blows * 0.1);
-    ctx.globalCompositeOperation = 'source-over';
+    // ---- the stand, giving under a blow
+    const ring = !calm && blowAge > 0 && blowAge < 0.4 ? Math.exp(-blowAge * 12) * Math.sin(blowAge * 56) : 0;
+    ctx.save();
+    ctx.translate(cx, floor);
+    ctx.scale(1 + ring * 0.015, 1 - ring * 0.035);
+    drawStand(ctx, 0, notch - floor, tall);
+    ctx.restore();
 
-    // ---- the metal on the anvil: a bar, beaten a little more into the hammer at every blow
-    if (t < RISE + 0.12) {
-      const squash = blowAge >= 0 && blowAge < 0.18 ? (1 - blowAge / 0.18) * 0.35 : 0;
-      const in_ = easeOutBack(clamp01((t - 0.2) / 0.35));
-      const shape = silhouette(o.from ?? o.visual, blows >= 3 ? '#FFD66A' : '#FF9A24');
-      const rim = silhouette(o.from ?? o.visual, '#8A2A00');
-      const mix = blows >= 3 ? 1 : blows === 2 ? 0.75 : 0;
-      const fade = 1 - clamp01((t - RISE) / 0.12);
+    // ---- the gems go in
+    if (o.gems && !calm && t < FLY + 0.12) {
+      const gem = sprite('icon/gem');
+      for (let i = 0; gem && i < 9; i++) {
+        const p = clamp01((t - i * 0.022) / (FLY - 0.1));
+        if (p <= 0 || p >= 1) continue;
+        const e = p * p * (3 - 2 * p);
+        const x = w * 0.8 + (cx - w * 0.8) * e + Math.sin(p * Math.PI) * (noise(i) - 0.5) * 150;
+        const y = 30 + (notch - 30) * p * p + Math.sin(p * Math.PI) * -60 * noise(i + 9);
+        const s = 34 * (1 - p * 0.45);
+        ctx.drawImage(gem, x - s / 2, y - s / 2, s, s);
+      }
+    }
+
+    // ---- molten light in the notch
+    const melt = stepped || calm ? 0 : clamp01((t - 0.18) / 0.3) * (1 - clamp01((t - beat.out) / 0.35));
+    const pool = (alpha: number, k: number): void => {
+      ctx.save();
+      ctx.translate(cx, notch);
+      ctx.scale(1, 0.3);
+      blit(ctx, glowSprite('#FF8A1E'), 0, 0, tall * 0.62 * k, alpha);
+      blit(ctx, glowSprite('#FFE9B0'), 0, 0, tall * 0.34 * k, alpha);
+      ctx.restore();
+    };
+    if (melt > 0) {
       ctx.globalCompositeOperation = 'lighter';
-      blit(ctx, glowSprite('#FF8A1E'), cx, metalY, R * (1.4 + squash * 1.4), 0.5 * fade * clamp01(in_));
+      pool(melt, 1 + Math.sin(t * 23) * 0.06);
+      // a column of it, as wide as the haft
+      ctx.globalAlpha = melt * 0.5;
+      ctx.drawImage(glowSprite('#FFB02E'), cx - tall * 0.16, notch - tall * 0.95 * hot, tall * 0.32, tall * 1.05 * hot);
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
-      if (mix < 1) {
-        const bw = R * (0.62 + blows * 0.22) * (1 + squash);
-        const bh = R * (0.3 - blows * 0.07) * (1 - squash);
-        ctx.save();
-        ctx.translate(cx - (1 - in_) * R * 2, floor - R * 0.05);
-        ctx.globalAlpha = fade * (1 - mix);
-        ctx.fillStyle = '#FF7A14';
-        ctx.strokeStyle = '#7A2400';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.roundRect(-bw / 2, -bh, bw, bh, bh * 0.3);
-        ctx.stroke();
-        ctx.fill();
-        ctx.fillStyle = '#FFE9A0';
-        ctx.beginPath();
-        ctx.roundRect(-bw * 0.38, -bh * 0.82, bw * 0.76, bh * 0.5, bh * 0.22);
-        ctx.fill();
-        ctx.restore();
-      }
-      if (mix > 0 && shape && rim) {
-        const k = s * 0.74;
-        ctx.save();
-        ctx.translate(cx + R * 0.08, floor - R * 0.19);
-        ctx.scale(1 + squash * 0.4, (0.62 - squash * 0.25));
-        ctx.rotate(-1.2);
-        ctx.globalAlpha = mix * fade;
-        for (let i = 0; i < 8; i++) ctx.drawImage(rim, -80 * k + Math.cos((i * Math.PI) / 4) * 4, -80 * k + Math.sin((i * Math.PI) / 4) * 4, 160 * k, 160 * k);
-        ctx.drawImage(shape, -80 * k, -80 * k, 160 * k, 160 * k);
-        ctx.restore();
-      }
-    }
-
-    // ---- the smith
-    if (t < RISE + 0.2) {
-      ctx.save();
-      ctx.globalAlpha = clamp01((t - 0.15) / 0.25) * (1 - clamp01((t - RISE) / 0.2));
-      smithHammer(ctx, cx + R * 1.02, floor - R * 0.62, smithSwing(t), R * 1.02);
-      ctx.restore();
-    }
-    // sparks, a ring along the face and a wink of light at every blow
-    for (let i = 0; i < BLOWS.length; i++) {
-      const u = t - BLOWS[i]!;
-      if (u < 0 || u > 0.6) continue;
-      ctx.globalCompositeOperation = 'lighter';
-      sparks(ctx, cx, metalY, R, u, i * 101 + 7, 28 + i * 12);
-      blit(ctx, glowSprite('#FFF0B0'), cx, metalY, R * (0.9 + i * 0.3) * (1 + u), 0.8 * (1 - u / 0.18));
-      ctx.globalCompositeOperation = 'source-over';
-      if (u < 0.35) {
-        ctx.save();
-        ctx.globalAlpha = 1 - u / 0.35;
-        ctx.strokeStyle = '#FFF4D0';
-        ctx.lineWidth = 7 * (1 - u / 0.35) + 1;
-        ctx.beginPath();
-        ctx.ellipse(cx, metalY, R * (0.2 + easeOut(u / 0.35) * (1.1 + i * 0.35)), R * (0.07 + easeOut(u / 0.35) * 0.34), 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // ---- cracks of light struck into the stone
-    if (since > 0) {
-      const k = easeOut(since / 0.25);
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 + noise(i) * 0.5;
-        const len = R * (0.6 + noise(i + 3) * 0.6) * k;
-        ctx.beginPath();
-        ctx.moveTo(hitX, floor);
-        for (let j = 1; j <= 4; j++) {
-          const d = (len * j) / 4;
-          const bend = a + (noise(i * 7 + j) - 0.5) * 0.6;
-          ctx.lineTo(hitX + Math.cos(bend) * d, floor + Math.sin(bend) * d * 0.24);
-        }
-        ctx.strokeStyle = c1;
-        ctx.lineWidth = 5;
-        ctx.globalAlpha = 0.6;
-        ctx.stroke();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.6;
-        ctx.globalAlpha = 1;
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // ---- the element
-    const size = Math.max(10, R * 0.14);
-    if (!out && t >= RISE) {
-      // drawn in from every side, faster and thicker as the moment nears
-      for (let i = 0; i < 46; i++) {
-        const start = noise(i) * 0.75;
-        const p = ((build - start) * (1.6 + build)) % 1;
-        if (build < start || p < 0) continue;
-        const a = noise(i + 11) * Math.PI * 2 + p * 1.7;
-        const d = (1 - p * p) * R * (1.5 + noise(i + 5) * 1.3);
-        blit(ctx, moteSprite(theme.mote, theme.colors[i % 3]!), cx + Math.cos(a) * d, cy + Math.sin(a) * d, size * (0.6 + p), p * 1.4, a + p * 3);
-      }
-      // three rings closing on it
-      ctx.save();
-      ctx.strokeStyle = c3;
-      for (let i = 0; i < 3; i++) {
-        const p = (build * 2.6 + i / 3) % 1;
-        ctx.globalAlpha = p * build * 0.8;
-        ctx.lineWidth = 1 + p * 3;
-        ctx.beginPath();
-        ctx.arc(cx, cy, R * (1.9 - p * 1.25), 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    } else if (out) {
-      const u = t - REVEAL;
-      // thrown out by the burst
-      if (u < 1.1) {
-        const k = easeOut(u / 1.1);
-        for (let i = 0; i < 40; i++) {
-          const a = noise(i + 40) * Math.PI * 2;
-          const d = k * R * (0.8 + noise(i + 41) * 2);
-          blit(ctx, moteSprite(theme.mote, theme.colors[i % 3]!), cx + Math.cos(a) * d, cy + Math.sin(a) * d + u * u * R * 0.5, size * (1.7 - k), 1 - u / 1.1, a + u * 5);
-        }
-      }
     }
 
     // ---- the hammer
-    const hero: Pose = { hx: cx - R * 0.14, hy: cy - R * 0.22, angle: -0.42 };
-    if (!out) {
-      if (t >= RISE) {
-        // the white-hot shape leaps from the anvil, turning, and darkens to a sealed form
-        const rise = easeOut((t - RISE) / 0.45);
-        const turn = o.from ? build ** 2 * Math.PI * 6 : (1 - rise) * -Math.PI * 1.4 + Math.sin(t * 2) * 0.05;
-        const shiver = o.calm ? 0 : Math.sin(t * 61) * build * build * R * 0.035;
-        const gx = cx + shiver;
-        const gy = floor - R * 0.2 + (cy - R * 0.05 - (floor - R * 0.2)) * easeOutBack(clamp01((t - RISE) / 0.55));
-        const k = s * (1 - build ** 4 * 0.18) * (0.96 + 0.04 * rise);
-        const shown = o.from ?? o.visual;
-        const body = o.from ? sprite(`hammer/${shown}`) : silhouette(shown, '#2A0E04');
-        const rim = silhouette(shown, c1);
-        const hot = silhouette(shown, '#FFFFFF');
-        // the sprite's middle sits 54 units above the grip
-        const at = (img: CanvasImageSource, dx: number, dy: number, alpha: number): void => {
-          ctx.save();
-          ctx.globalAlpha = clamp01(alpha);
-          ctx.translate(gx + dx, gy + dy);
-          ctx.rotate(hero.angle + turn);
-          ctx.drawImage(img, -80 * k, -80 * k, 160 * k, 160 * k);
-          ctx.restore();
-        };
-        if (rim) {
-          const spread = 2 + build * 4 + beat * 4;
-          for (let i = 0; i < 8; i++) at(rim, Math.cos((i * Math.PI) / 4) * spread, Math.sin((i * Math.PI) / 4) * spread, 0.3 + build * 0.6);
+    const white = (visual: HammerVisual, alpha: number, y = 0): void => {
+      const img = silhouette(visual, '#FFF3CC');
+      if (!img || alpha <= 0.01) return;
+      const { size, foot } = stillBox(visual, tall);
+      ctx.globalAlpha = Math.min(0.9, alpha); // its details stay to be guessed at
+      ctx.drawImage(img, -size / 2, y - size * foot, size, size);
+      ctx.globalAlpha = 1;
+    };
+    // two strikes of its own: lifted off the stand, and down
+    let lift = 0;
+    let lean = 0;
+    if (!stepped && !calm) {
+      for (const b of beat.blows) {
+        const up = clamp01((t - (b - FALL - LIFT)) / LIFT);
+        const down = clamp01((t - (b - FALL)) / FALL);
+        if (up > 0 && down < 1) {
+          lift = easeOut(up) * (1 - down * down) * tall * 0.16;
+          lean = easeOut(up) * (1 - down) * -0.09;
         }
-        if (body) at(body, 0, 0, rise);
-        if (hot) at(hot, 0, 0, Math.max(1 - (t - RISE) / 0.4, (build - 0.7) / 0.3));
       }
-    } else if (onStand) {
-      // it comes out of the flash turning, held over the stand, and drops onto it; then it turns a little in the light
-      const u = t - REVEAL;
-      const drop = clamp01((t - WIND) / (STRIKE - WIND));
-      const lift = o.calm ? 0 : R * 0.2 * (1 - drop ** 3) * easeOut(u / 0.3);
-      const ring = !o.calm && since > 0 && since < 0.4 ? Math.exp(-since * 12) * Math.sin(since * 55) : 0;
-      const whirl = o.calm ? 0 : Math.cos(u * 7) * 33 * Math.exp(-u * 1.5);
-      ctx.save();
-      ctx.translate(cx, notch - lift);
-      ctx.scale(1 + ring * 0.02, 1 - ring * 0.04);
-      drawStanding(ctx, o.visual, 0, 0, tall, whirl + (o.calm ? 0 : Math.sin(time * 1.25) * 6 * clamp01(u - 1)));
-      ctx.restore();
-    } else {
-      const back: Pose = { hx: cx + R * 0.28, hy: cy - R * 0.55, angle: 0.55 };
-      // at contact the striking face sits exactly on the stone
-      const a = -1.4;
-      const hit: Pose = { hx: hitX + face * s * Math.cos(a), hy: floor + face * s * Math.sin(a), angle: a };
-      let pose: Pose;
-      let squash = 1;
-      if (t < WIND) pose = hero;
-      else if (t < STRIKE) {
-        const k = (t - WIND) / (STRIKE - WIND);
-        if (k < 0.6) pose = mixPose(hero, back, easeOut(k / 0.6));
-        else {
-          const d = ((k - 0.6) / 0.4) ** 2;
-          pose = mixPose(back, hit, d);
-          squash = 1 + d * 0.3;
-        }
-      } else if (t < LIFT) {
-        pose = hit;
-        squash = 0.62 + since * 2;
-      } else pose = mixPose(hit, hero, easeOutBack(clamp01((t - LIFT) / (DONE - LIFT))));
-      const idle = clamp01((t - DONE) / 0.5);
-      const bob = Math.sin(time * 2.2) * R * 0.035 * idle;
-      const angle = pose.angle + Math.sin(time * 1.5) * 0.05 * idle;
-      // the burst swells it out, then it settles
-      const u = t - REVEAL;
-      const swell = 1 + 0.42 * Math.exp(-u * 8) * Math.cos(u * 16);
-      const k = s * swell;
-      drawHammer(ctx, o.visual, {
-        x: pose.hx - Math.sin(angle) * HEAD * k,
-        y: pose.hy + Math.cos(angle) * HEAD * k + bob,
-        angle, length: 100 * k, squash, electric: 0,
-        flash: since >= 0 && since < 0.3 ? 1 - since / 0.3 : clamp01(1 - u / 0.35),
-      }, time);
     }
-
-    // ---- shock waves: from the burst, then along the stone
+    const settle = clamp01((t - beat.done) / 0.6);
+    const sway = calm ? 0 : Math.sin((t - beat.done) * 1.257) * (has > 0 ? 2 : 6) * settle;
     ctx.save();
-    ctx.strokeStyle = '#FFFFFF';
-    const u = t - REVEAL;
-    for (let i = 0; i < 3; i++) {
-      const p = (u - i * 0.11) / 0.6;
-      if (p <= 0 || p >= 1) continue;
-      ctx.globalAlpha = 1 - p;
-      ctx.lineWidth = 16 * (1 - p) + 1;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R * (0.3 + easeOut(p) * 2.6), 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 2; i++) {
-      const p = (since - i * 0.1) / 0.55;
-      if (p <= 0 || p >= 1) continue;
-      ctx.globalAlpha = 1 - p;
-      ctx.lineWidth = 9 * (1 - p) + 1;
-      ctx.strokeStyle = i ? c1 : '#FFFFFF';
-      ctx.beginPath();
-      ctx.ellipse(hitX, floor, R * easeOut(p) * 2.2, R * easeOut(p) * 0.55, 0, 0, Math.PI * 2);
-      ctx.stroke();
+    ctx.translate(cx, notch - lift);
+    ctx.rotate(lean + ring * 0.02);
+    ctx.scale(1 + ring * 0.015, 1 - ring * 0.035);
+    if (stepped) {
+      drawStanding(ctx, o.visual, 0, 0, tall, sway, t < beat.rise ? has - 1 : has);
+      // the new part: white from the last blow, then its own colour
+      const cool = t < beat.rise ? 0 : 1 - clamp01((t - beat.rise) / (beat.out - beat.rise));
+      if (cool > 0 && !calm) {
+        const [low, high] = PART_AT[has - 1] ?? PART_AT[0]!;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-tall, -tall * high, tall * 2, tall * (high - low));
+        ctx.clip();
+        white(o.visual, cool * 0.95);
+        ctx.restore();
+        ctx.globalCompositeOperation = 'lighter';
+        blit(ctx, glowSprite('#FFB02E'), 0, (-tall * (low + high)) / 2, tall * (0.5 + (high - low)), cool * 0.9);
+        ctx.globalAlpha = cool * 0.8;
+        drawParts(ctx, o.visual, 0, 0, tall, has, has - 1);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    } else if (o.from && t < beat.out && !calm) {
+      // the old form heats through from the foot up
+      const swell = 1 + hot * hot * 0.06;
+      ctx.scale(swell, swell);
+      ctx.translate(Math.sin(t * 61) * hot * hot * 3, 0);
+      drawStanding(ctx, o.from, 0, 0, tall, 0);
+      white(o.from, clamp01(hot * 1.25));
+    } else if (t >= beat.rise || calm) {
+      const k = calm || o.from ? 1 : easeOut(hot);
+      const sink = (1 - k) * tall * 0.9;
+      if (k < 1) {
+        // only what has come out of the light is there
+        ctx.beginPath();
+        ctx.rect(-tall, -tall * 1.4, tall * 2, tall * 1.4);
+        ctx.clip();
+      }
+      const whirl = calm ? 0 : o.from ? 30 * Math.exp(-(t - beat.out) * 5) * Math.cos((t - beat.out) * 9) : -30 * (1 - k);
+      if (calm) ctx.globalAlpha = clamp01(real / 0.3);
+      ctx.translate(0, sink);
+      drawStanding(ctx, o.visual, 0, 0, tall, whirl + sway, has);
+      ctx.globalAlpha = 1;
+      // white hot as it leaves the light, itself when it is out
+      if (!calm) white(o.visual, o.from ? 1 - clamp01((t - beat.out) / 0.3) : 1 - clamp01((hot - 0.35) / 0.6));
     }
     ctx.restore();
-
-    // ---- eruption from the blow
-    if (since > 0 && since < 1) {
-      for (let i = 0; i < 26; i++) {
-        const a = -Math.PI * (0.08 + noise(i + 70) * 0.84);
-        const v = R * (1.4 + noise(i + 71) * 2.4);
-        const x = hitX + Math.cos(a) * v * since;
-        const y = floor + Math.sin(a) * v * since + R * 2.6 * since * since;
-        blit(ctx, moteSprite(theme.mote, theme.colors[i % 3]!), x, y, size * 1.4 * (1 - since * 0.5), 1 - since, since * 8 + i);
+    if (melt > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      pool(melt * 0.8, 0.8);
+      for (let i = 0; i < 20; i++) {
+        const p = (t * (0.9 + noise(i + 120)) + noise(i + 121)) % 1;
+        blit(ctx, moteSprite('spark', i % 2 ? '#FFB02E' : '#FF5A10'), cx + (noise(i + 122) - 0.5) * tall * (0.2 + p * 0.8), notch - p * tall * 0.9, tall * 0.045, Math.sin(p * Math.PI) * melt);
       }
+      ctx.globalCompositeOperation = 'source-over';
     }
 
-    // ---- its element keeps the air alive
-    if (out) {
-      const fade = clamp01((t - REVEAL - 0.5) / 0.6);
-      for (let i = 0; i < 18; i++) {
-        const p = (time * (0.09 + noise(i + 90) * 0.1) + noise(i + 91)) % 1;
-        let x: number;
-        let y: number;
-        if (theme.flow === 'orbit') {
-          const a = time * (0.5 + (i % 3) * 0.18) + i * 2.4;
-          x = cx + Math.cos(a) * R * (0.95 + noise(i) * 0.5);
-          y = cy + Math.sin(a) * R * (0.4 + noise(i + 1) * 0.5);
-        } else {
-          x = cx + (noise(i + 92) - 0.5) * Math.min(w, R * 4) + Math.sin(time + i) * 9;
-          const q = theme.flow === 'rise' ? 1 - p : p;
-          y = cy - R * 1.6 + q * R * 3.2;
+    // ---- the trusty hammer gives the blows
+    if (stepped && !calm && o.tool && t < beat.blows[2]! + 0.3) {
+      const at = -tall * (((PART_AT[has - 1] ?? PART_AT[0]!)[0] + (PART_AT[has - 1] ?? PART_AT[0]!)[1]) / 2);
+      let turn = 0.55;
+      for (const b of beat.blows) {
+        const up = clamp01((t - (b - FALL - LIFT)) / LIFT);
+        const down = clamp01((t - (b - FALL)) / FALL);
+        if (up > 0 && t < b + 0.06) turn = 0.55 + easeOut(up) * 0.15 - down * down * 0.75;
+        else if (t >= b + 0.06 && t < b + 0.2) turn = -0.05 + easeOut((t - b - 0.06) / 0.14) * 0.6;
+      }
+      const gone = clamp01((t - beat.blows[2]! - 0.12) / 0.18);
+      ctx.save();
+      ctx.globalAlpha = clamp01(t / 0.12) * (1 - gone);
+      // it swings about its grip, low on the right, and its face meets the new part
+      const long = tall * 0.5;
+      ctx.translate(cx + tall * 0.32, notch + at + long * 0.58);
+      ctx.rotate(turn - 0.42);
+      drawStanding(ctx, o.tool, 0, 0, long);
+      ctx.restore();
+    }
+
+    // ---- each blow: a ring, sparks, and its element thrown out
+    if (blowAge >= 0 && blowAge < 0.7 && !calm) {
+      const part = PART_AT[has - 1] ?? PART_AT[0]!;
+      const hy = stepped ? notch - tall * ((part[0] + part[1]) / 2) : notch;
+      ctx.globalCompositeOperation = 'lighter';
+      sparks(ctx, cx, hy, tall * 0.34, blowAge, blowAt * 101 + 7, 20 + blowAt * 12);
+      blit(ctx, glowSprite('#FFF4D0'), cx, hy, tall * 0.5 * (1 + blowAge), 0.55 * (1 - blowAge / 0.18));
+      if (!stepped) {
+        for (let i = 0; i < 22 + blowAt * 12; i++) {
+          const a = noise(i + 40 + blowAt * 50) * Math.PI * 2;
+          const d = (0.05 + easeOut(blowAge / 0.7)) * tall * (0.35 + noise(i + 41) * (0.5 + blowAt * 0.2));
+          blit(ctx, moteSprite(theme.mote, theme.colors[i % 3]!), cx + Math.cos(a) * d, (mid + notch) / 2 + Math.sin(a) * d * 0.8 + blowAge * blowAge * 60, tall * 0.1 * (1.3 - blowAge), clamp01(blowAge / 0.09) * (1 - blowAge / 0.7), a + blowAge * 5);
         }
-        blit(ctx, moteSprite(theme.mote, theme.colors[i % 3]!), x, y, size * (0.7 + noise(i + 93)), fade * (theme.flow === 'orbit' ? 0.85 : Math.sin(p * Math.PI)), time + i);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < 2; i++) {
+        const p = (blowAge - i * 0.07) / 0.45;
+        if (p <= 0 || p >= 1) continue;
+        ctx.globalAlpha = 1 - p;
+        ctx.strokeStyle = i ? c2 : '#FFF4D0';
+        ctx.lineWidth = 6 * (1 - p) + 0.5;
+        ctx.beginPath();
+        ctx.ellipse(cx, hy, tall * (0.12 + easeOut(p) * 0.62), tall * (0.03 + easeOut(p) * 0.16), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // ---- afterwards a little of its element stays in the air
+    if (t > beat.tell && !calm) {
+      const fade = clamp01((t - beat.tell) / 0.6);
+      for (let i = 0; i < 10; i++) {
+        const p = (time * (0.09 + noise(i + 90) * 0.08) + noise(i + 91)) % 1;
+        const orbit = theme.flow === 'orbit';
+        const a = time * (0.4 + (i % 3) * 0.14) + i * 2.4;
+        const x = orbit ? cx + Math.cos(a) * tall * (0.42 + noise(i) * 0.12) : cx + (noise(i + 92) - 0.5) * tall * 1.1 + Math.sin(time + i) * 8;
+        const y = orbit ? mid + Math.sin(a) * tall * (0.18 + noise(i + 1) * 0.14) : mid + ((theme.flow === 'rise' ? 1 - p : p) - 0.5) * tall * 0.9;
+        blit(ctx, moteSprite(theme.mote, i % 4 ? theme.colors[i % 3]! : c3), x, y, tall * (0.04 + noise(i + 93) * 0.035), fade * (orbit ? 0.8 : Math.sin(p * Math.PI)), time + i);
       }
     }
     ctx.restore();
 
-    // ---- the flash that hides the change
-    const white = o.calm || skipped ? 0 : t < REVEAL ? clamp01((t - REVEAL + 0.14) / 0.14) * 0.85 : 0.85 * (1 - clamp01((t - REVEAL) / 0.3));
-    const thump = since >= 0 && since < 0.18 ? 0.35 * (1 - since / 0.18) : 0;
-    const clang = !o.calm && !out && blowAge >= 0 && blowAge < 0.12 ? (0.14 + blows * 0.05) * (1 - blowAge / 0.12) : 0;
-    // cinema bars while the smith works; they part as the hammer is born
-    const bars = o.calm || skipped ? 0 : easeOut(t / 0.35) * (1 - clamp01((t - REVEAL) / 0.3));
-    if (bars > 0.01) {
-      ctx.fillStyle = '#0A0401';
-      ctx.fillRect(0, 0, w, h * 0.085 * bars);
-      ctx.fillRect(0, h - h * 0.085 * bars, w, h * 0.085 * bars + 1);
-    }
-    if (white + thump + clang > 0.01) {
-      ctx.globalAlpha = Math.max(white, thump, clang);
-      ctx.fillStyle = '#FFF8EA';
+    // ---- a breath of light as it is born: a third at most
+    const born = calm || skipped || stepped ? 0 : 0.16 * (t < beat.out ? clamp01((t - beat.out + 0.12) / 0.12) : 1 - clamp01((t - beat.out) / 0.35));
+    if (born > 0.01) {
+      ctx.globalAlpha = born;
+      ctx.fillStyle = '#FFF3D6';
       ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = 1;
     }
@@ -753,7 +522,7 @@ export function createForge(o: ForgeOptions): Forge {
     skip() {
       if (done) return;
       skipped = true;
-      offset = Math.max(offset, DONE - age);
+      offset = Math.max(offset, beat.done - age);
     },
     get done() {
       return done;

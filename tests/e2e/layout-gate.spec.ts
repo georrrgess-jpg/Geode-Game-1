@@ -435,10 +435,8 @@ for (const [width, height] of SIZES) {
       await page.waitForTimeout(500);
       if (!await has('dig-screen')) await click('dig-btn', 420);
       await checkAll('dig-gear', 1);
-      for (const tab of ['depths', 'relics']) {
-        await click(`dig-tab-${tab}`, 160);
-        await checkAll(`dig-${tab}`, 1);
-      }
+      await click('dig-tab-relics', 160);
+      await checkAll('dig-relics', 1);
       await click('dig-start', 900);
       await checkAll('dig-floor', 0);
       // the two ways out only show once the stairs are found: look at them in one go, with the longest line they can carry
@@ -447,8 +445,8 @@ for (const [width, height] of SIZES) {
         const line = row.querySelector('.dg-down small')!;
         const [was, words] = [row.className, line.textContent];
         row.classList.add('is-ready');
-        line.textContent = 'Floor 12 · +8 swings';
-        const out = [...row.querySelectorAll<HTMLElement>('.btn')].flatMap((b) => {
+        line.textContent = `Floor 12, 29 swings${innerWidth < 360 ? '' : ' left'}`;
+        const out = [...row.querySelectorAll<HTMLElement>('.kb')].flatMap((b) => {
           b.style.animation = 'none';
           const r = b.getBoundingClientRect();
           const least = [...b.children].map((e) => {
@@ -465,7 +463,7 @@ for (const [width, height] of SIZES) {
         line.textContent = words;
         return Math.min(...out);
       });
-      if (air < 5) found.push(`${size} dig-stairs: the words on Bank haul or Go deeper come within ${air.toFixed(1)} px of the rim`);
+      if (air < 5) found.push(`${size} dig-stairs: the words on Bank or Go deeper come within ${air.toFixed(1)} px of the rim`);
       await click('dig-leave', 420);
     }
 
