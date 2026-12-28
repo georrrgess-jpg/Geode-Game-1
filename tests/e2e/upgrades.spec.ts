@@ -380,6 +380,36 @@ for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
   });
 }
 
+test('the find lies on the wheel however soon the cut is chosen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 745 });
+  const problems = await bench(page, { freeCut: false, chestsReady: 0, unlockedTier: 4, selectedTier: 4, tierCracks: [150, 150, 100, 60] });
+  // the cut is asked for in the very moment there is one, before the stage has drawn the offer
+  await page.evaluate(() => {
+    window.__GEODE_DEBUG__!.forceRecut();
+    const timer = setInterval(() => {
+      if (window.__GEODE_DEBUG__!.phase === 'RECUT') clearInterval(timer);
+      else document.querySelector<HTMLElement>('[data-testid="recut-go"]')?.click();
+    }, 0);
+  });
+  await page.waitForTimeout(700);
+  await page.getByTestId('crack-btn').dispatchEvent('pointerdown', { button: 0, clientX: 1, clientY: 1 });
+  await page.getByTestId('crack-btn').dispatchEvent('pointerup');
+  await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.phase), { timeout: 9000 }).toBe('RECUT');
+  await page.waitForTimeout(450);
+  // the disc is blue; the finds of this place are violet
+  const violet = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="stage-canvas"]')!;
+    const k = canvas.width / canvas.clientWidth;
+    const { left, top } = canvas.getBoundingClientRect();
+    const { data } = canvas.getContext('2d')!.getImageData((150 - left) * k, (205 - top) * k, 90 * k, 80 * k);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i]! > 110 && data[i]! > data[i + 1]! * 1.35) n++;
+    return n / (data.length / 4);
+  });
+  expect(violet).toBeGreaterThan(0.12);
+  expect(problems).toEqual([]);
+});
+
 test('a goal that a purchase finished waits until the purchase has had its answer', async ({ page }) => {
   const index = Array.from({ length: 60 }, (_, i) => i).find((i) => i > 10 && !isBigGoal(i) && goalFor(i, 3).type === 'upgrade')!;
   const other = Array.from({ length: 60 }, (_, i) => i).filter((i) => i > 10 && goalFor(i, 3).type === 'crack');
