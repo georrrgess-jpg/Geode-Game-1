@@ -1,7 +1,7 @@
 /* The Skills page: sheetSkills.ts. A velvet tray of nine cut gems (sg-) and one parchment card. */
-.sg-tray .is-strike, .sg-card[data-branch='strike'], .sg-show.is-strike { --hue: #ff7a2e; --deep: #a83a08; --lite: #ffc58c; }
-.sg-tray .is-fortune, .sg-card[data-branch='fortune'], .sg-show.is-fortune { --hue: #1fcb74; --deep: #08693a; --lite: #a6fbc8; }
-.sg-tray .is-workshop, .sg-card[data-branch='workshop'], .sg-show.is-workshop { --hue: #2fb4f0; --deep: #0b559a; --lite: #b4ecff; }
+.sg-tray .is-strike, .sg-card[data-branch='strike'], .sg-show.is-strike { --hue: #ff7a2e; --deep: #a83a08; --lite: #ffc58c; --velvet: #7c1c06; --night: #35100a; }
+.sg-tray .is-fortune, .sg-card[data-branch='fortune'], .sg-show.is-fortune { --hue: #1fcb74; --deep: #08693a; --lite: #a6fbc8; --velvet: #055a34; --night: #06281c; }
+.sg-tray .is-workshop, .sg-card[data-branch='workshop'], .sg-show.is-workshop { --hue: #2fb4f0; --deep: #0b559a; --lite: #b4ecff; --velvet: #0b4690; --night: #0a1f44; }
 
 /* nothing on this page scrolls: tray and card share the height there is */
 .sheet-body.skills-body { display: flex; flex-direction: column; gap: 14px; overflow: hidden; overflow: clip; padding: 0 0 calc(16px + env(safe-area-inset-bottom, 0px)); }
@@ -18,8 +18,8 @@
   background: radial-gradient(90% 70% at 50% 45%, rgba(255, 190, 120, 0.1), transparent), #2a1710;
   box-shadow: inset 0 -10px 18px rgba(14, 5, 1, 0.55), 0 2px 0 rgba(168, 98, 12, 0.9), 0 3px 0 rgba(255, 224, 170, 0.35);
 }
-/* each colour lights its own column of the velvet */
-.sg-beam { position: absolute; top: 0; bottom: 0; width: 33.34%; background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 62%, transparent), color-mix(in srgb, var(--hue) 30%, transparent) 40%, color-mix(in srgb, var(--hue) 12%, transparent)); pointer-events: none; }
+/* the velvet of each column: deep in its own colour, so that the stones are the brightest thing on it */
+.sg-beam { position: absolute; top: 0; bottom: 0; width: 33.34%; background: linear-gradient(180deg, var(--velvet), color-mix(in srgb, var(--velvet) 55%, var(--night)) 55%, var(--night)); box-shadow: inset 1px 0 0 rgba(14, 5, 1, 0.4); pointer-events: none; }
 .sg-beam.is-fortune { left: 33.33%; }
 .sg-beam.is-workshop { left: 66.66%; }
 .sg-heads { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -41,31 +41,38 @@
 #hud .sg-stone { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 0; padding: 7px 2px 6px; }
 .sg-gem { position: relative; flex: 0 1 112px; min-height: 0; aspect-ratio: 1; margin-block: auto 0; }
 .sg-gem > *, .sg-cut > * { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.sg-name { flex: none; color: var(--cream); font-size: var(--t13); font-weight: 800; line-height: 16px; white-space: nowrap; text-shadow: 0 1px 2px rgba(20, 8, 2, 0.9); }
-.sg-dots { display: flex; flex: none; gap: 4px; height: 8px; margin-bottom: auto; }
+/* (above the halos, of this stone and of the one below) */
+.sg-name { position: relative; z-index: 1; flex: none; color: var(--cream); font-size: var(--t13); font-weight: 800; line-height: 16px; white-space: nowrap; text-shadow: 0 1px 2px rgba(20, 8, 2, 0.9); }
+.sg-dots { position: relative; z-index: 1; display: flex; flex: none; gap: 4px; height: 8px; margin-bottom: auto; }
 .sg-dots > i { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #170b06; box-shadow: 0 0 0 1px rgba(255, 224, 170, 0.45); }
 .sg-dots b { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--lite) 35%, var(--hue) 80%); opacity: 0; }
 .sg-dots b.on { opacity: 1; }
 
-/* one picture, three states: grey rough, dim, lit; and a gold mount once it is mastered */
-.sg-halo { transform: scale(1.5); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 90%, #fff), color-mix(in srgb, var(--hue) 45%, transparent) 55%, transparent); opacity: 0; }
-.sg-pic { display: block; object-fit: contain; }
-/* (seen through to the dark velvet: dimmer, with no filter to paint) */
-.sg-stone .sg-pic { opacity: 0.5; }
-.sg-stone.is-lit .sg-pic { opacity: 1; }
+/* four states: rock with a window (locked), the gem at full colour (open), the same gem alight (learned: its light
+   and its halo grow with the ranks), and that on a gold mount (mastered) */
+.sg-halo { transform: scale(1.5); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 55%, #fff) 45%, color-mix(in srgb, var(--hue) 55%, transparent) 68%, transparent); opacity: 0; }
+.sg-pic, .sg-light { display: block; object-fit: contain; }
+.sg-fire { opacity: 0; }
+.sg-fire > * { width: 100%; height: 100%; }
 .sg-rough, .sg-mount { object-fit: contain; opacity: 0; }
-.sg-stone.is-locked .sg-rough { opacity: 0.9; }
+/* (a locked row is lower, for its ribbon: the rock uses the room there is up to the ribbon and the name) */
+.sg-stone.is-locked .sg-rough { opacity: 1; scale: 1.1; }
 .sg-stone.is-locked .sg-cut { opacity: 0; }
-.sg-stone.is-full .sg-mount { opacity: 1; transform: scale(1.04); }
-.sg-stone.is-full .sg-cut > * { scale: 0.82; }
-.sg-fire { border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 240, 0.1), color-mix(in srgb, var(--lite) 26%, transparent) 60%, transparent 92%); opacity: 0; }
+.sg-mount { scale: 0.8; }
+.sg-stone.is-full .sg-mount { opacity: 1; scale: 1.14; }
+.sg-stone.is-full .sg-cut { scale: 0.88; }
+/* one state grows out of the other */
+.sg-halo, .sg-fire { transition: opacity 240ms ease-out; }
+.sg-stone.is-full .sg-mount { transition: scale 320ms cubic-bezier(0.2, 1.2, 0.4, 1), opacity 120ms; }
+.sg-stone.is-full .sg-cut { transition: scale 240ms ease-out; }
 .sg-flash { border-radius: 50%; background: radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0.85) 55%, transparent); opacity: 0; }
 .sg-ring { inset: -3px !important; width: auto !important; height: auto !important; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(42, 19, 12, 0.7), inset 0 0 0 1.5px rgba(42, 19, 12, 0.5); opacity: 0; }
 .sg-stone.is-picked .sg-ring { opacity: 1; }
+.sg-stone.is-full .sg-ring { inset: -6px !important; }
 .sg-stone.is-picked .sg-name { color: #fff; }
-.sg-glint { left: auto !important; top: 6% !important; right: 4%; width: 12px !important; height: 12px !important; background: #fffbe6; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); opacity: 0; }
+.sg-gem > .sg-glint { inset: auto; width: 20px; height: 20px; margin: -10px 0 0 -10px; background: #fffdf0; clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); opacity: 0; }
 .sg-stone.can-learn .sg-glint { opacity: 1; }
-.sg-stone.is-gleaming .sg-glint { left: 22% !important; right: auto; top: 20% !important; width: 26% !important; height: 26% !important; animation: sg-gleam 5s ease-in-out infinite; }
+.sg-stone.is-gleaming .sg-glint { width: 34px; height: 34px; margin: -17px 0 0 -17px; animation: sg-gleam 5s ease-in-out infinite; }
 @keyframes sg-gleam {
   0%, 62% { opacity: 0; transform: scale(0.2) rotate(-30deg); }
   78% { opacity: 1; transform: scale(1) rotate(10deg); }
@@ -74,7 +81,7 @@
 /* the light that runs out over the shelf */
 .sg-run { position: absolute; left: 50%; top: 50%; width: 300%; height: 130%; margin: 0 0 0 -150%; translate: 0 -50%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 70%, #fff), color-mix(in srgb, var(--hue) 60%, transparent) 45%, transparent); opacity: 0; pointer-events: none; }
 
-/* a row that is not open yet: one ribbon, grey stones */
+/* a row that is not open yet: one ribbon, and the stones still in their rock */
 .sg-ribbon { position: absolute; z-index: 1; left: 0; top: 0; display: none; height: 24px; padding: 0 18px 0 10px; background: linear-gradient(180deg, #ffd873, #f5a81f); clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%); color: var(--parchment-ink); font-family: var(--display); font-weight: 400; font-size: var(--t13); line-height: 24px; }
 .sg-row.is-locked .sg-ribbon { display: block; }
 #hud .sg-row.is-locked .sg-stone { padding-top: 27px; }
@@ -84,7 +91,8 @@
 /* until its picture has arrived a stone is drawn: a round cut with the skill's icon */
 span.sg-pic { display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 36% 28%, var(--lite), var(--hue) 42%, var(--deep)); box-shadow: inset 0 0 0 3px #c98a1c, 0 0 0 1.5px var(--line); }
 span.sg-pic .ico { width: 62%; height: 62%; }
-span.sg-rough { border-radius: 42% 50% 46% 54%; background: linear-gradient(150deg, #9a938c, #57504b 60%, #3a3431); box-shadow: 0 0 0 1.5px var(--line); }
+span.sg-rough, span.sg-raw { border-radius: 42% 50% 46% 54%; background: radial-gradient(circle at 54% 54%, var(--lite), var(--hue) 20%, var(--deep) 36%, #2a130c 38%, transparent 40%), linear-gradient(150deg, #a3948a, #62544b 60%, #3a2c25); box-shadow: 0 0 0 1.5px var(--line); }
+span.sg-light { border-radius: 50%; background: radial-gradient(closest-side, transparent 50%, color-mix(in srgb, var(--lite) 60%, transparent) 80%, transparent); }
 span.sg-mount { border-radius: 50%; background: radial-gradient(circle at 36% 28%, #fff0b4, #ffc53f 50%, #a8620c); }
 
 /* the point on its way */
@@ -92,10 +100,15 @@ span.sg-mount { border-radius: 50%; background: radial-gradient(circle at 36% 28
 
 /* ---------------------------------------------------------------- the card */
 .sg-card { position: relative; flex: none; height: 200px; margin: 0 16px; border-radius: var(--r-card); background: linear-gradient(180deg, #fffaec, #fbe8c2); box-shadow: 0 0 0 2px var(--line), 0 4px 0 2px #a8620c, 0 9px 12px 2px rgba(20, 8, 2, 0.35); color: var(--parchment-ink); }
-.sg-face { display: grid; height: 100%; padding: 12px 14px 14px; grid-template: 'art words more' 58px 'num num num' minmax(0, 1fr) 'act act act' 60px / 58px minmax(0, 1fr) auto; column-gap: 12px; }
+.sg-face { display: grid; height: 100%; padding: 18px 14px 14px; grid-template: 'art words more' 58px 'num num num' minmax(0, 1fr) 'act act act' 60px / 58px minmax(0, 1fr) auto; column-gap: 12px; }
 .sg-art { position: relative; grid-area: art; width: 58px; height: 58px; }
-.sg-art > span, .sg-art .sg-pic { display: block; width: 100%; height: 100%; }
+.sg-art > span, .sg-art .sg-pic { position: relative; display: block; width: 100%; height: 100%; }
+.sg-art .sg-fire { position: absolute; inset: 0; }
 .sg-art span.sg-pic { display: grid; }
+/* mastered: on its gold mount here too, which stands out a little on every side */
+.sg-art .sg-mount { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sg-art .is-full .sg-mount { opacity: 1; scale: 1.12; }
+.sg-art .is-full :is(.sg-pic, .sg-fire) { scale: 0.865; }
 .sg-words { grid-area: words; align-self: center; min-width: 0; }
 .sg-title { font-family: var(--display); font-weight: 400; font-size: var(--t20); line-height: 1.15; }
 .sg-verb { font-size: var(--t13); font-weight: 800; line-height: 1.25; color: #5b3a26; }
@@ -117,7 +130,7 @@ span.sg-mount { border-radius: 50%; background: radial-gradient(circle at 36% 28
 #hud .sg-act .kb { width: 100%; height: 56px; min-height: 0; touch-action: none; }
 #hud .sg-card .kb[hidden], .sg-locked[hidden] { display: none; }
 .sg-locked { align-self: center; justify-self: center; font-size: var(--t16); font-weight: 800; line-height: 1.25; text-align: center; text-wrap: balance; }
-.sg-flag { position: absolute; z-index: 1; left: 12px; top: -11px; height: 22px; padding: 0 10px; border-radius: 11px; background: linear-gradient(180deg, #ffe08a, #ffb92e); box-shadow: 0 0 0 2px var(--line); font-family: var(--display); font-size: var(--t13); line-height: 22px; opacity: 0; }
+.sg-flag { position: absolute; z-index: 1; left: 12px; top: -12px; height: 22px; padding: 0 10px; border-radius: 11px; background: linear-gradient(180deg, #ffe08a, #ffb92e); box-shadow: 0 0 0 2px var(--line); font-family: var(--display); font-size: var(--t13); line-height: 22px; opacity: 0; }
 .sg-card.is-guided:not(.is-asking) .sg-flag { opacity: 1; }
 
 /* starting over: it lies on the card, and covers it */
@@ -137,6 +150,7 @@ span.sg-mount { border-radius: 50%; background: radial-gradient(circle at 36% 28
   #hud .sg-row.is-locked .sg-stone { padding-top: 23px; }
   .sg-ribbon { height: 20px; line-height: 20px; }
   .sg-name { line-height: 14px; }
+  .sg-stone.is-full .sg-ring { inset: -3px !important; }
   .sg-card { height: 176px; margin: 0 12px; }
   .sg-face { padding: 10px 12px 10px; grid-template-rows: 50px minmax(0, 1fr) 54px; grid-template-columns: 50px minmax(0, 1fr) auto; }
   .sg-art { width: 50px; height: 50px; }
@@ -221,6 +235,7 @@ span.sg-mount { border-radius: 50%; background: radial-gradient(circle at 36% 28
   .sg-bits, .sg-blow, .sg-run, .sg-chip { display: none; }
   .sg-show-stage > *, .sg-show-words b, .sg-stone.is-gleaming .sg-glint { animation: none !important; }
   .sg-stone.is-gleaming .sg-glint { opacity: 1; }
+  .sg-stone :is(.sg-halo, .sg-fire, .sg-mount, .sg-cut) { transition: none !important; }
   .sg-gear.is-2 { transform: rotate(14deg); }
   .sg-gear.is-3 { transform: rotate(-14deg); }
 }

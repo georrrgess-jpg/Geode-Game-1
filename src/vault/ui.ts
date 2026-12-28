@@ -28,6 +28,9 @@ const tierOf = (r: SkinRarity): number => SKIN_RARITIES.indexOf(r);
 
 type Tab = 'open' | 'skins';
 
+/** After this an opening has faded in and covers what lies under it. */
+const FADED_MS = 260;
+
 export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScreen {
   const { engine, sound } = ui;
   let screen: HTMLElement | null = null;
@@ -247,6 +250,14 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     const after = await own.done;
     if (opening !== own) return null;
     opening = null;
+    if (after.kind === 'again') {
+      // the next show fades in over this one, so the page below is not seen in between
+      own.node.inert = true;
+      own.node.querySelectorAll('[data-testid]').forEach((n) => n.removeAttribute('data-testid'));
+      own.node.removeAttribute('data-testid');
+      window.setTimeout(() => own.close(), FADED_MS);
+      return after;
+    }
     host.classList.remove('is-opening');
     own.close();
     if (after.kind === 'wear' && engine.vault.wear(after.id)) sound.ui('skinEquip');
@@ -262,7 +273,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
   async function run(count: 1 | 10): Promise<void> {
     if (!screen || opening) return;
     const results: OpenResult[] | null = engine.vault.open(count);
-    if (!results) return;
+    if (!results) return void screen.classList.remove('is-opening');
     const after = await stageShow(results, { seen: () => engine.vault.acknowledge() });
     if (!after) return;
     if (after.kind === 'again') {
@@ -330,6 +341,9 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       ui.lock('vault', false);
       node.classList.add('leaving');
       node.inert = true;
+      // whoever opens it again at once finds the new page, not the one that is fading
+      node.querySelectorAll('[data-testid]').forEach((n) => n.removeAttribute('data-testid'));
+      node.removeAttribute('data-testid');
       const fade = animate(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
       if (fade) fade.onfinish = () => node.remove();
       else node.remove();

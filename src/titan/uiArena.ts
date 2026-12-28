@@ -421,6 +421,13 @@ export async function fetchTitan(tier: number): Promise<void> {
   await Promise.all(names.map((n) => (n ? spriteArrived(n) : undefined)));
   await ready(names);
 }
+/** Only what his portrait needs. */
+export async function fetchSheet(tier: number): Promise<void> {
+  const sheet = bodyFor(tier)?.sheet;
+  if (!sheet) return;
+  await loadPack(sheet.split('_')[0]!.replace('/', '-'));
+  await ready([sheet]);
+}
 /** Pictures are decoded away from the frame: a few looks until all of them can be drawn. */
 async function ready(names: ReadonlyArray<string | undefined>): Promise<void> {
   for (let i = 0; i < 40 && names.some((n) => n && spriteUrl(n) && !sprite(n)); i++) await new Promise((ok) => setTimeout(ok, 50));
@@ -430,13 +437,15 @@ const headBox = (body: TitanBody): number => {
   const crown = body.parts.find((p) => p.name === 'crown') ?? body.parts.find((p) => p.name === 'head');
   return Math.max(46, (crown?.box[2] ?? 500) / PX);
 };
+/** Heads whose picture is much wider than the face, for the crystals or the cloth beside it: these are seen from closer. */
+const CLOSER: Partial<Record<number, number>> = { 3: 1.08, 4: 1.36 };
 /** Head and shoulders of a rig in a square of `px`. */
 export function drawHead(g: Ctx, rig: Rig, px: number, t: number): void {
   const { body } = rig;
   const root = body.poses.idleA;
   const [hx, hy] = root.head ?? [0, -40];
   const [bx, by] = root.body ?? [0, -16];
-  const k = px / (headBox(body) * 1.42);
+  const k = (px / (headBox(body) * 1.42)) * (CLOSER[body.tier] ?? 1);
   rig.draw(g, px / 2 - (hx + bx) * k, px * 0.66 - (hy + by) * k, 100 * k, t);
 }
 
@@ -467,7 +476,17 @@ export function titanPortrait(tier: number, px: number): HTMLElement {
     g.clearRect(0, 0, px, px);
     drawHead(g, createRig(body, { tier, calm: () => true }), px, 0);
   };
-  draw();
-  if (!sprite(body.sheet)) void loadPack(body.sheet.split('_')[0]!.replace('/', '-')).then(() => ready([body.sheet])).then(draw);
+  if (sprite(body.sheet)) {
+    draw();
+    return node;
+  }
+  // until his picture is here: a dark disc with lit eyes, never the drawn boulder, which is someone else
+  node.classList.add('is-waiting');
+  node.insertAdjacentHTML('beforeend', '<i></i><i></i>');
+  void fetchSheet(tier).then(() => {
+    if (!sprite(body.sheet)) return;
+    draw();
+    node.classList.remove('is-waiting');
+  });
   return node;
 }

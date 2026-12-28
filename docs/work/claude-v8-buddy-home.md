@@ -15,3 +15,27 @@
 - The words of the next-place strip keep to the longer side of the hammer.
 - Open: `intro.spec.ts` "the title keeps to its budget" failed on the base before this branch too (127.8 MB of decoded
   pictures, limit 120); this branch added about 2 MB.
+
+## Round 2, F10 and F11 (28 December, 06:15 UTC)
+- F10: the Delver's egg settles on the board, breaks through it and leaves a lit hole; the first shove comes 0.55 s sooner.
+  `hatch.ownEgg` in a module tells the host that the scene goes on with the egg from the nest.
+- F11: Skip comes after 0.6 s, and a tap anywhere on the picture skips too (before, only the button and Escape did), also before the button once the show is 0.3 s old (sooner it is a double tap on the nest).
+- All 17 filmed at 390x745 and 320x568. `draw.ts` had copied the poses once, so parts that change size in `live()` never did:
+  the Prism Fox's tails and eyes, the Delver's eyes and lamp, Atlas's hut, trees and clouds. They are read where they stand now.
+- Softer changes from egg to buddy (Sprite, Automaton, Barnaby, Gearwing, Button); nothing cut off any more
+  (Golem's fist, Sprite's wings, Button's needle).
+
+## Round 2, L6 and K4 (28 December, 06:35 UTC)
+- L6: buddies not found yet are carved walnut on walnut tiles (one filter on the same picture, light edge at the upper left),
+  with a pool of the rarity's colour behind; Legendary and Celestial tiles glow. All in `buddies.css`.
+- K4: each of the 17 scenes sends `buddyCall` exactly once, on the greeting (films at both sizes). So the timed call in
+  `sound.ts` can go. A hatching skipped before that moment has no call.
+- The strip to the next place: its new, longer words ran into the hammer about half way. The amount now has its seat first,
+  and the name shows where there is room for both (`bench.css`).
+
+## Round 2, S3 and W12 (28 December, 07:10 UTC)
+- S3: the compact page begins at 680 px of height, and below 600 px every row gives a little more. The stage is 153 to 235 px
+  high at 375x553 to 390x664; "See it hatch", the helpers and the name no longer meet.
+- W12: `fitCard()` in `portrait.ts` sizes the prize card. Light, stars and an outfit not yet earned are no part of a buddy's
+  size any more; a rarer one gets a larger share, Atlas the largest at all five sizes. While arms swing out he ducks a little
+  (`Figure.room`), so they stay on the screen. Lamplighter, Golem and Emberpup grew too.

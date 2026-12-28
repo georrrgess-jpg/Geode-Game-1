@@ -5,6 +5,7 @@ import { crackWorth, masteryStars } from '../../game/balance';
 import { RULES, type PlaceRule } from '../../game/placeRules';
 import { sprite, spriteUrl } from '../../render/sprites';
 import { titanFor } from '../../titan/data';
+import { titanFace } from '../../titan/uiEntry';
 import { easeOutBack } from '../art';
 import type { UiContext } from '../dom';
 import type { RewardChip } from '../frame';
@@ -14,8 +15,14 @@ import { clamp01, easeOut, RUG, spotIn, underneath, type BigScene, type Ctx } fr
 
 /** The picture is up. */
 const HUNG = 0.42;
-/** The shadow outside takes this long from one side to the other. */
-const PASSING = 1.7;
+/** The one outside: seconds until it comes, to walk in, to stand and look, and to walk on. */
+const WALK = { wait: 0.3, come: 0.8, look: 1.3, go: 0.8 };
+/** How far below the top of the frame it looks out, as a share of the width. */
+const EYE = 0.27;
+/** Where the eyes are in `titan/head-<n>`, as shares of the picture. */
+const EYES: ReadonlyArray<readonly [left: number, right: number, y: number]> = [
+  [0.42, 0.61, 0.5], [0.38, 0.61, 0.39], [0.41, 0.625, 0.48], [0.39, 0.59, 0.49], [0.38, 0.61, 0.38], [0.35, 0.61, 0.37], [0.38, 0.6, 0.41], [0.36, 0.625, 0.465],
+];
 
 const moleIcon = (): string => {
   const url = spriteUrl('critter/mole-0');
@@ -30,12 +37,27 @@ function newHere(place: number): RewardChip {
   return { icon: crystalsIcon(), word: 'Six new crystals' };
 }
 
-/** The Titan's outline as one dark shape. */
-const outline = (img: HTMLImageElement, place: number): HTMLCanvasElement => baked(`titan-shadow-${place}`, 256, 256, (c) => {
-  c.drawImage(img, 0, 0, 256, 256);
-  c.globalCompositeOperation = 'source-in';
-  c.fillStyle = '#1A0A06';
-  c.fillRect(0, 0, 256, 256);
+/** The Titan as one dark shape with a rim of light. The picture is cut at three edges: there it fades into the dark. */
+const outline = (img: HTMLImageElement, place: number): HTMLCanvasElement => baked(`titan-shadow-${place}`, 384, 384, (c) => {
+  const flat = document.createElement('canvas');
+  flat.width = flat.height = 384;
+  const f = flat.getContext('2d')!;
+  f.drawImage(img, 0, 0, 384, 384);
+  f.globalCompositeOperation = 'source-in';
+  f.fillStyle = '#1A0A06';
+  f.fillRect(0, 0, 384, 384);
+  c.shadowColor = '#FFC27A';
+  c.shadowBlur = 9;
+  c.drawImage(flat, 0, 0);
+  c.drawImage(flat, 0, 0);
+  c.shadowColor = 'transparent';
+  c.globalCompositeOperation = 'destination-in';
+  for (const [x, y, stops] of [[384, 0, [0, 0.16, 0.84, 1]], [0, 384, [-1, 0, 0.7, 1]]] as const) {
+    const g = c.createLinearGradient(0, 0, x, y);
+    stops.forEach((at, i) => { if (at >= 0) g.addColorStop(at, i % 3 ? '#000' : 'transparent'); });
+    c.fillStyle = g;
+    c.fillRect(0, 0, 384, 384);
+  }
 });
 
 /** A framed view into a place, `w` wide, its foot at (0, 0). `k`: seconds since it was hung. */
@@ -104,12 +126,35 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
     ctx.drawImage(back, (w - back.width * s) / 2, (h - back.height * s) / 2, back.width * s, back.height * s);
   }
   // the one who sleeps here goes by once, behind the island
-  const titan = titanFor(tier) ? sprite(`titan/${tier}`) : null;
-  const p = (k - 0.35) / PASSING;
-  if (titan && !calm && p > 0 && p < 1) {
-    const size = w * 0.9;
-    ctx.globalAlpha = 0.72 * Math.sin(Math.min(1, p * 1.05) * Math.PI) ** 0.5;
-    ctx.drawImage(outline(titan, tier), w * (1.45 - p * 1.95) - size / 2, h * 0.36 - size / 2 + Math.abs(Math.sin(p * Math.PI * 4)) * -w * 0.03, size, size);
+  const titan = titanFor(tier) ? sprite(`titan/head-${tier}`) : null;
+  const t = k - WALK.wait;
+  const gone = t - WALK.come - WALK.look;
+  if (titan && (calm || (t > 0 && gone < WALK.go))) {
+    const come = calm ? 1 : easeOut(clamp01(t / WALK.come));
+    const go = calm ? 0 : clamp01(gone / WALK.go) ** 2;
+    const steps = Math.abs(Math.sin((come + go) * Math.PI * 3)) * w * 0.03;
+    // it stands behind the island, and its eyes look over it
+    const size = w * 0.88;
+    const [left, right, high] = EYES[tier - 1]!;
+    const x = w * (0.5 + (1 - come) * 1.2 - go * 1.2) - size / 2;
+    const y = EYE * w - high * size - steps;
+    ctx.globalAlpha = 0.92;
+    ctx.drawImage(outline(titan, tier), x, y, size, size);
+    const lit = calm ? 1 : clamp01((t - WALK.come) / 0.18) * (1 - clamp01(gone / 0.18));
+    if (lit > 0) {
+      for (const at of [left, right]) {
+        ctx.globalAlpha = lit * 0.45;
+        ctx.fillStyle = '#FFB52E';
+        ctx.beginPath();
+        ctx.arc(x + at * size, EYE * w, w * 0.06, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = lit;
+        ctx.fillStyle = '#FFF0A0';
+        ctx.beginPath();
+        ctx.ellipse(x + at * size, EYE * w, w * 0.034, w * 0.025 * lit, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     ctx.globalAlpha = 1;
   }
   if (back && front) {
@@ -125,26 +170,31 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
   ctx.restore();
 }
 
-export function placeScene(ui: UiContext, tier: number, calm: boolean): BigScene {
-  const t = getTier(tier);
+/** What a place brings: its pay, its new thing and its Titan. The journey there tells them (travel.ts). */
+export function placeFacts(ui: UiContext, tier: number): RewardChip[] {
   const { hammerLevel, tierCracks } = ui.engine.state();
   const worth = (n: number): number => crackWorth({
     tier: n, hammerLevel, stars: masteryStars(tierCracks[n - 1] ?? 0), globalMult: ui.engine.coinMultiplier(),
   });
   const more = tier > 1 ? worth(tier) / Math.max(1, worth(tier - 1)) : 1;
   const said = more >= 3 ? String(Math.round(more)) : more.toFixed(1).replace(/\.0$/, '');
+  return [
+    { icon: coinIcon(), word: more > 1.05 ? `Rocks pay ${said} times more` : 'Richer rocks' },
+    newHere(tier),
+    ...(titanFor(tier) ? [{ icon: titanFace(tier, false), word: 'A Titan sleeps here' }] : []),
+  ];
+}
+
+export function placeScene(ui: UiContext, tier: number, calm: boolean): BigScene {
+  const t = getTier(tier);
   return {
     kicker: 'New place',
     title: t.place,
     lines: [],
-    chips: [
-      { icon: coinIcon(), word: more > 1.05 ? `Rocks pay ${said} times more` : 'Richer rocks' },
-      newHere(tier),
-      ...(titanFor(tier) ? [{ icon: trophyIcon(), word: 'A Titan sleeps here' }] : []),
-    ],
+    chips: placeFacts(ui, tier),
     hue: t.accent,
     strikeAt: HUNG,
-    art: ['hammer/shop_', ...(titanFor(tier) ? [`titan/${tier}`] : [])],
+    art: ['hammer/shop_', ...(titanFor(tier) ? [`titan/head-${tier}`] : [])],
     warm: [`map/${tier}`, `place/${tier}-`],
     sounds: [[HUNG - 0.04, 'placeSeal']],
     paint(ctx, _time, w, h, seconds) {
@@ -160,7 +210,9 @@ export function placeScene(ui: UiContext, tier: number, calm: boolean): BigScene
       const sway = k > 0 && !calm ? Math.exp(-3.2 * k) * Math.sin(k * 9) * 0.035 : 0;
       underneath(ctx, s.x, foot + s.r * 0.05, wide * 0.5, down);
       ctx.save();
-      ctx.translate(s.x, foot - wide * 1.18 - s.r * 1.4 * (1 - down));
+      // from as high as the row has room for, never over its upper edge
+      ctx.globalAlpha = clamp01(age / 0.14);
+      ctx.translate(s.x, foot - wide * 1.18 - Math.max(0, Math.min(s.r * 1.4, foot - wide * 1.18 - cord - 12)) * (1 - down));
       ctx.rotate(sway);
       for (const ink of ['#2A130C', '#FFC53F'] as const) {
         ctx.strokeStyle = ink;

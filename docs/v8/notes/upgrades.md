@@ -5,3 +5,18 @@
 - Clean-up: `.up-boom`, `.up-ring`, `.up-stamp`, `.upcard.bought`, `.up-glint`, `swing-ico`, `spin-ico`, `jig-ico` in `chrome.css` and the `.up-body`, `.up-hero` family in `styles.css` have no user left.
 - Buddy level brings nobody and changes no look (eggs do), so the sheet no longer says so. `leadPicture` in `upgradeShow.ts` gives the lead's `buddy/<id>_still`; card and sheet use it, `buddyPortrait` can replace it. Left with the old promise: `SECOND_BUDDY`, `BUDDY_FORMS` and "A new buddy joins!" in `src/ui/text.ts` and the `buddy` reveal in `celebrate.ts`; check whether anything still shows them.
 - Cards on shells up to 600 px high have no room under the number: the gain stands where the name is while the number rolls (`upgrade.css`). `.up-window` and `.up-plate` must stay positioned that way if `stage` rebuilds the card.
+
+## After round 2 (B3, B6, F5)
+- `rockPays` in `src/ui/text.ts` is the one way a screen says what a rock pays. It asks `crackWorth`, as the engine does.
+- A chest or a gift shows its prizes on its own page. The bench must not celebrate them again: payouts of source `chest` or `daily` do not fly, their keys do not float, and their boost carries `onPage`.
+- Fortune sells its stars on the card, one a tap, until all ten are there.
+
+## L9, N14, K3, K6
+- The sledge is `hammer/shop_smith` (not `hammer/smith`): under that name it loads and leaves with the hammer room. Script: `art/hammer_smith.py`. `CROWN` in `evolve.ts` says where each old hammer is struck.
+- The first offer of a save shows no clock (`recutOffer.waits`); left alone it sells after 20 seconds, so the bench never stands still. The tip `v8-cut-asked` remembers it; a save that had the coach's tip `recut` or has cut before is not new.
+- `recutPanel.ts` rings `recutOffer` as the buttons come. The coins ring from the payout alone: `sell`, `recutBank` for a win taken home, `recutWin` for the last cut.
+
+## W1, W5, W13
+- While the blade runs, `recutPanel.ts` makes the cards and the menu `inert`. `pointer-events: none` on a row is not enough here: `.pressable` switches every button inside on again.
+- A purchase answers in this order: the card (level where the name stood, the number lands, a light of its own kind: `MOVES` in `upgradeShow.ts`), then its owner on the bench after 0.26 s (`benchPush` and `benchGrow` bring the hammer forward). A goal it finished waits: `AFTER_BUY_MS` in `hud.ts`, `afterBuy` in `fxCelebrations.ts`. Quick buys keep only the number.
+- The empty wheel: a cut chosen in the moment it was offered never planned its stones. The wheel now plans them itself, and paints them again when a picture arrives late.

@@ -363,11 +363,11 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   };
 
   /** The goal every new player starts on, while it is still open. */
-  const firstGoal = (): { done: boolean; left: number } | null => {
+  const firstGoal = (): { done: boolean; left: number; gems: boolean } | null => {
     const s = engine.state();
     const goals = engine.goals();
     const g = goals.find((x) => s.goals[x.slot]?.index === 0) ?? goals.find((x) => x.done);
-    return g ? { done: g.done, left: Math.max(1, g.def.target - g.progress) } : null;
+    return g ? { done: g.done, left: Math.max(1, g.def.target - g.progress), gems: g.def.rewards[0]?.kind === 'gems' } : null;
   };
 
   /** A finished goal is paid on the spot, whichever step the lesson is at: nothing keeps a prize waiting. */
@@ -377,7 +377,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     if (!claim) return null;
     if (!isQuiet(v)) return isReady(v) ? 'wait' : null;
     const bar = boxOf(root.querySelector('.topbar .objective'));
-    return base('claim', 'Tap Claim. The coins buy more Power.', {
+    return base('claim', firstGoal()?.gems ? 'Tap Claim. Gems buy new hammers later.' : 'Tap Claim. The coins buy more Power.', {
       title: 'Goal done!', dim: true, lit: present(stageLight(stageNow()), bar && { ...bar, r: 16 }), glow: claim,
       hand: tapAt(claim, 0.5, 0.82, 'below'), slot: slotFor(),
     });
@@ -573,7 +573,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         const sell = holeOn('recut-sell', 3);
         const go = holeOn('recut-go', 3);
         if (!sell || !go) return null;
-        return say('Re-Cut', `Sell ${formatNum(v.recutOffer.value)}, or cut for ${formatNum(v.recutOffer.value * RECUT_WIN_MULT)}.`, go);
+        return say('Re-Cut', `Sell ${formatNum(v.recutOffer.value)}, or cut to win ${formatNum(v.recutOffer.value * RECUT_WIN_MULT)}.`, go);
       }
       case 'fever':
         if (!v.feverActive) return null;
@@ -656,7 +656,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
 
   const runNudge = (dt: number, v: RenderView): void => {
     idle += dt;
-    if (idle < IDLE_NUDGE || v.megaSpots || v.phase !== 'IDLE' || v.recutOffer) return nudge.hide();
+    if (idle < IDLE_NUDGE || v.megaSpots || v.geode.hitsDone > 0 || v.phase !== 'IDLE' || v.recutOffer) return nudge.hide();
     for (const [testid, label] of nudgeTargets()) {
       const box = holeOn(testid, 0);
       if (box) return nudge.show(box, label, testid === 'goal-pill', testid === 'crack-btn' ? null : holeOn('crack-btn', 0));
@@ -695,11 +695,20 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   };
 
   /** The board while the lesson runs: bare wood for the coach, then Power, which stays from the step that teaches it. */
-  const setBoard = (running: boolean): void => {
+  const setBoard = (running: boolean, at = step): void => {
     root.classList.toggle('tut-on', running);
-    root.classList.toggle('tut-bare', running && step < UPGRADE);
-    root.classList.toggle('tut-solo', running && step >= UPGRADE);
+    root.classList.toggle('tut-bare', running && at < UPGRADE);
+    root.classList.toggle('tut-solo', running && at >= UPGRADE);
   };
+  /** Before the first picture of the bench, so that no card stands there only to be taken away. */
+  const layBoard = (): void => {
+    const at = engine.state().tutorial ?? TUTORIAL_DONE;
+    root.classList.add('tut-at-once');
+    setBoard(at < TUTORIAL_DONE, at);
+    // (two pictures later the change has been drawn, and cards may fade again)
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('tut-at-once')));
+  };
+  layBoard();
 
   const look = (dt: number, v: RenderView): void => {
     const covered = blocked(v);
@@ -708,7 +717,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     const now = s.tutorial ?? TUTORIAL_DONE;
     const running = now < TUTORIAL_DONE;
     if (s.totalCracks > KNOWS_TRAITS) for (const t of TRAIT_IDS) if (!s.tips.includes(TRAIT_TIP(t))) engine.markTip(TRAIT_TIP(t));
-    traitLabel.update(v, covered || finishing > 0 ? null : stageNow, tipSpeaks(v, running));
+    // (nor over the name of a place just reached, while that is still fading)
+    traitLabel.update(v, covered || finishing > 0 || find('arrival') ? null : stageNow, tipSpeaks(v, running));
     sincePay += dt;
     if (now !== step) {
       // left before the last step, or before it had begun: the lesson was skipped
@@ -846,6 +856,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       if (e.type === 'payout') sincePay = 0;
       if (e.type === 'reset') {
         staging.reset();
+        layBoard();
         praise = null;
         dropTip();
         quietFrom = -Infinity;

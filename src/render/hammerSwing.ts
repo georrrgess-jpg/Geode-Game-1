@@ -46,6 +46,8 @@ const HALF_LONG = 0.5;
 const HALF_DEEP = 0.28;
 /** How far the pommel reaches below the grip. */
 const POMMEL = 0.27;
+/** A blow is this much longer than what fits whole under the header: smaller, it would lose its weight. */
+const TIPS = 1.15;
 /** How far the grip sinks midway through the downswing. */
 const DIP = 0.062;
 /** Held at the top, the head is pulled a little further back, like a spring. */
@@ -130,17 +132,19 @@ function tune(keys: Tuned, skin: string | null): void {
   const full = stage.hammer.length;
   const bulk = bulkOf(skin);
 
-  // A long head comes down almost upright, so it may only be as long as the stage is high
-  // above the point of impact: the skin must be seen when it lands.
+  // (a few old skins swing as if they were a plain hammer; the room they need is measured by what they are)
+  const held = bulkOf(skin, skin ? skinModule(skin)?.meta : undefined);
+
+  // A long head comes down almost upright and a tall crest stands up beside it, so both may only be as long as the
+  // stage is high above the point of impact: the skin must be seen when it lands. Tips may pass under the header.
   const s = Math.sin(HIT_ANGLE);
   const c = Math.cos(HIT_ANGLE);
-  const L = (keys.length = full * clamp((impact.y - stage.y) / (-s * 0.88 * bulk.long * full), 0.6, 1));
+  const rise = -s * 0.88 * held.long + c * Math.max(0, held.high - 0.1);
+  const L = (keys.length = full * clamp((TIPS * (impact.y - stage.y - 4)) / (rise * full), 0.62, 1));
 
   // Waiting upright between the rock and the edge of the screen, its foot just over the meter.
   const gap = width - 6 - (geode.x + geode.r * 0.96);
   const foot = Math.min(geode.y + geode.r * 1.18, bar.y - bar.h * 0.25 - 2);
-  // (a few old skins swing as if they were a plain hammer; waiting, they take their true room)
-  const held = bulkOf(skin, skin ? skinModule(skin)?.meta : undefined);
   let R = full * clamp(gap / (held.wide * full), 0.34, REST_SCALE) * (skin ? SKIN_REST : 1);
   // a low stage: no crest goes under the header
   if (skin) R = Math.min(R, (foot - stage.y - 4) / (HEAD + held.high + POMMEL));
@@ -228,7 +232,10 @@ export function swingPose(keys: SwingKeys, from: Grip, t: number): Posed {
     const k = easeOutBack(u, 1.8);
     const coil = easeInOut(clamp((w - 0.5) / 0.5, 0, 1));
     const mid = Math.sin(u * Math.PI);
-    const g = mix(from, keys.back, k);
+    // caught in the middle of a twirl, it takes the short way round, from the size it has
+    const near = Math.round((keys.back.angle - from.angle) / TAU) * TAU;
+    const g = mix({ x: from.x, y: from.y, angle: from.angle + near }, keys.back, k);
+    if (from.length !== undefined) g.length = lerp(from.length, keys.length, clamp(k, 0, 1));
     g.y += (mid * 0.06 + coil * 0.02) * keys.length; // the grip sinks as the head is hauled back
     g.angle += coil * COIL;
     return {
@@ -295,16 +302,31 @@ export function recoilPose(keys: SwingKeys, age: number): Posed {
   };
 }
 
-/** Twirl about the hammer's middle, drifting up and inward so it stays on screen. p is 0..1. */
+/**
+ * Twirl about the hammer's middle, drifting up and inward. It starts and ends at the size and place of the pose
+ * under it, and grows only as far as the whole circle it turns in stays on the stage. p is 0..1.
+ */
 export function twirl(keys: SwingKeys, base: Posed, p: number, turns: number): Posed {
-  const L = keys.length;
-  const mid = L * 0.5;
+  if (!turns) return base; // reduced motion
+  const small = poseLength(keys, base);
+  const { stage, width, skin } = keys as Tuned;
+  const bulk = bulkOf(skin);
+  // from the middle of the haft to the farthest it reaches: pommel, crest or the end of the head
+  const reach = Math.max(0.5 + POMMEL, HEAD - 0.5 + bulk.high, Math.hypot(HEAD - 0.5 + HALF_DEEP, bulk.long / 2));
+  const top = stage.y + 4;
+  const foot = stage.bar.y;
+  const big = Math.max(small, Math.min(keys.length, (foot - top) / (2 * reach)));
+  const R = reach * big;
   const lift = Math.sin(p * Math.PI);
-  const cx = base.x + Math.sin(base.angle) * mid - lift * L * 0.46;
-  const cy = base.y - Math.cos(base.angle) * mid - lift * L * 0.24;
+  const cx = base.x + Math.sin(base.angle) * small * 0.5;
+  const cy = base.y - Math.cos(base.angle) * small * 0.5;
+  const x = lerp(cx, Math.min(cx - big * 0.46, width - 5 - R), lift);
+  const y = lerp(cy, Math.max(top + R, Math.min(cy - big * 0.24, foot - R)), lift);
+  const length = lerp(small, big, lift);
   const angle = base.angle - easeInOut(p) * turns * TAU;
   return {
-    x: cx - Math.sin(angle) * mid, y: cy + Math.cos(angle) * mid, angle, squash: 1 + lift * 0.08, stretch: 1, flash: 0,
+    x: x - Math.sin(angle) * length * 0.5, y: y + Math.cos(angle) * length * 0.5,
+    angle, length, squash: lerp(base.squash, 1.08, lift), stretch: lerp(base.stretch, 1, lift), flash: base.flash * (1 - lift),
   };
 }
 

@@ -20,54 +20,53 @@
 .ps-help span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(24, 9, 2, 0.6); box-shadow: inset 0 0 0 1.5px rgba(255, 197, 63, 0.7); color: #fff0b4; font-family: var(--display); font-size: var(--t16); }
 
 /* ---- the shelf ---- */
-.ps-shelf { position: relative; height: 236px; margin: 0 -13px; container-type: inline-size; overflow: hidden; background: linear-gradient(180deg, rgba(18, 7, 2, 0.72), rgba(18, 7, 2, 0.36) 60%, rgba(18, 7, 2, 0.5)); box-shadow: inset 0 9px 12px -6px rgba(8, 2, 0, 0.8), 0 1px 0 rgba(255, 224, 170, 0.18); }
-/* the board it all stands on, and its front edge that carries the numbers */
-.ps-plank { position: absolute; left: 0; right: 0; bottom: 0; height: 62px; background: linear-gradient(180deg, #e0a05c 0, #b06a32 9%, #8d4f24 20%, rgba(60, 28, 12, 0) 21%), linear-gradient(180deg, rgba(255, 200, 130, 0.28), transparent 30%, rgba(20, 8, 2, 0.45)), var(--kit-img-wood) 0 0 / 256px 128px, #7a4420; box-shadow: inset 0 14px 6px -4px rgba(20, 8, 2, 0.35); }
+/* --pk: how high the rendered shelf is, 128 of its 768 parts */
+.ps-shelf { --pk: 16.67cqw; position: relative; height: 212px; margin: 0 -13px; container-type: inline-size; overflow: hidden; background: radial-gradient(70% 80% at 50% 62%, rgba(255, 190, 100, 0.26), transparent), linear-gradient(180deg, rgba(18, 7, 2, 0.72), rgba(18, 7, 2, 0.4) 70%, rgba(18, 7, 2, 0.6)); box-shadow: inset 0 9px 12px -6px rgba(8, 2, 0, 0.8), 0 1px 0 rgba(255, 224, 170, 0.18); }
+.ps-plank { position: absolute; left: 0; bottom: 0; width: 100%; height: 16.67cqw; }
+span.ps-plank { background: linear-gradient(180deg, transparent 14%, #b06a32 15%, #8d4f24 48%, #f0b04a 49%, #a8620c 64%, transparent 65%); }
 .ps-track { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .ps-track::-webkit-scrollbar { display: none; }
-#hud .ps-rail { display: flex; width: max-content; height: 100%; margin: 0; padding: 0; list-style: none; }
-/* so the first and the last can stand in the middle too */
-.ps-rail::before, .ps-rail::after { content: ''; flex: none; width: calc(50cqw - 52px); }
+/* (the middle tile is enlarged: what it is taller must not make the shelf scroll up and down) */
+#hud .ps-rail { display: flex; width: max-content; height: 100%; overflow: visible clip; margin: 0; padding: 0; list-style: none; }
+/* the row begins at the edge of the shelf; the last one can stand in the middle */
+.ps-rail::before, .ps-rail::after { content: ''; flex: none; width: 16px; }
+.ps-rail::after { width: calc(50cqw - 52px); }
 .ps-rail > li { position: relative; flex: none; width: 104px; height: 100%; scroll-snap-align: center; }
 
-#hud .ps-tile { position: absolute; left: 4px; top: 38px; width: 96px; height: 178px; color: var(--cream); background: none; opacity: 0.94; }
-.ps-dish {
-  position: absolute;
-  inset: 0 0 auto;
-  display: grid;
-  place-items: center;
-  height: 120px;
-  border-radius: 14px;
-  background: radial-gradient(75% 55% at 50% 34%, #2cb5a6, #0f726f 62%, #0a5054);
-  box-shadow: inset 0 0 0 3px #7a4420, inset 0 0 0 4.5px rgba(255, 197, 63, 0.55), inset 0 5px 9px 3px rgba(3, 30, 32, 0.55), 0 0 0 1.5px var(--line), 0 5px 4px -1px rgba(14, 5, 1, 0.6);
-}
-.ps-loot { display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
-.ps-loot > span { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.ps-loot .ico { width: 60px; height: 60px; filter: drop-shadow(0 4px 2.5px rgba(2, 20, 20, 0.6)); }
-.ps-loot b { font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1; white-space: nowrap; text-shadow: var(--outline-sm); }
-.is-pair .ps-loot .ico { width: 42px; height: 42px; }
-/* a bigger prize has a crest of brass over it */
-.ps-tile.is-big .ps-dish { background: radial-gradient(75% 55% at 50% 34%, #ffdf8f, #d58a1f 58%, #8f4c0f); }
-.ps-tile.is-big .ps-dish::before { content: ''; position: absolute; left: 50%; top: -13px; width: 40px; height: 22px; margin-left: -20px; background: linear-gradient(180deg, #fff0b4, #ffc53f 45%, #a8620c); clip-path: polygon(0 100%, 6% 34%, 30% 62%, 50% 0, 70% 62%, 94% 34%, 100% 100%); }
-.ps-num { position: absolute; left: 50%; bottom: 7px; min-width: 40px; height: 26px; margin-left: -20px; border-radius: 6px; background: linear-gradient(180deg, #fff0b4, #ffc53f 40%, #c17a16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 0 0 1.5px var(--line), 0 2px 2px 1px rgba(14, 5, 1, 0.45); color: var(--parchment-ink); font-family: var(--display); font-size: var(--t16); line-height: 26px; text-align: center; }
-.ps-tick { position: absolute; right: -5px; top: -9px; display: none; width: 32px; height: 32px; }
+#hud .ps-tile { position: absolute; inset: 0; width: 104px; height: 100%; color: var(--cream); background: none; }
+/* a prize on its stand of brass, in the middle of the board */
+.ps-dish { position: absolute; left: 2px; bottom: calc(var(--pk) * 0.6 - 24px); width: 100px; height: 148px; }
+.ps-dish .jl-base { position: absolute; left: 0; top: auto; bottom: 0; width: 100px; height: 100px; object-fit: contain; }
+.ps-loot { position: absolute; left: 0; right: 0; bottom: 42px; height: 100px; }
+.ps-loot > span { position: absolute; left: 0; top: 0; width: 100px; height: 100px; }
+.ps-art { display: block; width: 100%; height: 100%; object-fit: contain; }
+.ps-art > .ico { width: 100%; height: 100%; }
+.ps-loot b { position: absolute; right: 10px; bottom: 4px; font-family: var(--display); font-weight: 400; font-size: var(--t20); line-height: 1; white-space: nowrap; text-shadow: var(--outline-sm); }
+/* two prizes: the second one behind, smaller */
+.is-pair .ps-loot > span { width: 82px; height: 82px; left: -5px; top: 18px; z-index: 1; }
+.is-pair .ps-loot > span + span { left: 27px; top: -8px; z-index: 0; }
+.is-pair .ps-loot b { right: 6px; bottom: 0; }
+.is-pair .ps-loot span + span b { right: 0; bottom: 30px; }
+/* the number hangs on the front edge of the board */
+.ps-num { position: absolute; left: 50%; bottom: calc(var(--pk) * 0.43 - 14px); min-width: 40px; height: 26px; margin-left: -20px; border-radius: 6px; background: linear-gradient(180deg, #fff0b4, #ffc53f 40%, #c17a16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 0 0 1.5px var(--line), 0 2px 2px 1px rgba(14, 5, 1, 0.45); color: var(--parchment-ink); font-family: var(--display); font-size: var(--t16); line-height: 26px; text-align: center; }
+.ps-tick { position: absolute; right: 10px; bottom: calc(var(--pk) * 0.6 + 20px); display: none; width: 34px; height: 34px; }
 .ps-tick .ico { width: 100%; height: 100%; filter: drop-shadow(0 2px 1.5px rgba(14, 5, 1, 0.6)); }
-/* reached: a rim of gold and light under it */
-.ps-tile.is-ready .ps-dish { box-shadow: inset 0 0 0 3px #ffc53f, inset 0 0 0 4.5px #a8620c, inset 0 5px 9px 3px rgba(3, 30, 32, 0.35), 0 0 0 1.5px var(--line), 0 0 0 3.5px #fff0b4, 0 0 16px 7px rgba(255, 190, 60, 0.6); }
+/* reached: light behind it */
+.ps-tile.is-ready .ps-dish::before { content: ''; position: absolute; left: -10px; right: -10px; top: -6px; height: 128px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 236, 170, 0.95), rgba(255, 190, 60, 0.5) 50%, rgba(255, 180, 50, 0)); }
 .ps-tile.is-claimed .ps-tick { display: block; }
-.ps-tile.is-claimed .ps-loot { opacity: 0.5; }
-.ps-tile.is-claimed .ps-dish { background: linear-gradient(180deg, #0a4649, #0c5558); box-shadow: inset 0 0 0 3px #7a4420, inset 0 5px 9px 3px rgba(3, 20, 22, 0.6), 0 0 0 1.5px var(--line); }
-#hud .ps-tile { transition: transform 0.2s ease-out, opacity 0.2s; transform-origin: 50% 118px; transform: scale(0.94); }
-#hud .ps-tile.is-middle { transform: scale(1.05); opacity: 1; }
-#hud .ps-tile:focus-visible .ps-dish { outline: 3px solid var(--cream); outline-offset: 3px; }
+.ps-tile.is-claimed .ps-loot { opacity: 0.45; }
+.ps-tile.is-claimed .ps-loot b { display: none; }
+#hud .ps-tile { transition: transform 0.2s ease-out; transform-origin: 50% 82%; transform: scale(0.9); }
+#hud .ps-tile.is-middle { transform: scale(1.06); }
+.ps-tile.is-middle .ps-num { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 0 0 2px var(--line), 0 0 0 4px #fff0b4; }
+#hud .ps-tile:focus-visible .ps-num { outline: 3px solid var(--cream); outline-offset: 4px; }
 
 /* ---- the one in the middle, explained ---- */
-.ps-chosen { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 132px; padding: 6px 14px 8px 8px; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(255, 224, 170, 0.13), rgba(255, 224, 170, 0.05)); box-shadow: inset 0 1px 0 rgba(255, 224, 170, 0.25), 0 0 0 1px rgba(20, 8, 2, 0.5); }
-.ps-stand { position: relative; display: grid; place-items: center; height: 116px; perspective: 500px; }
-.ps-stand::before { content: ''; position: absolute; left: 6px; right: 6px; bottom: 3px; height: 30px; border-radius: 50%; background: radial-gradient(closest-side, #17908a, #0a4f52 72%, #ffc53f 74%, #a8620c 90%, #5c2f17 92%); box-shadow: 0 5px 0 #6a380f, 0 9px 9px rgba(14, 5, 1, 0.6); }
-.ps-prize { position: relative; display: block; width: 92px; height: 92px; margin-bottom: 18px; }
-.ps-prize .ico { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 7px 3px rgba(2, 14, 14, 0.55)); }
-.is-skin .ps-prize .ico { animation: ps-turn 4s ease-in-out infinite alternate; }
+.ps-chosen { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 132px; padding: 6px 14px 8px 8px; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(255, 224, 170, 0.13), rgba(255, 224, 170, 0.05)); box-shadow: inset 0 1px 0 rgba(255, 224, 170, 0.25), 0 0 0 1px rgba(20, 8, 2, 0.5); }
+.ps-stand { position: relative; display: block; width: 120px; height: 126px; perspective: 500px; }
+.ps-stand .jl-base { position: absolute; left: 0; top: auto; bottom: -10px; width: 120px; height: 120px; object-fit: contain; }
+.ps-prize { position: absolute; left: 10px; bottom: 42px; width: 100px; height: 100px; }
+.is-skin .ps-prize .ps-art { animation: ps-turn 4s ease-in-out infinite alternate; }
 @keyframes ps-turn { from { transform: rotateY(-8deg); } to { transform: rotateY(8deg); } }
 .ps-chosen h4 { margin: 0 0 4px; font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1.15; }
 .ps-chosen p { margin: 0; font-size: var(--t13); font-weight: 700; line-height: 1.35; color: #ffe7bd; }
@@ -93,24 +92,26 @@
 .ps-paid b { font-family: var(--display); font-weight: 400; font-size: var(--t16); }
 #hud .ps-card .kb-quiet { display: block; margin: 4px auto 0; color: var(--parchment-ink); }
 
+@container shell (min-height: 701px) {
+  .ps-chosen { grid-template-columns: 146px minmax(0, 1fr); }
+  .ps-stand { width: 146px; height: 152px; }
+  .ps-stand .jl-base { width: 146px; height: 146px; }
+  .ps-prize { left: 12px; bottom: 52px; width: 122px; height: 122px; }
+  .ps-chosen h4 { font-size: var(--t20); }
+}
 @container shell (max-height: 700px) {
   .ps-tab { gap: 8px; }
-  .ps-shelf { height: 222px; }
-  #hud .ps-shelf .ps-tile { top: 26px; }
+  .ps-shelf { height: 206px; }
 }
 @container shell (max-height: 600px) {
   .ps-tab { gap: 6px; }
   .ps-head { min-height: 84px; }
   .ps-case { width: 80px; height: 80px; }
-  /* a lower tile, not one higher up: its crest needs the room above it */
-  .ps-shelf { height: 172px; }
-  .ps-plank { height: 52px; }
-  #hud .ps-shelf .ps-tile { top: 20px; height: 148px; transform-origin: 50% 100px; }
-  .ps-dish { height: 100px; }
-  .ps-num { bottom: 5px; }
-  .ps-chosen { min-height: 104px; padding-block: 2px; }
-  .ps-stand { height: 98px; }
-  .ps-prize { width: 74px; height: 74px; }
+  .ps-shelf { height: 178px; }
+  .ps-chosen { min-height: 112px; padding-block: 2px; }
+  .ps-stand { height: 108px; }
+  .ps-stand .jl-base { left: 10px; width: 100px; height: 100px; }
+  .ps-prize { left: 16px; bottom: 34px; width: 88px; height: 88px; }
 }
 @container shell (max-width: 344px) {
   .ps-head { grid-template-columns: 72px minmax(0, 1fr) 44px; gap: 8px; }
@@ -125,6 +126,6 @@
   .ps-shelf { margin: 0; border-radius: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .is-skin .ps-prize .ico { animation: none; }
+  .is-skin .ps-prize .ps-art { animation: none; }
   #hud .ps-tile, .ps-bar i { transition: none; }
 }

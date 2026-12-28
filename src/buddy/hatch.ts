@@ -20,10 +20,10 @@ import type { ScenePlayer } from '../vault/scenes/types';
 import { CUSHION, easeInOut, easeOutBack, play, SEAT, span, type Hatch } from './cast/_hatch';
 import { buddyModule } from './cast';
 import { buddyReady } from './draw';
-import { MASTERY_AT, masteryProgress } from './mastery';
-import { createFigure, drawStill, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure } from './portrait';
+import { MASTERY_AT, masteryProgress, masteryStep } from './mastery';
+import { createFigure, drawStill, eggPicture, fitCard, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure } from './portrait';
 import { getBuddy, type BuddyId, type FeatId } from './roster';
-import { borrow } from './stage';
+import { borrow, masteryLook } from './stage';
 import type { BuddyModule, HatchStage } from './types';
 import '../ui/buddies.css';
 
@@ -47,7 +47,9 @@ export interface HatchShow {
 /** From the nest to the middle, and how long the pictures may take before the general scene has to do. */
 const GATHER = 0.4;
 const PATIENCE = 3;
-const SKIP_AFTER = 1.5;
+const SKIP_AFTER = 0.6;
+/** A tap this soon is the second half of the tap on the nest. Any later one counts, even before the button is there. */
+const STRAY = 0.3;
 /** The card takes no tap this long, so that one meant for the scene does not close it. */
 const IGNORE = 0.45;
 const REPEAT_SECONDS = 1.6;
@@ -236,6 +238,8 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
   let sceneAge = -1;
   let seconds = 0;
   let cardAge = -1;
+  /** Tapped before the button came: it is pressed as soon as it does. */
+  let wish = false;
   let player: ScenePlayer | null = null;
   let figure: Figure | null = null;
   let stops: Array<() => void> = [];
@@ -310,6 +314,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     node.classList.add('is-playing');
     // the egg of his kind turns into his own in a breath of light; it is gone even where nothing may move
     travel.style.opacity = '0';
+    if (own && module.hatch.ownEgg) return;
     const gone = { duration: 300, easing: 'ease-out' } as const;
     animate(travel, [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.1)', opacity: 0 }], gone);
     if (!calm) animate(puff, [{ transform: 'scale(0.5)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.35 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: 480 });
@@ -318,9 +323,12 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
   /** Where he stands on the card: in the picture row, his feet clear of its lower edge. */
   const seat = (): void => {
     const box = frame.picture;
+    // what he wears by now, he wears on the card
+    const { outfit: worn } = masteryLook(masteryStep(ui.engine.state().buddies.owned[o.id]?.rocks ?? 0), {});
     const w = box.offsetWidth;
     const h = box.offsetHeight;
-    spot.size = fitFigure(o.id, w, h - 24, 220);
+    spot.size = fitCard(o.id, w, h - 24, box.offsetTop * 0.8, worn);
+    if (figure) figure.room = node.clientWidth / 2 - 4 - spot.size * 0.05;
     spot.x = box.offsetLeft + w / 2;
     // a tall room leaves the air above him, not under him
     spot.y = box.offsetTop + Math.min(h - 20, h / 2 + spot.size * 0.62);
@@ -340,9 +348,9 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     node.classList.remove('is-scene');
     node.classList.add('is-card');
     frame.fit();
-    seat();
     const reach = fitFigure(o.id, node.clientWidth, node.clientHeight, 400);
     figure = createFigure(o.id, ui.engine.state().buddies.owned[o.id]?.rocks ?? 0, calm);
+    seat();
     figure.greet();
     stops.push(ui.art.add(stand, (ctx, _t, _w, _h, a) => {
       const was = standAge;
@@ -391,7 +399,8 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     if (glow !== shone) flash.style.opacity = String((shone = glow));
     if (cardAge < 0) {
       if (skip.hidden && age > (o.again || o.repeat ? 0 : SKIP_AFTER)) skip.hidden = false;
-      if (sceneAge >= seconds) card();
+      if (wish && !skip.hidden) skip.click();
+      else if (sceneAge >= seconds) card();
       return;
     }
     cardAge += dt;
@@ -440,6 +449,15 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
       card();
     } else card();
   });
+  /** Skips the scene, now or as soon as the button is there. */
+  const hurry = (): void => {
+    if (!skip.hidden) skip.click();
+    else if (age > STRAY) wish = true;
+  };
+  // a tap anywhere on the picture does what the button does; the card has buttons of its own
+  node.addEventListener('click', () => {
+    if (cardAge < 0 && age > STRAY) hurry();
+  });
   // he turns to the finger, and is glad to be touched
   const watch = (ev: PointerEvent): void => {
     if (!figure) return;
@@ -463,7 +481,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     dismiss() {
       if (cardAge >= 0) {
         if (cardAge >= IGNORE) leave();
-      } else if (!skip.hidden) skip.click();
+      } else hurry();
     },
     end: leave,
   };

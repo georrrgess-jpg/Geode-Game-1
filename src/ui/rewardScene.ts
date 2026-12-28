@@ -10,7 +10,8 @@ import { hasSprite, spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import { BOOST_MULT, rewardCoins } from '../game/balance';
 import type { Reward, RewardKind } from '../shared/types';
-import { spriteImg } from './art';
+import { skinById } from '../vault/catalog';
+import { PIP_EGG, PLACE_EGG, spriteImg } from './art';
 import { animate, el, reducedMotion } from './dom';
 import {
   boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, giftIcon, hammerIcon, hammersIcon, keyIcon, shardIcon, workshopIcon,
@@ -46,8 +47,12 @@ export interface RewardStage {
   show: HTMLElement;
   /** Where the prizes land. */
   prizes: HTMLElement;
-  /** Light stands up out of the thing. */
-  light(): void;
+  /** The next padlock is off: light creeps out behind the chest. */
+  warm(): void;
+  /** Light stands up out of the thing and fills the room; a better chest shines brighter. */
+  light(grade?: ChestGrade): void;
+  /** Coins and stones fly up out of it, in an arc of their own each, and fall past the table. */
+  toss(grade?: ChestGrade): void;
   /** The thing goes to the back of the table, so the prizes have the front. */
   makeRoom(): void;
 }
@@ -66,15 +71,69 @@ export function rewardStage(kind: 'chest' | 'gift' | 'honour'): RewardStage {
   }
   back.append(el('i', 'rs-shadow'), show, cone);
   const prizes = el('div', 'rs-prizes');
-  room.append(table, back, prizes);
+  const blaze = el('i', 'rs-blaze', '<i></i>');
+  const pieces = kind === 'honour' || reducedMotion() ? [] : tossed(kind === 'chest' ? MOST_THROWN : 14);
+  const air = el('div', 'rs-air');
+  air.append(...pieces);
+  room.append(blaze, table, back, air, prizes);
+  let warmth = 0;
   node.append(el('i', 'rs-lamp'), room);
   return {
     el: node,
     show,
     prizes,
-    light: () => node.classList.add('is-lit'),
+    warm: () => (node.dataset.warm = String(++warmth)),
+    light: (grade = 'walnut') => {
+      node.classList.add('is-lit');
+      node.dataset.shine = grade;
+    },
+    toss: (grade = 'walnut') => throwUp(pieces, grade, kind === 'chest' ? 1 : 0.7),
     makeRoom: () => node.classList.add('is-giving'),
   };
+}
+
+// ====================================================================== what flies out
+
+const COIN_ART = ['coin', 'edge'] as const;
+const STONE_ART = ['sky', 'ruby', 'leaf', 'violet'] as const;
+/** How many pieces a chest of each grade throws; the golden one throws them twice. */
+const THROWN: Record<ChestGrade, number> = { walnut: 14, silver: 16, gold: 18 };
+const MOST_THROWN = 18;
+
+/** Made while the thing still stands shut, so every picture is unpacked before it is thrown. */
+function tossed(count: number): HTMLElement[] {
+  return Array.from({ length: count }, (_, i) => {
+    const stone = i % 5 === 1 || i % 5 === 3;
+    const piece = el('i', 'rs-piece');
+    piece.append(spriteImg(`chest/toss_${stone ? STONE_ART[(i >> 1) % 4] : COIN_ART[i % 2]}`, 'rs-piece-art', stone ? gemIcon() : coinIcon()));
+    return piece;
+  });
+}
+
+/** Up out of the mouth, over, and down past the edge of the table. Lengths are in stage units, `reach` shortens them all. */
+function throwUp(pieces: readonly HTMLElement[], grade: ChestGrade, reach: number): void {
+  const host = pieces[0]?.closest<HTMLElement>('.rs-box');
+  if (!host) return;
+  const u = host.offsetWidth / 372;
+  pieces.slice(0, THROWN[grade]).forEach((piece, i, all) => {
+    // a fan from left to right, each a little off its place
+    const side = ((i * 5) % all.length) / (all.length - 1) * 2 - 1;
+    const far = (side * 205 + (Math.random() - 0.5) * 50) * reach;
+    const high = (150 + Math.random() * 150 - Math.abs(side) * 40) * reach;
+    const size = 0.8 + Math.random() * 0.6;
+    const turn = (side < 0 ? -1 : 1) * (200 + Math.random() * 320);
+    const ends = -230;
+    const peak = 0.36;
+    const frames: Keyframe[] = Array.from({ length: 9 }, (_, k) => {
+      const t = k / 8;
+      // thrown up to `high`, then falling, as anything heavy does
+      const y = t < peak ? high * (1 - (1 - t / peak) ** 2) : high - (high - ends) * ((t - peak) / (1 - peak)) ** 2;
+      return { offset: t, opacity: t > 0.99 ? 0 : 1, transform: `translate(${far * (1 - (1 - t) ** 1.8) * u}px, ${-y * u}px) scale(${size * Math.min(1, 0.4 + t * 3)}) rotate(${turn * t}deg)` };
+    });
+    const timing = { duration: 1150 + Math.random() * 350, delay: (i % 6) * 34 };
+    animate(piece, frames, timing);
+    if (grade === 'gold') animate(piece, frames.map((f) => ({ ...f })), { ...timing, delay: timing.delay + 1500 });
+  });
 }
 
 // ====================================================================== the chest
@@ -421,6 +480,22 @@ function hammerObject(id: string): HTMLElement {
   return node;
 }
 
+/** A skin lies there as itself, if its picture is in the build. */
+function skinObject(id: string): HTMLElement {
+  const name = [`skins/stills_${id}`, `skins/${id}`].find(hasSprite);
+  if (!name) return prizeObject('skin');
+  const node = el('span', 'rs-obj is-hammer');
+  node.append(spriteImg(name, 'rs-obj-art', hammersIcon()));
+  return node;
+}
+
+/** An egg that is promised, a rare one, and Pip's own. */
+function eggObject(r: Reward): HTMLElement {
+  const node = el('span', 'rs-obj is-hammer');
+  node.append(spriteImg(r.kind === 'buddy' ? PIP_EGG : r.epic ? 'nest/egg_epic' : PLACE_EGG, 'rs-obj-art', EGG_SVG));
+  return node;
+}
+
 /** The figure and the word beside a prize. */
 export function prizeWords(r: Reward, tier: number): [string, string] {
   const many = r.amount !== 1;
@@ -435,7 +510,7 @@ export function prizeWords(r: Reward, tier: number): [string, string] {
     case 'boost': return [`${BOOST_MULT}x coins`, `${r.amount} rocks`];
     case 'fever': return ['Gold', 'Fever'];
     case 'hammer': return ['New', 'hammer'];
-    case 'skin': return ['New', 'skin'];
+    case 'skin': return ['Skin', skinById(r.skin ?? '')?.name ?? 'new'];
     case 'workshop': return ['New', 'bench'];
     case 'egg': return many ? [`${r.amount}`, 'eggs'] : ['Egg', r.epic ? 'epic' : 'for the nest'];
     case 'forge': return ['+1', 'forge step'];
@@ -481,7 +556,8 @@ function prizeTile(r: Reward, tier: number): HTMLElement {
   tile.style.setProperty('--hue', t.hue);
   tile.setAttribute('role', 'img');
   tile.setAttribute('aria-label', t.label);
-  tile.append(el('i', 'rw-tile-flare'), el('i', 'rs-under'), r.kind === 'hammer' && r.hammer ? hammerObject(r.hammer) : prizeObject(r.kind), el('b', '', figure), el('small', '', word));
+  tile.append(el('i', 'rw-tile-flare'), el('i', 'rs-under'), r.kind === 'hammer' && r.hammer ? hammerObject(r.hammer) : r.kind === 'skin' && r.skin ? skinObject(r.skin)
+    : r.kind === 'egg' || (r.kind === 'buddy' && r.amount === 1) ? eggObject(r) : prizeObject(r.kind), el('b', '', figure), el('small', '', word));
   return tile;
 }
 
@@ -491,11 +567,11 @@ export function leapOut(tile: HTMLElement): void {
   const host = tile.closest('.rs-prizes');
   if (!host) return;
   const obj = tile.querySelector<HTMLElement>('.rs-obj')!;
-  const from = host.getBoundingClientRect();
+  const from = (host.closest('.rs-box') ?? host).getBoundingClientRect();
   const at = obj.getBoundingClientRect();
   const dx = from.left + from.width / 2 - (at.left + at.width / 2);
-  // the mouth of a chest or a parcel is 190 u above the foot of the stage, which is 372 u wide
-  const dy = from.bottom - (from.width / 372) * 190 - (at.top + at.height / 2);
+  // the mouth of a parcel is 190 u above the foot of the stage, which is 372 u wide, and that of a chest 235 u
+  const dy = from.bottom - (from.width / 372) * (host.closest('.is-chest') ? 235 : 190) - (at.top + at.height / 2);
   const turn = dx > 0 ? -1 : 1;
   // the way of a throw: steady sideways, up and over in height
   const top = Math.min(dy, 0) - at.height * 0.9;
@@ -519,7 +595,12 @@ export function landPrizes(rewards: readonly Reward[], host: HTMLElement, o: Lan
   host.closest('.rs')?.classList.toggle('is-tray', tray);
   host.classList.toggle('is-tray', tray);
   host.classList.toggle('is-close', rewards.length === 4 || rewards.length === 5);
-  const spots = SPOTS[rewards.length];
+  // what comes out of a chest or a parcel lies on cards along the front; what a level gives stands on the table
+  const cards = !tray && !!host.closest('.is-chest, .is-gift');
+  host.classList.toggle('is-cards', cards);
+  host.dataset.count = String(rewards.length);
+  host.closest<HTMLElement>('.rs')?.classList.toggle('is-crowded', cards && rewards.length > 4);
+  const spots = cards ? undefined : SPOTS[rewards.length];
   const tiles: HTMLElement[] = [];
   const order: HTMLElement[] = [];
   for (const { r, i } of sorted) {

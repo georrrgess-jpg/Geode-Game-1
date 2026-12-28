@@ -138,10 +138,35 @@ test('an egg that is ready hatches with its own scene, and he can come along at 
   expect(errors).toEqual([]);
 });
 
+test('a tap before the Skip button is there counts, the second half of a double tap does not', async ({ page }) => {
+  await boot(page, ready('golem'));
+  /** Taps the nest, and the picture once the show is `ms` old; is the button there yet? */
+  const tapAt = (ms: number): Promise<boolean> => page.evaluate(async (wait) => {
+    document.querySelector<HTMLElement>('[data-testid="nest"]')!.click();
+    const start = performance.now();
+    const frame = (): Promise<number> => new Promise(requestAnimationFrame);
+    while (performance.now() - start < wait) await frame();
+    const room = document.querySelector('.k-hatch')!;
+    const early = room.querySelector<HTMLElement>('.ht-skip')!.hidden;
+    room.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return early;
+  }, ms);
+  expect(await tapAt(60)).toBe(true);
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.k-hatch.is-scene')).toBeVisible();
+  await boot(page, ready('golem'));
+  expect(await tapAt(500)).toBe(true);
+  await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 2000 });
+  // the tap that skipped has not closed the card as well
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId('reveal-continue')).toBeEnabled();
+});
+
 test('on the card nobody is cut by the edge with his arms up', async ({ page }) => {
   for (const size of [[320, 568], [390, 745]] as Array<[number, number]>) {
-    for (const id of FIVE.slice(1)) {
-      await boot(page, ready(id), size);
+    for (const id of [...FIVE.slice(1), 'lamplighter', 'delver', 'atlas'].filter((id, i, all) => all.indexOf(id) === i)) {
+      const feat = id === 'delver' || id === 'atlas';
+      await boot(page, { eggs: [{ n: 4, kind: feat ? 'feat' : 'workshop', holds: id, rocks: 60, need: 60 }] }, size);
       await press(page, 'nest');
       await page.getByTestId('hatch-skip').click({ timeout: 6000 });
       for (let i = 0; i < 8; i++) {
@@ -149,6 +174,22 @@ test('on the card nobody is cut by the edge with his arms up', async ({ page }) 
         expect(await edges(page, '.ht-canvas.is-figure'), `${id} at ${size[0]}`).toBe(false);
       }
     }
+  }
+});
+
+test('on a low screen he keeps his stage, and nobody covers "See it hatch"', async ({ page }) => {
+  for (const size of [[320, 568], [325, 621], [375, 553], [390, 600], [390, 664]] as Array<[number, number]>) {
+    await boot(page, { lead: 'pip', helpers: ['golem', 'sprite'], owned: everybody(150) }, size);
+    await toPage(page);
+    const at = await page.evaluate(() => {
+      const box = (q: string): DOMRect => document.querySelector(q)!.getBoundingClientRect();
+      const [stage, again, left, right, name, track] = ['.bd-stage', '.bd-again', '.bd-spot.is-left', '.bd-spot.is-right', '.bd-name', '.bd-track'].map(box) as DOMRect[];
+      return { high: stage!.height, gap: right!.top - again!.bottom, sides: Math.min(name!.left - left!.right, right!.left - name!.right), below: track!.top - stage!.bottom };
+    });
+    expect(at.high, `the stage at ${size}`).toBeGreaterThan(150);
+    expect(at.gap, `a helper under the button at ${size}`).toBeGreaterThanOrEqual(8);
+    expect(at.sides, `the name between the helpers at ${size}`).toBeGreaterThan(0);
+    expect(at.below, `the steps under the stage at ${size}`).toBeGreaterThanOrEqual(0);
   }
 });
 

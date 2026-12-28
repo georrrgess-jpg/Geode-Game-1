@@ -243,6 +243,7 @@
 #shell .cards, #shell .upcard { transition: opacity 0.28s ease; }
 #shell.tut-bare .cards,
 #shell.tut-solo .upcard:not(.up-hammer) { opacity: 0; visibility: hidden; transition: opacity 0.2s ease, visibility 0s 0.2s; }
+#shell.tut-at-once :is(.cards, .upcard) { transition: none !important; }
 
 /* ---------- a new save meets the interface one piece at a time (staging.ts) ---------- */
 /* what is not there yet leaves no gap: the stage and the other cards have its room */
@@ -437,7 +438,7 @@
 #shell[data-tip-up] #hud .banner,
 #shell[data-nudge-under] #hud .banner { opacity: 0; pointer-events: none; animation: none; }
 /* whatever the stage is saying has the band first */
-#shell:has(#hud.tv-away) :is(.trait-tag, .trait-sign),
+#shell:has(.tv) :is(.trait-tag, .trait-sign),
 #shell[data-news] .trait-tag,
 #shell[data-tip-up] .trait-tag { visibility: hidden; }
 .trait-tag, .trait-sign { --hue: #ffd23f; position: absolute; z-index: 2; color: #fff4dc; pointer-events: none; }

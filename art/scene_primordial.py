@@ -1,6 +1,6 @@
 """First light, the Primordial's opening: src/assets/scene/primordial_*.webp.
 
-    python art/scene_primordial.py cave|pillars|gem|gem1|frame|facets|vein [quick] [keep]
+    python art/scene_primordial.py cave|pillars|gem|gem1|frame|foot|facets|vein [quick] [keep]
 
 `quick` renders a quarter of the size with few samples into the scratch folder only; `keep` grades the
 last render again instead of making a new one. The gem's sheet
@@ -855,6 +855,119 @@ def frame():
 
 
 # ---------------------------------------------------------------- the light inside, plate by plate
+def foot():
+    """What the skin stands on: a mass of broken obsidian, cut level, gold melted into its rim and its cracks.
+    One sheet of 480 by 720 for 240 by 360 design px: the stone above, and below it only the light in its veins, for the
+    game to let breathe. The middle of the level top lies at (240, 208) of the upper half (src/vault/scenes/stage.ts)."""
+    rig.reset(view=6, tilt=13)
+    sc = scene_of(480, 360, 48)
+    top = 1.05
+    # the middle of the top is 28 px under the middle of the picture
+    sc.camera.data.shift_y = 0
+    a = math.radians(13)
+    drop = 28 / 80 + top * math.cos(a)
+    sc.camera.location = Vector(sc.camera.location) + Vector((0, math.sin(a), math.cos(a))) * drop
+    for o in sc.collection.objects:  # black glass mirrors every lamp: they stay low
+        if o.type == 'LIGHT':
+            o.data.energy *= 0.3
+    rnd = random.Random(11)
+    black = obsidian('mass', scale=0.62, width=0.026, glow=6, rough=0.13, base='#060304')
+    edge = obsidian('splinter', vein=0.7, scale=0.7, width=0.016, rough=0.1, base='#0A0508')
+    for m in (black, edge):
+        nodes = m.node_tree.nodes
+        nodes['Principled BSDF'].inputs['Coat Weight'].default_value = 0.35
+        for q in nodes:
+            if q.type == 'BUMP':
+                q.inputs['Strength'].default_value = 0.14
+            elif q.type == 'MAP_RANGE' and abs(q.inputs['From Min'].default_value - 0.5) < 1e-6:
+                q.inputs['From Min'].default_value, q.inputs['From Max'].default_value = 0.42, 0.46
+    sc.world.node_tree.nodes['Background'].inputs['Strength'].default_value *= 0.2
+    gold = rig.material('gold', '#FFBE45', metal=1.0, rough=0.2, emit='#D87A16', emit_strength=0.25)
+    n = 11
+    turn = [(i + rnd.uniform(-0.22, 0.22)) / n * math.tau for i in range(n)]
+    cut = [rnd.uniform(0.9, 1.06) for _ in range(n)]
+
+    def ring(r, z, wild=0.0):
+        return [(math.cos(t) * r * c, math.sin(t) * r * c, z + rnd.uniform(-wild, wild)) for t, c in zip(turn, cut)]
+    rings = [ring(2.0, -0.3), ring(2.2, 0.16, 0.14), ring(2.04, 0.62, 0.16), ring(1.86, top - 0.09), ring(1.80, top)]
+    # every second corner juts out: broad faces that meet in edges, each with its own light
+    for k in range(0, n, 2):
+        for q, by in ((1, 1.12), (2, 1.09)):
+            x, y, z = rings[q][k]
+            rings[q][k] = (x * by, y * by, z)
+    # nothing under the ground is seen
+    hold = bpy.data.materials.new('hold')
+    hold.use_nodes = True
+    out = hold.node_tree.nodes.new('ShaderNodeHoldout')
+    hold.node_tree.links.new(out.outputs[0], hold.node_tree.nodes['Material Output'].inputs['Surface'])
+    ground = [(math.cos(i / 48 * math.tau) * 9, math.sin(i / 48 * math.tau) * 9, 0) for i in range(48)]
+    mesh('ground', ground, [tuple(range(48))], hold)
+    vs = [v for r in rings for v in r]
+    fs = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(4) for k in range(n)]
+    fs.append(tuple(range(4 * n, 5 * n)))
+    o = mesh('mass', vs, fs, black)
+    b = o.modifiers.new('b', 'BEVEL')
+    b.width, b.segments = 0.03, 2
+    # the level top: a gold line set in along the edge, and a round one where the skin stands
+    def wire(points, r):
+        cu = bpy.data.curves.new('wire', 'CURVE')
+        cu.dimensions, cu.bevel_depth, cu.bevel_resolution = '3D', r, 4
+        sp = cu.splines.new('POLY')
+        sp.points.add(len(points) - 1)
+        for q, v in zip(sp.points, points):
+            q.co = (*v, 1)
+        sp.use_cyclic_u = True
+        cu.materials.append(gold)
+        w = bpy.data.objects.new('wire', cu)
+        bpy.context.scene.collection.objects.link(w)
+    wire([(x, y, top - 0.035) for x, y, _ in ring(1.85, top)], 0.052)
+    wire([(math.cos(i / 48 * math.tau) * 0.92, math.sin(i / 48 * math.tau) * 0.92, top + 0.005) for i in range(48)], 0.024)
+    # splinters stand all round its foot, leaning out; behind they rise over it like a crown
+    shapes = [crystal_mesh('sp%d' % i, edge, sides, tip) for i, (sides, tip) in enumerate(((5, 0.45), (6, 0.36), (4, 0.6)))]
+    for k in range(26):
+        t = (k + rnd.uniform(-0.35, 0.35)) / 26 * math.tau
+        back = max(0.0, math.sin(t))
+        side = abs(math.cos(t))
+        big = k % 2 == 0
+        high = (rnd.uniform(0.85, 1.05) if big else rnd.uniform(0.5, 0.7)) + (0.35 + 1.25 * back ** 0.6) * side * (1 if big else 0.55)
+        lean = rnd.uniform(0.22, 0.42) + 0.3 * side
+        r = 2.02 if big else 2.2
+        stand(shapes[rnd.randrange(3)], (math.cos(t) * r, math.sin(t) * r, -0.3), (math.cos(t) * lean, math.sin(t) * lean, 1), high, rnd.uniform(1.7, 2.3) / high ** 0.7, rnd.random())
+    # a few points of the setting: gold claws hold the top
+    for k in (1, 3, 5, 7, 9):
+        t = turn[k]
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.1, location=(math.cos(t) * 1.84 * cut[k], math.sin(t) * 1.84 * cut[k], top - 0.02), segments=20, ring_count=12)
+        bpy.context.object.data.materials.append(gold)
+        bpy.context.object.data.shade_smooth()
+    lamp('AREA', (-5, -4, 5), 420, '#FFE2B8', 1.4, to=(0, 0, 0.8))
+    lamp('AREA', (6, 1.5, 3), 150, '#8CC8FF', 2.2, to=(0, 0, 0.6))
+    lamp('AREA', (-3, 5, 3), 520, '#C78CFF', 1.2, to=(0, 0, 0.8))
+    lamp('AREA', (0, -6, 0.4), 120, '#FF8A2B', 3, to=(0, 0, 0.5))
+    img = shoot('foot')
+    # the same again with every lamp out: what is left is the light in the veins
+    for o in list(sc.collection.objects):
+        if o.type == 'LIGHT':
+            bpy.data.objects.remove(o)
+    sc.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0
+    p = gold.node_tree.nodes['Principled BSDF']
+    p.inputs['Emission Strength'].default_value = 0
+    fire = shoot('foot_fire').convert('RGB')
+    glow = ImageChops.add(fire, ImageChops.add(fire.filter(ImageFilter.GaussianBlur(3)), fire.filter(ImageFilter.GaussianBlur(10))))
+    lit = ImageChops.screen(img.convert('RGB'), fire.filter(ImageFilter.GaussianBlur(4)).point(lambda v: v // 3)).convert('RGBA')
+    lit.putalpha(img.getchannel('A'))
+    ink = Image.new('RGBA', img.size, (26, 10, 5, 0))
+    ink.putalpha(img.getchannel('A').filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.7)))
+    ink.alpha_composite(lit)
+    arr = np.asarray(glow).astype(np.float32)
+    strong = arr.max(-1)
+    light = np.dstack([np.clip(arr / np.maximum(strong, 1)[..., None] * 255, 0, 255), strong]).astype('uint8')
+    w, h = img.size
+    sheet = Image.new('RGBA', (w, h * 2))
+    sheet.paste(ink, (0, 0))
+    sheet.paste(Image.fromarray(light, 'RGBA'), (0, h))
+    save(sheet, 'foot', 84)
+
+
 def flat(p):
     """A point of the gem in the square of its picture, 0 to 1, y down."""
     t = math.radians(TILT)

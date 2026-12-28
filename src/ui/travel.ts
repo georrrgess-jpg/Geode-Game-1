@@ -1,14 +1,17 @@
 /**
  * Getting there. The first time a place is entered the interface lifts away, the camera flies through
  * the clouds into the island, the scenery slides in, the place's name is stamped in its own colours and
- * the first rock drops; a tap skips it. Every later trip is one quick swoosh of cloud.
+ * the first rock drops; then three tiles say what the place brings. A tap jumps to the tiles, the next one goes on.
+ * Every later trip is one quick swoosh of cloud.
  * Everything here moves by transform and opacity in CSS; the script only keeps the time.
  */
 import { getTier, TIERS } from '../data/catalog';
 import { placeLook } from '../render/bgPlace';
 import { addLayer } from '../render/layers';
 import { spriteUrl } from '../render/sprites';
+import { dressFlight, fetchClouds, flyingIsle } from './clouds';
 import { el, reducedMotion, type UiContext } from './dom';
+import { placeFacts } from './scenes/place';
 import './travel.css';
 
 /** The sky over each place (the data accents are meant for rocks; some are too pale for a sky). */
@@ -25,12 +28,21 @@ const CLOUD = `url("data:image/svg+xml,${encodeURIComponent(
 )}")`;
 if (typeof document !== 'undefined') document.documentElement.style.setProperty('--cloud', CLOUD);
 
-export const arrivalTip = (tier: number): string => `arrive-${tier}`;
+/** This place was reached and its facts were told to the end. */
+const arrivalTip = (tier: number): string => `arrive-${tier}`;
+/** This place was bought: until `arrivalTip` follows, its arrival is still owed, also after the app was closed. */
+const owedTip = (tier: number): string => `bought-${tier}`;
 
 /** The beats of an arrival in ms; travel.css counts on the same ones. */
-const BEAT = { cover: 710, name: 955, drop: 1330, land: 1580, back: 1840, end: 2140 };
+const BEAT = { cover: 710, name: 955, drop: 1330, land: 1580, tell: 1700 };
+/** From the first tile on: the last one has landed after 0.4 s, then there is time to read. */
+const READ = 4400;
+/** The name and the tiles are gone before the interface comes back over their place. */
+const LEAVE = { back: 170, end: 470 };
+/** A second tap of the same impatience does not wipe the tiles away unread. */
+const TAP_REST = 350;
 const SWOOSH = { cover: 230, end: 620 };
-const CALM = { cover: 30, back: 400, end: 1500 };
+const CALM = { cover: 30, back: 400, read: 3200, end: 400 };
 
 interface Hooks {
   /** Something bigger has the screen, or is about to: the trip waits for it. */
@@ -43,6 +55,10 @@ interface Hooks {
 export interface Travel {
   /** A place was chosen: set off as soon as the screen is free. */
   go(tier: number): void;
+  /** A place was bought. Its arrival is owed until it has been shown to the end. */
+  bought(tier: number): void;
+  /** After loading a save: shows an arrival that was cut short. */
+  resume(): void;
   update(): void;
   cancel(): void;
   readonly active: boolean;
@@ -56,6 +72,7 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
   /** The rock waits above the clouds until its beat. */
   let rockAloft = false;
   addLayer({ takesStage: () => rockAloft });
+  window.setTimeout(fetchClouds, 9000);
 
   const at = (ms: number, fn: () => void): void => {
     timers.push(window.setTimeout(fn, ms));
@@ -69,17 +86,19 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     if (view.phase === 'IDLE' && !view.split) view.geode.spawnedAt = view.time;
   };
 
-  const finish = (fade: number): void => {
+  const stopTimers = (): void => {
     timers.forEach((t) => window.clearTimeout(t));
     timers = [];
+  };
+
+  const finish = (): void => {
+    stopTimers();
     drop();
     root.classList.remove('tv-away');
     ui.lock('travel', false);
-    const old = node;
+    window.removeEventListener('keydown', onKey, true);
+    node?.remove();
     node = null;
-    if (!old) return;
-    old.classList.add('is-over');
-    window.setTimeout(() => old.remove(), fade);
   };
 
   const clouds = (n: number): string => Array.from({ length: n }, (_, i) => `<i class="tv-cloud c${i}"></i>`).join('');
@@ -91,6 +110,7 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     box.style.setProperty('--top', look.fallback[0]);
     box.style.setProperty('--mid', look.fallback[1]);
     box.style.setProperty('--glow', `rgb(${look.light})`);
+    dressFlight(box, tier);
     // under the header and the dock, over the stage: they lift off it and come back over it
     root.prepend(box);
     node = box;
@@ -102,25 +122,73 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     return `<div class="tv-name"><small>Stop ${tier} of ${TIERS.length}</small><h2 data-name="${t.place}"><span>${t.place}</span></h2><p>Home of the ${t.name}</p></div>`;
   };
 
+  const facts = (tier: number): string =>
+    `<div class="tv-facts rf-chips">${placeFacts(ui, tier).map((c) => `<span class="rf-chip"><i>${c.icon}</i><b>${c.word}</b></span>`).join('')}</div>`;
+
+  /** A tap on an arrival: first to the tiles, then on to the bench. */
+  let onTap: (() => void) | null = null;
+  const onKey = (ev: KeyboardEvent): void => {
+    if (!['Space', 'Enter', 'Escape'].includes(ev.code)) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    if (!ev.repeat) onTap?.();
+  };
+  const listen = (box: HTMLElement): void => {
+    box.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      onTap?.();
+    });
+    window.addEventListener('keydown', onKey, true);
+  };
+
+  /** The arrival was seen to its end: only now it is no longer owed. */
+  const leave = (tier: number, back: number, end: number): void => {
+    stopTimers();
+    onTap = null;
+    engine.markTip(arrivalTip(tier));
+    node?.classList.add('is-over');
+    at(back, () => {
+      root.classList.remove('tv-away');
+      ui.lock('travel', false);
+    });
+    at(end, finish);
+  };
+
   const swoosh = (tier: number): void => {
     ui.lock('travel', true);
     show('is-swoosh', `<i class="tv-veil"></i>${clouds(6)}`, tier);
     root.append(node!); // a quick trip passes in front of everything
     hooks.closeSheets();
     at(SWOOSH.cover, () => ui.lock('travel', false));
-    at(SWOOSH.end, () => finish(0));
+    at(SWOOSH.end, finish);
   };
 
-  const calm = (tier: number, first: boolean): void => {
+  const calm = (tier: number): void => {
     ui.lock('travel', true);
-    show(`is-calm${first ? ' is-first' : ''}`, `<i class="tv-veil"></i>${first ? title(tier) : ''}`, tier);
-    placeName();
+    show('is-calm', '<i class="tv-veil"></i>', tier);
     hooks.closeSheets();
     at(CALM.cover, () => {
       ui.lock('travel', false);
-      node?.classList.add('is-open');
+      node?.classList.add('is-over');
     });
-    at(first ? CALM.end : CALM.back, () => finish(400));
+    at(CALM.back, finish);
+  };
+
+  /** The arrival without motion: one still page with the island, the name and the tiles, which fades to the bench. */
+  const calmArrive = (tier: number): void => {
+    ui.lock('travel', true);
+    const isle = spriteUrl(`map/${tier}`);
+    const box = show(
+      'is-calm is-first',
+      `<i class="tv-veil"></i>${isle ? `<img class="tv-isle" alt="" src="${isle}">` : ''}${title(tier)}${facts(tier)}<span class="tv-skip">Tap to go on</span>`,
+      tier,
+    );
+    placeName();
+    hooks.closeSheets();
+    const go = (): void => leave(tier, 0, CALM.end);
+    at(TAP_REST, () => { onTap = go; });
+    at(CALM.read, go);
+    listen(box);
   };
 
   /** The name stands between the top edge and the rock, or in the middle where there is no such room. */
@@ -142,13 +210,13 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     ui.lock('travel', true);
     // it sets off from the island that was tapped, where that is still on the screen
     const tapped = root.querySelector(`[data-testid="map-node-${tier}"] .jp-art`)?.getBoundingClientRect();
-    const isle = spriteUrl(`map/${tier}`);
+    const isle = flyingIsle(tier);
     const box = show(
       'is-first',
       `<div class="tv-air"><i class="tv-sun"></i>${isle ? `<img class="tv-isle" alt="" src="${isle}">` : ''}</div>` +
         `<i class="tv-bank is-top"></i><i class="tv-bank is-bottom"></i>${clouds(10)}<i class="tv-fog"></i>` +
         `<i class="tv-wall is-left"></i><i class="tv-wall is-right"></i>` +
-        `${title(tier)}<div class="tv-dust">${'<i></i>'.repeat(8)}</div><span class="tv-skip">Tap to skip</span>`,
+        `${title(tier)}${facts(tier)}<div class="tv-dust">${'<i></i>'.repeat(8)}</div><span class="tv-skip">Tap to skip</span>`,
       tier,
     );
     const flyer = box.querySelector<HTMLElement>('.tv-isle');
@@ -160,10 +228,25 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
       box.style.setProperty('--from-s', (tapped.width / zoom / Math.max(1, flyer.offsetWidth)).toFixed(3));
     }
     placeName();
-    box.addEventListener('pointerdown', (ev) => {
-      ev.stopPropagation();
-      if (node === box) finish(220);
-    });
+    const go = (): void => leave(tier, LEAVE.back, LEAVE.end);
+    const tell = (): void => {
+      stopTimers();
+      drop();
+      box.classList.add('is-told');
+      box.querySelector('.tv-skip')!.textContent = 'Tap to go on';
+      onTap = null;
+      at(TAP_REST, () => { onTap = go; });
+      // nothing is struck behind the tiles; the rock has come to rest by then
+      at(TAP_REST, () => ui.lock('travel', true));
+      at(READ, go);
+    };
+    onTap = () => {
+      box.classList.add('is-quick');
+      ui.lock('travel', false);
+      tell();
+      at(BEAT.land - BEAT.drop, () => box.classList.add('is-landed'));
+    };
+    listen(box);
     root.classList.add('tv-away');
     hooks.closeSheets();
     rockAloft = true;
@@ -172,21 +255,14 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     at(Math.max(0, BEAT.name - 1050), () => sound.ui('arrival'));
     at(BEAT.drop, drop);
     at(BEAT.land, () => box.classList.add('is-landed'));
-    at(BEAT.back, () => {
-      root.classList.remove('tv-away');
-      box.classList.add('is-over');
-    });
-    at(BEAT.end, () => finish(0));
+    at(BEAT.tell, tell);
   };
 
   const start = (tier: number): void => {
-    if (node) finish(0);
-    const tip = arrivalTip(tier);
-    const first = !engine.state().tips.includes(tip);
-    if (first) engine.markTip(tip);
-    if (reducedMotion()) calm(tier, first);
-    else if (first) arrive(tier);
-    else swoosh(tier);
+    if (node) finish();
+    const first = !engine.state().tips.includes(arrivalTip(tier));
+    if (reducedMotion()) (first ? calmArrive : calm)(tier);
+    else (first ? arrive : swoosh)(tier);
   };
 
   return {
@@ -203,7 +279,14 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     },
     cancel() {
       waiting = null;
-      if (node) finish(0);
+      if (node) finish();
+    },
+    bought(tier) {
+      engine.markTip(owedTip(tier));
+    },
+    resume() {
+      const { tips, selectedTier } = engine.state();
+      if (tips.includes(owedTip(selectedTier)) && !tips.includes(arrivalTip(selectedTier))) waiting = selectedTier;
     },
     get active() { return node !== null; },
   };

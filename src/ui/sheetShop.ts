@@ -7,6 +7,7 @@ import {
   DRILL_CHEST_STEP, EMBER_FEVER_BONUS, FEVER_EVERY_CRUSHER, GUARD_COOLDOWN, HAMMER_LOOK_LEVELS,
   HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS, hammerCoinMult, hammerLookForLevel, LUCKY_ODDS_BONUS,
 } from '../game/balance';
+import { freeHammerLevel } from '../data/rewards';
 import { FORGE_BONUS, FORGE_COST, forgeStep, nextForge } from '../game/forging';
 import { PERK_PIPS } from '../game/hammerPerks';
 import { drawHammerPreview } from '../render/hammerRenderer';
@@ -22,7 +23,7 @@ import {
   createStandArt, crownOf, drawParts, drawStand, drawStanding, FRAME_TALL, roomReady, STAND_LOW, stillBox, TURN_LEAST, TURN_MOST, turns,
 } from './hammerStand';
 import {
-  checkIcon, chestIcon, cloverIcon, coinIcon, crossIcon, flameIcon, gemIcon, hammerIcon, hammersIcon, skillIcon, starIcon, shieldIcon,
+  checkIcon, chestIcon, cloverIcon, coinIcon, crossIcon, flameIcon, gemIcon, hammersIcon, skillIcon, starIcon, shieldIcon,
 } from './icons';
 import { button, stateLine } from './kit';
 import { coinsPerCrack } from './text';
@@ -31,6 +32,8 @@ import './shop.css';
 const LOOK_ACCENT: Record<string, string> = {
   wood: '#E9AE6A', iron: '#A9C2E8', brass: '#F2B84B', gold: '#FFD23F', plasma: '#7CF6FF',
 };
+/** This few levels before the road gives a hammer, waiting for it is the first thing to offer. */
+const FREE_SOON = 5;
 const IDS: EquippedHammer[] = ['standard', ...ALL_HAMMERS.map((h) => h.id)];
 const ROMAN = ['I', 'II', 'III'] as const;
 
@@ -242,20 +245,34 @@ function still(cls: string, ready: () => boolean, paint: (c: CanvasRenderingCont
   return { node, again };
 }
 
+/** The still of a hammer from close by: its head as wide as its box, at the top of it, and the haft running out below. */
+function closeUp(visual: HammerVisual, cls: string): HTMLElement {
+  const [left, top, right] = SPRITE_BOUNDS[`hammer/${visual}`] ?? [14, 8, 80, 90];
+  const node = el('span', cls);
+  const share = (v: number): string => `${((v / GRID) * 100).toFixed(1)}%`;
+  node.style.setProperty('--wide', `${((GRID / (right - left)) * 100).toFixed(1)}%`);
+  node.style.setProperty('--mid', share(-(left + right) / 2));
+  node.style.setProperty('--top', share(-top));
+  // (without the empty edges of the picture)
+  node.style.setProperty('--crop', `inset(${share(top)} ${share(GRID - right)} 0 ${share(left)})`);
+  const img = spriteImg(`hammer/${visual}`, 'hs-head', hammersIcon());
+  // (a picture that cannot be fetched leaves a drawn hammer; its name stands below in any case)
+  img.addEventListener('error', () => img.replaceWith(el('span', 'hs-head', hammersIcon())), { once: true });
+  node.append(img);
+  return node;
+}
+/** What stands under it: one short word. */
+const shortName = (visual: HammerVisual): string => visual.charAt(0).toUpperCase() + visual.slice(1);
+
 /** The still of a hammer as a picture whose foot stands on the lower edge of its box and that fills its height. */
-/** (`name` is what stands there when the pictures cannot be had) */
-function standing(visual: HammerVisual, cls: string, name = ''): HTMLElement {
+function standing(visual: HammerVisual, cls: string): HTMLElement {
   const [, top, , low] = SPRITE_BOUNDS[`hammer/${visual}`] ?? [0, 2, 0, 90];
   const foot = stillBox(visual, 1).foot;
   const size = 1 / (foot - top / GRID);
   const node = el('span', cls);
-  const inWords = `<em>${name.split(/[ -]/)[0]}</em>`;
-  const img = spriteImg(`hammer/${visual}`, 'hs-pic', name && inWords);
   node.style.setProperty('--size', `${(size * 100).toFixed(1)}%`);
   node.style.setProperty('--sink', `${((1 - Math.min(foot, low / GRID)) * size * -100).toFixed(1)}%`);
-  node.append(img);
-  // a picture that cannot be fetched gives its place on the shelf to the hammer's name
-  if (name) img.addEventListener('error', () => img.replaceWith(el('span', 'hs-pic', inWords)), { once: true });
+  node.append(spriteImg(`hammer/${visual}`, 'hs-pic'));
   return node;
 }
 
@@ -357,12 +374,8 @@ export const shopSheet: SheetFactory = (ctx) => {
   const facts = (id: EquippedHammer): string[] => {
     const fact = (icon: string, text: string): string => `<span class="hs-fact">${icon}<b>${text}</b></span>`;
     if (id === 'standard') {
-      const { hammerLevel } = state();
-      const next = HAMMER_LOOK_LEVELS[lookAt() + 1];
-      return [
-        fact(coinIcon(), `${formatNum(coinsPerCrack(engine, hammerLevel))} coins a crack`),
-        fact(hammerIcon(), next ? `Becomes ${next.name} at Power ${next.level}` : `Fully grown at Power ${hammerLevel}`),
-      ];
+      // (its five forms stand below, as pictures)
+      return [fact(coinIcon(), `${formatNum(coinsPerCrack(engine, state().hammerLevel))} coins a crack`), ''];
     }
     const share = coinShare(id);
     const traits = TRAIT[id].map(([icon, text]) => fact(icon(), text));
@@ -371,12 +384,23 @@ export const shopSheet: SheetFactory = (ctx) => {
     return [[...coins, ...traits].join(''), fact(skillIcon('combo'), `Every ${PERK_PIPS} Perfects: ${PERK[id]}`)];
   };
 
+  /** A hammer the Level Road will give for nothing: at which level, and how many are left to it (0: it waits there). */
+  const freeOf = (id: EquippedHammer): { level: number; left: number } | null => {
+    const s = state();
+    const level = id === 'standard' || owns(id) ? null : freeHammerLevel(id);
+    return level === null || s.claimedLevels.includes(level) ? null : { level, left: Math.max(0, level - s.artisanLevel) };
+  };
+  const freeWords = ({ level, left }: { level: number; left: number }): [string, string] =>
+    left ? [`Free at level ${level}`, `${left} ${left === 1 ? 'level' : 'levels'} to go`] : ['Free on the road', 'Yours to collect now'];
+  const toRoad = (): void => ctx.open('road');
+
   // ---------------------------------------------------------------- the rack
-  interface Cell { node: HTMLButtonElement; peg: HTMLElement; tag: HTMLElement; flag: HTMLElement; visual: HammerVisual }
+  interface Cell { node: HTMLButtonElement; peg: HTMLElement; word: HTMLElement; tag: HTMLElement; flag: HTMLElement; visual: HammerVisual }
   const cells = new Map<EquippedHammer, Cell>();
   const cellNode = (id: EquippedHammer): HTMLElement => {
     const visual = visualOf(id);
-    const peg = standing(visual, 'hs-peg', nameOf(id));
+    const peg = closeUp(visual, 'hs-peg');
+    const word = el('b', 'hs-word', shortName(visual));
     const tag = el('small', 'hs-tag');
     const flag = el('i', 'hs-flag', checkIcon());
     const node = press('hs-cell', '', `hammer-card-${id}`, () => {
@@ -384,8 +408,8 @@ export const shopSheet: SheetFactory = (ctx) => {
       if (selected === id && id === 'standard') openCard(looksCard);
       else select(id);
     });
-    node.append(peg, tag, flag);
-    cells.set(id, { node, peg, tag, flag, visual });
+    node.append(peg, word, tag, flag);
+    cells.set(id, { node, peg, word, tag, flag, visual });
     const li = el('li');
     li.append(node);
     return li;
@@ -401,11 +425,12 @@ export const shopSheet: SheetFactory = (ctx) => {
     const held = s.equippedHammer === id;
     const visual = visualOf(id);
     if (visual !== cell.visual) {
-      const peg = standing(visual, 'hs-peg', nameOf(id));
+      const peg = closeUp(visual, 'hs-peg');
       cell.peg.replaceWith(peg);
+      cell.word.textContent = shortName(visual);
       Object.assign(cell, { peg, visual });
     }
-    const tag = owned ? '' : def?.digFloor ? `Floor ${def.digFloor}` : `${gemIcon()}${formatNum(def!.gemCost)}`;
+    const tag = held ? '' : owned ? 'Yours' : def?.digFloor ? `Floor ${def.digFloor}` : `${gemIcon()}${formatNum(def!.gemCost)}`;
     if (cell.tag.dataset.text !== tag) {
       cell.tag.dataset.text = tag;
       cell.tag.innerHTML = tag;
@@ -452,16 +477,23 @@ export const shopSheet: SheetFactory = (ctx) => {
       } }));
     }
     const short = def.gemCost - s.gems;
+    const buy = (kind: 'go' | 'quiet'): HTMLElement => button({ kind, label: 'Buy', price: `${gemIcon()}${formatNum(def.gemCost)}`, testid: kind === 'go' ? 'hammer-action' : 'hammer-buy', onClick: () => {
+      strike = true;
+      if (!engine.purchaseSpecialHammer(def.id)) ctx.denied(box);
+      ctx.refresh();
+    } });
+    // nearly there for nothing: that is the way to it, and gems are only for who cannot wait
+    const free = freeOf(id);
+    if (free && free.left <= FREE_SOON) {
+      const [label, note] = freeWords(free);
+      return put(button({ kind: 'go', label, note, testid: 'hammer-action', onClick: toRoad }), ...(short > 0 ? [] : [buy('quiet')]));
+    }
     if (short > 0) {
       return put(button({ kind: 'later', label: `${formatNum(short)} more gems`, testid: 'hammer-action', onClick: () => {
         openCard(hintCard('Gems come from Jackpots and goals', () => ctx.open('goals')));
       } }));
     }
-    put(button({ kind: 'go', label: 'Buy', price: `${gemIcon()}${formatNum(def.gemCost)}`, testid: 'hammer-action', onClick: () => {
-      strike = true;
-      if (!engine.purchaseSpecialHammer(def.id)) ctx.denied(box);
-      ctx.refresh();
-    } }));
+    put(buy('go'));
   };
 
   // ---------------------------------------------------------------- the small card over the rack
@@ -564,7 +596,7 @@ export const shopSheet: SheetFactory = (ctx) => {
   };
 
   // ---------------------------------------------------------------- the page
-  interface Parts { root: HTMLElement; tint: HTMLElement; live: HTMLElement; name: HTMLElement; notches: HTMLButtonElement; facts: HTMLElement[]; act: HTMLElement }
+  interface Parts { root: HTMLElement; tint: HTMLElement; live: HTMLElement; name: HTMLElement; words: HTMLElement; notches: HTMLButtonElement; free: HTMLButtonElement; facts: HTMLElement[]; act: HTMLElement }
   let parts: Parts | null = null;
   let painted = false;
   const last = { id: '' as string, notches: '', facts: '', act: '' };
@@ -600,16 +632,31 @@ export const shopSheet: SheetFactory = (ctx) => {
     parts.live.setAttribute('aria-label', `${nameOf(id)} on its stand`);
     // the notches: forge steps of a special hammer, forms of the trusty one
     const marks = id === 'standard'
-      ? HAMMER_LOOK_LEVELS.map((_, i) => `<i class="hs-dot ${i <= lookAt() ? 'is-on' : ''}"></i>`).join('')
+      ? `forms ${lookAt()}`
       : ROMAN.map((n, i) => `<i class="${i < step ? 'is-on' : ''}">${n}</i>`).join('');
     if (last.notches !== marks) {
       const lit = last.notches !== '' && same && painted;
       last.notches = marks;
-      parts.notches.innerHTML = marks;
+      if (id === 'standard') {
+        const now = lookAt();
+        parts.notches.replaceChildren(...HAMMER_LOOK_LEVELS.map((look, i) => {
+          const tile = el('span', `hs-form ${i <= now ? 'is-on' : i === now + 1 ? 'is-next' : ''} ${i === now ? 'is-now' : ''}`);
+          tile.append(closeUp(look.visual, 'hs-peg'), ...(i === now + 1 ? [el('small', '', `Power ${look.level}`)] : []));
+          return tile;
+        }));
+      } else parts.notches.innerHTML = marks;
+      // its forms are pictures: they take the second line, and what it earns goes up beside the name
+      setClass(parts.root, 'is-own', id === 'standard');
+      if (id === 'standard') parts.words.append(parts.notches);
+      else parts.name.after(parts.notches);
       if (lit) parts.notches.querySelectorAll('.is-on').forEach((n) => pop(n, 1.25, 260));
     }
     parts.notches.hidden = !owned;
     parts.notches.setAttribute('aria-label', id === 'standard' ? 'Its five forms' : `Forged ${step} of 3, and its notches`);
+    // close to it the button below says the same
+    const free = freeOf(id);
+    parts.free.hidden = !free || free.left <= FREE_SOON;
+    if (free) freeWords(free).forEach((text, i) => setText(parts!.free.children[i] as HTMLElement, text));
     const lines = facts(id);
     if (last.facts !== lines.join()) {
       last.facts = lines.join();
@@ -617,7 +664,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     }
     IDS.forEach(patchCell);
     const next = id === 'standard' ? null : nextForge(s, id);
-    const key = [id, owned, s.equippedHammer === id, owned ? !!next && s.gems >= next.cost && next.step : s.gems].join();
+    const key = [id, owned, s.equippedHammer === id, owned ? !!next && s.gems >= next.cost && next.step : s.gems, free?.left].join();
     if (last.act !== key) {
       last.act = key;
       act(parts.act);
@@ -631,7 +678,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     currency: 'gems',
     signature() {
       const s = state();
-      return `${selected}|${s.gems}|${s.ownedHammers.length}|${s.equippedHammer}|${s.hammerLevel}|${forgeStep(s, selected)}|${engine.hammerMastery(selected).level}|${engine.dig.view().unlocked}`;
+      return `${selected}|${s.gems}|${s.ownedHammers.length}|${s.equippedHammer}|${s.hammerLevel}|${forgeStep(s, selected)}|${engine.hammerMastery(selected).level}|${engine.dig.view().unlocked}|${freeOf(selected)?.left}`;
     },
     render(root) {
       root.classList.add('hs');
@@ -643,7 +690,9 @@ export const shopSheet: SheetFactory = (ctx) => {
       const name = el('h3');
       const notches = press('hs-notches', '', 'hammer-notches', () => openCard(selected === 'standard' ? looksCard : forgeCard));
       const head = el('div', 'hs-name');
-      head.append(name, notches);
+      const free = press('hs-free', '<b></b><small></small>', 'hammer-free', toRoad);
+      free.hidden = true;
+      head.append(name, notches, free);
       const lines = [el('p', 'hs-line'), el('p', 'hs-line')];
       const words = el('div', 'hs-facts');
       words.append(...lines);
@@ -657,7 +706,7 @@ export const shopSheet: SheetFactory = (ctx) => {
       }
       const box = el('div', 'hs-act');
       root.append(stage, head, words, rack, box);
-      parts = { root, tint: stage.querySelector('.hs-tint')!, live: stage.querySelector('.hs-art')!, name, notches, facts: lines, act: box };
+      parts = { root, tint: stage.querySelector('.hs-tint')!, live: stage.querySelector('.hs-art')!, name, words, notches, free, facts: lines, act: box };
       sync();
     },
     // a small card left open is not what the next visit is about

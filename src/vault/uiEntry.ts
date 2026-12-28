@@ -160,7 +160,7 @@ export function createVaultEntry(
     panel.append(
       picture,
       el('h2', '', 'The Treasure Vault is open!'),
-      el('p', '', `New hammer skins to win, from Common to <b>${SKINS.some((s) => s.rarity === 'PRIMORDIAL') ? 'Primordial' : 'Celestial'}</b>. Keys come from playing. Here is your first one.`),
+      el('p', '', `New hammer skins to win, from Common to <b>${SKINS.some((s) => s.rarity === 'PRIMORDIAL') ? 'Primordial' : 'Celestial'}</b>. Keys come from playing. ${keys > 1 ? `Your ${keys} keys open it.` : 'Here is your first one.'}`),
       el('p', 'vi-count', `${keyImg()}<b>×${keys}</b>`),
       button('vi-go', 'Open the vault', 'vault-intro-open', () => {
         closeIntro();
@@ -204,8 +204,8 @@ export function createVaultEntry(
       pop(badge, 1.45, 420);
       pop(node, 1.12, 420);
       burst(layers.fx, to.x, to.y, ['#FFD23F', '#FFF4DC', '#2CC4B0'], 12, 44);
+      sound.ui('vaultKey'); // as it lands, not as it takes off
     }, 430);
-    sound.ui('claim');
     const words = from ? SOURCE[from] : undefined;
     from = null;
     if (words) hooks.said(amount, words);

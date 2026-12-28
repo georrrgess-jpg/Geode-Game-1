@@ -11,8 +11,9 @@ import { askRest, createBarPicker, forgetAsks, fullRow, RANK, visit, type Asks, 
 import { formatNum } from '../shared/theme';
 import type { GoalView, Reward } from '../shared/types';
 import { animate, button, el, pop, setClass, setText, type UiContext } from './dom';
+import { pipEggIcon, placeEggIcon } from './art';
 import { FIRST_ICON, goalNow } from './goalNow';
-import { buddyIcon, crystalsIcon, mapIcon, trophyIcon } from './icons';
+import { crystalsIcon, mapIcon, trophyIcon } from './icons';
 import { GOAL_ICON } from './sheetGoals';
 import { rewardTile } from './text';
 
@@ -116,7 +117,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     const { kind, slot, entry } = now;
     if (kind === 'entry') entry?.go(from);
     else if (kind === 'egg') engine.hatch();
-    else if (now.target && !isAct) ui.root.querySelector<HTMLElement>(`[data-testid="${now.target}"]`)?.click();
+    else if (now.target && (!isAct || kind === 'goal')) ui.root.querySelector<HTMLElement>(`[data-testid="${now.target}"]`)?.click();
     else if (isAct) hooks.act(kind, from, slot);
     else hooks.open(kind, fromKeyboard);
   };
@@ -175,6 +176,24 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   };
   };
 
+  /** The way from one level to another, by all the XP between them. */
+  const levelState = (to: number, text: string): State => {
+    const from = to > 3 ? 3 : 1; // the second time from where the first one ended
+    const { artisanLevel, artisanXp } = engine.state();
+    let all = 0;
+    let had = 0;
+    for (let l = from; l < to; l++) {
+      const xp = xpForLevel(l);
+      all += xp;
+      had += l < artisanLevel ? xp : l === artisanLevel ? Math.min(xp, artisanXp) : 0;
+    }
+    const at = Math.floor((had / Math.max(1, all)) * 100);
+    return {
+      kind: 'goal', slot: 0, icon: FIRST_ICON.level, key: `f|level|${to}|${at}`, label: 'Your goal', text, count: `${at}%`,
+      ratio: at / 100, reward: '', act: '', target: onBoard(engine.state(), 'levels') ? FIRST_TARGET.level : undefined,
+    };
+  };
+
   /** The first ten goals of a new game stand in for the ordinary ones, which run on in the Goals sheet. */
   const firstState = (g: FirstGoal): State => {
     // level 3 of the road holds the egg: it is claimed right here
@@ -193,13 +212,15 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
         ratio: rich ? null : coins / price, reward: '', act: '', target: FIRST_TARGET[g.id],
       };
     }
-    if (g.id === 'level' && have < g.need) {
-      const { artisanLevel, artisanXp } = engine.state();
-      const part = Math.min(1, artisanXp / xpForLevel(artisanLevel));
-      const at = Math.floor((part + (artisanLevel - 1)) / (g.need - 1) * 100);
+    if (g.id === 'level' && have < g.need) return levelState(g.need, g.title);
+    if (g.id === 'chest' && have < g.need) {
+      const chest = engine.chest();
+      // it fills by itself: the bar counts along, and opens it once it is there
+      const ready = chest.ready > 0;
       return {
-        kind: 'goal', slot: 0, icon: FIRST_ICON.level, key: `f|level|${at}`, label: 'Your goal', text: g.title, count: `${at}%`,
-        ratio: at / 100, reward: '', act: '', target: onBoard(engine.state(), 'levels') ? FIRST_TARGET.level : undefined,
+        kind: 'goal', slot: 0, icon: FIRST_ICON.chest, key: `f|chest|${ready || chest.charge}`, label: 'Your goal',
+        text: ready ? 'Your chest is ready' : g.title, count: ready ? '' : `${chest.charge}/${chest.need}`,
+        ratio: ready ? null : chest.charge / chest.need, reward: '', act: ready ? 'Open' : '', target: FIRST_TARGET.chest,
       };
     }
     return {
@@ -234,7 +255,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     }
     const egg = nestEgg(s.buddies);
     if (egg && isReady(egg)) {
-      out.push({ id: `egg-${egg.n}`, rank: RANK.egg, make: () => plain('egg', buddyIcon, 'It is knocking!', 'Hatch your egg', 'Hatch') });
+      out.push({ id: `egg-${egg.n}`, rank: RANK.egg, make: () => plain('egg', egg.from === 'first' ? pipEggIcon : placeEggIcon, 'It is knocking!', 'Hatch your egg', 'Hatch') });
     }
     // (a new game hears of levels at the third)
     const level = onBoard(s, 'levels') ? engine.levelRoad().claimable[0] : undefined;

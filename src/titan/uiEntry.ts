@@ -2,6 +2,7 @@
  * The ways to a Titan: a line on the objective bar and one on each place of the Map. Nothing here ever
  * opens by itself.
  */
+import { speaks } from '../audio/speaks';
 import { getTier } from '../data/catalog';
 import { setTrophies } from '../render/fxTrophy';
 import { spriteUrl } from '../render/sprites';
@@ -13,6 +14,7 @@ import { voice } from '../ui/voice';
 import { RANK_NAMES } from './model';
 import type { TitanEntry, TitanRank } from './types';
 import { createTitanScreen } from './ui';
+import { fetchSheet } from './uiArena';
 import { lookOf } from './uiFight';
 
 /** Titans join the game with the second place. */
@@ -50,6 +52,15 @@ export const titansMet = (engine: Engine): boolean => met(engine);
 
 const met = (engine: Engine): boolean => engine.state().unlockedTier >= OPENS_AT;
 
+/** Ranks already tried this visit, as tier * 10 + rank. */
+const tried = new Set<number>();
+/** The place of a Titan that is awake and was not tried yet this visit: the one at the bench first, then the newest. */
+export function titanCalls(engine: Engine): number | null {
+  if (!met(engine)) return null;
+  const { selectedTier, unlockedTier } = engine.state();
+  const up = engine.titan.view().titans.filter((t) => t.tier <= unlockedTier && t.nextRank !== null && t.fights === t.nextRank && !tried.has(t.tier * 10 + t.nextRank));
+  return (up.find((t) => t.tier === selectedTier) ?? up.at(-1))?.tier ?? null;
+}
 
 /** Redraw the Map's line when any of this changes. */
 export const titanSign = (engine: Engine): string => engine.state().titan.medals.join();
@@ -63,8 +74,7 @@ export interface TitanUi {
 export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeSheets(): void; ready(): boolean }): TitanUi {
   const { engine } = ui;
   const screen = createTitanScreen(layer, ui);
-  /** Ranks already tried this visit, as tier * 10 + rank. */
-  const tried = new Set<number>();
+  tried.clear();
   const show = (tier: number): void => {
     if (!hooks.ready()) return;
     const t = engine.titan.view().titans.find((x) => x.tier === tier);
@@ -78,6 +88,16 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     if (!met(engine) || !hooks.ready()) return;
     hooks.closeSheets();
     screen.showHall();
+  };
+
+  /** The pictures of the one the bar names, fetched while the bench is quiet, so its card opens with its own face. */
+  const ahead = new Set<number>();
+  const fetchAhead = (tier: number): void => {
+    if (ahead.has(tier)) return;
+    ahead.add(tier);
+    const go = (): void => void fetchSheet(tier);
+    if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 4000 });
+    else setTimeout(go, 1500);
   };
 
   // today's restless one borrows the bar for a moment, once a visit
@@ -106,6 +126,7 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     }
     if (best) {
       const t = best;
+      fetchAhead(t.tier);
       return {
         id: `titan-${t.tier}-${t.nextRank}`, rank: tried.has(t.tier * 10 + t.nextRank!) ? TRIED : AWAKE,
         icon: () => titanFace(t.tier, t.rank > 0), label: `Titan ${RANK_NAMES[t.nextRank!]}`, text: `${t.def.name} is awake`, act: 'Fight',
@@ -124,6 +145,7 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
   // ---- it wakes: a banner over the bench, which then sinks into the objective bar with its Fight button
   const wake = el('div', 'tt-wake', '<span class="tt-wake-face"></span><span class="tt-wake-words"><small></small><b></b></span>', 'titan-wake');
   wake.setAttribute('role', 'status');
+  const face = wake.querySelector<HTMLElement>('.tt-wake-face')!;
   /** Takes the line about the last one that woke back. */
   let unsay: (() => void) | null = null;
   const announce = (tier: number, rank: TitanRank): void => {
@@ -131,7 +153,10 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     if (!t) return;
     wake.style.setProperty('--hue', lookOf(tier).hue);
     wake.style.setProperty('--light', lookOf(tier).light);
-    wake.querySelector('.tt-wake-face')!.innerHTML = titanFace(tier, t.rank > 0);
+    face.classList.remove('is-off');
+    face.removeAttribute('style');
+    wake.prepend(face);
+    face.innerHTML = titanFace(tier, t.rank > 0);
     wake.querySelector('b')!.textContent = t.def.name;
     wake.querySelector('small')!.textContent = `${RANK_NAMES[rank]} is awake`;
     // in the band of news, like every other line: the rock, the dishes and the needle stay in sight
@@ -142,18 +167,38 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
       Object.assign(wake.style, { left: `${at.left - from.left}px`, top: `${at.top - from.top}px`, width: `${at.width}px`, height: `${at.height}px` });
     }
     layer.append(wake);
-    ui.sound.ui('bossEnter');
-    const bar = ui.root.querySelector('.objective')?.getBoundingClientRect();
-    const own = wake.getBoundingClientRect();
-    const up = bar ? bar.top + bar.height / 2 - own.top - own.height / 2 : -160;
+    speaks({ titan: tier });
+    ui.sound.ui('titanWake');
+    const to = ui.root.querySelector('.objective .obj-ico')?.getBoundingClientRect();
+    const at = face.getBoundingClientRect();
+    const home = layer.getBoundingClientRect();
     const run = animate(wake, [
       { transform: 'scale(0.6)', opacity: 0 },
-      { transform: 'scale(1.04)', opacity: 1, offset: 0.09 },
-      { transform: 'none', opacity: 1, offset: 0.12 },
-      { transform: 'none', opacity: 1, offset: 0.86 },
-      { transform: `translateY(${up}px) scale(0.5)`, opacity: 0 },
-    ], { duration: 2600, easing: 'ease-out' });
-    if (run) run.onfinish = () => wake.remove();
+      { transform: 'scale(1.04)', opacity: 1, offset: 0.1 },
+      { transform: 'none', opacity: 1, offset: 0.14 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: 2240, easing: 'ease-out' });
+    if (!run) return;
+    run.onfinish = () => {
+      if (!wake.isConnected) return;
+      // the words go out where they stand; only his face flies to the bar, so nothing is written over it
+      if (to?.width) {
+        face.classList.add('is-off');
+        Object.assign(face.style, { left: `${at.left - home.left}px`, top: `${at.top - home.top}px` });
+        layer.append(face);
+        const [x, y] = [to.left + to.width / 2 - at.left - at.width / 2, to.top + to.height / 2 - at.top - at.height / 2];
+        const fly = animate(face, [
+          { transform: 'none', opacity: 1 },
+          { transform: `translate(${x}px, ${y}px) scale(${to.width / at.width})`, opacity: 1, offset: 0.85 },
+          { transform: `translate(${x}px, ${y}px) scale(${to.width / at.width})`, opacity: 0 },
+        ], { duration: 340, easing: 'ease-in-out' });
+        if (fly) fly.onfinish = () => face.remove();
+        else face.remove();
+      }
+      const fade = animate(wake, [{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' });
+      if (fade) fade.onfinish = () => wake.remove();
+      else wake.remove();
+    };
   };
 
   const sync = (): void => {
@@ -173,7 +218,10 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
       unsay = voice.say({ kind: 'news', seconds: 2.6, show: () => {
         if (!told) announce(e.tier, e.rank);
         told = true;
-      }, hide: () => wake.remove() });
+      }, hide: () => {
+        wake.remove();
+        face.remove();
+      } });
     }
     if (e.type === 'reset') {
       tried.clear();

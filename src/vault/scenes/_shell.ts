@@ -19,6 +19,13 @@ export const canvas = (w: number, h: number, paint: (ctx: Ctx) => void): HTMLCan
   return c;
 };
 
+/** What the notch and the home bar take from each side of an opening, in px (the names are in opening.css). */
+export function insets(node: Element): Record<'t' | 'r' | 'b' | 'l', number> {
+  const css = getComputedStyle(node);
+  const of = (side: string): number => parseFloat(css.getPropertyValue(`--in-${side}`)) || 0;
+  return { t: of('t'), r: of('r'), b: of('b'), l: of('l') };
+}
+
 /** Corner points of the pieces, in picture units: the middle column follows the seam, the rest is broken at will. */
 const COLS = [
   [[-0.05, -0.05], [0.24, -0.05], [0.53, -0.05], [0.79, -0.05], [1.05, -0.05]],

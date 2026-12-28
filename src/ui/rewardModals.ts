@@ -5,6 +5,7 @@ import { keep, release } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Reward } from '../shared/types';
 import { KEY_REWARD } from '../vault/types';
+import { onBoard } from '../game/firstGoals';
 import { spriteImg } from './art';
 import { animate, burst, button as press, centreIn, el, flyIcons, pop, reducedMotion, slam, type UiContext } from './dom';
 import { rewardFrame, type RewardFrame } from './frame';
@@ -12,9 +13,9 @@ import { boostIcon, coinIcon, crossIcon, flameIcon, gemIcon, keyIcon, trophyIcon
 import { button, meter, stateLine } from './kit';
 import { grandeur, worthOf } from './prizeStage';
 import {
-  chestActor, chestGrade, gradeOf, landPrizes, leapOut, type Landing, parcelActor, parcelPicture, prizeWords, rewardStage, type RewardStage,
+  chestActor, chestGrade, gradeOf, landPrizes, leapOut, type Landing, parcelActor, parcelPicture, prizeObject, prizeWords, rewardStage, type RewardStage,
 } from './rewardScene';
-import { mergeRewards, powerCredit, rankAt, rankSprite, unlocksAt } from './sheetRoad';
+import { mergeRewards, opensNow, rankAt, rankSprite } from './sheetRoad';
 import './rewards.css';
 
 export interface RewardModals {
@@ -77,8 +78,9 @@ interface Wallet {
 /** What a day brings, in a few words: "2x coins for 30 rocks", "chest and 40 gems". */
 export const dayWords = (day: number, tier: number): string =>
   dailyRewards(day, tier).sort((a, b) => Number(b.kind === 'chest') - Number(a.kind === 'chest'))
-    .map((r) => (r.kind === 'boost' ? `2x coins for ${r.amount} rocks` : r.kind === 'chest' ? 'geode chest' : r.kind === 'coins' ? `${formatNum(rewardCoins(r.amount, tier))} coins` : rewardLabel(r)))
-    .join(' and ');
+    .map((r) => dayWord(r, tier)).join(' and ');
+const dayWord = (r: Reward, tier: number): string =>
+  r.kind === 'boost' ? `2x coins for ${r.amount} rocks` : r.kind === 'chest' ? 'geode chest' : r.kind === 'coins' ? `${formatNum(rewardCoins(r.amount, tier))} coins` : rewardLabel(r);
 
 export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui: UiContext, _targets: WalletTargets): RewardModals {
   const { engine, sound } = ui;
@@ -379,10 +381,12 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
           if (!k) n.classList.add('is-open');
           sound.ui('chestOpen');
           box.open(several ? 130 : 200);
-          stage.light();
+          const grade = gradeOf(got);
+          stage.light(grade);
+          stage.toss(grade);
           stage.makeRoom();
           const at = centreIn(ui.root, stage.show);
-          burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#2FE6C8'], several ? 12 : 26, 120);
+          burst(fxLayer, at.x, at.y - 90, ['#FFD23F', '#FFF4DC', '#2FE6C8'], several ? 12 : 26, grade === 'gold' ? 190 : 150);
         });
         if (!land) return;
         const { tiles } = land;
@@ -442,6 +446,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       later(0, () => n.classList.add('is-covering'));
       locks--;
       box.breakLock();
+      stage.warm();
       sound.ui('padlock');
       if (locks) {
         later(LOCK_EVERY, spring);
@@ -486,7 +491,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const tier = engine.state().selectedTier;
     // one level: its number is struck on the badge, and what it opens is dealt as cards
     const level = Number(/^Level (\d+)/.exec(title)?.[1] ?? 0) || null;
-    const opens = level ? unlocksAt(level, powerCredit(engine)) : [];
+    const opens = level ? opensNow(engine, level) : [];
     // the rewards are already in the purse: show it as it was before them
     const now = purseNow();
     const sum = (kind: Reward['kind']): number => rewards.reduce((s, r) => s + (r.kind === kind ? (kind === 'coins' ? rewardCoins(r.amount, tier) : r.amount) : 0), 0);
@@ -500,6 +505,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const eggs = got.filter((r) => r.kind === 'egg').length;
     const notes = [
       ...(eggs ? [eggs > 1 ? `${eggs} eggs are in your nest` : 'An egg is in your nest'] : []),
+      ...(sum('keys') && !onBoard(engine.state(), 'vault') ? ['Keys open the Vault. It comes later.'] : []),
       ...got.flatMap((r) => (r.follows ? [`${r.follows} follows later, free`] : [])),
     ];
     if (cards.length) {
@@ -544,8 +550,9 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const tier = engine.state().selectedTier;
     const next = (info.day % 7) + 1;
     const bank = wallet(purseNow(), true);
-    const { f, stage } = shell('daily-modal', 'daily-modal', info.claimable ? `Day ${info.day}` : 'Tomorrow', bank.node, 'gift');
+    const { f, stage } = shell('daily-modal', 'daily-modal', info.claimable ? 'Daily gift' : 'Tomorrow', bank.node, 'gift');
     const n = f.el;
+    if (info.claimable) f.head.append(el('p', 'rw-which', `Day ${info.day} of 7`));
 
     // on the table: today's parcel, or tomorrow's once today's is empty
     const parcel = parcelActor(info.claimable ? info.day : next);
@@ -567,6 +574,16 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       li.setAttribute('aria-label', `Day ${day}: ${dayWords(day, tier)}${got ? ', collected' : ''}`);
       week.appendChild(li);
     }
+    // today first, with pictures of what is in it; then one line of what comes
+    const today = el('p', 'rw-today', '<b>Today:</b>');
+    for (const [kind, words] of [
+      ...dailyRewards(info.day, tier).map((r) => [r.kind, dayWord(r, tier)] as const),
+      ...(KEY_REWARD.daily > 0 ? [['keys', KEY_REWARD.daily > 1 ? `${KEY_REWARD.daily} keys` : 'a key'] as const] : []),
+    ]) {
+      const one = el('span', '', `<em>${words}</em>`);
+      one.prepend(prizeObject(kind));
+      today.append(one);
+    }
     const coming = el('p', 'rw-soon');
     const say = (day: number, when: string): void => {
       const words = dayWords(day, tier);
@@ -575,12 +592,12 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       coming.append(line);
     };
     say(next, info.claimable ? 'Tomorrow' : `Day ${next}`);
-    if (next !== 7 && info.day !== 7) say(7, 'Day 7');
-    const never = el('p', 'rf-line rw-sub', `${KEY_REWARD.daily > 0 ? '<span>Every gift holds a key too.</span>' : ''}<span>Missing a day never resets it.</span>`);
+    if (!info.claimable && next !== 7 && info.day !== 7) say(7, 'Day 7');
+    const never = el('p', 'rf-line rw-sub', 'Missing a day never resets it.');
 
-    const hint = el('p', 'rw-hint', 'Tap your gift to open it');
-    f.actions.append(info.claimable ? hint : Object.assign(stateLine(`Day ${info.day} collected`), { className: 'kit-state rw-done' }));
-    f.foot.prepend(week, coming, never);
+    const open = button({ kind: 'claim', label: "Open today's gift", testid: 'daily-open', onClick: () => claim() });
+    f.actions.append(info.claimable ? open : Object.assign(stateLine(`Day ${info.day} collected`), { className: 'kit-state rw-done' }));
+    f.foot.prepend(week, ...(info.claimable ? [today, coming] : [coming, never]));
     n.append(closeButton('daily-close'));
     f.fit();
 
@@ -603,12 +620,16 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       const more = engine.state().vault.keys - keys;
       const rewards: Reward[] = more > 0 ? [...got, { kind: 'keys', amount: more }] : got;
       tap.disabled = true;
-      hint.textContent = '';
+      f.actions.replaceChildren(el('p', 'rw-hint'));
       sound.ui('parcel');
-      const open = parcel.open();
-      later(open, () => {
+      stage.warm();
+      const snapped = parcel.open();
+      later(snapped, () => {
         n.classList.add('is-burst');
-        stage.light();
+        // the seventh day is the grand one
+        const grade = info.day === 7 ? 'gold' : 'silver';
+        stage.light(grade);
+        stage.toss(grade);
         stage.makeRoom();
         const at = centreIn(ui.root, stage.show);
         burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#2FE6C8'], 24, 110);
@@ -616,7 +637,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
         li?.classList.add('is-got');
         li?.firstElementChild?.replaceWith(parcelPicture(info.day, 'open'));
       });
-      const land = landPrizes(rewards, stage.prizes, { tier, later, start: open + 160, onLand: landed(rewards, tier) });
+      const land = landPrizes(rewards, stage.prizes, { tier, later, start: snapped + 160, onLand: landed(rewards, tier) });
       later(land.done + GIFT_LIES, () => {
         sound.ui('claim');
         bank.take(land.tiles, rewards);

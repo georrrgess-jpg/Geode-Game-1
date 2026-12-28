@@ -2,10 +2,9 @@
  * The floor: thirty blocks as real buttons, each a few stacked pictures that change only when the block
  * does, and the boss creature laid over the middle of them.
  */
-import { spriteUrl } from '../render/sprites';
 import { animate, el, reducedMotion } from '../ui/dom';
 import { BOSS_CELLS, CELLS, COLS, ROWS, colOf, rowOf } from './data';
-import { BOSS_ART, digUrl, VEIN_COLORS, VEIN_CRYSTALS, type Mood } from './uiArt';
+import { BOSS_ART, digUrl, VEIN_COLORS, type Mood } from './uiArt';
 import type { BossView, CellView, DigView } from './types';
 
 export interface Board {
@@ -47,8 +46,7 @@ export interface Board {
 }
 
 const src = (img: HTMLImageElement, name: string): void => {
-  // the veins show the workshop's own crystals; everything else is the dig's art
-  const url = !name ? '' : name.startsWith('crystal/') ? spriteUrl(name) ?? '' : digUrl(name);
+  const url = name && digUrl(name);
   if (img.dataset.name === name && img.hidden === !url) return;
   img.dataset.name = name;
   if (url) img.src = url;
@@ -202,7 +200,8 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     p.btn.style.setProperty('--rock', solid ? mood.chips[c.kind]! : ''); // what is seen while the pictures are missing
     src(p.crack, solid && c.hp < c.max ? `fx_crack${c.hp === 1 ? 2 : 1}` : '');
     const gem = solid && c.show === 'crystal';
-    const peek = !solid || !c.show ? '' : gem ? `crystal/${VEIN_CRYSTALS[c.tint]}` : PEEKS[c.show] ?? '';
+    // grown into the rock, in two builds, so that neighbours differ; the shelf's own picture is what flies out
+    const peek = !solid || !c.show ? '' : gem ? `vein_${c.tint}${(rowOf(i) + colOf(i)) % 2}` : PEEKS[c.show] ?? '';
     src(p.peek, peek);
     const cl = p.btn.classList;
     cl.toggle('is-open', c.open);

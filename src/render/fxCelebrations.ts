@@ -9,7 +9,7 @@ import { V4_RANKS } from '../data/ranks';
 import {
   GOLDEN_MULT, RARITY_MULT, SPAWN_TIME, streakMult,
 } from '../game/balance';
-import { BANNER_HEIGHT, BANNER_TOP, SIDE_WIDTH, type Stage } from '../shared/layout';
+import { BANNER_HEIGHT, BANNER_TOP, NEWS_HEIGHT, SIDE_WIDTH, type Stage } from '../shared/layout';
 import { COIN_GOLD, EMBER, EMERALD, formatNum, GEM_TEAL, RARITY_COLOR } from '../shared/theme';
 import type {
   ActiveGeode, GameEvent, HitGrade, Layout, Point, Rarity, RockTrait, SecretId,
@@ -327,15 +327,15 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
   // streak escalation: a burst of fire that climbs to the streak badge
   if (big && STREAK_STEPS.includes(e.streak)) {
     const hot = e.streak >= 10;
-    beckon(s, anchors(s).streak, hot ? '#FF5D4D' : EMBER, hot ? 11 : 7);
+    beckon(s, anchors(s).streak, hot ? '#FFB02E' : EMBER, hot ? 11 : 7);
     for (let i = 0; i < count(s, hot ? 20 : 12); i++) {
       vfx.emit('flame', gx + rand(-r * 1.4, r * 1.4), stage.benchY + rand(-4, 12), {
         vy: rand(-260, -90), drag: 1.2, size: rand(r * 0.08, r * 0.17), life: rand(0.5, 0.95), delay: later + rand(0, 0.15),
-        color: i % 2 ? '#FF4A1F' : '#FF9A1F',
+        color: i % 2 ? '#FF8A1F' : '#FFB02E',
       });
     }
     if (hot) {
-      confetti(s, gx, gy - r, 10, -Math.PI / 2, Math.PI, ['#FF5D4D', '#FFB020', '#FFE45C']);
+      confetti(s, gx, gy - r, 10, -Math.PI / 2, Math.PI, ['#FFF3B0', '#FFB020', '#FFE45C']);
     }
   }
 }
@@ -390,10 +390,15 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
 // ---------- payouts ----------
 /** The next payout belongs to a goal that was just claimed. */
 let fromGoal = false;
+/** A purchase has the eye to itself: a goal it finished is told by its own bar alone, a moment later (hud.ts). */
+let boughtAt = -1e9;
+const afterBuy = (): boolean => performance.now() - boughtAt < 600;
 
 export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): void {
   const { stage, layout, vfx } = s;
   const { x, y, r } = stage.geode;
+  // the page of a chest or a gift has carried its prizes home itself (ui/rewardModals.ts)
+  if (e.source === 'chest' || e.source === 'daily') return;
   const coins = Math.max(0, e.coins);
   const gems = Math.max(0, e.gems);
   // the gems of an upgrade's fifth segment fly from its card (ui/upgradeShow.ts), not out of the rock
@@ -420,6 +425,10 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
   }
   // what a goal pays leaves its button: the rock had no part in it, and an upgrade often finishes one
   if (e.source === 'goal' && fromGoal) {
+    if (afterBuy()) {
+      fromGoal = false;
+      return;
+    }
     ({ x: ox, y: oy } = anchors(s).goal);
     spread = 60;
   }
@@ -517,16 +526,18 @@ export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
   let tone: Tone;
   let size: number;
   let sub = '';
+  // a low stage has only a slim band over the crown: smaller words, and a Mega's plate already counts its hits
+  const low = s.stage.news.h < NEWS_HEIGHT;
   if (g.isGolden) {
     text = 'GOLDEN!';
     tone = 'gold';
-    size = 44;
+    size = low ? 36 : 44;
     sub = `${GOLDEN_MULT}x coins`;
   } else {
     text = 'MEGA GEODE!';
     tone = 'fever';
-    size = 36;
-    sub = rarity ? `${rarity}  \u00B7  ${g.hitsNeeded} hits` : `${g.hitsNeeded} hits`;
+    size = low ? 28 : 36;
+    if (!low) sub = rarity ? `${rarity}  \u00B7  ${g.hitsNeeded} hits` : `${g.hitsNeeded} hits`;
   }
   vfx.headline.show({ text, tone, size: textSize(s, size), sub, delay, prio: P_SPAWN, life: 1 });
 }
@@ -572,6 +583,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
     // the thing you improved answers; what it gained stands on the card (upgradeShow.ts)
     case 'upgrade':
       answerUpgrade(e.kind);
+      boughtAt = performance.now();
       break;
     case 'buddy-chip': {
       const c = stage.buddies[0]!;
@@ -707,13 +719,14 @@ export function celebrate(s: Scene, e: GameEvent): void {
       break;
     }
     case 'goal-done': {
+      if (e.auto && afterBuy()) break;
       beckon(s, anchors(s).goal, EMERALD);
       s.cheer();
       break;
     }
     case 'goal-claimed': {
       const g = anchors(s).goal;
-      confetti(s, g.x, g.y + 20, 20, Math.PI / 2, Math.PI * 1.4);
+      if (!afterBuy()) confetti(s, g.x, g.y + 20, 20, Math.PI / 2, Math.PI * 1.4);
       fromGoal = true;
       break;
     }
@@ -724,13 +737,12 @@ export function celebrate(s: Scene, e: GameEvent): void {
     }
     case 'chest-opened':
     case 'daily-claimed': {
-      vfx.raysAt(x, y, r * 2.2, COIN_GOLD, 1.2);
-      vfx.ring(x, y, r * 1.6, COIN_GOLD, 0.6);
-      confetti(s, x, y, 26, -Math.PI / 2, Math.PI * 1.4);
+      // its page was the party: the rock had no part in it
       s.cheer();
       break;
     }
     case 'boost-start': {
+      if (e.onPage) break; // its page was the party
       vfx.ring(x, y, r * 1.9, COIN_GOLD, 0.7);
       vfx.ring(x, y, r * 2.2, '#FFF2A8', 0.8, 0.12);
       for (let i = 0; i < count(s, 18); i++) {

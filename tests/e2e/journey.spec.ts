@@ -6,7 +6,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { PRESTIGE_DIVISOR, TUTORIAL_DONE } from '../../src/game/balance';
-import { getTier } from '../../src/data/catalog';
+import { ERAS, getTier } from '../../src/data/catalog';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { SaveState } from '../../src/shared/types';
 
@@ -67,8 +67,14 @@ for (const [w, h, least] of [[390, 745, 5], [320, 568, 3]] as const) {
     expect(await roadHeight(page)).toBe(ROAD);
     await expect(page.getByTestId('reveal')).toHaveCount(0);
 
-    // the rest at once, then one card
+    // the rest at once: the newest bench and the egg have a page each, then one card
     await page.getByTestId('level-claim-all').click();
+    for (const name of [ERAS[2]!.name, "Pip's egg"]) {
+      await expect(page.getByTestId('road-prize')).toContainText(name, { timeout: 4_000 });
+      await expect(page.getByTestId('reveal')).toHaveCount(0);
+      await page.waitForTimeout(500);
+      await page.getByTestId('road-prize-ok').click();
+    }
     await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 4_000 });
     expect(await roadHeight(page)).toBe(ROAD);
     expect(errors).toEqual([]);
@@ -129,6 +135,28 @@ test('a finished road offers only the later prizes, and says so when two eggs ar
   await expect(page.getByTestId('reveal')).toContainText('2 eggs are in your nest', { timeout: 6_000 });
 });
 
+test('several levels at once: a skin and an egg have a page each with picture and name, the tray holds the rest', async ({ page }) => {
+  const due = [42, 43, 44, 45];
+  await boot(page, { artisanLevel: 46, claimedLevels: Array.from({ length: 45 }, (_, i) => i + 2).filter((l) => !due.includes(l)), tips: ['road-land-7', 'road-land-8'] });
+  await page.getByTestId('artisan').click();
+  await page.waitForTimeout(700);
+  await page.getByTestId('level-claim-all').click();
+  const prize = page.getByTestId('road-prize');
+  await expect(prize).toContainText('Pocket Jungle', { timeout: 6_000 });
+  await expect(prize.locator('.jl-hero-pic')).toBeVisible();
+  await expect(page.getByTestId('reveal')).toHaveCount(0);
+  await expect(page.getByTestId('road-prize-ok')).toHaveText('Use it');
+  await page.getByTestId('road-prize-ok').click();
+  await expect(prize).toContainText('egg', { timeout: 4_000 });
+  await expect(page.getByTestId('road-prize-ok')).toHaveText('Continue');
+  await page.waitForTimeout(500);
+  await page.getByTestId('road-prize-ok').click();
+  const tray = page.getByTestId('reveal');
+  await expect(tray).toContainText('coins', { timeout: 6_000 });
+  await expect(tray).not.toContainText('Jungle');
+  await expect(prize).toHaveCount(0);
+});
+
 test('Places: a tap looks, the slate says what is short, the summit leads to Prestige', async ({ page }) => {
   const errors = await boot(page, { unlockedTier: 6, selectedTier: 6, coins: 5, lifetimeCoins: 16 * PRESTIGE_DIVISOR });
   await page.getByTestId('nav-map').click();
@@ -153,3 +181,165 @@ test('Places: a tap looks, the slate says what is short, the summit leads to Pre
   await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'prestige');
   expect(errors).toEqual([]);
 });
+
+const FACTS = ['times more', 'New here', 'Titan'];
+const place3 = { coins: getTier(3).unlockCost + 5_000, unlockedTier: 2, selectedTier: 2, totalCracks: 190, tierCracks: [150, 40, 0, 0, 0, 0, 0, 0, 0] };
+async function unlock3(page: Page): Promise<void> {
+  await page.getByTestId('nav-map').click();
+  await page.waitForTimeout(700);
+  await page.getByTestId('map-node-3').click();
+  await page.getByTestId('place-go').click();
+}
+/** Notes every page that opens, and every frame in which the rock's rule line can be read over the arrival. */
+const spy = (page: Page): Promise<void> => page.evaluate(() => {
+  const seen = ((window as unknown as { seen: { reveal: number; rule: number } }).seen = { reveal: 0, rule: 0 });
+  const look = (): void => {
+    if (document.querySelector('[data-testid="reveal"]')) seen.reveal++;
+    const rule = document.querySelector<HTMLElement>('.trait-tag');
+    if (document.querySelector('[data-testid="arrival"]') && rule?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && rule.textContent) seen.rule++;
+    requestAnimationFrame(look);
+  };
+  look();
+});
+const seen = (page: Page): Promise<{ reveal: number; rule: number }> => page.evaluate(() => (window as unknown as { seen: { reveal: number; rule: number } }).seen);
+
+for (const calm of [false, true]) {
+  for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
+    test(`a new place is told once, on the way there, at ${width}x${height}${calm ? ' without motion' : ''}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      if (calm) await page.emulateMedia({ reducedMotion: 'reduce' });
+      const errors = await boot(page, place3);
+      await spy(page);
+      await unlock3(page);
+      const told = page.getByTestId('arrival').locator('.rf-chip');
+      await expect(told).toHaveText(FACTS.map((f) => new RegExp(f)));
+      await expect(told.last()).toHaveCSS('opacity', '1');
+      await page.waitForTimeout(350);
+      // whole, on the screen, and clear of the name and the way on
+      const [name, skip, ...tiles] = await page.evaluate(() => ['.tv-name p', '.tv-skip', '.tv-facts .rf-chip:nth-child(1)', '.tv-facts .rf-chip:nth-child(2)', '.tv-facts .rf-chip:nth-child(3)']
+        .map((q) => { const { left, right, top, bottom } = document.querySelector(q)!.getBoundingClientRect(); return { left, right, top, bottom }; }));
+      for (const t of tiles) {
+        expect(t.left).toBeGreaterThanOrEqual(0);
+        expect(t.right).toBeLessThanOrEqual(width);
+        expect(t.top).toBeGreaterThan(name!.bottom);
+        expect(t.bottom).toBeLessThan(skip!.top);
+      }
+      expect(await page.locator('.tv-facts .rf-chip').evaluateAll((all) => all.every((n) => n.scrollWidth <= n.clientWidth && n.querySelector('i')!.getBoundingClientRect().right <= n.getBoundingClientRect().right))).toBe(true);
+      await expect(page.getByTestId('arrival')).toHaveCount(0);
+      await page.waitForTimeout(1_200);
+      expect(await seen(page)).toEqual({ reveal: 0, rule: 0 });
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+test('the first tap on the way to a place shows what it brings, the next one goes on', async ({ page }) => {
+  await boot(page, place3);
+  await unlock3(page);
+  await page.waitForTimeout(300);
+  await page.mouse.click(195, 300);
+  await page.mouse.click(195, 300); // the same impatience
+  await page.waitForTimeout(600);
+  await expect(page.locator('.tv-facts .rf-chip').last()).toHaveCSS('opacity', '1');
+  await expect(page.getByTestId('arrival')).not.toHaveClass(/is-over/);
+  await page.mouse.click(195, 300);
+  await expect(page.getByTestId('arrival')).toHaveCount(0, { timeout: 1_200 });
+  await expect(page.getByTestId('reveal')).toHaveCount(0);
+});
+
+test('a place whose arrival was cut short by closing the game is shown again, once, and paid once', async ({ page }) => {
+  await boot(page, place3);
+  await unlock3(page);
+  await expect(page.getByTestId('arrival')).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.getByTestId('arrival').locator('.rf-chip')).toHaveText(FACTS.map((f) => new RegExp(f)));
+  await expect(page.getByTestId('arrival')).toHaveCount(0, { timeout: 12_000 });
+  const save = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as SaveState, SAVE_KEY);
+  expect([save.unlockedTier, save.selectedTier]).toEqual([3, 3]);
+  expect(save.coins).toBeLessThan(getTier(3).unlockCost);
+  await page.reload();
+  await expect(page.getByTestId('crack-btn')).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await expect(page.getByTestId('arrival')).toHaveCount(0);
+});
+
+test('an older save in a place it never saw the arrival of starts at the bench', async ({ page }) => {
+  await boot(page, { unlockedTier: 4, selectedTier: 4, totalCracks: 900 });
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId('arrival')).toHaveCount(0);
+});
+
+for (const [width, height] of [[390, 745], [320, 568]] as const) {
+  test(`the Journey opens on the place whose Titan is awake, with Fight and Travel side by side, at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    // place 1 has woken its Titan; the bench stands at place 2, whose own still sleeps
+    await boot(page, { coins: 5, unlockedTier: 2, selectedTier: 2, totalCracks: 610, tierCracks: [600, 10, 0, 0, 0, 0, 0, 0, 0] });
+    await page.getByTestId('nav-map').click();
+    await expect(page.getByTestId('place-card')).toContainText(getTier(1).place);
+    await expect(page.getByTestId('map-node-1')).toContainText('Awake');
+    await expect(page.getByTestId('map-node-1')).toBeInViewport({ ratio: 0.9 });
+    await expect(page.getByTestId('map-node-2')).not.toContainText('Awake');
+    await expect(page.getByTestId('place-go')).toHaveText('Fight');
+    await page.waitForTimeout(500);
+    const [go, travel] = [(await page.getByTestId('place-go').boundingBox())!, (await page.getByTestId('place-travel').boundingBox())!];
+    for (const b of [go, travel]) {
+      expect(b.width).toBeGreaterThanOrEqual(44);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(Math.abs(go.y - travel.y)).toBeLessThan(2);
+    expect(go.x + go.width).toBeLessThanOrEqual(width);
+    for (const id of ['place-go', 'place-travel']) expect(await page.getByTestId(id).evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
+    // a fight that was looked at no longer calls: the Journey opens where the bench stands
+    await page.getByTestId('place-go').click();
+    await expect(page.getByTestId('titan-start')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('titan-start')).toBeHidden();
+    await page.getByTestId('nav-map').click();
+    await expect(page.getByTestId('place-card')).toContainText(getTier(2).place);
+    // Travel still goes there
+    await page.waitForTimeout(500);
+    await page.getByTestId('map-node-1').click();
+    await page.getByTestId('place-travel').click();
+    await expect.poll(() => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!) as SaveState).selectedTier, SAVE_KEY)).toBe(1);
+  });
+}
+
+for (const [width, height] of [[390, 745], [320, 568]] as const) {
+  test(`the road behind keeps its prizes, their levels and a small tick at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await boot(page, { artisanLevel: 46, claimedLevels: Array.from({ length: 45 }, (_, i) => i + 2), roadExtra: { paid: [44], late: [], given: [], past: 0 }, tips: ['road-land-7', 'road-land-8', 'road-land-9'] });
+    await page.getByTestId('artisan').click();
+    await page.waitForTimeout(700);
+    const sizes: Record<string, number> = {};
+    for (const level of [45, 40, 35, 30, 25, 20, 12, 8]) {
+      await page.getByTestId('level-road').evaluate((road, up) => { road.scrollTop = road.scrollHeight - up - road.clientHeight / 2; }, 64 + 52 + (level - 1) * 104 + 136 * Math.floor(level / 8));
+      await page.waitForTimeout(120);
+      const got = await page.locator('.jl-row.is-collected').evaluateAll((rows) => rows.map((row) => {
+        const of = (q: string): DOMRect => row.querySelector(q)!.getBoundingClientRect();
+        const num = row.querySelector<HTMLElement>('.jl-num')!;
+        return {
+          level: Number((row as HTMLElement).dataset.level), kind: row.classList.contains('is-hero') ? 'hero' : row.classList.contains('is-plain') ? 'plain' : 'other',
+          prize: of('.jl-prize').width, seen: getComputedStyle(row.querySelector('.jl-prize-box')!).opacity, said: num.textContent, text: parseFloat(getComputedStyle(num).fontSize),
+          tick: of('.jl-tick').width, clash: of('.jl-tick').left < of('.jl-num').right - 0.5 && of('.jl-tick').right > of('.jl-num').left + 0.5 && of('.jl-tick').bottom > of('.jl-num').top + 8,
+          button: Math.min(of('.jl-stop').width, of('.jl-stop').height),
+        };
+      }));
+      expect(got.length).toBeGreaterThan(3);
+      for (const r of got) {
+        const at = `level ${r.level}`;
+        expect(r.said, at).toBe(String(r.level));
+        expect(r.seen, at).toBe('1');
+        expect(r.text, at).toBeGreaterThanOrEqual(11);
+        expect(r.tick, at).toBeLessThanOrEqual(24.5);
+        expect(r.clash, `${at}: the tick lies on the number`).toBe(false);
+        expect(r.button, at).toBeGreaterThanOrEqual(44);
+        sizes[r.kind] = Math.min(sizes[r.kind] ?? Infinity, r.prize);
+      }
+    }
+    expect(sizes.hero).toBeGreaterThanOrEqual(78);
+    expect(sizes.other).toBeGreaterThanOrEqual(38);
+    expect(sizes.plain).toBeGreaterThanOrEqual(32);
+    expect(sizes.plain).toBeLessThan(sizes.other!);
+  });
+}

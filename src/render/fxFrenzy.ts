@@ -116,7 +116,7 @@ const MOULDS: ReadonlyArray<{ wide(up: number): number; lean(up: number): number
     tint: '#D9480A',
   },
   {
-    wide: (up) => 1 + 0.2 * Math.min(1, up * 4) + 0.03 * Math.sin(up * 5),
+    wide: (up) => 1 + 0.06 * Math.min(1, up * 4) + 0.03 * Math.sin(up * 5),
     lean: (up) => -0.08 * up,
     tall: (at) => 0.79 + 0.15 * Math.sin(at * 2.6) - 0.05 * Math.cos(at * 6),
     tint: '#FFE873',

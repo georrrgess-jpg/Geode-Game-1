@@ -1,11 +1,12 @@
 /** Plain-language words and numbers for upgrades, ranks and rewards. */
+import { pipEggIcon, placeEggIcon, spriteHtml } from './art';
 import { eggPicture } from './egg';
-import { getHammer, getTier } from '../data/catalog';
+import { getHammer } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
 import { rewardLabel, UPGRADE_INFO } from '../data/rewards';
 import {
-  BOOST_MULT, buddyChipMax, buddyFullBonus, HAMMER_LOOK_LEVELS, hammerValueMult, MILESTONE_EVERY, MILESTONE_GEMS,
-  masteryMult, masteryStars, nextMilestone, niceCoins, POWER_SURGE_EVERY, POWER_SURGE_MULT, rarePercent, rewardCoins,
+  BOOST_MULT, crackWorth, buddyChipMax, buddyFullBonus, HAMMER_LOOK_LEVELS, MILESTONE_EVERY, MILESTONE_GEMS,
+  masteryStars, nextMilestone, POWER_SURGE_EVERY, POWER_SURGE_MULT, rarePercent, rewardCoins,
   upgradeCap,
 } from '../game/balance';
 import { spriteUrl } from '../render/sprites';
@@ -38,14 +39,17 @@ export const levelOfMax = (engine: Engine, kind: UpgradeKind): string => {
   return level > cap ? `${level}, highest` : `${level} / ${Number.isFinite(cap) ? cap : '\u221e'}`;
 };
 
-export function coinsPerCrack(engine: Engine, hammerLevel: number): number {
-  const s = engine.state();
-  const stars = masteryStars(s.tierCracks[s.selectedTier - 1] ?? 0);
-  return Math.max(
-    1,
-    niceCoins(getTier(s.selectedTier).baseValue * hammerValueMult(hammerLevel) * masteryMult(stars) * engine.coinMultiplier()),
-  );
+/** What a plain rock pays at a place, as the engine pays it: an older place takes its share of the newest one. */
+export function rockPays(engine: Engine, tier: number, hammerLevel = engine.state().hammerLevel): number {
+  const { tierCracks, unlockedTier } = engine.state();
+  const stars = (t: number): number => masteryStars(tierCracks[t - 1] ?? 0);
+  return crackWorth({
+    tier, hammerLevel, stars: stars(tier), globalMult: engine.coinMultiplier(), best: { tier: unlockedTier, stars: stars(unlockedTier) },
+  });
 }
+
+/** The same for the place the player stands in, at any Power. */
+export const coinsPerCrack = (engine: Engine, hammerLevel: number): number => rockPays(engine, engine.state().selectedTier, hammerLevel);
 
 export const secondsText = (v: number): string => `${Number(v.toFixed(2))}s`;
 export const bonusText = (v: number): string => `+${Math.round(v * 100)}%`;
@@ -208,7 +212,8 @@ export function rewardTile(x: Reward, tier: number): RewardTile {
     case 'fortune':
       return { icon: cloverIcon(), short: `+${x.amount} Fortune`, label: `+${x.amount} Fortune ${x.amount === 1 ? 'level' : 'levels'}`, hue };
     case 'buddy':
-      return { icon: buddyIcon(), short: `+${x.amount} Buddy`, label: rewardLabel(x), hue };
+      return x.amount === 1 ? { icon: pipEggIcon(), short: 'Egg', label: rewardLabel(x), hue: HUES.egg }
+        : { icon: buddyIcon(), short: `+${x.amount} Buddy`, label: rewardLabel(x), hue };
     case 'boost':
       return { icon: boostIcon(), short: `${BOOST_MULT}x · ${x.amount}`, label: rewardLabel(x), hue };
     case 'chest':
@@ -224,7 +229,7 @@ export function rewardTile(x: Reward, tier: number): RewardTile {
     case 'skin':
       return { icon: hammersIcon(), short: 'Skin', label: rewardLabel(x), hue };
     case 'egg':
-      return { icon: eggPicture(x.epic ? 'EPIC' : 'COMMON', 'ico'), short: x.epic ? 'Epic egg' : 'Egg', label: rewardLabel(x), hue: x.epic ? '#C98BFF' : hue };
+      return { icon: x.epic ? spriteHtml('nest/egg_epic', 'ico', eggPicture('EPIC', 'ico')) : placeEggIcon(), short: x.epic ? 'Epic egg' : 'Egg', label: rewardLabel(x), hue: x.epic ? '#C98BFF' : hue };
     case 'forge':
       return { icon: hammerIcon(), short: 'Forge', label: rewardLabel(x), hue };
   }

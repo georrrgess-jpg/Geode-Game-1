@@ -12,7 +12,7 @@ import { createFx, PRISM } from '../fx';
 import { starsOf } from '../stars';
 import { cardNode, dustImg, starPip } from '../uiArt';
 import { SKIN_RARITY } from '../types';
-import { canvas, EMBER, REST, restPicture, tintSeam } from './_shell';
+import { canvas, EMBER, REST, restPicture, tintSeam, insets } from './_shell';
 import { GLOW, SEAM } from './roll';
 import { tierOf, type Find, type Stage } from './stage';
 import type { ScenePlayer, VaultScene } from './types';
@@ -258,8 +258,11 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
   let geo = { w: 0, h: 0, card: 82, tray: small as HTMLCanvasElement, tx: 0, ty: 0, tw: 0, th: 0 };
   let order: Place[] = places;
   function layOut(): void {
-    const { w: W, h: H } = stage.size();
-    const wide = W > H * 1.15;
+    const { w: fullW, h: fullH } = stage.size();
+    const wide = fullW > fullH * 1.15;
+    // what the notch and the home bar leave
+    const edge = insets(content);
+    const [W, H] = [fullW - edge.l - edge.r, fullH - edge.t - edge.b];
     const rows = wide ? [5, 5] : [2, 3, 3, 2];
     const rim = wide ? 34 : 40;
     const room = (H - (wide ? 126 : H < 620 ? 158 : 190) - rim) / rows.length;

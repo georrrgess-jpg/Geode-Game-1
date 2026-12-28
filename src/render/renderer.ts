@@ -21,7 +21,7 @@ import { BuddyChips, APPROACH } from './bgChips';
 import { breakZoom, drawBlowRing, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
 import { drawBuddy } from './buddyArt';
 import { buddyMood, oldLead } from './buddyStage';
-import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
+import { drawMoodBack, drawMoodEdges, FLARE_TIME, flareAt } from './fxAtmosphere';
 import {
   celebrate, flourish, headlineSpot, onBreak, onImpact, onPayout, pokeFx, type Scene,
 } from './fxCelebrations';
@@ -39,6 +39,8 @@ import { wordBox } from './fxShowcase';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setStrain, type Strain } from './geodeRenderer';
 import { forgeStep } from '../game/forging';
 import { setForged } from './hammerDesigns';
+import { rehearse } from './rehearse';
+import { drawAside, readyAside, stepAside } from './hammerAside';
 import { drawSkinImpact, drawStageHammer, setSkinMood, setSkinTint, skinOwnsTrail, wornSkin } from '../vault/skinArt';
 import { BENCH_SECONDS, commonShare, drawLadderBench, type Bench } from '../vault/skinLadder';
 import { hammerDesign } from './hammerRenderer';
@@ -46,13 +48,13 @@ import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
   type Grip, type Posed, type SwingKeys,
 } from './hammerSwing';
-import { makeCanvas, pinDensity, rationed } from './geodeUtil';
+import { makeCanvas, pinDensity, rationed, setSpriteRoom } from './geodeUtil';
 import { tally } from './sprites';
 import { holdStones } from './fxImpact';
 import { Rehearsal, silentContext } from './rehearsal';
 import { Vfx } from './vfx';
 import { layers, stageTaken } from './layers';
-import { benchHeat, benchHop, benchLift, benchSwing } from './upgradeAnswer';
+import { benchHeat, benchHop, benchGrow, benchLift, benchPush, benchSwing } from './upgradeAnswer';
 import './fxFrenzy';
 import { drawMegaHill, megaLift, megaScale } from './fxMega';
 import './fxStreak';
@@ -169,6 +171,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let wasOpen = false;
   // mood
   let heat = 0;
+  /** Seconds left of the light a step of the streak throws round the room. */
+  let stepLight = 0;
   let feverMix = 0;
   let flameTimer = 0;
   let traitTimer = 0;
@@ -239,6 +243,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     return { type: 'split', result: { ...e.result, isMega: false, ...(soft(reveal) ? { rarity: 'COMMON' as const } : null) } };
   };
   /** The hammer of the hand, upright and still, for the frame of outlines. */
+  rehearse('hammer aside', () => {
+    if (wornSkin()) readyAside(stage, layout);
+  });
   const paintTool = (c: CanvasRenderingContext2D, x: number, y: number): void =>
     drawStageHammer(c, keysVisual!, { x, y, angle: 0, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, 0);
   const toolKey = (visual: HammerVisual): string => `${visual}|${wornSkin()}`;
@@ -476,14 +483,18 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       pose.angle = lerp(pose.angle, 0.05, tuck);
     }
     if (deniedAge < 0.4) pose.angle += Math.sin(deniedAge * 42) * 0.13 * (1 - deniedAge / 0.4);
-    if (!swinging) pose.y -= benchLift(); // Power was bought
+    if (!swinging) {
+      // Power was bought
+      pose.x -= benchPush();
+      pose.y -= benchLift();
+    }
     return pose;
   }
 
   /** The skin's own burst where the head landed. */
   function skinImpact(): void {
     ctx.save();
-    drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r * 0.6);
+    drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r * 0.6, reveal ? 1 : 0.5); // a rock that takes more blows must show its cracks
     ctx.restore();
   }
   const bench: Bench = { x: 0, y: 0, r: 0, hitX: 0, hitY: 0, benchY: 0, footX: 0, footY: 0 };
@@ -580,6 +591,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   }
 
   function apply(e: GameEvent): void {
+    if (e.type === 'streak-step') stepLight = FLARE_TIME;
     if (e.type === 'payout' && e.source === 'perk') return; // its show carries them home (fxPerk.ts)
     if (e.type === 'payout') onPayout(scene, e);
     else if (e.type === 'recut-result') lastActive = clock; // the wheel has a show of its own (fxRecut.ts)
@@ -748,7 +760,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
     } else rainTimer = 0;
     rockLife(view, step);
-    const blaze = view.feverActive ? 1 : view.streak >= 8 ? 0.9 : view.streak >= 5 ? 0.55 : 0;
+    // (a streak burns on the hammer and round the rock; the corners only catch as a step is reached)
+    const blaze = view.feverActive ? 1 : stepLight > 0 ? 0.9 : 0;
     if (blaze > 0 && !view.recut && !view.split) {
       flameTimer += step * blaze;
       while (flameTimer >= FLAME_EVERY) {
@@ -759,12 +772,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         const x = left ? rand(0, reach) : layout.width - rand(0, reach);
         vfx.emit('flame', x, stage.bar.y - rand(10, 30), {
           vy: rand(-110, -50), size: rand(6, 13), life: rand(0.45, 0.8),
-          color: view.feverActive ? '#FFA21F' : '#FF4A1F',
+          color: '#FFA21F',
         });
         if (Math.random() < 0.4) {
           vfx.emit('mote', rand(10, layout.width - 10), stage.bar.y - 30, {
             vy: rand(-150, -70), vx: rand(-22, 22), size: rand(2, 4), life: rand(0.9, 1.5),
-            color: view.feverActive ? '#FFD24A' : '#FF7A2F',
+            color: '#FFD24A',
           });
         }
       }
@@ -975,8 +988,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       setForged(forgeStep(view, view.equippedHammer));
       skinBench(k, !view.split);
-      if (near > 0) drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric, alpha: near }, clock);
-      if (near > 0) benchHeat(ctx, pose, poseLength(k, pose) * (1 - 0.32 * tuck));
+      const long = poseLength(k, pose) * (1 - 0.32 * tuck) * (view.swing && !view.swing.isAuto ? 1 : benchGrow());
+      const inHand = { ...pose, length: long, electric, alpha: near };
+      const found = !!reveal && !!view.split && !reveal.miss && !view.recut && (rankOf(reveal) >= 1 || !!reveal.twin)
+        && view.split.t > reveal.hold + beatOf(reveal).alone / 1000 - 0.06;
+      const aside = stepAside(found && !!wornSkin(), !!view.swing, clock, reduced);
+      if (near > 0) {
+        if (aside) drawAside(ctx, visual, inHand, clock, stage, layout);
+        else drawStageHammer(ctx, visual, inHand, clock);
+      }
+      if (near > 0) benchHeat(ctx, pose, long);
       // the worn skin's own burst where the head landed
       if (impactAge >= SKIN_ON_TOP && impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') skinImpact();
       // a breath before a Mythic there is only the outline of rock and hammer
@@ -1002,7 +1023,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
     // instruments stay steady
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    drawMoodEdges(ctx, stage, layout, heat, feverMix, clock, reduced);
+    drawMoodEdges(ctx, stage, layout, heat, flareAt(stepLight), feverMix, clock, reduced);
     if (!view.recut && !view.recutOffer && !taken) {
       drawTimingBar(ctx, stage.bar, view, d);
       // the find's name takes the resting meter's place, so it never hides the rock
@@ -1041,6 +1062,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       setStage(l);
       canvas.width = Math.round(l.width * l.dpr);
       canvas.height = Math.round(l.height * l.dpr);
+      setSpriteRoom(canvas.width * canvas.height);
       sizeHeldRoom();
       repaintAll = true;
       ahead = null;
@@ -1101,10 +1123,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (exit.t >= exit.life) exit = null;
       }
       revealMix = clamp(revealMix + (view.split ? dt * 30 : -dt * 6), 0, 1);
-      // nothing red burns while a great find is on show
+      // no fire burns in the room while a great find is on show
       const grand = !!view.split && !!reveal && !reveal.miss && rankOf(reveal) >= 2;
       const target = grand ? 0 : view.streak >= 8 ? 1 : view.streak >= 5 ? 0.65 : view.streak >= 3 ? 0.32 : 0;
       heat += clamp(target - heat, -dt * (grand ? 6 : 2), dt * 2.5);
+      stepLight = grand ? 0 : Math.max(0, stepLight - dt);
       feverMix += clamp((view.feverActive ? 1 : 0) - feverMix, -dt * 2.5, dt * 3);
       if (view.feverActive ? gilded > GILD_STEPS : gold > 0) gold = clamp(gold + (view.feverActive ? dt / GOLD_IN : -dt / GOLD_OUT), 0, 1);
       boostLive = view.boostCracks > 0;
@@ -1155,10 +1178,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         case 'swing':
           if (!e.isAuto) {
             lastActive = lastPlayed = clock;
-            swingFrom = lastGrip ? { x: lastGrip.x, y: lastGrip.y, angle: lastGrip.angle } : null;
+            swingFrom = lastGrip && { ...lastGrip }; // with its size, should a twirl or a bounce be cut short
             if (spinDur > 0) spinDur = 0;
             idleTwirl = false;
             impactAge = 99;
+            vfx.banner.struck();
           }
           return;
         case 'impact':
@@ -1261,7 +1285,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           exit = null;
           cam = 0;
           wasOpen = false;
-          revealMix = heat = feverMix = 0;
+          revealMix = heat = stepLight = feverMix = 0;
           punchAge = 9;
           return;
         default:

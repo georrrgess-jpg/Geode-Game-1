@@ -4,21 +4,23 @@
  */
 import { getCrystal, getTier, TIERS } from '../data/catalog';
 import { TRAITS, type TraitDef } from '../data/traits';
-import { crackWorth, masteryProgress, PRESTIGE_TIER, SHARD_BONUS } from '../game/balance';
+import { masteryProgress, PRESTIGE_TIER, SHARD_BONUS } from '../game/balance';
 import { CHAPTER_PRIZES, tickText } from '../game/chapters';
-import { hasSprite } from '../render/sprites';
+import { hasSprite, loadPack, spriteUrl } from '../render/sprites';
 import { drawGeodePreview } from '../render/geodeRenderer';
 import { formatNum } from '../shared/theme';
-import { openTitan, openTitans, titanFace, titansMet, titanSign } from '../titan/uiEntry';
+import { openTitan, openTitans, titanCalls, titanFace, titansMet, titanSign } from '../titan/uiEntry';
 import type { TitanEntry } from '../titan/types';
-import { glow, spriteImg } from './art';
+import { glow, placeEggIcon, spriteHtml, spriteImg, standIcon } from './art';
+import { rockPays } from './text';
 import { animate, button, el, reducedMotion, setClass } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
 import {
-  buddyIcon, checkIcon, coinIcon, crossIcon, crystalsIcon, hammersIcon, lockIcon, mapIcon, shardIcon, starIcon, toIcon, traitIcon, trophyIcon,
+  checkIcon, coinIcon, crossIcon, crystalsIcon, lockIcon, mapIcon, shardIcon, starIcon, toIcon, traitIcon, trophyIcon,
 } from './icons';
 import type { JourneyView } from './journey';
-import { LANDS, paintLand, paintMist } from './journeyArt';
+import { fetchClouds } from './clouds';
+import { LANDS, paintLand } from './journeyArt';
 import { bar, button as act, stateLine } from './kit';
 import './map.css';
 
@@ -57,11 +59,10 @@ const yOf = (tier: number): number => PLACES_HEIGHT - FOOT - ISLE / 2 - (tier - 
 
 /** Where the mountain begins, under the clouds of the summit. */
 const CREST = 150;
-/** The edge of the mountain at a height, with ledges; `side` -1 or 1. On a page 390 px wide. */
-const edge = (y: number, side: number): number => {
-  const half = 118 + ((y - CREST) / (PLACES_HEIGHT - CREST)) * 130;
-  return 195 + side * (half + Math.sin(y * 0.043 + side) * 9 + Math.sin(y * 0.11 + side * 2) * 5);
-};
+/** How much wider the mountain gets on each side with every px down. */
+const SLOPE = 130 / (PLACES_HEIGHT - CREST);
+/** The edge of the mountain at a height; `side` -1 or 1. On a page 390 px wide. The rocks of its flank lie over it. */
+const edge = (y: number, side: number): number => 195 + side * (118 + (y - CREST) * SLOPE);
 interface Belt { from: number; to: number; outline: string; lip: string }
 /** One belt of it: from its wavy upper lip down to a little behind the belt below. */
 function belt(n: number): Belt {
@@ -70,11 +71,7 @@ function belt(n: number): Belt {
   const to = n === 1 ? PLACES_HEIGHT : yOf(n) + STEP / 2 + 10;
   const side = (from: number, to: number, s: number): string => {
     let d = '';
-    const n = Math.max(1, Math.round(Math.abs(to - from) / 22));
-    for (let i = 0; i <= n; i++) {
-      const y = from + ((to - from) * i) / n;
-      d += `L${edge(y, s).toFixed(0)} ${y.toFixed(0)}`;
-    }
+    for (const y of [from, to]) d += `L${edge(y, s).toFixed(0)} ${y.toFixed(0)}`;
     return d;
   };
   const wave = Array.from({ length: 6 }, (_, i) => `q${i % 2 ? '10 14 ' : '16 -14 '}${((edge(from, 1) - edge(from, -1)) / 6).toFixed(1)} 0`).join('');
@@ -90,7 +87,7 @@ function mountain(): string {
   for (let n = 1; n <= COUNT; n++) {
     const { from: a, to: b, outline: d, lip } = BELTS[n - 1]!;
     const l = LANDS[n - 1]!;
-    belts = `<path d="${d}" fill="${l.ground}" stroke="#59463f" stroke-width="12" stroke-linejoin="round"/><path d="${d}" fill="url(#f)"/><path d="${lip}" fill="none" stroke="${l.hi}" stroke-width="7" stroke-linecap="round" opacity=".85"/>` + belts;
+    belts = `<path d="${d}" fill="${l.ground}" stroke="#59463f" stroke-width="4" stroke-linejoin="round"/><path d="${d}" fill="url(#f)"/><path d="${lip}" fill="none" stroke="${l.hi}" stroke-width="7" stroke-linecap="round" opacity=".85"/>` + belts;
     for (let i = 0; i < 7; i++) {
       const y = a + 24 + ((i * 37 + n * 13) % Math.max(30, b - a - 40));
       const x = edge(y, -1) + 18 + ((i * 83 + n * 41) % Math.max(20, edge(y, 1) - edge(y, -1) - 70));
@@ -102,6 +99,20 @@ function mountain(): string {
   )}")`;
 }
 let mountainUrl = '';
+
+/** The rocks of both flanks of a belt (art/clouds.py cliff), in the light of its land, and the cloud on its upper edge. */
+function flanks(b: Pick<Belt, 'from' | 'to'>, n: number): HTMLElement[] {
+  const rims = [-1, 1].map((side) => {
+    const rim = el('div', 'jp-rim');
+    rim.style.cssText = `top:${b.from - 8}px;height:${b.to - b.from + 8}px;left:${edge(b.from - 8, side) + side * 21}px;transform:${side > 0 ? 'scaleX(-1) ' : ''}skewX(${-Math.atan(SLOPE)}rad);--land:${LANDS[n - 1]!.hi};background-position-y:${n * -115}px;-webkit-mask-position-y:${n * -115}px;mask-position-y:${n * -115}px`;
+    return rim;
+  });
+  if (n === COUNT) return rims;
+  const wide = edge(b.from, 1) - edge(b.from, -1) + 96;
+  const cloud = el('div', `jp-cloud k${n % 2}`);
+  cloud.style.cssText = `top:${b.from - 46}px;left:${195 - wide / 2}px;width:${wide}px${n % 4 > 1 ? ';scale:-1 1' : ''}`;
+  return [...rims, cloud];
+}
 
 /** The summit until its render is here: snow, and a great shell half open with light in it. */
 const PEAK_SVG = `<svg class="jp-peak-pic" viewBox="0 0 390 236" aria-hidden="true"><defs><linearGradient id="jp-snow" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#d5ecfa"/><stop offset="1" stop-color="#7fa3cf"/></linearGradient><linearGradient id="jp-shell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8924a"/><stop offset=".5" stop-color="#8a4c20"/><stop offset="1" stop-color="#3f2010"/></linearGradient><radialGradient id="jp-heart" cx=".5" cy=".6"><stop offset="0" stop-color="#fffbe0"/><stop offset=".4" stop-color="#ffd23f"/><stop offset="1" stop-color="#f5761f"/></radialGradient><radialGradient id="jp-halo"><stop offset="0" stop-color="#fff3b0" stop-opacity=".95"/><stop offset="1" stop-color="#ffd23f" stop-opacity="0"/></radialGradient></defs>
@@ -131,15 +142,15 @@ export function createPlaces(ctx: SheetContext): JourneyView {
   }) : [];
   for (const b of [...belts].reverse()) {
     hill.append(b.box);
-    // cloud lies where one land ends and the next begins
-    if (b.n < COUNT) {
-      const mist = el('div', 'jp-cloud');
-      mist.style.top = `${b.from - 21}px`;
-      paintMist(mist);
-      if (b.n % 2) mist.style.scale = '-1 1';
-      hill.append(mist);
-    }
+    hill.append(...flanks(b, b.n));
   }
+  fetchClouds();
+  void loadPack('land-cloud').then(() => {
+    for (const part of ['cliff', 'rim', 'strip1', 'strip2']) {
+      const url = spriteUrl(`land/cloud_${part}`);
+      if (url) hill.style.setProperty(`--${part}`, `url("${url}")`);
+    }
+  });
   /** Only the lands near the window are fetched. */
   const paintNear = (): void => {
     for (const b of belts) {
@@ -190,7 +201,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     const stars = open ? masteryProgress(s.tierCracks[tier - 1] ?? 0).stars : 0;
     const titan = open ? titanAt(tier) : null;
     const b = button(`jp-isle ${here ? 'is-here' : open ? 'is-open' : next ? 'is-next' : 'is-far'}`, '', `map-node-${tier}`, () => pick(tier));
-    b.setAttribute('aria-label', `${t.place}${here ? ', you are here' : open ? `, ${stars} of 5 stars` : next ? ', the next place' : ', still ahead'}`);
+    b.setAttribute('aria-label', `${t.place}${here ? ', you are here' : open ? `, ${stars} of 5 stars` : next ? ', the next place' : ', still ahead'}${awake(titan) ? ', its Titan is awake' : ''}`);
     b.append(el('i', 'jp-shade'));
     if (next) {
       b.append(el('span', 'jp-ring', `<svg viewBox="0 0 100 60" aria-hidden="true"><ellipse cx="50" cy="30" rx="46" ry="26" pathLength="100"/><ellipse class="r-fill" cx="50" cy="30" rx="46" ry="26" pathLength="100"/></svg>`));
@@ -209,7 +220,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     if (!open && !next) b.append(el('span', 'jp-mist', `<i></i><i></i><em>${NEW_HERE[tier]!.icon()}</em>`));
     if (titan && (titan.rank || awake(titan))) {
       const up = awake(titan);
-      b.append(el('span', `jp-medal${titan.rank ? ' is-won' : ''}${up ? ' is-awake' : ''}`, up ? '!' : 'I'.repeat(titan.rank)));
+      b.append(el('span', `jp-medal${titan.rank ? ' is-won' : ''}${up ? ' is-awake' : ''}`, up ? 'Awake' : 'I'.repeat(titan.rank)));
     }
     const label = el('span', 'jp-label', '<b></b>');
     label.querySelector('b')!.textContent = t.place;
@@ -334,13 +345,15 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       const ticks = button('jp-ticks', ch.ticks.map((k) => `<i class="${k.done ? 'is-done' : ''}">${tickIcon(k.id, tier)}${k.id.endsWith('3') ? '<em>III</em>' : ''}</i>`).join(''), 'place-chapter', () => showPanel('chapter'));
       ticks.setAttribute('aria-label', `Chapter: ${ch.done} of 5 done. What they are.`);
       foot.append(ticks);
-      if (here && awake(titan)) foot.append(act({ kind: 'go', label: 'Fight', testid: 'place-go', onClick: () => openTitan(tier) }));
-      else if (here) foot.append(stateLine('You are here'));
-      else {
-        foot.append(act({ kind: 'go', label: 'Travel', testid: 'place-go', onClick: () => {
-          if (engine.selectTier(tier)) sound.ui('tap'); // the trip closes the page itself
-        } }));
-      }
+      const travel = (): void => {
+        if (engine.selectTier(tier)) sound.ui('tap'); // the trip closes the page itself
+      };
+      if (awake(titan)) {
+        setClass(foot, 'has-two', !here);
+        if (!here) foot.append(act({ kind: 'later', label: 'Travel', testid: 'place-travel', onClick: travel }));
+        foot.append(act({ kind: 'go', label: 'Fight', testid: 'place-go', onClick: () => openTitan(tier) }));
+      } else if (here) foot.append(stateLine('You are here'));
+      else foot.append(act({ kind: 'go', label: 'Travel', testid: 'place-go', onClick: travel }));
     } else if (next && cost !== null) {
       const short = cost - s.coins;
       // (no second bar: the one under the goal bar tells the way)
@@ -395,11 +408,10 @@ export function createPlaces(ctx: SheetContext): JourneyView {
         body.append(row);
       }
       const prizes = CHAPTER_PRIZES.map((p) => `<p class="${ch.done >= p.at ? 'is-done' : ''}">${ch.done >= p.at ? checkIcon() : `<b>${p.at}</b>`}${
-        p.trophy ? `${trophyIcon()}<span>Trophy for your bench</span>` : `${hammersIcon()}${buddyIcon()}<span>Hammer stand and a place egg</span>`}</p>`).join('');
+        p.trophy ? `${trophyIcon()}<span>Trophy for your bench</span>` : `${standIcon()}${placeEggIcon()}<span>Hammer stand and a place egg</span>`}</p>`).join('');
       body.append(el('div', 'jp-prizes', prizes));
     } else {
-      const best = { tier: s.unlockedTier, stars: masteryProgress(s.tierCracks[s.unlockedTier - 1] ?? 0).stars };
-      const worth = crackWorth({ tier, hammerLevel: s.hammerLevel, stars: masteryProgress(s.tierCracks[tier - 1] ?? 0).stars, globalMult: engine.coinMultiplier(), best });
+      const worth = rockPays(engine, tier);
       body.append(el('p', 'jp-pays', `${coinIcon()}<span>A rock here pays <b>${formatNum(worth)}</b></span>`));
       const finds = el('div', 'jp-finds');
       for (const id of t.crystalIds) {
@@ -494,11 +506,13 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       hidePanel();
       asked = false;
       const p = price();
-      // you stand in the middle; the card already speaks of the next place once it can be opened
-      picked = tier ?? (p !== null && s.coins >= p ? s.unlockedTier + 1 : s.selectedTier);
+      // you stand in the middle; the card already speaks of the next place once it can be opened, or a Titan calls
+      const opens = p !== null && s.coins >= p;
+      const calls = opens ? null : titanCalls(engine);
+      picked = tier ?? calls ?? (opens ? s.unlockedTier + 1 : s.selectedTier);
       if (!measure()) return;
       patch();
-      scroller.scrollTop = yOf(tier ?? s.selectedTier) - high / 2;
+      scroller.scrollTop = yOf(tier ?? calls ?? s.selectedTier) - high / 2;
       paintNear();
     },
   };
@@ -545,7 +559,7 @@ export const prestigeSheet: SheetFactory = (ctx) => {
       card.append(
         hasSprite('land/peak') ? spriteImg('land/peak', 'pr-peak') : el('span', 'pr-peak', PEAK_SVG),
         info.unlocked
-          ? el('div', 'pr-shards', `<b>${shardIcon()}+${formatNum(info.shards)}</b><span>Star ${info.shards === 1 ? 'Shard' : 'Shards'} for you</span>`)
+          ? el('div', 'pr-shards', `<b>${spriteHtml('land/shard', 'pr-star', shardIcon())}+${formatNum(info.shards)}</b><span>Star ${info.shards === 1 ? 'Shard' : 'Shards'} for you</span>`)
           : el('div', 'pr-shards is-locked', `<b>${lockIcon()}</b><span>Unlock ${getTier(PRESTIGE_TIER).place} first</span>`),
       );
       root.appendChild(card);

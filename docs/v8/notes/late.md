@@ -48,3 +48,12 @@ Not done, for somebody else:
 - Forging shows its price before what it brings.
 - "Fortune, 0 of 10 stars" is explained nowhere on the bench.
 - The hour before the seventh place is slow: Power costs much and adds little.
+
+## Leaving the app, and travelling with a touched rock (C3 and C4 of round2.md)
+- Hidden, the game stands still: a crystal on offer, the Re-cut wheel and a Gold Fever go on at the return. The saved copy counts them as paid
+  (coins, gems, experience, records, the coin goal), the running game does not, so a killed tab loses nothing and a return pays once.
+  Away for five minutes or more, they are sold and paid at the return (`AWAY_MS` in `src/game/engine.ts`).
+- A Mega or armoured rock with blows on it, or a rock under a falling hammer, moves to the new place: place, look, stars and crystal change;
+  number, seed, blows, trait, pattern and rarity stay. An armoured rock keeps its armour where such rocks are not found otherwise.
+- `tests/fever.test.ts` expected the Fever to end when the page is hidden. It now expects the coins in the save and after a new start.
+- Tests: `tests/away.test.ts` (short, long and no return, a second tab, travel after each blow).

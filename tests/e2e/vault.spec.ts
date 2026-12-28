@@ -428,3 +428,84 @@ for (const [rarity, seconds] of [['CELESTIAL', 3], ['PRIMORDIAL', 4.5]] as const
     expect(most, 'screens painted in one frame').toBeLessThan(4.5);
   });
 }
+
+test('no Celestial copy makes a canvas during its show, whichever skin it is', async ({ page }) => {
+  test.setTimeout(240_000);
+  const made = await watchCanvases(page);
+  await page.setViewportSize({ width: 390, height: 745 });
+  await open(page, ownAll(() => 2, null), { tips: SEEN });
+  const nine = SKINS.filter((s) => s.rarity === (process.env.COPY_OF ?? 'CELESTIAL')).map((s) => s.id);
+  for (const [i, id] of nine.entries()) {
+    await page.evaluate((s) => window.__GEODE_DEBUG__!.forceSkin(s), id);
+    await press(page.getByTestId(i ? 'vault-again' : 'vault-open-1'));
+    await page.waitForTimeout(900);
+    await made.start();
+    await expect(page.getByTestId('vault-done')).toBeVisible({ timeout: 30_000 });
+    expect.soft(await made.list(), id).toEqual([]);
+    await page.evaluate(() => {
+      const seen = (window as unknown as { __opened: { on: boolean; made: string[] } }).__opened;
+      seen.on = false;
+      seen.made = [];
+    });
+  }
+});
+
+test('with ten keys Open 10 is the green button, and Open again never shows the page in between', async ({ page }) => {
+  await open(page, { keys: 11 }, { tips: SEEN });
+  await expect(page.getByTestId('vault-open-10')).toHaveClass(/kb-go/);
+  await expect(page.getByTestId('vault-open-1')).toHaveClass(/is-wood/);
+  await expect(page.getByTestId('vault-open-1')).not.toHaveClass(/kb-go|kb-later/);
+  await press(page.getByTestId('vault-open-1'));
+  await press(page.getByTestId('vault-skip'));
+  await expect(page.getByTestId('vault-again')).toBeVisible();
+  await page.waitForTimeout(400);
+  const seen = await page.evaluate(() => new Promise<{ page: number; shows: number }>((done) => {
+    const body = document.querySelector('.vs-body')!;
+    const out = { page: 0, shows: 0 };
+    const from = performance.now();
+    document.querySelector<HTMLElement>('[data-testid="vault-again"]')!.click();
+    const look = (): void => {
+      if (getComputedStyle(body).visibility !== 'hidden') out.page++;
+      out.shows = document.querySelectorAll('.vo').length;
+      if (performance.now() - from < 900) requestAnimationFrame(look);
+      else done(out);
+    };
+    requestAnimationFrame(look);
+  }));
+  expect(seen).toEqual({ page: 0, shows: 1 });
+  await press(page.getByTestId('vault-skip'));
+  await press(page.getByTestId('vault-done'));
+  await expect(page.getByTestId('vault-open-1')).toHaveClass(/kb-go/); // nine keys: the one green button again
+});
+
+for (const [name, width, height, top, right, bottom, left] of [['portrait', 390, 844, 47, 0, 34, 0], ['landscape', 844, 390, 0, 47, 21, 47], ['a low screen', 375, 667, 20, 0, 34, 0]] as const) {
+  test(`the notch and the home bar cover nothing of an opening: ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top, right, bottom, left } } as never);
+    await open(page, { keys: 25 }, { tips: SEEN });
+    const under = (): Promise<string[]> => page.evaluate(([t, r, b, l]) => {
+      const all = [...document.querySelectorAll<HTMLElement>('.vo .vo-btn, .vo .vo-skip, .vo .vo-hint, .vo .vo-text > *, .vo .vo-total, .vo .vo-slot, .vo .vo-ten-title')].filter((e) => e.getClientRects().length);
+      const box = (e: Element): DOMRect => e.getBoundingClientRect();
+      const buttons = all.filter((e) => e.matches('.vo-btn'));
+      return [
+        ...(getComputedStyle(document.querySelector('.vo')!).getPropertyValue('--in-b').trim() === `${b}px` ? [] : ['the insets are not set']),
+        ...all.filter((e) => box(e).top < t! || box(e).left < l! || box(e).right > innerWidth - r! || box(e).bottom > innerHeight - b!).map((e) => `${e.className} is covered`),
+        ...all.filter((e) => e.closest('.vo-text, .vo-slot, .vo-total') && buttons.some((k) => box(k).top < box(e).bottom && box(k).left < box(e).right && box(k).right > box(e).left)).map((e) => `${e.className} meets a button`),
+      ];
+    }, [top, right, bottom, left] as const);
+    await press(page.getByTestId('vault-open-1'));
+    await expect(page.getByTestId('vault-skip')).toBeVisible();
+    expect(await under()).toEqual([]);
+    await press(page.getByTestId('vault-skip'));
+    await expect(page.getByTestId('vault-again')).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await under()).toEqual([]);
+    await press(page.getByTestId('vault-done'));
+    await press(page.getByTestId('vault-open-10'));
+    await press(page.getByTestId('vault-skip'));
+    await expect(page.getByTestId('vault-done')).toBeVisible();
+    await page.waitForTimeout(900);
+    expect(await under()).toEqual([]);
+  });
+}

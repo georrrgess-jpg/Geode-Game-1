@@ -24,6 +24,8 @@ export interface DockHooks {
   /** The page of the buddies: where the Buddy card leads once there is nothing more to buy on it. */
   buddies(fromKeyboard: boolean): void;
   nav(key: NavKey, fromKeyboard: boolean): void;
+  /** A key still under its lid was tapped. */
+  lid(key: NavKey, icon: string, label: string): void;
   /** Where the coins come from when you spend them. */
   coinIcon: Element;
   coinPill: HTMLElement;
@@ -101,10 +103,23 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     sound.ui('denied');
   };
 
+  /** What the next Fortune star costs; null while there are levels left, or no star to have. */
+  const starPrice = (kind: UpgradeKind): number | null => {
+    if (kind !== 'luck' || !atLimit(engine, kind)) return null;
+    const { open, cost } = engine.fortuneStars();
+    return open ? cost : null;
+  };
+
   /** One purchase. False ends a held repeat: too poor, maxed, or a milestone worth stopping for. */
   const purchase = (kind: UpgradeKind): boolean => {
     const level = upgradeLevel(engine, kind);
     const card = cards[kind];
+    const star = starPrice(kind);
+    if (star !== null) {
+      // one star at a time: they cost minutes of play
+      if (engine.state().coins < star || !engine.buyFortuneStar()) deny(card);
+      return false;
+    }
     if (atLimit(engine, kind)) {
       // nothing to pay here: the sheet knows what comes next
       hooks.info(kind, false);
@@ -144,7 +159,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     buy.type = 'button';
     pressable(buy);
     holdToBuy(buy, () => purchase(kind));
-    card.append(info, el('i', 'up-halo'), buy, el('i', 'up-go'));
+    card.append(info, el('i', 'up-halo'), el('i', 'up-heat', '<i></i>'), buy, el('i', 'up-go'));
     cardsRow.appendChild(card);
     cards[kind] = {
       node: card,
@@ -152,6 +167,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       info,
       pic: info.querySelector('.up-ico')!,
       picName: '',
+      name: info.querySelector('.up-name')!,
       level: info.querySelector('.up-lv')!,
       effect: info.querySelector('.up-effect')!,
       vals: info.querySelector('.up-vals')!,
@@ -208,13 +224,14 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
   let objective: Element | null = null;
   const syncCards = (view: RenderView): void => {
     const coins = engine.state().coins;
-    const costs = engine.costs();
+    const stars = starPrice('luck');
+    const costs = stars === null ? engine.costs() : { ...engine.costs(), luck: stars };
     // one thing on the screen calls at a time: the objective when it can be acted on, else the cheapest card in reach
     let best: UpgradeKind | null = null;
     objective ??= root.querySelector('.objective');
     if (!objective?.classList.contains('is-act')) {
       for (const kind of UPGRADE_KINDS) {
-        if (costs[kind] <= coins && upgradeLevel(engine, kind) < engine.upgradeLimit(kind).cap && (!best || costs[kind] < costs[best])) best = kind;
+        if (costs[kind] <= coins && (stars !== null && kind === 'luck' || !atLimit(engine, kind)) && (!best || costs[kind] < costs[best])) best = kind;
       }
     }
     for (const kind of UPGRADE_KINDS) {
@@ -222,7 +239,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       setClass(card.node, 'is-best', kind === best);
       const t = upgradeText(engine, kind);
       const limit = engine.upgradeLimit(kind);
-      const maxed = t.level >= limit.cap;
+      const star = kind === 'luck' && stars !== null;
+      const maxed = t.level >= limit.cap && !star;
       const price = costs[kind];
       const can = !maxed && coins >= price;
       const ratio = (maxed ? 1 : Math.min(1, coins / Math.max(1, price))).toFixed(2);
@@ -238,14 +256,16 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
         card.pic.replaceChildren(pic.includes('+') ? malletPicture(t.level, 'up-img') : spriteImg(pic, 'up-img', UPGRADE_LOOK[kind].icon()));
       }
       const beyond = maxed ? after(kind, limit.rankCap ? limit.nextCapLevel : null) : '';
-      const sig = `${card.full}|${beyond}|${t.level}|${t.now}|${t.next}|${price}|${can}|${limit.cap}|${limit.nextCapLevel}`;
+      const sig = `${card.full}|${beyond}|${star && engine.fortuneStars().stars}|${t.level}|${t.now}|${t.next}|${price}|${can}|${limit.cap}|${limit.nextCapLevel}`;
       if (sig === card.cache) continue;
       card.cache = sig;
       setClass(card.node, 'can-buy', can);
       setClass(card.node, 'is-max', maxed);
       setClass(card.node, 'is-new', t.level === 0);
       setText(card.level, t.level === 0 ? 'New' : `Lv ${t.level}`);
-      setText(card.effect, t.effect);
+      const { stars: have, max: most } = engine.fortuneStars();
+      setClass(card.node, 'is-star', star);
+      setText(card.effect, star ? `${have} of ${most} stars` : t.effect);
       // what you have, small; what the next coin buys, big
       card.vals.innerHTML = t.next === null ? `<b>${t.now}</b>` : `<span>${t.now}</span>${toIcon('to')}<b>${t.next}</b>`;
       const wide = t.now.length + (t.next?.length ?? 0);
@@ -257,14 +277,14 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       // one purchase away from the next big step
       setClass(card.pips, 'is-close', !maxed && !card.full && t.pips >= MILESTONE_EVERY - 1);
       card.price.innerHTML = maxed ? beyond
-        : `${coinIcon()}<b>${formatNum(price)}</b>`;
+        : `${star ? starIcon() : coinIcon()}<b>${formatNum(price)}</b>`;
       card.info.setAttribute(
         'aria-label',
         `${t.name}, level ${t.level}${Number.isFinite(limit.cap) ? ` of ${limit.cap}` : ''}. ${t.effect}: ${t.now}${t.next ? `, next ${t.next}` : ''}. Details.`,
       );
       card.buy.setAttribute(
         'aria-label',
-        maxed ? `${t.name} is at its maximum` : `Upgrade ${t.name} for ${formatNum(price)} coins${can ? '' : ', not enough coins yet'}. Hold to buy more.`,
+        maxed ? `${t.name} is at its maximum` : star ? `Fortune star ${have + 1} of ${most} for ${formatNum(price)} coins${can ? '' : ', not enough coins yet'}.` : `Upgrade ${t.name} for ${formatNum(price)} coins${can ? '' : ', not enough coins yet'}. Hold to buy more.`,
       );
     }
   };
@@ -511,6 +531,19 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     navNodes[n.key] = b;
     nav.appendChild(b);
   }
+
+  // the keys under a lid take no taps themselves: the row does it for them
+  nav.addEventListener('click', (ev) => {
+    if (ev.target !== nav) return;
+    const under = NAV.find(({ key }) => {
+      const r = navNodes[key].getBoundingClientRect();
+      return ev.clientX >= r.left && ev.clientX <= r.right && getComputedStyle(navNodes[key]).visibility === 'hidden';
+    });
+    if (!under) return;
+    shake(navNodes[under.key]);
+    sound.ui('tap');
+    hooks.lid(under.key, under.icon, under.label);
+  });
 
   node.append(cardsRow, crack, nav);
 

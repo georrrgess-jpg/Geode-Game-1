@@ -432,7 +432,7 @@ export type GameEvent =
   | { type: 'chest-opened'; rewards: Reward[] }
   | { type: 'daily-ready'; day: number }
   | { type: 'daily-claimed'; day: number; rewards: Reward[] }
-  | { type: 'boost-start'; cracks: number }
+  | { type: 'boost-start'; cracks: number; /** Out of a chest or a gift, whose page has shown it. */ onPage?: true }
   | { type: 'boost-end' }
   | { type: 'milestone'; kind: UpgradeKind; level: number; gems: number }
   // ---- v3 ----
@@ -570,7 +570,8 @@ export interface RenderView {
   /** t = seconds since the final impact; duration = when the next rock comes (unless a re-cut is offered). */
   split: { t: number; result: CrackResult; duration: number } | null;
   recut: RecutDial | null;
-  recutOffer: { value: number; timeLeft: number; duration: number } | null;
+  /** `waits`: the first offer of a save, which shows no clock and has plenty of time. */
+  recutOffer: { value: number; timeLeft: number; duration: number; waits?: boolean } | null;
   hammerLevel: number;
   luckLevel: number;
   chiselLevel: number;
@@ -833,7 +834,7 @@ export type UiSound =
   | 'skinCommon' | 'skinRare' | 'skinEpic' | 'skinLegendary' | 'skinCelestial'
   | 'mineHit' | 'mineBreak' | 'mineFind' | 'mineStairs' | 'mineBoss'
   | 'titanIntro' | 'titanSpot' | 'titanPerfect' | 'titanGood' | 'titanGlance' | 'titanTrap' | 'titanPhase'
-  | 'titanBreak' | 'titanHeld' | 'titanPrize'
+  | 'titanBreak' | 'titanHeld' | 'titanPrize' | 'titanWake'
   | 'radiantHush' | 'radiantChime' | 'moleRoll' | 'moleCatch'
   | 'buddyPick' | 'highFive' | 'passClaim' | 'arrival' | 'bossEnter' | 'bossPhase' | 'bossDown'
   | 'perkFull' | 'perkSpend' | 'ruleHit' | 'rulePiece' | 'starLand' | 'cardFlip' | 'sealStep'
@@ -843,7 +844,7 @@ export type UiSound =
   | 'duelWindup' | 'duelParry' | 'duelPerfect' | 'duelDodge' | 'duelHold' | 'duelStrike' | 'duelHurt' | 'duelArmour'
   | 'duelFinish' | 'duelLaugh'
   | 'hammerForged' | 'learn' | 'learnMaster' | 'roadStep' | 'roadStamp' | 'tabTick' | 'countUp' | 'padlock' | 'parcel'
-  | 'pageTurn' | 'placeSeal';
+  | 'pageTurn' | 'placeSeal' | 'recutOffer';
 
 export interface SoundSystem {
   /** Attach the capture-phase pointerdown/keydown listeners that create and resume the AudioContext. */

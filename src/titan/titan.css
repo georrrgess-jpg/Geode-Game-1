@@ -162,7 +162,11 @@
 .tt-card-face { position: relative; }
 .tt-card-face::before { content: ''; position: absolute; inset: -14% -34%; background: radial-gradient(closest-side, var(--light), transparent); opacity: 0.4; }
 .tt-portrait { position: relative; display: block; overflow: hidden; border-radius: 50%; background: center 46% / 82% no-repeat; background-color: #2a120a; box-shadow: 0 0 0 3px var(--line), 0 0 0 9px #e9a536, 0 0 0 10px #fff0b4, 0 0 0 12px var(--line); }
-.tt-portrait canvas { display: block; background: radial-gradient(circle at 50% 45%, #a8481c, #2a120a 72%); width: 100%; height: 100%; }
+.tt-portrait canvas { display: block; background: radial-gradient(circle at 50% 45%, #a8481c, #2a120a 72%); width: 100%; height: 100%; transition: opacity 0.2s; }
+.tt-portrait > i { position: absolute; top: 50%; left: 38%; width: 11%; height: 8%; translate: -50% -50%; border-radius: 50%; background: #ffe14d; box-shadow: 0 0 8px 3px rgba(255, 150, 30, 0.9); opacity: 0; transition: opacity 0.2s; }
+.tt-portrait > i + i { left: 62%; }
+.tt-portrait.is-waiting canvas { opacity: 0; }
+.tt-portrait.is-waiting > i { opacity: 1; }
 .tt-facts { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: 400px; }
 .tt-trick { max-width: 330px; font: 800 16px/1.3 var(--body); text-align: center; text-wrap: balance; }
 .tt-plates { display: flex; gap: 10px; width: 100%; }
@@ -327,6 +331,7 @@
   box-shadow: 0 0 0 2px var(--hue), 0 0 0 3.5px var(--line), 0 0 18px 6px var(--light);
 }
 .tt-wake-face { flex: none; width: 38px; }
+.tt-wake-face.is-off { position: absolute; pointer-events: none; }
 .tt-wake-words { display: flex; flex-direction: column; min-width: 0; }
 .tt-wake-words b { font: 400 clamp(13px, 4cqw, 18px)/1 var(--display); color: #fff3cf; text-shadow: var(--outline-sm); text-wrap: balance; }
 .tt-wake-words small { font: 800 11px/1.15 var(--body); color: var(--hue); white-space: nowrap; }
@@ -349,8 +354,17 @@
   .tt-wake .tt-face i, .obj-ico .tt-face i { animation: none; }
 }
 
+/* a hair over 44: on a page that slides in, 44 measures 43.99998 */
+#hud .tt-card [data-testid='titan-all'], #hud .tt-win [data-testid='titan-card-goon'] { min-height: 46px; }
+
+/* tapped, and his pictures are still on their way: the button stays down */
+#hud .tt-screen .kb-go[aria-busy='true'] { translate: 0 3px; filter: saturate(0.6) brightness(0.86); }
+#hud .tt-screen .kb-go[aria-busy='true'] b { animation: tt-wait 0.9s ease-in-out infinite alternate; }
+@keyframes tt-wait { from { opacity: 1; } to { opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { #hud .tt-screen .kb-go[aria-busy='true'] b { animation: none; } }
+
 /* on the cream of the card */
-#hud .tt-win [data-testid='titan-card-goon'] { min-height: 44px; margin: 0; color: #7a3a12; text-shadow: none; }
+#hud .tt-win [data-testid='titan-card-goon'] { margin: 0; color: #7a3a12; text-shadow: none; }
 
 /* ---------- the hall: today's one, all eight, what the stars bring ---------- */
 .th-page { color: var(--cream); }

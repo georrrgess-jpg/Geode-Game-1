@@ -220,6 +220,7 @@
 .vd-sure .vg { width: 18px; height: 18px; }
 .vd-opens { display: flex; gap: 12px; width: 100%; max-width: 380px; padding-bottom: 5px; }
 #hud .vd-opens .kb { flex: 1 1 0; min-height: 60px; padding-inline: 8px; }
+#hud .vd-opens .is-wood { --edge: #3a1c0b; background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 32%), linear-gradient(180deg, #9a5a2a, #6f3a18); color: #fff; text-shadow: var(--outline-sm); }
 #hud .vd-opens .kb[hidden] { display: none; }
 .vd-opens .kb-line { flex-wrap: wrap; gap: 0 8px; }
 .vd-opens .kb-price { font: 800 13px/1.2 var(--body); }
@@ -290,7 +291,7 @@
 .vk-tools { display: flex; gap: 6px; width: 100%; }
 #hud .vk-tool { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 44px; max-width: 78px; min-height: 46px; padding: 3px 2px 4px; border-radius: 12px; background: linear-gradient(180deg, #8d5128, #5c2f17); box-shadow: inset 0 1.5px 0 rgba(255, 224, 170, 0.4), 0 0 0 1.5px var(--line), 0 3px 0 1.5px #2a130c; color: var(--cream); }
 .vk-tool .ico { width: 21px; height: 21px; }
-.vk-tool small { font-size: 11px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.vk-tool small { font-size: 11px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
 .vk-tool path[d^='M12 21'] { fill: rgba(24, 9, 2, 0.5); stroke: #ffd9c0; stroke-width: 1.8; }
 .vk-tool[aria-pressed='true'] path[d^='M12 21'] { fill: #ff4d5e; stroke: #ffe3d2; }
 #hud .vk-tool[aria-pressed='true'] { background: linear-gradient(180deg, #b0702f, #84471d); box-shadow: inset 0 0 0 1.5px var(--brass-mid), 0 0 0 1.5px var(--line), 0 3px 0 1.5px #2a130c; }
@@ -323,10 +324,13 @@
 .vk-head > span { color: #ffe7bd; font: 800 13px/1 var(--body); }
 .vk-head > i { flex: 1; max-width: 120px; height: 6px; margin-left: auto; overflow: hidden; border-radius: 3px; background: rgba(24, 9, 2, 0.7); }
 .vk-head u { display: block; height: 100%; transform-origin: left center; border-radius: 3px; background: var(--mid); }
-.vk-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; padding: 9px 0 15px; }
+.vk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px 16px; padding: 11px 0 14px; }
 /* the wings of a picture reach over the edge of the page: they are not to make the list any wider */
 .vk-grid { --side: 12px; overflow-x: clip; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); }
-#hud .vk-card { position: relative; display: block; padding: 0; border-radius: 12px; }
+#hud .vk-card { --name: 20px; position: relative; display: block; padding: 0 0 var(--name); border-radius: 12px; }
+/* the name on one line; it may use half of the gap on both sides */
+.vk-name { position: absolute; left: -7px; right: -7px; bottom: 0; overflow: hidden; color: #ffe7bd; font: 800 12px/15px var(--body); letter-spacing: -0.02em; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.vk-card.is-locked .vk-name { color: color-mix(in srgb, var(--rar) 45%, #e9cfa8); }
 .vk-card .vc-face { overflow: visible; }
 .vk-card.is-plain .vc-pic { left: 12%; top: 13%; width: 76%; height: 74%; }
 /* the chosen one is lifted out of its row */
@@ -334,26 +338,38 @@
 .vk-card.is-selected::before { opacity: 1; background: none; box-shadow: 0 0 0 3px #ffe27a, 0 0 12px 3px rgba(255, 190, 60, 0.7); }
 .vk-card.r-primordial { z-index: 1; }
 /* the rarest family has a shelf of its own: three across, larger than any other card */
-.vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; padding: 15px 9px 24px; }
+/* its buttons are as wide as their column, for the longest name of all */
+.vk-list > .r-primordial > .vk-grid { gap: 20px 0; padding: 15px 3px 14px; }
+#hud .vk-list > .r-primordial .vk-card { --name: 27px; padding-inline: 10px; }
+.vk-list > .r-primordial .vk-name { left: 0; right: 0; }
+.vk-list > .r-primordial .vk-card::before { inset-inline: 5px; }
+.vk-list > .r-primordial .vk-loved { left: 7px; }
+.vk-list > .r-primordial :is(.vk-in, .vk-new) { right: 6px; }
+/* at hand: slim cards, two across, the name beside the picture */
+.vk-grid.is-hand { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; padding-block: 9px 12px; }
+#hud .is-hand > .vk-card { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: 9px; padding: 3px 8px 3px 3px; background: rgba(24, 9, 2, 0.35); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 170, 0.18); text-align: left; }
+.is-hand > .vk-card .vk-name { position: static; font-size: 13px; text-align: left; white-space: normal; }
+.is-hand > .vk-card .vk-pips { left: 3px; right: auto; bottom: 6px; width: 50px; gap: 1px; }
+.is-hand > .vk-card .vk-pips i { width: 7px; height: 7px; }
 /* a Primordial lights its neighbours */
 .vk-card.r-primordial .vc-face::before { content: ''; position: absolute; inset: -14%; background: radial-gradient(closest-side, rgba(255, 110, 40, 0.75) 62%, transparent); }
-/* missing: its own shape in the dark, with a rim in the colour of its rarity */
-.vk-card.is-locked .vc-bg { filter: none; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--mid) 34%, #1d0f09), #140a06 86%); }
-/* still behind glass, but one sees what is worth having */
-.vk-card.is-locked .vc-pic { opacity: 1; filter: saturate(0.55) brightness(0.46); }
-.vk-card.is-locked.r-primordial .vc-pic { filter: saturate(0.8) brightness(0.62); }
-.vk-card.is-locked .vc-frame { filter: brightness(0.68) saturate(0.75); }
+/* missing: the skin itself in evening light, with a rim in the colour of its rarity */
+.vk-card.is-locked .vc-bg { filter: brightness(0.55); }
+.vk-card.is-locked .vc-pic { opacity: 1; filter: saturate(0.85) brightness(0.5) drop-shadow(0 0 1px var(--rar)); }
+.vk-card.is-locked .vc-frame { filter: brightness(0.7) saturate(0.85); }
+/* the two rarest are only guessed at: their own shape against the light, its edge lit */
+.vk-card.is-locked.r-celestial .vc-bg { filter: none; background: radial-gradient(circle at 50% 42%, #58b4ea, #1f5aa8 40%, #0b2350 88%); }
+.vk-card.is-locked.r-celestial .vc-pic { filter: brightness(0.22) drop-shadow(0 0 1px #e8fbff) drop-shadow(0 0 2px #7fdcff); }
 .vk-card.is-locked.r-primordial .vc-frame { filter: none; }
-/* a missing Primordial glows from within, enough to guess at it */
-.vk-card.is-locked.r-primordial .vc-bg { background: radial-gradient(circle at 50% 42%, #b8431a, #6a1a0c 40%, #1c0906 86%); }
-.vk-card.is-locked.r-primordial .vc-pic { filter: brightness(0.34) drop-shadow(0 0 0.8px var(--rar)) drop-shadow(0 0 1.6px var(--mid)); }
+.vk-card.is-locked.r-primordial .vc-bg { filter: none; background: radial-gradient(circle at 50% 42%, #f08a2c, #b23d16 36%, #5a160a 66%, #1c0906 94%); }
+.vk-card.is-locked.r-primordial .vc-pic { filter: brightness(0.3) drop-shadow(0 0 1px #ffe0a0) drop-shadow(0 0 2px var(--mid)); }
 .vk-card.is-locked.r-primordial .vc-bg::after { content: ''; position: absolute; left: 44%; top: -10%; width: 9%; height: 120%; border-radius: 50%; background: linear-gradient(180deg, transparent, #ffb62e 30%, #ff4a3d 60%, transparent); animation: vk-vein 4.5s ease-in-out infinite; }
 .vk-card.r-primordial .vc-bg { overflow: hidden; overflow: clip; }
 /* rays turn slowly behind the head */
 .vk-card.r-primordial:not(.is-locked) .vc-bg::before { content: ''; position: absolute; left: -60%; top: -44%; width: 220%; aspect-ratio: 1; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 244, 196, 0.6) 0 5deg, transparent 9deg 18deg, rgba(255, 214, 110, 0.4) 21deg 24deg, transparent 28deg 40deg); -webkit-mask: radial-gradient(closest-side, #000 18%, transparent 72%); mask: radial-gradient(closest-side, #000 18%, transparent 72%); animation: vk-rays 48s linear infinite; }
 @keyframes vk-rays { to { transform: rotate(360deg); } }
 @keyframes vk-vein { 0%, 100% { opacity: 0.35; transform: translateY(-22%) rotate(13deg); } 50% { opacity: 1; transform: translateY(22%) rotate(13deg); } }
-.vk-pips { position: absolute; left: 0; right: 0; bottom: 5%; display: flex; justify-content: center; gap: 3px; }
+.vk-pips { position: absolute; left: 0; right: 0; bottom: calc(var(--name) + 5%); display: flex; justify-content: center; gap: 3px; }
 .vk-pips i { width: 9px; height: 9px; border-radius: 2px; transform: rotate(45deg); background: linear-gradient(135deg, #fff6c8, #ffc53f 55%, #d4860f); box-shadow: 0 0 0 1.5px var(--line); }
 .vk-loved, .vk-in, .vk-new { position: absolute; display: none; }
 .vk-loved { left: -3px; top: -3px; width: 22px; height: 22px; }
@@ -366,8 +382,10 @@
 .vk-new { right: -2px; top: -2px; width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--brass-hi), var(--brass-mid) 60%); box-shadow: 0 0 0 2px var(--line); }
 .vk-card.is-new:not(.is-worn) .vk-new { display: block; }
 .vk-card.is-gilded .vc-face::after { content: ''; position: absolute; inset: 2%; border: 2px solid #ffe14d; border-radius: 9px; box-shadow: inset 0 0 8px rgba(255, 210, 63, 0.8); }
-.vk-feat { grid-column: span 4; display: grid; grid-template-columns: subgrid; align-items: center; }
-.vk-feat p { grid-column: span 3; font-size: 13px; font-weight: 700; line-height: 1.3; color: #ffe7bd; }
+.vk-feat { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.vk-feat p { grid-column: 2 / -1; font-size: 13px; font-weight: 700; line-height: 1.3; color: #ffe7bd; }
+.vk-feat .vk-card { --name: 0px; }
+.vk-feat .vk-name { display: none; }
 .vk-feat b { display: block; color: var(--cream); font: 400 16px/1.2 var(--display); }
 .vk-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 16px; font-size: 16px; font-weight: 800; text-align: center; }
 
@@ -388,7 +406,10 @@
   .vq-odds li { gap: 5px; }
   .vi-card.is-facts { padding-inline: 13px; }
   .vk-list { padding-inline: 10px; }
-  .vk-grid { --side: 10px; }
+  .vk-grid { --side: 10px; column-gap: 14px; }
+  .vk-name { font-size: 11px; letter-spacing: -0.03em; }
+  #hud .vk-list > .r-primordial .vk-card { padding-inline: 8px; }
+  .vk-list > .r-primordial .vk-name { letter-spacing: -0.07em; word-spacing: 0.06em; }
   .vk-head { margin-inline: -10px !important; }
   #hud .vd-quiet .kb { padding-inline: 6px; font-size: 13px; }
 }
@@ -409,6 +430,7 @@
 @container vault (max-height: 620px) and (max-aspect-ratio: 23 / 20) {
   .vp-skins { --stage: 114px; } /* a name of two lines, the stars, and whole buttons under them */
   .vk-words { top: 6px; bottom: 8px; }
+  .vk-tools { gap: 4px; }
   .vk-stage :is(.vk-rank, .vk-line), .vk-stage.is-missing .kit-meter { display: none; }
   .vk-foot:has(.kit-state) { height: calc(40px + env(safe-area-inset-bottom, 0px)); }
 }
@@ -420,8 +442,8 @@
   .vk-foot { grid-area: 3 / 1; }
   .vk-filter { grid-area: 1 / 2; }
   .vk-list { grid-area: 2 / 2 / 4 / 3; }
-  .vk-grid { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); }
-  .vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 118px)); }
+  .vk-grid { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); }
+  .vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 136px)); }
   .vi-card.is-facts { gap: 6px; width: min(100%, 660px); padding: 10px 18px 12px; }
   .vq { columns: 2; column-gap: 26px; }
   .vq h3 { break-after: avoid; }

@@ -120,7 +120,8 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
   const arrivals: Array<{ id: string; at: number }> = [];
   let place2 = Infinity;
   let other = { text: '', seconds: 0 };
-  let done = 0;
+  let done = { text: '', seconds: 0 };
+  let row = 0;
   for (let t = 0; t < 600; t = Math.round((t + STEP) * 10) / 10) {
     await page.clock.runFor(STEP * 1000);
     const now = await turn(page, t);
@@ -128,12 +129,16 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
     expect(now.gift && !now.arrived.includes('show-gift'), `the daily gift is out before its turn at ${t.toFixed(1)} s`).toBe(false);
     if (/Basalt Cliffs/.test(now.text)) place2 = Math.min(place2, t);
     expect(now.tip && now.rockOpen, `a tip stands over an open rock at ${t.toFixed(1)} s`).toBe(false);
-    // an egg that knocks and a place that can be paid for wait for the player; everything else is news
-    const goal = ['', 'goal', 'claim', 'egg', 'place'].includes(now.kind);
+    // an egg that knocks, a full crystal row and a place that can be paid for wait for the player; everything else is news
+    const goal = ['', 'goal', 'claim', 'egg', 'shelf', 'place'].includes(now.kind);
+    // (the row's own button must really clear it)
+    row = now.kind === 'shelf' ? row + STEP : 0;
+    expect(row, `the full crystal row cannot be collected at ${t.toFixed(1)} s`).toBeLessThan(30);
     other = goal ? { text: '', seconds: 0 } : { text: now.text, seconds: now.text === other.text ? other.seconds + STEP : 0 };
     expect(other.seconds, `"${other.text}" holds the bar at ${t.toFixed(1)} s`).toBeLessThan(6.6);
-    done = now.bar === 'Goal done!' ? done + STEP : 0;
-    expect(done, `a finished goal still waits at ${t.toFixed(1)} s`).toBeLessThan(12);
+    // (a second goal that is done meanwhile has a wait of its own)
+    done = now.bar === 'Goal done!' ? { text: now.text, seconds: now.text === done.text ? done.seconds + STEP : 0 } : { text: '', seconds: 0 };
+    expect(done.seconds, `a finished goal still waits at ${t.toFixed(1)} s`).toBeLessThan(12);
   }
   const list = arrivals.map((a) => `${a.id} ${a.at.toFixed(0)}`).join(', ');
   console.log(list);
@@ -145,6 +150,25 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
     if (a.at > 120) expect(a.at - arrivals[i]!.at, list).toBeGreaterThanOrEqual(90);
   });
   expect(problems).toEqual([]);
+});
+
+test('no upgrade card stands on the first bench before Power is taught', async ({ page }) => {
+  // looked at in every frame from the first one on, as the bench is seen through the opening title
+  await page.addInitScript(() => {
+    const w = window as unknown as { __cards: number };
+    w.__cards = 0;
+    const look = (): void => {
+      const cards = document.querySelector('.cards');
+      if (cards && getComputedStyle(cards).visibility === 'visible') w.__cards++;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.waitForTimeout(1200);
+  await expect(page.locator('#shell')).toHaveClass(/tut-bare/);
+  expect(await page.evaluate(() => (window as unknown as { __cards: number }).__cards)).toBe(0);
 });
 
 /** Half a minute of play in which nothing may arrive. */
@@ -190,7 +214,7 @@ test('several eggs that old feats lay at the start are told in one line', async 
   });
   const said = page.locator('.toast-eggs');
   for (let i = 0; i < 40 && !(await said.count()); i++) await page.clock.runFor(200);
-  await expect(said).toContainText('Your old feats laid 3 eggs');
+  await expect(said).toContainText('3 eggs wait in the nest');
 });
 
 test('the welcome of a returning player is read before the daily gift opens', async ({ page }) => {
@@ -198,11 +222,20 @@ test('the welcome of a returning player is read before the daily gift opens', as
   const said = page.locator('.toast-eggs:not(.leaving)');
   const gift = page.getByTestId('daily-modal');
   for (let i = 0; i < 40 && !(await said.count()); i++) await page.clock.runFor(200);
-  await expect(said).toContainText('Your old feats laid 3 eggs');
-  for (let t = 0; t < 3; t += 0.2) {
-    await page.clock.runFor(200);
-    expect(await said.count(), `the line is gone after ${t.toFixed(1)} s`).toBe(1);
-    expect(await gift.count(), `the gift covers it after ${t.toFixed(1)} s`).toBe(0);
+  await expect(said).toContainText('3 eggs wait in the nest');
+  // by the page's own clock: it also runs between two looks, the more the busier the machine is
+  const since = await page.evaluate(() => Date.now());
+  for (;;) {
+    await page.clock.runFor(100);
+    const look = await page.evaluate(() => ({
+      now: Date.now(),
+      said: document.querySelectorAll('.toast-eggs:not(.leaving)').length,
+      gift: document.querySelectorAll('[data-testid="daily-modal"]').length,
+    }));
+    const t = (look.now - since) / 1000;
+    if (t > 2.8) break;
+    expect(look.said, `the line is gone after ${t.toFixed(1)} s`).toBe(1);
+    expect(look.gift, `the gift covers it after ${t.toFixed(1)} s`).toBe(0);
   }
   for (let i = 0; i < 40 && !(await gift.count()); i++) await page.clock.runFor(200);
   await expect(gift).toBeVisible();

@@ -1,4 +1,4 @@
-/** The way to the next place, under the goal bar: a hammer walks towards its picture as you earn (placeWay in balance.ts). */
+/** The way to the next place, under the goal bar: a hammer walks towards its picture as the purse fills (placeWay in balance.ts). */
 import { getTier } from '../data/catalog';
 import type { RenderView } from '../shared/types';
 import { formatNum } from '../shared/theme';
@@ -15,12 +15,13 @@ export interface NextStrip {
 export function createNextStrip({ engine }: UiContext, open: (tier: number, fromKeyboard: boolean) => void): NextStrip {
   const node = button(
     'next-strip',
-    `<span class="ns-track"><i class="ns-fill"></i><b></b></span><span class="ns-lane"><i class="ns-walker">${hammerIcon()}</i></span><span class="ns-pic"></span>`,
+    `<span class="ns-track"><i class="ns-fill"></i><b><span></span><span></span></b></span><span class="ns-lane"><i class="ns-walker">${hammerIcon()}</i></span><span class="ns-pic"></span>`,
     'next-place',
     (ev) => open(engine.state().unlockedTier + 1, ev.detail === 0),
   );
   const fill = node.querySelector<HTMLElement>('.ns-fill')!;
   const line = node.querySelector('b')!;
+  const [place, left] = [...line.children] as [HTMLElement, HTMLElement];
   const lane = node.querySelector<HTMLElement>('.ns-lane')!;
   const pic = node.querySelector<HTMLElement>('.ns-pic')!;
   let art = '';
@@ -41,19 +42,22 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
         pic.replaceChildren(spriteImg(picture, '', mapIcon()));
       }
       const full = share >= 1;
-      // the words count the purse, as the Journey does; the hammer walks with all that was ever earned
-      const words = `${name}: ${formatNum(Math.max(0, cost - s.coins))} to go`;
+      // words, hammer and the Journey all count the purse
+      const sum = `${formatNum(Math.min(cost, s.coins))} / ${formatNum(cost)}`;
+      const words = `${name} ${sum}`;
       const key = `${words}|${Math.floor(share * 100)}`;
       if (key === said) return;
       said = key;
       setClass(node, 'is-full', full);
-      setText(line, full ? `Travel to ${name}` : words);
-      // the words keep to the longer side of the hammer (bench.css), so it never walks over them
+      setText(place, full ? `Travel to ${name}` : `${name} `);
+      setText(left, full ? '' : sum);
+      // the words keep to the longer side of the hammer (bench.css), so it never walks over them; where that is
+      // too short for both, the numbers stay and the picture alone says where to
       setClass(node, 'is-past', share >= 0.49);
       line.style.setProperty('--at', share.toFixed(3));
       fill.style.transform = `scaleX(${share.toFixed(3)})`;
       lane.style.transform = `translateX(${(share * 100).toFixed(1)}%)`;
-      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${words}. Open the Journey.`);
+      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${name}, ${sum} coins. Open the Journey.`);
     },
   };
 }

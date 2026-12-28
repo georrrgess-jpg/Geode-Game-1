@@ -103,8 +103,24 @@ function field(ctx: Ctx, dot: HTMLCanvasElement, x: number, y: number, r: number
   return true;
 }
 
+/** While a burst is painted: no light is wider than `wide`, and one wider than half of that is this strong at most. */
+let blast: { wide: number; most: number } | null = null;
+export function underBlast(wide: number, most: number, fn: () => void): void {
+  blast = { wide, most };
+  try {
+    fn();
+  } finally {
+    blast = null;
+  }
+}
+
 /** A soft round light. `color` is '#rrggbb'. */
 export function soft(ctx: Ctx, x: number, y: number, r: number, color: string, alpha = 1): void {
+  if (blast && r > blast.wide / 2) {
+    // from half the width on, so that a light that grows does not jump
+    alpha = Math.min(alpha, lerp(1, blast.most, clamp((r / blast.wide - 0.5) * 4, 0, 1)));
+    r = Math.min(r, blast.wide);
+  }
   if (!(alpha > 0.004) || !(r > 0)) return;
   const img = dotSprite(color);
   if (!img) return;
@@ -485,6 +501,7 @@ export function ring(ctx: Ctx, x: number, y: number, radius: number, width: numb
 
 /** Spikes of light bursting from a point. */
 export function rays(ctx: Ctx, x: number, y: number, r0: number, r1: number, n: number, color: string, alpha: number, spin: number): void {
+  if (blast) alpha *= 0.35 + 0.65 * blast.most;
   if (!(alpha > 0.01)) return;
   const base = ctx.globalAlpha;
   ctx.globalAlpha = base * Math.min(1, alpha);

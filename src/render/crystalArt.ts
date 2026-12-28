@@ -722,6 +722,9 @@ export function drawSpecimenSprite(
   ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
 }
 
+/** Whether a find would be drawn from its picture now, or still from the shapes that stand in for it. */
+export const specimenArrived = (c: CrystalDef): boolean => artFor(c) !== null;
+
 /** Internal: paint a specimen sprite ahead of time. Returns true if it had to paint. */
 export function warmSpecimen(ctx: Ctx, c: CrystalDef, rest: number): boolean {
   const px = bucket(rest * dprOf(ctx));

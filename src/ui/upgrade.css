@@ -20,18 +20,30 @@
 .up-roll.is-long { font-size: clamp(16px, 5cqw, 20px); }
 .up-gain { position: absolute; inset: 0; visibility: hidden; font-size: 12px; font-weight: 900; line-height: 12px; color: #0b7d42; white-space: nowrap; }
 .upcard.is-rolling :is(.up-vals, .up-effect) { visibility: hidden; }
+/* its name makes room for the new level */
+.upcard.is-rolling .up-name[data-level] { visibility: hidden; }
+.upcard.is-rolling .up-name[data-level]::after { content: attr(data-level); position: absolute; left: 50%; bottom: 0; visibility: visible; font-size: 18px; line-height: 1.1; color: #ffe45c; white-space: nowrap; transform: translateX(-50%); animation: up-level 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.5) backwards; }
+@keyframes up-level { from { opacity: 0; transform: translateX(-50%) scale(1.7); } }
+/* the light that crosses the card: ember, clover, sky */
+.up-heat { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: 15px; pointer-events: none; }
+.up-heat > i { position: absolute; inset: 0; opacity: 0; mix-blend-mode: screen; background: linear-gradient(180deg, transparent 32%, #ff6a1e 44%, #fff3b8 50%, #ff6a1e 56%, transparent 68%); }
+.up-luck .up-heat > i { background: linear-gradient(90deg, transparent 20%, #37e08a 38%, #f0ffd8 50%, #37e08a 62%, transparent 80%); }
+.up-chisel .up-heat > i { background: radial-gradient(closest-side, transparent 45%, #5cc4ff 70%, #e6f7ff 82%, transparent 98%); }
 .upcard.is-rolling :is(.up-roll, .up-gain) { visibility: visible; }
 /* where the card has no room for a second line, the gain takes the place of the name above the number */
 @container shell (max-height: 600px) {
   .up-plate .up-window:has(> .up-gain) { position: static; }
   .up-gain { inset: auto 0 calc(100% - 2px); height: 18px; font-size: 13px; line-height: 17px; color: #a9ffc6; text-shadow: var(--outline); text-align: center; }
   .upcard.is-rolling .up-name { visibility: hidden; }
+  .upcard.is-rolling .up-name[data-level]::after { content: none; }
 }
 /* lying down the arrow stands in the corner beside it, so it grows to the left, over the picture */
 @container shell (max-height: 540px) and (min-width: 500px) {
   .up-gain { inset: auto 22px calc(100% - 1px) -40px; text-align: right; }
 }
 .upcard .up-pips i { position: relative; transition: background-color 0.12s; }
+/* Fortune at its top: the segments give way to the count of its stars */
+.upcard.is-star .up-pips { display: none; }
 .up-star { position: absolute; left: 50%; top: 50%; z-index: 2; width: 26px; height: 26px; margin: -13px 0 0 -13px; opacity: 0; pointer-events: none; }
 #hud .upcard .up-pips .up-star { flex: none; width: 26px; height: 26px; border-radius: 0; box-shadow: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23fffbe0' d='M10 0L11.8 8.2L20 10L11.8 11.8L10 20L8.2 11.8L0 10L8.2 8.2z'/%3E%3C/svg%3E") center / contain no-repeat; }
 /* the row is full: its gem has jumped out, the row waits for it with an empty seat */
@@ -40,6 +52,8 @@ canvas.up-img { object-fit: contain; }
 
 /* what flies: made once, kept, only ever moved */
 .up-coin, .up-gem, .up-spark { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
+/* nothing flies over a window that has come up since */
+#hud:has(.reveal) :is(.up-coin, .up-gem, .up-spark) { visibility: hidden; }
 .up-coin { width: 22px; height: 22px; }
 .up-gem { width: 27px; height: 27px; }
 :is(.up-coin, .up-gem) > * { display: block; width: 100%; height: 100%; }

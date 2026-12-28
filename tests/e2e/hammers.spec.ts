@@ -164,23 +164,66 @@ for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
   });
 }
 
-test('at most 18 pieces of text, all prices included', async ({ page }) => {
+test('at most 18 pieces of text besides the ten names on the rack, all prices included', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 745 });
   await shop(page, NEW);
   const texts = await page.evaluate(() => {
     const seen: string[] = [];
+    let names = 0;
     const range = document.createRange();
     const walk = document.createTreeWalker(document.querySelector('.sheet-body.hs')!.parentElement!, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       range.selectNodeContents(walk.currentNode);
       const e = walk.currentNode.parentElement!;
       const box = range.getBoundingClientRect();
-      if (walk.currentNode.textContent!.trim() && box.width > 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) seen.push(walk.currentNode.textContent!);
+      if (e.matches('.hs-word')) names++;
+      else if (walk.currentNode.textContent!.trim() && box.width > 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) seen.push(walk.currentNode.textContent!);
     }
-    return seen;
+    return { seen, names };
   });
-  expect(texts.length, texts.join(' | ')).toBeLessThanOrEqual(18);
+  expect(texts.names).toBe(10);
+  expect(texts.seen.length, texts.seen.join(' | ')).toBeLessThanOrEqual(18);
 });
+
+for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
+  test(`every hammer on the rack is seen from close by, with its name and price clear of it, at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await shop(page, RICH);
+    const bad = await page.evaluate(([bounds, least]) => {
+      const out: string[] = [];
+      const words = (e: Element): DOMRect => {
+        const range = document.createRange();
+        range.selectNodeContents(e);
+        return range.getBoundingClientRect();
+      };
+      const cells = [...document.querySelectorAll('.hs-cell')];
+      if (cells.length !== 10) out.push(`${cells.length} hammers`);
+      for (const cell of cells) {
+        const id = (cell as HTMLElement).dataset.testid!.replace('hammer-card-', '');
+        const box = cell.getBoundingClientRect();
+        const [x0, , x1] = bounds[`hammer/${id === 'standard' ? 'gold' : id}`]!;
+        const wide = cell.querySelector('.hs-head')!.getBoundingClientRect().width * (x1! - x0!);
+        if (wide < box.width * least || wide > box.width) out.push(`${id} is ${wide.toFixed()} of ${box.width.toFixed()} wide`);
+        const name = words(cell.querySelector('.hs-word')!);
+        const price = words(cell.querySelector('.hs-tag')!);
+        if (parseFloat(getComputedStyle(cell.querySelector('.hs-word')!).fontSize) < 11) out.push(`the name of ${id} is small`);
+        if (name.left < box.left || name.right > box.right) out.push(`the name of ${id} is cut`);
+        if (price.width && (price.top < name.bottom - 3 || price.bottom > box.bottom + 1 || price.left < box.left || price.right > box.right)) out.push(`the price of ${id} is cut`);
+        if (cell.querySelector('.hs-peg')!.getBoundingClientRect().bottom > name.top + 3) out.push(`${id} stands on its name`);
+      }
+      return out;
+    }, [PARTS, height < width ? 0.6 : 0.75] as const);
+    expect(bad).toEqual([]);
+
+    // the own hammer shows its five forms, and what Power brings the next one
+    await page.getByTestId('hammer-card-standard').click();
+    await expect(page.locator('.hs-form')).toHaveCount(5);
+    await expect(page.locator('.hs-form.is-next')).toHaveText('Power 40');
+    await expect(page.locator('.hs-form.is-now')).toHaveCount(1);
+    await page.getByTestId('hammer-card-magnet').click();
+    await expect(page.locator('.hs-form')).toHaveCount(0);
+  });
+}
 
 test('looking at another hammer changes only words and one cell', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 745 });
@@ -263,4 +306,84 @@ test('dragging turns the hammer, a swipe takes the next one', async ({ page }) =
   await page.mouse.move(160, y, { steps: 2 });
   await page.mouse.up();
   await expect(page.locator('.hs-name')).toContainText('Streak-Guard');
+});
+
+/** Forces a show and says how long it stood in its dark room before it began. */
+const waited = (page: Page, kind: string, level?: number): Promise<number> => page.evaluate(([k, l]) => new Promise<number>((done) => {
+  const from = performance.now();
+  window.__GEODE_DEBUG__!.forceReveal!(k as string, l ? { level: l as number } : {});
+  const look = (): void => (document.querySelector('.reveal.is-waiting') ? void requestAnimationFrame(look) : done(performance.now() - from));
+  requestAnimationFrame(look);
+}), [kind, level] as const);
+
+test('a great show waits for its pictures, but never long', async ({ page }) => {
+  // the turntable of the new hammer is still on its way, as on a slow line
+  await page.route('**/art/pack/hammer-plasma*', async (route) => {
+    await new Promise((go) => setTimeout(go, 9000));
+    await route.continue().catch(() => undefined);
+  });
+  await shop(page, { ...RICH, hammerLevel: 24 });
+  const late = await waited(page, 'evolve');
+  expect(late).toBeGreaterThan(900);
+  expect(late).toBeLessThan(2000);
+  await expect(page.getByTestId('reveal')).toBeVisible();
+});
+
+test('one Power below a new hammer its pictures are ready', async ({ page }) => {
+  await shop(page, { ...RICH, hammerLevel: 39 });
+  await page.waitForTimeout(2500);
+  expect(await waited(page, 'evolve')).toBeLessThan(400);
+});
+
+for (const [width, height] of [[320, 568], [390, 745], [844, 390]] as const) {
+  test(`a hammer the road gives for nothing says so before gems are spent at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await shop(page, { ...RICH, artisanLevel: 29, claimedLevels: Array.from({ length: 28 }, (_, i) => i + 2) });
+    const main = page.getByTestId('hammer-action');
+    const chip = page.getByTestId('hammer-free');
+    const buy = page.getByTestId('hammer-buy');
+    const fits = async (): Promise<void> => {
+      const bad = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.hs-act .kb, .hs-free, .hs-name h3')].filter((e) => e.getClientRects().length).flatMap((e) => {
+        const r = e.getBoundingClientRect();
+        const line = e.querySelector('.kb-line');
+        const act = e.closest('.hs-act')?.getBoundingClientRect();
+        const out = (act && (r.top < act.top || r.bottom > act.bottom)) || r.right > innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1 || (line && line.scrollWidth > line.clientWidth + 1);
+        return [...(out ? [`${e.textContent} is cut`] : []), ...(e.tagName === 'BUTTON' && r.height < 44 ? [`${e.textContent} is ${r.height} high`] : [])];
+      }));
+      expect(bad).toEqual([]);
+      const [name, right] = await page.evaluate(() => ['.hs-name h3', '.hs-free'].map((q) => document.querySelector(q)!.getBoundingClientRect()));
+      if (right!.width) expect(name!.right).toBeLessThanOrEqual(right!.left);
+    };
+    // one level away: the road is the main thing, gems the plain second button
+    await page.getByTestId('hammer-card-prism').click();
+    await expect(main).toContainText('Free at level 30');
+    await expect(main).toContainText('1 level to go');
+    await expect(buy).toContainText('2,000');
+    await expect(chip).toBeHidden();
+    await fits();
+    // eleven away: buying is the main thing, and the road is told beside the name
+    await page.getByTestId('hammer-card-cosmic').click();
+    await expect(main).toContainText('5,500');
+    await expect(buy).toHaveCount(0);
+    await expect(chip).toContainText('Free at level 40');
+    await expect(chip).toContainText('11 levels to go');
+    await fits();
+    // one the road never gives says nothing of the kind
+    await page.getByTestId('hammer-card-fever').click();
+    await expect(chip).toBeHidden();
+    await expect(main).toContainText('1,200');
+    // the way there, and the second button still sells
+    await page.getByTestId('hammer-card-prism').click();
+    await main.click();
+    await expect(page.locator('[data-drawer="road"]')).toBeVisible();
+    expect((await page.evaluate(() => window.__GEODE_DEBUG__!.gems))).toBe(9000);
+  });
+}
+
+test('a free hammer that waits on the road is offered there, and buying still works', async ({ page }) => {
+  await shop(page, { ...RICH, artisanLevel: 30, claimedLevels: Array.from({ length: 28 }, (_, i) => i + 2) });
+  await page.getByTestId('hammer-card-prism').click();
+  await expect(page.getByTestId('hammer-action')).toContainText('Free on the road');
+  await page.getByTestId('hammer-buy').click();
+  await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.gems)).toBe(7000);
 });
