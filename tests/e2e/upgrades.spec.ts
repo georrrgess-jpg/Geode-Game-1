@@ -263,8 +263,9 @@ for (const how of ['taps', 'skip', 'alone', 'calm'] as const) {
     await expect(page.getByTestId('reveal')).toBeVisible();
     const start = Date.now();
     if (how === 'taps') {
-      for (let i = 0; i < 3; i++) {
-        await page.waitForTimeout(200);
+      // impatient, also after the last blow: the new hammer is seen all the same
+      for (let i = 0; i < 6; i++) {
+        await page.waitForTimeout(i < 3 ? 200 : 300);
         await page.mouse.click(195, 300);
       }
     }
