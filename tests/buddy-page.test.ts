@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buddyModule, castIds } from '../src/buddy/cast';
 import { EGG_ODDS, FEATS } from '../src/buddy/eggs';
 import { leftNow } from '../src/buddy/draw';
-import { fitFigure, reachOf } from '../src/buddy/portrait';
+import { fitCard, fitFigure, reachOf } from '../src/buddy/portrait';
 import { BUDDIES, HATCHABLE, type BuddyId } from '../src/buddy/roster';
 import type { BuddyModule } from '../src/buddy/types';
 import { oddsNow, wayTo } from '../src/ui/sheetBuddies';
@@ -52,6 +52,20 @@ describe('the room for a buddy', () => {
   });
   it('shows nobody tiny because of a part he keeps out of sight', () => {
     for (const id of there) for (const tricks of [false, true]) expect(fitFigure(id, 390, 250, 220, tricks), id).toBeGreaterThan(100);
+  });
+  it('gives the rarest the largest share of the prize card, and nobody a tiny one', () => {
+    // the picture rows of 390x745, 390x664, 325x621, 320x568 and 375x553
+    for (const [w, h] of [[390, 427], [390, 349], [325, 307], [320, 255], [375, 240]] as const) {
+      const share = (id: BuddyId): number => {
+        const r = reachOf(buddyModule(id)!, false);
+        return (fitCard(id, w, h, 58) / 100) ** 2 * r.tall * r.wide;
+      };
+      const rarest = share('atlas');
+      for (const id of there) {
+        if (id !== 'atlas') expect(share(id), `${id} at ${w}x${h}`).toBeLessThan(rarest);
+        expect(share(id), `${id} at ${w}x${h}`).toBeGreaterThan(rarest * 0.55);
+      }
+    }
   });
   it('is there for somebody without a module too', () => {
     const missing = BUDDIES.find((b) => !buddyModule(b.id));

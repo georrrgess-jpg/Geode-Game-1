@@ -202,7 +202,7 @@
   #hud .bd-step { height: 44px; }
   .bd-fact { min-height: 34px; margin: 5px 0 7px; }
 }
-@container shell (max-height: 599px) {
+@container shell (max-height: 680px) {
   .sheet-buddies .sheet-body { padding: 8px 12px 0; }
   .sheet-buddies .page-foot { padding-block: 4px calc(8px + env(safe-area-inset-bottom, 0px)); }
   .bd-foot { min-height: 52px; }
@@ -220,6 +220,16 @@
   .bd-odds { inset: -7px -4px -1px; gap: 3px; padding: 4px 8px; }
   .bd-odds li { padding: 2px 7px 3px; }
   #hud .bd-again { top: 6px; }
+}
+/* the lowest screens: every row gives a little, so that he keeps his room and nobody covers "See it hatch" */
+@container shell (max-height: 599px) {
+  .bd-track { height: 40px; margin-top: 3px; }
+  .bd-rail { top: 16px; }
+  #hud .bd-step { margin-top: -2px; }
+  .bd-fact { min-height: 30px; margin: 2px 0 6px; }
+  .bd-grid { row-gap: 4px; }
+  .bd-next { height: 26px; margin-top: 0; }
+  .bd-foot { min-height: 46px; }
 }
 /* a phone on its side: he stands on the left, everything about him on the right */
 @container shell (max-height: 540px) and (min-width: 500px) {
