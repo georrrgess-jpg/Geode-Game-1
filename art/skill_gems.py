@@ -2,7 +2,7 @@
 
 gem_<skill>         a cut gem in a brass claw, at rest: this is what can be learned
 gem_lit_<skill>     the same stone alight, without its claw: it lies exactly over the other and fades in with the ranks
-gem_rough_<skill>   not open yet: rock in the outline of that gem, with a broken window it is seen through
+gem_rough_<skill>   not open yet: rock in the outline of that gem, broken open: the gem glows inside, its symbol dark against the light
 gem_claw            the gold mount of a mastered one
 gem_anvil, gem_gear, gem_tree   the three mastery shows
 
@@ -207,9 +207,9 @@ def scaled(pts, k, c):
     return [(c[0] + (x - c[0]) * k, c[1] + (z - c[1]) * k) for x, z in pts]
 
 
-def stone(outline, centre, gem, seed, table=0.7, size=1.0, lit=False):
+def stone(outline, centre, gem, seed, table=0.7, size=1.0, lit=0.0):
     """A cut gem from the front: few large crown facets with a light and a dark side, and a table through which the
-    facets of the back are seen. Light comes in at the upper left and gathers low on the right, as in a real stone."""
+    facets of the back are seen; `lit` (0..1) is how far it is alight. Light comes in at the upper left and gathers low on the right, as in a real stone."""
     outline = scaled(outline, size, centre)
     n = len(outline)
     if n >= 16:  # a brilliant: large kites from the girdle to a table with half as many corners, small triangles between
@@ -245,9 +245,9 @@ def stone(outline, centre, gem, seed, table=0.7, size=1.0, lit=False):
         side = (-0.62 * dx + 0.78 * dz) / far  # 1 towards the light, -1 away from it
         if nrm.y < -0.985:  # the table: the back facets, dark towards the light and bright away from it
             k = 0.27 - 0.2 * side * min(1, far / 0.4) + rnd.choice((-0.09, 0.0, 0.08))
-            return k + (0.36 if lit else 0.0)
+            return k + 0.36 * lit
         k = 0.48 + 0.4 * side + (0.14 if side > 0.93 else 0.34 if side < -0.88 else 0.0) + rnd.choice((-0.1, -0.02, 0.05, 0.1))
-        return k + (0.23 if lit else 0.0)
+        return k + 0.23 * lit
 
     return C.gem_obj(verts, faces, gem, seed=seed, bev=0.011, core=lambda v: 0.0, paint=paint, ridge=0.72 if lit else 0.5)
 
@@ -294,9 +294,8 @@ def rgb(h):
     return tuple(int(h.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def engrave(img, mask, stops, lit=False, veiled=False):
-    """Sink the symbol into the table: a dark wall, a lit lower lip and a floor of cream. Alight, the floor is white-hot.
-    `veiled` leaves it in the colour of the stone: something is there, but what?"""
+def engrave(img, mask, stops, lit=False):
+    """Sink the symbol into the table: a dark wall, a lit lower lip and a floor of cream. Alight, the floor is white-hot."""
     a = img.getchannel('A')
     pic = img.convert('RGB')
     deep, light = stops[0], stops[4]
@@ -318,8 +317,6 @@ def engrave(img, mask, stops, lit=False, veiled=False):
         fill = Image.composite(Image.new('RGB', pic.size, rgb(K.mix(light, '#FFFFFF', 0.5))), Image.new('RGB', pic.size, rgb(K.mix(light, '#FFFFFF', 0.8))), ramp)
         shade = ImageChops.subtract(soft, ImageChops.offset(soft, 11, 14)).filter(ImageFilter.GaussianBlur(5))
         fill = Image.composite(Image.new('RGB', pic.size, rgb(K.mix(stops[1], light, 0.5))), fill, shade.point(lambda v: min(255, int(v * 1.5))))
-    if veiled:
-        fill = Image.blend(pic, Image.new('RGB', pic.size, rgb(stops[3])), 0.6)
     pic = Image.composite(fill, pic, soft)
     pic.putalpha(a)
     return pic
@@ -401,7 +398,7 @@ def hold_out():
     return m
 
 
-def cut_out(lit, name, claws=False, size=1.0, veiled=False):
+def cut_out(lit, name, claws=False, size=1.0):
     """One stone, engraved; with its claws, or with nothing where they stand in front of it."""
     branch, _, centre, _, holds = STONES[name]
     outline, stops = outline_of(name), STOPS[branch]
@@ -409,7 +406,7 @@ def cut_out(lit, name, claws=False, size=1.0, veiled=False):
     if claws or lit:
         claw(outline, holds, *(brass_pair() if claws else (hold_out(), hold_out())))
     stone(outline, centre, C.Gem('jewel', stops[2], stops[4], stops=stops, clear=0.12 if lit else 0.3, gloss=0.8), len(name) + 3, size=size, lit=lit)
-    return engrave(shoot(), symbol(name, size), stops, lit, veiled)
+    return engrave(shoot(), symbol(name, size), stops, lit)
 
 
 def gem(name):
@@ -425,30 +422,61 @@ def alight(name):
     save(pic.resize((OUT, OUT), Image.LANCZOS), 'lit_' + name, limit=7600)
 
 
-def rough(name):
-    """Not open yet: walnut-grey rock grown round this gem. A piece has broken out, and the gem looks through."""
+ROCK = ['#2A150C', '#5C3A26', '#94694A', '#C99C72', '#F0CDA0', '#FFF3DC']  # walnut: the dark side ... the warm light
+
+
+def ember(name):
+    """What glows inside a rock: the cut gem with a burning heart, and its symbol dark against that light. An open gem
+    is the other way round (a pale symbol in a deep stone), so the two are never taken for each other."""
     branch, _, centre, _, _ = STONES[name]
-    inside = cut_out(False, name, size=0.92, veiled=True)
+    stops = STOPS[branch]
+    start()
+    stone(outline_of(name), centre, C.Gem('jewel', stops[2], stops[4], stops=stops, clear=0.3, gloss=0.6), len(name) + 3, lit=0.4)
+    img = shoot()
+    f = 1024 / VIEW
+    cx, cy = 512 + centre[0] * f, 512 - centre[1] * f
+    pic = img.convert('RGB')
+    for r, blur, col, k in ((0.5, 80, stops[3], 0.4), (0.4, 60, stops[4], 0.72)):
+        heart = Image.new('L', pic.size, 0)
+        ImageDraw.Draw(heart).ellipse([cx - r * f, cy - r * f, cx + r * f, cy + r * f], fill=255)
+        pic = Image.composite(Image.new('RGB', pic.size, rgb(col)), pic, heart.filter(ImageFilter.GaussianBlur(blur)).point(lambda v, k=k: int(v * k)))
+    mask = symbol(name, 0.94)
+    lip = ImageChops.subtract(ImageChops.offset(mask, 7, 9), mask).filter(ImageFilter.GaussianBlur(2))
+    pic = ImageChops.screen(pic, K._tint(lip, rgb(stops[5]), 0.8))
+    dark, less = (Image.new('RGB', pic.size, rgb(h)) for h in (K.mix(stops[0], '#1A0602', 0.35), K.mix(stops[0], stops[1], 0.4)))
+    floor = Image.composite(less, dark, Image.linear_gradient('L').resize(pic.size))
+    pic = Image.composite(floor, pic, mask.filter(ImageFilter.GaussianBlur(1.2)))
+    pic.putalpha(img.getchannel('A'))
+    return K.grade(pic, sat=1.3, contrast=1.08, bright=1.0)
+
+
+def rough(name):
+    """Not open yet: walnut rock grown round this gem, in its outline. The front has broken out: the gem glows through
+    the hole, and its light lies on the broken edge."""
+    branch, _, centre, _, _ = STONES[name]
+    stops = STOPS[branch]
+    inside = ember(name)
     start()
     outline = outline_of(name)
     rnd = random.Random(sum(map(ord, name)))
     rim = K._densify(outline, 0.62) if len(outline) < 14 else outline[::2]
     n = len(rim)
-    turn = rnd.uniform(0.5, 1.2)  # the side where more of the rock still holds
-    rock_ = K._worked('shell', '#251C18', '#62544B', '#A3948A', edge='#D8C8B4', rough=0.62, coat=0.05, strength=0.1, scale=0.5, dirt=0.55,
-                      soot='#2A1810', reach=6.0, lift=0.03)
-    rind = K._worked('rind', '#8A6A48', '#D2B083', '#F0DCB4', rough=0.5, coat=0.1, strength=0.1, scale=0.8, dirt=0.4, soot='#3A2416', reach=6.0, lift=0.06)
+    at = [math.atan2(z - centre[1], x - centre[0]) for x, z in rim]
+    chips = [min(range(n), key=lambda i: abs(math.remainder(at[i] - a, TAU))) for a in (-0.75, 1.9)]  # low right, high left
     rows = [[], [], [], [], []]
     for i, (x, z) in enumerate(rim):
-        dx, dz = x - centre[0], z - centre[1]
-        a = math.atan2(dz, dx)
-        r = rnd.uniform(0.97, 1.05)
-        shoulder = rnd.uniform(0.84, 0.92)
-        far = math.hypot(dx, dz)
-        window = min(0.78, (0.74 if i % 2 else 0.6) / max(0.75, far) + rnd.uniform(-0.03, 0.05)) - 0.15 * max(0, math.cos(a - turn - math.pi))
-        for row, k, y in ((rows[0], r * 0.97, 0.16), (rows[1], r, -0.05), (rows[2], shoulder, -0.3 + rnd.uniform(-0.05, 0.05)),
-                          (rows[3], window, -0.42 + rnd.uniform(-0.04, 0.04)), (rows[4], window * 0.9, -0.16)):
-            row.append((centre[0] + dx * k, y, centre[1] + dz * k))
+        c, s = math.cos(at[i]), math.sin(at[i])
+        far = math.hypot(x - centre[0], z - centre[1])
+        broken = i in chips
+        r = far + rnd.uniform(0.08, 0.13) - (0.08 if broken else 0.0)
+        while max(abs(centre[0] + c * r), abs(centre[1] + s * r)) > 1.09:  # the picture ends at 1.16
+            r -= 0.01
+        hole = far * ((0.79, 0.7)[i % 2] + rnd.uniform(-0.03, 0.03)) + (0.05 if broken else 0.0)
+        t = rnd.uniform(0.35, 0.7)
+        for row, k, y in ((rows[0], r - 0.03, 0.16), (rows[1], r, -0.02 - (0.1 if broken else 0.0)),
+                          (rows[2], hole + (r - hole) * t, -0.36 + rnd.uniform(-0.1, 0.08)),
+                          (rows[3], hole, -0.4 + rnd.uniform(-0.06, 0.06)), (rows[4], hole * 0.9, -0.1)):
+            row.append((centre[0] + c * k, y, centre[1] + s * k))
     verts = [p for row in rows for p in row]
 
     def strip(a, b):
@@ -458,19 +486,42 @@ def rough(name):
             q = [a * n + i, a * n + j, b * n + j, b * n + i]
             out += [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] if i % 2 else [[q[0], q[1], q[3]], [q[1], q[2], q[3]]]
         return out
-    K.mesh(verts, strip(0, 1) + strip(1, 2) + strip(2, 3), rock_, bev=0.022)
-    K.mesh(verts, strip(3, 4), rind, bev=0.0)
+
+    def planes(p, nrm, k):
+        return 0.5 - 0.5 * nrm.x + 0.52 * nrm.z + rnd.choice((-0.08, 0.0, 0.08))
+    C.gem_obj(verts, strip(0, 1) + strip(1, 2) + strip(2, 3), C.Gem('rock', ROCK[2], ROCK[4], stops=ROCK, clear=0.0, gloss=0.15, rough=0.6),
+              seed=5, bev=0.012, core=lambda v: 0.0, paint=planes, ridge=0.36)
     shell = shoot()
-    # the rock throws its shadow into the hole
-    a = shell.getchannel('A')
-    shade = ImageChops.offset(a, 18, 26).filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * 0.5))
-    whole = Image.new('L', a.size, 0)
-    ImageDraw.Draw(whole).polygon([(512 + x * 1024 / VIEW, 512 - z * 1024 / VIEW) for x, _, z in rows[3]], fill=255)
-    hole = Image.composite(inside, Image.new('RGBA', a.size, (30, 14, 8, 255)), inside.getchannel('A'))
-    rgb_ = Image.composite(Image.new('RGB', a.size, rgb(K.mix(STOPS[branch][0], '#1A0602', 0.35))), hole.convert('RGB'), shade)
-    rgb_.putalpha(whole)
-    rgb_.alpha_composite(shell)
-    save(finish(rgb_, sat=1.12), 'rough_' + name, limit=9500)
+    f = 1024 / VIEW
+
+    def flat(row, k=1.0):
+        m = Image.new('L', shell.size, 0)
+        ImageDraw.Draw(m).polygon([(512 + (centre[0] + (x - centre[0]) * k) * f, 512 - (centre[1] + (z - centre[1]) * k) * f) for x, _, z in row], fill=255)
+        return m
+    hole = flat(rows[3])
+    # grain, so that it is stone and not a second gem
+    grain = Image.effect_noise((256, 256), 90).resize(shell.size, Image.BICUBIC).filter(ImageFilter.GaussianBlur(2)).point(lambda v: 218 + v * 37 // 255)
+    face = ImageChops.multiply(shell.convert('RGB'), Image.merge('RGB', (grain,) * 3))
+    # the light of the gem lies on the rock next to the hole
+    for blur, col, k in ((60, stops[2], 0.75), (20, stops[3], 0.75)):
+        face = ImageChops.screen(face, K._tint(hole.filter(ImageFilter.GaussianBlur(blur)), rgb(col), k))
+    # the broken edge itself: a band as bright as the light behind it, darker towards the light above
+    edge = ImageChops.subtract(hole, flat(rows[4]))
+    seen = Image.new('RGB', shell.size, rgb(stops[0]))
+    seen.paste(inside.convert('RGB'), (0, 0), inside.getchannel('A'))
+    seen = Image.composite(Image.new('RGB', shell.size, rgb(K.mix(stops[2], ROCK[4], 0.35))), seen, edge.filter(ImageFilter.GaussianBlur(1.5)))
+    shade = ImageChops.offset(ImageChops.invert(hole), 22, 28).filter(ImageFilter.GaussianBlur(14))
+    seen = Image.composite(Image.new('RGB', shell.size, rgb(K.mix(stops[1], ROCK[0], 0.4))), seen, shade.point(lambda v: int(v * 0.8)))
+    face.putalpha(shell.getchannel('A'))
+    out = seen
+    out.putalpha(hole)
+    out.alpha_composite(face)
+    # a thin bright line where the rock broke
+    line = ImageChops.subtract(hole.filter(ImageFilter.MaxFilter(13)), hole).filter(ImageFilter.GaussianBlur(1.5))
+    pale = Image.new('RGBA', out.size, (*rgb(K.mix(ROCK[5], stops[4], 0.45)), 0))
+    pale.putalpha(ImageChops.multiply(line, Image.linear_gradient('L').resize(out.size).point(lambda v: 110 + v * 145 // 255)))
+    out.alpha_composite(pale)
+    save(finish(out, sat=1.12), 'rough_' + name, limit=9800)
 
 
 def diamond(x, z, r, y, seed, stops=('#5C86B8', '#9CC4E8', '#DCEFFF', '#F6FCFF', '#FFFFFF', '#FFFFFF')):
@@ -500,11 +551,12 @@ def mount():
         b = i / n * TAU + TAU / 4
         K.ball((math.cos(b) * 0.965, -0.02, math.sin(b) * 0.965), 0.052, pale)
     K.ring((0, -0.03, 0), 0.72, 0.05, pale)
-    K.extrude(K.circle(0.7, n=96), 0.08, deep, y=0.05, bev=0.0)
-    for i in range(24):  # rays under the stone
-        a = i / 24 * TAU
-        K.tube([(math.cos(a) * r, 0.005, math.sin(a) * r) for r in (0.3, 0.7)], 0.016, g)
-    save(finish(shoot(), sparks=((0.17, 0.2, 0.06),)), 'claw', limit=13600)
+    # the plate behind the stone: thin gold cut into fine rays, so no cut leaves a dark gap in the round wreath
+    plate = rig.material('plate', '#F2A21C', metal=0.9, rough=0.3, emit='#E8920C', emit_strength=0.22)
+    m = 72
+    ray = [(math.cos(i / m * TAU) * r, 0.02 - (0.022 if i % 2 else 0.0), math.sin(i / m * TAU) * r) for r in (0.1, 0.71) for i in range(m)]
+    K.mesh(ray, [[i, (i + 1) % m, m + (i + 1) % m, m + i] for i in range(m)], plate, bev=0.0)
+    save(finish(shoot(), sparks=((0.17, 0.2, 0.06),)), 'claw', limit=14800)
 
 
 def gear():

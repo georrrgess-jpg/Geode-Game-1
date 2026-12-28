@@ -170,7 +170,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
       };
       const small = Object.fromEntries(SKILLS.map((s) => {
         const { pic, light } = gemOf(s.id);
-        return [s.id, { box: boxed(pic, light), light, rough: boxed(spriteImg(`skillgem/gem_rough_${s.id}`, 'sg-pic sg-raw')) }];
+        return [s.id, { box: boxed(spriteImg('skillgem/gem_claw', 'sg-mount'), pic, light), light, rough: boxed(spriteImg(`skillgem/gem_rough_${s.id}`, 'sg-pic sg-raw')) }];
       })) as Record<SkillId, { box: HTMLElement; light: HTMLElement; rough: HTMLElement }>;
       let artOf = '';
 
@@ -214,6 +214,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
         setClass(st.node, 'is-locked', !!s.lockedReason);
         setClass(st.node, 'is-lit', rank > 0);
         setClass(st.node, 'is-full', full);
+        setClass(small[id].box, 'is-full', full);
         setClass(st.node, 'can-learn', s.canLearn);
         setClass(st.node, 'is-picked', id === picked);
         st.dots.forEach((d, i) => setClass(d, 'on', i < rank));
