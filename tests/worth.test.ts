@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { dailyRewards } from '../src/data/rewards';
 import * as B from '../src/game/balance';
 import { celebrate, onPayout, type Scene } from '../src/render/fxCelebrations';
-import { coinsPerCrack, rockPays } from '../src/ui/text';
+import { coinsPerCrack, growsAt, rockPays, upgradeText } from '../src/ui/text';
+import { formatNum } from '../src/shared/theme';
 import { setup } from './harness';
 
 describe('what a rock pays', () => {
@@ -46,5 +47,22 @@ describe('prizes that a page has carried home', () => {
     expect(ring).not.toHaveBeenCalled();
     celebrate(quiet, { type: 'boost-start', cracks: 15 });
     expect(ring).toHaveBeenCalled();
+  });
+});
+
+describe('what the next Power brings', () => {
+  it('is never told as the number one has, and is what the engine pays there', () => {
+    let small = 0;
+    for (let level = 140; level < 260; level++) {
+      const h = setup({ hammerLevel: level, unlockedTier: 9, selectedTier: 9, artisanLevel: 60 });
+      const t = upgradeText(h.engine, 'hammer');
+      if (t.next === null) continue;
+      const at = growsAt(h.engine, level);
+      expect(t.next, `Power ${level}`).not.toBe(t.now);
+      expect(t.next).toBe(formatNum(coinsPerCrack(h.engine, at)));
+      expect(t.effect).toBe(at === level + 1 ? 'Coins per crack' : `At level ${at}`);
+      if (at > level + 1) small++;
+    }
+    expect(small, 'levels that pay nothing by themselves').toBeGreaterThan(5);
   });
 });

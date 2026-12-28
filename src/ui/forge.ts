@@ -154,6 +154,20 @@ function silhouette(visual: HammerVisual, color: string): HTMLCanvasElement | nu
   });
 }
 
+/** The part a step has added, as hot metal that melts into the rest above and below. `from` and `to`: the heights in the picture. */
+function hotPart(visual: HammerVisual, step: number, from: number, to: number): HTMLCanvasElement | null {
+  const hot = silhouette(visual, '#FFF3CC');
+  if (!hot) return null;
+  return cached(`part ${visual} ${step}`, hot.width, (g) => {
+    g.drawImage(hot, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    const soft = g.createLinearGradient(0, from * hot.height, 0, to * hot.height);
+    for (const [at, alpha] of [[0, 0], [0.12, 0.25], [0.34, 1], [0.66, 1], [0.88, 0.25], [1, 0]] as const) soft.addColorStop(at, `rgba(0,0,0,${alpha})`);
+    g.fillStyle = soft;
+    g.fillRect(0, 0, hot.width, hot.height);
+  });
+}
+
 function blit(ctx: Ctx, img: HTMLCanvasElement, x: number, y: number, size: number, alpha: number, rot = 0): void {
   if (alpha <= 0.01 || size <= 0.5) return;
   ctx.save();
@@ -402,12 +416,14 @@ export function createForge(o: ForgeOptions): Forge {
       const cool = t < beat.rise ? 0 : 1 - clamp01((t - beat.rise) / (beat.out - beat.rise));
       if (cool > 0 && !calm) {
         const [low, high] = PART_AT[has - 1] ?? PART_AT[0]!;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(-tall, -tall * high, tall * 2, tall * (high - low));
-        ctx.clip();
-        white(o.visual, cool * 0.95);
-        ctx.restore();
+        const { size, foot } = stillBox(o.visual, tall);
+        // (a little beyond the part on both sides, where it fades)
+        const part = hotPart(o.visual, has, foot - (tall * (high + 0.08)) / size, foot - (tall * (low - 0.08)) / size);
+        if (part) {
+          ctx.globalAlpha = Math.min(0.9, cool * 0.95);
+          ctx.drawImage(part, -size / 2, -size * foot, size, size);
+          ctx.globalAlpha = 1;
+        }
         ctx.globalCompositeOperation = 'lighter';
         blit(ctx, glowSprite('#FFB02E'), 0, (-tall * (low + high)) / 2, tall * (0.5 + (high - low)), cool * 0.9);
         ctx.globalAlpha = cool * 0.8;

@@ -73,6 +73,17 @@ export interface UpgradeText {
   bought: string;
 }
 
+/**
+ * The first Power above this one that pays more. Pay is rounded to three figures (niceCoins), and late in the game a
+ * single level can be too small to move them: then the level after it does.
+ */
+export function growsAt(engine: Engine, level: number): number {
+  const now = formatNum(coinsPerCrack(engine, level));
+  let at = level + 1;
+  while (at < level + 10 && formatNum(coinsPerCrack(engine, at)) === now) at++;
+  return at;
+}
+
 export function upgradeText(engine: Engine, kind: UpgradeKind): UpgradeText {
   const level = upgradeLevel(engine, kind);
   const s = engine.state();
@@ -85,16 +96,17 @@ export function upgradeText(engine: Engine, kind: UpgradeKind): UpgradeText {
   const base = { name: UPGRADE_INFO[kind].name, level, pips, milestone, unlockAt: milestone };
   if (kind === 'hammer') {
     const now = coinsPerCrack(engine, level);
-    const next = coinsPerCrack(engine, level + 1);
+    const grows = growsAt(engine, level);
+    const next = coinsPerCrack(engine, grows);
     const before = coinsPerCrack(engine, Math.max(1, level - 1));
     const look = HAMMER_LOOK_LEVELS.find((l) => l.level === milestone);
     return {
       ...base,
-      effect: 'Coins per crack',
+      effect: maxed || grows === level + 1 ? 'Coins per crack' : `At level ${grows}`,
       now: formatNum(now),
       next: maxed ? null : formatNum(next),
       unlock: maxed ? 'Max for now' : look ? look.name : milestone % POWER_SURGE_EVERY === 0 ? `Pay ×${POWER_SURGE_MULT}` : `+${MILESTONE_GEMS} gems`,
-      gain: maxed ? 'Maxed for your level' : next > now ? `+${formatNum(next - now)} coins a crack` : 'Stronger hits',
+      gain: maxed ? 'Maxed for your level' : `+${formatNum(next - now)} coins ${grows === level + 1 ? 'a crack' : `at level ${grows}`}`,
       bought: now > before ? `+${formatNum(now - before)} coins per crack` : `${formatNum(now)} coins per crack`,
     };
   }

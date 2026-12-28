@@ -18,7 +18,7 @@ import { cartAt } from './fxMole';
 import { clamp, rand, shade, TAU } from './fxMath';
 import type { Tone } from './fxHeadline';
 import { BEATS, payFootOf } from './fxReveal';
-import { answerUpgrade } from './upgradeAnswer';
+import { answerUpgrade, hushHammer } from './upgradeAnswer';
 import { payHeight } from './fxPay';
 import type { Vfx } from './vfx';
 
@@ -603,6 +603,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
       answerUpgrade(e.kind, true);
       break;
     case 'hammer-evolve': {
+      hushHammer();
       const h = s.hammerHead();
       s.spinHammer(2, 1.15);
       vfx.raysAt(h.x, h.y, r * 1.7, null, 1.2);

@@ -11,7 +11,7 @@ import './recut.css';
  * the same two: bank it, or cut once more. It also tells the dock when the blade has been stopped, so
  * that the button goes grey with the tap.
  */
-export function createRecutPanel({ engine, sound }: UiContext): {
+export function createRecutPanel({ engine, sound, root }: UiContext): {
   node: HTMLElement;
   /** The offer to show, or null; `left` is the share of its time still to run. */
   update(view: RenderView, open: boolean): void;
@@ -45,6 +45,7 @@ export function createRecutPanel({ engine, sound }: UiContext): {
   let was = false;
   let spinning = false;
   let settled = false;
+  let early = false;
   /** The offer whose chime has been heard: a line of the stage may put the panel away and bring it back. */
   let rung: unknown = null;
   return {
@@ -55,6 +56,12 @@ export function createRecutPanel({ engine, sound }: UiContext): {
       const dial = view.recut as RecutDialState | null;
       const spin = dial !== null && !open;
       const done = spin && dial.result !== null;
+      // CRACK stays grey until a tap can hit
+      const soon = spin && !done && !dial.armed;
+      if (soon !== early) {
+        early = soon;
+        node.parentElement?.toggleAttribute('data-cut-early', soon);
+      }
       if (spin !== spinning || done !== settled) {
         spinning = spin;
         settled = done;
@@ -62,6 +69,8 @@ export function createRecutPanel({ engine, sound }: UiContext): {
         dock?.toggleAttribute('data-cutting', spin);
         // CRACK alone takes a tap or a key now; `inert` also holds for the buttons inside, which switch themselves on (.pressable)
         dock?.querySelectorAll<HTMLElement>(':scope > :is(.cards, .navbar)').forEach((n) => { n.inert = spin; });
+        // nor does the top bar open a page over the wheel; the settings stay as a way out
+        root.querySelectorAll<HTMLElement>('.topbar > :not([data-testid="settings-btn"])').forEach((n) => { n.inert = spin; });
         dock?.toggleAttribute('data-cut-done', done);
       }
       if (open !== was) {

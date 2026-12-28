@@ -1,4 +1,5 @@
 /** The bottom dock: three upgrade cards, the CRACK button with its fever fill, and the nav bar. The sell or re-cut offer over it is in recutPanel.ts. */
+import { tooEarly } from '../game/dialState';
 import {
   BOOST_MULT, FEVER_EVERY, FEVER_EVERY_CRUSHER, hammerVisual, isMilestone, MILESTONE_EVERY,
 } from '../game/balance';
@@ -409,7 +410,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
 
   const strike = (x?: number, y?: number): void => {
     // The game first: nothing may delay the swing.
-    engine.tap();
+    if (!tooEarly(engine.view())) engine.tap();
     sound.ui('press');
     downAt = performance.now();
     window.clearTimeout(releaseTimer);
