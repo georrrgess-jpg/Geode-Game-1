@@ -65,7 +65,8 @@
 }
 .r-common > .vc-face > .vc-bg { border-radius: 0; background: radial-gradient(circle at 50% 38%, #8b6a4c, #3b2415 80%); }
 .r-celestial > .vc-face > .vc-bg { background: radial-gradient(circle at 24% 20%, #fff 0 1px, transparent 1.6px), radial-gradient(circle at 78% 30%, #fff 0 1px, transparent 1.6px), radial-gradient(circle at 70% 82%, #dff9ff 0 1px, transparent 1.6px), radial-gradient(circle at 50% 40%, #4fb6e6, #123f86 55%, #0b2a5c 90%); }
-.r-primordial > .vc-face > .vc-bg { background: radial-gradient(circle at 50% 42%, #ff8a2e, #a02314 34%, #2a0c08 74%, #120a08); }
+/* a dawn stands behind the black heads, so they are read against light */
+.r-primordial > .vc-face > .vc-bg { background: radial-gradient(circle at 50% 42%, #fff6d2, #ffce58 20%, #ff7a22 42%, #96200f 68%, #1c0906 96%); }
 /* the numbers come from skinBounds.ts, by what is drawn in the picture (uiArt.ts) */
 .vc-pic { position: absolute; left: 11%; top: 16.5%; width: 78%; height: 60%; max-width: none; object-fit: contain; }
 .vc-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -327,6 +328,8 @@
 .vk-card::before { content: ''; position: absolute; inset: -4px; border-radius: 13px; background: radial-gradient(closest-side, rgba(255, 220, 120, 0.9), rgba(255, 190, 60, 0.6)); opacity: 0; }
 .vk-card.is-selected::before { opacity: 1; background: none; box-shadow: 0 0 0 3px #ffe27a, 0 0 12px 3px rgba(255, 190, 60, 0.7); }
 .vk-card.r-primordial { z-index: 1; }
+/* the rarest family has a shelf of its own: three across, larger than any other card */
+.vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; padding: 15px 9px 24px; }
 /* a Primordial lights its neighbours */
 .vk-card.r-primordial .vc-face::before { content: ''; position: absolute; inset: -14%; background: radial-gradient(closest-side, rgba(255, 110, 40, 0.75) 62%, transparent); }
 /* missing: its own shape in the dark, with a rim in the colour of its rarity */
@@ -336,6 +339,9 @@
 .vk-card.is-locked.r-primordial .vc-frame { filter: none; }
 .vk-card.is-locked.r-primordial .vc-bg::after { content: ''; position: absolute; left: 44%; top: -10%; width: 9%; height: 120%; border-radius: 50%; background: linear-gradient(180deg, transparent, #ffb62e 30%, #ff4a3d 60%, transparent); animation: vk-vein 4.5s ease-in-out infinite; }
 .vk-card.r-primordial .vc-bg { overflow: hidden; overflow: clip; }
+/* rays turn slowly behind the head */
+.vk-card.r-primordial:not(.is-locked) .vc-bg::before { content: ''; position: absolute; left: -60%; top: -44%; width: 220%; aspect-ratio: 1; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 244, 196, 0.6) 0 5deg, transparent 9deg 18deg, rgba(255, 214, 110, 0.4) 21deg 24deg, transparent 28deg 40deg); -webkit-mask: radial-gradient(closest-side, #000 18%, transparent 72%); mask: radial-gradient(closest-side, #000 18%, transparent 72%); animation: vk-rays 48s linear infinite; }
+@keyframes vk-rays { to { transform: rotate(360deg); } }
 @keyframes vk-vein { 0%, 100% { opacity: 0.35; transform: translateY(-22%) rotate(13deg); } 50% { opacity: 1; transform: translateY(22%) rotate(13deg); } }
 .vk-pips { position: absolute; left: 0; right: 0; bottom: 5%; display: flex; justify-content: center; gap: 3px; }
 .vk-pips i { width: 9px; height: 9px; border-radius: 2px; transform: rotate(45deg); background: linear-gradient(135deg, #fff6c8, #ffc53f 55%, #d4860f); box-shadow: 0 0 0 1.5px var(--line); }
@@ -404,6 +410,7 @@
   .vk-filter { grid-area: 1 / 2; }
   .vk-list { grid-area: 2 / 2 / 4 / 3; }
   .vk-grid { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); }
+  .vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 118px)); }
   .vi-card.is-facts { gap: 6px; width: min(100%, 660px); padding: 10px 18px 12px; }
   .vq { columns: 2; column-gap: 26px; }
   .vq h3 { break-after: avoid; }
@@ -485,6 +492,6 @@
 .vi-later { min-width: 120px; border: 0; background: none; color: #6b3d1e; font-size: 16px; text-decoration: underline; }
 
 @media (prefers-reduced-motion: reduce) {
-  .vault-btn.is-ready .vb-face, .vault-btn.is-rich .vb-warm, .vi-rays, .vi, .vd-wheel, .vd-seam, .vd-dust, .vk-card .vc-bg::after { animation: none; }
+  .vault-btn.is-ready .vb-face, .vault-btn.is-rich .vb-warm, .vi-rays, .vi, .vd-wheel, .vd-seam, .vd-dust, .vk-card .vc-bg::after, .vk-card .vc-bg::before { animation: none; }
   .vk-words, .vk-niche { transition: none; }
 }
