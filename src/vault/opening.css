@@ -159,7 +159,8 @@
 .vo-stars .st { width: 25px; height: 25px; }
 .vo-next { color: #ffe6bb; font-size: 13px; font-weight: 800; line-height: 1.2; text-shadow: 0 1.5px 0 var(--ink); }
 .vo-next.is-up { color: #ffe14d; }
-/* where the dust of a copy goes */
+/* a copy: how far the next star is, and where its dust goes */
+.vo-told { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 12px; max-width: 100%; }
 .vo-goal { display: inline-flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%; color: #ffe6bb; font-size: 13px; font-weight: 800; line-height: 1.2; text-shadow: 0 1.5px 0 var(--ink); }
 .vo-goal .ico { width: 18px; height: 18px; }
 .vo-goal b { color: #fff4dc; }
