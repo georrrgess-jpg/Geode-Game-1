@@ -845,7 +845,7 @@ def trophy(draft=False):
     # a cup of agate holds the point of the heart
     turned((0, 50.5, 0), [(12, 0), (9.5, 1.0), (7.6, 4.5), (8.6, 7.5), (10.6, 9.6), (9.4, 9.8), (0.01, 7)], m['agate'], (0, 1, 0))
     ring((0, 58.6, 0), 10.0, 0.8, m['gold'], (0, 1, 0))
-    M.seat(4, [o for o in bpy.context.scene.objects if o not in before], (0.02, 0.015, 0.98, 0.785), 176, 113, draft)
+    M.seat(4, [o for o in bpy.context.scene.objects if o not in before], (0.02, 0.015, 0.98, 0.785), 188, 124, draft)
 
 
 # ---------------------------------------------------------------- the arena: a grotto built like an opera house

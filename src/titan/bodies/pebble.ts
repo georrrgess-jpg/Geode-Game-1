@@ -56,7 +56,7 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
   // he sits down for a moment
   stagger: pose({
     legs: [0, 1, 0, 1.16, 0.86], body: [-1, 11, 7, 1.05, 0.95], head: [-1, 3, -10], armUpL: [7, 1, 34], armLowL: [0, 0, -56], handL: [0, 0, 40],
-    armUpR: [-7, -3, -36], armLowR: [0, 0, 46], handR: [0, 0, -34], frog: [2, 1, -14], loose1: [0, 0, 12], loose2: [0, -1, -24],
+    armUpR: [-9, -2, -28], armLowR: [0, 0, 44], handR: [0, 0, -34], frog: [2, 1, -14], loose1: [0, 0, 12], loose2: [0, -1, -24],
   }),
   // the frog has jumped onto his hat to see what is the matter
   dizzy: pose({
