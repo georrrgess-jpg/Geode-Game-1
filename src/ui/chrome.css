@@ -1098,9 +1098,7 @@
   .up-vals { height: 19px; font-size: clamp(16px, 5.4cqw, 20px); }
   /* the level pips stay on the details sheet, so the rock gets their room */
   .up-pips, .up-effect { display: none; }
-  .up-plate { padding-bottom: 2px; }
-  /* a full card keeps its name on the same line as its neighbours, clear of the level */
-  .upcard.is-max .up-plate { padding-block: 0 2px; }
+  .up-plate, .upcard.is-max .up-plate { padding-block: 0 2px; }
   /* a tall rock comes close to the word beside the chest */
   .tut-nudge b { margin-top: -5px; }
   /* low cards: the whole picture and its name share the first row */
@@ -1203,6 +1201,7 @@
   .up-lit { background-position: 0 0, 0 0, calc(var(--pic) * -0.75) calc(var(--pic) * -0.75); }
   .up-name { grid-area: 1 / 2; margin: 2px 0 0; font-size: 13px; }
   .up-plate { grid-area: 2 / 2; justify-content: center; align-self: stretch; justify-self: stretch; margin: 1px 4px 1px 0; padding: 0; }
+  .upcard.is-max .up-plate { padding: 0; }
   .up-effect, .up-pips { display: none; }
   .up-vals { height: 20px; font-size: 17px; }
   .up-vals > span { font-size: 11px; }
