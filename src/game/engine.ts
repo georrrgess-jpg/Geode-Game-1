@@ -65,7 +65,8 @@ const SKIP_AFTER = 0.34;
 export const OFFER_REVEAL_SECONDS = 1.5;
 /** The lesson's step about coloured shells: the only one that puts a Rare rock on the bench. */
 export const TUTORIAL_RARITY_STEP = 3;
-/** Pip's egg comes at this rock when level 3 of the road was collected long ago. */
+/** Pip's egg is the prize of this level of the road; whoever has not fetched it by this rock is brought it. */
+const PIP_LEVEL = 3;
 const PIP_BY_ROCK = 40;
 /** The tip of a save that has heard of the egg its old Buddy level brought. */
 const WELCOME_EGG_TOLD = 'v8-welcome-egg';
@@ -1595,6 +1596,23 @@ export function createEngine(deps: EngineDeps): Engine {
     return egg !== null;
   }
 
+  /**
+   * There is one egg of Pip's. Brought to the nest it is the prize of level 3, and the road counts it as collected.
+   * A game that has had it, with that level still open, gets there and then what the level would have paid.
+   */
+  function settlePip(): void {
+    if (state.artisanLevel < PIP_LEVEL || inTutorial()) return;
+    const open = !state.claimedLevels.includes(PIP_LEVEL);
+    const had = state.buddies.firstDone;
+    if (!had && (state.totalCracks < PIP_BY_ROCK || !firstEgg())) return;
+    if (!open) return;
+    state.claimedLevels = [...state.claimedLevels, PIP_LEVEL].sort((a, b) => a - b);
+    if (had && state.buddies.lead && state.chiselLevel < levelCap('chisel')) return void raise('chisel', 1);
+    // (the few gems the road always added to an egg that was there already)
+    state.gems += SPARE_LEVEL_GEMS;
+    payout(0, SPARE_LEVEL_GEMS, 'level');
+  }
+
   /** A Buddy level before any egg has hatched: Pip comes by himself, out of his egg if it was waiting. */
   function hirePip(): void {
     const { buddies } = state;
@@ -1633,7 +1651,7 @@ export function createEngine(deps: EngineDeps): Engine {
       feverPart--;
       state.feverCharge = Math.min(feverNeed(), state.feverCharge + 1);
     }
-    if (state.totalCracks >= PIP_BY_ROCK && state.artisanLevel >= 3 && !inTutorial() && !buddies.firstDone) firstEgg();
+    settlePip();
     const news = warmEggs(buddies, eggs);
     if (news?.cracked) emit({ type: 'egg-crack', egg: news.cracked, share: eggShare(news.cracked) });
     if (news?.ready) emit({ type: 'egg-ready', egg: news.ready });
