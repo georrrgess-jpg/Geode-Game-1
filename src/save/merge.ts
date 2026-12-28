@@ -18,9 +18,14 @@ import { KEY_REWARD, type VaultSave } from '../vault/types';
 type Raw = Record<string, unknown>;
 /** What another copy of the save adds to the one being played: never coins or levels, only things that are had once. */
 type Sections = Pick<SaveState, 'vault' | 'titan' | 'buddies' | 'forge' | 'chapters' | 'roadExtra'>;
-/** Prizes a copy has collected, each with the keys it paid (0: only chests, which may have held some), and the keys that still lie in its chests. */
+interface Paid {
+  keys: number;
+  chests: number;
+}
+/** Prizes a copy has collected, with what may have held keys in them, its steps of the forge, and the keys that still lie in its chests. */
 interface Claims {
-  paid: Map<ClaimMark, number>;
+  paid: Map<ClaimMark, Paid>;
+  steps: Set<number>;
   chestKeys: number;
 }
 export type OtherCopy = Sections & { claims: Claims };
@@ -29,16 +34,30 @@ const amountOf = (v: unknown): number => (typeof v === 'number' && Number.isFini
 const numbers = (v: unknown): number[] => (Array.isArray(v) ? (v as unknown[]).filter((n): n is number => Number.isInteger(n)) : []);
 const sumOf = (kind: 'keys' | 'chest', rewards: readonly Reward[]): number => rewards.reduce((n, r) => n + (r.kind === kind ? r.amount : 0), 0);
 
+/** What the prize of a mark holds: a level of the road, a shelf, a level of a pass season, a day's gift. */
+function prizeOf(mark: ClaimMark): Paid {
+  const [kind, x, y] = mark.split('-');
+  if (kind === 'shelf') return { keys: KEY_REWARD.shelf, chests: 0 };
+  if (kind === 'day') return { keys: KEY_REWARD.daily, chests: 0 };
+  const rewards = kind === 'road' ? levelRewards(Number(x), 1) : kind === 'pass' ? passRewards(Number(y)) : [];
+  return { keys: sumOf('keys', rewards), chests: sumOf('chest', rewards) };
+}
+
 function claimsOf(raw: Raw, given: readonly string[]): Claims {
-  const paid = new Map<ClaimMark, number>();
-  const add = (mark: ClaimMark, rewards: readonly Reward[]): void => void paid.set(mark, sumOf('keys', rewards) || (sumOf('chest', rewards) ? 0 : NaN));
-  for (const level of numbers(raw.claimedLevels)) add(`road-${level}`, levelRewards(level, 1));
-  for (const deed of given) if (deed.startsWith('shelf-')) paid.set(deed as ClaimMark, KEY_REWARD.shelf);
   const pass = sanitizePass(raw.pass);
-  for (const level of pass.claimed) add(`pass-${pass.season}-${level}`, passRewards(level));
-  if (typeof raw.dailyLast === 'string') paid.set(`day-${raw.dailyLast}`, KEY_REWARD.daily);
+  const levels = numbers(raw.claimedLevels);
+  // what a third copy had collected before is in this one's vault as well
+  const older = sanitiseRoadExtra(raw.roadExtra).elsewhere ?? [];
+  const marks = [
+    ...levels.map((l): ClaimMark => `road-${l}`), ...given.filter((d) => d.startsWith('shelf-')).map((d) => d as ClaimMark),
+    ...pass.claimed.map((l): ClaimMark => `pass-${pass.season}-${l}`), ...(typeof raw.dailyLast === 'string' ? [`day-${raw.dailyLast}` as const] : []), ...older,
+  ];
   const ready = amountOf(raw.chestsReady);
-  return { paid, chestKeys: raw.chestKeys === undefined ? ready : Math.min(ready, amountOf(raw.chestKeys)) };
+  return {
+    paid: new Map(marks.map((m) => [m, prizeOf(m)])),
+    steps: new Set([...levels, ...older.filter((m) => m.startsWith('step-')).map((m) => Number(m.slice(5)))]),
+    chestKeys: raw.chestKeys === undefined ? ready : Math.min(ready, amountOf(raw.chestKeys)),
+  };
 }
 
 const sectionsOf = (raw: Raw): Sections => ({
@@ -63,16 +82,16 @@ function markClaimed(mine: Sections, other: OtherCopy, own: Claims, merged: Sect
   let over = other.vault.keysEarned - mine.vault.keysEarned;
   const marks = new Set<ClaimMark>(mine.roadExtra.elsewhere);
   const take = (mark: ClaimMark, keys: number): void => {
-    if (over <= 0 || !(keys <= over) || own.paid.has(mark) || marks.has(mark)) return;
+    if (over <= 0 || own.paid.has(mark) || marks.has(mark)) return;
     marks.add(mark);
-    over -= keys;
+    over = Math.max(0, over - keys);
   };
-  for (const [mark, keys] of other.claims.paid) if (keys > 0) take(mark, keys);
-  for (const [mark, keys] of other.claims.paid) if (keys === 0) take(mark, 0);
+  for (const [mark, { keys }] of other.claims.paid) if (keys > 0 && keys <= over) take(mark, keys);
+  // how many of these chests held a key nobody wrote down: rather one key too few than one twice
+  for (const [mark, { keys, chests }] of other.claims.paid) if (keys === 0 && chests > 0) take(mark, 0);
   // a forge step of the road likewise
-  for (const mark of other.claims.paid.keys()) {
-    const level = mark.startsWith('road-') ? Number(mark.slice(5)) : 0;
-    const hammer = level && !own.paid.has(mark) ? levelRewards(level, 1).find((r) => r.kind === 'hammer')?.hammer : undefined;
+  for (const level of other.claims.steps) {
+    const hammer = own.steps.has(level) ? undefined : levelRewards(level, 1).find((r) => r.kind === 'hammer')?.hammer;
     if (hammer && (other.forge[hammer] ?? 0) > (mine.forge[hammer] ?? 0)) marks.add(`step-${level}`);
   }
   if (marks.size > 0) merged.roadExtra.elsewhere = [...marks];
@@ -139,6 +158,9 @@ export function withVault(json: string | null, other: VaultSave | null): string 
 export function joinTabs(mine: string, theirs: string): string {
   const [a, b] = [parsed(mine), parsed(theirs)];
   if (!a || !b) return mine;
+  // begun over or loaded in one of them: that was meant, and the old game does not come back
+  const born = amountOf(b.born) - amountOf(a.born);
+  if (born !== 0) return born > 0 ? theirs : mine;
   const ahead = amountOf(b.totalCracks) - amountOf(a.totalCracks) || amountOf(b.lastSeen) - amountOf(a.lastSeen);
   return (ahead > 0 ? withOther(theirs, otherCopy(mine)) : withOther(mine, otherCopy(theirs))) ?? mine;
 }

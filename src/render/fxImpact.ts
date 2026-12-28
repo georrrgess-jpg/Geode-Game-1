@@ -4,7 +4,7 @@
  * painted once and then only copied.
  */
 import { hash, poly, shade, TAU, withAlpha, type Ctx } from './fxMath';
-import { makeCanvas, remember } from './geodeUtil';
+import { makeCanvas, remember, SpriteCache } from './geodeUtil';
 
 // ---------- tumbling stones ----------
 
@@ -37,7 +37,7 @@ const SHAPES: ReadonlyArray<{ body: readonly Vec[]; faces: readonly number[]; sq
 /** Up and to the left, a little towards us: the workshop lamp. */
 const LIGHT: Vec = [-0.5, -0.74, 0.45];
 
-const rows = new Map<string, HTMLCanvasElement>();
+const rows = new SpriteCache(40, 900_000);
 
 function bodyOf(kind: number): Vec[] {
   const { body, squash } = SHAPES[kind]!;
@@ -61,11 +61,10 @@ function turned(p: Vec, axis: Vec, a: number): Vec {
 /** One stone of a colour in every pose of a full turn, always lit from the same side. */
 export function stoneRow(color: string, kind: number): HTMLCanvasElement {
   const key = `${color}|${kind}`;
-  const hit = rows.get(key);
-  if (hit) return hit;
-  const canvas = makeCanvas(CELL * TURNS, CELL);
-  const c = canvas.getContext('2d')!;
-  c.lineJoin = 'round';
+  return rows.get(key, CELL * TURNS, CELL, (c) => paintRow(c, color, kind));
+}
+
+function paintRow(c: Ctx, color: string, kind: number): void {
   const body = bodyOf(kind);
   const { faces, axis } = SHAPES[kind]!;
   const half = CELL / 2 - 3;
@@ -106,7 +105,6 @@ export function stoneRow(color: string, kind: number): HTMLCanvasElement {
       c.stroke();
     }
   }
-  return remember(rows, key, canvas, 60);
 }
 
 /** Which of the stones a piece is: it follows from its random size, so it never changes in the air. */
@@ -121,7 +119,7 @@ const standIns = new Map<string, string>();
 
 function nearestRow(color: string, kind: number): HTMLCanvasElement | null {
   const key = `${color}|${kind}`;
-  const hit = rows.get(key) ?? rows.get(standIns.get(key) ?? '');
+  const hit = rows.peek(key) ?? rows.peek(standIns.get(key) ?? '');
   if (hit) return hit;
   const channel = (c: string, i: number): number => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16) || 0;
   let best = '';
@@ -135,7 +133,7 @@ function nearestRow(color: string, kind: number): HTMLCanvasElement | null {
     }
   }
   if (best) remember(standIns, key, best, 40);
-  return rows.get(best) ?? null;
+  return rows.peek(best) ?? null;
 }
 
 export function drawStone(ctx: Ctx, color: string, kind: number, turn: number, x: number, y: number, half: number): void {
