@@ -68,7 +68,8 @@
 img.jp-peak-pic { height: 350px; bottom: -80px; object-fit: contain; }
 .jp-peak-words { bottom: 8px; display: flex; flex-direction: column; align-items: center; padding: 5px 14px 6px; border-radius: 12px; background: rgba(42, 21, 10, 0.88); box-shadow: 0 1px 0 rgba(255, 224, 170, 0.3), 0 3px 8px rgba(20, 8, 2, 0.4); white-space: nowrap; }
 @container shell (min-width: 470px) { img.jp-peak-pic { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); } }
-img.jp-peak-pic ~ .jp-peak-words { bottom: -20px; }
+/* right of the middle and a little higher, clear of the pin that stands on the last place */
+img.jp-peak-pic ~ .jp-peak-words { bottom: 17px; translate: calc(-50% + 26px) 0; }
 .jp-peak-words b { font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1.2; }
 .jp-peak-words small { font-size: var(--t13); font-weight: 800; color: #ffe7bd; }
 .jp-peak.is-ready .jp-peak-words { background: linear-gradient(180deg, #ffd873, #ffb92e); color: var(--parchment-ink); }
