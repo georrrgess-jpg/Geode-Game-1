@@ -758,13 +758,17 @@ function megaCracks(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void
   const chipped = scars(ctx, o, l);
   const stage = o.hitsNeeded > 1 ? Math.min(2, o.hitsDone) : 0;
   if (stage <= 0) return;
-  const tone = l.golden ? GOLD_GLOW : l.rarity === 'COMMON' ? rgb(materialOf(l).energy) : TONES[l.rarity].glow;
+  // from an Epic on the crack burns in the crystal's own colour: it is seen before the stone gives
+  const tone = l.golden ? GOLD_GLOW : l.rarity === 'COMMON' ? rgb(materialOf(l).energy)
+    : l.rarity === 'RARE' ? TONES.RARE.glow : rgb(o.crystal.color);
+  const rare = !l.golden && (l.rarity === 'EPIC' || l.rarity === 'MYTHIC');
   const colour = css(tone);
+  const core = rare ? css(mixRgb(tone, [255, 255, 255], 0.72)) : '#FFFBEA';
   const age = o.hitAge ?? 10;
   const grow = easeOutCubic(clamp(age / 0.16));
   const flash = clamp(1 - age / 0.3);
   const pulse = 0.85 + 0.15 * Math.sin(o.time * 9);
-  const width = (stage === 1 ? 0.036 : 0.062) * (1 + flash * 0.4) * (chipped ? 0.7 : 1);
+  const width = (stage === 1 ? 0.036 : 0.062) * (rare ? (stage === 1 ? 1.7 : 1.1) : chipped ? 0.7 : 1) * (1 + flash * 0.4);
 
   // Cracks reveal outward from where they started as each hit lands.
   const reveal = (pts: Pt[], k: number): Pt[] => {
@@ -783,9 +787,18 @@ function megaCracks(ctx: Ctx, o: GeodeDrawOptions, l: Look, geo: Geometry): void
     const mainK = stage === 1 ? grow : lerp(0.66, 1, grow);
     for (const b of geo.branches) {
       if (b.stage > stage) continue;
-      crackPath(ctx, reveal(b.pts, b.stage === stage ? grow : 1), colour, '#FFFBEA', width * 0.7, pulse, 0.1);
+      crackPath(ctx, reveal(b.pts, b.stage === stage ? grow : 1), colour, core, width * (rare ? 0.55 : 0.7), pulse, 0.1);
     }
-    crackPath(ctx, reveal(main, mainK), colour, '#FFFBEA', width, pulse, stage === 1 ? 0.2 : 0.8);
+    crackPath(ctx, reveal(main, mainK), colour, core, width, pulse, stage === 1 ? 0.2 : 0.8);
+    if (strain) {
+      // the last blow: white fire runs down the whole of it, from end to end
+      const run = clamp(strain.t / Math.max(0.05, strain.hold * 0.75));
+      ctx.globalCompositeOperation = 'lighter';
+      strokeLine(ctx, reveal(geo.split, run), css(tone, 0.55), 0.3);
+      ctx.globalCompositeOperation = 'source-over';
+      strokeLine(ctx, reveal(geo.split, run), '#FFE9A0', 0.13);
+      strokeLine(ctx, reveal(geo.split, run), '#FFFFFF', 0.075);
+    }
     if (stage === 2) {
       // The shell is coming apart: a widening seam of light.
       const seam = geo.split.map(([x, y], i) => [x - 0.035 - (i % 3) * 0.012, y] as Pt);
@@ -898,7 +911,8 @@ function splitBack(ctx: Ctx, o: GeodeDrawOptions): void {
   if (s.jackpot && s.t > 20) {
     beams(ctx, x, cy, r * 1.9 * lerp(0.5, 1, s.a), 14, -time * 0.5, ['#FFD84A', '#FFFBE8'], 0.7 * s.a);
   }
-  if (mythic) {
+  // (a portrait's ring; in play stars stand there: fxRarity)
+  if (mythic && s.t > 20) {
     ctx.save();
     ctx.globalAlpha *= strength * 0.75;
     ctx.lineWidth = Math.max(1.2, r * 0.028);
@@ -1592,7 +1606,7 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
   const spec = BLAZE[rank]!;
   ctx.save();
   ctx.translate(0, pz.dy);
-  if (rarity === 'MYTHIC' && !s.miss) {
+  if (rarity === 'MYTHIC' && !s.miss && s.t > 20) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(r * 1.18, r * 1.18);
@@ -1662,7 +1676,7 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
     orb(ctx, x, y, r * 0.25, [255, 244, 214], flash * (rank >= 2 ? 0.6 : 0.35), r * 1.1);
     ctx.restore();
   }
-  if (rarity === 'MYTHIC' && !s.miss) {
+  if (rarity === 'MYTHIC' && !s.miss && s.t > 20) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(r * 1.18, r * 1.18);
