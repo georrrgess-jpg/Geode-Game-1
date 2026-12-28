@@ -4,6 +4,7 @@
  */
 import { formatNum } from '../shared/theme';
 import type { GoalType, Reward } from '../shared/types';
+import { TUTORIAL_DONE } from '../game/balance';
 import { firstGoal } from '../game/firstGoals';
 import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
@@ -12,12 +13,14 @@ import { animate, burst, button, centreIn, el, flyIcons, reducedMotion, setClass
 import type { SheetFactory } from './drawers';
 import { FIRST_HOW, FIRST_ICON } from './goalNow';
 import {
-  checkIcon, chevronIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, giftIcon, goalsIcon,
+  checkIcon, coinIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon,
   hammerIcon, starIcon, streakIcon,
 } from './icons';
 import { button as kitButton, stateLine } from './kit';
 import { passPart, stampIcon, TASK_ICON } from '../pass/ui';
 import { PASS_OPEN_LEVEL } from '../pass/data';
+import { dayWords } from './rewardModals';
+import { chestGrade, chestPicture, parcelPicture } from './rewardScene';
 import { rewardTile } from './text';
 import './goals.css';
 
@@ -180,6 +183,36 @@ function makeRow(cls: string, id: string, claimId: string, take: (from: { x: num
   };
 }
 
+// ====================================================================== a door to a chest or a gift
+interface DoorData {
+  /** Another one: the picture is changed. */
+  key: string;
+  picture(): HTMLElement;
+  title: string;
+  text: string;
+  says: string;
+  ready: boolean;
+}
+
+function makeDoor(id: string, onClick: () => void): { node: HTMLButtonElement; set(d: DoorData): void } {
+  const node = button('gw-door', '<span class="gw-door-pic"></span><span class="gw-door-say"><b></b><small></small></span>', id, onClick);
+  const pic = node.querySelector('.gw-door-pic')!;
+  const title = node.querySelector('b')!;
+  const text = node.querySelector('small')!;
+  let key = '';
+  return {
+    node,
+    set(d) {
+      if (d.key !== key) pic.replaceChildren(d.picture());
+      key = d.key;
+      setText(title, d.title);
+      setText(text, d.text);
+      setClass(node, 'is-ready', d.ready);
+      node.setAttribute('aria-label', d.says);
+    },
+  };
+}
+
 // ====================================================================== the page
 /** The tab the next opening should show; news on the goal bar may ask for the pass. */
 let wanted = 0;
@@ -255,13 +288,19 @@ export const goalsSheet: SheetFactory = (ctx) => {
   const goalList = el('ol', 'gw-list');
   const goalRows: Row[] = [];
   const first = { node: el('div', 'gw-first', '', 'first-goal'), key: '' };
-  const todayBox = el('section', 'gw-today', '<h3 class="gw-head">Today</h3>');
+  const todayBox = el('section', 'gw-today', '<h3 class="gw-head">Today<small>New tasks tomorrow</small></h3>');
   const taskList = el('ol', 'gw-list is-tasks');
   todayBox.appendChild(taskList);
   const tasks = new Map<string, Row>();
   let taskKey = '';
   const foot = el('div', 'gw-foot');
-  let footKey = '';
+  const soon = el('p', '', `Daily tasks open at level ${PASS_OPEN_LEVEL}`);
+  // the bench shows chest and gift only when they can be opened: here is where to see what they will bring
+  const chestDoor = makeDoor('goals-chest', () => ctx.rewards.chest());
+  const giftDoor = makeDoor('goals-gift', () => ctx.rewards.daily());
+  const doors = el('div', 'gw-doors');
+  doors.append(chestDoor.node, giftDoor.node);
+  foot.append(doors, soon);
 
   const syncCollect = (): void => {
     const c = waitingCounts(engine.state());
@@ -332,15 +371,24 @@ export const goalsSheet: SheetFactory = (ctx) => {
 
   const syncFoot = (): void => {
     const s = engine.state();
-    const gift = engine.daily().claimable;
-    const key = gift ? 'gift' : s.artisanLevel >= PASS_OPEN_LEVEL ? 'new' : 'soon';
-    if (key === footKey) return;
-    footKey = key;
-    if (key === 'gift') {
-      foot.replaceChildren(button('gw-gift', `${giftIcon()}<b>Your gift is ready</b>${chevronIcon()}`, 'goals-gift', () => ctx.rewards.daily()));
-    } else {
-      foot.innerHTML = `<p>${key === 'new' ? 'New tasks tomorrow' : `Daily tasks open at level ${PASS_OPEN_LEVEL}`}</p>`;
-    }
+    soon.hidden = s.artisanLevel >= PASS_OPEN_LEVEL;
+    doors.hidden = s.tutorial < TUTORIAL_DONE;
+    if (doors.hidden) return;
+    const chest = engine.chest();
+    const ready = chest.ready > 0;
+    const how = ready ? (chest.ready > 1 ? `${chest.ready} are ready` : 'Ready now') : `${chest.charge} of ${chest.need} rocks`;
+    chestDoor.set({
+      key: `${ready}${chest.key}`, picture: () => chestPicture(chestGrade(chest.key), ready), title: 'Chest', text: how, ready,
+      says: `Geode chest, ${how}${chest.key ? ', holds a key' : ''}`,
+    });
+    setClass(chestDoor.node, 'has-key', chest.key);
+    const gift = engine.daily();
+    const day = gift.claimable ? gift.day : (gift.day % 7) + 1;
+    const words = gift.claimable ? 'Ready now' : dayWords(day, s.selectedTier);
+    giftDoor.set({
+      key: String(day), picture: () => parcelPicture(day, 'closed'), title: gift.claimable ? 'Your gift' : 'Tomorrow', text: words, ready: gift.claimable,
+      says: gift.claimable ? `Open your gift of day ${day}` : `Tomorrow's gift: ${words}`,
+    });
   };
 
   // ---------------------------------------------------------------- both tabs
@@ -397,7 +445,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       const s = engine.state();
       return [
         visits, engine.goals().map((g) => `${s.goals[g.slot]?.index}:${g.progress}:${g.def.rewards[0]?.amount}`).join(), s.selectedTier,
-        first.key && firstGoal(s)?.have, engine.daily().claimable, s.artisanLevel, pass.signature(),
+        first.key && firstGoal(s)?.have, engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey, s.artisanLevel, pass.signature(),
       ].join('|');
     },
     render(root) {

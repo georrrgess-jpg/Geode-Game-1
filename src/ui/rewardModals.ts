@@ -74,6 +74,12 @@ interface Wallet {
 }
 
 // (the modals carry a purse of their own, so the HUD's counters are no longer flown to)
+/** What a day brings, in a few words: "2x coins for 30 rocks", "chest and 40 gems". */
+export const dayWords = (day: number, tier: number): string =>
+  dailyRewards(day, tier).sort((a, b) => Number(b.kind === 'chest') - Number(a.kind === 'chest'))
+    .map((r) => (r.kind === 'boost' ? `2x coins for ${r.amount} rocks` : r.kind === 'chest' ? 'geode chest' : r.kind === 'coins' ? `${formatNum(rewardCoins(r.amount, tier))} coins` : rewardLabel(r)))
+    .join(' and ');
+
 export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui: UiContext, _targets: WalletTargets): RewardModals {
   const { engine, sound } = ui;
   let node: HTMLElement | null = null;
@@ -304,7 +310,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       el('p', 'rf-line rw-key', `<i>${keyIcon()}</i><span>${info.key ? 'This one holds a key!' : '1 chest in 4 holds a key'}</span>`),
       el('p', 'rf-line rw-always', 'Always coins and gems, and one of these:'), odds,
     );
-    f.actions.append(button({ kind: 'quiet', label: 'Back to the bench', testid: 'chest-back', onClick: close }));
+    f.actions.append(button({ kind: 'quiet', label: 'Back', testid: 'chest-back', onClick: close }));
     f.el.append(closeButton('chest-close'));
     f.fit();
     f.picture.setAttribute('aria-label', `${left} more ${left === 1 ? 'rock' : 'rocks'}`);
@@ -532,12 +538,6 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     n.addEventListener('click', hurry);
     later(land.done + cards.length * 110, () => collectButton(n, actions, 'reveal-continue', land.tiles, rewards, bank));
   };
-
-  /** What a day brings, in a few words: "2x coins for 30 rocks", "chest and 40 gems". */
-  const dayWords = (day: number, tier: number): string =>
-    dailyRewards(day, tier).sort((a, b) => Number(b.kind === 'chest') - Number(a.kind === 'chest'))
-      .map((r) => (r.kind === 'boost' ? `2x coins for ${r.amount} rocks` : r.kind === 'chest' ? 'geode chest' : r.kind === 'coins' ? `${formatNum(rewardCoins(r.amount, tier))} coins` : rewardLabel(r)))
-      .join(' and ');
 
   const daily = (): void => {
     const info = engine.daily();

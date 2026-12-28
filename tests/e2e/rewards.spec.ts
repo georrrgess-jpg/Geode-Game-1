@@ -105,13 +105,28 @@ for (const [width, height] of [[320, 568], [390, 745]] as const) {
 test('a chest that is filling shows its odds and its key', async ({ page }) => {
   await boot(page, { chestsReady: 0, chestCharge: 5, chestKey: true });
   await page.getByTestId('nav-goals').click();
-  await page.getByRole('button', { name: 'Look' }).click();
+  await expect(page.getByTestId('goals-chest')).toContainText(/^Chest\s*5 of \d+ rocks$/);
+  await page.getByTestId('goals-chest').click();
   await expect(page.locator('.rw-key')).toContainText('This one holds a key!');
   const odds = await page.locator('.rw-odds b').allTextContents();
   expect(odds.reduce((s, t) => s + parseInt(t, 10), 0)).toBe(100);
   await page.getByTestId('chest-back').click();
   await expect(page.getByTestId('chest-modal')).toBeHidden();
   expect((await readSave(page)).chestsReady).toBe(0);
+});
+
+test('once the gift is collected, tomorrow can be looked at from the goals', async ({ page }) => {
+  await boot(page, { dailyLast: day(), dailyCount: 3 });
+  await expect(page.getByTestId('gift-btn')).toBeHidden();
+  await page.getByTestId('nav-goals').click();
+  await expect(page.getByTestId('goals-gift')).toContainText('Tomorrow');
+  await page.getByTestId('goals-gift').click();
+  await expect(page.locator('.rf-title')).toHaveText('Tomorrow');
+  await expect(page.locator('.rw-day.is-got')).toHaveCount(3);
+  await page.getByTestId('daily-tomorrow').click();
+  await page.getByTestId('daily-close').click();
+  await expect(page.getByTestId('daily-modal')).toBeHidden();
+  expect((await readSave(page)).dailyCount).toBe(3);
 });
 
 for (const count of [0, 3, 6]) {
