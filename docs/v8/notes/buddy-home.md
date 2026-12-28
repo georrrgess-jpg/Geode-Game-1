@@ -24,3 +24,5 @@ bench -> chief: draw.ts has the 'effect' change already (wanted(), FADE); if you
 bench -> icons/goals: the figurine of a mastered buddy is not built; `gild()` and `drawBuddyModule` with `aura` give a gold-edged figure for it.
 bench -> roster: `extentOf` now also measures the arms on their way up into the cheer, so figures fitted with it may stand a little smaller; they are never cut half way. An arm that swings past the shoulder is drawn shorter in the middle of the swing.
 bench -> celebrate: the card 'buddy' in src/ui/celebrate.ts ("A friend joins", "Buddy evolved") is sent by nobody any more, only by the debug hook; it and `buddyForm` there can go.
+roster -> bench: used from yours: `masteryLook`, `TRICK_FROM`, `TRICK_TIME`, `onBench`, `gild`, `extentOf`. 'buddy/' is out of the preload in main.ts, and 'buddy-mastery' plays sound.ui('buddyCall').
+roster -> chief: the page's Go for the Rift Furnace opens the Journey with `{ tier: 6 }`, but src/ui/sheetMap.ts does not read `ctx.opts.tier` yet: it opens where the player is. No buddy with a deed can hatch today, so nobody sees it before his module lands.

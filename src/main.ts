@@ -40,7 +40,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const engine = createEngine({ storage, perks: true });
   const { selectedTier: here } = engine.state();
   /** What the bench needs is decoded at once; the rest is only fetched, once the title is over. */
-  const benchArt = preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/', 'buddy/');
+  const benchArt = preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/');
   requestPlaceArt(here); // the place itself is the first thing seen after Play
   const fetchRest = (): void => {
     void benchArt.then(() => warmSprites(['chest/', 'gift/', `geode/${here + 1}-`, 'place/', 'workshop/', 'map/', 'vault/', 'skins/', 'dig/']));
@@ -78,10 +78,10 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     if (e.type === 'egg-laid') sound.ui('eggLand');
     if (e.type === 'egg-crack') sound.ui('eggCrack');
     if (e.type === 'egg-ready') sound.ui('buddyCall');
-    if (e.type === 'buddy-hatched') sound.ui('buddyHatch');
     if (e.type === 'buddy-brought') sound.ui('buddyEquip');
     if (e.type === 'hammer-forged') sound.ui('hammerForged');
     if (e.type === 'chapter-prize') sound.ui('placeSeal');
+    if (e.type === 'buddy-mastery') sound.ui('buddyCall');
     if (e.type === 'perk-charge' && e.full) sound.ui('perkFull');
     if (e.type === 'perk-fire') sound.ui('perkSpend');
     else if (e.type === 'radiant') {
@@ -145,7 +145,11 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     const rect = stageBox();
     const secret = renderer.pointer(ev.clientX - rect.left, ev.clientY - rect.top, engine.view());
     if (secret === 'critter') engine.claimCritter();
-    else if (secret && secret !== 'block') engine.claimSecret(secret);
+    else if (secret && secret !== 'block') {
+      engine.claimSecret(secret);
+      // the lead leads to his page (a raised hand is met before this: buddyStage.ts answers 'block')
+      if (secret === 'chisel' && engine.view().phase === 'IDLE' && !engine.view().recutOffer) hud.openBuddies();
+    }
     else if (!secret) {
       const at = renderer.toRock(ev.clientX - rect.left, ev.clientY - rect.top);
       engine.tapAt(at.u, at.v);

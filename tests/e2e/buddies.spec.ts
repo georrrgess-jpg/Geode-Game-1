@@ -1,0 +1,160 @@
+/** The buddies' page, the egg on the nest and the hatching, at the sizes where something could be cut. */
+import { expect, test, type Page } from '@playwright/test';
+import { TUTORIAL_DONE } from '../../src/game/balance';
+import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+
+const today = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const FIVE = ['pip', 'sprocket', 'golem', 'sprite', 'automaton'];
+
+async function boot(page: Page, buddies: object, size: [number, number] = [390, 745]): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.setViewportSize({ width: size[0], height: size[1] });
+  const save = {
+    ...defaultSave(), tutorial: TUTORIAL_DONE, coins: 9e6, chiselLevel: 22, hammerLevel: 40, luckLevel: 20, unlockedTier: 6, selectedTier: 5,
+    artisanLevel: 30, claimedLevels: Array.from({ length: 29 }, (_, i) => i + 2), totalCracks: 4000, rockCount: 4000, lastSeen: Date.now(), dailyLast: today(), dailyCount: 6,
+    buddies: { lead: 'pip', helpers: [], owned: { pip: { rocks: 320, seen: true } }, eggs: [], meter: 257, laid: 3, sinceEpic: 3, seed: 7, feats: [], given: ['welcome'], firstDone: true, wears: null, ...buddies },
+  };
+  await page.addInitScript(([key, raw]) => {
+    window.__SKIP_INTRO__ = true;
+    localStorage.setItem(key!, raw!); // booted again in one test, the last save wins
+  }, [SAVE_KEY, JSON.stringify(save)]);
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.waitForTimeout(700);
+  return errors;
+}
+const ready = (holds: string): object => ({ eggs: [{ n: 4, kind: 'workshop', holds, rocks: 60, need: 60 }] });
+const press = (page: Page, id: string): Promise<void> => page.getByTestId(id).evaluate((n) => (n as HTMLElement).click());
+const toPage = async (page: Page): Promise<void> => {
+  await press(page, 'upgrade-info-chisel');
+  await expect(page.locator('.sheet-buddies')).toBeVisible();
+  await page.waitForTimeout(500);
+};
+/** Whether a canvas has anything painted in its outermost column of pixels, left or right. */
+const edges = (page: Page, canvas: string): Promise<boolean> => page.locator(canvas).evaluate((n) => {
+  const c = n as HTMLCanvasElement;
+  const ctx = c.getContext('2d')!;
+  for (const x of [0, c.width - 1]) {
+    const d = ctx.getImageData(x, 0, 1, c.height).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i]! > 24) return true;
+  }
+  return false;
+});
+
+test('a tap chooses, a second one takes him to the bench, a helper finds his place', async ({ page }) => {
+  const errors = await boot(page, { owned: Object.fromEntries(FIVE.map((id, i) => [id, { rocks: i * 400, seen: i > 0 }])) });
+  await toPage(page);
+  await expect(page.getByTestId('buddy-name')).toContainText('Pip the Cogling');
+  await press(page, 'buddy-golem');
+  await expect(page.getByTestId('buddy-name')).toContainText('Brass Golem');
+  await expect(page.getByTestId('buddy-pip')).toHaveClass(/is-lead/);
+  await press(page, 'buddy-golem');
+  await expect(page.getByTestId('buddy-golem')).toHaveClass(/is-lead/);
+  await press(page, 'buddy-sprite');
+  await press(page, 'buddy-helper-1');
+  await expect(page.locator('.bd-cell.is-helper')).toHaveCount(1);
+  await press(page, 'buddy-step-2');
+  await expect(page.getByTestId('buddy-perk')).toContainText('Trick');
+  await press(page, 'buddy-odds-btn');
+  await expect(page.getByTestId('buddy-odds')).toContainText('No repeats');
+  expect(await page.locator('.sheet-buddies').innerText()).not.toMatch(/\blead/i);
+  expect(errors).toEqual([]);
+});
+
+test('whoever has no module is promised to nobody', async ({ page }) => {
+  await boot(page, {});
+  await toPage(page);
+  const cast = await page.evaluate(() => window.__GEODE_DEBUG__!.listBuddies());
+  for (const b of cast.filter((x) => !x.owned)) {
+    await press(page, `buddy-${b.id}`);
+    await expect(page.locator('.bd-foot')).toContainText(b.module ? /Hatches|Beat|Fill|Reach/ : 'Not in any egg yet');
+    if (!b.module) await expect(page.getByTestId('buddy-go')).toHaveCount(0);
+  }
+});
+
+test('the page never scrolls and everybody fits, with one friend and with all', async ({ page }) => {
+  for (const [w, h] of [[320, 568], [375, 667], [390, 745], [430, 932], [844, 390]] as Array<[number, number]>) {
+    // masters all, so their tricks are looked at too
+    await boot(page, { owned: Object.fromEntries(FIVE.map((id) => [id, { rocks: 4600, seen: true }])) }, [w, h]);
+    await page.evaluate(() => window.__GEODE_DEBUG__!.listBuddies().forEach((b) => b.module && !b.owned && window.__GEODE_DEBUG__!.hatch(b.id)));
+    // close whatever that showed
+    for (let i = 0; i < 90 && await page.locator('.reveal').count(); i++) {
+      await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="hatch-skip"]:not([hidden]), .reveal.is-card [data-testid="reveal-continue"]:not([disabled])')?.click());
+      await page.waitForTimeout(150);
+    }
+    await toPage(page);
+    const sheet = page.locator('.sheet-buddies');
+    expect(await sheet.locator('.sheet-body').evaluate((n) => getComputedStyle(n).overflowY)).toBe('visible');
+    const over = await sheet.evaluate((n) => n.querySelector('.bd-next')!.getBoundingClientRect().bottom - n.querySelector('.page-foot')!.getBoundingClientRect().top);
+    expect(over, `${w}x${h}`).toBeLessThanOrEqual(1);
+    expect((await page.locator('.bd-stage').boundingBox())!.height, `${w}x${h}`).toBeGreaterThan(130);
+    const cast = await page.evaluate(() => window.__GEODE_DEBUG__!.listBuddies().filter((b) => b.owned && b.module).map((b) => b.id));
+    for (const id of cast) {
+      if (id !== 'pip') await press(page, `buddy-${id}`);
+      for (let i = 0; i < 4; i++) {
+        await page.waitForTimeout(110);
+        expect(await edges(page, '.bd-canvas'), `${id} at ${w}`).toBe(false);
+      }
+    }
+  }
+});
+
+test('an egg that is ready hatches with its own scene, and he can come along at once', async ({ page }) => {
+  const errors = await boot(page, ready('golem'));
+  await expect(page.getByTestId('nest')).toHaveClass(/is-ready/);
+  await press(page, 'nest');
+  await expect(page.locator('.k-hatch.is-scene')).toBeVisible();
+  await expect(page.getByTestId('hatch-skip')).toBeHidden();
+  await expect(page.getByTestId('hatch-skip')).toBeVisible({ timeout: 6000 });
+  await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 12_000 });
+  await expect(page.getByTestId('reveal')).toContainText('0 of 100 rocks together');
+  await expect(page.getByTestId('hatch-bring')).toBeEnabled();
+  await press(page, 'hatch-bring');
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await toPage(page);
+  await expect(page.getByTestId('buddy-golem')).toHaveClass(/is-lead/);
+  await press(page, 'buddy-again');
+  await expect(page.locator('.k-hatch')).toBeVisible();
+  await press(page, 'hatch-skip');
+  await expect(page.locator('.reveal')).toHaveCount(0);
+  await expect(page.locator('.sheet-buddies')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('on the card nobody is cut by the edge with his arms up', async ({ page }) => {
+  for (const size of [[320, 568], [390, 745]] as Array<[number, number]>) {
+    for (const id of FIVE.slice(1)) {
+      await boot(page, ready(id), size);
+      await press(page, 'nest');
+      await page.getByTestId('hatch-skip').click({ timeout: 6000 });
+      for (let i = 0; i < 8; i++) {
+        await page.waitForTimeout(110);
+        expect(await edges(page, '.ht-canvas.is-figure'), `${id} at ${size[0]}`).toBe(false);
+      }
+    }
+  }
+});
+
+test('a copy plays short and fills the bar', async ({ page }) => {
+  await boot(page, { ...ready('sprocket'), owned: Object.fromEntries(['pip', ...FIVE].map((id) => [id, { rocks: 150, seen: true }])) });
+  await press(page, 'nest');
+  await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 6000 });
+  await expect(page.getByTestId('reveal')).toContainText('learned something');
+  await expect(page.locator('.ht-bar')).toContainText('350 of 400', { timeout: 3000 });
+});
+
+test('it is still a hatching without pictures and without motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/art/**', (r) => r.abort());
+  await boot(page, ready('golem'));
+  await press(page, 'nest');
+  await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('hatch-bring')).toBeEnabled();
+  await press(page, 'reveal-continue');
+  await toPage(page);
+});

@@ -13,6 +13,7 @@ import { createParts, type Parts } from './parts';
 import { formatNum } from '../shared/theme';
 import { visit } from './ask';
 import type { RewardModals } from './rewardModals';
+import { buddiesSheet } from './sheetBuddies';
 import { goalsSheet } from './sheetGoals';
 import { mapSheet, prestigeSheet } from './sheetMap';
 import { roadSheet } from './sheetRoad';
@@ -22,7 +23,7 @@ import { shopSheet } from './sheetShop';
 import { skillsSheet } from './sheetSkills';
 import { upgradeSheet } from './sheetUpgrade';
 
-export type DrawerKind = 'map' | 'shop' | 'shelf' | 'goals' | 'road' | 'upgrade' | 'settings' | 'prestige' | 'skills';
+export type DrawerKind = 'map' | 'shop' | 'shelf' | 'goals' | 'road' | 'upgrade' | 'settings' | 'prestige' | 'skills' | 'buddies';
 
 export interface OpenOptions {
   tier?: number;
@@ -88,6 +89,7 @@ const FACTORIES: Record<DrawerKind, SheetFactory> = {
   settings: settingsSheet,
   prestige: prestigeSheet,
   skills: skillsSheet,
+  buddies: buddiesSheet,
 };
 
 /** The way out, as drawn in kit.css. */

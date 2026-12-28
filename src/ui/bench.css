@@ -146,20 +146,21 @@
 #hud .stage-layer .vb-keys .ico { width: 16px; height: 16px; }
 
 /* ---------- the nest ---------- */
-#hud .nest-ico { background: radial-gradient(circle at 50% 36%, #ffe7ae, #c17a35 60%, #6d3a16); }
-.nest-ico svg { position: absolute; inset: -9%; width: 118%; height: 118%; }
-.nest .ne-egg { transform-origin: 50% 76%; }
-.nest .ne-cracks path { opacity: 0; }
-.nest:is([data-cracks='1'], [data-cracks='2'], [data-cracks='3']) .ne-cracks path:nth-child(1),
-.nest:is([data-cracks='2'], [data-cracks='3']) .ne-cracks path:nth-child(2),
-.nest[data-cracks='3'] .ne-cracks path { opacity: 1; }
-.nest.is-ready .ne-egg { animation: nest-hop 1.7s ease-in-out infinite; }
+/* the bowl is its own dish: it stands on the bench without a rim (its picture: .bd-egg in buddies.css) */
+#hud .stage-layer .nest > .nest-ico { inset: 0; background: radial-gradient(50% 24% at 50% 82%, rgba(38, 18, 8, 0.55), transparent); box-shadow: none; }
+#hud .stage-layer .nest.is-ready > .nest-ico { background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 60%, #ffe9a0), transparent 92%); box-shadow: none; }
+.nest-ico > .bd-egg { position: absolute; inset: -9%; width: 118%; height: 118%; }
+.nest:is([data-cracks='1'], [data-cracks='2'], [data-cracks='3']) .bd-egg g:nth-child(1),
+.nest:is([data-cracks='2'], [data-cracks='3']) .bd-egg g:nth-child(2),
+.nest[data-cracks='3'] .bd-egg g { opacity: 1; }
+.nest.is-ready .bd-egg g path:last-child { stroke: #fff6cf; }
+.nest.is-ready .bd-egg-shell { animation: nest-hop 3s ease-in-out infinite; }
 @keyframes nest-hop {
-  0%, 48%, 100% { transform: none; }
-  58% { transform: translateY(-7px) rotate(-7deg); }
-  68% { transform: scale(1.05, 0.93); }
-  78% { transform: translateY(-4px) rotate(6deg); }
-  88% { transform: scale(1.03, 0.96); }
+  0%, 62%, 100% { transform: none; }
+  69% { transform: translateY(-15%) rotate(-7deg); }
+  76% { transform: scale(1.05, 0.93); }
+  83% { transform: translateY(-8%) rotate(6deg); }
+  91% { transform: scale(1.03, 0.96); }
 }
 
 /* ---------- the streak: a flame and a number, its rim filling toward the next step ---------- */
@@ -269,7 +270,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   @keyframes streak-fall { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
-  .nest.is-ready .ne-egg { animation: none; }
+  .nest.is-ready .bd-egg-shell { animation: none; }
   .ns-lane, .ns-fill { transition: none; }
 }
 @container shell (max-height: 540px) and (min-width: 500px) {

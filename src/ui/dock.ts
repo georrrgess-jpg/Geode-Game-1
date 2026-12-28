@@ -20,6 +20,8 @@ export type NavKey = 'map' | 'shop' | 'skills' | 'shelf' | 'goals';
 
 export interface DockHooks {
   info(kind: UpgradeKind, fromKeyboard: boolean): void;
+  /** The page of the buddies: where the Buddy card leads once there is nothing more to buy on it. */
+  buddies(fromKeyboard: boolean): void;
   nav(key: NavKey, fromKeyboard: boolean): void;
   /** Where the coins come from when you spend them. */
   coinIcon: Element;
@@ -138,7 +140,11 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
        <span class="up-plate"><span class="up-vals"></span><span class="up-effect"></span>
        <span class="up-pips">${'<i></i>'.repeat(MILESTONE_EVERY - 1)}${gemIcon('up-prize')}</span></span><span class="up-lv"></span>`,
       `upgrade-info-${kind}`,
-      (ev) => hooks.info(kind, ev.detail === 0),
+      (ev) => {
+        const full = kind === 'chisel' && atLimit(engine, kind) && !!engine.view().lead;
+        if (full) hooks.buddies(ev.detail === 0);
+        else hooks.info(kind, ev.detail === 0);
+      },
     );
     const buy = el('button', 'up-buy', `<i class="up-fill"></i><span class="up-price"></span>`, `upgrade-${kind}`);
     buy.type = 'button';
