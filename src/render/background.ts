@@ -1,15 +1,14 @@
 /** What stands behind the geode: the place and the era's bench in it, the gold of Gold Fever and hidden delights. */
 import type { BackgroundView, Layout, SecretId } from '../shared/types';
 import type { Stage } from '../shared/layout';
-import { type Ctx, type Geo, clamp, glow, makeCanvas, rng, shadow, sparkle } from './bgPaint';
+import { type Ctx, type Geo, clamp, glow, makeCanvas, rng, sparkle } from './bgPaint';
 import { GLASS_ASPECT } from './bgArt';
 import { MARK_POKE } from './bgAmbient';
 import { BUTTERFLY_TIME, CatVisits, drawButterfly, drawCat } from './bgCritters';
 import { landmarkRight, placeArtMissing, placeArtReady, placeLook, requestPlaceArt } from './bgPlace';
 import { Scene, type LampState } from './bgScene';
-import { blit, shellName } from './geodeSprites';
 import { rehearse } from './rehearse';
-import { preloadSprites, sprite } from './sprites';
+import { preloadSprites } from './sprites';
 
 export interface BackgroundArt {
   /**
@@ -533,78 +532,4 @@ export function createBackground(): BackgroundArt {
       return false;
     },
   };
-}
-
-// ---------------------------------------------------------------- previews
-
-const previews = new Map<string, Scene>();
-const PREVIEW_CACHE = 12;
-
-function previewGeo(w: number, h: number): Geo {
-  const s = clamp(Math.min(h / 300, w / 460), 0.2, 1.4);
-  const r = h * 0.17;
-  const benchY = h * 0.75;
-  const winH = h * 0.37;
-  const win = { x: w * 0.18 - winH / GLASS_ASPECT / 2, y: h * 0.17, w: winH / GLASS_ASPECT, h: winH };
-  return {
-    W: w,
-    H: h,
-    top: 0,
-    bottom: h,
-    s,
-    cx: w / 2,
-    gy: benchY - r * 0.82,
-    r,
-    backY: h * 0.65,
-    benchY,
-    frontY: h * 0.86,
-    lipH: 10 * s,
-    win,
-    lamp: { x: w * 0.85, y: h * 0.25, r: h * 0.1 },
-    shelf: { x0: w * 0.37, x1: w * 0.69, y: h * 0.33 },
-    wainY: h * 0.54,
-    mat: { cx: w / 2, half: r * 1.7, y0: h * 0.69, y1: h * 0.84 },
-    bar: null,
-  };
-}
-
-/** A little geode on the thumbnail bench, finer stone for each workshop. */
-function previewGeode(ctx: Ctx, g: Geo, era: number): void {
-  const { cx, gy, r } = g;
-  const img = sprite(shellName(era + 2, 'RARE', false));
-  if (!img) return;
-  shadow(ctx, cx + r * 0.1, gy + r * 0.86, r * 1.05, r * 0.24, 0.45);
-  ctx.save();
-  ctx.translate(cx, gy);
-  blit(ctx, img, r * 1.08);
-  ctx.restore();
-}
-
-/** Small scene thumbnail of an era, for reveal cards and menus. */
-export function drawEraPreview(
-  ctx: CanvasRenderingContext2D, era: number, x: number, y: number, w: number, h: number, time: number,
-): void {
-  if (w < 4 || h < 4) return;
-  const idx = eraIndex(era);
-  const m = ctx.getTransform?.();
-  // Pixel ratio and size are snapped so a spring scale-in does not rebuild the cache every frame.
-  const dpr = !m || Math.hypot(m.a, m.b) > 1.2 ? 2 : 1;
-  const cw = Math.max(40, Math.round(w / 40) * 40);
-  const ch = Math.max(20, Math.round((cw * h) / w / 10) * 10);
-  const key = `${idx}:${cw}x${ch}@${dpr}`;
-  let scene = previews.get(key);
-  if (!scene) {
-    scene = new Scene(previewGeo(cw, ch), idx, dpr);
-    previews.set(key, scene);
-    if (previews.size > PREVIEW_CACHE) previews.delete(previews.keys().next().value!);
-  }
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  ctx.translate(x, y);
-  ctx.scale(w / cw, h / ch);
-  scene.draw(ctx, time, { poked: null, calm: reducedMotion() });
-  previewGeode(ctx, scene.geo, idx);
-  ctx.restore();
 }

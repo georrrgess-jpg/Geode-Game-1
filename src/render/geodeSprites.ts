@@ -20,7 +20,7 @@ const SRC = 640;
 export const shellName = (tier: number, rarity: Rarity, golden: boolean): string =>
   `geode/${tier}-${golden ? 'golden' : rarity.toLowerCase()}`;
 
-const halves = new SpriteCache(10, 4_100_000);
+const halves = new SpriteCache(6, 2_400_000);
 const bursts = new SpriteCache(5, 1_400_000);
 const misc = new SpriteCache(64, 1_800_000);
 const tints = new SpriteCache(4, 1_700_000);

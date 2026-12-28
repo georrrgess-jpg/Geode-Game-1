@@ -644,65 +644,6 @@ export function paintStar(ctx: Ctx): void {
   ctx.fill();
 }
 
-// ------------------------------------------------------------------ dial
-
-export const DIAL_PAD = 30;
-/** Half thickness of the ring. */
-export const TRACK = 12;
-
-/** The re-cut's ring, made by the same hand as the meter. */
-export function paintRing(ctx: Ctx, R: number): void {
-  const c = R + DIAL_PAD;
-  const circle = (r: number, dy: number, width: number, style: string | CanvasGradient): void => {
-    ctx.strokeStyle = style;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.arc(c, c + dy, r, 0, TAU);
-    ctx.stroke();
-  };
-  const top = c - R - TRACK - 8;
-  const bottom = c + R + TRACK + 8;
-  circle(R, 5, TRACK * 2 + 18, 'rgba(24,8,2,0.2)');
-  circle(R, 3, TRACK * 2 + 16, 'rgba(24,8,2,0.3)');
-  circle(R, 0, TRACK * 2 + 17, '#2A1203');
-  circle(R, 0, TRACK * 2 + 14.4, brass(ctx, top, bottom));
-  circle(R, 0, TRACK * 2 + 10.6, '#06212E');
-  circle(R, 0, TRACK * 2 + 9.6, enamel(ctx, top, bottom));
-  circle(R, 0, TRACK * 2 + 2.6, down(ctx, top, bottom, [[0, '#7A4406'], [0.5, '#D9961F'], [1, '#FFF6C4']]));
-  circle(R, 0, TRACK * 2, '#0B0506');
-  circle(R, 0, TRACK * 2 - 1.4, down(ctx, top, bottom, [[0, '#04202B'], [1, '#0D4A59']]));
-  // the outer lip's shadow lies in the channel
-  circle(R + TRACK - 2.4, 0, 3.4, 'rgba(0,4,8,0.5)');
-  // the engraved scale
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * TAU;
-    const major = i % 4 === 0;
-    ctx.strokeStyle = major ? 'rgba(160,240,245,0.6)' : 'rgba(140,220,230,0.3)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(c + Math.cos(a) * (R - TRACK + 2), c + Math.sin(a) * (R - TRACK + 2));
-    ctx.lineTo(c + Math.cos(a) * (R - TRACK + (major ? 8 : 5)), c + Math.sin(a) * (R - TRACK + (major ? 8 : 5)));
-    ctx.stroke();
-  }
-  // glass along the top of the ring, and the lamp's line on the enamel
-  ctx.lineCap = 'round';
-  for (const [r, width, a, from, to] of [[R + TRACK * 0.36, 4, 0.3, 1.08, 1.92], [R + TRACK + 3.4, 1.2, 0.7, 1.12, 1.88]] as const) {
-    ctx.strokeStyle = `rgba(255,255,255,${a})`;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.arc(c, c, r, Math.PI * from, Math.PI * to);
-    ctx.stroke();
-  }
-  // jewels and screws take turns round the frame
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU + Math.PI / 8;
-    const x = c + Math.cos(a) * (R + TRACK + 3.4);
-    const y = c + Math.sin(a) * (R + TRACK + 3.4);
-    if (i % 2) screw(ctx, x, y, 3.1, a);
-    else jewel(ctx, x, y, 4, 5, '#C6FFF6', '#1FC0C8', '#07506A');
-  }
-}
-
 // ---------------------------------------------------------------- what the right end cap carries
 
 /** Steps of the hammer's perk shown in the cap. */

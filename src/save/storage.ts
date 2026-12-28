@@ -254,6 +254,7 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     forge: sanitiseForge(raw.forge),
     chapters: sanitiseChapters(raw.chapters),
     roadExtra: sanitiseRoadExtra(raw.roadExtra),
+    ...(int(raw.born, 0, MAX_AMOUNT) > 0 ? { born: int(raw.born, 0, MAX_AMOUNT) } : {}),
   };
   const owed = keysOwedFromV7(raw.pass, save.pass);
   save.vault.keys = Math.min(MAX_AMOUNT, save.vault.keys + owed);
@@ -294,6 +295,8 @@ export function createStorage(backend?: Pick<Storage, 'getItem' | 'setItem' | 'r
   let memory: string | null = null;
   /** True once a write or removal failed: the backend is then older than the in-memory copy. */
   let backendStale = false;
+  /** Only a removal failed: what lies there was to be forgotten. */
+  let removeFailed = false;
   /** What this page last read or wrote there. Anything else was written by another tab. */
   let known: string | null | undefined;
   /** The save of that other tab: the running game knows nothing of it, so it goes into every write. */
@@ -329,10 +332,10 @@ export function createStorage(backend?: Pick<Storage, 'getItem' | 'setItem' | 'r
       if (!store) return;
       try {
         const there = read();
-        if (there !== null && known !== undefined && there !== known && !backendStale) otherTab = there;
+        if (there !== null && known !== undefined && there !== known && !removeFailed) otherTab = there;
         store.setItem(SAVE_KEY, otherTab === null ? memory : joinTabs(memory, otherTab));
         known = read(); // the account's copy may add to what it is given
-        backendStale = false;
+        backendStale = removeFailed = false;
       } catch {
         backendStale = true;
       }
@@ -343,9 +346,9 @@ export function createStorage(backend?: Pick<Storage, 'getItem' | 'setItem' | 'r
       if (!store) return;
       try {
         store.removeItem(SAVE_KEY);
-        backendStale = false;
+        backendStale = removeFailed = false;
       } catch {
-        backendStale = true;
+        backendStale = removeFailed = true;
       }
     },
   };

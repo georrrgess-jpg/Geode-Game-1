@@ -32,6 +32,7 @@ function withPicture(url: string, then: (img: HTMLImageElement) => void, missing
   }
   const ready = img;
   if (ready.complete && ready.naturalWidth > 0) then(ready);
+  else if (ready.complete) missing(); // it has failed before: no event comes any more
   else {
     ready.addEventListener('load', () => then(ready), { once: true });
     ready.addEventListener('error', missing, { once: true });

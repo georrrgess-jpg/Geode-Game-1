@@ -14,7 +14,7 @@ import { MATERIALS, shadeOf } from './geodeShell';
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { sharpSprite, sprite } from './sprites';
 
-const sprites = new SpriteCache(72, 5_000_000);
+const sprites = new SpriteCache(72, 3_200_000);
 
 /** Light direction (towards the light), upper left. */
 const LX = -0.62;
