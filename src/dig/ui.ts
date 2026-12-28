@@ -581,6 +581,9 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       case 'swing': {
         const at = cellSpot(e.cell);
         board.jolt(e.cell, e.broke || e.power);
+        // the price of a swing leaves its counter; what the block took is told by its cracks
+        const price = boxOf(swings);
+        fx.number({ x: price.left + 18, y: price.bottom + 2 }, '-1', 19, '#ffe2b8');
         fx.sparks(at, e.power ? '#ffe27a' : '#fff4dc', e.power ? 14 : 6, e.power ? 380 : 260);
         fx.star(at, s * (e.power ? 0.72 : 0.42), e.power ? '#ffe9a0' : '#fffaf0');
         // on the creature the damage number says it all; no flash over its face
@@ -593,7 +596,6 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
         thud(e.power ? 7 : e.broke ? 4 : 3);
         if (!e.broke) {
           sound.ui('mineHit');
-          if (!bossHitNow) fx.number({ x: at.x, y: at.y - s * 0.1 }, `-${e.damage}`, e.power ? 36 : 30, e.power ? '#ffd23f' : '#fff4dc');
           const kind = engine.dig.view().cells[e.cell]?.kind ?? 1;
           fx.chips(at, mood.key, kind, 5, 210, s * 0.17);
           fx.dust(at, mood.chips[kind]!, 2, s * 0.6);
@@ -762,7 +764,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
             });
           }
         }
-        fx.number({ x: at.x, y: at.y - s * 0.15 }, `-${e.damage}`, e.strong || powerNow ? 46 : 36, e.strong ? '#ffd23f' : '#ffffff');
+        fx.number({ x: at.x, y: at.y - s * 0.15 }, `-${e.damage}`, e.strong || powerNow ? 38 : 29, e.strong ? '#ffd23f' : '#ffffff');
         fx.chips(at, mood.key, 2, e.strong ? 7 : 4, 300, s * 0.2);
         if (e.strong) {
           fx.splinters(at, 0, 7, 330, s * 0.26);
