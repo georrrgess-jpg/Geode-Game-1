@@ -57,10 +57,10 @@ export function stockPlace(tier: number): Promise<unknown> {
   return Promise.all([...groupsOf(tier).map((g) => keep(g)), preloadSprites('geode/burst', 'geode/trait')]);
 }
 
-/** The hammer in hand, and the look it takes next. */
+/** The hammer in hand, the look it takes next, and the one a dig was begun with. */
 export function stockHammers(...visuals: HammerVisual[]): Promise<void> {
   forging = visuals.map((v) => `hammer/${v}`);
   return preloadSprites(...forging).then(() => {
-    if (visuals[0] && forging.includes(`hammer/${visuals[0]}`)) warmHammer(visuals[0]);
+    for (const v of new Set(visuals)) if (forging.includes(`hammer/${v}`)) warmHammer(v);
   });
 }

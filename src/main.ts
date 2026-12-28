@@ -44,12 +44,17 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   let titleUp = false;
   const { selectedTier: here } = engine.state();
   const inHand = (level = engine.state().hammerLevel) => hammerVisual(level, engine.state().equippedHammer);
+  /** A dig goes on with the hammer it was begun with. */
+  const inMine = () => {
+    const { dig, hammerLevel } = engine.state();
+    return dig.run ? [hammerVisual(hammerLevel, dig.run.hammer)] : [];
+  };
   /** The rock on the bench and the hammer in hand are decoded at once, everything else once the title is over. */
-  const benchArt = Promise.all([preloadSprites(...rockArt(engine.view().geode)), stockHammers(inHand())]);
+  const benchArt = Promise.all([preloadSprites(...rockArt(engine.view().geode)), stockHammers(inHand(), ...inMine())]);
   requestPlaceArt(here); // the place itself is the first thing seen after Play
   const stock = (): Promise<unknown> => {
     const { hammerLevel, selectedTier } = engine.state();
-    return Promise.all([stockPlace(selectedTier), stockHammers(inHand(), inHand(hammerLevel + HAMMER_LOOK_EVERY))]);
+    return Promise.all([stockPlace(selectedTier), stockHammers(inHand(), inHand(hammerLevel + HAMMER_LOOK_EVERY), ...inMine())]);
   };
   let restAsked = false;
   const fetchRest = (): void => {
