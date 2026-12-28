@@ -239,10 +239,10 @@ test('from Power 60 one press can buy up to the next surge', async ({ page }) =>
 });
 
 test('at a limit the sheet says so and offers no button', async ({ page }) => {
-  // Fortune at its top, with its stars not open yet
-  await bench(page, { luckLevel: 31, chiselLevel: 22 });
+  // Fortune above its limit (an old save), with its stars not open yet
+  await bench(page, { luckLevel: 33 });
   await press(page, 'upgrade-info-luck');
-  await expect(page.getByTestId('detail-level')).toHaveText('Level 31, highest');
+  await expect(page.getByTestId('detail-level')).toHaveText('Level 33, highest');
   await expect(page.locator('.uw-state')).toHaveText('Highest level');
   await expect(page.getByTestId('detail-buy')).toBeHidden();
 });
