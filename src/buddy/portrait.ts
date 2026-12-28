@@ -8,7 +8,7 @@ import { boostIcon, chestIcon, coinIcon, crystalsIcon, flameIcon, gemIcon, geode
 import { drawBuddyPreview } from '../render/buddyArt';
 import { standIn } from '../render/standin';
 import { buddyModule } from './cast';
-import { buddyReady, drawBuddyModule, extentOf, gild, type BuddyShow } from './draw';
+import { buddyReady, drawBuddyModule, extentOf, gild, type BuddyShow, FORESHORTEN, LIGHT, SWUNG } from './draw';
 import { masteryStep } from './mastery';
 import { masteryLook, TRICK_FROM, TRICK_TIME } from './stage';
 import type { BuddyModule } from './types';
@@ -120,7 +120,7 @@ export function drawStill(ctx: CanvasRenderingContext2D, id: BuddyId, size: numb
   drawBuddyPreview(ctx, Math.max(0, form), 0, -size * 0.6, size * 1.2, 0);
 }
 
-export interface Reach { left: number; right: number; up: number; /** The widest side while the arms go up. */ sweep: number }
+export interface Reach { left: number; right: number; up: number; /** Height and width at rest. */ tall: number; wide: number; /** The widest side while the arms go up. */ sweep: number }
 /** How far from resting to cheering. */
 const REACH_AT = [0, 1, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9];
 const REST = [0, 0, 0, 1, 1] as const;
@@ -129,16 +129,25 @@ const REST = [0, 0, 0, 1, 1] as const;
 const PARKED = 1500;
 
 /** How far his pictures reach from his feet in drawn units (his own size counted in): resting, and with his arms up. */
-export function reachOf(m: BuddyModule): Reach {
-  const out: Reach = { left: 0, right: 0, up: 0, sweep: 0 };
+export function reachOf(m: BuddyModule, outfit = true): Reach {
+  const out: Reach = { left: 0, right: 0, up: 0, tall: 0, wide: 0, sweep: 0 };
+  const rest: [number, number] = [0, 0];
   for (const u of REACH_AT) {
     const placed = new Map<string, number[]>();
     for (const p of m.parts) {
-      if (p.when === 'effect' || p.when === 'aura') continue;
+      if (p.when === 'effect' || p.when === 'aura' || (p.when === 'outfit' && !outfit)) continue;
       const from = m.poses.idle[p.name] ?? REST;
       const to = m.poses.cheer[p.name] ?? REST;
-      const [dx, dy, turn, sx, sy] = REST.map((rest, i) => (from[i] ?? rest) * (1 - u) + (to[i] ?? rest) * u) as [number, number, number, number, number];
+      const short = [1, 1];
+      const [dx, dy, turn, wide, high] = REST.map((rest, i) => (from[i] ?? rest) * (1 - u) + (to[i] ?? rest) * u) as [number, number, number, number, number];
       const [jx, jy] = p.joint;
+      // an arm on its way up comes through the front and is seen shorter, as place() in draw.ts draws it
+      if (Math.abs(to[2]) > SWUNG) {
+        const upright = Math.abs(Math.sin(Math.atan2(p.box[1] + p.box[3] / 2 - jy, p.box[0] + p.box[2] / 2 - jx))) > 0.7;
+        short[upright ? 1 : 0] = 1 - FORESHORTEN * Math.sin(u * Math.PI);
+      }
+      const sx = wide * short[0]!;
+      const sy = high * short[1]!;
       const a = Math.cos(turn) * sx;
       const b = Math.sin(turn) * sx;
       const c = -Math.sin(turn) * sy;
@@ -148,7 +157,8 @@ export function reachOf(m: BuddyModule): Reach {
       const [pa, pb, pc, pd, pe, pf] = (p.parent !== null && placed.get(p.parent)) || [1, 0, 0, 1, 0, 0];
       const at = [pa! * a + pc! * b, pb! * a + pd! * b, pa! * c + pc! * d, pb! * c + pd! * d, pa! * e + pc! * f + pe!, pb! * e + pd! * f + pf!];
       placed.set(p.name, at);
-      if (Math.abs(at[4]!) > PARKED || Math.abs(at[5]!) > PARKED) continue;
+      // light ends in nothing by itself: it is no part of his size either
+      if (LIGHT.test(p.name) || Math.abs(at[4]!) > PARKED || Math.abs(at[5]!) > PARKED) continue;
       const [x, y, w, h] = p.box;
       for (const px of [x, x + w]) {
         for (const py of [y, y + h]) {
@@ -159,6 +169,12 @@ export function reachOf(m: BuddyModule): Reach {
           out.left = Math.max(out.left, -gx);
           out.right = Math.max(out.right, gx);
           out.up = Math.max(out.up, -gy);
+          if (u === 0) {
+            out.tall = Math.max(out.tall, -gy);
+            rest[0] = Math.min(rest[0], gx);
+            rest[1] = Math.max(rest[1], gx);
+            out.wide = rest[1] - rest[0];
+          }
         }
       }
     }
@@ -166,10 +182,12 @@ export function reachOf(m: BuddyModule): Reach {
   return out;
 }
 
+const NOBODY: Reach = { left: 60, right: 60, up: 112, tall: 100, wide: 100, sweep: 60 };
+
 /** The size (px for 100 drawn units) at which he fits a room of w by h with his arms up and a hop, whichever way he looks; with `tricks`, his trick too. */
 export function fitFigure(id: BuddyId, w: number, h: number, most: number, tricks = false): number {
   const m = buddyModule(id);
-  const r = m ? reachOf(m) : { left: 60, right: 60, up: 112, sweep: 60 };
+  const r = m ? reachOf(m) : NOBODY;
   if (m && tricks) {
     // with room for the gold light about him and for leaning
     const all = extentOf(m);
@@ -177,6 +195,26 @@ export function fitFigure(id: BuddyId, w: number, h: number, most: number, trick
   }
   // half way up he is squashed 8% wider, and he may be leaning to the finger
   return Math.min(most, ((w / 2 - 4) / (r.sweep * 1.08 + r.up * 0.05)) * 100, ((w * 0.86) / (2 * Math.max(r.left, r.right))) * 100, (h / (r.up + 11)) * 100);
+}
+
+/** How much of the card's picture somebody may fill: the rarer, the more. */
+const SHARE: Readonly<Record<BuddyRarity, number>> = { COMMON: 0.72, RARE: 0.77, EPIC: 0.82, LEGENDARY: 0.88, CELESTIAL: 1 };
+/** While his arms are out to the sides he may make himself this small (Figure.room). */
+const DUCK = 0.78;
+
+/** His size on the prize card, in a picture of w by h. Only the rarest may lift his arms into the `over` px above it, behind his name. */
+export function fitCard(id: BuddyId, w: number, h: number, over: number, outfit = false): number {
+  const m = buddyModule(id);
+  const { rarity } = getBuddy(id);
+  const r = m ? reachOf(m, outfit) : NOBODY;
+  const side = Math.min(w * 0.75, h * 0.92);
+  return Math.min(
+    Math.sqrt((side * side * SHARE[rarity]) / (r.tall * r.wide)) * 100,
+    ((w / 2 - 4) / (r.sweep * 1.08 * DUCK + r.up * 0.05)) * 100,
+    ((w * 0.92) / (2 * Math.max(r.left, r.right))) * 100,
+    (h / (r.tall + 11)) * 100,
+    ((h + (rarity === 'CELESTIAL' ? over : 0)) / (r.up + 11)) * 100,
+  );
 }
 
 /** him, her or it, as his own words have it. */
@@ -193,6 +231,8 @@ export interface Figure {
   greet(): void;
   /** -1 far left to 1 far right: he turns to it and leans over a little. */
   look(at: number): void;
+  /** Half the px he has to each side: where his arms would swing out further he ducks a little meanwhile. 0 for enough. */
+  room: number;
 }
 
 const GLAD = 0.95;
@@ -209,7 +249,9 @@ export function createFigure(id: BuddyId, rocks: number, calm: boolean): Figure 
   let lean = 0.3;
   let face = 1;
   let turned = 1;
+  const widest = module ? reachOf(module).sweep * 1.08 : 0;
   return {
+    room: 0,
     greet() {
       if (glad > GLAD * 0.8) glad = 0;
     },
@@ -235,6 +277,7 @@ export function createFigure(id: BuddyId, rocks: number, calm: boolean): Figure 
         const k = (size / 100) * module.size;
         ctx.save();
         ctx.scale(k, k);
+        const duck = this.room > 0 ? Math.max(0, 1 - this.room / ((widest * size) / 100)) : 0;
         masteryLook(step, show);
         // the gold edge of a master is painted a part a frame
         if (show.aura && !gilded) gilded = gild(module);
@@ -246,6 +289,10 @@ export function createFigure(id: BuddyId, rocks: number, calm: boolean): Figure 
         }
         const wink = t % 3.9;
         const up = glad < GLAD ? Math.min(1, glad / 0.12, (GLAD - glad) / 0.2) : 0;
+        if (duck > 0 && up > 0 && up < 1) {
+          const low = 1 - duck * Math.min(1, 1.5 * Math.sin(up * Math.PI));
+          ctx.scale(low, low);
+        }
         if (up > 0 && show.trick === undefined) drawn = drawBuddyModule(ctx, module, 'cheer', 'idle', up, t, show);
         else if (wink < 0.16 && !calm) drawn = drawBuddyModule(ctx, module, 'blink', 'idle', Math.sin((wink / 0.16) * Math.PI), t, show);
         else drawn = drawBuddyModule(ctx, module, 'idle', 'idle', 1, t, show);

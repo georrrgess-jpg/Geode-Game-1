@@ -32,3 +32,10 @@
   `sound.ts` can go. A hatching skipped before that moment has no call.
 - The strip to the next place: its new, longer words ran into the hammer about half way. The amount now has its seat first,
   and the name shows where there is room for both (`bench.css`).
+
+## Round 2, S3 and W12 (28 December, 07:10 UTC)
+- S3: the compact page begins at 680 px of height, and below 600 px every row gives a little more. The stage is 153 to 235 px
+  high at 375x553 to 390x664; "See it hatch", the helpers and the name no longer meet.
+- W12: `fitCard()` in `portrait.ts` sizes the prize card. Light, stars and an outfit not yet earned are no part of a buddy's
+  size any more; a rarer one gets a larger share, Atlas the largest at all five sizes. While arms swing out he ducks a little
+  (`Figure.room`), so they stay on the screen. Lamplighter, Golem and Emberpup grew too.
