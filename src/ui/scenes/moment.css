@@ -21,6 +21,8 @@
 .mo-shelf > .mo-art { position: relative; z-index: 1; animation: mo-set 0.36s cubic-bezier(0.55, 0, 0.9, 0.5) both; }
 @keyframes mo-set { 0% { opacity: 0; transform: translateY(-8%) scale(0.92); } 30% { opacity: 1; } 88% { transform: none; } 94% { transform: translateY(2px); } 100% { transform: none; } }
 .mo-plank { display: block; width: calc(var(--pic) * 1.75); height: 14px; margin-top: calc(var(--pic) * -0.06); border-radius: 5px; background: linear-gradient(180deg, #ffd9a0 0 1px, #c07a3c 2px, #8a4a20 9px, #4a2412); box-shadow: 0 0 0 2px var(--line), inset 0 -3px 0 #ffc53f, 0 8px 10px rgba(20, 8, 2, 0.55); }
+.is-trophy .mo-art { width: calc(var(--pic) * 0.84); height: calc(var(--pic) * 0.84); }
+.mo-foot { position: relative; display: block; width: calc(var(--pic) * 0.74); height: auto; margin-top: calc(var(--pic) * -0.22); }
 .mo-badge { position: relative; display: grid; place-items: center; width: calc(var(--pic) * 1.16); height: calc(var(--pic) * 1.08); }
 .mo-badge > .mo-art { width: calc(var(--pic) * 0.86); height: calc(var(--pic) * 0.86); animation: mo-set 0.3s cubic-bezier(0.55, 0, 0.9, 0.5) both; }
 .mo-laurel { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -68,9 +70,17 @@
 /* ---- the bench under its cloth: the dishes would hang in the way of the closer look. The words stand over it, where there is only wall */
 #hud:has(.mo.is-bench:not(.leaving)) > .stage-layer { opacity: 0; }
 .mo.is-bench > .mo-col { justify-content: flex-start; padding-top: 8px; }
-.mo-cloth { position: absolute; left: -24px; top: 0; overflow: visible; transform-origin: 0 100%; animation: mo-drape 0.24s cubic-bezier(0.4, 0, 0.8, 0.8) both, mo-pull 0.9s 0.58s cubic-bezier(0.55, 0, 0.45, 1) forwards; }
-@keyframes mo-drape { 0% { opacity: 0; transform: translateY(-70%); } 40% { opacity: 1; } 88% { transform: translateY(0) scaleY(1.03); } }
-@keyframes mo-pull { 0% { transform: none; } 14% { transform: translateX(-1.5%) skewX(3deg); } 100% { transform: translateX(118%) skewX(-16deg) scaleY(0.94); } }
+.mo-cloth { position: absolute; transform-origin: 50% 100%; will-change: transform; animation: mo-drape 0.26s cubic-bezier(0.4, 0, 0.8, 0.8) both, mo-pull 0.98s 0.56s linear forwards; }
+.mo-cloth > img { display: block; width: 100%; height: 100%; }
+.mo-cloth.is-plain { border-radius: 46% 46% 0 0 / 60% 60% 0 0; background: linear-gradient(180deg, #a81c34, #6e0d1d 88%, #d9962a 90%, #7a4308); }
+@keyframes mo-drape { 0% { opacity: 0; transform: translateY(-72%); } 40% { opacity: 1; } 86% { transform: translateY(0) scaleY(1.025); } 100% { transform: none; } }
+/* a hand takes the right end: it tightens, the heavy hem stays behind, then all of it goes */
+@keyframes mo-pull {
+  0% { transform: none; animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  20% { transform: translateX(-1%) skewX(-3deg) scaleY(1.02); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.5); }
+  52% { transform: translateX(24%) skewX(-17deg) rotate(1.5deg) scaleY(0.98); animation-timing-function: cubic-bezier(0.3, 0.4, 0.7, 1); }
+  100% { transform: translateX(124%) skewX(-9deg) rotate(6deg) scaleY(0.93); }
+}
 
 /* a phone on its side: the picture beside the word */
 @container (max-height: 215px) {

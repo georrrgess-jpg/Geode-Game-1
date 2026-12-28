@@ -358,7 +358,7 @@ export function shards(ctx: Ctx, x: number, y: number, t: number, n: number, rea
 }
 
 /** The dark of the house round the lit stage. */
-export function shade(ctx: Ctx, w: number, h: number): void {
+export function shade(ctx: Ctx, w: number, h: number, end = h): void {
   ctx.drawImage(baked('shade', 96, 192, (c) => {
     const g = c.createLinearGradient(0, 0, 0, 192);
     g.addColorStop(0, 'rgba(6,3,2,0.5)');
@@ -374,7 +374,7 @@ export function shade(ctx: Ctx, w: number, h: number): void {
       c.fillStyle = e;
       c.fillRect(side ? 48 : 0, 0, 48, 192);
     }
-  }), 0, 0, w, h);
+  }), 0, 0, 96, (192 * end) / h, 0, 0, w, end);
 }
 
 /** A star of hard light for the instant something lands. `t` in seconds since. */

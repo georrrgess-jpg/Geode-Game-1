@@ -1,6 +1,8 @@
 """The star shard at its proper size: a cut sapphire star in a gold ring, for the prestige scene and its sheet.
 
-python art/star.py [folder for a look instead of the asset]
+    foot    the turned walnut and brass foot a won trophy stands on (land/foot)
+
+python art/star.py [folder for a look instead of the asset] [foot]
 """
 import itertools
 import math
@@ -67,6 +69,29 @@ def model():
     return L.objects_since(before)
 
 
+def foot():
+    """Seen a little from above: a brass dish on a short neck, a round of walnut, a brass rim under it, a plaque."""
+    m, b, p = L.walnut('x'), L.brass(), L.pale_brass()
+    L.lathe([(0, 0.62), (1.24, 0.62), (1.32, 0.56), (1.3, 0.48), (1.0, 0.38), (0.62, 0.3), (0.5, 0.2), (0.58, 0.1), (0.86, 0.04), (0, 0.04)], b)
+    L.ring((0, 0, 0.6), 1.27, 0.05, p, rot=(0, 0, 0))
+    L.lathe([(0, 0.06), (0.98, 0.06), (1.08, 0.0), (1.16, -0.12), (1.2, -0.42), (0, -0.42)], m)
+    L.lathe([(0, -0.4), (1.27, -0.4), (1.33, -0.46), (1.33, -0.55), (1.27, -0.61), (0, -0.61)], b)
+    L.pillow([(-0.42, -0.35), (0.42, -0.35), (0.42, -0.07), (-0.42, -0.07)], 0.08, p, y=-1.17, bulge=0.1, width=0.12)
+
+
+def main_foot(folder=None):
+    rig.reset(view=3.2, tilt=16)
+    foot()
+    L.bpy.context.scene.view_settings.exposure = -0.4
+    img = L.shoot(900, 32)
+    img = img.crop(img.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox())
+    img = L.grade(img, sat=1.1, contrast=1.08).resize((400, round(img.height * 400 / img.width)), L.Image.LANCZOS)
+    if folder:
+        img.save(os.path.join(folder, 'foot.png'))
+    else:
+        print(img.size, L.save(img, 'land/foot', quality=84))
+
+
 def main(folder=None):
     rig.reset(view=3.8, tilt=4)
     L.studio()
@@ -81,4 +106,5 @@ def main(folder=None):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:2])
+    where = [a for a in sys.argv[1:] if a != 'foot'][:1]
+    main_foot(*where) if 'foot' in sys.argv else main(*where)
