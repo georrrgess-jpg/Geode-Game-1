@@ -9,17 +9,17 @@ Plan since 02:47: building ends at 04:30, or earlier when the usage plan asks fo
 | v8-titans-a | titan-1, 2, 3 | finished | 0420c12 | none |
 | v8-titans-b | titan-4, 5, 7 | finished | 129337d | none |
 | v8-icons-lands | icons-a, journey-lands, titan-8, icons-b | finished | 581a065 | the land pictures are read by nobody until journey is in |
-| v8-world | rocks, places, chest-gifts (pictures) | rocks for nine places in | b0af55b | does not join: geodeRenderer.ts, helper merges |
-| v8-vault | vault-front, scenes-forge, scene-primordial, skins-menu, vault-ten | vault-ten and scenes in | 87faa7d | renderer.ts: 1 place against break |
-| v8-menus | skills, hammer-shop, dig-page, crystals-settings | shop, skills and more in, going on | 10f0ebd | celebrate.ts: imports against upgrades |
-| v8-sound | sound-core, sound-rare, sound-voices | core and rarities in, voices going on | 702de91 | none |
-| v8-duel | titan-screen, titan-more | victory, danger, bars in, going on | 51cf089 | none |
-| v8-journey | journey, goals | merged with the base, journey with its critic | 4159cd6 | none |
-| v8-break | break-rare | great finds, re-cut and fever pushed | 679c653 | renderer.ts: 1 place against vault |
-| v8-upgrades | upgrades, chest-gifts (screens) | pushed, going on | 5c461c7 | does not join: hud.ts, sheetGoals.ts, helper merges |
-| v8-buddies | buddies-b, buddies-c | all twelve in | 0b3933f | none |
-| v8-buddy-home | buddy-home | pushed, going on | d5b544f | emberpup reaches 145 to the right, limit 140 (unit test fails in the joined tree) |
-| v8-moments | rewards, onboarding | in work | 609b545 | own work not pushed yet, asked at 03:37 |
+| v8-world | rocks, places, chest-gifts (pictures) | finished and merged | 28ff2c9 | none |
+| v8-vault | vault-front, scenes-forge, scene-primordial, skins-menu, vault-ten | all five orders in, last polish | d4fcdee | none |
+| v8-menus | skills, hammer-shop, dig-page, crystals-settings | merged, all four orders | c009286 | none |
+| v8-sound | sound-core, sound-rare, sound-voices | core and rarities in, voices going on | bfe1504 | none |
+| v8-duel | titan-screen, titan-more | merged, going on | 51cf089 | none |
+| v8-journey | journey, goals | both orders in, last polish | 7a639b7 | celebrate.ts, sheetMap.ts: 2 places against buddy-home |
+| v8-break | break-rare | finished and merged | 90aff42 | none |
+| v8-upgrades | upgrades, chest-gifts (screens) | pushed, going on | 1f11a07 | renderer.ts against the base; celebrate.ts against moments |
+| v8-buddies | buddies-b, buddies-c | finished and merged | 0b3933f | none |
+| v8-buddy-home | buddy-home | pushed, last polish | 256125d | none |
+| v8-moments | rewards, onboarding | first push in, going on | f68ef9f | celebrate.ts against buddy-home and upgrades |
 
 ## Files where several branches meet
 Watched at every joining: `geode.spec.ts`, `kit.ts`, `kit.css`, `styles.css`, `icons.ts`, `drawers.ts` (menus, journey, duel, icons); `types.ts`, `engine.ts`, `main.ts`, `hud.ts`, `chrome.css`
@@ -33,3 +33,4 @@ Watched at every joining: `geode.spec.ts`, `kit.ts`, `kit.css`, `styles.css`, `i
 | 02:45 | `d44f399` and all helpers | clean | 414 files, 42 MB, page 3.4 MB | 864 of 864 | next round | files: 66 left under the limit of 480; the 24 old Titan pictures can go once all eight bodies are in |
 | 03:12 | `d0c3c52` and 13 branches | clean | 447 files, 51 MB, page 3.4 MB | 938 of 938 | 76 of 77 | journey, menus and vault left out: they clash with the review commit; 24 old Titan pictures can go now; under load `drawers.ts` builds pages ahead during a Titan fight (fight test fails then, passes alone) |
 | 03:34 | `46cbf9a` and 12 branches | clean | 438 files, 52 MB, page 3.6 MB | 971 of 972 | next round | emberpup, see above; menus, upgrades, vault and world left out |
+| 03:54 | `c2b8e1f` and 13 branches | clean | 446 files, 52 MB, page 3.5 MB | 987 of 987 | running | journey, moments and upgrades left out (clashes between helpers, not with the base) |
