@@ -28,7 +28,7 @@ import {
 import { button, stateLine } from './kit';
 import { baked, drift, halo, haze, impact, lay, type Light, overhead, plinth, shade, shards, softLayer } from './prizeStage';
 import { paintRankHall, RANK_STRIKE, rankForge } from './rankUp';
-import { ALL_RANKS, powerCredit, rankAt, unlocksAt } from './sheetRoad';
+import { ALL_RANKS, powerCredit, rankAt, roadIsPaying, unlocksAt } from './sheetRoad';
 import { rewardTile } from './text';
 
 export type Reveal =
@@ -1243,8 +1243,9 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       if (seenStars === 0 || Math.floor(e.stars / 5) > Math.floor(seenStars / 5)) api.push({ kind: 'mastery-star', stars: e.stars });
       seenStars = e.stars;
     } else if (e.type === 'buddy-hatched') api.push({ kind: 'hatch', id: e.id, repeat: e.repeat, mastery: e.mastery }, true); // asked for with a tap
-    else if (e.type === 'hammer-forged') api.push({ kind: 'forge', id: e.id, step: e.step }, true);
-    else if (e.type === 'chapter-prize') api.push({ kind: 'chapter', place: e.place, at: e.at });
+    else if (e.type === 'hammer-forged') {
+      if (!roadIsPaying()) api.push({ kind: 'forge', id: e.id, step: e.step }, true); // the Journey tells its own
+    } else if (e.type === 'chapter-prize') api.push({ kind: 'chapter', place: e.place, at: e.at });
     else if (e.type === 'reset') seenStars = ui.engine.state().masteryStars ?? 0;
   });
   return api;

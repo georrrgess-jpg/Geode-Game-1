@@ -10,7 +10,7 @@ import { getTier } from '../../src/data/catalog';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { SaveState } from '../../src/shared/types';
 
-const ROAD = 60 * 104 + 8 * 72 + 160 + 64;
+const ROAD = 60 * 104 + 8 * 136 + 230 + 300 + 64;
 
 async function boot(page: Page, over: Partial<SaveState>): Promise<string[]> {
   const errors: string[] = [];
@@ -92,7 +92,7 @@ test('only the stops near the window exist, and the way back is offered', async 
 });
 
 test('a hammer on the road fills the page once and can be taken in hand there', async ({ page }) => {
-  await boot(page, { artisanLevel: 20, claimedLevels: Array.from({ length: 18 }, (_, i) => i + 2), tips: ['road-land-5'] });
+  await boot(page, { artisanLevel: 20, claimedLevels: Array.from({ length: 18 }, (_, i) => i + 2), ownedHammers: ['magnet'], equippedHammer: 'magnet', tips: ['road-land-5'] });
   await page.getByTestId('artisan').click();
   await page.waitForTimeout(700);
   await page.getByTestId('level-claim-20').click();
@@ -102,6 +102,31 @@ test('a hammer on the road fills the page once and can be taken in hand there', 
   await expect(page.getByTestId('road-prize')).toHaveCount(0);
   await expect(page.getByTestId('drawer')).toBeVisible();
   await expect(page.getByTestId('reveal')).toHaveCount(0);
+});
+
+test('a hammer that was owned already is forged, and tells it on one page', async ({ page }) => {
+  await boot(page, { artisanLevel: 20, claimedLevels: Array.from({ length: 18 }, (_, i) => i + 2), ownedHammers: ['guard'], tips: ['road-land-5'] });
+  await page.getByTestId('artisan').click();
+  await page.waitForTimeout(700);
+  await page.getByTestId('level-claim-20').click();
+  await expect(page.getByTestId('road-prize')).toContainText('forged to step I.');
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId('reveal')).toHaveCount(0);
+  await page.getByTestId('road-prize-ok').click();
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId('road-prize')).toHaveCount(0);
+  await expect(page.getByTestId('reveal')).toHaveCount(0);
+});
+
+test('a finished road offers only the later prizes, and says so when two eggs are collected together', async ({ page }) => {
+  const paid = [44, 47, 50, 53, 57, 60];
+  await boot(page, { artisanLevel: 60, claimedLevels: Array.from({ length: 59 }, (_, i) => i + 2), roadExtra: { paid, late: [], given: [], past: 0 }, tips: ['road-land-9'] });
+  await page.getByTestId('artisan').click();
+  await page.waitForTimeout(700);
+  // level 55 is in reach of the window: its old chests, gems and title are not promised again
+  await expect(page.getByTestId('road-stop-55')).toHaveAttribute('aria-label', 'Level 55: An Epic egg. Collect it.');
+  await page.getByTestId('level-claim-all').click();
+  await expect(page.getByTestId('reveal')).toContainText('2 eggs are in your nest', { timeout: 6_000 });
 });
 
 test('Places: a tap looks, the slate says what is short, the summit leads to Prestige', async ({ page }) => {
