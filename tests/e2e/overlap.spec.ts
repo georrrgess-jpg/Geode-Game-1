@@ -432,6 +432,16 @@ test('where the nest has given its place to a dish, the greeting itself leads to
   await expect(door).toHaveCount(0);
 });
 
+test('where the nest is in sight, the greeting names it and is no door', async ({ page }) => {
+  await boot(page, { width: 390, height: 745, save: player('mid') });
+  const line = page.locator('.toast-eggs');
+  await expect.poll(async () => { await pass(page, 250); return line.count(); }, { timeout: 30_000 }).toBe(1);
+  await pass(page, 400);
+  await expect(page.getByTestId('nest')).toBeVisible();
+  await expect(line).toContainText('in the nest');
+  await expect(page.getByTestId('toast-door')).toHaveCount(0);
+});
+
 test('Gold Fever and the sign of the place never share their words', async ({ page }) => {
   for (const [width, height] of SIZES) {
     await boot(page, { width, height, save: player('late') });

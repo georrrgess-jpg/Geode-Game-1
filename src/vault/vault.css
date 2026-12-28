@@ -347,6 +347,7 @@
 .vk-list > .r-primordial > .vk-grid { gap: 20px 0; padding: 15px 3px 14px; }
 #hud .vk-list > .r-primordial .vk-card { --name: 27px; padding-inline: 10px; }
 .vk-list > .r-primordial .vk-name { left: 0; right: 0; }
+@container vault (max-width: 370px) { .vk-list > .r-primordial .vk-name { font-size: 11px; } }
 .vk-list > .r-primordial .vk-card::before { inset-inline: 1px; }
 .vk-list > .r-primordial .vk-loved { left: 7px; }
 .vk-list > .r-primordial .vk-lock { right: 10px; width: 26px; height: 26px; }
