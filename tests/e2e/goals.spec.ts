@@ -169,6 +169,25 @@ test('Pass: seven tiles or so, a chosen prize, one button for all that is ready'
   expect(errors).toEqual([]);
 });
 
+test('Pass: the shelf begins at its left edge, and each of the first prizes can be chosen there', async ({ page }) => {
+  const errors = await boot(page, { ...waitingSave(), pass: { ...waitingSave().pass!, xp: 0, claimed: [] } });
+  await press(page, 'nav-goals');
+  await page.getByTestId('goals-tab-pass').click();
+  const chosen = page.getByTestId('pass-chosen');
+  await expect(chosen).toContainText('3 gems');
+  const shelf = (await page.locator('.ps-shelf').boundingBox())!;
+  const first = (await page.getByTestId('pass-level-1').boundingBox())!;
+  expect(first.x - shelf.x).toBeLessThan(40);
+  for (const [level, words] of [[2, 'Double coins'], [1, '3 gems'], [3, '4 gems'], [2, 'Double coins'], [4, 'chest']] as const) {
+    await page.getByTestId(`pass-level-${level}`).click();
+    await expect(chosen).toContainText(words);
+    await expect(page.getByTestId(`pass-level-${level}`)).toHaveClass(/is-middle/);
+    await page.waitForTimeout(500); // (it stays chosen when the shelf has come to rest)
+    await expect(chosen).toContainText(words);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the dock lights up for what can be collected, and rests after a visit', async ({ page }) => {
   await boot(page, waitingSave());
   const dot = (): Promise<string | null> => page.evaluate(() => (window as unknown as { __GEODE_DEBUG__: { ask(): { dock: string | null } } }).__GEODE_DEBUG__.ask().dock);
