@@ -785,6 +785,8 @@ export interface BuddyDrawOptions {
 export interface BackgroundView {
   era: number; // 0..5
   place: number; // the selected place, 1 and up
+  /** Where a trip already ordered will lead while the clouds still cover the stage: its scene is painted meanwhile. */
+  bound?: number;
   time: number;
   feverActive: boolean;
 }

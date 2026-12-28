@@ -25,6 +25,9 @@ export function rockArt(g: ActiveGeode): string[] {
 
 const groupsOf = (tier: number): string[] => [`geode/${tier}-`, ...CRYSTALS.filter((c) => c.tier === tier).map((c) => `crystal/${c.id}`)];
 
+/** The scenery behind it. Next door is kept too: bgPlace.ts fetches it so that a trip sets off at once. */
+const sceneOf = (tier: number): string => `place/${tier}-`;
+
 let stocked = 0;
 let forging: readonly string[] = [];
 
@@ -35,7 +38,12 @@ export const onBench = (name: string): boolean =>
 /** Decodes all that may drop at this place, and lets go of the place before. */
 export function stockPlace(tier: number): Promise<unknown> {
   if (tier === stocked) return Promise.resolve();
-  if (stocked) for (const g of groupsOf(stocked)) release(g, LEFT_BEHIND, onBench);
+  const near = (t: number): boolean => Math.abs(t - tier) <= 1;
+  if (stocked) {
+    for (const g of groupsOf(stocked)) release(g, LEFT_BEHIND, onBench);
+    for (const t of [stocked - 1, stocked, stocked + 1]) if (t > 0 && !near(t)) release(sceneOf(t), LEFT_BEHIND);
+  }
+  for (const t of [tier - 1, tier, tier + 1]) if (t > 0) hold(sceneOf(t));
   stocked = tier;
   hold('geode/burst');
   return Promise.all([...groupsOf(tier).map((g) => keep(g)), preloadSprites('geode/burst', 'geode/trait')]);

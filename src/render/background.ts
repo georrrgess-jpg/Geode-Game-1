@@ -420,14 +420,21 @@ export function createBackground(): BackgroundArt {
         setOff(begun ?? make(era, where, layout, false), null, place, time, layout);
       }
       else {
-        const kind = scenePlace !== place ? 'travel'
+        // Behind the clouds of a trip the next place is painted already, and waits until they part.
+        const goal = scenePlace === place && view.bound ? view.bound : place;
+        const early = goal !== place;
+        if (early) requestPlaceArt(goal);
+        const there = !early ? where : placeArtMissing(goal) ? 0 : goal;
+        const kind = scenePlace !== goal ? 'travel'
           : scene.era !== era ? 'era'
             : !move && (scene.where !== where || scene.outdated()) ? 'arrive' : null;
-        if (next && (!kind || next.place !== place || next.scene.era !== era || next.scene.where !== where)) next = null;
-        if (!kind) waiting = null;
-        else if (next) {
-          if (next.scene.build()) setOff(next.scene, next.kind, place, time, layout);
-        } else {
+        if (next && (!kind || next.place !== goal || next.scene.era !== era || next.scene.where !== there)) next = null;
+        if (!kind || early) waiting = null;
+        if (next) {
+          if (next.scene.build() && !early) setOff(next.scene, next.kind, place, time, layout);
+        } else if (early) {
+          if (there && placeArtReady(goal) && piecesIn(era, there)) next = { scene: make(era, there, layout, true), kind: 'travel', place: goal };
+        } else if (kind) {
           // a picture that only needs decoding is nearly here: do not set off towards bare colours
           waiting ??= time;
           const here = kind !== 'travel' || !where || placeArtReady(place) || time - waiting >= DECODE_WAIT;

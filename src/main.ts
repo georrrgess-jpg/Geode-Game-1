@@ -85,7 +85,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     sound.handle(e);
     hud.handle(e);
     tutorial.handle(e);
-    if (!titleUp && (e.type === 'select-tier' || e.type === 'equip-hammer' || e.type === 'hammer-evolve')) void stock();
+    if (!titleUp && (e.type === 'select-tier' || e.type === 'equip-hammer' || e.type === 'hammer-evolve')) setTimeout(() => void stock(), 60); // (not in the frame of the tap)
     if (e.type === 'high-five') sound.ui('highFive');
     else if (e.type === 'buddy-chip') setTimeout(() => sound.ui('buddyPick'), 200); // as the pick lands
     if (e.type === 'critter-out') sound.ui('moleRoll');
