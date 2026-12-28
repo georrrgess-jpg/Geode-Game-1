@@ -51,7 +51,7 @@ export const rarityClass = (r: SkinRarity): string => `r-${r.toLowerCase()}`;
 /** The card face, in the units used below: 100 wide. */
 const FACE = [100, 130] as const;
 /** How wide a skin's head may stand on its card: the rarer, the larger. From Rare up it rises out of the frame. */
-const HEAD: Record<SkinRarity, number> = { COMMON: 70, RARE: 76, EPIC: 82, LEGENDARY: 90, CELESTIAL: 90, PRIMORDIAL: 92 };
+const HEAD: Record<SkinRarity, number> = { COMMON: 70, RARE: 76, EPIC: 82, LEGENDARY: 90, CELESTIAL: 90, PRIMORDIAL: 110 };
 const HEAD_AT = 54;
 /** Where the lower rail of each frame begins: the handle goes behind it. */
 const RAIL: Record<SkinRarity, number> = { COMMON: 119.5, RARE: 116, EPIC: 115.5, LEGENDARY: 113, CELESTIAL: 111.5, PRIMORDIAL: 115 };
