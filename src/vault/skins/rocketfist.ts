@@ -34,7 +34,7 @@ export default {
   voice: 'metal',
   motes: 'star',
   half: 56,
-  trail: TRAIL(['#3f9a08', '#9cf52a', '#ffb02a', '#fffbe0'], 'flame', 32, 1.32, 0.26, 0.42),
+  trail: TRAIL(['#0a7a44', '#3fd88a', '#ffb02a', '#fffbe0'], 'flame', 32, 1.32, 0.26, 0.42),
   draw(p) {
     const c = p.ctx;
     const run = p.still ? 0 : p.t;
@@ -78,7 +78,7 @@ export default {
       c.restore();
     });
     if (p.ghost) return;
-    glints(p, [[-4, -94], [-50, -96], [38, -118], [-24, -88], [34, -46], [0, 16]], 7, '#eaffc0');
+    glints(p, [[-4, -94], [-50, -96], [38, -118], [-24, -88], [34, -46], [0, 16]], 7, '#fff0c0');
   },
   impact(c, _seed, age, u) {
     slam(c, age, u, '#ffb42a', 132);
@@ -86,7 +86,7 @@ export default {
       const k = 1 - age / 0.8;
       const out = 1 - k ** 4;
       additive(c, () => {
-        rays(c, 0, 0, u * 16, u * (80 + 230 * out), 12, '#a4ff2e', k * 0.9, age * 0.8);
+        rays(c, 0, 0, u * 16, u * (80 + 230 * out), 12, '#4cf0a0', k * 0.9, age * 0.8);
         rays(c, 0, 0, u * 16, u * (50 + 170 * out), 10, '#ffb42a', k, -age * 1.2 + 0.2);
         soft(c, 0, 0, u * (50 + 80 * out), '#ff8a1e', k * 0.7);
       });
@@ -95,7 +95,7 @@ export default {
         const v = clamp((age - i * 0.05) / 0.42, 0, 1);
         if (v <= 0 || v >= 1) continue;
         const far = 1 - (1 - v) ** 2;
-        ring(c, -u * (12 + (70 + 46 * i) * far), -u * (6 + 12 * far), u * (7 + 15 * far), u * 6 * (1 - v), i % 2 ? '#a4ff2e' : '#ffffff', 1 - v, 2.7);
+        ring(c, -u * (12 + (70 + 46 * i) * far), -u * (6 + 12 * far), u * (7 + 15 * far), u * 6 * (1 - v), i % 2 ? '#4cf0a0' : '#ffffff', 1 - v, 2.7);
       }
       // the smoke ring rolls out over the bench
       const n = 16;
@@ -105,8 +105,8 @@ export default {
         soft(c, Math.cos(a) * d, u * 12 + Math.sin(a) * d * 0.4, u * (20 + 24 * out) * (0.8 + 0.4 * hash(i * 5.1)), '#f4f8ff', k * 0.8);
       }
     }
-    sparks(c, age, u, 'shard', ['#9cf52a', '#ffffff', '#ff8a1e', '#ffd84a'], 28, 400, 4.6, 1.0, 620, 81);
+    sparks(c, age, u, 'shard', ['#3fe08c', '#ffffff', '#ff8a1e', '#ffd84a'], 28, 400, 4.6, 1.0, 620, 81);
     additive(c, () => sparks(c, age, u, 'flame', ['#ff7a14', '#ffc83c'], 18, 340, 3.6, 0.85, 200, 82));
-    sparks(c, age, u, 'star', ['#c8ff5a', '#ffffff', '#ffd84a'], 14, 330, 4.4, 0.95, 140, 83);
+    sparks(c, age, u, 'star', ['#8cf0b4', '#ffffff', '#ffd84a'], 14, 330, 4.4, 0.95, 140, 83);
   },
 } satisfies SkinModule;

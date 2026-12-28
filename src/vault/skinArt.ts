@@ -84,6 +84,7 @@ const calm = (): boolean => !!calmQuery?.matches;
 /** Size on the bench by rarity: a Legendary or Celestial is visibly the bigger tool. */
 const STAGE_SIZE: Record<SkinRarity, number> = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12, PRIMORDIAL: 1.25 };
 const GROW_FROM = 18;
+const BAND_SLIM = 0.62;
 
 /** A streak charge on a skin: a gold halo and crackling arcs round the head. */
 function charge(c: Ctx, k: number, time: number): void {
@@ -165,7 +166,11 @@ export function drawStageHammer(
   });
   if (!ghost && !still) starShimmer(ctx, 0, HY, 34, time);
   const under = meta.parts.head ? b[1] + b[3] + 5 : undefined;
+  // Power's bands sit on the grip as slim rings, so the skin's own haft still shows between and below them
+  const foot = (under ?? b[1] + b[3]) * (1 - BAND_SLIM);
+  ctx.transform(0.94, 0, 0, BAND_SLIM, 0, foot);
   drawForceBands(ctx, pose, time, under);
+  ctx.transform(1 / 0.94, 0, 0, 1 / BAND_SLIM, 0, -foot / BAND_SLIM);
   drawElementFront(ctx, visual, pose, time, true, under);
   ctx.restore();
   // the tree wears its streak as seasons; flames would set its crown alight

@@ -271,11 +271,11 @@ DOME = 25.5         # radius of the glass
 
 
 def _storm():
-    return dict(glass=rig.material('dome', '#F2FAFF', rough=0.0, transmission=1.0, ior=1.03),
-                white=L.worked('#7E8099', '#C9C6C4', '#F4EEE2', edge='#FFFFFF', metal=0.92, rough=0.27, coat=0.6, soot='#2A2A48', dirt=0.6),
+    return dict(glass=rig.material('dome', '#FFFBF2', rough=0.0, transmission=1.0, ior=1.03),
+                white=L.worked('#B9A67E', '#FBEACB', '#FFF8E8', edge='#FFFFFF', metal=0.74, rough=0.3, coat=0.6, soot='#2E2016', dirt=0.6),
                 gold=L.worked('#94703A', '#DDBD82', '#F8E4B8', edge='#FFF6DC', metal=0.95, rough=0.24, coat=0.5, soot='#3E2A1C', dirt=0.5),
-                enamel=L.enamel('#0C2272', 0.1, 0.1), deep=L.enamel('#07113C', 0.08, 0.08),
-                star=glow('#DDF4FF', 2.4), core=glow('#EFFBFF', 4.5), halo=glow('#3FA4FF', 1.5),
+                enamel=L.enamel('#2A3038', 0.12, 0.1), deep=L.enamel('#17171A', 0.08, 0.08),
+                star=glow('#FFF6D0', 2.4), core=glow('#FFFCE0', 4.5), halo=glow('#FFB400', 1.8),
                 cut=vcol(rough=0.12, coat=0.3, emit=0.22), sky=vcol(rough=0.5, coat=0.0, emit=0.75),
                 cloud=vcol(rough=0.75, coat=0.0, emit=0.14))
 
@@ -300,13 +300,13 @@ def flat(faces, material, name='cut'):
     return obj
 
 
-def splinter(material, a, b, w, d, tones=('#03208C', '#0A56E4', '#3CB0FF')):
+def splinter(material, a, b, w, d, tones=('#D87000', '#FFB000', '#FFDA00')):
     """One stroke of lightning as a long cut stone: white ground edges, deep sides, a pale table in front."""
     a, b = Vector((a[0], 0, a[1])), Vector((b[0], 0, b[1]))
     along = b - a
     side = Vector((along.z, 0, -along.x)).normalized()
     foot, mid, tip = (lin(t) for t in tones)
-    white = lin('#F4FDFF')
+    white = lin('#FFF7A0')
     cuts = ((0.0, 0.05), (0.2, 1.0), (0.62, 0.74), (1.0, 0.02))
     shade = [foot, _mix(foot, mid, 0.7), _mix(mid, tip, 0.5), tip]
 
@@ -358,8 +358,8 @@ def brilliant(r, tones, bezel, at=(0, 0, 0), tall=1.0, n=8, material=None):
     return group(objs, at=at)
 
 
-SAPPHIRE = ('#010A44', '#0638C0', '#3F95FA')
-DIAMOND = ('#3E66A8', '#A6CCF2', '#E4F2FF')
+TOPAZ = ('#6A2A00', '#F09A00', '#FFE04A')
+DIAMOND = ('#8C8060', '#EAE2BE', '#FFFCEC')
 
 
 def spark_path(p0, p1, bends, reach, seed):
@@ -378,26 +378,26 @@ def _bolt_line(m, pts, r):
 
 
 def storm_sky(m):
-    """The night inside the glass, painted on a half drum: black-blue at the ends, burning where the bolt is."""
+    """The night inside the glass, painted on a half drum: slate at the ends, burning where the bolt is."""
     from mathutils import noise
-    night, blue, lit, hot = lin('#030818')[:3], lin('#0A2468')[:3], lin('#2C78E4')[:3], lin('#A6E0FF')[:3]
+    night, slate, lit, hot = lin('#0A0C10')[:3], lin('#343C46')[:3], lin('#F2B400')[:3], lin('#FFF08C')[:3]
     r = DOME - 5
 
     def at_(u, v):
         x, a = -29 + 58 * u, math.radians(-50 + 160 * v)
         zz = r * math.sin(a)
         n = noise.fractal(Vector((x * 0.055, zz * 0.09, 3.1)), 1.0, 2.0, 5)
-        c = _mix(night, blue, 0.45 + 0.8 * n)
+        c = _mix(night, slate, 0.45 + 0.8 * n)
         near = math.exp(-((x - 2) / 17) ** 2 - ((zz - 5) / 13) ** 2)
-        c = _mix(c, lit, near * (0.62 + 0.9 * n))
+        c = _mix(c, lit, near ** 1.7 * (0.62 + 0.9 * n))
         c = _mix(c, hot, max(0, near - 0.72) * 1.4)
         return (x, -r * math.cos(a), zz), (*c, 1.0)
 
     surface(110, 80, at_, m['sky'], wrap=False)
 
 
-def puffy(m, spots, bright=1.0, shadow='#12265E', body='#6E9CE0', top='#D6E6FC', rim='#4CC4FF'):
-    """A bank of cloud: many balls melted into one skin, white on its shoulders, blue below, with a rim of storm light."""
+def puffy(m, spots, bright=1.0, shadow='#12161C', body='#48505A', top='#A2A8AC', rim='#FFC21C'):
+    """A bank of cloud: many balls melted into one skin, pale on its shoulders, slate below, with a rim of storm light."""
     dark, mid, pale, low = (lin(t)[:3] for t in (shadow, body, top, rim))
     y0, y1 = min(s[2] for s in spots) - 4, max(s[2] for s in spots) + 5
     bm = bmesh.new()
@@ -425,7 +425,7 @@ def puffy(m, spots, bright=1.0, shadow='#12265E', body='#6E9CE0', top='#D6E6FC',
 
 
 def stormcrown_head():
-    """A night storm under glass in a cradle of white gold and midnight enamel; its two ends are the faces."""
+    """A night storm under glass in a cradle of white gold and slate enamel; its two ends are the faces."""
     m = _storm()
     g = DOME
     with head(rot=(11, 0, 20)):
@@ -449,10 +449,10 @@ def stormcrown_head():
             bank.append((x, -math.sqrt(max(40, (g - 3.8 - rr * 0.7) ** 2 - zz * zz)), zz, rr))
         for x, zz, rr in ((-25, 14, 4.2), (-21, 17, 4.6), (-26, 9, 3.2), (24, 15, 4.4), (19, 18, 4.2), (26, 10, 3.2), (15, 20, 3.0), (-15, 20, 3.2)):
             bank.append((x, -math.sqrt(max(1, (g - 4.5 - rr * 0.7) ** 2 - zz * zz * 0.9)), zz, rr))
-        puffy(m, bank, bright=0.95, shadow='#0C1A50', body='#4C84D8', top='#D8F0FF', rim='#3C9CFF')
+        puffy(m, bank, bright=0.95, shadow='#14181E', body='#525C66', top='#FFF0A8', rim='#FFB400')
         # the glass and one clean window caught in it
         along_x(lathe([(g - 7, -31.4), (g - 1.8, -28), (g - 0.4, -14), (g, 0), (g - 0.4, 14), (g - 1.8, 28), (g - 7, 31.4)], m['glass'], sides=96))
-        gleam = glow('#EAF7FF', 1.5)
+        gleam = glow('#FFF8E4', 1.5)
         for x0, x1, a, w in ((-23, -11, 38, 1.3), (-23.4, -18, 30, 0.6), (15, 22, 38, 0.8)):
             a = math.radians(a)
             q = (-(g + 0.1) * math.cos(a), (g + 0.1) * math.sin(a))
@@ -460,7 +460,7 @@ def stormcrown_head():
                  normal=(0, -math.cos(a), math.sin(a)))
         for x in (-27.6, 27.6):
             torus(g - 0.6, 1.9, m['gold'], at=(x, 0, 0), rot=(0, 90, 0))
-        # the cradle: midnight enamel under a rail, with scrolls and beads
+        # the cradle: slate enamel under a rail, with scrolls and beads
         lip = 0.42
         surface(40, 24, lambda u, v: ((-28 + 56 * u, -(g + 1.3) * math.cos(lip + (PI - 2 * lip) * v), -(g + 1.3) * math.sin(lip + (PI - 2 * lip) * v)), None),
                 m['enamel'], wrap=False)
@@ -474,22 +474,22 @@ def stormcrown_head():
             scroll(s * 22.6, -16.4, 3.0, 1.2, m['gold'], depth=-23.0, radius=0.85, phase=PI / 2, hand=-s)
         # the two faces
         for s in (-1, 1):
-            bar(s * 34, 28.4, 9.5, m['white'], bevel=2.8)
+            bar(s * 34, 28.4, 9.5, m['enamel'], bevel=2.8)
             for x in (30.4, 37.6):
                 torus(28.4, 1.35, m['gold'], at=(s * x, 0, 0), rot=(0, 90, 0))
-            bar(s * 41.6, 24.0, 6, m['gold'], bevel=2.0)
+            bar(s * 41.6, 24.0, 6, m['white'], bevel=2.0)
             bar(s * 45.4, 21.0, 3.6, m['white'], bevel=1.4)
             bar(s * 47.0, 16.6, 2.6, m['deep'], bevel=0.9)
             torus(17.0, 1.4, m['gold'], at=(s * 47.6, 0, 0), rot=(0, 90, 0))
             star_ = [splinter(m['cut'], polar(1.5, 45 * i + 90)[::2], polar(15 if i % 2 == 0 else 9.5, 45 * i + 90)[::2], 2.7, 2.0) for i in range(8)]
-            stone = brilliant(4.6, SAPPHIRE, m['gold'], at=(0, -1.6, 0), material=m['cut'])
+            stone = brilliant(4.6, TOPAZ, m['gold'], at=(0, -1.6, 0), material=m['cut'])
             group([*star_, stone], at=(s * 48.2, 0, 0), rot=(0, 0, -90 if s < 0 else 90))
             for i in range(14):
                 # studs round the drum, each looking outward; those behind are never seen
                 a = TAU * (i + 0.5) / 14
                 if math.cos(a) < -0.2:
                     continue
-                stud = brilliant(2.7 if i % 2 else 1.9, SAPPHIRE if i % 2 else DIAMOND, m['gold'], material=m['cut'])
+                stud = brilliant(2.7 if i % 2 else 1.9, TOPAZ if i % 2 else DIAMOND, m['gold'], material=m['cut'])
                 stud.location = V(s * 34, -28.2 * math.cos(a), 28.2 * math.sin(a))
                 stud.rotation_euler = (-a, 0, 0)
         # white gold curls take hold of the haft
@@ -500,7 +500,7 @@ def stormcrown_head():
 
 def _band(front):
     """Half of the crown's circlet, seen a little from above, modelled about the middle: white gold round a belt of
-    midnight enamel, with a braid of gold wire and beaded rims. The near half carries the peak."""
+    slate enamel, with a braid of gold wire and beaded rims. The near half carries the peak."""
     m = _storm()
     a0, a1 = (PI, TAU) if front else (0, PI)
     tall = 13.0
@@ -541,12 +541,12 @@ def _band(front):
         if front:
             y = -(CROWN_RX + 2.6)
             for s in (-1, 1):
-                # the peak: two sprays of white gold that meet over a pear of sapphire
+                # the peak: two sprays of white gold that meet over a pear of topaz
                 tube([(s * 17, y + 2.6, 0.6), (s * 12.5, y + 0.6, 6.4), (s * 7.4, y, 9.4), (s * 5.4, y, 15.4), (0, y, 24)], 1.8, m['white'],
                      radii=[0.7, 1, 1.05, 0.95, 0.5])
                 scroll(s * 12.2, 3.6, 3.4, 1.25, m['gold'], depth=y - 0.4, radius=0.95, phase=PI / 2, hand=s)
                 brilliant(1.9, DIAMOND, m['gold'], at=(s * 9.2, y - 1.4, 10.4), material=m['cut'])
-            brilliant(5.0, SAPPHIRE, m['gold'], at=(0, y - 1.4, 7.6), tall=1.35, material=m['cut'])
+            brilliant(5.0, TOPAZ, m['gold'], at=(0, y - 1.4, 7.6), tall=1.35, material=m['cut'])
             brilliant(2.3, DIAMOND, m['gold'], at=(0, y - 1.4, 18.0), material=m['cut'])
             ball(1.5, m['gold'], at=(0, y, 25), detail=3)
 
@@ -580,9 +580,9 @@ def stormcrown_spike():
 
 
 def stormcrown_jewel():
-    """What runs round the band as the crown turns: a cut sapphire,"""
+    """What runs round the band as the crown turns: a cut topaz,"""
     m = _storm()
-    brilliant(5.4, SAPPHIRE, m['gold'], tall=1.12, material=m['cut'])
+    brilliant(5.4, TOPAZ, m['gold'], tall=1.12, material=m['cut'])
     for i in range(4):
         a = TAU * (i + 0.5) / 4
         ball(1.15, m['white'], at=(6.3 * math.cos(a), -1.6, 6.9 * math.sin(a)), detail=3)
@@ -606,12 +606,12 @@ def stormcrown_puff():
 
 def stormcrown_drop():
     """Rain that falls upward: round end first."""
-    clear = fresnel('#1466C0', '#F2FDFF', emit=0.75, mid='#4CC4FF', metal_=0.3)
+    clear = fresnel('#E08A00', '#FFFDEA', emit=0.75, mid='#FFE050', metal_=0.3)
     lathe([(0.1, -10), (1.5, -5), (3.2, 0), (4.1, 3.4), (3.3, 6.6), (1.4, 8.2)], clear, sides=40)
 
 
 def stormcrown_haft():
-    """Midnight enamel in two spirals of white gold, from a jewelled collar down to a cut drop of the storm."""
+    """Slate enamel in two spirals of white gold, from a jewelled collar down to a cut drop of the storm."""
     m = _storm()
     lathe([(7.0, z(0)), (7.4, z(-6)), (7.8, z(-18)), (7.0, z(-32)), (6.2, z(-50)), (6.4, z(-64))], m['enamel'])
     for ph in (0, PI):
@@ -625,7 +625,7 @@ def stormcrown_haft():
     lathe([(7.4, z(-45)), (10.4, z(-47.6)), (9.0, z(-50)), (11.0, z(-53)), (14.6, z(-58)), (14.6, z(-64))], m['white'])
     for y, r in ((-46.8, 10.2), (-57.6, 14.6)):
         torus(r, 1.3, m['gold'], at=(0, 0, z(y)))
-    brilliant(4.6, SAPPHIRE, m['gold'], at=(0, -12.4, z(-52.6)), material=m['cut'])
+    brilliant(4.6, TOPAZ, m['gold'], at=(0, -12.4, z(-52.6)), material=m['cut'])
     for s in (-1, 1):
         brilliant(2.0, DIAMOND, m['gold'], at=(s * 8.2, -9.6, z(-53.4)), material=m['cut'])
     for y in (-24, -2):
