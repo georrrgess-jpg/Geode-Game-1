@@ -106,7 +106,7 @@
 .bd-spot::before { content: ''; position: absolute; left: 4px; top: 0; width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, var(--felt), var(--felt-deep) 76%); box-shadow: inset 0 4px 8px rgba(3, 26, 28, 0.7), 0 0 0 1.5px var(--line), 0 0 0 3px var(--brass-lo), 0 0 0 4px var(--line); }
 .bd-spot > :is(.bd-pic, .bd-plus) { position: relative; }
 .bd-spot .bd-pic { margin-top: 2px; }
-.bd-plus { display: grid; place-items: center; width: 54px; height: 54px; font: 400 30px/1 var(--display); color: rgba(255, 244, 220, 0.6); }
+.bd-plus { display: grid; place-items: center; width: 54px; height: 54px; font: 400 30px/1 var(--display); color: var(--brass-hi); }
 .bd-spot small { position: absolute; bottom: 0; padding: 0 7px 1px; border-radius: 8px; background: rgba(24, 9, 2, 0.86); font-size: 11px; font-weight: 900; line-height: 14px; color: #ffe7bd; }
 .bd-spot.is-open::before { box-shadow: inset 0 4px 8px rgba(3, 26, 28, 0.7), 0 0 0 1.5px var(--line), 0 0 0 3px var(--brass-mid), 0 0 0 4px var(--line), 0 0 12px 5px rgba(255, 197, 63, 0.5); }
 .bd-spot.is-open .bd-plus { color: var(--brass-hi); }

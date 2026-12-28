@@ -27,8 +27,8 @@
   align-items: center;
   --obj-h: 44px;
   gap: 8px 12px;
-  padding: calc(4px + env(safe-area-inset-top, 0px)) max(9px, env(safe-area-inset-right, 0px)) 10px
-    max(9px, env(safe-area-inset-left, 0px));
+  padding: calc(4px + env(safe-area-inset-top, 0px)) max(9px, var(--in-r)) 10px
+    max(9px, var(--in-l));
   pointer-events: auto;
   background:
     linear-gradient(180deg, rgba(255, 214, 150, 0.22), transparent 30%, rgba(46, 18, 4, 0.34)),
@@ -332,7 +332,8 @@
   animation: toast-in 0.24s var(--ease-land) both;
 }
 /* the place plate, a rock's name and a tip chip step out of the band meanwhile */
-#shell[data-toast] .trait-tag,
+#shell:has(.tut-card) .trait-sign,
+#shell[data-toast] :is(.trait-tag, .trait-sign),
 #shell[data-toast] .tut-card.is-chip { visibility: hidden; }
 #shell[data-toast] #hud .banner { opacity: 0; pointer-events: none; animation: none; }
 #shell[data-news] .toast { visibility: hidden; }
@@ -372,8 +373,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gap);
-  padding: 9px max(9px, env(safe-area-inset-right, 0px)) calc(5px + env(safe-area-inset-bottom, 0px))
-    max(9px, env(safe-area-inset-left, 0px));
+  padding: 9px max(9px, var(--in-r)) calc(5px + env(safe-area-inset-bottom, 0px))
+    max(9px, var(--in-l));
   pointer-events: auto;
   background:
     radial-gradient(90% 40% at 50% 0%, rgba(255, 196, 110, 0.34), transparent 75%),
@@ -492,7 +493,7 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  height: 23px;
+  height: max(23px, 0.95em);
   font-family: var(--display);
   font-size: clamp(18px, 5.9cqw, 23px);
   line-height: 1;
@@ -506,7 +507,7 @@
 .up-vals.is-long .ico { width: 9px; height: 9px; }
 .up-vals.is-longest { font-size: clamp(14px, 4.4cqw, 18px); }
 .up-vals.is-longest > span { font-size: 12px; }
-.up-effect { display: block; height: 12px; font-size: 11px; font-weight: 800; line-height: 12px; color: #7a5338; white-space: nowrap; }
+.up-effect { display: block; height: max(12px, 1.1em); font-size: 11px; font-weight: 800; line-height: max(12px, 1.1em); color: #7a5338; white-space: nowrap; }
 /* chips on the waiting rock (the Buddy sheet) */
 .up-chip { width: 7px; height: 7px; margin: 0 1px; transform: rotate(45deg); border: 1.5px solid var(--ink); border-radius: 2px; background: #cbb189; }
 .up-chip.on { background: linear-gradient(135deg, #c6fbff, #1f9fe0); box-shadow: 0 0 5px #5cc8ff; }
@@ -959,7 +960,7 @@
   padding: 1px 6px 2px;
   border-radius: 12px;
   translate: 0 -50%;
-  background: linear-gradient(180deg, #8fdcff, #1f6fe0);
+  background: linear-gradient(180deg, #2a6bc4, #123f8c);
   box-shadow: 0 0 0 2px var(--ink);
   line-height: 1;
 }
@@ -1085,7 +1086,7 @@
 @container shell (max-height: 700px) {
   .topbar { --obj-h: 44px; gap: 7px 9px; padding-top: calc(7px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
   .dock { --gap: 5px; --head-h: 34px; --crack-h: 62px; --nav-h: 48px; --nav-ico: 34px; --card-h: 141px; --foot: 53px; --pic: 48px; padding-top: 7px; padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); }
-  .up-vals { height: 20px; font-size: clamp(17px, 5.4cqw, 21px); }
+  .up-vals { height: max(20px, 0.95em); font-size: clamp(17px, 5.4cqw, 21px); }
   .up-pips { height: 8px; bottom: 2px; }
   .up-plate { padding-bottom: 10px; }
   .up-pips i { height: 6px; }
@@ -1095,7 +1096,7 @@
 @container shell (max-height: 600px) {
   .topbar { --obj-h: 44px; gap: 6px 9px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); padding-bottom: 4px; }
   .dock { --gap: 4px; --head-h: 30px; --crack-h: 60px; --nav-h: 44px; --nav-ico: 28px; --card-h: 104px; --foot: 51px; --pic: 32px; padding-top: 7px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
-  .up-vals { height: 19px; font-size: clamp(16px, 5.4cqw, 20px); }
+  .up-vals { height: max(19px, 0.95em); font-size: clamp(16px, 5.4cqw, 20px); }
   /* the level pips stay on the details sheet, so the rock gets their room */
   .up-pips, .up-effect { display: none; }
   .up-plate { padding-bottom: 2px; }
