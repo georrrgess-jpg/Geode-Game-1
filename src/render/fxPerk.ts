@@ -613,7 +613,7 @@ addLayer({
     if (age > 0.1 && age < LIFE && kit.id === id) {
       const { x, y, r } = stage.geode;
       const t = clamp((age - 0.1) / 0.3, 0, 1);
-      const q = r * (1.2 + 0.55 * easeOutCubic(t));
+      const q = r * (1.2 + 0.48 * easeOutCubic(t));
       const w = (age - (id === 'cosmic' ? 0.24 : GATHER)) / 0.45;
       if (w > 0 && w < 1) {
         // the magnet pulls its ring in, the others throw theirs out
