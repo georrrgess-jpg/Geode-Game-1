@@ -31,7 +31,7 @@ export function worthText(engine: Engine, kind: UpgradeKind, level: number): str
 /** What the levels from `from` to `to` have added. */
 export function gainText(engine: Engine, kind: UpgradeKind, from: number, to: number): string {
   const by = worth(engine, kind, to) - worth(engine, kind, from);
-  if (kind === 'hammer') return by > 0 ? `+${formatNum(by)} coins` : `More at level ${growsAt(engine, to)}`;
+  if (kind === 'hammer') return by > 0 ? `+${formatNum(by)} coins` : `More at Lv ${growsAt(engine, to)}`;
   if (kind === 'luck') return `+${by}% rare`;
   return from === 0 && engine.view().lead === 'pip' ? 'Pip joins you' : `${bonusText(by)} pay`;
 }

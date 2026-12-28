@@ -99,7 +99,7 @@ const FACTORIES: Record<DrawerKind, SheetFactory> = {
 };
 
 /** The way out, as drawn in kit.css. */
-const SHEET_OUT_MS = 160;
+const SHEET_OUT_MS = 190;
 /** Work done between two frames while the rest of a page is laid out. */
 const SLICE_MS = 6;
 /** Pages kept after closing, if they can be patched. */
@@ -217,6 +217,8 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
     now = null;
     o.scroll = scrollers(o).map((n) => n.scrollTop);
     o.wrap.classList.add('closing');
+    // its buttons take no more taps either: they are the bench's
+    o.wrap.inert = true;
     // on its way out it is no longer the page that anybody means
     o.page.el.removeAttribute('data-testid');
     o.page.el.removeAttribute('data-drawer');
@@ -357,6 +359,7 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
     const o = was >= 0 ? kept.splice(was, 1)[0]! : early ?? build(home, key, opts);
     window.clearTimeout(o.leaving);
     o.wrap.classList.remove('closing');
+    o.wrap.inert = false;
     const section = o.page.el;
     section.style.transform = '';
     section.style.removeProperty('--dy');

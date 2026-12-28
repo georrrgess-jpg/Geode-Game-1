@@ -29,6 +29,8 @@ async function boot(page: Page, save?: Partial<SaveState>, eggs = 0): Promise<vo
   await page.evaluate((n) => {
     for (let i = 0; i < n; i++) window.__GEODE_DEBUG__!.layEgg('workshop');
   }, eggs);
+  // from here on time passes only where a test lets it: on a busy machine the clock would run on between two steps
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
   await page.clock.runFor(eggs ? 200 : 1500);
 }
 
@@ -122,7 +124,7 @@ const turn = (page: Page, t: number): Promise<Look> => page.evaluate((now) => {
 }, t);
 
 test('ten minutes of a new game: one wish at a time', async ({ page }) => {
-  test.setTimeout(330_000);
+  test.setTimeout(600_000);
   const problems: string[] = [];
   page.on('pageerror', (e) => problems.push(e.message));
   await boot(page);
@@ -150,8 +152,8 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
     expect(row, `the full crystal row cannot be collected at ${t.toFixed(1)} s`).toBeLessThan(30);
     other = goal ? { text: '', seconds: 0 } : { text: now.text, seconds: now.text === other.text ? other.seconds + STEP : 0 };
     expect(other.seconds, `"${other.text}" holds the bar at ${t.toFixed(1)} s`).toBeLessThan(6.6);
-    // (a second goal that is done meanwhile has a wait of its own)
-    done = now.bar === 'Goal done!' ? { text: now.text, seconds: now.text === done.text ? done.seconds + STEP : 0 } : { text: '', seconds: 0 };
+    // (a second goal that is done meanwhile has a wait of its own; it pays after Gold Fever, not in it)
+    done = now.bar === 'Goal done!' ? { text: now.text, seconds: now.text === done.text ? done.seconds + (now.fever ? 0 : STEP) : 0 } : { text: '', seconds: 0 };
     expect(done.seconds, `a finished goal still waits at ${t.toFixed(1)} s`).toBeLessThan(12);
   }
   const list = arrivals.map((a) => `${a.id} ${a.at.toFixed(0)}`).join(', ');

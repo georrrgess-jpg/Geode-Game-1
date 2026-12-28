@@ -10,7 +10,7 @@ import {
   buddyIcon, cloverIcon, coinIcon, crystalsIcon, gemIcon, hammerIcon, hammersIcon, keyIcon, mapIcon, shardIcon, xpIcon,
 } from '../icons';
 import { baked } from '../prizeStage';
-import { clamp01, easeOut, RUG, settle, spotIn, underneath, type BigScene, type Ctx } from './hall';
+import { clamp01, easeOut, RUG, settle, spotIn, underneath, type BigScene } from './hall';
 
 const COINS = 26;
 const POUR = 14;
@@ -27,16 +27,6 @@ const PIC = { w: 780, top: 2, h: 628 };
 const HEART = (398 - PIC.top) / PIC.h;
 const smooth = (p: number): number => p * p * (3 - 2 * p);
 
-/** Its lower edge goes over into the table. */
-function fadeFoot(c: Ctx, w: number, h: number): void {
-  c.globalCompositeOperation = 'destination-in';
-  const g = c.createLinearGradient(0, h * 0.86, 0, h);
-  g.addColorStop(0, '#000');
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  c.fillStyle = g;
-  c.fillRect(0, 0, w, h);
-}
-
 const summit = (img: HTMLImageElement | null): HTMLCanvasElement => baked(img ? 'prestige-summit' : 'prestige-sky', PIC.w, PIC.h, (c) => {
   if (img) c.drawImage(img, 0, -PIC.top, 780, 700);
   else {
@@ -47,14 +37,13 @@ const summit = (img: HTMLImageElement | null): HTMLCanvasElement => baked(img ? 
     c.fillStyle = g;
     c.fillRect(0, 0, PIC.w, PIC.h);
   }
-  fadeFoot(c, PIC.w, PIC.h);
 });
 
-/** Brass and wood round it, as round the view into a new place, with a stone in both upper corners. */
+/** Brass and wood all round it, as round the view into a new place, with a stone in every corner. Its lower rail stands on the table. */
 const frame = (): HTMLCanvasElement => baked('prestige-frame', PIC.w, PIC.h, (c) => {
   const ring = (inset: number, rad: number, wide: number, ink: string | CanvasGradient): void => {
     c.beginPath();
-    c.roundRect(inset, inset, PIC.w - inset * 2, PIC.h + 80, rad);
+    c.roundRect(inset, inset, PIC.w - inset * 2, PIC.h - inset * 2, rad);
     c.lineWidth = wide;
     c.strokeStyle = ink;
     c.stroke();
@@ -72,19 +61,21 @@ const frame = (): HTMLCanvasElement => baked('prestige-frame', PIC.w, PIC.h, (c)
   ring(9, 54, 5, metal('#FFF0B4', '#FFC53F', '#A8620C'));
   ring(32, 34, 8, metal('#FFF0B4', '#FFC53F', '#A8620C'));
   ring(38, 29, 3, 'rgba(42,19,12,0.8)');
-  for (const [x, dark, main] of [[31, '#0A4F52', '#2CC4B0'], [PIC.w - 31, '#7A0F20', '#E5324A']] as const) {
-    const g = c.createRadialGradient(x - 5, 25, 2, x, 31, 17);
+  for (const [x, y, dark, main] of [
+    [31, 31, '#0A4F52', '#2CC4B0'], [PIC.w - 31, 31, '#7A0F20', '#E5324A'],
+    [31, PIC.h - 31, '#7A0F20', '#E5324A'], [PIC.w - 31, PIC.h - 31, '#0A4F52', '#2CC4B0'],
+  ] as const) {
+    const g = c.createRadialGradient(x - 5, y - 6, 2, x, y, 17);
     g.addColorStop(0, '#FFFFFF');
     g.addColorStop(0.3, main);
     g.addColorStop(1, dark);
     for (const [r, ink] of [[23, '#2A130C'], [20, '#FFC53F'], [14, g]] as const) {
       c.beginPath();
-      c.arc(x, 31, r, 0, Math.PI * 2);
+      c.arc(x, y, r, 0, Math.PI * 2);
       c.fillStyle = ink;
       c.fill();
     }
   }
-  fadeFoot(c, PIC.w, PIC.h);
 });
 
 /**
@@ -190,7 +181,6 @@ const wing = (side: -1 | 1): HTMLCanvasElement => {
     // where the wings meet
     c.fillStyle = 'rgba(30,12,3,0.85)';
     c.fillRect(side < 0 ? w - 2 : 0, 0, 2, PIC.h);
-    fadeFoot(c, w, PIC.h);
   });
 };
 
@@ -236,7 +226,7 @@ export function prestigeScene(shards: number, total: number, calm: boolean): Big
       const foot = s.y + s.r * (RUG + 0.1);
       const k = age - LANDS;
 
-      // ---- the opening in the wall: as wide as the screen lets it be, its foot behind the table
+      // ---- the opening in the wall: as wide as the screen lets it be, its lower rail on the table
       const high = Math.min(((w - 8) * PIC.h) / PIC.w, foot - 4 + s.r * 0.06, 460);
       const wide = (high * PIC.w) / PIC.h;
       const left = s.x - wide / 2;
@@ -247,10 +237,11 @@ export function prestigeScene(shards: number, total: number, calm: boolean): Big
       /** How far each wing has gone. */
       const go = open * (wide / 2 - edge * 0.4);
 
+      underneath(ctx, s.x, top + high, wide * 0.56);
       if (open > 0) rays(ctx, s.x, at, wide * 0.78 * easeOut(open), 14, calm ? 0 : time * 0.05, '#FFE9A6', 0.34 * open);
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(left + edge, top + edge, wide - edge * 2, high, edge);
+      ctx.roundRect(left + edge, top + edge, wide - edge * 2, high - edge * 2, edge);
       ctx.clip();
       if (open > 0) {
         // it comes a little nearer while the wall gives way
@@ -274,12 +265,12 @@ export function prestigeScene(shards: number, total: number, calm: boolean): Big
         for (const side of open > 0 ? [-1, 1] : [0]) glow(ctx, s.x + side * go, at, high * (0.2 + 0.25 * gap), '#FFF0B4', 0.7 * gap * (1 - open));
       }
       ctx.restore();
-      // of the frame only its three sides, for the middle is empty
+      // of the frame only its four sides, for the middle is empty
       const rim = 0.09;
       const f = frame();
-      ctx.drawImage(f, 0, 0, PIC.w, PIC.h * rim, left, top, wide, high * rim);
-      for (const x of [0, 1 - rim]) {
-        ctx.drawImage(f, PIC.w * x, PIC.h * rim, PIC.w * rim, PIC.h * (1 - rim), left + wide * x, top + high * rim, wide * rim, high * (1 - rim));
+      for (const v of [0, 1 - rim]) {
+        ctx.drawImage(f, 0, PIC.h * v, PIC.w, PIC.h * rim, left, top + high * v, wide, high * rim);
+        ctx.drawImage(f, PIC.w * v, PIC.h * rim, PIC.w * rim, PIC.h * (1 - rim * 2), left + wide * v, top + high * rim, wide * rim, high * (1 - rim * 2));
       }
 
       // ---- the hoard, going pale

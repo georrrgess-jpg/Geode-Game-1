@@ -409,7 +409,7 @@ test('with every hammer forged, gems buy double coins, three times a day', async
   await page.getByTestId('shop-btn').click();
   const action = page.getByTestId('hammer-action');
   for (const left of [3, 2, 1]) {
-    await expect(action).toContainText('Double coins, 20 rocks');
+    await expect(action).toContainText('2x coins, 20 rocks');
     await expect(action).toContainText(`${left} left today`);
     await action.click();
   }
@@ -418,7 +418,7 @@ test('with every hammer forged, gems buy double coins, three times a day', async
   expect([s.gems, s.boostCracks, s.gemBoosts?.n, s.version]).toEqual([150, 60, 3, 2]);
 });
 
-test('the page comes up whole: room, stand, hammer and rack in one step', async ({ page }) => {
+test('the rack is there with the page, and room and hammer come up in one step', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 745 });
   await shop(page, RICH);
   await page.getByTestId('drawer-close').click();
@@ -437,7 +437,8 @@ test('the page comes up whole: room, stand, hammer and rack in one step', async 
     };
     look();
   }));
-  expect(looks.every((o) => Math.max(...o) - Math.min(...o) < 0.02)).toBe(true);
+  expect(looks.every(([room, art]) => Math.abs(room! - art!) < 0.02)).toBe(true);
+  expect(looks.every(([, , wood, peg]) => wood === 1 && peg === 1)).toBe(true);
   expect(looks.at(-1)).toEqual([1, 1, 1, 1]);
 });
 

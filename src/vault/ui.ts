@@ -174,6 +174,12 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     note.setAttribute('role', 'status');
     node.append(head, tabs, body, note);
 
+    // what was said belongs to the last tap: the next one takes it away, before it may say something itself
+    node.addEventListener('click', () => {
+      if (!note.textContent) return;
+      window.clearTimeout(sayTimer);
+      note.textContent = '';
+    }, true);
     say = (text) => {
       note.textContent = text;
       window.clearTimeout(sayTimer);
@@ -344,9 +350,8 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       // whoever opens it again at once finds the new page, not the one that is fading
       node.querySelectorAll('[data-testid]').forEach((n) => n.removeAttribute('data-testid'));
       node.removeAttribute('data-testid');
-      const fade = animate(node, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
-      if (fade) fade.onfinish = () => node.remove();
-      else node.remove();
+      // (how it goes: kit.css, like every page)
+      window.setTimeout(() => node.remove(), 190);
     },
     escape() {
       if (opening) opening.escape();

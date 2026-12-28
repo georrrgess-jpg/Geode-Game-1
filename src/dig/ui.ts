@@ -1392,6 +1392,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     // a run from before the game was closed: the record it still has to beat
     if (tally.best < 0) tally.best = engine.dig.view().save.bestFloor;
     screen.classList.remove('leaving');
+    screen.inert = false;
     layer.appendChild(screen);
     ui.lock('dig', true);
     holdUntil = 0;
@@ -1425,11 +1426,12 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     inFlight = { coins: 0, gems: 0, ore: 0 };
     flying = 0;
     screen.classList.add('leaving');
+    screen.inert = true;
     sound.ui('close');
     ui.lock('dig', false);
     window.setTimeout(() => {
       if (!open) screen.remove();
-    }, reducedMotion() ? 0 : 220);
+    }, reducedMotion() ? 0 : 190);
   }
 
   return {

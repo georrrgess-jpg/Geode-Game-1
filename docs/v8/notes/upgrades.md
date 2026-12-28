@@ -26,3 +26,9 @@
 - Power late in the game: pay is rounded to three figures (`niceCoins`), so a level of half a percent often adds nothing at all, and "+70M" would not be true. `growsAt` finds the level that does; card and sheet name it. Whether such a level should pay is a question of pay, and open.
 - Gems of a fifth segment are kept back in `hud.ts` (`fromCard`) until the first is home. The strip to the next place counts what the purse shows.
 - A new hammer bought on the bench: `EVOLVE_AFTER_MS`; `hushHammer` keeps the small answer away (after a prestige there is only a line, so the hammer does answer).
+
+### Tried and taken back: every late level pays
+- The rule: from Power 101 (the first where a level can vanish) `ceil5(v + half a unit of the third figure)` instead of `niceCoins(v)`: strictly more at every level, never less than today, at most 0.5% more. It goes into `crackValue` and into the value of a rock in `engine.ts`, where one plain hit must not be rounded twice. Card and sheet then show a fourth or fifth figure only where the two numbers would read the same.
+- Its own tests passed; one pacing test did not: "puts up no wall once only Power is left to buy", 41 minutes against 35 for its one seed.
+- That number is mostly luck. Longest wait in thirty hours for the seeds 12345, 777, 4242, 7, 42, 99: today 34.6, 40.6, 27.7, 34.1, 31.1, 35.8 (mean 34.0); with the rule 41.5, 34.7, 51.1, 28.1, 40.9, 27.6 (mean 37.3). Two of six seeds are above 35 today as well. Whoever takes it up needs a decision about that test first, for example a mean over several seeds.
+- Low phones hide `.up-effect`, so there the value line names the level itself ("Lv 224: 124M", `later` in `UpgradeText`). On small phones on their side it stands on two lines from 640 px wide; below that the card has no room and shows the number alone.

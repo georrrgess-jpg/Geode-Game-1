@@ -724,11 +724,21 @@ function spinSeams(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry, turn: number, c
   });
 }
 
-/** Iron straps holding a Mega-Geode together. Each hit snaps one. */
+/** A round brass head at (x, y): its shade, a dark rim, the brass, and the lamp on its upper left. */
+function brassHead(ctx: Ctx, x: number, y: number, r: number): void {
+  for (const [d, k, col] of [[0.2, 1.2, 'rgba(20,6,2,0.55)'], [0, 1.12, '#2A130C'], [0, 0.92, '#A8620C'], [-0.1, 0.76, '#FFC53F'], [-0.3, 0.32, '#FFF6CC']] as const) {
+    ctx.beginPath();
+    ctx.arc(x + d * r * 0.7, y + d * r, r * k, 0, TAU);
+    ctx.fillStyle = col;
+    ctx.fill();
+  }
+}
+
+/** Iron straps hanging round the belly of a Mega-Geode, bolted where they cross. Each hit snaps one. */
 function megaBands(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
   if (!isMega(o)) return;
   const straps: Array<[number, number, number, number, number]> = [
-    [-1.2, -0.5, 1.2, 0.44, 0.02], [-1.2, 0.42, 1.2, -0.46, -0.02],
+    [-1.2, -0.5, 1.2, 0.44, 0.3], [-1.2, 0.42, 1.2, -0.46, 0.3],
   ];
   withShellClip(ctx, geo, o.r, () => {
     straps.forEach(([x0, y0, x1, y1, bow], i) => {
@@ -743,28 +753,29 @@ function megaBands(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
         ctx.lineWidth = w;
         ctx.stroke();
       };
-      // A rounded iron band: drop shadow, dark edges, rolled highlight.
-      path(0.06, 'rgba(14,4,30,0.4)', 0.165);
-      path(0.006, '#120F20', 0.155);
-      path(0, '#343A55', 0.125);
-      path(-0.01, '#565F82', 0.082);
-      path(-0.026, '#98A3C6', 0.032);
-      path(-0.031, '#F2F6FF', 0.01);
-      path(0.04, 'rgba(255,170,70,0.6)', 0.012);
-      for (let k = 1; k < 8; k++) {
-        const t = k / 8;
+      // warm dark iron: its shade on the rock, the edge, the body, and the upper edge in the lamp
+      path(0.055, 'rgba(20,6,2,0.42)', 0.18);
+      path(0, '#2A130C', 0.172);
+      path(0, '#4A3428', 0.13);
+      path(0.034, '#38241A', 0.05);
+      path(-0.05, '#C98A2E', 0.024);
+      path(-0.058, '#FFD98A', 0.008);
+      // closer together towards the sides, where the band goes round the rock
+      for (const t of [0.15, 0.3, 0.5, 0.7, 0.85]) {
         const u = 1 - t;
-        const x = u * u * x0 + 2 * u * t * mx + t * t * x1;
-        const y = u * u * y0 + 2 * u * t * my + t * t * y1;
-        for (const [dx, dy, rad, col] of [[0.008, 0.014, 0.048, 'rgba(14,4,30,0.6)'], [0, 0, 0.042, '#B8720A'],
-          [-0.006, -0.007, 0.032, '#FFC52E'], [-0.012, -0.014, 0.014, '#FFF8D0']] as const) {
-          ctx.beginPath();
-          ctx.arc(x + dx, y + dy, rad, 0, TAU);
-          ctx.fillStyle = col;
-          ctx.fill();
-        }
+        brassHead(ctx, u * u * x0 + 2 * u * t * mx + t * t * x1, u * u * y0 + 2 * u * t * my + t * t * y1, 0.036);
       }
     });
+    // the boss holds both, so it goes with the first
+    if (o.hitsDone < 1) {
+      const y = straps.reduce((sum, [, y0, , y1, bow]) => sum + (y0 + y1) / 2 + (bow + 0.14) / 2, 0) / 2;
+      brassHead(ctx, 0, y, 0.115);
+      ctx.beginPath();
+      ctx.arc(-0.008, y - 0.012, 0.062, 0, TAU);
+      ctx.strokeStyle = 'rgba(122,63,6,0.75)';
+      ctx.lineWidth = 0.014;
+      ctx.stroke();
+    }
   });
 }
 

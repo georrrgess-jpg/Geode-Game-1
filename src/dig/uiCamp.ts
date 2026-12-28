@@ -229,7 +229,9 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
     body.appendChild(back);
   }
   if (fresh) {
-    body.appendChild(el('div', 'dg-first', `${spriteHtml('hammer/drill', 'dg-firstpic', gemIcon())}<p>Dig down for ore and a new hammer at floor 5</p>`, 'dig-first'));
+    body.appendChild(el('div', 'dg-first', `<div class="dg-firststage">${spriteHtml('land/base_pedestal', 'dg-firstbase')}${
+      digImg('peek-ore', 'dg-firstfind')}${digImg('peek-coins', 'dg-firstfind is-right')}${spriteHtml('hammer/drill', 'dg-firstpic', gemIcon())}</div>
+      <p>Dig down for ore and a new hammer at floor 5</p>`, 'dig-first'));
   } else if (state.tab === 'gear') {
     const grid = el('div', 'dg-gears');
     for (const g of v.gear) grid.appendChild(gearCard(ui, v, g, state, on));
