@@ -17,10 +17,13 @@ interface Kept {
 
 const kept = new WeakMap<HTMLElement, Kept>();
 
-/** Null while the header or the dock is not there, or has no size yet. */
-export function stageBox(root: HTMLElement): StageBox | null {
+const same = (a: StageBox | null, b: StageBox | null): boolean =>
+  !!a && !!b && a.width === b.width && a.height === b.height && a.top === b.top && a.bottom === b.bottom;
+
+/** Null while the header or the dock is not there, or has no size yet. `fresh`: something has just changed, measure again. */
+export function stageBox(root: HTMLElement, fresh = false): StageBox | null {
   let at = kept.get(root);
-  if (at?.box) return at.box;
+  if (at?.box && !fresh) return at.box;
   const header = root.querySelector<HTMLElement>('.topbar');
   const dock = root.querySelector<HTMLElement>('.dock');
   if (!header || !dock) return null;
@@ -34,9 +37,15 @@ export function stageBox(root: HTMLElement): StageBox | null {
     const mine: Kept = (at = { box: null });
     kept.set(root, mine);
     // the observer speaks when the page has just been laid out: reading costs nothing then
-    const watch = new ResizeObserver(() => (mine.box = read()));
+    const watch = new ResizeObserver(() => keep(mine, read()));
     for (const n of [root, header, dock]) watch.observe(n);
     window.addEventListener('resize', () => (mine.box = null), true);
   }
-  return (at.box = read());
+  return keep(at, read());
+}
+
+/** The same sizes stay the same object, so that whoever has worked something out from them can tell. */
+function keep(at: Kept, now: StageBox | null): StageBox | null {
+  if (!same(at.box, now)) at.box = now;
+  return at.box;
 }

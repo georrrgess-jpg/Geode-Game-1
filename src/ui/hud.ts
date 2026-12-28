@@ -527,6 +527,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const past = (pad: string): number => { const n = parseFloat(pad) || 0; return n > 9 ? n - 4 : 0; };
     notch.left = past(air.paddingLeft);
     notch.right = past(air.paddingRight);
+    stageBox(root, true); // the side is placed by it, just below
     insetCache = { safeTop, safeBottom, coinTarget: offsetIn(coinIco), gemTarget: offsetIn(gemIco) };
     stageLayer.style.top = `${safeTop}px`;
     stageLayer.style.bottom = `${safeBottom}px`;
