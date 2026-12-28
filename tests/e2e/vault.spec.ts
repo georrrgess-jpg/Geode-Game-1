@@ -106,6 +106,7 @@ test('the vault unlocks for a returning player with the welcome keys', async ({ 
   await press(page.getByTestId('vault-intro-open'));
   await expect(page.getByTestId('vault-screen')).toBeVisible();
   await expect(page.getByTestId('vault-keys')).toHaveText('1');
+  await press(page.getByTestId('vault-odds-btn'));
   await expect(page.getByTestId('vault-odds')).toContainText('0.7%');
   await expect(page.getByTestId('vault-pity')).toContainText('within 150 opens');
 });
@@ -123,7 +124,7 @@ test('a key opens a skin that is saved before the show and can be worn', async (
   await page.screenshot({ path: shot('20_vault_reveal.png') });
   await press(page.getByTestId('vault-wear-won'));
   expect((await readSave(page)).vault.worn).toBe(Object.keys(saved.owned)[0]);
-  await expect(page.getByTestId('vault-remove')).toBeVisible();
+  await expect(page.getByTestId('vault-in-use')).toBeVisible();
   await page.reload();
   await ready(page);
   expect((await readSave(page)).vault).toMatchObject({ keys: 11, owned: saved.owned });
@@ -160,7 +161,7 @@ test('crafting asks before it spends dust, then forges the skin', async ({ page 
   expect((await readSave(page)).vault).toMatchObject({ dust: 900, owned: { phoenix: 1 } });
   await expect(page.getByTestId('vault-result-name')).toHaveText('Phoenix Forge', { timeout: 15000 });
   await press(page.getByTestId('vault-done'));
-  await expect(page.getByTestId('vault-remove').or(page.getByTestId('vault-wear'))).toBeVisible();
+  await expect(page.getByTestId('vault-in-use').or(page.getByTestId('vault-wear'))).toBeVisible();
 });
 
 test('a reload in the middle of an opening still says what was won, once', async ({ page }) => {
@@ -214,7 +215,7 @@ test('ten keys are offered only to somebody who has ten', async ({ page }) => {
   await open(page, { keys: 9 });
   await expect(page.getByTestId('vault-open-1')).toBeVisible();
   await expect(page.getByTestId('vault-open-10')).toBeHidden();
-  await expect(page.getByTestId('vault-pity')).toContainText('Epic or better');
+  await expect(page.getByTestId('vault-sure')).toContainText('Epic or better');
 });
 
 /** Counts the canvases made after `start()` that the opening paints with: there should be none, they stall the show. */
@@ -305,5 +306,5 @@ test('an opening without its pictures can still be played', async ({ page }) => 
   await press(page.getByTestId('vault-open-1'));
   await expect(page.getByTestId('vault-result-name')).toBeVisible({ timeout: 15_000 });
   await press(page.getByTestId('vault-wear-won'));
-  await expect(page.getByTestId('vault-remove')).toBeVisible();
+  await expect(page.getByTestId('vault-in-use')).toBeVisible();
 });
