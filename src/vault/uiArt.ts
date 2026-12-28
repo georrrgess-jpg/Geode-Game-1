@@ -21,7 +21,9 @@ export const img = (src: string, cls: string): HTMLImageElement => {
   return node;
 };
 
-export const keyImg = (cls = 'ico'): string => `<img class="${cls}" alt="" src="${art('key')}">`;
+/** The one key of the whole game, the same as in the header and on the bench. */
+export const keyUrl = (): string => spriteUrl('icon/key') ?? '';
+export const keyImg = (cls = 'ico'): string => `<img class="${cls}" alt="" src="${keyUrl()}">`;
 
 /** Gilding dust: a heap of bright motes. */
 export const dustImg = (cls = 'ico'): string =>
@@ -51,7 +53,7 @@ export const rarityClass = (r: SkinRarity): string => `r-${r.toLowerCase()}`;
 /** The card face, in the units used below: 100 wide. */
 const FACE = [100, 130] as const;
 /** How wide a skin's head may stand on its card: the rarer, the larger. From Rare up it rises out of the frame. */
-const HEAD: Record<SkinRarity, number> = { COMMON: 70, RARE: 76, EPIC: 82, LEGENDARY: 90, CELESTIAL: 90, PRIMORDIAL: 92 };
+const HEAD: Record<SkinRarity, number> = { COMMON: 70, RARE: 76, EPIC: 82, LEGENDARY: 90, CELESTIAL: 90, PRIMORDIAL: 110 };
 const HEAD_AT = 54;
 /** Where the lower rail of each frame begins: the handle goes behind it. */
 const RAIL: Record<SkinRarity, number> = { COMMON: 119.5, RARE: 116, EPIC: 115.5, LEGENDARY: 113, CELESTIAL: 111.5, PRIMORDIAL: 115 };

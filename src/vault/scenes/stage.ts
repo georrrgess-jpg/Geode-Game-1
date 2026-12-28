@@ -541,7 +541,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     size: () => at,
     shell: shellOf,
     async ready(shows) {
-      const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', 'vault/key', ...shows.flatMap(([scene]) => scene.assets)]);
+      const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', ...shows.flatMap(([scene]) => scene.assets)]);
       // painted once out of sight, and again when its still has come: that fetches the model and makes its glows
       const primer = document.createElement('canvas').getContext('2d');
       const prime = (): void => {

@@ -5,13 +5,15 @@
 import { spriteImg } from '../ui/art';
 import { getTier } from '../data/catalog';
 import { formatNum } from '../shared/theme';
-import { animate, burst, button as press, el, pop } from '../ui/dom';
+import { animate, burst, button as press, el, pop, setClass } from '../ui/dom';
 import { chestIcon, coinIcon } from '../ui/icons';
 import { button, page } from '../ui/kit';
 import { RANKS, STAR_PRIZES, STARS_ALL, TITAN_WAKE } from './data';
+import { clockText, MARK_NAMES, markOf, MARKS_ALL } from './records';
 import { type StarKind, starBit } from './save';
 import type { TitanEntry, TitanRank, TitanView } from './types';
 import { lookOf } from './uiFight';
+import { watchIcon } from './uiRecord';
 
 export const ROMAN = ['', 'I', 'II', 'III'] as const;
 export const FLAME = `<svg viewBox="0 0 28 34" aria-hidden="true"><path class="tt-glass" d="M8 6h12l3 5v14l-3 5H8l-3-5V11z"/><g class="tt-fire"><path d="M14 8c4 5 6 8 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 1-2 0-5 1-8z" fill="#f2560c"/><path d="M14 16c2 2 3 4 3 5.500a3 3 0 0 1-6 0c0-2 2-3 3-5.500z" fill="#fff6d0"/></g><path class="tt-frame" d="M10 2h8v4h-8zM7 30h14v3H7zM5 11h18M5 25h18"/></svg><u></u>`;
@@ -50,6 +52,16 @@ function stagesOf(t: TitanEntry): string {
   };
   return `<span class="th-stages">${RANKS.map(col).join('')}</span>`;
 }
+
+/** Its best times, hung from the frame of its picture: one watch for each stage. Only once there is one to show. */
+function watchesOf(t: TitanEntry): string {
+  if (!t.times.some((n) => n > 0)) return '';
+  return `<span class="th-watches">${RANKS.map((r) => watchIcon(markOf(t.tier, r, t.times[r - 1]!))).join('')}</span>`;
+}
+const timesOf = (t: TitanEntry): string => RANKS.filter((r) => t.times[r - 1]! > 0).map((r) => {
+  const mark = markOf(t.tier, r, t.times[r - 1]!);
+  return `, stage ${r} in ${clockText(t.times[r - 1]!)}${mark ? ` (${MARK_NAMES[mark]})` : ''}`;
+}).join('');
 
 export function hallPage(hooks: HallHooks): HTMLElement {
   const body = el('div', 'sheet-body th-body');
@@ -99,12 +111,27 @@ export function hallPage(hooks: HallHooks): HTMLElement {
     });
     const line = el('span', 'th-row');
     const words = asleep ? `<span class="th-sleeps">${wakes(t)}</span>` : stagesOf(t);
-    line.append(headOf(t.tier, asleep), el('span', 'th-side', words));
+    const head = headOf(t.tier, asleep);
+    head.insertAdjacentHTML('beforeend', watchesOf(t));
+    line.append(head, el('span', 'th-side', words));
     b.append(line);
     b.setAttribute('aria-disabled', String(asleep));
-    b.setAttribute('aria-label', asleep ? `${t.def.name}. ${wakes(t)}` : `${t.def.name}, ${t.rank} of 3 stages won${fresh ? `, stage ${t.fights} is ready` : ''}`);
+    b.setAttribute('aria-label', asleep ? `${t.def.name}. ${wakes(t)}` : `${t.def.name}, ${t.rank} of 3 stages won${fresh ? `, stage ${t.fights} is ready` : ''}${timesOf(t)}`);
     if (v.stars >= STAR_PRIZES[1]) b.classList.add('has-frame');
     return b;
+  };
+
+  /** After the last star: the best times, which nobody is ever quite done with. */
+  const recordRow = (v: TitanView): HTMLElement => {
+    const [bronze, silver, gold] = v.marks;
+    const row = el('section', 'th-prizes is-records', '', 'titan-records');
+    row.append(el('span', 'th-track', `<i style="transform:translateX(${(((bronze + silver + gold) / (3 * MARKS_ALL)) * 100 - 100).toFixed(1)}%)"></i>`));
+    const list = el('div', 'th-marks');
+    ([[1, bronze], [2, silver], [3, gold]] as const).forEach(([mark, n]) => {
+      list.append(el('span', `th-mark is-got${n >= MARKS_ALL ? ' is-all' : ''}`, `<i>${watchIcon(mark)}</i><span><b>${MARK_NAMES[mark]}</b><small>${n} of ${MARKS_ALL}</small></span>`));
+    });
+    row.append(list);
+    return row;
   };
 
   const prizeRow = (v: TitanView): HTMLElement => {
@@ -142,8 +169,14 @@ export function hallPage(hooks: HallHooks): HTMLElement {
     const v = hooks.view();
     count.innerHTML = `<span class="th-count">${STAR}</span><span>${v.stars} of ${STARS_ALL} stars</span>`;
     const grid = el('div', 'th-grid');
+    setClass(card.el, 'is-golden', v.marks[2] >= MARKS_ALL);
+    // what a second win over any of them is worth, in one place for all
+    const { coins, left } = v.replay;
+    const pays = v.titans.some((t) => t.rank > 0) ? el('p', 'th-pays', left > 0
+      ? `<span>Any won stage again:</span> <span>${coinIcon()}${formatNum(coins)},</span> <span>${left} more today</span>`
+      : 'Coins again tomorrow. Records count today', 'titan-replay') : null;
     grid.append(...v.titans.map((t) => cardOf(t, v)));
-    body.replaceChildren(restlessRow(v), grid, prizeRow(v));
+    body.replaceChildren(restlessRow(v), ...(pays ? [pays] : []), grid, v.stars >= STARS_ALL && !v.chestWaits ? recordRow(v) : prizeRow(v));
   };
   draw();
   return card.el;

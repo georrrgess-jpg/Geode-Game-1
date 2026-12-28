@@ -2,6 +2,7 @@
 import type { Reward } from '../shared/types';
 import type { Phase } from './data';
 import type { Duel, DuelOptions } from './duel';
+import type { Mark } from './records';
 import type { StarKind } from './save';
 
 /** The highest rank beaten; 0 = none. */
@@ -29,6 +30,8 @@ export interface TitanSave {
   restlessPaid: number;
   /** Other wins over stages already beaten that paid coins today. */
   replays: number;
+  /** Best time over each stage, in tenths of a second, 0 for none, placed as in `losses`: see records.ts. */
+  times: number[];
 }
 
 export interface TitanDef {
@@ -72,6 +75,8 @@ export interface TitanEntry {
   trophy: boolean;
   /** Its nine stars as bits, see `starBit` in save.ts. */
   stars: number;
+  /** Best time over each stage, in tenths of a second; 0 for none yet. */
+  times: readonly [number, number, number];
   /** Duels lost at each stage since it was last won; from two on, offer `slower`. */
   losses: readonly [number, number, number];
   /** The phase a stage may be gone on from after a loss, until it is won or the game is closed; 0 = from the start. */
@@ -102,6 +107,8 @@ export interface DuelPaid {
   rewards: readonly Reward[];
   /** It was today's restless Titan, and this win paid its coins. */
   restless: boolean;
+  /** What the clock said (tenths of a second), its mark, and the best before it, 0 for none. Null for a duel that does not count. */
+  record: { time: number; mark: Mark; before: number; isBest: boolean } | null;
   /** A win over a stage already beaten that brought no coins: today's are used up. */
   dry: boolean;
 }
@@ -119,6 +126,10 @@ export interface TitanView {
   stars: number;
   /** The chest for 24 stars can be taken: two joined copies of a save may reach it without a win. */
   chestWaits: boolean;
+  /** What any other win over a stage already beaten pays today, and how many more of them will. */
+  replay: { coins: number; left: number };
+  /** Stages with a bronze, silver and gold mark or better, of `MARKS_ALL` each. */
+  marks: readonly [bronze: number, silver: number, gold: number];
   /** Null while every Titan sleeps, or on an unreadable clock. */
   restless: RestlessView | null;
 }

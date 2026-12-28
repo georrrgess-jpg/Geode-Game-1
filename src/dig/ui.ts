@@ -1155,7 +1155,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     box.appendChild(el('h3', 'dg-banner', 'Choose a relic'));
     // a boss floor's draft follows the kill: the keys it paid stay in view (they fly to the vault button on leaving)
     if (run.boss && run.boss.hp <= 0 && run.bossKeys) {
-      box.appendChild(el('p', 'dg-keys', `<img alt="" src="${spriteUrl('vault/key') ?? ''}"><span>Boss beaten: +${keyWords(run.bossKeys)}</span>`, 'dig-keys'));
+      box.appendChild(el('p', 'dg-keys', `<img alt="" src="${spriteUrl('icon/key') ?? ''}"><span>Boss beaten: +${keyWords(run.bossKeys)}</span>`, 'dig-keys'));
     }
     const hand = el('div', 'dg-hand');
     box.appendChild(hand);

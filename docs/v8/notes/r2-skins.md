@@ -1,0 +1,3 @@
+- Eight older skins have new pictures under their old ids: toadstool, frostpine, sapphiretide, acorncap, cactusbloom, thunderdrum, titanfist, dragonfly.
+- toadstool has a second part, `skins/toadstool_snail` (the snail's head); its body is now `skins/toadstool_body`. titanfist has a new part, `skins/titanfist_vein`, which is exported without the dark keyline.
+- After new skin pictures run `node tools/v8/skin-bounds.cjs` and `python3 art/sprite_bounds.py`.
