@@ -810,7 +810,7 @@ function flourishFront(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number,
       const ox = x + Math.cos(a) * h * 0.86;
       const oy = y - h * 0.08 + Math.sin(a) * h * 0.28 + Math.sin(time * 2 + i) * h * 0.05;
       const s = h * 0.075 * (1 + Math.sin(a) * 0.3);
-      glint(ctx, ox, oy, s * 1.6, c.rarity === 'MYTHIC' ? hsl(time * 70 + i * 72, 95, 70) : '#E7B4FF', 0.95);
+      glint(ctx, ox, oy, s * 1.6, c.rarity === 'MYTHIC' ? '#FFD873' : c.color2, 0.95);
     }
   }
 }

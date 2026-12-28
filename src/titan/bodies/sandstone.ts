@@ -42,11 +42,11 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
     sand: DRY,
   }),
   windL: pose({
-    body: [2.5, 0, 7], head: [2, 1, -3], plate3: [3, 7, -16], armUpL: [0, -3, 106], armLowL: [0, 0, -290], handL: [0, 0, -14, 1.06, 1.14],
+    body: [2.5, 0, 7], head: [2, 1, -3], plate3: [3, 7, -16], armUpL: [2.5, -3, 106], armLowL: [0, 0, -290], handL: [0, 0, -14, 1.06, 1.14],
     armUpR: [0, 0, 2], armLowR: [0, 0, 8], sand: DRY,
   }),
   windR: pose({
-    body: [-2.5, 0, -7], head: [-2, 1, 3], plate4: [-3, 7, 16], armUpR: [0, -3, -106], armLowR: [0, 0, 290], handR: [0, 0, 14, 1.06, 1.14],
+    body: [-2.5, 0, -7], head: [-2, 1, 3], plate4: [-3, 7, 16], armUpR: [-2.5, -3, -106], armLowR: [0, 0, 290], handR: [0, 0, 14, 1.06, 1.14],
     armUpL: [0, 0, -2], armLowL: [0, 0, -8], sand: DRY,
   }),
   // a cat's swat: across the body, a flick at the end

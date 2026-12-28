@@ -46,7 +46,7 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
     armUpL: [2, 0, 22], armLowL: [0, 0, -118], blow: [9, 6, -5, -1], loose3: [0, 0, 16],
   }),
   both: pose({
-    body: [0, -2, 0, 0.98, 1.04], head: [0, 3, 0], armUpL: [-3, -4.5, 141], armLowL: [0.5, 1.5, -302], armUpR: [3, -4.5, -141], armLowR: [-0.5, 1.5, 302],
+    body: [0, -2, 0, 0.98, 1.04], head: [0, 3, 0], armUpL: [-1, -4.5, 141], armLowL: [0.5, 1.5, -302], armUpR: [1, -4.5, -141], armLowR: [-0.5, 1.5, 302],
     plate3: [4, 3.5, -6], plate4: [-4, 3.5, 6],
   }),
   // the belly door swings open, cheeks full
