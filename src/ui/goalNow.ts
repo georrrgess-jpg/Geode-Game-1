@@ -38,6 +38,15 @@ const ratio = (g: GoalView): number => g.progress / Math.max(1, g.def.target);
 /** The number of the goal shown last, for each engine. */
 const shown = new WeakMap<Engine, number>();
 
+/** In a new game Power stops once until a level is reached: then that level is the aim, unless a prize lies there to be taken. */
+function powerFirst(engine: Engine, first: FirstGoal | null): FirstGoal | null {
+  if (!first || first.id === 'pip' || first.id === 'level' || (first.id === 'chest' && engine.chest().ready > 0)) return first;
+  const s = engine.state();
+  const { cap, nextCapLevel } = engine.upgradeLimit('hammer');
+  if (nextCapLevel === null || s.hammerLevel < cap) return first;
+  return { id: 'level', title: `Reach level ${nextCapLevel}: more Power`, have: s.artisanLevel, need: nextCapLevel };
+}
+
 export function goalNow(engine: Engine): GoalNow {
   const s = engine.state();
   const goals = engine.goals();
@@ -54,5 +63,5 @@ export function goalNow(engine: Engine): GoalNow {
   let best = goals.find((g) => g.done) ?? kept ?? goals[0];
   if (best && !best.done) for (const g of goals) if (ratio(g) > ratio(best) + (best === kept ? GOAL_LEAD : 0)) best = g;
   shown.set(engine, best ? (s.goals[best.slot]?.index ?? -1) : -1);
-  return { first: firstGoal(s), goal: best ?? null };
+  return { first: powerFirst(engine, firstGoal(s)), goal: best ?? null };
 }
