@@ -8,6 +8,7 @@ import { createSound, soundBusy } from './audio/sound';
 import { createEngine } from './game/engine';
 import { createRenderer } from './render/renderer';
 import { onHighFive } from './render/buddyStage';
+import './render/standin'; // drawings for pictures that never come
 import { radiantOpensAt } from './render/fxRadiant'; // after the renderer, which sets the order of the layers
 import { createQuality } from './render/quality';
 import { createStorage } from './save/storage';
