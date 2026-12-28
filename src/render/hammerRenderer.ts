@@ -11,6 +11,7 @@ import { drawElementFront, drawForceBands } from './hammerElement';
 import { setTrailVisual } from './hammerSwing';
 import { sprite } from './sprites';
 
+export const isHammer = (visual: string): visual is HammerVisual => visual in HAMMER_DESIGNS;
 export const hammerDesign = (visual: HammerVisual): HammerDesign => HAMMER_DESIGNS[visual] ?? HAMMER_DESIGNS.wood;
 
 // Design space: grip at (0,0), y down. UNIT_LENGTH units map to stage.hammer.length.

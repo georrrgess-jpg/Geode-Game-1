@@ -5,6 +5,8 @@
  */
 import { spriteArrived, drawSprite, hasSprite, preloadSprites, spriteUrl } from '../render/sprites';
 import { boostIcon, chestIcon, coinIcon, crystalsIcon, flameIcon, gemIcon, geodeIcon, hammerIcon, lanternIcon, shardIcon, starIcon, streakIcon, xpIcon } from '../ui/icons';
+import { drawBuddyPreview } from '../render/buddyArt';
+import { standIn } from '../render/standin';
 import { buddyModule } from './cast';
 import { buddyReady, drawBuddyModule, extentOf, gild, type BuddyShow } from './draw';
 import { masteryStep } from './mastery';
@@ -48,13 +50,30 @@ function stillName(id: BuddyId): string | null {
   return form >= 0 && hasSprite(`buddy/${form}-idle`) ? `buddy/${form}-idle` : null;
 }
 
+/** How long a page waits for a picture before it shows a drawing (ms). */
+const SLOW = 700;
+
 function put(box: HTMLElement, name: string): void {
   const img = document.createElement('img');
   img.alt = '';
   img.draggable = false;
   const url = spriteUrl(name);
   if (url) img.src = url;
-  else void spriteArrived(name).then((late) => late && (img.src = late));
+  else {
+    // a picture without an address would show its empty frame
+    img.style.visibility = 'hidden';
+    const show = (src: string | undefined): void => {
+      if (!src) return;
+      img.src = src;
+      img.style.visibility = '';
+    };
+    // one that takes long is drawn meanwhile
+    const slow = window.setTimeout(() => show(standIn(name)), SLOW);
+    void spriteArrived(name).then((late) => {
+      window.clearTimeout(slow);
+      show(late);
+    });
+  }
   box.append(img);
 }
 
@@ -97,7 +116,8 @@ export function drawStill(ctx: CanvasRenderingContext2D, id: BuddyId, size: numb
   const form = formOf(id);
   if (hasSprite(`buddy/${id}_still`) && drawSprite(ctx, `buddy/${id}_still`, 0, -size * 0.55, size * 1.2)) return;
   if (form >= 0 && drawSprite(ctx, `buddy/${form}-idle`, 0, -size * 0.55, size * 1.2)) return;
-  drawSprite(ctx, eggName(getBuddy(id).rarity), 0, -size * 0.42, size);
+  if (drawSprite(ctx, eggName(getBuddy(id).rarity), 0, -size * 0.42, size)) return;
+  drawBuddyPreview(ctx, Math.max(0, form), 0, -size * 0.6, size * 1.2, 0);
 }
 
 export interface Reach { left: number; right: number; up: number; /** The widest side while the arms go up. */ sweep: number }

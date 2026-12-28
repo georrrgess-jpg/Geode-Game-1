@@ -20,6 +20,8 @@ const decoding = new WeakMap<HTMLImageElement, Promise<void>>();
 const unpacked = new Set<string>();
 const names = new WeakMap<object, string>();
 const opened = new Map<string, Promise<void>>();
+/** Packs that did not come after every try: whoever waits for one gets a drawing at once while it is asked for again. */
+const lost = new Set<string>();
 
 /**
  * A URL for DOM use, e.g. spriteUrl('icon/coin'). A packed picture (<owner>_<part>, rocks, workshop
@@ -54,6 +56,7 @@ export function loadPack(pack: string): Promise<void> {
       }
     }, () => {
       opened.delete(pack); // the next one who wants it asks again
+      lost.add(pack);
     });
     opened.set(pack, job);
   }
@@ -63,9 +66,16 @@ export function loadPack(pack: string): Promise<void> {
 /** The address of a picture once it can be had: at once, or when its pack has arrived. Undefined if there is none. */
 export async function spriteArrived(name: string): Promise<string | undefined> {
   const pack = packOf.get(name);
-  if (!urls.has(name) && pack) await loadPack(pack);
-  return spriteUrl(name);
+  if (!urls.has(name) && pack) {
+    const job = loadPack(pack);
+    if (!lost.has(pack) || !standIn(name)) await job;
+  }
+  return spriteUrl(name) ?? standIn(name);
 }
+
+/** Draws a picture whose pack cannot be had (standin.ts). */
+let standIn: (name: string) => string | undefined = () => undefined;
+export const drawWith = (fn: typeof standIn): void => void (standIn = fn);
 
 const RETRY_MS = [1_500, 6_000, 20_000];
 
@@ -93,6 +103,8 @@ function load(name: string, ahead = false): HTMLImageElement | null {
   if (url) {
     let tries = 0;
     img.onerror = () => {
+      // (a trophy is worn as a css background, which cannot say that its file never came)
+      if (name.startsWith('titan/trophy')) urls.set(name, standIn(name) ?? url);
       const wait = RETRY_MS[tries++];
       if (wait !== undefined && !/^(data|blob):/.test(url)) setTimeout(() => (img!.src = `${url}?again=${tries}`), wait);
     };
