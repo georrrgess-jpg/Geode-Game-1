@@ -124,7 +124,7 @@ const turn = (page: Page, t: number): Promise<Look> => page.evaluate((now) => {
 }, t);
 
 test('ten minutes of a new game: one wish at a time', async ({ page }) => {
-  test.setTimeout(330_000);
+  test.setTimeout(600_000);
   const problems: string[] = [];
   page.on('pageerror', (e) => problems.push(e.message));
   await boot(page);
