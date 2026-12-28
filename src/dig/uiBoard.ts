@@ -30,8 +30,14 @@ export interface Board {
   bossReel(): void;
   /** The last blow, held for a moment. */
   bossFreeze(ms: number): void;
-  /** The picture a block wears now, for its pieces. */
-  tile(i: number): string;
+  /** Pictures that were missing may have arrived: look again. */
+  refresh(): void;
+  /** The stairs are open: everything but them steps back for a moment. */
+  hush(cell: number, ms: number): void;
+  /** The lamp gutters: the roof is coming down. */
+  gutter(ms: number): void;
+  /** Kept out of sight until bossEnter(). */
+  bossWait(): void;
   /** The player's lantern hangs over this block; the rest of the floor lies in the dark. */
   light(i: number): void;
   /** The beaten boss shows it, sinks and is gone. */
@@ -43,7 +49,7 @@ export interface Board {
 const src = (img: HTMLImageElement, name: string): void => {
   // the veins show the workshop's own crystals; everything else is the dig's art
   const url = !name ? '' : name.startsWith('crystal/') ? spriteUrl(name) ?? '' : digUrl(name);
-  if (img.dataset.name === name) return;
+  if (img.dataset.name === name && img.hidden === !url) return;
   img.dataset.name = name;
   if (url) img.src = url;
   else img.removeAttribute('src');
@@ -90,6 +96,8 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     const tile = img('dg-tile');
     const crack = img('dg-crack');
     const peek = img('dg-peek');
+    // the ground runs on in every direction, never twice the same way up
+    btn.classList.add(`turn-${(i * 5 + (i >> 1)) % 4}`);
     btn.append(tile, el('i', 'dg-heat'), crack, el('i', 'dg-glow'), peek, el('i', 'dg-spark'), el('i', 'dg-air'), el('i', 'dg-dim'), el('i', 'dg-lit'));
     btn.addEventListener('pointerdown', (ev) => {
       if (ev.button > 0) return;
@@ -108,9 +116,10 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
 
   // above the rock and under what shows through it, so a find always stands out
   const night = el('div', 'dg-night', '<i></i>');
+  const hush = el('i', 'dg-hush');
   const lamp = night.firstElementChild as HTMLElement;
   const gloom = el('i', 'dg-gloom');
-  node.append(night, gloom);
+  node.append(night, gloom, hush);
 
   const boss = el('div', 'dg-boss', '<i class="dg-boss-glow"></i>', 'dig-boss-art');
   const eyes = el('i', 'dg-eyes');
@@ -118,6 +127,10 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
   const count = el('b', 'dg-strike');
   const bossImg = img('dg-boss-img');
   const weak = el('i', 'dg-weak');
+  const weakArt = img('dg-weakart');
+  weak.append(weakArt);
+  src(weakArt, 'fx_core');
+
   const plates = BOSS_CELLS.map((c) => {
     const p = img('dg-plate-crack');
     p.style.left = `${((colOf(c) - 1) / 3) * 100}%`;
@@ -129,6 +142,7 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
   // the workshop's light over rock and creature alike: warm from the upper left, a cool rim on the right
   node.append(boss, el('i', 'dg-light'));
   let bossSig = '';
+  let dark: Animation | null = null;
 
   // ---- the creature's moods: which picture it wears from one moment to the next
   let live: BossView | null = null;
@@ -165,21 +179,36 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     boss.classList.remove('is-down');
   }
 
-  function paintCell(i: number, c: CellView, mood: Mood, floor: number, found: boolean): void {
+  /** Is there rock standing over this cell's edge? What is off the floor counts as rock. */
+  const stands = (cells: readonly CellView[], col: number, row: number): boolean => {
+    if (col < 0 || row < 0) return true;
+    const k = row * COLS + col;
+    const c = cells[k]!;
+    // a block still held in its old look is still standing
+    return c.boss ? false : !c.open || (parts[k]!.held > performance.now() && !parts[k]!.btn.classList.contains('is-open'));
+  };
+
+  function paintCell(i: number, c: CellView, mood: Mood, floor: number, found: boolean, cells: readonly CellView[]): void {
     const p = parts[i]!;
     const under = c.boss;
-    const sig = `${mood.key}${floor}|${c.kind}|${c.hp}|${c.open}|${c.reach}|${c.show}|${c.tint}|${c.draught}|${under}|${found}`;
+    const above = stands(cells, colOf(i), rowOf(i) - 1);
+    const beside = stands(cells, colOf(i) - 1, rowOf(i));
+    const sig = `${above}|${beside}|${mood.key}${floor}|${c.kind}|${c.hp}|${c.open}|${c.reach}|${c.show}|${c.tint}|${c.draught}|${under}|${found}`;
     if (sig === p.sig) return;
     p.sig = sig;
     const variant = (i * 7 + floor * 3 + (i >> 2)) % 2;
     const solid = !c.open && !under;
-    src(p.tile, c.open && c.show === 'stairs' ? 'stairs' : solid ? `tile-${mood.key}-${c.kind}-${variant}` : `tile-pit-${mood.key}`);
-    src(p.crack, solid && c.hp < c.max ? `crack-${c.hp === 1 ? 2 : 1}` : '');
+    src(p.tile, `${mood.key}_${c.open && c.show === 'stairs' ? 'stairs' : solid ? `b${c.kind}${variant}` : 'pit'}`);
+    p.btn.style.setProperty('--rock', solid ? mood.chips[c.kind]! : ''); // what is seen while the pictures are missing
+    src(p.crack, solid && c.hp < c.max ? `fx_crack${c.hp === 1 ? 2 : 1}` : '');
     const gem = solid && c.show === 'crystal';
     const peek = !solid || !c.show ? '' : gem ? `crystal/${VEIN_CRYSTALS[c.tint]}` : PEEKS[c.show] ?? '';
     src(p.peek, peek);
     const cl = p.btn.classList;
     cl.toggle('is-open', c.open);
+    cl.toggle('is-deep', !solid);
+    cl.toggle('sh-t', !solid && above);
+    cl.toggle('sh-l', !solid && beside);
     cl.toggle('is-worn', solid && c.hp < c.max);
     cl.toggle('is-near', solid && c.hp === 1 && c.max > 1);
     cl.toggle('is-reach', c.reach);
@@ -229,7 +258,10 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     }
     boss.hidden = !b;
     gloom.classList.toggle('is-on', !!b);
-    if (!b) return;
+    if (!b) {
+      boss.style.visibility = '';
+      return;
+    }
     boss.dataset.boss = b.id;
     boss.dataset.phase = String(4 - Math.max(1, Math.ceil((b.hp / b.max) * 3)));
     boss.classList.toggle('is-far', !b.reach);
@@ -256,7 +288,7 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
       weak.style.left = `${((colOf(b.weak) - 1 + 0.5) / 3) * 100}%`;
       weak.style.top = `${((rowOf(b.weak) - 2 + 0.5) / 3) * 100}%`;
     }
-    BOSS_CELLS.forEach((c, k) => src(plates[k]!, b.cracked.includes(c) ? 'crack-1' : ''));
+    BOSS_CELLS.forEach((c, k) => src(plates[k]!, b.cracked.includes(c) ? 'fx_crack1' : ''));
   }
 
   return {
@@ -266,7 +298,7 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
       const now = performance.now();
       const found = v.stairs !== null;
       v.cells.forEach((c, i) => {
-        if (parts[i]!.held <= now) paintCell(i, c, mood, floor, found);
+        if (parts[i]!.held <= now) paintCell(i, c, mood, floor, found, v.cells);
       });
       node.style.setProperty('--glow', mood.glow);
       if (!BOSS_CELLS.some((i) => parts[i]!.held > now)) paintBoss(v.boss, v);
@@ -280,6 +312,9 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     },
     releaseAll() {
       for (const p of parts) p.held = 0;
+      boss.style.visibility = '';
+      dark?.cancel();
+      dark = null;
     },
     cell: (i) => parts[i]!.btn,
     jolt(i, hard) {
@@ -300,12 +335,32 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
         { transform: 'translate(0,0) scale(1)' },
       ], { duration: 280, easing: 'ease-out' });
     },
-    tile: (i) => parts[i]!.tile.dataset.name ?? '',
+    refresh() {
+      for (const p of parts) p.sig = '';
+      bossSig = '';
+      src(weakArt, 'fx_core');
+    },
+    hush(i, ms) {
+      const p = parts[i]!.btn;
+      p.classList.add('is-star');
+      const run = animate(hush, [{ opacity: 0 }, { opacity: 0.62, offset: 0.16 }, { opacity: 0.62, offset: 0.62 }, { opacity: 0 }], { duration: ms });
+      if (run) run.onfinish = run.oncancel = () => p.classList.remove('is-star');
+      else p.classList.remove('is-star');
+    },
+    gutter(ms) {
+      // two slow dips, never a flicker
+      dark = animate(hush, [{ opacity: 0 }, { opacity: 0.6, offset: 0.2 }, { opacity: 0.25, offset: 0.42 }, { opacity: 0.7, offset: 0.7 }, { opacity: 0.55 }],
+        { duration: ms, fill: 'forwards' });
+    },
+    bossWait() {
+      boss.style.visibility = 'hidden';
+    },
     light(i) {
       const step = `(var(--cell) + var(--gap))`;
       lamp.style.transform = `translate(calc(${step} * ${colOf(i) - 2}), calc(${step} * ${rowOf(i) - 2.5}))`;
     },
     bossEnter(ms) {
+      boss.style.visibility = '';
       if (gone || !live) return;
       const slam = 0.56;
       gloom.classList.add('is-on');

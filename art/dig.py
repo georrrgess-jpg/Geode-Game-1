@@ -1,7 +1,7 @@
-"""Deep Dig art: src/assets/dig/*.webp (shaft walls, floor blocks and what shows in them, stairs, props, relic icons).
-The bosses are in dig_bosses.py.
+"""Deep Dig art: src/assets/dig/*.webp (shaft walls, what shows in the blocks, relic icons).
+The bosses are in dig_bosses.py, the floor itself (blocks, stairs, debris, cart) in dig_floor.py.
 
-    python art/dig.py [walls|bosses|props|finds|mouth|tiles|stairs|cracks]
+    python art/dig.py [walls|bosses|finds|mouth]
 
 Walls are seen dead on and repeat vertically: every object is placed again one tile above and
 below, and the back plane's noise is built from whole waves of the tile height.
@@ -171,12 +171,12 @@ TILE_W, TILE_H = 2.25, 4.0
 MOODS = {
     'soil': dict(back='#4A2A1C', dim='#2C170F', glint=['#FFC24A', '#FFA42E'], lamp=(1.0, 0.66, 0.32),
                  rock=[('#9A6238', '#5E3820'), ('#AE7646', '#6E452A'), ('#7E4C30', '#4C2C1C')]),
-    'crystal': dict(back='#143450', dim='#0A1C30', glint=['#35F2E0', '#59B8FF', '#B58CFF'], lamp=(0.45, 0.85, 1.0),
+    'crystal': dict(back='#143450', dim='#0A1C30', glint=['#35F2E0', '#59B8FF', '#8CF0B4'], lamp=(0.45, 0.85, 1.0),
                     rock=[('#2C6C80', '#163C50'), ('#3A7E88', '#1E4A58'), ('#2A5270', '#152E48')]),
     'magma': dict(back='#2E1012', dim='#180608', glint=['#FF5A14', '#FFB020'], lamp=(1.0, 0.42, 0.14),
                   rock=[('#54302E', '#2E1819'), ('#66382E', '#38201C'), ('#40262C', '#241418')]),
-    'abyss': dict(back='#1C1244', dim='#0C0724', glint=['#FF7BE0', '#8FD8FF', '#FFE58A'], lamp=(0.72, 0.45, 1.0),
-                  rock=[('#45308A', '#241A52'), ('#563C9C', '#2E2062'), ('#32286E', '#1A1442')]),
+    'abyss': dict(back='#12203E', dim='#080F20', glint=['#7FD0FF', '#FFD98A', '#5FE0D0'], lamp=(0.5, 0.68, 1.0),
+                  rock=[('#34507C', '#1C2C4A'), ('#42608E', '#243656'), ('#283E64', '#14203A')]),
 }
 
 
@@ -521,205 +521,7 @@ def slab(seed, mat, size=1.9, depth=0.7, y=0.0, bevel=0.22, rough=0.07, freq=1.7
     return mesh_obj(bm, mat, (0, y, 0), smooth=True)
 
 
-def tile_shot(name, size=152, samples=24):
-    shoot('tile-' + name, size, size, 2.02, outline=0.0, quality=78, samples=samples)
-
-
-def tile_reset():
-    rig.reset(view=2.02, tilt=7)
-    for o in bpy.context.scene.objects:
-        if o.type == 'LIGHT':
-            o.data.energy *= 0.8
-    bpy.context.scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.7
-
-
-def soil_tile(mood, n):
-    t = TILES[mood]
-    tile_reset()
-    rnd = random.Random(sum(map(ord, mood)) + 7 * n)
-    mat = stone('soil', t['soil'][0], t['soil'][1], rough=0.85, coat=0.0, bump=1.0)
-    slab(rnd.randrange(1000), mat, rough=0.13, freq=2.2)
-    clods = stone('clod', t['soil'][2], t['soil'][0], rough=0.8, coat=0.0, bump=0.8)
-    pebbles = [rig.material('p%d' % i, c, rough=0.45, coat=0.2) for i, c in enumerate(t['pebble'])]
-    spots = []
-    for i in range(26):
-        for _ in range(20):
-            x, z = rnd.uniform(-0.75, 0.75), rnd.uniform(-0.75, 0.75)
-            if all((x - a) ** 2 + (z - b) ** 2 > 0.07 for a, b in spots):
-                break
-        spots.append((x, z))
-        big = i < 4
-        m = pebbles[i % 2] if i % 5 == 0 else clods
-        boulder(rnd.randrange(10 ** 6), rnd.uniform(0.13, 0.2) if big else rnd.uniform(0.05, 0.11), m,
-                (x, -0.37 - (0.03 if big else 0.0), z), (1, 0.55, 0.85), rough=0.3, sub=3, cuts=6)
-    tile_shot('%s-0-%d' % (mood, n))
-
-
-def stone_tile(mood, n):
-    t = TILES[mood]
-    tile_reset()
-    rnd = random.Random(sum(map(ord, mood)) + 31 * n + 3)
-    gap = rig.material('gap', t['stoneGap'], rough=0.9)
-    slab(rnd.randrange(1000), gap, depth=0.4, rough=0.02, cuts=10)
-    mats = [stone('s%d' % i, c, t['stone'][(i + 1) % 3], rough=0.55, coat=0.15, bump=0.45)
-            for i, c in enumerate(t['stone'])]
-    # fitted cobbles: a few big ones in two layouts
-    layout = [
-        [(-0.42, 0.44, 0.5, 0.44), (0.5, 0.5, 0.4, 0.38), (-0.52, -0.42, 0.38, 0.46), (0.36, -0.28, 0.52, 0.5),
-         (0.0, -0.78, 0.3, 0.16), (0.03, 0.05, 0.16, 0.18)],
-        [(-0.5, 0.36, 0.4, 0.52), (0.36, 0.5, 0.54, 0.38), (-0.36, -0.5, 0.54, 0.38), (0.54, -0.33, 0.37, 0.52),
-         (0.04, 0.0, 0.22, 0.2), (-0.72, -0.05, 0.14, 0.14)],
-    ][n]
-    for i, (x, z, sx, sz) in enumerate(layout):
-        o = boulder(rnd.randrange(10 ** 6), 1.0, mats[i % 3], (x, -0.22, z), (sx, 0.34, sz), rough=0.16, sub=4, cuts=10)
-        o.rotation_euler = (0, rnd.uniform(-0.2, 0.2), 0)
-        for poly_ in o.data.polygons:
-            poly_.use_smooth = True
-        mod = o.modifiers.new('s', 'SMOOTH')
-        mod.factor, mod.iterations = 0.5, 3
-    tile_shot('%s-1-%d' % (mood, n))
-
-
-def hard_tile(mood, n):
-    t = TILES[mood]
-    tile_reset()
-    rnd = random.Random(sum(map(ord, mood)) + 57 * n + 9)
-    body = stone('hard', t['hard'][0], t['hard'][1], rough=0.34, coat=0.45, bump=0.5)
-    slab(rnd.randrange(1000), rig.material('dk', t['hard'][1], rough=0.6), depth=0.45, rough=0.02, cuts=8)
-    # one massive faceted stone
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
-    for v in bm.verts:
-        d = v.co.normalized()
-        k = max(abs(d.x), abs(d.z), abs(d.y) * 1.25)
-        p = d / k * 0.82
-        p *= 1 + rnd.uniform(-0.09, 0.09)
-        v.co = Vector((p.x, p.y * 0.55, p.z))
-    o = mesh_obj(bm, body, (0, -0.2, 0))
-    mod = o.modifiers.new('b', 'BEVEL')
-    mod.width, mod.segments, mod.limit_method = 0.035, 2, 'ANGLE'
-    metal = rig.gold('band', t['metal'], 0.28) if mood != 'magma' else rig.material(
-        'hot', t['metal'], emit=t['metal'], emit_strength=2.2)
-    # iron corners with rivets: this one takes three hits
-    iron = rig.steel('iron', '#8D8A92', 0.3)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            box(sx * 0.72, -0.62, sz * 0.72, 0.34, 0.16, 0.12, iron, ry=sx * sz * math.radians(45), bevel=0.04)
-            orb(sx * 0.72, -0.72, sz * 0.72, 0.075, metal)
-    if mood == 'magma':
-        for k in range(2):
-            pts = []
-            x, z = rnd.uniform(-0.5, 0.5), 0.6
-            for s_ in range(6):
-                pts.append((x, -0.72, z))
-                x += rnd.uniform(-0.22, 0.22)
-                z -= 0.24
-            vein(pts, 0.022, t['metal'], 2.4)
-    else:
-        for i in range(5):
-            x, z = rnd.uniform(-0.45, 0.45), rnd.uniform(-0.45, 0.45)
-            boulder(rnd.randrange(10 ** 6), rnd.uniform(0.04, 0.085), metal, (x, -0.64, z), (1, 0.5, 1), sub=1, cuts=4)
-    tile_shot('%s-2-%d' % (mood, n))
-
-
-def pit_tile(mood):
-    t = TILES[mood]
-    tile_reset()
-    rnd = random.Random(sum(map(ord, mood)) + 401)
-    floor_ = stone('pit', t['pit'], t['pit'], rough=0.95, coat=0.0, bump=0.9)
-    slab(rnd.randrange(1000), floor_, size=2.06, depth=0.3, bevel=0.05, rough=0.06, freq=2.0, cuts=24)
-    grit = stone('grit', t['soil'][1], t['pit'], rough=0.9, coat=0.0)
-    for i in range(11):
-        x, z = rnd.uniform(-0.8, 0.8), rnd.uniform(-0.85, -0.35) if i % 3 else rnd.uniform(-0.7, 0.7)
-        boulder(rnd.randrange(10 ** 6), rnd.uniform(0.035, 0.1), grit, (x, -0.17, z), (1, 0.5, 0.75), sub=2, cuts=5)
-    for o in bpy.context.scene.objects:
-        if o.type == 'LIGHT':
-            o.data.energy *= 0.45
-    tile_shot('pit-%s' % mood, 144, 20)
-
-
-def tiles(*only):
-    for mood in TILES:
-        if only and mood not in only:
-            continue
-        for n in range(2):
-            soil_tile(mood, n)
-            stone_tile(mood, n)
-            hard_tile(mood, n)
-        pit_tile(mood)
-
-
-# ---------------------------------------------------------------- what shows in a block
-
-def stairs():
-    """Stone steps going down into warm light."""
-    rig.reset(view=2.02, tilt=0)
-    scene = bpy.context.scene
-    dark = stone('d', '#6E4A34', '#45291C', rough=0.7, coat=0.05)
-    slab(5, rig.material('hole', '#160804', rough=1.0), depth=0.2, y=0.5, rough=0.0, cuts=4, size=2.06, bevel=0.05)
-    # the frame of the hole
-    for x in (-0.86, 0.86):
-        box(x, -0.1, 0, 0.3, 0.5, 2.02, dark, bevel=0.1)
-    box(0, -0.1, 0.86, 1.46, 0.5, 0.3, dark, bevel=0.1)
-    # steps, nearer at the bottom, sinking and narrowing towards the top
-    cols = ['#F0D2A0', '#D2A874', '#AA7E52', '#7E5638', '#543626']
-    for i, c in enumerate(cols):
-        w = 1.44 - i * 0.13
-        z = -0.82 + i * 0.36
-        m = stone('st%d' % i, c, c, rough=0.6, coat=0.1, bump=0.3)
-        box(0, -0.28 + i * 0.12, z, w, 0.3, 0.2, m, bevel=0.05)
-        box(0, -0.14 + i * 0.12, z + 0.16, w - 0.1, 0.2, 0.16, rig.material('r%d' % i, '#2A150C', rough=0.9), bevel=0.02)
-    point_light(0, 0.05, 0.75, (1.0, 0.55, 0.15), 30, 0.25)
-    for o in scene.objects:
-        if o.type == 'LIGHT' and o.data.type == 'AREA':
-            o.data.energy *= 0.55
-    shoot('stairs', 144, 144, 2.02, outline=0.0, quality=82, samples=32)
-
-
-def cracks():
-    """Damage laid over a block: dark fissures with a lit lower lip."""
-    from PIL import ImageDraw
-    size = 152 * 3
-    for level in (1, 2):
-        rnd = random.Random(5)
-        img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-        dark = ImageDraw.Draw(img)
-        lit = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-        hi = ImageDraw.Draw(lit)
-        cx, cy = size * 0.48, size * 0.44
-        arms = 3 if level == 1 else 6
-        for a in range(arms):
-            ang = a * TAU / arms + rnd.uniform(-0.4, 0.4) + (0.5 if a >= 3 else 0)
-            x, y = cx, cy
-            pts = [(x, y)]
-            steps = 4 if level == 1 else 6
-            for _ in range(steps):
-                ang += rnd.uniform(-0.7, 0.7)
-                step = size * rnd.uniform(0.06, 0.1)
-                x += math.cos(ang) * step
-                y += math.sin(ang) * step
-                pts.append((x, y))
-            for i in range(len(pts) - 1):
-                w = int((12 if level == 2 else 9) * (1 - i / len(pts)) + 2)
-                hi.line([(pts[i][0] + 3, pts[i][1] + 6), (pts[i + 1][0] + 3, pts[i + 1][1] + 6)], fill=(255, 236, 200, 150), width=w)
-                dark.line([pts[i], pts[i + 1]], fill=(24, 10, 6, 235), width=w)
-                dark.ellipse([pts[i + 1][0] - w / 2, pts[i + 1][1] - w / 2, pts[i + 1][0] + w / 2, pts[i + 1][1] + w / 2], fill=(24, 10, 6, 235))
-        if level == 2:  # a few bites out of it
-            for bx, by, r in ((0.2, 0.22, 0.05), (0.78, 0.72, 0.062), (0.74, 0.19, 0.035)):
-                pts = [(bx * size + math.cos(TAU * i / 8) * r * size * rnd.uniform(0.5, 1.2),
-                        by * size + math.sin(TAU * i / 8) * r * size * rnd.uniform(0.5, 1.2)) for i in range(8)]
-                hi.polygon([(p[0] + 3, p[1] + 7) for p in pts], fill=(255, 236, 200, 150))
-                dark.polygon(pts, fill=(24, 10, 6, 215))
-        lit.alpha_composite(img)
-        out = lit.resize((152, 152), Image.LANCZOS)
-        out.save(os.path.join(OUT, 'crack-%d.webp' % level), 'WEBP', quality=80, method=6)
-        print('crack', level)
-
-
 # ---------------------------------------------------------------- props
-
-def icon(name, size=96, span=2.4, outline=2.0):
-    shoot(name, size, size, span, outline=outline, quality=84, samples=32)
 
 
 def poly(points, depth, mat, y=0.0, bevel=0.06):
@@ -765,17 +567,6 @@ def steel():
 
 def wood():
     return rig.material('w', '#B0682E', rough=0.45, coat=0.2)
-
-
-def chunk(seed, color):
-    rig.reset(tilt=10)
-    boulder(seed, 0.95, rig.material('c', color, rough=0.45, coat=0.25), rough=0.35, sub=2, cuts=10)
-    icon('chunk-%d' % seed, 72, 2.4)
-
-
-def props():
-    for i, c in enumerate(('#C9C3D8', '#ADA6C4', '#DAD4E4')):
-        chunk(i + 1, c)
 
 
 # ---------------------------------------------------------------- what is found: one model each in icons_lib.py
@@ -892,8 +683,8 @@ def mouth(preview=None):
 
 
 if __name__ == '__main__':
-    what = sys.argv[1:] or ['walls', 'bosses', 'props', 'finds', 'mouth', 'tiles', 'stairs', 'cracks']
-    with_names = {'finds': finds, 'tiles': tiles}
+    what = sys.argv[1:] or ['walls', 'bosses', 'finds', 'mouth']
+    with_names = {'finds': finds}
     if what[0] == 'bosses':
         import dig_bosses
         dig_bosses.main(what[1:])
@@ -908,4 +699,4 @@ if __name__ == '__main__':
                     import dig_bosses
                     dig_bosses.main()
                     continue
-                {'walls': walls, 'props': props, 'finds': finds, 'mouth': mouth, 'tiles': tiles, 'stairs': stairs, 'cracks': cracks}[part]()
+                {'walls': walls, 'finds': finds, 'mouth': mouth}[part]()

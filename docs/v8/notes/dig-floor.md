@@ -1,0 +1,5 @@
+dig-floor: everything after the green Dig button. The floor's pictures (blocks, holes, stairs, debris, boulders, payday cart) come from `art/dig_floor.py`; `--preview DIR` is a quick look, `soil b2` makes only the hard rock of the first depth. Walls, finds and relics stay in `art/dig.py`.
+dig-floor: each depth is a pack (`dig-soil`, `dig-crystal`, `dig-magma`, `dig-abyss`), what all share is `dig-fx`. Until a pack is in, a block shows its plain colour (`--rock`).
+dig-floor: `Fx` paints pictures, not tinted copies. The only canvases it makes are soft glows, one a frame before the first swing: a new glow colour goes into `fx.warm` in ui.ts, or the paint test fails ("canvases made while playing").
+dig-floor: moments run on the timeline (`later`). A card (relics, the end) waits until that list is empty, so nothing plays under it; a tap skips the way to the end card.
+dig-floor: at most one line of words: the plate above the blocks. "Too far" and the lessons use it too, nothing floats over the floor but the big words of a moment.

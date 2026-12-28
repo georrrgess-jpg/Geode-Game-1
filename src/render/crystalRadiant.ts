@@ -8,7 +8,7 @@ import { drawSpecimenSprite } from './crystalArt';
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { sparkle } from './fxMath';
 import { glowSprite } from './fxSprites';
-import { bucket, clamp, dprOf, makeCanvas, reducedMotion, remember, TAU, type Ctx } from './geodeUtil';
+import { bucket, clamp, dprOf, makeCanvas, reducedMotion, remember, rgb, TAU, type Ctx } from './geodeUtil';
 import { sprite } from './sprites';
 
 export const RADIANT_LIGHT = '#FFF0B8';
@@ -85,10 +85,12 @@ function artOf(c: CrystalDef, px: number, css: number): HTMLCanvasElement {
   shape(c, px, css, '#FFFFFF');
   s.fillStyle = core;
   s.fillRect(0, 0, px, px);
-  a.globalAlpha = 0.65;
+  // light on a pale stone only bleaches it, so there the gold comes as colour
+  const pale = Math.min(...rgb(c.color)) > 160;
+  a.globalAlpha = pale ? 0.3 : 0.65;
   a.drawImage(scratch!, 0, 0);
-  a.globalCompositeOperation = 'screen';
-  a.globalAlpha = 0.18;
+  a.globalCompositeOperation = pale ? 'multiply' : 'screen';
+  a.globalAlpha = pale ? 0.45 : 0.18;
   a.drawImage(scratch!, 0, 0);
   // its foot is gilded: that reads at once on every hue and leaves the stone alone
   shape(c, px, css, '#FFFFFF');
