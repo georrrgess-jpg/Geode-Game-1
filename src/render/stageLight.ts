@@ -452,6 +452,12 @@ addLayer({
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
 
+/**
+ * How much of the stage's light goes over the stone. The renders bring their own key light, rim and shade; at full
+ * strength the lamp's warm wash on top of that turns ice and iron grey.
+ */
+const STAGE_LIGHT = 0.34;
+
 const lit = new SpriteCache(8, 2_400_000);
 const litIds = new WeakMap<Picture, number>();
 const litSince = new Map<string, number>();
@@ -506,6 +512,11 @@ function paintLit(c: Ctx, img: Picture, w: number, h: number, mirror: boolean, s
     sideLight(c, img, w, h, way * k * d * 0.7, k * d * 0.9, '255,190,96', a * 0.62);
   }
   c.globalCompositeOperation = 'destination-in';
+  c.drawImage(img, 0, 0, w, h);
+  // laid over the plain stone for good: a frame then paints one picture instead of two
+  c.fillStyle = `rgba(0,0,0,${STAGE_LIGHT})`;
+  c.fillRect(0, 0, w, h);
+  c.globalCompositeOperation = 'destination-over';
   c.drawImage(img, 0, 0, w, h);
   c.globalCompositeOperation = 'source-over';
 }
