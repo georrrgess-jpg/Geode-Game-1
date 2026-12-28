@@ -11,6 +11,11 @@ Read this first when picking the work up. The rules for working beside other cha
   (see `CLAUDE.md`). All 436 files were compared with the build by checksum. Before the update `npm ci`, the type check, the build and
   `npx vitest run` (1204 of 1204) passed on that commit, and a real version 7 save opened in the build with nothing lost. The browser tests were
   not run again: the game itself is unchanged since `227e3d1`, where they passed. The link held the build of `0cee8e3` (version 7) before.
+- **Newest on the link, 28 December 2026, 16:28 UTC:** the build of commit `5c7a771`. On iPhones the cards of "My skins" showed only their names:
+  Safari lays out the inside of a button as a flex box even when it is `display: block`, so `align-items: center` (from `.vc`) squeezed the
+  picture to nothing. Chromium does not, so give such a button `align-items: stretch`. Only `index.html` changed on the link. The type check, `npx vitest run`
+  (1204 of 1204) and all 466 browser tests with `LAYOUT_FULL=1` passed on that commit, and the main screens were looked at in WebKitGTK
+  (`apt-get install webkit2gtk-driver xvfb`), which shows such faults here. Not yet looked at on a real iPhone.
 - One update of the link takes at most 256 paths, added and removed ones together, so it went up in two parts: first the page, sounds and main
   pictures in replace mode, then the other 214 pictures.
 - A private test copy with separate progress exists on the account that built version 8. It is not the game link.
