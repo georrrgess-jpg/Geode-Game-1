@@ -12,6 +12,8 @@ import { bakeTails } from './fxImpact';
 import { glowSprite } from './fxSprites';
 import { makeCanvas } from './geodeUtil';
 import { addLayer, stageTaken } from './layers';
+import { shellName } from './geodeSprites';
+import { drawTiles, fire, lightTiles, rockHides, STRUCK, type Round } from './lightSheet';
 
 interface Fire {
   /** Outer flame, inner flame, core. */
@@ -102,20 +104,89 @@ function sparkAt(ctx: Ctx, f: Fire, front: boolean): void {
   }
 }
 
-function drawFire(ctx: Ctx, bench: number): void {
+/** The light of the fire on the wall and the bench and the warmth of the room, once, at half size: all of it is soft. */
+let sheet: HTMLCanvasElement | null = null;
+let flareSheet: HTMLCanvasElement | null = null;
+let sheetKey = '';
+let tileKey = '';
+let rounds: Round[] = [];
+let lightAt: number[] = [];
+let flareTiles: number[] = [];
+/** Reach of the flare as a step is reached, in radii. */
+const FLARE = 1.6;
+const REACH = 2.15;
+const UP = 1.45;
+const DOWN = 1.45;
+const WARM = '#FF8A1A';
+/** The pool of lamp light on the bench (stageLight.ts), which the fire takes over. */
+const LAMP = '#FFC678';
+
+/** The rock that stands before the fire: its picture and size, or no name while it lands, shakes or lies open. */
+interface Behind { shell: string; size: number; open: boolean }
+
+function drawLight(ctx: Ctx, step: number, bench: number, dpr: number, behind: Behind): void {
+  const k = dpr / 2;
+  const u = cr * k;
+  const foot = (bench - cy) / cr + 0.05;
+  const key = `${step}|${u.toFixed(1)}|${foot.toFixed(2)}`;
+  const [x, y, half] = [u * REACH, u * UP, Math.ceil(u * FLARE)];
+  sheet ??= makeCanvas(1, 1);
+  if (key !== sheetKey) {
+    sheetKey = key;
+    sheet.width = Math.ceil(u * REACH * 2);
+    sheet.height = Math.ceil(u * (UP + DOWN));
+    const c = sheet.getContext('2d')!;
+    const [outer, mid] = FIRES[step]!.tint;
+    // the same at every step, for the flames tell them apart
+    const lights: Array<[string, number, Round]> = [
+      [WARM, 0.14, { x, y, rx: u * 1.3, ry: u * 1.15 }],
+      [WARM, 0.25, { x, y: y + u * foot, rx: u * 2.1, ry: u * 0.6 }],
+      [LAMP, 0.34, { x: x - u * 0.12, y: y + u * 0.85, rx: u * 2, ry: u * 0.55 }],
+      [outer, 0.24, { x, y, rx: u * 1.36, ry: u * 1.3 }],
+      [mid, 0.36, { x, y: y + u * foot, rx: u * 1.6, ry: u * 0.25 }],
+    ];
+    for (const [color, a, at] of lights) {
+      c.globalAlpha = a;
+      c.drawImage(glowSprite(color), at.x - at.rx, at.y - at.ry, at.rx * 2, at.ry * 2);
+    }
+    rounds = lights.map((l) => l[2]);
+    flareSheet ??= makeCanvas(1, 1);
+    flareSheet.width = flareSheet.height = half * 2;
+    flareSheet.getContext('2d')!.drawImage(glowSprite(outer), 0, 0, half * 2, half * 2);
+  }
+  const cut = `${key}|${behind.shell}|${behind.size}`;
+  if (cut !== tileKey) {
+    tileKey = cut;
+    const { shell, size } = behind;
+    lightAt = lightTiles(sheet.width, sheet.height, rounds, shell ? rockHides(shell, x, y, u, size) : null);
+    flareTiles = lightTiles(half * 2, half * 2, [{ x: half, y: half, rx: half, ry: half }], shell ? rockHides(shell, half, half, u, size) : null);
+  }
+  const lit = ctx.globalAlpha;
+  drawTiles(ctx, sheet, lightAt, cx - cr * REACH, cy - cr * UP, 1 / k);
+  // (an open rock lights the wall itself)
+  if (flare > 0.02 && !behind.open) {
+    ctx.globalAlpha = Math.max(up, lit) * flare * 0.4;
+    drawTiles(ctx, flareSheet!, flareTiles, cx - flareSheet!.width / 2 / k, cy - flareSheet!.height / 2 / k, 1 / k);
+    ctx.globalAlpha = lit;
+  }
+}
+
+/** The light is out before the flames are: while a rock lies open they are low, and its own light fills the room. */
+const glowing = (): number => clamp((up - 0.25) / 0.7, 0, 1);
+
+function drawFire(ctx: Ctx, bench: number, dpr: number, behind: Behind): void {
   const step = shown - 1;
   const f = FIRES[step]!;
   const still = calm();
   const t = still ? 0 : time;
-  const [outer, mid] = f.tint;
-  const breath = 1 + Math.sin(t * 3.1) * 0.04;
+  const mid = f.tint[1];
 
-  // the light it throws on the wall and the bench: the same at every step, for the flames tell them apart
-  const wide = cr * (1.36 + flare * 0.5) * breath;
-  ctx.globalAlpha = up * (0.24 + flare * 0.4);
-  ctx.drawImage(glowSprite(outer), cx - wide, cy - wide * 0.95, wide * 2, wide * 1.9);
-  ctx.globalAlpha = up * 0.36;
-  ctx.drawImage(glowSprite(mid), cx - cr * 1.6, bench - cr * 0.2, cr * 3.2, cr * 0.5);
+  // the light it throws on the wall and the bench, breathing
+  const lit = glowing();
+  if (lit > 0.01) {
+    ctx.globalAlpha = lit * (0.92 + Math.sin(t * 3.1) * 0.08);
+    drawLight(ctx, step, bench, dpr, behind);
+  }
 
   // flames up both sides, the lowest in front
   const img = tongue(step);
@@ -174,6 +245,7 @@ addLayer({
     const target = !on ? 0 : view.split ? 0.2 + flare * 0.5 : 0.35 + 0.65 * landed;
     up += clamp(target - up, -dt * 5, dt * 4);
     if (up < 0.01 && step === 0) shown = 0;
+    fire.light = shown > 0 && burning(view) ? glowing() : 0;
     if (!view.split) {
       cr = stage.geode.r * megaScale(view.geode);
       cx = stage.geode.x;
@@ -182,8 +254,14 @@ addLayer({
     baker.tick(view.phase === 'IDLE' && !view.split && view.time - view.geode.spawnedAt > 0.9);
   },
 
-  drawBack(ctx, view, stage) {
-    if (shown > 0 && up > 0.02 && burning(view)) drawFire(ctx, stage.benchY);
+  drawBack(ctx, view, stage, layout) {
+    // the stone hides what is behind it once it stands
+    const g = view.geode;
+    const stands = !view.split && view.time - g.spawnedAt > 0.8;
+    const size = (g.look && !g.isMega ? Math.min(1, g.look.scale) : 1) * (view.hitAge !== null && view.hitAge < 0.4 ? STRUCK : 1);
+    if (shown > 0 && up > 0.02 && burning(view)) {
+      drawFire(ctx, stage.benchY, layout.dpr, { shell: stands ? shellName(g.tier, g.rarity, g.isGolden) : '', size, open: !!view.split });
+    }
   },
 
   drawFront(ctx, view) {

@@ -8,6 +8,7 @@ import type { Stage } from '../shared/layout';
 import type { Rarity, RenderView } from '../shared/types';
 import { IdleBaker } from './fxGold';
 import { glowSprite, puffSprite } from './fxSprites';
+import { fire } from './lightSheet';
 import { SpriteCache, clamp, dprOf, reducedMotion, type Ctx } from './geodeUtil';
 import { addLayer, stageTaken } from './layers';
 
@@ -439,8 +440,10 @@ addLayer({
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = color === WARM ? 0.34 + breath * 0.16 : 0.4 + fresh * 0.6;
+      // (under a hot streak the fire's own light on the bench takes its place: see fxAura.ts)
+      if (color === WARM) ctx.globalAlpha *= 1 - fire.light;
       const wide = r * (2 + fresh * 0.4);
-      ctx.drawImage(glowSprite(color), x - r * 0.12 - wide, y + r * 0.3, wide * 2, r * 1.1);
+      if (ctx.globalAlpha > 0.01) ctx.drawImage(glowSprite(color), x - r * 0.12 - wide, y + r * 0.3, wide * 2, r * 1.1);
       ctx.restore();
     }
     seat(ctx, view, stage, false);
