@@ -125,7 +125,7 @@ export function artFiles(): Plugin {
         const total = sizes.reduce((n, f) => n + f.bytes, 0);
         const page = sizes.find((f) => f.name === 'index.html')?.bytes ?? 0;
         const mb = (n: number): string => (n / MB).toFixed(1);
-        const big = sizes.filter((f) => f.name.includes('/pack/')).sort((a, b) => b.bytes - a.bytes).slice(0, 10);
+        const big = sizes.filter((f) => f.name.includes('/pack/')).sort((a, b) => b.bytes - a.bytes).slice(0, 20);
         console.log(`\n${files} files (${MOST_FILES} at most), ${mb(total)} MB (${MOST_BYTES / MB} at most), index.html ${mb(page)} MB (${MOST_PAGE / MB} at most)`);
         console.log(`largest packs: ${big.map((f) => `${f.name.replace(/^.*\/pack\/|\.json$/g, '')} ${mb(f.bytes)}`).join(', ')}`);
         if (total > WARN_BYTES) this.warn(`${mb(total)} MB: ${WARN_BYTES / MB} is the aim.`);
