@@ -7,10 +7,14 @@ import { CRYSTALS } from '../data/catalog';
 import type { ActiveGeode, HammerVisual } from '../shared/types';
 import { shellName } from './geodeSprites';
 import { traitArt } from './geodeTraits';
+import { forgetBefore } from './geodeUtil';
+import { warmHammer } from './hammerRenderer';
 import { hold, keep, preloadSprites, release } from './sprites';
 
 /** Seconds a place that was left stays, should the player turn back. */
 const LEFT_BEHIND = 40;
+/** Seconds until what was painted from them goes: the new place has painted its own by then, and those are quickly made again. */
+const REPAINTED = 12;
 /** The parts it opens into, and its plain self: the title shows that one, and the stones round a meteor are cut from it. */
 const extras = (tier: number): string[] => [`geode/${tier}-half`, `geode/${tier}-bowl`, `geode/${tier}-common`, 'geode/burst'];
 
@@ -38,6 +42,10 @@ export const onBench = (name: string): boolean =>
 /** Decodes all that may drop at this place, and lets go of the place before. */
 export function stockPlace(tier: number): Promise<unknown> {
   if (tier === stocked) return Promise.resolve();
+  if (stocked) {
+    const left = performance.now();
+    setTimeout(() => forgetBefore(left), REPAINTED * 1000);
+  }
   const near = (t: number): boolean => Math.abs(t - tier) <= 1;
   if (stocked) {
     for (const g of groupsOf(stocked)) release(g, LEFT_BEHIND, onBench);
@@ -49,8 +57,10 @@ export function stockPlace(tier: number): Promise<unknown> {
   return Promise.all([...groupsOf(tier).map((g) => keep(g)), preloadSprites('geode/burst', 'geode/trait')]);
 }
 
-/** The hammer in hand, and the look it takes next. */
+/** The hammer in hand, the look it takes next, and the one a dig was begun with. */
 export function stockHammers(...visuals: HammerVisual[]): Promise<void> {
   forging = visuals.map((v) => `hammer/${v}`);
-  return preloadSprites(...forging);
+  return preloadSprites(...forging).then(() => {
+    for (const v of new Set(visuals)) if (forging.includes(`hammer/${v}`)) warmHammer(v);
+  });
 }

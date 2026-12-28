@@ -78,9 +78,10 @@
   touch-action: manipulation;
   animation: dg-in 0.22s ease-out;
 }
-.dg-screen[data-mood='crystal'] { --key: rgba(255, 226, 184, 0.13); --rim: rgba(127, 246, 228, 0.2); }
-.dg-screen[data-mood='magma'] { --key: rgba(255, 206, 140, 0.17); --rim: rgba(140, 200, 255, 0.16); }
-.dg-screen[data-mood='abyss'] { --key: rgba(255, 224, 190, 0.12); --rim: rgba(150, 200, 255, 0.24); }
+/* the same timber in every depth, weathered by where it stands: mossy, charred, rimed with frost */
+.dg-screen[data-mood='crystal'] { --frame: linear-gradient(rgba(96, 178, 128, 0.62), rgba(20, 72, 74, 0.72)); --night: 6, 20, 18; --key: rgba(255, 226, 184, 0.13); --rim: rgba(127, 246, 228, 0.2); }
+.dg-screen[data-mood='magma'] { --frame: linear-gradient(rgba(70, 26, 18, 0.7), rgba(24, 8, 8, 0.72) 70%, rgba(255, 98, 24, 0.6)); --night: 20, 3, 2; --key: rgba(255, 170, 110, 0.17); --rim: rgba(140, 200, 255, 0.16); }
+.dg-screen[data-mood='abyss'] { --frame: linear-gradient(rgba(206, 228, 255, 0.66), rgba(52, 86, 156, 0.68)); --night: 5, 11, 32; --key: rgba(255, 224, 190, 0.12); --rim: rgba(150, 200, 255, 0.24); }
 .dg-screen.leaving { opacity: 0; pointer-events: none; transition: opacity 0.16s; }
 @keyframes dg-in { from { opacity: 0; } }
 .dg-screen .ico { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -266,7 +267,7 @@
   inset: -8px;
   z-index: -1;
   border-radius: 14px;
-  background: linear-gradient(#1c0c05, #1c0c05) center / calc(100% - 12px) calc(100% - 12px) no-repeat, linear-gradient(rgba(255, 214, 150, 0.22), rgba(40, 16, 4, 0.3)), var(--kit-img-wood, linear-gradient(#8a5024, #8a5024)) 0 0 / 256px 128px, #7a4420;
+  background: linear-gradient(#1c0c05, #1c0c05) center / calc(100% - 12px) calc(100% - 12px) no-repeat, var(--frame, linear-gradient(rgba(255, 214, 150, 0.22), rgba(40, 16, 4, 0.3))), var(--kit-img-wood, linear-gradient(#8a5024, #8a5024)) 0 0 / 256px 128px, #7a4420;
   box-shadow: inset 0 1px 0 rgba(255, 224, 170, 0.5), 0 0 0 1.5px var(--ink), 0 8px 22px rgba(0, 0, 0, 0.55);
 }
 /* blocks that cannot be drawn yet are still blocks */
@@ -354,6 +355,13 @@
   animation: dg-breathe 1.3s ease-in-out infinite alternate;
 }
 @keyframes dg-breathe { to { scale: 1.08; opacity: 0.75; } }
+/* the way down shows once the boss's chest is gone */
+.dg-board:has(> .dg-prize) .dg-cell.is-stairs :is(.dg-lit, .dg-tile) { visibility: hidden; }
+.dg-bossbar.is-waiting :is(.is-fill, .is-ghost) { scale: 0 1; }
+/* the roof is down: nothing sparkles any more */
+.dg-board.is-fallen .dg-dim { z-index: 4; inset: -2px; opacity: 1; background: rgba(24, 12, 7, 0.55); }
+.dg-board.is-fallen .dg-cell :is(.dg-peek, .dg-glow, .dg-spark, .dg-lit) { animation: none; }
+.dg-board.is-fallen .dg-cell :is(.dg-glow, .dg-spark, .dg-lit) { opacity: 0; }
 .dg-cell.is-stairs .dg-lit { box-shadow: 0 0 0 3px #ffd23f, 0 0 16px 5px rgba(255, 196, 60, 0.85), inset 0 0 14px rgba(255, 220, 120, 0.8); animation: dg-lit 0.7s ease-in-out infinite alternate; }
 
 .dg-boss {
@@ -458,11 +466,11 @@
   margin: calc((var(--cell) + var(--gap)) * -6.5);
   background:
     radial-gradient(closest-side, rgba(255, 206, 120, 0.26), rgba(255, 170, 70, 0.1) 17%, transparent 30%),
-    radial-gradient(closest-side, transparent 20%, rgba(14, 5, 2, 0.34) 38%, rgba(10, 4, 2, 0.6) 62%, rgba(10, 4, 2, 0.66));
+    radial-gradient(closest-side, transparent 22%, rgba(var(--night, 14, 5, 2), 0.2) 40%, rgba(var(--night, 14, 5, 2), 0.36) 62%, rgba(var(--night, 14, 5, 2), 0.42));
   transition: transform 0.42s cubic-bezier(.2, .8, .3, 1);
   will-change: transform;
 }
-.dg-cell.is-shut .dg-dim { background: rgba(22, 9, 3, 0.32); }
+.dg-cell.is-shut .dg-dim { background: rgba(var(--night, 22, 9, 3), 0.3); }
 .dg-cell.has-crystal.is-shut .dg-dim { background: rgba(30, 12, 4, 0.26); }
 /* a worn block: the heat of the last blow stands in its cracks */
 .dg-heat { opacity: 0; border-radius: 17%; background: radial-gradient(closest-side, #fff0b0, var(--glow, #ffb04a) 34%, transparent 88%); }
@@ -537,7 +545,11 @@
 /* ---------- a relic is chosen ---------- */
 .dg-overlay { z-index: 5; display: none; flex-direction: column; justify-content: center; align-items: center; }
 .dg-overlay.is-on { display: flex; animation: dg-fade 0.2s ease-out; }
-.dg-overlay.is-draft { padding: 56px 12px 16px; background: radial-gradient(90% 60% at 50% 46%, rgba(74, 36, 14, 0.82), rgba(30, 13, 5, 0.94)); }
+.dg-overlay.is-landing * { pointer-events: none !important; }
+/* what the choice depends on stays lit above it: the floor, the haul, the swings, the relics held */
+.dg-overlay.is-draft { padding: 170px 12px 16px; background: linear-gradient(transparent 48px, rgba(30, 13, 5, 0.5) 72px 150px, rgba(30, 13, 5, 0.86) 200px); }
+.dg-screen[data-stop='relic'] :is(.dg-head, .dg-meters) { z-index: 6; }
+.dg-screen[data-stop='relic'] .dg-meters { pointer-events: none; }
 @keyframes dg-fade { from { opacity: 0; } }
 .dg-card { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(100%, 420px); max-height: 100%; min-height: 0; text-align: center; }
 .dg-banner { font: 400 26px/1.1 var(--display); text-shadow: var(--outline); }
@@ -571,20 +583,25 @@
 .dg-card.is-taken .dg-relic.is-picked { scale: 1.05; }
 
 /* ---------- the end, in the reward frame ---------- */
-.dg-haulstage { position: absolute; inset: 0; display: grid; align-items: end; justify-items: center; overflow: hidden; overflow: clip; }
+.dg-haulstage { position: absolute; inset: 0; container-type: size; display: grid; align-items: center; justify-items: center; overflow: hidden; overflow: clip; }
 .dg-haulback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .dg-haulstage::before { content: ''; position: absolute; z-index: 1; inset: 0; background: linear-gradient(var(--velvet), transparent 18%, transparent 42%, rgba(42, 23, 16, 0.92) 86%); }
 .dg-end.is-fallen .dg-haulstage::before { background: linear-gradient(var(--velvet), rgba(42, 23, 16, 0.42) 24%, rgba(42, 23, 16, 0.5) 50%, rgba(42, 23, 16, 0.94) 86%); }
 /* the rocks that came down */
 .dg-rubble { position: absolute; z-index: 1; left: 50%; bottom: -14px; width: 0; height: 0; }
 .dg-rubble img { position: absolute; bottom: 0; left: calc(var(--x) * 1px); width: calc(var(--s) * 1px); margin-left: calc(var(--s) * -0.5px); rotate: calc(var(--x) * 3deg);}
-.dg-end.is-fallen .dg-landed::before { content: ''; position: absolute; z-index: -1; inset: 30% -40% -10px; background: linear-gradient(transparent, rgba(30, 13, 6, 0.78) 62%); }
-.dg-landed { position: relative; z-index: 2; display: flex; justify-content: center; gap: clamp(10px, 5cqw, 30px); padding: 0 12px 12px; }
-.dg-thing { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 74px; }
-.dg-thing i { display: block; width: clamp(56px, 11cqh, 88px); aspect-ratio: 1; }
+.dg-landed { position: relative; z-index: 2; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: clamp(4px, 3cqh, 14px) clamp(16px, 9cqw, 44px); width: 100%; padding: 0 12px; }
+/* the haul stands in the middle of the picture, over its own shade: coins first and large */
+.dg-landed::before { content: ''; position: absolute; z-index: -1; inset: -16% 0; background: radial-gradient(closest-side, rgba(30, 13, 6, 0.78), rgba(30, 13, 6, 0.5) 55%, transparent); }
+.dg-kept { flex: 0 0 100%; margin: 0; font: 400 clamp(17px, 6cqh, 24px)/1 var(--display); color: #ffcf9a; text-shadow: var(--outline); text-align: center; }
+.dg-thing { display: flex; align-items: center; gap: 8px; }
+.dg-thing i { display: block; width: clamp(38px, 16cqh, 68px); aspect-ratio: 1; }
+.dg-thing b { font: 400 clamp(22px, 8cqh, 32px)/1.25 var(--display); text-shadow: var(--outline); white-space: nowrap; }
+.dg-thing.is-main { flex: 0 0 100%; flex-direction: column; justify-content: center; }
+.dg-thing.is-main i { width: clamp(60px, 33cqh, 148px); }
+.dg-thing.is-main b { font-size: clamp(32px, 13cqh, 56px); }
 .dg-screen .dg-thing .ico { filter: drop-shadow(0 5px 4px rgba(38, 18, 8, 0.55)); }
-.dg-thing b { font: 400 26px/1 var(--display); text-shadow: var(--outline); white-space: nowrap; }
-.dg-nothing { margin: 0 0 40px; padding: 5px 14px 6px; border-radius: var(--r-chip); background: rgba(24, 9, 2, 0.72); font-size: 16px; }
+.dg-nothing { margin: 0; padding: 5px 14px 6px; border-radius: var(--r-chip); background: rgba(24, 9, 2, 0.72); font-size: 16px; }
 .dg-bestline.is-record { padding: 4px 16px 6px; font: 400 18px/1.2 var(--display); border-radius: var(--r-chip); background: var(--brass-mid); color: var(--parchment-ink); }
 .dg-wonline { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .dg-screen .dg-wonline .ico { flex: none; width: 34px; height: 34px; }
@@ -778,7 +795,8 @@
   .dg-camp > .page-tabs { grid-area: 1 / 2; }
   .dg-camp > .dg-body { grid-area: 2 / 2; }
   .dg-camp > .dg-campfoot { grid-area: 3 / 2; }
-  .dg-overlay.is-draft { padding: 8px 12px; }
+  .dg-overlay.is-draft { padding: 8px 12px; background: radial-gradient(90% 60% at 50% 46%, rgba(74, 36, 14, 0.82), rgba(30, 13, 5, 0.94)); }
+  .dg-screen[data-stop='relic'] :is(.dg-head, .dg-meters) { z-index: 2; }
   .dg-card { width: min(100%, 560px); }
   #hud .dg-relic { max-width: 170px; min-height: 0; }
   .dg-relic b { min-height: 18px; }

@@ -54,7 +54,11 @@ function shiftOf(buffer: AudioBuffer): number {
 /** The two loops of a place's air. Not kept here: a place is left for long. */
 export async function loadPlace(name: PlaceName, ctx: BaseAudioContext): Promise<Clip[]> {
   let decoder = ctx;
-  if (typeof OfflineAudioContext === 'function') decoder = new OfflineAudioContext(1, 1, PLAIN_RATE);
+  try {
+    decoder = new OfflineAudioContext(1, 1, PLAIN_RATE);
+  } catch {
+    // none here, or refused: the live one decodes
+  }
   const { bytes, loops } = PLACES[name];
   const buffer = await decodeAudio(decoder, await slice('pack-places', bytes));
   const shift = shiftOf(buffer);
