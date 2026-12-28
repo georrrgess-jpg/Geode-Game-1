@@ -125,7 +125,49 @@ describe('the rig', () => {
           most = Math.max(most, seen.pictures);
         });
         expect(seen.bad).toBe(0);
-        expect(most).toBeLessThanOrEqual(body ? 32 : 0);
+        expect(most, body?.id).toBeLessThanOrEqual(body ? 32 : 0);
+      }
+    }
+  });
+
+  it('never leaves him without a hand, however a blow ends', () => {
+    // every picture of this sheet has its own x, so a frame can be read back: which hands, and how solid
+    const seen = new Map<number, number>();
+    let alpha = 1;
+    const stack: number[] = [];
+    const ctx = {
+      get globalAlpha() { return alpha; }, set globalAlpha(v: number) { alpha = v; },
+      save: () => void stack.push(alpha), restore: () => void (alpha = stack.pop() ?? 1),
+      translate() {}, scale() {}, rotate() {}, transform() {},
+      drawImage: (_: unknown, x: number, y: number) => void seen.set(x * 5000 + y, Math.max(seen.get(x * 5000 + y) ?? 0, alpha)),
+    } as unknown as CanvasRenderingContext2D;
+    for (const body of BODIES) {
+      const boxes = (names: string[]): number[] => [...body.parts.filter((p) => names.includes(p.name)), ...names.flatMap((n) => body.cells[n] ?? [])].map(({ box }) => box[0] * 5000 + box[1]);
+      const hand = { L: boxes(['handL', 'fistL']), R: boxes(['handR', 'fistR']) };
+      const big = boxes(['blow']);
+      for (const end of ['hit', 'parry', 'stagger', 'idle'] as const) {
+        for (const after of [0.02, 0.08, 0.15, 0.21, 0.3]) {
+          for (const limb of ['L', 'R', 'both'] as const) {
+            const rig = createRig(body, still);
+            let done = false;
+            frame(rig, ctx, 0);
+            rig.pose(limb === 'R' ? 'hitR' : 'hitL', 120, 'in');
+            rig.blow(limb);
+            for (let t = 0; t < 0.7; t += 1 / 60) {
+              if (t >= after && !done && end !== 'hit') {
+                done = true;
+                if (end === 'parry') rig.shove(0.5, 5);
+                rig.pose(end === 'idle' ? 'idleA' : 'stagger', 200);
+              }
+              seen.clear();
+              frame(rig, ctx, t);
+              const best = (all: number[]): number => Math.max(0, ...all.map((b) => seen.get(b) ?? 0));
+              for (const side of ['L', 'R'] as const) {
+                expect(Math.max(best(hand[side]), limb === 'both' || limb === side ? best(big) : 0), `${end} ${after} ${limb} ${side} ${t}`).toBe(1);
+              }
+            }
+          }
+        }
       }
     }
   });

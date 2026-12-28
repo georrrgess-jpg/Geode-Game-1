@@ -225,10 +225,10 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const art = el('span', 'rw-tile-art');
     art.appendChild(r.kind === 'chest' ? spriteImg('chest/closed', 'rw-tile-img', t.icon) : el('span', 'rw-tile-img', t.icon));
     const figure = r.kind === 'boost' || r.kind === 'fever' ? '2×' : r.kind === 'chest' ? `${r.amount}`
-      : r.kind === 'power' || r.kind === 'fortune' || r.kind === 'buddy' ? `+${r.amount}` : r.kind === 'hammer' || r.kind === 'workshop' || r.kind === 'skin' ? 'New'
-        : r.kind === 'keys' ? `${r.amount}` : t.short;
+      : r.kind === 'power' || r.kind === 'fortune' || r.kind === 'buddy' ? `+${r.amount}` : r.kind === 'hammer' || r.kind === 'workshop' || r.kind === 'skin' || r.kind === 'egg' ? 'New'
+        : r.kind === 'keys' ? `${r.amount}` : r.kind === 'forge' ? '+1' : t.short;
     const word = r.kind === 'boost' ? `${r.amount} cracks` : r.kind === 'chest' ? (r.amount === 1 ? 'chest' : 'chests')
-      : r.kind === 'workshop' ? 'room' : r.kind;
+      : r.kind === 'workshop' ? 'room' : r.kind === 'egg' && r.epic ? 'epic egg' : r.kind === 'forge' ? 'forge step' : r.kind;
     art.appendChild(el('i', 'rw-tile-burst'));
     tile.append(el('i', 'rw-tile-flare'), art, el('b', figure.length > 5 ? 'is-long' : '', figure), el('small', '', word));
     return tile;
@@ -418,12 +418,19 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const { actions } = f;
     const { list, tiles } = prizeList(rewards, tier);
     const cards = opens.map((u) => el('span', 'rw-unlock', `<i>${u.icon}</i><b>${u.text}</b>`));
+    // what does not lie in the hand: an egg is in the nest, and a thing that is still being made comes by itself
+    const eggs = got.filter((r) => r.kind === 'egg').length;
+    const notes = [
+      ...(eggs ? [eggs > 1 ? `${eggs} eggs are in your nest` : 'An egg is in your nest'] : []),
+      ...got.flatMap((r) => (r.follows ? [`${r.follows} follows later, free`] : [])),
+    ];
     f.foot.insertBefore(list, actions);
     if (cards.length) {
       const row = el('div', 'rw-unlocks');
       row.append(el('small', '', 'Now open'), ...cards);
       f.foot.insertBefore(row, actions);
     }
+    if (notes.length) f.foot.insertBefore(el('p', 'rw-notes', notes.join('<br>')), actions);
     actions.appendChild(el('p', 'rw-hint'));
     f.fit();
     let age = 0;

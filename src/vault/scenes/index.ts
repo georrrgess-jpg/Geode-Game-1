@@ -5,12 +5,12 @@
 import { SKIN_RARITIES, type SkinRarity } from '../types';
 import type { VaultScene } from './types';
 
-export type { SceneBase, ScenePlayer, SceneStage, VaultScene } from './types';
+export type { SceneBase, ScenePlayer, SceneStage, Shell, VaultScene } from './types';
 
 // Playwright reads saves and rewards through plain Node, which has no glob: there the list is simply empty.
 let found: Record<string, VaultScene> = {};
 try {
-  found = import.meta.glob<VaultScene>(['./*.ts', '!./index.ts', '!./types.ts', '!./_*.ts', '!./*.meta.ts'], {
+  found = import.meta.glob<VaultScene>(['./*.ts', '!./index.ts', '!./types.ts', '!./stage.ts', '!./roll.ts', '!./_*.ts', '!./*.meta.ts'], {
     eager: true, import: 'default',
   });
 } catch {

@@ -44,7 +44,7 @@ const OLD: Record<string, object> = {
   late: {
     version: 2, tutorial: 99, coins: 9e12, gems: 9000, lifetimeCoins: 4e13, hammerLevel: 95, luckLevel: 45, chiselLevel: 22, unlockedTier: 9, selectedTier: 8,
     artisanLevel: 46, artisanXp: 900, claimedLevels: [2, 3], totalCracks: 7000, chestsReady: 9, chestCharge: 3, discovered: everything, radiant: radiant(1, 2),
-    vault: vault7({ keys: 40, keysEarned: 500, keysSpent: 460, opens: 460, owned: Object.fromEntries(SKINS.map((s, i) => [s.id, 1 + (i % 9)])), sinceCelestial: 190, dust: 7000, dustEarned: 9000, dustSpent: 2000 }),
+    vault: vault7({ keys: 40, keysEarned: 500, keysSpent: 460, opens: 460, owned: Object.fromEntries(SKINS.filter((s) => s.rarity !== 'PRIMORDIAL').map((s, i) => [s.id, 1 + (i % 9)])), sinceCelestial: 190, dust: 7000, dustEarned: 9000, dustSpent: 2000 }),
   },
   v6: {
     version: 2, tutorial: 99, coins: 500_000, gems: 300, lifetimeCoins: 4e7, hammerLevel: 25, luckLevel: 12, chiselLevel: 6, unlockedTier: 3, selectedTier: 3, artisanLevel: 14,
@@ -137,7 +137,10 @@ describe('goals on the board of an old save', () => {
     const goals = [40, 77, 101].map((index) => ({ index, tier: 3, progress: targetV7(index, worth), worth }));
     const h = setup({ goals, nextGoalIndex: 102, unlockedTier: 3, selectedTier: 3 });
     h.step(1);
-    expect(h.of('goal-claimed').map((e) => e.slot)).toEqual([0, 1, 2]);
+    // number 77 is a big one: it is handed over, the others pay by themselves
+    expect(h.of('goal-claimed').map((e) => e.slot)).toEqual([0, 2]);
+    expect(h.engine.claimGoal(1)).not.toBeNull();
+    expect(h.of('goal-claimed').map((e) => e.slot)).toEqual([0, 2, 1]);
     h.reload();
     h.step(1);
     expect(h.of('goal-claimed')).toHaveLength(3);
@@ -231,7 +234,7 @@ describe('Fortune stars', () => {
 describe('what waits', () => {
   it('is counted once, from the save', () => {
     const h = setup({ chestsReady: 2, artisanLevel: 10, skills: {}, vault: { ...defaultVault(), gifted: true, keys: 5 } });
-    expect(waitingCounts(h.engine.state())).toEqual({ chests: 2, lanterns: h.engine.state().dig.lanterns, eggs: 0, keys: 5, goals: 0, points: 9 });
+    expect(waitingCounts(h.engine.state())).toEqual({ chests: 2, lanterns: h.engine.state().dig.lanterns, eggs: 0, keys: 5, goals: 0, points: 9, tasks: 0, prizes: 0 });
     const lesson = setup({ tutorial: 5, goals: [{ index: 0, tier: 1, progress: 5 }] });
     expect(waitingCounts(lesson.engine.state())).toMatchObject({ goals: 1, keys: 0 });
   });

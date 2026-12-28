@@ -4,6 +4,8 @@
  * something else now, and is handed over free on the first load that knows it. Pure rules on the save section.
  */
 
+import type { Reward } from '../shared/types';
+
 export type RoadThing = 'egg' | 'skin' | 'bench' | 'forge' | 'entrance';
 export interface RoadStop {
   level: number;
@@ -18,7 +20,7 @@ export interface RoadStop {
 }
 
 export const ROAD_STOPS: readonly RoadStop[] = [
-  { level: 42, what: 'egg', name: 'A place egg' },
+  { level: 42, what: 'egg', name: 'A new egg' },
   { level: 44, what: 'skin', name: 'Pocket Jungle', skin: 'terrarium' },
   { level: 47, what: 'bench', name: 'Your seventh bench', era: 6 },
   { level: 50, what: 'forge', name: 'A forge step', chests: 1 },
@@ -45,7 +47,11 @@ export interface RoadExtraSave {
   /** Mastery Stars that have been looked at for a prize. */
   past: number;
 }
-export interface RoadExtraView extends RoadStop { paid: boolean }
+export interface RoadExtraView extends RoadStop {
+  paid: boolean;
+  /** The thing is in the game, so it is what the stop pays. */
+  ready: boolean;
+}
 
 export const blankRoadExtra = (): RoadExtraSave => ({ paid: [], late: [], given: [], past: 0 });
 
@@ -73,8 +79,21 @@ export function mergeRoadExtra(a: RoadExtraSave, b: RoadExtraSave): RoadExtraSav
 }
 
 export const stopAt = (level: number): RoadStop | undefined => ROAD_STOPS.find((s) => s.level === level);
-export const roadStops = (save: RoadExtraSave): RoadExtraView[] =>
-  ROAD_STOPS.map((s) => ({ ...s, paid: save.paid.includes(s.level) }));
+export const roadStops = (save: RoadExtraSave, ready: (stop: RoadStop) => boolean): RoadExtraView[] =>
+  ROAD_STOPS.map((s) => ({ ...s, paid: save.paid.includes(s.level), ready: ready(s) }));
+
+/** What a stop pays, as rewards to show: the thing itself, or what is paid until it comes. */
+export function stopRewards(stop: RoadStop, ready: boolean): Reward[] {
+  const chests: Reward[] = stop.chests ? [{ kind: 'chest', amount: stop.chests }] : [];
+  if (!ready) return [...chests, { kind: 'gems', amount: LATE_GEMS, follows: stop.name }];
+  switch (stop.what) {
+    case 'egg': return [...chests, { kind: 'egg', amount: 1, ...(stop.epic ? { epic: true } : {}) }];
+    case 'skin': return [...chests, { kind: 'skin', amount: 1, skin: stop.skin }];
+    case 'bench': return [...chests, { kind: 'workshop', amount: 1, era: stop.era }];
+    case 'forge': return [...chests, { kind: 'forge', amount: 1 }];
+    default: return chests;
+  }
+}
 
 /** Stops reached and not collected. */
 export const stopsDue = (save: RoadExtraSave, level: number): number[] => LEVELS.filter((l) => l <= level && !save.paid.includes(l));

@@ -1,7 +1,7 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
 import { STREAK_STEPS } from '../game/streak';
 import './chrome.css';
-import { getCrystal, getTier, HAMMERS, TIERS } from '../data/catalog';
+import { getCrystal, getTier } from '../data/catalog';
 import { createDigScreen } from '../dig/ui';
 import { createDigEntry } from '../dig/uiEntry';
 import { createTitanUi } from '../titan/uiEntry';
@@ -9,6 +9,7 @@ import { createTravel } from './travel';
 import { setWornSkin } from '../vault/skinArt';
 import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
+import { visit } from './ask';
 import {
   BOOST_MULT, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
@@ -33,7 +34,7 @@ import { createNest } from './nest';
 import { createNextStrip } from './nextStrip';
 import { createObjective, type ObjectiveKind } from './objective';
 import { createRewardModals } from './rewardModals';
-import { GOAL_ICON } from './sheetGoals';
+import { GOAL_ICON, openAt, showHaul } from './sheetGoals';
 import { rankArt, rankFor, rewardTile, upgradeText } from './text';
 import { voice } from './voice';
 
@@ -192,7 +193,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     },
     giftDue: () => !newcomer || sessionAge >= NEWCOMER_SECONDS,
   });
-  installPass(ui, () => open('goals', {}, false));
+  installPass(ui, () => {
+    openAt(1);
+    open('goals', {}, false);
+  });
   // One-time announcements: a small chip in the stage's news band, so the goal stays readable.
   const toastHost = el('div', 'toasts');
   toastHost.setAttribute('aria-live', 'polite');
@@ -201,9 +205,16 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   /** Claiming from the bar pays out right there: sparks, icons into the wallet, the amount in big letters. */
   function claimGoal(button: Element, slot: number): void {
     const from = centreIn(root, button);
+    const goal = engine.goals()[slot]?.def;
     const got = engine.claimGoal(slot);
-    if (!got) return;
+    if (!got || !goal) return;
     sound.ui('claim');
+    if (goal.big) {
+      return showHaul({ root, sound, fx: fxLayer }, {
+        medal: GOAL_ICON[goal.type](), title: goal.title, rewards: got, tier: engine.state().selectedTier,
+        purse: (kind) => (kind === 'coins' ? coinIco : kind === 'gems' ? gemIco : null),
+      });
+    }
     burst(fxLayer, from.x, from.y, ['#FFD23F', '#FFF4DC', '#7CF29C'], 24, 90);
     for (const r of got) {
       if (r.kind === 'gems') flyIcons(fxLayer, from, centreIn(root, gemIco), gemIcon(), 7);
@@ -274,7 +285,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   setWornSkin(engine.state().vault.worn);
   const vaultScreen = createVaultScreen(vaultLayer, ui);
   const vaultEntry = createVaultEntry(ui, { fx: fxLayer, screen: vaultLayer }, {
-    open: () => vaultScreen.show(),
+    open: () => {
+      visit('vault', engine);
+      vaultScreen.show();
+    },
     said: (amount, from) => icoToast('keys', keyIcon(), from, amount > 1 ? `+${amount} keys` : '+1 key'),
   });
   stageLayer.append(vaultEntry.node);
@@ -293,7 +307,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   // tests open every pop-up by name; the hook itself was put up by the engine
   if (window.__GEODE_DEBUG__) Object.assign(window.__GEODE_DEBUG__, { forceReveal, forceGranted: rewards.granted, forceDaily: rewards.daily });
 
-  let newCrystals = false;
   let dailyPending = false;
   let calmFor = 0;
   let breather = 0;
@@ -305,7 +318,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   let fromReward = false;
 
   function open(kind: DrawerKind, opts: OpenOptions, fromKeyboard: boolean): void {
-    if (kind === 'shelf') newCrystals = false;
     if (kind === 'shop') objective.sawShop();
     drawers.open(kind, { ...opts, fromKeyboard });
   }
@@ -355,10 +367,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     }));
   }
 
+  /** A menu or a scene stands in front of the bench. */
+  const benchHidden = (): boolean =>
+    !!drawers.kind || digScreen.open || titanScreen.open || vaultScreen.open || vaultEntry.introOpen || rewards.active || celebrations.active || titleUp();
   /** Announcements wait while something else has the player's attention. */
-  const covered = (): boolean =>
-    !!drawers.kind || digScreen.open || titanScreen.open || vaultScreen.open || vaultEntry.introOpen || rewards.active || celebrations.active || titleUp() ||
-    engine.state().tutorial < TUTORIAL_DONE;
+  const covered = (): boolean => benchHidden() || engine.state().tutorial < TUTORIAL_DONE;
 
   function showToast(item: Toast): void {
     toastHost.textContent = '';
@@ -389,7 +402,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
    * their prize back until the line that explains it can be read. Several become one line.
    */
   const goalNews = { titles: [] as string[], icon: '', prizes: [] as Reward[], coins: 0, gems: 0, age: 0 };
-  /** The purse waits no longer than this for its line: a player who strikes without a pause leaves no quiet moment. */
+  /** The purse waits no longer than this for its line: a player who strikes without a pause leaves no quiet moment.
+   *  Time behind a menu or a scene does not count, as the line could not be read there. */
   const GOAL_HOLD = 8;
 
   function goalPaid(rewards: readonly Reward[]): void {
@@ -403,25 +417,20 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     }
     goalNews.age = 0;
     const [first] = goalNews.titles;
-    const title = goalNews.titles.length > 1 ? `${goalNews.titles.length} goals done` : `Goal done: ${first!.charAt(0).toLowerCase()}${first!.slice(1)}`;
-    const tier = engine.state().selectedTier;
-    const text = goalNews.prizes.map((p) => {
-      const tile = rewardTile(p, tier);
-      return `<span class="toast-prize">${tile.icon}${p.kind === 'coins' || p.kind === 'gems' ? `+${formatNum(p.amount)}` : tile.label}</span>`;
-    }).join('');
-    toast('goal', `<span class="toast-ico">${goalNews.icon}</span>`, title, text, {
-      rich: true,
-      shown: () => {
-        if (!goalNews.titles.length) return; // back after something more important: told already
-        clearGoalNews();
-        sound.ui('reward');
-        pop(coinPill, 1.1, 260);
-        const tab = dock.node.querySelector<HTMLElement>('[data-testid="nav-goals"]');
-        if (!tab) return;
-        pop(tab, 1.22, 420);
-        burstAt(tab, ['#FFD23F', '#FFF4DC', '#7CF5A0']);
-      },
-    });
+    objective.paid({ title: goalNews.titles.length > 1 ? `${goalNews.titles.length} goals` : first!, icon: goalNews.icon, rewards: goalNews.prizes.map((p) => ({ ...p })) });
+  }
+
+  /** The rock lies still: the prize leaves the goal bar for its purse, which counts up when it arrives. */
+  function tellGoal(): void {
+    const from = centreIn(root, objective.told());
+    for (const p of goalNews.prizes) {
+      if (p.kind === 'coins') flyIcons(fxLayer, from, centreIn(root, coinIco), coinIcon(), 6);
+      else if (p.kind === 'gems') flyIcons(fxLayer, from, centreIn(root, gemIco), gemIcon(), 6);
+    }
+    sound.ui('reward');
+    goalNews.titles.length = goalNews.prizes.length = 0;
+    // the purse lets go with the first of them
+    goalNews.age = GOAL_HOLD - 0.4;
   }
 
   function clearGoalNews(): void {
@@ -644,35 +653,20 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     dock.offer(on);
   }
 
-  /** Finished things on the menu, most pressing first: only the first of them gets the dock's one bead. */
+  /** One badge on the stage, one bead in the dock and one light on the Vault, all chosen in one place (ask.ts). */
   function syncDots(): void {
-    const s = engine.state();
-    const road = engine.levelRoad();
-    const waits = waitingCounts(s);
-    const shelfReady = TIERS.some(
-      ({ tier, crystalIds }) => !s.shelfClaimed.includes(tier) && crystalIds.every((id) => (s.discovered[id] ?? 0) > 0),
-    );
-    const shopReady = HAMMERS.some((h) => !s.ownedHammers.includes(h.id) && s.gems >= h.gemCost);
-    const next = engine.costs().nextTier;
-    // a place that can be opened is said by the strip under the goal bar, a chest by its own dish
-    const goals = waits.goals + engine.pass.waiting();
-    const canUnlock = next !== null && s.coins >= next;
-    const beads: Array<[NavKey, boolean, string]> = [
-      ['goals', goals > 0 || engine.daily().claimable, goals ? String(goals) : ''],
-      ['skills', waits.points > 0, String(waits.points)],
-      ['shelf', shelfReady || newCrystals, ''],
-      ['shop', shopReady, ''],
-      ['map', engine.prestigeInfo().eligible && !canUnlock, ''],
-    ];
-    const bead = beads.find(([, on]) => on);
-    const claims = road.claimable.length;
-    const key = `${claims}|${bead?.[0]}|${bead?.[2]}`;
-    if (key === cache.dots) return;
-    cache.dots = key;
+    const { stage, dock: key, dockCount, vault } = objective.ask();
+    const claims = engine.levelRoad().claimable.length;
+    const now = `${claims}|${stage}|${key}|${dockCount}|${vault}`;
+    if (now === cache.dots) return;
+    cache.dots = now;
     artisanDot.hidden = !claims;
     artisanDot.textContent = claims ? String(claims) : '';
     setClass(artisan, 'has-dot', claims > 0);
-    dock.bead(bead?.[0] ?? null, bead?.[2] ?? '');
+    dock.bead(key, dockCount);
+    setClass(chestBtn, 'is-asked', stage === 'chest');
+    setClass(digEntry.node, 'is-asked', stage === 'dig');
+    setClass(vaultEntry.node, 'is-asked', vault);
   }
 
   const titleUp = (): boolean => travel.active || !!root.parentElement?.querySelector('[data-testid="title-screen"]');
@@ -684,7 +678,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const hold = title || breather > 0;
     const calm =
       !hold && !drawers.kind && !digScreen.open && !titanScreen.open && !vaultScreen.open && !vaultEntry.introOpen && engine.state().tutorial >= TUTORIAL_DONE && view.phase === 'IDLE' &&
-      !view.recutOffer && !view.recut && !view.feverActive;
+      !view.recutOffer && !view.recut && !view.feverActive && !objective.telling;
     calmFor = calm ? calmFor + dt : 0;
     if (celebrations.active || rewards.active) sinceScreen = 0;
     else sinceScreen += dt;
@@ -708,7 +702,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (view.recutOffer || view.recut) return;
     if (split) {
       const r = split.result.rarity;
-      const held = (r === 'EPIC' || r === 'MYTHIC') && !split.result.isAuto;
+      const held = (r === 'EPIC' || r === 'MYTHIC' || split.result.isMega) && !split.result.isAuto; // (a Mega's find stays to the last)
       if (held || split.t < split.duration - FLIGHT_TIME) return;
     }
     const tab = dock.node.querySelector<HTMLElement>('[data-testid="shelf-btn"]');
@@ -765,7 +759,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const s = engine.state();
     if (!rewards.holding) {
       settleAloft(dt);
-      if ((goalNews.age += dt) > GOAL_HOLD || drawers.kind) goalNews.coins = goalNews.gems = 0;
+      const unseen = goalNews.titles.length > 0 && benchHidden();
+      if (!unseen) goalNews.age += dt;
+      if (goalNews.age > GOAL_HOLD || drawers.kind) goalNews.coins = goalNews.gems = 0;
+      // a scene about to start goes first, or it would cover the bar halfway through its line
+      const quiet = view.phase === 'IDLE' && !root.hasAttribute('data-reveal-pending');
+      if (goalNews.titles.length && !unseen && (quiet || goalNews.age > GOAL_HOLD)) tellGoal();
       roll(coins, Math.max(0, s.coins - aloft.coins - goalNews.coins), dt);
       roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems), dt);
     }
@@ -842,6 +841,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'buy-hammer':
         if (digScreen.open) dugUp.push(e.id);
+        else if (fromReward && drawers.kind === 'map') break; // the Journey shows its own great prizes
         else celebrations.push({ kind: 'hammer', id: e.id }, !fromReward);
         break;
       case 'hammer-evolve': {
@@ -865,7 +865,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'new-crystal': {
         const c = getCrystal(e.crystalId);
-        newCrystals = true;
         flights.push(c.id); // its show is on the stage: here it only goes home
         break;
       }
@@ -884,7 +883,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       // the objective bar and the chest button say it themselves; nothing should cover their buttons
       case 'goal-done': {
-        const def = e.auto ? engine.goals().find((g) => g.slot === e.slot)?.def : undefined;
+        const def = e.auto ? e.def : undefined;
         if (!def) {
           sound.ui('reward');
           break;
@@ -896,7 +895,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       case 'chest-ready':
         chestBtn.hidden = false;
         pop(chestBtn, 1.3, 700);
-        burstAt(chestBtn, ['#FFD23F', '#FFF4DC', '#C98BFF']);
+        if (!inMenu) burstAt(chestBtn, ['#FFD23F', '#FFF4DC', '#C98BFF']);
         break;
       case 'buddy-chip':
         dock.chip();
@@ -981,7 +980,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         toasts.clear();
         clearGoalNews();
         seenLook = 1;
-        newCrystals = false;
         dailyPending = false;
         travel.cancel();
         newcomer = true;

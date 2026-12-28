@@ -1,0 +1,289 @@
+/* An opening of the vault: the hall, the canvas over it, the words under the plinth, and the table of ten. */
+
+/* --x and --y are the middle of the resting geode, --u one design px (src/vault/scenes/stage.ts) */
+.vo {
+  --u: 1px;
+  --x: 50%;
+  --y: 330px;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  overflow: clip; /* the hall is wider than the screen, and a hidden overflow can still be scrolled by a focus */
+  container: opening / size;
+  background: #1a0d06;
+  color: var(--cream);
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  animation: fade 0.16s both;
+}
+.vo-set { position: absolute; inset: 0; transform-origin: var(--x) var(--y); will-change: transform; }
+/* the picture shows 900 by 960 design px, the geode's place 440 down; without it a plain wall and floor */
+.vo-hall {
+  position: absolute;
+  left: calc(var(--x) - 450 * var(--u));
+  top: calc(var(--y) - 440 * var(--u));
+  width: calc(900 * var(--u));
+  height: calc(960 * var(--u));
+  background: linear-gradient(180deg, #3a2014 0, #5b3420 46%, #8a4f26 46.4%, #4a2612 100%) center / 100% 100% no-repeat;
+}
+/* wider than the picture: it ends in the dark, not at an edge */
+.vo.is-wide .vo-hall {
+  -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+}
+.vo-gate {
+  position: absolute;
+  left: calc(var(--x) - 122 * var(--u));
+  top: calc(var(--y) - 220 * var(--u));
+  width: calc(244 * var(--u));
+  height: calc(244 * var(--u));
+  perspective: calc(620 * var(--u));
+}
+.vo-leaf { position: absolute; inset: 0; transform-origin: 6% 50%; will-change: transform; }
+.vo-leaf img, .vo-set .vo-key { position: absolute; left: 50%; top: 50%; max-width: none; transform: translate(-50%, -50%); }
+.vo-plate { width: 100%; }
+.vo-dial { width: 47%; }
+.vo-wheel { width: 37%; }
+.vo-lock { position: absolute; inset: 0; }
+.vo-keyhole { width: 16%; }
+.vo-bow { width: 22%; opacity: 0; }
+.vo-shade { position: absolute; inset: 6%; border-radius: 50%; background: #0b0402; opacity: 0; }
+.vo-light {
+  position: absolute;
+  left: calc(var(--x) - 230 * var(--u));
+  top: calc(var(--y) - 330 * var(--u));
+  width: calc(460 * var(--u));
+  height: calc(460 * var(--u));
+  background: radial-gradient(closest-side, rgba(255, 205, 120, 0.7) 20%, rgba(255, 160, 60, 0.28) 60%, transparent);
+  opacity: 0;
+}
+.vo-set .vo-key { left: var(--x); top: calc(var(--y) - 98 * var(--u)); width: calc(112 * var(--u)); opacity: 0; }
+
+.vo-dim, .vo-white { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.vo-dim { background: #120804; }
+.vo-white { background: #fff8ea; }
+.vo-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.vo-dom { position: absolute; inset: 0; pointer-events: none; }
+/* reduced motion: the last picture simply appears */
+.vo.is-calm .vo-canvas { animation: fade 0.3s both; }
+
+.vo-content { position: absolute; inset: 0; pointer-events: none; }
+.vo h2 { margin: 0; font: 400 26px/1.1 var(--display); text-shadow: 0 2px 0 var(--ink), 0 0 10px rgba(26, 10, 4, 0.9); }
+.vo p { margin: 0; }
+
+/* ---------- what was found: under the plinth */
+.vo-text {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: calc(var(--y) + 152 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+/* a pool of shade, so the words read on any scene */
+.vo-text::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -26px -40px -34px;
+  background: radial-gradient(closest-side, rgba(24, 9, 3, 0.78) 45%, transparent);
+}
+.vo .vo-rarity { color: var(--rar); font: 400 38px/1 var(--display); letter-spacing: 0.02em; white-space: nowrap; text-shadow: var(--outline); }
+.vo-rarity span { display: inline-block; }
+.r-celestial .vo-rarity span:nth-child(6n + 1) { color: #ff9ed0; }
+.r-celestial .vo-rarity span:nth-child(6n + 2) { color: #ffcf7a; }
+.r-celestial .vo-rarity span:nth-child(6n + 3) { color: #fff27a; }
+.r-celestial .vo-rarity span:nth-child(6n + 4) { color: #7dffbc; }
+.r-celestial .vo-rarity span:nth-child(6n + 5) { color: #72dcff; }
+.r-celestial .vo-rarity span:nth-child(6n) { color: #c2b6ff; }
+.vo-text.is-gilded h2 {
+  padding: 1px 12px 2px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff7b8, #ffc52e 48%, #e8930c);
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 0 1.5px #ffe89a inset, 0 2px 0 var(--ink);
+}
+/* the burnt letters of the Primordial scene, which stand here before these take their place (scenes/primordial.ts) */
+.vo-text.r-primordial:not(.is-gilded) h2 {
+  background: linear-gradient(180deg, #fff4c8 0.18em, #ffc53f 0.59em, #e0662a 1em);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(1.2px 0 0 #1a0a05) drop-shadow(-1.2px 0 0 #1a0a05) drop-shadow(0 1.2px 0 #1a0a05) drop-shadow(0 -1.2px 0 #1a0a05);
+}
+.vo-text.r-primordial::before { animation: vo-bed 0.4s ease-out; }
+@keyframes vo-bed { from { opacity: 0; } }
+.vo.is-side .vo-text.r-primordial { transform: translateY(-84px); }
+.vo-line { padding-top: 3px; }
+.vo-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 12px 3px; border: 2px solid var(--ink); border-radius: 12px; background: linear-gradient(180deg, #fff4dc, #eccb8c); color: var(--ink); font: 400 16px/1.2 var(--display); }
+.vo-tag.is-new { background: linear-gradient(180deg, #fff0b4, #ffc53f); }
+.vo-tag .ico { width: 19px; height: 19px; margin-right: -2px; }
+.vo-stars { position: relative; display: inline-flex; gap: 3px; margin-top: 4px; }
+.vo-stars .st { width: 25px; height: 25px; }
+.vo-next { color: #ffe6bb; font-size: 13px; font-weight: 800; line-height: 1.2; text-shadow: 0 1.5px 0 var(--ink); }
+.vo-next.is-up { color: #ffe14d; }
+.vo-star-fly { position: absolute; left: 0; top: 0; width: 25px; height: 25px; pointer-events: none; will-change: transform, opacity; }
+.vo-star-fly .st { width: 100%; height: 100%; }
+.vo-star-fly .st path { fill: #ffe14d; }
+
+/* ---------- buttons */
+.vo-actions { position: absolute; left: 12px; right: 12px; bottom: 16px; display: flex; justify-content: center; gap: 12px; pointer-events: auto; }
+.vo-btn {
+  display: inline-flex;
+  flex: 0 1 176px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 4px 14px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  color: #fff;
+  font: 400 20px/1.1 var(--display);
+  white-space: nowrap;
+  text-shadow: 0 1.5px 0 var(--ink);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), inset 0 -4px 0 rgba(0, 0, 0, 0.22), 0 4px 0 var(--ink);
+}
+.vo-btn .ico { width: 24px; height: 24px; }
+.vo-btn.is-go { background: linear-gradient(180deg, #22b866, #0e7a3c); }
+.vo-btn.is-wood { background: linear-gradient(180deg, #b06c35, #6f3a18); }
+.vo-skip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  min-width: 68px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--brass);
+  border-radius: 22px;
+  background: rgba(30, 12, 4, 0.82);
+  color: var(--cream);
+  font: 400 16px/1 var(--display);
+}
+.vo-skip[hidden], .vo-hint[hidden] { display: none; }
+.vo .vo-hint { position: absolute; left: 0; right: 0; bottom: 18px; color: #ffe6bb; font-size: 13px; font-weight: 800; opacity: 0.8; text-shadow: 0 1.5px 0 var(--ink); pointer-events: none; }
+
+/* ---------- ten at once */
+.vo-content.is-ten { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px 84px; }
+/* laid out behind the shut door, shown when the stone breaks */
+.vo-content.is-waiting { visibility: hidden; }
+.vo-ten { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.vo-row { display: flex; justify-content: center; gap: 8px; }
+.vo-slot {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: var(--card);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cream);
+  pointer-events: auto;
+}
+.vo-turn { position: relative; display: block; width: 100%; aspect-ratio: 100 / 130; }
+.vo-turn > .vc { position: absolute; inset: 0; }
+.vo-slot.r-epic .vo-turn::before, .vo-slot.r-legendary .vo-turn::before, .vo-slot.r-celestial .vo-turn::before, .vo-slot.is-finest .vo-turn::before {
+  content: '';
+  position: absolute;
+  inset: -16%;
+  background: radial-gradient(closest-side, var(--rar) 30%, transparent);
+  opacity: 0.6;
+}
+.vo-slot.is-down-face .vo-turn::before { display: none; }
+/* the best of the ten breathes a little */
+.vo-slot.is-finest { animation: vo-breathe 2.2s ease-in-out infinite; }
+@keyframes vo-breathe { 50% { transform: scale(1.05); } }
+/* the back of a card: teal and brass like the doors, cut to the frame */
+.vo-back {
+  position: absolute;
+  inset: 0;
+  display: none;
+  grid-template: 100% / 100%;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 42%, #36d6c2, #0a4f52 82%);
+  box-shadow: inset 0 0 0 3px var(--brass), inset 0 0 0 5px var(--ink);
+}
+.vo-back-key { width: 62%; height: 58%; object-fit: contain; }
+.vo-rim { position: absolute; inset: 0; border: 4px solid var(--rar); border-radius: 10px; box-shadow: inset 0 0 14px 2px var(--rar); opacity: 0; }
+.r-celestial .vo-rim { border-color: #ffd9f2; box-shadow: inset 0 0 12px 3px #8fe8ff, inset 0 0 22px 4px #ff8fd0; }
+.vo-cracks { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.vo-cracks path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.vo-cracks .is-glow { stroke: var(--rar); stroke-width: 8; opacity: 0.75; }
+.vo-slot.is-down-face .vc { visibility: hidden; }
+.vo-slot.is-down-face .vo-back { display: grid; }
+.vo-slot.is-down-face .vo-slot-tag, .vo-slot.is-down-face .vo-up { visibility: hidden; }
+.vo-slot-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 18px;
+  margin-top: -3px;
+  padding: 0 7px;
+  position: relative;
+  border: 1.5px solid var(--ink);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fff4d8, #eccb8c);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.vo-slot-tag.is-new { background: linear-gradient(180deg, #fff3a8, #ffb01f); }
+.vo-slot-tag .ico { width: 14px; height: 14px; }
+.vo-up { position: absolute; right: -4px; top: -5px; display: flex; align-items: center; gap: 1px; padding: 0 6px 0 2px; border: 2px solid var(--ink); border-radius: 11px; background: linear-gradient(180deg, #fff3a8, #ffb01f); color: var(--ink); font: 400 13px/18px var(--display); }
+.vo-up .st { width: 15px; height: 15px; }
+.vo-ten-title { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; max-width: calc(100% - 160px); }
+.vo .vo-ten-title { font-size: clamp(18px, 5.6cqw, 24px); }
+.vo-ten-title small { color: var(--rar); font: 900 12px/1.1 var(--body); }
+.vo-total { display: flex; flex-direction: column; align-items: center; min-height: 36px; font-size: 13px; font-weight: 900; text-shadow: 0 1.5px 0 var(--ink); }
+.vo-total b { font: 400 18px/1.2 var(--display); color: #ffe14d; }
+.vo-total span { display: flex; align-items: center; gap: 3px; }
+.vo-total .ico { width: 17px; height: 17px; }
+.vo.is-wide .vo-content.is-ten { gap: 3px; padding: 4px 10px 74px; }
+.vo.is-wide .vo-ten { gap: 4px; }
+.vo.is-wide .vo-row { gap: 12px; }
+.vo.is-wide .vo-ten-title, .vo.is-wide .vo-total { flex-direction: row; gap: 8px; min-height: 24px; }
+.vo.is-wide .vo-ten-title { font-size: 20px; }
+
+/* ---------- low screens */
+/* wide and low: the words stand beside the skin */
+.vo.is-side .vo-text { left: 54%; top: 50%; transform: translateY(-68%); }
+.vo.is-side .vo-hint { left: 54%; }
+.vo.is-side .vo-actions { left: 54%; bottom: 14px; }
+.vo.is-side .is-ten .vo-actions { left: 12px; }
+@container opening (max-height: 620px) and (max-aspect-ratio: 1) {
+  .vo-text { gap: 1px; top: calc(var(--y) + 130 * var(--u)); }
+  .vo .vo-rarity { font-size: 26px; }
+  .vo h2 { font-size: 20px; }
+  .vo-line { padding-top: 1px; }
+  .vo-tag { font-size: 13px; }
+  .vo-tag .ico { width: 16px; height: 16px; }
+  .vo-stars { margin-top: 2px; }
+  .vo-stars .st, .vo-star-fly { width: 18px; height: 18px; }
+  .vo-next { font-size: 11px !important; }
+  .vo-actions { bottom: 10px; }
+}
+@container opening (max-width: 370px) {
+  .vo-actions { gap: 8px; }
+  .vo-btn { padding-inline: 8px; font-size: 16px; }
+  .vo-btn .ico { width: 20px; height: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vo, .vo-slot.is-finest { animation: none; }
+}

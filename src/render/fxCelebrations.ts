@@ -18,7 +18,8 @@ import type {
 import { cartAt } from './fxMole';
 import { clamp, rand, shade, TAU } from './fxMath';
 import type { Tone } from './fxHeadline';
-import { BEATS } from './fxReveal';
+import { BEATS, payFootOf } from './fxReveal';
+import { payHeight } from './fxPay';
 import type { Vfx } from './vfx';
 
 /** What the celebrations need from the renderer. */
@@ -41,6 +42,7 @@ export interface Scene {
     wait: number;
     /** What a twin rock's two crystals are worth against each other. */
     twin: readonly [Rarity, Rarity] | null;
+    mega?: boolean;
   };
   /** Gold Fever is running: hits come fast, so each one stays light. */
   readonly inFever: boolean;
@@ -401,10 +403,12 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
       : e.source === 'recut' ? 0.55 : s.opening && e.source === 'goal' ? s.last.wait + 0.25 : 0;
   const found = e.source === 'crack' || e.source === 'sell' || e.source === 'recut';
 
-  // out of the crystal, fanned to both sides, and in an arc to the wallet
+  // out from behind the sum, to both sides of the rock, and in an arc to the wallet
+  const aside = found && !auto;
+  const mega = e.source === 'crack' && !!s.last.mega;
   let ox = x;
-  let oy = y - r * 0.1;
-  let spread = r * 0.9;
+  let oy = aside ? payFootOf(stage) - payHeight(r) / 2 : y - r * 0.1;
+  let spread = r * (aside ? 1.05 : 0.9);
   if (e.source === 'secret') {
     ox = stage.cat.x - 12;
     oy = stage.cat.y - 20;
@@ -415,10 +419,12 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
     spread = 60;
   }
   if (nCoins) {
-    vfx.fly('coin', auto ? 3 : count(s, nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait, found);
+    vfx.fly('coin', auto ? 3 : count(s, mega ? 12 : nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait, found, aside);
+    // a Mega pays in two waves
+    if (mega) vfx.fly('coin', count(s, 12), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait + 0.24, found, aside);
   }
   if (gems) {
-    vfx.fly('gem', Math.min(gems, count(s, 8)), ox, oy, layout.gemTarget.x, layout.gemTarget.y, spread * 0.8, wait, found);
+    vfx.fly('gem', Math.min(gems, count(s, 8)), ox, oy, layout.gemTarget.x, layout.gemTarget.y, spread * 0.8, wait, found, aside);
   }
 
   if (auto) {
@@ -435,7 +441,7 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
   const twin = e.source === 'crack' ? s.last.twin : null;
   const first = twin ? Math.round((coins * RARITY_MULT[twin[0]]) / (RARITY_MULT[twin[0]] + RARITY_MULT[twin[1]])) : 0;
   vfx.pay.show({
-    coins, gems, delay: wait, life: e.source === 'crack' && coins ? 1.2 : 0.95, keep: e.source !== 'crack',
+    coins, gems, delay: wait, life: mega ? 6 : e.source === 'crack' && coins ? 1.2 : 0.95, keep: e.source !== 'crack',
     shares: twin && first > 0 && first < coins ? [first, coins - first] : undefined,
   });
 }
@@ -454,10 +460,14 @@ export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
   const trait = g.trait ? TRAIT_LIGHT[g.trait] : null;
   if (!rarity && !g.isGolden && !g.isMega && !trait) return;
   if (trait) {
-    vfx.ring(x, y, r * 1.55, trait, 0.55, delay + 0.05);
-    vfx.emit('shock', x, stage.benchY, { size: r * 2, life: 0.55, color: trait, delay });
-    twinkles(s, x, y, r * 1.25, 9, trait, 0.6);
-    s.shake(3);
+    // it stays in the gap between the dishes, and a plain rock with a trait says so quietly
+    const { dig, vault } = stage.side;
+    const gap = Math.min(x - dig.x - dig.w, vault.x - x) - 5;
+    const loud = rarity || g.isGolden ? 1 : 0.5;
+    vfx.ring(x, y, Math.min(r * 1.55, gap), trait, 0.55, delay + 0.05, loud);
+    vfx.emit('shock', x, stage.benchY, { size: Math.min(r * 2, gap), life: 0.55, color: trait, delay, loud });
+    twinkles(s, x, y, Math.min(r * 1.25, gap), loud < 1 ? 5 : 9, trait, 0.6);
+    if (loud === 1) s.shake(3);
   }
 
   if (rarity) {

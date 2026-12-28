@@ -201,7 +201,9 @@ export interface SaveState {
 
 export type RewardKind =
   | 'coins' | 'gems' | 'power' | 'fortune' | 'buddy' | 'boost' | 'chest' | 'hammer' | 'fever' | 'workshop'
-  | 'keys' | 'skin';
+  | 'keys' | 'skin'
+  /** An egg laid in the nest, and a free step at the forge: told by a reward, carried out by whoever pays it. */
+  | 'egg' | 'forge';
 
 export interface Reward {
   kind: RewardKind;
@@ -209,6 +211,8 @@ export interface Reward {
   hammer?: HammerId; // kind 'hammer'
   era?: number; // kind 'workshop'
   skin?: string; // kind 'skin'
+  epic?: boolean; // kind 'egg'
+  follows?: string; // paid instead of this thing, which comes later by itself
 }
 
 export type GoalType =
@@ -219,6 +223,8 @@ export interface GoalDef {
   target: number;
   title: string; // plain words, e.g. "Land 5 Perfect hits"
   rewards: Reward[];
+  /** Every fifth one: three times the prize, and it waits to be collected by hand. */
+  big?: boolean;
 }
 
 export interface GoalState {
@@ -417,8 +423,8 @@ export type GameEvent =
   // ---- v2 ----
   | { type: 'level-reward'; level: number; rewards: Reward[] }
   | { type: 'goal-progress'; slot: number }
-  /** `auto`: its prize is paid in the same breath and 'goal-claimed' follows. */
-  | { type: 'goal-done'; slot: number; auto?: boolean }
+  /** `auto`: its prize is paid in the same breath and 'goal-claimed' follows. `def` is that goal: the next one has its place by now. */
+  | { type: 'goal-done'; slot: number; auto?: boolean; def?: GoalDef }
   | { type: 'goal-claimed'; slot: number; rewards: Reward[] }
   | { type: 'chest-ready'; ready: number }
   | { type: 'chest-opened'; rewards: Reward[] }
@@ -687,7 +693,7 @@ export interface Engine {
   levelRoad(): LevelRoadInfo;
   claimLevel(level: number): Reward[] | null;
   goals(): GoalView[];
-  /** Only a goal of the lesson waits for this; every other one pays by itself. */
+  /** Only a goal of the lesson and a big one wait for this; every other one pays by itself. */
   claimGoal(slot: number): Reward[] | null;
   chest(): ChestInfo;
   openChest(): Reward[] | null;
