@@ -8,7 +8,7 @@ import type { UiSound } from '../../shared/types';
 import { vibrate } from '../../audio/haptics';
 import { loadPack, preloadSprites, sprite } from '../../render/sprites';
 import { animate, button, el, reducedMotion, type UiContext } from '../../ui/dom';
-import { whenStills } from '../skinArt';
+import { warmSkin, whenStills } from '../skinArt';
 import { skinModule } from '../skins';
 import { skinById } from '../catalog';
 import { maxStars, STAR_COPIES, STAR_LOOK, starLine, starsOf } from '../stars';
@@ -541,7 +541,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     size: () => at,
     shell: shellOf,
     async ready(shows) {
-      const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', ...shows.flatMap(([scene]) => scene.assets)]);
+      const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', ...shows.flatMap(([scene, find]) => [...scene.assets, `skins/${find.skin.id}`])]);
       // painted once out of sight, and again when its still has come: that fetches the model and makes its glows
       const primer = document.createElement('canvas').getContext('2d');
       // (some skins change their colours as they go: one alone is looked at more often)
@@ -572,6 +572,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
       ]);
       if (clock.dead) return;
       prime();
+      if (!calm) for (const id of new Set(shows.map(([, find]) => find.skin.id))) warmSkin(id);
       // every surface a scene paints on is made now, behind the shut door, and none once things move
       if (all) {
         const { w, h } = at;
