@@ -15,6 +15,7 @@ import { drawSkinImpact, drawStageHammer, wornSkin } from '../vault/skinArt';
 import { CHIP_DUST, CHIP_SHADES } from './bgChips';
 import { drawCat } from './bgCritters';
 import { drawBuddy } from './buddyArt';
+import { oldLead } from './buddyStage';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
 import { warmBanner } from './fxBanner';
 import { drawBreakBack, drawBreakFront, drawBreakNear, drawExit } from './fxBreak';
@@ -98,7 +99,8 @@ export class Rehearsal {
       visual, wornSkin(), view.streak >= 3, view.buddyForm, view.buddyCount,
       // art that arrives later is cut up later: play it through once more
       sprite(shellName(g.tier, g.rarity, g.isGolden)) !== null, sprite(shellName(g.tier, g.hidden ?? g.rarity, g.isGolden)) !== null, sprite(`crystal/${g.crystalId}`) !== null,
-      ...(view.buddyCount > 0 ? ['blink', 'strike'].map((pose) => sprite(`buddy/${view.buddyForm}-${pose}`) !== null) : []),
+      // (his own parts are only copied: nothing to paint ahead)
+      ...(oldLead() ? ['blink', 'strike'].map((pose) => sprite(`buddy/${view.buddyForm}-${pose}`) !== null) : []),
       sprite('workshop/cat-paw') !== null, sprite('workshop/cat-happy') !== null,
     ].join();
     if (key !== this.key) {
@@ -227,6 +229,7 @@ export class Rehearsal {
     };
     /** They cheer at a good blow and strike in their own time: poses that may not have been seen yet. */
     const buddies = (): void => {
+      if (!oldLead()) return;
       for (let slot = 0; slot < Math.min(view.buddyCount, stage.buddies.length); slot++) {
         const b = { ...stage.buddies[slot]!, form: view.buddyForm, slot, time: 1, charge: 0, pokeAge: null };
         drawBuddy(ctx, { ...b, strikeAge: null, cheerAge: 0.1 });

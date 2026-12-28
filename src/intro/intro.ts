@@ -97,7 +97,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
   const found = CRYSTALS.filter((c) => (save.discovered[c.id] ?? 0) > 0);
   const who: TitleWho = {
     tier: save.selectedTier, skin: save.vault.worn, hammer: hammerVisual(save.hammerLevel, save.equippedHammer),
-    lead: view.lead ?? null, buddyForm: view.buddyForm, buddyCount: view.buddyCount,
+    lead: view.lead ?? null, buddyForm: view.buddyForm, buddyCount: view.buddyCount, leadStep: view.wear?.[0] ?? 0,
     best: found.sort((a, b) => (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) || b.tier - a.tier).slice(0, 5).map((c) => c.id),
     chest: returning && engine.chest().ready > 0,
   };

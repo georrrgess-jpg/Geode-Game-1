@@ -594,6 +594,8 @@ export interface RenderView {
   lead: BuddyId | null;
   /** At most two. */
   helpers: readonly BuddyId[];
+  /** Their mastery steps, 0 to 5: the lead's, then the helpers'. */
+  wear: readonly number[];
   /** The egg in the nest: how warm it is, the colour of its shell, and how many wait in all. */
   egg: { share: number; rarity: BuddyRarity; line: number } | null;
   /** The place being saved for, `art` its picture's name. Null at the last place. */
@@ -711,6 +713,8 @@ export interface Engine {
   hatch(): HatchResult | null;
   /** Brings an owned buddy along: 0 leads, 1 and 2 keep him company. */
   bring(id: BuddyId, slot: 0 | 1 | 2): boolean;
+  /** The player has looked at an owned buddy: he is no longer new. */
+  meet(id: BuddyId): void;
   /** Pays gems for the next forge step of an owned hammer. */
   forge(id: HammerId): boolean;
   chapter(place: number): ChapterView;
@@ -846,6 +850,8 @@ export interface Hud {
   handle(e: GameEvent): void;
   /** A flying coin/gem arrived: bounce the matching pill. */
   bump(kind: 'coin' | 'gem', left: number): void;
+  /** The page of the buddies, unless something else has the screen. */
+  openBuddies(): void;
 }
 
 export interface GeodeDebug {

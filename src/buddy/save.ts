@@ -2,6 +2,7 @@
  * The buddies' part of the save. Eggs that come from a deed (a feat, a full shelf, a chapter) leave their
  * name in `feats` or `given` for good, so neither a reload nor a second device can lay them twice.
  */
+import { buddyCount } from '../game/balance';
 import { BUDDIES, getBuddy, isBuddyId, OLD_FORMS, type BuddyId, type FeatId } from './roster';
 
 export type EggKind = 'workshop' | 'place' | 'feat';
@@ -77,6 +78,9 @@ function fromForms(chiselLevel: number): BuddiesSave {
   }
   // Without a Buddy level it may be a brand new game: Pip's own egg is the welcome there.
   if (!save.lead) return save;
+  // as many as worked at the bench together: the latest leads, the ones before him stand beside him
+  save.helpers = OLD_FORMS.map((f) => f.id).filter((id) => own(save, id) && id !== save.lead).reverse()
+    .slice(0, Math.min(MAX_HELPERS, buddyCount(chiselLevel) - 1));
   save.firstDone = true;
   save.laid = 1;
   save.given = ['welcome'];

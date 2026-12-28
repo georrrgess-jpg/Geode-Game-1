@@ -20,7 +20,7 @@ import { createBackground, GILD_STEPS } from './background';
 import { BuddyChips, APPROACH } from './bgChips';
 import { breakZoom, drawBlowRing, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
 import { drawBuddy } from './buddyArt';
-import { buddyMood } from './buddyStage';
+import { buddyMood, oldLead } from './buddyStage';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
 import {
   celebrate, flourish, headlineSpot, onBreak, onImpact, onPayout, pokeFx, type Scene,
@@ -596,7 +596,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     buddy.pokeAge = since(poked[i]!);
     buddy.cheerAge = since(cheered[i]!);
     ctx.save();
-    ctx.translate(0, -Math.sin(Math.PI * dash) * b.size * 0.22);
+    if (oldLead()) ctx.translate(0, -Math.sin(Math.PI * dash) * b.size * 0.22); // (in his own parts he leaps by himself)
     drawBuddy(ctx, buddy, buddyMood(i));
     ctx.restore();
   }

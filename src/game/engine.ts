@@ -11,7 +11,7 @@ import {
   eggRarity, eggShare, featProgress, FEATS, hatchEgg, layEgg, layFeatEgg, layFirstEgg, nestEgg, REPEAT_MASTERY, settleEggs, warmEggs,
   type EggContext, type EggOrder, type HatchResult,
 } from '../buddy/eggs';
-import { activePerk, addMastery, leadRock, wholePerk, type ActivePerk } from '../buddy/mastery';
+import { activePerk, addMastery, leadRock, stepOf, wholePerk, type ActivePerk } from '../buddy/mastery';
 import { BUDDIES, OLD_FORMS, STREAK_KEPT, type BuddyId, type FeatId, type PerkKind } from '../buddy/roster';
 import { bringBuddy, type Egg } from '../buddy/save';
 import { ERAS, getCrystal, getHammer, getTier, MAX_TIER, TIERS } from '../data/catalog';
@@ -207,6 +207,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   const view = {} as RenderView;
   const viewSwing = { t: 0, grade: 'GOOD' as HitGrade, isAuto: false };
+  const viewWear = [0, 0, 0];
   const viewEgg: NonNullable<RenderView['egg']> = { share: 0, rarity: 'COMMON', line: 0 };
   const viewNext: NonNullable<RenderView['nextPlace']> = { name: '', share: 0, art: '' };
   const viewSplit = { t: 0, result: null as unknown as CrackResult, duration: 0 };
@@ -353,6 +354,9 @@ export function createEngine(deps: EngineDeps): Engine {
     const { buddies } = state;
     view.lead = buddies.lead;
     view.helpers = buddies.helpers;
+    viewWear[0] = buddies.lead ? stepOf(buddies, buddies.lead) : 0;
+    for (let i = 0; i < 2; i++) viewWear[i + 1] = buddies.helpers[i] ? stepOf(buddies, buddies.helpers[i]!) : 0;
+    view.wear = viewWear;
     view.buddyForm = Math.max(0, OLD_FORMS.findIndex((f) => f.id === buddies.lead));
     view.buddyCount = buddies.lead ? 1 + buddies.helpers.length : 0;
     const nest = nestEgg(buddies);
@@ -2482,6 +2486,12 @@ export function createEngine(deps: EngineDeps): Engine {
       save();
       return true;
     }),
+    meet: (id) => {
+      const mine = state.buddies.owned[id];
+      if (!mine || mine.seen) return;
+      mine.seen = true;
+      save();
+    },
     forge: (id) => op(() => {
       if (!forgeHammer(state, id)) return deny();
       emit({ type: 'hammer-forged', id, step: forgeStep(state, id) });

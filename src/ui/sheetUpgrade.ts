@@ -3,9 +3,12 @@
  * two cards, a road of what comes at which level in pictures, and one big button.
  * Buying updates everything in place, so the animation is never cut off. Styles: upgrade.css.
  */
-import { BUDDY_FORMS, UPGRADE_INFO } from '../data/rewards';
+import { stepOf } from '../buddy/mastery';
+import { getBuddy } from '../buddy/roster';
+import { drawShowcase } from '../buddy/stage';
+import { UPGRADE_INFO } from '../data/rewards';
 import {
-  buddyChipMax, buddyCount, buddyForm, buddyFullBonus, chiselInterval, GRADE_MULT, HAMMER_LOOK_LEVELS,
+  buddyChipMax, buddyFullBonus, chiselInterval, GRADE_MULT, HAMMER_LOOK_LEVELS,
   hammerVisual, heavyMult, LUCK_MAX, MILESTONE_EVERY, MILESTONE_GEMS, niceCoins, POWER_CAPS, POWER_STEP,
   POWER_SURGE_EVERY, POWER_SURGE_MULT, RARITY_MULT,
   rarePercent, rarityOdds, upgradeCap,
@@ -45,17 +48,14 @@ const EXPLAIN: Record<UpgradeKind, string> = {
 
 // ---------- the workbench ----------
 
-/** The next new look (a hammer or a buddy form) after `level`, if there is one. */
+/** The next new look of the hammer after `level`, if there is one. Buddies come out of eggs, not with levels. */
 function nextForm(kind: UpgradeKind, level: number): { level: number; name: string } | undefined {
   if (kind === 'hammer') return HAMMER_LOOK_LEVELS.find((l) => l.level > level);
-  if (kind === 'chisel') return BUDDY_FORMS.find((f) => f.level > level);
   return undefined;
 }
 
-function formName(kind: UpgradeKind, level: number): string {
-  if (kind === 'hammer') return [...HAMMER_LOOK_LEVELS].reverse().find((l) => level >= l.level)?.name ?? HAMMER_LOOK_LEVELS[0]!.name;
-  return BUDDY_FORMS[buddyForm(level)]!.name;
-}
+const formName = (level: number): string =>
+  [...HAMMER_LOOK_LEVELS].reverse().find((l) => level >= l.level)?.name ?? HAMMER_LOOK_LEVELS[0]!.name;
 
 /** The upgrade in the flesh. The pictures read the level as they draw, so buying changes them at once. */
 function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(): void } {
@@ -99,7 +99,11 @@ function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(
       : (c: CanvasRenderingContext2D, time: number, w: number, h: number): void => {
         const size = Math.min(w * 0.5, h * 0.84);
         pedestalBase(c, w / 2, h * 0.86, size * 0.52);
-        drawBuddyPreview(c, BUDDY_FORMS[buddyForm(upgradeLevel(engine, kind))]!.form, w / 2, h * 0.86 - size / 2, size, time);
+        const { buddies } = engine.state();
+        const id = buddies.lead ?? 'pip';
+        if (!drawShowcase(c, id, stepOf(buddies, id), w / 2, h * 0.86, size * 0.92, time, reducedMotion())) {
+          drawBuddyPreview(c, engine.view().buddyForm, w / 2, h * 0.86 - size / 2, size, time);
+        }
         for (let i = 0; i < 5; i++) {
           const a = time * 0.8 + i * 1.26;
           sparkle(c, w / 2 + Math.cos(a) * size * 0.8, h / 2 + Math.sin(a) * size * 0.34, 3 + 3 * Math.abs(Math.sin(time * 3 + i)), '#FFF8DC');
@@ -117,11 +121,11 @@ function stage(ctx: SheetContext, kind: UpgradeKind): { node: HTMLElement; sync(
       const next = nextForm(kind, level);
       // a special hammer or a skin has no level looks: every tenth level gives it a band instead
       const own = kind === 'hammer' && (!!wornSkin() || engine.state().equippedHammer !== 'standard');
-      node.querySelector('.uw-caption b')!.textContent = own ? 'Your hammer' : formName(kind, level);
+      node.querySelector('.uw-caption b')!.textContent = own ? 'Your hammer' : kind === 'hammer' ? formName(level) : getBuddy(engine.state().buddies.lead ?? 'pip').name;
       node.querySelector('.uw-caption small')!.textContent =
-        kind === 'chisel' && level === 0 ? 'Joins you at level 1'
+        kind === 'chisel' ? (engine.state().buddies.lead ? `Mastery ${stepOf(engine.state().buddies, engine.state().buddies.lead!)} of 5` : 'Hatches from your first egg')
           : kind === 'hammer' && (own || !next) && !atLimit(engine, kind) ? `A new glowing band at level ${(Math.floor(level / 10) + 1) * 10}`
-          : next && !own ? `Becomes ${next.name} at level ${next.level}` : kind === 'hammer' ? 'The finest hammer there is' : 'Fully grown';
+          : next && !own ? `Becomes ${next.name} at level ${next.level}` : 'The finest hammer there is';
     },
   };
 }
@@ -172,7 +176,6 @@ function stats(ctx: SheetContext, kind: UpgradeKind): Stat[] {
     row('Full chip bonus', off ? 'Off' : bonusText(buddyFullBonus(level)), bonusText(buddyFullBonus(level + 1))),
     row('Chips on a rock', String(buddyChipMax(level)), String(buddyChipMax(level + 1))),
     row('A chip every', off ? 'Off' : secondsText(chiselInterval(level, trainer)), secondsText(chiselInterval(level + 1, trainer))),
-    row('Buddies', String(buddyCount(level)), String(buddyCount(level + 1))),
   ];
 }
 
@@ -225,12 +228,10 @@ function markAt(ctx: SheetContext, kind: UpgradeKind, l: number): Mark | null {
   const gems = l % MILESTONE_EVERY === 0;
   const gemText = `${MILESTONE_GEMS} gems`;
   if (kind === 'chisel') {
-    const form = BUDDY_FORMS.find((f) => f.level === l);
-    const count = l > 1 && buddyCount(l) > buddyCount(l - 1);
     const chips = l > 1 && buddyChipMax(l) > buddyChipMax(l - 1);
-    const bits = [form?.name ?? '', count ? `${buddyCount(l)} buddies` : '', chips ? `${buddyChipMax(l)} chips` : '', gems ? gemText : ''].filter(Boolean);
+    const bits = [chips ? `${buddyChipMax(l)} chips` : '', gems ? gemText : ''].filter(Boolean);
     if (!bits.length) return null;
-    const pic = form || count ? spriteImg(`buddy/${buddyForm(l)}-idle`, 'uw-pic-img', buddyIcon()) : picture(chips ? crackIcon() : gemIcon());
+    const pic = picture(chips ? crackIcon() : gemIcon());
     return { level: l, text: bits.join(', '), label: bits[0]!, pic, gems };
   }
   if (kind === 'luck') {
