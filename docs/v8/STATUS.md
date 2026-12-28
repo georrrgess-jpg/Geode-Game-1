@@ -42,5 +42,8 @@ Watched at every joining: `geode.spec.ts`, `kit.ts`, `kit.css`, `styles.css`, `i
 | 08:58 | `39c9446`, leading branch | clean | 434 files, 56 MB | 1166 of 1166 | 395 of 395, every size | three tests of `break-cost.spec.ts`: a hit made a canvas; gone on `0021c52` |
 | 10:05 | `2ee481d`, leading branch, candidate for the link | clean | 436 files, 56 MB, page 3.6 MB | 1200 of 1200 | 425 of 425, every size, and 22 of 22 timing tests | none |
 | 10:16 | `2b486a7`, leading branch | clean | 436 files, 56 MB, page 3.7 MB | 1202 of 1202 | only the 22 timing tests, all passed | the whole suite follows at the freeze |
+| 11:12 | `227e3d1`, leading branch, frozen for the last link | clean | 436 files, 56 MB, page 3.7 MB | 1204 of 1204 | 441 of 441, every size, and 24 of 24 timing and smoothness tests | none; not tried: a real phone, the sound by ear |
 
 The findings of the first critics were checked again on `60bcde3`: see "Second look" in `docs/v8/notes/round1.md`.
+
+One hour of `tests/diary.ts` on `227e3d1`, seeds 12345 and 7: place 2 at minute 10, never more than 3 minutes with nothing new, at most 11 and 12 minutes without a reached aim.
