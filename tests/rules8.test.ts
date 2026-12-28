@@ -137,7 +137,10 @@ describe('goals on the board of an old save', () => {
     const goals = [40, 77, 101].map((index) => ({ index, tier: 3, progress: targetV7(index, worth), worth }));
     const h = setup({ goals, nextGoalIndex: 102, unlockedTier: 3, selectedTier: 3 });
     h.step(1);
-    expect(h.of('goal-claimed').map((e) => e.slot)).toEqual([0, 1, 2]);
+    // number 77 is a big one: it is handed over, the others pay by themselves
+    expect(h.of('goal-claimed').map((e) => e.slot)).toEqual([0, 2]);
+    expect(h.engine.claimGoal(1)).not.toBeNull();
+    expect(h.of('goal-claimed').map((e) => e.slot)).toEqual([0, 2, 1]);
     h.reload();
     h.step(1);
     expect(h.of('goal-claimed')).toHaveLength(3);
@@ -231,7 +234,7 @@ describe('Fortune stars', () => {
 describe('what waits', () => {
   it('is counted once, from the save', () => {
     const h = setup({ chestsReady: 2, artisanLevel: 10, skills: {}, vault: { ...defaultVault(), gifted: true, keys: 5 } });
-    expect(waitingCounts(h.engine.state())).toEqual({ chests: 2, lanterns: h.engine.state().dig.lanterns, eggs: 0, keys: 5, goals: 0, points: 9 });
+    expect(waitingCounts(h.engine.state())).toEqual({ chests: 2, lanterns: h.engine.state().dig.lanterns, eggs: 0, keys: 5, goals: 0, points: 9, tasks: 0, prizes: 0 });
     const lesson = setup({ tutorial: 5, goals: [{ index: 0, tier: 1, progress: 5 }] });
     expect(waitingCounts(lesson.engine.state())).toMatchObject({ goals: 1, keys: 0 });
   });

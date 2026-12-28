@@ -7,7 +7,7 @@ import { expect, test as base, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HAMMERS, MAX_TIER, getTier } from '../../src/data/catalog';
-import { goalFor, levelRewards } from '../../src/data/rewards';
+import { levelRewards } from '../../src/data/rewards';
 import { TUTORIAL_DONE, hammerCost, luckCost, rewardCoins, FEVER_EVERY, PRESTIGE_DIVISOR } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { GeodeDebug, SaveState } from '../../src/shared/types';
@@ -491,21 +491,6 @@ test('the Level Road pays a reached level once', async ({ page }) => {
   expect(await dbg(page, 'coins')).toBe(coins);
 });
 
-test('a finished goal pays by itself and is replaced', async ({ page }) => {
-  await boot(page, {
-    goals: [{ index: 0, tier: 1, progress: goalFor(0, 1).target }, { index: 1, tier: 1, progress: 1 }, { index: 2, tier: 1, progress: 0 }],
-    nextGoalIndex: 3,
-  });
-  await press(page.getByTestId('goal-pill'));
-  await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'goals');
-  await page.waitForTimeout(700);
-  await expect(page.getByTestId('goal-claim-1')).toHaveCount(0);
-  await expect.poll(() => dbg(page, 'coins')).toBe(rewardCoins(goalFor(0, 1).rewards[0]!.amount, 1));
-  await expect.poll(async () => (await readSave(page)).goals[0]!.index).toBe(3);
-  await expect(page.getByTestId('goal-claim-0')).toHaveCount(0);
-  await closeDrawer(page);
-});
-
 test('the Power card shows its picture even when the pack comes after the bench', async ({ page }) => {
   await boot(page, { hammerLevel: 45, luckLevel: 20, chiselLevel: 12, unlockedTier: 6, selectedTier: 6, artisanLevel: 30, totalCracks: 4000 });
   await page.waitForTimeout(3000);
@@ -597,13 +582,17 @@ test('the Map sells the next place and travels between places', async ({ page })
   await press(page.getByTestId('tier-chip'));
   await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'map');
   await page.waitForTimeout(700);
-  await press(page.getByTestId('map-node-2').locator('button'));
+  // a tap on an island looks at it; the card at the foot sells and travels
+  await press(page.getByTestId('map-node-2'));
+  expect((await readSave(page)).unlockedTier).toBe(1);
+  await press(page.getByTestId('place-go'));
   await expect.poll(async () => (await readSave(page)).unlockedTier).toBe(2);
   expect((await readSave(page)).selectedTier).toBe(2);
   await settle(page); // the new place is celebrated
   expect(await dbg(page, 'coins')).toBe(5_000);
   await press(page.getByTestId('nav-map'));
-  await press(page.getByTestId('map-node-1').locator('button'));
+  await press(page.getByTestId('map-node-1'));
+  await press(page.getByTestId('place-go'));
   await expect.poll(() => dbg(page, 'tier')).toBe(1);
   await settle(page);
 });

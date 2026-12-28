@@ -287,6 +287,7 @@ export function simulate({ company = 'best', hours, aim = 0.11, thrift = 0.08, s
     for (const goal of engine.goals()) if (goal.done) engine.claimGoal(goal.slot);
     while (engine.chest().ready > 0) engine.openChest();
     if (engine.daily().claimable) engine.claimDaily();
+    for (const task of engine.pass.view().quests) if (task.ready) engine.pass.collect(task.id);
     engine.pass.claimAll();
     const s = engine.state();
     for (let tier = 1; tier <= s.unlockedTier; tier++) titanKeys(tier);
