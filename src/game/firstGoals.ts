@@ -11,9 +11,18 @@ import { TUTORIAL_DONE } from './balance';
 export const NEW_GAME = 'v7-staged';
 /** Its board was handed over whole, by skipping the lesson. */
 export const SHOW_ALL = 'v7-show-all';
+/** It began under the ladder of version 8, which has more steps than the one before. */
+export const LADDER = 'v8-ladder';
+/** What an older new game had open from the start: it stays open there. */
+const ALWAYS_WAS = new Set(['levels', 'gift']);
 /** Whether the button of this name has arrived on the player's board. */
-export const onBoard = (s: Pick<SaveState, 'tips'>, piece: string): boolean =>
-  !s.tips.includes(NEW_GAME) || s.tips.includes(SHOW_ALL) || s.tips.includes(`v7-show-${piece}`);
+export function onBoard({ tips }: Pick<SaveState, 'tips'>, piece: string): boolean {
+  if (!tips.includes(NEW_GAME) || tips.includes(SHOW_ALL)) return true;
+  // the Vault and the hammers once arrived as one, under this name
+  if ((piece === 'vault' || piece === 'hammers') && tips.includes('v7-show-vault')) return true;
+  if (tips.includes(`v7-show-${piece === 'vault' ? 'keys' : piece}`)) return true;
+  return ALWAYS_WAS.has(piece) && !tips.includes(LADDER);
+}
 /** Marked by the engine when a chest is opened for the first time. */
 export const CHEST_OPENED = 'v8-chest-opened';
 
@@ -101,6 +110,8 @@ function finish(s: SaveState): void {
   s.tips = [...s.tips.filter((t) => !t.startsWith(DID) && !t.startsWith(NOW)), FIRST_DONE];
 }
 
+const LESSON_GOAL_ROCKS = 5;
+
 /** Moves the row on: a goal that is met makes room for the next, which begins to count now. Cheap while nothing changes. */
 export function stepFirstGoals(s: SaveState): void {
   if (s.tutorial < TUTORIAL_DONE || !s.tips.includes(NEW_GAME) || s.tips.includes(FIRST_DONE)) return;
@@ -110,6 +121,11 @@ export function stepFirstGoals(s: SaveState): void {
   if (on) s.tips.push(DID + on.id);
   for (const id of ORDER) {
     if (did(s, id) || (NEEDS.has(id) && !onBoard(s, id))) continue;
+    // the lesson ended on five rocks: three more would teach nothing
+    if (id === 'crack' && s.totalCracks >= LESSON_GOAL_ROCKS) {
+      s.tips.push(DID + id);
+      continue;
+    }
     const from = COUNTS[id]?.(s) ?? 0;
     const g = goalOf(s, id, from);
     // what cannot be done again, like the third crystal, is simply behind us

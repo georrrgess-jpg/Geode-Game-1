@@ -21,8 +21,8 @@ const def = (id: RockTrait, name: string, rule: string, tip: string): TraitDef =
 export const TRAITS: Record<RockTrait, TraitDef> = {
   studded: def('studded', 'Gem-studded', `Good or better drops 1 to ${B.STUDDED_GEMS_MAX} gems`,
     'Gems on the shell! Hit Good or better and they are yours.'),
-  volatile: def('volatile', 'Volatile', `Faster needle. Perfect pays ${B.VOLATILE_WIN_MULT}x, a Miss pays half`,
-    `Unstable: the needle sweeps faster! Perfect or Jackpot pays ${B.VOLATILE_WIN_MULT}x, but a Miss pays half.`),
+  volatile: def('volatile', 'Volatile', `Faster pointer. Perfect pays ${B.VOLATILE_WIN_MULT}x, a Miss pays half`,
+    `Unstable: the pointer moves faster! Perfect or Jackpot pays ${B.VOLATILE_WIN_MULT}x, but a Miss pays half.`),
   armored: def('armored', 'Armored', `Two hits, pays ${B.ARMORED_MULT}x`,
     `Armored! The first hit breaks the armor, the second opens it. Pays ${B.ARMORED_MULT}x.`),
   twin: def('twin', 'Twin', 'Two crystals inside', 'A twin geode: two crystals inside, and you are paid for both.'),

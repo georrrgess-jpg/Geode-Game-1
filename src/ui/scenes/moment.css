@@ -1,0 +1,97 @@
+/* A moment over the bench (moment.ts): the picture, one word, gone after a second and a half. Transform and opacity only. */
+.mo { position: absolute; overflow: hidden; container-type: size; color: var(--cream); text-align: center; pointer-events: none; animation: fade 0.14s both; }
+.mo.leaving { animation: fade-out 0.18s ease-in both; }
+.mo-dim { position: absolute; inset: 0; background: radial-gradient(75% 70% at 50% 46%, rgba(42, 23, 16, 0.9) 45%, rgba(28, 14, 7, 0.78) 100%); }
+/* over the timing bar it fades out: the needle stays in view */
+.mo.is-above > .mo-dim { mask-image: linear-gradient(0deg, transparent, #000 22px); }
+.mo-dim::after { content: ''; position: absolute; left: 50%; top: 40%; width: min(110cqw, 150cqh); aspect-ratio: 1; margin: calc(min(110cqw, 150cqh) / -2) 0 0 calc(min(110cqw, 150cqh) / -2); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 60%, transparent), transparent); opacity: 0.55; animation: mo-light 0.5s 0.18s ease-out both; }
+@keyframes mo-light { from { opacity: 0; transform: scale(0.6); } }
+.mo-col { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, 3cqh, 12px); padding: 6px 12px; }
+.mo-pic { --pic: min(46cqw, 48cqh, 190px); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.mo-words { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; max-width: 100%; }
+.mo-kick { padding: 2px 11px 3px; border-radius: 11px; background: rgba(24, 9, 2, 0.78); color: var(--brass-mid); font-size: var(--t13); font-weight: 900; line-height: 1.2; }
+#hud .mo-word { margin: 0; font-family: var(--display); font-weight: 400; font-size: var(--t38); line-height: 1.04; color: var(--parchment); text-shadow: var(--outline), 0 4px 10px rgba(20, 8, 2, 0.7); animation: mo-word 0.26s 0.3s cubic-bezier(0.3, 1.2, 0.5, 1) both; }
+#hud .mo-word.is-long { font-size: var(--t26); }
+@keyframes mo-word { from { opacity: 0; transform: scale(1.22); } }
+
+/* ---- what is on show */
+.mo-art { display: grid; place-items: center; width: var(--pic); height: var(--pic); object-fit: contain; }
+.mo-art > * { width: 100%; height: 100%; object-fit: contain; }
+.mo-shelf { position: relative; display: flex; flex-direction: column; align-items: center; }
+.mo-shelf > .mo-art { position: relative; z-index: 1; animation: mo-set 0.36s cubic-bezier(0.55, 0, 0.9, 0.5) both; }
+@keyframes mo-set { 0% { opacity: 0; transform: translateY(-46%); } 30% { opacity: 1; } 88% { transform: none; } 94% { transform: translateY(2px); } 100% { transform: none; } }
+.mo-plank { display: block; width: calc(var(--pic) * 1.75); height: 14px; margin-top: calc(var(--pic) * -0.06); border-radius: 5px; background: linear-gradient(180deg, #ffd9a0 0 1px, #c07a3c 2px, #8a4a20 9px, #4a2412); box-shadow: 0 0 0 2px var(--line), inset 0 -3px 0 #ffc53f, 0 8px 10px rgba(20, 8, 2, 0.55); }
+.mo-badge { position: relative; display: grid; place-items: center; width: calc(var(--pic) * 1.16); height: calc(var(--pic) * 1.08); }
+.mo-badge > .mo-art { width: calc(var(--pic) * 0.86); height: calc(var(--pic) * 0.86); animation: mo-set 0.3s cubic-bezier(0.55, 0, 0.9, 0.5) both; }
+.mo-laurel { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mo-laurel g[class] { transform-origin: 100px 181px; animation: mo-laurel 0.42s 0.3s cubic-bezier(0.3, 1.2, 0.5, 1) both; }
+.mo-laurel .is-left { --turn: -48deg; }
+.mo-laurel .is-right { --turn: 48deg; }
+@keyframes mo-laurel { from { opacity: 0; transform: rotate(var(--turn)) scale(0.8); } }
+
+/* the name, cut letter by letter */
+#hud .is-title .mo-word { animation: none; }
+.mo-cut { display: inline-block; white-space: nowrap; }
+.mo-cut i { display: inline-block; font-style: normal; animation: mo-cut 0.16s calc(0.5s + var(--i) * 0.034s) ease-out both; }
+@keyframes mo-cut { 0% { opacity: 0; transform: translateY(-5px) scale(1.35); } 60% { opacity: 1; } }
+
+/* ---- light thrown out by the landing */
+.mo-sparks { position: absolute; left: 50%; top: 52%; width: 0; height: 0; }
+.mo-sparks i { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; rotate: calc(var(--a) * 1deg); background: linear-gradient(90deg, transparent, #fff6dc 40%, #ffc53f); border-radius: 50%; clip-path: polygon(0 40%, 70% 20%, 100% 50%, 70% 80%, 0 60%); opacity: 0; animation: mo-spark 0.5s 0.32s cubic-bezier(0.1, 0.7, 0.4, 1) both; }
+@keyframes mo-spark { 0% { opacity: 1; transform: translateX(calc(var(--pic) * 0.3)) scale(0.8, 0.8); } 100% { opacity: 0; transform: translateX(calc(var(--pic) * 0.82)) scale(2.6, 0.7); } }
+.mo-sparks i:nth-child(1) { --a: -90; } .mo-sparks i:nth-child(2) { --a: -58; } .mo-sparks i:nth-child(3) { --a: -122; } .mo-sparks i:nth-child(4) { --a: -28; } .mo-sparks i:nth-child(5) { --a: -152; }
+.mo-sparks i:nth-child(6) { --a: 4; } .mo-sparks i:nth-child(7) { --a: 176; } .mo-sparks i:nth-child(8) { --a: 34; } .mo-sparks i:nth-child(9) { --a: 146; } .mo-sparks i:nth-child(10) { --a: -75; }
+
+/* ---- ticks, stars, notches: the last one is the new one */
+#hud .mo-pips { display: flex; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mo-pips li { position: relative; width: clamp(22px, 9cqh, 34px); aspect-ratio: 1; }
+.mo-pips li > * { display: block; width: 100%; height: 100%; }
+.mo-pips li > b { border-radius: 50%; background: radial-gradient(circle at 38% 32%, #5c3a26, #2a1710 70%); box-shadow: inset 0 0 0 2.5px #8a5a24, 0 0 0 1.5px var(--line); }
+.mo-pips li:is(.is-had, .is-new) > b { background: radial-gradient(circle at 36% 28%, #fff6c8, #ffc53f 45%, #b9700f); box-shadow: inset 0 0 0 2px #fff0b4, 0 0 0 1.5px var(--line); }
+.mo-pips .is-new > * { animation: mo-pip 0.3s 0.4s cubic-bezier(0.5, 0, 0.6, 1.3) both; }
+@keyframes mo-pip { 0% { opacity: 0; transform: translateY(-34px) scale(1.6) rotate(-40deg); } 70% { opacity: 1; transform: scale(0.88); } }
+.mo-pips .is-new::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid #ffe9a6; opacity: 0; animation: mo-ring 0.45s 0.6s ease-out both; }
+@keyframes mo-ring { 0% { opacity: 1; transform: scale(0.5); } 100% { opacity: 0; transform: scale(1.7); } }
+
+/* ---- six crystals and the lamp that goes on over them */
+.mo-row { position: relative; width: min(94cqw, 440px); }
+#hud .mo-row ol { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin: 0; padding: clamp(40px, 26cqh, 84px) 4px 0; list-style: none; }
+.mo-row li { position: relative; aspect-ratio: 1; animation: mo-gem 0.2s calc(0.08s + var(--i) * 0.05s) ease-out both; }
+@keyframes mo-gem { from { opacity: 0; transform: translateY(-14px); } }
+.mo-row li::before { content: ''; position: absolute; inset: 6%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--rar) 80%, transparent), transparent); }
+.mo-gem { position: relative; width: 100%; height: 100%; object-fit: contain; }
+.mo-row > .mo-plank { width: 100%; margin-top: -3px; }
+.mo-lamp { position: absolute; left: 50%; top: 4px; width: 100%; height: 100%; translate: -50% 0; background: radial-gradient(49% 92% at 50% 8%, #ffe9a6, rgba(255, 197, 63, 0.4) 45%, transparent 100%); mask-image: linear-gradient(180deg, transparent 4%, #000 22%); opacity: 0.55; animation: mo-lamp 0.4s 0.56s both; }
+.mo-shade { position: absolute; z-index: 2; left: 50%; top: -4px; width: clamp(48px, 28cqh, 84px); height: auto; translate: -50% 0; }
+@keyframes mo-lamp { 0% { opacity: 0; } 30% { opacity: 0.4; } 45% { opacity: 0.1; } 100% { opacity: 0.55; } }
+
+/* ---- the bench under its cloth: the dishes would hang in the way of the closer look. The words stand over it, where there is only wall */
+#hud:has(.mo.is-bench:not(.leaving)) > .stage-layer { opacity: 0; }
+.mo.is-bench > .mo-col { justify-content: flex-start; padding-top: 8px; }
+.mo-cloth { position: absolute; left: -24px; top: 0; overflow: visible; transform-origin: 0 100%; animation: mo-drape 0.24s cubic-bezier(0.4, 0, 0.8, 0.8) both, mo-pull 0.9s 0.58s cubic-bezier(0.55, 0, 0.45, 1) forwards; }
+@keyframes mo-drape { 0% { opacity: 0; transform: translateY(-70%); } 40% { opacity: 1; } 88% { transform: translateY(0) scaleY(1.03); } }
+@keyframes mo-pull { 0% { transform: none; } 14% { transform: translateX(-1.5%) skewX(3deg); } 100% { transform: translateX(118%) skewX(-16deg) scaleY(0.94); } }
+
+/* a phone on its side: the picture beside the word */
+@container (max-height: 215px) {
+  .mo-col { flex-direction: row; gap: 18px; }
+  .mo-pic { --pic: min(26cqw, 58cqh); gap: 5px; }
+  .mo-row { width: min(52cqw, 330px); }
+  .mo.is-bench > .mo-col { flex-direction: column; }
+  #hud .mo-row ol { padding-top: 30px; }
+  .mo-shade { width: 40px; }
+}
+@container (max-height: 215px) and (max-width: 430px) {
+  .mo-pic { --pic: min(26cqw, 46cqh); }
+  .mo-col { gap: 10px; padding: 4px 8px; }
+  #hud .mo-word { font-size: var(--t26); }
+  #hud .mo-word.is-long { font-size: var(--t20); }
+  .mo-pips li { width: 20px; }
+  .mo.is-row > .mo-col { flex-direction: column; gap: 6px; }
+  .mo-row { width: 88cqw; }
+  .mo.is-row .mo-pic { gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mo *, .mo *::after { animation: none !important; }
+  .mo-sparks, .mo-pips .is-new::after { display: none; }
+}

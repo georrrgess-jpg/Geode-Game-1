@@ -45,9 +45,10 @@
 .reveal-flash { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: #fff3d6; opacity: 0; animation: reveal-flash 0.5s ease-out var(--burst) both; }
 @keyframes reveal-flash { 0% { opacity: 0; } 14% { opacity: 0.34; } 100% { opacity: 0; } }
 
-/* ---------- a new title: the badge is forged (rankUp.ts). Its canvas runs the width of the row, so the hammer can swing ---------- */
-.k-level .reveal-stage { width: min(86cqw, 92cqh, 400px); }
-.k-level .reveal-art { left: calc(50% - 50cqw); top: -10%; width: 100cqw; height: 120%; }
+/* ---------- the scenes of the smith's hall (scenes/): their canvas fills the whole picture row, so nothing that flies is cut ---------- */
+.is-hall .reveal-stage { width: min(86cqw, 92cqh, 380px); }
+.is-hall .reveal-art { left: calc(50% - 50cqw); top: calc(50% - 50cqh); width: 100cqw; height: 100cqh; }
+#hud .k-tier .rf-title { font-size: var(--t26); }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal-flash { display: none; }
