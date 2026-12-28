@@ -1,0 +1,234 @@
+/**
+ * Pictures of buddies outside the bench: the small still, the black shape of somebody not met yet, the egg of a
+ * rarity in its nest, and a living figure for pages and cards. Whoever has no pictures of his own is shown by
+ * the old form he grew from, or by his egg.
+ */
+import { spriteArrived, drawSprite, hasSprite, preloadSprites, spriteUrl } from '../render/sprites';
+import { boostIcon, chestIcon, coinIcon, crystalsIcon, flameIcon, gemIcon, geodeIcon, hammerIcon, lanternIcon, shardIcon, starIcon, streakIcon, xpIcon } from '../ui/icons';
+import { buddyModule } from './cast';
+import { buddyReady, drawBuddyModule, extentOf, gild, type BuddyShow } from './draw';
+import { masteryStep } from './mastery';
+import { masteryLook, TRICK_FROM, TRICK_TIME } from './stage';
+import type { BuddyModule } from './types';
+import { getBuddy, OLD_FORMS, type BuddyDef, type BuddyId, type BuddyRarity, type PerkKind } from './roster';
+
+/** Dark, main, light: the style guide's six rarities, with atlas in the colours of Celestial. */
+export const HUE: Readonly<Record<BuddyRarity, readonly [string, string, string]>> = {
+  COMMON: ['#4B4038', '#B9AFA3', '#F1EADF'],
+  RARE: ['#0C2F72', '#3F9DFF', '#BDE3FF'],
+  EPIC: ['#3B1066', '#B05CF5', '#EBCBFF'],
+  LEGENDARY: ['#8A3A06', '#FFB62E', '#FFF0B4'],
+  CELESTIAL: ['#0B2A5C', '#7FE6FF', '#FFFFFF'],
+};
+export const RARITY_WORD: Readonly<Record<BuddyRarity, string>> = {
+  COMMON: 'Common', RARE: 'Rare', EPIC: 'Epic', LEGENDARY: 'Legendary', CELESTIAL: 'Celestial',
+};
+/** Puts --hue, --hue-dark and --hue-light on whatever is about this rarity. */
+export function wearHue(node: HTMLElement, rarity: BuddyRarity): void {
+  const [dark, main, light] = HUE[rarity];
+  node.dataset.rarity = rarity;
+  node.style.setProperty('--hue', main);
+  node.style.setProperty('--hue-dark', dark);
+  node.style.setProperty('--hue-light', light);
+}
+
+const PERK: Readonly<Record<PerkKind, () => string>> = {
+  coins: coinIcon, xp: xpIcon, chipPay: coinIcon, fever: flameIcon, feverTime: flameIcon, golden: geodeIcon, boostTime: boostIcon,
+  radiant: crystalsIcon, recut: shardIcon, extraChip: hammerIcon, streakKeep: streakIcon, gem: gemIcon, luckyPerfect: starIcon,
+  chest: chestIcon, digSwing: hammerIcon, digLamp: lanternIcon, borrow: starIcon,
+};
+export const perkIcon = (id: BuddyId): string => PERK[getBuddy(id).perk.kind]();
+
+const formOf = (id: BuddyId): number => OLD_FORMS.findIndex((f) => f.id === id);
+
+/** The picture that stands for him while he stands still, or null when there is none. */
+function stillName(id: BuddyId): string | null {
+  if (hasSprite(`buddy/${id}_still`)) return `buddy/${id}_still`;
+  const form = formOf(id);
+  return form >= 0 && hasSprite(`buddy/${form}-idle`) ? `buddy/${form}-idle` : null;
+}
+
+function put(box: HTMLElement, name: string): void {
+  const img = document.createElement('img');
+  img.alt = '';
+  img.draggable = false;
+  const url = spriteUrl(name);
+  if (url) img.src = url;
+  else void spriteArrived(name).then((late) => late && (img.src = late));
+  box.append(img);
+}
+
+/** A square with the buddy in it, `px` wide. `shade` shows only his shape, for somebody still to be met. */
+export function buddyPortrait(id: BuddyId, px: number, o: { shade?: boolean } = {}): HTMLElement {
+  const box = document.createElement('span');
+  box.className = `bd-pic${o.shade ? ' is-shade' : ''}`;
+  box.style.width = box.style.height = `${px}px`;
+  const name = stillName(id);
+  // nobody has seen him yet, not even his shape: his egg keeps the place
+  if (!name) box.classList.add('is-egg');
+  put(box, name ?? eggName(getBuddy(id).rarity));
+  return box;
+}
+
+const eggName = (r: BuddyRarity): string => `nest/egg_${r.toLowerCase()}`;
+/** Where the shell gives, one line for each crack. */
+const CRACKS = ['M55 15l-5 8 8 4-6 8 7 5-4 6', 'M25 38l7 3-2 6 8 3-1 6 6 2', 'M76 44l-7 2 3 6-8 3 2 6-6 3'];
+
+/** The egg of a rarity: a bowl behind it, a bowl before it, and three cracks that are shown by the box's data-cracks. */
+export function eggPicture(rarity: BuddyRarity, bowl = true): HTMLElement {
+  const box = document.createElement('span');
+  box.className = 'bd-egg';
+  if (bowl) put(box, 'nest/egg_back');
+  const egg = document.createElement('span');
+  egg.className = 'bd-egg-shell';
+  put(egg, eggName(rarity));
+  egg.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 100 100" aria-hidden="true">${CRACKS.map((d) => `<g><path d="${d}"/><path d="${d}"/></g>`).join('')}</svg>`);
+  box.append(egg);
+  if (bowl) put(box, 'nest/egg_front');
+  return box;
+}
+
+/** Everything he is drawn with, decoded. */
+export const partsReady = (id: BuddyId): Promise<void> =>
+  buddyModule(id) ? preloadSprites(`buddy/${id}_`) : preloadSprites(stillName(id) ?? eggName(getBuddy(id).rarity));
+
+/** His still, his old form or his egg, feet at (0, 0), `size` high. */
+export function drawStill(ctx: CanvasRenderingContext2D, id: BuddyId, size: number): void {
+  const form = formOf(id);
+  if (hasSprite(`buddy/${id}_still`) && drawSprite(ctx, `buddy/${id}_still`, 0, -size * 0.55, size * 1.2)) return;
+  if (form >= 0 && drawSprite(ctx, `buddy/${form}-idle`, 0, -size * 0.55, size * 1.2)) return;
+  drawSprite(ctx, eggName(getBuddy(id).rarity), 0, -size * 0.42, size);
+}
+
+export interface Reach { left: number; right: number; up: number; /** The widest side while the arms go up. */ sweep: number }
+/** How far from resting to cheering. */
+const REACH_AT = [0, 1, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9];
+const REST = [0, 0, 0, 1, 1] as const;
+
+/** How far his pictures reach from his feet in drawn units (his own size counted in): resting, and with his arms up. */
+export function reachOf(m: BuddyModule): Reach {
+  const out: Reach = { left: 0, right: 0, up: 0, sweep: 0 };
+  for (const u of REACH_AT) {
+    const placed = new Map<string, number[]>();
+    for (const p of m.parts) {
+      if (p.when === 'effect' || p.when === 'aura') continue;
+      const from = m.poses.idle[p.name] ?? REST;
+      const to = m.poses.cheer[p.name] ?? REST;
+      const [dx, dy, turn, sx, sy] = REST.map((rest, i) => (from[i] ?? rest) * (1 - u) + (to[i] ?? rest) * u) as [number, number, number, number, number];
+      const [jx, jy] = p.joint;
+      const a = Math.cos(turn) * sx;
+      const b = Math.sin(turn) * sx;
+      const c = -Math.sin(turn) * sy;
+      const d = Math.cos(turn) * sy;
+      const e = jx + dx - (a * jx + c * jy);
+      const f = jy + dy - (b * jx + d * jy);
+      const [pa, pb, pc, pd, pe, pf] = (p.parent !== null && placed.get(p.parent)) || [1, 0, 0, 1, 0, 0];
+      const at = [pa! * a + pc! * b, pb! * a + pd! * b, pa! * c + pc! * d, pb! * c + pd! * d, pa! * e + pc! * f + pe!, pb! * e + pd! * f + pf!];
+      placed.set(p.name, at);
+      const [x, y, w, h] = p.box;
+      for (const px of [x, x + w]) {
+        for (const py of [y, y + h]) {
+          const gx = (at[0]! * px + at[2]! * py + at[4]!) * m.size;
+          const gy = (at[1]! * px + at[3]! * py + at[5]!) * m.size;
+          out.sweep = Math.max(out.sweep, Math.abs(gx));
+          if (u > 0 && u < 1) continue;
+          out.left = Math.max(out.left, -gx);
+          out.right = Math.max(out.right, gx);
+          out.up = Math.max(out.up, -gy);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The size (px for 100 drawn units) at which he fits a room of w by h with his arms up and a hop, whichever way he looks; with `tricks`, his trick too. */
+export function fitFigure(id: BuddyId, w: number, h: number, most: number, tricks = false): number {
+  const m = buddyModule(id);
+  const r = m ? reachOf(m) : { left: 60, right: 60, up: 112, sweep: 60 };
+  if (m && tricks) {
+    // with room for the gold light about him and for leaning
+    const all = extentOf(m);
+    most = Math.min(most, ((w * 0.43) / (Math.max(all.left, all.right) * m.size)) * 100);
+  }
+  // half way up he is squashed 8% wider, and he may be leaning to the finger
+  return Math.min(most, ((w / 2 - 4) / (r.sweep * 1.08 + r.up * 0.05)) * 100, ((w * 0.86) / (2 * Math.max(r.left, r.right))) * 100, (h / (r.up + 11)) * 100);
+}
+
+/** him, her or it, as his own words have it. */
+export function themOf(def: BuddyDef): string {
+  if (def.whom) return def.whom;
+  const own = `${def.blurb} ${def.trick}`;
+  return /\b(she|her)\b/i.test(own) ? 'her' : /\b(he|him|his)\b/i.test(own) ? 'him' : /\bits?\b/i.test(own) ? 'it' : 'him';
+}
+
+export interface Figure {
+  /** Feet at (x, y), `size` px for a buddy of the usual height. */
+  draw(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, dt: number): void;
+  /** Glad to see you: a jump, and his trick once he has learned it. */
+  greet(): void;
+  /** -1 far left to 1 far right: he turns to it and leans over a little. */
+  look(at: number): void;
+}
+
+const GLAD = 0.95;
+
+/** Somebody alive on a page: he breathes, blinks, has his habit, and turns to the finger. */
+export function createFigure(id: BuddyId, rocks: number, calm: boolean): Figure {
+  const module = buddyModule(id);
+  const step = masteryStep(rocks);
+  const show: BuddyShow = { still: calm };
+  let t = 0;
+  let glad = 99;
+  let gilded = false;
+  let at = 0.3;
+  let lean = 0.3;
+  let face = 1;
+  let turned = 1;
+  return {
+    greet() {
+      if (glad > GLAD * 0.8) glad = 0;
+    },
+    look(v) {
+      at = Math.max(-1, Math.min(1, v));
+      // a small dead middle, so he does not flutter to and fro
+      if (Math.abs(at) > 0.22) turned = at < 0 ? -1 : 1;
+    },
+    draw(ctx, x, y, size, dt) {
+      t += dt;
+      glad += dt;
+      const ease = calm ? 1 : Math.min(1, dt * 9);
+      lean += (at - lean) * ease;
+      face += (turned - face) * ease;
+      ctx.save();
+      ctx.translate(x, y);
+      const hop = glad < 0.44 && !calm ? Math.sin((glad / 0.44) * Math.PI) * size * 0.1 : 0;
+      ctx.translate(0, -hop);
+      if (!calm) ctx.transform(1, 0, -lean * 0.05, 1, 0, 0);
+      ctx.scale(Math.abs(face) < 0.12 ? (face < 0 ? -0.12 : 0.12) : face, 1);
+      let drawn = false;
+      if (module) {
+        const k = (size / 100) * module.size;
+        ctx.save();
+        ctx.scale(k, k);
+        masteryLook(step, show);
+        // the gold edge of a master is painted a part a frame
+        if (show.aura && !gilded) gilded = gild(module);
+        show.effect = step >= TRICK_FROM && glad < TRICK_TIME;
+        show.trick = show.effect && !calm ? glad : undefined;
+        if (!buddyReady(module, show)) {
+          show.outfit = show.aura = show.effect = false;
+          show.trick = undefined;
+        }
+        const wink = t % 3.9;
+        const up = glad < GLAD ? Math.min(1, glad / 0.12, (GLAD - glad) / 0.2) : 0;
+        if (up > 0 && show.trick === undefined) drawn = drawBuddyModule(ctx, module, 'cheer', 'idle', up, t, show);
+        else if (wink < 0.16 && !calm) drawn = drawBuddyModule(ctx, module, 'blink', 'idle', Math.sin((wink / 0.16) * Math.PI), t, show);
+        else drawn = drawBuddyModule(ctx, module, 'idle', 'idle', 1, t, show);
+        ctx.restore();
+      }
+      if (!drawn) drawStill(ctx, id, size);
+      ctx.restore();
+    },
+  };
+}

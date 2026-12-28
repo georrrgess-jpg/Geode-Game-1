@@ -4,6 +4,8 @@
  * card's buttons take input, so the control being taught is never blocked.
  */
 import { getCrystal } from '../data/catalog';
+import { buddyModule } from '../buddy/cast';
+import { buddyStands, drawBuddyModule, type BuddyShow } from '../buddy/draw';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
 import { drawSprite } from '../render/sprites';
@@ -63,6 +65,9 @@ const FEATHER = 16;
 /** The shade is all soft edges: half size is plenty and costs a quarter. */
 const SHADE_SCALE = 0.5;
 const FACE = 112;
+/** The coach is Pip. He stands quite still in his little window, but for his eyes. */
+const PIP = buddyModule('pip');
+const STANDING: BuddyShow = { still: true };
 
 const overlap = (a: Box, b: Box, pad = 0): number => {
   const w = Math.min(a.x + a.w, b.x + b.w + pad) - Math.max(a.x, b.x - pad);
@@ -231,7 +236,7 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
   const paintFace = (crystal: string | undefined): void => {
     const blink = !crystal && time % 3.4 < 0.14;
     const key = crystal ?? (blink ? 'blink' : 'idle');
-    if (key === faceKey) return;
+    if (key === faceKey || (faceKey === `old ${key}` && !(PIP && buddyStands(PIP)))) return;
     face.clearRect(0, 0, FACE, FACE);
     face.save();
     face.scale(2, 2);
@@ -240,10 +245,16 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
         drawCrystal(face, getCrystal(crystal), 28, 28, 46, 0.5, { glow: true });
         faceKey = key;
       } else {
-        const drawn = (blink && drawSprite(face, 'buddy/0-blink', 28, 29, 60)) || drawSprite(face, 'buddy/0-idle', 28, 29, 60);
+        // Pip himself, in his own parts; the old picture while they are missing
+        face.save();
+        face.translate(26, 53);
+        face.scale(0.53, 0.53);
+        const own = PIP !== undefined && drawBuddyModule(face, PIP, blink ? 'blink' : 'idle', 'idle', 1, 0, STANDING);
+        face.restore();
+        const drawn = own || (blink && drawSprite(face, 'buddy/0-blink', 28, 29, 60)) || drawSprite(face, 'buddy/0-idle', 28, 29, 60);
         if (!drawn) drawBuddyPreview(face, 0, 27, 28, 62, time);
         // until his picture has decoded he is drawn, and tried again
-        faceKey = drawn ? key : '';
+        faceKey = own ? key : drawn ? `old ${key}` : '';
       }
     } catch {
       // The card works without its mascot.

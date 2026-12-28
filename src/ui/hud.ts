@@ -249,6 +249,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       return { x: stage.chisel.x, y: stage.chisel.y - stage.chisel.size * 0.5, r: stage.chisel.size * 0.8 };
     },
     info: (kind, fromKeyboard) => open('upgrade', { upgrade: kind }, fromKeyboard),
+    buddies: (fromKeyboard) => open('buddies', {}, fromKeyboard),
     nav: (key: NavKey, fromKeyboard) => open(key, {}, fromKeyboard),
   });
 
@@ -280,8 +281,14 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     open: () => { used('dig'); digScreen.show(); },
     news: (title, text) => icoToast('dig', lanternIcon(), title, text),
   });
-  const nest = createNest(ui, fxLayer, (title, text) => icoToast('nest', buddyIcon(), title, text));
+  const nest = createNest(ui, () => open('buddies', {}, false), (title, text) => icoToast('nest', buddyIcon(), title, text));
   stageLayer.append(digEntry.node, nest.node);
+  // a page that shows the way down (sheetBuddies.ts)
+  root.addEventListener('go-dig', () => {
+    drawers.close();
+    used('dig');
+    digScreen.show();
+  });
   setWornSkin(engine.state().vault.worn);
   const vaultScreen = createVaultScreen(vaultLayer, ui);
   const vaultEntry = createVaultEntry(ui, { fx: fxLayer, screen: vaultLayer }, {
@@ -997,6 +1004,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   }
 
   return {
+    openBuddies: () => {
+      if (!covered()) open('buddies', {}, false);
+    },
     insets: () => {
       if (!insetCache) measure();
       return insetCache ?? { safeTop: 60, safeBottom: 260, coinTarget: { x: 90, y: 30 }, gemTarget: { x: 240, y: 30 } };

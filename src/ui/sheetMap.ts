@@ -479,16 +479,16 @@ export function createPlaces(ctx: SheetContext): JourneyView {
         engine.prestigeInfo().shards, titanSign(engine)].join('|');
     },
     patch,
-    arrive() {
+    arrive(tier) {
       const s = engine.state();
       hidePanel();
       asked = false;
       const p = price();
       // you stand in the middle; the card already speaks of the next place once it can be opened
-      picked = p !== null && s.coins >= p ? s.unlockedTier + 1 : s.selectedTier;
+      picked = tier ?? (p !== null && s.coins >= p ? s.unlockedTier + 1 : s.selectedTier);
       if (!measure()) return;
       patch();
-      scroller.scrollTop = yOf(s.selectedTier) - high / 2;
+      scroller.scrollTop = yOf(tier ?? s.selectedTier) - high / 2;
       paintNear();
     },
   };
