@@ -899,15 +899,10 @@ def outline(k):
     print('outline', out.getbbox(), out.size)
 
 
-def trophy():
-    """Bronze and stone, 192 px: the head of the riddle on a stand."""
-    T.begin()
+def trophy(draft=False):
+    """The bust for the shelf: the head of the riddle in sand, terracotta and teal."""
+    R.begin(bounce='#7A5230', key=1.0, rim=0.55)
     m = stuff()
-    bronze = B.cut('bronze', '#BC7636', '#FFE0A8', '#6E3C1A', rough=0.34, coat=0.3, metal=0.7, mottle=0.45, scale=1.6, worn=0.9)
-    pale = B.cut('bronze2', '#D09A4C', '#FFF0C0', '#8A5A26', rough=0.26, coat=0.4, metal=0.8, mottle=0.35, scale=1.6, worn=0.9)
-    dark = B.cut('bronze3', '#5E3A22', '#D09A60', '#30190D', rough=0.36, coat=0.3, metal=0.7, mottle=0.4, worn=0.8)
-    grey = B.cut('plinth3', '#8E8378', '#E6DACA', '#554A42', rough=0.5, coat=0.2, mottle=0.5, scale=2, worn=0.8)
-    m.update(face=bronze, muzzle=pale, clay=dark, cream=grey, lid=bronze, white=m['bright'], pad=dark, nose=dark, faded=m['teal'])
     before = set(bpy.context.scene.objects)
     head(m)
     crown(m)
@@ -920,28 +915,14 @@ def trophy():
             o.matrix_world = Matrix.Translation(T.TOWARD * 18 * R.U) @ o.matrix_world
     lappet(m)
     lappet(m, -1)
-    stone(3800, (0, 46, 1), (20, 9.5, 11), grey, n=70, square=0.5, bevel=1.2, jitter=0.03)
-    for k, (rx, ry, mat) in enumerate(((19.0, 15.5, 'clay'), (16.0, 12.6, 'muzzle'), (12.6, 9.6, 'teal'))):
+    stone(3800, (0, 46, 1), (20, 9.5, 11), m['cream'], n=70, square=0.5, bevel=1.2, jitter=0.03)
+    for k, (rx, ry, mat) in enumerate(((19.0, 15.5, 'clay'), (16.0, 12.6, 'cream'), (12.6, 9.6, 'teal'))):
         out = [(math.cos(a) * rx, math.sin(a) * ry) for a in [math.pi + math.pi * i / 28 for i in range(29)]]
         slab(out, (0, 57, 12.0 + 0.9 * k), 1.6, m[mat], bevel=0.4)
-    objs = [o for o in bpy.context.scene.objects if o not in before]
-    T._fit(objs, (0.09, 0.04, 0.91, 0.79))
-    T._glows.clear()
-    T.plinth(0.76, 0.93)
-    big = T._finish(T._shoot(384, 40), 'trophy')
-    big = big.crop(big.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox())
-    q = min(172 / big.width, 166 / big.height)  # the foot stands at 176 px, as on every stand of the new row
-    big = big.convert('RGBa').resize((round(big.width * q), round(big.height * q)), Image.LANCZOS).convert('RGBA')
-    img = Image.new('RGBA', (192, 192), (0, 0, 0, 0))
-    img.paste(big, ((192 - big.width) // 2, 176 - big.height))
-    path = os.path.join(R.SHEETS, 'trophy-3.webp')
-    q = 92
-    while True:
-        img.save(path, 'WEBP', quality=q, method=6, alpha_quality=90)
-        if os.path.getsize(path) <= 16_000 or q < 60:
-            break
-        q -= 4
-    print(path, img.size, os.path.getsize(path), 'q%d' % q)
+    from titan_magma import seat
+    save = Image.Image.save  # fewer steps of alpha: a kilobyte less, and no eye sees it
+    Image.Image.save = lambda self, to, kind=None, **kw: save(self, to, kind, **(dict(kw, alpha_quality=70) if kind == 'WEBP' else kw))
+    seat(3, [o for o in bpy.context.scene.objects if o not in before], (0.03, 0.02, 0.97, 0.785), 188, 124, draft)
 
 
 # ---------------------------------------------------------------- the arena: a canyon at noon, seen from its shade
@@ -1085,6 +1066,6 @@ if __name__ == '__main__':
     elif job == 'bake':
         bake(float(sys.argv[2]))
     elif job == 'trophy':
-        trophy()
+        trophy('draft' in sys.argv)
     else:
         R.main('sandstone', build, SLOTS, CRACKS, SAME)

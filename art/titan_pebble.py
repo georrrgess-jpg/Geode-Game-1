@@ -1041,40 +1041,26 @@ def arena(name, k):
         R.layer('pebble', 'front', k, budget=44_000)
 
 
-def trophy():
-    """The bust for the shelf: his stone face under a hat of old bronze, on the plinth all trophies share."""
-    T.begin()
-    T.dim(rim=0.6)
+def trophy(draft=False):
+    """The bust for the shelf: his warm stone face, wide awake, under the green moss, and the frog on top of it."""
+    R.begin(bounce='#4E5236', key=1.05, rim=0.62)
+    R.begin.lamps[2][0].data.color = (1.0, 0.74, 0.36)
     m = stuff()
-    for k, a, b, c in (('moss', '#6FB08E', '#D8B070', '#4B806A'), ('moss2', '#96CBA8', '#F2DCA0', '#5E967C'), ('moss3', '#4C7A66', '#B98A4A', '#305548'),
-                       ('straw', '#D8A85A', '#FFEBC0', '#8A6A3A'), ('reed', '#A8763A', '#EBC888', '#4F7A68'), ('reed2', '#7A5630', '#C89A5C', '#3C6054'),
-                       ('tail', '#5E7F6E', '#A8CDB8', '#34544A'), ('frog', '#E0A83C', '#FFEBB0', '#9A6A24')):
-        m[k] = B.cut('cast ' + k, a, b, c, rough=0.36, coat=0.3, metal=0.25 if 'moss' in k else 0.7, mottle=0.5, scale=3.0, worn=0.4)
-    m['petal'] = m['pink'] = rig.gold('petal cast', '#FFE3A0', 0.2)
     before = set(bpy.context.scene.objects)
     head(m)
-    crown(m, reeds=False, r=2.6)
+    crown(m, reeds=False, r=2.4)
     stache(m)
     pupils(m)
-    lids(m, 'half')
+    lids(m, 'open')
     mouth(m, 'shut')
     now = set(bpy.context.scene.objects)
-    frog(m, 'calm')  # he sits on the hat, where everybody can see him
+    frog(m, 'calm')  # he sits on the moss, where everybody can see him
     c = P(*FROG, 0)
     for o in set(bpy.context.scene.objects) - now:
-        o.matrix_world = Matrix.Translation(P(7, 92, 12)) @ Matrix.Scale(1.25, 4) @ Matrix.Translation(-c) @ o.matrix_world
-    T._fit([o for o in bpy.context.scene.objects if o not in before], (0.08, 0.04, 0.92, 0.79))
-    T._glows.clear()
-    T.plinth(0.76, 0.93)
-    img = T._finish(T._shoot(384, 32), 'trophy')
-    img = img.crop(img.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox())
-    q = min(170 / img.width, 166 / img.height)  # the margins of the style guide: 5.5 % round it, 8 % below
-    img = img.resize((round(img.width * q), round(img.height * q)), Image.LANCZOS)
-    page = Image.new('RGBA', (192, 192), (0, 0, 0, 0))
-    page.paste(img, ((192 - img.width) // 2, 176 - img.height))
-    path = os.path.join(R.SHEETS, 'trophy-1.webp')
-    page.save(path, 'WEBP', quality=88, method=6)
-    print(path, os.path.getsize(path))
+        o.matrix_world = Matrix.Translation(P(7, 91, 12)) @ Matrix.Scale(1.25, 4) @ Matrix.Translation(-c) @ o.matrix_world
+    save = Image.Image.save  # fewer steps of alpha: a kilobyte less, and no eye sees it
+    Image.Image.save = lambda self, to, kind=None, **kw: save(self, to, kind, **(dict(kw, alpha_quality=70) if kind == 'WEBP' else kw))
+    M.seat(1, [o for o in bpy.context.scene.objects if o not in before], (0.03, 0.02, 0.97, 0.785), 188, 124, draft)
 
 
 _crack = R.crack
@@ -1104,6 +1090,6 @@ if __name__ == '__main__':
         arena(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0)
         sys.exit()
     if sys.argv[1:2] == ['trophy']:
-        trophy()
+        trophy('draft' in sys.argv)
         sys.exit()
     R.main('pebble', build, SLOTS, CRACKS)

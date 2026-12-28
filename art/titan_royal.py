@@ -1082,54 +1082,41 @@ def arena(name, k):
         R.layer('royal', 'front', k, budget=50_000)
 
 
-# ---------------------------------------------------------------- the trophy: his bust in bronze and stone, 192 px
+# ---------------------------------------------------------------- the trophy: his bust in his own colours, 192 px
 
-def trophy():
-    R.begin(bounce='#5A3A1C', key=0.95, rim=0.6)
+def trophy(draft=False):
+    """The bust for the shelf: cream marble, dark gold, green gems and the ruby cap."""
+    R.begin(bounce='#4A4A1E', key=1.0, rim=0.6)
     m = stuff()
-    worn = dict(rough=0.3, coat=0.3, metal=0.8, mottle=0.5, scale=1.6, worn=0.8)
-    bronze = B.cut('bronze', '#9C5F24', '#FFD48A', '#4E2A0E', **worn)
-    shade = B.cut('shade', '#6E4018', '#D89A4C', '#341A08', **worn)
-    rock = B.cut('rock', '#CFC6B4', '#FFFBEF', '#8F8674', rough=0.45, coat=0.25, mottle=0.5, scale=1.6, worn=0.6)
-    for k in ('band', 'brass', 'bright', 'ivory', 'leaf', 'enamel'):
-        m[k] = bronze
-    for k in ('old', 'velvet', 'dim'):
-        m[k] = shade
-    for k in ('skin', 'lid', 'marble', 'fur', 'white'):
-        m[k] = rock
+    m['dim'] = T.gem('#1FC79A', 0.5)  # on the shelf the five gems are awake
     before = set(bpy.context.scene.objects)
-    foot = egg((0, 52.5, -2), (17, 6, 11), shade, 3.0)  # a low neck under the ermine: the head is what the shelf shows
+    egg((0, 57, -2), (17, 6, 11), m['old'], 3.0)  # a low neck under the ermine: the head is what the shelf shows
     collar(m)
     own = set(bpy.context.scene.objects)
     head(m)
+    old = set(bpy.context.scene.objects)
     crown(m)
-    for i in range(5):  # the five gems, bronze too: this one has nothing left to bluff with
-        x, y = gem_at(i)
-        ball((x, y, 16 - abs(i - 2) * 3), 3.3, bronze, seg=24)
+    bpy.context.view_layer.update()
+    c, low = P(0, CROWN[1]), 0.78  # a lower crown, so that the face is as large as the shelf allows
+    for o in set(bpy.context.scene.objects) - old:
+        o.matrix_world = Matrix.Translation(c) @ Matrix.Scale(low, 4, T.UP) @ Matrix.Translation(-c) @ o.matrix_world
+    for i in range(5):
+        old = set(bpy.context.scene.objects)
+        crown_gem(m, False, i)
+        bpy.context.view_layer.update()
+        for o in set(bpy.context.scene.objects) - old:
+            o.matrix_world = Matrix.Translation(T.UP * (low - 1) * (gem_at(i)[1] - CROWN[1]) * U) @ o.matrix_world
+    pupils(m)
     moustache(m)
     monocle(m)
     lids(m, 'open')
     mouth(m, 'shut')
-    for s in (-1, 1):  # eyes as a sculptor cuts them
-        T._disc(EYE[2] * U * 1.02, 0.5, shade).matrix_world = R.face(s * EYE[0], EYE[1], 11.4)
-        T._disc(EYE[2] * U * 1.035, 0.27, m['ink']).matrix_world = R.face(s * EYE[0], EYE[1], 11.4)
     bpy.context.view_layer.update()
     for o in set(bpy.context.scene.objects) - own:
         o.matrix_world = Matrix.Translation(T.UP * NECK * U) @ o.matrix_world
-    bust = [o for o in bpy.context.scene.objects if o not in before and o != foot]
-    move, _ = T._fit(bust, (0.06, 0.035, 0.94, 0.775))
-    foot.matrix_world = move @ foot.matrix_world
-    T._glows.clear()
-    T.plinth(0.76, 0.93)  # the same stand as the other seven, as wide and on the same line
-    for o, _ in R.begin.twin:
-        o.data.energy = 0
-    scene = bpy.context.scene
-    scene.camera.location = P(0, 50, 0) + T.TOWARD * 10
-    scene.camera.data.ortho_scale = T.V
-    img = T._finish(T._shoot(576, 40), 'idle').resize((192, 192), Image.LANCZOS)
-    path = os.path.join(R.SHEETS, 'trophy-7.webp')
-    img.save(path, 'WEBP', quality=88, method=6)
-    print(path, img.getbbox(), os.path.getsize(path))
+    save = Image.Image.save  # fewer steps of alpha: a kilobyte less, and no eye sees it
+    Image.Image.save = lambda self, to, kind=None, **kw: save(self, to, kind, **(dict(kw, alpha_quality=70) if kind == 'WEBP' else kw))
+    M.seat(7, [o for o in bpy.context.scene.objects if o not in before], (0.03, 0.02, 0.97, 0.83), 188, 124, draft)
 
 
 if __name__ == '__main__':
@@ -1137,7 +1124,7 @@ if __name__ == '__main__':
         arena(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0)
         sys.exit()
     if sys.argv[1:2] == ['trophy']:
-        trophy()
+        trophy('draft' in sys.argv)
         sys.exit()
     k_ = float(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[1] in ('render', 'pack', 'twins') else 1.0
     nothing(k_)
