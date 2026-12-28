@@ -13,3 +13,11 @@
 - Round 2, L11 and N9: the Titan in the framed picture is `titan/head-<n>` as a dark shape that comes, looks out with lit eyes and goes on; without motion it stands there. `tests/scene-pictures.test.ts` checks every picture the scenes name by a place's number. In the game itself the sleeping Titan is seen as the dark face on the third tile of the flight, because that has taken the place of the framed page.
 - The Journey opens on a place that can be paid for; else on the Titan that is awake and was not looked at yet this visit (`titanCalls()` in `src/titan/uiEntry.ts`: the one at the bench, then the newest); else where the bench stands. Whoever loses to a Titan is not led back to it each time. An open place with an awake Titan has Fight as `place-go` and Travel as `place-travel`.
 - Round 2, W10: a collected stop keeps its prize, its level and a small tick (`road.css`, "collected"). Great prizes and ranks keep their size, the others stand at about two thirds, coins and gems (`PLAIN` in `sheetRoad.ts`) a little smaller. The number and the tick stand beside `.jl-look`, so they do not shrink with it. Collected prizes have no shadow filter: scrolling past them costs the same as the road ahead.
+
+## Round 3: new 4, motion 7, the master level
+
+- The great arrival is shown only for a place that was bought and never dug in (`bought-<n>` without `arrive-<n>`). Riverbank, places an older save already knows and places bought again after a prestige get the short flight.
+- `src/ui/placeFacts.ts` tells the tiles of the arrival from this save: the real pay, only crystals not found yet, and what its Titan really does. A tile with nothing true to say is left out.
+- `scenes/place.ts` still has its own older `placeFacts` for the hall scene. That file belonged to another branch in this round; it should take the new one when that branch is in.
+- The name comes in at 1.6, or less where the turned name with its rim would not fit (`--from`).
+- "Master level 100" is one line at 320 px (16 px there instead of 20).

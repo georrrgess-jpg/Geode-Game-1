@@ -5,8 +5,13 @@ import type { TitanDef, TitanRank } from './types';
 
 export type Phase = 0 | 1 | 2;
 
-/** Cracks at a place that wake its Titan at rank I, II and III: its mastery stars 2, 3 and 4. */
-export const TITAN_WAKE = [25, 100, 300] as const;
+/** Cracks at a place that wake its Titan at rank I, II and III. */
+export type Wakes = readonly [number, number, number];
+export const WAKES_EARLY: Wakes = [25, 100, 300];
+/** From here on a place lasts for hours, and its Titan with it. */
+export const LATE_TITANS_FROM = 6;
+const WAKES_LATE: Wakes = [25, 400, 800];
+export const wakeAt = (tier: number): Wakes => (tier >= LATE_TITANS_FROM ? WAKES_LATE : WAKES_EARLY);
 export const RANKS: readonly TitanRank[] = [1, 2, 3];
 
 // ---------- Time ----------

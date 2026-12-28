@@ -5,12 +5,12 @@ import {
 import { masteryProgress } from '../buddy/mastery';
 import { formatNum } from '../shared/theme';
 import type { HitGrade, RenderView, UpgradeKind } from '../shared/types';
-import { spriteImg } from './art';
+import { goldRockIcon, spriteImg } from './art';
 import {
   animate, burst, button, el, pop, pressable, reducedMotion, setClass, setText, shake, warmSparks, type UiContext,
 } from './dom';
 import {
-  coinIcon, crystalsIcon, flameIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, mapIcon, skillsIcon, starIcon, toIcon,
+  coinIcon, crystalsIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, mapIcon, skillsIcon, starIcon, toIcon,
 } from './icons';
 import { malletDress, malletPicture } from './mallet';
 import { atLimit, UPGRADE_KINDS, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
@@ -319,7 +319,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     `<span class="crack-glow"></span><span class="crack-aura"></span>
      <span class="crack-face">
        <span class="crack-heat"></span><span class="crack-facets"></span>
-       <span class="crack-fever" data-testid="fever-strip"><i></i><span class="crack-count">${flameIcon()}<b></b></span></span>
+       <span class="crack-fever" data-testid="fever-strip"><i></i><span class="crack-count" data-testid="fever-count">${goldRockIcon()}<b></b></span></span>
        <span class="crack-embers">${'<i></i>'.repeat(8)}</span>
        <span class="crack-flash"></span>
        <span class="crack-tint"></span>

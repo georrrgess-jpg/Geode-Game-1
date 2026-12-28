@@ -63,3 +63,34 @@ test('while there is a next place, the way to it keeps the slot', async ({ page 
   await expect(page.getByTestId('next-place')).toBeVisible();
   await expect(page.getByTestId('long-aim')).toBeHidden();
 });
+
+for (const size of [{ width: 390, height: 745 }, { width: 320, height: 568 }]) {
+  test(`the level goes on counting past the end of the road (${size.width}x${size.height})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const errors = await boot(page, { unlockedTier: 4, artisanLevel: 60, masteryStars: 128, artisanXp: 0, coins: 98_700_000, gems: 94_000 });
+    const badge = page.getByTestId('artisan');
+    await expect(badge.locator('b')).toHaveText('188');
+    await expect(badge).toHaveAttribute('aria-label', /^Master level 188, /);
+    const at = await page.evaluate(() => {
+      const box = (q: string): DOMRect => document.querySelector(q)!.getBoundingClientRect();
+      const [level, pill] = [box('.artisan b'), box('.topbar .pill')];
+      return { left: level.left, right: level.right, pill: pill.left };
+    });
+    expect(at.left, 'inside the screen').toBeGreaterThanOrEqual(0);
+    expect(at.right, 'clear of the coins').toBeLessThanOrEqual(at.pill);
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/level-${size.width}.png` });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('after a prestige a hammer from long ago is told in one line, not forged anew', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 745 });
+  const errors = await boot(page, { unlockedTier: 4, totalShards: 12, hammerLevel: 9, coins: 1e9 });
+  await page.getByTestId('upgrade-hammer').click();
+  // (after what a fresh start of the game has to say)
+  await expect(page.locator('.toast-evolve')).toHaveText(/^Power 10\+25% coins$/, { timeout: 30_000 });
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/evolve.png` });
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('reveal')).toBeHidden();
+  expect(errors).toEqual([]);
+});

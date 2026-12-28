@@ -232,7 +232,7 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     powerCredit: 0,
     dig: sanitizeDig(raw.dig),
     vault: sanitizeVault(raw.vault),
-    titan: sanitizeTitan(raw.titan),
+    titan: sanitizeTitan(raw.titan, raw.tierCracks),
     radiant: crystalCounts(raw.radiant),
     radiantDry: int(raw.radiantDry, 0, MAX_AMOUNT),
     pass: sanitizePass(raw.pass),

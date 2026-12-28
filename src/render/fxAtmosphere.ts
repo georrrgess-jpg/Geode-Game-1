@@ -74,8 +74,8 @@ export function drawMoodEdges(
   }
   const [across, down] = edgeSprites(fever > 0.3 ? '#FF9D0A' : EMBER);
   const beat = calm || fever < 0.3 ? 0.75 : 0.72 + 0.28 * Math.sin(time * 6);
-  const side = layout.width * (0.1 + 0.08 * h);
-  const foot = stage.h * (0.14 + 0.12 * h);
+  const side = layout.width * (0.1 + (fever > 0.3 ? 0.08 : 0.05) * h);
+  const foot = stage.h * (0.14 + (fever > 0.3 ? 0.12 : 0.08) * h);
   const bottom = stage.y + stage.h;
   ctx.save();
   const lit = (0.35 + 0.45 * h) * beat * Math.min(1, h * 2);

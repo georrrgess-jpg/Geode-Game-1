@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { MAX_TIER } from '../src/data/catalog';
 import { sanitizeSave } from '../src/save/storage';
 import type { SaveState } from '../src/shared/types';
-import { minuteCoins, rankPrize, RANKS, REPLAYS_PAID, STAR_PRIZES, TITAN_WAKE, titanFor, TITANS } from '../src/titan/data';
+import { minuteCoins, rankPrize, RANKS, REPLAYS_PAID, STAR_PRIZES, titanFor, TITANS, wakeAt } from '../src/titan/data';
 import { DECKS } from '../src/titan/decks';
 import type { DuelView } from '../src/titan/duel';
 import { defaultTitan, lossAt, mergeTitan, sanitizeTitan, starBit } from '../src/titan/save';
 import { exact, playDuel } from './duelBots';
+import { aims } from '../src/game/aims';
+import { defaultSave } from '../src/save/storage';
 import { COMMON, crack, DAY, type Harness, setup } from './harness';
 
 const TIERS = TITANS.map((t) => t.tier);
@@ -97,9 +99,68 @@ describe('waking', () => {
   });
 });
 
+describe('the late Titans sleep longer', () => {
+  /** A save from before that: its Titan section has no `kept`. */
+  const old = (cracks: number, medal = 1): Partial<SaveState> => {
+    const s = save([0, 0, 0, 0, 0, 0, cracks], [0, 0, 0, 0, 0, 0, medal], { selectedTier: 7 });
+    const titan: Partial<SaveState['titan']> = { ...s.titan! };
+    delete titan.kept;
+    return { ...s, titan: titan as SaveState['titan'] };
+  };
+
+  it('wakes at 25, 400 and 800 rocks from the sixth place on, and as before until there', () => {
+    expect(TIERS.map((t) => wakeAt(t).join())).toEqual([...Array<string>(5).fill('25,100,300'), ...Array<string>(3).fill('25,400,800')]);
+    const h = setup(save([0, 0, 0, 0, 0, 399], [0, 0, 0, 0, 0, 1], { selectedTier: 6 }));
+    expect(entry(h, 6)).toMatchObject({ nextRank: 2, cracksToWake: 1, fights: 1 });
+    crack(h);
+    expect(h.of('titan-woke')).toEqual([{ type: 'titan-woke', tier: 6, rank: 2 }]);
+    beat(h, 6);
+    expect(entry(h, 6)).toMatchObject({ nextRank: 3, cracksToWake: 400 });
+  });
+
+  it('what an old save had awake stays awake, now and after every later start', () => {
+    const h = setup(old(150));
+    expect(entry(h, 7)).toMatchObject({ nextRank: 2, cracksToWake: 0, fights: 2 });
+    h.engine.flush();
+    h.reload();
+    h.reload();
+    expect(entry(h, 7)).toMatchObject({ cracksToWake: 0, fights: 2 });
+    beat(h, 7);
+    expect(entry(h, 7)).toMatchObject({ rank: 2, nextRank: 3, cracksToWake: 650 }); // this one had never been awake
+
+    const far = setup(old(400));
+    beat(far, 7);
+    expect(entry(far, 7)).toMatchObject({ nextRank: 3, cracksToWake: 0, fights: 3 });
+    const won = setup(old(320, 3));
+    expect(entry(won, 7)).toMatchObject({ rank: 3, trophy: true, fights: 3 });
+  });
+
+  it('keeps nothing that slept, and nothing in a game begun since', () => {
+    expect(entry(setup(old(99)), 7)).toMatchObject({ nextRank: 2, cracksToWake: 301 });
+    const h = setup(save([0, 0, 0, 0, 0, 0, 98], [0, 0, 0, 0, 0, 0, 1], { selectedTier: 7 }));
+    for (let i = 0; i < 4; i++) crack(h);
+    h.engine.flush();
+    h.reload();
+    expect(h.stored().titan.kept).toEqual([]);
+    expect(entry(h, 7)).toMatchObject({ nextRank: 2, cracksToWake: 298, fights: 1 });
+  });
+
+  it('counts for the long aim, for two tabs and for junk', () => {
+    const cracks = [900, 900, 900, 900, 900, 150, 350];
+    const titan = sanitizeTitan({ medals: [3, 3, 3, 3, 3, 1, 1] }, cracks);
+    expect(titan.kept).toEqual([62, 72, 73]);
+    const all = aims({ ...defaultSave(), unlockedTier: 8, tierCracks: [...cracks, 10, 0], titan });
+    expect(all.filter((a) => a.kind === 'titan').map((a) => a.id)).toEqual(['beat-6-2', 'beat-7-2', 'wake-8-1']);
+    const other = { ...defaultTitan(), kept: [82] };
+    expect(mergeTitan(titan, other).kept).toEqual([62, 72, 73, 82]);
+    expect(sanitizeTitan({ kept: ['x', 72, 72, 104, -1] }, cracks).kept).toEqual([72]);
+    expect(sanitizeTitan(undefined, [0, 0, 0, 0, 0, 100]).kept).toEqual([62]);
+  });
+});
+
 describe('ranks and rewards', () => {
   it('fights the ranks in order, each only once its cracks are there', () => {
-    const h = setup(save([TITAN_WAKE[1] - 1]));
+    const h = setup(save([wakeAt(1)[1] - 1]));
     expect(h.engine.titan.beginDuel(1)!.view().stage).toBe(1);
     beat(h);
     expect(entry(h)).toMatchObject({ rank: 1, medal: 1, nextRank: 2, cracksToWake: 1, fights: 1, trophy: false });

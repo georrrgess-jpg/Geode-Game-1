@@ -797,6 +797,8 @@ export interface BackgroundView {
   bound?: number;
   time: number;
   feverActive: boolean;
+  /** A rock is open: nobody looks at the room, and no new one is made. Pictures that come late wait. */
+  breaking?: boolean;
 }
 
 /** CSS-pixel layout of the shell. The canvas fills the whole shell. */
@@ -922,6 +924,8 @@ export interface GeodeDebug {
       id: number; verb: Verb; left: number; answered: boolean; held: boolean; beam: number; real: boolean; side: Side | null; blocked: boolean;
       order: number[] | null; answer: boolean; tapped: number;
     } | null;
+    /** The seals the Sphinx wears, where they may be tapped as well: left, middle, right. */
+    readonly seals: ReadonlyArray<{ x: number; y: number } | null>;
     cores: Array<{ id: number; x: number; y: number }>; needle: number | null; green: number; seen: number;
   } | null;
   /** Open every place up to this one and go there. */

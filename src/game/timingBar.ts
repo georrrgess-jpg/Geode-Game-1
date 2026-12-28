@@ -11,6 +11,7 @@ import { gradeForNeedle } from './balance';
 import { PATTERN_PAY, patternPay } from './pattern';
 import { TAU } from './dialState';
 import { drawRuleMarks } from '../render/fxPlaceRule';
+import { drawTiles, filledTiles } from '../render/lightSheet';
 
 type Ctx = CanvasRenderingContext2D;
 type Rect = { x: number; y: number; w: number; h: number };
@@ -58,6 +59,8 @@ const housing = {
   frame: undefined as HTMLCanvasElement | undefined,
   ember: undefined as HTMLCanvasElement | undefined,
   glass: undefined as HTMLCanvasElement | undefined,
+  /** Where there is something on each of the three. */
+  shows: [] as number[][],
 };
 
 /** The housing, its coals and its glass, all three at once: none may be painted in the middle of a blow. */
@@ -71,6 +74,7 @@ function housingFor(w: number, h: number, dpr: number): typeof housing {
     // the coals are all glow: half the pixels do
     k.ember = makeSprite(w + PAD * 2, h + PAD * 2, Math.max(1, dpr * 0.75), (ctx) => paintEmber(ctx, w, h), k.ember);
     k.glass = makeSprite(w, h, dpr, (ctx) => paintGlass(ctx, w, h), k.glass);
+    k.shows = [k.frame, k.ember, k.glass].map(filledTiles);
   }
   return k;
 }
@@ -462,10 +466,13 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
 
   // ---- the housing, and its coals under a streak
   const art = housingFor(w, h, dpr);
-  ctx.drawImage(art.frame!, rect.x - PAD, rect.y - PAD, w + PAD * 2, h + PAD * 2);
+  /** One of its layers, only where there is something on it. */
+  const layer = (img: HTMLCanvasElement, i: number, x: number, y: number, wide: number): void =>
+    drawTiles(ctx, img, art.shows[i]!, x, y, wide / img.width);
+  layer(art.frame!, 0, rect.x - PAD, rect.y - PAD, w + PAD * 2);
   if (hot > 0.02) {
     ctx.globalAlpha = full * Math.min(1, hot * 1.35) * (calm ? 0.95 : 0.93 + 0.07 * Math.sin(view.time * 5.3) * Math.sin(view.time * 3.1 + 1));
-    ctx.drawImage(art.ember!, rect.x - PAD, rect.y - PAD, w + PAD * 2, h + PAD * 2);
+    layer(art.ember!, 1, rect.x - PAD, rect.y - PAD, w + PAD * 2);
     ctx.globalAlpha = full;
   }
 
@@ -483,7 +490,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   const other = twin ? left + travel * twin.center : 0;
   drawBand(ctx, block, rect, first, inSecond ? 0 : litGood);
   if (twin) drawBand(ctx, block, rect, other, inSecond ? litGood : 0);
-  ctx.drawImage(art.glass!, rect.x, rect.y, w, h);
+  layer(art.glass!, 2, rect.x, rect.y, w);
   if (rock.pattern === 'drift' && !split) {
     // the stops this green slides between
     const reach = (SLIDE_REACH + z.perfectHalf) * travel + 5;

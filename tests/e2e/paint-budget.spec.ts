@@ -240,6 +240,84 @@ test('the bench of a late save at all nine places', async ({ page }) => {
   }
 });
 
+/**
+ * Sixty strikes in a row with a hot streak, at the place with the widest scenery: what gathers on the stage as a streak
+ * grows (fire, embers, the light on the wall) must not cost more the longer it lasts. Each eighth rock is golden, each
+ * tenth strike lights the hammer's perk.
+ */
+test('sixty strikes in a row', async ({ page }) => {
+  test.setTimeout(330_000);
+  await begin(page, { ...LATE, selectedTier: 5 });
+  await page.waitForTimeout(2500);
+  const rows = await page.evaluate(async () => {
+    const { __paint: paint } = window as unknown as Painted;
+    const game = window.__GEODE_DEBUG__!;
+    const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+    const frame = (): Promise<number> => new Promise((r) => { requestAnimationFrame(r); });
+    const ready = async (): Promise<void> => {
+      for (const t0 = performance.now(); game.phase !== 'IDLE' && performance.now() - t0 < 12_000;) {
+        const sell = [...document.querySelectorAll<HTMLElement>('[data-testid="recut-sell"]')].find((b) => b.getBoundingClientRect().width > 0);
+        sell?.click();
+        await frame();
+      }
+    };
+    const rows: Array<{ kind: 'plain' | 'big' | 'golden' | 'perk'; streak: number; rest: number; blow: number }> = [];
+    // a Mega-Geode takes several strikes, and is counted by itself
+    let big = false;
+    for (let i = 1; i <= 60; i++) {
+      await ready();
+      const before = game.totalCracks;
+      const kind = i % 8 === 0 ? 'golden' : i % 10 === 0 ? 'perk' : 'plain';
+      if (kind === 'golden') game.forceGolden();
+      if (kind === 'perk') game.forcePerk();
+      await wait(1300);
+      paint.stage = [];
+      paint.on = true;
+      await wait(350);
+      const still = paint.stage.slice(1).sort((a, b) => a - b);
+      const t0 = performance.now();
+      while (Math.abs(game.needle - game.aim) > 0.03 && performance.now() - t0 < 6000) await frame();
+      paint.stage = [];
+      const button = document.querySelector('[data-testid="crack-btn"]')!;
+      const init = { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+      button.dispatchEvent(new PointerEvent('pointerdown', { ...init, buttons: 1 }));
+      button.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));
+      await wait(900);
+      paint.on = false;
+      const open = game.totalCracks > before;
+      rows.push({ kind: big || !open ? 'big' : kind, streak: game.streak, rest: still[still.length >> 1] ?? 0, blow: Math.max(...paint.stage.slice(1)) });
+      big = !open;
+    }
+    return rows;
+  });
+  const mid = (list: number[]): number => list.sort((a, b) => a - b)[list.length >> 1]!;
+  const of = (kind: string): typeof rows => rows.filter((r) => r.kind === kind);
+  const all = (kind: string): string => rows.filter((r) => r.kind === kind).map((r) => `${r.streak}: ${r.rest.toFixed(1)}/${r.blow.toFixed(1)}`).join('  ');
+  for (const kind of ['plain', 'big', 'golden', 'perk']) {
+    console.log(kind, all(kind));
+    if (!of(kind).length) continue;
+    console.log(kind, 'rest', mid(of(kind).map((r) => r.rest)).toFixed(2), 'strike', mid(of(kind).map((r) => r.blow)).toFixed(2), 'worst', Math.max(...of(kind).map((r) => r.blow)).toFixed(2));
+  }
+  const usual = (kind: string, what: 'rest' | 'blow', limit: number): void => {
+    if (of(kind).length) expect.soft(mid(of(kind).map((r) => r[what])), `${kind}, ${what}`).toBeLessThanOrEqual(limit);
+  };
+  usual('plain', 'rest', 2.5);
+  usual('plain', 'blow', 3.5);
+  usual('golden', 'rest', 3);
+  usual('golden', 'blow', 4.5);
+  usual('perk', 'rest', 3);
+  usual('perk', 'blow', 4.5);
+  usual('big', 'rest', 3.6);
+  usual('big', 'blow', 5);
+  // (the budget of a break)
+  expect.soft(Math.max(...rows.map((r) => r.blow)), 'the dearest frame of all').toBeLessThanOrEqual(6);
+  // the sixtieth costs no more than the tenth
+  const plain = of('plain').map((r) => r.rest);
+  expect.soft(mid(plain.slice(-10)), 'late in the streak').toBeLessThanOrEqual(mid(plain.slice(3, 13)) + 0.35);
+  expect(of('plain').length).toBeGreaterThan(20);
+  expect(Math.max(...rows.map((r) => r.streak)), 'the streak held').toBeGreaterThan(40);
+});
+
 test('title, fight, opening and hatching', async ({ page }) => {
   await begin(page, LATE, true);
   await page.waitForTimeout(500);
@@ -264,7 +342,7 @@ test('title, fight, opening and hatching', async ({ page }) => {
  * An opening aims at 3 like the fight. The great scenes are not there yet: while the picture of the room falls apart, or the sky
  * of a Celestial turns, they paint more. These are the numbers they keep to; lower them when a scene gets cheaper.
  */
-for (const [id, usual, worst] of [['riverslate', 3, 3.5], ['jellybell', 3, 3.5], ['phoenix', 3.2, 6.6], ['timeglass', 4.4, 4.6], ['dawnbreaker', 4, 6.2]] as const) {
+for (const [id, usual, worst] of [['riverslate', 3, 3.5], ['frostpine', 3.2, 4], ['jellybell', 3, 3.5], ['phoenix', 3.2, 6.6], ['timeglass', 4.4, 4.6], ['dawnbreaker', 4, 6.2]] as const) {
   test(`an opening of the vault: ${id}`, async ({ page }) => {
     await begin(page, LATE);
     await page.evaluate((skin) => {
