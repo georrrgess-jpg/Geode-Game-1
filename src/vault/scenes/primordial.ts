@@ -57,6 +57,9 @@ function sheet(w: number, h: number): [HTMLCanvasElement, Ctx | null] {
 
 type Pic = CanvasImageSource & { width: number; height: number };
 
+/** Where the gate's picture has stone: down to this part of its height, so much of its left and of its right half. */
+const STONE = [[0.122, 1, 1], [0.878, 0.5, 0.46], [1, 0.63, 0.66]] as const;
+const WHOLE_GATE = [[1, 1, 1]] as const;
 /** The box round each plate, as fractions of the gem's picture. */
 const boxes = PLATES.map(({ poly }) => {
   const [xs, ys] = [poly.filter((_, i) => i % 2 === 0), poly.filter((_, i) => i % 2 === 1)];
@@ -776,8 +779,19 @@ function build(s: SceneStage): ScenePlayer {
     if (l > 0) c.fillRect(0, 0, l + 1, h);
     if (r < w) c.fillRect(r - 1, 0, w - r + 1, h);
     if (top > 0) c.fillRect(l, 0, r - l, top + 1);
-    if (l + half > 0) c.drawImage(picture, 0, 0, pw / 2, ph, l, top, half, gh);
-    if (r - half < w) c.drawImage(picture, pw / 2, 0, pw / 2, ph, r - half, top, half, gh);
+    // The way between the pillars is empty in the picture. In strips that meet on whole pixels of the screen, only the stone is painted.
+    const m = c.getTransform();
+    const level = m.b === 0 && m.c === 0;
+    let from = top;
+    for (const [down, left, right] of level ? STONE : WHOLE_GATE) {
+      const to = down === 1 ? top + gh : level ? (Math.round((top + gh * down) * m.d + m.f) - m.f) / m.d : top + gh * down;
+      if (to > 0 && from < h) {
+        const [sy, sh] = [((from - top) / gh) * ph, ((to - from) / gh) * ph];
+        if (l + half * left > 0) c.drawImage(picture, 0, sy, (pw / 2) * left, sh, l, from, half * left, to - from);
+        if (r - half * right < w) c.drawImage(picture, pw - (pw / 2) * right, sy, (pw / 2) * right, sh, r - half * right, from, half * right, to - from);
+      }
+      from = to;
+    }
     c.globalAlpha = 1;
   }
 
