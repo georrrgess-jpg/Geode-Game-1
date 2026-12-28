@@ -45,6 +45,8 @@ export interface BuddyDef {
   feat?: FeatId;
   /** `full` is the perk at full strength, `line` says it in words; `perkText` (mastery.ts) adds today's number. */
   perk: { kind: PerkKind; full: number; line: string };
+  /** 'Take him to the bench', unless it is another word. */
+  whom?: 'her' | 'it';
   /** What the buddy shows after a Perfect, from mastery step 2. */
   trick: string;
 }
@@ -64,7 +66,7 @@ export const BUDDIES: readonly BuddyDef[] = [
     perk: { kind: 'extraChip', full: 12, line: 'Now and then a rock gets one more chip' }, trick: 'Hides, and the shell sparkles',
   },
   {
-    id: 'button', name: 'Button', rarity: 'COMMON', blurb: 'She can mend anything, except her own left sleeve.',
+    id: 'button', whom: 'her', name: 'Button', rarity: 'COMMON', blurb: 'She can mend anything, except her own left sleeve.',
     perk: { kind: 'chipPay', full: 0.02, line: 'Buddy chips pay more' }, trick: 'Threads a needle without looking',
   },
   {
@@ -72,11 +74,11 @@ export const BUDDIES: readonly BuddyDef[] = [
     perk: { kind: 'fever', full: 0.01, line: 'The Fever meter fills faster' }, trick: 'Rolls up and strikes a spark',
   },
   {
-    id: 'golem', name: 'Brass Golem', rarity: 'RARE', blurb: 'Lifts boulders all day and spiders very gently.',
-    perk: { kind: 'chest', full: 1, line: 'Chests need one rock fewer' }, trick: 'Claps once, and the dust jumps',
+    id: 'golem', name: 'Moss Golem', rarity: 'RARE', blurb: 'Lifts boulders all day and spiders very gently.',
+    perk: { kind: 'chest', full: 1, line: 'Brings chests sooner' }, trick: 'Claps once, and the dust jumps',
   },
   {
-    id: 'lamplighter', name: 'Lamplighter', rarity: 'RARE', blurb: 'Afraid of the dark, so it brought its own light.',
+    id: 'lamplighter', whom: 'it', name: 'Lamplighter', rarity: 'RARE', blurb: 'Afraid of the dark, so it brought its own light.',
     perk: { kind: 'feverTime', full: 0.3, line: 'Gold Fever lasts longer' }, trick: 'Writes a loop of light in the air',
   },
   {
@@ -112,7 +114,7 @@ export const BUDDIES: readonly BuddyDef[] = [
     perk: { kind: 'digLamp', full: 1, line: 'The dig starts with a brighter lamp' }, trick: 'Pops down and up somewhere else',
   },
   {
-    id: 'prismfox', name: 'Prism Fox', rarity: 'LEGENDARY', feat: 'prism3', blurb: 'Seven colours, and she knows which suits her best.',
+    id: 'prismfox', whom: 'her', name: 'Prism Fox', rarity: 'LEGENDARY', feat: 'prism3', blurb: 'Seven colours, and she knows which suits her best.',
     perk: { kind: 'radiant', full: 0.1, line: 'Radiant crystals come more often' }, trick: 'Paints a rainbow with her tail',
   },
   {

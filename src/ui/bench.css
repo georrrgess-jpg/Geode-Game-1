@@ -70,22 +70,25 @@
   box-shadow: 0 0 0 1px var(--ink), 0 0 0 3px var(--brass-mid), 0 0 0 4px var(--ink), 0 5px 7px 3px rgba(30, 10, 0, 0.4);
 }
 #hud .dg-entry-ring::before { content: none; }
-/* something to collect: the rim lights up */
-#hud .stage-layer :is(.chest-btn, .dg-entry, .vault-btn, .nest).is-ready > :is(.chest-ring, .dg-entry-ring, .vb-face, .nest-ico) {
+/* the one thing the stage asks for (ui/ask.ts): its rim lights up. The others wait, small and still. */
+#hud .stage-layer :is(.chest-btn.is-asked, .dg-entry.is-asked, .vault-btn.is-asked, .nest.is-ready) > :is(.chest-ring, .dg-entry-ring, .vb-face, .nest-ico) {
   box-shadow: 0 0 0 1px var(--ink), 0 0 0 3px #fff6c8, 0 0 0 4px var(--ink), 0 0 13px 7px rgba(255, 210, 60, 0.72);
 }
 #hud .stage-layer :is(.chest-ico, .dg-entry-ico, .vb-ico) { position: relative; width: 84%; height: 84%; filter: none; }
 #hud .stage-layer :is(.vb-ico) { width: 100%; height: 100%; }
 #hud .stage-layer .vb-glow, #hud .stage-layer .dg-entry .dot, #hud .stage-layer .dg-entry-lock { display: none; }
-#hud .stage-layer .chest-btn.is-ready .chest-ico { animation: chest-hop 1.1s ease-in-out 2; }
-#hud .stage-layer .dg-entry.is-ready .dg-entry-ico { animation: dg-swing 2.4s ease-in-out 2; transform-origin: 50% 0; }
+#hud .stage-layer :is(.chest-ring, .dg-entry-ring) { transition: scale 0.3s var(--spring); }
+#hud .stage-layer > :is(.chest-btn, .dg-entry):not(.is-asked) > :is(.chest-ring, .dg-entry-ring) { scale: 0.76; }
+#hud .stage-layer > :is(.chest-btn, .dg-entry):not(.is-asked) :is(.dish-count, .dg-entry-count) { display: none; }
+#hud .stage-layer .chest-btn.is-asked .chest-ico { animation: chest-hop 1.1s ease-in-out 2; }
+#hud .stage-layer .dg-entry.is-asked .dg-entry-ico { animation: dg-swing 2.4s ease-in-out 2; transform-origin: 50% 0; }
 @keyframes chest-hop {
   0%, 55%, 100% { transform: translateY(0) rotate(0); }
   65% { transform: translateY(-7px) rotate(-10deg) scale(1.12); }
   75% { transform: translateY(0) rotate(9deg); }
   85% { transform: translateY(-4px) rotate(-6deg) scale(1.05); }
 }
-/* the name, for the first few times it is there */
+/* the name, for the first few times it is asked for */
 #hud .stage-layer > :is(.chest-btn, .dg-entry) small {
   position: absolute;
   left: -4px;
@@ -104,7 +107,7 @@
   line-height: 12px;
   white-space: nowrap;
 }
-#hud .stage-layer > :is(.chest-btn, .dg-entry):not(.is-named) small { display: none; }
+#hud .stage-layer > :is(.chest-btn, .dg-entry):not(.is-named.is-asked) small { display: none; }
 /* how many: only when it is more than one, on the corner that faces the rock */
 #hud .stage-layer :is(.dish-count, .dg-entry-count) {
   position: absolute;
@@ -142,7 +145,7 @@
   color: var(--ink);
   font: 400 13px/1 var(--display);
 }
-#hud .stage-layer .vault-btn.is-ready .vb-keys { background: linear-gradient(180deg, #fff3a8, #ffb01f); }
+#hud .stage-layer .vault-btn.is-asked .vb-keys { background: linear-gradient(180deg, #fff3a8, #ffb01f); }
 #hud .stage-layer .vb-keys .ico { width: 16px; height: 16px; }
 
 /* ---------- the nest ---------- */

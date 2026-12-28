@@ -371,7 +371,7 @@ ARM = (('shaft', 'shade'), ('shade', 'shade'), ('light', 'shaft'))  # left, righ
 def upper(m, s):
     a, b = (SHOULDER[0] * s, SHOULDER[1]), (ELBOW[0] * s, ELBOW[1])
     bolt(m, (*a, 0), 6.4, pin=False)
-    bolt(m, (*b, 1), 5.4, pin=False)
+    bolt(m, (*b, 1), 5.4)  # seen when the forearm goes behind his back
     v, n = limb(m, a, (b[0], b[1] + 4), 1, 4.6, 5.0, ARM, 1, (0.5,), (-0.8, 0.3, 1.2))
     turn = math.degrees(math.atan2(v.y, v.x)) + 90
     c = Vector(a) + v * 10.4
@@ -444,28 +444,28 @@ def point(m, s):
 
 
 def blow(m):
-    """The hammer straight at the player."""
+    """The hammer straight at the player, in the matt stones of the fists."""
     x, y = 0, 45
     slab(block(26.5, 23.5, 7.5), (x, y, -9), 16, m['bronze'], bevel=1.6)
     rivets([(x + q * 24.0, y + t, -0.6) for q in (-1, 1) for t in (-12, 0, 12)] + [(x + t, y + q * 21.2, -0.6) for q in (-1, 1) for t in (-14, 0, 14)], 1.4, m['brass'])
-    slab(block(22.8, 19.8, 6), (x, y, -2), 14, m['rock'], bevel=1.6)
+    slab(block(22.8, 19.8, 6), (x, y, -2), 14, m['shade'], bevel=1.6)
     r = 7.1
     w = r * math.sqrt(3)
     # knuckles: the cut ends of seven columns, packed as they grow
     for i in range(4):
         fx, fy, out = x + (i - 1.5) * w * 0.98, y + 8.2 + (0, 1.0, 0.8, -0.5)[i], (0, 2.0, 1.4, -0.6)[i]
-        slab(hexa(r, 1.06, math.pi / 6), (fx, fy, 6 + out), 16, m['slate'], bevel=1.3, yaw=(i - 1.5) * 5, pitch=-8)
-        slab(hexa(r * 0.62, 1.06, math.pi / 6), (fx, fy + 0.4, 14.4 + out), 2.2, m['pale'], bevel=1.0, yaw=(i - 1.5) * 5, pitch=-8)
+        slab(hexa(r, 1.06, math.pi / 6), (fx, fy, 6 + out), 16, m['shaft'], bevel=1.0, yaw=(i - 1.5) * 5, pitch=-8)
+        slab(hexa(r * 0.62, 1.06, math.pi / 6), (fx, fy + 0.4, 14.4 + out), 2.2, m['light'], bevel=0.8, yaw=(i - 1.5) * 5, pitch=-8)
         if i in (0, 2):  # two of them have hit something harder
             q = 1 if i else -1
             nick(m, ((fx + q * 5.4, fy + 3.0), (fx + q * 3.6, fy + 1.6 - i), (fx + q * 3.9, fy + 0.2 - i), (fx + q * 2.2, fy - 1.2 - i)), 16.4 + out, 0.3)
     for i in range(3):
         fx = x + (i - 1) * w * 0.98
-        slab(hexa(r * 0.98, 1.0, math.pi / 6), (fx, y - 3.4, 3.5), 14, m['rock'], bevel=1.3, pitch=10)
+        slab(hexa(r * 0.98, 1.0, math.pi / 6), (fx, y - 3.4, 3.5), 14, m['shaft'], bevel=1.0, pitch=10)
     for q in (-1, 1):
-        slab(block(3.4, 5.6, 1.6), (x + q * 19.6, y - 4.6, 3), 11, m['rock'], bevel=1.1)
-    slab(block(13.5, 4.6, 2.0), (x + 3.0, y - 13.6, 8), 13, m['slate'], bevel=1.4, turn=5)
-    slab(hexa(4.6, 0.95), (x - 9.4, y - 14.8, 13.4), 4, m['pale'], bevel=1.0, turn=5)
+        slab(block(3.4, 5.6, 1.6), (x + q * 19.6, y - 4.6, 3), 11, m['shade'], bevel=0.9)
+    slab(block(13.5, 4.6, 2.0), (x + 3.0, y - 13.6, 8), 13, m['light'], bevel=1.1, turn=5)
+    slab(hexa(4.6, 0.95), (x - 9.4, y - 14.8, 13.4), 4, m['light'], bevel=0.8, turn=5)
     nick(m, ((3.0, 32.6), (5.6, 31.4), (7.0, 32.4), (9.6, 31.2)), 14.8, 0.32)
 
 
@@ -629,9 +629,11 @@ def steam(k):
 CRACKS = {'plate%d' % i: 'crack%d' % i for i in range(1, 6)}
 SLOTS = {'eyes': 'eyesOpen', 'mouth': 'mouthShut', 'handL': 'fistL', 'beam': 'beam0'}
 # the right arm wears the left arm's pictures, turned over by the poses (sx -1): a limb is lit from both sides anyway
-SAME = {'loose3': dict(of='loose2', at=(17.6, 23.4), parent='body', z=31), 'plate6': dict(of='plate5', at=(11.2, 38.2), parent='body', z=26),
+SAME = {'plate6': dict(of='plate5', at=(11.2, 38.2), parent='body', z=26),
         'armUpR': dict(of='armUpL', at=SHOULDER, parent='body', z=40), 'armLowR': dict(of='armLowL', at=ELBOW, parent='armUpR', z=62),
-        'handR': dict(of='fistL', at=WRIST, parent='armLowR', z=60), 'steamR': dict(of='steamL', at=(-STEAM[0], STEAM[1]), parent='head', z=56)}
+        'handR': dict(of='fistL', at=WRIST, parent='armLowR', z=60), 'steamR': dict(of='steamL', at=(-STEAM[0], STEAM[1]), parent='head', z=56),
+        # the same lower arms once more behind his body: at ease he puts them behind his back
+        'armRestL': dict(of='armLowL', at=(-ELBOW[0], ELBOW[1]), parent='armUpL', z=15), 'armRestR': dict(of='armLowL', at=ELBOW, parent='armUpR', z=15)}
 ALIAS = {'fistR': 'fistL', 'handL': 'flatL', 'handR': 'flatL', 'pointR': 'pointL', 'crack6': 'crack5'}  # cells with two names  handL is the name of the slot too, so its open hand is rendered as flatL
 
 
@@ -642,8 +644,6 @@ def build():
     m = stuff()
     with part('lighthouse', (LIGHT[0], LIGHT[1]), None, 2, line=1):
         lighthouse(m)
-    with part('nest', NEST, 'body', 10, line=3):
-        nest(m)
     with part('gull', GULL, 'body', 9, line=3):
         gull(m)
     with part('gullFly', GULL, 'body', 11, line=3):
@@ -652,6 +652,8 @@ def build():
         legs(m)
     with part('body', (0, 18), None, 20):
         body(m)
+        nest(m)  # part of him, like the still chain: a frame may show 32 pictures and no more
+        chains(m, 17.6, 23.4, 14)
     for n, s in ((1, -1), (2, 1), (5, -1)):
         with part('plate%d' % n, (s * 11.2, 57.0 if n < 3 else 38.2), 'body', 27 if n < 3 else 26):
             plate(m, n, s)

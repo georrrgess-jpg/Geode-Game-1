@@ -471,8 +471,10 @@ def turn(objs, angle, pivot=(0, 0, 0), axis='Y'):
 # ---------- finishing ----------
 
 
-def shoot(size):
+def shoot(size, samples=None):
     scene = bpy.context.scene
+    if samples:
+        scene.cycles.samples = samples
     scene.render.resolution_x = scene.render.resolution_y = size
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, 'r.png')
@@ -1659,3 +1661,922 @@ def save_under(img, name, limit, best=86):
         if os.path.getsize(path) <= limit:
             break
     return path
+
+
+# ---------- version 8: what lies in the mine (the relics and finds of the Deep Dig) ----------
+#
+# Old finds: worn stone, brass that has seen use, one gem each. Built like the icons above, three-quarter view.
+
+
+def old_stone(light=0.0):
+    a, b, c = (mix(h, '#FFF0D8', light) for h in ('#6A5646', '#AC967C', '#D4C2A6'))
+    return _worked('oldstone', a, b, c, edge='#FFF2DA', rough=0.62, coat=0.06, strength=0.12, scale=0.7, dirt=0.85,
+                   soot='#3A2416', reach=6.0, lift=0.04)
+
+
+def dark_iron():
+    return _worked('darkiron', '#26303C', '#43526A', '#6A7C96', edge='#C4D6EC', metal=0.6, rough=0.28, coat=0.5,
+                   strength=0, dirt=0.6, soot='#141820', reach=6.0, lift=0.04)
+
+
+def _bail(z, r=0.24, y=0.0):
+    ring((0, y, z), r, 0.085, brass())
+
+
+def _inlaid(outline, small, kind, seed=3, y=0.0):
+    """A stone slab, a brass rim, a cut gem of the same outline: the recipe of the pendants."""
+    pillow(outline(1.0), 0.42, old_stone(), y=y, bulge=0.12, width=0.2, crease=35)
+    pillow(outline(0.8), 0.1, brass(), y=y - 0.3, bulge=0.1, width=0.1, step=0.05, crease=45)
+    facet(small(0.6), y - 0.4, 0.26, stone(kind, 0.34, amount=0.06), table=0.5, seed=seed)
+
+
+def relic_heart():
+    before = names()
+
+    def heart(k, n=56):
+        return heart_pts(2.3 * k, 0, -0.12 - 1.16 * k, n)
+
+    _inlaid(heart, lambda k: heart(k * 1.04, 14), 'ruby')
+    _bail(1.12)
+    return grouped(before, rad(-20), 'Z')
+
+
+def relic_star():
+    before = names()
+
+    def pts(k):
+        return star_pts(5, 1.34 * k, 0.76 * k, cz=-0.05)
+
+    _inlaid(pts, lambda k: star_pts(5, 0.86, 0.45, cz=-0.05), 'cyan')
+    return grouped(before, rad(-18), 'Z')
+
+
+def relic_drop():
+    """A briolette of amber in a brass cap with three talons."""
+    before = names()
+    prof = curve((0.16, 0.72), ((0.3, 0.34), (0.9, 0.0), (0.9, -0.5)), ((0.9, -0.98), (0.5, -1.3), (0.0, -1.32)), steps=6)
+    m = stone('amber', 0.36, amount=0.08)
+
+    def tone(k, c):
+        a = math.atan2(c.x, -c.y)
+        cell = int(math.floor((a + math.pi) / (TAU / 9))) + int((c.z + 2) * 3.3)
+        return max(0.1, min(0.97, 0.56 - a * 0.16 + (0.17, -0.12)[cell % 2]))
+
+    n, rows = 9, [p for p in prof if p[0] > 0.01]
+    verts = [(math.sin((i + (j % 2) * 0.5) / n * TAU) * r, -math.cos((i + (j % 2) * 0.5) / n * TAU) * r, z)
+             for j, (r, z) in enumerate(rows) for i in range(n)]
+    verts.append((0, 0, -1.34))
+    faces = []
+    for j in range(len(rows) - 1):
+        for i in range(n):
+            a, b, c, d = j * n + i, j * n + (i + 1) % n, (j + 1) * n + i, (j + 1) * n + (i + 1) % n
+            faces += [[a, c, b], [b, c, d]] if j % 2 == 0 else [[a, c, d], [a, d, b]]
+    last = (len(rows) - 1) * n
+    faces += [[last + i, len(verts) - 1, last + (i + 1) % n] for i in range(n)]
+    mesh(verts, faces, m, bev=0.012, bev_seg=1, seed=7, tone=tone)
+    b = brass()
+    lathe([(0, 0.5), (0.4, 0.42), (0.44, 0.52), (0.3, 0.74), (0.2, 0.84), (0.2, 0.96), (0, 1.0)], b)
+    for a in (-62, 0, 62, 180):
+        x, y = math.sin(rad(a)), -math.cos(rad(a))
+        tube([(x * 0.34, y * 0.34, 0.5), (x * 0.66, y * 0.66, 0.16), (x * 0.92, y * 0.92, -0.26), (x * 0.92, y * 0.92, -0.56)],
+             0.1, b, taper=[1.0, 1.1, 0.9, 0.3])
+    _bail(1.18, 0.23)
+    return grouped(before, rad(-14))
+
+
+def relic_clover():
+    """Four heart-cut emeralds in brass."""
+    before = names()
+    b = brass()
+    tube([(0.1, 0.1, -0.2), (0.24, 0.1, -0.8), (0.52, 0.1, -1.2), (0.86, 0.1, -1.3)], 0.13, b)
+    for k in range(4):
+        leaf = names()
+        pillow(heart_pts(1.26), 0.3, b, bulge=0.06, width=0.12)
+        facet(heart_pts(0.94, 0, 0.16, 14), -0.2, 0.24, stone('emerald', 0.34, amount=0.06), table=0.5, seed=k + 2)
+        grouped(leaf, rad(45 + 90 * k))
+    disc(0.26, 0.3, b, y=-0.26, bev=0.07)
+    ball((0, -0.46, 0), 0.16, pale_brass())
+    return grouped(before, rad(-16), 'Z')
+
+
+def relic_flame():
+    """A stone oil lamp, still burning."""
+    before = names()
+    b = brass()
+    lathe([(0, -1.3), (0.52, -1.3), (0.56, -1.18), (0.36, -1.08), (0.5, -0.92), (0.9, -0.66), (1.02, -0.36), (0.94, -0.28),
+           (0, -0.3)], old_stone())
+    ring((0, 0, -0.36), 0.98, 0.115, b, rot=(0, 0, 0))
+    ring((1.12, 0, -0.62), 0.27, 0.095, b)
+    set_stone(0, -0.76, 0.2, 'cyan', -0.88, b, glow=0.5)
+    flame(0.8, 0.0, 0.54, -0.1)
+    return grouped(before, rad(-10), 'Z')
+
+
+def relic_bolt():
+    """A bolt of flint with fire in its vein, held by two brass bands."""
+    before = names()
+    flint = _worked('flint', '#4A4A54', '#7C8090', '#A9AEBE', edge='#F4F8FF', rough=0.4, coat=0.4, strength=0.08, dirt=0.7,
+                    soot='#2A2024', reach=6.0, lift=0.05)
+    wide = [(0.42, 1.36), (-0.96, -0.24), (-0.24, -0.24), (-0.52, -1.42), (0.98, 0.36), (0.24, 0.36), (0.78, 1.36)]
+    pillow(wide, 0.44, flint, bulge=0.14, width=0.16, crease=28)
+    pillow([(x * 0.86, z * 0.78) for x, z in BOLT], 0.1, enamelled('#FFD226', 0.75), y=-0.3, bulge=0.16, width=0.16, step=0.04,
+           crease=28)
+    b = brass()
+    for x, z, w in ((0.34, 0.98, 0.4), (-0.24, -0.92, 0.36)):
+        box((x, -0.02, z), (w * 2, 0.78, 0.2), b, bev=0.05, rot=(0, rad(-18), 0))
+    return grouped(before, rad(-18), 'Z')
+
+
+def pouch(turned=-14):
+    """A prospector's purse, one coin already out."""
+    before = names()
+    skin = hide('#6B2F14', '#B8602C', '#E0955A')
+    lathe(curve((0.0, -1.14), ((0.7, -1.16), (1.08, -0.86), (1.04, -0.36)), ((1.0, 0.1), (0.5, 0.3), (0.34, 0.62)), steps=12)
+          + [(0.34, 0.62), (0, 0.62)], skin, scale=(1, 0.82, 1))
+    for i in range(9):  # the gathered mouth
+        a = i / 9 * TAU
+        tube([(math.cos(a) * 0.3, math.sin(a) * 0.24, 0.6), (math.cos(a) * 0.42, math.sin(a) * 0.34, 0.9),
+              (math.cos(a) * 0.62, math.sin(a) * 0.5, 1.12)], 0.17, skin, taper=[0.8, 1.1, 0.8])
+    b = brass()
+    ring((0, 0, 0.6), 0.4, 0.12, b, rot=(0, 0, 0))
+    set_stone(0.0, 0.58, 0.17, 'ruby', -0.44, b, glow=0.5)
+    c = names()
+    coin()
+    grouped(c, rad(8), 'Z', move=(0.62, -1.15, -0.62), scale=0.62)
+    return grouped(before, rad(turned), 'Z')
+
+
+def relic_gem():
+    """A gem still sitting in its rock."""
+    before = names()
+    rock((0, 0.1, -0.86), 0.86, old_stone(), seed=5, rough=0.2, sub=3, scale=(1.32, 1.0, 0.62))
+    for x, z, s in ((-0.98, -0.62, 0.36), (0.94, -0.7, 0.4)):
+        rock((x, -0.3, z), s, old_stone(), seed=int(s * 50), rough=0.2, sub=3)
+    g = names()
+    gem('garnet', 6)
+    grouped(g, move=(0, -0.2, 0.36), scale=0.98)
+    b = brass()
+    ring((0, -0.2, -0.24), 0.66, 0.11, b, rot=(0, 0, 0))
+    return grouped(before, rad(-10), 'Z')
+
+
+def relic_cog():
+    """A cog from an old machine: a tooth is gone, the bearing stone is still bright."""
+    before = names()
+    teeth, pts = 9, []
+    whole = gear_pts(teeth, 1.26, 0.92)
+    for i, p in enumerate(whole):
+        tooth, k = divmod(i, 5)
+        if tooth == 1 and k in (1, 2):  # the broken one
+            r = 1.0 + 0.07 * (k == 1)
+            a = math.atan2(p[1], p[0])
+            p = (math.cos(a) * r, math.sin(a) * r)
+        pts.append(p)
+    extrude(pts, 0.5, brass(), bev=0.07)
+    disc(0.74, 0.12, old_stone(), y=-0.27, bev=0.04)
+    ring((0, -0.28, 0), 0.76, 0.1, pale_brass())
+    set_stone(0, 0, 0.36, 'sapphire', -0.36, brass(), glow=0.45)
+    return grouped(before, rad(-26), 'Z')
+
+
+def relic_hourglass():
+    before = names()
+    b, st = brass(), old_stone()
+    for s in (-1, 1):
+        lathe([(0, s * 0.92), (0.88, s * 0.92), (0.94, s * 1.0), (0.94, s * 1.16), (0.84, s * 1.26), (0, s * 1.26)][::s], st)
+        ring((0, 0, s * 0.92), 0.8, 0.09, b, rot=(0, 0, 0))
+    glass = rig.material('glass', '#BFEDF6', rough=0.05, coat=1.0, emit='#8FDCEB', emit_strength=0.16)
+    side = [(0.6, 0.9), (0.64, 0.62), (0.44, 0.24), (0.14, 0.0), (0.44, -0.24), (0.64, -0.62), (0.6, -0.9)]
+    lathe([(0, 0.9), *side, (0, -0.9)][::-1], glass)
+    sand = enamelled('#FF9A1C', 0.5, 0.4)
+    lathe([(0, -0.9), (0.64, -0.9), (0.68, -0.62), (0.56, -0.38), (0.2, -0.16), (0, -0.1)], sand)
+    lathe([(0, -0.3), (0.06, -0.3), (0.06, 0.06), (0.16, 0.02), (0.47, 0.26), (0.6, 0.44), (0, 0.44)], sand)
+    for a in (-52, 52, 180):
+        x, y = math.sin(rad(a)) * 0.82, -math.cos(rad(a)) * 0.82
+        tube([(x, y, -0.95), (x, y, 0.95)], 0.095, b, smooth=False)
+        ball((x, y, 0), 0.16, b)
+    set_stone(0, 1.09, 0.15, 'ruby', -0.98, b, glow=0.5)
+    return objects_since(before)
+
+
+def eye(rays=True):
+    """The seeing eye: a brass almond, ivory, an iris of cut sapphire."""
+    before = names()
+    almond = curve((-1.36, 0), ((-0.7, 0.98), (0.7, 0.98), (1.36, 0)), ((0.7, -0.98), (-0.7, -0.98), (-1.36, 0)), steps=22)
+    pillow(almond, 0.36, brass(), y=0.08, bulge=0.12, width=0.16)
+    pillow([(x * 0.78, z * 0.72) for x, z in almond], 0.08, enamelled('#FFF2DA', 0.12, 0.2), y=-0.16, bulge=0.2, width=0.4)
+    set_stone(0, 0, 0.42, 'sapphire', -0.4, old_brass(), n=10, glow=0.5)
+    ball((0, -0.62, 0), 0.19, enamelled('#2A130C', 0.0, 0.05), scale=(1, 0.4, 1))
+    ball((-0.14, -0.7, 0.15), 0.09, enamelled('#FFFFFF', 1.0), scale=(1, 0.5, 1))
+    if rays:
+        for a, h in ((90, 0.5), (58, 0.42), (122, 0.42)):
+            c, sn = math.cos(rad(a)), math.sin(rad(a))
+            tube([(c * 1.0, 0.1, sn * 0.74), (c * (1.0 + h), 0.1, sn * (0.74 + h))], 0.15, pale_brass(), taper=[1.0, 0.7])
+    return objects_since(before)
+
+
+def relic_eye():
+    before = names()
+    eye()
+    for s in (-1, 1):
+        ring((s * 1.36, 0.0, 0), 0.2, 0.08, brass())
+    return grouped(before, rad(-16), 'Z')
+
+
+FEATHER_L = curve((0.0, -0.92), ((-0.3, -0.86), (-0.5, -0.62), (-0.54, -0.36)), ((-0.42, -0.36), (-0.36, -0.34), (-0.3, -0.28)),
+                  ((-0.56, -0.2), (-0.68, 0.0), (-0.68, 0.22)), ((-0.54, 0.18), (-0.44, 0.2), (-0.36, 0.26)),
+                  ((-0.62, 0.36), (-0.66, 0.62), (-0.56, 0.86)), ((-0.42, 1.16), (-0.2, 1.36), (0.06, 1.46)),
+                  ((0.0, 0.7), (0.0, -0.2), (0.0, -0.92)), steps=7)
+FEATHER_R = curve((0.0, -0.92), ((0.0, -0.2), (0.0, 0.7), (0.06, 1.46)), ((0.34, 1.26), (0.56, 0.98), (0.6, 0.66)),
+                  ((0.5, 0.6), (0.4, 0.58), (0.32, 0.6)), ((0.56, 0.44), (0.66, 0.24), (0.64, 0.0)),
+                  ((0.52, -0.04), (0.42, -0.04), (0.32, 0.0)), ((0.5, -0.2), (0.52, -0.66), (0.0, -0.92)), steps=7)
+
+
+def feather():
+    """Two vanes of enamel on a brass quill, a gem where the hand holds it."""
+    before = names()
+    pillow([(x * 1.02, z) for x, z in FEATHER_L], 0.12, enamelled('#2CD0BC', 0.18), bulge=0.18, width=0.34, crease=60)
+    pillow([(x * 1.02, z) for x, z in FEATHER_R], 0.12, enamelled('#0C8C86', 0.1), bulge=0.18, width=0.34, crease=60)
+    for z, s in ((-0.4, -1), (0.08, -1), (0.6, -1), (-0.16, 1), (0.36, 1), (0.84, 1)):
+        tube([(s * 0.05, -0.24, z - 0.26), (s * 0.42, -0.25, z + 0.06)], 0.03, enamelled('#D8FFF4' if s < 0 else '#075E5E', 0.1),
+             taper=[1, 0.4])
+    b = brass()
+    tube([(0.08, -0.16, 1.4), (0.0, -0.24, 0.5), (0.0, -0.24, -0.5), (0.0, -0.1, -1.1), (0.04, 0, -1.6)], 0.1, b,
+         taper=[0.3, 0.8, 1.0, 1.1, 0.5])
+    set_stone(0, -1.0, 0.2, 'amber', -0.26, b, glow=0.5)
+    return grouped(before, rad(34))
+
+
+def spark(x, z, size, y=-0.3):
+    pillow(star_pts(8, size, size * 0.44, rad(12), x, z), 0.1, enamelled('#FF8A1F', 0.8), y=y, bulge=0.06, width=0.1, step=0.05,
+           crease=30)
+    pillow(star_pts(8, size * 0.56, size * 0.28, rad(34), x, z), 0.08, enamelled('#FFF6C8', 1.2), y=y - 0.14, bulge=0.04,
+           width=0.08, step=0.04, crease=30)
+
+
+def relic_bomb():
+    before = names()
+    b = brass()
+    ball((-0.14, 0, -0.26), 1.02, dark_iron())
+    neck = names()
+    lathe([(0, 0.86), (0.42, 0.86), (0.46, 0.96), (0.42, 1.14), (0.3, 1.2), (0, 1.2)], b)
+    grouped(neck, rad(28), move=(-0.14, 0, -0.26))
+    ring((-0.14, 0, -0.26), 1.0, 0.1, b, rot=(rad(8), rad(28), 0))
+    set_stone(-0.24, -0.36, 0.3, 'ruby', -1.04, b, glow=0.5)
+    tube([(0.4, 0, 0.8), (0.52, 0, 1.06), (0.74, -0.05, 1.18), (0.96, -0.1, 1.08)], 0.085, mat('#E8C48A', rough=0.7))
+    spark(1.02, 1.06, 0.46)
+    return objects_since(before)
+
+
+def relic_magnet():
+    """A lodestone horseshoe in red enamel, iron shoes, a gem at the bend."""
+    before = names()
+    leg = [(-0.76, 0.6), *[(x, z) for x, z in arc_pts(0.76, 180, 360, 14, 0, -0.3)], (0.76, 0.6)]
+    pillow(stroke(leg, 0.66, caps=2), 0.5, enamelled('#D8283E', 0.12), bulge=0.12, width=0.2, crease=40)
+    for s in (-1, 1):
+        box((s * 0.76, -0.02, 0.94), (0.74, 0.7, 0.62), iron(), bev=0.08)
+        box((s * 0.76, -0.02, 0.56), (0.8, 0.78, 0.16), brass(), bev=0.05)
+    set_stone(0, -1.06, 0.26, 'cyan', -0.42, brass(), glow=0.5)
+    grouped(before, rad(-16), 'Z')
+    return grouped(before, rad(-20))
+
+
+def crown(spin=0):
+    """A real ring of brass with five points, so it stands instead of lying flat."""
+    before = names()
+    b, n, points = brass(), 100, 5
+    rows = []
+    for j in range(5):
+        row = []
+        for i in range(n):
+            a = i / n * TAU
+            t = abs(((a / TAU * points + 0.25 * points) % 1.0) - 0.5) * 2  # 1 on a point, 0 in a valley
+            top = 0.02 + 1.0 * t ** 1.3
+            z = -0.72 + (top + 0.72) * j / 4
+            r = 1.02 + 0.2 * max(0.0, z + 0.3)
+            row.append((math.sin(a) * r, -math.cos(a) * r, z))
+        rows.append(row)
+    verts = [v for row in rows for v in row]
+    faces = [[j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i] for j in range(4) for i in range(n)]
+    wall = mesh(verts, faces, b, smooth=True)
+    solid = wall.modifiers.new('solid', 'SOLIDIFY')
+    solid.thickness, solid.offset = 0.13, -1
+    for z, t in ((-0.66, 0.13), (-0.22, 0.075)):
+        ring((0, 0, z), 1.06, t, b, rot=(0, 0, 0))
+    for k in range(points):  # a point stands where the wave above is highest
+        frac = ((k + 1.0 - 0.25 * points) % points) / points
+        a = frac * TAU
+        ball((math.sin(a) * 1.3, -math.cos(a) * 1.3, 1.08), 0.17, pale_brass())
+    for a, kind, r in zip((-34, 0, 34), ('sapphire', 'ruby', 'emerald'), (0.15, 0.2, 0.15)):
+        g = names()
+        set_stone(0, -0.44, r, kind, -1.12, pale_brass(), glow=0.5)
+        grouped(g, rad(a), 'Z')
+    return grouped(before, rad(spin), 'Z')
+
+
+def stone_mask():
+    """A friendly guardian: stone face, stub horns, two fangs and a gem on the brow."""
+    before = names()
+    st = _worked('greystone', '#4F5A62', '#8D9AA0', '#BCC6C6', edge='#F0F6EE', rough=0.6, coat=0.08, strength=0.12, scale=0.7,
+                 dirt=0.85, soot='#2C2A28', reach=6.0, lift=0.04)
+    dark = mat('#33201A', rough=0.7)
+    for s in (-1, 1):
+        tube([(s * 0.7, 0.05, 0.62), (s * 1.08, 0.05, 0.92), (s * 1.12, 0.05, 1.34)], 0.27, old_brass(), taper=[1.2, 0.9, 0.25])
+        pillow(circle(0.3, s * 1.08, 0.0), 0.3, st, y=0.1, bulge=0.08, width=0.14)
+    face = curve((0, 1.02), ((0.62, 1.02), (1.04, 0.72), (1.04, 0.14)), ((1.04, -0.3), (0.86, -0.5), (0.8, -0.8)),
+                 ((0.74, -1.16), (0.4, -1.26), (0, -1.26)))
+    pts = [*face, (0, -1.26), *[(-x, z) for x, z in reversed(face[1:])]]
+    pillow(pts, 0.5, st, bulge=0.3, width=0.5, step=0.06)
+    b = brass()
+    for s in (-1, 1):
+        disc(0.33, 0.12, dark, y=-0.5, x=s * 0.42, z=0.06, bev=0.02)
+        ring((s * 0.42, -0.54, 0.06), 0.33, 0.085, b)
+        ball((s * 0.42, -0.56, 0.05), 0.2, enamelled('#3CF0DC', 0.7), scale=(1, 0.5, 1))
+        ball((s * 0.42 - 0.06, -0.68, 0.13), 0.06, enamelled('#FFFFFF', 1.0))
+        tube([(s * 0.16, -0.62, 0.52), (s * 0.44, -0.62, 0.62), (s * 0.74, -0.52, 0.5)], 0.105, st, taper=[1, 1.2, 0.6])
+    mouth = arc_pts(0.68, 344, 196, 16, 0, -0.26) + arc_pts(0.98, 230, 310, 10, 0, 0.32)
+    pillow(mouth, 0.1, dark, y=-0.52, bulge=0.03, width=0.08, step=0.05)
+    for s in (-1, 1):
+        extrude([(s * 0.46, -0.8), (s * 0.16, -0.92), (s * 0.4, -0.44)], 0.12, enamelled('#FFF6E0', 0.15, 0.25), y=-0.62, bev=0.02)
+    pillow([(0, 0.0), (0.18, -0.34), (-0.18, -0.34)], 0.12, st, y=-0.54, bulge=0.12, width=0.12, step=0.04)
+    set_stone(0, 0.74, 0.19, 'ruby', -0.52, b, glow=0.5)
+    return grouped(before, rad(-20), 'Z')
+
+
+def rope():
+    """A hank of rope with a brass clasp and hook."""
+    before = names()
+    cord = [mat(c, rough=0.75) for c in ('#E8BE7C', '#C98F48', '#F4D6A0')]
+    for m in cord:
+        m.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = \
+            m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value
+        m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 0.08
+
+    def strands(path, r=0.14, turns=11.0):
+        for k, m in enumerate(cord):
+            pts = []
+            for i, (p, out) in enumerate(path):
+                a = i / (len(path) - 1) * turns * TAU + k * TAU / 3
+                pts.append(p + out * math.cos(a) * r * 0.62 + Vector((0, 1, 0)) * math.sin(a) * r * 0.62)
+            tube(pts, r * 0.74, m)
+
+    for k, (rr, y) in enumerate(((0.9, 0.24), (0.98, -0.06), (0.86, -0.34))):
+        path = []
+        for i in range(133):
+            a = i / 132 * TAU + k
+            out = Vector((math.cos(a), 0, math.sin(a)))
+            path.append((Vector((out.x * rr * 0.98, y, out.z * rr * 1.02 - 0.08)), out))
+        strands(path)
+    b = brass()
+    box((0, -0.05, 0.86), (0.46, 1.06, 0.62), b, bev=0.12)
+    set_stone(0, 0.86, 0.17, 'emerald', -0.64, pale_brass(), glow=0.5)
+    tube([(0.0, -0.2, -0.96), (0.0, -0.68, -0.78), (0.02, -0.74, -0.42), (0.04, -0.74, -0.2)], 0.1, cord[1])
+    tube([(0.04, -0.74, -0.2), (0.04, -0.78, 0.0), (0.3, -0.8, 0.12), (0.42, -0.8, -0.1), (0.26, -0.8, -0.26)], 0.085, b,
+         taper=[1.2, 1.1, 1, 1, 0.5])
+    return grouped(before, rad(-14), 'Z')
+
+
+def scales():
+    """The assayer's scales: ore on one side, a gem on the other."""
+    before = names()
+    b = brass()
+    lathe([(0, -1.26), (0.78, -1.26), (0.8, -1.14), (0.6, -1.02), (0.3, -0.96), (0.17, -0.8), (0.14, 0.9), (0, 0.9)], b)
+    lathe([(0, -1.4), (0.92, -1.4), (0.92, -1.26), (0, -1.22)], walnut('x'))
+    ball((0, 0, 1.12), 0.2, b)
+    beam = names()
+    tube([(-1.12, 0, -0.04), (-0.6, 0, 0.1), (0, 0, 0.06), (0.6, 0, 0.1), (1.12, 0, -0.04)], 0.16, b, taper=[0.8, 1, 1.4, 1, 0.8])
+    grouped(beam, rad(8), move=(0, -0.06, 0.8))
+    set_stone(0, 0.84, 0.17, 'ruby', -0.24, pale_brass(), glow=0.5)
+    for s, top in ((-1, 0.9), (1, 0.6)):
+        pan = top - 1.0
+        for dx in (-0.4, 0.4):
+            tube([(s * 1.1, -0.06, top), (s * 1.1 + dx, -0.06, pan + 0.06)], 0.06, pale_brass(), smooth=False)
+        lathe([(0, -0.3), (0.3, -0.26), (0.54, -0.02), (0.6, 0.07), (0.5, 0.08), (0, -0.06)], b, loc=(s * 1.1, -0.06, pan))
+    g = names()
+    gem('cyan', 6)
+    grouped(g, move=(1.1, -0.1, -0.16), scale=0.3)
+    rock((-1.1, -0.1, 0.12), 0.27, old_stone(), seed=4, sub=2)
+    return grouped(before, rad(-12), 'Z')
+
+
+def relic_hammer():
+    """A miner's stone hammer, bound in brass."""
+    before = names()
+    mallet(old_stone(), brass(), walnut('z', 0.08), 'emerald', length=2.7, w=0.86, r=0.54, thick=1.35)
+    grouped(before, rad(20), 'Z')
+    return grouped(before, rad(-38))
+
+
+def satchel():
+    """The bag that keeps the haul: oiled leather, a flap, one brass buckle."""
+    before = names()
+    skin, flap = hide('#5E2A12', '#A85526', '#D6874C'), hide('#7A3818', '#C96E34', '#EFA86C')
+    b = brass()
+    tube([(-0.96, 0.1, 0.2), (-0.86, 0.1, 0.94), (-0.36, 0.1, 1.36), (0.36, 0.1, 1.36), (0.86, 0.1, 0.94), (0.96, 0.1, 0.2)], 0.12,
+         skin)
+    body = curve((-1.06, 0.4), ((-0.4, 0.46), (0.4, 0.46), (1.06, 0.4)), ((1.14, -0.3), (1.16, -0.8), (1.06, -1.0)),
+                 ((0.8, -1.2), (-0.8, -1.2), (-1.06, -1.0)), ((-1.16, -0.8), (-1.14, -0.3), (-1.06, 0.4)), steps=9)
+    pillow(body, 0.7, skin, bulge=0.2, width=0.34, step=0.06)
+    top = curve((-1.12, 0.5), ((-0.4, 0.6), (0.4, 0.6), (1.12, 0.5)), ((1.18, 0.1), (1.12, -0.2), (0.96, -0.3)),
+                ((0.5, -0.56), (-0.5, -0.56), (-0.96, -0.3)), ((-1.12, -0.2), (-1.18, 0.1), (-1.12, 0.5)), steps=9)
+    pillow(top, 0.2, flap, y=-0.5, bulge=0.14, width=0.24, step=0.06)
+    for s in (-1, 1):
+        ring((s * 0.96, 0.1, 0.4), 0.17, 0.07, b)
+    box((0, -0.72, -0.42), (0.44, 0.16, 0.5), b, bev=0.07)
+    set_stone(0, -0.42, 0.14, 'cyan', -0.82, pale_brass(), glow=0.5)
+    return grouped(before, rad(-24), 'Z')
+
+
+def pickaxe():
+    before = names()
+    b = brass()
+    lathe([(0, -1.5), (0.17, -1.5), (0.2, -1.34), (0.14, -0.6), (0.16, 1.1), (0, 1.1)], walnut('z', 0.08))
+    lathe([(0, -1.6), (0.2, -1.58), (0.25, -1.46), (0.2, -1.3), (0, -1.3)], b)
+    head = curve((-1.46, 0.3), ((-1.0, 0.98), (-0.5, 1.22), (0, 1.22)), ((0.5, 1.22), (1.0, 0.98), (1.46, 0.3)),
+                 ((0.96, 0.66), (0.5, 0.74), (0, 0.72)), ((-0.5, 0.74), (-0.96, 0.66), (-1.46, 0.3)), steps=12)
+    pillow(head, 0.34, iron(), bulge=0.14, width=0.2, crease=40)
+    box((0, 0, 0.96), (0.52, 0.62, 0.7), b, bev=0.1)
+    set_stone(0, 0.96, 0.17, 'ruby', -0.4, pale_brass(), glow=0.5)
+    grouped(before, rad(12), 'Z')
+    return grouped(before, rad(-34))
+
+
+def ore(seed=3):
+    """Dark rock with bright metal and blue crystal growing out of it."""
+    before = names()
+    dark = _worked('orerock', '#2E3644', '#53617A', '#7787A2', edge='#C8D8F0', rough=0.5, coat=0.2, strength=0.1, dirt=0.7,
+                   soot='#1A1C26', reach=6.0, lift=0.04)
+    rock((0, 0.1, -0.44), 0.92, dark, seed=seed, rough=0.2, sub=3, scale=(1.2, 0.95, 0.8))
+    rock((0.74, -0.42, -0.72), 0.46, dark, seed=seed + 4, rough=0.2, sub=3)
+    for x, y, z, h, w, lean in ((-0.12, -0.06, -0.1, 1.42, 0.4, -4), (-0.7, -0.14, -0.2, 0.96, 0.3, -34), (0.5, -0.1, -0.16, 1.04, 0.32, 28)):
+        shard((x, y, z), h, w, 'cyan', rad(lean))
+    silver_ = pale_brass()
+    for x, z, s in ((-0.5, -0.62, 0.24), (0.12, -0.78, 0.18), (0.78, -0.54, 0.17), (-0.02, -0.36, 0.12)):
+        rock((x, -0.84 + abs(x) * 0.25, z), s, silver_, seed=int(s * 100), rough=0.12, sub=2)
+    return objects_since(before)
+
+
+def flask():
+    """Lamp oil: a round bottle in a brass cage, stoppered."""
+    before = names()
+    b = brass()
+    glass = curve((0.0, -1.2), ((0.66, -1.2), (1.0, -0.86), (1.0, -0.38)), ((1.0, 0.1), (0.5, 0.28), (0.34, 0.5)), steps=12)
+    lathe([*glass, (0.34, 0.5), (0, 0.5)], rig.material('oil', '#0FB59A', rough=0.05, coat=1.0, emit='#18D8B0', emit_strength=0.42))
+    ring((0, 0, -0.38), 1.0, 0.1, b, rot=(0, 0, 0))
+    for a in (-58, 58, 180):
+        x, y = math.sin(rad(a)), -math.cos(rad(a))
+        tube([(x * 0.42, y * 0.42, 0.44), (x * 0.84, y * 0.84, 0.1), (x * 1.03, y * 1.03, -0.4), (x * 0.72, y * 0.72, -1.1)], 0.075, b)
+    lathe([(0, 0.42), (0.46, 0.42), (0.48, 0.56), (0.38, 0.62), (0.38, 0.86), (0.48, 0.92), (0.46, 1.04), (0, 1.04)], b)
+    lathe([(0, 1.0), (0.26, 1.0), (0.32, 1.36), (0.24, 1.44), (0, 1.44)], walnut('z', 0.15))
+    pillow(BOLT_SMALL, 0.08, enamelled('#FFFBE0', 0.9), y=-1.06, bulge=0.05, width=0.1, step=0.05, crease=30)
+    lathe([(0, -1.28), (0.6, -1.28), (0.64, -1.16), (0, -1.1)], b)
+    return objects_since(before)
+
+
+BOLT_SMALL = [(x * 0.42, z * 0.42 - 0.38) for x, z in BOLT]
+
+
+def dynamite():
+    before = names()
+    red, cap, b = enamelled('#E02A34', 0.12, 0.3), enamelled('#8C1420', 0.05, 0.4), brass()
+    for x, y in ((-0.6, 0.0), (0.6, 0.0), (0.0, -0.3)):
+        lathe([(0, -1.2), (0.3, -1.2), (0.35, -1.14), (0.35, 0.52), (0.3, 0.6), (0, 0.6)], red, loc=(x, y, 0))
+        lathe([(0, 0.56), (0.24, 0.56), (0.24, 0.68), (0, 0.7)], cap, loc=(x, y, 0))
+    for z in (0.18, -0.8):
+        pillow([(-0.98, z - 0.14), (0.98, z - 0.14), (0.98, z + 0.14), (-0.98, z + 0.14)], 0.9, b, y=-0.12, bulge=0.12, width=0.3,
+               crease=40)
+    set_stone(0, -0.31, 0.26, 'amber', -0.7, b, glow=0.6)
+    tube([(0, -0.3, 0.66), (0.04, -0.3, 0.92), (0.34, -0.32, 1.06), (0.62, -0.34, 0.96)], 0.07, mat('#E8C48A', rough=0.7))
+    spark(0.78, 1.0, 0.46, -0.44)
+    return objects_since(before)
+
+
+def earth(seed=1):
+    """The ground a find still sticks in: broken clods banked up against its foot."""
+    m = _worked('earth', '#3A2412', '#74502E', '#9A6E42', edge='#D8AC74', rough=0.8, coat=0.0, strength=0.2, dirt=0.6,
+                soot='#1C1008', reach=6.0)
+    for i, (x, y, z, s) in enumerate(((0.0, -0.95, -1.12, 0.46), (-0.58, -0.9, -1.0, 0.5), (0.6, -0.92, -0.98, 0.48),
+                                      (-1.06, -0.6, -0.96, 0.4), (1.08, -0.6, -0.98, 0.38), (-0.28, -1.2, -1.2, 0.32),
+                                      (0.34, -1.24, -1.16, 0.34), (0.0, 0.0, -1.2, 0.7))):
+        rock((x, y, z), s, m, seed=seed * 5 + i * 3, rough=0.26, sub=2, scale=(1.12, 1, 0.92))
+
+
+def in_earth(build, scale=1.0, sink=0.0, seed=1):
+    before = names()
+    build()
+    grouped(before, scale=scale, move=(0, 0, 0.16 - sink))
+    earth(seed=seed)
+    return objects_since(before)
+
+
+def coin_pile():
+    before = names()
+    for x, y, z, s, a, lean in ((-0.52, 0.2, 0.02, 0.78, -18, 6), (0.56, 0.0, 0.2, 0.72, 16, -12), (0.12, -0.5, -0.4, 0.66, 2, 10)):
+        c = names()
+        coin()
+        grouped(c, rad(lean), scale=s)
+        grouped(c, rad(a), 'Z', move=(x, y, z))
+    return objects_since(before)
+
+
+def picture(name, model, size, shown, tilt=10, lean=0, sparks=(), preview=None, limit=9000, rim=1.0, exposure=0.22, view=3.8,
+            samples=24, **finishing):
+    """One model, one small picture: src/assets/<name>.webp, or a quick look in the folder `preview`.
+
+    rim = how strong the two edge lamps behind the object are; what lies in the dark mine takes more.
+    """
+    scene = rig.reset(view=view, tilt=tilt)
+    if rim > 1:
+        rig._area((4.4, 3.4, 2.6), 420 * (rim - 1), (0.5, 0.86, 1.0), 1.4)
+        rig._area((-3.8, 3.6, 2.8), 300 * (rim - 1), (1.0, 0.86, 0.6), 1.4)
+    scene.cycles.samples = 8 if preview else samples
+    scene.cycles.adaptive_threshold = 0.04
+    scene.view_settings.exposure = exposure
+    objs = model()
+    if lean:
+        turn(objs, rad(lean))
+    img = finish8(shoot(size * (1 if preview else 2)), size, shown, sparks, **finishing)
+    if preview:
+        img.save(os.path.join(preview, name.replace('/', '-') + '.png'))
+    else:
+        save_under(img, name, limit)
+    print(name, flush=True)
+
+
+# ---------- version 8: skills, traits and the last places ----------
+
+
+def steady():
+    """Steady Hand: a brass dial, a wide green zone, the needle still in its middle."""
+    before = names()
+    disc(1.16, 0.36, old_brass(), bev=0.06)
+    ring((0, -0.14, 0), 1.06, 0.2, brass())
+    pillow(circle(0.92), 0.08, enamelled('#4A2412', 0.03, 0.3), y=-0.14, bulge=0.04, width=0.3, step=0.08)
+
+    def wedge(a0, a1, color, glow, y):
+        pillow([(0, -0.3)] + arc_pts(1.02, a0, a1, 16, 0, -0.3), 0.06, enamelled(color, glow), y=y, bulge=0.06, width=0.1, step=0.06)
+
+    wedge(12, 168, '#E5324A', 0.1, -0.2)
+    wedge(44, 136, '#22C46C', 0.25, -0.26)
+    b = pale_brass()
+    pillow([(-0.12, -0.3), (0, 0.76), (0.12, -0.3), (0, -0.5)], 0.06, b, y=-0.42, bulge=0.12, width=0.1, step=0.035)
+    set_stone(0, -0.3, 0.2, 'cyan', -0.5, brass(), glow=0.5)
+    return objects_since(before)
+
+
+def anvil():
+    """Heavy Blow: an anvil and the flash of the strike."""
+    before = names()
+    body = [(-1.34, 0.12), (-0.66, 0.24), (0.98, 0.24), (0.98, -0.12), (0.5, -0.26), (0.36, -0.54), (0.62, -0.82), (0.86, -0.9),
+            (0.86, -1.18), (-0.72, -1.18), (-0.72, -0.9), (-0.46, -0.82), (-0.2, -0.54), (-0.34, -0.26), (-0.84, -0.14)]
+    pillow(body, 0.66, dark_iron(), bulge=0.12, width=0.14, crease=35)
+    box((0.15, -0.02, 0.28), (1.72, 0.92, 0.2), iron(), bev=0.06)
+    b = brass()
+    box((0.07, -0.02, -1.06), (1.62, 0.94, 0.16), b, bev=0.04)
+    set_stone(0.08, -0.5, 0.2, 'ruby', -0.5, b, glow=0.5)
+    pillow(star_pts(9, 0.92, 0.4, rad(90), 0.16, 0.74), 0.1, enamelled('#F5661A', 0.5), y=0.3, bulge=0.04, width=0.12, step=0.06,
+           crease=30)
+    pillow(star_pts(9, 0.6, 0.28, rad(90), 0.16, 0.7), 0.1, enamelled('#FFE68A', 0.9), y=0.0, bulge=0.04, width=0.1, step=0.05,
+           crease=30)
+    return grouped(before, rad(-16), 'Z')
+
+
+def links():
+    """Combo Master: hits that hang together."""
+    before = names()
+
+    def link(cx, cz, mat_, tilt):
+        pts, c, s = [], math.cos(rad(45)), math.sin(rad(45))
+        for i in range(36):
+            a = i / 36 * TAU
+            px, pz = math.cos(a) * 0.42 + math.copysign(0.36, math.cos(a)), math.sin(a) * 0.46
+            # each link leans in depth, so one side goes under its neighbour and the other over
+            pts.append((cx + px * c - pz * s, tilt * math.sin(a) * 0.42, cz + px * s + pz * c))
+        tube(pts, 0.21, mat_, cyclic=True)
+
+    link(-0.5, -0.5, brass(), 1)
+    link(0.5, 0.5, iron(), -1)
+    pillow(star_pts(4, 0.52, 0.2, rad(90), -0.86, 0.8), 0.1, enamelled('#FF8A1F', 0.7), bulge=0.08, width=0.12, step=0.05)
+    pillow(star_pts(4, 0.4, 0.16, rad(90), 0.88, -0.84), 0.1, enamelled('#FFD23C', 0.8), bulge=0.08, width=0.12, step=0.05)
+    return objects_since(before)
+
+
+def loupe():
+    """Appraiser: a jeweller's glass over a cut stone."""
+    before = names()
+    b = brass()
+    x, z, r = -0.2, 0.24, 0.9
+    disc(r, 0.1, enamelled('#0C4A66', 0.12, 0.05), y=0.1, x=x, z=z)
+    g = names()
+    gem('cyan', 4)
+    grouped(g, move=(x, 0.0, z + 0.05), scale=0.6)
+    ring((x, -0.2, z), r, 0.17, b)
+    ring((x, -0.3, z), r - 0.13, 0.05, pale_brass())
+    c = math.sqrt(0.5)
+    tube([(x + c * r, -0.2, z - c * r), (x + c * (r + 0.34), -0.2, z - c * (r + 0.34))], 0.17, b, smooth=False)
+    tube([(x + c * (r + 0.3), -0.2, z - c * (r + 0.3)), (x + c * (r + 0.6), -0.2, z - c * (r + 0.6)),
+          (x + c * (r + 1.0), -0.2, z - c * (r + 1.0))], 0.24, walnut('z', 0.1), taper=[0.85, 1.05, 0.9])
+    ball((x + c * (r + 1.06), -0.2, z - c * (r + 1.06)), 0.24, b)
+    tube([(x + math.cos(rad(a)) * 0.68, -0.72, z + math.sin(rad(a)) * 0.68) for a in (112, 138, 164)], 0.05,
+         enamelled('#FFFFFF', 1.0), taper=[0.2, 1.0, 0.2])
+    return objects_since(before)
+
+
+def spyglass():
+    """Treasure Hunter: a brass telescope drawn out."""
+    before = names()
+    b, p, w = brass(), pale_brass(), walnut('z', 0.06)
+    lathe([(0, -1.46), (0.3, -1.46), (0.34, -1.34), (0.26, -1.24), (0.26, -0.74), (0, -0.74)], b)
+    ring((0, 0, -0.74), 0.32, 0.09, p, rot=(0, 0, 0))
+    lathe([(0, -0.74), (0.38, -0.7), (0.38, -0.1), (0, -0.1)], b)
+    ring((0, 0, -0.06), 0.45, 0.1, p, rot=(0, 0, 0))
+    lathe([(0, -0.06), (0.52, 0.0), (0.56, 1.06), (0, 1.06)], w)
+    lathe([(0, 1.0), (0.62, 1.0), (0.7, 1.12), (0.72, 1.34), (0.62, 1.42), (0.5, 1.36), (0, 1.3)], b)
+    ball((0, 0, 1.3), 0.5, stone('cyan', 0.5), scale=(1, 1, 0.24))
+    grouped(before, rad(-38), 'X')
+    set_stone(0, 0.62, 0.17, 'ruby', -0.98, p, glow=0.5)
+    return grouped(before, rad(44))
+
+
+def book():
+    """Scholar: an open book, a star over it."""
+    before = names()
+    cover, page = hide('#0A4F52', '#12857D', '#2CC4B0'), enamelled('#FFEFD0', 0.12, 0.4)
+    for s in (-1, 1):
+        outer = curve((0, -0.5), ((s * 0.4, -0.2), (s * 0.96, -0.2), (s * 1.36, -0.34)),
+                      ((s * 1.36, -0.7), (s * 1.36, -0.9), (s * 1.36, -1.08)), ((s * 0.9, -0.96), (s * 0.4, -0.96), (0, -1.24)),
+                      ((0, -1.0), (0, -0.8), (0, -0.5)), steps=10)
+        pillow(outer, 0.3, cover, y=0.16, bulge=0.06, width=0.1)
+        leaf = curve((0, -0.36), ((s * 0.36, 0.06), (s * 0.9, 0.04), (s * 1.22, -0.12)),
+                     ((s * 1.22, -0.5), (s * 1.22, -0.66), (s * 1.22, -0.86)), ((s * 0.86, -0.72), (s * 0.36, -0.7), (0, -1.02)),
+                     ((0, -0.8), (0, -0.6), (0, -0.36)), steps=10)
+        pillow(leaf, 0.2, page, y=-0.14, bulge=0.12, width=0.24)
+        for i in range(2):
+            z = -0.26 - i * 0.24
+            tube([(s * 0.26, -0.38, z - 0.06), (s * 0.62, -0.4, z + 0.05), (s * 1.0, -0.37, z - 0.02)], 0.035,
+                 enamelled('#B87A44', 0.0, 0.5))
+    tube([(0, -0.3, -0.4), (0, -0.3, -1.2)], 0.075, brass(), smooth=False)
+    s_ = names()
+    star(None, 0.62, -0.1)
+    grouped(s_, move=(0, 0, 0.72))
+    return objects_since(before)
+
+
+def fever_heart():
+    """Fever Heart: a ruby heart in the fire."""
+    before = names()
+    flame(1.12, 0.0, 0.1, 0.3)
+    pillow(heart_pts(1.36, 0, -1.02), 0.3, brass(), y=-0.42, bulge=0.1, width=0.14)
+    facet(heart_pts(1.06, 0, -0.86, 14), -0.68, 0.3, stone('ruby', 0.4, amount=0.06), table=0.5, seed=5)
+    return objects_since(before)
+
+
+def whistle():
+    """Buddy Trainer: the whistle they all come running to."""
+    before = names()
+    b = brass()
+    ribbon = hide('#0A4F52', '#12958A', '#2CC4B0')
+    tube([(-0.98, 0.1, 0.3), (-1.3, 0.1, 0.78), (-0.9, 0.1, 1.2), (-0.3, 0.1, 1.14), (0.1, 0.1, 1.34), (0.5, 0.1, 1.2)], 0.13, ribbon,
+         taper=[1, 1, 1, 1, 1, 0.7])
+    disc(0.86, 0.86, b, x=-0.36, z=-0.4, bev=0.12)
+    ring((-0.36, -0.42, -0.4), 0.74, 0.08, pale_brass())
+    box((0.56, 0, 0.16), (1.6, 0.86, 0.6), b, bev=0.1)
+    box((1.26, 0, 0.16), (0.2, 0.96, 0.7), pale_brass(), bev=0.06)
+    box((0.28, -0.04, 0.44), (0.36, 0.7, 0.14), mat('#3A190C', rough=0.6), bev=0.02)
+    ring((-1.0, 0, 0.26), 0.2, 0.08, pale_brass())
+    set_stone(-0.36, -0.4, 0.36, 'emerald', -0.5, pale_brass(), glow=0.5)
+    return grouped(before, rad(-16), 'Z')
+
+
+# the four odd rocks: one rock, one mark each, as they look on the bench
+
+
+def field_stone():
+    """A shade darker than the relics' stone, so the mark on it stands out."""
+    return _worked('fieldstone', '#54443A', '#8E7B68', '#B8A48A', edge='#EADBC0', rough=0.62, coat=0.06, strength=0.12, scale=0.7,
+                   dirt=0.9, soot='#2C1A10', reach=6.0, lift=0.04)
+
+
+def _surface(rock_, x, z):
+    """How far forward the rock reaches at (x, z)."""
+    bpy.context.view_layer.update()
+    hit, loc, *_ = rock_.ray_cast(rock_.matrix_world.inverted() @ Vector((x, -5, z)), Vector((0, 1, 0)))
+    return (rock_.matrix_world @ loc).y if hit else 0.0
+
+
+def odd_rock(seed=6, r=1.12, mat_=None, scale=(1.08, 0.86, 0.98), at=(0, 0, 0)):
+    return rock(at, r, mat_ or field_stone(), seed=seed, rough=0.2, sub=3, scale=scale)
+
+
+def trait_armored():
+    """Iron bands and a lock."""
+    before = names()
+    rk, ir, b = odd_rock(4), iron(), brass()
+    for z, k in ((0.52, 0.0), (-0.52, 0.0)):
+        pts = []
+        for i in range(25):
+            x = -1.2 + 2.4 * i / 24
+            pts.append((x, min(-0.08, _surface(rk, x * 0.94, z)) - 0.02, z))
+        tube(pts, 0.17, ir)
+        for x in (-0.72, 0.72):
+            ball((x, _surface(rk, x, z) - 0.2, z), 0.12, b)
+        del k
+    pts = [(0, min(-0.1, _surface(rk, 0, -1.08 + 2.16 * i / 20)) - 0.05, -1.08 + 2.16 * i / 20) for i in range(21)]
+    tube(pts, 0.19, ir)
+    y = _surface(rk, 0, 0) - 0.18
+    g = names()
+    lock()
+    grouped(g, scale=0.52, move=(0, y - 0.1, 0.02))
+    return objects_since(before)
+
+
+def trait_studded():
+    """A belt of five gems."""
+    before = names()
+    rk, b = odd_rock(6), brass()
+    for x, kind, r in ((-0.88, 'emerald', 0.21), (0.88, 'emerald', 0.21), (-0.48, 'ruby', 0.27), (0.48, 'ruby', 0.27), (0.0, 'cyan', 0.34)):
+        z = -0.02 + 0.14 * x * x
+        g = names()
+        set_stone(0, 0, r, kind, 0.0, b, glow=0.55)
+        turn(objects_since(g), rad(x * 40), axis='Z')
+        transform_all(objects_since(g), Matrix.Translation((x, _surface(rk, x, z) - 0.06, z)))
+    return objects_since(before)
+
+
+def trait_twin():
+    """Two rocks grown together, light in the waist."""
+    before = names()
+    st = field_stone()
+    odd_rock(9, 0.9, st, (0.92, 0.9, 1.2), (-0.56, 0, 0.1))
+    odd_rock(13, 0.88, st, (0.92, 0.9, 1.1), (0.58, 0.02, -0.08))
+    for x, z, h, lean in ((0.0, 0.42, 0.98, 2), (-0.1, 0.42, 0.7, -30), (0.12, 0.4, 0.66, 32)):
+        shard((x, -0.2, z), h, h * 0.27, 'cyan', rad(lean))
+    tube([(0.06, -0.62, 0.5), (0.0, -0.66, 0.2), (0.05, -0.68, -0.14), (-0.01, -0.64, -0.48), (0.03, -0.44, -0.84)], 0.1,
+         enamelled('#8CF0FF', 1.2), taper=[1.2, 0.9, 1.1, 0.9, 0.4])
+    return objects_since(before)
+
+
+def trait_volatile():
+    """Swollen, with fire in the seams."""
+    before = names()
+    skin = _worked('hotrock', '#4A201A', '#8A3B28', '#B45A3A', edge='#FFB47A', rough=0.55, coat=0.15, strength=0.1, scale=0.7,
+                   dirt=0.7, soot='#220C08', reach=6.0, lift=0.05)
+    rk = odd_rock(8, 1.16, skin, (1.04, 0.9, 0.98))
+    lava, hot = enamelled('#FF6A0C', 1.0), enamelled('#FFE05A', 1.4)
+    for path in ([(0.1, 1.0), (-0.12, 0.6), (0.16, 0.22), (-0.1, -0.24), (0.14, -0.6), (-0.02, -1.0)],
+                 [(0.16, 0.22), (0.54, 0.34), (0.74, 0.08), (1.04, 0.14)], [(-0.1, -0.24), (-0.5, -0.12), (-0.7, -0.42), (-1.0, -0.4)],
+                 [(-0.12, 0.6), (-0.5, 0.52), (-0.74, 0.7)], [(0.14, -0.6), (0.5, -0.56), (0.7, -0.76)]):
+        pts = [(x, _surface(rk, x, z) - 0.0, z) for x, z in path]
+        wide = [0.5] + [1.3, 0.85, 1.2, 0.8][:len(pts) - 2] + [0.35]
+        tube(pts, 0.12, lava, smooth=False, taper=wide)
+        tube([(x, y - 0.09, z) for x, y, z in pts], 0.055, hot, smooth=False, taper=wide)
+    for x, z, s in ((0.98, 1.06, 0.3), (-1.04, 0.98, 0.22), (1.22, 0.56, 0.16)):
+        pillow(star_pts(4, s, s * 0.4, rad(90), x, z), 0.08, enamelled('#FFC83C', 1.0), y=-0.2, bulge=0.05, width=0.08, step=0.04)
+    return objects_since(before)
+
+
+def geode():
+    """An open half: warm shell, bands of agate, blue crystal inside."""
+    before = names()
+    import random
+    rnd = random.Random(4)
+    outline = [(math.cos(a) * r, math.sin(a) * r * 0.95) for a, r in
+               ((i / 20 * TAU, 1.2 * rnd.uniform(0.93, 1.05)) for i in range(20))]
+    st = old_stone()
+    extrude(outline, 0.6, st, y=0.16, bev=0.16)
+    rock((0, 0.42, 0), 1.08, st, seed=9, rough=0.14, scale=(1.04, 0.62, 0.98))
+    for k, y, col, g in ((0.84, -0.18, '#FFF0D2', 0.1), (0.76, -0.22, '#F0A24A', 0.12), (0.69, -0.26, '#FFF0D2', 0.12),
+                         (0.63, -0.3, '#0A3C6A', 0.1)):
+        extrude([(x * k, z * k) for x, z in outline], 0.08, enamelled(col, g, 0.3), y=y, bev=0.025)
+    for i in range(11):
+        a = i / 11 * TAU + 0.2
+        h = rnd.uniform(0.44, 0.62)
+        g = names()
+        shard((0, 0, 0), h, h * 0.36, 'sapphire' if i % 2 else 'cyan')
+        grouped(g, rad(90) - a + math.pi, move=(math.cos(a) * 0.76, -0.38, math.sin(a) * 0.72))
+    for x, z, h, lean in ((0.0, -0.42, 0.8, 0), (-0.24, -0.34, 0.56, -34), (0.26, -0.36, 0.54, 36)):
+        shard((x, -0.6, z), h, h * 0.3, 'cyan', rad(lean))
+    return grouped(before, rad(-16), 'Z')
+
+
+def crack():
+    """The blow that opens it: hammer above, the rock parting on blue light."""
+    before = names()
+    st = field_stone()
+    for x, seed, r in ((-0.66, 9, 0.96), (0.66, 4, 0.94)):
+        h = names()
+        rock((x, 0, -0.44), r, st, seed=seed, rough=0.22, sub=3, scale=(0.72, 0.86, 0.92))
+        turn(objects_since(h), rad(13 if x > 0 else -13), pivot=(0, 0, -1.2))
+    ball((0, 0.1, -0.5), 0.5, enamelled('#5CE4FF', 0.9), scale=(0.8, 0.5, 1.1))
+    for x, y, z, h, lean in ((-0.06, -0.3, -0.62, 0.92, -14), (0.16, -0.36, -0.66, 0.74, 18), (0.0, -0.46, -0.84, 0.6, 2)):
+        shard((x, y, z), h, h * 0.27, 'cyan', rad(lean))
+    pillow(star_pts(9, 0.62, 0.3, rad(90), 0.06, 0.4), 0.1, enamelled('#FFC23A', 0.8), y=0.2, bulge=0.04, width=0.12, step=0.05,
+           crease=30)
+    m = names()
+    mallet(iron(), brass(), walnut('z', 0.1), 'ruby', length=2.2, w=0.6, r=0.42)
+    objs = objects_since(m)
+    turn(objs, rad(16), axis='Z')
+    turn(objs, rad(-118))
+    transform_all(objs, Matrix.Translation((0.84, -0.5, 1.2)))
+    return objects_since(before)
+
+
+def star_shard():
+    """Starlight: a long star of ice in a brass orbit."""
+    before = names()
+
+    def pointed(long, short, width, depth, y, kind, seed, glow):
+        pts = []
+        for i in range(8):
+            a = i / 8 * TAU + math.pi / 2
+            r = width if i % 2 else (long if i % 4 == 0 else short)
+            pts.append((math.cos(a) * r, math.sin(a) * r))
+        verts = [(x, y, z) for x, z in pts] + [(0, y - depth, 0), (0, y + depth, 0)]
+        faces = [f for i in range(8) for f in ([i, (i + 1) % 8, 8], [(i + 1) % 8, i, 9])]
+        tones = iter([t for t in (0.95, 0.4, 0.62, 0.2, 0.5, 0.14, 0.7, 0.3) for _ in (0, 1)])
+        mesh(verts, faces, stone(kind, glow, amount=0.05), bev=0.02, bev_seg=1, seed=seed, tone=lambda k, c: next(tones, 0.4))
+
+    pointed(1.44, 1.06, 0.5, 0.42, 0.0, 'cyan', 3, 0.45)
+    g = names()
+    pointed(0.76, 0.76, 0.3, 0.3, -0.34, 'gilt', 6, 0.5)
+    grouped(g, rad(45))
+    o = names()
+    b = brass()
+    ring((0, 0, 0), 1.1, 0.075, b, rot=(0, 0, 0))
+    for a in (205, 338):
+        ball((math.cos(rad(a)) * 1.1, math.sin(rad(a)) * 1.1, 0), 0.16, pale_brass())
+    objs = objects_since(o)
+    turn(objs, rad(16), axis='X')
+    turn(objs, rad(-20))
+    return objects_since(before)
+
+
+def pin():
+    before = names()
+    pts = [(math.cos(rad(a)) * 0.86, math.sin(rad(a)) * 0.86 + 0.42) for a in range(-36, 217, 11)] + [(0, -1.34)]
+    pillow([(x * 1.0, z) for x, z in pts], 0.36, brass(), bulge=0.12, width=0.2)
+    pillow([(x * 0.8, (z - 0.3) * 0.8 + 0.3) for x, z in pts], 0.1, enamelled('#E5324A', 0.16), y=-0.28, bulge=0.2, width=0.36)
+    set_stone(0, 0.42, 0.33, 'cyan', -0.5, pale_brass(), glow=0.5)
+    return objects_since(before)
+
+
+def workshop():
+    """The house itself: walnut walls, teal roof, warm windows, a brass gable."""
+    before = names()
+    wall, b = walnut('x', 0.18), brass()
+    roof = hide('#0A5C58', '#12958A', '#2CC4B0')
+    box((0.62, 0.1, 0.72), (0.34, 0.4, 0.8), old_stone(), bev=0.04)
+    box((0.62, 0.1, 1.14), (0.46, 0.52, 0.14), b, bev=0.04)
+    for i in range(4):
+        box((0, 0, -1.02 + i * 0.29), (1.9, 1.0, 0.275), wall, bev=0.035)
+    extrude([(-1.1, -0.04), (0, 0.9), (1.1, -0.04)], 0.94, wall, y=0.02, bev=0.02)
+    pillow([(-1.42, -0.12), (0, 1.16), (1.42, -0.12), (1.24, -0.28), (0, 0.84), (-1.24, -0.28)], 1.2, roof, bulge=0.08, width=0.1,
+           crease=35)
+    for s in (-1, 1):
+        tube([(s * 1.34, -0.64, -0.2), (0, -0.64, 1.0)], 0.08, b, smooth=False)
+    ball((0, -0.64, 1.06), 0.15, pale_brass())
+    door = [(-0.32, -1.16), (0.32, -1.16), (0.32, -0.56), (0.22, -0.36), (0, -0.27), (-0.22, -0.36), (-0.32, -0.56)]
+    pillow(door, 0.1, hide('#5A1420', '#B82A3C', '#E5546A'), y=-0.54, bulge=0.07, width=0.12)
+    tube([(x, -0.6, z) for x, z in door[1:]] + [(-0.32, -0.6, -1.16)], 0.06, b, smooth=False)
+    ball((0.16, -0.72, -0.78), 0.075, pale_brass())
+    pane = enamelled('#FFD46A', 1.0)
+    for x in (-0.64, 0.64):
+        box((x, -0.52, -0.5), (0.46, 0.12, 0.5), b, bev=0.04)
+        box((x, -0.58, -0.5), (0.32, 0.06, 0.36), pane, bev=0.02)
+        box((x, -0.62, -0.5), (0.05, 0.04, 0.36), b, bev=0.01)
+    set_stone(0, 0.34, 0.2, 'cyan', -0.56, b, glow=0.5)
+    box((0, -0.1, -1.26), (2.3, 1.3, 0.16), old_stone(), bev=0.05)
+    return grouped(before, rad(-18), 'Z')
+
+
+def mastery_star():
+    """Past the last level: a notched brass plate with a star standing on it."""
+    before = names()
+    extrude(gear_pts(12, 1.26, 1.08), 0.34, brass(), bev=0.06)
+    ring((0, -0.18, 0), 0.92, 0.09, pale_brass())
+    pillow(circle(0.88), 0.08, enamelled('#0E8E84', 0.1), y=-0.16, bulge=0.06, width=0.4, step=0.08)
+    star(None, 0.72, -0.42)
+    set_stone(0, -0.03, 0.17, 'ruby', -0.76, pale_brass(), glow=0.5)
+    return objects_since(before)
+
+
+def crystal_frame(tier):
+    """How often a crystal was found: a bronze, a silver, a gold frame, each richer than the last."""
+    before = names()
+    m = (_worked('bronze', '#8A4014', '#D0703A', '#E89058', edge='#FFD0A4', metal=0.6, rough=0.3, coat=0.3, lift=0.08, strength=0,
+                 dirt=0.8, soot='#4A1C0A', reach=6.0), iron(0.2), brass())[tier - 1]
+    k = 0.96 if tier == 3 else 1.0
+    shape = [(x * 1.2 * k, z * 1.36 * k) for x, z in ngon(8, 1.0, rad(22.5))]
+    extrude(shape, 0.46, m, bev=0.08)
+    pillow([(x * 0.68, z * 0.7) for x, z in shape], 0.06, enamelled('#2A1710', 0.02, 0.5), y=-0.24, bulge=0.02, width=0.1, step=0.08)
+    tube([(x * 0.74, -0.24, z * 0.76) for x, z in shape], 0.07, pale_brass() if tier > 1 else m, cyclic=True, smooth=False)
+    shard((0, -0.36, -0.66 * k), 1.24 * k, 0.33 * k, 'cyan')
+    shard((-0.3, -0.34, -0.66 * k), 0.66 * k, 0.2, 'cyan', rad(-16))
+    shard((0.3, -0.34, -0.66 * k), 0.76 * k, 0.2, 'cyan', rad(14))
+    if tier > 1:
+        for a in (45, 135, 225, 315):
+            ball((math.cos(rad(a)) * 1.14 * k, -0.22, math.sin(rad(a)) * 1.28 * k), 0.18, pale_brass() if tier == 2 else m)
+    if tier == 3:
+        pillow([(-0.62, 1.06), (-0.34, 1.5), (0, 1.28), (0.34, 1.5), (0.62, 1.06), (0, 0.96)], 0.4, m, y=-0.1, bulge=0.1, width=0.14)
+        set_stone(0, 1.18, 0.2, 'ruby', -0.42, pale_brass(), glow=0.5)
+    return objects_since(before)

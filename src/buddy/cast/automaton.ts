@@ -2,6 +2,40 @@
 import { acting, clamp, CUSHION, easeInOut, easeOutBack, easeOutCubic, jolt, play, SEAT, span, TAU } from './_hatch';
 import { breath, FOLDED, HALF, habit, hold, partsOf, smooth, type BuddyModule } from './_kit';
 
+/** From the star's place at rest to where the picture has the head of its trail, so the star always flies on it. */
+const TAIL = 1.94;
+
+/** The beam at its foot and at its top, half its width in units. */
+const WIDE = 50;
+const NARROW = 15;
+/** A beam of light falling from the top: soft at both sides and at its beginning. */
+function beam(): HTMLCanvasElement {
+  const w = 128;
+  const h = 256;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const c = cv.getContext('2d')!;
+  const img = c.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    const v = (y + 0.5) / h;
+    const half = (NARROW + (WIDE - NARROW) * v) / WIDE;
+    // out of the dark, then a little weaker towards the floor, and gone where the pool of light lies
+    const deep = smooth(v / 0.45) * (1 - 0.35 * v) * (1 - smooth((v - 0.9) / 0.1));
+    for (let x = 0; x < w; x++) {
+      const u = Math.min(1, Math.abs(((x + 0.5) / w) * 2 - 1) / half);
+      const i = (y * w + x) * 4;
+      img.data[i] = 255;
+      img.data[i + 1] = 230;
+      img.data[i + 2] = 160;
+      // the crumb of noise keeps so long and faint a slope from showing steps
+      img.data[i + 3] = 255 * 0.34 * (1 - smooth(u)) * deep + Math.random() - 0.5;
+    }
+  }
+  c.putImageData(img, 0, 0);
+  return cv;
+}
+
 const automaton: BuddyModule = {
   id: 'automaton',
   pack: 'buddy-automaton',
@@ -35,7 +69,7 @@ const automaton: BuddyModule = {
     set('legL', 0, 0, 0.05 * breath(t, 5.6));
     set('tails', 0, 0, 0.04 * breath(t - 0.4, 2.8));
     set('star', 0, 0, t * 2.4);
-    set('trail', 0, 0, t * 2.4 - 1.55);
+    set('trail', 0, 0, t * 2.4 + TAIL);
     const p = habit(t, 10, 2.6);
     if (p >= 0) {
       // a bow to nobody
@@ -73,11 +107,7 @@ const automaton: BuddyModule = {
         set('legL', 0, 0, 0.45 * bow + 0.3 * reach);
         set('star', caught ? 0 : -4000, 0, t * 5.5);
       });
-      // made once: a cone of light from above, in units
-      const cone = s.ctx.createLinearGradient(0, -168, 0, 0);
-      cone.addColorStop(0, 'rgba(255,240,190,0)');
-      cone.addColorStop(0.22, 'rgba(255,240,190,0.36)');
-      cone.addColorStop(1, 'rgba(255,226,140,0.05)');
+      const ray = beam();
       const FLOOR = -SEAT - 9;
       /** The gores of the lantern, back ones first, and how far each leans when it is open. */
       const order = [0, 7, 1, 6, 2, 5, 3, 4] as const;
@@ -141,19 +171,18 @@ const automaton: BuddyModule = {
           const lamp = easeInOut(span(t, 2.1, 2.3));
           if (lamp > 0) {
             const was = ctx.globalAlpha;
-            ctx.globalAlpha = was * lamp * (0.9 - 0.4 * span(t, 4.0, 4.5));
-            ctx.fillStyle = cone;
-            // three thin cones in one another: a soft edge without a filter
-            for (let i = 0; i < 3; i++) {
-              const r = 44 - i * 5;
-              ctx.beginPath();
-              ctx.moveTo(-10 + i * 2, -168);
-              ctx.lineTo(10 - i * 2, -168);
-              ctx.lineTo(r, FLOOR);
-              ctx.ellipse(0, FLOOR, r, r * 0.21, 0, 0, Math.PI);
-              ctx.closePath();
-              ctx.fill();
-            }
+            // it hangs higher than any screen shows, so nobody sees where it starts
+            const high = h.stage.h / (2 * h.k) + 80;
+            ctx.globalAlpha = was * lamp * (1 - 0.45 * span(t, 4.0, 4.5));
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.drawImage(ray, -WIDE, -high, WIDE * 2, high + FLOOR + 6);
+            ctx.globalCompositeOperation = 'source-over';
+            // its pool on the boards: a round glow laid flat
+            ctx.save();
+            ctx.translate(0, FLOOR);
+            ctx.scale(1, 0.24);
+            h.shine(0, 0, 52, 0.55, 0);
+            ctx.restore();
             ctx.globalAlpha = was;
           }
           const come = easeOutCubic(span(t, 1.8, 2.12));

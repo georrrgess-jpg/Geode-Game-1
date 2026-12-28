@@ -55,7 +55,10 @@ export function cardNode<T extends HTMLElement>(node: T, skin: SkinDef, locked =
   const pic = img(skinPic(skin.id), 'vc-pic');
   // the stills travel together and may still be on their way: until then the plain mallet stands in
   if (!skinImageUrl(skin.id)) void whenStills().then(() => skinImageUrl(skin.id) && (pic.src = skinImageUrl(skin.id)));
-  face.append(el('i', 'vc-bg'), pic, img(art(`frame-${skin.rarity.toLowerCase()}`), 'vc-frame'));
+  face.append(el('i', 'vc-bg'), pic);
+  const frame = art(`frame-${skin.rarity.toLowerCase()}`);
+  // while a rarity has no rendered frame the style sheet draws one
+  face.append(frame ? img(frame, 'vc-frame') : el('i', 'vc-frame vc-rim'));
   node.append(face);
   if (!small) node.append(el('span', 'vc-name', `<b></b><small>${SKIN_RARITY[skin.rarity].label}</small>`));
   const name = node.querySelector('.vc-name b');

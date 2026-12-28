@@ -148,56 +148,16 @@ function front(ctx: Ctx, g: Geo, era: number, img: HTMLImageElement | null): voi
   ao(ctx, 0, g.bottom - 26 * s, g.W, 26 * s, 'bottom', 0.4);
 }
 
-/** The scenery steps back behind the rock: a soft dark ring of shade with a breath of light round it. */
-function rockShade(ctx: Ctx, g: Geo, light: string): void {
+/** Lamp light round the stand. The clearing behind the rock stays as deep as it was painted. */
+function lampPool(ctx: Ctx, g: Geo): void {
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 0, g.W, g.backY);
+  ctx.rect(0, g.backY, g.W, g.H - g.backY);
   ctx.clip();
   ctx.globalCompositeOperation = 'screen';
-  glow(ctx, g.cx, g.gy - g.r * 0.2, g.r * 2.3, light, 0.16);
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.translate(g.cx, g.gy + g.r * 0.05);
-  const v = ctx.createRadialGradient(0, 0, g.r * 0.5, 0, 0, g.r * 1.75);
-  v.addColorStop(0, 'rgba(26,18,40,0.58)');
-  v.addColorStop(0.5, 'rgba(30,20,44,0.46)');
-  v.addColorStop(0.75, 'rgba(34,24,48,0.18)');
-  v.addColorStop(1, 'rgba(40,28,50,0)');
-  ctx.fillStyle = v;
-  ctx.fillRect(-g.r * 1.75, -g.r * 1.75, g.r * 3.5, g.r * 3.5);
-  ctx.restore();
-}
-
-/** The lamp's beam: soft shafts from the upper left that end in a pool round the stand. */
-function lampBeam(ctx: Ctx, g: Geo, light: string): void {
-  const { cx, r } = g;
-  const y0 = g.top - r * 0.2;
-  const y1 = g.benchY + r * 0.2;
-  const x0 = cx - r * 1.5;
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  // many thin layers: the edges of the beam stay soft
-  for (let i = 0; i < 12; i++) {
-    const k = 1 - i / 12;
-    const w0 = 0.42 * k;
-    const w1 = 1.35 * k;
-    const a = 0.034;
-    const fall = ctx.createLinearGradient(x0, y0, cx, y1);
-    fall.addColorStop(0, `rgba(${light},${a * 1.7})`);
-    fall.addColorStop(0.7, `rgba(${light},${a})`);
-    fall.addColorStop(1, `rgba(${light},0)`);
-    ctx.beginPath();
-    ctx.moveTo(x0 - r * w0, y0);
-    ctx.lineTo(x0 + r * w0, y0);
-    ctx.lineTo(cx + r * w1, y1);
-    ctx.lineTo(cx - r * w1, y1);
-    ctx.closePath();
-    ctx.fillStyle = fall;
-    ctx.fill();
-  }
-  ctx.translate(cx - r * 0.1, g.benchY + r * 0.08);
+  ctx.translate(g.cx - g.r * 0.1, g.benchY + g.r * 0.08);
   ctx.scale(1, 0.3);
-  glow(ctx, 0, 0, r * 1.9, '255,206,128', 0.4);
+  glow(ctx, 0, 0, g.r * 1.9, '255,206,128', 0.4);
   ctx.restore();
 }
 
@@ -215,15 +175,12 @@ export function benchSteps(ctx: Ctx, g: Geo, era: number, out: Outdoors | null =
   return [
     () => {
       // It stands on the ground there: shade gathers behind it.
-      if (out) {
-        rockShade(ctx, g, out.light);
-        ao(ctx, 0, g.backY - 20 * g.s, g.W, 20 * g.s, 'bottom', 0.5);
-      }
+      if (out) ao(ctx, 0, g.backY - 20 * g.s, g.W, 20 * g.s, 'bottom', 0.5);
       benchTop(ctx, g, era, art(`bench-${era}`), light);
     },
     () => {
       plinth(ctx, g, era, light);
-      if (light) lampBeam(ctx, g, '255,216,146');
+      if (light) lampPool(ctx, g);
       // Where the geode rests.
       shadow(ctx, g.cx + g.r * 0.08, g.gy + g.r * 0.9, g.r * 0.95, g.r * 0.17, 0.45);
       shadow(ctx, g.cx, g.gy + g.r * 0.86, g.r * 0.68, g.r * 0.09, 0.55);

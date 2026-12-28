@@ -2,7 +2,7 @@
 - `basalt` is in: sheet, meta, poses, arena with glow. Fit and arena rules as for the Furnace (see furnace-art.md).
 - Pillars: draw `pillarLit` with the very same numbers right after `pillar` while it stands and will fall (alpha up over the first 0.2 s); `stump` where it broke, `dust` where it landed (its middle is its joint). All three are props.
 - Pointing: cells `pointL`, `pointR` (one finger) in the slots handL, handR. For the marching order: pose windL or windR with the cell on, off again afterwards. Open hands are `handL`, `handR`.
-- `heart` is his core on its own small base, for the end. `crook` (one column on his head) and `nest` (on its own pillar) stay when all plates are gone.
+- `heart` is his core on its own small base, for the end. `crook` (one column on his head) stays when all plates are gone. The nest and the right chain are baked into `body` (limit of 32 pictures a frame). `armRestL/R` are the forearms again, on a layer behind the body, for idleB only.
 - The right limbs wear the left pictures, turned over with sx -1 in the poses: a new pose must go through `pose()` in basalt.ts.
 - Windup arms turn the forearm the other way round (-352 instead of 8 degrees): the fist goes up close to the body and is not cut at 390 px. The Furnace's arms still swing out of the screen on the way; the same trick helps him.
 - Seen in the pipeline: a cell with the name of a slot is lost when packing. The Furnace's open hands (`handL`, `handR`) are missing from his CELLS for that reason; render them as `flatL`, `flatR` and add the names after packing, as ALIAS does in art/titan_basalt.py.
