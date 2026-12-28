@@ -43,8 +43,8 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
       const full = share >= 1;
       const percent = Math.floor(share * 100);
       // the last stretch is about saving: what the purse is short says it better
-      const words = !full && share >= 0.95 ? `${name}: ${formatNum(cost - s.coins)} to go` : `${name} ${percent}%`;
-      const key = `${words}|${full}`;
+      const words = !full && share >= 0.95 ? `${name}: ${formatNum(cost - s.coins)} to go` : name;
+      const key = `${words}|${percent}`;
       if (key === said) return;
       said = key;
       setClass(node, 'is-full', full);

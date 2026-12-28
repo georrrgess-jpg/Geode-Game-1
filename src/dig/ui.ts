@@ -400,10 +400,12 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       setText(seekTitle, title);
       setText(seekText, eye || text);
     } else {
-      setText(seekTitle, prize ? 'The stairs are under it' : found ? 'The way out is opening' : 'Then bank it or go deeper');
+      setText(seekTitle, prize ? 'The stairs are under it' : found ? 'The way out is opening' : 'At the stairs: keep it or go deeper');
       setText(seekText, `A cave-in takes ${Math.round((1 - v.keptShare) * 100)}% of the haul`);
     }
     setClass(seek, 'is-risk', !!boss && tone === 'is-risk');
+    // with nothing found there is nothing to keep or to lose
+    setClass(seek, 'is-early', !boss && !found && !haulHtml(run.haul));
     fx.calm(!!step || tone === 'is-risk');
     setText(goalTitle, title);
     setText(goalText, text);

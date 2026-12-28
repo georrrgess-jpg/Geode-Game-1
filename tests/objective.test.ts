@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { getTier } from '../src/data/catalog';
 import { FIRST_DONE, firstGoal, LADDER, NEW_GAME, onBoard, SHOW_ALL } from '../src/game/firstGoals';
-import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, fullRow, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
+import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, fullRow, GOAL_REST, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
 import { questsFor } from '../src/pass/data';
 import type { SaveState } from '../src/shared/types';
 import { crack, setup, T0 } from './harness';
@@ -32,6 +32,20 @@ describe('the goal bar', () => {
     expect(held).toBeGreaterThan(BORROW - 0.2);
     expect(held).toBeLessThanOrEqual(BORROW + 0.2);
     expect(bar.pick([{ ...titan, id: 'titan-3-1' }, goal], 0.1)!.id).toBe('titan-3-1');
+  });
+
+  it('gives the goal its time between two pieces of news', () => {
+    const bar = createBarPicker();
+    const all = [{ id: 'titan-2-1', rank: RANK.place + 5 }, { id: 'level-9', rank: RANK.prize }, goal];
+    const seen: string[] = [];
+    for (let i = 0; i < 600; i++) seen.push(bar.pick(all, 0.1)!.id);
+    expect(seen[0]).toBe('titan-2-1');
+    const between = seen.indexOf('level-9') - seen.lastIndexOf('titan-2-1');
+    expect(between).toBeGreaterThan(GOAL_REST * 10 - 5);
+    expect(seen.slice(0, 40).every((id) => id === 'titan-2-1')).toBe(true);
+    // a place that can be paid for and a new piece of the game do not wait
+    expect(bar.pick([...all, { id: 'new-dig', rank: RANK.news }], 0.1)!.id).toBe('new-dig');
+    expect(bar.pick([...all, { id: 'place-4', rank: RANK.place }], 0.1)!.id).toBe('place-4');
   });
 
   it('keeps an egg that is ready up until it is hatched', () => {
