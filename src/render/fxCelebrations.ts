@@ -6,7 +6,7 @@
 import { STREAK_STEPS } from '../game/streak';
 import { getCrystal, getHammer, getTier, TIERS } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
-import {
+import { ARTISAN_MAX,
   GOLDEN_MULT, RARITY_MULT, SPAWN_TIME, streakMult,
 } from '../game/balance';
 import { BANNER_HEIGHT, BANNER_TOP, NEWS_HEIGHT, SIDE_WIDTH, type Stage } from '../shared/layout';
@@ -672,7 +672,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
       const name = e.id === 'standard' ? 'Trusty Hammer' : getHammer(e.id).name;
       const accent = e.id === 'standard' ? '#FFC22E' : getHammer(e.id).accent;
       vfx.banner.show({
-        icon: 'hammer', title: `HAMMER MASTERY ${e.level}`, sub: `${name}: +${e.level * 2}% coins`,
+        icon: 'hammer', title: `HAMMER NOTCH ${e.level}`, sub: `${name}: +${e.level * 2}% coins`,
         color: '#E8892B', deep: '#6B2A0A',
       });
       const h = s.hammerHead();
@@ -689,7 +689,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
     }
     case 'mastery-star': {
       vfx.banner.show({
-        key: 'mastery', icon: 'star', title: `MASTERY STAR ${e.stars}`, sub: `+${e.stars}% coins, forever`,
+        key: 'mastery', icon: 'star', title: `MASTER LEVEL ${ARTISAN_MAX + e.stars}`, sub: `+${e.stars}% coins, forever`,
         color: '#D94F5C', deep: '#6E1426',
       });
       ascend(s, x, '#FFB7A8', 3);
@@ -702,7 +702,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
     case 'crystal-star': {
       const metal = STAR_METAL[Math.min(3, Math.max(1, e.stars)) - 1]!;
       vfx.banner.show({
-        icon: 'crystal', title: `${metal.name.toUpperCase()} STAR`, sub: `${getCrystal(e.crystalId).name}: +0.1% coins`,
+        icon: 'crystal', title: `${metal.name.toUpperCase()} FRAME`, sub: `${getCrystal(e.crystalId).name}: +0.1% coins`,
         color: metal.color, deep: metal.deep,
       });
       for (let i = 0; i < e.stars; i++) {

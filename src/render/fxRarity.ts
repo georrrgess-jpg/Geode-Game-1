@@ -352,8 +352,11 @@ export const twinFind: FindPainter = {
 
 // ---------- the frame of outlines ----------
 
-/** Seconds before the burst in which only the outlines of rock and hammer are seen. */
-const OUTLINE_FOR = 0.06;
+/** Seconds in which the stage sinks into the dark and the outlines light up, and in which the burst carries them off. */
+const OUTLINE_IN = 0.2;
+const OUTLINE_OUT = 0.16;
+/** Dim, never black: a black stage looks like a fault. */
+const OUTLINE_DARK = 0.6;
 const OUTLINE_PX = 420;
 const outlines = new Map<string, HTMLCanvasElement>();
 
@@ -404,25 +407,30 @@ const toolLine = (key: string, length: number, draw: (c: Ctx, x: number, y: numb
 
 /** Is this the instant of outlines? Reduced motion goes without it. */
 export const outlined = (r: Reveal, t: number, calm: boolean): boolean =>
-  !calm && !r.miss && gradeOf(r) === 'MYTHIC' && !r.radiant && r.hold > 0.3 && t >= r.hold - OUTLINE_FOR && t < r.hold;
+  !calm && !r.miss && gradeOf(r) === 'MYTHIC' && !r.radiant && r.hold > 0.3 && t >= r.hold - OUTLINE_IN && t < r.hold + OUTLINE_OUT;
 
 /**
- * One breath before a Mythic: the stage is black, and the rock and the hammer are nothing but a line of
- * light. `draw` paints the hammer upright with its grip at (x, y); `key` says which one it is.
+ * One breath before a Mythic: the room sinks into the dark while a line of light grows round the rock and
+ * the hammer, and the burst throws the rock's line outwards. `since` is seconds from the burst (negative before). `draw` paints the hammer upright with its grip at (x, y); `key` says which one it is.
  */
 export function drawOutlines(
   ctx: Ctx, stage: Stage, width: number, o: GeodeDrawOptions, lift: number, hammer: { x: number; y: number; angle: number }, length: number,
-  key: string, draw: (c: Ctx, x: number, y: number) => void,
+  key: string, since: number, draw: (c: Ctx, x: number, y: number) => void,
 ): void {
+  const out = clamp(since / OUTLINE_OUT, 0, 1);
+  const come = clamp(1 + since / OUTLINE_IN, 0, 1);
+  const k = come * come * (3 - 2 * come) * (1 - out);
   const base = ctx.globalAlpha;
   ctx.save();
   ctx.fillStyle = '#080304';
-  ctx.globalAlpha = base * 0.94;
+  ctx.globalAlpha = base * OUTLINE_DARK * k * (1 - out) * (1 - out); // the dark is gone before the line is
   ctx.fillRect(-30, stage.y - 30, width + 60, stage.h + 60);
-  ctx.globalAlpha = base;
+  ctx.globalAlpha = base * k;
   ctx.save();
   ctx.translate(0, -lift);
   onRock(ctx, o);
+  const grow = 1 + 0.45 * easeOutCubic(out);
+  ctx.scale(grow, grow);
   ctx.drawImage(rockLine(o), -BOX_X * o.r, -BOX_TOP * o.r, BOX_W * o.r, BOX_W * o.r);
   ctx.restore();
   ctx.translate(hammer.x, hammer.y);
