@@ -9,6 +9,7 @@ import { preloadSprites, sprite, spriteUrl } from '../render/sprites';
 import { holdTone, speaks } from '../audio/speaks';
 import type { GeodeDebug, Reward, UiSound } from '../shared/types';
 import { animate, burst, button as press, el, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
+import { placeEggIcon, spriteHtml } from '../ui/art';
 import { coinIcon } from '../ui/icons';
 import { button, page } from '../ui/kit';
 import { formatNum } from '../shared/theme';
@@ -86,7 +87,6 @@ function medalHtml(tier: number, rank: TitanRank): string {
   return `<span class="tt-medal r${rank}${rank === 3 && url ? ' is-cup' : ''}">${pic}${rank === 3 && url ? '' : `<em>${ROMAN[rank]}</em>`}</span>`;
 }
 
-const EGG = '<svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4c9 0 15 12 15 21 0 11-6 18-15 18S9 36 9 25C9 16 15 4 24 4z" fill="#c98f4e" stroke="#2a130c" stroke-width="3"/><path d="M13 20c3-8 7-13 11-13 1 6-3 13-11 13z" fill="#ffe9b0"/><path d="M15 30l6-6 5 5 6-8 5 5c0 9-5 14-13 14-5 0-8-4-9-10z" fill="#2cc4b0"/><path d="M21 24l5 5-2 11-5-9z" fill="#c9fff2"/></svg>';
 const HAND = '<svg viewBox="0 0 48 56" aria-hidden="true"><path d="M17 5c3 0 5 2 5 5v15l3-1c2-.6 4 .4 5 2 2-1 5 0 6 2 3-1 6 1 6 4v9c0 9-6 13-13 13-8 0-12-3-16-10L6 32c-1.500-3 .5-5 3-5 1.500 0 2.500.8 3 1.500V10c0-3 2-5 5-5z"/></svg>';
 
 export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScreen {
@@ -290,12 +290,12 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     });
     if (!first) return list;
     // the feat of the Furnace lays an egg of its own (buddy/eggs.ts)
-    if (tier === FEAT_TITAN && r === 1 && !engine.state().buddies.owned.emberpup) list.push(tile(EGG, 'Rare egg'));
+    if (tier === FEAT_TITAN && r === 1 && !engine.state().buddies.owned.emberpup) list.push(tile(spriteHtml('nest/egg_legendary', 'ico', placeEggIcon()), 'Rare egg'));
     if (prize.coinBonus) list.push(tile(coinIcon(), `+${Math.round(prize.coinBonus * 100)}% pay`, 'is-bonus'));
     if (prize.trophy) {
       const url = spriteUrl(`titan/trophy-${tier}`);
       list.push(tile(url ? `<span class="tt-cup" style="background-image:url('${url}')"></span>` : '', 'Trophy', 'is-trophy'));
-      list.push(tile(EGG, 'Place egg'));
+      list.push(tile(placeEggIcon(), 'Place egg'));
     }
     return list;
   }

@@ -3,7 +3,7 @@
  * The scenes (level.ts, place.ts, chapter.ts, prestige.ts) paint what stands on the rug; celebrate.ts shows them.
  */
 import { ROOM } from '../../render/hammerSheets';
-import { sprite } from '../../render/sprites';
+import { hasSprite, sprite } from '../../render/sprites';
 import type { UiSound } from '../../shared/types';
 import { clamp01, easeOut } from '../art';
 import type { Painter } from '../dom';
@@ -16,6 +16,8 @@ export interface BigScene {
   kicker: string;
   title: string;
   lines: string[];
+  /** Markup of its own between the lines and the chips. */
+  extra?: string;
   chips: RewardChip[];
   hue: string;
   /** Seconds until the thing that matters is there. */
@@ -59,7 +61,7 @@ export function paintHall(
     const wide = Math.max(2 * Math.max(x, w - x), (floor / RUG_Y) * 0.75, (Math.min(h - floor, r * 1.25) / (1 - RUG_Y)) * 0.75);
     const high = wide / 0.75;
     ctx.drawImage(room, x - wide * RUG_X, floor - high * RUG_Y, wide, high);
-  } else {
+  } else if (!hasSprite(ROOM.room)) {
     ctx.drawImage(baked('hall-plain', 64, 128, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 128);
       g.addColorStop(0, '#2A1710');
@@ -121,14 +123,7 @@ const ANVIL_TOP = 0.18;
 export function anvil(ctx: Ctx, x: number, top: number, wide: number): void {
   const high = wide / 2;
   const img = sprite(ROOM.stand);
-  if (img) {
-    ctx.drawImage(img, x - wide / 2, top - high * ANVIL_TOP, wide, high);
-    return;
-  }
-  ctx.fillStyle = '#6B3A1C';
-  ctx.fillRect(x - wide * 0.28, top + high * 0.3, wide * 0.56, high * 0.36);
-  ctx.fillStyle = '#C9D3D8';
-  ctx.fillRect(x - wide * 0.18, top, wide * 0.36, high * 0.3);
+  if (img) ctx.drawImage(img, x - wide / 2, top - high * ANVIL_TOP, wide, high);
 }
 
 export { clamp01, easeOut };

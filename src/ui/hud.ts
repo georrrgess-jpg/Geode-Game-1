@@ -1,12 +1,14 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
-import { onBoard } from '../game/firstGoals';
+import { firstGoal, onBoard } from '../game/firstGoals';
+import { pipEggIcon, placeEggIcon } from './art';
+import { claimPip } from './goalNow';
 import { STREAK_STEPS } from '../game/streak';
 import './chrome.css';
 import { getCrystal, getTier } from '../data/catalog';
 import { createDigScreen } from '../dig/ui';
 import { createDigEntry } from '../dig/uiEntry';
 import { createTitanUi } from '../titan/uiEntry';
-import { arrivalTip, createTravel } from './travel';
+import { createTravel } from './travel';
 import { setWornSkin } from '../vault/skinArt';
 import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
@@ -29,7 +31,7 @@ import { reducedMotion, animate,
 import { installPass } from '../pass/ui';
 import { createDrawers, type DrawerKind, type OpenOptions } from './drawers';
 import {
-  buddyIcon, coinIcon, flameIcon, gearIcon, gemIcon, hammerIcon, installIconDefs, keyIcon, lanternIcon, starIcon, trophyIcon, boostIcon,
+  coinIcon, flameIcon, gearIcon, gemIcon, hammerIcon, installIconDefs, keyIcon, lanternIcon, starIcon, trophyIcon, boostIcon,
 } from './icons';
 import { createNest } from './nest';
 import { createNextStrip } from './nextStrip';
@@ -199,6 +201,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     act(kind, from, slot) {
       if (kind === 'claim') claimGoal(from, slot);
       else if (kind === 'level') {
+        const egg = firstGoal(engine.state())?.id === 'pip' ? claimPip(engine) : null;
+        if (egg) return rewards.granted(egg.title, egg.got);
         const level = engine.levelRoad().claimable[0];
         const got = level === undefined ? null : engine.claimLevel(level);
         if (got) rewards.granted(`Level ${level} reward`, got);
@@ -294,7 +298,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     open: () => { used('dig'); digScreen.show(); },
     news: (title, text) => { if (onBoard(engine.state(), 'dig')) icoToast('dig', lanternIcon(), title, text); },
   });
-  const nest = createNest(ui, () => open('buddies', {}, false), (title, text) => icoToast('nest', buddyIcon(), title, text));
+  const nest = createNest(ui, () => open('buddies', {}, false), (title, text) => icoToast('nest', pipEggIcon(), title, text));
   stageLayer.append(digEntry.node, nest.node);
   // a picture that cannot be fetched leaves its place empty, never the browser's broken frame
   root.addEventListener('error', (ev) => {
@@ -324,11 +328,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   });
 
   const travel = createTravel(ui, {
-    busy: () => celebrations.active || rewards.active || digScreen.open || titanScreen.open || vaultScreen.open,
+    busy: () => celebrations.active || rewards.active || digScreen.open || titanScreen.open || vaultScreen.open || titleShown(),
     closeSheets: () => drawers.close(),
     rock: () => stageNow().geode,
     insets: () => ({ safeTop: topbar.offsetHeight, safeBottom: dock.node.offsetHeight }),
   });
+  travel.resume();
 
   // tests open every pop-up by name; the hook itself was put up by the engine
   if (window.__GEODE_DEBUG__) Object.assign(window.__GEODE_DEBUG__, { forceReveal, forceGranted: rewards.granted, forceDaily: rewards.daily });
@@ -717,7 +722,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     setClass(vaultEntry.node, 'is-asked', vault);
   }
 
-  const titleUp = (): boolean => travel.active || !!root.parentElement?.querySelector('[data-testid="title-screen"]');
+  const titleShown = (): boolean => !!root.parentElement?.querySelector('[data-testid="title-screen"]');
+  const titleUp = (): boolean => travel.active || titleShown();
 
   /** Popups take turns, and never interrupt a strike, a choice, fever, the title or the tutorial. */
   function popups(dt: number, view: RenderView): void {
@@ -807,7 +813,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (!welcomed && sessionAge < 10) {
       welcomed = true;
       greeting = WELCOME_SECONDS;
-      toast('eggs', `<span class="toast-ico">${buddyIcon()}</span>`, 'Welcome back!', `${eggsLaid === 1 ? 'An egg waits' : `${eggsLaid} eggs wait`} in the nest`, {
+      toast('eggs', `<span class="toast-ico">${placeEggIcon()}</span>`, 'Welcome back!', `${eggsLaid === 1 ? 'An egg waits' : `${eggsLaid} eggs wait`} in the nest`, {
         // it may have to wait for the title or another line
         shown: () => { greeting = WELCOME_SECONDS; },
       }, WELCOME_SECONDS);
@@ -896,8 +902,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         if (!inMenu && !fromReward) dock.show.prize(e.kind);
         break;
       case 'unlock-tier':
-        // the journey there comes first, then what the place brings; a place seen before (prestige) needs no card
-        if (!engine.state().tips.includes(arrivalTip(e.tier))) celebrations.push({ kind: 'tier', tier: e.tier }, true);
+        // the journey there tells what the place brings: one show, no card after it
+        travel.bought(e.tier);
         break;
       case 'select-tier':
         pop(banner, 1.12);
@@ -1055,6 +1061,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         dailyPending = false;
         greeting = 0;
         travel.cancel();
+        travel.resume();
         newcomer = engine.state().tutorial < TUTORIAL_DONE;
         sessionAge = 0;
         objective.reset();

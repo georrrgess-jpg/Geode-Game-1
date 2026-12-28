@@ -48,7 +48,8 @@
 .hs-rack li { position: relative; min-width: 0; }
 /* the notch lies 74 of the picture's 1080 parts above its lower edge */
 #hud .hs-cell { --foot: 6.85cqw; position: absolute; inset: 0; display: block; width: 100%; min-height: 0; padding: 0; background: none; }
-.hs-cell::before { content: ''; position: absolute; left: 14%; right: 14%; top: 6%; bottom: calc(var(--foot) - 4px); border-radius: 60px 60px 4px 4px; background: radial-gradient(80% 70% at 50% 45%, #ffe48c, #f7a72c 52%, #b9600f); opacity: 0; transition: opacity 0.16s; }
+/* chosen: a lamp shines into the niche; its felt and its brass stay as they are */
+.hs-cell::before { content: ''; position: absolute; left: 12%; right: 12%; top: 6%; bottom: var(--foot); border-radius: 50cqw 50cqw 0 0; background: radial-gradient(64% 56% at 50% 45%, rgba(255, 235, 204, 0.8), rgba(255, 206, 128, 0.36) 48%, rgba(255, 190, 90, 0)); opacity: 0; transition: opacity 0.16s; }
 .hs-cell.is-selected::before { opacity: 1; }
 .hs-peg { position: relative; display: block; }
 .hs-cell .hs-peg { position: absolute; z-index: 1; left: 0; right: 0; bottom: var(--foot); height: calc(100% - var(--foot) - 5px); transition: transform 0.18s var(--ease-land); }
@@ -60,8 +61,8 @@
 /* what it costs, on the front of the ledge */
 .hs-tag { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 3px; height: 5.4cqw; color: var(--cream); font-family: var(--display); font-size: var(--t13); line-height: 1; white-space: nowrap; text-shadow: var(--outline-sm); }
 .hs-tag .ico { width: 15px; height: 15px; }
-/* in the hand: a green ring round the niche and a tick */
-.hs-cell::after { content: ''; position: absolute; left: 11%; right: 11%; top: 3px; bottom: calc(var(--foot) - 6px); border: 3px solid #35dc7c; border-radius: 60px 60px 8px 8px; box-shadow: 0 0 0 1.5px var(--line), inset 0 0 0 1.5px var(--line); opacity: 0; }
+/* in the hand: a ring of bright brass round the niche, and a tick on the ledge */
+.hs-cell::after { content: ''; position: absolute; left: 11%; right: 11%; top: 3px; bottom: var(--foot); border: solid #ffd873; border-width: 3px 3px 0; border-radius: 50cqw 50cqw 0 0; box-shadow: 0 0 9px 2px rgba(255, 200, 90, 0.55), inset 0 0 0 1px rgba(122, 71, 8, 0.7); opacity: 0; }
 .hs-cell.is-held::after { opacity: 1; }
 .hs-flag { position: absolute; left: 50%; bottom: 3px; width: 20px; height: 20px; margin-left: -10px; opacity: 0; }
 .hs-cell.is-held .hs-flag { opacity: 1; }

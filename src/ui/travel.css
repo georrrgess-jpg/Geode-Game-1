@@ -1,7 +1,7 @@
 /* Getting there: the flight into a new place and the swoosh of every later trip. Transform and opacity only.
-   The beats are the ones in travel.ts: cover 710, name 955, drop 1330, land 1580, back 1840, end 2140. */
+   The beats are the ones in travel.ts: cover 710, name 955, drop 1330, land 1580, tell 1700 (or a tap: .is-quick). */
 .tv { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; color: var(--cream); contain: strict; }
-.tv.is-first:not(.is-calm):not(.is-over) { pointer-events: auto; }
+.tv.is-first:not(.is-over) { pointer-events: auto; }
 .tv i, .tv-isle, .tv-air { position: absolute; }
 
 /* the interface lifts off, and comes back with a small bounce */
@@ -57,7 +57,7 @@
 @keyframes tv-bank { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------------------------------------------------------------- the name */
-.tv-name { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--roof, 240px) + 6px); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding: 8px 14px; text-align: center; transition: opacity 0.26s, transform 0.3s ease-in; }
+.tv-name { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--roof, 240px) + 6px); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding: 8px 14px; text-align: center; transition: opacity 0.16s, transform 0.2s ease-in; }
 .is-mid > .tv-name { height: 78%; justify-content: center; }
 .tv-name small { position: relative; padding: 3px 14px 4px; border-radius: 14px; background: linear-gradient(180deg, #fff3c0, #ffc53d); box-shadow: 0 0 0 2px var(--ink), 0 3px 0 2px rgba(20, 8, 0, 0.45); color: var(--ink); font-weight: 900; font-size: 13px; line-height: 1.1; animation: tv-rise 0.243s 1.102s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 .tv-name h2 { position: relative; margin: 0; font: 400 clamp(31px, 11.4cqw, 62px)/0.98 var(--display); text-wrap: balance; color: #fff; -webkit-text-stroke: 9px var(--ink); paint-order: stroke fill; filter: drop-shadow(0 5px 0 rgba(20, 8, 0, 0.55)); animation: tv-stamp 0.34s 0.94s both; }
@@ -67,6 +67,19 @@
 @keyframes tv-stamp { 0% { opacity: 0; transform: scale(2.5) rotate(-7deg); } 45% { opacity: 1; transform: scale(0.92) rotate(1.4deg); } 68% { transform: scale(1.05) rotate(-0.6deg); } 100% { opacity: 1; transform: none; } }
 @keyframes tv-rise { from { opacity: 0; transform: translateY(14px) scale(0.7); } to { opacity: 1; transform: none; } }
 .tv.is-over > .tv-name { opacity: 0; transform: translateY(-22px); }
+
+/* what the place brings: the tiles of a reward page (kit.css), laid on the cloud where the board will be */
+.tv-facts { position: absolute; left: 0; right: 0; top: calc(100% - var(--bank-bottom, 240px) + 44px); bottom: 58px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 124px); align-content: center; max-width: none; padding: 0 12px; box-sizing: border-box; transition: opacity 0.16s, transform 0.2s ease-in; }
+.tv-facts .rf-chip { text-align: center; box-shadow: 0 0 0 2px var(--ink), 0 5px 0 1px rgba(20, 8, 2, 0.5); animation: none; opacity: 0; }
+.tv-facts .rf-chip b { font-size: 13px; }
+.tv-facts .rf-chip > i { position: static; width: 44px; height: 44px; }
+.is-told .tv-facts .rf-chip { animation: tv-rise 0.26s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.is-told .tv-facts .rf-chip:nth-child(2) { animation-delay: 0.08s; }
+.is-told .tv-facts .rf-chip:nth-child(3) { animation-delay: 0.16s; }
+.tv.is-over > .tv-facts { opacity: 0; transform: translateY(22px); }
+/* tapped on the way: straight to the name and the tiles */
+.is-quick :is(.tv-air, .tv-fog, .tv-wall, .tv-cloud) { display: none; }
+.tv.is-quick :is(.tv-name > *, .tv-bank) { animation-delay: 0s; }
 
 /* dust where the first rock lands */
 .tv-dust { position: absolute; left: var(--rock-x, 50%); top: var(--floor, 60%); width: 0; height: 0; }
@@ -83,7 +96,7 @@
 .tv-dust i:nth-child(8) { --dx: 42px; --dy: -22px; }
 
 .tv-skip { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; padding: 7px 16px 8px; border-radius: 17px; background: rgba(20, 10, 6, 0.72); color: var(--cream); font-size: 13px; font-weight: 900; line-height: 1.1; white-space: nowrap; transition: opacity 0.14s; animation: tv-rise 0.3s 0.3s both; }
-.tv.is-over > .tv-skip { opacity: 0; }
+.tv.is-over > .tv-skip { opacity: 0; animation: none; }
 
 /* ---------------------------------------------------------------- the swoosh */
 .tv.is-swoosh { z-index: 7; }
@@ -98,16 +111,22 @@
 .tv.is-swoosh .c4 { --ty: 80%; --lag: 4cqw; }
 .tv.is-swoosh .c5 { --ty: 97%; --lag: 34cqw; }
 
-/* ---------------------------------------------------------------- calm motion: one 0.4 s fade and the name */
+/* ---------------------------------------------------------------- calm motion: one 0.4 s fade; an arrival is a still page before it */
 .tv.is-calm { z-index: 7; }
 .tv.is-calm .tv-veil { inset: 0; background: linear-gradient(180deg, var(--sky), #f3fbff); }
 @media (prefers-reduced-motion: reduce) {
-  #hud .tv.is-calm .tv-veil, #hud .tv.is-calm > .tv-name { transition: opacity 0.4s linear !important; transform: none; }
-  #hud .tv.is-calm.is-open .tv-veil, #hud .tv.is-calm.is-over > .tv-name { opacity: 0; }
+  #hud .tv.is-calm > * { transition: opacity 0.4s linear !important; transform: none; animation: none; }
+  #hud .tv.is-calm .rf-chip { animation: none; opacity: 1; }
+  #hud .tv.is-calm.is-over > * { opacity: 0; }
 }
 
 @container shell (max-height: 600px) {
   .tv-name { padding-top: 4px; gap: 2px; }
   .tv-name h2 { font-size: clamp(26px, 9.4cqw, 44px); }
   .tv-skip { bottom: 10px; }
+  .tv-facts .rf-chip > i { width: 34px; height: 34px; }
+}
+@container shell (max-height: 460px) {
+  .tv-facts { top: auto; bottom: 46px; grid-auto-columns: minmax(0, 190px); }
+  .tv-facts .rf-chip { flex-direction: row; max-width: none; text-align: left; }
 }

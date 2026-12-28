@@ -14,6 +14,7 @@ import {
   checkIcon, chestIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon, hammersIcon, lanternIcon, mapIcon, starIcon, streakIcon,
   trophyIcon,
 } from '../ui/icons';
+import { basePicture, type PrizeArt, prizePicture } from '../ui/journeyArt';
 import { button as kitButton } from '../ui/kit';
 import { RANK, urgent, type UrgentEntry } from '../ui/objective';
 import { rewardTile } from '../ui/text';
@@ -67,8 +68,19 @@ function use(r: Reward): string {
 }
 const nameOf = (r: Reward): string => (r.kind === 'boost' ? 'Double coins' : rewardLabel(r));
 
-/** Room a tile takes on the shelf; pass.css has the same number. */
+/** The picture of a prize, the same one that stands on the level road. */
+const ART: Partial<Record<Reward['kind'], PrizeArt>> = {
+  coins: 'coins', gems: 'gems', keys: 'key', boost: 'double', fever: 'fever', skin: 'skin', egg: 'egg', power: 'power', fortune: 'fortune', buddy: 'buddy',
+};
+function prize(r: Reward): HTMLElement {
+  const skin = r.kind === 'skin' ? skinById(r.skin ?? '') : undefined;
+  const art = r.kind === 'chest' ? (r.amount > 1 ? 'chests' : 'chest') : ART[r.kind] ?? 'gems';
+  return prizePicture(art, 'ps-art', skin && `skins/stills_${skin.id}`);
+}
+
+/** Room a tile takes on the shelf, and before the first one; pass.css has the same numbers. */
 const STEP = 104;
+const LEAD = 16;
 /** Tiles that exist at one time on a phone. */
 const TILES = 7;
 /** The shelf is at least this long, and goes on ten at a time for those who come further. */
@@ -112,8 +124,10 @@ export function passPart(ctx: SheetContext, haul: (title: string, rewards: reado
   const track = el('div', 'ps-track');
   const rail = el('ol', 'ps-rail');
   track.appendChild(rail);
-  shelf.append(el('i', 'ps-plank'), track);
-  const chosen = el('div', 'ps-chosen', '<span class="ps-stand"><span class="ps-prize"></span></span><div><h4></h4><p></p></div>', 'pass-chosen');
+  shelf.append(spriteImg('gift/shelf', 'ps-plank'), track);
+  const chosen = el('div', 'ps-chosen', '<span class="ps-stand"></span><div><h4></h4><p></p></div>', 'pass-chosen');
+  const chosenPic = el('span', 'ps-prize');
+  chosen.querySelector('.ps-stand')!.append(basePicture('pedestal'), chosenPic);
   const main = el('div', 'ps-main');
   main.append(shelf);
   const side = el('div', 'ps-side');
@@ -126,7 +140,6 @@ export function passPart(ctx: SheetContext, haul: (title: string, rewards: reado
   const barNode = head.querySelector('.ps-bar')!;
   const fill = barNode.querySelector('i')!;
   const count = head.querySelector('small')!;
-  const chosenPic = chosen.querySelector<HTMLElement>('.ps-prize')!;
   const chosenName = chosen.querySelector('h4')!;
   const chosenUse = chosen.querySelector('p')!;
 
@@ -141,10 +154,11 @@ export function passPart(ctx: SheetContext, haul: (title: string, rewards: reado
   const tiles: Tile[] = [];
 
   const stateOf = (level: number): PassTileState => (claimed.has(level) ? 'claimed' : level <= view.level ? 'ready' : 'ahead');
-  const loot = (level: number): string => passRewards(level).map((r) => {
-    const t = rewardTile(r, engine.state().selectedTier);
-    return `<span>${t.icon}<b>${r.kind === 'boost' ? 'x2' : r.kind === 'keys' ? r.amount : t.short}</b></span>`;
-  }).join('');
+  const loot = (level: number): HTMLElement[] => passRewards(level).map((r) => {
+    const box = el('span', '');
+    box.append(prize(r), el('b', '', r.kind === 'boost' ? 'x2' : r.kind === 'gems' || r.amount > 1 ? String(r.amount) : ''));
+    return box;
+  });
   const say = (level: number): string => passRewards(level).map(rewardLabel).join(' and ');
 
   const write = (t: Tile, level: number): void => {
@@ -155,9 +169,14 @@ export function passPart(ctx: SheetContext, haul: (title: string, rewards: reado
     t.key = key;
     if (t.level !== level) {
       t.level = level;
-      t.node.innerHTML = `<span class="ps-dish"><span class="ps-loot">${loot(level)}</span></span><span class="ps-num">${level}</span><span class="ps-tick">${checkIcon()}</span>`;
+      const big = isBig(level) || (level > PASS_LEVELS && level % 5 === 0);
+      const dish = el('span', 'ps-dish');
+      const things = el('span', 'ps-loot');
+      things.append(...loot(level));
+      dish.append(basePicture(big ? 'pedestal' : 'tile'), things);
+      t.node.replaceChildren(dish, el('span', 'ps-num', String(level)), el('span', 'ps-tick', checkIcon()));
       t.node.dataset.testid = `pass-level-${level}`;
-      setClass(t.node, 'is-big', isBig(level) || (level > PASS_LEVELS && level % 5 === 0));
+      setClass(t.node, 'is-big', big);
       setClass(t.node, 'is-pair', passRewards(level).length > 1);
       rail.children[level - 1]?.appendChild(t.node);
     }
@@ -196,20 +215,26 @@ export function passPart(ctx: SheetContext, haul: (title: string, rewards: reado
     chosenKey = key;
     const list = passRewards(level);
     const lead = list[0]!;
-    // a skin stands there itself and turns a little; anything else is its picture
-    const skin = lead.kind === 'skin' ? skinById(lead.skin ?? '') : undefined;
-    chosenPic.replaceChildren();
-    if (skin) chosenPic.appendChild(spriteImg(`skins/stills_${skin.id}`, 'ico', hammersIcon()));
-    else chosenPic.innerHTML = rewardTile(lead, engine.state().selectedTier).icon;
-    setClass(chosen, 'is-skin', !!skin);
+    chosenPic.replaceChildren(prize(lead));
+    // a skin turns a little
+    setClass(chosen, 'is-skin', lead.kind === 'skin');
     setText(chosenName, list.map((r, i) => (i ? rewardLabel(r) : nameOf(r))).join(' and '));
     setText(chosenUse, use(lead));
     if (fresh) pop(chosenPic, 1.08, 220);
   };
 
+  /** Where the shelf stands when a level is in the middle. The first ones cannot get there: the shelf begins at its edge. */
+  const spot = (level: number): number => Math.max(0, LEAD + (level - 0.5) * STEP - track.clientWidth / 2);
   const look = (): void => {
-    if (!track.clientWidth) return;
-    const at = Math.max(1, Math.min(length, Math.round(track.scrollLeft / STEP) + 1));
+    const width = track.clientWidth;
+    if (!width) return;
+    const x = Math.max(0, track.scrollLeft);
+    let at = Math.max(1, Math.min(length, Math.round((x + width / 2 - LEAD) / STEP + 0.5)));
+    // at the edge several stand at the same spot: the one that was tapped stays, else the one the stamps go to
+    if (x < spot(at) / 2 || spot(at) === 0) {
+      const next = wanted();
+      at = [going, middle, next].find((l) => l > 0 && spot(l) === 0) ?? 1;
+    }
     if (going && at === going) going = 0;
     if (at === middle) return;
     middle = at;
@@ -228,14 +253,17 @@ export function passPart(ctx: SheetContext, haul: (title: string, rewards: reado
       if (t) pop(t.node, 1.04, 240);
       return;
     }
-    going = at === 'smooth' ? level : 0;
+    const to = spot(level);
+    // a shelf that does not have to move sends no word of it
+    const still = Math.abs(track.scrollLeft - to) < 1;
+    going = at === 'smooth' && !still ? level : 0;
     if (at === 'instant') middle = level;
     else sound.ui('tabTick');
-    track.scrollTo({ left: (level - 1) * STEP, behavior: at });
+    track.scrollTo({ left: to, behavior: at });
     const was = middle;
     middle = level;
     showChosen();
-    middle = was;
+    if (!still) middle = was;
     place();
   };
 
@@ -345,7 +373,7 @@ export function passPart(ctx: SheetContext, haul: (title: string, rewards: reado
         middle = to;
         place();
         if (pass.view().paid.length) note(false);
-      } else track.scrollLeft = (middle - 1) * STEP;
+      } else track.scrollLeft = spot(middle);
     },
   };
 }

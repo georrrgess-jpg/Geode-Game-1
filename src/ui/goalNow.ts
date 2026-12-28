@@ -1,8 +1,10 @@
 /** The one goal the game points at. The bar and the Goals sheet both ask here, so they always name the same. */
 import { TUTORIAL_DONE } from '../game/balance';
 import { firstGoal, type FirstGoal, type FirstGoalId } from '../game/firstGoals';
-import type { Engine, GoalView } from '../shared/types';
-import { buddyIcon, chestIcon, cloverIcon, crystalsIcon, geodeIcon, goalsIcon, hammerIcon, streakIcon, trophyIcon } from './icons';
+import type { Engine, GoalView, Reward } from '../shared/types';
+import { isReady } from '../buddy/eggs';
+import { pipEggIcon } from './art';
+import { chestIcon, cloverIcon, crystalsIcon, geodeIcon, goalsIcon, hammerIcon, streakIcon, trophyIcon } from './icons';
 
 /** By so much of its way another goal must lead before it takes the place of the one shown. */
 const GOAL_LEAD = 0.4;
@@ -11,7 +13,7 @@ const LESSON_GOAL = 0;
 
 export const FIRST_ICON: Record<FirstGoalId, () => string> = {
   crack: geodeIcon, power: hammerIcon, perfect: goalsIcon, streak: streakIcon, crystals: crystalsIcon, fortune: cloverIcon,
-  rare: crystalsIcon, level: trophyIcon, pip: buddyIcon, chest: chestIcon,
+  rare: crystalsIcon, level: trophyIcon, pip: pipEggIcon, chest: chestIcon,
 };
 /** One plain line that tells how to do each of the first ten. */
 export const FIRST_HOW: Record<FirstGoalId, string> = {
@@ -23,9 +25,29 @@ export const FIRST_HOW: Record<FirstGoalId, string> = {
   fortune: 'Tap the Fortune card above CRACK',
   rare: 'Look for a rock in another colour',
   level: 'Every crack fills your badge',
-  pip: 'It lies on your Level Road',
+  pip: 'Crack rocks to warm it',
   chest: 'Tap the chest beside the rock',
 };
+
+/** How it stands with Pip's egg: it waits on the road, it is on its way, it warms, it can be hatched. */
+export type PipStep = 'claim' | 'soon' | 'warm' | 'hatch';
+/** The level of the road that brings the egg. */
+const PIP_LEVEL = 3;
+export function pipStep(engine: Engine): PipStep {
+  const egg = engine.state().buddies.eggs.find((e) => e.from === 'first');
+  return egg ? (isReady(egg) ? 'hatch' : 'warm') : engine.levelRoad().claimable.includes(PIP_LEVEL) ? 'claim' : 'soon';
+}
+export const PIP_HOW: Record<PipStep, string> = {
+  claim: 'Tap to take it into your nest', soon: 'Crack rocks, it is on its way', warm: FIRST_HOW.pip, hatch: 'Tap to see who is inside',
+};
+
+/** Pip's egg in one go: the levels before it are collected with it. Null if the egg does not wait on the road. */
+export function claimPip(engine: Engine): { title: string; got: Reward[] } | null {
+  if (pipStep(engine) !== 'claim') return null;
+  const due = engine.levelRoad().claimable.filter((level) => level <= PIP_LEVEL);
+  const got = due.flatMap((level) => engine.claimLevel(level) ?? []);
+  return { title: due.length === 1 ? `Level ${PIP_LEVEL} reward` : `${due.length} level rewards`, got };
+}
 
 export interface GoalNow {
   /** One of the first ten of a new game; else null. */

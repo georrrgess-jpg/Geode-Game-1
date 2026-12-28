@@ -19,15 +19,15 @@ import { FORGE_BONUS, forgeStep } from '../game/forging';
 import { CRYSTALS, ERAS, getHammer, getTier, HAMMERS } from '../data/catalog';
 import {
   HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, hammerLookForLevel,
-  MILESTONE_GEMS, POWER_SURGE_MULT,
+  MILESTONE_GEMS, POWER_SURGE_MULT, xpForLevel,
 } from '../game/balance';
 import { keep, preloadSprites, release } from '../render/sprites';
 import './celebrate.css';
 import { CREAM } from '../shared/theme';
 import type { EquippedHammer, GameEvent, HammerId, HammerVisual } from '../shared/types';
 import { clamp01, easeOut, easeOutBack, sparkle } from './art';
-import { button as press, centreIn, el, reducedMotion, slam, type Painter, type UiContext } from './dom';
-import { setUp } from './hammerStand';
+import { animate, button as press, centreIn, el, reducedMotion, slam, type Painter, type UiContext } from './dom';
+import { allHere, roomUp, setUp } from './hammerStand';
 import { createForge, type Forge, type ForgeOptions } from './forge';
 import { createEvolve, type Evolve } from './evolve';
 import { rewardFrame, type RewardChip } from './frame';
@@ -42,7 +42,7 @@ import { levelScene, levelWeight } from './scenes/level';
 import { momentFor, type MomentBox, type Playing, playMoment } from './scenes/moment';
 import { placeScene } from './scenes/place';
 import { prestigeScene } from './scenes/prestige';
-import { roadIsPaying, unlocksAt } from './sheetRoad';
+import { opensNow, rankSprite, roadIsPaying } from './sheetRoad';
 
 export type Reveal =
   | { kind: 'tier'; tier: number }
@@ -94,6 +94,10 @@ interface Actions {
 }
 
 const IGNORE_MS = 450;
+/** A show waits this long for its pictures, in the dark of its room. */
+const MOST_WAIT_MS = 1100;
+/** From this much of the XP bar on, the pictures of a tenth level are fetched. */
+const SOON = 0.8;
 /** Pieces of paper in the air at once. */
 const MOST_PAPER = 60;
 /** More than this many in one go would be a queue, not a treat. */
@@ -348,7 +352,7 @@ function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec
 
 /** A scene from src/ui/scenes, in the frame. */
 const staged = (b: BigScene): Spec => ({
-  ribbon: b.kicker, name: b.title, line: b.lines, chips: b.chips, color: b.hue, burstAt: b.strikeAt, grand: false, art: b.paint, scene: b,
+  ribbon: b.kicker, name: b.title, line: b.lines, extra: b.extra, chips: b.chips, color: b.hue, burstAt: b.strikeAt, grand: false, art: b.paint, scene: b,
 });
 
 interface Confetto {
@@ -462,6 +466,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     const stops: Array<() => void> = [];
     const extras: HTMLButtonElement[] = [];
     let forge: Forge | Evolve | null = null;
+    /** What must be decoded before the clock of the show starts. */
+    let pictures: Promise<unknown> = Promise.resolve();
     /** A tap on the room while the show runs: a blow of the smith, or the end of the show. */
     const nudge = (): void => {
       if (forge && 'blow' in forge) forge.blow();
@@ -492,7 +498,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     }
     if (reveal.kind === 'level') {
       // the first thing the level opened is one tap away; the prize itself waits at the badge
-      const opened = unlocksAt(reveal.level).map((u) => u.key);
+      const opened = opensNow(ui.engine, reveal.level).map((u) => u.key);
       const go: [string, () => void] | null = opened.includes('row') || opened.includes('skill') ? ['Open skills', actions.openSkills]
         : opened.includes('power') ? ['Raise Power', actions.openPower] : null;
       if (go) {
@@ -524,22 +530,34 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         if (node.isConnected && !node.classList.contains('leaving')) cont.focus({ preventScroll: true });
       }, IGNORE_MS);
     };
+    const onShow = (then: () => void): void => {
+      // until then only the dark, warm room is there. What is decoded already costs no frame
+      node.classList.add('is-waiting');
+      const from = performance.now();
+      void Promise.race([pictures.catch(() => undefined), new Promise((late) => window.setTimeout(late, MOST_WAIT_MS))]).then(() => {
+        if (current?.node !== node) return;
+        node.classList.remove('is-waiting');
+        // after a wait the frame has long faded in: the room comes out of the dark by itself
+        if (performance.now() - from > 60) for (const c of [bg, art]) animate(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+        current.readyAt = performance.now() + IGNORE_MS;
+        try {
+          then();
+        } catch (err) {
+          console.warn('reveal failed', err);
+          current.readyAt = 0;
+          close();
+        }
+      });
+    };
     if (spec.forge) {
       node.classList.add('is-forge');
       skipper = press('reveal-skip', spec.forge.from ? 'Skip' : 'Tap to skip', 'reveal-skip', () => forge?.skip());
       node.appendChild(skipper);
       node.addEventListener('pointerdown', nudge);
     } else {
-      if (!scene) ui.sound.ui('celebrate');
-      for (const [at, name] of scene?.sounds ?? []) {
-        window.setTimeout(() => {
-          if (current?.node === node) ui.sound.ui(name);
-        }, calm ? 0 : at * 1000);
-      }
-      if (scene) void preloadSprites(...scene.warm);
       for (const group of scene?.art ?? []) void keep(group);
       stops.push(() => scene?.art.forEach((group) => release(group)));
-      arm();
+      if (scene) pictures = preloadSprites(...scene.art, ...scene.warm);
     }
 
     // ---------- backdrop + confetti ----------
@@ -584,94 +602,135 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
           arm();
         },
       };
+      pictures = allHere([spec.forge.visual, spec.forge.from].filter((v) => v !== undefined), spec.forge.tool);
       forge = spec.forge.from ? createEvolve({ ...show, from: spec.forge.from, accent: spec.color }) : createForge(show);
       // the title and the words are laid out, only unseen, so the hammer knows where to stand
-      stops.push(ui.art.add(bg, forge.paint, evolving ? 2 : BACKDROP_DPR));
+      const { paint } = forge;
+      onShow(() => stops.push(ui.art.add(bg, paint, evolving ? 2 : BACKDROP_DPR)));
       return;
     }
 
-    stops.push(ui.art.add(bg, (ctx, time, w, h, age) => {
-      const c = locate();
-      if (scene) {
-        paintHall(ctx, w, h, { ...c, time, age, hue: spec.color, strikeAt: spec.burstAt, calm });
-        return;
+    onShow(() => {
+      if (!scene) ui.sound.ui('celebrate');
+      for (const [at, name] of scene?.sounds ?? []) {
+        window.setTimeout(() => {
+          if (current?.node === node) ui.sound.ui(name);
+        }, calm ? 0 : at * 1000);
       }
-      paintTheatre(ctx, w, h, {
-        x: c.x, y: c.y, r: c.r, hue: spec.color, time, age, burstAt: spec.burstAt, prism: spec.rarity === 'mythic', grand: spec.grand,
-      });
-    }, BACKDROP_DPR));
-
-    stops.push(ui.art.add(art, spec.art));
-
-    const confetti: Confetto[] = [];
-    const palette = scene ? ['#FFC53F', CREAM, '#2CC4B0', '#E5324A', spec.color] : [spec.color, '#FFD23F', CREAM, '#2FE6C8', '#FF6B9D'];
-    let burstDone = false;
-    let lastAge = 0;
-    let drizzle = 0;
-    stops.push(ui.art.add(fx, (ctx, time, w, h, age) => {
-      const dt = Math.min(0.05, Math.max(0, age - lastAge));
-      lastAge = age;
-      const c = locate();
-      const make = (x: number, y: number, vx: number, vy: number): void => {
-        confetti.push({
-          x, y, vx, vy, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12, size: 6 + Math.random() * 7,
-          color: palette[confetti.length % palette.length]!, shape: confetti.length % 3, life: 3.4,
+      arm();
+      stops.push(ui.art.add(bg, (ctx, time, w, h, age) => {
+        const c = locate();
+        if (scene) {
+          paintHall(ctx, w, h, { ...c, time, age, hue: spec.color, strikeAt: spec.burstAt, calm });
+          return;
+        }
+        paintTheatre(ctx, w, h, {
+          x: c.x, y: c.y, r: c.r, hue: spec.color, time, age, burstAt: spec.burstAt, prism: spec.rarity === 'mythic', grand: spec.grand,
         });
-      };
-      if (!burstDone && age >= spec.burstAt) {
-        burstDone = true;
-        const n = calm ? 0 : scene ? 30 : MOST_PAPER;
-        for (let i = 0; i < n; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const v = 150 + Math.random() * 420;
-          make(c.x, c.y, Math.cos(a) * v, Math.sin(a) * v - 220);
-        }
-      }
-      if (burstDone && spec.grand && !calm) {
-        drizzle -= dt;
-        if (drizzle <= 0 && confetti.length < MOST_PAPER) {
-          drizzle = 0.09;
-          make(Math.random() * w, -10, (Math.random() - 0.5) * 40, 60 + Math.random() * 60);
-        }
-      }
-      for (let i = confetti.length - 1; i >= 0; i--) {
-        const p = confetti[i]!;
-        p.life -= dt;
-        p.vx *= 1 - 1.9 * dt;
-        p.vy = p.vy * (1 - 1.9 * dt) + 420 * dt;
-        p.x += p.vx * dt + Math.sin(time * 5 + p.rot) * 0.6;
-        p.y += p.vy * dt;
-        p.rot += p.vr * dt;
-        if (p.life <= 0 || p.y > h + 20) {
-          confetti.splice(i, 1);
-          continue;
-        }
-        ctx.save();
-        ctx.globalAlpha = Math.min(1, p.life);
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        if (p.shape === 2) sparkle(ctx, 0, 0, p.size * 0.9, p.color);
-        else {
-          ctx.scale(1, Math.abs(Math.cos(time * 7 + p.rot)) * 0.85 + 0.15);
-          ctx.fillStyle = p.color;
-          if (p.shape === 0) ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
-          else {
-            ctx.beginPath();
-            ctx.arc(0, 0, p.size * 0.42, 0, Math.PI * 2);
-            ctx.fill();
+      }, BACKDROP_DPR));
+
+      stops.push(ui.art.add(art, spec.art));
+
+      const confetti: Confetto[] = [];
+      const palette = scene ? ['#FFC53F', CREAM, '#2CC4B0', '#E5324A', spec.color] : [spec.color, '#FFD23F', CREAM, '#2FE6C8', '#FF6B9D'];
+      let burstDone = false;
+      let lastAge = 0;
+      let drizzle = 0;
+      stops.push(ui.art.add(fx, (ctx, time, w, h, age) => {
+        const dt = Math.min(0.05, Math.max(0, age - lastAge));
+        lastAge = age;
+        const c = locate();
+        const make = (x: number, y: number, vx: number, vy: number): void => {
+          confetti.push({
+            x, y, vx, vy, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12, size: 6 + Math.random() * 7,
+            color: palette[confetti.length % palette.length]!, shape: confetti.length % 3, life: 3.4,
+          });
+        };
+        if (!burstDone && age >= spec.burstAt) {
+          burstDone = true;
+          const n = calm ? 0 : scene ? 30 : MOST_PAPER;
+          for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const v = 150 + Math.random() * 420;
+            make(c.x, c.y, Math.cos(a) * v, Math.sin(a) * v - 220);
           }
         }
-        ctx.restore();
-      }
-      if (scene?.over) scene.over(ctx, w, h, c, age);
-      for (let i = 0; i < 9 && !scene; i++) {
-        const phase = (time * 0.8 + i * 0.37) % 1;
-        const a = i * 2.39 + Math.floor(time * 0.8 + i * 0.37) * 1.7;
-        const d = c.r * (0.7 + ((i * 0.31) % 0.45));
-        sparkle(ctx, c.x + Math.cos(a) * d, c.y + Math.sin(a) * d * 0.86,
-          Math.sin(phase * Math.PI) * (6 + (i % 3) * 3) * easeOut(age - spec.burstAt), '#FFFDF0', phase);
-      }
-    }));
+        if (burstDone && spec.grand && !calm) {
+          drizzle -= dt;
+          if (drizzle <= 0 && confetti.length < MOST_PAPER) {
+            drizzle = 0.09;
+            make(Math.random() * w, -10, (Math.random() - 0.5) * 40, 60 + Math.random() * 60);
+          }
+        }
+        for (let i = confetti.length - 1; i >= 0; i--) {
+          const p = confetti[i]!;
+          p.life -= dt;
+          p.vx *= 1 - 1.9 * dt;
+          p.vy = p.vy * (1 - 1.9 * dt) + 420 * dt;
+          p.x += p.vx * dt + Math.sin(time * 5 + p.rot) * 0.6;
+          p.y += p.vy * dt;
+          p.rot += p.vr * dt;
+          if (p.life <= 0 || p.y > h + 20) {
+            confetti.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, p.life);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          if (p.shape === 2) sparkle(ctx, 0, 0, p.size * 0.9, p.color);
+          else {
+            ctx.scale(1, Math.abs(Math.cos(time * 7 + p.rot)) * 0.85 + 0.15);
+            ctx.fillStyle = p.color;
+            if (p.shape === 0) ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
+            else {
+              ctx.beginPath();
+              ctx.arc(0, 0, p.size * 0.42, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+        if (scene?.over) scene.over(ctx, w, h, c, age);
+        for (let i = 0; i < 9 && !scene; i++) {
+          const phase = (time * 0.8 + i * 0.37) % 1;
+          const a = i * 2.39 + Math.floor(time * 0.8 + i * 0.37) * 1.7;
+          const d = c.r * (0.7 + ((i * 0.31) % 0.45));
+          sparkle(ctx, c.x + Math.cos(a) * d, c.y + Math.sin(a) * d * 0.86,
+            Math.sin(phase * Math.PI) * (6 + (i % 3) * 3) * easeOut(age - spec.burstAt), '#FFFDF0', phase);
+        }
+      }));
+    });
+  };
+
+  /** The next great show is near: its pictures are decoded before it is reached, and kept until it is over or far again. */
+  let near: { key: string; letGo: Array<() => void> } = { key: '', letGo: [] };
+  let looked = 0;
+  const lookAhead = (): void => {
+    if (performance.now() - looked < 500) return;
+    looked = performance.now();
+    const s = ui.engine.state();
+    const next = HAMMER_LOOK_LEVELS.find((l) => l.level === s.hammerLevel + 1);
+    const waits = queue.find((q) => q.reveal.kind === 'evolve')?.reveal;
+    const visual = waits?.kind === 'evolve' ? waits.visual : next?.visual;
+    const ten = queue.find((q) => q.reveal.kind === 'level' && levelWeight(q.reveal.level) === 'big')?.reveal;
+    const level = ten?.kind === 'level' ? ten.level : s.artisanLevel + 1;
+    const levelNear = !!ten || (levelWeight(level) === 'big' && s.artisanXp > xpForLevel(s.artisanLevel) * SOON);
+    const key = `${visual ?? ''} ${levelNear ? level : ''}`;
+    if (key === near.key) return;
+    const before = near.letGo;
+    near = { key, letGo: [] };
+    if (visual) {
+      const old = HAMMER_LOOK_LEVELS[Math.max(0, HAMMER_LOOK_LEVELS.findIndex((l) => l.visual === visual) - 1)]!.visual;
+      near.letGo.push(setUp(visual), setUp(old));
+      void allHere([visual, old]);
+    }
+    if (levelNear) {
+      near.letGo.push(roomUp());
+      void allHere([]);
+      void preloadSprites(rankSprite(level - 1), rankSprite(level));
+    }
+    before.forEach((f) => f());
   };
 
   /** Keeps the three heaviest, in the order they came, and says the rest in one line. */
@@ -712,6 +771,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     update(calm, hold) {
       // Tips wait while a find is still to be shown, so none flashes just before it.
       ui.root.toggleAttribute('data-reveal-pending', queue.length > 0);
+      if (!current) lookAhead();
       if (hold || current) return;
       if (queue.length === 0) {
         row = 0;

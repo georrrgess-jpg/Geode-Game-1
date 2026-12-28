@@ -1,6 +1,7 @@
 /**
  * Nothing overlaps, nothing is cut: looked at in motion, because resting screens never showed it.
  *
+ *   npx playwright test overlap -g 390x745      the short form: the player's own phone, a minute and a half
  *   npx playwright test overlap                 two phones
  *   LAYOUT_FULL=1 npx playwright test overlap   every size, and the longer evening
  *   FIT_ONLY=vault,hatch                        only screens and rewards whose name starts like this
@@ -299,17 +300,6 @@ test('a level of three digits clears the arrow, and leaves the picture in sight'
   }
 });
 
-test('Gold Fever and the sign of the place never share their words', async ({ page }) => {
-  for (const [width, height] of SIZES) {
-    await boot(page, { width, height, save: player('late') });
-    await pass(page, 1500);
-    await page.evaluate(() => window.__GEODE_DEBUG__!.forceFever());
-    await pass(page, 100);
-    const sign = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.banner')!).opacity));
-    expect(sign, `${width}x${height}`).toBe(0);
-  }
-});
-
 test('the word of a reminder lies on nothing: not on CRACK, a badge, the place sign or the dish it speaks of', async ({ page }) => {
   for (const [width, height] of SIZES) {
     for (const [what, more] of [['chest', { chestsReady: 1 }], ['skills', { chestsReady: 0, skills: {} }]] as const) {
@@ -332,5 +322,16 @@ test('the word of a reminder lies on nothing: not on CRACK, a badge, the place s
       });
       expect(over, `${what} at ${width}x${height}`).toEqual([]);
     }
+  }
+});
+
+test('Gold Fever and the sign of the place never share their words', async ({ page }) => {
+  for (const [width, height] of SIZES) {
+    await boot(page, { width, height, save: player('late') });
+    await pass(page, 1500);
+    await page.evaluate(() => window.__GEODE_DEBUG__!.forceFever());
+    await pass(page, 100);
+    const sign = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.banner')!).opacity));
+    expect(sign, `${width}x${height}`).toBe(0);
   }
 });

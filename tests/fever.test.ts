@@ -109,8 +109,12 @@ describe('a frenzy in the game', () => {
       h.step(0.1);
     }
     h.engine.onHidden();
-    expect(h.stored().coins).toBeGreaterThan(0);
+    const { total } = h.engine.view().frenzy!; // it waits for a return (away.test.ts)
+    expect(total).toBeGreaterThan(0);
+    expect(h.stored().coins).toBe(total);
+    h.reload();
     expect(h.engine.view().frenzy).toBeNull();
+    expect(h.engine.state().coins).toBe(total);
   });
 });
 
