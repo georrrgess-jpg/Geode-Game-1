@@ -48,6 +48,9 @@ describe('the room for a buddy', () => {
       }
     }
   });
+  it('shows nobody tiny because of a part he keeps out of sight', () => {
+    for (const id of there) for (const tricks of [false, true]) expect(fitFigure(id, 390, 250, 220, tricks), id).toBeGreaterThan(100);
+  });
   it('is there for somebody without a module too', () => {
     const missing = BUDDIES.find((b) => !buddyModule(b.id));
     if (missing) expect(fitFigure(missing.id, 320, 200, 220)).toBeGreaterThan(80);

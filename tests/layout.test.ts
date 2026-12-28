@@ -3,7 +3,7 @@ import {
   ANTICIPATION, headPoint, poseLength, RECOIL_TIME, recoilPose, STREAK_FOOT, swingKeys, swingPose, type Grip,
 } from '../src/render/hammerSwing';
 import {
-  computeStage, isShortWide, KEY_TAIL, PEAK, PLATE_FOOT, PLATE_RIM, PLATE_TOP, stageRects, type Box as Rect, type Stage,
+  computeStage, isShortWide, KEY_TAIL, PEAK, PERCH, PLATE_FOOT, PLATE_RIM, PLATE_TOP, stageRects, type Box as Rect, type Stage,
 } from '../src/shared/layout';
 import { SKINS } from '../src/vault/catalog';
 import { setWornSkin } from '../src/vault/skinArt';
@@ -177,5 +177,27 @@ describe('the hammer stays in the picture', () => {
     expect(face().x).toBeCloseTo(s.hammer.impact.x, 5);
     expect(face().y).toBeCloseTo(s.hammer.impact.y, 5);
     expect(ANTICIPATION).toBe(0.5);
+  });
+});
+
+describe('the two who came along', () => {
+  const body = (h: { x: number; y: number; size: number }): Rect => ({ x: h.x - h.size * 0.45, y: h.y - h.size, w: h.size * 0.9, h: h.size + PERCH });
+  const overlap = (a: Rect, b: Rect): number =>
+    Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+  it.each(Object.keys(SCREENS))('are clear of everything at %s, or not there', (name) => {
+    const s = stageOf(name);
+    const { rock, ...rest } = stageRects(s);
+    // on a wide stage its strip runs to the far wall, but the hammer itself ends at 2.3 radii
+    if (wideOf(s)) rest.hammer = { ...rest.hammer!, w: s.geode.r * (2.3 - 0.94) };
+    if (name === '320x568') expect(s.helpers).toHaveLength(0);
+    if (name.startsWith('390')) expect(s.helpers).toHaveLength(2);
+    // the widest rock leans out to 1.12 radii on the left
+    const wide = { ...rock!, x: s.geode.x - s.geode.r * 1.12, w: s.geode.r * 2.12 };
+    for (const h of s.helpers) {
+      const b = body(h);
+      expect(overlap(b, wide) / (b.w * b.h), 'behind the rock').toBeLessThan(0.4);
+      for (const [what, box] of Object.entries(rest)) expect(overlap(b, box) / (b.w * b.h), what).toBeLessThan(what === 'nest' || what === 'vault' ? 0.12 : 0.01);
+    }
   });
 });
