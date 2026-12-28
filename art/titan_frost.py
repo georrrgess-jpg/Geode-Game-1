@@ -1177,49 +1177,31 @@ def arena(name, k):
         R.layer('frost', 'front', k, budget=44_000)
 
 
-def trophy():
-    """The bust for the trophy shelf: his skin in bronze, beard and frost in pale stone, on the stand all eight share. 192 px."""
-    R.begin(bounce='#5A3A1C', key=0.95, rim=0.6)
+def trophy(draft=False):
+    """The bust for the shelf: the old king of winter as he is in the fight, with the owl asleep in his crown of ice."""
+    from titan_magma import seat
+    R.begin(bounce='#2A5A70', key=0.85, rim=0.5)
+    winter()
     m = stuff()
-    worn = dict(rough=0.3, coat=0.3, metal=0.8, mottle=0.5, scale=1.6, worn=0.8)
-    bronze = B.cut('bronze', '#9C5F24', '#FFD48A', '#4E2A0E', **worn)
-    light = B.cut('bronze light', '#C98A3E', '#FFE7B8', '#7A4A1C', **worn)
-    shade = B.cut('shade', '#6E4018', '#D89A4C', '#341A08', **worn)
-    rock = B.cut('rock', '#C6C1B8', '#FFFBF2', '#857F78', rough=0.5, coat=0.2, mottle=0.5, scale=1.6, worn=0.6)
-    m.update({k: bronze for k in ('face', 'lid', 'rosy', 'ice', 'pale', 'sky')})
-    m.update({k: light for k in ('gold', 'nose', 'gem', 'blue', 'ribbon', 'silver', 'air', 'glass')})
-    m.update({k: shade for k in ('slate', 'wool', 'tail', 'deep', 'teal')})
-    m.update({k: rock for k in ('snow', 'rime', 'lock', 'white')})
     before = set(bpy.context.scene.objects)
     head(m)
     cheeks(m, True)
+    old = set(bpy.context.scene.objects)
     crown(m)
+    bpy.context.view_layer.update()
+    c, low = P(0, BAND[1]), Matrix.Scale(0.72, 4, T.UP)  # shorter ice, so that the face is as large as the shelf allows
+    for o in set(bpy.context.scene.objects) - old:
+        o.matrix_world = Matrix.Translation(c) @ low @ Matrix.Translation(-c) @ o.matrix_world
     owl(m)
     whiskers(m)
     for s in (-1, 1):
         brow(m, s)
+    pupils(m)
     lids(m, 'open')
     mouth(m, 'shut')
-    for s in (-1, 1):  # eyes as a sculptor cuts them
-        T._disc(EYE[2] * R.U * 1.03, 0.5, shade).matrix_world = R.face(s * EYE[0], EYE[1], 11.4)
-        T._disc(EYE[2] * R.U * 1.05, 0.26, m['dark']).matrix_world = R.face(s * EYE[0], EYE[1], 11.4)
-    bpy.context.view_layer.update()
-    T._fit([o for o in bpy.context.scene.objects if o not in before], (0.06, 0.045, 0.94, 0.79))
-    T._glows.clear()
-    T.plinth(0.765, 0.93)
-    for o, _ in R.begin.twin:
-        o.data.energy = 0
-    scene = bpy.context.scene
-    scene.camera.location = P(0, 50, 0) + T.TOWARD * 10
-    scene.camera.data.ortho_scale = T.V
-    pic = T._finish(T._shoot(576, 40), 'idle')
-    pic = pic.crop(pic.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox())
-    pic = pic.resize((round(pic.width * 182 / pic.height), 182), Image.LANCZOS)  # as large on the shelf as the others
-    img = Image.new('RGBA', (192, 192), (0, 0, 0, 0))
-    img.paste(pic, ((192 - pic.width) // 2, 5))
-    path = os.path.join(R.SHEETS, 'trophy-5.webp')
-    img.save(path, 'WEBP', quality=88, method=6)
-    print(path, img.getbbox(), os.path.getsize(path))
+    save = Image.Image.save  # fewer steps of alpha: a kilobyte less, and no eye sees it
+    Image.Image.save = lambda self, to, kind=None, **kw: save(self, to, kind, **(dict(kw, alpha_quality=70) if kind == 'WEBP' else kw))
+    seat(5, [o for o in bpy.context.scene.objects if o not in before], (0.03, 0.02, 0.97, 0.83), 188, 124, draft)
 
 
 def tight(k, size=R.SHEET, gap=3, tries=60):
@@ -1275,6 +1257,6 @@ if __name__ == '__main__':
     elif job == ['drawn']:
         drawn(float(sys.argv[2]) if len(sys.argv) > 2 else 1.0)
     elif job == ['trophy']:
-        trophy()
+        trophy('draft' in sys.argv)
     else:
         R.main('frost', build, SLOTS, CRACKS, SAME)

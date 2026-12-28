@@ -597,35 +597,35 @@ def dawnbreaker_haft():
 TILT_E = (5, 0, 18)
 
 
-def star_glass(deep='#0E2A5E', edge='#9FE4FF', emit=0.35, mid='#2A6CC0'):
+def star_glass(deep, edge, emit=0.35, mid=None):
     return fresnel(deep, edge, emit=emit, rough=0.05, metal_=0.1, blend=0.42, mid=mid)
 
 
 def platinum(rough=0.17, relief=None):
-    """White gold as Celestial wears it: paler and cooler than a Primordial's."""
-    return metal('#FBF0DC', rough, relief, 0.12, 0.5)
+    """White gold as Celestial wears it: pale and warm, so that the blue in the sky it mirrors never turns it to steel."""
+    return metal('#FFE3B0', rough, relief, 0.12, 0.5)
 
 
-def star_haft(top=-44, bottom=6):
-    """Midnight glass wound with white gold, a star sapphire at the end."""
-    glass, wg, g = star_glass('#0A1E48', '#7FD8FF', 0.28), platinum(), warm_gold()
+def star_haft(body, winding, stone, top=-44, bottom=6):
+    """A shaft of its own colour wound with fine metal, a great stone at the end."""
+    wg, g = platinum(), warm_gold()
     n = 30
-    lathe([(6.6 + 1.0 * math.cos(TAU * i / (n - 1)), z(bottom) + (z(top) - z(bottom)) * i / (n - 1)) for i in range(n)], glass)
+    lathe([(6.6 + 1.0 * math.cos(TAU * i / (n - 1)), z(bottom) + (z(top) - z(bottom)) * i / (n - 1)) for i in range(n)], body)
     for ph in (0, PI):
-        tube(helix(z(bottom - 5), z(top + 6), 7.5, 1.6, phase=ph), 0.95, wg, res=4)
+        tube(helix(z(bottom - 5), z(top + 6), 7.5, 1.6, phase=ph), 0.95, winding, res=4)
     for y in (top + 3, bottom - 2):
         lathe([(8.2, z(y) - 4.2), (9.8, z(y) - 2.4), (8.6, z(y) - 1), (8.6, z(y) + 1), (9.8, z(y) + 2.4), (8.2, z(y) + 4.2)], wg)
         torus(8.9, 0.8, g, at=(0, 0, z(y)))
-    set_stone(8.2, 8.2, gem('#3FA8FF', 0.45), wg, at=(0, -1.5, z(bottom + 11)), sides=10, claws=6)
+    set_stone(8.2, 8.2, stone, wg, at=(0, -1.5, z(bottom + 11)), sides=10, claws=6)
     ball(8.2, wg, at=(0, 2, z(bottom + 11)))
     for s in (1, -1):
         scroll(s * 10.5, z(bottom + 10), 5.5, 1.1, wg, depth=0, radius=1.15, phase=PI if s > 0 else 0, hand=s)
-    return glass, wg, g
+    return wg, g
 
 
 def eclipse_head():
-    wg, g, glass = platinum(), warm_gold(), star_glass()
-    ink = mat('#1A3566', rough=0.35, coat=0.6)
+    wg, g, glass = platinum(), warm_gold(), star_glass('#2A0C05', '#FFA63C', 0.4, '#A8340A')
+    ink = mat('#1C110C', rough=0.4, coat=0.6)
     with head(rot=TILT_E):
         # the astrolabe's limb, engraved in degrees
         torus(45, 3.5, wg, rot=(90, 0, 0))
@@ -637,7 +637,7 @@ def eclipse_head():
             box(0.9 if big else 0.6, 1.2, 3.4 if big else 2.2, wg, at=(40.9 * math.cos(a), -2.2, 40.9 * math.sin(a)), rot=(0, 90 - math.degrees(a), 0), bevel=0.2)
         for i in range(8):
             a = TAU * (i + 0.5) / 8
-            set_stone(2.5, 2.5, gem('#6CC8FF', 0.5), wg, at=(45 * math.cos(a), -3.2, 45 * math.sin(a)), sides=8, claws=0)
+            set_stone(2.5, 2.5, gem('#FF6414', 0.6), wg, at=(45 * math.cos(a), -3.2, 45 * math.sin(a)), sides=8, claws=0)
         # the ring it hangs from, with a crown
         torus(6.2, 1.7, wg, at=(0, 0, 53), rot=(90, 0, 0))
         for s in (1, -1):
@@ -645,7 +645,7 @@ def eclipse_head():
         # the face, and its counterweight
         bar(-51, 17, 12, glass, sides=48)
         bar(-59, 20.5, 6.4, wg, bevel=2)
-        bar(-63, 15, 3.4, star_glass('#0E2A5E', '#5CB8F4', 0.2), bevel=1.2)
+        bar(-63, 15, 3.4, star_glass('#1E0A06', '#FF7A1E', 0.25), bevel=1.2)
         plate(star_outline(11.5, 4.6, 8), 2, g, at=(-65.4, 0, 0), rot=(0, 0, 90), bevel=0.6)
         torus(17.4, 1.3, g, at=(-54.6, 0, 0), rot=(0, 90, 0))
         bar(50, 9.5, 8, wg, bevel=2)
@@ -655,15 +655,14 @@ def eclipse_head():
 
 
 def eclipse_sun():
-    """A cut crystal that holds a white sun."""
-    m = fresnel('#FFFDF2', '#7FD0FF', emit=0.62, rough=0.05, metal_=0.0, blend=0.5, mid='#FFE9B8')
+    """A cut crystal that holds a white-hot sun."""
+    m = fresnel('#FFF6CC', '#FF5206', emit=0.7, rough=0.05, metal_=0.0, blend=0.5, mid='#FFA41E')
     with head(rot=TILT_E):
         jewel(28.5, 28.5, m, sides=16, height=0.34)
         torus(28.8, 1.0, platinum(), rot=(90, 0, 0))
 
 
 def eclipse_moon():
-    night = mat('#16264E', rough=0.42, coat=0.35)
     R = seeded(6)
     pits = []
     while len(pits) < 22:
@@ -681,25 +680,24 @@ def eclipse_moon():
             if e < 1.3:
                 h += (-0.05 * (1 - e * e) if e < 0.86 else 0.03 * (1 - abs(e - 1) / 0.3)) * w * 5
         r = 27.4 * (1 + h * 0.75 + 0.006 * noise.noise(d * 6))
-        c = K.interp([lin('#0E1838'), lin('#1E3468'), lin('#3C5C9C')], 101)[int(100 * max(0, min(1, 0.5 + h * 6 + 0.5 * noise.noise(d * 2.2))))]
+        c = K.interp([lin('#0E0705'), lin('#20120D'), lin('#4A2A1C')], 101)[int(100 * max(0, min(1, 0.5 + h * 6 + 0.5 * noise.noise(d * 2.2))))]
         return (d.x * r, d.y * r * 0.45, d.z * r), tuple(c)
-    skin = vcol(rough=0.45, coat=0.4, rim='#8FE0FF', rim_strength=0.8)
-    del night
+    skin = vcol(rough=0.45, coat=0.4, rim='#FF7A1C', rim_strength=0.9)
     with head(rot=TILT_E):
         surface(150, 220, fn, skin)
 
 
 def eclipse_petal():
     """One glass petal of the corona, rooted at the middle of its frame and pointing up."""
-    glass, wg = vcol(rough=0.07, coat=0.8, emit=0.5, rim='#9FE8FF', rim_strength=0.7), platinum()
+    glass, wg = vcol(rough=0.12, coat=0.6, emit=0.7, rim='#FF9A28', rim_strength=0.5), platinum()
     line = [(0, 0, 24), (0, 0, 36), (0, 0, 52), (0, 0, 69)]
     w = [4, 10.5, 9, 0.4]
-    loft(line, w, [2.2, 4.6, 3.8, 0.3], glass, n=44, sides=28, power=1.3, colors=['#06184A', '#0C3FA8', '#1478E8', '#38B4FF', '#A4EEFF'])
+    loft(line, w, [2.2, 4.6, 3.8, 0.3], glass, n=44, sides=28, power=1.3, colors=['#FF8A1C', '#FF5E04', '#FF3C00', '#FF4800', '#FF8C14'])
     pts, wide = spline(line, 44), interp(w, 44)
     for s in (1, -1):
         tube([tuple(p + Vector((s * wide[i] * 0.97, -0.4, 0))) for i, p in enumerate(pts)][::3], 0.7, wg, res=3)
     tube([(0, -2.4, 28), (0, -3, 42), (0, -1.6, 62)], 0.6, wg, radii=[1, 0.9, 0.2])
-    ball(1.7, gem('#DFF6FF', 0.7), at=(0, -2.4, 46), detail=3)
+    ball(1.7, gem('#FFF2C0', 0.8), at=(0, -2.4, 46), detail=3)
 
 
 def eclipse_arm():
@@ -714,7 +712,9 @@ def eclipse_arm():
 
 
 def eclipse_haft():
-    star_haft(top=-28)
+    star_haft(leather('#1D1310'), warm_gold(), gem('#FF5A10', 0.55), top=-28)
+    for y in (-17.6, -9.4):
+        ball(1.5, glow('#FF7A1C', 1.6), at=(0, -7.4, z(y)), detail=3)
 
 
 # ====================================================================== CELESTIAL: nebulawhale
@@ -724,27 +724,30 @@ GIRTH = [19, 24.5, 26, 23, 15, 8.4, 5.0]
 
 
 def galaxy(q, d, belly=True):
-    """Colour of the whale's glass: a band of stars and gas seen through it."""
+    """Colour of the whale's glass: plum night, a rose nebula along the flank and a teal one before and behind it."""
     arm = q.z * 0.055 - 0.028 * q.x + 1.1 * noise.noise(q * 0.028) + 0.3
     band = math.exp(-(arm * 1.35) ** 2)
     gas = 0.5 + 0.5 * noise.noise(q * 0.075 + Vector((3, 1, 7)))
     k = max(0.0, min(1.0, band * (0.35 + 0.9 * gas)))
-    c = K.interp([lin('#08163C'), lin('#0C2C6C'), lin('#1C68C0'), lin('#58C8F4'), lin('#E6FBFF')], 101)[int(k * 100)]
+    c = K.interp([lin('#2C0736'), lin('#5E1464'), lin('#C4267E'), lin('#FF78B4'), lin('#FFE6F0')], 101)[int(k * 100)]
+    teal = max(0.0, min(1.0, 0.32 + 1.9 * noise.noise(q * 0.036 + Vector((11, 4, 2))))) ** 1.3 * (1 - 0.8 * k)
+    sea = K.interp([lin('#0A6A78'), lin('#1CD0C0'), lin('#C8FFF0')], 101)[int(100 * gas * teal)]
+    c = tuple(c[i] + (sea[i] - c[i]) * teal for i in range(4))
     if belly and d.z < -0.42:
         u = min(1.0, (-0.42 - d.z) / 0.3)
         groove = 0.5 + 0.5 * math.cos(math.atan2(d.y, d.z) * 34)
-        pale = K.interp([lin('#4A9AD8'), lin('#D8F4FF')], 101)[int(100 * groove)]
+        pale = K.interp([lin('#D87AA8'), lin('#FFECF0')], 101)[int(100 * groove)]
         c = tuple(c[i] + (pale[i] - c[i]) * u * 0.85 for i in range(4))
     return c
 
 
 def whale_skin():
-    return vcol(rough=0.08, coat=1.0, emit=0.34, rim='#8FE4FF', rim_strength=0.55)
+    return vcol(rough=0.08, coat=1.0, emit=0.34, rim='#FFB4DC', rim_strength=0.5)
 
 
 def nebulawhale_head():
     skin, wg, g = whale_skin(), platinum(), warm_gold()
-    star = glow('#F2FCFF', 3.2)
+    star = glow('#FFF6F0', 3.2)
     n, m = 90, 96
     pts, w = spline(WHALE, n), interp(GIRTH, n)
     fr = frames(pts)
@@ -773,27 +776,27 @@ def nebulawhale_head():
         # mouth, eye and brow
         tube([(-54, -10, -9), (-44, -21.5, -11), (-32, -23.8, -10.5), (-22, -23.6, -6.5)], 0.95, wg, radii=[0.6, 1, 1, 0.3], res=5)
         ball(5.4, wg, at=(-25, -23.6, 1.5), scale=(1.1, 0.4, 1))
-        ball(4.4, mat('#06112C', rough=0.05, coat=1.0, emit='#0E3C96', strength=0.15), at=(-25.2, -25.2, 1.4), scale=(1.1, 0.45, 1))
+        ball(4.4, mat('#1E0820', rough=0.05, coat=1.0, emit='#0C8C88', strength=0.2), at=(-25.2, -25.2, 1.4), scale=(1.1, 0.45, 1))
         ball(1.35, star, at=(-26.8, -27.4, 3.2), detail=3)
         ball(0.7, star, at=(-23.6, -27.4, 0), detail=3)
         tube([(-32, -23, 6.6), (-25, -25, 9.4), (-18, -24.6, 7.0)], 1.0, wg, radii=[0.3, 1, 0.3], res=4)
         # the brow that strikes
         bar(-55, 19.5, 9, wg, bevel=2.6, zz=3)
-        bar(-61, 16.8, 4, star_glass('#0E2A5E', '#5CB8F4', 0.2), bevel=1.4, zz=3)
+        bar(-61, 16.8, 4, star_glass('#4A1050', '#FF8CC4', 0.25), bevel=1.4, zz=3)
         plate(star_outline(11.5, 4.4, 5), 2, g, at=(-63.4, 0, 3), rot=(0, 0, 90), bevel=0.6)
         torus(17.6, 1.4, g, at=(-59.2, 0, 3), rot=(0, 90, 0))
         torus(20.6, 1.2, g, at=(-51, 0, 3), rot=(0, 90, 0))
         # a small fin low on the back
-        loft([(16, 0, 14), (25, 0, 19), (32, 0, 20)], [5.5, 4, 0.4], [2.4, 1.8, 0.3], skin, colors=['#1C68C0', '#8FE4FF', '#E6FBFF'], normal=(0, -1, 0))
+        loft([(16, 0, 14), (25, 0, 19), (32, 0, 20)], [5.5, 4, 0.4], [2.4, 1.8, 0.3], skin, colors=['#C04A98', '#FFB4D8', '#FFF0F6'], normal=(0, -1, 0))
 
 
 def nebulawhale_tail():
     skin, wg = whale_skin(), platinum()
     with head(rot=TILT_W):
-        loft([(47, 0, 9), (54, 0, 17), (59, 0, 28)], [6.2, 5.0, 5.2], [6.0, 4.8, 3.2], skin, colors=['#0C2C6C', '#1C68C0', '#58C8F4'])
+        loft([(47, 0, 9), (54, 0, 17), (59, 0, 28)], [6.2, 5.0, 5.2], [6.0, 4.8, 3.2], skin, colors=['#6E1A70', '#C04A98', '#FF9CCC'])
         torus(6.4, 1.5, wg, at=(51, 0, 13), rot=(0, 42, 0))
         for path, wd in (([(58, 0, 24), (48, -6, 38), (36, -9, 45), (27, -9, 43)], [5, 10, 7.5, 0.4]), ([(60, 0, 24), (70, -4, 34), (78, -6, 37), (84, -6, 32)], [5, 9.5, 6.5, 0.4])):
-            loft(path, wd, [3, 2.6, 1.6, 0.3], skin, n=44, sides=24, power=1.2, colors=['#1C68C0', '#58C8F4', '#C8F4FF', '#FFFFFF'])
+            loft(path, wd, [3, 2.6, 1.6, 0.3], skin, n=44, sides=24, power=1.2, colors=['#D0649C', '#F8AECC', '#FFE0E6', '#FFFAF4'])
             q = spline(path, 44)
             fr, ww = frames(q), interp(wd, 44)
             tube([tuple(a + f[2] * (0.6) + f[1] * ww[i] * 0.95) for i, (a, f) in enumerate(zip(q, fr))][2::4], 0.6, wg, res=3)
@@ -804,7 +807,7 @@ def nebulawhale_fin():
     with head(rot=TILT_W):
         path = [(-8, -20, -12), (-4, -30, -24), (6, -33, -37), (19, -31, -44)]
         wd = [5.5, 9, 7, 0.4]
-        loft(path, wd, [3.4, 2.6, 1.7, 0.3], skin, n=44, sides=24, power=1.2, colors=['#0C2C6C', '#1C68C0', '#58C8F4', '#FFFFFF'])
+        loft(path, wd, [3.4, 2.6, 1.7, 0.3], skin, n=44, sides=24, power=1.2, colors=['#A83C84', '#EE92BC', '#FFD8E2', '#FFFAF4'])
         q = spline(path, 44)
         fr, ww = frames(q), interp(wd, 44)
         tube([tuple(a + f[2] * 0.6 + f[1] * ww[i] * 0.95) for i, (a, f) in enumerate(zip(q, fr))][2::4], 0.6, wg, res=3)
@@ -812,7 +815,7 @@ def nebulawhale_fin():
 
 def _hoop(near):
     """The ring it swims through: the half behind the whale, or the half before it."""
-    wg, g, ink = platinum(), warm_gold(), star_glass('#123A7C', '#8FDCFF', 0.35)
+    wg, g, ink = platinum(), warm_gold(), star_glass('#0A5C64', '#7CF4E0', 0.4)
     pts, inner = [], []
     for i in range(33):
         a = PI * i / 32 + (0 if near else PI)
@@ -824,7 +827,7 @@ def _hoop(near):
     for i in range(1, 7):
         a = PI * i / 7 + (0 if near else PI)
         q = (0, -39.4 * math.sin(a), 39.4 * math.cos(a))
-        made.append(ball(2.0, gem('#5CC0FF', 0.5), at=q, detail=3))
+        made.append(ball(2.0, gem('#1CD8C4', 0.5), at=q, detail=3))
     for zz in (36, -36):
         made.append(ball(4.6, wg, at=(0, 0, zz)))
     o = group(made)
@@ -840,14 +843,13 @@ def nebulawhale_ringfront():
 
 
 def nebulawhale_haft():
-    glass, wg, g = star_haft(top=-40)
+    rose = metal('#F2A488', 0.2, None, 0.12, 0.5)
+    wg, _ = star_haft(star_glass('#4A1050', '#F07CC0', 0.3, '#8A2A84'), rose, gem('#14D0BC', 0.5), top=-40)
     lathe([(8.6, z(-38)), (12, z(-41)), (9.4, z(-44)), (7, z(-47))], wg, at=(1, 0, 0))
 
 
 def nebulawhale_star():
-    wg = platinum()
-    plate(star_outline(7.4, 3.0, 5), 3.0, gem('#BFEBFF', 0.6), bevel=0.8)
-    del wg
+    plate(star_outline(7.4, 3.0, 5), 3.0, gem('#FFC4DE', 0.6), bevel=0.8)
 
 
 # ====================================================================== the run
@@ -860,9 +862,9 @@ SKINS = {
     'dawnbreaker': dict(parts=['haft', 'haftvein', 'head', 'headvein', 'dawn', 'lidup', 'lidlow', 'feather', 'feathervein'], loose=['feather', 'feathervein'],
                         still=['*wings', 'haft', 'dawn', 'lidlow', 'lidup', 'head'], bloom=0.3, face=59, deep=0.5, quality=84, px=dict(head=560, haft=300, feather=200)),
     'eclipse': dict(parts=['haft', 'head', 'petal', 'sun', 'moon', 'arm'], loose=['petal', 'arm'],
-                    still=['*corona', 'haft', 'sun', 'arm', 'moon', 'head'], bloom=0.3, face=65, quality=86, px=dict(head=512, haft=260, petal=150, sun=210, moon=210, arm=280), nudge=dict(moon=(6.5, 4))),
+                    still=['*corona', 'haft', 'sun', 'arm', 'moon', 'head'], bloom=0.16, face=65, quality=85, px=dict(head=512, haft=260, petal=150, sun=210, moon=210, arm=280), nudge=dict(moon=(6.5, 4))),
     'nebulawhale': dict(parts=['ringback', 'haft', 'head', 'tail', 'fin', 'ringfront', 'star'], loose=['star'],
-                        still=['ringback', 'haft', 'tail', 'head', 'ringfront', 'fin'], bloom=0.3, face=63, quality=86, px=dict(head=512, haft=260, ringback=260, ringfront=260, star=48)),
+                        still=['ringback', 'haft', 'tail', 'head', 'ringfront', 'fin'], bloom=0.24, face=63, quality=86, px=dict(head=512, haft=260, ringback=260, ringfront=260, star=48)),
 }
 WINGS = [(9, 1.0), (20, 1.02), (31, 1.02), (42, 0.99), (53, 0.94), (64, 0.87), (75, 0.79), (86, 0.7), (97, 0.6)]
 # one turn in steps: a real spin in space, as part0, part1 and so on

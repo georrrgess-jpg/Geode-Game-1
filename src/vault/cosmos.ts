@@ -38,7 +38,7 @@ function scatter(seed: number): () => number {
 let sky: HTMLCanvasElement | null = null;
 
 /** A galaxy: sea-night blue, clouds of gold, pearl and teal wound in two arms, and stars. */
-function galaxy(): HTMLCanvasElement {
+export function galaxy(): HTMLCanvasElement {
   sky ??= canvas(640, (ctx) => {
     const rnd = scatter(77);
     const c = 320;
