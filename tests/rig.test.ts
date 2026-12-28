@@ -152,6 +152,29 @@ describe('the rig', () => {
     expect(lit).toBeGreaterThan(30);
   });
 
+  it('keeps the second icicle hanging from the first sight of the pair until it is struck', () => {
+    const body = BODIES.find((b) => b?.id === 'frost')!;
+    const rig = createRig(body, still);
+    const drawn: string[] = [];
+    const { prop } = rig;
+    rig.prop = (name, ...at) => { drawn.push(name); prop(name, ...at); };
+    const actor = createActor(rig);
+    const { ctx } = canvas();
+    let pairs = 0;
+    let hangs = false;
+    playDuel(createDuel({ tier: 5, stage: 3, attempt: 1 }), human(4), 1 / 60, 400, (v) => {
+      drawn.length = 0;
+      actor.play(v);
+      frame(rig, ctx, v.time);
+      const m = v.act === 'string' ? v.move : null;
+      const turn = m?.move.prop === 'icicle' ? m.move.rally?.[0] : undefined;
+      if (turn === 0) { hangs = true; pairs++; }
+      if (turn === 1 || v.act !== 'string') hangs = false;
+      if (hangs || (turn === 1 && !m!.answered)) expect(drawn, `${v.time}`).toContain('icicle');
+    });
+    expect(pairs).toBeGreaterThan(30);
+  });
+
   it('never leaves him without a hand, however a blow ends', () => {
     // every picture of this sheet has its own x, so a frame can be read back: which hands, and how solid
     const seen = new Map<number, number>();
