@@ -1,0 +1,4 @@
+- `src/vault/skins/_stamp.ts`: `stamp()` draws a loose part inside a burst; `sprout()` is the six crystals an Epic grows at a Perfect and shatters at 400 ms. Any Epic can use it with a loose crystal part of its own.
+- art/skins8b.py makes moonmoth, compass, crystalorgan, chessrook, logcabin: `--quick` previews, no flag renders finals into GEAR_SCRATCH, `--export` writes the game's files. Numbers in the modules (pipes, dial, chimney) come from `on_face()` there; change both together.
+- The striped force bands of the bench cover the two piano keys on the organ's collar.
+- `setSkinTint` in skinArt.ts has no caller yet: skins that take the last crystal's colour stay cream until the stage calls it.
