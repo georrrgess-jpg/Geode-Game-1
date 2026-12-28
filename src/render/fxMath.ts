@@ -18,7 +18,6 @@ export const hash = (n: number): number => {
 export const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
 export type Ctx = CanvasRenderingContext2D;
-export type Trace = (ctx: Ctx) => void;
 
 export function poly(ctx: Ctx, pts: readonly number[]): void {
   ctx.moveTo(pts[0]!, pts[1]!);
@@ -49,50 +48,6 @@ export function inkStroke(ctx: Ctx, width: number, color: string = INK): void {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.stroke();
-}
-
-export interface CelTones {
-  base: string;
-  dark: string;
-  light: string;
-}
-
-/**
- * Cel-shaded ink shape lit from the upper left: flat base, a hard-edged shadow along the
- * bottom/right, a light band along the top, then an ink outline.
- * box is the shape's bounding box, used to place the bands.
- */
-export function cel(
-  ctx: Ctx, trace: Trace, box: readonly [number, number, number, number], tones: CelTones, lw: number,
-): void {
-  const [x, y, w, h] = box;
-  ctx.beginPath();
-  trace(ctx);
-  ctx.fillStyle = tones.base;
-  ctx.fill();
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = tones.dark;
-  ctx.beginPath();
-  ctx.moveTo(x - 4, y + h * 0.7);
-  ctx.quadraticCurveTo(x + w * 0.55, y + h * 0.66, x + w * 0.84, y + h * 0.3);
-  ctx.lineTo(x + w * 0.9, y - 4);
-  ctx.lineTo(x + w + 4, y - 4);
-  ctx.lineTo(x + w + 4, y + h + 4);
-  ctx.lineTo(x - 4, y + h + 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = tones.light;
-  ctx.beginPath();
-  ctx.moveTo(x - 4, y - 4);
-  ctx.lineTo(x + w * 0.8, y - 4);
-  ctx.quadraticCurveTo(x + w * 0.4, y + h * 0.2, x - 4, y + h * 0.36);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-  ctx.beginPath();
-  trace(ctx);
-  inkStroke(ctx, lw);
 }
 
 /** Four-point sparkle. */

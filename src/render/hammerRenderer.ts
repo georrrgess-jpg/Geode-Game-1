@@ -11,6 +11,7 @@ import { drawElementFront, drawForceBands } from './hammerElement';
 import { setTrailVisual } from './hammerSwing';
 import { sprite } from './sprites';
 
+export const isHammer = (visual: string): visual is HammerVisual => visual in HAMMER_DESIGNS;
 export const hammerDesign = (visual: HammerVisual): HammerDesign => HAMMER_DESIGNS[visual] ?? HAMMER_DESIGNS.wood;
 
 // Design space: grip at (0,0), y down. UNIT_LENGTH units map to stage.hammer.length.
@@ -87,6 +88,12 @@ function tinted(visual: HammerVisual, img: HTMLImageElement, color: string): HTM
     tints.set(key, c);
   }
   return c;
+}
+
+/** The white of the blow, made while nobody strikes: the mine may be entered before the bench has played a break ahead. */
+export function warmHammer(visual: HammerVisual): void {
+  const img = sprite(`hammer/${visual}`);
+  if (img) tinted(visual, img, '#FFFFFF');
 }
 
 let shineCanvas: HTMLCanvasElement | null = null;

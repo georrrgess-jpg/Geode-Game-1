@@ -209,7 +209,7 @@ test('several eggs that old feats lay at the start are told in one line', async 
   });
   const said = page.locator('.toast-eggs');
   for (let i = 0; i < 40 && !(await said.count()); i++) await page.clock.runFor(200);
-  await expect(said).toContainText('Your old feats laid 3 eggs');
+  await expect(said).toContainText('3 eggs wait in the nest');
 });
 
 test('the welcome of a returning player is read before the daily gift opens', async ({ page }) => {
@@ -217,7 +217,7 @@ test('the welcome of a returning player is read before the daily gift opens', as
   const said = page.locator('.toast-eggs:not(.leaving)');
   const gift = page.getByTestId('daily-modal');
   for (let i = 0; i < 40 && !(await said.count()); i++) await page.clock.runFor(200);
-  await expect(said).toContainText('Your old feats laid 3 eggs');
+  await expect(said).toContainText('3 eggs wait in the nest');
   for (let t = 0; t < 3; t += 0.2) {
     await page.clock.runFor(200);
     expect(await said.count(), `the line is gone after ${t.toFixed(1)} s`).toBe(1);

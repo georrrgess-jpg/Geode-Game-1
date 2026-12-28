@@ -1,7 +1,7 @@
 /** Old saves lose nothing: loaded, played, stored, joined, on odd clocks and in full or forbidden storage. */
 import { describe, expect, it, vi } from 'vitest';
 import { otherCopy, withOther } from '../src/save/merge';
-import { sanitizeSave } from '../src/save/storage';
+import { createStorage, sanitizeSave } from '../src/save/storage';
 import type { GameEvent, SaveState } from '../src/shared/types';
 import { collect, makeSaves, openGame, play, range, type Raw } from './saves';
 
@@ -232,10 +232,41 @@ describe('a prize collected on one device', () => {
     for (const t of [join(text, theirs), join(text, mine), join(mine, text), join(theirs, text)]) expect(eggs(t)).toEqual(eggs(text));
     // opened, it comes back from neither
     const s = JSON.parse(text) as SaveState;
+    for (const e of s.buddies.eggs) s.buddies.owned[e.holds!] = { rocks: 0, seen: true };
     s.buddies.eggs = [];
     for (const t of [join(JSON.stringify(s), mine), join(JSON.stringify(s), theirs), join(theirs, JSON.stringify(s)), join(mine, JSON.stringify(s))]) {
       expect(eggs(t)).toEqual([]);
     }
+  });
+
+  it('stays too when the other copy has hatched its egg of that number, and goes when that was the same egg', () => {
+    const base = clean(SAVES.late!);
+    const mossy = { kind: 'workshop', rocks: 10, need: 60, n: 11, holds: 'mossy' } as const;
+    const mine = JSON.stringify({ ...base, buddies: { ...base.buddies, laid: 11, eggs: [...base.buddies.eggs, mossy] } });
+    const holds = (t: string): unknown[] => clean(t).buddies.eggs.map((e) => e.holds);
+    const other = (friend: string): string => JSON.stringify({ ...base, buddies: {
+      ...base.buddies, laid: 12, given: [...base.buddies.given, 'shelf-6'], owned: { ...base.buddies.owned, [friend]: { rocks: 0, seen: true } },
+      eggs: [...base.buddies.eggs, { ...mossy, n: 12, holds: 'gearwing' }],
+    } });
+    const text = join(mine, other('barnaby'));
+    expect(holds(text)).toContain('mossy');
+    expect(holds(join(text, other('barnaby')))).toEqual(holds(text));
+    expect(holds(join(mine, other('mossy')))).not.toContain('mossy');
+  });
+
+  it('a third copy brings no second key either', () => {
+    const base = JSON.stringify(clean(JSON.stringify({ ...SAVES.mid, chestsReady: 0, chestKeys: 0 })));
+    const claim = (t: string): string => {
+      const game = openGame(t, NOW);
+      game.engine.claimLevel(18);
+      game.engine.flush();
+      return game.text();
+    };
+    const one = claim(base);
+    expect(clean(one).vault.keysEarned).toBe(clean(base).vault.keysEarned + 1);
+    const three = claim(join(base, join(base, one)));
+    expect(clean(three).claimedLevels).toContain(18);
+    expect(clean(three).vault.keysEarned).toBe(clean(one).vault.keysEarned);
   });
 
   it('two evenings apart: neither copy loses, and the sum is never paid', () => {
@@ -294,6 +325,40 @@ describe('odd days and odd browsers', () => {
     // starting over in the one that is being played is still starting over
     one.engine.resetSave();
     expect(clean(one.text()).totalCracks).toBe(0);
+    // and stays so when the old tab writes once more
+    two.engine.onHidden();
+    expect(clean(one.text()).totalCracks).toBe(0);
+    play(one, 5);
+    one.engine.flush();
+    expect(clean(one.text()).totalCracks).toBe(one.engine.state().totalCracks);
+    two.engine.flush();
+    expect(clean(one.text()).totalCracks).toBe(one.engine.state().totalCracks);
+    // so does a save that was loaded, though it is the smaller one
+    one.engine.loadSave(clean(SAVES.early!));
+    two.engine.flush();
+    play(one, 1);
+    one.engine.flush();
+    expect(clean(one.text()).totalCracks).toBe(one.engine.state().totalCracks);
+  });
+
+  it('a write that failed once does not put an old game over the other tab', () => {
+    let text: string | null = JSON.stringify(clean(SAVES.mid!));
+    let full = false;
+    const store = {
+      getItem: () => text, removeItem: () => void (text = null),
+      setItem: (_: string, v: string) => {
+        if (full) throw new Error('QuotaExceededError');
+        text = v;
+      },
+    };
+    const [one, two] = [createStorage(store), createStorage(store)];
+    const [a, b] = [one.load(), two.load()];
+    full = true;
+    one.save(a);
+    full = false;
+    two.save({ ...b, totalCracks: b.totalCracks + 500 });
+    one.save(a);
+    expect(clean(text).totalCracks).toBe(b.totalCracks + 500);
   });
 
   it.each([

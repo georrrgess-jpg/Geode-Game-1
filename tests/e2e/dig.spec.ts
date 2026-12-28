@@ -315,11 +315,70 @@ test('the end card: the lantern on its button is an icon, and a tap skips the wa
   await openDig(page, { bestFloor: 1, run: floor(3, {}, true) });
   await expect(page.getByTestId('dig-bank')).toBeEnabled({ timeout: 10_000 });
   await page.getByTestId('dig-bank').click();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1200);
   await page.mouse.click(195, 400);
   await expect(page.getByTestId('dig-summary')).toBeVisible({ timeout: 1000 });
   await expect(page.locator('.dg-payday')).toHaveCount(0);
   const icon = await page.locator('[data-testid="dig-again"] .ico').first().boundingBox();
   expect(icon!.height).toBeLessThan(36);
   await expect(page.getByTestId('dig-camp')).toBeVisible();
+});
+
+test('a quick tapper: more taps on Bank spend no lantern', async ({ page }) => {
+  await page.goto('/');
+  await openDig(page, { run: floor(3, {}, true) });
+  await expect(page.getByTestId('dig-bank')).toBeEnabled({ timeout: 10_000 });
+  await page.waitForTimeout(500);
+  const at = (await page.getByTestId('dig-bank').boundingBox())!;
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await page.waitForTimeout(250);
+  }
+  await expect(page.getByTestId('dig-summary')).toBeVisible();
+  await expect(page.getByTestId('dig-screen')).toHaveAttribute('data-stop', 'over');
+
+  await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="dig-camp"]')!.click());
+  await expect(page.getByTestId('dig-screen')).toHaveAttribute('data-stop', 'camp');
+});
+
+test('a draft takes no press while its cards come in', async ({ page }) => {
+  await page.goto('/');
+  await openDig(page, { run: floor(12, { phase: 'relic', offer: ['purse', 'lens', 'wind'], relics: [] }, true) });
+  await expect(page.getByTestId('dig-relics')).toBeVisible();
+  const press = await page.evaluate(() => {
+    const card = document.querySelector('.dg-overlay')!;
+    card.classList.add('is-landing');
+    const r = document.querySelector('[data-testid="dig-relic-1"]')!.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)!;
+    card.classList.remove('is-landing');
+    return hit === card;
+  });
+  expect(press).toBe(true);
+  await page.getByTestId('dig-relic-1').click();
+  await expect(page.getByTestId('dig-relics')).toHaveCount(0);
+});
+
+test('a beaten boss takes nothing back: the haul in the pill only grows, and its bar runs empty', async ({ page }) => {
+  await page.goto('/');
+  await openDig(page, { run: floor(5, { boss: { hp: 1, max: 20, weak: 16, cracked: [], beat: 3 }, haul: { coins: 100, gems: 4, ore: 26 }, relics: [] }) });
+  const seen = page.evaluate(() => new Promise<{ ore: number[]; drained: boolean }>((done) => {
+    const ore: number[] = [];
+    let drained = false;
+    const began = performance.now();
+    const look = (): void => {
+      const n = Number([...document.querySelectorAll('.dg-haul .dg-amt')].at(-1)?.textContent);
+      if (Number.isFinite(n) && n !== ore.at(-1)) ore.push(n);
+      const bar = document.querySelector<HTMLElement>('.dg-bossbar')!;
+      if (!bar.hidden && bar.querySelector<HTMLElement>('.is-fill')!.style.transform === 'scaleX(0)') drained = true;
+      if (performance.now() - began > 5000) return done({ ore, drained });
+      requestAnimationFrame(look);
+    };
+    look();
+    document.querySelector('.dg-cell.is-under[data-reach="1"]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    setTimeout(() => document.querySelector<HTMLElement>('[data-testid="dig-boss-chest"]')?.click(), 2200);
+  }));
+  const { ore, drained } = await seen;
+  expect(ore.length).toBeGreaterThan(1);
+  expect(ore).toEqual([...ore].sort((a, b) => a - b));
+  expect(drained).toBe(true);
 });
