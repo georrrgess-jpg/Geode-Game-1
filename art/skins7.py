@@ -453,7 +453,7 @@ def clear_glass(strength=1.0):
     n.remove(n['Principled BSDF'])
     through, shine, mix = n.new('ShaderNodeBsdfTransparent'), n.new('ShaderNodeBsdfGlossy'), n.new('ShaderNodeMixShader')
     shine.inputs['Roughness'].default_value = 0.05
-    shine.inputs['Color'].default_value = lin('#EAF8FF')
+    shine.inputs['Color'].default_value = lin('#FFF4E0')
     lw = n.new('ShaderNodeLayerWeight')
     lw.inputs['Blend'].default_value = 0.35
     r = n.new('ShaderNodeMapRange')
@@ -469,11 +469,11 @@ def clear_glass(strength=1.0):
 
 
 def _time():
-    white = metal('#F6EAD2', 0.16, coat=0.6)
-    goldm = gold(0.17, '#FFCF62')
-    night = L.worked('#0B1740', '#1C3A86', '#3A66C8', edge='#A8D4FF', metal=0.35, rough=0.18, coat=1.0, strength=0.0, dirt=0.5, soot='#060B20')
-    star = fresnel('#1E8CF0', '#F0FFFF', emit=0.7, mid='#7FE6FF')
-    return white, goldm, night, star
+    white = metal('#FFE4AE', 0.16, coat=0.5)       # warm white gold: rims and collars
+    goldm = gold(0.17, '#FFBC3A')                  # brass: the body
+    enamel = L.worked('#4A0C08', '#A02014', '#D8482C', edge='#FFB08C', metal=0.35, rough=0.18, coat=1.0, strength=0.0, dirt=0.5, soot='#260604')
+    star = fresnel('#C81A10', '#FFF0D8', emit=0.5, mid='#FF6A3C')
+    return white, goldm, enamel, star
 
 
 def bowl(stops):
@@ -528,8 +528,8 @@ def cottage(x, y, zz, wall, roof, pane, k=1.0):
 
 def timeglass_day():
     """Loose: a morning, small enough to hold."""
-    white, goldm, night, star = _time()
-    bowl(['#FFF2C8', '#FFE2A0', '#9FE0FF', '#3FA8FF', '#1E74E8'])
+    white, goldm, enamel, star = _time()
+    bowl(['#FFFCEC', '#FFF2C0', '#FFDE90', '#FFC064', '#FA9648'])
     half_ground(-5.5, ('#4FB83C', '#A8E05A'), 3)
     ball(5.2, glow('#FFB81E', 0.85, '#FFB010'), at=(6, -2, 7.4))
     for i in range(10):
@@ -551,9 +551,9 @@ def timeglass_day():
 
 def timeglass_night():
     """Loose: the same hour on the other side of the world."""
-    white, goldm, night, star = _time()
-    bowl(['#7FC8F0', '#4F7CE0', '#2A3FA8', '#14206A', '#0A1040'])
-    half_ground(-5.5, ('#123A6A', '#2A6EA0'), 8)
+    white, goldm, enamel, star = _time()
+    bowl(['#F0A070', '#A85A84', '#46307C', '#1E1850', '#0C0A2E'])
+    half_ground(-5.5, ('#1A3A44', '#33686A'), 8)
     moonm = glow('#FFF3C8', 1.15, '#FFE9B0')
     pts = [(6.2 * math.cos(a), 6.2 * math.sin(a)) for a in [math.radians(50 + 260 * i / 40) for i in range(41)]]
     pts += [(3.0 + 5.0 * math.cos(a), 5.0 * math.sin(a)) for a in [math.radians(282 - 204 * i / 34) for i in range(1, 34)]]
@@ -561,7 +561,7 @@ def timeglass_night():
     R = seeded(12)
     for x, zz, r in ((7, 11, 1.5), (3, 6, 0.8), (11, 5, 1.0), (1, 14, 0.9), (12.6, 0, 0.7), (-13, 1, 0.8), (6, 1, 0.6), (-4, -0.6, 0.6)):
         plate(star_outline(r * 1.6, r * 0.7, 5), 0.6, glow('#FFF6D0', 1.0), at=(x, -2 - R.random() * 2, zz), bevel=0.1)
-    cottage(4, -8, -5.4, mat('#3E5AA8', rough=0.6), mat('#142458', rough=0.5), glow('#FFC23C', 2.4), 1.05)
+    cottage(4, -8, -5.4, mat('#7A5A94', rough=0.6), mat('#34184C', rough=0.5), glow('#FFC23C', 2.4), 1.05)
     pine = mat('#0E4A5C', rough=0.6)
     for x, y, h in ((-6, -9, 1.0), (-10.4, -6, 0.85), (-2.4, -11, 0.7), (11.4, -6, 0.8)):
         for j in range(3):
@@ -569,12 +569,12 @@ def timeglass_night():
     globe_shell(white)
 
 
-def cap(side, white, goldm, night, star):
+def cap(side, white, goldm, enamel, star):
     """An end of the glass: the faces that strike."""
     s = side
-    bar(s * 47, 27.5, 5, white, sides=72, bevel=1.7)
-    torus(27.2, 1.9, goldm, at=(s * 44.4, 0, 0), rot=(0, 90, 0))
-    bar(s * 51.4, 24, 4.6, night, sides=72, bevel=1.4)
+    bar(s * 47, 27.5, 5, goldm, sides=72, bevel=1.7)
+    torus(27.2, 1.9, white, at=(s * 44.4, 0, 0), rot=(0, 90, 0))
+    bar(s * 51.4, 24, 4.6, enamel, sides=72, bevel=1.4)
     torus(24, 1.6, white, at=(s * 53.4, 0, 0), rot=(0, 90, 0))
     for i in range(12):
         a = TAU * i / 12
@@ -587,11 +587,12 @@ def cap(side, white, goldm, night, star):
 
 
 def timeglass_ring():
-    """Loose: the year, a wheel of blue enamel in white gold. The sun and the moon ride on it."""
-    white, goldm, night, star = _time()
+    """Loose: the year, a wheel of brass inlaid with garnet enamel, between white gold rims. The sun and the moon ride on it."""
+    white, goldm, enamel, star = _time()
     n = 96
     r = 55.0
-    ring_plate(circle(r + 3.4, n), circle(r - 3.4, n), 3, night, bevel=0.5)
+    ring_plate(circle(r + 3.4, n), circle(r - 3.4, n), 3, L.worked('#7A4408', '#D8922A', '#F4BC50', edge='#FFE6A0', metal=1.0, rough=0.3, coat=0.3, soot='#4A2404', strength=0.1, relief='brushed'), bevel=0.5)
+    ring_plate(circle(r + 1.9, n), circle(r - 1.9, n), 3, enamel, at=(0, -0.7, 0), bevel=0.3)
     torus(r + 3.8, 1.3, white, rot=(90, 0, 0))
     torus(r - 3.8, 1.1, white, rot=(90, 0, 0))
     for i in range(12):
@@ -605,29 +606,29 @@ def timeglass_ring():
     for i in range(60):
         if i % 5:
             a = TAU * i / 60
-            ball(0.6, goldm, at=(r * math.cos(a), -1.8, r * math.sin(a)), detail=2)
+            ball(0.6, white, at=(r * math.cos(a), -1.8, r * math.sin(a)), detail=2)
 
 
 def timeglass_rear():
     """What stands behind the globes: the far cap and the far posts."""
-    white, goldm, night, star = _time()
+    white, goldm, enamel, star = _time()
     with head(TILT_G):
-        cap(1, white, goldm, night, star)
+        cap(1, white, goldm, enamel, star)
         for a in (40, -40):
             y, zz = 24.5 * math.cos(math.radians(a)), 24.5 * math.sin(math.radians(a))
             tube([(-44, y, zz), (44, y, zz)], 1.6, goldm)
 
 
 def timeglass_head():
-    white, goldm, night, star = _time()
+    white, goldm, enamel, star = _time()
     with head(TILT_G):
-        cap(-1, white, goldm, night, star)
+        cap(-1, white, goldm, enamel, star)
         # turned posts above and below
         for zz, y in ((25.2, -3), (-25.2, -3)):
             prof = [(1.7, -44), (2.7, -41), (1.8, -38), (2.1, -21), (3.4, -12), (2.3, -8.6), (3.8, -4.4), (4.8, 0), (3.8, 4.4), (2.3, 8.6), (3.4, 12), (2.1, 21), (1.8, 38), (2.7, 41), (1.7, 44)]
-            L.smooth_lathe(prof, white, at=(0, y, zz), rot=(0, 90, 0))
+            L.smooth_lathe(prof, goldm, at=(0, y, zz), rot=(0, 90, 0))
             for x in (-30, -12, 12, 30):
-                torus(3.0, 0.9, goldm, at=(x, y, zz), rot=(0, 90, 0))
+                torus(3.0, 0.9, white, at=(x, y, zz), rot=(0, 90, 0))
         # the hourglass itself: two bulbs drawn out to one throat
         L.smooth_lathe([(21.6, -44), (22.8, -36), (23.0, -26), (20.4, -15), (13, -7.4), (6, -3), (3.6, 0), (6, 3), (13, 7.4), (20.4, 15), (23.0, 26), (22.8, 36), (21.6, 44)],
                        clear_glass(1.0), rot=(0, 90, 0), sides=96, steps=8)
@@ -638,7 +639,7 @@ def timeglass_head():
         for s in (-1, 1):
             for up in (-1, 1):
                 tube([(s * x, -2, up * q) for x, q in ((5, 5.4), (8, 8.6), (13, 13.6), (20, 20.8), (27, 23.4), (36, 23.4), (43, 22.2))], 1.1, goldm)
-        # the throat: a white gold ring and a star sapphire
+        # the throat: a white gold ring and a ruby
         torus(6.8, 2.6, white, rot=(0, 90, 0))
         for s in (-1, 1):
             torus(6.6, 1.0, goldm, at=(s * 3, 0, 0), rot=(0, 90, 0))
@@ -650,7 +651,7 @@ def timeglass_head():
             c = Vector((math.cos(a), 0, math.sin(a)))
             ln = 16.5 if i % 2 == 0 else 13
             loft([tuple(Vector((0, -8.6, 0)) + c * 9), tuple(Vector((0, -8.2, 0)) + c * ln)], [2.4, 0.15], [1.6, 0.15], white, n=6, sides=10)
-        set_stone(6.6, 6.6, gem('#2F9CFF', 0.5), white, (0, -9.8, 0), sides=12, claws=4)
+        set_stone(6.6, 6.6, gem('#FF3A22', 0.4), white, (0, -9.8, 0), sides=12, claws=4)
         # the same above and below: the game turns the glass over at every blow
         for up in (-1, 1):
             plate(star_outline(7.4, 3.0, 5, spin=0 if up > 0 else PI), 3.4, goldm, at=(0, -3 if up > 0 else -11, up * 33.5), bevel=0.9)
@@ -658,7 +659,7 @@ def timeglass_head():
 
 
 def timeglass_haft():
-    white, goldm, night, star = _time()
+    white, goldm, enamel, star = _time()
 
     def pommel():
         lathe([(8, z(5)), (10, z(7)), (8.6, z(10)), (4.6, z(12))], white)
@@ -668,9 +669,9 @@ def timeglass_haft():
         torus(7.4, 1.2, goldm, at=(0, 0, z(12.4)))
 
     with head(TILT_G):
-        socket(night, white, 10, -26, -39)
-    walnut = L.wood('#3A2216', '#7E4A2A', axis='z')
-    haft(walnut, leather('#1E3270'), goldm, white, pommel)
+        socket(enamel, white, 10, -26, -39)
+    walnut = L.wood('#4A2412', '#9C5A2A', axis='z')
+    haft(walnut, leather('#9C2414'), goldm, white, pommel)
     for i in range(5):
         plate(star_outline(2.2 - i * 0.22, 0.9, 4), 1.2, glow('#FFF3C8', 1.4, '#FFE08A'), at=(0, -5.6, z(-37.6 - i * 2.9)), bevel=0.2)
     lathe([(7.6, z(-52.5)), (9, z(-50)), (7.6, z(-47.8))], goldm)
@@ -693,7 +694,7 @@ def timeglass_sun():
 
 def timeglass_moon():
     """Loose: and the moon, on the far side of the same path."""
-    m = noisy(mat('#E8F2FF', rough=0.35, coat=0.6, emit='#A8D8FF', strength=0.28), [(0.4, '#A8C4F0'), (0.62, '#F6FBFF')], scale=4)
+    m = noisy(mat('#FFF4E0', rough=0.35, coat=0.6, emit='#FFE8C0', strength=0.22), [(0.4, '#E0C4A4'), (0.62, '#FFFAF0')], scale=4)
     pts = [(9.4 * math.cos(a), 9.4 * math.sin(a)) for a in [math.radians(50 + 260 * i / 40) for i in range(41)]]
     pts += [(4.6 + 7.6 * math.cos(a), 7.6 * math.sin(a)) for a in [math.radians(282 - 204 * i / 34) for i in range(1, 34)]]
     plate(pts, 5, m, bevel=1.7)
@@ -866,7 +867,7 @@ SKINS = {
                      still=[P('haft'), P('head'), P('ball', on_design(BALL_AT, TILT_J)), P('paw'), P('mane'), P('face')]),
 }
 SKINS.update({
-    'timeglass': dict(quality=84, parts=['ring', 'haft', 'rear', 'head', 'day', 'night', 'sun', 'moon'], loose=['ring', 'day', 'night', 'sun', 'moon'], bloom=0.16,
+    'timeglass': dict(quality=81, parts=['ring', 'haft', 'rear', 'head', 'day', 'night', 'sun', 'moon'], loose=['ring', 'day', 'night', 'sun', 'moon'], bloom=0.16,
                       still=[P('ring', (0, -80), 0, 1), P('moon', (39, -119), 0, 1), P('sun', (-39, -119), 0, 1), P('rear'), P('haft'), P('day', on_design((-BULB_X, 0, 0), TILT_G)),
                              P('night', on_design((BULB_X, 0, 0), TILT_G)), P('head')]),
     'coralcrown': dict(parts=['haft', 'head', 'crown', 'pearl', 'anemone', 'fish'], loose=['pearl', 'anemone', 'fish'], bloom=0.12,
