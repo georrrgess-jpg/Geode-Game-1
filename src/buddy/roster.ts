@@ -45,7 +45,7 @@ export interface BuddyDef {
   feat?: FeatId;
   /** `full` is the perk at full strength, `line` says it in words; `perkText` (mastery.ts) adds today's number. */
   perk: { kind: PerkKind; full: number; line: string };
-  /** 'Take him to the bench', unless it is another word. */
+  /** The word for this buddy in 'Meet your buddy', unless it is 'him'. */
   whom?: 'her' | 'it';
   /** What the buddy shows after a Perfect, from mastery step 2. */
   trick: string;
@@ -59,7 +59,7 @@ export const BUDDIES: readonly BuddyDef[] = [
   },
   {
     id: 'sprocket', name: 'Sprocket', rarity: 'COMMON', blurb: 'Measures twice, chips once, then measures again.',
-    perk: { kind: 'xp', full: 0.02, line: 'More XP from every crack' }, trick: 'Gives the cut a small approving nod',
+    perk: { kind: 'xp', full: 0.02, line: 'Levels come a little sooner' }, trick: 'Gives the cut a small approving nod',
   },
   {
     id: 'mossy', name: 'Mossy', rarity: 'COMMON', blurb: 'Carries a geode for a house and never locks the door.',

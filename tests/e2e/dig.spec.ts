@@ -22,13 +22,13 @@ function floor(n: number, o: Partial<DigRun> = {}, stairsOpen = false): DigRun {
   };
 }
 
-async function openDig(page: Page, dig: Partial<DigSave>, vault: Record<string, unknown> = {}): Promise<string[]> {
+async function openDig(page: Page, dig: Partial<DigSave>, vault: Record<string, unknown> = {}, tips = ['vault-intro', 'dig-tap', 'dig-air', 'dig-choose']): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const base = defaultSave();
   const save = {
     ...base, tutorial: TUTORIAL_DONE, totalCracks: 900, rockCount: 900, artisanLevel: 12,
-    claimedLevels: Array.from({ length: 11 }, (_, i) => i + 2), tips: ['vault-intro', 'dig-tap', 'dig-air', 'dig-choose'],
+    claimedLevels: Array.from({ length: 11 }, (_, i) => i + 2), tips,
     dailyLast: await page.evaluate(() => {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -98,6 +98,21 @@ test('the camp: one view, one green button, the true words about keys, and a sta
   await page.waitForTimeout(500);
   await page.getByTestId('dig-relic-0').click();
   await expect(page.getByTestId('dig-floor')).toHaveText('Floor 6');
+  expect(errors).toEqual([]);
+});
+
+test('before the first dig the camp says one thing: what digging is for', async ({ page }) => {
+  await page.goto('/');
+  const errors = await openDig(page, { ore: 0, bestFloor: 0, runs: 0, fiveWins: 0, milestones: [] });
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(120);
+    expect(await badFit(page, ['.dg-first', '.dg-campfoot', '[data-testid="dig-start"]']), `${width}x${height}`).toEqual([]);
+  }
+  await expect(page.getByTestId('dig-first')).toContainText('a new hammer at floor 5');
+  for (const later of ['dig-tab-gear', 'dig-way-words', 'dig-perk', 'dig-gear-picks']) await expect(page.getByTestId(later)).toBeHidden();
+  await page.getByTestId('dig-start').click();
+  await expect(page.getByTestId('dig-floor')).toHaveText('Floor 1');
   expect(errors).toEqual([]);
 });
 
@@ -249,4 +264,62 @@ test('it plays without its pictures and with calm motion', async ({ page }) => {
   await page.locator('.dg-cell[data-reach="1"]').first().dispatchEvent('pointerdown', { button: 0 });
   await expect(page.getByTestId('dig-swings')).toHaveText(String(left - 1));
   expect(errors).toEqual([]);
+});
+
+test('the first lessons: one line that fits, and a button that can be read and hit', async ({ page }) => {
+  await page.goto('/');
+  await openDig(page, { bestFloor: 0, runs: 0, milestones: [], fiveWins: 0 }, {}, ['vault-intro']);
+  await page.getByTestId('dig-start').click();
+  await expect(page.locator('.dg-goal')).toContainText('Tap a lit block');
+  await page.waitForTimeout(1500);
+  await page.locator('.dg-cell[data-reach="1"]').first().dispatchEvent('pointerdown', { button: 0 });
+  const ok = page.locator('.dg-goal button');
+  await expect(ok).toBeVisible();
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(250);
+    expect(await badFit(page, ['.dg-goal', '.dg-goal button']), `${width}x${height}`).toEqual([]);
+    const at = await page.evaluate(() => {
+      const goal = document.querySelector('.dg-goal')!;
+      const plate = goal.querySelector('button')!;
+      const r = plate.getBoundingClientRect();
+      const press = [0, 21].map((d) => [-d, d].every((y) => plate.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2 + y))));
+      const words = document.createRange();
+      words.setStart(goal, 0);
+      words.setEndBefore(plate);
+      const over = [...words.getClientRects()].filter((w) => w.width > 1 && w.right > r.left + 1 && w.bottom > r.top && w.top < r.bottom);
+      return { press, wide: r.width, over: over.length };
+    });
+    expect(at, `${width}x${height}`).toMatchObject({ press: [true, true], over: 0 });
+    expect(at.wide, `${width}x${height}`).toBeGreaterThanOrEqual(44);
+  }
+  await ok.click();
+  await expect(ok).toBeHidden();
+});
+
+test('a beaten boss: its fall and its chest are seen before the relics are laid out', async ({ page }) => {
+  await page.goto('/');
+  await openDig(page, { run: floor(5, { boss: { hp: 1, max: 20, weak: 16, cracked: [], beat: 3 }, relics: [] }) });
+  await page.locator('.dg-cell.is-under[data-reach="1"]').first().dispatchEvent('pointerdown', { button: 0 });
+  await expect(page.getByTestId('dig-boss-chest')).toBeVisible();
+  await page.waitForTimeout(1600);
+  await expect(page.getByTestId('dig-relics')).toHaveCount(0);
+  await expect(page.locator('.dg-goal')).toContainText('chest');
+  await page.getByTestId('dig-boss-chest').dispatchEvent('click');
+  await expect(page.getByTestId('dig-relics')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('dig-boss-chest')).toHaveCount(0);
+});
+
+test('the end card: the lantern on its button is an icon, and a tap skips the way there', async ({ page }) => {
+  await page.goto('/');
+  await openDig(page, { bestFloor: 1, run: floor(3, {}, true) });
+  await expect(page.getByTestId('dig-bank')).toBeEnabled({ timeout: 10_000 });
+  await page.getByTestId('dig-bank').click();
+  await page.waitForTimeout(600);
+  await page.mouse.click(195, 400);
+  await expect(page.getByTestId('dig-summary')).toBeVisible({ timeout: 1000 });
+  await expect(page.locator('.dg-payday')).toHaveCount(0);
+  const icon = await page.locator('[data-testid="dig-again"] .ico').first().boundingBox();
+  expect(icon!.height).toBeLessThan(36);
+  await expect(page.getByTestId('dig-camp')).toBeVisible();
 });

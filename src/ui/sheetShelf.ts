@@ -143,7 +143,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
         const goal = CRYSTAL_STAR_AT[won];
         const line = el('div', `cb-frame is-${FRAMES[won - 1] ?? 'none'}`, '<i></i>');
         const far = meter(n, goal ?? n);
-        far.el.querySelector('small')!.textContent = goal === undefined ? 'Gold frame' : `${formatNum(goal - n)} more to ${FRAMES[won]}`;
+        far.el.querySelector('small')!.textContent = goal === undefined ? 'Gold frame' : `${formatNum(goal - n)} more to ${FRAMES[won]}: ${percent(CRYSTAL_STAR_BONUS)} coins`;
         line.appendChild(far.el);
         words.appendChild(line);
       }
@@ -215,8 +215,8 @@ export const shelfSheet: SheetFactory = (ctx) => {
     });
     const art = el('span', 'cb-wanted-art');
     art.appendChild(specimenPic(c, have));
-    b.append(art, el('span', 'cb-wanted-words', `<b>${have ? c.name : `${getTier(c.tier).place}, ${RARITY_LABEL[c.rarity]}`}</b><small>Find it today: ${pays}</small>`), el('i', 'cb-wanted-key', keyIcon()));
-    b.setAttribute('aria-label', `Wanted today: ${have ? c.name : `a crystal of ${getTier(c.tier).place}`}, pays ${pays}`);
+    b.append(art, el('span', 'cb-wanted-words', `<b>Wanted: ${c.name}</b><small>Today in ${getTier(c.tier).place}</small>`), el('i', 'cb-wanted-key', `${keyIcon()}<b>+${w.keys}</b>`));
+    b.setAttribute('aria-label', `Wanted today: ${c.name} in ${getTier(c.tier).place}, pays ${pays}`);
     return b;
   };
 
@@ -379,7 +379,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
       if (stars) {
         const rows = engine.radiantInfo().rows.filter((r) => r.full).length * RADIANT_ROW_BONUS;
         const pays = (1 + s.shelfClaimed.length * SHELF_BONUS + rows) * (1 + stars) - 1;
-        lines.push(`<span>Your cabinet pays ${percent(pays)} coins. ${percent(CRYSTAL_STAR_BONUS)} coins a frame.</span>`);
+        lines.push(`<span>Your crystals pay ${percent(pays)} coins</span>`);
       }
       if (lines.length) root.appendChild(el('p', 'cb-fold', lines.join('')));
       foot();

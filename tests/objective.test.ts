@@ -1,7 +1,8 @@
 /** What the game asks for: one thing on the goal bar, one badge on the stage, one dot in the dock. */
 import { describe, expect, it } from 'vitest';
+import { getTier } from '../src/data/catalog';
 import { FIRST_DONE, firstGoal, LADDER, NEW_GAME, onBoard, SHOW_ALL } from '../src/game/firstGoals';
-import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
+import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, fullRow, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
 import { questsFor } from '../src/pass/data';
 import type { SaveState } from '../src/shared/types';
 import { crack, setup, T0 } from './harness';
@@ -56,6 +57,19 @@ describe('what is on the board', () => {
   it('lets the Vault and the hammers come apart in a new one', () => {
     expect([on('vault', NEW_GAME, LADDER, 'v7-show-keys'), on('hammers', NEW_GAME, LADDER, 'v7-show-keys')]).toEqual([true, false]);
     expect([on('vault', NEW_GAME, LADDER, 'v7-show-hammers'), on('hammers', NEW_GAME, LADDER, 'v7-show-hammers')]).toEqual([false, true]);
+  });
+});
+
+describe('a full row of crystals', () => {
+  it('asks first of all prizes until its bonus is taken', () => {
+    const h = setup({ tips: [NEW_GAME, SHOW_ALL, FIRST_DONE], artisanLevel: 12, unlockedTier: 3 });
+    const s = h.engine.state() as SaveState;
+    expect(fullRow(s)).toBeUndefined();
+    s.discovered = Object.fromEntries(getTier(1).crystalIds.map((id) => [id, 1]));
+    expect(fullRow(s)).toBe(1);
+    expect(dockOffers(s, null, { pass: 2, gift: true, finds: 0, prestige: false })[0]!.key).toBe('shelf');
+    s.shelfClaimed = [1];
+    expect(fullRow(s)).toBeUndefined();
   });
 });
 

@@ -9,6 +9,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import type { DigCell, DigRun } from '../../src/dig/types';
 import type { Rarity, SaveState } from '../../src/shared/types';
 
 type Painted = Window & { __paint: { on: boolean; stage: number[]; all: number[]; shown: number[] } };
@@ -287,3 +288,62 @@ test('a hatching', async ({ page }) => {
   expect.soft(got.usual, 'hatching').toBeLessThanOrEqual(3);
   expect.soft(got.worst, 'hatching, worst frame').toBeLessThanOrEqual(3.5);
 });
+
+const BOSS = [11, 12, 13, 16, 17, 18, 21, 22, 23];
+const mine = (n: number, o: Partial<DigRun>, dynamite = false): DigRun => ({
+  seed: 7, floor: n, swings: 21, used: 9, boss: null, haul: { coins: 123_456, gems: 4, ore: 26 }, relics: [], offer: [], chain: 0, phase: 'floor',
+  hammer: 'standard', spent: [], fresh: false,
+  cells: Array.from({ length: 30 }, (_, i): DigCell => {
+    if (o.boss && BOSS.includes(i)) return { k: 0, hp: 1 };
+    if (i === 2 || i === 7) return { k: 0, hp: 0 };
+    if (i === 12 && dynamite) return { k: 0, hp: 1, f: 'tnt', q: 0 };
+    return i === 28 && !o.boss ? { k: 0, hp: 1, f: 'stairs' } : { k: 1, hp: 2 };
+  }),
+  ...o,
+});
+
+// the loudest moments down in the mine: its own canvas lies over the whole screen
+for (const [name, run, frames] of [
+  ['dynamite', mine(2, {}, true), 40],
+  ['the last blow on a boss', mine(5, { boss: { hp: 1, max: 20, weak: 12, cracked: [], beat: 3 } }), 90],
+  ['a cave-in', mine(12, { swings: 1 }), 110],
+] as const) {
+  test(`the mine keeps to its budget of paint: ${name}`, async ({ page }) => {
+    const base = defaultSave();
+    const save: Partial<SaveState> = {
+      ...base, tutorial: TUTORIAL_DONE, dailyLast: today(), totalCracks: 900, rockCount: 900, artisanLevel: 12,
+      claimedLevels: Array.from({ length: 11 }, (_, i) => i + 2), tips: ['vault-intro', 'dig-tap', 'dig-air', 'dig-choose'],
+      dig: { ...base.dig, opened: true, lanterns: 3, ore: 100, bestFloor: 12, runs: 9, fiveWins: 3, milestones: [5, 10], run },
+    };
+    await page.addInitScript(([key, value]) => {
+      window.__SKIP_INTRO__ = true;
+      localStorage.setItem(key!, value!);
+    }, [SAVE_KEY, JSON.stringify(save)]);
+    await page.goto('/');
+    await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+    await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="dig-btn"]')!.click());
+    // the pictures of the floor are in, and its glows are made one a frame
+    await page.waitForTimeout(2500);
+    await page.evaluate(watchPaint);
+    const seen = await page.evaluate((frames) => new Promise<{ worst: number; frames: number; made: number }>((resolve) => {
+      const { __paint: paint } = window as unknown as Painted;
+      let made = 0;
+      const create = document.createElement.bind(document) as (tag: string, o?: ElementCreationOptions) => HTMLElement;
+      document.createElement = ((tag: string, o?: ElementCreationOptions) => {
+        if (tag === 'canvas') made++;
+        return create(tag, o);
+      }) as typeof document.createElement;
+      paint.on = true;
+      document.querySelector('[data-testid="dig-cell-12"]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+      const look = (): void => {
+        if (paint.all.length < frames) return void requestAnimationFrame(look);
+        paint.on = false;
+        resolve({ worst: Math.max(...paint.all), frames: paint.all.length, made });
+      };
+      requestAnimationFrame(look);
+    }), frames);
+    expect.soft(seen.worst, 'worst frame').toBeLessThanOrEqual(3);
+    expect.soft(seen.worst, 'something was painted').toBeGreaterThan(0.02);
+    expect(seen.made, 'canvases made while playing').toBe(0);
+  });
+}

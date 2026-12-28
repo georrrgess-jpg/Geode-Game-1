@@ -9,7 +9,7 @@ import { buddyStands, drawBuddyModule, type BuddyShow } from '../buddy/draw';
 import { OLD_FORMS, type BuddyId } from '../buddy/roster';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
-import { sprite } from '../render/sprites';
+import { dropSprites, sprite } from '../render/sprites';
 import { HAND } from './hand';
 
 export interface Box {
@@ -180,6 +180,7 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
     card.style.pointerEvents = '';
   };
   const remove = (): void => {
+    dropSprites('intro/title_smith-blink'); // half a megabyte for a blink: not between two tips
     stay();
     el.remove();
     root.removeAttribute('data-tip-up');

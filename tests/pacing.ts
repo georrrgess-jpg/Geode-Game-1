@@ -9,7 +9,7 @@ import { getTier, HAMMERS } from '../src/data/catalog';
 import * as B from '../src/game/balance';
 import { createEngine } from '../src/game/engine';
 import { createStorage } from '../src/save/storage';
-import type { GameEvent, SkillsInfo, SkillView } from '../src/shared/types';
+import type { Engine, GameEvent, SkillsInfo, SkillView } from '../src/shared/types';
 import { TITAN_WAKE } from '../src/titan/data';
 import { botStep } from './digBot';
 
@@ -30,6 +30,8 @@ export interface SimOptions {
   company?: 'best' | 'none';
   /** Stop as soon as the Radiant row of this place is full. */
   untilRow?: number;
+  /** Somebody who keeps a diary (diary.ts). `tick` comes once a second, between two rocks, and may play on its own: it says how many seconds that took. */
+  watch?: { event(e: GameEvent, engine: Engine, minute: number): void; tick(engine: Engine, minute: number): number };
 }
 
 export interface SimReport {
@@ -100,7 +102,7 @@ export function pickSkill(info: SkillsInfo): SkillView | undefined {
 /** The lead that earns most by the perk budget: coins first, then what turns into coins. */
 const BEST_LEADS: readonly PerkKind[] = ['coins', 'chipPay', 'golden', 'chest', 'recut', 'feverTime', 'boostTime', 'xp', 'extraChip', 'fever'];
 
-export function simulate({ company = 'best', hours, aim = 0.11, thrift = 0.08, seed = 12345, digs = true, catches = 0.7, home = Infinity, untilRow = 0 }: SimOptions): SimReport {
+export function simulate({ company = 'best', hours, aim = 0.11, thrift = 0.08, seed = 12345, digs = true, catches = 0.7, home = Infinity, untilRow = 0, watch }: SimOptions): SimReport {
   let state = seed;
   const rng = (): number => (state = (state * 16807) % 2147483647) / 2147483647;
   const gauss = (): number => Math.sqrt(-2 * Math.log(rng())) * Math.cos(2 * Math.PI * rng());
@@ -169,6 +171,7 @@ export function simulate({ company = 'best', hours, aim = 0.11, thrift = 0.08, s
     }
   };
 
+  if (watch) engine.on((e) => watch.event(e, engine, minutes()));
   engine.on((e: GameEvent) => {
     if (e.type === 'vault-keys') countKeys(e.source, e.amount);
     switch (e.type) {
@@ -390,6 +393,11 @@ export function simulate({ company = 'best', hours, aim = 0.11, thrift = 0.08, s
       shop();
       const phase = engine.view().phase;
       if (digs && (phase === 'IDLE' || phase === 'FEVER') && !engine.view().recutOffer && engine.dig.view().save.lanterns > 0) delve();
+      if (watch && phase === 'IDLE') {
+        const spent = watch.tick(engine, minutes());
+        t += spent;
+        clock += spent * 1000;
+      }
       const atCap = engine.state().hammerLevel >= engine.upgradeLimit('hammer').cap;
       if (atCap) {
         if (cappedFor === 0) report.capped.times++;

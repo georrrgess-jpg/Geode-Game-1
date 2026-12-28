@@ -742,8 +742,8 @@ function flourishBack(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number, 
       orb(ctx, x, cy, h, mixRgb(col, rgb('#4FB6FF'), 0.6), 0.55);
       break;
     case 'EPIC':
-      orb(ctx, x, cy, h * 1.04, mixRgb(col, rgb('#C86BFF'), 0.6), 0.7);
-      rays(ctx, x, cy, h * 0.98, 8, -time * 0.22, () => '#E7B4FF', 0.24);
+      orb(ctx, x, cy, h * 1.04, mixRgb(col, rgb(c.color2), 0.6), 0.7);
+      rays(ctx, x, cy, h * 0.98, 8, -time * 0.22, () => c.color2, 0.24);
       break;
     case 'MYTHIC':
       orb(ctx, x, cy, h * 1.06, rgb('#FFB020'), 0.75);
