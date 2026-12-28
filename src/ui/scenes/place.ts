@@ -37,13 +37,23 @@ const outline = (img: HTMLImageElement, place: number): HTMLCanvasElement => bak
   haze.addColorStop(1, mix(placeSky(place), '#5A3A5C', 0.3));
   f.fillStyle = haze;
   f.fillRect(0, 0, 384, 384);
+  // brow, jaw and crest show through the haze
+  f.globalCompositeOperation = 'source-atop';
+  f.globalAlpha = 0.35;
+  f.drawImage(img, 0, 0, 384, 384);
+  f.globalCompositeOperation = 'multiply';
+  f.drawImage(img, 0, 0, 384, 384);
+  // (multiply also paints beside the head: its own shape cuts that off again)
+  f.globalAlpha = 1;
+  f.globalCompositeOperation = 'destination-in';
+  f.drawImage(img, 0, 0, 384, 384);
   c.shadowColor = '#FFF0C8';
   c.shadowBlur = 9;
   c.drawImage(flat, 0, 0);
   c.shadowColor = 'transparent';
   c.drawImage(flat, 0, 0);
   c.globalCompositeOperation = 'destination-in';
-  for (const [x, y, stops] of [[384, 0, [0, 0.16, 0.84, 1]], [0, 384, [-1, 0, 0.7, 1]]] as const) {
+  for (const [x, y, stops] of [[384, 0, [0, 0.28, 0.72, 1]], [0, 384, [-1, 0, 0.7, 1]]] as const) {
     const g = c.createLinearGradient(0, 0, x, y);
     stops.forEach((at, i) => { if (at >= 0) g.addColorStop(at, i % 3 ? '#000' : 'transparent'); });
     c.fillStyle = g;
@@ -85,6 +95,50 @@ const land = (img: HTMLImageElement, tier: number): HTMLCanvasElement => baked(`
   c.fillRect(0, 0, 600, 170);
 });
 
+/** The frame, once for all places. */
+const gilded = (): HTMLCanvasElement => baked('place-frame', 600, 708, (c) => {
+  c.scale(2, 2);
+  c.lineJoin = 'round';
+  const ring = (inset: number, rad: number, wide: number, ink: string | CanvasGradient): void => {
+    c.beginPath();
+    c.roundRect(inset, inset, 300 - inset * 2, 354 - inset * 2, rad);
+    c.lineWidth = wide;
+    c.strokeStyle = ink;
+    c.stroke();
+  };
+  const metal = (from: string, mid: string, to: string): CanvasGradient => {
+    const g = c.createLinearGradient(0, 0, 300, 354);
+    g.addColorStop(0, from);
+    g.addColorStop(0.3, mid);
+    g.addColorStop(0.52, from);
+    g.addColorStop(1, to);
+    return g;
+  };
+  ring(12, 24, 23, '#2A130C');
+  ring(11, 25, 14, metal('#D8924A', '#9C5A2A', '#5C2F17'));
+  ring(5.5, 29, 3, metal('#FFF0B4', '#FFC53F', '#A8620C'));
+  ring(18.5, 18, 5, metal('#FFF0B4', '#FFC53F', '#A8620C'));
+  ring(22, 15, 1.5, 'rgba(42,19,12,0.8)');
+  // a stone set in every corner
+  for (const [x, y, dark, main] of [[17, 17, '#0A4F52', '#2CC4B0'], [283, 17, '#7A0F20', '#E5324A'], [17, 337, '#7A0F20', '#E5324A'], [283, 337, '#0A4F52', '#2CC4B0']] as const) {
+    const g = c.createRadialGradient(x - 3, y - 4, 1, x, y, 10);
+    g.addColorStop(0, '#FFFFFF');
+    g.addColorStop(0.3, main);
+    g.addColorStop(1, dark);
+    c.beginPath();
+    c.arc(x, y, 12, 0, Math.PI * 2);
+    c.fillStyle = '#FFC53F';
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = '#2A130C';
+    c.stroke();
+    c.beginPath();
+    c.arc(x, y, 8, 0, Math.PI * 2);
+    c.fillStyle = g;
+    c.fill();
+  }
+});
+
 /** A framed view into a place, `w` wide, its foot at (0, 0). `k`: seconds since it was hung. */
 function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void {
   const h = w * 1.18;
@@ -93,48 +147,6 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
   const map = sprite(`map/fly_${tier}`) ?? sprite(`map/${tier}`);
   ctx.save();
   ctx.translate(-w / 2, -h);
-  const frame = baked('place-frame', 600, 708, (c) => {
-    c.scale(2, 2);
-    c.lineJoin = 'round';
-    const ring = (inset: number, rad: number, wide: number, ink: string | CanvasGradient): void => {
-      c.beginPath();
-      c.roundRect(inset, inset, 300 - inset * 2, 354 - inset * 2, rad);
-      c.lineWidth = wide;
-      c.strokeStyle = ink;
-      c.stroke();
-    };
-    const metal = (from: string, mid: string, to: string): CanvasGradient => {
-      const g = c.createLinearGradient(0, 0, 300, 354);
-      g.addColorStop(0, from);
-      g.addColorStop(0.3, mid);
-      g.addColorStop(0.52, from);
-      g.addColorStop(1, to);
-      return g;
-    };
-    ring(12, 24, 23, '#2A130C');
-    ring(11, 25, 14, metal('#D8924A', '#9C5A2A', '#5C2F17'));
-    ring(5.5, 29, 3, metal('#FFF0B4', '#FFC53F', '#A8620C'));
-    ring(18.5, 18, 5, metal('#FFF0B4', '#FFC53F', '#A8620C'));
-    ring(22, 15, 1.5, 'rgba(42,19,12,0.8)');
-    // a stone set in every corner
-    for (const [x, y, dark, main] of [[17, 17, '#0A4F52', '#2CC4B0'], [283, 17, '#7A0F20', '#E5324A'], [17, 337, '#7A0F20', '#E5324A'], [283, 337, '#0A4F52', '#2CC4B0']] as const) {
-      const g = c.createRadialGradient(x - 3, y - 4, 1, x, y, 10);
-      g.addColorStop(0, '#FFFFFF');
-      g.addColorStop(0.3, main);
-      g.addColorStop(1, dark);
-      c.beginPath();
-      c.arc(x, y, 12, 0, Math.PI * 2);
-      c.fillStyle = '#FFC53F';
-      c.fill();
-      c.lineWidth = 2;
-      c.strokeStyle = '#2A130C';
-      c.stroke();
-      c.beginPath();
-      c.arc(x, y, 8, 0, Math.PI * 2);
-      c.fillStyle = g;
-      c.fill();
-    }
-  });
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(w * 0.06, w * 0.06, w * 0.88, h - w * 0.12, w * 0.05);
@@ -151,24 +163,25 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
     const go = calm ? 0 : clamp01(gone / WALK.go) ** 2;
     const steps = Math.abs(Math.sin((come + go) * Math.PI * 3)) * w * 0.03;
     // it stands behind the island, and its eyes look over it
-    const size = w * 0.66;
+    const size = w * 0.54;
     const [left, right, high] = EYES[tier - 1]!;
     const x = w * (0.5 + (1 - come) * 1.2 - go * 1.2) - size / 2;
-    const y = EYE * w - high * size - steps;
+    const eyes = EYE * w - steps;
+    const y = eyes - high * size;
     ctx.globalAlpha = 0.92;
     ctx.drawImage(outline(titan, tier), x, y, size, size);
-    const lit = calm ? 1 : clamp01((t - WALK.come) / 0.18) * (1 - clamp01(gone / 0.18));
+    const lit = calm ? 1 : clamp01(t / 0.25) * (1 - clamp01(gone / 0.18));
     if (lit > 0) {
       for (const at of [left, right]) {
         ctx.globalAlpha = lit * 0.45;
         ctx.fillStyle = '#FFB52E';
         ctx.beginPath();
-        ctx.arc(x + at * size, EYE * w, w * 0.045, 0, Math.PI * 2);
+        ctx.arc(x + at * size, eyes, w * 0.037, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = lit;
         ctx.fillStyle = '#FFF0A0';
         ctx.beginPath();
-        ctx.ellipse(x + at * size, EYE * w, w * 0.026, w * 0.019 * lit, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + at * size, eyes, w * 0.022, w * 0.016 * lit, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -194,7 +207,7 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
     ctx.drawImage(map, x - m / 2, y - m / 2, m, m);
   }
   ctx.restore();
-  ctx.drawImage(frame, 0, 0, w, h);
+  ctx.drawImage(gilded(), 0, 0, w, h);
   ctx.restore();
 }
 
@@ -209,6 +222,14 @@ export function placeScene(ui: UiContext, tier: number, calm: boolean): BigScene
     strikeAt: HUNG,
     art: ['hammer/shop_', ...(titanFor(tier) ? [`titan/head-${tier}`] : [])],
     warm: [`map/fly_${tier}`, `land/${tier}_ground`, 'land/cloud_bank'],
+    prepare() {
+      const titan = titanFor(tier) ? sprite(`titan/head-${tier}`) : null;
+      const ground = sprite(`land/${tier}_ground`);
+      heaven(tier);
+      gilded();
+      if (titan) outline(titan, tier);
+      if (ground) land(ground, tier);
+    },
     sounds: [[HUNG - 0.04, 'placeSeal']],
     paint(ctx, _time, w, h, seconds) {
       const s = spotIn(w, h);
