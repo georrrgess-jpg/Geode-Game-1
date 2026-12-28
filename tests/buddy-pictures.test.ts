@@ -31,7 +31,7 @@ describe('borrowed pictures', () => {
     const { borrow } = await import('../src/buddy/stage');
     const page = [borrow('buddy/golem_', 8), borrow('buddyhatch/stage_cushion', 8)];
     const scene = [borrow('buddy/golem_', 30), borrow('buddyhatch/', 30)];
-    await S.preloadSprites('buddy');
+    await S.preloadSprites('buddy/golem_', 'buddyhatch/');
     const [him, felt, door] = ['buddy/golem_body', 'buddyhatch/stage_cushion', 'buddyhatch/pip_door'].map((n) => S.sprite(n));
     expect([him, felt, door].every(Boolean)).toBe(true);
     for (const back of scene) back();

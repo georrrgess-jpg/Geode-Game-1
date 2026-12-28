@@ -1,5 +1,6 @@
 /** The buddies' page, the egg on the nest and the hatching, at the sizes where something could be cut. */
 import { expect, test, type Page } from '@playwright/test';
+import { BUDDIES } from '../../src/buddy/roster';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 
@@ -8,6 +9,8 @@ const today = (): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 const FIVE = ['pip', 'sprocket', 'golem', 'sprite', 'automaton'];
+/** With everybody at home, an egg can only hold a copy. */
+const everybody = (rocks: number): object => Object.fromEntries(BUDDIES.map((b) => [b.id, { rocks, seen: true }]));
 
 async function boot(page: Page, buddies: object, size: [number, number] = [390, 745], more: object = {}): Promise<string[]> {
   const errors: string[] = [];
@@ -78,16 +81,10 @@ test('whoever has no module is promised to nobody', async ({ page }) => {
   }
 });
 
-test('the page never scrolls and everybody fits, with one friend and with all', async ({ page }) => {
-  for (const [w, h] of [[320, 568], [375, 667], [390, 745], [430, 932], [844, 390]] as Array<[number, number]>) {
+for (const [w, h] of [[320, 568], [375, 667], [390, 745], [430, 932], [844, 390]] as Array<[number, number]>) {
+  test(`the page never scrolls and everybody fits at ${w}x${h}`, async ({ page }) => {
     // masters all, so their tricks are looked at too
-    await boot(page, { owned: Object.fromEntries(FIVE.map((id) => [id, { rocks: 4600, seen: true }])) }, [w, h]);
-    await page.evaluate(() => window.__GEODE_DEBUG__!.listBuddies().forEach((b) => b.module && !b.owned && window.__GEODE_DEBUG__!.hatch(b.id)));
-    // close whatever that showed
-    for (let i = 0; i < 90 && await page.locator('.reveal').count(); i++) {
-      await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="hatch-skip"]:not([hidden]), .reveal.is-card [data-testid="reveal-continue"]:not([disabled])')?.click());
-      await page.waitForTimeout(150);
-    }
+    await boot(page, { owned: everybody(4600) }, [w, h]);
     await toPage(page);
     const sheet = page.locator('.sheet-buddies');
     expect(await sheet.locator('.sheet-body').evaluate((n) => getComputedStyle(n).overflowY)).toBe('visible');
@@ -102,8 +99,8 @@ test('the page never scrolls and everybody fits, with one friend and with all', 
         expect(await edges(page, '.bd-canvas'), `${id} at ${w}`).toBe(false);
       }
     }
-  }
-});
+  });
+}
 
 test('an egg that is ready hatches with its own scene, and he can come along at once', async ({ page }) => {
   const errors = await boot(page, ready('golem'));
@@ -142,7 +139,7 @@ test('on the card nobody is cut by the edge with his arms up', async ({ page }) 
 });
 
 test('a copy plays short and fills the bar', async ({ page }) => {
-  await boot(page, { ...ready('sprocket'), owned: Object.fromEntries(['pip', ...FIVE].map((id) => [id, { rocks: 150, seen: true }])) });
+  await boot(page, { ...ready('sprocket'), owned: everybody(150) });
   await press(page, 'nest');
   await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 6000 });
   await expect(page.getByTestId('reveal')).toContainText('learned something');
@@ -152,7 +149,7 @@ test('a copy plays short and fills the bar', async ({ page }) => {
 test('the nest egg has gone before the scene plays, where nothing may move too', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   // with his pictures his own scene plays; a copy gets the short general one
-  for (const owned of [{ pip: { rocks: 320, seen: true } }, Object.fromEntries(FIVE.map((id) => [id, { rocks: 150, seen: true }]))]) {
+  for (const owned of [{ pip: { rocks: 320, seen: true } }, everybody(150)]) {
     await boot(page, { ...ready('sprite'), owned });
     await press(page, 'nest');
     await expect(page.locator('.k-hatch.is-scene.is-playing')).toBeVisible({ timeout: 6000 });
