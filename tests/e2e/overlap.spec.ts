@@ -71,6 +71,18 @@ const watcher = (page: Page, width: number, found: string[]): Say => async (name
   if (cut.length) await picture(page, `${width}-${name.replace(/\W+/g, '-')}`);
   found.push(...cut.map((c) => `${name}: ${c}`));
 };
+/**
+ * Out of what is up, by its own button. Pictures load in real time while the clock of the test runs ahead, so a scene may
+ * wait for them a little longer: it is watched for up to twelve seconds more, and then it has to be over.
+ */
+const leave = async (page: Page, look: Say, name: string, id: string): Promise<boolean> => {
+  for (let more = 0; more < 12; more++) {
+    if (await tap(page, id)) return true;
+    await page.waitForTimeout(100);
+    await look(name, 1000);
+  }
+  return tap(page, id);
+};
 
 for (const [width, height] of SIZES) {
   test(`no reward cuts what moves in it at ${width}x${height}`, async ({ page }) => {
@@ -114,14 +126,14 @@ for (const [width, height] of SIZES) {
         await page.evaluate((r) => window.__GEODE_DEBUG__!.forceRarity6(r), rarity);
         await tap(page, 'vault-open-1');
         await look(name, { COMMON: 4000, RARE: 4500, EPIC: 6000, LEGENDARY: 8000, CELESTIAL: 10_500, PRIMORDIAL: 16_000 }[rarity]);
-        if (!await tap(page, 'vault-done')) found.push(`${name}: it never ended`);
+        if (!await leave(page, look, name, 'vault-done')) found.push(`${name}: it never ended`);
         await look(`${name} leaving`, 500);
       }
       await tap(page, 'vault-open-10');
       await look('vault ten', 20_000);
       await tap(page, 'vault-see-all');
       await look('vault ten, all of them', 1500);
-      if (!await tap(page, 'vault-done')) found.push('vault ten: it never ended');
+      if (!await leave(page, look, 'vault ten', 'vault-done')) found.push('vault ten: it never ended');
       await pass(page, 500);
       await tap(page, 'vault-close');
       await pass(page, 400);
@@ -130,7 +142,7 @@ for (const [width, height] of SIZES) {
       if (!wanted(`hatch ${b.id}`)) continue;
       await page.evaluate((id) => window.__GEODE_DEBUG__!.hatch(id), b.id);
       await look(`hatch ${b.id}`, 9000);
-      if (!await tap(page, 'reveal-continue')) found.push(`hatch ${b.id}: it never ended`);
+      if (!await leave(page, look, `hatch ${b.id}`, 'reveal-continue')) found.push(`hatch ${b.id}: it never ended`);
       await pass(page, 500);
     }
     expect(found).toEqual([]);
