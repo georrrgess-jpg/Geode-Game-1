@@ -22,6 +22,7 @@ const pose = (moves: Partial<Record<Part, Move>>, all = false): Record<string, M
 /**
  * Clockwise is positive: the left arm goes out and up with plus, the right one with minus. A raised arm moves out of its
  * shoulder plate, and the plate gives way, so that the upper arm is seen between them: without it the fist floats.
+ * Forearm turns beyond 180 are meant: the fist rises before his chest. The short way round is a wide swing off the screen.
  */
 const POSES: Record<DuelPose, Record<string, Move>> = {
   // leaning back, sure of himself, the great fists hanging
@@ -29,11 +30,11 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
   // fists on his hips, chin up
   idleB: pose({ body: [0, 0, 1], head: [0, -1.5, -4], armUpL: [0, -1, 42], armLowL: [0, 0, -98], armUpR: [0, -1, -42], armLowR: [0, 0, 98] }),
   windL: pose({
-    body: [3.5, 0, 6], head: [2, 1, -2], armUpL: [-7, -4, 122], armLowL: [0.5, 1.5, 62], plate3: [4.5, 3.5, -6], armUpR: [-1, 1, 14], armLowR: [0, 0, 44],
+    body: [3.5, 0, 6], head: [2, 1, -2], armUpL: [-5, 0, 116], armLowL: [0.5, 1.5, -278], plate3: [4.5, 3.5, -6], armUpR: [-1, 1, 14], armLowR: [0, 0, 44],
     chimneyL: [0, -1, 0], loose3: [0, 0, -8],
   }),
   windR: pose({
-    body: [-3.5, 0, -6], head: [-2, 1, 2], armUpR: [7, -4, -122], armLowR: [-0.5, 1.5, -62], plate4: [-4.5, 3.5, 6], armUpL: [1, 1, -14], armLowL: [0, 0, -44],
+    body: [-3.5, 0, -6], head: [-2, 1, 2], armUpR: [5, 0, -116], armLowR: [-0.5, 1.5, 278], plate4: [-4.5, 3.5, 6], armUpL: [1, 1, -14], armLowL: [0, 0, -44],
     chimneyR: [0, -1, 0], loose3: [0, 0, 8],
   }),
   hitL: pose({
@@ -45,16 +46,16 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
     armUpL: [2, 0, 22], armLowL: [0, 0, -118], blow: [9, 6, -5, -1], loose3: [0, 0, 16],
   }),
   both: pose({
-    body: [0, -2, 0, 0.98, 1.04], head: [0, 3, 0], armUpL: [-3, -4.5, 141], armLowL: [0.5, 1.5, 48], armUpR: [3, -4.5, -141], armLowR: [-0.5, 1.5, -48],
+    body: [0, -2, 0, 0.98, 1.04], head: [0, 3, 0], armUpL: [-3, -4.5, 141], armLowL: [0.5, 1.5, -302], armUpR: [3, -4.5, -141], armLowR: [-0.5, 1.5, 302],
     plate3: [4, 3.5, -6], plate4: [-4, 3.5, 6],
   }),
   // the belly door swings open, cheeks full
   breath: pose({
     body: [0, 1, 0, 1.05, 0.99], head: [0, -3, 0, 1.06, 1], door: [-0.6, 0, 0, 0.2, 1.03],
-    armUpL: [2, 1, 18], armLowL: [0, 0, 165], armUpR: [-2, 1, -18], armLowR: [0, 0, -165],
+    armUpL: [2, 1, 18], armLowL: [0, 0, -195], armUpR: [-2, 1, -18], armLowR: [0, 0, 195],
   }),
   stagger: pose({
-    body: [-2, 1, 14], head: [2, 1, 8], crown: [0, 0, 4], armUpL: [-3.5, -3, 109], armLowL: [0.5, 1.5, 58], plate3: [4.5, 3, -6], armUpR: [-3, 0, -18], armLowR: [0, 0, 62],
+    body: [-2, 1, 14], head: [2, 1, 8], crown: [0, 0, 4], armUpL: [-3.5, -3, 109], armLowL: [0.5, 1.5, -302], plate3: [4.5, 3, -6], armUpR: [-3, 0, -18], armLowR: [0, 0, 62],
     door: [0, 0, 5], loose3: [0, 0, -26],
   }),
   dizzy: pose({
@@ -72,7 +73,7 @@ const body: TitanBody = {
   id: 'magma',
   tier: 6,
   sheet: 'titan/magma_rig',
-  size: [94, 118],
+  size: [98, 118],
   parts: PARTS,
   cells: CELLS,
   cores: [

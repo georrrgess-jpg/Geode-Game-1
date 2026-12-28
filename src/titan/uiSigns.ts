@@ -22,6 +22,8 @@ export const CORE = 64;
 export const CORE_BIG = 82;
 /** The ring closes from here to 1. */
 const RING_FROM = 2.2;
+/** From the middle of a blow's sign to its outermost edge at this moment, for a ring that ends at `r`. */
+export const ringReach = (r: number, p: number): number => r * (RING_FROM - (RING_FROM - 1) * p) + 6;
 const DASH: number[] = [7, 9];
 const SOLID: number[] = [];
 
