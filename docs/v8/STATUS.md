@@ -4,22 +4,22 @@ Plan since 02:47: building ends at 04:30, or earlier when the usage plan asks fo
 
 | Branch | Orders | State | Last commit | Open point |
 |---|---|---|---|---|
-| v8-skins-a | skins-2, skins-3 | finished, 18 skins | 072efaf | none |
-| v8-skins-b | skins-4, skins-5 | finished, 17 skins | 56654dd | none |
-| v8-titans-a | titan-1, 2, 3 | finished | 0420c12 | none |
-| v8-titans-b | titan-4, 5, 7 | finished | 129337d | none |
-| v8-icons-lands | icons-a, journey-lands, titan-8, icons-b | finished | 581a065 | the land pictures are read by nobody until journey is in |
+| v8-skins-a | skins-2, skins-3 | finished and merged, 18 skins | 072efaf | none |
+| v8-skins-b | skins-4, skins-5 | finished and merged, 17 skins | 56654dd | none |
+| v8-titans-a | titan-1, 2, 3 | finished and merged | 0420c12 | none |
+| v8-titans-b | titan-4, 5, 7 | finished and merged | 129337d | none |
+| v8-icons-lands | icons-a, journey-lands, titan-8, icons-b | finished and merged | 581a065 | none |
 | v8-world | rocks, places, chest-gifts (pictures) | finished and merged | 28ff2c9 | none |
-| v8-vault | vault-front, scenes-forge, scene-primordial, skins-menu, vault-ten | all five orders in, last polish | d4fcdee | none |
+| v8-vault | vault-front, scenes-forge, scene-primordial, skins-menu, vault-ten | finished and merged, five orders | d4fcdee | one break-cost test failed at random; v8-break d923b4a answers it |
 | v8-menus | skills, hammer-shop, dig-page, crystals-settings | merged, all four orders | c009286 | none |
-| v8-sound | sound-core, sound-rare, sound-voices | core and rarities in, voices going on | bfe1504 | none |
-| v8-duel | titan-screen, titan-more | merged, going on | 51cf089 | none |
-| v8-journey | journey, goals | both orders in, last polish | 7a639b7 | celebrate.ts, sheetMap.ts: 2 places against buddy-home |
-| v8-break | break-rare | finished and merged | 90aff42 | none |
-| v8-upgrades | upgrades, chest-gifts (screens) | pushed, going on | 1f11a07 | renderer.ts against the base; celebrate.ts against moments |
+| v8-sound | sound-core, sound-rare, sound-voices | finished and merged | 9eb6d4a | none |
+| v8-duel | titan-screen, titan-more | finished and merged | cbb7169 | the fight test fails under heavy load only |
+| v8-journey | journey, goals | finished and merged | 7a639b7 | none |
+| v8-break | break-rare | finished and merged | d923b4a | none |
+| v8-upgrades | upgrades, chest-gifts (screens) | finished; joined here, not yet in the leading branch | 41e2da1 | clashes in celebrate.ts and sheetGoals.ts are solved in this branch |
 | v8-buddies | buddies-b, buddies-c | finished and merged | 0b3933f | none |
-| v8-buddy-home | buddy-home | pushed, last polish | 256125d | none |
-| v8-moments | rewards, onboarding | first push in, going on | f68ef9f | celebrate.ts against buddy-home and upgrades |
+| v8-buddy-home | buddy-home | pushed; joined here, not yet in the leading branch; helper still at work | ba6625a | later commits are not in the tested tree |
+| v8-moments | rewards, onboarding | finished and merged | e871d4e | prestige button held for 1 s, sound of the level scene, "about N more rocks" line: not built |
 
 ## Files where several branches meet
 Watched at every joining: `geode.spec.ts`, `kit.ts`, `kit.css`, `styles.css`, `icons.ts`, `drawers.ts` (menus, journey, duel, icons); `types.ts`, `engine.ts`, `main.ts`, `hud.ts`, `chrome.css`
