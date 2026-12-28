@@ -5,7 +5,7 @@
  */
 import { bodyFont, displayFont, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
 import type { Stage } from '../shared/layout';
-import type { BreakStyle, CrystalDef, FindQuality, Layout, Rarity } from '../shared/types';
+import type { BreakStyle, CrystalDef, FindQuality, GeodeDrawOptions, Layout, Rarity } from '../shared/types';
 import { CRYSTALS } from '../data/catalog';
 import { GOLDEN_MULT } from '../game/balance';
 import { RADIANT_PAY } from '../game/radiant';
@@ -13,9 +13,9 @@ import { FLIGHT_TIME, isGreat, JUMP_HOLD, QUALITY_NAME, QUALITY_SCALE } from '..
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
 import { drawRadiantGlints, drawRadiantSprite, RADIANT_GOLD, warmRadiant } from './crystalRadiant';
 import { drawRarityBadge } from './rarity';
-import { clamp, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
+import { clamp, easeInOut, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
 import { drawPoints } from './fxBreak';
-import { gradeOf, ROOM_ALPHA, roomSprite, type Grade } from './fxRarity';
+import { gradeOf, MYTHIC_WORD, mythicFind, mythicTurn, ROOM_ALPHA, roomOf, roomSprite, twinFind, type Grade } from './fxRarity';
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { drawWord, type ShowWord } from './fxShowcase';
 import { backingSprite, drawBurstRays, glowSprite } from './fxSprites';
@@ -53,6 +53,8 @@ export interface Reveal {
   life: number;
   /** 0 while a great find is up at the lens, 1 once it stands on its stand. */
   settle: number;
+  /** The rock as the stage draws it (its shell, size and lean), for painters that turn the shell into something else. */
+  rock?: GeodeDrawOptions;
 }
 
 /** One rarity's break. Every time is in milliseconds from the impact. */
@@ -82,13 +84,18 @@ export const BEATS: Record<Rarity, Beat> = {
   COMMON: { contact: 50, cracks: 1, lift: 0, burst: 180, still: 0, slow: 0, stones: 6, rings: 0, alone: 120, rise: 0.9, points: 0, coins: 780 },
   RARE: { contact: 60, cracks: 2, lift: 0, burst: 260, still: 0, slow: 0, stones: 10, rings: 1, alone: 180, rise: 1.1, points: 2, coins: 920 },
   EPIC: { contact: 80, cracks: 14, lift: 10, burst: 480, still: 60, slow: 200, stones: 14, rings: 0, alone: 260, rise: 1.35, points: 5, coins: 1220 },
-  MYTHIC: { contact: 110, cracks: 14, lift: 28, burst: 800, still: 60, slow: 200, stones: 18, rings: 3, alone: 300, rise: 1.6, points: 9, coins: 1700 },
+  MYTHIC: { contact: 110, cracks: 14, lift: 28, burst: 800, still: 60, slow: 200, stones: 18, rings: 1, alone: 300, rise: 1.6, points: 9, coins: 1700 },
 };
 /** What the shining version of any crystal changes about its beats. */
 const RADIANT_BEAT: Beat = {
-  contact: 110, cracks: 2, lift: 10, burst: 940, still: 60, slow: 200, stones: 6, rings: 0, alone: 400, rise: 1.6, points: 5, coins: 2000,
+  contact: 110, cracks: 0, lift: 0, burst: 940, still: 180, slow: 0, stones: 0, rings: 0, alone: 400, rise: 1.7, points: 0, coins: 2000,
 };
-const GOLDEN_BEAT: Beat = { ...BEATS.EPIC, cracks: 2, rise: 1.45 };
+/** Gold melts: it glows, softens and runs, and nothing flies. */
+const GOLDEN_BEAT: Beat = {
+  contact: 80, cracks: 0, lift: 0, burst: 480, still: 0, slow: 0, stones: 0, rings: 0, alone: 350, rise: 1.45, points: 0, coins: 1250,
+};
+/** The shell of a Radiant turns to glass: from when (s after the impact) and for how long. */
+export const RADIANT_GLASS = { from: 0.11, takes: 0.5 } as const;
 
 /** What a Mega adds to a plain find: more stillness before it gives, and a crystal at least this tall. */
 const MEGA_BEATS = {
@@ -99,7 +106,20 @@ const MEGA_BEATS = {
 } satisfies Record<Rarity, Beat>;
 
 export const beatOf = (r: { rarity: Rarity; golden: boolean; radiant?: boolean; mega?: boolean }): Beat =>
-  r.mega && !r.radiant && !r.golden ? MEGA_BEATS[r.rarity] : r.radiant ? RADIANT_BEAT : r.golden && r.rarity !== 'MYTHIC' ? GOLDEN_BEAT : BEATS[r.rarity];
+  r.radiant ? RADIANT_BEAT : r.golden ? GOLDEN_BEAT : r.mega ? MEGA_BEATS[r.rarity] : BEATS[r.rarity];
+/** These have no blast, only their own quiet way of opening. */
+export const soft = (r: Reveal): boolean => !r.miss && (!!r.radiant || r.golden) && !r.mega;
+
+/**
+ * How much of the ordinary shell is seen: a Radiant's turns to glass and a Golden's runs away, and both
+ * are painted by the find itself.
+ */
+export function shellLeft(r: Reveal, t: number): number {
+  if (!soft(r) || r.hold < 0.1) return 1;
+  if (!r.radiant) return t < r.hold ? 1 : 0;
+  const k = clamp((beatOf(r).contact / 1000 + t - RADIANT_GLASS.from) / RADIANT_GLASS.takes, 0, 1);
+  return r.from && t < stepAt(r) ? 1 : 1 - k * k * (3 - 2 * k);
+}
 
 /** What a painter of one kind of find is told. The same object is used for every frame: do not keep it. */
 export interface FindMoment {
@@ -118,9 +138,12 @@ export interface FindPainter {
   back?(at: FindMoment): void;
   /** Over the shell, still behind the crystal. */
   front?(at: FindMoment): void;
+  /** On the shell itself, while it still holds. */
+  skin?(at: FindMoment): void;
+  /** Over the crystal's foot. Keep it low: nothing may hide the find. */
+  near?(at: FindMoment): void;
 }
-/** A Radiant is painted as a Golden until it has a painter of its own. */
-export type FindKind = Grade | 'RADIANT' | 'MEGA';
+export type FindKind = Grade | 'RADIANT' | 'TWIN' | 'MEGA';
 const painters = new Map<FindKind, FindPainter>();
 /** Give a kind of find its own ceremony. The last one registered for a kind is the one shown. */
 export function registerFind(kind: FindKind, painter: FindPainter): void {
@@ -129,9 +152,9 @@ export function registerFind(kind: FindKind, painter: FindPainter): void {
 
 const moment = {} as FindMoment;
 /** Lets the find's own painter draw, on one side of the shell. */
-export function paintFind(side: 'back' | 'front', ctx: Ctx, stage: Stage, r: Reveal, t: number, width: number, calm: boolean): void {
+export function paintFind(side: 'back' | 'front' | 'near' | 'skin', ctx: Ctx, stage: Stage, r: Reveal, t: number, width: number, calm: boolean): void {
   const extra = r.mega && !r.miss ? painters.get('MEGA') : undefined;
-  const paint = (r.radiant ? painters.get('RADIANT') : undefined) ?? painters.get(gradeOf(r));
+  const paint = painters.get(roomOf(r) ?? gradeOf(r));
   if ((!paint?.[side] && !extra?.[side]) || r.miss) return;
   moment.ctx = ctx;
   moment.stage = stage;
@@ -150,7 +173,17 @@ export function paintFind(side: 'back' | 'front', ctx: Ctx, stage: Stage, r: Rev
 const points: FindPainter = {
   back: (at) => drawPoints(at.ctx, at.stage, at.reveal, at.since - beatOf(at.reveal).alone / 1000, at.calm),
 };
-for (const kind of ['RARE', 'EPIC', 'MYTHIC', 'GOLDEN'] as const) registerFind(kind, points);
+registerFind('RARE', points);
+registerFind('EPIC', points);
+// (looked up when they paint: these two files know each other)
+registerFind('TWIN', { near: (at) => twinFind.near!(at) });
+registerFind('MYTHIC', {
+  back(at) {
+    mythicFind.back!(at);
+    points.back!(at);
+    mythicFind.near!(at);
+  },
+});
 
 /** The ending of a Mega: a wheel of gold that opens behind the crystal and stays, with light running round its rim. */
 registerFind('MEGA', {
@@ -237,12 +270,12 @@ let dimKey = '';
  */
 export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal, t: number): void {
   if (r.miss) return;
-  const grade = gradeOf(r);
   // nothing for a Common; a Rare colours the room as it opens; a great one darkens it while the shell strains
-  if (grade === 'COMMON') return;
-  t -= grade === 'RARE' ? r.hold : stepAt(r);
+  const kind = roomOf(r);
+  if (!kind) return;
+  t -= kind === 'RARE' || kind === 'TWIN' ? r.hold : stepAt(r);
   if (t < 0) return;
-  const a = ROOM_ALPHA[grade] * clamp(t / (grade === 'RARE' ? 0.2 : 0.3), 0, 1);
+  const a = ROOM_ALPHA[kind] * clamp(t / (kind === 'RARE' || kind === 'MYTHIC' ? 0.2 : kind === 'RADIANT' ? 0.45 : 0.3), 0, 1);
   if (a <= 0) return;
   const { x, y } = stage.geode;
   const size = Math.max(layout.width * 2.3, stage.geode.r * 8.4);
@@ -252,16 +285,18 @@ export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal,
   const top = Math.max(y - size / 2, stage.y - 24);
   const foot = Math.min(y + size / 2, stage.y + stage.h + 24);
   const dpr = layout.dpr;
-  // the fan turns slowly behind the great finds
-  const turns = grade === 'EPIC' || grade === 'MYTHIC' || grade === 'GOLDEN';
+  // the fan turns slowly behind an Epic
+  const turns = kind === 'EPIC';
   const turn = turns ? Math.round((t * 0.32) / DIM_STEP) * DIM_STEP : 0;
   const px = Math.round(left * dpr);
   const py = Math.round(top * dpr);
   const pw = Math.max(1, Math.round(right * dpr) - px);
   const ph = Math.max(1, Math.round(foot * dpr) - py);
-  const key = `${grade}|${r.crystal.color}|${turn.toFixed(3)}|${px},${py},${pw},${ph}|${x},${y},${size},${dpr}`;
+  const key = `${kind}|${r.crystal.color}|${turn.toFixed(3)}|${px},${py},${pw},${ph}|${x},${y},${size},${dpr}`;
   if (!dimCanvas) dimCanvas = makeCanvas(pw, ph);
   if (key !== dimKey) {
+    // (first: a rehearsal that runs out of its ration here must not leave an empty room behind)
+    const img = roomSprite(kind, r.crystal.color);
     dimKey = key;
     if (dimCanvas.width !== pw || dimCanvas.height !== ph) {
       dimCanvas.width = pw;
@@ -271,7 +306,6 @@ export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal,
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, pw, ph);
     c.setTransform(dpr, 0, 0, dpr, -px, -py);
-    const img = roomSprite(grade, r.crystal.color);
     if (turns) {
       c.translate(x, y);
       c.rotate(turn);
@@ -290,11 +324,13 @@ export function drawRevealDim(ctx: Ctx, stage: Stage, layout: Layout, r: Reveal,
 /** Behind the crystal, over the stone's own glow: a slim column of light, and what stands round the find. */
 export function drawRevealRays(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: boolean): void {
   const u = t - r.hold;
-  if (u <= 0 || r.miss) return;
+  if (r.miss) return;
+  if (u <= 0) return paintFind('back', ctx, stage, r, t, stage.w, calm);
   const rank = rankOf(r);
   const { x, y } = stage.geode;
   const R = stage.geode.r;
-  if (rank) {
+  // (a Mythic has its column, a Radiant its prism, and gold needs no light but its own)
+  if (rank === 1 || (rank === 2 && !soft(r))) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha *= clamp(u / 0.2, 0, 1) * (1 - 0.4 * clamp(u - 0.6, 0, 1)) * (0.4 + rank * 0.12);
@@ -329,7 +365,7 @@ export function drawRevealFront(ctx: Ctx, stage: Stage, r: Reveal, t: number, ti
   if (u > 0 && !r.miss) {
     // motes of the find's colour streaming upwards
     if (!calm) {
-      const n = [0, 2, 5, 9][rank]!;
+      const n = soft(r) ? 0 : [0, 2, 5, 6][rank]!;
       ctx.globalCompositeOperation = 'lighter';
       const img = glowSprite(color);
       for (let i = 0; i < n; i++) {
@@ -404,7 +440,10 @@ function rimSprite(c: CrystalDef, rest: number): HTMLCanvasElement {
 
 /** The sprite of a find is painted once at this size (radii); every quality is drawn from it. */
 const PAINTED = 1.9;
-const TWIN_SIZE = 1.14;
+const TWIN_SIZE = 1.42;
+/** The second one of a pair comes up this much later (s), and they stand this far apart (px). */
+export const TWIN_LATE = 0.26;
+const TWIN_GAP = 20;
 /** Where the finds stand at most: their foot, below the rock's centre. */
 const STAND = 0.66;
 /** How high the sum stands above the plate. */
@@ -426,6 +465,10 @@ function heroSize(stage: Stage, r: Reveal, foot: number): number {
   return Math.min(room, (beatOf(r).rise + (STAND + foot) / 2) * (0.5 + 0.5 * QUALITY_SCALE[r.quality]!));
 }
 
+/** How tall each of a pair stands (radii), and how far from the middle its own middle is (px). */
+export const twinSize = (stage: Stage): number => Math.min(TWIN_SIZE, (stage.geode.y - stage.y - 6) / stage.geode.r + STAND);
+export const twinApart = (stage: Stage): number => (twinSize(stage) * stage.geode.r * 0.9 + TWIN_GAP) / 2;
+
 /**
  * The star of the moment: the find grows out of the stone and is held above it on a dark backing,
  * so it reads on any rock, ice included. A great one comes right up to the lens first and then
@@ -435,19 +478,21 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
   if (r.miss) return;
   const { x, y } = stage.geode;
   const R = stage.geode.r;
-  const u = t - r.hold - beatOf(r).alone / 1000;
+  // glass and running gold show it as they give way; any other shell has the stage to itself first
+  const bare = soft(r) && !r.twin && r.hold > 0.1;
+  const u = t - r.hold - (bare ? 0 : beatOf(r).alone / 1000);
   if (u <= 0) {
     // paint them before they are needed, not on their first frame
     if (warmSpecimen(ctx, r.crystal, R * PAINTED)) return;
     rimSprite(r.crystal, R * PAINTED);
-    if (r.radiant) warmRadiant(ctx, r.crystal, R * PAINTED);
+    if (r.radiant && t < 0.05) warmRadiant(ctx, r.crystal, R * PAINTED);
     if (r.twin) {
       warmSpecimen(ctx, r.twin, R * PAINTED);
       rimSprite(r.twin, R * PAINTED);
     }
     return;
   }
-  if (flown(r, t)) return;
+  if (flown(r, t)) return paintFind('near', ctx, stage, r, t, stage.w, calm);
   const above = standOf(stage, r);
   const big = great(r);
   // it stands on the bench, and lifts a little as its sum comes in under it
@@ -455,8 +500,12 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
   const stand = big || calm ? above : STAND + (above - STAND) * lift * lift * (3 - 2 * lift);
   if (r.twin) {
     // side by side at one size, each over its own half of the shell
-    drawFind(ctx, r, r.crystal, x - R * 0.62, y + R * stand, R * TWIN_SIZE, R, u, time, calm, r.crystal.color2, -0.05);
-    drawFind(ctx, r, r.twin, x + R * 0.62, y + R * stand, R * TWIN_SIZE, R, u - 0.16, time + 1.3, calm, r.twin.color2, 0.05);
+    const size = twinSize(stage) * R;
+    const apart = twinApart(stage);
+    // (a frame's shape fills about nine tenths of its square)
+    drawFind(ctx, r, r.crystal, x - apart, y + R * stand, size, R, u, time, calm, r.crystal.color2, 0);
+    drawFind(ctx, r, r.twin, x + apart, y + R * stand, size, R, u - TWIN_LATE, time + 1.3, calm, r.twin.color2, 0);
+    paintFind('near', ctx, stage, r, t, stage.w, calm);
     return;
   }
   // a great one stands lower, before the shell: it is the larger for it
@@ -468,7 +517,21 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
   }
   const k = r.settle * r.settle * (3 - 2 * r.settle);
   const sway = calm ? 0 : Math.sin(u * 3.1) * 0.03 * (1 - k);
-  drawFind(ctx, r, r.crystal, x, y + R * (foot + (stand - foot) * k), rest * (1 - 0.14 * k), R, u, time, calm, revealColor(r), sway);
+  let size = rest * (1 - 0.14 * k);
+  let at = y + R * (foot + (stand - foot) * k);
+  if (bare) {
+    // it stood inside all along: from there it grows and rises, without a jump
+    const g = calm ? 1 : easeInOut(clamp((u - (r.radiant ? 0.06 : 0.2)) / (r.radiant ? 0.95 : 0.5), 0, 1));
+    const inside = r.radiant ? R * 1.32 : R * 1.3;
+    size = inside + (size - inside) * g;
+    at = y + R * 0.02 + inside / 2 + (at - y - R * 0.02 - inside / 2) * g;
+  } else if (r.rarity === 'MYTHIC' && !r.golden && !calm) {
+    // right up to the lens, a breath too close, and back to its place
+    const close = clamp(u / 0.95, 0, 1);
+    size *= 1 + 0.16 * Math.sin(close * Math.PI) ** 2;
+  }
+  drawFind(ctx, r, r.crystal, x, at, size, R, u, time, calm, revealColor(r), sway);
+  paintFind('near', ctx, stage, r, t, stage.w, calm);
 }
 
 function drawFind(
@@ -476,8 +539,10 @@ function drawFind(
   light: string, lean: number,
 ): void {
   if (u <= 0) return;
-  const rise = easeOutCubic(clamp(u / 0.34, 0, 1));
-  const size = full * easeOutBack(clamp(u / 0.32, 0, 1), 1.7);
+  const bare = soft(r) && !r.twin && r.hold > 0.1;
+  const mythic = r.rarity === 'MYTHIC' && !r.golden && !r.radiant && !r.twin;
+  const rise = bare ? 1 : easeOutCubic(clamp(u / 0.34, 0, 1));
+  const size = bare ? full : full * easeOutBack(clamp(u / (mythic ? 0.42 : 0.32), 0, 1), mythic ? 1.2 : 1.7);
   const bob = calm ? 0 : Math.sin(time * 2.1) * R * 0.022 * clamp((u - 0.5) / 0.3, 0, 1);
   const cy = foot - size / 2 + (1 - rise) * R * 0.25 + bob;
   const back = clamp(u / 0.12, 0, 1);
@@ -510,10 +575,12 @@ function drawFind(
   // (an Epic takes its time over it; a Common only rises)
   const turns = calm || (r.rarity === 'COMMON' && !r.golden) ? 0 : 1;
   const spin = turns * easeOutCubic(clamp(u / (r.rarity === 'EPIC' ? 0.55 : 0.4), 0, 1));
+  // a Mythic turns right round before our eyes; what was never thrown up has no need to turn
+  const face = bare ? 1 : mythic && !calm ? mythicTurn(u) : Math.max(0.22, Math.abs(Math.cos(spin * Math.PI)));
   ctx.save();
   ctx.translate(x, cy);
   ctx.rotate(lean);
-  ctx.scale(Math.max(0.22, Math.abs(Math.cos(spin * Math.PI))) * (r.mirror ? -1 : 1), 1);
+  ctx.scale(face * (r.mirror ? -1 : 1), 1);
   const shines = !!r.radiant && c === r.crystal;
   const rim = size / RIM_FILL;
   ctx.globalAlpha = base * back;
@@ -677,11 +744,13 @@ export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, ca
   const { x: gx, y: gy, r: R } = stage.geode;
   const right = x + w / 2 + width / 2;
   const high = gy - R * 0.62;
-  if (r.isNew || r.newRadiant || r.best) {
+  // (a pair's stamps hang on its crystals, and go when they do)
+  const gone = !!r.twin && flown(r, t);
+  if (!gone && (r.isNew || r.newRadiant || r.best)) {
     const at = r.twin ? gx - R * 0.55 : right - (r.isNew || r.newRadiant ? 30 : 39);
     drawWord(ctx, r.isNew || r.newRadiant ? 'new' : 'best', dpr, at, r.twin ? high : cy + tall / 2 - 8, age - 0.16, 9, calm, Infinity, -0.05);
   }
-  if (r.newTwin) drawWord(ctx, 'new', dpr, gx + R * 0.65, high, age - 0.24, 9, calm, Infinity, 0.05);
+  if (r.newTwin && !gone) drawWord(ctx, 'new', dpr, gx + R * 0.65, high, age - 0.24, 9, calm, Infinity, 0.05);
   ctx.restore();
 }
 
@@ -714,7 +783,9 @@ export function drawRevealWords(
 }
 /** When the verdict is gone (s of the split): in Gold Fever the shell gives sooner than that. */
 const WORD_FREE = 0.34;
-export const rankAt = (r: Reveal): number => Math.max(r.hold + (r.mega ? RANK_AT_MEGA : r.style === 'lid' && !r.twin ? RANK_AT_LID : RANK_AT), WORD_FREE);
+export const rankAt = (r: Reveal): number =>
+  Math.max(r.hold + (r.radiant ? 0.55 : r.golden ? 0.3 : r.rarity === 'MYTHIC' ? MYTHIC_WORD : r.mega ? RANK_AT_MEGA
+    : r.style === 'lid' && !r.twin ? RANK_AT_LID : RANK_AT), WORD_FREE);
 
 /** The word the band is saying at this moment, for what lies under it and for the list of words. */
 export function wordNow(r: Reveal, t: number): ShowWord | null {

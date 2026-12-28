@@ -70,7 +70,7 @@ const turn = (page: Page, t: number): Promise<Look> => page.evaluate((now) => {
     kind: pill?.closest<HTMLElement>('.objective')?.dataset.kind ?? '',
     text: pill?.querySelector('.obj-text')?.textContent ?? '',
     tip: !!chip && !leaving,
-    gift: !!id('daily-modal') || !!all('.gt-card.is-daily')[0],
+    gift: !!id('daily-modal') || !!all('[data-testid="goals-gift"]')[0],
     rockOpen: g.phase === 'SPLITTING' || g.phase === 'SWINGING',
   };
   const screen = all('[data-testid="reveal"],[data-testid="chest-modal"],[data-testid="daily-modal"],[data-testid="vault-intro"],[data-testid="drawer"],[data-testid="vault-screen"]').at(-1);

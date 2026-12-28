@@ -70,3 +70,19 @@ E2E_PORT=4360 npx playwright test <your specs>
 - Reduced motion, a blocked `art/` folder and muted sound must still give a playable screen. No console errors. Nothing overlaps, is cut, or grows while scrolling.
 - Report: what the player sees now, pictures or film strips (paths under S), numbers measured, lines you need from others, what you left out.
 - Never run git commands that write. Public repository: no names, addresses, private links or model names in any file. No em dashes in the interface.
+
+## Added after a review of the base: must all be true before this order is done
+1. Unpaid road prizes from `LevelRoadInfo.extras` (levels 42, 44, 47, 50, 53, 55, 57, 60) stand on the road. Where the ordinary prize of that level is
+   already claimed, stop, card and collecting show ONLY the new prize, never the old one again (level 60 save with every level claimed).
+2. `claimLevel(42)` and `claimLevel(55)` lay an egg and return `[]`: the player still sees what they got (the egg in the nest; the hammer step for forging),
+   both when collected one by one and by "Collect all".
+3. `mergeRewards()` keeps two different skins apart (key by skin id), as it does for hammers.
+4. Unit tests for 1, 2 and 3.
+
+## The pictures are here (this replaces the numbers above)
+`src/assets/land/` is in the folder: 9 lands, 2 living things each, 6 bases, 19 prizes, gate, peak, mist. Read `docs/v8/notes/journey-lands.md` first.
+- Each gate needs 136 px with the seam in its middle, not 72: the stops, gates and master road take 7,488 px, not 6,976. Fixed from the first frame, never growing.
+- Draw order: lands, road, mist, gate, stops. The road is at x 195 (of 390) within 55 px of every seam.
+- Prizes large enough to read; no boxes of text over the lands: let the pictures be seen.
+
+**New end: everything finished by 04:15 UTC.** Fewer things, finished well. Do not re-read big pictures or logs.

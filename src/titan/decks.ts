@@ -56,7 +56,7 @@ function deck(
 
 export const DECKS: readonly TitanDeck[] = [
   deck(1, 'Slow slaps, left and right. The frog croaks the beat before each one.', 0.5, [0.2, 0.2, 0.16], [
-    'L R - L | R L R | L L - R | R R L | L R R L',
+    'L - R - L | R - L R | L L - R | R - R L | L R - R L',
     's s s | L s s s | s s s R | R s s s | s s s L',
     'B L R | L R B | s s s B | R L B | B s s s',
     'L R l R L | R L R r L | L L r R R | l R L R L | R R L l R',

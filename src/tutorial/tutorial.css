@@ -44,11 +44,11 @@
 .tut-card.is-tight .tut-say canvas { display: none; }
 .tut-card.is-tight .tut-words b { font-size: 15px; }
 .tut-card.is-tight .tut-words p, .tut-card.is-tight.is-praise .tut-words p { font-size: 13px; line-height: 1.22; }
-.tut-card.is-tight .tut-foot { margin-top: 0; }
-.tut-card.is-tight .tut-dots { gap: 4px; }
-.tut-card.is-tight .tut-dots i { width: 6px; height: 6px; }
-.tut-card.is-tight .tut-dots i.on { width: 13px; }
-.tut-card.is-tight .tut-next { min-width: 60px; padding: 0 11px; }
+.tut-card.is-tight .tut-foot { gap: 5px; margin-top: 0; }
+.tut-card.is-tight .tut-dots { gap: 3px; }
+.tut-card.is-tight .tut-dots i { width: 5px; height: 5px; }
+.tut-card.is-tight .tut-dots i.on { width: 11px; }
+.tut-card.is-tight .tut-next { min-width: 52px; padding: 0 8px; }
 .tut-card.pop { animation: tut-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 .tut-say { display: flex; align-items: center; gap: 10px; }
 .tut-say canvas {

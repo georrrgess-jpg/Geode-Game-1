@@ -14,6 +14,7 @@ import { openCloudBackend, type ClaudeHost } from './save/cloud';
 import { MAX_DT } from './game/balance';
 import { ofWornSkin, setSkinTint, setSkinTitans } from './vault/skinArt';
 import { getCrystal } from './data/catalog';
+import { toldByScene } from './ui/celebrate';
 import { createHud } from './ui/hud';
 import { createIntro } from './intro/intro';
 import { createTutorial } from './tutorial/tutorial';
@@ -68,7 +69,8 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     if (e.type === 'titan-result') countTitans();
     const find = engine.view().split?.result.crystalId ?? found;
     if (find !== found) setSkinTint(getCrystal((found = find)).color);
-    renderer.handle(e, engine.view());
+    // what a scene or a moment is about to tell, the bench does not say as well
+    if (!toldByScene(e)) renderer.handle(e, engine.view());
     sound.handle(e);
     hud.handle(e);
     tutorial.handle(e);
@@ -80,7 +82,6 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     if (e.type === 'egg-ready') sound.ui('buddyCall');
     if (e.type === 'buddy-hatched') sound.ui('buddyHatch');
     if (e.type === 'buddy-brought') sound.ui('buddyEquip');
-    if (e.type === 'hammer-forged') sound.ui('hammerForged');
     if (e.type === 'chapter-prize') sound.ui('placeSeal');
     if (e.type === 'perk-charge' && e.full) sound.ui('perkFull');
     if (e.type === 'perk-fire') sound.ui('perkSpend');

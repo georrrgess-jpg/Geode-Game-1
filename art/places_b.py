@@ -723,99 +723,74 @@ def snowy_pine(px, py, h, seed, y=None, leaves=None):
 
 
 def frozen():
-    pl.reset(ambient=0.5, key=2.3)
-    side_lights('#BFEFFF', 0.7)
-    air('#2F7CB8', '#6FBCE8', '#D4F1FF', '#F1FAFF', '#CDEBFF', '#FFFFFF')
+    pl.reset(ambient=0.36, key=1.9)
+    side_lights('#BFF4EE', 0.9)
+    air('#164C58', '#2F7C86', '#7FC4C4', '#CFF0EA', '#8FC8CC', '#E8FFFA')
     k = frozen_kit()
-    pl.awning('#F7FBFF', '#2FB4DA')
-    # open sky seen through the crevasse, warm at its foot
-    pl.sky('#5FB6E6', '#8FD2F2', '#BFE9FB')  # mirrored in the ice, so no warm tone here: it turns pink
-    sky_pic = paint(200, 120, [(0, '#74C6F0'), (0.45, '#C4ECFB'), (0.8, '#FFE9C8'), (1, '#FFD9A6')])
-    puff = cloud(200, 120, 5, 6, 4)[..., None]
-    sky_pic = sky_pic + (1 - sky_pic) * np.clip((puff - 0.52) * 3, 0, 0.8)
-    panel(sky_pic, 290, 80, 580, 330, 12.5)
-    # the night behind the arch, with its curtains of light
-    cols, rows = 260, 260
-    north = paint(cols, rows, [(0, '#0B2A66'), (0.6, '#114A8A'), (1, '#1E78A8')])
+    k['ice'] = surface('ice', ['#1F7C8C', '#4CAEB6', '#A6E6E0'], 1.1, 0.12, 0.22, coat=0.9, edge='#ECFFFA', edge_amount=0.7,
+                       glow=0.16, stretch=(1, 1, 0.45))
+    k['rock'] = surface('frock', ['#1E5462', '#34747E', '#5C9C9E'], 1.0, 0.36, 0.12, coat=0.5, glow=0.04, top='#E6F6F2', top_at=(0.45, 0.66))
+    k['snow'] = surface('snow', ['#A8CCD0', '#D4ECEA', '#FFFFFF'], 0.9, 0.55, 0.22, coat=0.25, glow=0.05)
+    pl.awning('#F2F7F4', '#2A8E98')
+    pl.sky('#0E3A48', '#154A58', '#1F6470')
+    # the night above the crevasse, with its curtains of light
+    cols, rows = 780, 300
+    north = paint(cols, rows, [(0, '#0A2634'), (0.6, '#12424E'), (1, '#1E6468')])
     gx, gy = np.meshgrid(np.linspace(0, 1, cols), np.linspace(0, 1, rows))
-    for base, amp, freq, phase, tone, height in ((0.62, 0.09, 5.2, 0.4, '#35F0A0', 0.42), (0.5, 0.08, 6.4, 2.2, '#2FE6E0', 0.36),
-                                                 (0.76, 0.06, 7.7, 4.0, '#8CF5B4', 0.3)):
-        foot = base + amp * np.sin(gx * freq + phase) + 0.03 * np.sin(gx * 17 + phase)
+    for base, amp, freq, phase, tone, height in ((0.72, 0.1, 6.2, 0.4, '#5CF0B4', 0.62), (0.56, 0.09, 7.4, 2.2, '#4FE0D8', 0.5)):
+        foot = base + amp * np.sin(gx * freq + phase) + 0.03 * np.sin(gx * 19 + phase)
         up = (foot - gy) / height
-        fold = 0.72 + 0.28 * np.sin(gx * 46 + 5 * np.sin(gx * 9 + phase))
-        a = np.where(up > 0, np.clip(up * 9, 0, 1) * np.clip(1 - up, 0, 1) ** 1.5, 0) * fold * 0.95
+        fold = 0.68 + 0.32 * np.sin(gx * 70 + 5 * np.sin(gx * 9 + phase))
+        a = np.where(up > 0, np.clip(up * 9, 0, 1) * np.clip(1 - up, 0, 1) ** 1.4, 0) * fold * 0.8
         north = north + (hexrgb(tone) - north) * np.clip(a, 0, 1)[..., None]
     rnd = np.random.default_rng(5)
-    for _ in range(26):
-        x, y = rnd.integers(4, cols - 4), rnd.integers(4, 110)
-        north[y:y + 2, x:x + 2] = 1.0
-    panel(north, 20, 150, 330, 440, 12.0)
-
-    # the hall itself
-    deep = surface('wall', ['#1F62A6', '#3389C8', '#5FB4E4'], 0.7, 0.3, 0.2, coat=0.6, edge='#CFF1FF',
-                   edge_amount=0.5, glow=0.08, stretch=(1, 1, 0.35))
+    for _ in range(60):
+        x, y = rnd.integers(4, cols - 4), rnd.integers(30, 220)
+        north[y:y + 2, x:x + 2] = 0.95
+    panel(north, 0, 70, 780, 370, 14.0)
+    deep = surface('wall', ['#0F3E4C', '#1B5866', '#3A8086'], 0.7, 0.3, 0.2, coat=0.6, edge='#9FE0DC', edge_amount=0.4,
+                   glow=0.03, stretch=(1, 1, 0.35))
 
     def gap(px, py):
-        half = 104 * max(0.0, 1 - (py - 95) / 150) ** 0.75
-        mid = 442 + 10 * math.sin(py / 26)
-        crack = abs(px - mid) - half if py < 247 else math.hypot(px - mid, py - 245)
-        hole = (math.hypot((px - 172) / 118, (py - 306) / 112) - 1) * 112
-        return min(crack, hole) + 9 * noise.noise(Vector((px / 34, py / 34, 2.0)))
+        # a wide crack in the roof, narrowing to a deep hollow behind the rock
+        half = 190 * max(0.0, 1 - max(0.0, py - 150) / 190) ** 0.8 + 8
+        crack = abs(px - (372 + 16 * math.sin(py / 30))) - half if py < 330 else 999
+        hole = (math.hypot((px - 380) / 150, (py - 430) / 120) - 1) * 118
+        return min(crack, hole) + 10 * noise.noise(Vector((px / 34, py / 34, 2.0)))
 
-    cave_wall(deep, gap, 8.4, seed=3.0, lip=46, deep=1.6, flute=(46, 210), amp=0.55)
-    far = surface('farice', ['#3F8FC4', '#69B4DC', '#A2DBF1'], 1.0, 0.25, 0.15, coat=0.7, edge='#DDF6FF',
-                  edge_amount=0.6, glow=0.1, stretch=(1, 1, 0.4), haze=('#2F6FA5', 0.35))
-    pillar(far, 316, 7.4, 80, 520, 0.2, 0.62, 4)
-    pillar(far, 545, 7.2, 80, 520, 0.26, 0.74, 7)
-    veil(395, 420, 270, 290, '#123A5C', 0.9, 6.9)
-    pillar(k['ice'], -4, 3.4, 60, 560, 0.42, 0.98, 2, waist=0.55)
-    pillar(k['ice'], 788, 3.0, 60, 600, 0.44, 1.1, 9, waist=0.55)
-    for px, py, r, ln, s in ((92, 92, .17, .8, 1), (128, 92, .11, .45, 2), (250, 92, .16, .75, 3), (292, 92, .22, 1.25, 4),
-                             (338, 92, .13, .55, 5), (540, 92, .2, .75, 6), (584, 92, .14, .45, 7), (676, 92, .15, .5, 8),
-                             (716, 92, .23, 1.15, 9), (58, 92, .2, 1.2, 10)):
+    cave_wall(deep, gap, 8.4, seed=3.0, lip=52, deep=1.8, flute=(46, 210), amp=0.55, box=(-40, 820, 90, 560))
+    back = surface('back', ['#0C3440', '#14485A', '#1E5C68'], 0.7, 0.5, 0.1, stretch=(1, 1, 0.4))
+    ridge(back, lambda px: 300 + 30 * noise.noise(Vector((px / 60, 1, 0))) + 60 * abs(px - 380) / 390, 11.5, base=560, run=1.4, seed=6, amp=0.4)
+    for px, y, rm, re, seed in ((258, 7.2, 0.14, 0.5, 4), (520, 7.0, 0.17, 0.56, 7)):
+        pillar(k['rock'], px, y, 80, 530, rm, re, seed)
+    # the landmark: a great frozen fall that pours over a lip on the left and stops in the air
+    fall_ice = surface('fall', ['#6FC0C6', '#A4E0DC', '#E4FFF8'], 1.2, 0.12, 0.12, coat=0.9, edge='#FFFFFF', edge_amount=0.65, glow=0.2,
+                       stretch=(1.6, 1, 0.3))
+    lump(k['rock'], at(118, 214, 5.8), (1.45, 0.9, 0.42), 31, 0.16, 3.0)
+    lump(k['snow'], at(114, 190, 5.4), (1.35, 0.7, 0.2), 32, 0.1)
+    rng_ = random.Random(8)
+    for i in range(12):
+        px = 74 + i * 11.8
+        y = 5.0 - 0.55 * math.sin((i + 0.5) / 12 * PI) + rng_.uniform(-0.05, 0.05)
+        pillar(fall_ice, px, y, 200 + abs(i - 6) * 3 + rng_.uniform(-5, 5), 452 + rng_.uniform(-8, 22), 0.105 + rng_.uniform(0, 0.05), 0.15, 40 + i,
+               lobes=0.16, power=2.0, sway=0.1)
+    for i in range(15):  # its fringe
+        spike(fall_ice, 70 + i * 9.9, 216 + 5 * (i % 3), 4.35, 0.06 + 0.02 * (i % 3), rng_.uniform(0.35, 1.0), i)
+    for i in range(9):
+        spike(fall_ice, 72 + i * 16, 470, 4.2, 0.08, rng_.uniform(0.2, 0.5), 60 + i, up=True)
+    lump(k['snow'], at(110, 486, 4.4), (1.5, 0.7, 0.3), 60, 0.16, scale=2.2)
+    glow(140, 320, 150, '#8FFFE8', 0.12, 3.6, ry=170)
+    # right: a snowy shelf with two pines and a lantern somebody left
+    lump(k['rock'], at(720, 470, 5.8), (1.35, 0.95, 0.86), 12, 0.13, 3.4, cuts=5)
+    lump(k['snow'], at(720, 404, 5.6), (1.28, 0.9, 0.22), 13, 0.08, 2.6)
+    snowy_pine(730, 392, 1.75, 3, y=5.2)
+    snowy_pine(666, 402, 1.05, 5, y=4.8)
+    pl.rod(k['wood'], at(620, 446, 4.6), at(620, 330, 4.6), 0.045, 0.04)
+    pl.rod(k['wood'], at(616, 336, 4.6), at(650, 330, 4.6), 0.034, 0.03)
+    lantern(k, at(646, 334, 4.55), 1.0, energy=10, halo=76)
+    for px, py, r, ln, s in ((206, 100, .16, .75, 3), (566, 100, .2, .85, 6), (606, 96, .14, .6, 7), (684, 92, .15, .6, 8), (736, 92, .23, 1.15, 9)):
         spike(k['ice'], px, py, 4.6 + (s % 3) * 0.3, r, ln, s)
-
-    # frozen waterfall on the right, one step paler and calmer than the landmark
-    fall = surface('fall', ['#86CBEB', '#A9DFF5', '#D3F2FD'], 1.2, 0.16, 0.12, coat=0.8, edge='#F4FDFF',
-                   edge_amount=0.6, glow=0.12, stretch=(1.6, 1, 0.3), haze=('#5FA9D2', 0.22))
-    lump(k['rock'], at(690, 356, 6.3), (1.15, 0.8, 0.42), 31, 0.16, 3.0)
-    rnd = random.Random(8)
-    for i in range(11):
-        px = 604 + i * 17
-        y = 5.5 - 0.42 * math.sin(i / 10 * PI) + rnd.uniform(-0.05, 0.05)
-        pillar(fall, px, y, 322 + abs(i - 5) * 4 + rnd.uniform(-5, 5), 506, 0.125 + rnd.uniform(0, 0.05), 0.17, 40 + i,
-               lobes=0.14, power=2.0, sway=0.1)
-    lump(k['snow'], at(690, 522, 5.0), (1.35, 0.6, 0.3), 60, 0.16, scale=2.2)
-
-    # the ledge, the arch and its lantern
-    lump(k['rock'], at(158, 470, 6.0), (1.65, 0.95, 0.78), 12, 0.13, 3.4, cuts=5)
-    lump(k['snow'], at(158, 414, 5.8), (1.62, 0.9, 0.24), 13, 0.08, 2.6)
-    for i, (px, py, w) in enumerate(((186, 436, .42), (202, 462, .48), (222, 490, .54))):
-        lump(k['block2'], at(px, py + 14, 4.9 - i * 0.42), (w, 0.3, 0.3), 20 + i, 0.05, 5.0, sub=4)
-    cx, cy, ya = 172, 338, 5.3
-    n = 9
-    for i in range(n):
-        a = PI * (i + 0.5) / n
-        c = at(cx - math.cos(a) * 66, cy - math.sin(a) * 78, ya)
-        o = lump(k['block'] if i % 2 else k['block2'], (0, 0, 0), (0.155, 0.23, 0.185), 80 + i, 0.05, 5.0, sub=4)
-        o.matrix_world = Matrix.Translation(c) @ Matrix.Rotation(-(PI / 2 - a) + PI / 2, 4, 'Y')
-    for i, (dx, h) in enumerate(((-67, 350), (67, 350), (-69, 380), (69, 380), (-72, 406), (72, 406))):
-        lump(k['block2'] if i in (0, 1, 4, 5) else k['block'], at(cx + dx, h, ya), (0.175 + 0.02 * (i // 2), 0.25, 0.165), 95 + i, 0.05,
-             5.0, sub=4)
-    for i in range(7):
-        a = PI * (0.2 + 0.6 * i / 6)
-        lump(k['snow'], at(cx - math.cos(a) * 82, cy - math.sin(a) * 95, ya), (0.19, 0.25, 0.085 + 0.03 * math.sin(a)),
-             110 + i, 0.1, sub=4)
-    for i, (a, ln) in enumerate(((0.28, 0.2), (0.4, 0.28), (0.62, 0.3), (0.72, 0.18))):
-        a *= PI
-        spike(k['block'], cx - math.cos(a) * 48, cy - math.sin(a) * 58, ya - 0.05, 0.045, ln, i)
-    lantern(k, at(cx, 282, ya - 0.05), 1.05, energy=8, halo=66)
-    glow(cx, 392, 74, '#FFB45A', 0.35, 4.2, ry=18)
-    snowy_pine(66, 402, 1.05, 3, y=5.4)
-    snowy_pine(104, 412, 0.62, 5, y=5.0)
-
-    # snow floor around a frozen pool
-    pool = surface('pool', ['#123F63', '#1D5680', '#2F739F'], 0.55, 0.12, 0.05, coat=0.5, glow=0.0, stretch=(1, 0.5, 1))
+    pool = surface('pool', ['#0E3E4A', '#175460', '#2A7078'], 0.55, 0.1, 0.05, coat=0.6, glow=0.0, stretch=(1, 0.5, 1))
     sheet(pool, 0.05)
 
     def drift(px, py):
@@ -824,14 +799,8 @@ def frozen():
         return -0.22 + 0.34 * bank + 0.14 * smooth(20, 170, d) + 0.1 * bank * fbm(px / 120, py / 46, 6)
 
     land(k['snow'], drift, 4.0)
-    for px, py, s, sd in ((258, 516, 0.42, 1), (560, 540, 0.34, 2), (592, 508, 0.5, 3)):
-        lump(k['rock'], on(px, py, 0.05), (s, s * 0.8, s * 0.55), 130 + sd, 0.2, 2.4, cuts=5)
-    gem_cluster(k['gem'], 646, 548, 0.85, 4, 5, 0.6)
-    gem_cluster(k['gem'], 40, 560, 0.95, 6, 5, 0.6)
-    veil(395, 560, 290, 190, '#16344C', 0.6, 1.95)
-    beam((420, 100), (120, 600), 56, 120, '#D6F1FF', 0.16, 3.6)
-    lamp(on(120, 560, 0.9), '#FFAE4A', 34, 0.5)  # lantern light spilling over the snow
-
+    gem_cluster(k['gem'], 640, 540, 0.7, 4, 5, 0.6)
+    beam((330, 100), (150, 600), 56, 130, '#A8F4E4', 0.12, 3.6)
     with pl.front():
         lump(k['snow'], on(32, 806, 0.0), (0.98, 0.7, 0.4), 201, 0.1, foot=0.1)
         lump(k['rock'], on(22, 776, 0.2), (0.52, 0.5, 0.62), 202, 0.18, 2.6, cuts=6, foot=0.4)
@@ -884,92 +853,76 @@ def magma_kit():
 
 
 def magma():
-    pl.reset(ambient=0.42, key=2.5, key_color=(1.0, 0.84, 0.64))
-    side_lights('#FF8A3C', 1.0, '#FFA26A')
-    air('#8E3A18', '#E07A3C', '#E8A468', '#94726A', '#7C7078', '#FFE2C4')
+    pl.reset(ambient=0.36, key=1.9, key_color=(0.86, 0.92, 1.0))
+    side_lights('#FF8A3C', 1.1, '#8FA4BE')
+    air('#B0481C', '#C8743C', '#54606E', '#46525F', '#6E7C8C', '#B8C6D4')
     k = magma_kit()
-    pl.awning('#453A3A', '#F0781E')
-    pl.sky('#A33A1A', '#F08428', '#FFC468')
+    slate = surface('slate', ['#2C343D', '#3D4853', '#5A6874'], 0.9, 0.4, 0.08, coat=0.4, edge='#A8B8C6', edge_amount=0.2, detail=2.0)
+    deep = surface('deep', ['#20272F', '#2B343E', '#3A4652'], 0.8, 0.5, 0.06, coat=0.2, detail=1.5)
+    k['carved'] = surface('carved', ['#46525E', '#627080', '#8C9AA6'], 1.2, 0.34, 0.06, coat=0.5, edge='#FFB070', edge_amount=0.25,
+                          top='#A4B2BC', top_at=(0.6, 0.85), detail=2.0)
+    iron = pl.plain('#20262C', 0.35, 0.8, 0.4)
+    pl.awning('#46525E', '#E0701E')
+    pl.sky('#1E2730', '#3A424C', '#B4552A')
     cols, rows = 390, 230
-    sky = paint(cols, rows, [(0, '#8A3018'), (0.3, '#CF5A1E'), (0.62, '#F59032'), (1, '#FFCB72')])
-    for seed, tone, sx, sy, cut, amount in ((3, '#6A2E22', 3, 5, 0.5, 0.85), (8, '#97401F', 4, 7, 0.52, 0.7)):
-        c = np.clip((cloud(cols, rows, sx, sy, seed) - cut) * 7, 0, 1) * np.linspace(1, 0.35, rows)[:, None]
+    sky = paint(cols, rows, [(0, '#1A222B'), (0.35, '#2F3944'), (0.68, '#5C4A48'), (0.88, '#B85A2C'), (1, '#F08A3A')])
+    for seed, tone, sx, sy, cut, amount in ((3, '#141B22', 3, 5, 0.48, 0.85), (8, '#4A545F', 4, 7, 0.54, 0.6)):
+        c = np.clip((cloud(cols, rows, sx, sy, seed) - cut) * 6, 0, 1) * np.linspace(1, 0.2, rows)[:, None]
         sky = sky + (hexrgb(tone) - sky) * (c * amount)[..., None]
-        under = np.clip(np.roll(c, 5, 0) - c, 0, 1)[..., None]  # undersides catch the fire below
-        sky = sky + (hexrgb('#FFB45A') - sky) * under * 0.7
     panel(sky, 0, 70, 780, 530, 14.0)
+    # far slate peaks; the only light in them is the fire at their feet
+    cone = surface('cone', ['#27303A', '#323D48', '#404C58'], 0.5, 0.8, 0.0, haze=('#4A5664', 0.25), stretch=(1.6, 1, 0.5))
 
-    # the great volcano, a calm dark shape behind the geode
-    cone = surface('cone', ['#4A3733', '#574039', '#664A40'], 0.5, 0.8, 0.0, haze=('#7A3E26', 0.32), stretch=(1.6, 1, 0.5))
+    def peaks(px):
+        return min(214 + abs(px - 400) * 0.78, 262 + abs(px - 216) * 1.0, 250 + abs(px - 580) * 0.95) + 12 * noise.noise(Vector((px / 36, 1, 0)))
 
-    def slope(px):
-        d = abs(px - 452)
-        if d < 40:
-            return 196 + 9 * math.cos(d / 40 * PI) - 9
-        return 196 + (d - 40) * (0.86 if px > 452 else 0.62) + 10 * noise.noise(Vector((px / 40, 1, 0)))
-
-    ridge(cone, slope, 11.5, base=560, run=2.2, seed=4, amp=0.16, scale=90)
-    far_lava = molten('farlava', 1.4, (2, 1, 0.5), 0.9, ('#B8380C', '#F0641A', '#FFA040'))
-    fall(far_lava, 444, [(186, .05, 9.0), (206, .06, 9.0), (236, .045, 9.0, -9), (262, .05, 9.0, 4), (300, .012, 9.0, -6)], 0.05)
-    fall(far_lava, 476, [(188, .035, 9.0), (212, .045, 9.0, 8), (240, .03, 9.0, 12), (262, .01, 9.0, 24)], 0.04)
-    glow(452, 184, 110, '#FF8A2A', 0.6, 8.9, ry=56)
-    hills = surface('hills', ['#3B2C2A', '#453430', '#533E38'], 0.6, 0.7, 0.05, haze=('#6A3822', 0.16))
-    ridge(hills, lambda px: 418 - 44 * math.exp(-((px - 330) / 90) ** 2) - 50 * math.exp(-((px - 585) / 70) ** 2)
-          + 14 * noise.noise(Vector((px / 30, 7, 0))), 9.2, base=570, run=1.6, seed=9, amp=0.2, scale=90)
-
-    # landmark: lava pouring from a stone gate into a basin, then on into the river
-    ob, led, lava, flow = k['obsidian'], k['ledge'], k['lava'], k['flow']
-    lump(ob, at(170, 352, 7.6), (1.2, 0.7, 1.32), 11, 0.1, 3.6, cuts=9)
-    lump(ob, at(62, 372, 7.0), (0.62, 0.6, 1.5), 12, 0.12, 3.6, cuts=9)
-    lump(ob, at(278, 408, 7.0), (0.52, 0.6, 1.06), 13, 0.12, 3.6, cuts=9)
-    lump(led, at(20, 470, 6.4), (0.66, 0.6, 0.98), 14, 0.12, 3.6, cuts=7)
-    lump(ob, at(172, 498, 6.5), (1.02, 0.62, 0.86), 15, 0.1, 3.4, cuts=8)
-    fall(flow, 172, [(244, .25, 6.7), (256, .28, 6.6), (310, .29, 6.55), (388, .38, 6.4)], 0.2)
-    gate = k['carved']
-    for side in (-1, 1):
-        for i, (py, w, h) in enumerate(((352, .235, .21), (311, .205, .19), (272, .19, .19))):
-            lump(gate, at(172 + side * (55 + 2 * (i == 0)), py, 6.7), (w, 0.3, h), 30 + i + 5 * (side + 1), 0.05, 6.0, cuts=2, sub=4)
-    lump(gate, at(172, 234, 6.7), (0.86, 0.36, 0.17), 46, 0.04, 6.0, cuts=2)
-    lump(gate, at(172, 206, 6.75), (0.6, 0.32, 0.13), 47, 0.04, 6.0, cuts=2)
-    o = lathe(k['ember'], [(0.11, 0), (0.09, 0.03), (0.0, 0.04)], at(172, 232, 6.33), axis='Y', seg=4)  # the keystone gem
-    for poly in o.data.polygons:
-        poly.use_smooth = False
-    gem_cluster(k['ember'], 172, 198, 0.36, 5, 3, 0.6, y=6.5)
-    n = 40
-    bm = bmesh.new()
-    pool = [bm.verts.new(at(172 + math.cos(i / n * TAU) * 88, 392 + math.sin(i / n * TAU) * 20,
-                            6.05 - math.sin(i / n * TAU) * 0.6)) for i in range(n)]
-    bm.faces.new(pool[::-1])
-    pl.obj('pool', bm, lava)
-    for i in range(15):
-        a = (i + 0.5) / 15 * TAU
-        front_gap = abs(a - PI / 2) < 0.3
-        if front_gap:
-            continue
-        lump(gate if i % 3 else led, at(172 + math.cos(a) * 95, 396 + math.sin(a) * 24, 6.05 - math.sin(a) * 0.7),
-             (0.2, 0.17, 0.12 + 0.03 * (i % 3)), 50 + i, 0.12, 2.8, cuts=4, sub=4)
-    fall(flow, 176, [(404, .2, 5.42), (416, .2, 5.3), (500, .2, 5.5), (572, .27, 5.5), (604, .42, 5.3), (632, .5, 5.2)], 0.14, 2.0, 3.0)
-    glow(176, 588, 90, '#FFB04A', 0.5, 4.6, ry=44)
-    glow(172, 310, 130, '#FF7A1E', 0.26, 5.0)
-    glow(172, 392, 120, '#FFA23A', 0.22, 5.0, ry=50)
-    lamp(at(172, 320, 5.2), '#FF7A20', 70, 0.4)
-    lamp(at(172, 372, 4.9), '#FF9A3A', 40, 0.4)
-
-    # right: stepped ledges with one thin, quiet fall
-    lump(led, at(752, 420, 7.4), (0.92, 0.7, 1.5), 21, 0.11, 3.6, cuts=9)
-    lump(ob, at(672, 478, 7.0), (0.86, 0.6, 0.95), 22, 0.11, 3.6, cuts=9)
-    lump(led, at(588, 528, 6.6), (0.5, 0.5, 0.5), 23, 0.12, 3.2, cuts=7)
-    lump(ob, at(776, 520, 6.3), (0.5, 0.5, 0.9), 24, 0.11, 3.4, cuts=8)
-    fall(molten('thin', 2.4, (1.7, 1, 0.42), 0.88, ('#B8300A', '#EE5C14', '#FF9A34')), 706,
-         [(384, .07, 6.42), (392, .1, 6.3), (470, .1, 6.25), (556, .13, 6.2), (582, .24, 6.05), (606, .3, 6.0)], 0.07, 1.5, 7.0)
-    glow(706, 480, 80, '#FF6A1E', 0.22, 5.4, ry=110)
-    gem_cluster(k['shard'], 628, 556, 0.95, 4, 4, 0.5)
-
-    # cracked black ground, the river keeps to the edges
-    floor = surface('floor', ['#2B2626', '#3A3331', '#4C433F'], 0.7, 0.5, 0.12, coat=0.3, detail=2.0)
-    river = [(176, 590, 36), (128, 616, 36), (92, 660, 40), (140, 712, 46), (100, 800, 56), (90, 900, 70)]
-    brook = [(706, 572, 18), (712, 600, 20), (690, 646, 24), (720, 716, 30), (690, 800, 40), (700, 900, 50)]
-    sheet(molten('river', 1.3, (1, 0.8, 1), 1.0), 0.06)
+    ridge(cone, peaks, 11.5, base=560, run=2.2, seed=4, amp=0.3, scale=60)
+    glow(400, 480, 460, '#FF6A1E', 0.9, 9.4, ry=70)
+    ridge(deep, lambda px: 452 - 40 * math.exp(-((px - 330) / 90) ** 2) - 40 * math.exp(-((px - 480) / 70) ** 2)
+          + 10 * noise.noise(Vector((px / 30, 7, 0))), 9.0, base=560, run=1.2, seed=9, amp=0.2, scale=90)
+    # the two gates the bridge hangs from
+    rnd = random.Random(6)
+    led, ob, gate = slate, deep, k['carved']
+    gates = ((163, 420, 5.6), (622, 408, 6.2))
+    for gi, (gx, gy, y) in enumerate(gates):
+        s = 1.0 if gi == 0 else 0.92
+        for side in (-1, 1):
+            for i in range(6):
+                lump(gate, at(gx + side * 52 * s, gy - 12 - i * 33 * s, y), (0.235 * s - 0.012 * i, 0.28, 0.205 * s), 30 + i + 9 * gi + 5 * side, 0.05, 6.0,
+                     cuts=2, sub=4)
+        lump(gate, at(gx, gy - 218 * s, y), (0.92 * s, 0.32, 0.15), 46 + gi, 0.04, 6.0, cuts=2)
+        lump(gate, at(gx, gy - 246 * s, y), (0.62 * s, 0.28, 0.12), 47 + gi, 0.04, 6.0, cuts=2)
+        o = lathe(k['ember'], [(0.12, 0), (0.1, 0.03), (0.0, 0.05)], at(gx, gy - 219 * s, y - 0.33), axis='Y', seg=4)
+        for poly in o.data.polygons:
+            poly.use_smooth = False
+        for side in (-1, 1):  # iron fire bowls on both sides
+            b = at(gx + side * 52 * s, gy - 262 * s, y - 0.1)
+            lathe(iron, [(0.05, -0.12), (0.17, 0.0), (0.18, 0.05)], b, seg=20)
+            pl.ball(k['ember'], b + Vector((0, 0, 0.07)), 0.12, (1.1, 1, 0.8))
+            glow(gx + side * 52 * s, gy - 272 * s, 46, '#FF8A2A', 0.5, y - 0.6)
+    # chains and planks between them, over the river of fire
+    a, b, y = (215, 424), (574, 412), 6.0
+    links = 46
+    deckline = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + 34 * 4 * t * (1 - t) * 0.5) for t in (i / links for i in range(links + 1))]
+    for (p0, p1) in zip(deckline, deckline[1:]):
+        pl.box(k['ledge'], at(*p0, y), (0.085, 0.7, 0.05), bevel=0.012)
+    for d in (-0.32, 0.32):
+        for i in range(links):
+            t0, t1 = i / links, (i + 1) / links
+            z = lambda t: 250 + (a[1] - 250) * (1 - (2 * t - 1) ** 2) ** 0.75 * 0.88
+            q0, q1 = at(a[0] + (b[0] - a[0]) * t0, z(t0), y + d), at(a[0] + (b[0] - a[0]) * t1, z(t1), y + d)
+            pl.rod(iron, q0, q1, 0.03 if i % 2 else 0.045, None, 8)
+            if i % 4 == 2:
+                pl.rod(iron, q0, at(*deckline[i], y + d), 0.014, None, 6)
+    # the walls of the rift, stepping down to the river on both sides
+    for px, py, y, sx, sz, seed in ((30, 486, 5.4, 1.0, 0.62, 11), (150, 506, 5.2, 0.62, 0.72, 12), (-10, 330, 7.6, 0.62, 1.6, 13), (760, 470, 5.8, 1.0, 0.72, 14),
+                                    (634, 502, 5.8, 0.56, 0.8, 15), (800, 330, 7.6, 0.6, 1.7, 16)):
+        lump(led if seed % 2 else ob, at(px, py, y), (sx, 0.7, sz), seed, 0.11, 3.6, cuts=9)
+    river_m = molten('river', 1.3, (1, 0.8, 1), 1.0, ('#A62A06', '#E8560E', '#FF8E22', '#FFC850'))
+    river = [(400, 500, 120), (330, 540, 80), (250, 580, 60), (190, 640, 60), (150, 720, 60), (110, 900, 80)]
+    brook = [(560, 520, 30), (640, 570, 24), (700, 630, 26), (720, 716, 30), (700, 900, 50)]
+    sheet(river_m, 0.06)
+    floor = surface('floor', ['#22282E', '#2F373F', '#434E58'], 0.7, 0.5, 0.12, coat=0.3, detail=2.0)
 
     def crust(px, py):
         d = min(path_gap(px, py, river), path_gap(px, py, brook)) + 9 * noise.noise(Vector((px / 28, py / 16, 3)))
@@ -977,12 +930,14 @@ def magma():
             0.05, 0.3, noise.noise(Vector((px / 62, py / 26, 8)))) * smooth(20, 60, d)
 
     land(floor, crust, 6.0)
-    for i, (px, py, s) in enumerate(((246, 560, .26), (40, 570, .34), (212, 640, .2), (620, 610, .22), (764, 610, .36))):
-        lump(ob, on(px, py, 0.06), (s, s * 0.8, s * 0.7), 160 + i, 0.18, 2.6, cuts=7, sub=4)
-    lamp(on(110, 640, 0.7), '#FF7A22', 26, 0.5)
-    lamp(on(710, 640, 0.6), '#FF7A22', 12, 0.4)
-    veil(400, 420, 240, 230, '#2A1A17', 0.3, 8.0)
-
+    # embers in the clefts at both edges, nothing hot in the middle
+    for i, (px, py, h) in enumerate(((24, 470, .3), (72, 494, .2), (168, 480, .16), (620, 470, .16), (706, 478, .24), (752, 452, .34))):
+        gem_cluster(k['ember'], px, py, h * 1.5, 20 + i, 3, 0.6, y=4.6 if px < 400 else 5.0)
+        glow(px, py - 10, 60 + 80 * h, '#FF7A2A', 0.5, 4.1)
+    lamp(at(60, 520, 4.0), '#FF6A1E', 18, 0.5)
+    lamp(at(720, 520, 4.4), '#FF6A1E', 18, 0.5)
+    glow(110, 540, 170, '#FF6A1E', 0.24, 3.4, ry=60)
+    glow(680, 540, 170, '#FF6A1E', 0.24, 3.4, ry=60)
     with pl.front():
         pl.rock(ob, on(16, 764, 0.25), 0.74, 201, (0.95, 0.8, 1.2), 0.12, 9, 5)
         pl.rock(led, on(56, 806, 0.12), 0.38, 206, (1.1, 0.9, 0.9), 0.14)
@@ -1195,53 +1150,52 @@ def _round_window(img, px, py, r, y):
 
 
 def vault():
-    pl.reset(ambient=0.5, key=2.1)
+    pl.reset(ambient=0.34, key=1.5, key_color=(1.0, 0.88, 0.66))
     side_lights('#FFD08A', 0.7)
-    air('#6E4A22', '#D89A48', '#FFE0A0', '#8FD0C4', '#FFF2D0', '#FFFFFF')
+    air('#5A3F1C', '#B07C38', '#E8C67E', '#4F7A5E', '#D8D6A8', '#FFF4D8')
     k = vault_kit()
-    pl.awning('#C4213F', '#F4B63A', '#E0A63A')
-    pl.sky('#0E3238', '#123F45', '#1A535A')
-    posts, half = (50, 294, 520, 745), 27
-    bays = ((172, 95), (407, 86), (632.5, 85.5))
-    # back wall of big worn blocks
+    k['stone'] = surface('stone', ['#1D5440', '#2C6E54', '#4E947260'[:7]], 0.9, 0.24, 0.12, coat=0.8)
+    k['dark'] = surface('darkstone', ['#103A2C', '#174A38', '#235E48'], 0.8, 0.36, 0.12, coat=0.4)
+    k['enamel'] = surface('enamel', ['#0C4A34', '#146648', '#22835C'], 1.2, 0.12, 0.0, coat=1.0)
+    k['crimson'] = surface('crimson', ['#7A1420', '#A3222C', '#C43A3E'], 1.2, 0.5, 0.12, coat=0.25)
+    pl.awning('#0F5A40', '#F0BC44', '#E0A63A')
+    pl.sky('#0A2A20', '#0E3428', '#144234')
+    # back wall of big worn blocks, a deep niche in the middle where the rock will stand
     rnd = random.Random(2)
     for r in range(8):
         for i in range(-1, 8):
             w = 116
             px = i * w + (w / 2 if r % 2 else 0) + 20
             box(k['dark'], at(px, 120 + r * 62, 8.5 + rnd.uniform(0, 0.05)), (w / 200 - 0.008, 0.2, 0.3), 0.035)
-    # arcade
-    y = 7.4
-    for px, h in bays:
-        arch(k['stone'], k['gold'], px, h, 236, 60, y, 0.9)
-    arch(k['stone'], k['gold'], 835, 63, 236, 60, y, 0.9)
-    for px in posts:
-        foot, head = at(px, 536, y), at(px, 236, y)
-        mid = (foot + head) / 2
-        box(k['stone'], mid, (0.25, 0.25, (head.z - foot.z) / 2), 0.05, seg=3)
-        box(k['stone'], at(px, 150, y + 0.05), (0.3, 0.2, 1.0), 0.02)
-        for row, w, h, m in ((528, 0.36, 0.1, 'stone'), (508, 0.31, 0.07, 'gold'), (252, 0.3, 0.045, 'gold'),
-                             (236, 0.36, 0.09, 'stone'), (222, 0.33, 0.05, 'gold')):
-            box(k[m], at(px, row, y), (w, w, h), 0.03)
-    # quiet bay: one large plain panel with a soft moulding
-    box(k['dark'], at(407, 392, 8.3), (0.72, 0.1, 1.05), 0.08, seg=3)
-    box(k['dark'], at(407, 392, 8.2), (0.56, 0.1, 0.88), 0.1, seg=3)
-    veil(407, 420, 190, 260, '#0A2A30', 0.45, 7.0)
-
-    # the door on its stair, with the carpet coming down
-    vault_door(k, 172, 300, 7.5)
-    for i, (row, w, yy) in enumerate(((404, 0.86, 7.0), (440, 0.98, 6.75), (476, 1.1, 6.5))):
-        top_z, low_z = at(172, row, yy - 0.3).z, at(172, 590, yy).z
-        box(k['stone'], (-2.18, yy, (top_z + low_z) / 2), (w, 0.34, (top_z - low_z) / 2), 0.04, seg=3)
-        box(k['gold'], (-2.18, yy - 0.335, top_z - 0.045), (w + 0.01, 0.02, 0.028), 0.01)
-        box(k['crimson'], (-2.18, yy - 0.01, (top_z + low_z) / 2 + 0.018), (0.36, 0.345, (top_z - low_z) / 2), 0.03, seg=3)
-    for wide, m, lift in ((44, 'gold', 0.012), (38, 'crimson', 0.03)):
-        pts = [[on(172 + (u - 0.5) * 2 * wide * (1 + (row - 540) / 1500) - (row - 540) * 0.05, row, lift)
-                for u in (0, 0.25, 0.5, 0.75, 1)] for row in range(540, 900, 18)]
-        grid_mesh('carpet', k[m], pts, 5, len(pts))
-
-    # polished floor, big calm tiles
-    m = surface('tiles', ['#1B5257', '#236468', '#2F777A'], 0.6, 0.14, 0.03, coat=0.9)
+    y = 7.2
+    arch(k['stone'], k['gold'], 379, 122, 262, 60, y, 1.1)
+    for px in (164, 594):  # smooth wall on both sides of it: the door is set in the left one
+        box(k['stone'], at(px, 330, y + 0.06), (0.92, 0.2, 2.8), 0.02)
+    foot = 536
+    for px in (52, 706):
+        a, b = at(px, foot, y - 0.35), at(px, 132, y - 0.35)
+        lathe(k['stone'], [(0.2, 0), (0.19, (b.z - a.z) * 0.5), (0.17, b.z - a.z)], a, seg=40)
+        for row, w, h, m in ((528, 0.32, 0.1, 'stone'), (508, 0.26, 0.05, 'gold'), (300, 0.21, 0.03, 'gold'), (152, 0.24, 0.05, 'gold'), (132, 0.32, 0.12, 'stone')):
+            box(k[m], at(px, row, y - 0.35), (w, w, h), 0.03)
+    for side in (-1, 1):  # shelves of ledgers and gold bars in the niche, far and dim
+        for r in range(4):
+            box(k['wood'], at(379 + side * 118, 300 + r * 62, 8.3), (0.62, 0.16, 0.03), 0.01)
+            for j in range(5):
+                box(k['brass'] if (j + r) % 3 else k['wood'], at(379 + side * (72 + j * 24), 286 + r * 62, 8.25), (0.085, 0.12, 0.09 + 0.03 * ((j * 7 + r) % 3)), 0.02)
+    # the landmark: the round door in the left wall, a hand's width open on a room full of light
+    before, c = set(bpy.data.objects), at(176, 280, 6.85)
+    vault_door(k, 176, 280, 6.85)
+    small = Matrix.Translation(c) @ Matrix.Scale(0.83, 4) @ Matrix.Translation(-c)
+    for o in set(bpy.data.objects) - before:
+        o.matrix_world = small @ o.matrix_world
+    for i, (row, w, yy) in enumerate(((370, 0.74, 6.5), (400, 0.88, 6.2))):
+        top_z, low_z = at(176, row, yy - 0.3).z, at(176, 600, yy).z
+        box(k['stone'], (at(176, 0, yy).x, yy, (top_z + low_z) / 2), (w, 0.34, (top_z - low_z) / 2), 0.04, seg=3)
+        box(k['gold'], (at(176, 0, yy).x, yy - 0.335, top_z - 0.045), (w + 0.01, 0.02, 0.028), 0.01)
+    # banners on the right: the door has the left side to itself
+    banner(k, 546, 156, 268, 20, y - 0.9)
+    banner(k, 700, 150, 330, 30, y - 0.9)
+    m = surface('tiles', ['#14463A', '#1C5A48', '#2A6E58'], 0.6, 0.12, 0.03, coat=0.9)
     nt = m.node_tree
     p = nt.nodes['Principled BSDF']
     geo = nt.nodes.new('ShaderNodeNewGeometry')
@@ -1255,24 +1209,26 @@ def vault():
     nt.links.new(geo.outputs['Position'], flat.inputs[0])
     nt.links.new(flat.outputs[0], spin.inputs[0])
     nt.links.new(spin.outputs[0], chk.inputs['Vector'])
-    nt.links.new(_mix(nt, chk.outputs['Fac'], '#1D5358', '#327678'), p.inputs['Base Color'])
+    nt.links.new(_mix(nt, chk.outputs['Fac'], '#123E30', '#2A6E52'), p.inputs['Base Color'])
     land(m, lambda px, py: 0.0, rolling=0.0, nu=8, nv=8)
-
-    # riches: the big pile on the right, small ones at the edges
+    # riches at the edges only
     coins = [coin_mesh(k['bright']), coin_mesh(k['gold'])]
-    heap(k, coins, on(640, 556), (1.02, 0.75, 1.28), 330, 5)
-    treasure_chest(k, at(668, 440, 5.75), 0.82, -0.28)
-    heap(k, coins, on(752, 590), (0.62, 0.5, 0.62), 120, 9)
-    heap(k, coins, on(12, 590), (0.62, 0.5, 0.7), 120, 12)
-    for i, (px, py, yy, r, g) in enumerate(((590, 506, 4.95, .15, 'emerald'), (726, 548, 4.6, .16, 'ruby'), (640, 545, 4.7, .13, 'sapphire'),
-                                            (44, 560, 4.5, .15, 'sapphire'), (12, 538, 4.7, .13, 'ruby'))):
+    heap(k, coins, on(704, 560), (1.1, 0.75, 1.36), 360, 5)
+    treasure_chest(k, at(716, 424, 5.75), 0.95, -0.28)
+    heap(k, coins, at(4, 520, 4.7), (0.72, 0.4, 0.8), 150, 12)
+    heap(k, coins, at(150, 520, 4.7), (0.4, 0.3, 0.36), 80, 14)
+    for i, (px, py, yy, r, g) in enumerate(((640, 506, 4.95, .15, 'emerald'), (752, 520, 4.6, .16, 'ruby'), (686, 480, 4.8, .13, 'sapphire'),
+                                            (28, 478, 4.25, .13, 'sapphire'))):
         jewel(k[g], at(px, py, yy), r, i)
-    banner(k, 50, 268, 452, 21, y - 0.3)
-    banner(k, 745, 268, 440, 21, y - 0.3)
-    pl.shaft('#FFD9A0', 60, 210, slant=240, y=5.0, strength=0.2)
-    lamp(at(110, 200, 5.0), '#FFC987', 60, 0.6)
-    lamp(at(640, 330, 4.6), '#FFC070', 34, 0.6)
-
+    # a standing lamp lights the right side, the niche stays dark
+    for px, row in ((566, 420),):
+        c = at(px, 560, 5.6)
+        head = at(px, row, 5.6)
+        lathe(k['brass'], [(0.16, 0), (0.13, 0.05), (0.03, 0.12), (0.026, head.z - c.z - 0.06), (0.1, head.z - c.z)], c, seg=24)
+        pl.ball(lit('globe', '#FFD98A', 1.5), head + Vector((0, 0, 0.13)), 0.135)
+        glow(px, row - 12, 74, '#FFC25A', 0.5, 4.9)
+    lamp(at(150, 240, 4.4), '#FFC987', 46, 0.6)
+    lamp(at(670, 330, 4.2), '#FFC070', 46, 0.6)
     with pl.front():
         coins = [coin_mesh(k['bright']), coin_mesh(k['gold'])]
         heap(k, coins, on(14, 806), (0.95, 0.7, 1.12), 230, 21, 1.15)
@@ -1420,66 +1376,129 @@ def broken_shell(material, inner, pos, r, look, cone, seed, thick=0.13):
     return o
 
 
+_cloud = cloud  # painted cloud; some scenes use the name for something else
+
+
+def k_brass():
+    return rig.gold('brass', '#D9912E', 0.28)
+
+
 def crater():
-    pl.reset(ambient=0.44, key=2.7, key_color=(1.0, 0.9, 0.74))
-    side_lights('#5FE0FF', 1.5)
-    air('#1E3A78', '#3F86C8', '#8FDCF0', '#FFE6B0', '#5E8CD8', '#DCEBFF')
+    pl.reset(ambient=0.36, key=1.9, key_color=(0.86, 0.96, 1.0))
+    side_lights('#FFB45A', 1.3, '#6FB8C8')
+    air('#123642', '#2F6E7C', '#7FC0C4', '#FFE6B0', '#4F8E9C', '#CDEBEE')
     k = crater_kit()
-    pl.awning('#1F4FA4', '#35C6E4')
-    pl.sky('#0B1440', '#1F4A94', '#4FB4CC')
-    panel(night_sky(), 0, 70, 780, 540, 16.0)
-    # a large pale moon, half sunk behind the rim, dim enough to stay behind the geode
-    moon = surface('moon', ['#5E86C6', '#7FA8DC', '#A9CCEE'], 1.6, 0.8, 0.5, haze=('#3F78BE', 0.35))
-    pl.ball(moon, at(436, 214, 13.5), 0.72, sub=5)
-    glow(436, 214, 150, '#7FC4FF', 0.22, 12.4)
-    for px, py, rx, ry, a in ((650, 340, 260, 130, 0.5), (40, 330, 220, 120, 0.4)):  # last light on the horizon
-        glow(px, py, rx, '#46C8E6', a, 14.0, ry=ry)
-    rim = surface('rim', ['#24376F', '#2E4684', '#3C5A9A'], 0.6, 0.8, 0.1, haze=('#2F6296', 0.42))
-    ridge(rim, lambda px: 336 - 46 * math.exp(-((px - 250) / 90) ** 2) - 58 * math.exp(-((px - 610) / 80) ** 2)
-          - 64 * math.exp(-((px - 20) / 70) ** 2) + 26 * noise.noise(Vector((px / 34, 2, 0))) + 9 * noise.noise(Vector((px / 11, 4, 0))),
-          12.0, base=560, run=2.4, seed=3, amp=0.4, scale=64)
-    near = surface('near', ['#1D2B5C', '#25366C', '#304682'], 0.6, 0.7, 0.1, haze=('#25508A', 0.18))
-    ridge(near, lambda px: 430 - 30 * math.exp(-((px - 560) / 90) ** 2) - 60 * math.exp(-((px - 790) / 90) ** 2)
-          + 20 * noise.noise(Vector((px / 40, 9, 0))) + 6 * noise.noise(Vector((px / 12, 3, 0))),
+    k['tube'] = surface('tube', ['#123E48', '#1C5866', '#2F7886'], 1.2, 0.16, 0.0, coat=1.0, edge='#BFF0EE', edge_amount=0.4)
+    dust = surface('dust', ['#24525E', '#30646E', '#417C84'], 0.6, 0.7, 0.08, coat=0.0, detail=1.5)
+    bank = surface('mrock', ['#1B4350', '#28596A', '#3D7884'], 0.8, 0.34, 0.05, coat=0.5, edge='#8FD8DC', edge_amount=0.25, detail=1.5)
+    pl.awning('#EFE3C2', '#12606E')
+    pl.sky('#071A24', '#103A48', '#2F7C84')
+    # a deep blue-green night: stars above and at the sides, none behind the rock
+    cols, rows = 780, 470
+    sky = paint(cols, rows, [(0, '#06161F'), (0.4, '#0C2E3C'), (0.74, '#1B5A66'), (1, '#4FA49E')])
+    gx, gy = np.meshgrid(np.arange(cols), np.arange(rows) + 70)
+    lane = np.exp(-(((gy - 210) - (gx - 420) * -0.3) / 62.0) ** 2)
+    dust_ = np.clip((_cloud(cols, rows, 7, 5, 11) - 0.34) * 2.2, 0, 1) * lane
+    sky = sky + (hexrgb('#5FA8A8') - sky) * (dust_ * 0.42)[..., None]
+    rnd = np.random.default_rng(12)
+    for i in range(360):
+        x, y = rnd.uniform(0, cols), rnd.uniform(112, 400)
+        if math.hypot(x - 379, y - 430) < 215:
+            continue
+        big = i % 14 == 0
+        r = rnd.uniform(1.8, 2.5) if big else rnd.uniform(0.7, 1.3)
+        tone = hexrgb(('#FFFFFF', '#CFF6F2', '#FFE7A8')[i % 3])
+        x0, x1, y0, y1 = int(max(0, x - 14)), int(min(cols, x + 14)), int(max(0, y - 84)), int(min(rows, y - 56))
+        if y1 <= y0:
+            continue
+        dx, dy = gx[y0:y1, x0:x1] - x, gy[y0:y1, x0:x1] - y
+        a = np.exp(-(dx * dx + dy * dy) / (r * r)) * rnd.uniform(0.5, 1.0)
+        if big:
+            a = np.maximum(a, np.exp(-np.abs(dx) / 3.0 - np.abs(dy) * 1.5) * 0.9)
+            a = np.maximum(a, np.exp(-np.abs(dy) / 3.0 - np.abs(dx) * 1.5) * 0.9)
+        sky[y0:y1, x0:x1] += (tone - sky[y0:y1, x0:x1]) * np.clip(a, 0, 1)[..., None]
+    panel(sky, 0, 70, 780, 540, 16.0)
+    # a small moon on the left, where the telescope looks
+    moon = surface('moon', ['#8FB4B0', '#BCD8CC', '#EAF4E2'], 1.6, 0.8, 0.5, glow=0.25)
+    pl.ball(moon, at(236, 212, 13.5), 0.3, sub=5)
+    glow(236, 212, 110, '#BFEDE0', 0.3, 12.4)
+    # the crater's far wall runs round behind the rock like the rim of a bowl
+    rim = surface('rim', ['#163C48', '#1F4E5A', '#2C6470'], 0.6, 0.8, 0.1, haze=('#2C6470', 0.3))
+    ridge(rim, lambda px: 268 + 18 * noise.noise(Vector((px / 40, 2, 0))) + 7 * noise.noise(Vector((px / 11, 4, 0)))
+          , 12.0, base=560, run=2.6, seed=3, amp=0.5, scale=60)
+    near = surface('near', ['#12323E', '#19424E', '#235460'], 0.6, 0.7, 0.1)
+    ridge(near, lambda px: 392 - 134 * smooth(470, 572, px) - 40 * math.exp(-((px - 30) / 90) ** 2) - 24 * math.exp(-((px - 740) / 60) ** 2)
+          + 16 * noise.noise(Vector((px / 40, 9, 0))) + 5 * noise.noise(Vector((px / 12, 3, 0))),
           9.6, base=580, run=1.8, seed=5, amp=0.25, scale=90)
+    # the landmark: the furrow the star tore through the rim, and the star at the end of it, still hot
+    pts = [(602, 250, 34), (594, 286, 32), (600, 334, 32), (624, 404, 40), (676, 500, 56), (750, 640, 96)]
+    n = 46
+    glowing = molten('furrow', 1.9, (1.4, 1, 0.8), 1.0, ('#0E1E26', '#5A2410', '#E8661E', '#FFC460'), 0.42, 0.7)
+    scorch = surface('scorch', ['#0E2028', '#16303A', '#244852'], 1.6, 0.6, 0.3)
 
-    # the bank the star came down on
-    bank = k['rock']
-    hill = lump(k['dust'], at(150, 520, 7.4), (2.0, 0.9, 1.36), 31, 0.07, 2.2, scale=1.8)
-    beam((166, 286), (34, 92), 70, 12, '#FFC250', 0.6, 8.6)
-    beam((166, 286), (44, 92), 26, 3, '#C6FAFF', 0.6, 8.5)
-    glow(172, 300, 170, '#FFC24A', 0.42, 7.8)
-    shell = veined('shell', ['#1C2148', '#2B3468', '#455294'], '#49E6FF', 1.7, 0.045, 1.3, scale=1.4, rough=0.3, bump=0.35,
-                   coat=0.7, edge='#8FE6FF', edge_amount=0.35)
-    core = surface('core', ['#0E8FC4', '#22C0E8', '#8CF4FF'], 1.6, 0.2, 0.1, glow=0.6)
-    c = at(172, 306, 6.6)
-    broken_shell(shell, core, c, 0.86, (0.1, -1.0, 0.34), 0.92, 7)
-    star_mesh(k['star'], at(172, 296, 6.0), 0.56, 0.24, spin=0.16, puff=0.07)
-    for i, (a, d, h) in enumerate(((2.75, .58, .4), (3.4, .6, .5), (4.1, .62, .42), (5.2, .62, .46), (5.85, .6, .5), (0.25, .58, .38))):
-        p = c + Vector((math.cos(a) * d * 0.62, -0.42, math.sin(a) * d * 0.62))
-        pl.prism(k['cyan'], p, h, h * 0.24, (0.35, PI / 2 - a), bevel=0.014)
-    for i, (px, py, s) in enumerate(((84, 392, .2), (112, 404, .15), (236, 398, .22), (264, 412, .14), (172, 408, .17), (206, 412, .12))):
-        lump(shell if i % 2 else bank, at(px, py, 5.95), (s, s * 0.8, s * 0.8), 60 + i, 0.16, 2.6, cuts=8, sub=4)
-    pl.prism(k['cyan'], at(70, 416, 6.2), 0.42, 0.1, (0.1, -0.35))
-    pl.prism(k['cyan'], at(276, 424, 6.2), 0.36, 0.09, (0.1, 0.4))
-    glow(172, 298, 96, '#FFD070', 0.16, 5.0)
-    lamp(at(172, 300, 5.0), '#FFC85A', 40, 0.35)
-    lamp(at(120, 420, 5.2), '#46DCFF', 14, 0.4)
+    def along(t):
+        u = t * (len(pts) - 1)
+        i = min(len(pts) - 2, int(u))
+        f = u - i
+        return tuple(pts[i][j] + (pts[i + 1][j] - pts[i][j]) * (f * f * (3 - 2 * f) if j != 1 else f) for j in range(3))
 
-    # right: tall shards from an older fall, dimmer than the star
-    calm = surface('calm', ['#1583B4', '#2FAED6', '#6FDCF0'], 1.4, 0.12, 0.0, coat=0.9, edge='#CDF8FF', edge_amount=0.5,
-                   glow=0.22, haze=('#2A6CA8', 0.15))
-    knoll = lump(k['dust'], at(706, 566, 6.3), (1.6, 0.55, 0.62), 41, 0.08, 2.2, scale=1.8)
-    gem_cluster(calm, 700, 540, 1.74, 8, 4, 0.42, 0.2, y=6.5)
-    for i, (px, py, r) in enumerate(((606, 548, .24), (640, 540, .13), (770, 530, .24), (586, 562, .12))):
-        pl.rock(bank, touch(knoll, px, py), r, 70 + i, (1.1, 0.9, 0.85), 0.14)
-    # the bank under the star: a few stones and splinters it threw up
-    for i, (px, py, r) in enumerate(((24, 462, .24), (60, 482, .13), (226, 470, .2), (250, 488, .11), (142, 520, .16), (12, 520, .18))):
+    for material, wide, lift in ((scorch, 1.0, 0.0), (glowing, 0.5, -0.09)):
+        line = []
+        for i in range(n):
+            x, r, w = along(i / (n - 1))
+            y = 9.0 - 4.6 * (i / (n - 1))
+            line.append([at(x + u * w * wide * (1 + 0.18 * noise.noise(Vector((i * 0.4, u * 2, wide * 9)))), r, y + lift - 0.12 * (1 - abs(u)) * -1) for u in (-1, -0.6, -0.2, 0.2, 0.6, 1)])
+        grid_mesh('furrow', material, line, 6, n)
+    rs = random.Random(4)
+    for i in range(44):  # the banks it threw up
+        t = rs.uniform(0.05, 1.0)
+        x, r, w = along(t)
+        side = -1 if i % 2 else 1
+        s = (0.05 + 0.2 * t) * rs.uniform(0.6, 1.2)
+        lump(bank, at(x + side * w * rs.uniform(0.95, 1.35), r + 4, 8.8 - 4.6 * t), (s, s * 0.8, s * 0.9), 60 + i, 0.16, 2.6, cuts=6, sub=3)
+    star = veined('shell', ['#2E1C1C', '#4A2C26', '#74483A'], '#FFA030', 2.1, 0.055, 2.4, scale=1.4, rough=0.35, bump=0.35, coat=0.5,
+                  edge='#FFB870', edge_amount=0.5)
+    c = at(598, 246, 6.6)
+    lump(star, c, (0.54, 0.5, 0.48), 7, 0.14, 2.3, cuts=12)
+    for i, (px, py, s) in enumerate(((548, 276, .15), (566, 294, .19), (590, 300, .12), (622, 298, .17), (646, 284, .2), (662, 268, .13))):
+        lump(bank, at(px, py, 6.0), (s, s * 0.8, s * 0.85), 120 + i, 0.16, 2.6, cuts=6, sub=3)  # it lies in the earth it pushed up
+    glow(598, 246, 120, '#FF8A2A', 0.62, 7.4)
+    lamp(at(598, 290, 5.4), '#FF9A3A', 22, 0.3)
+    beam((676, 100), (606, 226), 26, 9, '#FFC890', 0.22, 9.2)
+    lamp(at(60, 300, 3.2), '#CFEFE8', 26, 0.4)
+    # left: the watcher's telescope on its wooden legs, on a rise of its own
+    hill = lump(dust, at(96, 540, 6.0), (1.9, 0.9, 1.05), 31, 0.07, 2.2, scale=1.8)
+    wood = surface('wood', ['#6B3C1E', '#9A5E30', '#C48A4C'], 3.0, 0.4, 0.2, coat=0.5)
+    brass, gold = k_brass(), pl.gold('#FFC347', 0.2)
+    hub = at(148, 340, 4.8)
+    for tx, ty, d in ((104, 470, -0.5), (190, 474, -0.4), (154, 452, 0.7)):
+        end = at(tx, ty, 4.8 + d)
+        pl.rod(wood, hub + Vector((0, 0, -0.04)), end, 0.05, 0.036, 14, 0.01)
+        pl.ball(brass, end, 0.05)
+        mid = hub.lerp(end, 0.55)
+        pl.rod(brass, mid, hub.lerp(at(150, 460, 4.8), 0.55), 0.014, None, 8)
+    pl.ball(brass, hub, 0.1)
+    pl.cyl(brass, hub + Vector((0, 0, 0.02)), 0.07, 0.06, 0.16, 24, 0.01)
+    way = Vector((0.7, -0.32, 0.62)).normalized()
+    c = hub + Vector((0, 0, 0.24))
+    turn = way.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    lathe(k['tube'], [(0.13, -0.42), (0.135, 0.5)], c, seg=40, turn=turn)
+    lathe(gold, [(0.135, 0.44), (0.175, 0.48), (0.185, 0.72), (0.16, 0.74), (0.15, 0.6)], c, seg=40, turn=turn)
+    lathe(k['cyan'], [(0.0, 0.66), (0.155, 0.64)], c, seg=40, turn=turn, caps=False)
+    for z in (-0.42, 0.02):
+        lathe(gold, [(0.13, z - 0.03), (0.16, z - 0.02), (0.16, z + 0.04), (0.13, z + 0.05)], c, seg=40, turn=turn)
+    lathe(brass, [(0.06, -0.78), (0.085, -0.76), (0.085, -0.6), (0.1, -0.58), (0.1, -0.42)], c, seg=32, turn=turn)
+    lathe(gold, [(0.03, -0.18), (0.045, -0.17), (0.045, 0.2), (0.055, 0.21), (0.055, 0.28)], c + Vector((-0.12, -0.14, 0.12)), seg=20, turn=turn)
+    # a crate with star charts and a lamp beside it: the one warm light on this side
+    box(wood, at(30, 470, 4.4) + Vector((0, 0, 0.12)), (0.24, 0.2, 0.17), 0.02)
+    for i in range(3):
+        pl.rod(surface('chart', ['#E8D8AC', '#FFF4D4'], 3, 0.6), at(18 + i * 11, 454, 4.4), at(10 + i * 15, 412 + 6 * i, 4.4), 0.04, None, 14)
+    kit = dict(brass=brass, flame=lit('flame', '#FFC24A', 1.6))
+    lantern(kit, at(58, 408, 3.9) + Vector((0, 0, 0.1)), 1.05, energy=16, halo=84)
+    pl.rod(wood, at(86, 500, 3.9), at(86, 392, 3.9), 0.04, 0.034, 12)
+    pl.rod(wood, at(90, 398, 3.9), at(56, 392, 3.9), 0.03, 0.026, 12)
+    for i, (px, py, r) in enumerate(((24, 500, .2), (92, 506, .13), (196, 520, .16), (142, 516, .11))):
         pl.rock(bank, touch(hill, px, py), r, 80 + i, (1.1, 0.9, 0.85), 0.14)
-    gem_cluster(k['cyan'], 98, 500, 0.5, 4, 3, 0.5, base=touch(hill, 98, 504, 0.05))
-    glow(696, 440, 130, '#2FC8F0', 0.16, 5.6)
-
-    # dusty ground with old dents
     pits = ((392, 566, 92), (250, 640, 60), (560, 636, 70), (90, 640, 54), (700, 690, 80), (400, 730, 110), (150, 780, 80))
 
     def dents(px, py):
@@ -1490,16 +1509,10 @@ def crater():
                 h += (-0.2 * (1 - d * d) if d < 1 else 0.0) + 0.2 * math.exp(-((d - 1.05) / 0.16) ** 2)
         return h
 
-    land(k['dust'], dents, 8.0, rolling=0.06)
-    for i, (px, py, s) in enumerate(((226, 548, .2), (30, 566, .34), (570, 590, .16), (756, 600, .34), (320, 516, .13))):
+    land(dust, dents, 8.0, rolling=0.06)
+    for i, (px, py, s) in enumerate(((226, 548, .2), (30, 566, .34), (570, 570, .16), (320, 516, .13))):
         lump(bank, on(px, py, 0.04), (s, s * 0.8, s * 0.7), 160 + i, 0.18, 2.6, cuts=8, sub=4)
-    gem_cluster(k['cyan'], 52, 590, 0.62, 3, 4, 0.55)
-    gem_cluster(k['cyan'], 742, 622, 0.5, 6, 3, 0.55)
-    lamp(on(60, 610, 0.5), '#3FDCFF', 8, 0.3)
-    lamp(on(730, 640, 0.5), '#3FDCFF', 6, 0.3)
-    veil(395, 450, 270, 220, '#242E43', 0.75, 8.6)
-    veil(395, 560, 300, 200, '#2C3444', 0.55, 1.95)
-
+    gem_cluster(k['cyan'], 58, 580, 0.5, 3, 4, 0.55)
     with pl.front():
         pl.rock(bank, on(20, 772, 0.2), 0.66, 201, (1, 0.8, 1.05), 0.14, 9, 5)
         gem_cluster(k['cyan'], 76, 796, 1.16, 7, 5, 0.42)
@@ -1513,9 +1526,143 @@ def crater():
         lamp(on(694, 834, 0.6), '#FFC85A', 4, 0.3)
 
 
+# ------------------------------------------------------------------ 9 Coral Lagoon
+
+def coral_tree(m, tip, pos, h, seed, spread=0.6, depth=4, thick=0.085):
+    rnd = random.Random(seed)
+
+    def go(p, a, ln, r, k):
+        q = p + Vector((math.sin(a) * ln, rnd.uniform(-0.05, 0.05) * ln, math.cos(a) * ln))
+        pl.rod(m if k > 1 else tip, p, q, r, r * 0.82, 10)
+        pl.ball(m if k > 1 else tip, q, r * (0.84 if k > 1 else 1.0), sub=2)
+        if k > 1:
+            for d in (-1, 1):
+                go(q, a + d * spread * rnd.uniform(0.5, 0.95), ln * rnd.uniform(0.72, 0.88), r * 0.8, k - 1)
+
+    go(Vector(pos), 0.0, h * 0.32, h * thick, depth)
+
+
+def shell(m, pos, r, turn=0.0):
+    """A little fan shell lying open to the viewer."""
+    with pl.group(pos, turn):
+        for i in range(7):
+            a = (i / 6 - 0.5) * 2.1
+            pl.ball(m, (math.sin(a) * r * 0.55, 0, math.cos(a) * r * 0.55 + r * 0.1), r * 0.5, (0.34 + 0.1 * abs(a), 0.4, 1.0), 3)
+        pl.ball(m, (0, -0.02, r * 0.05), r * 0.2, (1.5, 0.7, 0.8), 3)
+
+
+def star(m, pos, r, tilt=0.5):
+    for i in range(5):
+        a = TAU * i / 5 + 0.3
+        d = Vector((math.cos(a), math.sin(a) * 0.4, math.sin(a) * tilt)) * r
+        pl.rod(m, pos, Vector(pos) + d, r * 0.27, r * 0.1, 10)
+        pl.ball(m, Vector(pos) + d, r * 0.11, sub=2)
+
+
+def lagoon():
+    pl.reset(ambient=0.4, key=2.0, key_color=(0.8, 1.0, 0.94))
+    side_lights('#7FF0E0', 1.0, '#4FB8C0')
+    air('#0E4A54', '#1F7C84', '#6FD0C8', '#D8FFF0', '#3F9CA0', '#E8FFF8')
+    pl.awning('#FFF6E4', '#E8705C')
+    pl.sky('#5FC8C0', '#23868E', '#0F4F5C')
+    # under water: light comes down through the surface and is gone a little way out
+    cols, rows = 390, 235
+    sea = paint(cols, rows, [(0, '#A8F0DC'), (0.16, '#54BEB8'), (0.5, '#1E7A84'), (1, '#0E4452')])
+    rip = _cloud(cols, rows, 16, 14, 5)
+    band = np.linspace(1, 0, rows)[:, None] ** 3.2
+    sea = sea + (hexrgb('#F0FFF4') - sea) * (np.clip((rip - 0.55) * 6, 0, 1) * band)[..., None]
+    panel(sea, 0, 70, 780, 540, 15.0)
+    far = surface('far', ['#1C6670', '#277A82', '#3A9496'], 0.7, 0.8, 0.1, haze=('#1F727C', 0.4))
+    ridge(far, lambda px: 300 + 70 * abs(math.sin(px / 150 + 0.7)) + 22 * noise.noise(Vector((px / 40, 2, 0))), 11.8, base=560, run=2.0, seed=3, amp=0.5, scale=60)
+    # the landmark: a bell tower that sank whole, leaning a little, its bell still in it
+    stone = surface('tower', ['#4A8A86', '#74ACA0', '#B4D0B8'], 1.4, 0.55, 0.22, coat=0.2, top='#7CB46A', top_at=(0.55, 0.85))
+    trim = surface('trim', ['#7CA69A', '#A8C8B4', '#DCE6CC'], 1.4, 0.5, 0.15, coat=0.3, top='#8CC078', top_at=(0.6, 0.9))
+    hollow = surface('hollow', ['#0A333C', '#0E3E48'], 1.0, 0.9, 0.0)
+    tile = surface('tile', ['#B4523C', '#D8745A', '#F0A488'], 2.0, 0.4, 0.15, coat=0.4)
+    bronze = rig.gold('bronze', '#E0A040', 0.28)
+    foot = at(146, 484, 6.0)
+    with pl.group(foot, 0.35, 0.88) as made:
+        rnd = random.Random(3)
+        for r in range(-2, 8):  # two courses stand in the reef
+            w = 0.6 - 0.012 * r
+            for i in range(3):
+                for face in (0, 1):
+                    x = (-1 + i) * w * 0.64 + (0.1 if r % 2 else -0.05)
+                    o = pl.box(stone, (max(-w, min(w, x)), -w + rnd.uniform(-0.02, 0.01), r * 0.235), (w * 0.66, 0.2, 0.225), bevel=0.03) if face == 0 else \
+                        pl.box(stone, (w + rnd.uniform(-0.01, 0.02), max(-w, min(w, x)), r * 0.235), (0.2, w * 0.66, 0.225), bevel=0.03)
+            pl.box(stone, (0, 0, r * 0.235), (w * 1.95, w * 1.95, 0.225), bevel=0.02)
+        z = 1.9
+        pl.box(trim, (0, 0, z), (1.36, 1.36, 0.1), bevel=0.03)
+        for x in (-0.5, 0.5):
+            for yy in (-0.5, 0.5):
+                pl.cyl(trim, (x, yy, z + 0.1), 0.1, 0.09, 0.66, 24, 0.02)
+        pl.box(hollow, (0, 0.42, z + 0.1), (0.9, 0.05, 0.62), bevel=0.0)
+        for x0, y0, x1, y1 in ((-0.5, -0.5, 0.5, -0.5), (0.5, -0.5, 0.5, 0.5)):  # round arches between the posts
+            prev = None
+            for i in range(13):
+                a = PI * i / 12
+                q = Vector(((x0 + x1) / 2 - math.cos(a) * (x1 - x0) / 2, (y0 + y1) / 2 - math.cos(a) * (y1 - y0) / 2, z + 0.62 + math.sin(a) * 0.26))
+                if prev is not None:
+                    pl.rod(trim, prev, q, 0.075, None, 12)
+                prev = q
+        pl.box(trim, (0, 0, z + 0.92), (1.42, 1.42, 0.1), bevel=0.03)
+        lathe_bell = [(0.0, 0.42), (0.08, 0.42), (0.13, 0.36), (0.16, 0.2), (0.21, 0.08), (0.28, 0.0), (0.25, 0.0)]
+        o = lathe(bronze, lathe_bell[::-1], (0, -0.1, z + 0.32), seg=40, caps=False)
+        pl.ball(bronze, (0, -0.1, z + 0.3), 0.06)
+        # the roof, tiles missing at one corner
+        for r in range(6):
+            w = 0.74 * (1 - r / 6.4)
+            pl.box(tile, (0, 0, z + 1.02 + r * 0.115), (w * 2, w * 2, 0.13), bevel=0.03, taper=0.86)
+        pl.ball(bronze, (0, 0, z + 1.8), 0.07)
+        pl.rod(bronze, (0, 0, z + 1.78), (0, 0, z + 2.06), 0.02, None, 8)
+        pl.box(hollow, (-0.12, -0.72, 0.9), (0.2, 0.06, 0.42), bevel=0.02)
+    lean = Matrix.Translation(foot) @ Matrix.Rotation(0.09, 4, 'Y') @ Matrix.Translation(-foot)
+    for o in made:
+        o.matrix_world = lean @ o.matrix_world
+    # coral at both sides
+    pink = pl.mat('pink', ['#E04058', '#FF7A74'], 3.0, 0.3, 0.08, coat=0.5, emit=0.06)
+    rose = pl.mat('rosetip', ['#FFA08C', '#FFD8C8'], 3.0, 0.3, 0.05, coat=0.5, emit=0.12)
+    sun = pl.mat('sunc', ['#EE8A34', '#FFC060'], 3.0, 0.3, 0.08, coat=0.5, emit=0.06)
+    gold_tip = pl.mat('goldtip', ['#FFD98A', '#FFF0C8'], 3.0, 0.3, 0.05, coat=0.5, emit=0.12)
+    reef = surface('reef', ['#2A6E70', '#4A948C', '#8CC4A8'], 1.4, 0.5, 0.2, coat=0.3, top='#C8DCA8', top_at=(0.6, 0.9))
+    weed = pl.mat('weed', ['#1E8A5C', '#4CB86A', '#A8E07A'], 2.0, 0.4, 0.05, coat=0.3)
+    for i, (px, py, y, sx, sz) in enumerate(((20, 540, 5.0, 0.8, 0.5), (150, 566, 4.8, 0.6, 0.36), (726, 500, 5.4, 0.95, 0.9), (636, 548, 5.0, 0.6, 0.5), (786, 420, 6.0, 0.6, 1.3))):
+        lump(reef, at(px, py, y), (sx, 0.6, sz), 20 + i, 0.18, 2.6, cuts=6)
+    coral_tree(pink, rose, at(716, 424, 4.8), 1.75, 9, 0.62, 5)
+    coral_tree(sun, gold_tip, at(640, 506, 4.4), 0.95, 12, depth=4, thick=0.1)
+    coral_tree(sun, gold_tip, at(26, 498, 4.4), 0.95, 6, depth=4, thick=0.1)
+    coral_tree(pink, rose, at(208, 540, 4.2), 0.6, 2, depth=3, thick=0.11)
+    for px, py, r, seed in ((764, 384, 0.2, 1), (676, 482, 0.17, 2), (70, 524, 0.18, 3)):  # brain corals and tube sponges
+        pl.leafy(sun if seed == 1 else rose, at(px, py, 4.6), r, seed, (1.2, 1, 0.8))
+    for i in range(16):  # ribbon weed
+        side = i % 2
+        px = (586 + (i * 23) % 40) if side else (190 + (i * 17) % 34)
+        base = at(px, 556, 4.4)
+        h = 0.7 + 0.5 * ((i * 5) % 7) / 7
+        line = [base + Vector((0.09 * math.sin(j * 1.1 + i), 0, h * j / 6)) for j in range(7)]
+        for q0, q1, j in zip(line, line[1:], range(6)):
+            pl.rod(weed, q0, q1, 0.05 * (1 - j / 7), 0.05 * (1 - (j + 1) / 7), 8)
+    sand = surface('sand', ['#4E9488', '#7CB49C', '#C0D4A8'], 1.0, 0.7, 0.18)
+    land(sand, lambda px, py: 0.1 * smooth(120, 330, abs(px - 390)), 5.0, rolling=0.1)
+    for x0, x1, k_ in ((120, 40, 0.24), (250, 190, 0.2), (560, 560, 0.16), (700, 740, 0.24)):
+        beam((x0, 96), (x1, 560), 16, 62, '#C8FFE8', k_, 4.0)
+    with pl.front():
+        teal = pl.gem('#16C8C4', 0.4)
+        stone = pl.mat('fstone', ['#C9B497', '#EFDDC0', '#FFF6E2'], 2.4, 0.45, 0.2, coat=0.3)
+        wet = pl.mat('wet', ['#0E6E7A', '#1FA0A0', '#5CD6C8'], 2.0, 0.18, 0.2, coat=0.7)
+        pl.rock(wet, pl.at(14, 690, -0.6), 0.52, 3, (1, 1, 0.95), 0.14)
+        pl.rock(stone, pl.at(78, 708, -1.0), 0.26, 4, (1.2, 1, 0.8), 0.14)
+        coral_tree(pink, rose, pl.at(36, 694, -1.1), 1.12, 21, thick=0.1)
+        pl.cluster(teal, pl.at(108, 716, -1.3), 0.5, 50, 5, 0.22)
+        pl.rock(wet, pl.at(768, 694, -0.6), 0.46, 7, (1, 1, 0.95), 0.14)
+        coral_tree(sun, gold_tip, pl.at(744, 692, -1.1), 0.86, 27, thick=0.105)
+        shell(rose, pl.at(688, 704, -1.4), 0.26)
+        star(pink, pl.at(660, 712, -1.6), 0.13)
+
+
 # ------------------------------------------------------------------ run
 
-SCENES = {5: frozen, 6: magma, 7: vault, 8: crater}
+SCENES = {5: frozen, 6: magma, 7: vault, 8: crater, 9: lagoon}
 
 if __name__ == '__main__':
     pl.run(SCENES)

@@ -100,15 +100,18 @@ export interface AlsoWaiting {
 }
 const NOTHING_ELSE: AlsoWaiting = { pass: 0, gift: false, finds: 0, prestige: false };
 
+/** Under Goals wait the big goals, finished tasks, prizes of the pass and the daily gift. The mark is how many. */
+const GOALS = 'goals-';
+const waitsIn = (mark: string): number => Number(mark.slice(GOALS.length));
+
 /** What waits behind each button, best first. */
 export function dockOffers(s: Readonly<SaveState>, nextTier: number | null, also = NOTHING_ELSE): DockOffer[] {
   const out: DockOffer[] = [];
-  const { points, goals } = waitingCounts(s);
+  const { points, goals, tasks } = waitingCounts(s);
   if (nextTier !== null && s.coins >= nextTier) out.push({ key: 'map', mark: `place-${s.unlockedTier + 1}` });
-  const prizes = goals + also.pass;
-  // (a claimed goal makes room for another one, so its number tells old ones from new)
+  const prizes = goals + tasks + also.pass;
   if (prizes || also.gift) {
-    out.push({ key: 'goals', mark: `prizes-${prizes}-${also.gift}-${goals ? s.goals.map((g) => g.index).join('.') : ''}`, count: prizes });
+    out.push({ key: 'goals', mark: `${GOALS}${prizes + (also.gift ? 1 : 0)}`, count: prizes });
   }
   const full = TIERS.filter((t) => !s.shelfClaimed.includes(t.tier) && t.crystalIds.every((id) => (s.discovered[id] ?? 0) > 0));
   if (full[0]) out.push({ key: 'shelf', mark: `shelf-${full.length}-${full[0].tier}` });
@@ -160,7 +163,12 @@ export function askRest(engine: Engine, seconds: number): Omit<Asks, 'bar'> {
   if (chests + lanterns < waited) quietFrom = clock;
   waited = chests + lanterns;
   if (keys < KEYS_WAITING) seen.delete('vault');
-  const dock = offersOf(engine).find((o) => seen.get(o.key) !== o.mark);
+  const offers = offersOf(engine);
+  // what was collected is no news: only more than there was at the last visit lights the dot again
+  const goals = offers.find((o) => o.key === 'goals');
+  if (!goals) seen.delete('goals');
+  else if (seen.has('goals') && waitsIn(goals.mark) < waitsIn(seen.get('goals')!)) seen.set('goals', goals.mark);
+  const dock = offers.find((o) => seen.get(o.key) !== o.mark);
   const badge = stageBadge(onBoard(s, 'chest') ? chests : 0, onBoard(s, 'dig') ? lanterns : 0, clock - quietFrom);
   return { stage: badge, dock: dock?.key ?? null, dockCount: dock?.count ? String(dock.count) : '', vault: keys >= KEYS_WAITING && !seen.has('vault') };
 }

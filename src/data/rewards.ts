@@ -183,6 +183,12 @@ const templateOf = (index: number): { t: Template; lap: number } =>
 const roundCount = (raw: number): number => (raw < 20 ? Math.floor(raw + 1e-9) : Math.round(raw / 5) * 5);
 
 /**
+ * Every fifth goal is a big one, once the first ten minutes with their own goals are over: a medal, a scene, taken by hand.
+ * It pays what any goal pays. Shifting pay from the small ones to it moved places and idle minutes out of the pacing windows.
+ */
+export const isBigGoal = (index: number): boolean => index >= 12 && index % 5 === 2;
+
+/**
  * Goal number `index` (0, 1, 2 ...) as handed out at `tier`. `aim` is the crack worth a coin goal's
  * target is set by (the one at hand-out), `pay` the one a coin reward is paid at (the current one).
  * `held` is the target a goal already on the board came with: it counts unless today's is lower.
@@ -203,7 +209,7 @@ export function goalFor(
   const rewards: Reward[] = t.coinCracks
     ? [priced(coins((t.coinCracks * count) / t.target), pay)]
     : [gems(Math.floor((t.gems ?? 5) + (t.gemGrow ?? 0) * steps + 1e-9))];
-  return { type: t.type, target, title: goalTitle(t.type, target), rewards };
+  return { type: t.type, target, title: goalTitle(t.type, target), rewards, ...(isBigGoal(index) && { big: true }) };
 }
 
 /** The table of version 7. */

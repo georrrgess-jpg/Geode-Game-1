@@ -2,7 +2,7 @@
 import { TUTORIAL_DONE } from '../game/balance';
 import { firstGoal, type FirstGoal, type FirstGoalId } from '../game/firstGoals';
 import type { Engine, GoalView } from '../shared/types';
-import { buddyIcon, chestIcon, cloverIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon, hammerIcon, trophyIcon } from './icons';
+import { buddyIcon, chestIcon, cloverIcon, crystalsIcon, geodeIcon, goalsIcon, hammerIcon, streakIcon, trophyIcon } from './icons';
 
 /** By so much of its way another goal must lead before it takes the place of the one shown. */
 const GOAL_LEAD = 0.4;
@@ -10,7 +10,7 @@ const GOAL_LEAD = 0.4;
 const LESSON_GOAL = 0;
 
 export const FIRST_ICON: Record<FirstGoalId, () => string> = {
-  crack: geodeIcon, power: hammerIcon, perfect: goalsIcon, streak: flameIcon, crystals: crystalsIcon, fortune: cloverIcon,
+  crack: geodeIcon, power: hammerIcon, perfect: goalsIcon, streak: streakIcon, crystals: crystalsIcon, fortune: cloverIcon,
   rare: crystalsIcon, level: trophyIcon, pip: buddyIcon, chest: chestIcon,
 };
 /** One plain line that tells how to do each of the first ten. */
