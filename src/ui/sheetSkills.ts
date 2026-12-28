@@ -37,6 +37,21 @@ const pointsText = (n: number): string => `${n} ${n === 1 ? 'point' : 'points'}`
 let wanted: SkillId | null = null;
 export const wantStone = (id?: SkillId): void => void (wanted = id ?? null);
 
+/** Where the glint of a stone sits: on its rim at the upper right, in hundredths of the picture. */
+const GLINT: Record<SkillId, [number, number]> = {
+  steady: [77, 18], heavy: [79, 16], combo: [75, 20], keen: [70, 26], appraiser: [75, 21], hunter: [73, 23], scholar: [81, 13], fever: [80, 15], trainer: [70, 26],
+};
+
+/**
+ * One gem in two pictures that lie exactly on each other: the cut stone, and over it the same stone alight. The
+ * light is in a box of its own, because a picture that arrives late replaces the node that stood in for it.
+ */
+const gemOf = (id: SkillId): { pic: HTMLElement; light: HTMLElement } => {
+  const light = el('span', 'sg-fire');
+  light.append(spriteImg(`skillgem/gem_lit_${id}`, 'sg-light'));
+  return { pic: spriteImg(`skillgem/gem_${id}`, 'sg-pic', skillIcon(id)), light };
+};
+
 interface Stone {
   node: HTMLButtonElement;
   gem: HTMLElement;
@@ -88,11 +103,14 @@ export const skillsSheet: SheetFactory = (ctx) => {
           const node = press(`sg-stone is-${b.id}`, '', `skill-${def.id}`, () => pick(def.id));
           const gem = el('span', 'sg-gem', '<i class="sg-halo"></i>');
           const cut = el('span', 'sg-cut');
-          const fire = el('i', 'sg-fire');
+          const { pic, light: fire } = gemOf(def.id);
           const flash = el('i', 'sg-flash');
-          cut.append(spriteImg(`skillgem/gem_${def.id}`, 'sg-pic', skillIcon(def.id)), fire, flash);
-          gem.append(spriteImg('skillgem/gem_claw', 'sg-mount'), spriteImg('skillgem/gem_rough', 'sg-rough'), cut,
-            el('i', 'sg-ring'), el('i', 'sg-glint'));
+          const glint = el('i', 'sg-glint');
+          glint.style.left = `${GLINT[def.id][0]}%`;
+          glint.style.top = `${GLINT[def.id][1]}%`;
+          cut.append(pic, fire, flash);
+          gem.append(spriteImg('skillgem/gem_claw', 'sg-mount'), spriteImg(`skillgem/gem_rough_${def.id}`, 'sg-rough'), cut,
+            el('i', 'sg-ring'), glint);
           const name = el('span', 'sg-name');
           name.textContent = def.name;
           const pips = el('span', 'sg-dots', '<i><b></b></i>'.repeat(def.max));
@@ -145,13 +163,15 @@ export const skillsSheet: SheetFactory = (ctx) => {
 
       // ---------------------------------------------------------------- in step with the engine
       /** Each in a box of its own: a picture that arrives late takes the place of its stand-in there, shown or not. */
-      const boxed = (name: string, stand = ''): HTMLElement => {
+      const boxed = (...inside: HTMLElement[]): HTMLElement => {
         const box = el('span');
-        box.append(spriteImg(`skillgem/gem_${name}`, 'sg-pic', stand));
+        box.append(...inside);
         return box;
       };
-      const pictures = Object.fromEntries(SKILLS.map((s) => [s.id, boxed(s.id, skillIcon(s.id))])) as Record<SkillId, HTMLElement>;
-      const rough = boxed('rough');
+      const small = Object.fromEntries(SKILLS.map((s) => {
+        const { pic, light } = gemOf(s.id);
+        return [s.id, { box: boxed(spriteImg('skillgem/gem_claw', 'sg-mount'), pic, light), light, rough: boxed(spriteImg(`skillgem/gem_rough_${s.id}`, 'sg-pic sg-raw')) }];
+      })) as Record<SkillId, { box: HTMLElement; light: HTMLElement; rough: HTMLElement }>;
       let artOf = '';
 
       /** The stone to go on with: the least learned one of the first row that has any. */
@@ -194,11 +214,12 @@ export const skillsSheet: SheetFactory = (ctx) => {
         setClass(st.node, 'is-locked', !!s.lockedReason);
         setClass(st.node, 'is-lit', rank > 0);
         setClass(st.node, 'is-full', full);
+        setClass(small[id].box, 'is-full', full);
         setClass(st.node, 'can-learn', s.canLearn);
         setClass(st.node, 'is-picked', id === picked);
         st.dots.forEach((d, i) => setClass(d, 'on', i < rank));
-        const glow = rank ? (0.3 + (0.7 * rank) / s.max).toFixed(2) : '0';
-        if (st.halo.style.opacity !== glow) st.fire.style.opacity = st.halo.style.opacity = glow;
+        const glow = rank ? (0.55 + (0.45 * rank) / s.max).toFixed(2) : '0';
+        if (st.halo.style.opacity !== glow) st.fire.style.opacity = st.halo.style.opacity = small[id].light.style.opacity = glow;
         st.node.setAttribute('aria-pressed', String(id === picked));
         st.node.setAttribute('aria-label',
           `${s.name}, ${s.rank} of ${s.max} points. ${s.lockedReason ? `Opens at level ${s.minLevel}.` : s.canLearn ? 'Can be learned.' : ''}`);
@@ -210,10 +231,10 @@ export const skillsSheet: SheetFactory = (ctx) => {
         const rank = seen[picked];
         const full = s.rank >= s.max;
         card.dataset.branch = s.branch;
-        const pic = s.lockedReason ? 'rough' : picked;
+        const pic = `${picked}${s.lockedReason ? ' rough' : ''}`;
         if (artOf !== pic) {
           artOf = pic;
-          art.replaceChildren(s.lockedReason ? rough : pictures[picked]);
+          art.replaceChildren(small[picked][s.lockedReason ? 'rough' : 'box']);
         }
         setText(title, s.name);
         setText(verb, def.verb(Math.min(s.max, rank + 1)));
@@ -402,7 +423,9 @@ export const skillsSheet: SheetFactory = (ctx) => {
         stage.append(...SCENES[s.branch]());
         const gem = el('span', 'sg-show-gem', '<i class="sg-show-glow"></i>');
         if (mastered) gem.append(spriteImg('skillgem/gem_claw', 'sg-show-mount'));
-        gem.append(spriteImg(`skillgem/gem_${id}`, 'sg-pic', skillIcon(id)));
+        const { pic, light } = gemOf(id);
+        light.style.opacity = '1';
+        gem.append(pic, light);
         stage.append(gem);
         const text = el('div', 'sg-show-words', '<em></em><b></b>');
         text.querySelector('em')!.textContent = mastered ? 'Mastered!' : 'First skill!';

@@ -53,7 +53,7 @@ interface Rig {
   set: SetPart;
 }
 /** Parts that are only light: they fade to nothing by themselves, so their boxes say nothing about where the figure ends. */
-const LIGHT = /^(aura|shine|halo|glow)/;
+export const LIGHT = /^(aura|shine|halo|glow|stars)/;
 const rigs = new WeakMap<BuddyModule, Rig>();
 
 const REST: PartPose = [0, 0, 0];
@@ -106,9 +106,9 @@ function rigOf(m: BuddyModule): Rig {
 
 const SQUASH = 0.08;
 /** More of a turn than this, and an arm passes the horizontal on its way up. */
-const SWUNG = 1.6;
+export const SWUNG = 1.6;
 /** It comes up through the front, so half way it is seen this much shorter. */
-const FORESHORTEN = 0.3;
+export const FORESHORTEN = 0.3;
 
 /** The trick is this long, and what belongs to it fades in and out at its ends. */
 const TRICK = 0.8;

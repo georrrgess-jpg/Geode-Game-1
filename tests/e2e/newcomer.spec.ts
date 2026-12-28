@@ -120,7 +120,7 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
   const arrivals: Array<{ id: string; at: number }> = [];
   let place2 = Infinity;
   let other = { text: '', seconds: 0 };
-  let done = 0;
+  let done = { text: '', seconds: 0 };
   let row = 0;
   for (let t = 0; t < 600; t = Math.round((t + STEP) * 10) / 10) {
     await page.clock.runFor(STEP * 1000);
@@ -136,8 +136,9 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
     expect(row, `the full crystal row cannot be collected at ${t.toFixed(1)} s`).toBeLessThan(30);
     other = goal ? { text: '', seconds: 0 } : { text: now.text, seconds: now.text === other.text ? other.seconds + STEP : 0 };
     expect(other.seconds, `"${other.text}" holds the bar at ${t.toFixed(1)} s`).toBeLessThan(6.6);
-    done = now.bar === 'Goal done!' ? done + STEP : 0;
-    expect(done, `a finished goal still waits at ${t.toFixed(1)} s`).toBeLessThan(12);
+    // (a second goal that is done meanwhile has a wait of its own)
+    done = now.bar === 'Goal done!' ? { text: now.text, seconds: now.text === done.text ? done.seconds + STEP : 0 } : { text: '', seconds: 0 };
+    expect(done.seconds, `a finished goal still waits at ${t.toFixed(1)} s`).toBeLessThan(12);
   }
   const list = arrivals.map((a) => `${a.id} ${a.at.toFixed(0)}`).join(', ');
   console.log(list);
