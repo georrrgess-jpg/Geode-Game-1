@@ -1,6 +1,7 @@
 /** The hammer page: one page without scrolling, ten hammers on the rack, one on the stand. */
 import { expect, test, type Page } from '@playwright/test';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import { GRID, SPRITE_BOUNDS } from '../../src/render/spriteBounds';
 import type { SaveState } from '../../src/shared/types';
 
 const IDS = ['standard', 'magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic'];
@@ -85,6 +86,81 @@ for (const [width, height] of SIZES) {
       });
       expect(bad, id).toEqual([]);
     }
+  });
+}
+
+/** The part of a still that is not empty, as shares of its square (art/sprite_bounds.py). */
+const PARTS = Object.fromEntries(Object.entries(SPRITE_BOUNDS).filter(([n]) => n.startsWith('hammer/')).map(([n, b]) => [n, b.map((v) => v / GRID)]));
+
+for (const [width, height] of SIZES) {
+  test(`the small cards keep their pictures in their tiles at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await shop(page, RICH);
+    for (const [id, tiles] of [['standard', 5], ['magnet', 3]] as const) {
+      await page.getByTestId(`hammer-card-${id}`).click();
+      await page.getByTestId('hammer-notches').click();
+      await page.waitForTimeout(500);
+      const bad = await page.evaluate(([bounds, n]) => {
+        const out: string[] = [];
+        const card = document.querySelector<HTMLElement>('.hs-card')!;
+        const all = card.getBoundingClientRect();
+        if (card.scrollHeight > card.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1 || all.bottom > innerHeight + 1) out.push('the card is cut');
+        const looks = ['wood', 'iron', 'brass', 'gold', 'plasma'];
+        const list = [...card.querySelectorAll<HTMLElement>('.hs-looks li, .hs-steps li')];
+        if (list.length !== n) out.push(`${list.length} tiles`);
+        list.forEach((li, i) => {
+          const box = li.getBoundingClientRect();
+          const pic = li.querySelector('.hs-pic, .hs-step-art')!;
+          const p = pic.getBoundingClientRect();
+          // a still has empty edges: what counts is the hammer in it
+          const [x0, y0, x1, y1] = pic.matches('.hs-pic') ? bounds[`hammer/${looks[i]}`]! : [0, 0, 1, 1];
+          const text = document.createRange();
+          text.selectNodeContents(li.querySelector('small')!);
+          const words = text.getBoundingClientRect();
+          if (p.left + p.width * x0! < box.left - 0.5 || p.left + p.width * x1! > box.right + 0.5) out.push(`${i} is wider than its tile`);
+          if (p.top + p.height * y0! < box.top - 0.5 || p.top + p.height * y1! > box.bottom + 0.5) out.push(`${i} is higher than its tile`);
+          if (words.height && pic.matches('.hs-pic') && p.top + p.height * y1! > words.top) out.push(`${i} stands on its words`);
+        });
+        return out;
+      }, [PARTS, tiles] as const);
+      expect(bad, id).toEqual([]);
+      await page.getByTestId('hammer-notes-close').click();
+      await page.waitForTimeout(250);
+    }
+  });
+}
+
+for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
+  test(`no hammer is cut by the top of the stage at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await shop(page, { ...RICH, ownedHammers: ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic', 'drill', 'ember', 'starfall'], equippedHammer: 'standard' });
+    const cut = await page.evaluate(async () => {
+      const stage = document.querySelector<HTMLCanvasElement>('.hs-art')!;
+      const g = stage.getContext('2d')!;
+      const touch: string[] = [];
+      let frames = 0;
+      const watch = async (what: string): Promise<void> => {
+        let worst = 0;
+        for (const end = performance.now() + 500; performance.now() < end; frames++) {
+          await new Promise(requestAnimationFrame);
+          const row = g.getImageData(0, 0, stage.width, 1).data;
+          let n = 0;
+          for (let i = 3; i < row.length; i += 4) if (row[i]! > 40) n++;
+          worst = Math.max(worst, n);
+        }
+        if (worst) touch.push(`${what}: ${worst} px`);
+      };
+      for (const id of ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic', 'drill', 'ember', 'starfall', 'standard']) {
+        document.querySelector<HTMLElement>(`[data-testid="hammer-card-${id}"]`)!.click();
+        await watch(`${id} lands`);
+        // and the blow when it is taken in the hand
+        document.querySelector<HTMLElement>('[data-testid="hammer-action"]')!.click();
+        await watch(`${id} is struck`);
+      }
+      return { touch, frames };
+    });
+    expect(cut.touch).toEqual([]);
+    expect(cut.frames).toBeGreaterThan(100);
   });
 }
 

@@ -93,9 +93,10 @@
 .hs-steps small { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 4px; height: 24px; background: rgba(24, 9, 2, 0.78); color: var(--cream); font-family: var(--display); font-size: var(--t13); }
 .hs-steps small .ico { width: 16px; height: 16px; }
 #hud .hs-looks { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
-.hs-looks li { position: relative; padding: 8px 0 0; border-radius: var(--r-chip); background: radial-gradient(circle at 50% 38%, #12857d, #0a4f52 75%); color: var(--cream); text-align: center; }
+.hs-looks li { position: relative; container-type: inline-size; padding: 8px 0 0; border-radius: var(--r-chip); background: radial-gradient(circle at 50% 38%, #12857d, #0a4f52 75%); color: var(--cream); text-align: center; }
 .hs-looks li.is-now { box-shadow: 0 0 0 3px #22b866; }
-.hs-looks .hs-peg { height: 84px; }
+/* (a head is at most 0.83 of the height wide: it stays inside its tile) */
+.hs-looks .hs-peg { height: min(84px, 115cqi); }
 .hs-looks small { display: grid; place-items: center; height: 26px; font-size: var(--t11); font-weight: 900; white-space: nowrap; }
 
 /* ====================================================================== other sizes */

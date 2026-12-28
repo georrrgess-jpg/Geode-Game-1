@@ -5,11 +5,12 @@
  * gives it three blows and the new part cools from white to its own colour.
  * One canvas; every glow and particle is painted once into a small sprite and then only blitted.
  */
+import { drawHammerPreview } from '../render/hammerRenderer';
 import { ROOM } from '../render/hammerSheets';
 import { sprite } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
 import { clamp01, easeOut } from './art';
-import { drawParts, drawStand, drawStanding, STAND_LOW, stillBox } from './hammerStand';
+import { drawParts, drawStand, drawStanding, drawStill, STAND_LOW, stillBox } from './hammerStand';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -273,7 +274,8 @@ export function createForge(o: ForgeOptions): Forge {
         o.cue('strike', false);
       }
     }
-    if (t >= beat.out - 0.05) fire('reveal');
+    // a forge step is told while the new part still glows
+    if (t >= (stepped ? beat.tell : beat.out - 0.05)) fire('reveal');
     if (t >= beat.tell && !done) {
       done = true;
       o.revealed();
@@ -371,6 +373,10 @@ export function createForge(o: ForgeOptions): Forge {
       ctx.drawImage(img, -size / 2, y - size * foot, size, size);
       ctx.globalAlpha = 1;
     };
+    const stand = (visual: HammerVisual, degrees: number, steps: number): void => {
+      // (the drawn one while its picture is not here)
+      if (!drawStanding(ctx, visual, 0, 0, tall, degrees, steps)) drawHammerPreview(ctx, visual, 0, -tall * 0.5, tall * 0.8, 0);
+    };
     // two strikes of its own: lifted off the stand, and down
     let lift = 0;
     let lean = 0;
@@ -391,7 +397,7 @@ export function createForge(o: ForgeOptions): Forge {
     ctx.rotate(lean + ring * 0.02);
     ctx.scale(1 + ring * 0.015, 1 - ring * 0.035);
     if (stepped) {
-      drawStanding(ctx, o.visual, 0, 0, tall, sway, t < beat.rise ? has - 1 : has);
+      stand(o.visual, sway, t < beat.rise ? has - 1 : has);
       // the new part: white from the last blow, then its own colour
       const cool = t < beat.rise ? 0 : 1 - clamp01((t - beat.rise) / (beat.out - beat.rise));
       if (cool > 0 && !calm) {
@@ -414,7 +420,7 @@ export function createForge(o: ForgeOptions): Forge {
       const swell = 1 + hot * hot * 0.06;
       ctx.scale(swell, swell);
       ctx.translate(Math.sin(t * 61) * hot * hot * 3, 0);
-      drawStanding(ctx, o.from, 0, 0, tall, 0);
+      if (!drawStill(ctx, o.from, 0, 0, tall)) drawHammerPreview(ctx, o.from, 0, -tall * 0.5, tall * 0.8, 0);
       white(o.from, clamp01(hot * 1.25));
     } else if (t >= beat.rise || calm) {
       const k = calm || o.from ? 1 : easeOut(hot);
@@ -428,7 +434,7 @@ export function createForge(o: ForgeOptions): Forge {
       const whirl = calm ? 0 : o.from ? 30 * Math.exp(-(t - beat.out) * 5) * Math.cos((t - beat.out) * 9) : -30 * (1 - k);
       if (calm) ctx.globalAlpha = clamp01(real / 0.3);
       ctx.translate(0, sink);
-      drawStanding(ctx, o.visual, 0, 0, tall, whirl + sway, has);
+      stand(o.visual, whirl + sway, has);
       ctx.globalAlpha = 1;
       // white hot as it leaves the light, itself when it is out
       if (!calm) white(o.visual, o.from ? 1 - clamp01((t - beat.out) / 0.3) : 1 - clamp01((hot - 0.35) / 0.6));
@@ -461,7 +467,8 @@ export function createForge(o: ForgeOptions): Forge {
       const long = tall * 0.5;
       ctx.translate(cx + tall * 0.32, notch + at + long * 0.58);
       ctx.rotate(turn - 0.42);
-      drawStanding(ctx, o.tool, 0, 0, long);
+      // (it does not turn: its sheet would be 12 MB for a second)
+      drawStill(ctx, o.tool, 0, 0, long);
       ctx.restore();
     }
 

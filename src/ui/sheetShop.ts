@@ -19,7 +19,7 @@ import { clamp01, easeOut, glow, sparkle, spriteImg } from './art';
 import { animate, button as press, el, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetFactory } from './drawers';
 import {
-  createStandArt, drawParts, drawStand, drawStanding, FRAME_TALL, roomReady, STAND_LOW, stillBox, TURN_LEAST, TURN_MOST, turns,
+  createStandArt, crownOf, drawParts, drawStand, drawStanding, FRAME_TALL, roomReady, STAND_LOW, stillBox, TURN_LEAST, TURN_MOST, turns,
 } from './hammerStand';
 import {
   checkIcon, chestIcon, cloverIcon, coinIcon, crossIcon, flameIcon, gemIcon, hammerIcon, hammersIcon, skillIcon, starIcon, streakIcon,
@@ -63,10 +63,15 @@ const SWIPE_MS = 400;
 /** Degrees it turns by itself. With forged parts less: those were rendered from the front only. */
 const SWAY = 6;
 const SWAY_FORGED = 2;
+/** A still leans this much, in radians, for a degree a sheet would turn. */
+const LEAN = 0.0022;
 /** The old hammer leaves, the new one lands. */
 const OUT_S = 0.12;
 const IN_S = 0.22;
 const STRIKE_S = 0.3;
+/** It drops this far, and never comes closer to the upper edge than this. */
+const DROP_PX = 20;
+const EDGE_PX = 3;
 /** Two motes of dust a second, each in the light this long. */
 const DUST = 10;
 const DUST_S = 5;
@@ -136,7 +141,7 @@ function paintShow(c: CanvasRenderingContext2D, show: Show, accent: string, time
 
   const put = (visual: HammerVisual, step: number, degrees: number): void => {
     // a still cannot turn: it leans a very little, on its foot
-    if (!turns(visual)) c.rotate(degrees * 0.0022);
+    if (!turns(visual)) c.rotate(degrees * LEAN);
     if (!drawStanding(c, visual, 0, 0, tall, degrees, step)) drawHammerPreview(c, visual, 0, -tall * 0.5, tall * 0.8, 0);
   };
   if (show.old && age < OUT_S && !calm) {
@@ -149,18 +154,24 @@ function paintShow(c: CanvasRenderingContext2D, show: Show, accent: string, time
   }
   if (age >= start || calm) {
     const k = calm ? 1 : clamp01((age - start) / (land - start));
-    const lift = k >= 1 ? 0 : show.hard ? Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.77) * tall * 0.05 : 20 * (1 - k * k);
+    const lift = k >= 1 ? 0 : show.hard ? Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.77) * tall * 0.05 : DROP_PX * (1 - k * k);
     // a blow is seen by its swing: there is no room above for a high lift
     const cock = k < 1 && show.hard ? Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.77) * -0.16 : 0;
     const back = clamp01((time - show.freed) / BACK_S);
     const spring = show.held ? show.degrees : show.from * (1 - easeOut(back));
     const sway = calm ? 0 : Math.sin(time * 1.257) * (show.step > 0 ? SWAY_FORGED : SWAY) * (show.held ? 0 : back);
+    const degrees = spring + sway;
+    // where the room above is short it comes in a little smaller and grows onto its foot, so its crown is never cut
+    const crown = tall * crownOf(show.visual, show.step);
+    const lean = Math.abs(cock + ring * 0.02) + (turns(show.visual) ? 0 : Math.abs(degrees) * LEAN);
+    const give = 1 - ring * 0.03;
+    const fit = Math.min(1, (notch - EDGE_PX - lift - Math.sin(lean) * tall * 0.36) / (crown * give));
     c.save();
     c.globalAlpha = calm || show.hard ? 1 : clamp01(k * 2.5);
     c.translate(cx, notch - lift);
     c.rotate(cock + ring * 0.02);
-    c.scale(1 + ring * 0.015, 1 - ring * 0.03);
-    put(show.visual, show.step, spring + sway);
+    c.scale((1 + ring * 0.015) * fit, give * fit);
+    put(show.visual, show.step, degrees);
     c.restore();
   }
 
@@ -170,7 +181,7 @@ function paintShow(c: CanvasRenderingContext2D, show: Show, accent: string, time
       const p = (time / DUST_S + i / DUST) % 1;
       const seed = i * 2.399;
       const x = cx + Math.sin(seed * 7) * tall * 0.62 + Math.sin(time * 0.5 + seed) * 9;
-      const y = notch - tall * (0.95 - p * 0.75) + Math.sin(seed * 3) * 20;
+      const y = Math.max(10, notch - tall * 0.95 + Math.sin(seed * 3) * 20) + tall * p * 0.75;
       glow(c, x, y, 2.5 + (i % 3), '#FFE9B8', Math.sin(p * Math.PI) * 0.55);
     }
   }

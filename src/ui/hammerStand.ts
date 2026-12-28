@@ -5,7 +5,7 @@
  */
 import { FOOT, hammerSheet, ROOM, STAND, type HammerSheet } from '../render/hammerSheets';
 import { GRID, SPRITE_BOUNDS } from '../render/spriteBounds';
-import { hasSprite, hold, keep, loadPack, release, sprite } from '../render/sprites';
+import { hasSprite, keep, loadPack, release, sprite } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
 
 type Ctx = CanvasRenderingContext2D;
@@ -42,36 +42,57 @@ export const turns = (visual: HammerVisual): boolean => {
 const partsOf = (visual: HammerVisual): string => `hammer/${visual}_forge`;
 export const hasParts = (visual: HammerVisual): boolean => hasSprite(partsOf(visual));
 
+const SHOP = 'hammer/shop_';
+/** What of a hammer weighs enough to be let go of: its turntable (12 MB) and its forged parts (2 MB). */
+const heavy = (visual: HammerVisual): string[] => {
+  const sheet = sheetOf(visual)?.picture;
+  return [...(sheet && hasSprite(sheet) ? [sheet] : []), ...(hasParts(visual) ? [partsOf(visual)] : [])];
+};
+
+/** The page and a film over it show the same pictures: they go when the last of the two lets go. */
+const users = new Map<string, number>();
+function take(group: string): void {
+  users.set(group, (users.get(group) ?? 0) + 1);
+  void keep(group);
+}
+function drop(group: string, after?: number): void {
+  const left = (users.get(group) ?? 1) - 1;
+  if (left > 0) return void users.set(group, left);
+  users.delete(group);
+  release(group, after);
+}
+
 /** Have what this hammer needs decoded. Returns the way to let go of it. */
 export function setUp(visual: HammerVisual): () => void {
-  void keep('hammer/shop_');
-  const sheet = sheetOf(visual)?.picture;
-  if (sheet) void keep(sheet);
-  if (hasParts(visual)) void keep(partsOf(visual));
+  const groups = heavy(visual);
+  let on = true;
+  take(SHOP);
+  groups.forEach(take);
   return () => {
-    release('hammer/shop_');
-    if (sheet) release(sheet, LINGER);
-    if (hasParts(visual)) release(partsOf(visual), LINGER);
+    if (!on) return;
+    on = false;
+    drop(SHOP);
+    for (const g of groups) drop(g, LINGER);
   };
 }
 
-/** The pictures of an open shop: the room, and never more than two turntables however fast it is leafed through. */
+/** The pictures of an open shop: the room, and never more than two hammers however fast it is leafed through. */
 export function createStandArt(): { show(visual: HammerVisual): void; ahead(visuals: HammerVisual[]): void; letGo(): void } {
-  let sheets: string[] = [];
+  let shown: Array<{ visual: HammerVisual; groups: string[] }> = [];
   let room = false;
   return {
     show(visual) {
-      if (!room) void keep('hammer/shop_');
+      if (!room) take(SHOP);
       room = true;
-      const sheet = sheetOf(visual)?.picture;
-      const parts = hasParts(visual) ? partsOf(visual) : null;
-      if (parts) void keep(parts);
-      if (!sheet) return;
-      sheets = sheets.filter((n) => n !== sheet);
-      sheets.push(sheet);
-      hold(sheet);
-      void keep(sheet);
-      while (sheets.length > 2) release(sheets.shift()!, 0);
+      let one = shown.find((s) => s.visual === visual);
+      if (one) shown = shown.filter((s) => s !== one);
+      else {
+        one = { visual, groups: heavy(visual) };
+        one.groups.forEach(take);
+      }
+      // one that is only a still is listed too: what was shown before it still gets its turn to go
+      shown.push(one);
+      while (shown.length > 2) for (const g of shown.shift()!.groups) drop(g, 0);
     },
     /** Fetched only: decoding them would cost 12 MB each. */
     ahead(visuals) {
@@ -81,9 +102,9 @@ export function createStandArt(): { show(visual: HammerVisual): void; ahead(visu
       }
     },
     letGo() {
-      if (room) release('hammer/shop_');
+      if (room) drop(SHOP);
       room = false;
-      for (const n of sheets.splice(0)) release(n, LINGER);
+      for (const { groups } of shown.splice(0)) for (const g of groups) drop(g, LINGER);
     },
   };
 }
@@ -134,6 +155,14 @@ export function stillBox(visual: HammerVisual, tall: number): { size: number; fo
   return old ? { size: tall * 0.94, foot: FOOT_STILL } : { size: tall, foot: FOOT };
 }
 
+/** How high this hammer reaches above its foot, as a share of its frame, with the parts of its forge steps. */
+export function crownOf(visual: HammerVisual, step = 0): number {
+  if (step > 0 && hasParts(visual)) return FOOT;
+  const { size, foot } = stillBox(visual, 1);
+  const top = foot * size - ((SPRITE_BOUNDS[`hammer/${visual}`]?.[1] ?? 0) / GRID) * size;
+  return turns(visual) ? Math.max(FRAME_TALL, top) : top;
+}
+
 /** Beyond this many degrees from the front the forged parts are gone: they were rendered from the front only. */
 const PARTS_OFF = 7;
 
@@ -146,6 +175,15 @@ export function drawParts(ctx: Ctx, visual: HammerVisual, x: number, y: number, 
   for (let i = from; i < step; i++) ctx.drawImage(img, i * cell, 0, cell, img.naturalHeight, x - tall / 2, y - tall * FOOT, tall, tall);
 }
 
+/** The still of a hammer on its foot at (x, y), at the scale of the frames. False while it is not here. */
+export function drawStill(ctx: Ctx, visual: HammerVisual, x: number, y: number, tall: number): boolean {
+  const still = sprite(`hammer/${visual}`);
+  if (!still) return false;
+  const { size, foot } = stillBox(visual, tall);
+  ctx.drawImage(still, x - size / 2, y - size * foot, size, size);
+  return true;
+}
+
 /**
  * The hammer upright with the foot of its haft at (x, y), its frame `tall` high, turned by `degrees`, with the parts of
  * its forge steps. False while its picture is not here.
@@ -155,10 +193,7 @@ export function drawStanding(ctx: Ctx, visual: HammerVisual, x: number, y: numbe
   const img = sheet && sprite(sheet.picture);
   const alpha = ctx.globalAlpha;
   if (!sheet || !img) {
-    const still = sprite(`hammer/${visual}`);
-    if (!still) return false;
-    const { size, foot } = stillBox(visual, tall);
-    ctx.drawImage(still, x - size / 2, y - size * foot, size, size);
+    if (!drawStill(ctx, visual, x, y, tall)) return false;
     drawParts(ctx, visual, x, y, tall, step);
     return true;
   }

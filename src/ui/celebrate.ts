@@ -1088,8 +1088,9 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         cue(name) {
           // an evolution brings its own fanfare with the event (sound.ts)
           if (spec.forge!.step) {
-            // (its fanfare comes with the event, too: main.ts)
+            // the work first, then the fanfare
             if (name === 'strike') ui.sound.ui('step');
+            else if (name === 'reveal') ui.sound.ui('hammerForged');
           } else if (name === 'build') ui.sound.ui('introRise');
           else if (name === 'strike') ui.sound.ui('introImpact');
           else if (!evolving) ui.sound.ui('forge');
