@@ -968,10 +968,31 @@ ROCK_VEINS = [
 ]
 
 
+# Crystals grown out of the vein: share of the picture across and down, colour, size, lean
+ROCK_CRYSTALS = [
+    (0.592, 0.372, '#FF4FA8', 1.0, 0.5), (0.505, 0.448, '#FFB52E', 0.86, -0.5), (0.535, 0.585, '#A65BFF', 0.92, 0.5),
+    (0.345, 0.70, '#FF5A6E', 0.72, -0.4), (0.366, 0.386, '#4FA8FF', 0.72, -0.5),
+    (0.69, 0.60, '#FFC83A', 0.6, 0.5), (0.272, 0.742, '#8F6BFF', 0.7, -0.4), (0.70, 0.17, '#4FA8FF', 0.8, 0.5),
+]
+
+
+def grow_crystals(relief):
+    """Small fans of pointed crystals, set into the rock along the vein and leaning towards the viewer."""
+    rnd = random.Random(8)
+    for i, (u, v, colour, k, lean) in enumerate(ROCK_CRYSTALS):
+        x, z = (u - 0.5) * 5.4, (1 - v) * 9.6
+        y = float(relief(np.array([x]), np.array([z]))[0]) - 0.02
+        mat = rig.gem('rock%d' % i, colour, glow=0.16)
+        for j, (turn, long, thick) in enumerate(((0.0, 0.66, 0.085), (0.4, 0.5, 0.07), (-0.42, 0.46, 0.066), (0.85, 0.34, 0.054), (-0.85, 0.3, 0.05))):
+            a = lean + turn + rnd.uniform(-0.12, 0.12)
+            d = Vector((math.sin(a), -0.5, math.cos(a) * 0.95)).normalized()
+            shard((x + math.sin(a) * 0.05 * k, y, z + math.cos(a) * 0.05 * k), d, long * k, thick * k, mat, 6, 0.4, rnd.uniform(0, 1))
+
+
 def crag():
     """Dark rock so close that it fills the screen, before and after the vein in it wakes."""
     suns('#5A4438', 0.35, [((-0.75, -0.5, 0.62), 2.7, (1.0, 0.8, 0.56)), ((0.9, -0.22, -0.1), 0.6, (0.45, 0.75, 0.95))])
-    import geodes as g
+    import geodes_v7 as g  # (the rocks of version 7 painted this way)
     rs = np.random.RandomState(12)
     X, Z = np.meshgrid(np.linspace(-3.0, 3.0, 330), np.linspace(-0.3, 9.9, 560))
     x, z = X.ravel(), Z.ravel()
@@ -1020,6 +1041,7 @@ def crag():
         row = j * w
         faces += [(row + i, row + i + 1, row + i + w + 1, row + i + w) for i in range(w - 1)]
     g.painted('crag', p, faces, pt, g.surface_material(grain=0.25, coat=0.12, emit=1.0, bump_scale=16.0))
+    grow_crystals(relief)
     glow, lamps = vein_runs(ROCK_VEINS, relief, 0.05)
     ortho(5.4, 9.6)
     size = (1080, 1920)

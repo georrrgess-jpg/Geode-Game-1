@@ -270,7 +270,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
   let tapNo = 0;
   const f: FilmFrame = {
     time: 0, tilt: { x: 0, y: 0 }, calm, light: 1, lean: false, under: 0, rattle: 0, poke: { what: 'none', cup: -1, age: 99 }, smash: -1, arrive: 99, logo: 1,
-    u: 0, started: -1, blows: 0, hit: 99, swing: -1, open: -1,
+    u: 0, started: -1, sign: 0, blows: 0, hit: 99, swing: -1, open: -1,
   };
 
   const showMenu = (): void => {
@@ -427,6 +427,8 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
       if (filmReady && titleReady) roll();
       else if ((waited += dt) > PACK_WAIT) settleDown();
     }
+    // the logo comes up over the rock as soon as its picture and its letters are there
+    if (film && f.started < 0 && f.sign < 1 && sprite('intro/title_logo-a') && sprite('intro/title_logo-b') && logoKey.includes(':true:')) f.sign = calm ? 1 : Math.min(1, f.sign + dt / 0.35);
     if (rolling) advance(dt);
     f.time = calm ? 2 : time;
     f.poke.age += dt;
