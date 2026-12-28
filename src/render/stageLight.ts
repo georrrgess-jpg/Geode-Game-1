@@ -459,9 +459,7 @@ type Picture = HTMLImageElement | HTMLCanvasElement;
 const STAGE_LIGHT = 0.34;
 
 const lit = new SpriteCache(8, 2_400_000);
-const litIds = new WeakMap<Picture, number>();
 const litSince = new Map<string, number>();
-let litNext = 0;
 let edge: HTMLCanvasElement | null = null;
 
 /**
@@ -522,20 +520,18 @@ function paintLit(c: Ctx, img: Picture, w: number, h: number, mirror: boolean, s
 }
 
 /**
- * The stone's picture with the light of the stage on it, or null until that has been painted. It is only
+ * The stone's picture (`still`, known by `name`) with the light of the stage on it, or null until that has been painted. It is only
  * painted while a rock waits; `mix` then brings it up over the plain picture, as if the lamp had found it.
  */
-export function litShell(img: Picture, place: number, mirror: boolean, waiting: boolean, time: number): { img: HTMLCanvasElement; mix: number } | null {
-  let id = litIds.get(img);
-  if (id === undefined) litIds.set(img, (id = litNext++));
-  const w = (img as HTMLImageElement).naturalWidth || img.width;
-  const h = (img as HTMLImageElement).naturalHeight || img.height;
-  const key = `${id}|${w}|${place}|${mirror ? 1 : 0}`;
-  if (!lit.has(key)) {
-    if (!waiting) return null;
-    litSince.set(key, time);
-  }
-  found.img = lit.get(key, w, h, (c) => paintLit(c, img, w, h, mirror, settingOf(place)));
+export function litShell(name: string, still: () => Picture, place: number, mirror: boolean, waiting: boolean, time: number): { img: HTMLCanvasElement; mix: number } | null {
+  const key = `${name}|${place}|${mirror ? 1 : 0}`;
+  const ready = lit.has(key);
+  if (!ready && !waiting) return null;
+  const img = ready ? null : still();
+  const w = img ? (img as HTMLImageElement).naturalWidth || img.width : 0;
+  const h = img ? (img as HTMLImageElement).naturalHeight || img.height : 0;
+  if (img) litSince.set(key, time);
+  found.img = lit.get(key, w, h, (c) => paintLit(c, img!, w, h, mirror, settingOf(place)));
   const age = time - (litSince.get(key) ?? 0);
   found.mix = age < 0 || age > 0.35 ? 1 : age / 0.35;
   return found;

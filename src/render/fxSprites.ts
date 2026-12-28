@@ -1,7 +1,7 @@
 /** Pre-rendered sprites (flying coins, gems, soft glows) so busy moments stay cheap. */
 import { sprite } from './sprites';
 import { COIN_DEEP, COIN_GOLD, GEM_DEEP, GEM_TEAL, INK } from '../shared/theme';
-import { hash, poly, shade, sparkle, starPath, TAU, withAlpha, type Ctx } from './fxMath';
+import { poly, shade, sparkle, starPath, TAU, withAlpha, type Ctx } from './fxMath';
 import { makeCanvas, remember } from './geodeUtil';
 
 const SPRITE = 72;
@@ -129,58 +129,6 @@ export function glowSprite(color: string): HTMLCanvasElement {
     remember(glows, color, g, MAX_GLOWS);
   }
   return g;
-}
-
-// ---------- v4: debris, dust, light ----------
-const ROCK = 56;
-const rocks = new Map<string, HTMLCanvasElement>();
-
-/** A faceted stone chunk of a colour, lit from the upper left. Four shapes per colour. */
-export function rockSprite(color: string, variant: number): HTMLCanvasElement {
-  const v = variant & 3;
-  const key = `${color}|${v}`;
-  let c = rocks.get(key);
-  if (c) return c;
-  c = make(ROCK, (ctx) => {
-    const m = ROCK / 2;
-    const n = 6 + (v % 2);
-    const pts: Array<[number, number]> = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + (hash(v * 9 + i) - 0.5) * 0.7;
-      const d = m * (0.62 + hash(v * 31 + i * 7) * 0.3);
-      pts.push([m + Math.cos(a) * d, m + Math.sin(a) * d * (v > 1 ? 0.72 : 0.95)]);
-    }
-    const hub: [number, number] = [m - 5, m - 6];
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.strokeStyle = 'rgba(30,16,46,0.95)';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    for (let i = 0; i < n; i++) {
-      const a = pts[i]!;
-      const b = pts[(i + 1) % n]!;
-      const nx = (a[0] + b[0]) / 2 - m;
-      const ny = (a[1] + b[1]) / 2 - m;
-      const lit = -(nx * 0.6 + ny * 0.8) / (Math.hypot(nx, ny) || 1);
-      ctx.beginPath();
-      poly(ctx, [hub[0], hub[1], a[0], a[1], b[0], b[1]]);
-      ctx.fillStyle = shade(color, lit > 0 ? lit * 0.5 : lit * 0.55);
-      ctx.fill();
-      ctx.strokeStyle = ctx.fillStyle;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(pts[Math.floor(n / 2)]![0], pts[Math.floor(n / 2)]![1]);
-    ctx.lineTo(hub[0], hub[1]);
-    ctx.lineTo(pts[n - 2]![0], pts[n - 2]![1]);
-    ctx.stroke();
-  });
-  return remember(rocks, key, c, 96);
 }
 
 const puffs = new Map<string, HTMLCanvasElement>();
@@ -328,8 +276,6 @@ export function edgeSprites(color: string): [HTMLCanvasElement, HTMLCanvasElemen
   }
   return pair;
 }
-
-let spot: HTMLCanvasElement | null = null;
 let backing: HTMLCanvasElement | null = null;
 
 /** A soft disc of night that a find is held against. */
@@ -344,18 +290,4 @@ export function backingSprite(): HTMLCanvasElement {
     ctx.fillRect(0, 0, 128, 128);
   });
   return backing;
-}
-
-/** Night with a soft hole in the middle: the spotlight of a reveal. */
-export function spotSprite(): HTMLCanvasElement {
-  spot ??= make(128, (ctx) => {
-    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, 'rgba(16,4,44,0)');
-    g.addColorStop(0.17, 'rgba(16,4,44,0.05)');
-    g.addColorStop(0.42, 'rgba(16,4,44,0.8)');
-    g.addColorStop(1, 'rgba(12,2,36,1)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-  });
-  return spot;
 }

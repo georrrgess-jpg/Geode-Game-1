@@ -3,3 +3,4 @@ dig-floor: each depth is a pack (`dig-soil`, `dig-crystal`, `dig-magma`, `dig-ab
 dig-floor: `Fx` paints pictures, not tinted copies. The only canvases it makes are soft glows, one a frame before the first swing: a new glow colour goes into `fx.warm` in ui.ts, or the paint test fails ("canvases made while playing").
 dig-floor: moments run on the timeline (`later`). A card (relics, the end) waits until that list is empty, so nothing plays under it; a tap skips the way to the end card.
 dig-floor: at most one line of words: the plate above the blocks. "Too far" and the lessons use it too, nothing floats over the floor but the big words of a moment.
+dig-floor: a card that opens over the floor is shielded (`shield(ms)`, class `is-landing`): presses meant for a block or for Bank never reach it, and it waits for a pause in the tapping. What a blow brings up is reserved at the tap (`reserve`), so the pill never counts it before it lands.

@@ -32,18 +32,18 @@ MOODS = {
     'soil': dict(soil=('#9A5C34', '#6A3B20', '#C08A54'), pebble=('#E8CBA0', '#8E6A50'), speck=None,
                  stone=('#C6B296', '#A8957A', '#D8C8AE'), dark='#85705A', gap='#4A2A18',
                  hard=('#94908E', '#5E5654'), vein='#FFC24A', pit='#4A2B1A'),
-    # sea-green clay and blue-grey slate
-    'crystal': dict(soil=('#467C7C', '#2C5358', '#7FB0A8'), pebble=('#C8F4EA', '#3A7C80'), speck='#7FFFE8',
-                    stone=('#93BAC6', '#7198A8', '#B4D4DA'), dark='#4E7484', gap='#173440',
-                    hard=('#7EA6C6', '#48708F'), vein='#4FF0DC', pit='#17383F'),
-    # burnt brick and basalt with fire in it
-    'magma': dict(soil=('#8C4A38', '#582A20', '#B87454'), pebble=('#F0A878', '#5A2A22'), speck='#FF9A2A',
-                  stone=('#B08478', '#8E645A', '#C8A090'), dark='#6A4038', gap='#34140E',
-                  hard=('#8E7274', '#584448'), vein='#FF7A1E', pit='#3A1812'),
-    # midnight blue stone with gold stars
-    'abyss': dict(soil=('#3E66AC', '#243E72', '#7C9CD6'), pebble=('#DDEBFF', '#3C5C94'), speck='#FFE08A',
-                  stone=('#93A8CC', '#6F86B0', '#B6C8E2'), dark='#4A5E88', gap='#152444',
-                  hard=('#6684BC', '#3A548C'), vein='#FFD36A', pit='#162848'),
+    # cool slate under moss
+    'crystal': dict(soil=('#3E7058', '#264A3E', '#6E9C78'), pebble=('#C8F4EA', '#4A7C80'), speck='#7FFFE8',
+                    stone=('#8FAEC0', '#6E8EA4', '#AFC8D6'), dark='#4C6C82', gap='#16323A',
+                    hard=('#6C98BC', '#3C6488'), vein='#4FF0DC', pit='#14363A', moss=('#6FBF4A', '#3E8A3C')),
+    # red-black basalt with embers in its seams
+    'magma': dict(soil=('#5E2C26', '#361714', '#84463A'), pebble=('#FF9A48', '#2C1616'), speck='#FF8A1E',
+                  stone=('#7A5C60', '#604648', '#8E6E70'), dark='#483234', gap='#FF5A14', ember=1.5,
+                  hard=('#6C585E', '#403036'), vein='#FF8A24', pit='#3A1812'),
+    # pale crystal rock with gold stars, over midnight blue
+    'abyss': dict(soil=('#4C78C4', '#2C4C8C', '#90B2EA'), pebble=('#F0F8FF', '#6C92D4'), speck='#FFE08A',
+                  stone=('#C4DAF6', '#A2BEE4', '#E0EEFC'), dark='#7C9ACA', gap='#1C3466',
+                  hard=('#86A8E0', '#5074B4'), vein='#FFD36A', pit='#142A58'),
 }
 
 
@@ -197,11 +197,20 @@ def masonry(mood, n, px):
     m = MOODS[mood]
     start(power=0.98)
     rnd = random.Random(37 * n + len(mood))
-    hewn(3, rig.material('gap', m['gap'], rough=0.95), W - 0.3, H - 0.34, DEEP - 0.3, 0.2, 0.0, y=0.02, z=0.06, cuts=10)
+    seam = m.get('ember')
+    gap = rig.material('gap', m['gap'], emit=m['gap'], emit_strength=seam) if seam else rig.material('gap', m['gap'], rough=0.95)
+    hewn(3, gap, W - 0.3, H - 0.34, DEEP - 0.3, 0.2, 0.0, y=0.02, z=0.06, cuts=10)
     for i, (x, z, w, h) in enumerate(LAYOUTS[n]):
         mat = D.stone('s%d' % i, m['stone'][i % 3], m['dark'] if i % 3 == 1 else m['stone'][1], rough=0.6, coat=0.12, bump=0.35)
         hewn(rnd.randrange(999), mat, w * 1.0, h * 0.99, DEEP - rnd.uniform(0, 0.1), 0.17, 0.07, 1.3,
              x=x, z=z, y=0.04 * (i % 2), cuts=30)
+    if 'moss' in m:  # it grows along the upper edge of the stones
+        greens = [D.stone('m%d' % i, c, m['moss'][1], rough=0.95, coat=0.0, bump=0.9) for i, c in enumerate(m['moss'])]
+        for i, (x, z, w, h) in enumerate(LAYOUTS[n][:3]):
+            side = -1 if (i + n) % 2 else 1
+            for k in range(6):
+                D.boulder(rnd.randrange(10 ** 6), rnd.uniform(0.07, 0.15) * (1.15 - k * 0.12), greens[k % 2],
+                          (x + side * (w / 2 - 0.1 - k * 0.09), -0.4, z + h / 2 - rnd.uniform(0.02, 0.09)), (1.2, 0.5, 0.8), rough=0.35, sub=3, cuts=4)
     specks(rnd, m, 3, y=-0.38)
     return grade(crop_to(take(px * 5 // 4, 2.3), px, px))
 
@@ -251,7 +260,7 @@ def pit(mood, px):
     m = MOODS[mood]
     start(tilt=0, power=0.42, sky=0.3)
     rnd = random.Random(7)
-    ground = D.stone('pit', m['pit'], m['gap'], rough=0.95, coat=0.0, bump=0.7)
+    ground = D.stone('pit', m['pit'], '#1E0A08' if 'ember' in m else m['gap'], rough=0.95, coat=0.0, bump=0.7)
     hewn(9, ground, 3.0, 3.0, 0.4, 0.05, 0.1, 1.7, cuts=60)
     grit = D.stone('grit', m['soil'][1], m['pit'], rough=0.9, coat=0.0)
     for x, z in spread(rnd, 15, 0.09, 0.84, 0.84):
