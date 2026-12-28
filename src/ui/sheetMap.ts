@@ -272,7 +272,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
   const reason = (tier: number): { icon: string; text: string } => {
     const s = engine.state();
     const titan = titanAt(tier);
-    if (awake(titan)) return { icon: titanFace(tier, true), text: `${titan!.def.name} is awake` };
+    if (awake(titan)) return { icon: titanFace(tier, true), text: 'Its Titan is awake' };
     const cracks = s.tierCracks[tier - 1] ?? 0;
     if (cracks < 25 && tier > 1) return { icon: NEW_HERE[tier]!.icon(), text: `New here: ${NEW_HERE[tier]!.text.charAt(0).toLowerCase()}${NEW_HERE[tier]!.text.slice(1)}` };
     const missing = getTier(tier).crystalIds.filter((id) => !(s.discovered[id]! > 0)).length;
@@ -320,7 +320,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       gauge(p.ratio, p.next === null ? 'All five stars' : `${formatNum(to)} more ${to === 1 ? 'rock' : 'rocks'} to star ${p.stars + 1}`);
       const more = button('jp-more', '<span>More</span>', 'place-more', () => showPanel('more'));
       more.setAttribute('aria-label', `Crystals and rocks of ${t.place}`);
-      if (titansMet(engine)) {
+      if (titansMet(engine) && !(here && awake(titan))) {
         const all = button('jp-more tt-all', `<i>${titanFace(titanAt(tier) ? tier : LAST_TITAN, true)}</i><span>Titans</span>`, 'titans-open', openTitans);
         all.setAttribute('aria-label', 'All Titans');
         head.append(all);
@@ -379,7 +379,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     const t = getTier(tier);
     panel.textContent = '';
     const head = el('header', '', '<h4></h4>');
-    head.querySelector('h4')!.textContent = what === 'more' ? t.place : `Chapter ${tier}: five ticks`;
+    head.querySelector('h4')!.textContent = what === 'more' ? t.place : `${t.place}: 5 tasks`;
     const x = button('close-btn', `<span>${crossIcon()}</span>`, 'place-panel-close', hidePanel);
     x.setAttribute('aria-label', 'Close');
     head.append(x);
