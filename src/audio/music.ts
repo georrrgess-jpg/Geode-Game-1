@@ -16,7 +16,7 @@ import { decodeAudio, fetchAudio } from './files';
 import { clipOf, onItsWay, type Clip } from './packs';
 import { INSTRUMENTS, renderInstrument, zoneFor, type InstrumentName } from './instruments';
 import {
-  layerNotes, PLACES, SynthArranger, type Motif, type Note, type Place, type Scene,
+  layerNotes, urgentNotes, PLACES, SynthArranger, type Motif, type Note, type Place, type Scene,
 } from './score';
 import { RENDER_RATE } from './synth';
 
@@ -31,6 +31,8 @@ const PIECES: Record<TrackId, { file: string; loop: number; meter?: number; char
 const LAYER: Record<Motif, number> = {
   drops: 1.1, drone: 0.7, strum: 2.2, glass: 1.6, frost: 0.65, embers: 1.2, court: 1.55, stars: 0.65,
 };
+/** Level of the drum in the last part of a Titan fight, the same in every place. */
+const URGENT = 0.75;
 /** Crossfade lengths in seconds. */
 const FADE = { resume: 1.2, scene: 2.2, rotate: 5, toFever: 0.8, toTitan: 0.9, fromFever: 2.2, stop: 0.25 };
 /** Level at the middle of a fade: two pieces crossing keep the loudness even. */
@@ -165,6 +167,9 @@ export class Arranger {
   /** Seconds the current turn has been heard before this deck. */
   private heard = 0;
   private readonly samples = new Map<string, AudioBuffer>();
+  /** The last part of a Titan fight, and the beat at which its drum came in. */
+  private urgent = false;
+  private urgentFrom = -1;
   private fadeIn = FADE.resume;
   private readonly synth: SynthArranger;
 
@@ -270,10 +275,17 @@ export class Arranger {
     if (scene === 'title') this.fever = false;
     this.fadeIn = scene === 'titan' ? FADE.toTitan : FADE.scene;
     this.synth.setScene(scene);
+    this.setUrgent(false);
     if (scene === 'title') this.positions.delete('title');
     if (scene === 'dig' || scene === 'titan') this.positions.delete(scene);
     // The piece playing now carries on until the new one has arrived (see `schedule`).
     if (this.ctx) this.load(this.wanted());
+  }
+
+  /** The drum over the fight piece, for the last part of a Titan fight. */
+  setUrgent(on: boolean): void {
+    this.urgent = on;
+    this.urgentFrom = -1;
   }
 
   /**
@@ -409,10 +421,16 @@ export class Arranger {
       for (const n of layerNotes(this.setting.motif, chord, bar, beat, meter, this.turn, rest)) {
         this.pluck(deck.gain, n.inst, n.midi, at + n.late * beatLength, n.beats * beatLength, n.vel);
       }
+      if (this.urgent && deck.id === 'titan') {
+        if (this.urgentFrom < 0) this.urgentFrom = deck.beat;
+        for (const n of urgentNotes(chord, deck.beat, meter, deck.beat - this.urgentFrom)) {
+          this.pluck(deck.gain, n.inst, n.midi, at + n.late * beatLength, n.beats * beatLength, n.vel, URGENT);
+        }
+      }
     }
   }
 
-  private pluck(out: AudioNode, name: InstrumentName, midi: number, at: number, length: number, vel: number): void {
+  private pluck(out: AudioNode, name: InstrumentName, midi: number, at: number, length: number, vel: number, layer = LAYER[this.setting.motif]): void {
     const ctx = this.ctx!;
     const inst = INSTRUMENTS[name];
     const zone = zoneFor(name, midi);
@@ -426,7 +444,7 @@ export class Arranger {
     const rate = Math.pow(2, (midi - zone) / 12);
     src.playbackRate.value = rate;
     const gain = ctx.createGain();
-    const level = vel * inst.level * LAYER[this.setting.motif];
+    const level = vel * inst.level * layer;
     const attack = Math.max(0.005, Math.min(inst.attack, length * 0.5));
     const release = Math.max(0.3, inst.release);
     gain.gain.setValueAtTime(0, at);
