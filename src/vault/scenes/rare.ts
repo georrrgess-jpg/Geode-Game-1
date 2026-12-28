@@ -1,7 +1,7 @@
 /** Rare, "Tide pool": one drop turns the stone to river glass, it rises from its own mirror, and opens into drops that hang. */
 import { hash, TAU } from '../../render/fxMath';
 import { createFx } from '../fx';
-import { silhouette } from '../cosmos';
+import { load, skinPic } from '../uiArt';
 import { canvas, REST } from './_shell';
 import type { SceneStage, VaultScene } from './types';
 
@@ -10,7 +10,8 @@ const RISE = 0.5;
 /** The sound begins with the drop: its four notes are 1.1 s later. */
 const OPEN = DROP + 1.1;
 const HANG = 0.12;
-const DROPS = 24;
+const DROPS = 14;
+const SHARDS = 16;
 /** Half the picture of the basin, and the open water in it, in design px. It ends above the words, and in the wide layout above the edge of the screen. */
 const POOL = 160;
 const OPEN_WATER = 124;
@@ -29,6 +30,26 @@ const CROWN: Part = [256, 256, 256, 160];
 const FALLING: Part = [272, 416, 96, 96];
 const HANGING: readonly Part[] = [[400, 416, 96, 96], [528, 416, 96, 96], FALLING];
 
+/** The glass, made by the same script: what is seen through it, what shines on its front, and six shards. */
+const GLASS = 'scene/rare_glass';
+const PANE = 480;
+const SHARD = 160;
+
+/** The still of the skin as it is seen in blue glass: its own colours, cooled, with a pale edge to stand out by. */
+const sunk = (id: string): HTMLCanvasElement => canvas(320, 320, (c) => {
+  const pic = load(skinPic(id));
+  if (!pic.complete || !pic.naturalWidth) return;
+  const tinted = (blend: GlobalCompositeOperation, color: string): HTMLCanvasElement => canvas(320, 320, (g) => {
+    g.drawImage(pic, 18, 18, 284, 284);
+    g.globalCompositeOperation = blend;
+    g.fillStyle = color;
+    g.fillRect(0, 0, 320, 320);
+  });
+  const edge = tinted('source-in', '#cfeeff');
+  for (let i = 0; i < 12; i++) c.drawImage(edge, Math.cos((i / 12) * TAU) * 4, Math.sin((i / 12) * TAU) * 4);
+  c.drawImage(tinted('source-atop', 'rgba(38,120,235,.18)'), 0, 0);
+});
+
 /** A ring of light on water: both its edges run out softly. */
 const halo = (): HTMLCanvasElement => canvas(256, 256, (c) => {
   const g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
@@ -41,7 +62,7 @@ const scene: VaultScene = {
   rarity: 'RARE',
   seconds: OPEN + 0.5,
   skinAt: OPEN,
-  assets: ['scene/rare_glass', SHEET],
+  assets: [GLASS, SHEET],
   build(s: SceneStage) {
     const { ctx, u, home } = s;
     const fx = createFx(ctx);
@@ -53,16 +74,22 @@ const scene: VaultScene = {
       if (sheet) ctx.drawImage(sheet, part[0], part[1], part[2], part[3], x, y, w, h);
       return !!sheet;
     };
-    const shade = silhouette(s.skin.id, '#bde3ff', '#06245c');
-    const glass = s.sprite('scene/rare_glass') ?? canvas(256, 256, (c) => {
-      const g = c.createRadialGradient(100, 90, 8, 128, 128, 112);
-      g.addColorStop(0, '#dff2ff');
-      g.addColorStop(0.4, '#3f9dff');
-      g.addColorStop(1, '#1550a8');
-      c.fillStyle = g;
-      c.beginPath();
-      c.arc(128, 128, 108, 0, TAU);
-      c.fill();
+    const inside = sunk(s.skin.id);
+    const sheetOfGlass = s.sprite(GLASS);
+    /** The glass from behind (0) or its front (1); without its picture a plain blue light. */
+    const pane = (side: 0 | 1, x: number, y: number, size: number): void => {
+      if (sheetOfGlass) ctx.drawImage(sheetOfGlass, side * PANE, 0, PANE, PANE, x - size / 2, y - size / 2, size, size);
+      else if (!side) fx.glow(x, y, size * 0.46, '#3f9dff', 1);
+    };
+    // where each shard lies in the glass, and how it flies when that breaks
+    const broken = Array.from({ length: SHARDS }, (_, i) => {
+      const a = (i / SHARDS) * TAU + (hash(i * 3.7 + 1) - 0.5) * 0.35;
+      const r = i % 3 ? 62 + hash(i * 5.3) * 26 : 26 + hash(i * 5.3) * 20;
+      const fast = (i % 3 ? 250 : 430) + hash(i * 9.1 + 3) * 220;
+      return {
+        x: Math.cos(a) * r, y: Math.sin(a) * r, vx: Math.cos(a) * fast, vy: Math.sin(a) * fast - 150,
+        turn: hash(i * 2.3) * TAU, spin: (hash(i * 4.9 + 2) - 0.5) * 13, flip: 5 + hash(i * 6.1) * 7, size: 44 + hash(i * 8.3 + 5) * 44,
+      };
     });
     // where each drop hangs: two loose rings about the glass, and how it falls from there
     const hung = Array.from({ length: DROPS }, (_, i) => {
@@ -122,7 +149,7 @@ const scene: VaultScene = {
         ctx.globalAlpha = 0.3 * k;
         ctx.translate(s.x, pool + 4 * u);
         ctx.scale(1, -0.5);
-        ctx.drawImage(glass, -size / 2, -size + 18 * u, size, size);
+        pane(0, 0, 18 * u - size / 2, size);
         ctx.restore();
       }
       drift(t * 1.6, 120 * u, FLAT, 0.1 * k, s.x - open, top - open * 0.18, s.x + open, top + open * 0.18);
@@ -168,25 +195,48 @@ const scene: VaultScene = {
         ctx.beginPath();
         ctx.rect(s.x - size, y - size, size * 2, size + line);
         ctx.clip();
-        // what is inside turns, seen through the glass
-        fx.glow(s.x, y, size * 0.52, '#3f9dff', 0.5 * turned);
-        ctx.drawImage(glass, s.x - size / 2, y - size / 2, size, size);
-        const seen = clamp01((t - 0.36) / 0.2);
+        fx.glow(s.x, y, size * 0.56, '#3f9dff', 0.5 * turned);
+        pane(0, s.x, y, size);
+        // what it holds turns between the two sides of the glass, with a light of its own behind it
+        const seen = clamp01((t - 0.34) / 0.24);
         if (seen > 0) {
           const flat = Math.cos((t - OPEN) * 7.5);
-          const k = 138 * u;
+          const k = 150 * u;
+          fx.glow(s.x, y, 74 * u, '#bde3ff', (0.45 + 0.4 * clamp01((t - OPEN + 0.35) / 0.35)) * seen);
+          ctx.save();
           ctx.translate(s.x, y);
-          ctx.scale(Math.sign(flat) * Math.max(0.1, Math.abs(flat)), 1);
-          ctx.globalAlpha = 0.92 * seen;
-          ctx.drawImage(shade.white, -k / 2, -k / 2, k, k);
-          ctx.globalAlpha = 0.45 * seen;
-          ctx.drawImage(shade.rim, -k / 2, -k / 2, k, k);
+          ctx.scale(Math.sign(flat) * Math.max(0.12, Math.abs(flat)), 1);
+          ctx.globalAlpha = seen;
+          ctx.drawImage(inside, -k / 2, -k / 2, k, k);
+          ctx.restore();
         }
+        pane(1, s.x, y, size);
         ctx.restore();
         if (turned < 1) {
           // the water line running down the stone
           fx.glow(s.x, y + line, size * 0.46 * Math.sqrt(Math.max(0.05, 1 - Math.pow((line * 2) / size, 2))), '#ffffff', 0.85, 0.07);
         }
+      }
+    }
+
+    /** The glass flies apart: every shard turns, catches the light when it lies flat, and falls. What goes up comes down behind the skin. */
+    function shards(t: number, behind: boolean): void {
+      const q = t - OPEN;
+      if (q < 0 || q > 0.8 || !sheetOfGlass) return;
+      const from = s.y - 40 * u;
+      for (const [i, p] of broken.entries()) {
+        if (behind !== (p.y < 0 && Math.abs(p.x) < 62)) continue;
+        const slow = (1 - Math.exp(-2.6 * q)) / 2.6;
+        const flat = Math.cos(q * p.flip);
+        const size = p.size * u * (1 + 0.25 * q);
+        ctx.save();
+        ctx.translate(s.x + (p.x + p.vx * slow) * u, from + (p.y + p.vy * slow + 620 * q * q) * u);
+        ctx.rotate(p.turn + p.spin * q);
+        ctx.scale(1, Math.max(0.14, Math.abs(flat)));
+        ctx.globalAlpha = clamp01((0.8 - q) / 0.25);
+        ctx.drawImage(sheetOfGlass, (i % 6) * SHARD, PANE, SHARD, SHARD, -size / 2, -size / 2, size, size);
+        ctx.restore();
+        if (Math.abs(flat) > 0.985) fx.glow(s.x + (p.x + p.vx * slow) * u, from + (p.y + p.vy * slow + 620 * q * q) * u, size * 0.4, '#ffffff', 0.7);
       }
     }
 
@@ -244,8 +294,10 @@ const scene: VaultScene = {
         } else {
           const k = clamp01((t - OPEN) / 0.24);
           const size = home.size * (0.74 + 0.26 * easeOut(k) + 0.05 * Math.sin(k * Math.PI));
+          shards(t, true);
           s.skin.draw(home.x, home.y, size, t);
           drops(t);
+          shards(t, false);
         }
         crowns(t);
         const wide = (t - OPEN) / 0.5;
