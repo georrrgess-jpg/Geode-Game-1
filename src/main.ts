@@ -8,6 +8,7 @@ import { createSound, soundBusy } from './audio/sound';
 import { createEngine } from './game/engine';
 import { createRenderer } from './render/renderer';
 import { onHighFive } from './render/buddyStage';
+import './render/standin'; // drawings for pictures that never come
 import { radiantOpensAt } from './render/fxRadiant'; // after the renderer, which sets the order of the layers
 import { createQuality } from './render/quality';
 import { createStorage } from './save/storage';
@@ -19,7 +20,7 @@ import { toldByScene } from './ui/celebrate';
 import { createHud } from './ui/hud';
 import { createIntro } from './intro/intro';
 import { createTutorial } from './tutorial/tutorial';
-import type { GeodeDebug, SaveState } from './shared/types';
+import type { EquippedHammer, GeodeDebug, SaveState } from './shared/types';
 
 interface HotHost {
   hot?: {
@@ -43,12 +44,17 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   let titleUp = false;
   const { selectedTier: here } = engine.state();
   const inHand = (level = engine.state().hammerLevel) => hammerVisual(level, engine.state().equippedHammer);
+  /** A dig goes on with the hammer it was begun with. */
+  const inMine = () => {
+    const { dig, hammerLevel, equippedHammer } = engine.state();
+    return dig.run ? [hammerVisual(hammerLevel, (dig.run.hammer ?? equippedHammer) as EquippedHammer)] : [];
+  };
   /** The rock on the bench and the hammer in hand are decoded at once, everything else once the title is over. */
-  const benchArt = Promise.all([preloadSprites(...rockArt(engine.view().geode)), stockHammers(inHand())]);
+  const benchArt = Promise.all([preloadSprites(...rockArt(engine.view().geode)), stockHammers(inHand(), ...inMine())]);
   requestPlaceArt(here); // the place itself is the first thing seen after Play
   const stock = (): Promise<unknown> => {
     const { hammerLevel, selectedTier } = engine.state();
-    return Promise.all([stockPlace(selectedTier), stockHammers(inHand(), inHand(hammerLevel + HAMMER_LOOK_EVERY))]);
+    return Promise.all([stockPlace(selectedTier), stockHammers(inHand(), inHand(hammerLevel + HAMMER_LOOK_EVERY), ...inMine())]);
   };
   let restAsked = false;
   const fetchRest = (): void => {
@@ -321,7 +327,11 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
       // opened again before its time was up, by any way in: what it draws stays
       for (const group of g.groups) {
         if (open) hold(group);
-        else if (!GROUPS.some((other) => other.open && other.groups.includes(group))) release(group, 30, stays);
+        else if (!GROUPS.some((other) => other.open && other.groups.includes(group))) {
+          release(group, 30, stays);
+          // and what the touch of its button had begun to unpack
+          for (const part of Object.values(BEHIND).flat()) if (part !== group && part.startsWith(group)) release(part, 30, stays);
+        }
       }
     }
     if (n !== screens) menuTouched = now; // a pop-up nobody touched is a menu being built, too
