@@ -116,7 +116,9 @@ test('a goal and a new hammer from one purchase: the scene first, then the bar s
 test('Now: the finished rows are the buttons, once each, and the list stands still', async ({ page }) => {
   const errors = await boot(page, waitingSave());
   await press(page, 'nav-goals');
-  await expect(page.getByTestId('goals-collect')).toHaveText('Collect all, 3');
+  // one button for all of it: it names the sum, stamps first
+  const stamps = String(QUEST_XP[0] + QUEST_XP[1]);
+  await expect(page.getByTestId('goals-collect')).toHaveText(new RegExp(`^Collect ?${stamps}.+`));
   const at = (): Promise<number[]> => page.evaluate(() => [0, 1, 2].map((i) => document.querySelector<HTMLElement>(`[data-testid="goal-card-${i}"]`)!.offsetTop));
   const before = await at();
   await page.evaluate(() => document.querySelectorAll('[data-testid^="goal-card-"]').forEach((n) => Object.assign(n, { same: true })));
@@ -124,7 +126,7 @@ test('Now: the finished rows are the buttons, once each, and the list stands sti
   await press(page, 'goal-claim-0');
   await expect.poll(async () => (await readSave(page)).goals[0]!.index).toBe(BIG + 3);
   await expect(page.locator('.gm-haul')).toHaveCount(0, { timeout: 4_000 });
-  await expect(page.getByTestId('goals-collect')).toHaveText('Collect all, 2');
+  await expect(page.getByTestId('goals-collect')).toHaveText(new RegExp(`^Collect ?${stamps}$`));
 
   const [first] = questsFor(today(), () => false);
   const xp = (await readSave(page)).pass.xp;

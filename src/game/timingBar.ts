@@ -4,17 +4,16 @@
  * ruby pointer with a soft trail. Its pictures are painted once (see render/meterArt.ts), so a frame is
  * a few sprite blits.
  */
-import { backingSprite, glowSprite } from '../render/fxSprites';
+import { glowSprite } from '../render/fxSprites';
 import {
-  ARROW_H, ARROW_W, bezelOf, brass, capsule, DIAL_PAD, EDGE, HALO_PAD, jewel, makeSprite, NEEDLE_FOOT, NEEDLE_TOP, NEEDLE_W,
-  PAD, paintArrow, paintBand, paintBandLit, paintEmber, paintGlass, paintHalo, paintHousing, paintNeedle, paintPulse, paintRing,
+  ARROW_H, ARROW_W, bezelOf, capsule, EDGE, HALO_PAD, makeSprite, NEEDLE_FOOT, NEEDLE_TOP, NEEDLE_W,
+  PAD, paintArrow, paintBand, paintBandLit, paintEmber, paintGlass, paintHalo, paintHousing, paintNeedle, paintPulse, 
   paintStar, paintTag, paintTrail, paintWindow, PROUD, PULSE_H, PULSE_W, STAR, TAG_H, TAG_W, TRACK, TRAIL_H, TRAIL_W, WINDOW_PAD,
 } from '../render/meterArt';
-import { bodyFont, CREAM, displayFont, formatNum } from '../shared/theme';
 import type { HitGrade, RenderView, Zones } from '../shared/types';
-import { gradeForNeedle, RECUT_TIMEOUT } from './balance';
+import { gradeForNeedle } from './balance';
 import { PATTERN_PAY, patternPay } from './pattern';
-import { inArc, TAU, type RecutDialState } from './dialState';
+import { TAU } from './dialState';
 import { drawRuleMarks } from '../render/fxPlaceRule';
 
 type Ctx = CanvasRenderingContext2D;
@@ -687,55 +686,10 @@ function glint(ctx: Ctx, x: number, y: number, r: number): void {
 
 // ------------------------------------------------------------------ dial
 
-let ring: HTMLCanvasElement | null = null;
-let ringKey = '';
-const captions: Array<{ key: string; canvas: HTMLCanvasElement } | undefined> = [];
-const CUT_NAMES = ['First cut', 'Second cut', 'Last cut'];
-const CAPTION_W = 212;
-const CAPTION_H = 48;
 /** One line only, for short screens where two would run under the dock. */
 const CAPTION_SHORT = 30;
 
-function ringSprite(R: number, dpr: number): HTMLCanvasElement {
-  const key = `${R}|${dpr}`;
-  if (!ring || key !== ringKey) {
-    ringKey = key;
-    const size = (R + DIAL_PAD) * 2;
-    ring = makeSprite(size, size, dpr, (ctx) => paintRing(ctx, R), ring ?? undefined);
-  }
-  return ring;
-}
 
-/** What is at stake on this cut, in coins. Repainted only when a cut begins. */
-function captionSprite(dpr: number, short: boolean, cut: number, win: number, lose: number): HTMLCanvasElement {
-  const key = `${dpr}|${cut}|${win}|${lose}|${typeof document !== 'undefined' && document.fonts?.status}`;
-  const i = short ? 1 : 0;
-  const had = captions[i];
-  if (had && had.key === key) return had.canvas;
-  const h = short ? CAPTION_SHORT : CAPTION_H;
-  const canvas = makeSprite(CAPTION_W, h, dpr, (ctx) => {
-    capsule(ctx, 0, 0, CAPTION_W, h, short ? 14 : 19);
-    ctx.fillStyle = brass(ctx, 0, h);
-    ctx.fill();
-    capsule(ctx, 2.5, 2.5, CAPTION_W - 5, h - 5, short ? 12 : 17);
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#0F5F5C');
-    bg.addColorStop(1, '#04262A');
-    ctx.fillStyle = bg;
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = displayFont(short ? 15 : 17);
-    ctx.fillStyle = '#7CFFC0';
-    ctx.fillText(short ? `Hit the green: ${formatNum(win)}` : cut > 1 ? `${CUT_NAMES[cut - 1] ?? 'Next cut'}: hit the green` : 'Tap on the green', CAPTION_W / 2, short ? h / 2 : 17, CAPTION_W - 16);
-    if (short) return;
-    ctx.font = bodyFont(13, 900);
-    ctx.fillStyle = CREAM;
-    ctx.fillText(`Win ${formatNum(win)}  \u00B7  Miss ${formatNum(lose)}`, CAPTION_W / 2, 34, CAPTION_W - 16);
-  }, had?.canvas);
-  captions[i] = { key, canvas };
-  return canvas;
-}
 
 /** Short screens draw the ring a little tighter so the caption fits under it and the marker's jewel over it. */
 export const dialRadius = (dial: { y: number; r: number }, floor: number, ceiling: number): number => Math.round(Math.min(
@@ -743,131 +697,3 @@ export const dialRadius = (dial: { y: number; r: number }, floor: number, ceilin
   dial.y - ceiling - TRACK - 16,
 ));
 
-/** Circular re-cut dial around the geode. Call only when view.recut is set. */
-export function drawRecutDial(
-  ctx: Ctx, dial: { x: number; y: number; r: number }, view: RenderView, dpr = 2, floor = Infinity, ceiling = -Infinity,
-): void {
-  const d = view.recut as (Partial<RecutDialState> & NonNullable<RenderView['recut']>) | null;
-  if (!d) return;
-  const { x, y } = dial;
-  const R = dialRadius(dial, floor, ceiling);
-  const age = d.t ?? view.phaseTime;
-  const result = d.result ?? null;
-  const resultT = d.resultT ?? 0;
-  const calm = reducedMotion();
-  const inside = inArc(d.angle, d.windowStart, d.windowSize);
-  const end = d.windowStart + d.windowSize;
-  const base = ctx.globalAlpha;
-  // once resolved the ring stays as the wheel's frame, and the target and marker leave it
-  const alpha = base * (result === null ? Math.min(1, age / 0.15 + 0.2) : 1);
-  const marks = result === null ? alpha : alpha * (1 - Math.min(1, Math.max(0, (resultT - 0.35) / 0.3)));
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  // opening spring, and a punch when it resolves
-  let scale = 1;
-  if (!calm && result === null && age < 0.25) scale = 0.86 + 0.14 * (1 - (1 - age / 0.25) ** 3);
-  else if (!calm && result !== null && resultT < 0.22) scale = 1 + 0.06 * Math.sin((Math.PI * resultT) / 0.22);
-  if (scale !== 1) {
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-    ctx.translate(-x, -y);
-  }
-
-  // the room steps back: the opened shell behind the ring must not compete with it
-  const dim = R * 1.75;
-  ctx.globalAlpha = alpha * 0.8;
-  ctx.drawImage(backingSprite(), x - dim, y - dim, dim * 2, dim * 2);
-  ctx.globalAlpha = alpha;
-  const size = (R + DIAL_PAD) * 2;
-  ctx.drawImage(ringSprite(R, dpr), x - size / 2, y - size / 2, size, size);
-
-  const arc = (from: number, to: number, width: number, style: string, r = R): void => {
-    ctx.strokeStyle = style;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.arc(x, y, r, from, to);
-    ctx.stroke();
-  };
-
-  // the target: a cut emerald band capped with gold
-  ctx.globalAlpha = marks;
-  const lit = inside && result === null;
-  const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(view.time * 5);
-  ctx.lineCap = 'round';
-  arc(d.windowStart, end, TRACK * 2 + (lit ? 18 : 11), lit ? 'rgba(95,255,176,0.45)' : `rgba(95,255,176,${0.14 + 0.14 * pulse})`);
-  ctx.lineCap = 'butt';
-  arc(d.windowStart, end, TRACK * 2 + 1, '#1E0C02');
-  arc(d.windowStart, end, TRACK * 2 - 1, '#FFD45C');
-  arc(d.windowStart + 0.02, end - 0.02, TRACK * 2 - 4, '#0A3A0C');
-  arc(d.windowStart + 0.03, end - 0.03, TRACK * 2 - 6, lit ? '#8CFF4A' : '#2CC72C');
-  arc(d.windowStart + 0.03, end - 0.03, TRACK, lit ? '#D8FF7A' : '#63EA2C');
-  arc(d.windowStart + 0.05, end - 0.05, 3, lit ? '#FFFFFF' : '#E4FF9A', R + TRACK * 0.52);
-  for (const a of [d.windowStart, end]) {
-    jewel(ctx, x + Math.cos(a) * R, y + Math.sin(a) * R, 6, 6, '#FFFFFF', '#FFE266', '#E58A00');
-  }
-
-  // smooth trail: many thin slices of the angle just travelled
-  if (result === null && !calm) {
-    const sweep = Math.min(0.62, age * 3);
-    const n = 14;
-    ctx.lineCap = 'butt';
-    for (let i = 0; i < n; i++) {
-      const k = 1 - i / n;
-      arc(d.angle - sweep * ((i + 1) / n), d.angle - sweep * (i / n) + 0.004, 4 + 13 * k, `rgba(255,240,205,${0.6 * k * k})`);
-    }
-  }
-  const cos = Math.cos(d.angle);
-  const sin = Math.sin(d.angle);
-  const mx = x + cos * R;
-  const my = y + sin * R;
-  const glow = result === 'miss' ? '#FF6B86' : result === 'win' ? '#FFF09A' : lit ? '#6BFFC0' : '#DFF8F0';
-  ctx.drawImage(glowSprite(glow), mx - 26, my - 26, 52, 52);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x + cos * (R - TRACK - 6), y + sin * (R - TRACK - 6));
-  ctx.lineTo(x + cos * (R + TRACK + 5), y + sin * (R + TRACK + 5));
-  ctx.strokeStyle = 'rgba(40,18,4,0.9)';
-  ctx.lineWidth = 8.5;
-  ctx.stroke();
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 4.5;
-  ctx.stroke();
-  jewel(ctx, x + cos * (R + TRACK + 7), y + sin * (R + TRACK + 7), 7.5, 7.5, '#FFC4B2', '#F2333A', '#9C0A20');
-
-  if (result === null) {
-    const remaining = RECUT_TIMEOUT - age;
-    if (remaining < 3) countdown(ctx, x, y, R - TRACK - 5.5, Math.max(0.001, remaining / 3));
-    const want = y + R + TRACK + 34;
-    const short = want + CAPTION_H / 2 > floor;
-    const h = short ? CAPTION_SHORT : CAPTION_H;
-    const cy = Math.min(short ? y + R + TRACK + h / 2 + 9 : want, floor - h / 2 - 1);
-    ctx.drawImage(captionSprite(dpr, short, view.recutStage?.cut ?? 1, view.recutStage?.win ?? 0, view.recutStage?.lose ?? 0), x - CAPTION_W / 2, cy - h / 2, CAPTION_W, h);
-  } else if (!calm && resultT < 0.6) {
-    const p = resultT / 0.6;
-    const win = result === 'win';
-    ctx.globalAlpha = base * (1 - p);
-    ctx.strokeStyle = win ? '#FFE680' : '#FF8095';
-    ctx.lineWidth = 10 * (1 - p) + 1;
-    ctx.beginPath();
-    ctx.arc(x, y, R + 36 * (1 - (1 - p) ** 3), 0, TAU);
-    ctx.stroke();
-    if (win) {
-      sparks(ctx, mx, my, resultT * 0.75, 18, '#FFD84A', 80);
-      for (let i = 0; i < 8; i++) {
-        const a = d.windowStart + (i / 7) * d.windowSize;
-        glint(ctx, x + Math.cos(a) * (R + 14 * p), y + Math.sin(a) * (R + 14 * p), 11 * Math.sin(Math.PI * p));
-      }
-    }
-  }
-  ctx.restore();
-  ctx.globalAlpha = base;
-}
-
-/** The thin countdown shown when an ignored dial is about to give up. */
-function countdown(ctx: Ctx, x: number, y: number, r: number, left: number): void {
-  ctx.strokeStyle = '#FF9A4A';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * left);
-  ctx.stroke();
-}

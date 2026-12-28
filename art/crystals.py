@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import rig  # noqa: E402  (imports bpy, which provides mathutils)
 import bpy  # noqa: E402
+import numpy as np  # noqa: E402
 import bmesh  # noqa: E402
 from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from mathutils import Euler, Matrix, Vector  # noqa: E402
@@ -106,9 +107,12 @@ STOPS = (0.0, 0.26, 0.56, 0.8, 0.94, 1.08)
 class Gem:
     """The material of one stone: a painted tone for each facet, and the back facets seen through it."""
 
-    def __init__(self, name, color, color2, core=0.26, lift=0.0, clear=0.34, gloss=1.0, stops=None, stops2=None, rough=0.09, **_older):
+    def __init__(self, name, color, color2, core=0.26, lift=0.0, clear=0.34, gloss=1.0, stops=None, stops2=None, rough=0.09, sided=0.0,
+                 **_older):
         # (art/heart.py still names the settings of the older material: they mean nothing here)
         # `stops2` is a second colour of the same stone; the point attribute 'blend' says where it reigns
+        # `sided` (0..1) gives every facet of a pale stone a plain place: the light side, the middle or the dark side
+        self.sided = sided
         stops = stops or palette(color, color2)
         m = bpy.data.materials.new(name)
         m.use_nodes = True
@@ -185,11 +189,54 @@ class Gem:
 JITTER = (-0.13, -0.05, 0.0, 0.06, 0.12)
 
 
+def refine(me, size, f):
+    """Cuts a mesh until no edge is longer than `size` and paints `core` and `blend` on its points."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for _ in range(12):
+        bmesh.ops.triangulate(bm, faces=[p for p in bm.faces if len(p.verts) > 3])
+        long_ = [e for e in bm.edges if e.calc_length() > size]
+        if not long_:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=long_, cuts=1)
+    bmesh.ops.triangulate(bm, faces=[p for p in bm.faces if len(p.verts) > 3])
+    bm.normal_update()
+    points, normals = np.array([v.co[:] for v in bm.verts]), np.array([v.normal[:] for v in bm.verts])
+    bm.to_mesh(me)
+    bm.free()
+    for name_, data in zip(('core', 'blend'), f(points, normals)):
+        layer = me.attributes.get(name_) or me.attributes.new(name_, 'FLOAT', 'POINT')
+        layer.data.foreach_set('value', np.asarray(data, dtype=np.float32))
+
+
+def smooth(a, b, x):
+    q = np.clip((x - a) / (b - a), 0, 1)
+    return q * q * (3 - 2 * q)
+
+
+def cleaved(planes, room=2.4):
+    """What is left of a block when every plane (nx, ny, nz, distance) has cut its part away: few faces, large and crisp."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=room * 2)
+    for nx, ny, nz, far in planes:
+        nrm = Vector((nx, ny, nz)).normalized()
+        res = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=nrm * far, plane_no=nrm, clear_outer=True)
+        cut = [e for e in res['geom_cut'] if isinstance(e, bmesh.types.BMEdge)]
+        if cut:
+            bmesh.ops.holes_fill(bm, edges=cut)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.004)
+    bm.verts.index_update()
+    verts, faces = [v.co[:] for v in bm.verts], [[v.index for v in p.verts] for p in bm.faces]
+    bm.free()
+    return verts, faces
+
+
 def gem_obj(verts, faces, gem, loc=(0, 0, 0), rot=(0, 0, 0), seed=1, bev=0.014, core=None, tips=(), bias=0.0,
-            spread=1.0, contrast=1.0, paint=None, ridge=0.6):
+            spread=1.0, contrast=1.0, paint=None, ridge=0.6, fine=None):
     """A faceted gem. Edges are chamfered and the chamfers painted bright, so every ridge catches
     light; `core(v)` says how much inner light (0..1) reaches a vertex; `paint(center, normal, tone)`
-    may set the tone of a facet itself."""
+    may set the tone of a facet itself. `fine=(size, f)` cuts the facets into small pieces, each keeping its facet's tone,
+    and f(points, normals) returns what `core` (may be negative) and `blend` are at every point: veins, bands, bubbles."""
     bm = bmesh.new()
     vs = [bm.verts.new(v) for v in verts]
     for f in faces:
@@ -227,6 +274,8 @@ def gem_obj(verts, faces, gem, loc=(0, 0, 0), rot=(0, 0, 0), seed=1, bev=0.014, 
         nrm = (matrix @ poly.normal).normalized()
         lit = nrm.dot(L.LIGHT)
         k = 0.29 + bias + lit * spread * 0.62 + rnd.choice(JITTER) * contrast
+        if gem.sided:
+            k += (0.56 - 0.5 * nrm.x + 0.18 * nrm.z + rnd.choice(JITTER) * 0.35 - k) * gem.sided
         if paint:
             k = paint(poly.center, nrm, k)
         if edge:
@@ -238,6 +287,8 @@ def gem_obj(verts, faces, gem, loc=(0, 0, 0), rot=(0, 0, 0), seed=1, bev=0.014, 
     for name_, data in (('tone', values), ('back', behind)):
         layer = me.attributes.new(name_, 'FLOAT', 'FACE')
         layer.data.foreach_set('value', data)
+    if fine:
+        refine(me, *fine)
     for poly in me.polygons:
         poly.use_smooth = False
     me.materials.append(gem.mat)
@@ -379,8 +430,12 @@ OWN_STOPS = {
     'charred-glass': ['#0C080A', '#241C20', '#463C44', '#857C86', '#DDD2D2', '#FFFFFF'],
     'sovereign-prism': ['#5A2600', '#A85E00', '#EDA600', '#FFD02E', '#FFEE9A', '#FFFFFF'],
     'ember-flint': ['#240A06', '#5E1C0C', '#B23C14', '#F07A2C', '#FFC680', '#FFFFFF'],
-    'dust-fragment': ['#23203C', '#4A4674', '#8078AC', '#B2AAD8', '#DDD7F6', '#FFFFFF'],
+    'dust-fragment': ['#262048', '#524A8C', '#8A7EC2', '#BDB2EA', '#E8E2FF', '#FFFFFF'],
+    'starlight-opal': ['#4A4E9C', '#8792DA', '#B8C6F6', '#E8EEFF', '#FFFFFF', '#FFFFFF'],
+    'chalk-quartz': ['#3C4C6C', '#7890B4', '#B2C4DA', '#EEF1F2', '#FFFEFA', '#FFFFFF'],
+    'ice-shard': ['#12568E', '#2F92CE', '#7CCEF2', '#D2F3FF', '#FAFEFF', '#FFFFFF'],
 }
+SIDED = {'chalk-quartz': 0.85, 'ice-shard': 0.85}  # how plainly the facets of a pale stone take sides
 
 
 def jewels(c):
@@ -388,20 +443,20 @@ def jewels(c):
     col, col2 = c['color'], c['color2']
     h, s, v = split_hsv(col)
     pale = is_pale(col)
-    main = Gem('a', col, col2, core=0.2 if pale else 0.28, stops=OWN_STOPS.get(c['id']))
+    main = Gem('a', col, col2, core=0.2 if pale else 0.28, stops=OWN_STOPS.get(c['id']), sided=SIDED.get(c['id'], 0.0))
     if c['shape'] in ('shard', 'leaf', 'needle', 'prism', 'orb', 'star', 'heart', 'drop'):
         side_col = L.mix(col, col2, 0.55) if not pale else hsv(0.55, 0.24, 0.98)
     else:
         side_col = L.mix(col, col2, 0.4) if not pale else hsv(0.57, 0.18, 0.98)
-    side = Gem('b', side_col, col2)
+    side = Gem('b', side_col, col2, sided=SIDED.get(c['id'], 0.0))
     deep_col = hsv(h - 0.03 if h < 0.17 or h > 0.9 else h + 0.05, min(1, s + 0.15), v * 0.74) if not pale \
         else hsv(0.58, 0.36, 0.86)
-    deep = Gem('c', deep_col, col, lift=-0.03)
+    deep = Gem('c', deep_col, col, lift=-0.03, sided=SIDED.get(c['id'], 0.0))
     if c['id'] == 'charred-glass':  # black glass with a splinter that still glows
         side, deep = Gem('b', '#F2661A', '#FFD08A'), main
     elif c['id'] == 'sovereign-prism':
         side = deep = Gem('b', '#7C46F0', '#D9C2FF')
-    elif c['id'] in OWN_STOPS:
+    elif c['id'] in OWN_STOPS and not pale:
         side, deep = main, Gem('c', col, col2, lift=-0.1, stops=OWN_STOPS[c['id']])
     return main, side, deep
 
@@ -519,7 +574,7 @@ def v_starlight(c, m, side, deep):
     for poly in star.data.polygons:
         a = math.degrees(math.atan2(poly.center.z - cz, poly.center.x)) % 360
         poly.material_index = int((a + 18) // 36) % 3
-    star_cut(Gem('white', '#F2FAFF', '#FFFFFF', lift=0.1), rays(5, (0.42,), 0.2, 270), 0, cz, 0.16, -0.36, s + 2)
+    star_cut(Gem('white', '#F2FAFF', '#FFFFFF', lift=0.04, core=0.1, clear=0.1), rays(5, (0.42,), 0.2, 270), 0, cz, 0.16, -0.36, s + 2)
     pt(side, -0.42, BASE_Z - 0.1, 0.66, 0.16, lean=-38, y=0.1, seed=s + 3)
     pt(deep, 0.44, BASE_Z - 0.1, 0.6, 0.15, lean=40, y=0.1, seed=s + 4)
 
@@ -710,7 +765,7 @@ SHAPES = dict(point=s_point, cluster=s_cluster, nugget=s_nugget, prism=s_prism, 
 
 
 def solid(gem, rings, seg=8, y=0.0, seed=1, flat=0.8, turn=0.0, loc=(0, 0, 0), rot=(0, 0, 0), tips=(), bev=0.011,
-          center=(0, 0.3)):
+          center=(0, 0.3), ridge=0.6):
     """A faceted body of revolution: (radius, z) rows from bottom to top; a zero radius is a point,
     a wide last or first row is closed flat."""
     verts, rows = [], []
@@ -749,7 +804,7 @@ def solid(gem, rings, seg=8, y=0.0, seed=1, flat=0.8, turn=0.0, loc=(0, 0, 0), r
         return max(0.0, 1 - math.hypot(v.x - 0.08, v.z - (mid - 0.2)) * 1.5)
 
     return gem_obj(verts, faces, gem, loc=loc, rot=rot, seed=seed, bev=bev, core=core, tips=[verts[i] for i in tips],
-                   spread=1.15)
+                   spread=1.15, ridge=ridge)
 
 
 def chips_at(c, side, deep, spec):
@@ -936,12 +991,38 @@ def v_oval(c, m, side, deep):
 
 
 def v_boulder(c, m, side, deep):
-    """A lumpy tumbled stone cut in odd flats, taller on one shoulder."""
+    """A polished lump of jasper in a few large planes: moss green, darker moss in soft veins, one band of warm brown."""
     s = c['seed']
-    outline = [(-0.82, -0.52), (-0.94, 0.02), (-0.72, 0.5), (-0.36, 0.56), (-0.14, 1.08), (0.28, 1.3), (0.66, 1.02),
-               (0.7, 0.5), (0.96, 0.14), (0.88, -0.42), (0.36, -0.6), (-0.3, -0.58)]
-    brilliant(m, outline, 0.42, seed=s, table=0.56, back=0.7, glint=(5, 2))
-    chips_at(c, side, deep, [(-0.7, 0.62, -30, -0.35), (0.6, 0.38, 46, -0.42)])
+    moss = Gem('moss', c['color'], c['color2'], core=0.5, clear=0.05, gloss=0.8, rough=0.14, sided=0.7,
+               stops=['#16260E', '#36561E', '#6A9434', '#A2C858', '#DDF0A4', '#FFFFFF'],
+               stops2=['#38180A', '#7C3C14', '#C07428', '#E8AC5C', '#FBE2B0', '#FFFFFF'])
+
+    def pattern(p, n):
+        x, y, z = p.T
+        u = x + 0.16 * np.sin(z * 2.9 + y * 2) + 0.05 * np.sin(z * 9 + x * 5)
+        w = z + 0.15 * np.sin(x * 3.3 + 1 + y * 2) + 0.045 * np.sin(x * 10 - z * 4)
+        veins = np.zeros(len(p))
+        for a_, far, wide, strong in ((1.0, 0.62, 0.05, 1.0), (0.5, -0.34, 0.038, 0.8), (1.9, 0.0, 0.034, 0.75), (2.5, -0.66, 0.045, 0.9)):
+            q = np.abs(u * math.cos(a_) + w * math.sin(a_) - far) / (wide * (1 + 0.5 * np.sin(u * 4 + w * 3 + a_)))
+            veins = np.maximum(veins, strong * (1 - smooth(0.55, 1.9, q)))
+        across = w * 0.86 + u * 0.5 - 0.42
+        band = 1 - smooth(0.13, 0.165, np.abs(across))
+        rim = np.exp(-((np.abs(across) - 0.185) / 0.026) ** 2)  # a pale seam on either side of the brown
+        stripe = np.exp(-((across + 0.02) / 0.03) ** 2)
+        return 0.3 - 0.5 * veins * (1 - band) + 0.36 * rim - 0.34 * stripe * band, band
+
+    for i, (loc, planes) in enumerate([
+            ((0.2, 0.06, 0.1), [(-1, -0.2, 0.42, 0.5), (1, -0.24, 0.16, 0.56), (0.55, -0.2, 1, 1.06), (-0.4, -0.3, 1, 1.13), (-0.42, -1, 0.3, 0.52),
+                                (0.7, -1, 0.12, 0.54), (0.1, -0.7, 1, 1.04), (0, 0, -1, 0.72), (0, 1, 0, 0.5)]),
+            ((-0.42, 0.0, -0.1), [(-1, -0.1, 0.16, 0.52), (-0.7, -0.3, 1, 0.58), (0.2, -0.3, 1, 0.62), (1, -0.2, 0.5, 0.62), (-0.62, -1, 0.2, 0.6),
+                                  (0.3, -1, 0.42, 0.6), (-1, 0, -0.8, 0.68), (0, 0, -1, 0.52), (0, 1, 0, 0.4)]),
+            ((0.56, -0.08, -0.22), [(1, -0.1, 0.3, 0.44), (0.4, -0.3, 1, 0.42), (-1, -0.2, 0.7, 0.5), (0.62, -1, 0.24, 0.48), (-0.4, -1, 0.3, 0.52),
+                                    (1, 0, -0.7, 0.5), (0, 0, -1, 0.4), (0, 1, 0, 0.4)])]):
+        verts, faces = cleaved(planes)
+        at = np.array(loc)
+        gem_obj(verts, faces, moss, loc=loc, seed=s + i, bev=0.024, contrast=0.5, ridge=0.4, fine=(0.034, lambda p, n, at=at: pattern(p + at, n)))
+    TIPS.extend([Vector((0.1, -0.4, 1.1)), Vector((-0.7, -0.4, 0.34)), Vector((0.8, -0.4, 0.06))])
+    chips_at(c, side, deep, [(-0.84, 0.46, -34, -0.35), (0.86, 0.34, 40, -0.4)])
 
 
 def v_arrowhead(c, m, side, deep):
@@ -954,15 +1035,27 @@ def v_arrowhead(c, m, side, deep):
 
 
 def v_fragments(c, m, side, deep):
-    """Three broken pieces hanging apart in the air."""
+    """Three broken pieces of star dust hanging apart in the air, each with a spark still alight in it."""
     s = c['seed']
-    for i, (g, cx, cz, rx, rz, turn, n) in enumerate([(m, -0.24, 0.3, 0.62, 0.72, 14, 6), (side, 0.66, 0.96, 0.34, 0.42, -28, 5),
-                                                      (deep, 0.6, -0.14, 0.44, 0.34, 40, 5)]):
-        rnd = random.Random(s + i)
-        pts = [(math.cos(k * TAU / n) * rx * rnd.uniform(0.72, 1.18), math.sin(k * TAU / n) * rz * rnd.uniform(0.72, 1.18))
-               for k in range(n)]
-        brilliant(g, spun(pts, cx, cz, turn), 0.24 if i == 0 else 0.16, y=-0.02 * i, seed=s + i, table=0.5,
-                  back=0.8, glint=(1,))
+    glow = ['#7A3A8C', '#D46AA8', '#FFA98C', '#FFD98A', '#FFF6D0', '#FFFFFF']
+    dust = Gem('dust', c['color'], c['color2'], core=0.62, clear=0.12, sided=0.75, stops=OWN_STOPS[c['id']], stops2=glow)
+    for i, (cx, cz, size, turn) in enumerate([(-0.34, 0.34, 0.62, 14), (0.62, 1.0, 0.37, -28), (0.7, -0.08, 0.36, 58)]):
+        rnd = random.Random(s + i * 5)
+        planes = []
+        for k in range(6):  # the rim: six uneven sides
+            a = rad(k * 60 + rnd.uniform(-14, 14))
+            planes.append((math.cos(a), rnd.uniform(-0.25, 0.1), math.sin(a), size * rnd.uniform(0.78, 1.0)))
+        # the front: a table a little off the middle and three planes falling away from it
+        planes += [(-0.16, -1, 0.12, size * 0.5), (-0.75, -1, 0.5, size * 0.62), (0.8, -1, 0.1, size * 0.62), (0.0, -1, -0.9, size * 0.64), (0, 1, 0, size * 0.45)]
+        verts, faces = cleaved(planes)
+
+        def spark(p, n, size=size):
+            d = np.hypot(p[:, 0] - 0.08 * size, p[:, 2] + 0.06 * size) / size
+            lit = np.exp(-(d / 0.17) ** 2) + 0.4 * np.exp(-(d / 0.42) ** 2)
+            return 0.3 + lit * 0.62, smooth(0.12, 0.75, lit)
+
+        gem_obj(verts, faces, dust, loc=(cx, -0.02 * i, cz), rot=(0, rad(turn), 0), seed=s + i, bev=0.014, contrast=0.6, ridge=0.6, fine=(0.04, spark))
+        TIPS.append(Vector((cx - 0.3 * size, -0.4, cz + 0.7 * size)))
     for i, (x, z, r) in enumerate([(-0.86, 1.14, 0.12), (0.1, 1.34, 0.08), (-0.9, -0.12, 0.09)]):
         solid(side, [(0, -r), (r, 0), (0, r * 1.3)], seg=3, seed=s + 7 + i, loc=(x, 0, z))
 
@@ -1059,63 +1152,66 @@ def v_stair(c, m, side, deep):
 # ---------- version 8: shapes that no other stone of the shelf shares ----------
 
 
-def rhomb(gem, gilt, x, y, z, w, d, h, turn, seed, slant=0.2, tips=(), vein=None):
-    """A slab of calcite: a slanted rhomb with broken corners, every side in two or three planes, gilded along
-    its upper rim. Returns the height at which the next slab lies."""
-    rnd = random.Random(seed)
-    corners = [(-1.0, -0.8), (0.72, -1.0), (1.0, 0.8), (-0.72, 1.0)]
-    plan = []
-    for i, (px, py) in enumerate(corners):
-        for (qx, qy), q in ((corners[i - 1], rnd.uniform(0.1, 0.26)), (corners[(i + 1) % 4], rnd.uniform(0.08, 0.2))):
-            plan.append(((px + (qx - px) * q) * w, (py + (qy - py) * q) * d))
-    n = len(plan)
-    verts = []
-    for up, k in ((0.0, 0.95), (rnd.uniform(0.42, 0.6), 1.0), (1.0, 0.93)):
-        for px, py in plan:
-            wob = rnd.uniform(-0.035, 0.035) if 0 < up < 1 else 0.0
-            verts.append((px * k * (1 + wob) + slant * up * h, py * k * (1 + wob), h * up + (wob * 3.2 * h if 0 < up < 1 else 0)))
-    faces = [list(reversed(range(n))), list(range(2 * n, 3 * n))]
-    for r in range(2):
-        for i in range(n):
-            j = (i + 1) % n
-            quad = [r * n + i, r * n + j, (r + 1) * n + j, (r + 1) * n + i]
-            long_ = i % 2 == 1  # the long sides break across, each its own way
-            if long_ and rnd.random() < 0.7:
-                faces += [quad[:3], [quad[0], quad[2], quad[3]]] if rnd.random() < 0.5 else [[quad[0], quad[1], quad[3]], quad[1:]]
-            else:
-                faces.append(quad)
-    obj = gem_obj(verts, faces, gem, loc=(x, y, z), rot=(0, 0, rad(turn)), seed=seed, bev=0.016, contrast=0.9, spread=1.5,
-                  bias=-0.12, tips=[verts[2 * n + i] for i in tips], core=lambda v: max(0.0, 0.8 - 1.1 * v.z / h))
-    # a thread of leaf gold lies in the upper rim, flush with the stone, and a vein of it may run down the front
-    turned = Matrix.Translation((x, y, z)) @ Matrix.Rotation(rad(turn), 4, 'Z')
-    L.tube([turned @ Vector((px * 0.99, py * 0.99, pz - 0.008)) for px, py, pz in verts[2 * n:]], 0.026, gilt, cyclic=True, smooth=False)
-    if vein:
-        course = []
-        for row, q in zip((2, 1, 0), vein):
-            a, b = Vector(verts[row * n + 1]), Vector(verts[row * n + 2])
-            course.append(turned @ (a.lerp(b, q) + Vector((0, 0.004, 0))))
-        course.insert(1, course[0].lerp(course[1], 0.6) + Vector((0.05 * w, 0, 0)))
-        L.tube(course, 0.019, gilt, smooth=False, taper=[1.4, 1.1, 0.8, 0.4])
-    return obj, z + h
+def rhomb(gem, gilt, at, size, tall, turn, seed, gilded=(), nod=17, wide=1.0):
+    """A cleavage rhomb of calcite: three clear planes to the eye, the edges behind shining through, some front edges gilded.
+    `gilded` names edges by their two corners, each a sum of 1 (right), 2 (back) and 4 (up)."""
+    skew = rad(104)  # calcite always breaks at nearly this angle
+    a, b = Vector((wide, 0, 0)), Vector((math.cos(skew), math.sin(skew), 0))
+    up = Vector((-0.27, 0.0, 1)) * tall
+    turned = Matrix.Rotation(rad(nod), 3, 'X') @ Matrix.Rotation(rad(turn), 3, 'Z')
+    base_ = Matrix.Rotation(rad(nod), 3, 'X')
+    corner = [Vector(at) + turned @ ((a * ((i & 1) - 0.5) + b * ((i >> 1 & 1) - 0.5)) * size) + base_ @ (up * (i >> 2 & 1) * size) for i in range(8)]
+    faces = [[0, 1, 5, 4], [1, 3, 7, 5], [3, 2, 6, 7], [2, 0, 4, 6], [4, 5, 7, 6], [1, 0, 2, 3]]
+    low, high = min(v.z for v in corner), max(v.z for v in corner)
+    mid = sum(corner, Vector()) / 8
+
+    def seen(p):  # as the camera has it: across and up
+        p = np.atleast_2d(np.array(p))
+        return np.stack([p[:, 0], p[:, 2] * math.cos(rad(12)) + p[:, 1] * math.sin(rad(12))], 1)
+
+    def away(p, i, j, k):  # how far a point lies, as seen, from the edge between two corners
+        q0, q1 = seen(mid + (corner[i] - mid) * k)[0], seen(mid + (corner[j] - mid) * k)[0]
+        e = q1 - q0
+        return np.hypot(*(p - q0 - np.clip((p - q0) @ e / (e @ e), 0, 1)[:, None] * e).T)
+
+    def planes(p, nrm, k):
+        return 0.92 if nrm.z > 0.6 else 0.64 if nrm.x < 0 else 0.2
+
+    def inner(p, n):  # light gathers in the depth of the stone; the edges behind shine through, thickened by the glass
+        s2 = seen(p)
+        h = (p[:, 2] - low) / (high - low)
+        q = 0.12 + 0.6 * np.clip(0.5 - h, 0, 1) + 0.05 * np.sin(p[:, 0] * 7 / size + p[:, 2] * 5 / size + seed)
+        for i, j in ((2, 0), (2, 3), (2, 6)):
+            d = away(s2, i, j, 0.93) / size
+            q += 0.26 * np.exp(-(d / 0.017) ** 2) + 0.07 * np.exp(-(d / 0.07) ** 2)
+        behind = seen(mid + (corner[2] - mid) * 0.93)[0]
+        q += 0.09 * (s2[:, 0] > behind[0]) - 0.05
+        grain = (s2[:, 1] + 0.27 * s2[:, 0]) / size + 0.21 * seed  # a cleavage seam lies along the grain
+        q += 0.16 * np.exp(-((grain % 0.7 - 0.35) / 0.012) ** 2)
+        for i, j in gilded:  # the gold throws a thin shade
+            q -= 0.34 * np.exp(-(away(s2, i, j, 1.0) / 0.05) ** 2)
+        return q, np.zeros(len(p))
+
+    gem_obj([v[:] for v in corner], faces, gem, seed=seed, bev=0.012 * size + 0.006, paint=planes, ridge=0.82, fine=(0.034, inner))
+    for i, j in gilded:
+        L.tube([mid + (corner[k] - mid) * 1.004 for k in (i, j)], 0.031, gilt, smooth=False)
+    return corner
 
 
 def v_giltstair(c, m, side, deep):
-    """Slanted slabs of honey calcite with gilded edges, stepped like a small stair."""
+    """Clear honey rhombs of calcite grown into a small stair, some of their edges gilded."""
     s = c['seed']
-    cream = Gem('cream', '#F2CF86', '#FFF6DC', core=0.12, clear=0.24,
-                stops=['#6E3C12', '#B87E3C', '#EDCB90', '#FBEAC6', '#FFF8E8', '#FFFFFF'])
-    honey = Gem('honey', '#E9AE46', '#FFE9B4', core=0.12, clear=0.24,
-                stops=['#5E300C', '#AC6C24', '#E6B460', '#F9DC9E', '#FFF2D2', '#FFFFFF'])
-    leaf = L.gold('#FFB000', 0.2, 0.1)
-    z = BASE_Z - 0.08
-    for i, (x, y, w, d, h, turn) in enumerate([(0.1, 0.04, 0.98, 0.62, 0.42, -7), (-0.14, 0.08, 0.74, 0.52, 0.46, 9),
-                                               (-0.3, 0.1, 0.52, 0.42, 0.5, -10), (-0.42, 0.12, 0.31, 0.3, 0.56, 14)]):
-        rhomb((cream, honey)[i % 2], leaf, x, y, z, w, d, h, turn, s + i * 3, tips=(2,),
-              vein=((0.72, 0.5, 0.36), None, (0.2, 0.42, 0.5), None)[i])
-        z += h - 0.012
-    TIPS.append(Vector((-0.4, 0.0, z)))
-    for x, ln, w, lean, y, g in ((0.92, 0.66, 0.15, 24, -0.12, honey), (0.7, 0.42, 0.12, 8, -0.5, cream), (-0.92, 0.46, 0.12, -26, -0.2, honey)):
-        pt(g, x, BASE_Z - 0.16, ln, w, lean=lean, y=y, seed=s + 30, tip=w * 2.2)
+    honey = Gem('honey', '#F2B84A', '#FFF0C0', core=1.0, lift=0.18, clear=0.14, stops=['#7C3A08', '#C67C24', '#F3BC5C', '#FFE4A2', '#FFF8E0', '#FFFFFF'])
+    cream = Gem('cream', '#F6D691', '#FFF9E6', core=1.0, lift=0.18, clear=0.14, stops=['#8A4A14', '#D29444', '#F6D088', '#FFEFC6', '#FFFCF0', '#FFFFFF'])
+    leaf = L.gold('#FFAE00', 0.16, 0.35)
+    seat(0.0, -0.05, BASE_Z + 0.03, 0.92, 0.5)
+    # (corner 1 is the one towards the eye)
+    rhomb(cream, leaf, (-0.12, 0.2, -0.78), 0.84, 1.46, 40, s + 1, gilded=((4, 5), (5, 7), (1, 5)), wide=1.12)
+    rhomb(honey, leaf, (-0.3, 0.32, 0.18), 0.5, 1.86, 44, s + 2, gilded=((4, 5), (5, 7)))
+    rhomb(honey, leaf, (0.58, 0.04, -0.72), 0.7, 0.98, 37, s, gilded=((4, 5), (5, 7)), wide=1.2)
+    rhomb(honey, leaf, (-0.68, -0.2, -0.7), 0.46, 1.1, 43, s + 5, gilded=((4, 5), (5, 7)))
+    rhomb(cream, leaf, (0.1, -0.52, -0.74), 0.34, 0.9, 39, s + 3)
+    TIPS.extend([Vector((-0.5, 0.1, 1.12)), Vector((0.5, -0.3, -0.02)), Vector((-0.8, -0.1, 0.42))])
 
 
 def v_honey(c, m, side, deep):
@@ -1193,8 +1289,8 @@ def v_desert_rose(c, m, side, deep):
 def v_needle(c, m, side, deep):
     """One tall fine needle, almost white, with a short one on either side."""
     s = c['seed']
-    white = Gem('ice', '#E9F8FF', '#BFF0FF', core=0.2, lift=0.05)
-    blue = Gem('ice2', '#BFEAFF', '#FFFFFF', core=0.2)
+    white = Gem('ice', '#E9F8FF', '#BFF0FF', core=0.16, sided=0.9, stops=['#1C4C72', '#4A93BE', '#A6DCF2', '#F2FCFF', '#FFFFFF', '#FFFFFF'])
+    blue = Gem('ice2', '#BFEAFF', '#FFFFFF', core=0.16, sided=0.9, stops=['#154A78', '#2F86BC', '#74C6EA', '#C0ECFF', '#F2FCFF', '#FFFFFF'])
     z = BASE_Z - 0.16
     pt(blue, -0.2, z, 1.24, 0.17, lean=-15, y=0.06, seed=s + 1, tip=0.5)
     pt(blue, 0.22, z, 0.94, 0.15, lean=19, y=0.02, seed=s + 2, tip=0.42)
@@ -1441,11 +1537,11 @@ def v_opal_egg(c, m, side, deep):
     """An upright egg of milk-white opal in three silver claws, broad planes of rose and sky inside."""
     s = c['seed']
     cz = 0.3
-    tints = [Gem('milk', '#DCEBF2', '#FFFFFF', core=0.2),
-             Gem('rose', '#F6CFE2', '#FFF4FA', core=0.2, stops=['#8C5674', '#D48DB2', '#F4B9D2', '#FFDDEA', '#FFF2F7', '#FFFFFF']),
-             Gem('sky', '#A9DCF2', '#F0FDFF', core=0.2, stops=['#2E6C8C', '#62B4CE', '#9BE0E6', '#CDF6F2', '#EEFFFC', '#FFFFFF'])]
-    o = solid(tints[0], [(0, -0.86), (0.42, -0.72), (0.68, -0.4), (0.76, 0.0), (0.68, 0.42), (0.48, 0.78), (0.24, 1.0), (0, 1.08)], seg=9, seed=s, flat=0.9,
-              loc=(0, 0, cz))
+    # milk alone is white on white: the shade of the egg is a true colour, rose, sky or lilac
+    tints = [Gem('milk', '#DCEBF2', '#FFFFFF', core=0.1, sided=0.8, clear=0.2, stops=['#4A5A9C', '#8C9CD6', '#C0CDF0', '#E8EEFB', '#FFFFFF', '#FFFFFF']),
+             Gem('rose', '#F6CFE2', '#FFF4FA', core=0.1, sided=0.8, clear=0.2, stops=['#8E4A7E', '#D07EB0', '#F6B2D2', '#FFDCEA', '#FFF4F9', '#FFFFFF']),
+             Gem('sky', '#A9DCF2', '#F0FDFF', core=0.1, sided=0.8, clear=0.2, stops=['#1A5E8C', '#3FA6CE', '#80D8E8', '#C2F4F2', '#EEFFFC', '#FFFFFF'])]
+    o = solid(tints[0], [(0, -0.86), (0.5, -0.66), (0.76, -0.12), (0.66, 0.46), (0.36, 0.9), (0, 1.08)], seg=7, seed=s, flat=0.9, loc=(0, 0, cz), bev=0.012, ridge=0.42)
     for g in tints[1:]:
         o.data.materials.append(g.mat)
     for poly in o.data.polygons:
@@ -1522,6 +1618,12 @@ def v_nova(c, m, side, deep):
     pt(side, 0.42, BASE_Z - 0.1, 0.46, 0.13, lean=36, y=0.0, seed=s + 4)
 
 
+def moon(c, x, z, r, seed):
+    """A small round gem that circles a greater one."""
+    gem = Gem('moon', '#FFC94A', '#FFF3C4', core=0.3) if x < 0 else Gem('moon2', '#FF7FD0', '#FFE0F6', core=0.3)
+    solid(gem, [(0, -r), (r * 0.8, -r * 0.62), (r, 0), (r * 0.8, r * 0.62), (0, r)], seg=7, seed=seed, loc=(x, 0, z), flat=1.0, bev=0.0)
+
+
 def v_galaxy(c, m, side, deep):
     """A spiral of stars: two great arms, violet and cyan, turning round a shining heart."""
     s = c['seed']
@@ -1544,8 +1646,8 @@ def v_galaxy(c, m, side, deep):
         ridge_blade(g, outer + inner[-2::-1], mid, 0.17 if big else 0.1, y=0.0 if big else 0.12, seed=s + arm, tips=(n - 1,))
     brilliant(Gem('heart', '#FFF3C8', '#FFFFFF', core=0.5, lift=0.12), L.ngon(9, 0.32, rad(90), 0, cz), 0.26, y=-0.16, seed=s + 9, table=0.46)
     TIPS.append(Vector((-0.1, -0.4, cz + 0.12)))
-    for x, z, r in [(-0.98, 1.24, 0.1), (1.0, 1.34, 0.08), (-1.06, -0.12, 0.07)]:
-        star_cut(Gem(f'far{r}', '#FFE9A8', '#FFFFFF', lift=0.1), rays(4, (r * 1.7,), r * 0.6), x, z, 0.06, 0.0, s + 20)
+    for x, z, r in [(-0.98, 1.24, 0.1), (1.0, 1.34, 0.08), (-1.06, -0.12, 0.07)]:  # moons, not stars: a picture has one star at most
+        moon(c, x, z, r * 1.25, s + 20)
 
 
 VARIANTS = {

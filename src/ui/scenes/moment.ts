@@ -5,8 +5,7 @@
  */
 import './moment.css';
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier } from '../../data/catalog';
-import { HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT } from '../../game/balance';
-import { hasSprite } from '../../render/sprites';
+import { ARTISAN_MAX, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, SHELF_BONUS } from '../../game/balance';
 import { formatNum, RARITY_COLOR } from '../../shared/theme';
 import type { UiSound } from '../../shared/types';
 import { spriteHtml } from '../art';
@@ -82,10 +81,9 @@ export function momentFor(r: Reveal, ui: UiContext): Moment | null {
     }
     case 'chapter': {
       if (r.at === 5) return null;
-      const cup = `titan/trophy-${r.place}`;
       return {
         cls: 'is-trophy', kicker: getTier(r.place).place, word: 'Trophy won', hue: '#FFC53F', ms: 1600,
-        html: `<div class="mo-shelf">${spriteHtml(hasSprite(cup) ? cup : `map/${r.place}`, 'mo-art', trophyIcon())}${SPARKS}${PLANK}</div>${pips(3, 5, (off) => (off ? '<b></b>' : checkIcon()))}`,
+        html: `<div class="mo-shelf">${spriteHtml(`map/${r.place}`, 'mo-art', trophyIcon())}${SPARKS}${PLANK}</div>${pips(3, 5, (off) => (off ? '<b></b>' : checkIcon()))}`,
         sounds: [[330, 'press']],
       };
     }
@@ -106,7 +104,7 @@ export function momentFor(r: Reveal, ui: UiContext): Moment | null {
     }
     case 'mastery-star':
       return {
-        cls: 'is-master', kicker: 'Mastery stars', word: formatNum(r.stars), hue: '#FFD27A', ms: 1400,
+        cls: 'is-master', kicker: 'Master level', word: formatNum(ARTISAN_MAX + r.stars), hue: '#FFD27A', ms: 1400,
         html: `<div class="mo-shelf"><span class="mo-art">${masteryStarIcon()}</span>${SPARKS}</div>`, sounds: [[330, 'starLand']],
       };
     case 'crystal-star': {
@@ -119,7 +117,7 @@ export function momentFor(r: Reveal, ui: UiContext): Moment | null {
     case 'shelf-complete':
     case 'shelf-claim':
       return {
-        cls: 'is-row', kicker: getTier(r.tier).place, word: r.kind === 'shelf-claim' ? 'Bonus claimed' : 'Row complete', hue: '#FFC53F', ms: 1600,
+        cls: 'is-row', kicker: getTier(r.tier).place, word: r.kind === 'shelf-claim' ? `+${Math.round(SHELF_BONUS * 100)}% coins` : 'Row complete', hue: '#FFC53F', ms: 1600,
         html: crystalRow(r.tier), sounds: r.kind === 'shelf-claim' ? [] : [[620, 'learn']],
       };
     default:

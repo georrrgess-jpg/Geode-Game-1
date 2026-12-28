@@ -1,19 +1,25 @@
 /**
- * Titan trophies and pennants on the bench: what was won at a place stands at the left end of its
- * table. The picture, with its shadow, is made once while the bench is idle.
+ * What was won at a place stands at the left end of its table: the Titan's pennant or cup, and from three
+ * ticks of its chapter on the chapter trophy, the place itself on a brass foot; with all five the foot is the
+ * walnut of the hammer stand, banded in the place's colour. The picture, with its shadow, is made once while
+ * the bench is idle.
  */
 import type { RenderView } from '../shared/types';
 import type { Stage } from '../shared/layout';
+import { getTier } from '../data/catalog';
+import type { ChapterSave } from '../game/chapters';
 import { addLayer } from './layers';
 import { sprite } from './sprites';
 
 const TALL = 40;
 const BOX = 56;
 let ranks: readonly number[] = [];
+let chapters: ChapterSave = {};
 
-/** The highest rank beaten at each place. */
-export function setTrophies(medals: readonly number[]): void {
+/** The highest rank beaten at each place, and what its chapter has paid. */
+export function setTrophies(medals: readonly number[], paid: ChapterSave): void {
   ranks = medals;
+  chapters = { ...paid };
 }
 
 let art: HTMLCanvasElement | null = null;
@@ -54,14 +60,51 @@ function pennant(g: CanvasRenderingContext2D, rank: number): void {
   for (let i = 0; i < rank; i++) g.fillRect(x + (rank === 1 ? 10 : 7.5 + i * 5), foot - 32, 2.6, 9);
 }
 
+/** The foot of the chapter trophy, `wide` across with its lower edge at (x, y): brass, or walnut with the place's band. */
+function foot(g: CanvasRenderingContext2D, x: number, y: number, wide: number, band: string | null): void {
+  const step = (half: number, top: number, high: number, face: string, side: [string, string, string]): void => {
+    const metal = g.createLinearGradient(x - half, 0, x + half, 0);
+    side.forEach((c, i) => metal.addColorStop(i / 2, c));
+    g.beginPath();
+    g.ellipse(x, top + high, half, half * 0.22, 0, 0, Math.PI);
+    g.lineTo(x - half, top);
+    g.ellipse(x, top, half, half * 0.22, 0, Math.PI, Math.PI * 2);
+    g.closePath();
+    g.stroke();
+    g.fillStyle = metal;
+    g.fill();
+    g.beginPath();
+    g.ellipse(x, top, half, half * 0.22, 0, 0, Math.PI * 2);
+    g.fillStyle = face;
+    g.fill();
+  };
+  const half = wide / 2;
+  const high = 4.5;
+  const top = y - high - half * 0.22;
+  g.lineWidth = 2;
+  g.strokeStyle = '#2b1a14';
+  step(half, top, high, band ? '#b9773f' : '#ffdf8a', band ? ['#6b3a1c', '#a9683a', '#5a2f16'] : ['#a8620c', '#ffd98a', '#8a5a14']);
+  if (band) {
+    g.beginPath();
+    g.ellipse(x, top + high * 0.55, half - 0.6, half * 0.22, 0, 0.12, Math.PI - 0.12);
+    g.strokeStyle = band;
+    g.lineWidth = 2.2;
+    g.stroke();
+    g.strokeStyle = '#2b1a14';
+    g.lineWidth = 2;
+  }
+  step(half * 0.5, top - 4, 3.5, '#fff0b8', ['#a8620c', '#ffd98a', '#8a5a14']);
+}
+
 /** Called between rocks only: a break never waits for it. */
-function prepare(tier: number, rank: number): void {
+function prepare(tier: number, rank: number, paid: number): void {
   const pic = rank === 3 ? sprite(`titan/trophy-${tier}`) : null;
-  const key = `${tier}|${rank}|${!!pic}`;
+  const island = paid >= 3 ? sprite(`map/${tier}`) : null;
+  const key = `${tier}|${rank}|${!!pic}|${paid}|${!!island}`;
   if (key === artKey) return;
   artKey = key;
   art = null;
-  if (!rank || (rank === 3 && !pic)) return;
+  if (!island && (!rank || (rank === 3 && !pic))) return;
   const c = document.createElement('canvas');
   c.width = c.height = BOX * 3;
   const g = c.getContext('2d');
@@ -76,8 +119,21 @@ function prepare(tier: number, rank: number): void {
   g.fillStyle = shade;
   g.fillRect(-20, -20, 40, 40);
   g.restore();
-  if (pic) {
-    g.imageSmoothingQuality = 'high';
+  g.imageSmoothingQuality = 'high';
+  if (island) {
+    // the place on its foot, and the Titan's prize small beside it
+    const wide = 38;
+    const x = rank ? 20 : BOX / 2;
+    foot(g, x, BOX - 5, 26, paid >= 5 ? getTier(tier).accent : null);
+    g.drawImage(island, x - wide / 2, BOX - 14 - wide * 0.86, wide, wide);
+    if (pic) g.drawImage(pic, 31, BOX - 6 - 24, 24, 24);
+    else if (rank === 1 || rank === 2) {
+      g.translate(34, BOX * 0.45);
+      g.scale(0.55, 0.55);
+      g.translate(-BOX / 2 + 14, 0);
+      pennant(g, rank);
+    }
+  } else if (pic) {
     g.drawImage(pic, BOX / 2 - TALL / 2 - 1, BOX - 6 - TALL, TALL + 2, TALL + 2);
   } else pennant(g, rank);
   art = c;
@@ -87,7 +143,7 @@ addLayer({
   update(_dt: number, view: RenderView) {
     if (view.phase !== 'IDLE') return;
     const { tier } = view.geode;
-    prepare(tier, ranks[tier - 1] ?? 0);
+    prepare(tier, ranks[tier - 1] ?? 0, chapters[tier] ?? 0);
   },
   drawBack(ctx: CanvasRenderingContext2D, view: RenderView, stage: Stage) {
     if (!art) return;
