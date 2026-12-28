@@ -584,8 +584,8 @@
 .dg-kept { flex: 0 0 100%; margin: 0; font: 400 clamp(17px, 6cqh, 24px)/1 var(--display); color: #ffcf9a; text-shadow: var(--outline); text-align: center; }
 .dg-thing { display: flex; align-items: center; gap: 8px; }
 .dg-thing i { display: block; width: clamp(38px, 16cqh, 68px); aspect-ratio: 1; }
-.dg-thing b { font: 400 clamp(22px, 8cqh, 32px)/1 var(--display); text-shadow: var(--outline); white-space: nowrap; }
-.dg-thing.is-main { flex: 0 0 100%; flex-direction: column; justify-content: center; gap: 4px; }
+.dg-thing b { font: 400 clamp(22px, 8cqh, 32px)/1.25 var(--display); text-shadow: var(--outline); white-space: nowrap; }
+.dg-thing.is-main { flex: 0 0 100%; flex-direction: column; justify-content: center; }
 .dg-thing.is-main i { width: clamp(60px, 33cqh, 148px); }
 .dg-thing.is-main b { font-size: clamp(32px, 13cqh, 56px); }
 .dg-screen .dg-thing .ico { filter: drop-shadow(0 5px 4px rgba(38, 18, 8, 0.55)); }
