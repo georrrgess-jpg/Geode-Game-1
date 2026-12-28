@@ -227,11 +227,3 @@ export function bringBuddy(save: BuddiesSave, id: BuddyId, slot: 0 | 1 | 2): boo
   else save.helpers.push(id);
   return true;
 }
-
-/** Sends a helper home. */
-export function restHelper(save: BuddiesSave, id: BuddyId): boolean {
-  const at = save.helpers.indexOf(id);
-  if (at < 0) return false;
-  save.helpers.splice(at, 1);
-  return true;
-}

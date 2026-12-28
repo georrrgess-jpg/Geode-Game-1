@@ -76,8 +76,6 @@ export function setStem(name: StemName, data: Float32Array): void {
   stems.set(name, data.subarray(Math.max(0, from - 24)));
 }
 
-export const stemCount = (): number => stems.size;
-
 // ---------- Layer helpers ----------
 
 /** A stem, moved by `semi` semitones. A stem that has not decoded yet is simply left out. */

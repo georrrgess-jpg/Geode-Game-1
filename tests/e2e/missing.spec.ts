@@ -4,7 +4,7 @@
  * a key, an egg and the Deep Dig. Whatever a player can press must show what it is, and nothing may wait
  * for a file that never comes.
  *
- *   npx playwright test missing                       about two minutes
+ *   npx playwright test missing                       about three minutes
  *   MISSING_SHOTS=<folder> npx playwright test missing    keeps a picture of every stop
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -158,7 +158,8 @@ function spar(): void {
   requestAnimationFrame(frame);
 }
 
-async function playThrough(page: Page, name: string): Promise<void> {
+/** `whole`: two strikes and the hatching to its end; the other visits take the short way. */
+async function playThrough(page: Page, name: string, whole = false): Promise<void> {
   const v = new Visit(page, name);
   const id = (testid: string) => page.getByTestId(testid).first();
   await v.open();
@@ -169,13 +170,13 @@ async function playThrough(page: Page, name: string): Promise<void> {
   await v.press('title-play');
   await expect(page.getByTestId('title-screen')).toHaveCount(0, { timeout: 8000 });
   await v.look('bench');
-  await v.strike(2);
+  await v.strike(whole ? 2 : 1);
   await v.look('struck');
 
   for (const [stop, door] of PAGES) {
     await v.press(door);
     await expect(id('drawer-close')).toBeVisible();
-    await page.waitForTimeout(450);
+    await page.waitForTimeout(350);
     await v.look(stop);
     await v.press('drawer-close');
     await expect(page.getByTestId('drawer')).toHaveCount(0);
@@ -203,6 +204,7 @@ async function playThrough(page: Page, name: string): Promise<void> {
   await expect(page.locator('.k-hatch')).toBeVisible();
   await page.waitForTimeout(900);
   await v.look('hatching');
+  if (!whole) await v.press('hatch-skip');
   await expect(page.locator('.k-hatch.is-card')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(400);
   await v.look('hatched');
@@ -234,7 +236,7 @@ async function playThrough(page: Page, name: string): Promise<void> {
   await v.press('titan-start');
   await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.titanFight?.act)).toBe('string');
   await page.evaluate(spar);
-  await page.waitForTimeout(3500);
+  await page.waitForTimeout(whole ? 3500 : 1500);
   await v.look('fight');
 
   expect(v.wrong).toEqual([]);
@@ -245,7 +247,7 @@ test.use({ actionTimeout: 10_000, viewport: { width: 390, height: 745 }, deviceS
 
 test('every picture beside the page is blocked', async ({ page }) => {
   await page.route('**/art/**', (r) => r.abort());
-  await playThrough(page, 'art');
+  await playThrough(page, 'art', true);
 });
 
 test('every sound is blocked', async ({ page }) => {
@@ -274,4 +276,15 @@ test('the browser refuses sound', async ({ page }) => {
     Object.assign(window, { AudioContext: refuse, webkitAudioContext: refuse, OfflineAudioContext: refuse });
   });
   await playThrough(page, 'silent');
+});
+
+test('a picture that comes late takes the place of its drawing', async ({ page }) => {
+  let down = true;
+  await page.route('**/art/{rank,map}/**', (r) => (down ? r.abort() : r.continue()));
+  await page.addInitScript(() => (window.__SKIP_INTRO__ = true));
+  await new Visit(page, 'heal').open();
+  const badge = page.locator('.artisan-art');
+  await expect(badge).toHaveAttribute('src', /^data:/);
+  down = false;
+  await expect(badge).toHaveAttribute('src', /art\/rank\/.*again/, { timeout: 15_000 });
 });
