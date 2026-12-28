@@ -3,19 +3,22 @@ Kept by the coordinating chat. Every round adds what is new; times in UTC.
 
 | Branch | Orders | State | Last commit | Open point |
 |---|---|---|---|---|
-| v8-skins-a | skins-2, skins-3 | 4 of the first skins in (thunderram, jadelion, timeglass, coralcrown), going on | e34802b | none |
-| v8-skins-b | skins-4, skins-5 | 4 in (geodeturtle, icebear, milkchurn, yarnball), going on | e510ecd | none |
-| v8-titans-a | titan-1, 2, 3 | claimed, working | 2398c65 | none |
-| v8-titans-b | titan-4, 5, 7 | claimed, working | f17a37a | none |
-| v8-icons-lands | icons-a, journey-lands, titan-8, icons-b | 36 icons in, going on | 5030332 | none |
-| v8-world | rocks, places, chest-gifts (pictures) | claimed, working | 2589393 | none |
-| v8-vault | vault-front, scenes-forge, scene-primordial, skins-menu, vault-ten | working | 6a729da | stills: old skins fill 97 % of the picture, new 86 %; one scale in skinArt.ts, comes with skins-menu |
-| v8-menus | skills, hammer-shop, dig-page, crystals-settings | claimed, working | 92c798a | none |
-| v8-sound | sound-core, sound-rare, sound-voices | claimed, working | 8a2530c | none |
-| v8-duel | titan-screen, titan-more | claimed, working | 44e0b61 | none |
-| v8-journey | journey, goals | claimed, working | 79b09d7 | none |
-| v8-break | break-rare | just started |  | none |
-| v8-upgrades | upgrades, chest-gifts (screens) | just started |  | none |
+| v8-skins-a | skins-2, skins-3 | finished, 18 skins | 072efaf | none |
+| v8-skins-b | skins-4, skins-5 | 11 skins or more in, going on | e7703b2 | none |
+| v8-titans-a | titan-1, 2, 3 | working | 2398c65 | nothing pushed yet, asked at 02:43 |
+| v8-titans-b | titan-4, 5, 7 | Titan 5 in, 7 being repaired | cf2840c | none |
+| v8-icons-lands | icons-a, journey-lands, titan-8, icons-b | icons-a, journey-lands, titan-8 in | 46da04e | none |
+| v8-world | rocks, places, chest-gifts (pictures) | rocks and places working, chest pictures in | 9667ef3 | none |
+| v8-vault | vault-front, scenes-forge, scene-primordial, skins-menu, vault-ten | pictures of three scenes in | e52f4aa | stills scale, see above; scene pictures not read yet |
+| v8-menus | skills, hammer-shop, dig-page, crystals-settings | working | 92c798a | nothing pushed yet, asked at 02:43 |
+| v8-sound | sound-core, sound-rare, sound-voices | working | 8a2530c | nothing pushed yet, asked at 02:43 |
+| v8-duel | titan-screen, titan-more | working | 44e0b61 | nothing pushed yet, asked at 02:43; entrance: name cut at both edges, flash too white |
+| v8-journey | journey, goals | working | 79b09d7 | nothing pushed yet, asked at 02:43; land pictures wait for it |
+| v8-break | break-rare | working | 8d95908 | none |
+| v8-upgrades | upgrades, chest-gifts (screens) | working | 6217bc7 | none |
+| v8-buddies | buddies-b, buddies-c | working | 31ab1e5 | none |
+| v8-buddy-home | buddy-home | working | b8dc422 | none |
+| v8-moments | rewards, onboarding | just started | 609b545 | none |
 
 ## Files where several branches meet
 Watched at every joining: `geode.spec.ts`, `kit.ts`, `kit.css`, `styles.css`, `icons.ts`, `drawers.ts` (menus, journey, duel, icons); `types.ts`, `engine.ts`, `main.ts`, `hud.ts`, `chrome.css`
@@ -26,3 +29,4 @@ Watched at every joining: `geode.spec.ts`, `kit.ts`, `kit.css`, `styles.css`, `i
 |---|---|---|---|---|---|---|
 | 02:08 | `0c7f5e6` and claims only | clean | 336 files, 32 MB, page 3.3 MB | 821 of 822 | 64 of 66 | pacing: 18 shards at the first prestige, limit 17; layout gate: place chip under 44 px, streak line cut on the re-cut screen at 390x745, contrast of the goal count (all in the base) |
 | 02:21 | `02c6013` and all helpers | clean | 344 files, 33 MB, page 3.2 MB | 830 of 830 | 65 of 66 | layout gate, re-cut screen at 390x745: contrast of the goal count 2.3 (base, `chrome.css` line 271) |
+| 02:45 | `d44f399` and all helpers | clean | 414 files, 42 MB, page 3.4 MB | 864 of 864 | next round | files: 66 left under the limit of 480; the 24 old Titan pictures can go once all eight bodies are in |
