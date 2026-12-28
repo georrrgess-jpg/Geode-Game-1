@@ -485,6 +485,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     if (roomHeld()) roomLag = Math.max(0, view.time - bgView.time);
     else if (view.time < roomLag) roomLag = 0; // the game began again
     bgView.time = view.time - roomLag;
+    bgView.breaking = view.split !== null;
     bgView.feverActive = view.feverActive;
   }
 

@@ -298,6 +298,24 @@ test('sixty strikes in a row', async ({ page }) => {
     if (!of(kind).length) continue;
     console.log(kind, 'rest', mid(of(kind).map((r) => r.rest)).toFixed(2), 'strike', mid(of(kind).map((r) => r.blow)).toFixed(2), 'worst', Math.max(...of(kind).map((r) => r.blow)).toFixed(2));
   }
+  const usual = (kind: string, what: 'rest' | 'blow', limit: number): void => {
+    if (of(kind).length) expect.soft(mid(of(kind).map((r) => r[what])), `${kind}, ${what}`).toBeLessThanOrEqual(limit);
+  };
+  usual('plain', 'rest', 2.5);
+  usual('plain', 'blow', 3.5);
+  usual('golden', 'rest', 3);
+  usual('golden', 'blow', 4.5);
+  usual('perk', 'rest', 3);
+  usual('perk', 'blow', 4.5);
+  usual('big', 'rest', 3.6);
+  usual('big', 'blow', 5);
+  // (the budget of a break)
+  expect.soft(Math.max(...rows.map((r) => r.blow)), 'the dearest frame of all').toBeLessThanOrEqual(6);
+  // the sixtieth costs no more than the tenth
+  const plain = of('plain').map((r) => r.rest);
+  expect.soft(mid(plain.slice(-10)), 'late in the streak').toBeLessThanOrEqual(mid(plain.slice(3, 13)) + 0.35);
+  expect(of('plain').length).toBeGreaterThan(20);
+  expect(Math.max(...rows.map((r) => r.streak)), 'the streak held').toBeGreaterThan(40);
 });
 
 test('title, fight, opening and hatching', async ({ page }) => {

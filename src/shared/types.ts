@@ -792,6 +792,8 @@ export interface BackgroundView {
   bound?: number;
   time: number;
   feverActive: boolean;
+  /** A rock is open: nobody looks at the room, and no new one is made. Pictures that come late wait. */
+  breaking?: boolean;
 }
 
 /** CSS-pixel layout of the shell. The canvas fills the whole shell. */
