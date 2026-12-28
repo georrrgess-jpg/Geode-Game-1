@@ -617,6 +617,30 @@ def _cut(n, h, view, px, tilt, seed, round_=70.0, ball=9.0, ss=2, thick=1.0):
     return small(back, cover), small(front[..., :3], front[..., 3] * cover), (n0, face, edge, gx, gy, hit, p0)
 
 
+def _struck(cell, i):
+    """A shard with its broken edge: one face lies in the dark, the other runs from light to deep, and the edge to the lamp is white."""
+    a = cell.getchannel('A')
+    arr = np.asarray(cell).astype(float)
+    yy, xx = np.mgrid[0:160, 0:160]
+    solid = np.asarray(a) > 128
+    cx, cy = xx[solid].mean(), yy[solid].mean()
+    t = math.radians((28, 62, 40, 75, 50, 20)[i])
+    across = (xx - cx) * math.cos(t) + (yy - cy) * math.sin(t)
+    dark = np.clip((across - 5) / 1.6 + 0.5, 0, 1)
+    run = np.clip(0.5 - ((xx - cx) + (yy - cy)) / 170, 0, 1)
+    rgb = arr[..., :3] * (0.72 + 0.62 * run)[..., None] + (run ** 3 * 46)[..., None]
+    rgb = rgb * (1 - dark[..., None] * np.array([0.74, 0.62, 0.42]))
+    ridge = np.exp(-((across - 5) / 1.7) ** 2)[..., None]
+    rgb = rgb * (1 - 0.7 * ridge) + np.array([198, 238, 255]) * 0.7 * ridge
+    inner = np.asarray(ImageChops.offset(a, 7, 7).filter(ImageFilter.GaussianBlur(0.8))).astype(float) / 255
+    edge = (1 - inner)[..., None]
+    rgb = rgb * (1 - 0.95 * edge) + 255 * 0.95 * edge
+    low = np.asarray(ImageChops.offset(a, -4, -4).filter(ImageFilter.GaussianBlur(0.8))).astype(float) / 255
+    rim = ((1 - low) * inner)[..., None]
+    rgb = rgb * (1 - 0.6 * rim) + np.array([92, 214, 250]) * 0.6 * rim
+    return Image.fromarray(np.dstack([rgb.clip(0, 255), arr[..., 3]]).astype('uint8'), 'RGBA')
+
+
 def _picture_of(img):
     return Image.fromarray((np.clip(img, 0, 1) * 255).astype('uint8'), 'RGBA')
 
@@ -667,7 +691,7 @@ def glass():
         img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
         cell = Image.new('RGBA', (160, 160))
         cell.paste(img, ((160 - img.width) // 2, (160 - img.height) // 2))
-        sheet.paste(keyline(cell, 1.4), (i * 160, 480))
+        sheet.paste(keyline(_struck(cell, i), 1.4), (i * 160, 480))
     save(sheet, 'scene/rare_glass', 84, 86)
 
 

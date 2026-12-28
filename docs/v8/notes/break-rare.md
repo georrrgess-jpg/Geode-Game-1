@@ -35,3 +35,21 @@ recut-fever: a stone won through all three cuts keeps its light 1.5 s (`RECUT_FU
   and dust shoots out from under its foot. Nothing got longer: name and coins come when they came.
 - **A plate painted mid-break**: the rehearsal only knew the plate with a stamp on it, so every find of a known kind made a canvas as its name came
   (break-cost failed on the shared branch too). Both plates are painted ahead now.
+
+## The hit of a re-cut (`src/render/fxRecut.ts`)
+- Only Epic and Mythic finds are offered a cut (`offersRecut`), so there is no Common one to film.
+- From the tap: the green flashes at once; the blade leaves the rim, bites the stone's edge at 50 ms, sticks until 120 ms
+  while the wheel gives a little, then goes through in a fan of sparks and is back on the rim at 420 ms. The stone turns,
+  a band of light goes over it, and the worth counts up from 420 to 760 ms (before: 420 to 670).
+- Each cut in a row: more and longer sparks, a harder kick, a larger number. The sounds already rose with each cut.
+- The cut stone has clearer edges and more light (`facets`); more white than this makes a red stone pale.
+- The engine's times are untouched: a tap hurries the result on from 350 ms, as before. A miss is unchanged.
+- Three cuts done: the coloured rays take the place of the warm glow instead of lying over it, so the dearest frame
+  is 5.1 screens of paint (before: 5.5). The first cut stays at 4.3 to 4.4.
+- With reduced motion the blade stays on the rim and only the line, the flash and the numbers are shown.
+
+## The Mega rock (`megaBands` in `geodeRenderer.ts`, `bakeWound` and `drawSpot` in `fxMega.ts`)
+- The straps hang round the belly in warm dark iron with five rivets each. The brass boss holds both and goes with the first.
+- A weak spot is a dark jagged hole: heat at the bottom only, the lamp on its lower right lip. Three pictures, each turned
+  differently, are painted while a rock waits. The brass ring (4 px on 8 px of dark) is still the clock.
+- The spots are drawn over the pips: at 320 px the lowest one used to lie half behind them.

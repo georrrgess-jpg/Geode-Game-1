@@ -562,7 +562,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     } else {
       for (const group of scene?.art ?? []) void keep(group);
       stops.push(() => scene?.art.forEach((group) => release(group)));
-      if (scene) pictures = preloadSprites(...scene.art, ...scene.warm);
+      if (scene) pictures = preloadSprites(...scene.art, ...scene.warm).then(() => scene.prepare?.());
     }
 
     // ---------- backdrop + confetti ----------

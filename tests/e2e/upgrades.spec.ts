@@ -529,3 +529,40 @@ test('from the second place on every upgrade that can be paid invites', async ({
   await expect(page.locator('.up-hammer')).toHaveClass(/can-buy/);
   await expect(page.locator('.up-hammer')).not.toHaveClass(/is-dear/);
 });
+
+for (const [width, height] of [[320, 568], [667, 375], [390, 745]] as const) {
+  test(`a Power that pays only levels later names that level on its card at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const problems = await bench(page, { hammerLevel: 222, artisanLevel: 60, claimedLevels: Array.from({ length: 59 }, (_, i) => i + 2),
+      unlockedTier: 9, selectedTier: 9, tierCracks: [0, 0, 0, 0, 0, 0, 0, 0, 0], coins: 9e14, lifetimeCoins: 9e14 });
+    const card = page.locator('.up-hammer');
+    const told = (): Promise<{ text: string; cut: boolean; high: number }> => card.locator('.up-plate').evaluate((plate) => {
+      const vals = plate.querySelector<HTMLElement>('.up-vals')!;
+      const box = plate.getBoundingClientRect();
+      const parts = [...vals.children].map((c) => c.getBoundingClientRect()).filter((b) => b.width > 0);
+      return { text: (plate as HTMLElement).innerText.replace(/\s+/g, ' '), high: vals.getBoundingClientRect().height,
+        cut: parts.some((b) => b.left < box.left || b.right > box.right || b.top < box.top - 1 || b.bottom > box.bottom + 1) };
+    });
+    for (const level of [222, 223]) {
+      await expect(card.locator('.up-lv')).toHaveText(`Lv ${level}`);
+      await expect(card).not.toHaveClass(/is-rolling/, { timeout: 3000 });
+      const seen = await told();
+      const small = height <= 600;
+      if (level === 222) expect(seen.text).toMatch(small ? /^Lv 224: ?\d+M$/ : /At level 224/i);
+      else expect(seen.text, 'one level before, nothing needs to be named').not.toMatch(/224/);
+      expect(seen.cut, seen.text).toBe(false);
+      if (width === 320) expect(seen.high, 'one line').toBeLessThan(24);
+      if (level > 222) continue;
+      await press(page, 'upgrade-hammer');
+      await expect(card).toHaveClass(/is-rolling/);
+      const gain = await card.locator('.up-gain').evaluate((n) => {
+        const words = document.createRange();
+        words.selectNodeContents(n);
+        const [w, c] = [words.getBoundingClientRect(), n.closest('.upcard')!.getBoundingClientRect()];
+        return { text: n.textContent, cut: w.left < c.left || w.right > c.right };
+      });
+      expect(gain, 'what the tap has bought').toEqual({ text: 'More at Lv 224', cut: false });
+    }
+    expect(problems).toEqual([]);
+  });
+}

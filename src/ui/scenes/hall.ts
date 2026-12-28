@@ -30,6 +30,8 @@ export interface BigScene {
   art: string[];
   /** Pictures others use too: only fetched early. */
   warm: string[];
+  /** Everything it draws once and keeps: called when the pictures are here, before anything moves. */
+  prepare?(): void;
   sounds: ReadonlyArray<readonly [seconds: number, sound: UiSound]>;
 }
 

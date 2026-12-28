@@ -60,6 +60,8 @@ interface Counter {
 interface Toast {
   /** Where a tap on it leads. */
   go?: () => void;
+  /** Looked up at the moment it is shown, not when it is asked for. */
+  late?: () => { text: string; go?: () => void };
   key: string;
   icon: string;
   title: string;
@@ -408,7 +410,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const toasts = new Map<string, () => void>();
   let toastNode: HTMLElement | null = null;
 
-  function toast(key: string, icon: string, title: string, text: string, more: Pick<Toast, 'rich' | 'shown' | 'go'> = {}, seconds = TOAST_SECONDS): void {
+  function toast(key: string, icon: string, title: string, text: string, more: Pick<Toast, 'rich' | 'shown' | 'late'> = {}, seconds = TOAST_SECONDS): void {
     dropToasts(key);
     while (toasts.size >= 4) {
       const oldest = toasts.keys().next().value!;
@@ -439,7 +441,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   /** Announcements wait while something else has the player's attention. */
   const covered = (): boolean => benchHidden() || engine.state().tutorial < TUTORIAL_DONE;
 
-  function showToast(item: Toast): void {
+  function showToast(asked: Toast): void {
+    const item: Toast = { ...asked, ...asked.late?.() };
     toastHost.textContent = '';
     toastNode = el('span', `toast toast-${item.key.split(':')[0]}`, `${item.icon}<span class="toast-body"><small></small><b></b></span>`);
     toastNode.querySelector('small')!.textContent = item.title;
@@ -891,11 +894,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (!welcomed && sessionAge < 10) {
       welcomed = true;
       greeting = WELCOME_SECONDS;
-      // on a low stage the nest may have given its place to a dish: then the line itself is the way to the egg
-      const away = nest.node.hidden;
-      const eggs = eggsLaid === 1 ? 'your egg' : `your ${eggsLaid} eggs`;
-      toast('eggs', `<span class="toast-ico">${placeEggIcon()}</span>`, 'Welcome back!', away ? `Tap to see ${eggs}` : `${eggsLaid === 1 ? 'An egg waits' : `${eggsLaid} eggs wait`} in the nest`, {
-        ...(away ? { go: () => open('buddies', {}, false) } : {}),
+      const eggs = eggsLaid;
+      toast('eggs', `<span class="toast-ico">${placeEggIcon()}</span>`, 'Welcome back!', '', {
+        // on a low stage the nest may have given its place to a dish: then the line itself is the way to the egg
+        late: () => nest.node.hidden
+          ? { text: `Tap to see your ${eggs === 1 ? 'egg' : `${eggs} eggs`}`, go: () => open('buddies', {}, false) }
+          : { text: `${eggs === 1 ? 'An egg waits' : `${eggs} eggs wait`} in the nest` },
         // it may have to wait for the title or another line
         shown: () => { greeting = WELCOME_SECONDS; },
       }, WELCOME_SECONDS);
@@ -908,8 +912,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     // a new bench is unveiled in its own moment: until then the old one stays
     if (celebrations.oldEra !== null) view.era = celebrations.oldEra;
     fromReward = false;
-    // (the nest itself is told of a new egg further down: only then is it known whether it stands in sight)
-    if (eggsLaid && nest.full) welcomeBack();
+    // (a breath later, and once the nest has been told of the egg: only then is it known whether it stands in sight)
+    if (eggsLaid && nest.full && sessionAge > 0.2) welcomeBack();
     sessionAge += dt;
     if (!insetCache) measure();
     const s = engine.state();

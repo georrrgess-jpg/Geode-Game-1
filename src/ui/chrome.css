@@ -493,6 +493,7 @@
 .up-vals.is-long .ico { width: 9px; height: 9px; }
 .up-vals.is-longest { font-size: clamp(14px, 4.4cqw, 18px); }
 .up-vals.is-longest > span { font-size: 12px; }
+.up-vals > em { display: none; font-style: normal; font-size: 12px; white-space: nowrap; }
 .up-effect { display: block; height: max(12px, 1.1em); font-size: 11px; font-weight: 800; line-height: max(12px, 1.1em); color: #7a5338; white-space: nowrap; }
 /* chips on the waiting rock (the Buddy sheet) */
 .up-chip { width: 7px; height: 7px; margin: 0 1px; transform: rotate(45deg); border: 1.5px solid var(--ink); border-radius: 2px; background: #cbb189; }
@@ -1092,6 +1093,9 @@
   .up-vals { height: max(19px, 0.95em); font-size: clamp(16px, 5.4cqw, 20px); }
   /* the level pips stay on the details sheet, so the rock gets their room */
   .up-pips, .up-effect { display: none; }
+  /* the line that names the level is gone: the number says it itself */
+  .up-vals.is-later > em { display: inline; }
+  .up-vals.is-later > :is(span, .ico) { display: none; }
   .up-plate, .upcard.is-max .up-plate { padding-block: 0 2px; }
   /* a tall rock comes close to the word beside the chest */
   .tut-nudge b { margin-top: -5px; }
@@ -1196,6 +1200,9 @@
   .up-plate { grid-area: 2 / 2; justify-content: center; align-self: stretch; justify-self: stretch; margin: 1px 4px 1px 0; padding: 0; }
   .upcard.is-max .up-plate { padding: 0; }
   .up-effect, .up-pips { display: none; }
+  /* the line that names the level is gone: the number says it itself */
+  .up-vals.is-later > em { display: inline; }
+  .up-vals.is-later > :is(span, .ico) { display: none; }
   .up-vals { height: 20px; font-size: 17px; }
   .up-vals > span { font-size: 11px; }
   /* long numbers shrink, so what you have and what you get both stay */
@@ -1234,6 +1241,12 @@
   .nav-label { font-size: 11px; letter-spacing: -0.01em; }
   /* and only the number you would get stays */
   .up-vals > span:not(:only-child), .up-vals > .ico { display: none; }
+  .up-vals.is-later > em { display: none; }
+}
+/* where the plate is wide enough, the level it belongs to stands above it */
+@container shell (max-height: 540px) and (min-width: 640px) and (max-width: 720px) {
+  .up-vals.is-later { flex-direction: column; gap: 0; height: 26px; line-height: 13px; }
+  .up-vals.is-later > em { display: block; font-size: 11px; }
 }
 
 /* ---------- while a rock is breaking, looping decoration holds still so the frames go to the break ---------- */

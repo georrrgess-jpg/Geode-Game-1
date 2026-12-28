@@ -33,7 +33,8 @@ let slabsOf = -1;
 let plate: HTMLCanvasElement | null = null;
 let pipOff: HTMLCanvasElement | null = null;
 let pipOn: HTMLCanvasElement | null = null;
-let wound: HTMLCanvasElement | null = null;
+/** One for each spot that can be open at once, no two turned alike. */
+const wounds: HTMLCanvasElement[] = [];
 
 let up = false;
 let landed = 9;
@@ -79,31 +80,49 @@ function pip(lit: boolean): HTMLCanvasElement {
   return c;
 }
 
-/** A hole broken in the shell with the heat of the heart in it. */
-function bakeWound(): HTMLCanvasElement {
+const LIP = '#FFE2AE';
+const PIT = '#2A130C';
+/** A jagged hole broken in the shell, dark at its walls and hot at the bottom; the lamp catches its lower right lip. */
+function bakeWound(turn: number): HTMLCanvasElement {
   const px = 200;
   const c = makeCanvas(px, px);
   const g = c.getContext('2d')!;
   g.translate(px / 2, px / 2);
-  g.lineJoin = 'miter';
-  const star = (k: number, fill: string): void => {
+  g.lineJoin = 'round';
+  // no two sides alike: long flat breaks between short bites
+  const rim = [72, 60, 76, 52, 66, 80, 58, 70, 50, 74];
+  const n = rim.length;
+  const hole = (k: number, dx: number, dy: number, fill: string | CanvasGradient): void => {
     g.beginPath();
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU + ((i * 7) % 5) * 0.035;
-      // long thin splits between short bites
-      const d = (i % 2 ? 33 + ((i * 3) % 4) * 4 : 62 + ((i * 5) % 7) * 5) * (i % 2 ? k : 0.35 + 0.65 * k);
-      g.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+    for (let i = 0; i < n; i++) {
+      const a = turn + ((i + [0, 0.3, -0.1, 0.2, -0.3, 0.1, 0.35, -0.05, -0.25, 0.15][i]!) / n) * TAU;
+      const d = rim[(i + Math.round(turn * 2)) % n]!;
+      g.lineTo(Math.cos(a) * d * k + dx, Math.sin(a) * d * k + dy);
     }
     g.closePath();
     g.fillStyle = fill;
     g.fill();
   };
-  star(1.12, '#2A0E04');
-  star(0.95, '#8E2400');
-  star(0.8, '#F25A00');
-  star(0.62, '#FFA51E');
-  star(0.42, '#FFE36A');
-  star(0.22, '#FFFFFF');
+  // short splits run on into the shell
+  g.lineCap = 'round';
+  for (const [dx, style, w] of [[3, LIP, 6], [0, PIT, 7]] as const) {
+    g.strokeStyle = style;
+    g.lineWidth = w;
+    for (let i = 0; i < 4; i++) {
+      const a = turn + 0.5 + i * 1.62;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * 50 + dx, Math.sin(a) * 50 + dx);
+      g.lineTo(Math.cos(a + 0.12) * 78 + dx, Math.sin(a + 0.12) * 78 + dx);
+      g.lineTo(Math.cos(a + 0.02) * 92 + dx, Math.sin(a + 0.02) * 92 + dx);
+      g.stroke();
+    }
+  }
+  hole(1, 8, 9, LIP);
+  hole(1, 0, 0, PIT);
+  // the near wall, upper left, keeps its shade
+  const heat = g.createRadialGradient(4, 6, 0, 4, 6, 62);
+  for (const [at, colour] of [[0, '#FFFFFF'], [0.22, '#FFF0A0'], [0.5, '#FFA51E'], [0.78, '#E04A00'], [1, '#7A1E00']] as const) heat.addColorStop(at, colour);
+  hole(0.76, 5, 7, heat);
   return c;
 }
 
@@ -125,7 +144,8 @@ function bakePlate(): HTMLCanvasElement {
 
 const baker = new IdleBaker([
   () => ((plate ??= bakePlate()), (pipOff ??= pip(false)), (pipOn ??= pip(true)), true),
-  () => ((wound ??= bakeWound()), gold.bake(), glowSprite('#FFE58A'), glowSprite('#FF7A10'), puffSprite(DUST), true),
+  ...[0.2, 2.5, 4.4].map((turn, i) => () => ((wounds[i] ??= bakeWound(turn)), true)),
+  () => (gold.bake(), glowSprite('#FFE58A'), glowSprite('#FF7A10'), puffSprite(DUST), true),
   ...BONUS.map((text, i) => () => ((bonuses[i] ??= bakeWords(text, 16, true)), true)),
 ]);
 
@@ -158,28 +178,37 @@ function drawLanding(ctx: Ctx, s: Stage): void {
   ctx.globalAlpha = 1;
 }
 
-function drawSpot(ctx: Ctx, s: Stage, u: number, v: number, left: number, clock: number): void {
+function drawSpot(ctx: Ctx, s: Stage, u: number, v: number, left: number, clock: number, index: number): void {
   const { x, y, r } = s.geode;
   const age = MEGA_SPOT_TIME - left;
   const pop = calm() ? 1 : easeOutBack(clamp(age / 0.16, 0, 1));
   const px = x + u * r;
   const py = y + v * r;
   const R = Math.max(18, r * 0.24) * pop;
-  const beat = calm() ? 1 : 1 + 0.1 * Math.sin(clock * 13);
-  const g = R * 1.9 * beat;
-  ctx.globalAlpha = 0.8;
+  const beat = calm() ? 1 : 1 + 0.16 * Math.sin(clock * 13);
+  // the shell round it is in shade, so that the hole stands out on a pale rock as well
+  ctx.fillStyle = 'rgba(30,10,4,0.2)';
+  ctx.beginPath();
+  ctx.arc(px, py, R * 1.2, 0, TAU);
+  ctx.fill();
+  const wound = wounds[index % wounds.length];
+  if (wound) ctx.drawImage(wound, px - R * 1.3, py - R * 1.3, R * 2.6, R * 2.6);
+  // the heat beats inside the hole and nowhere else
+  const g = R * 0.8 * beat;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.7;
   ctx.drawImage(glowSprite('#FF7A10'), px - g, py - g, g * 2, g * 2);
+  ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
-  if (wound) ctx.drawImage(wound, px - R * 1.25 * beat, py - R * 1.25 * beat, R * 2.5 * beat, R * 2.5 * beat);
-  // the ring is the clock: it runs out as the crack closes
+  // the brass ring is the clock: it runs out as the crack closes
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#2B1A14';
-  ctx.lineWidth = 5.5;
+  ctx.strokeStyle = PIT;
+  ctx.lineWidth = 8;
   ctx.beginPath();
   ctx.arc(px, py, R * 1.2, 0, TAU);
   ctx.stroke();
-  ctx.strokeStyle = left < 0.4 ? '#FF6A2A' : '#FFE27A';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = left < 0.4 ? '#FF6A2A' : '#FFC53F';
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.arc(px, py, R * 1.2, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(left / MEGA_SPOT_TIME, 0, 1));
   ctx.stroke();
@@ -345,7 +374,9 @@ addLayer({
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
       }
-      if (view.megaSpots) for (const s of view.megaSpots) if (!s.hit && s.timeLeft > 0) drawSpot(ctx, stage, s.u, s.v, s.timeLeft, clock);
+      // (on a low stage a spot reaches down to the pips: it is the one to be seen)
+      if (!view.split) drawPips(ctx, stage, g);
+      if (view.megaSpots) for (const s of view.megaSpots) if (!s.hit && s.timeLeft > 0) drawSpot(ctx, stage, s.u, s.v, s.timeLeft, clock, s.index);
       for (const b of burst) {
         if (b.age >= 0.22) continue;
         const k = b.age / 0.22;
@@ -356,7 +387,6 @@ addLayer({
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
       }
-      if (!view.split) drawPips(ctx, stage, g);
     }
     gold.draw(ctx);
     // (while the find stands there the renderer draws it, behind the crystal)

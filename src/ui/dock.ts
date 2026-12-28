@@ -276,7 +276,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
         card.pic.replaceChildren(pic.includes('+') ? malletPicture(t.level, 'up-img') : spriteImg(pic, 'up-img', UPGRADE_LOOK[kind].icon()));
       }
       const beyond = maxed ? after(kind, limit.rankCap ? limit.nextCapLevel : null) : '';
-      const sig = `${card.full}|${beyond}|${star && engine.fortuneStars().stars}|${t.level}|${t.now}|${t.next}|${price}|${can}|${dear(kind)}|${limit.cap}|${limit.nextCapLevel}`;
+      const sig = `${card.full}|${beyond}|${star && engine.fortuneStars().stars}|${t.level}|${t.now}|${t.next}|${t.later}|${price}|${can}|${dear(kind)}|${limit.cap}|${limit.nextCapLevel}`;
       if (sig === card.cache) continue;
       card.cache = sig;
       setClass(card.node, 'can-buy', can && !dear(kind));
@@ -288,7 +288,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       setClass(card.node, 'is-star', star);
       setText(card.effect, star ? `${have} of ${most} stars` : t.effect);
       // what you have, small; what the next coin buys, big
-      card.vals.innerHTML = t.next === null ? `<b>${t.now}</b>` : `<span>${t.now}</span>${toIcon('to')}<b>${t.next}</b>`;
+      card.vals.innerHTML = t.next === null ? `<b>${t.now}</b>` : `${t.later ? `<em>Lv ${t.later}:</em>` : ''}<span>${t.now}</span>${toIcon('to')}<b>${t.next}</b>`;
+      setClass(card.vals, 'is-later', !!t.later);
       const wide = t.now.length + (t.next?.length ?? 0);
       setClass(card.vals, 'is-long', wide > 7);
       // both numbers stay whole inside the card, down to 12 px
