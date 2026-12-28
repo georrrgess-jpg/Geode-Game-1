@@ -31,12 +31,12 @@ export function malletPicture(level: number, cls: string): HTMLCanvasElement {
         c.scale(SIDE / 160, SIDE / 160);
         c.translate(80, 54);
         dressMallet(c, 0.6, level);
-        made.set(key, img);
+        if (sprite('hammer/wood-dress')) made.set(key, img);
       } else drawHammerPreview(c, 'wood', SIDE / 2, SIDE / 2, SIDE, 0);
     }
     node.getContext('2d')?.drawImage(img, 0, 0);
   };
-  if (sprite('hammer/wood')) put();
+  if (sprite('hammer/wood') && sprite('hammer/wood-dress')) put();
   else void preloadSprites('hammer/wood').then(put, put);
   return node;
 }
