@@ -243,3 +243,48 @@ test('a save is loaded even where the browser keeps nothing', async ({ page }) =
   expect(await page.evaluate(() => { const g = window.__GEODE_DEBUG__!; return [g.artisanLevel, g.totalCracks, g.tier]; }))
     .toEqual([next.artisanLevel, next.totalCracks, next.selectedTier]);
 });
+
+for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as const) {
+  test(`a new cabinet shows a door for each place to come at ${w}x${h}`, async ({ page }) => {
+    await start(page, 0, w, h);
+    await page.evaluate((key) => {
+      const s = JSON.parse(localStorage.getItem(key)!) as SaveState;
+      sessionStorage.setItem('next', JSON.stringify({ ...s, unlockedTier: 1, selectedTier: 1, discovered: {}, shelfClaimed: [] }));
+    }, SAVE_KEY);
+    await page.addInitScript((key) => {
+      const next = sessionStorage.getItem('next');
+      if (next) localStorage.setItem(key, next);
+      sessionStorage.removeItem('next');
+    }, SAVE_KEY);
+    await page.reload();
+    await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+    await page.waitForTimeout(700);
+    await tap(page, 'shelf-btn', 700);
+    await expect(page.locator('.cb-row')).toHaveCount(2);
+    await expect(page.locator('.cb-door')).toHaveCount(7);
+    await page.locator('.cb-door').last().scrollIntoViewIfNeeded();
+    expect(await faults(page, '.sheet-shelf')).toEqual([]);
+  });
+}
+
+test('a page drops away in under a fifth of a second and the bench counts a tap at once', async ({ page }) => {
+  await start(page, 3, 390, 745);
+  await tap(page, 'shelf-btn', 700);
+  const seen = await page.evaluate(() => new Promise<{ hit: boolean; low: number; gone: number }>((done) => {
+    document.querySelector<HTMLElement>('[data-testid="drawer-close"]')!.click();
+    const from = performance.now();
+    const wrap = document.querySelector<HTMLElement>('.drawer-layer.closing')!;
+    const hit = !document.elementFromPoint(195, 350)?.closest('.drawer-layer');
+    const sheet = wrap.querySelector('.sheet')!;
+    let low = 0;
+    const look = (): void => {
+      if (!wrap.isConnected) return done({ hit, low, gone: performance.now() - from });
+      low = Math.max(low, new DOMMatrix(getComputedStyle(sheet).transform).m42);
+      requestAnimationFrame(look);
+    };
+    look();
+  }));
+  expect(seen.hit).toBe(true);
+  expect(seen.low).toBeGreaterThan(10);
+  expect(seen.gone).toBeLessThan(400);
+});

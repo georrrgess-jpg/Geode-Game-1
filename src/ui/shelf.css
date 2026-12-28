@@ -102,6 +102,27 @@
 .cb-seat.is-landing { z-index: 5; }
 .cb-tongs { position: absolute; z-index: 6; width: 64px; height: 110px; margin: -112px 0 0 -32px; background: var(--cb-tongs, none) center / contain no-repeat; pointer-events: none; }
 
+/* ---------------------------------------------------------------- places to come: closed doors of the same cabinet */
+#hud .cb-doors { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.cb-door {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: calc((100% - 20px) / 3);
+  height: 108px;
+  padding: 8px 4px 0;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(50, 20, 6, 0.2), rgba(30, 10, 2, 0.55)), var(--kit-img-wood, none) center / 256px 128px, #7a4420;
+  box-shadow: inset 0 1.5px 0 rgba(255, 214, 158, 0.4), inset 0 0 0 3px rgba(40, 16, 4, 0.35), 0 0 0 1.5px var(--line), 0 4px 7px rgba(20, 8, 2, 0.5);
+  contain: layout style;
+}
+.cb-pane { position: relative; flex: none; width: 58px; height: 62px; overflow: hidden; border-radius: 29px 29px 5px 5px; background: radial-gradient(80% 70% at 50% 30%, #0f5a58, #06302f 80%); box-shadow: inset 0 5px 9px rgba(0, 0, 0, 0.65), 0 0 0 2px #b98a3e, 0 0 0 3.5px var(--line); }
+.cb-pane .cb-pic { bottom: 4px; width: 50px; height: 50px; margin-left: -25px; }
+.cb-door b { display: grid; flex: 1; place-items: center; color: var(--cream); font-family: var(--display); font-size: 12px; font-weight: 400; line-height: 1.1; text-align: center; text-wrap: balance; text-shadow: 0 1px 2px rgba(20, 8, 2, 0.9); }
+/* its knob */
+.cb-door::after { content: ''; position: absolute; right: 7px; top: 46px; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3c0, #e0a53a 55%, #7a4a10); box-shadow: 0 0 0 1px var(--line), 0 2px 2px rgba(0, 0, 0, 0.5); }
+
 .cb-fold { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 8px 0; color: var(--cream); font-size: var(--t13); font-weight: 800; line-height: 1.25; text-align: center; }
 .cb-fold b { font-family: var(--display); font-size: var(--t16); font-weight: 400; }
 #hud .cb-claim { display: flex; width: 100%; max-width: 380px; margin: 0 auto; }
@@ -117,6 +138,7 @@
   .sheet-shelf .sheet-body { padding-inline: 16px; }
   .cb-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
   #hud .cb-wanted { max-width: 420px; }
+  .cb-door { width: 98px; }
 }
 
 /* ---------------------------------------------------------------- the card */

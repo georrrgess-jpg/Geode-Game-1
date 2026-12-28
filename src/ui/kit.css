@@ -494,16 +494,18 @@
 
 /* one way in (kit.ts: slideIn) and one way out */
 .drawer-layer.closing { pointer-events: none; }
-.drawer-layer.closing .scrim { animation: fade-out 0.16s both; }
-.drawer-layer.closing .sheet { animation: kit-sheet-out 0.16s cubic-bezier(0.4, 0, 0.9, 0.6) both; }
+.drawer-layer.closing .scrim { animation: fade-out 0.19s both; }
+/* the way in, backwards: a hair up, then it drops away, whole at first and gone before it is far */
+.drawer-layer.closing .sheet, .vault-screen.leaving, .dg-screen.leaving { animation: kit-sheet-out 0.19s linear both; }
 @keyframes kit-sheet-out {
-  from { transform: translateY(var(--dy, 0px)); }
-  to { transform: translateY(calc(var(--dy, 0px) + 24px)); opacity: 0; }
+  from { transform: translateY(var(--dy, 0px)); opacity: 1; animation-timing-function: ease-out; }
+  22% { transform: translateY(calc(var(--dy, 0px) - 3px)); opacity: 1; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  to { transform: translateY(calc(var(--dy, 0px) + 84px)); opacity: 0; }
 }
 /* calm mode: no travel, a short fade */
 @media (prefers-reduced-motion: reduce) {
   #hud .drawer-layer .sheet { animation: fade 0.12s both; animation-duration: 0.12s !important; }
-  #hud .drawer-layer.closing .sheet { animation: fade-out 0.12s both; animation-duration: 0.12s !important; }
+  #hud .drawer-layer.closing .sheet, #hud .vault-screen.leaving, .vault-screen.leaving { animation: fade-out 0.12s both; animation-duration: 0.12s !important; }
 }
 @container shell (max-height: 599px) {
   .sheet { --head: 48px; }
