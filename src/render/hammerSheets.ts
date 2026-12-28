@@ -15,15 +15,33 @@ export interface HammerSheet {
   w: 384;
   h: 512;
   rest: 8;
+  /** What forging adds; null for the looks of the trusty hammer, which cannot be forged. */
+  forge: ForgeSheet | null;
 }
 
-/** Hammers with a turntable. The others show their still. */
-const TURNED: readonly string[] = ['wood', 'iron', 'brass', 'gold', 'plasma'];
-
-export function hammerSheet(id: string): HammerSheet | null {
-  if (!TURNED.includes(id)) return null;
-  return { pack: `hammer-${id}`, picture: `hammer/${id}_turn`, cols: 4, rows: 4, w: 384, h: 512, rest: 8 };
+/**
+ * The parts of forge steps I, II and III (art/hammers_special.py): three cells side by side, each the size and
+ * place of the bench picture, drawn over it one after the other. They are seen at rest only, so in the
+ * shop fade them out while the hammer turns away from frame `rest`: a cell covers the middle square of the
+ * 160 units a frame is high, so on a frame drawn `tall` high it is `tall` wide and `tall` high about the same middle.
+ */
+export interface ForgeSheet {
+  sheet: string;
+  cells: 3;
+  /** Edge of one cell in the picture. */
+  size: 448;
 }
+
+/** Hammers with a turntable. */
+const TRUSTY: readonly string[] = ['wood', 'iron', 'brass', 'gold', 'plasma'];
+const SPECIAL: readonly string[] = ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic', 'drill', 'ember', 'starfall'];
+
+const SHEETS = new Map<string, HammerSheet>([...TRUSTY, ...SPECIAL].map((id) => [id, {
+  pack: `hammer-${id}`, picture: `hammer/${id}_turn`, cols: 4, rows: 4, w: 384, h: 512, rest: 8,
+  forge: SPECIAL.includes(id) ? { sheet: `hammer/${id}_forge`, cells: 3, size: 448 } : null,
+}]));
+
+export const hammerSheet = (id: string): HammerSheet | null => SHEETS.get(id) ?? null;
 
 /** The foot of the haft in a frame or a still, as a share of its height. Always in the middle across. */
 export const FOOT = 0.919;

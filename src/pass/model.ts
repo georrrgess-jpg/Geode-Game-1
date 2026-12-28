@@ -7,7 +7,7 @@ import {
   daysLeftOn, isBig, PASS_LEVELS, PASS_MAX_LEVEL, PASS_OPEN_LEVEL, PASS_XP_MAX, passRewards, QUEST_XP, questById, questsFor,
   seasonOf, XP, XP_PER_LEVEL,
 } from './data';
-import type { PassController, PassSave, PassSystem } from './types';
+import type { PassController, PassSave, PassSystem, QuestState } from './types';
 
 /** A day dated further ahead than this was written by a wrong device clock. */
 const CLOCK_SLACK_MS = 2 * 86_400_000;
@@ -72,15 +72,30 @@ export function createPass(deps: PassDeps): PassModel {
     const def = questById(q.id);
     if (!def || q.claimed || !(n > 0)) return;
     q.progress = Math.min(def.target, best ? Math.max(q.progress, n) : q.progress + n);
-    if (q.progress < def.target) return;
-    q.claimed = true;
-    gain(QUEST_XP[i] ?? 0);
+    // the last step is worth keeping at once: its stamps wait to be collected
+    if (q.progress >= def.target) deps.save();
   }
+
+  const ready = (q: QuestState): boolean => !q.claimed && q.progress >= (questById(q.id)?.target ?? Infinity);
+
+  function collect(id: string): number {
+    const { daily } = deps.data();
+    const i = daily.findIndex((q) => q.id === id);
+    if (!deps.open() || i < 0 || !ready(daily[i]!)) return 0;
+    daily[i]!.claimed = true;
+    const stamps = QUEST_XP[i] ?? 0;
+    gain(stamps);
+    return stamps;
+  }
+
+  /** Nobody loses a finished task because the day ended first. */
+  const collectAll = (): void => deps.data().daily.forEach((q) => void collect(q.id));
 
   function drawToday(day: string): void {
     const s = deps.data();
     const old = s.day !== '' && day <= s.day && Date.parse(s.day) - Date.parse(day) <= CLOCK_SLACK_MS;
     if (old && s.daily.length === QUEST_XP.length) return;
+    collectAll();
     s.day = day;
     s.daily = questsFor(day, deps.has).map((q) => ({ id: q.id, progress: 0, claimed: false }));
   }
@@ -91,6 +106,7 @@ export function createPass(deps: PassDeps): PassModel {
     const s = deps.data();
     const season = seasonOf(day);
     if (s.season >= 0 && season > s.season) {
+      collectAll();
       const owed = mergePrizes(waitingLevels().flatMap((l) => passRewards(l)));
       [s.season, s.xp, s.claimed] = [season, 0, []];
       if (owed.length) paid = deps.pay(0, owed);
@@ -119,6 +135,7 @@ export function createPass(deps: PassDeps): PassModel {
     hear,
     sync,
     waiting,
+    collect,
     boss() {
       if (!deps.open()) return;
       deps.data().daily.forEach((q, i) => q.id === 'boss' && push(i, 1, false));
@@ -166,7 +183,7 @@ export function createPass(deps: PassDeps): PassModel {
         extra,
         quests: s.daily.flatMap((q, i) => {
           const def = questById(q.id);
-          return def ? [{ id: q.id, title: def.title, progress: Math.min(q.progress, def.target), target: def.target, xp: QUEST_XP[i] ?? 0, done: q.claimed }] : [];
+          return def ? [{ id: q.id, title: def.title, progress: Math.min(q.progress, def.target), target: def.target, xp: QUEST_XP[i] ?? 0, ready: ready(q), done: q.claimed }] : [];
         }),
         paid,
       };

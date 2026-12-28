@@ -1,5 +1,9 @@
+import { buddyModule } from '../src/buddy/cast';
+import { BUDDIES } from '../src/buddy/roster';
+import { sanitiseBuddies } from '../src/buddy/save';
 import { describe, expect, it } from 'vitest';
 import * as B from '../src/game/balance';
+import { reachOf, standOn } from '../src/ui/hatchShow';
 import { createFives, FIVE_EVERY, FIVE_TIME, FIVE_WAIT, FRIEND_GEMS, FRIEND_STEPS } from '../src/game/buddies';
 import { crack, setup, type Harness } from './harness';
 
@@ -87,5 +91,35 @@ describe('a high five in play', () => {
   it('loads an old save, which knows nothing of it, with none', () => {
     const old = setup({ chiselLevel: 7, highFives: undefined });
     expect(old.engine.state()).toMatchObject({ chiselLevel: 7, highFives: 0 });
+  });
+});
+
+describe('the bench of an older save', () => {
+  it('keeps as many friends as stood on it, the newest first', () => {
+    const bench = (level: number): (string | null)[] => {
+      const { lead, helpers } = sanitiseBuddies(undefined, level);
+      return [lead, ...helpers];
+    };
+    expect(bench(0)).toEqual([null]);
+    expect(bench(5)).toEqual(['sprocket']);
+    expect(bench(8)).toEqual(['sprocket', 'pip']);
+    expect(bench(11)).toEqual(['golem', 'sprocket']);
+    expect(bench(22)).toEqual(['automaton', 'sprite', 'golem']);
+  });
+});
+
+describe('an egg opens on the big screen', () => {
+  it.each(BUDDIES.filter((b) => buddyModule(b.id)).map((b) => b.id))('%s keeps both arms inside the picture while cheering', (id) => {
+    const m = buddyModule(id)!;
+    const { held, swing, up } = reachOf(m);
+    for (const [w, h] of [[180, 180], [310, 310], [377, 377], [471, 471]] as const) {
+      const { y, k } = standOn(m, w, h);
+      // 1.05: the top of the pop
+      expect(held * k * 1.05 * 2).toBeLessThanOrEqual(w * 0.86 + 1e-6);
+      expect(swing * k * 2).toBeLessThan(w);
+      expect(y - up * k * 1.05).toBeGreaterThanOrEqual(h * 0.05);
+      // and no buddy is a toy on its plinth
+      expect(up * k).toBeGreaterThan(h * 0.4);
+    }
   });
 });

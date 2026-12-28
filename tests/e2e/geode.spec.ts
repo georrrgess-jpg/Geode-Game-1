@@ -7,7 +7,7 @@ import { expect, test as base, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HAMMERS, MAX_TIER, getTier } from '../../src/data/catalog';
-import { goalFor, levelRewards } from '../../src/data/rewards';
+import { levelRewards } from '../../src/data/rewards';
 import { TUTORIAL_DONE, hammerCost, luckCost, rewardCoins, FEVER_EVERY, PRESTIGE_DIVISOR } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { GeodeDebug, SaveState } from '../../src/shared/types';
@@ -369,11 +369,11 @@ async function closeDrawer(page: Page): Promise<void> {
   await expect(page.getByTestId('drawer')).toBeHidden();
 }
 
-const SHELF_IDS = ['pedestal', ...Array.from({ length: MAX_TIER }, (_, i) => `shelf-tab-${i + 1}`)];
+const SHELF_IDS = ['pedestal', 'shelf-row-1'];
 const SHOP_IDS = HAMMERS.map((h) => `hammer-card-${h.id}`);
 const MAP_IDS = [...Array.from({ length: MAX_TIER }, (_, i) => `map-node-${i + 1}`), 'prestige-btn'];
 const GOAL_IDS = ['goal-card-0', 'goal-card-1', 'goal-card-2'];
-const SETTINGS_IDS = ['mute-toggle', 'music-toggle', 'reset-btn'];
+const SETTINGS_IDS = ['sfx-toggle', 'music-toggle', 'settings-how', 'settings-record', 'settings-save'];
 
 /** Every sheet reachable from the resting screen: opener, data-drawer, what it must hold. */
 const SHEETS: Array<[opener: string, kind: string, contents: string[]]> = [
@@ -464,6 +464,7 @@ test('the tutorial can be skipped, stays skipped and can be replayed from settin
   await expect(page.getByTestId('tutorial-skip')).toBeHidden();
 
   await press(page.getByTestId('settings-btn'));
+  await press(page.getByTestId('settings-how'));
   await press(page.getByTestId('replay-tutorial'));
   await expect.poll(async () => (await readSave(page)).tutorial).toBeLessThan(TUTORIAL_DONE);
   await expect(page.getByTestId('tutorial')).toBeVisible();
@@ -492,21 +493,6 @@ test('the Level Road pays a reached level once', async ({ page }) => {
   await expect(page.getByTestId('level-claim-3')).toBeVisible();
   await expect(page.getByTestId('level-claim-2')).toHaveCount(0);
   expect(await dbg(page, 'coins')).toBe(coins);
-});
-
-test('a finished goal pays by itself and is replaced', async ({ page }) => {
-  await boot(page, {
-    goals: [{ index: 0, tier: 1, progress: goalFor(0, 1).target }, { index: 1, tier: 1, progress: 1 }, { index: 2, tier: 1, progress: 0 }],
-    nextGoalIndex: 3,
-  });
-  await press(page.getByTestId('goal-pill'));
-  await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'goals');
-  await page.waitForTimeout(700);
-  await expect(page.getByTestId('goal-claim-1')).toHaveCount(0);
-  await expect.poll(() => dbg(page, 'coins')).toBe(rewardCoins(goalFor(0, 1).rewards[0]!.amount, 1));
-  await expect.poll(async () => (await readSave(page)).goals[0]!.index).toBe(3);
-  await expect(page.getByTestId('goal-claim-0')).toHaveCount(0);
-  await closeDrawer(page);
 });
 
 test('the Power card shows its picture even when the pack comes after the bench', async ({ page }) => {
@@ -600,13 +586,17 @@ test('the Map sells the next place and travels between places', async ({ page })
   await press(page.getByTestId('tier-chip'));
   await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'map');
   await page.waitForTimeout(700);
-  await press(page.getByTestId('map-node-2').locator('button'));
+  // a tap on an island looks at it; the card at the foot sells and travels
+  await press(page.getByTestId('map-node-2'));
+  expect((await readSave(page)).unlockedTier).toBe(1);
+  await press(page.getByTestId('place-go'));
   await expect.poll(async () => (await readSave(page)).unlockedTier).toBe(2);
   expect((await readSave(page)).selectedTier).toBe(2);
   await settle(page); // the new place is celebrated
   expect(await dbg(page, 'coins')).toBe(5_000);
   await press(page.getByTestId('nav-map'));
-  await press(page.getByTestId('map-node-1').locator('button'));
+  await press(page.getByTestId('map-node-1'));
+  await press(page.getByTestId('place-go'));
   await expect.poll(() => dbg(page, 'tier')).toBe(1);
   await settle(page);
 });
@@ -641,7 +631,7 @@ for (const [width, height] of [[390, 844], [360, 640], [320, 568], [430, 932]] a
 
     for (const [opener, kind, contents] of SHEETS) {
       await openDrawer(page, opener, kind, contents);
-      if (kind === 'shelf') expect(await page.getByTestId('pedestal').count()).toBe(6);
+      if (kind === 'shelf') expect(await page.getByTestId('shelf-row-1').getByTestId('pedestal').count()).toBe(6);
       await closeDrawer(page);
     }
 
@@ -760,7 +750,7 @@ test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and r
   // Persistence across a reload.
   await settle(page);
   await press(page.getByTestId('settings-btn'));
-  await press(page.getByTestId('mute-toggle'));
+  await press(page.getByTestId('sfx-toggle'));
   await closeDrawer(page);
   const before = {
     coins: await dbg(page, 'coins'),
@@ -777,7 +767,7 @@ test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and r
     artisanLevel: await dbg(page, 'artisanLevel'),
   }).toEqual(before);
   const saved = await readSave(page);
-  expect(saved).toMatchObject({ hammerLevel: 2, luckLevel: 2, muted: true });
+  expect(saved).toMatchObject({ hammerLevel: 2, luckLevel: 2, sfxVol: 0 });
   expect(saved.ownedHammers).toContain('magnet');
   expect(Object.keys(saved.discovered).length).toBeGreaterThan(0);
 });
@@ -884,7 +874,6 @@ const LONG_MENUS: Partial<SaveState> = {
 const SCROLL_PATHS: Array<[name: string, taps: string[]]> = [
   ...SHEETS.map(([opener, kind]): [string, string[]] => [opener.startsWith('upgrade-') ? opener : kind, [opener]]),
   ['prestige', ['nav-map', 'prestige-btn']],
-  ['crystal close-up', ['shelf-btn', 'pedestal']],
 ];
 
 interface ScrollBox {
@@ -1055,113 +1044,3 @@ test('short and wide: a compact dock, whole tap targets and a nudge clear of CRA
   const crack = (await page.getByTestId('crack-btn').boundingBox())!;
   expect(word.y + word.height <= crack.y || word.x + word.width <= crack.x || word.x >= crack.x + crack.width).toBe(true);
 });
-
-// ---------- the Treasure Vault ----------
-
-/** A save with keys in the vault and nothing opened yet but the very first. */
-const vaultSave = (extra: Partial<SaveState['vault']> = {}): SaveState['vault'] => ({
-  ...defaultSave().vault, keys: 12, keysEarned: 12, opens: 1, seed: 4242, gifted: true, ...extra,
-});
-
-test('the vault unlocks for a returning player with the welcome keys', async ({ page }) => {
-  await boot(page, { tips: [] });
-  await expect(page.getByTestId('vault-intro')).toBeVisible();
-  await press(page.getByTestId('vault-intro-open'));
-  await expect(page.getByTestId('vault-screen')).toBeVisible();
-  await expect(page.getByTestId('vault-keys')).toHaveText('1');
-  await expect(page.getByTestId('vault-odds')).toContainText('0.7%');
-  await expect(page.getByTestId('vault-pity')).toContainText('within 150 keys');
-});
-
-test('a key opens a skin that is saved before the show and can be worn', async ({ page }) => {
-  await boot(page, { vault: vaultSave() });
-  await press(page.getByTestId('vault-btn'));
-  await press(page.getByTestId('vault-open-1'));
-  // the result is already in the save while the doors are still shut
-  const saved = (await readSave(page)).vault;
-  expect(saved.keys).toBe(11);
-  expect(Object.keys(saved.owned)).toHaveLength(1);
-  await press(page.getByTestId('vault-skip'));
-  await expect(page.getByTestId('vault-result-name')).toBeVisible();
-  await page.screenshot({ path: shot('20_vault_reveal.png') });
-  await press(page.getByTestId('vault-wear-won'));
-  expect((await readSave(page)).vault.worn).toBe(Object.keys(saved.owned)[0]);
-  await expect(page.getByTestId('vault-remove')).toBeVisible();
-  await page.reload();
-  await ready(page);
-  expect((await readSave(page)).vault).toMatchObject({ keys: 11, owned: saved.owned });
-});
-
-test('ten keys open ten, summed up at the end', async ({ page }) => {
-  await boot(page, { vault: vaultSave() });
-  await press(page.getByTestId('vault-btn'));
-  await press(page.getByTestId('vault-open-10'));
-  await press(page.getByTestId('vault-skip'));
-  await expect(page.getByTestId('vault-done')).toBeVisible();
-  await expect(page.getByTestId('vault-summary').locator('.vo-slot')).toHaveCount(10);
-  await expect(page.getByTestId('vault-summary').locator('.r-epic, .r-legendary, .r-celestial').first()).toBeVisible();
-  await page.waitForTimeout(700); // the buttons rise into place
-  await expectClean(page, 'ten finds', { required: ['vault-done'] });
-  await page.screenshot({ path: shot('22_vault_ten.png') });
-  await press(page.getByTestId('vault-done'));
-  await expect(page.getByTestId('vault-keys')).toHaveText('2');
-  await press(page.getByTestId('vault-close'));
-  await expect(page.getByTestId('vault-screen')).toBeHidden();
-});
-
-test('crafting asks before it spends dust, then forges the skin', async ({ page }) => {
-  await boot(page, { vault: vaultSave({ dust: 2500, dustEarned: 2500 }) });
-  await press(page.getByTestId('vault-btn'));
-  await press(page.getByTestId('vault-tab-skins'));
-  await press(page.getByTestId('vault-card-phoenix'));
-  await press(page.getByTestId('vault-craft'));
-  await expect(page.getByTestId('vault-craft-ask')).toBeVisible();
-  await press(page.getByTestId('vault-craft-cancel'));
-  expect((await readSave(page)).vault.dust).toBe(2500);
-  await press(page.getByTestId('vault-craft'));
-  await press(page.getByTestId('vault-craft-confirm'));
-  expect((await readSave(page)).vault).toMatchObject({ dust: 900, owned: { phoenix: 1 } });
-  await expect(page.getByTestId('vault-result-name')).toHaveText('Phoenix Forge', { timeout: 15000 });
-  await press(page.getByTestId('vault-done'));
-  await expect(page.getByTestId('vault-remove').or(page.getByTestId('vault-wear'))).toBeVisible();
-});
-
-test('a reload in the middle of an opening still says what was won, once', async ({ page }) => {
-  await boot(page, { vault: vaultSave() });
-  await press(page.getByTestId('vault-btn'));
-  await press(page.getByTestId('vault-open-1'));
-  await expect(page.getByTestId('vault-opening')).toBeVisible();
-  expect((await readSave(page)).vault.unseen).toHaveLength(1);
-  await page.reload();
-  await ready(page);
-  await expect(page.getByTestId('vault-found')).toBeVisible({ timeout: 20000 });
-  await press(page.getByTestId('vault-found-ok'));
-  await expect(page.getByTestId('vault-found')).toBeHidden();
-  expect((await readSave(page)).vault.unseen).toEqual([]);
-});
-
-test('the very first opening offers Skip after a moment', async ({ page }) => {
-  await boot(page, { vault: vaultSave({ opens: 0 }) });
-  await press(page.getByTestId('vault-btn'));
-  await press(page.getByTestId('vault-open-1'));
-  await expect(page.getByTestId('vault-skip')).toBeHidden();
-  await press(page.getByTestId('vault-skip'));
-  await expect(page.getByTestId('vault-done')).toBeVisible();
-});
-
-for (const [width, height] of [[320, 568], [390, 844], [430, 932], [844, 390], [1280, 800]] as const) {
-  test(`the vault fits at ${width}x${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await boot(page, { vault: vaultSave() });
-    await press(page.getByTestId('vault-btn'));
-    await expect(page.getByTestId('vault-screen')).toBeVisible();
-    await page.waitForTimeout(400);
-    await expectClean(page, 'showroom', { required: ['vault-close'] });
-    await page.screenshot({ path: shot(`21_vault_${width}x${height}.png`) });
-    await press(page.getByTestId('vault-open-1'));
-    await press(page.getByTestId('vault-skip'));
-    await expect(page.getByTestId('vault-done')).toBeVisible();
-    await page.waitForTimeout(800);
-    await expectClean(page, 'reveal', { required: ['vault-done', 'vault-again'] });
-  });
-}

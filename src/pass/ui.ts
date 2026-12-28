@@ -1,291 +1,365 @@
 /**
- * The expedition pass on the Goals screen: the track of level prizes, today's three quests, and the word
- * on the goal bar when a prize waits. Rules: model.ts. Styles: pass.css.
+ * The pass: a stamp card on the second tab of Goals. A shelf of prizes slides sideways and snaps; the one in the
+ * middle is explained below it, and one button takes everything that is ready. Rules: model.ts. Styles: pass.css.
  */
 import type { Reward } from '../shared/types';
 import { TUTORIAL_DONE } from '../game/balance';
+import { rewardLabel } from '../data/rewards';
+import { skinById } from '../vault/catalog';
 import { spriteUrl } from '../render/sprites';
-import { animate, burst, button, centreIn, el, floatLabel, flyIcons, pop, type UiContext } from '../ui/dom';
+import { spriteImg } from '../ui/art';
+import { animate, burst, button, centreIn, el, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
 import type { SheetContext } from '../ui/drawers';
 import {
-  checkIcon, chestIcon, crystalsIcon, flameIcon, gemIcon, geodeIcon, goalsIcon, hammersIcon, lanternIcon, mapIcon, starIcon,
-  streakIcon, trophyIcon,
+  checkIcon, chestIcon, crystalsIcon, flameIcon, geodeIcon, goalsIcon, hammersIcon, lanternIcon, mapIcon, starIcon, streakIcon,
+  trophyIcon,
 } from '../ui/icons';
-import { bar, divider, medal } from '../ui/kit';
+import { button as kitButton } from '../ui/kit';
 import { RANK, urgent, type UrgentEntry } from '../ui/objective';
 import { rewardTile } from '../ui/text';
-import { PASS_LEVELS, passRewards, XP, XP_PER_LEVEL } from './data';
-import { mergePrizes } from './model';
-import type { PassLevel, PassQuest, PassView } from './types';
+import { isBig, PASS_LEVELS, PASS_MAX_LEVEL, passRewards, QUEST_XP, seasonName, XP } from './data';
+import type { PassTileState, PassView } from './types';
 import './pass.css';
 
-/** The pass's own sign, an explorer's compass, so its xp is never taken for the artisan's. */
-export const compassIcon = (cls = ''): string => `<svg class="ico ${cls}" viewBox="0 0 48 48" aria-hidden="true">
-<defs><linearGradient id="ps-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ffc53a"/><stop offset="1" stop-color="#b0640c"/></linearGradient>
-<radialGradient id="ps-face" cx=".4" cy=".3" r=".85"><stop offset="0" stop-color="#7ff5e2"/><stop offset=".55" stop-color="#1a9c94"/><stop offset="1" stop-color="#07444c"/></radialGradient></defs>
-<circle cx="24" cy="24" r="22" fill="url(#ps-rim)" stroke="#2e160b" stroke-width="2"/>
-<circle cx="24" cy="24" r="16.5" fill="url(#ps-face)" stroke="#6d3c0c" stroke-width="1.6"/>
-<path d="M24 9.5v4M24 34.5v4M9.5 24h4M34.5 24h4" stroke="#fff4dc" stroke-width="2" stroke-linecap="round"/>
-<g transform="rotate(38 24 24)"><path d="M24 9.5 29 24h-5z" fill="#ff7a52"/><path d="M24 9.5 19 24h5z" fill="#e2332b"/><path d="M24 38.500 29 24h-5z" fill="#d9c9a8"/><path d="M24 38.500 19 24h5z" fill="#fffaea"/></g>
-<circle cx="24" cy="24" r="3" fill="#ffd45a" stroke="#6d3c0c" stroke-width="1.2"/>
-<path d="M12 19a13.500 13.500 0 0 1 17-8c-6 0-12 3-17 8z" fill="#fff" opacity=".55"/></svg>`;
-
-const moleIcon = (): string => {
-  const url = spriteUrl('critter/mole-0');
-  return url ? `<img class="ico" alt="" src="${url}">` : geodeIcon();
+/** A stamp of the pass: the rendered one, or a drawn one until there is a picture. */
+export const stampIcon = (cls = ''): string => {
+  const url = spriteUrl('icon/stamp');
+  if (url) return `<svg class="ico ico-art ${cls}" viewBox="0 0 48 48" aria-hidden="true"><image href="${url}" width="48" height="48"/></svg>`;
+  return `<svg class="ico ${cls}" viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(-7 24 24)">
+<path d="M9 5.500a3 3 0 0 0 5 0h2.500a3 3 0 0 0 5 0h5a3 3 0 0 0 5 0H34a3 3 0 0 0 5 0h2.500V9a3 3 0 0 0 0 5v3a3 3 0 0 0 0 5v4a3 3 0 0 0 0 5v3a3 3 0 0 0 0 5v3.500H39a3 3 0 0 0-5 0h-2.500a3 3 0 0 0-5 0h-5a3 3 0 0 0-5 0H14a3 3 0 0 0-5 0H6.500V39a3 3 0 0 0 0-5v-3a3 3 0 0 0 0-5v-4a3 3 0 0 0 0-5v-3a3 3 0 0 0 0-5V5.500z" fill="#fff4dc" stroke="#2a130c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="11" y="10" width="26" height="28" rx="2.500" fill="#12857d"/><path d="M11 12.500A2.500 2.500 0 0 1 13.500 10h21a2.500 2.500 0 0 1 2.500 2.500V20c-8 1-17 4-26 9z" fill="#2cc4b0"/>
+<path d="M11 34l8.500-11 6 7 4-4.500L37 34v1.500a2.500 2.500 0 0 1-2.500 2.500h-21a2.500 2.500 0 0 1-2.500-2.500z" fill="#0a4f52"/><path d="M19.500 23l3.300 3.900-3.600 1.600-3-1.100z" fill="#fff4dc"/>
+<circle cx="29.500" cy="17.500" r="4" fill="#ffc53f" stroke="#a8620c" stroke-width="1.200"/></g></svg>`;
 };
 
-const QUEST_ICON: Record<string, () => string> = {
-  perfects: goalsIcon, jackpots: () => starIcon(), rares: crystalsIcon, chest: chestIcon, streak: streakIcon, frenzy: flameIcon,
-  megas: geodeIcon, recuts: crystalsIcon, spots: hammersIcon, epics: crystalsIcon, mole: moleIcon, titan: trophyIcon, boss: lanternIcon,
+const picture = (name: string, otherwise: () => string) => (): string => {
+  const url = spriteUrl(name);
+  return url ? `<img class="ico" alt="" draggable="false" src="${url}">` : otherwise();
 };
 
-const WAYS: ReadonlyArray<{ icon: () => string; name: string; xp: number }> = [
-  { icon: goalsIcon, name: 'Goal', xp: XP.goal },
-  { icon: lanternIcon, name: 'Dig boss', xp: XP.boss },
-  { icon: mapIcon, name: 'New place', xp: XP.place },
-  { icon: trophyIcon, name: 'Titan rank', xp: XP.titan },
+/** What each task of the day asks for, as a picture. */
+export const TASK_ICON: Record<string, () => string> = {
+  perfects: goalsIcon, jackpots: () => starIcon(), rares: picture('geode/1-rare', geodeIcon), chest: chestIcon, streak: streakIcon,
+  frenzy: flameIcon, megas: picture('geode/1-golden', geodeIcon), recuts: crystalsIcon, spots: hammersIcon, epics: crystalsIcon,
+  mole: picture('critter/mole-0', geodeIcon), titan: trophyIcon, boss: lanternIcon,
+};
+
+const WAYS: ReadonlyArray<{ icon: () => string; name: string; xp: string }> = [
+  { icon: goalsIcon, name: 'A goal', xp: `+${XP.goal}` },
+  { icon: () => stampIcon(), name: 'A task of today', xp: `+${QUEST_XP[0]} to ${QUEST_XP[2]}` },
+  { icon: mapIcon, name: 'A new place', xp: `+${XP.place}` },
+  { icon: trophyIcon, name: 'A Titan medal', xp: `+${XP.titan}` },
+  { icon: lanternIcon, name: 'A Deep Dig boss', xp: `+${XP.boss}` },
 ];
 
-const COLORS = ['#FFD23F', '#FFF4DC', '#B79CFF', '#7CF29C'];
+/** What a prize is good for, in one line. */
+function use(r: Reward): string {
+  switch (r.kind) {
+    case 'coins': return 'Buy upgrades and new places';
+    case 'gems': return 'Buy hammers and forge them';
+    case 'keys': return r.amount === 1 ? 'Opens a skin in the Vault' : 'Each opens a skin in the Vault';
+    case 'chest': return 'Coins, gems and a surprise inside';
+    case 'boost': return `Double coins for ${r.amount} rocks`;
+    case 'fever': return 'Gold Fever starts at once';
+    case 'skin': return 'A new look for your hammer';
+    default: return rewardLabel(r);
+  }
+}
+const nameOf = (r: Reward): string => (r.kind === 'boost' ? 'Double coins' : rewardLabel(r));
 
-export interface PassPart {
-  signature(): string;
-  panel(): HTMLElement;
-  today(): HTMLElement | null;
-  /** Once the panel is in the page: bring the level in hand to the middle. */
-  settle(): void;
+/** Room a tile takes on the shelf; pass.css has the same number. */
+const STEP = 104;
+/** Tiles that exist at one time on a phone. */
+const TILES = 7;
+/** The shelf is at least this long, and goes on ten at a time for those who come further. */
+const SHELF = PASS_LEVELS + 10;
+
+interface Tile {
+  node: HTMLButtonElement;
+  level: number;
+  key: string;
 }
 
-export function passPart(ctx: SheetContext, cheer: (title: string, rewards: Reward[]) => void): PassPart {
+export interface PassPart {
+  /** The tab itself, and what stands in the foot of the page under it. */
+  node: HTMLElement;
+  foot: HTMLElement;
+  signature(): string;
+  /** Bring everything up to date. */
+  sync(): void;
+  /** A new visit to the page begins. */
+  opening(): void;
+  /** The tab is on the screen and has a size. */
+  shown(): void;
+}
+
+export function passPart(ctx: SheetContext, haul: (title: string, rewards: readonly Reward[], medal?: string) => void): PassPart {
   const { engine, sound } = ctx;
   const { pass } = engine;
-  let track: HTMLElement | null = null;
-  let at = -1; // where the track was left
-  let shownXp = -1; // what the bar said last
 
-  const tileOf = (level: number): HTMLElement | null => track?.querySelector<HTMLElement>(`[data-level="${level}"] .ps-tile`) ?? null;
+  // ---------------------------------------------------------------- the parts, made once
+  const node = el('div', 'ps-tab', '', 'pass');
+  const head = el('div', 'ps-head', `<span class="ps-case"></span>
+    <div class="ps-words"><h3></h3><p class="ps-level"></p><span class="ps-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></span><small></small></div>`);
+  const pic = spriteImg('pass/case', 'ps-pic', mapIcon());
+  // without the picture the drawn map stands there
+  pic.addEventListener('error', () => pic.replaceWith(el('span', 'ps-pic', mapIcon())), { once: true });
+  head.querySelector('.ps-case')!.appendChild(pic);
+  const help = button('ps-help', '<span>?</span>', 'pass-help', () => note(true));
+  help.setAttribute('aria-label', 'How stamps are earned');
+  head.appendChild(help);
+  const shelf = el('div', 'ps-shelf');
+  const track = el('div', 'ps-track');
+  const rail = el('ol', 'ps-rail');
+  track.appendChild(rail);
+  shelf.append(el('i', 'ps-plank'), track);
+  const chosen = el('div', 'ps-chosen', '<span class="ps-stand"><span class="ps-prize"></span></span><div><h4></h4><p></p></div>', 'pass-chosen');
+  const main = el('div', 'ps-main');
+  main.append(shelf);
+  const side = el('div', 'ps-side');
+  side.append(head, chosen);
+  node.append(side, main);
+  const foot = el('div', 'ps-foot');
 
-  /** The tile turns over in place and its prize leaves for the wallet. */
-  const celebrate = (levels: number[], from: { x: number; y: number }, got: Reward[], title: string): void => {
-    sound.ui('passClaim');
-    burst(ctx.fx, from.x, from.y, COLORS, levels.length > 1 ? 40 : 26, levels.length > 1 ? 150 : 96);
-    const wallet = ctx.root.querySelector('.sheet .wallet');
-    if (wallet && got.some((r) => r.kind === 'gems')) flyIcons(ctx.fx, from, centreIn(ctx.root, wallet), gemIcon(), 7);
-    if (title) cheer(title, got);
-    else floatLabel(ctx.fx, from.x, from.y - 34, got.map((r) => rewardTile(r, engine.state().selectedTier).label).join(', '), 'pass');
-    ctx.refresh();
-    for (const level of levels) {
-      const tile = tileOf(level);
-      if (tile) {
-        animate(tile, [
-          { transform: 'rotateY(180deg) scale(1.16)' }, { transform: 'rotateY(0deg) scale(1.08)', offset: 0.7 }, { transform: 'none' },
-        ], { duration: 460, easing: 'cubic-bezier(.3,1.3,.5,1)' });
-      }
-    }
-    ctx.find('pass-crest')?.animate?.([{ scale: 1 }, { scale: 1.16 }, { scale: 1 }], { duration: 360 });
-  };
+  const title = head.querySelector('h3')!;
+  const levelLine = head.querySelector('.ps-level')!;
+  const barNode = head.querySelector('.ps-bar')!;
+  const fill = barNode.querySelector('i')!;
+  const count = head.querySelector('small')!;
+  const chosenPic = chosen.querySelector<HTMLElement>('.ps-prize')!;
+  const chosenName = chosen.querySelector('h4')!;
+  const chosenUse = chosen.querySelector('p')!;
 
-  const claim = (step: PassLevel, node: Element): void => {
-    const from = centreIn(ctx.root, node);
-    const got = pass.claim(step.level);
-    if (got) celebrate([step.level], from, got, step.big ? `Level ${step.level} prize!` : '');
-  };
+  // ---------------------------------------------------------------- the shelf
+  let view: PassView = pass.view();
+  let claimed = new Set<number>();
+  let length = 0;
+  let middle = 0; // the level in the middle; 0 before the shelf was ever on the screen
+  let going = 0; // the level a tap is on its way to
+  let chosenKey = '';
+  let footKey = '';
+  const tiles: Tile[] = [];
 
-  const claimAll = (node: Element): void => {
-    const levels = pass.view().levels.filter((l) => l.state === 'ready').map((l) => l.level);
-    const from = centreIn(ctx.root, node);
-    const got = pass.claimAll();
-    if (got) celebrate(levels, from, got, 'All prizes claimed!');
-  };
-
-  const loot = (rewards: readonly Reward[]): string => rewards.map((r) => {
+  const stateOf = (level: number): PassTileState => (claimed.has(level) ? 'claimed' : level <= view.level ? 'ready' : 'ahead');
+  const loot = (level: number): string => passRewards(level).map((r) => {
     const t = rewardTile(r, engine.state().selectedTier);
-    return `<span class="ps-prize">${t.icon}<b>${t.short}</b></span>`;
+    return `<span>${t.icon}<b>${r.kind === 'boost' ? 'x2' : r.kind === 'keys' ? r.amount : t.short}</b></span>`;
   }).join('');
+  const say = (level: number): string => passRewards(level).map(rewardLabel).join(' and ');
 
-  const say = (rewards: readonly Reward[]): string => rewards.map((r) => rewardTile(r, engine.state().selectedTier).label).join(' and ');
-
-  /** How much of a tile's stretch of rail is gold: the rail runs from the middle of one tile to the next. */
-  const railAt = (level: number, v: PassView): number => {
-    const p = v.into / v.per;
-    if (level < v.level) return 1;
-    if (level === v.level) return 0.5 + Math.min(0.5, p);
-    if (level === v.level + 1) return v.level === 0 ? p / 2 : Math.max(0, p - 0.5);
-    return 0;
-  };
-
-  const stepNode = (step: PassLevel, v: PassView): HTMLElement => {
-    const next = step.level === v.level + 1;
-    const li = el('li', `ps-step is-${step.state}${step.big ? ' is-big' : ''}${next ? ' is-next' : ''}`);
-    li.dataset.level = String(step.level);
-    const tile = button(
-      'ps-tile',
-      `${step.big ? '<i class="ps-rays"></i>' : ''}<span class="ps-loot">${loot(step.rewards)}</span>${
-        step.state === 'ready' ? '<em class="ps-go">Claim</em>' : step.state === 'claimed' ? `<span class="ps-got">${checkIcon()}</span>` : ''}`,
-      `pass-level-${step.level}`,
-      () => {
-        if (step.state === 'ready') return claim(step, tile);
-        pop(tile, 1.06, 300);
-        sound.ui('tap');
-        const c = centreIn(ctx.root, tile);
-        floatLabel(ctx.fx, c.x, c.y - 30, step.state === 'claimed' ? 'Claimed' : say(step.rewards), 'pass');
-      },
-    );
-    tile.setAttribute('aria-label', `Level ${step.level}: ${say(step.rewards)}. ${
-      step.state === 'ready' ? 'Claim' : step.state === 'claimed' ? 'Claimed' : 'Not reached yet'}`);
-    const rail = el('span', 'ps-rail', '<i></i>');
-    rail.style.setProperty('--f', railAt(step.level, v).toFixed(3));
-    li.append(tile, rail, el('span', 'ps-node', String(step.level)));
-    return li;
-  };
-
-  /** Past the last tile the levels go on: a key with every fifth, gems with the others. */
-  const extraNode = (v: PassView): HTMLElement => {
-    const ready = v.extra > 0;
-    const { claimed } = engine.state().pass;
-    const owed: number[] = [];
-    for (let l = PASS_LEVELS + 1; l <= v.level; l++) if (!claimed.includes(l)) owed.push(l);
-    const prizes = ready ? mergePrizes(owed.flatMap((l) => passRewards(l))) : passRewards(Math.max(PASS_LEVELS, v.level) + 1);
-    const li = el('li', `ps-step is-more is-${ready ? 'ready' : 'ahead'}`);
-    const tile = button(
-      'ps-tile',
-      `<span class="ps-loot">${loot(prizes)}</span>${ready ? '<em class="ps-go">Claim</em>' : `<small>every ${XP_PER_LEVEL} xp</small>`}`,
-      'pass-level-more',
-      () => {
-        if (!ready) return void pop(tile, 1.06, 300);
-        const from = centreIn(ctx.root, tile);
-        const got = mergePrizes(owed.flatMap((l) => pass.claim(l) ?? []));
-        if (got.length) celebrate([], from, got, '');
-      },
-    );
-    const rail = el('span', 'ps-rail', '<i></i>');
-    rail.style.setProperty('--f', v.level > PASS_LEVELS ? '1' : railAt(PASS_LEVELS + 1, v).toFixed(3));
-    li.append(tile, rail, el('span', 'ps-node', `${PASS_LEVELS + 1}+`));
-    return li;
-  };
-
-  const closed = (v: PassView): HTMLElement => {
-    const level = engine.levelRoad().level;
-    const box = el('section', 'ps-panel is-closed', '', 'pass');
-    box.append(
-      el('span', 'ps-crest', compassIcon()),
-      el('div', 'ps-words', `<h3>Expedition pass</h3><small>Free prizes. Opens at level ${v.openAt}</small>`),
-      el('b', 'ps-lvl', `${Math.min(level, v.openAt)}/${v.openAt}`),
-    );
-    box.querySelector('.ps-words')!.appendChild(bar(level / v.openAt, { tone: 'gold' }).node);
-    return box;
-  };
-
-  const paidCard = (v: PassView): HTMLElement => {
-    const box = el('div', 'ps-paid', `<div><h4>Last season is over</h4><p>What you had not claimed yet is yours:</p><span class="ps-paid-list">${loot(v.paid)}</span></div>`);
-    box.appendChild(button('btn btn-gold btn-sm ps-ok', 'OK', 'pass-paid-ok', () => {
-      pass.seenPaid();
-      ctx.refresh(true);
-    }));
-    return box;
-  };
-
-  const questRow = (q: PassQuest): HTMLElement => {
-    const li = el('li', `ps-quest${q.done ? ' is-done' : ''}`, '', `pass-quest-${q.id}`);
-    const words = el('div', 'ps-qbody', `<h3>${q.title}</h3>`);
-    if (q.done) words.appendChild(el('p', '', 'Done for today'));
-    else {
-      const line = el('div', 'ps-qline');
-      line.append(bar(q.progress / q.target, { tone: 'xp' }).node, el('b', '', `${q.progress} / ${q.target}`));
-      words.appendChild(line);
+  const write = (t: Tile, level: number): void => {
+    const state = stateOf(level);
+    const key = `${level}|${state}`;
+    if (t.key === key) return;
+    const reached = t.level === level && state === 'claimed' && t.key.endsWith('ready');
+    t.key = key;
+    if (t.level !== level) {
+      t.level = level;
+      t.node.innerHTML = `<span class="ps-dish"><span class="ps-loot">${loot(level)}</span></span><span class="ps-num">${level}</span><span class="ps-tick">${checkIcon()}</span>`;
+      t.node.dataset.testid = `pass-level-${level}`;
+      setClass(t.node, 'is-big', isBig(level) || (level > PASS_LEVELS && level % 5 === 0));
+      setClass(t.node, 'is-pair', passRewards(level).length > 1);
+      rail.children[level - 1]?.appendChild(t.node);
     }
-    li.append(
-      medal((QUEST_ICON[q.id] ?? geodeIcon)(), 'md', q.done ? 'is-lit' : ''),
-      words,
-      el('span', 'ps-xp', q.done ? checkIcon() : `${compassIcon()}<b>+${q.xp}</b>`),
-    );
-    return li;
+    for (const s of ['claimed', 'ready', 'ahead'] as const) setClass(t.node, `is-${s}`, s === state);
+    t.node.setAttribute('aria-label', `Level ${level}: ${say(level)}. ${state === 'ready' ? 'Ready' : state === 'claimed' ? 'Collected' : 'Not reached yet'}`);
+    if (reached) {
+      animate(t.node.querySelector('.ps-tick')!, [{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(.9)', opacity: 1, offset: 0.7 }, { transform: 'none' }],
+        { duration: 240, easing: 'ease-in' });
+    }
+  };
+
+  /** Only the tiles around the middle exist; the others are empty places of the same width. */
+  const place = (): void => {
+    const c = Math.max(1, middle);
+    const want = Math.max(TILES, Math.ceil((track.clientWidth || 0) / STEP) + 3);
+    while (tiles.length < Math.min(want, length)) {
+      const t: Tile = { node: button('ps-tile', '', undefined, () => go(t.level)), level: 0, key: '' };
+      t.node.addEventListener('focus', () => t.node.matches(':focus-visible') && go(t.level));
+      tiles.push(t);
+    }
+    const n = tiles.length;
+    const from = Math.max(1, Math.min(length - n + 1, c - Math.floor(n / 2)));
+    const free = tiles.filter((t) => t.level < from || t.level >= from + n);
+    for (let l = from; l < from + n; l++) {
+      const t = tiles.find((x) => x.level === l) ?? free.pop();
+      if (t) write(t, l);
+      if (t) setClass(t.node, 'is-middle', l === c);
+    }
+  };
+
+  const showChosen = (): void => {
+    const level = Math.max(1, middle);
+    const key = `${level}|${engine.state().selectedTier}`;
+    if (key === chosenKey) return;
+    const fresh = chosenKey !== '';
+    chosenKey = key;
+    const list = passRewards(level);
+    const lead = list[0]!;
+    // a skin stands there itself and turns a little; anything else is its picture
+    const skin = lead.kind === 'skin' ? skinById(lead.skin ?? '') : undefined;
+    chosenPic.replaceChildren();
+    if (skin) chosenPic.appendChild(spriteImg(`skins/stills_${skin.id}`, 'ico', hammersIcon()));
+    else chosenPic.innerHTML = rewardTile(lead, engine.state().selectedTier).icon;
+    setClass(chosen, 'is-skin', !!skin);
+    setText(chosenName, list.map((r, i) => (i ? rewardLabel(r) : nameOf(r))).join(' and '));
+    setText(chosenUse, use(lead));
+    if (fresh) pop(chosenPic, 1.08, 220);
+  };
+
+  const look = (): void => {
+    if (!track.clientWidth) return;
+    const at = Math.max(1, Math.min(length, Math.round(track.scrollLeft / STEP) + 1));
+    if (going && at === going) going = 0;
+    if (at === middle) return;
+    middle = at;
+    place();
+    if (going) return;
+    sound.ui('tabTick');
+    showChosen();
+  };
+  track.addEventListener('scroll', look, { passive: true });
+  // a finger on the shelf ends the way a tap had begun
+  track.addEventListener('pointerdown', () => (going = 0), { passive: true });
+
+  const go = (level: number, at: 'smooth' | 'instant' = reducedMotion() ? 'instant' : 'smooth'): void => {
+    if (level === middle && at === 'smooth') {
+      const t = tiles.find((x) => x.level === level);
+      if (t) pop(t.node, 1.04, 240);
+      return;
+    }
+    going = at === 'smooth' ? level : 0;
+    if (at === 'instant') middle = level;
+    else sound.ui('tabTick');
+    track.scrollTo({ left: (level - 1) * STEP, behavior: at });
+    const was = middle;
+    middle = level;
+    showChosen();
+    middle = was;
+    place();
+  };
+
+  // ---------------------------------------------------------------- the card behind the "?"
+  const note = (asked: boolean): void => {
+    ctx.page.el.querySelector('.ps-note')?.remove();
+    const v = pass.view();
+    const paid = v.paid.length > 0 && !asked;
+    const box = el('div', 'ps-note', '', 'pass-note');
+    const card = el('div', 'ps-card', paid
+      ? `<h3>Last season is over</h3><p>What you had earned was paid out.</p><div class="ps-paid">${v.paid.map((r) => {
+        const t = rewardTile(r, engine.state().selectedTier);
+        return `<span>${t.icon}<b>${t.short}</b></span>`;
+      }).join('')}</div>`
+      : `<h3>How to earn stamps</h3><ul>${WAYS.map((w) => `<li>${w.icon()}<span>${w.name}</span><b>${w.xp}</b></li>`).join('')}</ul>
+        <p>${v.open ? `Ends in ${v.daysLeft} ${v.daysLeft === 1 ? 'day' : 'days'}. What you have earned is paid out then.` : `The pass opens at level ${v.openAt}.`}</p>`);
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', card.querySelector('h3')!.textContent!);
+    const done = (): void => {
+      if (paid) pass.seenPaid();
+      const out = animate(box, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' });
+      if (out) out.onfinish = () => box.remove();
+      else box.remove();
+      ctx.refresh();
+    };
+    const ok = kitButton({ kind: 'quiet', label: 'Got it', testid: paid ? 'pass-paid-ok' : 'pass-note-ok', onClick: done });
+    card.appendChild(ok);
+    box.appendChild(card);
+    box.addEventListener('click', (ev) => ev.target === box && done());
+    ctx.page.el.appendChild(box);
+    animate(box, [{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+    animate(card, [{ transform: 'translateY(24px)' }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.3,1.3,.5,1)' });
+  };
+
+  // ---------------------------------------------------------------- collecting
+  const collect = (): void => {
+    const levels = Array.from({ length: view.level }, (_, i) => i + 1).filter((l) => !claimed.has(l));
+    const got = pass.claimAll();
+    if (!got) return;
+    sound.ui('passClaim');
+    const from = centreIn(ctx.root, shelf);
+    burst(ctx.fx, from.x, from.y, ['#FFC53F', '#FFF0B4', '#2CC4B0'], levels.length > 1 ? 34 : 22, 120);
+    haul(levels.length > 1 ? `${levels.length} prizes` : `Level ${levels[0]} prize`, got);
+    ctx.refresh();
+    // on to the one the stamps are going to
+    if (view.level + 1 <= length) window.setTimeout(() => node.isConnected && !node.hidden && go(view.level + 1), 900);
+  };
+
+  const syncFoot = (): void => {
+    const waiting = pass.waiting();
+    const key = waiting ? `take ${waiting}` : view.open ? `${view.per - view.into}` : 'closed';
+    if (key === footKey) return;
+    footKey = key;
+    if (waiting) {
+      foot.replaceChildren(kitButton({ kind: 'claim', label: waiting > 1 ? `Collect all, ${waiting}` : 'Collect', testid: 'pass-claim-all', onClick: collect }));
+    } else {
+      const left = view.per - view.into;
+      foot.innerHTML = `<p>${view.open ? `${stampIcon()}<span>${left} ${left === 1 ? 'stamp' : 'stamps'} to the next prize</span>` : `<span>Opens at level ${view.openAt}</span>`}</p>`;
+    }
+  };
+
+  const sync = (): void => {
+    view = pass.view();
+    claimed = new Set(engine.state().pass.claimed);
+    setText(title, seasonName(view.season));
+    setText(levelLine, `Level ${view.level}`);
+    const share = view.into / view.per;
+    fill.style.transform = `translateX(${(share * 100 - 100).toFixed(2)}%)`;
+    barNode.setAttribute('aria-valuenow', String(Math.round(share * 100)));
+    setText(count, `${view.into} of ${view.per} stamps`);
+    if (length) place();
+    showChosen();
+    syncFoot();
+  };
+
+  const wanted = (): number => {
+    for (let l = 1; l <= view.level; l++) if (!claimed.has(l)) return l;
+    return Math.min(length, view.level + 1);
   };
 
   return {
+    node,
+    foot,
     signature() {
       const s = engine.state().pass;
-      return `${s.xp}|${s.claimed.length}|${s.season}|${s.daily.map((q) => `${q.id}${q.progress}`).join()}`;
+      return `${s.xp}|${s.claimed.length}|${s.season}|${s.daily.map((q) => `${q.id}${q.progress}${q.claimed}`).join()}`;
     },
-    panel() {
-      const v = pass.view();
-      track = null;
-      if (!v.open) return closed(v);
-      const box = el('section', 'ps-panel', '', 'pass');
-      if (v.paid.length) box.appendChild(paidCard(v));
-
-      const head = el('div', 'ps-head');
-      const words = el('div', 'ps-words', '<h3>Expedition pass</h3>');
-      const meter = el('div', 'ps-meter', `<i></i><em>${v.into} / ${v.per} xp</em>`);
-      meter.setAttribute('role', 'progressbar');
-      meter.setAttribute('aria-valuenow', String(v.into));
-      const fill = meter.querySelector('i')!;
-      const full = `scaleX(${(v.into / v.per).toFixed(3)})`;
-      fill.style.transform = full;
-      if (shownXp >= 0 && v.xp > shownXp) {
-        const old = Math.floor(shownXp / v.per) === v.level ? (shownXp % v.per) / v.per : 0;
-        animate(fill, [{ transform: `scaleX(${old})` }, { transform: full }], { duration: 600, easing: 'ease-out' });
+    sync,
+    opening() {
+      // as long as it will be for the whole visit
+      const need = Math.min(PASS_MAX_LEVEL, Math.max(SHELF, Math.ceil((pass.view().level + 5) / 10) * 10));
+      if (need !== length) {
+        length = need;
+        for (const t of tiles) [t.level, t.key] = [0, ''];
+        rail.replaceChildren(...Array.from({ length: need }, () => el('li')));
       }
-      shownXp = v.xp;
-      words.appendChild(meter);
-      head.append(
-        el('span', 'ps-crest', `${compassIcon()}<b>${v.level}</b>`, 'pass-crest'),
-        words,
-        el('span', 'ps-days', `<b>${v.daysLeft}</b><small>${v.daysLeft === 1 ? 'day' : 'days'} left</small>`),
-      );
-
-      const list = el('ol', 'ps-list');
-      for (const step of v.levels) list.appendChild(stepNode(step, v));
-      list.appendChild(extraNode(v));
-      track = el('div', 'ps-track');
-      track.appendChild(list);
-      track.addEventListener('scroll', () => (at = track?.scrollLeft ?? at), { passive: true });
-      const frame = el('div', 'ps-frame');
-      frame.appendChild(track);
-      box.append(head, frame);
-
-      const waiting = pass.waiting();
-      if (waiting > 1) {
-        const all = button('btn btn-gold can-buy ps-all', `Claim all ${waiting}`, 'pass-claim-all', () => claimAll(all));
-        box.appendChild(all);
-      } else {
-        box.appendChild(el('div', 'ps-ways', WAYS.map((w) => `<span>${w.icon()}<b>+${w.xp}</b><small>${w.name}</small></span>`).join('')));
-      }
-      return box;
+      middle = 0;
+      sync();
+      middle = 0;
+      ctx.page.el.querySelector('.ps-note')?.remove();
     },
-    today() {
-      const v = pass.view();
-      if (!v.open || !v.quests.length) return null;
-      const box = el('section', 'ps-today');
-      const left = v.quests.filter((q) => !q.done).length;
-      box.appendChild(divider(left ? 'Today' : 'Today: all done'));
-      const list = el('ol', 'ps-quests kit-stagger');
-      for (const q of v.quests) list.appendChild(questRow(q));
-      box.appendChild(list);
-      return box;
-    },
-    settle() {
-      if (!track) return;
-      if (at < 0) {
-        const goal = track.querySelector<HTMLElement>('.is-ready') ?? track.querySelector<HTMLElement>('.is-next') ?? track.querySelector<HTMLElement>('.is-more');
-        at = goal ? Math.max(0, goal.offsetLeft - (track.clientWidth - goal.offsetWidth) / 2) : 0;
-      }
-      track.scrollLeft = at;
+    shown() {
+      if (!length || !track.clientWidth) return;
+      if (!middle) {
+        const to = wanted();
+        go(to, 'instant');
+        middle = to;
+        place();
+        if (pass.view().paid.length) note(false);
+      } else track.scrollLeft = (middle - 1) * STEP;
     },
   };
 }
 
 /** A prize waiting on the pass joins the goal bar, after goals and level rewards. */
-export function installPass(ui: UiContext, openGoals: () => void): void {
+export function installPass(ui: UiContext, openPass: () => void): void {
   const { engine } = ui;
   urgent((): UrgentEntry | null => {
     if (engine.state().tutorial < TUTORIAL_DONE) return null;
     const waiting = engine.pass.waiting();
     if (!waiting) return null;
     return {
-      id: 'pass', rank: RANK.level + 5, icon: () => compassIcon(), label: 'Expedition pass',
-      text: waiting === 1 ? 'A free prize is waiting' : `${waiting} free prizes waiting`, act: 'Open', go: openGoals,
+      id: 'pass', rank: RANK.level + 5, icon: () => stampIcon(), label: 'Pass',
+      text: waiting === 1 ? 'A prize is waiting' : `${waiting} prizes are waiting`, act: 'Open', go: openPass,
     };
   });
 }

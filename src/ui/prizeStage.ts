@@ -84,6 +84,8 @@ export type Grand = 0 | 1 | 2 | 3;
 export const worthOf = (r: Reward): Grand => {
   switch (r.kind) {
     case 'hammer': case 'workshop': case 'skin': return 3;
+    case 'egg': return r.epic ? 3 : 2;
+    case 'forge': return 2;
     case 'fever': return 2;
     case 'gems': return r.amount >= 25 ? 2 : r.amount >= 5 ? 1 : 0;
     case 'chest': case 'keys': return r.amount >= 3 ? 2 : 1;

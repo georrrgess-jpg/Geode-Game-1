@@ -1,10 +1,12 @@
 /**
- * Per-hammer data for the eleven rendered hammers (art/hammers.py) and the small animated
- * flourishes laid over each sprite. Effects are drawn in head-local space: (0,0) is the head
+ * Per-hammer data for the fourteen rendered hammers (art/hammers.py, art/hammers_special.py), the parts
+ * that forging adds to nine of them, and the small animated flourishes laid over each sprite. Effects are drawn in head-local space: (0,0) is the head
  * centre, the striking face points to -x.
  */
 import type { HammerVisual } from '../shared/types';
 import { disc, glow, poly, sparkle, TAU, type Ctx } from './fxMath';
+import { hammerSheet } from './hammerSheets';
+import { sprite } from './sprites';
 
 export interface HammerDesign {
   /** Distance from the head centre to the striking face. */
@@ -171,28 +173,29 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
     },
   },
   magnet: {
-    face: 45, accent: '#3B82F6', aura: '#3B82F6', grade: 2,
+    face: 48, accent: '#4A86D8', aura: '#3B82F6', grade: 2,
     live(ctx, t) {
+      // a charge jumps from pole to pole and is gone again
       const frame = Math.floor(t * 11);
-      bolt(ctx, -19, -17, 24, -17, frame, '#5CCBFF');
-      if (frame % 3) bolt(ctx, -10, -26, 16, -26, frame + 40, '#8FE4FF');
-      glow(ctx, 8, 2, 16, '#6FD6FF', 0.25 + 0.35 * beat(t, 6));
-      // filings drawn in towards the striking face
+      if (frame % 7 < 4) bolt(ctx, -36, -10, -36, 13, frame, '#5CCBFF');
+      if (frame % 9 < 3) bolt(ctx, -27, -9, -28, 12, frame + 40, '#8FE4FF');
+      // filings drawn in towards the poles
       for (let i = 0; i < 6; i++) {
         const p = (t * 0.9 + i / 6) % 1;
         const a = Math.PI + (i - 2.5) * 0.34;
-        ember(ctx, -44 + Math.cos(a) * 30 * (1 - p), Math.sin(a) * 34 * (1 - p), 1.3, '#9FE4FF', p);
+        ember(ctx, -44 + Math.cos(a) * 30 * (1 - p), 1 + Math.sin(a) * 34 * (1 - p), 1.3, '#9FE4FF', p);
       }
+      twinkles(ctx, t, [[14, -10], [40, -12]], 8);
     },
   },
   guard: {
-    face: 50, accent: '#10B981', aura: '#10B981', grade: 2,
+    face: 51, accent: '#10B981', aura: '#10B981', grade: 2,
     under(ctx, t) {
       ctx.save();
       ctx.lineWidth = 2;
       for (let i = 0; i < 2; i++) {
         const p = (t * 0.5 + i * 0.5) % 1;
-        ctx.strokeStyle = `rgba(140,255,200,${0.6 * (1 - p)})`;
+        ctx.strokeStyle = `rgba(140,255,200,${0.5 * (1 - p)})`;
         ctx.beginPath();
         ctx.ellipse(3, -4, 40 + p * 24, 32 + p * 20, 0, 0, TAU);
         ctx.stroke();
@@ -200,52 +203,47 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
       ctx.restore();
     },
     live(ctx, t) {
-      glow(ctx, 9, 3, 16, '#4CFFB0', 0.2 + 0.3 * beat(t, 2.6));
-      rising(ctx, t, 4, ['#B8FFD8', '#FFF0A0'], 0.3, 1.3);
-      twinkles(ctx, t, [[-44, -36], [46, -36], [-46, 6]], 10, '#F4FFE8');
+      glow(ctx, 17, 3, 13, '#4CFFB0', 0.12 + 0.24 * beat(t, 2.6));
+      twinkles(ctx, t, [[-2, -26], [38, -32], [-44, -20]], 9, '#F4FFE8');
     },
   },
   fever: {
-    face: 46, accent: '#F59E0B', aura: '#FF5A14', grade: 2,
+    face: 49, accent: '#F59E0B', aura: '#FF5A14', grade: 2,
     under(ctx, t) {
-      for (let i = 0; i < 7; i++) {
-        const p = (t * 1.1 + i * 0.37) % 1;
-        const x = -36 + i * 12 + Math.sin(t * 5 + i) * 3;
-        ember(ctx, x, -14 - p * 36, 5.5 * (1 - p), i % 2 ? '#FF7A18' : '#FF3A10', 0.85 * (1 - p));
+      // sparks leave through the chimney
+      for (let i = 0; i < 6; i++) {
+        const p = (t * 0.8 + i * 0.37) % 1;
+        ember(ctx, -9 + Math.sin(t * 4 + i * 2) * 4 * p, -35 - p * 22, 3.2 * (1 - p), i % 2 ? '#FF9A2A' : '#FF5A10', 0.85 * (1 - p));
       }
     },
     live(ctx, t) {
+      // firelight behind the mica and in the door
       const flick = beat(t, 13) * 0.3 + beat(t, 5) * 0.3;
-      for (const x of [-4, 18]) glow(ctx, x, -3, 9, '#FFE070', 0.3 + flick);
-      glow(ctx, 8, 9, 16, '#FF9A20', 0.2 + flick * 0.6);
-      rising(ctx, t, 8, ['#FFB02E', '#FF6A1A', '#FFE27A'], 0.8, 1.4);
+      glow(ctx, 11, 8, 17, '#FF9A20', 0.12 + flick * 0.5);
+      glow(ctx, -41, 0, 12, '#FF7A18', 0.08 + flick * 0.4);
     },
   },
   prism: {
-    face: 48, accent: '#EC4899', aura: '#EC4899', grade: 2,
+    face: 51, accent: '#EC4899', aura: '#FFD98A', grade: 2,
     under(ctx, t) {
-      ['255,90,110', '255,184,60', '110,240,130', '80,200,255', '185,130,255'].forEach((rgb, i) => {
-        const a = t * 0.6 + (i * TAU) / 5;
-        ctx.fillStyle = `rgba(${rgb},0.34)`;
+      ['255,90,110', '255,184,60', '110,240,130', '80,200,255', '110,120,255'].forEach((rgb, i) => {
+        // the split light goes on behind the glass
+        const a = -0.62 + i * 0.3 + Math.sin(t * 0.7) * 0.05;
+        ctx.fillStyle = `rgba(${rgb},${0.2 + 0.08 * beat(t + i, 1.6)})`;
         ctx.beginPath();
-        poly(ctx, [0, -2, Math.cos(a - 0.14) * 62, Math.sin(a - 0.14) * 62, Math.cos(a + 0.14) * 62, Math.sin(a + 0.14) * 62]);
+        poly(ctx, [2, 0, Math.cos(a - 0.12) * 62, Math.sin(a - 0.12) * 62, Math.cos(a + 0.12) * 62, Math.sin(a + 0.12) * 62]);
         ctx.fill();
       });
     },
     live(ctx, t) {
-      glow(ctx, 6, 0, 18, '#FFFFFF', 0.12 + 0.3 * beat(t, 2.2));
-      twinkles(ctx, t, [[-14, -16], [26, -6], [2, 16], [6, -52], [-46, -2], [30, 20]], 11);
+      twinkles(ctx, t, [[-6, -38], [8, -33], [42, 20], [-22, 27]], 11);
     },
   },
   lucky: {
-    face: 48, accent: '#8B5CF6', aura: '#8B5CF6', grade: 2,
-    under(ctx, t) {
-      sunburst(ctx, t, 8, 58, 'rgba(120,255,170,0.24)');
-    },
+    face: 51, accent: '#22B866', aura: '#1FCB74', grade: 2,
     live(ctx, t) {
-      glow(ctx, 7, 0, 20, '#4CFF9A', 0.14 + 0.26 * beat(t, 2.8));
-      for (let i = 0; i < 5; i++) {
-        const p = (t * 0.32 + i / 5) % 1;
+      for (let i = 0; i < 4; i++) {
+        const p = (t * 0.3 + i / 4) % 1;
         const x = -40 + ((i * 41) % 82);
         const y = 24 - p * 64;
         ctx.globalAlpha = Math.sin(p * Math.PI);
@@ -255,76 +253,53 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
         }
         ctx.globalAlpha = 1;
       }
-      twinkles(ctx, t, [[-42, -16], [44, -18], [9, -46]], 9, '#FFF6C0');
+      twinkles(ctx, t, [[11, 3], [-8, -34], [9, -36], [-46, -14]], 9, '#FFF6C0');
     },
   },
   cosmic: {
-    face: 48, accent: '#00E5FF', aura: '#3D6BFF', grade: 2,
+    face: 52, accent: '#4F9BFF', aura: '#2F6BE0', grade: 2,
     under(ctx, t) {
-      sunburst(ctx, t * 0.6, 14, 64, 'rgba(90,160,255,0.26)');
-      orbit(ctx, t, 6, false, (x, y, i) => sparkle(ctx, x, y, 4, i % 2 ? '#C9F6FF' : '#FFD8F8', t * 2 + i));
+      orbit(ctx, t * 0.7, 4, false, (x, y, i) => sparkle(ctx, x, y, 4, i % 2 ? '#C9F6FF' : '#FFE9A8', t * 2 + i));
     },
     live(ctx, t) {
-      glow(ctx, 7, 2, 24, '#A878FF', 0.14 + 0.24 * beat(t, 1.8));
-      twinkles(ctx, t, [[-4, -10], [18, 8], [-8, 14], [22, -12], [-28, -44], [30, -42]], 9);
-      orbit(ctx, t, 6, true, (x, y, i) => sparkle(ctx, x, y, 6, i % 2 ? '#C9F6FF' : '#FFD8F8', t * 2 + i));
-      rising(ctx, t, 4, ['#7CF6FF', '#C9A6FF'], 0.36, 1.2);
+      // the stars on the globe come and go
+      twinkles(ctx, t, [[-6, -14], [4, -8], [12, -16], [-2, 8], [18, 4], [-10, 0]], 6, '#FFF3C4');
+      orbit(ctx, t * 0.7, 4, true, (x, y, i) => sparkle(ctx, x, y, 5.5, i % 2 ? '#C9F6FF' : '#FFE9A8', t * 2 + i));
     },
   },
   drill: {
-    face: 56, accent: '#FF9A1A', aura: '#FF9A1A', grade: 2,
-    under(ctx, t) {
-      // a great cog turning behind the head
-      ctx.save();
-      ctx.rotate(t * 0.8);
-      ctx.fillStyle = 'rgba(255,170,60,0.28)';
-      ctx.beginPath();
-      for (let i = 0; i < 40; i++) {
-        const r = i % 4 < 2 ? 56 : 47;
-        const a = (i / 40) * TAU;
-        if (i) ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.moveTo(r, 0);
-      }
-      ctx.arc(0, 0, 36, 0, TAU, true);
-      ctx.fill();
-      ctx.restore();
-    },
+    face: 48, accent: '#FF9A1A', aura: '#FF9A1A', grade: 2,
     live(ctx, t) {
       // light racing down the flutes of the bit
       for (let i = 0; i < 3; i++) {
-        const p = (t * 1.6 + i / 3) % 1;
-        const x = -18 - p * 34;
-        const half = 17 * (1 - p) + 2;
-        ctx.globalAlpha = Math.sin(p * Math.PI) * 0.8;
+        const p = (t * 1.4 + i / 3) % 1;
+        const x = -12 - p * 31;
+        const half = 17 * (1 - p) + 1;
+        ctx.globalAlpha = Math.sin(p * Math.PI) * 0.7;
         ctx.strokeStyle = '#FFF4C8';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(x + 4, 3 - half);
-        ctx.lineTo(x - 4, 3 + half);
+        ctx.moveTo(x + 4, 3 - half + p * 3);
+        ctx.quadraticCurveTo(x - 5, 4, x - 3, 4 + half);
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      glow(ctx, -6, -23, 12, '#FFF2A0', 0.4 + 0.4 * beat(t, 3));
-      for (let i = 0; i < 3; i++) {
-        const p = (t * 0.9 + i / 3) % 1;
-        ctx.globalAlpha = (1 - p) * 0.6;
-        disc(ctx, 19 + p * 12, -37 - p * 20, 2.5 + p * 4, '#E8E4F4');
-      }
-      ctx.globalAlpha = 1;
+      glow(ctx, 17, 6, 12, '#FFC24A', 0.12 + 0.2 * beat(t, 3));
     },
     strike(ctx, k) {
-      burstOut(ctx, 56, k, 11, 46, (x, y, i) => shard(ctx, x, y, 6 * k, i % 2 ? '#FFC24A' : '#FF7A10'));
+      burstOut(ctx, 48, k, 11, 46, (x, y, i) => shard(ctx, x, y, 6 * k, i % 2 ? '#FFC24A' : '#FF7A10'));
     },
   },
   ember: {
     face: 50, accent: '#FF5A2A', aura: '#FF3A08', grade: 2,
     under(ctx, t) {
-      sunburst(ctx, t * 0.5, 10, 62, 'rgba(255,90,30,0.3)');
       orbit(ctx, t, 6, false, (x, y, i) => shard(ctx, x, y, 4, i % 2 ? '#FFB02E' : '#FF4A10'));
     },
     live(ctx, t) {
-      glow(ctx, 7, 0, 22, '#FFB020', 0.25 + 0.4 * beat(t, 4));
-      rising(ctx, t, 10, ['#FFB02E', '#FF4A10', '#FFE27A'], 0.7, 1.5);
+      // the cracks breathe, one side after the other
+      glow(ctx, -6, 6, 18, '#FF9A20', 0.1 + 0.26 * beat(t, 2.6));
+      glow(ctx, 20, -4, 18, '#FF7A18', 0.1 + 0.26 * beat(t + 1.2, 2.6));
+      rising(ctx, t, 8, ['#FFB02E', '#FF4A10', '#FFE27A'], 0.6, 1.5);
       orbit(ctx, t, 6, true, (x, y, i) => shard(ctx, x, y, 5, i % 2 ? '#FFB02E' : '#FF4A10'));
     },
     strike(ctx, k) {
@@ -333,9 +308,8 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
     },
   },
   starfall: {
-    face: 51, accent: '#9CB8FF', aura: '#7C8CFF', grade: 2,
+    face: 49, accent: '#9CB8FF', aura: '#7C9CFF', grade: 2,
     under(ctx, t) {
-      sunburst(ctx, t * 0.4, 10, 66, 'rgba(190,200,255,0.28)');
       // shooting stars crossing behind
       for (let i = 0; i < 3; i++) {
         const p = (t * 0.55 + i / 3) % 1;
@@ -353,12 +327,43 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
       ctx.globalAlpha = 1;
     },
     live(ctx, t) {
-      glow(ctx, 7, 0, 22, '#FFD0F4', 0.16 + 0.3 * beat(t, 2.2));
-      twinkles(ctx, t, [[-44, -22], [42, -26], [8, -48], [-20, 14], [34, 18], [-50, 8]], 11, '#FFF8D0');
-      orbit(ctx, t, 5, true, (x, y, i) => sparkle(ctx, x, y, 5, i % 2 ? '#FFF3B0' : '#BFD8FF', t + i));
+      // a glint walks from point to point, and one sits in the stone
+      twinkles(ctx, t, [[5, -39], [37, -17], [25, 28], [-16, 34], [16, 5]], 11, '#FFF8D0');
     },
     strike(ctx, k) {
-      burstOut(ctx, 51, k, 9, 56, (x, y, i) => sparkle(ctx, x, y, 12 * k, i % 2 ? '#FFFFFF' : '#FFF3B0', (1 - k) * 3 + i));
+      burstOut(ctx, 49, k, 9, 56, (x, y, i) => sparkle(ctx, x, y, 12 * k, i % 2 ? '#FFFFFF' : '#FFF3B0', (1 - k) * 3 + i));
     },
   },
 };
+
+// ---------- forged parts ----------
+/** A cell covers the bench picture: 160 design units across, its middle 26 below the middle of the head. */
+const CELL = 160;
+const CELL_X = -80;
+const CELL_TOP = -54;
+/** Where the head ends and the haft begins, below the middle of the head. The head is squashed on impact, the haft is not. */
+const NECK = 28;
+
+/**
+ * The parts that steps I to `step` of forging add, over the bench picture. (0, 0) is the middle of the head, unsquashed for
+ * `haft` and with the head's own scale for `head`. A step whose picture is not there draws nothing.
+ */
+export function drawForged(ctx: Ctx, visual: HammerVisual, step: number, part: 'head' | 'haft'): void {
+  if (step < 1) return;
+  const forge = hammerSheet(visual)?.forge;
+  const img = forge && sprite(forge.sheet);
+  if (!img) return;
+  const px = img.naturalWidth / 3;
+  const q = px / CELL;
+  const cut = (NECK - CELL_TOP) * q;
+  // the collar sits on the haft, step II on both, the crest on the head alone
+  for (let i = part === 'haft' ? 0 : 1; i < Math.min(step, part === 'haft' ? 2 : 3); i++) {
+    if (part === 'haft') ctx.drawImage(img, i * px, cut, px, px - cut, CELL_X, NECK, CELL, CELL - (NECK - CELL_TOP));
+    else ctx.drawImage(img, i * px, 0, px, cut, CELL_X, CELL_TOP, CELL, NECK - CELL_TOP);
+  }
+}
+
+/** The held hammer's step, for the bench: set once a frame, read by hammerRenderer.ts. */
+let heldStep = 0;
+export const setForged = (step: number): void => { heldStep = step; };
+export const forgedStep = (): number => heldStep;

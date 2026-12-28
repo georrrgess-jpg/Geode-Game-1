@@ -14,6 +14,12 @@ export interface BuddyShow {
 }
 const PLAIN: BuddyShow = {};
 
+const TRICK = 0.8;
+const FADE = 0.12;
+/** How much of the trick's effect parts is seen `t` seconds into it. */
+export const effectAt = (t: number | undefined): number =>
+  t === undefined || t <= 0 || t >= TRICK ? 0 : Math.min(1, t / FADE, (TRICK - t) / FADE);
+
 /** What is worked out once for a module: names, parents by index, and room for one frame's numbers. */
 interface Rig {
   names: string[];
@@ -66,28 +72,11 @@ export function buddyReady(m: BuddyModule, show: BuddyShow = PLAIN): boolean {
   return all;
 }
 
-/**
- * Draw a buddy in drawn units: the caller has moved the canvas to its feet and scaled it. `k` 0..1 is how
- * far it has gone from the pose `from` to `pose`. False when a picture is missing, so the caller can fall back.
- */
-export function drawBuddyModule(
-  ctx: CanvasRenderingContext2D, m: BuddyModule, pose: Pose, from: Pose, k: number, t: number, show: BuddyShow = PLAIN,
-): boolean {
-  if (!buddyReady(m, show)) return false;
-  const { names, parent, live, matrix, set } = rigOf(m);
-  live.fill(0);
-  if (!show.still) m.live(t, set);
-  if (show.trick !== undefined && m.trick && show.trick >= 0) m.trick(show.trick, set);
-  const u = k > 0 ? (k < 1 ? k : 1) : 0;
+/** Where every part is, `u` of the way from one pose to another, with what live() and trick() have added. */
+function solve(m: BuddyModule, { parent, live, matrix }: Rig, pose: Pose, from: Pose, u: number): void {
   const was = m.poses[from];
   const will = m.poses[pose];
-  ctx.save();
-  if (u > 0 && u < 1 && pose !== from && pose !== 'blink' && from !== 'blink' && !show.still) {
-    // it gathers itself between two poses, feet on the ground
-    const give = SQUASH * Math.sin(u * Math.PI);
-    ctx.scale(1 + give, 1 / (1 + give));
-  }
-  for (let i = 0; i < names.length; i++) {
+  for (let i = 0; i < parent.length; i++) {
     const part = m.parts[i]!;
     const a = was[part.name] ?? REST;
     const b = will[part.name] ?? REST;
@@ -132,10 +121,79 @@ export function drawBuddyModule(
     matrix[at + 3] = md;
     matrix[at + 4] = me;
     matrix[at + 5] = mf;
+  }
+}
+
+export interface Extent {
+  left: number;
+  right: number;
+  /** Above the feet it is negative. */
+  top: number;
+}
+const REACH_SAMPLES = 24;
+const OUT_OF_SIGHT = 1000;
+
+/**
+ * The room it takes in `pose`, or `u` of the way there from another one: breath and habit included, in drawn
+ * units from its feet. Work it out once and keep it.
+ */
+export function buddyExtent(m: BuddyModule, pose: Pose, from: Pose = pose, u = 1, show: BuddyShow = PLAIN): Extent {
+  const rig = rigOf(m);
+  const out: Extent = { left: 0, right: 0, top: 0 };
+  for (let s = 0; s < REACH_SAMPLES; s++) {
+    rig.live.fill(0);
+    if (!show.still) m.live(s * 0.55, rig.set);
+    solve(m, rig, pose, from, u);
+    for (let i = 0; i < m.parts.length; i++) {
+      const { box, when } = m.parts[i]!;
+      if (when && !show[when]) continue;
+      const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0] = rig.matrix.subarray(i * 6, i * 6 + 6);
+      // folded flat, or put out of sight until its moment
+      if (Math.abs(a * d - b * c) < 0.01 || Math.hypot(e, f) > OUT_OF_SIGHT) continue;
+      for (const x of [box[0], box[0] + box[2]]) {
+        for (const y of [box[1], box[1] + box[3]]) {
+          out.left = Math.min(out.left, a * x + c * y + e);
+          out.right = Math.max(out.right, a * x + c * y + e);
+          out.top = Math.min(out.top, b * x + d * y + f);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Draw a buddy in drawn units: the caller has moved the canvas to its feet and scaled it. `k` 0..1 is how
+ * far it has gone from the pose `from` to `pose`. False when a picture is missing, so the caller can fall back.
+ */
+export function drawBuddyModule(
+  ctx: CanvasRenderingContext2D, m: BuddyModule, pose: Pose, from: Pose, k: number, t: number, show: BuddyShow = PLAIN,
+): boolean {
+  if (!buddyReady(m, show)) return false;
+  const rig = rigOf(m);
+  const { names, live, matrix, set } = rig;
+  live.fill(0);
+  if (!show.still) m.live(t, set);
+  if (show.trick !== undefined && m.trick && show.trick >= 0) m.trick(show.trick, set);
+  const u = k > 0 ? (k < 1 ? k : 1) : 0;
+  ctx.save();
+  if (u > 0 && u < 1 && pose !== from && pose !== 'blink' && from !== 'blink' && !show.still) {
+    // it gathers itself between two poses, feet on the ground
+    const give = SQUASH * Math.sin(u * Math.PI);
+    ctx.scale(1 + give, 1 / (1 + give));
+  }
+  solve(m, rig, pose, from, u);
+  for (let i = 0; i < names.length; i++) {
+    const part = m.parts[i]!;
     if (part.when && !show[part.when]) continue;
+    // an effect belongs to the trick: it comes and goes with it, softly
+    const seen = part.when === 'effect' ? effectAt(show.trick) : 1;
+    if (seen <= 0) continue;
     const box = part.box;
     ctx.save();
-    ctx.transform(ma, mb, mc, md, me, mf);
+    if (seen < 1) ctx.globalAlpha *= seen;
+    const at = i * 6;
+    ctx.transform(matrix[at]!, matrix[at + 1]!, matrix[at + 2]!, matrix[at + 3]!, matrix[at + 4]!, matrix[at + 5]!);
     ctx.drawImage(sprite(names[i]!)!, box[0], box[1], box[2], box[3]);
     ctx.restore();
   }

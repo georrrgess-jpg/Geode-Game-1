@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  daysLeftOn, isBig, PASS_LEVELS, PASS_OPEN_LEVEL, passRewards, QUEST_XP, QUESTS, questsFor, SEASON_DAYS, SEASON_START, seasonOf, XP,
+  daysLeftOn, isBig, PASS_LEVELS, PASS_OPEN_LEVEL, passRewards, QUEST_XP, QUESTS, questsFor, SEASON_DAYS, SEASON_NAMES, seasonName, SEASON_START, seasonOf, XP,
   XP_PER_LEVEL,
 } from '../src/pass/data';
 import { createPass, mergePrizes, type PassModel } from '../src/pass/model';
@@ -112,22 +112,47 @@ describe('pass model', () => {
     expect(b.pass.claimAll()).toBeNull();
   });
 
-  it('pays a quest once, by itself', () => {
+  it('keeps a finished quest until it is collected, and pays it once', () => {
     const daily = [{ id: 'chest', progress: 0, claimed: false }, { id: 'streak', progress: 0, claimed: false }, { id: 'boss', progress: 0, claimed: false }];
     const b = bench({ season: seasonOf(DATE), day: DATE, daily });
     const open: GameEvent = { type: 'chest-opened', rewards: [] };
     b.pass.hear(open);
     b.pass.hear(open);
+    expect(b.save.xp).toBe(0);
+    expect(b.pass.view().quests[0]).toMatchObject({ ready: true, done: false });
+    expect(b.pass.collect('chest')).toBe(QUEST_XP[0]);
+    expect(b.pass.collect('chest')).toBe(0);
+    expect(b.pass.collect('streak')).toBe(0);
+    expect(b.pass.view().quests[0]).toMatchObject({ ready: false, done: true });
     expect(b.save.xp).toBe(QUEST_XP[0]);
     const hit = (streak: number): GameEvent => ({ type: 'impact', grade: 'PERFECT', hit: 1, hitsNeeded: 1, streak, isAuto: false, isMega: false });
     b.pass.hear(hit(6));
     b.pass.hear(hit(3));
     expect(b.pass.view().quests[1]!.progress).toBe(6);
     b.pass.hear(hit(12));
+    b.pass.collect('streak');
     expect(b.save.xp).toBe(QUEST_XP[0] + QUEST_XP[1]);
     b.pass.boss();
+    b.pass.collect('boss');
     expect(b.save.xp).toBe(QUEST_XP[0] + QUEST_XP[1] + QUEST_XP[2] + XP.boss);
     expect(b.pass.view().quests.every((q) => q.done)).toBe(true);
+  });
+
+  it('pays a finished quest nobody collected as the day turns', () => {
+    const daily = [{ id: 'chest', progress: 1, claimed: false }, { id: 'streak', progress: 3, claimed: false }, { id: 'boss', progress: 0, claimed: false }];
+    const b = bench({ season: seasonOf(DATE), day: DATE, daily });
+    expect(b.save.xp).toBe(0);
+    b.day = later(DATE, 1);
+    b.pass.sync();
+    expect(b.save.xp).toBe(QUEST_XP[0]);
+    expect(b.save.day).toBe(b.day);
+  });
+
+  it('gives every season a name of its own, and the same one again', () => {
+    const names = SEASON_NAMES.map((_, i) => seasonName(i));
+    expect(new Set(names).size).toBe(SEASON_NAMES.length);
+    for (const n of names) expect(n.length).toBeLessThanOrEqual(18);
+    expect(seasonName(SEASON_NAMES.length)).toBe(names[0]);
   });
 
   it('pays a level once, and claims the rest as one hand', () => {

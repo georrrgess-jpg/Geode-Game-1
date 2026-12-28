@@ -95,6 +95,11 @@ function skin(p: Paint, since: number): void {
 }
 
 // ---------------------------------------------------------------- what it does
+/** Every so many seconds it fades into the branch for a moment, never past half: studs, claws and eyes go with it. */
+const HIDE_EVERY = 12;
+const HIDE_FOR = 1.5;
+const HIDDEN = 0.5;
+
 /** Quartz that shoots from free places on the branch at a Perfect: place, lean, size. The picture is twice its size. */
 const BUDS = [[-47, -94, -0.62, 0.68], [45, -100, 0.3, 0.74], [30, -60, 2.62, 0.62], [3, -96, -0.1, 0.46], [17, -58, 3.3, 0.5], [52, -86, 0.95, 0.5]] as const;
 /** From the root of a crystal, where it turns, to the middle of its picture. */
@@ -218,16 +223,16 @@ export default {
     if (!p.ghost) soft(c, 0, -84, 84, '#0c3a30', 0.42);
     at(p, 'haft');
     head(p, () => headPart(p, 4.4));
-    // it breathes, and now and then it is hardly there: only the goldwork stays
-    const hush = p.ghost || p.still || since < 2 ? 0 : clamp(Math.sin(run * 0.42) * 20 - 19, 0, 1) * (1 - clamp(p.down * 5, 0, 1));
+    // it breathes, and now and then it half vanishes; a blow brings it back at once
+    const hide = (run % HIDE_EVERY) - (HIDE_EVERY - HIDE_FOR);
+    const hush = p.ghost || p.still || since < 2 || hide <= 0 ? 0 : clamp(Math.sin((hide / HIDE_FOR) * Math.PI) * 1.6, 0, 1) * (1 - clamp(p.down * 5, 0, 1));
     c.save();
     c.translate(0, -96);
     c.scale(1, 1 + 0.012 * Math.sin(run * 2.2));
     c.translate(0, 96);
     const base = c.globalAlpha;
-    c.globalAlpha = base * (1 - 0.68 * hush);
+    c.globalAlpha = base * (1 - (1 - HIDDEN) * hush);
     skin(p, since);
-    c.globalAlpha = base;
     at(p, 'trim');
     // the eyes go their own ways, and both turn to the rock when the hammer falls
     const watch = clamp(p.down * 2, 0, 1);
@@ -239,6 +244,7 @@ export default {
     };
     eye(-28.9, -113.4, 1.7, 0, 1);
     eye(-35.5, -119.4, 1.3, 1, 0.8);
+    c.globalAlpha = base;
     c.restore();
     if (p.ghost) return;
     if (since < 0.85 && wasFine(p)) buds(p, since);

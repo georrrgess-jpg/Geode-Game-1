@@ -44,9 +44,9 @@ import { createFives, FRIEND_GEMS, FRIEND_STEPS, GIFT_MAX } from './buddies';
 import { chapterDeed, chapterOf, payChapter } from './chapters';
 import { createCritter, MOLE_FROM_PLACE } from './critter';
 import { forgeBonus, forgeHammer, forgeStep, roadHammer, type ForgeStep } from './forging';
-import { LATE_GEMS, payPast, roadStops, stopAt, stopsDue, stopsLate, type RoadStop } from './roadExtra';
+import { LATE_GEMS, payPast, roadStops, stopAt, stopRewards, stopsDue, stopsLate, type RoadStop } from './roadExtra';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
-import { CHEST_OPENED } from './firstGoals';
+import { CHEST_OPENED, countFirstHit, settleFirstGoals, stepFirstGoals } from './firstGoals';
 import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
 import { createPerks, perkCoins, PERKS } from './hammerPerks';
 import { MEGA_SPOT_BONUS, MEGA_SPOT_DELAY, megaSpotsFor, spotUnder } from './megaSpots';
@@ -73,6 +73,8 @@ const OLD_SHELF_GEMS = 40;
 const DAY_MS = 86_400_000;
 /** What every tenth Mastery Star gives, in this order; gems once all are owned. */
 const PAST_SKINS = SKINS.filter((s) => s.rarity === 'LEGENDARY').map((s) => s.id);
+/** Seconds between two goals that were finished together. */
+const GOAL_REST = 6;
 /** The title's own entrance for level 60 has been built. */
 const ENTRANCE_READY = false;
 /** Dial taps this soon after the dial opens are treated as the tail of a double tap. */
@@ -138,6 +140,9 @@ export function createEngine(deps: EngineDeps): Engine {
   let locked: number | null = null;
   let recover = 0; // Mega-Geode pause between hits
   const swing = { t: 0, grade: 'GOOD' as HitGrade, fever: false };
+  let goalRest = 0; // the next one is paid no sooner than this
+  let settledOnce = state.tutorial < B.TUTORIAL_DONE; // the goals of a loaded save have been looked at
+  let tipsSeen = -1;
   let goalsDue = true; // a finished goal waits to be paid; asked once on loading too
   let xpCarry = 0; // the fraction of an XP point Scholar has earned so far
   let split: { t: number; result: CrackResult; duration: number } | null = null;
@@ -375,7 +380,12 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** Bring the view up to date, then deliver queued events in order. */
   function commit(): void {
-    if (goalsDue && booted && !inTutorial()) settleGoals();
+    if (goalsDue && booted && play >= goalRest && !inTutorial()) settleGoals();
+    // whatever moves the first ten on has a word to say, or marks a tip
+    if (!inTutorial() && (queue.length > 0 || state.tips.length !== tipsSeen)) {
+      stepFirstGoals(state);
+      tipsSeen = state.tips.length;
+    }
     sync();
     if (dispatching) return;
     dispatching = true;
@@ -467,8 +477,8 @@ export function createEngine(deps: EngineDeps): Engine {
       goal.progress = next;
       emit({ type: 'goal-progress', slot });
       if (next < def.target) return;
-      // the lesson shows how a prize is taken; after it goals pay by themselves
-      if (inTutorial()) emit({ type: 'goal-done', slot });
+      // the lesson shows how a prize is taken, a big one is collected by hand; the others pay by themselves
+      if (inTutorial() || def.big) emit({ type: 'goal-done', slot });
       goalsDue = true;
     });
   }
@@ -479,17 +489,27 @@ export function createEngine(deps: EngineDeps): Engine {
     return grant(rewards, 'goal', (list) => ({ type: 'goal-claimed', slot, rewards: list }));
   }
 
-  /** Pay every finished goal and put the next ones up. Runs once the blow or purchase that finished them is over. */
+  /**
+   * Pay a finished goal and put the next one up. Runs once the blow or purchase that finished it is over. Several
+   * finished together, as after the lesson, follow one another, so that each is seen for itself.
+   */
   function settleGoals(): void {
-    goalsDue = false;
-    let any = false;
-    state.goals.forEach((goal, slot) => {
-      if (goal.progress < goalDef(goal).target) return;
-      any = true;
-      emit({ type: 'goal-done', slot, auto: true });
-      payGoal(slot);
+    // a big one is collected by hand: it waits on its row
+    const done = state.goals.flatMap((goal, slot) => {
+      const def = goalDef(goal);
+      return !def.big && goal.progress >= def.target ? [{ slot, def }] : [];
     });
-    if (any) save();
+    // what a save brings along finished is paid in one go: there is nothing to watch
+    const now = settledOnce ? done.slice(0, 1) : done;
+    settledOnce = true;
+    goalsDue = done.length > now.length;
+    if (now.length === 0) return;
+    goalRest = play + GOAL_REST;
+    for (const { slot, def } of now) {
+      emit({ type: 'goal-done', slot, auto: true, def });
+      payGoal(slot);
+    }
+    save();
   }
 
   // ---------------------------------------------------------------- chests and their keys
@@ -588,6 +608,7 @@ export function createEngine(deps: EngineDeps): Engine {
           break;
         case 'gems':
           spare(amount);
+          if (reward.follows) paid[paid.length - 1]!.follows = reward.follows;
           break;
         case 'power':
         case 'fortune':
@@ -669,6 +690,7 @@ export function createEngine(deps: EngineDeps): Engine {
           else spare(Math.max(5, Math.round(DUPLICATE_DUST[skin.rarity] / 5)));
           break;
         }
+        case 'egg': case 'forge': // whoever pays them hands them over: see openStop
         case 'workshop':
           // Reaching the level already moved the player in; this only celebrates it.
           paid.push({ ...reward });
@@ -823,6 +845,11 @@ export function createEngine(deps: EngineDeps): Engine {
   const passControls: PassController = {
     view: () => pass.view(),
     waiting: () => pass.waiting(),
+    collect: (id) => op(() => {
+      const stamps = pass.collect(id);
+      if (stamps) save();
+      return stamps;
+    }),
     claim: (level) => op(() => {
       const paid = pass.claim(level);
       if (!paid) return refuse();
@@ -1204,6 +1231,7 @@ export function createEngine(deps: EngineDeps): Engine {
     lastGrade = grade;
     hitGrades.push(grade);
     scoreStreak(grade);
+    countFirstHit(state, grade === 'PERFECT' || grade === 'JACKPOT', streak);
     if (grade === 'PERFECT' || grade === 'JACKPOT') bumpGoals('perfect', 1);
     bumpGoals('streak', streak, true);
     if (grade === 'JACKPOT') {
@@ -1544,20 +1572,19 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Marks a stop as collected. `rewards` go into the list being paid, `then` runs after it. */
   function openStop(stop: RoadStop): { rewards: Reward[]; then(): void } {
     const { roadExtra } = state;
-    const rewards: Reward[] = stop.chests ? [{ kind: 'chest', amount: stop.chests }] : [];
-    const instead: Reward = { kind: 'gems', amount: LATE_GEMS };
+    const ready = hasThing(stop);
+    let rewards = stopRewards(stop, ready);
     let then = (): void => undefined;
+    // a skin that is owned, or a forge with nothing left to do, pays gems instead
+    const instead = (): void => void (rewards = rewards.map((r) => (r.kind === stop.what ? { kind: 'gems', amount: LATE_GEMS } : r)));
     roadExtra.paid.push(stop.level);
     const id = forgeFor();
-    if (!hasThing(stop)) {
-      roadExtra.late.push(stop.level);
-      rewards.push(instead);
-    } else if (stop.what === 'egg') then = () => void lay({ kind: stop.epic ? 'workshop' : 'place', epic: stop.epic, from: `road-${stop.level}` });
-    else if (stop.what === 'skin') rewards.push(state.vault.owned[stop.skin!] ? instead : { kind: 'skin', amount: 1, skin: stop.skin });
-    else if (stop.what === 'bench') rewards.push({ kind: 'workshop', amount: 1, era: stop.era });
+    if (!ready) roadExtra.late.push(stop.level);
+    else if (stop.what === 'egg') then = () => void lay({ kind: stop.epic ? 'workshop' : 'place', epic: stop.epic, from: `road-${stop.level}` });
+    else if (stop.what === 'skin' && state.vault.owned[stop.skin!]) instead();
     else if (stop.what === 'forge') {
       if (id) then = () => forged(id, (forgeStep(state, id) + 1) as ForgeStep);
-      else rewards.push(instead);
+      else instead();
     }
     return { rewards, then: () => then() };
   }
@@ -1590,6 +1617,40 @@ export function createEngine(deps: EngineDeps): Engine {
     }
     payStars();
     if (queue.length > known) save();
+  }
+
+  /** What a save is owed when it starts to be played. */
+  function greet(): void {
+    announceDaily();
+    welcomeKeys();
+    payRadiantRows();
+    catchUp();
+  }
+
+  /** The game goes on from another save, a new one or one brought along; what was under way here is over. */
+  function startFrom(find: () => SaveState): void {
+    if (held > 0) sellHeldCoins();
+    const { muted, music, musicVol, sfxVol, haptics } = state;
+    resetSession();
+    catReadyAt = 0;
+    try {
+      storage.clear();
+    } catch (err) {
+      console.warn('clear failed', err);
+    }
+    Object.assign(state, find(), { muted, music, musicVol, sfxVol, haptics });
+    state.selectedTier = Math.max(1, Math.min(state.selectedTier, state.unlockedTier));
+    extras = null;
+    settleEggs(state.buddies, eggs);
+    refreshPerk();
+    dig.sync();
+    dailyAnnounced = '';
+    lessonRareDone = false;
+    goalsDue = false;
+    goalRest = 0;
+    tipsSeen = -1;
+    fillGoals();
+    emit({ type: 'reset' });
   }
 
   /** Shelves that were full before there were eggs. */
@@ -2131,6 +2192,7 @@ export function createEngine(deps: EngineDeps): Engine {
   // ---------------------------------------------------------------- boot
 
   fillGoals();
+  settleFirstGoals(state);
   dig.sync(); // before anyone listens: nothing to celebrate on load
   spawnNext();
   settleEggs(state.buddies, eggs);
@@ -2145,10 +2207,7 @@ export function createEngine(deps: EngineDeps): Engine {
         booted = true;
         geode.spawnedAt = time; // drop in now, not behind the title screen
         emit({ type: 'spawn', geode });
-        announceDaily();
-        welcomeKeys();
-        payRadiantRows();
-        catchUp();
+        greet();
         commit();
       }
       time += d;
@@ -2347,7 +2406,7 @@ export function createEngine(deps: EngineDeps): Engine {
       for (let level = 2; level <= Math.min(state.artisanLevel, B.ARTISAN_MAX); level++) {
         if (!state.claimedLevels.includes(level) || (stopAt(level) && !state.roadExtra.paid.includes(level))) claimable.push(level);
       }
-      if (!extras || extras.paid !== state.roadExtra.paid.length) extras = { paid: state.roadExtra.paid.length, list: roadStops(state.roadExtra) };
+      if (!extras || extras.paid !== state.roadExtra.paid.length) extras = { paid: state.roadExtra.paid.length, list: roadStops(state.roadExtra, hasThing) };
       return {
         level: state.artisanLevel,
         xp: state.artisanXp,
@@ -2439,24 +2498,17 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
 
     resetSave: () => op(() => {
-      if (held > 0) sellHeldCoins();
-      const { muted, music, musicVol, sfxVol, haptics } = state;
-      resetSession();
-      catReadyAt = 0;
-      try {
-        storage.clear();
-      } catch (err) {
-        console.warn('clear failed', err);
-      }
-      Object.assign(state, storage.load(), { muted, music, musicVol, sfxVol, haptics });
-      refreshPerk();
-      dig.sync();
-      dailyAnnounced = '';
-      lessonRareDone = false;
-      goalsDue = false;
-      fillGoals();
-      emit({ type: 'reset' });
+      startFrom(() => storage.load());
       spawnNext();
+      save();
+    }),
+    // Never by way of a reload: where the browser keeps nothing, that would lose both games.
+    loadSave: (next: SaveState) => op(() => {
+      startFrom(() => next);
+      goalsDue = true; // finished ones are paid, as when a game is opened
+      emit({ type: 'select-tier', tier: state.selectedTier });
+      spawnNext();
+      if (booted) greet();
       save();
     }),
 

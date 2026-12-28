@@ -1,0 +1,23 @@
+/* Legendary: the name is struck into a maker's plate of gold, and Use wears a gold rim. */
+.vo-text.r-legendary:not(.is-gilded) h2 {
+  margin: 3px 0;
+  padding: 4px 28px 5px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 12px 50%, #7a3206 0 3.5px, transparent 4.2px),
+    radial-gradient(circle at calc(100% - 12px) 50%, #7a3206 0 3.5px, transparent 4.2px),
+    linear-gradient(172deg, #fff0b4, #ffcf52 34%, #f3a51d 66%, #c9760f);
+  box-shadow: inset 0 0 0 2px #a8620c, inset 0 0 0 3.5px #ffe89a, 0 3px 0 #6b2f05, 0 0 0 1px var(--ink);
+  color: #4a1c04;
+  text-shadow: 0 1px 0 rgba(255, 244, 200, 0.85);
+}
+.vo-text.r-legendary ~ .vo-actions .vo-btn.is-go { position: relative; }
+.vo-text.r-legendary ~ .vo-actions .vo-btn.is-go::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2.5px #ffc53f, inset 0 0 0 4px rgba(107, 47, 5, 0.55);
+  pointer-events: none;
+}

@@ -18,6 +18,14 @@ TEN STEPS, with the time each took for the Rift Furnace (art/titan_magma.py, cop
  9. `arena back 0.3`, mid, front: the middle stays a calm dark wall, FLOOR is where he stands. Then `arena back 1` ...
 10. `pack 1` into the game, `poses`, `npx vitest run tests/registry.test.ts`, then see him move in the fight.
 
+TWO RULES FOR ALL EIGHT BODIES:
+ - A raised arm grows out of its shoulder. In windL, windR, both and stagger the upper arm turns outward and its joint
+   moves out with it, so that at least a third of it shows between the shoulder plate and the forearm; the forearm's
+   joint sits on the end of the upper arm, never above the plate. Check it in `poses`: cover the fist with a finger, and
+   the arm must still lead back to the shoulder without a gap.
+ - He stands on the floor. `feet` given to main() bakes the part `shadow`: a dark contact patch under each sole and a
+   wide soft one round them. The lowest line of the soles is y 0, and y 0 is drawn on the arena's floor line, 82 % down.
+
 What I would do differently: decide the sizes of the cells before modelling. The sheet was full twice; the blow hand, the
 body, the crown and the lids take half of it. Two parts with the same picture share a cell (`same`). And begin with the
 face: it carries the character, and every other part is judged beside it.
@@ -424,6 +432,32 @@ def twin(tid, k, pairs, seed=5, **kw):
             json.dump(m, f)
 
 
+def shadow(tid, k, feet, wide=66, high=15, half=2.0):
+    """The weight on the floor as a part `shadow`: a dark contact patch under each foot and one wide soft one.
+
+    feet = [(x, width, y), ...] in drawn units. It is all blur, so it is kept at half the size: idleA has to say
+    shadow: [0, 0, 0, 2, 2]. The rig moves it half as far as the body leans.
+    """
+    s = PX * k / half
+    w, h = round(wide * s), round(high * s)
+    mask = Image.new('L', (w, h), 0)
+
+    def oval(cx, cy, rx, ry, blur, dark):
+        nonlocal mask
+        one = Image.new('L', (w, h), 0)
+        ImageDraw.Draw(one).ellipse([w / 2 + (cx - rx) * s, h / 2 + (cy - ry) * s, w / 2 + (cx + rx) * s, h / 2 + (cy + ry) * s], fill=dark)
+        mask = ImageChops.screen(mask, one.filter(ImageFilter.GaussianBlur(blur * s)))
+    oval(0, 0, wide * 0.4, high * 0.24, 1.9, 150)
+    for x, r, y in feet:
+        oval(x, y, r, 1.5, 0.75, 235)
+    img = Image.new('RGBA', (w, h), (14, 6, 8, 0))
+    img.putalpha(mask)
+    d = folder(tid, k)
+    img.save(os.path.join(d, 'shadow.png'))
+    with open(os.path.join(d, 'shadow.json'), 'w') as f:
+        json.dump(dict(joint=[w / 2, h / 2], at=(0, 0), parent=None, z=2, cell=None), f)
+
+
 # ---------------------------------------------------------------- the sheet and its meta file
 
 def pack(tid, slots, same=None, k=1.0, size=SHEET, budget=400_000, gap=3):
@@ -658,7 +692,7 @@ def pose_sheet(tid, out, k=3.0, cols=4, room=(46, 56, 64)):
     print(out, big.size)
 
 
-def main(tid, build, slots, cracks=None, same=None, argv=None):
+def main(tid, build, slots, cracks=None, same=None, argv=None, feet=()):
     """python art/titan_<id>.py render 0.25 [names] | twins 1 | pack 1 | poses [out.png]"""
     argv = argv or sys.argv[1:]
     job = argv[0] if argv else 'render'
@@ -670,6 +704,8 @@ def main(tid, build, slots, cracks=None, same=None, argv=None):
         have = {a: b for a, b in cracks.items() if os.path.exists(os.path.join(folder(tid, k), a + '.png'))}
         twin(tid, k, have)
     if job == 'pack':
+        if feet:
+            shadow(tid, k, feet)
         pack(tid, slots, same, k)
     if job == 'poses':
         pose_sheet(tid, argv[1] if len(argv) > 1 else os.path.join(SCRATCH, tid + '-poses.png'))

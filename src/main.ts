@@ -54,6 +54,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   sound.setVolumes(save.musicVol ?? 0.8, save.sfxVol ?? 1);
   sound.setHaptics(save.haptics ?? true);
   sound.handle({ type: 'select-tier', tier: save.selectedTier }); // the music of the saved place
+  sound.handle({ type: 'equip-hammer', id: save.equippedHammer });
 
   const renderer = createRenderer(canvas);
   onHighFive(() => engine.highFive());
@@ -81,7 +82,6 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     if (e.type === 'egg-ready') sound.ui('buddyCall');
     if (e.type === 'buddy-hatched') sound.ui('buddyHatch');
     if (e.type === 'buddy-brought') sound.ui('buddyEquip');
-    if (e.type === 'hammer-forged') sound.ui('hammerForged');
     if (e.type === 'chapter-prize') sound.ui('placeSeal');
     if (e.type === 'perk-charge' && e.full) sound.ui('perkFull');
     if (e.type === 'perk-fire') sound.ui('perkSpend');

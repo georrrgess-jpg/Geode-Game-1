@@ -3,7 +3,7 @@
  * boost, daily gift, milestones, golden geodes, tutorial gating and pause reasons.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chestRewards, dailyRewards, goalFor, levelRewards, targetBeforeV7 } from '../src/data/rewards';
+import { chestRewards, dailyRewards, goalFor, isBigGoal, levelRewards, targetBeforeV7 } from '../src/data/rewards';
 import * as B from '../src/game/balance';
 import { TUTORIAL_RARITY_STEP } from '../src/game/engine';
 import { ROAD_DONE_GEMS, ROAD_STEP_GEMS } from '../src/game/forging';
@@ -150,11 +150,29 @@ describe('goals', () => {
     expect(h.stored().goals).toHaveLength(3);
   });
 
+  it('makes every fifth goal a big one that pays like the others and waits to be collected', () => {
+    const big = Array.from({ length: 60 }, (_, i) => i).filter(isBigGoal);
+    expect(big[0]).toBeGreaterThanOrEqual(10);
+    big.slice(1).forEach((n, i) => expect(n - big[i]!).toBe(5));
+    // the pay follows the ladder of its kind alone (tests/pacing.test.ts hangs on it): no less than the same goal a lap before
+    const pay = (i: number): number => goalFor(i, 3, 5000, 5000).rewards[0]!.amount;
+    for (const i of big.filter((n) => n >= 15)) expect(pay(i)).toBeGreaterThanOrEqual(pay(i - 12));
+    const at = big[0]!;
+    const def = goalFor(at, 1);
+    expect(def.big).toBe(true);
+    const h = setup({ ...known, goals: [{ index: at, tier: 1, progress: def.target }], nextGoalIndex: at + 1 });
+    h.step(1);
+    expect(h.of('goal-done').some((e) => e.slot === 0 && e.auto)).toBe(false);
+    expect(h.engine.goals()[0]!.done).toBe(true);
+    expect(h.engine.claimGoal(0)).toEqual(def.rewards);
+    expect(h.engine.claimGoal(0)).toBeNull();
+  });
+
   it('announces completion once, pays once and hands out the next goal', () => {
     const h = setup(known);
     for (let i = 0; i < 6; i++) crack(h, 'PERFECT');
     // it pays by itself in the frame it is done; the third Perfect has taken goal 3 by then, so goal 4 comes next
-    expect(h.of('goal-done').filter((e) => e.slot === 0)).toEqual([{ type: 'goal-done', slot: 0, auto: true }]);
+    expect(h.of('goal-done').filter((e) => e.slot === 0)).toEqual([{ type: 'goal-done', slot: 0, auto: true, def: expect.objectContaining({ title: goalFor(0, 1).title }) }]);
     expect(h.of('goal-progress').filter((e) => e.slot === 0).length).toBeGreaterThanOrEqual(5);
     // 30 cracks' worth
     const reward = [{ kind: 'coins' as const, amount: 300 }];

@@ -1,0 +1,106 @@
+diff --git a/src/titan/poses.ts b/src/titan/poses.ts
+index 1f7b018..d305c3e 100644
+--- a/src/titan/poses.ts
++++ b/src/titan/poses.ts
+@@ -15,6 +15,8 @@ export interface Actor {
+ const STILL = 60;
+ /** The big hand leaves this long before the blow lands. */
+ const BLOW = 0.13;
++/** How long before a beat the frog is full. */
++const CROAK = 0.15;
+ const FLY_BACK = 0.3;
+ const LIE = 0.7;
+ const NONE: Partial<Move> = {};
+@@ -187,7 +189,11 @@ export function createActor(rig: Rig): Actor {
+       flights(v, v.move);
+       if (v.tier === 2) pillars(v, v.act === 'string' ? v.move : null);
+       // the honest sign, for a body that has one
+-      rig.cell('vent', v.move?.real && !v.move.answered && v.move.left < 0.3 ? 'ventOn' : 'ventOff');
++      const m = v.move;
++      const left = m?.real && !m.answered ? m.left : 9;
++      // the first Titan teaches: his frog swells into every beat on the way to the blow, not only into the last
++      const counts = v.tier === 1 && v.beat > 0 && left > 0 && left < 9 && left % v.beat < CROAK;
++      rig.cell('vent', left < 0.3 || counts ? 'ventOn' : 'ventOff');
+     },
+   };
+ }
+diff --git a/src/titan/rig.ts b/src/titan/rig.ts
+index 0b01a77..27774b1 100644
+--- a/src/titan/rig.ts
++++ b/src/titan/rig.ts
+@@ -144,6 +144,7 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
+   const iEyes = find('eyes');
+   const iPupils = find('pupils');
+   const iMouth = find('mouth');
++  const iFrog = find('frog'); // his cheeks are a sign, so his habits wait like the face
+   const plate = PLATES.map(({ part }) => find(part));
+   /** Since when a plate falls (-1: it does not), and where from: x, y, turn, speed sideways. */
+   const fallAt = new Float64Array(6).fill(-1);
+@@ -196,7 +197,7 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
+     },
+     cell(name: string, cell: string): void {
+       const i = find(name);
+-      if (i >= 0 && cells[cell] && (rest > 0.9 || (i !== iMouth && i !== iEyes))) brief[i] = cell;
++      if (i >= 0 && cells[cell] && (rest > 0.9 || (i !== iMouth && i !== iEyes && i !== iFrog))) brief[i] = cell;
+     },
+     prop: addProp,
+   };
+diff --git a/tests/titan-frog.test.ts b/tests/titan-frog.test.ts
+new file mode 100644
+index 0000000..3b7f446
+--- /dev/null
++++ b/tests/titan-frog.test.ts
+@@ -0,0 +1,53 @@
++import { describe, expect, it, vi } from 'vitest';
++import pebble from '../src/titan/bodies/pebble';
++import { createDuel } from '../src/titan/duel';
++import { createActor } from '../src/titan/poses';
++import { coreSpots, createRig } from '../src/titan/rig';
++import { human, playDuel } from './duelBots';
++
++vi.mock('../src/render/sprites', async (real) => ({ ...(await real<object>()), sprite: (name: string) => (name ? { name } : null) }));
++
++/** The frog on the shoulder of Titan 1 teaches the parry: what he shows is read from the pictures that are drawn. */
++describe('the frog of the River Warden', () => {
++  for (const stage of [1, 2, 3] as const) {
++    it(`swells before every real blow and never looks away (stage ${stage})`, () => {
++      const drawn = new Set<string>();
++      const name = new Map(['frogHide', 'ventOn'].map((n) => [pebble.cells[n]!.box.join(), n]));
++      const ctx = new Proxy({ globalAlpha: 1 } as Record<string, unknown>, {
++        get: (o, k) => (k in o ? o[k as string] : (_: unknown, ...a: number[]) => {
++          if (k === 'drawImage') drawn.add(name.get(a.slice(0, 4).join()) ?? '');
++        }),
++        set: (o, k, v) => { o[k as string] = v; return true; },
++      }) as unknown as CanvasRenderingContext2D;
++      const rig = createRig(pebble);
++      const actor = createActor(rig);
++      const croaks = new Map<string, { n: number; early: boolean }>();
++      let blow = '';
++      let full = false;
++      let hid = 0;
++      const duel = createDuel({ tier: 1, stage, attempt: 2, spots: coreSpots(pebble) });
++      playDuel(duel, human(4), 1 / 60, 400, (v) => {
++        actor.play(v);
++        drawn.clear();
++        rig.draw(ctx, 200, 700, 400, v.time);
++        const m = v.move;
++        const on = drawn.has('ventOn');
++        if (drawn.has('frogHide') && m && m.left > 0) hid++;
++        if (m && m.left > 0 && !m.answered) {
++          if (m.move.sign === 'feint') expect(on).toBe(false);
++          else {
++            blow = `${v.phase} ${(v.time + m.left).toFixed(1)}`;
++            const c = croaks.get(blow) ?? { n: 0, early: false };
++            if (on && !full) { c.n++; if (m.left > 0.4) c.early = true; }
++            croaks.set(blow, c);
++          }
++        }
++        full = on;
++      });
++      expect(croaks.size).toBeGreaterThan(5);
++      expect(hid).toBe(0);
++      if (stage === 1) expect([...croaks.values()].filter((c) => !c.early || c.n < 2)).toEqual([]);
++      expect([...croaks.values()].filter((c) => c.n < 1)).toEqual([]);
++    });
++  }
++});

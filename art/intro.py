@@ -8,7 +8,6 @@ The workshop itself, in layers, is art/title.py.
     geode            film_geode and film_veins: the great geode, and its glow alone, drawn additively
     half, chip       film_half: one split half (mirrored in game); film_chip: a splinter of its shell
     lantern          film_lantern: a lamp that swings when the geode lands
-    heart            title_heart: the great crystal, which stays on the shelf
     logo-a, logo-b   title_logo-*: the two words of the logo on one shared canvas
     smith-*          title_smith-*: the little smith: stand, blink and cheer
     cloud, cabin     parts of peak, kept in GEAR_SCRATCH: make them first
@@ -543,23 +542,6 @@ def chip():
     ob = g.painted('chip', verts, faces, paint, g.surface_material(grain=0.4, coat=0.2, emit=0.0))
     ob.scale = (1.0, 0.8, 0.82)
     save(keyline(render_image(112, 112, samples=28), 2.0), 'film_chip', quality=80)
-
-
-def heart():
-    """The great crystal inside the geode: a double-pointed star-stone with slivers around it."""
-    rig.reset(view=2.7, tilt=8.0)
-    core = rig.gem('core', '#14D8C8', glow=0.55)
-    pale = rig.gem('corep', '#E0FFF4', glow=0.7)
-    warm = rig.gem('corev', '#FFB429', glow=0.6)
-    lean = (0.06, -0.04, 1.0)
-    shard((0, 0, -0.06), lean, 1.3, 0.4, core, sides=6, tip=0.44, twist=0.3)
-    shard((0, 0, -0.02), (-lean[0], -lean[1], -1.0), 1.02, 0.4, core, sides=6, tip=0.55, twist=0.3)
-    for i, (dx, dz, ln) in enumerate(((-0.72, 0.62, 0.78), (0.74, 0.55, 0.7), (-0.82, -0.4, 0.6), (0.8, -0.48, 0.66))):
-        root = Vector((dx * 0.2, 0.18, dz * 0.2))
-        shard(root, (dx, 0.1, dz), ln, ln * 0.19, pale if i % 2 else warm, sides=6, tip=0.42, twist=i)
-    point_light((0, -1.2, 0.1), 24, (0.8, 1.0, 0.9), 0.3)
-    img = render_image(320, 320, samples=32)
-    save(bloom(keyline(img, 2.0), 0.5, 0.035, 190), 'title_heart', quality=82)
 
 
 # ====================================================================== the mountain at dusk
@@ -1347,7 +1329,6 @@ JOBS = {
     'geode': geode,
     'half': half,
     'chip': chip,
-    'heart': heart,
     'cabin': cabin,
     'crag': crag,
     'peak': peak,
