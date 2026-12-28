@@ -233,8 +233,20 @@ const COINS = 9;
 
 /** Tongues that run down the front ahead of the rest: strand, width at the foot (radii), and how early they set off. */
 const TONGUES = [[4, 0.12, 0.02], [7, 0.085, 0.16], [11, 0.135, 0], [14, 0.095, 0.12]] as const;
-/** The lip along the crest, from the shade under it to the light on it: how far down, how thick, and its colour. */
-const LIP = [[0.105, 0.09, 'rgba(176,84,2,0.6)'], [0.04, 0.12, '#FFD248'], [0.035, 0.036, '#FFFCE2']] as const;
+/** The lamp on the crest, the broad light first: from strand, to strand, how far down, how thick, its colour. */
+const LIP = [
+  [0, 18, 0, 0.3, 'rgba(255,214,84,0.55)'], [1, 13, 0.02, 0.15, 'rgba(255,238,150,0.75)'],
+  [2, 9, 0.045, 0.06, '#FFFDE8'], [11, 13, 0.05, 0.045, '#FFFDE8'],
+] as const;
+
+/** Light lying along the crest: thick in its middle and gone at both ends, as on anything round and wet. */
+function crestLight(c: Ctx, from: number, to: number, dy: number, thick: number): void {
+  c.beginPath();
+  for (let i = from; i <= to; i++) c.lineTo(across[i]!, crest[i]! + dy);
+  for (let i = to; i >= from; i--) c.lineTo(across[i]!, crest[i]! + dy + thick * Math.sin(((i - from) / (to - from)) * Math.PI));
+  c.closePath();
+  c.fill();
+}
 
 function tongue(ctx: Ctx, x: number, top: number, foot: number, w: number): void {
   const neck = w * 0.42;
@@ -301,7 +313,7 @@ function runOff(at: FindMoment, o: GeodeDrawOptions): void {
   const l = across[0]! - 0.02;
   ctx.drawImage(goldPicture(), l, top, across[STRANDS]! + 0.02 - l, foot - top);
   // at first it is still the stone everybody knows, only soft
-  const known = 1 - clamp(k / 0.5, 0, 1);
+  const known = 1 - clamp((k - 0.1) / 0.6, 0, 1);
   if (known > 0) {
     const stone = stoneOf(o);
     let was = 0;
@@ -312,18 +324,12 @@ function runOff(at: FindMoment, o: GeodeDrawOptions): void {
     ctx.drawImage(moltenOf(o), -BOX_X * wide, foot - (foot + BOX_TOP) * tall, BOX_W * wide, BOX_W * tall);
     ctx.globalAlpha = base;
   }
-  // a thick, shining lip: it is the crest itself, cut by the same outline, so it can never leave the gold
+  // the light follows the crest itself and is cut by the same outline, so it can never leave the gold
   const wet = clamp(k / 0.12, 0, 1);
-  for (const [dy, w, color] of LIP) {
-    ctx.save();
-    ctx.translate(0, dy);
-    ctx.beginPath();
-    follow(ctx, crest, false, false);
-    ctx.restore();
-    ctx.globalAlpha = base * wet;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = w;
-    ctx.stroke();
+  ctx.globalAlpha = base * wet;
+  for (const [from, to, dy, thick, color] of LIP) {
+    ctx.fillStyle = color;
+    crestLight(ctx, from, to, dy, thick);
   }
   // the tongues go under as the mound does
   ctx.globalAlpha = base * clamp((0.92 - k) / 0.3, 0, 1);

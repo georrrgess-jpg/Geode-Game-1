@@ -52,7 +52,7 @@ const NEXT = ['COMMON', 'RARE', 'EPIC', 'GOLDEN', 'MYTHIC'] as const;
 
 /** Lights of what stirs round a waiting rock, a hot streak and a fever: see rockLife() and ambience() in renderer.ts. */
 const IDLE_GLOWS = [
-  '#FF6A1F', '#FFF0A0', '#FF8AD0', '#6FD6FF', '#FFA21F', '#FF4A1F', '#FFD24A', '#FF7A2F', '#FF8A1A', '#FF3A1F', '#FFE070', '#FFB54A',
+  '#FF6A1F', '#FFF0A0', '#FF8AD0', '#6FD6FF', '#FFA21F', '#FF8A1F', '#FFB02E', '#FFD24A', '#FF7A2F', '#FF8A1A', '#FFE070', '#FFB54A',
 ] as const;
 
 /** A context with real state and measurements that puts no pixel anywhere. */
@@ -322,9 +322,9 @@ export class Rehearsal {
         for (const time of [0, 1]) drawCat(ctx, x, y, k, 1, time, null, view.era);
       },
       () => {
-        for (const [heat, fever] of [[0.4, 0], [0.9, 0], [0, 1]] as const) {
+        for (const [heat, flare, fever] of [[1, 0, 0], [1, 1, 0], [0, 0, 1]] as const) {
           drawMoodBack(ctx, stage, layout, heat, fever, 1, calm);
-          drawMoodEdges(ctx, stage, layout, heat, fever, 1, calm);
+          drawMoodEdges(ctx, stage, layout, heat, flare, fever, 1, calm);
         }
       },
     ];

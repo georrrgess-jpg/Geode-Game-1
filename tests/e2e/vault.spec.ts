@@ -477,3 +477,35 @@ test('with ten keys Open 10 is the green button, and Open again never shows the 
   await press(page.getByTestId('vault-done'));
   await expect(page.getByTestId('vault-open-1')).toHaveClass(/kb-go/); // nine keys: the one green button again
 });
+
+for (const [name, width, height, top, right, bottom, left] of [['portrait', 390, 844, 47, 0, 34, 0], ['landscape', 844, 390, 0, 47, 21, 47], ['a low screen', 375, 667, 20, 0, 34, 0]] as const) {
+  test(`the notch and the home bar cover nothing of an opening: ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top, right, bottom, left } } as never);
+    await open(page, { keys: 25 }, { tips: SEEN });
+    const under = (): Promise<string[]> => page.evaluate(([t, r, b, l]) => {
+      const all = [...document.querySelectorAll<HTMLElement>('.vo .vo-btn, .vo .vo-skip, .vo .vo-hint, .vo .vo-text > *, .vo .vo-total, .vo .vo-slot, .vo .vo-ten-title')].filter((e) => e.getClientRects().length);
+      const box = (e: Element): DOMRect => e.getBoundingClientRect();
+      const buttons = all.filter((e) => e.matches('.vo-btn'));
+      return [
+        ...(getComputedStyle(document.querySelector('.vo')!).getPropertyValue('--in-b').trim() === `${b}px` ? [] : ['the insets are not set']),
+        ...all.filter((e) => box(e).top < t! || box(e).left < l! || box(e).right > innerWidth - r! || box(e).bottom > innerHeight - b!).map((e) => `${e.className} is covered`),
+        ...all.filter((e) => e.closest('.vo-text, .vo-slot, .vo-total') && buttons.some((k) => box(k).top < box(e).bottom && box(k).left < box(e).right && box(k).right > box(e).left)).map((e) => `${e.className} meets a button`),
+      ];
+    }, [top, right, bottom, left] as const);
+    await press(page.getByTestId('vault-open-1'));
+    await expect(page.getByTestId('vault-skip')).toBeVisible();
+    expect(await under()).toEqual([]);
+    await press(page.getByTestId('vault-skip'));
+    await expect(page.getByTestId('vault-again')).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await under()).toEqual([]);
+    await press(page.getByTestId('vault-done'));
+    await press(page.getByTestId('vault-open-10'));
+    await press(page.getByTestId('vault-skip'));
+    await expect(page.getByTestId('vault-done')).toBeVisible();
+    await page.waitForTimeout(900);
+    expect(await under()).toEqual([]);
+  });
+}

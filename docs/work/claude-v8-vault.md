@@ -9,3 +9,5 @@
 - Round 2 (F1, F7, B7), 2026-12-28: a great show stands in its dark, warm room until its pictures are decoded, at most 1.1 s (`onShow` in `src/ui/celebrate.ts`),
   and they are fetched ahead one Power below a new hammer and from 80 percent of the XP bar before a tenth level (`lookAhead`). A picture later than that leaves its spot empty.
   "Open again" fades over the old result; with ten keys "Open 10" is green and "Open 1" wooden. Not checked: a real phone.
+- Round 2 (L8), 2026-12-28: the Rare opening has a rendered pool (`python art/scene_front.py pool`: basin, light net, splash crown, three glass drops on one sheet,
+  `scene/rare_pool`, which replaces `scene/rare_drop`). `src/vault/scenes/rare.ts` repeats the places on the sheet and draws only soft rings of light itself.

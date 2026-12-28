@@ -47,7 +47,9 @@ function drawPrize(ctx: Ctx, s: Stage, layout: Layout): void {
   const { streak, chest, vault } = s.side;
   const from = { x: streak.x + streak.w / 2, y: streak.y + streak.h / 2 };
   const words = labels[step - 1] ?? null;
-  const half = (words?.w ?? 0) / 2;
+  // on a narrow phone the words stand beside the rock's own, so they are a size smaller
+  const small = s.w < 350 ? 0.78 : 1;
+  const half = ((words?.w ?? 0) / 2) * small;
   const hx = streak.x - 40;
   const hy = from.y + 14;
   const tx = goal === 'gems' ? layout.gemTarget.x : goal === 'chest' ? chest.x + chest.w / 2 : goal === 'keys' ? vault.x + vault.w / 2 : s.geode.x;
@@ -67,7 +69,7 @@ function drawPrize(ctx: Ctx, s: Stage, layout: Layout): void {
     ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
   }
   ctx.globalAlpha = clamp((age - 0.08) * 10, 0, 1) * clamp((HOLD_TO + 0.1 - age) * 10, 0, 1);
-  if (ctx.globalAlpha > 0.01) drawWords(ctx, words, s.w - half - 6, s.y + Math.max(131, s.h * 0.54));
+  if (ctx.globalAlpha > 0.01) drawWords(ctx, words, s.w - half - 6, s.y + Math.max(131, s.h * 0.54), small);
   ctx.globalAlpha = 1;
 }
 
