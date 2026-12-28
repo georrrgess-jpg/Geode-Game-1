@@ -1,0 +1,3 @@
+- chameleon: takes `mood.tint` from the first `setSkinTint(...)` call on (vault-ten, renderer.ts); until then it stays green. It dyes its coat once per colour, 1.1 s after a blow, never during a break.
+- `src/vault/skins/_beats.ts`: seconds since the last blow (`sinceBlow`, loops in a menu), `settle`, `flash`, `shock`. Free for other skins.
+- `art/skins8.py <skin>[:part,part] --px 320` previews on a sheet; `--px 832 --samples 24 --export` ships. A name with `:none` lays the last renders together again.
