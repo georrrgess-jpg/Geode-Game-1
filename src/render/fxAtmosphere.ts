@@ -55,12 +55,13 @@ export function drawMoodBack(
 
 /**
  * Over the world, under the instruments. A streak lasts for most of a session, so all it leaves is a faint
- * glow along the foot; `flare` (0..1, as a step is reached) and Gold Fever light the sides as well.
+ * glow along the foot; `flare` (0..1, as a step is reached) lights the sides as well. Gold Fever keeps its edges dark,
+ * so that the gold in the middle is what shines: only sparks of light run round them.
  */
 export function drawMoodEdges(
   ctx: Ctx, stage: Stage, layout: Layout, heat: number, flare: number, fever: number, time: number, calm: boolean,
 ): void {
-  const h = Math.max(flare, fever);
+  const h = Math.max(flare * (1 - fever), fever);
   if (h < 0.02) {
     if (heat < 0.02) return;
     const [, down] = edgeSprites(EMBER);
@@ -72,25 +73,27 @@ export function drawMoodEdges(
     ctx.restore();
     return;
   }
-  const [across, down] = edgeSprites(fever > 0.3 ? '#FF9D0A' : EMBER);
-  const beat = calm || fever < 0.3 ? 0.75 : 0.72 + 0.28 * Math.sin(time * 6);
-  const side = layout.width * (0.1 + (fever > 0.3 ? 0.08 : 0.05) * h);
-  const foot = stage.h * (0.14 + (fever > 0.3 ? 0.12 : 0.08) * h);
   const bottom = stage.y + stage.h;
-  ctx.save();
-  const lit = (0.35 + 0.45 * h) * beat * Math.min(1, h * 2);
-  ctx.globalAlpha = lit;
-  ctx.drawImage(across, 0, stage.y, side, stage.h);
-  ctx.save();
-  ctx.translate(layout.width, 0);
-  ctx.scale(-1, 1);
-  ctx.drawImage(across, 0, stage.y, side, stage.h);
-  ctx.restore();
-  ctx.translate(0, bottom);
-  ctx.scale(1, -1);
-  ctx.globalAlpha = Math.max(0.14 * heat, lit); // the foot dies down to the ember, the sides to nothing
-  ctx.drawImage(down, 0, 0, layout.width, foot);
-  ctx.restore();
+  if (fever <= 0.3) {
+    const [across, down] = edgeSprites(EMBER);
+    const beat = 0.75;
+    const side = layout.width * (0.1 + 0.05 * h);
+    const foot = stage.h * (0.14 + 0.08 * h);
+    ctx.save();
+    const lit = (0.35 + 0.45 * h) * beat * Math.min(1, h * 2);
+    ctx.globalAlpha = lit;
+    ctx.drawImage(across, 0, stage.y, side, stage.h);
+    ctx.save();
+    ctx.translate(layout.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(across, 0, stage.y, side, stage.h);
+    ctx.restore();
+    ctx.translate(0, bottom);
+    ctx.scale(1, -1);
+    ctx.globalAlpha = Math.max(0.14 * heat, lit); // the foot dies down to the ember, the sides to nothing
+    ctx.drawImage(down, 0, 0, layout.width, foot);
+    ctx.restore();
+  }
   // a frame of running sparks of light in Gold Fever
   if (fever > 0.3 && !calm) {
     ctx.save();
