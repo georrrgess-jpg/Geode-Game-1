@@ -155,6 +155,12 @@
 .dg-amt > :first-child { width: 20px; height: 20px; }
 .dg-amt b { font-weight: 400; }
 .dg-empty { font-size: 13px; }
+/* four things on the line: a little closer together on a phone held upright */
+@container shell (max-width: 499px) {
+  .dg-haul:has(.dg-won) { gap: 6px; padding: 3px 9px; }
+  .dg-haul:has(.dg-won) .dg-amt { gap: 2px; font-size: 15px; }
+  .dg-haul:has(.dg-won) .dg-amt > :first-child { width: 18px; height: 18px; }
+}
 
 /* the one place words appear: 44 px, whatever it says */
 .dg-goal, .dg-bossbar { position: relative; z-index: 2; flex: none; height: 44px; border-radius: var(--r-chip); }
@@ -696,6 +702,9 @@
   .dg-play { padding-left: 9px; padding-right: 9px; }
   .dg-haul { gap: 5px; padding: 3px 8px; }
   #hud .dg-won { width: 20px; height: 20px; margin: 0 -2px; }
+  .dg-haul:has(.dg-won) { gap: 4px; padding: 3px 7px; }
+  .dg-haul:has(.dg-won) .dg-amt { font-size: 13px; }
+  .dg-haul:has(.dg-won) .dg-amt > :first-child { width: 15px; height: 15px; }
   .dg-amt { font-size: 13px; }
   .dg-amt > :first-child { width: 17px; height: 17px; }
   .dg-goal { padding: 0 8px; }

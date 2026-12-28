@@ -182,9 +182,11 @@ test('a hammer won below: the haul stays on one line, and the end card is read b
     const at = await page.evaluate(() => {
       const box = (q: string): DOMRect => document.querySelector(q)!.getBoundingClientRect();
       const mid = [...document.querySelector('.dg-haul')!.children].map((e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
-      return { tall: box('.dg-haul').height, gap: box('.dg-haul').left - box('.dg-sign').right, spread: Math.max(...mid) - Math.min(...mid), parts: mid.length };
+      return { tall: box('.dg-haul').height, gap: box('.dg-haul').left - box('.dg-sign').right, first: box('.dg-haul > :first-child').left - box('.dg-haul').left, spread: Math.max(...mid) - Math.min(...mid), parts: mid.length };
     });
     expect(at.parts).toBe(4);
+    // what a full line pushes out on the left is not counted as scrolling
+    expect(at.first, `${width}`).toBeGreaterThan(5);
     expect(at.tall, `${width}`).toBeLessThan(38);
     expect(at.spread, `${width}`).toBeLessThan(3);
     expect(at.gap, `${width}`).toBeGreaterThan(3);
