@@ -65,7 +65,7 @@ const scene: VaultScene = {
           const q = t - ARRIVE;
           s.light(q < 0.2 ? 0.35 : 0);
           fx.rays({ x: home.x, y: home.y, r: Math.max(s.w, s.h) * 0.6, color: 'prism', alpha: 0.55, speed: 0.16, n: 18 }, Math.max(0.5, 1 - q));
-          fx.glow(home.x, home.y, 190 * u, '#7fe6ff', 0.4);
+          fx.glow(home.x, home.y, 165 * u, '#7fe6ff', 0.4);
           s.plinth(clamp01(q / 0.3));
           const grow = clamp01(q / 0.36);
           s.skin.draw(home.x, home.y, home.size * (0.7 + 0.3 * easeOut(grow) + 0.06 * Math.sin(grow * Math.PI)), t);
