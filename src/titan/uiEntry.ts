@@ -134,14 +134,21 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     wake.querySelector('.tt-wake-face')!.innerHTML = titanFace(tier, t.rank > 0);
     wake.querySelector('b')!.textContent = t.def.name;
     wake.querySelector('small')!.textContent = `${RANK_NAMES[rank]} is awake`;
+    // in the band of news, like every other line: the rock, the dishes and the needle stay in sight
+    const band = ui.root.querySelector<HTMLElement>('.toasts');
+    if (band) {
+      const at = band.getBoundingClientRect();
+      const from = layer.getBoundingClientRect();
+      Object.assign(wake.style, { left: `${at.left - from.left}px`, top: `${at.top - from.top}px`, width: `${at.width}px`, height: `${at.height}px` });
+    }
     layer.append(wake);
     ui.sound.ui('bossEnter');
     const bar = ui.root.querySelector('.objective')?.getBoundingClientRect();
     const own = wake.getBoundingClientRect();
     const up = bar ? bar.top + bar.height / 2 - own.top - own.height / 2 : -160;
     const run = animate(wake, [
-      { transform: 'translateX(-110%)', opacity: 1 },
-      { transform: 'translateX(2%)', opacity: 1, offset: 0.09 },
+      { transform: 'scale(0.6)', opacity: 0 },
+      { transform: 'scale(1.04)', opacity: 1, offset: 0.09 },
       { transform: 'none', opacity: 1, offset: 0.12 },
       { transform: 'none', opacity: 1, offset: 0.86 },
       { transform: `translateY(${up}px) scale(0.5)`, opacity: 0 },
