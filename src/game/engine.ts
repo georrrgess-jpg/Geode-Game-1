@@ -1681,6 +1681,9 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   /** The game goes on from another save, a new one or one brought along; what was under way here is over. */
+  /** Newer than any game before it, whatever the clock says. */
+  const bornNow = (): number => Math.max(now(), (state.born ?? 0) + 1);
+
   function startFrom(find: () => SaveState): void {
     if (held > 0) sellHeldCoins();
     const { muted, music, musicVol, sfxVol, haptics } = state;
@@ -2552,13 +2555,13 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
 
     resetSave: () => op(() => {
-      startFrom(() => storage.load());
+      startFrom(() => ({ ...storage.load(), born: bornNow() }));
       spawnNext();
       save();
     }),
     // Never by way of a reload: where the browser keeps nothing, that would lose both games.
     loadSave: (next: SaveState) => op(() => {
-      startFrom(() => next);
+      startFrom(() => ({ ...next, born: bornNow() }));
       goalsDue = true; // finished ones are paid, as when a game is opened
       emit({ type: 'select-tier', tier: state.selectedTier });
       spawnNext();

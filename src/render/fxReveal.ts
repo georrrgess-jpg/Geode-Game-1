@@ -19,7 +19,7 @@ import { gradeOf, MYTHIC_WORD, mythicFind, mythicTurn, ROOM_ALPHA, roomOf, roomS
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { drawWord, type ShowWord } from './fxShowcase';
 import { backingSprite, drawBurstRays, glowSprite } from './fxSprites';
-import { makeCanvas, remember } from './geodeUtil';
+import { makeCanvas, remember, SpriteCache } from './geodeUtil';
 import { payHeight } from './fxPay';
 import { Label } from './label';
 import { sprite } from './sprites';
@@ -417,14 +417,14 @@ export function drawFindShade(ctx: Ctx, stage: Stage, r: Reveal, t: number): voi
 const RIM_PX = 300;
 /** How much of the rim's picture the crystal itself takes: the rest is its light. */
 const RIM_FILL = 0.86;
-const rims = new Map<string, HTMLCanvasElement>();
+const rims = new SpriteCache(6, 600_000);
 /** A thin rim of light round a crystal, in the tone it does not have itself: warm for a cool one and cool for a warm one. */
 function rimSprite(c: CrystalDef, rest: number): HTMLCanvasElement {
   const key = `${c.id}|${sprite(`crystal/${c.id}`) ? 1 : 0}`;
-  const hit = rims.get(key);
-  if (hit) return hit;
-  const img = makeCanvas(RIM_PX, RIM_PX);
-  const g = img.getContext('2d')!;
+  return rims.get(key, RIM_PX, RIM_PX, (g) => paintRim(g, c, rest));
+}
+
+function paintRim(g: Ctx, c: CrystalDef, rest: number): void {
   const red = parseInt(c.color.slice(1, 3), 16);
   const blue = parseInt(c.color.slice(5, 7), 16);
   const size = RIM_PX * RIM_FILL;
@@ -435,7 +435,6 @@ function rimSprite(c: CrystalDef, rest: number): HTMLCanvasElement {
     g.shadowOffsetY = blur < 10 ? -1 : 0;
     drawSpecimenSprite(g, c, RIM_PX / 2, RIM_PX / 2, size, rest, false);
   }
-  return remember(rims, key, img, 12);
 }
 
 /** The sprite of a find is painted once at this size (radii); every quality is drawn from it. */

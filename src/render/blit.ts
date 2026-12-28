@@ -9,22 +9,7 @@ import { spriteName } from './sprites';
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
 
-/**
- * Draw `img` into (x, y, w, h). Where that is its own size in device pixels and nothing turns it,
- * it is set on the pixel grid and copied as it is.
- */
-export function snapBlit(ctx: Ctx, img: Picture, x: number, y: number, w: number, h: number): void {
-  const m = ctx.getTransform?.();
-  if (!m || m.b !== 0 || m.c !== 0 || Math.abs(w * m.a - img.width) > 0.75 || Math.abs(h * m.d - img.height) > 0.75) {
-    ctx.drawImage(img, x, y, w, h);
-    return;
-  }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(img, Math.round(m.e + x * m.a), Math.round(m.f + y * m.d));
-  ctx.setTransform(m);
-}
-
-const copies = new SpriteCache(56, 3_400_000);
+const copies = new SpriteCache(56, 1_800_000);
 const ids = new WeakMap<Picture, number>();
 let nextId = 0;
 
