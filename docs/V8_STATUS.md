@@ -51,9 +51,14 @@ King throws icicles, pages close in one motion.
 The game as built is commit `227e3d1`; what came after it on this branch are notes, status and tests only.
 - `npx tsc --noEmit` clean; `npx vitest run` 1204 of 1204, with the pacing on its seeds; 436 files, 58 MB, page 3.7 MB.
 - Browser, 390x745 (the tests about layout at their own smaller set of sizes): all 24 spec files, 399 of 399.
-- Browser with `LAYOUT_FULL=1`, every size: FULLRUN
+- Browser with `LAYOUT_FULL=1`, every size: 441 of 441, none repeated; the timing and smoothness tests
+  24 of 24 on a quiet machine.
+- The private test copy holds exactly this commit (every file compared by its checksum).
 
 ## Left open on purpose
+- From the first critics' list (`docs/v8/notes/round1.md`, 50 of 55 done): V12, V7, V10, A16 and P12.
+- `paint-budget.spec.ts`, "sixty strikes in a row", leaves the rarity of a find to chance and can fall by bad luck. What is known, and how to mend
+  it, is at the end of `docs/v8/notes/smooth.md`.
 - Place 9 has no Titan of its own.
 - The keys come after about 20 minutes of a new game, as decided with the drop of the keys.
 - With all 68 skins owned, dust from further openings has no use.
