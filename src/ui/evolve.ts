@@ -29,6 +29,8 @@ const CLEAR = 0.6;
 const TURNED = 1.5;
 /** The middle of the head above the foot, in frames. */
 const HEAD_UP = FOOT - 54 / 160;
+/** Where the top of each old hammer is in its still, as a share of its height: there the blows land. */
+const CROWN: Partial<Record<HammerVisual, number>> = { wood: 0.116, iron: 0.141, brass: 0.096, gold: 0.054 };
 /** Where the rug lies in the picture of the room. */
 const RUG = 0.71;
 
@@ -74,11 +76,30 @@ const noise = (n: number): number => {
   return s - Math.floor(s);
 };
 
-/** The outline of the still in one colour: what glows. */
-function hot(visual: HammerVisual, color: string): HTMLCanvasElement | null {
+/** The still as it glows: `deep` and `add` lie over it at no more than HOT, so its grooves and stones stay readable. */
+const HOT = 0.6;
+function hot(visual: HammerVisual, deep: string, add: string): HTMLCanvasElement | null {
   const img = sprite(`hammer/${visual}`);
   if (!img) return null;
-  return made(`hot ${visual} ${color}`, img.naturalWidth, (g, s) => {
+  return made(`hot ${visual} ${deep}`, img.naturalWidth, (g, s) => {
+    g.drawImage(img, 0, 0, s, s);
+    g.globalCompositeOperation = 'multiply';
+    g.globalAlpha = HOT;
+    g.fillStyle = deep;
+    g.fillRect(0, 0, s, s);
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = add;
+    g.fillRect(0, 0, s, s);
+    g.globalCompositeOperation = 'destination-in';
+    g.globalAlpha = 1;
+    g.drawImage(img, 0, 0, s, s);
+  });
+}
+/** The outline of the still in one colour: the flash in which the new one comes. */
+function flash(visual: HammerVisual, color: string): HTMLCanvasElement | null {
+  const img = sprite(`hammer/${visual}`);
+  if (!img) return null;
+  return made(`flash ${visual} ${color}`, img.naturalWidth, (g, s) => {
     g.drawImage(img, 0, 0, s, s);
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = color;
@@ -116,33 +137,6 @@ function sparks(ctx: Ctx, x: number, y: number, reach: number, age: number, seed
   }
   ctx.restore();
 }
-
-/** A forging hammer of plain steel. The middle of its face is at (0, 0), its haft goes to the right. */
-const smith = (): HTMLCanvasElement => made('smith', 420, (g) => {
-  g.translate(90, 210);
-  g.lineJoin = 'round';
-  const box = (x: number, y: number, w: number, h: number, r: number, stops: Array<[number, string]>): void => {
-    const grad = g.createLinearGradient(0, y, 0, y + h);
-    for (const [at, c] of stops) grad.addColorStop(at, c);
-    g.beginPath();
-    g.roundRect(x, y, w, h, r);
-    g.strokeStyle = '#2A130C';
-    g.lineWidth = 9;
-    g.stroke();
-    g.fillStyle = grad;
-    g.fill();
-  };
-  box(20, -78, 296, 26, 12, [[0, '#E0A35E'], [0.35, '#B8742F'], [1, '#5C2F17']]);
-  box(236, -83, 74, 36, 12, [[0, '#8A4310'], [0.4, '#6B2F10'], [1, '#3A1608']]);
-  const steel: Array<[number, string]> = [[0, '#F4FAFC'], [0.16, '#B9C8CF'], [0.5, '#7C8F99'], [1, '#33424B']];
-  box(-34, -128, 68, 116, 14, steel);
-  box(-44, -22, 88, 24, 9, steel);
-  box(-40, -138, 80, 20, 8, steel);
-  g.fillStyle = 'rgba(255,255,255,0.65)';
-  g.beginPath();
-  g.roundRect(-24, -112, 9, 84, 4.5);
-  g.fill();
-});
 
 export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: string }): Evolve {
   /** When each blow landed. */
@@ -194,6 +188,7 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
     const floor = cy + r * 0.98;
     const notch = floor - tall * STAND_LOW * 0.92;
     const head = notch - tall * HEAD_UP;
+    const crown = notch - tall * (FOOT - (CROWN[o.from] ?? 0.08) - 0.012);
     const blowAge = hits.length ? age - hits[hits.length - 1]! : 9;
     const heat = out ? 0 : Math.min(1, age * 0.34 + hits.length * 0.26);
 
@@ -228,7 +223,13 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
       ctx.scale(1 + squash, 1 - squash);
       ctx.translate(Math.sin(age * 61) * heat * 1.3, 0);
       if (!drawStanding(ctx, o.from, 0, 0, tall) && !onItsWay(o.from)) drawHammerPreview(ctx, o.from, 0, -tall * 0.5, tall * 0.8, 0);
-      else if (o.from === 'wood' && heat < 0.9) {
+      // red heat first, then yellow heat
+      const red = hot(o.from, '#FF5A1E', '#7A1E00');
+      const yellow = hot(o.from, '#FFB43C', '#C06A10');
+      const y = tall * (0.5 - FOOT);
+      if (red) put(ctx, red, 0, y, tall, tall, clamp01(heat * 1.7) * (0.94 + 0.06 * Math.sin(age * 17)));
+      if (yellow) put(ctx, yellow, 0, y, tall, tall, clamp01((heat - 0.5) * 2) * (0.9 + 0.1 * Math.sin(age * 13)));
+      if (o.from === 'wood' && heat < 0.9) {
         // the mallet wears what early Power gave it, to the last
         ctx.save();
         ctx.globalAlpha = 1 - heat / 0.9;
@@ -237,12 +238,6 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
         dressMallet(ctx, time, RUNE_AT);
         ctx.restore();
       }
-      const orange = hot(o.from, '#FF6A10');
-      const white = hot(o.from, '#FFE9A6');
-      const y = tall * (0.5 - FOOT);
-      ctx.globalCompositeOperation = 'lighter';
-      if (orange) put(ctx, orange, 0, y, tall, tall, heat * (0.62 + 0.1 * Math.sin(age * 17)));
-      if (white) put(ctx, white, 0, y, tall, tall, clamp01((heat - 0.5) * 1.1) + Math.max(0, 0.7 - blowAge * 4) * 0.6);
       ctx.restore();
       ctx.globalCompositeOperation = 'source-over';
       // ---- the smith's hammer: up while it waits, down in a tenth of a second
@@ -254,9 +249,11 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
       const away = hits.length === BLOWS ? clamp01((blowAge - 0.1) / 0.16) : 0;
       ctx.save();
       ctx.globalAlpha = 1 - away;
-      ctx.translate(cx + (1 - come) * r * 1.4 + (1 - down) * tall * 0.2, head - tall * 0.27 - (1 - down) * tall * 0.24 - away * tall * 0.3);
+      ctx.translate(cx + (1 - come) * r * 1.4 + (1 - down) * tall * 0.2, crown - (1 - down) * tall * 0.24 - away * tall * 0.3);
       ctx.rotate((1 - down) * 0.62);
-      ctx.drawImage(smith(), -(90 / 420) * size, -0.5 * size, size, size);
+      // the middle of its face is at (90, 210) of 420 (art/hammer_smith.py)
+      const sledge = sprite(ROOM.sledge);
+      if (sledge) ctx.drawImage(sledge, -(90 / 420) * size, -0.5 * size, size, size);
       ctx.restore();
     } else {
       // ---- the new one, in the steam: it settles, then turns once and comes to rest
@@ -267,7 +264,7 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
       ctx.translate(cx, notch);
       ctx.scale(0.86 + 0.14 * k, 0.86 + 0.14 * k);
       if (!drawStanding(ctx, o.visual, 0, 0, tall, swing) && !onItsWay(o.visual)) drawHammerPreview(ctx, o.visual, 0, -tall * 0.5, tall * 0.8, 0);
-      const white = hot(o.visual, '#FFF4DC');
+      const white = flash(o.visual, '#FFF4DC');
       ctx.globalCompositeOperation = 'lighter';
       if (white) put(ctx, white, 0, tall * (0.5 - FOOT), tall, tall, 0.8 * (1 - clamp01((u - STEAM) / 0.3)));
       ctx.restore();
@@ -283,7 +280,7 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
 
     // ---- where a blow landed
     if (!calm && blowAge < 0.6 && hits.length) {
-      const y = head - tall * 0.26;
+      const y = crown;
       ctx.globalCompositeOperation = 'lighter';
       put(ctx, light('#FFD27A'), cx, y, tall * 0.8, tall * 0.46, (1 - blowAge / 0.24) * 0.9);
       ctx.globalCompositeOperation = 'source-over';

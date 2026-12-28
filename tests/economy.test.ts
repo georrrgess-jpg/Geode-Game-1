@@ -439,25 +439,18 @@ describe('number formatting', () => {
 });
 
 describe('the way to the next place', () => {
-  it('only goes forward while you earn, whatever you buy, and is full only when the purse has the price', () => {
+  it('is the purse against the price at every place, whatever was earned before', () => {
     for (let tier = 1; tier < MAX_TIER; tier++) {
       const cost = getTier(tier + 1).unlockCost;
-      const last = getTier(tier).unlockCost;
-      let before = 0;
+      let before = -1;
       for (let k = 0; k <= 40; k++) {
-        const all = last * 1.5 + (cost * 2 - last * 1.5) * (k / 40);
-        const way = B.placeWay(0, all, cost, last);
-        expect(way).toBeGreaterThanOrEqual(before);
-        expect(way).toBeLessThanOrEqual(0.95);
+        const way = B.placeWay((cost * k) / 40, cost);
+        expect(way).toBeCloseTo(k / 40, 9);
+        expect(way).toBeGreaterThan(before);
         before = way;
       }
-      expect(B.placeWay(cost - 1, cost * 2, cost, last)).toBeLessThan(1);
-      expect(B.placeWay(cost, cost, cost, last)).toBe(1);
+      expect(B.placeWay(cost - 1, cost)).toBeLessThan(1);
+      expect(B.placeWay(cost * 3, cost)).toBe(1);
     }
-  });
-
-  it('counts the purse after starting over, when the lifetime says nothing', () => {
-    expect(B.placeWay(0, 1e12, 60_000, 0)).toBe(0);
-    expect(B.placeWay(30_000, 1e12, 60_000, 0)).toBe(0.5);
   });
 });
