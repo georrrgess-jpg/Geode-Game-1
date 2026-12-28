@@ -27,7 +27,7 @@ const SEAL_PASSES = 2;
 
 export const RULES: Record<PlaceRule, RuleDef> = {
   seam: { name: 'Seam rock', line: `Hit the pink mark: ×${MARK_PAY}`, place: 2, hue: '#ff7ad2' },
-  charged: { name: 'Charged rock', line: `Strike when they meet: ×${MARK_PAY}`, place: 5, hue: '#74d8ff' },
+  charged: { name: 'Charged rock', line: `Hit both: ×${MARK_PAY}`, place: 5, hue: '#74d8ff' },
   sealed: { name: 'Sealed rock', line: `Strike early: up to ×${SEAL_PAY[0]}`, place: 7, hue: '#ffcf4a' },
   shower: { name: 'Star shower', line: 'Break it, catch the stars', place: 8, hue: '#ffe25a' },
   tidal: { name: 'Tidal rock', line: `Hit green under water: ×${MARK_PAY}`, place: 9, hue: '#5fe0ff' },

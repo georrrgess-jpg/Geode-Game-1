@@ -15,6 +15,7 @@ import { drawBurstRays, glowSprite } from './fxSprites';
 import { makeCanvas } from './geodeUtil';
 import { headPoint, STREAK_FOOT, swingKeys } from './hammerSwing';
 import { CAP_PIPS, capLit, capPip } from './meterArt';
+import { drawTiles, filledTiles } from './lightSheet';
 import { addLayer } from './layers';
 import { sprite } from './sprites';
 
@@ -50,6 +51,8 @@ interface Kit {
   on: HTMLCanvasElement;
   off: HTMLCanvasElement;
   ring: HTMLCanvasElement;
+  /** Where the ring is: its middle is empty. */
+  ringAt: number[];
   rays: HTMLCanvasElement;
   mote: HTMLCanvasElement;
   mote2: HTMLCanvasElement;
@@ -201,7 +204,7 @@ function paintComet(tint: Tint): HTMLCanvasElement {
 const baker = new IdleBaker([
   () => (bakeGlyphs(), sprite(FLAMES), sprite(CLOVER), sprite(STAR), sprite(HERO[wanted!]), (making.glow = glowSprite(TINTS[wanted!][0])), true),
   () => ((making.on = paintPip(TINTS[wanted!], true)), (making.off = paintPip(TINTS[wanted!], false)), true),
-  () => ((making.ring = paintRing(TINTS[wanted!])), true),
+  () => ((making.ring = paintRing(TINTS[wanted!])), (making.ringAt = filledTiles(making.ring)), true),
   () => ((making.rays = paintRays(wanted!, TINTS[wanted!])), true),
   () => ((making.mote = paintMote(wanted!, TINTS[wanted!][0], TINTS[wanted!][2])), (making.mote2 = paintMote(wanted!, TINTS[wanted!][1], '#FFFFFF')), true),
   () => ((making.comet = paintComet(TINTS[wanted!])), true),
@@ -610,13 +613,13 @@ addLayer({
     if (age > 0.1 && age < LIFE && kit.id === id) {
       const { x, y, r } = stage.geode;
       const t = clamp((age - 0.1) / 0.3, 0, 1);
-      const q = r * (1.2 + 0.7 * easeOutCubic(t));
+      const q = r * (1.2 + 0.48 * easeOutCubic(t));
       const w = (age - (id === 'cosmic' ? 0.24 : GATHER)) / 0.45;
       if (w > 0 && w < 1) {
         // the magnet pulls its ring in, the others throw theirs out
         const s = r * (0.9 + 0.85 * (id === 'magnet' ? 1 - easeInCubic(w) : easeOutCubic(w)));
         ctx.globalAlpha = id === 'magnet' ? Math.sin(w * Math.PI) : 1 - w * w;
-        ctx.drawImage(kit.ring, x - s, y - s, s * 2, s * 2);
+        drawTiles(ctx, kit.ring, kit.ringAt, x - s, y - s, (s * 2) / kit.ring.width);
       }
       ctx.save();
       ctx.globalAlpha = 0.7 * clamp((LIFE - age) * 2, 0, 1);

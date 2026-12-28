@@ -11,6 +11,10 @@
   line-height: 1.3;
   color: #152425;
 }
+/* a page that opens comes over every hint, so what is still fading fades under it */
+#shell:has(:is(.layer-drawer, .layer-modal, .layer-reveal, .layer-titan, .layer-dig, .layer-vault) > *) > :is(.tut, .tut-ready, .tut-nudge) { z-index: 4; }
+/* the count to Gold Fever begins once the lesson is over */
+#shell.tut-on :is(.crack-count, .crack-fever > i, .crack-fever::before) { visibility: hidden; }
 .tut-shade { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.26s ease; }
 .tut.is-dim .tut-shade { opacity: 0.62; animation: tut-shade 0.3s ease-out; }
 
@@ -445,6 +449,7 @@
 .trait-tag {
   display: flex;
   align-items: center;
+  width: max-content;
   height: 26px;
   translate: -50% 0;
   padding: 0 8px 0 27px;

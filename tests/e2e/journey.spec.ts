@@ -343,3 +343,70 @@ for (const [width, height] of [[390, 745], [320, 568]] as const) {
     expect(sizes.plain).toBeLessThan(sizes.other!);
   });
 }
+
+for (const [width, height] of [[390, 745], [320, 568]] as const) {
+  test(`the name of a new place comes in whole, and a journey back is short and tells nothing, at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await boot(page, place3);
+    await page.evaluate(() => {
+      const seen = ((window as unknown as { stamp: { most: number; out: number; frames: number } }).stamp = { most: 0, out: 0, frames: 0 });
+      const look = (): void => {
+        const h = document.querySelector<HTMLElement>('.tv-name h2');
+        if (h && Number(getComputedStyle(h).opacity) > 0) {
+          // the letters, without the rim
+          const r = h.querySelector('span')!.getBoundingClientRect();
+          seen.frames++;
+          seen.most = Math.max(seen.most, r.width);
+          seen.out = Math.max(seen.out, -r.left, r.right - innerWidth);
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await unlock3(page);
+    await expect(page.locator('.tv-facts .rf-chip').last()).toHaveCSS('opacity', '1');
+    const name = await page.evaluate(() => (window as unknown as { stamp: { most: number; out: number; frames: number } }).stamp);
+    expect(name.frames).toBeGreaterThan(5);
+    expect(name.out).toBeLessThanOrEqual(0);
+    await expect(page.getByTestId('arrival')).toHaveCount(0, { timeout: 12_000 });
+    // Riverbank, where everyone starts, and a place an older save knew before arrivals were kept
+    for (const tier of [1, 2]) {
+      await page.getByTestId('nav-map').click();
+      await page.waitForTimeout(700);
+      await page.getByTestId(`map-node-${tier}`).click();
+      const away = page.getByTestId('place-travel').or(page.getByTestId('place-go').filter({ hasText: 'Travel' }));
+      await away.click();
+      await expect(page.locator('.tv.is-swoosh')).toHaveCount(1);
+      await expect(page.locator('.tv-name, .tv-facts')).toHaveCount(0);
+      await expect(page.getByTestId('arrival')).toHaveCount(0, { timeout: 2_500 });
+      expect(await page.evaluate(() => window.__GEODE_DEBUG__!.tier)).toBe(tier);
+    }
+  });
+}
+
+test('what a new place brings is true for this save', async ({ page }) => {
+  // five stars at place 3 and two crystals of place 4 found already
+  const [a, b] = getTier(4).crystalIds;
+  await boot(page, { coins: getTier(4).unlockCost + 5, unlockedTier: 3, selectedTier: 3, totalCracks: 3000, tierCracks: [900, 900, 5000, 0, 0, 0, 0, 0, 0], discovered: { [a!]: 1, [b!]: 2 } });
+  await page.getByTestId('nav-map').click();
+  await page.waitForTimeout(700);
+  await page.getByTestId('map-node-4').click();
+  await page.getByTestId('place-go').click();
+  const told = page.locator('.tv-facts .rf-chip');
+  await expect(told).toHaveCount(3);
+  await expect(told.nth(0)).toHaveText(/^(Rocks pay [\d.]+ times more|A rock pays [\d.]+[KMBT]?)$/);
+  await expect(told.nth(1)).toHaveText('Four new crystals');
+  await expect(told.nth(2)).toHaveText('A Titan sleeps here');
+});
+
+test('the master level stands on one line on a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await boot(page, { artisanLevel: 100, claimedLevels: Array.from({ length: 58 }, (_, i) => i + 2), tips: ['road-land-9'] });
+  await page.getByTestId('artisan').click();
+  await page.waitForTimeout(700);
+  const word = page.locator('.jl-who b');
+  await expect(word).toContainText('Master level');
+  const [w, room] = await word.evaluate((n) => { const r = document.createRange(); r.selectNodeContents(n); return [r.getBoundingClientRect(), n.closest('.jl-who')!.getBoundingClientRect()].map((x) => ({ h: x.height, right: x.right })); });
+  expect(w!.h).toBeLessThan(28);
+  expect(w!.right).toBeLessThanOrEqual(room!.right + 0.5);
+});

@@ -26,7 +26,7 @@ import { createVault } from '../vault/model';
 import { skinById, SKINS } from '../vault/catalog';
 import { setStarFloor } from '../vault/stars';
 import { DUPLICATE_DUST, type KeySource, type VaultController } from '../vault/types';
-import { TITAN_FIST, TITAN_WAKE, titanFor, TITANS } from '../titan/data';
+import { TITAN_FIST, titanFor, TITANS, wakeAt } from '../titan/data';
 import { createTitans } from '../titan/model';
 import type { TitanMedal } from '../titan/types';
 import {
@@ -2244,7 +2244,7 @@ export function createEngine(deps: EngineDeps): Engine {
     openTitan: (tier: number, rank = 1) => op(() => {
       if (!titanFor(tier)) return;
       state.unlockedTier = Math.max(state.unlockedTier, tier);
-      state.tierCracks[tier - 1] = Math.max(state.tierCracks[tier - 1] ?? 0, TITAN_WAKE[rank - 1]!);
+      state.tierCracks[tier - 1] = Math.max(state.tierCracks[tier - 1] ?? 0, wakeAt(tier)[rank - 1]!);
       state.titan.medals[tier - 1] = (rank - 1) as TitanMedal;
       save();
     }),

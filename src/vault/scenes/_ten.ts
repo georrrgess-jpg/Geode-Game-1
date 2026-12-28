@@ -227,7 +227,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
       naming = window.setTimeout(() => (title.textContent = 'Your ten finds'), 2600);
       look(find);
     });
-    box.setAttribute('aria-label', `${find.skin.name}, ${SKIN_RARITY[find.rarity].label}, ${find.duplicate ? `copy ${find.copies}, ${find.dust} dust` : 'new'}`);
+    box.setAttribute('aria-label', `${find.skin.name}, ${SKIN_RARITY[find.rarity].label}, ${find.duplicate ? `copy ${find.copies}, ${find.dust.toLocaleString('en-US')} dust` : 'new'}`);
     const turn = el('span', 'vo-turn');
     turn.append(cardNode(el('span'), find.skin, false, true));
     const star = starsOf(find.skin.id, find.copies);

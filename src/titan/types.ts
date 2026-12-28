@@ -32,6 +32,8 @@ export interface TitanSave {
   replays: number;
   /** Best time over each stage, in tenths of a second, 0 for none, placed as in `losses`: see records.ts. */
   times: number[];
+  /** Ranks awake in a save from before the late Titans slept longer, coded as in `woken`: they stay awake. */
+  kept: number[];
 }
 
 export interface TitanDef {
