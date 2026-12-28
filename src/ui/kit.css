@@ -1,16 +1,13 @@
 /*
- * The UI kit: "gem workshop". Classes and helpers are listed at the top of kit.ts; the --kit-img-*
- * variables are set there (art/kit.py renders them), so the art is inlined into the build only once.
- * The rules, for every menu:
- *  1. Light falls from above: a bright top edge, a dark lower lip, a warm glow in the middle of the top.
- *  2. Wood (--kit-img-wood) frames and carries: headers, footers, stages. Never a flat brown.
- *  3. Enamel (--kit-enamel) is for things to choose, ivory (.kit-card) for things to read. No white tables.
- *  4. Everything raised wears the brass trim (--kit-trim); everything sunk an inner shadow.
- *  5. Buttons (.btn) are 48 px: green buys, gold claims, teal and cream are quiet. Pressing sinks 2 px.
- *  6. Tabs are .kit-tabs: one enamel trough, the chosen tab in gold.
- *  7. A sheet rises 24 px in 220 ms and leaves in 160 ms; its first six rows follow 30 ms apart.
- *  8. A bar under a .scroller in an .is-split sheet gets a 24 px fade above it: leave 30 px below the list.
- *  9. Move transform and opacity only. Text is 11 px or more, tap targets 44 px.
+ * The UI kit: warm gem workshop. Classes and helpers are listed at the top of kit.ts; the --kit-img-*
+ * variables are set there. The rules, for every menu:
+ *  1. The page is walnut, facts stand on parchment (.kit-card, .is-ivory), quiet surfaces are felt.
+ *  2. One border per object: never a box in a box. One idle movement per area, three per screen.
+ *  3. Buttons are solid: green does it, gold claims, slate waits. A state is text with a tick. No fill inside a button.
+ *  4. Six sizes of type (--t11 to --t38), five of space (--s4 to --s24), in styles.css.
+ *  5. One scrolling box: .scroller. Nothing in it may change its height while it moves.
+ *  6. A page rises 28 px in 220 ms and leaves in 160 ms. Its content is there from the first picture on: no fades inside.
+ *  7. Move transform and opacity only. Text is 11 px or more, tap targets 44 px.
  */
 :root {
   --kit-gold: #ffcb52;
@@ -112,18 +109,6 @@
 .kit-list { display: flex; flex-direction: column; gap: 14px; }
 .sheet-body > .kit-card + .kit-card { margin-top: 15px; }
 .kit-grid { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 12px 9px; }
-/* rows follow the sheet in, 30 ms apart; after the sixth they are simply there (styles.css does the same for plain rows) */
-.sheet-body.is-entering .kit-stagger > :nth-child(-n + 6) { animation: kit-deal 0.24s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
-.sheet-body.is-entering .kit-stagger > :nth-child(1) { animation-delay: 0.05s; }
-.sheet-body.is-entering .kit-stagger > :nth-child(2) { animation-delay: 0.08s; }
-.sheet-body.is-entering .kit-stagger > :nth-child(3) { animation-delay: 0.11s; }
-.sheet-body.is-entering .kit-stagger > :nth-child(4) { animation-delay: 0.14s; }
-.sheet-body.is-entering .kit-stagger > :nth-child(5) { animation-delay: 0.17s; }
-.sheet-body.is-entering .kit-stagger > :nth-child(6) { animation-delay: 0.2s; }
-@keyframes kit-deal {
-  from { opacity: 0; transform: translateY(14px) scale(0.92); }
-}
-
 /* ====================================================================== medallion */
 .kit-medal {
   --size: 58px;
@@ -170,7 +155,6 @@
   border-radius: 50%;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3CradialGradient id='g' gradientUnits='userSpaceOnUse' cx='50' cy='50' r='50'%3E%3Cstop offset='.5' stop-color='%23ffeeb0'/%3E%3Cstop offset='1' stop-color='%23ffeeb0' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cpath fill='url(%23g)' d='M50 50L50.0 0.0L56.3 0.4zM50 50L65.5 2.4L71.3 4.8zM50 50L79.4 9.5L84.2 13.6zM50 50L90.5 20.6L93.8 25.9zM50 50L97.6 34.5L99.1 40.6zM50 50L100.0 50.0L99.6 56.3zM50 50L97.6 65.5L95.2 71.3zM50 50L90.5 79.4L86.4 84.2zM50 50L79.4 90.5L74.1 93.8zM50 50L65.5 97.6L59.4 99.1zM50 50L50.0 100.0L43.7 99.6zM50 50L34.5 97.6L28.7 95.2zM50 50L20.6 90.5L15.8 86.4zM50 50L9.5 79.4L6.2 74.1zM50 50L2.4 65.5L0.9 59.4zM50 50L0.0 50.0L0.4 43.7zM50 50L2.4 34.5L4.8 28.7zM50 50L9.5 20.6L13.6 15.8zM50 50L20.6 9.5L25.9 6.2zM50 50L34.5 2.4L40.6 0.9z'/%3E%3C/svg%3E") center / contain no-repeat;
   opacity: 0.22;
-  animation: kit-turn 24s linear infinite;
   pointer-events: none;
 }
 .kit-hero > * { position: relative; }
@@ -396,190 +380,96 @@
   50% { translate: 0 -6px; }
 }
 
-/* ====================================================================== the sheet shell */
-.drawer-layer .scrim {
-  background: radial-gradient(90% 60% at 50% 20%, rgba(110, 56, 18, 0.66), rgba(24, 9, 2, 0.88));
-  animation: fade 0.2s both;
-}
+/* ====================================================================== the page (kit.ts: page()) */
+.drawer-layer .scrim { background: rgba(24, 9, 2, 0.62); animation: fade 0.2s both; }
 .sheet {
+  --head: 56px;
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  max-height: calc(100% - 42px - env(safe-area-inset-top, 0px));
-  border-radius: 24px 24px 0 0;
-  background: var(--kit-velvet);
-  box-shadow: 0 0 0 2px var(--ink), 0 -6px 40px 4px rgba(255, 166, 60, 0.4), 0 -16px 40px rgba(0, 0, 0, 0.55);
+  background: var(--page-wood);
+  /* the slide runs a hair past its place: the page's own colour stands under it */
+  box-shadow: 0 6px 0 var(--velvet);
+  contain: layout paint style;
   outline: none;
 }
-/* the gold frame, over everything but the header's ornaments */
-.sheet::after {
-  content: '';
-  position: absolute;
-  inset: -3px -3px 0;
-  z-index: 5;
-  border-style: solid;
-  border-width: 32px 32px 0;
-  border-color: transparent;
-  border-image: var(--kit-img-frame) 72 72 0 72 stretch;
-  pointer-events: none;
+.sheet, .page-foot {
+  /* walnut planks in the shade: the wood is felt, not read */
+  --page-wood: radial-gradient(120% 420px at 50% -40px, rgba(216, 146, 74, 0.3), transparent 74%), linear-gradient(180deg, rgba(62, 30, 13, 0.8), rgba(42, 21, 10, 0.93) 70%),
+    var(--kit-img-wood, linear-gradient(#5c2f17, #5c2f17)) 0 0 / 256px 128px repeat, #4a2412;
 }
-.sheet-map, .sheet-road, .sheet-shop, .sheet-shelf, .sheet-upgrade, .sheet-goals, .sheet-skills {
-  height: calc(100% - 42px - env(safe-area-inset-top, 0px));
+.sheet.is-bottom {
+  top: auto;
+  height: 78%;
+  max-height: 78%;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 0 0 2px var(--line), 0 -10px 26px rgba(20, 8, 2, 0.5), 0 6px 0 var(--velvet);
 }
 
 .sheet-head {
   position: relative;
   z-index: 6;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 72px;
-  padding: 15px 14px 11px 69px;
-  border-radius: 24px 24px 0 0;
-  color: var(--cream);
-  touch-action: none;
-}
-/* light falling behind the title, and the gold rail under it */
-.sheet-head::before {
-  content: '';
-  position: absolute;
-  inset: 3px 3px 0;
-  z-index: -2;
-  border-radius: 21px 21px 0 0;
-  background:
-    radial-gradient(70% 90% at 50% 0, rgba(255, 238, 184, 0.62), transparent 78%),
-    radial-gradient(60% 90% at 50% 100%, rgba(255, 178, 84, 0.42), transparent 75%),
-    linear-gradient(180deg, rgba(255, 224, 170, 0.2), rgba(46, 18, 4, 0.36)),
-    var(--kit-img-wood, linear-gradient(180deg, #b0682f, #9c5a2a)) 0 0 / 256px 128px repeat;
-  box-shadow: inset 0 2px 0 rgba(255, 246, 214, 0.5), inset 0 -10px 12px -4px rgba(40, 14, 2, 0.5);
-}
-.sheet-head::after {
-  content: '';
-  position: absolute;
-  left: 7px;
-  right: 7px;
-  bottom: -3px;
-  z-index: -1;
-  height: 7px;
-  border-radius: 4px;
-  background:
-    linear-gradient(90deg, transparent 22%, rgba(255, 255, 255, 0.85) 50%, transparent 78%),
-    linear-gradient(180deg, #fffbe0, #ffd45e 34%, #c57a18 78%, #f0b648);
-  box-shadow: 0 0 0 1.5px var(--ink), 0 8px 12px rgba(1, 12, 14, 0.6);
-}
-/* the winged jewel: the drag handle */
-.grip {
-  position: absolute;
-  top: -19px;
-  left: 50%;
-  width: 96px;
-  height: 36px;
-  margin-left: -48px;
-  background: var(--kit-img-crest) center / contain no-repeat;
-  filter: drop-shadow(0 3px 3px rgba(1, 12, 14, 0.6));
-  animation: kit-drop 0.22s 0.06s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
-}
-@keyframes kit-drop {
-  from { opacity: 0; transform: translateY(-10px) scale(0.8); }
-}
-/* the icon medallion, standing proud of the sheet's corner */
-.sheet-icon {
-  position: absolute;
-  left: 3px;
-  top: -13px;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 76px;
-  height: 76px;
-  padding: 15px;
-  background: var(--kit-img-medal) center / contain no-repeat;
-  filter: drop-shadow(0 5px 4px rgba(1, 12, 14, 0.6));
-  animation: kit-medal-in 0.26s 0.05s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
-}
-@keyframes kit-medal-in {
-  from { opacity: 0; transform: scale(0.6) rotate(-24deg); }
-}
-.sheet-head h2 {
-  position: relative;
-  z-index: 0;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  align-self: stretch;
-  min-width: 0;
-  min-height: 46px;
-  padding: 0 13px 2px;
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: clamp(16px, 5.6cqw, 24px);
-  letter-spacing: 0.02em;
-  line-height: 1.1;
-  white-space: nowrap;
-  text-shadow: var(--outline);
-}
-.sheet-head h2::before {
-  content: '';
-  position: absolute;
-  inset: 0 -3px;
-  z-index: -1;
-  border-style: solid;
-  border-width: 0 25px;
-  border-color: transparent;
-  border-image: var(--kit-img-plaque) 0 58 fill stretch;
-  animation: kit-unfurl 0.22s 0.05s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
-}
-@keyframes kit-unfurl {
-  from { transform: scaleX(0.7); opacity: 0; }
-}
-.wallet {
+  box-sizing: content-box;
   flex: none;
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 32px;
-  padding: 0 9px 0 5px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, #042024, #115254);
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.6), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4.5px var(--ink);
+  height: var(--head);
+  padding: env(safe-area-inset-top, 0px) 6px 0 16px;
+  color: var(--cream);
+  touch-action: none;
+}
+.is-bottom > .sheet-head { padding-top: 0; }
+/* the one line of brass */
+.sheet-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--brass-lo), var(--brass-mid) 30%, var(--brass-hi) 50%, var(--brass-mid) 70%, var(--brass-lo)); }
+.sheet-head h2 { flex: 1; min-width: 0; font-family: var(--display); font-weight: 400; font-size: 22px; line-height: 1.1; white-space: nowrap; }
+.wallet {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 12px 0 7px;
+  border-radius: 17px;
+  background: rgba(24, 9, 2, 0.6);
+  box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 224, 170, 0.18);
+  color: var(--cream);
   font-family: var(--display);
-  font-size: 15px;
+  font-size: var(--t16);
   white-space: nowrap;
 }
-.wallet:empty { display: none; }
-.wallet .ico { width: 21px; height: 21px; }
-#hud .close-btn {
-  flex: none;
-  width: 46px;
-  height: 46px;
-  margin: 0 -2px 0 2px;
-  padding: 13px;
-  border-radius: 50%;
-  background: var(--kit-img-close) center / contain no-repeat;
-  box-shadow: none;
-  filter: drop-shadow(0 4px 3px rgba(1, 12, 14, 0.6));
-}
-#hud .close-btn.is-down { filter: brightness(1.12); }
+.wallet .ico { width: 22px; height: 22px; }
+.wallet > span:first-child { padding-left: 5px; }
+#hud .close-btn { display: grid; flex: none; place-items: center; width: 44px; height: 44px; color: var(--cream); }
+.close-btn > span { display: grid; place-items: center; width: 34px; height: 34px; padding: 9px; border-radius: 50%; background: rgba(24, 9, 2, 0.6); box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 224, 170, 0.18); }
+
+/* two or three words with one sliding line of brass */
+.page-tabs { position: relative; z-index: 2; display: grid; flex: none; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); height: 44px; background: rgba(24, 9, 2, 0.35); box-shadow: 0 1px 0 rgba(255, 224, 170, 0.14); }
+#hud .page-tab { position: relative; display: grid; place-items: center; height: 44px; color: rgba(255, 244, 220, 0.72); font-family: var(--display); font-size: var(--t16); }
+#hud .page-tab.is-active { color: var(--cream); }
+.page-tab > span { position: relative; }
+.page-tab.has-gold > span::after { content: ''; position: absolute; left: calc(100% + 5px); top: 0; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--brass-hi), var(--brass-mid) 60%); box-shadow: 0 0 0 1.5px var(--line); }
+.page-tabs-mark { position: absolute; left: 0; bottom: 0; width: calc(100% / var(--n)); height: 3px; transition: transform var(--ms-in) var(--ease-page); pointer-events: none; }
+.page-tabs-mark::before { content: ''; position: absolute; inset: 0 18%; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid)); }
 
 .sheet-body {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   padding: 16px 13px calc(18px + env(safe-area-inset-bottom, 0px));
-  background: radial-gradient(90% 240px at 50% 0, rgba(255, 208, 128, 0.26), transparent);
-  box-shadow: inset 0 15px 13px -9px rgba(0, 18, 22, 0.62);
   scrollbar-width: thin;
   scrollbar-color: var(--kit-gold-deep) transparent;
 }
+.page-foot { position: relative; z-index: 3; flex: none; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--page-wood); box-shadow: 0 -1px 0 rgba(255, 224, 170, 0.2), 0 -8px 14px rgba(20, 8, 2, 0.35); }
+.page-foot:empty { display: none; }
+
+/* a part of a page that is still being laid out keeps its room (drawers.ts) */
+.page-part { min-height: var(--h); }
 
 /* a bar that stays under a list: the list melts into it instead of being cut */
 :where(.sheet-body.is-split > .scroller + *) { position: relative; }
@@ -591,17 +481,18 @@
   right: 0;
   bottom: 100%;
   height: 24px;
-  background: linear-gradient(180deg, rgba(5, 36, 41, 0), rgba(5, 36, 41, 0.62) 55%, rgba(5, 36, 41, 0.96));
+  background: linear-gradient(180deg, rgba(42, 21, 10, 0), rgba(42, 21, 10, 0.62) 55%, rgba(42, 21, 10, 0.96));
   pointer-events: none;
 }
 /* a short screen has no room for the fade: it would wash out the last row */
 @media (max-height: 600px) { .sheet-body.is-split > .scroller + :not(.scroller)::before { display: none; } }
 
-/* one way in (drawers.ts: up 24 px, a hair past, settled in 220 ms) and one way out */
+/* one way in (kit.ts: slideIn) and one way out */
 .drawer-layer.closing { pointer-events: none; }
 .drawer-layer.closing .scrim { animation: fade-out 0.16s both; }
 .drawer-layer.closing .sheet { animation: kit-sheet-out 0.16s cubic-bezier(0.4, 0, 0.9, 0.6) both; }
 @keyframes kit-sheet-out {
+  from { transform: translateY(var(--dy, 0px)); }
   to { transform: translateY(calc(var(--dy, 0px) + 24px)); opacity: 0; }
 }
 /* calm mode: no travel, a short fade */
@@ -609,42 +500,139 @@
   #hud .drawer-layer .sheet { animation: fade 0.12s both; animation-duration: 0.12s !important; }
   #hud .drawer-layer.closing .sheet { animation: fade-out 0.12s both; animation-duration: 0.12s !important; }
 }
-
-/* short screens give the room back to the sheet */
-@container shell (max-height: 640px) {
-  .sheet { max-height: calc(100% - 30px - env(safe-area-inset-top, 0px)); }
-  .sheet-map, .sheet-road, .sheet-shop, .sheet-shelf, .sheet-upgrade, .sheet-goals, .sheet-skills {
-    height: calc(100% - 30px - env(safe-area-inset-top, 0px));
-  }
-  .sheet-head { min-height: 58px; padding: 10px 12px 8px 58px; }
-  .sheet-head h2 { min-height: 40px; }
-  .sheet-icon { left: 2px; top: -12px; width: 62px; height: 62px; padding: 12px; }
-  .grip { top: -16px; width: 80px; height: 30px; margin-left: -40px; }
+@container shell (max-height: 599px) {
+  .sheet { --head: 48px; }
   .sheet-body { padding-top: 13px; }
 }
 
-/* narrow phones: the wallet and the medallion tighten so the title still fits */
-@container shell (max-width: 359px) {
-  .sheet-head { gap: 3px; padding-left: 59px; padding-right: 10px; }
-  .sheet-icon { left: 1px; width: 64px; height: 64px; padding: 13px; }
-  .sheet-head h2 { padding: 0 9px 2px; font-size: 16px; }
-  .sheet-head .wallet { gap: 2px; padding: 0 6px 0 4px; font-size: 13px; }
-  .sheet-head .wallet .ico { width: 17px; height: 17px; }
-  #hud .close-btn { width: 44px; height: 44px; margin-left: 0; }
+/* ====================================================================== the buttons: four faces, whatever a button is called */
+/*
+ * go: green, white words with the dark edge, as on CRACK. claim: gold, dark words. later: slate, white words.
+ * quiet: words alone. The older .btn-<tone> names wear the same faces, so every menu speaks one language.
+ */
+:is(.kb-go, .btn-green, .btn-violet) { --a: #07914c; --b: #056b3a; --edge: #04492a; }
+:is(.kb-claim, .btn-gold) { --a: #ffd873; --b: #ffb92e; --edge: #a8620c; }
+:is(.kb-later, .btn-slate, .btn-blue, .btn-wait) { --a: #59473c; --b: #443329; --edge: #21150e; }
+#hud :is(.kb-go, .btn-green, .btn-violet) {
+  background: linear-gradient(180deg, rgba(190, 255, 214, 0.5), rgba(120, 255, 176, 0.16) 26%, rgba(120, 255, 176, 0) 34%), linear-gradient(180deg, var(--a), var(--b));
+  color: #fff;
+  text-shadow: var(--outline-sm);
 }
+#hud :is(.kb-claim, .btn-gold) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 46%), linear-gradient(180deg, var(--a), var(--b));
+  color: var(--parchment-ink);
+  text-shadow: none;
+}
+#hud :is(.kb-later, .btn-slate, .btn-blue, .btn-wait) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 30%), linear-gradient(180deg, var(--a), var(--b));
+  color: var(--cream);
+  text-shadow: var(--outline-sm);
+}
+/* a state that stands where a button was: text with a tick, no shape */
+#hud .btn.btn-state { flex-direction: row; gap: 6px; background: none; box-shadow: none; translate: none; filter: none; color: #9df0bd; text-shadow: none; font-family: var(--body); font-size: var(--t16); font-weight: 800; }
+#hud .btn-state > span { font-size: var(--t16); }
+#hud :is(.kit-card, .is-ivory, .sk-detail) .btn-state { color: #0b6b3f; }
+#hud :is(.kb-go, .btn-green.btn-big) { text-shadow: var(--outline); }
+#hud :is(.kb-go, .btn-green, .btn-violet) small { color: #fff; }
 
-/* phones on their side */
-@container shell (max-height: 540px) {
-  .sheet, .sheet-map, .sheet-road, .sheet-shop, .sheet-shelf, .sheet-upgrade, .sheet-goals, .sheet-skills {
-    max-height: calc(100% - 17px);
-  }
-  .sheet-map, .sheet-road, .sheet-shop, .sheet-shelf, .sheet-upgrade, .sheet-goals, .sheet-skills { height: calc(100% - 17px); }
-  .sheet-head { min-height: 52px; padding: 8px 12px 5px 58px; }
-  .sheet-head h2 { min-height: 36px; font-size: 18px; }
-  #hud .close-btn { width: 44px; height: 44px; }
-  .sheet-icon { top: -8px; width: 58px; height: 58px; padding: 11px; }
-  .grip { top: -13px; width: 66px; height: 25px; margin-left: -33px; }
+#hud .kb {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 4px 20px 6px;
+  border-radius: var(--r-button);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 0 rgba(40, 14, 2, 0.16), 0 0 0 2px var(--line), 0 4px 0 2px var(--edge),
+    0 7px 9px 2px rgba(20, 8, 2, 0.35);
+  font-family: var(--display);
+  font-size: var(--t20);
+  line-height: 1.1;
+  text-align: center;
 }
+#hud .kb.is-down:not(:disabled) { translate: 0 3px; box-shadow: inset 0 2px 4px rgba(40, 14, 2, 0.35), 0 0 0 2px var(--line), 0 1px 0 2px var(--edge); }
+#hud .kb-later { font-size: var(--t16); }
+#hud .kb-quiet { min-height: 44px; padding: 4px 14px; background: none; box-shadow: none; color: var(--cream); font-size: var(--t16); text-decoration: underline; text-decoration-color: rgba(255, 197, 63, 0.6); text-underline-offset: 4px; }
+.kb-line { display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; }
+.kb b { font-weight: 400; }
+.kb-price { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.kb .ico { width: 22px; height: 22px; }
+.kb small { font-family: var(--body); font-size: var(--t13); font-weight: 800; line-height: 1.15; }
+.kb-later small { color: #ffdf94; }
+
+/* a state is text with a tick, never a button */
+.kit-state { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; font-size: var(--t16); font-weight: 800; color: #9df0bd; }
+.kit-state .ico { width: 20px; height: 20px; }
+:is(.kit-card, .is-ivory) .kit-state { color: #0b6b3f; }
+
+/* how far: always under a button, never in it */
+.kit-meter { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
+.kit-meter > span { display: block; width: 100%; height: 8px; overflow: hidden; overflow: clip; border-radius: 4px; background: rgba(24, 9, 2, 0.72); box-shadow: 0 0 0 1px rgba(255, 224, 170, 0.22); }
+.kit-meter i { display: block; width: 100%; height: 100%; border-radius: 4px; background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid) 55%, #e59a1c); transition: transform 0.25s ease-out; }
+.kit-meter > small { font-size: var(--t13); font-weight: 800; line-height: 1.15; color: #ffe7bd; }
+:is(.kit-card, .is-ivory) .kit-meter > small { color: var(--parchment-ink); }
+
+/* ====================================================================== the reward frame (frame.ts) */
+.rf {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  overflow: clip;
+  background: var(--velvet);
+  color: var(--cream);
+  text-align: center;
+  pointer-events: auto;
+  outline: none;
+  animation: fade 0.22s both;
+}
+.rf.leaving { pointer-events: none; animation: fade-out 0.19s ease-in both; }
+.rf-head { position: relative; z-index: 2; grid-row: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: calc(clamp(10px, 2.6cqh, 24px) + env(safe-area-inset-top, 0px)) 16px 4px; animation: rf-head-in 0.3s var(--ease-land) both; }
+@keyframes rf-head-in { from { opacity: 0; transform: translateY(-8px); } }
+.rf-kicker { padding: 3px 12px 4px; border-radius: 11px; background: rgba(24, 9, 2, 0.62); color: var(--brass-mid); font-size: var(--t13); font-weight: 900; line-height: 1.2; }
+#hud .rf-title { font-family: var(--display); font-weight: 400; font-size: var(--t38); line-height: 1.04; color: var(--parchment); text-wrap: balance; overflow-wrap: anywhere; text-shadow: var(--outline), 0 5px 12px rgba(20, 8, 2, 0.6); }
+#hud :is(.rf-title.is-long, .rf.is-small .rf-title) { font-size: var(--t26); }
+/* the only row that gives way */
+.rf-picture { position: relative; grid-row: 2; display: grid; place-items: center; min-width: 0; min-height: 0; pointer-events: none; }
+/* walnut under everything there is to read and press */
+.rf-foot { position: relative; z-index: 3; grid-row: 3; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px)); animation: rf-foot-in 0.24s var(--ease-page) both; }
+.rf-foot { --page-wood: linear-gradient(180deg, rgba(74, 38, 18, 0.72), rgba(42, 21, 10, 0.92) 80%), var(--kit-img-wood, linear-gradient(#5c2f17, #5c2f17)) 0 0 / 256px 128px repeat, #4a2412; background: var(--page-wood); box-shadow: 0 -10px 22px rgba(20, 8, 2, 0.45), 0 6px 0 var(--velvet); }
+.rf-foot::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, var(--brass-lo), var(--brass-mid) 30%, var(--brass-hi) 50%, var(--brass-mid) 70%, var(--brass-lo)); }
+/* (it slides but never fades: the way out must not wait for a picture to be decoded) */
+@keyframes rf-foot-in { from { transform: translateY(12px); } }
+.rf-line { max-width: 34ch; font-size: var(--t16); font-weight: 800; line-height: 1.28; text-wrap: balance; }
+.rf-chips { display: flex; justify-content: center; gap: 8px; width: 100%; max-width: 380px; }
+.rf-chip { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 150px; padding: 7px 6px 8px; border-radius: var(--r-chip); background: var(--parchment); box-shadow: 0 3px 0 rgba(20, 8, 2, 0.5); color: var(--parchment-ink); animation: rf-land 0.24s var(--ease-land) 0.12s both; }
+.rf-chip:nth-child(2) { animation-delay: 0.18s; }
+.rf-chip:nth-child(3) { animation-delay: 0.24s; }
+@keyframes rf-land { from { opacity: 0; transform: translateY(24px); } }
+.rf-chip i { display: block; width: 32px; height: 32px; }
+.rf-chip i > * { width: 100%; height: 100%; object-fit: contain; }
+.rf-chip b { font-family: var(--body); font-size: 12px; font-weight: 900; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+.rf-actions { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 380px; }
+.rf-actions:empty { display: none; }
+#hud .rf-actions :is(.kb, .btn) { flex: 1 1 auto; min-height: 54px; }
+#hud .rf-actions .kb-quiet { flex: 0 0 auto; }
+/* what gives way when the screen is short, in this order (frame.ts) */
+.rf.no-kicker .rf-kicker { display: none; }
+.rf.is-tight .rf-foot { gap: 8px; padding-top: 10px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+.rf.is-tight .rf-line { max-width: none; font-size: var(--t13); }
+.rf.is-tight .rf-chip { flex-direction: row; justify-content: center; gap: 5px; padding: 4px 6px; text-align: left; }
+.rf.is-tight .rf-chip i { flex: none; width: 24px; height: 24px; }
+.rf.no-lines .rf-line { display: none; }
+/* a phone on its side: the picture beside the words, whatever its size */
+@container shell (min-aspect-ratio: 13 / 10) {
+  .rf { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .rf-picture { grid-area: 1 / 1 / 3 / 2; }
+  .rf-head { grid-area: 1 / 2; align-self: center; padding-top: 8px; }
+  .rf-foot { grid-area: 2 / 2; border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .rf-head, .rf-foot, .rf-chip { animation: none; } }
 
 /* ====================================================================== sparks (dom.ts keeps a set in each effects layer) */
 .spark, .spark-ring { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; font-style: normal; }

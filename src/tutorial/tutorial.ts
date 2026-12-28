@@ -20,6 +20,7 @@ import { OFFER_REVEAL_SECONDS, TUTORIAL_RARITY_STEP } from '../game/engine';
 import { computeStage, type Stage } from '../shared/layout';
 import type { CrackResult, Engine, GameEvent, Rarity, RenderView, RockTrait, SoundSystem } from '../shared/types';
 import { animate } from '../ui/dom';
+import { voice } from '../ui/voice';
 import { createNudge } from './nudge';
 import { createSpotlight, type Box, type SpotScene } from './spotlight';
 import { createStaging } from './staging';
@@ -79,6 +80,7 @@ type TipId =
 
 const TRAIT_IDS = Object.keys(TRAITS) as RockTrait[];
 /** Tips about the rock in front of you: they cannot wait their turn. */
+const TRAIT_TIP = (t: RockTrait): TipId => `trait-${t}`;
 const URGENT: ReadonlySet<TipId> = new Set<TipId>(['recut', 'fever', 'mega', 'golden', 'pattern', ...TRAIT_IDS.map((t) => `trait-${t}` as const)]);
 /** What a special rock does, short enough for the chip. */
 const TRAIT_TIPS: Record<RockTrait, string> = {
@@ -115,7 +117,9 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   let bounced = false; // POWER has had its one bounce
   let unseen = 0; // time not yet handed to the lesson
   let looked = ''; // what the bench was doing at the last look
-  let tip: { id: TipId; age: number; boxes: Box[] } | null = null;
+  /** The tip whose turn it is. It is `up` while the stage's voice lets it speak; `age` counts only then. */
+  let tip: { id: TipId; age: number; boxes: Box[]; rock: number; up: boolean; takeBack: () => void } | null = null;
+  let toldRock = -1; // the rock whose trait a tip has explained: its name plate stays away
   let tipRest = 0;
   let quietFrom = -Infinity; // cracks made when a tip or a pop-up last had the screen
   let paused = false;
@@ -285,8 +289,13 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   }
 
   /** A tip is over: the next one waits its turn. */
-  function endTip(): void {
+  function dropTip(): void {
+    const old = tip;
     tip = null;
+    old?.takeBack();
+  }
+  function endTip(): void {
+    dropTip();
     tipRest = TIP_REST;
     quietFrom = engine.state().totalCracks;
   }
@@ -294,7 +303,6 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   function closeTip(): void {
     endTip();
     sound.ui('tap');
-    hide();
   }
 
   const touched = (): void => {
@@ -307,7 +315,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   // Using the control a tip points at closes the tip first, so the press goes through.
   window.addEventListener('pointerdown', (ev) => {
     // The card's own buttons answer for themselves.
-    if (!tip || tip.age < 0.4 || (ev.target instanceof Element && ev.target.closest('.tut'))) return;
+    if (!tip?.up || tip.age < 0.4 || (ev.target instanceof Element && ev.target.closest('.tut'))) return;
     const o = root.getBoundingClientRect();
     const x = ev.clientX - o.left;
     const y = ev.clientY - o.top;
@@ -316,7 +324,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     if (read || tip.boxes.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) closeTip();
   }, true);
   window.addEventListener('keydown', (ev) => {
-    if (tip && ev.key === 'Escape') closeTip();
+    if (tip?.up && ev.key === 'Escape') closeTip();
   });
 
   // ---------- the six steps ----------
@@ -467,6 +475,20 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   /** The green has left the middle of the meter. */
   const moved = (v: RenderView): boolean => v.geode.pattern === 'offset' || v.geode.pattern === 'drift';
 
+  const tipDue = (id: TipId, resting: boolean): boolean => {
+    const spaced = engine.state().totalCracks - quietFrom >= TIP_CRACKS;
+    return ESSENTIAL.has(id) || (spaced && (!resting || URGENT.has(id)));
+  };
+
+  /** One message for each special rock: its tip the first time, its name plate from then on. */
+  const tipSpeaks = (v: RenderView, running: boolean): boolean => {
+    const { trait, id, hitsDone } = v.geode;
+    if (!trait || running || hitsDone > 0) return false;
+    if (toldRock === id) return true;
+    if (tip) return tip.id === TRAIT_TIP(trait);
+    return !(engine.state().tips ?? []).includes(TRAIT_TIP(trait)) && tipDue(TRAIT_TIP(trait), tipRest > 0);
+  };
+
   const tipWanted = (v: RenderView, resting: boolean): TipId | null => {
     const s = engine.state();
     const seen = s.tips ?? [];
@@ -497,14 +519,12 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       ['fortune', () => calm && s.luckLevel === 1 && s.coins >= engine.costs().luck],
       ['shelf', () => calm && s.totalCracks >= 14 && Object.keys(s.discovered).length >= 4],
     ];
-    const spaced = s.totalCracks - quietFrom >= TIP_CRACKS;
-    const due = (id: TipId): boolean => ESSENTIAL.has(id) || (spaced && (!resting || URGENT.has(id)));
     // a control that has not arrived yet cannot be pointed at: its tip keeps
     const arrived = (id: TipId): boolean => {
       const target = TIP_TARGET[id];
       return !target || boxOf(find(target)) !== null;
     };
-    return test.find(([id, on]) => due(id) && !seen.includes(id) && on() && arrived(id))?.[0] ?? null;
+    return test.find(([id, on]) => tipDue(id, resting) && !seen.includes(id) && on() && arrived(id))?.[0] ?? null;
   };
 
   /**
@@ -580,7 +600,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       case 'trait-armored':
       case 'trait-twin': {
         const trait = id.slice(6) as RockTrait;
-        if (v.geode.trait !== trait) return null;
+        // once the first blow has landed there is nothing left to explain
+        if (v.geode.trait !== trait || v.geode.hitsDone > 0) return null;
         return say(`${TRAITS[trait].name} rock`, TRAIT_TIPS[trait]);
       }
     }
@@ -621,6 +642,31 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     || (root.hasAttribute('data-reveal-pending') && !v.recutOffer)
     || [...root.querySelectorAll(OVERLAYS)].some((n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden');
 
+  /**
+   * A tip waits for its turn in the stage's one voice (ui/voice.ts), and a strike sends it away at once. The two that
+   * explain something only there while the rock is open, the sell offer and Gold Fever, speak with the offer's rank.
+   */
+  const ask = (id: TipId, v: RenderView): void => {
+    const mine: NonNullable<typeof tip> = { id, age: 0, boxes: [], rock: v.geode.id, up: false, takeBack: () => undefined };
+    tip = mine;
+    const back = voice.say({
+      kind: id === 'recut' || id === 'fever' ? 'offer' : 'tip',
+      seconds: Infinity, // it knows itself when it has been read
+      show: () => {
+        mine.up = true;
+        if (mine.age > 0) return; // it was only interrupted
+        engine.markTip(id);
+        if (id.startsWith('trait-')) toldRock = mine.rock;
+        sound.ui('open');
+      },
+      hide: (ms) => {
+        mine.up = false;
+        spot.leave(ms);
+      },
+    });
+    mine.takeBack = back;
+  };
+
   /** The board while the lesson runs: bare wood for the coach, or Power alone while it is taught. */
   const setBoard = (running: boolean): void => {
     root.classList.toggle('tut-on', running);
@@ -630,11 +676,11 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
 
   const look = (dt: number, v: RenderView): void => {
     const covered = blocked(v);
-    traitLabel.update(v, covered || finishing > 0 ? null : stageNow);
     ruleSounds(sound, v);
     const s = engine.state();
     const now = s.tutorial ?? TUTORIAL_DONE;
     const running = now < TUTORIAL_DONE;
+    traitLabel.update(v, covered || finishing > 0 ? null : stageNow, tipSpeaks(v, running));
     sincePay += dt;
     if (now !== step) {
       // left before the last step, or before it had begun: the lesson was skipped
@@ -645,7 +691,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       age = cracks = misses = claimed = 0;
       readOnlyRarity = bounced = false;
       setPause(false);
-      if (running) tip = null;
+      if (running) dropTip();
       setBoard(running);
     }
     staging.update(dt, !covered, !covered && v.phase === 'IDLE' && !v.recutOffer);
@@ -672,6 +718,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       settle = 0.3;
       idle = 0;
       hide();
+      spot.hide(true);
       nudge.hide();
       return;
     }
@@ -718,19 +765,19 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         hide();
         return runNudge(dt, v);
       }
-      tip = { id, age: 0, boxes: [] };
-      engine.markTip(id);
-      sound.ui('open');
+      ask(id, v);
+      if (!tip) return;
     }
     nudge.hide();
     idle = 0;
+    const scene = !tip.id.startsWith('trait-') || tip.rock === v.geode.id ? tipScene(tip.id, v) : null;
+    if (scene && !tip.up) return;
     if (!news) tip.age += dt;
-    const scene = tipScene(tip.id, v);
     // every tip leaves on its own
     const spent = tip.age > (tip.id === 'fever' ? 4.5 : tip.id === 'recut' ? 10 : 7);
     if (!scene || spent) {
       endTip();
-      return hide();
+      return;
     }
     tip.boxes = scene.glow ? [scene.glow] : [];
     setPause(false);
@@ -759,7 +806,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       if (e.type === 'reset') {
         staging.reset();
         praise = null;
-        tip = null;
+        dropTip();
         quietFrom = -Infinity;
         finishing = 0;
         step = -1;

@@ -535,9 +535,9 @@ export const upgradeSheet: SheetFactory = (ctx) => {
         const lifts = limit.rankCap && limit.nextCapLevel !== null;
         info.innerHTML = `<b>${level === 0 ? 'Not yet hired' : `Level ${levelOfMax(engine, kind)}`}</b>` +
           `<small>${max ? (lifts ? `Artisan level ${limit.nextCapLevel} lifts it` : 'All done') : t.gain}</small>`;
-        buy.className = `btn btn-big uw-buy-btn pressable ${max ? 'btn-gold is-maxed' : can ? 'btn-green can-buy' : 'btn-wait'}`;
+        buy.className = `btn btn-big uw-buy-btn pressable ${max ? 'btn-state' : can ? 'btn-green can-buy' : 'btn-wait'}`;
         buy.style.setProperty('--p', (engine.state().coins / cost).toFixed(3));
-        buy.innerHTML = max ? 'MAX' : `<small>${level === 0 ? 'Hire' : 'Upgrade'}</small><span>${coinIcon()}${formatNum(cost)}</span>`;
+        buy.innerHTML = max ? `${checkIcon()}<span>${lifts ? 'Full for now' : 'Full'}</span>` : `<small>${level === 0 ? 'Hire' : 'Upgrade'}</small><span>${coinIcon()}${formatNum(cost)}</span>`;
         buy.disabled = max;
         if (bought) pop(info, 1.08, 260);
       };

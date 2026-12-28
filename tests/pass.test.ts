@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   daysLeftOn, isBig, PASS_LEVELS, PASS_OPEN_LEVEL, passRewards, QUEST_XP, QUESTS, questsFor, SEASON_DAYS, SEASON_START, seasonOf, XP,
+  XP_PER_LEVEL,
 } from '../src/pass/data';
 import { createPass, mergePrizes, type PassModel } from '../src/pass/model';
 import { defaultPass, sanitizePass } from '../src/pass/save';
@@ -44,16 +45,18 @@ function bench(save: Partial<PassSave> = {}, day = DATE): Bench {
 const later = (day: string, days: number): string => new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10);
 
 describe('pass tables', () => {
-  it('has twenty small prizes, a bigger one on every fifth level, and a key for each level after', () => {
+  it('has twenty small prizes, a bigger one on every fifth level, and a key on every fifth level after', () => {
     for (let l = 1; l <= PASS_LEVELS; l++) {
       const prizes = passRewards(l);
       expect(prizes.length, `level ${l}`).toBe(isBig(l) ? 2 : 1);
       for (const r of prizes) {
         if (r.kind === 'gems') expect(r.amount).toBeLessThanOrEqual(isBig(l) ? 25 : 10);
+        if (r.kind === 'keys') expect(r.amount).toBe({ 5: 1, 10: 2, 20: 4 }[l]);
         if (!isBig(l) && r.kind !== 'gems' && r.kind !== 'boost') expect(r.amount).toBe(1);
       }
     }
-    expect(passRewards(PASS_LEVELS + 1)).toEqual([{ kind: 'keys', amount: 1 }]);
+    expect(passRewards(PASS_LEVELS + 1)).toEqual([{ kind: 'gems', amount: 5 }]);
+    expect(passRewards(PASS_LEVELS + 5)).toEqual([{ kind: 'keys', amount: 1 }]);
   });
 
   it('counts seasons of 28 local days', () => {
@@ -128,7 +131,7 @@ describe('pass model', () => {
   });
 
   it('pays a level once, and claims the rest as one hand', () => {
-    const b = bench({ xp: 560 });
+    const b = bench({ xp: 5.6 * XP_PER_LEVEL });
     expect(b.pass.waiting()).toBe(5);
     expect(b.pass.claim(6)).toBeNull();
     expect(b.pass.claim(0)).toBeNull();
@@ -140,15 +143,15 @@ describe('pass model', () => {
     expect(b.save.claimed).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it('gives a key for every level past the last tile', () => {
-    const b = bench({ xp: 2350, claimed: Array.from({ length: PASS_LEVELS }, (_, i) => i + 1) });
-    expect(b.pass.view().extra).toBe(3);
-    expect(b.pass.claimAll()).toEqual([{ kind: 'keys', amount: 3 }]);
+  it('keeps paying past the last tile', () => {
+    const b = bench({ xp: 25.5 * XP_PER_LEVEL, claimed: Array.from({ length: PASS_LEVELS }, (_, i) => i + 1) });
+    expect(b.pass.view().extra).toBe(5);
+    expect(b.pass.claimAll()).toEqual([{ kind: 'gems', amount: 20 }, { kind: 'keys', amount: 1 }]);
     expect(b.pass.view().extra).toBe(0);
   });
 
   it('pays what was left at the end of a season, then starts again', () => {
-    const b = bench({ season: seasonOf(DATE), xp: 320, claimed: [1] });
+    const b = bench({ season: seasonOf(DATE), xp: 3.2 * XP_PER_LEVEL, claimed: [1] });
     b.day = later(DATE, SEASON_DAYS);
     b.pass.sync();
     const owed = mergePrizes([2, 3].flatMap((l) => passRewards(l)));
@@ -162,7 +165,7 @@ describe('pass model', () => {
   });
 
   it('never pays twice when the clock is set back and forth', () => {
-    const b = bench({ season: seasonOf(DATE), xp: 320, claimed: [1] });
+    const b = bench({ season: seasonOf(DATE), xp: 3.2 * XP_PER_LEVEL, claimed: [1] });
     for (const days of [SEASON_DAYS, 0, SEASON_DAYS, -SEASON_DAYS, SEASON_DAYS]) {
       b.day = later(DATE, days);
       b.pass.sync();
@@ -198,7 +201,7 @@ describe('pass in the game', () => {
   });
 
   it('hands a prize over on a claim, saved, and only once', () => {
-    const h = setup({ artisanLevel: 9, gems: 0, pass: { ...defaultPass(), season: 0, xp: 130 } });
+    const h = setup({ artisanLevel: 9, gems: 0, pass: { ...defaultPass(), season: 0, xp: 390 } });
     h.step(1);
     expect(h.engine.pass.waiting()).toBe(1);
     expect(h.engine.state().gems).toBe(0);
@@ -213,15 +216,15 @@ describe('pass in the game', () => {
   });
 
   it('pays the keys of a prize into the vault', () => {
-    const h = setup({ artisanLevel: 9, pass: { ...defaultPass(), season: 0, xp: 400, claimed: [1, 2, 3] } });
+    const h = setup({ artisanLevel: 9, pass: { ...defaultPass(), season: 0, xp: 5 * XP_PER_LEVEL, claimed: [1, 2, 3, 4] } });
     h.step(1);
     const before = h.engine.state().vault.keys;
-    expect(h.engine.pass.claim(4)).toEqual([{ kind: 'keys', amount: 1 }]);
+    expect(h.engine.pass.claim(5)).toEqual([{ kind: 'keys', amount: 1 }, { kind: 'gems', amount: 10 }]);
     expect(h.engine.state().vault.keys).toBe(before + 1);
   });
 
   it('pays a finished season on the next visit', () => {
-    const h = setup({ artisanLevel: 9, gems: 0, pass: { ...defaultPass(), season: 0, xp: 130 } });
+    const h = setup({ artisanLevel: 9, gems: 0, pass: { ...defaultPass(), season: 0, xp: 390 } });
     h.clock = Date.parse('2026-06-01T12:00:00Z');
     h.reload();
     h.step(1);
@@ -230,6 +233,20 @@ describe('pass in the game', () => {
     h.clock += DAY;
     h.step(1);
     expect(h.engine.state().gems).toBe(3);
+  });
+
+  it('moves a season of version 7 over once: the same level, the same share of the next, no level paid twice', () => {
+    const { per: _, ...old } = { ...defaultPass(), season: 0, xp: 860, claimed: [1, 2, 3, 4, 5, 6] };
+    const once = sanitizePass(old);
+    expect(once).toMatchObject({ xp: 2580, per: XP_PER_LEVEL, claimed: old.claimed });
+    expect(sanitizePass(JSON.parse(JSON.stringify(once)))).toEqual(once);
+    const h = setup({ artisanLevel: 9, pass: old as PassSave });
+    h.step(1);
+    expect(h.engine.pass.view()).toMatchObject({ level: 8, into: 180, per: 300 });
+    expect(h.engine.pass.waiting()).toBe(2);
+    h.reload();
+    h.step(1);
+    expect(h.engine.pass.view()).toMatchObject({ level: 8, into: 180 });
   });
 
   it('loads a save from before the pass, and a broken one', () => {

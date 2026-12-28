@@ -228,11 +228,13 @@ function drawHammer(ctx: Ctx, home: Home, p: Picture, f: HomeFrame): void {
 function drawParted(ctx: Ctx, p: Picture, time: number, age: number): void {
   const { x, y, r } = p.layout.hero;
   const k = easeOut(clamp(age / 0.24));
+  // warm light between the halves, gone again as they part: the bench has to be seen through it, not a white screen
+  const light = 1 - 0.6 * k;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  glow(ctx, x, y - r * 0.1, r * (1.8 + k * 1.6), '255,226,150', 0.9);
-  drawRays(ctx, x, y - r * 0.1, r * (2.4 + k * 2.6), time * 5, 0.85, '255,240,200', 14);
-  glow(ctx, x, y - r * 0.1, r * (0.7 + k), '255,255,244', 0.95);
+  glow(ctx, x, y - r * 0.1, r * (1.8 + k * 1.2), '255,196,96', 0.55 * light);
+  drawRays(ctx, x, y - r * 0.1, r * (2.4 + k * 2.6), time * 5, 0.6 * light, '255,226,160', 14);
+  glow(ctx, x, y - r * 0.1, r * (0.7 + k * 0.5), '255,240,200', 0.6 * light);
   ctx.restore();
   for (const side of [-1, 1] as const) {
     ctx.save();

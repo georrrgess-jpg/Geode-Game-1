@@ -112,9 +112,37 @@ export function stoneRow(color: string, kind: number): HTMLCanvasElement {
 /** Which of the stones a piece is: it follows from its random size, so it never changes in the air. */
 export const stoneKind = (size: number, life: number): number => Math.floor(size * 7 + life * 31) % STONE_KINDS;
 
+/** While a rock flies apart no strip is painted: a stone nobody foresaw borrows the nearest one there is. */
+let holding = false;
+export const holdStones = (on: boolean): void => {
+  holding = on;
+};
+const standIns = new Map<string, string>();
+
+function nearestRow(color: string, kind: number): HTMLCanvasElement | null {
+  const key = `${color}|${kind}`;
+  const hit = rows.get(key) ?? rows.get(standIns.get(key) ?? '');
+  if (hit) return hit;
+  const channel = (c: string, i: number): number => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16) || 0;
+  let best = '';
+  let least = Infinity;
+  for (const name of rows.keys()) {
+    let far = name.endsWith(`|${kind}`) ? 0 : 60;
+    for (let i = 0; i < 3; i++) far += Math.abs(channel(name, i) - channel(color, i));
+    if (far < least) {
+      least = far;
+      best = name;
+    }
+  }
+  if (best) remember(standIns, key, best, 40);
+  return rows.get(best) ?? null;
+}
+
 export function drawStone(ctx: Ctx, color: string, kind: number, turn: number, x: number, y: number, half: number): void {
   const at = ((Math.floor((turn / TAU) * TURNS) % TURNS) + TURNS) % TURNS;
-  ctx.drawImage(stoneRow(color, kind), at * CELL, 0, CELL, CELL, x - half, y - half, half * 2, half * 2);
+  const row = holding ? nearestRow(color, kind) : stoneRow(color, kind);
+  if (!row) return;
+  ctx.drawImage(row, at * CELL, 0, CELL, CELL, x - half, y - half, half * 2, half * 2);
 }
 
 // ---------- the roll of dust ----------

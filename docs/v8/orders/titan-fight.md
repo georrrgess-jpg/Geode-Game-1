@@ -4,10 +4,17 @@ Batch B1. Light on the machine. Builds on: rules, registry. Read first: the brie
 
 **Goal.** Write the new Titan fight as pure tested rules with eight personalities, and the small engine that moves a layered Titan.
 
-**What the player feels later:** a creature that attacks, that can be read, and that they beat because they learned it. The old fight stays playable until `titan-screen` replaces it next batch; do not touch `fight.ts`, `ui*.ts`.
+**What the player feels later:** a creature that attacks, that can be read, and that they beat because they learned it. The old fight stays playable until `titan-screen` replaces it next batch; do not touch `fight.ts`, `ui*.ts` (one line apart, see Leftover).
 
 ## Measured today
 All 24 fights are one fight: 20 to 27 s, always 15 Perfect or 22 Good taps; the Titan never attacks; no way to lose before the end; phases follow spots spent, not damage; the Perfect window falls to 51 ms at place 8. The body only scales by 0.4 %.
+
+## What stands now (B0)
+- `rankPrize()` in `data.ts` already pays the version 8 prizes; medals are `titan.medals`, 0 to 3. The code says rank, the player reads stage.
+- `src/titan/bodyTypes.ts` and `bodyFor(tier)` (null while nobody has built the body) are ready. Slots (`eyes`, `mouth`, `handL`, `blow`) are entries of `parts`.
+- `createTitans()` in `model.ts` begins the old fight. Add `beginDuel(tier, options)` beside `begin()`, with the same guards: only the latest duel pays, and an attempt counts once. `titan-screen` removes the old way.
+- Save, additions only: `stars` (per place and stage: win, three flames, clean break) and `losses` (since the last win, for `slower`), with default and `sanitizeTitan`; old saves have none. Export `mergeTitan(a, b)` from `save.ts`: the higher of each, stars joined. `wire` puts it into `cloud.ts`, which merges only the vault today. Have the names there in your first ten minutes.
+- **Leftover:** `src/titan/ui.ts` line 571 reads `skins/<worn>`. New skins only have `skins/stills_<worn>`: read that first. Nothing else in that file.
 
 ## Rules (`duel.ts`, `verbs.ts`), no DOM, seconds in, state out
 - `createDuel({ tier, stage, attempt, from?: 0|1|2, slower?: boolean })` with `update(dt)`, `press(at)`, `release(at)`, `swipe(dir, at)`, `view()`. The same attempt number gives the same strings.
@@ -55,7 +62,7 @@ Print each deck as a line of text a drummer could play. If two Titans read alike
 Finish Titans 6, 1 and 2 first; give the others their trick only in phase 1 and plain strings later, and list what is missing.
 
 ## Files
-- Yours: src/titan/duel.ts, src/titan/decks.ts, src/titan/verbs.ts, src/titan/rig.ts, src/titan/poses.ts (all new), src/titan/model.ts, src/titan/save.ts, tests/titan.test.ts, tests/duel.test.ts (new)
+- Yours: src/titan/duel.ts, src/titan/decks.ts, src/titan/verbs.ts, src/titan/rig.ts, src/titan/poses.ts (all new), src/titan/model.ts, src/titan/save.ts, src/titan/types.ts and data.ts (additions), src/titan/ui.ts (line 571), tests/titan.test.ts, tests/duel.test.ts (new)
 - Not yours in this batch: wire: types.ts, engine.ts, balance.ts, debugHook.ts, storage.ts, cloud.ts, rewards.ts, main.ts, objective.ts, celebrate.ts, drawers.ts, sound.ts; stage: hud.ts, chrome.css, layout.ts, styles.css, kit, icons.ts, geode.spec.ts; break: renderer.ts.
 - Beside you work: wire, stage, break, furnace-art, intro-title. A shared file nobody owns is frozen. Need a line in somebody's file: write the exact line and place in your report, and work without it until then.
 

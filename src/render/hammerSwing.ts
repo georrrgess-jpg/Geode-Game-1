@@ -72,7 +72,7 @@ interface Bulk {
 }
 const PLAIN: Bulk = { long: 0.96, wide: 0.88, right: 0.5, high: 0.3 };
 /** The finer skins are drawn bigger (skinArt.ts, STAGE_SIZE). */
-const SIZE = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12 };
+const SIZE = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12, PRIMORDIAL: 1.16 };
 
 function bulkOf(id: string | null): Bulk {
   const meta = id ? SKIN_META[id] ?? SKIN_META_2[id] : undefined;

@@ -69,6 +69,7 @@ export interface DigSave {
   crackSamples?: number;
   collectionPaid?: boolean; // the reward for finding every relic
   bossKills?: number; // bosses beaten, ever (the Treasure Vault pays keys from it)
+  fiveWins?: number; // wins over the boss of floor 5: three open the cart stop below it
   returned?: DigHaul | null; // a run from the old Deep Dig that was banked on loading, to tell once
 }
 
@@ -96,6 +97,7 @@ export interface DigRun {
   spent?: RelicId[]; // one-use relics already used
   fresh?: boolean; // nothing has been struck on this floor yet
   legacy?: boolean; // a run of the old needle dig: only its haul is left to pay
+  bossKeys?: number; // vault keys the last boss beaten in this run paid
   drafts?: number; // relic drafts still owed for the worlds a cart start skipped
 }
 

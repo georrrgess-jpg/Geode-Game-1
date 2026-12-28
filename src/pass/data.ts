@@ -4,8 +4,10 @@ import type { PassSystem } from './types';
 
 /** The artisan level that opens the pass. */
 export const PASS_OPEN_LEVEL = 5;
-export const XP_PER_LEVEL = 100;
-/** Levels with a tile of their own; every later one pays EXTRA_REWARD. */
+export const XP_PER_LEVEL = 300;
+/** What a level took before version 8: a save from then is moved over once. */
+export const XP_PER_LEVEL_V7 = 100;
+/** Levels with a tile of their own; the later ones pay by extraReward. */
 export const PASS_LEVELS = 20;
 /** The last level that still pays in one season. */
 export const PASS_MAX_LEVEL = 200;
@@ -15,7 +17,8 @@ export const SEASON_DAYS = 28;
 /** Local calendar day the first season began, a Monday. */
 export const SEASON_START = '2026-01-05';
 
-export const XP = { goal: 10, boss: 10, place: 50, titan: 60 } as const;
+/** A goal pays 2.5 times what it did, as it takes 2.5 times as long. */
+export const XP = { goal: 25, boss: 10, place: 50, titan: 60 } as const;
 /** What the three quests of a day pay, in the order they are shown. */
 export const QUEST_XP = [25, 35, 45] as const;
 
@@ -26,14 +29,20 @@ const boost = (amount: number): Reward => ({ kind: 'boost', amount });
 
 /** Level 1 first. Small on purpose: the pass thanks for playing, it does not replace it. */
 const TRACK: readonly (readonly Reward[])[] = [
-  [gems(3)], [boost(20)], [gems(4)], [keys(1)], [chest(1), gems(10)],
-  [gems(4)], [boost(20)], [chest(1)], [gems(5)], [keys(3), gems(10)],
-  [gems(5)], [boost(20)], [keys(1)], [gems(6)], [chest(2), gems(15)],
-  [gems(6)], [chest(1)], [boost(20)], [gems(8)], [keys(5), gems(25)],
+  [gems(3)], [boost(20)], [gems(4)], [chest(1)], [keys(1), gems(10)],
+  [gems(4)], [boost(20)], [chest(1)], [gems(5)], [keys(2), gems(10)],
+  [gems(5)], [boost(20)], [chest(1)], [gems(6)], [chest(2), gems(15)],
+  [gems(6)], [chest(1)], [boost(20)], [gems(8)], [keys(4), gems(25)],
 ];
-export const EXTRA_REWARD: readonly Reward[] = [keys(1)];
+/** Past the last tile: a key on every fifth level, a few gems on the others. */
+const EXTRA: readonly (readonly Reward[])[] = [[keys(1)], [gems(5)]];
+const extraReward = (level: number): readonly Reward[] => EXTRA[level % 5 === 0 ? 0 : 1]!;
 
-export const passRewards = (level: number): readonly Reward[] => TRACK[level - 1] ?? EXTRA_REWARD;
+/** Keys version 7 paid on the levels with a tile; every later one paid one. */
+const KEYS_V7: Readonly<Record<number, number>> = { 4: 1, 10: 3, 13: 1, 20: 5 };
+export const passKeysV7 = (level: number): number => KEYS_V7[level] ?? (level > PASS_LEVELS ? 1 : 0);
+
+export const passRewards = (level: number): readonly Reward[] => TRACK[level - 1] ?? extraReward(level);
 export const isBig = (level: number): boolean => level % 5 === 0 && level <= PASS_LEVELS;
 
 // ---------- the calendar ----------

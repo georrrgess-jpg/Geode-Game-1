@@ -406,3 +406,177 @@ def sheet(paths, out, cell=224, cols=4, bg=((46, 30, 92), (96, 62, 160))):
 
 def seeded(n=7):
     return random.Random(n)
+
+
+# ---------------------------------------------------------------- worked materials (version 8)
+def _ramp(nodes, links, fac, *stops):
+    r = nodes.new('ShaderNodeValToRGB')
+    e = r.color_ramp.elements
+    for i, (pos, col) in enumerate(stops):
+        s = e[i] if i < 2 else e.new(pos)
+        s.position = pos
+        s.color = rig.linear(col) if isinstance(col, str) else (col, col, col, 1)
+    links.new(fac, r.inputs['Fac'])
+    return r.outputs['Color']
+
+
+def _mix(nodes, links, a, b, fac=1.0, mode='MIX'):
+    m = nodes.new('ShaderNodeMixRGB')
+    m.blend_type = mode
+    for sock, val in ((m.inputs[0], fac), (m.inputs[1], a), (m.inputs[2], b)):
+        if isinstance(val, bpy.types.NodeSocket):
+            links.new(val, sock)
+        else:
+            sock.default_value = rig.linear(val) if isinstance(val, str) else val
+    return m.outputs[0]
+
+
+def worked(dark, main, light, edge=None, metal=0.0, rough=0.3, coat=0.3, grain=None, rings=False, relief=None,
+           strength=0.2, scale=1.0, wear=0.75, dirt=0.75, soot='#1C0D07', reach=5.0, name='worked'):
+    """A surface somebody made and used: three tones, worn bright edges, dirt in the grooves.
+
+    grain = the object axis wood fibres run along; rings adds the year rings, which show as lines
+    along the piece and as circles on its cut ends. relief = 'hammered', 'pebble', 'brushed' or 'fine'.
+    Textures sit in object space, so nothing swims when the piece turns.
+    """
+    m = rig.material(name, main, metal=metal, rough=rough, coat=coat)
+    n, l, p = _nodes(m)
+    geo = n.new('ShaderNodeNewGeometry')
+    if grain:
+        long, cross = 0.35 * scale, 5.0 * scale
+        stretch = tuple(long if a == grain else cross for a in 'xyz')
+    else:
+        stretch = (2.2 * scale,) * 3
+    noise = n.new('ShaderNodeTexNoise')
+    noise.inputs['Scale'].default_value = 1.6
+    noise.inputs['Detail'].default_value = 5.0
+    l.new(_coords(n, l, stretch), noise.inputs['Vector'])
+    base = _ramp(n, l, noise.outputs['Fac'], (0.3, dark if grain else main), (0.72, light), (0.5, main))
+    height = noise.outputs['Fac']
+    if rings:
+        wave = n.new('ShaderNodeTexWave')
+        wave.wave_type, wave.rings_direction = 'RINGS', grain.upper()
+        wave.inputs['Scale'].default_value = 3.0 * scale
+        wave.inputs['Distortion'].default_value = 2.2
+        wave.inputs['Detail'].default_value = 2.0
+        wave.inputs['Detail Scale'].default_value = 0.8
+        l.new(_coords(n, l, tuple(0.16 if a == grain else 1.0 for a in 'xyz')), wave.inputs['Vector'])
+        base = _mix(n, l, base, _ramp(n, l, wave.outputs['Fac'], (0.05, dark), (0.45, '#FFFFFF')), 0.62, 'MULTIPLY')
+        height = wave.outputs['Fac']
+    if relief in ('hammered', 'pebble'):
+        tex = n.new('ShaderNodeTexVoronoi')
+        tex.feature = 'SMOOTH_F1'
+        tex.inputs['Scale'].default_value = (5.5 if relief == 'hammered' else 24.0) * scale
+        l.new(_coords(n, l, (1, 1, 1)), tex.inputs['Vector'])
+        height = tex.outputs['Distance']
+    elif relief:
+        tex = n.new('ShaderNodeTexNoise')
+        tex.inputs['Scale'].default_value = 14.0 * scale
+        tex.inputs['Detail'].default_value = 4.0
+        l.new(_coords(n, l, (1, 1, 9) if relief == 'brushed' else (1, 1, 1)), tex.inputs['Vector'])
+        height = tex.outputs['Fac']
+    # dirt gathers where the surface sees little sky, wear shows where the normal turns quickly
+    ao = n.new('ShaderNodeAmbientOcclusion')
+    ao.samples = 4
+    ao.inputs['Distance'].default_value = reach * U
+    open_ = _ramp(n, l, ao.outputs['AO'], (0.35, 0.0), (0.92, 1.0))
+    if wear:
+        round_ = n.new('ShaderNodeBevel')
+        round_.samples = 4
+        round_.inputs['Radius'].default_value = 1.1 * U
+        dot = n.new('ShaderNodeVectorMath')
+        dot.operation = 'DOT_PRODUCT'
+        l.new(round_.outputs['Normal'], dot.inputs[0])
+        l.new(geo.outputs['Normal'], dot.inputs[1])
+        rub = _ramp(n, l, dot.outputs['Value'], (0.80, wear), (0.985, 0.0))
+        base = _mix(n, l, base, edge or light, _mix(n, l, rub, open_, 1.0, 'MULTIPLY'))
+    if dirt:
+        base = _mix(n, l, _mix(n, l, base, soot, dirt), base, open_)
+        # grooves are dull as well as dark
+        r = n.new('ShaderNodeMapRange')
+        l.new(open_, r.inputs['Value'])
+        r.inputs['To Min'].default_value = min(1.0, rough + 0.35)
+        r.inputs['To Max'].default_value = rough
+        l.new(r.outputs['Result'], p.inputs['Roughness'])
+    l.new(base, p.inputs['Base Color'])
+    if strength:
+        b = n.new('ShaderNodeBump')
+        b.inputs['Strength'].default_value = strength
+        b.inputs['Distance'].default_value = 0.08
+        l.new(height, b.inputs['Height'])
+        l.new(b.outputs['Normal'], p.inputs['Normal'])
+    return m
+
+
+def binding(z0, z1, r0, r1, pitch, mat, lap=0.9, sides=72):
+    """A strip wound up a haft from z0 to z1, each turn lapping the one below."""
+    bm = bmesh.new()
+    rows = max(12, int(abs(z1 - z0) * 3.2))
+    grid = []
+    for j in range(rows + 1):
+        t = j / rows
+        zz = z0 + (z1 - z0) * t
+        ring = []
+        for i in range(sides):
+            f = (zz / pitch + i / sides) % 1.0
+            swell = lap * (min(1.0, f * 6) * (1 - 0.75 * f)) * min(1.0, t * 14, (1 - t) * 14)
+            r = r0 + (r1 - r0) * t + swell
+            a = math.tau * i / sides
+            ring.append(bm.verts.new(V(r * math.cos(a), r * math.sin(a), zz)))
+        grid.append(ring)
+    for a, b in zip(grid, grid[1:]):
+        for i in range(sides):
+            k = (i + 1) % sides
+            bm.faces.new((a[i], a[k], b[k], b[i]))
+    bm.faces.new(grid[0][::-1])
+    bm.faces.new(grid[-1])
+    return mesh_obj('binding', bm, mat, True)
+
+
+def carve(obj, cutters):
+    """Cut pieces out of obj. The cutters are removed."""
+    for c in cutters:
+        m = obj.modifiers.new('cut', 'BOOLEAN')
+        m.operation, m.solver, m.object = 'DIFFERENCE', 'EXACT', c
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    obj.modifiers.clear()
+    obj.data = me
+    for c in cutters:
+        bpy.data.objects.remove(c, do_unlink=True)
+    b = obj.modifiers.new('bevel', 'BEVEL')
+    b.width, b.segments, b.limit_method, b.angle_limit = 0.8 * U, 3, 'ANGLE', math.radians(38)
+    b.harden_normals = True
+    for poly in me.polygons:
+        poly.use_smooth = True
+    return obj
+
+
+def around(r, x, phi, lift=0.0):
+    """A point on a drum lying along X: phi 0 faces the camera, 90 is the top."""
+    a = math.radians(phi)
+    return (x, -(r + lift) * math.cos(a), (r + lift) * math.sin(a))
+
+
+def ember_glow(core, edge, strength=2.0):
+    """Something lit from inside: white-hot where you look straight at it, its own colour at the rim."""
+    m = rig.material('ember', edge, rough=0.3)
+    n, l, p = _nodes(m)
+    lw = n.new('ShaderNodeLayerWeight')
+    lw.inputs['Blend'].default_value = 0.5
+    l.new(_ramp(n, l, lw.outputs['Facing'], (0.12, core), (0.7, edge)), p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = strength
+    return m
+
+
+def smooth_lathe(points, mat, at=(0, 0, 0), rot=(0, 0, 0), sides=72, steps=6):
+    """A lathe whose profile is a flowing curve through the points instead of straight runs."""
+    pts = [points[0], *points, points[-1]]
+    out = []
+    for a, b, c, d in zip(pts, pts[1:], pts[2:], pts[3:]):
+        for i in range(steps):
+            t = i / steps
+            out.append(tuple(0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t
+                                    + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3) for k in (0, 1)))
+    out.append(points[-1])
+    return lathe([(max(0.05, r), zz) for r, zz in out], mat, at, rot, sides)

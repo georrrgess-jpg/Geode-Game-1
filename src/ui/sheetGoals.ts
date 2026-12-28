@@ -59,7 +59,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
     const coins = ctx.root.querySelector('.coin-pill');
     if (coins && rewards.some((r) => r.kind === 'coins')) flyIcons(ctx.fx, from, centreIn(ctx.root, coins), coinIcon(), 9);
     ctx.refresh();
-    const fresh = ctx.find(`goal-claim-${slot}`)?.closest('.gq-card');
+    const fresh = ctx.find(`goal-card-${slot}`);
     if (fresh) {
       fresh.classList.add('is-fresh');
       pop(fresh, 1.05, 420);
@@ -88,19 +88,17 @@ export const goalsSheet: SheetFactory = (ctx) => {
       return `<span class="gq-prize">${t.icon}<b>${t.short}</b></span>`;
     }).join('');
 
-  /** The Claim button of a quest: it says how far there is to go until it can be pressed. */
-  const take = (goal: GoalView, tier: number): HTMLButtonElement => {
-    const left = Math.max(0, goal.def.target - goal.progress);
+  /** The Claim button of a quest. Until it can be pressed there is none: the meter says how far it is. */
+  const take = (goal: GoalView, tier: number): HTMLButtonElement[] => {
+    if (!goal.done) return [];
     const b = button(
-      goal.done ? 'gq-take is-ready can-buy btn btn-gold' : 'gq-take btn btn-wait',
-      goal.done ? '<em>Claim</em>' : `<em>${formatNum(left)} to go</em>`,
+      'gq-take is-ready can-buy btn btn-gold',
+      '<em>Claim</em>',
       `goal-claim-${goal.slot}`,
       () => claim(goal.slot, centreIn(ctx.root, b)),
     );
-    b.disabled = !goal.done;
-    b.style.setProperty('--p', String(goal.progress / Math.max(1, goal.def.target)));
-    b.setAttribute('aria-label', `${goal.done ? 'Claim' : 'Not yet'}: ${goal.def.rewards.map((r) => rewardTile(r, tier).label).join(' and ')}`);
-    return b;
+    b.setAttribute('aria-label', `Claim: ${goal.def.rewards.map((r) => rewardTile(r, tier).label).join(' and ')}`);
+    return [b];
   };
 
   /** Short quests are counted out pip by pip; long ones fill a bar. */
@@ -129,25 +127,25 @@ export const goalsSheet: SheetFactory = (ctx) => {
 
   /** The quest closest to paying: its prize on a lit stage, its progress big. */
   const heroCard = (goal: GoalView, tier: number): HTMLElement => {
-    const li = el('li', `gq-card is-hero${goal.done ? ' is-done' : ''}`);
+    const li = el('li', `gq-card is-hero${goal.done ? ' is-done' : ''}`, '', `goal-card-${goal.slot}`);
     li.appendChild(badge(goal.done ? 'Reward ready!' : 'Do this next', goal.done ? 'red' : 'green', 'kit-flag'));
     li.appendChild(el('div', 'gq-show', `<i class="gq-rays"></i><span class="gq-loot">${prizes(goal, tier)}</span>`));
     const head = el('div', 'gq-head');
     head.append(dialFor(goal), el('div', 'gq-body',
       `<h3>${goal.def.title}</h3><p>${goal.done ? 'Done! Collect your reward' : HOW[goal.def.type]}</p>`));
-    li.append(head, meter(goal), take(goal, tier));
+    li.append(head, meter(goal), ...take(goal, tier));
     return li;
   };
 
   /** The other quests in hand, side by side. */
   const sideCard = (goal: GoalView, tier: number): HTMLElement => {
-    const li = el('li', `gq-card is-side${goal.done ? ' is-done' : ''}`);
+    const li = el('li', `gq-card is-side${goal.done ? ' is-done' : ''}`, '', `goal-card-${goal.slot}`);
     li.append(
       dialFor(goal),
       el('div', 'gq-body', `<h3>${goal.def.title}</h3>`),
       meter(goal),
       el('span', 'gq-loot', prizes(goal, tier)),
-      take(goal, tier),
+      ...take(goal, tier),
     );
     return li;
   };
@@ -263,7 +261,9 @@ export const goalsSheet: SheetFactory = (ctx) => {
       side.appendChild(tally);
       layout.append(pass.panel(), main, side);
       root.appendChild(layout);
-      pass.settle();
+      if (root.isConnected) pass.settle();
     },
+    // (built ahead it has no widths yet)
+    shown: () => pass.settle(),
   };
 };

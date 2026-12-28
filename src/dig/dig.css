@@ -602,6 +602,7 @@
 .dg-pips i { width: 14px; height: 7px; border-radius: 3px; background: rgba(92, 47, 23, 0.3); box-shadow: 0 0 0 1px var(--ink); }
 .dg-pips i.on { background: #22b866; }
 .dg-buy { flex: none; width: 76px; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 4px !important; }
+.dg-gear .dg-full.dg-full { flex: none; justify-content: center; width: 76px; color: #0b6b3f; }
 .dg-buy img { width: 20px !important; height: 20px !important; }
 .dg-buy b { font-weight: 400; }
 .dg-note { margin: 0; text-align: center; font-size: 11px; text-shadow: 0 1px 3px #000, 0 0 5px #000; }

@@ -10,7 +10,7 @@ import {
   setText, shake, surge, warmSparks, type SurgeKind, type UiContext,
 } from './dom';
 import {
-  coinIcon, crystalsIcon, flameIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, mapIcon, skillsIcon, toIcon,
+  checkIcon, coinIcon, crystalsIcon, flameIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, mapIcon, skillsIcon, toIcon,
 } from './icons';
 import { atLimit, UPGRADE_KINDS, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
 
@@ -303,7 +303,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       setClass(card.pips, 'is-close', !maxed && t.pips >= MILESTONE_EVERY - 1);
       const lifts = limit.rankCap && limit.nextCapLevel !== null;
       card.price.innerHTML = maxed
-        ? `<span class="up-maxed"><b>MAXED</b>${lifts ? `<small>till artisan ${limit.nextCapLevel}</small>` : ''}</span>`
+        ? `<span class="up-maxed"><b>${checkIcon()}Full</b>${lifts ? `<small>till artisan ${limit.nextCapLevel}</small>` : ''}</span>`
         : `${coinIcon()}<b>${formatNum(price)}</b>`;
       card.info.setAttribute(
         'aria-label',

@@ -1,7 +1,7 @@
 /** Integration and wiring. Owned by the lead orchestrator. */
 import './fonts.css';
 import { requestPlaceArt } from './render/bgPlace';
-import { dropSprites, preloadSprites, warmSprites } from './render/sprites';
+import { dropSprites, hold, keep, preloadSprites, release, warmSprites, weight } from './render/sprites';
 import './styles.css';
 import { createSound, soundBusy } from './audio/sound';
 import { createEngine } from './game/engine';
@@ -12,6 +12,7 @@ import { createQuality } from './render/quality';
 import { createStorage } from './save/storage';
 import { openCloudBackend, type ClaudeHost } from './save/cloud';
 import { MAX_DT } from './game/balance';
+import { ofWornSkin } from './vault/skinArt';
 import { createHud } from './ui/hud';
 import { createIntro } from './intro/intro';
 import { createTutorial } from './tutorial/tutorial';
@@ -41,7 +42,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const benchArt = preloadSprites(`geode/${here}-`, 'geode/burst', 'geode/trait', 'crystal/', 'hammer/', 'buddy/');
   requestPlaceArt(here); // the place itself is the first thing seen after Play
   const fetchRest = (): void => {
-    void benchArt.then(() => warmSprites([`geode/${here + 1}-`, 'place/', 'workshop/', 'map/', 'vault/', 'skins/', 'dig/']));
+    void benchArt.then(() => warmSprites(['chest/', 'gift/', `geode/${here + 1}-`, 'place/', 'workshop/', 'map/', 'vault/', 'skins/', 'dig/']));
   };
   const sound = createSound();
   sound.install(window);
@@ -96,6 +97,8 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   if (typeof ResizeObserver === 'function') new ResizeObserver(measureShell).observe(shell);
   window.addEventListener('resize', measureShell);
   measureShell();
+  /** The bench stands painted under the title. A new layout starts it afresh. */
+  let prepared = false;
   const syncLayout = (): void => {
     if (width === 0 || height === 0) {
       measureShell();
@@ -106,14 +109,24 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     const key = [width, height, dpr, insets.safeTop, insets.safeBottom, insets.coinTarget.x, insets.coinTarget.y, insets.gemTarget.x].join();
     if (key === layoutKey) return;
     layoutKey = key;
+    prepared = false;
     renderer.setLayout({ width, height, dpr, lean: quality.lean, ...insets });
   };
+
+  /** Where the stage is in the window: asked for with a tap, so it is measured again only once it may have moved. */
+  let box: DOMRect | null = null;
+  const stageBox = (): DOMRect => (box ??= canvas.getBoundingClientRect());
+  const moved = (): void => {
+    box = null;
+  };
+  window.addEventListener('resize', moved);
+  window.addEventListener('scroll', moved, { passive: true, capture: true });
 
   // Tapping the workbench strikes, unless it lands on a hidden spot.
   canvas.addEventListener('pointerdown', (ev) => {
     if (ev.button > 0) return;
     ev.preventDefault();
-    const rect = canvas.getBoundingClientRect();
+    const rect = stageBox();
     const secret = renderer.pointer(ev.clientX - rect.left, ev.clientY - rect.top, engine.view());
     if (secret === 'critter') engine.claimCritter();
     else if (secret && secret !== 'block') engine.claimSecret(secret);
@@ -144,6 +157,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
       particles: { get: () => renderer.particleCount(), enumerable: true, configurable: true },
       audioState: { get: () => sound.status().state, enumerable: true, configurable: true },
     } satisfies Partial<Record<keyof GeodeDebug, PropertyDescriptor>>);
+    Object.defineProperty(debug, 'weight', { get: weight, configurable: true }); // megabytes of pictures, for tests
   }
 
   (window as unknown as { claude?: HotHost }).claude?.hot?.snapshot?.(() => {
@@ -153,33 +167,72 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
 
   // The title screen covers the workbench; the game holds still until Play.
   let titleUp = false;
+  let playedFrom = 0;
+  const titles = shell.getElementsByClassName('intro');
+  /** The title's menu, or its first question, stands still enough to work behind. */
+  const titleRests = (): boolean => /\bis-(menu|gate)\b/.test(titles[0]?.className ?? '');
+  const titleLeaves = (): boolean => /\bis-(smashing|through|leaving)\b/.test(titles[0]?.className ?? 'is-leaving');
+
+  // While nothing is asked of it the page makes the bench ready, one small step at a time.
+  let slicing = false;
+  const slice = (): void => {
+    slicing = false;
+    if (titleUp && !prepared) prepared = renderer.prepare?.(engine.view()) ?? true;
+  };
+  const sliceWhenIdle = (): void => {
+    if (slicing || prepared) return;
+    slicing = true;
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(slice, { timeout: 60 });
+    else setTimeout(slice, 0);
+  };
+
+  /** The HUD under the title is neither painted nor kept up to date. It returns as the title starts to go. */
+  let hudAway = false;
+  const showHud = (on: boolean): void => {
+    if (hudAway === !on) return;
+    hudAway = !on;
+    hudRoot.style.visibility = on ? '' : 'hidden';
+  };
+
+  const raiseTitle = (): void => {
+    titleUp = true;
+    engine.setPaused(true, 'title');
+    sound.setScene('title');
+  };
+  /** Play: the bench is handed over once it is ready, and at the latest when the title has faded. */
+  const HAND_OVER = 220;
+  const dropTitle = (then?: () => void): void => {
+    const until = performance.now() + HAND_OVER;
+    showHud(true);
+    const go = (): void => {
+      const start = performance.now();
+      while (!prepared && performance.now() - start < 6) prepared = renderer.prepare?.(engine.view()) ?? true;
+      if (!prepared && performance.now() < until) {
+        requestAnimationFrame(go);
+        return;
+      }
+      titleUp = false;
+      playedFrom = performance.now();
+      engine.setPaused(false, 'title');
+      sound.setScene('game');
+      // the first frames of the bench are full enough: the rest of the change waits its turn
+      setTimeout(() => {
+        if (!titleUp) dropSprites('intro/');
+      }, 1500);
+      if (then) setTimeout(then, 400);
+    };
+    go();
+  };
   const intro = createIntro(shell, engine, sound);
   // Settings can show the opening again.
   shell.addEventListener('watch-film', () => {
     if (titleUp) return;
-    titleUp = true;
-    engine.setPaused(true, 'title');
-    sound.setScene('title');
-    void intro.show({ film: true }).finally(() => {
-      titleUp = false;
-      engine.setPaused(false, 'title');
-      sound.setScene('game');
-      dropSprites('intro/');
-    });
+    raiseTitle();
+    void intro.show({ film: true }).finally(() => dropTitle());
   });
   if (!window.__SKIP_INTRO__) {
-    titleUp = true;
-    engine.setPaused(true, 'title');
-    sound.setScene('title');
-    void intro
-      .show()
-      .finally(() => {
-        titleUp = false;
-        engine.setPaused(false, 'title');
-        sound.setScene('game');
-        dropSprites('intro/');
-        fetchRest();
-      });
+    raiseTitle();
+    void intro.show().finally(() => dropTitle(fetchRest));
   } else {
     sound.setScene('game');
     fetchRest();
@@ -190,12 +243,12 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     'nav-map': ['map/'], 'tier-chip': ['map/'], 'vault-btn': ['vault/', 'skins/'], 'dig-btn': ['dig/'], 'shop-btn': ['skins/'],
     'chest-btn': ['chest/'],
   };
-  const decoded = new Set<string>();
+  /** When a finger last touched anything but the rock: a menu may be built in the frames after it. */
+  let menuTouched = -1e9;
   shell.addEventListener('pointerdown', (ev) => {
     const id = (ev.target as Element | null)?.closest?.<HTMLElement>('[data-testid]')?.dataset.testid ?? '';
-    if (!BEHIND[id] || decoded.has(id)) return;
-    decoded.add(id);
-    void preloadSprites(...BEHIND[id]);
+    if (id !== 'crack-btn' && id !== 'stage-canvas') menuTouched = performance.now();
+    if (BEHIND[id]) for (const group of BEHIND[id]) void keep(group);
   }, { capture: true, passive: true });
 
   // Find and prize screens and the Deep Dig are solid and fill the shell: nothing drawn behind them is seen.
@@ -209,15 +262,47 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   const shopUp = (): boolean => forges.length > 0 && !forges[0]!.closest('.closing');
   const hidden = (): boolean => solid(covers) || solid(digs) || solid(titans) || solid(vaults) || shopUp();
 
+  // What a closed screen drew is let go a while after it has gone.
+  const sheets = shell.getElementsByClassName('sheet');
+  const GROUPS: Array<{ of: HTMLCollectionOf<Element>; groups: string[]; open: boolean }> = [
+    { of: digs, groups: ['dig/'], open: false },
+    { of: titans, groups: ['titan/'], open: false },
+    { of: vaults, groups: ['vault/', 'skins/'], open: false },
+    { of: sheets, groups: ['map/', 'chest/', 'gift/'], open: false },
+    { of: covers, groups: ['chest/', 'gift/', 'map/'], open: false },
+  ];
+  let screens = 0;
+  /** Called once a frame: reads live lists, never the layout. */
+  const watchScreens = (now: number): void => {
+    let n = 0;
+    for (const g of GROUPS) {
+      n += g.of.length;
+      const open = g.of.length > 0;
+      if (open === g.open) continue;
+      g.open = open;
+      // opened again before its time was up, by any way in: what it draws stays
+      for (const group of g.groups) {
+        if (open) hold(group);
+        else if (!GROUPS.some((other) => other.open && other.groups.includes(group))) release(group, 30, ofWornSkin);
+      }
+    }
+    if (n !== screens) menuTouched = now; // a pop-up nobody touched is a menu being built, too
+    screens = n;
+  };
+  const MENU_BUILT = 400;
+  const JUST_PLAYED = 600;
+
   let covered = false;
   let last = performance.now();
   let artReady = false;
+  let started = false;
   const artDone = (): boolean => (artReady = true);
   benchArt.then(artDone, artDone);
   const frame = (now: number): void => {
     const dt = Math.min(MAX_DT, Math.max(0, (now - last) / 1000));
     // slow frames while pictures decode or sound is being mixed say nothing about the phone
-    if (!titleUp && artReady && !soundBusy() && document.visibilityState !== 'hidden') quality.sample(now - last);
+    if (!titleUp && artReady && !soundBusy() && now - menuTouched > MENU_BUILT && now - playedFrom > JUST_PLAYED
+      && document.visibilityState !== 'hidden') quality.sample(now - last);
     last = now;
     syncLayout();
     const simDt = renderer.update(dt, engine.view());
@@ -225,8 +310,14 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     const view = engine.view();
     // Resolution only changes between rocks, where the repaint it costs goes unnoticed.
     if (view.phase === 'IDLE') quality.settle();
-    hud.update(dt, view);
-    if (!titleUp) {
+    if (titleUp) {
+      if (!started) hud.update(dt, view); // once, so that the bars have their size
+      showHud(titleLeaves());
+      if (!hudAway) hud.update(dt, view);
+      if (artReady && (titleRests() || titleLeaves())) sliceWhenIdle();
+    } else {
+      hud.update(dt, view);
+      watchScreens(now);
       sound.setScene(solid(digs) ? 'dig' : 'game'); // the Deep Dig has its own music
       tutorial.update(dt, view);
       const under = hidden();
@@ -234,6 +325,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
       if (under !== covered) shell.classList.toggle('is-covered', (covered = under));
       if (!under) renderer.render(view);
     }
+    started = true;
     requestAnimationFrame(frame);
   };
   syncLayout();

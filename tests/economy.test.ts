@@ -348,7 +348,8 @@ describe('reward tables', () => {
     expect(B.ROAD_MAX_LEVEL).toBe(60);
     expect(levelRewards(B.ROAD_MAX_LEVEL + 1)).toEqual([]);
     const all = Array.from({ length: B.ROAD_MAX_LEVEL }, (_, i) => levelRewards(i + 1)).flat();
-    expect(new Set(all.map((r) => r.kind)).size).toBe(10);
+    expect(new Set(all.map((r) => r.kind)).size).toBe(11); // vault keys on the even levels too
+    for (let L = 1; L <= 61; L++) expect(levelRewards(L).filter((r) => r.kind === 'keys'), `keys of ${L}`).toHaveLength(L % 2 === 0 && L <= 60 ? 1 : 0);
     // Every special hammer but the Fever Crusher, which is only sold in the shop.
     expect(all.filter((r) => r.kind === 'hammer').map((r) => r.hammer).sort()).toEqual(
       HAMMERS.map((h) => h.id).filter((id) => id !== 'fever').sort(),
@@ -394,7 +395,7 @@ describe('reward tables', () => {
         expect(goal.target).toBeGreaterThan(0);
         expect(goal.rewards.length).toBeGreaterThan(0);
         expect(goal.title).toBeTruthy();
-        if (goal.type === 'streak') expect(goal.target).toBeLessThanOrEqual(8);
+        if (goal.type === 'streak') expect(goal.target).toBeLessThanOrEqual(15);
       }
     }
   });

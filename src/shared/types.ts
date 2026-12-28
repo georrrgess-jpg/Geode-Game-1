@@ -6,7 +6,7 @@
 import type { PassController, PassSave } from '../pass/types';
 import type { TitanController, TitanMedal, TitanRank, TitanSave } from '../titan/types';
 import type { DigController, DigSave } from '../dig/types';
-import type { KeySource, OpenResult, VaultController, VaultSave } from '../vault/types';
+import type { KeySource, OpenResult, SkinRarity, VaultController, VaultSave } from '../vault/types';
 
 export type GamePhase = 'IDLE' | 'SWINGING' | 'SPLITTING' | 'RECUT' | 'FEVER' | 'OFFLINE_CLAIM';
 export type HitGrade = 'MISS' | 'GOOD' | 'PERFECT' | 'JACKPOT';
@@ -171,6 +171,17 @@ export interface SaveState {
   highFives: number;
   /** Personal bests. bestSize: crystalId -> grams. */
   records: { bestSize: Record<string, number>; bestFever: number; bestStreak: number; bestRecut: number };
+  // ---- v8 ----
+  /** The chest now filling holds a key: decided when it starts, so it can be promised in the open. */
+  chestKey: boolean;
+  /** How many of the waiting chests hold a key; those are opened first. */
+  chestKeys: number;
+  /** Chests in a row without a key: the fourth is certain. */
+  chestDry: number;
+  /** The first re-cut ever cannot lose, and has not been made yet. */
+  freeCut: boolean;
+  /** 0..10, bought after Fortune's last level: each makes Mythic a little likelier. */
+  fortuneStar: number;
 }
 
 export type RewardKind =
@@ -222,6 +233,8 @@ export interface ChestInfo {
   ready: number;
   charge: number;
   need: number;
+  /** The chest on show holds a key: the next one to open, or else the one filling. */
+  key: boolean;
 }
 
 export interface DailyInfo {
@@ -387,7 +400,8 @@ export type GameEvent =
   // ---- v2 ----
   | { type: 'level-reward'; level: number; rewards: Reward[] }
   | { type: 'goal-progress'; slot: number }
-  | { type: 'goal-done'; slot: number }
+  /** `auto`: its prize is paid in the same breath and 'goal-claimed' follows. */
+  | { type: 'goal-done'; slot: number; auto?: boolean }
   | { type: 'goal-claimed'; slot: number; rewards: Reward[] }
   | { type: 'chest-ready'; ready: number }
   | { type: 'chest-opened'; rewards: Reward[] }
@@ -483,6 +497,8 @@ export interface RecutStage {
   banked: boolean;
   /** The best re-cut before this one. */
   best: number;
+  /** This cut cannot lose: a miss pays the sell price. */
+  free: boolean;
 }
 
 /** The perk of the special hammer in hand (game/hammerPerks.ts). */
@@ -559,6 +575,18 @@ export interface PrestigeInfo {
   nextShardAt: number; // lifetime coins needed for one more shard than projected
 }
 
+/** What comes after Fortune's last level. */
+export interface FortuneStars {
+  /** Fortune is at its maximum and the player has come far enough. */
+  open: boolean;
+  stars: number;
+  max: number;
+  /** Null once all of them are bought. */
+  cost: number | null;
+  /** What one star adds to the Mythic chance: 0.02 = 2% of it. */
+  step: number;
+}
+
 export interface UpgradeCosts {
   hammer: number;
   luck: number;
@@ -621,6 +649,7 @@ export interface Engine {
   levelRoad(): LevelRoadInfo;
   claimLevel(level: number): Reward[] | null;
   goals(): GoalView[];
+  /** Only a goal of the lesson waits for this; every other one pays by itself. */
   claimGoal(slot: number): Reward[] | null;
   chest(): ChestInfo;
   openChest(): Reward[] | null;
@@ -639,6 +668,9 @@ export interface Engine {
   hammerMastery(id: EquippedHammer): MasteryInfo;
   crystalStars(crystalId: string): number; // 0..3
   upgradeLimit(kind: UpgradeKind): UpgradeLimit;
+  // ---- v8 ----
+  fortuneStars(): FortuneStars;
+  buyFortuneStar(): boolean;
   // ---- v5 ----
   readonly dig: DigController;
   // ---- v6 ----
@@ -716,6 +748,8 @@ export interface Renderer {
   /** Advance visual effects. Returns the dt the engine should simulate (0 during hit-stop). */
   update(dt: number, view: RenderView): number;
   render(view: RenderView): void;
+  /** Make one slice of the pictures the bench will need. True once nothing is left to make; call it before the title lifts. */
+  prepare?(view: RenderView): boolean;
   handle(e: GameEvent, view: RenderView): void;
   /** Hit-test hidden interactive spots. Returns the secret poked (and animates it), else null. */
   pointer(x: number, y: number, view: RenderView): SecretId | 'critter' | 'block' | null;
@@ -805,6 +839,17 @@ export interface GeodeDebug {
   readonly titanFight: { hp: number; phase: number; spots: Array<{ x: number; y: number; ring: number; trap: boolean }> } | null;
   /** Open every place up to this one and go there. */
   forcePlace(tier: number): void;
+  // ---- v8 ----
+  grant(what: 'keys', n: number): void;
+  /** The next key opened gives this skin, or a skin of this rarity. */
+  forceSkin(id: string): void;
+  forceRarity6(rarity: SkinRarity): void;
+  /** Exactly this player level, without its prizes. */
+  setLevel(n: number): void;
+  /** Exactly the places up to this one, and go there. */
+  setPlace(n: number): void;
+  /** Put a celebration on screen now (hud.ts), with its longest words if asked. */
+  forceReveal?(kind: string, o?: { longest?: boolean; level?: number }): void;
 }
 
 declare global {

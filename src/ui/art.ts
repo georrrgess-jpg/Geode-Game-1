@@ -1,20 +1,48 @@
 /** Canvas painters and picture helpers shared by the menus and reward sequences. */
-import { drawSprite, spriteUrl } from '../render/sprites';
+import { drawSprite, hasSprite, spriteArrived, spriteUrl } from '../render/sprites';
 import { INK } from '../shared/theme';
 import { el, reducedMotion } from './dom';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** A rendered sprite as an <img>, or the fallback markup while there is none. */
-export function spriteImg(name: string, cls: string, fallback = ''): HTMLElement {
-  const url = spriteUrl(name);
-  if (!url) return el('span', cls, fallback);
+function pictureOf(url: string, cls: string): HTMLImageElement {
   const img = el('img', cls);
   img.src = url;
   img.alt = '';
   img.draggable = false;
   img.decoding = 'async';
   return img;
+}
+
+/** The fallback that waits for a picture gives way to it as soon as its pack is here. */
+function giveWay(node: Element, name: string): void {
+  void spriteArrived(name).then((url) => {
+    if (url) node.replaceWith(pictureOf(url, node.className));
+  });
+}
+
+/** A rendered sprite as an <img>, or the fallback markup until it has arrived (for good, if there is none). */
+export function spriteImg(name: string, cls: string, fallback = ''): HTMLElement {
+  const url = spriteUrl(name);
+  if (url) return pictureOf(url, cls);
+  const node = el('span', cls, fallback);
+  if (hasSprite(name)) giveWay(node, name);
+  return node;
+}
+
+/** The same as markup, for screens that are written as text. Put it on the page in the same breath. */
+export function spriteHtml(name: string, cls: string, fallback = ''): string {
+  const url = spriteUrl(name);
+  if (url) return `<img class="${cls}" alt="" draggable="false" src="${url}">`;
+  if (hasSprite(name)) {
+    queueMicrotask(() => {
+      for (const node of document.querySelectorAll(`[data-awaits="${name}"]`)) {
+        node.removeAttribute('data-awaits');
+        giveWay(node, name);
+      }
+    });
+  }
+  return `<span class="${cls}" data-awaits="${name}">${fallback}</span>`;
 }
 
 export const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));

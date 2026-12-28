@@ -16,7 +16,7 @@ from PIL import Image, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, 'src', 'assets')
-INK = (30, 27, 46)
+INK = (42, 19, 12)  # warm ink, see the style guide
 
 
 def linear(hex_color):
@@ -39,8 +39,18 @@ def _area(loc, energy, color, size):
     return obj
 
 
-def _studio(scene):
-    """A bright gradient sky with soft bands: what metal and gems reflect. Never visible itself."""
+# What metal and gems reflect, from straight below to straight above. 'warm' is the gem workshop of
+# docs/DESIGN_V8.md section 2: dark walnut below, a lamp-lit band at eye level, a little cool daylight above.
+SKIES = {
+    'warm': [(0.0, '#6B3A1E'), (0.28, '#D07E3C'), (0.41, '#6E3E22'), (0.5, '#B98048'), (0.57, '#FFDDA6'),
+             (0.67, '#FFF2D8'), (0.75, '#A07C5C'), (0.88, '#E2DCD0'), (1.0, '#A9BFCC')],
+    'violet': [(0.0, '#5A3D8C'), (0.3, '#FF9D5C'), (0.46, '#FFD9A0'), (0.54, '#FFE9B8'), (0.62, '#FFF4DC'),
+               (0.74, '#8FB8FF'), (0.9, '#FFFFFF'), (1.0, '#BFD4FF')],
+}
+
+
+def _studio(scene, sky='warm'):
+    """A gradient sky with soft bands: what metal and gems reflect. Never visible itself."""
     world = bpy.data.worlds.new('w')
     scene.world = world
     world.use_nodes = True
@@ -54,8 +64,7 @@ def _studio(scene):
     remap.inputs['From Min'].default_value = -1.0
     remap.inputs['From Max'].default_value = 1.0
     links.new(remap.outputs['Result'], ramp.inputs['Fac'])
-    stops = [(0.0, '#5A3D8C'), (0.3, '#FF9D5C'), (0.46, '#FFD9A0'), (0.54, '#FFE9B8'), (0.62, '#FFF4DC'),
-             (0.74, '#8FB8FF'), (0.9, '#FFFFFF'), (1.0, '#BFD4FF')]
+    stops = SKIES[sky]
     elements = ramp.color_ramp.elements
     elements[0].position, elements[0].color = stops[0][0], linear(stops[0][1])
     elements[1].position, elements[1].color = stops[-1][0], linear(stops[-1][1])
@@ -63,11 +72,15 @@ def _studio(scene):
         elements.new(pos).color = linear(col)
     bg = nodes['Background']
     links.new(ramp.outputs['Color'], bg.inputs['Color'])
-    bg.inputs['Strength'].default_value = 1.0
+    bg.inputs['Strength'].default_value = 1.0 if sky == 'violet' else 0.62
 
 
-def reset(view=2.6, tilt=14.0):
-    """view = world units covered by the square image; tilt = camera elevation in degrees."""
+def reset(view=2.6, tilt=14.0, sky='warm'):
+    """view = world units covered by the square image; tilt = camera elevation in degrees.
+
+    sky = 'warm' (version 8: key to fill 4:1, cool rim from the right, warm bounce from below) or
+    'violet', the flatter light of the older sprites. Use one of them for a whole set of pictures.
+    """
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     cam = bpy.data.cameras.new('cam')
@@ -78,12 +91,18 @@ def reset(view=2.6, tilt=14.0):
     obj.rotation_euler = (math.radians(90) - a, 0, 0)
     scene.collection.objects.link(obj)
     scene.camera = obj
-    # warm key from the upper left, cool fill from the right, two coloured rims from behind
-    _area((-4, -5, 5), 650, (1.0, 0.94, 0.84), 3.0)
-    _area((5, -3, 0.5), 220, (0.66, 0.78, 1.0), 4.0)
-    _area((3.5, 4, 3), 500, (1.0, 0.55, 0.9), 2.0)
-    _area((-4, 3, -1), 300, (0.45, 0.85, 1.0), 2.0)
-    _studio(scene)
+    if sky == 'violet':
+        # warm key from the upper left, cool fill from the right, two coloured rims from behind
+        _area((-4, -5, 5), 650, (1.0, 0.94, 0.84), 3.0)
+        _area((5, -3, 0.5), 220, (0.66, 0.78, 1.0), 4.0)
+        _area((3.5, 4, 3), 500, (1.0, 0.55, 0.9), 2.0)
+        _area((-4, 3, -1), 300, (0.45, 0.85, 1.0), 2.0)
+    else:
+        _area((-4.5, -4.5, 5.6), 860, linear('#FFEBCC')[:3], 1.8)   # key, upper left, small enough to model form
+        _area((4.6, -5.5, 0.8), 190, linear('#FFDDB8')[:3], 4.5)    # fill, a quarter of the key
+        _area((4.6, 3.6, 2.6), 420, linear('#8CD6FF')[:3], 1.6)     # cool rim from the right
+        _area((-0.5, -2.5, -5.0), 90, linear('#FFB070')[:3], 4.0)   # warm bounce off the bench
+    _studio(scene, sky)
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
     scene.cycles.samples = 40

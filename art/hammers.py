@@ -5,7 +5,12 @@ head centre at 0,-80, striking face towards -x), so src/render/hammerRenderer.ts
 it into head, shaft and grip. Heads are modelled around their own centre and must stay
 within -28 units below it; anything lower would be cut off by the slicing.
 
-    python art/hammers.py [name ...]
+The five looks of the trusty hammer (version 8) are seen from the turntable's camera; `build()` below
+is for the older ones.
+
+    python art/hammers.py look wood          # quick preview into GEAR_SCRATCH
+    python art/hammers.py bench wood         # src/assets/hammer/wood.webp
+    python art/hammers.py turn wood          # src/assets/hammer/wood_turn.webp, 16 frames, goes on where it stopped
 """
 import math
 import os
@@ -14,15 +19,19 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402  (must come before bmesh)
+import bmesh  # noqa: E402
+
+from mathutils import Matrix  # noqa: E402
 
 import rig  # noqa: E402
 import hammers_lib as L  # noqa: E402
+import turntable as table  # noqa: E402
 from hammers_lib import (U, V, ball, box, crystal, cyl, extrude, gear, glow, group, jewel, lathe, metal,  # noqa: E402
                          mottled, rivet, set_gem, torus, tube)
 
 SIZE = 448
 HEAD_Z = 26  # head centre above the image centre
-SCRATCH = os.environ.get('GEAR_SCRATCH', '/tmp/claude-0/s/834942362517/scratchpad/v3/gear')
+SCRATCH = table.SCRATCH
 
 
 def z(y):
@@ -92,227 +101,368 @@ def socket(mat, trim, r=9.5, top=-12, bottom=-27):
     torus(r + 0.4, 1.5, trim, at=(0, 0, bottom + 2))
 
 
-# ---------------------------------------------------------------- level tiers
+# ---------------------------------------------------------------- the trusty hammer (version 8)
+# Heads are modelled round the origin, the haft runs down to z -97. The camera of art/turntable.py
+# looks from 18 degrees above, so that lands where the game expects the foot of the grip.
+OAK = ('#8A4416', '#DB8C40', '#FFC277')
+WALNUT = ('#3A1B0C', '#7A4220', '#A9672F')
+IRON = ('#3A4A6A', '#6F87B0', '#A3B8DC')
+
+
+def haft(mat, r=5.0, top=6, belly=6.4, foot=7.6, end=-97):
+    """A turned haft: slim under the head, a belly for the palm, a swell that stops the hand."""
+    return lathe([(r, top), (r, -30), (r + 0.3, -46), (belly, -66), (belly - 0.5, -80), (foot, -91), (foot - 0.4, end + 2),
+                  (foot - 2.2, end)], mat, bevel=0.8)
+
+
+def grow(k):
+    """Scale what is built so far (the head) about its middle; the haft comes after."""
+    g = group([o for o in bpy.context.scene.collection.objects if o.parent is None and o.type in ('MESH', 'CURVE', 'EMPTY')])
+    g.scale = (k, k, k)
+
+
+def collar(mat, zz, r, h, lips=None):
+    cyl(r, h, mat, at=(0, 0, zz), bevel=1.0)
+    if lips:
+        for s in (-1, 1):
+            torus(r + 0.2, 0.9, lips, at=(0, 0, zz + s * h * 0.42))
+
+
+def seam(mat, z0, z1, r, n, yaw=-62):
+    """Cross stitches that close a leather grip, on the side the camera sees."""
+    a0 = math.radians(yaw)
+    for i in range(n):
+        zz = z0 + (z1 - z0) * (i + 0.5) / n
+        h = abs(z1 - z0) / n * 0.62
+        for s in (-1, 1):
+            pts = [((r + b) * math.cos(a0 + s * k), (r + b) * math.sin(a0 + s * k), zz + k * h / 0.24)
+                   for k, b in ((-0.24, -0.1), (0, 0.75), (0.24, -0.1))]
+            tube(pts, 0.55, mat)
+
+
+def staple(mat, x, zz, r, length, tilt):
+    """A flat copper staple bent over a drum: a bar with both legs driven in."""
+    a = math.radians(tilt)
+    pts = []
+    for k in (-0.5, -0.47, -0.25, 0, 0.25, 0.47, 0.5):
+        dx, dz = math.cos(a) * length * k, math.sin(a) * length * k
+        px, pz = x + dx, zz + dz
+        out = 1.7 if abs(k) < 0.49 else -2.5
+        pts.append((px, -math.sqrt(max(1, r * r - pz * pz)) - out, pz))
+    t = tube(pts, 2.6, mat)
+    t.data.bevel_resolution = 6
+    for q in (pts[1], pts[-2]):
+        ball(3.4, mat, at=(q[0], q[1] + 0.3, q[2]), detail=4)
+
+
 def wood():
-    oak = L.wood('#8A4A1E', '#E8A45C', axis='z', scale=0.9, rough=0.34)
-    end = L.wood('#B0702F', '#F6C883', axis='z', scale=0.7, rough=0.4)
-    dark = L.wood('#5C3214', '#9A5C2A', axis='z', scale=1.2)
-    iron = metal('#8C92A6', 0.34, 'hammered', 0.28)
-    nail = metal('#D6DCEA', 0.2)
-    along_x(lathe([(19.0, -34), (22.0, -20), (23.4, 0), (22.0, 20), (19.0, 34)], oak, bevel=2.4))
-    for x in (-21, 21):
-        bar(x, 23.4, 9.5, iron, bevel=1.8)
-        for e in (-4.6, 4.6):
-            torus(23.4, 1.2, iron, at=(x + e, 0, 0), rot=(0, 90, 0))
-        ring_studs(nail, x, 23.8, 10, 2.2)
-    for x, s in ((-34.6, -1), (34.6, 1)):
-        bar(x, 17.6, 2.4, end, bevel=0.9)
-        for k in (13.0, 8.0, 3.4):
-            torus(k, 0.75, dark, at=(x + s * 1.2, 0, 0), rot=(0, 90, 0))
-    # carved sun medallion
-    cyl(11.5, 3, dark, at=(0, -23, 0), rot=(90, 0, 0), bevel=1.2)
-    gold = metal('#E2A548', 0.3, 'hammered', 0.15)
-    torus(11.4, 1.5, gold, at=(0, -24.4, 0), rot=(90, 0, 0))
-    ball(3.8, gold, at=(0, -24.6, 0), scale=(1, 0.6, 1))
-    for i in range(8):
-        a = math.tau * i / 8
-        tube([(5.4 * math.cos(a), -25, 5.4 * math.sin(a)), (9.0 * math.cos(a), -24.6, 9.0 * math.sin(a))], 1.0, gold,
-             radii=[1.2, 0.5])
-    # wedge peg with a sprig still growing from it
-    box(13, 12, 8, dark, at=(0, 0, 26), bevel=2)
-    green = rig.material('leaf', '#56C93C', rough=0.35, coat=0.8, emit='#2F9E2A', emit_strength=0.12)
-    vein = rig.material('vein', '#B8F27A', rough=0.4)
-    tube([(2, -2, 28), (4, -3, 36), (8, -3, 40)], 1.3, rig.material('stem', '#3F8F33', rough=0.5))
-    for base, ang, size in (((8, -3, 40), 28, 17), ((5, -3, 36), 150, 13)):
-        a = math.radians(ang)
-        pts = [(size * t, size * 0.34 * math.sin(math.pi * t)) for t in (0, 0.2, 0.45, 0.72, 1.0)]
-        pts += [(size * t, -size * 0.34 * math.sin(math.pi * t)) for t in (0.72, 0.45, 0.2)]
-        c, s = math.cos(a), math.sin(a)
-        extrude([(x * c - y * s, x * s + y * c) for x, y in pts], 2.2, green, at=base, bevel=0.9)
-        tube([(base[0], base[1] - 1.6, base[2]),
-              (base[0] + c * size * 0.8, base[1] - 1.6, base[2] + s * size * 0.8)], 0.5, vein)
-    socket(iron, nail, 9.5, -17, -27)
-    return dict(shaft=L.wood('#7A4218', '#C98A48', axis='z'), wrap=L.leather('#8A4E2C'),
-                cord=L.leather('#E0B276'), cap=iron, pommel='knob')
+    # a shade browner than the grip, so that the copper on it reads as metal
+    oak = L.worked('#662F11', '#B66E2F', '#E8A55E', edge='#FFD9A0', grain='z', rings=True, rough=0.36, coat=0.5, strength=0.12, wear=0.6)
+    ash = L.worked('#B98350', '#E2B47C', '#F7DAAC', grain='z', rough=0.36, coat=0.5, strength=0.08, scale=1.4)
+    copper = L.worked('#E08A6C', '#FFC4AC', '#FFE8DE', edge='#FFF6F0', metal=1.0, rough=0.16, wear=0.8, dirt=0.15)
+    hide = L.worked('#4A2412', '#8A4A24', '#A8643A', edge='#D99A66', rough=0.55, coat=0.15, relief='pebble', strength=0.3)
+    thread = L.worked('#C9A877', '#F2DDB4', '#FFF0D0', rough=0.6, coat=0, wear=0, dirt=0.4)
+    dark = rig.material('split', '#1E0D06', rough=0.8)
+    head = along_x(lathe([(20.4, -36), (22.4, -33.5), (24.2, -20), (24.8, 0), (24.2, 20), (22.4, 33.5), (20.4, 36)], oak,
+                         bevel=2.0, sides=96))
+    # one split along the cheek, mended
+    line = [(-34, 3), (-26, 5.2), (-17, 2.6), (-8, 4.4), (0, 1.0), (7, 2.4)]
+    cut = [(x, -math.sqrt(24.8 ** 2 - q * q) - 0.2 + abs(x) * 0.03, q) for x, q in line]
+    groove = tube(cut, 2.6, dark, radii=[1.7, 1.6, 1.5, 1.3, 0.9, 0.1], res=4)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(groove.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    solid = L.link(bpy.data.objects.new('cut', me))
+    bpy.data.objects.remove(groove, do_unlink=True)
+    solid.data.materials.clear()
+    solid.data.materials.append(dark)
+    L.carve(head, [solid])
+    for x, q, a in ((-27, 4.8, 82), (-15.5, 3.4, 99), (-4.5, 3.0, 84)):
+        staple(copper, x, q, 24.6, 19, a)
+    # a hoop at the back end, and a deep collar where the haft goes in
+    along_x(lathe([(23.4, 24), (24.9, 24.6), (24.6, 31.4), (22.6, 32)], copper, bevel=0.5, sides=96))
+    # rope-tight iron-age joinery: haft through the head, wedge of dark wood, a copper pin
+    wedge = L.worked(*WALNUT, grain='z', rough=0.4, coat=0.4)
+    cyl(8.6, 6, ash, at=(0, 0, 25.6), bevel=1.4)
+    box(12.5, 3.4, 9, wedge, at=(0, 0, 28), rot=(0, 0, 35), bevel=0.8, taper=(1.15, 1.3))
+    cyl(10.2, 9, copper, at=(0, 0, -27), bevel=1.6)
+    for zz in (-24.2, -30.8):
+        torus(10.4, 1.4, copper, at=(0, 0, zz))
+    for s in (-1, 1):
+        cyl(2.5, 3, copper, at=(17 * s + 3, -21.6 + 2, -9 * s - 3), rot=(90, 0, 0), bevel=0.8) if s > 0 else None
+    grow(1.045)
+    haft(ash)
+    L.binding(-86, -52, 7.2, 6.4, 6.8, hide)
+    seam(thread, -84, -54, 7.6, 7)
+    for zz in (-51, -87):
+        torus(7.0 if zz > -60 else 8.0, 1.3, hide, at=(0, 0, zz))
+    # a loop of cord to hang it by
+    cyl(2.2, 17, copper, at=(0, 0, -93), rot=(90, 0, 20), bevel=0.6)
 
 
 def iron():
-    black = metal('#2C3454', 0.36, 'hammered', 0.55)
-    steel = metal('#C4D2EA', 0.2, 'brushed', 0.14)
-    bright = metal('#EEF5FF', 0.12)
-    blue = rig.gem('sapphire', '#1F8CFF', glow=0.5)
-    rune = glow('#6FD0FF', 3.2)
-    box(34, 34, 42, black, bevel=5.5)
-    # striking head: an octagonal neck and a flared, polished face
-    bar(-24, 17.5, 16, black, sides=8, bevel=2.2)
-    bar(-32, 22, 5, steel, sides=8, bevel=1.6)
-    bar(-39, 23.5, 10, black, sides=8, bevel=2.6)
-    bar(-44.4, 22, 3.2, bright, sides=8, bevel=1.0)
-    # back pick: a hooked beak with a honed edge
-    beak = [(14, 17), (26, 19), (37, 14), (46, 2), (51, -22), (42, -10), (33, -4), (24, -6), (14, -12)]
-    extrude(beak, 15, steel, bevel=4.2)
-    tube([(20, -8.5, 10), (32, -8.5, 9), (41, -8.5, 1), (47, -8, -13)], 1.1, bright, radii=[1, 1, 0.7, 0.25])
-    bar(19, 14, 7, steel, sides=8, bevel=1.4)
-    # spear point on top
-    cyl(12, 5, steel, at=(0, 0, 22.5), sides=8, smooth=False, bevel=1.2)
-    cyl(8.5, 25, steel, at=(0, 0, 37), r2=0.4, sides=4, smooth=False, bevel=0.8, rot=(0, 0, 45))
-    # riveted straps and a set sapphire
-    for zz in (15.5, -15.5):
-        box(38, 37, 7, steel, at=(0, 0, zz), bevel=2.2)
-        studs(bright, [(x, -19, zz) for x in (-13, 0, 13)], 2.1)
-    set_gem(8.0, 9.0, blue, bright, at=(0, -18.5, 0), claws=4)
-    for s in (-1, 1):
-        tube([(s * 12.5, -17.8, 8), (s * 15, -17.8, 3), (s * 12.5, -17.8, -2), (s * 15, -17.8, -8)], 0.8, rune,
-             smooth=False)
-    socket(black, steel, 10, -18, -27)
-    return dict(shaft=L.wood('#5A2E14', '#9C5E30', axis='z'), wrap=L.leather('#27365E'),
-                cord=L.leather('#C8354C'), cap=steel, pommel='spike')
+    forged = L.worked(*IRON, edge='#E2ECFA', metal=0.85, rough=0.36, coat=0.0, relief='hammered', strength=1.0, wear=0.9,
+                      dirt=0.6)
+    bright = L.worked('#9DB6DC', '#CFE1FC', '#F2F8FF', metal=0.55, rough=0.34, coat=0.35, relief='brushed', strength=0.05)
+    band = L.worked('#5A6A84', '#9DB0CC', '#C4D3EA', edge='#FFFFFF', metal=0.9, rough=0.32, relief='hammered', strength=0.25)
+    oak = L.worked('#2A140A', '#5E331A', '#84502A', grain='z', rough=0.38, coat=0.5, strength=0.12)
+    hide = L.worked('#143458', '#2A66A4', '#3E82C4', edge='#A6D0F2', rough=0.55, coat=0.15, relief='pebble', strength=0.3)
+    stone = rig.gem('sapphire', '#2F86F0', glow=0.35)
+    # the eye block, waisted, and a flared octagonal face worn bright by work
+    box(31, 33, 37, forged, bevel=5)
+    L.cyl(16.5, 13, forged, at=(-19, 0, 0), rot=(0, 90, 0), r2=14.5, sides=8, bevel=1.6, smooth=False).rotation_euler = (
+        math.radians(22.5), math.radians(90), 0)
+    for x, r, r2, d, m in ((-29.5, 23.5, 15, 10, forged), (-37.5, 23.5, 23.5, 7, forged), (-42.0, 21.5, 23.0, 3.4, bright)):
+        o = cyl(r, d, m, at=(x, 0, 0), r2=r2, sides=8, bevel=1.5, smooth=False)
+        o.rotation_euler = (0, math.radians(90), 0)
+        o.data.transform(Matrix.Rotation(math.radians(22.5), 4, 'Z'))
+    # the pick: a drooping beak, ground bright along its edge
+    beak = [(12, 14), (24, 14.5), (36, 10), (46, 0), (51, -13), (52, -20), (46, -12), (37, -6), (26, -7), (12, -12)]
+    extrude(beak, 17, forged, bevel=5)
+    edge = [(38, 9.5), (46.4, 1), (51.8, -12.5), (53, -21.5), (49.5, -15.5), (44, -6), (38, 1)]
+    extrude(edge, 8, bright, bevel=2.6)
+    # straps over the eye, riveted, and the maker's stamp: a cut gem in a struck shield
+    for zz in (14.6, -14.6):
+        box(34.6, 36.6, 5.6, band, at=(0, 0, zz), bevel=1.6)
+        for x in (-12.5, 12.5):
+            ball(2.3, bright, at=(x, -18.4, zz), scale=(1, 0.7, 1), detail=3)
+    stamp = [(0, 9.5), (7.5, 5.5), (7.5, -3), (0, -9.5), (-7.5, -3), (-7.5, 5.5)]
+    extrude(stamp, 3.2, band, at=(0, -16.8, 0), bevel=1.0)
+    jewel(5.0, 5.8, stone, at=(0, -18.4, 0), sides=6)
+    # haft wedged through the top
+    cyl(9.5, 5, band, at=(0, 0, 20), bevel=1.4)
+    cyl(6.6, 6, oak, at=(0, 0, 23), bevel=1.2)
+    box(10, 2.4, 6, bright, at=(0, 0, 25.6), rot=(0, 0, 30), bevel=0.7)
+    collar(band, -24, 9.2, 9, bright)
+    grow(1.065)
+    haft(oak)
+    cyl(8.0, 9, band, at=(0, 0, -92), bevel=1.6)
+    torus(8.0, 1.0, bright, at=(0, 0, -88))
+    L.binding(-86, -50, 7.0, 6.2, 5.6, hide)
+    torus(6.9, 1.4, band, at=(0, 0, -49))
+    ball(3.4, bright, at=(0, 0, -96.5), scale=(1, 1, 0.5), detail=3)
+
+
+def leaf(mat, r, x, phi, heading, size):
+    """A chased leaf lying on the curve of a drum: low at its edge, folded up along the midrib."""
+    h = math.radians(heading)
+
+    def on(along, across, lift):
+        u = (along * math.cos(h) - across * math.sin(h)) * size
+        w = (along * math.sin(h) + across * math.cos(h)) * size
+        return V(*L.around(r, x + u, phi + math.degrees(w / r), lift))
+
+    bm = bmesh.new()
+    steps = [(0, 0.12, 0.7), (1.6, 2.1, 1.5), (3.8, 3.1, 2.0), (6.2, 2.6, 1.9), (8.4, 1.3, 1.4), (10.4, 0.08, 0.5)]
+    rows = [[bm.verts.new(on(t, k * wide, lift)) for k, lift in
+             ((-1, -0.6), (-0.96, 0.7), (-0.5, 0.75 * up + 0.3), (0, up + 0.5), (0.5, 0.75 * up + 0.3), (0.96, 0.7), (1, -0.6))]
+            for t, wide, up in steps]
+    for p, q in zip(rows, rows[1:]):
+        for i in range(6):
+            bm.faces.new((p[i], p[i + 1], q[i + 1], q[i]))
+    return L.mesh_obj('leaf', bm, mat, True)
+
+
+def vine(mat, shine, r, x0, x1, phi0, sway, turns, n, girth=1.2):
+    """A vine chased round a drum: a wandering stem, a leaf at every bend, berries between."""
+    def stem(t):
+        return x0 + (x1 - x0) * t, phi0 + sway * math.sin(t * math.tau * turns)
+
+    tube([L.around(r, *stem(i / 24), 0.5) for i in range(25)], girth, mat, res=4)
+    for i in range(n):
+        x, phi = stem((i + 0.6) / n)
+        side = 1 if i % 2 else -1
+        leaf(shine, r, x, phi, 62 * side, 1.0)
+        bx, bp = x + 1.2, phi - side * 13
+        tube([L.around(r, x, phi, 0.4), L.around(r, x + 2, phi - side * 7, 0.6), L.around(r, bx, bp, 0.6)], 0.65, mat, res=3)
+        ball(1.7, shine, at=L.around(r, bx, bp, 0.9), detail=3)
+
+
+def struck_face(x, r, mat, shine, points=0):
+    """The striking face: a worn plate in a rim, with a ring (and rays) cut into it."""
+    torus(r, 1.3, shine, at=(x, 0, 0), rot=(0, 90, 0))
+    torus(r * 0.62, 0.8, shine, at=(x, 0, 0), rot=(0, 90, 0))
+    cyl(r * 0.3, 1.6, shine, at=(x - 0.4, 0, 0), rot=(0, 90, 0), bevel=0.7)
+    for i in range(points):
+        a = math.tau * i / points
+        c, q = math.cos(a), math.sin(a)
+        tube([(x - 0.1, c * r * 0.34, q * r * 0.34), (x - 0.1, c * r * 0.58, q * r * 0.58)], 1.1, shine, radii=[1.2, 0.35], res=2)
 
 
 def brass():
-    br = metal('#E9B147', 0.24, 'brushed', 0.12)
-    polished = metal('#FFD987', 0.14)
-    copper = metal('#E4794A', 0.24, 'hammered', 0.18)
-    dark = metal('#8A5A22', 0.4, 'grain', 0.2)
-    teal = rig.gem('teal', '#12D6BE', glow=0.45)
-    cream = rig.material('dial', '#FFF4D4', rough=0.25, coat=1.0, emit='#FFF4D4', emit_strength=0.25)
-    ink = rig.material('ink', '#2A1C10', rough=0.5)
-    red = L.enamel('#E5263F', emit=0.3)
-    # turning cogs behind the head
-    gear(19, 12, 7, copper, at=(15, 17, 22), hub=polished)
-    gear(12, 9, 6, br, at=(-17, 16, 24), hub=copper, rot=(0, 14, 0))
-    box(42, 36, 42, br, bevel=7)
-    for zz in (17.5, -17.5):
-        box(45, 39, 8, copper, at=(0, 0, zz), bevel=2.4)
-        studs(polished, [(x, -20, zz) for x in (-15, -5, 5, 15)], 2.0)
-    # striking piston
-    bar(-24, 15, 8, copper, bevel=1.6)
-    bar(-31, 21, 8, br, bevel=2.2)
-    bar(-39, 23.5, 9, br, bevel=3.0)
-    bar(-44, 20, 2.6, polished, bevel=1.0)
-    ring_studs(polished, -39, 23.6, 9, 2.0)
-    # rear boiler
-    bar(26, 16, 10, copper, bevel=2)
-    ball(17, br, at=(32, 0, 0), scale=(0.75, 1, 1))
-    for x in (23, 31):
-        torus(16.6, 1.5, polished, at=(x, 0, 0), rot=(0, 90, 0))
-    rivet(polished, (45.5, 0, 0), 3.4)
-    # exhaust stack
-    tube([(27, 3, 13), (37, 3, 20), (38, 2, 34), (38, 0, 40)], 5.0, copper)
-    cyl(8, 6, polished, at=(38, 0, 42), bevel=1.6)
-    cyl(5.4, 1, ink, at=(38, 0, 45.3), bevel=0.3)
-    # pressure gauge
-    gear(18, 16, 4, dark, at=(0, -19.5, 0), hub=dark)
-    cyl(14, 4, cream, at=(0, -22, 0), rot=(90, 0, 0), bevel=0.8)
-    torus(14.2, 2.2, polished, at=(0, -24, 0), rot=(90, 0, 0))
-    for i in range(7):
-        a = math.radians(215 - i * 250 / 6)
-        c, s = math.cos(a), math.sin(a)
-        tube([(8.6 * c, -24.6, 8.6 * s), (11.4 * c, -24.6, 11.4 * s)], 0.65, red if i > 4 else ink)
-    tube([(-2, -25.4, -2), (7.5, -25.4, 6.5)], 1.25, red, radii=[1.3, 0.4])
-    rivet(ink, (0, -25.6, 0), 2.4)
-    # a pipe with a teal lamp on top
-    tube([(-14, -8, 20), (-15, -9, 29), (-5, -9, 33), (3, -7, 26), (4, -6, 20)], 2.4, polished)
-    set_gem(5.0, 5.0, teal, polished, at=(-5, -12, 33), claws=4)
-    socket(copper, polished, 10.5, -18, -27)
-    return dict(shaft=L.wood('#4E1F16', '#9E4A30', axis='z'), wrap=L.leather('#12756A'),
-                cord=metal('#E9B147', 0.25), cap=br, pommel='gem', stone=teal)
-
-
-def octagon(w, h, cut):
-    return [(-w + cut, h), (w - cut, h), (w, h - cut), (w, -h + cut), (w - cut, -h), (-w + cut, -h),
-            (-w, -h + cut), (-w, h - cut)]
+    cast = L.worked('#8E5414', '#F0AE40', '#FFCF70', edge='#FFF4C8', metal=0.88, rough=0.3, coat=0.2, strength=0.05,
+                    relief='fine', wear=0.8, dirt=0.85, soot='#2A1206')
+    ground = L.worked('#3C1E08', '#7C4A18', '#935E22', edge='#FFE09A', metal=1.0, rough=0.45, relief='pebble', strength=0.25,
+                      dirt=0.85, soot='#1E0C04')
+    shine = L.worked('#D8983A', '#FFD678', '#FFEBB0', edge='#FFF8DC', metal=0.88, rough=0.22, coat=0.3, strength=0)
+    walnut = L.worked(*WALNUT, edge='#D8924A', grain='z', rough=0.38, coat=0.5, strength=0.1)
+    hide = L.worked('#0E3B2A', '#1F6B49', '#2E8A5E', edge='#7CC79C', rough=0.5, coat=0.2, relief='pebble', strength=0.3)
+    teal = rig.gem('teal', '#19CDB6', glow=0.3)
+    # a round drum with a darker, chased field between two bright mouldings
+    bar(-3, 18.0, 38, ground, sides=72, bevel=1.0)
+    for x, r, d, m in ((-23.5, 22.4, 5, cast), (-29.5, 19.6, 9, cast), (-37.5, 23.8, 9, cast), (-43.2, 21.2, 3.6, shine),
+                       (17.5, 22.0, 5, cast), (23, 16.4, 8, cast)):
+        bar(x, r, d, m, sides=72, bevel=1.8)
+    for x, r in ((-26.8, 20.4), (-20.4, 19.2), (14.4, 19.2), (20.6, 19.0)):
+        torus(r, 1.1, shine, at=(x, 0, 0), rot=(0, 90, 0))
+    # ball peen at the back
+    along_x(L.smooth_lathe([(11, 25), (10.4, 28), (15.8, 32), (17.8, 37.5), (15.8, 43.5), (10, 47.7), (4.5, 49.2), (0.1, 49.6)], shine))
+    torus(12.2, 1.6, cast, at=(27.5, 0, 0), rot=(0, 90, 0))
+    for phi in (12, 78, 192, 282):
+        vine(cast, shine, 18.0, -19, 12, phi, 11, 1.1, 4)
+    struck_face(-45.2, 17.5, cast, shine)
+    # two rivets with teal glass, either side of the eye
+    for x in (-14.5, 8.5):
+        cyl(5.4, 6, cast, at=(x, -16.2, -12.0), rot=(62, 0, 0), bevel=1.2)
+        ball(4.1, teal, at=(x, -18.4, -13.2), scale=(1, 0.8, 1), detail=4)
+        torus(4.4, 1.0, shine, at=(x, -18.1, -13.0), rot=(62, 0, 0))
+    # stepped finial where the haft comes through
+    L.smooth_lathe([(11.4, 17), (11.8, 20), (9.0, 22.4), (9.4, 24.6), (5.4, 27), (6.8, 30.4), (4.6, 33.8), (0.1, 35)], cast)
+    torus(9.8, 0.9, shine, at=(0, 0, 23.6))
+    collar(cast, -23.5, 9.6, 9, shine)
+    grow(1.1)
+    haft(walnut)
+    L.binding(-85, -51, 7.0, 6.2, 5.8, hide)
+    collar(cast, -48.5, 7.2, 5, shine)
+    L.smooth_lathe([(2, -97.6), (6.4, -96.6), (8.9, -93), (9.2, -89), (7.6, -85.5)], cast)
+    torus(8.8, 0.9, shine, at=(0, 0, -88.6))
 
 
 def gold():
-    au = metal('#FFC22E', 0.15, coat=0.5)
-    deep = metal('#D98E12', 0.3, 'hammered', 0.3)
-    pale = metal('#FFE58A', 0.1, coat=0.6)
-    ruby = rig.gem('ruby', '#E00838', glow=0.18)
-    sapphire = rig.gem('sapphire', '#1C6BFF', glow=0.4)
-    diamond = rig.gem('diamond', '#D8F4FF', glow=0.35)
-    velvet = rig.material('velvet', '#B0143A', rough=0.55, coat=0.2, emit='#B0143A', emit_strength=0.1)
-    # crown
-    crown = [(-20, 0), (-25, 24), (-14, 13), (-8, 27), (0, 17), (0, 27), (0, 17), (8, 27), (14, 13), (25, 24), (20, 0)]
-    crown = [(-20, 0), (-26, 23), (-13, 12), (-8, 25), (-4, 13), (0, 28), (4, 13), (8, 25), (13, 12), (26, 23), (20, 0)]
-    crown = [(x, zz * 0.82) for x, zz in crown]
-    extrude(crown, 11, au, at=(0, 2, 24), bevel=2.0)
-    for x, h in ((-26, 24), (-8, 26), (0, 29.5), (8, 26), (26, 24)):
-        ball(3.4 if x else 3.8, pale if x else ruby, at=(x, 2, 24 + h * 0.82))
-    box(44, 17, 6.5, pale, at=(0, 1, 26.5), bevel=2)
-    for x, m in ((-14, sapphire), (0, ruby), (14, sapphire)):
-        set_gem(3.4, 3.0, m, au, at=(x, -8.6, 26.5), claws=0)
-    extrude(octagon(27, 25, 9), 38, au, bevel=4.5)
-    extrude(octagon(22, 20, 7), 41, deep, bevel=1.5)
+    au = L.worked('#A85C0A', '#FFBA2C', '#FFD65E', edge='#FFF6CC', metal=0.85, rough=0.27, coat=0.3, relief='fine', strength=0.04,
+                  wear=0.85, dirt=0.85, soot='#3A1604')
+    pale = L.worked('#E8AE40', '#FFE48C', '#FFF4C4', edge='#FFFFFF', metal=0.85, rough=0.2, coat=0.3, strength=0)
+    core = L.worked('#2E1408', '#74401E', '#A5622E', grain='z', rings=True, rough=0.34, coat=0.6, strength=0.1, scale=1.2,
+                    dirt=0.5)
+    hide = L.worked('#5C0E12', '#A51F26', '#C63A3A', edge='#F08A78', rough=0.48, coat=0.25, relief='pebble', strength=0.3)
+    ruby = rig.gem('ruby', '#E5203F', glow=0.35)
+    # two flared mouths and a cage between them, cut open so the walnut core shows
+    cage = along_x(lathe([(22.0, -26), (22.4, -22), (21.6, 0), (22.4, 22), (22.0, 26)], au, sides=96))
+    arch = [(-6.2, -9.5), (6.2, -9.5), (6.2, 4)] + [(6.2 * math.cos(math.radians(a)), 4 + 6.2 * math.sin(math.radians(a)))
+                                                   for a in range(15, 180, 15)] + [(-6.2, 4)]
+    cuts, frames = [], []
+    for x in (-15, 15):
+        for back in (0, 180):
+            cuts.append(extrude([(x + a, b) for a, b in arch], 16, au, at=(0, -22 if not back else 22, 0), bevel=0))
+        frames.append([(x + a * 1.1, -math.sqrt(22.2 ** 2 - b * b * 1.1) - 0.1, b * 1.06) for a, b in arch])
+    L.carve(cage, cuts)
+    along_x(lathe([(18.6, -25), (18.6, 25)], core, sides=72))
+    for f in frames:
+        tube(f, 1.15, pale, closed=True, res=3)
     for s in (-1, 1):
-        bar(s * 28, 24, 6, pale, sides=8, bevel=1.6)
-        bar(s * 36, 28.0 if s < 0 else 27, 13, au, sides=8, bevel=4.0)
-        torus(25.0, 1.9, pale, at=(s * 42.6, 0, 0), rot=(0, 90, 0))
-        bar(s * 43.6, 19, 3.6, deep, sides=8, bevel=1.0)
-        set_gem(10.0, 10.0, ruby if s < 0 else sapphire, pale, at=(s * 46.0, 0, 0), rot=(0, 0, 90 * s), claws=4)
-        for zz in (12, -12):
-            set_gem(3.1, 3.1, diamond, pale, at=(s * 36, -27.0, zz), claws=0)
-    # central ruby in scrollwork
-    cyl(17, 4, velvet, at=(0, -21, 0), rot=(90, 0, 0), bevel=1.2)
-    set_gem(11.5, 14.0, ruby, pale, at=(0, -23.5, 0), claws=4)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            tube([(sx * 4, -23, sz * 18.5), (sx * 13, -23, sz * 19), (sx * 20, -23, sz * 13), (sx * 19, -23, sz * 7),
-                  (sx * 15, -23, sz * 9), (sx * 16.5, -23, sz * 13)], 1.55, pale, radii=[0.7, 1, 1.1, 0.9, 0.7, 0.4])
-        rivet(diamond, (sx * 18.5, -23, 0), 2.6)
-    socket(au, pale, 11, -20, -27)
-    return dict(shaft=metal('#FFC22E', 0.2), wrap=L.leather('#B0143A'), cord=pale, cap=au, pommel='gem',
-                stone=ruby, spiral=pale)
+        o = along_x(lathe([(18, 0), (22.5, 1), (22.8, 5), (20.6, 8.5), (21.4, 13), (25.6, 18), (26.2, 21), (24.6, 23), (21, 23.6)],
+                          au, bevel=0.5, sides=72))
+        if s < 0:
+            o.rotation_euler = (0, math.radians(-90), 0)
+        o.location = V(s * 24, 0, 0)
+        torus(21.0, 1.3, pale, at=(s * 32.8, 0, 0), rot=(0, 90, 0))
+        torus(22.8, 1.0, pale, at=(s * 26.5, 0, 0), rot=(0, 90, 0))
+        bar(s * 47.6, 19.6, 2.4, pale, sides=72, bevel=0.9)
+        for i in range(12):
+            a = math.tau * (i + 0.5) / 12
+            ball(2.3 if i % 2 else 1.7, ruby if i % 2 else pale, at=(s * 43.6, 25.6 * math.cos(a), 25.6 * math.sin(a)), detail=3)
+    struck_face(-49.2, 16.5, au, pale, 10)
+    # the ruby on the cheek, in a rope of gold
+    cyl(9.6, 6, au, at=(0, -20.6, 0), rot=(90, 0, 0), bevel=1.4)
+    set_gem(6.9, 8.2, ruby, pale, at=(0, -24.2, 0), sides=10, claws=4)
+    # scrolls chased over the top of the barrel, a rope along each edge
+    for phi in (52, 128, 232, 308):
+        for q in (-1, 1):
+            pts = []
+            for i in range(26):
+                a = i / 25 * 2.3 * math.pi
+                k = 7.2 * (1 - i / 32)
+                pts.append(L.around(21.8, q * (9.2 + k * math.cos(a)), phi + q * k * math.sin(a) * 2.6, 0.3))
+            tube(pts, 1.0, pale, radii=[0.45 + 0.75 * i / 25 for i in range(26)], res=3)
+            tube([L.around(21.8, q * 16.4, phi, 0.3), L.around(21.8, q * 20, phi + 8, 0.4), L.around(21.8, q * 21.6, phi + 18, 0.3)],
+                 1.0, pale, radii=[1.1, 0.9, 0.4])
+        jewel(2.7, 3.2, ruby, sides=8).matrix_world = Matrix.Translation(V(*L.around(21.8, 0, phi, 0.4))) @ \
+            Matrix.Rotation(math.radians(-phi), 4, 'X')
+    # the crown: a band and five points, a ruby on each
+    L.smooth_lathe([(11, 19), (13, 21), (11.6, 23.6), (12.2, 25.6), (12.4, 27)], au)
+    torus(12.4, 1.1, pale, at=(0, 0, 21.8))
+    for i in range(7):
+        a = math.tau * i / 7 + 0.35
+        c, q = math.cos(a), math.sin(a)
+        tip = 41
+        tube([(12.0 * c, 12.0 * q, 24.5), (12.6 * c, 12.6 * q, 31), (14.4 * c, 14.4 * q, tip - 2.5)], 3.3, au, radii=[1.25, 0.85, 0.3])
+        ball(2.3, ruby if i % 2 else pale, at=(14.6 * c, 14.6 * q, tip - 1.6), detail=3)
+        ball(1.5, pale, at=(12.9 * math.cos(a + 0.45), 12.9 * math.sin(a + 0.45), 25.8), detail=3)
+    ball(9.6, hide, at=(0, 0, 26), scale=(1, 1, 0.75), detail=4)
+    collar(au, -25, 10.4, 9, pale)
+    grow(1.02)
+    haft(core)
+    L.binding(-84, -51, 7.0, 6.2, 6.6, hide)
+    pts = []
+    for i in range(61):
+        zz = -83 + i * 0.52
+        a = -zz / 6.6 * math.tau + 0.3
+        r = 7.5 - i * 0.012
+        pts.append((r * math.cos(a), r * math.sin(a), zz))
+    tube(pts, 0.75, pale, res=4)
+    collar(au, -48, 7.6, 6, pale)
+    lathe([(7.6, -83.5), (9.4, -86), (9.6, -91), (6.6, -95.6), (2.4, -97.4)], au, bevel=0.5)
+    torus(9.4, 1.0, pale, at=(0, 0, -86.4))
+    ball(3.0, ruby, at=(-3.6, -8.6, -90), detail=4)
 
 
 def plasma():
-    cyan = rig.gem('cyan', '#00BEEB', glow=0.3)
-    violet = rig.gem('violet', '#6E22E8', glow=0.3)
-    magenta = rig.gem('magenta', '#E81CB4', glow=0.3)
-    titan = metal('#2E2266', 0.24, 'brushed', 0.14)
-    edge = metal('#C9B6FF', 0.14)
-    gild = metal('#FFCE48', 0.14, coat=0.5)
-    chrome = metal('#E8F2FF', 0.08)
-    core = glow('#8FFBFF', 3.2)
-    socket_dark = rig.material('void', '#140C38', rough=0.2, coat=1.0)
-    halo = glow('#B060FF', 2.4)
-    # an energy halo and a crown of shards behind the living crystal
-    torus(37, 2.4, edge, at=(0, 12, 8), rot=(90, 0, 0))
-    torus(37, 0.9, halo, at=(0, 9, 8), rot=(90, 0, 0))
-    for a, l, w, m in ((0, 33, 9.0, cyan), (-27, 29, 7.5, magenta), (27, 29, 7.5, violet), (-52, 23, 6, violet),
-                       (52, 23, 6, cyan)):
-        base = (13 * math.sin(math.radians(a)), 9, 14 + 8 * math.cos(math.radians(a)))
-        crystal(l, w, m, at=base, rot=(0, a, 0), sides=6, tip=0.4)
-    # two great points: cyan strikes, violet trails
-    crystal(45, 23, cyan, at=(-9, 0, 0), rot=(0, -90, 0), tip=0.42)
-    crystal(43, 22, violet, at=(9, 0, 0), rot=(0, 90, 0), tip=0.42)
+    au = L.worked('#A85C0A', '#FFB62E', '#FFD262', edge='#FFF6CC', metal=0.85, rough=0.27, coat=0.3, strength=0, dirt=0.85,
+                  soot='#2A1006')
+    white = L.worked('#C8B48C', '#F2E6CC', '#FFFDF2', edge='#FFFFFF', metal=0.85, rough=0.24, coat=0.3, strength=0)
+    ebon = L.worked('#1A0E08', '#4A2A1A', '#6E4228', edge='#B07A4C', grain='z', rough=0.3, coat=0.7, strength=0.1)
+    teal = rig.gem('teal', '#1FD6C4', glow=0.5)
+    coil = L.ember_glow('#B4FFF0', '#06B8A0', 1.25)
+    heart = L.ember_glow('#FFFFFF', '#35E6CC', 1.3)
+    deep = rig.material('deep', '#04282C', rough=0.6, emit='#0A8C84', emit_strength=0.28)
+    glass = rig.material('glass', '#D6FFF6', rough=0.02, transmission=1.0, ior=1.18, coat=1.0)
+    # end caps: a heavy face in front, a stepped cap behind; the drum swells between them like a lantern
+    for x, r, d, m in ((-29.5, 18.6, 8, au), (-37.5, 22.0, 8, au), (-42.8, 19.6, 3, white),
+                       (29, 18.6, 7, au), (34.4, 15, 5, au), (38.4, 11, 4, white)):
+        bar(x, r, d, m, sides=72, bevel=1.7)
+    struck_face(-44.4, 16.4, au, white, 6)
+    for x, r in ((-25.4, 18.4), (25.4, 18.4), (-33.4, 18.2)):
+        torus(r, 1.3, white, at=(x, 0, 0), rot=(0, 90, 0))
+    along_x(lathe([(8, 40), (8.6, 43), (5.4, 46.5), (1, 48)], teal))
+    # the glass drum and the light in it: a dark core carries three coils, a spark sits in the middle
+    swell = [(17.4 + 9.2 * math.cos(math.pi / 2 * (i - 8) / 8), -25 + 50 * i / 16) for i in range(17)]
+    drum = along_x(lathe(swell, glass, sides=96))
+    drum.visible_shadow = False
+    along_x(lathe([(7.5, -25), (6.0, -12), (5.0, 0), (6.0, 12), (7.5, 25)], deep))
+    for x, r in ((-13.5, 13.4), (0, 16.2), (13.5, 13.4)):
+        torus(r, 1.9, coil, at=(x, 0, 0), rot=(0, 90, 10))
+        torus(r - 2.6, 1.0, au, at=(x, 0, 0), rot=(0, 90, 10))
+        torus(6.6, 1.5, heart, at=(x, 0, 0), rot=(0, 90, 0))
+    for a in range(45, 360, 90):
+        t = math.radians(a)
+        tube([(x, r * math.cos(t), r * math.sin(t)) for x, r in ((-25, 8), (-13.5, 11), (0, 13.6), (13.5, 11), (25, 8))], 0.75, white,
+             res=4)
+    # the cage: six ribs outside the glass, a claw at the middle of each
+    for a in (0, 60, 120, 180, 240, 300):
+        t = math.radians(a)
+        y, q = math.cos(t), math.sin(t)
+        tube([(x, (r + 0.6) * y, (r + 0.6) * q) for r, x in swell[::2]], 1.6, au, radii=[1.5, 1.1, 0.9, 0.85, 0.85, 0.85, 0.9, 1.1, 1.5],
+             res=4)
+        ball(2.7, white, at=(0, -27.4 * y, 27.4 * q), detail=3)
+    # two horns of white gold hold a spark of teal above the drum
     for s in (-1, 1):
-        for a in (58, 122):
-            crystal(17, 5, magenta, at=(s * 24, -4, 14 if a == 58 else -14), rot=(0, s * a, 0), tip=0.45)
-    box(20, 36, 42, titan, bevel=5)
-    for s in (-1, 1):
-        extrude([(-19, s * 28), (19, s * 28), (16, s * 18), (8, s * 14), (-8, s * 14), (-16, s * 18)], 40, titan,
-                bevel=3.4)
-        box(34, 43, 4.5, gild, at=(0, 0, s * 24.5), bevel=1.4)
-        studs(chrome, [(x, -22.5, s * 24.5) for x in (-11, 0, 11)], 1.9)
-        for sx in (-1, 1):
-            tube([(sx * 13, -19, s * 23), (sx * 25, -23, s * 17), (sx * 29, -23, s * 6)], 3.2, gild,
-                 radii=[1.2, 0.9, 0.15])
-    # caged core
-    cyl(14.5, 6, socket_dark, at=(0, -20, 0), rot=(90, 0, 0), bevel=1.4)
-    torus(14.5, 2.8, gild, at=(0, -23, 0), rot=(90, 0, 0))
-    ball(7.6, core, at=(0, -22.5, 0), scale=(1, 0.7, 1))
-    torus(10.6, 0.8, chrome, at=(0, -24.5, 0), rot=(64, 24, 0))
-    torus(10.6, 0.8, chrome, at=(0, -24.5, 0), rot=(112, -30, 0))
-    for i in range(4):
-        a = math.tau * (i + 0.5) / 4
-        rivet(magenta, (14.5 * math.cos(a), -25.5, 14.5 * math.sin(a)), 2.6)
-    socket(titan, gild, 10, -23, -27)
-    return dict(shaft=metal('#3A2C80', 0.22), wrap=L.leather('#1C1250'), cord=glow('#2FD8FF', 0.9),
-                cap=gild, pommel='gem', stone=cyan, rings=core)
+        tube([(s * 4, 0, 27), (s * 9.5, 0, 30), (s * 8.5, 0, 36), (s * 4, 0, 40)], 2.2, white, radii=[1.4, 1.2, 0.8, 0.25])
+    lathe([(9, 24), (10, 27), (6, 30)], au, bevel=0.5)
+    crystal(11, 3.8, teal, at=(0, 0, 28.5), tip=0.45)
+    collar(au, -26, 10.0, 8, white)
+    grow(0.98)
+    haft(ebon)
+    # no leather here: a fluted grip of black walnut, held by rings of white gold
+    for i in range(12):
+        t = math.tau * i / 12
+        tube([(6.2 * math.cos(t), 6.2 * math.sin(t), -55), (7.0 * math.cos(t), 7.0 * math.sin(t), -68),
+              (7.2 * math.cos(t), 7.2 * math.sin(t), -84)], 1.5, ebon, radii=[0.7, 1, 0.8], res=4)
+    for zz, r in ((-34, 5.6), (-38, 5.7), (-42, 5.8), (-54, 7.2), (-69.5, 8.4), (-85, 8.3)):
+        torus(r, 1.35, white, at=(0, 0, zz))
+    lathe([(7.4, -86), (8.8, -89), (8.4, -93), (5, -96.6), (2, -97.4)], au, bevel=0.5)
+    ball(3.2, teal, at=(-3.2, -7.8, -90.5), detail=4)
 
 
-# ---------------------------------------------------------------- legendary
+# ---------------------------------------------------------------- the special hammers
 def magnet():
     chrome = metal('#DCE8FA', 0.1)
     navy = metal('#2458D8', 0.2, 'brushed', 0.1)
@@ -729,7 +879,7 @@ BLOOM = dict(iron=0.35, plasma=0.42, magnet=0.3, fever=0.6, prism=0.22, cosmic=0
 
 
 def build(name):
-    rig.reset(view=160 * U, tilt=0.0)
+    rig.reset(view=160 * U, tilt=0.0, sky='violet')
     out = {}
     head = L.collect(lambda: out.update(HAMMERS[name]()))
     group(head, at=(0, 0, HEAD_Z), rot=(11, 0, 22))
@@ -753,9 +903,30 @@ def build(name):
     return path
 
 
+TRUSTY = ('wood', 'iron', 'brass', 'gold', 'plasma')
+GLOW = dict(plasma=0.3)
+
+
+def main(args):
+    """hammers.py [look|bench|turn] name ... [--frames 0-7]"""
+    job = args.pop(0) if args and args[0] in ('look', 'bench', 'turn') else 'bench'
+    frames = range(16)
+    if '--frames' in args:
+        i = args.index('--frames')
+        lo, hi = args[i + 1].split('-')
+        frames = range(int(lo), int(hi) + 1)
+        del args[i:i + 2]
+    for n in args or TRUSTY:
+        if n not in TRUSTY:
+            build(n)
+        elif job == 'turn':
+            table.turn(HAMMERS[n], n, frames, GLOW.get(n, 0))
+        elif job == 'look':
+            os.makedirs(SCRATCH, exist_ok=True)
+            table.bench(HAMMERS[n], n, GLOW.get(n, 0), size=448, samples=12, out=os.path.join(SCRATCH, 'look_%s.webp' % n))
+        else:
+            table.bench(HAMMERS[n], n, GLOW.get(n, 0))
+
+
 if __name__ == '__main__':
-    wanted = sys.argv[1:] or list(HAMMERS)
-    for n in wanted:
-        build(n)
-    have = [os.path.join(rig.ASSETS, 'hammer', n + '.webp') for n in HAMMERS]
-    L.sheet([p for p in have if os.path.exists(p)], os.path.join(SCRATCH, 'hammers.png'), cell=336, cols=4)
+    main(sys.argv[1:])

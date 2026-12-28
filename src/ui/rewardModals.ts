@@ -5,9 +5,10 @@ import { preloadSprites } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Reward } from '../shared/types';
 import { spriteImg } from './art';
-import { animate, burst, button, centreIn, el, flyIcons, reducedMotion, type UiContext } from './dom';
-import { checkIcon, closeIcon, coinIcon, gemIcon } from './icons';
-import './kit';
+import { animate, burst, button as press, centreIn, el, flyIcons, reducedMotion, type UiContext } from './dom';
+import { rewardFrame, type RewardFrame } from './frame';
+import { checkIcon, coinIcon, crossIcon, gemIcon } from './icons';
+import { button, stateLine } from './kit';
 import { type Grand, grandeur, type Light, worthOf } from './prizeStage';
 import {
   CHEST_AJAR, CHEST_DROP, CHEST_KNOCKS, CHEST_OPEN, GIFT_WIND, paintChestScene, paintGiftScene, paintHonourScene, STAMP_AT,
@@ -41,6 +42,8 @@ const ANYWHERE_MS = 420;
 const CHEERS = ['', '', 'Great prize!', 'Superb prize!'] as const;
 /** What is left of a sequence plays out in this long once the player taps. */
 const HURRY_MS = 260;
+/** Seconds from the lid going to the first prize leaping out. */
+const LEAP_AT = 0.45;
 /** The scenes are soft, large pictures: this is sharp enough and much cheaper than full density. */
 const SCENE_DPR = 1.25;
 
@@ -66,6 +69,7 @@ interface Wallet {
 export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui: UiContext, _targets: WalletTargets): RewardModals {
   const { engine, sound } = ui;
   let node: HTMLElement | null = null;
+  let frame: RewardFrame | null = null;
   let stops: Array<() => void> = [];
   let beats: Beat[] = [];
   let holding = false;
@@ -99,35 +103,29 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
 
   const close = (): void => {
     if (!node) return;
-    const leaving = node;
+    const leaving = frame;
     const old = stops;
-    node = null;
+    node = frame = null;
     stops = [];
     holding = false;
     clearTimers();
-    leaving.removeAttribute('data-testid');
-    leaving.querySelectorAll('[data-testid]').forEach((n) => n.removeAttribute('data-testid'));
-    leaving.classList.add('leaving');
-    window.setTimeout(() => {
-      old.forEach((f) => f());
-      leaving.remove();
-    }, 200);
+    void leaving?.close().then(() => old.forEach((f) => f()));
     ui.lock('reward', false);
   };
 
-  const shell = (cls: string, testid: string, label: string): HTMLElement => {
+  /** The frame of a sequence, with the purse on top; the stage takes the picture row. */
+  const shell = (cls: string, testid: string, title: string, purse: HTMLElement): { f: RewardFrame; stage: HTMLElement } => {
     close();
-    const n = el('div', `rw-modal ${cls}`, '', testid);
-    n.appendChild(el('i', 'rw-flash'));
-    n.setAttribute('role', 'dialog');
-    n.setAttribute('aria-modal', 'true');
-    n.setAttribute('aria-label', label);
-    n.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    node = n;
-    layer.appendChild(n);
-    later(260, () => n.classList.add('is-covering'));
+    const stage = el('div', 'rw-zone');
+    const f = rewardFrame({ title, picture: stage, cls: `rw-modal ${cls}`, testid });
+    f.head.prepend(purse);
+    f.el.appendChild(el('i', 'rw-flash'));
+    node = f.el;
+    frame = f;
+    layer.appendChild(f.el);
+    later(260, () => f.el.classList.add('is-covering'));
     ui.lock('reward', true);
-    return n;
+    return { f, stage };
   };
 
   /**
@@ -296,16 +294,17 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
 
   /** The Collect button, once every prize is down. Then a tap anywhere counts as pressing it. */
   const collectButton = (n: HTMLElement, actions: HTMLElement, id: string, tiles: HTMLElement[], rewards: Reward[], bank: Wallet): void => {
-    const ok = button('btn btn-green btn-big can-buy', rewards.length > 3 ? 'Collect all' : 'Collect', id, () => {
+    const ok = button({ kind: 'claim', label: rewards.length > 3 ? 'Collect all' : 'Collect', testid: id, onClick: () => {
       if (ok.disabled) return;
       ok.disabled = true;
       sound.ui('claim');
       n.classList.add('is-taken');
       bank.take(tiles, rewards);
       later(reducedMotion() ? 0 : 900, close);
-    });
-    actions.appendChild(ok);
-    animate(ok, [{ transform: 'scale(0.4)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)' }], { duration: 300 });
+    } });
+    // its room was kept from the start, so nothing moves when it comes
+    actions.replaceChildren(ok);
+    animate(ok, [{ transform: 'translateY(24px)', opacity: 0 }, { transform: 'scale(1.03)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)' }], { duration: 240 });
     ok.focus({ preventScroll: true });
     const since = performance.now();
     n.addEventListener('click', () => {
@@ -317,7 +316,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
   const cheer = (plaque: HTMLElement, grand: Grand): void => {
     const word = CHEERS[grand];
     if (!word) return;
-    plaque.querySelector('span')!.textContent = word;
+    plaque.textContent = word;
     plaque.classList.add('is-cheer');
   };
 
@@ -330,17 +329,14 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
   const chest = (): void => {
     if (engine.chest().ready <= 0) return;
     void preloadSprites('chest/', 'icon/coin', 'icon/gem');
-    const n = shell('chest-modal', 'chest-modal', 'Geode chest');
-    const col = el('div', 'rw-col');
-    const stage = el('div', 'rw-zone');
-    const actions = el('div', 'rw-actions');
-    const hint = el('p', 'rw-hint', 'Tap to open it');
-    const title = el('div', 'rw-ribbon', '<i></i><span>Geode Chest</span>');
     const purse = { coins: engine.state().coins, gems: engine.state().gems };
     const bank = wallet(purse);
+    const { f, stage } = shell('chest-modal', 'chest-modal', 'Geode chest', bank.node);
+    const n = f.el;
+    const { actions } = f;
+    const title = f.head.querySelector<HTMLElement>('.rf-title')!;
+    const hint = el('p', 'rw-hint', 'Tap to open it');
     actions.appendChild(hint);
-    col.append(bank.node, title, stage, actions);
-    n.appendChild(col);
     let age = 0;
     let openedAt = -1;
     let grand: Grand = 0;
@@ -371,14 +367,20 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       later(0, () => n.classList.add('is-covering'));
       n.classList.add('is-open', `is-grand-${grand}`);
       sound.ui('chestOpen');
-      hint.remove();
+      hint.textContent = '';
       const { list, tiles } = prizeList(rewards, tier);
-      col.insertBefore(list, stage);
+      // the foot stays low while the chest bursts, and comes up with the first prize
+      later(LEAP_AT * 1000, () => {
+        const low = f.foot.offsetHeight;
+        f.foot.insertBefore(list, actions);
+        f.fit();
+        animate(f.foot, [{ transform: `translateY(${f.foot.offsetHeight - low}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      });
       const mouth = (): { x: number; y: number } => {
         const c = centreIn(ui.root, stage);
         return { x: c.x, y: c.y };
       };
-      const done = leap(tiles, rewards, tier, mouth, 0.55, (hue) => turnLight(light, hue, age));
+      const done = leap(tiles, rewards, tier, mouth, LEAP_AT, (hue) => turnLight(light, hue, age));
       const at = mouth();
       burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8'], 46, 170 + grand * 30);
       later(140, () => burst(fxLayer, at.x, at.y - 40, ['#FF6AD5', '#B78CFF', '#FFFFFF'], 30, 140));
@@ -401,33 +403,29 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const tier = engine.state().selectedTier;
     void preloadSprites('icon/trophy', 'icon/star', 'icon/coin', 'icon/gem');
     const grand = grandeur(rewards);
-    const n = shell(`granted-modal is-open is-grand-${grand}`, 'reveal', title);
     // one level: its number is struck on the badge, and what it opens is dealt as cards
     const level = Number(/^Level (\d+)/.exec(title)?.[1] ?? 0) || null;
     const opens = level ? unlocksAt(level, powerCredit(engine)) : [];
-    const col = el('div', 'rw-col');
-    const stage = el('div', 'rw-zone');
-    const actions = el('div', 'rw-actions');
     // the rewards are already in the purse: show it as it was before them
     const now = engine.state();
     const before = {
       coins: Math.max(0, now.coins - rewards.reduce((s, r) => s + (r.kind === 'coins' ? rewardCoins(r.amount, tier) : 0), 0)),
       gems: Math.max(0, now.gems - rewards.reduce((s, r) => s + (r.kind === 'gems' ? r.amount : 0), 0)),
     };
-    if (rewards.length > 3) n.classList.add('is-crowded');
     const bank = wallet(before);
+    const { f, stage } = shell(`granted-modal is-open is-grand-${grand}`, 'reveal', title, bank.node);
+    const n = f.el;
+    const { actions } = f;
     const { list, tiles } = prizeList(rewards, tier);
-    col.append(bank.node, el('div', 'rw-ribbon', `<i></i><span>${title}</span>`), stage, list);
     const cards = opens.map((u) => el('span', 'rw-unlock', `<i>${u.icon}</i><b>${u.text}</b>`));
+    f.foot.insertBefore(list, actions);
     if (cards.length) {
-      const box = el('div', 'rw-unlocks', '<small>Now unlocked</small>');
-      const row = el('div', 'rw-unlock-row');
-      row.append(...cards);
-      box.appendChild(row);
-      col.appendChild(box);
+      const row = el('div', 'rw-unlocks');
+      row.append(el('small', '', 'Now open'), ...cards);
+      f.foot.insertBefore(row, actions);
     }
-    col.appendChild(actions);
-    n.appendChild(col);
+    actions.appendChild(el('p', 'rw-hint'));
+    f.fit();
     let age = 0;
     const rank = rankAt(level ?? engine.state().artisanLevel);
     const light: Light = { from: rank.hue, to: rank.hue, at: 0 };
@@ -458,15 +456,14 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const info = engine.daily();
     const tier = engine.state().selectedTier;
     void preloadSprites('gift/', 'icon/coin', 'icon/gem');
-    const n = shell('daily-modal', 'daily-modal', 'Daily gift');
-    const col = el('div', 'rw-col');
-    const x = button('icon-btn rw-close', closeIcon(), 'daily-close', close);
-    x.setAttribute('aria-label', 'Close');
-    const title = el('div', 'rw-ribbon', '<i></i><span>Daily Gift</span>');
-    const sub = el('p', 'rw-sub', `<b>Day ${info.day} of 7</b><span>Missed days never reset it.</span>`);
-    const stage = el('div', 'rw-zone');
     const purse = { coins: engine.state().coins, gems: engine.state().gems };
     const bank = wallet(purse);
+    const { f, stage } = shell('daily-modal', 'daily-modal', 'Daily gift', bank.node);
+    const n = f.el;
+    const title = f.head.querySelector<HTMLElement>('.rf-title')!;
+    const x = press('rw-close close-btn', `<span>${crossIcon()}</span>`, 'daily-close', close);
+    x.setAttribute('aria-label', 'Close');
+    const sub = el('p', 'rf-line rw-sub', `Day ${info.day} of 7. Missed days never reset it.`);
 
     // what is inside stays a secret until it is claimed
     const todays = dailyRewards(info.claimable ? info.day : (info.day % 7) + 1, tier);
@@ -503,11 +500,11 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const light: Light = { from: '#FFD24A', to: '#FFD24A', at: 0 };
     n.classList.add(`is-grand-${grand}`);
 
-    const claim = button(
-      `btn btn-big rw-claim ${info.claimable ? 'btn-gold can-buy' : 'btn-slate'}`,
-      info.claimable ? 'Claim today' : 'Come back tomorrow',
-      'daily-claim',
-      () => {
+    const claim = button({
+      kind: 'claim',
+      label: 'Claim today',
+      testid: 'daily-claim',
+      onClick: () => {
         if (claim.disabled) return;
         holding = true;
         const rewards = engine.claimDaily();
@@ -517,7 +514,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
           return;
         }
         claim.disabled = true;
-        claim.textContent = 'Collected';
+        claim.style.opacity = '0';
         openedAt = age;
         n.classList.add('is-open');
         sound.ui('chestShake');
@@ -542,10 +539,11 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
         });
         window.setTimeout(() => n.addEventListener('click', hurry), 0);
       },
-    );
-    claim.disabled = !info.claimable;
-    col.append(bank.node, title, sub, stage, prize, week, claim);
-    n.append(col, x);
+    });
+    f.actions.append(info.claimable ? claim : Object.assign(stateLine('Collected, next gift tomorrow'), { className: 'kit-state rw-done' }));
+    f.foot.prepend(sub, prize, week);
+    n.append(x);
+    f.fit();
     scene(n, stage, (ctx, w, h, zone, a) => {
       age = a;
       paintGiftScene(ctx, w, h, zone, {

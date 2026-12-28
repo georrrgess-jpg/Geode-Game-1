@@ -2,7 +2,7 @@
 import { TUTORIAL_DONE } from '../game/balance';
 import { BANNER_TOP } from '../shared/layout';
 import { animate, burst, button, centreIn, el, flyIcons, pop, setClass, setText, type UiContext } from '../ui/dom';
-import { skinById } from './catalog';
+import { skinById, SKINS } from './catalog';
 import { setSkinStars } from './skinFx';
 import { starsOf } from './stars';
 import { art, cardNode, dustImg, img, keyImg } from './uiArt';
@@ -140,11 +140,11 @@ export function createVaultEntry(
     const panel = el('div', 'vi-card');
     const picture = el('div', 'vi-art');
     picture.append(el('i', 'vi-rays'), img(art('icon'), 'vi-ico'));
-    for (let i = 0; i < 3; i++) picture.appendChild(img(art('key'), `vi-key k${i}`));
+    picture.appendChild(img(art('key'), 'vi-key')); // one, as many as are given
     panel.append(
       picture,
       el('h2', '', 'The Treasure Vault is open!'),
-      el('p', '', 'New hammer skins to win, from Common all the way to <b>Celestial</b>. Keys come from playing. Here are your first ones.'),
+      el('p', '', `New hammer skins to win, from Common to <b>${SKINS.some((s) => s.rarity === 'PRIMORDIAL') ? 'Primordial' : 'Celestial'}</b>. Keys come from playing. Here is your first one.`),
       el('p', 'vi-count', `${keyImg()}<b>×${keys}</b>`),
       button('vi-go', 'Open the vault', 'vault-intro-open', () => {
         closeIntro();
@@ -161,9 +161,15 @@ export function createVaultEntry(
     ui.lock('vault-intro', true);
     sound.ui('celebrate');
     animate(panel, [{ transform: 'scale(0.5)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.3,1.6,.5,1)' });
-    panel.querySelectorAll('.vi-key').forEach((key, i) => {
-      animate(key, [{ translate: '0 -90px', opacity: 0 }, { translate: '0 8px', opacity: 1, offset: 0.75 }, { translate: '0 0', opacity: 1 }], { duration: 520, delay: 260 + i * 150, fill: 'backwards', easing: 'ease-in' });
-    });
+    // the key comes to the lock tip first, then turns in it
+    const key = panel.querySelector('.vi-key');
+    if (key) {
+      animate(key, [
+        { transform: 'translate(70px, -52px) rotate(0deg)', opacity: 0, easing: 'cubic-bezier(.3,0,.4,1)' },
+        { transform: 'none', opacity: 1, offset: 0.55, easing: 'cubic-bezier(.4,0,.2,1)' },
+        { transform: 'rotate(26deg)', opacity: 1 },
+      ], { duration: 950, delay: 300, fill: 'backwards' });
+    }
     card.querySelector<HTMLElement>('.vi-go')?.focus({ preventScroll: true });
   }
 
@@ -197,7 +203,7 @@ export function createVaultEntry(
     },
     update(clear, calm) {
       const s = engine.state();
-      setSkinStars(s.vault.worn ? starsOf(s.vault.owned[s.vault.worn] ?? 0) : 0);
+      setSkinStars(s.vault.worn ? starsOf(s.vault.worn, s.vault.owned[s.vault.worn] ?? 0) : 0);
       const unlocked = s.tutorial >= TUTORIAL_DONE;
       if (node.hidden === unlocked) node.hidden = !unlocked;
       if (!unlocked) return;

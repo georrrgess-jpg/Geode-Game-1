@@ -229,32 +229,52 @@ function limiterCurve(): Float32Array<ArrayBuffer> {
 
 type Mix = Omit<Graph, 'ctx'>;
 
-/** Reverb tails are slow to compute, so each is made once, ahead of the first tap where it can be. */
-const tails = new Map<string, Float32Array<ArrayBuffer>[]>();
+type Stereo = [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>];
 
-function tailData(rate: number, seconds: number, damping: number, preDelay: number): Float32Array<ArrayBuffer>[] {
+/** Reverb tails are slow to compute, so each is made once, a slice at a time where there is time for that. */
+interface Tail {
+  pair: Stereo;
+  channel: number;
+  at: number;
+  low: number;
+}
+const tails = new Map<string, Tail>();
+/** Samples between two looks at the clock. */
+const TAIL_STRIDE = 2048;
+
+/** Work on a tail for `ms` at most. Returns it once it is whole, else null: call again. */
+function growTail(rate: number, seconds: number, damping: number, preDelay: number, ms = Infinity): Stereo | null {
   const key = `${rate}|${seconds}|${damping}|${preDelay}`;
-  let pair = tails.get(key);
-  if (pair) return pair;
   const length = Math.floor(rate * seconds);
   const skip = Math.floor(rate * preDelay);
-  pair = [new Float32Array(length), new Float32Array(length)];
-  for (const d of pair) {
-    let low = 0;
-    for (let i = skip; i < length; i++) {
+  let tail = tails.get(key);
+  if (!tail) tails.set(key, (tail = { pair: [new Float32Array(length), new Float32Array(length)], channel: 0, at: skip, low: 0 }));
+  const began = performance.now();
+  while (tail.channel < 2) {
+    const d = tail.pair[tail.channel]!;
+    const stop = Math.min(length, tail.at + TAIL_STRIDE);
+    let { low } = tail;
+    for (let i = tail.at; i < stop; i++) {
       const t = (i - skip) / (length - skip);
       // The tail darkens as it dies, like a real room.
       low += damping * (1 - 0.6 * t) * (Math.random() * 2 - 1 - low);
-      d[i] = low * Math.pow(1 - t, 3) * Math.min(1, (i - skip) / 300);
+      d[i] = low * (1 - t) * (1 - t) * (1 - t) * Math.min(1, (i - skip) / 300);
     }
+    tail.low = low;
+    tail.at = stop;
+    if (stop >= length) {
+      tail.channel++;
+      tail.at = skip;
+      tail.low = 0;
+    }
+    if (performance.now() - began >= ms) break;
   }
-  tails.set(key, pair);
-  return pair;
+  return tail.channel < 2 ? null : tail.pair;
 }
 
 function impulse(ctx: BaseAudioContext, seconds: number, damping: number, preDelay: number): AudioBuffer {
-  const pair = tailData(ctx.sampleRate, seconds, damping, preDelay);
-  const ir = ctx.createBuffer(2, pair[0]!.length, ctx.sampleRate);
+  const pair = growTail(ctx.sampleRate, seconds, damping, preDelay)!;
+  const ir = ctx.createBuffer(2, pair[0].length, ctx.sampleRate);
   pair.forEach((d, c) => ir.getChannelData(c).set(d));
   return ir;
 }
@@ -262,7 +282,7 @@ function impulse(ctx: BaseAudioContext, seconds: number, damping: number, preDel
 /** The room round the effects and the hall round the synthesised band: seconds, damping, pre-delay. */
 const ROOM_TAIL = [1.0, 0.45, 0.004] as const;
 const HALL_TAIL = [2.4, 0.35, 0.018] as const;
-/** What phones run at. Any other rate is computed at the first tap, as needed. */
+/** What phones run at. Any other rate is computed after the first tap, in a quiet moment. */
 const LIKELY_RATE = 48000;
 
 type Job = () => void;
@@ -409,6 +429,16 @@ export function loadStems(ctx: BaseAudioContext): Promise<void> {
 
 /** A tap wants the whole machine for itself: nothing is mixed ahead until this long after one (ms). */
 const QUIET_AFTER_TAP = 1500;
+/** The reverbs come in later still: setting one up cannot be cut into slices. */
+const QUIET_FOR_REVERB = 3000;
+/** The most of a frame a slice of sound work may take (ms). */
+const SLICE = 6;
+/** A rock that has been struck but never followed by the next one no longer counts as open after this long (ms). */
+const OPEN_AT_MOST = 12_000;
+/** And how long the music waits for such a rock (ms). */
+const BAND_WAITS = 2500;
+/** Things asked for between the first tap and the desk being there: more than these can only be noise. */
+const HELD_MOST = 12;
 /** Between two pieces of work, so a frame always fits in between. */
 const JOB_GAP = 36;
 /** Rarely heard and slow to mix: made when first asked for. */
@@ -423,7 +453,11 @@ export function soundBusy(): boolean {
 }
 
 export function createSound(): SoundSystem {
+  /** Made and started inside the first tap; the desk behind it follows a moment later. */
+  let context: AudioContext | null = null;
   let graph: Graph | null = null;
+  /** What was asked for in between, in order. */
+  const held: Job[] = [];
   let installed = false;
   let muted = false;
   let music = true;
@@ -472,6 +506,7 @@ export function createSound(): SoundSystem {
   let frenzyPaidAt = -10;
   /** A Radiant find has the room to itself until then. */
   let quietUntil = 0;
+  let quietGoal = false;
   let lastPickup = -1;
   const lastKind = { coin: -1, gem: -1 };
   const pickupRun = { coin: 0, gem: 0 };
@@ -504,21 +539,24 @@ export function createSound(): SoundSystem {
 
   // ---------- Context ----------
 
-  function build(): Graph | null {
+  function openContext(): AudioContext | null {
     const w = typeof window === 'undefined' ? undefined : (window as unknown as {
       AudioContext?: typeof AudioContext;
       webkitAudioContext?: typeof AudioContext;
     });
     const Ctor = w?.AudioContext ?? w?.webkitAudioContext;
-    if (!Ctor) return null;
-    const ctx = new Ctor();
-    // This runs inside the first tap, which must answer at once: only the dry desk is made here.
+    return Ctor ? new Ctor() : null;
+  }
+
+  /** The dry desk, so that the first sound is out at once; everything slower waits its turn. */
+  function build(ctx: AudioContext): Graph {
     const jobs: Job[] = [];
+    const reverbs: Job[] = [];
     const mix = buildMix(ctx, {
       master: muted ? 0 : MASTER_GAIN,
       sfx: curve(sfxLevel) * SFX_GAIN,
       music: curve(musicLevel) * MUSIC_GAIN,
-    }, (job) => jobs.push(job));
+    }, (job) => reverbs.push(job));
     jobs.push(
       () => loadPacks(ctx),
       // The recorded soundtrack plays straight into the music volume (it is mastered already).
@@ -531,7 +569,13 @@ export function createSound(): SoundSystem {
       },
     );
     setUpJobs = jobs.length;
+    const born = Date.now();
     const next = (): void => {
+      // the first tap may have been a blow: the band sets up its room once that rock has been seen to
+      if (rockOpen() && Date.now() - born < BAND_WAITS) {
+        setTimeout(next, JOB_GAP * 3);
+        return;
+      }
       try {
         jobs.shift()!();
       } catch {
@@ -542,8 +586,32 @@ export function createSound(): SoundSystem {
       if (jobs.length) setTimeout(next, JOB_GAP);
     };
     setTimeout(next, JOB_GAP);
+    const slices = [ROOM_TAIL, HALL_TAIL].map(([seconds, damping, delay]) => (): boolean =>
+      growTail(ctx.sampleRate, seconds, damping, delay, SLICE) !== null);
+    // a tail, then the reverb that wants it, then the next pair
+    inQuiet(reverbs.flatMap((connect, i) => [slices[i]!, connect]), QUIET_FOR_REVERB);
     return { ctx, ...mix };
   }
+
+  /** The desk is made on the task after the tap, and what the tap set off is heard from it. */
+  function setUp(ctx: AudioContext): void {
+    try {
+      graph = build(ctx);
+      for (const job of held.splice(0)) job();
+      syncTimer();
+    } catch {
+      // Audio is optional; the game must never break because of it.
+    }
+  }
+
+  /** Between the first tap and the desk: keep what is asked for until it can be heard. */
+  function hold(job: Job): boolean {
+    if (graph || !context) return false;
+    if (held.length < HELD_MOST) held.push(job);
+    return true;
+  }
+
+  const rockOpen = (): boolean => striking > 0 && Date.now() - striking < OPEN_AT_MOST;
 
   /** Called from a user gesture: create the context and ask it to run. */
   function unlock(e?: Event): void {
@@ -552,9 +620,13 @@ export function createSound(): SoundSystem {
     lastTap = Date.now();
     try {
       if (hidden) return;
-      if (!graph) graph = build();
-      if (!graph) return;
-      const { ctx } = graph;
+      if (!context) {
+        const made = openContext();
+        if (!made) return;
+        context = made;
+        setTimeout(() => setUp(made), 0);
+      }
+      const ctx = context;
       if (ctx.state !== 'running' && ctx.state !== 'closed') {
         resumeAskedAt = Date.now();
         void Promise.resolve(ctx.resume()).then(syncTimer, () => {});
@@ -649,20 +721,25 @@ export function createSound(): SoundSystem {
     }
   }
 
-  /** One piece of work after another, only while nobody is tapping. */
-  function inQuiet(queue: Job[]): void {
+  /**
+   * One piece of work after another, only while nobody is tapping and no rock is open. One that returns
+   * false is not finished and is called again.
+   */
+  function inQuiet(queue: Array<() => void | boolean>, after = QUIET_AFTER_TAP): void {
     const step = (): void => {
       try {
-        const wait = lastTap + QUIET_AFTER_TAP - Date.now();
-        if (wait > 0 || setUpJobs > 0) {
+        const wait = lastTap + after - Date.now();
+        if (wait > 0 || setUpJobs > 0 || rockOpen()) {
           setTimeout(step, Math.max(JOB_GAP, wait));
           return;
         }
-        queue.shift()?.();
+        if (queue[0]?.() !== false) queue.shift();
         lastJobAt = Date.now();
         if (queue.length) setTimeout(step, JOB_GAP);
       } catch {
-        // Mixing on demand still works.
+        // That part stays dry, or is mixed on demand. The rest goes on.
+        queue.shift();
+        if (queue.length) setTimeout(step, JOB_GAP);
       }
     };
     setTimeout(step, 30);
@@ -1360,9 +1437,15 @@ export function createSound(): SoundSystem {
         if ((graph?.ctx.currentTime ?? 0) >= quietUntil) play('goalTick', { delay: 0.45 });
         break;
       case 'goal-done':
-        jingle('goalDone', 0.6);
+        // one that pays by itself does so under a blow: it sounds when the line that tells it appears (hud.ts)
+        quietGoal = e.auto === true;
+        if (!quietGoal) jingle('goalDone', 0.6);
         break;
       case 'goal-claimed':
+        if (quietGoal) {
+          quietGoal = false;
+          break;
+        }
         play('goalClaim');
         buzz(18);
         break;
@@ -1443,10 +1526,10 @@ export function createSound(): SoundSystem {
         stopMusic(0);
         nextJingle = 0;
         syncTimer();
-        if (graph && graph.ctx.state === 'running') void graph.ctx.suspend().catch(() => {});
-      } else if (graph) {
+        if (context?.state === 'running') void context.suspend().catch(() => {});
+      } else if (context) {
         resumeAskedAt = Date.now();
-        void Promise.resolve(graph.ctx.resume()).then(syncTimer, () => {});
+        void Promise.resolve(context.resume()).then(syncTimer, () => {});
         syncTimer();
       }
     } catch {
@@ -1461,7 +1544,7 @@ export function createSound(): SoundSystem {
     node.gain.setTargetAtTime(value, now, 0.03);
   }
 
-  return {
+  const system: SoundSystem = {
     install(target: Window): void {
       if (installed) return;
       installed = true;
@@ -1485,8 +1568,8 @@ export function createSound(): SoundSystem {
           if (music && musicLevel > 0 && !muted) arranger.preload();
           loadPacks(null);
           inQuiet([
-            () => void tailData(LIKELY_RATE, ...ROOM_TAIL),
-            () => void tailData(LIKELY_RATE, ...HALL_TAIL),
+            () => growTail(LIKELY_RATE, ...ROOM_TAIL, SLICE) !== null,
+            () => growTail(LIKELY_RATE, ...HALL_TAIL, SLICE) !== null,
             () => void hallTail(LIKELY_RATE),
           ]);
         }, 0);
@@ -1496,6 +1579,7 @@ export function createSound(): SoundSystem {
     },
 
     handle(e: GameEvent): void {
+      if (hold(() => system.handle(e))) return;
       try {
         route(e);
       } catch {
@@ -1561,6 +1645,7 @@ export function createSound(): SoundSystem {
     },
 
     ui(kind: UiSound): void {
+      if (hold(() => system.ui(kind))) return;
       try {
         if (kind === 'titanIntro') setTitan(true);
         else if (titanFight && (kind === 'titanBreak' || kind === 'titanHeld' || kind === 'close')) setTitan(false);
@@ -1650,7 +1735,8 @@ export function createSound(): SoundSystem {
 
     status() {
       prune();
-      return { state: graph ? graph.ctx.state : ('none' as const), voices: voices.length + band.length };
+      return { state: context ? context.state : ('none' as const), voices: voices.length + band.length };
     },
   };
+  return system;
 }

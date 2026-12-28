@@ -321,7 +321,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
       `<span class="mu-prize"><b>${coinIcon()}+${Math.round(SHELF_BONUS * 100)}% coins forever</b><b>${gemIcon()}${SHELF_GEMS}</b></span>`));
     foot.querySelector('.mu-reward-info')!.appendChild(bar(found / all, { tone: 'gold' }).node);
     const claim = button(
-      `btn ${claimed ? 'btn-slate' : ready ? 'btn-gold can-buy' : 'btn-wait'} mu-claim`,
+      `btn ${claimed ? 'btn-state' : ready ? 'btn-gold can-buy' : 'btn-wait'} mu-claim`,
       claimed ? `${checkIcon()}<span>Claimed</span>` : 'Claim',
       'shelf-claim',
       () => {
@@ -411,7 +411,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
         .map((r) => `<li>${rarityIcon(r)}<small>${RARITY_LABEL[r]}</small><b>1 in ${Math.round(1 / info.odds[r])}</b></li>`).join('');
       box.appendChild(el('div', 'mu-odds',
         `<p>A crystal you own can come out Radiant and pay ${RADIANT_PAY}x. The chance on a Perfect:</p><ul>${odds}</ul>` +
-        `<p>A Jackpot has ${RADIANT_GRADE.JACKPOT}x that chance, a Good half, a Miss none. The first of each gives 1 vault key.</p>` +
+        `<p>A Jackpot has ${RADIANT_GRADE.JACKPOT}x that chance, a Good half, a Miss none. A place where all six shine gives 3 vault keys, once.</p>` +
         `<p class="mu-sure"><b>${info.dry}/${info.sureAt}</b> cracks since your last one. At ${info.sureAt}, the next find still missing its Radiant is Radiant.</p>`));
     }
     return box;

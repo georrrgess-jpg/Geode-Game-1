@@ -60,6 +60,38 @@ export function shake(node: Element): void {
   );
 }
 
+/** How large a word may be when it slams in: never wider than the room it has. */
+export const slamScale = (room: number, width: number): number => Math.max(1, Math.min(1.6, width > 0 ? room / width : 1));
+
+/**
+ * A word that slams into its place. The force comes from the overshoot and a ring, not from its size:
+ * at 2.8 times "Skill learned!" was wider than the phone. Reads the layout once.
+ */
+export function slam(node: HTMLElement, o: { delay?: number; ring?: string } = {}): Animation | null {
+  const within = node.closest('#hud')?.getBoundingClientRect();
+  const box = node.getBoundingClientRect();
+  // it grows from its own middle, so the nearer edge is the one that counts
+  const middle = (box.left + box.right) / 2;
+  const room = within ? 2 * Math.min(middle - within.left, within.right - middle) - 12 : box.width * 1.6;
+  const from = slamScale(room, box.width);
+  const delay = o.delay ?? 0;
+  if (o.ring && !reducedMotion()) {
+    const ring = el('i', 'slam-ring');
+    ring.style.borderColor = o.ring;
+    node.appendChild(ring);
+    const wave = animate(ring, [{ transform: 'translate(-50%,-50%) scale(0.5)', opacity: 0.9 }, { transform: 'translate(-50%,-50%) scale(1.5)', opacity: 0 }],
+      { duration: 340, delay: delay + 130, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'backwards' });
+    if (wave) wave.onfinish = () => ring.remove();
+    else ring.remove();
+  }
+  return animate(node, [
+    { transform: `scale(${from})`, opacity: 0, easing: 'cubic-bezier(.6,0,.9,.5)' },
+    { transform: 'scale(0.95)', opacity: 1, offset: 0.62, easing: 'ease-out' },
+    { transform: `scale(${Math.min(from, 1.03)})`, offset: 0.82 },
+    { transform: 'scale(1)', opacity: 1 },
+  ], { duration: 260, delay, fill: 'backwards' });
+}
+
 /**
  * Chunky press-down bevel with a springy release. Also keeps pointer events from
  * reaching the workbench underneath.
@@ -71,8 +103,8 @@ export function pressable(node: HTMLElement): void {
     node.classList.remove('is-down');
     animate(
       node,
-      [{ scale: '0.94' }, { scale: '1.06', offset: 0.45 }, { scale: '0.98', offset: 0.75 }, { scale: '1' }],
-      { duration: 300, easing: 'ease-out' },
+      [{ scale: '0.95' }, { scale: '1.03', offset: 0.6 }, { scale: '1' }],
+      { duration: 160, easing: 'ease-out' },
     );
   };
   node.addEventListener('pointerdown', (ev) => {

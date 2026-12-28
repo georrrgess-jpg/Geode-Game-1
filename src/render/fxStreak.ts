@@ -14,7 +14,7 @@ import { addLayer } from './layers';
 import { sprite } from './sprites';
 import './fxAura';
 
-const LABELS = ['+2 gems', '+1 key', 'Sure Rare next', 'Geode chest!', '+2 keys', 'Golden rock next'];
+const LABELS = ['+2 gems', '+2 gems', 'Sure Rare next', 'Geode chest!', '+1 key', 'Golden rock next'];
 const labels: Array<Words | null> = LABELS.map(() => null);
 const HOLD_FROM = 0.2;
 const HOLD_TO = 0.72;

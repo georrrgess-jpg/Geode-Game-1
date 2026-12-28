@@ -27,6 +27,15 @@ const RETURN = 0.28;
 /** Where each buddy bites, as a canvas angle: left, right, lower left. */
 const SIDE = [Math.PI * 1.08, -Math.PI * 0.08, Math.PI * 0.78];
 
+/**
+ * How much lighter than the shell each kind of chip is: the lump that tumbles out, the spray round it and
+ * the crumbs of the second tap. Every shade is a strip of pictures, painted while the rock waits (rehearsal.ts).
+ */
+export const CHIP_SHADES = [0.12, 0.2, 0.25] as const;
+const [LUMP, SPRAY, CRUMB] = CHIP_SHADES;
+/** The dust a blow raises. */
+export const CHIP_DUST = '#F3DFC0';
+
 const PAPER = ['#5CE0FF', '#FF7BA9', '#8CF26B'];
 
 export class BuddyChips {
@@ -109,19 +118,32 @@ export class BuddyChips {
       if (reduced) continue;
       vfx.spray('chip', p.x, p.y, 6, {
         angle: p.a - (Math.cos(p.a) < 0 ? -0.45 : 0.45), spread: 1.9, speed: [90, 230], g: 700,
-        size: r * 0.062, life: 0.7, color: shade(shell, 0.2),
+        size: r * 0.062, life: 0.7, color: shade(shell, SPRAY),
       });
       vfx.spray('spark', p.x, p.y, 5, {
         angle: p.a, spread: 2.2, speed: [140, 280], g: 200, size: 3, life: 0.28, color: '#FFF2A8',
       });
-      vfx.emit('dust', p.x, p.y, { size: r * 0.2, life: 0.45, color: '#F3DFC0' });
+      vfx.emit('dust', p.x, p.y, { size: r * 0.2, life: 0.45, color: CHIP_DUST });
       // the chip itself: one good lump of this rock, tumbling out over his head
       const side = Math.cos(p.a) < 0 ? -1 : 1;
       vfx.emit('chip', p.x, p.y, {
-        vx: side * r * 0.95, vy: -r * 2.5, g: r * 6.2, rot: 0.4, vr: side * 9, size: r * 0.135, life: 1, color: shade(shell, 0.12),
+        vx: side * r * 0.95, vy: -r * 2.5, g: r * 6.2, rot: 0.4, vr: side * 9, size: r * 0.135, life: 1, color: shade(shell, LUMP),
         floor: stage.benchY + r * 0.1,
       });
     }
+  }
+
+  /** For tests: every kind of chip at once, in each of the shapes a stone can have. */
+  throwAll(view: RenderView, stage: Stage, vfx: Vfx): void {
+    const shell = getTier(view.geode.tier).shell;
+    const { x, y } = stage.geode;
+    for (const k of CHIP_SHADES) {
+      // the shape follows from size and life: nine sizes meet all three
+      for (let i = 0; i < 9; i++) vfx.emit('chip', x, y, { size: 5 + i / 7, life: 1, color: shade(shell, k), floor: stage.benchY });
+    }
+    vfx.emit('dust', x, y, { size: 12, life: 0.45, color: CHIP_DUST });
+    vfx.spray('spark', x, y, 3, { speed: [80, 90], size: 3, life: 0.28, color: '#FFF2A8' });
+    vfx.emit('twinkle', x, y, { size: 12, life: 0.3, color: '#FFE9A0' });
   }
 
   /** Where the newest chip this buddy made is. */
@@ -140,7 +162,7 @@ export class BuddyChips {
     if (reduced) return;
     vfx.spray('chip', p.x, p.y, 3, {
       angle: p.a - (Math.cos(p.a) < 0 ? -0.5 : 0.5), spread: 1.5, speed: [70, 170], g: 700,
-      size: r * 0.05, life: 0.55, color: shade(getTier(view.geode.tier).shell, 0.25),
+      size: r * 0.05, life: 0.55, color: shade(getTier(view.geode.tier).shell, CRUMB),
     });
     vfx.spray('spark', p.x, p.y, 3, { angle: p.a, spread: 2, speed: [120, 220], g: 200, size: 2.6, life: 0.22, color: '#FFF2A8' });
   }

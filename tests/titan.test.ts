@@ -388,19 +388,21 @@ describe('ranks and rewards', () => {
   it('pays every rank once', () => {
     const h = setup(save([0, 300], [], { selectedTier: 2 }));
     const { keys } = h.engine.state().vault;
-    const { gems, chestsReady } = h.engine.state();
+    const { gems } = h.engine.state();
 
     beat(h, 2);
     expect(h.of('titan-result').at(-1)).toEqual({
       type: 'titan-result', tier: 2, rank: 1, won: true, medal: 1, newMedal: true, score: 61,
-      rewards: [{ kind: 'keys', amount: 3 }, { kind: 'chest', amount: 1 }],
+      rewards: [{ kind: 'keys', amount: 3 }, { kind: 'coins', amount: expect.any(Number) }],
     });
     expect(h.of('vault-keys').at(-1)).toMatchObject({ amount: 3, source: 'titan', keys: keys + 3 });
-    expect(h.engine.state().chestsReady).toBe(chestsReady + 1);
+    const coins = rankPrize(2, 1).rewards[1]!.amount;
+    expect(h.of('payout').filter((e) => e.source === 'titan').at(-1)!.coins).toBe(coins);
+    expect(coins).toBeGreaterThan(0);
 
     beat(h, 2);
-    expect(h.of('titan-result').at(-1)!.rewards).toEqual([{ kind: 'gems', amount: 20 }]);
-    expect(h.engine.state().gems).toBe(gems + 20);
+    expect(h.of('titan-result').at(-1)!.rewards).toEqual([{ kind: 'gems', amount: 60 }]);
+    expect(h.engine.state().gems).toBe(gems + 60);
 
     beat(h, 2);
     expect(h.of('titan-result').at(-1)!.rewards).toEqual([{ kind: 'keys', amount: 5 }]);
@@ -409,8 +411,7 @@ describe('ranks and rewards', () => {
     beat(h, 2);
     expect(h.of('titan-result').at(-1)).toMatchObject({ rank: 3, won: true, medal: 3, newMedal: false, rewards: [] });
     expect(h.engine.state().vault.keys).toBe(keys + 8);
-    expect(h.engine.state().gems).toBe(gems + 20);
-    expect(h.engine.state().chestsReady).toBe(chestsReady + 1);
+    expect(h.engine.state().gems).toBe(gems + 60);
     expect(entry(h, 2)).toMatchObject({ attempts: 4, best: 61 });
 
     // On disk already, without another save.

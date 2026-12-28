@@ -27,7 +27,7 @@ export const dustImg = (cls = 'ico'): string =>
 export const starPip = (on: boolean): string =>
   `<svg class="st${on ? ' is-on' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.800l3.100 6.500 7.100.9-5.200 4.900 1.300 7.100L12 17.700l-6.300 3.500L7 14.100 1.800 9.200l7.100-.9z"/></svg>`;
 
-export const starRow = (n: number): string => Array.from({ length: MAX_STARS }, (_, i) => starPip(i < n)).join('');
+export const starRow = (n: number, of = MAX_STARS): string => Array.from({ length: of }, (_, i) => starPip(i < n)).join('');
 
 /** The still of a skin, or the plain wooden mallet while there is none. */
 export const skinPic = (id: string): string => skinImageUrl(id) || spriteUrl('hammer/wood') || '';
@@ -49,6 +49,7 @@ export const BACKING: Record<SkinRarity, [string, string]> = {
   EPIC: ['#b05cf5', '#3b1066'],
   LEGENDARY: ['#ffb62e', '#8a3a06'],
   CELESTIAL: ['#ff8ccb', '#2a1a6a'],
+  PRIMORDIAL: ['#ff4a3d', '#120a08'],
 };
 
 export const rarityClass = (r: SkinRarity): string => `r-${r.toLowerCase()}`;

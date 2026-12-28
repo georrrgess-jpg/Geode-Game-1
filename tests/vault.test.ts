@@ -4,15 +4,16 @@ import * as B from '../src/game/balance';
 import { openCloudBackend, withVault } from '../src/save/cloud';
 import { defaultSave, sanitizeSave } from '../src/save/storage';
 import { SKINS, skinById } from '../src/vault/catalog';
-import { STAR_COPIES, STAR_LOOK, starLine, starsOf, toNextStar } from '../src/vault/stars';
-import { createVault, defaultVault, mergeVault, pityFloor, rarityRank, rollRarity, sanitizeVault } from '../src/vault/model';
+import { maxStars, setStarFloor, STAR_COPIES, STAR_LOOK, starLine, starsBeforeV8, starsOf, toNextStar } from '../src/vault/stars';
+import { createVault, defaultVault, inVault, mergeVault, pityFloor, rarityRank, rollRarity, sanitizeVault, shownOdds } from '../src/vault/model';
 import {
-  CRACKS_PER_KEY, CRAFT_COST, DUPLICATE_DUST, KEY_REWARD, PITY, SKIN_RARITIES, SKIN_RARITY, type VaultSave,
+  BOSS_KEYS_A_DAY, CRACKS_PER_KEY, CRAFT_COST, DUPLICATE_DUST, KEY_REWARD, PITY, SKIN_RARITIES, SKIN_RARITY, type SkinDef,
+  type SkinRarity, type VaultSave,
 } from '../src/vault/types';
 import { crack, DAY, EPIC, setup } from './harness';
 
 /** The rules alone, over a plain object. */
-function bench(patch: Partial<VaultSave> = {}, day = '2026-03-01') {
+function bench(patch: Partial<VaultSave> = {}, day = '2026-03-01', skins?: readonly SkinDef[]) {
   const save: VaultSave = { ...defaultVault(), gifted: true, ...patch };
   const env = { day, tier: 3, unlocked: true };
   const vault = createVault({
@@ -21,30 +22,92 @@ function bench(patch: Partial<VaultSave> = {}, day = '2026-03-01') {
     unlockedTier: () => env.tier,
     today: () => env.day,
     rng: () => 0.4242,
+    ...(skins ? { skins } : {}),
   });
   return { save, env, vault };
 }
 
 /** A vault with `n` keys that have been earned, not conjured. */
-const withKeys = (n: number, patch: Partial<VaultSave> = {}) => bench({ keys: n, keysEarned: n, ...patch });
+const withKeys = (n: number, patch: Partial<VaultSave> = {}, skins?: readonly SkinDef[]) =>
+  bench({ keys: n, keysEarned: n, ...patch }, undefined, skins);
+
+/** The cabinet as version 8 plans it: 67 skins in the vault and one from the Titans. */
+const PLAN: Record<SkinRarity, number> = { COMMON: 11, RARE: 14, EPIC: 16, LEGENDARY: 14, CELESTIAL: 9, PRIMORDIAL: 3 };
+const FULL: readonly SkinDef[] = [
+  ...SKIN_RARITIES.flatMap((rarity) => Array.from({ length: PLAN[rarity] }, (_, i): SkinDef => ({ id: `${rarity}${i}`, name: rarity, rarity, blurb: '' }))),
+  { id: 'fist', name: 'Fist', rarity: 'LEGENDARY', blurb: '', source: 'titan' },
+];
 
 describe('the odds', () => {
   it('add up to one and roll in proportion', () => {
     expect(SKIN_RARITIES.reduce((n, r) => n + SKIN_RARITY[r].odds, 0)).toBeCloseTo(1, 10);
     const n = 200_000;
     const seen = Object.fromEntries(SKIN_RARITIES.map((r) => [r, 0]));
-    for (let i = 0; i < n; i++) seen[rollRarity((i + 0.5) / n)]!++;
+    for (let i = 0; i < n; i++) seen[rollRarity((i + 0.5) / n, 0, FULL)]!++;
     for (const r of SKIN_RARITIES) expect(seen[r]! / n).toBeCloseTo(SKIN_RARITY[r].odds, 3);
   });
 
   it('never goes under a guarantee that is due', () => {
     for (let i = 0; i < 100; i++) {
       expect(rarityRank(rollRarity(i / 100, 3))).toBeGreaterThanOrEqual(3);
-      expect(rollRarity(i / 100, 4)).toBe('CELESTIAL');
+      expect(rarityRank(rollRarity(i / 100, 4, FULL))).toBeGreaterThanOrEqual(4);
+      expect(rollRarity(i / 100, 5, FULL)).toBe('PRIMORDIAL');
     }
-    expect(pityFloor({ sinceEpic: PITY.EPIC - 1, sinceLegendary: 0, sinceCelestial: 0 })).toBe(2);
-    expect(pityFloor({ sinceEpic: 0, sinceLegendary: PITY.LEGENDARY - 1, sinceCelestial: 0 })).toBe(3);
-    expect(pityFloor({ sinceEpic: 9, sinceLegendary: 39, sinceCelestial: PITY.CELESTIAL - 1 })).toBe(4);
+    const none = { sinceEpic: 0, sinceLegendary: 0, sinceCelestial: 0, sincePrimordial: 0 };
+    expect(pityFloor({ ...none, sinceEpic: PITY.EPIC - 1 })).toBe(2);
+    expect(pityFloor({ ...none, sinceLegendary: PITY.LEGENDARY - 1 })).toBe(3);
+    expect(pityFloor({ ...none, sinceEpic: 9, sinceLegendary: 39, sinceCelestial: PITY.CELESTIAL - 1 })).toBe(4);
+    expect(pityFloor({ ...none, sincePrimordial: PITY.PRIMORDIAL - 1 }, FULL)).toBe(5);
+  });
+
+  it('skips a rarity that has no skins yet, scales the rest and never hangs on its guarantee', () => {
+    const early = FULL.filter((s) => s.rarity !== 'PRIMORDIAL');
+    const odds = shownOdds(early, { COMMON0: 1, RARE3: 2 });
+    expect(odds.map((o) => o.rarity)).toEqual(['COMMON', 'RARE', 'EPIC', 'LEGENDARY', 'CELESTIAL']);
+    expect(odds.reduce((n, o) => n + o.chance, 0)).toBeCloseTo(1, 12);
+    expect(odds[0]).toMatchObject({ rarity: 'COMMON', total: 11, have: 1 });
+    expect(odds[0]!.chance).toBeCloseTo(SKIN_RARITY.COMMON.odds / 0.999, 10);
+    // the Titans' skin is not in the pool, so not in the count either
+    expect(odds[3]!.total).toBe(PLAN.LEGENDARY);
+    expect(shownOdds(FULL).at(-1)).toMatchObject({ rarity: 'PRIMORDIAL', total: 3, have: 0 });
+    const due = { sinceEpic: 0, sinceLegendary: 0, sinceCelestial: 0, sincePrimordial: PITY.PRIMORDIAL - 1 };
+    expect(pityFloor(due, early)).toBe(0);
+    expect(rollRarity(0.5, 5, early)).toBe('CELESTIAL');
+    // the count is kept, and honoured by the first open after they arrive
+    const { vault, save } = withKeys(700, {}, early);
+    for (let i = 0; i < 700; i++) vault.open(1);
+    expect(save.sincePrimordial).toBe(PITY.PRIMORDIAL - 1);
+    const next = createVault({ data: () => save, unlocked: () => true, unlockedTier: () => 1, today: () => '', rng: () => 0, skins: FULL });
+    vault.earn('daily');
+    expect(next.open(1)![0]!.rarity).toBe('PRIMORDIAL');
+  });
+
+  it('gives at least a Rare on the very first open', () => {
+    for (let seed = 1; seed < 300; seed++) {
+      expect(rarityRank(withKeys(1, { seed }).vault.open(1)![0]!.rarity)).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('fills the whole cabinet of 67 after a median of about 900 opens', () => {
+    const vaultIds = FULL.filter(inVault).map((s) => s.id);
+    const opens: number[] = [];
+    const firstPrimordial: number[] = [];
+    for (let i = 0; i < 400; i++) {
+      const { vault, save } = withKeys(5000, { seed: 1 + i * 7919 }, FULL);
+      for (;;) {
+        const [r] = vault.open(1)!;
+        if (r!.rarity === 'PRIMORDIAL' && firstPrimordial.length <= i) firstPrimordial.push(save.opens);
+        // dust is spent only when it buys everything that is still missing
+        const missing = FULL.filter((s) => inVault(s) && !save.owned[s.id]).reduce((n, s) => n + CRAFT_COST[s.rarity], 0);
+        if (save.dust >= missing) break;
+      }
+      opens.push(save.opens);
+      expect(vaultIds.length).toBe(67);
+    }
+    const mid = (list: number[]): number => list.sort((a, b) => a - b)[list.length >> 1]!;
+    expect(mid(opens), 'median opens to fill the cabinet').toBeGreaterThanOrEqual(800);
+    expect(mid(opens), 'median opens to fill the cabinet').toBeLessThanOrEqual(1000);
+    expect(Math.max(...firstPrimordial)).toBeLessThanOrEqual(PITY.PRIMORDIAL);
   });
 
   it('keeps every guarantee over thousands of opens, and ten keys always hold an Epic or better', () => {
@@ -69,8 +132,8 @@ describe('the odds', () => {
   });
 
   it('counts the guarantees down where the menu can show them', () => {
-    const { vault } = withKeys(1, { sinceEpic: 9, sinceLegendary: 4, sinceCelestial: 100 });
-    expect(vault.view().pity).toEqual({ epic: 1, legendary: PITY.LEGENDARY - 4, celestial: PITY.CELESTIAL - 100 });
+    const { vault } = withKeys(1, { opens: 5, sinceEpic: 9, sinceLegendary: 4, sinceCelestial: 100, sincePrimordial: 200 });
+    expect(vault.view().pity).toEqual({ epic: 1, legendary: PITY.LEGENDARY - 4, celestial: PITY.CELESTIAL - 100, primordial: 400 });
     expect(rarityRank(vault.open(1)![0]!.rarity)).toBeGreaterThanOrEqual(2);
     expect(vault.view().pity.epic).toBe(PITY.EPIC);
   });
@@ -134,7 +197,7 @@ describe('opening', () => {
 });
 
 describe('keys', () => {
-  it('greets every player with three, once, old saves included', () => {
+  it('greets every player with the welcome keys, once, old saves included', () => {
     const old = JSON.parse(JSON.stringify(defaultSave())) as Record<string, unknown>;
     delete old.vault;
     const h = setup(sanitizeSave({ ...old, tutorial: B.TUTORIAL_DONE, totalCracks: 500 }));
@@ -166,26 +229,78 @@ describe('keys', () => {
     expect(h.of('vault-keys').filter((e) => e.source === 'cracks')).toHaveLength(1);
   });
 
-  it('pays for a rank, a geode chest and the daily gift', () => {
-    const h = setup({ vault: after({}) as VaultSave, chestsReady: 1, discovered: everyCrystal(), artisanXp: 99 });
-    crack(h);
-    expect(h.of('vault-keys').filter((e) => e.source === 'rank')).toHaveLength(1);
-    let keys = h.engine.vault.view().keys;
-    const levels = (): number => h.of('vault-keys').filter((e) => e.source === 'rank').length;
-    let ranks = levels();
+  it('pays on the road for every even level, for a chest that holds one and for the daily gift', () => {
+    const h = setup({ vault: after({}) as VaultSave, chestsReady: 2, chestKeys: 1, chestDry: 0, discovered: everyCrystal(), artisanLevel: 5 });
+    const keys = (): number => h.engine.vault.view().keys;
+    expect([2, 3, 4, 5].map((l) => h.engine.claimLevel(l)!.filter((r) => r.kind === 'keys').length)).toEqual([1, 0, 1, 0]);
+    expect(h.of('vault-keys').map((e) => e.source)).toEqual(['road', 'road']);
+    expect(keys()).toBe(2);
+    // the one with the key is opened first, and says so before
+    expect(h.engine.chest()).toMatchObject({ ready: 2, key: true });
     h.engine.openChest();
-    expect(h.engine.vault.view().keys).toBe(keys + KEY_REWARD.chest + (levels() - ranks) * KEY_REWARD.rank);
-    keys = h.engine.vault.view().keys;
-    ranks = levels();
+    expect(keys()).toBe(2 + KEY_REWARD.chest);
+    expect(h.engine.chest()).toMatchObject({ ready: 1, key: false });
+    h.engine.openChest();
+    expect(keys()).toBe(2 + KEY_REWARD.chest);
     h.clock += DAY;
     h.engine.claimDaily();
-    expect(h.engine.vault.view().keys).toBe(keys + KEY_REWARD.daily + (levels() - ranks) * KEY_REWARD.rank);
+    expect(keys()).toBe(2 + KEY_REWARD.chest + KEY_REWARD.daily);
   });
 
-  it('pays for a new Epic or Mythic crystal', () => {
-    const h = setup({ vault: after({}) as VaultSave }, EPIC);
+  it('pays nothing for a level by itself or for a new Epic crystal', () => {
+    const h = setup({ vault: after({}) as VaultSave, artisanXp: 99 }, EPIC);
     crack(h);
-    expect(h.of('vault-keys').map((e) => e.source)).toContain('crystal');
+    expect(h.of('level-up')).toHaveLength(1);
+    expect(h.of('new-crystal').length).toBeGreaterThan(0);
+    expect(h.of('vault-keys')).toHaveLength(0);
+  });
+
+  it('decides about a chest when it starts to fill, promises it openly, and gives a key at least every fourth time', () => {
+    const h = setup({ vault: after({}) as VaultSave, discovered: everyCrystal(), chestDry: 0 });
+    let dry = 0;
+    let withKey = 0;
+    const n = 30;
+    for (let i = 0; i < n; i++) {
+      const promised = h.engine.chest().key;
+      h.reload();
+      expect(h.engine.chest().key).toBe(promised);
+      h.engine.flush();
+      const had = h.engine.state().chestKeys;
+      // the last crack before it is full
+      (h.engine.state() as { chestCharge: number }).chestCharge = B.CHEST_EVERY - 1;
+      crack(h);
+      expect(h.engine.state().chestKeys - had).toBe(promised ? 1 : 0);
+      dry = promised ? 0 : dry + 1;
+      withKey += promised ? 1 : 0;
+      expect(dry).toBeLessThan(B.CHEST_KEY_SURE);
+      while (h.engine.chest().ready > 0) h.engine.openChest();
+      h.engine.flush();
+    }
+    expect(withKey).toBeGreaterThanOrEqual(n / 4 - 1);
+    expect(h.of('vault-keys').filter((e) => e.source === 'chest')).toHaveLength(withKey);
+  });
+
+  it('pays the first three Deep Dig bosses of a day, and every one from floor 10 down', () => {
+    const { vault, save, env } = bench();
+    expect([5, 5, 5, 5, 10, 15].map((floor) => vault.boss(floor))).toEqual([1, 1, 1, 0, 1, 1]);
+    expect(vault.view().bossKeysLeft).toBe(0);
+    env.day = '2026-02-28'; // the clock set back a day does not start the count again
+    expect(vault.boss(5)).toBe(0);
+    env.day = '2026-03-02';
+    expect(vault.view().bossKeysLeft).toBe(BOSS_KEYS_A_DAY);
+    expect(vault.boss(5)).toBe(1);
+    expect(save.keys).toBe(6);
+  });
+
+  it('pays a full Radiant row once, whichever copy of the save it is', () => {
+    const a = bench();
+    const b = bench();
+    expect(a.vault.radiantRow(2)).toBe(KEY_REWARD.radiant);
+    expect(a.vault.radiantRow(2)).toBe(0);
+    const merged = mergeVault(b.save, a.save);
+    const again = createVault({ data: () => merged, unlocked: () => true, unlockedTier: () => 3, today: () => '', rng: () => 0 });
+    expect(again.radiantRow(2)).toBe(0);
+    expect(merged.keys).toBe(3);
   });
 
   it('pays for a full shelf', () => {
@@ -222,6 +337,11 @@ describe('keys', () => {
     const first = vault.view().wanted!.crystalId;
     env.tier = 8;
     expect(vault.view().wanted!.crystalId).toBe(first);
+    // from tomorrow it is one of the two newest places, so nobody is sent back
+    for (const day of ['2026-03-02', '2026-03-03', '2026-03-04', '2026-03-05']) {
+      env.day = day;
+      expect(getCrystal(vault.view().wanted!.crystalId).tier).toBeGreaterThanOrEqual(7);
+    }
     env.tier = 1;
     expect(getCrystal(vault.view().wanted!.crystalId).tier).toBe(1);
   });
@@ -368,7 +488,8 @@ function everyCrystal(): Record<string, number> {
 // SKINS has at least one skin of every rarity, or a roll could find nothing to give.
 describe('the catalogue', () => {
   it('has a skin of every rarity', () => {
-    for (const r of SKIN_RARITIES) expect(SKINS.some((s) => s.rarity === r)).toBe(true);
+    // Primordials arrive with their scenes; until then the rolls leave them out
+    for (const r of SKIN_RARITIES.slice(0, 5)) expect(SKINS.some((s) => s.rarity === r)).toBe(true);
   });
 });
 
@@ -393,32 +514,49 @@ describe('finds not yet shown', () => {
 
 describe('stars from copies', () => {
   it('come at 2, 3, 5 and 8 copies and stop at four', () => {
-    expect([0, 1, 2, 3, 4, 5, 7, 8, 9, 500].map(starsOf)).toEqual([0, 0, 1, 2, 2, 3, 3, 4, 4, 4]);
-    expect(STAR_COPIES).toEqual([2, 3, 5, 8]);
-    expect(STAR_LOOK).toHaveLength(STAR_COPIES.length);
+    expect([0, 1, 2, 3, 4, 5, 7, 8, 9, 500].map((n) => starsOf('driftwood', n))).toEqual([0, 0, 1, 2, 2, 3, 3, 4, 4, 4]);
+    expect(STAR_COPIES.COMMON).toEqual([2, 3, 5, 8]);
+    expect(STAR_LOOK).toHaveLength(STAR_COPIES.COMMON.length);
+    // rarer skins ask for fewer copies
+    expect([1, 2, 3, 4, 5, 6].map((n) => starsOf('phoenix', n))).toEqual([0, 1, 2, 3, 3, 4]);
+    expect([3, 4, 5].map((n) => starsOf('starheart', n))).toEqual([2, 3, 4]);
+    expect(STAR_COPIES.PRIMORDIAL).toEqual([2, 3, 4]);
+    expect(maxStars('starheart')).toBe(4);
+  });
+
+  it('are never fewer than a save already had', () => {
+    for (const s of SKINS) for (let n = 0; n < 20; n++) expect(starsOf(s.id, n)).toBeGreaterThanOrEqual(starsBeforeV8(n));
+    const old = sanitizeVault({ owned: { driftwood: 5, phoenix: 1 } });
+    expect(old.starFloor).toEqual({ driftwood: 3 });
+    // written once: more copies later do not move it
+    expect(sanitizeVault({ ...old, owned: { driftwood: 8 } }).starFloor).toEqual({ driftwood: 3 });
+    setStarFloor(() => ({ toadstool: 2 }));
+    expect(starsOf('toadstool', 1)).toBe(2);
+    expect(starsOf('toadstool', 0)).toBe(0);
+    setStarFloor(() => ({}));
   });
 
   it('say how many copies the next one needs', () => {
-    expect([1, 2, 3, 4, 5, 8].map(toNextStar)).toEqual([1, 1, 2, 1, 3, 0]);
-    expect(starLine(1)).toBe('1 more copy for star 1');
-    expect(starLine(5)).toBe('3 more copies for star 4');
-    expect(starLine(8)).toBe('All four stars earned');
+    expect([1, 2, 3, 4, 5, 8].map((n) => toNextStar('driftwood', n))).toEqual([1, 1, 2, 1, 3, 0]);
+    expect(starLine('driftwood', 1)).toBe('1 more copy for star 1');
+    expect(starLine('driftwood', 5)).toBe('3 more copies for star 4');
+    expect(starLine('driftwood', 8)).toBe('All four stars earned');
   });
 
-  it('are read off what an old save already holds, with nothing new saved', () => {
+  it('are read off what an old save already holds', () => {
     const old = sanitizeVault({ keys: 1, owned: { driftwood: 5, phoenix: 2, toadstool: 1 } });
     expect(Object.keys(old).sort()).toEqual(Object.keys(defaultVault()).sort());
-    expect(starsOf(old.owned.driftwood!)).toBe(3);
-    expect(starsOf(old.owned.phoenix!)).toBe(1);
-    expect(starsOf(old.owned.toadstool!)).toBe(0);
+    expect(starsOf('driftwood', old.owned.driftwood!)).toBe(3);
+    expect(starsOf('phoenix', old.owned.phoenix!)).toBe(1);
+    expect(starsOf('toadstool', old.owned.toadstool!)).toBe(0);
   });
 
   it('never fall when two copies of a save are merged', () => {
     const a = { ...defaultVault(), owned: { driftwood: 3 } };
     const b = { ...defaultVault(), owned: { driftwood: 8, phoenix: 2 } };
     const merged = mergeVault(a, b);
-    expect(starsOf(merged.owned.driftwood!)).toBe(4);
-    expect(starsOf(merged.owned.phoenix!)).toBe(1);
+    expect(starsOf('driftwood', merged.owned.driftwood!)).toBe(4);
+    expect(starsOf('phoenix', merged.owned.phoenix!)).toBe(1);
   });
 
   it('a duplicate still pays its dust and brings the skin one copy closer', () => {
@@ -429,5 +567,42 @@ describe('stars from copies', () => {
       expect(save.owned[r!.skinId]).toBe((before[r!.skinId] ?? 0) + 1);
       expect(r!.dust).toBe(r!.duplicate ? DUPLICATE_DUST[r!.rarity] : 0);
     }
+  });
+});
+
+describe('hearts, goals and new marks', () => {
+  it('mark only what is owned, and let go of a goal once it is reached', () => {
+    const { vault, save } = bench({ owned: { driftwood: 1 }, dust: 10_000, dustEarned: 10_000 });
+    expect(vault.favourite('phoenix')).toBe(false);
+    expect(vault.favourite('driftwood')).toBe(true);
+    expect(vault.view().favourites).toEqual(['driftwood']);
+    expect(vault.favourite('driftwood')).toBe(false);
+    expect(vault.pin('driftwood')).toBe(false);
+    expect(vault.pin('phoenix')).toBe(true);
+    vault.craft('phoenix');
+    expect(save.pinned).toBeNull();
+    vault.markSeen('phoenix');
+    vault.markSeen('phoenix');
+    expect(save.seen).toEqual(['phoenix']);
+  });
+
+  it('call nothing new in a cabinet from before them, and join when two copies are merged', () => {
+    const old = sanitizeVault({ owned: { driftwood: 1, phoenix: 1 }, sinceCelestial: 180 });
+    expect(old).toMatchObject({ seen: ['driftwood', 'phoenix'], favourites: [], pinned: null, sincePrimordial: 0, sinceCelestial: PITY.CELESTIAL - 1 });
+    const a = { ...old, favourites: ['driftwood'], pinned: 'aurora' };
+    const b = { ...old, owned: { ...old.owned, aurora: 1 }, favourites: ['phoenix', 'driftwood'], seen: ['aurora'] };
+    const merged = mergeVault(a, b);
+    expect(merged.favourites).toEqual(['driftwood', 'phoenix']);
+    expect(merged.seen).toEqual(['driftwood', 'phoenix', 'aurora']);
+    expect(merged.pinned).toBeNull();
+    expect(mergeVault(merged, a)).toEqual(merged);
+  });
+
+  it('open what the debug hook asks for, once', () => {
+    const { vault } = withKeys(3);
+    vault.rig({ id: 'worldtree' });
+    expect(vault.open(1)![0]).toMatchObject({ skinId: 'worldtree', rarity: 'CELESTIAL' });
+    vault.rig({ rarity: 'LEGENDARY' });
+    expect(vault.open(1)![0]!.rarity).toBe('LEGENDARY');
   });
 });

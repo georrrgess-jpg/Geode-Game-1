@@ -7,6 +7,7 @@
 import { drawHammer, hammerDesign } from '../render/hammerRenderer';
 import { sprite } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
+import { drawStand, drawStanding, STAND_LOW, standReady } from './hammerStand';
 import { clamp01, easeOut, easeOutBack } from './art';
 
 type Ctx = CanvasRenderingContext2D;
@@ -360,6 +361,8 @@ export function createForge(o: ForgeOptions): Forge {
   };
   let age = 0;
   let struck = 0;
+  /** An evolved hammer with a turntable ends on the stand of the shop. Settled when the flash hides the change. */
+  let stands: boolean | null = null;
 
   const paint = (ctx: Ctx, time: number, w: number, h: number, real: number): void => {
     age = real;
@@ -383,9 +386,11 @@ export function createForge(o: ForgeOptions): Forge {
     const L = R * 1.3; // grip to head, plus: 100 design units
     const s = L / 100;
     const floor = cy + R * 0.92;
-    const hitX = cx - R * 0.34;
+    const hitX = o.from && standReady(o.visual) ? cx : cx - R * 0.34;
     const build = clamp01((t - RISE) / (REVEAL - RISE));
     const out = t >= REVEAL;
+    if (out && stands === null) stands = !!o.from && standReady(o.visual);
+    const onStand = out && !!stands;
     const since = t - STRIKE;
     /** Seconds since the smith's latest blow, and how many have fallen. */
     let blows = 0;
@@ -446,7 +451,10 @@ export function createForge(o: ForgeOptions): Forge {
 
     // ---- the anvil
     const grow = easeOutBack(clamp01(t / 0.45));
-    anvil(ctx, cx, floor + R * (1 - grow) * 0.8, R * (0.9 + 0.1 * grow));
+    const tall = (R * 1.94) / (0.92 + STAND_LOW);
+    const notch = floor - tall * STAND_LOW + R * 0.08;
+    if (onStand) drawStand(ctx, cx, notch, tall);
+    else anvil(ctx, cx, floor + R * (1 - grow) * 0.8, R * (0.9 + 0.1 * grow));
     ctx.globalCompositeOperation = 'lighter';
     blit(ctx, glowSprite(out ? c1 : '#FF8A1E'), cx, floor + R * 0.05, R * 2.6, out ? 0.4 : 0.2 + blows * 0.1);
     ctx.globalCompositeOperation = 'source-over';
@@ -617,6 +625,18 @@ export function createForge(o: ForgeOptions): Forge {
         if (body) at(body, 0, 0, rise);
         if (hot) at(hot, 0, 0, Math.max(1 - (t - RISE) / 0.4, (build - 0.7) / 0.3));
       }
+    } else if (onStand) {
+      // it comes out of the flash turning, held over the stand, and drops onto it; then it turns a little in the light
+      const u = t - REVEAL;
+      const drop = clamp01((t - WIND) / (STRIKE - WIND));
+      const lift = o.calm ? 0 : R * 0.2 * (1 - drop ** 3) * easeOut(u / 0.3);
+      const ring = !o.calm && since > 0 && since < 0.4 ? Math.exp(-since * 12) * Math.sin(since * 55) : 0;
+      const whirl = o.calm ? 0 : Math.cos(u * 7) * 33 * Math.exp(-u * 1.5);
+      ctx.save();
+      ctx.translate(cx, notch - lift);
+      ctx.scale(1 + ring * 0.02, 1 - ring * 0.04);
+      drawStanding(ctx, o.visual, 0, 0, tall, whirl + (o.calm ? 0 : Math.sin(time * 1.25) * 6 * clamp01(u - 1)));
+      ctx.restore();
     } else {
       const back: Pose = { hx: cx + R * 0.28, hy: cy - R * 0.55, angle: 0.55 };
       // at contact the striking face sits exactly on the stone

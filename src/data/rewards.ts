@@ -3,6 +3,7 @@ import type { GoalDef, GoalState, GoalType, Reward } from '../shared/types';
 import { crackReward, ROAD_MAX_LEVEL } from '../game/balance';
 import { ERAS, getHammer, getTier } from './catalog';
 import { skinById } from '../vault/catalog';
+import { KEY_REWARD } from '../vault/types';
 
 const r = (kind: Reward['kind'], amount = 1, extra: Partial<Reward> = {}): Reward => ({ kind, amount, ...extra });
 const gems = (n: number): Reward => r('gems', n);
@@ -87,10 +88,14 @@ const ROAD: Record<number, Reward[]> = {
   60: [r('chest', 10), gems(500), coins(250)],
 };
 
-/** Rewards for reaching an artisan level. The road ends at level 60; Mastery Stars take over from there. */
+/** Coins worth this many plain cracks at a place, as a prize. */
+export const crackCoins = (cracks: number, tier?: number): Reward => priced(coins(cracks), worthSource(tier));
+
+/** Rewards for reaching an artisan level: a vault key with every even one. The road ends at level 60; Mastery Stars take over from there. */
 export function levelRewards(level: number, worth: number = worthSource()): Reward[] {
   if (level < 2 || level > ROAD_MAX_LEVEL) return [];
-  return ROAD[level]!.map((x) => priced(x, worth));
+  const prizes = ROAD[level]!.map((x) => priced(x, worth));
+  return level % 2 === 0 ? [...prizes, r('keys', KEY_REWARD.road)] : prizes;
 }
 
 // ---------- Goals ----------
@@ -98,6 +103,9 @@ interface Template {
   type: GoalType;
   /** Target and reward the first time round. */
   target: number;
+  /** The target the first time round before version 8, where it was another, and what version 7 added to it a step. */
+  old?: number;
+  oldGrow?: number;
   gems?: number;
   coinCracks?: number;
   /** Added to the target and to the gems for each of goalSteps(). */
@@ -110,7 +118,7 @@ interface Template {
 /**
  * Goals grow for this many laps of CYCLE, about five hours: one step a lap for the first three, then a
  * third of a step. That follows what a player gains in the time (wider Perfect zones, more rares, dearer
- * rocks), so a goal stays one to three minutes of cracking.
+ * rocks), so a goal takes about as long late in the game as early.
  */
 export const GOAL_LAPS = 12;
 const goalSteps = (lap: number): number => Math.min(3, lap) + Math.max(0, Math.min(GOAL_LAPS, lap) - 3) / 3;
@@ -121,7 +129,7 @@ const goalSteps = (lap: number): number => Math.min(3, lap) + Math.max(0, Math.m
  */
 export type PinnedGoal = GoalState & { worth?: number; target?: number };
 
-/** From this lap on "Buy an upgrade" asks for one, not two. */
+/** From this lap on "Buy upgrades" asks for fewer. */
 const UPGRADE_GOAL_EASES = 3;
 
 const FIRST: Template[] = [
@@ -129,19 +137,26 @@ const FIRST: Template[] = [
   { type: 'perfect', target: 3, gems: 5 },
   { type: 'upgrade', target: 1, gems: 5 },
 ];
+/**
+ * Since version 8 these ask for about 2.5 times as much and pay that much more in gems: fewer goals, each worth more.
+ * They grow more slowly than that and pay fewer coins: three slow ones side by side would leave long minutes
+ * without a prize, and richer ones would open the places and fill the hammer rack early. `old` is the target
+ * from before, for the saves of then.
+ */
 const CYCLE: Template[] = [
-  { type: 'rare', target: 3, grow: 2, gems: 3, gemGrow: 1 },
-  { type: 'streak', target: 3, grow: 1, most: 8, gems: 2, gemGrow: 0.5 }, // reached in seconds, so it pays little more
-  { type: 'crack', target: 20, grow: 5, coinCracks: 40 },
-  { type: 'upgrade', target: 2, gems: 2, gemGrow: 1 },
-  { type: 'jackpot', target: 2, grow: 2, gems: 4, gemGrow: 1 },
-  { type: 'mega', target: 1, grow: 0.5, gems: 3, gemGrow: 1 },
-  { type: 'perfect', target: 10, grow: 7, gems: 3, gemGrow: 1 },
-  { type: 'fever', target: 1, grow: 0.4, gems: 3, gemGrow: 1 },
-  { type: 'coins', target: 150, grow: 150, gems: 2, gemGrow: 1 }, // the target is in cracks
-  { type: 'recut', target: 1, grow: 0.17, gems: 4, gemGrow: 1 },
-  { type: 'streak', target: 5, grow: 1, most: 8, gems: 5, gemGrow: 0.5 },
-  { type: 'crack', target: 40, grow: 2, coinCracks: 60 },
+  { type: 'rare', old: 3, oldGrow: 2, target: 7.5, grow: 3.2, gems: 8.25, gemGrow: 1.2 },
+  // stops at fifteen: longer ones are for the streak ladder, whose prizes nobody has to reach
+  { type: 'streak', old: 3, oldGrow: 1, target: 7.5, grow: 1.6, most: 15, gems: 5.5, gemGrow: 0.6 },
+  { type: 'crack', old: 20, oldGrow: 5, target: 40, grow: 5, coinCracks: 65.3 },
+  { type: 'upgrade', old: 2, target: 5, gems: 5.5, gemGrow: 1.2 },
+  { type: 'jackpot', old: 2, oldGrow: 2, target: 5, grow: 3.2, gems: 11, gemGrow: 1.2 },
+  { type: 'mega', old: 1, oldGrow: 0.5, target: 2, grow: 0.8, gems: 8.25, gemGrow: 1.2 },
+  { type: 'perfect', old: 10, oldGrow: 7, target: 25, grow: 11.2, gems: 8.25, gemGrow: 1.2 },
+  { type: 'fever', old: 1, oldGrow: 0.4, target: 2.5, grow: 0.4, gems: 8.25, gemGrow: 1.2 },
+  { type: 'coins', old: 150, oldGrow: 150, target: 375, grow: 240, gems: 5.5, gemGrow: 1.2 }, // the target is in cracks
+  { type: 'recut', old: 1, oldGrow: 0.17, target: 2.5, grow: 0.17, gems: 11, gemGrow: 1.2 },
+  { type: 'streak', old: 5, oldGrow: 1, target: 12.5, grow: 1.6, most: 15, gems: 13.75, gemGrow: 0.6 },
+  { type: 'crack', old: 40, oldGrow: 2, target: 75, grow: 2, coinCracks: 73.4 },
 ];
 
 function goalTitle(type: GoalType, n: number): string {
@@ -164,6 +179,8 @@ const templateOf = (index: number): { t: Template; lap: number } =>
     ? { t: FIRST[index]!, lap: 0 }
     : { t: CYCLE[(index - FIRST.length) % CYCLE.length]!, lap: Math.floor((index - FIRST.length) / CYCLE.length) };
 
+const roundCount = (raw: number): number => (raw < 20 ? Math.floor(raw + 1e-9) : Math.round(raw / 5) * 5);
+
 /**
  * Goal number `index` (0, 1, 2 ...) as handed out at `tier`. `aim` is the crack worth a coin goal's
  * target is set by (the one at hand-out), `pay` the one a coin reward is paid at (the current one).
@@ -174,13 +191,12 @@ export function goalFor(
 ): GoalDef {
   const { t, lap } = templateOf(index);
   const steps = goalSteps(lap);
-  const raw = Math.min(t.most ?? Infinity, t.target + (t.grow ?? 0) * steps);
-  const count = raw < 20 ? Math.floor(raw + 1e-9) : Math.round(raw / 5) * 5;
+  const count = roundCount(Math.min(t.most ?? Infinity, t.target + (t.grow ?? 0) * steps));
   const target = Math.min(
     held,
     t.type === 'coins' ? crackReward(count, aim)
     // Upgrades get dearer and rarer, so this one shrinks instead.
-    : t.type === 'upgrade' && lap >= UPGRADE_GOAL_EASES ? 1
+    : t.type === 'upgrade' && lap >= UPGRADE_GOAL_EASES ? 4
     : count,
   );
   const rewards: Reward[] = t.coinCracks
@@ -189,18 +205,30 @@ export function goalFor(
   return { type: t.type, target, title: goalTitle(t.type, target), rewards };
 }
 
+/** The table of version 7. */
+function targetInV7(index: number, aim: number): number {
+  const { t, lap } = templateOf(index);
+  const raw = (t.old ?? t.target) + (t.oldGrow ?? 0) * goalSteps(lap);
+  const count = roundCount(t.type === 'streak' ? Math.min(8, raw) : raw);
+  return t.type === 'coins' ? crackReward(count, aim) : t.type === 'upgrade' && lap >= UPGRADE_GOAL_EASES ? 1 : count;
+}
+
 /**
- * The target of a goal handed out before goals carried theirs (v6 and older): counts grew for three laps and
- * then stood still. A goal finished back then must still be finished when its save is loaded today.
+ * The target of a goal that was saved without one. Version 7 left it out where it was that of its own table, version 6
+ * never wrote it. Nobody can tell which it was, so the lower one counts: a goal finished then is finished today.
  */
+export const targetBeforeV8 = (index: number, aim: number): number => Math.min(targetInV7(index, aim), targetBeforeV7(index, aim));
+
+/** Version 6 and older: counts grew for three laps and then stood still. */
 export function targetBeforeV7(index: number, aim: number): number {
   const { t, lap } = templateOf(index);
+  const target = t.old ?? t.target;
   switch (t.type) {
-    case 'coins': return crackReward(t.target * (1 + Math.min(3, lap)), aim);
-    case 'streak': return Math.min(8, t.target + lap);
-    case 'mega': case 'fever': case 'recut': return t.target + Math.min(2, lap);
-    case 'upgrade': return t.target;
-    default: return t.target * (1 + Math.min(3, lap));
+    case 'coins': return crackReward(target * (1 + Math.min(3, lap)), aim);
+    case 'streak': return Math.min(8, target + lap);
+    case 'mega': case 'fever': case 'recut': return target + Math.min(2, lap);
+    case 'upgrade': return target;
+    default: return target * (1 + Math.min(3, lap));
   }
 }
 

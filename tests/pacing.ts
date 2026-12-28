@@ -9,6 +9,7 @@ import * as B from '../src/game/balance';
 import { createEngine } from '../src/game/engine';
 import { createStorage } from '../src/save/storage';
 import type { GameEvent, SkillsInfo, SkillView } from '../src/shared/types';
+import { TITAN_WAKE } from '../src/titan/data';
 import { botStep } from './digBot';
 
 export interface SimOptions {
@@ -69,6 +70,13 @@ export interface SimReport {
   chests: number;
   goals: number;
   gemsEarned: number;
+  /** Vault keys by source in each hour. The bench never fights: its Titans fall as they wake, counted under 'titan'. */
+  keysByHour: Record<string, number>[];
+  /** The longest minutes without any key. */
+  keyWait: number;
+  passLevel: number;
+  /** Minutes at which each Fortune star was bought. */
+  fortuneStarAt: number[];
   /** Radiant finds in all, and the minute at which each place's row was full. */
   radiants: number;
   rowAt: Record<number, number>;
@@ -115,7 +123,7 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     longestBroke: 0, brokeEndedAt: 0, brokeBeforeLastPlace: 0, brokeByHour11: 0, lullFirst2h: 0, lullFirst2hEndedAt: 0,
     levelByHour: [], upgradesByHour: Array<number>(Math.ceil(hours)).fill(0), goalsByHour: Array<number>(Math.ceil(hours)).fill(0),
     capped: { total: 0, longest: 0, times: 0 },
-    skillsMaxedAt: 0, masteryStars: 0, hammerMastery: 0, crystalStars: 0, traits: {}, gemsBy: {}, cracks: 0, steps: [], worthBy: {}, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, radiants: 0, rowAt: {}, moles: 0, shardsWhenEligible: 0,
+    skillsMaxedAt: 0, masteryStars: 0, hammerMastery: 0, crystalStars: 0, traits: {}, gemsBy: {}, cracks: 0, steps: [], worthBy: {}, mythics: 0, goldens: 0, chests: 0, goals: 0, gemsEarned: 0, keysByHour: Array.from({ length: Math.ceil(hours) }, () => ({})), keyWait: 0, passLevel: 0, fortuneStarAt: [], radiants: 0, rowAt: {}, moles: 0, shardsWhenEligible: 0,
     shardsAtEnd: 0, shardsAtHour10: 0,
     dig: { runs: 0, banked: 0, collapsed: 0, bestFloor: 0, floors: 0, seconds: 0, coins: 0, gems: 0, gearLevels: 0 }, end: { level: 1, power: 1, fortune: 1, buddy: 0, tier: 1, coins: 0, lifetime: 0 },
   };
@@ -136,7 +144,27 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     list[h] = list[h]! + 1;
   };
 
+  let lastKey = 0;
+  const countKeys = (source: string, n: number): void => {
+    report.keyWait = Math.max(report.keyWait, (t - lastKey) / 60);
+    lastKey = t;
+    const hour = report.keysByHour[Math.min(report.keysByHour.length - 1, Math.floor(t / 3600))]!;
+    hour[source] = (hour[source] ?? 0) + n;
+  };
+  const beaten = new Set<number>();
+  /** Titans wake at these counts and are beaten there and then; stage 1 pays three keys, stage 3 five. */
+  const titanKeys = (tier: number): void => {
+    const cracks = engine.state().tierCracks[tier - 1] ?? 0;
+    for (const [stage, keys] of [[1, 3], [3, 5]] as const) {
+      const code = tier * 10 + stage;
+      if (tier === 9 || tier >= engine.state().unlockedTier || beaten.has(code) || cracks < TITAN_WAKE[stage - 1]) continue;
+      beaten.add(code);
+      countKeys('titan', keys);
+    }
+  };
+
   engine.on((e: GameEvent) => {
+    if (e.type === 'vault-keys') countKeys(e.source, e.amount);
     switch (e.type) {
       case 'spawn':
         if (e.geode.isGolden) report.goldens++;
@@ -246,7 +274,9 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
     for (const goal of engine.goals()) if (goal.done) engine.claimGoal(goal.slot);
     while (engine.chest().ready > 0) engine.openChest();
     if (engine.daily().claimable) engine.claimDaily();
+    engine.pass.claimAll();
     const s = engine.state();
+    for (let tier = 1; tier <= s.unlockedTier; tier++) titanKeys(tier);
     for (let tier = 1; tier <= s.unlockedTier; tier++) {
       const shelf = !s.shelfClaimed.includes(tier) && getTier(tier).crystalIds.every((id) => (s.discovered[id] ?? 0) > 0);
       if (shelf) engine.claimShelf(tier);
@@ -267,6 +297,12 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
         { price: s.luckLevel < engine.upgradeLimit('luck').cap ? c.luck : Infinity, buy: engine.buyLuck },
         { price: s.chiselLevel < engine.upgradeLimit('chisel').cap ? c.chisel : Infinity, buy: engine.buyChisel },
       ].sort((a, b) => a.price - b.price);
+      const star = engine.fortuneStars();
+      if (star.open && star.cost !== null && s.coins >= star.cost && c.nextTier === null) {
+        engine.buyFortuneStar();
+        report.fortuneStarAt.push(minutes());
+        continue;
+      }
       const best = options[0]!;
       if (s.coins >= Math.min(best.price, c.nextTier ?? Infinity)) lastAffordable = t;
       const worthIt = c.nextTier === null || best.price <= c.nextTier * thrift;
@@ -368,6 +404,7 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
   report.hammerMastery = engine.hammerMastery(s.equippedHammer).level;
   report.crystalStars = Object.keys(s.discovered).reduce((n, id) => n + engine.crystalStars(id), 0);
   report.cracks = s.totalCracks;
+  report.passLevel = engine.pass.view().level;
   report.shardsAtEnd = engine.prestigeInfo().shards;
   report.end = {
     level: s.artisanLevel, power: s.hammerLevel, fortune: s.luckLevel, buddy: s.chiselLevel, tier: s.unlockedTier,

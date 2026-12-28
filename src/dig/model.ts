@@ -41,7 +41,7 @@ export interface DigModel extends DigController {
 
 export const defaultDig = (): DigSave => ({
   lanterns: 0, charge: 0, ore: 0, gear: { picks: 0, lamp: 0, satchel: 0, rope: 0, assay: 0 }, bestFloor: 0, runs: 0,
-  relicsSeen: [], milestones: [], run: null, opened: false, crackSamples: 0, collectionPaid: false, bossKills: 0,
+  relicsSeen: [], milestones: [], run: null, opened: false, crackSamples: 0, collectionPaid: false, bossKills: 0, fiveWins: 0,
 });
 
 // ---------------------------------------------------------------- loading
@@ -126,6 +126,7 @@ function sanitizeRun(v: unknown): DigRun | null {
     spent: relicList(v.spent),
   };
   if (typeof v.fresh === 'boolean') run.fresh = v.fresh;
+  if (typeof v.bossKeys === 'number') run.bossKeys = int(v.bossKeys, 0, 9);
   if (typeof v.drafts === 'number') run.drafts = int(v.drafts, 0, D.CART_FLOORS.length);
   if (outcome) {
     run.outcome = outcome;
@@ -156,6 +157,8 @@ export function sanitizeDig(raw: unknown): DigSave {
   }
   save.collectionPaid = raw.collectionPaid === true;
   save.bossKills = int(raw.bossKills, 0, MAX_COUNT);
+  // before version 8 one win was enough: whoever had the stop keeps it
+  save.fiveWins = raw.fiveWins === undefined ? (save.bestFloor >= 5 ? D.CART_WINS : 0) : int(raw.fiveWins, 0, MAX_COUNT);
   if (isRecord(raw.returned)) save.returned = haulOf(raw.returned);
   return save;
 }
@@ -487,6 +490,7 @@ export function createDig(host: DigHost): DigModel {
     add(run, gained.coins, gained.gems, gained.ore);
     run.swings += D.BOSS_SWINGS;
     s.bossKills = (s.bossKills ?? 0) + 1;
+    if (run.floor === D.BOSS_EVERY) s.fiveWins = (s.fiveWins ?? 0) + 1;
     emit({ type: 'boss-down', floor: run.floor, cell, gained, swings: D.BOSS_SWINGS });
     emit({ type: 'stairs', cell: D.BOSS_HEART });
     clearFloor(run);
@@ -607,8 +611,9 @@ export function createDig(host: DigHost): DigModel {
     } else finish(run, keptShare(run), 'collapsed');
   }
 
-  /** Every boss beaten opens the cart stop below it; the deepest floor cleared says which. */
-  const cartsOf = (s: DigSave): number[] => D.CART_FLOORS.filter((f) => s.bestFloor >= f - 1);
+  /** The cart stops below the bosses beaten; the first one asks for three wins, or for having been far deeper. */
+  const cartsOf = (s: DigSave): number[] => D.CART_FLOORS.filter((f) =>
+    s.bestFloor >= f - 1 && (f > D.CART_FLOORS[0]! || (s.fiveWins ?? 0) >= D.CART_WINS || s.bestFloor >= D.CART_FLOORS[1]! - 1));
 
   function newFloor(run: DigRun, floor: number): void {
     const made = makeFloor(run.seed, floor);

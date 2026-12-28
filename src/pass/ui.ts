@@ -14,7 +14,8 @@ import {
 import { bar, divider, medal } from '../ui/kit';
 import { RANK, urgent, type UrgentEntry } from '../ui/objective';
 import { rewardTile } from '../ui/text';
-import { EXTRA_REWARD, PASS_LEVELS, XP } from './data';
+import { PASS_LEVELS, passRewards, XP, XP_PER_LEVEL } from './data';
+import { mergePrizes } from './model';
 import type { PassLevel, PassQuest, PassView } from './types';
 import './pass.css';
 
@@ -139,21 +140,23 @@ export function passPart(ctx: SheetContext, cheer: (title: string, rewards: Rewa
     return li;
   };
 
-  /** Past the last tile a key comes with every level. */
+  /** Past the last tile the levels go on: a key with every fifth, gems with the others. */
   const extraNode = (v: PassView): HTMLElement => {
     const ready = v.extra > 0;
+    const { claimed } = engine.state().pass;
+    const owed: number[] = [];
+    for (let l = PASS_LEVELS + 1; l <= v.level; l++) if (!claimed.includes(l)) owed.push(l);
+    const prizes = ready ? mergePrizes(owed.flatMap((l) => passRewards(l))) : passRewards(Math.max(PASS_LEVELS, v.level) + 1);
     const li = el('li', `ps-step is-more is-${ready ? 'ready' : 'ahead'}`);
     const tile = button(
       'ps-tile',
-      `<span class="ps-loot">${loot(ready ? [{ kind: 'keys', amount: v.extra }] : EXTRA_REWARD)}</span>${ready ? '<em class="ps-go">Claim</em>' : '<small>every 100 xp</small>'}`,
+      `<span class="ps-loot">${loot(prizes)}</span>${ready ? '<em class="ps-go">Claim</em>' : `<small>every ${XP_PER_LEVEL} xp</small>`}`,
       'pass-level-more',
       () => {
         if (!ready) return void pop(tile, 1.06, 300);
         const from = centreIn(ctx.root, tile);
-        const { claimed } = engine.state().pass;
-        let keys = 0;
-        for (let l = PASS_LEVELS + 1; l <= v.level; l++) if (!claimed.includes(l)) keys += pass.claim(l)?.[0]?.amount ?? 0;
-        if (keys) celebrate([], from, [{ kind: 'keys', amount: keys }], '');
+        const got = mergePrizes(owed.flatMap((l) => pass.claim(l) ?? []));
+        if (got.length) celebrate([], from, got, '');
       },
     );
     const rail = el('span', 'ps-rail', '<i></i>');

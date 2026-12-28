@@ -107,6 +107,8 @@ export const THREATS: Record<DigBossId, string> = {
 };
 /** The mine cart stops under each boss once it has been beaten. */
 export const CART_FLOORS: readonly number[] = [6, 11, 16];
+/** The first stop opens after this many wins on the floor above it: the same climb is then known well enough. */
+export const CART_WINS = 3;
 
 // ---------- Haul ----------
 /**

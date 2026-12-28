@@ -16,8 +16,8 @@ import { FLIGHT_TIME } from '../game/find';
 import { spriteUrl } from '../render/sprites';
 import { BANNER_TOP, computeStage, PLATE_HEIGHT, PLATE_TOP, type Stage } from '../shared/layout';
 import { formatNum } from '../shared/theme';
-import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, SoundSystem, UpgradeKind } from '../shared/types';
-import { createCelebrations } from './celebrate';
+import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, Reward, SoundSystem, UpgradeKind } from '../shared/types';
+import { createCelebrations, forceReveal } from './celebrate';
 import { createDock, createRecutPanel, type NavKey } from './dock';
 import { reducedMotion, animate,
   burst, button, centreIn, createArtLoop, el, floatLabel, flyIcons, pop, setClass, setText, type UiContext,
@@ -29,7 +29,9 @@ import {
 } from './icons';
 import { createObjective, type ObjectiveKind } from './objective';
 import { createRewardModals } from './rewardModals';
+import { GOAL_ICON } from './sheetGoals';
 import { rankArt, rankFor, rewardTile, upgradeText } from './text';
+import { voice } from './voice';
 
 interface Counter {
   node: HTMLElement;
@@ -40,8 +42,11 @@ interface Toast {
   key: string;
   icon: string;
   title: string;
+  /** Shown as text, or built from icons and numbers of our own with `rich`. */
   text: string;
-  paint?: (c: HTMLCanvasElement) => void;
+  rich?: boolean;
+  /** The moment it can be read. */
+  shown?: () => void;
 }
 
 const TOAST_SECONDS = 1.9;
@@ -272,6 +277,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     insets: () => ({ safeTop: topbar.offsetHeight, safeBottom: dock.node.offsetHeight }),
   });
 
+  // tests open every pop-up by name; the hook itself was put up by the engine
+  if (window.__GEODE_DEBUG__) Object.assign(window.__GEODE_DEBUG__, { forceReveal, forceGranted: rewards.granted, forceDaily: rewards.daily });
+
   let newCrystals = false;
   let dailyPending = false;
   let calmFor = 0;
@@ -304,31 +312,34 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     else if (drawers.kind) drawers.close();
   });
 
-  // ------------------------------------------------------------ toasts
-  const toastQueue: Toast[] = [];
+  // ------------------------------------------------------------ toasts: said by the stage's one voice (voice.ts)
+  /** Each one waiting or up, by its key: a newer one takes the older one's place. */
+  const toasts = new Map<string, () => void>();
   let toastNode: HTMLElement | null = null;
-  let toastLeft = 0;
-  let toastItem: Toast | null = null;
 
-  function toast(key: string, icon: string, title: string, text: string, paint?: Toast['paint']): void {
-    const item = { key, icon, title, text, paint };
-    const i = toastQueue.findIndex((t) => t.key === key);
-    if (i >= 0) toastQueue[i] = item;
-    else toastQueue.push(item);
-    if (toastQueue.length > 4) toastQueue.shift();
-    if (toastNode) toastLeft = Math.min(toastLeft, 0.7);
-  }
-
-  function clearToast(): void {
-    const node = toastNode;
-    if (!node) return;
-    toastNode = null;
-    toastItem = null;
-    node.classList.add('leaving');
-    window.setTimeout(() => {
-      node.remove();
-      if (!toastNode) shell.removeAttribute('data-toast');
-    }, 200);
+  function toast(key: string, icon: string, title: string, text: string, more: Pick<Toast, 'rich' | 'shown'> = {}): void {
+    dropToasts(key);
+    while (toasts.size >= 4) {
+      const oldest = toasts.keys().next().value!;
+      toasts.get(oldest)!();
+      toasts.delete(oldest);
+    }
+    toasts.set(key, voice.say({
+      kind: 'toast',
+      seconds: TOAST_SECONDS,
+      show: () => showToast({ key, icon, title, text, ...more }),
+      hide: (ms) => {
+        const node = toastNode;
+        if (!node) return;
+        toastNode = null;
+        node.classList.add('leaving');
+        node.style.setProperty('--leave', `${ms}ms`);
+        window.setTimeout(() => {
+          node.remove();
+          if (!toastNode) shell.removeAttribute('data-toast');
+        }, ms);
+      },
+    }));
   }
 
   /** Announcements wait while something else has the player's attention. */
@@ -336,51 +347,74 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     !!drawers.kind || digScreen.open || titanScreen.open || vaultScreen.open || vaultEntry.introOpen || rewards.active || celebrations.active || titleUp() ||
     engine.state().tutorial < TUTORIAL_DONE;
 
-  /** News that waited behind a pop-up may no longer be true: the chest was opened, the goal claimed. */
-  const stale = (key: string): boolean => {
-    const [kind, id] = key.split(':');
-    return kind === 'chest' && id === 'ready' && engine.chest().ready <= 0;
-  };
-
-  function runToasts(dt: number): void {
-    const hidden = covered();
-    // one voice at a time in the band: the grade and ribbons, and a tip already up, go first
-    const spoken = shell.hasAttribute('data-news');
-    if (toastNode) {
-      if (spoken && !hidden) return;
-      toastLeft -= dt;
-      // cut off before it could be read: say it again afterwards
-      if (hidden && toastLeft > 0.8 && toastItem) toastQueue.unshift(toastItem);
-      if (hidden || toastLeft <= 0) clearToast();
-      return;
-    }
-    if (hidden || spoken || shell.hasAttribute('data-tip-up')) return;
-    let next = toastQueue.shift();
-    while (next && stale(next.key)) next = toastQueue.shift();
-    if (!next) return;
-    toastItem = next;
+  function showToast(item: Toast): void {
     toastHost.textContent = '';
-    toastNode = el('span', `toast toast-${next.key.split(':')[0]}`, `${next.icon}<span class="toast-body"><small></small><b></b></span>`);
-    toastNode.querySelector('small')!.textContent = next.title;
-    toastNode.querySelector('b')!.textContent = next.text;
+    toastNode = el('span', `toast toast-${item.key.split(':')[0]}`, `${item.icon}<span class="toast-body"><small></small><b></b></span>`);
+    toastNode.querySelector('small')!.textContent = item.title;
+    const said = toastNode.querySelector('b')!;
+    if (item.rich) said.innerHTML = item.text;
+    else said.textContent = item.text;
     toastHost.appendChild(toastNode);
-    const canvas = toastNode.querySelector('canvas');
-    if (canvas) next.paint?.(canvas);
-    toastLeft = TOAST_SECONDS;
     const { news } = stageNow();
     toastHost.style.left = `${news.x}px`;
     toastHost.style.top = `${news.y}px`;
     toastHost.style.width = `${news.w}px`;
     toastHost.style.height = `${news.h}px`;
     shell.setAttribute('data-toast', '');
+    item.shown?.();
   }
 
   function dropToasts(key: string): void {
-    for (let i = toastQueue.length - 1; i >= 0; i--) if (toastQueue[i]!.key === key) toastQueue.splice(i, 1);
-    if (toastItem?.key === key) clearToast();
+    toasts.get(key)?.();
+    toasts.delete(key);
   }
   const icoToast = (key: string, icon: string, title: string, text: string): void =>
     toast(key, `<span class="toast-ico">${icon}</span>`, title, text);
+
+  /**
+   * Goals that paid by themselves and have not been told yet. They finish in the middle of a blow, so the purse keeps
+   * their prize back until the line that explains it can be read. Several become one line.
+   */
+  const goalNews = { titles: [] as string[], icon: '', prizes: [] as Reward[], coins: 0, gems: 0, age: 0 };
+  /** The purse waits no longer than this for its line: a player who strikes without a pause leaves no quiet moment. */
+  const GOAL_HOLD = 8;
+
+  function goalPaid(rewards: readonly Reward[]): void {
+    if (!goalNews.titles.length) return;
+    for (const r of rewards) {
+      const seen = goalNews.prizes.find((p) => p.kind === r.kind);
+      if (seen) seen.amount += r.amount;
+      else goalNews.prizes.push({ ...r });
+      // under an open menu the purse has to be right at once
+      if (!drawers.kind && (r.kind === 'coins' || r.kind === 'gems')) goalNews[r.kind] += r.amount;
+    }
+    goalNews.age = 0;
+    const [first] = goalNews.titles;
+    const title = goalNews.titles.length > 1 ? `${goalNews.titles.length} goals done` : `Goal done: ${first!.charAt(0).toLowerCase()}${first!.slice(1)}`;
+    const tier = engine.state().selectedTier;
+    const text = goalNews.prizes.map((p) => {
+      const tile = rewardTile(p, tier);
+      return `<span class="toast-prize">${tile.icon}${p.kind === 'coins' || p.kind === 'gems' ? `+${formatNum(p.amount)}` : tile.label}</span>`;
+    }).join('');
+    toast('goal', `<span class="toast-ico">${goalNews.icon}</span>`, title, text, {
+      rich: true,
+      shown: () => {
+        if (!goalNews.titles.length) return; // back after something more important: told already
+        clearGoalNews();
+        sound.ui('reward');
+        pop(coinPill, 1.1, 260);
+        const tab = dock.node.querySelector<HTMLElement>('[data-testid="nav-goals"]');
+        if (!tab) return;
+        pop(tab, 1.22, 420);
+        burstAt(tab, ['#FFD23F', '#FFF4DC', '#7CF5A0']);
+      },
+    });
+  }
+
+  function clearGoalNews(): void {
+    goalNews.titles.length = goalNews.prizes.length = 0;
+    goalNews.coins = goalNews.gems = 0;
+  }
 
   function burstAt(node: Element, colors: string[]): void {
     const at = centreIn(root, node);
@@ -475,8 +509,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     aloft.flush = Math.max(0, aloft.flush - dt);
     aloft.coins = part >= 1 ? 0 : aloft.coins * (1 - part);
     aloft.gems = part >= 1 ? 0 : aloft.gems * (1 - part);
-    coins.shown = Math.max(0, engine.state().coins - aloft.coins);
-    gems.shown = Math.max(0, engine.state().gems - aloft.gems);
+    coins.shown = Math.max(0, engine.state().coins - aloft.coins - goalNews.coins);
+    gems.shown = Math.max(0, engine.state().gems - aloft.gems - goalNews.gems);
   }
 
   const cache = {
@@ -673,8 +707,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const s = engine.state();
     if (!rewards.holding) {
       settleAloft(dt);
-      roll(coins, Math.max(0, s.coins - aloft.coins), dt);
-      roll(gems, Math.max(0, s.gems - aloft.gems), dt);
+      if ((goalNews.age += dt) > GOAL_HOLD || drawers.kind) goalNews.coins = goalNews.gems = 0;
+      roll(coins, Math.max(0, s.coins - aloft.coins - goalNews.coins), dt);
+      roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems), dt);
     }
     if (s.artisanLevel !== cache.level || s.artisanXp !== cache.xp) {
       cache.level = s.artisanLevel;
@@ -703,7 +738,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (dugUp.length && !digScreen.busy) celebrations.push({ kind: 'hammer', id: dugUp.shift()! }, true);
     popups(dt, view);
     drawers.update();
-    runToasts(dt);
+    // the canvas still speaks for itself: while it does, the voice waits
+    voice.hold(covered() || shell.hasAttribute('data-news'));
+    voice.rockOpen(view.phase !== 'IDLE' || !!view.split || !!view.recutOffer || !!view.recut);
     art.tick(dt);
   }
 
@@ -714,10 +751,13 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     switch (e.type) {
       // a claim announces itself first; what it grants follows in the same breath
       case 'level-reward':
-      case 'goal-claimed':
       case 'chest-opened':
       case 'daily-claimed':
         fromReward = true;
+        break;
+      case 'goal-claimed':
+        fromReward = true;
+        goalPaid(e.rewards);
         break;
       case 'upgrade': {
         const kind: UpgradeKind = e.kind;
@@ -793,9 +833,16 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         objective.bump();
         break;
       // the objective bar and the chest button say it themselves; nothing should cover their buttons
-      case 'goal-done':
-        sound.ui('reward');
+      case 'goal-done': {
+        const def = e.auto ? engine.goals().find((g) => g.slot === e.slot)?.def : undefined;
+        if (!def) {
+          sound.ui('reward');
+          break;
+        }
+        goalNews.titles.push(def.title);
+        goalNews.icon = GOAL_ICON[def.type]();
         break;
+      }
       case 'chest-ready':
         pop(chestBtn, 1.3, 700);
         burstAt(chestBtn, ['#FFD23F', '#FFF4DC', '#C98BFF']);
@@ -878,8 +925,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         drawers.close();
         rewards.close();
         celebrations.clear();
-        toastQueue.length = 0;
-        clearToast();
+        voice.clear();
+        toasts.clear();
+        clearGoalNews();
         seenLook = 1;
         seenBuddy = 0;
         newCrystals = false;
@@ -911,7 +959,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       // each one that lands brings its share, and the last brings the exact sum
       aloft[at] = left > 0 ? aloft[at] * (1 - 1 / (left + 1)) : 0;
       aloft.age = 0;
-      if (!aloft[at]) (at === 'coins' ? coins : gems).shown = engine.state()[at];
+      if (!aloft[at]) (at === 'coins' ? coins : gems).shown = Math.max(0, engine.state()[at] - goalNews[at]);
       const now = performance.now();
       if (now - lastBump < 45) return;
       lastBump = now;

@@ -190,6 +190,11 @@ function inspect(limits: typeof LIMITS): Look {
     }
     seen.push({ e, text, r });
 
+    // the foot of a page shades the last 22 px of a list that goes on below it (.page-foot in kit.css): one flick and the word is clear
+    const list = scrollerOf(e);
+    const foot = list?.closest('.sheet')?.querySelector('.page-foot');
+    if (list && foot && list.scrollTop + list.clientHeight < list.scrollHeight - 22 && r.bottom > foot.getBoundingClientRect().top - 22) continue;
+
     const color = [...rgba(s.webkitTextFillColor || s.color)] as Word['color'];
     if (color[3] === 0) continue;
     color[3] *= opacityOf(e);
@@ -241,9 +246,9 @@ function inspect(limits: typeof LIMITS): Look {
   }
 
   // ---------- waiting buttons ----------
-  // the dark well is what says "not yet": a button with a face of its own must not paint over it
+  // the flat slate face is what says "not yet": a button with a face of its own must not paint over it
   const model = document.body.appendChild(document.createElement('i'));
-  model.style.backgroundImage = 'linear-gradient(180deg, #04222a, #0d5054)';
+  model.style.backgroundImage = 'linear-gradient(180deg, #59473c, #443329)';
   const well = getComputedStyle(model).backgroundImage;
   model.remove();
   for (const e of shellNode.querySelectorAll('.btn-wait')) {
@@ -475,6 +480,8 @@ for (const [width, height] of SIZES) {
       await expect(page.getByTestId('chest-claim'), `the chest opens at ${size}`).toBeVisible({ timeout: 9000 });
       await page.waitForTimeout(500);
       await checkAll('chest-open', 0);
+      const tops = await page.evaluate(() => [...document.querySelectorAll('.chest-modal .rw-tile')].map((e) => Math.round(e.getBoundingClientRect().top)));
+      if (tops.length <= 3 && new Set(tops).size !== 1) found.push(`${size} chest-open: ${tops.length} prizes stand in more than one row (${tops.join(', ')})`);
       await click('chest-claim', 500);
     }
 
@@ -508,6 +515,176 @@ for (const [width, height] of SIZES) {
     expect(found.filter((f) => !known.includes(f)), 'layout faults').toEqual([]);
   });
 }
+
+// Every reward, with the longest words it can carry, at every size: the way out is always in sight.
+const REWARDS = [
+  'tier', 'hammer', 'evolve', 'era', 'crystal', 'shelf-complete', 'shelf-claim', 'prestige', 'level10', 'level20', 'level30', 'buddy',
+  'hammer-mastery', 'crystal-star', 'mastery-star', 'granted', 'many', 'daily',
+] as const;
+
+/** The hooks of the reward frame (celebrate.ts, hud.ts). */
+interface RewardHooks {
+  forceReveal(kind: string, o: { longest?: boolean; level?: number }): void;
+  forceGranted(title: string, rewards: unknown[]): void;
+  forceDaily(): void;
+}
+
+async function bench(page: import('@playwright/test').Page, width: number, height: number): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await page.addInitScript(([key, value]) => {
+    window.__SKIP_INTRO__ = true;
+    localStorage.setItem(key!, value!);
+    window.requestAnimationFrame = (cb) => window.setTimeout(() => cb(performance.now()), 60);
+  }, [SAVE_KEY, JSON.stringify({ ...defaultSave(), ...busySave() })]);
+  await page.goto('/');
+  await page.waitForFunction(() => 'forceReveal' in (window.__GEODE_DEBUG__ ?? {}));
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.waitForTimeout(700);
+}
+
+/** Runs in the page: puts one reward up, over whatever was there. */
+function raise(kind: string): void {
+  const g = window.__GEODE_DEBUG__ as unknown as RewardHooks;
+  document.querySelector<HTMLElement>('[data-testid="daily-close"]')?.click();
+  const level = /^level(\d+)$/.exec(kind);
+  const hammers = ['magnet', 'guard', 'prism'].map((hammer) => ({ kind: 'hammer', amount: 1, hammer }));
+  if (kind === 'daily') g.forceDaily();
+  else if (kind === 'granted') g.forceGranted('Level 30 reward', [hammers[2], { kind: 'chest', amount: 2 }, { kind: 'coins', amount: 123_456_789 }]);
+  else if (kind === 'many') {
+    const all = ['coins', 'gems', 'power', 'fortune', 'buddy', 'boost', 'chest', 'fever', 'keys'].map((k) => ({ kind: k, amount: 12 }));
+    g.forceGranted('28 level rewards', [...all, ...hammers]);
+  } else g.forceReveal(level ? 'level' : kind, { longest: true, level: level ? Number(level[1]) : undefined });
+}
+
+/** Runs in the page: what of the reward now on screen is out of the shell, on top of something else, or too small. */
+function askew(kind: string): string[] {
+  const out: string[] = [];
+  const shell = document.querySelector('#shell')!.getBoundingClientRect();
+  const frame = [...document.querySelectorAll<HTMLElement>('.rf:not(.leaving)')].pop();
+  if (!frame) return ['it never came'];
+  for (const a of frame.getAnimations({ subtree: true })) if (Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)) a.finish();
+  const part = (q: string): DOMRect => frame.querySelector(q)!.getBoundingClientRect();
+  const [head, picture, foot] = [part('.rf-head'), part('.rf-picture'), part('.rf-foot')];
+  const buttons = [...frame.querySelectorAll<HTMLElement>('button')].filter((b) => b.checkVisibility());
+  if (!buttons.length && !frame.querySelector('.rw-hint')) out.push('no button');
+  for (const b of buttons) {
+    const r = b.getBoundingClientRect();
+    const by = Math.min(r.left - shell.left, r.top - shell.top, shell.right - r.right, shell.bottom - r.bottom);
+    // a cross in the corner has air inside its 44 px
+    const least = b.dataset.testid === 'daily-close' ? 4 : 8;
+    if (by < least) out.push(`"${b.textContent}" comes within ${by.toFixed(0)} px of the edge`);
+    if (r.height < 43 || r.width < 43) out.push(`"${b.textContent}" is ${r.width.toFixed(0)}x${r.height.toFixed(0)}`);
+  }
+  if (head.top < shell.top - 0.5) out.push(`the title starts ${(shell.top - head.top).toFixed(0)} px above the screen`);
+  if (foot.bottom > shell.bottom + 0.5) out.push(`the foot ends ${(foot.bottom - shell.bottom).toFixed(0)} px below the screen`);
+  if (head.bottom > foot.top + 0.5) out.push(`the title stands ${(head.bottom - foot.top).toFixed(0)} px in the foot`);
+  // a heap of twelve prizes may take a little of the picture's room, one reward may not
+  if (picture.height < (kind === 'many' ? 80 : 119.5)) out.push(`the picture has ${picture.height.toFixed(0)} px`);
+  for (const e of frame.querySelectorAll<HTMLElement>('.rf-title, .rf-line, .rf-chip, .rw-tile b, .rw-tile small, .rw-unlock, .rw-day')) {
+    if (!e.checkVisibility()) continue;
+    const r = e.getBoundingClientRect();
+    if (r.left < shell.left - 0.5 || r.right > shell.right + 0.5 || (e.clientWidth && e.scrollWidth > e.clientWidth + 1)) out.push(`${e.className} "${e.textContent}" is too wide`);
+  }
+  return out;
+}
+
+for (const [width, height] of ALL) {
+  test(`every reward fits, with its way out in sight, at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await bench(page, width, height);
+    const found: string[] = [];
+    for (const kind of REWARDS) {
+      await page.evaluate(raise, kind);
+      if (kind === 'hammer' || kind === 'evolve') {
+        await page.waitForTimeout(150);
+        await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="reveal-skip"]')?.click());
+      }
+      // the prizes land first, then the button comes
+      if (kind === 'granted' || kind === 'many') await expect(page.getByTestId('reveal-continue'), `${kind} can be collected`).toBeVisible({ timeout: 9000 });
+      await page.waitForTimeout(260);
+      if (SHOTS) {
+        mkdirSync(`${SHOTS}/${width}x${height}`, { recursive: true });
+        await page.screenshot({ path: `${SHOTS}/${width}x${height}/reward-${kind}.png` });
+      }
+      for (const f of await page.evaluate(askew, kind)) found.push(`${kind}: ${f}`);
+    }
+    expect(found, 'rewards that do not fit').toEqual([]);
+  });
+}
+
+test.describe('in motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+  for (const [width, height] of CORE) {
+    test(`no reward throws its words out of the picture at ${width}x${height}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await bench(page, width, height);
+      const found = new Set<string>();
+      for (const kind of REWARDS) {
+        await page.evaluate(raise, kind);
+        const bad = await page.evaluate(async (kind) => {
+          document.querySelector<HTMLElement>('[data-testid="reveal-skip"]')?.click();
+          await new Promise((done) => setTimeout(done, 90));
+          const frame = [...document.querySelectorAll<HTMLElement>('.rf:not(.leaving)')].pop()!;
+          const moves = document.getAnimations();
+          moves.forEach((a) => a.pause());
+          const seen = new Set<string>();
+          const parts = [...frame.querySelectorAll<HTMLElement>('*')].filter((e) =>
+            e.tagName === 'BUTTON' || [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim()));
+          const opacity = (e: Element | null): number => (e && e !== document.body ? Number(getComputedStyle(e).opacity) * opacity(e.parentElement) : 1);
+          const clip = (e: HTMLElement): Element => {
+            for (let n = e.parentElement; n; n = n.parentElement) if (getComputedStyle(n).overflowX !== 'visible') return n;
+            return document.documentElement;
+          };
+          for (let t = 0; t <= 2000; t += 100) {
+            for (const a of moves) a.currentTime = t;
+            for (const e of parts) {
+              if (!e.checkVisibility({ visibilityProperty: true }) || opacity(e) < 0.1) continue;
+              const r = e.getBoundingClientRect();
+              const c = clip(e).getBoundingClientRect();
+              const over = Math.max(c.left - r.left, c.top - r.top, r.right - c.right, r.bottom - c.bottom);
+              if (over > 3) seen.add(`${kind} at ${t / 1000} s: "${e.textContent!.trim().slice(0, 24)}" is ${over.toFixed(0)} px out`);
+            }
+          }
+          moves.forEach((a) => a.play());
+          return [...seen];
+        }, kind);
+        bad.forEach((b) => found.add(b));
+      }
+      expect([...found]).toEqual([]);
+    });
+  }
+});
+
+test('no menu grows or shrinks while it is scrolled', async ({ page }) => {
+  test.setTimeout(120_000);
+  await bench(page, 390, 745);
+  const found: string[] = [];
+  for (const id of ['nav-map', 'shop-btn', 'nav-skills', 'shelf-btn', 'nav-goals', 'artisan', 'settings-btn', 'upgrade-info-hammer', 'upgrade-info-luck', 'upgrade-info-chisel']) {
+    await page.evaluate((k) => document.querySelector<HTMLElement>(`[data-testid="${k}"]`)!.click(), id);
+    await page.waitForTimeout(700);
+    const bad = await page.evaluate(async () => {
+      const out: string[] = [];
+      const wait = (): Promise<void> => new Promise((done) => setTimeout(done, 30));
+      const all = [...document.querySelectorAll<HTMLElement>('.sheet *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight > 60);
+      for (const e of all) {
+        const name = e.className.split(' ')[0];
+        const sideways = /auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollHeight <= e.clientHeight + 1;
+        if (!sideways && e.scrollWidth !== e.clientWidth) out.push(`${name} is ${e.scrollWidth - e.clientWidth} px too wide`);
+        const heights = new Set([e.scrollHeight]);
+        const far = e.scrollHeight - e.clientHeight;
+        const step = Math.max(120, far / 25);
+        for (let y = 0; y < far; y += step) { e.scrollTop = y; await wait(); heights.add(e.scrollHeight); }
+        for (let y = far; y > 0; y -= step) { e.scrollTop = y; await wait(); heights.add(e.scrollHeight); }
+        if (heights.size > 1) out.push(`${name} was ${[...heights].join(', ')} px high`);
+      }
+      return out;
+    });
+    bad.forEach((b) => found.push(`${id}: ${b}`));
+    await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="drawer-close"]')!.click());
+    await page.waitForTimeout(300);
+  }
+  expect(found).toEqual([]);
+});
 
 // The tree has to say what there is to spend without a scroll, whatever is learned and whichever stone is picked.
 // These are the heights where it used to slip: small phones, and larger ones while the browser shows its bars.

@@ -31,8 +31,5 @@ export async function fetchRaw(path: string): Promise<Record<string, string>> {
   throw last;
 }
 
-/** The pack as addresses the page can show, name to blob URL. */
-export async function fetchPack(path: string, type: string): Promise<Record<string, string>> {
-  const raw = await fetchRaw(path);
-  return Object.fromEntries(Object.entries(raw).map(([n, data]) => [n, URL.createObjectURL(new Blob([bytesOf(data)], { type }))]));
-}
+/** An address the page can show for one packed file. Unpacking takes time: do it when it is first wanted. */
+export const blobUrl = (base64: string, type: string): string => URL.createObjectURL(new Blob([bytesOf(base64)], { type }));

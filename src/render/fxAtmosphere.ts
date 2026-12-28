@@ -1,6 +1,7 @@
 /**
  * The mood of the workshop: a hot streak warms the edges and lights a glow under the rock;
- * Gold Fever turns the room gold with shafts from the roof. All cached blits, no particles.
+ * Gold Fever sends shafts from the roof through a room that background.ts has turned gold.
+ * All cached blits, no particles.
  */
 import type { Stage } from '../shared/layout';
 import type { Layout } from '../shared/types';
@@ -16,19 +17,16 @@ export function drawMoodBack(
   const beat = calm ? 0.7 : 0.75 + 0.25 * Math.sin(time * (fever > 0.1 ? 5.2 : 3.6));
   ctx.save();
   if (fever > 0.02) {
-    ctx.globalAlpha = 0.22 * fever;
-    ctx.fillStyle = '#7A2500';
-    ctx.fillRect(0, stage.y, layout.width, stage.h);
     ctx.globalCompositeOperation = 'lighter';
     const img = shaftSprite('#FFB52E');
     const len = stage.h * 1.05;
-    // three broad beams: tall rotated blends are the costly part, so no more than that
-    for (let i = 0; i < 3; i++) {
+    // two broad beams: tall rotated blends are the costly part, so no more than that
+    for (let i = 0; i < 2; i++) {
       // hung from above the roof, swinging slowly like stage lights
       const sway = calm ? 0 : Math.sin(time * (0.5 + i * 0.19) + i * 2.1) * 0.18;
       ctx.save();
-      ctx.translate(layout.width * (0.12 + i * 0.38), stage.y - 10);
-      ctx.rotate((i - 1) * -0.24 + sway);
+      ctx.translate(layout.width * (0.16 + i * 0.68), stage.y - 10);
+      ctx.rotate((i ? 0.26 : -0.26) + sway);
       ctx.globalAlpha = fever * (0.2 + 0.12 * (calm ? 1 : Math.sin(time * 2.3 + i * 1.7)));
       ctx.scale(1, -1); // the sprite is narrow at its foot
       ctx.drawImage(img, -r * 0.42, -len, r * 0.84, len);

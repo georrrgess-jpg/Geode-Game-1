@@ -19,8 +19,8 @@ const RULE: Record<RockTrait, string> = {
 };
 
 export interface TraitLabel {
-  /** `stage` is null while something covers the bench. */
-  update(view: RenderView, stage: (() => Stage) | null): void;
+  /** `stage` is null while something covers the bench. `told`: a tip says it for this rock, and one voice is enough. */
+  update(view: RenderView, stage: (() => Stage) | null, told?: boolean): void;
 }
 
 export function createTraitLabel(root: HTMLElement): TraitLabel {
@@ -43,12 +43,12 @@ export function createTraitLabel(root: HTMLElement): TraitLabel {
   };
 
   return {
-    update(view, stage) {
+    update(view, stage, told = false) {
       const own = view.geode.trait;
       const play = own ? null : view.rule?.id ?? null; // a place rule wears the same plate
       const trait = own ?? play;
       const waiting = (view.phase === 'IDLE' || view.phase === 'FEVER') && !view.recutOffer;
-      if (!trait || !stage || !waiting) return hide();
+      if (!trait || !stage || !waiting || (told && own)) return hide();
       const broken = trait === 'armored' && view.geode.hitsDone > 0;
       const key = `${view.geode.id}|${broken}`;
       if (!node.isConnected) {

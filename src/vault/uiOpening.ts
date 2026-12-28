@@ -13,7 +13,7 @@ import { skinById, SKINS } from './catalog';
 import { cosmosAssets, createCosmos, silhouette, type Cosmos, type Shape } from './cosmos';
 import { createFx, PRISM } from './fx';
 import { rollRarity, rollSkin } from './model';
-import { STAR_LOOK, starLine, starsOf } from './stars';
+import { maxStars, STAR_LOOK, starLine, starsOf } from './stars';
 import { art, backBitmap, cardBitmap, cardNode, decodeAll, dustImg, img, keyImg, paintSkin, skinPic, starPip, starRow } from './uiArt';
 import { SKIN_RARITIES, SKIN_RARITY, type OpenResult, type SkinDef, type SkinRarity } from './types';
 
@@ -49,14 +49,15 @@ const FIRST_SKIP_MS = 1500;
 const FAST = 4;
 const BRIEF = 1.55;
 
-/** The light in the door's seam, one step a rarity: white, blue, violet, gold, pearl. */
-const SEAM = ['#ffffff', '#52bbff', '#d27bff', '#ffc23d', '#ffd9f2'] as const;
+/** The light in the door's seam, one step a rarity: white, blue, violet, gold, pearl, ember. */
+const SEAM = ['#ffffff', '#52bbff', '#d27bff', '#ffc23d', '#ffd9f2', '#ff4a3d'] as const;
 /** Each step holds its breath a little longer than the last. */
-const HOLD = [0.12, 0.22, 0.34, 0.5, 0.8] as const;
+const HOLD = [0.12, 0.22, 0.34, 0.5, 0.8, 1.1] as const;
 const CRACKS = 'M50 0L46 14 54 25 43 39 57 52 45 66 55 79 48 92 51 130M43 39L22 32 8 40M57 52L78 46 94 55M45 66L24 76 12 72M55 79L74 90 90 86M46 14L30 6M48 92L34 108';
 
 const SOUND: Record<SkinRarity, UiSound> = {
   COMMON: 'skinCommon', RARE: 'skinRare', EPIC: 'skinEpic', LEGENDARY: 'skinLegendary', CELESTIAL: 'skinCelestial',
+  PRIMORDIAL: 'skinCelestial',
 };
 
 const tierOf = (r: SkinRarity): number => SKIN_RARITIES.indexOf(r);
@@ -714,7 +715,7 @@ export function playOpening(host: HTMLElement, ui: UiContext, results: OpenResul
   function tag(find: Find): string {
     return find.duplicate
       ? `<span class="vo-tag is-dup">Copy ${find.copies} ${dustImg()} +${find.dust} dust</span>
-        <span class="vo-stars" data-testid="vault-result-stars">${starRow(starsOf(find.copies - 1))}</span><p class="vo-next">${starLine(find.copies - 1)}</p>`
+        <span class="vo-stars" data-testid="vault-result-stars">${starRow(starsOf(find.skin.id, find.copies - 1), maxStars(find.skin.id))}</span><p class="vo-next">${starLine(find.skin.id, find.copies - 1)}</p>`
       : '<span class="vo-tag is-new">New</span>';
   }
 
@@ -723,9 +724,9 @@ export function playOpening(host: HTMLElement, ui: UiContext, results: OpenResul
     const line = card.querySelector<HTMLElement>('.vo-next');
     const row = card.querySelector<HTMLElement>('.vo-stars');
     if (!line || !row) return;
-    const now = starsOf(find.copies);
-    if (now === starsOf(find.copies - 1)) {
-      line.textContent = starLine(find.copies);
+    const now = starsOf(find.skin.id, find.copies);
+    if (now === starsOf(find.skin.id, find.copies - 1)) {
+      line.textContent = starLine(find.skin.id, find.copies);
       return;
     }
     const pip = row.children[now - 1]!;
@@ -765,7 +766,7 @@ export function playOpening(host: HTMLElement, ui: UiContext, results: OpenResul
     show.color = color;
     clock.speed = clock.speed === FAST && fly ? FAST : pace;
     content.replaceChildren();
-    const card = el('div', `vo-reveal r-${find.rarity.toLowerCase()}${starsOf(find.copies - 1) >= 4 ? ' is-gilded' : ''}`);
+    const card = el('div', `vo-reveal r-${find.rarity.toLowerCase()}${starsOf(find.skin.id, find.copies - 1) >= maxStars(find.skin.id) ? ' is-gilded' : ''}`);
     const pic = el('canvas', 'vo-portrait');
     pic.setAttribute('aria-hidden', 'true');
     const banner = el('p', 'vo-rarity');
@@ -861,7 +862,7 @@ export function playOpening(host: HTMLElement, ui: UiContext, results: OpenResul
       show.arrived = true;
     }
     if (tier < 4) await turnOver();
-    portrait = { canvas: pic, id: find.skin.id, stars: starsOf(find.copies) };
+    portrait = { canvas: pic, id: find.skin.id, stars: starsOf(find.skin.id, find.copies) };
 
     sound.ui(SOUND[find.rarity]);
     card.style.visibility = '';
@@ -959,8 +960,8 @@ export function playOpening(host: HTMLElement, ui: UiContext, results: OpenResul
       const back = el('span', 'vo-back', `${keyImg('vo-back-key')}<i class="vo-rim"></i>${cracks()}`);
       turn.append(cardNode(el('span'), find.skin, false, true), back);
       const label = el('span', `vo-slot-tag${find.duplicate ? '' : ' is-new'}`, find.duplicate ? `${dustImg()}+${find.dust}` : 'New');
-      const star = starsOf(find.copies);
-      const up = star > starsOf(find.copies - 1);
+      const star = starsOf(find.skin.id, find.copies);
+      const up = star > starsOf(find.skin.id, find.copies - 1);
       if (up) turn.appendChild(el('span', 'vo-up', `${starPip(true)}${star}`));
       box.append(turn, label);
       return { box, turn, back, find, up };

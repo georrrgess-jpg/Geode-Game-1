@@ -87,6 +87,9 @@ export const traitIcon = (trait: RockTrait, cls = ''): string => art(`trait-${tr
 
 // ---------- controls ----------
 export const closeIcon = (cls = ''): string => art('close', cls, 5);
+/** The quiet cross of a page header, in the colour of the text around it. */
+export const crossIcon = (cls = ''): string =>
+  svg('<path d="M12 12l24 24M36 12L12 36" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>', cls);
 export const helpIcon = (cls = ''): string => art('help', cls);
 export const infoIcon = (cls = ''): string => art('info', cls);
 export const playIcon = (cls = ''): string => art('play', cls, 2);

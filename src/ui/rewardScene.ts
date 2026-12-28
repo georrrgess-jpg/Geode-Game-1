@@ -115,13 +115,21 @@ function small(name: string): HTMLCanvasElement | null {
 /** One thrown coin or gem: up, down, one dying bounce on the floor, then at rest. */
 function thrown(
   ctx: Ctx, i: number, t: number, x: number, y: number, floor: number, unit: number, spread: number,
+  /** Where it may come to rest: this far to either side of `mid`, `deep` below the floor at most. */
+  bed?: { mid: number; reach: number; deep: number },
 ): void {
   if (t <= 0) return;
   const gravity = unit * 4.2;
-  const vx = (hash(i * 3.1) - 0.5) * spread;
+  let vx = (hash(i * 3.1) - 0.5) * spread;
   const vy = unit * (1.5 + hash(i * 7.7) * 1.5);
-  const rest = floor + (hash(i * 5.3) - 0.35) * unit * 0.16;
+  const rest = bed ? floor + (hash(i * 5.3) * 1.45 - 0.45) * bed.deep : floor + (hash(i * 5.3) - 0.35) * unit * 0.16;
   const hit = (vy + Math.sqrt(vy * vy + 2 * gravity * Math.max(0, rest - y))) / gravity;
+  if (bed) {
+    // it may fly wide, but it comes down on the stand: far throws are drawn in, the farther the more
+    const glide = hit + (0.6 * vy * 0.22) / gravity;
+    const d = (x + vx * glide - bed.mid) / bed.reach;
+    vx = (bed.mid + (bed.reach * d) / Math.cbrt(1 + Math.abs(d) ** 3) - x) / glide;
+  }
   let px = x + vx * Math.min(t, hit);
   let py = y - vy * t + (gravity / 2) * t * t;
   let moving = t;
@@ -162,14 +170,25 @@ export interface ChestShot {
 // where the footing sits inside the chest sprites
 const FOOT = 0.94;
 const MIDDLE = 0.504;
+/** The lid of the open chest leans out to the left: lid and body together have their middle here. */
+const MIDDLE_OPEN = 0.484;
+/** The open chest: its reach to the left of that middle, and its height over the floor. */
+const OPEN_HALF = 0.46;
+const OPEN_HIGH = 0.925;
+/** The hoard rests this far down the stand, coins and all. */
+const PILE = 0.075;
+const PILE_FOOT = 0.155;
+/** Clear air at the edges of the picture. */
+const AIR = 12;
 
 export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot: ChestShot): void {
   const { age, since, calm, grand, light } = shot;
   const open = since >= 0;
-  const size = Math.max(90, Math.min(zone.w * 1.06, zone.h * 1.05, 470));
+  // as large as the open chest can stand in its room, hoard and all, so nothing has to shrink when the lid goes
+  const size = Math.max(90, Math.min((zone.w / 2 - AIR) / OPEN_HALF, (zone.w * 0.88) / 0.872, (zone.h - 8) / (OPEN_HIGH + PILE_FOOT), 470));
   const cx = zone.x + zone.w / 2;
   // centred in its room, footing near the bottom of it
-  const floor = zone.y + zone.h / 2 + size * 0.43;
+  const floor = Math.min(zone.y + zone.h / 2 + size * 0.43, zone.y + zone.h - 8 - size * PILE_FOOT);
   const mouth = floor - size * 0.5;
   const charge = open ? 1 : clamp01(age / CHEST_OPEN);
 
@@ -305,7 +324,7 @@ export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot
   ctx.rotate(tilt);
   ctx.scale(sx, sy);
   const img = sprite(`chest/${frame}`) ?? sprite(open ? 'chest/open' : 'chest/closed');
-  if (img) ctx.drawImage(img, -size * MIDDLE, -size * FOOT, size, size);
+  if (img) ctx.drawImage(img, -size * (open ? MIDDLE + (MIDDLE_OPEN - MIDDLE) * easeOut(since / 0.26) : MIDDLE), -size * FOOT, size, size);
   ctx.restore();
 
   if (!calm) {
@@ -316,10 +335,11 @@ export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot
       floorRing(ctx, cx, floor, size, since - 0.16);
       // the hoard: two throws of coin and gem that pile up round the stand
       const spread = Math.min(w * 1.1, size * 2.6, zone.w * 1.3);
+      const bed = { mid: cx, reach: Math.min(size * 0.5, w / 2 - 8 - size * 0.08), deep: size * PILE };
       const hoard = 34 + grand * 13;
       for (let i = 0; i < hoard; i++) {
         const wave = i < hoard * 0.6 ? 0.04 : 0.3;
-        thrown(ctx, i, since - wave - (i % 8) * 0.018, cx + (hash(i) - 0.5) * size * 0.3, mouth, floor, size, spread);
+        thrown(ctx, i, since - wave - (i % 8) * 0.018, cx + (hash(i) - 0.5) * size * 0.3, mouth, floor, size, spread, bed);
       }
     }
   }

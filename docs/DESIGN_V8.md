@@ -141,16 +141,16 @@ hammer stand and an egg. Coral Lagoon has no Titan: its two Titan ticks are 300 
 | Gems | Jackpots, gem rocks, goals, chests, Titans | hammers, then forging them | top bar |
 | Keys | key meter, Titans, some chests, streaks of 30 | skins | Vault dish and Vault |
 
-**Keys, about 28.5 an hour (85 to 90 today)**
+**Keys, about 28.7 an hour in the simulated player (85 to 90 before)**; accepted 26 to 31 (test)
 | Source | New rule | An hour |
 |---|---|---|
 | Key meter | 1 per 60 rocks (was 25) | 9.0 |
-| Chest | 1 chest in 4, shown on the chest before it opens | 4.0 |
+| Chest | 25 % each and sure on the fourth, so about 1 in 2.7; decided when it starts to fill, shown before it opens | 6.3 |
 | Titans | stage 1: 3, stage 3: 5 | 3.4 |
-| Streak | x10 pays 2 gems, x30 pays 1 key | 3.0 |
-| Dig boss | 1 for the first three a day; floor 10 and deeper always 1 | 2.1 |
+| Streak | x10 pays 2 gems, x30 pays 1 key | 3.7 |
+| Dig boss | 1 for the first three a day; floor 10 and deeper always 1 | 0.8 |
 | Level road | 1 on every even level, printed on the stop | 1.7 |
-| Full shelf 2, daily 1, wanted 2, full Radiant row 3, mole as today | | 4.6 |
+| Full shelf 2, daily 1, wanted 2, full Radiant row 3 (once), mole as before | | 3.2 |
 | Pass | 1, 2, 4 at 5, 10, 20, then 1 every 5 | 0.7 |
 
 **Skins: 68, of which 67 in the vault**
@@ -167,7 +167,8 @@ A skin already owned is drawn once more inside its rarity. Simulated so: all 67 
 with guarantees". Odds on screen are computed from the real table; a rarity whose pool is still empty is skipped and not shown.
 **Forging.** Nine special hammers, three steps at 1,000, 2,500 and 5,000 gems: each a visible part and +1 % coins while held. The road gives an owned hammer's next
 forge step and 100 gems instead of a refund. **Fortune** gains ten star levels after 31, each +2 % relative Mythic chance (test).
-**Goals:** three at a time, targets and gems 2.5 times as large, collected by themselves in 700 ms. **Pass:** 300 points a level, no countdown on the front,
+**Goals:** three at a time. Targets start at 1.9 to 2.7 times the old ones, gems at 2.75 times, coins at 1.6 to 1.8 times, and grow more slowly: a flat 2.5 broke the pacing windows. They pay by
+themselves; one toast names goal and prize once the rock lies still, and the purse counts up then. Only the lesson has a Claim button. **Pass:** 300 points a level, no countdown on the front,
 unclaimed prizes are paid at the end of the season.
 
 ## 7. Breaking a rock
@@ -204,7 +205,7 @@ of flames: go on from the phase reached. Finisher: hold, let go in the green; a 
 Prizes: stage 1 three keys and coins worth 6 minutes; stage 2 gems 40 + 10 x place and +5 % coins; stage 3 five keys, +5 % coins, trophy, a place egg. Three stars a fight, 10 gems
 each, once. Old medals stay won. One restless Titan a day pays 3 minutes of coins.
 
-**One Titan, one shape of data** (`src/titan/bodyTypes.ts`, written by `registry` in B0; nobody changes it later)
+**One Titan, one shape of data** (`src/titan/bodyTypes.ts`, built in B0; nobody changes it later)
 ```ts
 export type DuelPose = 'idleA'|'idleB'|'windL'|'windR'|'hitL'|'hitR'|'both'|'breath'|'stagger'|'dizzy'|'laugh';        // eleven
 export type Box = readonly [x: number, y: number, w: number, h: number];                                             // in the sheet, px
@@ -223,7 +224,7 @@ export interface TitanBody { id: string; tier: number; sheet: string;           
 Parts, the same names for all eight: `body head crown armUpL armLowL armUpR armLowR plate1..plate6 loose1..loose5`; what a Titan lacks is left out, extra ones get a name of their own.
 Slots filled from `cells`: `eyes` (`eyesOpen eyesHalf eyesAngry eyesHurt eyesDizzy eyesShut`, extra `eyesSly`), `pupils`, `mouth` (`mouthShut mouthTalk mouthRoar mouthO`, extra `mouthBall`), `handL handR`
 (`handL fistL handR fistR`, extra `point`), `blow`, `core` (`coreWhole coreCracked coreOpen`), `plate1..6` when hit (`crack1..crack6`). Props have free names: `stone1..4`, `pillar`, `chunk1..8`, `icicle`, `vent`.
-L and R are the sides **as the player sees them**. A slot is itself an entry in `parts` (parent, joint, z) whose box is its resting cell; `blow` is hidden at rest. A missing cell is skipped, never an error.
+L and R are the sides **as the player sees them**. A slot is itself an entry in `parts` (after its parent; joint, z) whose box is its resting cell; `blow` is hidden at rest. A missing cell is skipped, never an error.
 
 ## 10. Buddies
 17: Common pip, sprocket, mossy, button, flint; Rare golem, lamplighter, barnaby, quill; Epic sprite, automaton, gearwing, frostkit; Legendary emberpup, delver,
@@ -255,7 +256,20 @@ Every blow has snap 2.5 to 6 kHz, body 420 to 1,600 Hz, weight 180 to 240 Hz: at
 | Skin 170 KB (Primordial 320), Titan sheet 400 and arena 160, buddy 200 and hatching 100, hammer sheet 300, scene 600 (Primordial 700) | each, at most |
 
 Art named `<group>/<owner>_<part>.webp` travels as the pack `<group>-<owner>`; await `loadPack` before drawing it. Every pack has a drawn fallback. Names without `_` become
-files of their own or sit in `index.html`: use them only where this file or an order says so.
+files of their own or sit in `index.html`: use them only where this file or an order says so. Exceptions (`packOf` in `vite.art.ts`): `chest`, `gift`, `intro` and the bench hammers (`hammer-bench`) travel as packs whatever their names.
+**Shared seams since B0.** Use these; do not build a second one.
+| For | Use |
+|---|---|
+| Menu page, buttons, states | `page()`, `button()`, `stateLine()`, `meter()` in `src/ui/kit.ts`; `patch()` and `ctx.later()` of a sheet for instant reopening (`drawers.ts`) |
+| Any reward or reveal | `rewardFrame()` in `src/ui/frame.ts`, at most three chips; `debug.forceReveal(kind, { longest })` shows it |
+| A line over the bench | `voice.say()` in `src/ui/voice.ts`; words that slam in: `slam()` in `src/ui/dom.ts` |
+| A picture in the DOM | `spriteImg()`, `spriteHtml()` in `src/ui/art.ts`: they swap the fallback when the pack arrives |
+| Pictures of a screen | `keep(group)`, `release(group)` in `src/render/sprites.ts`; what a break needs: `rehearse()` in `src/render/rehearse.ts` |
+| Badges and counts | `waitingCounts(state)` in `src/game/waiting.ts` |
+| Skins, scenes, buddies, Titans | `src/vault/skins/`, `src/vault/scenes/` (`safeLight()`), `src/buddy/cast.ts` and `draw.ts`, `src/titan/bodies.ts`: one file each, found by itself |
+| Hammers on the stand | `src/ui/hammerStand.ts`, `src/render/hammerSheets.ts`; after any new picture in `geode`, `buddy` or `hammer` run `art/sprite_bounds.py` |
+
+Files that saves, rules or rewards import must not import pictures: the browser tests read them in plain Node. Tests that read CSS use `node:fs`; `?raw` is empty there.
 **One spelling.** Events are kebab-case as today (`'goal-done'`, `'egg-laid'`, `'chapter-prize'`); sound names are camelCase (`eggLand`).
 **Tests move with their screen.** `tests/e2e/geode.spec.ts` holds tests of many screens. The order that rebuilds a screen cuts that screen's blocks out of it into its own spec and changes nothing else there,
 even when the file belongs to somebody else in that batch. The same holds for a line about its screen in `layout-gate.spec.ts`.

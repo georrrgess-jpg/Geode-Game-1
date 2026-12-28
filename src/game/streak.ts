@@ -15,10 +15,10 @@ export type StreakPromise = 'rare' | 'golden';
 
 const LADDER: readonly Step[] = [
   { at: 5, label: '2 gems', rewards: [{ kind: 'gems', amount: 2 }] },
-  { at: 10, label: '1 key', rewards: [{ kind: 'keys', amount: 1 }] },
+  { at: 10, label: '2 gems', rewards: [{ kind: 'gems', amount: 2 }] },
   { at: 15, label: 'Sure Rare', rewards: [], promise: 'rare' },
   { at: 20, label: 'Chest', rewards: [{ kind: 'chest', amount: 1 }] },
-  { at: 30, label: '2 keys', rewards: [{ kind: 'keys', amount: 2 }] },
+  { at: 30, label: '1 key', rewards: [{ kind: 'keys', amount: 1 }] },
   { at: 50, label: 'Golden', rewards: [], promise: 'golden' },
 ];
 

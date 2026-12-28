@@ -368,7 +368,7 @@ async function closeDrawer(page: Page): Promise<void> {
 const SHELF_IDS = ['pedestal', ...Array.from({ length: MAX_TIER }, (_, i) => `shelf-tab-${i + 1}`)];
 const SHOP_IDS = HAMMERS.map((h) => `hammer-card-${h.id}`);
 const MAP_IDS = [...Array.from({ length: MAX_TIER }, (_, i) => `map-node-${i + 1}`), 'prestige-btn'];
-const GOAL_IDS = ['goal-claim-0', 'goal-claim-1', 'goal-claim-2'];
+const GOAL_IDS = ['goal-card-0', 'goal-card-1', 'goal-card-2'];
 const SETTINGS_IDS = ['mute-toggle', 'music-toggle', 'reset-btn'];
 
 /** Every sheet reachable from the resting screen: opener, data-drawer, what it must hold. */
@@ -490,7 +490,7 @@ test('the Level Road pays a reached level once', async ({ page }) => {
   expect(await dbg(page, 'coins')).toBe(coins);
 });
 
-test('a finished goal is claimed from the goals sheet and replaced', async ({ page }) => {
+test('a finished goal pays by itself and is replaced', async ({ page }) => {
   await boot(page, {
     goals: [{ index: 0, tier: 1, progress: goalFor(0, 1).target }, { index: 1, tier: 1, progress: 1 }, { index: 2, tier: 1, progress: 0 }],
     nextGoalIndex: 3,
@@ -498,12 +498,50 @@ test('a finished goal is claimed from the goals sheet and replaced', async ({ pa
   await press(page.getByTestId('goal-pill'));
   await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'goals');
   await page.waitForTimeout(700);
-  await expect(page.getByTestId('goal-claim-1')).toBeDisabled();
-  await press(page.getByTestId('goal-claim-0'));
+  await expect(page.getByTestId('goal-claim-1')).toHaveCount(0);
   await expect.poll(() => dbg(page, 'coins')).toBe(rewardCoins(goalFor(0, 1).rewards[0]!.amount, 1));
   await expect.poll(async () => (await readSave(page)).goals[0]!.index).toBe(3);
-  await expect(page.getByTestId('goal-claim-0')).toBeDisabled();
+  await expect(page.getByTestId('goal-claim-0')).toHaveCount(0);
   await closeDrawer(page);
+});
+
+test('the Power card shows its picture even when the pack comes after the bench', async ({ page }) => {
+  await boot(page, { hammerLevel: 45, luckLevel: 20, chiselLevel: 12, unlockedTier: 6, selectedTier: 6, artisanLevel: 30, totalCracks: 4000 });
+  await page.waitForTimeout(3000);
+  const art = await page.getByTestId('upgrade-info-hammer').evaluate((node) => {
+    const box = node.querySelector('.up-ico')!;
+    return { pictures: box.querySelectorAll('img').length, fallbacks: box.querySelectorAll('svg').length };
+  });
+  expect(art).toEqual({ pictures: 1, fallbacks: 0 });
+});
+
+test('a special rock is explained once, and the strike sends the words away', async ({ page }) => {
+  await boot(page, { totalCracks: 190, hammerLevel: 9, tips: ['vault-intro', 'chest', 'level', 'stars', 'shelf', 'goals'] });
+  await page.evaluate(() => {
+    window.__GEODE_DEBUG__!.forceTrait('studded');
+    const seen = { both: 0, tip: 0, late: 0 };
+    Object.assign(window, { __said: seen });
+    let struck = 0;
+    const shown = (sel: string): boolean => {
+      const n = document.querySelector<HTMLElement>(sel);
+      return !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden' && Number(getComputedStyle(n).opacity) > 0.05;
+    };
+    const look = (now: number): void => {
+      const tip = shown('.tut-card');
+      if (tip) seen.tip++;
+      if (tip && shown('.trait-tag')) seen.both++;
+      if (window.__GEODE_DEBUG__!.phase === 'SPLITTING') struck ||= now;
+      if (struck && now - struck > 400 && tip) seen.late++;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await expect(page.locator('.tut-card')).toContainText('Gem-studded');
+  await page.getByTestId('crack-btn').dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+  await page.waitForTimeout(1500);
+  const said = await page.evaluate(() => (window as unknown as { __said: { both: number; tip: number; late: number } }).__said);
+  expect(said.tip).toBeGreaterThan(0);
+  expect(said).toMatchObject({ both: 0, late: 0 });
 });
 
 test('a ready chest opens into three rewards', async ({ page }) => {
@@ -990,13 +1028,13 @@ test('short and wide: a compact dock, whole tap targets and a nudge clear of CRA
   await page.setViewportSize({ width: 844, height: 390 });
   await boot(page, {
     ...LONG_MENUS,
-    goals: [{ index: 0, tier: 1, progress: goalFor(0, 1).target }, { index: 1, tier: 1, progress: 1 }, { index: 2, tier: 1, progress: 0 }],
-    nextGoalIndex: 3,
+    // goals pay by themselves, so the nudge beside CRACK is the one for the skill points
+    claimedLevels: Array.from({ length: 54 }, (_, n) => n + 2),
   });
   await settle(page);
   await expectMainHud(page, 'short and wide');
   const nudge = page.getByTestId('nudge').locator('b');
-  await expect(nudge).toHaveText('Claim your prize!', { timeout: 20_000 });
+  await expect(nudge).toHaveText('Skill point!', { timeout: 20_000 });
   await page.waitForTimeout(600);
   const word = (await nudge.boundingBox())!;
   const crack = (await page.getByTestId('crack-btn').boundingBox())!;
@@ -1015,9 +1053,9 @@ test('the vault unlocks for a returning player with the welcome keys', async ({ 
   await expect(page.getByTestId('vault-intro')).toBeVisible();
   await press(page.getByTestId('vault-intro-open'));
   await expect(page.getByTestId('vault-screen')).toBeVisible();
-  await expect(page.getByTestId('vault-keys')).toHaveText('3');
-  await expect(page.getByTestId('vault-odds')).toContainText('0.5%');
-  await expect(page.getByTestId('vault-pity')).toContainText('within 200 keys');
+  await expect(page.getByTestId('vault-keys')).toHaveText('1');
+  await expect(page.getByTestId('vault-odds')).toContainText('0.7%');
+  await expect(page.getByTestId('vault-pity')).toContainText('within 150 keys');
 });
 
 test('a key opens a skin that is saved before the show and can be worn', async ({ page }) => {
@@ -1067,7 +1105,7 @@ test('crafting asks before it spends dust, then forges the skin', async ({ page 
   expect((await readSave(page)).vault.dust).toBe(2500);
   await press(page.getByTestId('vault-craft'));
   await press(page.getByTestId('vault-craft-confirm'));
-  expect((await readSave(page)).vault).toMatchObject({ dust: 500, owned: { phoenix: 1 } });
+  expect((await readSave(page)).vault).toMatchObject({ dust: 900, owned: { phoenix: 1 } });
   await expect(page.getByTestId('vault-result-name')).toHaveText('Phoenix Forge', { timeout: 15000 });
   await press(page.getByTestId('vault-done'));
   await expect(page.getByTestId('vault-remove').or(page.getByTestId('vault-wear'))).toBeVisible();

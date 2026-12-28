@@ -44,6 +44,16 @@ describe.each(SEEDS)('the ladder for an average player (seed %i)', (seed) => {
     expect(run.longestLull, 'minutes without an upgrade, level, goal or chest').toBeLessThanOrEqual(5);
   });
 
+  it('pays a steady stream of vault keys: fewer than before version 8', () => {
+    const hours = run.keysByHour.slice(0, 12);
+    const total = (h: Record<string, number>): number => Object.values(h).reduce((a, b) => a + b, 0);
+    const all = hours.reduce((n, h) => n + total(h), 0) / 12;
+    // 28.5 an hour planned, Titans beaten as they wake included
+    expect(all, 'keys an hour over twelve hours').toBeGreaterThanOrEqual(26);
+    expect(all, 'keys an hour over twelve hours').toBeLessThanOrEqual(31);
+    for (const h of hours) expect(total(h)).toBeGreaterThanOrEqual(12);
+  });
+
   it('always has the next upgrade in reach while the places open', () => {
     // the target is 10 minutes for both
     expect(run.brokeByHour11, 'minutes with nothing affordable, first eleven hours').toBeLessThanOrEqual(12);

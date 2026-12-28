@@ -402,7 +402,7 @@
   100% { opacity: 0; scale: 1.13 1.32; }
 }
 .intro.is-smashing .intro-ui > * { transition: opacity 0.12s, transform 0.18s ease-in; opacity: 0; transform: translateY(26px); }
-/* light out of the breaking stone, painted once and blown up over the screen */
+/* light out of the breaking stone, painted once and blown up over the screen. Never more than a third: the stone parts, the bench shows */
 .intro-flood {
   position: absolute;
   width: 100px;
@@ -415,14 +415,15 @@
 }
 .intro.is-struck .intro-flood { animation: intro-flood 0.2s cubic-bezier(0.5, 0, 0.9, 0.5) forwards; }
 @keyframes intro-flood {
-  0% { opacity: 0.35; transform: scale(0.6); }
-  100% { opacity: 0.96; transform: scale(26); }
+  0% { opacity: 0.3; transform: scale(0.6); }
+  45% { opacity: 0.35; }
+  100% { opacity: 0.12; transform: scale(22); }
 }
 .intro.is-through {
   opacity: 0;
   transform: scale(1.35);
   pointer-events: none;
-  transition: opacity 0.22s ease-in, transform 0.24s ease-in;
+  transition: opacity 0.24s linear, transform 0.24s ease-in;
 }
 
 /* ---------- entrances and exit ---------- */

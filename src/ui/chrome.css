@@ -612,16 +612,16 @@
   padding: 3px 14px 3px 6px;
   border-radius: 20px;
   background: linear-gradient(180deg, #17968c, #06393f);
-  box-shadow: inset 0 0 0 1.5px var(--brass-hi), 0 0 0 1.5px var(--ink), 0 0 0 3px var(--brass-mid), 0 0 0 4.5px var(--ink), 0 4px 8px 3px rgba(20, 6, 0, 0.45);
+  box-shadow: 0 0 0 2px var(--brass-mid), 0 4px 0 1px var(--line);
   color: var(--cream);
-  animation: toast-in 0.4s var(--spring) both;
+  animation: toast-in 0.24s var(--ease-land) both;
 }
 /* the place plate, a rock's name and a tip chip step out of the band meanwhile */
 #shell[data-toast] .trait-tag,
 #shell[data-toast] .tut-card.is-chip { visibility: hidden; }
 #shell[data-toast] #hud .banner { opacity: 0; pointer-events: none; animation: none; }
 #shell[data-news] .toast { visibility: hidden; }
-.toast.leaving { animation: toast-out 0.2s ease-in both; }
+.toast.leaving { animation: toast-out var(--leave, 0.2s) ease-in both; }
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(14px) scale(0.7); }
 }
@@ -630,8 +630,11 @@
 }
 .toast-art, .toast-ico { flex: none; width: 30px; height: 30px; }
 .toast-body { display: flex; flex-direction: column; min-width: 0; text-align: left; }
-.toast-body small { font-size: 11px; line-height: 1.1; letter-spacing: 0.01em; text-transform: uppercase; color: #ffd98a; }
+.toast-body small { font-size: 11px; line-height: 1.1; color: #ffd98a; }
 .toast-body b { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.6cqw, 13.5px); line-height: 1.1; white-space: nowrap; }
+.toast-prize { display: inline-flex; align-items: center; gap: 3px; }
+.toast-prize + .toast-prize { margin-left: 8px; }
+.toast-prize > * { width: 17px; height: 17px; }
 .toast-milestone, .toast-goal, .toast-level, .toast-chest, .toast-claim { background: linear-gradient(180deg, #fff08a, #ff9d0b); color: var(--ink); }
 .toast-milestone small, .toast-goal small, .toast-level small, .toast-chest small, .toast-claim small { color: #7a3d00; }
 .toast-boost { background: linear-gradient(180deg, #1b61ac, #123a86); }
@@ -961,10 +964,12 @@
   text-align: center;
 }
 .upcard.is-max .up-pips i.on { background: linear-gradient(180deg, #fff6c0, #ffb51f); }
-#hud .upcard.is-max .up-buy { background: linear-gradient(180deg, #5c3416, #3a1e0a); box-shadow: inset 0 0 0 1.5px var(--brass-hi), 0 0 0 1.5px var(--ink), 0 3px 0 1.5px #2e160b; color: #ffe27a; }
+/* nothing left to buy: a state, so it loses the shape of a button */
+#hud .upcard.is-max .up-buy { background: none; box-shadow: none; color: #a8f5c6; text-shadow: var(--outline-sm); }
 .upcard.is-max .up-fill { display: none; }
 .up-maxed { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
-.up-maxed b { font-size: 16px; letter-spacing: 0.06em; }
+.up-maxed b { display: flex; align-items: center; gap: 4px; font-size: 16px; }
+.up-maxed .ico { width: 18px; height: 18px; }
 .up-maxed small { font-family: 'Nunito', sans-serif; font-size: 11px; font-weight: 900; color: var(--cream); }
 .upcard.just-maxed .up-seal { animation: seal-slam 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
 @keyframes seal-slam {

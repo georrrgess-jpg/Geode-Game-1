@@ -152,7 +152,7 @@ describe('which rocks have a pattern', () => {
 describe('the three cuts', () => {
   const TURN = Math.PI * 2;
   const offer = (): { h: Harness; value: number } => {
-    const h = setup({}, 0.01);
+    const h = setup({ freeCut: false }, 0.01); // the free first miss of a save is tested in engine.test.ts
     crack(h, 'GOOD');
     h.until(() => h.of('recut-offer').length === 1, 2);
     return { h, value: h.of('recut-offer')[0]!.value };

@@ -500,7 +500,8 @@ describe('the dig in the engine', () => {
     expect(h.engine.state().ownedHammers).toContain('drill');
     expect(h.of('buy-hammer')).toHaveLength(1);
     expect(h.of('vault-keys').filter((e) => e.source === 'boss')).toHaveLength(1);
-    expect(h.engine.state().vault.keys).toBeGreaterThanOrEqual(keys + 2);
+    expect(h.engine.state().vault.keys).toBe(keys + 1);
+    expect(h.engine.state().dig.run!.bossKeys).toBe(1);
     const run = h.engine.state().dig.run as DigRun;
     h.reload();
     expect(h.engine.state().dig.run).toEqual(run);
@@ -522,6 +523,46 @@ describe('the dig in the engine', () => {
   it('never sells a dig hammer for gems', () => {
     const h = setup({ gems: 100_000 });
     expect(h.engine.purchaseSpecialHammer('starfall')).toBe(false);
+  });
+
+  it('starts at floor 6 after three wins on floor 5, through the engine too', () => {
+    const h = setup({ totalCracks: 200 });
+    const dig = h.engine.dig;
+    (h.engine.state().dig as DigSave).lanterns = 5;
+    for (let win = 1; win <= 3; win++) {
+      expect(dig.view().carts).toEqual([]);
+      expect(dig.start(6)).toBe(false);
+      expect(dig.start()).toBe(true);
+      clearTo(dig, 5);
+      expect(h.engine.state().dig.fiveWins).toBe(win);
+      dig.bank();
+    }
+    expect(dig.view().carts).toEqual([6]);
+    expect(dig.start(6)).toBe(true);
+    expect(dig.view().save.run!.floor).toBe(6);
+    // whoever had the stop before version 8 keeps it
+    expect(sanitizeDig({ bestFloor: 5 }).fiveWins).toBe(3);
+    expect(sanitizeDig({ bestFloor: 4 }).fiveWins).toBe(0);
+  });
+
+  it('pays no more for a dig from floor 6 than for one from the top', () => {
+    const pay = (from: number): { coins: number; gems: number } => {
+      let coins = 0;
+      let gems = 0;
+      const n = 250;
+      for (let i = 1; i <= n; i++) {
+        let s = i;
+        const { h, dig } = make({ bestFloor: 5, fiveWins: 3, milestones: D.MILESTONES.map((m) => m.floor), gear: { ...defaultDig().gear, picks: 3, rope: 2 } }, 100, i * 131);
+        expect(dig.start(from)).toBe(true);
+        while (botStep(dig, { rng: () => (s = (s * 48271) % 2147483647) / 2147483647 }) !== null);
+        coins += h.coins / WORTH / n;
+        gems += h.gems / n;
+      }
+      return { coins, gems };
+    };
+    const [top, cart] = [pay(1), pay(6)];
+    expect(cart.coins).toBeLessThanOrEqual(top.coins * 1.1);
+    expect(cart.gems).toBeLessThanOrEqual(top.gems * 1.1);
   });
 
   it('forgets the dig when the save is reset', () => {

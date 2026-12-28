@@ -466,12 +466,8 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
 
 // ---------- new geode ----------
 
-const TRAIT_NEWS: Record<RockTrait, { text: string; tone: Tone; color: string; rule: string }> = {
-  studded: { text: 'GEM ROCK!', tone: 'perfect', color: GEM_TEAL, rule: 'Good hit drops gems' },
-  volatile: { text: 'VOLATILE!', tone: 'fever', color: '#FF6A1F', rule: 'Faster, pays x3' },
-  armored: { text: 'ARMORED!', tone: 'miss', color: STEEL, rule: 'Two hits, pays x2.5' },
-  twin: { text: 'TWIN ROCK!', tone: 'rare', color: '#5CC8FF', rule: 'Two crystals inside' },
-};
+/** The light a special rock lands in. What it is, its plate says (tutorial/traitLabel.ts): once is enough. */
+const TRAIT_LIGHT: Record<RockTrait, string> = { studded: GEM_TEAL, volatile: '#FF6A1F', armored: STEEL, twin: '#5CC8FF' };
 
 /** The new rock has landed: say what it is. quiet keeps only the effects (buddy at work). */
 export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
@@ -479,12 +475,12 @@ export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
   const { x, y, r } = stage.geode;
   const delay = SPAWN_TIME * 0.55;
   const rarity = g.rarity === 'COMMON' ? null : g.rarity;
-  const trait = g.trait ? TRAIT_NEWS[g.trait] : null;
+  const trait = g.trait ? TRAIT_LIGHT[g.trait] : null;
   if (!rarity && !g.isGolden && !g.isMega && !trait) return;
   if (trait) {
-    vfx.ring(x, y, r * 1.55, trait.color, 0.55, delay + 0.05);
-    vfx.emit('shock', x, stage.benchY, { size: r * 2, life: 0.55, color: trait.color, delay });
-    twinkles(s, x, y, r * 1.25, 9, trait.color, 0.6);
+    vfx.ring(x, y, r * 1.55, trait, 0.55, delay + 0.05);
+    vfx.emit('shock', x, stage.benchY, { size: r * 2, life: 0.55, color: trait, delay });
+    twinkles(s, x, y, r * 1.25, 9, trait, 0.6);
     s.shake(3);
   }
 
@@ -518,7 +514,8 @@ export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
     s.shake(9);
     s.cheer(); // the buddies jump as it lands
   }
-  if (quiet && !g.isGolden && !trait) return;
+  // the stone itself says how rare it is, and a plate names its trait: only the great ones are called out
+  if (!g.isGolden && (quiet || !g.isMega)) return;
 
   let text: string;
   let tone: Tone;
@@ -529,18 +526,11 @@ export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
     tone = 'gold';
     size = 44;
     sub = `${GOLDEN_MULT}x coins`;
-  } else if (g.isMega) {
+  } else {
     text = 'MEGA GEODE!';
     tone = 'fever';
     size = 36;
     sub = rarity ? `${rarity}  \u00B7  ${g.hitsNeeded} hits` : `${g.hitsNeeded} hits`;
-  } else {
-    // the stone itself says how rare it is: the word waits for the break
-    if (!trait) return;
-    text = trait.text;
-    tone = trait.tone;
-    size = 36;
-    sub = trait.rule;
   }
   vfx.headline.show({ text, tone, size: textSize(s, size), sub, delay, prio: P_SPAWN, life: 1 });
 }

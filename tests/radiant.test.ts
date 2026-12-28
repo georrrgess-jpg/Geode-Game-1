@@ -27,6 +27,7 @@ const own = (state: SaveState, ...tiers: number[]): void => {
 };
 
 describe('Radiant crystals', () => {
+  let lone = '';
   const crystalOf = (rarity: Rarity) => CRYSTALS.find((c) => c.tier === 2 && c.rarity === rarity)!;
 
   it('comes by the rarity of the crystal and by the first blow', () => {
@@ -86,9 +87,11 @@ describe('Radiant crystals', () => {
     expect(radiantInfo(state).rows[1]).toEqual({ found: 6, full: true });
   });
 
-  it('a Radiant find gives a key the first time and never asks to sell or cut', () => {
+  it.each([false, true])('a Radiant find never asks to sell or cut, and pays keys only for a full row (%s)', (last) => {
     const { engine, events, state } = game();
     own(state, 1);
+    // the same dice find the same crystal both times: here it is the last one missing
+    if (last) state.radiant = Object.fromEntries(getTier(1).crystalIds.filter((id) => id !== lone).map((id) => [id, 1]));
     const debug = { crack: 0 };
     // the guarantee makes the next find one
     state.radiantDry = RADIANT_SURE_AT;
@@ -99,9 +102,25 @@ describe('Radiant crystals', () => {
     const at = events.findIndex((e) => e.type === 'radiant');
     expect(at).toBeGreaterThan(-1);
     expect(events[at]).toMatchObject({ isNew: true });
-    expect(events.slice(at).filter((e) => e.type === 'vault-keys' && e.source === 'radiant')).toHaveLength(1);
+    lone = (events[at] as Extract<GameEvent, { type: 'radiant' }>).crystalId;
+    expect(events.slice(at).filter((e) => e.type === 'vault-keys' && e.source === 'radiant')).toEqual(
+      last ? [expect.objectContaining({ amount: 3 })] : [],
+    );
     expect(events.slice(at).some((e) => e.type === 'recut-offer')).toBe(false);
     expect(state.radiantDry).toBe(0);
+  });
+
+  it('pays a row that was full before version 8 once, on loading', () => {
+    const radiant = Object.fromEntries(getTier(1).crystalIds.map((id) => [id, 1]));
+    const { engine, events, storage } = game({ version: 2, tutorial: 99, discovered: radiant, radiant, vault: { gifted: true } });
+    engine.setPaused(false);
+    engine.update(1 / 30);
+    expect(events.filter((e) => e.type === 'vault-keys')).toEqual([{ type: 'vault-keys', amount: 3, source: 'radiant', keys: 3 }]);
+    engine.flush();
+    const again = createEngine({ storage, rng: dice(5), now: () => 1_750_000_000_000 });
+    again.setPaused(false);
+    again.update(1 / 30);
+    expect(again.state().vault.keys).toBe(3);
   });
 
   it('loads an old save without any', () => {
@@ -114,7 +133,8 @@ describe('Radiant crystals', () => {
   it('a row takes the average player about an hour to an hour and a half at one place', () => {
     const took: number[] = [];
     for (const home of [3, 4, 5]) {
-      for (let seed = 1013; seed <= 7091; seed += 1013) {
+      // twice as many players as before version 8: the mean of 21 swung between 55 and 80 with the seeds alone
+      for (const seed of [0, 7].flatMap((off) => Array.from({ length: 7 }, (_, i) => 1013 * (i + 1) + off))) {
         const r = simulate({ hours: 7, seed, home, digs: false, untilRow: home });
         took.push((r.rowAt[home] ?? 420) - r.tierAt[home]!);
       }
@@ -122,7 +142,7 @@ describe('Radiant crystals', () => {
     const mean = took.reduce((n, x) => n + x, 0) / took.length;
     expect(mean, `minutes: ${took.map(Math.round).join(', ')}`).toBeGreaterThanOrEqual(60);
     expect(mean, `minutes: ${took.map(Math.round).join(', ')}`).toBeLessThanOrEqual(100);
-  }, 120_000);
+  }, 240_000);
 });
 
 describe('the local expert', () => {

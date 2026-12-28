@@ -6,7 +6,6 @@
 import './dig.css';
 import { preloadSprites, spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
-import { KEY_REWARD } from '../vault/types';
 import { animate, button, el, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
 import { closeIcon } from '../ui/icons';
 import { BOSS_CELLS, BOSS_HEART, colOf, distance } from './data';
@@ -33,6 +32,8 @@ type Stop = 'camp' | 'floor' | 'relic' | 'over';
 /** The blocks of a dig are struck at most this often. */
 const TAP_GAP = 105;
 const LOW_SWINGS = 5;
+
+const keyWords = (n: number): string => (n > 0 ? `${n} vault ${n === 1 ? 'key' : 'keys'}` : '');
 
 export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () => boolean): DigScreen {
   const { engine, sound } = ui;
@@ -758,12 +759,13 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
         });
         fx.ring(at, s * 3.4, '#ffe08a');
         quake(18);
+        const keys = keyWords(engine.dig.view().save.run?.bossKeys ?? 0);
         fx.word({ x: at.x, y: at.y - s * 1.8 }, 'BOSS DOWN!', 36, '#ffd23f', 0.25, 1.7, 9,
-          `+${KEY_REWARD.boss} vault keys, +${e.swings} swings`);
+          `${keys ? `+${keys}, ` : ''}+${e.swings} swings`);
         fx.sparks(at, '#ffe08a', 40, 720);
         fx.flash(at, s * 3, '#ffd060', 0.8);
         dropPrize(e.gained);
-        say('Boss beaten!', `+${KEY_REWARD.boss} vault keys. Now bank it or go deeper.`, 3600, 'is-found');
+        say('Boss beaten!', `${keys ? `+${keys}. ` : ''}Now bank it or go deeper.`, 3600, 'is-found');
         holdFor(1500);
         break;
       }
@@ -1013,8 +1015,8 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     const box = sheet('is-draft', 'dig-relics');
     box.appendChild(el('h3', 'dg-banner', 'Choose a relic'));
     // a boss floor's draft follows the kill: the keys it paid stay in view (they fly to the vault button on leaving)
-    if (run.boss && run.boss.hp <= 0) {
-      box.appendChild(el('p', 'dg-keys', `<img alt="" src="${spriteUrl('vault/key') ?? ''}"><span>Boss beaten: +${KEY_REWARD.boss} vault keys</span>`, 'dig-keys'));
+    if (run.boss && run.boss.hp <= 0 && run.bossKeys) {
+      box.appendChild(el('p', 'dg-keys', `<img alt="" src="${spriteUrl('vault/key') ?? ''}"><span>Boss beaten: +${keyWords(run.bossKeys)}</span>`, 'dig-keys'));
     }
     let taken = false;
     run.offer.forEach((id, i) => {

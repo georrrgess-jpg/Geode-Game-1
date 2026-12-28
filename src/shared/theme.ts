@@ -9,6 +9,29 @@ export const GEM_DEEP = '#0E9F8E';
 export const EMERALD = '#1FBF75';
 export const EMBER = '#FF7A2F';
 
+/** Version 8 tokens (docs/DESIGN_V8.md, section 2): dark, main, light. The page has the same values in styles.css. */
+export const PALETTE = {
+  walnut: ['#5C2F17', '#9C5A2A', '#D8924A'],
+  brass: ['#A8620C', '#FFC53F', '#FFF0B4'],
+  felt: ['#0A4F52', '#12857D', '#2CC4B0'],
+  go: ['#0E7A3C', '#22B866', '#8CF0B4'],
+  ember: ['#A83A08', '#F5761F', '#FFB46B'],
+} as const;
+export const VELVET = '#2A1710';
+export const RUBY = '#E5324A';
+export const SAPPHIRE = '#2F86F0';
+export const SKY = '#2FB4F0';
+export const FORTUNE = '#1FCB74';
+export const AMETHYST = '#9B4DE0';
+/** Every outline: warm, never blue-black. */
+export const LINE = '#2A130C';
+/** Six sizes of type, in CSS px. */
+export const TYPE = { t11: 11, t13: 13, t16: 16, t20: 20, t26: 26, t38: 38 } as const;
+/** Milliseconds. */
+export const TIME = { press: 80, back: 160, pageIn: 220, pageOut: 160, land: 240, count: 250 } as const;
+export const EASE_PAGE = 'cubic-bezier(.2,.9,.3,1.1)';
+export const EASE_LAND = 'cubic-bezier(.3,1.3,.5,1)';
+
 export const RARITY_COLOR = {
   COMMON: '#C9D3E3',
   RARE: '#4FB6FF',

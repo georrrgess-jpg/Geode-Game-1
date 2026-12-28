@@ -248,7 +248,6 @@
 .uw-buy-btn { flex: none; flex-direction: column; gap: 0; min-width: 148px; }
 #hud .uw-buy-btn { padding: 4px 14px 6px; }
 .uw-buy-btn span { display: flex; align-items: center; gap: 4px; }
-#hud .uw-buy-btn.is-maxed { font-size: 26px; filter: none; opacity: 1; }
 
 @container shell (max-height: 640px) {
   .sheet-body.up-body .scroller { gap: 12px; padding-top: 9px; }

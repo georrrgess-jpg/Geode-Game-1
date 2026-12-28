@@ -555,3 +555,114 @@ def scroll(x, zz, r, turns, mat_, depth=0.0, radius=1.2, phase=0.0, hand=1):
     t = tube(pts, radius, mat_, radii=radii)
     ball(radius * 1.15, mat_, at=pts[-1], detail=3)
     return t
+
+
+# ---------------------------------------------------------------- export
+# One skin at a time: skins/<id>_<part>.webp, the menu's still skins/stills_<id>.webp, and the
+# measures as src/vault/skins/<id>.meta.ts. The skin's own code, <id>.ts, is written by hand and
+# never touched here.
+SKINS_OUT = os.path.join(rig.ASSETS, 'skins')
+META_DIR = os.path.join(rig.ROOT, 'src', 'vault', 'skins')
+STILL_PX = 320
+PART_PX = 512       # the longest side a part may have; 640 for two parts of a Primordial
+
+
+def _side(img):
+    """Pixels per design unit: a render of any size shows the same SPAN x SPAN frame."""
+    if img.width != img.height:
+        raise ValueError(f'a part must be rendered on the square frame, not {img.size}')
+    return img.width / SPAN
+
+
+def _bbox(img):
+    box_ = img.getchannel('A').point(lambda v: 255 if v > 5 else 0).getbbox()
+    if not box_:
+        raise ValueError('an empty part')
+    x0, y0, x1, y1 = box_
+    return max(0, x0 - 1), max(0, y0 - 1), min(img.width, x1 + 1), min(img.height, y1 + 1)
+
+
+def keylined(img, bloom=0.0):
+    """The raw render with its baked glow and the warm keyline every skin has."""
+    from PIL import Image, ImageFilter
+    if bloom:
+        img = L.bloom(img, bloom, radius=0.015, threshold=196)
+    grown = img.getchannel('A').point(lambda v: 255 if v > 150 else 0)
+    grown = grown.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.7)).point(lambda v: int(v * 0.92))
+    base = Image.new('RGBA', img.size, (42, 19, 12, 0))
+    base.putalpha(grown)
+    base.alpha_composite(img)
+    return base
+
+
+def _save(img, path, quality):
+    img.save(path, 'WEBP', quality=quality, alpha_quality=88, method=6)
+    return os.path.getsize(path)
+
+
+def export(skin, parts, still=None, loose=(), quality=80, face=None, part_px=None, out=SKINS_OUT, meta_dir=META_DIR):
+    """Write a skin's pictures and measures; returns the measures.
+
+    parts     {name: finished RGBA render on the full square frame}, the solid ones called 'head' or 'body'
+    still     the whole skin as RGBA on the same frame; by default the parts that are not loose, in order
+    loose     names of parts modelled about the middle of the frame, which the game places itself
+    face      how far the striking face reaches left of the head centre; measured on the head when left out
+    part_px   {name: longest side} for parts that may be larger or should be smaller than PART_PX
+    """
+    from PIL import Image
+    os.makedirs(out, exist_ok=True)
+    os.makedirs(meta_dir, exist_ok=True)
+    meta = {'parts': {}}
+    main = parts.get('head') or parts['body']
+    k = _side(main)
+    if face is None:
+        # the widest solid point to the left, in the band where the hammer strikes
+        top, low = (int((y - CY + SPAN / 2) * k) for y in (-92, -68))
+        hit = main.getchannel('A').point(lambda v: 255 if v > 170 else 0).crop((0, top, main.width // 2, low)).getbbox()
+        face = SPAN / 2 - hit[0] / k if hit else 46
+    meta['face'] = round(face, 1)
+    total = 0
+    for part, img in parts.items():
+        k = _side(img)
+        x0, y0, x1, y1 = box_ = _bbox(img)
+        if min(x0, y0) <= 0 or x1 >= img.width or y1 >= img.height:
+            print('CUT', skin, part, 'reaches the edge of its render', flush=True)
+        middle = 0 if part in loose else CY
+        meta['parts'][part] = [round(x0 / k - SPAN / 2, 2), round(y0 / k - SPAN / 2 + middle, 2),
+                               round((x1 - x0) / k, 2), round((y1 - y0) / k, 2)]
+        crop = img.crop(box_)
+        most = (part_px or {}).get(part, PART_PX)
+        if max(crop.size) > most:
+            s = most / max(crop.size)
+            crop = crop.resize((round(crop.width * s), round(crop.height * s)), Image.LANCZOS)
+        total += _save(crop, os.path.join(out, f'{skin}_{part}.webp'), quality)
+    if still is None:
+        still = Image.new('RGBA', main.size, (0, 0, 0, 0))
+        for part, img in parts.items():
+            if part not in loose:
+                still.alpha_composite(img.resize(main.size, Image.LANCZOS) if img.size != main.size else img)
+    k = _side(still)
+    x0, y0, x1, y1 = box_ = _bbox(still)
+    meta['view'] = [round((x0 + x1) / 2 / k - SPAN / 2, 1), round((y0 + y1) / 2 / k + CY - SPAN / 2, 1),
+                    round(max(x1 - x0, y1 - y0) / k, 1)]
+    # the still: 5.5 % free on every side, 8 % below
+    crop = still.crop(box_)
+    s = min(0.89 * STILL_PX / crop.width, 0.865 * STILL_PX / crop.height)
+    crop = crop.resize((max(1, round(crop.width * s)), max(1, round(crop.height * s))), Image.LANCZOS)
+    square = Image.new('RGBA', (STILL_PX, STILL_PX), (0, 0, 0, 0))
+    square.paste(crop, ((STILL_PX - crop.width) // 2, round(0.055 * STILL_PX + (0.865 * STILL_PX - crop.height) / 2)))
+    shown = _save(square, os.path.join(out, f'stills_{skin}.webp'), quality)
+    write_meta(skin, meta, meta_dir)
+    print('SIZE', skin, 'parts', total, 'still', shown, 'face', meta['face'], flush=True)
+    return meta
+
+
+def write_meta(skin, meta, meta_dir=META_DIR):
+    """src/vault/skins/<id>.meta.ts, which src/vault/skins/_kit.ts finds by itself."""
+    lines = ['// Written by art/skins_lib.py: where each rendered part sits, in hammer design units.',
+             "import type { SkinMeta } from './_kit';", '', 'export default {',
+             f"  face: {meta['face']}, view: {list(meta['view'])},", '  parts: {']
+    lines += [f'    {part}: {list(box_)},' for part, box_ in meta['parts'].items()]
+    lines += ['  },', '} satisfies SkinMeta;']
+    with open(os.path.join(meta_dir, f'{skin}.meta.ts'), 'w') as f:
+        f.write('\n'.join(lines) + '\n')

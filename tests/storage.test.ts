@@ -33,7 +33,7 @@ const rich = (): SaveState => ({
   discovered: { 'chalk-quartz': 3, 'dawn-star': 1 }, shelfClaimed: [1], ownedHammers: ['magnet', 'cosmic'],
   equippedHammer: 'cosmic', totalShards: 2, totalCracks: 37, rockCount: 38, feverCharge: 7,
   muted: true, music: false, claimedLevels: [2, 3, 5], nextGoalIndex: 6,
-  goals: [{ index: 3, tier: 4, progress: 1 }, { index: 4, tier: 4, progress: 3 }, { index: 5, tier: 2, progress: 0 }],
+  goals: [{ index: 3, tier: 4, progress: 1, target: 7 }, { index: 4, tier: 4, progress: 3, target: 7 }, { index: 5, tier: 2, progress: 0, target: 40 }] as PinnedGoal[],
   chestCharge: 11, chestsReady: 2, boostCracks: 14, dailyLast: '2025-06-14', dailyCount: 9, tutorial: 3,
   tips: ['recut', 'fever'], musicVol: 0.25, sfxVol: 0, haptics: false,
 });
@@ -183,8 +183,9 @@ describe('v2 fields', () => {
       NOW,
     );
     expect(s.goals.map((g) => g.index)).toEqual([7, 1, 2]);
-    expect(s.goals[0]).toEqual({ index: 7, tier: MAX_TIER, progress: goalFor(7, MAX_TIER).target });
-    expect(s.goals[1]).toEqual({ index: 1, tier: 1, progress: 0 });
+    const before = targetBeforeV7(7, 1);
+    expect(s.goals[0]).toEqual({ index: 7, tier: MAX_TIER, progress: before, target: before });
+    expect(s.goals[1]).toEqual({ index: 1, tier: 1, progress: 0, target: 3 });
     expect(s.nextGoalIndex).toBe(8);
     expect(sanitizeSave({ goals: 'none' }, NOW).goals).toEqual([]);
   });
@@ -203,13 +204,37 @@ describe('v2 fields', () => {
     expect(engine.goals().map((g) => [g.def.title, g.done])).toEqual([
       ['Earn 3,000,000 coins', true], ['Hit 8 Jackpots', true], ['Hit 8 Jackpots', false],
     ]);
-    expect(engine.claimGoal(1)).not.toBeNull();
+    // out of the lesson nobody has to claim: both are paid as the game begins, and the unfinished one stays
+    const gems = engine.state().gems;
+    engine.setPaused(false);
+    engine.update(1 / 30);
+    expect(engine.state().gems).toBeGreaterThan(gems);
+    expect(engine.goals()[2]).toMatchObject({ progress: 7, def: { title: 'Hit 8 Jackpots' } });
+    expect(engine.goals().some((g) => g.done)).toBe(false);
     // every finished goal of the first twenty laps, at any place
     for (let index = 0; index < 243; index++) {
       const progress = targetBeforeV7(index, worth);
       const [goal] = sanitizeSave({ goals: [{ index, tier: 3, progress, worth }] }, NOW).goals as PinnedGoal[];
       expect(goal!.progress, `goal ${index}`).toBeGreaterThanOrEqual(goalFor(index, 3, worth, worth, goal!.target).target);
     }
+  });
+
+  it('keeps the smaller target of a goal from version 7 for good, and a new one its own', () => {
+    let save = sanitizeSave({ goals: [{ index: 3, tier: 3, progress: 2 }, { index: 15, tier: 3, progress: 4, target: 5 }, { index: 7, tier: 3, progress: 1, target: 5 }] }, NOW);
+    for (let i = 0; i < 3; i++) save = sanitizeSave(JSON.parse(JSON.stringify(save)), NOW);
+    expect(save.goals).toEqual([
+      { index: 3, tier: 3, progress: 2, target: 3 }, { index: 15, tier: 3, progress: 4, target: 5 }, { index: 7, tier: 3, progress: 1, target: 5 },
+    ]);
+  });
+
+  it('gives every chest earned before version 8 the key it was promised, and one free cut to who never cut', () => {
+    const old = sanitizeSave({ chestsReady: 3, chestCharge: 20 }, NOW);
+    expect(old).toMatchObject({ chestsReady: 3, chestKeys: 3, chestKey: true, chestDry: 0, freeCut: true, fortuneStar: 0 });
+    expect(sanitizeSave({ chestsReady: 0, chestCharge: 0 }, NOW)).toMatchObject({ chestKeys: 0, chestKey: false });
+    expect(sanitizeSave({ records: { bestRecut: 900 } }, NOW).freeCut).toBe(false);
+    expect(sanitizeSave({ discovered: { 'dawn-star': 1 } }, NOW).freeCut).toBe(false);
+    expect(sanitizeSave({ chestsReady: 1, chestKeys: 9, chestKey: 'x', chestDry: 9, freeCut: 'yes', fortuneStar: 99 }, NOW))
+      .toMatchObject({ chestKeys: 1, chestKey: false, chestDry: 3, freeCut: false, fortuneStar: 10 });
   });
 
   it('bounds the chest, boost and daily fields', () => {

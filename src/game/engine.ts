@@ -16,7 +16,8 @@ import { createPass } from '../pass/model';
 import type { PassController } from '../pass/types';
 import { createVault } from '../vault/model';
 import { skinById } from '../vault/catalog';
-import { DUPLICATE_DUST, KEY_REWARD, type KeySource, type VaultController } from '../vault/types';
+import { setStarFloor } from '../vault/stars';
+import { DUPLICATE_DUST, type KeySource, type VaultController } from '../vault/types';
 import { TITAN_FIST, TITAN_WAKE, titanFor, TITANS } from '../titan/data';
 import { createTitans } from '../titan/model';
 import type { TitanMedal } from '../titan/types';
@@ -25,7 +26,7 @@ import {
 } from '../data/rewards';
 import { MAX_AMOUNT, MAX_BOOST, MAX_CHESTS, MAX_LEVEL } from '../save/storage';
 import type {
-  ActiveGeode, BreakStyle, CrackResult, CrystalDef, DailyInfo, Engine, EngineDeps, EquippedHammer, GameEvent, GamePhase,
+  ActiveGeode, BreakStyle, CrackResult, CrystalDef, DailyInfo, Engine, EngineDeps, EquippedHammer, FortuneStars, GameEvent, GamePhase,
   GoalType, HitGrade, MasteryInfo, MegaSpot, PrestigeInfo, Rarity, RecutStage, RenderView, Reward, RockTrait, SaveState,
   SkillId, SkillsInfo, SkillView, UpgradeKind, UpgradeLimit, Zones,
 } from '../shared/types';
@@ -76,11 +77,14 @@ const PLAIN = {
 /** A last daily claim dated further ahead than this means the device clock was wrong then. */
 const CLOCK_SLACK_MS = 2 * 86_400_000;
 
+type PayoutSource = Extract<GameEvent, { type: 'payout' }>['source'];
+/** What a key prize is called when it comes with something else. */
+const KEYS_FROM: Partial<Record<PayoutSource, KeySource>> = { titan: 'titan', critter: 'critter', level: 'road', pass: 'pass', chest: 'chest', daily: 'daily' };
+
 const LEVEL_KEY = { hammer: 'hammerLevel', luck: 'luckLevel', chisel: 'chiselLevel' } as const;
 const REWARD_UPGRADE = { power: 'hammer', fortune: 'luck', buddy: 'chisel' } as const;
 
 type Mode = 'ready' | 'swing' | 'split' | 'recut';
-type PayoutSource = Extract<GameEvent, { type: 'payout' }>['source'];
 
 const RARITY_RANK: Record<Rarity, number> = { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 };
 
@@ -112,6 +116,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let locked: number | null = null;
   let recover = 0; // Mega-Geode pause between hits
   const swing = { t: 0, grade: 'GOOD' as HitGrade, fever: false };
+  let goalsDue = true; // a finished goal waits to be paid; asked once on loading too
   let xpCarry = 0; // the fraction of an XP point Scholar has earned so far
   let split: { t: number; result: CrackResult; duration: number } | null = null;
   let offer: { value: number; timeLeft: number; duration: number } | null = null;
@@ -123,7 +128,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let cutBest = 0; // the best re-cut before this one
   let banking = 0; // seconds left of showing off a banked find
   const cutStage: RecutStage = {
-    cut: 1, maxCuts: B.RECUT_STEPS.length, win: 0, lose: 0, value: 0, made: 0, canBank: false, banked: false, best: 0,
+    cut: 1, maxCuts: B.RECUT_STEPS.length, win: 0, lose: 0, value: 0, made: 0, canBank: false, banked: false, best: 0, free: false,
   };
   let lastGrade: HitGrade | null = null;
   let hitAge: number | null = null;
@@ -222,6 +227,7 @@ export function createEngine(deps: EngineDeps): Engine {
       globalMult: globalMult(), best: bestPlace(),
     });
   setWorthSource(worthAt);
+  setStarFloor(() => state.vault.starFloor);
 
   const feverNeed = (): number => (state.equippedHammer === 'fever' ? B.FEVER_EVERY_CRUSHER : B.FEVER_EVERY);
 
@@ -304,6 +310,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** Bring the view up to date, then deliver queued events in order. */
   function commit(): void {
+    if (goalsDue && booted && !inTutorial()) settleGoals();
     sync();
     if (dispatching) return;
     dispatching = true;
@@ -394,8 +401,54 @@ export function createEngine(deps: EngineDeps): Engine {
       if (next === goal.progress) return;
       goal.progress = next;
       emit({ type: 'goal-progress', slot });
-      if (next >= def.target) emit({ type: 'goal-done', slot });
+      if (next < def.target) return;
+      // the lesson shows how a prize is taken; after it goals pay by themselves
+      if (inTutorial()) emit({ type: 'goal-done', slot });
+      goalsDue = true;
     });
+  }
+
+  function payGoal(slot: number): Reward[] {
+    const { rewards } = goalDef(state.goals[slot]!);
+    state.goals[slot] = newGoal();
+    return grant(rewards, 'goal', (list) => ({ type: 'goal-claimed', slot, rewards: list }));
+  }
+
+  /** Pay every finished goal and put the next ones up. Runs once the blow or purchase that finished them is over. */
+  function settleGoals(): void {
+    goalsDue = false;
+    let any = false;
+    state.goals.forEach((goal, slot) => {
+      if (goal.progress < goalDef(goal).target) return;
+      any = true;
+      emit({ type: 'goal-done', slot, auto: true });
+      payGoal(slot);
+    });
+    if (any) save();
+  }
+
+  // ---------------------------------------------------------------- chests and their keys
+
+  /** Whether the next chest holds a key. Decided before it fills, so a reload cannot change it and the screen can show it. */
+  function drawChestKey(salt = 0): boolean {
+    const yes = state.chestDry >= B.CHEST_KEY_SURE - 1 ||
+      rockDice(geode.seed ^ Math.imul(state.totalCracks * 8 + salt + 1, 0x9e3779b1)) < B.CHEST_KEY_CHANCE;
+    state.chestDry = yes ? 0 : state.chestDry + 1;
+    return yes;
+  }
+
+  /** The chest on the bench is full: it joins the waiting ones, and the next begins. */
+  function finishChest(): void {
+    state.chestCharge = 0;
+    addChest(state.chestKey);
+    state.chestKey = drawChestKey();
+    emit({ type: 'chest-ready', ready: state.chestsReady });
+  }
+
+  function addChest(key: boolean): void {
+    if (state.chestsReady >= MAX_CHESTS) return;
+    state.chestsReady++;
+    if (key) state.chestKeys++;
   }
 
   // ---------------------------------------------------------------- upgrades, XP and rewards
@@ -428,7 +481,6 @@ export function createEngine(deps: EngineDeps): Engine {
       const era = B.eraForLevel(state.artisanLevel);
       state.artisanLevel++;
       emit({ type: 'level-up', level: state.artisanLevel });
-      payKeys('rank');
       const nextEra = B.eraForLevel(state.artisanLevel);
       if (nextEra !== era) emit({ type: 'era-up', era: nextEra });
     }
@@ -446,7 +498,9 @@ export function createEngine(deps: EngineDeps): Engine {
    * what was really paid. `announce` is delivered ahead of the events the rewards cause.
    * The caller has already marked the source as used, and saves afterwards.
    */
-  function grant(rewards: Reward[], source: PayoutSource, announce: (paid: Reward[]) => GameEvent): Reward[] {
+  function grant(
+    rewards: Reward[], source: PayoutSource, announce: (paid: Reward[]) => GameEvent, keysFrom: KeySource = KEYS_FROM[source] ?? 'pass',
+  ): Reward[] {
     const at = queue.length;
     const paid: Reward[] = [];
     let coins = 0;
@@ -493,7 +547,7 @@ export function createEngine(deps: EngineDeps): Engine {
         case 'chest': {
           const chests = Math.max(0, Math.min(amount, MAX_CHESTS - state.chestsReady));
           if (chests > 0) {
-            state.chestsReady += chests;
+            for (let i = 0; i < chests; i++) addChest(drawChestKey(i + 1));
             emit({ type: 'chest-ready', ready: state.chestsReady });
             paid.push({ kind, amount: chests });
           }
@@ -521,9 +575,7 @@ export function createEngine(deps: EngineDeps): Engine {
           break;
         }
         case 'keys': {
-          const from: KeySource = source === 'titan' ? 'titan' : 'pass';
-          const n = vault.earn(from, amount / KEY_REWARD[from]);
-          if (n > 0) emit({ type: 'vault-keys', amount: n, source: from, keys: state.vault.keys });
+          const n = payKeys(keysFrom, amount);
           paid.push({ kind, amount: n });
           break;
         }
@@ -591,9 +643,21 @@ export function createEngine(deps: EngineDeps): Engine {
     rng,
   });
 
-  function payKeys(source: KeySource): void {
-    const amount = vault.earn(source);
+  function payKeys(source: KeySource, keys?: number): number {
+    const amount = vault.earn(source, keys);
+    announceKeys(source, amount);
+    return amount;
+  }
+
+  function announceKeys(source: KeySource, amount: number): void {
     if (amount > 0) emit({ type: 'vault-keys', amount, source, keys: state.vault.keys });
+  }
+
+  /** Every place whose row of Radiants is full pays once: the last one found now, or a row filled before version 8. */
+  function payRadiantRows(): void {
+    radiantInfo(state).rows.forEach((row, i) => {
+      if (row.full) announceKeys('radiant', vault.radiantRow(i + 1));
+    });
   }
 
   /**
@@ -628,6 +692,17 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
     acknowledge: () => {
       if (vault.acknowledge()) save();
+    },
+    favourite: (id) => {
+      const on = vault.favourite(id);
+      save();
+      return on;
+    },
+    pin: (id) => {
+      if (vault.pin(id)) save();
+    },
+    markSeen: (id) => {
+      if (vault.markSeen(id)) save();
     },
   };
 
@@ -704,7 +779,9 @@ export function createEngine(deps: EngineDeps): Engine {
   // A Deep Dig boss pays vault keys.
   dig.on((e) => {
     if (e.type !== 'boss-down') return;
-    payKeys('boss');
+    const keys = vault.boss(e.floor);
+    if (state.dig.run) state.dig.run.bossKeys = keys;
+    announceKeys('boss', keys);
     pass.boss();
     save();
   });
@@ -712,7 +789,7 @@ export function createEngine(deps: EngineDeps): Engine {
   /** The dig as the screen sees it: every action also delivers the game events it caused. */
   const digControls: DigController = {
     view: () => dig.view(),
-    start: () => op(() => dig.start()),
+    start: (floor) => op(() => dig.start(floor)),
     mine: (cell) => op(() => dig.mine(cell)),
     pickRelic: (id) => op(() => dig.pickRelic(id)),
     descend: () => op(() => dig.descend()),
@@ -727,7 +804,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** What a Perfect usually pays right now: the streak in hand, the skills, and the usual luck with shells. */
   function perfectWorth(): number {
-    const odds = B.rarityOdds(state.luckLevel, state.equippedHammer);
+    const odds = oddsNow();
     let luck = 0;
     for (const r of ['COMMON', 'RARE', 'EPIC', 'MYTHIC'] as const) luck += odds[r] * B.RARITY_MULT[r];
     return worthAt() * B.GRADE_MULT.PERFECT * luck * B.streakMult(streak, rank('combo')) * B.heavyMult(rank('heavy'), 'PERFECT');
@@ -787,7 +864,8 @@ export function createEngine(deps: EngineDeps): Engine {
   const crystalFor = (tier: number, rarity: Rarity, rand: number): string =>
     getTier(tier).crystalIds[B.rollSlot(rarity, rand)]!;
 
-  const rollRarity = (): Rarity => B.rollRarity(rng(), B.rarityOdds(state.luckLevel, state.equippedHammer));
+  const oddsNow = (): Record<Rarity, number> => B.rarityOdds(state.luckLevel, state.equippedHammer, state.fortuneStar);
+  const rollRarity = (): Rarity => B.rollRarity(rng(), oddsNow());
 
   /** The second crystal of a twin rock: of this rarity, and never the same crystal as the first. */
   function twinFor(tier: number, rarity: Rarity, firstId: string, rand: number): string {
@@ -999,7 +1077,7 @@ export function createEngine(deps: EngineDeps): Engine {
       if (step > stepPaid) {
         stepPaid = step;
         promised = stepPromise(step) ?? promised;
-        grant(stepRewards(step), 'goal', (rewards) => ({ type: 'streak-step', step, streak, rewards }));
+        grant(stepRewards(step), 'goal', (rewards) => ({ type: 'streak-step', step, streak, rewards }), 'streak');
       }
       return;
     }
@@ -1090,11 +1168,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }
     if (perk.chest) {
       state.chestCharge += perk.chest;
-      if (state.chestCharge >= chestNeed()) {
-        state.chestCharge = 0;
-        state.chestsReady = Math.min(MAX_CHESTS, state.chestsReady + 1);
-        emit({ type: 'chest-ready', ready: state.chestsReady });
-      }
+      if (state.chestCharge >= chestNeed()) finishChest();
     }
     state.gems += gems;
     emit({ type: 'perk-fire', id, coins: extra, gems });
@@ -1212,11 +1286,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
     // chest meter and goals
     state.chestCharge++;
-    if (state.chestCharge >= chestNeed()) {
-      state.chestCharge = 0;
-      state.chestsReady = Math.min(MAX_CHESTS, state.chestsReady + 1);
-      emit({ type: 'chest-ready', ready: state.chestsReady });
-    }
+    if (state.chestCharge >= chestNeed()) finishChest();
     bumpGoals('crack', 1);
     if (rarity !== 'COMMON') bumpGoals('rare', 1);
     if (geode.isMega) bumpGoals('mega', 1);
@@ -1247,7 +1317,7 @@ export function createEngine(deps: EngineDeps): Engine {
     emit({ type: 'split', result });
     rules.opened();
     if (radiant) emit({ type: 'radiant', crystalId: crystal.id, isNew: isNewRadiant, coins: value });
-    if (isNewRadiant) payKeys('radiant');
+    if (isNewRadiant) payRadiantRows();
 
     // 6. offer or pay
     if (B.offersRecut(rarity) && !radiant && !fever && !feverActive && !inTutorial()) {
@@ -1276,12 +1346,13 @@ export function createEngine(deps: EngineDeps): Engine {
     const success = inArc(dial.angle, dial.windowStart, dial.windowSize);
     const cut = cutsMade + 1;
     const final = !success || cut >= B.RECUT_STEPS.length;
-    const coins = success ? B.recutWorth(cutBase, cut) : B.recutLeft(cutBase);
+    const coins = success ? B.recutWorth(cutBase, cut) : cutLeft();
     if (success) cutsMade = cut;
     held = final ? 0 : coins;
     dial.result = success ? 'win' : 'miss';
     dial.resultT = 0;
     stageCut(coins, final);
+    state.freeCut = false;
     if (success && final) keepBest(coins);
     emit({ type: 'recut-result', success, coins, cut, final });
     if (final) payout(coins, 0, 'recut');
@@ -1289,12 +1360,17 @@ export function createEngine(deps: EngineDeps): Engine {
     save();
   }
 
+  const cutIsFree = (): boolean => state.freeCut && cutsMade === 0;
+  /** What a miss leaves: the very first cut of a save cannot lose. */
+  const cutLeft = (): number => (cutIsFree() ? cutBase : B.recutLeft(cutBase));
+
   /** Bring what the panel and the stage show of the wheel up to date. */
   function stageCut(value: number, banked = false): void {
     const top = B.RECUT_STEPS.length;
     cutStage.cut = Math.min(top, cutsMade + 1);
     cutStage.win = B.recutWorth(cutBase, cutStage.cut);
-    cutStage.lose = B.recutLeft(cutBase);
+    cutStage.lose = cutLeft();
+    cutStage.free = cutIsFree();
     cutStage.value = value;
     cutStage.made = cutsMade;
     cutStage.canBank = cutsMade > 0 && !banked;
@@ -1657,7 +1733,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
     forceCritter: (kind) => op(() => mole.force(kind)),
     forceChest: () => op(() => {
-      state.chestsReady = Math.min(MAX_CHESTS, state.chestsReady + 1);
+      addChest(drawChestKey(1));
       emit({ type: 'chest-ready', ready: state.chestsReady });
       save();
     }),
@@ -1695,6 +1771,27 @@ export function createEngine(deps: EngineDeps): Engine {
       state.titan.medals[tier - 1] = (rank - 1) as TitanMedal;
       save();
     }),
+    grant: (what: 'keys', n: number) => op(() => {
+      if (what !== 'keys' || !Number.isFinite(n) || n <= 0) return;
+      payKeys('welcome', n);
+      save();
+    }),
+    forceSkin: (id) => vault.rig({ id }),
+    forceRarity6: (rarity) => vault.rig({ rarity }),
+    setLevel: (n: number) => op(() => {
+      if (!Number.isFinite(n)) return;
+      state.artisanLevel = Math.max(1, Math.min(B.ARTISAN_MAX, Math.floor(n)));
+      state.artisanXp = 0;
+      pass.sync();
+      save();
+    }),
+    setPlace: (n: number) => op(() => {
+      if (!Number.isFinite(n)) return;
+      state.unlockedTier = state.selectedTier = Math.max(1, Math.min(MAX_TIER, Math.floor(n)));
+      emit({ type: 'select-tier', tier: state.selectedTier });
+      spawnNext();
+      save();
+    }),
     grantGems: (n: number) => op(() => {
       if (!Number.isFinite(n) || n <= 0) return;
       state.gems += Math.floor(n);
@@ -1719,6 +1816,7 @@ export function createEngine(deps: EngineDeps): Engine {
         emit({ type: 'spawn', geode });
         announceDaily();
         welcomeKeys();
+        payRadiantRows();
         commit();
       }
       time += d;
@@ -1944,22 +2042,26 @@ export function createEngine(deps: EngineDeps): Engine {
     claimGoal: (slot: number) => op(() => {
       const goal = state.goals[slot];
       if (!goal) return refuse();
-      const def = goalDef(goal);
-      if (goal.progress < def.target) return refuse();
-      state.goals[slot] = newGoal();
-      const paid = grant(def.rewards, 'goal', (list) => ({ type: 'goal-claimed', slot, rewards: list }));
+      if (goal.progress < goalDef(goal).target) return refuse();
+      const paid = payGoal(slot);
       save();
       return paid;
     }),
 
     // Treasure Hunter can leave the charge at or past the new need until the next crack opens the chest.
-    chest: () => ({ ready: state.chestsReady, charge: Math.min(state.chestCharge, chestNeed() - 1), need: chestNeed() }),
+    chest: () => ({
+      ready: state.chestsReady, charge: Math.min(state.chestCharge, chestNeed() - 1), need: chestNeed(),
+      key: state.chestsReady > 0 ? state.chestKeys > 0 : state.chestKey,
+    }),
     openChest: () => op(() => {
       if (state.chestsReady <= 0) return refuse();
       state.chestsReady--;
       const rewards = chestRewards(state.selectedTier, [rng(), rng(), rng()], worthAt());
       const paid = grant(rewards, 'chest', (list) => ({ type: 'chest-opened', rewards: list }));
-      payKeys('chest');
+      if (state.chestKeys > 0) {
+        state.chestKeys--;
+        payKeys('chest');
+      }
       save();
       return paid;
     }),
@@ -2011,6 +2113,7 @@ export function createEngine(deps: EngineDeps): Engine {
       dig.sync();
       dailyAnnounced = '';
       lessonRareDone = false;
+      goalsDue = false;
       fillGoals();
       emit({ type: 'reset' });
       spawnNext();
@@ -2029,6 +2132,8 @@ export function createEngine(deps: EngineDeps): Engine {
     hammerMastery,
     crystalStars: (crystalId) => B.crystalStarsFor(state.discovered[crystalId] ?? 0),
     upgradeLimit,
+    fortuneStars,
+    buyFortuneStar: () => op(buyFortuneStar),
     dig: digControls,
     vault: vaultControls,
     titan: titans,
@@ -2094,6 +2199,26 @@ export function createEngine(deps: EngineDeps): Engine {
     const cap = Math.max(ranked, state.hammerLevel);
     const next = B.POWER_CAPS.find((c) => c.level > state.artisanLevel && c.cap + state.powerCredit > cap);
     return { cap, rankCap: true, nextCapLevel: next?.level ?? null };
+  }
+
+  function fortuneStars(): FortuneStars {
+    const stars = state.fortuneStar;
+    return {
+      open: state.luckLevel >= B.LUCK_MAX && state.unlockedTier >= B.FORTUNE_STAR_PLACE,
+      stars, max: B.FORTUNE_STARS_MAX, step: B.FORTUNE_STAR_STEP,
+      cost: stars >= B.FORTUNE_STARS_MAX ? null : B.crackReward(B.fortuneStarCracks(stars, state.unlockedTier), worthAt(state.unlockedTier)),
+    };
+  }
+
+  function buyFortuneStar(): boolean {
+    const { open, cost } = fortuneStars();
+    if (!open || cost === null) return deny();
+    if (!spend(cost)) return false;
+    state.fortuneStar++;
+    emit({ type: 'upgrade', kind: 'luck', level: state.luckLevel });
+    bumpGoals('upgrade', 1);
+    save();
+    return true;
   }
 
   /** A claim that cannot be made. */

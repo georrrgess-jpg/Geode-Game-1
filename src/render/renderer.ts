@@ -16,7 +16,7 @@ import type {
   ActiveGeode, BackgroundView, BuddyDrawOptions, GameEvent, GeodeDrawOptions, HammerVisual, HitGrade, Layout,
   Renderer, RenderView, SecretId,
 } from '../shared/types';
-import { createBackground } from './background';
+import { createBackground, GILD_STEPS } from './background';
 import { BuddyChips, APPROACH } from './bgChips';
 import { breakZoom, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
 import { drawBuddy } from './buddyArt';
@@ -37,8 +37,10 @@ import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
   type Grip, type Posed, type SwingKeys,
 } from './hammerSwing';
-import { makeCanvas, pinDensity } from './geodeUtil';
-import { Rehearsal } from './rehearsal';
+import { makeCanvas, pinDensity, rationed } from './geodeUtil';
+import { tally } from './sprites';
+import { holdStones } from './fxImpact';
+import { Rehearsal, silentContext } from './rehearsal';
 import { Vfx } from './vfx';
 import { layers, stageTaken } from './layers';
 import './fxFrenzy';
@@ -66,8 +68,14 @@ const DEFER_MAX = 12;
 const AWAY_AFTER = 6;
 /** How long after a blow the worn skin's burst is still asked to draw. */
 const SKIN_IMPACT = 1.5;
-/** How often a second the room is repainted behind an opened rock. */
-const HELD_ROOM_HZ = 6;
+/** Seconds in which the gold of Gold Fever comes up, once it is painted, and goes. */
+const GOLD_IN = 0.28;
+const GOLD_OUT = 0.5;
+/** No flash is ever whiter than this, nor shorter (s). */
+const FLASH_MOST = 0.35;
+const FLASH_LEAST = 0.2;
+/** Pixels one step of painting ahead may cover. */
+const AHEAD = 40_000;
 /** How far painting reaches under the header and dock, past their trim and rounded corners. */
 const HIDDEN_BLEED = 24;
 
@@ -206,42 +214,192 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   const debug = typeof window === 'undefined' ? undefined : window.__GEODE_DEBUG__;
   // for tests: whether everything the waiting rock's break needs is painted
   if (debug) Object.defineProperty(debug, 'rehearsed', { get: () => rehearsal.done, enumerable: true, configurable: true });
+  // for tests: every chip a buddy can knock off, thrown at once
+  if (debug) Object.defineProperty(debug, 'throwChips', { value: () => current && chips.throwAll(current, stage, vfx), configurable: true });
   if (debug) Object.defineProperty(debug, 'staged', { value: staged, enumerable: true, configurable: true });
 
   let heldRoom: HTMLCanvasElement | null = null;
-  let heldStep = NaN;
+  /** What it shows: the room behind a blow, or the gold room of a fever, which takes a few frames to paint. */
+  let held: 'none' | 'room' | 'gold' = 'none';
+  let heldPlace = '';
+  let gilded = 0;
+  /** How much of the gold room is seen. */
+  let gold = 0;
+  /** The room's own clock: it stands still while its picture is held, and goes on from there without a jump. */
+  let roomLag = 0;
+  /** Frames left in which the bench has only just been handed over: nothing is painted ahead in them. */
+  let fresh = 0;
+  /** Steps still to take before the first Play; empty once the bench stands painted. */
+  let ahead: Array<() => boolean> | null = null;
+  let silent: CanvasRenderingContext2D | null = null;
+
+  // One layer of the page flashes, not a whole screen of canvas: its opacity costs nothing to move.
+  let flashed: Animation | null = null;
+  const flash = shell && typeof document !== 'undefined' ? document.createElement('i') : null;
+  if (flash) {
+    flash.style.cssText = 'position:absolute;inset:0;opacity:0;pointer-events:none';
+    flash.setAttribute('aria-hidden', 'true');
+    canvas.after(flash);
+  }
+  vfx.flash = (color, peak, life) => {
+    if (!flash || typeof flash.animate !== 'function') return;
+    flash.style.backgroundColor = color;
+    flashed?.cancel();
+    flashed = flash.animate(
+      [{ opacity: Math.min(FLASH_MOST, reduced ? peak * 0.4 : peak) }, { opacity: 0 }],
+      { duration: Math.max(FLASH_LEAST, life) * 1000, easing: 'cubic-bezier(0.3, 0.6, 0.5, 1)' },
+    );
+  };
 
   /** Made with the layout, so the first break does not have to find room for a whole stage. */
   function sizeHeldRoom(): HTMLCanvasElement {
-    if (!heldRoom) heldRoom = makeCanvas(canvas.width, canvas.height);
+    if (!heldRoom) heldRoom = tally(makeCanvas(canvas.width, canvas.height));
     else if (heldRoom.width !== canvas.width || heldRoom.height !== canvas.height) {
       heldRoom.width = canvas.width;
       heldRoom.height = canvas.height;
     }
-    heldStep = NaN;
+    held = 'none';
     return heldRoom;
   }
 
   function drawRoom(to: CanvasRenderingContext2D): void {
     bg.draw(to, stage, bgView, layout);
-    drawMoodBack(to, stage, layout, heat, feverMix, clock, reduced);
+    drawMoodBack(to, stage, layout, heat, 0, clock, reduced);
   }
 
+  /** The canvas a still room is painted on, ready to be drawn to. */
+  function heldContext(): CanvasRenderingContext2D | null {
+    const to = (heldRoom ?? sizeHeldRoom()).getContext('2d', { alpha: false });
+    to?.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
+    return to;
+  }
+
+  const showHeld = (): void => ctx.drawImage(heldRoom!, 0, 0, layout.width, layout.height);
+
   /**
-   * While a rock flies apart, the room behind it barely changes and nobody is looking: it is
-   * painted a few times a second onto its own canvas and copied from there, under the camera.
+   * What stands behind the rock. While it is struck and flies apart the room barely changes and nobody is
+   * looking at it: it is painted once as the hammer comes down, and copied from there under the camera.
+   * Gold Fever does the same with a room turned gold, so its many layers are paid for only once.
    */
-  function drawHeldRoom(): void {
-    const room = heldRoom ?? sizeHeldRoom();
-    const step = Math.floor(clock * HELD_ROOM_HZ);
-    if (step !== heldStep) {
-      const to = room.getContext('2d', { alpha: false });
-      if (!to) return drawRoom(ctx);
-      heldStep = step;
-      to.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
-      drawRoom(to);
+  function drawBackdrop(view: RenderView): void {
+    const where = `${bgView.place}|${bgView.era}`;
+    if (held !== 'none' && where !== heldPlace) held = 'none';
+    if (view.feverActive) {
+      if (held !== 'gold') {
+        held = 'gold';
+        heldPlace = where;
+        gilded = 0;
+        gold = 0;
+      }
+      if (gilded <= GILD_STEPS) {
+        const to = heldContext();
+        if (to && gilded === 0) bg.draw(to, stage, bgView, layout);
+        else if (to) bg.gild(to, gilded - 1);
+        gilded++;
+      }
+    } else if (held === 'gold' && gold <= 0) held = 'none';
+
+    const busy = (view.split !== null && !view.recut) || (view.swing !== null && !view.swing.isAuto);
+    if (held === 'gold' && gold >= 1) showHeld();
+    else if (held !== 'gold' && busy) {
+      if (held !== 'room') {
+        const to = heldContext();
+        if (to) drawRoom(to);
+        held = 'room';
+        heldPlace = where;
+      }
+      showHeld();
+    } else {
+      if (held === 'room') held = 'none';
+      drawRoom(ctx);
+      if (gold > 0) {
+        ctx.save();
+        ctx.globalAlpha = gold;
+        showHeld();
+        ctx.restore();
+      }
     }
-    ctx.drawImage(room, 0, 0, layout.width, layout.height);
+    if (gold > 0) {
+      drawMoodBack(ctx, stage, layout, 0, gold, clock, reduced);
+      bg.glitter(ctx, clock, gold);
+    }
+  }
+
+  /** Does the picture of the room stand still this frame? Then so does its clock. */
+  const roomHeld = (): boolean => held === 'room' || (held === 'gold' && gold >= 1);
+
+  /** The first frame after the title, made in parts while the title still covers the bench. */
+  function planAhead(): Array<() => boolean> {
+    silent ??= silentContext();
+    const to = silent;
+    const once = (paint: (c: CanvasRenderingContext2D, v: RenderView) => void) => (): boolean => {
+      if (to && current) {
+        to.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
+        pinDensity(layout.dpr);
+        try {
+          paint(to, current);
+        } finally {
+          pinDensity(0);
+        }
+      }
+      return true;
+    };
+    /** As many calls as its pictures need. */
+    const rationedly = (paint: (c: CanvasRenderingContext2D, v: RenderView) => void) => (): boolean => {
+      let through = true;
+      once((c, v) => {
+        through = rationed(AHEAD, () => paint(c, v));
+      })();
+      return through;
+    };
+    const rock = (v: RenderView): GeodeDrawOptions => ({ ...geodeOptions(v), spawnAge: 5, hitAge: null });
+    return [
+      () => {
+        sightBackdrop(current!);
+        return bg.prepare(stage, bgView, layout);
+      },
+      once((c, v) => drawTimingBar(c, stage.bar, v, layout.dpr)),
+      // the plates and arrows of the harder patterns, which it paints on a quiet bench
+      once((c, v) => drawTimingBar(c, stage.bar, { ...v, phase: 'IDLE', time: v.geode.spawnedAt + 2 }, layout.dpr)),
+      rationedly((c, v) => drawGeodeBack(c, rock(v))),
+      rationedly((c, v) => {
+        const o = rock(v);
+        drawGeodeCore(c, o);
+        drawGeodeFront(c, o);
+      }),
+      rationedly((c, v) => {
+        const pose = hammerPose(v, keysFor(v));
+        drawStageHammer(c, keysVisual!, { ...pose, length: stage.hammer.length, electric: 0 }, 0);
+      }),
+      rationedly((c, v) => {
+        for (let i = 0; i < Math.min(v.buddyCount, stage.buddies.length); i++) {
+          drawBuddy(c, { ...buddy, ...stage.buddies[i]!, form: v.buddyForm, slot: i, time: 1 }, buddyMood(i));
+        }
+      }),
+      once((c, v) => {
+        for (const l of layers) {
+          l.drawBack?.(c, v, stage, layout);
+          l.drawFront?.(c, v, stage, layout);
+        }
+      }),
+      // and the whole of it, so that every picture is where the screen needs it
+      () => {
+        const view = current!;
+        // without the rock: it drops in once the title has gone
+        render({ ...view, geode: { ...view.geode, spawnedAt: view.time } });
+        current = view;
+        return true;
+      },
+    ];
+  }
+
+  function sightBackdrop(view: RenderView): void {
+    bgView.era = view.era;
+    if (!paused || bgView.place === 0) bgView.place = view.selectedTier; // a trip ordered from a sheet starts once the sheet is gone
+    if (roomHeld()) roomLag = Math.max(0, view.time - bgView.time);
+    else if (view.time < roomLag) roomLag = 0; // the game began again
+    bgView.time = view.time - roomLag;
+    bgView.feverActive = view.feverActive;
   }
 
   /** Where the hammer is right now. */
@@ -555,6 +713,204 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     }
   }
 
+  function render(view: RenderView): void {
+    current = view;
+    const d = layout.dpr;
+    const mag = shakeAge < SHAKE_TIME ? shakeAmp * (1 - shakeAge / SHAKE_TIME) : 0;
+    const ox = Math.sin(clock * 91) * mag * 0.85;
+    const oy = Math.cos(clock * 77) * mag * 0.85;
+
+    pinDensity(d);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    // the header and dock are solid, so nothing painted behind them is ever seen
+    ctx.save();
+    if (!repaintAll) {
+      const top = layout.safeTop - HIDDEN_BLEED;
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      ctx.beginPath();
+      ctx.rect(0, top, layout.width, layout.height - layout.safeBottom + HIDDEN_BLEED - top);
+      ctx.clip();
+    }
+    repaintAll = false;
+    worldTransform(ox, oy, mag);
+    pushIn();
+    sightBackdrop(view);
+    drawBackdrop(view);
+    holdStones(view.split !== null);
+    const lit = reveal && revealMix > 0.01 && !view.recut ? reveal : null;
+    // (Gold Fever has already dimmed the room)
+    if (lit && !view.feverActive) {
+      ctx.save();
+      ctx.globalAlpha = revealMix * (1 - 0.35 * clamp(revealT - Math.max(1.2, lit.life - 0.3), 0, 1));
+      drawRevealDim(ctx, stage, layout, lit, revealT);
+      ctx.restore();
+    }
+    for (const l of layers) l.drawBack?.(ctx, view, stage, layout);
+    vfx.drawRays(ctx);
+    if (lit && view.split) drawBreakBack(ctx, stage, lit, view.split.t, reduced);
+    if (exit) drawExit(ctx, stage, exit, reduced);
+
+    const taken = stageTaken(view);
+    if (!taken) {
+      // geode: wiggles with the idle twirl, and crouches under a falling hammer
+      ctx.save();
+      if (idleTwirl && spinAge < spinDur && !view.split) {
+        const p = spinAge / spinDur;
+        ctx.translate(stage.geode.x, stage.benchY);
+        ctx.rotate(Math.sin(p * Math.PI * 6) * 0.055 * Math.sin(p * Math.PI));
+        ctx.translate(-stage.geode.x, -stage.benchY);
+      } else if (view.swing && !view.swing.isAuto && !view.split && !reduced) {
+        const t = view.swing.t * view.swing.t;
+        ctx.translate(stage.geode.x, stage.benchY);
+        ctx.scale(1 + 0.03 * t, 1 - 0.045 * t);
+        ctx.translate(-stage.geode.x, -stage.benchY);
+      } else if (!reduced && impactAge < 0.3 && lastHitGrade !== 'MISS') {
+        // squash under the blow, then a jelly bounce back
+        const force = lastHitGrade === 'JACKPOT' ? 0.15 : lastHitGrade === 'PERFECT' ? 0.11 : 0.07;
+        const q = force * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
+        ctx.translate(stage.geode.x, stage.benchY);
+        ctx.scale(1 + q, 1 - q);
+        ctx.translate(-stage.geode.x, -stage.benchY);
+      }
+      if (reveal && view.split && !reveal.miss && view.split.t < reveal.hold && !reduced) {
+        // the shell strains and swells before it gives, harder for the rare ones
+        const k = view.split.t / reveal.hold;
+        const rank = rankOf(reveal);
+        const swell = 1 + k * k * (0.04 + rank * 0.025);
+        ctx.translate(stage.geode.x + Math.sin(clock * 140) * stage.geode.r * (0.02 + rank * 0.012) * (0.4 + k), stage.benchY);
+        ctx.scale(swell, swell);
+        ctx.translate(-stage.geode.x, -stage.benchY);
+      }
+      const options = geodeOptions(view);
+      wasOpen = view.split !== null;
+      drawGeodeBack(ctx, options);
+      // the greater the find, the higher the stone lifts off the bench before it bursts
+      if (reveal && view.split && !reveal.miss && !reduced) {
+        const late = view.split.t - reveal.hold;
+        const k = late < 0 ? (view.split.t / reveal.hold) ** 2 : clamp(1 - late / 0.14, 0, 1);
+        ctx.translate(0, -stage.geode.r * [0, 0, 0.08, 0.2][rankOf(reveal)]! * k);
+      }
+      if (lit) {
+        ctx.save();
+        ctx.globalAlpha *= revealMix;
+        drawRevealRays(ctx, stage, lit, revealT, reduced);
+        ctx.restore();
+      }
+      drawGeodeCore(ctx, options);
+      drawGeodeFront(ctx, options);
+      if (!view.split) drawRuleShell(ctx, view, stage, options.spawnAge);
+      if (!view.split) chips.drawMarks(ctx, view, stage, clock, options.spawnAge);
+      ctx.restore();
+      drawSeatFront(ctx, view, stage);
+      if (reveal && view.split) {
+        drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
+        drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced, layout.width);
+      }
+
+      drawBuddyAt(view, 0);
+      drawBuddyAt(view, 2);
+
+      // hammer and its smear
+      const k = keysFor(view);
+      const pose = hammerPose(view, k);
+      lastGrip = pose;
+      const visual = keysVisual!;
+      const style = visual === 'cosmic' ? 'comet' : view.streak >= 5 ? 'gold' : 'white';
+      const smearTime = style === 'comet' ? COMET_TIME : SMEAR_TIME;
+      // a skin with a trail of its own replaces the smear and the after-images
+      setSkinMood(view.streak, lastHitGrade, impactAge); // some skins answer to how you play
+      const ownTrail = skinOwnsTrail();
+      if (!ownTrail && view.swing && !view.swing.isAuto) {
+        const t = view.swing.t;
+        const sk = clamp((t - ANTICIPATION) / (1 - ANTICIPATION), 0, 1) ** 3;
+        ctx.save();
+        drawSmear(ctx, k, Math.max(0, sk - 0.72), sk, clamp(sk * 3, 0, 1), style, clock);
+        ctx.restore();
+      } else if (!ownTrail && impactAge < smearTime) {
+        const p = impactAge / smearTime;
+        ctx.save();
+        drawSmear(ctx, k, (style === 'comet' ? 0 : 0.12) + p * 0.8, 1, 1 - p * p, style, clock);
+        ctx.restore();
+      }
+      // after-images of the metal along the arc, while it is moving fast
+      if (!ownTrail && !reduced && !view.recut) {
+        let lead = -1;
+        let fade = 0;
+        if (view.swing && !view.swing.isAuto && view.swing.t > ANTICIPATION + 0.12) {
+          lead = view.swing.t;
+          fade = 1;
+        } else if (!view.swing && impactAge < 0.08) {
+          lead = 1;
+          fade = 1 - impactAge / 0.08;
+        }
+        for (let j = 3; j >= 1 && lead > 0; j--) {
+          const t = lead - j * 0.075;
+          if (t <= ANTICIPATION) continue;
+          const ghost = swingPose(k, swingFrom ?? k.rest, t);
+          drawStageHammer(ctx, visual, {
+            ...ghost, length: poseLength(k, ghost), electric: 0, ghost: true, alpha: (0.46 - j * 0.11) * fade,
+          }, clock);
+        }
+      }
+      drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
+      // the worn skin's own burst where the head landed
+      if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
+        ctx.save();
+        drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r);
+        ctx.restore();
+      }
+      // the right-hand helper stands in front of the resting handle
+      drawBuddyAt(view, 1);
+      // nothing stands in front of the find
+      if (reveal && view.split) {
+        drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
+        if (!layout.lean) drawBreakNear(ctx, stage, reveal, view.split.t, geodeOpts.tier, reduced);
+      }
+      if (!view.recut && !view.recutOffer) chips.drawTag(ctx, view, stage, clock);
+
+    }
+
+    // instruments stay steady
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    drawMoodEdges(ctx, stage, layout, heat, feverMix, clock, reduced);
+    if (view.recut) drawRecutDial(ctx, stage.dial, view, d, stage.y + stage.h, stage.y);
+    else if (!view.recutOffer && !taken) {
+      drawTimingBar(ctx, stage.bar, view, d);
+      // the find's name takes the resting meter's place, so it never hides the rock
+      if (reveal && view.split) drawRevealPlate(ctx, stage, reveal, view.split.t, reduced);
+    }
+
+    worldTransform(ox, oy, mag);
+    pushIn();
+    vfx.drawParticles(ctx);
+    for (const l of layers) l.drawFront?.(ctx, view, stage, layout);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    const foot = Math.min(stage.geode.y + stage.geode.r, stage.bar.y - 26);
+    if (reveal && view.split) drawRevealWords(ctx, stage, reveal, view.split.t, d, reduced);
+    vfx.verdict.draw(ctx, stage, d, foot, reduced);
+    // the coins come out from behind the sum, so it can always be read
+    vfx.drawCoins(ctx);
+    // and it stands clear of the name on the plate below it
+    vfx.pay.draw(ctx, stage.geode.x, Math.min(foot, stage.bar.y - 35), stage.geode.r, layout.width - 24, d, reduced);
+    // one thing at a time in the news band: the grade, then the news
+    if (!view.recut && !view.frenzy && !vfx.words && !vfx.hushed && !vfx.headline.busy) {
+      vfx.banner.draw(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, d, reduced);
+    }
+    vfx.drawText(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, layout.width, d);
+    // the place plate steps out of the band while something is being said there
+    const news = vfx.newsUp && !view.recut;
+    if (news !== newsShown) {
+      newsShown = news;
+      shell?.toggleAttribute('data-news', news);
+    }
+    ctx.restore();
+    // a quick player's swing is on its way already: better a little work now than all of it at the blow
+    if (fresh > 0) fresh--;
+    else if (!view.split && !view.recut && !taken) rehearsal.tick(view, geodeOpts, stage, layout, keysVisual!, reduced);
+    pinDensity(0);
+  }
+
   return {
     setLayout(l) {
       setStage(l);
@@ -562,6 +918,26 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       canvas.height = Math.round(l.height * l.dpr);
       sizeHeldRoom();
       repaintAll = true;
+      ahead = null;
+    },
+
+    prepare(view) {
+      current = view;
+      fresh = 20;
+      if (canvas.width < 2) return false;
+      // a tip or a sheet may have been open when the title came up: its place is what counts now
+      if (bgView.place === 0) bgView.place = view.selectedTier;
+      ahead ??= planAhead();
+      if (ahead.length > 0) {
+        if (ahead[0]!()) ahead.shift();
+        return false;
+      }
+      // the bench is ready; what the first break needs is painted for as long as the title stays
+      pinDensity(layout.dpr);
+      keysFor(view);
+      rehearsal.tick(view, geodeOptions(view), stage, layout, keysVisual!, reduced, true);
+      pinDensity(0);
+      return rehearsal.done;
     },
 
     update(dt, view) {
@@ -605,6 +981,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const target = grand ? 0 : view.streak >= 8 ? 1 : view.streak >= 5 ? 0.65 : view.streak >= 3 ? 0.32 : 0;
       heat += clamp(target - heat, -dt * (grand ? 6 : 2), dt * 2.5);
       feverMix += clamp((view.feverActive ? 1 : 0) - feverMix, -dt * 2.5, dt * 3);
+      if (view.feverActive ? gilded > GILD_STEPS : gold > 0) gold = clamp(gold + (view.feverActive ? dt / GOLD_IN : -dt / GOLD_OUT), 0, 1);
       boostLive = view.boostCracks > 0;
       chips.update(view, stage, clock, vfx, reduced);
 
@@ -644,209 +1021,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       return dt * pace;
     },
 
-    render(view) {
-      current = view;
-      const d = layout.dpr;
-      const mag = shakeAge < SHAKE_TIME ? shakeAmp * (1 - shakeAge / SHAKE_TIME) : 0;
-      const ox = Math.sin(clock * 91) * mag * 0.85;
-      const oy = Math.cos(clock * 77) * mag * 0.85;
-
-      pinDensity(d);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-      // the header and dock are solid, so nothing painted behind them is ever seen
-      ctx.save();
-      if (!repaintAll) {
-        const top = layout.safeTop - HIDDEN_BLEED;
-        ctx.setTransform(d, 0, 0, d, 0, 0);
-        ctx.beginPath();
-        ctx.rect(0, top, layout.width, layout.height - layout.safeBottom + HIDDEN_BLEED - top);
-        ctx.clip();
-      }
-      repaintAll = false;
-      worldTransform(ox, oy, mag);
-      pushIn();
-      bgView.era = view.era;
-      if (!paused || bgView.place === 0) bgView.place = view.selectedTier; // a trip ordered from a sheet starts once the sheet is gone
-      bgView.time = view.time;
-      bgView.feverActive = view.feverActive;
-      if (view.split && !view.recut) drawHeldRoom();
-      else {
-        heldStep = NaN;
-        drawRoom(ctx);
-      }
-      const lit = reveal && revealMix > 0.01 && !view.recut ? reveal : null;
-      // (Gold Fever has already dimmed the room)
-      if (lit && !view.feverActive) {
-        ctx.save();
-        ctx.globalAlpha = revealMix * (1 - 0.35 * clamp(revealT - Math.max(1.2, lit.life - 0.3), 0, 1));
-        drawRevealDim(ctx, stage, layout, lit, revealT);
-        ctx.restore();
-      }
-      for (const l of layers) l.drawBack?.(ctx, view, stage, layout);
-      vfx.drawRays(ctx);
-      if (lit && view.split) drawBreakBack(ctx, stage, lit, view.split.t, reduced);
-      if (exit) drawExit(ctx, stage, exit, reduced);
-
-      const taken = stageTaken(view);
-      if (!taken) {
-        // geode: wiggles with the idle twirl, and crouches under a falling hammer
-        ctx.save();
-        if (idleTwirl && spinAge < spinDur && !view.split) {
-          const p = spinAge / spinDur;
-          ctx.translate(stage.geode.x, stage.benchY);
-          ctx.rotate(Math.sin(p * Math.PI * 6) * 0.055 * Math.sin(p * Math.PI));
-          ctx.translate(-stage.geode.x, -stage.benchY);
-        } else if (view.swing && !view.swing.isAuto && !view.split && !reduced) {
-          const t = view.swing.t * view.swing.t;
-          ctx.translate(stage.geode.x, stage.benchY);
-          ctx.scale(1 + 0.03 * t, 1 - 0.045 * t);
-          ctx.translate(-stage.geode.x, -stage.benchY);
-        } else if (!reduced && impactAge < 0.3 && lastHitGrade !== 'MISS') {
-          // squash under the blow, then a jelly bounce back
-          const force = lastHitGrade === 'JACKPOT' ? 0.15 : lastHitGrade === 'PERFECT' ? 0.11 : 0.07;
-          const q = force * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
-          ctx.translate(stage.geode.x, stage.benchY);
-          ctx.scale(1 + q, 1 - q);
-          ctx.translate(-stage.geode.x, -stage.benchY);
-        }
-        if (reveal && view.split && !reveal.miss && view.split.t < reveal.hold && !reduced) {
-          // the shell strains and swells before it gives, harder for the rare ones
-          const k = view.split.t / reveal.hold;
-          const rank = rankOf(reveal);
-          const swell = 1 + k * k * (0.04 + rank * 0.025);
-          ctx.translate(stage.geode.x + Math.sin(clock * 140) * stage.geode.r * (0.02 + rank * 0.012) * (0.4 + k), stage.benchY);
-          ctx.scale(swell, swell);
-          ctx.translate(-stage.geode.x, -stage.benchY);
-        }
-        const options = geodeOptions(view);
-        wasOpen = view.split !== null;
-        drawGeodeBack(ctx, options);
-        // the greater the find, the higher the stone lifts off the bench before it bursts
-        if (reveal && view.split && !reveal.miss && !reduced) {
-          const late = view.split.t - reveal.hold;
-          const k = late < 0 ? (view.split.t / reveal.hold) ** 2 : clamp(1 - late / 0.14, 0, 1);
-          ctx.translate(0, -stage.geode.r * [0, 0, 0.08, 0.2][rankOf(reveal)]! * k);
-        }
-        if (lit) {
-          ctx.save();
-          ctx.globalAlpha *= revealMix;
-          drawRevealRays(ctx, stage, lit, revealT, reduced);
-          ctx.restore();
-        }
-        drawGeodeCore(ctx, options);
-        drawGeodeFront(ctx, options);
-        if (!view.split) drawRuleShell(ctx, view, stage, options.spawnAge);
-        if (!view.split) chips.drawMarks(ctx, view, stage, clock, options.spawnAge);
-        ctx.restore();
-        drawSeatFront(ctx, view, stage);
-        if (reveal && view.split) {
-          drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
-          drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced, layout.width);
-        }
-
-        drawBuddyAt(view, 0);
-        drawBuddyAt(view, 2);
-
-        // hammer and its smear
-        const k = keysFor(view);
-        const pose = hammerPose(view, k);
-        lastGrip = pose;
-        const visual = keysVisual!;
-        const style = visual === 'cosmic' ? 'comet' : view.streak >= 5 ? 'gold' : 'white';
-        const smearTime = style === 'comet' ? COMET_TIME : SMEAR_TIME;
-        // a skin with a trail of its own replaces the smear and the after-images
-        setSkinMood(view.streak, lastHitGrade, impactAge); // some skins answer to how you play
-        const ownTrail = skinOwnsTrail();
-        if (!ownTrail && view.swing && !view.swing.isAuto) {
-          const t = view.swing.t;
-          const sk = clamp((t - ANTICIPATION) / (1 - ANTICIPATION), 0, 1) ** 3;
-          ctx.save();
-          drawSmear(ctx, k, Math.max(0, sk - 0.72), sk, clamp(sk * 3, 0, 1), style, clock);
-          ctx.restore();
-        } else if (!ownTrail && impactAge < smearTime) {
-          const p = impactAge / smearTime;
-          ctx.save();
-          drawSmear(ctx, k, (style === 'comet' ? 0 : 0.12) + p * 0.8, 1, 1 - p * p, style, clock);
-          ctx.restore();
-        }
-        // after-images of the metal along the arc, while it is moving fast
-        if (!ownTrail && !reduced && !view.recut) {
-          let lead = -1;
-          let fade = 0;
-          if (view.swing && !view.swing.isAuto && view.swing.t > ANTICIPATION + 0.12) {
-            lead = view.swing.t;
-            fade = 1;
-          } else if (!view.swing && impactAge < 0.08) {
-            lead = 1;
-            fade = 1 - impactAge / 0.08;
-          }
-          for (let j = 3; j >= 1 && lead > 0; j--) {
-            const t = lead - j * 0.075;
-            if (t <= ANTICIPATION) continue;
-            const ghost = swingPose(k, swingFrom ?? k.rest, t);
-            drawStageHammer(ctx, visual, {
-              ...ghost, length: poseLength(k, ghost), electric: 0, ghost: true, alpha: (0.46 - j * 0.11) * fade,
-            }, clock);
-          }
-        }
-        drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
-        // the worn skin's own burst where the head landed
-        if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
-          ctx.save();
-          drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r);
-          ctx.restore();
-        }
-        // the right-hand helper stands in front of the resting handle
-        drawBuddyAt(view, 1);
-        // nothing stands in front of the find
-        if (reveal && view.split) {
-          drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
-          if (!layout.lean) drawBreakNear(ctx, stage, reveal, view.split.t, geodeOpts.tier, reduced);
-        }
-        if (!view.recut && !view.recutOffer) chips.drawTag(ctx, view, stage, clock);
-
-      }
-
-      // instruments stay steady
-      ctx.setTransform(d, 0, 0, d, 0, 0);
-      drawMoodEdges(ctx, stage, layout, heat, feverMix, clock, reduced);
-      if (view.recut) drawRecutDial(ctx, stage.dial, view, d, stage.y + stage.h, stage.y);
-      else if (!view.recutOffer && !taken) {
-        drawTimingBar(ctx, stage.bar, view, d);
-        // the find's name takes the resting meter's place, so it never hides the rock
-        if (reveal && view.split) drawRevealPlate(ctx, stage, reveal, view.split.t, reduced);
-      }
-
-      worldTransform(ox, oy, mag);
-      pushIn();
-      vfx.drawParticles(ctx);
-      for (const l of layers) l.drawFront?.(ctx, view, stage, layout);
-      ctx.setTransform(d, 0, 0, d, 0, 0);
-      vfx.drawFlash(ctx, layout.width, layout.height);
-      const foot = Math.min(stage.geode.y + stage.geode.r, stage.bar.y - 26);
-      if (reveal && view.split) drawRevealWords(ctx, stage, reveal, view.split.t, d, reduced);
-      vfx.verdict.draw(ctx, stage, d, foot, reduced);
-      // the coins come out from behind the sum, so it can always be read
-      vfx.drawCoins(ctx);
-      // and it stands clear of the name on the plate below it
-      vfx.pay.draw(ctx, stage.geode.x, Math.min(foot, stage.bar.y - 35), stage.geode.r, layout.width - 24, d, reduced);
-      // one thing at a time in the news band: the grade, then the news
-      if (!view.recut && !view.frenzy && !vfx.words && !vfx.hushed && !vfx.headline.busy) {
-        vfx.banner.draw(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, d, reduced);
-      }
-      vfx.drawText(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, layout.width, d);
-      // the place plate steps out of the band while something is being said there
-      const news = vfx.newsUp && !view.recut;
-      if (news !== newsShown) {
-        newsShown = news;
-        shell?.toggleAttribute('data-news', news);
-      }
-      ctx.restore();
-      // a quick player's swing is on its way already: better a little work now than all of it at the blow
-      if (!view.split && !view.recut && !taken) rehearsal.tick(view, geodeOpts, stage, layout, keysVisual!, reduced);
-      pinDensity(0);
-    },
+    render,
 
     handle(e, view) {
       current = view;
@@ -940,6 +1115,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           spinDur = 0;
           shakeAge = SHAKE_TIME;
           freeze = 0;
+          roomLag = 0;
+          held = 'none';
+          gold = 0;
           impactGrade = null;
           reveal = null;
           breaking = null;
@@ -985,11 +1163,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       bgView.era = view.era;
       bgView.place = view.selectedTier;
-      bgView.time = view.time;
       bgView.feverActive = view.feverActive;
       const id = bg.hitTest(x, y, stage, bgView);
       if (id) {
-        bg.poke(id, view.time);
+        bg.poke(id, bgView.time);
         pokeFx(scene, id);
       }
       return id;

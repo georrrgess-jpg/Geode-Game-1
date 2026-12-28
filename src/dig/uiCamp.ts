@@ -1,8 +1,10 @@
 /** The camp at the mouth of the mine: lanterns, gear, the way down with its prizes, the relic collection. */
 import { formatNum } from '../shared/theme';
-import { spriteUrl } from '../render/sprites';
+import { spriteHtml } from '../ui/art';
 import { button, el, pop, type UiContext } from '../ui/dom';
 import { checkIcon, closeIcon, coinIcon, gemIcon, lanternIcon, lockIcon } from '../ui/icons';
+import { stateLine } from '../ui/kit';
+import { BOSS_KEY_FLOOR, BOSS_KEYS_A_DAY } from '../vault/types';
 import { bossFor, DIG_PERKS } from './data';
 import { BOSS_ART, digImg, digUrl, gearArt, haulHtml, hammerUrl, oreIcon, relicImg } from './uiArt';
 import type { DigView, RelicId } from './types';
@@ -87,10 +89,19 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
         <span class="dg-gearbody"><b>${g.name}</b><small>${g.text}</small>
         ${g.repeatable ? `<span class="dg-level">Level ${g.level}</span>`
           : `<span class="dg-pips">${Array.from({ length: g.maxLevel }, (_, i) => `<i class="${i < g.level ? 'on' : ''}"></i>`).join('')}</span>`}</span>`;
+      card.dataset.gear = g.id;
+      if (maxed) {
+        const done = stateLine('Full');
+        done.classList.add('dg-full');
+        done.dataset.testid = `dig-gear-${g.id}`;
+        done.setAttribute('aria-label', `${g.name} is at its maximum`);
+        card.appendChild(done);
+        body.appendChild(card);
+        continue;
+      }
       const buy = button(
-        `btn ${maxed ? 'btn-slate' : short ? 'btn-wait' : 'btn-green can-buy'} dg-buy`,
-        maxed ? 'MAX' : `${oreIcon()}<b>${formatNum(g.cost!)}</b>`, `dig-gear-${g.id}`, () => {
-          if (maxed) return;
+        `btn ${short ? 'btn-wait' : 'btn-green can-buy'} dg-buy`,
+        `${oreIcon()}<b>${formatNum(g.cost!)}</b>`, `dig-gear-${g.id}`, () => {
           if (!engine.dig.buyGear(g.id)) return sound.ui('denied');
           sound.ui('buy');
           on.redraw();
@@ -101,8 +112,7 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
           }
         });
       if (short) buy.style.setProperty('--p', (save.ore / g.cost!).toFixed(3));
-      buy.setAttribute('aria-label', maxed ? `${g.name} is at its maximum` : `Upgrade ${g.name} for ${g.cost} ore`);
-      card.dataset.gear = g.id;
+      buy.setAttribute('aria-label', `Upgrade ${g.name} for ${g.cost} ore`);
       card.appendChild(buy);
       body.appendChild(card);
     }
@@ -112,18 +122,17 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
     const next = v.milestones.find((m) => !m.paid);
     for (const m of v.milestones) {
       const hammer = HAMMER_AT[m.floor];
-      const url = hammer ? spriteUrl(`hammer/${hammer}`) : undefined;
       const boss = bossFor(m.floor)!;
       way.appendChild(el('div', `dg-mile${m.paid ? ' is-paid' : ''}${m === next ? ' is-next' : ''}`, `
         <span class="dg-floorno"><small>Floor</small><b>${m.floor}</b></span>
-        <span class="dg-mileart">${url ? `<img class="ico" src="${url}" alt="">` : gemIcon()}</span>
+        <span class="dg-mileart">${hammer ? spriteHtml(`hammer/${hammer}`, 'ico', gemIcon()) : gemIcon()}</span>
         <span class="dg-miletext"><b>${hammer ? `${hammer[0]!.toUpperCase()}${hammer.slice(1)} hammer` : 'Treasure'}</b>
           <small>${hammer ? DIG_PERKS[hammer].text : m.label}</small></span>
         <span class="dg-mileboss" title="${boss.name}"><img src="${digUrl(BOSS_ART[boss.id])}" alt="${boss.name}"></span>
         <span class="dg-milemark">${m.paid ? checkIcon() : lockIcon()}</span>`));
     }
     body.appendChild(way);
-    body.appendChild(el('p', 'dg-note', 'A boss waits on every fifth floor. Beat it for coins, gems and vault keys.'));
+    body.appendChild(el('p', 'dg-note', `A boss waits on every fifth floor. Your first ${BOSS_KEYS_A_DAY} each day pay a vault key, and from floor ${BOSS_KEY_FLOOR} down every one does.`));
   } else {
     const seen = new Set(save.relicsSeen);
     const grid = el('div', 'dg-grid');

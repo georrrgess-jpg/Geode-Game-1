@@ -221,7 +221,7 @@ export const upgradeCost = (kind: UpgradeKind, level: number): number =>
  * The last entry lifts the limit for good.
  */
 export const POWER_CAPS: ReadonlyArray<{ level: number; cap: number }> = [
-  { level: 1, cap: 15 }, { level: 5, cap: 27 }, { level: 10, cap: 45 }, { level: 15, cap: 60 },
+  { level: 1, cap: 15 }, { level: 5, cap: 28 }, { level: 10, cap: 45 }, { level: 15, cap: 60 },
   { level: 20, cap: 85 }, { level: 25, cap: 120 }, { level: 30, cap: 150 }, { level: 35, cap: 200 },
   { level: 40, cap: Infinity },
 ];
@@ -338,14 +338,25 @@ export const LUCKY_ODDS_BONUS = 1.2;
 const RARE_SHARE: Record<Exclude<Rarity, 'COMMON'>, number> = { RARE: 0.8, EPIC: 0.18, MYTHIC: 0.02 };
 
 /** Probability of each rarity, summing to 1. */
-export function rarityOdds(luckLevel: number, hammer: EquippedHammer = 'standard'): Record<Rarity, number> {
+/** Fortune stars: what coins buy once Fortune is at its last level. Each adds this share to the Mythic chance. */
+export const FORTUNE_STARS_MAX = 10;
+export const FORTUNE_STAR_STEP = 0.02;
+export const FORTUNE_STAR_PLACE = 6;
+/** What a minute of play pays from place 6 on, in plain cracks there (measured on the simulated player). */
+const MINUTE_CRACKS = [800, 1000, 1300, 1400] as const;
+/** In plain cracks at the newest place: ten minutes of pay for the first star, fifteen for the last. */
+export const fortuneStarCracks = (owned: number, place: number): number =>
+  Math.round((10 + (5 * owned) / (FORTUNE_STARS_MAX - 1)) * MINUTE_CRACKS[Math.max(0, Math.min(3, place - FORTUNE_STAR_PLACE))]!);
+
+export function rarityOdds(luckLevel: number, hammer: EquippedHammer = 'standard', stars = 0): Record<Rarity, number> {
   const percent = RARE_BASE_PERCENT + Math.max(0, Math.min(LUCK_MAX, luckLevel) - 1);
   const rare = (percent / 100) * (hammer === 'lucky' ? LUCKY_ODDS_BONUS : 1);
+  const more = rare * RARE_SHARE.MYTHIC * FORTUNE_STAR_STEP * stars;
   return {
-    COMMON: 1 - rare,
+    COMMON: 1 - rare - more,
     RARE: rare * RARE_SHARE.RARE,
     EPIC: rare * RARE_SHARE.EPIC,
-    MYTHIC: rare * RARE_SHARE.MYTHIC,
+    MYTHIC: rare * RARE_SHARE.MYTHIC + more,
   };
 }
 
@@ -508,6 +519,9 @@ export const CAT_GEMS = 1;
 export const CAT_COOLDOWN = 300; // seconds
 export const CHEST_EVERY = 60;
 export const GOAL_SLOTS = 3;
+/** A chest holds a vault key this often, and the fourth in a row without one always does. */
+export const CHEST_KEY_CHANCE = 0.25;
+export const CHEST_KEY_SURE = 4;
 
 // ---------- Skills ----------
 export const SKILL_MAX: Record<SkillId, number> = {

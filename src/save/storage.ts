@@ -2,10 +2,10 @@
  * Persistence (Agent 7). Every localStorage access is guarded: in a sandboxed frame even reading
  * `window.localStorage` can throw, and then the save lives in memory for the rest of the session.
  */
-import { CRYSTALS, getTier, HAMMERS, MAX_TIER } from '../data/catalog';
-import { goalFor, targetBeforeV7, type PinnedGoal } from '../data/rewards';
+import { CRYSTALS, getCrystal, getTier, HAMMERS, MAX_TIER } from '../data/catalog';
+import { goalFor, targetBeforeV8, type PinnedGoal } from '../data/rewards';
 import {
-  ARTISAN_MAX, CHEST_EVERY, FEVER_EVERY, GOAL_SLOTS, legacyPowerCredit, legacyShardFloor, SKILL_MAX, SKILL_POINTS_MAX,
+  ARTISAN_MAX, CHEST_EVERY, CHEST_KEY_SURE, FEVER_EVERY, FORTUNE_STARS_MAX, GOAL_SLOTS, legacyPowerCredit, legacyShardFloor, SKILL_MAX, SKILL_POINTS_MAX,
   SKILL_ROW_LEVELS, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
 import { getSkill } from '../data/skills';
@@ -13,7 +13,7 @@ import { DIG_HAMMERS } from '../dig/data';
 import { defaultDig, sanitizeDig } from '../dig/model';
 import { defaultVault, sanitizeVault } from '../vault/model';
 import { defaultTitan, sanitizeTitan } from '../titan/save';
-import { defaultPass, sanitizePass } from '../pass/save';
+import { defaultPass, keysOwedFromV7, sanitizePass } from '../pass/save';
 import type { EquippedHammer, GoalState, HammerId, SaveState, SaveStorage, SkillId } from '../shared/types';
 
 export const SAVE_KEY = 'geode_crack_v2';
@@ -41,6 +41,7 @@ export function defaultSave(now: number = Date.now()): SaveState {
     skills: {}, hammerCracks: {}, masteryStars: 0, powerCredit: 0, dig: defaultDig(), vault: defaultVault(),
     titan: defaultTitan(), radiant: {}, radiantDry: 0, pass: defaultPass(), critter: { caught: 0, lastAt: 0 }, highFives: 0,
     records: { bestSize: {}, bestFever: 0, bestStreak: 0, bestRecut: 0 },
+    chestKey: false, chestKeys: 0, chestDry: 1, freeCut: true, fortuneStar: 0,
   };
 }
 
@@ -82,10 +83,9 @@ function goalList(v: unknown): GoalState[] {
     const worth = int(g.worth, 0, MAX_AMOUNT);
     const aim = worth || getTier(tier).baseValue;
     const today = goalFor(index, tier, aim).target;
-    // A goal without a target was handed out before v7, when it could be lower than today.
-    const target = Math.min(today, int(g.target, 1, MAX_AMOUNT, 0) || targetBeforeV7(index, aim));
+    const target = Math.min(today, int(g.target, 1, MAX_AMOUNT, 0) || targetBeforeV8(index, aim));
     goals.push({
-      index, tier, progress: int(g.progress, 0, target), ...(worth ? { worth } : {}), ...(target < today ? { target } : {}),
+      index, tier, progress: int(g.progress, 0, target), ...(worth ? { worth } : {}), target,
     });
   }
   return goals;
@@ -132,6 +132,10 @@ function foldLevels(save: SaveState, level: number, claimed: ReadonlySet<number>
   }
 }
 
+/** Before version 8 nobody wrote down whether a find had been re-cut or sold: an Epic on the shelf has been one of the two. */
+const hasCut = (s: SaveState): boolean => s.records.bestRecut > 0 ||
+  Object.keys(s.discovered).some((id) => ['EPIC', 'MYTHIC'].includes(getCrystal(id).rarity));
+
 /** A save with anything achieved in it, which must never be sent back to the tutorial. */
 const hasProgress = (s: SaveState): boolean =>
   s.totalCracks > 0 || s.lifetimeCoins > 0 || s.coins > 0 || s.gems > 0 || s.hammerLevel > 1 ||
@@ -171,6 +175,9 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
   const tips = [...new Set(list(raw.tips))]
     .filter((t): t is string => typeof t === 'string' && t.length > 0 && t.length <= 40)
     .slice(0, MAX_TIPS);
+
+  // before version 8 every chest paid a key: those earned or begun then still do
+  const chestKey = raw.chestKey === undefined ? int(raw.chestCharge, 0, 1) > 0 : raw.chestKey === true;
 
   const save: SaveState = {
     version: 2,
@@ -231,7 +238,17 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
       bestStreak: int(records.bestStreak, 0, MAX_AMOUNT),
       bestRecut: int(records.bestRecut, 0, MAX_AMOUNT),
     },
+    chestKey,
+    chestKeys: int(raw.chestKeys, 0, int(raw.chestsReady, 0, MAX_CHESTS), int(raw.chestsReady, 0, MAX_CHESTS)),
+    // the chest on the bench counts: without this the promised one in four could be the fifth
+    chestDry: int(raw.chestDry, chestKey ? 0 : 1, CHEST_KEY_SURE - 1),
+    freeCut: raw.freeCut === true,
+    fortuneStar: int(raw.fortuneStar, 0, FORTUNE_STARS_MAX),
   };
+  const owed = keysOwedFromV7(raw.pass, save.pass);
+  save.vault.keys = Math.min(MAX_AMOUNT, save.vault.keys + owed);
+  save.vault.keysEarned = Math.min(MAX_AMOUNT, save.vault.keysEarned + owed);
+  if (raw.freeCut === undefined) save.freeCut = !hasCut(save);
   // A save without the v4 fields is from before it (see legacyPowerCredit).
   save.powerCredit = raw.powerCredit === undefined && raw.skills === undefined
     ? legacyPowerCredit(save.hammerLevel)

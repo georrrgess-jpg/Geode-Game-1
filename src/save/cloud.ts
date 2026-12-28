@@ -72,7 +72,7 @@ function vaultOf(json: string | null): VaultSave | null {
   }
 }
 
-/** `json` with the other copy's vault merged in: skins from both, and no key twice. */
+/** `json` with the other copy's vault merged in: skins, hearts and stars from both, and no key twice. */
 export function withVault(json: string | null, other: VaultSave | null): string | null {
   if (json === null || !other) return json;
   try {

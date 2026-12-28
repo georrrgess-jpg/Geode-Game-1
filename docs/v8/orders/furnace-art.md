@@ -11,10 +11,16 @@ Batch B1. Heavy render order. Builds on: registry, hammers-a. Read first: the br
 - Damage makes it uglier: hue lightning over everything, six round holes pasted on the outline; in frames 6 to 9 the figure cannot be read. Jewel mounts sit on nose, brows and cheeks.
 - Keep the character: colours, props, silhouette. Rebuild from the scene in `titans_a.py` or `titans_b.py` (`BUILD[6]`).
 
+## What stands now (B0)
+- The types are in `src/titan/bodyTypes.ts`, as printed in section 9. `src/titan/bodies.ts` finds `bodies/<id>.ts` (a `TitanBody` as default export) by itself; files ending in `.meta.ts` or starting with `_` are skipped. Yours: `id: 'magma'`, `tier: 6`, `sheet: 'titan/magma_rig'`.
+- `tests/registry.test.ts` checks each body: a parent stands before its children in `parts`, `poses` and `cores` name only entries of `parts`, 6 to 8 cores, all arena files exist. So `handL`, `handR`, `blow`, `eyes`, `mouth` must be entries of `parts`.
+- `rig.reset()` has the warm version 8 light, and `T.begin()` in `titans_lib.py` uses it, with a teal bounce from below: make that bounce warm for this arena. Use `rig.INK` for the keyline, not `LINE` of `titans_lib.py`.
+- A body module names its pictures and imports none: Node reads it too. All `titan/magma_*` files travel as one pack, `titan-magma`.
+
 ## The pipeline (`titans_rig.py`)
 1. `part(name)`: a context that tags every object made inside it. After the build, one render per part with the same camera and lamps and all other parts `hide_render`, so no neighbour's shadow is baked in.
 2. Every limb runs about 12 % on under its joint with a round stone cap, so a 40 degree turn shows no gap. Each part gets its own keyline from `_finish`.
-3. Pack all parts into one sheet `titan/<id>_rig.webp`, 2048x2048, at most 400 KB; only one is ever held in memory. Write `<id>.meta.ts`: box in the sheet, joint, parent, draw order, with the part names of section 9 of the design. Before anything else check that the types there hold the Furnace; a change after today costs seven artists.
+3. Pack all parts into one sheet `titan/<id>_rig.webp`, 2048x2048, at most 400 KB; only one is ever held in memory. Write `<id>.meta.ts`: box in the sheet, joint, parent, draw order, with the part names of section 9 of the design. Before anything else check that the types hold the Furnace. If something is missing, say so in the first minutes: `titan-fight` codes against them now, and seven artists follow.
 4. `pose_sheet.py` mode: draw the eleven poses in Python from the meta file, so a pose can be judged without the game.
 
 | Part | Cells | Pixels |
@@ -67,7 +73,7 @@ Leave out the cracked twins (use one dark crack decal), then the middle arena la
 ## Checks
 ```bash
 GEAR_SCRATCH=S/furnace-art S/../bpyenv/bin/python art/<script>.py <name>      # preview small, look, then finals; 2 threads
-npx tsc --noEmit && npx vitest run
+npx tsc --noEmit && npx vitest run tests/registry.test.ts
 npx vite build --outDir S/build-furnace-art --emptyOutDir
 ```
 - Scripts resume: one name per call, each call under a minute or in the background with a log. Never two renders of your own at once besides one preview.

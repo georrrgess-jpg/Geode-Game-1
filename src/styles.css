@@ -2,6 +2,24 @@
    The main screen (top bar, dock, side buttons) is in ui/chrome.css. */
 :root {
   color-scheme: only light;
+  /* ---- version 8 tokens (docs/DESIGN_V8.md, section 2). The canvas has the same values in shared/theme.ts. ---- */
+  --walnut-deep: #5c2f17; --walnut: #9c5a2a; --walnut-hi: #d8924a; --velvet: #2a1710;
+  --brass-lo: #a8620c; --brass-mid: #ffc53f; --brass-hi: #fff0b4;
+  --parchment: #fff4dc; --parchment-ink: #2b1a14;
+  --felt-deep: #0a4f52; --felt: #12857d; --felt-hi: #2cc4b0;
+  --go-deep: #0e7a3c; --go: #22b866; --go-hi: #8cf0b4;
+  --fire-deep: #a83a08; --fire: #f5761f; --fire-hi: #ffb46b;
+  --ruby: #e5324a; --sapphire: #2f86f0; --sky: #2fb4f0; --emerald: #1fcb74; --amethyst: #9b4de0;
+  --line: #2a130c;
+  --slate: #59473c; --slate-deep: #382a22;
+  /* six sizes of type, and no others */
+  --t11: 11px; --t13: 13px; --t16: 16px; --t20: 20px; --t26: 26px; --t38: 38px;
+  --s4: 4px; --s8: 8px; --s12: 12px; --s16: 16px; --s24: 24px;
+  --r-card: 16px; --r-button: 14px; --r-chip: 10px;
+  --ease-page: cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  --ease-land: cubic-bezier(0.3, 1.3, 0.5, 1);
+  --ms-press: 80ms; --ms-back: 160ms; --ms-in: 220ms; --ms-out: 160ms; --ms-land: 240ms; --ms-count: 250ms;
+  /* ---- older names, still used all over ---- */
   /* Warm gem workshop: honey wood, brass, cream and deep teal. New chrome uses these. */
   --wood-hi: #d8924a;
   --wood: #9c5a2a;
@@ -185,9 +203,11 @@ body {
 .ico { display: block; width: 100%; height: 100%; overflow: visible; }
 img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 
-/* press: sinks fast, springs back */
-.pressable { pointer-events: auto; transition: translate 90ms ease-out, scale 0.26s var(--spring); }
-.pressable.is-down:not(:disabled) { translate: 0 2px; scale: 0.975; filter: brightness(0.94); transition-duration: 45ms; }
+/* press: down in 80 ms; dom.ts brings it back over 1.03 */
+.pressable { pointer-events: auto; transition: translate 90ms ease-out, scale var(--ms-press) ease-out; }
+.pressable.is-down:not(:disabled) { translate: 0 2px; scale: 0.95; }
+/* the ring a slammed word throws (dom.ts) */
+.slam-ring { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 3 / 1; border: 3px solid; border-radius: 50%; opacity: 0; pointer-events: none; }
 
 .dot {
   position: absolute;
@@ -218,12 +238,10 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 
 /* ---------- buttons: a jewel face with a gloss, a gold rim and a lip that travels ---------- */
 .btn {
-  --a: #fff08c;
-  --b: #ffb41f;
-  --edge: #a4560a;
-  --rim: #ffe9a6;
-  /* dark words sit well on a broad gloss; the cream tones below swap it for a thin glint over the words */
-  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0, rgba(255, 255, 255, 0.16) 45%, transparent 48%, transparent 80%, rgba(255, 255, 255, 0.2));
+  --a: #ffd873;
+  --b: #ffb92e;
+  --edge: #a8620c;
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 46%);
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -231,20 +249,19 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
   gap: 6px;
   min-height: 48px;
   padding: 4px 14px;
-  border-radius: 15px;
+  border-radius: var(--r-button);
   background: var(--gloss), linear-gradient(180deg, var(--a), var(--b));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), inset 0 -4px 7px rgba(60, 10, 40, 0.24),
-    0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink), 0 4px 0 2.5px var(--edge), 0 5px 0 3.5px var(--ink),
-    0 9px 12px 1px rgba(1, 15, 18, 0.35);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 0 rgba(40, 14, 2, 0.16), 0 0 0 2px var(--line), 0 4px 0 2px var(--edge),
+    0 7px 9px 2px rgba(20, 8, 2, 0.35);
   font-family: var(--display);
   font-size: 17px;
   line-height: 1.1;
+  letter-spacing: 0.015em;
   white-space: nowrap;
 }
 #hud .btn.pressable.is-down:not(:disabled) {
-  translate: 0 2px;
-  box-shadow: inset 0 2px 5px rgba(20, 8, 0, 0.38), inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink),
-    0 2px 0 2.5px var(--edge), 0 3px 0 3.5px var(--ink);
+  translate: 0 3px;
+  box-shadow: inset 0 2px 4px rgba(40, 14, 2, 0.35), 0 0 0 2px var(--line), 0 1px 0 2px var(--edge);
 }
 .btn .ico { flex: none; width: 20px; height: 20px; }
 .btn small { font-size: 11px; font-family: var(--body); font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -254,12 +271,11 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 .btn-violet { --a: #0b8583; --b: #086064; --edge: #064145; --lit: rgba(110, 250, 236, 0.55); }
 .btn-red { --a: #d92f4a; --b: #a81435; --edge: #6a0b22; --lit: rgba(255, 150, 140, 0.6); }
 .btn-blue { --a: #1a72cc; --b: #0f55b2; --edge: #0a3670; --lit: rgba(130, 220, 255, 0.6); }
-.btn-slate { --a: #3e7778; --b: #2b5254; --edge: #17383a; --rim: #cfe3cf; --lit: rgba(190, 240, 230, 0.4); }
+.btn-slate { --a: #59473c; --b: #443329; --edge: #21150e; --lit: rgba(255, 224, 180, 0.18); }
 .btn-plate { --a: #fffaea; --b: #e8c88c; --edge: #9a7436; color: var(--ink); }
 .btn-green, .btn-violet, .btn-red, .btn-blue, .btn-slate, .btn-wait {
   --shade: rgba(0, 20, 24, 0.24);
-  --gloss:
-    radial-gradient(62% 20% at 50% 100%, var(--lit), transparent), radial-gradient(75% 34% at 50% -8%, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.16) 72%, transparent 76%);
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 30%);
   color: var(--cream);
   text-shadow: var(--outline-sm);
 }
@@ -267,26 +283,10 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 .btn-sm { font-size: 15px; padding: 3px 10px; border-radius: 13px; }
 .btn:is(.btn-green, .btn-violet, .btn-red, .btn-blue, .btn-slate, .btn-wait):is(.btn-big, .is-big) { text-shadow: var(--outline); }
 .btn:disabled { filter: saturate(0.55) brightness(0.92); }
-/* locked but reachable: a dark well that fills with gold on the way there. Set --p from 0 to 1. */
-.btn-wait {
-  --p: 0;
-  --rim: #e3b454;
-  --edge: #3a1f0e;
-  --fill: calc(clamp(0, var(--p), 1) * 100%);
-}
-/* a button that also has a face of its own (the vault's two) must still look like a well while it waits */
-#hud .btn-wait {
-  background:
-    linear-gradient(270deg, #ffe58a 3px, rgba(255, 196, 60, 0.4) 3px, transparent 22px) 0 0 / var(--fill) 100% no-repeat,
-    linear-gradient(180deg, #ffd45e 3px, transparent 3px calc(100% - 4px), #ffd45e 0) 0 0 / var(--fill) 100% no-repeat,
-    linear-gradient(180deg, #a8660e, #804c08) 0 0 / var(--fill) 100% no-repeat,
-    linear-gradient(180deg, #04222a, #0d5054);
-}
-#hud .btn.btn-wait:not(.is-down) {
-  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 226, 150, 0.28),
-    0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink), 0 3px 0 2.5px var(--edge), 0 4px 0 3.5px var(--ink),
-    0 8px 10px 1px rgba(1, 15, 18, 0.35);
-}
+/* not yet: readable slate wood. How far it is stands under a button as a meter, never inside it. */
+.btn-wait { --a: #59473c; --b: #443329; --edge: #21150e; --lit: transparent; }
+/* a button that also has a face of its own must still look like slate while it waits */
+#hud .btn-wait { background: linear-gradient(180deg, #59473c, #443329); }
 #hud .btn.btn-wait:disabled { filter: none; }
 .btn.can-buy { overflow: hidden; }
 .btn.can-buy::after, .up-shine {
@@ -381,28 +381,17 @@ img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 .sheet-body > * + * { margin-top: 12px; }
 .sheet-body.is-split { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .sheet-body.is-split > * + * { margin-top: 0; }
+/* The one scroller. Nothing inside may change its height while it moves: no content-visibility (tests/css-scope.test.ts). */
 .scroller {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   scrollbar-width: thin;
   scrollbar-color: var(--kit-gold-deep) transparent;
-}
-/* the first six rows follow the sheet in, 30 ms apart; a split sheet's rows are the ones in its scroller */
-:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(-n + 6) { animation: rise 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; }
-#hud .sheet-body.is-split.is-entering > .scroller { animation: none; }
-:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(1) { animation-delay: 0.04s; }
-:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(2) { animation-delay: 0.07s; }
-:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(3) { animation-delay: 0.1s; }
-:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(4) { animation-delay: 0.13s; }
-:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(5) { animation-delay: 0.16s; }
-:is(.sheet-body.is-entering, .sheet-body.is-split.is-entering > .scroller) > :nth-child(6) { animation-delay: 0.19s; }
-@keyframes rise {
-  from { opacity: 0; transform: translateY(14px); }
 }
 
 .section-title {
@@ -885,10 +874,10 @@ div.up-buy {
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), 0 0 0 2.5px var(--ink), 0 0 0 6px var(--brass), 0 0 0 8.5px var(--ink),
     0 14px 26px rgba(0, 0, 0, 0.45);
   color: var(--cream);
-  animation: stamp-in 0.45s var(--spring) both;
+  animation: stamp-in 0.3s var(--ease-land) both;
 }
 @keyframes stamp-in {
-  from { opacity: 0; transform: scale(2.2) rotate(-8deg); }
+  from { opacity: 0; transform: scale(1.12) rotate(-3deg); }
 }
 .stamp-ico { flex: none; width: 46px; height: 46px; }
 .stamp-card > span:last-child { display: flex; flex-direction: column; min-width: 0; }
@@ -945,13 +934,6 @@ div.up-buy {
   #hud :is(.btn, .nav-btn, .icon-btn, .pill, .close-btn).pressable:hover:not(:disabled, .is-down) { translate: 0 -1px; filter: brightness(1.08); }
 }
 
-/* a light catch along the lower lip and a deeper cast shadow */
-#hud .btn:not(.is-down) {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(255, 255, 255, 0.38), inset 0 -6px 8px var(--shade, rgba(60, 10, 40, 0.3)),
-    0 0 0 1px var(--ink), 0 0 0 2.5px var(--rim), 0 0 0 3.5px var(--ink), 0 4px 0 2.5px var(--edge), 0 5px 0 3.5px var(--ink),
-    0 10px 14px 2px rgba(1, 15, 18, 0.42);
-}
-.btn { letter-spacing: 0.015em; }
 .btn .ico { width: 22px; height: 22px; margin-block: -1px; filter: drop-shadow(0 1px 1px rgba(4, 33, 38, 0.45)); }
 
 /* ---------- calm mode ---------- */

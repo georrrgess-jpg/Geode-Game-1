@@ -33,10 +33,11 @@ export const upgradeLevel = (engine: Engine, kind: UpgradeKind): number => {
 /** At the highest level this artisan rank allows. */
 export const atLimit = (engine: Engine, kind: UpgradeKind): boolean => upgradeLevel(engine, kind) >= engine.upgradeLimit(kind).cap;
 
-/** "34 / 55"; the sign for "no maximum" once Power's cap is gone. */
+/** "34 / 55"; the sign for "no maximum" once Power's cap is gone. Rewards can lift a level past its cap: "22, highest". */
 export const levelOfMax = (engine: Engine, kind: UpgradeKind): string => {
   const { cap } = engine.upgradeLimit(kind);
-  return `${upgradeLevel(engine, kind)} / ${Number.isFinite(cap) ? cap : '\u221e'}`;
+  const level = upgradeLevel(engine, kind);
+  return level > cap ? `${level}, highest` : `${level} / ${Number.isFinite(cap) ? cap : '\u221e'}`;
 };
 
 export function coinsPerCrack(engine: Engine, hammerLevel: number): number {

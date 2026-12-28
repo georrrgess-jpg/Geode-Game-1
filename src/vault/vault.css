@@ -79,6 +79,7 @@
 .r-epic { --rar: #d27bff; --mid: #b05cf5; --edge: #3b1066; }
 .r-legendary { --rar: #ffb52e; --mid: #ffb62e; --edge: #8a3a06; }
 .r-celestial { --rar: #ff7ec0; --mid: #ff8ccb; --edge: #2a1a6a; }
+.r-primordial { --rar: #ff4a3d; --mid: #ff4a3d; --edge: #120a08; }
 
 /* ====================================================================== rarity cards */
 .vc { display: flex; flex-direction: column; align-items: center; min-width: 0; }
@@ -128,55 +129,45 @@
 .vault-screen.is-opening > .vs-head, .vault-screen.is-opening > .vs-scroll { visibility: hidden; }
 .vault-screen.leaving { pointer-events: none; }
 
+/* the same head as every other page (kit.css): title, counters, a quiet cross on the right, one line of brass */
 .vs-head {
+  position: relative;
+  z-index: 2;
+  box-sizing: content-box;
   display: flex;
   flex: none;
   align-items: center;
   gap: 7px;
-  padding: 8px 10px;
-  background: linear-gradient(180deg, #8a4a20, #4a2410);
-  box-shadow: inset 0 -3px 0 var(--brass-deep), 0 4px 0 var(--ink), 0 8px 14px rgba(0, 0, 0, 0.4);
+  height: var(--head, 56px);
+  padding: env(safe-area-inset-top, 0px) 6px 0 16px;
+  background: linear-gradient(180deg, #7a421f, #4a2410);
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.35);
 }
+.vs-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--brass-lo), var(--brass-mid) 30%, var(--brass-hi) 50%, var(--brass-mid) 70%, var(--brass-lo)); }
 /* when the counters leave too little room, the title takes two lines rather than losing its end */
-.vs-head h1 {
-  flex: 1;
-  min-width: 0;
-  font-size: clamp(16px, 5.4cqw, 24px);
-  line-height: 1.02;
-  text-shadow: 0 2px 0 var(--ink);
-}
-.vs-close {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  background: linear-gradient(180deg, #ffe39a, #d98d20);
-  color: var(--ink);
-  font: 400 30px/1 var(--display);
-  box-shadow: 0 3px 0 var(--ink);
-}
+.vs-head h1 { flex: 1; min-width: 0; font-size: 22px; line-height: 1.05; }
+#hud .vs-close { display: grid; flex: none; place-items: center; width: 44px; height: 44px; color: var(--cream); }
+.vs-close > span { display: grid; place-items: center; width: 34px; height: 34px; padding: 9px; border-radius: 50%; background: rgba(24, 9, 2, 0.6); box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 224, 170, 0.18); }
 .vs-pill {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  min-width: 52px;
-  height: 32px;
-  padding: 0 9px 0 4px;
-  border: 2px solid var(--ink);
+  gap: 4px;
+  height: 34px;
+  padding: 0 11px 0 6px;
   border-radius: 17px;
-  background: linear-gradient(180deg, #2b140a, #43200f);
-  font: 400 17px/1 var(--display);
+  background: rgba(24, 9, 2, 0.6);
+  box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 224, 170, 0.18);
+  font: 400 16px/1 var(--display);
 }
 .vs-pill b { font-weight: 400; }
 .vs-pill .ico { width: 24px; height: 24px; }
 
 /* narrow phones: smaller counters */
 @container vault (max-width: 370px) {
-  .vs-head { gap: 5px; padding-inline: 8px; }
+  .vs-head { gap: 5px; padding-inline: 12px 4px; }
   .vs-head h1 { font-size: 18px; }
-  .vs-pill { min-width: 46px; padding: 0 6px 0 2px; font-size: 15px; }
+  .vs-pill { gap: 2px; padding: 0 8px 0 4px; font-size: 15px; }
   .vs-pill .ico { width: 20px; height: 20px; }
 }
 
@@ -725,10 +716,8 @@
   mask: radial-gradient(closest-side, #000 45%, transparent);
   animation: vs-turn 18s linear infinite;
 }
-.vi-key { position: absolute; width: 58px; }
-.vi-key.k0 { left: 0; top: 56px; rotate: -30deg; }
-.vi-key.k1 { right: 2px; top: 22px; rotate: 14deg; }
-.vi-key.k2 { right: 18px; top: 78px; rotate: 58deg; }
+/* the tip of the key lies on the lock, and it turns about it */
+.vi-key { position: absolute; left: 65px; top: -15px; width: 104px; height: 104px; transform: rotate(26deg); transform-origin: 20% 80%; filter: drop-shadow(0 4px 3px rgba(40, 15, 0, 0.5)); }
 .vi-count { display: flex; align-items: center; gap: 2px; }
 .vi-count .ico { width: 34px; height: 34px; }
 .vi-count b { font: 400 28px/1 var(--display); }
@@ -752,7 +741,7 @@
 .vi-finds em { display: flex; align-items: center; gap: 2px; font-size: 11px; font-style: normal; font-weight: 900; }
 .vi-finds em .ico { width: 14px; height: 14px; }
 .vi-go, .vi-later { min-height: 46px; border-radius: 15px; font-family: var(--display); font-weight: 400; }
-.vi-go { width: 100%; border: 2px solid var(--ink); background: linear-gradient(180deg, #ffbe4a, #e0600f); color: #fff; font-size: 20px; text-shadow: 0 2px 0 var(--ink); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 4px 0 var(--ink); }
+.vi-go { width: 100%; border: 2px solid var(--ink); background: linear-gradient(180deg, #07914c, #056b3a); color: #fff; font-size: 20px; text-shadow: 0 2px 0 var(--ink); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 4px 0 var(--ink); }
 .vi-later { min-width: 120px; border: 0; background: none; color: #6b3d1e; font-size: 16px; text-decoration: underline; }
 
 @media (prefers-reduced-motion: reduce) {

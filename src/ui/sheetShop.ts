@@ -9,15 +9,17 @@ import {
 } from '../game/balance';
 import { PERK_PIPS, PERKS } from '../game/hammerPerks';
 import { drawHammerPreview } from '../render/hammerRenderer';
+import { ROOM } from '../render/hammerSheets';
 import { sprite } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { EquippedHammer, HammerId, HammerVisual, MasteryInfo } from '../shared/types';
-import { clamp01, easeOut, glow, rays, sparkle, spotlight, spriteImg } from './art';
-import { button, el, pop, reducedMotion } from './dom';
+import { clamp01, easeOut, glow, sparkle, spriteImg } from './art';
+import { button, el, reducedMotion } from './dom';
 import type { SheetFactory } from './drawers';
 import { paintElement } from './forge';
+import { drawStand, drawStanding, roomReady, setUp, STAND_LOW, TURN_LEAST, TURN_MOST, turns } from './hammerStand';
 import { checkIcon, gemIcon, hammersIcon, lockIcon, masteryStarIcon, toIcon } from './icons';
-import { badge, bar } from './kit';
+import { badge, bar, stateLine } from './kit';
 import { coinsPerCrack } from './text';
 import './shop.css';
 
@@ -29,12 +31,6 @@ const SHORT: Record<HammerId, string> = {
   drill: 'Drill', ember: 'Ember', starfall: 'Starfall',
 };
 
-/** What each hammer is made of, and the picture that stands for it. */
-const ELEMENT: Record<HammerId, [name: string, icon: string]> = {
-  magnet: ['Magnet force', 'icon/trait-volatile'], guard: ['Guard light', 'icon/skills'], fever: ['Forge fire', 'icon/fever'],
-  prism: ['Rainbow glass', 'icon/crystals'], lucky: ['Good luck', 'icon/fortune'], cosmic: ['Outer space', 'icon/star'],
-  drill: ['Deep stone', 'icon/trait-armored'], ember: ['Living embers', 'icon/skill-fever'], starfall: ['Starlight', 'icon/skill-combo'],
-};
 /** What the perk brings, as a picture in the middle of its pips. */
 const PERK_ICON: Record<HammerId, string> = {
   magnet: 'icon/coin', guard: 'icon/skills', fever: 'icon/fever', prism: 'icon/gem', lucky: 'icon/fortune',
@@ -42,233 +38,111 @@ const PERK_ICON: Record<HammerId, string> = {
 };
 
 /*
- * The showroom is painted in two layers to stay cheap on phones: the lit room (rays, spotlight,
- * plinth, halo) once into a still canvas, and above it only what moves. The hammer and every
- * thumbnail are cached as bitmaps.
+ * The showroom is painted in two layers to stay cheap on phones: the lit room and the stand once into a still
+ * canvas, and above it only the hammer and its element.
  */
-const STAGE_DPR = 1.5;
-/** How often the hammer's own lights and effects are redrawn; between times its bitmap is moved. */
-const HAMMER_FPS = 15;
+const STAGE_DPR = 2;
+/** A finger moves it this many degrees a pixel; let go, it swings back in this long. */
+const PER_PX = 0.45;
+const BACK_S = 0.42;
+/** A swipe: this far, in less than this. Slower than that it is a turn. */
+const SWIPE_PX = 44;
+const SWIPE_MS = 260;
 
-function stageLayout(w: number, h: number): { cx: number; floor: number; size: number; mid: number; plinth: number } {
-  const low = h < 175; // a small phone: the stage is only as tall as the hammer
-  const floor = h - (low ? 56 : 82); // the anvil and the name plate keep the foot of the stage
-  const size = Math.max(1, Math.min((floor - (low ? 0 : 12)) * 1.04, w * 0.66));
-  return { cx: w / 2, floor, size, mid: floor - size * 0.5, plinth: Math.min(w * 0.22, size * 0.4) };
+function stageLayout(w: number, h: number): { cx: number; notch: number; tall: number; mid: number } {
+  // the name plate stands before the foot of the stand
+  const base = h - (h < 175 ? 24 : 54);
+  const tall = Math.max(1, Math.min((base - 6) / (0.92 + STAND_LOW), w * 0.95));
+  const notch = base - tall * STAND_LOW;
+  return { cx: w / 2, notch, tall, mid: notch - tall * 0.62 };
 }
 
-/** Everything on the stage that holds still: a forge alcove in a brick wall, a lamp and an anvil. */
-function paintRoom(c: CanvasRenderingContext2D, accent: string, grade: number, w: number, h: number): void {
-  const { cx, floor, size, mid, plinth } = stageLayout(w, h);
-  // the brick wall of the smithy
-  c.fillStyle = '#241008';
-  c.fillRect(0, 0, w, h);
-  const bh = 19;
-  for (let row = 0; row * bh < h; row++) {
-    for (let x = (row % 2) * -24 - 6; x < w; x += 48) {
-      const tone = ((row * 7 + Math.round(x / 48) * 13) % 5 + 5) % 5;
-      c.fillStyle = ['#6e3219', '#7b3a1d', '#642c17', '#84401f', '#713318'][tone]!;
-      c.fillRect(x + 1.5, row * bh + 1.5, 45, bh - 3);
-      c.fillStyle = 'rgba(255,200,140,0.14)';
-      c.fillRect(x + 1.5, row * bh + 1.5, 45, 2);
-    }
+/** Where the rug lies in the picture of the room, as a share of its height. */
+const RUG = 0.71;
+
+/** Everything on the stage that holds still: the hammer room, its lamp and the stand. */
+function paintRoom(c: CanvasRenderingContext2D, accent: string, w: number, h: number): void {
+  const { cx, notch, tall, mid } = stageLayout(w, h);
+  const floor = notch + tall * STAND_LOW * 0.8;
+  const room = sprite(ROOM.room);
+  if (room) {
+    // cropped from the sides and above, never at the stand
+    const k = Math.max(w / room.naturalWidth, floor / (room.naturalHeight * RUG), (h - floor) / (room.naturalHeight * (1 - RUG)));
+    c.drawImage(room, cx - (room.naturalWidth * k) / 2, floor - room.naturalHeight * k * RUG, room.naturalWidth * k, room.naturalHeight * k);
+  } else {
+    const wall = c.createLinearGradient(0, 0, 0, h);
+    wall.addColorStop(0, '#5a3218');
+    wall.addColorStop(0.78, '#3a1d0d');
+    wall.addColorStop(0.8, '#6b3d1e');
+    wall.addColorStop(1, '#3a1d0d');
+    c.fillStyle = wall;
+    c.fillRect(0, 0, w, h);
   }
-  // the arched alcove, lined with velvet in the hammer's own colour
-  const aw = Math.min(w * 0.86, h * 1.5);
-  const arch = (grow: number): void => {
-    const half = aw / 2 + grow;
-    const spring = Math.min(h * 0.42, half);
-    c.beginPath();
-    c.moveTo(cx - half, h + 4);
-    c.lineTo(cx - half, spring);
-    c.ellipse(cx, spring, half, spring - 8 + grow, 0, Math.PI, Math.PI * 2);
-    c.lineTo(cx + half, h + 4);
-    c.closePath();
-  };
-  arch(11);
-  c.fillStyle = '#B57A22';
-  c.fill();
-  arch(7);
-  c.fillStyle = '#FFE39A';
-  c.fill();
-  arch(4);
-  c.fillStyle = '#2A1206';
-  c.fill();
-  arch(0);
-  c.fillStyle = '#0A2A30';
-  c.fill();
   c.save();
-  c.clip();
-  glow(c, cx, mid, Math.max(size * 0.95, aw * 0.45), accent, 0.62);
-  rays(c, cx, mid, Math.max(w, h) * 0.66, 16, 0.2, accent, 0.14 + grade * 0.035);
-  if (grade >= 3) rays(c, cx, mid, Math.max(w, h) * 0.5, 9, 0, '#FFF1B0', 0.22);
-  spotlight(c, w, cx, floor, Math.min(w * 0.3, h * 0.6), '#FFE2A0', 0);
-  // forge light rising from below
-  glow(c, cx, h + 14, w * 0.5, '#FF8A2A', 0.75);
+  c.globalCompositeOperation = 'lighter';
+  const lamp = sprite(ROOM.lamp);
+  const wide = tall * 1.5;
+  c.globalAlpha = 0.85;
+  if (lamp) c.drawImage(lamp, cx - wide / 2, mid - wide / 2, wide, wide);
   c.restore();
-
-  // the anvil the hammer rests on
-  const u = plinth * 2.3;
-  const top = floor - 5;
-  const shape: Array<[number, number]> = [
-    [-0.56, 3], [-0.34, 0], [0.46, 0], [0.46, 11], [0.24, 15], [0.13, 27], [0.3, 38], [0.3, 46],
-    [-0.3, 46], [-0.3, 38], [-0.13, 27], [-0.22, 15], [-0.34, 13],
-  ];
-  c.beginPath();
-  for (const [x, y] of shape) c.lineTo(cx + x * u, top + y);
-  c.closePath();
-  const iron = c.createLinearGradient(0, top, 0, top + 46);
-  iron.addColorStop(0, '#AFC4CC');
-  iron.addColorStop(0.2, '#5C737E');
-  iron.addColorStop(1, '#1D2B33');
-  c.fillStyle = iron;
-  c.lineJoin = 'round';
-  c.strokeStyle = '#120A06';
-  c.lineWidth = 3;
-  c.stroke();
-  c.fill();
-  c.fillStyle = 'rgba(240,252,255,0.8)';
-  c.fillRect(cx - u * 0.33, top + 1.5, u * 0.77, 2);
+  glow(c, cx, mid, tall * 0.62, accent, 0.3);
+  drawStand(c, cx, notch, tall);
 }
 
-/** A slanted band of light, painted once, that is swept over the hammer. */
-let sheenBand: HTMLCanvasElement | null = null;
-function sheen(): HTMLCanvasElement {
-  if (sheenBand) return sheenBand;
-  sheenBand = document.createElement('canvas');
-  sheenBand.width = 64;
-  sheenBand.height = 4;
-  const g = sheenBand.getContext('2d');
-  if (g) {
-    const light = g.createLinearGradient(0, 0, 64, 0);
-    light.addColorStop(0, 'rgba(255,255,255,0)');
-    light.addColorStop(0.42, 'rgba(255,250,225,0.32)');
-    light.addColorStop(0.55, 'rgba(255,255,255,0.85)');
-    light.addColorStop(0.64, 'rgba(255,250,225,0.32)');
-    light.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = light;
-    g.fillRect(0, 0, 64, 4);
-  }
-  return sheenBand;
+/** The finger on the hammer, kept from one picture to the next. */
+interface Turn {
+  held: boolean;
+  degrees: number;
+  /** When the finger let go, and at what angle. */
+  from: number;
+  freed: number;
 }
 
-/** How far the hammer is turned from the front, in radians: slowly to one side and back. */
-const turnAt = (time: number): number => (reducedMotion() ? 0 : Math.sin(time * 1.05) * 0.78);
-
-interface Portrait { front: HTMLCanvasElement; side: HTMLCanvasElement }
-
-/** A hammer portrait and its dark side, redrawn a few times a second into their own canvases. */
-function hammerSprite(visual: HammerVisual): (time: number, size: number, dpr: number) => Portrait {
-  const c = document.createElement('canvas');
-  const side = document.createElement('canvas');
-  const both: Portrait = { front: c, side };
-  let drawn = -1;
-  return (time, size, dpr) => {
-    const px = Math.max(1, Math.round(size * 1.3 * dpr));
-    const frame = Math.floor(time * HAMMER_FPS);
-    if (c.width !== px || frame !== drawn) {
-      if (c.width !== px) c.width = c.height = side.width = side.height = px;
-      drawn = frame;
-      const g = c.getContext('2d');
-      if (g) {
-        g.setTransform(dpr, 0, 0, dpr, px / 2, px / 2);
-        g.clearRect(-px, -px, px * 2, px * 2);
-        drawHammerPreview(g, visual, 0, 0, size, time);
-        const d = side.getContext('2d');
-        if (d) {
-          // the thickness seen when it turns
-          d.globalCompositeOperation = 'copy';
-          d.drawImage(c, 0, 0);
-          d.globalCompositeOperation = 'source-atop';
-          d.fillStyle = 'rgba(28, 12, 4, 0.72)';
-          d.fillRect(0, 0, px, px);
-        }
-        // the lamp runs over it as it turns
-        g.globalCompositeOperation = 'source-atop';
-        g.rotate(-0.45);
-        const at = Math.sin(turnAt(time) * 1.6) * size * 0.75;
-        g.globalAlpha = 0.5;
-        g.drawImage(sheen(), at - size * 0.13, -size, size * 0.26, size * 2);
-        g.globalAlpha = 1;
-        g.globalCompositeOperation = 'source-over';
-      }
-    }
-    return both;
-  };
-}
-
-/** The hammer lifting and slamming down every few seconds, its element and the rune ring. */
+/** The hammer on its stand: it lands, sways a little in the light, and follows the finger. */
 function paintShowcase(
-  c: CanvasRenderingContext2D, visual: HammerVisual, portrait: ReturnType<typeof hammerSprite>, accent: string,
-  grade: number, time: number, w: number, h: number, age: number,
-  /** Just equipped: the slam comes at once. */
+  c: CanvasRenderingContext2D, visual: HammerVisual, turn: Turn, accent: string, time: number, w: number, h: number, age: number,
+  /** Just bought or taken in hand: it is struck on the stand. */
   eager: boolean,
 ): void {
-  const { cx, floor, size, mid, plinth } = stageLayout(w, h);
+  const { cx, notch, tall, mid } = stageLayout(w, h);
   const calm = reducedMotion();
-  // a turning ring of runes round the plinth
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + (calm ? 0 : time * 0.35);
-    const front = Math.sin(a) > 0;
-    sparkle(c, cx + Math.cos(a) * plinth * 1.55, floor + 4 + Math.sin(a) * plinth * 0.24, front ? 3.6 : 2.2, front ? '#FFF4C8' : accent);
-  }
+  // picked: it drops the last 24 px. Struck: it is lifted and comes down hard
+  const land = eager ? 0.3 : 0.2;
+  const k = calm ? 1 : clamp01(age / land);
+  const lift = eager ? Math.sin(Math.min(1, k * 1.25) * Math.PI * 0.8) * 34 * (k < 1 ? 1 : 0) : 24 * (1 - k * k);
+  const hit = calm ? -1 : age - land;
+  const ring = hit > 0 && hit < 0.4 ? Math.exp(-hit * 14) * Math.sin(hit * 60) : 0;
 
-  const cycle = calm ? 0 : ((age + (eager ? 2.4 : 0)) % 3.4) - 2.5; // < 0: hovering
-  let angle = Math.sin(time * 1.4) * 0.07;
-  let lift = Math.sin(time * 2) * size * 0.02;
-  let hit = -1;
-  if (cycle >= 0) {
-    if (cycle < 0.3) {
-      const k = easeOut(cycle / 0.3);
-      angle += k * 0.75;
-      lift -= k * size * 0.07;
-    } else if (cycle < 0.42) {
-      const k = (cycle - 0.3) / 0.12;
-      angle += 0.75 - k * k * 1.6;
-      lift += -size * 0.07 + k * size * 0.15;
-    } else {
-      hit = cycle - 0.42;
-      const k = clamp01(hit / 0.45);
-      angle += -0.85 * (1 - easeOut(k));
-      lift += size * 0.08 * (1 - easeOut(k));
-    }
-  }
+  const back = clamp01((time - turn.freed) / BACK_S);
+  const spring = turn.held ? turn.degrees : turn.from * (1 - easeOut(back));
+  const sway = calm ? 0 : Math.sin(time * 1.25) * 6 * (turn.held ? 0 : back);
+  const degrees = spring + sway;
   c.save();
-  c.translate(cx + size * 0.06, floor - size * 0.47 + lift);
-  // swing about the grip, low and to the right
-  c.translate(size * 0.24, size * 0.3);
-  c.rotate(angle);
-  c.translate(-size * 0.24, -size * 0.3);
-  const s = 0.6 + 0.4 * easeOut(age / 0.35);
-  const img = portrait(time, size, Math.min(STAGE_DPR, window.devicePixelRatio || 1));
-  const side = size * 1.3 * s;
-  // it turns in the light until it swings
-  const turn = cycle >= 0 ? 0 : turnAt(time) * Math.min(clamp01(-cycle / 0.35), clamp01((cycle + 2.5) / 0.5));
-  const wide = side * Math.cos(turn);
-  const deep = Math.sin(turn) * size * 0.075;
-  if (Math.abs(deep) > 0.4) {
-    c.drawImage(img.side, -wide / 2 + deep, -side / 2, wide, side);
-    c.drawImage(img.side, -wide / 2 + deep * 0.5, -side / 2, wide, side);
-  }
-  c.drawImage(img.front, -wide / 2, -side / 2, wide, side);
+  c.translate(cx, notch - lift);
+  if (turns(visual)) c.rotate(ring * 0.02);
+  // a still cannot turn: it leans a very little, on its foot
+  else c.rotate(ring * 0.02 + degrees * 0.0022);
+  c.scale(1, 1 - ring * 0.03);
+  if (!drawStanding(c, visual, 0, 0, tall, degrees)) drawHammerPreview(c, visual, 0, -tall * 0.5, tall * 0.8, 0);
   c.restore();
-  paintElement(c, visual, cx, mid, Math.max(size * 0.72, 40), calm ? 0 : time, 8 + Math.min(10, grade * 2));
-  if (hit >= 0 && hit < 0.4) {
-    const k = hit / 0.4;
-    c.save();
-    c.globalAlpha = 1 - k;
-    c.strokeStyle = '#FFF4DC';
-    c.lineWidth = 4 * (1 - k) + 1;
-    c.beginPath();
-    c.ellipse(cx - size * 0.16, floor - 4, size * (0.12 + k * 0.45), size * (0.04 + k * 0.12), 0, 0, Math.PI * 2);
-    c.stroke();
-    for (let i = 0; i < 9; i++) {
-      const a = Math.PI + (i / 8) * Math.PI;
-      const d = size * (0.1 + k * 0.42);
-      sparkle(c, cx - size * 0.16 + Math.cos(a) * d, floor - 6 + Math.sin(a) * d * 0.75, 7 * (1 - k), i % 2 ? '#FFFFFF' : accent);
+  paintElement(c, visual, cx, mid, Math.max(tall * 0.5, 40), calm ? 0 : time, 8);
+  if (hit < 0 || hit > 0.45) return;
+  const p = hit / 0.45;
+  c.save();
+  c.globalAlpha = 1 - p;
+  c.strokeStyle = '#FFF4DC';
+  c.lineWidth = (eager ? 4 : 2) * (1 - p) + 0.5;
+  c.beginPath();
+  c.ellipse(cx, notch, tall * (0.1 + p * (eager ? 0.4 : 0.22)), tall * (0.025 + p * (eager ? 0.09 : 0.05)), 0, 0, Math.PI * 2);
+  c.stroke();
+  if (eager) {
+    for (let i = 0; i < 11; i++) {
+      const a = Math.PI + (i / 10) * Math.PI;
+      const d = tall * (0.1 + p * 0.36);
+      sparkle(c, cx + Math.cos(a) * d, notch + Math.sin(a) * d * 0.7 + p * p * 30, 8 * (1 - p), i % 2 ? '#FFFFFF' : accent);
     }
-    c.restore();
   }
+  c.restore();
 }
 
 /** Finished still pictures, kept between redraws of the sheet. */
@@ -279,16 +153,17 @@ const stills = new Map<string, HTMLCanvasElement>();
  * the animation loop.
  */
 function still(
-  cls: string, key: string, needs: string, paint: (c: CanvasRenderingContext2D, w: number, h: number) => void,
+  cls: string, key: string, ready: () => boolean, paint: (c: CanvasRenderingContext2D, w: number, h: number) => void,
 ): HTMLCanvasElement {
   const canvas = el('canvas', cls);
   let tries = 0;
   const draw = (): void => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
-    const ready = w > 1 && h > 1 && (!needs || sprite(needs));
-    if (!ready) {
+    if (w < 2 || h < 2 || !ready()) {
+      // a slow line may take a while over the pictures; the page has a colour of its own until then
       if (tries++ < 90) requestAnimationFrame(draw);
+      else if (tries < 200 && canvas.isConnected) window.setTimeout(draw, 300);
       return;
     }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -317,7 +192,7 @@ function still(
 function thumbnail(
   cls: string, visual: HammerVisual, accent: string, scale: number, halo: number, dim: number,
 ): HTMLCanvasElement {
-  return still(cls, `${visual}|${accent}|${scale}|${halo}|${dim}`, `hammer/${visual}`, (c, w, h) => {
+  return still(cls, `${visual}|${accent}|${scale}|${halo}|${dim}`, () => !!sprite(`hammer/${visual}`), (c, w, h) => {
     if (halo) glow(c, w / 2, h / 2, Math.min(w, h) * 0.58, accent, halo);
     drawHammerPreview(c, visual, w / 2, h / 2, Math.min(w, h) * scale, 0.7);
     if (dim) {
@@ -339,11 +214,6 @@ export const shopSheet: SheetFactory = (ctx) => {
     id === 'standard' ? hammerLookForLevel(engine.state().hammerLevel) : id;
   const accentOf = (id: EquippedHammer): string =>
     id === 'standard' ? LOOK_ACCENT[visualOf(id)] ?? '#FFD23F' : getHammer(id).accent;
-  /** 0..5: how grand this hammer is, for the light show. */
-  const gradeOf = (id: EquippedHammer): number =>
-    id === 'standard'
-      ? HAMMER_LOOK_LEVELS.findIndex((l) => l.visual === visualOf(id))
-      : ALL_HAMMERS.findIndex((h) => h.id === id);
   const lookName = (): string => HAMMER_LOOK_LEVELS.find((l) => l.visual === visualOf('standard'))?.name ?? 'Hammer';
   const owns = (id: EquippedHammer): boolean => id === 'standard' || engine.state().ownedHammers.includes(id);
   const collected = (): number => ALL_HAMMERS.filter((h) => owns(h.id)).length;
@@ -372,13 +242,32 @@ export const shopSheet: SheetFactory = (ctx) => {
 
   /** Swiping the stage walks through the armoury. */
   const step = (d: number): void => select(IDS[(IDS.indexOf(selected) + d + IDS.length) % IDS.length]!);
-  const swipe = (node: HTMLElement): void => {
-    let from: number | null = null;
-    node.addEventListener('pointerdown', (ev) => (from = ev.clientX));
-    node.addEventListener('pointerup', (ev) => {
-      if (from !== null && Math.abs(ev.clientX - from) > 44) step(ev.clientX < from ? 1 : -1);
-      from = null;
+  /** A finger turns the hammer; a quick swipe goes to the next one. */
+  const turn: Turn = { held: false, degrees: 0, from: 0, freed: -9 };
+  let clock = 0;
+  const handle = (node: HTMLElement): void => {
+    let from: { x: number; t: number; degrees: number } | null = null;
+    node.addEventListener('pointerdown', (ev) => {
+      if ((ev.target as Element).closest('button')) return;
+      from = { x: ev.clientX, t: ev.timeStamp, degrees: 0 };
+      node.setPointerCapture?.(ev.pointerId);
+      turn.held = true;
+      turn.degrees = 0;
     });
+    node.addEventListener('pointermove', (ev) => {
+      if (from) turn.degrees = Math.max(TURN_LEAST, Math.min(TURN_MOST, (ev.clientX - from.x) * PER_PX));
+    });
+    const end = (ev: PointerEvent): void => {
+      if (!from) return;
+      const { x, t } = from;
+      from = null;
+      turn.held = false;
+      turn.from = turn.degrees;
+      turn.freed = clock;
+      if (ev.type === 'pointerup' && Math.abs(ev.clientX - x) > SWIPE_PX && ev.timeStamp - t < SWIPE_MS) step(ev.clientX < x ? 1 : -1);
+    };
+    node.addEventListener('pointerup', end);
+    node.addEventListener('pointercancel', end);
   };
 
   const showcase = (): HTMLElement => {
@@ -389,43 +278,40 @@ export const shopSheet: SheetFactory = (ctx) => {
     const equipped = s.equippedHammer === id;
     const visual = visualOf(id);
     const accent = accentOf(id);
-    const grade = gradeOf(id);
     const name = def ? def.name : lookName();
     const kind = !def ? 'Your trusty hammer' : def.digFloor ? 'Deep Dig hammer' : 'Gem hammer';
-    const state = equipped ? 'Equipped' : owned ? 'Owned' : 'Locked';
+    const state = equipped ? 'equipped' : owned ? 'owned' : 'locked';
     const perk = def ? def.perk : `Power ${s.hammerLevel}: ${formatNum(coinsPerCrack(engine, s.hammerLevel))} coins a crack`;
 
-    const box = el('div', `fg-showcase is-${state.toLowerCase()}`);
+    const box = el('div', `fg-showcase is-${state}`);
     box.style.setProperty('--accent', accent);
     const stage = el('div', 'fg-stage');
     const slam = eager;
     eager = false;
-    stage.appendChild(still('fg-room', `room|${accent}|${grade}`, '', (c, w, h) => paintRoom(c, accent, grade, w, h)));
-    const portrait = hammerSprite(visual);
-    stage.appendChild(ctx.canvas(
-      'fg-art', (c, time, w, h, age) => paintShowcase(c, visual, portrait, accent, grade, time, w, h, age, slam), STAGE_DPR,
-    ));
+    ctx.onDrop(setUp(visual));
+    // without the pictures the stand is drawn on a plain wall
+    const bare = still('fg-room', `bare|${accent}`, () => !roomReady(), (c, w, h) => paintRoom(c, accent, w, h));
+    stage.append(bare, still('fg-room', `room|${accent}`, roomReady, (c, w, h) => paintRoom(c, accent, w, h)));
+    let born = -1;
+    stage.appendChild(ctx.canvas('fg-art', (c, time, w, h) => {
+      clock = time;
+      if (born < 0) born = time;
+      paintShowcase(c, visual, turn, accent, time, w, h, time - born, slam);
+    }, STAGE_DPR));
     const m = mastery(id);
     const starRow = m && owned
       ? `<span class="fg-rank">${Array.from({ length: m.max },
         (_, i) => `<i class="${i < m.level ? 'is-on' : ''}">${masteryStarIcon()}</i>`).join('')}</span>`
       : '';
-    stage.appendChild(el('div', 'fg-top', `<em class="fg-state">${
-      equipped ? checkIcon() : owned ? '' : lockIcon()}${state}</em>${
-      strengths().map(([label, value]) => `<span class="fg-chip"><b>${value}</b><small>${label}</small></span>`).join('')}`));
-    if (def) {
-      const [element, icon] = ELEMENT[def.id];
-      const chip = el('span', 'fg-element', `<b>${element}</b>`);
-      chip.prepend(spriteImg(icon, 'fg-element-art'));
-      stage.appendChild(chip);
-    }
+    stage.appendChild(el('div', 'fg-top',
+      strengths().map(([label, value]) => `<span class="fg-chip"><b>${value}</b><small>${label}</small></span>`).join('')));
     stage.appendChild(el('div', 'fg-banner', `<h3>${name}</h3><p><small>${kind}</small>${starRow}</p>`));
     for (const d of [-1, 1]) {
       const arrow = button(`fg-arrow ${d < 0 ? 'is-prev' : 'is-next'}`, toIcon(), undefined, () => step(d));
       arrow.setAttribute('aria-label', d < 0 ? 'Previous hammer' : 'Next hammer');
       stage.appendChild(arrow);
     }
-    swipe(stage);
+    handle(stage);
 
     const foot = el('div', 'fg-foot', `<div class="fg-text"><p class="fg-perk">${perk}</p></div>`);
     const text = foot.querySelector('.fg-text')!;
@@ -434,12 +320,11 @@ export const shopSheet: SheetFactory = (ctx) => {
       save.prepend(bar(ratio, { tone }).node);
       text.appendChild(save);
     };
-    let action: HTMLButtonElement;
+    let action: HTMLElement;
     if (equipped) {
-      action = button('btn btn-slate fg-btn', `${checkIcon()}<span>Equipped</span>`, 'hammer-action', () => {
-        sound.ui('tap');
-        pop(stage, 1.03);
-      });
+      action = stateLine('In your hand');
+      action.classList.add('fg-held');
+      action.dataset.testid = 'hammer-action';
     } else if (owned) {
       action = button('btn btn-green fg-btn can-buy', '<span>Equip</span>', 'hammer-action', () => {
         eager = true;
@@ -461,7 +346,7 @@ export const shopSheet: SheetFactory = (ctx) => {
       const cost = def!.gemCost;
       const can = s.gems >= cost;
       action = button(
-        `btn ${can ? 'btn-violet can-buy' : 'btn-wait'} fg-btn`,
+        `btn ${can ? 'btn-green can-buy' : 'btn-wait'} fg-btn`,
         `<small>${can ? 'Buy' : 'Price'}</small><span class="fg-cost">${gemIcon()}${formatNum(cost)}</span>`,
         'hammer-action',
         () => buy(hammer, action),

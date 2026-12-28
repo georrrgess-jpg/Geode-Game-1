@@ -11,6 +11,7 @@ import { spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Engine, LevelRoadInfo, Reward } from '../shared/types';
 import { animate, burst, button, centreIn, el, pop, reducedMotion, setClass } from './dom';
+import { spriteHtml } from './art';
 import type { SheetFactory } from './drawers';
 import { checkIcon, chestIcon, chevronIcon, hammerIcon, lockIcon, masteryStarIcon, pinIcon, skillsIcon, trophyIcon, workshopIcon } from './icons';
 import { bar, medal } from './kit';
@@ -133,10 +134,7 @@ interface Big {
   prime: boolean;
 }
 
-const hammerArt = (id: string): string => {
-  const url = spriteUrl(`hammer/${id}`);
-  return url ? `<img class="ico rd-hammer" alt="" src="${url}">` : hammerIcon();
-};
+const hammerArt = (id: string): string => spriteHtml(`hammer/${id}`, 'ico rd-hammer', hammerIcon());
 const rewardArt = (x: Reward, tier: number): string => (x.kind === 'hammer' ? hammerArt(x.hammer!) : rewardTile(x, tier).icon);
 
 /** The levels worth walking towards: a hammer, a skill row, a new room, a higher Power maximum. */

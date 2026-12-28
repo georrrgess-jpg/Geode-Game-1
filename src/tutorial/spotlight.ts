@@ -49,7 +49,10 @@ export interface SpotScene {
 
 export interface Spotlight {
   show(scene: SpotScene, dt: number): void;
-  hide(): void;
+  /** `now`: even what is fading out. Nothing of it may lie over a page. */
+  hide(now?: boolean): void;
+  /** Fade out in `ms`, then hide. */
+  leave(ms: number): void;
 }
 
 
@@ -131,6 +134,20 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
   let glowKey = '';
   let faceKey = '';
   let time = 0;
+  let leaving = 0;
+
+  const stay = (): void => {
+    if (!leaving) return;
+    window.clearTimeout(leaving);
+    leaving = 0;
+    el.style.opacity = el.style.transition = '';
+    card.style.pointerEvents = '';
+  };
+  const remove = (): void => {
+    stay();
+    el.remove();
+    root.removeAttribute('data-tip-up');
+  };
 
   /** Paint the shade once per scene: solid, with the lit areas wiped out in soft steps. */
   const paintShade = (lit: Box[], W: number, H: number): void => {
@@ -238,6 +255,7 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
   return {
     show(scene, dt) {
       time += dt;
+      stay();
       const fresh = !el.isConnected;
       if (fresh) {
         root.appendChild(el);
@@ -299,10 +317,16 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
       }
       if (!band) paintFace(scene.crystal);
     },
-    hide() {
-      if (!el.isConnected) return;
-      el.remove();
-      root.removeAttribute('data-tip-up');
+    hide(now = false) {
+      // (what is already on its way out finishes going)
+      if (el.isConnected && (now || !leaving)) remove();
+    },
+    leave(ms) {
+      if (!el.isConnected || leaving) return;
+      el.style.transition = `opacity ${ms}ms ease-out`;
+      el.style.opacity = '0';
+      card.style.pointerEvents = 'none';
+      leaving = window.setTimeout(remove, ms);
     },
   };
 }

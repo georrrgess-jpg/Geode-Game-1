@@ -1,5 +1,5 @@
 /** Full-screen reveal celebrations: sunburst, confetti, item art and a queue. */
-import { CRYSTALS, ERAS, getCrystal, getHammer, getTier } from '../data/catalog';
+import { CRYSTALS, ERAS, getCrystal, getHammer, getTier, HAMMERS } from '../data/catalog';
 import { BUDDY_FORMS, levelRewards } from '../data/rewards';
 import {
   buddyCount, buddyForm, CRYSTAL_STAR_BONUS, crackWorth, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS,
@@ -13,14 +13,18 @@ import { drawHammerPreview } from '../render/hammerRenderer';
 import { drawSprite, preloadSprites, sprite, spriteUrl } from '../render/sprites';
 import './celebrate.css';
 import { CREAM, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
-import type { EquippedHammer, HammerId, HammerVisual, Reward } from '../shared/types';
-import { clamp01, easeOut, easeOutBack, flash, glow, pedestalBase, rays, sparkle, spring, spriteImg } from './art';
-import { button, centreIn, el, reducedMotion, type Painter, type UiContext } from './dom';
+import type { EquippedHammer, HammerId, HammerVisual } from '../shared/types';
+import { clamp01, easeOut, easeOutBack, flash, glow, pedestalBase, rays, sparkle, spring } from './art';
+import { button as press, centreIn, el, reducedMotion, type Painter, type UiContext } from './dom';
+import { setUp } from './hammerStand';
 import { createForge, type Forge } from './forge';
-import { checkIcon, coinIcon, crystalStarIcon, gemIcon, masteryStarIcon, starIcon, toIcon, trophyIcon } from './icons';
-import './kit';
+import { rewardFrame, type RewardChip } from './frame';
+import {
+  buddyIcon, coinIcon, crystalsIcon, crystalStarIcon, gemIcon, hammerIcon, masteryStarIcon, shardIcon, starIcon, trophyIcon,
+} from './icons';
+import { button, stateLine } from './kit';
 import { baked, drift, halo, haze, impact, lay, type Light, overhead, plinth, shade, shards, softLayer } from './prizeStage';
-import { paintRankHall, RANK_STRIKE, rankBanner, rankForge } from './rankUp';
+import { paintRankHall, RANK_STRIKE, rankForge } from './rankUp';
 import { ALL_RANKS, powerCredit, rankAt, unlocksAt } from './sheetRoad';
 import { rewardTile } from './text';
 
@@ -323,65 +327,6 @@ export function paintTheatre(ctx: CanvasRenderingContext2D, w: number, h: number
   shade(ctx, w, h);
 }
 
-// ---------- prize cards: every reward in the game is dealt as one of these ----------
-export type LootRarity = 'rare' | 'epic' | 'legend';
-
-export const lootRarity = (x: Reward): LootRarity =>
-  x.kind === 'hammer' || x.kind === 'workshop' || x.kind === 'skin' || (x.kind === 'gems' && x.amount >= 10) ? 'legend'
-    : x.kind === 'gems' || x.kind === 'boost' || x.kind === 'fever' || x.kind === 'chest' || x.kind === 'keys' ? 'epic' : 'rare';
-
-/** The big figure and the word under it. */
-export function lootWording(x: Reward, tier: number): [figure: string, word: string] {
-  const tile = rewardTile(x, tier);
-  const some = (one: string, many: string): string => (x.amount === 1 ? one : many);
-  switch (x.kind) {
-    case 'coins': return [tile.short, 'Coins'];
-    case 'gems': return [tile.short, 'Gems'];
-    case 'power': return [`+${x.amount}`, some('Power level', 'Power levels')];
-    case 'fortune': return [`+${x.amount}`, some('Fortune level', 'Fortune levels')];
-    case 'buddy': return [`+${x.amount}`, some('Buddy level', 'Buddy levels')];
-    case 'boost': return ['2× coins', `for ${x.amount} cracks`];
-    case 'chest': return [`×${x.amount}`, some('Geode chest', 'Geode chests')];
-    case 'hammer': return ['New!', tile.label];
-    case 'fever': return ['Fever', 'Gold Fever'];
-    case 'workshop': return ['New room', tile.label];
-    case 'keys': return [`×${x.amount}`, some('Vault key', 'Vault keys')];
-    case 'skin': return ['New skin', tile.label];
-  }
-}
-
-export function lootArt(x: Reward, tier: number, ui: UiContext, stops: Array<() => void>): HTMLElement {
-  if (x.kind === 'hammer') {
-    const c = el('canvas', 'loot-art');
-    stops.push(ui.art.add(c, (ctx, time, w, h) => drawHammerPreview(ctx, x.hammer!, w / 2, h / 2, Math.min(w, h), time)));
-    return c;
-  }
-  if (x.kind === 'chest') return spriteImg('chest/closed', 'loot-art', rewardTile(x, tier).icon);
-  return el('span', 'loot-art', rewardTile(x, tier).icon);
-}
-
-/** A card that flies in face down and turns over. `delay` is in seconds. */
-export function lootCard(
-  x: Reward, tier: number, delay: number, ui: UiContext, stops: Array<() => void>,
-): { node: HTMLElement; figure: HTMLElement } {
-  const [figure, word] = lootWording(x, tier);
-  const node = el('div', `loot is-${lootRarity(x)} is-${x.kind}`);
-  node.setAttribute('role', 'img');
-  node.setAttribute('aria-label', rewardTile(x, tier).label);
-  node.style.setProperty('--d', `${delay}s`);
-  const seat = el('span', 'loot-seat');
-  seat.appendChild(lootArt(x, tier, ui, stops));
-  const big = el('b', figure.length > 6 ? 'is-long' : '', figure);
-  const words = el('span', 'loot-words');
-  words.append(big, el('small', '', word));
-  const face = el('span', 'loot-face');
-  face.append(seat, words);
-  const flip = el('span', 'loot-flip');
-  flip.append(face, el('span', 'loot-back', '<i></i>'));
-  node.appendChild(flip);
-  return { node, figure: big };
-}
-
 // ---------- content ----------
 interface Spec {
   /** 'mythic' | 'epic' turns the card into a full discovery fanfare. */
@@ -389,11 +334,11 @@ interface Spec {
   ribbon: string;
   name: string;
   line: string;
-  chips: string[];
-  /** A level-up: its own ceremony, with the climb shown and the loot dealt as cards. */
+  /** At most three. */
+  chips: RewardChip[];
+  /** A level-up: its own ceremony. */
   level?: number;
-  loot?: Reward[];
-  /** Further markup under the chips. */
+  /** Further markup between the line and the chips. */
   extra?: string;
   color: string;
   burstAt: number;
@@ -402,6 +347,10 @@ interface Spec {
   /** A hammer is not just shown: it is forged, in a sequence of its own (see forge.ts). */
   forge?: { visual: HammerVisual; from?: HammerVisual };
 }
+
+const times = (v: number): string => (v < 1000 ? v.toFixed(1) : formatNum(v));
+const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
+const chip = (icon: string, word: string): RewardChip => ({ icon, word });
 
 /** 0.001 -> "0.1", without the float noise. */
 const percent = (v: number): number => Math.round(v * 1000) / 10;
@@ -432,10 +381,10 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         }));
       };
       return {
-        ribbon: 'New Place Unlocked',
+        ribbon: 'New place',
         name: t.place,
         line: `Home of the ${t.name}: richer geodes and six new crystals.`,
-        chips: ['A geode pays', `${coinIcon()}<span>${worth(Math.max(1, r.tier - 1))}</span>${toIcon('to')}<span>${worth(r.tier)}</span>`],
+        chips: [chip(coinIcon(), `${worth(r.tier)} a crack, was ${worth(Math.max(1, r.tier - 1))}`), chip(crystalsIcon(), 'Six new crystals')],
         color: t.accent,
         burstAt: 0.9,
         grand: true,
@@ -485,13 +434,11 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
     case 'hammer': {
       const hm = getHammer(r.id);
       return {
-        ribbon: hm.digFloor ? 'Deep Dig Treasure' : 'New Hammer',
+        ribbon: hm.digFloor ? 'Deep Dig treasure' : 'New hammer',
         name: hm.name,
         line: hm.perk,
-        chips: [
-          hm.digFloor ? `${trophyIcon()}<span>Floor ${hm.digFloor}</span>` : 'Special hammer',
-          ...(ctxUi.engine.state().equippedHammer === hm.id ? [`${checkIcon()}<span>Equipped</span>`] : []),
-        ],
+        chips: hm.digFloor ? [chip(trophyIcon(), `Floor ${hm.digFloor}`)] : [],
+        extra: ctxUi.engine.state().equippedHammer === hm.id ? stateLine('In your hand').outerHTML : undefined,
         color: hm.accent,
         burstAt: 0.75,
         grand: true,
@@ -505,10 +452,10 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
       const old = HAMMER_LOOK_LEVELS[i - 1]!;
       const color = ({ iron: '#A9C2E8', brass: '#F2B84B', gold: '#FFD23F', plasma: '#C86BFF' } as Record<string, string>)[r.visual] ?? '#FFD23F';
       return {
-        ribbon: 'Hammer Evolved',
+        ribbon: 'Hammer evolved',
         name: look.name,
         line: 'Your trusty hammer has a mighty new form.',
-        chips: [`Power ${Math.max(r.level, look.level)}`, `${gemIcon()}<span>+${MILESTONE_GEMS} gems</span>`],
+        chips: [chip(hammerIcon(), `Power ${Math.max(r.level, look.level)}`), chip(gemIcon(), `+${MILESTONE_GEMS} gems`)],
         color,
         burstAt: 0.75,
         grand: true,
@@ -519,10 +466,10 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
     case 'era': {
       const era = ERAS[r.era]!;
       return {
-        ribbon: 'Workshop Upgraded',
+        ribbon: 'New workshop',
         name: era.name,
         line: era.blurb,
-        chips: [`Artisan Lv.${Math.max(era.minLevel, ctxUi.engine.state().artisanLevel)}`],
+        chips: [chip(trophyIcon(), `Level ${Math.max(era.minLevel, ctxUi.engine.state().artisanLevel)}`)],
         color: ['#E8B060', '#D9964A', '#E9C46A', '#E0557A', '#6FD38C', '#9FD8FF'][r.era] ?? '#E9C46A',
         burstAt: 0.35,
         grand: true,
@@ -582,13 +529,12 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
       const rays2 = mythic ? ['#FF3D9A', '#FFB020', '#FFF07A', '#19F0B4', '#1FDCFF', '#B44DFF'] : [RARITY_COLOR[c.rarity]];
       return {
         rarity: mythic ? 'mythic' : epic ? 'epic' : undefined,
-        ribbon: mythic ? 'MYTHIC FIND!' : epic ? 'EPIC FIND!' : `${RARITY_LABEL[c.rarity]} Discovery`,
+        ribbon: `${RARITY_LABEL[c.rarity]} find`,
         name: c.name,
         line: `${mythic ? 'The rarest treasure of' : 'A new treasure from'} the ${getTier(c.tier).name}. It now rests on your Crystal Shelf.`,
         chips: [
-          RARITY_LABEL[c.rarity],
-          `${gemIcon()}<span>+${DISCOVERY_GEMS[c.rarity]} gems</span>`,
-          `${crystalStarIcon(1)}<span>+${percent(CRYSTAL_STAR_BONUS)}% coins</span>`,
+          chip(gemIcon(), `+${DISCOVERY_GEMS[c.rarity]} gems`),
+          chip(crystalStarIcon(1), `+${percent(CRYSTAL_STAR_BONUS)}% coins`),
         ],
         extra: shelfRow(c.tier, c.id, ctxUi),
         color: RARITY_COLOR[c.rarity],
@@ -653,15 +599,12 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
       const claimed = r.kind === 'shelf-claim';
       const set = CRYSTALS.filter((c) => c.tier === t.tier).sort((a, b) => a.slot - b.slot);
       return {
-        ribbon: claimed ? 'Bonus Claimed' : 'Shelf Complete',
-        name: `${t.name} Set`,
+        ribbon: claimed ? 'Bonus claimed' : 'Shelf complete',
+        name: `${t.name} set`,
         line: claimed
           ? 'This museum case now boosts every coin you earn, forever.'
           : 'All six found! Claim the case on your Crystal Shelf.',
-        chips: [
-          `${coinIcon()}<span>+${Math.round(SHELF_BONUS * 100)}% coins</span>`,
-          `${gemIcon()}<span>+${SHELF_GEMS} gems</span>`,
-        ],
+        chips: [chip(coinIcon(), `+${Math.round(SHELF_BONUS * 100)}% coins`), chip(gemIcon(), `+${SHELF_GEMS} gems`)],
         color: claimed ? '#FFD23F' : t.accent,
         burstAt: 1.05,
         grand: true,
@@ -693,13 +636,18 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
     }
     case 'level': {
       const rank = rankAt(r.level);
+      const { selectedTier } = ctxUi.engine.state();
+      const opens = unlocksAt(r.level, powerCredit(ctxUi.engine));
       return {
-        ribbon: 'New Rank!',
+        ribbon: `Level ${r.level}, new title`,
         name: rank.name,
-        line: `Level ${r.level} reached`,
-        chips: unlocksAt(r.level, powerCredit(ctxUi.engine)).map((u) => `<i>${u.icon}</i><b>${u.text}</b>`),
+        line: opens.length ? `Now open: ${opens.map((u, i) => (i ? lower(u.text) : u.text)).join(', ')}.` : 'Your prize is waiting.',
+        // the prizes; what the level opens is said in the line
+        chips: levelRewards(r.level).map((x) => {
+          const tile = rewardTile(x, selectedTier);
+          return chip(tile.icon, tile.label);
+        }),
         level: r.level,
-        loot: levelRewards(r.level),
         color: rank.hue,
         burstAt: RANK_STRIKE,
         grand: true,
@@ -712,12 +660,12 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
       const def = BUDDY_FORMS[form]!;
       const newForm = !r.joined || r.level === 1 || def.level === r.level;
       return {
-        ribbon: r.level === 1 ? 'Meet Your Buddy' : r.joined ? 'A Friend Joins' : 'Buddy Evolved',
+        ribbon: r.level === 1 ? 'Meet your buddy' : r.joined ? 'A friend joins' : 'Buddy evolved',
         name: newForm ? def.name : `${count} buddies`,
         line: r.level === 1
           ? 'Pip chips each waiting rock for a bonus. Only your hit opens it!'
           : r.joined ? 'Another little helper takes a place on your bench.' : 'A mighty new shape for your little helper.',
-        chips: [`Buddy ${r.level}`, ...(r.level % MILESTONE_EVERY === 0 ? [`${gemIcon()}<span>+${MILESTONE_GEMS} gems</span>`] : [])],
+        chips: [chip(buddyIcon(), `Buddy level ${r.level}`), ...(r.level % MILESTONE_EVERY === 0 ? [chip(gemIcon(), `+${MILESTONE_GEMS} gems`)] : [])],
         color: '#48B4F5',
         burstAt: 0.6,
         grand: true,
@@ -745,10 +693,10 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
       const hm = r.id === 'standard' ? null : getHammer(r.id);
       const color = hm?.accent ?? '#FFC93C';
       return {
-        ribbon: r.level >= HAMMER_MASTERY_AT.length ? 'Hammer Mastered' : 'Hammer Mastery',
+        ribbon: r.level >= HAMMER_MASTERY_AT.length ? 'Hammer mastered' : 'Hammer mastery',
         name: hm?.name ?? 'Trusty Hammer',
         line: `Mastery ${r.level} of ${HAMMER_MASTERY_AT.length}: it pays more for as long as you hold it.`,
-        chips: [`${coinIcon()}<span>+${percent(r.level * HAMMER_MASTERY_BONUS)}% coins while equipped</span>`],
+        chips: [chip(coinIcon(), `+${percent(r.level * HAMMER_MASTERY_BONUS)}% coins`)],
         extra: `<div class="reveal-pips">${HAMMER_MASTERY_AT.map((_, i) => `<span class="${i < r.level ? 'is-on' : ''}">${starIcon('', i >= r.level)}</span>`).join('')}</div>`,
         color,
         burstAt: 0.55,
@@ -772,10 +720,10 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
       const metal = ['#E89A5A', '#CFE0F5', '#FFD23F'][Math.max(0, Math.min(2, r.stars - 1))]!;
       const metalName = ['Bronze', 'Silver', 'Gold'][Math.max(0, Math.min(2, r.stars - 1))]!;
       return {
-        ribbon: `${metalName} Star`,
+        ribbon: `${metalName} star`,
         name: c.name,
         line: `Found again and again: your ${c.name} now wears a ${metalName.toLowerCase()} star.`,
-        chips: [`${crystalStarIcon(r.stars)}<span>+${percent(CRYSTAL_STAR_BONUS)}% coins, forever</span>`],
+        chips: [chip(crystalStarIcon(r.stars), `+${percent(CRYSTAL_STAR_BONUS)}% coins for good`)],
         extra: shelfRow(c.tier, c.id, ctxUi),
         color: metal,
         burstAt: 0.6,
@@ -802,10 +750,10 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
     }
     case 'mastery-star': {
       return {
-        ribbon: 'Mastery Star',
-        name: `${formatNum(r.stars)} ${r.stars === 1 ? 'Star' : 'Stars'}`,
+        ribbon: 'Mastery star',
+        name: `${formatNum(r.stars)} ${r.stars === 1 ? 'star' : 'stars'}`,
         line: 'Past the last level, your craft still grows. Every star pays for ever.',
-        chips: [`${masteryStarIcon()}<span>+${percent(r.stars * MASTERY_STAR_BONUS)}% coins</span>`],
+        chips: [chip(masteryStarIcon(), `+${formatNum(percent(r.stars * MASTERY_STAR_BONUS))}% coins`)],
         color: '#FFD27A',
         burstAt: 0.7,
         grand: true,
@@ -831,12 +779,12 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
     }
     case 'prestige': {
       return {
-        ribbon: 'Starlight Prestige',
-        name: `+${formatNum(r.shards)} Star Shard${r.shards === 1 ? '' : 's'}`,
+        ribbon: 'Starlight prestige',
+        name: `+${formatNum(r.shards)} star shard${r.shards === 1 ? '' : 's'}`,
         line: `The workshop begins anew, shining brighter. Each shard adds +${Math.round(SHARD_BONUS * 100)}% coins.`,
         chips: [
-          `${starIcon()}<span>${formatNum(r.total)} owned</span>`,
-          `${coinIcon()}<span>×${shardMult(Math.max(0, r.total - r.shards)).toFixed(1)}</span>${toIcon('to')}<span>×${shardMult(r.total).toFixed(1)} coins</span>`,
+          chip(shardIcon(), `${formatNum(r.total)} owned`),
+          chip(coinIcon(), `×${times(shardMult(r.total))} coins, was ×${times(shardMult(Math.max(0, r.total - r.shards)))}`),
         ],
         color: '#FFD23F',
         burstAt: 1.15,
@@ -874,79 +822,67 @@ interface Confetto {
   x: number; y: number; vx: number; vy: number; rot: number; vr: number; size: number; color: string; shape: number; life: number;
 }
 
+// ---------- tests: every kind of reveal, with its longest words ----------
+const FORCED: Record<Reveal['kind'], (longest: boolean) => Reveal> = {
+  tier: () => ({ kind: 'tier', tier: 5 }),
+  hammer: (l) => ({ kind: 'hammer', id: (l ? [...HAMMERS].sort((a, b) => b.perk.length + b.name.length - a.perk.length - a.name.length)[0]! : HAMMERS[0]!).id }),
+  evolve: () => ({ kind: 'evolve', visual: 'plasma', level: 40 }),
+  era: (l) => ({ kind: 'era', era: l ? ERAS.reduce((m, e, i) => (e.blurb.length > ERAS[m]!.blurb.length ? i : m), 0) : 1 }),
+  crystal: (l) => {
+    const set = CRYSTALS.filter((c) => c.rarity === 'MYTHIC');
+    return { kind: 'crystal', id: (l ? set.sort((a, b) => b.name.length - a.name.length)[0]! : set[0]!).id };
+  },
+  'shelf-complete': (l) => ({ kind: 'shelf-complete', tier: l ? longestTier() : 1 }),
+  'shelf-claim': (l) => ({ kind: 'shelf-claim', tier: l ? longestTier() : 1 }),
+  prestige: (l) => ({ kind: 'prestige', shards: l ? 98_765 : 3, total: l ? 123_456 : 3 }),
+  level: (l) => ({ kind: 'level', level: l ? 30 : 10 }),
+  buddy: (l) => ({ kind: 'buddy', level: l ? 20 : 1, joined: !l }),
+  'hammer-mastery': () => ({ kind: 'hammer-mastery', id: 'standard', level: HAMMER_MASTERY_AT.length }),
+  'crystal-star': (l) => ({ kind: 'crystal-star', id: l ? [...CRYSTALS].sort((a, b) => b.name.length - a.name.length)[0]!.id : CRYSTALS[0]!.id, stars: 3 }),
+  'mastery-star': (l) => ({ kind: 'mastery-star', stars: l ? 12_345 : 1 }),
+};
+const longestTier = (): number => CRYSTALS.map((c) => c.tier).reduce((m, t) => (getTier(t).name.length > getTier(m).name.length ? t : m), 1);
+
+let forced: ((reveal: Reveal) => void) | null = null;
+
+/** Put a reveal on screen now, over whatever is there. `level` picks the level or place. For tests and the debug hook only. */
+export function forceReveal(kind: Reveal['kind'], o: { longest?: boolean; level?: number } = {}): void {
+  const r = FORCED[kind](!!o.longest);
+  if (o.level !== undefined) {
+    if (r.kind === 'level' || r.kind === 'buddy') r.level = o.level;
+    else if (r.kind === 'tier') r.tier = o.level;
+  }
+  forced?.(r);
+}
+
 export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Actions): Celebrations {
   const queue: Array<{ reveal: Reveal; urgent: boolean; at: number }> = [];
   let current: { node: HTMLElement; close: () => void; readyAt: number; kind: Reveal['kind'] } | null = null;
 
-  const dispose = (node: HTMLElement, stop: Array<() => void>): void => {
-    node.removeAttribute('data-testid');
-    node.querySelectorAll('[data-testid]').forEach((n) => n.removeAttribute('data-testid'));
-    node.classList.add('leaving');
-    window.setTimeout(() => {
-      stop.forEach((f) => f());
-      node.remove();
-    }, 190);
-  };
-
   const show = (reveal: Reveal): void => {
     const spec = describe(reveal, ui);
     const calm = reducedMotion();
-    const node = el('div', `reveal k-${reveal.kind}`, '', 'reveal');
-    node.setAttribute('role', 'dialog');
-    node.setAttribute('aria-modal', 'true');
-    node.setAttribute('aria-label', `${spec.ribbon}: ${spec.name}`);
-    node.tabIndex = -1;
-    node.style.setProperty('--theme', spec.color);
-    node.style.setProperty('--burst', `${Math.min(spec.burstAt, 1.1)}s`);
-    if (spec.rarity) node.dataset.rarity = spec.rarity;
-    node.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-
-    const bg = el('canvas', 'reveal-bg');
-    const fx = el('canvas', 'reveal-fx');
-    const col = el('div', 'reveal-col');
     const ladder = spec.level !== undefined;
-    const ribbon = ladder
-      // a new rank has its own ceremony: the title and the name ride a banner from the rafters
-      ? rankBanner(spec.ribbon, spec.name)
-      : el('div', 'reveal-ribbon', `<i></i><span>${spec.ribbon}</span>`);
     const stage = el('div', 'reveal-stage');
     const art = el('canvas', 'reveal-art');
     if (!spec.forge) stage.appendChild(art);
-    const text = el('div', ladder ? 'reveal-text rk-words' : 'reveal-text kit-framed');
-    const name = el('h2', 'reveal-name');
-    name.textContent = spec.name;
-    const line = el('p', 'reveal-line');
-    line.textContent = spec.line;
-    const chips = el('div', 'reveal-chips', spec.chips.map((c) => `<span class="chip">${c}</span>`).join(''));
-    if (ladder) text.appendChild(line);
-    else text.append(name, line);
-    if (spec.chips.length && !ladder) text.appendChild(chips);
-    if (spec.extra) text.insertAdjacentHTML('beforeend', spec.extra);
-    const actionsRow = el('div', 'reveal-actions');
-    const artStops: Array<() => void> = [];
-    col.append(ribbon, stage);
-    if (ladder) {
-      col.append(text);
-      const loot = spec.loot ?? [];
-      if (loot.length) {
-        const list = el('div', `loot-list${loot.length > 1 ? ' is-grid' : ''}`);
-        list.style.setProperty('--n', String(Math.min(3, loot.length)));
-        const tier = ui.engine.state().selectedTier;
-        loot.forEach((x, i) => list.appendChild(lootCard(x, tier, RANK_STRIKE + 0.2 + i * 0.16, ui, artStops).node));
-        col.appendChild(list);
-      }
-      if (spec.chips.length) {
-        // what the level opens, dealt as cards
-        const cards = spec.chips.map((c, i) => `<span class="rw-unlock" style="--i:${i}">${c}</span>`).join('');
-        col.appendChild(el('div', 'rw-unlocks is-timed', `<small>Now unlocked</small><div class="rw-unlock-row">${cards}</div>`));
-      }
-    } else col.appendChild(text);
-    col.appendChild(actionsRow);
-    node.append(bg, col);
+    const extra = spec.extra ? el('div', 'reveal-more', spec.extra) : null;
+    const frame = rewardFrame({
+      kicker: spec.ribbon, title: spec.name, picture: stage, lines: [spec.line, ...(extra ? [extra] : [])], chips: spec.chips,
+      cls: `reveal k-${reveal.kind}`, testid: 'reveal',
+    });
+    const node = frame.el;
+    node.style.setProperty('--theme', spec.color);
+    node.style.setProperty('--burst', `${Math.min(spec.burstAt, 1.1)}s`);
+    if (spec.rarity) node.dataset.rarity = spec.rarity;
+
+    const bg = el('canvas', 'reveal-bg');
+    const fx = el('canvas', 'reveal-fx');
+    node.prepend(bg);
     if (!spec.forge) node.appendChild(fx);
     if (spec.rarity || ladder) node.appendChild(el('i', 'reveal-flash'));
 
-    const stops: Array<() => void> = [...artStops];
+    const stops: Array<() => void> = [];
     const extras: HTMLButtonElement[] = [];
     let forge: Forge | null = null;
     let skipper: HTMLButtonElement | null = null;
@@ -959,39 +895,41 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       if (!current || performance.now() < current.readyAt) return;
       current = null;
       ui.sound.ui('close');
-      dispose(node, stops);
+      void frame.close().then(() => stops.forEach((f) => f()));
       ui.lock('reveal', false);
     };
 
-    // Secondary action that makes the next step obvious.
+    // What makes the next step obvious; the way out is then the quiet one.
     if (reveal.kind === 'hammer' && ui.engine.state().equippedHammer !== reveal.id) {
       const id = reveal.id;
-      extras.push(button('btn btn-gold reveal-extra', 'Equip now', undefined, () => {
+      extras.push(button({ kind: 'go', label: 'Equip now', onClick: () => {
         if (performance.now() < (current?.readyAt ?? 0)) return;
         ui.engine.equipHammer(id);
         close();
-      }));
+      } }));
     }
     if (reveal.kind === 'shelf-complete') {
       const tier = reveal.tier;
-      extras.push(button('btn btn-gold reveal-extra', 'Open shelf', undefined, () => {
+      extras.push(button({ kind: 'go', label: 'Open shelf', onClick: () => {
         if (performance.now() < (current?.readyAt ?? 0)) return;
         close();
         actions.openShelf(tier);
-      }));
+      } }));
     }
     if (reveal.kind === 'level') {
       const level = reveal.level;
-      extras.push(button('btn btn-gold reveal-extra', 'Claim reward', undefined, () => {
+      extras.push(button({ kind: 'claim', label: 'Claim reward', onClick: () => {
         if (performance.now() < (current?.readyAt ?? 0)) return;
         close();
         actions.claimLevel(level);
-      }));
+      } }));
     }
-    const cont = button('btn btn-green reveal-continue', reveal.kind === 'level' ? 'Later' : 'Continue', 'reveal-continue', close);
+    const cont = button({
+      kind: extras.length ? 'quiet' : 'go', label: reveal.kind === 'level' ? 'Later' : 'Continue', testid: 'reveal-continue', onClick: close,
+    });
     cont.disabled = true;
     extras.forEach((b) => (b.disabled = true));
-    actionsRow.append(...extras, cont);
+    frame.actions.append(...extras, cont);
     node.addEventListener('click', (ev) => {
       // One tap anywhere that is not a button sends it away.
       if (current && !(ev.target as Element).closest('button') && performance.now() > current.readyAt) close();
@@ -1009,7 +947,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     };
     if (spec.forge) {
       node.classList.add('is-forge');
-      skipper = button('reveal-skip', 'Tap to skip', 'reveal-skip', () => forge?.skip());
+      skipper = press('reveal-skip', 'Tap to skip', 'reveal-skip', () => forge?.skip());
       node.appendChild(skipper);
       node.addEventListener('pointerdown', () => forge?.skip());
     } else {
@@ -1027,7 +965,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     const locate = (): { x: number; y: number; r: number } => {
       if (!centre || centre.r === 0) {
         const c = centreIn(node, stage);
-        centre = { x: c.x, y: c.y, r: stage.clientWidth / 2 };
+        centre = { x: c.x, y: c.y, r: Math.min(stage.clientWidth, stage.clientHeight) / 2 };
       }
       return centre;
     };
@@ -1039,6 +977,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
     if (spec.forge) {
       const evolving = !!spec.forge.from;
+      if (evolving) stops.push(setUp(spec.forge.visual));
       forge = createForge({
         ...spec.forge,
         accent: spec.color,
@@ -1204,6 +1143,11 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     get kind() {
       return current?.kind ?? null;
     },
+  };
+
+  forced = (reveal) => {
+    api.clear();
+    show(reveal);
   };
 
   // The great milestones of the long game get the whole screen, once things are calm. The small

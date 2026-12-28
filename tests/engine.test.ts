@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { getHammer, getTier, MAX_TIER } from '../src/data/catalog';
 import * as B from '../src/game/balance';
 import { OFFER_REVEAL_SECONDS } from '../src/game/engine';
-import type { RenderView, SaveState } from '../src/shared/types';
+import type { GameEvent, RenderView, SaveState } from '../src/shared/types';
 import { EPIC, FINE, HOUR, T0, crack, isReady, lastPayout, setup, strike, type Harness } from './harness';
 
 describe('start and striking', () => {
@@ -348,6 +348,7 @@ describe('Re-Cut offer', () => {
     ['miss', dialOutside, false, B.RECUT_FAIL_MULT],
   ] as const)('resolves the dial on a %s', (_name, where, success, mult) => {
     const { h, value } = offer();
+    (h.engine.state() as { freeCut: boolean }).freeCut = false; // the free first miss has a test of its own
     h.engine.startRecut();
     h.step(0.05);
     expect(h.engine.view().phase).toBe('RECUT');
@@ -362,6 +363,36 @@ describe('Re-Cut offer', () => {
     expect(result.success).toBe(success);
     expect(result.coins).toBe(B.niceCoins(value * mult));
     expect(h.engine.state().coins).toBe(result.coins);
+  });
+
+  it('gives back the sell price when the very first cut of a save misses, once', () => {
+    const { h, value } = offer();
+    const cutOnce = (): Extract<GameEvent, { type: 'recut-result' }> => {
+      const before = h.of('recut-result').length;
+      h.engine.startRecut();
+      h.step(0.05);
+      h.until(() => {
+        if (dialOutside(h.engine.view())) h.engine.tap();
+        return h.of('recut-result').length > before;
+      }, 6, FINE);
+      return h.of('recut-result').at(-1)!;
+    };
+    expect(h.engine.state().freeCut).toBe(true);
+    const first = cutOnce();
+    expect(first).toMatchObject({ success: false, coins: value });
+    expect(h.engine.state().freeCut).toBe(false);
+    h.step(B.RECUT_RESULT_TIME + 0.2);
+    expect(h.stored().freeCut).toBe(false);
+    // the next one is an ordinary risk again
+    const coins = h.engine.state().coins;
+    h.until(() => h.engine.view().phase === 'IDLE', 3);
+    strike(h, 'GOOD');
+    h.until(() => h.engine.view().recutOffer !== null, 4);
+    const worth = h.engine.view().recutOffer!.value;
+    h.engine.startRecut();
+    h.step(0.05);
+    expect(h.engine.view().recutStage).toMatchObject({ free: false, lose: B.recutLeft(worth) });
+    expect(coins).toBeGreaterThanOrEqual(value);
   });
 
   it('sells at x1 when the dial is ignored', () => {

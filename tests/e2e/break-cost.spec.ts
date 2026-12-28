@@ -14,7 +14,7 @@ import type { GeodeDebug, SaveState } from '../../src/shared/types';
 /** A break has this long, in seconds, to show everything before the next rock is prepared. */
 const BREAK = 1.6;
 
-type Debug = GeodeDebug & { readonly rehearsed: boolean };
+type Debug = GeodeDebug & { readonly rehearsed: boolean; throwChips(): void };
 type Watched = Window & { __made: string[]; __hit: { name: string; age: number } | null };
 
 /** Counts from the first line of the page on: whatever is made while `__hit` is set and the rock is open. */
@@ -91,7 +91,8 @@ const strike = (page: Page, name: string): Promise<boolean> =>
 // counts do not depend on the size of the picture: a small one keeps a busy machine quick
 test.use({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 1 });
 
-test('a break makes no canvas and reads no pixels back', async ({ page }) => {
+/** A bench past its lessons, with a buddy at work. */
+async function open(page: Page): Promise<void> {
   const save: Partial<SaveState> = {
     ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), coins: 4200, gems: 60, lifetimeCoins: 9000,
     hammerLevel: 6, luckLevel: 3, chiselLevel: 1, artisanLevel: 4, totalCracks: 45, rockCount: 45,
@@ -107,6 +108,10 @@ test('a break makes no canvas and reads no pixels back', async ({ page }) => {
   await page.addInitScript(watch, BREAK);
   await page.goto('/');
   await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+}
+
+test('a break makes no canvas and reads no pixels back', async ({ page }) => {
+  await open(page);
 
   // the first good hits finish a goal; streaks of 3 and 5 charge the hammer and light the fire
   let opened = 0;
@@ -118,4 +123,25 @@ test('a break makes no canvas and reads no pixels back', async ({ page }) => {
   }
   expect(await page.evaluate(() => (window as unknown as Watched).__made)).toEqual([]);
   expect(opened, 'rocks that opened').toBeGreaterThanOrEqual(6);
+});
+
+test('a buddy may chip in any shade and shape of stone', async ({ page }) => {
+  await open(page);
+  await page.waitForFunction(() => (window.__GEODE_DEBUG__ as Debug).rehearsed, undefined, { timeout: 25_000 });
+  const made = await page.evaluate(() => new Promise<number>((resolve) => {
+    let canvases = 0;
+    const create = document.createElement.bind(document) as (tag: string) => HTMLElement;
+    document.createElement = ((tag: string) => {
+      if (tag === 'canvas') canvases++;
+      return create(tag);
+    }) as typeof document.createElement;
+    (window.__GEODE_DEBUG__ as Debug).throwChips();
+    let frames = 0;
+    const tick = (): void => {
+      if (++frames > 20) return resolve(canvases);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+  expect(made).toBe(0);
 });

@@ -5,13 +5,14 @@
 import { getCrystal, getTier } from '../data/catalog';
 import { spriteUrl } from '../render/sprites';
 import { animate, button, el, pop, shake, type UiContext } from '../ui/dom';
+import { crossIcon } from '../ui/icons';
 import { skinById, SKINS } from './catalog';
-import { MAX_STARS, STAR_LOOK, starLine, starsOf } from './stars';
+import { maxStars, STAR_LOOK, starLine, starsOf } from './stars';
 import { art, cardNode, dustImg, img, keyImg, paintSkin, rarityClass, starRow } from './uiArt';
 import { foundCard } from './uiEntry';
 import { playOpening, type After, type Opening } from './uiOpening';
 import {
-  CRACKS_PER_KEY, CRAFT_COST, KEY_REWARD, PITY, SKIN_RARITIES, SKIN_RARITY,
+  CRAFT_COST, KEY_WAYS, PITY, SKIN_RARITIES, SKIN_RARITY,
   type OpenResult, type SkinRarity, type VaultView,
 } from './types';
 import './vault.css';
@@ -29,20 +30,9 @@ export interface VaultScreen {
 
 const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#2b1a14" stroke-width="5.400"/><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#fff4d8" stroke-width="2.400"/><rect x="4" y="10.500" width="16" height="11" rx="3" fill="#ffc52e" stroke="#2b1a14" stroke-width="1.800"/><path d="M12 14.500v3" stroke="#2b1a14" stroke-width="2.200" stroke-linecap="round"/></svg>';
 
-const pct = (r: SkinRarity): string => `${+(SKIN_RARITY[r].odds * 100).toFixed(1)}%`;
+const pct = (chance: number): string => `${+(chance * 100).toFixed(1)}%`;
 
 const tierOf = (r: SkinRarity): number => SKIN_RARITIES.indexOf(r);
-
-const EARN: Array<[number, string]> = [
-  [KEY_REWARD.cracks, `every ${CRACKS_PER_KEY} geodes you crack`],
-  [KEY_REWARD.rank, 'every artisan level'],
-  [KEY_REWARD.chest, 'every geode chest'],
-  [KEY_REWARD.daily, 'every daily reward'],
-  [KEY_REWARD.boss, 'every Deep Dig boss'],
-  [KEY_REWARD.crystal, 'a new Epic or Mythic crystal'],
-  [KEY_REWARD.shelf, 'a full shelf'],
-  [KEY_REWARD.wanted, "today's wanted crystal"],
-];
 
 export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScreen {
   const { engine, sound } = ui;
@@ -121,7 +111,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       api.escape();
     }, true);
 
-    const close = button('vs-close', '<span aria-hidden="true">&times;</span>', 'vault-close', () => {
+    const close = button('vs-close', `<span aria-hidden="true">${crossIcon()}</span>`, 'vault-close', () => {
       sound.ui('close');
       api.hide();
     });
@@ -129,7 +119,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     const head = el('header', 'vs-head');
     const keys = el('span', 'vs-pill is-keys', `${keyImg()}<b data-testid="vault-keys">0</b>`);
     const dust = el('span', 'vs-pill is-dust', `${dustImg()}<b data-testid="vault-dust">0</b>`);
-    head.append(close, el('h1', '', 'Treasure Vault'), keys, dust);
+    head.append(el('h1', '', 'Treasure Vault'), keys, dust, close);
 
     // the pedestal
     const show = el('section', 'vs-show');
@@ -154,12 +144,12 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     const wanted = el('section', 'vs-panel vs-wanted', '', 'vault-wanted');
     const pity = el('section', 'vs-panel vs-pity', '<h3>Guaranteed</h3><ul></ul>', 'vault-pity');
     const odds = el('section', 'vs-panel vs-odds', '<h3>Odds for every key</h3><ul></ul>', 'vault-odds');
-    for (const r of SKIN_RARITIES) {
-      odds.lastElementChild!.appendChild(el('li', rarityClass(r), `<i></i><span>${SKIN_RARITY[r].label}</span><b>${pct(r)}</b>`));
+    for (const { rarity: r, chance } of engine.vault.view().odds) {
+      odds.lastElementChild!.appendChild(el('li', rarityClass(r), `<i></i><span>${SKIN_RARITY[r].label}</span><b>${pct(chance)}</b>`));
     }
-    odds.appendChild(el('p', '', 'A skin you already have still pays gilding dust, and its copies earn it stars at 2, 3, 5 and 8. Dust crafts any skin you are missing.'));
+    odds.appendChild(el('p', '', 'A skin you already have still pays gilding dust, and its copies earn it stars. Dust crafts any skin you are missing.'));
     const how = el('section', 'vs-panel vs-how', '<h3>How to earn keys</h3><ul></ul><p>Keys come from playing, and from nothing else.</p>');
-    for (const [n, text] of EARN) how.querySelector('ul')!.appendChild(el('li', '', `<b>${keyImg()}${n}</b><span>${text}</span>`));
+    for (const { keys: n, text } of KEY_WAYS) how.querySelector('ul')!.appendChild(el('li', '', `<b>${keyImg()}${n}</b><span>${text}</span>`));
 
     const collection = el('section', 'vs-collection', '<h3><span>Collection</span><b></b></h3>');
     const grid = el('div', 'vs-grid');
@@ -208,7 +198,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
 
     dispose = ui.art.add(canvas, (ctx, time, w, h) => {
       if (opening) return;
-      paintSkin(ctx, selected, w / 2, h / 2, Math.min(w, h), time, starsOf(engine.vault.view().owned[selected] ?? 0));
+      paintSkin(ctx, selected, w / 2, h / 2, Math.min(w, h), time, starsOf(selected, engine.vault.view().owned[selected] ?? 0));
     }, 1.5);
 
     let actionKey = '';
@@ -225,14 +215,15 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       plate.querySelector('h2')!.textContent = skin.name;
       plate.querySelector('.vs-blurb')!.textContent = skin.blurb;
       const copies = v.owned[skin.id] ?? 0;
-      const level = starsOf(copies);
+      const level = starsOf(skin.id, copies);
+      const most = maxStars(skin.id);
       const stars = plate.querySelector<HTMLElement>('.vs-stars')!;
       stars.hidden = !owned;
-      stars.setAttribute('aria-label', `${level} of ${MAX_STARS} stars. ${starLine(copies)}`);
-      stars.firstElementChild!.innerHTML = starRow(level);
+      stars.setAttribute('aria-label', `${level} of ${most} stars. ${starLine(skin.id, copies)}`);
+      stars.firstElementChild!.innerHTML = starRow(level, most);
       // what the next star brings, so a second copy is something to look forward to
-      stars.lastElementChild!.textContent = level < MAX_STARS ? `${starLine(copies)}: ${STAR_LOOK[level]}` : starLine(copies);
-      show.classList.toggle('is-gilded', level >= MAX_STARS);
+      stars.lastElementChild!.textContent = level < most ? `${starLine(skin.id, copies)}: ${STAR_LOOK[level]}` : starLine(skin.id, copies);
+      show.classList.toggle('is-gilded', level >= most);
 
       const cost = CRAFT_COST[skin.rarity];
       const key = `${skin.id}|${owned}|${worn}|${v.dust >= cost}|${v.dust}`;
@@ -294,8 +285,9 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       pity.querySelector('ul')!.innerHTML = ([
         ['EPIC', v.pity.epic, PITY.EPIC, 'Epic or better'],
         ['LEGENDARY', v.pity.legendary, PITY.LEGENDARY, 'Legendary or better'],
-        ['CELESTIAL', v.pity.celestial, PITY.CELESTIAL, 'Celestial'],
-      ] as const)
+        ['CELESTIAL', v.pity.celestial, PITY.CELESTIAL, 'Celestial or better'],
+        ['PRIMORDIAL', v.pity.primordial, PITY.PRIMORDIAL, 'Primordial'],
+      ] as const).filter(([r]) => v.odds.some((o) => o.rarity === r))
         .map(([r, n, of, label]) => `<li class="${rarityClass(r)}"><span>${label}</span><b>${n === 1 ? 'next key' : `within ${n} keys`}</b><span class="vs-bar"><i style="transform:scaleX(${(of - n) / of})"></i></span></li>`)
         .join('');
 
@@ -308,12 +300,12 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
         card.classList.toggle('is-selected', id === selected);
         card.classList.toggle('is-worn', v.worn === id);
         card.querySelector('.vs-count')!.textContent = times > 1 ? `×${times}` : '';
-        const level = starsOf(times);
-        card.classList.toggle('is-gilded', level >= MAX_STARS);
+        const level = starsOf(id, times);
+        card.classList.toggle('is-gilded', level >= maxStars(id));
         const pips = card.querySelector<HTMLElement>('.vs-pips')!;
         if (pips.dataset.n !== String(times ? level : -1)) {
           pips.dataset.n = String(times ? level : -1);
-          pips.innerHTML = times ? starRow(level) : '';
+          pips.innerHTML = times ? starRow(level, maxStars(id)) : '';
         }
         const s = skinById(id)!;
         card.setAttribute('aria-label', `${s.name}, ${SKIN_RARITY[s.rarity].label}, ${times ? `owned, ${level} ${level === 1 ? 'star' : 'stars'}` : 'not yet found'}`);

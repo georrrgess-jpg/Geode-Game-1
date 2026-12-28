@@ -1,6 +1,7 @@
 /** The page at the end of a dig: how deep against the best, the haul counting up, badges, what comes next. */
 import { formatNum } from '../shared/theme';
 import { spriteUrl } from '../render/sprites';
+import { spriteHtml } from '../ui/art';
 import { button, el, pop, reducedMotion, type UiContext } from '../ui/dom';
 import { gemIcon } from '../ui/icons';
 import { digImg, gearArt, haulHtml, hammerUrl, oreIcon } from './uiArt';
@@ -92,9 +93,8 @@ export function renderRecap(
   if (milestone) second.appendChild(el('p', 'dg-warn is-prize', `${digImg('relic-hammer')}<span>Won: ${milestone}</span>`));
   if (next) {
     const art = PRIZE_ART[next.floor];
-    const url = art ? spriteUrl(`hammer/${art}`) : undefined;
     const togo = next.floor - deepest;
-    second.appendChild(el('div', 'dg-nextprize', `${url ? `<img class="ico" alt="" src="${url}">` : gemIcon()}
+    second.appendChild(el('div', 'dg-nextprize', `${art ? spriteHtml(`hammer/${art}`, 'ico', gemIcon()) : gemIcon()}
       <span><b>Floor ${next.floor}: ${art ? `${art[0]!.toUpperCase()}${art.slice(1)} hammer` : next.label}</b><small>${
         togo > 0 ? `${many(togo, 'floor', 'floors')} to go` : 'Right below'}</small></span>`, 'dig-next-prize'));
   }

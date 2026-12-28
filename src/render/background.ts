@@ -1,4 +1,4 @@
-/** What stands behind the geode: the place and the era's bench in it, Gold Fever wash and hidden delights. */
+/** What stands behind the geode: the place and the era's bench in it, the gold of Gold Fever and hidden delights. */
 import type { BackgroundView, Layout, SecretId } from '../shared/types';
 import type { Stage } from '../shared/layout';
 import { type Ctx, type Geo, clamp, glow, makeCanvas, rng, shadow, sparkle } from './bgPaint';
@@ -8,11 +8,21 @@ import { BUTTERFLY_TIME, CatVisits, drawButterfly, drawCat } from './bgCritters'
 import { placeArtMissing, placeArtReady, placeFit, placeLook, requestPlaceArt } from './bgPlace';
 import { Scene, type LampState } from './bgScene';
 import { blit, shellName } from './geodeSprites';
+import { rehearse } from './rehearse';
 import { preloadSprites, sprite } from './sprites';
 
 export interface BackgroundArt {
-  /** Paint the whole canvas (the full shell, behind the HUD), workshop era, props and fever wash. */
+  /**
+   * Paint one part of the first room, ahead of the first draw(). True once it stands complete; until
+   * then call again. Waits (false) for pictures that are still on their way.
+   */
+  prepare(stage: Stage, view: BackgroundView, layout: Layout): boolean;
+  /** Paint the whole canvas (the full shell, behind the HUD): workshop era and props. */
   draw(ctx: CanvasRenderingContext2D, stage: Stage, view: BackgroundView, layout: Layout): void;
+  /** Gold Fever: turn a picture draw() has made gold for good, in GILD_STEPS calls. */
+  gild(ctx: CanvasRenderingContext2D, step: number): void;
+  /** And what moves over it. `mix` is 0..1 as the fever comes and goes. */
+  glitter(ctx: CanvasRenderingContext2D, time: number, mix: number): void;
   /** Which hidden spot (lamp, window, cat) is under the point, if any is currently pokeable. */
   hitTest(x: number, y: number, stage: Stage, view: BackgroundView): SecretId | null;
   /** Play that spot's reaction animation. */
@@ -155,46 +165,56 @@ function buildFever(g: Geo, where: number): FeverArt {
   return { key: feverKey(g, where), burst, edge, dot, halo, wash: `rgb(${tinge([228, 138, 0], light)})` };
 }
 
-function drawFever(ctx: Ctx, g: Geo, art: FeverArt, t: number, mix: number, calm: boolean): void {
-  const s = g.s;
-  const tm = calm ? t * 0.3 : t;
-  const pulse = 0.5 + 0.5 * Math.sin(tm * 6);
+/** How many calls of gild() turn a room gold. */
+export const GILD_STEPS = 3;
+
+/** The still part of the fever, laid over a finished picture of the room: a whole-screen layer a call. */
+function gildStep(ctx: Ctx, g: Geo, art: FeverArt, step: number): void {
   ctx.save();
-  // Warm grade over everything: a plain tint, plus the only two 'screen' draws of the fever.
-  ctx.fillStyle = art.wash;
-  ctx.globalAlpha = (0.24 + pulse * 0.05) * mix;
-  ctx.fillRect(0, 0, g.W, g.H);
-  const R = g.r * 3;
-  ctx.globalCompositeOperation = 'screen';
-  for (const [spin, a, k] of [[0.34, 0.8, 1]] as const) {
-    ctx.save();
-    ctx.translate(g.cx, g.gy);
-    ctx.rotate(tm * spin);
-    ctx.globalAlpha = mix * a * (0.85 + pulse * 0.15);
-    ctx.drawImage(art.burst, -R * k, -R * k, R * 2 * k, R * 2 * k);
-    ctx.restore();
-  }
-  ctx.globalCompositeOperation = 'screen';
-  ctx.globalAlpha = mix * 0.7;
-  const halo = g.r * (2 + pulse * 0.2);
-  ctx.drawImage(art.halo, g.cx - halo, g.gy - halo, halo * 2, halo * 2);
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = mix * (0.62 + 0.3 * pulse);
-  ctx.drawImage(art.edge, 0, 0, g.W, g.H);
-  // Rising gold glitter.
-  const rand = rng(777);
-  const span = g.bottom - g.top;
-  for (let i = 0; i < 30; i++) {
-    const speed = 0.14 + rand() * 0.26;
-    const side = rand();
-    const x0 = i % 3 === 0 ? side * g.W : (side < 0.5 ? side * 0.56 : 0.72 + (side - 0.5) * 0.56) * g.W;
-    const k = (tm * speed + rand()) % 1;
-    const size = (11 + rand() * 17) * s * (0.65 + 0.35 * Math.sin(tm * 9 + i));
-    ctx.globalAlpha = mix * Math.min(1, Math.min(k, 1 - k) * 5);
-    ctx.drawImage(art.dot, x0 + Math.sin(tm * 2 + i) * 9 * s - size / 2, g.bottom - k * span - size / 2, size, size);
+  if (step === 0) {
+    ctx.fillStyle = art.wash;
+    ctx.globalAlpha = 0.26;
+    ctx.fillRect(0, 0, g.W, g.H);
+    ctx.fillStyle = '#7A2500';
+    ctx.globalAlpha = 0.2;
+    ctx.fillRect(0, g.top, g.W, g.bottom - g.top);
+  } else if (step === 1) {
+    const R = g.r * 3;
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.76;
+    ctx.drawImage(art.burst, g.cx - R, g.gy - R, R * 2, R * 2);
+  } else {
+    const halo = g.r * 2.1;
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.7;
+    ctx.drawImage(art.halo, g.cx - halo, g.gy - halo, halo * 2, halo * 2);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.77;
+    ctx.drawImage(art.edge, 0, 0, g.W, g.H);
   }
   ctx.restore();
 }
+
+/** Rising gold glitter: the one part of the fever that moves over the still gold room. */
+function drawGlitter(ctx: Ctx, g: Geo, art: FeverArt, t: number, mix: number, calm: boolean): void {
+  const s = g.s;
+  const tm = calm ? t * 0.3 : t;
+  const was = ctx.globalAlpha;
+  const span = g.bottom - g.top;
+  for (let i = 0; i < 30; i++) {
+    const [speed, side, from, big] = GLITTER[i]!;
+    const x0 = i % 3 === 0 ? side * g.W : (side < 0.5 ? side * 0.56 : 0.72 + (side - 0.5) * 0.56) * g.W;
+    const k = (tm * speed + from) % 1;
+    const size = big * s * (0.65 + 0.35 * Math.sin(tm * 9 + i));
+    ctx.globalAlpha = was * mix * Math.min(1, Math.min(k, 1 - k) * 5);
+    ctx.drawImage(art.dot, x0 + Math.sin(tm * 2 + i) * 9 * s - size / 2, g.bottom - k * span - size / 2, size, size);
+  }
+  ctx.globalAlpha = was;
+}
+
+const roll = rng(777);
+/** Speed, where across, where it starts and size of each speck. */
+const GLITTER = Array.from({ length: 30 }, () => [0.14 + roll() * 0.26, roll(), roll(), 11 + roll() * 17] as const);
 
 // ---------------------------------------------------------------- transition
 
@@ -266,10 +286,11 @@ export function createBackground(): BackgroundArt {
   let move: Move | null = null;
   /** The scene to go to, painted a part a frame while the old one stays on show: all at once would stall. */
   let next: { scene: Scene; kind: Move['kind']; place: number } | null = null;
+  /** The very first room, painted a part at a time under the title. */
+  let first: { scene: Scene; key: string; place: number } | null = null;
   /** When the wait for a decode began, or null. */
   let waiting: number | null = null;
   let fever: FeverArt | null = null;
-  let feverMix = 0;
   let lastTime = 0;
   let lampPoke: number | null = null;
   let markPoke = -99;
@@ -280,7 +301,10 @@ export function createBackground(): BackgroundArt {
   let flights: Array<{ at: number; variant: number }> = [];
   let flightCount = 0;
   const cat = new CatVisits();
-  void preloadSprites('workshop/');
+  let piecesIn = false;
+  void preloadSprites('workshop/').then(() => {
+    piecesIn = true;
+  });
   const calm = reducedMotion();
   const lampState: LampState = { poked: null, calm };
 
@@ -325,17 +349,43 @@ export function createBackground(): BackgroundArt {
     sceneKey = geoKey;
     scenePlace = place;
     waiting = null;
-    next = null;
+    next = first = null;
   };
 
+  /** The gold for the room on show. */
+  const feverArt = (now: Scene): FeverArt => {
+    if (!fever || fever.key !== feverKey(now.geo, now.where)) fever = buildFever(now.geo, now.where);
+    return fever;
+  };
+  rehearse('gold room', () => {
+    if (scene) feverArt(scene);
+  });
+
   return {
+    prepare(stage, view, layout) {
+      const era = eraIndex(view.era);
+      const place = Math.max(1, Math.round(view.place) || 1);
+      measure(stage, layout);
+      if (scene && sceneKey === geoKey && scenePlace === place && scene.era === era) return true;
+      requestPlaceArt(place);
+      const missing = placeArtMissing(place);
+      if (!piecesIn || (!missing && !placeArtReady(place))) return false;
+      const where = missing ? 0 : place;
+      if (!first || first.key !== geoKey || first.place !== place || first.scene.era !== era || first.scene.where !== where) {
+        first = { scene: make(era, where, layout, true), key: geoKey, place };
+        return false;
+      }
+      if (!first.scene.build()) return false;
+      setOff(first.scene, null, place, view.time, layout);
+      return true;
+    },
+
     draw(ctx, stage, view, layout) {
       const era = eraIndex(view.era);
       const place = Math.max(1, Math.round(view.place) || 1);
       const time = view.time;
       measure(stage, layout);
       requestPlaceArt(place);
-      const dt = clamp(time - lastTime, 0, 0.1);
       const rewound = time < lastTime - 1;
       lastTime = time;
       if (rewound) {
@@ -350,7 +400,12 @@ export function createBackground(): BackgroundArt {
       if (move && time - move.at >= move.time) move = null;
 
       const where = placeArtMissing(place) ? 0 : place;
-      if (!scene || sceneKey !== geoKey || rewound) setOff(make(era, where, layout, false), null, place, time, layout);
+      if (!scene || sceneKey !== geoKey || rewound) {
+        // what was painted under the title is finished in one go should Play come early
+        const begun = first && first.key === geoKey && first.place === place && first.scene.era === era && first.scene.where === where ? first.scene : null;
+        if (begun) while (!begun.build());
+        setOff(begun ?? make(era, where, layout, false), null, place, time, layout);
+      }
       else {
         const kind = scenePlace !== place ? 'travel'
           : scene.era !== era ? 'era'
@@ -416,14 +471,6 @@ export function createBackground(): BackgroundArt {
         }
       }
 
-      feverMix = clamp(feverMix + (view.feverActive ? dt * 3.2 : -dt * 2), 0, 1);
-      // A frozen or first frame still shows the wash.
-      if (view.feverActive && dt === 0) feverMix = 1;
-      if (feverMix > 0) {
-        if (!fever || fever.key !== feverKey(geo, now.where)) fever = buildFever(geo, now.where);
-        drawFever(ctx, geo, fever, time, feverMix, calm);
-      }
-
       cat.tick(time);
       const rise = cat.rise(time);
       if (rise > 0) {
@@ -432,6 +479,14 @@ export function createBackground(): BackgroundArt {
         const x = Math.min(stage.cat.x, geo.W - 39 * k);
         drawCat(ctx, x, stage.cat.y + 7 * k, k, rise, time, cat.since(time), era, cat.age(time));
       }
+    },
+
+    gild(ctx, step) {
+      if (scene) gildStep(ctx, scene.geo, feverArt(scene), step);
+    },
+
+    glitter(ctx, time, mix) {
+      if (scene && mix > 0) drawGlitter(ctx, scene.geo, feverArt(scene), time, mix, calm);
     },
 
     hitTest(x, y, stage, view) {

@@ -18,6 +18,8 @@ export interface PassSave {
   weekly: QuestState[];
   /** Skins of finished seasons, now craftable with dust. */
   retired: string[];
+  /** Points a level takes in this save. Missing before version 8, when it was 100. */
+  per: number;
 }
 
 /** Parts of the game a quest may need before it can be asked for. */
@@ -55,7 +57,7 @@ export interface PassView {
   into: number;
   per: number;
   levels: PassLevel[];
-  /** Keys waiting from the levels past the last tile. */
+  /** Levels past the last tile with a prize still to claim. */
   extra: number;
   quests: PassQuest[];
   /** Prizes a finished season paid by itself, until the player has seen the list. */

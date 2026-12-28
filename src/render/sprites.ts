@@ -5,13 +5,19 @@
  * must cope with a sprite that is missing or not decoded yet.
  */
 import { beside, inlined, packs } from 'virtual:art';
-import { fetchPack } from '../shared/pack';
+import { blobUrl, fetchRaw } from '../shared/pack';
 
 const urls = new Map<string, string>(Object.entries(inlined));
 for (const name of beside) urls.set(name, `art/${name}.webp`);
 const packOf = new Map<string, string>();
 for (const [pack, list] of Object.entries(packs)) for (const name of list) packOf.set(name, pack);
+/** Packed pictures that have arrived as text. Each becomes an address when somebody first asks for it. */
+const texts = new Map<string, string>();
 const images = new Map<string, HTMLImageElement>();
+/** Pictures being decoded off the frame: not handed out until they can be drawn without a pause. */
+const decoding = new WeakMap<HTMLImageElement, Promise<void>>();
+/** Those that were drawn or decoded, and so may hold a full-size copy in memory. */
+const unpacked = new Set<string>();
 const names = new WeakMap<object, string>();
 const opened = new Map<string, Promise<void>>();
 
@@ -19,7 +25,16 @@ const opened = new Map<string, Promise<void>>();
  * A URL for DOM use, e.g. spriteUrl('icon/coin'). A packed picture (<owner>_<part>, rocks, workshop
  * pieces) has none until its pack has arrived: those are for the canvas, or wait for loadPack().
  */
-export const spriteUrl = (name: string): string | undefined => urls.get(name);
+export function spriteUrl(name: string): string | undefined {
+  const url = urls.get(name);
+  if (url !== undefined) return url;
+  const text = texts.get(name);
+  if (text === undefined) return undefined;
+  const made = blobUrl(text, 'image/webp');
+  texts.delete(name);
+  urls.set(name, made);
+  return made;
+}
 
 /** Does the art exist at all, arrived or not? */
 export const hasSprite = (name: string): boolean => urls.has(name) || packOf.has(name);
@@ -27,15 +42,15 @@ export const hasSprite = (name: string): boolean => urls.has(name) || packOf.has
 /** The name a picture from sprite() was asked for by. */
 export const spriteName = (img: object): string | undefined => names.get(img);
 
-/** Fetch a pack, e.g. loadPack('skins-phoenix'). Settles once its pictures have URLs, or cannot have them. */
+/** Fetch a pack, e.g. loadPack('skins-phoenix'). Settles once spriteUrl() knows its pictures, or cannot have them. */
 export function loadPack(pack: string): Promise<void> {
   let job = opened.get(pack);
   if (!job) {
-    job = fetchPack(`art/pack/${pack}.json`, 'image/webp').then((list) => {
-      for (const [name, url] of Object.entries(list)) {
-        urls.set(name, url);
+    job = fetchRaw(`art/pack/${pack}.json`).then((list) => {
+      for (const [name, text] of Object.entries(list)) {
+        texts.set(name, text);
         const img = images.get(name);
-        if (img) img.src = url;
+        if (img) show(img, spriteUrl(name)!);
       }
     }, () => {
       opened.delete(pack); // the next one who wants it asks again
@@ -45,13 +60,30 @@ export function loadPack(pack: string): Promise<void> {
   return job;
 }
 
+/** The address of a picture once it can be had: at once, or when its pack has arrived. Undefined if there is none. */
+export async function spriteArrived(name: string): Promise<string | undefined> {
+  const pack = packOf.get(name);
+  if (!urls.has(name) && pack) await loadPack(pack);
+  return spriteUrl(name);
+}
+
 const RETRY_MS = [1_500, 6_000, 20_000];
 
-/** Starts fetching a picture. One that fails to arrive is asked for a few more times. */
-function load(name: string): HTMLImageElement | null {
+/** Give a wanted picture its address and decode it away from the frame. */
+function show(img: HTMLImageElement, url: string): void {
+  img.src = url;
+  if (typeof img.decode !== 'function') return;
+  decoding.set(img, img.decode().catch(() => undefined).then(() => void decoding.delete(img)));
+}
+
+/**
+ * Starts fetching a picture. One that fails to arrive is asked for a few more times. With `ahead` only
+ * the bytes are fetched: nobody is waiting to draw it.
+ */
+function load(name: string, ahead = false): HTMLImageElement | null {
   let img = images.get(name);
   if (img) return img;
-  const url = urls.get(name);
+  const url = spriteUrl(name);
   const pack = packOf.get(name);
   if ((!url && !pack) || typeof Image === 'undefined') return null;
   img = new Image();
@@ -64,8 +96,10 @@ function load(name: string): HTMLImageElement | null {
       const wait = RETRY_MS[tries++];
       if (wait !== undefined && !/^(data|blob):/.test(url)) setTimeout(() => (img!.src = `${url}?again=${tries}`), wait);
     };
-    img.src = url;
+    if (ahead) img.src = url;
+    else show(img, url);
   } else void loadPack(pack!);
+  if (name.includes('/hero/')) heroes.add(name);
   return img;
 }
 
@@ -74,19 +108,27 @@ async function decoded(name: string): Promise<void> {
   const img = load(name);
   if (!img) return;
   if (!img.src) await loadPack(packOf.get(name)!);
-  await img.decode().catch(() => undefined);
+  await (decoding.get(img) ?? img.decode().catch(() => undefined));
+  if (images.get(name) === img) unpacked.add(name);
 }
 
 /** The decoded image, or null while it is missing or still loading. */
 export function sprite(name: string): HTMLImageElement | null {
   const img = load(name);
-  return img && img.complete && img.naturalWidth > 0 ? img : null;
+  if (!img || !img.complete || img.naturalWidth === 0 || decoding.has(img)) return null;
+  unpacked.add(name);
+  return img;
 }
 
 /** The small renders are 256px: past this many device pixels they start to look soft. */
 const SHARP_FROM = 300;
 /** <group>/<name> may have a larger double at <group>/hero/<name>. */
-const heroOf = (name: string): string => name.replace('/', '/hero/');
+const doubles = new Map<string, string>();
+const heroOf = (name: string): string => {
+  let hero = doubles.get(name);
+  if (!hero) doubles.set(name, (hero = name.replace('/', '/hero/')));
+  return hero;
+};
 
 /** The best render of `name` for a `px` device pixel square: the small one until the large has decoded. */
 export function sharpSprite(name: string, px: number): HTMLImageElement | null {
@@ -112,8 +154,78 @@ export function drawSprite(
  * left out: they cost memory, so they decode when something first draws that big.
  */
 export function preloadSprites(...prefixes: string[]): Promise<void> {
-  const wanted = [...new Set([...urls.keys(), ...packOf.keys()])].filter((n) => !n.includes('/hero/') && prefixes.some((p) => n.startsWith(p)));
+  // (the hammers' turntables and their room weigh 12 MB each unpacked: only who names them gets them)
+  const heavy = (n: string, p: string): boolean => n.startsWith('hammer/') && n.includes('_') && !p.includes('_');
+  const wanted = [...new Set([...urls.keys(), ...packOf.keys()])]
+    .filter((n) => !n.includes('/hero/') && prefixes.some((p) => n.startsWith(p) && !heavy(n, p)));
   return Promise.all(wanted.map(decoded)).then(() => undefined);
+}
+
+/**
+ * The bench keeps its pictures. Every other group (a name or the start of one, such as 'dig/') is kept
+ * while its screen is open and let go a while after, so a short look elsewhere costs nothing.
+ */
+const held = new Map<string, ReturnType<typeof setTimeout> | null>();
+
+/** Whatever of the group has been decoded stays until release(). */
+export function hold(group: string): void {
+  const leaving = held.get(group);
+  if (leaving) clearTimeout(leaving);
+  held.set(group, null);
+}
+
+/** Decode a group and keep it until release(). Settles when it can be drawn. */
+export function keep(group: string): Promise<void> {
+  hold(group);
+  return preloadSprites(group);
+}
+
+/** The screen that needed the group has closed. What is `inUse` when the time is up stays, such as the skin worn on the bench. */
+export function release(group: string, afterSeconds = 30, inUse: (name: string) => boolean = () => false): void {
+  const leaving = held.get(group);
+  if (leaving) clearTimeout(leaving);
+  held.set(group, setTimeout(() => {
+    held.delete(group);
+    dropSprites(group, inUse);
+  }, afterSeconds * 1000));
+}
+
+/** Large doubles kept at once: they weigh about ten times as much as the small ones. */
+const HEROES = 6;
+
+/** Kept in the order they were asked for. */
+const heroes = {
+  names: [] as string[],
+  add(name: string): void {
+    const at = this.names.indexOf(name);
+    if (at >= 0) this.names.splice(at, 1);
+    this.names.push(name);
+    while (this.names.length > HEROES) dropSprites(this.names.shift()!);
+  },
+};
+
+const canvases = new Set<WeakRef<HTMLCanvasElement>>();
+
+/** Count a canvas that is kept for a while in weight(). */
+export function tally(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  if (typeof WeakRef === 'function') canvases.add(new WeakRef(canvas));
+  return canvas;
+}
+
+/** Megabytes held as decoded pictures, and as the canvases that were tallied. */
+export function weight(): { pictures: number; canvases: number } {
+  let pictures = 0;
+  for (const name of unpacked) {
+    const img = images.get(name);
+    if (img) pictures += img.naturalWidth * img.naturalHeight * 4;
+  }
+  let drawn = 0;
+  for (const ref of canvases) {
+    const c = ref.deref();
+    if (c) drawn += c.width * c.height * 4;
+    else canvases.delete(ref);
+  }
+  return { pictures: pictures / 1e6, canvases: drawn / 1e6 };
 }
 
 const AT_ONCE = 3;
@@ -134,7 +246,7 @@ export function warmSprites(first: string[] = []): void {
     const one = queue.shift();
     if (!one) return;
     if (one.pack) return void loadPack(one.pack).then(next);
-    const img = load(one.name);
+    const img = load(one.name, true);
     if (!img || img.complete) return next();
     img.addEventListener('load', next, { once: true });
     img.addEventListener('error', next, { once: true });
@@ -143,6 +255,9 @@ export function warmSprites(first: string[] = []): void {
 }
 
 /** Let go of pictures that will not be drawn again soon, so their decoded copies can be freed. */
-export function dropSprites(prefix: string): void {
-  for (const name of [...images.keys()]) if (name.startsWith(prefix)) images.delete(name);
+export function dropSprites(prefix: string, inUse: (name: string) => boolean = () => false): void {
+  for (const name of [...images.keys()]) {
+    if (!name.startsWith(prefix) || inUse(name) || !images.delete(name)) continue;
+    unpacked.delete(name);
+  }
 }

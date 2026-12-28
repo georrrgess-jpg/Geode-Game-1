@@ -276,7 +276,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
         let tone = 'btn-slate';
         let html: string;
         if (s.rank >= s.max) {
-          tone = 'btn-gold';
+          tone = 'btn-state';
           html = `<span>${checkIcon()} Mastered</span>`;
         } else if (s.lockedReason) {
           html = `<span>${lockIcon()} Opens at artisan level ${s.minLevel}</span>`;

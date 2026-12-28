@@ -1,10 +1,16 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
  * A rule such as `.is-done { background: brown }` paints every screen that happens to use the same
  * state word. A state always belongs to a component: `.vo-btn.is-done`, never `.is-done` on its own.
  */
-const files = import.meta.glob<string>('../src/**/*.css', { query: '?raw', import: 'default', eager: true });
+// (read from disk: the test runner hands out every imported style sheet empty, `?raw` or not)
+const files: Record<string, string> = Object.fromEntries(
+  readdirSync('src', { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.css'))
+    .map((f) => [`../src/${f}`, readFileSync(`src/${f}`, 'utf8')]),
+);
 
 /** One state class, perhaps several, perhaps with a pseudo: nothing that names a component. */
 const STATE = /\.(?:is|has|can|was|just)-[\w-]+|\.(?:on|off|open|active|selected|disabled|leaving|hidden)\b/;
@@ -41,6 +47,7 @@ const strays = (css: string): Array<{ selector: string; line: number }> => selec
 describe('style sheets', () => {
   it('finds the sheets', () => {
     expect(Object.keys(files).length).toBeGreaterThan(8);
+    expect(Object.entries(files).filter(([, css]) => css.length < 100).map(([f]) => f)).toEqual([]);
   });
 
   it('never styles a bare state class', () => {
@@ -55,5 +62,23 @@ describe('style sheets', () => {
     expect(lines('@media (x) { .on::after { a: b } }')).toEqual(['.on::after']);
     expect(lines('.dg-screen .is-rare { a: b } .vo-btn.is-wear { a: b } .is-side .gq-prize { a: b } /* .is-done {} */')).toEqual([]);
     expect(lines('@keyframes x { from { a: b } to { a: b } }')).toEqual([]);
+  });
+
+  // A part that is only laid out when it comes into view changes its height as it does: the list grows under the thumb.
+  it('never lets a list change its height while it scrolls', () => {
+    /** Waiting for its own order; take the name off with the fix. */
+    const waiting = ['src/vault/vault.css'];
+    const found = Object.entries(files)
+      .filter(([, css]) => /content-visibility\s*:|contain-intrinsic/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')))
+      .map(([file]) => file.replace('../', ''));
+    expect(found.filter((f) => !waiting.includes(f))).toEqual([]);
+  });
+
+  it('cuts what is too wide in a menu without making a second scroller of it', () => {
+    const css = files['../src/styles.css']!;
+    const rule = /\n\.scroller\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toContain('overflow-y: auto');
+    expect(rule).toContain('overflow-x: clip');
+    expect(rule).toContain('overscroll-behavior: contain');
   });
 });

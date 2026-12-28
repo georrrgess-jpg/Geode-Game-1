@@ -8,9 +8,11 @@
 import type { Stage } from '../shared/layout';
 import { SPAWN_TIME } from '../game/balance';
 import { warmMeter } from '../game/timingBar';
-import { getCrystal } from '../data/catalog';
+import { getCrystal, getTier } from '../data/catalog';
+import { RARITY_COLOR } from '../shared/theme';
 import type { BreakStyle, GameEvent, GeodeDrawOptions, HammerVisual, HitGrade, Layout, Rarity, RenderView } from '../shared/types';
 import { drawSkinImpact, drawStageHammer, wornSkin } from '../vault/skinArt';
+import { CHIP_DUST, CHIP_SHADES } from './bgChips';
 import { drawCat } from './bgCritters';
 import { drawBuddy } from './buddyArt';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
@@ -23,13 +25,18 @@ import {
 import { warmGrades } from './fxGrade';
 import { warmPay } from './fxPay';
 import { warmWords } from './fxShowcase';
-import { glowSprite } from './fxSprites';
+import { shade } from './fxMath';
+import { STONE_KINDS, stoneRow } from './fxImpact';
+import { flareSprite, glowSprite, shaftSprite } from './fxSprites';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
 import { shellName } from './geodeSprites';
 import { clamp, hasPainted, rationed, type Ctx } from './geodeUtil';
+import { rehearsedSteps } from './rehearse';
 import { sprite } from './sprites';
 import type { Headline } from './fxHeadline';
 import { Vfx } from './vfx';
+
+export { rehearse } from './rehearse';
 
 /** One big picture a frame, or this many pixels of small ones. */
 const RATION = 24_000;
@@ -38,8 +45,13 @@ const FREE_MS = 1.2;
 
 const nothing = (): void => {};
 
+/** Lights of what stirs round a waiting rock, a hot streak and a fever: see rockLife() and ambience() in renderer.ts. */
+const IDLE_GLOWS = [
+  '#FF6A1F', '#FFF0A0', '#FF8AD0', '#6FD6FF', '#FFA21F', '#FF4A1F', '#FFD24A', '#FF7A2F', '#FF8A1A', '#FF3A1F', '#FFE070', '#FFB54A',
+] as const;
+
 /** A context with real state and measurements that puts no pixel anywhere. */
-function silentContext(): Ctx | null {
+export function silentContext(): Ctx | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
@@ -68,15 +80,18 @@ export class Rehearsal {
     return this.planned && this.at >= this.steps.length;
   }
 
-  /** Call once a frame while a rock waits. `live` describes it as it is being drawn. */
-  tick(view: RenderView, live: GeodeDrawOptions, stage: Stage, layout: Layout, visual: HammerVisual, calm: boolean): void {
+  /**
+   * Call once a frame while a rock waits. `live` describes it as it is being drawn. `early`: it has not
+   * dropped yet, because the title still covers the bench.
+   */
+  tick(view: RenderView, live: GeodeDrawOptions, stage: Stage, layout: Layout, visual: HammerVisual, calm: boolean, early = false): void {
     const g = view.geode;
     if (this.ctx && g.id !== this.rock) {
       this.rock = g.id;
       this.planned = false;
     }
     // begin once the rock has landed: a quick player breaks it well under a second later
-    if (!this.ctx || live.splitAge !== null || live.spawnAge < SPAWN_TIME * 0.5) return;
+    if (!this.ctx || live.splitAge !== null || (!early && live.spawnAge < SPAWN_TIME * 0.5)) return;
     if (live.hitAge !== null && live.hitAge < 0.4) return;
     const key = [
       g.id, g.shine, g.crystalId, g.twinCrystalId, g.rarity, g.hidden, g.isGolden, g.trait, g.stars, live.r, layout.dpr, layout.width, layout.height,
@@ -217,6 +232,10 @@ export class Rehearsal {
       }
     };
     const jackpot = (): void => blow('JACKPOT');
+    const { shell } = getTier(g.tier);
+    /** One strip of tumbling stones a step: each is a frame's whole ration. */
+    const strips = [...CHIP_SHADES.map((k) => shade(shell, k))].flatMap((color) =>
+      Array.from({ length: STONE_KINDS }, (_, kind) => (): void => void stoneRow(color, kind)));
     const steps: Array<() => void> = [
       () => hammer(0),
       warmMeter,
@@ -224,6 +243,8 @@ export class Rehearsal {
       () => warmGrades(stage, layout.dpr),
       () => blow('GOOD'),
       () => blow('PERFECT'),
+      // a buddy may chip at any moment
+      ...(view.buddyCount > 0 ? strips : []),
       ...(g.hidden ? [() => moment(-0.75 * splitHold(rarity, g.isGolden, false, false, true, !!g.shine), 'PERFECT')] : []),
       () => moment(-0.03, 'PERFECT'),
       () => moment(0.06, 'PERFECT'),
@@ -246,7 +267,14 @@ export class Rehearsal {
       () => drawExit(ctx, stage, { o: { ...live, splitAge: 1.2, grade: 'PERFECT' }, crystal, t: 0.1, life: 0.3 }, calm),
       // the coins fly home, the next rock lands, a buddy's chip raises dust, the comet hammer leaves a trail
       () => {
-        for (const color of ['#FFC93C', '#4FF0D0', '#E9D3AE', '#FFF3B0', '#FFD452', '#F3DFC0', '#FFD24A', '#FFF2A8']) glowSprite(color);
+        for (const color of ['#FFC93C', '#4FF0D0', '#E9D3AE', '#FFF3B0', '#FFD452', CHIP_DUST, '#FFD24A', '#FFF2A8']) glowSprite(color);
+      },
+      () => {
+        for (const color of IDLE_GLOWS) glowSprite(color);
+      },
+      () => void flareSprite('#AFC4FF'),
+      () => {
+        for (const color of ['#FFC82E', RARITY_COLOR.EPIC, RARITY_COLOR.MYTHIC]) shaftSprite(color);
       },
       () => blow('PERFECT', hitsNeeded, 5),
       () => blow('PERFECT', hitsNeeded, 8),
@@ -265,6 +293,10 @@ export class Rehearsal {
     ];
     steps.splice(steps.indexOf(jackpot), 0, ...news.map((e) => () => tell(e)));
     if (hitsNeeded > 1) steps.splice(3, 0, () => blow('PERFECT', 1));
+    if (view.buddyCount === 0) steps.push(...strips);
+    // what other modules have left with rehearse()
+    const own = { ctx, view, stage, layout, r, calm };
+    for (const step of rehearsedSteps()) steps.push(() => step(own));
     if (view.streak >= 3) steps.push(() => hammer(1), () => hammer(0));
     // whichever rock drops next: its stone, its light and its aura
     for (const look of ['COMMON', 'RARE', 'EPIC', 'GOLDEN', 'MYTHIC'] as const) {

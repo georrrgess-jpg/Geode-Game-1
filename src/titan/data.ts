@@ -1,4 +1,5 @@
 /** The Titans and every number of their fights. The rules that use them are in fight.ts and model.ts. */
+import { crackCoins } from '../data/rewards';
 import type { Reward } from '../shared/types';
 import type { TitanDef, TitanRank } from './types';
 
@@ -67,6 +68,9 @@ export const RANK_COIN_PERCENT = 5;
 /** The hammer skin given once, to whoever has beaten every Titan. */
 export const TITAN_FIST = 'titanfist';
 
+/** Coins of a first win at each Titan's place, in plain cracks there: about six minutes of pay as the place opens. */
+export const FIRST_WIN_CRACKS = [300, 600, 700, 1800, 2000, 2000, 3200, 4700] as const;
+
 export interface RankPrize {
   rewards: Reward[];
   /** Added to all coins for good: 0.05 or nothing. */
@@ -77,10 +81,10 @@ export interface RankPrize {
 /** What beating a rank for the first time pays. A replay and a loss pay nothing. */
 export function rankPrize(tier: number, rank: TitanRank): RankPrize {
   if (rank === 1) {
-    return { rewards: [{ kind: 'keys', amount: 3 }, { kind: 'chest', amount: 1 }], coinBonus: 0, trophy: false };
+    return { rewards: [{ kind: 'keys', amount: 3 }, crackCoins(FIRST_WIN_CRACKS[tier - 1] ?? 300, tier)], coinBonus: 0, trophy: false };
   }
   const coinBonus = RANK_COIN_PERCENT / 100;
-  if (rank === 2) return { rewards: [{ kind: 'gems', amount: 10 * tier }], coinBonus, trophy: false };
+  if (rank === 2) return { rewards: [{ kind: 'gems', amount: 40 + 10 * tier }], coinBonus, trophy: false };
   return { rewards: [{ kind: 'keys', amount: 5 }], coinBonus, trophy: true };
 }
 
