@@ -7,10 +7,17 @@ in one frame divided by the area of the stage), usual / worst.
 |---|---|---|---|
 | Decoded pictures on the title | 120 MB | 130 | 75 |
 | Decoded pictures with the vault, the shop open | 120 MB | 206, 237 | 64, 95 |
-| Painted canvases after 20 rocks through several places, dpr 2 | 45 MB | 72 | 47 |
+| Painted canvases, 18 to 20 rocks through several places, screen of density 2 | 45 MB | 72 | 40 at rest, up to 49 in play |
 | Radiant Mega break | 6 | 6.0 | 5.6 / 5.6 |
+| Longest task, vault opens | none set | 168 ms | 60 ms |
+| Longest task, hammer shop opens | none set | 149 ms | 54 ms |
+| Longest task, crystal shelf opens | none set | 105 ms | 97 ms |
+| Slow line (4 Mbit/s), title shows | 4 s | 4.0 | 3.8 |
 | Bench of a late save, nine places | 4 | - | 2.9 to 3.5 |
 | Opening of a Primordial (Dawnbreaker) | 3 | - / 7.1 | 3.9 / 5.0 |
+
+The canvas figures are from one run each, and the game had lowered its own sharpness to 1.25 by the end of the last one: at full
+sharpness expect more. Task times are single runs too, at normal speed of the machine.
 
 ## How it works now
 - `benchArt.ts` says which pictures the bench holds. A place that was left goes after 40 s, what was painted from it after 12 s
@@ -30,6 +37,8 @@ in one frame divided by the area of the stage), usual / worst.
 - Chests do not say whether they held a key. Joined copies then rather give one key too few than one twice.
 
 ## Open
+- The crystal shelf: `withPicture` in `src/ui/shelfCase.ts` draws pictures that are loaded but not decoded, so all are decoded in one
+  frame. Waiting for `ready.decode()` before `then(ready)` brought the longest task from 98 to about 20 ms in a trial.
 - Openings of Legendary, Celestial and Primordial paint more than the 3 screens of the design. `paint-budget.spec.ts` holds each to
   what it needs today; lower those numbers when a scene gets cheaper. "Worst" there is the 99th percentile.
 - `break-cost.spec.ts` allows up to 59 layout reads with a worn Primordial: all come from `measure` in `src/ui/hud.ts`.
