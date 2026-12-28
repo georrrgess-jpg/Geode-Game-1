@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
-from PIL import Image, ImageFilter  # noqa: E402
+from PIL import Image, ImageDraw, ImageFilter  # noqa: E402
 
 import rig  # noqa: E402
 import titan_magma as M  # noqa: E402  the gold cores are the same in every fight
@@ -643,32 +643,72 @@ def blow(m):
 
 def tail(m):
     """The stem behind her; the hook on top is a part of its own, so its tip can write."""
-    pipe(T.smooth([Vector(q) for q in ((30, 8, 0), (40, 11, 0), (43.2, 21, 0), (41.6, 33, 0), (39.6, 44, 0), (39.8, 55, 0))], 6), 2.7, m['strata'])
-    for t in ((43.0, 24, 0), (40.4, 39, 0)):
-        ring(t, 2.7, 0.75, m['clay'], (0.1, 1, 0))
+    pipe(T.smooth([Vector(q) for q in ((30, 20, 0), (39, 22, 0), (43.4, 31, 0), (43.2, 44, 0), (42.2, 56, 0), (41.8, 67, 0))], 6), 2.7, m['strata'])
+    for t in ((43.3, 40, 0), (42.4, 53, 0)):
+        ring(t, 2.7, 0.75, m['clay'], (-0.05, 1, 0))
 
 
 def hook(m):
-    """Together they make a question mark."""
-    pts = [Vector(q) for q in ((39.7, 52, 0), (40.2, 58, 0), (44.2, 63.4, 0), (45.4, 69.6, 0), (42.0, 74.8, 0), (37.0, 74.4, 0))]
+    """Together they make a question mark, high enough that its tuft stands free beside the headdress. The ring at the
+    lower end is the seam: its keyline is the only line across the tail."""
+    pts = [Vector(q) for q in ((41.8, 65.2, 0), (41.8, 70, 0), (44.4, 76.4, 0), (45.4, 83.4, 0), (42.6, 89.8, 0), (37.4, 91.0, 0))]
     pipe(T.smooth(pts, 6), 2.6, m['strata'])
-    ring((40.1, 57, 0), 2.6, 0.75, m['clay'], (0.15, 1, 0))
-    ring((37.6, 74.5, 0), 2.4, 0.9, m['brass'], (1, 0.05, 0))
-    for a, h in ((160, 7.0), (195, 8.2), (228, 6.6)):
+    ring((41.8, 65.4, 0), 2.75, 0.95, m['clay'], (0, 1, 0))
+    ring((38.0, 91.1, 0), 2.4, 0.9, m['brass'], (1, 0.1, 0))
+    for a, h in ((172, 6.6), (206, 8.8), (240, 7.6)):
         t = math.radians(a)
-        pipe([(36.6 + math.cos(t) * q, 74.3 + math.sin(t) * q * 1.0, 0.6) for q in (0, h * 0.35, h * 0.7, h)], 2.2, m['clay'], [0.8, 1.15, 0.85, 0.06])
+        pipe([(37.0 + math.cos(t) * q, 90.7 + math.sin(t) * q, 0.6) for q in (0, h * 0.35, h * 0.7, h)], 2.5, m['clay'], [0.8, 1.2, 0.9, 0.06])
 
 
-def sand(m):
-    """All her sand is one part: it trickles from the headdress, blows from her palm (turned aside, wide) and runs out of
-    an ear. Joint where it starts; it spreads as it falls."""
+def sand(k):
+    """All her sand is one picture: it trickles from the headdress, blows from her palm (turned aside, wide) and runs out
+    of an ear. Loose grains, no keyline, thinning out below; joint where it starts. Drawn, not rendered."""
     rnd = random.Random(8)
-    pipe([(0, 45.4, 0), (0.1, 43, 0), (-0.2, 38, 0), (0.2, 32, 0), (0, 27, 0)], 1.5, m['sand'], [0.55, 0.8, 1.2, 1.5, 0.8])
-    for i, (x, y, q) in enumerate(((-1.0, 33.4, 1.7), (1.4, 31.0, 2.0), (-1.5, 28.6, 2.3), (1.8, 26.4, 2.3), (-0.3, 24.6, 2.5))):
-        ball((x, y, 0.4 + 0.1 * i), q, m['sand'], (1, 1.1, 0.9), seg=24)
-    for i in range(13):
-        y = rnd.uniform(20.5, 38)
-        ball((rnd.choice((-1, 1)) * (1.6 + (45 - y) * rnd.uniform(0.1, 0.22)), y, 1), rnd.uniform(0.45, 0.8), m['cream' if i % 3 == 0 else 'sand'], seg=10)
+    over, wide_, high = 4, 14.0, 27.0
+    s = R.PX * k * over
+    size = (round(wide_ * s), round(high * s))
+    top = 1.2
+    spread = lambda u: 1.05 + 2.75 * u ** 1.3
+    lane = lambda u: 0.35 * math.sin(u * 5.0)
+    # the stream: soft strands beside each other, lit from the left, gone before the grains are
+    img = Image.new('RGBa', size, (0, 0, 0, 0))
+    for off, width, c in ((0.0, 1.0, (172, 98, 40)), (-0.1, 0.84, (238, 172, 86)), (0.34, 0.2, (206, 134, 62)), (-0.34, 0.34, (255, 208, 128)), (-0.02, 0.12, (255, 226, 164))):
+        veil = Image.new('L', size, 0)
+        pen = ImageDraw.Draw(veil)
+        for i in range(260):
+            u = i / 260
+            x, y, r = wide_ / 2 + lane(u) + off * spread(u), top + u * 20.5, spread(u) * width
+            pen.ellipse([(x - r) * s, (y - max(r, 0.5)) * s, (x + r) * s, (y + max(r, 0.5)) * s], fill=round(255 * min(1, 2.4 * (1 - u)) ** 1.3))
+        veil = veil.filter(ImageFilter.GaussianBlur((0.22 if width < 0.5 else 0.3) * s))
+        coat = Image.new('RGBA', size, (*c, 0))
+        coat.putalpha(veil)
+        img = Image.alpha_composite(img.convert('RGBA'), coat).convert('RGBa')
+    img = img.convert('RGBA')
+    for u, side, r in ((0.6, 0.35, 1.5), (0.66, -0.45, 1.9), (0.76, 0.5, 2.2), (0.8, -0.4, 2.3), (0.92, 0.12, 2.2)):  # dust it kicks up
+        for q, d, c in ((r, 0, (184, 110, 48)), (r * 0.86, 0.12, (240, 178, 94)), (r * 0.5, 0.36, (255, 218, 148))):
+            x, y = wide_ / 2 + lane(u) + side * spread(u) - d * r, top + u * 20.5 - d * r
+            veil = Image.new('L', size, 0)
+            ImageDraw.Draw(veil).ellipse([(x - q) * s, (y - q) * s, (x + q) * s, (y + q) * s], fill=235 if d < 0.3 else 170)
+            coat = Image.new('RGBA', size, (*c, 0))
+            coat.putalpha(veil.filter(ImageFilter.GaussianBlur((0.14 if d < 0.3 else 0.5) * s)))
+            img = Image.alpha_composite(img, coat)
+    pen = ImageDraw.Draw(img)
+    grains = []
+    for i in range(76):  # loose grains: along both edges, and more and more of them where the stream comes apart
+        u = 1 - rnd.random() ** 1.7 * 0.93
+        side = rnd.choice((-1, 1)) * rnd.uniform(0.75, 1.3) if u < 0.72 else rnd.uniform(-1.2, 1.2)
+        grains.append((u, side, rnd.uniform(0.3, 0.7) * (0.7 + 0.4 * u)))
+    for u, side, r in grains:
+        x, y = wide_ / 2 + lane(u) + side * spread(u), top + u * 22.6 + rnd.uniform(-0.3, 0.3)
+        for q, dx, c in ((r, 0, '#B26E30'), (r * 0.82, 0.14, rnd.choice(('#F0B45C', '#FFCB78', '#FFDFA0'))), (r * 0.36, 0.36, '#FFF2CC')):
+            cx, cy = x - dx * r, y - dx * r
+            pen.ellipse([(cx - q) * s, (cy - q) * s, (cx + q) * s, (cy + q) * s], fill=c)
+    img = img.convert('RGBa').resize((size[0] // over, size[1] // over), Image.LANCZOS).convert('RGBA')
+    d = R.folder('sandstone', k)
+    img.save(os.path.join(d, 'sand.png'))
+    with open(os.path.join(d, 'sand.json'), 'w') as f:
+        json.dump(dict(joint=[img.width / 2, top * R.PX * k], at=[0, 58], parent='head', z=58, cell=None), f)
+    print('sand', img.size)
 
 
 def heart(m):
@@ -683,9 +723,9 @@ def heart(m):
 # ---------------------------------------------------------------- everything, by name
 
 SAME = {
-    'armUpR': dict(of='armUpL', at=SHOULDER, parent='body', z=40),
+    'armUpR': dict(of='armUpL', at=SHOULDER, parent='body', z=47),
     'armLowR': dict(of='armLowL', at=ELBOW, parent='armUpR', z=62),
-    'loose3': dict(of='loose2', at=(23.6, 62.2), parent='head', z=47),
+    'loose3': dict(of='loose2', at=(23.6, 62.2), parent='head', z=49),
     'gem1': dict(of='gemDark', at=(-25.2, 80.6), parent='crown', z=56),
     'gem2': dict(of='gemDark', at=(0, 94.0), parent='crown', z=56),
     'gem3': dict(of='gemDark', at=(25.2, 80.6), parent='crown', z=56),
@@ -712,17 +752,17 @@ def build():
         with part('plate%d' % n, (s * (15.2 if n < 3 else 22.6), 43.2 if n < 3 else 25.4), 'body', 27 if n > 2 else 28):
             plate(m, n, shape, s)
     for n, s in ((3, -1), (4, 1)):
-        with part('plate%d' % n, (s * SHOULDER[0], SHOULDER[1]), 'body', 44):
+        with part('plate%d' % n, (s * SHOULDER[0], SHOULDER[1]), 'body', 48):
             pauldron(m, s)
-    with part('tail', (30, 8), None, 8):
+    with part('tail', (30, 20), None, 8):
         tail(m)
-    with part('loose1', (39.7, 54), 'tail', 9):
+    with part('loose1', (41.8, 65.6), 'tail', 9):
         hook(m)
     with part('head', HEAD, 'body', 50):
         head(m)
     with part('crown', (0, 78), 'head', 46):
         crown(m)
-    with part('loose2', (-23.6, 62.2), 'head', 47, soft=True):
+    with part('loose2', (-23.6, 62.2), 'head', 49, soft=True):
         lappet(m)
     with part('tuft', (0, 45), None, 57, cell='prop', line=2):
         tuft(m)
@@ -745,7 +785,7 @@ def build():
             gem(m, 'lit', c)
         with part('seal%dLit' % (i + 1), (0, 45), None, 64, cell='seal1', line=3):
             seal(m, i, c)
-    with part('armUpL', (-SHOULDER[0], SHOULDER[1]), 'body', 40, soft=True):
+    with part('armUpL', (-SHOULDER[0], SHOULDER[1]), 'body', 47, soft=True):  # above the headdress (46), so a raised arm stays whole; below the face (50)
         upper(m)
     with part('armLowL', (-ELBOW[0], ELBOW[1]), 'armUpL', 62, soft=True):
         lower(m)
@@ -760,8 +800,6 @@ def build():
     for state in ('Whole', 'Cracked', 'Open'):
         with part('core' + state, (0, 45), None, 95, cell='core', line=3):
             M.core(m, state.lower())
-    with part('sand', (0, 58), 'head', 58, soft=True, line=2):
-        moved(lambda: sand(m), 0, 13)
     with part('heart', (0, 45), None, 92, cell='prop'):
         heart(m)
 
@@ -887,10 +925,15 @@ def trophy():
         out = [(math.cos(a) * rx, math.sin(a) * ry) for a in [math.pi + math.pi * i / 28 for i in range(29)]]
         slab(out, (0, 57, 12.0 + 0.9 * k), 1.6, m[mat], bevel=0.4)
     objs = [o for o in bpy.context.scene.objects if o not in before]
-    T._fit(objs, (0.07, 0.035, 0.93, 0.80))
+    T._fit(objs, (0.09, 0.04, 0.91, 0.79))
     T._glows.clear()
-    T.plinth(0.77, 0.93)
-    img = T._finish(T._shoot(192, 48), 'trophy')
+    T.plinth(0.76, 0.93)
+    big = T._finish(T._shoot(384, 40), 'trophy')
+    big = big.crop(big.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox())
+    q = min(172 / big.width, 166 / big.height)  # the foot stands at 176 px, as on every stand of the new row
+    big = big.convert('RGBa').resize((round(big.width * q), round(big.height * q)), Image.LANCZOS).convert('RGBA')
+    img = Image.new('RGBA', (192, 192), (0, 0, 0, 0))
+    img.paste(big, ((192 - big.width) // 2, 176 - big.height))
     path = os.path.join(R.SHEETS, 'trophy-3.webp')
     q = 92
     while True:
@@ -1037,6 +1080,8 @@ if __name__ == '__main__':
         outline(big_)
     elif job == 'twins':  # sand in the cracks, not fire
         R.twin('sandstone', 1.0, CRACKS, seed=5, hot='#FFE6B4')
+    elif job == 'sand':
+        sand(float(sys.argv[2]))
     elif job == 'bake':
         bake(float(sys.argv[2]))
     elif job == 'trophy':
