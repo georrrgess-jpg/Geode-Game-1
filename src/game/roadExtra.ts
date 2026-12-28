@@ -91,6 +91,8 @@ export function stopRewards(stop: RoadStop, ready: boolean): Reward[] {
     case 'skin': return [...chests, { kind: 'skin', amount: 1, skin: stop.skin }];
     case 'bench': return [...chests, { kind: 'workshop', amount: 1, era: stop.era }];
     case 'forge': return [...chests, { kind: 'forge', amount: 1 }];
+    // the hall's doors opened as the level was reached (ui/scenes/level.ts): what is collected here is its purse
+    case 'entrance': return [...chests, { kind: 'gems', amount: LATE_GEMS }];
     default: return chests;
   }
 }

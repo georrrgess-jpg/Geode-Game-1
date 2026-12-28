@@ -75,8 +75,6 @@ const DAY_MS = 86_400_000;
 const PAST_SKINS = SKINS.filter((s) => s.rarity === 'LEGENDARY').map((s) => s.id);
 /** Seconds between two goals that were finished together. */
 const GOAL_REST = 6;
-/** The title's own entrance for level 60 has been built. */
-const ENTRANCE_READY = false;
 /** Dial taps this soon after the dial opens are treated as the tail of a double tap. */
 const DIAL_ARM = 0.18;
 /** A tap may dismiss the dial result after this long. */
@@ -1569,7 +1567,6 @@ export function createEngine(deps: EngineDeps): Engine {
     switch (stop.what) {
       case 'skin': return skinById(stop.skin ?? '') !== undefined;
       case 'bench': return ERAS[stop.era ?? 0] !== undefined;
-      case 'entrance': return ENTRANCE_READY;
       default: return true;
     }
   }

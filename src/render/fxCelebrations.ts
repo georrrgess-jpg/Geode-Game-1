@@ -8,7 +8,7 @@ import { getCrystal, getHammer, getTier, TIERS } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
 import { getSkill } from '../data/skills';
 import {
-  GOLDEN_MULT, RARITY_MULT, SPAWN_TIME, streakMult, HAMMER_LOOK_LEVELS, POWER_SURGE_EVERY, POWER_SURGE_MULT,
+  GOLDEN_MULT, RARITY_MULT, SPAWN_TIME, streakMult,
 } from '../game/balance';
 import { BANNER_HEIGHT, BANNER_TOP, SIDE_WIDTH, type Stage } from '../shared/layout';
 import { COIN_GOLD, EMBER, EMERALD, formatNum, GEM_TEAL, RARITY_COLOR } from '../shared/theme';
@@ -19,6 +19,7 @@ import { cartAt } from './fxMole';
 import { clamp, rand, shade, TAU } from './fxMath';
 import type { Tone } from './fxHeadline';
 import { BEATS, payFootOf } from './fxReveal';
+import { answerUpgrade } from './upgradeAnswer';
 import { payHeight } from './fxPay';
 import type { Vfx } from './vfx';
 
@@ -388,12 +389,16 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
 }
 
 // ---------- payouts ----------
+/** The next payout belongs to a goal that was just claimed. */
+let fromGoal = false;
 
 export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): void {
   const { stage, layout, vfx } = s;
   const { x, y, r } = stage.geode;
   const coins = Math.max(0, e.coins);
   const gems = Math.max(0, e.gems);
+  // the gems of an upgrade's fifth segment fly from its card (ui/upgradeShow.ts), not out of the rock
+  if (e.source === 'level' && !coins) return;
   const auto = e.source === 'crack' && s.last.auto;
   const nCoins = coins > 0 ? Math.min(12, Math.max(6, Math.round(4 + Math.log10(coins + 1) * 1.7))) : 0;
 
@@ -414,6 +419,12 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
     oy = stage.cat.y - 20;
     spread = 50;
   }
+  // what a goal pays leaves its button: the rock had no part in it, and an upgrade often finishes one
+  if (e.source === 'goal' && fromGoal) {
+    ({ x: ox, y: oy } = anchors(s).goal);
+    spread = 60;
+  }
+  fromGoal = false;
   if (e.source === 'critter') {
     ({ x: ox, y: oy } = cartAt());
     spread = 60;
@@ -523,44 +534,6 @@ export function flourish(s: Scene, g: ActiveGeode, quiet: boolean): void {
 
 // ---------- progression ----------
 
-/** A burst of festivity centred on whatever just reached a milestone. */
-function milestoneBurst(s: Scene, at: Point): void {
-  const { vfx } = s;
-  const r = s.stage.geode.r;
-  vfx.raysAt(at.x, at.y, r * 1.9, COIN_GOLD, 1.2);
-  vfx.ring(at.x, at.y, r * 1.1, COIN_GOLD, 0.6);
-  vfx.ring(at.x, at.y, r * 1.45, GEM_TEAL, 0.7, 0.12);
-  for (let i = 0; i < 5; i++) {
-    vfx.emit('star5', at.x + (i - 2) * r * 0.3, at.y - r * 0.45 + Math.abs(i - 2) * r * 0.09, {
-      size: r * 0.12, life: 1.2, delay: 0.08 * i, color: '#FFC22E', vy: -14,
-    });
-  }
-  confetti(s, at.x, at.y, 20, -Math.PI / 2, Math.PI * 1.3);
-}
-
-const UPGRADE_FX = {
-  hammer: { color: '#FFC22E', light: '#FFF2A8', text: 'POWER UP!', tone: 'gold' },
-  luck: { color: '#19F08C', light: '#C8FFE0', text: 'FORTUNE UP!', tone: 'perfect' },
-  chisel: { color: '#3FC8FF', light: '#D5F4FF', text: 'BUDDY UP!', tone: 'rare' },
-} as const;
-
-/** A column of light, rings and the words, so no purchase goes unseen. */
-function upgradeFanfare(s: Scene, kind: keyof typeof UPGRADE_FX, level: number): void {
-  const { x, y, r } = s.stage.geode;
-  const fx = UPGRADE_FX[kind];
-  const at = kind === 'chisel' ? { x: s.stage.buddies[0]!.x, y: s.stage.buddies[0]!.y - s.stage.buddies[0]!.size * 0.5 } : { x, y };
-  s.vfx.ring(at.x, at.y, r * 1.5, fx.color, 0.55);
-  s.vfx.ring(at.x, at.y, r * 1.05, fx.light, 0.45, 0.08);
-  for (let i = 0; i < count(s, 16); i++) {
-    s.vfx.emit('mote', at.x + rand(-r * 0.7, r * 0.7), at.y + rand(-r * 0.1, r * 0.8), {
-      vy: rand(-260, -130), drag: 0.8, size: rand(3, 6), life: rand(0.6, 1), delay: rand(0, 0.25), color: fx.color,
-    });
-  }
-  s.vfx.headline.show({
-    text: fx.text, tone: fx.tone, size: textSize(s, 34), sub: `Level ${level}`, prio: 2, life: 0.8,
-  });
-}
-
 /** A column of light from the bench with stars riding up it: something of yours grew. */
 function ascend(s: Scene, x: number, color: string, stars: number): void {
   const { stage, vfx } = s;
@@ -597,33 +570,10 @@ export function celebrate(s: Scene, e: GameEvent): void {
       }
       break;
     }
-    case 'upgrade': {
-      upgradeFanfare(s, e.kind, e.level);
-      if (e.kind === 'hammer') {
-        s.spinHammer(1, 0.7);
-        hammerSparks(s, '#FFD24A', 16);
-      } else if (e.kind === 'luck') {
-        for (let i = 0; i < count(s, 12); i++) {
-          vfx.emit('clover', x, y + r * 0.35, {
-            ang: (i / 12) * TAU, angV: 4.2, rad: r * 0.85, radV: r * 0.32, size: rand(7, 10), life: 1.25,
-            delay: (i % 4) * 0.05, color: i % 3 === 0 ? '#8CF5B4' : '#2FC974', vr: 3,
-          });
-        }
-        vfx.ring(x, y, r * 1.5, EMERALD, 0.6);
-        twinkles(s, x, y, r * 1.3, 10, '#B9FFD3', 0.8);
-      } else {
-        s.cheer();
-        const c = stage.buddies[0]!;
-        const cy = c.y - c.size * 0.5;
-        vfx.spray('gear', c.x, cy, count(s, 9), {
-          angle: -Math.PI / 2, spread: Math.PI * 1.3, speed: [130, 300], g: 650, size: r * 0.085,
-          life: 1, color: '#F2BC4E',
-        });
-        vfx.ring(c.x, cy, r * 0.7, '#FFD24A');
-        twinkles(s, c.x, cy, r * 0.6, 8, '#FFF0B0');
-      }
+    // the thing you improved answers; what it gained stands on the card (upgradeShow.ts)
+    case 'upgrade':
+      answerUpgrade(e.kind);
       break;
-    }
     case 'buddy-chip': {
       const c = stage.buddies[0]!;
       const cy = c.y - c.size * 0.6;
@@ -638,26 +588,9 @@ export function celebrate(s: Scene, e: GameEvent): void {
       vfx.tag(`+${Math.round(e.bonus * 100)}% chips`, '#9DEEFF', c.x, c.y - c.size * 1.1);
       break;
     }
-    case 'milestone': {
-      s.cheer();
-      const look = e.kind === 'hammer' ? HAMMER_LOOK_LEVELS.find((l) => l.level === e.level) : undefined;
-      const track = { hammer: 'Power', luck: 'Fortune', chisel: 'Buddy' }[e.kind];
-      vfx.banner.show({
-        icon: 'gem', title: `+${e.gems} GEMS!`,
-        sub: look ? `${look.name} unlocked`
-          : e.kind === 'hammer' && e.level % POWER_SURGE_EVERY === 0 ? `All pay x${POWER_SURGE_MULT} from now`
-          : `${track} ${e.level} milestone`,
-        color: '#FF9A3C', deep: '#8E2E0E',
-      });
-      if (e.kind === 'hammer') {
-        s.spinHammer(2, 1.1);
-        milestoneBurst(s, s.hammerHead());
-      } else if (e.kind === 'chisel') {
-        const c = stage.buddies[0]!;
-        milestoneBurst(s, { x: c.x, y: c.y - c.size * 0.5 });
-      } else milestoneBurst(s, { x, y });
+    case 'milestone':
+      answerUpgrade(e.kind, true);
       break;
-    }
     case 'hammer-evolve': {
       const h = s.hammerHead();
       s.spinHammer(2, 1.15);
@@ -791,7 +724,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
     case 'goal-claimed': {
       const g = anchors(s).goal;
       confetti(s, g.x, g.y + 20, 20, Math.PI / 2, Math.PI * 1.4);
-      vfx.ring(x, y, r * 1.5, EMERALD, 0.55);
+      fromGoal = true;
       break;
     }
     case 'chest-ready': {
@@ -854,7 +787,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
     }
     case 'prestige': {
       vfx.clear();
-      vfx.flash('#FFFFFF', 0.92, 1);
+      vfx.flash('#FFFFFF', 0.34, 1);
       vfx.raysAt(x, y, r * 3, null, 2.2);
       for (let i = 0; i < count(s, 40); i++) {
         const a = i * 0.52;

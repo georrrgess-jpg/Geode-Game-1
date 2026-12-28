@@ -264,7 +264,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   // A finger on a door is the moment to decode what is behind it: the screen then opens without a hitch.
   const BEHIND: Record<string, string[]> = {
     'nav-map': ['map/'], 'tier-chip': ['map/'], 'vault-btn': ['vault/', 'skins/'], 'dig-btn': ['dig/'], 'shop-btn': ['skins/'],
-    'chest-btn': ['chest/'],
+    'chest-btn': ['chest/stage', 'chest/lock'], // (all of its three grades would unpack 30 MB)
   };
   /** When a finger last touched anything but the rock: a menu may be built in the frames after it. */
   let menuTouched = -1e9;
