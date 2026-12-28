@@ -60,6 +60,8 @@ export function createRecutPanel({ engine, sound }: UiContext): {
         settled = done;
         const dock = node.parentElement;
         dock?.toggleAttribute('data-cutting', spin);
+        // CRACK alone takes a tap or a key now; `inert` also holds for the buttons inside, which switch themselves on (.pressable)
+        dock?.querySelectorAll<HTMLElement>(':scope > :is(.cards, .navbar)').forEach((n) => { n.inert = spin; });
         dock?.toggleAttribute('data-cut-done', done);
       }
       if (open !== was) {

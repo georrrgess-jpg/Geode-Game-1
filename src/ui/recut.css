@@ -15,9 +15,9 @@
   pointer-events: auto;
 }
 .recut.on { display: flex; }
-/* while the blade runs there is one thing to do: the rest of the board steps back and takes no taps */
+/* while the blade runs there is one thing to do: the rest of the board steps back (and is inert: recutPanel.ts) */
 .dock > :is(.cards, .navbar) { transition: opacity 0.18s ease-out; }
-.dock[data-cutting] > :is(.cards, .navbar) { opacity: 0.4; pointer-events: none; }
+.dock[data-cutting] > :is(.cards, .navbar) { opacity: 0.4; }
 /* the button has had its tap: grey at once, not a colour that still asks for one */
 .dock[data-cut-done] .crack.is-recut .crack-face { background: linear-gradient(180deg, #7a665a, #59473c 45%, #35271f); box-shadow: inset 0 2px 0 rgba(255, 240, 214, 0.25), 0 0 0 2px var(--ink), 0 5px 0 1px #21150e, 0 6px 0 2.5px var(--ink); }
 .dock[data-cut-done] .crack.is-recut :is(.crack-glow, .crack-twinks, .crack-aura) { visibility: hidden; }
