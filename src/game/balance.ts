@@ -233,6 +233,14 @@ export const POWER_CAPS: ReadonlyArray<{ level: number; cap: number }> = [
   { level: 20, cap: 85 }, { level: 25, cap: 120 }, { level: 30, cap: 150 }, { level: 35, cap: 200 },
   { level: 40, cap: Infinity },
 ];
+/**
+ * Until the second place is bought nothing invites to an upgrade above this share of its price: buying all that can be
+ * paid doubles the way there (docs/v8/notes/place-2-price.md). It can be bought as ever.
+ */
+const INVITE_SHARE = 0.08;
+export const tooDear = (price: number, unlockedTier: number, nextPlace: number | null): boolean =>
+  unlockedTier === 1 && nextPlace !== null && price > nextPlace * INVITE_SHARE;
+
 export function powerCap(artisanLevel: number): number {
   let cap = POWER_CAPS[0]!.cap;
   for (const c of POWER_CAPS) if (artisanLevel >= c.level) cap = c.cap;

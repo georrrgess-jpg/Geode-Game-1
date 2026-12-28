@@ -559,7 +559,13 @@
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1.5px rgba(214, 255, 226, 0.45), inset 0 -4px 0 rgba(0, 70, 30, 0.35),
     0 0 0 1.5px var(--ink), 0 0 0 3px #fffbe0, 0 0 0 4.5px var(--ink), 0 5px 0 3.5px #06552f;
 }
-.upcard.can-buy .up-fill { display: none; }
+.upcard:is(.can-buy, .is-dear) .up-fill { display: none; }
+/* it can be paid, but the next place comes first: a whole, quiet button without light */
+#hud .upcard.is-dear .up-buy {
+  background: linear-gradient(180deg, #2f7f74, #1d5d58);
+  box-shadow: inset 0 1.5px 0 rgba(214, 255, 240, 0.35), inset 0 -3px 0 rgba(0, 40, 40, 0.3),
+    0 0 0 1.5px var(--ink), 0 0 0 3px #b98a4c, 0 0 0 4.5px var(--ink), 0 4px 0 3px #0c3532;
+}
 /* only the best buy moves: it swells a little and a glint crosses it, so the eye has one place to go */
 #hud .upcard.can-buy.is-best .up-buy { animation: up-breathe 1.8s ease-in-out infinite; }
 @keyframes up-breathe {

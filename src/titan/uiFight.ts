@@ -6,7 +6,7 @@
 import { displayFont } from '../shared/theme';
 import { bodyFor } from './bodies';
 import type { DuelView } from './duel';
-import { type Actor, createActor } from './poses';
+import { type Actor, createActor, ICICLE_MID, icicleAt } from './poses';
 import { createRig, type Rig } from './rig';
 import { sprite } from '../render/sprites';
 import {
@@ -222,6 +222,7 @@ export function createScene(calm: () => boolean): Scene {
   const path = new Float32Array((TRAIL + 1) * 2);
   const cam = { x: 0, y: 0, k: 1 };
   const spot = { x: 0, y: 0 };
+  const ice = { x: 0, y: 0, turn: 0, scale: 1 };
   const seat = { x: 0, y: 0 };
   /** Cores as drawn last: id, x, y in screen pixels. */
   const shown = Array.from({ length: 16 }, () => ({ id: -1, x: 0, y: 0, big: false, at: -9 }));
@@ -905,7 +906,12 @@ export function createScene(calm: () => boolean): Scene {
       else if (verb === 'hold') signs.hold(c, m, touched && m.held ? touchX : frame.thumbX, touched && m.held ? touchY : frame.thumbY, clock);
       else {
         const side = limb === 'L' ? -1 : limb === 'R' ? 1 : m.id % 2 ? -1 : 1;
-        if (prop) { spot.x = side * (30 - 26 * m.p); spot.y = -40 + 26 * m.p; }
+        if (prop === 'icicle') {
+          icicleAt(m, m.move.rally?.[0] ?? 0, ice);
+          const a = (ice.turn * Math.PI) / 180;
+          spot.x = ice.x - Math.sin(a) * ICICLE_MID * ice.scale;
+          spot.y = ice.y + Math.cos(a) * ICICLE_MID * ice.scale;
+        } else if (prop) { spot.x = side * (30 - 26 * m.p); spot.y = -40 + 26 * m.p; }
         else if (limb === 'both') { spot.x = 0; spot.y = -44; }
         else {
           rig.where(limb === 'L' ? 'handL' : 'handR', spot);
@@ -1169,7 +1175,7 @@ export function createScene(calm: () => boolean): Scene {
       const body = bodyFor(next);
       rig = createRig(body, { tier: next, calm });
       // his hurt is shown when the hammer lands, a swing after the tap
-      actor = createActor(rig, calm() ? 0 : SWING + LAG);
+      actor = createActor(rig, calm() ? 0 : SWING + LAG, calm);
       signs ??= createSigns();
       if (!numbers.length) numbers = digits();
       if (tier !== next) {
