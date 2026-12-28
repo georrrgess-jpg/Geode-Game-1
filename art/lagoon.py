@@ -2,7 +2,7 @@
 
     python art/lagoon.py rock [common rare epic mythic golden half]   src/assets/geode/9-*.webp + geodeMeta.ts
     python art/lagoon.py crystals [id ...]                            src/assets/crystal/<id>.webp + heroes + crystalMeta.ts
-    python art/lagoon.py scene 9 [--preview DIR]                      src/assets/place/9-*.webp
+    python art/lagoon.py scene 9 [--preview DIR]                      src/assets/place/9-*.webp (places_b.py)
     python art/lagoon.py island [--out DIR]                           src/assets/map/9.webp
 
 The shared scripts stay as they are: this one registers a ninth entry in their tables and calls them.
@@ -171,6 +171,9 @@ if __name__ == '__main__':
             if kind == 'half':
                 coral_druse(geodes)
             geodes.main([f'{TIER}:{kind}'])
+    elif job == 'scene':  # it stands with the other rooms
+        import places_b
+        places_b.pl.run({TIER: places_b.lagoon}, rest)
     else:
         import lagoon_more
         lagoon_more.run(job, rest)
