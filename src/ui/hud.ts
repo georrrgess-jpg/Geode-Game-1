@@ -970,7 +970,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         titanScreen.hide();
         vaultScreen.hide();
         vaultEntry.reset();
-        setWornSkin(null);
+        setWornSkin(engine.state().vault.worn); // a loaded save starts here too, not only an empty one
         dugUp.length = 0;
         drawers.close();
         rewards.close();
@@ -980,11 +980,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         cache.offer = false;
         toasts.clear();
         clearGoalNews();
-        seenLook = 1;
+        seenLook = engine.state().hammerLevel;
         newCrystals = false;
         dailyPending = false;
         travel.cancel();
-        newcomer = true;
+        newcomer = engine.state().tutorial < TUTORIAL_DONE;
         sessionAge = 0;
         objective.reset();
         aloft.coins = aloft.gems = aloft.flush = 0;

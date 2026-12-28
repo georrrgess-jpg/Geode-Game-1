@@ -144,13 +144,15 @@ def rings():
 
 
 def tongs():
-    """Black iron with worn edges, held from above; the jaws are open to 30 units at z = 10."""
+    """A whole pair in black iron, with brass knobs on the grips; the jaws are open to 30 units at z = 10."""
     w, h = 64, 110
     stage(w, h, 6)
     iron = worked('#241C1C', '#5C5458', '#8C868C', edge='#E8E0DC', metal=0.85, rough=0.36, relief='hammered', strength=0.3)
     for s in (-1, 1):
-        tube([(s * -7, 0, 112), (s * -6, 0, 82), (0, 0, 60), (s * 11, 0, 46), (s * 16, 0, 30), (s * 13, 0, 17), (s * 9, 0, 9)],
-             2.9, iron, radii=[1, 1, 1.25, 1.15, 1.05, 0.95, 0.75])
+        tube([(s * -15, 0, 98), (s * -13.5, 0, 88), (s * -7.5, 0, 72), (0, 0, 60), (s * 11, 0, 46), (s * 16, 0, 30), (s * 13, 0, 17), (s * 9, 0, 9)],
+             2.9, iron, radii=[0.95, 1, 1.05, 1.25, 1.15, 1.05, 0.95, 0.75])
+        ball(4.3, brass(), at=(s * -15.4, 0, 100.5))
+        ball(2.9, iron, at=(s * 8.4, 0, 8.4), scale=(0.8, 1, 1.1))
     cyl(5.4, 9, brass(), at=(0, -1, 60), rot=(90, 0, 0), bevel=1.4)
     shoot('tongs', w, h, 3, 16_000)
 

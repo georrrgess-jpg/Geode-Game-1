@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { CRYSTALS } from '../../src/data/catalog';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { defaultSave, SAVE_KEY } from '../../src/save/storage';
+import { saveToText } from '../../src/save/transfer';
 import type { SaveState } from '../../src/shared/types';
 
 /** The crystal cabinet and Settings: fixed rows, cards that fit, sound, and the save as text. */
@@ -158,6 +159,7 @@ test('a new find is set down once', async ({ page }) => {
   await start(page, 1);
   await tap(page, 'shelf-btn', 60);
   await expect(page.locator('.cb-tongs')).toHaveCount(1);
+  expect(await page.locator('.cb-tongs').evaluate((n) => !!n.closest('.sheet-body')), 'the list would cut them').toBe(false);
   await expect(page.locator('.cb-tongs')).toHaveCount(0, { timeout: 4000 });
   await tap(page, 'drawer-close', 400);
   await tap(page, 'shelf-btn', 100);
@@ -211,9 +213,33 @@ test('a save can be carried away as text and brought back', async ({ page }) => 
   await tap(page, 'settings-save');
   await page.getByTestId('save-text').fill(text);
   await tap(page, 'save-load');
-  await Promise.all([page.waitForEvent('load'), page.getByTestId('save-yes').evaluate((n: HTMLElement) => n.click())]);
+  await tap(page, 'save-yes', 100);
+  await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.totalCracks)).toBe(was.totalCracks);
+  await expect(page.getByTestId('drawer')).toBeHidden();
+  await page.reload(); // and it is still there tomorrow
   await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
   const now = await stored(page);
   expect({ d: now.discovered, r: now.radiant, l: now.artisanLevel, t: now.totalCracks, p: now.unlockedTier })
     .toEqual({ d: was.discovered, r: was.radiant, l: was.artisanLevel, t: was.totalCracks, p: was.unlockedTier });
+});
+
+test('a save is loaded even where the browser keeps nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() => {
+    window.__SKIP_INTRO__ = true;
+    Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.waitForTimeout(700);
+  const next = saveWith(23);
+  await tap(page, 'settings-btn', 600);
+  await expect(page.getByTestId('save-status')).toContainText('keeps nothing');
+  expect(await faults(page, '.sheet-settings')).toEqual([]);
+  await tap(page, 'settings-save');
+  await page.getByTestId('save-text').fill(saveToText(next));
+  await tap(page, 'save-load');
+  await tap(page, 'save-yes', 600);
+  expect(await page.evaluate(() => { const g = window.__GEODE_DEBUG__!; return [g.artisanLevel, g.totalCracks, g.tier]; }))
+    .toEqual([next.artisanLevel, next.totalCracks, next.selectedTier]);
 });

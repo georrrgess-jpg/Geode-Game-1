@@ -25,6 +25,15 @@ const TITLES: Record<View, string> = { main: 'Settings', how: 'How to play', rec
 /** How long "Start over" has to be held. */
 const HOLD_MS = 1500;
 
+/** Whether the game is still here tomorrow: with storage blocked it lives only as long as the page. */
+const keeps = (): boolean => {
+  try {
+    return window.localStorage !== null;
+  } catch {
+    return false;
+  }
+};
+
 export const settingsSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
   let view: View = 'main';
@@ -140,7 +149,8 @@ export const settingsSheet: SheetFactory = (ctx) => {
     }
     root.append(list, el('p', 'se-where', savingToAccount()
       ? 'Your progress is saved to your account.'
-      : 'Your progress is saved in this browser.', 'save-status'));
+      : keeps() ? 'Your progress is saved in this browser.'
+        : 'This browser keeps nothing. Copy your save before you leave.', 'save-status'));
   };
 
   // ---------------------------------------------------------------- how to play: six cards
@@ -258,13 +268,10 @@ export const settingsSheet: SheetFactory = (ctx) => {
         button({ kind: 'go', label: 'Load it', testid: 'save-yes', onClick: () => take(next) }),
       );
     };
-    /** Settles what is under way, writes the other save, and starts the game afresh from it. */
+    /** The game goes on from the other save at once. */
     const take = (next: SaveState): void => {
-      const { muted, music, musicVol, sfxVol, haptics } = engine.state();
-      engine.onHidden();
-      Object.assign(engine.state() as SaveState, next, { muted, music, musicVol, sfxVol, haptics, lastSeen: Date.now() });
-      engine.onHidden();
-      window.location.reload();
+      engine.loadSave(next);
+      ctx.close();
     };
     box.append(area, pair, say);
 

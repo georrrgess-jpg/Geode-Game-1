@@ -1268,7 +1268,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     } else if (e.type === 'buddy-hatched') api.push({ kind: 'hatch', id: e.id, repeat: e.repeat, mastery: e.mastery });
     else if (e.type === 'hammer-forged') api.push({ kind: 'forge', id: e.id, step: e.step }, true);
     else if (e.type === 'chapter-prize') api.push({ kind: 'chapter', place: e.place, at: e.at });
-    else if (e.type === 'reset') seenStars = 0;
+    else if (e.type === 'reset') seenStars = ui.engine.state().masteryStars ?? 0;
   });
   return api;
 }

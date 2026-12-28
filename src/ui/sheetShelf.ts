@@ -268,7 +268,8 @@ export const shelfSheet: SheetFactory = (ctx) => {
       });
       b.setAttribute('aria-label', `Radiant ${n} of ${lit.length}, all six: ${RADIANT_ROW_KEYS} keys`);
       bay.appendChild(b);
-    } else bay.appendChild(el('span', 'cb-hole', away ? lockIcon() : `<b>${found}/${all.length}</b>`));
+    // (an empty place shows an empty ring: no "0/6")
+    } else bay.appendChild(el('span', 'cb-hole', away ? lockIcon() : found ? `<b>${found}/${all.length}</b>` : ''));
     node.replaceChildren(head, el('i', 'cb-lamp'), bay);
   };
 
@@ -306,7 +307,12 @@ export const shelfSheet: SheetFactory = (ctx) => {
       if (!pic) return;
       const o = { duration: TONGS_MS, delay: 160 + i * 260, fill: 'backwards' as const, easing: 'linear' };
       const tongs = el('i', 'cb-tongs');
-      seat.appendChild(tongs);
+      // on the page, not in the list: over the first shelf they reach past the list's upper edge
+      const at = seat.getBoundingClientRect();
+      const whole = ctx.page.el.getBoundingClientRect();
+      tongs.style.left = `${at.left - whole.left + at.width / 2}px`;
+      tongs.style.top = `${at.bottom - whole.top}px`;
+      ctx.page.el.appendChild(tongs);
       seat.classList.add('is-landing');
       animate(pic, [
         { transform: 'translateY(-64px)', opacity: 0, easing: 'cubic-bezier(.3,.1,.4,1)' },
@@ -324,12 +330,18 @@ export const shelfSheet: SheetFactory = (ctx) => {
         { transform: 'translateY(-52px) scaleX(1.16)', opacity: 0 },
       ], o);
       window.setTimeout(() => sound.ui('tick'), o.delay + TONGS_MS * 0.56);
+      const still = new AbortController();
       const done = (): void => {
+        still.abort();
         tongs.remove();
         seat.classList.remove('is-landing');
       };
-      if (lift) lift.onfinish = lift.oncancel = done;
-      else done();
+      if (lift) {
+        lift.onfinish = lift.oncancel = done;
+        // a list that moves takes the shelf from under them
+        ctx.page.body.addEventListener('scroll', () => lift.cancel(), { signal: still.signal, passive: true });
+        ctx.onDrop(done);
+      } else done();
     });
   };
 
