@@ -428,3 +428,31 @@ for (const [rarity, seconds] of [['CELESTIAL', 3], ['PRIMORDIAL', 4.5]] as const
     expect(most, 'screens painted in one frame').toBeLessThan(4.5);
   });
 }
+
+test('with ten keys Open 10 is the green button, and Open again never shows the page in between', async ({ page }) => {
+  await open(page, { keys: 11 }, { tips: SEEN });
+  await expect(page.getByTestId('vault-open-10')).toHaveClass(/kb-go/);
+  await expect(page.getByTestId('vault-open-1')).toHaveClass(/is-wood/);
+  await expect(page.getByTestId('vault-open-1')).not.toHaveClass(/kb-go|kb-later/);
+  await press(page.getByTestId('vault-open-1'));
+  await press(page.getByTestId('vault-skip'));
+  await expect(page.getByTestId('vault-again')).toBeVisible();
+  await page.waitForTimeout(400);
+  const seen = await page.evaluate(() => new Promise<{ page: number; shows: number }>((done) => {
+    const body = document.querySelector('.vs-body')!;
+    const out = { page: 0, shows: 0 };
+    const from = performance.now();
+    document.querySelector<HTMLElement>('[data-testid="vault-again"]')!.click();
+    const look = (): void => {
+      if (getComputedStyle(body).visibility !== 'hidden') out.page++;
+      out.shows = document.querySelectorAll('.vo').length;
+      if (performance.now() - from < 900) requestAnimationFrame(look);
+      else done(out);
+    };
+    requestAnimationFrame(look);
+  }));
+  expect(seen).toEqual({ page: 0, shows: 1 });
+  await press(page.getByTestId('vault-skip'));
+  await press(page.getByTestId('vault-done'));
+  await expect(page.getByTestId('vault-open-1')).toHaveClass(/kb-go/); // nine keys: the one green button again
+});

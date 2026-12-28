@@ -160,7 +160,9 @@ export function placeScene(ui: UiContext, tier: number, calm: boolean): BigScene
       const sway = k > 0 && !calm ? Math.exp(-3.2 * k) * Math.sin(k * 9) * 0.035 : 0;
       underneath(ctx, s.x, foot + s.r * 0.05, wide * 0.5, down);
       ctx.save();
-      ctx.translate(s.x, foot - wide * 1.18 - s.r * 1.4 * (1 - down));
+      // from as high as the row has room for, never over its upper edge
+      ctx.globalAlpha = clamp01(age / 0.14);
+      ctx.translate(s.x, foot - wide * 1.18 - Math.max(0, Math.min(s.r * 1.4, foot - wide * 1.18 - cord - 12)) * (1 - down));
       ctx.rotate(sway);
       for (const ink of ['#2A130C', '#FFC53F'] as const) {
         ctx.strokeStyle = ink;

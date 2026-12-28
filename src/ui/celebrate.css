@@ -10,6 +10,11 @@
 @keyframes name-in { from { opacity: 0; transform: scale(1.12); } }
 .reveal-more { display: flex; justify-content: center; width: 100%; max-width: 380px; }
 
+/* the pictures are still being decoded: only the dark, warm room. The words come in once the show begins */
+.reveal.is-waiting { background: linear-gradient(180deg, #2c160a, #1c0e07 60%, #3a1d0d 62%, #1c0e07); }
+.reveal.is-waiting > * { visibility: hidden; }
+.reveal.is-waiting * { animation: none !important; }
+
 /* hammer mastery */
 .reveal-pips { display: flex; justify-content: center; gap: 7px; }
 .reveal-pips span { width: 30px; height: 30px; animation: reveal-pip 0.24s var(--ease-land) both; }
