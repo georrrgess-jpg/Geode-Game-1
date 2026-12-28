@@ -128,6 +128,38 @@ for (const [width, height] of [[390, 745], [320, 568]] as const) {
   });
 }
 
+test('the gem of a rarity that stands wholly at hand leads there, and a note goes with the next tap', async ({ page }) => {
+  await open(page, { owned: { phoenix: 1, amethyst: 1, cobbler: 1 }, worn: 'phoenix', favourites: ['amethyst'] });
+  const note = page.getByTestId('vault-note');
+  const list = page.getByTestId('vault-grid');
+  for (const rarity of ['legendary', 'epic']) {
+    const gem = page.getByTestId(`vault-jump-${rarity}`);
+    await expect(gem).toHaveAttribute('aria-disabled', 'false');
+    await gem.click();
+    await expect(gem).toHaveAttribute('aria-current', 'true');
+    await expect(note).toBeEmpty();
+    expect(await list.evaluate((l) => l.scrollTop)).toBe(0);
+  }
+  // one that is really not there says so, until the next tap of any kind
+  const says = async (): Promise<void> => {
+    await page.getByTestId('vault-jump-celestial').click({ force: true }); // it is marked as not to be had, and can be tapped
+    await expect(note).toHaveText('No Celestial skin yet.', { timeout: 1000 });
+  };
+  for (const next of ['vault-jump-epic', 'vault-card-amethyst', 'vault-filter-own']) {
+    await says();
+    await page.getByTestId(next).click();
+    await expect(note).toBeEmpty({ timeout: 800 });
+  }
+});
+
+test('the only skin of its rarity may be a feat', async ({ page }) => {
+  await open(page, { owned: { titanfist: 1, cobbler: 1 }, worn: null });
+  const rarity = await page.getByTestId('vault-card-titanfist').evaluate((c) => /r-(\w+)/.exec(c.className)![1]);
+  await page.getByTestId(`vault-jump-${rarity}`).click();
+  await expect(page.getByTestId('vault-note')).toBeEmpty();
+  await expect(page.getByTestId('vault-card-titanfist')).toBeInViewport();
+});
+
 test('the cabinet never grows, jumps or slides sideways', async ({ page }) => {
   await open(page);
   await show(page, 'all');

@@ -174,6 +174,12 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     note.setAttribute('role', 'status');
     node.append(head, tabs, body, note);
 
+    // what was said belongs to the last tap: the next one takes it away, before it may say something itself
+    node.addEventListener('click', () => {
+      if (!note.textContent) return;
+      window.clearTimeout(sayTimer);
+      note.textContent = '';
+    }, true);
     say = (text) => {
       note.textContent = text;
       window.clearTimeout(sayTimer);
