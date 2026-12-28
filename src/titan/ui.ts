@@ -23,6 +23,8 @@ import { starBit, type StarKind } from './save';
 import type { DuelPaid, TitanDuel, TitanEntry, TitanRank } from './types';
 import { fetchTitan, titanPortrait } from './uiArena';
 import { createScene, lookOf, type Weight } from './uiFight';
+import { HIT_ON, PERFECT_OFF } from './records';
+import { bestRow, cheer, resultRow } from './uiRecord';
 import { FLAME, hallPage, ROMAN, STAR } from './uiHall';
 import { HURT, type SwipeDir, type Verb } from './verbs';
 
@@ -43,6 +45,8 @@ type Stop = 'hall' | 'card' | 'duel' | 'ending' | 'result';
 type Cue = 'titanIntro' | 'bossEnter' | 'titanGlance' | 'titanPrize' | 'duelWindup' | 'duelParry' | 'duelPerfect' | 'duelDodge' | 'duelHold'
   | 'titanBreak' | 'duelStrike' | 'duelHurt' | 'duelArmour' | 'duelFinish' | 'duelLaugh' | 'reward' | 'titanPhase';
 
+/** The first win over this one is a buddy's feat. */
+const FEAT_TITAN = 6;
 /** Between a frame being drawn and the glass showing it. */
 const SCREEN_LAG = 0.04;
 const SWIPE = 32;
@@ -285,6 +289,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
       return tile(t.icon, x.kind === 'gems' ? `${t.short} gems` : x.kind === 'coins' ? `${t.short} coins` : t.short);
     });
     if (!first) return list;
+    // the feat of the Furnace lays an egg of its own (buddy/eggs.ts)
+    if (tier === FEAT_TITAN && r === 1 && !engine.state().buddies.owned.emberpup) list.push(tile(EGG, 'Rare egg'));
     if (prize.coinBonus) list.push(tile(coinIcon(), `+${Math.round(prize.coinBonus * 100)}% pay`, 'is-bonus'));
     if (prize.trophy) {
       const url = spriteUrl(`titan/trophy-${tier}`);
@@ -358,13 +364,13 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
 
     const body = el('div', 'sheet-body tt-card');
     const face = el('div', 'tt-card-face');
-    face.append(titanPortrait(tier, Math.min(200, Math.max(94, screen.clientHeight * 0.6 - 247) - (slowOffer(found) ? 34 : 0))));
+    face.append(titanPortrait(tier, Math.min(200, Math.max(94, screen.clientHeight * 0.6 - 247) - (slowOffer(found) ? 34 : 0) - (found.rank > 0 ? 10 : 0))));
     const trick = el('p', 'tt-trick');
     trick.textContent = deckFor(tier).trick;
     const plates = el('div', 'tt-plates');
     plates.setAttribute('role', 'radiogroup');
     const win = el('div', 'tt-win');
-    const today = engine.titan.view().restless;
+    const { restless: today, replay } = engine.titan.view();
     const draw = (): void => {
       const t = entry!;
       const beaten = t.rank >= stage;
@@ -382,17 +388,23 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
         b.setAttribute('aria-disabled', String(!ready));
         return b;
       }));
+      // a stage already won says what one more win pays today, in place of the prize that is gone
+      const stirs = !!today && !today.done && today.tier === tier;
+      const pays = stirs ? today.coins : replay.left > 0 ? replay.coins : 0;
       const prizes = el('div', 'tt-prizes');
-      prizes.append(...prizeTiles(tier, stage, rankPrize(tier, stage).rewards));
-      setClass(prizes, 'is-had', beaten);
+      if (!beaten) prizes.append(...prizeTiles(tier, stage, rankPrize(tier, stage).rewards));
+      const again = el('p', 'tt-again', pays
+        ? `<b>A win pays ${coinIcon()}${formatNum(pays)}</b><small>${stirs ? 'Restless today' : `${replay.left} more today`}</small>`
+        : '<b>Coins again tomorrow</b><small>Records count today</small>', 'titan-again');
       const open = STARS.filter(([k]) => !(t.stars & starBit(stage, k))).length;
       win.replaceChildren(
-        el('h3', '', beaten ? 'Prize already won' : 'First win brings'), prizes,
+        ...(beaten ? [again] : [el('h3', '', 'First win brings'), prizes]),
         starRow(t, stage),
+        ...(beaten ? [bestRow(tier, stage, t.times[stage - 1]!)] : []),
         ...(t.goOn[stage - 1]! > 0 ? [button({ kind: 'quiet', label: `Go on from part ${t.goOn[stage - 1]! + 1}`, testid: 'titan-card-goon', onClick: () => void start(t.goOn[stage - 1]!) })] : []),
-        slowSwitch(t.losses[stage - 1]!) ?? (t.goOn[stage - 1]! > 0 ? '' : today && !today.done && today.tier === tier
-          ? el('p', 'tt-note is-restless', `Restless today: beat it for ${coinIcon()}<b>${formatNum(today.coins)}</b> more`)
-          : el('p', 'tt-note', open ? `Each new star brings ${STAR_GEMS} gems` : 'All three stars are yours')),
+        slowSwitch(t.losses[stage - 1]!) ?? (t.goOn[stage - 1]! > 0 ? '' : stirs && !beaten
+          ? el('p', 'tt-note is-restless', `Restless today: beat it for ${coinIcon()}<b>${formatNum(pays)}</b> more`)
+          : el('p', 'tt-note', open ? `Each new star brings ${STAR_GEMS} gems` : `Clock: a Perfect takes ${PERFECT_OFF} s off, a hit adds ${HIT_ON} s`)),
       );
     };
     draw();
@@ -699,6 +711,9 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     const top = el('div', 'tt-top');
     top.append(medal, title);
     card.append(top, starRow(found, r.stage, dues?.newStars ?? []));
+    const record = dues?.record ?? null;
+    const clock = record && resultRow(tier, r.stage, record);
+    if (clock) card.append(clock);
     const rewards = paid?.rewards ?? dues?.rewards ?? [];
     const tiles = rewards.length || fresh ? prizeTiles(tier, r.stage, rewards, fresh) : [];
     if (tiles.length) {
@@ -737,6 +752,13 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
       animate(star, [{ transform: 'none' }, { transform: 'scale(1.3)', offset: 0.4 }, { transform: 'none' }], { duration: 320, delay: wait * 1000, easing: 'ease-out' });
       later(wait + 0.1, () => cue('titanPrize'));
       wait += 0.2;
+    }
+    if (clock && record.isBest) {
+      later(wait + 0.12, () => {
+        cue(record.before ? 'reward' : 'titanPrize');
+        cheer(clock, record, screen, box);
+      });
+      wait += 0.4;
     }
     tiles.forEach((tile, i) => {
       const delay = wait + i * 0.22;
