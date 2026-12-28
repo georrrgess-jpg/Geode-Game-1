@@ -158,8 +158,25 @@ export function preloadSprites(...prefixes: string[]): Promise<void> {
   const heavy = (n: string, p: string): boolean => /^(hammer|buddy)\//.test(n) && n.includes('_') && !p.includes('_');
   const wanted = [...new Set([...urls.keys(), ...packOf.keys()])]
     .filter((n) => !n.includes('/hero/') && prefixes.some((p) => n.startsWith(p) && !heavy(n, p)));
-  return Promise.all(wanted.map(decoded)).then(() => undefined);
+  return inSlices(wanted, decoded);
 }
+
+/** Making the address of a packed picture takes up to a millisecond: a large group is begun over several tasks. */
+const SLICE_MS = 5;
+async function inSlices(list: string[], work: (name: string) => Promise<void>): Promise<void> {
+  const jobs: Array<Promise<void>> = [];
+  let began = performance.now();
+  for (const name of list) {
+    if (performance.now() - began > SLICE_MS) {
+      await pause();
+      began = performance.now();
+    }
+    jobs.push(work(name));
+  }
+  await Promise.all(jobs);
+}
+/** Lets a frame through. */
+const pause = (): Promise<void> => new Promise((go) => setTimeout(go, 4));
 
 /**
  * The bench keeps its pictures. Every other group (a name or the start of one, such as 'dig/') is kept
@@ -186,7 +203,9 @@ export function release(group: string, afterSeconds = 30, inUse: (name: string) 
   if (leaving) clearTimeout(leaving);
   held.set(group, setTimeout(() => {
     held.delete(group);
-    dropSprites(group, inUse);
+    // what somebody else keeps under a narrower name stays: 'hammer/' goes, the turntable on the stand does not
+    const others = [...held].filter(([, timer]) => timer === null).map(([name]) => name);
+    dropSprites(group, (name) => inUse(name) || others.some((g) => name.startsWith(g)));
   }, afterSeconds * 1000));
 }
 
@@ -228,6 +247,11 @@ export function weight(): { pictures: number; canvases: number } {
   return { pictures: pictures / 1e6, canvases: drawn / 1e6 };
 }
 
+/** Name and megabytes of every decoded picture, heaviest first: for tests and for looking things up. */
+export const heaviest = (): Array<[string, number]> =>
+  [...unpacked].map((n): [string, number] => [n, ((images.get(n)?.naturalWidth ?? 0) * (images.get(n)?.naturalHeight ?? 0) * 4) / 1e6])
+    .sort((a, b) => b[1] - a[1]);
+
 const AT_ONCE = 3;
 
 /**
@@ -245,7 +269,7 @@ export function warmSprites(first: string[] = []): void {
   const next = (): void => {
     const one = queue.shift();
     if (!one) return;
-    if (one.pack) return void loadPack(one.pack).then(next);
+    if (one.pack) return void loadPack(one.pack).then(() => (unpackQuietly(packs[one.pack]!), next()));
     const img = load(one.name, true);
     if (!img || img.complete) return next();
     img.addEventListener('load', next, { once: true });
@@ -253,6 +277,27 @@ export function warmSprites(first: string[] = []): void {
   };
   for (let i = 0; i < AT_ONCE; i++) next();
 }
+
+/**
+ * Gives packed pictures their address, a few in each quiet moment. A page that shows sixty of them then opens
+ * without doing it all in the frame of the tap.
+ */
+const quiet: string[] = [];
+function unpackQuietly(names: readonly string[]): void {
+  const asleep = quiet.length === 0;
+  quiet.push(...names);
+  if (asleep) later();
+}
+function unpackSome(left?: IdleDeadline): void {
+  const until = performance.now() + Math.min(4, left?.timeRemaining() ?? 2);
+  do {
+    const name = quiet.shift();
+    if (name === undefined) return;
+    spriteUrl(name);
+  } while (performance.now() < until);
+  if (quiet.length > 0) later();
+}
+const later = (): void => void (typeof requestIdleCallback === 'function' ? requestIdleCallback(unpackSome) : setTimeout(unpackSome, 50));
 
 /** Let go of pictures that will not be drawn again soon, so their decoded copies can be freed. */
 export function dropSprites(prefix: string, inUse: (name: string) => boolean = () => false): void {

@@ -160,7 +160,8 @@ export function mergeVault(main: VaultSave, other: VaultSave): VaultSave {
     gifted: main.gifted || other.gifted,
     wantedDay: main.wantedDay,
     wantedId: main.wantedId,
-    unseen: far.unseen,
+    // a prize this copy has opened and not shown yet goes first
+    unseen: main.unseen.length ? main.unseen : far.unseen,
     favourites: both(main.favourites, other.favourites),
     pinned: main.pinned && !owned[main.pinned] ? main.pinned : null,
     seen: both(main.seen, other.seen),

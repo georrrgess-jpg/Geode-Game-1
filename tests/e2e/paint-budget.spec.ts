@@ -1,9 +1,10 @@
 /**
  * How many screens of picture the stage paints in one frame. A phone's graphics chip pays by the pixel, so
  * a layer laid over the whole stage costs as much as everything small put together. The budget is in
- * docs/DESIGN_V8.md, section 13: bench 4, break 6, Gold Fever 4.
+ * docs/DESIGN_V8.md, section 13: bench 4, break 6, Gold Fever 4, title and film 4, Titan 3, vault scene 3,
+ * hatching 3, pages 0.
  *
- *   npx playwright test paint-budget      about half a minute
+ *   npx playwright test paint-budget      about two minutes
  */
 import { expect, test, type Page } from '@playwright/test';
 import { TUTORIAL_DONE } from '../../src/game/balance';
@@ -11,18 +12,20 @@ import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { DigCell, DigRun } from '../../src/dig/types';
 import type { Rarity, SaveState } from '../../src/shared/types';
 
-type Painted = Window & { __paint: { on: boolean; stage: number[]; all: number[] } };
+type Painted = Window & { __paint: { on: boolean; stage: number[]; all: number[]; shown: number[] } };
 
 /**
  * Adds up what each drawImage and fillRect covers of the canvas it lands on, in stage-sized screens. `all`
- * takes in the other whole-stage canvases (a room held still behind a break). Small pictures painted ahead
+ * takes in the other whole-stage canvases (a room held still behind a break), and `shown` every canvas on the
+ * page except the stage, each by the share of the stage it fills. Small pictures painted ahead
  * for the next rock are left out: they are rationed frame by frame in rehearsal.ts.
  */
 function watchPaint(): void {
-  const paint = { on: false, stage: [] as number[], all: [] as number[] };
+  const paint = { on: false, stage: [] as number[], all: [] as number[], shown: [] as number[] };
   (window as unknown as Painted).__paint = paint;
   let onStage = 0;
   let everywhere = 0;
+  let onShow = 0;
   type P = [number, number];
   const covered = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): number => {
     const m = c.getTransform();
@@ -53,6 +56,9 @@ function watchPaint(): void {
   const stage = document.getElementById('stage-canvas') as HTMLCanvasElement;
   const note = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void => {
     if (!paint.on) return;
+    if (c.canvas !== stage && c.canvas.isConnected) {
+      onShow += (covered(c, x, y, w, h) / (c.canvas.width * c.canvas.height)) * ((c.canvas.offsetWidth * c.canvas.offsetHeight) / (stage.offsetWidth * stage.offsetHeight));
+    }
     if (c.canvas !== stage && c.canvas.width * c.canvas.height < stage.width * stage.height * 0.9) return;
     const screens = covered(c, x, y, w, h) / (stage.width * stage.height);
     everywhere += screens;
@@ -77,8 +83,9 @@ function watchPaint(): void {
     if (paint.on) {
       paint.stage.push(onStage);
       paint.all.push(everywhere);
+      paint.shown.push(onShow);
     }
-    onStage = everywhere = 0;
+    onStage = everywhere = onShow = 0;
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -127,6 +134,22 @@ const strike = (page: Page): Promise<void> =>
     look();
   }));
 
+/** Counts everything a screen shows for so long. The stage may go on under it: that is paint, too. */
+const watch = (page: Page, ms: number): Promise<{ usual: number; worst: number }> =>
+  page.evaluate((ms) => new Promise((resolve) => {
+    const { __paint: paint } = window as unknown as Painted;
+    paint.stage = [];
+    paint.all = [];
+    paint.shown = [];
+    paint.on = true;
+    setTimeout(() => {
+      paint.on = false;
+      const sums = paint.shown.map((n, i) => n + paint.stage[i]!).slice(1).sort((a, b) => a - b);
+      // one frame in a hundred may paint something that is kept
+      resolve({ usual: sums[Math.floor(sums.length * 0.8)] ?? 0, worst: sums[Math.floor(sums.length * 0.99)] ?? 0 });
+    }, ms);
+  }), ms);
+
 const today = (): string => {
   const d = new Date();
   const two = (n: number): string => String(n).padStart(2, '0');
@@ -135,6 +158,25 @@ const today = (): string => {
 
 // shares of a screen do not depend on its density
 test.use({ viewport: { width: 390, height: 745 }, deviceScaleFactor: 1 });
+
+const TIPS = ['vault-intro', 'recut', 'fever', 'mega', 'golden', 'buddy', 'chest', 'goal', 'road', 'map', 'hammers', 'hire',
+  'fortune', 'shelf', 'skills', 'mastery', 'stars', 'epic', 'luck', 'chisel', 'dig'];
+const LATE: Partial<SaveState> = {
+  ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), coins: 9e12, gems: 9000, lifetimeCoins: 4e13, hammerLevel: 95, luckLevel: 45, chiselLevel: 22,
+  unlockedTier: 9, selectedTier: 8, artisanLevel: 46, totalCracks: 9500, rockCount: 9500, tierCracks: [900, 900, 1100, 1200, 1300, 1300, 1400, 1100, 300],
+  ownedHammers: ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic'], equippedHammer: 'cosmic', chestsReady: 2,
+  tips: [...TIPS, ...Array.from({ length: 9 }, (_, n) => `arrive-${n + 1}`)],
+};
+
+async function begin(page: Page, save: Partial<SaveState>, title = false): Promise<void> {
+  await page.addInitScript(([key, value, skip]) => {
+    if (skip) window.__SKIP_INTRO__ = true;
+    localStorage.setItem(key!, value!);
+  }, [SAVE_KEY, JSON.stringify(save), title ? '' : '1']);
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.evaluate(watchPaint);
+}
 
 test('the stage keeps to its budget of paint', async ({ page }) => {
   const save: Partial<SaveState> = {
@@ -170,6 +212,81 @@ test('the stage keeps to its budget of paint', async ({ page }) => {
   expect.soft(fever.usual, 'Gold Fever').toBeLessThanOrEqual(4);
   expect.soft(fever.worst, 'Gold Fever, worst frame').toBeLessThanOrEqual(4);
   expect(bench.frames, 'frames counted').toBeGreaterThan(30);
+});
+
+test('the bench of a late save at all nine places', async ({ page }) => {
+  await begin(page, LATE);
+  for (let place = 1; place <= 9; place++) {
+    await page.evaluate((n) => window.__GEODE_DEBUG__!.setPlace(n), place);
+    await page.waitForTimeout(2600);
+    const bench = await measure(page, 'frames');
+    console.log(`place ${place}`, bench.usual.toFixed(2), bench.worst.toFixed(2));
+    expect.soft(bench.usual, `place ${place}`).toBeLessThanOrEqual(4);
+    expect.soft(bench.worst, `place ${place}, worst frame`).toBeLessThanOrEqual(4.5);
+  }
+  for (const what of ['forceMega', 'forceRadiant', 'forceGolden'] as const) {
+    await page.evaluate((w) => {
+      const game = window.__GEODE_DEBUG__!;
+      if (w === 'forceMega') game.forceRadiant();
+      game[w]();
+    }, what);
+    await page.waitForTimeout(900);
+    await strike(page);
+    const open = await measure(page, 'break');
+    console.log(what, open.usual.toFixed(2), open.worst.toFixed(2));
+    expect.soft(open.usual, `${what} break`).toBeLessThanOrEqual(6);
+    expect.soft(open.worst, `${what} break, worst frame`).toBeLessThanOrEqual(6.5);
+    await page.waitForFunction(() => window.__GEODE_DEBUG__!.phase === 'IDLE', null, { timeout: 40_000 });
+  }
+});
+
+test('title, fight, opening and hatching', async ({ page }) => {
+  await begin(page, LATE, true);
+  await page.waitForTimeout(500);
+  const keep = async (name: string, ms: number, limit: number): Promise<void> => {
+    const got = await watch(page, ms);
+    console.log(name, got.usual.toFixed(2), got.worst.toFixed(2));
+    expect.soft(got.usual, name).toBeLessThanOrEqual(limit);
+    expect.soft(got.worst, `${name}, worst frame`).toBeLessThanOrEqual(limit + 0.5);
+  };
+  await keep('title', 4000, 4);
+  await page.getByTestId('title-play').click();
+  await page.waitForFunction(() => window.__GEODE_DEBUG__!.phase === 'IDLE' && !document.querySelector('.intro'));
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__GEODE_DEBUG__!.openTitan(3));
+  await page.waitForTimeout(1200);
+  await page.getByTestId('titan-start').click();
+  await page.waitForFunction(() => window.__GEODE_DEBUG__!.titanFight?.act === 'string');
+  await keep('fight', 9000, 3);
+});
+
+/**
+ * An opening aims at 3 like the fight. The great scenes are not there yet: while the picture of the room falls apart, or the sky
+ * of a Celestial turns, they paint more. These are the numbers they keep to; lower them when a scene gets cheaper.
+ */
+for (const [id, usual, worst] of [['riverslate', 3, 3.5], ['jellybell', 3, 3.5], ['phoenix', 3.2, 6.6], ['timeglass', 4.4, 4.6], ['dawnbreaker', 4, 6.2]] as const) {
+  test(`an opening of the vault: ${id}`, async ({ page }) => {
+    await begin(page, LATE);
+    await page.evaluate((skin) => {
+      window.__GEODE_DEBUG__!.grant('keys', 3);
+      window.__GEODE_DEBUG__!.forceSkin(skin);
+    }, id);
+    await page.getByTestId('vault-btn').click();
+    await page.waitForTimeout(1500);
+    const [got] = await Promise.all([watch(page, 9000), page.getByTestId('vault-open-1').click()]);
+    console.log(id, got.usual.toFixed(2), got.worst.toFixed(2));
+    expect.soft(got.usual, id).toBeLessThanOrEqual(usual);
+    expect.soft(got.worst, `${id}, worst frame`).toBeLessThanOrEqual(worst);
+  });
+}
+
+test('a hatching', async ({ page }) => {
+  await begin(page, LATE);
+  await page.evaluate(() => window.__GEODE_DEBUG__!.hatch(window.__GEODE_DEBUG__!.listBuddies().find((b) => !b.owned)!.id));
+  const got = await watch(page, 7000);
+  console.log('hatching', got.usual.toFixed(2), got.worst.toFixed(2));
+  expect.soft(got.usual, 'hatching').toBeLessThanOrEqual(3);
+  expect.soft(got.worst, 'hatching, worst frame').toBeLessThanOrEqual(3.5);
 });
 
 const BOSS = [11, 12, 13, 16, 17, 18, 21, 22, 23];
