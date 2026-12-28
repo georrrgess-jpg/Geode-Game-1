@@ -126,13 +126,28 @@ test('a break makes no canvas and reads no pixels back', async ({ page }) => {
 });
 
 test('a buddy may chip in any shade and shape of stone', async ({ page }) => {
+  // menus are built ahead in idle time (ui/drawers.ts), whenever the browser finds some: a canvas made there is
+  // no chip's. What the stage draws, it draws in a frame, and every one of those counts.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __idle: boolean };
+    w.__idle = false;
+    const ask = window.requestIdleCallback.bind(window);
+    window.requestIdleCallback = (work, o) => ask((left) => {
+      w.__idle = true;
+      try {
+        work(left);
+      } finally {
+        w.__idle = false;
+      }
+    }, o);
+  });
   await open(page);
   await page.waitForFunction(() => (window.__GEODE_DEBUG__ as Debug).rehearsed, undefined, { timeout: 25_000 });
   const made = await page.evaluate(() => new Promise<number>((resolve) => {
     let canvases = 0;
     const create = document.createElement.bind(document) as (tag: string) => HTMLElement;
     document.createElement = ((tag: string) => {
-      if (tag === 'canvas') canvases++;
+      if (tag === 'canvas' && !(window as unknown as { __idle: boolean }).__idle) canvases++;
       return create(tag);
     }) as typeof document.createElement;
     (window.__GEODE_DEBUG__ as Debug).throwChips();

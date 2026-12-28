@@ -322,17 +322,13 @@ export class Scene {
 
   /** A soft pool of shade behind the geode, ringed with warm light, so shells and crystals pop. */
   private calmZone(ctx: Ctx): void {
+    // a place brings its own pool of light or shade (bgPlace.ts)
+    if (this.where) return;
     const g = this.geo;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, g.W, g.backY);
     ctx.clip();
-    if (this.where) {
-      // the backdrop is already calm there: only a little depth, so the rock stands off it
-      glow(ctx, g.cx, g.gy, g.r * 1.6, '16,14,14', 0.34);
-      ctx.restore();
-      return;
-    }
     ctx.globalCompositeOperation = 'screen';
     glow(ctx, g.cx, g.gy - g.r * 0.15, g.r * 2.3, this.pal.glow, 0.2);
     ctx.globalCompositeOperation = 'source-over';

@@ -1,7 +1,9 @@
-/** The bottom dock: three upgrade cards, the CRACK button with its fever fill, and the nav bar. */
+/** The bottom dock: three upgrade cards, the CRACK button with its fever fill, and the nav bar. The sell or re-cut offer over it is in recutPanel.ts. */
 import {
   BOOST_MULT, buddyForm, FEVER_EVERY, FEVER_EVERY_CRUSHER, hammerVisual, isMilestone, MILESTONE_EVERY,
 } from '../game/balance';
+import { masteryProgress } from '../buddy/mastery';
+import { OLD_FORMS } from '../buddy/roster';
 import { formatNum } from '../shared/theme';
 import type { HitGrade, RenderView, UpgradeKind } from '../shared/types';
 import { spriteImg } from './art';
@@ -10,7 +12,7 @@ import {
   setText, shake, surge, warmSparks, type SurgeKind, type UiContext,
 } from './dom';
 import {
-  checkIcon, coinIcon, crystalsIcon, flameIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, mapIcon, skillsIcon, toIcon,
+  coinIcon, crystalsIcon, flameIcon, gemIcon, goalsIcon, hammerIcon, hammersIcon, mapIcon, skillsIcon, starIcon, toIcon,
 } from './icons';
 import { atLimit, UPGRADE_KINDS, UPGRADE_LOOK, upgradeLevel, upgradeText } from './text';
 
@@ -31,7 +33,8 @@ export interface Dock {
   update(view: RenderView): void;
   /** The purchase animation on a card. */
   celebrate(kind: UpgradeKind, gain: string): void;
-  dot(key: NavKey, on: boolean, text?: string): void;
+  /** The one bead of the dock: on this key, or on none. */
+  bead(key: NavKey | null, text?: string): void;
   pulseFever(): void;
   /** While a sell or re-cut offer covers the cards and CRACK, neither takes input. */
   offer(on: boolean): void;
@@ -59,7 +62,7 @@ interface Card {
 }
 
 const NAV: Array<{ key: NavKey; label: string; icon: string; testid: string }> = [
-  { key: 'map', label: 'Map', icon: mapIcon(), testid: 'nav-map' },
+  { key: 'map', label: 'Journey', icon: mapIcon(), testid: 'nav-map' },
   { key: 'shop', label: 'Hammers', icon: hammersIcon(), testid: 'shop-btn' },
   { key: 'skills', label: 'Skills', icon: skillsIcon(), testid: 'nav-skills' },
   { key: 'shelf', label: 'Crystals', icon: crystalsIcon(), testid: 'shelf-btn' },
@@ -84,75 +87,6 @@ const HEAT_STEPS = [3, 5, 8, 12];
 const SURGE_GAP_MS = 320;
 
 const SURGE: Record<UpgradeKind, SurgeKind> = { hammer: 'power', luck: 'luck', chisel: 'buddy' };
-
-/**
- * Sell or re-cut, and after a clean cut: bank it or cut again. The buttons say what each choice pays in
- * coins, never a multiplier to work out.
- */
-export function createRecutPanel({ engine, sound }: UiContext): {
-  node: HTMLElement;
-  /** The offer to show, or null; `left` is the share of its time still to run. */
-  update(view: RenderView, open: boolean): void;
-} {
-  const node = el('div', 'recut');
-  const title = el('b', 'recut-title');
-  const pips = el('div', 'recut-pips', '<i></i><i></i><i></i>');
-  const pick = el('div', 'recut-pick');
-  const row = el('div', 'recut-row');
-  const take = button('btn btn-plate recut-btn recut-take', `<small></small><span>${coinIcon()}<b></b></span><small class="recut-note">for sure</small>`, 'recut-sell', () => {
-    if (engine.view().recutStage?.canBank) engine.recutBank();
-    else engine.sellOffer();
-    sound.ui('claim');
-  });
-  const cut = button('btn recut-btn recut-cut', '<small></small><span>Win <b></b></span><small class="recut-note"></small>', 'recut-go', () => {
-    engine.startRecut();
-    sound.ui('tap');
-  });
-  const [takeWord, cutWord] = [take, cut].map((b) => b.querySelector('small')!) as [HTMLElement, HTMLElement];
-  const [takeValue, winValue] = [take, cut].map((b) => b.querySelector('b')!) as [HTMLElement, HTMLElement];
-  const keep = cut.querySelector<HTMLElement>('.recut-note')!;
-  row.append(take, cut);
-  // the title and the row of cuts stand over the buttons, which sit where the cards were
-  const head = el('div', 'recut-head');
-  head.append(title, pips);
-  pick.append(head, row);
-  // CRACK's place only holds the clock, so a tap in rhythm lands on nothing
-  const foot = el('div', 'recut-foot', '<div class="recut-timer"><i></i></div><small></small>');
-  const fill = foot.querySelector('i')!;
-  const hint = foot.querySelector('small')!;
-  node.append(pick, foot);
-  node.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-  let was = false;
-  return {
-    node,
-    update(view, open) {
-      const offer = view.recutOffer;
-      const stage = view.recutStage;
-      if (open !== was) {
-        was = open;
-        setClass(node, 'on', open);
-        if (open && offer && stage) {
-          const again = stage.canBank;
-          setClass(node, 'is-again', again);
-          title.textContent = again ? (stage.made > 1 ? 'Two clean cuts!' : 'Clean cut!') : 'A great find!';
-          takeWord.textContent = again ? 'Bank it' : 'Sell now';
-          cutWord.textContent = again ? 'Cut again' : 'Re-cut it';
-          takeValue.textContent = formatNum(offer.value);
-          winValue.textContent = formatNum(stage.win);
-          keep.textContent = `or keep ${formatNum(stage.lose)}`;
-          hint.textContent = again ? 'No pick? It banks when the bar runs out.' : 'No pick? It sells when the bar runs out.';
-          [...pips.children].forEach((p, i) => {
-            setClass(p as HTMLElement, 'done', i < stage.made);
-            setClass(p as HTMLElement, 'next', i === stage.made);
-          });
-          pips.setAttribute('aria-label', `Cut ${stage.cut} of ${stage.maxCuts}`);
-          pop(row, 1.08, 380);
-        }
-      }
-      if (open && offer) fill.style.transform = `scaleX(${Math.max(0, offer.timeLeft / Math.max(0.1, offer.duration)).toFixed(3)})`;
-    },
-  };
-}
 
 export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks): Dock {
   const { engine, sound, root } = ui;
@@ -212,7 +146,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     holdRepeat(buy, () => purchase(kind));
     // the passing shine is clipped by its own box, so the card itself can let its halo and stamps out
     const shine = el('span', 'up-glint', '<i class="up-shine"></i>');
-    card.append(info, el('i', 'up-halo'), buy, shine, el('i', 'up-go'), el('i', 'up-seal', 'MAX'));
+    card.append(info, el('i', 'up-halo'), buy, shine, el('i', 'up-go'));
     cardsRow.appendChild(card);
     cards[kind] = {
       node: card,
@@ -231,9 +165,32 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     };
   }
 
+  /** The lead as he is drawn until every buddy has a picture of his own. */
+  const leadForm = (level: number): number => {
+    const { lead } = engine.view();
+    const at = lead ? OLD_FORMS.findIndex((f) => f.id === lead) : -1;
+    return at < 0 ? buddyForm(level) : at;
+  };
+
+  /** What a finished card says instead of a price: how far its owner is on what comes after it. */
+  const after = (kind: UpgradeKind, capLevel: number | null): string => {
+    if (capLevel !== null) return `<span class="up-next">More at<br>level ${capLevel}</span>`;
+    if (kind === 'chisel') {
+      const s = engine.state();
+      const { lead } = engine.view();
+      const m = masteryProgress((lead && s.buddies?.owned[lead]?.rocks) || 0);
+      return `<span class="up-road"><small>Mastery ${m.step} of 5</small><i><b style="transform:scaleX(${m.ratio.toFixed(2)})"></b></i></span>`;
+    }
+    if (kind === 'luck') {
+      const { stars, max } = engine.fortuneStars();
+      return `<span class="up-road"><small>${starIcon()}${stars} of ${max}</small><i><b style="transform:scaleX(${(stars / Math.max(1, max)).toFixed(2)})"></b></i></span>`;
+    }
+    return '';
+  };
+
   /** The card shows the very hammer, or the very buddy, that stands on the bench. */
   const picture = (kind: UpgradeKind, level: number): string =>
-    kind === 'hammer' ? `hammer/${hammerVisual(level, engine.state().equippedHammer)}` : kind === 'luck' ? 'icon/fortune' : `buddy/${buddyForm(level)}-idle`;
+    kind === 'hammer' ? `hammer/${hammerVisual(level, engine.state().equippedHammer)}` : kind === 'luck' ? 'icon/fortune' : `buddy/${leadForm(level)}-idle`;
 
   /** The coin and the gem turn over once when there are more of them, and lie still otherwise. */
   const purses = [{ held: Infinity, at: 0 }, { held: Infinity, at: 0 }];
@@ -286,7 +243,8 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
         card.picName = pic;
         card.pic.replaceChildren(spriteImg(pic, 'up-img', UPGRADE_LOOK[kind].icon()));
       }
-      const sig = `${t.level}|${t.now}|${t.next}|${price}|${can}|${limit.cap}|${limit.nextCapLevel}`;
+      const beyond = maxed ? after(kind, limit.rankCap ? limit.nextCapLevel : null) : '';
+      const sig = `${beyond}|${t.level}|${t.now}|${t.next}|${price}|${can}|${limit.cap}|${limit.nextCapLevel}`;
       if (sig === card.cache) continue;
       card.cache = sig;
       setClass(card.node, 'can-buy', can);
@@ -296,14 +254,15 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       setText(card.effect, t.effect);
       // what you have, small; what the next coin buys, big
       card.vals.innerHTML = t.next === null ? `<b>${t.now}</b>` : `<span>${t.now}</span>${toIcon('to')}<b>${t.next}</b>`;
-      setClass(card.vals, 'is-long', t.now.length + (t.next?.length ?? 0) > 7);
+      const wide = t.now.length + (t.next?.length ?? 0);
+      setClass(card.vals, 'is-long', wide > 7);
+      // both numbers stay whole inside the card, down to 12 px
+      setClass(card.vals, 'is-longest', wide > 10);
       const pips = card.pips.children;
       for (let i = 0; i < pips.length - 1; i++) setClass(pips[i]!, 'on', maxed || i < t.pips);
       // one purchase away from the next big step
       setClass(card.pips, 'is-close', !maxed && t.pips >= MILESTONE_EVERY - 1);
-      const lifts = limit.rankCap && limit.nextCapLevel !== null;
-      card.price.innerHTML = maxed
-        ? `<span class="up-maxed"><b>${checkIcon()}Full</b>${lifts ? `<small>till artisan ${limit.nextCapLevel}</small>` : ''}</span>`
+      card.price.innerHTML = maxed ? beyond
         : `${coinIcon()}<b>${formatNum(price)}</b>`;
       card.info.setAttribute(
         'aria-label',
@@ -642,37 +601,24 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
 
   node.append(cardsRow, crack, nav);
 
-  let skillKey = '';
-  const syncSkills = (): void => {
-    const s = engine.state();
-    const key = `${s.artisanLevel}|${Object.entries(s.skills).join()}`;
-    if (key === skillKey) return;
-    skillKey = key;
-    const { points } = engine.skills();
-    const b = navNodes.skills;
-    const d = b.querySelector<HTMLElement>('.dot')!;
-    d.hidden = points <= 0;
-    d.textContent = points > 0 ? String(points) : '';
-    setClass(b, 'has-dot', points > 0);
-    b.setAttribute('aria-label', points > 0 ? `Skills, ${points} ${points === 1 ? 'point' : 'points'} to spend` : 'Skills');
-  };
-
   return {
     node,
     update(view) {
       turnIcons();
       syncCards(view);
       syncCrack(view);
-      syncSkills();
     },
     celebrate,
-    dot(key, on, text = '') {
-      const b = navNodes[key];
-      const d = b.querySelector<HTMLElement>('.dot')!;
-      if (d.hidden === !on && d.textContent === text) return;
-      d.hidden = !on;
-      d.textContent = text;
-      setClass(b, 'has-dot', on);
+    bead(key, text = '') {
+      for (const n of NAV) {
+        const b = navNodes[n.key];
+        const d = b.querySelector<HTMLElement>('.dot')!;
+        const on = n.key === key;
+        d.hidden = !on;
+        d.textContent = on ? text : '';
+        setClass(b, 'has-dot', on);
+        b.setAttribute('aria-label', on ? `${n.label}, ${text ? `${text} waiting` : 'something new'}` : n.label);
+      }
     },
     offer(on) {
       cardsRow.inert = on;

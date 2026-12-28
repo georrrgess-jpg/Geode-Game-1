@@ -469,7 +469,10 @@ describe('saves from before v4', () => {
 
   it('keeps everything, with empty v4 fields', () => {
     const old = v3({ coins: 5e9, gems: 77, hammerLevel: 9, luckLevel: 20, chiselLevel: 12, artisanLevel: 22, artisanXp: 900, unlockedTier: 6 });
-    expect(sanitizeSave(old, T0)).toEqual({ ...old, skills: {}, hammerCracks: {}, masteryStars: 0, powerCredit: 0 });
+    const s = sanitizeSave(old, T0);
+    // Buddy level 12 had shown three of the old forms: all of them are friends now
+    expect(Object.keys(s.buddies.owned)).toEqual(['pip', 'sprocket', 'golem']);
+    expect(s).toEqual({ ...old, buddies: s.buddies, skills: {}, hammerCracks: {}, masteryStars: 0, powerCredit: 0 });
   });
 
   it('keeps every Power level at about the price the next one had before', () => {

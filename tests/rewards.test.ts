@@ -3,10 +3,10 @@
  * boost, daily gift, milestones, golden geodes, tutorial gating and pause reasons.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getHammer } from '../src/data/catalog';
 import { chestRewards, dailyRewards, goalFor, levelRewards, targetBeforeV7 } from '../src/data/rewards';
 import * as B from '../src/game/balance';
 import { TUTORIAL_RARITY_STEP } from '../src/game/engine';
+import { ROAD_DONE_GEMS, ROAD_STEP_GEMS } from '../src/game/forging';
 import type { GeodeDebug, SaveState } from '../src/shared/types';
 import { COMMON, DAY, EPIC, FINE, HOUR, T0, crack, isReady, setup, strike, type Harness } from './harness';
 
@@ -63,7 +63,11 @@ describe('Level Road', () => {
     expect(h.engine.state().gems).toBe(B.MILESTONE_GEMS);
     h.engine.claimLevel(9); // +2 Fortune
     expect(h.engine.state().luckLevel).toBe(3);
-    h.engine.claimLevel(3); // a buddy level
+    h.engine.claimLevel(3); // the egg with the first buddy in it
+    expect(h.engine.state().chiselLevel).toBe(0);
+    expect(h.of('egg-laid')[0]!.egg).toMatchObject({ holds: 'pip', from: 'first' });
+    h.engine.state().buddies.eggs[0]!.rocks = 15;
+    expect(h.engine.hatch()).toMatchObject({ id: 'pip', repeat: false });
     expect(h.engine.state().chiselLevel).toBe(1);
     expect(h.engine.view()).toMatchObject({ buddyCount: 1, buddyForm: 0 });
     expect(h.of('level-reward')[0]!.level).toBe(5);
@@ -84,13 +88,16 @@ describe('Level Road', () => {
     expect(h.of('buy-hammer')).toEqual([{ type: 'buy-hammer', id: 'magnet' }]);
   });
 
-  it('turns a hammer already owned into its price in gems', () => {
+  it('forges a hammer already owned, with a few gems on top, and pays 500 once it is done', () => {
     const h = setup({ artisanLevel: 40, ownedHammers: ['magnet'] });
     expect(h.engine.claimLevel(10)).toEqual([
-      { kind: 'gems', amount: getHammer('magnet').gemCost }, { kind: 'gems', amount: 10 }, { kind: 'keys', amount: 1 },
+      { kind: 'gems', amount: ROAD_STEP_GEMS }, { kind: 'gems', amount: 10 }, { kind: 'keys', amount: 1 },
     ]);
-    expect(h.engine.state()).toMatchObject({ gems: getHammer('magnet').gemCost + 10, ownedHammers: ['magnet'], equippedHammer: 'standard' });
+    expect(h.engine.state()).toMatchObject({ gems: ROAD_STEP_GEMS + 10, ownedHammers: ['magnet'], equippedHammer: 'standard', forge: { magnet: 1 } });
     expect(h.of('buy-hammer')).toHaveLength(0);
+    expect(h.of('hammer-forged')).toEqual([{ type: 'hammer-forged', id: 'magnet', step: 1 }]);
+    const done = setup({ artisanLevel: 40, ownedHammers: ['magnet'], forge: { magnet: 3 } });
+    expect(done.engine.claimLevel(10)![0]).toEqual({ kind: 'gems', amount: ROAD_DONE_GEMS });
   });
 
   it('turns upgrade levels that do not fit into gems', () => {

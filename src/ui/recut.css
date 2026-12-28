@@ -1,0 +1,52 @@
+/* ====================================================================== sell or re-cut offer */
+.recut {
+  position: absolute;
+  /* the pictures on the menu keys rise out of them, so the panel stops above those */
+  inset: 6px max(7px, env(safe-area-inset-right, 0px)) calc(var(--nav-h) + var(--gap) + 14px + env(safe-area-inset-bottom, 0px))
+    max(7px, env(safe-area-inset-left, 0px));
+  z-index: 4;
+  display: none;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: 6px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #11706a, #052b30);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 4px var(--brass-mid), 0 0 0 5.5px var(--ink), 0 10px 20px rgba(30, 10, 0, 0.45);
+  pointer-events: auto;
+}
+.recut.on { display: flex; }
+/* one choice at a time: the menu steps back while the offer stands */
+.dock:has(> .recut.on) .navbar { opacity: 0.5; }
+.dock:has(> .recut.on) .nav-btn .dot { display: none; }
+.recut-pick { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 8px; min-height: 0; }
+.recut-head { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; }
+.recut-title { font-family: var(--display); font-weight: 400; font-size: clamp(16px, 5.4cqw, 22px); line-height: 1.1; color: #ffd86b; text-shadow: 0 2px 0 var(--ink); white-space: nowrap; }
+/* one jewel a cut: set in gold once made, bright while it is on offer */
+.recut-pips { display: flex; gap: 7px; padding: 0 3px; }
+.recut-pips i { width: 12px; height: 12px; border-radius: 3px; background: #0a3d40; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #4f8a84; transform: rotate(45deg); }
+.recut-pips i.done { background: linear-gradient(135deg, #fff6c4, #ffb51f 60%, #d97a00); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #ffdf7a; }
+.recut-pips i.next { background: linear-gradient(135deg, #e8ff9e, #58dd22); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #fff4dc; }
+.recut-row { display: grid; grid-template-columns: 0.86fr 1.14fr; gap: 9px; }
+#hud .recut-btn { flex-direction: column; justify-content: center; gap: 1px; min-width: 0; height: clamp(64px, 13cqh, 108px); padding: 4px 6px; font-size: clamp(18px, 5.6cqw, 24px); line-height: 1.1; text-shadow: none; color: #2b1206; }
+#hud .recut-btn small { font-size: clamp(12px, 3.6cqw, 15px); line-height: 1.2; letter-spacing: 0.02em; text-transform: none; color: inherit; }
+#hud .recut-btn .recut-note { font-weight: 800; }
+.recut-btn span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.recut-btn b { font-weight: 400; }
+/* the bigger number wears the loudest colour on the panel: the green the wheel asks for */
+#hud .recut-cut { --a: #e2ff6e; --b: #4fd41f; --edge: #1c6a0c; }
+#hud .is-again .recut-cut { --a: #fff07a; --b: #ff9a14; --edge: #9a4406; }
+.recut-cut::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; box-shadow: 0 0 14px 5px rgba(190, 255, 90, 0.85); opacity: 0; pointer-events: none; animation: recut-beckon 1.5s ease-in-out infinite; }
+.is-again .recut-cut::after { box-shadow: 0 0 14px 5px rgba(255, 205, 70, 0.9); }
+@keyframes recut-beckon { 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .recut-cut::after { animation: none; opacity: 0.5; } }
+.recut-foot { display: flex; flex: none; flex-direction: column; justify-content: center; gap: 8px; height: calc(var(--crack-h) - 8px); padding: 0 8px; }
+.recut-foot small { font-size: 12px; line-height: 1.2; color: #c6ece2; text-align: center; }
+.recut-timer { height: 10px; overflow: hidden; border-radius: 5px; background: var(--teal-ink); box-shadow: 0 0 0 2px var(--ink); }
+.recut-timer i { display: block; height: 100%; transform-origin: left center; background: linear-gradient(90deg, #7cf29c, #ffd23f); }
+@container shell (max-height: 540px) and (min-width: 500px) {
+  /* the offer covers the cards and CRACK side by side, as they stand here */
+  .recut { inset: 3px calc(var(--nav-w) + 17px + env(safe-area-inset-right, 0px)) calc(3px + env(safe-area-inset-bottom, 0px)) 7px; flex-direction: row; gap: 10px; }
+  .recut-pick { gap: 4px; }
+  .recut-title { font-size: 15px; }
+  .recut-foot { width: 31%; height: auto; }
+}

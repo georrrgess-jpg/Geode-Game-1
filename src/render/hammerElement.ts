@@ -879,12 +879,13 @@ addLayer({
 function drawBlow(ctx: Ctx, x: number, y: number, r: number, a: Art): void {
   const still = calm();
   const k = clamp(blow / 0.2, 0, 1);
-  const size = r * (0.95 + 0.14 * blowForce);
+  // (small on purpose: at the contact the stone is what is looked at, so Power shows in the light's spikes)
+  const size = r * (0.44 + 0.016 * blowForce);
   if (k < 1) {
     const open = still ? 1 : 0.72 + 0.4 * easeOutCubic(k);
     stamp(ctx, a.burst, x, y, size * open, (0.8 + 0.02 * blowForce) * (1 - k * k), still ? 0 : k * 0.35);
     if (flare && !still && blowForce >= 1) {
-      const long = size * (1.1 + 0.1 * blowForce) * (0.6 + 0.6 * k);
+      const long = size * (1.1 + 0.06 * blowForce) * (0.6 + 0.6 * k);
       stamp(ctx, flare, x, y, long, 1 - k, -0.38);
       if (blowForce >= 3) stamp(ctx, flare, x, y, long * 0.8, 1 - k, 1.19);
       if (blowForce >= 6) stamp(ctx, flare, x, y, long * 0.7, 1 - k, 0.4);

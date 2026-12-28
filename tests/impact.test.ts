@@ -9,7 +9,7 @@ describe('what a blow throws', () => {
     const vfx = new Vfx();
     const left: number[] = [];
     vfx.onArrive = (_kind, n) => left.push(n);
-    vfx.fly('coin', 18, 195, 500, 60, 24, 144, 0, true, 520);
+    vfx.fly('coin', 18, 195, 500, 60, 24, 144, 0, true);
     let t = 0;
     for (; vfx.count() > 0 && left.length < 18 && t < 3; t += FRAME) vfx.update(FRAME);
     expect(left).toHaveLength(18);
@@ -29,7 +29,7 @@ describe('what a blow throws', () => {
     const vfx = new Vfx();
     for (let i = 0; i < 40; i++) {
       vfx.spray('rock', 100, 100, 20, { speed: [200, 500], g: 1250, floor: 140, size: 9 });
-      vfx.fly('coin', 18, 100, 100, 20, 20, 100, 0, true, 140);
+      vfx.fly('coin', 18, 100, 100, 20, 20, 100, 0, true);
       vfx.update(FRAME);
       expect(vfx.count()).toBeLessThanOrEqual(PARTICLE_CAP);
     }

@@ -568,7 +568,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     misses.late = misses.early = misses.slow = misses.fooled = 0;
     const s = engine.state();
     const worn = s.vault.worn;
-    hammer = (worn ? sprite(`skins/${worn}`) : null) ?? sprite(`hammer/${hammerLook(s)}`);
+    hammer = (worn ? (sprite(`skins/stills_${worn}`) ?? sprite(`skins/${worn}`)) : null) ?? sprite(`hammer/${hammerLook(s)}`);
     painter.clear();
     breakOpen(false);
     wince(false);

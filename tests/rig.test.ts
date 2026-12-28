@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BODIES } from '../src/titan/bodies';
+import { boulder } from '../src/titan/boulder';
+import type { DuelPose, TitanBody } from '../src/titan/bodyTypes';
+import { createDuel } from '../src/titan/duel';
+import { createActor } from '../src/titan/poses';
+import { coreSpots, createRig, type Rig } from '../src/titan/rig';
+import { human, playDuel } from './duelBots';
+
+// The sheet counts as arrived, so a real body is walked too.
+vi.mock('../src/render/sprites', async (real) => ({ ...(await real<object>()), sprite: (name: string) => (name ? { name } : null) }));
+
+/** A canvas that counts pictures and swallows the rest. */
+function canvas() {
+  const seen = { pictures: 0, bad: 0 };
+  const ctx = new Proxy({ globalAlpha: 1 } as Record<string, unknown>, {
+    get: (o, k) => (k in o ? o[k as string] : (...a: unknown[]) => {
+      if (k === 'drawImage') seen.pictures++;
+      if (a.some((x) => typeof x === 'number' && !Number.isFinite(x))) seen.bad++;
+    }),
+    set: (o, k, v) => { o[k as string] = v; return true; },
+  });
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, seen };
+}
+const cell = { box: [0, 0, 100, 100], joint: [50, 50] } as const;
+const poses = (): TitanBody['poses'] => {
+  const names: DuelPose[] = ['idleA', 'idleB', 'windL', 'windR', 'hitL', 'hitR', 'both', 'breath', 'stagger', 'dizzy', 'laugh'];
+  return Object.fromEntries(names.map((n) => [n, n === 'windL' ? { arm: [10, 0, 90] } : n === 'idleA'
+    ? { body: [0, -40, 0], arm: [10, 0, 0], handL: [0, 20, 0] } : {}])) as unknown as TitanBody['poses'];
+};
+const SMALL: TitanBody = {
+  id: 'small', tier: 1, sheet: 'titan/small', size: [80, 100],
+  parts: [
+    { name: 'body', ...cell, parent: null, z: 1 }, { name: 'arm', ...cell, parent: 'body', z: 2 }, { name: 'handL', ...cell, parent: 'arm', z: 3 },
+  ],
+  cells: { fistL: cell }, cores: [{ part: 'handL', at: [4, 0] }], poses: poses(), arena: { back: '', front: '' },
+  look: { gold: '', danger: '', room: ['', '', ''] },
+};
+const still = { calm: () => true };
+const frame = (rig: Rig, ctx: CanvasRenderingContext2D, t: number): void => rig.draw(ctx, 200, 700, 400, t);
+
+describe('the rig', () => {
+  it('carries a child with its parent, about its joint', () => {
+    const rig = createRig(SMALL, still);
+    const { ctx, seen } = canvas();
+    const at = { x: 0, y: 0 };
+    frame(rig, ctx, 0);
+    expect(seen.pictures).toBe(3);
+    expect(rig.where('handL', at)).toBe(true);
+    expect([at.x, at.y]).toEqual([10, -20]);
+    rig.pose('windL', 200, 'linear');
+    frame(rig, ctx, 0);
+    frame(rig, ctx, 0.1);
+    frame(rig, ctx, 0.3);
+    rig.where('handL', at);
+    // a quarter turn clockwise: what hung below the shoulder now points left
+    expect(at.x).toBeCloseTo(-10);
+    expect(at.y).toBeCloseTo(-40);
+    rig.where(0, at);
+    expect(at.y).toBeCloseTo(-36);
+    expect(rig.where('tail', at)).toBe(false);
+  });
+
+  it('stands still while the clock does, and may be told the same pose every frame', () => {
+    const rig = createRig(SMALL, still);
+    const { ctx } = canvas();
+    const at = { x: 0, y: 0 };
+    frame(rig, ctx, 0);
+    for (const t of [0, 0.05, 0.1, 0.1, 0.1]) { rig.pose('windL', 200, 'linear'); frame(rig, ctx, t); }
+    rig.where('handL', at);
+    const { x } = at;
+    frame(rig, ctx, 0.1);
+    rig.where('handL', at);
+    expect(at.x).toBe(x);
+    frame(rig, ctx, 0.2);
+    rig.where('handL', at);
+    expect(at.x).toBeCloseTo(-10);
+  });
+
+  it('skips cells nobody has made', () => {
+    const rig = createRig(SMALL, still);
+    const { ctx, seen } = canvas();
+    rig.eyes('sly'); rig.mouth('ball'); rig.plates(2.5); rig.cell('handL', 'none'); rig.cell('nobody', 'fistL'); rig.blow('L');
+    rig.prop('stone1', 0, -20, 0, 1, 1);
+    frame(rig, ctx, 0);
+    rig.prop('stone1', 0, -20, 0, 1, 1);
+    frame(rig, ctx, 0.1);
+    expect(seen.bad).toBe(0);
+  });
+
+  it('gives the places of the cores while he rests', () => {
+    expect(coreSpots(SMALL)).toEqual([[14 / 80, -20 / 80]]);
+    const spots = coreSpots(boulder(1));
+    for (const [x, y] of spots) { expect(Math.abs(x)).toBeLessThan(0.6); expect(y).toBeLessThan(0); expect(y).toBeGreaterThan(-0.9); }
+  });
+
+  it('plays a whole duel on the boulder and on every body there is, with at most 32 pictures a frame', () => {
+    for (const body of [null, ...BODIES]) {
+      for (const tier of body ? [body.tier] : [1, 2, 3, 8]) {
+        const rig = createRig(body, { tier });
+        const actor = createActor(rig);
+        const { ctx, seen } = canvas();
+        let most = 0;
+        playDuel(createDuel({ tier, stage: 3, attempt: 3 }), human(4), 1 / 60, 400, (v) => {
+          seen.pictures = 0;
+          actor.play(v);
+          frame(rig, ctx, v.time);
+          most = Math.max(most, seen.pictures);
+        });
+        expect(seen.bad).toBe(0);
+        expect(most).toBeLessThanOrEqual(body ? 32 : 0);
+      }
+    }
+  });
+});

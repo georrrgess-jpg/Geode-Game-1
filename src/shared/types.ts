@@ -4,6 +4,12 @@
  */
 
 import type { PassController, PassSave } from '../pass/types';
+import type { HatchResult } from '../buddy/eggs';
+import type { BuddyId, BuddyRarity } from '../buddy/roster';
+import type { BuddiesSave, Egg } from '../buddy/save';
+import type { ChapterSave, ChapterView } from '../game/chapters';
+import type { ForgeSave, ForgeStep } from '../game/forging';
+import type { RoadExtraSave, RoadExtraView } from '../game/roadExtra';
 import type { TitanController, TitanMedal, TitanRank, TitanSave } from '../titan/types';
 import type { DigController, DigSave } from '../dig/types';
 import type { KeySource, OpenResult, SkinRarity, VaultController, VaultSave } from '../vault/types';
@@ -182,6 +188,13 @@ export interface SaveState {
   freeCut: boolean;
   /** 0..10, bought after Fortune's last level: each makes Mythic a little likelier. */
   fortuneStar: number;
+  buddies: BuddiesSave;
+  /** Steps forged into the special hammers. */
+  forge: ForgeSave;
+  /** What each place's chapter has paid. */
+  chapters: ChapterSave;
+  /** The later prizes of the level road, kept apart from `claimedLevels`. */
+  roadExtra: RoadExtraSave;
 }
 
 export type RewardKind =
@@ -227,6 +240,8 @@ export interface LevelRoadInfo {
   claimable: number[]; // reached and not yet claimed, ascending
   maxLevel: number;
   masteryStars: number; // past maxLevel, xp / xpNeeded count toward the next star
+  /** The named prizes from level 42 on, next to levelRewards(). */
+  extras: readonly RoadExtraView[];
 }
 
 export interface ChestInfo {
@@ -457,7 +472,19 @@ export type GameEvent =
   | { type: 'mega-spot'; index: number; bonus: number }
   | { type: 'recut-again'; cut: number; win: number; lose: number }
   | { type: 'pass-xp'; xp: number; level: number }
-  | { type: 'pass-claimed'; level: number; rewards: Reward[] };
+  | { type: 'pass-claimed'; level: number; rewards: Reward[] }
+  // ---- v8 ----
+  | { type: 'egg-laid'; egg: Egg }
+  /** Its shell cracked further: `share` of the way to hatching. */
+  | { type: 'egg-crack'; egg: Egg; share: number }
+  | { type: 'egg-ready'; egg: Egg }
+  | { type: 'buddy-hatched'; id: BuddyId; repeat: boolean; mastery: number }
+  /** The lead or a helper changed place. */
+  | { type: 'buddy-brought'; id: BuddyId; slot: 0 | 1 | 2 }
+  /** The lead reached a mastery step. */
+  | { type: 'buddy-mastery'; id: BuddyId; step: number }
+  | { type: 'hammer-forged'; id: HammerId; step: ForgeStep }
+  | { type: 'chapter-prize'; place: number; at: 3 | 5 };
 
 /** Alias kept for the spec's naming. */
 export type RenderEvent = GameEvent;
@@ -563,6 +590,15 @@ export interface RenderView {
   rule?: import('../game/placeRules').RuleView;
   /** The pips of the hammer in hand; null for one without a perk. */
   perk: PerkView | null;
+  // ---- v8 ----
+  lead: BuddyId | null;
+  /** At most two. */
+  helpers: readonly BuddyId[];
+  /** The egg in the nest: how warm it is, the colour of its shell, and how many wait in all. */
+  egg: { share: number; rarity: BuddyRarity; line: number } | null;
+  /** The place being saved for, `art` its picture's name. Null at the last place. */
+  nextPlace: { name: string; share: number; art: string } | null;
+  forge: Partial<Record<HammerId, ForgeStep>>;
 }
 
 export interface PrestigeInfo {
@@ -671,6 +707,13 @@ export interface Engine {
   // ---- v8 ----
   fortuneStars(): FortuneStars;
   buyFortuneStar(): boolean;
+  /** Opens the egg that is ready; what is in it was fixed when it was laid. */
+  hatch(): HatchResult | null;
+  /** Brings an owned buddy along: 0 leads, 1 and 2 keep him company. */
+  bring(id: BuddyId, slot: 0 | 1 | 2): boolean;
+  /** Pays gems for the next forge step of an owned hammer. */
+  forge(id: HammerId): boolean;
+  chapter(place: number): ChapterView;
   // ---- v5 ----
   readonly dig: DigController;
   // ---- v6 ----
@@ -758,6 +801,8 @@ export interface Renderer {
   /** `left`: how many of that kind are still on their way. */
   onPickup(fn: (kind: 'coin' | 'gem', left: number) => void): void;
   particleCount(): number;
+  /** Where the stage has words up now, in shell pixels. */
+  words?(): readonly { x: number; y: number; w: number; h: number }[];
 }
 
 export type UiSound =
@@ -771,7 +816,14 @@ export type UiSound =
   | 'titanBreak' | 'titanHeld' | 'titanPrize'
   | 'radiantHush' | 'radiantChime' | 'moleRoll' | 'moleCatch'
   | 'buddyPick' | 'highFive' | 'passClaim' | 'arrival' | 'bossEnter' | 'bossPhase' | 'bossDown'
-  | 'perkFull' | 'perkSpend' | 'ruleHit' | 'rulePiece' | 'starLand' | 'cardFlip' | 'sealStep';
+  | 'perkFull' | 'perkSpend' | 'ruleHit' | 'rulePiece' | 'starLand' | 'cardFlip' | 'sealStep'
+  // ---- v8 ----
+  | 'skinPrimordial' | 'vaultRoll' | 'vaultHush' | 'skinEquip' | 'dustPour'
+  | 'eggLand' | 'eggCrack' | 'buddyHatch' | 'buddyCall' | 'buddyEquip'
+  | 'duelWindup' | 'duelParry' | 'duelPerfect' | 'duelDodge' | 'duelHold' | 'duelStrike' | 'duelHurt' | 'duelArmour'
+  | 'duelFinish' | 'duelLaugh'
+  | 'hammerForged' | 'learn' | 'learnMaster' | 'roadStep' | 'roadStamp' | 'tabTick' | 'countUp' | 'padlock' | 'parcel'
+  | 'pageTurn' | 'placeSeal';
 
 export interface SoundSystem {
   /** Attach the capture-phase pointerdown/keydown listeners that create and resume the AudioContext. */
@@ -850,6 +902,18 @@ export interface GeodeDebug {
   setPlace(n: number): void;
   /** Put a celebration on screen now (hud.ts), with its longest words if asked. */
   forceReveal?(kind: string, o?: { longest?: boolean; level?: number }): void;
+  /** Words the stage has up now, in shell pixels. */
+  readonly words: readonly { x: number; y: number; w: number; h: number }[];
+  /** An egg, warm enough to hatch, with this buddy in it if one is named. */
+  layEgg(kind: 'workshop' | 'place' | 'feat' | 'first', id?: string): void;
+  /** This buddy joins at once, with the show. */
+  hatch(id: string): void;
+  forge(id: HammerId, step: ForgeStep): void;
+  /** So many ticks of a place's chapter done, and paid. */
+  setChapter(place: number, n: number): void;
+  /** What the goal bar, the stage badge and the dock say now; null before the screen is up. */
+  ask(): import('../ui/ask').Asks | null;
+  listBuddies(): Array<{ id: BuddyId; owned: boolean; rocks: number; module: boolean }>;
 }
 
 declare global {

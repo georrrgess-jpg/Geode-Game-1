@@ -17,7 +17,7 @@ const ROOT = fileURLToPath(new URL('src/assets/', import.meta.url));
  * Inlined: what the first two seconds need. The chest button wears the shut and the ajar chest from the
  * first frame on, as an <img> that would not notice a pack arriving later.
  */
-const INLINE = /^(icon|kit)\/(?!.*_)|^hammer\/wood$|^chest\/(closed|ajar)$|^geode\/(1-|burst|trait-)|^vault\/key$|^workshop\/[a-z]+-0$/;
+const INLINE = /^(icon|kit)\/(?!.*_)|^hammer\/wood$|^chest\/(closed|ajar)$|^geode\/(1-|burst|trait-)|^vault\/key$|^workshop\/[a-z]+-0$|^intro\/gate$/;
 
 /** The pack a picture travels in, or null when it is a file of its own (or inlined). */
 export function packOf(name: string): string | null {

@@ -18,6 +18,7 @@ import type {
 import { cartAt } from './fxMole';
 import { clamp, rand, shade, TAU } from './fxMath';
 import type { Tone } from './fxHeadline';
+import { BEATS } from './fxReveal';
 import type { Vfx } from './vfx';
 
 /** What the celebrations need from the renderer. */
@@ -45,6 +46,10 @@ export interface Scene {
   readonly inFever: boolean;
   /** News to put under the next grade word. */
   note: string;
+  /** Where the needle of the meter stands, in stage px. */
+  readonly needleX: number;
+  /** A rock is being opened: other pay waits until the find has paid. */
+  readonly opening: boolean;
   /** Current head position of the hammer. */
   hammerHead(): { x: number; y: number };
   spinHammer(turns: number, seconds: number): void;
@@ -133,23 +138,23 @@ function beckon(s: Scene, to: Point, color: string, n = 7): void {
 
 /** How heavy each blow is: everything it throws, shakes and holds follows from this one table. */
 interface Weight {
-  star: number;
-  /** The wave through the air and the one along the bench (rock radii). */
-  wave: number;
-  shock: number;
   stones: number;
-  grit: number;
-  dust: number;
+  sparks: number;
   shake: number;
   punch: number;
+  /** The hammer stands on a stone that does not open yet (s). One that opens has its own time (BEATS). */
   stop: number;
 }
 const WEIGHT: Record<HitGrade, Weight> = {
-  MISS: { star: 0.2, wave: 0, shock: 0, stones: 3, grit: 2, dust: 1, shake: 2.5, punch: 0, stop: 0.02 },
-  GOOD: { star: 0.25, wave: 1.25, shock: 1.6, stones: 6, grit: 4, dust: 1, shake: 4.5, punch: 0.022, stop: 0.045 },
-  PERFECT: { star: 0.33, wave: 1.7, shock: 2, stones: 9, grit: 6, dust: 2, shake: 8, punch: 0.044, stop: 0.075 },
-  JACKPOT: { star: 0.42, wave: 2.15, shock: 2.45, stones: 13, grit: 8, dust: 3, shake: 12, punch: 0.066, stop: 0.105 },
+  MISS: { stones: 2, sparks: 0, shake: 2, punch: 0, stop: 0.02 },
+  GOOD: { stones: 3, sparks: 0, shake: 3, punch: 0.012, stop: 0.045 },
+  PERFECT: { stones: 4, sparks: 4, shake: 5, punch: 0.024, stop: 0.075 },
+  JACKPOT: { stones: 6, sparks: 7, shake: 8, punch: 0.034, stop: 0.105 },
 };
+/** Only the hammer, the stone and one star are seen until this long after the blow (s). */
+const AFTER_CONTACT = 0.11;
+/** The world runs this slowly while the hammer stands on the stone (renderer.ts). */
+const HELD = 0.22;
 
 /** What a streak shouts as it reaches a step. */
 const SHOUTS: Readonly<Record<number, string>> = {
@@ -159,12 +164,12 @@ const SHOUTS: Readonly<Record<number, string>> = {
 const trimMult = (m: number): string => (Number.isInteger(m) ? String(m) : m.toFixed(2).replace(/0$/, ''));
 
 const STEEL = '#9DA9C8';
-const DUST = '#F1DDBB';
+
 const SMOKE = '#8E88A6';
 
 /** Heavy chunks of the shell that tumble, fall and bounce on the bench. */
 function debris(
-  s: Scene, x: number, y: number, n: number, color: string, speed: number, size: number, rim = 0, vein = color,
+  s: Scene, x: number, y: number, n: number, color: string, speed: number, size: number, rim = 0, vein = color, delay = 0,
 ): void {
   const floor = s.stage.benchY + s.stage.geode.r * 0.14;
   const dark = shade(color, -0.22);
@@ -177,16 +182,7 @@ function debris(
     s.vfx.emit('rock', x + Math.cos(a) * rim + vx * 0.07, y + Math.sin(a) * rim + vy * 0.07, {
       vx, vy, g: 1250, drag: 0.25,
       size: size * rand(0.55, 1.35), life: rand(0.85, 1.35), color: i % 4 === 3 ? vein : i % 4 === 0 ? dark : color,
-      vr: rand(-13, 13), floor: floor + rand(-4, 10),
-    });
-  }
-}
-
-/** Two low banks of dust race away along the bench from the foot of the rock. */
-function kick(s: Scene, x: number, y: number, r: number, size: number, speed: number): void {
-  for (const side of [-1, 1]) {
-    s.vfx.emit('kick', x + side * r * 0.62, y + r * 0.16, {
-      vx: side * speed, drag: 3.4, size, life: 0.46 + size / r * 0.12, color: DUST, delay: -0.02,
+      vr: rand(-13, 13), floor: floor + rand(-4, 10), delay,
     });
   }
 }
@@ -225,7 +221,7 @@ function traitImpact(s: Scene, grade: HitGrade, final: boolean, x: number, y: nu
   const good = grade !== 'MISS';
   const big = grade === 'PERFECT' || grade === 'JACKPOT';
   if (s.trait === 'armored') {
-    if (final) return 'x2.5 armour pay!';
+    if (final) return 'Armour pay x2.5';
     // the plates burst off in a shower of steel and sparks
     debris(s, stage.geode.x, stage.geode.y, 14, STEEL, 560, r * 0.12);
     vfx.spray('spark', x, y, count(s, 16), { speed: [240, 520], g: 700, drag: 2, size: 4.5, life: 0.5, color: '#DDE7FF' });
@@ -233,17 +229,16 @@ function traitImpact(s: Scene, grade: HitGrade, final: boolean, x: number, y: nu
     vfx.flare(x, y, r * 1.6, '#AFC4FF');
     s.shake(9);
     s.hitStop(0.07);
-    return 'ARMOUR BROKEN!';
+    return 'Armour broken';
   }
   if (!final) return null;
   if (s.trait === 'volatile') {
     if (big) {
       fireball(s, stage.geode.x, stage.geode.y, r);
-      vfx.flash('#FF9A2F', 0.3, 0.32);
       s.shake(14);
       s.hitStop(0.13);
       s.punch(stage.geode.x, stage.geode.y, 0.07);
-      return 'BOOM!  x3';
+      return 'Boom x3';
     }
     if (!good) {
       billow(s, stage.geode.x, stage.geode.y, 9, SMOKE, r * 0.4, 130, 130);
@@ -257,9 +252,9 @@ function traitImpact(s: Scene, grade: HitGrade, final: boolean, x: number, y: nu
       speed: [220, 480], g: 800, drag: 0.8, size: r * 0.085, life: 1, color: GEM_TEAL, color2: '#D8FFF8',
     });
     twinkles(s, stage.geode.x, stage.geode.y, r * 1.3, 10, '#BFFFF3', 0.4);
-    return 'Studs shaken loose!';
+    return 'Studs shaken loose';
   }
-  if (s.trait === 'twin') return 'TWO CRYSTALS!';
+  if (s.trait === 'twin') return 'Two crystals';
   return null;
 }
 
@@ -290,42 +285,30 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
 
   const w = WEIGHT[e.grade];
   const vein = getTier(s.tier).accent;
+  const stop = finale ? 0.18 : final && !s.inFever ? BEATS[s.rarity].contact / 1000 : w.stop;
+  // the particles' own clock crawls while the blow is held
+  const later = stop * HELD + Math.max(0, AFTER_CONTACT - stop);
 
-  // in layers: a star where the head lands, a wave through the air and one along the bench, lines of
-  // force beyond the rock, then its own stone thrown clear and dust racing off to both sides
-  vfx.burst(x, y, r * w.star, e.grade === 'MISS' ? '#C9C3DD' : '#FFE45C');
-  if (w.wave) {
-    vfx.ring(x, y, r * w.wave, jackpot ? '#FFC23A' : tint, 0.3 + w.wave * 0.05, -0.02);
-    vfx.emit('shock', gx, stage.benchY, { size: r * w.shock, life: 0.36, color: jackpot ? '#FFD454' : DUST, delay: -0.02 });
-    if (!s.inFever) kick(s, gx, stage.benchY, r, r * (0.42 + w.dust * 0.16), 190 + w.dust * 110);
-  }
-  if (big && !s.reduced) {
-    vfx.emit('force', gx, gy, { size: r * (jackpot ? 1.75 : 1.5), life: jackpot ? 0.3 : 0.24, color: jackpot ? '#FFF0A8' : '#FFFFFF', delay: -0.015 });
-  }
-  // Gold Fever cracks come in a flurry: less rubble
+  // contact: one small white star where the head lands, and nothing else
+  vfx.burst(x, y, clamp(r * 0.23, 16, 26), '#FFFFFF');
+  // then the stone answers: a few chips of its own (the ring behind it is drawn by fxBreak.ts)
   const lean = s.inFever ? 0.5 : 1;
-  debris(s, gx, gy, Math.round(w.stones * lean), shell, jackpot ? 520 : big ? 450 : 320, r * 0.092, r * 0.92, vein);
-  vfx.spray('chip', x, y, count(s, w.grit * lean), {
-    angle: -Math.PI / 2, spread: Math.PI * 1.1, speed: [180, big ? 460 : 320], g: 1150, drag: 0.4,
-    size: r * 0.045, life: 0.7, color: shell, floor: stage.benchY + r * 0.16,
-  });
-  const dust = Math.round((w.dust + 1) * lean);
-  billow(s, gx - r * 0.95, stage.benchY, dust, DUST, r * 0.22, 170);
-  billow(s, gx + r * 0.95, stage.benchY, dust, DUST, r * 0.22, 170);
-  if (big) {
-    vfx.spray('spark', x, y, count(s, jackpot ? 9 : 6), {
-      angle: -Math.PI / 2, spread: Math.PI * 0.9, speed: [300, 600], drag: 3.5, size: 5, life: 0.34,
+  debris(s, gx, gy, Math.round(w.stones * lean), shell, jackpot ? 420 : 320, r * 0.08, r * 0.92, vein, later);
+  if (w.sparks) {
+    vfx.spray('spark', x, y, count(s, w.sparks * lean), {
+      angle: -Math.PI / 2, spread: Math.PI * 0.9, speed: [260, 460], drag: 3.5, size: 4, life: 0.3, delay: later,
       color: jackpot ? '#FFF3B0' : tint,
     });
-    s.cheer();
   }
+  if (big) s.cheer();
 
-  s.shake(finale ? 14 : w.shake);
-  s.punch(x, y, finale ? 0.08 : w.punch);
-  s.hitStop(finale ? 0.25 : w.stop);
-  if (jackpot && !s.inFever) vfx.flash('#FFE9A0', 0.2, 0.16);
+  s.shake(finale ? 12 : w.shake);
+  s.punch(x, y, finale ? 0.05 : w.punch);
+  s.hitStop(stop);
 
+  vfx.lag = later;
   const special = traitImpact(s, e.grade, final, x, y);
+  vfx.lag = 0;
   const mult = streakMult(e.streak);
   let sub = '';
   if (special) sub = special;
@@ -335,23 +318,22 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
   else sub = s.note;
   s.note = '';
   vfx.headline.clear(); // this blow is the news now
-  vfx.verdict.say(e.grade, sub);
+  // the line under the rock makes way for the sum, which comes to the same row
+  const pays = final ? (s.inFever ? 0.24 : BEATS[s.rarity].coins / 1000 - 0.06) : 0.9;
+  vfx.verdict.say(e.grade, sub, s.needleX, Math.min(0.5, pays));
 
   // streak escalation: a burst of fire that climbs to the streak badge
   if (big && STREAK_STEPS.includes(e.streak)) {
     const hot = e.streak >= 10;
     beckon(s, anchors(s).streak, hot ? '#FF5D4D' : EMBER, hot ? 11 : 7);
-    vfx.ring(gx, gy, r * (hot ? 2 : 1.6), EMBER, 0.6, 0.06);
-    hammerSparks(s, hot ? '#FF6B4A' : '#FFB020', hot ? 18 : 12);
     for (let i = 0; i < count(s, hot ? 20 : 12); i++) {
       vfx.emit('flame', gx + rand(-r * 1.4, r * 1.4), stage.benchY + rand(-4, 12), {
-        vy: rand(-260, -90), drag: 1.2, size: rand(r * 0.08, r * 0.17), life: rand(0.5, 0.95), delay: rand(0, 0.15),
+        vy: rand(-260, -90), drag: 1.2, size: rand(r * 0.08, r * 0.17), life: rand(0.5, 0.95), delay: later + rand(0, 0.15),
         color: i % 2 ? '#FF4A1F' : '#FF9A1F',
       });
     }
     if (hot) {
-      vfx.raysAt(gx, gy, r * 2.2, EMBER, 1);
-      confetti(s, gx, gy, 14, -Math.PI / 2, Math.PI, ['#FF5D4D', '#FFB020', '#FFE45C']);
+      confetti(s, gx, gy - r, 10, -Math.PI / 2, Math.PI, ['#FF5D4D', '#FFB020', '#FFE45C']);
     }
   }
 }
@@ -366,12 +348,8 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
   const k = res.isAuto ? 0.35 : res.fever ? 0.6 : res.isMega ? 1.5 : 1;
   const miss = res.grade === 'MISS';
 
-  // everything leaves from the rim: the middle belongs to the crystal
-  // (the shell's own slabs are thrown by fxBreak; this is the grit between them)
-  debris(s, x, y, Math.round(5 * k), shell, 520, r * 0.08, r * 0.95, getTier(res.tier).accent);
-  if (!res.isAuto && !res.fever) kick(s, x, stage.benchY, r, r * 0.55, 300);
-  billow(s, x - r * 1.05, stage.benchY, Math.round(2 * k), DUST, r * 0.24, 220);
-  billow(s, x + r * 1.05, stage.benchY, Math.round(2 * k), DUST, r * 0.24, 220);
+  // (the stones and the pieces of the shell are drawn by fxBreak.ts and geodeRenderer.ts)
+  if (res.isAuto || miss) debris(s, x, y, Math.round(5 * k), shell, 420, r * 0.08, r * 0.95, getTier(res.tier).accent);
   if (res.isAuto) return;
   // a studded rock flings its gems out as it opens
   if (res.traitGems > 0) {
@@ -380,7 +358,7 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
       size: r * 0.11, life: 1, color: GEM_TEAL, color2: '#E6FFFB',
     });
   }
-  s.shake(miss ? 3 : 4);
+  s.shake(miss ? 2 : 3);
   if (miss) return;
 
   const golden = s.last.golden;
@@ -389,11 +367,11 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
   s.punch(x, y, 0.018 + rank * 0.012);
   // the rarer the find, the more the room answers: always behind or around it, never across it
   if (rank >= 2) vfx.flash(color, rank === 3 ? 0.28 : 0.14, 0.3);
-  if (rank) twinkles(s, x, y - r * 0.2, r * 1.5, 2 + rank * 3, color, 0.6);
+  if (rank >= 2) twinkles(s, x, y - r * 0.2, r * 1.5, 2 + rank * 2, color, 0.6);
   if (res.rarity === 'MYTHIC') {
     s.shake(8);
   } else if (res.rarity === 'EPIC') {
-    s.shake(7);
+    s.shake(6);
   }
   if (res.isMega) {
     vfx.raysAt(x, y, r * 2.4, COIN_GOLD, 1.1);
@@ -415,18 +393,18 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
   const coins = Math.max(0, e.coins);
   const gems = Math.max(0, e.gems);
   const auto = e.source === 'crack' && s.last.auto;
-  const nCoins = coins > 0 ? Math.min(18, Math.max(4, Math.round(3 + Math.log10(coins + 1) * 3.4))) : 0;
+  const nCoins = coins > 0 ? Math.min(12, Math.max(6, Math.round(4 + Math.log10(coins + 1) * 1.7))) : 0;
 
   // when the words appear, the coins leave: grade first, reveal second, reward third
   const wait =
     e.source === 'crack' && !auto ? s.last.wait
-      : e.source === 'recut' ? 0.55 : 0;
+      : e.source === 'recut' ? 0.55 : s.opening && e.source === 'goal' ? s.last.wait + 0.25 : 0;
   const found = e.source === 'crack' || e.source === 'sell' || e.source === 'recut';
 
-  // from the foot of the rock, fanned wide, so they never cross the crystal in a lump
+  // out of the crystal, fanned to both sides, and in an arc to the wallet
   let ox = x;
-  let oy = y + r * 0.75;
-  let spread = r * 1.5;
+  let oy = y - r * 0.1;
+  let spread = r * 0.9;
   if (e.source === 'secret') {
     ox = stage.cat.x - 12;
     oy = stage.cat.y - 20;
@@ -436,13 +414,11 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
     ({ x: ox, y: oy } = cartAt());
     spread = 60;
   }
-  // out of a rock they hop on the bench; from the cat or the cart they are drawn straight home
-  const floor = found ? stage.benchY + r * 0.04 : 0;
   if (nCoins) {
-    vfx.fly('coin', auto ? 3 : count(s, nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait, found, floor);
+    vfx.fly('coin', auto ? 3 : count(s, nCoins), ox, oy, layout.coinTarget.x, layout.coinTarget.y, spread, wait, found);
   }
   if (gems) {
-    vfx.fly('gem', Math.min(gems, count(s, 8)), ox, oy, layout.gemTarget.x, layout.gemTarget.y, spread * 0.8, wait, found, floor);
+    vfx.fly('gem', Math.min(gems, count(s, 8)), ox, oy, layout.gemTarget.x, layout.gemTarget.y, spread * 0.8, wait, found);
   }
 
   if (auto) {

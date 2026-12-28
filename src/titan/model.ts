@@ -3,11 +3,14 @@
  * engine hands over what a crack changed and pays the rewards; the fight itself is in fight.ts.
  */
 import type { Reward } from '../shared/types';
-import { RANK_COIN_PERCENT, rankPrize, RANKS, SPOT_COUNT, TITAN_WAKE, titanFor, TITANS } from './data';
+import {
+  type Phase, RANK_COIN_PERCENT, rankPrize, RANKS, SPOT_COUNT, STAR_FLAMES, STAR_GEMS, TITAN_WAKE, titanFor, TITANS,
+} from './data';
+import { createDuel, type DuelResult } from './duel';
 import { createFight } from './fight';
-import { titanCode } from './save';
+import { lossAt, type StarKind, starBit, titanCode } from './save';
 import type {
-  FightResult, TitanController, TitanDef, TitanEntry, TitanFight, TitanMedal, TitanRank, TitanSave,
+  DuelPaid, FightResult, TitanController, TitanDef, TitanDuel, TitanEntry, TitanFight, TitanMedal, TitanRank, TitanSave,
 } from './types';
 
 export interface TitanDeps {
@@ -32,7 +35,8 @@ export interface TitanModel extends TitanController {
 }
 
 export function createTitans(deps: TitanDeps): TitanModel {
-  let current: TitanFight | null = null;
+  let current: TitanFight | TitanDuel | null = null;
+  const reached = new Map<number, Phase>(); // how far the last lost duel got, by lossAt()
   let cracked = false; // since the game was loaded
 
   const beaten = (tier: number): TitanMedal => (deps.data().medals[tier - 1] ?? 0) as TitanMedal;
@@ -62,6 +66,9 @@ export function createTitans(deps: TitanDeps): TitanModel {
     const rank = beaten(tier);
     const next = nextRank(tier);
     const at = fights(tier);
+    const { losses } = save;
+    const lost = (stage: TitanRank): number => losses[lossAt(tier, stage)] ?? 0;
+    const on = (stage: TitanRank): Phase => reached.get(lossAt(tier, stage)) ?? 0;
     return {
       tier, def,
       state: tier > deps.unlockedTier() ? 'hidden' : at ? 'awake' : 'asleep',
@@ -71,19 +78,67 @@ export function createTitans(deps: TitanDeps): TitanModel {
       best: save.best[tier - 1] ?? 0,
       attempts: save.attempts[tier - 1] ?? 0,
       trophy: rank === 3,
+      stars: save.stars[tier - 1] ?? 0,
+      losses: [lost(1), lost(2), lost(3)],
+      goOn: [on(1), on(2), on(3)],
     };
   }
 
+  /** The save may have been wiped or replaced under the fight. */
+  const stands = (tier: number, rank: TitanRank): boolean =>
+    tier <= deps.unlockedTier() && missing(tier, rank) === 0 && beaten(tier) >= rank - 1;
+
   function settle(tier: number, result: FightResult): void {
     const { won, rank, score } = result;
-    // The save may have been wiped or replaced under the fight.
-    if (tier > deps.unlockedTier() || missing(tier, rank) > 0 || beaten(tier) < rank - 1) return;
+    if (!stands(tier, rank)) return;
     const save = deps.data();
     const i = tier - 1;
     const newMedal = won && rank > beaten(tier);
     if (newMedal) save.medals[i] = rank;
     save.best[i] = Math.max(save.best[i] ?? 0, score);
     deps.finish(tier, result, newMedal, newMedal ? rankPrize(tier, rank).rewards : []);
+  }
+
+  function settleDuel(tier: number, r: DuelResult): DuelPaid | null {
+    const { won, stage, counts } = r;
+    if (!stands(tier, stage)) return null;
+    const save = deps.data();
+    const i = tier - 1;
+    const n = lossAt(tier, stage);
+    const wins = won && counts;
+    const newMedal = wins && stage > beaten(tier);
+    const newStars: StarKind[] = [];
+    if (wins) {
+      const earned: StarKind[] = ['win'];
+      if (r.flames >= STAR_FLAMES) earned.push('flames');
+      if (r.clean) earned.push('clean');
+      for (const kind of earned) {
+        const bit = starBit(stage, kind);
+        if ((save.stars[i] ?? 0) & bit) continue;
+        save.stars[i] = (save.stars[i] ?? 0) | bit;
+        newStars.push(kind);
+      }
+      save.losses[n] = 0;
+      save.best[i] = Math.max(save.best[i] ?? 0, r.score);
+      reached.delete(n);
+    } else if (!won) {
+      save.losses[n] = Math.min(99, (save.losses[n] ?? 0) + 1);
+      reached.set(n, r.reached);
+    }
+    if (newMedal) save.medals[i] = stage;
+    const rewards = newMedal ? rankPrize(tier, stage).rewards : [];
+    if (newStars.length > 0) {
+      // One chip for all gems: the prize of stage 2 and the stars together.
+      const amount = newStars.length * STAR_GEMS;
+      const gems = rewards.find((x) => x.kind === 'gems');
+      if (gems) gems.amount += amount;
+      else rewards.push({ kind: 'gems', amount });
+    }
+    deps.finish(tier, {
+      won, rank: stage, medal: wins ? stage : 0, score: r.score, perfect: r.perfect, good: r.good, glance: 0,
+      miss: r.hurt, fooled: r.fooled,
+    }, newMedal, rewards);
+    return { newMedal, newStars, rewards };
   }
 
   /** True the first time only. */
@@ -143,6 +198,52 @@ export function createTitans(deps: TitanDeps): TitanModel {
           if (hit) follow();
           return hit;
         },
+      };
+      current = mine;
+      return mine;
+    },
+    beginDuel(tier, options = {}) {
+      const at = titanFor(tier) ? fights(tier) : null;
+      const stage = options.stage ?? at;
+      if (!at || !stage || !stands(tier, stage)) return null;
+      const { attempts } = deps.data();
+      const go = reached.get(lossAt(tier, stage)) ?? 0;
+      const from = Math.min(options.from ?? 0, go) as Phase;
+      const duel = createDuel({
+        tier, stage, attempt: attempts[tier - 1] ?? 0, from, slower: options.slower, spots: options.spots,
+      });
+      const view = duel.view();
+      let counted = false;
+      let paid: DuelPaid | null = null;
+      const follow = (): void => {
+        // Leaving during the entrance is no attempt.
+        if (!counted && view.act !== 'enter') {
+          counted = true;
+          const { attempts: tries } = deps.data();
+          tries[tier - 1] = (tries[tier - 1] ?? 0) + 1;
+          announce(tier, stage);
+        }
+        if (!view.done) return;
+        current = null;
+        paid = settleDuel(tier, view.done);
+      };
+      const mine: TitanDuel = {
+        view: duel.view,
+        paid: () => paid,
+        update(dt) {
+          if (current !== mine) return;
+          duel.update(dt);
+          follow();
+        },
+        press: (when, target) => answer(() => duel.press(when, target)),
+        release: (when) => answer(() => duel.release(when)),
+        swipe: (dir, when) => answer(() => duel.swipe(dir, when)),
+      };
+      const answer = <T>(go: () => T | null): T | null => {
+        if (current !== mine) return null;
+        const word = go();
+        if (view.done) follow();
+        return word;
       };
       current = mine;
       return mine;

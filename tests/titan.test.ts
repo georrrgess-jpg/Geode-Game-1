@@ -8,8 +8,9 @@ import {
 } from '../src/titan/data';
 import { createFight, gradeFor, spotOrder } from '../src/titan/fight';
 import { titanText } from '../src/titan/model';
-import { defaultTitan, sanitizeTitan } from '../src/titan/save';
+import { defaultTitan, lossAt, mergeTitan, sanitizeTitan, starBit } from '../src/titan/save';
 import type { FightResult, FightView, SpotView, TitanFight, TitanRank, TitanSave } from '../src/titan/types';
+import { exact, playDuel } from './duelBots';
 import { crack, type Harness, setup } from './harness';
 
 const TIERS = TITANS.map((t) => t.tier);
@@ -501,6 +502,101 @@ describe('the save', () => {
     expect(titan.attempts).toEqual(Array(MAX_TIER).fill(0));
     expect(titan.woken).toEqual([11, 83]);
     for (const junk of [null, 7, 'x', []]) expect(sanitizeTitan(junk)).toEqual(defaultTitan());
+  });
+});
+
+describe('a duel over a save', () => {
+  const duel = (h: Harness, tier = 1, options = {}) => h.engine.titan.beginDuel(tier, options)!;
+
+  it('pays the medal and its stars once', () => {
+    const h = setup(save([300]));
+    const { gems } = h.engine.state();
+    const d = duel(h);
+    expect(d.view()).toMatchObject({ tier: 1, stage: 1 });
+    expect(d.paid()).toBeNull();
+    playDuel(d, exact, 1 / 60);
+    expect(d.paid()).toMatchObject({ newMedal: true, newStars: ['win', 'flames', 'clean'] });
+    expect(entry(h)).toMatchObject({ rank: 1, attempts: 1, fights: 2, stars: 0b111 });
+    expect(h.engine.state().gems).toBe(gems + 30);
+    expect(h.of('titan-result').at(-1)).toMatchObject({ tier: 1, rank: 1, won: true, medal: 1, newMedal: true });
+
+    const again = duel(h, 1, { stage: 1 });
+    playDuel(again, exact, 1 / 60);
+    expect(again.paid()).toEqual({ newMedal: false, newStars: [], rewards: [] });
+    expect(h.engine.state().gems).toBe(gems + 30);
+
+    // stage 2 pays gems of its own: one sum
+    const second = duel(h);
+    playDuel(second, exact, 1 / 60);
+    expect(second.paid()!.rewards).toEqual([{ kind: 'gems', amount: 80 }]);
+    h.reload();
+    expect(entry(h)).toMatchObject({ rank: 2, attempts: 3, stars: 0b111_111 });
+  });
+
+  it('counts losses, goes on from the phase reached, and pays only a duel from the start', () => {
+    const h = setup(save([300]));
+    playDuel(duel(h), null, 1 / 60);
+    playDuel(duel(h), null, 1 / 60);
+    expect(entry(h)).toMatchObject({ losses: [2, 0, 0], goOn: [0, 0, 0], attempts: 2, rank: 0 });
+    // answers well until the second phase, then puts the phone down
+    const d = duel(h);
+    const stop = new Error('phase 2');
+    expect(() => playDuel(d, exact, 1 / 60, 400, (v) => { if (v.phase === 1) throw stop; })).toThrow(stop);
+    playDuel(d, null, 1 / 60);
+    expect(entry(h)).toMatchObject({ losses: [3, 0, 0], goOn: [1, 0, 0] });
+    const on = duel(h, 1, { from: 2 }); // nobody may skip ahead
+    expect(on.view().phase).toBe(1);
+    playDuel(on, exact, 1 / 60);
+    expect(on.view().done).toMatchObject({ won: true, counts: false });
+    expect(on.paid()).toEqual({ newMedal: false, newStars: [], rewards: [] });
+    expect(entry(h)).toMatchObject({ rank: 0, stars: 0, losses: [3, 0, 0] });
+    playDuel(duel(h, 1, { slower: true }), exact, 1 / 60);
+    expect(entry(h)).toMatchObject({ rank: 1, losses: [0, 0, 0], goOn: [0, 0, 0], stars: 0b111 });
+  });
+
+  it('lets nobody fight a stage that sleeps, and only the last one begun pays', () => {
+    const h = setup(save([30]));
+    expect(h.engine.titan.beginDuel(1, { stage: 2 })).toBeNull();
+    expect(h.engine.titan.beginDuel(2)).toBeNull();
+    expect(h.engine.titan.beginDuel(9)).toBeNull();
+    const left = duel(h);
+    left.update(0.05);
+    expect(entry(h).attempts).toBe(0); // left during the entrance
+    const d = duel(h);
+    const { time } = left.view();
+    left.update(1);
+    expect(left.view().time).toBe(time);
+    expect(left.press(0)).toBeNull();
+    h.engine.resetSave();
+    playDuel(d, exact, 1 / 60);
+    expect(d.paid()).toBeNull();
+    expect(h.of('titan-result')).toHaveLength(0);
+  });
+});
+
+describe('two copies of one save', () => {
+  it('join to the higher numbers and every star', () => {
+    const a = { ...defaultTitan(), medals: [2, 0], best: [40, 9], stars: [starBit(1, 'win')], woken: [11] };
+    const b = { ...defaultTitan(), medals: [1, 3], best: [60, 1], stars: [starBit(1, 'clean')], woken: [11, 23] };
+    a.losses[lossAt(1, 3)] = 1;
+    b.losses[lossAt(1, 3)] = 4;
+    b.losses[lossAt(1, 2)] = 5; // b still loses at the stage a has beaten
+    const m = mergeTitan(sanitizeTitan(a), sanitizeTitan(b));
+    expect(m.medals.slice(0, 2)).toEqual([2, 3]);
+    expect(m.best.slice(0, 2)).toEqual([60, 9]);
+    expect(m.stars[0]).toBe(starBit(1, 'win') | starBit(1, 'clean'));
+    expect(m.woken).toEqual([11, 23]);
+    expect(m.losses.slice(0, 3)).toEqual([0, 0, 4]);
+    expect(sanitizeTitan(m)).toEqual(m);
+    expect(mergeTitan(a, a)).toMatchObject({ medals: a.medals, best: a.best });
+  });
+
+  it('from before the stars keep their medals and start with none', () => {
+    const old = { medals: [3, 1], best: [61, 20], attempts: [9, 2], woken: [11, 12, 13] };
+    expect(sanitizeTitan(old)).toMatchObject({ woken: [11, 12, 13] });
+    expect(sanitizeTitan(old).medals.slice(0, 3)).toEqual([3, 1, 0]);
+    expect(new Set(sanitizeTitan(old).stars)).toEqual(new Set([0]));
+    expect(sanitizeTitan({ stars: [9999, -1], losses: 'x' }).stars.slice(0, 2)).toEqual([511, 0]);
   });
 });
 

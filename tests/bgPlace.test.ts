@@ -7,13 +7,13 @@ import type { Layout } from '../src/shared/types';
 
 /** The shell at each supported size, with the heights the header and the dock take there. */
 const SHELLS: Array<[name: string, w: number, h: number, top: number, bottom: number]> = [
-  ['320x568', 320, 568, 107, 250],
-  ['375x667', 375, 667, 110, 288],
-  ['390x745', 390, 745, 117, 327],
-  ['390x844', 390, 844, 119, 345],
-  ['430x932', 430, 932, 119, 345],
+  ['320x568', 320, 568, 131, 229],
+  ['375x667', 375, 667, 137, 275],
+  ['390x745', 390, 745, 140, 304],
+  ['390x844', 390, 844, 140, 336],
+  ['430x932', 430, 932, 140, 336],
   ['844x390', 800, 390, 54, 109],
-  ['1280x800', 423, 752, 117, 327],
+  ['1280x800', 423, 752, 140, 304],
 ];
 
 const at = (width: number, height: number, safeTop: number, safeBottom: number) => {

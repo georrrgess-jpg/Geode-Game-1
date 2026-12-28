@@ -506,7 +506,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         `trait-${t}`, () => ready && v.geode.trait === t && v.geode.hitsDone === 0 && v.time - v.geode.spawnedAt > 0.7,
       ]),
       ['pattern', () => calm && moved(v) && v.time - v.geode.spawnedAt > 0.7],
-      ['buddy', () => ready && s.chiselLevel > 0],
+      ['buddy', () => ready && s.chiselLevel > 0 && s.buddies.lead !== null],
       ['chest', () => ready && s.chestsReady > 0],
       ['goal', () => calm && engine.goals().some((g) => g.done)],
       ['road', () => calm && engine.levelRoad().claimable.length > 0],
@@ -613,7 +613,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     const costs = engine.costs();
     const out: Array<[string, string]> = [];
     if (s.chestsReady > 0) out.push(['chest-btn', 'Open your chest!']);
-    if (engine.goals().some((g) => g.done)) out.push(['goal-pill', 'Claim your prize!']);
+    // after the lesson goals pay by themselves
+    if (s.tutorial < TUTORIAL_DONE && engine.goals().some((g) => g.done)) out.push(['goal-pill', 'Claim your prize!']);
     if (engine.levelRoad().claimable.length > 0) out.push(['artisan', 'Level reward!']);
     if (costs.nextTier !== null && s.coins >= costs.nextTier) out.push(['nav-map', 'New place!']);
     if (engine.skills().points > 0) out.push(['nav-skills', 'Skill point!']);

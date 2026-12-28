@@ -1,0 +1,3 @@
+wire: call settleEggs(save, ctx) after every load; warmEggs + leadRock once per opened rock; layFirstEgg for Pip; layEgg({kind:'place',from:'shelf-3'|'chapter-3'|'titan-5'|'road-42'}); road 55 = {kind:'workshop',epic:true,from:'road-55'}. `from` pays each deed once, also across devices.
+wire: old saves that have prestiged have Buddy level 0: call sanitiseBuddies(raw.buddies, raw.totalShards > 0 ? 20 : chiselLevel) so nobody loses a friend.
+wire: ctx.available = castIds() plus the five old ids. Forging and chapters: SaveState needs `forge: ForgeSave` and `chapters: ChapterSave` under exactly those names.

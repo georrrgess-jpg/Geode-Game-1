@@ -71,6 +71,13 @@ export const TITAN_FIST = 'titanfist';
 /** Coins of a first win at each Titan's place, in plain cracks there: about six minutes of pay as the place opens. */
 export const FIRST_WIN_CRACKS = [300, 600, 700, 1800, 2000, 2000, 3200, 4700] as const;
 
+/** Gems for each star of a duel, the first time it is won. */
+export const STAR_GEMS = 10;
+/** Flames left at the end that make the second star. */
+export const STAR_FLAMES = 3;
+/** Losses in a row at a stage from which slower blows are offered. */
+export const SLOWER_AFTER = 2;
+
 export interface RankPrize {
   rewards: Reward[];
   /** Added to all coins for good: 0.05 or nothing. */

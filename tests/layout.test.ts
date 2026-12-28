@@ -3,7 +3,7 @@ import {
   ANTICIPATION, headPoint, poseLength, RECOIL_TIME, recoilPose, STREAK_FOOT, swingKeys, swingPose, type Grip,
 } from '../src/render/hammerSwing';
 import {
-  BANNER_TOP, computeStage, CROWN, isShortWide, PEAK, PLATE_FOOT, PLATE_RIM, PLATE_TOP, SIDE_WIDTH, type Stage,
+  computeStage, isShortWide, KEY_TAIL, PEAK, PLATE_FOOT, PLATE_RIM, PLATE_TOP, stageRects, type Box as Rect, type Stage,
 } from '../src/shared/layout';
 import { SKINS } from '../src/vault/catalog';
 import { setWornSkin } from '../src/vault/skinArt';
@@ -12,13 +12,13 @@ interface Box { x0: number; y0: number; x1: number; y1: number }
 
 /** Shell size and the header and dock heights the HUD reports there, measured in the browser. */
 const SCREENS: Record<string, [w: number, h: number, top: number, bottom: number]> = {
-  '320x568': [320, 568, 107, 250],
-  '375x667': [375, 667, 110, 288],
-  '390x745': [390, 745, 117, 327],
-  '390x844': [390, 844, 119, 345],
-  '430x932': [430, 932, 119, 345],
+  '320x568': [320, 568, 131, 229],
+  '375x667': [375, 667, 137, 275],
+  '390x745': [390, 745, 140, 304],
+  '390x844': [390, 844, 140, 336],
+  '430x932': [430, 932, 140, 336],
   '844x390': [800, 390, 54, 109],
-  '1280x800': [423, 752, 117, 327],
+  '1280x800': [423, 752, 140, 304],
 };
 
 const stageOf = (name: string): Stage => {
@@ -34,12 +34,13 @@ const wideOf = (s: Stage): boolean => isShortWide(s.w, s.y + s.h);
 const plateOf = (s: Stage): Box => {
   const wide = wideOf(s);
   const y0 = s.y + PLATE_TOP - PLATE_RIM;
-  return wide ? { x0: 72, y0, x1: 252, y1: s.y + PLATE_FOOT } : { x0: 67, y0, x1: s.w - 67, y1: s.y + PLATE_FOOT };
+  return wide ? { x0: 72, y0, x1: 260, y1: s.y + PLATE_FOOT } : { x0: s.w / 2 - 94, y0, x1: s.w / 2 + 94, y1: s.y + PLATE_FOOT };
 };
-const chest = (s: Stage): Box => ({ x0: 0, y0: s.y, x1: SIDE_WIDTH, y1: s.y + BANNER_TOP + 62 });
-const vault = (s: Stage): Box => ({ x0: s.w - SIDE_WIDTH, y0: s.y, x1: s.w, y1: s.y + BANNER_TOP + 70 });
-/** The streak badge below the vault button, 24 px high and 5 px of rim all round, the same at every size. */
-const badge = (s: Stage): Box => ({ x0: s.w - 69, y0: s.y + 79, x1: s.w, y1: s.y + 113 });
+const of = (r: Rect): Box => ({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h });
+const chest = (s: Stage): Box => of(s.side.chest);
+/** The vault's dish with the key count below it. */
+const vault = (s: Stage): Box => of({ ...s.side.vault, h: s.side.vault.h + KEY_TAIL });
+const badge = (s: Stage): Box => of(s.side.streak);
 
 const hits = (a: Box, b: Box): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 const inside = (x: number, y: number, b: Box): boolean => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
@@ -71,13 +72,34 @@ function seen(s: Stage, g: Grip, length: number): number {
 const names = Object.keys(SCREENS);
 
 describe('the stage at every size', () => {
-  it.each(names)('%s: the crown clears the place plate, and the tallest one the header', (name) => {
+  it.each(names)('%s: a plain rock clears the ribbon, and the tallest crown the header', (name) => {
     const s = stageOf(name);
     const { x, y, r } = s.geode;
-    const crown: Box = { x0: x - r * 0.7, y0: y - CROWN * r, x1: x + r * 0.7, y1: y };
-    expect(hits(crown, plateOf(s))).toBe(false);
-    // (the plate is away by then) at least 4 px of air under the header
+    // (the ribbon is away for every rock with a crown)
+    expect(hits({ x0: x - r, y0: y - r * 0.9, x1: x + r, y1: y }, plateOf(s))).toBe(false);
     expect(y - PEAK * r).toBeGreaterThanOrEqual(s.y + 4 - 0.01);
+  });
+
+  it.each(names)('%s: nothing at rest lies on the rock or on anything else', (name) => {
+    const s = stageOf(name);
+    const rects = Object.entries(stageRects(s)).filter(([n]) => n !== 'rock');
+    for (const [n, box] of rects) {
+      const b = of(box);
+      expect(b.x0 >= 0 && b.x1 <= s.w && b.y0 >= s.y && b.y1 <= s.y + s.h, `${n} is on the stage`).toBe(true);
+      for (const [other, box2] of rects) if (other > n) expect(hits(b, of(box2)), `${n} on ${other}`).toBe(false);
+      // the rock is round: measured at the corner nearest to it
+      const { x, y, r } = s.geode;
+      const nx = Math.max(b.x0, Math.min(x, b.x1));
+      const ny = Math.max(b.y0, Math.min(y, b.y1));
+      expect(((nx - x) / r) ** 2 + ((ny - y) / (r * 0.92)) ** 2, `${n} on the rock`).toBeGreaterThan(n === 'hammer' ? 0.86 : 0.98);
+    }
+  });
+
+  it('gives the rock its place on the phone the game is made for', () => {
+    const { geode, y } = stageOf('390x745');
+    expect(geode.r).toBeCloseTo(96, 0);
+    // (266 on the drawing, whose stage began at 118)
+    expect(Math.abs(geode.y - y - 148)).toBeLessThan(4);
   });
 
   it.each(names)('%s: the meter, the rock and the buddies keep apart', (name) => {
@@ -134,9 +156,9 @@ describe('the hammer stays in the picture', () => {
     expect(keys.rest.y + keys.restLength * 0.2).toBeLessThan(s.bar.y);
   });
 
-  it('knows where the streak badge ends', () => {
+  it('knows where the column over the hammer ends', () => {
     const s = stageOf('390x745');
-    expect(s.y + STREAK_FOOT).toBe(badge(s).y1);
+    expect(Math.abs(s.y + STREAK_FOOT - vault(s).y1)).toBeLessThan(6);
   });
 
   it('strikes at the impact point, and a skin put on later is noticed at the next frame', () => {

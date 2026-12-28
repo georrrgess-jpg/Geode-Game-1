@@ -14,7 +14,7 @@ import {
 } from './fxSprites';
 import { GradeWord } from './fxGrade';
 import {
-  drawForce, drawKick, drawStone, drawTail, drawWave, kickSprite, STONE_KINDS, stoneKind, stoneRow,
+  drawStone, drawTail, drawWave, STONE_KINDS, stoneKind, stoneRow,
 } from './fxImpact';
 import { Label } from './label';
 import { PayWord } from './fxPay';
@@ -31,9 +31,7 @@ export type ParticleKind =
   | 'chip' | 'shard' | 'spark' | 'twinkle' | 'burst' | 'ring' | 'dust' | 'mote'
   | 'confetti' | 'clover' | 'gear' | 'heart' | 'rain' | 'star5' | 'wisp'
   /** v4: heavy debris that bounces, billowing dust, a ground shock, a lens glint, a light blade, a flame. */
-  | 'rock' | 'puff' | 'shock' | 'flare' | 'shaft' | 'flame'
-  /** v7: dust rolling along the bench, lines of force around the blow. */
-  | 'kick' | 'force';
+  | 'rock' | 'puff' | 'shock' | 'flare' | 'shaft' | 'flame';
 
 export interface ParticleOpts {
   vx?: number;
@@ -126,6 +124,9 @@ function flight(from: number, mid: number, to: number, u: number): number {
   return lerp(lerp(from, mid, t), lerp(mid, to, t), t);
 }
 
+/** Solid bits that would look cut off at the header's edge. */
+const DEBRIS: ReadonlySet<ParticleKind> = new Set<ParticleKind>(['chip', 'rock', 'shard', 'confetti', 'spark', 'star5']);
+
 export class Vfx {
   private readonly parts: Particle[] = Array.from({ length: PARTICLE_POOL }, () => ({
     on: false, kind: 'chip' as ParticleKind, x: 0, y: 0, age: 0, vx: 0, vy: 0, g: 0, drag: 0, rot: 0, vr: 0,
@@ -155,6 +156,12 @@ export class Vfx {
   readonly pay = new PayWord();
   /** Set by the renderer while a great find's words have the top of the stage. */
   words = false;
+  /** Everything thrown now waits this much longer (s). */
+  lag = 0;
+  /** Where the header ends: what flies near it grows faint, so nothing is cut off (px). */
+  ceiling = -999;
+  /** A ring that grows larger than this is drawn behind the rock (px). */
+  wide = 999;
   private cursor = 0;
   private time = 0;
   private flashColor = '#FFFFFF';
@@ -179,7 +186,7 @@ export class Vfx {
 
   /** A word or a ribbon is in the news band right now. */
   get newsUp(): boolean {
-    return !this.hushed && (this.words || this.headline.text !== null || this.banner.text !== null);
+    return !this.hushed && (this.words || this.verdict.up || this.headline.text !== null || this.banner.text !== null);
   }
 
   count(): number {
@@ -207,7 +214,7 @@ export class Vfx {
     slot.kind = kind;
     slot.x = x;
     slot.y = y;
-    slot.delay = o.delay ?? 0;
+    slot.delay = (o.delay ?? 0) + this.lag;
     slot.age = -slot.delay;
     slot.vx = o.vx ?? 0;
     slot.vy = o.vy ?? 0;
@@ -317,12 +324,11 @@ export class Vfx {
   }
 
   /**
-   * Throw n coins or gems out of (x, y) all at once; they hop on the bench at `floor` and then stream
-   * into the HUD one after another. A brisk payout is home before the next rock is.
+   * Send n coins or gems out of (x, y), one after another, in an arc to the wallet. A brisk payout is home
+   * before the next rock is.
    */
   fly(
     kind: 'coin' | 'gem', n: number, x: number, y: number, tx: number, ty: number, spread: number, delay = 0, brisk = false,
-    floor = 0,
   ): void {
     let launched = 0;
     const apart = brisk ? Math.min(0.026, 0.22 / n) : 0.042;
@@ -332,18 +338,16 @@ export class Vfx {
       if (c.on) continue;
       // fanned evenly to both sides; every other one is thrown high, the rest low enough to hop
       const side = (launched % 2 ? 1 : -1) * (0.4 + 0.6 * (((launched * 0.618) % 1) * 0.8 + rand(0, 0.2)));
-      const high = launched % 3 !== 0;
       c.on = true;
       c.gem = kind === 'gem';
       c.x = x + side * spread * 0.4; // from beside the crystal, never through it
       c.y = y;
       c.vx = side * spread * 2.5 * push;
-      c.vy = -(high ? rand(430, 620) : rand(230, 330)) * push;
-      c.floor = floor;
+      c.vy = -rand(260, 400) * push;
       c.tx = tx;
       c.ty = ty;
-      c.age = -delay;
-      c.loose = (brisk ? 0.24 : 0.34) + launched * apart;
+      c.age = -delay - launched * apart;
+      c.loose = 0.16;
       c.dur = c.loose + (brisk ? rand(0.25, 0.29) : rand(0.36, 0.44));
       c.size = 23;
       c.spin = rand(0, 3);
@@ -408,11 +412,6 @@ export class Vfx {
         c.vy += COIN_FALL * step;
         c.x += c.vx * step;
         c.y += c.vy * step;
-        if (c.floor > 0 && c.vy > 0 && c.y >= c.floor) {
-          c.y = c.floor;
-          c.vy *= -0.52;
-          c.vx *= 0.7;
-        }
         // it keeps its swing as the pull takes over
         c.hx = c.x;
         c.hy = c.y;
@@ -431,11 +430,13 @@ export class Vfx {
       t.age += dt;
       if (t.age >= 0.95) t.on = false;
     }
-    if (!this.hushed) this.headline.update(real);
+    // one word at a time: news waits while the blow or the find is being named
+    const taken = this.words || this.verdict.up;
+    if (!this.hushed && !taken) this.headline.update(real);
     this.verdict.update(real);
     this.pay.update(dt); // in step with its coins
     // ribbons take turns with the grade words for the one band at the top
-    if (!this.words && !this.hushed) this.banner.update(real, !this.holdBanner && !this.headline.busy);
+    if (!taken && !this.hushed) this.banner.update(real, !this.holdBanner && !this.headline.busy);
     for (const r of this.rays) {
       if (!r.on) continue;
       r.age += dt;
@@ -443,8 +444,14 @@ export class Vfx {
     }
   }
 
-  /** Light rays that sit behind the geode. */
+  private behind(p: Particle): boolean {
+    return p.kind === 'ring' && p.size > this.wide;
+  }
+
+  /** Light rays and wide rings that sit behind the geode. */
   drawRays(ctx: Ctx): void {
+    for (const p of this.parts) if (p.on && p.age >= 0 && this.behind(p)) this.drawOne(ctx, p);
+    ctx.globalAlpha = 1;
     for (const r of this.rays) {
       if (!r.on) continue;
       const p = r.age / r.life;
@@ -467,7 +474,7 @@ export class Vfx {
     ctx.lineCap = 'round';
     this.drawShadows(ctx);
     for (const p of this.parts) {
-      if (p.on && p.age >= 0) this.drawOne(ctx, p);
+      if (p.on && p.age >= 0 && !this.behind(p)) this.drawOne(ctx, p);
     }
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -496,7 +503,6 @@ export class Vfx {
       // which of the stones a piece shows follows from its random size
       if (p.kind === 'chip' || p.kind === 'rock') for (let v = 0; v < STONE_KINDS; v++) stoneRow(p.color, v);
       if (p.kind === 'rock') puffSprite('#F1DDBB');
-      if (p.kind === 'kick') kickSprite(p.color);
       p.age = p.life * 0.3;
       this.drawOne(ctx, p);
     }
@@ -507,6 +513,11 @@ export class Vfx {
     const fade = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
     const s = p.size;
     ctx.globalAlpha = clamp(fade, 0, 1);
+    if (DEBRIS.has(p.kind)) {
+      const veil = clamp((p.y - s - this.ceiling) / 24, 0, 1);
+      if (veil <= 0) return;
+      ctx.globalAlpha *= veil;
+    }
     switch (p.kind) {
       case 'chip':
       case 'rock': {
@@ -514,12 +525,6 @@ export class Vfx {
         drawStone(ctx, p.color, stoneKind(p.size, p.life), p.rot, p.x, p.y, s * (p.kind === 'rock' ? 1.3 : 1.2));
         break;
       }
-      case 'kick':
-        drawKick(ctx, p.color, p.x, p.y, s, p.vx < 0 ? -1 : 1, k);
-        break;
-      case 'force':
-        drawForce(ctx, p.x, p.y, s, k, p.rot, p.color);
-        break;
       case 'puff': {
         const r = s * (0.55 + 0.95 * easeOutCubic(k));
         ctx.globalAlpha = (1 - k) * (1 - k) * 0.9;
@@ -746,12 +751,6 @@ export class Vfx {
         y = flight(c.hy, c.my, c.ty, home);
         const back = Math.max(0, home - 0.17);
         drawTail(ctx, c.gem, flight(c.hx, c.mx, c.tx, back), flight(c.hy, c.my, c.ty, back), x, y, size * 0.95, Math.min(1, home * 4));
-      } else if (c.floor > 0) {
-        const near = 1 - (c.floor - y) / SHADOW_REACH;
-        if (near > 0.05) {
-          ctx.globalAlpha = 0.6 * near * near;
-          ctx.drawImage(glowSprite(SHADE), x - size * 0.75, c.floor + size * 0.34, size * 1.5, size * 0.36);
-        }
       }
       ctx.globalAlpha = 1;
       const flip = c.gem ? 1 : Math.abs(Math.cos(c.age * 13 + c.spin)) * 0.72 + 0.28;

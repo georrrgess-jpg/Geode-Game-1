@@ -1,169 +1,101 @@
 /**
- * The word on a blow. Its letters fall one after another, each landing with a squash; a Jackpot has
- * turning rays behind it. Letters, outlines and rays are painted once ahead of time and only moved.
+ * The word on a blow. It pops up in the band of news over the rock and is gone again before the crystal
+ * comes, so nothing ever stands in front of the stone. A Good has no word, only a tick at the needle.
  */
 import { displayFont, INK } from '../shared/theme';
 import type { Stage } from '../shared/layout';
 import type { HitGrade } from '../shared/types';
-import { clamp, easeInOut, easeOutBack, easeOutCubic, TAU, withAlpha, type Ctx } from './fxMath';
-import { wordSize } from './fxShowcase';
+import { clamp, easeOutBack, easeOutCubic, type Ctx } from './fxMath';
 import { makeCanvas, remember } from './geodeUtil';
 import { Label } from './label';
 
 interface Look {
   text: string;
-  /** Against the size of GOOD. */
-  scale: number;
-  fill: readonly [string, string, string];
-  /** Seconds between one letter and the next. */
-  apart: number;
-  life: number;
-  lean: number;
-}
-
-const LOOKS: Record<HitGrade, Look> = {
-  MISS: { text: 'MISS', scale: 0.95, fill: ['#FFB095', '#FF7A55', '#D23A22'], apart: 0, life: 0.45, lean: 0.05 },
-  GOOD: { text: 'GOOD', scale: 1.08, fill: ['#FFF09A', '#FFD23C', '#F08C10'], apart: 0, life: 0.45, lean: -0.05 },
-  PERFECT: { text: 'PERFECT!', scale: 1.7, fill: ['#C8FFD8', '#3FF08C', '#0AA04C'], apart: 0.013, life: 0.5, lean: -0.06 },
-  JACKPOT: { text: 'JACKPOT!', scale: 2.1, fill: ['#FFF7A0', '#FFB62A', '#F2500C'], apart: 0.018, life: 0.58, lean: -0.075 },
-};
-const ORDER: readonly HitGrade[] = ['GOOD', 'PERFECT', 'JACKPOT', 'MISS'];
-/** How long one letter falls. */
-const FALL = 0.075;
-const OUTLINE = 5;
-const RAYS = 288;
-
-interface Letters {
-  /** Two rows: every letter's dark block above, its bright face below. */
-  img: HTMLCanvasElement;
-  dpr: number;
+  /** Height of the letters, CSS px. */
   size: number;
-  high: number;
-  /** Each letter: where it is cut from, how wide its cut is, and where its middle stands in the word. */
-  cut: number[];
-  wide: number[];
-  at: number[];
+  fill: readonly [string, string, string];
 }
 
-const words = new Map<string, Letters>();
-let sun: HTMLCanvasElement | null = null;
+const LOOKS: Record<Exclude<HitGrade, 'GOOD'>, Look> = {
+  MISS: { text: 'MISS', size: 24, fill: ['#FFB095', '#FF7A55', '#D23A22'] },
+  PERFECT: { text: 'PERFECT', size: 30, fill: ['#C8FFD8', '#3FF08C', '#0AA04C'] },
+  JACKPOT: { text: 'JACKPOT', size: 34, fill: ['#FFF7A0', '#FFB62A', '#F2500C'] },
+};
+const ORDER = ['PERFECT', 'JACKPOT', 'MISS'] as const;
+const OUTLINE = 4.5;
+/** It pops in this fast, and is gone this long after the blow. */
+const POP = 0.08;
+const LIFE = 0.38;
+const FADE = 0.1;
+/** No word is ever wider than this. */
+const WIDEST = 200;
 
-/** Room for the word between the buttons down both sides. */
-const roomFor = (stage: Stage): number => stage.w - 132;
+const words = new Map<string, HTMLCanvasElement>();
 
-function lettersOf(grade: HitGrade, stage: Stage, dpr: number): Letters {
-  const look = LOOKS[grade];
-  const base = wordSize(stage) * look.scale;
-  const key = `${grade}|${base.toFixed(1)}|${dpr}|${stage.w}`;
+function wordOf(grade: keyof typeof LOOKS, dpr: number): HTMLCanvasElement {
+  const key = `${grade}|${dpr}`;
   const hit = words.get(key);
   if (hit) return hit;
-  // measured generously, then fitted: Lilita One is about half an em to the letter
-  const size = Math.min(base, (roomFor(stage) - OUTLINE * 2) / (look.text.length * 0.53));
-  const pad = OUTLINE + 4;
-  const depth = Math.max(3, size * 0.11);
-  const high = Math.ceil(size * 1.04 + pad * 2 + depth);
-  const cellMax = Math.ceil(size * 0.95 + pad * 2);
-  const img = makeCanvas(Math.ceil(cellMax * look.text.length * dpr), Math.ceil(high * 2 * dpr));
+  const { text, size, fill } = LOOKS[grade];
+  const pad = OUTLINE + 2;
+  const depth = 3;
+  const w = Math.ceil(size * text.length * 0.6 + pad * 2);
+  const h = Math.ceil(size * 1.02 + pad * 2 + depth);
+  const img = makeCanvas(Math.ceil(w * dpr), Math.ceil(h * dpr));
   const c = img.getContext('2d')!;
   c.scale(dpr, dpr);
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.lineJoin = 'round';
   c.font = displayFont(size);
-  const total = c.measureText(look.text).width;
-  const y = (high - depth) / 2;
-  const g = c.createLinearGradient(0, high + y - size * 0.42, 0, high + y + size * 0.42);
-  g.addColorStop(0, look.fill[0]);
-  g.addColorStop(0.42, look.fill[1]);
-  g.addColorStop(1, look.fill[2]);
-  const made: Letters = { img, dpr, size, high, cut: [], wide: [], at: [] };
-  for (let i = 0; i < look.text.length; i++) {
-    const ch = look.text[i]!;
-    const own = c.measureText(ch).width;
-    const x = cellMax * (i + 0.5);
-    made.cut.push(cellMax * i);
-    made.wide.push(cellMax);
-    made.at.push(c.measureText(look.text.slice(0, i + 1)).width - own / 2 - total / 2);
-    c.strokeStyle = INK;
-    c.lineWidth = OUTLINE * 2;
-    for (let d = depth; d >= 0; d -= 1.5) c.strokeText(ch, x, y + d);
-    // a coloured edge under the face gives the letter thickness
-    c.fillStyle = look.fill[2];
-    c.strokeStyle = look.fill[2];
-    c.lineWidth = 1.5;
-    c.save();
-    c.translate(0, high);
-    c.globalAlpha = 0.7;
-    c.fillText(ch, x, y + depth * 0.45);
-    c.globalAlpha = 1;
-    c.restore();
-    c.fillStyle = g;
-    c.fillText(ch, x, high + y);
-    // a crisp light along the top of the letter
-    c.save();
-    c.beginPath();
-    c.rect(cellMax * i, high, cellMax, y - size * 0.1);
-    c.clip();
-    c.fillStyle = 'rgba(255,255,255,0.34)';
-    c.fillText(ch, x, high + y);
-    c.restore();
-  }
-  return remember(words, key, made, 12);
-}
-
-/** A sunburst of gold and orange, fading before its edge. */
-function sunSprite(): HTMLCanvasElement {
-  if (sun) return sun;
-  const img = makeCanvas(RAYS, RAYS);
-  const c = img.getContext('2d')!;
-  const m = RAYS / 2;
-  c.translate(m, m);
-  const fade = (color: string, a: number): CanvasGradient => {
-    const g = c.createRadialGradient(0, 0, m * 0.12, 0, 0, m);
-    g.addColorStop(0, withAlpha(color, a));
-    g.addColorStop(0.55, withAlpha(color, a * 0.8));
-    g.addColorStop(1, withAlpha(color, 0));
-    return g;
-  };
-  const fills = [fade('#FFE45C', 0.95), fade('#FF8A1E', 0.9)];
-  const n = 20;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU;
-    const half = i % 2 ? 0.085 : 0.115;
-    c.fillStyle = fills[i % 2]!;
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.arc(0, 0, m * (i % 2 ? 0.86 : 1), a - half, a + half);
-    c.closePath();
-    c.fill();
-  }
-  c.fillStyle = fade('#FFB62A', 0.5);
-  c.fillRect(-m, -m, RAYS, RAYS);
-  return (sun = img);
+  const x = w / 2;
+  const y = (h - depth) / 2;
+  const g = c.createLinearGradient(0, y - size * 0.42, 0, y + size * 0.42);
+  g.addColorStop(0, fill[0]);
+  g.addColorStop(0.42, fill[1]);
+  g.addColorStop(1, fill[2]);
+  c.strokeStyle = INK;
+  c.lineWidth = OUTLINE * 2;
+  for (let d = depth; d >= 0; d -= 1.5) c.strokeText(text, x, y + d);
+  // a coloured edge under the face gives the letters thickness
+  c.fillStyle = fill[2];
+  c.fillText(text, x, y + 1.5);
+  c.fillStyle = g;
+  c.fillText(text, x, y);
+  c.beginPath();
+  c.rect(0, 0, w, y - size * 0.1);
+  c.clip();
+  c.fillStyle = 'rgba(255,255,255,0.34)';
+  c.fillText(text, x, y);
+  return remember(words, key, img, 8);
 }
 
 /** Paint everything a blow may say, ahead of time. Safe to be cut short: it goes on where it left off. */
-export function warmGrades(stage: Stage, dpr: number): void {
-  for (const grade of ORDER) lettersOf(grade, stage, dpr);
-  sunSprite();
+export function warmGrades(dpr: number): void {
+  for (const grade of ORDER) wordOf(grade, dpr);
 }
 
-const SUB_LIFE = 0.62;
-const SUB_W = 260;
-const SUB_H = 26;
+const SUB_W = 220;
+const SUB_H = 24;
 
 /** The verdict on the last blow, with a short line under the rock when there is more to say. */
 export class GradeWord {
   private grade: HitGrade | null = null;
   private age = 9;
   private sub = '';
+  private subLife = 0;
   private written = '';
   private dpr = 0;
+  private needle = 0;
   private readonly label = new Label();
+  private readonly box = { text: '', x: 0, y: 0, w: 0, h: 0 };
 
-  say(grade: HitGrade, sub: string): void {
+  /** `needle` is where the hand stood (stage px); the line under the rock is gone after `subLife`, when the sum takes its place. */
+  say(grade: HitGrade, sub: string, needle: number, subLife = 0.62): void {
     this.grade = grade;
     this.sub = sub;
+    this.subLife = subLife;
+    this.needle = needle;
     this.age = 0;
   }
 
@@ -171,9 +103,14 @@ export class GradeWord {
     this.grade = null;
   }
 
+  /** The band of news is taken. */
+  get up(): boolean {
+    return this.grade !== null && this.grade !== 'GOOD' && this.age < LIFE;
+  }
+
   update(dt: number): void {
     this.age += dt;
-    if (this.age > SUB_LIFE) this.grade = null;
+    if (this.age > Math.max(LIFE, this.subLife)) this.grade = null;
   }
 
   private writeSub(dpr: number): void {
@@ -181,90 +118,89 @@ export class GradeWord {
     this.label.paint(SUB_W, SUB_H, dpr, (c) => {
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.lineJoin = 'round';
-      let size = 17;
+      let size = 14;
       c.font = displayFont(size);
-      const wide = c.measureText(this.sub).width;
-      if (wide > SUB_W - 10) c.font = displayFont((size *= (SUB_W - 10) / wide));
-      c.strokeStyle = INK;
-      c.lineWidth = 6;
-      c.strokeText(this.sub, 0, 0);
+      let wide = c.measureText(this.sub).width;
+      if (wide > SUB_W - 26) {
+        c.font = displayFont((size *= (SUB_W - 26) / wide));
+        wide = SUB_W - 26;
+      }
+      c.beginPath();
+      c.roundRect(-wide / 2 - 10, -SUB_H / 2 + 1, wide + 20, SUB_H - 2, 11);
+      c.fillStyle = 'rgba(36,17,8,0.88)';
+      c.fill();
+      c.strokeStyle = '#C98A2E';
+      c.lineWidth = 1.5;
+      c.stroke();
       c.fillStyle = '#FFF2CC';
-      c.fillText(this.sub, 0, 0);
+      c.fillText(this.sub, 0, 0.5);
+      this.box.w = wide + 20;
     });
   }
 
-  draw(ctx: Ctx, stage: Stage, dpr: number, foot: number, calm: boolean): void {
+  /** `band` is the middle of the band of news and the most a word may take of it; `row` the middle of the line under the rock, or null while a sum stands there. */
+  draw(ctx: Ctx, stage: Stage, band: { x: number; y: number; maxWidth: number }, row: number | null, dpr: number, calm: boolean): void {
     if (this.dpr !== dpr) {
       this.dpr = dpr;
       this.written = '';
       this.label.reserve(SUB_W, SUB_H, dpr); // its canvas is found with the first frame, not inside a blow
     }
     if (!this.grade) return;
-    const { x, y, r } = stage.geode;
-    if (this.sub) {
+    const { age } = this;
+    if (this.sub && row !== null && age < this.subLife) {
       if (this.written !== this.sub) this.writeSub(dpr);
       ctx.save();
-      const pop = calm ? 1 : easeOutBack(clamp(this.age / 0.16, 0, 1), 2.4) * 0.35 + 0.65;
-      ctx.globalAlpha *= clamp(this.age / 0.08, 0, 1) * clamp((SUB_LIFE - this.age) / 0.15, 0, 1);
-      ctx.translate(x, foot);
-      ctx.scale(pop, pop);
-      this.label.draw(ctx, 0, 0);
+      ctx.globalAlpha *= clamp(age / 0.08, 0, 1) * clamp((this.subLife - age) / 0.1, 0, 1);
+      this.label.draw(ctx, stage.geode.x, row);
       ctx.restore();
     }
-    const look = LOOKS[this.grade];
-    if (this.age < look.life) this.word(ctx, look, lettersOf(this.grade, stage, dpr), x, y - r * 0.44, r, calm);
-  }
-
-  private word(ctx: Ctx, look: Look, l: Letters, x: number, y: number, r: number, calm: boolean): void {
-    const age = this.age;
-    const n = l.at.length;
-    const landed = look.apart * (n - 1) + FALL;
-    const out = clamp((age - look.life + 0.14) / 0.14, 0, 1);
-    // once read, it climbs out of the way: the middle of the stage is for the crystal
-    const climb = calm ? 0 : easeInOut(clamp((age - landed - 0.14) / 0.24, 0, 1)) * r * 0.34;
-    const base = ctx.globalAlpha;
+    if (age >= LIFE) return;
+    const out = clamp((age - LIFE + FADE) / FADE, 0, 1);
     ctx.save();
-    ctx.translate(x, y - climb);
-    // rays behind the loudest word; they are gone before the shell has opened far
-    const shine = clamp((age - 0.02) / 0.06, 0, 1) * (1 - easeOutCubic(clamp((age - 0.27) / 0.17, 0, 1)));
-    if (look.apart > 0.015 && shine > 0.01) {
-      const open = easeOutBack(clamp((age - 0.02) / 0.2, 0, 1), 1.6);
-      const spread = (Math.abs(l.at[0]!) * 2 + l.size) * 0.66 * open;
-      ctx.save();
-      ctx.globalAlpha = base * 0.92 * shine;
-      ctx.scale(1, 0.52);
-      if (!calm) ctx.rotate(age * 1.5);
-      ctx.drawImage(sunSprite(), -spread, -spread, spread * 2, spread * 2);
-      ctx.restore();
-    }
-    // the whole word kicks as its last letter lands, and settles into its tilt
-    const late = age - landed;
-    const kick = calm || late < 0 || !look.apart ? 0 : 0.11 * Math.exp(-late * 15) * Math.cos(late * 30);
-    ctx.rotate(calm ? 0 : look.lean * (1 + kick * 4));
-    const s = (1 + kick) * (1 + out * 0.12);
-    ctx.scale(s, s);
-    const { img, dpr, high } = l;
-    // every dark block first, so no letter's outline ever cuts into its neighbour's face
-    for (let row = 0; row < 2; row++) {
-      for (let i = 0; i < n; i++) {
-        const t = age - look.apart * i;
-        if (t < 0 && !calm) continue;
-        const k = calm ? 1 : clamp(t / FALL, 0, 1);
-        const q = t - FALL;
-        const squash = calm || q < 0 ? 0 : Math.exp(-q * 17) * Math.cos(q * 38) * 0.2;
-        const big = 1 + (look.apart ? 0.85 : 0.7) * (1 - k * k);
-        const w = l.wide[i]!;
-        const dw = w * big * (1 + squash);
-        const dh = high * big * (1 - squash);
-        ctx.globalAlpha = base * clamp(0.35 + t / 0.045, 0, 1) * (1 - out);
-        ctx.drawImage(
-          img, l.cut[i]! * dpr, row * high * dpr, w * dpr, high * dpr,
-          l.at[i]! - dw / 2, high / 2 - dh - (1 - k) * l.size * 0.3, dw, dh,
-        );
-      }
+    if (this.grade === 'GOOD') this.tick(ctx, stage, age, out, calm);
+    else {
+      const img = wordOf(this.grade, dpr);
+      const k = clamp(age / POP, 0, 1);
+      const s = Math.min(1, (Math.min(WIDEST, band.maxWidth) * dpr) / img.width) * (calm ? 1 : 0.55 + 0.45 * easeOutBack(k, 2.2));
+      const shudder = this.grade === 'MISS' && !calm ? Math.sin(age * 50) * 4 * Math.max(0, 1 - age * 4) : 0;
+      ctx.globalAlpha *= clamp(0.3 + age / 0.05, 0, 1) * (1 - out);
+      ctx.translate(band.x + shudder, band.y - out * 4);
+      ctx.scale(s / dpr, s / dpr);
+      ctx.drawImage(img, -img.width / 2, -img.height / 2);
     }
     ctx.restore();
-    ctx.globalAlpha = base;
+  }
+
+  /** A small tick over the meter, where the needle stopped. */
+  private tick(ctx: Ctx, stage: Stage, age: number, out: number, calm: boolean): void {
+    const s = calm ? 1 : easeOutBack(clamp(age / 0.1, 0, 1), 2.4);
+    ctx.globalAlpha *= 1 - out;
+    ctx.translate(this.needle, stage.bar.y - 9 - (calm ? 0 : 3 * easeOutCubic(clamp(age / 0.2, 0, 1))));
+    ctx.scale(s, s);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-6, 0);
+    ctx.lineTo(-1.5, 4.5);
+    ctx.lineTo(6.5, -5);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 7.5;
+    ctx.stroke();
+    ctx.strokeStyle = '#FFD23C';
+    ctx.lineWidth = 3.6;
+    ctx.stroke();
+  }
+
+  /** What is written on the stage now, for the list of words. */
+  list(out: WordBox[], stage: Stage, band: { x: number; y: number; maxWidth: number }, row: number | null): void {
+    if (!this.grade) return;
+    if (this.sub && row !== null && this.age < this.subLife) out.push({ text: this.sub, x: stage.geode.x - this.box.w / 2, y: row - SUB_H / 2, w: this.box.w, h: SUB_H });
+    if (!this.up || this.grade === 'GOOD') return;
+    const img = wordOf(this.grade, this.dpr || 1);
+    const k = Math.min(1, (Math.min(WIDEST, band.maxWidth) * this.dpr) / img.width) / this.dpr;
+    out.push({ text: LOOKS[this.grade].text, x: band.x - (img.width * k) / 2, y: band.y - (img.height * k) / 2, w: img.width * k, h: img.height * k });
   }
 }
+
+/** One text on the canvas and where it stands, in CSS px of the stage canvas. */
+export interface WordBox { text: string; x: number; y: number; w: number; h: number }

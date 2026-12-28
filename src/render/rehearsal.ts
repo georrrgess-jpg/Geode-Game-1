@@ -20,7 +20,7 @@ import { warmBanner } from './fxBanner';
 import { drawBreakBack, drawBreakFront, drawBreakNear, drawExit } from './fxBreak';
 import { celebrate, onBreak, onImpact, type Scene } from './fxCelebrations';
 import {
-  drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, splitHold, stepAt, type Reveal,
+  drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, revealColor, splitHold, stepAt, type Reveal,
 } from './fxReveal';
 import { warmGrades } from './fxGrade';
 import { warmPay } from './fxPay';
@@ -28,7 +28,7 @@ import { warmWords } from './fxShowcase';
 import { shade } from './fxMath';
 import { STONE_KINDS, stoneRow } from './fxImpact';
 import { flareSprite, glowSprite, shaftSprite } from './fxSprites';
-import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
+import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setStrain } from './geodeRenderer';
 import { shellName } from './geodeSprites';
 import { clamp, hasPainted, rationed, type Ctx } from './geodeUtil';
 import { rehearsedSteps } from './rehearse';
@@ -159,7 +159,7 @@ export class Rehearsal {
     });
     const scene: Scene = {
       vfx, stage, layout, reduced: calm, lean: false, inFever: false, tier: g.tier, rarity, trait: g.trait, boost: false,
-      last: { auto: false, fever: false, golden: g.isGolden, wait: 0, twin: null }, note: '',
+      last: { auto: false, fever: false, golden: g.isGolden, wait: 0, twin: null }, note: '', needleX: x, opening: false,
       hammerHead: () => ({ x, y }), spinHammer: nothing, cheer: nothing, pokeBuddy: nothing, shake: nothing, hitStop: nothing, punch: nothing,
     };
     const hitsNeeded = Math.max(1, g.hitsNeeded);
@@ -211,6 +211,7 @@ export class Rehearsal {
         ...live, splitAge: u < 0 ? null : u, grade, spawnAge: 5, hitAge: Math.max(0, t),
         rarity: t < stepAt(rv) ? g.rarity : rarity, look: { ...g.look, breakStyle: style },
       };
+      setStrain({ t, hold: rv.hold, cracks: 14, color: revealColor(rv), glow: 1 });
       drawRevealDim(ctx, stage, layout, rv, t);
       drawBreakBack(ctx, stage, rv, t, calm);
       drawGeodeBack(ctx, o);
@@ -222,6 +223,7 @@ export class Rehearsal {
       drawHero(ctx, stage, rv, t, live.time, calm);
       drawBreakNear(ctx, stage, rv, t, g.tier, calm);
       drawRevealPlate(ctx, stage, rv, t, calm);
+      setStrain(null);
     };
     /** They cheer at a good blow and strike in their own time: poses that may not have been seen yet. */
     const buddies = (): void => {
@@ -240,7 +242,7 @@ export class Rehearsal {
       () => hammer(0),
       warmMeter,
       () => this.clearThroat(layout),
-      () => warmGrades(stage, layout.dpr),
+      () => warmGrades(layout.dpr),
       () => blow('GOOD'),
       () => blow('PERFECT'),
       // a buddy may chip at any moment
@@ -255,7 +257,7 @@ export class Rehearsal {
       () => moment(0.3, 'PERFECT'),
       () => moment(0.6, 'PERFECT'),
       () => warmPay(r, layout.dpr),
-      () => warmWords(stage, layout.dpr, true),
+      () => warmWords(layout.dpr),
       ...(['lid', 'shatter', 'peel', 'spin'] as const).map((style) => () => moment(0.3, 'PERFECT', style)),
       () => {
         for (const age of [0.02, 0.3, 0.7]) drawSkinImpact(ctx, x, y, age, r);

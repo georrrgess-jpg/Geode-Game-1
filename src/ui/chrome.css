@@ -25,9 +25,9 @@
   display: grid;
   grid-template-columns: 50px minmax(0, 1fr) minmax(0, 1.08fr) 44px;
   align-items: center;
-  --obj-h: 46px;
+  --obj-h: 44px;
   gap: 8px 12px;
-  padding: calc(7px + env(safe-area-inset-top, 0px)) max(9px, env(safe-area-inset-right, 0px)) 10px
+  padding: calc(4px + env(safe-area-inset-top, 0px)) max(9px, env(safe-area-inset-right, 0px)) 10px
     max(9px, env(safe-area-inset-left, 0px));
   pointer-events: auto;
   background:
@@ -218,60 +218,6 @@
   z-index: 2;
 }
 
-/* the place plate, hung between the chest and the vault: a slim brass plaque cut like the meter's jewels.
-   Its top and height come from shared/layout.ts, and its rim stays within PLATE_RIM of them. */
-.banner {
-  position: absolute;
-  left: 0;
-  right: 0;
-  width: fit-content;
-  max-width: calc(100% - 134px);
-  height: 26px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 14px 0 13px;
-}
-/* the plaque is slim, the place to tap is not */
-#hud .banner::before { content: ''; position: absolute; inset: -6px -3px -13px; }
-#hud .stage-layer > .banner { transition: opacity 0.35s, translate 0.12s, scale 0.12s; }
-#hud .stage-layer > .banner.is-away { opacity: 0; pointer-events: none; transition-duration: 0.08s; }
-.banner-face, .banner-face::before, .banner-face::after, .banner-bar { position: absolute; pointer-events: none; }
-/* ink, brass and cream, one inside the other; the lowest layer is the shadow it casts */
-.banner-face, .banner-face::before, .banner-face::after { clip-path: polygon(11px 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0 50%); }
-.banner-face { inset: -3px -4px; background: var(--ink); }
-.banner-face::before { content: ''; inset: 1.2px 1.8px; background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid) 45%, #8a4d12); }
-.banner-face::after { content: ''; inset: 3px 5px; background: linear-gradient(180deg, #fffdf2, #ffeebf 60%, #f6d48a); }
-/* fills towards the next place, then towards the next star */
-.banner-bar {
-  z-index: 1;
-  left: 16px;
-  right: 16px;
-  bottom: 3.5px;
-  height: 3px;
-  border-radius: 2px;
-  transform-origin: left center;
-  transform: scaleX(0);
-  background: linear-gradient(90deg, #ff9d1f, #ef5f0c);
-  transition: transform 0.4s;
-}
-.banner.can-unlock .banner-bar { background: linear-gradient(90deg, #18c274, #0a8f4f); }
-.banner b {
-  position: relative;
-  margin-top: -2px;
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: clamp(12px, 3.7cqw, 15px);
-  line-height: 1;
-  white-space: nowrap;
-}
-.banner-stars { position: relative; display: flex; flex: none; margin-top: -3px; }
-.banner-stars .ico { width: 11px; height: 11px; margin-right: -0.5px; }
-/* on the plaque's right tip, short of the vault's key count on the narrowest screens */
-#hud .banner .dot { right: -4px; top: -7px; min-width: 17px; height: 17px; }
-/* a bead holds still: on a full bar a dozen of them used to throb at once */
-#hud .dot { animation: none; }
 /* waiting to be claimed: lit for as long as it waits */
 #hud .claim-bar.is-ready, #hud .goal.is-done {
   animation: none;
@@ -280,169 +226,6 @@
 @keyframes beckon-gold {
   to { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff6c8, 0 0 0 5px var(--ink), 0 4px 0 4px #5c2f17, 0 0 18px 10px rgba(255, 210, 60, 0.9); }
 }
-
-/* side buttons (chest and streak; .side-btn is the same shape for anything else that stands there) */
-.chest-btn {
-  position: absolute;
-  left: 7px;
-  width: 58px;
-  height: 58px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.chest-ring {
-  --p: 0;
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background:
-    radial-gradient(closest-side, rgba(255, 255, 255, 0.3), transparent 60%) 50% 22% / 60% 45% no-repeat,
-    radial-gradient(closest-side, var(--teal-hi) 0%, var(--teal-deep) 74%, var(--ink) 77%, transparent 81%),
-    conic-gradient(var(--jade-hi) calc(var(--p) * 1turn), var(--wood-ink) 0);
-  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--brass-mid), 0 0 0 5px var(--ink), 0 4px 0 4px #5c2f17, 0 9px 12px rgba(30, 10, 0, 0.45);
-}
-.chest-ico { width: 42px; height: 42px; filter: drop-shadow(0 3px 2px rgba(20, 6, 0, 0.6)); }
-.chest-btn small {
-  position: relative;
-  margin-top: -7px;
-  padding: 0 7px 1px;
-  border-radius: 8px;
-  border: 1.5px solid var(--ink);
-  background: linear-gradient(180deg, #fffaea, #f0d490);
-  font-size: 11px;
-  font-weight: 900;
-  line-height: 13px;
-  white-space: nowrap;
-}
-/* full: it lights up and hops twice, then stays lit */
-.chest-btn.is-ready .chest-ring, #hud .dg-entry.is-new.is-ready .dg-entry-ring {
-  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff6c8, 0 0 0 5px var(--ink), 0 4px 0 4px #5c2f17, 0 0 18px 9px rgba(255, 210, 60, 0.85);
-}
-.chest-btn.is-ready .chest-ico { animation: chest-hop 1.1s ease-in-out 2; }
-.chest-btn { isolation: isolate; }
-.chest-btn.is-ready::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  left: -6px;
-  top: -11px;
-  width: 74px;
-  height: 74px;
-  border-radius: 50%;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3CradialGradient id='g' gradientUnits='userSpaceOnUse' cx='50' cy='50' r='50'%3E%3Cstop offset='.5' stop-color='%23ffec8c'/%3E%3Cstop offset='1' stop-color='%23ffec8c' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cpath fill='url(%23g)' d='M50 50L50.0 0.0L59.6 0.9zM50 50L75.0 6.7L82.9 12.3zM50 50L93.3 25.0L97.3 33.8zM50 50L100.0 50.0L99.1 59.6zM50 50L93.3 75.0L87.7 82.9zM50 50L75.0 93.3L66.2 97.3zM50 50L50.0 100.0L40.4 99.1zM50 50L25.0 93.3L17.1 87.7zM50 50L6.7 75.0L2.7 66.2zM50 50L0.0 50.0L0.9 40.4zM50 50L6.7 25.0L12.3 17.1zM50 50L25.0 6.7L33.8 2.7z'/%3E%3C/svg%3E") center / contain no-repeat;
-  pointer-events: none;
-}
-.chest-btn.is-ready small { background: linear-gradient(180deg, #ffe985, #ffb01f); }
-.chest-btn .dot { right: 0; }
-/* one family for everything that stands beside the rock: the same dish, plate and count for the chest,
-   the Deep Dig (src/dig) and the vault (src/vault). #hud outranks their own sheets. */
-#hud :is(.dg-entry-ring, .vb-face) {
-  background: conic-gradient(var(--jade-hi) calc(var(--p, 0) * 1turn), var(--wood-ink) 0);
-  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--brass-mid), 0 0 0 5px var(--ink), 0 4px 0 4px #5c2f17, 0 9px 12px rgba(30, 10, 0, 0.45);
-}
-#hud .dg-entry-ring::before {
-  inset: 4px;
-  background:
-    radial-gradient(closest-side, rgba(255, 255, 255, 0.3), transparent 60%) 50% 22% / 60% 45% no-repeat,
-    radial-gradient(circle at 50% 35%, var(--teal-hi), var(--teal-deep) 80%);
-}
-#hud .vault-btn { right: 7px; width: 58px; }
-#hud .vb-face { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; }
-#hud .vb-ico { width: 51px; height: 51px; filter: none; }
-/* the name plate */
-#hud .stage-layer > :is(.chest-btn, .dg-entry, .vault-btn) small {
-  margin-top: -7px;
-  padding: 0 7px 1px;
-  border: 1.5px solid var(--ink);
-  border-radius: 8px;
-  background: linear-gradient(180deg, #fffaea, #f0d490);
-  box-shadow: 0 2px 2px rgba(30, 10, 0, 0.35);
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0;
-  line-height: 13px;
-  white-space: nowrap;
-}
-#hud .stage-layer > :is(.chest-btn, .dg-entry, .vault-btn).is-ready small { background: linear-gradient(180deg, #ffe985, #ffb01f); }
-/* the count: on the corner that faces the rock */
-#hud :is(.dg-entry-count, .vb-keys) {
-  top: -6px;
-  bottom: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 22px;
-  border: 1.5px solid var(--ink);
-  border-radius: 11px;
-  background: linear-gradient(180deg, #fff6c0, #ffc53f);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.8), 0 2px 3px rgba(30, 10, 0, 0.4);
-  color: var(--ink);
-  font: 400 13px/1 var(--display);
-}
-#hud .dg-entry-count { right: -7px; }
-#hud .dg-entry-count[hidden] { display: none; }
-#hud .vb-keys { left: -9px; padding: 0 6px 0 1px; }
-#hud .vb-keys .ico { width: 18px; height: 18px; }
-/* something to collect: the rim lights up */
-#hud .vault-btn.is-ready .vb-face, #hud .dg-entry.is-ready .dg-entry-ring {
-  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff6c8, 0 0 0 5px var(--ink), 0 4px 0 4px #5c2f17, 0 0 16px 7px rgba(255, 210, 60, 0.75);
-}
-#hud .vb-glow { display: none; }
-@keyframes chest-hop {
-  0%, 55%, 100% { transform: translateY(0) rotate(0); }
-  65% { transform: translateY(-7px) rotate(-10deg) scale(1.16); }
-  75% { transform: translateY(0) rotate(9deg); }
-  85% { transform: translateY(-4px) rotate(-6deg) scale(1.08); }
-}
-
-.streak {
-  position: absolute;
-  right: 8px;
-  display: grid;
-  grid-template-columns: 22px auto;
-  grid-template-rows: 30px 12px;
-  align-content: center;
-  justify-content: center;
-  align-items: center;
-  width: 56px;
-  height: 46px;
-  border-radius: 15px;
-  background: linear-gradient(180deg, rgba(255, 220, 160, 0.25), transparent 45%), linear-gradient(180deg, #8a4a20, #3a1c0c);
-  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--ember), 0 0 0 5px var(--ink), 0 7px 10px rgba(30, 10, 0, 0.35);
-  color: var(--cream);
-  opacity: 0;
-  scale: 0.4;
-  transition: opacity 160ms, scale 260ms var(--spring);
-}
-.streak.on { opacity: 1; scale: 1; }
-.streak-flame { width: 22px !important; height: 25px !important; transform-origin: 50% 90%; }
-.streak.on .streak-flame { animation: flicker 0.7s ease-in-out infinite alternate; }
-@keyframes flicker {
-  from { transform: scale(0.96, 1.02) rotate(-3deg); }
-  to { transform: scale(1.06, 0.95) rotate(3deg); }
-}
-.streak b { font-family: var(--display); font-weight: 400; font-size: 19px; line-height: 1; text-shadow: 0 2px 0 var(--ink); }
-.streak small {
-  grid-column: 1 / -1;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  text-transform: uppercase;
-  color: #ffe29a;
-}
-.streak.is-electric {
-  background: linear-gradient(180deg, #fff08a, #ff9d0b);
-  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff3b0, 0 0 0 5px var(--ink), 0 0 24px 10px rgba(255, 180, 30, 0.8);
-}
-.streak.is-electric b { text-shadow: var(--outline); }
-.streak.is-electric small { color: var(--ink); }
 
 /* ====================================================================== objective bar: what to do now */
 .objective {
@@ -526,80 +309,6 @@
 .objective .obj-act { flex: none; min-width: 68px; height: 100%; min-height: 44px; padding: 0 9px; font-size: 17px; }
 #hud .objective .obj-act.pressable.is-down { translate: 0 3px; }
 
-/* The streak: a slim badge under the vault button, clear of the hammer's grip (STREAK_FOOT). Its rim fills
-   toward the next step of the ladder, whose prize is written under the count. */
-#hud .stage-layer > .streak {
-  --p: 0;
-  --hot: #ff8a1f;
-  right: 3px;
-  display: grid;
-  grid-template: 13px 11px / 1fr;
-  align-content: center;
-  justify-items: center;
-  width: 64px;
-  height: 31px;
-  margin-top: 74.5px;
-  border-radius: 12px;
-  background: conic-gradient(var(--hot) calc(var(--p) * 1turn), #9a6a1c 0);
-  box-shadow: 0 0 0 1.5px var(--ink), 0 3px 0 1.5px #5c2f17, 0 7px 9px rgba(30, 10, 0, 0.4);
-}
-#hud .stage-layer > .streak::before {
-  content: '';
-  position: absolute;
-  inset: 3px;
-  border-radius: 9px;
-  background: linear-gradient(180deg, rgba(210, 255, 244, 0.34), transparent 46%), linear-gradient(180deg, #14807a, #07363d);
-  box-shadow: 0 0 0 1px var(--ink);
-}
-#hud .stage-layer > .streak > * { position: relative; }
-#hud .streak-top { display: flex; align-items: center; gap: 2px; height: 13px; }
-#hud .stage-layer > .streak .streak-flame { width: 12px !important; height: 14px !important; }
-#hud .stage-layer > .streak b { font-size: 15px; line-height: 13px; text-shadow: 0 1.5px 0 var(--ink); }
-#hud .stage-layer > .streak small {
-  display: block;
-  grid-column: auto;
-  font-size: 11px;
-  line-height: 11px;
-  letter-spacing: -0.02em;
-  text-transform: none;
-  white-space: nowrap;
-  color: #ffe29a;
-}
-#hud .streak:is([data-step='1'], [data-step='2'], [data-step='3']) { box-shadow: 0 0 0 1.5px var(--ink), 0 0 14px 4px rgba(255, 150, 30, 0.7); }
-#hud .stage-layer > .streak[data-step='4'] { --hot: #4fc0ff; box-shadow: 0 0 0 1.5px var(--ink), 0 0 14px 5px rgba(60, 160, 255, 0.8); }
-#hud .stage-layer > .streak:is([data-step='5'], [data-step='6']) { --hot: #fff6d0; box-shadow: 0 0 0 1.5px var(--ink), 0 0 16px 6px rgba(255, 244, 200, 0.85); }
-#hud .stage-layer > .streak::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #fffbe0, #ffc62e);
-  opacity: 0;
-  pointer-events: none;
-}
-#hud .stage-layer > .streak.is-step::after { animation: streak-flash 420ms ease-out; }
-@keyframes streak-flash { from { opacity: 1; transform: scale(1.3); } to { opacity: 0; transform: scale(1); } }
-/* what is left of a lost streak: cracked through, it drops away */
-#hud .stage-layer > .streak.is-lost { z-index: 2; background: #6a5a58; animation: streak-fall 640ms cubic-bezier(0.5, 0, 0.9, 0.6) forwards; }
-#hud .stage-layer > .streak.is-lost::before { background: linear-gradient(180deg, #6b5a58, #2f2426); }
-#hud .streak.is-lost svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 2.5; }
-@keyframes streak-fall {
-  0% { transform: none; opacity: 1; }
-  12% { transform: translate(-3px, 0) rotate(-4deg); }
-  24% { transform: translate(3px, 0) rotate(4deg); }
-  45% { transform: translate(0, 3px) rotate(7deg); opacity: 1; }
-  100% { transform: translate(8px, 120px) rotate(34deg); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  @keyframes streak-fall { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
-}
-/* the frenzy and the Mega rock take the whole stage: the plate and the side buttons step out (src/render/fxGold.ts) */
-#shell:is([data-frenzy], [data-mega]) #hud .stage-layer > :is(.banner, .chest-btn, .vault-btn, .dg-entry),
-#shell[data-frenzy] #hud .stage-layer > .streak { opacity: 0; pointer-events: none; }
-/* the rock that waits behind the frenzy keeps its name plate to itself: the running total stands there */
-#shell[data-frenzy] .trait-tag { visibility: hidden; }
-#hud .stage-layer > :is(.chest-btn, .vault-btn, .dg-entry) { transition: opacity 180ms; }
-
 /* announcements: a small chip in the stage's news band; the goal bar stays as it is */
 .toasts { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .toast {
@@ -637,53 +346,8 @@
 .toast-prize > * { width: 17px; height: 17px; }
 .toast-milestone, .toast-goal, .toast-level, .toast-chest, .toast-claim { background: linear-gradient(180deg, #fff08a, #ff9d0b); color: var(--ink); }
 .toast-milestone small, .toast-goal small, .toast-level small, .toast-chest small, .toast-claim small { color: #7a3d00; }
-.toast-boost { background: linear-gradient(180deg, #1b61ac, #123a86); }
-
-/* ====================================================================== sell or re-cut offer */
-.recut {
-  position: absolute;
-  /* the pictures on the menu keys rise out of them, so the panel stops above those */
-  inset: 6px max(7px, env(safe-area-inset-right, 0px)) calc(var(--nav-h) + var(--gap) + 14px + env(safe-area-inset-bottom, 0px))
-    max(7px, env(safe-area-inset-left, 0px));
-  z-index: 4;
-  display: none;
-  flex-direction: column;
-  gap: var(--gap);
-  padding: 6px;
-  border-radius: 20px;
-  background: linear-gradient(180deg, #11706a, #052b30);
-  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 4px var(--brass-mid), 0 0 0 5.5px var(--ink), 0 10px 20px rgba(30, 10, 0, 0.45);
-  pointer-events: auto;
-}
-.recut.on { display: flex; }
-/* one choice at a time: the menu steps back while the offer stands */
-.dock:has(> .recut.on) .navbar { opacity: 0.5; }
-.dock:has(> .recut.on) .nav-btn .dot { display: none; }
-.recut-pick { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 8px; min-height: 0; }
-.recut-head { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; }
-.recut-title { font-family: var(--display); font-weight: 400; font-size: clamp(16px, 5.4cqw, 22px); line-height: 1.1; color: #ffd86b; text-shadow: 0 2px 0 var(--ink); white-space: nowrap; }
-/* one jewel a cut: set in gold once made, bright while it is on offer */
-.recut-pips { display: flex; gap: 7px; padding: 0 3px; }
-.recut-pips i { width: 12px; height: 12px; border-radius: 3px; background: #0a3d40; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #4f8a84; transform: rotate(45deg); }
-.recut-pips i.done { background: linear-gradient(135deg, #fff6c4, #ffb51f 60%, #d97a00); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #ffdf7a; }
-.recut-pips i.next { background: linear-gradient(135deg, #e8ff9e, #58dd22); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #fff4dc; }
-.recut-row { display: grid; grid-template-columns: 0.86fr 1.14fr; gap: 9px; }
-#hud .recut-btn { flex-direction: column; justify-content: center; gap: 1px; min-width: 0; height: clamp(64px, 13cqh, 108px); padding: 4px 6px; font-size: clamp(18px, 5.6cqw, 24px); line-height: 1.1; text-shadow: none; color: #2b1206; }
-#hud .recut-btn small { font-size: clamp(12px, 3.6cqw, 15px); line-height: 1.2; letter-spacing: 0.02em; text-transform: none; color: inherit; }
-#hud .recut-btn .recut-note { font-weight: 800; }
-.recut-btn span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.recut-btn b { font-weight: 400; }
-/* the bigger number wears the loudest colour on the panel: the green the wheel asks for */
-#hud .recut-cut { --a: #e2ff6e; --b: #4fd41f; --edge: #1c6a0c; }
-#hud .is-again .recut-cut { --a: #fff07a; --b: #ff9a14; --edge: #9a4406; }
-.recut-cut::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; box-shadow: 0 0 14px 5px rgba(190, 255, 90, 0.85); opacity: 0; pointer-events: none; animation: recut-beckon 1.5s ease-in-out infinite; }
-.is-again .recut-cut::after { box-shadow: 0 0 14px 5px rgba(255, 205, 70, 0.9); }
-@keyframes recut-beckon { 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .recut-cut::after { animation: none; opacity: 0.5; } }
-.recut-foot { display: flex; flex: none; flex-direction: column; justify-content: center; gap: 8px; height: calc(var(--crack-h) - 8px); padding: 0 8px; }
-.recut-foot small { font-size: 12px; line-height: 1.2; color: #c6ece2; text-align: center; }
-.recut-timer { height: 10px; overflow: hidden; border-radius: 5px; background: var(--teal-ink); box-shadow: 0 0 0 2px var(--ink); }
-.recut-timer i { display: block; height: 100%; transform-origin: left center; background: linear-gradient(90deg, #7cf29c, #ffd23f); }
+.toast-boost { background: linear-gradient(180deg, #14508f, #0d2f6e); }
+.toast-boost small { color: #ffe9b8; }
 
 /* ====================================================================== bottom dock */
 /* one set of sizes per height, so the stage always keeps the room it needs */
@@ -691,18 +355,18 @@
   --gap: 8px;
   --head-h: 36px;
   --crack-h: 66px;
-  --nav-h: 56px;
-  --nav-ico: 40px;
-  --card-h: 171px;
+  --nav-h: 52px;
+  --nav-ico: 34px;
+  --card-h: 154px;
   --foot: 55px;
-  --pic: 82px;
+  --pic: 76px;
   position: absolute;
   inset: auto 0 0;
   z-index: 3;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gap);
-  padding: 10px max(9px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px))
+  padding: 9px max(9px, env(safe-area-inset-right, 0px)) calc(5px + env(safe-area-inset-bottom, 0px))
     max(9px, env(safe-area-inset-left, 0px));
   pointer-events: auto;
   background:
@@ -833,6 +497,8 @@
 .up-vals .ico { flex: none; width: 11px; height: 11px; color: #e08a10; }
 .up-vals.is-long { font-size: clamp(16px, 5cqw, 21px); gap: 2px; }
 .up-vals.is-long .ico { width: 9px; height: 9px; }
+.up-vals.is-longest { font-size: clamp(14px, 4.4cqw, 18px); }
+.up-vals.is-longest > span { font-size: 12px; }
 .up-effect { display: block; height: 12px; font-size: 11px; font-weight: 800; line-height: 12px; color: #7a5338; white-space: nowrap; }
 /* chips on the waiting rock (the Buddy sheet) and Fortune's odds, now and next (the Fortune sheet) */
 .up-chip { width: 7px; height: 7px; margin: 0 1px; transform: rotate(45deg); border: 1.5px solid var(--ink); border-radius: 2px; background: #cbb189; }
@@ -943,38 +609,14 @@
 }
 .upcard.can-buy .up-go { transform: scale(1); opacity: 1; }
 
-/* MAX: the whole case turns to gold and is sealed */
-.up-seal { display: none; position: absolute; z-index: 3; pointer-events: none; }
-/* (the card's own colours are set on the element, hence the !important) */
-.upcard.is-max { --hue: #ffc62e !important; --deep: #c97a06 !important; --rim: #fff0b4; }
-.upcard.is-max .up-seal {
-  display: block;
-  top: -4px;
-  right: -8px;
-  width: 46px;
-  rotate: 22deg;
-  border-radius: 5px;
-  background: linear-gradient(180deg, #ff7d8d, #c2133c);
-  box-shadow: 0 0 0 1.5px var(--ink), 0 3px 4px rgba(40, 10, 0, 0.4);
-  color: #fff;
-  font-family: var(--display);
-  font-size: 11px;
-  font-style: normal;
-  line-height: 14px;
-  text-align: center;
-}
-.upcard.is-max .up-pips i.on { background: linear-gradient(180deg, #fff6c0, #ffb51f); }
-/* nothing left to buy: a state, so it loses the shape of a button */
-#hud .upcard.is-max .up-buy { background: none; box-shadow: none; color: #a8f5c6; text-shadow: var(--outline-sm); }
-.upcard.is-max .up-fill { display: none; }
-.up-maxed { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
-.up-maxed b { display: flex; align-items: center; gap: 4px; font-size: 16px; }
-.up-maxed .ico { width: 18px; height: 18px; }
-.up-maxed small { font-family: 'Nunito', sans-serif; font-size: 11px; font-weight: 900; color: var(--cream); }
-.upcard.just-maxed .up-seal { animation: seal-slam 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
-@keyframes seal-slam {
-  from { opacity: 0; scale: 3.4; }
-}
+/* nothing left to buy: a calm card that shows how far its owner is on what comes next */
+.upcard.is-max .up-pips, .upcard.is-max .up-fill, .upcard.is-max .up-halo { display: none; }
+#hud .upcard.is-max .up-buy { background: linear-gradient(180deg, rgba(20, 6, 0, 0.5), rgba(20, 6, 0, 0.34)); box-shadow: inset 0 2px 4px rgba(20, 6, 0, 0.5), 0 0 0 1px rgba(255, 240, 190, 0.35); }
+.up-road { display: flex; flex-direction: column; align-items: center; gap: 5px; width: calc(100% - 16px); }
+.up-road small, .up-next { display: flex; align-items: center; justify-content: center; gap: 2px; font-family: 'Nunito', sans-serif; font-size: 12px; font-weight: 900; line-height: 1.1; color: var(--cream); text-shadow: 0 1px 0 var(--ink); text-align: center; }
+.up-road .ico { width: 14px; height: 14px; }
+.up-road i { display: block; width: 100%; height: 8px; overflow: hidden; border-radius: 4px; background: #2a130c; box-shadow: 0 0 0 1px rgba(255, 240, 190, 0.5); }
+.up-road i b { display: block; height: 100%; transform-origin: left center; background: linear-gradient(180deg, #fff2b0, #ffc23a 50%, #e8860c); }
 
 /* ---------- the purchase: flash, sunburst, shine, and a stamp that says the new level ---------- */
 .up-glint { position: absolute; inset: 0; z-index: 2; overflow: hidden; border-radius: 18px; pointer-events: none; }
@@ -1353,8 +995,6 @@
 .crack.is-recut .crack-face { background: linear-gradient(180deg, #ffcf6e, #f5761f 45%, #b8430f); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.7), 0 0 0 2px var(--ink), 0 5px 0 1px #7a2c08, 0 6px 0 2.5px var(--ink); }
 .crack.is-recut .crack-fever, .crack.is-recut .crack-boost { display: none; }
 
-/* the re-cut dial has the whole stage */
-#hud .is-recutting > .banner, #hud .is-recutting > .chest-btn, #hud .is-recutting > .streak { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* ---------- navigation: five keys of one deep enamel, each icon in a pool of its own light ---------- */
 .navbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 9px; min-width: 0; margin-top: 2px; padding: 0 2px; }
@@ -1396,14 +1036,16 @@
     0 0 0 3.5px #fffbe0, 0 0 0 5px var(--ink), 0 5px 0 4px #4a220c, 0 0 18px 9px color-mix(in srgb, var(--k1) 80%, transparent);
 }
 #hud .nav-btn.is-down {
-  translate: 0 5px;
+  translate: 0 2px;
   box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.45), 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fffbe0, 0 0 0 5px var(--ink);
 }
-.nav-ico { width: calc(var(--nav-ico) + 9px); height: calc(var(--nav-ico) + 9px); margin-top: -17px; filter: drop-shadow(0 4px 2px rgba(0, 18, 22, 0.6)); transition: transform 0.2s var(--spring); }
+.nav-ico { width: var(--nav-ico); height: var(--nav-ico); margin-top: -4px; filter: drop-shadow(0 4px 2px rgba(0, 18, 22, 0.6)); transition: transform 0.2s var(--spring); }
 .nav-btn.is-down .nav-ico { transform: scale(1.2) rotate(-6deg); }
-.nav-label { font-family: var(--display); font-size: clamp(11px, 3.2cqw, 13px); line-height: 1; letter-spacing: 0.04em; white-space: nowrap; color: var(--cream); text-shadow: var(--outline); }
+.nav-label { font-family: var(--display); font-size: 11px; line-height: 1.1; letter-spacing: 0.03em; white-space: nowrap; color: var(--cream); text-shadow: var(--outline-sm); }
 /* one bead for all news: same size, same corner, counted or not */
 .nav-btn .dot { top: -9px; right: -5px; min-width: 20px; height: 20px; font-size: 12px; box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), 0 0 0 1.5px #fff6d8, 0 0 0 3px var(--ink), 0 3px 4px 2px rgba(30, 6, 0, 0.35); }
+/* one key at a time has one, and it is gold: an offer, not an alarm */
+#hud .nav-btn .dot { background: linear-gradient(180deg, #fff6c0, #ffc53f 60%, #f0950f); color: var(--ink); text-shadow: none; }
 /* a bead with nothing to count still says "look" */
 .nav-btn .dot:empty { width: 20px; height: 20px; }
 .nav-btn .dot:empty::after { content: '!'; font-size: 13px; }
@@ -1428,13 +1070,12 @@
 /* ====================================================================== heights and widths */
 /* tall phones: a little more generous */
 @container shell (min-height: 781px) {
-  .topbar { --obj-h: 48px; }
-  .dock { --gap: 9px; --head-h: 42px; --crack-h: 72px; --nav-h: 60px; --nav-ico: 44px; --card-h: 177px; --pic: 88px; }
+  .dock { --gap: 9px; --head-h: 42px; --crack-h: 72px; --nav-h: 56px; --nav-ico: 36px; --card-h: 174px; --pic: 88px; }
 }
 
 @container shell (max-height: 700px) {
   .topbar { --obj-h: 44px; gap: 7px 9px; padding-top: calc(5px + env(safe-area-inset-top, 0px)); padding-bottom: 8px; }
-  .dock { --gap: 5px; --head-h: 34px; --crack-h: 62px; --nav-h: 50px; --nav-ico: 34px; --card-h: 151px; --foot: 53px; --pic: 70px; padding-top: 8px; padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); }
+  .dock { --gap: 5px; --head-h: 34px; --crack-h: 62px; --nav-h: 48px; --nav-ico: 34px; --card-h: 141px; --foot: 53px; --pic: 66px; padding-top: 7px; padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); }
   .up-vals { height: 21px; font-size: clamp(17px, 5.6cqw, 22px); }
   .up-pips { height: 8px; margin-top: 1px; }
   .up-pips i { height: 6px; }
@@ -1442,16 +1083,15 @@
   .artisan .dot { top: -2px; }
 }
 @container shell (max-height: 600px) {
-  .topbar { --obj-h: 44px; gap: 6px 9px; padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: 7px; }
-  .dock { --gap: 4px; --head-h: 30px; --crack-h: 60px; --nav-h: 44px; --nav-ico: 28px; --card-h: 125px; --foot: 51px; --pic: 56px; padding-top: 7px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+  .topbar { --obj-h: 44px; gap: 6px 9px; padding-top: calc(3px + env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
+  .dock { --gap: 4px; --head-h: 30px; --crack-h: 60px; --nav-h: 44px; --nav-ico: 28px; --card-h: 104px; --foot: 51px; --pic: 47px; padding-top: 7px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
   .up-vals { height: 19px; font-size: clamp(16px, 5.4cqw, 20px); }
   /* the level pips stay on the details sheet, so the rock gets their room */
-  .up-pips { display: none; }
+  .up-pips, .up-effect { display: none; }
   .up-plate { padding-bottom: 2px; }
-  .up-name { font-size: 14px; }
+  .up-name { font-size: 13px; }
   .obj-top b { font-size: 12px; }
   #hud .upcard .up-buy { margin: 3px 4px 4px; }
-  .nav-ico { margin-top: -13px; }
   #hud .nav-btn { padding-bottom: 3px; }
 }
 
@@ -1477,7 +1117,6 @@
   .cards { gap: 7px; }
   .dock { padding-left: 8px; padding-right: 8px; }
   .up-plate { margin-left: 3px; margin-right: 3px; }
-  .up-maxed small { letter-spacing: -0.02em; }
   .up-price { gap: 2px; }
   .up-price .ico { width: 19px; height: 19px; }
   .up-effect { letter-spacing: -0.02em; }
@@ -1519,9 +1158,6 @@
   .topbar .objective { gap: 7px; }
   .topbar .objective.is-act .obj-top { display: none; }
   .topbar .objective .obj-act { min-width: 48px; padding: 0 4px; font-size: 14px; }
-  /* the banner steps aside, so the rock stands tall in the middle */
-  .banner, #hud .banner { right: auto; left: 76px; margin: 0; max-width: max(170px, calc(50% - 90px)); gap: 5px; }
-  .banner b { font-size: 13px; }
   /* one low row: every pixel it gives up goes to the rock */
   .dock {
     --head-h: 26px;
@@ -1539,11 +1175,6 @@
   }
   .cards { grid-area: cards; }
   .toast-art, .toast-ico { width: 26px; height: 26px; }
-  /* the offer covers the cards and CRACK side by side, as they stand here */
-  .recut { inset: 3px calc(var(--nav-w) + 17px + env(safe-area-inset-right, 0px)) calc(3px + env(safe-area-inset-bottom, 0px)) 7px; flex-direction: row; gap: 10px; }
-  .recut-pick { gap: 4px; }
-  .recut-title { font-size: 15px; }
-  .recut-foot { width: 31%; height: auto; }
   /* no height: the picture stands beside its name and number */
   #hud .up-info { display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: 18px minmax(0, 1fr); justify-items: center; align-items: center; }
   .up-ico { left: 0; top: 2px; margin-left: 0; }
@@ -1560,7 +1191,6 @@
   #hud .upcard .up-buy { margin: 3px 4px 4px; }
   .crack.is-long .crack-main { padding: 0 4px 14px; }
   .crack.is-long.is-boost .crack-main { padding-left: 40px; }
-  .up-maxed small { display: block; }
   .upcard .up-chip { width: 6px; height: 6px; margin: 0; }
   #hud .upcard .up-buy { margin-bottom: 3px; }
   #hud .up-info { padding-bottom: 0; }
@@ -1582,7 +1212,6 @@
   .nav-btn { height: auto; min-height: 44px; }
   .nav-label { font-size: 11px; letter-spacing: 0; }
   .nav-btn .dot { top: -3px; right: -4px; }
-  .nav-ico { margin-top: -9px; }
 }
 /* small phones on their side: the jewels step off so the hammer has room */
 @container shell (max-height: 540px) and (min-width: 500px) and (max-width: 720px) {

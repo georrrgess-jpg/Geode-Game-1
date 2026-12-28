@@ -135,6 +135,20 @@ describe('digging against cracking', () => {
   }, PATIENCE);
 });
 
+describe('pacing without a buddy perk', () => {
+  it.each(SEEDS)('keeps the same ladder when no egg is ever hatched (seed %i)', (seed) => {
+    const run = simulate({ hours: 11, seed, company: 'none' });
+    for (const [tier, [from, to]] of Object.entries(PLACES)) {
+      const at = run.tierAt[Number(tier)] ?? Infinity;
+      expect(at, `place ${tier} opened at ${at.toFixed(0)} min`).toBeGreaterThanOrEqual(from);
+      expect(at, `place ${tier} opened at ${at.toFixed(0)} min`).toBeLessThanOrEqual(to);
+    }
+    expect(run.lullFirst2h, 'minutes with nothing new, first two hours').toBeLessThanOrEqual(5);
+    expect(run.brokeByHour11, 'minutes with nothing affordable, first eleven hours').toBeLessThanOrEqual(12);
+    expect(run.capped.longest, 'longest minutes at the Power maximum').toBeLessThanOrEqual(11);
+  }, PATIENCE);
+});
+
 describe('pacing for a sharp player', () => {
   it('is faster, but still takes hours', () => {
     const r = simulate({ hours: 8, aim: 0.06 });

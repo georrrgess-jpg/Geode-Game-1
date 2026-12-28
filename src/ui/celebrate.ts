@@ -1,4 +1,9 @@
 /** Full-screen reveal celebrations: sunburst, confetti, item art and a queue. */
+import { buddyModule } from '../buddy/cast';
+import { buddyReady, drawBuddyModule } from '../buddy/draw';
+import { MASTERY_AT } from '../buddy/mastery';
+import { BUDDIES, getBuddy, OLD_FORMS, type BuddyId, type BuddyRarity } from '../buddy/roster';
+import { FORGE_BONUS } from '../game/forging';
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier, HAMMERS } from '../data/catalog';
 import { BUDDY_FORMS, levelRewards } from '../data/rewards';
 import {
@@ -41,7 +46,10 @@ export type Reveal =
   | { kind: 'buddy'; level: number; joined: boolean }
   | { kind: 'hammer-mastery'; id: EquippedHammer; level: number }
   | { kind: 'crystal-star'; id: string; stars: number }
-  | { kind: 'mastery-star'; stars: number };
+  | { kind: 'mastery-star'; stars: number }
+  | { kind: 'hatch'; id: BuddyId; repeat: boolean; mastery: number }
+  | { kind: 'forge'; id: HammerId; step: number }
+  | { kind: 'chapter'; place: number; at: 3 | 5 };
 
 export interface Celebrations {
   /** urgent: the player caused it from a menu, so show it at once. */
@@ -65,6 +73,9 @@ const IGNORE_MS = 450;
 const DISCOVERY_DELAY_MS = 1900;
 /** Where the thing on show stands, in radii under the middle of its stage, if not at the foot of it. */
 const STAND: Partial<Record<Reveal['kind'], number>> = { buddy: 0.87, crystal: 0.94, tier: 0.96 };
+const BUDDY_COLOR: Record<BuddyRarity, string> = {
+  COMMON: '#48B4F5', RARE: '#2F7BFF', EPIC: '#B44DFF', LEGENDARY: '#FFB62E', CELESTIAL: '#FF5FB8',
+};
 const PRISM = ['#FF3D9A', '#FFB020', '#FFF07A', '#19F0B4', '#1FDCFF', '#B44DFF'];
 
 function bigStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number): void {
@@ -687,6 +698,93 @@ function describe(r: Reveal, ctxUi: UiContext): Spec {
         },
       };
     }
+    case 'hatch': {
+      const def = getBuddy(r.id);
+      const color = BUDDY_COLOR[def.rarity];
+      const leads = ctxUi.engine.state().buddies.lead === r.id;
+      return {
+        ribbon: r.repeat ? 'An old friend again' : 'A new buddy',
+        name: def.name,
+        line: r.repeat ? 'You know this buddy already, so the egg adds to the mastery.' : `${def.perk.line}, once he has seen ${MASTERY_AT[0]} rocks as your lead.`,
+        chips: [
+          chip(starIcon(), def.rarity[0] + def.rarity.slice(1).toLowerCase()),
+          ...(r.repeat ? [chip(trophyIcon(), `+${r.mastery} mastery`)] : leads ? [chip(buddyIcon(), 'Leads now')] : []),
+        ],
+        color,
+        burstAt: 0.6,
+        grand: true,
+        art: (ctx, time, w, h, age) => {
+          const cx = w / 2;
+          const cy = h / 2;
+          const size = Math.min(w, h) * 0.66;
+          const s = spring(age - 0.1);
+          rays(ctx, cx, cy, size * 0.95, 10, time * 0.4, color, 0.5);
+          glow(ctx, cx, cy, size * 0.8, color, 0.75);
+          ctx.save();
+          ctx.translate(cx, cy + size * 0.52);
+          ctx.scale(s, s);
+          const made = buddyModule(r.id);
+          if (made && buddyReady(made)) {
+            const k = (size / 100) * made.size;
+            ctx.scale(k, k);
+            drawBuddyModule(ctx, made, age > 0.6 && age < 1.6 ? 'cheer' : 'idle', 'idle', 1, time);
+          } else {
+            const form = Math.max(0, OLD_FORMS.findIndex((f) => f.id === r.id));
+            if (!drawSprite(ctx, `buddy/${form}-idle`, 0, -size * 0.52, size * 1.15)) drawBuddyPreview(ctx, form, 0, -size * 0.52, size, time);
+          }
+          ctx.restore();
+          flash(ctx, cx, cy, size * 0.55, age - 0.6);
+        },
+      };
+    }
+    case 'forge': {
+      const hm = getHammer(r.id);
+      const step = ['I', 'II', 'III'][r.step - 1] ?? 'III';
+      return {
+        ribbon: `Forged to ${step}`,
+        name: hm.name,
+        line: r.step >= 3 ? 'It cannot be forged any further.' : 'New parts, and more coins while you hold it.',
+        chips: [chip(coinIcon(), `+${percent(r.step * FORGE_BONUS)}% coins`), chip(hammerIcon(), `Step ${r.step} of 3`)],
+        color: hm.accent,
+        burstAt: 0.55,
+        grand: true,
+        art: (ctx, time, w, h, age) => {
+          const size = Math.min(w, h) * 0.72;
+          const k = easeOutBack(clamp01(age / 0.55));
+          glow(ctx, w / 2, h / 2, size * 0.7, hm.accent, 0.8);
+          ctx.save();
+          ctx.translate(w / 2, h / 2 + Math.sin(time * 2.2) * 5);
+          ctx.scale(k, k);
+          hammerArt(ctx, r.id, size, time);
+          ctx.restore();
+          flash(ctx, w / 2, h / 2, size * 0.5, age - 0.55);
+        },
+      };
+    }
+    case 'chapter': {
+      const t = getTier(r.place);
+      const full = r.at === 5;
+      return {
+        ribbon: full ? 'Chapter complete' : 'Chapter prize',
+        name: t.place,
+        line: full ? `All five done: ${t.place} gives you its hammer stand and an egg.` : `Three of five done: the trophy of ${t.place} is yours.`,
+        chips: full ? [chip(hammerIcon(), 'Hammer stand'), chip(buddyIcon(), 'Place egg')] : [chip(trophyIcon(), 'Bench trophy')],
+        color: '#FFC93C',
+        burstAt: 0.6,
+        grand: true,
+        art: (ctx, time, w, h, age) => {
+          const size = Math.min(w, h) * 0.72;
+          const k = easeOutBack(clamp01(age / 0.6));
+          rays(ctx, w / 2, h / 2, size * 0.9, 12, time * 0.25, '#FFE28A', 0.5);
+          ctx.save();
+          ctx.translate(w / 2, h / 2);
+          ctx.scale(k, k);
+          if (!drawSprite(ctx, `map/${r.place}`, 0, 0, size)) drawGeodePreview(ctx, r.place, 0, 0, size * 0.4, 1, time);
+          ctx.restore();
+          flash(ctx, w / 2, h / 2, size * 0.5, age - 0.6);
+        },
+      };
+    }
     case 'hammer-mastery': {
       const look = [...HAMMER_LOOK_LEVELS].reverse().find((l) => ctxUi.engine.state().hammerLevel >= l.level) ?? HAMMER_LOOK_LEVELS[0]!;
       const visual: HammerVisual = r.id === 'standard' ? look.visual : r.id;
@@ -840,6 +938,12 @@ const FORCED: Record<Reveal['kind'], (longest: boolean) => Reveal> = {
   'hammer-mastery': () => ({ kind: 'hammer-mastery', id: 'standard', level: HAMMER_MASTERY_AT.length }),
   'crystal-star': (l) => ({ kind: 'crystal-star', id: l ? [...CRYSTALS].sort((a, b) => b.name.length - a.name.length)[0]!.id : CRYSTALS[0]!.id, stars: 3 }),
   'mastery-star': (l) => ({ kind: 'mastery-star', stars: l ? 12_345 : 1 }),
+  hatch: (l) => {
+    const longest = [...BUDDIES].sort((a, b) => b.name.length + b.perk.line.length - a.name.length - a.perk.line.length)[0]!;
+    return { kind: 'hatch', id: l ? longest.id : 'pip', repeat: l, mastery: l ? 200 : 0 };
+  },
+  forge: (l) => ({ kind: 'forge', id: (l ? [...HAMMERS].sort((a, b) => b.name.length - a.name.length)[0]! : HAMMERS[0]!).id, step: l ? 3 : 1 }),
+  chapter: (l) => ({ kind: 'chapter', place: l ? longestTier() : 1, at: l ? 5 : 3 }),
 };
 const longestTier = (): number => CRYSTALS.map((c) => c.tier).reduce((m, t) => (getTier(t).name.length > getTier(m).name.length ? t : m), 1);
 
@@ -905,6 +1009,14 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       extras.push(button({ kind: 'go', label: 'Equip now', onClick: () => {
         if (performance.now() < (current?.readyAt ?? 0)) return;
         ui.engine.equipHammer(id);
+        close();
+      } }));
+    }
+    if (reveal.kind === 'hatch' && ui.engine.state().buddies.owned[reveal.id] && ui.engine.state().buddies.lead !== reveal.id) {
+      const { id } = reveal;
+      extras.push(button({ kind: 'go', label: 'Bring along', onClick: () => {
+        if (performance.now() < (current?.readyAt ?? 0)) return;
+        ui.engine.bring(id, 0);
         close();
       } }));
     }
@@ -1159,7 +1271,10 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     else if (e.type === 'mastery-star') {
       if (seenStars === 0 || Math.floor(e.stars / 5) > Math.floor(seenStars / 5)) api.push({ kind: 'mastery-star', stars: e.stars });
       seenStars = e.stars;
-    } else if (e.type === 'reset') seenStars = 0;
+    } else if (e.type === 'buddy-hatched') api.push({ kind: 'hatch', id: e.id, repeat: e.repeat, mastery: e.mastery });
+    else if (e.type === 'hammer-forged') api.push({ kind: 'forge', id: e.id, step: e.step }, true);
+    else if (e.type === 'chapter-prize') api.push({ kind: 'chapter', place: e.place, at: e.at });
+    else if (e.type === 'reset') seenStars = 0;
   });
   return api;
 }

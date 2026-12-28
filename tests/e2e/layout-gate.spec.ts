@@ -519,7 +519,7 @@ for (const [width, height] of SIZES) {
 // Every reward, with the longest words it can carry, at every size: the way out is always in sight.
 const REWARDS = [
   'tier', 'hammer', 'evolve', 'era', 'crystal', 'shelf-complete', 'shelf-claim', 'prestige', 'level10', 'level20', 'level30', 'buddy',
-  'hammer-mastery', 'crystal-star', 'mastery-star', 'granted', 'many', 'daily',
+  'hammer-mastery', 'crystal-star', 'mastery-star', 'hatch', 'forge', 'chapter', 'granted', 'many', 'daily',
 ] as const;
 
 /** The hooks of the reward frame (celebrate.ts, hud.ts). */

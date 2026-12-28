@@ -60,6 +60,13 @@ const UI_CUE: Record<UiSound, CueName> = {
   buddyPick: 'buddyPick', highFive: 'highFive', passClaim: 'passClaim', arrival: 'arrival', bossEnter: 'bossEnter',
   bossPhase: 'bossPhase', bossDown: 'bossDown', perkFull: 'perkFull', perkSpend: 'perkSpend', ruleHit: 'ruleHit',
   rulePiece: 'rulePiece', starLand: 'starLand', cardFlip: 'cardFlip', sealStep: 'sealStep',
+  // version 8: the nearest sound of today until each has its own
+  skinPrimordial: 'skinCelestial', vaultRoll: 'reelTick', vaultHush: 'radiantHush', skinEquip: 'claim', dustPour: 'reward',
+  eggLand: 'thud', eggCrack: 'mineHit', buddyHatch: 'celebrate', buddyCall: 'buddyPick', buddyEquip: 'highFive',
+  duelWindup: 'titanSpot', duelParry: 'titanGood', duelPerfect: 'titanPerfect', duelDodge: 'titanGlance', duelHold: 'perkFull',
+  duelStrike: 'titanGood', duelHurt: 'titanTrap', duelArmour: 'titanGlance', duelFinish: 'titanBreak', duelLaugh: 'titanHeld',
+  hammerForged: 'buyHammer', learn: 'skillLearn', learnMaster: 'celebrate', roadStep: 'step', roadStamp: 'sealStep',
+  tabTick: 'uiTick', countUp: 'uiTick', padlock: 'vaultKey', parcel: 'uiOpen', pageTurn: 'cardFlip', placeSeal: 'sealStep',
 };
 /** Sounds that go up their written scale while they keep coming: the pause that starts them over (seconds). */
 const CLIMB: Partial<Record<UiSound, number>> = { rulePiece: 1.2, sealStep: 2, starLand: 1.8 };

@@ -702,3 +702,19 @@ export function paintRing(ctx: Ctx, R: number): void {
     else jewel(ctx, x, y, 4, 5, '#C6FFF6', '#1FC0C8', '#07506A');
   }
 }
+
+// ---------------------------------------------------------------- what the right end cap carries
+
+/** Steps of the hammer's perk shown in the cap. */
+export const CAP_PIPS = 5;
+
+/** How many of the cap's steps a perk of `pips` out of `max` lights: a first pip shows, and only a full one fills it. */
+export const capLit = (pips: number, max: number): number =>
+  pips >= max ? CAP_PIPS : Math.min(CAP_PIPS - 1, Math.ceil((pips / Math.max(1, max)) * CAP_PIPS));
+
+/** Step `i` of the arc round the right cap of the meter `rect`, from its top to its foot. */
+export function capPip(rect: { x: number; y: number; w: number; h: number }, i: number): { x: number; y: number; size: number } {
+  const a = ((i / (CAP_PIPS - 1)) * 2 - 1) * 1.12;
+  const tall = rect.h / 2 + bezelOf(rect.h);
+  return { x: rect.x + rect.w + EDGE - 5 + Math.cos(a) * 15, y: rect.y + rect.h / 2 + Math.sin(a) * tall * 0.98, size: 12 };
+}

@@ -5,9 +5,15 @@
  * The one rule: the account copy is never written before it has been read, so a slow or failed read
  * can not replace real progress with an empty workshop.
  */
+import { mergeBuddies } from '../buddy/save';
+import { mergeChapters, sanitiseChapters } from '../game/chapters';
+import { mergeForge, sanitiseForge } from '../game/forging';
+import { mergeRoadExtra, sanitiseRoadExtra } from '../game/roadExtra';
+import type { SaveState } from '../shared/types';
+import { mergeTitan, sanitizeTitan } from '../titan/save';
 import { mergeVault, sanitizeVault } from '../vault/model';
 import type { VaultSave } from '../vault/types';
-import { SAVE_KEY } from './storage';
+import { buddiesOf, SAVE_KEY } from './storage';
 
 interface Snapshot {
   exists: boolean;
@@ -61,29 +67,53 @@ function newest(a: string | null, b: string | null): string | null {
   return pb.lastSeen > pa.lastSeen ? b : a;
 }
 
-/** The vault of a stored save, or null where there is none to speak of. */
-function vaultOf(json: string | null): VaultSave | null {
+type Raw = Record<string, unknown>;
+/** What another copy of the save adds to the one being played: never coins or levels, only things that are had once. */
+type Sections = Pick<SaveState, 'vault' | 'titan' | 'buddies' | 'forge' | 'chapters' | 'roadExtra'>;
+
+const sectionsOf = (raw: Raw): Sections => ({
+  vault: sanitizeVault(raw.vault), titan: sanitizeTitan(raw.titan), buddies: buddiesOf(raw), forge: sanitiseForge(raw.forge),
+  chapters: sanitiseChapters(raw.chapters), roadExtra: sanitiseRoadExtra(raw.roadExtra),
+});
+
+/** Merges the other copy into the one being played, section by section: nothing is lost and nothing counts twice. */
+const mergeSections = (mine: Sections, other: Sections): Sections => ({
+  vault: mergeVault(mine.vault, other.vault), titan: mergeTitan(mine.titan, other.titan),
+  buddies: mergeBuddies(mine.buddies, other.buddies), forge: mergeForge(mine.forge, other.forge),
+  chapters: mergeChapters(mine.chapters, other.chapters), roadExtra: mergeRoadExtra(mine.roadExtra, other.roadExtra),
+});
+
+const parsed = (json: string | null): Raw | null => {
   if (json === null) return null;
   try {
-    const raw = (JSON.parse(json) as { vault?: unknown }).vault;
-    return raw === undefined ? null : sanitizeVault(raw);
+    const raw: unknown = JSON.parse(json);
+    return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Raw) : null;
   } catch {
     return null;
   }
+};
+
+/** The sections of a stored save, or null where there is nothing to speak of. */
+export function otherCopy(json: string | null): Sections | null {
+  const raw = parsed(json);
+  return raw && Object.keys(sectionsOf(raw)).some((k) => raw[k] !== undefined) ? sectionsOf(raw) : null;
 }
 
-/** `json` with the other copy's vault merged in: skins, hearts and stars from both, and no key twice. */
+/** `json`, the save being played, with what only the other copy has. The same text when that is nothing. */
+export function withOther(json: string | null, other: Sections | null): string | null {
+  const save = other && parsed(json);
+  if (!save || !other) return json;
+  const mine = sectionsOf(save);
+  const before = JSON.stringify(mine); // the merges may hand parts of either on
+  const merged = JSON.stringify(mergeSections(mine, other));
+  if (merged === before && save.vault !== undefined) return json;
+  return JSON.stringify({ ...save, ...(JSON.parse(merged) as Sections) });
+}
+
+/** The same for the vault alone. */
 export function withVault(json: string | null, other: VaultSave | null): string | null {
-  if (json === null || !other) return json;
-  try {
-    const save = JSON.parse(json) as { vault?: unknown };
-    const mine = sanitizeVault(save.vault);
-    const merged = JSON.stringify(mergeVault(mine, other));
-    if (save.vault !== undefined && merged === JSON.stringify(mine)) return json;
-    return JSON.stringify({ ...save, vault: JSON.parse(merged) as VaultSave });
-  } catch {
-    return json;
-  }
+  const save = other && parsed(json);
+  return save ? withOther(json, { ...sectionsOf(save), vault: other }) : json;
 }
 
 function localCopy(): Backend | null {
@@ -129,8 +159,8 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
   let timer = 0;
   let lastWrite = 0;
   let started = false;
-  /** The account copy's vault, folded into every write of this visit so its skins cannot be lost. */
-  let theirVault: VaultSave | null = null;
+  /** What the account copy has, folded into every write of this visit so that none of it can be lost. */
+  let theirs: Sections | null = null;
   let wiped = false;
 
   const push = async (): Promise<void> => {
@@ -162,13 +192,13 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
       if (!account) return;
       if (!started) {
         const picked = newest(current, account.json);
-        current = withVault(picked, vaultOf(picked === current ? account.json : current));
+        current = withOther(picked, otherCopy(picked === current ? account.json : current));
       } else {
         // The game is already running. If the account is further along, leave it for the next visit.
-        const theirs = progress(account.json);
-        if (theirs && theirs.totalCracks > (progress(current)?.totalCracks ?? 0)) return;
-        if (!wiped) theirVault = vaultOf(account.json);
-        current = withVault(current, theirVault);
+        const far = progress(account.json);
+        if (far && far.totalCracks > (progress(current)?.totalCracks ?? 0)) return;
+        if (!wiped) theirs = otherCopy(account.json);
+        current = withOther(current, theirs);
       }
       doc = account.doc;
       written = account.json;
@@ -183,7 +213,7 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
   return {
     getItem: () => current,
     setItem(_key: string, value: string): void {
-      current = withVault(value, theirVault) ?? value;
+      current = withOther(value, theirs) ?? value;
       try {
         local?.setItem(SAVE_KEY, current);
       } catch {
@@ -194,7 +224,7 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
     removeItem(): void {
       // Starting over is meant: nothing from before may be folded back in.
       wiped = true;
-      theirVault = null;
+      theirs = null;
       current = null;
       try {
         local?.removeItem(SAVE_KEY);

@@ -1,8 +1,7 @@
 /**
- * The opening's kit: the screen layout that canvas and DOM share, a small film camera over
- * layered 3D-rendered planes, and the lights and dust drawn between them.
+ * The opening's kit: easings, placing a picture, and lights, rays and dust. Every light is a small
+ * canvas painted once. WARM_LIGHTS paints them all, one a frame, before the first tap: nothing is made later.
  */
-import { sprite } from '../render/sprites';
 
 export type Ctx = CanvasRenderingContext2D;
 
@@ -22,139 +21,12 @@ export const hash = (n: number): number => {
   return s - Math.floor(s);
 };
 
-// ---------- Layout ----------
-
-export interface TitleLayout {
-  w: number;
-  h: number;
-  landscape: boolean;
-  /** Centre of the logo's letters; `w` is the width of its picture. */
-  logo: { x: number; y: number; w: number };
-  /** The split geode on the title menu. `r` is the radius of the whole rock. */
-  hero: { x: number; y: number; r: number };
-  /** The floor line under the hero. */
-  ledgeY: number;
-  play: { x: number; y: number; w: number; h: number };
-  line: { x: number; y: number; w: number };
-  /** Level and crystals found, close under the logo. */
-  status: { x: number; y: number };
-  toggles: { x: number; y: number };
-  /** Where the cinematic plays out: the whole geode. */
-  stage: { x: number; y: number; r: number };
-  /** Height of each cinema bar. */
-  bar: number;
-}
-
-export function computeTitleLayout(w: number, h: number): TitleLayout {
-  const landscape = w > h * 1.1;
-  // the geode of the story: small enough that the smith can carry it overhead on every screen
-  const stage = { x: w / 2, y: h * (landscape ? 0.6 : 0.545), r: Math.min(w * 0.265, h * (landscape ? 0.17 : 0.155), 150) };
-  const bar = Math.round(h * (landscape ? 0.1 : 0.105));
-  if (landscape) {
-    const cx = w * 0.29;
-    const lw = Math.min(w * 0.52, h * 0.86, 600);
-    const ph = clamp(h * 0.155, 54, 76);
-    const playY = h * 0.66;
-    const r = Math.min(h * 0.21, w * 0.12, 150);
-    const hero = { x: w * 0.73, y: h * 0.8 - r * 0.85, r };
-    return {
-      w, h, landscape, stage, bar,
-      logo: { x: cx, y: Math.max(lw * 0.25 + 8, h * 0.275), w: lw },
-      hero,
-      ledgeY: h * 0.8,
-      play: { x: cx, y: playY, w: Math.min(w * 0.36, 300), h: ph },
-      line: { x: cx, y: playY + ph / 2 + Math.max(27, h * 0.045), w: w * 0.5 },
-      status: { x: cx, y: Math.min(playY - ph / 2 - 24, Math.max(lw * 0.25 + 8, h * 0.275) + lw * 0.285) },
-      toggles: { x: cx, y: h - Math.max(28, h * 0.06) },
-    };
-  }
-  const lw = Math.min(w * 0.99, 520, h * 0.55);
-  const ph = clamp(h * 0.094, 56, 80);
-  const togglesY = h - Math.max(34, h * 0.056);
-  const lineY = togglesY - Math.max(48, h * 0.064);
-  const playY = lineY - Math.max(30, h * 0.03) - ph / 2;
-  const logoY = Math.max(lw * 0.25 + h * 0.045, h * 0.185);
-  const ledgeY = playY - ph / 2 - Math.max(24, h * 0.052);
-  const space = ledgeY - (logoY + lw * 0.24);
-  const r = clamp(Math.min(w * 0.235, space * 0.32), 40, 140);
-  const hero = { x: w * 0.5, y: ledgeY - r * 0.82, r };
-  return {
-    w, h, landscape, stage, bar,
-    logo: { x: w / 2, y: logoY, w: lw },
-    hero,
-    ledgeY,
-    play: { x: w / 2, y: playY, w: Math.min(w * 0.72, 320), h: ph },
-    line: { x: w / 2, y: lineY, w: w - 24 },
-    status: { x: w / 2, y: logoY + lw * 0.272 },
-    toggles: { x: w / 2, y: togglesY },
-  };
-}
-
-// ---------- Camera ----------
-
-export interface Cam {
-  zoom: number;
-  /** Where the camera has strayed from rest, in screen pixels at depth 1. */
-  x: number;
-  y: number;
-  roll: number;
-  shakeX: number;
-  shakeY: number;
-}
-
-/**
- * Draw one plane as the camera sees it: nearer planes (larger depth) grow and slide faster,
- * which is what gives the push-in its sense of space. (fx, fy) is the point pushed towards.
- */
-export function plane(ctx: Ctx, cam: Cam, depth: number, fx: number, fy: number, draw: () => void): void {
-  const s = Math.max(0.5, 1 + (cam.zoom - 1) * depth);
-  ctx.save();
-  ctx.translate(fx + cam.shakeX * depth, fy + cam.shakeY * depth);
-  if (cam.roll) ctx.rotate(cam.roll * Math.min(1, depth));
-  ctx.scale(s, s);
-  ctx.translate(-fx - cam.x * depth, -fy - cam.y * depth);
-  draw();
-  ctx.restore();
-}
-
-// ---------- Rendered art ----------
+// ---------- Pictures ----------
 
 export function canvasOf(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w));
   c.height = Math.max(1, Math.ceil(h));
-  return c;
-}
-
-const variants = new Map<string, HTMLCanvasElement>();
-
-/** Let go of the blurred copies once the title is gone. */
-export const releaseVariants = (): void => variants.clear();
-
-/**
- * An out-of-focus copy, for rack focus. Halving and doubling in steps gives a smooth blur
- * everywhere (canvas filters are missing on some phones).
- */
-export function blurred(name: string, soft: readonly number[] = [6, 12, 20, 12, 7, 4]): HTMLCanvasElement | null {
-  const key = `blur:${name}:${soft.length}`;
-  let c = variants.get(key);
-  if (!c) {
-    const img = sprite(name);
-    if (!img) return null;
-    const step = (src: CanvasImageSource, w: number, h: number): HTMLCanvasElement => {
-      const next = canvasOf(w, h);
-      const g = next.getContext('2d')!;
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(src, 0, 0, next.width, next.height);
-      return next;
-    };
-    const W = img.naturalWidth;
-    const H = img.naturalHeight;
-    let out = step(img, W / 3, H / 3);
-    for (const k of soft) out = step(out, W / k, H / k);
-    c = out;
-    variants.set(key, c);
-  }
   return c;
 }
 
@@ -178,7 +50,7 @@ export function put(
 const lights = new Map<string, HTMLCanvasElement>();
 
 /** A gradient painted once; stretching it is far cheaper than building one per frame. */
-function lightSprite(rgb: string): HTMLCanvasElement {
+export function lightSprite(rgb: string): HTMLCanvasElement {
   let c = lights.get(rgb);
   if (!c) {
     c = canvasOf(96, 96);
@@ -218,13 +90,26 @@ export function twinkle(ctx: Ctx, x: number, y: number, r: number, color: string
   ctx.restore();
 }
 
+export const RAYS_WARM = '255,214,140';
+export const RAYS_COOL = '150,255,232';
 const sunbursts = new Map<string, HTMLCanvasElement>();
 
 /** Slow sunburst of light. */
 export function drawRays(
-  ctx: Ctx, x: number, y: number, r: number, time: number, alpha: number, rgb = '255,206,130', n = 14,
+  ctx: Ctx, x: number, y: number, r: number, time: number, alpha: number, rgb = RAYS_WARM, n = 14,
 ): void {
-  if (alpha <= 0.005 || r < 2) return;
+  if (alpha <= 0.07 || r < 2) return;
+  const art = raySprite(rgb, n);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha *= clamp(alpha);
+  ctx.translate(x, y);
+  ctx.rotate(time * 0.11);
+  ctx.drawImage(art, -r, -r, r * 2, r * 2);
+  ctx.restore();
+}
+
+function raySprite(rgb: string, n: number): HTMLCanvasElement {
   const key = `${rgb}:${n}`;
   let art = sunbursts.get(key);
   if (!art) {
@@ -253,13 +138,7 @@ export function drawRays(
     }
     sunbursts.set(key, art);
   }
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha *= clamp(alpha);
-  ctx.translate(x, y);
-  ctx.rotate(time * 0.11);
-  ctx.drawImage(art, -r, -r, r * 2, r * 2);
-  ctx.restore();
+  return art;
 }
 
 let shaftArt: HTMLCanvasElement | null = null;
@@ -267,6 +146,16 @@ let shaftArt: HTMLCanvasElement | null = null;
 /** A column of light: narrow at the top (x, top), `width` wide where it lands. */
 export function shaft(ctx: Ctx, x: number, top: number, bottom: number, width: number, alpha: number, flip = false): void {
   if (alpha <= 0.005 || bottom - top < 2) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha *= clamp(alpha);
+  ctx.translate(x, flip ? bottom : top);
+  if (flip) ctx.scale(1, -1);
+  ctx.drawImage(shaftSprite(), -width / 2, 0, width, bottom - top);
+  ctx.restore();
+}
+
+function shaftSprite(): HTMLCanvasElement {
   if (!shaftArt) {
     shaftArt = canvasOf(128, 256);
     const c = shaftArt.getContext('2d')!;
@@ -289,13 +178,7 @@ export function shaft(ctx: Ctx, x: number, top: number, bottom: number, width: n
     c.fillStyle = fade;
     c.fillRect(0, 0, 128, 256);
   }
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha *= clamp(alpha);
-  ctx.translate(x, flip ? bottom : top);
-  if (flip) ctx.scale(1, -1);
-  ctx.drawImage(shaftArt, -width / 2, 0, width, bottom - top);
-  ctx.restore();
+  return shaftArt;
 }
 
 /** Motes and fireflies at one depth: nearer ones are larger, softer and quicker. */
@@ -319,3 +202,14 @@ export function drawDust(ctx: Ctx, w: number, h: number, time: number, energy: n
   }
   ctx.restore();
 }
+
+/** Every colour of light the opening uses. */
+const LIGHTS = ['255,170,60', '255,196,96', '255,226,170', '255,244,214', '110,240,215', '238,200,150', '14,4,2', '20,8,4', '180,250,228', '255,214,140', '255,200,120', '150,240,215'];
+
+/** One small thing to paint per call, for the frames in which the title waits for its first tap. */
+export const WARM_LIGHTS: ReadonlyArray<() => void> = [
+  ...LIGHTS.map((rgb) => () => void lightSprite(rgb)),
+  () => void raySprite(RAYS_WARM, 14),
+  () => void raySprite(RAYS_COOL, 12),
+  () => void shaftSprite(),
+];

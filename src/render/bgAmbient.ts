@@ -371,13 +371,13 @@ export class Ambient {
 
 // ---------------------------------------------------------------- life of a place
 
-const DOTS = 24;
-const DOTS_LEAN = 12;
+const DOTS = 8;
+const DOTS_LEAN = 5;
 /** Dots thrown up when the landmark is tapped. */
 const BURST = 10;
 export const MARK_POKE = 1.5;
 /** Nothing behind the rock may outshine a crystal. */
-const QUIET_ALPHA = 0.6;
+const QUIET_ALPHA = 0;
 
 /** Repeatable noise, 0..1, without allocating. */
 const noise = (a: number, b: number): number => frac(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);
@@ -467,11 +467,11 @@ export class PlaceLife {
     for (let i = 0; i < this.seeds.length; i++) this.seeds[i] = rand();
   }
 
-  /** Three dots in four keep to the sides, where the rock does not hide them. */
+  /** They keep to the two sides: nothing moves behind the rock. */
   private across(i: number, u: number): number {
     const W = this.g.W;
-    if (i % 4 === 3) return W * (0.3 + u * 0.4);
-    return u < 0.5 ? u * 0.62 * W : (0.69 + (u - 0.5) * 0.62) * W;
+    const side = Math.max(56, (W - this.g.r * 2.4) / 2);
+    return i % 2 ? W - side + u * side : u * side;
   }
 
   private dot(ctx: Ctx, sp: Sprite, x: number, y: number, size: number, alpha: number): void {

@@ -2,6 +2,7 @@
 import { burst, button, centreIn, el, pop, setClass, setText, type UiContext } from '../ui/dom';
 import { lanternIcon, lockIcon } from '../ui/icons';
 import { TUTORIAL_DONE } from '../game/balance';
+import { waitingCounts } from '../game/waiting';
 import './dig.css';
 import { DIG_UNLOCK_CRACKS } from './data';
 
@@ -42,11 +43,12 @@ export function createDigEntry(
     node,
     update() {
       const s = engine.state();
-      // A newcomer learns the bench first.
-      node.hidden = s.tutorial < TUTORIAL_DONE;
       const d = s.dig;
       const unlocked = s.totalCracks >= DIG_UNLOCK_CRACKS;
       const running = !!d.run && d.run.phase !== 'over';
+      const lit = waitingCounts(s).lanterns;
+      // A newcomer learns the bench first; after that the dish is there whenever a dig can be made or finished.
+      node.hidden = s.tutorial < TUTORIAL_DONE || !unlocked || !(running || lit > 0);
       const next = `${unlocked}|${d.lanterns}|${unlocked ? d.charge : s.totalCracks}|${running}|${d.runs}`;
       if (next === key) return;
       key = next;
@@ -57,9 +59,9 @@ export function createDigEntry(
       const fill = !unlocked ? s.totalCracks / DIG_UNLOCK_CRACKS
         : d.lanterns >= v.maxLanterns ? 1 : d.charge / v.needCharge;
       ring.style.setProperty('--p', Math.min(1, fill).toFixed(3));
-      setText(count, unlocked ? String(d.lanterns) : '');
-      countNode.hidden = !unlocked;
-      setText(label, unlocked ? 'Deep Dig' : `${s.totalCracks}/${DIG_UNLOCK_CRACKS}`);
+      setText(count, String(lit));
+      countNode.hidden = lit < 2;
+      setText(label, 'Deep Dig');
       dot.hidden = !running;
       dot.textContent = running ? '!' : '';
       node.setAttribute('aria-label', unlocked

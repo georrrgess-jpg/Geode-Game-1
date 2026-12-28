@@ -1,3 +1,5 @@
+import { blankBuddies, EGG_ROCKS } from '../src/buddy/save';
+import { OLD_FORMS } from '../src/buddy/roster';
 import { CRYSTALS, MAX_TIER } from '../src/data/catalog';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goalFor, targetBeforeV7, type PinnedGoal } from '../src/data/rewards';
@@ -36,6 +38,12 @@ const rich = (): SaveState => ({
   goals: [{ index: 3, tier: 4, progress: 1, target: 7 }, { index: 4, tier: 4, progress: 3, target: 7 }, { index: 5, tier: 2, progress: 0, target: 40 }] as PinnedGoal[],
   chestCharge: 11, chestsReady: 2, boostCracks: 14, dailyLast: '2025-06-14', dailyCount: 9, tutorial: 3,
   tips: ['recut', 'fever'], musicVol: 0.25, sfxVol: 0, haptics: false,
+  buddies: {
+    ...blankBuddies(), owned: { pip: { rocks: 120, seen: true }, golem: { rocks: 3, seen: false } }, lead: 'golem', helpers: ['pip'],
+    eggs: [{ n: 3, kind: 'place', holds: 'sprite', rocks: 12, need: EGG_ROCKS, from: 'shelf-1' }],
+    meter: 40, laid: 3, sinceEpic: 1, seed: 77, given: ['first', 'shelf-1'], firstDone: true,
+  },
+  forge: { cosmic: 2 }, chapters: { 1: 3 }, roadExtra: { paid: [42, 44], late: [44], given: [], past: 7 },
 });
 
 /** A save written by v1: every v1 field, none of the v2 ones. */
@@ -111,7 +119,7 @@ describe('sanitizeSave', () => {
     const rest = Array(MAX_TIER - 8).fill(0);
     expect(s).toEqual({
       ...old, tierCracks: [...old.tierCracks, ...rest],
-      titan: { medals: [...old.titan.medals, ...rest], best: [...eight, ...rest], attempts: [...eight, ...rest], woken: [11, 82] },
+      titan: { medals: [...old.titan.medals, ...rest], best: [...eight, ...rest], attempts: [...eight, ...rest], woken: [11, 82], stars: s.titan.stars, losses: s.titan.losses },
     });
     expect(Object.keys(s.discovered)).toHaveLength(48);
   });
@@ -147,7 +155,9 @@ describe('v2 fields', () => {
   it('loads a v1 save with its progress intact and no tutorial', () => {
     const old = v1Save();
     const s = sanitizeSave(old, NOW);
-    expect(s).toEqual({ ...defaultSave(NOW), ...old, tierCracks: [...old.tierCracks, ...Array(MAX_TIER - 8).fill(0)], tutorial: 99 });
+    // it has started over once, so every friend of the old Buddy upgrade is there
+    expect(Object.keys(s.buddies.owned)).toEqual(OLD_FORMS.map((f) => f.id));
+    expect(s).toEqual({ ...defaultSave(NOW), ...old, buddies: s.buddies, tierCracks: [...old.tierCracks, ...Array(MAX_TIER - 8).fill(0)], tutorial: 99 });
     expect(createStorage(mapBackend(JSON.stringify(old))).load()).toMatchObject({ coins: 5321, tutorial: 99 });
   });
 

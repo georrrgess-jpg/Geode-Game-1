@@ -44,13 +44,14 @@ function prizeOf(at: number, rewards: readonly Reward[], view: RenderView): void
 function drawPrize(ctx: Ctx, s: Stage, layout: Layout): void {
   const img = sprite(icon);
   // out of the badge, held beside it for a moment, then home
-  const from = { x: s.w - 38, y: s.y + 96 };
+  const { streak, chest, vault } = s.side;
+  const from = { x: streak.x + streak.w / 2, y: streak.y + streak.h / 2 };
   const words = labels[step - 1] ?? null;
   const half = (words?.w ?? 0) / 2;
-  const hx = s.w - 104;
-  const hy = s.y + 96;
-  const tx = goal === 'gems' ? layout.gemTarget.x : goal === 'chest' ? 36 : goal === 'keys' ? s.w - 36 : s.geode.x;
-  const ty = goal === 'gems' ? layout.gemTarget.y : goal === 'rock' ? s.geode.y : s.y + 34;
+  const hx = streak.x - 40;
+  const hy = from.y + 14;
+  const tx = goal === 'gems' ? layout.gemTarget.x : goal === 'chest' ? chest.x + chest.w / 2 : goal === 'keys' ? vault.x + vault.w / 2 : s.geode.x;
+  const ty = goal === 'gems' ? layout.gemTarget.y : goal === 'rock' ? s.geode.y : goal === 'chest' ? chest.y + chest.h / 2 : vault.y + vault.h / 2;
   const out = calm() ? 1 : easeOutBack(clamp(age / HOLD_FROM, 0, 1));
   const home = easeInCubic(clamp((age - HOLD_TO) / (LIFE - HOLD_TO), 0, 1));
   const x = lerp(lerp(from.x, hx, out), tx, home);

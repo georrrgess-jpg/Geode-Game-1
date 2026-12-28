@@ -4,6 +4,7 @@
  * claims everything (a full crystal shelf too), spends every skill point, saves up for the next place and
  * buys upgrades that are cheap next to it, as far as the rank maximums allow.
  */
+import { getBuddy, type BuddyId, type PerkKind } from '../src/buddy/roster';
 import { getTier, HAMMERS } from '../src/data/catalog';
 import * as B from '../src/game/balance';
 import { createEngine } from '../src/game/engine';
@@ -25,6 +26,8 @@ export interface SimOptions {
   catches?: number;
   /** Stay at this place: the next one is never bought (for the Radiant rows). */
   home?: number;
+  /** Which buddy leads: the one that earns most, as soon as he hatches, or nobody ever hatches one. */
+  company?: 'best' | 'none';
   /** Stop as soon as the Radiant row of this place is full. */
   untilRow?: number;
 }
@@ -94,7 +97,10 @@ export function pickSkill(info: SkillsInfo): SkillView | undefined {
   return info.skills.filter((s) => s.canLearn).sort((a, b) => a.rank / a.max - b.rank / b.max || a.row - b.row)[0];
 }
 
-export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs = true, catches = 0.7, home = Infinity, untilRow = 0 }: SimOptions): SimReport {
+/** The lead that earns most by the perk budget: coins first, then what turns into coins. */
+const BEST_LEADS: readonly PerkKind[] = ['coins', 'chipPay', 'golden', 'chest', 'recut', 'feverTime', 'boostTime', 'xp', 'extraChip', 'fever'];
+
+export function simulate({ company = 'best', hours, aim = 0.11, thrift = 0.08, seed = 12345, digs = true, catches = 0.7, home = Infinity, untilRow = 0 }: SimOptions): SimReport {
   let state = seed;
   const rng = (): number => (state = (state * 16807) % 2147483647) / 2147483647;
   const gauss = (): number => Math.sqrt(-2 * Math.log(rng())) * Math.cos(2 * Math.PI * rng());
@@ -267,6 +273,13 @@ export function simulate({ hours, aim = 0.11, thrift = 0.08, seed = 12345, digs 
   };
 
   const shop = (): void => {
+    if (company === 'best') {
+      if (engine.view().egg?.share === 1) engine.hatch();
+      const mine = engine.state().buddies;
+      const rank = (id: BuddyId): number => (BEST_LEADS.indexOf(getBuddy(id).perk.kind) + 99) % 99;
+      const best = (Object.keys(mine.owned) as BuddyId[]).sort((a, b) => rank(a) - rank(b))[0];
+      if (best && best !== mine.lead) engine.bring(best, 0);
+    }
     for (const level of engine.levelRoad().claimable) engine.claimLevel(level);
     for (let skill = pickSkill(engine.skills()); skill; skill = pickSkill(engine.skills())) engine.learnSkill(skill.id);
     const skills = engine.skills();

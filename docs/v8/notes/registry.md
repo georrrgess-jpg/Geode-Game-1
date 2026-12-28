@@ -1,0 +1,7 @@
+- skins: new skin = `src/vault/skins/<id>.ts` + `<id>.meta.ts` + `skins/<id>_<part>.webp` + `skins/stills_<id>.webp`; import everything from `./_kit`. `half` is a number (reach right of the head, design units), not a yes/no.
+- art/skins.py to skins4.py: their `write_meta` would overwrite `src/vault/skinMeta*.ts`. For one old skin call `skins_lib.export(...)` instead; do not run their main().
+- `skins/<id>.webp` (old stills, 384 px) stay for the title (`src/intro/home.ts`) and the Titan arena (`src/titan/ui.ts`): new skins need `skins/stills_<id>` there, see the report. Delete the old 19 multi-part ones once nobody reads them.
+- warmSprites in main.ts: put 'chest/' and 'gift/' first in the list; they are packs now.
+- src/render/hammerSwing.ts: drop SKIN_META_2; empty PLAIN_ROOM in skinMeta.ts when the swing of seven skins may change.
+- scenes: use `safeLight()` from `src/vault/scenes` for `SceneStage.light`; hatching stage the same.
+- buddies: `castIds`, `buddyModule` in `src/buddy/cast.ts`; `drawBuddyModule`, `buddyReady` in `src/buddy/draw.ts`. Files that saves, rules or rewards import must not import pictures: the browser tests read them in plain Node.

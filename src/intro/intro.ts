@@ -1,20 +1,23 @@
 /**
- * The opening. A new player gets "tap to begin" (audio needs a gesture) over the mountain at dusk, then
- * a short film that stops with the hammer raised: their own three taps break the great geode, and the
- * logo rises out of it. A returning player opens straight on a title of their own (home.ts).
+ * The opening. A new player gets "Tap to begin" (audio needs a gesture) before dark rock, then a short
+ * film that stops until they have struck three times: they break the great geode, and its crystal becomes
+ * the logo. It ends in their own workshop, which is the title from then on (title.ts).
+ *
+ * main.ts reads the classes of the root: `is-menu` and `is-gate` stand still, so the bench may be made
+ * ready behind them; `is-smashing`, `is-through` and `is-leaving` are the way out.
  */
 import './intro.css';
-import { preloadSprites } from '../render/sprites';
+import { keep, preloadSprites, release, sprite } from '../render/sprites';
 import { CRYSTALS, getTier } from '../data/catalog';
 import { hammerVisual } from '../game/balance';
 import { computeStage } from '../shared/layout';
+import type { Engine, Rarity, SoundSystem } from '../shared/types';
 import { HAND } from '../tutorial/hand';
-import { chestIcon, giftIcon, goalsIcon, mapIcon, trophyIcon } from '../ui/icons';
-import type { Engine, SoundSystem } from '../shared/types';
-import { BEAT, drawPicture, HIT_STOP, RAW_END, rockOnScreen, storyTime, type Picture } from './cinematic';
-import { bakeHome, drawHome, HOME_HANDOVER, HOME_HIT, homeActorAt, type Home, type HomeWho } from './home';
-import { buildLogo } from './logo';
-import { computeTitleLayout, easeInOut, easeOut, lerp, releaseVariants } from './scene';
+import { BEAT, BLOWS, BREATH, drawFilm, drawSparks, OPEN, SLAM, WIND, type FilmFrame } from './film';
+import { buildLogo, type Logo } from './logo';
+import { bakeView, fitRoom, type Room } from './room';
+import { clamp, WARM_LIGHTS } from './scene';
+import { drawGiving, drawTitle, PLAY_HIT, shelfOf, titleLayout, titlePictures, touchedAt, warmLead, type TitleLayout, type TitleWho } from './title';
 
 export interface Intro {
   /**
@@ -30,61 +33,43 @@ export function createIntro(root: HTMLElement, engine: Engine, sound: SoundSyste
 
 /** The film's own small sounds, by story time; the blows and the logo are timed as they happen. */
 const STORY_CUES: readonly (readonly [number, Parameters<SoundSystem['ui']>[0]])[] = [
-  [0, 'introDusk'], // evening outdoors
-  [BEAT.glint, 'reward'], // something shines
-  [BEAT.cut - 0.35, 'introFlash'], // rushing into the flash
-  [BEAT.land, 'step'], // the smith arrives
-  [BEAT.lift, 'reward'], // and lifts it free
-  [BEAT.wipe, 'introSweep'], // the workshop opens
-  [BEAT.thud, 'press'], // onto the bench
-  [BEAT.arm, 'step'], // the hammer comes out
+  [BEAT.strike - 0.02, 'mineHit'],
+  [BEAT.strike + 0.12, 'introDusk'], // the vein wakes
+  [BEAT.loose - 0.06, 'mineBreak'], // it breaks loose
+  [BEAT.slope + 0.12, 'step'],
+  [1.96, 'step'],
+  [2.32, 'step'],
+  [BEAT.launch, 'introSweep'], // through the air to the roof
+  [BEAT.land - 0.02, 'introImpact'], // onto the bench
+  [BEAT.peek, 'press'], // somebody looks out
 ];
 
 const svg = (body: string): string =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+  `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const SPEAKER = '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>';
+const NOTES = '<path d="M9 17V5l11-2v12"/><circle cx="6" cy="17" r="3" fill="currentColor"/><circle cx="17" cy="15" r="3" fill="currentColor"/>';
 const ICONS = {
   soundOn: svg(`${SPEAKER}<path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 6a9 9 0 0 1 0 12"/>`),
   soundOff: svg(`${SPEAKER}<path d="m16.5 9.5 5 5m0-5-5 5"/>`),
-  musicOn: svg('<path d="M9 17V5l11-2v12"/><circle cx="6" cy="17" r="3" fill="currentColor"/><circle cx="17" cy="15" r="3" fill="currentColor"/>'),
-  musicOff: svg('<path d="M9 17V5l11-2v12"/><circle cx="6" cy="17" r="3"/><circle cx="17" cy="15" r="3"/><path d="M3 3l18 18"/>'),
+  musicOn: svg(NOTES),
+  musicOff: svg(`${NOTES}<path d="M3 3l18 18"/>`),
   headphones: svg('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.6" fill="currentColor"/><rect x="17" y="14" width="4" height="6" rx="1.6" fill="currentColor"/>'),
-  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 19.5 12 7 19.5z" fill="#FFF8E6" stroke="#0E3B2A" stroke-width="2.4" stroke-linejoin="round"/></svg>',
-  // a cut gem, the mark on the gate button
-  gem: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 9h20l10 12-20 21L4 21z" fill="#7cf5df"/><path d="M14 9 4 21h12zM34 9l10 12H32z" fill="#ffd469"/><path d="M14 9l2 12 8-12zm20 0-2 12-8-12z" fill="#f0fffa"/><path d="M16 21h16L24 42z" fill="#2cc4b0"/><path d="M4 21h12l8 21zm40 0H32l-8 21z" fill="#f5901f"/><path d="M14 9h20l10 12-20 21L4 21zM4 21h40M14 9l2 12 8 21 8-21 2-12M16 21l8-12 8 12" fill="none" stroke="#2e160b" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 19.5 12 7 19.5z" fill="#FFF8E6" stroke="#073B22" stroke-width="2.4" stroke-linejoin="round"/></svg>',
 };
 
-/** The player's three blows: seconds to draw back, to come down, and to swing up again. */
-const BLOWS = 3;
-const WIND = 0.07;
-const SLAM = 0.1;
-const REBOUND = 0.32;
 /** The film waits this long for a tap before it shows how, and then this long before it goes on alone. */
-const SHOW_HAND = 4;
+const SHOW_HAND = 1.5;
 const GO_ALONE = 12;
-const CALLS = ['Tap!', 'Again!', 'Now!'];
-/** How long the clock will wait for the renders to decode before going ahead without them. */
-const ART_WAIT = 1.5;
-
-/** The prize a returning player is closest to, in a few words. */
-function nearestPrize(engine: Engine): { icon: string; html: string } {
-  const s = engine.state();
-  const chest = engine.chest();
-  const cost = engine.costs().nextTier;
-  const level = engine.levelRoad().claimable[0];
-  const place = cost === null ? '' : getTier(s.unlockedTier + 1).place;
-  if (engine.daily().claimable) return { icon: giftIcon(), html: '<b>Daily gift</b> ready' };
-  if (chest.ready > 0) return { icon: chestIcon(), html: '<b>Your chest</b> is ready' };
-  if (cost !== null && s.coins >= cost) return { icon: mapIcon(), html: `<b>${place}</b> can open` };
-  if (engine.goals().some((g) => g.done)) return { icon: goalsIcon(), html: '<b>A goal prize</b> is waiting' };
-  if (level !== undefined) return { icon: trophyIcon(), html: `<b>Level ${level} prize</b> ready` };
-  const saved = cost === null ? 0 : s.coins / cost;
-  if (saved > chest.charge / chest.need) {
-    return { icon: mapIcon(), html: `${place} is <b>${Math.floor(saved * 100)}%</b> saved` };
-  }
-  const left = chest.need - chest.charge;
-  return { icon: chestIcon(), html: `<b>${left}</b> ${left === 1 ? 'crack' : 'cracks'} to your chest` };
-}
+/** The gate's picture stands at most this long after the tap; without the film's pictures the title follows. */
+const PACK_WAIT = 3;
+/** After a blow the next one waits this long. */
+const RECOVER = 0.3;
+/** Pixels of canvas for one of the screen's: until the last blow, and when the title stands. */
+const FILM_DENSITY = 1.5;
+const TITLE_DENSITY = 2;
+const LOW_DENSITY = 1.25;
+const RARITY_RANK: Record<Rarity, number> = { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 } as Record<Rarity, number>;
+const CHIPS = 12;
 
 /** The rock on the bench belongs to the player who broke the film's: say so as it comes into view. */
 function announceFirst(root: HTMLElement, calm: boolean): void {
@@ -96,7 +81,7 @@ function announceFirst(root: HTMLElement, calm: boolean): void {
   const ribbon = document.createElement('div');
   ribbon.className = calm ? 'intro-first is-calm' : 'intro-first';
   ribbon.setAttribute('role', 'status');
-  ribbon.innerHTML = '<b>This one is yours!</b>';
+  ribbon.innerHTML = '<b>This one is yours</b>';
   ribbon.style.left = `${Math.round(stage.news.x + stage.news.w / 2)}px`;
   ribbon.style.top = `${Math.round(stage.news.y + stage.news.h / 2)}px`;
   root.appendChild(ribbon);
@@ -108,135 +93,154 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
   const save = engine.state();
   const returning = save.totalCracks > 0;
   const film = replay || !returning;
-  const home = !film; // the title with the player's own place, hammer and buddies on it
   const view = engine.view();
-  const who: HomeWho = {
+  const found = CRYSTALS.filter((c) => (save.discovered[c.id] ?? 0) > 0);
+  const who: TitleWho = {
     tier: save.selectedTier, skin: save.vault.worn, hammer: hammerVisual(save.hammerLevel, save.equippedHammer),
-    buddyForm: view.buddyForm, buddyCount: view.buddyCount,
+    lead: view.lead ?? null, buddyForm: view.buddyForm, buddyCount: view.buddyCount,
+    best: found.sort((a, b) => (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) || b.tier - a.tier).slice(0, 5).map((c) => c.id),
+    chest: returning && engine.chest().ready > 0,
   };
-  const found = CRYSTALS.filter((c) => (save.discovered[c.id] ?? 0) > 0).length;
+  const shelf = shelfOf(who);
+  /** While the film runs the last cup is still empty. */
+  const filmShelf = [...shelf];
+  filmShelf[filmShelf.length - 1] = null;
+
+  const next = view.nextPlace ?? null;
+  const goal = next ? `${getTier(save.selectedTier).place}, ${Math.floor(clamp(next.share) * 100)}% to ${getTier(save.unlockedTier + 1).place}` : '';
+  const progress = returning ? goal : 'Your turn. Start with this one.';
 
   const el = document.createElement('div');
-  el.className = `intro${calm ? ' is-calm' : ''}${home ? ' is-home' : ''}`;
+  el.className = `intro${calm ? ' is-calm' : ''}${film ? '' : ' is-home'}`;
   el.dataset.testid = 'title-screen';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', 'Geode Crack');
   el.innerHTML = `
-    <canvas aria-hidden="true"></canvas>
-    <i class="intro-vignette" aria-hidden="true"></i>
-    <div class="intro-tap">
-      <span class="intro-orb">${ICONS.gem}</span>
-      <b><i></i>TAP TO BEGIN<i></i></b>
-      <small>${ICONS.headphones}<span>Best with sound on</span></small>
-    </div>
-    <p class="intro-skip">Tap to skip</p>
+    <i class="intro-seam" aria-hidden="true"></i>
+    <canvas class="intro-view" aria-hidden="true"></canvas>
+    <canvas class="intro-half" aria-hidden="true"></canvas>
+    <div class="intro-chips" aria-hidden="true">${'<i></i>'.repeat(CHIPS)}</div>
+    <div class="intro-tap"><b>Tap to begin</b><small>${ICONS.headphones}<span>Best with sound on</span></small></div>
+    <button type="button" class="intro-skip" data-testid="title-skip">Skip</button>
     <div class="intro-strike" hidden>
-      <i></i><i></i><b></b><span>${'<em></em>'.repeat(BLOWS)}</span>
+      <b>Tap to strike</b><span>${'<em></em>'.repeat(BLOWS)}</span>
       <div class="intro-hand" aria-hidden="true">${HAND}</div>
     </div>
-    <i class="intro-flood" aria-hidden="true"></i>
     <div class="intro-ui">
-      ${home ? `<p class="intro-status"><b>Level ${save.artisanLevel}</b><i></i><span>${found} of ${CRYSTALS.length} crystals</span></p>` : ''}
-      <button type="button" class="intro-play" data-testid="title-play"><i></i>${home ? '<b></b>' : ''}${ICONS.play}<span>${home ? 'Tap to play' : 'PLAY'}</span></button>
-      <p class="intro-line"></p>
-      <div class="intro-toggles">
-        <button type="button" class="intro-toggle" data-opt="muted"></button>
-        <button type="button" class="intro-toggle" data-opt="music"></button>
-      </div>
+      <button type="button" class="intro-play" data-testid="title-play"><i></i>${ICONS.play}<span>Play</span></button>
+      <p class="intro-line"${progress ? '' : ' hidden'}>${progress}</p>
+      <button type="button" class="intro-toggle" data-opt="muted"></button>
+      <button type="button" class="intro-toggle" data-opt="music"></button>
     </div>`;
-  const canvas = el.querySelector('canvas')!;
+  const pick = <T extends Element>(sel: string): T => el.querySelector<T>(sel)!;
+  const canvas = pick<HTMLCanvasElement>('.intro-view');
+  const half = pick<HTMLCanvasElement>('.intro-half');
   const ctx = canvas.getContext('2d')!;
-  const play = el.querySelector<HTMLButtonElement>('.intro-play')!;
-  const line = el.querySelector<HTMLElement>('.intro-line')!;
-  const status = el.querySelector<HTMLElement>('.intro-status');
-  const flood = el.querySelector<HTMLElement>('.intro-flood')!;
-  const toggles = el.querySelector<HTMLElement>('.intro-toggles')!;
-  const tapPrompt = el.querySelector<HTMLElement>('.intro-tap')!;
-  const strike = el.querySelector<HTMLElement>('.intro-strike')!;
+  const play = pick<HTMLButtonElement>('.intro-play');
+  const line = pick<HTMLElement>('.intro-line');
+  const skip = pick<HTMLButtonElement>('.intro-skip');
+  const strike = pick<HTMLElement>('.intro-strike');
   const call = strike.querySelector('b')!;
+  const pips = strike.querySelectorAll('em');
+  const toggles = el.querySelectorAll<HTMLButtonElement>('.intro-toggle');
 
   // Nothing underneath can be focused or pressed while the title is up.
   const covered = [...root.children].filter((n): n is HTMLElement => n instanceof HTMLElement && !n.inert);
   for (const n of covered) n.inert = true;
   root.appendChild(el);
 
-  // ---------- picture ----------
-  let key = '';
-  let picture: Picture | null = null;
-  let fontReady = false;
-  let artReady = false; // the logo is rebuilt once the rendered art has decoded
-  let placeReady = false; // so is the scenery of a returning player's title
-  let scene: Home | null = null;
-  let sceneKey = '';
+  // ---------- pictures ----------
+  const groups = titlePictures(who);
+  let filmReady = !film;
+  let titleReady = false;
+  const settle = (): void => {
+    dirty = true;
+  };
+  void Promise.all([
+    ...groups.map((g) => keep(g)),
+    preloadSprites(...(who.skin ? [`skins/stills_${who.skin}`] : []), `geode/${who.tier}-common`),
+  ]).then(() => {
+    titleReady = true;
+    settle();
+  });
+  // only the gate's own picture is in the page; the film's are fetched while it waits for its tap
+  if (film) void Promise.all([keep('intro/film_'), preloadSprites('intro/gate', 'hammer/brass', 'geode/1-common')]).then(() => (filmReady = !!sprite('intro/film_peak')));
 
-  // what the lettering was last built from: new scenery alone does not rebuild it
-  let wordsArt = false;
-  let wordsFont = false;
+  // ---------- size ----------
+  let width = root.clientWidth;
+  let height = root.clientHeight;
+  let dirty = true; // something the layout is made of has changed
+  let density = film ? FILM_DENSITY : TITLE_DENSITY;
+  let worst = 0; // frames in a row that were too long
+  let room: Room | null = null;
+  let layout: TitleLayout | null = null;
+  let logo: Logo | null = null;
+  let logoKey = '';
+  let fontReady = false;
+  const sizes = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(([entry]) => {
+      const box = entry?.contentRect;
+      if (!box || (box.width === width && box.height === height)) return;
+      width = box.width;
+      height = box.height;
+      dirty = true;
+    })
+    : null;
+  sizes?.observe(el);
 
   const place = (node: HTMLElement, x: number, y: number, w?: number, h?: number): void => {
-    node.style.left = `${x}px`;
-    node.style.top = `${y}px`;
-    if (w !== undefined) node.style.width = `${w}px`;
-    if (h !== undefined) node.style.height = `${h}px`;
+    node.style.left = `${Math.round(x)}px`;
+    node.style.top = `${Math.round(y)}px`;
+    if (w !== undefined) node.style.width = `${Math.round(w)}px`;
+    if (h !== undefined) node.style.height = `${Math.round(h)}px`;
   };
 
-  /** Leave the present picture on top, fading, so that what replaces it never pops. */
-  const crossfade = (): void => {
-    const ghost = document.createElement('canvas');
-    ghost.className = 'intro-ghost';
-    ghost.width = canvas.width;
-    ghost.height = canvas.height;
-    ghost.getContext('2d')?.drawImage(canvas, 0, 0);
-    canvas.after(ghost);
-    setTimeout(() => ghost.remove(), 520);
-  };
-
-  const layout = (): void => {
-    const w = root.clientWidth;
-    const h = root.clientHeight;
-    if (!w || !h) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const nextKey = `${w}x${h}@${dpr}:${fontReady}:${artReady}:${placeReady}`;
-    if (nextKey === key) return;
-    key = nextKey;
-    const [cw, ch] = [Math.round(w * dpr), Math.round(h * dpr)];
-    // the title is up before its pictures have decoded: they arrive over the drawn ones
-    if (picture && menuAt >= 0 && canvas.width === cw && canvas.height === ch) crossfade();
-    const words = artReady === wordsArt && picture?.layout.w === w && picture.layout.h === h ? picture.logo : null;
-    wordsArt = artReady;
-    canvas.width = cw;
-    canvas.height = ch;
-    const l = computeTitleLayout(w, h);
-    picture = { layout: l, logo: (fontReady === wordsFont && words) || buildLogo(l.logo.w, dpr), dpr };
-    wordsFont = fontReady;
-    if (home) {
-      const now = `${w}x${h}@${dpr}:${placeReady}`;
-      scene = bakeHome(picture, who, now === sceneKey ? scene : null);
-      sceneKey = now;
+  const measure = (): void => {
+    dirty = false;
+    if (!width || !height) return;
+    const before = room;
+    if (!room || room.w !== width || room.h !== height) room = fitRoom(width, height);
+    if (before && before !== room) room.view = null;
+    bakeView(room, who.tier);
+    layout = titleLayout(room);
+    if (titleReady) warmLead(ctx, layout, who);
+    const { play: p, logo: words } = layout;
+    const key = `${Math.round(words.w)}:${!!sprite('intro/title_logo-a')}:${fontReady}`;
+    if (key !== logoKey) {
+      logoKey = key;
+      logo = buildLogo(words.w, Math.min(TITLE_DENSITY, window.devicePixelRatio || 1));
     }
-    place(play, l.play.x, l.play.y, l.play.w, l.play.h);
-    play.style.fontSize = `${Math.round(home ? Math.min(l.play.h * 0.46, l.play.w * 0.125) : l.play.h * 0.56)}px`;
-    if (status) place(status, l.status.x, l.status.y);
-    place(flood, l.hero.x, l.hero.y);
-    el.style.transformOrigin = home ? `${l.hero.x}px ${l.hero.y}px` : '';
-    place(line, l.line.x, l.line.y);
-    line.style.maxWidth = `${l.line.w}px`;
-    place(toggles, l.toggles.x, l.toggles.y);
-    place(tapPrompt, w / 2, l.landscape ? h * 0.3 : h * 0.215);
-    el.classList.toggle('is-wide', l.landscape);
+    place(play, p.x, p.y, p.w, p.h);
+    place(line, p.x, p.y + p.h / 2 + 24);
+    line.style.maxWidth = `${width - 16}px`;
+    strike.style.top = `${Math.round(height * (layout.landscape ? 0.82 : 0.765))}px`;
+    strike.style.left = `${Math.round(layout.rock.x)}px`;
+    // where the picture parts when the stone gives
+    el.style.setProperty('--cx', `${((layout.rock.x / width) * 100).toFixed(2)}%`);
+    el.style.setProperty('--px', `${Math.round(layout.rock.x)}px`);
+    el.style.setProperty('--py', `${Math.round(layout.rock.y - layout.rock.w * 0.36)}px`);
+    el.classList.toggle('is-wide', layout.landscape);
+    resize();
+  };
+
+  /** Gives both canvases their size: at the start, when the screen changes, and when the density does. */
+  const resize = (): void => {
+    const dpr = Math.min(density, window.devicePixelRatio || 1);
+    const w = Math.round(width * dpr);
+    const h = Math.round(height * dpr);
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = half.width = w;
+    canvas.height = half.height = h;
   };
 
   // ---------- words ----------
-  const refreshText = (): void => {
+  const refreshToggles = (): void => {
     const s = engine.state();
-    if (returning) {
-      const prize = nearestPrize(engine);
-      line.innerHTML = `${prize.icon}<span>${prize.html}</span>`;
-    } else line.innerHTML = `<span>Now crack your own. Find all <b>${CRYSTALS.length} crystals</b>.</span>`;
-    for (const b of toggles.querySelectorAll<HTMLButtonElement>('button')) {
+    for (const b of toggles) {
       const sfx = b.dataset.opt === 'muted';
       const on = sfx ? !s.muted : s.music;
-      b.innerHTML = `${sfx ? (on ? ICONS.soundOn : ICONS.soundOff) : on ? ICONS.musicOn : ICONS.musicOff}<span>${sfx ? 'Sound' : 'Music'} ${on ? 'on' : 'off'}</span>`;
+      b.innerHTML = sfx ? (on ? ICONS.soundOn : ICONS.soundOff) : on ? ICONS.musicOn : ICONS.musicOff;
+      b.setAttribute('aria-label', sfx ? 'Sound' : 'Music');
       b.setAttribute('aria-pressed', String(on));
     }
   };
@@ -245,225 +249,202 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
   let time = 0;
   let menuAt = -1;
   let started = false; // false while the gate waits for its tap
-  let startedAt = 0; // overlay time of that tap
-  let raw = 0;
-  let smashAt = -1; // when the tap that starts the game came, on the returning player's title
-  let smashHeard = false;
-  let flareAt = -99;
-  let flareIndex = -1;
-  let leaving = false;
-  let handed = false; // the game has the screen
+  let waited = 0; // seconds the tapped gate has waited for its pictures
+  let rolling = false; // the film is running
+  let warm = 0; // lights painted so far
   let cue = 0; // story sounds already heard
-  let impactPlayed = false;
-  let logoPlayed = false;
-  // the player's part of the film
-  let holding = false; // the hammer is up and waits for a tap
-  let touchedAt = 0; // when the hold began, or its last blow landed
-  let swing = -1; // seconds into a blow, or -1
   let queued = false;
-  let blows = 0;
-  let hitAt = -99;
-  let camU = 0;
   let goingAlone = false;
-  let promptAt = '';
-  const tilt = { x: 0, y: 0 };
+  let idleFrom = 0;
+  let logoHeard = false;
+  let burstHeard = false;
+  let smashAt = -1;
+  let leaving = false;
+  let parted = false; // both canvases hold the last picture
+  let handed = false; // the game has the screen
   const aim = { x: 0, y: 0 };
+  /** Where fingers came down on nothing in particular: a few sparks each. */
+  const taps = [0, 1, 2].map(() => ({ x: 0, y: 0, at: -9 }));
+  let tapNo = 0;
+  const f: FilmFrame = {
+    time: 0, tilt: { x: 0, y: 0 }, calm, light: 1, lean: false, rattle: 0, poke: { what: 'none', cup: -1, age: 99 }, smash: -1, arrive: 99, logo: 1,
+    u: 0, started: -1, blows: 0, hit: 99, swing: -1, open: -1,
+  };
 
   const showMenu = (): void => {
     if (menuAt >= 0) return;
     menuAt = time;
-    refreshText();
-    el.classList.remove('is-cine');
+    refreshToggles();
+    strike.hidden = true;
+    el.classList.remove('is-cine', 'is-gate');
     el.classList.add('is-menu');
+    if (density !== LOW_DENSITY && density !== TITLE_DENSITY) {
+      density = TITLE_DENSITY;
+      resize();
+    }
   };
 
-  /** The end of the film: the title it settles into. */
+  /** Skipped, or never begun: the title as it stands from now on. */
   const settleDown = (): void => {
-    raw = RAW_END;
-    startedAt = time - 2;
-    cue = STORY_CUES.length;
-    impactPlayed = true;
-    if (!logoPlayed && film) sound.ui('logo');
-    logoPlayed = true;
+    rolling = false;
+    f.open = OPEN.end;
+    f.arrive = 99;
+    if (film && !logoHeard) sound.ui('logo');
+    logoHeard = true;
     showMenu();
   };
 
-  /** The hammer is up: the rest is the player's. */
-  const hold = (): void => {
-    holding = true;
-    raw = camU = BEAT.hold;
-    touchedAt = time;
-    while (cue < STORY_CUES.length && STORY_CUES[cue]![0] <= raw) cue++;
-    el.classList.remove('is-cine');
-    call.textContent = CALLS[0]!;
-    strike.hidden = false;
-  };
-
-  const start = (): void => {
+  const begin = (): void => {
     if (started) return;
     started = true;
-    startedAt = time;
-    el.classList.remove('is-gate');
     if (!film) {
-      // straight to the title, everything already in its place
       el.classList.add('is-instant');
       settleDown();
       return;
     }
+    el.classList.remove('is-gate');
     sound.ui('step');
     if (calm) {
-      startedAt = time - 2;
+      // no camera, no crash: the stone is on the bench, and one tap opens it
+      rolling = true;
+      f.started = 0;
+      f.u = BEAT.hold;
+      cue = STORY_CUES.length;
       el.classList.add('is-fading');
       hold();
-      return;
     }
+  };
+
+  const roll = (): void => {
+    rolling = true;
+    f.started = 0;
     el.classList.add('is-cine');
   };
 
-  /** A blow lands: more light each time, and the last one hands back to the film. */
+  const holding = (): boolean => rolling && f.u >= BEAT.hold && f.blows < BLOWS;
+
+  /** The stone is on the bench: the rest is the player's. */
+  const hold = (): void => {
+    f.u = BEAT.hold;
+    f.hit = 99;
+    idleFrom = time;
+    strike.hidden = false;
+  };
+
+  /** A blow lands. */
   const land = (): void => {
-    swing = -1;
-    blows++;
-    hitAt = touchedAt = time;
+    f.swing = -1;
+    f.blows++;
+    f.hit = 0;
+    idleFrom = time;
     el.classList.remove('is-shown');
-    strike.querySelectorAll('em')[blows - 1]?.classList.add('on');
-    if (blows < BLOWS) {
-      sound.ui(blows === 1 ? 'mineHit' : 'mineBreak');
-      // tension builds from the first blow; the last one cuts it short
-      sound.ui(blows === 1 ? 'introRise' : 'reward');
-      call.textContent = CALLS[blows]!;
-      strike.classList.remove('is-hit');
-      void strike.offsetWidth;
-      strike.classList.add('is-hit');
+    pips[f.blows - 1]?.classList.add('on');
+    if (f.blows < BLOWS) {
+      sound.ui(f.blows === 1 ? 'mineHit' : 'mineBreak');
+      sound.ui(f.blows === 1 ? 'introRise' : 'reward');
+      call.textContent = f.blows === 1 ? 'Again' : 'Once more';
+      call.animate?.([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1.1)' });
+    } else {
+      sound.ui('mineHit');
+      strike.hidden = true;
+    }
+  };
+
+  const strikeStone = (): void => {
+    if (calm) {
+      f.blows = BLOWS;
+      sound.ui('introImpact');
+      settleDown();
+    } else if (f.swing < 0 && f.hit > RECOVER) f.swing = 0;
+    else queued = true;
+  };
+
+  /** Moves the player's part of the film on. */
+  const hammering = (dt: number): void => {
+    const idle = time - idleFrom;
+    el.classList.toggle('is-shown', idle >= SHOW_HAND && f.swing < 0);
+    if (calm) return;
+    if (idle >= GO_ALONE) goingAlone = true;
+    if (f.swing < 0 && (goingAlone || queued) && f.hit > (goingAlone && !queued ? 0.7 : RECOVER)) {
+      queued = false;
+      f.swing = 0;
+    }
+    if (f.swing >= 0 && (f.swing += dt) >= WIND + SLAM) land();
+  };
+
+  /** The film's clock: it runs to the hold, waits there, and runs on once the shell has given. */
+  const advance = (dt: number): void => {
+    f.started += dt;
+    f.hit += dt;
+    if (f.blows >= BLOWS) {
+      f.open = f.hit < BREATH ? -1 : f.hit - BREATH;
+      f.light = f.open < 0 ? 1 - 0.65 * clamp(f.hit / 0.06) : 0.35 + 0.65 * clamp(f.open / 0.45);
+      f.arrive = f.open < OPEN.title ? 0 : f.open - OPEN.title;
+      if (f.open >= 0 && !burstHeard) {
+        burstHeard = true;
+        sound.ui('introImpact');
+      }
+      if (f.open >= OPEN.logo && !logoHeard) {
+        logoHeard = true;
+        sound.ui('logo');
+        el.classList.remove('is-cine'); // the words take the corner Skip stood in
+      }
+      if (f.open >= OPEN.ui) showMenu();
+      if (f.open >= OPEN.end) settleDown();
       return;
     }
-    holding = false;
-    strike.hidden = true;
-    raw = BEAT.impact;
+    if (f.u < BEAT.hold) {
+      f.u += dt;
+      while (cue < STORY_CUES.length && f.u >= STORY_CUES[cue]![0]) sound.ui(STORY_CUES[cue++]![1]);
+      if (f.u >= BEAT.hold) hold();
+      const since = f.u - BEAT.land;
+      f.rattle = since > 0 && since < 0.6 ? Math.sin(since * 60) * 5 * Math.exp(-since * 8) : 0;
+      return;
+    }
+    hammering(dt);
+    // the second blow makes the things on the bench jump
+    f.rattle = f.blows === 2 && f.hit < 0.5 ? Math.sin(f.hit * 58) * 3 * Math.exp(-f.hit * 8) : 0;
   };
 
-  /** Any tap during the film: on to the player's part, a blow, or the title. */
-  const tapFilm = (): void => {
-    if (!started || menuAt >= 0 || time - startedAt < 0.3) return;
-    if (holding) {
-      if (calm) {
-        crossfade();
-        holding = false;
-        strike.hidden = true;
-        sound.ui('introImpact');
-        settleDown();
-      } else if (swing >= 0) queued = true;
-      else if (time - hitAt < 0.16) queued = true;
-      else swing = 0;
-    } else if (blows < BLOWS) {
-      crossfade();
-      hold();
-    } else if (time - hitAt > 0.9) {
-      // later than the last of a flurry of taps, so nobody skips the burst they made
-      el.classList.add('is-skipped');
-      settleDown();
-    }
-  };
-
-  /** Moves the player's part on and says where the hammer is, in story time. */
-  const hammering = (dt: number): number => {
-    const idle = time - touchedAt;
-    el.classList.toggle('is-shown', idle >= SHOW_HAND && swing < 0);
-    if (!calm) {
-      const alone = idle >= GO_ALONE || (goingAlone && time - hitAt > 0.6);
-      if (idle >= GO_ALONE) goingAlone = true;
-      if (swing < 0 && (alone || (queued && time - hitAt >= 0.16))) {
-        queued = false;
-        swing = 0;
-      }
-      if (swing >= 0 && (swing += dt) >= WIND + SLAM) land();
-    }
-    if (!holding) return storyTime(raw);
-    const target = swing >= 0 && blows === BLOWS - 1 ? BEAT.slam : BEAT.hold + blows * 0.28;
-    camU += (target - camU) * Math.min(1, dt * (swing >= 0 ? 16 : 7));
-    const strikeEnd = BEAT.impact - 0.001; // at the impact itself the geode is open
-    if (swing >= 0) {
-      return swing < WIND ? lerp(BEAT.hold, BEAT.slam, easeOut(swing / WIND)) : lerp(BEAT.slam, strikeEnd, (swing - WIND) / SLAM);
-    }
-    const back = (time - hitAt) / REBOUND;
-    if (blows > 0 && back < 1) return lerp(strikeEnd, BEAT.hold, easeInOut(back));
-    return calm ? BEAT.hold : BEAT.hold + Math.sin(idle * 3) * 0.1;
-  };
-
-  /** The call to tap stays on the stone as the camera moves in. */
-  const placeCall = (): void => {
-    if (!picture) return;
-    const at = rockOnScreen(picture.layout, camU);
-    const next = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
-    if (next === promptAt) return;
-    promptAt = next;
-    strike.style.transform = next;
-    strike.style.setProperty('--r', `${Math.round(at.r)}px`);
-  };
-
-  /** The soundtrack of the film: each cue fires once, as its moment arrives. */
-  const score = (u: number): void => {
-    if (cue < STORY_CUES.length && u >= STORY_CUES[cue]![0]) sound.ui(STORY_CUES[cue++]![1]);
-    if (!impactPlayed && raw >= BEAT.impact) {
-      impactPlayed = true;
-      sound.ui('introImpact');
-    }
-    if (!logoPlayed && u >= BEAT.logoIn + 0.35) {
-      logoPlayed = true;
-      sound.ui('logo');
-    }
+  /** A phone that cannot keep up gets fewer pixels and fewer flourishes. */
+  const watch = (ms: number): void => {
+    worst = ms > 24 ? worst + 1 : 0;
+    if (worst < 10 || density === LOW_DENSITY || !started) return;
+    density = LOW_DENSITY;
+    f.lean = true;
+    resize();
   };
 
   const frame = (dt: number): void => {
+    if (parted) return handOver(); // the copy had a frame of its own, and so has the game's first
     time += dt;
-    layout();
-    if (!picture) return;
-    if (started && !holding && (artReady || time - startedAt > ART_WAIT)) {
-      raw = Math.min(RAW_END, raw + dt);
-      if (film && blows < BLOWS && menuAt < 0 && raw >= BEAT.hold) hold();
+    if (dirty) measure();
+    if (!room || !layout) return;
+    if (warm < WARM_LIGHTS.length) WARM_LIGHTS[warm++]!();
+    if (started && film && !rolling && menuAt < 0) {
+      if (filmReady && titleReady) roll();
+      else if ((waited += dt) > PACK_WAIT) settleDown();
     }
-    let u = started ? storyTime(raw) : 0;
-    if (holding) {
-      u = hammering(dt);
-      placeCall();
-    } else camU = u;
-    if (started) {
-      if (!holding) score(u);
-      if (raw >= BEAT.ui + HIT_STOP) showMenu();
-    }
-    tilt.x += (aim.x - tilt.x) * Math.min(1, dt * 4);
-    tilt.y += (aim.y - tilt.y) * Math.min(1, dt * 4);
-    ctx.setTransform(picture.dpr, 0, 0, picture.dpr, 0, 0);
-    if (scene) {
-      const smash = smashAt < 0 ? -1 : time - smashAt;
-      if (smash >= HOME_HIT && !smashHeard) {
-        smashHeard = true;
-        sound.ui('introImpact');
-        el.classList.add('is-struck');
-      }
-      drawHome(ctx, picture, scene, { time: calm ? 2 : time, tilt, smash, poke: { index: flareIndex, age: time - flareAt }, calm });
-      if (smash >= HOME_HANDOVER) handOver();
-      return;
-    }
-    drawPicture(ctx, picture, {
-      // with reduced motion the idle life holds still
-      time: calm ? 2 : time,
-      u,
-      camU: holding ? camU : u,
-      blows: holding ? blows : 0,
-      hit: time - hitAt,
-      menu: menuAt < 0 ? 0 : time - menuAt,
-      started: started ? time - startedAt : -1,
-      tilt,
-      flare: { index: flareIndex, age: time - flareAt },
-      calm,
-    });
+    if (rolling) advance(dt);
+    f.time = calm ? 2 : time;
+    f.poke.age += dt;
+    f.smash = smashAt < 0 ? -1 : time - smashAt;
+    f.tilt.x += (aim.x - f.tilt.x) * Math.min(1, dt * 4);
+    f.tilt.y += (aim.y - f.tilt.y) * Math.min(1, dt * 4);
+    const dpr = canvas.width / width;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    if (film && menuAt < 0 || rolling) drawFilm(ctx, room, layout, who, logo, filmShelf, f);
+    else drawTitle(ctx, room, layout, who, logo, shelf, f);
+    for (const t of taps) if (time - t.at < 0.5) drawSparks(ctx, t.x, t.y, 46, time - t.at, 9, 0.5);
+    if (f.smash >= PLAY_HIT) part(layout);
   };
 
   let last = performance.now();
   let raf = 0;
   const loop = (now: number): void => {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    watch(now - last);
     last = now;
     try {
       frame(dt);
@@ -477,83 +458,83 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
   };
 
   // ---------- input ----------
+  const spark = (x: number, y: number): void => {
+    if (calm) return;
+    const t = taps[tapNo++ % taps.length]!;
+    t.x = x;
+    t.y = y;
+    t.at = time;
+  };
   const onDown = (ev: PointerEvent): void => {
     ev.stopPropagation();
     if (leaving) return;
-    if (!started) return start();
-    if (menuAt < 0) return tapFilm();
-    if (!picture) return;
-    // the title answers to touch: the great crystal flares, the smith hops
+    if (!started) return begin();
+    if ((ev.target as Element).closest('button') || !room || !layout) return;
     const rect = el.getBoundingClientRect();
     const x = ev.clientX - rect.left;
     const y = ev.clientY - rect.top;
-    if ((ev.target as Element).closest('button')) return;
-    if (scene) {
-      // a touched buddy hops; anywhere else is a tap to play, and that waits for the finger to lift
-      flareIndex = homeActorAt(scene, x, y);
-      flareAt = time;
-      if (flareIndex >= 0) sound.ui('buddyPick');
+    if (menuAt < 0) {
+      if (holding()) strikeStone();
+      else spark(x, y);
       return;
     }
-    const { hero, ledgeY } = picture.layout;
-    const near = (cx: number, cy: number, r: number): boolean => Math.hypot(x - cx, y - cy) < Math.max(28, r);
-    const hit = near(hero.x, hero.y - hero.r * 1.2, hero.r * 0.9) ? 0 : near(hero.x + hero.r * 1.85, ledgeY - hero.r * 0.25, hero.r * 0.8) ? 1 : -1;
-    if (hit >= 0) {
-      flareIndex = hit;
-      flareAt = time;
-      sound.ui('reward');
-    }
+    // everything on the title answers to a touch
+    const { what, cup } = touchedAt(room, layout, who, x, y);
+    f.poke.what = what;
+    f.poke.cup = cup;
+    f.poke.age = 0;
+    if (what === 'none' || what === 'window' || (what === 'cup' && !shelf[cup])) spark(x, y);
+    if (what === 'rock') spark(x, y);
+    sound.ui(what === 'buddy' ? 'buddyPick' : what === 'chest' ? 'chestShake' : what === 'rock' || what === 'hammer' ? 'step' : what === 'cup' && shelf[cup] ? 'reward' : 'tap');
   };
   const onMove = (ev: PointerEvent): void => {
-    if (calm) return;
-    const rect = el.getBoundingClientRect();
-    aim.x = ((ev.clientX - rect.left) / rect.width - 0.5) * -2;
-    aim.y = ((ev.clientY - rect.top) / rect.height - 0.5) * -2;
+    if (calm || !width || !height) return;
+    aim.x = clamp((ev.clientX / width - 0.5) * -2, -1, 1);
+    aim.y = clamp((ev.clientY / height - 0.5) * -2, -1, 1);
   };
   const onKey = (ev: KeyboardEvent): void => {
     if (ev.repeat || leaving || !['Space', 'Enter', 'Escape'].includes(ev.code)) return;
-    if (!started) {
-      ev.preventDefault();
-      start();
-    } else if (menuAt < 0) {
-      ev.preventDefault();
-      tapFilm();
-    } else if (ev.code !== 'Escape' && !(ev.target instanceof Element && ev.target.closest('.intro button'))) {
-      ev.preventDefault();
-      choosePlay();
-    }
+    if (ev.target instanceof Element && ev.target.closest('.intro button') && ev.code !== 'Escape') return;
+    ev.preventDefault();
+    if (!started) begin();
+    else if (menuAt < 0) {
+      if (ev.code === 'Escape') settleDown();
+      else if (holding()) strikeStone();
+    } else if (ev.code !== 'Escape') choosePlay();
   };
 
   const choosePlay = (): void => {
-    // After the film the menu settles for a beat, so a skipping tap can never fall through to Play.
+    // After the film the menu settles for a beat, so a late tap can never fall through to Play.
     if (leaving || menuAt < 0 || (film && time - menuAt < 0.25)) return;
     leaving = true;
     window.removeEventListener('keydown', onKey);
-    if (scene && !calm) {
-      // the hammer swings first: the game takes over once the stone has burst
-      smashAt = time;
-      el.classList.add('is-smashing');
+    if (calm) {
+      sound.ui('claim');
+      handOver();
       return;
     }
-    sound.ui('claim');
-    for (let i = 0; i < 18; i++) {
-      const bit = document.createElement('i');
-      bit.className = 'intro-bit';
-      const a = (i / 18) * Math.PI * 2;
-      bit.style.left = play.style.left;
-      bit.style.top = play.style.top;
-      bit.style.setProperty('--dx', `${Math.cos(a) * (90 + (i % 3) * 40)}px`);
-      bit.style.setProperty('--dy', `${Math.sin(a) * (60 + (i % 4) * 24)}px`);
-      el.appendChild(bit);
-    }
-    handOver();
+    // the title stands now, whatever of the film was still under way
+    rolling = false;
+    f.arrive = 99;
+    f.open = OPEN.end;
+    // the hammer swings first: the game takes over as the stone gives
+    smashAt = time;
+    el.classList.add('is-smashing');
   };
 
-  /** The title leaves as a still picture: every frame from here belongs to the bench coming up. */
+  /** The stone gives. The last picture stands on two canvases, each showing one side of the seam, and they part like curtains. */
+  const part = (l: TitleLayout): void => {
+    parted = true;
+    drawGiving(ctx, l, time);
+    half.getContext('2d')!.drawImage(canvas, 0, 0);
+    sound.ui('introImpact');
+  };
+
   const handOver = (): void => {
     if (handed) return;
     handed = true;
     cancelAnimationFrame(raf);
+    sizes?.disconnect();
     const through = smashAt >= 0;
     if (through) sound.ui('claim');
     el.classList.add(through ? 'is-through' : 'is-leaving');
@@ -562,8 +543,14 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
     if (!returning && engine.state().tutorial === 0) announceFirst(root, calm);
     setTimeout(() => {
       el.remove();
-      releaseVariants();
-    }, calm ? 250 : through ? 240 : 560);
+      canvas.width = canvas.height = half.width = half.height = 0; // the pixels go now, not when the page next tidies up
+      const { selectedTier } = engine.state();
+      const { worn } = engine.state().vault;
+      // the bench goes on using its place, its crystals and the worn skin
+      const inUse = (name: string): boolean => name.startsWith(`place/${selectedTier}-`) || name.startsWith('crystal/') || (!!worn && name.includes(worn));
+      for (const g of groups) release(g, 2, inUse);
+      if (film) release('intro/', 1);
+    }, calm ? 250 : 420);
   };
 
   el.addEventListener('pointerdown', onDown);
@@ -574,41 +561,38 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
   });
   play.addEventListener('click', choosePlay);
   el.addEventListener('click', (ev) => {
-    if (scene && flareIndex < 0 && !(ev.target as Element).closest('button')) choosePlay();
+    // the stone on the bench is the other way in
+    if (menuAt >= 0 && time - menuAt > 0.25 && f.poke.what === 'rock' && f.poke.age < 0.6 && !(ev.target as Element).closest('button')) choosePlay();
   });
-  toggles.addEventListener('click', (ev) => {
-    const b = (ev.target as Element).closest<HTMLButtonElement>('button');
-    if (!b) return;
-    const s = engine.state();
-    if (b.dataset.opt === 'muted') engine.setOption('muted', !s.muted);
-    else engine.setOption('music', !s.music);
+  skip.addEventListener('click', () => {
+    if (!rolling || menuAt >= 0) return;
     sound.ui('tap');
-    refreshText();
+    settleDown();
   });
+  for (const b of toggles) {
+    b.addEventListener('click', () => {
+      const s = engine.state();
+      if (b.dataset.opt === 'muted') engine.setOption('muted', !s.muted);
+      else engine.setOption('music', !s.music);
+      sound.ui('tap');
+      refreshToggles();
+    });
+  }
 
   document.fonts
     ?.load("64px 'Lilita One'")
     .then(() => {
       fontReady = true;
+      dirty = true;
     })
     .catch(() => {});
 
-  void preloadSprites('intro/', 'icon/coin', 'icon/gem').then(() => {
-    artReady = true;
-  });
-
-  if (home) {
-    void preloadSprites(`place/${who.tier}-`, ...(who.skin ? [`skins/${who.skin}`] : [])).then(() => {
-      placeReady = true;
-    });
-  }
-
-  refreshText();
+  refreshToggles();
   // Audio can only start from a gesture: the film asks for one unless it is already running or off.
   // Without the film the tap on Play is that gesture.
   if (film && !save.muted && sound.status().state !== 'running') el.classList.add('is-gate');
-  layout();
-  if (!el.classList.contains('is-gate')) start();
+  measure();
+  if (!el.classList.contains('is-gate')) begin();
   frame(0);
   raf = requestAnimationFrame(loop);
 }

@@ -3,7 +3,7 @@
  * the bench, the crisp wave of the hit and the tail behind a coin on its way home. Every picture is
  * painted once and then only copied.
  */
-import { clamp, easeOutCubic, hash, poly, shade, TAU, withAlpha, type Ctx } from './fxMath';
+import { hash, poly, shade, TAU, withAlpha, type Ctx } from './fxMath';
 import { makeCanvas, remember } from './geodeUtil';
 
 // ---------- tumbling stones ----------
@@ -145,49 +145,6 @@ export function drawStone(ctx: Ctx, color: string, kind: number, turn: number, x
   ctx.drawImage(row, at * CELL, 0, CELL, CELL, x - half, y - half, half * 2, half * 2);
 }
 
-// ---------- the roll of dust ----------
-
-const KICK_W = 176;
-const KICK_H = 72;
-const kicks = new Map<string, HTMLCanvasElement>();
-
-/** A low bank of dust rolling to the right: a curl in front, wisps behind. */
-export function kickSprite(color: string): HTMLCanvasElement {
-  let img = kicks.get(color);
-  if (img) return img;
-  img = makeCanvas(KICK_W, KICK_H);
-  const c = img.getContext('2d')!;
-  const puff = (x: number, y: number, r: number, tone: string, a: number): void => {
-    const g = c.createRadialGradient(x - r * 0.25, y - r * 0.35, r * 0.1, x, y, r);
-    g.addColorStop(0, withAlpha(tone, a));
-    g.addColorStop(0.6, withAlpha(tone, a * 0.72));
-    g.addColorStop(1, withAlpha(tone, 0));
-    c.fillStyle = g;
-    c.fillRect(x - r, y - r, r * 2, r * 2);
-  };
-  // the shaded foot first, the lit tops over it
-  for (let i = 0; i < 9; i++) puff(18 + i * 17, KICK_H - 13 - i * 0.7, 11 + i * 1.5, shade(color, -0.3), 0.35 + i * 0.05);
-  for (let i = 0; i < 10; i++) {
-    const k = i / 9;
-    puff(12 + k * 142, KICK_H - 15 - k * 13 - hash(i * 3.7) * 7, 9 + k * 14 + hash(i * 9.1) * 4, color, 0.3 + k * 0.6);
-  }
-  puff(150, KICK_H - 38, 20, shade(color, 0.45), 0.85);
-  puff(132, KICK_H - 44, 14, shade(color, 0.45), 0.7);
-  return remember(kicks, color, img, 8);
-}
-
-/** `side` is the way it rolls, `s` half its length, `k` how much of its life is gone. y is the bench. */
-export function drawKick(ctx: Ctx, color: string, x: number, y: number, s: number, side: number, k: number): void {
-  const w = s * 2 * (0.45 + 0.75 * easeOutCubic(k));
-  const h = w * (KICK_H / KICK_W) * (1.15 - 0.45 * k);
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, k * 14) * (1 - k) ** 1.4;
-  ctx.translate(x, y);
-  ctx.scale(side, 1);
-  ctx.drawImage(kickSprite(color), -w * 0.5, -h * 0.9, w, h);
-  ctx.restore();
-}
-
 // ---------- the wave of the hit ----------
 
 /** A pressure wave: a hard bright edge running ahead of its own fading colour. `flat` lays it on the bench. */
@@ -211,32 +168,6 @@ export function drawWave(ctx: Ctx, x: number, y: number, r: number, flat: number
   ctx.beginPath();
   ctx.ellipse(x, y, r, r * flat, 0, 0, TAU);
   ctx.stroke();
-}
-
-const LINES = 15;
-
-/** Lines of force thrown outwards from the blow. They start beyond the rock and never cross it. */
-export function drawForce(ctx: Ctx, x: number, y: number, s: number, k: number, seed: number, color: string): void {
-  const run = easeOutCubic(clamp(k * 1.25, 0, 1));
-  ctx.globalAlpha = (1 - k) ** 1.3;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  for (let i = 0; i < LINES; i++) {
-    // up and to the sides only: the meter below stays clear
-    const a = Math.PI * (0.94 + 1.12 * ((i + hash(i * 5.3 + seed) * 0.8) / LINES));
-    const long = 0.55 + hash(i * 2.9 + seed) * 0.75;
-    const near = s * (0.62 + 0.6 * run + (1 - long) * 0.1);
-    const far = near + s * 0.5 * long * (1 - run * 0.75);
-    const half = s * 0.017 * (1 + long) * (1 - k * 0.6);
-    const cos = Math.cos(a);
-    const sin = Math.sin(a);
-    ctx.moveTo(x + cos * near, y + sin * near);
-    ctx.lineTo(x + cos * (near + far) * 0.5 - sin * half, y + sin * (near + far) * 0.5 + cos * half);
-    ctx.lineTo(x + cos * far, y + sin * far);
-    ctx.lineTo(x + cos * (near + far) * 0.5 + sin * half, y + sin * (near + far) * 0.5 - cos * half);
-    ctx.closePath();
-  }
-  ctx.fill();
 }
 
 // ---------- the tail of a coin ----------

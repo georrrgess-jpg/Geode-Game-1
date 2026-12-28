@@ -2,7 +2,7 @@
  * The place behind the bench: its rendered backdrop and front dressing (src/assets/place, made by
  * art/places_*.py), how they fit the stage, and what stands in for them until they arrive.
  */
-import { type Ctx, type Geo, ao, clamp, glow, makeCanvas, vGrad } from './bgPaint';
+import { type Ctx, type Geo, ao, clamp, makeCanvas, vGrad } from './bgPaint';
 import { preloadSprites, sprite, spriteUrl } from './sprites';
 
 export type AmbientKind = 'motes' | 'spray' | 'dust' | 'glints' | 'snow' | 'embers' | 'gold' | 'stars';
@@ -47,6 +47,8 @@ interface Fetch {
   settled: boolean;
   /** When that was, or when the fetch began, in ms. */
   since: number;
+  /** It has been on screen: missing later means it was let go. */
+  seen: boolean;
 }
 
 const fetches = new Map<number, Fetch>();
@@ -61,15 +63,27 @@ function start(tier: number): Fetch {
   let f = fetches.get(tier);
   if (!f) {
     const back = backName(tier);
-    f = { back, front: frontName(tier), known: !!spriteUrl(back), settled: false, since: now() };
+    f = { back, front: frontName(tier), known: !!spriteUrl(back), settled: false, since: now(), seen: false };
     fetches.set(tier, f);
-    const mine = f;
-    void preloadSprites(`place/${tier}-`).then(() => {
-      mine.settled = true;
-      mine.since = now();
-    });
+    fetchArt(tier, f);
+  } else if (f.known && f.settled) {
+    if (sprite(f.back)) f.seen = true;
+    else if (f.seen) {
+      // it was here and has been let go to save memory: ask again, and wait for it as for a new one
+      f.seen = false;
+      f.settled = false;
+      f.since = now();
+      fetchArt(tier, f);
+    }
   }
   return f;
+}
+
+function fetchArt(tier: number, f: Fetch): void {
+  void preloadSprites(`place/${tier}-`).then(() => {
+    f.settled = true;
+    f.since = now();
+  });
 }
 
 /** Starts the lazy load of a place and of the ones next to it. Cheap to call every frame. */
@@ -142,7 +156,7 @@ export function placeFit(g: Geo): PlaceFit {
   const wide = g.W > (g.bottom - g.top) * 1.6;
   // On the narrowest phones buttons and rock leave little of the landmark: a step closer lets it
   // stand further in. Any more would push the ground out of sight behind the bench.
-  const near = 1 + 0.08 * clamp((360 - g.W) / 40, 0, 1);
+  const near = 1 + 0.06 * clamp((360 - g.W) / 40, 0, 1);
   const k = (Math.max(g.W, 0.93 * (g.bottom - g.top)) / PIC_W) * 1.03 * near;
   // a little right of the tap spot, out from under the side buttons
   const aim = g.win.x + g.win.w / 2 + (wide ? 0 : g.r * 0.07);
@@ -182,14 +196,79 @@ function awningPath(ctx: Ctx, f: PlaceFit): void {
 
 // --------------------------------------------------------------------- paint
 
-/** Extra shade behind the rock for backdrops that would compete with it, 0..1 by tier. */
-const QUIET: Record<number, number> = {};
+/**
+ * What makes the rock the clearest shape in front of each place, until the backdrops are painted for it: one
+ * soft pool behind it, bright behind dark stone and deep behind pale stone, and the middle tone the rest of the
+ * room is pulled towards. Index: tier - 1. `pool` is "r,g,b", `a` its strength at the heart.
+ */
+const CALM: ReadonlyArray<{ pool: string; a: number; mid: string }> = [
+  { pool: '30,42,36', a: 0.86, mid: '#7d8a70' },
+  { pool: '30,34,44', a: 0.7, mid: '#6f6a66' },
+  { pool: '38,32,36', a: 0.72, mid: '#85705a' },
+  { pool: '222,250,240', a: 0.95, mid: '#2f5458' },
+  { pool: '16,44,70', a: 0.84, mid: '#6d97ae' },
+  { pool: '255,226,186', a: 0.94, mid: '#5e352a' },
+  { pool: '34,14,18', a: 0.74, mid: '#6a3a30' },
+  { pool: '208,234,255', a: 0.94, mid: '#2b3c5e' },
+  { pool: '18,46,72', a: 0.8, mid: '#6fa9b4' },
+];
+/** The pool reaches this far, in rock radii: 190 px on a phone. */
+const POOL_REACH = 1.98;
+const FADE = 0.3;
+const FLATTEN = 0.25;
+const SHADE = 0.12;
+
+/** Everything in the middle finer than about 6 px goes soft: a tenth of the picture, stretched back over it. */
+function soften(ctx: Ctx, g: Geo, img: HTMLImageElement, f: PlaceFit): void {
+  const [small, sc] = makeCanvas(Math.ceil((PIC_W * f.k) / 7), Math.ceil((PIC_H * f.k) / 7), 1);
+  sc.imageSmoothingQuality = 'high';
+  sc.drawImage(img, 0, 0, small.width, small.height);
+  const reach = Math.max(g.r * 1.62, g.W * 0.5 - 60);
+  const [soft, c] = makeCanvas(reach * 2, g.H, 0.5);
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(small, f.x - g.cx + reach, f.y, PIC_W * f.k, PIC_H * f.k);
+  c.globalCompositeOperation = 'destination-in';
+  const mask = c.createLinearGradient(0, 0, reach * 2, 0);
+  mask.addColorStop(0, 'rgba(0,0,0,0)');
+  mask.addColorStop(0.17, 'rgba(0,0,0,1)');
+  mask.addColorStop(0.83, 'rgba(0,0,0,1)');
+  mask.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = mask;
+  c.fillRect(0, 0, reach * 2, g.H);
+  ctx.drawImage(soft, g.cx - reach, 0, reach * 2, g.H);
+}
+
+/** Less colour and less contrast all over, a little darker, then the pool behind the rock. */
+function quieten(ctx: Ctx, g: Geo, tier: number): void {
+  const look = CALM[clamp(Math.round(tier) || 1, 1, CALM.length) - 1]!;
+  ctx.save();
+  const all = (mode: GlobalCompositeOperation, alpha: number, fill: string): void => {
+    ctx.globalCompositeOperation = mode;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = fill;
+    ctx.fillRect(-40, -40, g.W + 80, g.H + 80);
+  };
+  all('saturation', FADE, '#808080');
+  all('source-over', FLATTEN, look.mid);
+  all('source-over', SHADE, '#1a0c08');
+  ctx.globalAlpha = 1;
+  const R = g.r * POOL_REACH;
+  const p = ctx.createRadialGradient(g.cx, g.gy, g.r * 0.5, g.cx, g.gy, R);
+  p.addColorStop(0, `rgba(${look.pool},${look.a})`);
+  p.addColorStop(0.46, `rgba(${look.pool},${look.a * 0.9})`);
+  p.addColorStop(0.74, `rgba(${look.pool},${look.a * 0.36})`);
+  p.addColorStop(1, `rgba(${look.pool},0)`);
+  ctx.fillStyle = p;
+  ctx.fillRect(g.cx - R, g.gy - R, R * 2, R * 2);
+  ctx.restore();
+}
 
 /** Until the picture arrives: the colours of the place, from sky to ground. */
 export function paintPlaceFallback(ctx: Ctx, g: Geo, tier: number): void {
   const [top, mid, ground] = placeLook(tier).fallback;
   ctx.fillStyle = vGrad(ctx, g.top, g.backY, [[0, top], [0.62, mid], [1, ground]]);
   ctx.fillRect(0, 0, g.W, g.H);
+  quieten(ctx, g, tier);
 }
 
 /** Paint the backdrop into a baked room canvas. False when the picture is missing: caller paints the room. */
@@ -200,9 +279,9 @@ export function paintPlaceBack(ctx: Ctx, g: Geo, tier: number): boolean {
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, f.x, f.y, PIC_W * f.k, PIC_H * f.k);
-  const quiet = QUIET[tier] ?? 0;
-  if (quiet > 0) glow(ctx, g.cx, g.gy, g.r * 2, '10,14,18', quiet);
+  soften(ctx, g, img, f);
   ctx.restore();
+  quieten(ctx, g, tier);
   return true;
 }
 

@@ -1,0 +1,133 @@
+/**
+ * What the game asks for: one thing on the goal bar, one badge on the stage, one gold dot in the dock. Every
+ * system hands in what it has; the rules here choose. No pictures and no screen in this file.
+ */
+import { FORGE_COST, forgeStep } from '../game/forging';
+import { onBoard } from '../game/firstGoals';
+import { waitingCounts } from '../game/waiting';
+import { HAMMERS, MAX_TIER, TIERS } from '../data/catalog';
+import { MAX_LANTERNS } from '../dig/data';
+import type { Engine, SaveState } from '../shared/types';
+
+/** Order on the goal bar, sooner first. Whatever ranks after a goal never shows while there is one. */
+export const RANK = {
+  lesson: -10, news: 0, place: 10, prize: 16, egg: 18, goal: 20, level: 30, chest: 40, daily: 50, keys: 60, shelf: 70, hammer: 80,
+} as const;
+
+export interface Candidate {
+  /** Changes when it is about something new. */
+  id: string;
+  rank: number;
+}
+/** Seconds a piece of news may borrow the bar, once. */
+export const BORROW = 6;
+/** These stay until the player has done them; everything else before a goal only borrows the bar. */
+const STAYS = new Set<number>([RANK.lesson, RANK.place, RANK.egg]);
+
+export interface BarPicker {
+  pick<T extends Candidate>(all: readonly T[], seconds: number): T | null;
+  reset(): void;
+}
+
+/** `seconds` is the time since the last look: it is counted for whatever was on the bar meanwhile. */
+export function createBarPicker(): BarPicker {
+  const spent = new Map<string, number>();
+  let last: string | null = null;
+  return {
+    pick(all, seconds) {
+      if (last !== null) spent.set(last, (spent.get(last) ?? 0) + seconds);
+      last = null;
+      let best: (typeof all)[number] | null = null;
+      for (const c of all) {
+        const borrows = c.rank < RANK.goal && !STAYS.has(c.rank);
+        if (borrows && (spent.get(c.id) ?? 0) >= BORROW) continue;
+        if (!best || c.rank < best.rank) best = c;
+      }
+      if (best && best.rank < RANK.goal && !STAYS.has(best.rank)) last = best.id;
+      return best;
+    },
+    reset() {
+      spent.clear();
+      last = null;
+    },
+  };
+}
+
+export type DockKey = 'map' | 'shop' | 'skills' | 'shelf' | 'goals';
+export interface Asks {
+  bar: { id: string; label: string; text: string } | null;
+  /** The one badge on the stage: the chest or the Deep Dig, whichever is fuller. */
+  stage: 'chest' | 'dig' | null;
+  /** The one button of the dock where a tap gives something new. */
+  dock: DockKey | null;
+  /** The Vault lights up: enough keys, and not looked at since. */
+  vault: boolean;
+}
+
+/** Full, as far as the stage badge is concerned, and how long either may wait before it speaks up anyway. */
+export const CHESTS_FULL = 3;
+export const QUIET_SECONDS = 600;
+/** Vault keys worth pointing at. */
+export const KEYS_WAITING = 5;
+
+export function stageBadge(chests: number, lanterns: number, quiet: number): Asks['stage'] {
+  const chest = chests / CHESTS_FULL;
+  const dig = lanterns / MAX_LANTERNS;
+  if (chest <= 0 && dig <= 0) return null;
+  if (chest < 1 && dig < 1 && quiet < QUIET_SECONDS) return null;
+  return chest >= dig ? 'chest' : 'dig';
+}
+
+/** Under which name a button arrives on the board of a new game, where that is not its own. */
+const PIECE: Partial<Record<DockKey, string>> = { shelf: 'crystals', shop: 'vault' };
+
+/** What waits behind each button, best first; the text changes when there is more of it than at the last visit. */
+export function dockOffers(s: Readonly<SaveState>, nextTier: number | null): Array<{ key: DockKey; mark: string }> {
+  const out: Array<{ key: DockKey; mark: string }> = [];
+  const { points } = waitingCounts(s);
+  if (nextTier !== null && s.coins >= nextTier) out.push({ key: 'map', mark: `place-${s.unlockedTier + 1}` });
+  const full = TIERS.filter((t) => !s.shelfClaimed.includes(t.tier) && t.crystalIds.every((id) => (s.discovered[id] ?? 0) > 0));
+  if (full[0]) out.push({ key: 'shelf', mark: `shelf-${full.length}-${full[0].tier}` });
+  if (points > 0) out.push({ key: 'skills', mark: `points-${s.artisanLevel}` });
+  const hammer = HAMMERS.find((h) => !s.ownedHammers.includes(h.id) && s.gems >= h.gemCost);
+  if (hammer) out.push({ key: 'shop', mark: `hammer-${hammer.id}` });
+  else {
+    const steps = s.ownedHammers.filter((id) => forgeStep(s, id) < 3 && s.gems >= FORGE_COST[forgeStep(s, id) as 0 | 1 | 2]);
+    if (steps[0] && s.unlockedTier >= FORGE_PLACE) out.push({ key: 'shop', mark: `forge-${forgeStep(s, steps[0])}` });
+  }
+  return out.filter((o) => onBoard(s, PIECE[o.key] ?? o.key));
+}
+/** Forging is told about from this place on. */
+const FORGE_PLACE = Math.min(4, MAX_TIER);
+
+/** Keys whose sheet the player has opened, with what waited there at the time. */
+const seen = new Map<string, string>();
+let quietFrom = 0;
+let clock = 0;
+
+/** A sheet was opened: its dot has done its work. */
+export function visit(key: string, engine: Engine): void {
+  if (key === 'vault') seen.set('vault', 'seen');
+  for (const o of dockOffers(engine.state(), engine.costs().nextTier)) if (o.key === key) seen.set(key, o.mark);
+}
+/** What waited at the last look: once there is less of it, a chest was opened or a lantern used. */
+let waited = 0;
+
+/** Everything but the bar. `seconds` since the last call. */
+export function askRest(engine: Engine, seconds: number): Omit<Asks, 'bar'> {
+  clock += seconds;
+  const s = engine.state();
+  const { chests, lanterns, keys } = waitingCounts(s);
+  // opening one starts the ten quiet minutes over
+  if (chests + lanterns < waited) quietFrom = clock;
+  waited = chests + lanterns;
+  if (keys < KEYS_WAITING) seen.delete('vault');
+  const dock = dockOffers(s, engine.costs().nextTier).find((o) => seen.get(o.key) !== o.mark)?.key ?? null;
+  const badge = stageBadge(onBoard(s, 'chest') ? chests : 0, onBoard(s, 'dig') ? lanterns : 0, clock - quietFrom);
+  return { stage: badge, dock, vault: keys >= KEYS_WAITING && !seen.has('vault') };
+}
+export function forgetAsks(): void {
+  seen.clear();
+  quietFrom = clock;
+  waited = 0;
+}

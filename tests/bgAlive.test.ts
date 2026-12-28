@@ -26,7 +26,7 @@ const { computeStage } = await import('../src/shared/layout');
 const { MAX_TIER } = await import('../src/data/catalog');
 
 const none = { x: 0, y: 0 };
-const layout: Layout = { width: 390, height: 745, dpr: 2, safeTop: 117, safeBottom: 327, coinTarget: none, gemTarget: none };
+const layout: Layout = { width: 390, height: 745, dpr: 2, safeTop: 140, safeBottom: 304, coinTarget: none, gemTarget: none };
 const stage = computeStage(layout);
 const g = stageGeo(stage, layout, true);
 const view = { phase: 'IDLE', needle: 0.8, lockedNeedle: null, geode: { isGolden: false }, frenzy: null, recut: null } as unknown as RenderView;

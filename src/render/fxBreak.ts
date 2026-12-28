@@ -1,18 +1,20 @@
 /**
- * The cinematic side of a break: the camera push, the shell straining, slabs of the very stone
- * thrown out in slow motion, shockwaves, light on the bench and the last rock's exit. All of it
- * is a function of the split's age, so a tap skips it cleanly; the pictures are cut once.
+ * The cinematic side of a break: the camera push, the stones thrown out in slow motion, the rings behind
+ * the rock, the points of crystal behind a find, dust on the bench and the last rock's exit. (The shell itself, its cracks
+ * and its pieces are in geodeRenderer.ts.) All of it is a function of the split's age, so a tap skips it
+ * cleanly; the pictures are cut once.
  */
 import type { Stage } from '../shared/layout';
 import type { CrystalDef, GeodeDrawOptions, RenderView } from '../shared/types';
 import { drawSpecimenSprite } from './crystalArt';
-import { clamp, easeInCubic, easeOutCubic, hash, lerp, sparkle, TAU, type Ctx } from './fxMath';
-import { drawBolts, drawCalling, drawGoldRain, drawRankFrame } from './fxRarity';
-import { rankOf, revealColor, type Reveal } from './fxReveal';
+import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, shade, sparkle, TAU, type Ctx } from './fxMath';
+import { drawCalling, drawGoldRain, drawRankFrame } from './fxRarity';
+import { beatOf, paintFind, rankOf, revealColor, type Reveal } from './fxReveal';
 import { FLARE_H, FLARE_W, flareSprite, glowSprite, SPLINTER_H, SPLINTER_W, splinterSprite } from './fxSprites';
 import { drawGeodeExit } from './geodeRenderer';
 import { shardSprite, SHARDS } from './geodeSprites';
-import { SpriteCache } from './geodeUtil';
+import { makeCanvas, remember } from './geodeUtil';
+import { INK } from '../shared/theme';
 import { rarityOutline } from './rarity';
 
 const smooth = (t: number): number => {
@@ -32,96 +34,122 @@ export function breakClock(u: number, rank: number): number {
 /** Extra zoom on the rock this instant. */
 export function breakZoom(view: RenderView, r: Reveal | null): number {
   const g = view.geode;
-  if (view.swing && !view.swing.isAuto && g.hitsDone >= g.hitsNeeded - 1) return 0.028 * view.swing.t ** 2;
+  if (view.swing && !view.swing.isAuto && g.hitsDone >= g.hitsNeeded - 1) return 0.02 * view.swing.t ** 2;
   if (!view.split || !r || r.miss || view.recut) return 0;
   const rank = rankOf(r);
   const scale = view.feverActive ? 0.4 : 1;
   const t = view.split.t;
-  if (t < r.hold) return (0.028 + [0, 0.012, 0.028, 0.075][rank]! * (t / r.hold) ** 2) * scale;
+  if (t < r.hold) return (0.02 + [0, 0.01, 0.03, 0.06][rank]! * (t / r.hold) ** 2) * scale;
   const u = t - r.hold;
-  const kick = [0.055, 0.075, 0.1, 0.13][rank]! * Math.exp(-u * 6.5);
+  const kick = [0.02, 0.035, 0.05, 0.075][rank]! * Math.exp(-u * 6.5);
   // then a slow lean in on the find, let go before the next rock
-  const lean = [0.018, 0.028, 0.045, 0.06][rank]! * smooth(u / 0.7) * (1 - smooth((t - Math.max(0.9, view.split.duration - 0.5)) / 0.45));
+  const lean = [0, 0.012, 0.03, 0.05][rank]! * smooth(u / 0.7) * (1 - smooth((t - Math.max(0.9, view.split.duration - 0.5)) / 0.45));
   return (kick + lean) * scale;
 }
 
-// ---------- the straining shell ----------
+/** Nothing is cut by the header: what comes near it grows faint over the last stretch. */
+const VEIL = 24;
+const under = (top: number, y: number): number => clamp((y - top) / VEIL, 0, 1);
 
-/** Fissures of light running out from the seam, and for great finds the light drawn inwards. */
-export function drawStrain(
-  ctx: Ctx, x: number, y: number, R: number, color: string, rank: number, k: number, fade: number, seed: number,
-  calm: boolean,
-): void {
-  if (k <= 0 || fade <= 0) return;
+// ---------- the points behind a find ----------
+
+const POINT_W = 72;
+const POINT_H = 200;
+const pointed = new Map<string, HTMLCanvasElement>();
+
+/** A single quartz point, its foot at the bottom: three long faces, a cut tip and one glint. */
+function pointSprite(color: string): HTMLCanvasElement {
+  const hit = pointed.get(color);
+  if (hit) return hit;
+  const img = makeCanvas(POINT_W, POINT_H);
+  const c = img.getContext('2d')!;
+  c.lineJoin = 'round';
+  const face = (pts: number[], fill: string): void => {
+    c.beginPath();
+    for (let i = 0; i < pts.length; i += 2) c.lineTo(pts[i]!, pts[i + 1]!);
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+  };
+  const shape = [38, 5, 64, 48, 58, 196, 15, 196, 7, 58];
+  c.beginPath();
+  for (let i = 0; i < shape.length; i += 2) c.lineTo(shape[i]!, shape[i + 1]!);
+  c.closePath();
+  c.strokeStyle = INK;
+  c.lineWidth = 7;
+  c.stroke();
+  face([7, 58, 26, 64, 27, 196, 15, 196], shade(color, 0.34));
+  face([26, 64, 48, 60, 45, 196, 27, 196], color);
+  face([48, 60, 64, 48, 58, 196, 45, 196], shade(color, -0.36));
+  face([38, 5, 26, 64, 7, 58], shade(color, 0.62));
+  face([38, 5, 48, 60, 26, 64], shade(color, 0.36));
+  face([38, 5, 64, 48, 48, 60], shade(color, -0.12));
+  // it glows from its root, and its near edge catches the lamp
+  const g = c.createLinearGradient(0, 90, 0, 196);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(1, 'rgba(255,255,255,0.42)');
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = g;
+  c.fillRect(0, 90, POINT_W, 106);
+  c.strokeStyle = 'rgba(255,255,255,0.9)';
+  c.lineWidth = 2.6;
+  c.beginPath();
+  c.moveTo(26, 66);
+  c.lineTo(27, 150);
+  c.stroke();
+  c.globalCompositeOperation = 'source-over';
+  sparkle(c, 24, 44, 11, '#FFFFFF');
+  return remember(pointed, color, img, 24);
+}
+
+/** Degrees from upright and length in radii, in the order in which they grow. */
+const FANS: Readonly<Record<number, ReadonlyArray<readonly [number, number]>>> = {
+  0: [],
+  2: [[-40, 1.5], [44, 1.36]],
+  5: [[-70, 1.4], [52, 1.62], [-42, 1.66], [78, 1.3], [26, 1.56]],
+  9: [[-88, 1.5], [88, 1.5], [-68, 1.75], [70, 1.7], [-50, 1.8], [50, 1.85], [-31, 1.75], [31, 1.7], [-13, 1.6]],
+};
+
+/** `u` seconds after the find itself began to rise. */
+export function drawPoints(ctx: Ctx, stage: Stage, r: Reveal, u: number, calm: boolean): void {
+  const fan = FANS[beatOf(r).points] ?? [];
+  if (!fan.length || u <= 0) return;
+  const { x, y } = stage.geode;
+  const R = stage.geode.r;
+  const own = r.golden || r.radiant ? '#FFC52E' : r.rarity === 'RARE' ? '#48A8FF' : r.crystal.color;
+  const second = r.golden || r.radiant ? '#FFE680' : r.rarity === 'RARE' ? '#9ADBFF' : r.crystal.color2;
+  const apart = fan.length > 2 ? 0.075 : 0.06;
+  fan.forEach(([deg, reach], i) => {
+    const k = calm ? clamp(u / 0.2, 0, 1) : clamp((u - 0.08 - i * apart) / 0.2, 0, 1);
+    if (k <= 0) return;
+    const long = R * reach * (calm ? 1 : easeOutBack(k, 1.7));
+    const wide = R * 0.42;
+    const a = (deg * Math.PI) / 180;
+    ctx.save();
+    ctx.translate(x + Math.sin(a) * R * 0.2, y + R * 0.62);
+    ctx.rotate(a);
+    if (calm) ctx.globalAlpha *= k;
+    ctx.drawImage(pointSprite(i % 2 ? second : own), -wide / 2, -long, wide, long);
+    ctx.restore();
+  });
+}
+
+/** The wave of the blow: one thin outline that leaves from behind the rock. `u` seconds after the contact. */
+export function drawBlowRing(ctx: Ctx, stage: Stage, u: number, color: string, calm: boolean): void {
+  const k = u / 0.3;
+  if (calm || k <= 0 || k >= 1) return;
+  const { x, y, r } = stage.geode;
   ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.globalCompositeOperation = 'lighter';
-  const n = 4 + rank * 2;
-  const paths: number[][] = [];
-  for (let i = 0; i < n; i++) {
-    const side = i % 2 ? 1 : -1;
-    let px = x;
-    let py = y + (((i >> 1) + 0.5) / Math.ceil(n / 2) - 0.5) * R * 1.05 + (hash(seed + i) - 0.5) * R * 0.2;
-    const pts = [px, py];
-    const reach = clamp(k * 1.5 - hash(seed + i * 9) * 0.4, 0, 1) * (0.55 + hash(seed + i * 3) * 0.3);
-    for (let j = 1; j <= 4; j++) {
-      px += side * R * 0.21 * reach;
-      py += (hash(seed + i * 17 + j * 5) - 0.5) * R * 0.36 * reach;
-      pts.push(px, py);
-    }
-    paths.push(pts);
-  }
-  for (const [width, alpha, stroke] of [[0.11, 0.35, color], [0.045, 0.8, color], [0.016, 1, '#FFFFFF']] as const) {
-    ctx.globalAlpha = alpha * fade;
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = Math.max(1, R * width * (0.4 + 0.6 * k));
-    ctx.beginPath();
-    for (const p of paths) {
-      ctx.moveTo(p[0]!, p[1]!);
-      for (let j = 2; j < p.length; j += 2) ctx.lineTo(p[j]!, p[j + 1]!);
-    }
-    ctx.stroke();
-  }
-  if (rank >= 1 && !calm) {
-    const img = glowSprite(color);
-    for (let i = 0; i < rank * 6; i++) {
-      const a = hash(seed + i * 7.1) * TAU;
-      const u = clamp(k * 1.35 - hash(seed + i * 2.3) * 0.35, 0, 1);
-      const d = R * lerp(2.1, 0.45, easeInCubic(u));
-      const s = R * (0.05 + hash(i) * 0.06);
-      ctx.globalAlpha = Math.sin(u * Math.PI) * fade;
-      ctx.save();
-      ctx.translate(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8);
-      ctx.rotate(a);
-      ctx.drawImage(img, -s * 2.6, -s * 0.7, s * 5.2, s * 1.4);
-      ctx.restore();
-    }
-  }
+  ctx.globalAlpha *= 0.45 * (1 - k * k);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(x, y, r * (0.86 + 0.42 * easeOutCubic(k)), 0, TAU);
+  ctx.stroke();
   ctx.restore();
 }
 
-// ---------- shockwave ----------
-
-const rings = new SpriteCache(8, 560_000);
-
-const ringSprite = (color: string): HTMLCanvasElement => rings.get(color, 256, 256, (c) => {
-  const band = (inner: number, outer: number, fill: string, peak: number): void => {
-    const g = c.createRadialGradient(128, 128, inner, 128, 128, outer);
-    g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop(0.75, fill);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.globalAlpha = peak;
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(128, 128, outer, 0, TAU);
-    c.fill();
-  };
-  band(96, 127, color, 0.9);
-  band(114, 124, '#FFFFFF', 0.85);
-});
-
-/** Behind the stone: the calling, the lightning, the crystal that erupts and the waves. */
+/** Behind the stone: the calling of a Mythic, light on the bench and the rings of the rarity's own shape. */
 export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm: boolean): void {
   const u = t - r.hold;
   if (r.miss) return;
@@ -132,46 +160,38 @@ export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm
   ctx.save();
   const base = ctx.globalAlpha;
   drawCalling(ctx, stage, r, t, calm);
-  drawBolts(ctx, stage, r, t, calm);
   if (u <= 0) {
     ctx.restore();
     return;
   }
-  ctx.globalCompositeOperation = 'lighter';
-  // light pooling on the bench under the find
-  const pool = smooth(u / 0.18) * (1 - 0.55 * smooth((u - 0.5) / 0.9));
-  const pw = R * (2.1 + rank * 0.35);
-  ctx.globalAlpha = base * pool * (0.28 + rank * 0.07);
-  ctx.drawImage(glowSprite(color), x - pw, stage.benchY - pw * 0.2, pw * 2, pw * 0.4);
-  if (!calm) {
-    const k = u / (0.42 + rank * 0.05);
-    if (k < 1) {
-      const w = R * (0.8 + easeOutCubic(k) * (2 + rank * 0.45));
-      ctx.globalAlpha = base * (1 - k) ** 2 * 0.75;
-      ctx.drawImage(ringSprite(color), x - w, stage.benchY - w * 0.24, w * 2, w * 0.48);
-    }
-    // the wave through the air takes the rarity's own shape: diamond, hexagon or starburst
-    const outline = rank > 0 && !r.golden ? rarityOutline(r.rarity) : [];
-    for (let wave = 0; wave < (outline.length ? rank : 0); wave++) {
-      const s = (u - 0.04 - wave * 0.13) / (0.5 + rank * 0.06);
-      if (s <= 0 || s >= 1) continue;
-      const reach = R * (0.9 + easeOutCubic(s) * (1.5 + rank * 0.3));
-      ctx.save();
-      ctx.translate(x, y - R * 0.1);
-      ctx.rotate((wave % 2 ? -0.5 : 0.5) * s);
-      ctx.beginPath();
-      outline.forEach(([px, py], i) => (i ? ctx.lineTo(px * reach, py * reach) : ctx.moveTo(px * reach, py * reach)));
-      ctx.closePath();
-      ctx.lineJoin = 'round';
-      ctx.globalAlpha = base * (1 - s) ** 1.4;
-      ctx.strokeStyle = wave === 2 ? '#FF5FD0' : color;
-      ctx.lineWidth = R * 0.16 * (1 - s) + 1.5;
-      ctx.stroke();
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = R * 0.04 * (1 - s) + 0.5;
-      ctx.stroke();
-      ctx.restore();
-    }
+  if (rank) {
+    // light pooling on the bench under the find
+    ctx.globalCompositeOperation = 'lighter';
+    const pool = smooth(u / 0.25) * (1 - 0.55 * smooth((u - 0.5) / 0.9));
+    const pw = R * (1.5 + rank * 0.25);
+    ctx.globalAlpha = base * pool * (0.2 + rank * 0.07);
+    ctx.drawImage(glowSprite(color), x - pw, stage.benchY - pw * 0.16, pw * 2, pw * 0.32);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const outline = calm || r.golden ? [] : rarityOutline(r.rarity);
+  for (let wave = 0; wave < (outline.length ? beatOf(r).rings : 0); wave++) {
+    const s = (u - 0.02 - wave * 0.13) / 0.55;
+    if (s <= 0 || s >= 1) continue;
+    const reach = R * (0.85 + easeOutCubic(s) * 0.75);
+    ctx.save();
+    ctx.translate(x, y - R * 0.05);
+    ctx.beginPath();
+    outline.forEach(([px, py], i) => (i ? ctx.lineTo(px * reach, py * reach) : ctx.moveTo(px * reach, py * reach)));
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = base * (1 - s) ** 0.8;
+    ctx.strokeStyle = wave === 2 ? '#FF5FD0' : color;
+    ctx.lineWidth = 9 * (1 - s) + 2;
+    ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 3 * (1 - s) + 0.6;
+    ctx.stroke();
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -202,7 +222,7 @@ function flight(t: number, x0: number, y0: number, vx: number, vy: number, floor
   return [x, floor, used];
 }
 
-/** The burst itself: slabs, the flare across the lens, the dust where the halves land. */
+/** The burst itself: the stones it throws, slivers of the crystal, the dust where the shell lands. */
 export function drawBreakFront(
   ctx: Ctx, stage: Stage, r: Reveal, t: number, tier: number, lean: boolean, calm: boolean, width: number,
 ): void {
@@ -216,9 +236,7 @@ export function drawBreakFront(
   const base = ctx.globalAlpha;
 
   if (!calm && u < FADE_FROM + FADE_FOR) {
-    // a shell that opens cleanly throws less than one that shatters
-    const mess = r.style === 'shatter' ? 1.25 : r.style === 'halves' ? 0.9 : 0.6;
-    const n = Math.round((r.miss ? 7 : [11, 15, 20, 26][rank]! * mess) * (lean ? 0.6 : 1));
+    const n = Math.round((r.miss ? 7 : beatOf(r).stones) * (lean ? 0.6 : 1));
     const tw = breakClock(u, rank);
     const floor = (stage.benchY - y) / R + 0.04;
     const fade = 1 - smooth((u - FADE_FROM) / FADE_FOR);
@@ -226,18 +244,18 @@ export function drawBreakFront(
       const h = (j: number): number => hash(r.seed + i * 13.7 + j * 3.1);
       // fanned over the upper half circle, the odd ones low and wide
       const a = -Math.PI / 2 + (((i * 7) % n + h(1)) / n - 0.5) * Math.PI * 1.75;
-      const speed = (r.miss ? 1.6 : 2.7 + rank * 0.25) * (0.7 + h(2) * 0.75);
+      const speed = (r.miss ? 1.6 : 2.3 + rank * 0.2) * (0.7 + h(2) * 0.6);
       const [px, py, moved] = flight(
         tw, Math.cos(a) * 0.55, Math.sin(a) * 0.5,
-        Math.cos(a) * speed * 1.15, Math.sin(a) * speed - 0.9, floor + h(3) * 0.14,
+        Math.cos(a) * speed * 1.05, Math.sin(a) * speed * 0.72 - 0.7, floor + h(3) * 0.14,
       );
       const look = shardSprite(tier, r.golden ? 'COMMON' : r.rarity, r.golden, i % SHARDS);
       if (!look) break;
       // solid to the end: they shrink away rather than turning see-through. A few heavy slabs, many crumbs.
-      const size = R * (0.07 + h(4) ** 3 * 0.29) * clamp(u / 0.04, 0.5, 1) * (0.4 + 0.6 * fade);
+      const size = R * (0.08 + h(4) ** 2 * 0.17) * clamp(u / 0.04, 0.5, 1) * (0.4 + 0.6 * fade);
       const tumble = 0.86 + 0.14 * Math.cos(h(5) * TAU + moved * (5 + h(6) * 9));
       ctx.save();
-      ctx.globalAlpha = base * clamp(fade * 4, 0, 1);
+      ctx.globalAlpha = base * clamp(fade * 4, 0, 1) * under(stage.y, y + py * R - size);
       ctx.translate(x + px * R, y + py * R);
       ctx.rotate(h(7) * TAU + moved * (h(8) - 0.5) * 13);
       ctx.scale(tumble, 1);
@@ -248,7 +266,7 @@ export function drawBreakFront(
 
   // slivers of the crystal itself fly further and faster than the stone, flashing as they turn
   if (!calm && !r.miss && u < 0.9) {
-    const n = Math.round([7, 11, 16, 24][rank]! * (lean ? 0.55 : 1));
+    const n = Math.round([0, 5, 8, 12][rank]! * (lean ? 0.55 : 1));
     const floor = (stage.benchY - y) / R + 0.06;
     const tw = breakClock(u, rank);
     const fade = 1 - smooth((u - 0.6) / 0.3);
@@ -257,14 +275,15 @@ export function drawBreakFront(
     for (let i = 0; i < n; i++) {
       const h = (j: number): number => hash(r.seed + i * 7.9 + j * 5.3);
       const a = -Math.PI / 2 + ((i + h(1)) / n - 0.5) * Math.PI * 1.9;
-      const speed = 3.6 + h(2) * 2.6 + rank * 0.3;
+      const speed = 2.8 + h(2) * 1.6 + rank * 0.2;
       const vx = Math.cos(a) * speed;
-      const vy = Math.sin(a) * speed - 0.6;
+      const vy = Math.sin(a) * speed * 0.74 - 0.6;
       const [px, py, moved] = flight(tw, Math.cos(a) * 0.3, Math.sin(a) * 0.3, vx, vy, floor + h(3) * 0.12);
       const long = R * (0.2 + h(4) * 0.2) * fade;
       if (long < 1) continue;
       const wide = long * (SPLINTER_W / SPLINTER_H) * (0.35 + 0.65 * Math.abs(Math.cos(moved * 11 + i)));
       ctx.save();
+      ctx.globalAlpha = base * under(stage.y, y + py * R - long * 0.5);
       ctx.translate(x + px * R, y + py * R);
       // pointing along the way it flies, then tumbling to rest
       ctx.rotate(Math.atan2(vy + GRAVITY * moved, vx) + Math.PI / 2 + moved * moved * (h(5) - 0.5) * 9);
@@ -274,16 +293,17 @@ export function drawBreakFront(
   }
 
   if (!r.miss) {
+    paintFind('front', ctx, stage, r, t, width, calm);
     drawRankFrame(ctx, stage, width, r, u, calm);
     drawGoldRain(ctx, stage, width, r, u, calm);
   }
 
   ctx.globalCompositeOperation = 'lighter';
-  if (!r.miss) {
-    // a streak of light across the lens at the instant of the break
-    const k = u / (0.24 + rank * 0.07);
-    if (k < 1) {
-      const w = R * (3.2 + rank * 0.9) * (0.55 + 0.45 * easeOutCubic(clamp(u / 0.07, 0, 1)));
+  if (rank) {
+    // a great find: a thin streak of light across the lens at the instant of the break
+    const k = u / 0.3;
+    if (rank >= 2 && k < 1) {
+      const w = R * (2.2 + rank * 0.3) * (0.55 + 0.45 * easeOutCubic(clamp(u / 0.07, 0, 1)));
       const hh = w * (FLARE_H / FLARE_W) * (1.3 - k);
       ctx.globalAlpha = base * clamp((1 - k) * 4, 0, 1);
       ctx.drawImage(flareSprite(color), x - w / 2, y - hh / 2, w, hh);
@@ -291,7 +311,7 @@ export function drawBreakFront(
     // glitter drifting down through the light afterwards
     const settle = smooth((u - 0.3) / 0.3);
     if (!calm && settle > 0) {
-      const n = lean ? 6 : 8 + rank * 5;
+      const n = (lean ? 2 : 3) * rank;
       for (let i = 0; i < n; i++) {
         const phase = (u * (0.22 + hash(i * 4.2) * 0.2) + hash(i + r.seed)) % 1;
         const px = x + (hash(i * 8.8 + r.seed) - 0.5) * R * 3.4 + Math.sin(u * 2 + i) * R * 0.08;
@@ -302,16 +322,16 @@ export function drawBreakFront(
     }
   }
   ctx.globalCompositeOperation = 'source-over';
-  // the halves come down: dust off the bench on both sides
-  const land = (u - (r.style === 'peel' ? 0.7 : 0.33)) / 0.4;
+  // the shell comes down: dust along the bench line on both sides, never over the find
+  const land = (u - (r.style === 'spin' ? 0.55 : 0.4)) / 0.4;
   if (!calm && land > 0 && land < 1) {
     const img = glowSprite('#E8CFA8');
     for (const side of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
-        const s = R * (0.16 + i * 0.05 + easeOutCubic(land) * 0.2);
-        const px = x + side * R * (0.7 + i * 0.3 + easeOutCubic(land) * (0.2 + i * 0.12));
-        ctx.globalAlpha = base * (1 - land) * 0.7;
-        ctx.drawImage(img, px - s, stage.benchY - s * (0.5 + land * 0.3), s * 2, s);
+        const s = R * (0.12 + i * 0.03 + easeOutCubic(land) * 0.12);
+        const px = x + side * R * (0.75 + i * 0.26 + easeOutCubic(land) * (0.2 + i * 0.12));
+        ctx.globalAlpha = base * (1 - land) * 0.55;
+        ctx.drawImage(img, px - s, stage.benchY - s * 0.2, s * 2, s * 0.8);
       }
     }
   }
@@ -328,7 +348,7 @@ export function drawBreakNear(ctx: Ctx, stage: Stage, r: Reveal, t: number, tier
   const { x, y } = stage.geode;
   const R = stage.geode.r;
   const base = ctx.globalAlpha;
-  const n = [0, 2, 3, 5][rank]!;
+  const n = [0, 0, 2, 5][rank]!;
   for (let i = 0; i < n; i++) {
     const look = shardSprite(tier, r.golden ? 'COMMON' : r.rarity, r.golden, (i * 3 + 1) % SHARDS);
     if (!look) return;

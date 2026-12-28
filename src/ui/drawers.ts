@@ -11,6 +11,7 @@ import { burst, centreIn, el, shake, type Painter, type UiContext } from './dom'
 import { CURRENCY_ICON, page, slideIn, type Currency, type Page, type PageTab } from './kit';
 import { createParts, type Parts } from './parts';
 import { formatNum } from '../shared/theme';
+import { visit } from './ask';
 import type { RewardModals } from './rewardModals';
 import { goalsSheet } from './sheetGoals';
 import { mapSheet, prestigeSheet } from './sheetMap';
@@ -333,6 +334,7 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
   };
 
   const open = (kind: DrawerKind, opts: OpenOptions = {}): void => {
+    visit(kind, ui.engine);
     if (now) close();
     const key = `${kind}|${opts.tier ?? ''}|${opts.upgrade ?? ''}`;
     const was = kept.findIndex((k) => k.key === key);

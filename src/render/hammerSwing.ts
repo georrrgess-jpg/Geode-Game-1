@@ -2,12 +2,11 @@
  * Hammer choreography: rest and idle bob, anticipation, the downswing arc, squash, recoil,
  * twirls, and the comic smear (or comet trail) that follows the head.
  */
-import { BANNER_TOP, SIDE_WIDTH, type Stage } from '../shared/layout';
+import { KEY_TAIL, SIDE_WIDTH, type Stage } from '../shared/layout';
 import type { HammerVisual } from '../shared/types';
 import { skinById } from '../vault/catalog';
 import { wornSkin } from '../vault/skinArt';
 import { SKIN_META } from '../vault/skinMeta';
-import { SKIN_META_2 } from '../vault/skinMeta2';
 import { clamp, disc, easeInCubic, easeInOut, easeOutBack, easeOutCubic, lerp, poly, sparkle, TAU, type Ctx } from './fxMath';
 
 export interface Grip {
@@ -35,7 +34,7 @@ const HIT_ANGLE = -1.1;
 const BACK_ANGLE = 0.6;
 /** At rest the head leans away from the rock. */
 const REST_ANGLE = 0.11;
-const REST_SCALE = 0.56;
+const REST_SCALE = 0.7;
 /** Drawn size at the top of the bounce, next to the size of the blow. */
 const RECOIL_SCALE = 0.86;
 /** Half the length and half the thickness of a head, as shares of the hammer's length. */
@@ -47,10 +46,9 @@ const POMMEL = 0.27;
 const DIP = 0.062;
 /** Held at the top, the head is pulled a little further back, like a spring. */
 const COIL = 0.08;
-/** The buttons in the top corners end this far below the top of the stage. */
-export const CORNER_FOOT = BANNER_TOP + 70;
-/** So does the streak badge below the vault button, rim and all (chrome.css). */
-export const STREAK_FOOT = BANNER_TOP + 107;
+/** What hangs over the hammer in the right corner (streak pill, vault, its key count) ends this far below the stage's top. */
+export const STREAK_FOOT = 129;
+const cornerFoot = (stage: Stage): number => stage.side.vault.y + stage.side.vault.h + KEY_TAIL - stage.y;
 /** Share of the swing spent winding up. */
 export const ANTICIPATION = 0.5;
 export const SMEAR_TIME = 0.2;
@@ -72,10 +70,10 @@ interface Bulk {
 }
 const PLAIN: Bulk = { long: 0.96, wide: 0.88, right: 0.5, high: 0.3 };
 /** The finer skins are drawn bigger (skinArt.ts, STAGE_SIZE). */
-const SIZE = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12, PRIMORDIAL: 1.16 };
+const SIZE = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12, PRIMORDIAL: 1.25 };
 
 function bulkOf(id: string | null): Bulk {
-  const meta = id ? SKIN_META[id] ?? SKIN_META_2[id] : undefined;
+  const meta = id ? SKIN_META[id] : undefined;
   if (!id || !meta) return PLAIN;
   const size = SIZE[skinById(id)?.rarity ?? 'COMMON'] / 100;
   const box = meta.parts.head ?? meta.parts.body;
@@ -129,15 +127,15 @@ function tune(keys: Tuned, skin: string | null): void {
   const L = (keys.length = full * clamp((impact.y - stage.y) / (-s * 0.88 * bulk.long * full), 0.6, 1));
 
   // Waiting upright between the rock and the edge of the screen, its foot just over the meter.
-  const gap = width - 4 - (geode.x + geode.r * 0.96);
-  const foot = Math.min(geode.y + geode.r * 1.18, bar.y - 5);
-  let R = full * clamp(gap / (bulk.wide * full), 0.37, REST_SCALE);
+  const gap = width - 6 - (geode.x + geode.r * 0.96);
+  const foot = Math.min(geode.y + geode.r * 1.18, bar.y - bar.h * 0.25 - 2);
+  let R = full * clamp(gap / (bulk.wide * full), 0.34, REST_SCALE);
   if (pivot.x + bulk.right * R > width - SIDE_WIDTH) {
-    // the streak badge hangs over it here: a tall crown has to fit in below
-    R = Math.min(R, Math.max(full * 0.36, (foot - stage.y - STREAK_FOOT) / (HEAD + bulk.high + POMMEL)));
+    // the vault hangs over it here: a tall crown has to fit in below
+    R = Math.min(R, Math.max(full * 0.34, (foot - stage.y - cornerFoot(stage)) / (HEAD + bulk.high + POMMEL)));
   }
   keys.restLength = R;
-  const headX = Math.min(pivot.x + full * 0.14, width - 4 - Math.max(bulk.right, faceShare + 0.02) * R);
+  const headX = Math.min(pivot.x + full * 0.14, width - 6 - Math.max(bulk.right, faceShare + 0.02) * R);
   const gripY = foot - POMMEL * R;
   headAt(keys.rest, headX, gripY - Math.cos(REST_ANGLE) * R * HEAD, REST_ANGLE, R);
   keys.rest.length = R;
@@ -154,7 +152,7 @@ function tune(keys: Tuned, skin: string | null): void {
   const crest = Math.sin(BACK_ANGLE) * bulk.high * L;
   const backX = Math.min(headX, width - 5 - reachX, width - SIDE_WIDTH - crest);
   let backY = geode.y - geode.r * 0.45;
-  if (backX + reachX > width - SIDE_WIDTH) backY = Math.max(backY, stage.y + CORNER_FOOT + L * HALF_DEEP * 0.95);
+  if (backX + reachX > width - SIDE_WIDTH) backY = Math.max(backY, stage.y + cornerFoot(stage) + L * HALF_DEEP * 0.95);
   headAt(keys.back, backX, backY, BACK_ANGLE, L);
 
   // Knocked back off the rock and already easing off in size, so it stays beside the corner buttons.

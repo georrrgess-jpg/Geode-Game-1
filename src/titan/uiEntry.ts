@@ -5,10 +5,11 @@
 import { setTrophies } from '../render/fxTrophy';
 import { spriteUrl } from '../render/sprites';
 import type { Engine } from '../shared/types';
-import { animate, button, el, reducedMotion, type UiContext } from '../ui/dom';
+import { animate, button, el, type UiContext } from '../ui/dom';
 import { chestIcon, coinIcon, keyIcon } from '../ui/icons';
 import { RANK, urgent, type UrgentEntry } from '../ui/objective';
 import { rewardTile } from '../ui/text';
+import { voice } from '../ui/voice';
 import { rankPrize } from './data';
 import { RANK_NAMES } from './model';
 import type { TitanEntry, TitanRank } from './types';
@@ -131,19 +132,9 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
   // ---- it wakes: a banner over the bench, which then sinks into the objective bar with its Fight button
   const wake = el('div', 'tt-wake', '<span class="tt-wake-face"></span><span class="tt-wake-words"><small></small><b></b></span>', 'titan-wake');
   wake.setAttribute('role', 'status');
-  let waiting: { tier: number; rank: TitanRank; tries: number } | null = null;
-  let waitTimer = 0;
-  const announce = (): void => {
-    if (!waiting) return;
-    const { tier, rank } = waiting;
-    const quiet = hooks.ready() && !screen.open && !ui.root.querySelector('[data-testid="drawer"], [data-testid="reveal"], [data-testid="chest-modal"]');
-    if (!quiet) {
-      // the bar says it too, so a busy bench never has to be interrupted
-      if (waiting.tries++ < 40) waitTimer = window.setTimeout(announce, 500);
-      else waiting = null;
-      return;
-    }
-    waiting = null;
+  /** Takes the line about the last one that woke back. */
+  let unsay: (() => void) | null = null;
+  const announce = (tier: number, rank: TitanRank): void => {
     const t = engine.titan.view().titans.find((x) => x.tier === tier);
     if (!t) return;
     wake.style.setProperty('--hue', lookOf(tier).hue);
@@ -164,7 +155,6 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
       { transform: `translateY(${up}px) scale(0.5)`, opacity: 0 },
     ], { duration: 2600, easing: 'ease-out' });
     if (run) run.onfinish = () => wake.remove();
-    else window.setTimeout(() => wake.remove(), reducedMotion() ? 3000 : 0);
   };
 
   const sync = (): void => setTrophies(met(engine) ? engine.state().titan.medals : []);
@@ -172,14 +162,14 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
   engine.on((e) => {
     if (e.type === 'titan-result' || e.type === 'reset' || e.type === 'unlock-tier') sync();
     if (e.type === 'titan-woke' && met(engine)) {
-      window.clearTimeout(waitTimer);
-      waiting = { tier: e.tier, rank: e.rank, tries: 0 };
-      waitTimer = window.setTimeout(announce, 2600); // after the break: the crystal has its moment first
+      // one of the stage's lines: it waits until the crystal has had its moment and the bench is still
+      unsay?.();
+      unsay = voice.say({ kind: 'news', seconds: 2.6, show: () => announce(e.tier, e.rank), hide: () => wake.remove() });
     }
     if (e.type === 'reset') {
       tried.clear();
-      waiting = null;
-      wake.remove();
+      unsay?.();
+      unsay = null;
     }
   });
 

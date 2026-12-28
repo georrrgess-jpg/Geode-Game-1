@@ -214,13 +214,14 @@ interface AuditOptions {
 }
 
 const HUD_IDS = [
-  'coins', 'gems', 'artisan', 'settings-btn', 'tier-chip', 'chest-btn', 'vault-btn', 'goal-pill',
+  'coins', 'gems', 'artisan', 'settings-btn', 'tier-chip', 'vault-btn', 'goal-pill', 'next-place',
   'upgrade-hammer', 'upgrade-luck', 'upgrade-chisel', 'crack-btn', 'nav-map', 'shop-btn', 'nav-skills', 'shelf-btn', 'nav-goals',
 ];
 /** The ones on the stage itself. */
-const STAGE_IDS = ['tier-chip', 'chest-btn', 'vault-btn'];
+const STAGE_IDS = ['tier-chip', 'vault-btn'];
 /** fever-strip is not listed: it is the fill inside the CRACK button and is checked separately. */
-const HUD_OPTIONAL = ['streak', 'mute-btn'];
+/** The dishes on the left stand there only while they have something to give. */
+const HUD_OPTIONAL = ['streak', 'mute-btn', 'chest-btn', 'dig-btn', 'nest'];
 
 /** Returns a description of every layout fault currently on screen. */
 function audit(page: Page, o: AuditOptions = {}): Promise<string[]> {
@@ -393,8 +394,8 @@ async function playFromTitle(page: Page): Promise<void> {
   const play = page.getByTestId('title-play');
   const usable = (): Promise<boolean> =>
     play.evaluate((el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
-  for (let i = 0; i < 20 && !(await usable()); i++) {
-    await page.mouse.click(12, 90); // begins, then skips, the cinematic
+  for (let i = 0; i < 40 && !(await usable()); i++) {
+    await page.mouse.click(12, 90); // begins the film, then strikes the stone once it is on the bench
     await page.waitForTimeout(500);
   }
   await page.waitForTimeout(500);
@@ -559,6 +560,15 @@ test('a ready chest opens into three rewards', async ({ page }) => {
   expect(save.coins).toBeGreaterThanOrEqual(getTier(1).baseValue * 30);
   expect(save.gems).toBeGreaterThanOrEqual(3); // a chest always holds at least three
   await settle(page);
+});
+
+test('the bench keeps the dishes for what is ready, and the strip leads to the next place', async ({ page }) => {
+  await boot(page, { chestsReady: 0, chestCharge: 5 });
+  await settle(page);
+  await expect(page.getByTestId('chest-btn')).toBeHidden(); // a chest that is only filling keeps off the stage
+  await expect(page.getByTestId('next-place')).toContainText(getTier(2).place);
+  await press(page.getByTestId('next-place'));
+  await expect(page.getByTestId('drawer')).toHaveAttribute('data-drawer', 'map');
 });
 
 test('the daily gift is offered once a day', async ({ page }) => {
@@ -1030,9 +1040,11 @@ test('short and wide: a compact dock, whole tap targets and a nudge clear of CRA
     ...LONG_MENUS,
     // goals pay by themselves, so the nudge beside CRACK is the one for the skill points
     claimedLevels: Array.from({ length: 54 }, (_, n) => n + 2),
+    roadExtra: { ...defaultSave().roadExtra, paid: Array.from({ length: 54 }, (_, n) => n + 2) },
   });
   await settle(page);
-  await expectMainHud(page, 'short and wide');
+  // the strip to the next place has no height here: the goal bar alone stands in the header
+  await expectMainHud(page, 'short and wide', HUD_IDS.filter((id) => id !== 'next-place'));
   const nudge = page.getByTestId('nudge').locator('b');
   await expect(nudge).toHaveText('Skill point!', { timeout: 20_000 });
   await page.waitForTimeout(600);

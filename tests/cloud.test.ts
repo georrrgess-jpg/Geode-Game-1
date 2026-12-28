@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openCloudBackend } from '../src/save/cloud';
+import { blankBuddies, EGG_ROCKS, type BuddiesSave } from '../src/buddy/save';
+import { openCloudBackend, otherCopy, withOther } from '../src/save/cloud';
+import { defaultSave, sanitizeSave } from '../src/save/storage';
+import type { SaveState } from '../src/shared/types';
 
 const save = (totalCracks: number, lastSeen: number): string => JSON.stringify({ totalCracks, lastSeen });
 
@@ -60,5 +63,49 @@ describe('account save', () => {
     backend.setItem('k', save(1, 950));
     await vi.advanceTimersByTimeAsync(20_000);
     expect(h.writes).toEqual([]);
+  });
+});
+
+describe('two devices', () => {
+  const buddies = (over: Partial<BuddiesSave>): BuddiesSave => ({ ...blankBuddies(), seed: 5, firstDone: true, given: ['first'], ...over });
+  const device = (over: Partial<SaveState>): SaveState => ({ ...defaultSave(1), tutorial: 99, chiselLevel: 1, ...over });
+  const desk = device({
+    totalCracks: 900, forge: { magnet: 2 }, chapters: { 1: 5 }, roadExtra: { paid: [42, 44], late: [44], given: [], past: 0 },
+    buddies: buddies({ owned: { pip: { rocks: 300, seen: true }, golem: { rocks: 10, seen: true } }, lead: 'golem', laid: 4, given: ['first', 'shelf-1', 'road-42'] }),
+  });
+  const phone = device({
+    totalCracks: 950, forge: { magnet: 1, guard: 1 }, chapters: { 1: 3, 2: 3 },
+    buddies: buddies({
+      owned: { pip: { rocks: 420, seen: true } }, lead: 'pip', laid: 3, given: ['first', 'shelf-1'],
+      eggs: [{ n: 2, kind: 'place', holds: 'golem', rocks: 40, need: EGG_ROCKS, from: 'shelf-1' }],
+    }),
+  });
+  phone.titan.medals[0] = 1;
+  desk.titan.medals[1] = 2;
+  const join = (mine: SaveState, other: SaveState): SaveState =>
+    sanitizeSave(JSON.parse(withOther(JSON.stringify(mine), otherCopy(JSON.stringify(other)))!), 2);
+
+  it('lose nothing and are paid nothing twice', () => {
+    for (const [mine, other] of [[phone, desk], [desk, phone]] as const) {
+      const s = join(mine, other);
+      expect(s.coins).toBe(mine.coins);
+      expect(s.forge).toEqual({ magnet: 2, guard: 1 });
+      expect(s.chapters).toEqual({ 1: 5, 2: 3 });
+      expect(s.titan.medals.slice(0, 2)).toEqual([1, 2]);
+      expect(s.roadExtra).toEqual({ paid: [42, 44], late: [44], given: [], past: 0 });
+      expect(s.buddies.owned).toMatchObject({ pip: { rocks: 420 }, golem: { rocks: 10 } });
+      // the egg of the first shelf was opened on one of them, so it does not wait on the other
+      expect(s.buddies.eggs).toEqual([]);
+      expect([...s.buddies.given].sort()).toEqual(['first', 'road-42', 'shelf-1']);
+      expect(s.buddies.lead).toBe(mine.buddies.lead);
+      expect(join(s, other)).toEqual(s); // and joining again changes nothing
+    }
+  });
+
+  it('leave a save alone that has nothing to gain', () => {
+    const text = JSON.stringify(desk);
+    expect(withOther(text, otherCopy(text))).toBe(text);
+    expect(withOther(text, null)).toBe(text);
+    expect(otherCopy(save(5, 5))).toBeNull();
   });
 });

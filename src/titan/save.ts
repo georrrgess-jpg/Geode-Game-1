@@ -4,6 +4,14 @@ import type { TitanRank, TitanSave } from './types';
 /** How a rank of a Titan is written in `woken`. */
 export const titanCode = (tier: number, rank: TitanRank): number => tier * 10 + rank;
 
+export type StarKind = 'win' | 'flames' | 'clean';
+const STAR_AT: Record<StarKind, number> = { win: 0, flames: 1, clean: 2 };
+/** The bit of one star in `stars[tier - 1]`: won, three flames left, clean break, for each stage. */
+export const starBit = (stage: TitanRank, kind: StarKind): number => 1 << ((stage - 1) * 3 + STAR_AT[kind]);
+const ALL_STARS = 0b111_111_111;
+/** Where a stage of a Titan is counted in `losses`. */
+export const lossAt = (tier: number, stage: TitanRank): number => (tier - 1) * 3 + stage - 1;
+
 const isCode = (v: unknown): v is number => {
   if (!Number.isInteger(v)) return false;
   const tier = Math.floor((v as number) / 10);
@@ -13,7 +21,10 @@ const isCode = (v: unknown): v is number => {
 
 const zeros = (): number[] => Array.from({ length: MAX_TIER }, () => 0);
 
-export const defaultTitan = (): TitanSave => ({ medals: zeros(), best: zeros(), attempts: zeros(), woken: [] });
+export const defaultTitan = (): TitanSave => ({
+  medals: zeros(), best: zeros(), attempts: zeros(), woken: [],
+  stars: zeros(), losses: Array.from({ length: MAX_TIER * 3 }, () => 0),
+});
 
 const whole = (v: unknown, max: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0;
@@ -23,9 +34,9 @@ export function sanitizeTitan(raw: unknown): TitanSave {
   const base = defaultTitan();
   if (typeof raw !== 'object' || raw === null) return base;
   const r = raw as Record<string, unknown>;
-  const fill = (v: unknown, max: number): number[] => {
+  const fill = (v: unknown, max: number, like = base.medals): number[] => {
     const list = Array.isArray(v) ? (v as unknown[]) : [];
-    return base.medals.map((_, i) => whole(list[i], max));
+    return like.map((_, i) => whole(list[i], max));
   };
   const woken = Array.isArray(r.woken) ? (r.woken as unknown[]) : [];
   return {
@@ -33,5 +44,28 @@ export function sanitizeTitan(raw: unknown): TitanSave {
     best: fill(r.best, 1e9),
     attempts: fill(r.attempts, 1e9),
     woken: [...new Set(woken)].filter(isCode),
+    stars: fill(r.stars, ALL_STARS),
+    losses: fill(r.losses, 99, base.losses),
+  };
+}
+
+/** Two copies of one game joined: the higher of each number, every star and notice either has. */
+export function mergeTitan(a: TitanSave, b: TitanSave): TitanSave {
+  const higher = (x: number[], y: number[]): number[] =>
+    Array.from({ length: Math.max(x.length, y.length) }, (_, i) => Math.max(x[i] ?? 0, y[i] ?? 0));
+  const medals = higher(a.medals, b.medals);
+  return {
+    medals,
+    best: higher(a.best, b.best),
+    attempts: higher(a.attempts, b.attempts),
+    woken: [...new Set([...a.woken, ...b.woken])],
+    stars: medals.map((_, i) => (a.stars[i] ?? 0) | (b.stars[i] ?? 0)),
+    // A stage only one copy has beaten is no longer being lost, whatever the other remembers.
+    losses: higher(a.losses, b.losses).map((n, i) => {
+      const tier = Math.floor(i / 3);
+      const beaten = (s: TitanSave): boolean => (s.medals[tier] ?? 0) > i % 3;
+      if (beaten(a) === beaten(b)) return n;
+      return (beaten(a) ? a.losses[i] : b.losses[i]) ?? 0;
+    }),
   };
 }

@@ -4,7 +4,7 @@
  */
 import { sprite } from '../render/sprites';
 import { displayFont, INK } from '../shared/theme';
-import { canvasOf, clamp, easeOut, easeOutBack, glow, hash, twinkle, type Ctx } from './scene';
+import { canvasOf, clamp, easeOut, easeOutBack, glow, hash, lightSprite, twinkle, type Ctx } from './scene';
 
 /** Height over width of the rendered picture, and where the middle of the letters sits in it. */
 const ASPECT = 600 / 960;
@@ -64,6 +64,8 @@ function plain(word: string, width: number, color: string, y: number): HTMLCanva
 }
 
 export function buildLogo(width: number, dpr: number): Logo {
+  band();
+  for (const rgb of ['255,255,255', ...CRYSTALS.map((c) => c[2])]) lightSprite(rgb); // none is left to be painted in the film
   const W = Math.max(120, Math.round(width));
   const H = W * ASPECT;
   const px = Math.min(960, Math.round(W * dpr));
@@ -77,8 +79,8 @@ export function buildLogo(width: number, dpr: number): Logo {
     g.drawImage(img, 0, 0, px, py);
     return c;
   };
-  const top = layer('intro/logo-a', 'GEODE', '#8FE8FF', 0.29);
-  const bottom = layer('intro/logo-b', 'CRACK', '#FFC53A', 0.53);
+  const top = layer('intro/title_logo-a', 'GEODE', '#8FE8FF', 0.29);
+  const bottom = layer('intro/title_logo-b', 'CRACK', '#FFC53A', 0.53);
   const whole = canvasOf(px, py);
   const wg = whole.getContext('2d')!;
   wg.drawImage(top, 0, 0);

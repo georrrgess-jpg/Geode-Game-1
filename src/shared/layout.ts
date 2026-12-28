@@ -22,8 +22,14 @@ export interface Stage {
   hammer: { pivot: Point; impact: Point; length: number };
   /** Main buddy: centre of its feet and its height. Same as buddies[0]. */
   chisel: { x: number; y: number; size: number };
-  /** Bench spots for the main buddy and two helpers. */
+  /** The spot of the one buddy who stands at the rock. */
   buddies: Array<{ x: number; y: number; size: number }>;
+  /** The two who came along: small, on the shelf behind the bench, half hidden by the rock if need be. */
+  helpers: Array<{ x: number; y: number; size: number }>;
+  /** Everything that hangs beside the rock (stage buttons, streak): shell px like the rest. */
+  side: { chest: Box; dig: Box; nest: Box; streak: Box; vault: Box; /** Room for the nest only while a dish above it is away. */ tight: boolean };
+  /** The small sign of what is special about the rock, on the stand's right foot. */
+  sign: { x: number; y: number; r: number };
   /** Anchor for rising grade and coin text. */
   floatText: Point;
   /** The reserved band for passing words and ribbons: never over the rock, hammer or meter. */
@@ -34,9 +40,11 @@ export interface Stage {
   cat: { x: number; y: number; r: number };
 }
 
+export interface Box { x: number; y: number; w: number; h: number }
+
 /** DOM overlay reservations inside the stage, in px from the stage top. */
-export const BANNER_TOP = 6; // chest button (left), vault button and streak (right)
-export const BANNER_HEIGHT = 44; // the round part of those buttons
+export const BANNER_TOP = 6; // chest dish (left) and streak pill (right)
+export const BANNER_HEIGHT = 48; // a dish
 /** The place plate: a slim ribbon hung in the middle. The HUD sizes the real one from these. */
 export const PLATE_TOP = 6;
 export const PLATE_HEIGHT = 26;
@@ -47,7 +55,7 @@ export const PLATE_FOOT = PLATE_TOP + PLATE_HEIGHT + PLATE_RIM;
 // The slot under the banner is for passing news only: goals live in the header, so it reserves no space.
 export const GOAL_TOP = 54;
 export const GOAL_HEIGHT = 30; // toasts, centred, max width min(260, w - 100)
-export const SIDE_WIDTH = 68; // chest button and streak badge each stay within this from an edge
+export const SIDE_WIDTH = 64; // dishes and streak pill each stay within this from an edge
 /** How far above its centre a crowned rock reaches, in radii (the Epic art ends at 1.26). */
 export const CROWN = 1.27;
 /** The tallest Mythic crowns. The plate steps aside for those, so they only have to clear the header. */
@@ -55,10 +63,19 @@ export const PEAK = 1.5;
 /** The jewel in the middle of the header hangs this far into the stage. */
 const JEWEL = 4;
 /** How far below its centre the rock, its stand and a strip of table reach, in radii. */
-const ROOTED = 1.1;
+const ROOTED = 1.03;
 /** The same when every pixel counts: just the foot of the rock and its shadow, and a slimmer band. */
 const TIGHT_ROOTED = 0.92;
 const TIGHT_NEWS = 42;
+/** A dish and the air under it on a phone, and where there is no height to spare. */
+const DISH = 48;
+const DISH_TIGHT = 44;
+const NEST = 50;
+const PILL = { w: 52, h: 30 };
+/** The brass base the lead stands on, down to the meter's frame. */
+export const BASE = 9;
+/** The vault's key count hangs this far below its dish. */
+export const KEY_TAIL = 17;
 /** The news band along the top of the stage: every passing word and ribbon lives here. */
 export const NEWS_TOP = 8;
 export const NEWS_HEIGHT = 46;
@@ -76,31 +93,51 @@ export function computeStage(l: Layout): Stage {
   const barH = h < 240 ? 22 : h < 300 ? 26 : 30;
   // the meter sits at the foot of the stage, so the table and the rock get everything above it
   let barTop = h - barH - (wide ? 12 : h < 240 ? 12 : 17);
-  // Overhead there is the place plate, which a crown always clears. Short and wide hangs the
-  // plate beside the rock, so there the tallest crown only has to clear the header.
-  const clearTop = wide ? 4 : PLATE_FOOT + 1;
-  const crown = wide ? PEAK : CROWN;
+  // Overhead hangs the ribbon. It steps aside for every rock with a crown (hud.ts), so the plain stone
+  // clears the ribbon, and the tallest crown the header.
+  const clearTop = wide ? 4 : JEWEL + 4;
   let rooted = ROOTED;
   let newsH = NEWS_HEIGHT;
   // When height is what limits the rock (small phones, sideways ones), give up the empty air
   // below it and slim the news band. The crown is never given up: a great rock is seen whole.
-  if ((barTop - 4 - clearTop) / (CROWN + ROOTED) < w * (wide ? 0.2 : 0.27)) {
+  if ((barTop - 4 - clearTop) / (PEAK + rooted) < w * (wide ? 0.2 : 0.24)) {
     rooted = TIGHT_ROOTED;
     newsH = TIGHT_NEWS;
     barTop = h - barH - (wide ? 12 : 10);
   }
   const room = barTop - 4 - clearTop;
-  // The rock is the star: as big as the width, or the height between the plate and the meter, allows.
-  const r = Math.max(wide ? 38 : 44, Math.min(
-    w * 0.3, 170, room / (crown + rooted), wide ? Infinity : (barTop - 4 - JEWEL) / (PEAK + rooted),
-  ));
+  // The rock is the star, with a clear strip on either side for the dishes and the hammer.
+  const r = Math.max(wide ? 38 : 44, Math.min(w * (h > 360 ? 0.256 : 0.2465), 170, room / (PEAK + rooted)));
   const gx = w / 2;
-  const slack = Math.max(0, room - (crown + rooted) * r);
-  const gy = y + clearTop + crown * r + slack * 0.62;
+  const slack = Math.max(0, room - (PEAK + rooted) * r);
+  const gy = y + clearTop + PEAK * r + slack * 0.62;
   const barW = Math.min(w * 0.8, 350);
   const bar = { x: gx - barW / 2, y: y + barTop, w: barW, h: barH };
-  const size = r * 0.645;
-  const main = { x: Math.max(size * 0.5, gx - r * 1.2), y: gy + r * 0.88, size };
+  // ---- beside the rock: what there is to do on the left, what you hold on the right
+  const tight = h < 270;
+  const dish = tight ? DISH_TIGHT : DISH;
+  const step = dish + 7;
+  const nest = tight ? DISH_TIGHT : NEST;
+  const top = y + (tight ? 5 : 7);
+  const at = (left: number, down: number, bw: number, bh = bw): Box => ({ x: left, y: down, w: bw, h: bh });
+  const right = w - 6;
+  const side = {
+    chest: at(6, top, dish),
+    dig: at(6, top + step, dish),
+    // on a low stage it borrows the place of a dish that has nothing to say
+    nest: at(6, top + step * (tight ? 1 : 2), nest),
+    streak: at(right - PILL.w, y + BANNER_TOP + 3, PILL.w, PILL.h),
+    vault: at(right - dish, y + BANNER_TOP + PILL.h + (tight ? 11 : 27), dish),
+    tight,
+  };
+  // the lead stands at the left end of the bench, under the dishes and over the meter
+  const under = side.nest.y + nest + 2;
+  const foot = Math.min(gy + r * 1.06, bar.y - barH * 0.25 - BASE);
+  const free = wide ? r * 0.75 : Math.min(foot - under, gx - r * 0.86 - 4);
+  const size = clamp(free, 34, wide ? 72 : r * 0.75);
+  const main = { x: wide ? gx - r * 1.45 : Math.max(8 + size * 0.5, gx - r * 1.57), y: foot, size };
+  const small = r * 0.42;
+  const shelfY = gy + r * 0.5;
   return {
     x, y, w, h,
     geode: { x: gx, y: gy, r },
@@ -108,25 +145,51 @@ export function computeStage(l: Layout): Stage {
     bar,
     dial: { x: gx, y: gy, r: r * 1.16 },
     hammer: {
-      pivot: { x: Math.min(w - 22, gx + r * 1.5), y: gy - r * 0.25 },
+      pivot: { x: Math.min(w - 22, gx + r * 1.42), y: gy - r * 0.25 },
       // the near shoulder of the rock: in plain sight, clear of the plate and of every button
       impact: { x: gx + r * 0.42, y: gy - r * 0.52 },
       length: r * 1.34,
     },
     chisel: main,
-    buddies: [
-      main,
-      { x: Math.min(w - r * 0.24, gx + r * 1.3), y: gy + r * 0.95, size: r * 0.5 },
-      { x: Math.max(24, gx - r * 0.72), y: Math.min(gy + r * 1.05, bar.y - 2), size: r * 0.42 },
+    buddies: [main],
+    helpers: [
+      { x: gx - r * 1.03, y: shelfY, size: small },
+      { x: gx + r * 1.05, y: shelfY, size: small },
     ],
+    side,
+    sign: { x: gx + r * 0.93, y: Math.min(gy + r * 0.74, bar.y - barH * 0.25 - 17), r: 14 },
     floatText: { x: gx, y: Math.max(gy - r * 1.18, y + clearTop + 10) },
     news: wide
       ? { x: 6, y: y + h * 0.56, w: Math.min(w * 0.3, gx - r - 16), h: 58 }
       : { x: SIDE_WIDTH, y: y + NEWS_TOP, w: w - SIDE_WIDTH * 2, h: newsH },
     // the hidden spots flank the crown of the rock, clear of it and of the side buttons
-    lamp: wide ? { x: w - 108, y: y + h * 0.28, r: 28 } : { x: w - 88, y: y + Math.min(h * 0.26, 84), r: 26 },
-    window: wide ? { x: w * 0.27, y: y + h * 0.3, r: 34 } : { x: Math.max(78, w * 0.21), y: y + Math.min(h * 0.27, 92), r: 24 },
+    lamp: wide ? { x: w - 108, y: y + h * 0.28, r: 28 } : { x: w - 84, y: y + 40, r: 22 },
+    window: wide ? { x: w * 0.27, y: y + h * 0.3, r: 34 } : { x: Math.max(80, w * 0.21), y: y + Math.max(Math.min(h * 0.24, 80), h * 0.22), r: 24 },
     // Where the meter reaches the corner, the cat peeks over its top instead of hiding behind it.
     cat: bar.x + bar.w > w - 70 ? { x: w - 30, y: bar.y - 30, r: 28 } : { x: w - 34, y: y + h - 22, r: 30 },
+  };
+}
+
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+
+/** Every resting thing on the bench by name: nothing here may lie on the rock, nor on another. */
+export function stageRects(s: Stage): Record<string, Box> {
+  const { geode, bar, side, chisel } = s;
+  const wide = isShortWide(s.w, s.y + s.h);
+  const ribbon = Math.min(180, s.w - SIDE_WIDTH * 2 - 8);
+  // the hammer at rest: hammerSwing.ts keeps it in the strip right of the rock, below the vault
+  const top = side.vault.y + side.vault.h + KEY_TAIL;
+  const left = geode.x + geode.r * 0.94;
+  return {
+    rock: { x: geode.x - geode.r, y: geode.y - geode.r * 0.9, w: geode.r * 2, h: geode.r * 1.8 },
+    meter: { ...bar },
+    chest: { ...side.chest },
+    dig: { ...side.dig },
+    ...(side.tight ? {} : { nest: { ...side.nest } }),
+    streak: { ...side.streak },
+    vault: { x: side.vault.x, y: side.vault.y, w: side.vault.w, h: side.vault.h + KEY_TAIL },
+    ribbon: { x: wide ? 76 : (s.w - ribbon) / 2, y: s.y + PLATE_TOP, w: ribbon, h: PLATE_HEIGHT },
+    buddy: { x: chisel.x - chisel.size / 2, y: chisel.y - chisel.size, w: chisel.size, h: chisel.size },
+    hammer: { x: left, y: top + 1, w: s.w - 4 - left, h: bar.y - 4 - top },
   };
 }

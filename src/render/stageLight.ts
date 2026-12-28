@@ -8,7 +8,7 @@ import type { Stage } from '../shared/layout';
 import type { Rarity, RenderView } from '../shared/types';
 import { IdleBaker } from './fxGold';
 import { glowSprite, puffSprite } from './fxSprites';
-import { SpriteCache, clamp, dprOf, reducedMotion, rng, type Ctx } from './geodeUtil';
+import { SpriteCache, clamp, dprOf, reducedMotion, type Ctx } from './geodeUtil';
 import { addLayer, stageTaken } from './layers';
 
 /** Dark, base, light. */
@@ -306,31 +306,6 @@ let rockId = NaN;
 let landed = 9;
 let poolColor = WARM;
 let clock = 0;
-let motes: HTMLCanvasElement | null = null;
-
-/** Dust hanging in the beam: painted once, then drifted as one picture. */
-function moteSheet(): HTMLCanvasElement {
-  if (motes) return motes;
-  motes = document.createElement('canvas');
-  motes.width = motes.height = 256;
-  const c = motes.getContext('2d');
-  if (!c) return motes;
-  const rand = rng(4242);
-  for (let i = 0; i < 26; i++) {
-    const x = 14 + rand() * 228;
-    const y = 14 + rand() * 228;
-    const r = 1.6 + rand() * rand() * 7;
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
-    const a = r > 5 ? 0.3 : 0.95;
-    g.addColorStop(0, `rgba(255,246,214,${a})`);
-    g.addColorStop(0.4, `rgba(255,226,164,${a * 0.55})`);
-    g.addColorStop(1, 'rgba(255,214,140,0)');
-    c.fillStyle = g;
-    c.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  return motes;
-}
-
 const glints: Array<HTMLCanvasElement | undefined> = [];
 
 /** The light that runs over the stone: a soft band with a crisp one beside it, 0 white and 1 gold. */
@@ -354,7 +329,7 @@ export function glintSprite(gold: boolean): HTMLCanvasElement {
 
 /** Everything a landing shows, painted while the first rocks wait. */
 const baker = new IdleBaker([
-  () => (moteSheet(), glowSprite(WARM), puffSprite(PUFF), glintSprite(false), true),
+  () => (glowSprite(WARM), puffSprite(PUFF), glintSprite(false), true),
   () => (glowSprite(POOL.RARE), glowSprite(POOL.EPIC), true),
   () => (glowSprite(POOL.MYTHIC), glowSprite(GOLD_POOL), glintSprite(true), true),
 ]);
@@ -367,6 +342,28 @@ const give = (view: RenderView): number => {
   const b = hit < 0.4 ? Math.exp(-hit * 13) * Math.cos(hit * 30) * 0.8 : 0;
   return (a + b) * 0.022;
 };
+
+// ------------------------------------------------------------------ the room's brightness
+
+const room = { from: 1, to: 1, at: 0, ms: 0 };
+
+/** How bright the room is now: 1 is normal. */
+export const roomLevel = (): number => {
+  const k = room.ms <= 0 ? 1 : clamp(room.at / room.ms, 0, 1);
+  return room.from + (room.to - room.from) * k * k * (3 - 2 * k);
+};
+
+/**
+ * Takes the lights in the room down or up while the rock, its cradle and the crystal keep theirs: 1 is
+ * normal, 0.45 what an Epic asks for. The next rock always brings the light back.
+ */
+export function dim(level: number, ms: number): void {
+  room.from = roomLevel();
+  room.to = clamp(level, 0, 1);
+  room.at = 0;
+  // a fade of under a fifth of a second is a flicker
+  room.ms = Math.max(200, ms);
+}
 
 // the two pictures on show, kept at hand so that a frame looks nothing up
 const shown = { tier: 0, r: 0, dpr: 0, back: null as HTMLCanvasElement | null, front: null as HTMLCanvasElement | null };
@@ -409,8 +406,10 @@ addLayer({
   update(dt, view) {
     clock += dt;
     landed += dt;
+    room.at += dt * 1000;
     const g = view.geode;
     if (g.id !== rockId) {
+      if (room.to !== 1) dim(1, 260);
       rockId = g.id;
       tier = g.tier;
       landed = -SPAWN_TIME * 0.5;
@@ -422,6 +421,14 @@ addLayer({
   drawBack(ctx, view, stage) {
     if (!tier || stageTaken(view)) return;
     const { x, y, r } = stage.geode;
+    const level = roomLevel();
+    if (level < 0.995) {
+      const before = ctx.globalAlpha;
+      ctx.globalAlpha = before * (1 - level);
+      ctx.fillStyle = '#120704';
+      ctx.fillRect(-24, stage.y - 24, stage.w + 48, stage.h + 48);
+      ctx.globalAlpha = before;
+    }
     const waiting = !view.split && !view.recut;
     if (waiting) {
       const calm = reducedMotion();
@@ -434,14 +441,6 @@ addLayer({
       ctx.globalAlpha = color === WARM ? 0.34 + breath * 0.16 : 0.4 + fresh * 0.6;
       const wide = r * (2 + fresh * 0.4);
       ctx.drawImage(glowSprite(color), x - r * 0.12 - wide, y + r * 0.3, wide * 2, r * 1.1);
-      // dust turns over in the beam and is gone again
-      const turn = Math.floor(clock / 7);
-      const k = clock / 7 - turn;
-      if (!calm && k > 0.02 && k < 0.98) {
-        const side = r * 2.3;
-        ctx.globalAlpha = 0.8 * Math.sin(k * Math.PI);
-        ctx.drawImage(moteSheet(), x - r * (1.75 - 0.3 * k) + (turn % 2) * r * 0.25, y - r * (1.5 - 0.42 * k), side, side);
-      }
       ctx.restore();
     }
     seat(ctx, view, stage, false);

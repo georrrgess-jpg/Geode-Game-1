@@ -87,7 +87,8 @@ export class Lamp {
 
   draw(ctx: Ctx, t: number, state: LampState, A: number): void {
     const g = this.g;
-    const s = g.s;
+    // out of doors it is a small light at the edge of the picture
+    const s = g.s * (this.rail === null ? 1 : 0.58);
     const era = this.era;
     const p = ERA_PALETTES[era]!;
     const age = state.poked;

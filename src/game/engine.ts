@@ -6,7 +6,15 @@
  * operation mutates state and delivered once the view is consistent again, so a
  * listener may safely call back into the engine.
  */
-import { getCrystal, getHammer, getTier, MAX_TIER } from '../data/catalog';
+import { castIds } from '../buddy/cast';
+import {
+  eggRarity, eggShare, featProgress, FEATS, hatchEgg, layEgg, layFeatEgg, layFirstEgg, nestEgg, REPEAT_MASTERY, settleEggs, warmEggs,
+  type EggContext, type EggOrder, type HatchResult,
+} from '../buddy/eggs';
+import { activePerk, addMastery, leadRock, wholePerk, type ActivePerk } from '../buddy/mastery';
+import { BUDDIES, OLD_FORMS, STREAK_KEPT, type BuddyId, type FeatId, type PerkKind } from '../buddy/roster';
+import { bringBuddy, type Egg } from '../buddy/save';
+import { ERAS, getCrystal, getHammer, getTier, MAX_TIER, TIERS } from '../data/catalog';
 import { SKILLS } from '../data/skills';
 import { DIG_HAMMERS, DIG_UNLOCK_CRACKS, MAX_LANTERNS } from '../dig/data';
 import { createDig, type DigModel } from '../dig/model';
@@ -15,7 +23,7 @@ import { PASS_OPEN_LEVEL } from '../pass/data';
 import { createPass } from '../pass/model';
 import type { PassController } from '../pass/types';
 import { createVault } from '../vault/model';
-import { skinById } from '../vault/catalog';
+import { skinById, SKINS } from '../vault/catalog';
 import { setStarFloor } from '../vault/stars';
 import { DUPLICATE_DUST, type KeySource, type VaultController } from '../vault/types';
 import { TITAN_FIST, TITAN_WAKE, titanFor, TITANS } from '../titan/data';
@@ -27,14 +35,18 @@ import {
 import { MAX_AMOUNT, MAX_BOOST, MAX_CHESTS, MAX_LEVEL } from '../save/storage';
 import type {
   ActiveGeode, BreakStyle, CrackResult, CrystalDef, DailyInfo, Engine, EngineDeps, EquippedHammer, FortuneStars, GameEvent, GamePhase,
-  GoalType, HitGrade, MasteryInfo, MegaSpot, PrestigeInfo, Rarity, RecutStage, RenderView, Reward, RockTrait, SaveState,
+  GoalType, HammerId, HitGrade, MasteryInfo, MegaSpot, PrestigeInfo, Rarity, RecutStage, RenderView, Reward, RockTrait, SaveState,
   SkillId, SkillsInfo, SkillView, UpgradeKind, UpgradeLimit, Zones,
 } from '../shared/types';
 import * as B from './balance';
 import { installDebugHook } from './debugHook';
 import { createFives, FRIEND_GEMS, FRIEND_STEPS, GIFT_MAX } from './buddies';
+import { chapterDeed, chapterOf, payChapter } from './chapters';
 import { createCritter, MOLE_FROM_PLACE } from './critter';
+import { forgeBonus, forgeHammer, forgeStep, roadHammer, type ForgeStep } from './forging';
+import { LATE_GEMS, payPast, roadStops, stopAt, stopsDue, stopsLate, type RoadStop } from './roadExtra';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
+import { CHEST_OPENED } from './firstGoals';
 import { createFrenzy, type Frenzy, type FrenzyHit } from './frenzy';
 import { createPerks, perkCoins, PERKS } from './hammerPerks';
 import { MEGA_SPOT_BONUS, MEGA_SPOT_DELAY, megaSpotsFor, spotUnder } from './megaSpots';
@@ -53,6 +65,16 @@ const SKIP_AFTER = 0.34;
 export const OFFER_REVEAL_SECONDS = 1.5;
 /** The lesson's step about coloured shells: the only one that puts a Rare rock on the bench. */
 export const TUTORIAL_RARITY_STEP = 3;
+/** Pip's egg comes at this rock when level 3 of the road was collected long ago. */
+const PIP_BY_ROCK = 40;
+/** Shelves filled before there were eggs: this many lay one, a day apart, and each other pays gems. */
+const OLD_SHELF_EGGS = 3;
+const OLD_SHELF_GEMS = 40;
+const DAY_MS = 86_400_000;
+/** What every tenth Mastery Star gives, in this order; gems once all are owned. */
+const PAST_SKINS = SKINS.filter((s) => s.rarity === 'LEGENDARY').map((s) => s.id);
+/** The title's own entrance for level 60 has been built. */
+const ENTRANCE_READY = false;
 /** Dial taps this soon after the dial opens are treated as the tail of a double tap. */
 const DIAL_ARM = 0.18;
 /** A tap may dismiss the dial result after this long. */
@@ -176,10 +198,17 @@ export function createEngine(deps: EngineDeps): Engine {
   let giftChips = 0; // chips from high fives, waiting for a rock with room
   let catReadyAt = 0; // engine clock
   let dailyAnnounced = ''; // the day 'daily-ready' was last sent for
+  let extras: { paid: number; list: ReturnType<typeof roadStops> } | null = null;
+  let leadPerk: ActivePerk | null = null; // what the lead does, kept by refreshPerk()
+  let sinceTrick = 0; // rocks since a perk that comes back after so many
+  let feverPart = 0; // the part of a Fever pip the lead has added so far
+  let secondTry = false; // this cut has had its second try
   let lessonRareDone = false; // the lesson's Rare rock has been cracked
 
   const view = {} as RenderView;
   const viewSwing = { t: 0, grade: 'GOOD' as HitGrade, isAuto: false };
+  const viewEgg: NonNullable<RenderView['egg']> = { share: 0, rarity: 'COMMON', line: 0 };
+  const viewNext: NonNullable<RenderView['nextPlace']> = { name: '', share: 0, art: '' };
   const viewSplit = { t: 0, result: null as unknown as CrackResult, duration: 0 };
   const zones: Zones = { center: 0.5, second: null, jackpotHalf: 0, perfectHalf: 0, goodHalf: 0 };
 
@@ -204,7 +233,20 @@ export function createEngine(deps: EngineDeps): Engine {
       shelfCount: state.shelfClaimed.length, totalShards: state.totalShards, hammer: state.equippedHammer,
       hammerMastery: B.hammerMasteryLevel(hammerCracksOf(state.equippedHammer)),
       crystalStars: crystalStarTotal(), masteryStars: state.masteryStars, radiantRows: radiantRows(state),
-    }) * (1 + titans.coinBonus());
+    }) * (1 + titans.coinBonus()) * (1 + forgeBonus(state, state.equippedHammer)) * (1 + perkOf('coins'));
+
+  /** The strength of the lead's perk if it is of this kind, else 0. */
+  const perkOf = (kind: PerkKind): number => (leadPerk?.kind === kind ? leadPerk.amount : 0);
+  const refreshPerk = (): void => {
+    leadPerk = activePerk(state.buddies);
+  };
+  /** For a perk that comes back after so many rocks: true, and it starts over, when it is due. */
+  const trickDue = (kind: PerkKind): boolean => {
+    const every = perkOf(kind);
+    if (every <= 0 || sinceTrick < every) return false;
+    sinceTrick = 0;
+    return true;
+  };
 
   /** The highest level an upgrade can be bought up to right now. */
   const levelCap = (kind: UpgradeKind): number =>
@@ -214,7 +256,9 @@ export function createEngine(deps: EngineDeps): Engine {
   const price = (kind: UpgradeKind, ahead = 0): number =>
     B.upgradeCost(kind, state[LEVEL_KEY[kind]] + ahead - (kind === 'hammer' ? state.powerCredit : 0));
 
-  const chestNeed = (): number => B.chestNeed(rank('hunter'), state.equippedHammer);
+  /** Whether the lead helps with the chest on the bench is fixed by the rock it began at. */
+  const chestNeed = (): number =>
+    B.chestNeed(rank('hunter'), state.equippedHammer) - (rockDice(state.totalCracks - state.chestCharge) < perkOf('chest') ? 1 : 0);
 
   /** The newest open place: older ones pay a share of it. */
   const bestPlace = (): { tier: number; stars: number } =>
@@ -228,6 +272,8 @@ export function createEngine(deps: EngineDeps): Engine {
     });
   setWorthSource(worthAt);
   setStarFloor(() => state.vault.starFloor);
+
+  const nextCost = (): number | null => (state.unlockedTier >= MAX_TIER ? null : getTier(state.unlockedTier + 1).unlockCost);
 
   const feverNeed = (): number => (state.equippedHammer === 'fever' ? B.FEVER_EVERY_CRUSHER : B.FEVER_EVERY);
 
@@ -265,7 +311,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view.streak = streak;
     view.feverActive = feverActive;
     view.feverTimeLeft = feverLeft;
-    view.feverDuration = feverActive ? feverLength : B.feverDuration(rank('fever'), state.equippedHammer);
+    view.feverDuration = feverActive ? feverLength : B.feverDuration(rank('fever'), state.equippedHammer) + perkOf('feverTime');
     if (mode === 'swing') {
       viewSwing.t = Math.min(1, swing.t);
       viewSwing.grade = swing.grade;
@@ -287,7 +333,7 @@ export function createEngine(deps: EngineDeps): Engine {
     view.chiselInterval = B.chiselInterval(state.chiselLevel, rank('trainer'));
     view.buddyChips = chips;
     view.buddyChipMax = B.buddyChipMax(state.chiselLevel);
-    view.buddyBonus = B.buddyBonus(state.chiselLevel, chips);
+    view.buddyBonus = chipBonus();
     // Progress toward the next chip; a fully chipped rock leaves the buddies resting.
     view.chiselProgress =
       state.chiselLevel > 0 && chips < view.buddyChipMax ? Math.min(1, chiselTimer / view.chiselInterval) : 0;
@@ -304,8 +350,27 @@ export function createEngine(deps: EngineDeps): Engine {
     view.recutStage = cutBase > 0 ? cutStage : null;
     view.critter = mole.view();
     view.perk = perks?.view(state.equippedHammer) ?? null;
-    view.buddyForm = B.buddyForm(state.chiselLevel);
-    view.buddyCount = B.buddyCount(state.chiselLevel);
+    const { buddies } = state;
+    view.lead = buddies.lead;
+    view.helpers = buddies.helpers;
+    view.buddyForm = Math.max(0, OLD_FORMS.findIndex((f) => f.id === buddies.lead));
+    view.buddyCount = buddies.lead ? 1 + buddies.helpers.length : 0;
+    const nest = nestEgg(buddies);
+    if (nest) {
+      viewEgg.share = eggShare(nest);
+      viewEgg.rarity = eggRarity(nest) ?? 'COMMON';
+      viewEgg.line = buddies.eggs.length;
+    }
+    view.egg = nest ? viewEgg : null;
+    view.forge = state.forge;
+    const cost = nextCost();
+    if (cost !== null) {
+      const place = getTier(state.unlockedTier + 1);
+      viewNext.name = place.name;
+      viewNext.art = `map/${place.tier}`;
+      viewNext.share = Math.min(1, state.coins / cost);
+    }
+    view.nextPlace = cost === null ? null : viewNext;
   }
 
   /** Bring the view up to date, then deliver queued events in order. */
@@ -458,7 +523,10 @@ export function createEngine(deps: EngineDeps): Engine {
     const key = LEVEL_KEY[kind];
     const from = state[key];
     const to = from + levels;
-    if (kind === 'chisel' && from === 0) chiselTimer = 0;
+    if (kind === 'chisel' && from === 0) {
+      chiselTimer = 0;
+      if (!state.buddies.lead) hirePip();
+    }
     state[key] = to;
     emit({ type: 'upgrade', kind, level: to });
     if (kind === 'hammer' && B.hammerLookForLevel(to) !== B.hammerLookForLevel(from)) {
@@ -491,6 +559,7 @@ export function createEngine(deps: EngineDeps): Engine {
     state.artisanXp -= stars * need;
     state.masteryStars = Math.min(MAX_AMOUNT, state.masteryStars + stars);
     emit({ type: 'mastery-star', stars: state.masteryStars });
+    payStars();
   }
 
   /**
@@ -523,6 +592,12 @@ export function createEngine(deps: EngineDeps): Engine {
         case 'power':
         case 'fortune':
         case 'buddy': {
+          // The first buddy comes in an egg, and the first level of the upgrade with him.
+          if (kind === 'buddy' && source === 'level' && state.chiselLevel === 0 && !state.buddies.lead) {
+            if (firstEgg()) paid.push({ ...reward });
+            else spare(amount * SPARE_LEVEL_GEMS);
+            break;
+          }
           const upgrade = REWARD_UPGRADE[kind];
           const levels = Math.max(0, Math.min(amount, levelCap(upgrade) - state[LEVEL_KEY[upgrade]]));
           if (levels > 0) {
@@ -565,7 +640,14 @@ export function createEngine(deps: EngineDeps): Engine {
         case 'hammer': {
           const id = reward.hammer;
           if (!id) break;
-          if (state.ownedHammers.includes(id)) spare(getHammer(id).gemCost);
+          if (state.ownedHammers.includes(id)) {
+            if (source !== 'level') spare(getHammer(id).gemCost);
+            else {
+              const { step, gems: extra } = roadHammer(true, forgeStep(state, id));
+              if (step !== forgeStep(state, id)) forged(id, step);
+              spare(extra);
+            }
+          }
           else {
             state.ownedHammers.push(id);
             emit({ type: 'buy-hammer', id });
@@ -717,6 +799,8 @@ export function createEngine(deps: EngineDeps): Engine {
       const all = won && !state.vault.owned[TITAN_FIST] && TITANS.every((t) => (state.titan.medals[t.tier - 1] ?? 0) > 0);
       grant(all ? [...rewards, { kind: 'skin', amount: 1, skin: TITAN_FIST }] : rewards, 'titan', (paid) =>
         ({ type: 'titan-result', tier, rank, won, medal, newMedal, score, rewards: paid }));
+      if (newMedal && medal === 3) lay({ kind: 'place', from: `titan-${tier}` });
+      payPlace(tier);
       save();
     }),
   });
@@ -789,7 +873,12 @@ export function createEngine(deps: EngineDeps): Engine {
   /** The dig as the screen sees it: every action also delivers the game events it caused. */
   const digControls: DigController = {
     view: () => dig.view(),
-    start: (floor) => op(() => dig.start(floor)),
+    start: (floor) => op(() => {
+      if (!dig.start(floor)) return false;
+      const { run, runs } = state.dig;
+      if (run) run.swings += wholePerk(perkOf('digSwing'), runs);
+      return true;
+    }),
     mine: (cell) => op(() => dig.mine(cell)),
     pickRelic: (id) => op(() => dig.pickRelic(id)),
     descend: () => op(() => dig.descend()),
@@ -812,7 +901,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function startFever(): void {
     feverActive = true;
-    feverLength = B.feverDuration(rank('fever'), state.equippedHammer);
+    feverLength = B.feverDuration(rank('fever'), state.equippedHammer) + perkOf('feverTime');
     feverLeft = feverLength;
     state.feverCharge = 0;
     emit({ type: 'fever-start', duration: feverLength });
@@ -919,7 +1008,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const intro = !introduced && !mega && !inTutorial() && state.totalCracks >= B.STUDDED_INTRO_CRACKS;
     const isGolden =
       sure === 'golden' || (!intro && !mega && !inTutorial() && state.rockCount >= B.GOLDEN_AFTER_ROCKS &&
-      rng() < B.goldenChance(rank('keen'), state.equippedHammer));
+      rng() < B.goldenChance(rank('keen'), state.equippedHammer) * (1 + perkOf('golden')));
     const seed = Math.floor(rng() * 0x1_0000_0000) >>> 0;
     // A special rock: never a Mega or golden one, and none during the lesson.
     let trait: RockTrait | null = null;
@@ -1050,18 +1139,21 @@ export function createEngine(deps: EngineDeps): Engine {
     swing.t = 0;
     swing.fever = feverActive;
     swing.grade = rules.strike(needle, B.gradeForNeedle(needle, zones));
+    if (swing.grade === 'GOOD' && !inTutorial() && trickDue('luckyPerfect')) swing.grade = 'PERFECT';
     locked = needle;
     recover = 0;
     mode = 'swing';
     emit({ type: 'swing', grade: swing.grade, duration: B.SWING_TIME, isAuto: false, needle });
   }
 
+  const chipBonus = (): number => B.buddyBonus(state.chiselLevel, chips) + (chips > 0 ? perkOf('chipPay') : 0);
+
   /** A buddy strike: one more chip and a bigger payout, never a hit that opens the rock. */
   function chip(given = false): void {
     chips++;
     if (!given) chiselTimer = 0;
     emit({
-      type: 'buddy-chip', chips, max: B.buddyChipMax(state.chiselLevel), bonus: B.buddyBonus(state.chiselLevel, chips),
+      type: 'buddy-chip', chips, max: B.buddyChipMax(state.chiselLevel), bonus: chipBonus(),
     });
   }
 
@@ -1091,6 +1183,11 @@ export function createEngine(deps: EngineDeps): Engine {
       if (left > 0) {
         if (left < streak) emit({ type: 'streak-drop', from: streak, to: left });
         streak = left;
+        return;
+      }
+      if (streak > STREAK_KEPT && trickDue('streakKeep')) {
+        emit({ type: 'streak-drop', from: streak, to: STREAK_KEPT });
+        streak = STREAK_KEPT;
         return;
       }
       emit({ type: 'streak-lost', from: streak, best: state.records.bestStreak, isBest: streakIsBest });
@@ -1187,6 +1284,7 @@ export function createEngine(deps: EngineDeps): Engine {
       if (shelfFull(crystal.tier)) {
         emit({ type: 'shelf-complete', tier: crystal.tier });
         payKeys('shelf');
+        lay({ kind: 'place', from: `shelf-${crystal.tier}` });
       }
       return true;
     }
@@ -1200,7 +1298,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** Whether the waiting rock comes out Radiant when it is opened with this grade. */
   function radiantNow(crystal: CrystalDef, rarity: Rarity, grade: HitGrade): boolean {
-    return rollRadiant(state, () => rockDice(geode.seed), crystal, rarity, grade);
+    return rollRadiant(state, () => rockDice(geode.seed) / (1 + perkOf('radiant')), crystal, rarity, grade);
   }
 
   function finalImpact(grade: HitGrade, fever: boolean): void {
@@ -1232,7 +1330,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }
     const rarity = geode.hidden ?? geode.rarity; // what was really inside
     const find = rollFind(rng, crystal, grade);
-    const chipped = 1 + B.buddyBonus(state.chiselLevel, chips);
+    const chipped = 1 + chipBonus();
     const radiant = !inTutorial() && (rigRadiant || radiantNow(crystal, rarity, hitGrades[0] ?? grade));
     rigRadiant = false;
     const isNewRadiant = radiant && !(state.radiant[crystal.id]! > 0);
@@ -1276,7 +1374,7 @@ export function createEngine(deps: EngineDeps): Engine {
     }
 
     // 3. artisan XP (Level Road rewards are claimed by hand)
-    const xp = hitGrades.reduce((n, g) => n + B.GRADE_XP[g], 0) * B.xpMult(rank('scholar')) + xpCarry;
+    const xp = hitGrades.reduce((n, g) => n + B.GRADE_XP[g], 0) * B.xpMult(rank('scholar')) * (1 + perkOf('xp')) + xpCarry;
     const whole = Math.floor(xp + EPSILON);
     xpCarry = Math.max(0, xp - whole);
     gainXp(whole);
@@ -1331,10 +1429,183 @@ export function createEngine(deps: EngineDeps): Engine {
     } else payout(value, unpaidGems, 'crack');
     unpaidGems = 0;
 
-    if (boost) {
+    if (boost && !(rockDice(~geode.seed) < perkOf('boostTime'))) {
       state.boostCracks--;
       if (state.boostCracks <= 0) emit({ type: 'boost-end' });
     }
+    afterRock(tier);
+  }
+
+  // ---------------------------------------------------------------- eggs, buddies, chapters, forging
+
+  const eggs: EggContext = {
+    available: new Set<BuddyId>([...(castIds() as ReadonlySet<BuddyId>), ...OLD_FORMS.map((f) => f.id)]),
+    rand: () => rockDice(geode.seed ^ 0x2f6b1d3),
+  };
+
+  function lay(order: EggOrder): Egg | null {
+    const egg = layEgg(state.buddies, order, eggs);
+    if (egg) emit({ type: 'egg-laid', egg });
+    return egg;
+  }
+
+  function firstEgg(): boolean {
+    const egg = layFirstEgg(state.buddies, eggs);
+    if (egg) emit({ type: 'egg-laid', egg });
+    return egg !== null;
+  }
+
+  /** A Buddy level before any egg has hatched: Pip comes by himself, out of his egg if it was waiting. */
+  function hirePip(): void {
+    const { buddies } = state;
+    buddies.eggs = buddies.eggs.filter((e) => e.from !== 'first');
+    if (!buddies.given.includes('first')) buddies.given.push('first');
+    buddies.firstDone = true;
+    buddies.owned.pip ??= { rocks: 0, seen: true };
+    buddies.lead = 'pip';
+    refreshPerk();
+  }
+
+  /** The prizes of a place's chapter that have been reached. `quiet` for those found on loading. */
+  function payPlace(place: number, quiet = false): void {
+    for (const { at, egg } of payChapter(state, place)) {
+      if (!quiet) emit({ type: 'chapter-prize', place, at });
+      if (egg) lay({ kind: 'place', from: chapterDeed(place) });
+    }
+  }
+
+  function forged(id: HammerId, step: ForgeStep): void {
+    state.forge = { ...state.forge, [id]: step };
+    emit({ type: 'hammer-forged', id, step });
+  }
+
+  /** What the player's own rock does for the company: the egg warms, the lead learns, his perk comes round. */
+  function afterRock(place: number): void {
+    const { buddies } = state;
+    sinceTrick++;
+    if (trickDue('extraChip')) giftChips = Math.min(GIFT_MAX, giftChips + 1);
+    if (trickDue('gem')) {
+      state.gems++;
+      payout(0, 1, 'perk');
+    }
+    feverPart += perkOf('fever');
+    if (feverPart >= 1 && !feverActive) {
+      feverPart--;
+      state.feverCharge = Math.min(feverNeed(), state.feverCharge + 1);
+    }
+    if (state.totalCracks >= PIP_BY_ROCK && state.artisanLevel >= 3 && !inTutorial() && !buddies.firstDone) firstEgg();
+    const news = warmEggs(buddies, eggs);
+    if (news?.cracked) emit({ type: 'egg-crack', egg: news.cracked, share: eggShare(news.cracked) });
+    if (news?.ready) emit({ type: 'egg-ready', egg: news.ready });
+    if (news?.laid) emit({ type: 'egg-laid', egg: news.laid });
+    if (news?.gems) {
+      state.gems += news.gems;
+      payout(0, news.gems, 'perk');
+    }
+    const step = leadRock(buddies);
+    if (step !== null) grew(buddies.lead!, step);
+    payPlace(place);
+  }
+
+  function grew(id: BuddyId, step: number): void {
+    refreshPerk();
+    emit({ type: 'buddy-mastery', id, step });
+  }
+
+  function hatch(): HatchResult | null {
+    const { buddies } = state;
+    const first = !buddies.lead;
+    const result = hatchEgg(buddies, eggs);
+    if (!result) return refuse();
+    emit({ type: 'buddy-hatched', id: result.id, repeat: result.repeat, mastery: result.mastery });
+    if (first && state.chiselLevel === 0) raise('chisel', 1);
+    if (result.step !== null) grew(result.id, result.step);
+    refreshPerk();
+    save();
+    return result;
+  }
+
+  // ---------------------------------------------------------------- the later prizes of the road
+
+  /** Whether the thing itself can be handed over now. */
+  function hasThing(stop: RoadStop): boolean {
+    switch (stop.what) {
+      case 'skin': return skinById(stop.skin ?? '') !== undefined;
+      case 'bench': return ERAS[stop.era ?? 0] !== undefined;
+      case 'entrance': return ENTRANCE_READY;
+      default: return true;
+    }
+  }
+
+  /** The hammer a free forge step goes to: the one in hand, else the first with a step left. */
+  const forgeFor = (): HammerId | undefined =>
+    [state.equippedHammer, ...state.ownedHammers].find((id): id is HammerId => id !== 'standard' && forgeStep(state, id) < 3);
+
+  /** Marks a stop as collected. `rewards` go into the list being paid, `then` runs after it. */
+  function openStop(stop: RoadStop): { rewards: Reward[]; then(): void } {
+    const { roadExtra } = state;
+    const rewards: Reward[] = stop.chests ? [{ kind: 'chest', amount: stop.chests }] : [];
+    const instead: Reward = { kind: 'gems', amount: LATE_GEMS };
+    let then = (): void => undefined;
+    roadExtra.paid.push(stop.level);
+    const id = forgeFor();
+    if (!hasThing(stop)) {
+      roadExtra.late.push(stop.level);
+      rewards.push(instead);
+    } else if (stop.what === 'egg') then = () => void lay({ kind: stop.epic ? 'workshop' : 'place', epic: stop.epic, from: `road-${stop.level}` });
+    else if (stop.what === 'skin') rewards.push(state.vault.owned[stop.skin!] ? instead : { kind: 'skin', amount: 1, skin: stop.skin });
+    else if (stop.what === 'bench') rewards.push({ kind: 'workshop', amount: 1, era: stop.era });
+    else if (stop.what === 'forge') {
+      if (id) then = () => forged(id, (forgeStep(state, id) + 1) as ForgeStep);
+      else rewards.push(instead);
+    }
+    return { rewards, then: () => then() };
+  }
+
+  /** Every fifth Mastery Star brings a chest, every tenth a skin too: always the next one of a fixed row. */
+  function payStars(): void {
+    const { chests, big } = payPast(state.roadExtra, state.masteryStars);
+    if (chests === 0) return;
+    const row = PAST_SKINS.filter((id) => !state.vault.owned[id]).slice(0, big);
+    grant([
+      { kind: 'chest', amount: chests }, ...row.map((skin): Reward => ({ kind: 'skin', amount: 1, skin })),
+      ...(big > row.length ? [{ kind: 'gems', amount: (big - row.length) * LATE_GEMS } as Reward] : []),
+    ], 'level', (rewards) => ({ type: 'level-reward', level: B.ARTISAN_MAX + state.masteryStars, rewards }));
+  }
+
+  /** What an older save has earned already, and what this version has built since. Once after every load. */
+  function catchUp(): void {
+    const { buddies, roadExtra } = state;
+    const known = queue.length;
+    for (const feat of Object.keys(FEATS) as FeatId[]) {
+      const egg = featProgress(state, feat).done ? layFeatEgg(buddies, feat, eggs) : null;
+      if (egg) emit({ type: 'egg-laid', egg });
+    }
+    oldShelves();
+    for (const tier of TIERS) payPlace(tier.tier, true);
+    for (const stop of stopsLate(roadExtra)) {
+      if (!hasThing(stop)) continue;
+      roadExtra.given.push(stop.level);
+      if (stop.skin) vault.grant(stop.skin);
+    }
+    payStars();
+    if (queue.length > known) save();
+  }
+
+  /** Shelves that were full before there were eggs. */
+  function oldShelves(): void {
+    const { given } = state.buddies;
+    const open = TIERS.filter((t) => !given.includes(`shelf-${t.tier}`) && shelfFull(t.tier)).map((t) => `shelf-${t.tier}`);
+    if (open.length === 0) return;
+    const day = `shelfday-${Math.floor(now() / DAY_MS) % 10_000}`;
+    const had = given.filter((g) => g.startsWith('shelfday-')).length;
+    const spare = open.splice(Math.max(0, OLD_SHELF_EGGS - had));
+    if (spare.length > 0) {
+      given.push(...spare);
+      state.gems += spare.length * OLD_SHELF_GEMS;
+      payout(0, spare.length * OLD_SHELF_GEMS, 'shelf');
+    }
+    if (open[0] && !given.includes(day) && lay({ kind: 'place', from: open[0] })) given.push(day);
   }
 
   function shelfFull(tier: number): boolean {
@@ -1345,6 +1616,14 @@ export function createEngine(deps: EngineDeps): Engine {
     if (!dial) return;
     const success = inArc(dial.angle, dial.windowStart, dial.windowSize);
     const cut = cutsMade + 1;
+    if (!success && !secondTry && rockDice(geode.seed ^ cut) < perkOf('recut')) {
+      // the lead steadies the wheel: the same cut goes round once more
+      secondTry = true;
+      dialStart = dial.angle;
+      dial.t = 0;
+      emit({ type: 'recut-start' });
+      return;
+    }
     const final = !success || cut >= B.RECUT_STEPS.length;
     const coins = success ? B.recutWorth(cutBase, cut) : cutLeft();
     if (success) cutsMade = cut;
@@ -1626,6 +1905,7 @@ export function createEngine(deps: EngineDeps): Engine {
     giftChips = 0;
     fives.reset();
     xpCarry = 0;
+    sinceTrick = feverPart = 0;
     lastGrade = null;
   }
 
@@ -1792,6 +2072,55 @@ export function createEngine(deps: EngineDeps): Engine {
       spawnNext();
       save();
     }),
+    words: () => [], // the stage fills this in
+    ask: () => null, // and the goal bar this
+    layEgg: (kind, id) => op(() => {
+      const { buddies } = state;
+      const holds = BUDDIES.find((b) => b.id === id)?.id;
+      const egg = kind === 'first' ? layFirstEgg(buddies, eggs) : layEgg(buddies, { kind: kind === 'place' ? 'place' : 'workshop' }, eggs);
+      if (!egg) return;
+      if (holds) {
+        egg.holds = holds;
+        const { feat } = BUDDIES.find((b) => b.id === holds)!;
+        if (feat) Object.assign(egg, { kind: 'feat', from: feat });
+      }
+      egg.rocks = egg.need;
+      emit({ type: 'egg-laid', egg });
+      emit({ type: 'egg-ready', egg });
+      save();
+    }),
+    hatch: (id) => op(() => {
+      const buddy = BUDDIES.find((b) => b.id === id);
+      if (!buddy) return;
+      const repeat = state.buddies.owned[buddy.id] !== undefined;
+      if (repeat) addMastery(state.buddies, buddy.id, REPEAT_MASTERY);
+      else state.buddies.owned[buddy.id] = { rocks: 0, seen: false };
+      const first = !state.buddies.lead;
+      state.buddies.lead ??= buddy.id;
+      emit({ type: 'buddy-hatched', id: buddy.id, repeat, mastery: repeat ? REPEAT_MASTERY : 0 });
+      if (first && state.chiselLevel === 0) raise('chisel', 1);
+      refreshPerk();
+      save();
+    }),
+    forge: (id, step) => op(() => {
+      if (!state.ownedHammers.includes(id)) state.ownedHammers.push(id);
+      forged(id, step);
+      save();
+    }),
+    setChapter: (place, n) => op(() => {
+      const t = getTier(place);
+      const some = (on: boolean): Record<string, number> => Object.fromEntries(t.crystalIds.map((id) => [id, on ? 1 : 0]));
+      state.unlockedTier = Math.max(state.unlockedTier, t.tier);
+      if (n >= 1) state.discovered = { ...state.discovered, ...some(true) };
+      if (n >= 2) state.tierCracks[t.tier - 1] = Math.max(state.tierCracks[t.tier - 1] ?? 0, 1_000);
+      if (n >= 3) state.titan.medals[t.tier - 1] = n >= 4 ? 3 : 1;
+      if (n >= 5) state.radiant = { ...state.radiant, ...some(true) };
+      payPlace(t.tier);
+      save();
+    }),
+    listBuddies: () => BUDDIES.map((b) => ({
+      id: b.id, owned: state.buddies.owned[b.id] !== undefined, rocks: state.buddies.owned[b.id]?.rocks ?? 0, module: castIds().has(b.id),
+    })),
     grantGems: (n: number) => op(() => {
       if (!Number.isFinite(n) || n <= 0) return;
       state.gems += Math.floor(n);
@@ -1804,6 +2133,8 @@ export function createEngine(deps: EngineDeps): Engine {
   fillGoals();
   dig.sync(); // before anyone listens: nothing to celebrate on load
   spawnNext();
+  settleEggs(state.buddies, eggs);
+  refreshPerk();
   queue.length = 0; // nobody is listening yet: the opening events go out with the first unpaused update
   sync();
 
@@ -1817,6 +2148,7 @@ export function createEngine(deps: EngineDeps): Engine {
         announceDaily();
         welcomeKeys();
         payRadiantRows();
+        catchUp();
         commit();
       }
       time += d;
@@ -1902,6 +2234,7 @@ export function createEngine(deps: EngineDeps): Engine {
     startRecut: () => op(() => {
       if (!offer || !(mode === 'split' || mode === 'recut')) return;
       offer = null;
+      secondTry = false;
       stageCut(held);
       const windowSize = B.RECUT_WINDOW * B.RECUT_STEPS[cutsMade]!.window;
       mode = 'recut';
@@ -1991,7 +2324,7 @@ export function createEngine(deps: EngineDeps): Engine {
       hammer: price('hammer'),
       luck: price('luck'),
       chisel: price('chisel'),
-      nextTier: state.unlockedTier >= MAX_TIER ? null : getTier(state.unlockedTier + 1).unlockCost,
+      nextTier: nextCost(),
     }),
     coinMultiplier: globalMult,
 
@@ -2012,8 +2345,9 @@ export function createEngine(deps: EngineDeps): Engine {
     levelRoad: () => {
       const claimable: number[] = [];
       for (let level = 2; level <= Math.min(state.artisanLevel, B.ARTISAN_MAX); level++) {
-        if (!state.claimedLevels.includes(level)) claimable.push(level);
+        if (!state.claimedLevels.includes(level) || (stopAt(level) && !state.roadExtra.paid.includes(level))) claimable.push(level);
       }
+      if (!extras || extras.paid !== state.roadExtra.paid.length) extras = { paid: state.roadExtra.paid.length, list: roadStops(state.roadExtra) };
       return {
         level: state.artisanLevel,
         xp: state.artisanXp,
@@ -2022,15 +2356,19 @@ export function createEngine(deps: EngineDeps): Engine {
         claimable,
         maxLevel: B.ARTISAN_MAX,
         masteryStars: state.masteryStars,
+        extras: extras.list,
       };
     },
     claimLevel: (level: number) => op(() => {
-      if (
-        !Number.isInteger(level) || level < 2 || level > Math.min(state.artisanLevel, B.ARTISAN_MAX) ||
-        state.claimedLevels.includes(level)
-      ) return refuse();
-      state.claimedLevels = [...state.claimedLevels, level].sort((a, b) => a - b);
-      const paid = grant(levelRewards(level, worthAt()), 'level', (list) => ({ type: 'level-reward', level, rewards: list }));
+      if (!Number.isInteger(level) || level < 2 || level > Math.min(state.artisanLevel, B.ARTISAN_MAX)) return refuse();
+      const fresh = !state.claimedLevels.includes(level);
+      const stop = stopAt(level);
+      const extra = stop && stopsDue(state.roadExtra, level).includes(level) ? openStop(stop) : null;
+      if (!fresh && !extra) return refuse();
+      if (fresh) state.claimedLevels = [...state.claimedLevels, level].sort((a, b) => a - b);
+      const paid = grant([...(fresh ? levelRewards(level, worthAt()) : []), ...(extra?.rewards ?? [])], 'level', (list) =>
+        ({ type: 'level-reward', level, rewards: list }));
+      extra?.then();
       save();
       return paid;
     }),
@@ -2056,6 +2394,7 @@ export function createEngine(deps: EngineDeps): Engine {
     openChest: () => op(() => {
       if (state.chestsReady <= 0) return refuse();
       state.chestsReady--;
+      if (!state.tips.includes(CHEST_OPENED)) state.tips.push(CHEST_OPENED);
       const rewards = chestRewards(state.selectedTier, [rng(), rng(), rng()], worthAt());
       const paid = grant(rewards, 'chest', (list) => ({ type: 'chest-opened', rewards: list }));
       if (state.chestKeys > 0) {
@@ -2110,6 +2449,7 @@ export function createEngine(deps: EngineDeps): Engine {
         console.warn('clear failed', err);
       }
       Object.assign(state, storage.load(), { muted, music, musicVol, sfxVol, haptics });
+      refreshPerk();
       dig.sync();
       dailyAnnounced = '';
       lessonRareDone = false;
@@ -2134,6 +2474,21 @@ export function createEngine(deps: EngineDeps): Engine {
     upgradeLimit,
     fortuneStars,
     buyFortuneStar: () => op(buyFortuneStar),
+    hatch: () => op(hatch),
+    bring: (id, slot) => op(() => {
+      if (!bringBuddy(state.buddies, id, slot)) return deny();
+      refreshPerk();
+      emit({ type: 'buddy-brought', id, slot });
+      save();
+      return true;
+    }),
+    forge: (id) => op(() => {
+      if (!forgeHammer(state, id)) return deny();
+      emit({ type: 'hammer-forged', id, step: forgeStep(state, id) });
+      save();
+      return true;
+    }),
+    chapter: (place) => chapterOf(state, Math.max(1, Math.min(MAX_TIER, Math.floor(place) || 1))),
     dig: digControls,
     vault: vaultControls,
     titan: titans,

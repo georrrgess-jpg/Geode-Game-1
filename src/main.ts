@@ -66,6 +66,13 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     if (e.type === 'high-five') sound.ui('highFive');
     else if (e.type === 'buddy-chip') setTimeout(() => sound.ui('buddyPick'), 200); // as the pick lands
     if (e.type === 'critter-out') sound.ui('moleRoll');
+    if (e.type === 'egg-laid') sound.ui('eggLand');
+    if (e.type === 'egg-crack') sound.ui('eggCrack');
+    if (e.type === 'egg-ready') sound.ui('buddyCall');
+    if (e.type === 'buddy-hatched') sound.ui('buddyHatch');
+    if (e.type === 'buddy-brought') sound.ui('buddyEquip');
+    if (e.type === 'hammer-forged') sound.ui('hammerForged');
+    if (e.type === 'chapter-prize') sound.ui('placeSeal');
     if (e.type === 'perk-charge' && e.full) sound.ui('perkFull');
     if (e.type === 'perk-fire') sound.ui('perkSpend');
     else if (e.type === 'radiant') {
@@ -156,6 +163,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     Object.defineProperties(debug, {
       particles: { get: () => renderer.particleCount(), enumerable: true, configurable: true },
       audioState: { get: () => sound.status().state, enumerable: true, configurable: true },
+      words: { get: () => renderer.words?.() ?? [], enumerable: true, configurable: true },
     } satisfies Partial<Record<keyof GeodeDebug, PropertyDescriptor>>);
     Object.defineProperty(debug, 'weight', { get: weight, configurable: true }); // megabytes of pictures, for tests
   }

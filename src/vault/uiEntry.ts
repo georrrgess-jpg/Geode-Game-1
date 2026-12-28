@@ -1,22 +1,28 @@
 /** The Treasure Vault button on the right of the workbench, and the moment it first appears. */
 import { TUTORIAL_DONE } from '../game/balance';
-import { BANNER_TOP } from '../shared/layout';
 import { animate, burst, button, centreIn, el, flyIcons, pop, setClass, setText, type UiContext } from '../ui/dom';
 import { skinById, SKINS } from './catalog';
 import { setSkinStars } from './skinFx';
 import { starsOf } from './stars';
 import { art, cardNode, dustImg, img, keyImg } from './uiArt';
-import { SKIN_RARITY, type OpenResult } from './types';
+import { SKIN_RARITY, type KeySource, type OpenResult } from './types';
 import './vault.css';
 
 const INTRO_TIP = 'vault-intro';
+/** Where a key came from, over the line that says how many. (The first one has a card of its own.) */
+const SOURCE: Partial<Record<KeySource, string>> = {
+  cracks: 'Key from your cracks', chest: 'Key from the chest', daily: 'Key from the daily gift', boss: 'Key from the dig boss',
+  crystal: 'Key from a crystal', shelf: 'Keys from a full shelf', wanted: 'Keys from a wanted crystal', titan: 'Keys from the Titan',
+  radiant: 'Keys from a Radiant row', pass: 'Key from the pass', critter: 'Key from the mole', streak: 'Key from your streak',
+  road: 'Key from the Level Road',
+};
 
 export interface VaultEntry {
   node: HTMLElement;
   /** The unlock card is on screen. */
   readonly introOpen: boolean;
   /** Keys were paid: they fly to the button as soon as nothing is in the way. */
-  paid(amount: number): void;
+  paid(amount: number, source?: KeySource): void;
   /** `clear`: nothing covers the bench. `calm`: and nothing is happening on it either. */
   update(clear: boolean, calm: boolean): void;
   closeIntro(): void;
@@ -62,12 +68,12 @@ export function foundCard(finds: OpenResult[], actions: { ok(): void; see?(): vo
 }
 
 export function createVaultEntry(
-  ui: UiContext, layers: { fx: HTMLElement; screen: HTMLElement }, hooks: { open(): void },
+  ui: UiContext, layers: { fx: HTMLElement; screen: HTMLElement }, hooks: { open(): void; said(amount: number, from: string): void },
 ): VaultEntry {
   const { engine, sound, root } = ui;
   const node = button(
     'vault-btn',
-    `<span class="vb-face"><i class="vb-glow"></i><img class="vb-ico" alt="" src="${art('icon')}"></span><span class="vb-keys">${keyImg()}<b data-testid="vault-btn-keys">0</b></span><small>Vault</small>`,
+    `<span class="vb-face"><i class="vb-glow"></i><img class="vb-ico" alt="" src="${art('icon')}"></span><span class="vb-keys">${keyImg()}<b data-testid="vault-btn-keys">0</b></span>`,
     'vault-btn',
     () => {
       closeFound(false);
@@ -75,12 +81,12 @@ export function createVaultEntry(
       hooks.open();
     },
   );
-  node.style.top = `${BANNER_TOP}px`;
   node.hidden = true;
   const badge = node.querySelector<HTMLElement>('.vb-keys')!;
   const count = badge.querySelector<HTMLElement>('b')!;
 
   let pending = 0;
+  let from: KeySource | null = null;
   let shown = -1;
   /** When the last keys were won: the coins of the same blow go first. */
   let due = 0;
@@ -190,6 +196,9 @@ export function createVaultEntry(
       burst(layers.fx, to.x, to.y, ['#FFD23F', '#FFF4DC', '#2CC4B0'], 12, 44);
     }, 430);
     sound.ui('claim');
+    const words = from ? SOURCE[from] : undefined;
+    from = null;
+    if (words) hooks.said(amount, words);
   }
 
   return {
@@ -197,8 +206,9 @@ export function createVaultEntry(
     get introOpen() {
       return !!intro || !!found;
     },
-    paid(amount) {
+    paid(amount, source) {
       pending += amount;
+      if (source) from = source;
       due = performance.now() + 1900;
     },
     update(clear, calm) {

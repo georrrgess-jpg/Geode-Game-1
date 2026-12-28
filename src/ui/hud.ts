@@ -10,23 +10,27 @@ import { setWornSkin } from '../vault/skinArt';
 import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
 import {
-  BOOST_MULT, buddyCount, buddyForm, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel,
+  BOOST_MULT, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
 import { FLIGHT_TIME } from '../game/find';
+import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
-import { BANNER_TOP, computeStage, PLATE_HEIGHT, PLATE_TOP, type Stage } from '../shared/layout';
+import { type Box, computeStage, stageRects, type Stage } from '../shared/layout';
 import { formatNum } from '../shared/theme';
 import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, Reward, SoundSystem, UpgradeKind } from '../shared/types';
 import { createCelebrations, forceReveal } from './celebrate';
-import { createDock, createRecutPanel, type NavKey } from './dock';
+import { createDock, type NavKey } from './dock';
+import { createRecutPanel } from './recutPanel';
 import { reducedMotion, animate,
   burst, button, centreIn, createArtLoop, el, floatLabel, flyIcons, pop, setClass, setText, type UiContext,
 } from './dom';
 import { installPass } from '../pass/ui';
 import { createDrawers, type DrawerKind, type OpenOptions } from './drawers';
 import {
-  chestIcon, coinIcon, flameIcon, gearIcon, gemIcon, installIconDefs, lanternIcon, starIcon, trophyIcon, boostIcon,
+  buddyIcon, chestIcon, coinIcon, flameIcon, gearIcon, gemIcon, installIconDefs, keyIcon, lanternIcon, starIcon, trophyIcon, boostIcon,
 } from './icons';
+import { createNest } from './nest';
+import { createNextStrip } from './nextStrip';
 import { createObjective, type ObjectiveKind } from './objective';
 import { createRewardModals } from './rewardModals';
 import { GOAL_ICON } from './sheetGoals';
@@ -121,14 +125,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   // ------------------------------------------------------------ stage overlays
   const banner = button(
     'banner',
-    `<span class="banner-face"><i class="banner-bar"></i></span><b></b><span class="banner-stars"></span><i class="dot" hidden></i>`,
+    '<span class="banner-face"></span><b></b><span class="banner-stars"></span>',
     'tier-chip',
     (ev) => open('map', {}, ev.detail === 0),
   );
   const bannerName = banner.querySelector('b')!;
   const bannerStars = banner.querySelector<HTMLElement>('.banner-stars')!;
-  const bannerBar = banner.querySelector<HTMLElement>('.banner-bar')!;
-  const bannerDot = banner.querySelector<HTMLElement>('.dot')!;
 
   /** The rendered chest when it exists: ajar, light spilling out, once one is ready. */
   const chestPicture = (ready: boolean): string => {
@@ -137,11 +139,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   };
   const chestBtn = button(
     'chest-btn',
-    `<span class="chest-ring"><span class="chest-ico">${chestPicture(false)}</span></span><small></small><i class="dot" hidden></i>`,
+    `<span class="chest-ring"><span class="chest-ico">${chestPicture(false)}</span></span><small>Open</small><b class="dish-count" hidden></b>`,
     'chest-btn',
     () => {
       const c = engine.chest();
       if (c.ready > 0) {
+        used('chest');
         rewards.chest();
         return;
       }
@@ -149,20 +152,25 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       toast('chest', `<span class="toast-ico">${chestPicture(false)}</span>`, 'Geode Chest', `${c.need - c.charge} more ${c.need - c.charge === 1 ? 'crack' : 'cracks'} to open`);
     },
   );
-  const chestRing = chestBtn.querySelector<HTMLElement>('.chest-ring')!;
-  const chestText = chestBtn.querySelector('small')!;
   const chestIco = chestBtn.querySelector<HTMLElement>('.chest-ico')!;
   let chestShown = false;
-  const chestDot = chestBtn.querySelector<HTMLElement>('.dot')!;
+  const chestCount = chestBtn.querySelector<HTMLElement>('.dish-count')!;
+  /** A dish wears its name until it has been opened this often. */
+  const NAMED = 3;
+  const timesUsed = (dish: string): number => {
+    const { tips } = engine.state();
+    let n = 0;
+    while (n < NAMED && tips.includes(`v8-used-${dish}-${n + 1}`)) n++;
+    return n;
+  };
+  const used = (dish: string): void => {
+    const n = timesUsed(dish);
+    if (n < NAMED) engine.markTip(`v8-used-${dish}-${n + 1}`);
+  };
 
   const streak = el('div', 'streak', `<span class="streak-top">${flameIcon('streak-flame')}<b>0</b></span><small></small>`, 'streak');
   const streakValue = streak.querySelector('b')!;
   const streakPrize = streak.querySelector('small')!;
-
-  for (const n of [chestBtn, streak]) n.style.top = `${BANNER_TOP}px`;
-  // the stage reserves exactly this much for the plate, so a crown never ends up behind it
-  banner.style.top = `${PLATE_TOP}px`;
-  banner.style.height = `${PLATE_HEIGHT}px`;
 
   const objective = createObjective(ui, {
     open(kind, fromKeyboard) {
@@ -233,8 +241,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     nav: (key: NavKey, fromKeyboard) => open(key, {}, fromKeyboard),
   });
 
-  // The goal bar is the header's second row, directly under the wallet.
-  topbar.append(objective.node);
+  // The goal bar is the header's second row, directly under the wallet; the way to the next place runs along its foot.
+  const nextStrip = createNextStrip(ui, (fromKeyboard) => open('map', {}, fromKeyboard));
+  topbar.append(objective.node, nextStrip.node);
   // The sell or re-cut offer stands over the upgrade cards and CRACK, clear of the new crystal.
   dock.node.append(recut.node);
 
@@ -257,13 +266,17 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const dugUp: HammerId[] = [];
   const digScreen = createDigScreen(digLayer, ui, () => celebrations.active || rewards.active);
   const digEntry = createDigEntry(ui, fxLayer, {
-    open: () => digScreen.show(),
+    open: () => { used('dig'); digScreen.show(); },
     news: (title, text) => icoToast('dig', lanternIcon(), title, text),
   });
-  stageLayer.append(digEntry.node);
+  const nest = createNest(ui, fxLayer, (title, text) => icoToast('nest', buddyIcon(), title, text));
+  stageLayer.append(digEntry.node, nest.node);
   setWornSkin(engine.state().vault.worn);
   const vaultScreen = createVaultScreen(vaultLayer, ui);
-  const vaultEntry = createVaultEntry(ui, { fx: fxLayer, screen: vaultLayer }, { open: () => vaultScreen.show() });
+  const vaultEntry = createVaultEntry(ui, { fx: fxLayer, screen: vaultLayer }, {
+    open: () => vaultScreen.show(),
+    said: (amount, from) => icoToast('keys', keyIcon(), from, amount > 1 ? `+${amount} keys` : '+1 key'),
+  });
   stageLayer.append(vaultEntry.node);
   const titanScreen = createTitanUi(ui, titanLayer, {
     closeSheets: () => drawers.close(),
@@ -422,6 +435,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   }
 
   // ------------------------------------------------------------ measuring
+  /** A low stage: the nest borrows the place of a dish. */
+  let tight = false;
   let insetCache: { safeTop: number; safeBottom: number; coinTarget: Point; gemTarget: Point } | null = null;
 
   const offsetIn = (node: HTMLElement): Point => {
@@ -445,6 +460,30 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     insetCache = { safeTop, safeBottom, coinTarget: offsetIn(coinIco), gemTarget: offsetIn(gemIco) };
     stageLayer.style.top = `${safeTop}px`;
     stageLayer.style.bottom = `${safeBottom}px`;
+    placeSide();
+  }
+
+  /** Everything beside the rock stands where the stage's one geometry puts it. */
+  function placeSide(): void {
+    const stage = stageNow();
+    const { side } = stage;
+    const put = (n: HTMLElement, b: Box): void => {
+      n.style.left = `${b.x}px`;
+      n.style.top = `${b.y - stage.y}px`;
+    };
+    tight = side.tight;
+    stageLayer.style.setProperty('--dish', `${side.chest.w}px`);
+    stageLayer.style.setProperty('--nest', `${side.nest.w}px`);
+    put(chestBtn, side.chest);
+    put(digEntry.node, side.dig);
+    put(nest.node, side.nest);
+    put(vaultEntry.node, side.vault);
+    const { ribbon } = stageRects(stage);
+    for (const [n, b] of [[streak, side.streak], [banner, ribbon!]] as const) {
+      put(n, b);
+      n.style.width = `${b.w}px`;
+      n.style.height = `${b.h}px`;
+    }
   }
 
   if (typeof ResizeObserver === 'function') {
@@ -514,10 +553,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   }
 
   const cache = {
-    banner: '', bannerBar: -1, streak: -1, level: -1, xp: -1, offer: false, chest: '', dots: '',
+    banner: '', streak: -1, level: -1, xp: -1, offer: false, chest: '', dots: '',
   };
   let seenLook = engine.state().hammerLevel;
-  let seenBuddy = engine.state().chiselLevel;
   let lastBump = 0;
 
   function syncStage(view: RenderView): void {
@@ -528,29 +566,18 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (key !== cache.banner) {
       cache.banner = key;
       bannerName.textContent = getTier(tier).place;
-      bannerStars.innerHTML = Array.from({ length: 5 }, (_, i) => starIcon('', i >= prog.stars)).join('');
+      bannerStars.hidden = !prog.stars;
+      bannerStars.innerHTML = `${starIcon()}${prog.stars}`;
       banner.setAttribute('aria-label', `${getTier(tier).place}, ${prog.stars} mastery stars. Open the map.`);
     }
-    // The thin bar fills toward the next place, then toward the next star.
-    const next = engine.costs().nextTier;
-    const ratio = Math.round((next === null ? prog.ratio : Math.min(1, s.coins / next)) * 200) / 200;
-    if (ratio !== cache.bannerBar) {
-      cache.bannerBar = ratio;
-      bannerBar.style.transform = `scaleX(${ratio})`;
-      const can = next !== null && ratio >= 1;
-      setClass(banner, 'can-unlock', can);
-      bannerDot.hidden = !can;
-      bannerDot.textContent = can ? '!' : '';
-    }
-
     if (view.streak !== cache.streak) {
       const up = view.streak > cache.streak && cache.streak >= 0;
       cache.streak = view.streak;
-      // how far to the next step of the ladder, as a count and as the rim filling up, and what waits there
+      // the rim fills toward the next step of the ladder
       const next = view.streakNext;
       const from = STREAK_STEPS[view.streakStep - 1] ?? 0;
-      streakValue.textContent = next ? `${view.streak}/${next.at}` : `×${view.streak}`;
-      streakPrize.textContent = next ? next.label : 'Blazing';
+      setText(streakValue, String(view.streak));
+      setText(streakPrize, next ? `${next.label} at ${next.at}` : 'Blazing');
       streak.style.setProperty('--p', (next ? (view.streak - from) / (next.at - from) : 1).toFixed(3));
       streak.dataset.step = String(view.streakStep);
       setClass(streak, 'on', view.streak > 0);
@@ -558,22 +585,31 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       if (up && view.streak > 0) pop(streak, 1.3, 380);
     }
 
-    const chest = engine.chest();
-    const chestKey = `${chest.ready}|${chest.charge}|${chest.need}`;
-    if (chestKey !== cache.chest) {
-      cache.chest = chestKey;
-      const ready = chest.ready > 0;
-      chestRing.style.setProperty('--p', ready ? '1' : (chest.charge / Math.max(1, chest.need)).toFixed(3));
-      chestText.textContent = ready ? 'OPEN' : `${chest.charge}/${chest.need}`;
+    // a dish stands there only while there is something in it to do
+    const chests = waitingCounts(s).chests;
+    if (String(chests) !== cache.chest) {
+      cache.chest = String(chests);
+      const ready = chests > 0;
+      chestBtn.hidden = !ready;
       setClass(chestBtn, 'is-ready', ready);
-      chestDot.hidden = chest.ready < 1;
-      chestDot.textContent = ready ? String(chest.ready) : '';
+      setClass(chestBtn, 'is-named', timesUsed('chest') < NAMED);
+      setClass(digEntry.node, 'is-named', timesUsed('dig') < NAMED);
+      chestCount.hidden = chests < 2;
+      setText(chestCount, String(chests));
       if (ready !== chestShown) {
         chestShown = ready;
         chestIco.innerHTML = chestPicture(ready);
       }
-      chestBtn.setAttribute('aria-label', ready ? `Open your geode chest, ${chest.ready} ready` : `Geode chest, ${chest.need - chest.charge} cracks to go`);
+      chestBtn.setAttribute('aria-label', `Open your geode chest, ${chests} ready`);
     }
+    nest.update(view);
+    const dig = digEntry.node;
+    // on a low stage they share one place: an egg that is ready goes first, a warming one last
+    const digAway = tight && nest.ready;
+    setClass(dig, 'is-giving-way', digAway);
+    const nestAway = !nest.full || (tight && !nest.ready && !dig.hidden);
+    if (nest.node.hidden !== nestAway) nest.node.hidden = nestAway;
+    nextStrip.update(view);
 
     objective.update();
     setClass(stageLayer, 'is-recutting', !!view.recut);
@@ -587,34 +623,56 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const offer = view.recutOffer; // (the engine holds it back until then)
     if (!!offer !== cache.offer) {
       cache.offer = !!offer;
-      dock.offer(cache.offer);
+      offerBack?.();
+      offerBack = null;
+      if (offer) {
+        offerBack = voice.say({
+          kind: 'offer', seconds: Infinity,
+          show: () => showOffer(true),
+          hide: () => showOffer(false),
+        });
+      }
     }
-    recut.update(view, !!offer);
+    recut.update(view, offerUp && !!offer);
   }
 
+  /** The choice about a find is one of the stage's lines: tips and toasts leave for it, and it waits for the find's name. */
+  let offerBack: (() => void) | null = null;
+  let offerUp = false;
+  function showOffer(on: boolean): void {
+    offerUp = on;
+    dock.offer(on);
+  }
+
+  /** Finished things on the menu, most pressing first: only the first of them gets the dock's one bead. */
   function syncDots(): void {
     const s = engine.state();
     const road = engine.levelRoad();
+    const waits = waitingCounts(s);
     const shelfReady = TIERS.some(
       ({ tier, crystalIds }) => !s.shelfClaimed.includes(tier) && crystalIds.every((id) => (s.discovered[id] ?? 0) > 0),
     );
     const shopReady = HAMMERS.some((h) => !s.ownedHammers.includes(h.id) && s.gems >= h.gemCost);
-    const prestige = engine.prestigeInfo().eligible;
     const next = engine.costs().nextTier;
+    // a place that can be opened is said by the strip under the goal bar, a chest by its own dish
+    const goals = waits.goals + engine.pass.waiting();
     const canUnlock = next !== null && s.coins >= next;
-    const done = engine.goals().filter((g) => g.done).length + engine.pass.waiting();
-    const extra = engine.chest().ready > 0 || engine.daily().claimable;
-    const key = `${road.claimable.length}|${shelfReady}|${newCrystals}|${shopReady}|${prestige}|${canUnlock}|${done}|${extra}`;
+    const beads: Array<[NavKey, boolean, string]> = [
+      ['goals', goals > 0 || engine.daily().claimable, goals ? String(goals) : ''],
+      ['skills', waits.points > 0, String(waits.points)],
+      ['shelf', shelfReady || newCrystals, ''],
+      ['shop', shopReady, ''],
+      ['map', engine.prestigeInfo().eligible && !canUnlock, ''],
+    ];
+    const bead = beads.find(([, on]) => on);
+    const claims = road.claimable.length;
+    const key = `${claims}|${bead?.[0]}|${bead?.[2]}`;
     if (key === cache.dots) return;
     cache.dots = key;
-    const claims = road.claimable.length;
     artisanDot.hidden = !claims;
     artisanDot.textContent = claims ? String(claims) : '';
     setClass(artisan, 'has-dot', claims > 0);
-    dock.dot('map', canUnlock || prestige, '!');
-    dock.dot('shop', shopReady);
-    dock.dot('shelf', shelfReady || newCrystals, shelfReady ? '!' : '');
-    dock.dot('goals', done > 0 || extra, done ? String(done) : '');
+    dock.bead(bead?.[0] ?? null, bead?.[2] ?? '');
   }
 
   const titleUp = (): boolean => travel.active || !!root.parentElement?.querySelector('[data-testid="title-screen"]');
@@ -765,14 +823,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
           const t = upgradeText(engine, kind);
           dock.celebrate(kind, t.bought);
         }
-        if (kind === 'chisel') {
-          const before = seenBuddy;
-          seenBuddy = e.level;
-          const joined = buddyCount(e.level) > buddyCount(before);
-          if (joined || buddyForm(e.level) > buddyForm(before)) {
-            celebrations.push({ kind: 'buddy', level: e.level, joined }, inMenu && !fromReward);
-          }
-        }
         break;
       }
       case 'milestone': {
@@ -844,6 +894,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       }
       case 'chest-ready':
+        chestBtn.hidden = false;
         pop(chestBtn, 1.3, 700);
         burstAt(chestBtn, ['#FFD23F', '#FFF4DC', '#C98BFF']);
         break;
@@ -881,10 +932,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
           burst(fxLayer, at.x, at.y, ['#B8A8B8', '#8A7A8A', '#FF7A2F'], 10, 42);
           // the badge itself is already starting over: its broken shell falls away with the count reached
           const shell = el('div', 'streak on is-lost', `<span class="streak-top"><b></b></span><small></small>
-            <svg viewBox="0 0 64 31" aria-hidden="true"><path d="M37 0l-9 9 8 5-9 8 5 9"/></svg>`);
+            <svg viewBox="0 0 64 31" preserveAspectRatio="none" aria-hidden="true"><path d="M37 0l-9 9 8 5-9 8 5 9"/></svg>`);
           shell.querySelector('b')!.textContent = `×${e.from}`;
           shell.querySelector('small')!.textContent = e.isBest ? 'New best' : `Best ${e.best}`;
-          shell.style.top = streak.style.top;
+          for (const at of ['left', 'top', 'width', 'height'] as const) shell.style[at] = streak.style[at];
           shell.addEventListener('animationend', () => shell.remove(), { once: true });
           streak.after(shell);
         }
@@ -898,7 +949,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         dock.pulseFever();
         break;
       case 'vault-keys':
-        vaultEntry.paid(e.amount);
+        vaultEntry.paid(e.amount, e.source);
         vaultScreen.refresh();
         break;
       case 'vault-wear':
@@ -911,7 +962,6 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         drawers.close();
         celebrations.clear();
         seenLook = 1;
-        seenBuddy = 0;
         travel.cancel();
         celebrations.push({ kind: 'prestige', shards: e.shards, total: engine.state().totalShards }, true);
         break;
@@ -926,10 +976,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         rewards.close();
         celebrations.clear();
         voice.clear();
+        offerBack = null;
+        cache.offer = false;
         toasts.clear();
         clearGoalNews();
         seenLook = 1;
-        seenBuddy = 0;
         newCrystals = false;
         dailyPending = false;
         travel.cancel();

@@ -122,33 +122,26 @@ const beat = (t: number, speed: number): number => 0.5 + 0.5 * Math.sin(t * spee
 
 export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
   wood: {
-    face: 39, accent: '#E3A45C', aura: null, grade: 0,
+    face: 43, accent: '#E3A45C', aura: null, grade: 0,
     live(ctx, t) {
       rising(ctx, t, 3, ['#FFD98A', '#B8F27A'], 0.22, 1.2);
     },
   },
   iron: {
-    face: 49, accent: '#8FC3F0', aura: null, grade: 0,
+    face: 51, accent: '#8FC3F0', aura: null, grade: 0,
     live(ctx, t) {
       glow(ctx, 9, 4, 15, '#7CD0FF', 0.2 + 0.35 * beat(t, 2.4));
       twinkles(ctx, t, [[46, 22], [5, -52], [-47, -12]], 9);
     },
   },
   brass: {
-    face: 48, accent: '#FFD166', aura: '#E8A23A', grade: 1,
+    face: 55, accent: '#FFD166', aura: '#E8A23A', grade: 1,
     live(ctx, t) {
-      // steam from the exhaust stack
-      for (let i = 0; i < 4; i++) {
-        const p = (t * 0.75 + i / 4) % 1;
-        ctx.globalAlpha = (1 - p) * 0.8;
-        disc(ctx, 36 + p * 11 + Math.sin(t * 3 + i * 2) * 2, -47 - p * 17, 2.4 + p * 4.6, '#F4F1FA');
-      }
-      ctx.globalAlpha = 1;
       twinkles(ctx, t, [[-40, -16], [24, -32]], 8, '#FFF4C0');
     },
   },
   gold: {
-    face: 50, accent: '#FFD83D', aura: '#FFC93C', grade: 2,
+    face: 55, accent: '#FFD83D', aura: '#FFC93C', grade: 2,
     under(ctx, t) {
       sunburst(ctx, t, 12, 62, 'rgba(255,214,80,0.36)');
     },

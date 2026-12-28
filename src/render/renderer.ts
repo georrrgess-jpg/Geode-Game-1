@@ -7,7 +7,7 @@
 import { FLIGHT_TIME } from '../game/find';
 import { getCrystal } from '../data/catalog';
 import { hammerVisual } from '../game/balance';
-import { drawRecutDial, drawTimingBar } from '../game/timingBar';
+import { drawRecutDial, drawTimingBar, GRADE_COLOR } from '../game/timingBar';
 import { computeStage, type Stage } from '../shared/layout';
 import { RARITY_COLOR } from '../shared/theme';
 import type { Rarity } from '../shared/types';
@@ -18,7 +18,7 @@ import type {
 } from '../shared/types';
 import { createBackground, GILD_STEPS } from './background';
 import { BuddyChips, APPROACH } from './bgChips';
-import { breakZoom, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
+import { breakZoom, drawBlowRing, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
 import { drawBuddy } from './buddyArt';
 import { buddyMood } from './buddyStage';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
@@ -27,10 +27,14 @@ import {
 } from './fxCelebrations';
 import { clamp, lerp, rand, TAU } from './fxMath';
 import {
-  drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, drawRevealWords, flown, great, payAt, rankOf, splitHold,
-  stepAt, warpSplit, wordsUp, type Reveal,
+  beatOf, drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, drawRevealWords, flown, great, payAt, plateBox,
+  plateTop, rankOf, revealColor, splitHold, stepAt, warpSplit, wordNow, wordsUp, type Reveal,
 } from './fxReveal';
-import { drawGeodeBack, drawGeodeCore, drawGeodeFront } from './geodeRenderer';
+import type { WordBox } from './fxGrade';
+import { payHeight } from './fxPay';
+import { EDGE } from './meterArt';
+import { wordBox } from './fxShowcase';
+import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setStrain, type Strain } from './geodeRenderer';
 import { drawSkinImpact, drawStageHammer, setSkinMood, skinOwnsTrail } from '../vault/skinArt';
 import { hammerDesign } from './hammerRenderer';
 import {
@@ -52,7 +56,7 @@ import './fxTrophy';
 import './fxMole';
 import { drawRuleShell } from './fxPlaceRule';
 import './fxPerk';
-import { drawSeatFront } from './stageLight';
+import { dim, drawSeatFront } from './stageLight';
 
 const IDLE_AFTER = 10;
 const IDLE_TWIRL = 1.15;
@@ -128,6 +132,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let idleTwirl = false;
   let impactAge = 99;
   let deniedAge = 99;
+  /** When the last blow fell, on the wall's clock: its ring runs on while the hammer still stands. */
+  let blowAt = -99;
+  let blowTint = '#FFFFFF';
   let electric = 0;
   let tuck = 0;
   let rainTimer = 0;
@@ -182,6 +189,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   // Reused every frame so the loop does not allocate.
   const geodeOpts = {} as GeodeDrawOptions;
+  const strain: Strain = { t: 0, hold: 0, cracks: 1, color: '#FFFFFF', glow: 0 };
   const bgView: BackgroundView = { era: 0, place: 0, time: 0, feverActive: false };
   let keys: SwingKeys | null = null;
   let keysVisual: HammerVisual | null = null;
@@ -190,6 +198,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     layout = l;
     stage = computeStage(l);
     spot = headlineSpot(stage);
+    vfx.ceiling = stage.y;
+    vfx.wide = stage.geode.r * 0.9;
     keys = null;
     lastGrip = null;
   };
@@ -445,6 +455,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     get boost() { return boostLive; },
     last: { auto: false, fever: false, golden: false, wait: 0, twin: null },
     note: '',
+    get needleX() { return stage.bar.x + EDGE + (stage.bar.w - EDGE * 2) * (current?.lockedNeedle ?? current?.needle ?? 0.5); },
+    get opening() { return !!current?.split; },
     hammerHead() {
       const L = stage.hammer.length;
       const rest = current ? keysFor(current).rest : { x: stage.hammer.pivot.x, y: stage.geode.y, angle: 0 };
@@ -553,7 +565,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     o.hitsDone = g.hitsDone;
     o.hitsNeeded = g.hitsNeeded;
     o.hitAge = view.hitAge;
-    o.splitAge = view.split ? warpSplit(view.split.t, reveal?.hold ?? 0) : null;
+    o.splitAge = view.split ? warpSplit(view.split.t, reveal) : null;
     o.trait = g.trait;
     o.grade = view.split?.result.grade ?? impactGrade ?? view.lastGrade;
     o.fever = view.feverActive;
@@ -713,6 +725,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     }
   }
 
+  /** The lower edge of the sum. */
+  const payFoot = (): number => plateTop(stage) - 8;
+  /** The line under a verdict shares that row with the sum, and gives way to it. */
+  const subRow = (): number | null => (vfx.pay.up ? null : payFoot() - payHeight(stage.geode.r) / 2);
+
   function render(view: RenderView): void {
     current = view;
     const d = layout.dpr;
@@ -749,7 +766,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     for (const l of layers) l.drawBack?.(ctx, view, stage, layout);
     vfx.drawRays(ctx);
     if (lit && view.split) drawBreakBack(ctx, stage, lit, view.split.t, reduced);
-    if (exit) drawExit(ctx, stage, exit, reduced);
+    drawBlowRing(ctx, stage, clock - blowAt - 0.11, blowTint, reduced);
+    if (exit) {
+      setStrain(null);
+      drawExit(ctx, stage, exit, reduced);
+    }
 
     const taken = stageTaken(view);
     if (!taken) {
@@ -765,20 +786,20 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         ctx.translate(stage.geode.x, stage.benchY);
         ctx.scale(1 + 0.03 * t, 1 - 0.045 * t);
         ctx.translate(-stage.geode.x, -stage.benchY);
-      } else if (!reduced && impactAge < 0.3 && lastHitGrade !== 'MISS') {
-        // squash under the blow, then a jelly bounce back
-        const force = lastHitGrade === 'JACKPOT' ? 0.15 : lastHitGrade === 'PERFECT' ? 0.11 : 0.07;
-        const q = force * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
+      } else if (!reduced && impactAge < 0.3) {
+        // squashed under the hammer for as long as it stands there, then a jelly bounce back
+        const q = (lastHitGrade === 'MISS' ? 0.05 : 0.12) * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
         ctx.translate(stage.geode.x, stage.benchY);
         ctx.scale(1 + q, 1 - q);
         ctx.translate(-stage.geode.x, -stage.benchY);
       }
-      if (reveal && view.split && !reveal.miss && view.split.t < reveal.hold && !reduced) {
-        // the shell strains and swells before it gives, harder for the rare ones
-        const k = view.split.t / reveal.hold;
-        const rank = rankOf(reveal);
-        const swell = 1 + k * k * (0.04 + rank * 0.025);
-        ctx.translate(stage.geode.x + Math.sin(clock * 140) * stage.geode.r * (0.02 + rank * 0.012) * (0.4 + k), stage.benchY);
+      // how far along the shell is: 1 for the last moment, in which everything holds its breath
+      const beat = reveal && view.split && !reveal.miss ? beatOf(reveal) : null;
+      const strained = beat ? clamp(view.split!.t / Math.max(0.01, reveal!.hold - beat.still / 1000), 0, 1) : 0;
+      if (beat && rankOf(reveal!) >= 2 && view.split!.t < reveal!.hold && !reduced) {
+        const swell = 1 + strained * strained * 0.05;
+        const tremble = strained < 1 ? Math.sin(clock * 140) * stage.geode.r * 0.02 * strained : 0;
+        ctx.translate(stage.geode.x + tremble, stage.benchY);
         ctx.scale(swell, swell);
         ctx.translate(-stage.geode.x, -stage.benchY);
       }
@@ -786,11 +807,19 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       wasOpen = view.split !== null;
       drawGeodeBack(ctx, options);
       // the greater the find, the higher the stone lifts off the bench before it bursts
-      if (reveal && view.split && !reveal.miss && !reduced) {
-        const late = view.split.t - reveal.hold;
-        const k = late < 0 ? (view.split.t / reveal.hold) ** 2 : clamp(1 - late / 0.14, 0, 1);
-        ctx.translate(0, -stage.geode.r * [0, 0, 0.08, 0.2][rankOf(reveal)]! * k);
+      if (beat && beat.lift && !reduced) {
+        const late = view.split!.t - reveal!.hold;
+        const k = late < 0 ? strained * strained * (3 - 2 * strained) : clamp(1 - late / 0.14, 0, 1);
+        ctx.translate(0, -beat.lift * (stage.geode.r / 96) * k);
       }
+      if (reveal && view.split) {
+        strain.t = view.split.t;
+        strain.hold = reveal.hold;
+        strain.cracks = reveal.miss ? 1 : beatOf(reveal).cracks;
+        strain.color = reveal.miss || (reveal.rarity === 'COMMON' && !reveal.golden && !reveal.radiant) ? '#FFFFFF' : revealColor(reveal);
+        strain.glow = reveal.miss ? 0 : clamp(rankOf(reveal) * 0.4, 0, 1);
+        setStrain(strain);
+      } else setStrain(null);
       if (lit) {
         ctx.save();
         ctx.globalAlpha *= revealMix;
@@ -808,8 +837,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced, layout.width);
       }
 
-      drawBuddyAt(view, 0);
-      drawBuddyAt(view, 2);
+      drawBuddyAt(view, 0); // (the helpers stand behind the rock: buddyStage.ts)
 
       // hammer and its smear
       const k = keysFor(view);
@@ -857,19 +885,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       // the worn skin's own burst where the head landed
       if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
         ctx.save();
-        drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r);
+        drawSkinImpact(ctx, stage.hammer.impact.x, stage.hammer.impact.y, impactAge, stage.geode.r * 0.6);
         ctx.restore();
       }
-      // the right-hand helper stands in front of the resting handle
-      drawBuddyAt(view, 1);
       // nothing stands in front of the find
       if (reveal && view.split) {
         drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
         if (!layout.lean) drawBreakNear(ctx, stage, reveal, view.split.t, geodeOpts.tier, reduced);
       }
-      if (!view.recut && !view.recutOffer) chips.drawTag(ctx, view, stage, clock);
-
     }
+    vfx.drawParticles(ctx);
 
     // instruments stay steady
     ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -881,20 +906,17 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       if (reveal && view.split) drawRevealPlate(ctx, stage, reveal, view.split.t, reduced);
     }
 
-    worldTransform(ox, oy, mag);
-    pushIn();
-    vfx.drawParticles(ctx);
+    // what stands on the stage beside the rock, words and pills: none of it is moved by the camera
     for (const l of layers) l.drawFront?.(ctx, view, stage, layout);
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    const foot = Math.min(stage.geode.y + stage.geode.r, stage.bar.y - 26);
-    if (reveal && view.split) drawRevealWords(ctx, stage, reveal, view.split.t, d, reduced);
-    vfx.verdict.draw(ctx, stage, d, foot, reduced);
+    if (reveal && view.split) drawRevealWords(ctx, reveal, view.split.t, spot, d, reduced);
+    vfx.verdict.draw(ctx, stage, spot, subRow(), d, reduced);
     // the coins come out from behind the sum, so it can always be read
     vfx.drawCoins(ctx);
-    // and it stands clear of the name on the plate below it
-    vfx.pay.draw(ctx, stage.geode.x, Math.min(foot, stage.bar.y - 35), stage.geode.r, layout.width - 24, d, reduced);
+    // and it has a row of its own, clear of the name on the plate below it
+    vfx.pay.draw(ctx, stage.geode.x, payFoot(), stage.geode.r, layout.width - 24, d, reduced);
     // one thing at a time in the news band: the grade, then the news
-    if (!view.recut && !view.frenzy && !vfx.words && !vfx.hushed && !vfx.headline.busy) {
+    if (!view.recut && !view.frenzy && !vfx.words && !vfx.verdict.up && !vfx.hushed && !vfx.headline.busy) {
       vfx.banner.draw(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, d, reduced);
     }
     vfx.drawText(ctx, spot.x, spot.y, spot.maxWidth, spot.maxHeight, layout.width, d);
@@ -1041,6 +1063,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           if (!e.isAuto) lastHitGrade = e.grade;
           if (!e.isAuto) {
             impactAge = 0;
+            blowAt = e.grade === 'MISS' ? -99 : clock;
+            blowTint = e.grade === 'GOOD' ? '#FFFFFF' : GRADE_COLOR[e.grade];
             cometTrail(view);
           }
           onImpact(scene, e);
@@ -1077,6 +1101,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           scene.last.twin = reveal.twin && !reveal.miss ? [reveal.crystal.rarity, reveal.twin.rarity] : null;
           revealT = 0;
           breaking = e;
+          // the lamp goes down while the shell of a great one strains; the next rock brings it back
+          if (!reveal.miss && !e.result.fever && (reveal.rarity === 'EPIC' || reveal.rarity === 'MYTHIC')) dim(0.45, 340);
           return;
         case 'spawn':
           // geodeOpts still describes the rock that is leaving
@@ -1108,6 +1134,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           pendingSpawn = null;
           scene.note = '';
           impactAge = deniedAge = 99;
+          blowAt = -99;
           struck.fill(-99);
           chips.reset();
           poked.fill(-99);
@@ -1179,5 +1206,26 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     },
 
     particleCount: () => vfx.count(),
+
+    words() {
+      const out: WordBox[] = [];
+      const view = current;
+      if (!view) return out;
+      vfx.verdict.list(out, stage, spot, subRow());
+      const t = view.split?.t ?? 0;
+      const word = reveal && view.split ? wordNow(reveal, t) : null;
+      if (word) {
+        const b = wordBox(word, layout.dpr, spot.maxWidth);
+        out.push({ text: b.text, x: spot.x - b.w / 2, y: spot.y - b.h / 2, w: b.w, h: b.h });
+      }
+      const plate = reveal && view.split ? plateBox(stage, reveal, t) : null;
+      if (plate) out.push(plate);
+      const sum = vfx.pay.box(stage.geode.x, payFoot(), stage.geode.r);
+      if (sum) out.push(sum);
+      // passing news and ribbons keep to the band
+      const news = vfx.words || vfx.verdict.up || vfx.hushed ? null : vfx.headline.text ?? vfx.banner.text;
+      if (news) out.push({ text: news, ...stage.news });
+      return out;
+    },
   };
 }

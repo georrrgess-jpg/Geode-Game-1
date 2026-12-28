@@ -1,4 +1,8 @@
 /** Titans: one great geode per place, beaten by tapping weak spots as rings close on them. */
+import type { Reward } from '../shared/types';
+import type { Phase } from './data';
+import type { Duel, DuelOptions } from './duel';
+import type { StarKind } from './save';
 
 /** The highest rank beaten; 0 = none. */
 export type TitanMedal = 0 | 1 | 2 | 3;
@@ -11,6 +15,10 @@ export interface TitanSave {
   best: number[]; // best score, at any rank
   attempts: number[];
   woken: number[]; // ranks whose "the Titan stirs" notice was shown, as tier * 10 + rank
+  /** Three stars for each stage, as bits: see `starBit` in save.ts. Medals from before version 8 have none yet. */
+  stars: number[];
+  /** Duels lost since the last win, stage by stage: `losses[(tier - 1) * 3 + stage - 1]`. */
+  losses: number[];
 }
 
 export interface TitanDef {
@@ -111,6 +119,32 @@ export interface TitanEntry {
   attempts: number;
   /** Won with rank III. */
   trophy: boolean;
+  /** Its nine stars as bits, see `starBit` in save.ts. */
+  stars: number;
+  /** Duels lost at each stage since it was last won; from two on, offer `slower`. */
+  losses: readonly [number, number, number];
+  /** The phase a stage may be gone on from after a loss, until it is won or the game is closed; 0 = from the start. */
+  goOn: readonly [Phase, Phase, Phase];
+}
+
+export interface TitanDuelOptions extends Pick<DuelOptions, 'slower' | 'spots'> {
+  /** Any stage beaten, or the next one if it is awake. Left out: the one `fights` names. */
+  stage?: TitanRank;
+  /** No further than `goOn` of that stage; such a duel is for practice and pays nothing. */
+  from?: Phase;
+}
+
+/** What a duel brought, in the moment it ended. */
+export interface DuelPaid {
+  newMedal: boolean;
+  newStars: readonly StarKind[];
+  /** The first win and the new stars together, already paid. */
+  rewards: readonly Reward[];
+}
+
+export interface TitanDuel extends Duel {
+  /** Null until it is over, and for a duel that no longer counts. */
+  paid(): DuelPaid | null;
 }
 
 export interface TitanView {
@@ -126,4 +160,6 @@ export interface TitanController {
    * not be fought. The fight pays and saves by itself when it ends.
    */
   begin(tier: number): TitanFight | null;
+  /** The version 8 fight, under the same rules: null when it can not be fought, pays and saves by itself. */
+  beginDuel(tier: number, options?: TitanDuelOptions): TitanDuel | null;
 }

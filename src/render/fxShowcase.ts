@@ -1,57 +1,41 @@
 /**
- * The words of a break. The verdict slams across the rock at the blow, "Upgraded!" lands while a
- * disguised shell gives way, and a great find's rank follows as the crystal comes to the lens. There
- * are only a handful of them, so each is painted once, ahead of time, and then only moved.
+ * The words about a find. They live in the band of news above the rock, never on it: "Upgraded" while a
+ * disguised shell gives way, then the find's rank. There are only a handful of them, so each is painted
+ * once, ahead of time, and then only moved. (The verdict on the blow, before them, is fxGrade.ts.)
  */
 import { displayFont, INK } from '../shared/theme';
-import type { Stage } from '../shared/layout';
 import { clamp, easeOutCubic, type Ctx } from './fxMath';
 import { makeCanvas, remember } from './geodeUtil';
-import { Label } from './label';
 
-export type ShowWord =
-  | 'miss' | 'good' | 'perfect' | 'jackpot' | 'upgraded' | 'rare' | 'epic' | 'mythic' | 'golden' | 'radiant' | 'new' | 'best';
+export type ShowWord = 'upgraded' | 'rare' | 'epic' | 'mythic' | 'golden' | 'radiant' | 'new' | 'best';
 
 interface WordLook {
   text: string;
-  /** Against the size of GOOD. */
-  scale: number;
+  /** Height of the letters, CSS px. */
+  size: number;
   fill: readonly [string, string];
   /** A stamp sits on a solid plate instead of having letters of its own depth. */
   stamp?: boolean;
 }
 
 const LOOKS: Record<ShowWord, WordLook> = {
-  miss: { text: 'MISS', scale: 0.95, fill: ['#FF8A66', '#D23A22'] },
-  good: { text: 'GOOD', scale: 1, fill: ['#FFD23C', '#F39A12'] },
-  perfect: { text: 'PERFECT!', scale: 1.6, fill: ['#3FF08C', '#0BA850'] },
-  jackpot: { text: 'JACKPOT!', scale: 2, fill: ['#FFA22A', '#F2500C'] },
-  upgraded: { text: 'UPGRADED!', scale: 1.28, fill: ['#8DFFF0', '#14B8AE'] },
-  rare: { text: 'RARE!', scale: 1.35, fill: ['#A6E2FF', '#1E90F0'] },
-  epic: { text: 'EPIC!', scale: 1.5, fill: ['#FFFFFF', '#CF9BFF'] },
-  mythic: { text: 'MYTHIC!', scale: 1.5, fill: ['#FFF07A', '#FF7A1E'] },
-  golden: { text: 'GOLDEN!', scale: 1.45, fill: ['#FFF6A8', '#FFAE12'] },
-  radiant: { text: 'RADIANT!', scale: 1.45, fill: ['#FFFFFF', '#FFD25A'] },
-  new: { text: 'NEW!', scale: 0, fill: ['#FFE98A', '#FFB21A'], stamp: true },
-  best: { text: 'NEW BEST!', scale: 0, fill: ['#FFE98A', '#FFB21A'], stamp: true },
+  upgraded: { text: 'Upgraded', size: 28, fill: ['#8DFFF0', '#14B8AE'] },
+  rare: { text: 'Rare', size: 26, fill: ['#C4EAFF', '#2F92F5'] },
+  epic: { text: 'Epic', size: 32, fill: ['#FFFFFF', '#CF9BFF'] },
+  mythic: { text: 'Mythic', size: 38, fill: ['#FFF07A', '#FF7A1E'] },
+  golden: { text: 'Golden', size: 34, fill: ['#FFF6A8', '#FFAE12'] },
+  radiant: { text: 'Radiant', size: 36, fill: ['#FFFFFF', '#FFD25A'] },
+  new: { text: 'New', size: 15, fill: ['#FFE98A', '#FFB21A'], stamp: true },
+  best: { text: 'New best', size: 15, fill: ['#FFE98A', '#FFB21A'], stamp: true },
 };
 
-const VERDICTS: readonly ShowWord[] = ['good', 'perfect', 'jackpot', 'miss'];
-const RANKS: readonly ShowWord[] = ['rare', 'epic', 'mythic', 'golden', 'radiant', 'upgraded', 'new', 'best'];
-
-const STAMP_SIZE = 15;
 const OUTLINE = 5;
 const sprites = new Map<string, HTMLCanvasElement>();
 
-/** The size of GOOD on this stage. */
-export function wordSize(stage: Stage): number {
-  return Math.min(stage.w * 0.092, stage.geode.r * 0.42, 44);
-}
-
-function wordSprite(word: ShowWord, base: number, dpr: number): HTMLCanvasElement {
+function wordSprite(word: ShowWord, dpr: number): HTMLCanvasElement {
   const look = LOOKS[word];
-  const size = look.stamp ? STAMP_SIZE : base * look.scale;
-  const key = `${word}|${size.toFixed(1)}|${dpr}`;
+  const { size } = look;
+  const key = `${word}|${dpr}`;
   const hit = sprites.get(key);
   if (hit) return hit;
   const pad = look.stamp ? 7 : OUTLINE + 3;
@@ -110,96 +94,37 @@ function wordSprite(word: ShowWord, base: number, dpr: number): HTMLCanvasElemen
   return remember(sprites, key, canvas, 28);
 }
 
-/** Paint the words ahead of time; `late` ones only show some way into a break. */
-export function warmWords(stage: Stage, dpr: number, late: boolean): void {
-  for (const word of late ? RANKS : VERDICTS) wordSprite(word, wordSize(stage), dpr);
+/** Paint the words ahead of time. */
+export function warmWords(dpr: number): void {
+  for (const word of Object.keys(LOOKS) as ShowWord[]) wordSprite(word, dpr);
 }
 
-/** One word, `age` seconds after it was said: slams in from large, lands, and lifts away. */
+/** What a word says and the room it takes at rest, CSS px. */
+export function wordBox(word: ShowWord, dpr: number, maxWidth = Infinity): { text: string; w: number; h: number } {
+  const img = wordSprite(word, dpr);
+  const k = Math.min(1, (maxWidth * dpr) / img.width) / dpr;
+  return { text: LOOKS[word].text, w: img.width * k, h: img.height * k };
+}
+
+/** One word, `age` seconds after it was said: it pops in, lands, and lifts away. */
 export function drawWord(
-  ctx: Ctx, word: ShowWord, stage: Stage, dpr: number, x: number, y: number, age: number, life: number, calm: boolean,
-  maxWidth = Infinity, lean = -0.05,
+  ctx: Ctx, word: ShowWord, dpr: number, x: number, y: number, age: number, life: number, calm: boolean, maxWidth = Infinity, lean = 0,
 ): void {
   if (age < 0 || age >= life) return;
-  const img = wordSprite(word, wordSize(stage), dpr);
+  const img = wordSprite(word, dpr);
   const w = img.width / dpr;
   const h = img.height / dpr;
   let s = Math.min(1, maxWidth / w);
   let squash = 0;
   if (calm) s *= 0.9 + 0.1 * easeOutCubic(clamp(age / 0.15, 0, 1));
-  else if (age < 0.08) s *= 1.8 - 0.8 * (age / 0.08) ** 2;
-  else squash = Math.exp(-(age - 0.08) * 15) * Math.cos((age - 0.08) * 34) * 0.13;
+  else if (age < 0.08) s *= 0.6 + 0.46 * (age / 0.08);
+  else squash = Math.exp(-(age - 0.08) * 15) * Math.cos((age - 0.08) * 34) * 0.06;
   const out = clamp((age - life + 0.13) / 0.13, 0, 1);
   ctx.save();
   ctx.globalAlpha *= clamp(0.45 + age / 0.05, 0, 1) * (1 - out);
-  ctx.translate(x, y - out * h * 0.22);
+  ctx.translate(x, y - out * 4);
   ctx.rotate(calm ? 0 : lean);
   ctx.scale(s * (1 + squash), s * (1 - squash));
   ctx.drawImage(img, -w / 2, -h / 2, w, h);
   ctx.restore();
-}
-
-const VERDICT_LIFE = 0.45;
-const SUB_LIFE = 0.6;
-const SUB_W = 260;
-const SUB_H = 26;
-
-/** The verdict on the last blow, with a short line under the rock when there is more to say. */
-export class Verdict {
-  private word: ShowWord | null = null;
-  private age = 9;
-  private sub = '';
-  private written = '';
-  private dpr = 0;
-  private readonly label = new Label();
-
-  say(word: ShowWord, sub: string): void {
-    this.word = word;
-    this.sub = sub;
-    this.age = 0;
-  }
-
-  clear(): void {
-    this.word = null;
-  }
-
-  update(dt: number): void {
-    this.age += dt;
-    if (this.age > SUB_LIFE) this.word = null;
-  }
-
-  draw(ctx: Ctx, stage: Stage, dpr: number, foot: number, calm: boolean): void {
-    if (this.dpr !== dpr) {
-      this.dpr = dpr;
-      this.written = '';
-      this.label.reserve(SUB_W, SUB_H, dpr); // its canvas is found with the first frame, not inside a blow
-    }
-    if (!this.word) return;
-    const { x, y, r } = stage.geode;
-    if (this.sub) {
-      if (this.written !== this.sub) {
-        this.written = this.sub;
-        this.label.paint(SUB_W, SUB_H, dpr, (c) => {
-          c.textAlign = 'center';
-          c.textBaseline = 'middle';
-          c.lineJoin = 'round';
-          let size = 17;
-          c.font = displayFont(size);
-          const wide = c.measureText(this.sub).width;
-          if (wide > SUB_W - 10) c.font = displayFont((size *= (SUB_W - 10) / wide));
-          c.strokeStyle = INK;
-          c.lineWidth = 6;
-          c.strokeText(this.sub, 0, 0);
-          c.fillStyle = '#FFF2CC';
-          c.fillText(this.sub, 0, 0);
-        });
-      }
-      ctx.save();
-      ctx.globalAlpha *= clamp(this.age / 0.08, 0, 1) * clamp((SUB_LIFE - this.age) / 0.15, 0, 1);
-      this.label.draw(ctx, x, foot);
-      ctx.restore();
-    }
-    // across the upper third of the rock, and clear of the buttons down both sides
-    drawWord(ctx, this.word, stage, dpr, x, y - r * 0.42, this.age, VERDICT_LIFE, calm, stage.w - 140);
-  }
 }

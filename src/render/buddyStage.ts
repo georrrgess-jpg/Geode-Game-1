@@ -4,19 +4,20 @@
  * bgChips.ts, the figures in buddyArt.ts, the rules in game/buddies.ts.
  */
 import { FIVE_TIME, FIVE_WAIT, FRIEND_GEMS, FRIEND_STEPS } from '../game/buddies';
-import type { Stage } from '../shared/layout';
+import { OLD_FORMS, type BuddyId } from '../buddy/roster';
+import { BASE, type Stage } from '../shared/layout';
 import type { RenderView } from '../shared/types';
-import { NEVER, YAWN_TIME, type BuddyMood } from './buddyArt';
+import { drawBuddy, NEVER, YAWN_TIME, type BuddyMood } from './buddyArt';
 import { drawProp, PROPS, prop } from './buddyProps';
 import { bakeWords, calm, drawWords, IdleBaker, type Words } from './fxGold';
 import { clamp, easeInOut, easeOutBack, easeOutCubic, type Ctx } from './fxMath';
 import { glowSprite } from './fxSprites';
+import { dprOf, SpriteCache } from './geodeUtil';
 import { addLayer } from './layers';
+import { sprite } from './sprites';
 
 /** Seconds without a tap before he yawns; he is asleep a yawn later. */
 const QUIET = 20;
-/** The first few raised hands say what to do. */
-const TAUGHT = 3;
 const CLAP_TIME = 0.42;
 const METER_TIME = 1.7;
 /** The Spotter comes with the second buddy: his flag stands for this long on every new rock. */
@@ -35,18 +36,15 @@ let clap = NEVER;
 let clapDue = false;
 let count = 0;
 let paid = 0;
-let offers = 0;
 let clock = 0;
 let ask: (() => boolean) | null = null;
 
 const steps: Array<Words | null> = Array.from({ length: FRIEND_STEPS }, () => null);
-let teach: Words | null = null;
 let prize: Words | null = null;
 
 const baker = new IdleBaker([
   ...PROPS.map((id) => () => prop(id) !== null),
   () => (glowSprite('#FFE27A'), glowSprite('#FFB54A'), true),
-  () => (teach = bakeWords('High five!', 15, true)) !== null,
   () => (prize = bakeWords(`+${FRIEND_GEMS} gems`, 17, true)) !== null,
   ...steps.map((_, i) => () => (steps[i] = bakeWords(`${i + 1}/${FRIEND_STEPS}`, 15)) !== null),
 ]);
@@ -153,7 +151,6 @@ function drawCall(ctx: Ctx, stage: Stage): void {
   ctx.rotate(calm() ? 0 : five * 0.5);
   drawProp(ctx, 'rays', 0, 0, k);
   ctx.restore();
-  if (offers <= TAUGHT && teach) drawWords(ctx, teach, Math.max(0, 74 + teach.w / 2 - x), -Math.max(38, 62 * s), 0.7 + 0.3 * up);
   ctx.restore();
 }
 
@@ -182,9 +179,141 @@ function drawFlagAt(ctx: Ctx, x: number, y: number, k: number, t: number): void 
   ctx.restore();
 }
 
+// ---------------------------------------------------------------- the base he stands on, and who came along
+
+/** Until buddies have pictures of their own each is drawn by the old form it grew from. */
+const formOf = (id: BuddyId): number => Math.max(0, OLD_FORMS.findIndex((f) => f.id === id));
+
+/** The two at the back, as forms. */
+const back: number[] = [];
+function whoCame(view: RenderView): readonly number[] {
+  const helpers = (view as { helpers?: readonly BuddyId[] }).helpers;
+  back.length = helpers ? Math.min(2, helpers.length) : clamp(view.buddyCount - 1, 0, 2);
+  for (let i = 0; i < back.length; i++) back[i] = helpers ? formOf(helpers[i]!) : view.buddyForm;
+  return back;
+}
+
+const stills = new SpriteCache(6, 400_000);
+/** When each of them last jumped: his chip went into the rock. */
+const hops = [NEVER, NEVER];
+
+/** One of the company, standing still in the shade of the room: painted once. */
+function shaded(form: number, size: number, dpr: number): HTMLCanvasElement {
+  const ready = sprite(`buddy/${form}-idle`) !== null;
+  const w = Math.ceil(size * 1.5 * dpr);
+  const h = Math.ceil(size * 1.45 * dpr);
+  return stills.get(`h${form}|${w}|${ready ? 1 : 0}`, w, h, (c) => {
+    c.setTransform(dpr, 0, 0, dpr, w / 2, size * 1.35 * dpr);
+    drawBuddy(c, { x: 0, y: 0, size, form, slot: 1, time: 0.4, charge: 0, strikeAge: null, pokeAge: null, cheerAge: null });
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-atop';
+    c.fillStyle = 'rgba(38,20,12,0.42)';
+    c.fillRect(0, 0, w, h);
+  });
+}
+
+function drawHelpers(ctx: Ctx, view: RenderView, stage: Stage): void {
+  const dpr = dprOf(ctx);
+  const who = whoCame(view);
+  for (let i = 0; i < who.length; i++) {
+    const at = stage.helpers[i]!;
+    const img = shaded(who[i]!, at.size, dpr);
+    const hop = hops[i]! < 0.4 && !calm() ? Math.sin((hops[i]! / 0.4) * Math.PI) * at.size * 0.3 : 0;
+    ctx.drawImage(img, at.x - at.size * 0.75, at.y - at.size * 1.35 - hop, at.size * 1.5, at.size * 1.45);
+  }
+}
+
+/** A turned brass foot, one shade for each part of its edge. */
+function basePlate(wide: number, dpr: number): HTMLCanvasElement {
+  const w = Math.ceil(wide * dpr);
+  const h = Math.ceil(18 * dpr);
+  return stills.get(`base${w}`, w, h, (c) => {
+    c.setTransform(dpr, 0, 0, dpr, w / 2, 0);
+    const rx = wide / 2 - 1.5;
+    const metal = c.createLinearGradient(-rx, 0, rx, 0);
+    for (const [at, col] of [[0, '#5a2e06'], [0.18, '#ffc53f'], [0.32, '#fff0b4'], [0.5, '#d1911f'], [0.86, '#a8620c'], [1, '#5a2e06']] as const) metal.addColorStop(at, col);
+    const side = (grow: number): void => {
+      c.beginPath();
+      c.ellipse(0, 6, rx + grow, 4.6 + grow, 0, Math.PI, 0);
+      c.lineTo(rx + grow, 11);
+      c.ellipse(0, 11, rx + grow, 5 + grow, 0, 0, Math.PI);
+      c.closePath();
+    };
+    side(1.4);
+    c.fillStyle = '#2a130c';
+    c.fill();
+    side(0);
+    c.fillStyle = metal;
+    c.fill();
+    c.beginPath();
+    c.ellipse(0, 6, rx - 1, 4, 0, 0, Math.PI * 2);
+    c.fillStyle = '#6b3a12';
+    c.fill();
+    c.beginPath();
+    c.ellipse(0, 5.4, rx - 2.4, 3.2, 0, 0, Math.PI * 2);
+    c.fillStyle = '#9c5a2a';
+    c.fill();
+  });
+}
+
+function pipPicture(lit: boolean, dpr: number): HTMLCanvasElement {
+  const side = Math.ceil(12 * dpr);
+  return stills.get(`pip${side}${lit ? 1 : 0}`, side, side, (c) => {
+    c.setTransform(dpr, 0, 0, dpr, 6 * dpr, 6 * dpr);
+    if (lit) c.drawImage(glowSprite('#4FF0C0'), -6, -6, 12, 12);
+    const gem = (k: number): void => {
+      c.beginPath();
+      c.moveTo(0, -k);
+      c.lineTo(k * 0.84, 0);
+      c.lineTo(0, k);
+      c.lineTo(-k * 0.84, 0);
+      c.closePath();
+      c.fill();
+    };
+    c.fillStyle = '#2a130c';
+    gem(4.7);
+    c.fillStyle = lit ? '#59f3c4' : '#7a4a1c';
+    gem(3.2);
+    if (lit) {
+      c.fillStyle = '#ffffff';
+      gem(1.3);
+    }
+  });
+}
+
+/** The lead's foot plate with a gem for every chip he can put into this rock. */
+function drawBase(ctx: Ctx, stage: Stage): void {
+  const b = stage.buddies[0]!;
+  const dpr = dprOf(ctx);
+  const wide = b.size * 1.02;
+  ctx.drawImage(basePlate(wide, dpr), b.x - wide / 2, b.y - 8, wide, 18);
+}
+
+function drawChipPips(ctx: Ctx, view: RenderView, stage: Stage): void {
+  const max = view.buddyChipMax ?? 0;
+  if (max <= 0 || view.split) return;
+  const b = stage.buddies[0]!;
+  const dpr = dprOf(ctx);
+  const chips = view.buddyChips ?? 0;
+  const n = Math.min(max, 12);
+  const gap = Math.min(9.5, (b.size * 0.92) / n);
+  const side = Math.min(12, gap * 1.5);
+  for (let i = 0; i < n; i++) {
+    const u = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+    // they follow the round front of the plate
+    const y = b.y + BASE - 2.6 - 2.2 * u * u;
+    ctx.drawImage(pipPicture(i < (chips / max) * n, dpr), b.x + (i - (n - 1) / 2) * gap - side / 2, y - side / 2, side, side);
+  }
+}
+
 addLayer({
   handle(e) {
     switch (e.type) {
+      case 'buddy-chip': {
+        const slot = (Math.max(1, e.chips) - 1) % (1 + back.length);
+        if (slot > 0) hops[slot - 1] = 0;
+        break;
+      }
       case 'swing':
         if (!e.isAuto) touch();
         break;
@@ -200,7 +329,6 @@ addLayer({
       case 'five-up':
         five = -FIVE_WAIT;
         clap = NEVER;
-        offers++;
         break;
       case 'high-five':
         five = NEVER;
@@ -225,6 +353,7 @@ addLayer({
     clock += dt;
     five = Math.min(NEVER, five + dt);
     clap = Math.min(NEVER, clap + dt);
+    for (let i = 0; i < hops.length; i++) hops[i] = Math.min(NEVER, hops[i]! + dt);
     const resting = view.phase === 'IDLE' && !view.frenzy && !view.recutOffer && !view.swing && !view.split;
     const was = quiet;
     quiet = resting ? quiet + dt : 0;
@@ -250,9 +379,16 @@ addLayer({
     baker.tick(resting && view.time - view.geode.spawnedAt > 0.7);
   },
 
+  drawBack(ctx, view, stage) {
+    if (view.frenzy || view.recut || view.buddyCount < 1) return;
+    drawHelpers(ctx, view, stage);
+    drawBase(ctx, stage);
+  },
+
   drawFront(ctx, view, stage) {
     if (view.frenzy || view.recut || view.buddyCount < 1) return;
     drawFlag(ctx, view, stage);
+    drawChipPips(ctx, view, stage);
     if (isUp()) drawCall(ctx, stage);
     if (clap < CLAP_TIME) drawClap(ctx, stage);
     drawMeter(ctx, stage);

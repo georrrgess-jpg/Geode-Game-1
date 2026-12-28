@@ -141,22 +141,23 @@ const FIRST: Template[] = [
  * Since version 8 these ask for about 2.5 times as much and pay that much more in gems: fewer goals, each worth more.
  * They grow more slowly than that and pay fewer coins: three slow ones side by side would leave long minutes
  * without a prize, and richer ones would open the places and fill the hammer rack early. `old` is the target
- * from before, for the saves of then.
+ * from before, for the saves of then. The gems grow fast from lap to lap: a hammer that is owned already is forged
+ * by the level road now instead of paid out in gems, and the last hammers of the shop come on time through these.
  */
 const CYCLE: Template[] = [
-  { type: 'rare', old: 3, oldGrow: 2, target: 7.5, grow: 3.2, gems: 8.25, gemGrow: 1.2 },
+  { type: 'rare', old: 3, oldGrow: 2, target: 7.5, grow: 3.2, gems: 6.6, gemGrow: 6 },
   // stops at fifteen: longer ones are for the streak ladder, whose prizes nobody has to reach
-  { type: 'streak', old: 3, oldGrow: 1, target: 7.5, grow: 1.6, most: 15, gems: 5.5, gemGrow: 0.6 },
-  { type: 'crack', old: 20, oldGrow: 5, target: 40, grow: 5, coinCracks: 65.3 },
-  { type: 'upgrade', old: 2, target: 5, gems: 5.5, gemGrow: 1.2 },
-  { type: 'jackpot', old: 2, oldGrow: 2, target: 5, grow: 3.2, gems: 11, gemGrow: 1.2 },
-  { type: 'mega', old: 1, oldGrow: 0.5, target: 2, grow: 0.8, gems: 8.25, gemGrow: 1.2 },
-  { type: 'perfect', old: 10, oldGrow: 7, target: 25, grow: 11.2, gems: 8.25, gemGrow: 1.2 },
-  { type: 'fever', old: 1, oldGrow: 0.4, target: 2.5, grow: 0.4, gems: 8.25, gemGrow: 1.2 },
-  { type: 'coins', old: 150, oldGrow: 150, target: 375, grow: 240, gems: 5.5, gemGrow: 1.2 }, // the target is in cracks
-  { type: 'recut', old: 1, oldGrow: 0.17, target: 2.5, grow: 0.17, gems: 11, gemGrow: 1.2 },
-  { type: 'streak', old: 5, oldGrow: 1, target: 12.5, grow: 1.6, most: 15, gems: 13.75, gemGrow: 0.6 },
-  { type: 'crack', old: 40, oldGrow: 2, target: 75, grow: 2, coinCracks: 73.4 },
+  { type: 'streak', old: 3, oldGrow: 1, target: 7.5, grow: 1.6, most: 15, gems: 4.4, gemGrow: 3 },
+  { type: 'crack', old: 20, oldGrow: 5, target: 40, grow: 5, coinCracks: 62 },
+  { type: 'upgrade', old: 2, target: 5, gems: 4.4, gemGrow: 6 },
+  { type: 'jackpot', old: 2, oldGrow: 2, target: 5, grow: 3.2, gems: 8.8, gemGrow: 6 },
+  { type: 'mega', old: 1, oldGrow: 0.5, target: 2, grow: 0.8, gems: 6.6, gemGrow: 6 },
+  { type: 'perfect', old: 10, oldGrow: 7, target: 25, grow: 11.2, gems: 6.6, gemGrow: 6 },
+  { type: 'fever', old: 1, oldGrow: 0.4, target: 2.5, grow: 0.4, gems: 6.6, gemGrow: 6 },
+  { type: 'coins', old: 150, oldGrow: 150, target: 375, grow: 240, gems: 4.4, gemGrow: 6 }, // the target is in cracks
+  { type: 'recut', old: 1, oldGrow: 0.17, target: 2.5, grow: 0.17, gems: 8.8, gemGrow: 6 },
+  { type: 'streak', old: 5, oldGrow: 1, target: 12.5, grow: 1.6, most: 15, gems: 11, gemGrow: 3 },
+  { type: 'crack', old: 40, oldGrow: 2, target: 75, grow: 2, coinCracks: 69.7 },
 ];
 
 function goalTitle(type: GoalType, n: number): string {
@@ -271,12 +272,13 @@ export function rewardLabel(x: Reward): string {
     case 'gems': return `${n} gems`;
     case 'power': return `+${n} Power`;
     case 'fortune': return `+${n} Fortune`;
-    case 'buddy': return x.amount === 1 ? 'Buddy level' : `+${n} Buddy levels`;
+    // the road's only single one is the first: it brings the egg
+    case 'buddy': return x.amount === 1 ? "Pip's egg" : `+${n} Buddy levels`;
     case 'boost': return `2x coins, ${n} cracks`;
     case 'chest': return x.amount === 1 ? 'Geode chest' : `${n} geode chests`;
     case 'hammer': return getHammer(x.hammer!).name;
     case 'fever': return 'Gold Fever';
-    case 'workshop': return ERAS[x.era ?? 0]!.name;
+    case 'workshop': return `New bench: ${ERAS[x.era ?? 0]!.name}`;
     case 'keys': return x.amount === 1 ? 'Vault key' : `${n} vault keys`;
     case 'skin': return skinById(x.skin ?? '')?.name ?? 'Hammer skin';
   }

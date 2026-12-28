@@ -1,16 +1,17 @@
-"""3D art for the opening film and title screen: src/assets/intro/*.webp.
+"""3D art for the opening film and the title's small things: src/assets/intro/*.webp.
+The workshop itself, in layers, is art/title.py.
 
-    logo-a, logo-b   the two words of the logo on one shared canvas (bevelled gold and teal crystal)
-    geode, veins     the warm sandstone geode of the story; veins is its glow alone, drawn additively
-    half             one split half showing the agate rim and teal druse (mirrored in game)
-    chip, heart      a splinter of shell, and the great crystal that floats out of the split
-    mtn-far/mid/near the mountain at dusk in three planes
-    cabin            the lit workshop on the home slope
-    cloud            a band of sunset cloud
-    ground, lip      where the geode is found: the earth mound, and the stones in front of it
-    wall, window, shelf-a, shelf-b, lantern, bench   the workshop, in pieces the canvas composes
-    smith-*          the little smith: stand, blink, up (arms raised) and cheer
-    hammer           the brass clockwork hammer, large
+    crag             gate: dark rock so close that it fills the screen; film_vein: the light of the vein in it
+    peak             film_peak: the mountain at dusk; film_run: the vein lit from foot to top
+    slope            film_slope: the hillside the great geode rolls down
+    pick             film_pick: the miner's pick
+    geode            film_geode and film_veins: the great geode, and its glow alone, drawn additively
+    half, chip       film_half: one split half (mirrored in game); film_chip: a splinter of its shell
+    lantern          film_lantern: a lamp that swings when the geode lands
+    heart            title_heart: the great crystal, which stays on the shelf
+    logo-a, logo-b   title_logo-*: the two words of the logo on one shared canvas
+    smith-*          title_smith-*: the little smith: stand, blink and cheer
+    cloud, cabin     parts of peak, kept in GEAR_SCRATCH: make them first
 
     python art/intro.py [name ...]
 """
@@ -30,6 +31,7 @@ from PIL import Image, ImageChops, ImageFilter  # noqa: E402
 import rig  # noqa: E402
 
 OUT = os.path.join(rig.ASSETS, 'intro')
+SCRATCH = os.environ.get('GEAR_SCRATCH', '/tmp/gear')  # parts that are baked into another picture
 FONT = os.path.join(rig.ROOT, 'node_modules', '@fontsource', 'lilita-one', 'files', 'lilita-one-latin-400-normal.woff')
 
 
@@ -37,6 +39,8 @@ FONT = os.path.join(rig.ROOT, 'node_modules', '@fontsource', 'lilita-one', 'file
 def render_image(w, h, samples=48, transparent=True):
     scene = bpy.context.scene
     scene.cycles.samples = samples
+    scene.cycles.use_adaptive_sampling, scene.cycles.adaptive_threshold = True, 0.04
+    scene.cycles.max_bounces = 4
     scene.render.film_transparent = transparent
     scene.render.resolution_x, scene.render.resolution_y = w, h
     with tempfile.TemporaryDirectory() as tmp:
@@ -45,9 +49,9 @@ def render_image(w, h, samples=48, transparent=True):
         return Image.open(scene.render.filepath).convert('RGBA')
 
 
-def save(img, name, quality=80, alpha_quality=88):
-    os.makedirs(OUT, exist_ok=True)
-    path = os.path.join(OUT, name + '.webp')
+def save(img, name, quality=80, alpha_quality=88, out=OUT):
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, name + '.webp')
     img.save(path, 'WEBP', quality=quality, alpha_quality=alpha_quality, method=6)
     print('INTRO', name, img.size, os.path.getsize(path), flush=True)
 
@@ -301,7 +305,7 @@ def logo(which):
             shard((x, 0.34, z), (dx, -0.1, dz), ln, ln * 0.21, geo[key][rnd.randrange(2)], twist=rnd.random())
     img = render_image(960, 600, samples=56)
     img = bloom(keyline(img, 3.0), 0.22, 0.014, 215)
-    save(img, 'logo-' + which, quality=82, alpha_quality=85)
+    save(img, 'title_logo-' + which, quality=82, alpha_quality=85)
 
 
 # ====================================================================== the geode
@@ -341,13 +345,13 @@ def geode():
 
     img = _sculptor(job, emission)
     print('geode bbox', img.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox(), img.size, flush=True)
-    save(img, 'geode', quality=80, alpha_quality=80)
+    save(img, 'film_geode', quality=80, alpha_quality=80)
     em = emission[0]
     lit = Image.new('RGB', em.size)
     lit.paste(em.convert('RGB'), (0, 0), em.getchannel('A'))
     lit = lit.resize((320, 320), Image.LANCZOS)
     halo = lit.filter(ImageFilter.GaussianBlur(6)).point(lambda v: min(255, int(v * 1.5)))
-    save(ImageChops.screen(lit, halo).convert('RGBA'), 'veins', quality=68)
+    save(ImageChops.screen(lit, halo).convert('RGBA'), 'film_veins', quality=68)
 
 
 def half():
@@ -515,7 +519,7 @@ def half():
     img = Image.fromarray((a + 0.5).astype(np.uint8), 'RGBA')
     print('half bbox', img.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox(), img.size, flush=True)
     img = img.resize((480, 480), Image.LANCZOS)
-    save(img, 'half', quality=84, alpha_quality=85)
+    save(img, 'film_half', quality=84, alpha_quality=85)
 
 
 def chip():
@@ -538,7 +542,7 @@ def chip():
     paint.put(g.smooth(0.2, 0.5, g.fbm(base, 9, 3, 2)), '#FFDCA0')
     ob = g.painted('chip', verts, faces, paint, g.surface_material(grain=0.4, coat=0.2, emit=0.0))
     ob.scale = (1.0, 0.8, 0.82)
-    save(keyline(render_image(112, 112, samples=28), 2.0), 'chip', quality=80)
+    save(keyline(render_image(112, 112, samples=28), 2.0), 'film_chip', quality=80)
 
 
 def heart():
@@ -555,7 +559,7 @@ def heart():
         shard(root, (dx, 0.1, dz), ln, ln * 0.19, pale if i % 2 else warm, sides=6, tip=0.42, twist=i)
     point_light((0, -1.2, 0.1), 24, (0.8, 1.0, 0.9), 0.3)
     img = render_image(320, 320, samples=32)
-    save(bloom(keyline(img, 2.0), 0.5, 0.035, 190), 'heart', quality=82)
+    save(bloom(keyline(img, 2.0), 0.5, 0.035, 190), 'title_heart', quality=82)
 
 
 # ====================================================================== the mountain at dusk
@@ -605,16 +609,6 @@ def terrain(g, name, x0, x1, y0, y1, nx, ny, height, paint_fn):
     g.painted(name, p, faces, paint, g.surface_material(grain=0.3, coat=0.0, emit=2.0, bump_scale=9.0))
 
 
-def haze(img, colour, top, bottom):
-    """Aerial perspective: tint towards the sky colour, more the lower the pixel."""
-    a = np.array(img).astype(float)
-    h = a.shape[0]
-    k = np.linspace(0, 1, h)[:, None, None]
-    amount = top + (bottom - top) * k ** 1.6
-    a[..., :3] = a[..., :3] * (1 - amount) + rgb(colour) * amount
-    return Image.fromarray((a + 0.5).astype(np.uint8), 'RGBA')
-
-
 def pine_mesh(mat, trunk, seed):
     """A fir of stacked, ragged skirts, one unit tall."""
     rnd = random.Random(seed)
@@ -653,34 +647,6 @@ def peaks(x, table, base):
     return z
 
 
-def mtn_far():
-    """The great peak, snow on its shoulders, rose where the sun still finds it."""
-    suns('#5A78A8', 0.75, [((0.92, -0.35, 0.3), 3.6, (1.0, 0.56, 0.36)), ((-0.6, -0.7, 0.35), 0.5, (0.5, 0.66, 1.0))])
-    import geodes as g
-
-    def height(x, y):
-        p = np.stack([x, y, np.zeros_like(x)], 1)
-        warp = x + 0.35 * g.fbm(p, 0.7, 3, 3)
-        z = peaks(warp, ((0.7, 4.3, 3.9, 1.25), (-2.7, 2.7, 2.5, 1.1), (-4.9, 2.2, 2.0, 1.0), (3.7, 2.5, 2.2, 1.1),
-                         (5.5, 1.9, 1.8, 1.0)), 0.75)
-        env = np.clip(1 - (np.abs(y) / 1.6) ** 1.25, 0, 1)
-        rough = ridge(g, p, 0.95, 5, 21) - 0.55
-        return np.maximum(0.0, z * env + rough * np.clip(z, 0, 3) * 0.55 * np.clip(env * 2, 0, 1)) + 0.02
-
-    def paint(p, slope):
-        pt = g.Paint(len(p), '#46586E', rough=0.8, metal=0.0)
-        pt.put(g.smooth(-0.2, 0.4, g.fbm(p, 2.0, 4, 8)), '#5A6478')
-        pt.put(g.smooth(0.0, 0.5, g.fbm(p * np.array([1, 1, 4.0]), 1.4, 4, 12)), '#33465C')
-        line = p[:, 2] + 0.55 * g.fbm(p, 1.6, 4, 30) - 0.12 * slope
-        pt.put(g.smooth(1.95, 2.25, line), '#F2E6E2', rough=0.5)
-        return pt
-
-    terrain(g, 'far', -6.2, 6.2, -1.7, 1.7, 620, 200, height, paint)
-    cam_img = shoot_rect(-6.0, 6.0, 0.0, 4.9, 960)
-    cam_img = haze(cam_img, '#D98A78', 0.04, 0.82)
-    save(cam_img, 'mtn-far', quality=74, alpha_quality=80)
-
-
 def shoot_rect(x0, x1, v0, v1, px):
     """Render the screen rectangle of the current (workshop-rig, orthographic) scene."""
     scene = bpy.context.scene
@@ -707,66 +673,6 @@ GLINT = (0.95, 1.86)
 def screen_v(y, z, tilt=4.0):
     a = math.radians(tilt)
     return z * math.cos(a) + y * math.sin(a)
-
-
-def mtn_mid():
-    """A forested shoulder with a rocky cleft where something shines."""
-    suns('#3E6E8C', 0.8, [((0.9, -0.4, 0.34), 2.9, (1.0, 0.58, 0.32)), ((-0.6, -0.7, 0.3), 0.55, (0.36, 0.72, 0.9))])
-    import geodes as g
-
-    def height(x, y):
-        p = np.stack([x, y, np.zeros_like(x)], 1)
-        z = peaks(x + 0.3 * g.fbm(p, 0.8, 3, 41), ((GLINT[0] + 0.1, 2.55, 3.4, 1.0), (-3.6, 2.05, 2.6, 1.0), (4.6, 2.2, 2.4, 1.0)), 0.95)
-        env = np.clip(1 - (np.abs(y) / 1.2) ** 1.5, 0, 1)
-        rough = ridge(g, p, 1.3, 4, 51) - 0.55
-        return np.maximum(0.0, (z + rough * 0.75) * env) + 0.02
-
-    def paint(p, slope):
-        pt = g.Paint(len(p), '#1E4A46', rough=0.85, metal=0.0)
-        pt.put(g.smooth(-0.2, 0.4, g.fbm(p, 2.4, 4, 61)), '#2C5C48')
-        rock = g.smooth(1.5, 2.6, slope + 0.6 * g.fbm(p, 3, 3, 64))
-        pt.put(rock, '#6A5460')
-        near = np.sqrt(((p[:, 0] - GLINT[0]) / 0.75) ** 2 + ((p[:, 2] - GLINT[1]) / 0.55) ** 2)
-        pt.put(1 - g.smooth(0.7, 1.1, near + 0.25 * g.fbm(p, 4, 3, 66)), '#8A6A60')
-        return pt
-
-    terrain(g, 'mid', -6.2, 6.2, -1.3, 1.3, 620, 150, height, paint)
-    rnd = random.Random(5)
-    greens = [rig.material('fir' + str(i), c, rough=0.85) for i, c in enumerate(('#12403A', '#1A5042', '#0E3434'))]
-    firs = [pine_mesh(greens[i % 3], None, 10 + i) for i in range(5)]
-    spots = 0
-    while spots < 640:
-        x, y = rnd.uniform(-6, 6), rnd.uniform(-1.15, 0.35)
-        z = float(height(np.array([x]), np.array([y]))[0])
-        if ((x - GLINT[0]) / 0.75) ** 2 + ((z - GLINT[1]) / 0.65) ** 2 < 1 or z > 2.25 + rnd.random() * 0.3:
-            continue
-        spots += 1
-        plant(rnd.choice(firs), (x, y, z - 0.04), rnd.uniform(0.2, 0.38), rnd)
-    # the cleft: boulders leaning round a dark mouth, lit from within
-    stone = rig.material('cleft', '#7A5A58', rough=0.8)
-    dark = rig.material('mouth', '#1A0E14', rough=1.0)
-    front = -0.75
-
-    def boulder(x, z, r, y):
-        d, faces = g.sphere(3)
-        v = d * (1 + 0.3 * g.fbm(d, 1.8, 3, int(x * 37 + z * 11) % 40))[:, None] * r
-        obj_from('b', v + np.array([x, y, z]), faces, stone)
-
-    boulder(GLINT[0] - 0.36, GLINT[1] - 0.06, 0.24, front - 0.25)
-    boulder(GLINT[0] + 0.36, GLINT[1] - 0.1, 0.27, front - 0.2)
-    boulder(GLINT[0] - 0.12, GLINT[1] + 0.3, 0.2, front - 0.18)
-    boulder(GLINT[0] + 0.2, GLINT[1] + 0.28, 0.18, front - 0.2)
-    boulder(GLINT[0], GLINT[1] - 0.34, 0.24, front - 0.22)
-    d, faces = g.sphere(3)
-    obj_from('mouth', d * np.array([0.3, 0.1, 0.28]) + np.array([GLINT[0], front - 0.22, GLINT[1]]), faces, dark, True)
-    for dx, dz, ln, lean, c in ((0.0, -0.14, 0.34, 0.0, '#8CFFE8'), (-0.13, -0.15, 0.22, -0.5, '#FFD860'), (0.13, -0.15, 0.24, 0.5, '#FFD860')):
-        shard((GLINT[0] + dx, front - 0.42, GLINT[1] + dz), (lean, -0.1, 1), ln, ln * 0.2,
-              rig.material('spark', c, rough=0.1, emit=c, emit_strength=2.2))
-    point_light((GLINT[0], front - 0.8, GLINT[1]), 24, (0.6, 1.0, 0.8), 0.2)
-    img = shoot_rect(-6.0, 6.0, 0.0, 3.3, 1024)
-    img = haze(img, '#8E7480', 0.08, 0.34)
-    print('glint frac', (GLINT[0] + 6) / 12, 1 - screen_v(front - 0.3, GLINT[1]) / 3.3, flush=True)
-    save(bloom(img, 0.6, 0.008, 200), 'mtn-mid', quality=76, alpha_quality=80)
 
 
 def cabin():
@@ -974,64 +880,10 @@ def cabin():
           'foot', (foot.x - x0) / (x1 - x0), 1 - (screen_v(foot.y, foot.z, 4.0) - v0) / (v1 - v0), flush=True)
     print('cabin bbox', img.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox(), img.size, flush=True)
     img = img.resize((440, round(440 * img.height / img.width)), Image.LANCZOS)
-    save(img, 'cabin', quality=84, alpha_quality=85)
+    save(img, 'cabin', quality=84, alpha_quality=85, out=SCRATCH)
 
 
 CABIN = (-1.85, -0.35)
-
-
-def mtn_near():
-    """The home slope: the lit workshop, the path up the mountain and tall firs."""
-    ws = suns('#2E5668', 0.85, [((0.88, -0.45, 0.4), 1.9, (1.0, 0.55, 0.3)), ((-0.5, -0.75, 0.45), 0.7, (0.4, 0.66, 0.9))])
-    import geodes as g
-
-    def height(x, y):
-        p = np.stack([x, y, np.zeros_like(x)], 1)
-        z = peaks(x, ((-5.4, 1.5, 3.4, 0.9), (-1.85, 0.7, 2.4, 0.7), (5.0, 1.75, 4.2, 0.9)), 0.42)
-        z = z + 0.14 * g.fbm(p, 1.2, 4, 71)
-        front = np.clip((y + 1.4) / 1.4, 0, 1) ** 0.6
-        back = np.clip((1.0 - y) / 0.5, 0, 1)
-        return z * front * back + 0.02
-
-    def path_x(z):
-        return -1.85 + 1.5 * np.sin(np.clip(z, 0, 1) * 2.6) * np.clip(1 - z / 1.4, 0, 1) + (1 - np.clip(z / 0.75, 0, 1)) * 0.9
-
-    def paint(p, slope):
-        pt = g.Paint(len(p), '#25422C', rough=0.9, metal=0.0)
-        pt.put(g.smooth(-0.1, 0.5, g.fbm(p, 2.6, 4, 81)), '#3A5A2E')
-        pt.put(g.smooth(0.15, 0.6, g.fbm(p, 6.0, 3, 82)), '#1A3024')
-        low = p[:, 2] + 0.4 * (p[:, 1] + 0.3)
-        trail = (1 - g.smooth(0.13, 0.26, np.abs(p[:, 0] - path_x(low)) + 0.06 * g.fbm(p, 5, 3, 84))) * (p[:, 1] < -0.45)
-        pt.put(trail, '#A06C42')
-        return pt
-
-    terrain(g, 'near', -6.2, 6.2, -1.45, 1.0, 560, 150, height, paint)
-    cz = float(height(np.array([CABIN[0]]), np.array([CABIN[1]]))[0])
-    point_light((CABIN[0], CABIN[1] - 0.6, cz + 0.45), 20, (1.0, 0.62, 0.26), 0.3)
-    rnd = random.Random(9)
-    greens = [rig.material('fir' + str(i), c, rough=0.85) for i, c in enumerate(('#0E2E28', '#153C2C', '#0A2626'))]
-    firs = [pine_mesh(greens[i % 3], None, 30 + i) for i in range(6)]
-    groups = ((-5.6, -3.0, 40, 0.55, 1.15), (2.5, 6.1, 66, 0.6, 1.35), (-3.3, -2.75, 6, 0.4, 0.7), (-0.75, 0.0, 5, 0.3, 0.55),
-              (-6.0, 6.0, 90, 0.14, 0.3))
-    for x0, x1, n, s0, s1 in groups:
-        for _ in range(n):
-            x, y = rnd.uniform(x0, x1), rnd.uniform(-1.0, 0.8)
-            if abs(x - CABIN[0]) < 1.25 and y < 0.2:
-                y = rnd.uniform(0.3, 0.8)
-            z = float(height(np.array([x]), np.array([y]))[0])
-            plant(rnd.choice(firs), (x, y, z - 0.06), rnd.uniform(s0, s1), rnd)
-    # boulders by the path and a few wild crystals that hint at what the mountain holds
-    stone = rig.material('rock', '#6A5A68', rough=0.8)
-    for i in range(46):
-        x, y = rnd.uniform(-6, 6), rnd.uniform(-1.25, -0.4)
-        z = float(height(np.array([x]), np.array([y]))[0])
-        d, faces = g.sphere(2)
-        r = rnd.uniform(0.04, 0.13)
-        obj_from('b', d * (1 + 0.35 * g.fbm(d, 2.0, 2, i))[:, None] * np.array([r, r, r * 0.72]) + np.array([x, y, z]), faces, stone)
-    img = shoot_rect(-6.0, 6.0, -0.45, 2.75, 1024)
-    img = haze(img, '#1C2430', 0.0, 0.55)
-    print('cabin ground frac', (CABIN[0] + 6) / 12, 1 - (screen_v(CABIN[1] - 0.3, cz) + 0.45) / 3.2, flush=True)
-    save(bloom(img, 0.7, 0.012, 190), 'mtn-near', quality=76, alpha_quality=80)
 
 
 def cloud():
@@ -1059,91 +911,337 @@ def cloud():
     col = col * (1 - lit[..., None]) + rgb('#FFC27A') * lit[..., None]
     out = np.dstack([col, alpha * 235])
     img = Image.fromarray((out + 0.5).astype(np.uint8), 'RGBA').filter(ImageFilter.GaussianBlur(0.8))
-    save(img, 'cloud', quality=60, alpha_quality=60)
+    save(img, 'cloud', quality=60, alpha_quality=60, out=SCRATCH)
 
 
-# ====================================================================== where it is found
-def ground(front):
-    """An earth mound split open around the geode. `front` renders only what lies before it."""
-    ws = suns('#4A6A8A', 0.75, [((0.85, -0.45, 0.5), 2.4, (1.0, 0.6, 0.34)), ((-0.6, -0.65, 0.5), 0.8, (0.45, 0.72, 0.95))])
-    import geodes as g
+# ====================================================================== the film: rock, mountain, slope
+def ortho(w, h, z=None, tilt=0.0):
+    """A straight view w by h units with its lower edge at 0, for upright pictures."""
     scene = bpy.context.scene
-    a = math.radians(15.0)
-    scene.camera.location = (0, -400 * math.cos(a), 400 * math.sin(a))
-    scene.camera.rotation_euler = (math.radians(90) - a, 0, 0)
+    cam = scene.camera
+    a = math.radians(tilt)
+    cam.data.ortho_scale = max(w, h)
+    cam.location = (0, -400 * math.cos(a), 400 * math.sin(a) + (h / 2 if z is None else z))
+    cam.rotation_euler = (math.radians(90) - a, 0, 0)
+
+
+def added(lit, dark, size, blur=0.0):
+    """What the light adds to a picture, on black: drawn over it with 'lighter'."""
+    dark = dark.resize(lit.size, Image.LANCZOS)
+    a = np.array(lit.convert('RGB')).astype(float) - np.array(dark.convert('RGB')).astype(float)
+    img = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGB')
+    if blur:
+        img = ImageChops.screen(img, img.filter(ImageFilter.GaussianBlur(blur)).point(lambda v: int(v * 0.6)))
+    return img.resize(size, Image.LANCZOS)
+
+
+def threads(img, reach=9):
+    """Only the vein and the light close to it: the game cuts this picture straight across while the vein climbs."""
+    a = np.array(img).astype(float)
+    core = Image.fromarray(np.where(a.max(2) > 185, 255, 0).astype(np.uint8), 'L').filter(ImageFilter.GaussianBlur(reach))
+    keep = np.clip(np.array(core).astype(float) / 60, 0, 1)[..., None]
+    return Image.fromarray((a * keep).astype(np.uint8), 'RGB')
+
+
+def vein_runs(paths, surface, radius):
+    """Glowing threads laid on a surface. Returns their material and the lamps along them, both unlit."""
+    glow = rig.material('vein', '#0E5F5C', rough=0.25, coat=0.6, emit='#2CE8CC', emit_strength=0.02)
+    lamps = []
+    for path, r in paths:
+        pts = []
+        for (ax, az), (bx, bz) in zip(path, path[1:]):
+            n = max(2, int(math.hypot(bx - ax, bz - az) / 0.08))
+            pts += [(ax + (bx - ax) * i / n, az + (bz - az) * i / n) for i in range(n)]
+        pts.append(path[-1])
+        rs = np.random.RandomState(len(pts))
+        xz = np.array(pts) + rs.normal(0, 0.02, (len(pts), 2))
+        y = surface(xz[:, 0], xz[:, 1])
+        cu = bpy.data.curves.new('v', 'CURVE')
+        cu.dimensions, cu.bevel_depth, cu.bevel_resolution = '3D', radius * r, 3
+        sp = cu.splines.new('POLY')
+        sp.points.add(len(xz) - 1)
+        for i, p in enumerate(sp.points):
+            p.co = (xz[i, 0], y[i] - radius * r * 0.1, xz[i, 1], 1)
+            p.radius = (0.55 + rs.rand() * 0.8) * (1 - 0.75 * i / len(xz) if r < 1 else 1)
+        cu.materials.append(glow)
+        ob = bpy.data.objects.new('v', cu)
+        bpy.context.scene.collection.objects.link(ob)
+        for i in range(0, len(xz), 9 if r >= 1 else 14):
+            lamps.append(((xz[i, 0], y[i] - radius * 9, xz[i, 1]), r))
+    return glow, lamps
+
+
+def light_up(glow, lamps, strength, energy, radius):
+    glow.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = strength
+    for at, r in lamps:
+        point_light(at, energy * r, (0.17, 0.92, 0.78), radius)
+
+
+STRIKE = (-0.15, 4.35)  # where the pick lands, of 5.4 by 9.6
+ROCK_VEINS = [
+    ([STRIKE, (0.12, 4.9), (0.0, 5.45), (0.55, 6.1), (0.5, 6.8), (1.05, 7.5), (1.0, 8.3), (1.5, 9.9)], 1.0),
+    ([(0.55, 6.1), (1.2, 6.25), (1.7, 6.8), (2.9, 7.0)], 0.6), ([(0.0, 5.45), (-0.7, 5.9), (-1.0, 6.7), (-1.7, 7.2)], 0.55),
+    ([STRIKE, (-0.5, 3.9), (-0.55, 3.2), (-1.2, 2.6), (-1.3, 1.7)], 0.6), ([STRIKE, (0.4, 4.0), (1.0, 4.1), (1.5, 3.6)], 0.5),
+    ([(0.5, 6.8), (0.05, 7.4), (-0.1, 8.2)], 0.45),
+]
+
+
+def crag():
+    """Dark rock so close that it fills the screen, before and after the vein in it wakes."""
+    suns('#5A4438', 0.35, [((-0.75, -0.5, 0.62), 2.7, (1.0, 0.8, 0.56)), ((0.9, -0.22, -0.1), 0.6, (0.45, 0.75, 0.95))])
+    import geodes as g
+    rs = np.random.RandomState(12)
+    X, Z = np.meshgrid(np.linspace(-3.0, 3.0, 330), np.linspace(-0.3, 9.9, 560))
+    x, z = X.ravel(), Z.ravel()
+
+    def slabs(x, z, count, seed):
+        """Broken faces: every cell is a plane of its own, with a worn edge between them."""
+        r = np.random.RandomState(seed)
+        c = np.stack([r.uniform(-3.4, 3.4, count), r.uniform(-0.6, 10.2, count)], 1)
+        turn = r.uniform(-1, 1, (count, 2))
+        up = r.uniform(0, 1, count)
+        p = np.stack([x, z, 0 * x], 1)
+        wx, wz = x + 0.16 * g.fbm(p, 1.6, 3, seed), z * 1.0 + 0.16 * g.fbm(p, 1.6, 3, seed + 5)
+        d = (wx[:, None] - c[None, :, 0]) ** 2 + ((wz[:, None] - c[None, :, 1]) * 1.25) ** 2
+        two = np.argpartition(d, 1, axis=1)[:, :2]
+        da, db = np.take_along_axis(d, two, 1).T
+        near = np.where(da < db, two[:, 0], two[:, 1])
+        f1, f2 = np.sqrt(np.minimum(da, db)), np.sqrt(np.maximum(da, db))
+        flat = up[near] + turn[near, 0] * (wx - c[near, 0]) * 0.55 + turn[near, 1] * (wz - c[near, 1]) * 0.55
+        return flat, np.clip((f2 - f1) / 0.16, 0, 1), near
+
+    def relief(x, z):
+        a, ea, _ = slabs(x, z, 34, 3)
+        b, eb, _ = slabs(x, z, 170, 7)
+        p = np.stack([x, z, 0 * x], 1)
+        out = a * 0.62 * ea ** 0.5 + b * 0.15 * eb ** 0.5 + 0.03 * g.fbm(p, 6, 3, 5)
+        for path, r in ROCK_VEINS:  # the vein lies in a groove
+            for (ax, az), (bx, bz) in zip(path, path[1:]):
+                k = np.clip(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1)
+                d = np.hypot(x - ax - k * (bx - ax), z - az - k * (bz - az))
+                out = out - 0.09 * r * np.exp(-(d / (0.1 * r + 0.03)) ** 2)
+        return -out
+
+    y = relief(x, z)
+    p = np.stack([x, y, z], 1)
+    pt = g.Paint(len(p), '#6A4A38', rough=0.6)
+    _, edge, cell = slabs(x, z, 34, 3)
+    _, edge2, _ = slabs(x, z, 170, 7)
+    pt.put(rs.rand(34)[cell] * 0.7, '#4A3630')
+    pt.put(g.smooth(0.1, 0.5, g.fbm(p, 1.1, 3, 9)) * 0.55, '#8A6246')
+    pt.put((1 - edge) * 0.75, '#2A1812')
+    pt.put(np.clip(edge2 * (1 - edge2) * 4, 0, 1) * 0.3, '#B08A64')
+    pt.put((1 - edge2) * 0.35, '#33201A')
+    faces = []
+    w = X.shape[1]
+    for j in range(X.shape[0] - 1):
+        row = j * w
+        faces += [(row + i, row + i + 1, row + i + w + 1, row + i + w) for i in range(w - 1)]
+    g.painted('crag', p, faces, pt, g.surface_material(grain=0.25, coat=0.12, emit=1.0, bump_scale=16.0))
+    glow, lamps = vein_runs(ROCK_VEINS, relief, 0.05)
+    ortho(5.4, 9.6)
+    size = (1080, 1920)
+    dark = render_image(*size, samples=20)
+    fade = np.array(dark.convert('RGB')).astype(float)
+    yy, xx = np.mgrid[0:1920, 0:1080]
+    vignette = 1 - 0.55 * np.clip(np.hypot((xx - 520) / 760, (yy - 1000) / 1150) - 0.45, 0, 1)[..., None]
+    dark_out = Image.fromarray(np.clip(fade * vignette, 0, 255).astype(np.uint8), 'RGB')
+    save(dark_out, 'gate', quality=70)
+    light_up(glow, lamps, 5.0, 5.0, 0.12)
+    lit = render_image(size[0] // 2, size[1] // 2, samples=24)
+    save(added(lit, dark, (540, 960), 5), 'film_vein', quality=66)
+
+
+PEAK_W, PEAK_H = 7.2, 12.8
+PEAK_VEINS = [
+    ([(-0.55, 4.0), (-0.2, 4.7), (-0.5, 5.3), (0.05, 6.0), (-0.1, 6.7), (0.35, 7.4), (0.22, 8.2), (0.45, 9.15)], 1.0),
+    ([(0.05, 6.0), (0.7, 6.3), (1.0, 6.9)], 0.55), ([(-0.5, 5.3), (-1.1, 5.7), (-1.3, 6.3)], 0.5), ([(0.35, 7.4), (0.8, 7.7)], 0.45),
+]
+
+
+def peak():
+    """The whole mountain at dusk, upright, with the great geode's perch at its top and the workshop at its foot."""
+    suns('#6A7FB0', 0.7, [((-0.8, -0.42, 0.42), 3.3, (1.0, 0.66, 0.42)), ((0.8, -0.5, 0.3), 0.55, (0.45, 0.6, 1.0))])
+    import geodes as g
 
     def height(x, y):
         p = np.stack([x, y, np.zeros_like(x)], 1)
-        mound = 1.5 * np.exp(-((x / 2.7) ** 2)) + 0.45 + 0.5 * np.clip((np.abs(x) - 2.6) / 2.5, 0, 1)
-        hollow = 0.55 * np.exp(-((x / 1.0) ** 2) - ((y - 0.1) / 0.8) ** 2)
-        front_edge = np.clip((y + 1.7) / 1.3, 0, 1) ** 0.7
-        back = np.clip((1.7 - y) / 1.0, 0, 1)
-        return np.maximum(0, (mound - hollow + 0.2 * g.fbm(p, 1.3, 4, 91) + 0.07 * g.fbm(p, 4.5, 3, 92)) * front_edge * back) + 0.02
+        warp = x + 0.3 * g.fbm(p, 0.8, 3, 3)
+        z = peaks(warp, ((0.45, 9.6, 3.7, 1.12), (-2.9, 5.6, 2.3, 1.05), (3.4, 6.2, 2.5, 1.1)), 1.0)
+        env = np.clip(1 - (np.abs(y) / 2.6) ** 1.3, 0, 1)
+        rough = ridge(g, p, 0.75, 5, 21) - 0.55
+        out = z * env + rough * np.clip(z, 0, 5) * 0.42 * np.clip(env * 2, 0, 1)
+        # a flat perch near the top
+        d = np.hypot((x - 0.45) / 0.62, (y + 0.05) / 0.5)
+        return np.maximum(0.0, np.where(d < 1, np.minimum(out, 9.0), out)) + 0.02
 
     def paint(p, slope):
-        pt = g.Paint(len(p), '#6A3E2A', rough=0.85, metal=0.0)
-        pt.put(g.smooth(-0.2, 0.4, g.fbm(p, 2.2, 4, 93)), '#8A5434')
-        pt.put(g.smooth(0.1, 0.55, g.fbm(p, 5.5, 3, 94)), '#46261E')
-        turf = g.smooth(1.1, 1.7, np.abs(p[:, 0]) + 0.7 * g.fbm(p, 1.6, 3, 95))
-        pt.put(turf, '#3C6030')
-        pt.put(turf * g.smooth(0.0, 0.5, g.fbm(p, 6, 3, 96)), '#58803A')
-        s, _, a_, _ = g.voronoi(p, 9, 14)
-        pt.put((s < 0.3) & (a_ > 0.8), '#B08862')
+        pt = g.Paint(len(p), '#7A5648', rough=0.8)
+        pt.put(g.smooth(-0.2, 0.4, g.fbm(p, 1.2, 4, 8)), '#93695A')
+        pt.put(g.smooth(0.0, 0.5, g.fbm(p * np.array([1, 1, 3.0]), 1.0, 4, 12)) * 0.8, '#523A3E')
+        line = p[:, 2] + 0.7 * g.fbm(p, 1.1, 4, 30) - 0.1 * slope
+        pt.put(g.smooth(6.9, 7.5, line), '#FFF2E6', rough=0.5)
+        wood = g.smooth(3.6, 2.6, p[:, 2] + 0.5 * g.fbm(p, 1.5, 3, 40))
+        pt.put(wood, '#2F5A44')
         return pt
 
-    rnd = random.Random(17)
-    if not front:
-        terrain(g, 'mound', -4.6, 4.6, -1.7, 1.7, 420, 170, height, paint)
-
-    def stone(x, y, r, colour, squash=0.7, seed=0, lift=0.0):
+    terrain(g, 'peak', -5.2, 5.2, -2.7, 2.7, 520, 300, height, paint)
+    rnd = random.Random(5)
+    firs = [pine_mesh(rig.material('fir' + str(i), c, rough=0.8), None, 10 + i)
+            for i, c in enumerate(('#17503F', '#237052', '#0F4238', '#2E7E50'))]
+    done = 0
+    while done < 420:
+        x, y = rnd.uniform(-4.2, 4.2), rnd.uniform(-2.5, -0.4)
         z = float(height(np.array([x]), np.array([y]))[0])
-        d, faces = g.sphere(4)
-        v = d * (1 + 0.28 * g.fbm(d, 1.7, 3, seed))[:, None] * np.array([r, r, r * squash])
-        obj_from('st', v + np.array([x, y, z + r * 0.2 + lift]), faces, rig.material('st' + colour, colour, rough=0.75))
+        if z > 3.4 + rnd.random() * 0.8 or (abs(x + 0.55) < 0.35 and z > 3.4):
+            continue
+        done += 1
+        plant(rnd.choice(firs), (x, y, z - 0.05), rnd.uniform(0.42, 0.8), rnd)
 
-    blade = rig.material('blade', '#4E7A32', rough=0.7)
-    blade2 = rig.material('blade2', '#86A23C', rough=0.7)
+    ys = np.linspace(-2.65, 0.4, 200)
 
-    def tuft(x, y, size):
-        z = float(height(np.array([x]), np.array([y]))[0])
-        for k in range(14):
-            lean = rnd.uniform(-0.7, 0.7)
-            ln = size * rnd.uniform(0.5, 1.0)
-            shard((x + rnd.uniform(-0.1, 0.1), y + rnd.uniform(-0.1, 0.1), z - 0.04), (lean, rnd.uniform(-0.3, 0.3), 1), ln,
-                  ln * 0.06, blade if k % 3 else blade2, sides=3, tip=0.8)
+    def front(x, z):
+        """The nearest y at which the slope reaches height z: where a thread on its face lies."""
+        out = []
+        for a, b in zip(x, z):
+            h = height(np.full(200, a), ys)
+            out.append(ys[np.argmax(h > b)] - 0.05)
+        return np.array(out)
 
-    if front:
-        # the near edge of the hole: stones and grass that hide the foot of the rock
-        for i, (x, r) in enumerate(((-1.55, 0.3), (-0.95, 0.24), (-0.42, 0.18), (0.12, 0.22), (0.62, 0.17), (1.08, 0.27), (1.7, 0.33))):
-            stone(x, -0.95 + rnd.uniform(-0.1, 0.1), r, ('#9A6A50', '#7A5248', '#B08060')[i % 3], seed=i + 3)
-        for x in (-2.3, -1.2, 1.35, 2.4):
-            tuft(x, -1.15, 0.55)
-        for i in range(30):
-            stone(rnd.uniform(-2.2, 2.2), rnd.uniform(-1.45, -0.8), rnd.uniform(0.03, 0.08), '#B89070', seed=i)
-    else:
-        for i in range(46):
-            x = rnd.choice((-1, 1)) * rnd.uniform(1.25, 4.3)
-            stone(x, rnd.uniform(-1.0, 1.0), rnd.uniform(0.06, 0.24), ('#8A6458', '#6A4A44', '#A87C62')[i % 3], seed=i)
-        for i in range(70):
-            stone(rnd.uniform(-2.2, 2.2), rnd.uniform(-0.7, 0.9), rnd.uniform(0.025, 0.09), ('#A87C62', '#5A3A30')[i % 2], seed=i)
-        for i in range(60):
-            x = rnd.choice((-1, 1)) * rnd.uniform(1.5, 4.4)
-            tuft(x, rnd.uniform(-0.9, 0.9), rnd.uniform(0.25, 0.55))
-        # small crystals studding the broken earth
-        geo = gems(0.55)
-        for x, y, key, ln in ((-2.25, -0.55, 'teal', 0.62), (2.05, -0.35, 'amber', 0.55), (-1.45, 0.6, 'amber', 0.4),
-                              (2.9, 0.1, 'rose', 0.42), (-3.3, 0.2, 'rose', 0.4)):
-            z = float(height(np.array([x]), np.array([y]))[0])
-            for k in range(5):
-                lean = (k - 2) * 0.32 + rnd.uniform(-0.1, 0.1)
-                shard((x + lean * 0.15, y, z - 0.06), (lean, -0.25, 1), ln * (1 - abs(k - 2) * 0.22), ln * 0.13,
-                      geo[key][k % 2], twist=rnd.random())
-    img = shoot_rect(-4.0, 4.0, -0.9, 3.0, 960)
-    img = haze(img, '#1A1018', 0.0, 0.3)
-    print('mound centre v-frac', 1 - (screen_v(0.0, float(height(np.array([0.0]), np.array([0.0]))[0]), 15.0) + 0.9) / 3.9, flush=True)
-    save(keyline(img, 1.4, strength=0.7), 'lip' if front else 'ground', quality=74, alpha_quality=80)
+    glow, lamps = vein_runs(PEAK_VEINS, front, 0.045)
+    ortho(PEAK_W, PEAK_H, tilt=4.0)
+    bpy.context.scene.camera.location.z += 0.2
+    size = (1080, 1920)
+    dark = render_image(*size, samples=20)
+    light_up(glow, lamps, 6.0, 9.0, 0.15)
+    lit = render_image(size[0] // 2, size[1] // 2, samples=24)
+    w, h = size
+    v = np.linspace(0, 1, h)[:, None]
+    sky = np.zeros((h, w, 3))
+    stops = [(0.0, '#2A2550'), (0.2, '#5C3A6E'), (0.42, '#C8606A'), (0.6, '#FFA860'), (0.72, '#FFD89A'), (1.0, '#FFD89A')]
+    for (a, ca), (b, cb) in zip(stops, stops[1:]):
+        k = np.clip((v - a) / (b - a), 0, 1)
+        m = ((v >= a) & (v <= b))[..., None]
+        sky = np.where(m, (rgb(ca) * (1 - k[..., None]) + rgb(cb) * k[..., None]), sky)
+    page = Image.fromarray(np.clip(sky, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
+    rs = np.random.RandomState(2)
+    from PIL import ImageDraw
+    d = ImageDraw.Draw(page)
+    for i in range(70):
+        x, y = rs.rand() * w, (rs.rand() ** 1.6) * h * 0.34
+        s = 0.8 + rs.rand() * 1.8
+        d.ellipse((x - s, y - s, x + s, y + s), fill=(255, 240, 214, 255))
+    bank = Image.open(os.path.join(SCRATCH, 'cloud.webp')).convert('RGBA')  # the jobs cloud and cabin come first
+    for x, y, cw in ((-160, 560, 900), (520, 700, 860), (60, 860, 1200)):
+        page.alpha_composite(bank.resize((cw, int(cw / 3 * 1.15)), Image.LANCZOS), (max(0, x), y), (max(0, -x), 0))
+
+    def haze_up(img):
+        a = np.array(img).astype(float)
+        k = np.clip((np.linspace(0, 1, h)[:, None, None] - 0.35) / 0.4, 0, 1) * np.clip((1 - np.linspace(0, 1, h)[:, None, None]) / 0.3, 0, 1)
+        a[..., :3] = a[..., :3] * (1 - 0.34 * k) + rgb('#F0A070') * 0.34 * k
+        return Image.fromarray(a.astype(np.uint8), 'RGBA')
+
+    page.alpha_composite(haze_up(dark))
+    home = Image.open(os.path.join(SCRATCH, 'cabin.webp')).convert('RGBA')
+    home = home.resize((300, int(300 * 379 / 440)), Image.LANCZOS)
+    page.alpha_composite(home, (w // 2 - 150 + 150, 1660 - home.height))
+    # the near firs, dark, that frame the foot of the picture
+    save(page.convert('RGB'), 'film_peak', quality=74)
+    save(threads(added(lit, dark, (540, 960), 3)), 'film_run', quality=70)
 
 
+def slope():
+    """The hillside the great geode rolls down, seen from the side: grass on broken earth, firs behind."""
+    suns('#7A8AB0', 0.7, [((-0.75, -0.5, 0.55), 3.4, (1.0, 0.74, 0.48)), ((0.8, -0.4, 0.2), 0.5, (0.5, 0.7, 1.0))])
+    import geodes as g
+    L_, H_ = 16.4, 5.2
+
+    def top(x):
+        p = np.stack([x, 0 * x, 0 * x], 1)
+        return 2.75 + 0.18 * np.sin(x * 1.1) + 0.12 * g.fbm(p, 0.8, 2, 4)
+
+    X, V = np.meshgrid(np.linspace(-9, 9, 700), np.linspace(0, 1, 130))
+    x, v = X.ravel(), V.ravel()
+    # v runs from the foot of the earth wall up over the edge and back along the turf
+    wall = np.clip(v / 0.55, 0, 1)
+    back = np.clip((v - 0.55) / 0.45, 0, 1)
+    p0 = np.stack([x, back * 3, wall * 3], 1)
+    z = wall * top(x) + 0.0 * back
+    y = -1.6 + back * 3.4 + (1 - wall) * 0.25
+    s, edge, a_, _ = g.voronoi(np.stack([x, 0 * x, z], 1), 1.5, 8)
+    y = y - (1 - back) * 0.22 * (1 - s) * (wall < 1) - 0.1 * g.fbm(p0, 3, 3, 6) * (1 - back)
+    z = z + back * (0.12 * g.fbm(p0, 1.4, 3, 15) + 0.05 * g.fbm(p0, 5, 2, 16)) + back * 0.35
+    p = np.stack([x, y, z], 1)
+    pt = g.Paint(len(p), '#7A4A30', rough=0.85)
+    pt.put(a_ * 0.6, '#9A6844')
+    pt.put(g.smooth(0.55, 0.8, s) * 0.8, '#3A2018')
+    pt.put(g.smooth(0.2, 0.9, 1 - wall) * 0.75, '#33201A')
+    hang = g.smooth(0.8, 0.9, wall + 0.12 * g.fbm(p0, 2.6, 3, 9))
+    pt.put(hang, '#3E7E3A')
+    pt.put(hang * g.smooth(0, 0.5, g.fbm(p0, 2.5, 3, 19)), '#77A83E')
+    faces = []
+    w = X.shape[1]
+    for j in range(X.shape[0] - 1):
+        row = j * w
+        faces += [(row + i, row + i + 1, row + i + w + 1, row + i + w) for i in range(w - 1)]
+    g.painted('slope', p, faces, pt, g.surface_material(grain=0.25, coat=0.0, emit=0.0, bump_scale=9.0))
+    rnd = random.Random(8)
+    firs = [pine_mesh(rig.material('fir' + str(i), c, rough=0.75), None, 10 + i)
+            for i, c in enumerate(('#1B5C46', '#2A7E56', '#134A3C', '#3A8E54'))]
+    trunk = rig.material('trunk', '#5A3420', rough=0.8)
+    for i in range(46):
+        fx = rnd.uniform(-8.6, 8.6)
+        size = rnd.uniform(1.3, 2.3)
+        fy = rnd.uniform(0.1, 1.5)
+        fz = float(top(np.array([fx]))[0]) + 0.2
+        plant(rnd.choice(firs), (fx, fy, fz), size, rnd)
+        obj_from('t', np.array([(fx + a, fy + b, c) for c in (fz - 0.3, fz + size * 0.2) for a, b in ((-.05, -.05), (.05, -.05), (.05, .05), (-.05, .05))]) ,
+                 [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], trunk)
+    stone = [rig.material('st' + str(i), c, rough=0.7) for i, c in enumerate(('#A08470', '#7E6A62', '#C0A084'))]
+    for i in range(34):
+        r = rnd.uniform(0.08, 0.26)
+        sx = rnd.uniform(-8.4, 8.4)
+        d, fs = g.sphere(3)
+        vv = d * (1 + 0.3 * g.fbm(d, 1.6, 3, i))[:, None] * np.array([r, r, r * 0.75])
+        obj_from('s', vv + np.array([sx, rnd.uniform(-1.5, 0.2), float(top(np.array([sx]))[0]) + 0.12]), fs, stone[i % 3])
+    ortho(L_, H_, tilt=9.0)
+    bpy.context.scene.camera.location.z += 0.35
+    img = render_image(2048, round(2048 * H_ / L_), samples=24)
+    print('slope edge row', img.size, flush=True)
+    save(keyline(img, 1.0, strength=0.5), 'film_slope', quality=72, alpha_quality=80)
+
+
+def pick():
+    """The miner's pick, its working end to the lower left."""
+    import workshops as ws
+    ws.OUT = OUT
+    ws.reset(tilt=8, ambient=0.6, samples=40, key=2.6)
+    steel = ws.mat('#AFC3DA', rough=0.3, coat=0.8)  # painted: a flat mirror would show the dark floor
+    dark = rig.steel('dark', '#6A707C', 0.34)
+    ash = ws.wood('#6A3414', '#B86E30', '#F0AE62', along='z', fine=9, rough=0.36, coat=0.5)
+    brass = ws.gold('#FFC53F', 0.2)
+    ws.lathe(0, -1.9, [(0.01, 0), (0.15, 0.02), (0.16, 0.12), (0.115, 0.3), (0.1, 1.4), (0.115, 2.7), (0.14, 3.2), (0.01, 3.2)], ash, 0)
+    for z in (-1.62, -1.45, -1.28, -1.11):
+        ws.lathe(0, z, [(0.12, 0), (0.145, 0.03), (0.145, 0.1), (0.12, 0.13)], ws.mat('#7A2C16', rough=0.65), 0)
+    out, back = [], []
+    n = 20
+    for i in range(n + 1):
+        t = i / n * 2 - 1
+        x = t * 1.62
+        mid = 1.12 - 0.52 * t * t
+        half = 0.2 * (1 - abs(t) ** 1.7) + 0.012
+        out.append((x, mid + half))
+        back.append((x, mid - half))
+    ws.prism(out + back[::-1], steel, y=0, d=0.24, bevel=0.06)
+    ws.box(0, 1.1, 0.42, 0.52, dark, y=0, d=0.42, bevel=0.08)
+    ws.jewel(0, 1.1, 0.11, '#2CC4B0', brass, -0.23, 0.5)
+    ws.box(0, 1.39, 0.36, 0.08, brass, y=0, d=0.4, bevel=0.03)
+    ws.box(0, 0.82, 0.36, 0.08, brass, y=0, d=0.4, bevel=0.03)
+    img = shoot_rect(-1.95, 1.95, -2.05, 1.85, 480)
+    save(keyline(img, 1.8, strength=0.9), 'film_pick', quality=80, alpha_quality=85)
+
+
+# ====================================================================== where it is found
 # ====================================================================== the workshop
 def workshop():
     import workshops as ws
@@ -1151,121 +1249,7 @@ def workshop():
     return ws
 
 
-def wall():
-    """Deep teal boards, lit from the lantern side, with honey beams."""
-    ws = workshop()
-    ws.reset(tilt=0, ambient=0.6, samples=24, key=2.2, rims=False)
-    rnd = random.Random(8)
-    boards = [ws.wood(a, b, c, along='z', fine=f, rough=0.5) for a, b, c, f in (
-        ('#06383C', '#0E5A5A', '#17756E', 9), ('#08424A', '#12686A', '#1E8A7E', 11), ('#052F36', '#0B4C52', '#126460', 13))]
-    brass = ws.gold('#D89A30', 0.35)
-    n, total = 14, 9.0
-    w = total / n
-    for i in range(n):
-        x = -total / 2 + w * (i + 0.5)
-        ws.box(x, 4.5, w - 0.03, 9.6, boards[rnd.randrange(3)], y=-rnd.uniform(0, 0.03), d=0.2, bevel=0.05)
-        for z in (7.55, 0.9):
-            ws.nail(x + rnd.uniform(-0.05, 0.05), z, 0.035, brass, -0.14)
-    ws.box(0, 4.5, total, 9.6, ws.mat('#021A1C', rough=0.9), y=0.18, d=0.1)
-    ws.render('wall', -4.5, 4.5, 0.0, 9.0, 768, quality=66, opaque=True)
-
-
 # the window's clear opening in its own units: x in [-1.5, 1.5], z from 0 to 2.3, then a half circle
-def window():
-    ws = workshop()
-    ws.reset(tilt=0, ambient=0.6, samples=32, key=2.6)
-    timber = ws.wood('#5A2408', '#AE5C1E', '#EC9C44', along='z', fine=13)
-    across = ws.wood('#5A2408', '#B46420', '#F2A84C', along='x', fine=13)
-    g = ws.gold('#FFC23A', 0.22)
-    arch = [(1.5 * math.cos(math.pi * i / 36), 2.3 + 1.5 * math.sin(math.pi * i / 36)) for i in range(37)]
-    opening = [(1.5, 0.0)] + arch + [(-1.5, 0.0)]
-
-    def band(r0, r1, m, y, d):
-        for i in range(12):
-            a0, a1 = math.pi * i / 12, math.pi * (i + 1) / 12
-            pts = [(r0 * math.cos(a0), 2.3 + r0 * math.sin(a0)), (r1 * math.cos(a0), 2.3 + r1 * math.sin(a0)),
-                   (r1 * math.cos(a1), 2.3 + r1 * math.sin(a1)), (r0 * math.cos(a1), 2.3 + r0 * math.sin(a1))]
-            ws.prism(pts, m, y, d, 0.035)
-
-    band(1.5, 1.92, across, -0.1, 0.3)
-    for side in (-1, 1):
-        ws.box(side * 1.71, 1.15, 0.42, 2.3, timber, y=-0.1, d=0.3, bevel=0.07)
-        ws.box(side * 1.71, 2.3, 0.54, 0.22, across, y=-0.3, d=0.2, bevel=0.06)
-        ws.jewel(side * 1.71, 2.3, 0.07, '#2FE0C8', g, -0.44)
-    closed = opening + [opening[0]]
-    ws.flat_tube(closed, 0.055, g, -0.22, True)
-    # glazing bars
-    ws.flat_tube([(0, 0), (0, 3.8)], 0.042, timber, 0)
-    ws.flat_tube([(-1.5, 2.3), (1.5, 2.3)], 0.052, across, -0.02)
-    ws.flat_tube([(-1.5, 1.05), (1.5, 1.05)], 0.038, across, -0.01)
-    ws.box(0, -0.18, 4.3, 0.36, across, y=-0.3, d=0.6, bevel=0.1)
-    ws.box(0, -0.43, 3.9, 0.16, timber, y=-0.15, d=0.3, bevel=0.05)
-    ws.box(0, -0.36, 4.1, 0.05, g, y=-0.55, d=0.06, bevel=0.015)
-    for x in (-1.3, 0, 1.3):
-        ws.jewel(x, -0.18, 0.08, '#FFB02E', g, -0.63)
-    ws.render('window', -2.2, 2.2, -0.56, 4.4, 640, outline=1.4, quality=76)
-
-
-def shelf_board(ws, width=2.4):
-    board = ws.wood('#6A2C0A', '#C06C24', '#F6B058', along='x', fine=12)
-    g = ws.gold('#FFC23A', 0.22)
-    ws.box(0, -0.09, width, 0.18, board, y=0, d=0.7, bevel=0.06)
-    ws.box(0, -0.17, width - 0.1, 0.035, g, y=-0.37, d=0.04, bevel=0.012)
-    for x in (-width * 0.36, width * 0.36):
-        ws.flat_tube([(x, -0.18), (x, -0.62), (x + 0.08, -0.5), (x + 0.3, -0.2)], 0.045, g, -0.18, False, True)
-
-
-def shelf_a():
-    ws = workshop()
-    ws.reset(tilt=7, ambient=0.65, samples=32, key=2.6)
-    shelf_board(ws)
-    g = ws.gold('#FFC23A', 0.2)
-    # a cluster of bright points, a jar of gems and a candle
-    for x, h, w, lean, c in ((-0.66, 0.92, 0.3, 0.06, '#17CDB4'), (-0.92, 0.56, 0.22, -0.4, '#FFB429'),
-                             (-0.4, 0.62, 0.22, 0.42, '#FF4C78'), (-0.66, 0.4, 0.18, 0.0, '#8CFFF0')):
-        ws.crystal(x, 0.02, w, h, ws.gem(c, 0.75), y=-0.05, lean=lean)
-    ws.lathe(-0.66, 0, [(0.01, 0), (0.42, 0.0), (0.4, 0.09), (0.01, 0.1)], ws.stone('#5A3A30', '#8A6458', '#B89078', 8), -0.02)
-    glass = ws.mat('#D8FFF4', rough=0.04, trans=0.92)
-    ws.lathe(0.22, 0, [(0.01, 0), (0.3, 0.0), (0.33, 0.1), (0.33, 0.55), (0.24, 0.66), (0.24, 0.72), (0.01, 0.72)], glass, -0.05)
-    ws.lathe(0.22, 0.72, [(0.01, 0), (0.27, 0), (0.27, 0.1), (0.01, 0.12)], g, -0.05)
-    rnd = random.Random(6)
-    for i in range(22):
-        ws.ball(0.22 + rnd.uniform(-0.2, 0.2), 0.07 + rnd.uniform(0, 0.3), 0.08,
-                ws.gem(('#FF4C78', '#FFC53A', '#2FE0C8', '#4FB6FF')[i % 4], 0.55), -0.05 + rnd.uniform(-0.12, 0.12), sub=1)
-    ws.candle(0.82, 0.0, 0.5, 0.13, -0.05)
-    ws.ball(0.82, 0.62, 0.05, ws.glow_mat('#FFC860', 6.0), -0.06, (1, 1, 1.9), 3)
-    point_light((0.82, -0.5, 0.72), 6, (1.0, 0.65, 0.3), 0.1)
-    ws.render('shelf-a', -1.35, 1.35, -0.72, 1.18, 420, outline=1.4, quality=76)
-
-
-def shelf_b():
-    ws = workshop()
-    ws.reset(tilt=7, ambient=0.65, samples=32, key=2.6)
-    shelf_board(ws)
-    g = ws.gold('#FFC23A', 0.2)
-    x = -1.02
-    for c, h, w in (('#A8301C', 0.78, 0.17), ('#0E7A74', 0.66, 0.2), ('#D89020', 0.72, 0.15)):
-        cover = ws.mat(c, rough=0.45, coat=0.3)
-        ws.box(x + w / 2, h / 2, w, h, cover, y=-0.02, d=0.5, bevel=0.035)
-        for z in (h * 0.2, h * 0.8):
-            ws.box(x + w / 2, z, w * 1.02, 0.035, g, y=-0.28, d=0.02, bevel=0.008)
-        x += w + 0.03
-    # a geode already opened, resting on a brass stand
-    ws.lathe(0.02, 0, [(0.01, 0), (0.34, 0), (0.28, 0.08), (0.12, 0.13), (0.01, 0.13)], g, -0.05)
-    rock = ws.stone('#6A2E1C', '#C06838', '#F0A060', 6)
-    ws.rock(0.02, 0.46, 0.38, rock, -0.02, seed=9)
-    ws.disc(0.02, 0.45, 0.29, ws.mat('#FFE8C0', rough=0.3), -0.36, 0.08)
-    ws.disc(0.02, 0.45, 0.22, ws.mat('#3A1440', rough=0.3), -0.4, 0.04)
-    for i in range(9):
-        a = math.tau * i / 9
-        ws.crystal(0.02 + math.cos(a) * 0.19, 0.45 + math.sin(a) * 0.19, 0.11, 0.17, ws.gem('#8CFFF0' if i % 2 else '#2FE0C8', 0.8),
-                   y=-0.45, lean=a + math.pi / 2)
-    leaves = ws.mat('#3C8A3A', rough=0.45, coat=0.3)
-    ws.pot(0.78, 0.0, 0.42, 0.36, ws.stone('#9A3C1C', '#D86830', '#F89858', 14), -0.02)
-    ws.foliage(0.78, 0.56, 0.24, leaves, -0.02, 40, 5, 0.17)
-    ws.render('shelf-b', -1.35, 1.35, -0.72, 1.18, 420, outline=1.4, quality=76)
-
-
 def lantern():
     ws = workshop()
     ws.reset(tilt=5, ambient=0.6, samples=32, key=2.4)
@@ -1284,14 +1268,7 @@ def lantern():
                  (0.53 * math.cos(a), 0.53 * math.sin(a), 1.02)], 0.035, g)
     ws.lathe(0, -0.26, [(0.01, 0), (0.12, 0.02), (0.36, 0.14), (0.34, 0.26), (0.01, 0.28)], g, 0, 6, False)
     ws.ball(0, -0.34, 0.09, ws.gem('#2FE0C8', 0.6), 0)
-    ws.render('lantern', -0.75, 0.75, -0.48, 3.15, 200, outline=1.4, quality=80)
-
-
-def bench():
-    ws = workshop()
-    ws.reset(tilt=0, ambient=0.55, samples=24, key=2.5, rims=False)
-    ws.periodic(lambda: ws.bench_make(1), ws.BT)
-    ws.render('bench', -ws.BT / 2, ws.BT / 2, 0, 4.2, 1024, quality=66, opaque=True)
+    ws.render('film_lantern', -0.75, 0.75, -0.48, 3.15, 200, outline=1.4, quality=80)
 
 
 # ====================================================================== the little smith
@@ -1357,23 +1334,11 @@ def smith(pose):
 
     parts = L.collect(build)
     group(parts, at=(0, 0, -SMITH_Z), rot=(0, 0, 8))
-    path, img = L.finish(f'intro/smith-{pose}', 360, outline=1.8, quality=80, samples=40,
+    path, img = L.finish(f'intro/title_smith-{pose}', 360, outline=1.8, quality=80, samples=40,
                          post=lambda im: L.bloom(im, 0.3, 0.02, 205))
     a = math.radians(8)
     print('smith', pose, 'hand v-frac', 0.5 - ((90 - SMITH_Z) * math.cos(a) - 13 * math.sin(a)) / SMITH_VIEW,
           'feet v-frac', 0.5 - (0 - SMITH_Z) * math.cos(a) / SMITH_VIEW, os.path.getsize(path), flush=True)
-
-
-def hammer():
-    import hammers
-    import hammers_lib as L
-    rig.reset(view=160 * L.U, tilt=0.0)
-    out = {}
-    head = L.collect(lambda: out.update(hammers.brass()))
-    hammers.group(head, at=(0, 0, hammers.HEAD_Z), rot=(11, 0, 22))
-    hammers.handle(**out)
-    img = render_image(440, 440, samples=44)
-    save(L.bloom(keyline(img, 2.5), 0.35), 'hammer', quality=78, alpha_quality=85)
 
 
 JOBS = {
@@ -1383,24 +1348,16 @@ JOBS = {
     'half': half,
     'chip': chip,
     'heart': heart,
-    'mtn-far': mtn_far,
-    'mtn-mid': mtn_mid,
-    'mtn-near': mtn_near,
     'cabin': cabin,
+    'crag': crag,
+    'peak': peak,
+    'slope': slope,
+    'pick': pick,
     'cloud': cloud,
-    'ground': lambda: ground(False),
-    'lip': lambda: ground(True),
-    'wall': wall,
-    'window': window,
-    'shelf-a': shelf_a,
-    'shelf-b': shelf_b,
     'lantern': lantern,
-    'bench': bench,
     'smith-stand': lambda: smith('stand'),
     'smith-blink': lambda: smith('blink'),
-    'smith-up': lambda: smith('up'),
     'smith-cheer': lambda: smith('cheer'),
-    'hammer': hammer,
 }
 
 if __name__ == '__main__':
