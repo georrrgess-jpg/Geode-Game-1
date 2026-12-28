@@ -49,7 +49,7 @@ export function renderRecap(ui: UiContext, v: DigView, tally: Readonly<DigTally>
   const record = tally.best >= 0 && best > tally.best;
 
   // fallen on a floor beyond the record: "Floor 3" over "Best: floor 2" would read as a mistake
-  const words = record ? 'New deepest floor!' : best >= run.floor ? `Best: floor ${best}` : best ? `Deepest cleared: floor ${best}` : 'No floor cleared yet';
+  const words = record ? (best < run.floor ? `New record: floor ${best}` : 'New deepest floor!') : best >= run.floor ? `Best: floor ${best}` : best ? `Deepest cleared: floor ${best}` : 'No floor cleared yet';
 
   // ---- what came up, as things rather than as a list
   // banked: the cart at the mouth of the mine. A cave-in: down where it happened, on the rocks that fell
@@ -60,7 +60,9 @@ export function renderRecap(ui: UiContext, v: DigView, tally: Readonly<DigTally>
   picture.appendChild(row);
   const things: [string, string, number][] = [['coins', coinIcon(), run.haul.coins], ['gems', gemIcon(), run.haul.gems], ['ore', oreIcon(), run.haul.ore]];
   const landed = things.filter(([, , n]) => n > 0);
-  for (const [cls, art, n] of landed) row.appendChild(el('span', `dg-thing is-${cls}`, `<i>${art}</i><b>${formatNum(n)}</b>`));
+  // what was saved from the rocks is the news of a cave-in
+  if (fell && landed.length) row.appendChild(el('p', 'dg-kept', 'You kept'));
+  landed.forEach(([cls, art, n], i) => row.appendChild(el('span', `dg-thing is-${cls}${i ? '' : ' is-main'}`, `<i>${art}</i><b>${formatNum(n)}</b>`)));
   if (!landed.length) row.appendChild(el('p', 'dg-nothing', 'The cart came up empty'));
 
   const plate = el('p', `rf-line dg-bestline${record ? ' is-record' : ''}`, words);
@@ -83,8 +85,9 @@ export function renderRecap(ui: UiContext, v: DigView, tally: Readonly<DigTally>
 
   // ---- each lands in turn and its number runs up
   if (!reducedMotion()) {
+    const nodes = row.querySelectorAll<HTMLElement>('.dg-thing');
     landed.forEach(([cls, , n], i) => {
-      const thing = row.children[i] as HTMLElement;
+      const thing = nodes[i]!;
       const label = thing.querySelector('b')!;
       const at = 240 + i * 190;
       animate(thing, [

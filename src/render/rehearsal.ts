@@ -80,6 +80,8 @@ export class Rehearsal {
   private later: Array<() => void> = [];
   private laterKey = '';
   private early = false;
+  /** The skin whose habits have been played through. */
+  private known: string | null = null;
 
   /** `headline` is the live one: its canvas and its letters are warmed while it has nothing to say. */
   constructor(private readonly headline: Headline) {}
@@ -329,6 +331,16 @@ export class Rehearsal {
     steps.splice(steps.indexOf(jackpot), 0, ...news.map((e) => () => tell(e)));
     if (hitsNeeded > 1) steps.splice(3, 0, () => blow('PERFECT', 1));
     if (view.buddyCount === 0) steps.push(...strips);
+    // a worn skin has habits, each on its own clock: once it is put on, all it does in ten seconds is played through
+    const skin = wornSkin();
+    if (skin && skin !== this.known) {
+      for (let k = 0; k < 20; k++) {
+        steps.push(() => {
+          drawStageHammer(ctx, visual, { x, y, angle: 0, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, live.time + k * 0.5);
+          if (k === 19) this.known = skin;
+        });
+      }
+    }
     // what other modules have left with rehearse()
     const own = { ctx, view, stage, layout, r, calm };
     for (const step of rehearsedSteps()) steps.push(() => step(own));

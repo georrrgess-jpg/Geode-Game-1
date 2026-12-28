@@ -90,6 +90,8 @@ interface Part {
   hero?: boolean;
   rank?: number;
   sub?: string;
+  /** How wide its text is, measured once. */
+  wide?: number;
 }
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -138,6 +140,13 @@ export function createFx(): Fx {
   const push = (p: Partial<Part> & Pick<Part, 'kind' | 'x' | 'y' | 'life'>): void => {
     if (parts.length >= MAX_PARTS && p.kind !== 'loot' && p.kind !== 'word' && p.kind !== 'num') return;
     parts.push({ vx: 0, vy: 0, size: 10, color: '#ffffff', t: 0, spin: 0, angle: 0, ...p });
+  };
+
+  /** Where the middle of something this wide may stand and still be whole: on the board, or on the screen when it is wider. */
+  const inside = (x: number, wide: number): number => {
+    const left = area && wide <= area.right - area.left ? area.left : 0;
+    const right = area && wide <= area.right - area.left ? area.right : width;
+    return Math.max(left + wide / 2, Math.min(right - wide / 2, x));
   };
 
   // ---------- drawing ----------
@@ -325,13 +334,14 @@ export function createFx(): Fx {
         // out of the block with a bounce, up and over, then gone
         const inK = Math.min(1, p.t / 0.16);
         const s = inK < 1 ? 0.3 + 1.15 * Math.sin((inK * Math.PI) / 1.5) : 1;
+        g.font = `400 ${p.size}px ${FONT_DISPLAY}`;
         const rise = 1 - (1 - Math.min(1, k * 1.35)) ** 2;
         g.save();
         g.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
-        g.translate(Math.max(24, Math.min(width - 24, p.x + p.vx * k)), p.y - rise * p.size * 0.95);
+        p.wide ??= g.measureText(p.text!).width + p.size * 0.3;
+        g.translate(inside(p.x + p.vx * k, p.wide * Math.max(1, s)), p.y - rise * p.size * 0.95);
         g.rotate(p.angle * (1 - inK * 0.5));
         g.scale(s, s);
-        g.font = `400 ${p.size}px ${FONT_DISPLAY}`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.lineJoin = 'round';
@@ -444,30 +454,34 @@ export function createFx(): Fx {
         if (keepOff && p.x > keepOff.left && p.x < keepOff.right && y + p.size > keepOff.top) {
           if (y - p.size * 0.7 < keepOff.bottom) y = keepOff.bottom + p.size * 0.7;
         }
-        g.translate(p.x, y);
-        g.scale(scale, scale);
+        // never over the edge of the board, the line below it included
+        const small = Math.max(13, Math.round(p.size * 0.6));
         g.font = `400 ${p.size}px ${FONT_DISPLAY}`;
+        if (p.wide === undefined) {
+          p.wide = g.measureText(p.text!).width + p.size * 0.3;
+          if (p.sub) {
+            g.font = `400 ${small}px ${FONT_DISPLAY}`;
+            p.wide = Math.max(p.wide, g.measureText(p.sub).width + small * 0.3);
+            g.font = `400 ${p.size}px ${FONT_DISPLAY}`;
+          }
+        }
+        g.translate(inside(p.x, p.wide * scale), y);
+        g.scale(scale, scale);
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        // never off the side of the screen
-        const half = g.measureText(p.text!).width / 2 + 6;
-        const shift = Math.max(half - p.x, Math.min(0, width - half - p.x));
         g.lineJoin = 'round';
         g.lineWidth = Math.max(4, p.size * 0.24);
         g.strokeStyle = '#2a1208';
-        g.strokeText(p.text!, shift, 0);
+        g.strokeText(p.text!, 0, 0);
         g.fillStyle = p.color;
-        g.fillText(p.text!, shift, 0);
+        g.fillText(p.text!, 0, 0);
         if (p.sub) {
-          const small = Math.max(13, Math.round(p.size * 0.6));
           const below = p.size * 0.55 + small * 0.6;
           g.font = `400 ${small}px ${FONT_DISPLAY}`;
-          const wide = g.measureText(p.sub).width / 2 + 6;
-          const at = Math.max(wide - p.x, Math.min(0, width - wide - p.x));
           g.lineWidth = Math.max(4, small * 0.26);
-          g.strokeText(p.sub, at, below);
+          g.strokeText(p.sub, 0, below);
           g.fillStyle = '#fff1d0';
-          g.fillText(p.sub, at, below);
+          g.fillText(p.sub, 0, below);
         }
         g.restore();
         break;
@@ -638,13 +652,16 @@ export function createFx(): Fx {
     },
     warm(colors, visual) {
       chores = colors.map((c) => () => void soft(c));
-      chores.push(() => {
+      const white = (tries: number): void => {
         if (!ctx) return;
+        // without its picture there is nothing to whiten yet: ask again next frame, for ten seconds at most
+        if (!sprite(`hammer/${visual}`) && tries < 600) return void chores.push(() => white(tries + 1));
         ctx.save();
         ctx.globalAlpha = 0;
         drawStageHammer(ctx, visual, { x: 0, y: 0, angle: 0, length: 40, squash: 1, electric: 0, alpha: 0, flash: 1 }, clock);
         ctx.restore();
-      });
+      };
+      chores.push(() => white(0));
     },
     star(at, size, color) {
       push({ kind: 'star', x: at.x, y: at.y, size, color, life: 0.11, angle: rnd(0, 1) });
@@ -720,16 +737,16 @@ export function createFx(): Fx {
       const wide = box.right - box.left;
       const each = Math.max(96, wide * 0.34);
       let n = 0;
-      // three rows of boulders, the lowest first; the last ones close the gap in the middle
-      for (let row = 0; row < 3; row++) {
-        const count = 5 - row;
+      // rows of boulders, the lowest first, until most of the floor is buried
+      for (let row = 0; row < 5; row++) {
+        const count = 5 - (row % 2);
         const order = Array.from({ length: count }, (_, i) => i).sort(() => Math.random() - 0.5);
         for (const i of order) {
           const size = each * rnd(0.95, 1.2);
           const mine = n++;
           push({
             kind: 'boulder', name: `dig/${mood}_fall${mine % 3}`, x: box.left + ((i + 0.5) / count) * wide + rnd(-8, 8), y: -size,
-            vy: rnd(500, 700), vx: rnd(-1.4, 1.4), angle: rnd(0, 6), size, life: 60, t: -(0.1 + mine * 0.06),
+            vy: rnd(500, 700), vx: rnd(-1.4, 1.4), angle: rnd(0, 6), size, life: 60, t: -(0.1 + mine * 0.038),
             floor: box.bottom - size * 0.34 - row * each * 0.62 + rnd(-6, 6), arrive: () => thud(mine),
           });
         }

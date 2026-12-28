@@ -197,6 +197,8 @@ export interface SaveState {
   chapters: ChapterSave;
   /** The later prizes of the level road, kept apart from `claimedLevels`. */
   roadExtra: RoadExtraSave;
+  /** When this game was begun over or loaded from a file (ms); missing in a first game. Of two tabs the newer game stands. */
+  born?: number;
 }
 
 export type RewardKind =
