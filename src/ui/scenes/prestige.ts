@@ -3,7 +3,7 @@
  * opens on the Great Geode, and out of its golden heart comes a star shard, down to the bench.
  */
 import { SHARD_BONUS, shardMult } from '../../game/balance';
-import { drawSprite, sprite } from '../../render/sprites';
+import { drawSprite, preloadSprites, sprite } from '../../render/sprites';
 import { formatNum } from '../../shared/theme';
 import { glow, rays, sparkle, spriteHtml } from '../art';
 import {
@@ -87,54 +87,131 @@ const frame = (): HTMLCanvasElement => baked('prestige-frame', PIC.w, PIC.h, (c)
   fadeFoot(c, PIC.w, PIC.h);
 });
 
-/** One wing of the wall: walnut boards with a brass edge and half a star, which is whole while the wall is shut. */
-const wing = (): HTMLCanvasElement => baked('prestige-wing', PIC.w / 2, PIC.h, (c) => {
-  const w = PIC.w / 2;
-  const boards = 5;
-  for (let i = 0; i < boards; i++) {
-    const g = c.createLinearGradient((i * w) / boards, 0, ((i + 1) * w) / boards, 0);
-    g.addColorStop(0, '#3A1D0E');
-    g.addColorStop(0.08, i % 2 ? '#8A5128' : '#7C4622');
-    g.addColorStop(0.9, i % 2 ? '#6B3A1C' : '#613317');
-    g.addColorStop(1, '#2A130C');
-    c.fillStyle = g;
-    c.fillRect((i * w) / boards, 0, w / boards + 1, PIC.h);
-  }
-  const brass = c.createLinearGradient(0, 0, 0, PIC.h);
-  brass.addColorStop(0, '#FFF0B4');
-  brass.addColorStop(0.3, '#F2B23A');
-  brass.addColorStop(1, '#8E5210');
-  c.fillStyle = '#2A130C';
-  c.fillRect(w - 20, 0, 20, PIC.h);
-  c.fillRect(0, PIC.h * 0.13, w, 30);
-  c.fillRect(0, PIC.h * 0.72, w, 30);
-  c.fillStyle = brass;
-  c.fillRect(w - 16, 0, 13, PIC.h);
-  c.fillRect(0, PIC.h * 0.13 + 4, w, 22);
-  c.fillRect(0, PIC.h * 0.72 + 4, w, 22);
-  c.beginPath();
-  for (let i = 0; i <= 8; i++) {
-    const a = Math.PI / 2 + (i / 8) * Math.PI;
-    const r = i % 2 ? 54 : i % 4 ? 100 : 158;
-    c.lineTo(w + Math.cos(a) * r, PIC.h * 0.44 - Math.sin(a) * r);
-  }
-  c.closePath();
-  c.lineJoin = 'round';
-  c.lineWidth = 16;
-  c.strokeStyle = '#2A130C';
-  c.stroke();
-  c.fill();
-  c.lineWidth = 3;
-  c.strokeStyle = '#FFF0B4';
-  c.stroke();
-  fadeFoot(c, w, PIC.h);
-});
+/**
+ * One wing of the wall: walnut boards under two riveted brass bars, and half of the star shard as its crest, whole while the
+ * wall is shut. `side`: -1 the left wing, 1 the right.
+ */
+const wing = (side: -1 | 1): HTMLCanvasElement => {
+  const wood = sprite('kit/wood');
+  const star = sprite('land/shard');
+  return baked(`prestige-wing${side}${wood ? 'w' : ''}${star ? 's' : ''}`, PIC.w / 2, PIC.h, (c) => {
+    const w = PIC.w / 2;
+    // painted as the left wing; the right one is its mirror, and only the light stays where it is
+    c.save();
+    if (side > 0) {
+      c.translate(w, 0);
+      c.scale(-1, 1);
+    }
+    c.fillStyle = '#6B3A1C';
+    c.fillRect(0, 0, w, PIC.h);
+    if (wood) {
+      c.save(); // the boards stand upright
+      c.rotate(-Math.PI / 2);
+      for (let y = 0; y < w; y += 192) for (let x = 0; x < PIC.h + 384; x += 384) c.drawImage(wood, x - PIC.h - (y ? 170 : 0), w - 192 - y, 384, 192);
+      c.restore();
+    }
+    // the meeting edge is a thick stile, the light comes from the upper left
+    const deep = c.createLinearGradient(0, 0, w, 0);
+    deep.addColorStop(0, 'rgba(24,9,2,0.62)');
+    deep.addColorStop(0.3, 'rgba(24,9,2,0.3)');
+    deep.addColorStop(0.82, 'rgba(24,9,2,0.24)');
+    deep.addColorStop(1, 'rgba(24,9,2,0.6)');
+    c.fillStyle = deep;
+    c.fillRect(0, 0, w, PIC.h);
+    c.restore();
+    const low = c.createLinearGradient(0, 0, 0, PIC.h);
+    low.addColorStop(0, 'rgba(255,214,150,0.16)');
+    low.addColorStop(0.4, 'rgba(255,214,150,0)');
+    low.addColorStop(1, 'rgba(24,9,2,0.5)');
+    c.fillStyle = low;
+    c.fillRect(0, 0, w, PIC.h);
+
+    /** A half-round brass bar: a dark lower lip, its shine a little above the middle, its shadow on the wood. */
+    const bar = (x: number, y: number, wide: number, high: number, upright: boolean): void => {
+      const g = upright ? c.createLinearGradient(x, 0, x + wide, 0) : c.createLinearGradient(0, y, 0, y + high);
+      for (const [at, ink] of [[0, '#7A4308'], [0.12, '#D9962A'], [0.3, '#FFE9A0'], [0.42, '#F6BC46'], [0.74, '#A8620C'], [1, '#4A2506']] as const) g.addColorStop(at, ink);
+      c.save();
+      c.shadowColor = 'rgba(20,8,2,0.75)';
+      c.shadowBlur = 14;
+      c.shadowOffsetY = 7;
+      c.fillStyle = g;
+      c.fillRect(x, y, wide, high);
+      c.restore();
+    };
+    const rivet = (x: number, y: number, r: number): void => {
+      c.fillStyle = 'rgba(42,19,6,0.65)';
+      c.beginPath();
+      c.arc(x + 1, y + 2.5, r + 1.5, 0, Math.PI * 2);
+      c.fill();
+      const g = c.createRadialGradient(x - r * 0.35, y - r * 0.45, 0.5, x, y, r);
+      g.addColorStop(0, '#FFFBE0');
+      g.addColorStop(0.35, '#F9C552');
+      g.addColorStop(1, '#7A4308');
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    };
+    for (const y of [PIC.h * 0.14, PIC.h * 0.7]) {
+      bar(-4, y, w + 8, 34, false);
+      for (let i = 0; i < 5; i++) rivet(side < 0 ? 66 + i * 66 : w - 66 - i * 66, y + 17, 7.5);
+    }
+    const stile = side < 0 ? w - 18 : 0;
+    bar(stile, -4, 18, PIC.h + 8, true);
+
+    // the crest: a round brass boss, the shard over it
+    const mid = side < 0 ? w : 0;
+    const cy = PIC.h * 0.44;
+    c.save();
+    c.shadowColor = 'rgba(20,8,2,0.8)';
+    c.shadowBlur = 22;
+    c.shadowOffsetY = 10;
+    const boss = c.createLinearGradient(0, cy - 122, 0, cy + 122);
+    boss.addColorStop(0, '#FFE9A0');
+    boss.addColorStop(0.4, '#D9962A');
+    boss.addColorStop(1, '#6B3A08');
+    c.fillStyle = boss;
+    c.beginPath();
+    c.arc(mid, cy, 122, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+    const felt = c.createRadialGradient(mid - 30, cy - 40, 10, mid, cy, 104);
+    felt.addColorStop(0, '#1C8E88');
+    felt.addColorStop(1, '#062E33');
+    c.fillStyle = felt;
+    c.beginPath();
+    c.arc(mid, cy, 104, 0, Math.PI * 2);
+    c.fill();
+    for (let i = 0; i < 12; i++) {
+      const a = ((i + 0.5) / 12) * Math.PI * 2;
+      rivet(mid + Math.cos(a) * 113, cy + Math.sin(a) * 113, 4.5);
+    }
+    if (star) c.drawImage(star, mid - 170, cy - 172, 340, 340);
+    // where the wings meet
+    c.fillStyle = 'rgba(30,12,3,0.85)';
+    c.fillRect(side < 0 ? w - 2 : 0, 0, 2, PIC.h);
+    fadeFoot(c, w, PIC.h);
+  });
+};
+
+const PICTURES = ['icon/coin', 'icon/shard', 'land/peak', 'land/shard', 'kit/wood'];
+
+/** Everything heavy is made before the wall is seen: called while the player still reads the sheet, and again by the show. */
+export function preparePrestige(): void {
+  void preloadSprites(...PICTURES).then(() => {
+    summit(sprite('land/peak'));
+    frame();
+    wing(-1);
+    wing(1);
+  });
+}
 
 const times = (v: number): string => (v < 1000 ? v.toFixed(1) : formatNum(v));
 const card = (cls: string, head: string, icons: string[], words: string): string =>
   `<section class="${cls}"><h3>${head}</h3><div aria-hidden="true">${icons.map((i) => `<i>${i}</i>`).join('')}</div><p>${words}</p></section>`;
 
 export function prestigeScene(shards: number, total: number, calm: boolean): BigScene {
+  preparePrestige();
   return {
     kicker: 'Starlight prestige',
     title: `+${formatNum(shards)} star shard${shards === 1 ? '' : 's'}`,
@@ -151,7 +228,7 @@ export function prestigeScene(shards: number, total: number, calm: boolean): Big
     hue: '#FFE9A6',
     strikeAt: LANDS,
     art: ['hammer/shop_', 'chest/hoard'],
-    warm: ['icon/coin', 'icon/shard', 'land/peak', 'land/shard'],
+    warm: PICTURES,
     sounds: [[RISES, 'introRise'], [LANDS, 'starLand']],
     paint(ctx, time, w, h, seconds) {
       const s = spotIn(w, h);
@@ -191,12 +268,8 @@ export function prestigeScene(shards: number, total: number, calm: boolean): Big
       if (open < 1) {
         const half = wide / 2;
         const gap = clamp01((age - RISES - 0.2) / 0.5);
-        ctx.drawImage(wing(), left - go, top, half, high);
-        ctx.save();
-        ctx.translate(left + wide + go, top);
-        ctx.scale(-1, 1);
-        ctx.drawImage(wing(), 0, 0, half, high);
-        ctx.restore();
+        ctx.drawImage(wing(-1), left - go, top, half, high);
+        ctx.drawImage(wing(1), left + half + go, top, half, high);
         // light in the crack, before it is an opening
         for (const side of open > 0 ? [-1, 1] : [0]) glow(ctx, s.x + side * go, at, high * (0.2 + 0.25 * gap), '#FFF0B4', 0.7 * gap * (1 - open));
       }

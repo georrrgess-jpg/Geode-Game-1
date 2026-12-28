@@ -22,6 +22,7 @@ import type { JourneyView } from './journey';
 import { fetchClouds } from './clouds';
 import { LANDS, paintLand } from './journeyArt';
 import { bar, button as act, stateLine } from './kit';
+import { preparePrestige } from './scenes/prestige';
 import './map.css';
 
 /** The Lagoon has no Titan of its own: the last one stands for them all there. */
@@ -586,6 +587,7 @@ export const prestigeSheet: SheetFactory = (ctx) => {
       ));
       const foot = ctx.page.foot;
       if (info.eligible) {
+        preparePrestige();
         const go = button('kb kb-claim pr-go', '<i></i><span>Hold to prestige</span>', 'prestige-go', (ev) => {
           // a keyboard has no hold: the key is the answer
           if (ev.detail === 0 && !engine.prestige()) ctx.denied(go);
