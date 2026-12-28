@@ -6,16 +6,13 @@ import { getTier } from '../data/catalog';
 import { setTrophies } from '../render/fxTrophy';
 import { spriteUrl } from '../render/sprites';
 import type { Engine } from '../shared/types';
-import { animate, button, el, type UiContext } from '../ui/dom';
+import { animate, el, type UiContext } from '../ui/dom';
 import { setStandColour } from '../ui/hammerStand';
-import { chestIcon, coinIcon, keyIcon } from '../ui/icons';
 import { RANK, urgent, type UrgentEntry } from '../ui/objective';
-import { rewardTile } from '../ui/text';
 import { voice } from '../ui/voice';
-import { rankPrize } from './data';
 import { RANK_NAMES } from './model';
 import type { TitanEntry, TitanRank } from './types';
-import { createTitanScreen, rankPips } from './ui';
+import { createTitanScreen } from './ui';
 import { lookOf } from './uiFight';
 
 /** Titans join the game with the second place. */
@@ -53,38 +50,6 @@ export const titansMet = (engine: Engine): boolean => met(engine);
 
 const met = (engine: Engine): boolean => engine.state().unlockedTier >= OPENS_AT;
 
-function prizeWords(tier: number, rank: TitanRank): string {
-  const p = rankPrize(tier, rank);
-  const parts = p.rewards.map((r) => {
-    if (r.kind === 'keys') return `${keyIcon()}${r.amount}`;
-    if (r.kind === 'chest') return `${chestIcon()}${r.amount}`;
-    const t = rewardTile(r, tier);
-    return `${t.icon}${t.short}`;
-  });
-  if (p.coinBonus) parts.push(`${coinIcon()}+${Math.round(p.coinBonus * 100)}%`);
-  if (p.trophy) parts.push('Trophy');
-  return parts.map((x) => `<span>${x}</span>`).join('');
-}
-
-/** What the Map says about the Titan of an open place; null while Titans are still to come. */
-export function titanLine(engine: Engine, tier: number): HTMLElement | null {
-  if (!met(engine)) return null;
-  const t = engine.titan.view().titans.find((x) => x.tier === tier);
-  if (!t || t.state === 'hidden') return null;
-  const box = el('div', `tt-map${t.trophy ? ' is-tamed' : ''}`, `
-    ${titanFace(tier, t.rank > 0)}
-    <span class="tt-map-words"><b>${t.def.name}</b>${rankPips(t.rank)}${
-      t.nextRank ? `<small class="tt-map-prize">${prizeWords(tier, t.nextRank)}</small>` : ''}</span>`, `titan-line-${tier}`);
-  if (t.fights) {
-    const fresh = t.fights === t.nextRank;
-    const go = button(`btn ${fresh ? 'btn-gold can-buy' : 'btn-slate'} tt-map-go`, fresh ? `Fight ${RANK_NAMES[t.fights]}` : 'Fight again', `titan-go-${tier}`, () => openTitan(tier));
-    box.append(go);
-  }
-  if (t.nextRank && t.cracksToWake > 0) {
-    box.append(el('small', 'tt-map-wait', `${t.rank ? RANK_NAMES[t.nextRank] : 'Wakes'} in ${t.cracksToWake} ${t.cracksToWake === 1 ? 'crack' : 'cracks'}`));
-  }
-  return box;
-}
 
 /** Redraw the Map's line when any of this changes. */
 export const titanSign = (engine: Engine): string => engine.state().titan.medals.join();

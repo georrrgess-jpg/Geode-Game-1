@@ -112,12 +112,6 @@ export function createStandArt(): { show(visual: HammerVisual): void; ahead(visu
   };
 }
 
-/** Its turntable and the stand are decoded. */
-export const standReady = (visual: HammerVisual): boolean => {
-  const sheet = sheetOf(visual);
-  return !!sheet && !!sprite(sheet.picture) && !!sprite(ROOM.stand);
-};
-
 export const roomReady = (): boolean => !!sprite(ROOM.room) && !!sprite(ROOM.stand) && !!sprite(ROOM.lamp);
 
 let band: string | null = null;
