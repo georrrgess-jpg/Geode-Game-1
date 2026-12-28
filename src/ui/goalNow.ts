@@ -22,7 +22,7 @@ export const FIRST_HOW: Record<FirstGoalId, string> = {
   crystals: 'Every geode may hide a new one',
   fortune: 'Tap the Fortune card above CRACK',
   rare: 'Look for a rock in another colour',
-  level: 'Every crack brings you XP',
+  level: 'Every crack fills your badge',
   pip: 'It lies on your Level Road',
   chest: 'Tap the chest beside the rock',
 };
@@ -45,6 +45,9 @@ export function goalNow(engine: Engine): GoalNow {
     // the lesson ends on this goal, so nothing takes its place until it is claimed
     const lesson = goals.find((g) => s.goals[g.slot]?.index === LESSON_GOAL) ?? goals.find((g) => g.done);
     if (lesson) return { first: null, goal: lesson };
+    // claimed, and the lesson still speaks of the green: a goal about that, not about rocks nobody has met yet
+    const green = goals.find((g) => g.def.type === 'perfect');
+    if (green) return { first: null, goal: green };
   }
   // it stays with one goal until that is done, unless another is well ahead of it
   const kept = goals.find((g) => s.goals[g.slot]?.index === shown.get(engine));

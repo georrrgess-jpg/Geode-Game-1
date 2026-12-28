@@ -5,14 +5,13 @@
  * stage has the height of the bars that are not. What has been shown is kept in the save (as tip
  * ids), so a reload hides nothing again. A save from before this has none of it and shows everything.
  */
-import { getTier, MAX_TIER } from '../data/catalog';
-import { DIG_UNLOCK_CRACKS } from '../dig/data';
+import { getCrystal, getTier, MAX_TIER } from '../data/catalog';
 import { TUTORIAL_DONE } from '../game/balance';
-import { NEW_GAME, SHOW_ALL } from '../game/firstGoals';
+import { LADDER, NEW_GAME, onBoard, SHOW_ALL } from '../game/firstGoals';
 import type { Engine, SoundSystem } from '../shared/types';
 import { animate, burst, centreIn } from '../ui/dom';
 import {
-  buddyIcon, chestIcon, cloverIcon, crystalsIcon, goalsIcon, hammersIcon, lanternIcon, mapIcon, skillsIcon,
+  buddyIcon, chestIcon, cloverIcon, crystalsIcon, giftIcon, goalsIcon, hammersIcon, keyIcon, lanternIcon, mapIcon, skillsIcon, trophyIcon,
 } from '../ui/icons';
 import { RANK, urgent, type UrgentEntry } from '../ui/objective';
 
@@ -23,16 +22,21 @@ export interface Staging {
   show(id: PieceId): boolean;
   /** The player chose to skip the lesson: hand over the whole game. */
   showAll(): void;
+  /** A piece has only just come: other explanations wait. */
+  settling(): boolean;
   reset(): void;
 }
 
-export type PieceId = 'goals' | 'crystals' | 'skills' | 'fortune' | 'buddy' | 'dig' | 'chest' | 'map' | 'vault';
+export type PieceId =
+  | 'goals' | 'map' | 'crystals' | 'fortune' | 'levels' | 'buddy' | 'chest' | 'gift' | 'skills' | 'vault' | 'hammers' | 'dig';
 
 interface Piece {
   id: PieceId;
   /** The nodes that slot in, the first one named by the announcement. */
   nodes: string;
   icon(): string;
+  /** Two words over the text; "New" without them. */
+  label?: string;
   text(): string;
   /** Where a tap on the announcement leads. */
   opens: string;
@@ -45,31 +49,49 @@ interface Piece {
 
 const MARK = NEW_GAME;
 const ALL = SHOW_ALL;
-const seenId = (id: PieceId): string => `v7-show-${id}`;
+/** The Vault and the hammers once came together under the Vault's name: what `v7-show-vault` stands for is both. */
+const seenId = (id: PieceId): string => `v7-show-${id === 'vault' ? 'keys' : id}`;
 
-/** Cracks and minutes at which pieces arrive. */
-const GOALS_AT = 6;
-const MAP_AT = 9;
-const CRYSTALS_AT = 18;
+/** The next place is named after this many upgrades, or this many rocks for whoever saves up. */
+const MAP_UPGRADES = 2;
+const MAP_AT = 18;
+const CRYSTAL_KINDS = 3;
+const RARES_SEEN = 2;
+/** The purse has met a few prices of Power by then. */
 const FORTUNE_AT = 25;
+const LEVELS_AT = 3;
+/** The chest comes for the tenth goal, or this late for somebody who has left Pip in his egg. */
 const CHEST_AT = 60;
-/** Two points to spend. */
-const SKILLS_LEVEL = 3;
-const VAULT_MINUTES = 5;
-/** Seconds of play between two arrivals, and how long the bar speaks of one. */
-const REST = 9;
-/** The same once the first two minutes are over: one new thing, then time to play with it. */
+const CHEST_LATE = 110;
+/** Place 2 brings these. Whoever is slow on the road there gets them on the way, so that no quarter of an hour is empty. */
+const GIFT_LATE = 130;
+const SKILL_POINTS = 2;
+const SKILLS_LATE = 108;
+const VAULT_ROCKS = 25;
+const VAULT_LATE = 165;
+/** Place 3: the first hammer can be bought, or nearly. */
+const HAMMER_GEMS = 90;
+const HAMMERS_LATE = 40;
+/** Five minutes at place 3. */
+const DIG_ROCKS = 85;
+
+/** Minutes a game has run, counted (as tips) up to where it calms down. */
 const CALM_AFTER = 2;
-const CALM_REST = 90;
+/** Seconds between two arrivals: at first, and once the first two minutes are over: one new thing, then time to play with it. */
+const REST = 30;
+const CALM_REST = 94;
+/** How long the bar speaks of one. */
 const NEWS_SECONDS = 6;
 /** While a piece lands the shell carries `data-arriving`, so that no card opens on top of it. */
 const LANDING_MS = 1500;
+/** Tips about menus leave a new piece this long to itself. */
+const FRESH = 25;
 
 export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSystem): Staging {
   const has = (id: string): boolean => engine.state().tips.includes(id);
   const minutes = (): number => {
     let n = 0;
-    while (n < VAULT_MINUTES && has(`v7-min-${n + 1}`)) n++;
+    while (n < CALM_AFTER && has(`v7-min-${n + 1}`)) n++;
     return n;
   };
 
@@ -79,28 +101,39 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
     return cost !== null && engine.state().coins >= cost;
   };
 
-  // In the order in which they come when several are due (docs/DESIGN_V8.md, "Progression spine").
+  const place = (): number => engine.state().unlockedTier;
+  const rocksAt = (tier: number): number => engine.state().tierCracks[tier - 1] ?? 0;
+  const finds = (): Array<[string, number]> => Object.entries(engine.state().discovered).filter(([, n]) => n > 0);
+  const raresSeen = (): number => finds().reduce((n, [id, k]) => n + (getCrystal(id).rarity === 'COMMON' ? 0 : k), 0);
+  const nextPlace = (): ReturnType<typeof getTier> => getTier(Math.min(MAX_TIER, place() + 1));
+
+  // The ladder: in the order in which they come when several are due (docs/DESIGN_V8.md, "Progression spine").
   const pieces: Piece[] = [
     {
       id: 'goals', nodes: '.topbar .objective, .nav-goals', icon: goalsIcon, text: () => 'Goals pay coins and gems', opens: 'nav-goals',
-      due: () => engine.state().totalCracks >= GOALS_AT,
+      due: () => engine.state().totalCracks >= 1,
       // the goal bar is its own announcement
       quiet: () => true,
     },
     {
-      id: 'map', nodes: '.nav-map, .banner', icon: mapIcon, opens: 'nav-map',
-      text: () => `Next stop: ${getTier(Math.min(MAX_TIER, engine.state().unlockedTier + 1)).place}`,
-      due: () => engine.state().totalCracks >= MAP_AT,
-      now: () => engine.state().unlockedTier > 1 || canTravel(),
+      id: 'map', nodes: '.nav-map, .banner, .topbar .next-strip', icon: mapIcon, opens: 'nav-map', label: 'Next place',
+      text: () => `${nextPlace().place}: ${nextPlace().crystalIds.length} new crystals`,
+      due: () => engine.state().hammerLevel + engine.state().luckLevel - 2 >= MAP_UPGRADES || engine.state().totalCracks >= MAP_AT,
+      now: () => place() > 1 || canTravel(),
       quiet: canTravel,
     },
     {
       id: 'crystals', nodes: '.nav-shelf', icon: crystalsIcon, text: () => 'See the crystals you found', opens: 'shelf-btn',
-      due: () => engine.state().totalCracks >= CRYSTALS_AT,
+      due: () => finds().length >= CRYSTAL_KINDS,
     },
     {
-      id: 'fortune', nodes: '.up-luck', icon: cloverIcon, text: () => 'Fortune finds rarer geodes', opens: 'upgrade-info-luck',
-      due: () => engine.state().totalCracks >= FORTUNE_AT, now: () => engine.state().luckLevel > 1,
+      id: 'fortune', nodes: '.up-luck', icon: cloverIcon, text: () => 'Fortune finds more Rare rocks', opens: 'upgrade-info-luck',
+      due: () => raresSeen() >= RARES_SEEN && engine.state().totalCracks >= FORTUNE_AT, now: () => engine.state().luckLevel > 1,
+    },
+    {
+      // the badge has been there all along: now it says what it is for, and opens its road once by itself
+      id: 'levels', nodes: '.artisan', icon: trophyIcon, text: () => 'Every level brings a prize', opens: 'artisan',
+      due: () => engine.state().artisanLevel >= LEVELS_AT, quiet: () => true,
     },
     {
       id: 'buddy', nodes: '.up-chisel', icon: buddyIcon, text: () => 'More Buddy, more chips', opens: 'upgrade-info-chisel',
@@ -109,19 +142,34 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
     },
     {
       id: 'chest', nodes: '.chest-btn', icon: chestIcon, text: () => `A chest every ${engine.chest().need} cracks`, opens: 'chest-btn',
-      due: () => engine.state().totalCracks >= CHEST_AT,
+      due: () => {
+        const { totalCracks, chestsReady, buddies } = engine.state();
+        return chestsReady > 0 && totalCracks >= (buddies.lead ? CHEST_AT : CHEST_LATE);
+      },
+    },
+    {
+      id: 'gift', nodes: '.nav-goals', icon: giftIcon, text: () => 'A gift for you, every day', opens: 'nav-goals',
+      due: () => engine.daily().claimable && (place() > 1 || engine.state().totalCracks >= GIFT_LATE),
+      // the gift itself opens a moment later
+      quiet: () => true,
     },
     {
       id: 'skills', nodes: '.nav-skills', icon: skillsIcon, text: () => 'Skills: spend your first points', opens: 'nav-skills',
-      due: () => engine.state().artisanLevel >= SKILLS_LEVEL,
+      due: () => engine.skills().points >= SKILL_POINTS && (place() > 1 || engine.state().totalCracks >= SKILLS_LATE),
     },
     {
-      id: 'dig', nodes: '.dg-entry', icon: lanternIcon, text: () => 'The Deep Dig is open', opens: 'dig-btn',
-      due: () => engine.state().totalCracks >= DIG_UNLOCK_CRACKS,
+      id: 'vault', nodes: '.vault-btn', icon: keyIcon, text: () => 'Keys win you hammer skins', opens: 'vault-btn',
+      due: () => place() > 2 || rocksAt(2) >= VAULT_ROCKS || (engine.state().vault.keys > 0 && engine.state().totalCracks >= VAULT_LATE), now: () => has('vault-intro'),
     },
     {
-      id: 'vault', nodes: '.vault-btn, .nav-shop', icon: hammersIcon, text: () => 'New hammers and hammer skins', opens: 'vault-btn',
-      due: () => minutes() >= VAULT_MINUTES && engine.state().unlockedTier > 1, now: () => has('vault-intro'),
+      id: 'hammers', nodes: '.nav-shop, .gem-pill', icon: hammersIcon, text: () => 'Gems buy new hammers', opens: 'shop-btn',
+      due: () => place() > 3 || (place() > 2 && (engine.state().gems >= HAMMER_GEMS || rocksAt(3) >= HAMMERS_LATE)),
+      now: () => engine.state().ownedHammers.length > 1,
+    },
+    {
+      id: 'dig', nodes: '.dg-entry', icon: lanternIcon, text: () => 'A lantern! The Deep Dig is open', opens: 'dig-btn',
+      due: () => engine.state().dig.lanterns > 0 && (place() > 3 || (place() > 2 && rocksAt(3) >= DIG_ROCKS)),
+      now: () => engine.state().dig.runs > 0 || engine.state().dig.run !== null,
     },
   ];
 
@@ -129,9 +177,10 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
   let since = Infinity; // seconds of play since the last arrival
   let playing = 0; // seconds of the minute now running
   let news: { piece: Piece; left: number } | null = null;
+  let openRoad = false; // the badge is about to open its road by itself
   let landing = 0; // timer of the piece now landing
 
-  const isShown = (p: Piece): boolean => has(seenId(p.id)) || has(ALL);
+  const isShown = (p: Piece): boolean => onBoard(engine.state(), p.id);
 
   const paint = (): void => {
     root.classList.toggle('is-staged', staged);
@@ -141,11 +190,15 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
   const begin = (): void => {
     const s = engine.state();
     // a save with nothing in it yet starts the new way; any other keeps what it had
-    if (!s.tips.length && s.tutorial === 0 && s.totalCracks === 0 && s.lifetimeCoins === 0 && s.artisanLevel === 1) engine.markTip(MARK);
+    if (!s.tips.length && s.tutorial === 0 && s.totalCracks === 0 && s.lifetimeCoins === 0 && s.artisanLevel === 1) {
+      engine.markTip(MARK);
+      engine.markTip(LADDER);
+    }
     staged = has(MARK) && pieces.some((p) => !isShown(p));
     since = Infinity;
     playing = 0;
     news = null;
+    openRoad = false;
     paint();
   };
 
@@ -182,13 +235,14 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
     arrive(p);
     since = 0;
     news = p.quiet?.() ? null : { piece: p, left: NEWS_SECONDS };
+    openRoad = p.id === 'levels';
   };
 
   urgent((): UrgentEntry | null => {
     if (!news) return null;
     const { piece } = news;
     return {
-      id: `new-${piece.id}`, rank: RANK.news, icon: () => piece.icon(), label: 'New', text: piece.text(),
+      id: `new-${piece.id}`, rank: RANK.news, icon: () => piece.icon(), label: piece.label ?? 'New', text: piece.text(),
       go: () => {
         news = null;
         root.querySelector<HTMLElement>(`[data-testid="${piece.opens}"]`)?.click();
@@ -201,19 +255,24 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
   return {
     update(dt, inPlay, free) {
       if (news && (news.left -= dt) <= 0) news = null;
-      // no time counts and nothing arrives behind a menu
-      if (!inPlay || !staged || engine.state().tutorial < TUTORIAL_DONE) return;
+      if (!staged) return;
+      // the clock of the game runs in the lesson and behind menus too: the player lives through it all the same
       since += dt;
-      playing += dt;
       const n = minutes();
-      if (playing >= 60 && n < VAULT_MINUTES) {
+      if (n < CALM_AFTER && (playing += dt) >= 60) {
         playing -= 60;
         engine.markTip(`v7-min-${n + 1}`);
       }
+      // nothing arrives behind a menu or in the lesson
+      if (!inPlay || engine.state().tutorial < TUTORIAL_DONE) return;
+      if (openRoad && free && since * 1000 > LANDING_MS + 500) {
+        openRoad = false;
+        if (engine.levelRoad().claimable.length > 0) root.querySelector<HTMLElement>('[data-testid="artisan"]')?.click();
+        return;
+      }
       // the last arrival has been read first, and later on nothing hurries any more
       const calm = minutes() >= CALM_AFTER;
-      const read = since >= (calm ? CALM_REST : NEWS_SECONDS);
-      const hurry = read && pieces.find((p) => !isShown(p) && p.now?.());
+      const hurry = since >= (calm ? CALM_REST : NEWS_SECONDS) && pieces.find((p) => !isShown(p) && p.now?.());
       if (hurry) return reveal(hurry);
       if (!free || since < (calm ? CALM_REST : REST)) return;
       const next = pieces.find((p) => !isShown(p) && p.due());
@@ -236,6 +295,7 @@ export function createStaging(root: HTMLElement, engine: Engine, sound: SoundSys
       news = null;
       paint();
     },
+    settling: () => staged && since < FRESH,
     reset: begin,
   };
 }
