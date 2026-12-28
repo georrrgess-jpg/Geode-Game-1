@@ -36,8 +36,32 @@ const CREST = ['crest1', 'crest2', 'crest3', 'crest4'] as const;
 const CREST_ON = ['crest1On', 'crest2On', 'crest3On', 'crest4On'] as const;
 const CHUNKS = ['chunk1', 'chunk2', 'chunk3', 'chunk4', 'chunk5', 'chunk6', 'chunk7', 'chunk8'] as const;
 
+/** An icicle of the King's hangs in the air until this long before it lands. */
+const SHOOT = 0.26;
+/** Where the two hang, by their upper ends, and how large. */
+const ICE_X = [-38, -30] as const;
+const ICE_Y = [-80, -102] as const;
+const ICE_SMALL = 0.8;
+/** Where icicle `n` of a pair is: x, y of its upper end, turn, scale. It grows, turns its tip to the player, then shoots. */
+export function icicleAt(m: MoveView, n: number, out: { x: number; y: number; turn: number; scale: number }): void {
+  const turnOf = m.move.rally?.[0] ?? 0;
+  const mine = n === turnOf;
+  // the second one was there all along
+  const grown = turnOf > 0 ? 1 : Math.min(1, (m.move.windup - m.left) / 0.3);
+  const k = mine ? Math.min(1, Math.max(0, 1 - m.left / SHOOT)) ** 2 : 0;
+  const aim = mine ? Math.min(1, Math.max(0, (m.p - 0.25) / 0.3)) : 0;
+  const x = ICE_X[n]!;
+  const y = ICE_Y[n]!;
+  out.x = x + (-6 - x) * k;
+  out.y = y + (-50 - y) * k;
+  out.turn = -24 * aim * (1 - k);
+  out.scale = (ICE_SMALL + 0.6 * k) * (1 - (1 - grown) ** 2);
+}
+/** Its middle: there the ring lies, and there the hammer meets it. */
+export const ICICLE_MID = 13;
+
 /** `late`: seconds after a tap at which the hammer lands; only then does he feel it. */
-export function createActor(rig: Rig, late = 0): Actor {
+export function createActor(rig: Rig, late = 0, calm = () => false): Actor {
   let act: DuelView['act'] | null = null;
   let id = 0;
   let seen = 0;
@@ -51,6 +75,8 @@ export function createActor(rig: Rig, late = 0): Actor {
   let fellSide = 1;
   let outAt = -1; // since when his breath is out
   const dial = { x: 0, y: 0 };
+  const ice = { x: 0, y: 0, turn: 0, scale: 1 };
+  let hangs = 0; // the first of a pair (its id) while the second still hangs there
   const paw = { x: 0, y: 0, front: false };
   // his breath mouth is a duck bill anywhere else
   const gape: Mouth = rig.body.id === 'magma' || rig.body.id === 'frost' ? 'roar' : 'o';
@@ -62,8 +88,23 @@ export function createActor(rig: Rig, late = 0): Actor {
     if (homeAt >= 0 && u < 1) {
       rig.prop(named(home, v.time), homeX * (1 + u * 5), -14 - u * 40, v.time * 700, 1.5 - 1.05 * u, 1 - Math.max(0, u - 0.7) / 0.3);
     }
+    if (m && m.id !== hangs) hangs = m.move.prop === 'icicle' && m.move.rally?.[0] === 0 ? m.id : 0;
+    if (v.act !== 'string') hangs = 0;
+    if (hangs && (!m || m.answered)) rig.prop('icicle', ICE_X[1], ICE_Y[1], 0, ICE_SMALL, 1);
     if (!m || !m.move.prop || m.move.verb !== 'parry' || m.answered) return;
     const { prop, limb } = m.move;
+    if (prop === 'icicle') {
+      flying = 'icicleBroken';
+      homeX = -5;
+      const [first, of] = m.move.rally ?? [0, 1];
+      for (let n = of - 1; n >= first; n--) {
+        icicleAt(m, n, ice);
+        // it trembles before it goes
+        const shake = !calm() && n === first && m.left > SHOOT && m.left < 0.55 ? Math.sin(v.time * 60) * 2.5 : 0;
+        rig.prop(prop, ice.x, ice.y, ice.turn + shake, ice.scale, 1);
+      }
+      return;
+    }
     const side = limb === 'L' ? -1 : limb === 'R' ? 1 : m.id % 2 ? -1 : 1;
     flying = prop;
     homeX = side * 4;
@@ -106,6 +147,7 @@ export function createActor(rig: Rig, late = 0): Actor {
     const toWind = Math.max(200, (move.windup - (move.sign === 'delay' ? STALL + STALL_LEFT : 0)) * 1000 * 0.86 - STILL * slow);
     // Out of the way in time: the floor is hit all the same.
     if (m.answered && move.verb !== 'dodge') {
+      if (move.rally && move.prop === 'icicle' && !move.rally[0]) return; // his sceptre stays up for the second
       rig.pose('idleA', move.verb === 'hold' ? 400 : 220, move.verb === 'hold' ? 'inOut' : 'out');
       if (move.verb === 'hold') {
         rig.mouth('shut');
@@ -149,6 +191,8 @@ export function createActor(rig: Rig, late = 0): Actor {
     if (thrown) return;
     thrown = true;
     rig.mouth('roar');
+    if (move.prop === 'icicle' && move.rally?.[0] === 0) return;
+    if (move.prop === 'icicle') { rig.pose('idleA', 200, 'in'); return; } // the sceptre comes down, and it goes
     if (move.pose === 'breath') return; // a coal comes out of his belly: he stays as he is
     const hit = move.limb === 'L' ? 'hitL' : move.limb === 'R' ? 'hitR' : move.pose === 'windL' ? 'hitL' : move.pose === 'windR' ? 'hitR' : 'both';
     rig.pose(hit, 120, 'in');
@@ -190,6 +234,7 @@ export function createActor(rig: Rig, late = 0): Actor {
         case 'string': {
           const m = v.move;
           if (!m) {
+            if (hangs) break;
             const t = v.tell;
             rig.pose(t === '<' || t === 'L' ? 'windL' : t === '>' || t === 'R' ? 'windR' : t === 'B' ? 'both' : t === 'H' ? 'breath' : 'idleA', t ? 160 : 240);
             rig.eyes(t ? 'open' : 'angry');
