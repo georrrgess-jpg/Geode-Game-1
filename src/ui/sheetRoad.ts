@@ -569,7 +569,9 @@ export function createLevels(ctx: SheetContext): JourneyView {
     if (card && Math.abs(card.at - top) > 60) hush();
   };
   /** Where you stand in the window: low, so what is ahead shows, but over what floats at the foot. */
-  const stand = (): number => Math.min(high * 0.7, high - 198);
+  const stand = (): number => Math.min(high * 0.7, high - 150 - under());
+  /** So far above the lower edge a stop's words come clear of the buttons there; on a narrow road they take two lines. */
+  const under = (): number => (wide < 350 ? 38 : 30);
   const railHigh = (): number => high - 24;
 
   const meSpot = (): Spot => {
@@ -590,7 +592,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     setClass(foot, 'is-dim', !collectAll.hidden);
     toBig.hidden = lost || !bigLevel || (yOf(bigLevel) > top + 60 && yOf(bigLevel) < top + high);
     // words do not shine through what floats at the foot; they are back as soon as the stop comes clear of it
-    const clear = collectAll.hidden && toMe.hidden && toBig.hidden ? Infinity : top + high - 44;
+    const clear = collectAll.hidden && toMe.hidden && toBig.hidden ? Infinity : top + high - under();
     for (const [l, row] of rows) row.node.toggleAttribute('data-under', yOf(l) > clear);
   };
 

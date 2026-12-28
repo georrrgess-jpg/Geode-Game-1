@@ -159,10 +159,10 @@
 .jl-rail-name[hidden] { display: none; }
 
 /* ---------------------------------------------------------------- floating at the foot, only when of use */
-.jl-foot { position: absolute; z-index: 3; left: 10px; right: 46px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; pointer-events: none; }
+.jl-foot { position: absolute; z-index: 3; left: 10px; right: 46px; bottom: calc(4px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; pointer-events: none; }
 .jl-foot > * { position: relative; pointer-events: auto; }
 /* what lies under the button steps back */
-.jl-foot::before { content: ''; position: absolute; left: -10px; right: -46px; bottom: calc(-10px - env(safe-area-inset-bottom, 0px)); height: 74px; background: linear-gradient(0deg, rgba(42, 21, 10, 0.88) 35%, rgba(42, 21, 10, 0)); opacity: 0; transition: opacity 0.2s; }
+.jl-foot::before { content: ''; position: absolute; left: -10px; right: -46px; bottom: calc(-4px - env(safe-area-inset-bottom, 0px)); height: 74px; background: linear-gradient(0deg, rgba(42, 21, 10, 0.88) 35%, rgba(42, 21, 10, 0)); opacity: 0; transition: opacity 0.2s; }
 .jl-foot.is-dim::before { opacity: 1; }
 .jl-foot > [hidden] { display: none !important; }
 #hud .jl-chip { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 1px; border-radius: 22px; background: linear-gradient(180deg, #6a381c, #43200f); box-shadow: 0 0 0 1.5px var(--line), 0 0 0 3px #d79a3a, 0 5px 9px rgba(20, 8, 2, 0.5); color: var(--cream); font-family: var(--display); font-size: var(--t13); white-space: nowrap; }
