@@ -852,6 +852,7 @@ export function createEngine(deps: EngineDeps): Engine {
       grant(all ? [...rewards, { kind: 'skin', amount: 1, skin: TITAN_FIST }] : rewards, 'titan', (paid) =>
         ({ type: 'titan-result', tier, rank, won, medal, newMedal, score, rewards: paid }));
       if (newMedal && medal === 3) lay({ kind: 'place', from: `titan-${tier}` });
+      if (newMedal) layFeats();
       payPlace(tier);
       save();
     }),
@@ -918,8 +919,9 @@ export function createEngine(deps: EngineDeps): Engine {
     save,
   });
 
-  // A Deep Dig boss pays vault keys.
+  // A Deep Dig boss pays vault keys, and a deep floor lays the egg of a feat.
   dig.on((e) => {
+    layFeats();
     if (e.type !== 'boss-down') return;
     const keys = vault.boss(e.floor);
     if (state.dig.run) state.dig.run.bossKeys = keys;
@@ -1474,7 +1476,10 @@ export function createEngine(deps: EngineDeps): Engine {
     emit({ type: 'split', result });
     rules.opened();
     if (radiant) emit({ type: 'radiant', crystalId: crystal.id, isNew: isNewRadiant, coins: value });
-    if (isNewRadiant) payRadiantRows();
+    if (isNewRadiant) {
+      payRadiantRows();
+      layFeats();
+    }
 
     // 6. offer or pay
     if (B.offersRecut(rarity) && !radiant && !fever && !feverActive && !inTutorial()) {
@@ -1630,14 +1635,20 @@ export function createEngine(deps: EngineDeps): Engine {
     ], 'level', (rewards) => ({ type: 'level-reward', level: B.ARTISAN_MAX + state.masteryStars, rewards }));
   }
 
-  /** What an older save has earned already, and what this version has built since. Once after every load. */
-  function catchUp(): void {
-    const { buddies, roadExtra } = state;
-    const known = queue.length;
+  /** The egg of a named feat lies in the nest the moment the feat is done. */
+  function layFeats(): void {
     for (const feat of Object.keys(FEATS) as FeatId[]) {
-      const egg = featProgress(state, feat).done ? layFeatEgg(buddies, feat, eggs) : null;
+      if (state.buddies.feats.includes(feat) || !featProgress(state, feat).done) continue;
+      const egg = layFeatEgg(state.buddies, feat, eggs);
       if (egg) emit({ type: 'egg-laid', egg });
     }
+  }
+
+  /** What an older save has earned already, and what this version has built since. Once after every load. */
+  function catchUp(): void {
+    const { roadExtra } = state;
+    const known = queue.length;
+    layFeats();
     oldShelves();
     for (const tier of TIERS) payPlace(tier.tier, true);
     for (const stop of stopsLate(roadExtra)) {
