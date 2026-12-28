@@ -8,6 +8,8 @@
 .se-row + .se-row { box-shadow: 0 -1px 0 rgba(255, 224, 170, 0.2); }
 #hud .se-icon { display: grid; flex: none; place-items: center; width: 48px; height: 48px; }
 .se-icon > * { width: 36px; height: 36px; object-fit: contain; }
+#hud .se-row:has(> .se-hush) { position: relative; height: 72px; padding-bottom: 16px; }
+.se-hush { position: absolute; left: 58px; bottom: 6px; font-size: var(--t13); font-weight: 800; line-height: 1.2; white-space: nowrap; color: rgba(255, 244, 220, 0.85); pointer-events: none; }
 .se-label { flex: 1; min-width: 0; font-family: var(--display); font-size: var(--t16); line-height: 1.1; }
 .se-label:has(+ .se-range) { flex: 0 0 62px; }
 .se-to { flex: none; width: 24px; height: 24px; margin-right: 6px; }
