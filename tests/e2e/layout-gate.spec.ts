@@ -14,6 +14,7 @@ import { mkdirSync } from 'node:fs';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { SaveState } from '../../src/shared/types';
+import { raise, REWARDS } from './fit';
 
 const CORE = [[320, 568], [390, 745], [844, 390]] as const;
 const ALL = [...CORE, [375, 667], [390, 844], [430, 932], [1280, 800]] as const;
@@ -521,19 +522,7 @@ for (const [width, height] of SIZES) {
   });
 }
 
-// Every reward, with the longest words it can carry, at every size: the way out is always in sight.
-const REWARDS = [
-  'tier', 'hammer', 'evolve', 'era', 'crystal', 'shelf-complete', 'shelf-claim', 'prestige', 'level10', 'level20', 'level30', 'buddy',
-  'hammer-mastery', 'crystal-star', 'mastery-star', 'hatch', 'forge', 'chapter', 'level15', 'level60', 'chapter3', 'place-star', 'granted', 'many', 'daily',
-] as const;
-
-/** The hooks of the reward frame (celebrate.ts, hud.ts). */
-interface RewardHooks {
-  forceReveal(kind: string, o: { longest?: boolean; level?: number }): void;
-  forceGranted(title: string, rewards: unknown[]): void;
-  forceDaily(): void;
-}
-
+// Every reward, with the longest words it can carry (fit.ts), at every size: the way out is always in sight.
 async function bench(page: import('@playwright/test').Page, width: number, height: number, more: object = {}): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.addInitScript(([key, value]) => {
@@ -545,21 +534,6 @@ async function bench(page: import('@playwright/test').Page, width: number, heigh
   await page.waitForFunction(() => 'forceReveal' in (window.__GEODE_DEBUG__ ?? {}));
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForTimeout(700);
-}
-
-/** Runs in the page: puts one reward up, over whatever was there. */
-function raise(kind: string): void {
-  const g = window.__GEODE_DEBUG__ as unknown as RewardHooks;
-  document.querySelector<HTMLElement>('[data-testid="daily-close"]')?.click();
-  const level = /^level(\d+)$/.exec(kind);
-  const hammers = ['magnet', 'guard', 'prism'].map((hammer) => ({ kind: 'hammer', amount: 1, hammer }));
-  if (kind === 'daily') g.forceDaily();
-  else if (kind === 'granted') g.forceGranted('Level 30 reward', [hammers[2], { kind: 'chest', amount: 2 }, { kind: 'coins', amount: 123_456_789 }]);
-  else if (kind === 'many') {
-    const all = ['coins', 'gems', 'power', 'fortune', 'buddy', 'boost', 'chest', 'fever', 'keys'].map((k) => ({ kind: k, amount: 12 }));
-    g.forceGranted('28 level rewards', [...all, ...hammers]);
-  } else if (kind === 'chapter3') g.forceReveal('chapter', { longest: true, level: 3 });
-  else g.forceReveal(level ? 'level' : kind, { longest: true, level: level ? Number(level[1]) : undefined });
 }
 
 /** Runs in the page: what of the reward now on screen is out of the shell, on top of something else, or too small. */

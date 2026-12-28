@@ -1,0 +1,183 @@
+/**
+ * Nothing overlaps, nothing is cut: looked at in motion, because resting screens never showed it.
+ *
+ *   npx playwright test overlap                 two phones
+ *   LAYOUT_FULL=1 npx playwright test overlap   every size, and the longer evening
+ *   FIT_ONLY=vault,hatch                        only screens and rewards whose name starts like this
+ *   FIT_SHOTS=dir                               also saves a picture for every fault
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { BUDDIES } from '../../src/buddy/roster';
+import { ALL_SIZES, boot, FULL, player, raise, REWARDS, SCREENS, SOME_SIZES, tap, walk } from './fit';
+
+const SIZES = FULL ? ALL_SIZES : SOME_SIZES;
+const ONLY = process.env.FIT_ONLY?.split(',');
+const SHOTS = process.env.FIT_SHOTS;
+const wanted = (name: string): boolean => !ONLY || ONLY.some((o) => name.startsWith(o));
+
+test.use({ deviceScaleFactor: 1, screenshot: 'off', trace: 'off' });
+
+/** Lets time pass in slices of 60 ms and notes what is cut in each. */
+async function step(page: Page, ms: number, slice = 60): Promise<string[]> {
+  return page.evaluate(async ([ms, slice]) => {
+    const seen = new Map<string, number>();
+    let t = 0;
+    await window.__clock.run(ms!, () => {
+      t += slice!;
+      const all = window.__eyes.cuts();
+      if (Math.round(t / slice!) % 4 === 0) all.push(...window.__eyes.edges());
+      for (const c of all) {
+        // the same thing a pixel further on is the same fault
+        const key = c.replace(/cut \d+ px/, 'cut').replace(/ \(\d+ %\)/, '');
+        if (!seen.has(key)) seen.set(key, t);
+      }
+    }, 1, slice!);
+    return [...seen].map(([c, at]) => `${c} (from ${at} ms)`);
+  }, [ms, slice]);
+}
+
+async function picture(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
+
+for (const [width, height] of SIZES) {
+  test(`no screen cuts what moves on it at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(400_000);
+    const found: string[] = [];
+    await boot(page, { width, height, save: player('late') });
+    for (const s of SCREENS) {
+      if (!wanted(s.name)) continue;
+      const cut = new Set<string>();
+      const missed = await walk(page, s.open, async () => { (await step(page, 720)).forEach((c) => cut.add(c)); });
+      if (missed.length) found.push(`${s.name}: no way in over ${missed.join(', ')}`);
+      if (cut.size) await picture(page, `${width}-${s.name}`);
+      cut.forEach((c) => found.push(`${s.name}: ${c}`));
+      await walk(page, s.close, () => page.evaluate(() => window.__clock.run(400)));
+    }
+    expect(found).toEqual([]);
+  });
+}
+
+const pass = (page: Page, ms: number): Promise<void> => page.evaluate((t) => window.__clock.run(t), ms);
+type Say = (name: string, ms: number) => Promise<void>;
+/** Steps through what is up now and writes its faults down under a name. */
+const watcher = (page: Page, width: number, found: string[]): Say => async (name, ms) => {
+  const cut = await step(page, ms);
+  if (cut.length) await picture(page, `${width}-${name.replace(/\W+/g, '-')}`);
+  found.push(...cut.map((c) => `${name}: ${c}`));
+};
+
+for (const [width, height] of SIZES) {
+  test(`no reward cuts what moves in it at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(400_000);
+    const found: string[] = [];
+    const look = watcher(page, width, found);
+    await boot(page, { width, height, save: player('late') });
+    for (const kind of REWARDS) {
+      if (!wanted(kind)) continue;
+      await page.evaluate(raise, kind);
+      await look(kind, 2600);
+      await tap(page, 'reveal-continue');
+      await tap(page, 'daily-close');
+      await look(`${kind} leaving`, 360);
+    }
+    // the chest is opened by hand
+    if (wanted('chest')) {
+      await page.evaluate(() => window.__GEODE_DEBUG__!.forceChest());
+      await pass(page, 200);
+      await tap(page, 'chest-btn');
+      await look('chest', 1200);
+      await tap(page, 'chest-modal');
+      await look('chest opening', 4200);
+      await tap(page, 'chest-claim');
+      await look('chest leaving', 400);
+    }
+    expect(found).toEqual([]);
+  });
+
+  test(`no opening and no hatching cuts what moves in it at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(500_000);
+    const found: string[] = [];
+    const look = watcher(page, width, found);
+    await boot(page, { width, height, save: player('mid') });
+    if (wanted('vault')) {
+      await page.evaluate(() => window.__GEODE_DEBUG__!.grant('keys', 60));
+      await tap(page, 'vault-btn');
+      await pass(page, 600);
+      for (const rarity of ['COMMON', 'RARE', 'EPIC', 'LEGENDARY', 'CELESTIAL', 'PRIMORDIAL'] as const) {
+        const name = `vault ${rarity.toLowerCase()}`;
+        await page.evaluate((r) => window.__GEODE_DEBUG__!.forceRarity6(r), rarity);
+        await tap(page, 'vault-open-1');
+        await look(name, { COMMON: 4000, RARE: 4500, EPIC: 6000, LEGENDARY: 8000, CELESTIAL: 10_500, PRIMORDIAL: 16_000 }[rarity]);
+        if (!await tap(page, 'vault-done')) found.push(`${name}: it never ended`);
+        await look(`${name} leaving`, 500);
+      }
+      await tap(page, 'vault-open-10');
+      await look('vault ten', 20_000);
+      await tap(page, 'vault-see-all');
+      await look('vault ten, all of them', 1500);
+      if (!await tap(page, 'vault-done')) found.push('vault ten: it never ended');
+      await pass(page, 500);
+      await tap(page, 'vault-close');
+      await pass(page, 400);
+    }
+    for (const b of BUDDIES) {
+      if (!wanted(`hatch ${b.id}`)) continue;
+      await page.evaluate((id) => window.__GEODE_DEBUG__!.hatch(id), b.id);
+      await look(`hatch ${b.id}`, 9000);
+      if (!await tap(page, 'reveal-continue')) found.push(`hatch ${b.id}: it never ended`);
+      await pass(page, 500);
+    }
+    expect(found).toEqual([]);
+  });
+
+  test(`no journey, fight or dig cuts what moves in it at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(400_000);
+    const found: string[] = [];
+    const look = watcher(page, width, found);
+    await boot(page, { width, height, save: player('late') });
+    for (const place of wanted('travel') ? [2, 5, 9] : []) {
+      await page.evaluate((n) => window.__GEODE_DEBUG__!.setPlace(n), place);
+      await look(`travel to ${place}`, 2400);
+      // what the new place brings
+      await look(`arrived at ${place}`, 3000);
+      await tap(page, 'reveal-continue');
+      await pass(page, 400);
+    }
+    for (const tier of wanted('titan') ? [1, 2, 3, 4, 5, 6, 7, 8] : []) {
+      await page.evaluate((t) => window.__GEODE_DEBUG__!.openTitan(t), tier);
+      await look(`titan ${tier} card`, 600);
+      await tap(page, 'titan-start');
+      // nobody answers: the entrance, the first blows and the way a fight is lost
+      await look(`titan ${tier} fight`, tier === 1 ? 24_000 : 9_000);
+      if (tier === 1) {
+        await tap(page, 'titan-pause');
+        await look('titan paused', 400);
+        await tap(page, 'titan-resume');
+        await look('titan lost', 40_000);
+      }
+      for (const way of ['titan-pause', 'titan-leave', 'titan-back']) {
+        await tap(page, way);
+        await pass(page, 500);
+      }
+    }
+    if (wanted('dig')) {
+      await page.evaluate(() => window.__GEODE_DEBUG__!.openDig(70));
+      await pass(page, 100);
+      await tap(page, 'dig-btn');
+      await pass(page, 500);
+      await tap(page, 'dig-start');
+      await look('dig start', 2400);
+      for (let i = 0; i < 12; i++) {
+        await page.evaluate((i) => document.querySelectorAll<HTMLElement>('[data-testid="dig-board"] button')[(i * 7) % 30]?.click(), i);
+        await look('dig blow', 420);
+      }
+      await tap(page, 'dig-leave');
+      await look('dig recap', 2600);
+    }
+    expect(found).toEqual([]);
+  });
+}
