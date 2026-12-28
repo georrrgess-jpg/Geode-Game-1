@@ -63,7 +63,8 @@
 .jp-mist i:nth-child(2) { right: -8px; bottom: 34px; scale: -0.9 0.9; opacity: 0.7; }
 .jp-mist em { position: absolute; left: 50%; top: 26px; width: 58px; height: 58px; margin-left: -29px; filter: brightness(0) opacity(0.72) drop-shadow(0 0 5px rgba(255, 246, 214, 0.9)); }
 .jp-mist em > * { width: 100%; height: 100%; object-fit: contain; }
-.jp-isle.is-far .jp-label { background: rgba(42, 21, 10, 0.72); }
+.jp-isle.is-far .jp-label { background: rgba(42, 21, 10, 0.86); }
+.jp-isle.is-far .jp-label b { color: var(--cream); }
 
 /* ---------------------------------------------------------------- the summit */
 #hud .jp-peak { position: absolute; left: 0; right: 0; top: 0; height: 236px; color: var(--cream); }
@@ -80,8 +81,8 @@ img.jp-peak-pic ~ .jp-peak-words { bottom: 17px; translate: calc(-50% + 26px) 0;
 .jp-peak.is-ready .jp-peak-words small { color: var(--parchment-ink); }
 
 /* ---------------------------------------------------------------- the card at the foot: always the same height */
-.jp-card { position: relative; z-index: 4; flex: none; height: calc(176px + env(safe-area-inset-bottom, 0px)); padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, #5c2f17, #3a1c0d); box-shadow: 0 -2px 0 var(--brass-mid), 0 -8px 18px rgba(20, 8, 2, 0.4); }
-.jp-card-in { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; box-sizing: border-box; width: 100%; max-width: 440px; height: 100%; margin: 0 auto; padding: 12px 14px 0; transform-origin: 50% 100%; }
+.jp-card { position: relative; z-index: 4; flex: none; display: grid; min-height: calc(176px + env(safe-area-inset-bottom, 0px)); padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, #5c2f17, #3a1c0d); box-shadow: 0 -2px 0 var(--brass-mid), 0 -8px 18px rgba(20, 8, 2, 0.4); }
+.jp-card-in { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; box-sizing: border-box; width: 100%; max-width: 440px; margin: 0 auto; padding: 12px 14px 0; transform-origin: 50% 100%; }
 .jp-card-in { color: var(--cream); }
 .jp-card-head { display: flex; align-items: flex-start; gap: 10px; min-height: 46px; }
 .jp-card-head > div { flex: 1; min-width: 0; }
@@ -163,7 +164,7 @@ img.jp-peak-pic ~ .jp-peak-words { bottom: 17px; translate: calc(-50% + 26px) 0;
 .pr-sky { position: relative; flex: none; overflow: hidden; height: clamp(112px, calc(100cqh - 440px), 300px); border-radius: var(--r-card, 16px); background: #245a7c; box-shadow: 0 0 0 2px var(--brass-mid), 0 0 0 4px var(--ink); }
 .pr-peak { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; }
 .pr-peak .jp-peak-pic { display: block; width: 100%; height: 100%; }
-.pr-shards { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; align-items: center; padding: 26px 8px 8px; background: linear-gradient(180deg, rgba(42, 23, 16, 0), rgba(42, 23, 16, 0.82) 62%); color: var(--cream); text-align: center; }
+.pr-shards { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 26px 8px 8px; background: linear-gradient(180deg, rgba(42, 23, 16, 0), rgba(42, 23, 16, 0.82) 62%); color: var(--cream); text-align: center; }
 .pr-shards b { display: flex; align-items: center; gap: 6px; font: 400 38px/1 var(--display); color: #ffd23f; text-shadow: var(--outline); }
 .pr-shards span { font-size: 16px; font-weight: 900; }
 .pr-shards .ico { width: 36px; height: 36px; }

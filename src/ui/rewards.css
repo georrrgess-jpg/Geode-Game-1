@@ -13,7 +13,7 @@
 .rw-chip i > * { width: 100%; height: 100%; }
 .rw-chip b { flex: 1; font-weight: 400; text-align: center; }
 #hud .granted-modal .rf-title { font-size: var(--t26); }
-#hud .rw-close { position: absolute; top: calc(6px + env(safe-area-inset-top, 0px)); right: 6px; z-index: 5; }
+#hud .rw-close { position: absolute; top: calc(6px + env(safe-area-inset-top, 0px)); right: calc(6px + var(--in-r)); z-index: 5; }
 
 /* the cross has its own corner */
 .daily-modal .rw-wallet { margin-right: 34px; }

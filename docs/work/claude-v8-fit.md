@@ -11,4 +11,5 @@
 - One more, chosen for want of room: `MEGA GEODE!` and `GOLDEN!` may touch the crown of the rock for a moment, never its face.
 - A hint (`.tut-nudge`) waits while something is being told (rule in `src/ui/bench.css`), and the evenings watch it.
 - A track two pixels taller than its frame looks right and still scrolls: the pass came back with that, and only `scroll.spec.ts` saw it. After a change to a list, run it with `FIT_ONLY`.
-- Open, in files of others: tall worn skins go under the header at the blow (`src/render/hammerSwing.ts`, `tune()`); a mole's card covers the round badge of the place rule.
+- Open, in files of others: tall worn skins go under the header at the blow (`src/render/hammerSwing.ts`, `tune()`).
+- Notch: `--in-l` and `--in-r` on `#shell` (`src/styles.css`) are what a notch takes of the shell itself. `.sheet`, `.rf` and `.vault-screen` keep clear by themselves; a page with a head or foot to the edge adds them. The bench gets them through `notch` in `src/shared/layout.ts`. Checked on every screen and reward by "the notch and the home bar cover nothing".

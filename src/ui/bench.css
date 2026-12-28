@@ -293,6 +293,7 @@
   .ns-lane, .ns-fill { transition: none; }
 }
 @container shell (max-width: 350px) {
+  .next-strip::before { inset: -10px 0 -18px; }
   .ns-track b { font-size: 11.5px; } /* the longest place name still fits beside the hammer half way */
 }
 @container shell (max-height: 540px) and (min-width: 500px) {
