@@ -809,11 +809,12 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     idle = 0;
     const scene = !tip.id.startsWith('trait-') || tip.rock === v.geode.id ? tipScene(tip.id, v) : null;
     // hello is said once: when a find cuts in, it does not come back
-    if (scene && !tip.up && !(tip.id === 'buddy' && tip.age > 0)) return;
+    const cutIn = tip.id === 'buddy' && !tip.up && tip.age > 0;
+    if (scene && !tip.up && !cutIn) return;
     if (!news) tip.age += dt;
     // every tip leaves on its own
     const spent = tip.age > (tip.id === 'fever' ? 4.5 : tip.id === 'recut' ? 10 : tip.id === 'buddy' || tip.id.startsWith('trait-') ? 4 : 7);
-    if (!scene || spent) {
+    if (!scene || spent || cutIn) {
       endTip();
       return;
     }
