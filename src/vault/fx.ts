@@ -4,7 +4,7 @@
  */
 type Ctx = CanvasRenderingContext2D;
 
-const MAX_PARTS = 280;
+const MAX_PARTS = 150;
 
 export type PartKind = 'spark' | 'star' | 'confetti' | 'coin' | 'ember' | 'streak';
 
@@ -33,13 +33,6 @@ interface Ring {
   life: number;
   color: string;
   width: number;
-}
-
-interface Flash {
-  age: number;
-  life: number;
-  color: string;
-  peak: number;
 }
 
 export interface Wheel {
@@ -142,47 +135,33 @@ const beamSprite = (color: string): HTMLCanvasElement =>
     ctx.fillRect(0, 0, s, s);
   });
 
-/** A ribbon of aurora: a soft wave, drawn once. */
-const auroraSprite = (color: string): HTMLCanvasElement =>
-  baked(`aurora ${color}`, 256, (ctx, s) => {
-    for (let x = 0; x < s; x += 2) {
-      const k = x / s;
-      const y = s * 0.45 + Math.sin(k * Math.PI * 4) * s * 0.13;
-      const h = s * (0.2 + 0.09 * Math.sin(k * Math.PI * 10));
-      const g = ctx.createLinearGradient(0, y - h, 0, y + h * 0.5);
-      g.addColorStop(0, rgba(color, 0));
-      g.addColorStop(0.7, rgba(color, 0.75 * Math.sin(k * Math.PI)));
-      g.addColorStop(1, rgba(color, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(x, y - h, 2, h * 1.5);
-    }
-  });
-
 export interface Fx {
-  /** Size the canvas, in CSS pixels. */
-  resize(w: number, h: number): void;
+  /** Paint these now, so no picture is made while the show runs. */
+  warm(colors: readonly string[], rays?: readonly number[], beams?: boolean): void;
   emit(part: Partial<Part> & { x: number; y: number; kind: PartKind; color: string }): void;
   burst(x: number, y: number, n: number, colors: string[], speed: number, kind?: PartKind, gravity?: number): void;
   ring(x: number, y: number, r0: number, r1: number, life: number, color: string, width?: number): void;
-  flash(color: string, life: number, peak?: number): void;
   rays(w: Wheel, strength?: number): void;
   glow(x: number, y: number, r: number, color: string, alpha: number, squash?: number): void;
   beam(x: number, top: number, bottom: number, width: number, color: string, alpha: number): void;
-  aurora(y: number, width: number, height: number, color: string, alpha: number, drift: number): void;
-  /** Clear and paint everything that lives on its own, then let `scene` add the rest behind the sparks. */
-  frame(dt: number, scene: (ctx: Ctx, time: number) => void): void;
+  /** Move and paint the rings and sparks. Whatever was drawn before lies behind them. */
+  frame(dt: number): void;
   clear(): void;
   count(): number;
 }
 
-export function createFx(canvas: HTMLCanvasElement): Fx {
-  const ctx = canvas.getContext('2d')!;
+/** Emits by the second: `n` parts for every second that has passed, whatever the screen's frame rate. */
+export function perSecond(n: number): (dt: number, emit: () => void) => void {
+  let owed = 0;
+  return (dt, emit) => {
+    owed = Math.min(8, owed + n * dt);
+    for (; owed >= 1; owed--) emit();
+  };
+}
+
+export function createFx(ctx: Ctx): Fx {
   let parts: Part[] = [];
   let rings: Ring[] = [];
-  let flashes: Flash[] = [];
-  let w = 0;
-  let h = 0;
-  let dpr = 1;
   let time = 0;
 
   const emit: Fx['emit'] = (p) => {
@@ -214,10 +193,11 @@ export function createFx(canvas: HTMLCanvasElement): Fx {
         const c = Math.cos(p.rot);
         const sn = Math.sin(p.rot);
         const flip = Math.cos(p.rot * 1.7);
-        ctx.setTransform(dpr * c, dpr * sn, -dpr * sn * flip, dpr * c * flip, p.x * dpr, p.y * dpr);
+        ctx.save();
+        ctx.transform(c, sn, -sn * flip, c * flip, p.x, p.y);
         ctx.fillStyle = p.color;
         ctx.fillRect(-s / 2, -s * 0.3, s, s * 0.6);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.restore();
         break;
       }
       case 'coin': {
@@ -247,13 +227,15 @@ export function createFx(canvas: HTMLCanvasElement): Fx {
   }
 
   return {
-    resize(width, height) {
-      w = width;
-      h = height;
-      // soft light and sparks need no more than this, and every full-screen frame costs its pixels
-      dpr = 1;
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+    warm(colors, rays = [], beams = false) {
+      for (const c of colors) {
+        if (c !== 'prism') {
+          glowSprite(c);
+          starSprite(c);
+          if (beams) beamSprite(c);
+        }
+        for (const n of rays) raySprite(c, n);
+      }
     },
     emit,
     burst(x, y, n, colors, speed, kind = 'spark', gravity = 0) {
@@ -270,9 +252,6 @@ export function createFx(canvas: HTMLCanvasElement): Fx {
     },
     ring(x, y, r0, r1, life, color, width = 8) {
       rings.push({ x, y, r0, r1, age: 0, life, color, width });
-    },
-    flash(color, life, peak = 1) {
-      flashes.push({ age: 0, life, color, peak });
     },
     rays(wheel, strength = 1) {
       const a = wheel.alpha * strength;
@@ -291,19 +270,8 @@ export function createFx(canvas: HTMLCanvasElement): Fx {
       ctx.drawImage(beamSprite(color), x - width / 2, top, width, bottom - top);
       ctx.globalAlpha = 1;
     },
-    aurora(y, width, height, color, alpha, drift) {
-      if (alpha <= 0.01) return;
-      ctx.globalAlpha = Math.min(1, alpha);
-      const sprite = auroraSprite(color);
-      const sway = Math.sin(time * 0.6 + drift) * width * 0.12;
-      ctx.drawImage(sprite, (w - width) / 2 + sway, y - height / 2 + Math.sin(time * 0.9 + drift * 2) * 8, width, height);
-      ctx.globalAlpha = 1;
-    },
-    frame(dt, scene) {
+    frame(dt) {
       time += dt;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      scene(ctx, time);
       for (const r of rings) {
         r.age += dt;
         const k = r.age / r.life;
@@ -328,23 +296,11 @@ export function createFx(canvas: HTMLCanvasElement): Fx {
         if (p.age < p.life) drawPart(p);
       }
       parts = parts.filter((p) => p.age < p.life);
-      for (const f of flashes) {
-        f.age += dt;
-        const k = f.age / f.life;
-        if (k >= 1) continue;
-        ctx.globalAlpha = f.peak * Math.pow(1 - k, 2);
-        ctx.fillStyle = f.color;
-        ctx.fillRect(0, 0, w, h);
-      }
-      flashes = flashes.filter((f) => f.age < f.life);
       ctx.globalAlpha = 1;
     },
     clear() {
       parts = [];
       rings = [];
-      flashes = [];
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
     },
     count: () => parts.length,
   };

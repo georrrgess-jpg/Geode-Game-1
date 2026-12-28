@@ -66,12 +66,10 @@ describe('style sheets', () => {
 
   // A part that is only laid out when it comes into view changes its height as it does: the list grows under the thumb.
   it('never lets a list change its height while it scrolls', () => {
-    /** Waiting for its own order; take the name off with the fix. */
-    const waiting = ['src/vault/vault.css'];
     const found = Object.entries(files)
       .filter(([, css]) => /content-visibility\s*:|contain-intrinsic/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')))
       .map(([file]) => file.replace('../', ''));
-    expect(found.filter((f) => !waiting.includes(f))).toEqual([]);
+    expect(found).toEqual([]);
   });
 
   it('cuts what is too wide in a menu without making a second scroller of it', () => {
