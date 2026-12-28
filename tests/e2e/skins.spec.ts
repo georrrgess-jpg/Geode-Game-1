@@ -68,6 +68,25 @@ test('the filters show what they say, and are remembered', async ({ page }) => {
   await expect(page.getByTestId('vault-filter-all')).toHaveAttribute('aria-pressed', 'true');
 });
 
+for (const [width, height] of [[390, 745], [320, 568]] as const) {
+  test(`every card says its whole name, and the plain hammer stands at hand, at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    for (const tab of ['owned', 'all', 'missing']) {
+      await page.getByTestId(`vault-filter-${tab}`).click();
+      expect(await page.locator('.vk-grid .vk-name').evaluateAll((all) => all
+        .filter((e) => {
+          // not scrollWidth: it is rounded, and a name is cut for a fraction of a pixel
+          const text = document.createRange();
+          text.selectNodeContents(e);
+          return (e as HTMLElement).offsetParent && (!e.textContent || text.getBoundingClientRect().width > e.getBoundingClientRect().width);
+        })
+        .map((e) => e.textContent))).toEqual([]);
+      await expect(page.locator('.vk-grid:not(.is-hand) > .is-plain')).toHaveCount(0);
+    }
+  });
+}
+
 test('the cabinet never grows, jumps or slides sideways', async ({ page }) => {
   await open(page);
   await page.getByTestId('vault-filter-all').click();

@@ -46,6 +46,8 @@ const HALF_LONG = 0.5;
 const HALF_DEEP = 0.28;
 /** How far the pommel reaches below the grip. */
 const POMMEL = 0.27;
+/** A blow is this much longer than what fits whole under the header: smaller, it would lose its weight. */
+const TIPS = 1.15;
 /** How far the grip sinks midway through the downswing. */
 const DIP = 0.062;
 /** Held at the top, the head is pulled a little further back, like a spring. */
@@ -130,17 +132,19 @@ function tune(keys: Tuned, skin: string | null): void {
   const full = stage.hammer.length;
   const bulk = bulkOf(skin);
 
-  // A long head comes down almost upright, so it may only be as long as the stage is high
-  // above the point of impact: the skin must be seen when it lands.
+  // (a few old skins swing as if they were a plain hammer; the room they need is measured by what they are)
+  const held = bulkOf(skin, skin ? skinModule(skin)?.meta : undefined);
+
+  // A long head comes down almost upright and a tall crest stands up beside it, so both may only be as long as the
+  // stage is high above the point of impact: the skin must be seen when it lands. Tips may pass under the header.
   const s = Math.sin(HIT_ANGLE);
   const c = Math.cos(HIT_ANGLE);
-  const L = (keys.length = full * clamp((impact.y - stage.y) / (-s * 0.88 * bulk.long * full), 0.6, 1));
+  const rise = -s * 0.88 * held.long + c * Math.max(0, held.high - 0.1);
+  const L = (keys.length = full * clamp((TIPS * (impact.y - stage.y - 4)) / (rise * full), 0.62, 1));
 
   // Waiting upright between the rock and the edge of the screen, its foot just over the meter.
   const gap = width - 6 - (geode.x + geode.r * 0.96);
   const foot = Math.min(geode.y + geode.r * 1.18, bar.y - bar.h * 0.25 - 2);
-  // (a few old skins swing as if they were a plain hammer; waiting, they take their true room)
-  const held = bulkOf(skin, skin ? skinModule(skin)?.meta : undefined);
   let R = full * clamp(gap / (held.wide * full), 0.34, REST_SCALE) * (skin ? SKIN_REST : 1);
   // a low stage: no crest goes under the header
   if (skin) R = Math.min(R, (foot - stage.y - 4) / (HEAD + held.high + POMMEL));

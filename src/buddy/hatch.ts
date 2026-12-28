@@ -20,10 +20,10 @@ import type { ScenePlayer } from '../vault/scenes/types';
 import { CUSHION, easeInOut, easeOutBack, play, SEAT, span, type Hatch } from './cast/_hatch';
 import { buddyModule } from './cast';
 import { buddyReady } from './draw';
-import { MASTERY_AT, masteryProgress } from './mastery';
-import { createFigure, drawStill, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure } from './portrait';
+import { MASTERY_AT, masteryProgress, masteryStep } from './mastery';
+import { createFigure, drawStill, eggPicture, fitCard, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure } from './portrait';
 import { getBuddy, type BuddyId, type FeatId } from './roster';
-import { borrow } from './stage';
+import { borrow, masteryLook } from './stage';
 import type { BuddyModule, HatchStage } from './types';
 import '../ui/buddies.css';
 
@@ -323,9 +323,12 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
   /** Where he stands on the card: in the picture row, his feet clear of its lower edge. */
   const seat = (): void => {
     const box = frame.picture;
+    // what he wears by now, he wears on the card
+    const { outfit: worn } = masteryLook(masteryStep(ui.engine.state().buddies.owned[o.id]?.rocks ?? 0), {});
     const w = box.offsetWidth;
     const h = box.offsetHeight;
-    spot.size = fitFigure(o.id, w, h - 24, 220);
+    spot.size = fitCard(o.id, w, h - 24, box.offsetTop * 0.8, worn);
+    if (figure) figure.room = node.clientWidth / 2 - 4 - spot.size * 0.05;
     spot.x = box.offsetLeft + w / 2;
     // a tall room leaves the air above him, not under him
     spot.y = box.offsetTop + Math.min(h - 20, h / 2 + spot.size * 0.62);
@@ -345,9 +348,9 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     node.classList.remove('is-scene');
     node.classList.add('is-card');
     frame.fit();
-    seat();
     const reach = fitFigure(o.id, node.clientWidth, node.clientHeight, 400);
     figure = createFigure(o.id, ui.engine.state().buddies.owned[o.id]?.rocks ?? 0, calm);
+    seat();
     figure.greet();
     stops.push(ui.art.add(stand, (ctx, _t, _w, _h, a) => {
       const was = standAge;
