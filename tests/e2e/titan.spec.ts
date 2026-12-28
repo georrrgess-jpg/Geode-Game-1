@@ -214,7 +214,8 @@ for (const [width, height] of [[390, 745], [320, 568]] as const) {
       let tapped = 0;
       let far = true;
       const look = (now: number): void => {
-        const g = window.__GEODE_DEBUG__!.titanFight!;
+        const g = window.__GEODE_DEBUG__!.titanFight;
+        if (!g) return void requestAnimationFrame(look); // his pictures are still on their way
         const m = g.move;
         if (id && (!m || m.id !== id || m.answered)) return ok({ tapped, flames: g.flames, asked, far });
         requestAnimationFrame(look);
