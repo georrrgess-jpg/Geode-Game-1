@@ -589,7 +589,7 @@
 }
 #hud .upcard .up-buy.pressable.is-down:not(:disabled) { translate: 0 4px; animation: none; box-shadow: inset 0 3px 6px rgba(0, 40, 20, 0.55), 0 0 0 1.5px var(--ink), 0 0 0 3px #fffbe0, 0 0 0 4.5px var(--ink); }
 /* the green arrow in the corner: this one is yours for the asking */
-.up-go {
+.up-go, .up-later {
   position: absolute;
   top: -6px;
   right: -1px;
@@ -607,6 +607,10 @@
   pointer-events: none;
 }
 .upcard.can-buy .up-go { transform: scale(1); opacity: 1; }
+/* in its place the picture of the way to the next place: that comes first */
+.up-later { background: #17534f; box-shadow: 0 0 0 1.5px var(--brass-mid), 0 0 0 3px var(--ink); overflow: hidden; }
+.up-later > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+.upcard.is-dear .up-later { transform: scale(1); opacity: 1; }
 
 /* nothing left to buy: a calm card that shows how far its owner is on what comes next */
 .upcard.is-max .up-plate { padding-block: 4px 8px; }
@@ -1104,7 +1108,7 @@
   .up-hammer .up-img { transform: translate(4%, 20%) rotate(20deg) scale(1.3); }
   .up-name { align-self: stretch; margin: 0 4px 5px 37px; font-size: 13px; text-align: left; }
   /* the picture keeps the left, so the arrow steps down to the price and leaves the level its room */
-  .up-go { top: auto; right: -3px; bottom: 34px; width: 20px; height: 20px; }
+  .up-go, .up-later { top: auto; right: -3px; bottom: 34px; width: 20px; height: 20px; }
   .up-lv { left: 38px; top: -9px; height: 16px; padding: 0 5px; border-radius: 8px; font-size: 11px; line-height: 16px; }
   .obj-top b { font-size: 12px; }
   #hud .upcard .up-buy { margin: 3px 4px 4px; }

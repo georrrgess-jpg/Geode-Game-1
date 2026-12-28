@@ -106,6 +106,15 @@ describe('the goal on the bar', () => {
     }
   });
 
+  it('stays with the second place once Power is dear, also after a level lifts its limit', () => {
+    const at = (over: Partial<SaveState>) => goalNow(setup({ tips: [NEW_GAME, SHOW_ALL, FIRST_DONE], tutorial: 999, coins: 35_000, ...over }).engine).first;
+    expect(at({ artisanLevel: 4, hammerLevel: 15 })).toMatchObject({ id: 'place', have: 35_000 });
+    expect(at({ artisanLevel: 5, hammerLevel: 15 })).toMatchObject({ id: 'place', have: 35_000 });
+    expect(at({ artisanLevel: 5, hammerLevel: 20 })).toMatchObject({ id: 'place' });
+    expect(at({ artisanLevel: 3, hammerLevel: 8 })).toBeNull();
+    expect(at({ artisanLevel: 5, hammerLevel: 15, unlockedTier: 2 })).toBeNull();
+  });
+
   it('never is an upgrade that is dear next to the second place', () => {
     const at = (levels: Partial<SaveState>, tips: string[]) => goalNow(setup({ tips: [NEW_GAME, SHOW_ALL, ...tips], artisanLevel: 5, tutorial: 999, ...levels }).engine);
     expect(at({ luckLevel: 1 }, ['v8-now-fortune-1']).first!.id).toBe('fortune');

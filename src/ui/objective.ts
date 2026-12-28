@@ -268,7 +268,8 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     }
     // (a new game hears of levels at the third)
     const level = onBoard(s, 'levels') ? engine.levelRoad().claimable[0] : undefined;
-    if (level !== undefined) {
+    // (nobody reads it in Gold Fever: it is told when that is over)
+    if (level !== undefined && !engine.view().feverActive) {
       const make = (): State => plain('level', trophyIcon, 'Level reward', `Claim your level ${level} prize`, 'Claim');
       // told once when it is reached; after that the badge keeps it
       out.push({ id: `level-${level}`, rank: RANK.prize, make }, { id: 'level', rank: RANK.level, make });
