@@ -33,4 +33,18 @@ places, and the masteries of the other buddies, were never pointed at. After the
 - **Feat eggs** were laid only at the next start of the game; now at once.
 - **Round numbers of rocks** (every 500th from 1,000) get a line of their own over a quiet rock. No pay.
 
+- **Prestige** is named once a visit on the goal bar, after three quiet minutes, when it would at least double all coins.
+
 No price, pay, odds or key was changed.
+
+## A fresh player on three saves (hour 3, hour 12, after a prestige)
+They looked forward to the egg, and later to the next Titan stage, and understood the long aim. Fixed after that: from another place the line says
+where to go ("Go to Riverbank: wake its Titan"), the place's card names a Titan close to waking before a missing crystal, prestige
+is mentioned at the bench, and a tip no longer names a button that is called something else.
+
+Not done, for somebody else:
+- Power's "Coins per crack" is far below what a rock pays (streak, chips and rarity come on top).
+- A goal's coin prize gets smaller on the way to an older place.
+- Forging shows its price before what it brings.
+- "Fortune, 0 of 10 stars" is explained nowhere on the bench.
+- The hour before the seventh place is slow: Power costs much and adds little.

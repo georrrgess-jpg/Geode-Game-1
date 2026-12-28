@@ -4,7 +4,7 @@
  */
 import { MASTERY_AT, masteryStep } from '../buddy/mastery';
 import { BUDDIES, getBuddy } from '../buddy/roster';
-import { getCrystal, TIERS } from '../data/catalog';
+import { getCrystal, getTier, TIERS } from '../data/catalog';
 import type { Rarity, SaveState } from '../shared/types';
 import { RANKS as STAGES, TITAN_WAKE, TITANS } from '../titan/data';
 import { MARKS_ALL, marksWon } from '../titan/records';
@@ -23,8 +23,9 @@ export interface Aim {
   need: number;
   /** About how many rocks are left. */
   rocks: number;
-  /** Where it is reached, if that is one place. */
+  /** Where it is reached, if that is one place, and what waits there for somebody who is elsewhere. */
   place?: number;
+  there?: string;
   buddy?: string;
 }
 
@@ -63,7 +64,7 @@ export function aims(s: SaveState): Aim[] {
     if (titan && stage) {
       const wake = TITAN_WAKE[medal]!;
       if (cracks < wake) {
-        add({ id: `wake-${place}-${stage}`, kind: 'titan', place, text: `Wake ${short(titan.name)}, stage ${stage}`, have: cracks, need: wake, rocks: wake - cracks });
+        add({ id: `wake-${place}-${stage}`, kind: 'titan', place, text: `Wake ${short(titan.name)}, stage ${stage}`, there: 'wake its Titan', have: cracks, need: wake, rocks: wake - cracks });
       } else {
         const lost = s.titan.losses[(place - 1) * 3 + medal] ?? 0;
         add({ id: `beat-${place}-${stage}`, kind: 'titan', place, text: `Beat ${short(titan.name)}, stage ${stage}`, have: 0, need: 1, rocks: FIGHT_ROCKS + LOSS_ROCKS * lost });
@@ -73,15 +74,15 @@ export function aims(s: SaveState): Aim[] {
     const last = MASTERY_THRESHOLDS[MASTERY_THRESHOLDS.length - 1]!;
     const work = chapterOf(s, place).ticks.find((t) => t.id.startsWith('cracks') && !t.done);
     const need = work?.need ?? last;
-    if (!(titan && stage)) add({ id: `rocks-${place}-${need}`, kind: 'place', place, text: need === last ? `${name}, last star` : `${name} rocks`, have: cracks, need, rocks: need - cracks });
+    if (!(titan && stage)) add({ id: `rocks-${place}-${need}`, kind: 'place', place, text: need === last ? `${name}, last star` : `${name} rocks`, there: need === last ? 'last star' : `${need} rocks`, have: cracks, need, rocks: need - cracks });
 
     const missing = crystalIds.filter((id) => !(s.discovered[id]! > 0));
     if (missing.length) {
       const rocks = Math.max(...missing.map((id) => FIND_ROCKS[getCrystal(id).rarity]));
-      add({ id: `row-${place}`, kind: 'crystals', place, text: `${name} crystals`, have: 6 - missing.length, need: 6, rocks });
+      add({ id: `row-${place}`, kind: 'crystals', place, text: `${name} crystals`, there: `${missing.length} new ${missing.length === 1 ? 'crystal' : 'crystals'}`, have: 6 - missing.length, need: 6, rocks });
     } else if (radiantOpen(s)) {
       const have = crystalIds.filter((id) => hasRadiant(s, id)).length;
-      add({ id: `radiant-${place}`, kind: 'radiant', place, text: `${name} Radiants`, have, need: 6, rocks: (6 - have) * RADIANT_ROCKS });
+      add({ id: `radiant-${place}`, kind: 'radiant', place, text: `${name} Radiants`, there: 'Radiants', have, need: 6, rocks: (6 - have) * RADIANT_ROCKS });
     }
   }
 
@@ -116,6 +117,10 @@ export function aims(s: SaveState): Aim[] {
   }
   return out;
 }
+
+/** Rocks count only where they lie: from anywhere else the line says where to go first. */
+export const awayText = (a: Aim, here: number): string | null =>
+  (a.place && a.there && a.place !== here ? `Go to ${getTier(a.place).place}: ${a.there}` : null);
 
 export const aimShare = (a: Aim): number => Math.min(1, Math.max(0, a.have / a.need));
 

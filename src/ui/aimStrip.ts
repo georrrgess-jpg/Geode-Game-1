@@ -1,7 +1,7 @@
 /** The long aim, in the slot of the way to the next place once there is no next place (aims.ts). It says one thing and
  *  leads to where that is done. Before that, a long quiet stretch has it named once on the goal bar. */
 import { MAX_TIER } from '../data/catalog';
-import { aimShare, createAimKeeper, type Aim } from '../game/aims';
+import { aimShare, awayText, createAimKeeper, type Aim } from '../game/aims';
 import { formatNum } from '../shared/theme';
 import type { GameEvent } from '../shared/types';
 import { isBuddyId } from '../buddy/roster';
@@ -26,6 +26,9 @@ const LOOK_EVERY = 0.5;
 const QUIET = 10 * 60;
 /** Told from this place on: the first hour has enough to say. */
 const TELL_FROM = 4;
+/** The Great Geode is spoken of when all coins would be worth this many times more, and not in the first minutes. */
+const PRESTIGE_WORTH = 2;
+const PRESTIGE_AFTER = 3 * 60;
 /** A reached aim stands full for this long. */
 const DONE_FOR = 2.4;
 
@@ -77,13 +80,26 @@ export function createAimStrip({ engine }: UiContext, open: (kind: DrawerKind, o
       id: all > 0 ? `all-open-${opened}` : `aim-${a.id}`, rank: all > 0 ? RANK.place + 1 : RANK.goal - 0.5, icon: () => (a.place ? mapIcon() : trophyIcon()),
       label: all > 0 ? 'Every place is open' : 'Nearly yours',
       // the aim itself stands right below by then
-      text: all > 0 ? 'Now finish what waits there' : a.text, ratio: all > 0 ? undefined : aimShare(a), go: () => go(a, false),
+      text: all > 0 ? 'Now finish what waits there' : awayText(a, engine.state().selectedTier) ?? a.text, ratio: all > 0 ? undefined : aimShare(a), go: () => go(a, false),
+    };
+  });
+
+  // a prestige that is worth a lot says so on the bench, once a visit
+  let calm = 0;
+  urgent(() => {
+    if (done || calm < PRESTIGE_AFTER || performance.now() - lookedAt > 250) return null;
+    const { eligible, multiplier, nextMultiplier } = engine.prestigeInfo();
+    const times = nextMultiplier / multiplier;
+    if (!eligible || times < PRESTIGE_WORTH) return null;
+    return {
+      id: 'prestige-worth', rank: RANK.goal - 0.4, icon: mapIcon, label: 'The Great Geode',
+      text: `Prestige: coins x${times.toFixed(1)}`, go: () => open('prestige', {}, false),
     };
   });
 
   function draw(a: Aim, full: boolean): void {
     const count = aimCount(a);
-    const text = full ? `${a.text}: done!` : count ? `${a.text}: ${count}` : a.text;
+    const text = full ? `${a.text}: done!` : awayText(a, engine.state().selectedTier) ?? (count ? `${a.text}: ${count}` : a.text);
     const key = `${a.id}|${text}`;
     if (key === said) return;
     said = key;
@@ -102,6 +118,7 @@ export function createAimStrip({ engine }: UiContext, open: (kind: DrawerKind, o
       lookedAt = performance.now();
       quiet += dt;
       all -= dt;
+      calm += dt;
       doneFor -= dt;
       wait -= dt;
       if (wait > 0) return;
@@ -132,7 +149,7 @@ export function createAimStrip({ engine }: UiContext, open: (kind: DrawerKind, o
       if (e.type === 'reset') {
         keeper.reset();
         aim = done = null;
-        quiet = 0;
+        quiet = calm = 0;
         all = 0;
         said = drawn = '';
       }

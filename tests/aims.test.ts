@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aims, createAimKeeper, nextAim, ROUND_ROCKS, roundRocks } from '../src/game/aims';
+import { aims, awayText, createAimKeeper, nextAim, ROUND_ROCKS, roundRocks } from '../src/game/aims';
 import { MASTERY_AT } from '../src/buddy/mastery';
 import { ROAD_STOPS } from '../src/game/roadExtra';
 import { MAX_TIER, TIERS } from '../src/data/catalog';
@@ -65,6 +65,16 @@ describe('the long aim', () => {
   it('says so when another buddy has to come to the bench', () => {
     const texts = aims(late()).filter((a) => a.kind === 'buddy').map((a) => a.text);
     expect(texts).toEqual(["Pip's trick", 'Mossy as lead, first perk']);
+  });
+  it('says where to go to somebody who is elsewhere', () => {
+    const all = aims(late());
+    for (const a of all) {
+      if (a.place) expect(awayText(a, a.place)).toBeNull();
+      const text = awayText(a, 0);
+      expect(!!text, a.id).toBe(!!a.place && !a.id.startsWith('beat'));
+      expect((text ?? '').length, a.id).toBeLessThanOrEqual(38);
+    }
+    expect(awayText(all.find((a) => a.id === 'wake-3-2')!, 9)).toBe('Go to Sandstone Canyon: wake its Titan');
   });
   it('takes the nearest, and something else after one of a kind', () => {
     const all = aims(late());
