@@ -24,6 +24,7 @@ from mathutils import Matrix, Vector  # noqa: E402
 from PIL import Image, ImageFilter  # noqa: E402
 
 import rig  # noqa: E402
+import icons_lib as L  # noqa: E402
 import titans_lib as T  # noqa: E402
 from dig import (TAU, ball, boulder, glow_mat, link, mesh_obj, point_light, poly, round_stone, shard,  # noqa: E402
                  star_pts, stone)
@@ -259,7 +260,7 @@ def studio():
 # ---------------------------------------------------------------- The Drifter
 
 def drifter(pose):
-    """A mossy, one-eyed boulder with floating stone fists."""
+    """A mossy, one-eyed boulder in a lost miner's helmet and scarf, with floating stone fists."""
     rnd = random.Random(4101)
     body = stone('body', '#BC834E', '#7C4E30', rough=0.66, coat=0.1, bump=0.3)
     deep = stone('deep', '#80502F', '#523220', rough=0.72, coat=0.05, bump=0.3)
@@ -286,14 +287,41 @@ def drifter(pose):
         z = -0.14 + math.sin(a) * rnd.uniform(0.76, 0.93) + sag
         boulder(300 + i, rnd.uniform(0.1, 0.2), moss, (x, rnd.uniform(-0.62, 0.05), z), (1.15, 0.9, 0.62), rough=0.35, sub=3)
     droop = 0.5 if pose == 'down' else 0.0
-    stroke([(0.05, -0.2, 0.68 + sag), (0.08 + droop * 0.2, -0.24, 0.98 - droop * 0.2 + sag)], 0.035, moss)
+    stroke([(0.05, -0.2, 0.68 + sag), (0.08 + droop * 0.2, -0.24, 1.18 - droop * 0.3 + sag)], 0.035, moss)
     for s, tilt in ((-1, 0.5), (1, -0.35)):
-        leaf = ball(0.08 + droop * 0.2 + s * 0.16, 1.02 - droop * (0.34 if s > 0 else 0.2) + sag, 0.15, moss,
+        leaf = ball(0.08 + droop * 0.2 + s * 0.16, 1.2 - droop * (0.4 if s > 0 else 0.26) + sag, 0.15, moss,
                     y=-0.24, sx=1.25, sz=0.5)
         leaf.rotation_euler = (0, tilt + droop * s, 0)
     for s in (-1, 1):
         shard(s * 0.62, 0.05, 0.3 + sag, 0.17, 0.62, '#FFB31E', tilt=s * 0.72, glow=0.16)
         shard(s * 0.76, 0.0, 0.18 + sag, 0.1, 0.36, '#FFC94A', tilt=s * 1.15, glow=0.16)
+    # the helmet somebody lost down here: the sprout has grown through it
+    brass = rig.material('hat', '#F2B544', metal=0.75, rough=0.26, coat=0.6)
+    band = rig.material('hatband', '#A8621C', metal=0.6, rough=0.34, coat=0.4)
+    hop, cant = {'idle': (0, -0.1), 'blink': (-0.02, -0.1), 'hurt': (0.17, 0.12), 'down': (0.02, 0.34)}[pose]
+    hat = here()
+    top = 0.62 + sag + hop
+    L.lathe([(0.0, 0.42), (0.12, 0.42), (0.3, 0.36), (0.46, 0.22), (0.54, 0.0), (0.7, -0.05), (0.7, -0.1), (0.0, -0.1)], brass, seg=40,
+            loc=(0, -0.42, top))
+    L.lathe([(0.545, 0.0), (0.575, 0.0), (0.56, 0.09), (0.53, 0.09)], band, seg=40, loc=(0, -0.42, top))
+    L.lathe([(0.0, 0.05), (0.09, 0.03), (0.09, -0.03), (0.0, -0.05)], band, seg=20, loc=(0, -0.42, top + 0.42))
+    # its lamp still burns, until the creature is beaten
+    glass = rig.material('lamp', '#FFF2B0' if pose != 'down' else '#6A5A48', rough=0.1, coat=1.0, emit='#FFE27A',
+                         emit_strength=2.6 if pose != 'down' else 0.0)
+    L.ring((0, -1.0, top + 0.13), 0.15, 0.045, band)
+    flat(ball(0, top + 0.13, 0.14, glass, y=-0.98), 0.45)
+    tip(hat, cant, 0, top)
+    # and the scarf that came with it
+    red = stone('scarf', '#E23B34', '#9C1C22', rough=0.8, coat=0.0, bump=0.5)
+    stroke([(math.sin(a) * 0.86, -0.08 - math.cos(a) * 0.76, -0.8 + sag + 0.16 * abs(math.sin(a)) ** 2) for a in
+            [k * 0.2 - 1.4 for k in range(15)]], 0.115, red)
+    dot = rig.material('dot', '#FFE7B0', rough=0.6)
+    for a in (-1.0, -0.62, -0.25, 0.12, 0.72, 1.06):
+        flat(ball(math.sin(a) * 0.93, -0.79 + sag + 0.16 * math.sin(a) ** 2, 0.042, dot, y=-0.09 - math.cos(a) * 0.86), 0.5)
+    ball(0.34, -0.86 + sag, 0.13, red, y=-0.86)
+    for dx, turn_ in ((0.3, -0.25), (0.52, 0.35)):
+        end = ball(dx, -1.06 + sag, 0.13, red, y=-0.84, sx=0.75, sz=1.6)
+        end.rotation_euler = (0, -turn_, 0)
     # the one great eye, under a heavy brow
     state = {'idle': 'open', 'blink': 'shut', 'hurt': 'wide'}.get(pose, pose)
     eye(0, -0.62, 0.12 + sag, 0.37, '#FF9410', state, hood, deep, under=body, lidded=0.5, look=(0, -0.1))
@@ -306,9 +334,12 @@ def drifter(pose):
     line, z = dark(), -0.46 + sag
     y = ground(0, z) - 0.02
     if pose in ('idle', 'blink'):
-        arc(0, y - 0.03, z + 0.2, 0.46, 0.3, math.pi * 1.2, math.pi * 1.8, 0.055, line)
-        for s in (-1, 1):
-            shard(s * 0.25, y - 0.06, z - 0.07, 0.075, 0.24, '#FFF0CE', tilt=s * 0.15, sides=8, glow=0.1)
+        # a wide grin, with gold where a tooth is gone
+        flat(ball(0, z + 0.03, 0.2, line, y=y, sx=2.3, sz=0.75), 0.3)
+        flat(ball(0, z - 0.03, 0.13, rig.material('maw', '#A8432E', rough=0.4, coat=0.4), y=y - 0.045, sx=1.9, sz=0.5), 0.3)
+        for i, x in enumerate((-0.32, -0.12, 0.12, 0.32)):
+            shard(x, y - 0.1, z - 0.1 + abs(x) * 0.12, 0.085 if abs(x) > 0.2 else 0.06, 0.27 if abs(x) > 0.2 else 0.15,
+                  '#FFC22E' if i == 2 else '#FFF0CE', tilt=x * 0.4, sides=8, glow=0.12)
     elif pose == 'hurt':  # a yelp
         flat(ball(0, z - 0.06, 0.2, line, y=y, sx=1.25, sz=0.95), 0.3)
         flat(ball(0, z - 0.14, 0.12, rig.material('maw', '#A8432E', rough=0.4, coat=0.4), y=y - 0.05, sx=1.2, sz=0.6), 0.3)
