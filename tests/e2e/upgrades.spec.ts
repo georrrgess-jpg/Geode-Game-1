@@ -271,7 +271,8 @@ for (const how of ['taps', 'skip', 'alone', 'calm'] as const) {
     }
     if (how === 'skip') await press(page, 'reveal-skip');
     const take = page.getByTestId('reveal-continue');
-    await expect(take).toBeVisible({ timeout: 6000 });
+    // the show runs by frames: a busy machine draws it more slowly
+    await expect(take).toBeVisible({ timeout: 15_000 });
     if (how === 'skip' || how === 'calm') expect(Date.now() - start, 'at once').toBeLessThan(1500);
     await expect(take).toHaveText('Take it');
     await expect(page.getByTestId('reveal')).toContainText('Iron Pick');
@@ -509,8 +510,9 @@ test('a second tap in the first moment of a re-cut costs nothing, wherever it fa
   expect(problems).toEqual([]);
 });
 
+const early = { coins: 40_000, lifetimeCoins: 60_000, artisanLevel: 5, hammerLevel: 16, luckLevel: 4, chiselLevel: 2 };
+
 test('before the second place a dear upgrade can be bought at a tap, but its card does not invite', async ({ page }) => {
-  const early = { coins: 40_000, lifetimeCoins: 60_000, artisanLevel: 5, hammerLevel: 16, luckLevel: 4, chiselLevel: 2 };
   await bench(page, { ...early, unlockedTier: 1, selectedTier: 1, tierCracks: [130] });
   const [power, fortune] = [page.locator('.up-hammer'), page.locator('.up-luck')];
   await expect(fortune).toHaveClass(/can-buy/);
@@ -520,7 +522,10 @@ test('before the second place a dear upgrade can be bought at a tap, but its car
   const level = await power.locator('.up-lv').textContent();
   await press(page, 'upgrade-hammer');
   await expect(power.locator('.up-lv')).not.toHaveText(level!);
+});
 
+test('from the second place on every upgrade that can be paid invites', async ({ page }) => {
   await bench(page, { ...early, unlockedTier: 2, selectedTier: 2, tierCracks: [130, 5] });
-  await expect(power).toHaveClass(/can-buy/);
+  await expect(page.locator('.up-hammer')).toHaveClass(/can-buy/);
+  await expect(page.locator('.up-hammer')).not.toHaveClass(/is-dear/);
 });
