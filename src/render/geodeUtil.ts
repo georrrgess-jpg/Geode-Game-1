@@ -295,6 +295,15 @@ export class SpriteCache {
     return this.map.has(key);
   }
 
+  keys(): IterableIterator<string> {
+    return this.map.keys();
+  }
+
+  /** What is there already, without painting it. */
+  peek(key: string): HTMLCanvasElement | undefined {
+    return this.map.get(key);
+  }
+
   get(key: string, w: number, h: number, paint: (ctx: Ctx) => void): HTMLCanvasElement {
     const hit = this.map.get(key);
     this.asked.set(key, clockMs());

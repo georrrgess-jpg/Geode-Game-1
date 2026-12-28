@@ -9,7 +9,7 @@ import { spriteName } from './sprites';
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
 
-const copies = new SpriteCache(56, 2_600_000);
+const copies = new SpriteCache(56, 1_800_000);
 const ids = new WeakMap<Picture, number>();
 let nextId = 0;
 
