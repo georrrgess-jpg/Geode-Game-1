@@ -21,7 +21,7 @@ import { starBit, type StarKind } from './save';
 import type { DuelPaid, TitanDuel, TitanEntry, TitanRank } from './types';
 import { fetchTitan, titanPortrait } from './uiArena';
 import { createScene, lookOf, type Weight } from './uiFight';
-import type { SwipeDir, Verb } from './verbs';
+import { HURT, type SwipeDir, type Verb } from './verbs';
 
 export { titanPortrait };
 
@@ -144,6 +144,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   let raf = 0;
   let last = 0;
   let paused = false;
+  /** The app went away and stopped the duel itself: only then may it start again by itself. */
+  let autoPaused = false;
   /** Seconds until a paused duel goes on; -1 while it waits for the button. */
   let counting = -1;
   let seen = 0;
@@ -517,8 +519,12 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
           learn(v.opening === 'dial' ? 'dial' : 'strike');
           cue(e.word === 'last' ? 'duelPerfect' : 'duelStrike');
           const weight = off ? 'armour' : e.word;
-          if (e.core >= 0 && e.core !== 0) scene.strikeCore(e.core, weight, e.amount);
-          else scene.strike(0, -44, weight, e.amount);
+          // The number says how hard you hit, never the crumb that was left of a plate. When a plate falls
+          // the words over it speak alone; the last one falls without words, so it shows the whole blow.
+          const full = (e.word === 'last' ? HURT.last : HURT.strike) + (v.lit ? HURT.lit : 0);
+          const show = off ? (v.phase < 2 ? 0 : full) : e.amount * 2 < full ? 0 : e.amount;
+          if (e.core >= 0 && e.core !== 0) scene.strikeCore(e.core, weight, show);
+          else scene.strike(0, -44, weight, show);
           break;
         }
         case 'hurt':
@@ -532,6 +538,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
         case 'flame': cue('reward'); break;
         case 'armour':
           cue('duelArmour');
+          if (v.phase < 2) scene.hush();
           if (v.phase < 2) say(SHELL[v.phase]!, 'big', 1.5, `Part ${v.phase + 2}`);
           break;
         case 'tired': say('Getting tired', 'big', 1.1); break;
@@ -822,9 +829,10 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     setText(haltWord, String(n));
     pop(haltWord, 1.3, 260);
   }
-  function pause(): void {
+  function pause(auto = false): void {
     if (stop !== 'duel' || (paused && counting < 0)) return;
     paused = true;
+    autoPaused = auto;
     counting = -1;
     if (finger >= 0) { finger = -1; duel?.release(duel.view().time); }
     setText(haltWord, 'Paused');
@@ -833,6 +841,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   }
   function countDown(): void {
     if (!paused) return;
+    autoPaused = false;
     counting = COUNT_STEP * 3;
     setClass(halt, 'is-count', true);
     countWord(3);
@@ -842,8 +851,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   // A duel that ran on while the app was away would be unfair.
   document.addEventListener('visibilitychange', () => {
     if (!open || stop !== 'duel') return;
-    if (document.visibilityState === 'hidden') pause();
-    else if (paused) countDown();
+    if (document.visibilityState === 'hidden') pause(true);
+    else if (autoPaused) countDown();
   });
 
   engine.on((e) => {
@@ -856,7 +865,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     cancelAnimationFrame(raf);
     resizer?.disconnect();
     dropTimers();
-    paused = false;
+    paused = autoPaused = false;
     setClass(screen, 'is-paused', false);
     setClass(screen, 'is-dark', false);
     endLesson();

@@ -28,6 +28,9 @@ const AWAY = 0.12;
 const CHIPS = 64;
 const GEMS = 40;
 const MOTES = 16;
+/** How the hammer leans as it lands, and how finely its trail is cut. */
+const TILT = -0.34;
+const TRAIL = 10;
 const calmOf = (calm: () => boolean, v: number): number => (calm() ? 0 : v);
 
 /** What a blow of the hammer weighs. */
@@ -76,6 +79,8 @@ export interface Scene {
   /** On a core by its id: where it was drawn last. */
   strikeCore(id: number, weight: Weight, damage: number): void;
   hurt(): void;
+  /** Takes the damage numbers away: words are coming where they stand. */
+  hush(): void;
   /** A foot or a fist on the floor; -1, 0, 1 for the side. */
   stomp(power: number, side?: number): void;
   /** The player steps aside. */
@@ -190,6 +195,10 @@ export function createScene(calm: () => boolean): Scene {
   let leanAt = -9;
   let zoom = 1;
   let grip = 0; // how far the last hammer has grown
+  /** The raised hammer of the last blow as it was drawn last: the blow starts from right here. */
+  const arm = { up: false, x: 0, y: 0, len: 120, back: 0.62 };
+  /** Where the needle stood when you let go: the arc stays for as long as the hammer falls. */
+  const loose = { needle: 0 as number | null, x: 0, y: 0 };
   let touchX = 0;
   let touchY = 0;
   let touched = false;
@@ -198,13 +207,14 @@ export function createScene(calm: () => boolean): Scene {
   let centre = 0;
   let ringX = 0;
   let ringY = 0;
+  const path = new Float32Array((TRAIL + 1) * 2);
   const cam = { x: 0, y: 0, k: 1 };
   const spot = { x: 0, y: 0 };
   const seat = { x: 0, y: 0 };
   /** Cores as drawn last: id, x, y in screen pixels. */
   const shown = Array.from({ length: 16 }, () => ({ id: -1, x: 0, y: 0, big: false, at: -9 }));
 
-  const swing = { on: false, t: 0, x: 0, y: 0, dir: 1, weight: 'good' as Weight, damage: 0, hit: false };
+  const swing = { on: false, t: 0, x: 0, y: 0, dir: 1, weight: 'good' as Weight, damage: 0, hit: false, len: 0 };
   const chips = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, s: 0, t: 9, life: 1, pic: 0 }));
   const gems = Array.from({ length: GEMS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, s: 0, t: 9, life: 1, pic: 0 }));
   const shocks = Array.from({ length: 6 }, () => ({ x: 0, y: 0, t: 9, r: 0, flat: 1 }));
@@ -233,7 +243,9 @@ export function createScene(calm: () => boolean): Scene {
       const p = chips[nChip++ % CHIPS]!;
       const a = Math.random() * TAU;
       const v = force * (0.45 + Math.random() * 0.75);
-      p.x = x + Math.cos(a) * 26; p.y = y + Math.sin(a) * 26; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v - force * 0.45;
+      // a heavy blow stands still as it lands: its chips are already on their way then, clear of the place it hit
+      const r = 26 + Math.random() * n * 2.6;
+      p.x = x + Math.cos(a) * r; p.y = y + Math.sin(a) * r; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v - force * 0.45;
       p.a = a; p.va = (Math.random() - 0.5) * 16; p.s = 9 + Math.random() * 15; p.t = 0; p.life = 0.55 + Math.random() * 0.4;
       p.pic = i % 4;
     }
@@ -244,7 +256,8 @@ export function createScene(calm: () => boolean): Scene {
       const p = gems[nGem++ % GEMS]!;
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.7;
       const v = 260 + Math.random() * 430;
-      p.x = x; p.y = y; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v;
+      const out = 0.03 + Math.random() * 0.13;
+      p.x = x + Math.cos(a) * v * out; p.y = y + Math.sin(a) * v * out; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v;
       p.a = Math.random() * TAU; p.va = (Math.random() - 0.5) * 10; p.s = 18 + Math.random() * 24; p.t = 0; p.life = 1.5 + Math.random() * 0.7;
       p.pic = i % crystals.length;
     }
@@ -293,35 +306,26 @@ export function createScene(calm: () => boolean): Scene {
     swing.x = x; swing.y = y; swing.weight = weight; swing.damage = damage;
     // it comes from the side with more room, so all of it is seen
     swing.dir = x <= frame.x + 1 || weight === 'finish' ? 1 : -1;
-    grip = 0;
+    // the last blow is struck by the very hammer you raised, as big as you let it grow
+    swing.len = weight === 'finish' && arm.up ? arm.len : reach();
+    if (weight !== 'finish') grip = 0;
     if (calm()) { swing.t = SWING; land(); }
   }
 
   // ------------------------------------------------------------ drawing
   /** The hammer with its struck face at (x, y): `back` is how far it is drawn back, in radians. */
-  function drawHammer(x: number, y: number, dir: number, len: number, back: number, slide: number, alpha: number, trail: number): void {
+  function drawHammer(x: number, y: number, dir: number, len: number, back: number, slide: number, alpha: number): void {
     c.save();
     c.globalAlpha = alpha;
     c.translate(x, y);
     c.scale(dir, 1);
-    const tilt = -0.34;
+    const tilt = TILT;
     // from the face to the end of the handle, turned as it stands at the blow
     const hx = 0.33 * len;
     const hy = 0.55 * len;
     const px = hx * Math.cos(tilt) - hy * Math.sin(tilt);
     const py = hx * Math.sin(tilt) + hy * Math.cos(tilt);
     c.translate(px + slide * len * 0.7, py + slide * len * 0.45);
-    if (trail > 0) {
-      // a tapered arc behind the head
-      const r = Math.hypot(hx, hy);
-      const at = Math.atan2(-hy, -hx) + tilt + back;
-      c.beginPath();
-      c.arc(0, 0, r * 1.2, at, at + 0.95 * trail);
-      c.arc(-r * 0.06, r * 0.05, r * 0.82, at + 0.95 * trail, at, true);
-      c.closePath();
-      c.fillStyle = 'rgba(255, 244, 220, 0.55)';
-      c.fill();
-    }
     c.rotate(tilt + back);
     if (hammer) {
       const tall = (len * hammer.naturalHeight) / hammer.naturalWidth;
@@ -339,13 +343,78 @@ export function createScene(calm: () => boolean): Scene {
     c.restore();
   }
   const reach = (): number => Math.min(240, frame.figure * (rig.body.size[0] / 100) * 0.58);
+  /** Where the middle of the head is at a moment of the swing, 0 to 1. */
+  function headAt(p: number, len: number, out: { x: number; y: number }): void {
+    const e = p * p;
+    const raised = swing.weight === 'finish' && arm.up;
+    const back = (raised ? arm.back : 1.35) * (1 - e);
+    const slide = raised ? 0 : 1 - e;
+    const hx = 0.33 * len;
+    const hy = 0.55 * len;
+    const x = hx * Math.cos(TILT) - hy * Math.sin(TILT) + slide * len * 0.7 + Math.sin(TILT + back) * len * 0.55;
+    const y = hx * Math.sin(TILT) + hy * Math.cos(TILT) + slide * len * 0.45 - Math.cos(TILT + back) * len * 0.55;
+    out.x = (raised ? arm.x + (swing.x - arm.x) * e : swing.x) + x * swing.dir;
+    out.y = (raised ? arm.y + (swing.y - arm.y) * e : swing.y) + y;
+  }
+  /** The air the head has cut: a sickle along its true path, wide at the head, a point where it ends. */
+  function drawTrail(p: number, len: number, alpha: number): void {
+    if (calm() || alpha <= 0 || p < 0.1) return;
+    const n = TRAIL + 1;
+    for (let i = 0; i < n; i++) {
+      headAt(Math.max(0, p - (i / TRAIL) * 0.75), len, spot);
+      path[i * 2] = spot.x; path[i * 2 + 1] = spot.y;
+    }
+    c.fillStyle = swing.weight === 'finish' ? '#ffe9a8' : '#fff4dc';
+    for (let k = 0; k < 3; k++) {
+      // three wedges, one inside the other: thicker air close to the head
+      const last = TRAIL - k * 3;
+      c.globalAlpha = alpha * (0.2 + k * 0.06);
+      c.beginPath();
+      for (let q = 0; q < last * 2; q++) {
+        const i = q <= last ? q : last * 2 - q;
+        const a = Math.max(0, i - 1) * 2;
+        const b = Math.min(n - 1, i + 1) * 2;
+        const dx = path[b]! - path[a]!;
+        const dy = path[b + 1]! - path[a + 1]!;
+        const w = (len * 0.19 * (1 - i / last) * (1 - k * 0.2) * (q <= last ? 1 : -1)) / (Math.hypot(dx, dy) || 1);
+        c.lineTo(path[i * 2]! - dy * w, path[i * 2 + 1]! + dx * w);
+      }
+      c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+  /** The glow of the hammer that ends it. */
+  function drawHot(x: number, y: number, len: number, k: number): void {
+    if (k <= 0.05) return;
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 0.5 * k;
+    const s = len * 1.55;
+    c.drawImage(hot, x - s * 0.4, y - s * 0.5, s, s);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
   function drawSwing(real: number): void {
     if (!swing.on) return;
+    const { len } = swing;
     if (swing.t < SWING) {
       swing.t = Math.min(SWING, swing.t + real);
       const p = swing.t / SWING;
       const e = p * p;
-      drawHammer(swing.x, swing.y, swing.dir, reach(), 1.35 * (1 - e), 1 - e, 1, p);
+      if (swing.weight === 'finish' && arm.up) {
+        // the camera still moves: the blow goes where his heart is now
+        heartAt(spot);
+        toScreen(spot.x, spot.y, seat);
+        swing.x = seat.x; swing.y = seat.y;
+        const x = arm.x + (seat.x - arm.x) * e;
+        const y = arm.y + (seat.y - arm.y) * e;
+        drawTrail(p, len, 1);
+        drawHot(x, y, len, grip);
+        drawHammer(x, y, 1, len, arm.back * (1 - e), 0, 1);
+        if (swing.t >= SWING) land();
+        return;
+      }
+      drawTrail(p, len, 1);
+      drawHammer(swing.x, swing.y, swing.dir, len, 1.35 * (1 - e), 1 - e, 1);
       if (swing.t >= SWING) land();
       return;
     }
@@ -355,7 +424,9 @@ export function createScene(calm: () => boolean): Scene {
     const b = Math.min(1, u / REBOUND);
     const back = calmOf(calm, 0.62 * (1 - (1 - b) * (1 - b)));
     const a = Math.max(0, (u - REBOUND) / AWAY);
-    drawHammer(swing.x, swing.y, swing.dir, reach(), back, a * 0.8, 1 - a, 0);
+    drawTrail(1, len, 1 - b * 2.5);
+    if (swing.weight === 'finish') drawHot(swing.x, swing.y, len, grip * (1 - b));
+    drawHammer(swing.x, swing.y, swing.dir, len, back, a * 0.8, 1 - a);
   }
 
   /** The middle of his belly, where the last crystal sits. */
@@ -408,7 +479,7 @@ export function createScene(calm: () => boolean): Scene {
         // it breaks on the raised hammer
         c.drawImage(glow, tx - 120, ty - 90, 240, 180);
         c.globalCompositeOperation = 'source-over';
-        drawHammer(tx - 74, ty + 8, 1, 150, 0.34 + calmOf(calm, Math.sin(clock * 52) * 0.02), 0, 1, 0);
+        drawHammer(tx - 74, ty + 8, 1, 150, 0.34 + calmOf(calm, Math.sin(clock * 52) * 0.02), 0, 1);
       }
       if (held && !calm() && Math.random() < 0.5) chip(tx + (Math.random() - 0.5) * 60, ty, 1, 260);
     }
@@ -441,13 +512,16 @@ export function createScene(calm: () => boolean): Scene {
     c.globalCompositeOperation = 'source-over';
   }
 
+  /** His heart lies bare from the start of the last blow until the hammer is on it. */
+  const bare = (v: DuelView | null): boolean => !opened && (v?.act === 'finish' || !!v?.done?.won);
+
   function drawTitan(v: DuelView | null, dt: number): void {
     t += dt;
     const core = rig.body.cores.length - 1;
     const real = !!bodyFor(tier) && !!sprite(rig.body.sheet);
     if (opened && real && rig.body.cells.heart && rig.where(core, spot)) {
       rig.prop('heart', spot.x, spot.y - 1, 0, 0.94 + 0.04 * Math.sin(clock * 4), 1);
-    } else if (v?.act === 'finish' && real && rig.body.cells.coreOpen && rig.where(core, spot)) {
+    } else if (bare(v) && real && rig.body.cells.coreOpen && rig.where(core, spot)) {
       rig.prop('coreOpen', spot.x, spot.y, 0, 1.25 + 0.12 * Math.sin(clock * 9), 1);
     }
     c.save();
@@ -494,7 +568,7 @@ export function createScene(calm: () => boolean): Scene {
     if (rig.body.cells.coreOpen && bodyFor(tier)) return;
     heartAt(spot);
     toScreen(spot.x, spot.y, seat);
-    const s = 74 * (1 + 0.06 * Math.sin(clock * 8)) * Math.min(1, v.since * 3);
+    const s = 74 * (1 + 0.06 * Math.sin(clock * 8)) * (v.done ? 1 : Math.min(1, v.since * 3));
     if (heartPic) c.drawImage(heartPic, seat.x - s / 2, seat.y - s / 2, s, s);
   }
 
@@ -561,21 +635,21 @@ export function createScene(calm: () => boolean): Scene {
         signs.arc(c, seat.x, seat.y, arc, v.needle, v.green, v.held, clock);
         c.globalAlpha = 1;
       }
+      loose.needle = v.needle; loose.x = seat.x; loose.y = seat.y;
+      if (swing.on) return; // one hammer at a time: the one that broke the plate is still there
       // the hammer goes up and grows while you hold
       grip += ((v.held ? 1 : 0) - grip) * (v.held ? 0.07 : 0.2);
       const len = 120 + 140 * grip;
       // all of it on the screen, over his shoulder
       const x = Math.min(frame.w - len * 1.06, seat.x + 10);
       const y = seat.y - 44 - len * 0.41;
-      if (grip > 0.05) {
-        c.globalCompositeOperation = 'lighter';
-        c.globalAlpha = 0.5 * grip;
-        const s = len * 1.55;
-        c.drawImage(hot, x - s * 0.4, y - s * 0.5, s, s);
-        c.globalAlpha = 1;
-        c.globalCompositeOperation = 'source-over';
-      }
-      drawHammer(x, y, 1, len, 0.62 + 0.16 * grip + calmOf(calm, grip * Math.sin(clock * 38) * 0.012), 0, 1, 0);
+      const back = 0.62 + 0.16 * grip + calmOf(calm, grip * Math.sin(clock * 38) * 0.012);
+      drawHot(x, y, len, grip);
+      drawHammer(x, y, 1, len, back, 0, Math.min(1, Math.max(0, (v.since - 0.5) * 5)));
+      arm.up = true; arm.x = x; arm.y = y; arm.len = len; arm.back = back;
+    } else if (v.done?.won && !opened && loose.needle !== null) {
+      // where you let go, until the hammer is down
+      signs.arc(c, loose.x, loose.y, Math.min(150, frame.w * 0.4, frame.h - loose.y - 36), loose.needle, v.green, true, clock);
     }
   }
 
@@ -786,6 +860,7 @@ export function createScene(calm: () => boolean): Scene {
       else scene.strike(0, -44, weight, damage);
     },
     hurt() { shake(4); },
+    hush() { for (const n of hits) n.t = 9; },
     stomp(power, side = 0) {
       const x = frame.x + side * frame.figure * 0.3;
       puff(x, frame.feet + 4, power);
@@ -826,7 +901,7 @@ export function createScene(calm: () => boolean): Scene {
     ending(on) { ended = on; },
     clear() {
       t = 0; stop = 0; quake = quakeFor = 0; near = 1; lit = dark = veil = shadeNow = 0; opened = ended = false; endK = 0; punch = 0; lean = leanTo = centre = 0;
-      zoom = 1; grip = 0; beamNow = 0; floorHit = 0; swing.on = false; touched = false;
+      zoom = 1; grip = 0; arm.up = false; loose.needle = null; beamNow = 0; floorHit = 0; swing.on = false; touched = false;
       for (const s of shown) s.id = -1;
       for (const list of [chips, gems, shocks, flares, puffs, hits]) for (const p of list) p.t = 9;
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -853,7 +928,7 @@ export function createScene(calm: () => boolean): Scene {
       weather(dt);
       if (v) {
         drawBeam(v);
-        if (v.act === 'finish') drawHeart(v);
+        if (bare(v)) drawHeart(v);
         drawSigns(v);
       }
       drawSwing(real);

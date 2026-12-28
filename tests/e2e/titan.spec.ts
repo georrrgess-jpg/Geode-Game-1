@@ -204,6 +204,43 @@ test('stops when it should, counts back in, and is played by keys too', async ({
   await expect(page.getByTestId('titan-fight')).toHaveCount(0);
 });
 
+test('leaving the app stops the duel; it goes on by itself only if it had stopped itself', async ({ page }) => {
+  await openCard(page);
+  await page.getByTestId('titan-start').click();
+  await expect.poll(async () => (await probe(page))?.act).toBe('string');
+  const app = (state: 'hidden' | 'visible') => page.evaluate((s) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  const time = async () => (await probe(page))!.time;
+
+  // away and back in the middle of a blow: it stands still, counts 3, 2, 1 and goes on
+  await app('hidden');
+  const first = await time();
+  await page.waitForTimeout(400);
+  expect(await time()).toBe(first);
+  await app('visible');
+  await expect(page.getByTestId('titan-paused')).toContainText('3');
+  expect(await time()).toBe(first);
+  // away again while it counts: it counts anew
+  await app('hidden');
+  await page.waitForTimeout(400);
+  expect(await time()).toBe(first);
+  await app('visible');
+  await expect.poll(time, { timeout: 5000 }).toBeGreaterThan(first);
+
+  // stopped by hand: it waits for the hand
+  await page.getByTestId('titan-pause').click();
+  const second = await time();
+  await app('hidden');
+  await app('visible');
+  await page.waitForTimeout(3500);
+  await expect(page.getByTestId('titan-paused')).toContainText('Paused');
+  expect(await time()).toBe(second);
+  await page.getByTestId('titan-resume').click();
+  await expect.poll(time, { timeout: 5000 }).toBeGreaterThan(second);
+});
+
 for (const [width, height] of [[320, 568], [375, 667], [390, 745], [390, 844], [430, 932], [844, 390], [1280, 800]] as const) {
   test(`fits ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });

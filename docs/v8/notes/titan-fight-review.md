@@ -13,3 +13,17 @@ Read docs/v8/notes/titan-5.md and titan-8.md. rig.ts, duel.ts, decks.ts and the 
 - uiEntry.ts, `EYES`, entry 8: `[[34.6, 45], [58.3, 45.5]]`.
 - magma: no frame may miss both the hand and the blow hand. That is being repaired in rig.ts elsewhere and arrives with a merge: do not build it here.
 - Tiers 1, 2, 3, 4 and 7 follow; until then the drawn fallback must look decent.
+
+# lead, seen on film (Titans 1, 5, 6, 8, a frame every 240 ms)
+1. Finisher: after the last blow he stands frozen for 2 s with "Clean break" across his belly. It must pay off: he reels, plates and crown burst off, the crystal rises out of him into the light, he sits down with a bump. Nothing may stand still, and the word must not cover the crystal.
+2. Hold: for the whole beam nothing moves but the bar. He strains and trembles, the beam flickers and grows, the hammer is pushed back and shakes, light pulses faster toward the notch.
+3. Furnace dizzy and finisher: the breath mouth (`mouthO`) stays on like a duck bill. The art note says mouthO only with breath; a stagger wants `mouthRoar`.
+4. Glacier King finisher: the glowing heart sits under his arm behind the hammer, but the hammer hits the belly. Glow, crystal and blow belong at one place in the middle of the body.
+5. Between parts the damage numbers stand on "Its shell is off". Clear the numbers first; no lone "1" for the last bit.
+6. Entrance: no Titan name may ever be wider than the screen while it slams in (longest name at 320x568; `slam()` in src/ui/dom.ts has the limit), and no flash above 35 % white: the entrance shows him, it does not cover him. The same limit for the flash of the finisher.
+7. Titan 2 (basalt) is in as well: read docs/v8/notes/titan-2.md. In poses.ts and rig.ts:
+   - pillars(), right after the last `rig.prop('pillar', ...)`: `rig.prop('pillarLit', s * 20, 5, tip * s, 1, Math.min(1, m.p * 6))`; a body without that prop skips it.
+   - while a dodge winds up at Titan 2: `rig.cell('handL','pointL')` or `rig.cell('handR','pointR')`, afterwards `rig.cell(slot, null)`.
+   - `rig.shove` throws less when the width sets his size: at 390 px his shoulder passes the edge for 0.26 s.
+8. Titans without a body: the plain round balls look like a prototype. Drawn stone fists (knuckles, thumb, light from top left, dark rim), and a dizzy face in openings.
+NEW END for this machine: 04:30 UTC, and be thrifty with usage (few big pictures). Order of worth: finisher (1, 4), hold (2), furnace mouth (3), bodies of 2, 5 and 8, numbers (5), fallback (8).

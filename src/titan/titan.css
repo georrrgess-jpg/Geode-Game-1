@@ -81,6 +81,8 @@
 .tt-word.is-name { width: calc(100% - 24px); }
 .tt-word.is-name b { white-space: normal; text-wrap: balance; }
 .tt-word.is-hint b { padding: 7px 16px 8px; border-radius: 14px; background: rgba(42, 19, 12, 0.88); box-shadow: 0 0 0 2px var(--brass-mid); font-size: 20px; text-shadow: none; }
+/* what you are to tap is on his body: the words stand under his feet */
+.tt-screen:not(.is-wide) .tt-word.is-hint:is(.for-strike, .for-dial) { top: 92%; }
 /* clear of the arc, and the hand below it */
 .tt-word.is-hint.for-finish { top: 24%; }
 .tt-hand.is-finish { bottom: 1%; }
