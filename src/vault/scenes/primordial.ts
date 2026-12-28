@@ -57,6 +57,12 @@ function sheet(w: number, h: number): [HTMLCanvasElement, Ctx | null] {
 
 type Pic = CanvasImageSource & { width: number; height: number };
 
+/** The box round each plate, as fractions of the gem's picture. */
+const boxes = PLATES.map(({ poly }) => {
+  const [xs, ys] = [poly.filter((_, i) => i % 2 === 0), poly.filter((_, i) => i % 2 === 1)];
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as const;
+});
+
 /** "One of 3. 0.1% each open" */
 export function primordialLine(): string {
   const many = Object.values(SKIN_MODULES).filter((m) => m.def.rarity === 'PRIMORDIAL').length;
@@ -923,7 +929,12 @@ function build(s: SceneStage): ScenePlayer {
       polygon(p.poly, 0, 0, g);
       c.save();
       c.clip();
-      c.drawImage(whole!, 0, 0, g, g);
+      // only the part under the plate, on whole pixels of the picture
+      const [px0, py0, px1, py1] = boxes[i]!;
+      const n = whole!.width;
+      const [sx, sy] = [Math.max(0, Math.floor(px0 * n) - 1), Math.max(0, Math.floor(py0 * n) - 1)];
+      const [sw, sh] = [Math.min(n, Math.ceil(px1 * n) + 1) - sx, Math.min(n, Math.ceil(py1 * n) + 1) - sy];
+      c.drawImage(whole!, sx, sy, sw, sh, (sx / n) * g, (sy / n) * g, (sw / n) * g, (sh / n) * g);
       c.restore();
       c.strokeStyle = hues[i]!;
       c.lineWidth = 2 * u;

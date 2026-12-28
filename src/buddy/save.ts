@@ -203,7 +203,10 @@ export function mergeBuddies(a: BuddiesSave, b: BuddiesSave): BuddiesSave {
     // there was never opened there: it stays, under a name of its own so that it comes over only once.
     for (const egg of near.eggs) {
       if (egg.from) continue;
-      const own = near.seed !== far.seed || far.eggs.some((e) => e.n === egg.n && eggKey(e) !== eggKey(egg));
+      const same = near.seed === far.seed && far.eggs.some((e) => eggKey(e) === eggKey(egg));
+      // who hatched it over there would be there: without them the number was another egg's
+      const own = near.seed !== far.seed || far.eggs.some((e) => e.n === egg.n && eggKey(e) !== eggKey(egg))
+        || (!same && !!egg.holds && !far.owned[egg.holds]);
       const name = `kept-${egg.n}`;
       if (own && DEED.test(name) && !far.given.includes(name)) save.eggs.push({ ...egg, n: 0, from: name });
     }

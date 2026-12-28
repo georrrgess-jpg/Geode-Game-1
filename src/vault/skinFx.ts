@@ -44,11 +44,14 @@ export function warmDots(colors: readonly string[]): void {
 interface Field { img: HTMLCanvasElement; size: number; used: number }
 const fields = new Map<string, Field>();
 /** Sizes are this far apart: a breathing light passes through a few of them. */
-const STEP = 1.02;
+const STEP = 1.04;
 const WIDE = 14;
-const KEPT = 16;
+/** What all of them together may take (pixels), and for how many frames one that is not copied stays: no light may push out another that is still in turn. */
+const ROOM = 1_600_000;
+const IDLE = 900;
 let resting: 'no' | 'use' | 'make' = 'no';
 let turn = 0;
+let taken = 0;
 
 /** Run `fn` with the wide lights copied from fields. `make`: new ones may be painted now, no show is on. */
 export function withFields(make: boolean, fn: () => void): void {
@@ -61,7 +64,10 @@ export function withFields(make: boolean, fn: () => void): void {
   }
 }
 /** Another skin is worn: its lights are others. */
-export const dropFields = (): void => fields.clear();
+export const dropFields = (): void => {
+  fields.clear();
+  taken = 0;
+};
 
 function field(ctx: Ctx, dot: HTMLCanvasElement, x: number, y: number, r: number, color: string): boolean {
   const m = ctx.getTransform();
@@ -73,17 +79,21 @@ function field(ctx: Ctx, dot: HTMLCanvasElement, x: number, y: number, r: number
   if (!f) {
     if (resting !== 'make') return false;
     const size = Math.round(STEP ** step);
+    if (taken + size * size > ROOM) {
+      for (const [name, one] of fields) {
+        if (turn - one.used < IDLE) continue;
+        fields.delete(name);
+        taken -= one.size * one.size;
+      }
+      if (taken + size * size > ROOM) return false;
+    }
     const img = document.createElement('canvas');
     img.width = img.height = size;
     const g = img.getContext('2d');
     if (!g) return false;
     g.drawImage(dot, 0, 0, size, size);
     fields.set(key, (f = { img, size, used: turn }));
-    if (fields.size > KEPT) {
-      let oldest = key;
-      for (const [name, one] of fields) if (one.used < fields.get(oldest)!.used) oldest = name;
-      if (oldest !== key) fields.delete(oldest);
-    }
+    taken += size * size;
     resting = 'use'; // one a frame
   }
   f.used = turn;

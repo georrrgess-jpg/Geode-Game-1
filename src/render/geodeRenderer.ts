@@ -743,7 +743,7 @@ function scars(ctx: Ctx, o: GeodeDrawOptions, l: Look): boolean {
     seen = true;
     ctx.save();
     if (i === Math.min(3, o.hitsDone)) ctx.globalAlpha *= clamp((o.hitAge ?? 1) / 0.05);
-    blit(ctx, img, o.r);
+    drawTrimmed(ctx, img, -BOX_X * o.r, -BOX_TOP * o.r, BOX_W * o.r, BOX_W * o.r);
     ctx.restore();
   }
   return seen;

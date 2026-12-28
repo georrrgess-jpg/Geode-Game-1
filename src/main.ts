@@ -322,7 +322,11 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
       // opened again before its time was up, by any way in: what it draws stays
       for (const group of g.groups) {
         if (open) hold(group);
-        else if (!GROUPS.some((other) => other.open && other.groups.includes(group))) release(group, 30, stays);
+        else if (!GROUPS.some((other) => other.open && other.groups.includes(group))) {
+          release(group, 30, stays);
+          // and what the touch of its button had begun to unpack
+          for (const part of Object.values(BEHIND).flat()) if (part !== group && part.startsWith(group)) release(part, 30, stays);
+        }
       }
     }
     if (n !== screens) menuTouched = now; // a pop-up nobody touched is a menu being built, too

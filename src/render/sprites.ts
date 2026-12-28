@@ -108,6 +108,9 @@ function load(name: string, ahead = false): HTMLImageElement | null {
       const wait = RETRY_MS[tries++];
       if (wait !== undefined && !/^(data|blob):/.test(url)) setTimeout(() => (img!.src = `${url}?again=${tries}`), wait);
     };
+    img.onload = () => {
+      if (tries > 0 && !img!.src.startsWith('data:image/svg')) urls.set(name, img!.src);
+    };
     if (ahead) img.src = url;
     else show(img, url);
   } else void loadPack(pack!);
