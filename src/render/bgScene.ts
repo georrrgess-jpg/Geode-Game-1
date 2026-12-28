@@ -48,6 +48,8 @@ export class Scene {
   private far: HTMLCanvasElement | null = null;
   private near: HTMLCanvasElement | null = null;
   private nearTiles: number[] = [];
+  /** Shown at another sharpness than it was painted for: its bands no longer end on whole pixels. */
+  stretched = false;
   private sign: PlaceSign | null = null;
   /** When it was first shown at rest. */
   private since = Infinity;
@@ -503,6 +505,7 @@ export class Scene {
       dx = clamp((Math.sin(t * 0.23) * 3.4 + Math.sin(t * 0.09 + 1) * 1.2) * roam - play.needle * 1.7 * g.s + play.shove, -pad, pad);
       dy = clamp(Math.sin(t * 0.17 + 2) * 1.1 * roam + Math.abs(play.shove) * 0.22, -2, 2);
     }
+    if (this.stretched) ctx.drawImage(this.base, 0, 0, g.W, g.H);
     ctx.drawImage(this.far, -pad + dx, y0 + dy, g.W + pad * 2, y1 - y0);
     const tm = lamp.calm ? 21.4 : t + play.blown;
     const shows = A * clamp((t - this.since) / FADE_IN, 0, 1);

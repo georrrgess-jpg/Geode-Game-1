@@ -10,6 +10,7 @@ import { OLD_FORMS, type BuddyId } from '../buddy/roster';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
 import { dropSprites, sprite } from '../render/sprites';
+import { stageBox } from '../ui/stageBox';
 import { HAND } from './hand';
 
 export interface Box {
@@ -327,8 +328,9 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
         contentKey = '';
         placeKey = '';
       }
-      const W = root.clientWidth;
-      const H = root.clientHeight;
+      const at = stageBox(root);
+      const W = at?.width ?? root.clientWidth;
+      const H = at?.height ?? root.clientHeight;
       // while it fades out the old picture stays on it
       if (scene.dim) paintShade(scene.lit, W, H);
       el.classList.toggle('is-dim', scene.dim);

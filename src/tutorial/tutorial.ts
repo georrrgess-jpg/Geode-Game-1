@@ -27,6 +27,7 @@ import type { CrackResult, Engine, GameEvent, Rarity, RenderView, RockTrait, Sou
 import { animate } from '../ui/dom';
 import { voice } from '../ui/voice';
 import { createNudge } from './nudge';
+import { stageBox } from '../ui/stageBox';
 import { createSpotlight, type Box, type SpotScene } from './spotlight';
 import { createStaging } from './staging';
 import { createTraitLabel } from './traitLabel';
@@ -114,6 +115,7 @@ const POPUPS = '[data-testid="reveal"], [data-testid="chest-modal"], [data-testi
 
 export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSystem): Tutorial {
   let step = -1;
+  let clock = 0; // seconds of lesson in all
   let age = 0; // seconds the current step has been on screen
   let cracks = 0; // player cracks during this step
   let misses = 0;
@@ -181,7 +183,18 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
     return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h, r: Math.min(radius + pad, h / 2, (b.w + pad * 2) / 2) };
   };
 
+  const none = { x: 0, y: 0 };
+  let stageAt: ReturnType<typeof stageBox> = null;
+  let stageWas: Stage | null = null;
   const stageNow = (): Stage => {
+    const now = stageBox(root);
+    if (now) {
+      if (now === stageAt && stageWas) return stageWas;
+      stageAt = now;
+      return (stageWas = computeStage({
+        width: now.width, height: now.height, dpr: 1, safeTop: now.top, safeBottom: now.bottom, coinTarget: none, gemTarget: none,
+      }));
+    }
     const width = root.clientWidth;
     const height = root.clientHeight;
     const top = root.querySelector<HTMLElement>('.topbar')?.offsetHeight
@@ -194,7 +207,6 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         const b = boxOf(find('upgrade-hammer')) ?? boxOf(find('crack-btn'));
         return b ? height - b.y + 8 : 206;
       })();
-    const none = { x: 0, y: 0 };
     return computeStage({ width, height, dpr: 1, safeTop: top, safeBottom: bottom, coinTarget: none, gemTarget: none });
   };
 
@@ -218,8 +230,39 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   const pointCrack = (): SpotScene['hand'] => tapUp(boxOf(root.querySelector('.crack-text')), 0.8, 0.96, boxOf(root.querySelector('.crack-count')));
   const present = (...boxes: Array<Box | null>): Box[] => boxes.filter((b): b is Box => b !== null);
 
-  /** The wood where the upgrade cards stand: all of it before Power has come, the part right of Power from then on. */
+  /**
+   * What a card is placed by, measured when it comes up and twice while things settle around it, not in every frame.
+   * A new size of the stage or a new board measures again.
+   */
+  const AGAIN = [0.3, 1] as const;
+  let cardOf = '';
+  let cardFrom = 0;
+  let cardLooks = 0;
+  let cardStage: Stage | null = null;
+  let slotWas: Box | null = null;
+  let keepWas: Box[] | null = null;
+  const settleCard = (): void => {
+    const stage = stageNow();
+    const board = `${step}|${root.classList.contains('tut-solo')}`;
+    const passed = clock - cardFrom;
+    const later = cardLooks < AGAIN.length && passed >= AGAIN[cardLooks]!;
+    if (board === cardOf && stage === cardStage && !later && slotWas) return;
+    if (board !== cardOf || stage !== cardStage || passed < 0) {
+      cardFrom = clock;
+      cardLooks = 0;
+    } else if (later) cardLooks++;
+    cardOf = board;
+    cardStage = stage;
+    slotWas = measureSlot();
+    keepWas = null;
+  };
   const slotFor = (): Box | null => {
+    settleCard();
+    return slotWas;
+  };
+
+  /** The wood where the upgrade cards stand: all of it before Power has come, the part right of Power from then on. */
+  const measureSlot = (): Box | null => {
     const row = boxOf(root.querySelector('.cards'), true);
     if (!row || !root.classList.contains('tut-solo')) return row;
     const power = boxOf(root.querySelector('.up-hammer'), true);
@@ -230,6 +273,10 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
 
   /** What a card should stay off when its wood is too small for it. */
   const protect = (): Box[] => {
+    settleCard();
+    return (keepWas ??= measureKeep());
+  };
+  const measureKeep = (): Box[] => {
     const hud = [boxOf(root.querySelector('.topbar')), holeOn('crack-btn', 0)];
     const light = stageLight(stageNow());
     return present(light, light, ...hud);
@@ -711,6 +758,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   layBoard();
 
   const look = (dt: number, v: RenderView): void => {
+    clock += dt;
     const covered = blocked(v);
     ruleSounds(sound, v);
     const s = engine.state();
@@ -850,7 +898,8 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       looked = bench;
       const waited = unseen;
       unseen = 0;
-      look(waited, v);
+      // It measures a good deal: as the next frame opens nothing has been written yet, and measuring costs no layout.
+      requestAnimationFrame(() => look(waited, v));
     },
     handle(e: GameEvent) {
       if (e.type === 'payout') sincePay = 0;
