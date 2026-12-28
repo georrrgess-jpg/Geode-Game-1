@@ -256,13 +256,14 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     list.replaceChildren();
     const wanted = SKINS.filter((s) => (own === 'all' || (own === 'owned') === !!v.owned[s.id]) && (!rarity || s.rarity === rarity));
     const used = new Set<string>();
-    // the plain hammer has no row of its own: it leads the first one there is
+    // the plain hammer leads the first row there is, but never the Primordials': they keep a shelf to themselves
     let first: Node[] = own === 'missing' || rarity ? [] : [plain];
     if (own !== 'missing') {
       const near = [v.worn, ...v.favourites].filter((id): id is string => !!id && wanted.some((s) => s.id === id));
       for (const id of near) used.add(id);
-      section('hand', 'At hand', used.size ? [...first, ...[...used].map((id) => cards.get(id)!)] : []);
-      if (used.size) first = [];
+      const alone = used.size > 0 || wanted.some((s) => s.rarity === 'PRIMORDIAL' && inVault(s));
+      section('hand', 'At hand', alone ? [...first, ...[...used].map((id) => cards.get(id)!)] : []);
+      if (alone) first = [];
     }
     for (const r of [...SKIN_RARITIES].reverse()) {
       const all = SKINS.filter((s) => s.rarity === r && inVault(s));
