@@ -344,7 +344,8 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       }
     } else if (next && cost !== null) {
       const short = cost - s.coins;
-      gauge(s.coins / cost, `${formatNum(Math.min(cost, s.coins))} of ${formatNum(cost)} coins`);
+      // (no second bar: the one under the goal bar tells the way)
+      title.append(el('small', '', `${formatNum(Math.min(cost, s.coins))} of ${formatNum(cost)} coins`));
       say(asked ? coinIcon() : NEW_HERE[tier]!.icon(), asked ? 'Crack rocks to earn the rest' : `Brings: ${NEW_HERE[tier]!.text.charAt(0).toLowerCase()}${NEW_HERE[tier]!.text.slice(1)}`);
       const b: HTMLButtonElement = short <= 0
         ? act({ kind: 'go', label: 'Unlock', price: `${coinIcon()}${formatNum(cost)}`, testid: 'place-go', onClick: () => {
