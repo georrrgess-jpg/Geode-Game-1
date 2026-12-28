@@ -42,7 +42,7 @@ function frogAt(p: Paint): { x: number; y: number; high: number } {
 }
 
 export default {
-  def: { id: 'terrarium', name: 'Pocket Jungle', rarity: 'RARE', blurb: 'Do not feed the fern.', order: 33 },
+  def: { id: 'terrarium', name: 'Pocket Jungle', rarity: 'RARE', blurb: 'Do not feed the fern.', source: 'pass', order: 33 },
   meta,
   voice: 'glass',
   motes: 'leaf',
