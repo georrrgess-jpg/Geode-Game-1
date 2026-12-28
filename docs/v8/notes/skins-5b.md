@@ -1,0 +1,2 @@
+- art/skins9b.py makes geodeturtle, icebear, yarnball, milkchurn: `python art/skins9b.py <skin>[:part] [--samples 8 --ppu 2.7 --no-export --sheet x.png]`. Set SKIN_SCRATCH. Render all parts of a skin at one ppu, or its preview sheet is misaligned.
+- geodeturtle.ts: DOOR (the brass ring his head goes into) and milkchurn.ts: DRIP are measured on the pictures; change them together with the model.

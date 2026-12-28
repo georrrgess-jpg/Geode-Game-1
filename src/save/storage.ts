@@ -213,10 +213,10 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     ownedHammers,
     equippedHammer,
     totalShards: int(raw.totalShards, 0, MAX_AMOUNT),
-    // no such field: a save from before shards got dearer, so what was waiting is written down once
-    shardFloor: raw.shardFloor === undefined
-      ? legacyShardFloor(int(raw.lifetimeCoins, 0, MAX_AMOUNT))
-      : int(raw.shardFloor, 0, MAX_AMOUNT),
+    // Shards got dearer twice. No such field: a save from before the first time; no forge: from before version 8.
+    // What was waiting then is written down once.
+    shardFloor: raw.shardFloor === undefined ? legacyShardFloor(int(raw.lifetimeCoins, 0, MAX_AMOUNT))
+      : Math.max(int(raw.shardFloor, 0, MAX_AMOUNT), raw.forge === undefined ? legacyShardFloor(int(raw.lifetimeCoins, 0, MAX_AMOUNT), true) : 0),
     totalCracks: int(raw.totalCracks, 0, MAX_AMOUNT),
     rockCount: int(raw.rockCount, 0, MAX_AMOUNT),
     feverCharge: int(raw.feverCharge, 0, FEVER_EVERY),

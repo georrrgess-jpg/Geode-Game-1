@@ -15,7 +15,8 @@
   padding: 0 12px;
 }
 /* the ribbon is slim, the place to tap is not */
-#hud .banner::before { content: ''; position: absolute; inset: -6px -3px -13px; }
+/* (the header's rail lies over the upper part of it, so it reaches further down) */
+#hud .banner::before { content: ''; position: absolute; inset: -6px -3px -22px; }
 #hud .stage-layer > .banner { transition: opacity 0.35s, translate 0.12s, scale 0.12s; }
 #hud .stage-layer > .banner.is-away { opacity: 0; pointer-events: none; transition-duration: 0.08s; }
 .banner-face, .banner-face::before, .banner-face::after { position: absolute; pointer-events: none; }

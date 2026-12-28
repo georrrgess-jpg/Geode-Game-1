@@ -1,0 +1,2 @@
+- skins-3b: rosewindow, gargoyle, windmill, gramophone, cobbler come from `art/skins7b.py`. It renders the gargoyle's wings wide open (wingl, wingr); the game folds them by turning them edge on. The still uses foldl and foldr.
+- `src/vault/skins/_grown7b.ts` (Epic crystals of rosewindow and gargoyle) overlaps with `crystals` in `_ringing.ts`; the two could be merged into `_kit.ts` later.
