@@ -14,7 +14,7 @@ import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
 import { fullRow, visit } from './ask';
 import {
-  BOOST_MULT, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel,
+  BOOST_MULT, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel, POWER_SURGE_MULT,
 } from '../game/balance';
 import { FLIGHT_TIME } from '../game/find';
 import { waitingCounts } from '../game/waiting';
@@ -34,6 +34,7 @@ import {
   coinIcon, flameIcon, gearIcon, gemIcon, hammerIcon, installIconDefs, keyIcon, lanternIcon, starIcon, trophyIcon, boostIcon,
 } from './icons';
 import { createNest } from './nest';
+import { hushHammer } from '../render/upgradeAnswer';
 import { createNextStrip } from './nextStrip';
 import { createAimStrip } from './aimStrip';
 import { roundRocks } from '../game/aims';
@@ -875,10 +876,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       roll(coins, Math.max(0, s.coins - aloft.coins - goalNews.coins), dt);
       roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems - (drawers.kind ? 0 : fromCard)), dt);
     }
-    if (s.artisanLevel !== cache.level || s.artisanXp !== cache.xp) {
-      cache.level = s.artisanLevel;
+    if (s.artisanLevel + s.masteryStars !== cache.level || s.artisanXp !== cache.xp) {
+      cache.level = s.artisanLevel + s.masteryStars;
       cache.xp = s.artisanXp;
-      setText(artisanLevel, String(s.artisanLevel));
+      // past the end of the road every Mastery Star is a master level, as the Journey counts them
+      const level = s.artisanLevel + s.masteryStars;
+      setText(artisanLevel, String(level));
       artisanRing.style.setProperty('--p', Math.min(1, s.artisanXp / xpForLevel(s.artisanLevel)).toFixed(3));
       const rank = rankFor(s.artisanLevel);
       const badge = rankArt(s.artisanLevel);
@@ -887,7 +890,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       setClass(artisan, 'has-art', !!badge);
       artisan.style.setProperty('--hue', rank.hue);
       artisan.style.setProperty('--deep', rank.deep);
-      artisan.setAttribute('aria-label', `Level ${s.artisanLevel}, ${rank.name}. Open the Level Road.`);
+      artisan.setAttribute('aria-label', `${s.masteryStars > 0 ? 'Master level' : 'Level'} ${level}, ${rank.name}. Open the Level Road.`);
     }
 
     syncStage(view);
@@ -962,7 +965,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         const look = HAMMER_LOOK_LEVELS.find((l) => l.visual === e.visual);
         if (look && look.level > 1 && look.level > seenLook) {
           seenLook = look.level;
-          celebrations.push({ kind: 'evolve', visual: e.visual, level: engine.state().hammerLevel }, !fromReward, inMenu ? 0 : EVOLVE_AFTER_MS);
+          // after a prestige it is a hammer from long ago: a line is enough
+          if (engine.state().totalShards > 0) icoToast('evolve', hammerIcon(), `Power ${look.level}`, `+${Math.round((POWER_SURGE_MULT - 1) * 100)}% coins`);
+          else {
+            hushHammer();
+            celebrations.push({ kind: 'evolve', visual: e.visual, level: engine.state().hammerLevel }, !fromReward, inMenu ? 0 : EVOLVE_AFTER_MS);
+          }
         }
         break;
       }

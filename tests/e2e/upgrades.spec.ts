@@ -493,7 +493,7 @@ test('a second tap in the first moment of a re-cut costs nothing, wherever it fa
       crack!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 195, clientY: 640 }));
       crack!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
       stage!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 195, clientY: 280 }));
-      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
       taps++;
       if (dock.hasAttribute('data-cut-done')) return { early: performance.now() - from, taps, done: true };
       await new Promise(requestAnimationFrame);
