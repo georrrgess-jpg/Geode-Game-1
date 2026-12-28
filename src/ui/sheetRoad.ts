@@ -338,7 +338,7 @@ export const roadSheet: SheetFactory = (ctx) => {
     const note = el('div', 'rd-note');
     if (main) {
       note.appendChild(el('b', 'rd-what', pays[0]!.name));
-      if (pays.length > 1) note.appendChild(el('small', 'rd-more', pays.slice(1).map((p) => `+ ${p.name}`).join('<br>')));
+      if (pays.length > 1) note.appendChild(el('small', 'rd-more', pays.slice(1).map((p) => `+ ${p.name.replace(/^\+/, '')}`).join('<br>')));
     } else note.appendChild(el('b', 'rd-what', 'Your road starts here'));
     if (claimable) {
       note.appendChild(button('btn btn-gold can-buy rd-claim', 'Claim', `level-claim-${level}`, (ev) => claim(level, ev.currentTarget as Element)));
