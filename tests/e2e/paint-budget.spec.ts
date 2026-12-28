@@ -243,7 +243,7 @@ test('the bench of a late save at all nine places', async ({ page }) => {
 /**
  * Sixty strikes in a row with a hot streak, at the place with the widest scenery: what gathers on the stage as a streak
  * grows (fire, embers, the light on the wall) must not cost more the longer it lasts. Each eighth rock is golden, each
- * tenth strike lights the hammer's perk.
+ * fifth strike lights the hammer's perk: with half as many, three or four of them were left to judge by.
  */
 test('sixty strikes in a row', async ({ page }) => {
   test.setTimeout(330_000);
@@ -267,7 +267,7 @@ test('sixty strikes in a row', async ({ page }) => {
     for (let i = 1; i <= 60; i++) {
       await ready();
       const before = game.totalCracks;
-      const kind = i % 8 === 0 ? 'golden' : i % 10 === 0 ? 'perk' : 'plain';
+      const kind = i % 8 === 0 ? 'golden' : i % 5 === 0 ? 'perk' : 'plain';
       if (kind === 'golden') game.forceGolden();
       if (kind === 'perk') game.forcePerk();
       await wait(1300);

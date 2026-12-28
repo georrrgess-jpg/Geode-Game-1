@@ -71,3 +71,6 @@ sharpness expect more. Task times are single runs too, at normal speed of the ma
 - Longest frame when the sharpness changes, four changes: 262, 344, 215, 229 ms, then 149, 213, 156, 168 ms. The largest part left is
   the front layer of the room (`splitNear`), still painted in one go.
 - `tests/e2e/smooth.spec.ts` holds both.
+- "Sixty strikes in a row" moves with luck: the rarity of the find decides what a strike paints. Forced, ten strikes each, median and
+  dearest: Common 3.00 and 3.76, Rare 3.25 and 3.74, Epic 4.12 and 4.65, Mythic 4.39 and 4.56. "Plain" mixes them, so a run with
+  many Epics can pass its 3.5. Perk now has twice as many strikes, at the same limits.
