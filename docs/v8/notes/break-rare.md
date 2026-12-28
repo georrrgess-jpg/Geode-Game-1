@@ -47,3 +47,9 @@ recut-fever: a stone won through all three cuts keeps its light 1.5 s (`RECUT_FU
 - Three cuts done: the coloured rays take the place of the warm glow instead of lying over it, so the dearest frame
   is 5.1 screens of paint (before: 5.5). The first cut stays at 4.3 to 4.4.
 - With reduced motion the blade stays on the rim and only the line, the flash and the numbers are shown.
+
+## The Mega rock (`megaBands` in `geodeRenderer.ts`, `bakeWound` and `drawSpot` in `fxMega.ts`)
+- The straps hang round the belly in warm dark iron with five rivets each. The brass boss holds both and goes with the first.
+- A weak spot is a dark jagged hole: heat at the bottom only, the lamp on its lower right lip. Three pictures, each turned
+  differently, are painted while a rock waits. The brass ring (4 px on 8 px of dark) is still the clock.
+- The spots are drawn over the pips: at 320 px the lowest one used to lie half behind them.
