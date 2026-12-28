@@ -293,11 +293,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   });
   const nest = createNest(ui, () => open('buddies', {}, false), (title, text) => icoToast('nest', buddyIcon(), title, text));
   stageLayer.append(digEntry.node, nest.node);
-  // a page that shows the way down (sheetBuddies.ts)
   // a picture that cannot be fetched leaves its place empty, never the browser's broken frame
   root.addEventListener('error', (ev) => {
     if (ev.target instanceof HTMLImageElement) ev.target.style.visibility = 'hidden';
   }, true);
+  // a page that shows the way down (sheetBuddies.ts)
   root.addEventListener('go-dig', () => {
     drawers.close();
     used('dig');

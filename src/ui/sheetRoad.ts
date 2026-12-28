@@ -586,7 +586,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const seen = info.claimable.some((l) => yOf(l) > top + 30 && yOf(l) < top + high - 20);
     collectAll.hidden = !(ready > 1 || (ready === 1 && !seen));
     if (!collectAll.hidden) setText(collectAll.querySelector('b')!, `Collect ${ready}`);
-    // one gold button at a time: while this one shows, the stops keep theirs back
+    // one gold button at a time: while this one shows, those at the stops are quiet
     setClass(stage, 'has-all', !collectAll.hidden);
     // the strip under the road is never empty, so the road never changes its height
     toBig.hidden = lost || !bigLevel;

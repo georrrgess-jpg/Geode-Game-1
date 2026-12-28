@@ -111,7 +111,8 @@
 /* what stands there, on the free side */
 .jl-words { position: absolute; left: calc(var(--x) + var(--base) / 2 + 10px); top: -12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: var(--room); translate: 0 -50%; color: #fff; text-align: left; pointer-events: none; }
 .jl-row .jl-words { transition: opacity 0.14s, visibility 0.14s; }
-#hud .jl-stage.has-all .jl-take { display: none; }
+/* one gold button at a time: while the strip has it, the stops ask quietly */
+#hud .jl-stage.has-all .jl-take { background: linear-gradient(180deg, #8d5128, #5c2f17); box-shadow: inset 0 1.5px 0 rgba(255, 224, 170, 0.4), 0 0 0 1.5px var(--line), 0 3px 0 1.5px #2a130c; color: var(--cream); }
 .jl-row.is-right .jl-words { left: 8px; align-items: flex-end; text-align: right; }
 .jl-words b { font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1.12; text-shadow: var(--outline-sm), 0 0 7px rgba(42, 16, 6, 0.8); text-wrap: balance; }
 .jl-words small { font-size: var(--t13); font-weight: 900; line-height: 1.18; color: #fff3cf; text-shadow: var(--outline-sm), 0 0 6px rgba(42, 16, 6, 0.9); text-wrap: balance; }
