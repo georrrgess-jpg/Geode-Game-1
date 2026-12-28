@@ -112,13 +112,13 @@ export function createStandArt(): { show(visual: HammerVisual): void; ahead(visu
   };
 }
 
-/** Its turntable and the stand are decoded. */
-export const standReady = (visual: HammerVisual): boolean => {
-  const sheet = sheetOf(visual);
-  return !!sheet && !!sprite(sheet.picture) && !!sprite(ROOM.stand);
-};
-
 export const roomReady = (): boolean => !!sprite(ROOM.room) && !!sprite(ROOM.stand) && !!sprite(ROOM.lamp);
+
+let band: string | null = null;
+/** The colour of the place you are at once its chapter is done, or null: the plain walnut. */
+export function setStandColour(colour: string | null): void {
+  band = colour;
+}
 
 /** The stand with its notch at (x, y), for a hammer whose frame is `tall` high. */
 export function drawStand(ctx: Ctx, x: number, y: number, tall: number): void {
@@ -126,6 +126,19 @@ export function drawStand(ctx: Ctx, x: number, y: number, tall: number): void {
   const img = sprite(ROOM.stand);
   if (img) {
     ctx.drawImage(img, x - wide * STAND.x, y - wide * 0.5 * STAND.y, wide, wide / 2);
+    if (!band) return;
+    // the studded band round its foot and the stone in its middle are lacquered in the place's colour
+    ctx.save();
+    ctx.globalCompositeOperation = 'color';
+    ctx.strokeStyle = ctx.fillStyle = band;
+    ctx.lineWidth = wide * 0.036;
+    ctx.beginPath();
+    ctx.ellipse(x, y + wide * 0.185, wide * 0.246, wide * 0.085, 0, 0.14, Math.PI - 0.14);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + wide * 0.002, y + wide * 0.103, wide * 0.018, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     return;
   }
   ctx.save();

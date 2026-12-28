@@ -79,7 +79,7 @@ const DIG_ROCKS = 85;
 const CALM_AFTER = 2;
 /** Seconds between two arrivals: at first, and once the first two minutes are over: one new thing, then time to play with it. */
 const REST = 30;
-const CALM_REST = 98;
+const CALM_REST = 108;
 /** How long the bar speaks of one. */
 const NEWS_SECONDS = 6;
 /** While a piece lands the shell carries `data-arriving`, so that no card opens on top of it. */

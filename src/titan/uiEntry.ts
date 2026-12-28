@@ -2,18 +2,17 @@
  * The ways to a Titan: a line on the objective bar and one on each place of the Map. Nothing here ever
  * opens by itself.
  */
+import { getTier } from '../data/catalog';
 import { setTrophies } from '../render/fxTrophy';
 import { spriteUrl } from '../render/sprites';
 import type { Engine } from '../shared/types';
-import { animate, button, el, type UiContext } from '../ui/dom';
-import { chestIcon, coinIcon, keyIcon } from '../ui/icons';
+import { animate, el, type UiContext } from '../ui/dom';
+import { setStandColour } from '../ui/hammerStand';
 import { RANK, urgent, type UrgentEntry } from '../ui/objective';
-import { rewardTile } from '../ui/text';
 import { voice } from '../ui/voice';
-import { rankPrize } from './data';
 import { RANK_NAMES } from './model';
 import type { TitanEntry, TitanRank } from './types';
-import { createTitanScreen, rankPips } from './ui';
+import { createTitanScreen } from './ui';
 import { lookOf } from './uiFight';
 
 /** Titans join the game with the second place. */
@@ -22,8 +21,8 @@ const OPENS_AT = 2;
 const STIRS = 30;
 /** After place, before goals; once it has been tried it lets everything else go first. */
 const AWAKE = RANK.place + 5;
-const TRIED = RANK.hammer + 5;
-const ASLEEP = RANK.hammer + 10;
+const TRIED = RANK.last + 5;
+const ASLEEP = RANK.last + 10;
 /** The restless Titan of the day is spoken of from this place on, after everything else that is new. */
 const RESTLESS_FROM = 3;
 const STIRRED = RANK.goal - 1;
@@ -51,38 +50,6 @@ export const titansMet = (engine: Engine): boolean => met(engine);
 
 const met = (engine: Engine): boolean => engine.state().unlockedTier >= OPENS_AT;
 
-function prizeWords(tier: number, rank: TitanRank): string {
-  const p = rankPrize(tier, rank);
-  const parts = p.rewards.map((r) => {
-    if (r.kind === 'keys') return `${keyIcon()}${r.amount}`;
-    if (r.kind === 'chest') return `${chestIcon()}${r.amount}`;
-    const t = rewardTile(r, tier);
-    return `${t.icon}${t.short}`;
-  });
-  if (p.coinBonus) parts.push(`${coinIcon()}+${Math.round(p.coinBonus * 100)}%`);
-  if (p.trophy) parts.push('Trophy');
-  return parts.map((x) => `<span>${x}</span>`).join('');
-}
-
-/** What the Map says about the Titan of an open place; null while Titans are still to come. */
-export function titanLine(engine: Engine, tier: number): HTMLElement | null {
-  if (!met(engine)) return null;
-  const t = engine.titan.view().titans.find((x) => x.tier === tier);
-  if (!t || t.state === 'hidden') return null;
-  const box = el('div', `tt-map${t.trophy ? ' is-tamed' : ''}`, `
-    ${titanFace(tier, t.rank > 0)}
-    <span class="tt-map-words"><b>${t.def.name}</b>${rankPips(t.rank)}${
-      t.nextRank ? `<small class="tt-map-prize">${prizeWords(tier, t.nextRank)}</small>` : ''}</span>`, `titan-line-${tier}`);
-  if (t.fights) {
-    const fresh = t.fights === t.nextRank;
-    const go = button(`btn ${fresh ? 'btn-gold can-buy' : 'btn-slate'} tt-map-go`, fresh ? `Fight ${RANK_NAMES[t.fights]}` : 'Fight again', `titan-go-${tier}`, () => openTitan(tier));
-    box.append(go);
-  }
-  if (t.nextRank && t.cracksToWake > 0) {
-    box.append(el('small', 'tt-map-wait', `${t.rank ? RANK_NAMES[t.nextRank] : 'Wakes'} in ${t.cracksToWake} ${t.cracksToWake === 1 ? 'crack' : 'cracks'}`));
-  }
-  return box;
-}
 
 /** Redraw the Map's line when any of this changes. */
 export const titanSign = (engine: Engine): string => engine.state().titan.medals.join();
@@ -182,10 +149,15 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     if (run) run.onfinish = () => wake.remove();
   };
 
-  const sync = (): void => setTrophies(met(engine) ? engine.state().titan.medals : []);
+  const sync = (): void => {
+    const s = engine.state();
+    setTrophies(met(engine) ? s.titan.medals : [], s.chapters);
+    // a finished chapter gives the hammers' stand its colour, wherever it is shown
+    setStandColour(s.chapters[s.selectedTier] === 5 ? getTier(s.selectedTier).accent : null);
+  };
   sync();
   engine.on((e) => {
-    if (e.type === 'titan-result' || e.type === 'reset' || e.type === 'unlock-tier') sync();
+    if (e.type === 'titan-result' || e.type === 'reset' || e.type === 'unlock-tier' || e.type === 'chapter-prize' || e.type === 'select-tier') sync();
     if (e.type === 'titan-woke' && met(engine)) {
       // one of the stage's lines: it waits until the crystal has had its moment and the bench is still
       unsay?.();

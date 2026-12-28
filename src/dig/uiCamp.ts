@@ -51,7 +51,8 @@ function stopWords(v: DigView, floor: number, keysLeft: number): { title: string
     : m && !m.paid ? `First win: ${m.label}`
       : floor === 5 && wins < CART_WINS ? `${many(CART_WINS - wins, 'more win', 'more wins')} here and you may start at floor 6`
         : m ? 'Prize taken' : 'Coins, gems and ore';
-  return { title: `Floor ${floor}: ${bossFor(floor)!.name}`, key: keyLine(floor, keysLeft), text };
+  // one reward at a time: what a boss always pays is said once its first win has been paid
+  return { title: `Floor ${floor}: ${bossFor(floor)!.name}`, key: m && !m.paid ? '' : keyLine(floor, keysLeft), text };
 }
 
 function wayOf(ui: UiContext, v: DigView, state: CampState, on: CampHooks, resting: boolean): HTMLElement {
@@ -188,8 +189,11 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
   const save = v.save;
   const resting = v.phase !== 'idle' && v.phase !== 'over';
   if (!v.carts.includes(state.from)) state.from = 1;
+  // before the first floor is behind you there is one thing to know: what digging is for
+  const fresh = !save.bestFloor && !save.ore && !save.relicsSeen.length && !save.returned && save.runs <= (resting ? 1 : 0);
+  if (fresh) state.tab = 'gear';
 
-  const camp = el('div', `dg-camp is-${state.tab}`);
+  const camp = el('div', `dg-camp is-${state.tab}${fresh ? ' is-fresh' : ''}`);
   const p = page({
     title: 'Deep Dig', body: camp, cls: 'dg-page', onClose: on.close,
     tabs: TABS.map((t) => ({ label: t.label, testid: `dig-tab-${t.key}`, dot: t.key === 'gear' && v.gear.some((g) => g.cost !== null && save.ore >= g.cost) })),
@@ -224,7 +228,9 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
     }));
     body.appendChild(back);
   }
-  if (state.tab === 'gear') {
+  if (fresh) {
+    body.appendChild(el('div', 'dg-first', `${spriteHtml('hammer/drill', 'dg-firstpic', gemIcon())}<p>Dig down for ore and a new hammer at floor 5</p>`, 'dig-first'));
+  } else if (state.tab === 'gear') {
     const grid = el('div', 'dg-gears');
     for (const g of v.gear) grid.appendChild(gearCard(ui, v, g, state, on));
     body.appendChild(grid);
@@ -245,9 +251,11 @@ export function renderCamp(ui: UiContext, v: DigView, state: CampState, on: Camp
     }));
   if (!ready) foot.appendChild(el('span', 'dg-fill', `<i style="transform:translateX(${((save.charge / v.needCharge) * 100 - 100).toFixed(1)}%)"></i>`));
   const perk = v.perk;
-  foot.appendChild(el('p', 'dg-perk', `<img class="ico" src="${hammerUrl(engine.state(), perk.hammer)}" alt=""><span>${
+  if (!fresh) foot.appendChild(el('p', 'dg-perk', `<img class="ico" src="${hammerUrl(engine.state(), perk.hammer)}" alt=""><span>${
     perk.hammer === 'standard' ? 'Special hammers each help below' : perk.text}</span>`, 'dig-perk'));
 
-  camp.append(mouth, wayOf(ui, v, state, on, resting), p.el.querySelector('.page-tabs')!, body, foot);
+  const tabs = p.el.querySelector<HTMLElement>('.page-tabs')!;
+  tabs.hidden = fresh;
+  camp.append(mouth, wayOf(ui, v, state, on, resting), tabs, body, foot);
   return p.el;
 }
