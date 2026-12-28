@@ -71,10 +71,13 @@ interface Bulk {
   right: number;
   /** How far crests and crowns stand up from the head's centre. */
   high: number;
+  /** How much of the room beside the rock it takes while it waits. */
+  share: number;
 }
-const PLAIN: Bulk = { long: 0.96, wide: 0.88, right: 0.5, high: 0.3 };
+const PLAIN: Bulk = { long: 0.96, wide: 0.88, right: 0.5, high: 0.3, share: 1 };
 /** The finer skins are drawn bigger (skinArt.ts, STAGE_SIZE). */
 const SIZE = { COMMON: 1, RARE: 1, EPIC: 1.02, LEGENDARY: 1.07, CELESTIAL: 1.12, PRIMORDIAL: 1.25 };
+const SHARE = { COMMON: 0.9, RARE: 0.93, EPIC: 0.96, LEGENDARY: 1, CELESTIAL: 1, PRIMORDIAL: 1 };
 
 function bulkOf(id: string | null, meta: SkinMeta | undefined = id ? SKIN_META[id] : undefined): Bulk {
   if (!id || !meta) return PLAIN;
@@ -90,6 +93,7 @@ function bulkOf(id: string | null, meta: SkinMeta | undefined = id ? SKIN_META[i
     wide: (finest ? side * 0.62 : Math.max(width, side * 0.76)) * size,
     right: Math.max(left + width, side * 0.4) * size,
     high: (side / 2 - meta.view[1] - HEAD * 100) * size,
+    share: SHARE[rarity],
   };
 }
 
@@ -144,6 +148,8 @@ function tune(keys: Tuned, skin: string | null): void {
     // the vault hangs over it here: a tall crown has to fit in below
     R = Math.min(R, Math.max(full * 0.34, (foot - stage.y - cornerFoot(stage)) / (HEAD + held.high + POMMEL)));
   }
+  // every skin has the same room; the simpler ones leave a little of it free, so size climbs with rarity
+  R *= bulk.share;
   keys.restLength = R;
   const headX = Math.min(pivot.x + full * 0.14, width - 6 - Math.max(held.right, faceShare + 0.02) * R);
   const gripY = foot - POMMEL * R;
