@@ -1,36 +1,52 @@
-/** Full-screen reveal celebrations: sunburst, confetti, item art and a queue. */
+/**
+ * What happens when something was reached: which weight it has, the queue, and the full-screen frame of the big ones.
+ *
+ *   weight   how                                       kinds
+ *   small    where it belongs, under 0.7 s, no queue   a plain level (the badge), a goal (its line), stars 1 to 3 (the star
+ *                                                      flies to the place's plate), notches 1 to 4, a bronze or silver frame,
+ *                                                      crystal finds (the break itself shows them)
+ *   middle   a moment over the bench, 1.2 to 1.7 s,    level (a new title that is not a ten), era, chapter at 3, place-star 4
+ *            one word, no button (scenes/moment.ts)    and 5, hammer-mastery 5, every fifth mastery-star, crystal-star gold,
+ *                                                      shelf-complete, shelf-claim
+ *   big      a scene in rewardFrame, 2 to 4 s, one     level 10, 20 ..., tier (after the journey there), chapter at 5,
+ *            tap skips it (scenes/, forge.ts)          prestige, hammer, evolve, forge, hatch
+ *   tests    only by forceReveal                       crystal, buddy
+ *
+ * One after another, never more than three in a row; the rest is said in one line.
+ */
 import { openHatch, type HatchOrder, type HatchShow } from '../buddy/hatch';
 import { BUDDIES, type BuddyId } from '../buddy/roster';
 import { FORGE_BONUS, forgeStep } from '../game/forging';
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier, HAMMERS } from '../data/catalog';
-import { BUDDY_FORMS, levelRewards } from '../data/rewards';
+import { BUDDY_FORMS } from '../data/rewards';
 import {
-  buddyCount, buddyForm, CRYSTAL_STAR_BONUS, crackWorth, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, HAMMER_MASTERY_BONUS,
-  hammerLookForLevel, MASTERY_STAR_BONUS, masteryStars, MILESTONE_EVERY, MILESTONE_GEMS, POWER_SURGE_MULT, SHARD_BONUS, shardMult, SHELF_BONUS, SHELF_GEMS,
+  buddyCount, buddyForm, CRYSTAL_STAR_BONUS, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, hammerLookForLevel,
+  MILESTONE_EVERY, MILESTONE_GEMS, POWER_SURGE_MULT,
 } from '../game/balance';
-import { drawEraPreview } from '../render/background';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
-import { drawGeodePreview } from '../render/geodeRenderer';
-import { drawHammerPreview } from '../render/hammerRenderer';
-import { drawSprite, preloadSprites, sprite, spriteUrl } from '../render/sprites';
+import { drawSprite, keep, preloadSprites, release, spriteUrl } from '../render/sprites';
 import './celebrate.css';
-import { CREAM, formatNum, INK, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
-import type { EquippedHammer, HammerId, HammerVisual } from '../shared/types';
-import { clamp01, easeOut, easeOutBack, flash, glow, pedestalBase, rays, sparkle, spring } from './art';
+import { CREAM, RARITY_COLOR, RARITY_LABEL } from '../shared/theme';
+import type { EquippedHammer, GameEvent, HammerId, HammerVisual } from '../shared/types';
+import { clamp01, easeOut, easeOutBack, flash, glow, rays, sparkle, spring } from './art';
 import { button as press, centreIn, el, reducedMotion, slam, type Painter, type UiContext } from './dom';
 import { setUp } from './hammerStand';
 import { createForge, type Forge, type ForgeOptions } from './forge';
 import { createEvolve, type Evolve } from './evolve';
 import { rewardFrame, type RewardChip } from './frame';
 import {
-  buddyIcon, coinIcon, crystalsIcon, crystalStarIcon, gemIcon, hammerIcon, masteryStarIcon, shardIcon, starIcon, trophyIcon,
+  buddyIcon, coinIcon, crystalStarIcon, gemIcon, hammerIcon, trophyIcon,
 } from './icons';
 import { button, stateLine } from './kit';
 import { baked, drift, halo, haze, impact, lay, type Light, overhead, plinth, shade, shards, softLayer } from './prizeStage';
-import { paintRankHall, RANK_STRIKE, rankForge } from './rankUp';
-import { ALL_RANKS, powerCredit, rankAt, roadIsPaying, unlocksAt } from './sheetRoad';
-import { rewardTile } from './text';
+import { chapterScene } from './scenes/chapter';
+import { type BigScene, paintHall } from './scenes/hall';
+import { levelScene, levelWeight } from './scenes/level';
+import { momentFor, type MomentBox, type Playing, playMoment } from './scenes/moment';
+import { placeScene } from './scenes/place';
+import { prestigeScene } from './scenes/prestige';
+import { roadIsPaying, unlocksAt } from './sheetRoad';
 
 export type Reveal =
   | { kind: 'tier'; tier: number }
@@ -48,7 +64,8 @@ export type Reveal =
   | { kind: 'mastery-star'; stars: number }
   | { kind: 'hatch'; id: BuddyId; repeat: boolean; mastery: number }
   | { kind: 'forge'; id: HammerId; step: number }
-  | { kind: 'chapter'; place: number; at: 3 | 5 };
+  | { kind: 'chapter'; place: number; at: 3 | 5 }
+  | { kind: 'place-star'; place: number; stars: number };
 
 export interface Celebrations {
   /** urgent: the player caused it from a menu, so show it at once. */
@@ -58,123 +75,40 @@ export interface Celebrations {
   dismiss(): void;
   clear(): void;
   readonly active: boolean;
+  /** One of a row has just gone and the next is waiting: it need not wait as long as the first did. */
+  readonly inRow: boolean;
+  /** The bench the player still sees while a new one waits for its moment. */
+  readonly oldEra: number | null;
   /** The kind of reveal on screen, if any. */
   readonly kind: Reveal['kind'] | null;
 }
 
+/** Steps with a scene or a moment of their own, and the plain level, which is told by the badge alone (hud.ts): the bench then keeps its ribbon and its flash to itself (main.ts). */
+export const toldByScene = (e: GameEvent): boolean =>
+  e.type === 'era-up' || e.type === 'level-up' || (e.type === 'star-up' && e.stars >= 4)
+  || (e.type === 'hammer-mastery' && e.level >= HAMMER_MASTERY_AT.length) || (e.type === 'crystal-star' && e.stars >= 3)
+  || e.type === 'shelf-complete';
+
 interface Actions {
-  openShelf(tier: number): void;
-  claimLevel(level: number): void;
+  /** What a new level has opened. */
+  openSkills(): void;
+  openPower(): void;
+  /** Where a moment may stand right now. */
+  box(): MomentBox;
+  /** More was waiting than is shown: say it in one line. */
+  andMore(text: string): void;
 }
 
 const IGNORE_MS = 450;
+/** Pieces of paper in the air at once. */
+const MOST_PAPER = 60;
+/** More than this many in one go would be a queue, not a treat. */
+const MOST_IN_ROW = 3;
 /** A great discovery waits for the in-play fanfare, then takes the screen without waiting for calm. */
 const DISCOVERY_DELAY_MS = 1900;
 /** Where the thing on show stands, in radii under the middle of its stage, if not at the foot of it. */
-const STAND: Partial<Record<Reveal['kind'], number>> = { buddy: 0.87, crystal: 0.94, tier: 0.96 };
+const STAND: Partial<Record<Reveal['kind'], number>> = { buddy: 0.87, crystal: 0.94 };
 const PRISM = ['#FF3D9A', '#FFB020', '#FFF07A', '#19F0B4', '#1FDCFF', '#B44DFF'];
-
-function bigStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number): void {
-  const pts: Array<[number, number]> = [];
-  for (let i = 0; i < 10; i++) {
-    const a = rot - Math.PI / 2 + (i * Math.PI) / 5;
-    const rr = i % 2 === 0 ? r : r * 0.48;
-    pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]);
-  }
-  ctx.save();
-  ctx.lineJoin = 'round';
-  for (let i = 0; i < 10; i++) {
-    const [ax, ay] = pts[i]!;
-    const [bx, by] = pts[(i + 1) % 10]!;
-    ctx.fillStyle = i % 2 === 0 ? '#FFE680' : '#F59E0B';
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(ax, ay);
-    ctx.lineTo(bx, by);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = Math.max(3, r * 0.06);
-  ctx.beginPath();
-  pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-  ctx.closePath();
-  ctx.stroke();
-  ctx.restore();
-  sparkle(ctx, x - r * 0.22, y - r * 0.3, r * 0.2, '#FFFDF0');
-}
-
-/** A framed view into a place, `w` wide, standing on its foot at (0, 0). `k`: seconds since it rose. */
-function placeCard(ctx: CanvasRenderingContext2D, tier: number, w: number, k: number): void {
-  const h = w * 1.18;
-  const back = sprite(`place/${tier}-back`);
-  const front = sprite(`place/${tier}-front`);
-  const map = sprite(`map/${tier}`);
-  if (!back && !map) return;
-  ctx.save();
-  ctx.translate(-w / 2, -h);
-  const frame = baked('place-frame', 300, 354, (c) => {
-    c.lineJoin = 'round';
-    const ring = (inset: number, rad: number, wide: number, ink: string | CanvasGradient): void => {
-      c.beginPath();
-      c.roundRect(inset, inset, 300 - inset * 2, 354 - inset * 2, rad);
-      c.lineWidth = wide;
-      c.strokeStyle = ink;
-      c.stroke();
-    };
-    const gold = c.createLinearGradient(0, 0, 300, 354);
-    gold.addColorStop(0, '#FFF6C4');
-    gold.addColorStop(0.3, '#F6BE3C');
-    gold.addColorStop(0.55, '#FFEFA6');
-    gold.addColorStop(1, '#A8640C');
-    ring(10, 26, 20, INK);
-    ring(10, 26, 14, gold);
-    ring(17.5, 19, 2, 'rgba(60,26,2,0.7)');
-  });
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(w * 0.035, w * 0.035, w * 0.93, h - w * 0.07, w * 0.07);
-  ctx.clip();
-  ctx.fillStyle = '#0B2A2E';
-  ctx.fillRect(0, 0, w, h);
-  // the view draws nearer, the front of it faster than the back
-  const near = 1 - easeOut(k / 2.6);
-  const cover = (img: CanvasImageSource & { width: number; height: number }, grow: number): void => {
-    const s = Math.max(w / img.width, h / img.height) * grow;
-    ctx.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s);
-  };
-  if (back) cover(back, 1.28 - near * 0.16);
-  if (back && front) {
-    // the front is only the foot of the picture
-    const f = (h / back.height) * (1.24 - near * 0.24);
-    ctx.drawImage(front, (w - front.width * f) / 2, h - front.height * f * 0.94, front.width * f, front.height * f);
-  }
-  // the place itself, sharp in front of its soft backdrop
-  if (map) {
-    const m = w * (0.98 - near * 0.2);
-    ctx.drawImage(map, (w - m) / 2, h * 0.54 - m / 2, m, m);
-  }
-  // a sheen across the glass
-  const p = ((k * 0.42) % 1.5) * 1.6 - 0.4;
-  if (p < 1.3) {
-    ctx.globalAlpha = 0.34;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.moveTo(w * p, 0);
-    ctx.lineTo(w * (p + 0.16), 0);
-    ctx.lineTo(w * (p - 0.12), h);
-    ctx.lineTo(w * (p - 0.28), h);
-    ctx.fill();
-  }
-  ctx.restore();
-  ctx.drawImage(frame, 0, 0, w, h);
-  ctx.restore();
-}
-
-/** The rendered hammer when it is ready, the painted one until then. */
-function hammerArt(ctx: CanvasRenderingContext2D, id: HammerVisual, size: number, time: number): void {
-  if (!drawSprite(ctx, `hammer/${id}`, 0, 0, size)) drawHammerPreview(ctx, id, 0, 0, size, time);
-}
 
 // ---------- the theatre: the stage every big moment (reveals and reward sequences) is played on ----------
 const rgb = (hex: string): [number, number, number] => {
@@ -340,11 +274,11 @@ interface Spec {
   rarity?: string;
   ribbon: string;
   name: string;
-  line: string;
+  line: string | string[];
   /** At most three. */
   chips: RewardChip[];
-  /** A level-up: its own ceremony. */
-  level?: number;
+  /** Played in the smith's hall, with its own sounds. */
+  scene?: BigScene;
   /** Further markup between the line and the chips. */
   extra?: string;
   color: string;
@@ -355,8 +289,6 @@ interface Spec {
   forge?: Pick<ForgeOptions, 'visual' | 'from' | 'step' | 'tool' | 'gems' | 'has'>;
 }
 
-const times = (v: number): string => (v < 1000 ? v.toFixed(1) : formatNum(v));
-const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 const chip = (icon: string, word: string): RewardChip => ({ icon, word });
 
 /** 0.001 -> "0.1", without the float noise. */
@@ -375,70 +307,15 @@ function shelfRow(tier: number, id: string, ui: UiContext): string {
   return `<div class="reveal-shelf"><small>${getTier(tier).place}: ${have} of ${set.length}</small><ol>${seats}</ol></div>`;
 }
 
-/** (a hatching has a stage of its own: buddy/hatch.ts) */
+/** The big ones. A hatching has a stage of its own (buddy/hatch.ts); everything else is a moment (scenes/moment.ts) and never comes here. */
 function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec {
+  const calm = reducedMotion();
   switch (r.kind) {
-    case 'tier': {
-      const t = getTier(r.tier);
-      void preloadSprites(`place/${t.tier}-`, `map/${t.tier}`);
-      // what a crack pays with the upgrades held now, as the Map counts it
-      const worth = (tier: number): string => {
-        const { hammerLevel, tierCracks } = ctxUi.engine.state();
-        return formatNum(crackWorth({
-          tier, hammerLevel, stars: masteryStars(tierCracks[tier - 1] ?? 0), globalMult: ctxUi.engine.coinMultiplier(),
-        }));
-      };
-      return {
-        ribbon: 'New place',
-        name: t.place,
-        line: `Home of the ${t.name}: richer geodes and six new crystals.`,
-        chips: [chip(coinIcon(), `${worth(r.tier)} a crack, was ${worth(Math.max(1, r.tier - 1))}`), chip(crystalsIcon(), 'Six new crystals')],
-        color: t.accent,
-        burstAt: 0.9,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const cx = w / 2;
-          const cy = h / 2;
-          const R = Math.min(w, h) * 0.34;
-          const open = age >= 0.9;
-          const k = age - 0.9;
-          const build = clamp01((age - 0.25) / 0.65);
-          const s = open ? 1 + 0.26 * Math.exp(-6 * k) * Math.cos(14 * k) : spring(age);
-          glow(ctx, cx, cy, R * 1.45, t.accent, open ? 0.8 : build * 0.9);
-          ctx.save();
-          ctx.translate(cx + (open ? 0 : Math.sin(age * 58) * build * R * 0.09), cy);
-          if (!open) ctx.rotate(Math.sin(age * 43) * build * 0.07);
-          ctx.scale(s, s);
-          const whole = sprite(`geode/${t.tier}-mythic`);
-          const half = sprite(`geode/${t.tier}-half`);
-          if (open && half) {
-            const apart = R * 0.9 * easeOutBack(clamp01(k / 0.5));
-            for (const side of [-1, 1]) {
-              ctx.save();
-              ctx.translate(side * apart, R * 0.1);
-              ctx.rotate(side * 0.24);
-              ctx.scale(side > 0 ? -1 : 1, 1);
-              ctx.drawImage(half, -R * 1.35, -R * 1.35, R * 2.7, R * 2.7);
-              ctx.restore();
-            }
-          } else if (!open && whole) ctx.drawImage(whole, -R * 1.45, -R * 1.45, R * 2.9, R * 2.9);
-          else drawGeodePreview(ctx, t.tier, 0, 0, R, 1, time, { open });
-          ctx.restore();
-          // the way opens: a view of the new place rises between the halves and lands on the plinth
-          const up = reducedMotion() ? 1 : clamp01((k - 0.1) / 0.34);
-          if (open && up > 0) {
-            const down = k - 0.44;
-            const land = down < 0 || reducedMotion() ? 0 : Math.exp(-down * 8) * Math.cos(down * 24) * 0.12;
-            ctx.save();
-            ctx.translate(cx, cy + R * 1.12 - Math.sin(up * Math.PI) * R * 0.5);
-            ctx.scale((0.35 + 0.65 * up) * (1 + land), (0.35 + 0.65 * up) * (1 - land));
-            placeCard(ctx, t.tier, R * 1.62, k);
-            ctx.restore();
-          }
-          flash(ctx, cx, cy, R, k);
-        },
-      };
-    }
+    case 'level': return staged(levelScene(ctxUi, r.level, calm));
+    case 'tier': return staged(placeScene(ctxUi, r.tier, calm));
+    case 'chapter': return staged(chapterScene(ctxUi, r.place, calm));
+    case 'prestige': return staged(prestigeScene(r.shards, r.total, calm));
+    default: throw new Error(`${r.kind} is a moment, not a scene`);
     case 'hammer': {
       const hm = getHammer(r.id);
       return {
@@ -472,64 +349,6 @@ function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec
         grand: true,
         art: () => {},
         forge: { visual: look.visual, from: old.visual },
-      };
-    }
-    case 'era': {
-      const era = ERAS[r.era]!;
-      return {
-        ribbon: 'New workshop',
-        name: era.name,
-        line: era.blurb,
-        chips: [chip(trophyIcon(), `Level ${Math.max(era.minLevel, ctxUi.engine.state().artisanLevel)}`)],
-        color: ['#E8B060', '#D9964A', '#E9C46A', '#E0557A', '#6FD38C', '#9FD8FF'][r.era] ?? '#E9C46A',
-        burstAt: 0.35,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const fw = w * 0.8;
-          const fh = Math.min(h * 0.76, fw);
-          const s = spring(age);
-          ctx.save();
-          ctx.translate(w / 2, h / 2);
-          ctx.scale(s, s);
-          ctx.rotate(Math.sin(time * 1.3) * 0.012);
-          const x = -fw / 2;
-          const y = -fh / 2;
-          const frame = (inset: number, rad: number): void => {
-            ctx.beginPath();
-            ctx.roundRect(x + inset, y + inset, fw - inset * 2, fh - inset * 2, rad);
-          };
-          ctx.fillStyle = '#C98A2E';
-          frame(0, 20);
-          ctx.fill();
-          ctx.lineWidth = 4;
-          ctx.strokeStyle = INK;
-          ctx.stroke();
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = '#FFE3A0';
-          frame(4, 16);
-          ctx.stroke();
-          ctx.save();
-          frame(10, 11);
-          ctx.clip();
-          ctx.fillStyle = '#241827';
-          ctx.fillRect(x, y, fw, fh);
-          // iris wipe with a slow zoom into the new room
-          ctx.beginPath();
-          ctx.arc(0, 0, easeOut((age - 0.2) / 0.8) * Math.hypot(fw, fh) * 0.55, 0, Math.PI * 2);
-          ctx.clip();
-          const z = 1 + 0.16 * (1 - easeOut(age / 2.4));
-          ctx.scale(z, z);
-          drawEraPreview(ctx, r.era, x + 10, y + 10, fw - 20, fh - 20, time);
-          ctx.restore();
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = INK;
-          frame(10, 11);
-          ctx.stroke();
-          for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-            sparkle(ctx, (sx * fw) / 2, (sy * fh) / 2, 8 + 5 * Math.abs(Math.sin(time * 3 + sx + sy * 2)), '#FFF8DC');
-          }
-          ctx.restore();
-        },
       };
     }
     case 'crystal': {
@@ -604,67 +423,6 @@ function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec
         },
       };
     }
-    case 'shelf-complete':
-    case 'shelf-claim': {
-      const t = getTier(r.tier);
-      const claimed = r.kind === 'shelf-claim';
-      const set = CRYSTALS.filter((c) => c.tier === t.tier).sort((a, b) => a.slot - b.slot);
-      return {
-        ribbon: claimed ? 'Bonus claimed' : 'Shelf complete',
-        name: `${t.name} set`,
-        line: claimed
-          ? 'This museum case now boosts every coin you earn, forever.'
-          : 'All six found! Claim the case on your Crystal Shelf.',
-        chips: [chip(coinIcon(), `+${Math.round(SHELF_BONUS * 100)}% coins`), chip(gemIcon(), `+${SHELF_GEMS} gems`)],
-        color: claimed ? '#FFD23F' : t.accent,
-        burstAt: 1.05,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const cellW = w / 3;
-          const size = Math.min(cellW * 0.86, h * 0.34);
-          const sweep = ((time * 0.55) % 1.6) - 0.3;
-          set.forEach((c, i) => {
-            const col = i % 3;
-            const row = Math.floor(i / 3);
-            const x = cellW * (col + 0.5);
-            const y = h * (row === 0 ? 0.3 : 0.72) + (col === 1 ? -h * 0.04 : 0);
-            const a = age - 0.12 - i * 0.14;
-            pedestalBase(ctx, x, y + size * 0.45, size * 0.46);
-            if (a <= 0) return;
-            const s = spring(a);
-            glow(ctx, x, y, size * 0.72, RARITY_COLOR[c.rarity], 0.6);
-            ctx.save();
-            ctx.translate(x, y + Math.sin(time * 2 + i) * 3);
-            ctx.scale(s, s);
-            drawCrystal(ctx, c, 0, 0, size, time, { glow: true });
-            ctx.restore();
-            flash(ctx, x, y, size * 0.5, a - 0.05);
-            const near = 1 - Math.min(1, Math.abs(x / w - sweep) * 5);
-            if (near > 0) sparkle(ctx, x + size * 0.22, y - size * 0.26, size * 0.26 * near, '#FFFFFF');
-          });
-        },
-      };
-    }
-    case 'level': {
-      const rank = rankAt(r.level);
-      const { selectedTier } = ctxUi.engine.state();
-      const opens = unlocksAt(r.level, powerCredit(ctxUi.engine));
-      return {
-        ribbon: `Level ${r.level}, new title`,
-        name: rank.name,
-        line: opens.length ? `Now open: ${opens.map((u, i) => (i ? lower(u.text) : u.text)).join(', ')}.` : 'Your prize is waiting.',
-        // the prizes; what the level opens is said in the line
-        chips: levelRewards(r.level).map((x) => {
-          const tile = rewardTile(x, selectedTier);
-          return chip(tile.icon, tile.label);
-        }),
-        level: r.level,
-        color: rank.hue,
-        burstAt: RANK_STRIKE,
-        grand: true,
-        art: rankForge(ctxUi, r.level, reducedMotion()),
-      };
-    }
     case 'buddy': {
       const count = buddyCount(r.level);
       const form = buddyForm(r.level);
@@ -713,160 +471,13 @@ function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec
         forge: { visual: hm.id, step: r.step, tool: hammerLookForLevel(ctxUi.engine.state().hammerLevel) },
       };
     }
-    case 'chapter': {
-      const t = getTier(r.place);
-      const full = r.at === 5;
-      return {
-        ribbon: full ? 'Chapter complete' : 'Chapter prize',
-        name: t.place,
-        line: full ? `All five done: ${t.place} gives you its hammer stand and an egg.` : `Three of five done: the trophy of ${t.place} is yours.`,
-        chips: full ? [chip(hammerIcon(), 'Hammer stand'), chip(buddyIcon(), 'Place egg')] : [chip(trophyIcon(), 'Bench trophy')],
-        color: '#FFC93C',
-        burstAt: 0.6,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const size = Math.min(w, h) * 0.72;
-          const k = easeOutBack(clamp01(age / 0.6));
-          rays(ctx, w / 2, h / 2, size * 0.9, 12, time * 0.25, '#FFE28A', 0.5);
-          ctx.save();
-          ctx.translate(w / 2, h / 2);
-          ctx.scale(k, k);
-          if (!drawSprite(ctx, `map/${r.place}`, 0, 0, size)) drawGeodePreview(ctx, r.place, 0, 0, size * 0.4, 1, time);
-          ctx.restore();
-          flash(ctx, w / 2, h / 2, size * 0.5, age - 0.6);
-        },
-      };
-    }
-    case 'hammer-mastery': {
-      const look = [...HAMMER_LOOK_LEVELS].reverse().find((l) => ctxUi.engine.state().hammerLevel >= l.level) ?? HAMMER_LOOK_LEVELS[0]!;
-      const visual: HammerVisual = r.id === 'standard' ? look.visual : r.id;
-      const hm = r.id === 'standard' ? null : getHammer(r.id);
-      const color = hm?.accent ?? '#FFC93C';
-      return {
-        ribbon: r.level >= HAMMER_MASTERY_AT.length ? 'Hammer mastered' : 'Hammer mastery',
-        name: hm?.name ?? 'Trusty Hammer',
-        line: `Mastery ${r.level} of ${HAMMER_MASTERY_AT.length}: it pays more for as long as you hold it.`,
-        chips: [chip(coinIcon(), `+${percent(r.level * HAMMER_MASTERY_BONUS)}% coins`)],
-        extra: `<div class="reveal-pips">${HAMMER_MASTERY_AT.map((_, i) => `<span class="${i < r.level ? 'is-on' : ''}">${starIcon('', i >= r.level)}</span>`).join('')}</div>`,
-        color,
-        burstAt: 0.55,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const size = Math.min(w, h) * 0.72;
-          const k = easeOutBack(clamp01(age / 0.55));
-          glow(ctx, w / 2, h / 2, size * 0.7, color, 0.8);
-          ctx.save();
-          ctx.translate(w / 2, h / 2 + Math.sin(time * 2.2) * 5);
-          ctx.rotate((1 - k) * -3 + Math.sin(time * 1.5) * 0.06);
-          ctx.scale(k, k);
-          hammerArt(ctx, visual, size, time);
-          ctx.restore();
-          flash(ctx, w / 2, h / 2, size * 0.5, age - 0.55);
-        },
-      };
-    }
-    case 'crystal-star': {
-      const c = getCrystal(r.id);
-      const metal = ['#E89A5A', '#CFE0F5', '#FFD23F'][Math.max(0, Math.min(2, r.stars - 1))]!;
-      const metalName = ['Bronze', 'Silver', 'Gold'][Math.max(0, Math.min(2, r.stars - 1))]!;
-      return {
-        ribbon: `${metalName} star`,
-        name: c.name,
-        line: `Found again and again: your ${c.name} now wears a ${metalName.toLowerCase()} star.`,
-        chips: [chip(crystalStarIcon(r.stars), `+${percent(CRYSTAL_STAR_BONUS)}% coins for good`)],
-        extra: shelfRow(c.tier, c.id, ctxUi),
-        color: metal,
-        burstAt: 0.6,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const size = Math.min(w, h) * 0.6;
-          const cy = h * 0.52;
-          glow(ctx, w / 2, cy, size * 0.8, RARITY_COLOR[c.rarity], 0.85);
-          ctx.save();
-          ctx.translate(w / 2, cy + Math.sin(time * 2) * 4);
-          const k = spring(age);
-          ctx.scale(k, k);
-          if (!drawSprite(ctx, `crystal/${c.id}`, 0, 0, size)) drawCrystal(ctx, c, 0, 0, size, time, { glow: true });
-          ctx.restore();
-          const drop = easeOutBack(clamp01((age - 0.35) / 0.45));
-          if (drop > 0) {
-            const sx = w / 2 + size * 0.42;
-            const sy = cy - size * 0.42;
-            if (!drawSprite(ctx, `icon/cstar-${Math.max(1, Math.min(3, r.stars))}`, sx, sy, size * 0.5 * drop)) bigStar(ctx, sx, sy, size * 0.22 * drop, 0);
-          }
-          flash(ctx, w / 2, cy, size * 0.6, age - 0.6);
-        },
-      };
-    }
-    case 'mastery-star': {
-      return {
-        ribbon: 'Mastery star',
-        name: `${formatNum(r.stars)} ${r.stars === 1 ? 'star' : 'stars'}`,
-        line: 'Past the last level, your craft still grows. Every star pays for ever.',
-        chips: [chip(masteryStarIcon(), `+${formatNum(percent(r.stars * MASTERY_STAR_BONUS))}% coins`)],
-        color: '#FFD27A',
-        burstAt: 0.7,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const cx = w / 2;
-          const cy = h / 2;
-          const size = Math.min(w, h) * 0.72;
-          const k = easeOutBack(clamp01(age / 0.7));
-          glow(ctx, cx, cy, size * 0.75, '#FFD27A', 0.85);
-          ctx.save();
-          ctx.translate(cx, cy + Math.sin(time * 2) * 4);
-          ctx.rotate((1 - k) * 4 + Math.sin(time * 1.2) * 0.07);
-          ctx.scale(k, k);
-          if (!drawSprite(ctx, 'icon/mastery-star', 0, 0, size)) bigStar(ctx, 0, 0, size * 0.45, 0);
-          ctx.restore();
-          for (let i = 0; i < 8; i++) {
-            const a = time * 0.9 + (i / 8) * Math.PI * 2;
-            sparkle(ctx, cx + Math.cos(a) * size * 0.56, cy + Math.sin(a) * size * 0.56, (6 + 4 * Math.sin(time * 4 + i)) * easeOut(age - 0.4), '#FFF8DC');
-          }
-          flash(ctx, cx, cy, size * 0.55, age - 0.7);
-        },
-      };
-    }
-    case 'prestige': {
-      return {
-        ribbon: 'Starlight prestige',
-        name: `+${formatNum(r.shards)} star shard${r.shards === 1 ? '' : 's'}`,
-        line: `The workshop begins anew, shining brighter. Each shard adds +${Math.round(SHARD_BONUS * 100)}% coins.`,
-        chips: [
-          chip(shardIcon(), `${formatNum(r.total)} owned`),
-          chip(coinIcon(), `×${times(shardMult(r.total))} coins, was ×${times(shardMult(Math.max(0, r.total - r.shards)))}`),
-        ],
-        color: '#FFD23F',
-        burstAt: 1.15,
-        grand: true,
-        art: (ctx, time, w, h, age) => {
-          const cx = w / 2;
-          const cy = h / 2;
-          const R = Math.min(w, h) * 0.36;
-          const after = age - 1.15;
-          if (after < 0) {
-            glow(ctx, cx, cy, R * (0.4 + age * 0.7), '#FFE680', age / 1.15);
-            for (let i = 0; i < 18; i++) {
-              const k = clamp01((age - i * 0.025) / 0.85);
-              const dist = (1 - k * k) * R * 1.55;
-              const a = (i / 18) * Math.PI * 2 + k * 3.4;
-              sparkle(ctx, cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, 8 + (i % 3) * 4, i % 2 ? '#FFFFFF' : '#FFD23F', k * 6);
-            }
-            return;
-          }
-          const s = 1 + 0.4 * Math.exp(-5 * after) * Math.cos(12 * after);
-          glow(ctx, cx, cy, R * 1.45, '#FFD23F', 0.8);
-          bigStar(ctx, cx, cy, R * s * spring(after + 0.12), Math.sin(time * 1.2) * 0.08);
-          for (let i = 0; i < 6; i++) {
-            const a = time * 0.9 + (i / 6) * Math.PI * 2;
-            sparkle(ctx, cx + Math.cos(a) * R * 1.22, cy + Math.sin(a) * R * 1.22, 7 + 4 * Math.sin(time * 4 + i), '#FFF8DC');
-          }
-          flash(ctx, cx, cy, R, after);
-        },
-      };
-    }
   }
 }
+
+/** A scene from src/ui/scenes, in the frame. */
+const staged = (b: BigScene): Spec => ({
+  ribbon: b.kicker, name: b.title, line: b.lines, chips: b.chips, color: b.hue, burstAt: b.strikeAt, grand: false, art: b.paint, scene: b,
+});
 
 interface Confetto {
   x: number; y: number; vx: number; vy: number; rot: number; vr: number; size: number; color: string; shape: number; life: number;
@@ -896,6 +507,7 @@ const FORCED: Record<Reveal['kind'], (longest: boolean) => Reveal> = {
   },
   forge: (l) => ({ kind: 'forge', id: (l ? [...HAMMERS].sort((a, b) => b.name.length - a.name.length)[0]! : HAMMERS[0]!).id, step: l ? 3 : 1 }),
   chapter: (l) => ({ kind: 'chapter', place: l ? longestTier() : 1, at: l ? 5 : 3 }),
+  'place-star': (l) => ({ kind: 'place-star', place: l ? longestTier() : 1, stars: l ? 5 : 4 }),
 };
 const longestTier = (): number => CRYSTALS.map((c) => c.tier).reduce((m, t) => (getTier(t).name.length > getTier(m).name.length ? t : m), 1);
 
@@ -911,6 +523,8 @@ export function forceReveal(kind: Reveal['kind'], o: { longest?: boolean; level?
   if (o.level !== undefined) {
     if (r.kind === 'level' || r.kind === 'buddy') r.level = o.level;
     else if (r.kind === 'tier') r.tier = o.level;
+    else if (r.kind === 'era') r.era = o.level;
+    else if (r.kind === 'chapter') r.at = o.level === 3 ? 3 : 5;
   }
   forced?.(r);
 }
@@ -918,6 +532,9 @@ export function forceReveal(kind: Reveal['kind'], o: { longest?: boolean; level?
 export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Actions): Celebrations {
   const queue: Array<{ reveal: Reveal; urgent: boolean; at: number }> = [];
   let current: { node: HTMLElement; close: () => void; readyAt: number; kind: Reveal['kind'] } | null = null;
+  /** Shown one after another since the last stretch of play. */
+  let row = 0;
+  let oldEra: number | null = null;
 
   /** The stage of a hatching: it closes itself, and clear() ends it at once. */
   const hatching = (order: HatchOrder): void => {
@@ -940,16 +557,29 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
   const show = (reveal: Reveal): void => {
     if (reveal.kind === 'hatch') return hatching(reveal);
+    const moment = momentFor(reveal, ui);
+    if (moment) {
+      let playing: Playing | null = null;
+      const now = { node: host, readyAt: 0, kind: reveal.kind, close: (): void => playing?.close() };
+      current = now;
+      playing = playMoment(host, ui, moment, actions.box(), () => {
+        if (current === now) current = null;
+      }, () => {
+        if (reveal.kind === 'era') oldEra = null;
+      });
+      now.node = playing.node;
+      return;
+    }
     const spec = describe(reveal, ui);
     const calm = reducedMotion();
-    const ladder = spec.level !== undefined;
+    const { scene } = spec;
     const stage = el('div', 'reveal-stage');
     const art = el('canvas', 'reveal-art');
     if (!spec.forge) stage.appendChild(art);
     const extra = spec.extra ? el('div', 'reveal-more', spec.extra) : null;
     const frame = rewardFrame({
-      kicker: spec.ribbon, title: spec.name, picture: stage, lines: [spec.line, ...(extra ? [extra] : [])], chips: spec.chips,
-      cls: `reveal k-${reveal.kind}`, testid: 'reveal',
+      kicker: spec.ribbon, title: spec.name, picture: stage, lines: [...[spec.line].flat(), ...(extra ? [extra] : [])], chips: spec.chips,
+      cls: `reveal k-${reveal.kind}${scene ? ' is-hall' : ''}`, testid: 'reveal',
     });
     const node = frame.el;
     node.style.setProperty('--theme', spec.color);
@@ -960,7 +590,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     const fx = el('canvas', 'reveal-fx');
     node.prepend(bg);
     if (!spec.forge) node.appendChild(fx);
-    if (spec.rarity || ladder) node.appendChild(el('i', 'reveal-flash'));
+    if (spec.rarity) node.appendChild(el('i', 'reveal-flash'));
 
     const stops: Array<() => void> = [];
     const extras: HTMLButtonElement[] = [];
@@ -993,24 +623,21 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         close();
       } }));
     }
-    if (reveal.kind === 'shelf-complete') {
-      const tier = reveal.tier;
-      extras.push(button({ kind: 'go', label: 'Open shelf', onClick: () => {
-        if (performance.now() < (current?.readyAt ?? 0)) return;
-        close();
-        actions.openShelf(tier);
-      } }));
-    }
     if (reveal.kind === 'level') {
-      const level = reveal.level;
-      extras.push(button({ kind: 'claim', label: 'Claim reward', onClick: () => {
-        if (performance.now() < (current?.readyAt ?? 0)) return;
-        close();
-        actions.claimLevel(level);
-      } }));
+      // the first thing the level opened is one tap away; the prize itself waits at the badge
+      const opened = unlocksAt(reveal.level).map((u) => u.key);
+      const go: [string, () => void] | null = opened.includes('row') || opened.includes('skill') ? ['Open skills', actions.openSkills]
+        : opened.includes('power') ? ['Raise Power', actions.openPower] : null;
+      if (go) {
+        extras.push(button({ kind: 'go', label: go[0], onClick: () => {
+          if (performance.now() < (current?.readyAt ?? 0)) return;
+          close();
+          go[1]();
+        } }));
+      }
     }
     const cont = button({
-      kind: extras.length ? 'quiet' : 'go', label: reveal.kind === 'level' ? 'Later' : reveal.kind === 'evolve' ? 'Take it' : 'Continue', testid: 'reveal-continue', onClick: close,
+      kind: extras.length ? 'quiet' : 'go', label: reveal.kind === 'level' && extras.length ? 'Later' : reveal.kind === 'evolve' ? 'Take it' : 'Continue', testid: 'reveal-continue', onClick: close,
     });
     cont.disabled = true;
     extras.forEach((b) => (b.disabled = true));
@@ -1036,12 +663,15 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       node.appendChild(skipper);
       node.addEventListener('pointerdown', nudge);
     } else {
-      ui.sound.ui('celebrate');
-      if (ladder) {
+      if (!scene) ui.sound.ui('celebrate');
+      for (const [at, name] of scene?.sounds ?? []) {
         window.setTimeout(() => {
-          if (current?.node === node) ui.sound.ui('introImpact');
-        }, RANK_STRIKE * 1000);
+          if (current?.node === node) ui.sound.ui(name);
+        }, calm ? 0 : at * 1000);
       }
+      if (scene) void preloadSprites(...scene.warm);
+      for (const group of scene?.art ?? []) void keep(group);
+      stops.push(() => scene?.art.forEach((group) => release(group)));
       arm();
     }
 
@@ -1095,7 +725,10 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
     stops.push(ui.art.add(bg, (ctx, time, w, h, age) => {
       const c = locate();
-      if (ladder) return paintRankHall(ctx, w, h, { ...c, time, age, calm });
+      if (scene) {
+        paintHall(ctx, w, h, { ...c, time, age, hue: spec.color, strikeAt: spec.burstAt, calm });
+        return;
+      }
       paintTheatre(ctx, w, h, {
         x: c.x, y: c.y, r: c.r, hue: spec.color, time, age, burstAt: spec.burstAt, prism: spec.rarity === 'mythic', grand: spec.grand,
         stand: STAND[reveal.kind],
@@ -1105,7 +738,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     stops.push(ui.art.add(art, spec.art));
 
     const confetti: Confetto[] = [];
-    const palette = ladder ? ['#FFD23F', CREAM, '#FFA31F', spec.color, '#E8452F'] : [spec.color, '#FFD23F', CREAM, '#2FE6C8', '#FF6B9D'];
+    const palette = scene ? ['#FFC53F', CREAM, '#2CC4B0', '#E5324A', spec.color] : [spec.color, '#FFD23F', CREAM, '#2FE6C8', '#FF6B9D'];
     let burstDone = false;
     let lastAge = 0;
     let drizzle = 0;
@@ -1121,7 +754,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       };
       if (!burstDone && age >= spec.burstAt) {
         burstDone = true;
-        const n = calm ? 16 : spec.rarity === 'mythic' ? 180 : spec.grand ? 90 : 50;
+        const n = calm ? 0 : scene ? 30 : MOST_PAPER;
         for (let i = 0; i < n; i++) {
           const a = Math.random() * Math.PI * 2;
           const v = 150 + Math.random() * 420;
@@ -1130,7 +763,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       }
       if (burstDone && spec.grand && !calm) {
         drizzle -= dt;
-        if (drizzle <= 0 && confetti.length < (spec.rarity === 'mythic' ? 200 : 120)) {
+        if (drizzle <= 0 && confetti.length < MOST_PAPER) {
           drizzle = 0.09;
           make(Math.random() * w, -10, (Math.random() - 0.5) * 40, 60 + Math.random() * 60);
         }
@@ -1164,7 +797,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         }
         ctx.restore();
       }
-      for (let i = 0; i < 9; i++) {
+      if (scene?.over) scene.over(ctx, w, h, c, age);
+      for (let i = 0; i < 9 && !scene; i++) {
         const phase = (time * 0.8 + i * 0.37) % 1;
         const a = i * 2.39 + Math.floor(time * 0.8 + i * 0.37) * 1.7;
         const d = c.r * (0.7 + ((i * 0.31) % 0.45));
@@ -1174,18 +808,37 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     }));
   };
 
+  /** Keeps the three heaviest, in the order they came, and says the rest in one line. */
+  const trim = (): void => {
+    if (queue.length <= MOST_IN_ROW) return;
+    const light = queue.filter((q) => !q.urgent && momentFor(q.reveal, ui));
+    const out = light.slice(0, queue.length - MOST_IN_ROW);
+    for (const q of out) {
+      queue.splice(queue.indexOf(q), 1);
+      if (q.reveal.kind === 'era') oldEra = null;
+    }
+    const words = out.map((q) => momentFor(q.reveal, ui)!.word);
+    if (words.length) actions.andMore(words.length > 2 ? `${words.length} more steps done` : words.join(', '));
+  };
+
   const api: Celebrations = {
     push(reveal, urgent = false) {
       // The whole screen is for the rare moments only. An ordinary level-up is told by the badge
       // and a note on the goal bar, and an Epic find by its showcase on the stage.
-      if (reveal.kind === 'level' && !ALL_RANKS.some((x) => x.level === reveal.level)) return;
+      if (reveal.kind === 'level' && levelWeight(reveal.level) === 'small') return;
       if (reveal.kind === 'crystal' && getCrystal(reveal.id).rarity !== 'MYTHIC') return;
-      // Only the newest level-up (or Mastery Star) is worth showing.
-      if (reveal.kind === 'level' || reveal.kind === 'mastery-star') {
-        const old = queue.findIndex((q) => q.reveal.kind === reveal.kind);
+      if (reveal.kind === 'era') {
+        // two benches at once: the first is skipped, the oldest stays on show
+        oldEra ??= Math.max(0, reveal.era - 1);
+        const old = queue.findIndex((q) => q.reveal.kind === 'era');
         if (old >= 0) queue.splice(old, 1);
       }
-      if (queue.length >= 8) queue.shift();
+      // Only the newest level-up (or Mastery Star) is worth showing, but a new title never pushes out a tenth level.
+      if (reveal.kind === 'level' || reveal.kind === 'mastery-star') {
+        const lesser = reveal.kind === 'level' && levelWeight(reveal.level) !== 'big';
+        const old = queue.findIndex((q) => q.reveal.kind === reveal.kind && !(lesser && q.reveal.kind === 'level' && levelWeight(q.reveal.level) === 'big'));
+        if (old >= 0) queue.splice(old, 1);
+      }
       const at = performance.now();
       if (urgent) queue.unshift({ reveal, urgent, at });
       else queue.push({ reveal, urgent, at });
@@ -1194,7 +847,11 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     update(calm, hold) {
       // Tips wait while a find is still to be shown, so none flashes just before it.
       ui.root.toggleAttribute('data-reveal-pending', queue.length > 0);
-      if (hold || current || queue.length === 0) return;
+      if (hold || current) return;
+      if (queue.length === 0) {
+        row = 0;
+        return;
+      }
       // A level that was already claimed from the Level Road needs no announcement.
       for (let q = queue.length - 1; q >= 0; q--) {
         const r = queue[q]!.reveal;
@@ -1207,6 +864,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
         && performance.now() - q.at >= DISCOVERY_DELAY_MS;
       const i = queue.findIndex((q) => q.urgent || calm || due(q));
       if (i < 0) return;
+      if (!queue[i]!.urgent && row === 0) trim();
+      row = row >= MOST_IN_ROW ? 1 : row + 1;
       const [next] = queue.splice(i, 1);
       if (!next) return;
       try {
@@ -1222,7 +881,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       current?.close();
     },
     clear() {
-      queue.length = 0;
+      queue.length = row = 0;
+      oldEra = null;
       if (current) {
         current.readyAt = 0;
         current.close();
@@ -1230,6 +890,12 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     },
     get active() {
       return current !== null;
+    },
+    get inRow() {
+      return row > 0 && row < MOST_IN_ROW && queue.length > 0;
+    },
+    get oldEra() {
+      return oldEra;
     },
     get kind() {
       return current?.kind ?? null;
@@ -1244,8 +910,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     show(reveal);
   };
 
-  // The great milestones of the long game get the whole screen, once things are calm. The small
-  // steps between them are told by the banners over the stage.
+  // What the engine says by itself; what the player does in a menu is pushed by the HUD.
   let seenStars = ui.engine.state().masteryStars ?? 0;
   ui.engine.on((e) => {
     if (e.type === 'hammer-mastery' && e.level >= HAMMER_MASTERY_AT.length) api.push({ kind: 'hammer-mastery', id: e.id, level: e.level });
@@ -1256,7 +921,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     } else if (e.type === 'buddy-hatched') api.push({ kind: 'hatch', id: e.id, repeat: e.repeat, mastery: e.mastery }, true); // asked for with a tap
     else if (e.type === 'hammer-forged') {
       if (!roadIsPaying()) api.push({ kind: 'forge', id: e.id, step: e.step }, true); // the Journey tells its own
-    } else if (e.type === 'chapter-prize') api.push({ kind: 'chapter', place: e.place, at: e.at });
+    } else if (e.type === 'star-up' && e.stars >= 4) api.push({ kind: 'place-star', place: e.tier, stars: e.stars });
+    else if (e.type === 'chapter-prize') api.push({ kind: 'chapter', place: e.place, at: e.at });
     else if (e.type === 'reset') seenStars = ui.engine.state().masteryStars ?? 0;
   });
   return api;

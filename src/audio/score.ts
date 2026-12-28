@@ -625,7 +625,7 @@ function chance(a: number, b: number, c: number): number {
 }
 
 /** Every instrument `layerNotes` can ask for. */
-export const LAYER_INSTRUMENTS: InstrumentName[] = ['bell', 'ep', 'flute', 'guitar', 'kalimba', 'pad'];
+export const LAYER_INSTRUMENTS: InstrumentName[] = ['bell', 'ep', 'flute', 'guitar', 'kalimba', 'pad', 'kick', 'rim', 'shaker', 'clap'];
 
 /**
  * What the place adds on one beat. `bar` counts from the start of the piece, `turn` tells
@@ -690,5 +690,32 @@ export function layerNotes(
       } else if (beat === 2 && roll < 0.2) add('bell', pick(high), 2, 0.25);
       break;
   }
+  return out;
+}
+
+/**
+ * The last part of a Titan fight: a drum over the running piece that beats twice as fast as the piece does,
+ * so that it presses without a change of tempo. `since` counts the beats since it came in: the first bar only
+ * gathers, and every fourth bar runs up into the next.
+ */
+export function urgentNotes(chord: string, beat: number, meter: number, since: number): LayerNote[] {
+  const inBar = beat % meter;
+  const bar = Math.floor(beat / meter) % 4;
+  const grown = Math.min(1, 0.55 + since / (meter * 4));
+  const runUp = bar === 3 && inBar >= meter - 2;
+  const root = 36 + ((parseChord(chord).root + 12) % 12);
+  const out: LayerNote[] = [];
+  const hit = (inst: InstrumentName, late: number, vel: number, midi = 60): void => {
+    out.push({ inst, midi, beats: 0.2, vel: vel * grown, late });
+  };
+  hit('kick', 0, 1);
+  hit('kick', 0.5, 0.72);
+  for (let i = 0; i < 4; i++) hit('rim', i / 4, runUp ? 0.55 + i * 0.12 : i === 2 ? 0.8 : i === 0 ? 0.3 : 0.42);
+  hit('shaker', 0.25, 0.7);
+  hit('shaker', 0.75, 0.9);
+  if (inBar % 2 === 1) hit('clap', 0, 0.75);
+  // A clock that climbs: the root and its fifth in eighths, high enough for a small speaker.
+  hit('kalimba', 0, 0.5, root + 36);
+  hit('kalimba', 0.5, 0.38, root + (runUp ? 48 : 43));
   return out;
 }

@@ -186,7 +186,7 @@ describe('the three cuts', () => {
     }
     expect(h.engine.state().coins).toBe(stated[2]);
     expect(h.engine.state().records.bestRecut).toBe(stated[2]);
-    h.step(B.RECUT_RESULT_TIME + 0.2);
+    h.step(B.RECUT_FULL_TIME + 0.2);
     expect(h.engine.view()).toMatchObject({ phase: 'IDLE', recutStage: null });
   });
 

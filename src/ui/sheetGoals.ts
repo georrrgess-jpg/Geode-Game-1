@@ -5,7 +5,7 @@
 import { formatNum } from '../shared/theme';
 import type { GoalType, Reward } from '../shared/types';
 import { TUTORIAL_DONE } from '../game/balance';
-import { firstGoal } from '../game/firstGoals';
+import { firstGoal, onBoard } from '../game/firstGoals';
 import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
 import { HAND } from '../tutorial/hand';
@@ -288,6 +288,8 @@ export const goalsSheet: SheetFactory = (ctx) => {
   const goalList = el('ol', 'gw-list');
   const goalRows: Row[] = [];
   const first = { node: el('div', 'gw-first', '', 'first-goal'), key: '' };
+  /** In a new game the gift has its own turn (staging.ts); whoever has had one keeps it. */
+  const giftHere = (): boolean => onBoard(engine.state(), 'gift') || engine.state().dailyLast !== '';
   const todayBox = el('section', 'gw-today', '<h3 class="gw-head">Today<small>New tasks tomorrow</small></h3>');
   const taskList = el('ol', 'gw-list is-tasks');
   todayBox.appendChild(taskList);
@@ -372,7 +374,10 @@ export const goalsSheet: SheetFactory = (ctx) => {
   const syncFoot = (): void => {
     const s = engine.state();
     soon.hidden = s.artisanLevel >= PASS_OPEN_LEVEL;
-    doors.hidden = s.tutorial < TUTORIAL_DONE;
+    // in a new game each door comes with its thing on the bench
+    chestDoor.node.hidden = !onBoard(s, 'chest');
+    giftDoor.node.hidden = !giftHere();
+    doors.hidden = s.tutorial < TUTORIAL_DONE || (chestDoor.node.hidden && giftDoor.node.hidden);
     if (doors.hidden) return;
     const chest = engine.chest();
     const ready = chest.ready > 0;
@@ -445,7 +450,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       const s = engine.state();
       return [
         visits, engine.goals().map((g) => `${s.goals[g.slot]?.index}:${g.progress}:${g.def.rewards[0]?.amount}`).join(), s.selectedTier,
-        first.key && firstGoal(s)?.have, engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey, s.artisanLevel, pass.signature(),
+        first.key && firstGoal(s)?.have, giftHere(), engine.daily().claimable, s.dailyCount, s.chestsReady, s.chestCharge, s.chestKey, s.artisanLevel, pass.signature(),
       ].join('|');
     },
     render(root) {

@@ -58,7 +58,7 @@ export const SKILLS: SkillDef[] = [
     amount: (r) => B.chestNeed(r),
     show: (n) => `${Math.round(n)} rocks`,
   }),
-  def('scholar', 'Scholar', 'workshop', 0, share(B.SCHOLAR_STEP, 'Every crack gives more XP', (n) => `${n}% more XP from every crack`)),
+  def('scholar', 'Scholar', 'workshop', 0, share(B.SCHOLAR_STEP, 'Fills your levels faster', (n) => `Levels fill ${n}% faster`)),
   def('fever', 'Fever Heart', 'workshop', 1, {
     verb: 'Keeps Gold Fever burning longer',
     effect: (r) => `Gold Fever lasts ${one(B.feverDuration(r))} seconds`,

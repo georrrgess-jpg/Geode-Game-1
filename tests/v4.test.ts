@@ -331,7 +331,7 @@ describe('special rocks', () => {
       return Math.abs(h.engine.view().needle - from);
     };
     expect(travel('volatile') / travel(null)).toBeCloseTo(B.VOLATILE_SPEED, 1);
-    expect(TRAITS.volatile.rule).toContain('Faster needle');
+    expect(TRAITS.volatile.rule).toContain('Faster pointer');
     expect(TRAITS.volatile.tip).toContain('faster');
   });
 
