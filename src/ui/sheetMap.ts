@@ -276,8 +276,10 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     const cracks = s.tierCracks[tier - 1] ?? 0;
     if (cracks < 25 && tier > 1) return { icon: NEW_HERE[tier]!.icon(), text: `New here: ${NEW_HERE[tier]!.text.charAt(0).toLowerCase()}${NEW_HERE[tier]!.text.slice(1)}` };
     const missing = getTier(tier).crystalIds.filter((id) => !(s.discovered[id]! > 0)).length;
-    if (missing) return { icon: crystalsIcon(), text: `${missing} ${missing === 1 ? 'crystal' : 'crystals'} missing` };
-    if (titan?.nextRank && titan.cracksToWake > 0) return { icon: titanFace(tier, titan.rank > 0), text: `Titan wakes in ${titan.cracksToWake} ${titan.cracksToWake === 1 ? 'rock' : 'rocks'}` };
+    const wakes = titan?.nextRank && titan.cracksToWake > 0 ? titan : null;
+    // a Titan close to waking is the better news
+    if (missing && !(wakes && wakes.cracksToWake <= 100)) return { icon: crystalsIcon(), text: `${missing} ${missing === 1 ? 'crystal' : 'crystals'} missing` };
+    if (wakes) return { icon: titanFace(tier, wakes.rank > 0), text: `Titan wakes in ${wakes.cracksToWake} ${wakes.cracksToWake === 1 ? 'rock' : 'rocks'}` };
     const open = engine.chapter(tier).ticks.find((t) => !t.done);
     if (open?.id === 'radiant') return { icon: crystalsIcon(), text: `${open.need - open.have} Radiants missing` };
     if (open) return { icon: starIcon(), text: tickText(open.id, tier) };
@@ -320,7 +322,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       gauge(p.ratio, p.next === null ? 'All five stars' : `${formatNum(to)} more ${to === 1 ? 'rock' : 'rocks'} to star ${p.stars + 1}`);
       const more = button('jp-more', '<span>More</span>', 'place-more', () => showPanel('more'));
       more.setAttribute('aria-label', `Crystals and rocks of ${t.place}`);
-      if (titansMet(engine) && !(here && awake(titan))) {
+      if (titansMet(engine)) {
         const all = button('jp-more tt-all', `<i>${titanFace(titanAt(tier) ? tier : LAST_TITAN, true)}</i><span>Titans</span>`, 'titans-open', openTitans);
         all.setAttribute('aria-label', 'All Titans');
         head.append(all);

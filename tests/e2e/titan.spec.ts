@@ -21,9 +21,16 @@ const test = base.extend<{ cleanRun: void }>({
   }, { auto: true }],
 });
 
+function today(): string {
+  const d = new Date();
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
 async function openCard(page: Page, tier = FURNACE, titan: Partial<SaveState['titan']> = {}): Promise<void> {
   const save = {
-    ...defaultSave(), unlockedTier: 8, selectedTier: tier, tutorial: TUTORIAL_DONE, coins: 1e9, totalCracks: 3000, rockCount: 3000,
+    // (the gift is taken and the Vault is known: no card opens between two taps)
+    ...defaultSave(), dailyLast: today(), tips: ['vault-intro'], unlockedTier: 8, selectedTier: tier, tutorial: TUTORIAL_DONE, coins: 1e9, totalCracks: 3000, rockCount: 3000,
     tierCracks: Array<number>(8).fill(400), titan: { ...defaultSave().titan, ...titan },
   };
   await page.addInitScript(([key, s]) => {

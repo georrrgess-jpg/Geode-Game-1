@@ -598,7 +598,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         return point('chest-btn', 'Chest ready!', 'Tap the chest for three prizes.');
       case 'goal':
         if (!engine.goals().some((g) => g.done)) return null;
-        return point('goal-pill', 'Goal complete!', 'Tap Claim to take your prize.');
+        return point('goal-pill', 'Goal complete!', 'Tap the gold button for your prize.');
       case 'road':
         if (engine.levelRoad().claimable.length === 0) return null;
         return point('artisan', 'Level reward', 'Tap your badge at the top.');
