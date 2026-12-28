@@ -1,5 +1,5 @@
 /**
- * The tab "My skins": a stage with the chosen skin, one row of filters, the cabinet four across, and one button.
+ * The tab "My skins": a stage with the chosen skin, one row of filters, the cabinet three across with every name, and one button.
  * Cards are made once and only move when the filter changes: a tap never builds the cabinet again.
  */
 import { hammerVisual } from '../game/balance';
@@ -218,13 +218,14 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     const pic = img(spriteUrl(`hammer/${look}`) || spriteUrl('hammer/wood') || '', 'vc-pic');
     pic.style.transform = 'scale(1.42)'; // the hammers' pictures have wide margins; beside the skins this one looked tiny
     face.append(el('i', 'vc-bg'), pic, img(art('frame-common'), 'vc-frame'));
-    plain.append(face, el('span', 'vk-in', checkIcon()));
+    plain.append(face, el('span', 'vk-in', checkIcon()), el('span', 'vk-name', 'Plain hammer'));
     plain.setAttribute('aria-label', 'Plain hammer, no skin');
     cards.set(PLAIN, plain);
   }
   for (const skin of SKINS) {
     const card = cardNode(button('vk-card', '', `vault-card-${skin.id}`, () => tap(skin.id)), skin, false, true);
-    card.append(el('span', 'vk-pips'), el('span', 'vk-loved', HEART), el('span', 'vk-in', checkIcon()), el('i', 'vk-new'));
+    card.append(el('span', 'vk-pips'), el('span', 'vk-loved', HEART), el('span', 'vk-in', checkIcon()), el('i', 'vk-new'), el('span', 'vk-name'));
+    card.lastElementChild!.textContent = skin.name;
     cards.set(skin.id, card);
   }
 
@@ -256,23 +257,19 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     list.replaceChildren();
     const wanted = SKINS.filter((s) => (own === 'all' || (own === 'owned') === !!v.owned[s.id]) && (!rarity || s.rarity === rarity));
     const used = new Set<string>();
-    // the plain hammer leads the first row there is, but never the Primordials': they keep a shelf to themselves
-    let first: Node[] = own === 'missing' || rarity ? [] : [plain];
+    // What is in the hand or has a heart comes first, in slim cards, with the plain hammer in front.
+    // The Primordials keep their shelf to themselves and never leave it.
     if (own !== 'missing') {
-      const near = [v.worn, ...v.favourites].filter((id): id is string => !!id && wanted.some((s) => s.id === id));
+      const near = [v.worn, ...v.favourites].filter((id): id is string => !!id && wanted.some((s) => s.id === id && s.rarity !== 'PRIMORDIAL'));
       for (const id of near) used.add(id);
-      const alone = used.size > 0 || wanted.some((s) => s.rarity === 'PRIMORDIAL' && inVault(s));
-      section('hand', 'At hand', alone ? [...first, ...[...used].map((id) => cards.get(id)!)] : []);
-      if (alone) first = [];
+      section('hand', 'At hand', [...(rarity ? [] : [plain]), ...[...used].map((id) => cards.get(id)!)]);
     }
     for (const r of [...SKIN_RARITIES].reverse()) {
       const all = SKINS.filter((s) => s.rarity === r && inVault(s));
       const items = wanted.filter((s) => s.rarity === r && inVault(s) && !used.has(s.id));
       if (!items.length) continue;
-      section('rarity', SKIN_RARITY[r].label, [...first, ...items.map((s) => cards.get(s.id)!)], { have: all.filter((s) => v.owned[s.id]).length, of: all.length, r });
-      first = [];
+      section('rarity', SKIN_RARITY[r].label, items.map((s) => cards.get(s.id)!), { have: all.filter((s) => v.owned[s.id]).length, of: all.length, r });
     }
-    section('hand', 'At hand', first);
     section('feats', 'Feats', wanted.filter((s) => !inVault(s) && !used.has(s.id)).map((s) => feat(s, v)));
     if (!list.childElementCount || (own === 'owned' && !wanted.length)) {
       const empty = el('div', 'vk-empty', '<p></p>');
