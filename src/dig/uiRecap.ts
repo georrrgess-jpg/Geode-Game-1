@@ -49,7 +49,7 @@ export function renderRecap(ui: UiContext, v: DigView, tally: Readonly<DigTally>
   const record = tally.best >= 0 && best > tally.best;
 
   // fallen on a floor beyond the record: "Floor 3" over "Best: floor 2" would read as a mistake
-  const words = record ? 'New deepest floor!' : best >= run.floor ? `Best: floor ${best}` : best ? `Deepest cleared: floor ${best}` : 'No floor cleared yet';
+  const words = record ? (best < run.floor ? `New record: floor ${best}` : 'New deepest floor!') : best >= run.floor ? `Best: floor ${best}` : best ? `Deepest cleared: floor ${best}` : 'No floor cleared yet';
 
   // ---- what came up, as things rather than as a list
   // banked: the cart at the mouth of the mine. A cave-in: down where it happened, on the rocks that fell

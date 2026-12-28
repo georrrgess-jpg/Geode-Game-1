@@ -168,6 +168,8 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
   let losing: DigHaul | null = null;
   /** The show at the end of a run may be tapped away from then on. */
   let skipFrom = Infinity;
+  /** A card that has just opened takes no press before this: the tap was meant for a block. */
+  let cardFrom = 0;
 
   const later = (at: number, run: () => void): void => void timeline.push({ at, run });
   const holdFor = (ms: number): void => {
@@ -535,6 +537,15 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     }
   }
 
+  /** What an event brings up: not in the pill before it flies there. */
+  const gainOf = (e: DigEvent): DigHaul =>
+    e.type === 'break' ? { coins: e.coins, gems: e.gems, ore: e.ore } : e.type === 'vein' ? { coins: e.coins, gems: 0, ore: 0 }
+      : e.type === 'boss-counter' ? { coins: 0, gems: e.gems, ore: 0 } : e.type === 'boss-down' ? e.gained : { coins: 0, gems: 0, ore: 0 };
+  function reserve(h: DigHaul, way: 1 | -1): void {
+    inFlight = { coins: inFlight.coins + way * h.coins, gems: inFlight.gems + way * h.gems, ore: inFlight.ore + way * h.ore };
+    flying += way;
+  }
+
   /** Put what just happened on the screen, starting when the blow lands. */
   function play(events: DigEvent[], start: number, mood: Mood): void {
     let origin = -1;
@@ -549,8 +560,10 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     if (beat) {
       slowFrom = start;
       slowUntil = start + beat;
+      hudHeld = Math.max(hudHeld, slowUntil); // the bar and the words stay while the blow hangs in the air
       later(start, () => {
         board.bossFreeze(beat);
+        bossHpFill.style.transform = bossGhost.style.transform = 'scaleX(0)';
         fx.flash(cellSpot(BOSS_HEART), cellSize * 2.2, '#ffffff', 0.9);
         animate(wrap, [{ transform: 'scale(1)' }, { transform: 'scale(1.09)', offset: 0.3 }, { transform: 'scale(1.09)', offset: 0.42 }, { transform: 'scale(1)' }],
           { duration: beat * 2.4, easing: 'ease-out' });
@@ -566,8 +579,12 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       if (e.type === 'break' && e.blast) board.hold([e.cell], at);
       // the creature stays put until the blow that beats it arrives
       if (e.type === 'boss-down') board.hold(BOSS_CELLS, at);
+      const gain = gainOf(e);
+      const late = at > start && gain.coins + gain.gems + gain.ore > 0;
+      if (late) reserve(gain, 1);
       later(at, () => {
         if (e.type === 'break') board.release(e.cell);
+        if (late) reserve(gain, -1);
         react(e, mood);
       });
     }
@@ -764,7 +781,10 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
             });
           }
         }
-        fx.number({ x: at.x, y: at.y - s * 0.15 }, `-${e.damage}`, e.strong || powerNow ? 38 : 29, e.strong ? '#ffd23f' : '#ffffff');
+        // from its upper half the number starts lower and further out: the words stand over its head
+        const high = e.cell < BOSS_HEART - 1;
+        const out = colOf(e.cell) - colOf(BOSS_HEART);
+        fx.number({ x: at.x + out * s * 0.3, y: at.y + s * (high ? 0.6 : -0.15) }, `-${e.damage}`, e.strong || powerNow ? 38 : 29, e.strong ? '#ffd23f' : '#ffffff');
         fx.chips(at, mood.key, 2, e.strong ? 7 : 4, 300, s * 0.2);
         if (e.strong) {
           fx.splinters(at, 0, 7, 330, s * 0.26);
@@ -860,11 +880,12 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
         const kept = Math.round((all ? e.kept.coins / all : engine.dig.view().keptShare) * 100);
         const calm = reducedMotion();
         const box = boxOf(wrap);
-        endRun('The roof is coming down!', '', 'is-risk');
+        endRun('The roof is coming down!', '', 'is-risk', 1600);
         sound.ui('mineBoss');
         board.gutter(1500);
         fx.trickle('#c9a070', 12);
         quake(9);
+        board.node.classList.add('is-fallen');
         // what is lost leaves the pill as the rocks come to lie on it
         losing = calm ? null : e.lost;
         lossAt = performance.now() + 900;
@@ -882,10 +903,11 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
           animate(haulPill, [{ translate: '0 0' }, { translate: '-6px 3px' }, { translate: '5px 0' }, { translate: '0 0' }], { duration: 300 });
         });
         holdFor(2050);
+        if (calm) holdUntil = performance.now() + 1100; // no rocks, but the words still want reading
         break;
       }
       case 'banked': {
-        endRun('Banked!', 'All of it is safe.', 'is-found');
+        endRun('Banked!', 'All of it is safe.', 'is-found', 1000);
         payday(e.haul);
         break;
       }
@@ -896,7 +918,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
   }
 
   /** The run is over: the line says so and the buttons are gone. */
-  function endRun(title: string, text: string, tone: string): void {
+  function endRun(title: string, text: string, tone: string, seen: number): void {
     bossBar.hidden = true;
     goal.hidden = false;
     coachOk.hidden = pointer.hidden = true;
@@ -907,7 +929,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     setText(goalText, text);
     actions.classList.add('is-done');
     haulPill.classList.remove('is-atrisk');
-    skipFrom = performance.now() + 450;
+    skipFrom = performance.now() + seen;
   }
 
   /** The cart rolls in under the haul, fills to the brim and is off to the camp. */
@@ -982,6 +1004,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     if (an) an.onfinish = () => card_.remove();
     else card_.remove();
     // the bar fills once the creature has landed
+    bossBar.classList.remove('is-waiting');
     for (const bar of [bossHpFill, bossGhost]) {
       animate(bar, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(0)', offset: 0.55 }, { transform: 'scaleX(1)' }], { duration: ENTRANCE, easing: 'ease-out' });
     }
@@ -1130,7 +1153,10 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     setMood(moodOf(to));
     board.light(2);
     ride(to);
-    if (to % 5 === 0 && !reducedMotion()) board.bossWait();
+    if (to % 5 === 0 && !reducedMotion()) {
+      board.bossWait();
+      bossBar.classList.add('is-waiting');
+    }
     if (to % 5 === 0) later(performance.now() + (reducedMotion() ? 0 : RIDE * 0.72), () => enterBoss(to));
   }
 
@@ -1142,6 +1168,16 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     card.appendChild(box);
     return box;
   }
+
+  /** Keep the presses of a quick tapper off a card until it can be read. */
+  function shield(ms: number): void {
+    cardFrom = performance.now() + ms;
+    card.classList.add('is-landing');
+  }
+  // whoever is still tapping away has not seen the card yet: it waits for a pause
+  card.addEventListener('pointerdown', () => {
+    if (cardFrom) cardFrom = Math.max(cardFrom, performance.now() + 450);
+  }, true);
 
   function hideCard(): void {
     card.className = 'dg-overlay';
@@ -1199,6 +1235,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       hand.appendChild(b);
     });
     sound.ui('reward');
+    shield(700);
   }
 
   function showSummary(v: DigView): void {
@@ -1227,6 +1264,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
         begin(camp.from);
       },
     }));
+    shield(900);
   }
 
   // ------------------------------------------------------------ moving between screens
@@ -1250,6 +1288,8 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     const run = v.save.run!;
     setMood(moodOf(run.floor));
     if (next === 'floor') {
+      board.node.classList.remove('is-fallen');
+      bossBar.classList.remove('is-waiting');
       hideCard();
       fit();
       board.releaseAll();
@@ -1258,6 +1298,8 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       return;
     }
     overlayShown = next;
+    inFlight = { coins: 0, gems: 0, ore: 0 };
+    flying = 0;
     // no words or finds left hanging over the card; the fallen rocks fade into the ones it shows
     const fade = run.outcome === 'collapsed' ? animate(fx.canvas, [{ opacity: 1 }, { opacity: 0 }], { duration: 260 }) : null;
     if (fade) fade.onfinish = fade.oncancel = () => fx.clear();
@@ -1376,6 +1418,9 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     timeline = [];
     endPrize();
     fx.clear();
+    // what was on its way has nowhere to land any more: it counts at once
+    inFlight = { coins: 0, gems: 0, ore: 0 };
+    flying = 0;
     screen.classList.add('leaving');
     sound.ui('close');
     ui.lock('dig', false);
@@ -1400,6 +1445,10 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     update(dt) {
       if (!open) return;
       const now = performance.now();
+      if (cardFrom && now >= cardFrom) {
+        cardFrom = 0;
+        card.classList.remove('is-landing');
+      }
       if (timeline.length) {
         const due = timeline.filter((t) => t.at <= now).sort((a, b) => a.at - b.at);
         if (due.length) {
@@ -1424,7 +1473,8 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
         if (run.outcome === 'collapsed') setText(swingsNum, '0');
       }
       // a relic draft or the ending waits for the blow and its effects to be seen
-      if (run.phase !== 'floor' && overlayShown !== run.phase && now >= holdUntil && now >= hudHeld && !timeline.length && !prize && !blocked()) {
+      if (run.phase !== 'floor' && overlayShown !== run.phase && now >= holdUntil && now >= hudHeld && !timeline.length && !prize && !blocked() &&
+        (!flying || now >= holdUntil + 1500)) { // and for the finds to reach the pill
         render(run.phase);
       }
     },

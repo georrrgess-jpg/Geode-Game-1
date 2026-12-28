@@ -354,6 +354,13 @@
   animation: dg-breathe 1.3s ease-in-out infinite alternate;
 }
 @keyframes dg-breathe { to { scale: 1.08; opacity: 0.75; } }
+/* the way down shows once the boss's chest is gone */
+.dg-board:has(> .dg-prize) .dg-cell.is-stairs :is(.dg-lit, .dg-tile) { visibility: hidden; }
+.dg-bossbar.is-waiting :is(.is-fill, .is-ghost) { scale: 0 1; }
+/* the roof is down: nothing sparkles any more */
+.dg-board.is-fallen .dg-dim { z-index: 4; inset: -2px; opacity: 1; background: rgba(24, 12, 7, 0.55); }
+.dg-board.is-fallen .dg-cell :is(.dg-peek, .dg-glow, .dg-spark, .dg-lit) { animation: none; }
+.dg-board.is-fallen .dg-cell :is(.dg-glow, .dg-spark, .dg-lit) { opacity: 0; }
 .dg-cell.is-stairs .dg-lit { box-shadow: 0 0 0 3px #ffd23f, 0 0 16px 5px rgba(255, 196, 60, 0.85), inset 0 0 14px rgba(255, 220, 120, 0.8); animation: dg-lit 0.7s ease-in-out infinite alternate; }
 
 .dg-boss {
@@ -537,7 +544,11 @@
 /* ---------- a relic is chosen ---------- */
 .dg-overlay { z-index: 5; display: none; flex-direction: column; justify-content: center; align-items: center; }
 .dg-overlay.is-on { display: flex; animation: dg-fade 0.2s ease-out; }
-.dg-overlay.is-draft { padding: 56px 12px 16px; background: radial-gradient(90% 60% at 50% 46%, rgba(74, 36, 14, 0.82), rgba(30, 13, 5, 0.94)); }
+.dg-overlay.is-landing * { pointer-events: none !important; }
+/* what the choice depends on stays lit above it: the floor, the haul, the swings, the relics held */
+.dg-overlay.is-draft { padding: 170px 12px 16px; background: linear-gradient(transparent 48px, rgba(30, 13, 5, 0.5) 72px 150px, rgba(30, 13, 5, 0.86) 200px); }
+.dg-screen[data-stop='relic'] :is(.dg-head, .dg-meters) { z-index: 6; }
+.dg-screen[data-stop='relic'] .dg-meters { pointer-events: none; }
 @keyframes dg-fade { from { opacity: 0; } }
 .dg-card { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(100%, 420px); max-height: 100%; min-height: 0; text-align: center; }
 .dg-banner { font: 400 26px/1.1 var(--display); text-shadow: var(--outline); }
@@ -783,7 +794,8 @@
   .dg-camp > .page-tabs { grid-area: 1 / 2; }
   .dg-camp > .dg-body { grid-area: 2 / 2; }
   .dg-camp > .dg-campfoot { grid-area: 3 / 2; }
-  .dg-overlay.is-draft { padding: 8px 12px; }
+  .dg-overlay.is-draft { padding: 8px 12px; background: radial-gradient(90% 60% at 50% 46%, rgba(74, 36, 14, 0.82), rgba(30, 13, 5, 0.94)); }
+  .dg-screen[data-stop='relic'] :is(.dg-head, .dg-meters) { z-index: 2; }
   .dg-card { width: min(100%, 560px); }
   #hud .dg-relic { max-width: 170px; min-height: 0; }
   .dg-relic b { min-height: 18px; }

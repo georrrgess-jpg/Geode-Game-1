@@ -734,16 +734,16 @@ export function createFx(): Fx {
       const wide = box.right - box.left;
       const each = Math.max(96, wide * 0.34);
       let n = 0;
-      // three rows of boulders, the lowest first; the last ones close the gap in the middle
-      for (let row = 0; row < 3; row++) {
-        const count = 5 - row;
+      // rows of boulders, the lowest first, until most of the floor is buried
+      for (let row = 0; row < 5; row++) {
+        const count = 5 - (row % 2);
         const order = Array.from({ length: count }, (_, i) => i).sort(() => Math.random() - 0.5);
         for (const i of order) {
           const size = each * rnd(0.95, 1.2);
           const mine = n++;
           push({
             kind: 'boulder', name: `dig/${mood}_fall${mine % 3}`, x: box.left + ((i + 0.5) / count) * wide + rnd(-8, 8), y: -size,
-            vy: rnd(500, 700), vx: rnd(-1.4, 1.4), angle: rnd(0, 6), size, life: 60, t: -(0.1 + mine * 0.06),
+            vy: rnd(500, 700), vx: rnd(-1.4, 1.4), angle: rnd(0, 6), size, life: 60, t: -(0.1 + mine * 0.038),
             floor: box.bottom - size * 0.34 - row * each * 0.62 + rnd(-6, 6), arrive: () => thud(mine),
           });
         }
