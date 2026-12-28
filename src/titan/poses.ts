@@ -2,7 +2,8 @@
  * The director: turns what the duel says into what the Titan does. It owns no time of its own, so a hit
  * stop or a pause of the duel stops him as well. Signs, words and sounds belong to the screen.
  */
-import type { DuelView, MoveView } from './duel';
+import { orbitAt } from './decks';
+import { CORE_FIRST, type DuelView, type MoveView } from './duel';
 import type { Mouth, Rig } from './rig';
 import { ARMOUR, LET_GO_GOOD, type Move, STALL, STALL_LEFT } from './verbs';
 
@@ -50,6 +51,7 @@ export function createActor(rig: Rig, late = 0): Actor {
   let fellSide = 1;
   let outAt = -1; // since when his breath is out
   const dial = { x: 0, y: 0 };
+  const paw = { x: 0, y: 0, front: false };
   // his breath mouth is a duck bill anywhere else
   const gape: Mouth = rig.body.id === 'magma' || rig.body.id === 'frost' ? 'roar' : 'o';
 
@@ -68,6 +70,18 @@ export function createActor(rig: Rig, late = 0): Actor {
     const p = Math.min(1.08, m.p);
     const hop = prop.startsWith('stone') ? Math.abs(Math.sin(p * Math.PI * 3)) * 11 * (1 - p * 0.5) : Math.sin(Math.min(1, p) * Math.PI) * 14;
     rig.prop(named(prop, v.time), side * (30 - 26 * p), -40 + p * 26 - hop, v.time * 260 * side, 0.5 + 1.2 * p * p, Math.min(1, p * 6));
+  }
+  /** The star's front paws circle him: before him with the lit pads to the player, behind him with their backs. */
+  function orbit(v: DuelView): void {
+    const on = v.act === 'opening' && v.opening === 'orbit';
+    for (let i = 0; i < 2; i++) {
+      const hand = i ? 'handR' : 'handL';
+      if (!on) { rig.cell(hand, null); continue; }
+      orbitAt(i, v.since - CORE_FIRST, paw);
+      const wide = rig.body.size[0];
+      rig.carry(hand, paw.x * wide, paw.y * wide, 1 + (paw.y + 0.42) * 2, !paw.front);
+      rig.cell(hand, paw.front ? hand : null);
+    }
   }
   /** Pillars: one beside him tips over onto the half it is meant for, and lies there a moment. */
   function pillars(v: DuelView, m: MoveView | null): void {
@@ -241,6 +255,7 @@ export function createActor(rig: Rig, late = 0): Actor {
         rig.cell('handL', p === 'windL' ? 'pointL' : null);
         rig.cell('handR', p === 'windR' ? 'pointR' : null);
       }
+      if (v.tier === 8) orbit(v);
       if (v.tier === 5) rig.cell('cheeks', outAt >= 0 && v.time > outAt && v.time < outAt + EMPTY ? 'cheekEmpty' : null);
       // the honest sign, for a body that has one
       const m = v.move;

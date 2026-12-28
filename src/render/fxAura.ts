@@ -26,9 +26,9 @@ interface Fire {
 
 /** Streaks of 5, 10, 15, 20, 30 and 50, in the colours the hammer burns in. */
 const FIRES: readonly Fire[] = [
-  { tint: ['#FF6A1A', '#FFB03A', '#FFF0B0'], each: 3, reach: 0.44, tall: 0.44, embers: 7, sparks: 0 },
-  { tint: ['#FF5A0A', '#FFA21F', '#FFF0A0'], each: 4, reach: 0.7, tall: 0.52, embers: 8, sparks: 0 },
-  { tint: ['#FF3B14', '#FF9A1F', '#FFF2A0'], each: 6, reach: 1, tall: 0.6, embers: 9, sparks: 0 },
+  { tint: ['#FF7A1A', '#FFB03A', '#FFF0B0'], each: 3, reach: 0.44, tall: 0.44, embers: 7, sparks: 0 },
+  { tint: ['#FF7410', '#FFAA24', '#FFF0A0'], each: 4, reach: 0.7, tall: 0.52, embers: 8, sparks: 0 },
+  { tint: ['#FF6A0C', '#FFB02A', '#FFF6B4'], each: 6, reach: 1, tall: 0.6, embers: 9, sparks: 0 },
   { tint: ['#1560FF', '#45B8FF', '#E6FBFF'], each: 6, reach: 1, tall: 0.7, embers: 10, sparks: 3 },
   { tint: ['#7FA8FF', '#D6E8FF', '#FFFFFF'], each: 7, reach: 1, tall: 0.8, embers: 11, sparks: 4 },
   { tint: ['#FFA31F', '#FFE07A', '#FFFFFF'], each: 7, reach: 1, tall: 0.9, embers: 12, sparks: 5 },
@@ -110,11 +110,11 @@ function drawFire(ctx: Ctx, bench: number): void {
   const [outer, mid] = f.tint;
   const breath = 1 + Math.sin(t * 3.1) * 0.04;
 
-  // the light it throws on the wall and the bench
-  const wide = cr * (1.42 + step * 0.1 + flare * 0.5) * breath;
-  ctx.globalAlpha = up * Math.min(0.85, 0.34 + step * 0.07 + flare * 0.3);
+  // the light it throws on the wall and the bench: the same at every step, for the flames tell them apart
+  const wide = cr * (1.36 + flare * 0.5) * breath;
+  ctx.globalAlpha = up * (0.24 + flare * 0.4);
   ctx.drawImage(glowSprite(outer), cx - wide, cy - wide * 0.95, wide * 2, wide * 1.9);
-  ctx.globalAlpha = up * (0.4 + step * 0.05);
+  ctx.globalAlpha = up * 0.36;
   ctx.drawImage(glowSprite(mid), cx - cr * 1.6, bench - cr * 0.2, cr * 3.2, cr * 0.5);
 
   // flames up both sides, the lowest in front
