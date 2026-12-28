@@ -615,6 +615,15 @@ export function loadStems(ctx: BaseAudioContext): Promise<void> {
   return stemsLoading;
 }
 
+/** A context to decode with before the first tap, or null where the browser has none or refuses it. */
+function offline(): OfflineAudioContext | null {
+  try {
+    return typeof OfflineAudioContext === 'function' ? new OfflineAudioContext(1, 1, RENDER_RATE) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A tap wants the whole machine for itself: nothing is mixed ahead until this long after one (ms). */
 const QUIET_AFTER_TAP = 1500;
 /** The reverbs come in later still: setting one up cannot be cut into slices. */
@@ -897,7 +906,7 @@ export function createSound(): SoundSystem {
   /** Fetch everything that is mixed already, what the first minute needs first. */
   function loadPacks(ctx: BaseAudioContext | null): void {
     if (packsStarted) return;
-    if (typeof OfflineAudioContext !== 'function' && !ctx) return;
+    if (!ctx && !offline()) return; // asked again once there is a context
     packsStarted = true;
     const film = outer === 'title';
     void (async () => {
@@ -938,6 +947,8 @@ export function createSound(): SoundSystem {
   /** The way without packs: decode the stems (or stand in for them) and mix cue by cue. */
   function mixHere(ctx: BaseAudioContext | null): void {
     if (mixing) return;
+    const decoder = stemsReady ? null : ctx ?? offline();
+    if (!stemsReady && !decoder) return;
     mixing = true;
     const go = (): void => {
       replay();
@@ -946,7 +957,7 @@ export function createSound(): SoundSystem {
     if (stemsReady) go();
     else {
       stemWaiters.push(go);
-      void loadStems(ctx ?? new OfflineAudioContext(1, 1, RENDER_RATE));
+      void loadStems(decoder!);
     }
   }
 
