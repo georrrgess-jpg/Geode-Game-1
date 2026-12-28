@@ -215,10 +215,13 @@ for (const [width, height] of SIZES) {
     test.setTimeout(400_000);
     const found: string[] = [];
     const look = watcher(page, width, found);
-    await boot(page, { width, height, save: player('late') });
+    // three places that were bought and not seen yet: each gets its whole arrival
+    const late = player('late');
+    await boot(page, { width, height, save: { ...late, tips: [...late.tips!, 'bought-2', 'bought-5', 'bought-9'] } });
     for (const place of wanted('travel') ? [2, 5, 9] : []) {
       await page.evaluate((n) => window.__GEODE_DEBUG__!.setPlace(n), place);
       await look(`travel to ${place}`, 2400);
+      await expect(page.locator('.tv-facts')).toHaveCount(1);
       // what the new place brings
       await look(`arrived at ${place}`, 3000);
       await tap(page, 'reveal-continue');
@@ -276,6 +279,8 @@ for (const [who, place] of [['early', 1], ['mid', 5], ['late', 8]] as const) {
     test(`an evening at place ${place} brings no two things together at ${width}x${height}`, async ({ page }) => {
       test.setTimeout(500_000);
       const save = player(who);
+      // the trip in "chest while travelling" is a first arrival
+      save.tips = [...save.tips!, `bought-${place > 1 ? place - 1 : 2}`];
       // the Titan of this place wakes in the middle of it, and the player was away for a day
       const cracks = save.tierCracks.slice();
       cracks[place - 1] = TITAN_WAKE[1] - 3;
