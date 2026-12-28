@@ -227,7 +227,7 @@
 
 /* the frenzy, the Mega rock and the re-cut dial take the whole stage: everything beside it steps out */
 #shell:is([data-frenzy], [data-mega]) #hud .stage-layer > :is(.banner, .chest-btn, .vault-btn, .dg-entry, .nest),
-#shell[data-frenzy] #hud .stage-layer > .streak { opacity: 0; pointer-events: none; }
+#shell[data-frenzy] #hud .stage-layer > .streak { opacity: 0; visibility: hidden; pointer-events: none; }
 #shell[data-frenzy] :is(.trait-tag, .trait-sign) { visibility: hidden; }
 #hud .stage-layer.is-recutting > :is(.banner, .chest-btn, .vault-btn, .dg-entry, .nest, .streak) { opacity: 0; visibility: hidden; pointer-events: none; }
 
