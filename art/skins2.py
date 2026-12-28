@@ -424,14 +424,33 @@ def dragonkiln_haft():
 
 # ====================================================================== RARE: honeycomb
 def _hive():
-    lemon = noisy(mat('#FFE21E', rough=0.2, coat=0.9, emit='#FFC800', strength=0.16),
-                  [(0.34, '#F0BE00'), (0.5, '#FFDC14'), (0.66, '#FFF06A')], scale=2.6, bump=0.12)
-    honey = fresnel('#FFB400', '#FFF27A', emit=0.55, rough=0.04, metal_=0.0, mid='#FFCE10')
-    wax = noisy(mat('#FFFBEA', rough=0.36, coat=0.7, emit='#FFF4C0', strength=0.14),
-                [(0.36, '#F4E8B8'), (0.62, '#FFFDF2')], scale=5, bump=0.3)
-    pale = grain('#D8B858', '#F2DC92', '#FFF3C4', axis='z', scale=1.2, rough=0.35, coat=0.6, bump=0.3)
-    ink = mat('#2C1A1C', rough=0.2, coat=1.0)
-    return lemon, honey, wax, pale, ink
+    """Brass for every edge, amber glass over lit honey, walnut for what is held and what strikes."""
+    brass = metal('#FFC04A', 0.2, coat=0.4)
+    walnut = L.worked('#4A2210', '#8A4A20', '#C07A3C', edge='#E0A668', rough=0.42, coat=0.2, grain='z', strength=0.12)
+    glass = rig.material('amber', '#FFC650', rough=0.03, transmission=1.0, ior=1.22)
+    honey = fresnel('#F08A00', '#7A2E00', emit=0.5, rough=0.05, metal_=0.0, mid='#D86400')
+    ink = mat('#2A130C', metal=0.4, rough=0.16, coat=1.0)
+    return brass, walnut, glass, honey, ink
+
+
+def amber_cell(r, seed):
+    """The lit floor of one cell: honey pooled at the bottom, brighter where it is thin, darker to the walls."""
+    R = seeded(seed)
+    deep, mid_, hot = lin('#7A2A00'), lin('#F89400'), lin('#FFE888')
+    lean = R.uniform(-0.25, 0.25)
+
+    def fn(u, v):
+        k = u * 0.999
+        i, a = int(v * 6), v * 6 % 1
+        p, q = hexagon(r)[i], hexagon(r)[(i + 1) % 6]
+        x, h = (p[0] + (q[0] - p[0]) * a) * k, (p[1] + (q[1] - p[1]) * a) * k
+        low = 0.5 - 0.5 * (h / r) + lean * x / r
+        t = max(0.0, min(1.0, 1.0 - 1.1 * k ** 1.7 + 0.5 * (low - 0.5)))
+        c = [(deep, mid_, hot)[int(t * 1.999)][j] + ((deep, mid_, hot)[int(t * 1.999) + 1][j] - (deep, mid_, hot)[int(t * 1.999)][j]) * (t * 1.999 % 1)
+             for j in range(4)]
+        return (x, 0, h), tuple(c)
+
+    return surface(14, 72, fn, vcol(rough=0.3, coat=0.0, emit=1.35), caps=False)
 
 
 def hexagon(r):
@@ -447,60 +466,82 @@ def honey_drip(x, y, top, length, r, material):
 
 
 def honeycomb_head():
-    lemon, honey, wax, pale, ink = _hive()
+    brass, walnut, glass, honey, ink = _hive()
+    side = L.worked('#4A2210', '#9A5220', '#CE8238', rough=0.72, coat=0.0, grain='y', strength=0.12)  # dull, or it mirrors the cold light
     r, depth = 15.4, 34
     dx, dz = r * math.sqrt(3), r * 1.5
-    cells = [(c, 1) for c in (-1, 0, 1)] + [(c - 0.5, 0) for c in (-1, 0, 1, 2)] + [(c, -1) for c in (-1, 0, 1)]
-    capped = {(1, 1), (-1.5, 0), (0.5, 0), (0, -1)}
+    cells = [(c, 1) for c in (-1, 0, 1)] + [(c - 0.5, 0) for c in (0, 1, 2)] + [(c, -1) for c in (-1, 0, 1)]
+    capped = {(1, 1), (0, -1)}
     with head(rot=(9, 0, 24)):
-        for c, row in cells:
+        for i, (c, row) in enumerate(cells):
             x, h = c * dx + 1, row * dz + 1
             push = {(0, 1): 1.8, (-0.5, 0): 2.6, (1, -1): 1.4, (1.5, 0): -1.0}.get((c, row), 0)
-            ring_plate(hexagon(r + 0.25), hexagon(r - 3.4), depth, lemon, at=(x, -push, h), bevel=1.7)
-            # a lip of fresh wax round every mouth
-            tube([(x + px, -depth / 2 - push - 0.4, h + ph) for px, ph in hexagon(r - 2.2)], 1.5, lemon, closed=True, smooth=False)
-            inner = [(px, ph) for px, ph in hexagon(r - 3.2)]
+            front = -depth / 2 - push
+            # walls of walnut, a mouth of brass
+            ring_plate(hexagon(r + 0.2), hexagon(r - 2.6), depth - 5, side, at=(x, 2.5 - push, h), bevel=0.6)
+            ring_plate(hexagon(r + 0.35), hexagon(r - 2.5), 6, brass, at=(x, front + 3, h), bevel=1.2)
+            inner = hexagon(r - 2.4)
+            plate(inner, depth - 14, ink, at=(x, 5, h), bevel=0.4)
             if (c, row) in capped:
-                plate(inner, depth - 2, wax, at=(x, 0, h), bevel=3.4)
-                o = ball(r - 4.6, wax, at=(x, -depth / 2 + 1 - push, h), scale=(1, 0.32, 1), detail=4)
+                # a lid of brass, chased with a flower of six petals round a drop of amber
+                plate(hexagon(r - 2.7), 5, brass, at=(x, front + 4.0, h), bevel=1.6)
+                for k in range(6):
+                    a = TAU * k / 6
+                    ball(1, ink, at=(x + 6.2 * math.cos(a), front + 1.3, h + 6.2 * math.sin(a)), scale=(3.0, 0.5, 1.3),
+                         rot=(0, -math.degrees(a), 0), detail=3)
+                torus(3.6, 0.8, brass, at=(x, front + 1.0, h), rot=(90, 0, 0))
+                ball(3.2, fresnel('#FF9A0A', '#8A3200', emit=0.9, metal_=0.0, mid='#F07800'), at=(x, front + 0.8, h), scale=(1, 0.7, 1), detail=4)
             else:
-                plate(inner, depth - 9, honey, at=(x, 0, h), bevel=0.4)
-                o = ball(r - 4.4, honey, at=(x, -depth / 2 + 5.4 - push, h), scale=(1, 0.26, 1), detail=5)
-                ball(1.7, glow('#FFFFFF', 2.2), at=(x - 4.2, -depth / 2 + 1.7 - push, h + 4.6), scale=(1.5, 0.4, 0.8), rot=(0, 30, 0),
-                     detail=3)
+                # honey lit from within, far down behind a lens of amber glass
+                o = amber_cell(r - 2.4, i)
+                o.location = Vector((x, front + 9.5, h)) * U
+                lens = plate(hexagon(r - 2.5), 4.5, glass, at=(x, front + 3.6, h), bevel=2.0, taper=0.72)
+                lens.visible_shadow = False
+                for px, ph, s in ((3.4, -5.2, 1.0), (-1.8, -6.6, 0.65), (5.6, 1.0, 0.5)):
+                    ball(s, glow('#FFF0B0', 1.5), at=(x + px, front + 7.6, h + ph), detail=3)
+                ball(1.5, glow('#FFFFFF', 2.2), at=(x - 4.6, front + 0.8, h + 5.2), scale=(1.7, 0.3, 0.7), rot=(0, 30, 0), detail=3)
         # honey running from the lower cells
         for x, y, top, ln, w in ((-31, -15, -29, 15, 3.6), (-22.5, -17, -31, 24, 4.4), (31, -16, -29, 19, 4.0)):
-            honey_drip(x, y, top, ln, w, honey)
-        # the striking plate: one thick capped cell set sideways
-        for rr, d, xx, m_ in ((19.5, 8, -43, lemon), (16.8, 6, -47.6, wax)):
-            o = plate(hexagon(rr), d, m_, at=(xx, 0, 1), rot=(0, 0, 90), bevel=1.8)
-        torus(9.2, 1.3, lemon, at=(-50.6, 0, 1), rot=(0, 90, 0))
-        ball(6.4, honey, at=(-50.4, 0, 1), scale=(0.4, 1, 1), detail=4)
-        # the wax collar the dipper is pushed into
-        lathe([(13, -26), (13.6, -31), (11.5, -37), (8.5, -41), (6.6, -44)], wax, sides=40)
+            honey_drip(x, y, top, ln, w, fresnel('#FFA414', '#702400', emit=0.42, rough=0.03, metal_=0.0, blend=0.62, mid='#EC7C04'))
+        # where the tenth cell would be sits the striking block: walnut bound in brass, set sideways
+        for rr, d, xx, m_ in ((19.0, 5, -26.6, brass), (18.4, 19, -36, walnut), (20.6, 3.6, -32.4, brass), (21.4, 6.5, -46.4, brass), (17.8, 6, -49.4, walnut)):
+            plate(hexagon(rr), d, m_, at=(xx, 0, 1), rot=(0, 0, 90), bevel=1.3)
+        torus(8.0, 1.2, brass, at=(-52.4, 0, 1), rot=(0, 90, 0))
+        ball(4.6, fresnel('#FF9A0A', '#8A3200', emit=0.8, metal_=0.0, mid='#F07800'), at=(-52.0, 0, 1), scale=(0.4, 1, 1), detail=4)
+        for k in range(6):
+            a = TAU * k / 6
+            a += PI / 6
+            ball(1.5, brass, at=(-46.4, 18.6 * math.cos(a), 1 + 18.6 * math.sin(a)), detail=3)
+        # the collar the dipper is pushed into
+        lathe([(13, -26), (13.8, -29), (13.8, -32), (11.0, -36), (8.6, -39), (8.8, -42), (6.6, -44)], brass, sides=48)
+        torus(13.9, 1.0, brass, at=(0, 0, -30.4))
 
 
 def honeycomb_haft():
     """A honey dipper held upside down: the grooved end is the pommel."""
-    lemon, honey, wax, pale, ink = _hive()
+    brass, walnut, glass, honey, ink = _hive()
     pts = spline([(5.4, 0, z(-60)), (5.0, 0, z(-44)), (6.4, 0, z(-26)), (6.7, 0, z(-12)), (5.0, 0, z(-1)), (4.6, 0, z(2))], 40)
-    lathe([(q.x, q.z) for q in pts], pale, sides=48)
-    for y in (-38.5, -34.6):
-        torus(5.9, 0.9, lemon, at=(0, 0, z(y)))
-    # the dipper: seven discs on a spindle, fattest in the middle
+    lathe([(q.x, q.z) for q in pts], walnut, sides=48)
+    for y in (-39.5, -34.5):
+        torus(5.8, 1.1, brass, at=(0, 0, z(y)))
+    cyl(5.9, 4, brass, at=(0, 0, z(-37)), bevel=0.6)
+    for y in (-3.5, 0.2):
+        torus(5.6, 1.0, brass, at=(0, 0, z(y)))
+    # the dipper: seven discs on a spindle, fattest in the middle, honey held between them
     for i in range(7):
         k = (i - 3) / 3.4
         rr = 12.8 * math.sqrt(1 - k * k * 0.72)
-        cyl(rr, 2.5, pale, at=(0, 0, z(3.6 + i * 3.7)), bevel=1.1, sides=56)
-    cyl(5.6, 25, honey, at=(0, 0, z(14.5)), bevel=0.4)
-    lathe([(6.4, z(27)), (5.0, z(30)), (2.4, z(31.4)), (0.4, z(31.8))], pale, sides=40)
+        cyl(rr, 2.4, brass if i in (0, 3, 6) else walnut, at=(0, 0, z(3.6 + i * 3.7)), bevel=1.0, sides=56)
+    amber = fresnel('#FFA414', '#702400', emit=0.42, rough=0.03, metal_=0.0, blend=0.62, mid='#EC7C04')
+    lathe([(5.6, z(2)), (9.6, z(9)), (10.4, z(14.7)), (9.4, z(20)), (5.4, z(27))], amber, sides=40)
+    lathe([(6.4, z(27)), (5.0, z(30)), (2.4, z(31.4)), (0.4, z(31.8))], brass, sides=40)
     # what it last stirred
     for a, y0, ln, w in ((-1.9, 8, 13, 2.9), (-1.0, 12, 17, 3.3)):
-        honey_drip(11.6 * math.cos(a), 11.6 * math.sin(a), z(y0), ln, w, honey)
+        honey_drip(11.6 * math.cos(a), 11.6 * math.sin(a), z(y0), ln, w, amber)
 
 
 def _bee_mats():
-    return (mat('#FFD816', rough=0.3, coat=0.7, emit='#FFC000', strength=0.25), mat('#2A1A22', rough=0.25, coat=0.9),
+    return (mat('#FFB61A', metal=0.35, rough=0.2, coat=1.0, emit='#F09000', strength=0.12), mat('#3A1608', metal=0.4, rough=0.14, coat=1.0),
             mat('#FFFFFF', rough=0.1, coat=1.0, emit='#FFFFFF', strength=0.4))
 
 
@@ -516,7 +557,7 @@ def honeycomb_bee():
     for y in (-6.4,):
         ball(2.5, ink, at=(-11.2, y, 2.6), scale=(0.9, 0.55, 1.2), detail=4)
         ball(0.9, glow('#FFFFFF', 3), at=(-11.8, y - 1.4, 3.8), detail=3)
-        ball(1.6, mat('#FF8A9A', rough=0.4, emit='#FF6A80', strength=0.3), at=(-8.0, y - 0.8, -0.8), scale=(1.1, 0.4, 0.8), detail=3)
+        ball(1.6, mat('#E04A28', metal=0.3, rough=0.2, coat=1.0), at=(-8.0, y - 0.8, -0.8), scale=(1.1, 0.4, 0.8), detail=3)
     tube([(-14.6, -4.6, -0.6), (-13.0, -5.8, -1.7), (-11.0, -6.5, -1.4)], 0.55, ink)
     for s in (-1, 1):
         tube([(-11.0, s * 2.4 - 1, 8.2), (-13.4, s * 2.8 - 1, 11.6), (-16.4, s * 3 - 1, 12.6)], 0.7, ink)
@@ -527,29 +568,34 @@ def honeycomb_bee():
 
 def honeycomb_wing():
     """A pair of wings, root at the middle of the frame, standing up. The game beats them."""
-    film = vcol(rough=0.08, coat=1.0, emit=0.25)
+    film, vein = vcol(rough=0.08, coat=1.0, emit=0.25), metal('#FFC24A', 0.2)
     for bend, ln, w in ((6.5, 21, 6.6), (12.5, 15, 5.0)):
         loft([(0, 0, 0), (bend * 0.45, 0, ln * 0.45), (bend, 0, ln * 0.84), (bend * 1.1, 0, ln)], [1.2, w * 0.86, w, 0.6],
-             [0.6, 0.9, 0.8, 0.3], film, n=26, sides=18, colors=['#7CC4F4', '#C8EAFF', '#F4FCFF', '#A8DCFC'])
+             [0.6, 0.9, 0.8, 0.3], film, n=26, sides=18, colors=['#58AEE0', '#AEE0F8', '#ECFAFF', '#9CD6F4'])
+        tube([(0, -1.2, 0), (bend * 0.45, -1.4, ln * 0.45), (bend * 0.95, -1.2, ln * 0.8)], 0.7, vein)
 
 
 # ====================================================================== RARE: bubblegum
-GUM = ('#FF2E8E', '#25C4FF', '#FFE12A', '#3ED64E', '#FFFFFF', '#9A4DFF', '#FF4438')
+# polished stones, each as (vein, stone, light): garnet, lapis, amber, jade, moonstone, amethyst, carnelian
+GUM = (('#6E0C2C', '#C01E50', '#EE5C84'), ('#123A8C', '#2F78D8', '#8CC4FF'), ('#A85A08', '#F0A424', '#FFDC7C'), ('#0C5C3C', '#24A468', '#86E0AC'),
+       ('#C4B49C', '#F2E8D8', '#FFFFFF'), ('#4C2088', '#8E52D0', '#C8A0F4'), ('#8C2408', '#E05024', '#FF9C64'))
 DOME_Z, DOME_R = 15.0, 34.5
 
 
 def _candy():
-    pink = noisy(mat('#FF2A8C', rough=0.09, coat=1.0, emit='#FF1070', strength=0.12),
-                 [(0.3, '#E80C70'), (0.5, '#FF2A8C'), (0.72, '#FF62AC')], scale=1.0, detail=2)
-    chrome = metal('#E6ECF6', 0.1, coat=0.6)
-    dark = mat('#3A0A34', rough=0.25, coat=0.8)
-    white = mat('#FFF8FC', rough=0.1, coat=1.0, emit='#FFE8F4', strength=0.18)
-    return pink, chrome, dark, white
+    berry = L.worked('#58082A', '#A81344', '#CE2C5E', edge='#F0C468', metal=0.25, rough=0.13, coat=1.0, wear=0.6, soot='#2A0410', strength=0.03)
+    brass = L.worked('#8A4E0C', '#E8A934', '#FFD774', edge='#FFF0BC', metal=1.0, rough=0.19, coat=0.35, soot='#3A1A08', strength=0.05)
+    dark = mat('#2A100C', rough=0.25, coat=0.8)
+    ivory = mat('#F6E6C8', rough=0.18, coat=1.0)
+    return berry, brass, dark, ivory
 
 
-def gumball(r, color, at):
-    o = ball(r, mat(color, rough=0.09, coat=1.0, emit=color, strength=0.16), at=at, detail=4)
-    return o
+def gumball(r, stone, at, turn=0):
+    """A ball turned from a veined stone and polished."""
+    vein, main, light = stone
+    m = noisy(mat(main, rough=0.07, coat=1.0, emit=main, strength=0.06), [(0.36, vein), (0.47, main), (0.58, main), (0.72, light)],
+              scale=2.4 * 6.7 / r, stretch=(1, 1, 2.6), detail=3, distort=1.6)
+    return ball(r, m, at=at, rot=(turn * 47 % 360, turn * 83 % 360, turn * 29 % 360), detail=4)
 
 
 def pile(r, rmax, seed=21):
@@ -587,11 +633,12 @@ FRONT = -5  # sweets nearer than this rock with the blow, the rest are part of t
 
 
 def bubblegum_head():
-    pink, chrome, dark, white = _candy()
+    """A cast sweet machine in raspberry enamel, brass wherever a hand touches it."""
+    berry, brass, dark, ivory = _candy()
     with head(rot=(8, 0, 20)):
-        # what is seen through the glass at the back: a cool pink dusk and the farther sweets
-        back = vcol(rough=0.4, coat=0.0, emit=0.5)
-        cols = ramp(['#FFC8E4', '#F6A2D0', '#C868B8', '#7A3A94'], 30)
+        # the far side of the globe, half clear, so the bench is seen through real glass
+        smoke = haze(0.62)
+        cols = ramp(['#F6E4D0', '#C89C90', '#7C4450', '#3C1420'], 30)
 
         def bowl(u, v):
             a, t = v * TAU, PI * max(0.003, min(0.997, u))
@@ -599,44 +646,72 @@ def bubblegum_head():
             y = d.y * DOME_R * (1 if d.y > 0 else 0.12)
             return (d.x * DOME_R, y + 6, DOME_Z + d.z * DOME_R), cols[int(min(29, u * 30))]
 
-        surface(40, 64, bowl, back, caps=True)
-        for x, y, h, rr, color in SWEETS:
-            if FRONT <= y < 14:
-                gumball(rr, color, (x, y, DOME_Z + h))
-        # base: a flared enamel skirt with chrome beads
+        surface(40, 64, bowl, smoke, caps=True)
+        for i, (x, y, h, rr, color) in enumerate(SWEETS):
+            if FRONT <= y < 9:  # farther ones would be ghosts behind the smoke
+                gumball(rr, color, (x, y, DOME_Z + h), i)
+        # base: a flared skirt with brass beads
         lathe([(24, -13), (29.5, -15.5), (30.5, -19), (27.6, -23), (27.2, -27), (31, -34), (35.5, -40), (36, -44), (33, -46.5),
-               (12, -47)], pink, sides=72)
-        torus(29.6, 2.3, chrome, at=(0, 0, -15.2))
-        torus(35.4, 1.9, chrome, at=(0, 0, -43.6))
+               (12, -47)], berry, sides=72)
+        torus(29.6, 2.3, brass, at=(0, 0, -15.2))
+        torus(27.6, 1.0, brass, at=(0, 0, -24.6))
+        torus(35.4, 2.0, brass, at=(0, 0, -43.6))
         # the lid and its knob
         lathe([(19.5, DOME_Z + 28), (21.5, DOME_Z + 30.4), (20.4, DOME_Z + 33.6), (14, DOME_Z + 38.6), (6, DOME_Z + 41),
-               (3, DOME_Z + 41.4)], pink, sides=64)
-        torus(20.6, 1.7, chrome, at=(0, 0, DOME_Z + 29.4))
-        cyl(3.4, 4, chrome, at=(0, 0, DOME_Z + 42.4), bevel=1)
-        ball(5.8, white, at=(0, 0, DOME_Z + 48.4))
+               (3, DOME_Z + 41.4)], berry, sides=64)
+        torus(20.6, 1.8, brass, at=(0, 0, DOME_Z + 29.4))
+        lathe([(6.4, DOME_Z + 40), (6.8, DOME_Z + 41.2), (4, DOME_Z + 42.4), (3, DOME_Z + 44)], brass, sides=40)
+        ball(5.8, brass, at=(0, 0, DOME_Z + 48.4))
         # coin plate: slot, turning handle and the little door
         before = scene_objects()
         plate([(-11.5, -9.5), (11.5, -9.5), (12.6, -8.4), (12.6, 9.4), (11.5, 10.5), (-11.5, 10.5), (-12.6, 9.4), (-12.6, -8.4)],
-              4, chrome, bevel=1.4)
-        cyl(7.2, 3, chrome, at=(0, -2.6, 0.6), rot=(90, 0, 0), bevel=0.8)
-        torus(7.2, 0.7, dark, at=(0, -2.3, 0.6), rot=(90, 0, 0))
-        box(3.0, 5, 13.6, chrome, at=(0, -5.8, 0.6), rot=(0, 32, 0), bevel=1.3)
-        ball(2.0, white, at=(0, -8.2, 0.6), detail=3)
+              4, brass, bevel=1.4)
+        cyl(7.4, 3, berry, at=(0, -2.6, 0.6), rot=(90, 0, 0), bevel=0.8)
+        torus(7.4, 0.9, brass, at=(0, -3.4, 0.6), rot=(90, 0, 0))
+        box(3.0, 5, 13.6, brass, at=(0, -5.8, 0.6), rot=(0, 32, 0), bevel=1.3)
+        ball(1.8, brass, at=(0, -8.2, 0.6), detail=3)
         box(7.5, 1.6, 1.8, dark, at=(0, -2.2, 8.4), bevel=0.3)
-        g = group(since(before), at=(1, -30.5, -29.6), rot=(-14, 0, 0))
-        # the striking bumper: a fat enamel boss in a chrome ring
-        bar(-34, 17, 12, chrome, zz=-2, bevel=2.0)
-        bar(-41, 19.5, 8, pink, zz=-2, bevel=3.0)
-        torus(16.6, 1.6, chrome, at=(-45.4, 0, -2), rot=(0, 90, 0))
-        o = plate(star_outline(11.5, 5.6), 2.4, white, at=(-46.0, 0, -2), rot=(0, 0, 90), bevel=0.8)
+        for x in (-10, 10):
+            for h in (-7, 8):
+                ball(1.0, dark, at=(x, -2.0, h), detail=2)
+        group(since(before), at=(1, -30.5, -29.6), rot=(-14, 0, 0))
+        # the striking bumper: a fat enamel boss in a brass ring, one sapphire at its middle
+        bar(-34, 17, 12, brass, zz=-2, bevel=2.0)
+        bar(-41, 19.5, 8, berry, zz=-2, bevel=3.0)
+        torus(16.6, 1.6, brass, at=(-45.4, 0, -2), rot=(0, 90, 0))
+        plate(star_outline(12.4, 6.0), 2.4, brass, at=(-46.0, 0, -2), rot=(0, 0, 90), bevel=0.8)
+        ball(3.6, L.enamel('#2F86F0', 0.05, 0.3), at=(-47.2, 0, -2), scale=(0.5, 1, 1), detail=4)
 
 
 def bubblegum_balls():
     """The sweets at the front: one picture the game rocks inside the dome after a blow."""
     with head(rot=(8, 0, 20)):
-        for x, y, h, rr, color in SWEETS:
+        for i, (x, y, h, rr, color) in enumerate(SWEETS):
             if y < FRONT:
-                gumball(rr, color, (x, y, DOME_Z + h))
+                gumball(rr, color, (x, y, DOME_Z + h), i)
+
+
+def haze(most):
+    """Light or smoke in glass, coloured by the 'col' attribute, whose alpha says how much there is."""
+    m = bpy.data.materials.new('haze')
+    m.use_nodes = True
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    nodes.clear()
+    at = nodes.new('ShaderNodeAttribute')
+    at.attribute_name = 'col'
+    k = nodes.new('ShaderNodeMath')
+    k.operation = 'MULTIPLY'
+    k.inputs[1].default_value = most
+    em = nodes.new('ShaderNodeEmission')
+    mix_ = nodes.new('ShaderNodeMixShader')
+    out = nodes.new('ShaderNodeOutputMaterial')
+    links.new(at.outputs['Alpha'], k.inputs[0])
+    links.new(at.outputs['Color'], em.inputs['Color'])
+    links.new(k.outputs[0], mix_.inputs['Fac'])
+    links.new(nodes.new('ShaderNodeBsdfTransparent').outputs[0], mix_.inputs[1])
+    links.new(em.outputs[0], mix_.inputs[2])
+    links.new(mix_.outputs[0], out.inputs['Surface'])
+    return m
 
 
 def glass_material(tint, edge, power=2.6, top=0.5):
@@ -670,25 +745,24 @@ def glass_material(tint, edge, power=2.6, top=0.5):
 
 
 def bubblegum_glass():
-    """Rim light and window reflections, laid over the sweets."""
+    """Rim light and the reflection of a workshop window, laid over the sweets."""
     with head(rot=(8, 0, 20)):
-        ball(DOME_R + 0.6, glass_material('#FFFFFF', '#E8F6FF', 2.4, 0.85), at=(0, 0, DOME_Z), detail=6)
-        shine_ = glow('#FFFFFF', 1.6)
+        ball(DOME_R + 0.6, glass_material('#FFFFFF', '#F2F4EC', 2.9, 0.9), at=(0, 0, DOME_Z), detail=6)
+        light = haze(0.86)
         c = Vector((0, 0, DOME_Z))
 
-        def pane(a0, a1, t0, t1):
-            """A patch of the sphere: the reflection of a window."""
+        def pane(a0, a1, t0, t1, k0=1.0, k1=0.45):
+            """A patch of the sphere, soft at its edges and fainter towards the bottom."""
             def fn(u, v):
-                t, a = t0 + (t1 - t0) * u, a0 + (a1 - a0) * v
+                t, a = math.radians(t0 + (t1 - t0) * u), math.radians(a0 + (a1 - a0) * v)
                 d = Vector((math.sin(t) * math.cos(a), math.sin(t) * math.sin(a), math.cos(t)))
-                return tuple(c + d * (DOME_R + 1.0)), None
-            surface(14, 14, fn, shine_, wrap=False, caps=False)
+                soft_ = min(1, 9 * min(u, 1 - u)) * min(1, 6 * min(v, 1 - v))
+                return tuple(c + d * (DOME_R + 1.0)), (1.0, 0.97, 0.9, soft_ * (k0 + (k1 - k0) * u))
+            surface(40, 30, fn, light, wrap=False, caps=False)
 
-        d = math.radians
-        pane(d(-146), d(-128), d(48), d(72))
-        pane(d(-125), d(-116), d(46), d(70))
-        pane(d(-147), d(-131), d(76), d(86))
-        pane(d(-38), d(-32), d(84), d(112))
+        pane(-152, -133, 44, 82)
+        pane(-129, -119, 42, 80, 0.8, 0.2)
+        pane(-44, -34, 70, 122, 0.2, 0.75)
 
 
 def _gum(color):
@@ -696,38 +770,43 @@ def _gum(color):
 
 
 def bubblegum_gum1():
-    _gum('#FF2E8E')
+    _gum(GUM[0])
 
 
 def bubblegum_gum2():
-    _gum('#25C4FF')
+    _gum(GUM[1])
 
 
 def bubblegum_gum3():
-    _gum('#FFE12A')
+    _gum(GUM[2])
 
 
 def bubblegum_haft():
-    """A stick of seaside candy, striped all the way down, with a wrapped sweet for a pommel."""
-    pink, chrome, dark, white = _candy()
-    stripe = vcol(rough=0.1, coat=1.0, emit=0.14)
-    cols = [lin('#FF2A8C'), lin('#FFFFFF'), lin('#FF86C0'), lin('#FFFFFF')]
+    """The old candy stick, now cast: raspberry and ivory enamel with a brass wire between them."""
+    berry, brass, dark, ivory = _candy()
+    stripe = vcol(rough=0.14, coat=1.0)
+    red, pale = lin('#A81344'), lin('#F0DEBE')
 
     def stick(u, v):
         a = v * TAU
         y = -58 + 66 * u
-        k = ((v + (y + 58) / 27.0) % 1) * 2
-        c = cols[0] if k % 1 < 0.46 else cols[1]
-        groove = 1 - 0.05 * smooth(0.4, 0.5, abs(((k % 1) - 0.23) if k % 1 < 0.6 else (k % 1) - 1.23))
-        r = 7.2 * groove
-        return (r * math.cos(a), r * math.sin(a), z(y)), c
+        k = ((v + (y + 58) / 27.0) % 1) * 2 % 1
+        return (7.0 * math.cos(a), 7.0 * math.sin(a), z(y)), red if k < 0.66 else pale
 
     surface(220, 96, stick, stripe)
-    lathe([(9.6, z(-59)), (10.6, z(-55)), (9.8, z(-50)), (7.6, z(-48.4))], pink, sides=48)
-    torus(9.6, 1.2, chrome, at=(0, 0, z(-50)))
-    # the pommel: a pink sweet in a twist of clear paper
-    torus(7.8, 1.5, chrome, at=(0, 0, z(5.6)))
-    ball(11.4, pink, at=(0, 0, z(16)), scale=(1, 1, 0.94))
+    for edge in (0.0, 0.66, 1.0, 1.66):
+        # the wire runs where the colour changes: v = edge / 2 - (y + 58) / 27
+        pts = []
+        for i in range(70):
+            y = -57 + 64 * i / 69
+            a = TAU * (edge / 2 - (y + 58) / 27.0)
+            pts.append((7.05 * math.cos(a), 7.05 * math.sin(a), z(y)))
+        tube(pts, 0.55, brass, res=3)
+    lathe([(9.6, z(-59)), (10.6, z(-55)), (9.8, z(-50)), (7.6, z(-48.4))], berry, sides=48)
+    torus(9.6, 1.4, brass, at=(0, 0, z(-50)))
+    # the pommel: a sweet in a twist of brass
+    torus(7.8, 1.7, brass, at=(0, 0, z(5.6)))
+    ball(11.4, berry, at=(0, 0, z(16)), scale=(1, 1, 0.94))
     for i in range(5):
         a = TAU * i / 5
         pts = []
@@ -735,8 +814,8 @@ def bubblegum_haft():
             t = 0.12 + 2.9 * j / 8
             b = a + t * 0.8
             pts.append((11.5 * math.sin(t) * math.cos(b), 11.5 * math.sin(t) * math.sin(b), z(16) + 10.8 * math.cos(t)))
-        tube(pts, 1.1, white, radii=[0.3, 0.8, 1, 1, 1, 1, 1, 0.8, 0.3])
-    ball(2.6, chrome, at=(0, 0, z(27.4)))
+        tube(pts, 0.95, brass, radii=[0.3, 0.8, 1, 1, 1, 1, 1, 0.8, 0.3])
+    ball(2.6, brass, at=(0, 0, z(27.4)))
 
 
 # ====================================================================== EPIC: cactusbloom
@@ -1040,13 +1119,13 @@ def acorncap_leaf():
 
 # ====================================================================== COMMON: sandbucket
 def scallop():
-    skin = vcol(rough=0.25, coat=0.9, emit=0.16)
+    skin = vcol(rough=0.4, coat=0.4, emit=0.05)
     for i in range(9):
         a = math.radians(-64 + 16 * i)
         tip = (12.5 * math.sin(a), -1.8, 12.5 * math.cos(a) * 1.02)
         loft([(0, 0, 0), (tip[0] * 0.5, -3.4, tip[2] * 0.5), tip], [0.8, 1.9, 2.4], [0.9, 2.0, 1.2], skin, n=16, sides=14,
-             colors=['#FFFFFF', '#FF9CC4', '#FFD2E2'])
-    ball(2.6, mat('#FFFFFF', rough=0.2, coat=1.0), at=(0, -0.4, -0.6), scale=(1.5, 0.8, 0.8), detail=3)
+             colors=['#FFF4E2', '#D8906C', '#F4D2B0'])
+    ball(2.6, mat('#F6E6CC', rough=0.35, coat=0.5), at=(0, -0.4, -0.6), scale=(1.5, 0.8, 0.8), detail=3)
 
 
 def sandbucket_shell():
@@ -1057,13 +1136,13 @@ def sandbucket_shell():
 
 
 def sandbucket_body():
-    turq = noisy(mat('#0CC6CE', rough=0.16, coat=1.0, emit='#00B0C0', strength=0.12),
-                 [(0.32, '#009CB0'), (0.52, '#10C8CE'), (0.72, '#5CEEE4')], scale=1.1, detail=2)
-    turq_d = mat('#0799AC', rough=0.2, coat=1.0)
-    lemon = noisy(mat('#FFE92E', rough=0.16, coat=1.0, emit='#FFD800', strength=0.14), [(0.34, '#FFD400'), (0.62, '#FFF36A')], scale=1.2,
-                  detail=2)
-    white = mat('#FFFFFF', rough=0.14, coat=1.0, emit='#E8FAFF', strength=0.1)
-    sand = noisy(mat('#FFEBB4', rough=0.9), [(0.34, '#E2C078'), (0.5, '#FCE6AC'), (0.64, '#FFF6D8')], scale=16, bump=0.9)
+    """A pail of painted tin that has seen a few summers."""
+    brass = L.worked('#7E4A10', '#CE9838', '#EBC26A', edge='#FBE6B0', metal=1.0, rough=0.28, coat=0.25, soot='#3A1A08', strength=0.08, relief='fine')
+    tin = L.worked('#5C5852', '#8E8A80', '#A8A296', edge='#E6DCC4', metal=1.0, rough=0.3, coat=0.2, strength=0.02)
+    grip = L.worked('#5A2C0E', '#A8621E', '#D08C3C', edge='#E8B468', rough=0.42, coat=0.25, grain='x', rings=True, strength=0.15)
+    sand = noisy(mat('#EBD6A2', rough=0.95), [(0.34, '#C4A066'), (0.5, '#E6CF98'), (0.64, '#F6E8C4')], scale=12, bump=0.6)
+    paint_ = vcol(rough=0.24, coat=0.7, metal_=0.2)
+    blue, deep, cream, bare = lin('#35908F'), lin('#226C70'), lin('#E6DABF'), lin('#8E8A80')
     R = seeded(6)
 
     with head(rot=(12, 0, 16)):
@@ -1071,20 +1150,39 @@ def sandbucket_body():
             """Radius of the pail at a height."""
             return 26.5 + (h + 32) * 0.205
 
-        # the pail with moulded ribs, a flared foot and a rolled lip
-        lathe([(8, -33), (24, -33), (27.6, -32.4), (28.4, -30), (28.2, -27.6), (wall(-26), -26), (wall(-10), -10), (wall(8), 8),
-               (wall(17), 17), (39.6, 17.6), (41.4, 19.6), (41.4, 22.6), (39.4, 24.4), (36.4, 24.0), (34, 20)], turq, sides=88)
-        for h in (-22.5, 11.5):
-            torus(wall(h) + 0.1, 1.1, turq_d, at=(0, 0, h))
-        # a white wave printed round the middle
-        pts = []
-        for i in range(48):
-            a = TAU * i / 48
-            h = -14.5 + 3.0 * math.sin(a * 8)
-            pts.append(((wall(h) + 0.1) * math.cos(a), (wall(h) + 0.1) * math.sin(a), h))
-        tube(pts, 1.5, white, closed=True)
-        # a moulded star on the front
-        o = plate(star_outline(10.5, 5.4), 3.4, white, at=(3, -34.6, -0.5), rot=(-11, 0, 0), bevel=1.4)
+        # small dents, as (angle, height, reach, depth); -90 faces the camera
+        dents = [(-124, -1, 8, 4.0), (-52, -20, 7, 3.4), (-98, -25, 5, 2.2), (-46, 7, 6, 2.8), (-150, -18, 7, 3.0)]
+        outline = [(24, -33), (27.4, -32.6), (28.2, -30.5), (28.0, -28), (wall(-26), -26.4)]
+        side = [(wall(h) + 0.75 * math.exp(-((h + 22.5) / 1.1) ** 2) + 0.75 * math.exp(-((h - 11.5) / 1.1) ** 2), h)
+                for h in [-26 + 46 * i / 90 for i in range(91)]]
+        prof = outline + side
+
+        def pail(u, v):
+            r, h = prof[min(len(prof) - 1, int(u * (len(prof) - 1) + 0.5))]
+            a = v * TAU
+            deg = math.degrees(a) - (360 if a > PI else 0)
+            q = Vector((r * math.cos(a) * 0.16, r * math.sin(a) * 0.16, h * 0.16))
+            dent = sum(d * math.exp(-(((deg - at_) * r * PI / 180) ** 2 + (h - hh) ** 2) / (w * w) * 1.6) for at_, hh, w, d in dents)
+            # blue paint, a cream wave round the middle, chips down to the tin at rim, foot and ribs
+            band = h + 14.0 - 2.6 * math.sin(a * 8)
+            c = cream if abs(band) < 1.9 else deep if h < -22.5 or h > 11.5 else blue
+            chip = noise.noise(q * 1.7) + 0.35 * noise.noise(q * 5.1)
+            near = max(smooth(9, 18, h), 1 - smooth(-32, -24, h), 0.75 * math.exp(-((h + 22.5) / 2) ** 2), 0.3)
+            c = mix(c, bare, smooth(0.0, 0.08, chip - 0.62 + 0.40 * near))
+            shade = 1 + 0.16 * noise.noise(q * 0.9)
+            r -= dent
+            return (r * math.cos(a), r * math.sin(a), h), (c[0] * shade, c[1] * shade, c[2] * shade, 1)
+
+        surface(len(prof), 400, pail, paint_)
+        # rolled brass rim, a hoop at the foot, a riveted seam down the side
+        torus(39.4, 2.5, brass, at=(0, 0, 20.6))
+        torus(37.6, 0.9, brass, at=(0, 0, 17.2))
+        torus(28.0, 1.5, brass, at=(0, 0, -30.6))
+        for h in (-18, -8, 2, 12):
+            a = math.radians(-34)
+            ball(1.5, brass, at=((wall(h) + 0.3) * math.cos(a), (wall(h) + 0.3) * math.sin(a), h - 1), detail=3)
+        # a stamped brass star on the front
+        plate(star_outline(9.6, 4.6), 2.6, brass, at=(3, -34.4, -0.2), rot=(-11, 0, 0), bevel=1.2)
 
         # wet sand, heaped and patted, with a crumbling edge
         def heap(u, v):
@@ -1097,43 +1195,50 @@ def sandbucket_body():
         surface(46, 90, lambda u, v: heap(max(0.004, u), v), sand)
         for i in range(60):
             a = R.uniform(-PI * 0.95, 0.05)
-            r = R.uniform(31, 37.5)
+            r = R.uniform(31, 37.0)
             ball(R.uniform(0.8, 1.9), sand, at=(r * math.cos(a), r * math.sin(a), R.uniform(23.4, 26.5)), detail=2)
 
-        # the tiny shell: a pink scallop pressed into the heap
+        # the tiny shell pressed into the heap
         before = scene_objects()
         scallop()
         group(since(before), at=(-13, -26, 28.5), rot=(-34, -14, 0))
-        # the bail handle, folded back over the sand
+        # the bail handle, brass wire with a turned grip, folded back over the sand
         arch = [(-39.5, 0, 17), (-39, 4, 34), (-27, 7, 53), (0, 8.5, 61), (27, 7, 53), (39, 4, 34), (39.5, 0, 17)]
-        tube(arch, 2.0, white)
-        loft([(-13, 8.2, 59), (0, 8.6, 61), (13, 8.2, 59)], [3.6, 4.2, 3.6], [3.6, 4.2, 3.6], lemon, n=20, sides=20)
+        tube(arch, 1.7, brass)
+        loft([(-14, 8.2, 58.8), (-11, 8.3, 59.4), (0, 8.6, 61), (11, 8.3, 59.4), (14, 8.2, 58.8)], [2.6, 3.7, 4.3, 3.7, 2.6],
+             [2.6, 3.7, 4.3, 3.7, 2.6], grip, n=28, sides=24)
         for s in (-1, 1):
-            cyl(4.6, 4, white, at=(s * 39.6, 0, 16.4), rot=(0, 90, 0), bevel=1.2)
-        # the blade of the spade, up behind the pail
+            cyl(4.8, 3.0, brass, at=(s * 39.0, 0, 16.4), rot=(0, 90, 0), bevel=1.0)
+            ball(2.1, brass, at=(s * 40.4, 0, 16.4), scale=(0.7, 1, 1), detail=3)
+        # the tin blade of the spade, up behind the pail
         blade = [(-13, 0), (-15.5, 6), (-16, 26), (-13.5, 38), (-7, 45.5), (0, 47.5), (7, 45.5), (13.5, 38), (16, 26), (15.5, 6), (13, 0)]
         before = scene_objects()
-        plate(blade, 4.5, lemon, bevel=2.0)
-        loft([(0, -2.4, -6), (0, -3.4, 14), (0, -2.6, 32)], [5.2, 3.8, 0.8], [2.4, 2.4, 0.6], lemon, n=16, sides=16)
+        plate(blade, 3.0, tin, bevel=1.3)
+        loft([(0, -1.6, -6), (0, -2.4, 14), (0, -1.8, 32)], [4.6, 3.2, 0.8], [2.2, 2.2, 0.6], tin, n=16, sides=16)
         group(since(before), at=(25, 22, 24), rot=(0, 19, 0))
 
-    # the haft is the toy spade's own handle: lemon and white stripes and a D grip
-    band = vcol(rough=0.14, coat=1.0, emit=0.12)
-    yl, wh = lin('#FFE014'), lin('#FFFFFF')
+    # the haft is the spade's own handle: painted wood, worn through where it is held, and a grip across a brass bow
+    coat = vcol(rough=0.42, coat=0.35)
+    raw = lin('#A8703C')
 
     def stick(u, v):
         a = v * TAU
         y = -52 + 46 * u
-        r = 6.6
-        return (r * math.cos(a), r * math.sin(a), z(y)), (yl if ((y + 52) % 11.5) < 6.2 else wh)
+        p = (6.6 * math.cos(a), 6.6 * math.sin(a), z(y))
+        fibre = noise.noise(Vector((p[0] * 0.5, p[1] * 0.5, y * 0.05)))
+        c = blue if ((y + 52) % 15.3) < 9.6 else cream
+        c = mix(c, raw, smooth(0.16, 0.26, fibre))
+        k = 1 + 0.22 * fibre
+        return p, (c[0] * k, c[1] * k, c[2] * k, 1)
 
-    surface(240, 40, stick, band)
-    lathe([(11.5, z(-52)), (11.2, z(-48)), (8.2, z(-45)), (6.7, z(-44))], turq_d, sides=48)
-    lathe([(6.7, z(-7)), (8.6, z(-5.4)), (8.8, z(-2.4)), (7, z(-0.6))], turq, sides=48)
-    grip = [(0, 0, z(-3)), (-7.5, 0, z(0.5)), (-14.5, 0, z(9)), (-15.5, 0, z(18)), (-12, 0, z(22.5)), (0, 0, z(23.5)), (12, 0, z(22.5)),
-            (15.5, 0, z(18)), (14.5, 0, z(9)), (7.5, 0, z(0.5))]
-    tube(grip, 4.0, lemon, closed=True)
-    loft([(-11.5, 0, z(22.6)), (0, 0, z(23.6)), (11.5, 0, z(22.6))], [5.2, 5.6, 5.2], [5.2, 5.6, 5.2], turq, n=20, sides=24)
+    surface(240, 90, stick, coat)
+    lathe([(11.5, z(-52)), (11.2, z(-48)), (8.2, z(-45)), (6.7, z(-44))], brass, sides=48)
+    lathe([(6.7, z(-7.4)), (8.4, z(-6)), (8.8, z(-2.4)), (7, z(-0.6))], brass, sides=48)
+    bow = [(0, 0, z(-3)), (-7.5, 0, z(0.5)), (-14.5, 0, z(9)), (-15.7, 0, z(18)), (-13.4, 0, z(22.9)), (0, 0, z(23.5)), (13.4, 0, z(22.9)),
+           (15.7, 0, z(18)), (14.5, 0, z(9)), (7.5, 0, z(0.5))]
+    tube(bow, 3.3, brass, closed=True)
+    loft([(-12, 0, z(22.6)), (-9, 0, z(23)), (0, 0, z(23.6)), (9, 0, z(23)), (12, 0, z(22.6))], [4.2, 5.2, 5.7, 5.2, 4.2], [4.2, 5.2, 5.7, 5.2, 4.2],
+         grip, n=28, sides=24)
 
 
 # ====================================================================== the catalogue
