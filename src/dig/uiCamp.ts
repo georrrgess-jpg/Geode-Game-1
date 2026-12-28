@@ -51,7 +51,8 @@ function stopWords(v: DigView, floor: number, keysLeft: number): { title: string
     : m && !m.paid ? `First win: ${m.label}`
       : floor === 5 && wins < CART_WINS ? `${many(CART_WINS - wins, 'more win', 'more wins')} here and you may start at floor 6`
         : m ? 'Prize taken' : 'Coins, gems and ore';
-  return { title: `Floor ${floor}: ${bossFor(floor)!.name}`, key: keyLine(floor, keysLeft), text };
+  // one reward at a time: what a boss always pays is said once its first win has been paid
+  return { title: `Floor ${floor}: ${bossFor(floor)!.name}`, key: m && !m.paid ? '' : keyLine(floor, keysLeft), text };
 }
 
 function wayOf(ui: UiContext, v: DigView, state: CampState, on: CampHooks, resting: boolean): HTMLElement {
