@@ -41,10 +41,9 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
         pic.replaceChildren(spriteImg(picture, '', mapIcon()));
       }
       const full = share >= 1;
-      const percent = Math.floor(share * 100);
-      // the last stretch is about saving: what the purse is short says it better
-      const words = !full && share >= 0.95 ? `${name}: ${formatNum(cost - s.coins)} to go` : name;
-      const key = `${words}|${percent}`;
+      // the words count the purse, as the Journey does; the hammer walks with all that was ever earned
+      const words = `${name}: ${formatNum(Math.max(0, cost - s.coins))} to go`;
+      const key = `${words}|${Math.floor(share * 100)}`;
       if (key === said) return;
       said = key;
       setClass(node, 'is-full', full);
@@ -54,7 +53,7 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
       line.style.setProperty('--at', share.toFixed(3));
       fill.style.transform = `scaleX(${share.toFixed(3)})`;
       lane.style.transform = `translateX(${(share * 100).toFixed(1)}%)`;
-      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${name}, ${percent}% of the way. Open the Journey.`);
+      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${words}. Open the Journey.`);
     },
   };
 }
