@@ -7,6 +7,7 @@
  */
 import { mergeBuddies } from '../buddy/save';
 import { mergeChapters, sanitiseChapters } from '../game/chapters';
+import { legacyShardFloor } from '../game/balance';
 import { mergeForge, sanitiseForge } from '../game/forging';
 import { mergeRoadExtra, sanitiseRoadExtra } from '../game/roadExtra';
 import type { SaveState } from '../shared/types';
@@ -99,6 +100,8 @@ export function otherCopy(json: string | null): Sections | null {
   return raw && Object.keys(sectionsOf(raw)).some((k) => raw[k] !== undefined) ? sectionsOf(raw) : null;
 }
 
+const amountOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0);
+
 /** `json`, the save being played, with what only the other copy has. The same text when that is nothing. */
 export function withOther(json: string | null, other: Sections | null): string | null {
   const save = other && parsed(json);
@@ -107,7 +110,11 @@ export function withOther(json: string | null, other: Sections | null): string |
   const before = JSON.stringify(mine); // the merges may hand parts of either on
   const merged = JSON.stringify(mergeSections(mine, other));
   if (merged === before && save.vault !== undefined) return json;
-  return JSON.stringify({ ...save, ...(JSON.parse(merged) as Sections) });
+  // A save of version 7 is known by its missing `forge`, which is about to be added: note what its shards were worth
+  // first. Without any floor it is older still, and is known by that.
+  const floor = save.forge === undefined && save.shardFloor !== undefined
+    ? { shardFloor: Math.max(amountOf(save.shardFloor), legacyShardFloor(amountOf(save.lifetimeCoins), true)) } : null;
+  return JSON.stringify({ ...save, ...floor, ...(JSON.parse(merged) as Sections) });
 }
 
 /** The same for the vault alone. */

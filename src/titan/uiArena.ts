@@ -1,14 +1,41 @@
 /**
- * What each Titan's own place and body look like, baked as pictures before a fight starts: the floor it
- * stands on, its weather, the cracks in it, the pieces that break off and the crystals it bursts into.
+ * What each Titan's own place looks like, baked as pictures before a duel starts: the room, the floor it
+ * stands on, its weather, and the crystals it bursts into. Also its portrait, for cards and the Journey.
  */
+import { getTier } from '../data/catalog';
+import { loadPack, sprite, spriteArrived, spriteUrl } from '../render/sprites';
 import { INK } from '../shared/theme';
-import type { TitanDef } from './types';
-import type { TitanLook } from './uiFight';
+import { bodyFor } from './bodies';
+import type { TitanBody } from './bodyTypes';
+import { createRig, PX, type Rig } from './rig';
 
 type Ctx = CanvasRenderingContext2D;
 type Point = readonly [x: number, y: number];
 const TAU = Math.PI * 2;
+
+export interface TitanLook {
+  /** Rings and glow: bright, and never the colour of the body they are drawn on. */
+  hue: string;
+  /** Light behind the Titan. */
+  light: string;
+  /** What he breathes in a Hold, and the light of his heart. */
+  breath: string;
+  chips: readonly [string, string, string, string];
+  /** The crystal heart in the broken picture. */
+  heart: readonly [x: number, y: number];
+}
+
+const LOOKS: Record<number, TitanLook> = {
+  1: { hue: '#5df4ff', light: '#8fe08a', breath: '#38c8e8', chips: ['#b9b4a8', '#7fb84a', '#5df4ff', '#fff4dc'], heart: [0.538, 0.185] },
+  2: { hue: '#ffcf33', light: '#ffb23e', breath: '#ff9a2e', chips: ['#5d7ba6', '#34486b', '#ffcf33', '#a8c2e6'], heart: [0.5, 0.57] },
+  3: { hue: '#4dffb8', light: '#ffc46a', breath: '#ffb84a', chips: ['#e08a4a', '#f4d6a0', '#4dffb8', '#b04a2a'], heart: [0.5, 0.645] },
+  4: { hue: '#ffa2ff', light: '#5fe0d0', breath: '#ff7ad8', chips: ['#2f7f80', '#c65bff', '#ffa2ff', '#9fe8dc'], heart: [0.5, 0.315] },
+  5: { hue: '#8ff8ff', light: '#7cc8ff', breath: '#2f94f5', chips: ['#4f9dff', '#e8f8ff', '#8ff8ff', '#ffc94a'], heart: [0.5, 0.785] },
+  6: { hue: '#ffe14d', light: '#ff7a2a', breath: '#ff7a1f', chips: ['#4a3430', '#ff7a1f', '#ffe14d', '#8a6a5a'], heart: [0.5, 0.625] },
+  7: { hue: '#5cffe6', light: '#ffd45e', breath: '#ffc53f', chips: ['#ffd23f', '#fff4dc', '#2aa58c', '#ffe99a'], heart: [0.5, 0.752] },
+  8: { hue: '#ffe25a', light: '#54e6f2', breath: '#4fd8f0', chips: ['#6b7480', '#46dfe8', '#ffe25a', '#c9d3dd'], heart: [0.485, 0.29] },
+};
+export const lookOf = (tier: number): TitanLook => LOOKS[tier] ?? LOOKS[2]!;
 
 export interface TitanPlace {
   weather: 'leaf' | 'dot' | 'streak' | 'glint';
@@ -25,19 +52,17 @@ export interface TitanPlace {
   /** Top, side and seams of the floor. */
   floor: readonly [string, string, string];
   eyes: readonly Point[];
-  /** Where pieces break off, the first three as phase 2 starts, the rest as phase 3 does. Clear of every gem. */
-  loose: readonly Point[];
 }
 
 const PLACES: Record<number, TitanPlace> = {
-  1: { weather: 'leaf', air: '#8fd05a', vx: 0.03, vy: 0.1, sway: 0.05, size: 19, spin: 1.5, shines: false, floor: ['#86a56a', '#33503c', '#5df4ff'], eyes: [[0.35, 0.465], [0.61, 0.457]], loose: [[0.14, 0.36], [0.88, 0.68], [0.34, 0.13], [0.86, 0.4], [0.13, 0.66], [0.72, 0.8]] },
-  2: { weather: 'dot', air: '#ffcf33', vx: 0.01, vy: -0.13, sway: 0.02, size: 13, spin: 0, shines: true, floor: ['#6079a6', '#22304c', '#ffcf33'], eyes: [[0.447, 0.25], [0.553, 0.25]], loose: [[0.14, 0.32], [0.87, 0.78], [0.5, 0.09], [0.86, 0.32], [0.13, 0.78], [0.5, 0.76]] },
-  3: { weather: 'streak', air: '#ffe2ae', vx: 0.55, vy: 0.03, sway: 0.01, size: 84, spin: 0, shines: false, floor: ['#edb878', '#8f4c26', '#fff0c0'], eyes: [[0.407, 0.3], [0.593, 0.3]], loose: [[0.33, 0.18], [0.87, 0.74], [0.25, 0.87], [0.67, 0.18], [0.13, 0.75], [0.76, 0.87]] },
-  4: { weather: 'dot', air: '#ffa2ff', vx: 0, vy: -0.05, sway: 0.05, size: 19, spin: 0, shines: true, floor: ['#45909a', '#17323f', '#ffa2ff'], eyes: [[0.37, 0.535], [0.63, 0.535]], loose: [[0.17, 0.15], [0.9, 0.7], [0.22, 0.33], [0.83, 0.15], [0.1, 0.7], [0.8, 0.32]] },
-  5: { weather: 'dot', air: '#ffffff', vx: -0.05, vy: 0.15, sway: 0.03, size: 13, spin: 0, shines: false, floor: ['#d3f0ff', '#3f7fc4', '#ffffff'], eyes: [[0.407, 0.493], [0.587, 0.493]], loose: [[0.1, 0.3], [0.88, 0.62], [0.5, 0.18], [0.9, 0.3], [0.12, 0.62], [0.3, 0.22]] },
-  6: { weather: 'dot', air: '#ff9a2e', vx: 0.03, vy: -0.26, sway: 0.03, size: 14, spin: 0, shines: true, floor: ['#54382f', '#1b0f10', '#ff7a1f'], eyes: [[0.36, 0.303], [0.633, 0.293]], loose: [[0.84, 0.17], [0.17, 0.52], [0.32, 0.9], [0.56, 0.1], [0.87, 0.42], [0.64, 0.88]] },
-  7: { weather: 'glint', air: '#ffe99a', vx: 0, vy: 0.07, sway: 0.03, size: 17, spin: 1.8, shines: true, floor: ['#f3e3b4', '#8f6018', '#2aa58c'], eyes: [[0.413, 0.357], [0.587, 0.357]], loose: [[0.33, 0.11], [0.85, 0.84], [0.34, 0.63], [0.67, 0.11], [0.12, 0.82], [0.67, 0.63]] },
-  8: { weather: 'streak', air: '#9ff4ff', vx: -0.6, vy: 0.42, sway: 0, size: 96, spin: 0, shines: true, floor: ['#66758a', '#1d2430', '#54e6f2'], eyes: [[0.483, 0.653]], loose: [[0.17, 0.52], [0.84, 0.28], [0.36, 0.13], [0.22, 0.7], [0.15, 0.2], [0.55, 0.09]] },
+  1: { weather: 'leaf', air: '#8fd05a', vx: 0.03, vy: 0.1, sway: 0.05, size: 19, spin: 1.5, shines: false, floor: ['#86a56a', '#33503c', '#5df4ff'], eyes: [[0.35, 0.465], [0.61, 0.457]] },
+  2: { weather: 'dot', air: '#ffcf33', vx: 0.01, vy: -0.13, sway: 0.02, size: 13, spin: 0, shines: true, floor: ['#6079a6', '#22304c', '#ffcf33'], eyes: [[0.447, 0.25], [0.553, 0.25]] },
+  3: { weather: 'streak', air: '#ffe2ae', vx: 0.55, vy: 0.03, sway: 0.01, size: 84, spin: 0, shines: false, floor: ['#edb878', '#8f4c26', '#fff0c0'], eyes: [[0.407, 0.3], [0.593, 0.3]] },
+  4: { weather: 'dot', air: '#ffa2ff', vx: 0, vy: -0.05, sway: 0.05, size: 19, spin: 0, shines: true, floor: ['#45909a', '#17323f', '#ffa2ff'], eyes: [[0.37, 0.535], [0.63, 0.535]] },
+  5: { weather: 'dot', air: '#ffffff', vx: -0.05, vy: 0.15, sway: 0.03, size: 13, spin: 0, shines: false, floor: ['#d3f0ff', '#3f7fc4', '#ffffff'], eyes: [[0.407, 0.493], [0.587, 0.493]] },
+  6: { weather: 'dot', air: '#ff9a2e', vx: 0.03, vy: -0.26, sway: 0.03, size: 14, spin: 0, shines: true, floor: ['#54382f', '#1b0f10', '#ff7a1f'], eyes: [[0.36, 0.303], [0.633, 0.293]] },
+  7: { weather: 'glint', air: '#ffe99a', vx: 0, vy: 0.07, sway: 0.03, size: 17, spin: 1.8, shines: true, floor: ['#f3e3b4', '#8f6018', '#2aa58c'], eyes: [[0.413, 0.357], [0.587, 0.357]] },
+  8: { weather: 'streak', air: '#9ff4ff', vx: -0.6, vy: 0.42, sway: 0, size: 96, spin: 0, shines: true, floor: ['#66758a', '#1d2430', '#54e6f2'], eyes: [[0.483, 0.653]] },
 };
 export const placeOf = (tier: number): TitanPlace => PLACES[tier] ?? PLACES[2]!;
 
@@ -212,209 +237,12 @@ export function drawFloor(g: Ctx, cx: number, cy: number, side: number, w: numbe
   g.restore();
 }
 
-// ------------------------------------------------------------ the body
-const CRACK_INKS = [['rgba(16, 4, 14, 0.8)', 11], ['', 6.5], ['#ffffff', 2.4]] as const;
-
-function strokeCracks(g: Ctx, path: Path2D, hue: string, k: number): void {
-  g.lineCap = g.lineJoin = 'round';
-  for (const [ink, width] of CRACK_INKS) {
-    g.strokeStyle = ink || hue;
-    g.lineWidth = width * k;
-    g.stroke(path);
-  }
-}
-
-/** A line that a break would take from one point to another, with splinters off it. */
-function jag(path: Path2D, x0: number, y0: number, x1: number, y1: number, rnd: () => number): void {
-  const steps = 4;
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  path.moveTo(x0, y0);
-  for (let i = 1; i <= steps; i++) {
-    const off = i === steps ? 0 : (rnd() - 0.5) * 0.36;
-    const x = x0 + (dx * i) / steps - dy * off;
-    const y = y0 + (dy * i) / steps + dx * off;
-    path.lineTo(x, y);
-    if (i < steps && rnd() > 0.76) {
-      const turn = rnd() > 0.5 ? 0.24 : -0.24;
-      path.lineTo(x + dx * 0.26 - dy * turn, y + dy * 0.26 + dx * turn);
-      path.moveTo(x, y);
-    }
-  }
-}
-
-/** Three sets of cracks over the whole body, each worse than the last; the face stays clear. */
-export function drawCracks(g: Ctx, size: number, def: TitanDef, look: TitanLook, level: number, body: CanvasImageSource | null): void {
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.globalCompositeOperation = 'source-over';
-  g.clearRect(0, 0, size, size);
-  const rnd = dice(def.tier * 10 + level);
-  const path = new Path2D();
-  const { anchors } = def;
-  const at = (i: number): Point => [anchors[i % 7]![0] * size, anchors[i % 7]![1] * size];
-  if (level === 0) {
-    for (const i of [0, 3, 5]) {
-      const [x, y] = at(i);
-      for (let n = 0; n < 3; n++) {
-        const a = rnd() * TAU;
-        const far = size * (0.13 + rnd() * 0.08);
-        jag(path, x + Math.cos(a) * size * 0.05, y + Math.sin(a) * size * 0.05, x + Math.cos(a) * far, y + Math.sin(a) * far, rnd);
-      }
-    }
-  } else if (level === 1) {
-    for (const i of [0, 1, 2, 4, 5]) {
-      const [x0, y0] = at(i);
-      const [x1, y1] = at(i + 1);
-      jag(path, x0, y0, x1, y1, rnd);
-    }
-  } else {
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * TAU + rnd() * 0.5;
-      jag(path, size * (0.5 + Math.cos(a) * 0.47), size * (0.52 + Math.sin(a) * 0.47), size * (0.5 + Math.cos(a) * 0.17), size * (0.54 + Math.sin(a) * 0.17), rnd);
-    }
-  }
-  strokeCracks(g, path, look.hue, (size / 512) * 0.86);
-  // the face stays awake: nothing runs over it
-  const [fx, fy, frx, fry] = look.face;
-  g.save();
-  g.globalCompositeOperation = 'destination-out';
-  g.translate(fx * size, fy * size);
-  g.scale(1, fry / frx);
-  const hole = g.createRadialGradient(0, 0, frx * size * 0.6, 0, 0, frx * size * 1.15);
-  hole.addColorStop(0, '#000');
-  hole.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  g.fillStyle = hole;
-  g.beginPath();
-  g.arc(0, 0, frx * size * 1.15, 0, TAU);
-  g.fill();
-  g.restore();
-  if (body) {
-    g.globalCompositeOperation = 'destination-in';
-    g.drawImage(body, 0, 0, size, size);
-    g.globalCompositeOperation = 'source-over';
-  }
-}
-
-/** The Titan before the lights go up: a black shape with a thin edge of its place's colour. */
-export function drawShape(g: Ctx, size: number, body: CanvasImageSource, hue: string): void {
-  const [tint, t] = sheet(size);
-  if (!t) return;
-  const cast = (ink: string): void => {
-    t.globalCompositeOperation = 'source-over';
-    t.clearRect(0, 0, size, size);
-    t.drawImage(body, 0, 0, size, size);
-    t.globalCompositeOperation = 'source-in';
-    t.fillStyle = ink;
-    t.fillRect(0, 0, size, size);
-  };
-  g.clearRect(0, 0, size, size);
-  cast(hue);
-  g.globalAlpha = 0.75;
-  for (const [x, y] of [[-2.5, -2], [2.5, -2], [0, -3.5]] as const) g.drawImage(tint, x, y);
-  g.globalAlpha = 1;
-  cast('#0b0613');
-  g.drawImage(tint, 0, 1);
-}
-
-export interface Loose {
-  /** The piece itself, and the hole it leaves. */
-  piece: HTMLCanvasElement;
-  hole: HTMLCanvasElement;
-  u: number;
-  v: number;
-}
-/** Side of a piece's picture, in widths of the Titan's picture. */
-export const LOOSE_SIZE = 0.25;
-
-export function cutLoose(tier: number, look: TitanLook, body: HTMLImageElement): Loose[] {
-  const px = 128;
-  const rnd = dice(tier + 90);
-  return placeOf(tier).loose.map(([u, v]) => {
-    const [piece, p] = sheet(px);
-    const [hole, o] = sheet(px);
-    const shape = new Path2D();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU + rnd() * 0.4;
-      const r = px * (0.3 + rnd() * 0.16);
-      shape.lineTo(px / 2 + Math.cos(a) * r, px / 2 + Math.sin(a) * r);
-    }
-    shape.closePath();
-    const natural = body.naturalWidth;
-    const cut = (g: Ctx): void => g.drawImage(body, (u - LOOSE_SIZE / 2) * natural, (v - LOOSE_SIZE / 2) * natural, LOOSE_SIZE * natural, LOOSE_SIZE * natural, 0, 0, px, px);
-    if (p) {
-      p.save();
-      p.clip(shape);
-      cut(p);
-      p.restore();
-      p.globalCompositeOperation = 'source-atop';
-      p.lineJoin = 'round';
-      p.strokeStyle = INK;
-      p.lineWidth = 9;
-      p.stroke(shape);
-      p.strokeStyle = look.hue;
-      p.lineWidth = 3;
-      p.stroke(shape);
-    }
-    if (o) {
-      const deep = o.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px * 0.46);
-      deep.addColorStop(0, '#ffffff');
-      deep.addColorStop(0.22, look.hue);
-      deep.addColorStop(0.62, '#3a1638');
-      deep.addColorStop(1, '#14060f');
-      o.fillStyle = deep;
-      o.fill(shape);
-      // crystals pointing in from the edge
-      o.save();
-      o.clip(shape);
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * TAU + rnd() * 0.4;
-        const tip = px * (0.1 + rnd() * 0.1);
-        o.beginPath();
-        o.moveTo(px / 2 + Math.cos(a - 0.3) * px * 0.48, px / 2 + Math.sin(a - 0.3) * px * 0.48);
-        o.lineTo(px / 2 + Math.cos(a) * tip, px / 2 + Math.sin(a) * tip);
-        o.lineTo(px / 2 + Math.cos(a + 0.3) * px * 0.48, px / 2 + Math.sin(a + 0.3) * px * 0.48);
-        o.closePath();
-        o.fillStyle = i % 2 ? look.hue : look.light;
-        o.globalAlpha = 0.85;
-        o.fill();
-        o.globalAlpha = 1;
-        o.strokeStyle = 'rgba(20, 6, 20, 0.7)';
-        o.lineWidth = 2;
-        o.stroke();
-      }
-      o.restore();
-      o.lineJoin = 'round';
-      o.strokeStyle = INK;
-      o.lineWidth = 6;
-      o.stroke(shape);
-      // never past the edge of the body
-      o.globalCompositeOperation = 'destination-in';
-      cut(o);
-    }
-    return { piece, hole, u, v };
-  });
-}
-
-// ------------------------------------------------------------ bits of light and crystal
-/** Cracks round a struck spot; the gem in the middle stays whole. */
-export function bakeWound(hue: string, seed: number): HTMLCanvasElement {
-  const [c, g] = sheet(192);
-  if (!g) return c;
-  const rnd = dice(seed + 7);
-  const path = new Path2D();
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * TAU + rnd() * 0.7;
-    const far = 60 + rnd() * 34;
-    jag(path, 96 + Math.cos(a) * 32, 96 + Math.sin(a) * 32, 96 + Math.cos(a) * far, 96 + Math.sin(a) * far, rnd);
-  }
-  strokeCracks(g, path, hue, 0.66);
-  return c;
-}
-
+// ------------------------------------------------------------ light, crystals, dust
 /** A crystal of the place, with its light and dark faces. */
-export function bakeCrystal(color: string): HTMLCanvasElement {
-  const [c, g] = sheet(64);
+export function bakeCrystal(color: string, px = 64): HTMLCanvasElement {
+  const [c, g] = sheet(px);
   if (!g) return c;
+  g.scale(px / 64, px / 64);
   const face = (ink: string, ...points: Point[]): void => {
     g.beginPath();
     for (const [x, y] of points) g.lineTo(x, y);
@@ -490,4 +318,156 @@ export function bakeDust(color: string): HTMLCanvasElement {
   g.fillStyle = puff;
   g.fillRect(0, 0, 96, 96);
   return c;
+}
+
+// ------------------------------------------------------------ the room
+/** Where the floor line lies in an arena picture. */
+const FLOOR = 0.82;
+/** The room is painted larger than the screen, so that the camera may step back. */
+export const OVER_W = 1.26;
+export const OVER_H = 1.12;
+
+export interface Room {
+  back: HTMLCanvasElement;
+  /** Floor, props and the front of the room; lies over `back`. */
+  ground: HTMLCanvasElement;
+}
+
+/**
+ * Paints the room for a screen of w x h with the feet at (cx, feet). Both canvases are there before the
+ * duel; a picture that comes late is painted into them, nothing is made. True once the real art was used.
+ */
+export function paintRoom(room: Room, tier: number, w: number, h: number, cx: number, feet: number, figure: number): boolean {
+  const bw = w * OVER_W;
+  const bh = h * OVER_H;
+  const ox = (bw - w) / 2;
+  const oy = (bh - h) / 2;
+  const body = bodyFor(tier);
+  const start = (c: HTMLCanvasElement, k: number): Ctx | null => {
+    c.width = Math.ceil(bw * k);
+    c.height = Math.ceil(bh * k);
+    const g = c.getContext('2d');
+    g?.scale(k, k);
+    if (g) g.imageSmoothingQuality = 'high';
+    return g;
+  };
+  const layers = body ? [body.arena.back, body.arena.mid ?? '', body.arena.front].map((n) => (n ? sprite(n) : null)) : [];
+  const g = start(room.back, layers[0] ? 1.5 : 1);
+  const f = start(room.ground, 2);
+  if (!g || !f) return false;
+  if (body && layers[0]) {
+    const img = layers[0];
+    const k = Math.max(bw / img.naturalWidth, (feet + oy) / (FLOOR * img.naturalHeight));
+    const at = [cx + ox - (img.naturalWidth * k) / 2, feet + oy - FLOOR * img.naturalHeight * k, img.naturalWidth * k, img.naturalHeight * k] as const;
+    g.fillStyle = body.look.room[2];
+    g.fillRect(0, 0, bw, bh);
+    g.drawImage(img, ...at);
+    // the picture ends a little below the screen: dark from there on
+    f.fillStyle = '#120a08';
+    f.fillRect(0, at[1] + at[3] - 2, bw, bh);
+    for (const l of [layers[1], layers[2]]) if (l) f.drawImage(l, ...at);
+    return !!layers[1] && !!layers[2];
+  }
+  const look = lookOf(tier);
+  const img = sprite(`place/${tier}-back`);
+  if (img) {
+    // blurred by shrinking it: the filter does not exist in every browser
+    const cover = Math.max(bw / img.naturalWidth, bh / img.naturalHeight);
+    const small = document.createElement('canvas');
+    small.width = 90;
+    small.height = Math.ceil((90 * bh) / bw);
+    const s = small.getContext('2d');
+    const k = 90 / bw;
+    if (s) {
+      s.imageSmoothingQuality = 'high';
+      s.drawImage(img, ((bw - img.naturalWidth * cover) / 2) * k, (bh - img.naturalHeight * cover) * 0.35 * k, img.naturalWidth * cover * k, img.naturalHeight * cover * k);
+      g.drawImage(small, 0, 0, bw, bh);
+    }
+    g.fillStyle = 'rgba(30, 14, 8, 0.24)';
+    g.fillRect(0, 0, bw, bh);
+  } else {
+    const grad = g.createLinearGradient(0, 0, 0, bh);
+    grad.addColorStop(0, getTier(tier).shell);
+    grad.addColorStop(1, '#1c0f0a');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, bw, bh);
+  }
+  const middle = feet + oy - figure * 0.5;
+  const pour = g.createRadialGradient(cx + ox, middle, figure * 0.1, cx + ox, middle, figure * 0.85);
+  pour.addColorStop(0, `${look.light}cc`);
+  pour.addColorStop(0.5, `${look.light}44`);
+  pour.addColorStop(1, `${look.light}00`);
+  g.fillStyle = pour;
+  g.fillRect(0, 0, bw, bh);
+  drawFloor(f, cx + ox, feet + oy, figure, bw, bh, look, tier);
+  // his shadow
+  f.save();
+  f.translate(cx + ox, feet + oy);
+  f.scale(1, 0.2);
+  const shade = f.createRadialGradient(0, 0, 0, 0, 0, figure * 0.42);
+  shade.addColorStop(0, 'rgba(20, 8, 4, 0.7)');
+  shade.addColorStop(1, 'rgba(20, 8, 4, 0)');
+  f.fillStyle = shade;
+  f.fillRect(-figure, -figure, figure * 2, figure * 2);
+  f.restore();
+  return !!img;
+}
+
+// ------------------------------------------------------------ the portrait
+/** Everything a Titan is drawn from, on its way. */
+export async function fetchTitan(tier: number): Promise<void> {
+  const body = bodyFor(tier);
+  const names = body ? [body.sheet, body.arena.back, body.arena.mid, body.arena.front, body.arena.glow] : [`place/${tier}-back`];
+  await Promise.all(names.map((n) => (n ? spriteArrived(n) : undefined)));
+  await ready(names);
+}
+/** Pictures are decoded away from the frame: a few looks until all of them can be drawn. */
+async function ready(names: ReadonlyArray<string | undefined>): Promise<void> {
+  for (let i = 0; i < 40 && names.some((n) => n && spriteUrl(n) && !sprite(n)); i++) await new Promise((ok) => setTimeout(ok, 50));
+}
+
+const headBox = (body: TitanBody): number => {
+  const crown = body.parts.find((p) => p.name === 'crown') ?? body.parts.find((p) => p.name === 'head');
+  return Math.max(46, (crown?.box[2] ?? 500) / PX);
+};
+/** Head and shoulders of a rig in a square of `px`. */
+export function drawHead(g: Ctx, rig: Rig, px: number, t: number): void {
+  const { body } = rig;
+  const root = body.poses.idleA;
+  const [hx, hy] = root.head ?? [0, -40];
+  const [bx, by] = root.body ?? [0, -16];
+  const k = px / (headBox(body) * 1.42);
+  rig.draw(g, px / 2 - (hx + bx) * k, px * 0.66 - (hy + by) * k, 100 * k, t);
+}
+
+/** The Titan's face as a picture of `px` CSS pixels: for cards, the Journey, the hall. Fills itself when the art is here. */
+export function titanPortrait(tier: number, px: number): HTMLElement {
+  const body = bodyFor(tier);
+  const node = document.createElement('span');
+  node.className = 'tt-portrait';
+  node.style.width = node.style.height = `${px}px`;
+  if (!body) {
+    const name = `titan/trophy-${tier}`;
+    const show = (url: string | undefined): void => {
+      if (url) node.style.backgroundImage = `url('${url}')`;
+    };
+    const url = spriteUrl(name);
+    if (url) show(url);
+    else void spriteArrived(name).then(show);
+    return node;
+  }
+  const c = document.createElement('canvas');
+  const k = Math.min(3, window.devicePixelRatio || 1);
+  c.width = c.height = Math.round(px * k);
+  node.append(c);
+  const draw = (): void => {
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.clearRect(0, 0, px, px);
+    drawHead(g, createRig(body, { tier, calm: () => true }), px, 0);
+  };
+  draw();
+  if (!sprite(body.sheet)) void loadPack(body.sheet.split('_')[0]!.replace('/', '-')).then(() => ready([body.sheet])).then(draw);
+  return node;
 }

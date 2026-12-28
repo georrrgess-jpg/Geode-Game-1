@@ -10,7 +10,7 @@ import { skinById, SKINS } from './catalog';
 import { maxStars, STAR_LOOK, starLine, starsOf } from './stars';
 import { art, cardNode, dustImg, img, keyImg, paintSkin, rarityClass, starRow } from './uiArt';
 import { foundCard } from './uiEntry';
-import { playOpening, type After, type Opening } from './uiOpening';
+import { openingsIn, playOpening, type After, type Opening } from './uiOpening';
 import {
   CRAFT_COST, KEY_WAYS, PITY, SKIN_RARITIES, SKIN_RARITY,
   type OpenResult, type SkinRarity, type VaultView,
@@ -143,7 +143,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     const meter = el('section', 'vs-panel vs-meter', '<div><b></b><small></small></div><span class="vs-bar"><i></i></span>');
     const wanted = el('section', 'vs-panel vs-wanted', '', 'vault-wanted');
     const pity = el('section', 'vs-panel vs-pity', '<h3>Guaranteed</h3><ul></ul>', 'vault-pity');
-    const odds = el('section', 'vs-panel vs-odds', '<h3>Odds for every key</h3><ul></ul>', 'vault-odds');
+    const odds = el('section', 'vs-panel vs-odds', '<h3>Odds each open</h3><ul></ul>', 'vault-odds');
     for (const { rarity: r, chance } of engine.vault.view().odds) {
       odds.lastElementChild!.appendChild(el('li', rarityClass(r), `<i></i><span>${SKIN_RARITY[r].label}</span><b>${pct(chance)}</b>`));
     }
@@ -243,6 +243,8 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
           }));
         } else if (skin.source === 'titan') {
           action.appendChild(el('p', 'vs-from', 'Beat all eight Titans to win it.')); // not in the vault's draw
+        } else if (skin.source === 'pass') {
+          action.appendChild(el('p', 'vs-from', 'The Level Road brings it, at level 44.'));
         } else {
           const can = v.dust >= cost;
           const craft = button(`vs-btn is-craft${can ? '' : ' is-off'}`, `${dustImg()}<span>${can ? 'Craft for' : 'Craft:'} ${cost.toLocaleString('en-US')}</span>`, 'vault-craft', () => {
@@ -267,6 +269,9 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
         b.setAttribute('aria-disabled', String(v.keys < n));
       }
       openOne.classList.toggle('is-ready', v.keys >= 1);
+      // beside nine keys it would look like a near miss: it is there once it can be used
+      openTen.hidden = v.keys < 10;
+      opens.classList.toggle('is-single', v.keys < 10);
 
       const left = v.crackMeter.need - v.crackMeter.have;
       meter.querySelector('b')!.textContent = `Next key in ${left} ${left === 1 ? 'crack' : 'cracks'}`;
@@ -288,7 +293,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
         ['CELESTIAL', v.pity.celestial, PITY.CELESTIAL, 'Celestial or better'],
         ['PRIMORDIAL', v.pity.primordial, PITY.PRIMORDIAL, 'Primordial'],
       ] as const).filter(([r]) => v.odds.some((o) => o.rarity === r))
-        .map(([r, n, of, label]) => `<li class="${rarityClass(r)}"><span>${label}</span><b>${n === 1 ? 'next key' : `within ${n} keys`}</b><span class="vs-bar"><i style="transform:scaleX(${(of - n) / of})"></i></span></li>`)
+        .map(([r, n, of, label]) => `<li class="${rarityClass(r)}"><span>${label}</span><b>${n === 1 ? 'next open' : `within ${n} opens`}</b><span class="vs-bar"><i style="transform:scaleX(${(of - n) / of})"></i></span></li>`)
         .join('');
 
       const mine = `${SKINS.filter((s) => v.owned[s.id]).length}/${SKINS.length}`;
@@ -338,7 +343,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
   }
 
   /** Put a show on over the showroom and wait for the player's choice; null if the vault was shut. */
-  async function stageShow(results: OpenResult[], extra: { first: boolean; forge?: boolean; brief?: boolean; seen?(): void }): Promise<After | null> {
+  async function stageShow(results: OpenResult[], extra: { forge?: boolean; seen?(): void }): Promise<After | null> {
     const host = screen!;
     const own = playOpening(host, ui, results, {
       ...extra,
@@ -362,12 +367,9 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
   /** Decide and save the result, then put on the show. */
   async function run(count: 1 | 10): Promise<void> {
     if (!screen || opening) return;
-    const first = engine.vault.view().opens === 0;
     const results: OpenResult[] | null = engine.vault.open(count);
     if (!results) return;
-    // the full show is for a new skin or an Epic and better; a plain one found again is told in a moment
-    const brief = count === 1 && !!results[0]?.duplicate && tierOf(results[0].rarity) < 2 && engine.vault.view().opens > 3;
-    const after = await stageShow(results, { first, brief, seen: () => engine.vault.acknowledge() });
+    const after = await stageShow(results, { seen: () => engine.vault.acknowledge() });
     if (!after) return;
     selected = results.reduce((a, b) => (tierOf(b.rarity) > tierOf(a.rarity) ? b : a)).skinId;
     paint();
@@ -380,7 +382,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     if (!screen || opening || !skin || !engine.vault.craft(id)) return;
     selected = id;
     sound.ui('forge');
-    const after = await stageShow([{ skinId: id, rarity: skin.rarity, duplicate: false, dust: 0 }], { first: false, forge: true });
+    const after = await stageShow([{ skinId: id, rarity: skin.rarity, duplicate: false, dust: 0 }], { forge: true });
     if (after) paint();
   }
 
@@ -396,6 +398,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       selected = favourite(engine.vault.view());
       screen = build();
       layer.appendChild(screen);
+      openingsIn(screen, ui);
       ui.lock('vault', true);
       paint();
       sound.ui('open');
@@ -422,6 +425,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       dispose?.();
       dispose = null;
       screen = null;
+      openingsIn(null);
       ui.lock('vault', false);
       node.classList.add('leaving');
       node.inert = true;

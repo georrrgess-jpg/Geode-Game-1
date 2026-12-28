@@ -54,11 +54,18 @@
   .reveal .rf-title, .reveal-shelf li.is-new { animation: none; }
 }
 
+/* ---------- an egg opens (hatchShow.ts): no word before the buddy is out ---------- */
+.reveal.is-hatching:not(.is-revealed) :is(.rf-head, .rf-foot, .rf-title) { visibility: hidden; animation: none; }
+.reveal.is-hatching .rf-title { animation-delay: 0.08s; }
+.k-hatch .rf-line { font-size: var(--t20); }
+@container shell (max-width: 350px) { #hud .k-hatch .rf-actions { gap: 4px; } #hud .k-hatch .rf-actions .kb { padding-inline: 10px; font-size: var(--t16); } }
+.reveal-band { position: relative; margin-top: 2px; padding: 4px 26px 5px; background: linear-gradient(180deg, color-mix(in srgb, var(--theme) 82%, #fff), var(--theme) 45%, color-mix(in srgb, var(--theme) 72%, #1a0a20)); clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 50%, 100% 100%, 0 100%, 11px 50%); color: #fff; font-size: var(--t16); font-weight: 900; line-height: 1.2; text-shadow: 0 1px 0 rgba(20, 8, 2, 0.75), 0 0 4px rgba(20, 8, 2, 0.65); }
+
 /* ---------- the forging of a hammer (forge.ts): words stay unseen until it is raised ---------- */
-.reveal.is-forge { background: radial-gradient(90% 60% at 50% 34%, color-mix(in srgb, var(--theme) 30%, #4a2412), #1c0e07 72%); }
+.reveal.is-forge { background: linear-gradient(180deg, #2c160a, #1c0e07 60%, #3a1d0d 62%, #1c0e07); }
 .reveal.is-forge:not(.is-revealed) :is(.rf-head, .rf-foot, .rf-title) { visibility: hidden; animation: none; }
-.reveal.is-forge .rf-title { animation-delay: 0.08s; }
-.reveal.is-forge .reveal-stage { width: min(74cqw, 84cqh, 340px); }
+.reveal.is-forge .rf-title { animation: none; }
+.reveal.is-forge .reveal-stage { width: min(94cqw, 96cqh, 420px); }
 #hud .reveal-skip { position: absolute; z-index: 4; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; min-height: 44px; padding: 0 22px; border-radius: 22px; background: rgba(24, 9, 2, 0.66); color: var(--cream); font-size: var(--t13); font-weight: 900; white-space: nowrap; }
 .rf.is-tight .reveal-shelf small { display: none; }
 #hud .rf.is-tight .reveal-shelf ol { max-width: 260px; margin-inline: auto; }

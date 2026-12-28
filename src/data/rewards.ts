@@ -183,6 +183,12 @@ const templateOf = (index: number): { t: Template; lap: number } =>
 const roundCount = (raw: number): number => (raw < 20 ? Math.floor(raw + 1e-9) : Math.round(raw / 5) * 5);
 
 /**
+ * Every fifth goal is a big one, once the first ten minutes with their own goals are over: a medal, a scene, taken by hand.
+ * It pays what any goal pays. Shifting pay from the small ones to it moved places and idle minutes out of the pacing windows.
+ */
+export const isBigGoal = (index: number): boolean => index >= 12 && index % 5 === 2;
+
+/**
  * Goal number `index` (0, 1, 2 ...) as handed out at `tier`. `aim` is the crack worth a coin goal's
  * target is set by (the one at hand-out), `pay` the one a coin reward is paid at (the current one).
  * `held` is the target a goal already on the board came with: it counts unless today's is lower.
@@ -203,7 +209,7 @@ export function goalFor(
   const rewards: Reward[] = t.coinCracks
     ? [priced(coins((t.coinCracks * count) / t.target), pay)]
     : [gems(Math.floor((t.gems ?? 5) + (t.gemGrow ?? 0) * steps + 1e-9))];
-  return { type: t.type, target, title: goalTitle(t.type, target), rewards };
+  return { type: t.type, target, title: goalTitle(t.type, target), rewards, ...(isBigGoal(index) && { big: true }) };
 }
 
 /** The table of version 7. */
@@ -278,9 +284,11 @@ export function rewardLabel(x: Reward): string {
     case 'chest': return x.amount === 1 ? 'Geode chest' : `${n} geode chests`;
     case 'hammer': return getHammer(x.hammer!).name;
     case 'fever': return 'Gold Fever';
-    case 'workshop': return `New bench: ${ERAS[x.era ?? 0]!.name}`;
+    case 'workshop': return `New bench${ERAS[x.era ?? 0] ? `: ${ERAS[x.era ?? 0]!.name}` : ''}`;
     case 'keys': return x.amount === 1 ? 'Vault key' : `${n} vault keys`;
     case 'skin': return skinById(x.skin ?? '')?.name ?? 'Hammer skin';
+    case 'egg': return x.epic ? 'Epic egg for your nest' : 'Egg for your nest';
+    case 'forge': return 'Free forge step';
   }
 }
 
@@ -294,7 +302,7 @@ export const UPGRADE_INFO = {
 export const BUDDY_FORMS = [
   { form: 0, level: 1, name: 'Pip the Cogling' },
   { form: 1, level: 5, name: 'Sprocket' },
-  { form: 2, level: 10, name: 'Brass Golem' },
+  { form: 2, level: 10, name: 'Moss Golem' },
   { form: 3, level: 15, name: 'Crystal Sprite' },
   { form: 4, level: 20, name: 'Star Automaton' },
 ] as const;

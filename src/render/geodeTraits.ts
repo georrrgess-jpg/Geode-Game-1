@@ -271,7 +271,7 @@ function volatileSparks(ctx: Ctx, o: GeodeDrawOptions): void {
 function armorBurst(ctx: Ctx, o: GeodeDrawOptions): void {
   const age = o.hitAge;
   const img = o.trait === 'armored' ? worn(o) : null;
-  if (!img || age === null || age >= BREAK_TIME || o.hitsDone < 1) return;
+  if (!img || age === null || age >= BREAK_TIME || o.hitsDone !== 1) return;
   const { r } = o;
   const calm = reducedMotion();
   const rand = rng(o.seed ^ 0xa4a4);

@@ -6,7 +6,7 @@
 import { boundsOf } from './blit';
 import type { HammerVisual } from '../shared/types';
 import { glow, hash, inkStroke, poly, roundRect, sparkle, TAU, type Ctx } from './fxMath';
-import { HAMMER_DESIGNS, type HammerDesign } from './hammerDesigns';
+import { drawForged, forgedStep, HAMMER_DESIGNS, type HammerDesign } from './hammerDesigns';
 import { drawElementFront, drawForceBands } from './hammerElement';
 import { setTrailVisual } from './hammerSwing';
 import { sprite } from './sprites';
@@ -336,7 +336,13 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
     const bottom = headY + HEAD_BOTTOM * stretch;
     if (bottom < GRIP_TOP) slice(ctx, img, HEAD_Y + HEAD_BOTTOM, GRIP_TOP, bottom - 1, GRIP_TOP - bottom + 1.5);
     slice(ctx, img, GRIP_TOP, TOP + SPAN, GRIP_TOP, TOP + SPAN - GRIP_TOP);
-    if (inHand) drawForceBands(ctx, pose, time);
+    if (inHand) {
+      drawForceBands(ctx, pose, time);
+      // over the bands of force, or a high Power would hide the forged collar
+      ctx.translate(0, HEAD_Y);
+      drawForged(ctx, visual, forgedStep(), 'haft');
+      ctx.translate(0, -HEAD_Y);
+    }
   }
 
   ctx.translate(0, headY);
@@ -344,6 +350,7 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
   if (!pose.ghost) d.under?.(ctx, time);
   if (img) {
     headSlice(ctx, img);
+    if (inHand) drawForged(ctx, visual, forgedStep(), 'head');
     if (d.grade > 0 && !pose.ghost) shine(ctx, img, time, d.grade === 2 ? 2.6 : 3.4, 0.75);
     const white = (pose.flash ?? 0) > 0.02 ? tinted(visual, img, '#FFFFFF') : null;
     if (white) {

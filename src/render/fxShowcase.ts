@@ -7,7 +7,7 @@ import { displayFont, INK } from '../shared/theme';
 import { clamp, easeOutCubic, type Ctx } from './fxMath';
 import { makeCanvas, remember } from './geodeUtil';
 
-export type ShowWord = 'upgraded' | 'rare' | 'epic' | 'mythic' | 'golden' | 'radiant' | 'new' | 'best';
+export type ShowWord = 'upgraded' | 'rare' | 'epic' | 'mythic' | 'golden' | 'radiant' | 'mega' | 'new' | 'best';
 
 interface WordLook {
   text: string;
@@ -25,6 +25,7 @@ const LOOKS: Record<ShowWord, WordLook> = {
   mythic: { text: 'Mythic', size: 38, fill: ['#FFF07A', '#FF7A1E'] },
   golden: { text: 'Golden', size: 34, fill: ['#FFF6A8', '#FFAE12'] },
   radiant: { text: 'Radiant', size: 36, fill: ['#FFFFFF', '#FFD25A'] },
+  mega: { text: 'Mega', size: 36, fill: ['#FFF3A0', '#FF9A1C'] },
   new: { text: 'New', size: 15, fill: ['#FFE98A', '#FFB21A'], stamp: true },
   best: { text: 'New best', size: 15, fill: ['#FFE98A', '#FFB21A'], stamp: true },
 };

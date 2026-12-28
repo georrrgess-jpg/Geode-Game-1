@@ -3,30 +3,38 @@
  *
  *   music notes -> instrument strips (+ hall) -> tone -> music volume -> duck --\
  *                                                                               > limiter -> mute -> out
- *   effects     -> perc/chime/ui buses (+ room) -> sfx volume -> compressor ---/
+ *   effects     -> blow/reward/small/voice (+ room) -> sfx volume -> hold -> compressor ---/
  *
- * The effects are layered in cues.ts from the small recorded stems in assets/sfx/ and mixed ahead
- * of time into packs (sfx/bake.mjs, packs.ts); breaks, strikes, the vault and the mine also have
- * recorded takes that rotate without repeating. All of it is fetched from audio/ beside the page
+ * The effects are layered in cues.ts, some from the small recorded stems in assets/sfx/, and mixed
+ * ahead of time into packs (sfx/bake.mjs, packs.ts); the three great openings and the
+ * mine are recorded takes (sfx/vault.py, music/takes.py). All of it is fetched from audio/ beside the page
  * and decoded one file at a time while nobody strikes (files.ts), so play never waits for sound.
  * Only what cannot be fetched is mixed here instead.
  *
  * Long sessions come first: frequent sounds are quiet, varied and rationed; rare moments are
- * loud, full and push the music and the small sounds out of the way.
+ * loud, full and push the music and the small sounds out of the way. The rules of the mix:
+ * a reward takes 9 dB off the small sounds, a blow 2 dB off the music for a moment, a Legendary or
+ * its equal 14 dB off everything; one blow gets five voices and no more; of two cues with a floor
+ * that start together the later plays without it; what repeats steps back.
  */
 import { LAYER_INSTRUMENTS } from './score';
 import { getCrystal } from '../data/catalog';
+import { getSkill } from '../data/skills';
 import { TAKES } from '../assets/sfx/takes';
 import { RECUT_TIMEOUT } from '../game/balance';
 import { MOLE_CROSSING } from '../game/critter';
 import { JUMP_HOLD } from '../game/find';
-import type { GameEvent, Rarity, RockTrait, SoundSystem, UiSound } from '../shared/types';
+import type { GameEvent, Rarity, RockTrait, SkillBranch, SoundSystem, UiSound } from '../shared/types';
+import { wornSkin } from '../vault/skinArt';
+import { skinModule } from '../vault/skins';
+import type { Voice as SkinVoice } from '../vault/skins/_kit';
+import type { SkinRarity } from '../vault/types';
 import { CUES, renderCue, setStem, STEM_NAMES, type BusName, type CueDef, type CueName } from './cues';
 import { createBag, createTakeLibrary, decodeAudio, decodeWhen, fetchAudio } from './files';
 import { isTick, stopVibration, vibrate } from './haptics';
 import { INSTRUMENTS, INSTRUMENT_NAMES, renderInstrument, zoneFor, type InstrumentName } from './instruments';
-import { Arranger, type Note, type Scene, hallTail } from './music';
-import { clipOf, loadPack, onItsWay, type Clip } from './packs';
+import { Arranger, type Note, type Scene, growHall } from './music';
+import { clipOf, isDeep, loadPack, onItsWay, type Clip } from './packs';
 import { standIn } from './standins';
 import { RENDER_RATE } from './synth';
 
@@ -40,7 +48,8 @@ const TICK_MS = 80;
 const LOOKAHEAD = 0.45;
 
 // The stems carry their own room; the shared one only glues the layers together.
-const BUS_SEND: Record<BusName, number> = { perc: 0.09, chime: 0.18, ui: 0.04 };
+const BUS_SEND: Record<BusName, number> = { blow: 0.1, reward: 0.18, small: 0.05, voice: 0.12 };
+const BUS_NAMES = Object.keys(BUS_SEND) as BusName[];
 
 const UI_CUE: Record<UiSound, CueName> = {
   tap: 'uiTap', open: 'uiOpen', close: 'uiClose', denied: 'denied',
@@ -60,16 +69,34 @@ const UI_CUE: Record<UiSound, CueName> = {
   buddyPick: 'buddyPick', highFive: 'highFive', passClaim: 'passClaim', arrival: 'arrival', bossEnter: 'bossEnter',
   bossPhase: 'bossPhase', bossDown: 'bossDown', perkFull: 'perkFull', perkSpend: 'perkSpend', ruleHit: 'ruleHit',
   rulePiece: 'rulePiece', starLand: 'starLand', cardFlip: 'cardFlip', sealStep: 'sealStep',
-  // version 8: the nearest sound of today until each has its own
-  skinPrimordial: 'skinCelestial', vaultRoll: 'reelTick', vaultHush: 'radiantHush', skinEquip: 'claim', dustPour: 'reward',
+  // version 8: eggs and duels borrow the nearest sound until each has its own
+  skinPrimordial: 'skinPrimordial', vaultRoll: 'vaultRoll', vaultHush: 'radiantHush', skinEquip: 'skinEquip', dustPour: 'dustPour',
   eggLand: 'thud', eggCrack: 'mineHit', buddyHatch: 'celebrate', buddyCall: 'buddyPick', buddyEquip: 'highFive',
   duelWindup: 'titanSpot', duelParry: 'titanGood', duelPerfect: 'titanPerfect', duelDodge: 'titanGlance', duelHold: 'perkFull',
   duelStrike: 'titanGood', duelHurt: 'titanTrap', duelArmour: 'titanGlance', duelFinish: 'titanBreak', duelLaugh: 'titanHeld',
-  hammerForged: 'buyHammer', learn: 'skillLearn', learnMaster: 'celebrate', roadStep: 'step', roadStamp: 'sealStep',
-  tabTick: 'uiTick', countUp: 'uiTick', padlock: 'vaultKey', parcel: 'uiOpen', pageTurn: 'cardFlip', placeSeal: 'sealStep',
+  hammerForged: 'buyHammer', learn: 'skillLearn', learnMaster: 'learnMaster', roadStep: 'roadStep', roadStamp: 'roadStamp',
+  tabTick: 'tabTick', countUp: 'countUp', padlock: 'padlock', parcel: 'parcel', pageTurn: 'pageTurn', placeSeal: 'placeSeal',
 };
+/** Every name the page may ask for. */
+export const UI_NAMES = Object.keys(UI_CUE) as UiSound[];
 /** Sounds that go up their written scale while they keep coming: the pause that starts them over (seconds). */
-const CLIMB: Partial<Record<UiSound, number>> = { rulePiece: 1.2, sealStep: 2, starLand: 1.8 };
+const CLIMB: Partial<Record<UiSound, number>> = { rulePiece: 1.2, sealStep: 2, starLand: 1.8, padlock: 2 };
+/** What a skin is made of, in the order of `matter` in cues.ts, and the rarities whose skins are heard at every blow. */
+const VOICES: readonly SkinVoice[] = ['wood', 'glass', 'metal', 'stone', 'beast', 'star'];
+const EVERY_BLOW: ReadonlySet<SkinRarity> = new Set<SkinRarity>(['LEGENDARY', 'CELESTIAL', 'PRIMORDIAL']);
+const BRANCH_STEP: Record<SkillBranch, number> = { strike: 0, fortune: 1, workshop: 2 };
+/** The roll of the Vault: calls of `vaultRoll` closer together than this climb the rarities (seconds). */
+const ROLL_REST = 1.6;
+/** Each of these says that a roll is over, however it ended: the next call of `vaultRoll` is a new key. */
+const ROLL_OVER: ReadonlySet<UiSound> = new Set<UiSound>([
+  'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial', 'vaultHush', 'reelStop', 'close',
+]);
+/** Cues of an opening that keep the music down for as long as they mean to last. */
+const HOLDS_MUSIC: ReadonlySet<CueName> = new Set<CueName>([
+  'vaultRoll', 'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial',
+]);
+/** Crates that open this soon after another are one ripple (seconds). */
+const RIPPLE = 0.35;
 /** A coin or gem fountain sounds at most this many notes, however many icons fly. */
 const PICKUP_NOTES = { coin: 12, gem: 3 } as const;
 const PICKUP_GAP = { coin: 0.075, gem: 0.13 } as const;
@@ -82,6 +109,8 @@ const UI_BUZZ: Partial<Record<UiSound, number | number[]>> = {
   chestShake: [14, 45, 14, 45, 20], chestOpen: [20, 30, 25, 30, 55], introImpact: [45, 35, 70],
   vaultKey: 14, vaultDoor: [20, 60, 25, 60, 45], reelStop: 22, skinRare: 18, skinEpic: [20, 40, 35],
   skinLegendary: [30, 40, 30, 40, 70], skinCelestial: [40, 40, 40, 40, 70, 60, 130],
+  skinPrimordial: [60, 140, 35, 565, 60, 140, 35], // its two heartbeats, as they are heard
+  skinEquip: 14, roadStep: 8, roadStamp: 16, padlock: 14, placeSeal: [20, 50, 60],
   mineHit: 10, mineBreak: 16, mineFind: 14, mineStairs: [20, 50, 30], mineBoss: [50, 60, 80],
   titanIntro: [40, 60, 90], titanPerfect: 26, titanGood: 16, titanGlance: 8, titanTrap: [14, 40, 14],
   titanPhase: [40, 40, 90], titanBreak: [60, 40, 60, 40, 140], titanHeld: 30, titanPrize: 12,
@@ -108,13 +137,15 @@ const TRAIT_SPAWN: Record<RockTrait, CueName> = {
 const REWARD_STEPS = [0, 5, 7, 12];
 /** Upgrades bought in quick succession climb too. */
 const UPGRADE_STEPS = [0, 5, 7];
-const PICKUP_STEPS = { coin: [-7, -4, -2, 0, 3, 5, 8, 10], gem: [-5, 0, 2] } as const;
+/** Six coins up the pentatonic; past the top any of the upper three. */
+const COIN_STEPS = 6;
+const GEM_STEPS = [-5, 0, 2];
 /** The blows on a Mega: a third higher each time, up a C major chord. */
 const MEGA_STEPS = [0, 4, 7];
-/** How long the shell strains before the crystal shows (render/fxReveal.ts), and the swell each bloom opens with. */
-const SPLIT_HOLD: Record<Rarity, number> = { COMMON: 0.14, RARE: 0.22, EPIC: 0.36, MYTHIC: 0.6 };
-const SPLIT_LEAD: Record<Rarity, number> = { COMMON: 0.04, RARE: 0.1, EPIC: 0.2, MYTHIC: 0.26 };
-const GOLD_HOLD = 0.36;
+/** From the blow to the shell giving way (`burst` of BEATS in render/fxReveal.ts), and the swell each bloom opens with. */
+export const SPLIT_HOLD: Record<Rarity, number> = { COMMON: 0.18, RARE: 0.26, EPIC: 0.48, MYTHIC: 0.8 };
+const SPLIT_LEAD: Record<Rarity, number> = { COMMON: 0, RARE: 0.04, EPIC: 0, MYTHIC: 0.18 };
+export const GOLD_HOLD = 0.48;
 const JUMP_STEP: Record<Rarity, number> = { COMMON: 0, RARE: 0, EPIC: 1, MYTHIC: 2 };
 const PATTERN_STEP = { offset: 0, twin: 1, drift: 2, shrink: 3 } as const;
 /** Bar length of the fever piece, and of the pulse that runs under it. */
@@ -139,6 +170,51 @@ const POOLS: ReadonlyArray<{ cues: readonly CueName[]; max: number }> = [
 ];
 /** Bronze, silver, gold. */
 const STAR_STEPS = [0, 5, 7];
+const db = (n: number): number => Math.pow(10, n / 20);
+/** One blow, from the hammer's fall to the last coin, may sound with this many voices at once. */
+const BLOW_VOICES = 5;
+/** How long after its start what is played still counts as part of a blow (seconds). */
+const BLOW_LASTS = 1.8;
+/** Less than this of a cue is a click, not a note (seconds). */
+const WORTH_HEARING = 0.06;
+/** Who gives way when a blow asks for more: chips and ticks, then coins, then the tail, then the ladder. */
+const FIRST_OUT: ReadonlyArray<readonly CueName[]> = [
+  ['buddyChip', 'buddyPick', 'goalTick'], ['coin', 'gem'], ['splitTail'], ['skinBlow'], ['whoosh', 'whooshLight', 'whooshHeavy', 'rockLayer'],
+  ['ladder0', 'ladder1', 'ladder2', 'ladder3', 'ladder4', 'ladder5'],
+];
+const isGrand = (cue: CueName): boolean => !!(CUES[cue] as CueDef).grand;
+const outRank = (cue: CueName): number => {
+  const i = FIRST_OUT.findIndex((family) => family.includes(cue));
+  return i < 0 ? FIRST_OUT.length + CUES[cue].prio : i;
+};
+/** Sounds of the page that are blows of their own. */
+const BLOWS: ReadonlySet<UiSound> = new Set<UiSound>([
+  'mineHit', 'mineBreak', 'titanPerfect', 'titanGood', 'titanGlance', 'titanTrap', 'duelStrike', 'duelParry', 'duelPerfect', 'duelFinish',
+]);
+/** Two floors closer together than this only boom: the later one plays without (seconds). */
+const FLOOR_GAP = 0.09;
+/** From the third time within this long (seconds) a cue steps back by TIRED dB each time, down to TIRED_MOST. */
+const TIRED_IN = 2;
+const TIRED = -1.5;
+const TIRED_MOST = -6;
+/** Legendary and better over everything else. */
+const GRAND = db(-14);
+/** A find of that kind blooms this long before anything else a rock earned is told (seconds). */
+const BLOOM = 2;
+/** The same for a Radiant, from its chime; and the longest it can take from the blow to the chime. */
+const CHIME_ALONE = 2.5;
+const CHIME_BY = 1.4;
+/** A great cue has said what it has to say after this share of its length. */
+const SAID = 0.7;
+/** The silence before a Primordial (seconds). */
+const DARK = 1.2;
+/** Meant to repeat: they build something up. */
+const TIRELESS: ReadonlySet<CueName> = new Set<CueName>(['recutTick', 'reelTick', 'feverPulse', 'reward', 'frenzyBreak']);
+/** How the hammer in hand cuts the air. Any other is of middling weight. */
+const WHOOSH: Partial<Record<string, CueName>> = {
+  standard: 'whooshLight', magnet: 'whooshLight', prism: 'whooshLight', lucky: 'whooshLight',
+  fever: 'whooshHeavy', drill: 'whooshHeavy', ember: 'whooshHeavy', cosmic: 'whooshHeavy',
+};
 /** Minimum gap between two starts of the same cue (seconds). */
 const COOLDOWN: Partial<Record<CueName, number>> = {
   armorBreak: 0.3, crystalStar: 0.3, skillLearn: 0.12, denied: 0.45, uiTap: 0.06, uiPress: 0.07, uiTick: 0.07, thud: 0.1, buddyChip: 0.3, claim: 0.15,
@@ -150,6 +226,8 @@ const COOLDOWN: Partial<Record<CueName, number>> = {
   titanSpot: 0.09, travel: 0.15,
   buddyPick: 0.12, highFive: 0.25, passClaim: 0.12, arrival: 1.5, bossEnter: 1.5, bossPhase: 1, bossDown: 2,
   perkFull: 0.6, perkSpend: 0.3, ruleHit: 0.05, rulePiece: 0.05, starLand: 0.08, cardFlip: 0.05, sealStep: 0.05,
+  vaultRoll: 1.2, rollStep: 0.05, skinPrimordial: 2, dustPour: 0.6, skinEquip: 0.1, skinBlow: 0.05, countUp: 0.35, tabTick: 0.05,
+  learnMaster: 1, placeSeal: 1, roadStep: 0.06, parcel: 0.4, pageTurn: 0.1,
 };
 /** Plain button rewards that step aside when the matching game fanfare is playing. */
 const GENERIC: ReadonlySet<CueName> = new Set<CueName>(['buy', 'claim', 'celebrate']);
@@ -158,8 +236,8 @@ const SPECIFIC: ReadonlySet<CueName> = new Set<CueName>([
   'levelReward', 'goalClaim', 'dailyClaim', 'chestOpen', 'shelfClaim', 'prestige',
   'levelUp', 'eraUp', 'shelfComplete', 'crystalEpic', 'crystalMythic',
   'skillLearn', 'skillsReset', 'masteryUp', 'crystalStar', 'masteryStar', 'streakStep',
-  'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial',
-  'highFive', 'passClaim', 'starLand', 'sealStep', 'perkSpend', 'bossDown',
+  'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial', 'skinEquip', 'learnMaster', 'roadStamp',
+  'placeSeal', 'highFive', 'passClaim', 'starLand', 'sealStep', 'perkSpend', 'bossDown',
 ]);
 /** A cue that ends another's build-up: the chest stops rattling, the intro stops rising. */
 const CUTS: Partial<Record<CueName, CueName[]>> = {
@@ -168,14 +246,20 @@ const CUTS: Partial<Record<CueName, CueName[]>> = {
   arrival: ['travel'], perkSpend: ['perkFull'], bossDown: ['bossEnter', 'bossPhase'],
   // A reveal ends the door that led up to it (a skipped animation must not leave it grinding).
   moleCatch: ['moleRoll'],
-  reelStop: ['vaultDoor'], skinCommon: ['vaultDoor'], skinRare: ['vaultDoor'], skinEpic: ['vaultDoor'],
-  skinLegendary: ['vaultDoor'], skinCelestial: ['vaultDoor'],
+  // The stone that rolled up stops dead as its scene begins.
+  skinCommon: ['vaultDoor', 'vaultRoll'], skinRare: ['vaultDoor', 'vaultRoll'], skinEpic: ['vaultDoor', 'vaultRoll'],
+  skinLegendary: ['vaultDoor', 'vaultRoll'], skinCelestial: ['vaultDoor', 'vaultRoll'], skinPrimordial: ['vaultDoor', 'vaultRoll'],
+  // A copy: the first second of its scene, then the two become one.
+  dustPour: ['skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial'],
+  // A scene that was skipped lands on its last picture, and leaving the Vault ends whatever still sings.
+  reelStop: ['vaultDoor', 'vaultRoll', 'skinCommon', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial'],
+  uiClose: ['vaultRoll', 'skinRare', 'skinEpic', 'skinLegendary', 'skinCelestial', 'skinPrimordial'],
 };
 const OWN_FANFARE: CueName[] = ['dailyClaim', 'levelReward', 'goalClaim'];
 /** Cues needed in the first seconds are mixed before the rest. */
 const FIRST_CUES: CueName[] = [
   'introDusk', 'introFlash', 'introSweep', 'introRise', 'introImpact', 'logo',
-  'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'good', 'perfect', 'strikeBody',
+  'uiPress', 'uiTap', 'uiOpen', 'uiClose', 'whoosh', 'thud', 'whooshLight', 'whooshHeavy', 'good', 'perfect',
   // slow to mix, and a player who never pauses can meet them within the first few rocks
   'jackpot', 'levelUp', 'crystalEpic', 'crystalMythic',
   'miss', 'splitStone', 'coin', 'buddyChip',
@@ -184,10 +268,25 @@ const FIRST_CUES: CueName[] = [
 interface Voice {
   cue: CueName;
   src: AudioBufferSourceNode;
+  /** Takes the floor away where another cue has one. */
+  thin: BiquadFilterNode | null;
   gain: GainNode;
   prio: number;
   startAt: number;
   endAt: number;
+  /** The blow it belongs to, 0 for none. */
+  blow: number;
+  /** It tells of something earned, and may be moved while it has not begun: how to play it again. */
+  news?: { rate: number; step: number };
+}
+
+/** One stretch for which a gain steps back; `fall` and `rise` are its time constants. */
+interface Step {
+  from: number;
+  until: number;
+  level: number;
+  fall: number;
+  rise: number;
 }
 
 interface MusicVoice {
@@ -200,6 +299,14 @@ interface MusicVoice {
 interface Graph {
   ctx: AudioContext;
   buses: Record<BusName, GainNode>;
+  /** The rare moment itself, which nothing steps in front of. */
+  lead: GainNode;
+  /** Each bus, stepping back for a louder one. */
+  room: Record<BusName, GainNode>;
+  /** The music, giving a blow its moment. */
+  punch: GainNode;
+  /** All effects at once: closed for the silence before a Primordial. */
+  hold: GainNode;
   strips: Record<InstrumentName, GainNode>;
   musicVol: GainNode;
   duck: GainNode;
@@ -216,6 +323,42 @@ interface PlayOpts {
   step?: number;
   /** Go round for this many seconds. */
   loop?: number;
+  /** More is to come: tuned takes end on the fifth or the ninth. */
+  open?: boolean;
+  /** Not part of the blow it falls into. */
+  apart?: boolean;
+}
+
+/** C and F major pentatonic together: all that a tuned take may land on. */
+const IN_SCALE: ReadonlySet<number> = new Set([0, 2, 4, 5, 7, 9]);
+
+/**
+ * Which take suits the chord that is playing: its root at rest, its fifth or ninth while more is to
+ * come. Never the one heard last, and the one before that only if no other note of the chord is left: with every
+ * take in the scale the second best still fits. `next` is the bag's own choice, which wins a tie.
+ */
+export function tuned(
+  tones: readonly number[], chord: readonly [number, number, number] | null, open: boolean, semis: number, heard: readonly number[], next: number,
+): number {
+  const score = (i: number): number => {
+    const pc = (((tones[i]! + semis) % 12) + 12) % 12;
+    let s = i === next ? 0.1 : 0;
+    if (i === heard[1]) s -= 2.5;
+    if (!IN_SCALE.has(pc)) return s - 4;
+    if (!chord) return s;
+    const [root, third, fifth] = chord;
+    if (open ? pc === fifth || pc === (root + 2) % 12 : pc === root) return s + 3;
+    return s + (pc === root || pc === fifth ? 2 : pc === third ? 1 : 0);
+  };
+  let pick = -1;
+  for (let i = 0; i < tones.length; i++) if (i !== heard[0] && (pick < 0 || score(i) > score(pick))) pick = i;
+  return Math.max(0, pick);
+}
+
+/** The skin on the hammer: what it is made of, and how rare it is. */
+function wornVoice(): { voice: SkinVoice; rarity: SkinRarity } | null {
+  const look = skinModule(wornSkin() ?? '');
+  return look ? { voice: look.voice ?? 'wood', rarity: look.def.rarity } : null;
 }
 
 /** Perceptual slider curve. */
@@ -328,11 +471,15 @@ export function buildMix(
   comp.release.value = 0.2;
   comp.connect(sum);
 
+  const hold = gainNode(1);
+  hold.connect(comp);
   const sfxVol = gainNode(level.sfx);
-  sfxVol.connect(comp);
+  sfxVol.connect(hold);
 
+  const punch = gainNode(1);
+  punch.connect(sum);
   const duck = gainNode(1);
-  duck.connect(sum);
+  duck.connect(punch);
   const musicVol = gainNode(level.music);
   musicVol.connect(duck);
   // Rounds off the top end of the synthesised band so hours of listening stay comfortable.
@@ -360,12 +507,16 @@ export function buildMix(
     from.connect(s);
     s.connect(to);
   };
-  const bus = (name: BusName): GainNode => {
-    const g = gainNode(1);
-    g.connect(sfxVol);
-    return g;
-  };
-  const buses = { perc: bus('perc'), chime: bus('chime'), ui: bus('ui') };
+  const buses = {} as Record<BusName, GainNode>;
+  const room = {} as Record<BusName, GainNode>;
+  for (const name of BUS_NAMES) {
+    buses[name] = gainNode(1);
+    room[name] = gainNode(1);
+    buses[name].connect(room[name]);
+    room[name].connect(sfxVol);
+  }
+  const lead = gainNode(1);
+  lead.connect(sfxVol);
   const outs: Array<{ out: AudioNode; send: number }> = [];
   const strips = {} as Record<InstrumentName, GainNode>;
   for (const name of INSTRUMENT_NAMES) {
@@ -383,14 +534,15 @@ export function buildMix(
     strips[name] = g;
   }
   later(() => {
-    const room = reverb(...ROOM_TAIL, 0.8, sfxVol);
-    for (const name of Object.keys(buses) as BusName[]) sendTo(buses[name], room, BUS_SEND[name]);
+    const walls = reverb(...ROOM_TAIL, 0.8, sfxVol);
+    for (const name of BUS_NAMES) sendTo(room[name], walls, BUS_SEND[name]);
+    sendTo(lead, walls, BUS_SEND.reward);
   });
   later(() => {
     const hall = reverb(...HALL_TAIL, 0.9, soft);
     for (const { out, send } of outs) sendTo(out, hall, send);
   });
-  return { master, musicVol, duck, sfxVol, strips, buses };
+  return { master, musicVol, duck, sfxVol, strips, buses, lead, room, punch, hold };
 }
 
 // ---------- Stems ----------
@@ -484,8 +636,10 @@ export function createSound(): SoundSystem {
   let recutNext = 0;
   let recutGap = 0.42;
   let nextJingle = 0;
-  let duckUntil = 0;
-  let duckLevel = 1;
+  /** What each gain of the desk is stepping back for. */
+  const steps = new Map<AudioParam, Step[]>();
+  /** The last two takes of each tuned cue, newest first. */
+  const heard = new Map<CueName, number[]>();
   let musicHold = 0;
   let benchTrait: RockTrait | null = null;
   let upgradeRun = 0;
@@ -494,6 +648,16 @@ export function createSound(): SoundSystem {
   let waiting: { cue: CueName; opts: PlayOpts; asked: number } | null = null;
   /** The rock is being struck or is opening; the frame belongs to the pictures. */
   let striking = 0;
+  let blow = 0;
+  let blowAt = -10;
+  /** When a cue with a floor last started. */
+  let floorAt = -10;
+  /** How often each cue has come in a row. */
+  const tired = new Map<CueName, { at: number; run: number }>();
+  let swish: CueName = 'whooshLight';
+  const layerTake = createBag(3);
+  /** What the page asks for is no part of a blow, however soon after one it comes. */
+  let fromPage = false;
   /** A pack failed: its cues are mixed here, as they are asked for or in quiet moments. */
   let mixing = false;
   let packsStarted = false;
@@ -511,8 +675,10 @@ export function createSound(): SoundSystem {
   let pulseUntil = 0;
   let countAt = 0;
   let frenzyPaidAt = -10;
-  /** A Radiant find has the room to itself until then. */
-  let quietUntil = 0;
+  /** A great find has the room to itself until then: news waits. */
+  let floorUntil = 0;
+  /** Between a Radiant's blow and its chime, when nothing at all may begin. */
+  let silentUntil = 0;
   let quietGoal = false;
   let lastPickup = -1;
   const lastKind = { coin: -1, gem: -1 };
@@ -527,6 +693,8 @@ export function createSound(): SoundSystem {
   /** Where the bench stands (1 to 9): an arrival rings that place's chord. */
   let place = 1;
   const climbs = new Map<UiSound, { run: number; at: number }>();
+  /** The skill learned last: its rank and branch speak through `learn` and `learnMaster`. */
+  let learned = { step: 0, branch: 0 };
   let chipRate = 1;
   const voices: Voice[] = [];
   let band: MusicVoice[] = [];
@@ -596,7 +764,7 @@ export function createSound(): SoundSystem {
     const slices = [ROOM_TAIL, HALL_TAIL].map(([seconds, damping, delay]) => (): boolean =>
       growTail(ctx.sampleRate, seconds, damping, delay, SLICE) !== null);
     // a tail, then the reverb that wants it, then the next pair
-    inQuiet(reverbs.flatMap((connect, i) => [slices[i]!, connect]), QUIET_FOR_REVERB);
+    inQuiet([...reverbs.flatMap((connect, i) => [slices[i]!, connect]), () => arranger.raiseHall(SLICE)], QUIET_FOR_REVERB);
     return { ctx, ...mix };
   }
 
@@ -699,8 +867,7 @@ export function createSound(): SoundSystem {
       };
       if (film) await get('intro', true);
       await get('first', true);
-      library.load('core');
-      for (const name of ['band', 'more', 'world', 'titan'] as const) await get(name);
+      for (const name of ['band', 'more', 'vault', 'world', 'titan'] as const) await get(name);
       if (!film) await get('intro');
       library.load('vault');
     })();
@@ -791,6 +958,7 @@ export function createSound(): SoundSystem {
     if (i >= 0) voices.splice(i, 1);
     v.src.onended = null;
     v.src.disconnect();
+    v.thin?.disconnect();
     v.gain.disconnect();
   }
 
@@ -845,22 +1013,84 @@ export function createSound(): SoundSystem {
     return true;
   }
 
-  function play(cue: CueName, opts: PlayOpts = {}): void {
-    if (!live() || sfxLevel <= 0) return;
+  /** Let a voice go so that it is silent at `at`. One that would hardly have begun by then never does. */
+  function trim(v: Voice, at: number, fade = 0.04): void {
+    if (at >= v.endAt) return;
+    const now = graph!.ctx.currentTime;
+    if (at - Math.max(now, v.startAt) < WORTH_HEARING) {
+      kill(v);
+      return;
+    }
+    const from = Math.max(now, v.startAt, at - fade);
+    v.gain.gain.cancelScheduledValues(from);
+    v.gain.gain.setTargetAtTime(0, from, (at - from) / 4);
+    v.endAt = at;
+    v.src.stop(at);
+  }
+
+  /** The first moment in [from, to) at which this blow already has all its voices, and who sounds then. */
+  function crowdAt(from: number, to: number): { at: number; mine: Voice[] } | null {
+    const mine = voices.filter((v) => v.blow === blow && v.startAt < to && v.endAt > from);
+    const times = [from, ...mine.map((v) => v.startAt).filter((x) => x > from)].sort((a, b) => a - b);
+    for (const at of times) {
+      const now = mine.filter((v) => v.startAt <= at && v.endAt > at);
+      if (now.length >= BLOW_VOICES) return { at, mine: now };
+    }
+    return null;
+  }
+
+  /**
+   * Until when one more voice may sound in this blow. Where it gets too crowded whoever matters least
+   * goes, and that may be the new one; but only then, so that what came before is heard.
+   */
+  function roomInBlow(cue: CueName, from: number, to: number): number {
+    for (;;) {
+      const crowd = crowdAt(from, to);
+      if (!crowd) return to;
+      let least = crowd.mine[0]!;
+      for (const v of crowd.mine) if (outRank(v.cue) < outRank(least.cue)) least = v;
+      if (outRank(least.cue) >= outRank(cue)) return crowd.at;
+      trim(least, crowd.at);
+    }
+  }
+
+  const startBlow = (): void => {
+    blow++;
+    blowAt = graph?.ctx.currentTime ?? -10;
+  };
+
+  /** Level of a cue that keeps coming (dB). */
+  function weariness(cue: CueName, at: number): number {
+    const t = tired.get(cue);
+    const run = t && at - t.at < TIRED_IN ? t.run + 1 : 0;
+    tired.set(cue, { at, run });
+    return Math.max(TIRED_MOST, TIRED * Math.max(0, run - 1));
+  }
+
+  function inTune(cue: CueName, tones: readonly number[], at: number, open: boolean, rate: number): number {
+    const before = heard.get(cue) ?? [];
+    const pick = tuned(tones, arranger.chordAt(at), open, Math.round(12 * Math.log2(rate)), before, variantOf(cue, tones.length));
+    heard.set(cue, [pick, before[0] ?? -1]);
+    return pick;
+  }
+
+  function play(cue: CueName, opts: PlayOpts = {}): Voice | null {
+    if (!live() || sfxLevel <= 0) return null;
     const { ctx, buses } = graph!;
     const def: CueDef = CUES[cue];
     const now = ctx.currentTime;
     const at = opts.at ?? now + (opts.delay ?? 0);
     const last = lastStart.get(cue);
-    if (last !== undefined && Math.abs(at - last) < (COOLDOWN[cue] ?? 0.025)) return;
-    if (GENERIC.has(cue) && now - specificAt < (cue === 'celebrate' ? 1.5 : 0.15)) return;
+    if (last !== undefined && Math.abs(at - last) < (COOLDOWN[cue] ?? 0.025)) return null;
+    if (GENERIC.has(cue) && now - specificAt < (cue === 'celebrate' ? 1.5 : 0.15)) return null;
     // A reveal screen's generic cheer never piles on top of the moment's own fanfare.
-    if (cue === 'celebrate' && now < fanfareUntil) return;
+    if (cue === 'celebrate' && now < fanfareUntil) return null;
     const variants = def.variants ?? 1;
     const take = library.pick(cue);
     let clip: Clip | null = take && { buffer: take.buffer, start: take.offset, dur: take.buffer.duration - take.offset };
     if (!clip) {
-      const v = def.steps ? Math.min(def.steps - 1, Math.max(0, opts.step ?? 0)) : variants > 1 ? variantOf(cue, variants) : 0;
+      const v = def.steps ? Math.min(def.steps - 1, Math.max(0, opts.step ?? 0))
+        : def.tones ? inTune(cue, def.tones, at, !!opts.open, opts.rate ?? 1) : variants > 1 ? variantOf(cue, variants) : 0;
       // Where recorded takes exist, only the first is packed to cover for them.
       clip = clipOf(`${cue}:${v}`) ?? clipOf(`${cue}:0`);
       if (!clip) {
@@ -868,19 +1098,28 @@ export function createSound(): SoundSystem {
         if (coming || !stemsReady) {
           waiting = { cue, opts, asked: Date.now() };
           if (!coming) mixHere(ctx);
-          return;
+          return null;
         }
         const buf = buffer(cue, v);
         clip = { buffer: buf, start: 0, dur: buf.duration };
       }
     }
-    if (!claimSlot(cue, def.prio)) return;
+    const inBlow = now - blowAt < BLOW_LASTS && !fromPage && !opts.apart ? blow : 0;
+    const until = inBlow ? roomInBlow(cue, at, at + clip.dur / (opts.rate ?? 1)) : Infinity;
+    if (until - at < Math.min(WORTH_HEARING, clip.dur / 2)) return null;
+    if (!claimSlot(cue, def.prio)) return null;
     if (SPECIFIC.has(cue)) {
       specificAt = now;
       for (const v of voices.filter((x) => GENERIC.has(x.cue) && now - x.startAt < 0.15)) kill(v);
     }
     const cut = CUTS[cue];
-    if (cut) for (const v of voices.filter((x) => cut.includes(x.cue))) kill(v, 0.16);
+    if (cut) {
+      for (const v of voices.filter((x) => cut.includes(x.cue))) {
+        kill(v, 0.16);
+        // It took the music and the other effects away for as long as it meant to last.
+        if (isGrand(v.cue) || HOLDS_MUSIC.has(v.cue)) giveBack();
+      }
+    }
     lastStart.set(cue, at);
     const src = ctx.createBufferSource();
     src.buffer = clip.buffer;
@@ -888,15 +1127,26 @@ export function createSound(): SoundSystem {
     let vol = opts.vol ?? 1;
     // Repeating sounds never come out twice at quite the same pitch or weight.
     if (take || variants > 1) {
-      const spread = def.jitter ?? 0.025;
+      const spread = def.jitter ?? 0.03;
       rate *= 1 - spread + Math.random() * spread * 2;
       vol *= 0.84 + Math.random() * 0.16;
     }
+    if (def.prio <= 3 && !def.steps && !TIRELESS.has(cue)) vol *= db(weariness(cue, at));
     src.playbackRate.value = rate;
     const gain = ctx.createGain();
     gain.gain.value = vol;
-    src.connect(gain);
-    gain.connect(buses[def.bus]);
+    let thin: BiquadFilterNode | null = null;
+    if (isDeep(cue)) {
+      if (Math.abs(at - floorAt) < FLOOR_GAP) {
+        thin = ctx.createBiquadFilter();
+        thin.type = 'highpass';
+        thin.frequency.value = 170;
+        src.connect(thin);
+        thin.connect(gain);
+      } else floorAt = at;
+    }
+    if (!thin) src.connect(gain);
+    gain.connect(def.grand ? graph!.lead : buses[def.bus]);
     const length = opts.loop ?? clip.dur / rate;
     if (opts.loop) {
       src.loop = true;
@@ -908,45 +1158,124 @@ export function createSound(): SoundSystem {
       gain.gain.setValueAtTime(vol, at + length - 0.8);
       gain.gain.linearRampToValueAtTime(0, at + length);
     }
-    const voice: Voice = { cue, src, gain, prio: def.prio, startAt: at, endAt: at + length };
+    const voice: Voice = { cue, src, thin, gain, prio: def.prio, startAt: at, endAt: at + length, blow: inBlow };
+    if (def.grand) {
+      // One great voice at a time: the picture of the moment is the new one's.
+      for (const v of voices) if (isGrand(v.cue) && v.startAt < at && v.endAt > at) v.gain.gain.setTargetAtTime(GRAND, at, 0.05);
+    }
     voices.push(voice);
     src.onended = () => release(voice);
     src.start(at, clip.start);
     // Its neighbour in the pack must never be heard.
     src.stop(voice.endAt + 0.01);
-    if (def.duck) duck(def.duck, def.duckTo ?? 0.42, at - now);
+    if (until < voice.endAt - 0.01) trim(voice, until);
+    if (def.duck) duck(def.duck, Math.min(def.duckTo ?? 0.42, def.grand ? GRAND : 1), at - now);
+    makeRoom(def, at - now, length);
     if (def.prio >= 5 && def.duck) fanfareUntil = Math.max(fanfareUntil, at + Math.min(1.6, def.dur));
+    return voice;
   }
 
-  /** Celebrations that arrive together are played one after another. */
+  /** News of what was earned: told one after another, and never over a great find. */
   function jingle(cue: CueName, delay: number, rate = 1, step = 0): void {
     if (!live()) return;
     const now = graph!.ctx.currentTime;
-    const at = Math.min(now + 2.6, Math.max(now + delay, nextJingle));
+    let at = Math.min(Math.max(now + delay, nextJingle, floorUntil), Math.max(now + 2.6, floorUntil + 1));
+    if (isGrand(cue) && delay > 0) {
+      for (const v of voices) if (isGrand(v.cue)) at = Math.max(at, v.startAt + (v.endAt - v.startAt) * SAID);
+    }
     nextJingle = at + 0.5;
-    play(cue, { at, rate, step });
+    const voice = play(cue, { at, rate, step });
+    if (voice) voice.news = { rate, step };
+  }
+
+  /** Take back all news that has not begun: a great find is about to have the floor. */
+  function takeBack(): Voice[] {
+    const now = graph?.ctx.currentTime ?? 0;
+    const back = voices.filter((v) => v.news && v.startAt > now).sort((a, b) => a.startAt - b.startAt);
+    for (const v of back) {
+      kill(v);
+      lastStart.delete(v.cue);
+    }
+    return back;
+  }
+
+  /** The room is the find's until `until`; then what was taken back is told, in its order. */
+  function giveFloor(until: number, back: Voice[]): void {
+    floorUntil = nextJingle = until;
+    for (const v of back) jingle(v.cue, 0.01, v.news!.rate, v.news!.step);
   }
 
   // ---------- Music ----------
 
+  /**
+   * Step a gain back and let it return, `fall` and `rise` being the time constants. Steps may overlap
+   * and may be booked ahead: the deepest of the moment counts, and none takes back another.
+   */
+  function stepBack(gain: AudioParam, seconds: number, level: number, delay: number, fall: number, rise: number): void {
+    const now = graph!.ctx.currentTime;
+    const from = now + Math.max(0, delay);
+    const list = (steps.get(gain) ?? []).filter((s) => s.until >= now);
+    list.push({ from, until: from + seconds, level, fall, rise });
+    steps.set(gain, list);
+    gain.cancelScheduledValues(now);
+    const times = [...new Set([now, ...list.flatMap((s) => [s.from, s.until])])].filter((t) => t >= now).sort((a, b) => a - b);
+    let was = 1;
+    for (const t of times) {
+      let deep: Step | null = null;
+      for (const s of list) if (s.from <= t && s.until > t && (!deep || s.level < deep.level)) deep = s;
+      const ended = list.find((s) => s.until === t);
+      const to = deep ? deep.level : 1;
+      // Without either, whatever is under way at this moment simply goes on.
+      if (deep && (t === now || to !== was)) gain.setTargetAtTime(to, t, ended && to > was ? ended.rise : deep.fall);
+      else if (!deep && ended) gain.setTargetAtTime(1, t, ended.rise);
+      was = to;
+    }
+  }
+
   /** Step the music back for a moment so a big sound has room. */
   function duck(seconds: number, level: number, delay = 0): void {
+    if (graph) stepBack(graph.duck.gain, seconds, level, delay, 0.07, 0.55);
+  }
+
+  /** What a cue takes from the buses beside it. Down in about 10 ms, back in about 250. */
+  function makeRoom(def: CueDef, delay: number, length: number): void {
+    const { room, punch } = graph!;
+    if (def.grand) {
+      for (const name of BUS_NAMES) stepBack(room[name].gain, Math.min(2, length * 0.6), GRAND, delay, 0.004, 0.09);
+    } else if (def.bus === 'reward' && def.prio >= 3) {
+      stepBack(room.small.gain, Math.min(0.6, length * 0.5), db(-9), delay, 0.004, 0.09);
+    } else if (def.bus === 'blow' && def.prio >= 3) {
+      stepBack(punch.gain, 0.08, db(-2), delay, 0.004, 0.05);
+    }
+  }
+
+  /** The dark before a Primordial: no music, no effects, no echo of either. */
+  function goDark(): void {
+    if (!graph) return;
+    for (const v of voices.filter((x) => x.cue === 'vaultRoll')) kill(v, 0.1); // or it is there again when the dark ends
+    stepBack(graph.duck.gain, DARK, 0, 0, 0.03, 0.4);
+    stepBack(graph.hold.gain, DARK, 0, 0, 0.03, 0.01);
+  }
+
+  /** What stood aside for a great cue that is cut short comes back now. */
+  function giveBack(): void {
+    const now = graph!.ctx.currentTime;
+    for (const node of [graph!.duck, ...BUS_NAMES.map((n) => graph!.room[n])]) {
+      steps.delete(node.gain);
+      node.gain.cancelScheduledValues(now);
+      node.gain.setTargetAtTime(1, now, 0.3);
+    }
+  }
+
+  const isDark = (): boolean => !!graph && (steps.get(graph.hold.gain) ?? []).some((s) => s.until > graph!.ctx.currentTime);
+
+  function endDark(): void {
     if (!graph) return;
     const now = graph.ctx.currentTime;
-    let until = now + delay + seconds;
-    // A shorter duck only matters when it digs deeper; a deeper one in progress is kept.
-    const active = now < duckUntil;
-    if (active && until < duckUntil && level >= duckLevel) return;
-    if (active) {
-      until = Math.max(until, duckUntil);
-      level = Math.min(level, duckLevel);
-    }
-    duckUntil = until;
-    duckLevel = level;
-    const g = graph.duck.gain;
-    g.cancelScheduledValues(now);
-    g.setTargetAtTime(level, now + delay, 0.07);
-    g.setTargetAtTime(1, until, 0.55);
+    const { gain } = graph.hold;
+    steps.delete(gain);
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(1, now, 0.002);
   }
 
   function playNote(n: Note): void {
@@ -1059,7 +1388,7 @@ export function createSound(): SoundSystem {
           syncTimer();
         } else {
           while (recutNext < now + LOOKAHEAD) {
-            play('recutTick', { at: Math.max(now, recutNext), rate: 1 + (0.42 - recutGap) * 0.9 });
+            play('recutTick', { apart: true, at: Math.max(now, recutNext), rate: 1 + (0.42 - recutGap) * 0.9 });
             recutNext = Math.max(now, recutNext) + recutGap;
             recutGap = Math.max(0.21 - recutCut * 0.025, recutGap * 0.93);
           }
@@ -1067,11 +1396,11 @@ export function createSound(): SoundSystem {
       }
       if (pulseUntil > 0) {
         while (pulseNext < Math.min(now + LOOKAHEAD, pulseUntil)) {
-          play('feverPulse', { at: Math.max(now, pulseNext) });
+          play('feverPulse', { at: Math.max(now, pulseNext), apart: true });
           pulseNext = Math.max(now, pulseNext) + FEVER_BAR;
         }
         if (countAt > 0 && now + LOOKAHEAD / 2 > countAt) {
-          play('frenzyCount', { at: Math.max(now, countAt) });
+          play('frenzyCount', { at: Math.max(now, countAt), apart: true });
           countAt = 0;
         }
       }
@@ -1084,16 +1413,31 @@ export function createSound(): SoundSystem {
     }
   }
 
-  /** The room holds its breath: the blow is heard, then everything but the held air sinks away. */
+  /** The room holds its breath: the blow is heard, then everything but the held air sinks away until the chime. */
   function hush(): void {
     if (!graph) return;
     const now = graph.ctx.currentTime;
-    for (const name of ['perc', 'ui'] as const) {
+    for (const v of [...voices]) if (!v.news) trim(v, now + 0.42, 0.3);
+    for (const name of ['blow', 'small', 'voice'] as const) {
       const g = graph.buses[name].gain;
       g.cancelScheduledValues(now);
       g.setTargetAtTime(0.1, now + 0.12, 0.06);
-      g.setTargetAtTime(1, now + 0.62, 0.05);
+      g.setTargetAtTime(1, now + CHIME_BY, 0.05);
     }
+  }
+
+  /** The Radiant's one note. Whatever else its rock earned is told once it has had its moment. */
+  function chime(): void {
+    const now = graph!.ctx.currentTime;
+    const back = takeBack();
+    silentUntil = 0;
+    for (const name of ['blow', 'small', 'voice'] as const) {
+      const g = graph!.buses[name].gain;
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime(1, now, 0.05);
+    }
+    play('radiantChime', { step: place - 1 });
+    giveFloor(now + CHIME_ALONE, back);
   }
 
   function silence(cue: CueName, fade = 0.012): void {
@@ -1170,6 +1514,7 @@ export function createSound(): SoundSystem {
         const g = e.geode;
         striking = 0;
         megaRun = 0;
+        floorUntil = silentUntil = 0; // a find that was cut short has said its piece
         place = g.tier;
         arranger.setPlace(g.tier);
         goldenOnBench = g.isGolden;
@@ -1190,7 +1535,11 @@ export function createSound(): SoundSystem {
       }
       case 'swing':
         striking = Date.now();
-        if (!e.isAuto) play('whoosh');
+        // The gust passes 30 ms into the cue and the hammer lands a frame or so late: it is to be heard 90 ms before the hammer lands.
+        if (!e.isAuto) {
+          startBlow();
+          play(swish, { delay: Math.max(0, e.duration - 0.1) });
+        }
         break;
       case 'buddy-chip':
         // Climbs a little as the chips add up; silent under a rare moment, and where the pick
@@ -1210,13 +1559,21 @@ export function createSound(): SoundSystem {
           play('good');
           buzz(14);
         } else if (e.grade === 'PERFECT') {
-          // A shade under full, so that the weight beneath it never lifts the peak.
-          play('perfect', { vol: fever ? 0.78 : 0.9 });
-          play('strikeBody', { vol: fever ? 0.55 : 0.95 });
+          play('perfect', { vol: fever ? 0.8 : 1 });
           buzz(24);
         } else {
-          play('jackpot');
+          play('jackpot', { vol: fever ? 0.8 : 1 });
           buzz([25, 45, 45]);
+        }
+        // The one layer that is this place's own rock.
+        if (e.grade !== 'MISS') {
+          // (under the coins of a jackpot it stays lower)
+          play('rockLayer', { step: (place - 1) * 3 + layerTake(), rate: 0.97 + Math.random() * 0.06, vol: e.grade === 'GOOD' ? 0.8 : e.grade === 'PERFECT' ? 1 : 0.6 });
+        }
+        // And one that is the skin's: at a clean hit, from Legendary up at every one.
+        const worn = wornVoice();
+        if (worn && e.grade !== 'MISS' && (e.grade !== 'GOOD' || EVERY_BLOW.has(worn.rarity))) {
+          play('skinBlow', { step: VOICES.indexOf(worn.voice), rate: 0.97 + Math.random() * 0.06, vol: e.grade === 'GOOD' ? 0.56 : fever ? 0.8 : 1 });
         }
         if (!final) {
           if (benchTrait === 'armored') {
@@ -1243,17 +1600,26 @@ export function createSound(): SoundSystem {
         if (r.radiant && !r.fever && r.grade !== 'MISS') {
           // Whatever else this rock earned is told after the chime has had its moment.
           silence('goalTick', 0);
-          if (graph) nextJingle = quietUntil = graph.ctx.currentTime + 2.5;
+          if (graph) {
+            silentUntil = graph.ctx.currentTime + CHIME_BY;
+            giveFloor(silentUntil + CHIME_ALONE, takeBack());
+          }
           break;
         }
         // The bloom lands as the crystal shows, not on the blow: everything else holds its breath.
         const quick = r.fever || fever;
         const jumped = r.jumpedFrom !== null && !quick;
-        const hold = quick ? 0.05 : (goldenOnBench ? GOLD_HOLD : SPLIT_HOLD[r.rarity]) + (jumped ? JUMP_HOLD : 0);
+        const hold = quick ? 0.05 : (goldenOnBench && r.rarity !== 'MYTHIC' ? GOLD_HOLD : SPLIT_HOLD[r.rarity]) + (jumped ? JUMP_HOLD : 0);
         const lead = goldenOnBench ? 0.05 : SPLIT_LEAD[r.rarity];
-        play(goldenOnBench ? 'splitGold' : SPLIT_CUE[r.rarity], {
-          delay: Math.max(0.09, hold - lead) + Math.random() * 0.02, vol: fever ? 0.75 : 1,
+        const find = goldenOnBench ? 'splitGold' : SPLIT_CUE[r.rarity];
+        const blooms = Math.max(0.09, hold - lead);
+        // The first find of a kind is told once such a find has bloomed.
+        const back = isGrand(find) ? takeBack() : null;
+        play(find, {
+          delay: blooms + Math.random() * 0.01, vol: fever ? 0.75 : 1,
+          open: r.grade === 'PERFECT' || r.grade === 'JACKPOT', // the streak runs on
         });
+        if (back && graph) giveFloor(graph.ctx.currentTime + blooms + BLOOM, back);
         if (jumped) play('jump', { step: JUMP_STEP[r.rarity] });
         if (hold > 0.3) duck(hold, 0.16);
         play('splitTail', { delay: 0.2 + Math.random() * 0.14, vol: fever ? 0.6 : 1 });
@@ -1318,6 +1684,7 @@ export function createSound(): SoundSystem {
         }
         break;
       case 'frenzy-hit': {
+        startBlow();
         const now = graph?.ctx.currentTime ?? 0;
         if (e.giant) {
           // The total cannot start while the giant still takes blows.
@@ -1412,6 +1779,7 @@ export function createSound(): SoundSystem {
         buzz([20, 40, 40]);
         break;
       case 'equip-hammer': {
+        swish = WHOOSH[e.id] ?? 'whoosh';
         // Buying a hammer equips it too; the purchase fanfare covers both.
         const bought = lastStart.get('buyHammer');
         if (!graph || bought === undefined || graph.ctx.currentTime - bought > 0.3) play('equipHammer');
@@ -1441,7 +1809,7 @@ export function createSound(): SoundSystem {
         play('shelfClaim');
         break;
       case 'goal-progress':
-        if ((graph?.ctx.currentTime ?? 0) >= quietUntil) play('goalTick', { delay: 0.45 });
+        if ((graph?.ctx.currentTime ?? 0) >= floorUntil) play('goalTick', { delay: 0.45 });
         break;
       case 'goal-done':
         // one that pays by itself does so under a blow: it sounds when the line that tells it appears (hud.ts)
@@ -1489,7 +1857,9 @@ export function createSound(): SoundSystem {
         denied();
         break;
       case 'skill-learned':
-        play('skillLearn');
+        // The last rank has the string plucked right up to the octave, however few came before it.
+        learned = { step: Math.min(4, e.rank >= getSkill(e.id).max ? 4 : e.rank - 1), branch: BRANCH_STEP[getSkill(e.id).branch] };
+        play('skillLearn', { step: learned.step });
         buzz(18);
         break;
       case 'skills-reset':
@@ -1508,8 +1878,9 @@ export function createSound(): SoundSystem {
         break;
       case 'reset':
         setFever(false);
-        nextJingle = 0;
+        nextJingle = floorUntil = silentUntil = 0;
         fanfareUntil = 0;
+        tired.clear();
         specificAt = -10;
         goldenOnBench = false;
         benchTrait = null;
@@ -1577,7 +1948,7 @@ export function createSound(): SoundSystem {
           inQuiet([
             () => growTail(LIKELY_RATE, ...ROOM_TAIL, SLICE) !== null,
             () => growTail(LIKELY_RATE, ...HALL_TAIL, SLICE) !== null,
-            () => void hallTail(LIKELY_RATE),
+            () => growHall(LIKELY_RATE, SLICE),
           ]);
         }, 0);
       } catch {
@@ -1661,6 +2032,15 @@ export function createSound(): SoundSystem {
         if (kind.startsWith('mine')) library.load('mine');
         else if (kind.startsWith('vault')) library.load('vault');
         if (!graph) return;
+        if (ROLL_OVER.has(kind)) {
+          climbs.delete('vaultRoll');
+          lastStart.delete('vaultRoll');
+        }
+        // Skipped in the dark before a Primordial: the light comes back at once.
+        if ((kind === 'reelStop' || kind === 'close') && isDark()) {
+          endDark();
+          giveBack();
+        }
         // Claim screens borrow the chest sound; skip it when that claim has its own fanfare.
         if (kind === 'chestOpen') {
           const now = graph.ctx.currentTime;
@@ -1668,6 +2048,16 @@ export function createSound(): SoundSystem {
         }
         if (kind === 'denied') {
           denied();
+          return;
+        }
+        fromPage = !BLOWS.has(kind) && kind !== 'buddyPick';
+        if (!fromPage && kind !== 'buddyPick') startBlow();
+        if (kind === 'vaultHush') {
+          goDark();
+          return;
+        }
+        if (kind === 'radiantChime') {
+          chime();
           return;
         }
         let rate = 1;
@@ -1690,6 +2080,11 @@ export function createSound(): SoundSystem {
         }
         if (kind === 'radiantHush') hush();
         const now = graph.ctx.currentTime;
+        // Nothing speaks into the silence of a Radiant; it is told after the chime.
+        if (now < silentUntil && kind !== 'radiantHush' && CUES[UI_CUE[kind]].bus !== 'small') {
+          jingle(UI_CUE[kind], 0.01, rate);
+          return;
+        }
         const rest = CLIMB[kind];
         if (rest !== undefined) {
           const c = climbs.get(kind);
@@ -1698,6 +2093,34 @@ export function createSound(): SoundSystem {
           const run = whole ? 2 : c && now - c.at < rest ? c.run + 1 : 0;
           climbs.set(kind, { run, at: now });
           play(UI_CUE[kind], { step: run });
+          return;
+        }
+        if (kind === 'vaultRoll') {
+          // The first call is the key and the rolling stone; every one after it the next rarity of the seam.
+          const c = climbs.get(kind);
+          const step = c && now - c.at < ROLL_REST ? c.run + 1 : -1;
+          climbs.set(kind, { run: step, at: now });
+          if (step < 0) play('vaultRoll');
+          else play('rollStep', { step });
+          return;
+        }
+        if (kind === 'skinCommon') {
+          const c = climbs.get(kind);
+          const run = c && now - c.at < RIPPLE ? c.run + 1 : 0;
+          climbs.set(kind, { run, at: now });
+          if (run) {
+            play('crateKnock', { step: (run - 1) % 10 });
+            return;
+          }
+        }
+        // Its scene begins in the dark that vaultHush made, and the first heartbeat is what ends it.
+        if (kind === 'skinPrimordial') endDark();
+        if (kind === 'learn' || kind === 'learnMaster') {
+          play(UI_CUE[kind], { step: kind === 'learn' ? learned.step : learned.branch });
+          return;
+        }
+        if (kind === 'skinEquip') {
+          play('skinEquip', { step: Math.max(0, VOICES.indexOf(wornVoice()?.voice ?? 'wood')) });
           return;
         }
         // Work in the background: never over a rare moment.
@@ -1714,6 +2137,8 @@ export function createSound(): SoundSystem {
         play(UI_CUE[kind], { rate });
       } catch {
         // Ignore.
+      } finally {
+        fromPage = false;
       }
     },
 
@@ -1730,11 +2155,12 @@ export function createSound(): SoundSystem {
         pickupRun[kind] = run + 1;
         lastPickup = now;
         lastKind[kind] = now;
-        const steps = PICKUP_STEPS[kind];
-        play(kind, {
-          rate: Math.pow(2, steps[Math.min(run, steps.length - 1)]! / 12),
-          vol: (now < fanfareUntil ? UNDER_FANFARE : 1) * (run < steps.length ? 1 : 0.55),
-        });
+        const under = now < fanfareUntil ? UNDER_FANFARE : 1;
+        if (kind === 'coin') {
+          const top = run >= COIN_STEPS;
+          const step = top ? COIN_STEPS - 3 + Math.floor(Math.random() * 3) : run;
+          play('coin', { step, rate: 0.994 + Math.random() * 0.012, vol: under * (top ? 0.55 : 1) });
+        } else play('gem', { rate: Math.pow(2, GEM_STEPS[Math.min(run, GEM_STEPS.length - 1)]! / 12), vol: under });
       } catch {
         // Ignore.
       }

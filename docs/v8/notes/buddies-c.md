@@ -1,0 +1,3 @@
+- c1 (gearwing, frostkit, emberpup): frostkit is a wide figure (about 130 units with the icicle), give him room on the bench; art/sprite_bounds.py was not run, it writes a shared file.
+- c1: after `python art/buddies4.py parts frostkit|emberpup` always run `effects` (it makes the soft eyelids from the finished head), then `still` and `boxes`.
+- c2 (delver, prismfox, atlas): between two poses atlas swings his geode out to about 115 units right of his feet (78 left, 145 up in the trick); at rest he is 100 wide. Give his canvas on the buddy page that room, or draw him smaller there.

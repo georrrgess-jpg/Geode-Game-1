@@ -1,9 +1,13 @@
 /** What the game asks for: one thing on the goal bar, one badge on the stage, one dot in the dock. */
 import { describe, expect, it } from 'vitest';
-import { firstGoal, NEW_GAME } from '../src/game/firstGoals';
+import { FIRST_DONE, firstGoal, NEW_GAME } from '../src/game/firstGoals';
 import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
+import { questsFor } from '../src/pass/data';
 import type { SaveState } from '../src/shared/types';
-import { crack, setup } from './harness';
+import { crack, setup, T0 } from './harness';
+
+/** The harness's day: today's gift has been had. */
+const TODAY = new Date(T0).toLocaleDateString('sv-SE');
 
 const goal = { id: 'goal', rank: RANK.goal };
 
@@ -36,26 +40,36 @@ describe('the goal bar', () => {
 });
 
 describe('the first ten goals', () => {
+  const HERE = [NEW_GAME, 'v7-show-fortune', 'v7-show-chest'];
+  const look = (s: Pick<SaveState, never>): string | undefined => firstGoal(s as SaveState)?.id;
+
   it('come one at a time to a new game, in the order that teaches it', () => {
-    const h = setup({ tips: [NEW_GAME, 'v7-show-fortune', 'v7-show-chest'] });
+    const h = setup({ tips: HERE, coins: 1e6 });
     const s = h.engine.state() as SaveState;
-    const now = (): string | undefined => firstGoal(s)?.id;
+    const now = (): string | undefined => look(s);
+    h.engine.buyHammer(); // before its turn: that is not what the goal will ask for
     expect(now()).toBe('crack');
     for (let i = 0; i < 3; i++) crack(h, 'GOOD');
-    expect(now()).toBe('power');
-    s.hammerLevel = 2;
+    expect(firstGoal(s)).toMatchObject({ id: 'power', have: 0 });
+    h.engine.buyHammer();
     expect(now()).toBe('perfect');
     crack(h);
-    expect(now()).toBe('streak');
-    s.records.bestStreak = 3;
+    expect(firstGoal(s)).toMatchObject({ id: 'streak', have: 0, need: 3 });
+    crack(h);
+    expect(firstGoal(s)!.have).toBe(1);
     s.discovered = { 'chalk-quartz': 1, 'dawn-star': 1 };
-    expect(now()).toBe('crystals');
-    s.discovered = { ...s.discovered, 'dew-prism': 1 };
+    for (let i = 0; i < 9 && now() === 'streak'; i++) crack(h);
+    // crystals and rare finds that are there already need not be found again
+    s.discovered = { 'chalk-quartz': 1, 'dawn-star': 1, 'dew-prism': 1 };
+    crack(h, 'GOOD');
     expect(now()).toBe('fortune');
-    s.luckLevel = 2;
-    s.artisanLevel = 2;
-    expect(now()).toBe('level');
-    s.artisanLevel = 3;
+    h.engine.buyLuck();
+    if (now() === 'rare') crack(h, 'GOOD');
+    if (s.artisanLevel < 3) {
+      expect(now()).toBe('level');
+      s.artisanLevel = 3;
+      crack(h, 'GOOD');
+    }
     expect(firstGoal(s)).toMatchObject({ id: 'pip', title: "Claim Pip's egg" });
     h.engine.claimLevel(3);
     expect(firstGoal(s)).toMatchObject({ id: 'pip', title: "Warm Pip's egg" });
@@ -65,6 +79,30 @@ describe('the first ten goals', () => {
     s.chestsReady = 1;
     h.engine.openChest();
     expect(now()).toBeUndefined();
+    expect(s.tips).toContain(FIRST_DONE);
+    expect(s.tips.filter((t) => /^v8-(did|now)-/.test(t))).toEqual([]);
+  });
+
+  it('keep their place over a reload and do not count what came before they were shown', () => {
+    const h = setup({ tips: HERE, hammerLevel: 4 });
+    for (let i = 0; i < 3; i++) crack(h, 'GOOD');
+    expect(look(h.engine.state())).toBe('power');
+    h.engine.flush();
+    h.reload();
+    expect(look(h.engine.state())).toBe('power');
+  });
+
+  it('are over for a save that is past them, and never come back', () => {
+    for (const past of [{ totalShards: 2 }, { unlockedTier: 3 }, { totalCracks: 900 }]) {
+      const h = setup({ tips: HERE, ...past });
+      crack(h);
+      expect(firstGoal(h.engine.state()), JSON.stringify(past)).toBeNull();
+    }
+    const h = setup({ tips: [...HERE, FIRST_DONE], unlockedTier: 9, totalCracks: 5000, lifetimeCoins: 1e12, hammerLevel: 30 });
+    expect(h.engine.prestige()).toBeTruthy();
+    crack(h);
+    expect(h.engine.state().hammerLevel).toBeLessThan(5);
+    expect(firstGoal(h.engine.state())).toBeNull();
   });
 
   it('never come to a game that is already going, nor in the lesson', () => {
@@ -95,12 +133,53 @@ describe('the badge and the dot', () => {
     const h = setup({ artisanLevel: 5, gems: 260, vault: { ...setup().engine.state().vault, keys: 6 } });
     const { engine } = h;
     expect(dockOffers(engine.state(), engine.costs().nextTier).map((o) => o.key)).toEqual(['skills', 'shop']);
-    expect(askRest(engine, 0.1)).toMatchObject({ dock: 'skills', vault: true });
+    expect(askRest(engine, 0.1)).toMatchObject({ dock: 'goals' }); // the daily gift
+    visit('goals', engine);
+    expect(askRest(engine, 0.1)).toMatchObject({ dock: 'skills', dockCount: '4', vault: true });
     visit('skills', engine);
     expect(askRest(engine, 0.1).dock).toBe('shop');
     visit('shop', engine);
     visit('vault', engine);
     expect(askRest(engine, 0.1)).toMatchObject({ dock: null, vault: false });
+    forgetAsks();
+  });
+
+  it('puts what can be collected first, and lights the Goals dot again only for more of it', () => {
+    forgetAsks();
+    const day = questsFor('2026-01-02', () => true).map((q, i) => ({ id: q.id, progress: i < 2 ? q.target : 0, claimed: false }));
+    const h = setup({ artisanLevel: 5, gems: 260 });
+    const s = h.engine.state() as SaveState;
+    s.pass = { ...s.pass, xp: 0, daily: day };
+    s.dailyLast = TODAY;
+    const marks = (): string[] => dockOffers(s, null).map((o) => o.mark);
+    expect(marks()[0]).toBe('goals-2');
+    expect(dockOffers(s, null)[0]!.count).toBe(2);
+    visit('goals', h.engine);
+    expect(askRest(h.engine, 0.1).dock).not.toBe('goals');
+    day[0]!.claimed = true; // one collected: that is no news
+    expect(askRest(h.engine, 0.1).dock).not.toBe('goals');
+    s.pass.xp = 300; // a prize of the pass came: that is
+    expect(askRest(h.engine, 0.1).dock).toBe('goals');
+    forgetAsks();
+  });
+
+  it('counts the daily gift, the pass, fresh finds and Prestige too, each until the visit', () => {
+    const s = setup().engine.state();
+    const also = { pass: 0, gift: false, finds: 0, prestige: false };
+    const one = (more: Partial<typeof also>) => dockOffers(s, null, { ...also, ...more })[0];
+    expect(one({})).toBeUndefined();
+    expect(one({ gift: true })).toMatchObject({ key: 'goals', count: 0 });
+    expect(one({ pass: 2 })).toMatchObject({ key: 'goals', count: 2 });
+    expect(one({ finds: 1 })?.key).toBe('shelf');
+    expect(one({ prestige: true })?.key).toBe('map');
+    forgetAsks();
+    const { engine } = setup();
+    visit('goals', engine);
+    expect(askRest(engine, 0.1).dock).toBeNull();
+    (engine.state() as SaveState).discovered = { 'chalk-quartz': 1 };
+    expect(askRest(engine, 0.1).dock).toBe('shelf');
+    visit('shelf', engine);
+    expect(askRest(engine, 0.1).dock).toBeNull();
     forgetAsks();
   });
 });

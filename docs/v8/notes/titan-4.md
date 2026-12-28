@@ -1,0 +1,15 @@
+# titan-4 to titan-screen and the lead: the Grotto Heart (src/titan/bodies/amethyst.ts)
+- Crest, the count-in: `rig.cell('crest1'..'crest4', 'crest1On'.. or null)`, left to right, the fourth on the beat of the blow. live() never sets these.
+- Heart: slot `beat`, cells heartS, heartM, heartL. live() beats it at 90 a minute. It cannot know phase 3 (deck 33 has beat 0.5): live(t) gets no beat, so there it stays at 90 until bodyTypes.ts passes one.
+- Dark phase: veil black 0.86 over back and mid, draw her, veil `rgba(3,4,14,.62)` over all, then with 'lighter' the cells glowHandL at `rig.where(0)`, glowHandR at `rig.where(1)`, glowHeart at `rig.where('body')` 13.6 units higher. These three are stored at HALF size: draw them twice as large. Then the front layer.
+- `amethyst_glow` is the footlights' light: 'lighter' over back and mid, alpha about 0.2 falling to 0.12 on each beat, in the dark phase 1 falling to 0.75.
+- Break: `crack1`, `crack2` are the two halves of her locket, with the joint at the outer hinge: turn them open there; then prop `heart` (22 units wide) floats out; props `flower` fall for the bow, `chip` and `note` are small extras.
+- The locket opens by itself in the pose `breath`; the fan opens in `dizzy`; eyesHurt has one eye peeping.
+- Hands rest open (openL, openR); fists are fistL, fistR.
+- Forearm turns above 180 are meant: they send the hand across her body, so no hand swings off a narrow screen.
+- For other bodies: a rigid crown can be part of the head's picture; tests/rig.test.ts allows 32 pictures a frame.
+- After the review: the crest now stands in front of the head (z 51), a fan of four above the notch, all four seen in every pose. The sigh drops a `chip` instead of crest4, so nothing hides a step of the count.
+- `size` is [108, 111]: in a held pose she stays within about 53 units to a side; in the fastest swings with recoil an elbow or sleeve tip can touch the edge (54) for a frame or a few.
+- Falling armour drifts up to 60 units to the side (`fall` in src/titan/rig.ts, 12 to 27 units a second), more than half of any body's `size`, so on a phone a falling plate can touch the screen edge. This holds for every Titan; keep it inside there if it disturbs.
+- In the dark phase the veil dims the lit crest to grey lilac: lighter than the unlit ones, but a small additive light at `rig.where('crest1')` to `'crest4'` (10 units up) would make the count clearer.
+- Arms rebuilt after the last look: the puffed sleeves `plate3`, `plate4` are children of `armUpL`, `armUpR` and turn with them, so the arm always comes out of the cuff; the hanging sleeves `loose1`, `loose2` lie behind the arm (z 38). In amethyst.ts the poses give each arm as `arm(side, lean, upper, fore, hand)`: directions as the player sees them, 0 down, 90 outwards, 180 up.

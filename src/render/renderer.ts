@@ -27,8 +27,8 @@ import {
 } from './fxCelebrations';
 import { clamp, lerp, rand, TAU } from './fxMath';
 import {
-  beatOf, drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, drawRevealWords, flown, great, payAt, plateBox,
-  plateTop, rankOf, revealColor, splitHold, stepAt, warpSplit, wordNow, wordsUp, type Reveal,
+  beatOf, drawFindShade, drawHero, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, drawRevealWords, flown, great, payAt, plateBox,
+  payFootOf, rankOf, revealColor, splitHold, stepAt, warpSplit, wordNow, wordsUp, type Reveal,
 } from './fxReveal';
 import type { WordBox } from './fxGrade';
 import { payHeight } from './fxPay';
@@ -36,6 +36,8 @@ import { EDGE } from './meterArt';
 import { wordBox } from './fxShowcase';
 import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setStrain, type Strain } from './geodeRenderer';
 import { drawSkinImpact, drawStageHammer, setSkinMood, skinOwnsTrail } from '../vault/skinArt';
+import { forgeStep } from '../game/forging';
+import { setForged } from './hammerDesigns';
 import { hammerDesign } from './hammerRenderer';
 import {
   ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
@@ -726,7 +728,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   }
 
   /** The lower edge of the sum. */
-  const payFoot = (): number => plateTop(stage) - 8;
+  const payFoot = (): number => payFootOf(stage);
   /** The line under a verdict shares that row with the sum, and gives way to it. */
   const subRow = (): number | null => (vfx.pay.up ? null : payFoot() - payHeight(stage.geode.r) / 2);
 
@@ -835,6 +837,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       if (reveal && view.split) {
         drawRevealFront(ctx, stage, reveal, view.split.t, clock, reduced);
         drawBreakFront(ctx, stage, reveal, view.split.t, geodeOpts.tier, !!layout.lean || view.feverActive, reduced, layout.width);
+        drawFindShade(ctx, stage, reveal, view.split.t);
       }
 
       drawBuddyAt(view, 0); // (the helpers stand behind the rock: buddyStage.ts)
@@ -881,6 +884,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           }, clock);
         }
       }
+      setForged(forgeStep(view, view.equippedHammer));
       drawStageHammer(ctx, visual, { ...pose, length: poseLength(k, pose) * (1 - 0.32 * tuck), electric }, clock);
       // the worn skin's own burst where the head landed
       if (impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') {
@@ -890,6 +894,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       // nothing stands in front of the find
       if (reveal && view.split) {
+        // the coins pass behind the find, and stay where they are while the camera moves
+        ctx.save();
+        ctx.setTransform(d, 0, 0, d, 0, 0);
+        vfx.drawCoins(ctx);
+        ctx.restore();
         drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
         if (!layout.lean) drawBreakNear(ctx, stage, reveal, view.split.t, geodeOpts.tier, reduced);
       }
@@ -912,7 +921,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     if (reveal && view.split) drawRevealWords(ctx, reveal, view.split.t, spot, d, reduced);
     vfx.verdict.draw(ctx, stage, spot, subRow(), d, reduced);
     // the coins come out from behind the sum, so it can always be read
-    vfx.drawCoins(ctx);
+    if (taken || !reveal || !view.split) vfx.drawCoins(ctx);
     // and it has a row of its own, clear of the name on the plate below it
     vfx.pay.draw(ctx, stage.geode.x, payFoot(), stage.geode.r, layout.width - 24, d, reduced);
     // one thing at a time in the news band: the grade, then the news
@@ -1078,7 +1087,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
             rarity: e.result.rarity,
             golden: view.geode.isGolden,
             miss: e.result.grade === 'MISS' || e.result.isAuto,
-            hold: splitHold(e.result.rarity, view.geode.isGolden, e.result.isAuto, e.result.fever, !!e.result.jumpedFrom, e.result.radiant),
+            hold: splitHold(e.result.rarity, view.geode.isGolden, e.result.isAuto, e.result.fever, !!e.result.jumpedFrom, e.result.radiant, e.result.isMega),
             seed: view.geode.seed,
             crystal: getCrystal(e.result.crystalId),
             twin: e.result.twinCrystalId ? getCrystal(e.result.twinCrystalId) : null,
@@ -1096,9 +1105,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
             newRadiant: e.result.isNewRadiant,
             life: e.result.showTime,
             settle: 0,
+            mega: e.result.isMega && !e.result.isAuto && !e.result.fever,
           };
           scene.last.wait = payAt(reveal, e.result.fever);
           scene.last.twin = reveal.twin && !reveal.miss ? [reveal.crystal.rarity, reveal.twin.rarity] : null;
+          scene.last.mega = reveal.mega;
           revealT = 0;
           breaking = e;
           // the lamp goes down while the shell of a great one strains; the next rock brings it back
@@ -1193,8 +1204,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       bgView.feverActive = view.feverActive;
       const id = bg.hitTest(x, y, stage, bgView);
       if (id) {
-        bg.poke(id, bgView.time);
-        pokeFx(scene, id);
+        if (!bg.poke(id, bgView.time)) pokeFx(scene, id);
       }
       return id;
     },

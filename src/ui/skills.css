@@ -1,539 +1,226 @@
-/* The Skills screen: three crystal veins climbing dark rock, a brass dial round every stone, and the parchment card that explains one. */
-.sheet-body.is-split.skills-body {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0;
-  background: var(--teal-ink);
-}
-.sk-bench {
-  /* the stones are sized by the room the card below leaves, so the points and Reset are always in sight */
-  container: bench / size;
-  position: relative;
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  margin: 0 5px;
-  border: solid var(--wood);
-  border-width: 5px 5px 0;
-  border-radius: 14px 14px 0 0;
-  /* cut rock: flat facets, lit a little from the root */
-  background:
-    radial-gradient(80% 46% at 50% 100%, rgba(255, 186, 84, 0.42), transparent 72%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='190'%3E%3Cg fill='%23fff'%3E%3Cpath fill-opacity='.07' d='M0 0h70L42 58 0 40z'/%3E%3Cpath fill-opacity='.025' d='M70 0h80l-24 66-84-8z'/%3E%3Cpath fill-opacity='.055' d='M150 0h70v52l-94 14z'/%3E%3Cpath fill-opacity='.02' d='M0 40l42 18 10 62-52 16z'/%3E%3Cpath fill-opacity='.075' d='M42 58l84 8-20 60-54-6z'/%3E%3Cpath fill-opacity='.03' d='M126 66l94-14v66l-60 24-54-16z'/%3E%3Cpath fill-opacity='.06' d='M0 136l52-16 14 70H0z'/%3E%3Cpath fill-opacity='.02' d='M52 120l54 6 8 64H66z'/%3E%3Cpath fill-opacity='.065' d='M106 126l54 16-8 48h-38z'/%3E%3Cpath fill-opacity='.035' d='M160 142l60-24v72h-68z'/%3E%3C/g%3E%3Cg fill='none' stroke='%23000' stroke-opacity='.22' stroke-width='1.5'%3E%3Cpath d='M0 40l42 18L70 0M42 58l84 8L150 0M126 66l94-14M42 58l10 62-52 16M126 66l-20 60-54-6M106 126l54 16 60-24M52 120l14 70M106 126l8 64M160 142l-8 48'/%3E%3C/g%3E%3C/svg%3E"),
-    radial-gradient(120% 90% at 50% 45%, #17474f, #0a2830 70%, #061b22);
-  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.55), 0 0 0 1.5px var(--wood-ink);
-}
+/* The Skills page: sheetSkills.ts. A velvet tray of nine cut gems (sg-) and one parchment card. */
+.sg-tray .is-strike, .sg-card[data-branch='strike'], .sg-show.is-strike { --hue: #ff7a2e; --deep: #a83a08; --lite: #ffc58c; }
+.sg-tray .is-fortune, .sg-card[data-branch='fortune'], .sg-show.is-fortune { --hue: #1fcb74; --deep: #08693a; --lite: #a6fbc8; }
+.sg-tray .is-workshop, .sg-card[data-branch='workshop'], .sg-show.is-workshop { --hue: #2fb4f0; --deep: #0b559a; --lite: #b4ecff; }
 
-/* ---------- the tree ---------- */
-.sk-tree { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 7px 4px 5px; }
-.sk-grid {
-  /* the height of everything in the tree but its three stones; an opened row brings its promises along */
-  --used: 252px;
+/* nothing on this page scrolls: tray and card share the height there is */
+.sheet-body.skills-body { display: flex; flex-direction: column; gap: 14px; overflow: hidden; overflow: clip; padding: 0 0 calc(16px + env(safe-area-inset-bottom, 0px)); }
+
+/* ---------------------------------------------------------------- the tray */
+.sg-tray {
   position: relative;
   display: grid;
-  flex: 1 0 auto;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  /* the level tags stand in rows tall enough to keep clear of the names above and the stones below */
-  grid-template-rows: auto auto minmax(28px, 1fr) auto minmax(28px, 1fr) auto auto;
-  align-content: stretch;
-  justify-items: center;
-  width: 100%;
-  max-height: 610px;
+  flex: 1 1 0;
+  grid-template-rows: 40px repeat(3, minmax(0, 1fr));
+  min-height: 0;
+  overflow: hidden;
   overflow: clip;
-  margin: auto 0;
+  background: radial-gradient(90% 70% at 50% 45%, rgba(255, 190, 120, 0.1), transparent), #2a1710;
+  box-shadow: inset 0 -10px 18px rgba(14, 5, 1, 0.55), 0 2px 0 rgba(168, 98, 12, 0.9), 0 3px 0 rgba(255, 224, 170, 0.35);
 }
-.sk-grid:has(.sk-gate.is-open) { --used: 268px; }
-.sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 284px; }
-.sk-veil { position: absolute; top: 0; bottom: 0; width: 33.34%; background: radial-gradient(62% 56% at 50% 46%, color-mix(in srgb, var(--hue) 62%, transparent), transparent), linear-gradient(0deg, color-mix(in srgb, var(--hue) 34%, transparent), transparent 80%); transition: opacity 0.9s; pointer-events: none; }
-.sk-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.sk-wire path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
-.sk-wire .w-case { stroke: #04141a; stroke-width: 15; }
-.sk-wire .w-core { stroke: #2f4b52; stroke-width: 9; }
-.sk-wire.is-open .w-core { stroke: color-mix(in srgb, var(--hue) 34%, #1c3a42); }
-.sk-wire .w-glow { stroke: var(--hue); stroke-width: 24; opacity: 0; transition: opacity 0.6s; }
-.sk-wire.is-live .w-glow { opacity: 0.26; }
-/* one length of the vein for every rank */
-.sk-wire .w-lit { opacity: 0; transition: opacity 0.5s; }
-.sk-wire .w-lit.on { opacity: 1; }
-.sk-wire .w-body { stroke: var(--hue); stroke-width: 9; }
-.sk-wire .w-hot { stroke: #fff; stroke-width: 2.6; stroke-opacity: 0.85; }
-/* light climbing a vein that is awake */
-.sk-glint { position: absolute; display: none; width: 12px; height: 34px; margin: -17px 0 0 -6px; border-radius: 6px; background: radial-gradient(closest-side, #fff, var(--hue) 55%, transparent); opacity: 0; pointer-events: none; }
-.sk-glint.is-live.is-straight { display: block; animation: sk-climb 2.8s ease-in-out infinite; }
-@keyframes sk-climb { 0%, 25% { opacity: 0; transform: translateY(0); } 40% { opacity: 1; } 70% { opacity: 1; } 82%, 100% { opacity: 0; transform: translateY(var(--run)); } }
-
-.sk-branch {
-  --p: 0;
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 5px;
-  overflow: hidden;
-  width: calc(100% - 9px);
-  margin-bottom: 7px;
-  padding: 3px 2px 5px;
-  border-radius: 8px;
-  background: repeating-linear-gradient(177deg, rgba(60, 24, 8, 0.2) 0 2px, transparent 2px 9px), linear-gradient(180deg, var(--wood-hi), var(--wood));
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.35), 0 0 0 1.5px var(--wood-ink), 0 3px 0 rgba(0, 0, 0, 0.4);
-  color: var(--cream);
-  white-space: nowrap;
-}
-.sk-branch::after { content: ''; position: absolute; left: 0; bottom: 0; width: calc(var(--p) * 100%); height: 4px; background: linear-gradient(180deg, #fff, var(--hue) 60%); }
-.sk-branch.is-full { background: linear-gradient(180deg, #fff0a8, #f0a526 70%, #c87a10); color: var(--cream); }
-.sk-branch b { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 4.1cqw, 15px); text-shadow: var(--outline); }
-.sk-branch small { font-size: 11px; font-weight: 900; text-shadow: 0 1px 0 var(--wood-ink); }
-
-#hud .sk-node {
-  --orb: clamp(44px, min((100cqh - var(--used)) / 3, 20cqw), 78px);
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0 1px;
-  color: var(--cream);
-}
-/* an eight-sided cut: brass bezel, a stone in the branch's colour, the skill set in it, a dial of its ranks round it */
-.sk-socket { position: relative; display: grid; place-items: center; width: var(--orb); height: var(--orb); }
-.sk-socket > * { grid-area: 1 / 1; }
-.sk-bezel {
-  --cut: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
-  position: relative;
-  width: 86%;
-  height: 86%;
-  clip-path: var(--cut);
-  background: linear-gradient(150deg, #e8d9b0, #8a6a30 45%, #c9a860 62%, #5a431c);
-}
-.sk-dial { position: relative; width: 122%; height: 122%; margin: -11%; overflow: visible; }
-.sk-dial * { fill: none; }
-.sk-dial .d-rim { stroke: #2a180a; stroke-width: 15; }
-.sk-dial .d-bed { stroke: #8f6a2c; stroke-width: 11.5; }
-.sk-dial .d-off { stroke: #0b2127; stroke-width: 7; }
-.sk-dial .d-on { stroke: var(--hue); stroke-width: 7.5; opacity: 0; transition: opacity 0.4s; }
-.sk-dial g.on .d-on { opacity: 1; }
-.sk-node.is-learned .d-bed { stroke: #f2bd4a; }
-.sk-node.is-max .d-on { stroke: #fff3a0; }
-.sk-gloss { position: relative; width: 78%; height: 78%; clip-path: polygon(30% 0, 70% 0, 100% 30%, 60% 38%, 28% 62%, 0 70%, 0 30%); background: linear-gradient(155deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.06) 62%); pointer-events: none; }
-.sk-node.is-locked .sk-gloss { opacity: 0.35; }
-/* can be bought: light runs round the dial */
-.sk-call { display: none; width: 146%; height: 146%; margin: -23%; border-radius: 50%; background: conic-gradient(transparent 0 25%, #7cf0a0 42%, #fff 49.5%, transparent 50% 75%, #7cf0a0 92%, #fff 99.5%, transparent); -webkit-mask-image: radial-gradient(closest-side, transparent 80%, #000 82% 94%, transparent 96%); mask-image: radial-gradient(closest-side, transparent 80%, #000 82% 94%, transparent 96%); }
-.sk-node.can-learn .sk-call { display: block; animation: sk-turn 2.6s linear infinite; }
-.sk-bezel::before {
-  content: '';
-  position: absolute;
-  inset: 3px;
-  clip-path: var(--cut);
-  background:
-    conic-gradient(from 22deg, rgba(255, 255, 255, 0.28), transparent 45deg, rgba(0, 0, 0, 0.25) 90deg, transparent 135deg, rgba(255, 255, 255, 0.16) 180deg, transparent 225deg, rgba(0, 0, 0, 0.3) 270deg, transparent 315deg, rgba(255, 255, 255, 0.28)),
-    radial-gradient(circle at 50% 35%, #2b5358, #0b2226 75%);
-}
-.sk-art { position: relative; width: 66%; height: 66%; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.6)); }
-.sk-art > * { width: 100%; height: 100%; }
-.sk-node.is-learned .sk-bezel { background: linear-gradient(150deg, #fff6c8, var(--brass) 45%, #fff0b0 62%, var(--brass-deep)); }
-.sk-node.is-learned .sk-bezel::before {
-  background:
-    conic-gradient(from 22deg, rgba(255, 255, 255, 0.55), transparent 45deg, rgba(0, 0, 0, 0.18) 90deg, transparent 135deg, rgba(255, 255, 255, 0.35) 180deg, transparent 225deg, rgba(0, 0, 0, 0.25) 270deg, transparent 315deg, rgba(255, 255, 255, 0.55)),
-    radial-gradient(circle at 50% 35%, var(--hue), var(--deep) 85%);
-}
-.sk-socket::before {
-  content: '';
-  grid-area: 1 / 1;
-  width: 166%;
-  height: 166%;
-  margin: -33%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--hue) 45%, transparent);
-  opacity: 0;
-}
-.sk-node.is-learned .sk-socket::before { opacity: 0.75; }
-.sk-node.is-max .sk-socket::before { opacity: 0.9; background: radial-gradient(closest-side, #ffe27a 50%, transparent); }
-.sk-rays {
-  width: 190%;
-  height: 190%;
-  margin: -45%;
-  border-radius: 50%;
-  background: repeating-conic-gradient(rgba(255, 240, 180, 0.75) 0 9deg, transparent 9deg 30deg);
-  -webkit-mask-image: radial-gradient(closest-side, #000 40%, transparent);
-  mask-image: radial-gradient(closest-side, #000 40%, transparent);
-  opacity: 0;
-}
-.sk-flash { width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(closest-side, #fff 55%, transparent); opacity: 0; pointer-events: none; }
-.sk-lock, .sk-plus, .sk-crown { position: absolute; display: none; font-style: normal; }
-.sk-lock { right: -7px; bottom: -6px; width: 42%; height: 42%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.8)); }
-.sk-lock > * { width: 100%; height: 100%; }
-.sk-plus {
-  top: -7px;
-  right: -9px;
+/* each colour lights its own column of the velvet */
+.sg-beam { position: absolute; top: 0; bottom: 0; width: 33.34%; background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 62%, transparent), color-mix(in srgb, var(--hue) 30%, transparent) 40%, color-mix(in srgb, var(--hue) 12%, transparent)); pointer-events: none; }
+.sg-beam.is-fortune { left: 33.33%; }
+.sg-beam.is-workshop { left: 66.66%; }
+.sg-heads { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sg-head {
+  display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid var(--wood-ink);
-  background: linear-gradient(180deg, var(--jade-hi), var(--jade-deep));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, var(--hue), color-mix(in srgb, var(--hue) 45%, var(--deep)));
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--deep) 80%, #2a130c), inset 1px 0 0 rgba(255, 255, 255, 0.18), 0 3px 8px rgba(14, 5, 1, 0.4);
+  color: #fff;
   font-family: var(--display);
-  font-size: 17px;
-  line-height: 1;
-  text-shadow: 0 1.5px 0 var(--wood-ink);
+  font-weight: 400;
+  font-size: var(--t16);
+  text-shadow: var(--outline-sm);
 }
-.sk-crown {
-  bottom: -4px;
-  left: 50%;
-  translate: -50% 0;
-  padding: 0 7px 1px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #fff6a8, #ff9d0b);
-  box-shadow: 0 0 0 1.5px var(--wood-ink);
-  color: var(--wood-ink);
-  font-family: var(--display);
-  font-size: 11px;
-  line-height: 13px;
-}
-.sk-node.is-max .sk-crown { display: block; }
-.sk-node.is-max .sk-rays { opacity: 0.45; animation: sk-turn 14s linear infinite; }
-.sk-node.can-learn .sk-plus { display: grid; animation: sk-bob 1.1s ease-in-out infinite; }
-.sk-node.can-learn .sk-socket::before { background: radial-gradient(closest-side, var(--jade-hi) 50%, transparent); animation: sk-call 1.5s ease-in-out infinite; }
-@keyframes sk-bob { 50% { transform: translateY(-3px); } }
-@keyframes sk-call { 0%, 100% { opacity: 0.25; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.08); } }
-@keyframes sk-turn { to { transform: rotate(1turn); } }
-.sk-node:not(.is-learned) .sk-bezel::before {
-  background:
-    conic-gradient(from 22deg, rgba(255, 255, 255, 0.34), transparent 45deg, rgba(0, 0, 0, 0.22) 90deg, transparent 135deg, rgba(255, 255, 255, 0.2) 180deg, transparent 225deg, rgba(0, 0, 0, 0.28) 270deg, transparent 315deg, rgba(255, 255, 255, 0.34)),
-    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--hue) 62%, #0b2226), color-mix(in srgb, var(--deep) 75%, #0b2226) 80%);
-}
-.sk-node.is-locked .sk-bezel { background: linear-gradient(150deg, #cdb88a, #7c6030 45%, #ae9158 62%, #55401c); }
-.sk-node.is-locked .sk-bezel::before {
-  background:
-    conic-gradient(from 22deg, rgba(255, 255, 255, 0.2), transparent 45deg, rgba(0, 0, 0, 0.2) 90deg, transparent 135deg, rgba(255, 255, 255, 0.12) 180deg, transparent 225deg, rgba(0, 0, 0, 0.25) 270deg, transparent 315deg, rgba(255, 255, 255, 0.2)),
-    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--hue) 34%, #10292c), color-mix(in srgb, var(--deep) 45%, #081a1d) 80%);
-}
-.sk-node.is-locked .sk-art { opacity: 0.74; filter: saturate(0.6) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.6)); }
-.sk-node.is-locked .sk-name { color: #e4f3ee; }
-.sk-node.is-locked .sk-pips { display: none; }
-/* a locked stone wears the padlock; the tag across its row says the level once for all three */
-.sk-need, .sk-node.is-locked .sk-promise { display: none; }
-.sk-node.is-locked .sk-lock { display: block; }
-.sk-promise { max-width: 100%; padding: 0 3px; font-size: 11px; font-weight: 800; line-height: 1.15; color: #aee0d6; text-align: center; text-wrap: balance; text-shadow: 0 1px 2px #02181b; }
-.sk-node.is-learned .sk-promise { color: #fff2cf; }
+.sg-row { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-height: 0; }
+/* the edge of a shelf */
+.sg-row + .sg-row::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(255, 214, 150, 0.4); box-shadow: 0 -5px 8px 1px rgba(14, 5, 1, 0.42); pointer-events: none; }
 
-.sk-pips { display: flex; justify-content: center; gap: 3px; height: 9px; margin-top: 2px; }
-.sk-pips i { width: 7px; height: 7px; rotate: 45deg; border-radius: 1.5px; background: #0a2023; box-shadow: 0 0 0 1.5px var(--wood-ink), inset 0 0 0 1px rgba(255, 224, 160, 0.4); }
-.sk-pips i.on { background: linear-gradient(135deg, #fff, var(--hue) 60%); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 6px var(--hue); }
-.sk-node .sk-name, .sk-node .sk-promise { position: relative; z-index: 2; }
-.sk-name {
-  max-width: 100%;
-  overflow: hidden;
-  margin-top: 5px;
-  padding: 1px 5px 2px;
-  border-radius: 7px;
-  background: rgba(3, 26, 30, 0.82);
-  font-family: var(--display);
-  font-size: clamp(11px, 3.3cqw, 12.5px);
-  line-height: 1.15;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+#hud .sg-stone { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 0; padding: 7px 2px 6px; }
+.sg-gem { position: relative; flex: 0 1 112px; min-height: 0; aspect-ratio: 1; margin-block: auto 0; }
+.sg-gem > *, .sg-cut > * { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sg-name { flex: none; color: var(--cream); font-size: var(--t13); font-weight: 800; line-height: 16px; white-space: nowrap; text-shadow: 0 1px 2px rgba(20, 8, 2, 0.9); }
+.sg-dots { display: flex; flex: none; gap: 4px; height: 8px; margin-bottom: auto; }
+.sg-dots > i { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #170b06; box-shadow: 0 0 0 1px rgba(255, 224, 170, 0.45); }
+.sg-dots b { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--lite) 35%, var(--hue) 80%); opacity: 0; }
+.sg-dots b.on { opacity: 1; }
+
+/* one picture, three states: grey rough, dim, lit; and a gold mount once it is mastered */
+.sg-halo { transform: scale(1.5); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 90%, #fff), color-mix(in srgb, var(--hue) 45%, transparent) 55%, transparent); opacity: 0; }
+.sg-pic { display: block; object-fit: contain; }
+/* (seen through to the dark velvet: dimmer, with no filter to paint) */
+.sg-stone .sg-pic { opacity: 0.5; }
+.sg-stone.is-lit .sg-pic { opacity: 1; }
+.sg-rough, .sg-mount { object-fit: contain; opacity: 0; }
+.sg-stone.is-locked .sg-rough { opacity: 0.9; }
+.sg-stone.is-locked .sg-cut { opacity: 0; }
+.sg-stone.is-full .sg-mount { opacity: 1; transform: scale(1.04); }
+.sg-stone.is-full .sg-cut > * { scale: 0.82; }
+.sg-fire { border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 240, 0.1), color-mix(in srgb, var(--lite) 26%, transparent) 60%, transparent 92%); opacity: 0; }
+.sg-flash { border-radius: 50%; background: radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0.85) 55%, transparent); opacity: 0; }
+.sg-ring { inset: -3px !important; width: auto !important; height: auto !important; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(42, 19, 12, 0.7), inset 0 0 0 1.5px rgba(42, 19, 12, 0.5); opacity: 0; }
+.sg-stone.is-picked .sg-ring { opacity: 1; }
+.sg-stone.is-picked .sg-name { color: #fff; }
+.sg-glint { left: auto !important; top: 6% !important; right: 4%; width: 12px !important; height: 12px !important; background: #fffbe6; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); opacity: 0; }
+.sg-stone.can-learn .sg-glint { opacity: 1; }
+.sg-stone.is-gleaming .sg-glint { left: 22% !important; right: auto; top: 20% !important; width: 26% !important; height: 26% !important; animation: sg-gleam 5s ease-in-out infinite; }
+@keyframes sg-gleam {
+  0%, 62% { opacity: 0; transform: scale(0.2) rotate(-30deg); }
+  78% { opacity: 1; transform: scale(1) rotate(10deg); }
+  94%, 100% { opacity: 0; transform: scale(0.3) rotate(40deg); }
 }
-.sk-node.is-picked .sk-name { background: var(--cream); color: var(--wood-ink); box-shadow: 0 0 0 1.5px var(--wood-ink); }
-.sk-node.is-picked .sk-socket::after {
-  content: '';
-  position: absolute;
-  inset: -12%;
-  border: 3px solid var(--cream);
-  border-radius: 50%;
-  box-shadow: 0 0 10px rgba(255, 244, 220, 0.9);
+/* the light that runs out over the shelf */
+.sg-run { position: absolute; left: 50%; top: 50%; width: 300%; height: 130%; margin: 0 0 0 -150%; translate: 0 -50%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 70%, #fff), color-mix(in srgb, var(--hue) 60%, transparent) 45%, transparent); opacity: 0; pointer-events: none; }
+
+/* a row that is not open yet: one ribbon, grey stones */
+.sg-ribbon { position: absolute; z-index: 1; left: 0; top: 0; display: none; height: 24px; padding: 0 18px 0 10px; background: linear-gradient(180deg, #ffd873, #f5a81f); clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%); color: var(--parchment-ink); font-family: var(--display); font-weight: 400; font-size: var(--t13); line-height: 24px; }
+.sg-row.is-locked .sg-ribbon { display: block; }
+#hud .sg-row.is-locked .sg-stone { padding-top: 27px; }
+.sg-row.is-locked .sg-dots { display: none; }
+.sg-row.is-locked .sg-name { margin-bottom: auto; color: rgba(255, 244, 220, 0.86); }
+
+/* until its picture has arrived a stone is drawn: a round cut with the skill's icon */
+span.sg-pic { display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 36% 28%, var(--lite), var(--hue) 42%, var(--deep)); box-shadow: inset 0 0 0 3px #c98a1c, 0 0 0 1.5px var(--line); }
+span.sg-pic .ico { width: 62%; height: 62%; }
+span.sg-rough { border-radius: 42% 50% 46% 54%; background: linear-gradient(150deg, #9a938c, #57504b 60%, #3a3431); box-shadow: 0 0 0 1.5px var(--line); }
+span.sg-mount { border-radius: 50%; background: radial-gradient(circle at 36% 28%, #fff0b4, #ffc53f 50%, #a8620c); }
+
+/* the point on its way */
+.sg-chip { position: absolute; z-index: 7; left: -11px; top: -11px; width: 22px; height: 22px; background: radial-gradient(circle at 40% 35%, #fff, #ffe48a 40%, #ffb92e); clip-path: polygon(50% 0, 63% 34%, 100% 38%, 72% 62%, 81% 100%, 50% 79%, 19% 100%, 28% 62%, 0 38%, 37% 34%); opacity: 0; pointer-events: none; }
+
+/* ---------------------------------------------------------------- the card */
+.sg-card { position: relative; flex: none; height: 200px; margin: 0 16px; border-radius: var(--r-card); background: linear-gradient(180deg, #fffaec, #fbe8c2); box-shadow: 0 0 0 2px var(--line), 0 4px 0 2px #a8620c, 0 9px 12px 2px rgba(20, 8, 2, 0.35); color: var(--parchment-ink); }
+.sg-face { display: grid; height: 100%; padding: 12px 14px 14px; grid-template: 'art words more' 58px 'num num num' minmax(0, 1fr) 'act act act' 60px / 58px minmax(0, 1fr) auto; column-gap: 12px; }
+.sg-art { position: relative; grid-area: art; width: 58px; height: 58px; }
+.sg-art > span, .sg-art .sg-pic { display: block; width: 100%; height: 100%; }
+.sg-art span.sg-pic { display: grid; }
+.sg-words { grid-area: words; align-self: center; min-width: 0; }
+.sg-title { font-family: var(--display); font-weight: 400; font-size: var(--t20); line-height: 1.15; }
+.sg-verb { font-size: var(--t13); font-weight: 800; line-height: 1.25; color: #5b3a26; }
+#hud .sg-more { grid-area: more; display: none; align-items: center; justify-content: center; gap: 4px; width: 44px; height: 44px; margin: -6px -8px 0 0; }
+#hud .sg-card.has-spent .sg-more { display: flex; }
+.sg-more i { width: 5px; height: 5px; border-radius: 50%; background: #7a4a22; }
+.sg-numbers { grid-area: num; display: flex; align-items: center; justify-content: center; gap: 14px; font-family: var(--display); font-size: var(--t26); line-height: 1; white-space: nowrap; }
+.sg-numbers b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.sg-now { color: #7b5c48; }
+.sg-next { color: #07843f; }
+.sg-to { display: grid; width: 24px; height: 24px; color: #a8620c; }
+.sg-to .ico { width: 100%; height: 100%; }
+.sg-card.is-done .sg-now { color: #a05a04; }
+.sg-card.is-done:not(.is-busy) .sg-numbers { grid-row: 2 / 4; }
+.sg-card.is-done:not(.is-busy) .sg-act { display: none; }
+.sg-card.is-done :is(.sg-to, .sg-next) { display: none; }
+.sg-act { grid-area: act; display: grid; align-items: start; }
+.sg-act > * { grid-area: 1 / 1; }
+#hud .sg-act .kb { width: 100%; height: 56px; min-height: 0; touch-action: none; }
+#hud .sg-card .kb[hidden], .sg-locked[hidden] { display: none; }
+.sg-locked { align-self: center; justify-self: center; font-size: var(--t16); font-weight: 800; line-height: 1.25; text-align: center; text-wrap: balance; }
+.sg-flag { position: absolute; z-index: 1; left: 12px; top: -11px; height: 22px; padding: 0 10px; border-radius: 11px; background: linear-gradient(180deg, #ffe08a, #ffb92e); box-shadow: 0 0 0 2px var(--line); font-family: var(--display); font-size: var(--t13); line-height: 22px; opacity: 0; }
+.sg-card.is-guided:not(.is-asking) .sg-flag { opacity: 1; }
+
+/* starting over: it lies on the card, and covers it */
+.sg-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 14px; border-radius: var(--r-card); background: linear-gradient(180deg, #fffaec, #fbe8c2); text-align: center; opacity: 0; visibility: hidden; transform: translateY(8px); transition: transform 160ms ease-in, opacity 120ms, visibility 0s 160ms; }
+.sg-card.is-asking .sg-over { opacity: 1; visibility: visible; transform: none; transition: transform var(--ms-in) var(--ease-page), opacity 120ms; }
+.sg-over h3 { font-family: var(--display); font-weight: 400; font-size: var(--t20); }
+.sg-over p { font-size: var(--t13); font-weight: 800; }
+.sg-over-acts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; width: 100%; margin-top: 6px; }
+#hud .sg-over .kb { padding-inline: 10px; font-size: var(--t16); }
+#hud .sg-over .kb-quiet { color: var(--parchment-ink); }
+
+/* ---------------------------------------------------------------- smaller and wider screens */
+@container shell (max-height: 599px) {
+  .sheet-body.skills-body { gap: 12px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .sg-tray { grid-template-rows: 28px repeat(3, minmax(0, 1fr)); }
+  #hud .sg-stone { gap: 4px; padding: 5px 1px 4px; }
+  #hud .sg-row.is-locked .sg-stone { padding-top: 23px; }
+  .sg-ribbon { height: 20px; line-height: 20px; }
+  .sg-name { line-height: 14px; }
+  .sg-card { height: 176px; margin: 0 12px; }
+  .sg-face { padding: 10px 12px 10px; grid-template-rows: 50px minmax(0, 1fr) 54px; grid-template-columns: 50px minmax(0, 1fr) auto; }
+  .sg-art { width: 50px; height: 50px; }
+  #hud .sg-act .kb { height: 48px; }
+}
+@container shell (max-width: 344px) {
+  .sg-name { font-size: 12px; letter-spacing: -0.01em; }
+}
+/* a phone on its side: the tray left, the card right */
+@container shell (min-aspect-ratio: 13 / 10) {
+  .sheet-body.skills-body { flex-direction: row; gap: 0; padding: 0; }
+  .sg-tray { flex: 1 1 60%; box-shadow: inset -10px 0 18px rgba(14, 5, 1, 0.45), 2px 0 0 rgba(168, 98, 12, 0.9), 3px 0 0 rgba(255, 224, 170, 0.35); }
+  .sg-card { align-self: center; width: 292px; height: 232px; margin: 0 16px 6px 18px; }
 }
 
-/* the level that opens a row, pinned across the wire below it */
-.sk-gate { position: relative; z-index: 1; display: grid; place-items: center; justify-self: stretch; }
-.sk-gate::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; border-top: 2px dashed rgba(255, 203, 82, 0.4); }
-.sk-gate.is-open::before { border-top-style: solid; opacity: 0.45; }
-.sk-gatetag {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 19px;
-  padding: 0 10px 0 6px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, var(--wood), var(--wood-deep));
-  box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass-deep);
-  color: #ffe2a0;
-  font-family: var(--display);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.sk-gate.is-open .sk-gatetag { color: var(--jade-hi); }
-.sk-gatetag .ico { width: 14px; height: 14px; }
+/* ---------------------------------------------------------------- the show: the first rank ever, and a mastery */
+.sg-show { position: absolute; z-index: 40; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; overflow: hidden; overflow: clip; pointer-events: auto; cursor: pointer; animation: fade 0.16s both; }
+.sg-show.is-leaving { animation: fade-out 0.16s both; pointer-events: none; }
+/* solid to the edge: the card behind must not be read through the show's own words */
+.sg-show-room { position: absolute; inset: 0; background: radial-gradient(75% 55% at 50% 42%, color-mix(in srgb, var(--deep) 82%, #2a1710), #1a0b05 80%); }
+.sg-show-stage { position: relative; flex: none; width: 320px; height: 330px; }
+.sg-show-stage > * { position: absolute; pointer-events: none; }
+.sg-show-gem { left: 50%; top: 88px; width: 148px; height: 148px; margin-left: -74px; animation: sg-gem-in 0.44s cubic-bezier(0.3, 1.2, 0.5, 1) both; }
+.sg-show-gem > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.sg-show-gem > .sg-show-mount { scale: 1.3; }
+.sg-show-glow { scale: 2.1; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 75%, #fff), color-mix(in srgb, var(--hue) 40%, transparent) 50%, transparent); opacity: 0.8; }
+@keyframes sg-gem-in { from { transform: scale(0.4); opacity: 0; } }
+.sg-show-words { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 12px; font-family: var(--display); color: var(--cream); text-align: center; }
+.sg-show-words em { position: relative; font-style: normal; font-size: var(--t38); line-height: 1.1; color: #ffd873; text-shadow: var(--outline); white-space: nowrap; }
+.sg-show-words b { font-weight: 400; font-size: var(--t20); text-shadow: var(--outline-sm); animation: fade 0.2s 0.6s both; }
+.sg-bits { inset: 0; }
+.sg-bits > i { position: absolute; }
+.sg-blow { left: 50%; top: 216px; width: 260px; height: 70px; margin: -35px 0 0 -130px; border: 6px solid var(--lite); border-radius: 50%; opacity: 0; animation: sg-blow 0.6s 0.3s cubic-bezier(0.1, 0.7, 0.3, 1) forwards; }
+.sg-blow.is-2 { border-width: 3px; animation-delay: 0.42s; }
+@keyframes sg-blow { from { transform: scale(0.2); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
 
-/* ---------- the root: points, progress, reset ---------- */
-.sk-learned { z-index: 1; display: flex; flex-direction: column; align-items: center; align-self: end; margin-bottom: 4px; padding: 2px 12px 4px; border-radius: 10px; background: rgba(3, 26, 30, 0.82); color: var(--cream); line-height: 1.1; }
-.sk-learned b { font-family: var(--display); font-weight: 400; font-size: 17px; }
-.sk-learned small { font-size: 11px; color: #ffe2a0; }
-.sk-points {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: clamp(62px, 14cqh, 72px);
-  height: clamp(54px, 11cqh, 68px);
-  margin-top: 6px;
-  color: var(--cream);
-  line-height: 1;
-}
-/* the root crystal, with its smaller neighbours leaning out behind it */
-.sk-spur { --lean: -24deg; position: absolute; left: 50%; bottom: 10%; width: 24px; height: 92%; margin-left: -12px; clip-path: polygon(50% 0, 100% 24%, 82% 100%, 18% 100%, 0 24%); background: linear-gradient(100deg, #bff5ee 0 32%, #3fb9ae 33% 62%, #14696c 63%); transform-origin: 50% 100%; transform: rotate(var(--lean)) translateX(-13px); }
-.sk-spur.is-2 { --lean: 24deg; transform: rotate(var(--lean)) translateX(13px); }
-.sk-spur.is-3 { --lean: -52deg; height: 72%; transform: rotate(var(--lean)) translateX(-9px); }
-.sk-spur.is-4 { --lean: 52deg; height: 72%; transform: rotate(var(--lean)) translateX(9px); }
-.sk-points.is-ready .sk-spur { background: linear-gradient(100deg, #fffbe0 0 32%, #ffc83f 33% 62%, #c8730c 63%); }
-.sk-gemcut {
-  --cut: polygon(22% 0, 78% 0, 100% 34%, 50% 100%, 0 34%);
-  position: absolute;
-  inset: -3px;
-  clip-path: var(--cut);
-  background: var(--wood-ink);
-}
-.sk-gemcut::before {
-  content: '';
-  position: absolute;
-  inset: 3px;
-  clip-path: var(--cut);
-  background:
-    linear-gradient(115deg, rgba(255, 255, 255, 0.45), transparent 35%),
-    conic-gradient(from 180deg at 50% 34%, #1c6d72, #12857d 90deg, #7fd8cc 150deg, #c6f6ee 180deg, #7fd8cc 210deg, #12857d 270deg, #1c6d72);
-}
-.sk-points b, .sk-points small { position: relative; text-shadow: var(--outline); }
-.sk-points b { margin-top: -10px; font-family: var(--display); font-weight: 400; font-size: clamp(23px, 5.4cqh, 30px); }
-.sk-points small { font-size: 11px; font-weight: 900; }
-.sk-points.is-ready .sk-gemcut::before {
-  background:
-    linear-gradient(115deg, rgba(255, 255, 255, 0.55), transparent 35%),
-    conic-gradient(from 180deg at 50% 34%, #d97b06, #ffb51f 90deg, #ffe27a 150deg, #fffbe0 180deg, #ffe27a 210deg, #ffb51f 270deg, #d97b06);
-}
-.sk-points.is-ready::before {
-  content: '';
-  position: absolute;
-  inset: -14px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 196, 60, 0.85), transparent);
-  animation: sk-breathe 1.6s ease-in-out infinite;
-}
-@keyframes sk-breathe { 0%, 100% { opacity: 0.45; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.1); } }
-#hud .sk-reset {
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  align-self: end;
-  justify-content: center;
-  min-width: 66px;
-  min-height: 46px;
-  margin-bottom: 4px;
-  padding: 2px 9px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, var(--wood), var(--wood-deep));
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.22), 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--brass-deep);
-  color: var(--cream);
-  font-family: var(--display);
-  font-size: 13px;
-  line-height: 1.1;
-}
-.sk-reset small { display: flex; align-items: center; gap: 2px; font-size: 12px; }
-.sk-reset .ico { width: 15px; height: 15px; }
-#hud .sk-reset.is-off { filter: saturate(0.3) brightness(0.75); }
-#hud .sk-reset.is-armed { background: linear-gradient(180deg, #ff8d7a, #b8261b); animation: sk-armed 0.45s ease-in-out infinite alternate; }
-@keyframes sk-armed { to { transform: scale(1.07); } }
+/* Strike: the gem comes down on an anvil, and embers rain */
+.sg-anvil { left: 50%; top: 168px; width: 210px; height: 210px; margin-left: -105px; object-fit: contain; animation: sg-anvil 0.3s 0.28s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
+@keyframes sg-anvil { 30% { transform: translateY(9px) scale(1.03, 0.95); } }
+.is-strike .sg-show-gem { top: 84px; animation: sg-drop 0.3s cubic-bezier(0.6, 0, 0.9, 0.5) both; }
+@keyframes sg-drop { from { transform: translateY(-240px) rotate(-24deg); opacity: 0; } 30% { opacity: 1; } }
+.sg-ember { top: -150px; width: 7px; height: 20px; margin-left: -4px; border-radius: 4px; background: linear-gradient(180deg, transparent, #ff8a2e 50%, #fff3c4); opacity: 0; animation: sg-rain 0.72s var(--d) ease-in both; }
+@keyframes sg-rain { from { transform: translateY(-60px) scale(var(--s)); opacity: 0; } 20% { opacity: 1; } 75% { opacity: 1; } to { transform: translateY(560px) scale(var(--s)); opacity: 0; } }
+.sg-shard { left: 50%; top: 208px; width: 26px; height: 6px; margin: -3px 0 0 -13px; border-radius: 3px; background: linear-gradient(90deg, #ff8a2e, #fff3c4); opacity: 0; animation: sg-shard 0.42s 0.29s cubic-bezier(0.1, 0.7, 0.4, 1) forwards; }
+@keyframes sg-shard { from { transform: rotate(var(--a)) translateX(30px); opacity: 1; } to { transform: rotate(var(--a)) translateX(var(--l)) scale(0.3); opacity: 0; } }
 
-/* ---------- the spark, and the stone waking ---------- */
-.sk-spark {
-  position: absolute;
-  z-index: 2;
-  left: -11px;
-  top: -11px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, #fff 25%, var(--hue) 55%, transparent);
-  scale: 1.5;
-  pointer-events: none;
-}
-.sk-spark.is-tail { scale: var(--s); opacity: 0.6; }
-.sk-node.just-learned { z-index: 3; }
-.sk-node.just-learned .sk-socket { animation: sk-wake 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
-.sk-node.just-learned .sk-flash { animation: sk-flash 0.6s ease-out; }
-.sk-node.just-learned .sk-rays { animation: sk-burst 1.3s ease-out; }
-.sk-node.just-learned .sk-socket::after {
-  content: '';
-  position: absolute;
-  inset: -12%;
-  border: 4px solid #fff;
-  border-radius: 50%;
-  box-shadow: 0 0 10px var(--hue);
-  animation: sk-ring 0.75s ease-out both;
-  pointer-events: none;
-}
-@keyframes sk-wake {
-  0% { transform: scale(0.75) rotate(-25deg); }
-  40% { transform: scale(1.5) rotate(8deg); }
-  70% { transform: scale(0.94) rotate(-3deg); }
-  100% { transform: none; }
-}
-@keyframes sk-flash { 0% { opacity: 1; transform: scale(0.8); } 100% { opacity: 0; transform: scale(1.9); } }
-@keyframes sk-burst { 0% { opacity: 1; transform: scale(0.4) rotate(0deg); } 100% { opacity: 0; transform: scale(1.5) rotate(90deg); } }
-@keyframes sk-ring { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(2.4); } }
+/* Fortune: a tree of light grows round the gem, and lets its leaves go */
+.sg-tree { left: 50%; bottom: 0; width: 330px; height: 330px; margin-left: -165px; transform-origin: 50% 100%; object-fit: contain; animation: sg-grow 0.62s cubic-bezier(0.2, 0.9, 0.3, 1.05) both; }
+@keyframes sg-grow { from { transform: scale(0.35, 0.06); opacity: 0; } 30% { opacity: 1; } }
+.is-fortune .sg-show-gem { top: 58px; animation-delay: 0.3s; }
+.sg-leaf { width: 13px; height: 17px; border-radius: 0 100% 0 100%; background: linear-gradient(135deg, #e9ffd9, #38e08a); opacity: 0; animation: sg-leaf 0.95s var(--d) ease-in both; }
+@keyframes sg-leaf { from { transform: translate(0, 0) rotate(0deg); opacity: 0; } 18% { opacity: 1; } 80% { opacity: 1; } to { transform: translate(var(--x), 250px) rotate(320deg); opacity: 0; } }
 
-/* the learning show, over the whole screen */
-.sk-take { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow: hidden; pointer-events: auto; cursor: pointer; color: #fff4dc; text-align: center; }
-.sk-take::before { content: ''; position: absolute; inset: 0; background: radial-gradient(70% 48% at 50% 40%, color-mix(in srgb, var(--hue) 55%, transparent), transparent 75%), rgba(4, 16, 18, 0.91); animation: sk-dim 0.25s ease-out both; }
-.sk-take.is-leaving::before, .sk-take.is-leaving .sk-take-words, .sk-take.is-leaving .sk-take-stage > i { opacity: 0; transition: opacity 0.24s; animation: none; }
-@keyframes sk-dim { from { opacity: 0; } }
-.sk-take-stage { position: relative; display: grid; flex: none; place-items: center; width: 240px; height: 240px; }
-.sk-take-stage > * { grid-area: 1 / 1; }
-.sk-take-rays { width: 620px; height: 620px; margin: -190px; border-radius: 50%; background: repeating-conic-gradient(color-mix(in srgb, var(--hue) 60%, transparent) 0 7deg, transparent 7deg 20deg); -webkit-mask-image: radial-gradient(closest-side, #000 18%, transparent); mask-image: radial-gradient(closest-side, #000 18%, transparent); animation: sk-turn 9s linear infinite, sk-dim 0.6s 0.25s ease-out both; }
-.sk-take-ring { width: 150px; height: 150px; border-radius: 34%; border: 6px solid #fff; box-shadow: 0 0 22px var(--hue), inset 0 0 22px var(--hue); animation: sk-wave 0.8s 0.36s ease-out both; }
-.sk-take-ring.is-2 { border-width: 4px; border-color: var(--hue); animation-delay: 0.5s; }
-.sk-take-ring.is-3 { border-width: 2px; animation-delay: 0.68s; }
-@keyframes sk-wave { from { opacity: 1; transform: scale(0.8) rotate(0deg); } to { opacity: 0; transform: scale(3.2) rotate(45deg); } }
-.sk-shard { align-self: center; justify-self: center; width: 11px; height: 26px; background: linear-gradient(180deg, #fff, var(--hue) 50%, var(--deep)); clip-path: polygon(50% 0, 100% 36%, 50% 100%, 0 36%); opacity: 0; animation: sk-shard 0.9s calc(0.38s + var(--t)) cubic-bezier(0.1, 0.75, 0.3, 1) both; }
-@keyframes sk-shard { 0% { transform: rotate(var(--a)) translateY(-40px) scale(1.5); opacity: 1; } 70% { opacity: 1; } 100% { transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) scale(0.5); opacity: 0; } }
-/* the stone itself, great and eight-sided */
-.sk-take-gem { position: relative; z-index: 2; display: grid; place-items: center; width: 148px; height: 148px; filter: drop-shadow(0 0 26px var(--hue)); }
-.sk-take-gem > * { grid-area: 1 / 1; }
-.sk-take-gem > i { width: 100%; height: 100%; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); background: conic-gradient(from 22deg, rgba(255, 255, 255, 0.8), transparent 45deg, rgba(0, 0, 0, 0.2) 90deg, transparent 135deg, rgba(255, 255, 255, 0.55) 180deg, transparent 225deg, rgba(0, 0, 0, 0.28) 270deg, transparent 315deg, rgba(255, 255, 255, 0.8)), radial-gradient(circle at 50% 35%, #fff 0, var(--hue) 40%, var(--deep) 90%); }
-.sk-take-gem > .ico { width: 68%; height: 68%; filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.55)); }
-.is-max .sk-take-gem { filter: drop-shadow(0 0 34px #ffd23f); }
-.is-max .sk-take-rays { background: repeating-conic-gradient(rgba(255, 220, 90, 0.75) 0 7deg, transparent 7deg 20deg); }
-.sk-take-words { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; max-width: 92%; }
-.sk-take-words em { font-family: var(--display); font-style: normal; font-size: clamp(29px, 10.5cqw, 46px); line-height: 1.02; color: #ffe566; text-shadow: var(--outline), 0 5px 0 var(--ink); animation: sk-slam 0.45s 0.36s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
-.sk-take-words b { font-family: var(--display); font-weight: 400; font-size: 21px; line-height: 1.15; animation: sk-rise 0.3s 0.52s ease-out both; }
-.sk-take-words p { max-width: 300px; padding: 6px 16px; border-radius: 14px; background: linear-gradient(180deg, #fff6e0, var(--parch)); box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 5px var(--brass); color: var(--ink); font-size: 14px; font-weight: 900; line-height: 1.3; text-wrap: balance; animation: sk-rise 0.3s 0.62s ease-out both; }
-.sk-take-words .sk-pips { gap: 9px; height: 18px; margin-top: 8px; animation: sk-rise 0.3s 0.74s ease-out both; }
-.sk-take-words .sk-pips i { width: 14px; height: 14px; }
-@keyframes sk-slam { from { transform: scale(2.8); opacity: 0; } }
-@keyframes sk-rise { from { transform: translateY(18px); opacity: 0; } }
+/* Workshop: three gears turn into each other and lock */
+.sg-gear { width: 190px; height: 190px; }
+.sg-gear-pic { display: block; width: 100%; height: 100%; }
+.sg-gear.is-1 { left: 65px; top: -24px; animation: sg-gear1 0.44s cubic-bezier(0.5, 0, 0.8, 0.7) both; }
+.sg-gear.is-2 { left: -18px; top: 120px; animation: sg-gear2 0.44s 0.05s cubic-bezier(0.5, 0, 0.8, 0.7) both; }
+.sg-gear.is-3 { left: 148px; top: 120px; animation: sg-gear3 0.44s 0.1s cubic-bezier(0.5, 0, 0.8, 0.7) both; }
+@keyframes sg-gear1 { from { transform: translateY(-190px) rotate(-150deg); opacity: 0; } 30% { opacity: 1; } }
+@keyframes sg-gear2 { from { transform: translate(-170px, 110px) rotate(170deg); opacity: 0; } 30% { opacity: 1; } to { transform: rotate(14deg); } }
+@keyframes sg-gear3 { from { transform: translate(170px, 110px) rotate(-190deg); opacity: 0; } 30% { opacity: 1; } to { transform: rotate(-14deg); } }
+.sg-blow.is-lock { top: 162px; height: 260px; margin-top: -130px; animation-delay: 0.52s; }
+.is-workshop .sg-show-gem { animation-delay: 0.46s; }
+
+/* the gears are 356 px across: a narrow phone gets the whole picture a little smaller */
+@container shell (max-width: 374px) {
+  .sg-show-stage { scale: 0.86; }
+}
+/* a low screen: the words stand beside the picture */
 @container shell (max-height: 540px) {
-  .sk-take-stage { width: 150px; height: 150px; }
-  .sk-take-gem { width: 96px; height: 96px; }
-  .sk-take-ring { width: 96px; height: 96px; }
-  .sk-take-rays { margin: -235px; }
-  .sk-take-words { gap: 3px; }
-  .sk-take-words em { font-size: 28px; }
-  .sk-take-words p { padding: 3px 12px; font-size: 12px; }
+  .sg-show { flex-direction: row; gap: 24px; }
 }
-
-/* ---------- the parchment card ---------- */
-.sk-detail {
-  --hue: #ff9440;
-  --deep: #8f300d;
-  position: relative;
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: clamp(5px, 1cqh, 9px);
-  padding: clamp(8px, 1.4cqh, 12px) 12px calc(clamp(9px, 1.6cqh, 13px) + env(safe-area-inset-bottom, 0px));
-  border-top: 3px solid var(--brass);
-  background: linear-gradient(180deg, #fff6e0, var(--parch) 55%, #ecd09a);
-  box-shadow: 0 -3px 0 var(--wood-ink), 0 -9px 16px rgba(0, 0, 0, 0.45);
-  color: var(--ink);
+@container shell (max-height: 540px) and (max-width: 499px) {
+  .sg-show { flex-direction: column; }
 }
-.sk-d-head { display: flex; align-items: center; gap: 9px; }
-.sk-d-gem { flex: none; width: clamp(40px, 6.4cqh, 52px); aspect-ratio: 1; padding: 6px; border-radius: 32%; background: radial-gradient(circle at 50% 35%, var(--hue), var(--deep)); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4), 0 0 0 2px var(--wood-ink); }
-.sk-d-gem > * { display: block; width: 100%; height: 100%; }
-.sk-d-name { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.sk-d-name b { font-family: var(--display); font-weight: 400; font-size: clamp(17px, 5.4cqw, 22px); line-height: 1.1; }
-.sk-d-name small { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; color: var(--deep); text-transform: uppercase; }
-.sk-d-head .sk-pips { flex: none; gap: 6px; height: 12px; margin: 0 4px 0 0; }
-.sk-d-head .sk-pips i { width: 9px; height: 9px; background: #d5bc8a; box-shadow: 0 0 0 1.5px var(--wood-ink); }
-.sk-d-head .sk-pips i.on { background: linear-gradient(135deg, #fff, var(--hue) 55%, var(--deep)); }
-.sk-compare { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr); align-items: stretch; gap: 4px; }
-.sk-compare > div { display: flex; flex-direction: column; gap: 2px; min-height: 50px; padding: 4px 8px 6px; border-radius: 11px; box-shadow: 0 0 0 1.5px var(--wood-ink); }
-.sk-compare small { font-size: 11px; font-weight: 900; letter-spacing: 0.07em; text-transform: uppercase; }
-.sk-compare p { font-size: clamp(11px, 3.2cqw, 13px); font-weight: 800; line-height: 1.22; text-wrap: balance; }
-.sk-compare p b { font-family: var(--display); font-weight: 400; font-size: 1.36em; line-height: 0.85; color: #a53b0a; }
-.sk-compare .sk-next p b { color: #07633a; }
-.sk-take-words p b { font: inherit; font-family: var(--display); font-weight: 400; font-size: 1.3em; line-height: 1; color: #a53b0a; animation: none; }
-.sk-compare .ico { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
-.sk-arrow { display: grid; place-items: center; color: var(--jade-deep); }
-.sk-arrow .ico { width: 16px; height: 16px; filter: none; }
-.sk-now { background: #efdcb0; }
-.sk-now small { color: #7a5433; }
-.sk-next { background: linear-gradient(180deg, #d9ffe6, #93ecb6); color: #05351d; }
-.sk-next small { color: var(--jade-deep); }
-.sk-detail.is-max .sk-next { background: linear-gradient(180deg, #fff3a8, #ffc93c); color: var(--wood-ink); }
-.sk-detail.is-max .sk-next small { color: #7c4600; }
-#hud .sk-learn { display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center; gap: 0; width: calc(100% - 8px); min-height: 48px; margin: 0 4px 2px; padding: 3px 12px 5px; line-height: 1.1; }
-.sk-learn span { display: flex; align-items: center; gap: 6px; font-size: clamp(16px, 5cqw, 21px); }
-.sk-learn small { font-size: 11px; font-weight: 900; }
-.sk-learn .ico { width: 20px; height: 20px; }
-.sk-learn.btn-slate span { font-size: clamp(14px, 4.2cqw, 17px); }
-
-/* with rows open and little room, the promises go: the card below tells the same of the stone picked */
-@container bench (max-height: 440px) or (max-width: 345px) {
-  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 244px; }
-  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) .sk-promise { display: none; }
-}
-@container bench (max-height: 415px) {
-  .sk-grid:has(.sk-gate.is-open) { --used: 254px; }
-  .sk-grid:has(.sk-gate.is-open) .sk-promise { display: none; }
-}
-
-/* short phones, and taller ones while the browser shows its bars: everything but the stones says it in less room */
-@container shell (max-height: 690px) {
-  .sk-grid, .sk-grid:has(.sk-gate.is-open) { --used: 210px; }
-  .sk-grid:has(.sk-gate.is-open ~ .sk-gate.is-open) { --used: 198px; }
-  #hud .sk-node { gap: 0; }
-  .sk-promise { display: none; }
-  .sk-bench { border-top-width: 3px; }
-  .sk-tree { padding-top: 3px; padding-bottom: 3px; }
-  .sk-branch { margin-bottom: 3px; padding: 1px 2px 4px; }
-  .sk-name { margin-top: 3px; padding: 0 4px 1px; }
-  .sk-crown { bottom: 0; padding: 0 5px; line-height: 12px; }
-  .sk-grid { grid-template-rows: auto auto minmax(20px, 1fr) auto minmax(20px, 1fr) auto auto; }
-  .sk-gatetag { height: 15px; font-size: 11px; }
-  .sk-gatetag .ico { width: 11px; height: 11px; }
-  .sk-points { width: 52px; height: 46px; margin-top: 4px; }
-  .sk-points b { margin-top: -7px; font-size: 20px; }
-  .sk-learned, #hud .sk-reset { margin-bottom: 0; }
-  .sk-learned { padding: 1px 10px 2px; }
-  .sk-learned b { font-size: 14px; }
-  #hud .sk-reset { min-height: 44px; }
-  .sk-detail { gap: 4px; padding-top: 5px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
-  .sk-d-gem, .sk-d-head .sk-pips { display: none; }
-  .sk-d-name { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 6px; }
-  .sk-d-name b { font-size: 15px; white-space: nowrap; }
-  .sk-compare > div { min-height: 38px; padding: 2px 7px 3px; }
-  .sk-compare p { line-height: 1.15; }
-  #hud .sk-learn { min-height: 44px; padding-bottom: 3px; }
-  .sk-learn span { font-size: 16px; }
-}
-
-/* phones on their side: tree on the left, the card on the right */
-@container shell (max-height: 540px) and (min-width: 500px) {
-  .sheet-body.is-split.skills-body { flex-direction: row; }
-  .sk-bench { flex: 1 1 56%; margin-right: 0; }
-  .sk-tree { padding-top: 1px; padding-bottom: 2px; }
-  .sk-grid { grid-template-rows: auto auto minmax(18px, 1fr) auto minmax(18px, 1fr) auto auto; }
-  .sk-points { margin-top: 1px; }
-  .sk-detail { flex: 0 0 43%; justify-content: center; overflow: hidden; border-top: 0; border-left: 3px solid var(--brass); }
-  .sk-d-gem { display: block; width: 44px; }
-  .sk-d-name { flex-direction: column; gap: 0; }
-  .sk-compare { grid-template-columns: 1fr; gap: 5px; }
-  .sk-arrow { display: none; }
-  .sk-compare > div { min-height: 0; }
+@container shell (max-height: 400px) {
+  .sg-show-stage { scale: 0.92; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk-node.can-learn .sk-socket::before, .sk-node.can-learn .sk-plus, .sk-node.can-learn .sk-call, .sk-glint.is-live.is-straight, .sk-node.is-max .sk-rays,
-  .sk-points.is-ready::before, #hud .sk-reset.is-armed, .sk-take-rays, .sk-take-ring, .sk-take-words em, .sk-take-words b, .sk-take-words p, .sk-take-words .sk-pips,
-  .sk-node.just-learned .sk-socket, .sk-node.just-learned .sk-flash, .sk-node.just-learned .sk-rays, .sk-node.just-learned .sk-socket::after { animation: none; }
-  .sk-take-ring { display: none; }
+  .sg-bits, .sg-blow, .sg-run, .sg-chip { display: none; }
+  .sg-show-stage > *, .sg-show-words b, .sg-stone.is-gleaming .sg-glint { animation: none !important; }
+  .sg-stone.is-gleaming .sg-glint { opacity: 1; }
+  .sg-gear.is-2 { transform: rotate(14deg); }
+  .sg-gear.is-3 { transform: rotate(-14deg); }
 }

@@ -114,7 +114,7 @@ export interface DuelResult {
   stage: TitanRank;
   /** The phase the duel ended in. */
   reached: Phase;
-  /** It began at phase 1: only then it counts for a medal and stars. */
+  /** It began at phase 1: only then it counts for stars. */
   counts: boolean;
   flames: number;
   /** The last blow was Perfect. */
@@ -380,8 +380,8 @@ export function createDuel(o: DuelOptions): Duel {
       else {
         c.spot = opening === 'beard' ? due - 1 : order[due - 1]!;
         // Three strands of a beard hang side by side.
-        c.x = opening === 'beard' ? (c.spot - 1) * 0.32 : spots[c.spot]![0];
-        c.y = opening === 'beard' ? -0.42 : spots[c.spot]![1];
+        c.x = spots[c.spot]![0];
+        c.y = spots[c.spot]![1];
       }
     }
   }
