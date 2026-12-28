@@ -421,6 +421,13 @@ export async function fetchTitan(tier: number): Promise<void> {
   await Promise.all(names.map((n) => (n ? spriteArrived(n) : undefined)));
   await ready(names);
 }
+/** Only what his portrait needs. */
+export async function fetchSheet(tier: number): Promise<void> {
+  const sheet = bodyFor(tier)?.sheet;
+  if (!sheet) return;
+  await loadPack(sheet.split('_')[0]!.replace('/', '-'));
+  await ready([sheet]);
+}
 /** Pictures are decoded away from the frame: a few looks until all of them can be drawn. */
 async function ready(names: ReadonlyArray<string | undefined>): Promise<void> {
   for (let i = 0; i < 40 && names.some((n) => n && spriteUrl(n) && !sprite(n)); i++) await new Promise((ok) => setTimeout(ok, 50));
@@ -467,7 +474,17 @@ export function titanPortrait(tier: number, px: number): HTMLElement {
     g.clearRect(0, 0, px, px);
     drawHead(g, createRig(body, { tier, calm: () => true }), px, 0);
   };
-  draw();
-  if (!sprite(body.sheet)) void loadPack(body.sheet.split('_')[0]!.replace('/', '-')).then(() => ready([body.sheet])).then(draw);
+  if (sprite(body.sheet)) {
+    draw();
+    return node;
+  }
+  // until his picture is here: a dark disc with lit eyes, never the drawn boulder, which is someone else
+  node.classList.add('is-waiting');
+  node.insertAdjacentHTML('beforeend', '<i></i><i></i>');
+  void fetchSheet(tier).then(() => {
+    if (!sprite(body.sheet)) return;
+    draw();
+    node.classList.remove('is-waiting');
+  });
   return node;
 }
