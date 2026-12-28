@@ -254,16 +254,22 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     list.replaceChildren();
     const wanted = SKINS.filter((s) => (own === 'all' || (own === 'owned') === !!v.owned[s.id]) && (!rarity || s.rarity === rarity));
     const used = new Set<string>();
+    // the plain hammer has no row of its own: it leads the first one there is
+    let first: Node[] = own === 'missing' || rarity ? [] : [plain];
     if (own !== 'missing') {
       const near = [v.worn, ...v.favourites].filter((id): id is string => !!id && wanted.some((s) => s.id === id));
       for (const id of near) used.add(id);
-      section('hand', 'At hand', [...(rarity ? [] : [plain]), ...[...used].map((id) => cards.get(id)!)]);
+      section('hand', 'At hand', used.size ? [...first, ...[...used].map((id) => cards.get(id)!)] : []);
+      if (used.size) first = [];
     }
     for (const r of [...SKIN_RARITIES].reverse()) {
       const all = SKINS.filter((s) => s.rarity === r && inVault(s));
       const items = wanted.filter((s) => s.rarity === r && inVault(s) && !used.has(s.id));
-      section('rarity', SKIN_RARITY[r].label, items.map((s) => cards.get(s.id)!), { have: all.filter((s) => v.owned[s.id]).length, of: all.length, r });
+      if (!items.length) continue;
+      section('rarity', SKIN_RARITY[r].label, [...first, ...items.map((s) => cards.get(s.id)!)], { have: all.filter((s) => v.owned[s.id]).length, of: all.length, r });
+      first = [];
     }
+    section('hand', 'At hand', first);
     section('feats', 'Feats', wanted.filter((s) => !inVault(s) && !used.has(s.id)).map((s) => feat(s, v)));
     if (!list.childElementCount || (own === 'owned' && !wanted.length)) {
       const empty = el('div', 'vk-empty', '<p></p>');
@@ -300,7 +306,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     foot.replaceChildren();
     if (has) {
       if (inUse) {
-        const state = stateLine(skin ? 'In use' : 'In use, with no skin');
+        const state = stateLine('In use');
         state.dataset.testid = 'vault-in-use';
         foot.appendChild(state);
       } else foot.appendChild(kitButton({ kind: 'go', label: skin ? 'Use this skin' : 'Use the plain hammer', testid: 'vault-wear', onClick: () => void use(skin?.id ?? null) }));
