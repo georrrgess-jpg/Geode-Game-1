@@ -21,7 +21,7 @@ import {
   HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, hammerLookForLevel,
   MILESTONE_GEMS, POWER_SURGE_MULT, xpForLevel,
 } from '../game/balance';
-import { keep, preloadSprites, release, sprite } from '../render/sprites';
+import { keep, preloadSprites, release } from '../render/sprites';
 import './celebrate.css';
 import { CREAM } from '../shared/theme';
 import type { EquippedHammer, GameEvent, HammerId, HammerVisual } from '../shared/types';
@@ -574,7 +574,14 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       }
       return centre;
     };
+    /** Where the walnut board begins, if it lies under the picture and not beside it; it slides in from a little below. */
+    let end = 0;
+    const endOf = (h: number): number => {
+      if (end <= 0) end = frame.foot.offsetLeft < frame.picture.offsetWidth ? frame.foot.offsetTop + 14 : h;
+      return end;
+    };
     const onResize = (): void => {
+      end = 0;
       centre = null;
     };
     window.addEventListener('resize', onResize);
@@ -627,7 +634,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       stops.push(ui.art.add(bg, (ctx, time, w, h, age) => {
         const c = locate();
         if (scene) {
-          paintHall(ctx, w, h, { ...c, time, age, hue: spec.color, strikeAt: spec.burstAt, calm });
+          paintHall(ctx, w, h, { ...c, end: endOf(h), time, age, hue: spec.color, strikeAt: spec.burstAt, calm });
           return;
         }
         paintTheatre(ctx, w, h, {
@@ -839,8 +846,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
   };
   forced = (reveal) => {
     api.clear();
-    if (reveal.kind === 'era' && !sprite(CLOTH)) void preloadSprites(CLOTH).then(() => current || show(reveal));
-    else show(reveal);
+    show(reveal);
   };
 
   // What the engine says by itself; what the player does in a menu is pushed by the HUD.

@@ -274,7 +274,13 @@ export function prestigeScene(shards: number, total: number, calm: boolean): Big
         for (const side of open > 0 ? [-1, 1] : [0]) glow(ctx, s.x + side * go, at, high * (0.2 + 0.25 * gap), '#FFF0B4', 0.7 * gap * (1 - open));
       }
       ctx.restore();
-      ctx.drawImage(frame(), left, top, wide, high);
+      // of the frame only its three sides, for the middle is empty
+      const rim = 0.09;
+      const f = frame();
+      ctx.drawImage(f, 0, 0, PIC.w, PIC.h * rim, left, top, wide, high * rim);
+      for (const x of [0, 1 - rim]) {
+        ctx.drawImage(f, PIC.w * x, PIC.h * rim, PIC.w * rim, PIC.h * (1 - rim), left + wide * x, top + high * rim, wide * rim, high * (1 - rim));
+      }
 
       // ---- the hoard, going pale
       const spent = clamp01((age - RISES) / 1.5);

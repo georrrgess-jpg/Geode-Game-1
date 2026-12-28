@@ -7,7 +7,7 @@ import './moment.css';
 import { CRYSTALS, ERAS, getCrystal, getHammer, getTier } from '../../data/catalog';
 import { ARTISAN_MAX, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, SHELF_BONUS } from '../../game/balance';
 import { formatNum, RARITY_COLOR } from '../../shared/theme';
-import { sprite, spriteUrl } from '../../render/sprites';
+import { spriteUrl } from '../../render/sprites';
 import type { UiSound } from '../../shared/types';
 import { spriteHtml } from '../art';
 import type { Reveal } from '../celebrate';
@@ -141,7 +141,7 @@ function cloth(b: MomentBox, zoom: number): string {
   const wide = Math.max(b.w / (1 - ENDS * 2), (foot - top) * CLOTH_WIDE);
   // on a wide stage it is a larger cloth, not a longer one
   const high = Math.max(foot - top, wide / CLOTH_WIDE / DRAWN);
-  const url = sprite(CLOTH) && spriteUrl(CLOTH);
+  const url = spriteUrl(CLOTH);
   return `<div class="mo-cloth${url ? '' : ' is-plain'}" style="left:${b.rock.x - b.x - wide / 2}px;top:${foot - high}px;width:${wide}px;height:${high}px">${url ? `<img src="${url}" alt="" draggable="false">` : ''}</div>`;
 }
 
