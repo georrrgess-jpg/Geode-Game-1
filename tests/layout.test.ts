@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  ANTICIPATION, headPoint, poseLength, RECOIL_TIME, recoilPose, STREAK_FOOT, swingKeys, swingPose, type Grip,
+  ANTICIPATION, headPoint, poseLength, RECOIL_TIME, recoilPose, STREAK_FOOT, swingKeys, swingPose, twirl, type Grip,
 } from '../src/render/hammerSwing';
 import {
   computeStage, isShortWide, KEY_TAIL, PEAK, PERCH, PLATE_FOOT, PLATE_RIM, PLATE_TOP, stageRects, type Box as Rect, type Stage,
@@ -144,6 +144,43 @@ describe('the hammer stays in the picture', () => {
       for (let age = 0.09; age <= RECOIL_TIME + 0.001; age += 0.02) {
         const g = recoilPose(keys, age);
         expect(seen(s, g, poseLength(keys, g)), `${label} ${age.toFixed(2)} s after`).toBeGreaterThan(0.75);
+      }
+    }
+  });
+
+  it.each(names)('%s: a twirl starts and ends as the hammer waits, without a jump, and stays on the stage', (name) => {
+    const s = stageOf(name);
+    for (const skin of [null, ...SKINS.map((k) => k.id)]) {
+      setWornSkin(skin);
+      const keys = swingKeys(s, 0.39, s.w);
+      const base = { ...keys.rest, squash: 1, stretch: 1, flash: 0 };
+      for (const turns of [1, 2]) {
+        const label = `${name} ${skin ?? 'plain'} x${turns}`;
+        for (const p of [0, 1]) {
+          const g = twirl(keys, base, p, turns);
+          expect(g.length, label).toBeCloseTo(keys.restLength, 4);
+          expect(g.x, label).toBeCloseTo(keys.rest.x, 4);
+          expect(g.y, label).toBeCloseTo(keys.rest.y, 4);
+          expect(Math.sin(g.angle), label).toBeCloseTo(Math.sin(keys.rest.angle), 4);
+        }
+        let last = keys.restLength;
+        for (let i = 1; i <= 70; i++) {
+          const g = twirl(keys, base, i / 70, turns);
+          const at = `${label} at ${(i / 70).toFixed(2)}`;
+          expect(Math.abs(g.length! - last), at).toBeLessThan(keys.length * 0.05);
+          last = g.length!;
+          const c = headPoint(g, g.length!);
+          const deep = 0.28 * g.length!;
+          expect(c.x + deep, at).toBeLessThan(s.w);
+          expect(c.y - deep, at).toBeGreaterThan(s.y);
+          expect(seen(s, g, g.length!), at).toBeGreaterThan(0.75);
+        }
+        // a strike in the middle of it goes on from there
+        const cut = twirl(keys, base, 0.4, turns);
+        const blow = swingPose(keys, cut, 0);
+        expect(poseLength(keys, blow), label).toBeCloseTo(cut.length!, 4);
+        expect(blow.x, label).toBeCloseTo(cut.x, 4);
+        expect(Math.cos(blow.angle), label).toBeCloseTo(Math.cos(cut.angle), 4);
       }
     }
   });
