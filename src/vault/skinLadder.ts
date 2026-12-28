@@ -139,7 +139,7 @@ function firstLight(c: Ctx, look: SkinModule, age: number, u: number): void {
   const n = hues.length;
   const hue = hues[(Math.max(1, mood.blows) - 1) % n]!;
   const all = mood.fine && mood.perfects > 0 && mood.perfects % 8 === 0;
-  const k = clamp(1 - age / (all ? 1.1 : 0.7), 0, 1);
+  const k = clamp(1 - age / (all ? 1.1 : 0.4), 0, 1);
   if (k <= 0) return;
   const far = out(1 - k);
   additive(c, () => {
@@ -149,7 +149,6 @@ function firstLight(c: Ctx, look: SkinModule, age: number, u: number): void {
   });
   if (all) hues.forEach((h, i) => ring(c, 0, u * 6, u * (30 + i * 24 + 190 * far), u * 7 * k, h, k, 0.55));
   else ring(c, 0, u * 6, u * (30 + 230 * far), u * 12 * k, hue, k, 0.55);
-  ring(c, 0, u * 6, u * (14 + 190 * far), u * 6 * k, '#ffc24a', k, 0.55);
 }
 
 /** Over the skin's own burst, about the point of contact; `u` as the burst was given it. */
@@ -160,9 +159,10 @@ export function drawLadder(c: Ctx, look: SkinModule, age: number, u: number): vo
     scatter(0, 0, age, 0.7, 12, u * 400, u * 560, 23, (x, y, k, i) => fleck(c, kind, x, y, u * (7 + hash(i * 1.9) * 6), bands[i % bands.length]!, k, i));
   }
   if (tier === 2) crystals(c, age, u, '#b05cf5');
-  if (tier === 3 && age < 0.6) {
-    const k = 1 - age / 0.6;
-    ring(c, 0, u * 8, u * (24 + 260 * out(1 - k)), u * 15 * k, '#ffb62e', k, 0.5);
+  if (tier === 3 && age < 0.3) {
+    // in its own colour: one gold ring for all of them made them look alike
+    const k = 1 - age / 0.3;
+    ring(c, 0, u * 8, u * (24 + 130 * out(1 - k)), u * 13 * k, look.trail?.bands[1] ?? '#ffb62e', k, 0.5);
   }
   if (tier === 4) {
     aurora(c, age, u);

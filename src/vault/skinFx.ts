@@ -208,17 +208,26 @@ export function setSkinStars(n: number): void {
 const STAR_TRAIL: TrailStyle = { bands: ['#ffb52e', '#ffe08a', '#fff8dc'], kind: 'star', flecks: 12, inner: 0.52, outer: 1.12, life: 0.2 };
 export const starTrail = (): TrailStyle | undefined => (stars >= 1 ? STAR_TRAIL : undefined);
 
-/** Star 2: how much further the skin's own burst reaches. */
-export const starReach = (): number => (stars >= 2 ? 1.2 : 1);
+/** Star 2: how much further the skin's own burst reaches. The two rarest (`tier` 4 and 5) are wide enough as they are. */
+export const starReach = (tier: number): number => (stars >= 2 && tier < 4 ? 1.2 : 1);
 
-/** Star 2 and up: a golden shock and a throw of stars over the skin's own burst. */
-export function starBurst(ctx: Ctx, age: number, u: number): void {
-  if (stars < 2 || age >= 0.85) return;
-  const k = 1 - age / 0.85;
-  const out = 1 - k * k * k;
-  soft(ctx, 0, -u * 8, u * (70 + 130 * out), GOLD, k * 0.55);
-  ring(ctx, 0, u * 8, u * (30 + 270 * out), u * 9 * k, GOLD, k, 0.5);
-  scatter(0, 0, age, 0.85, 8 + stars * 3, u * 430, u * 480, 31, (x, y, life, i) => fleck(ctx, 'star', x, y, u * (6 + hash(i * 3.1) * 7), GOLD, life, i));
+/** Star 2 and up: a short shock and a throw of the skin's own pieces, which start beside the point of contact and fly away from it. */
+export function starBurst(ctx: Ctx, age: number, u: number, tier: number, own: TrailStyle = STAR_TRAIL): void {
+  if (stars < 2 || age >= 0.7) return;
+  const first = own.bands[Math.min(1, own.bands.length - 1)]!; // (the outermost one is often nearly black)
+  if (age < 0.25) {
+    const k = 1 - age / 0.25;
+    if (tier < 3) soft(ctx, 0, -u * 8, u * (70 + 50 * (1 - k)), first, k * 0.5);
+    ring(ctx, 0, u * 8, u * (30 + 110 * (1 - k * k * k)), u * 8 * k, first, k, 0.5);
+  }
+  const n = 4 + stars;
+  for (let i = 0; i < n; i++) {
+    const life = 0.7 * (0.7 + 0.3 * hash(31 + i * 2.7));
+    if (age >= life) continue;
+    const a = -Math.PI / 2 + ((i + hash(31 + i)) / n - 0.5) * Math.PI * 1.5;
+    const d = u * (88 + 250 * age * (0.6 + 0.6 * hash(i * 5.3)));
+    fleck(ctx, own.kind, Math.cos(a) * d, Math.sin(a) * d + u * 190 * age * age, u * (6 + hash(i * 3.1) * 6), own.bands[i % own.bands.length]!, 1 - age / life, i);
+  }
 }
 
 /** Star 4: a golden light round the head, drawn before the skin. Head at (x, y), `r` its radius. */
@@ -383,6 +392,8 @@ export function drawTrail(ctx: Ctx, style: TrailStyle, x: number, y: number, ang
   if (!h) histories.set(ctx, (h = []));
   const last = h[h.length - 1];
   if (last && (time < last.t || time - last.t > 0.12 || Math.hypot(x - last.x, y - last.y) > len * 1.6)) h.length = 0;
+  // a twirl ends a whole turn away from where it began: that is the same place, not a very fast turn
+  if (last) angle -= TAU * Math.round((angle - last.angle) / TAU);
   if (!h.length || time - h[h.length - 1]!.t > 0.001) h.push({ t: time, x, y, angle, len });
   while (h.length && time - h[0]!.t > style.life) h.shift();
   if (h.length < 2) return;
@@ -485,6 +496,8 @@ export function drawTrail(ctx: Ctx, style: TrailStyle, x: number, y: number, ang
 // ---------------------------------------------------------------- impact pieces
 /** A shockwave ring, squashed like it lies on the bench. */
 export function ring(ctx: Ctx, x: number, y: number, radius: number, width: number, color: string, alpha: number, flat = 0.55): void {
+  // in a burst a ring fades as it grows: a wide one lies across the whole rock and its cracks
+  if (blast) alpha *= clamp((blast.wide * 1.25 - radius) / (blast.wide * 0.6), 0, 1);
   if (!(alpha > 0.01) || !(radius > 0)) return;
   const base = ctx.globalAlpha;
   ctx.globalAlpha = base * Math.min(1, alpha);
