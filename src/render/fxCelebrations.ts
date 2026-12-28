@@ -854,7 +854,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
     }
     case 'prestige': {
       vfx.clear();
-      vfx.flash('#FFFFFF', 0.92, 1);
+      vfx.flash('#FFFFFF', 0.34, 1);
       vfx.raysAt(x, y, r * 3, null, 2.2);
       for (let i = 0; i < count(s, 40); i++) {
         const a = i * 0.52;

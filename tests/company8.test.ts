@@ -146,8 +146,8 @@ describe('the later prizes of the road', () => {
     const s = h.engine.state();
     expect(s.forge).toEqual({ magnet: 1 });
     expect(s.buddies.given).toEqual(expect.arrayContaining(['road-42', 'road-55']));
-    // what is still to come has paid gems, and is remembered
-    expect(s.gems).toBe(LATE_GEMS * s.roadExtra.late.length);
+    // what is still to come has paid gems, and is remembered; the entrance at level 60 brings its own
+    expect(s.gems).toBe(LATE_GEMS * (s.roadExtra.late.length + 1));
     h.reload();
     expect(h.engine.levelRoad().claimable).toEqual([]);
     expect(h.engine.state().gems).toBe(s.gems);
