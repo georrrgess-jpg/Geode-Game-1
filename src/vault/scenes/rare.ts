@@ -7,7 +7,8 @@ import type { SceneStage, VaultScene } from './types';
 
 const DROP = 0.17;
 const RISE = 0.5;
-const OPEN = 1.1;
+/** The sound begins with the drop: its four notes are 1.1 s later. */
+const OPEN = DROP + 1.1;
 const HANG = 0.12;
 const DROPS = 24;
 const TILE = 256;
@@ -42,7 +43,7 @@ const ripples = (): HTMLCanvasElement => canvas(TILE, TILE, (c) => {
 
 const scene: VaultScene = {
   rarity: 'RARE',
-  seconds: 1.6,
+  seconds: OPEN + 0.5,
   skinAt: OPEN,
   assets: ['scene/rare_glass', 'scene/rare_drop'],
   build(s: SceneStage) {
@@ -238,7 +239,6 @@ const scene: VaultScene = {
           hit = true;
           waves.push({ x: s.x, y: pool, at: t + 0.05, big: 1.1 }, { x: s.x, y: pool, at: t + 0.17, big: 0.9 }, { x: s.x, y: pool, at: t + 0.42, big: 0.8 });
           if (!ended) {
-            s.sound('cardFlip');
             s.sound('skinRare');
             s.buzz(10);
             for (let i = 0; i < 12; i++) {
@@ -250,7 +250,6 @@ const scene: VaultScene = {
         if (!opened && t >= OPEN) {
           opened = true;
           if (!ended) {
-            s.sound('starLand');
             s.buzz(18);
             fx.ring(home.x, home.y, 70 * u, 190 * u, 0.5, '#bde3ff', 5 * u);
             fx.burst(home.x, home.y, 14, ['#bde3ff', '#ffffff'], 260 * u, 'star');

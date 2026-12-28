@@ -181,7 +181,6 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
 
     if (t >= ROLL_AT && joint < JOINTS.length && d < JOINTS[joint]!) {
       joint++;
-      s.sound('vaultRoll');
       for (const side of [-1, 1]) {
         for (let i = 0; i < 2; i++) {
           fx.emit({ kind: 'streak', x: x + side * 66 * zoom * u, y: s.y + ground * u, vx: side * (60 + Math.random() * 120) * zoom * u, vy: -(60 + Math.random() * 130) * zoom * u, g: 620 * zoom * u, color: '#ffd27a', size: 5 * zoom * u, life: 0.3 });
@@ -190,7 +189,6 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
     }
     if (k >= 1 && !landed) {
       landed = true;
-      s.sound('reelStop');
       s.buzz(20);
       for (let i = 0; i < 14; i++) {
         const side = i % 2 ? 1 : -1;
@@ -212,11 +210,17 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
     return 34 * easeOut(clamp01((t - OPEN_AT) / 0.1)) + 38 * easeInOut(clamp01((t - OPEN_AT - 0.08) / 0.2));
   }
 
+  let begun = false;
   let turned = false;
   let opened = false;
   return {
     seconds,
     frame(t, dt) {
+      if (!begun) {
+        begun = true;
+        // the first call is the key and the rolling stone, every later one the next step of the seam
+        s.sound('vaultRoll');
+      }
       if (t < OPEN_AT + 0.4 || !opened) {
         door.key(clamp01(t / (TURN_AT - 0.03)));
         door.turn(90 * easeBack(clamp01((t - TURN_AT) / 0.16)) * (t > TURN_AT ? 1 : 0));
@@ -224,19 +228,17 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
       }
       if (!turned && t >= TURN_AT) {
         turned = true;
-        s.sound('vaultKey');
         s.buzz(12);
       }
       if (!opened && t >= OPEN_AT) {
         opened = true;
-        s.sound('vaultDoor');
       }
       // it follows the stone down the track and is home when the stone is
       s.camera(20 * u * (1 - easeInOut(clamp01((t - ROLL_AT) / (stop - ROLL_AT)))), 1);
       if (step < tier && t >= steps[step + 1]!) {
         step++;
         since = 0;
-        s.sound('sealStep');
+        s.sound('vaultRoll');
       }
       draw(t, dt);
       fx.frame(dt);

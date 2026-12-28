@@ -237,7 +237,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
           }));
         } else if (owned) {
           action.appendChild(button('vs-btn is-wear', 'Wear it', 'vault-wear', () => {
-            if (engine.vault.wear(skin.id)) sound.ui('claim');
+            if (engine.vault.wear(skin.id)) sound.ui('skinEquip');
             paint();
             pop(stand, 1.12, 360);
           }));
@@ -360,7 +360,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     opening = null;
     host.classList.remove('is-opening');
     own.close();
-    if (after.kind === 'wear' && engine.vault.wear(after.id)) sound.ui('claim');
+    if (after.kind === 'wear' && engine.vault.wear(after.id)) sound.ui('skinEquip');
     return after;
   }
 
