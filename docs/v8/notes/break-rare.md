@@ -29,7 +29,7 @@ recut-fever: a stone won through all three cuts keeps its light 1.5 s (`RECUT_FU
   and the burst throws it outwards for 160 ms. No hard cut any more.
 - **Seals** (`rarity.ts`): a Common is a pebble of seven uneven points with two stone tones and a glint, on the plate and in the Crystals sheet.
   A Radiant plate carries the four-pointed rainbow star the map already uses, whatever the crystal's rarity.
-- **Words**: SILVER FRAME (was STAR), HAMMER NOTCH 1 (was MASTERY), MASTER LEVEL 61 (was MASTERY STAR 1), "Master levels to a chest".
+- **Words**: SILVER FRAME (was STAR), HAMMER NOTCH 1 (was MASTERY), MASTER LEVEL 61 (was MASTERY STAR 1), the next chest told as "Master level 65".
   They now match the tips, the sheets and the big moments. Names in the code are unchanged.
 - **Common break**: the find used to pop up and hang. It leaps, lands with its weight at 250 ms (`LEAP_LAND`), gives and springs back,
   and dust shoots out from under its foot. Nothing got longer: name and coins come when they came.
