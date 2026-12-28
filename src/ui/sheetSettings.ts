@@ -34,6 +34,10 @@ const keeps = (): boolean => {
   }
 };
 
+/** An iPhone or an iPad; the latter calls itself a Mac, but a Mac has no touch screen. */
+const hasSilentSwitch = (): boolean =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 export const settingsSheet: SheetFactory = (ctx) => {
   const { engine, sound } = ctx;
   let view: View = 'main';
@@ -116,6 +120,8 @@ export const settingsSheet: SheetFactory = (ctx) => {
       show(v);
     });
     row.append(icon, el('span', 'se-label', label), input);
+    // The switch on its side silences the game and no page can see that: the sliders would look full and lie.
+    if (!music && hasSilentSwitch()) row.append(el('small', 'se-hush', 'No sound? Check the silent switch.', 'silent-hint'));
     return row;
   };
 

@@ -544,10 +544,8 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
       const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', ...shows.flatMap(([scene, find]) => [...scene.assets, `skins/${find.skin.id}`])]);
       // painted once out of sight, and again when its still has come: that fetches the model and makes its glows
       const primer = document.createElement('canvas').getContext('2d');
-      // (some skins change their colours as they go: one alone is looked at more often)
-      const moments = shows.length > 1 ? [0, 0.7, 1.6] : Array.from({ length: 16 }, (_, i) => i * 0.4);
       const prime = (): void => {
-        if (primer) for (const [, find] of shows) for (const t of moments) paintSkin(primer, find.skin.id, 0, 0, 64, t, starsOf(find.skin.id, find.copies));
+        if (primer) for (const [, find] of shows) for (const t of [0, 0.7, 1.6]) paintSkin(primer, find.skin.id, 0, 0, 64, t, starsOf(find.skin.id, find.copies));
       };
       prime();
       let all = false;
@@ -563,11 +561,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
           preloadSprites(...names),
           // some scenes cut a shape from the still of the skin
           whenStills().then(() => Promise.all(shows.map(([, find]) => load(skinPic(find.skin.id)).decode()))).catch(() => undefined),
-        ]).then(() => {
-          all = true;
-          // the parts of the one skin too, if they come in time: the lights it mixes are then made here as well
-          return shows.length === 1 ? preloadSprites(`skins/${shows[0]![1].skin.id}_`) : undefined;
-        }),
+        ]).then(() => (all = true)),
         new Promise((r) => window.setTimeout(r, WAIT_MS)),
       ]);
       if (clock.dead) return;

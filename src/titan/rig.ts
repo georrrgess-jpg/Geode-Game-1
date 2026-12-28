@@ -44,6 +44,8 @@ export interface Rig {
   edge(units: number): void;
   /** For this frame only, in units from the feet; above the figure. */
   prop(name: string, x: number, y: number, turn: number, scale: number, alpha: number): void;
+  /** For this frame, a part that hangs on nothing goes to (x, y), units from the feet, behind him or before him; it eases in and out. */
+  carry(part: string, x: number, y: number, scale: number, behind: boolean): void;
   /** Feet at (x, y), `h` high, at `t` seconds. A `t` that stands still is a hit stop. */
   draw(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, t: number): void;
   /** Where a part's joint, or core number `n`, was in the last frame: units from the feet. False if there is none. */
@@ -62,6 +64,8 @@ const SEAT = 11;
 /** The fade of a blow that was stopped. */
 const BLOW_CUT = 0.06;
 const FALL = 1.7;
+/** Seconds a carried part takes to its way, and home again. */
+const CARRY = 0.24;
 const PROPS = 16;
 const PIECES = 22;
 const PIECE_LIFE = 3.4;
@@ -174,6 +178,10 @@ function skeleton(body: TitanBody, drawn: boolean, calm: () => boolean): Rig {
   const pieces = Array.from({ length: PIECES }, () => ({ part: -1, cell: '', at: -1, life: PIECE_LIFE, x: 0, y: 0, turn: 0, vx: 0, vy: 0, spin: 0, sx: 1, sy: 1 }));
   let nextPiece = 0;
   const gone = new Uint8Array(n); // flung away
+  /** Carried parts: x, y, scale, how far on the way there; and 1 asked for this frame, 2 behind him. */
+  const way = new Float64Array(n * 4);
+  const asked = new Uint8Array(n);
+  const behind = new Uint8Array(n);
   let seated = 0;
   let strained = 0;
   let wall = 999;
@@ -441,6 +449,14 @@ function skeleton(body: TitanBody, drawn: boolean, calm: () => boolean): Rig {
     strain(k) { strained = k; },
     edge(units) { wall = units; },
     prop: addProp,
+    carry(name, x, y, scale, back) {
+      const i = find(name);
+      if (i < 0 || parent[i]! >= 0) return;
+      const lim = wall - (parts[i]!.box[2] / (2 * PX)) * scale; // all of it on the screen
+      way[i * 4] = Math.max(-lim, Math.min(lim, x)); way[i * 4 + 1] = y; way[i * 4 + 2] = scale;
+      asked[i] = 1;
+      behind[i] = back ? 1 : 0;
+    },
     where(name, out) {
       const core = typeof name === 'number' ? body.cores[name] : undefined;
       const i = typeof name === 'number' ? (core ? find(core.part) : -1) : find(name);
@@ -528,6 +544,18 @@ function skeleton(body: TitanBody, drawn: boolean, calm: () => boolean): Rig {
           else if (i === iHead) { turn += w * 0.022; dy -= strained * 0.8; } else if (limb[i]) turn += w * 0.035;
         }
         if (i === iPupils) { dx += gazeX * 0.78; dy += gazeY * 0.6; }
+        const c = i * 4;
+        if (asked[i] || way[c + 3]! > 0) {
+          way[c + 3] = Math.max(0, Math.min(1, way[c + 3]! + (asked[i] ? dt : -dt) / CARRY));
+          if (!asked[i]) behind[i] = 0;
+          asked[i] = 0;
+          const w = eased(way[c + 3]!, 'inOut');
+          dx += (way[c]! - dx) * w;
+          dy += (way[c + 1]! - dy) * w;
+          turn *= 1 - w;
+          sx += (way[c + 2]! - sx) * w;
+          sy += (way[c + 2]! - sy) * w;
+        }
         if (up < 0 && i !== iBlow) dx -= shoveSide * shoveForce * kick;
         if (loose[i] && !still) {
           // it hangs from a spring and comes after whatever it is fastened to
@@ -561,9 +589,10 @@ function skeleton(body: TitanBody, drawn: boolean, calm: () => boolean): Rig {
       ctx.imageSmoothingQuality = 'high';
       // the weight on the floor goes along with the body, half as far
       if (iShadow >= 0 && iBody >= 0) m[iShadow * 8 + 2] = m[iShadow * 8 + 2]! + (m[iBody * 8 + 2]! - restX) * 0.5;
+      for (let i = 0; i < n; i++) if (behind[i] && !hidden[i] && !gone[i]) part(ctx, sheet, i, 0, 0, 1);
       for (let j = 0; j < n; j++) {
         const i = layer[j]!;
-        if (hidden[i] || gone[i] || i === iBlow) continue;
+        if (behind[i] || hidden[i] || gone[i] || i === iBlow) continue;
         if (blowLimb && iBlow >= 0 && t < blowEnd && ((i === hands[0] && blowLimb !== 'R') || (i === hands[1] && blowLimb !== 'L'))) continue;
         part(ctx, sheet, i, 0, 0, 1);
       }
@@ -614,6 +643,7 @@ export function createRig(body: TitanBody | null, { tier = body?.tier ?? 1, calm
     sit(k) { real.sit(k); stand.sit(k); },
     strain(k) { real.strain(k); stand.strain(k); },
     edge(units) { real.edge(units); stand.edge(units); },
+    carry(name, x, y, scale, back) { real.carry(name, x, y, scale, back); },
     prop(name, x, y, turn, scale, alpha) { here.prop(name, x, y, turn, scale, alpha); },
     where: (part, out) => here.where(part, out),
     draw(ctx, x, y, h, t) {

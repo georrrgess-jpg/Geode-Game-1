@@ -222,10 +222,19 @@ test('the welcome of a returning player is read before the daily gift opens', as
   const gift = page.getByTestId('daily-modal');
   for (let i = 0; i < 40 && !(await said.count()); i++) await page.clock.runFor(200);
   await expect(said).toContainText('3 eggs wait in the nest');
-  for (let t = 0; t < 3; t += 0.2) {
-    await page.clock.runFor(200);
-    expect(await said.count(), `the line is gone after ${t.toFixed(1)} s`).toBe(1);
-    expect(await gift.count(), `the gift covers it after ${t.toFixed(1)} s`).toBe(0);
+  // by the page's own clock: it also runs between two looks, the more the busier the machine is
+  const since = await page.evaluate(() => Date.now());
+  for (;;) {
+    await page.clock.runFor(100);
+    const look = await page.evaluate(() => ({
+      now: Date.now(),
+      said: document.querySelectorAll('.toast-eggs:not(.leaving)').length,
+      gift: document.querySelectorAll('[data-testid="daily-modal"]').length,
+    }));
+    const t = (look.now - since) / 1000;
+    if (t > 2.8) break;
+    expect(look.said, `the line is gone after ${t.toFixed(1)} s`).toBe(1);
+    expect(look.gift, `the gift covers it after ${t.toFixed(1)} s`).toBe(0);
   }
   for (let i = 0; i < 40 && !(await gift.count()); i++) await page.clock.runFor(200);
   await expect(gift).toBeVisible();
