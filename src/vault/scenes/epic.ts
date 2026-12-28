@@ -297,7 +297,10 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
       const k = seg(t, 1.8 + i * 0.05, 2.2 + i * 0.05);
       if (k <= 0) continue;
       const size = (i < 2 ? 104 : 124) * u;
-      const off = (1 - easeOutBack(k, 1.2)) * size * 0.7;
+      // the lower two sink away again: the buttons come there
+      const gone = i < 2 ? 0 : smooth(seg(t, END - 0.28, END));
+      if (gone >= 1) continue;
+      const off = (1 - easeOutBack(k, 1.2) + gone * 1.5) * size * 0.7;
       c.save();
       c.translate(i % 2 ? s.w : 0, i < 2 ? 0 : s.h);
       c.scale(i % 2 ? -1 : 1, i < 2 ? 1 : -1);
