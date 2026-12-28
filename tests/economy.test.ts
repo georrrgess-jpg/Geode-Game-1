@@ -19,6 +19,16 @@ function mulberry32(seed: number): () => number {
 const RARITIES: Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
 
 describe('cost curves', () => {
+  it('prices a whole stretch of Power as the sum of its single levels', () => {
+    let sum = 0;
+    for (let l = 63; l < 70; l++) sum += B.hammerCost(l);
+    expect(B.priceTo(70, 63)).toBe(sum);
+    expect(B.priceTo(64, 63)).toBe(B.hammerCost(63));
+    expect(B.priceTo(63, 63)).toBe(0);
+    // levels carried over from an old save are not paid for again
+    expect(B.priceTo(70, 63, 10)).toBe(B.priceTo(60, 53));
+  });
+
   it('follows the hammer, luck and chisel formulas', () => {
     expect([1, 2, 3, 4, 5].map(B.hammerCost)).toEqual([60, 120, 250, 400, 700]);
     expect([1, 2, 3, 4].map(B.luckCost)).toEqual([600, 900, 1400, 2200]);

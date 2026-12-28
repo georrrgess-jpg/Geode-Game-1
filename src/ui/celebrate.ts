@@ -21,7 +21,7 @@ import { CRYSTALS, ERAS, getCrystal, getHammer, getTier, HAMMERS } from '../data
 import { BUDDY_FORMS } from '../data/rewards';
 import {
   buddyCount, buddyForm, CRYSTAL_STAR_BONUS, DISCOVERY_GEMS, HAMMER_LOOK_LEVELS, HAMMER_MASTERY_AT, hammerLookForLevel,
-  MILESTONE_EVERY, MILESTONE_GEMS,
+  MILESTONE_EVERY, MILESTONE_GEMS, POWER_SURGE_MULT,
 } from '../game/balance';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
@@ -33,9 +33,10 @@ import { clamp01, easeOut, easeOutBack, flash, glow, rays, sparkle, spring } fro
 import { button as press, centreIn, el, reducedMotion, slam, type Painter, type UiContext } from './dom';
 import { setUp } from './hammerStand';
 import { createForge, type Forge, type ForgeOptions } from './forge';
+import { createEvolve, type Evolve } from './evolve';
 import { rewardFrame, type RewardChip } from './frame';
 import {
-  buddyIcon, crystalStarIcon, gemIcon, hammerIcon, trophyIcon,
+  buddyIcon, coinIcon, crystalStarIcon, gemIcon, hammerIcon, trophyIcon,
 } from './icons';
 import { button, stateLine } from './kit';
 import { baked, drift, halo, haze, impact, lay, type Light, overhead, plinth, shade, shards, softLayer } from './prizeStage';
@@ -336,10 +337,13 @@ function describe(r: Exclude<Reveal, { kind: 'hatch' }>, ctxUi: UiContext): Spec
       const old = HAMMER_LOOK_LEVELS[i - 1]!;
       const color = ({ iron: '#A9C2E8', brass: '#F2B84B', gold: '#FFD23F', plasma: '#C86BFF' } as Record<string, string>)[r.visual] ?? '#FFD23F';
       return {
-        ribbon: 'Hammer evolved',
+        ribbon: 'New hammer',
         name: look.name,
-        line: 'Your trusty hammer has a mighty new form.',
-        chips: [chip(hammerIcon(), `Power ${Math.max(r.level, look.level)}`), chip(gemIcon(), `+${MILESTONE_GEMS} gems`)],
+        line: 'Every hit pays more from now on.',
+        chips: [
+          chip(hammerIcon(), `Power ${Math.max(r.level, look.level)}`), chip(coinIcon(), `+${Math.round((POWER_SURGE_MULT - 1) * 100)}% coins`),
+          chip(gemIcon(), `+${MILESTONE_GEMS} gems`),
+        ],
         color,
         burstAt: 0.75,
         grand: true,
@@ -590,7 +594,12 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
 
     const stops: Array<() => void> = [];
     const extras: HTMLButtonElement[] = [];
-    let forge: Forge | null = null;
+    let forge: Forge | Evolve | null = null;
+    /** A tap on the room while the show runs: a blow of the smith, or the end of the show. */
+    const nudge = (): void => {
+      if (forge && 'blow' in forge) forge.blow();
+      else forge?.skip();
+    };
     let skipper: HTMLButtonElement | null = null;
     const close = (): void => {
       // during the forging a dismissal only hurries it along; clear() (readyAt 0) still closes
@@ -628,7 +637,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       }
     }
     const cont = button({
-      kind: extras.length ? 'quiet' : 'go', label: reveal.kind === 'level' && extras.length ? 'Later' : 'Continue', testid: 'reveal-continue', onClick: close,
+      kind: extras.length ? 'quiet' : 'go', label: reveal.kind === 'level' && extras.length ? 'Later' : reveal.kind === 'evolve' ? 'Take it' : 'Continue', testid: 'reveal-continue', onClick: close,
     });
     cont.disabled = true;
     extras.forEach((b) => (b.disabled = true));
@@ -650,9 +659,9 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     };
     if (spec.forge) {
       node.classList.add('is-forge');
-      skipper = press('reveal-skip', 'Tap to skip', 'reveal-skip', () => forge?.skip());
+      skipper = press('reveal-skip', spec.forge.from ? 'Skip' : 'Tap to skip', 'reveal-skip', () => forge?.skip());
       node.appendChild(skipper);
-      node.addEventListener('pointerdown', () => forge?.skip());
+      node.addEventListener('pointerdown', nudge);
     } else {
       if (!scene) ui.sound.ui('celebrate');
       for (const [at, name] of scene?.sounds ?? []) {
@@ -684,11 +693,12 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     if (spec.forge) {
       const evolving = !!spec.forge.from;
       stops.push(setUp(spec.forge.visual));
-      forge = createForge({
+      if (evolving) stops.push(setUp(spec.forge.from!));
+      const show = {
         ...spec.forge,
         calm: reducedMotion(),
         locate,
-        cue(name) {
+        cue(name: 'build' | 'reveal' | 'strike') {
           // an evolution brings its own fanfare with the event (sound.ts)
           if (spec.forge!.step) {
             // the work first, then the fanfare
@@ -706,9 +716,10 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
           if (current?.node === node) current.readyAt = performance.now() + IGNORE_MS;
           arm();
         },
-      });
+      };
+      forge = spec.forge.from ? createEvolve({ ...show, from: spec.forge.from, accent: spec.color }) : createForge(show);
       // the title and the words are laid out, only unseen, so the hammer knows where to stand
-      stops.push(ui.art.add(bg, forge.paint, BACKDROP_DPR));
+      stops.push(ui.art.add(bg, forge.paint, evolving ? 2 : BACKDROP_DPR));
       return;
     }
 

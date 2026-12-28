@@ -218,6 +218,12 @@ export const isMilestone = (level: number): boolean => level > 0 && level % MILE
 export const nextMilestone = (level: number): number => (Math.floor(level / MILESTONE_EVERY) + 1) * MILESTONE_EVERY;
 export const upgradeCost = (kind: UpgradeKind, level: number): number =>
   kind === 'hammer' ? hammerCost(level) : kind === 'luck' ? luckCost(level) : chiselUpgradeCost(level);
+/** The price of Power from level `from` up to `level` in one go; `credit` as in legacyPowerCredit. */
+export function priceTo(level: number, from: number, credit = 0): number {
+  let sum = 0;
+  for (let l = from; l < level; l++) sum += hammerCost(l - credit);
+  return sum;
+}
 /**
  * Power's maximum rises with the artisan's rank: from `level` on, Power can be bought up to `cap`.
  * The last entry lifts the limit for good.
