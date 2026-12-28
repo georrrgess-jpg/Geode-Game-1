@@ -1387,7 +1387,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
   function show(): void {
     if (open) return;
     void preloadSprites('dig/', 'icon/coin', 'icon/gem', 'icon/key', 'chest/closed', 'chest/open', ...VEIN_CRYSTALS.map((c) => `crystal/${c}`));
-    void Promise.all(['fx', ...MOODS.map((m) => m.key)].map((k) => loadPack(`dig-${k}`))).then(() => board.refresh());
+    void Promise.all(['fx', 'vein', ...MOODS.map((m) => m.key)].map((k) => loadPack(`dig-${k}`))).then(() => board.refresh());
     open = true;
     // a run from before the game was closed: the record it still has to beat
     if (tally.best < 0) tally.best = engine.dig.view().save.bestFloor;

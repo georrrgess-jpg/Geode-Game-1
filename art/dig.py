@@ -601,7 +601,49 @@ FINDS = {  # name: (model, size, shown at)
     'peek-swings': (lambda: L.in_earth(L.flask, 1.0, 0.12, 5), 144, 44),
     'peek-chest': (lambda: L.in_earth(L.chest, 0.95, 0.12, 6), 144, 44),
 }
-COOL = ('peek-gem', 'peek-ore', 'ore', 'relic-feather')  # the warm shade dulls blue and green
+# The crystals of the shelf as they grow in a vein, by tint: the same stone and shape, but no stand and no star.
+VEINS = (('#FFC02E', '#FFF0A8'), ('#22D8C4', '#C8FFF0'), ('#FF3E7E', '#FF9CBC'), ('#3A92FF', '#8CCBFF'),
+         ('#2FCB5C', '#C4FFB8'), ('#FF7A26', '#FFBC70'))
+
+
+def vein_piece(tint, n):
+    """One crystal still in the rock, tilted, its foot in the soil. The two of a tint lean apart and differ in build."""
+    s = 1 if n else -1
+    color, light = VEINS[tint]
+    m = L.gemmat(color, light, glow=0.22)
+    rad = math.radians
+
+    def points(rows, mats=None, **kw):
+        for i, (x, y, z, length, width, lean) in enumerate(rows):
+            L.point_crystal((x * s, y, z), length, width, mats[i] if mats else m, lean=rad(lean * s), seed=tint * 20 + n * 9 + i, **kw)
+
+    before = L.names()
+    if tint == 0:  # a fan of thick points
+        points(((0, 0, -0.9, 2.0, 0.36, 4), (-0.3, -0.1, -0.8, 1.6, 0.3, -28), (0.36, -0.1, -0.8, 1.7, 0.32, 32),
+                (-0.5, -0.3, -0.8, 1.15, 0.24, -56), (0.12, -0.5, -0.9, 1.05, 0.26, 12))[:5 - n])
+    elif tint == 1:  # a row of broken columns, from sea green to violet
+        cols = [L.gemmat(c, w, glow=0.3) for c, w in (('#1FD8A4', '#C8FFE4'), ('#38D6EE', '#E0FFFF'), ('#6E9CFF', '#DCE8FF'), ('#A266FF', '#E8D0FF'))]
+        tall = (1.75, 2.1, 1.45, 1.75) if n else (1.3, 1.85, 2.1, 1.5)
+        points([(-0.66 + i * 0.44, -0.12 * (i % 2), -0.9, tall[i], 0.27, -9 + i * 6) for i in range(4)], cols, tip=0.2)
+    elif tint == 2:  # a bud between its blades
+        points(((0, -0.2, -0.95, 1.95, 0.46, 0),), tip=1.05)
+        points(((-0.3, 0, -0.85, 1.85, 0.2, -36), (0.32, 0, -0.85, 1.7, 0.2, 38), (-0.4, -0.3, -0.8, 1.1, 0.17, -64),
+                (0.42, -0.3, -0.8, 1.15, 0.17, 66))[:4 - n], tip=1.0)
+    elif tint == 3:  # double points, the big one half buried
+        points(((0.05, -0.1, -1.1, 2.35, 0.62, 8),), sides=4, tip=1.1, double=True)
+        points(((-0.62, -0.3, -0.95, 1.2, 0.3, -24), (0.72, -0.3, -0.95, 0.95 + n * 0.3, 0.26, 34)), sides=4, tip=0.5, double=True)
+    elif tint == 4:  # a spire and its towers
+        points(((0, 0, -0.95, 2.3, 0.3, 0), (-0.42, -0.1, -0.9, 1.5 + n * 0.3, 0.24, -7), (0.42, -0.1, -0.9, 1.7 - n * 0.4, 0.25, 8),
+                (-0.76, -0.2, -0.85, 0.95, 0.2, -16), (0.2, -0.46, -0.9, 1.0, 0.2, 4), (0.78, -0.2, -0.85, 0.8 + n * 0.3, 0.2, 18)))
+    else:  # one broad cut stone, wide at the foot
+        L.cut([(-0.98, -0.72), (0, -1.0), (0.98, -0.72), (0.16, 1.14), (-0.16, 1.14)], 0.62, m, y=-0.1, table=0.42, seed=7 + n)
+        points(((0.78, -0.5, -0.9, 0.95, 0.22, 34),) + (((-0.74, -0.5, -0.9, 0.7, 0.18, -30),) if n else ()))
+    L.grouped(before, rad((9, 7, 8, 12, 8, 13)[tint] * s))
+
+
+FINDS.update({'vein_%d%d' % (t, n): (lambda t=t, n=n: L.in_earth(lambda: vein_piece(t, n), 1.0, 0.1, 11 + t * 2 + n), 160, 56)
+              for t in range(6) for n in range(2)})
+COOL = (*('vein_%d%d' % (t, n) for t in (1, 3, 4) for n in range(2)), 'peek-gem', 'peek-ore', 'ore', 'relic-feather')  # the warm shade dulls blue and green
 
 
 def finds(*args):
