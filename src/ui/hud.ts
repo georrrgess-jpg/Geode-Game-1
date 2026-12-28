@@ -802,9 +802,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   /** Eggs laid in one breath: what an old save had earned before there were any. One line for all of them, right after the start. */
   let eggsLaid = 0;
   function welcomeBack(): void {
-    if (eggsLaid > 1 && sessionAge < 10) {
+    if (eggsLaid > 0 && sessionAge < 10) {
       greeting = WELCOME_SECONDS;
-      toast('eggs', `<span class="toast-ico">${buddyIcon()}</span>`, 'Welcome back!', `Your old feats laid ${eggsLaid} eggs`, {
+      toast('eggs', `<span class="toast-ico">${buddyIcon()}</span>`, 'Welcome back!', `${eggsLaid === 1 ? 'An egg waits' : `${eggsLaid} eggs wait`} in the nest`, {
         // it may have to wait for the title or another line
         shown: () => { greeting = WELCOME_SECONDS; },
       }, WELCOME_SECONDS);

@@ -68,6 +68,15 @@ const materialOf = (l: Look): Material => (l.golden ? GOLD : MATERIALS[getTier(l
 
 const previewSeed = (tier: number): number => tier * 7919 + 17;
 
+const isWarm = (l: Look): boolean => l.warmth !== 0 && l.rarity === 'COMMON' && !l.golden;
+/** The stone's picture at the size it is drawn at, in its own shade. Once the stage's light lies on a copy, nobody asks for it. */
+function stillOf(img: HTMLImageElement, l: Look, side: number): HTMLImageElement | HTMLCanvasElement {
+  const sized = side <= img.naturalWidth * 1.25 ? scaledCopy(img, side, side) : img;
+  return isWarm(l) ? warmthOf(sized, l.warmth as -1 | 1) : sized;
+}
+const litKey = (img: HTMLImageElement, l: Look, side: number): string =>
+  `${l.tier}|${shellName(l.tier, l.rarity, l.golden)}|${side <= img.naturalWidth * 1.25 ? Math.round(side) : 0}|${isWarm(l) ? l.warmth : 0}`;
+
 // ---------- The rendered shell ----------
 /** The stone itself, around the current origin. A plain shaded stand-in until it has loaded. */
 function paintShell(ctx: Ctx, l: Look, r: number, on: GeodeDrawOptions | null = null): void {
@@ -80,13 +89,12 @@ function paintShell(ctx: Ctx, l: Look, r: number, on: GeodeDrawOptions | null = 
   if (img) {
     // resampled once to the size it is drawn at: at rest it is then copied pixel for pixel
     const side = BOX_W * r * dprOf(ctx);
-    const sized = side <= img.naturalWidth * 1.25 ? scaledCopy(img, side, side) : img;
-    const still = l.warmth && l.rarity === 'COMMON' && !l.golden ? warmthOf(sized, l.warmth) : sized;
+    const still = (): HTMLImageElement | HTMLCanvasElement => stillOf(img, l, side);
     // on the stage the stone takes the light of the lamp and of its place
     const lit = on?.look
-      ? litShell(still, l.tier, on.look.mirror, on.splitAge === null && on.spawnAge > SPAWN_TIME + 0.3 && (on.hitAge ?? 9) > 0.5, on.time)
+      ? litShell(litKey(img, l, side), still, l.tier, on.look.mirror, on.splitAge === null && on.spawnAge > SPAWN_TIME + 0.3 && (on.hitAge ?? 9) > 0.5, on.time)
       : null;
-    if (!lit || lit.mix < 1) drawTrimmed(ctx, still, -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
+    if (!lit || lit.mix < 1) drawTrimmed(ctx, still(), -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
     if (lit) {
       const before = ctx.globalAlpha;
       ctx.globalAlpha = before * lit.mix;
@@ -121,15 +129,14 @@ function paintShellPart(ctx: Ctx, o: GeodeDrawOptions, l: Look, box: Piece['box'
     return;
   }
   const side = BOX_W * o.r * dprOf(ctx);
-  const sized = side <= img.naturalWidth * 1.25 ? scaledCopy(img, side, side) : img;
-  const still = l.warmth && l.rarity === 'COMMON' && !l.golden ? warmthOf(sized, l.warmth) : sized;
-  const lit = o.look ? litShell(still, l.tier, o.look.mirror, false, o.time)?.img : null;
+  const still = (): HTMLImageElement | HTMLCanvasElement => stillOf(img, l, side);
+  const lit = o.look ? litShell(litKey(img, l, side), still, l.tier, o.look.mirror, false, o.time)?.img : null;
   const [x0, y0, x1, y1] = box;
   const part = (pic: HTMLImageElement | HTMLCanvasElement): void => {
     const px = ((pic as HTMLImageElement).naturalWidth || pic.width) / BOX_W;
     ctx.drawImage(pic, (x0 + BOX_X) * px, (y0 + BOX_TOP) * px, (x1 - x0) * px, (y1 - y0) * px, x0, y0, x1 - x0, y1 - y0);
   };
-  part(lit ?? still);
+  part(lit ?? still());
 }
 
 /** A Mega-Geode is the one held by straps; an armoured rock also takes two hits but is not one. */
@@ -736,7 +743,7 @@ function scars(ctx: Ctx, o: GeodeDrawOptions, l: Look): boolean {
     seen = true;
     ctx.save();
     if (i === Math.min(3, o.hitsDone)) ctx.globalAlpha *= clamp((o.hitAge ?? 1) / 0.05);
-    blit(ctx, img, o.r);
+    drawTrimmed(ctx, img, -BOX_X * o.r, -BOX_TOP * o.r, BOX_W * o.r, BOX_W * o.r);
     ctx.restore();
   }
   return seen;

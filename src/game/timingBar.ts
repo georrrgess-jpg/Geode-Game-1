@@ -1,15 +1,11 @@
 /**
- * The sweep meter and the re-cut dial. Owned by the STAGE agent.
+ * The sweep meter. Owned by the STAGE agent.
  * An instrument in brass and peacock enamel: lit amber, green and gold inlays in a deep channel, and a
  * ruby pointer with a soft trail. Its pictures are painted once (see render/meterArt.ts), so a frame is
  * a few sprite blits.
  */
 import { glowSprite } from '../render/fxSprites';
-import {
-  ARROW_H, ARROW_W, bezelOf, capsule, EDGE, HALO_PAD, makeSprite, NEEDLE_FOOT, NEEDLE_TOP, NEEDLE_W,
-  PAD, paintArrow, paintBand, paintBandLit, paintEmber, paintGlass, paintHalo, paintHousing, paintNeedle, paintPulse, 
-  paintStar, paintTag, paintTrail, paintWindow, PROUD, PULSE_H, PULSE_W, STAR, TAG_H, TAG_W, TRACK, TRAIL_H, TRAIL_W, WINDOW_PAD,
-} from '../render/meterArt';
+import { ARROW_H, ARROW_W, bezelOf, capsule, EDGE, HALO_PAD, makeSprite, NEEDLE_FOOT, NEEDLE_TOP, NEEDLE_W, PAD, paintArrow, paintBand, paintBandLit, paintEmber, paintGlass, paintHalo, paintHousing, paintNeedle, paintPulse, paintStar, paintTag, paintTrail, paintWindow, PROUD, PULSE_H, PULSE_W, STAR, TAG_H, TAG_W, TRAIL_H, TRAIL_W, WINDOW_PAD } from '../render/meterArt';
 import type { HitGrade, RenderView, Zones } from '../shared/types';
 import { gradeForNeedle } from './balance';
 import { PATTERN_PAY, patternPay } from './pattern';
@@ -683,17 +679,3 @@ function drawTag(ctx: Ctx, rect: Rect, view: RenderView, pay: number, struck: nu
 function glint(ctx: Ctx, x: number, y: number, r: number): void {
   if (r > 0.3) ctx.drawImage(star(), x - r, y - r, r * 2, r * 2);
 }
-
-// ------------------------------------------------------------------ dial
-
-/** One line only, for short screens where two would run under the dock. */
-const CAPTION_SHORT = 30;
-
-
-
-/** Short screens draw the ring a little tighter so the caption fits under it and the marker's jewel over it. */
-export const dialRadius = (dial: { y: number; r: number }, floor: number, ceiling: number): number => Math.round(Math.min(
-  Math.max(dial.r * 0.86, Math.min(dial.r, floor - dial.y - TRACK - CAPTION_SHORT - 14)),
-  dial.y - ceiling - TRACK - 16,
-));
-
