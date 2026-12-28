@@ -57,6 +57,18 @@ describe('the goal bar', () => {
     for (let i = 0; i < 500; i++) expect(bar.pick([{ ...titan, stays: true }, goal], 0.1)!.id).toBe(titan.id);
   });
 
+  it('takes a line away that has been up long enough, but none that stays', () => {
+    const bar = createBarPicker();
+    const titan = { id: 'titan-2-1', rank: RANK.place + 5 };
+    expect(bar.pick([titan, goal], 0.1)!.id).toBe(titan.id);
+    bar.enough();
+    expect(bar.pick([titan, goal], 0)!.id).toBe('goal');
+    const egg = { id: 'egg-1', rank: RANK.egg };
+    expect(bar.pick([egg, goal], 0.1)!.id).toBe('egg-1');
+    bar.enough();
+    expect(bar.pick([egg, goal], 0.1)!.id).toBe('egg-1');
+  });
+
   it('gives the goal its time between two pieces of news', () => {
     const bar = createBarPicker();
     const all = [{ id: 'titan-2-1', rank: RANK.place + 5 }, { id: 'level-9', rank: RANK.prize }, goal];
@@ -92,6 +104,15 @@ describe('the goal on the bar', () => {
       s.totalCracks += 1;
       expect(at()).toBe(second); // and it does not jump back
     }
+  });
+
+  it('stays with the second place once Power is dear, also after a level lifts its limit', () => {
+    const at = (over: Partial<SaveState>) => goalNow(setup({ tips: [NEW_GAME, SHOW_ALL, FIRST_DONE], tutorial: 999, coins: 35_000, ...over }).engine).first;
+    expect(at({ artisanLevel: 4, hammerLevel: 15 })).toMatchObject({ id: 'place', have: 35_000 });
+    expect(at({ artisanLevel: 5, hammerLevel: 15 })).toMatchObject({ id: 'place', have: 35_000 });
+    expect(at({ artisanLevel: 5, hammerLevel: 20 })).toMatchObject({ id: 'place' });
+    expect(at({ artisanLevel: 3, hammerLevel: 8 })).toBeNull();
+    expect(at({ artisanLevel: 5, hammerLevel: 15, unlockedTier: 2 })).toBeNull();
   });
 
   it('never is an upgrade that is dear next to the second place', () => {

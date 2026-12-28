@@ -7,7 +7,7 @@ import { isReady, nestEgg } from '../buddy/eggs';
 import { getTier } from '../data/catalog';
 import { SHELF_BONUS, TUTORIAL_DONE, xpForLevel } from '../game/balance';
 import { onBoard } from '../game/firstGoals';
-import { askRest, createBarPicker, forgetAsks, fullRow, RANK, visit, type Asks, type Candidate } from './ask';
+import { askRest, BORROW, createBarPicker, forgetAsks, fullRow, RANK, visit, type Asks, type Candidate } from './ask';
 import { formatNum } from '../shared/theme';
 import type { GoalView, Reward } from '../shared/types';
 import { animate, button, el, pop, setClass, setText, type UiContext } from './dom';
@@ -268,7 +268,8 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     }
     // (a new game hears of levels at the third)
     const level = onBoard(s, 'levels') ? engine.levelRoad().claimable[0] : undefined;
-    if (level !== undefined) {
+    // (nobody reads it in Gold Fever: it is told when that is over)
+    if (level !== undefined && !engine.view().feverActive) {
       const make = (): State => plain('level', trophyIcon, 'Level reward', `Claim your level ${level} prize`, 'Claim');
       // told once when it is reached; after that the badge keeps it
       out.push({ id: `level-${level}`, rank: RANK.prize, make }, { id: 'level', rank: RANK.level, make });
@@ -309,16 +310,26 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   let shown = '';
   let lookAt = 0;
   let lookedAt = 0;
+  let inShow = false;
+  let cameAt = 0; // when the line on the bar came
   let rest: Omit<Asks, 'bar'> = { stage: null, dock: null, dockCount: '', vault: false };
 
   const update = (hidden = false): void => {
     const clock = performance.now();
+    const { swing, split, recut, recutOffer } = engine.view();
+    const show = !!(swing || split || recut || recutOffer);
+    if (inShow && !show) {
+      lookAt = 0; // a quick player leaves it only a moment between two rocks
+      if (!hidden && clock - cameAt >= BORROW * 1000) picker.enough();
+    }
+    inShow = show;
     if (clock < lookAt) return;
     lookAt = clock + LOOK_EVERY_MS;
-    // a find has the eye to itself: whatever is new here waits for the next rock (an announcement still goes when its time is up)
-    const { split, recut, recutOffer } = engine.view();
-    if ((split || recut || recutOffer) && !news && !touched && !now?.entry && cache && engine.state().tutorial >= TUTORIAL_DONE) {
+    // from the strike to the end of the show the eye is on the rock: the line stays, its seconds stand still, and
+    // whatever is new waits for the next rock, a finished goal too
+    if (show && !touched && cache && engine.state().tutorial >= TUTORIAL_DONE) {
       lookedAt = clock;
+      if (turnAt && !cache.startsWith('paid|')) turnAt = clock + HOLD_MS; // told, but nobody has seen it yet
       return;
     }
     touched = false;
@@ -353,6 +364,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     // something new to do: make it noticed
     const topic = st.entry?.id ?? st.kind;
     if (shown && shown !== topic && (st.act || st.entry)) pop(node, 1.02, 420);
+    if (shown !== topic) cameAt = clock;
     shown = topic;
   };
 

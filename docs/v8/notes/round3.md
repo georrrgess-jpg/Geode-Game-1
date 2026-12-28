@@ -527,7 +527,7 @@ Brings me back: the Titans. Each of the four has its own trick, a clear picture 
 - Most saves were built by hand, so odd mixes (for example no crystals found) are mine and not reported.
 
 ## Second look, 09:20 to 09:35 UTC, commit `2ee481d`
-Five of the six went through their own findings again; the sixth (the person's list) had nothing left that was not decided. "Gone" means they
+Five of the six went through their own findings again; the sixth, who had held the game against the person's list, was not asked a second time. "Gone" means they
 looked for it and it was not there any more.
 
 | Critic | Gone | Better | Still as it was | New, and what became of it |

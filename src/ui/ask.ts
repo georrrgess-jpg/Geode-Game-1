@@ -31,6 +31,8 @@ const stays = (c: Candidate): boolean => !!c.stays || STAYS.has(c.rank);
 
 export interface BarPicker {
   pick<T extends Candidate>(all: readonly T[], seconds: number): T | null;
+  /** What borrows the bar now has been up long enough, breaks and all: it goes at the next look. */
+  enough(): void;
   reset(): void;
 }
 
@@ -58,6 +60,9 @@ export function createBarPicker(): BarPicker {
       if (last !== null && last !== before) rested = 0;
       else if (best?.rank === RANK.goal) rested += seconds;
       return best;
+    },
+    enough() {
+      if (last !== null) spent.set(last, BORROW);
     },
     reset() {
       spent.clear();
