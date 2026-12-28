@@ -11,6 +11,8 @@ import { chestIcon, cloverIcon, crystalsIcon, geodeIcon, goalsIcon, hammerIcon, 
 const GOAL_LEAD = 0.4;
 /** A goal that has not moved for so many rocks lets the next one have the bar. */
 const STUCK_ROCKS = 20;
+/** Until the second place is bought nothing asks for an upgrade that costs more than this share of its price: it would pull against the aim. */
+const ASK_SHARE = 0.08;
 /** The goal every new player starts with, and the one the lesson ends on. */
 const LESSON_GOAL = 0;
 
@@ -74,15 +76,28 @@ function powerFirst(engine: Engine, first: FirstGoal | null): Aim | null {
   if (!s.tips.includes(NEW_GAME) || s.unlockedTier > 1) return first;
   if (first?.id === 'pip' || first?.id === 'level' || (first?.id === 'chest' && engine.chest().ready > 0)) return first;
   const { cap, nextCapLevel } = engine.upgradeLimit('hammer');
-  if (nextCapLevel === null || s.hammerLevel < cap) return first;
-  const cost = engine.costs().nextTier;
+  const { nextTier: cost, hammer, luck } = engine.costs();
   if (cost === null) return first;
+  const dear = (first?.id === 'power' && hammer > cost * ASK_SHARE) || (first?.id === 'fortune' && luck > cost * ASK_SHARE);
+  if (!dear && (nextCapLevel === null || s.hammerLevel < cap)) return first;
   return { id: 'place', title: `Save for ${getTier(s.unlockedTier + 1).place}`, have: Math.min(cost, Math.floor(s.coins)), need: cost };
+}
+
+/** Whether a goal may be asked for now: "Buy 5 upgrades" not while all of them are dear and the second place is still to come. */
+function fits(engine: Engine, g: GoalView): boolean {
+  const { nextTier, hammer, luck, chisel } = engine.costs();
+  if (g.done || g.def.type !== 'upgrade' || engine.state().unlockedTier > 1 || nextTier === null) return true;
+  const open = [['hammer', hammer], ['luck', luck], ['chisel', chisel]] as const;
+  const s = engine.state();
+  const level = { hammer: s.hammerLevel, luck: s.luckLevel, chisel: s.chiselLevel };
+  return open.some(([kind, price]) => price <= nextTier * ASK_SHARE && level[kind] < engine.upgradeLimit(kind).cap);
 }
 
 export function goalNow(engine: Engine): GoalNow {
   const s = engine.state();
-  const goals = engine.goals();
+  const all = engine.goals();
+  const fitting = all.filter((g) => fits(engine, g));
+  const goals = fitting.length ? fitting : all;
   if (s.tutorial < TUTORIAL_DONE) {
     // the lesson ends on this goal, so nothing takes its place until it is claimed
     const lesson = goals.find((g) => s.goals[g.slot]?.index === LESSON_GOAL) ?? goals.find((g) => g.done);

@@ -1,6 +1,7 @@
 /** What the game asks for: one thing on the goal bar, one badge on the stage, one dot in the dock. */
 import { describe, expect, it } from 'vitest';
 import { getTier } from '../src/data/catalog';
+import { goalFor } from '../src/data/rewards';
 import { FIRST_DONE, firstGoal, LADDER, NEW_GAME, onBoard, SHOW_ALL } from '../src/game/firstGoals';
 import { askRest, BORROW, createBarPicker, dockOffers, forgetAsks, fullRow, GOAL_REST, QUIET_SECONDS, RANK, stageBadge, visit } from '../src/ui/ask';
 import { goalNow } from '../src/ui/goalNow';
@@ -91,6 +92,16 @@ describe('the goal on the bar', () => {
       s.totalCracks += 1;
       expect(at()).toBe(second); // and it does not jump back
     }
+  });
+
+  it('never is an upgrade that is dear next to the second place', () => {
+    const at = (levels: Partial<SaveState>, tips: string[]) => goalNow(setup({ tips: [NEW_GAME, SHOW_ALL, ...tips], artisanLevel: 5, tutorial: 999, ...levels }).engine);
+    expect(at({ luckLevel: 1 }, ['v8-now-fortune-1']).first!.id).toBe('fortune');
+    expect(at({ luckLevel: 9 }, ['v8-now-fortune-9']).first!.id).toBe('place');
+    const upgrades = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find((i) => goalFor(i, 1).type === 'upgrade')!;
+    const goals = [upgrades, 900, 901].map((index) => ({ index, tier: 1, progress: 0 }));
+    expect(at({ goals }, [FIRST_DONE]).goal!.slot).toBe(0);
+    expect(at({ goals, hammerLevel: 20, luckLevel: 12, chiselLevel: 8 }, [FIRST_DONE]).goal!.slot).not.toBe(0);
   });
 
   it('is the next place while Power waits for a level, in a new game', () => {
