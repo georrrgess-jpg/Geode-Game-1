@@ -69,10 +69,12 @@ export default {
     const flies = (front: boolean): void => {
       if (p.ghost) return;
       for (let i = 0; i < 9; i++) {
-        const o = orbit(run, i % 2 ? 0.34 : -0.3, (66 + (i % 3) * 6) * (0.8 + 0.2 * p.spread), 0.34, (i % 2 ? 0.8 : -0.62) + i * 0.02, i * 2.1);
+        // every second one runs along the white-gold ring that art/skins3.py lays round the crown
+        const rides = i % 2 === 1;
+        const o = rides ? orbit(run, 0.23, 58.5, 0.31, 0.52, i * 1.57) : orbit(run, -0.3, (66 + (i % 3) * 6) * (0.8 + 0.2 * p.spread), 0.34, -0.62 + i * 0.02, i * 2.1);
         if (o.depth > 0 !== front) continue;
         const wink = 0.62 + 0.38 * Math.sin(run * 3.2 + i * 1.7);
-        mote(c, o.x, o.y - 18 + Math.sin(run * 2 + i) * 4, 2.1 + 0.7 * o.depth, i % 3 ? '#ffe86a' : lit.glow, wink);
+        mote(c, o.x, o.y - (rides ? 34 : 18 - Math.sin(run * 2 + i) * 4), 2.1 + 0.7 * o.depth, i % 3 ? '#ffe86a' : lit.glow, wink);
       }
     };
     flies(false);
@@ -110,7 +112,7 @@ export default {
       c.globalAlpha = base;
     }
     drift(p, 12, 0, -104, 118, 64, 20, 0.2, lit.glow, 1.5, 75);
-    glints(p, [[-40, -112], [28, -138], [46, -98], [-12, -144], [-4, -92], [0, 8]], 8, '#fffbd0');
+    glints(p, [[-52, -86], [2, -116], [40, -108], [-10, -134], [48, -96], [0, 8]], 8, '#fffbd0');
   },
   impact(c, _seed, age, u) {
     const s = SEASONS[seasonOf(mood.streak)]!;

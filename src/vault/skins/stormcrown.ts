@@ -16,7 +16,7 @@ const LOW = 0.7;
 const TALL = 0.84;
 /** Where a bolt ends, from its foot. */
 const TIP = [1.5, -66] as const;
-/** Stones on the belt: a sapphire, a diamond, a sapphire. */
+/** Stones on the belt: a topaz, a diamond, a topaz. */
 const STONES = 24;
 
 const STARS = [
@@ -37,7 +37,7 @@ function constellation(c: Ctx, age: number, wide: number): void {
   const fade = clamp((SKY - age) / 0.45, 0, 1);
   const base = c.globalAlpha;
   c.globalAlpha = base * fade * 0.35;
-  c.strokeStyle = '#7cc4ff';
+  c.strokeStyle = '#ffd84a';
   c.lineWidth = 0.6;
   c.lineJoin = 'round';
   c.beginPath();
@@ -50,7 +50,7 @@ function constellation(c: Ctx, age: number, wide: number): void {
     const r = (great(i) ? 3.1 : 1.8) * (1 + 0.9 * (1 - born)) * (1 + 0.12 * Math.sin(age * 22 + i * 2));
     const x = starX(i, wide);
     const y = starY(i);
-    soft(c, x, y, r * 4.2, '#3c9cff', fade * born * 0.75);
+    soft(c, x, y, r * 4.2, '#ffb800', fade * born * 0.75);
     soft(c, x, y, r * 1.5, '#ffffff', fade * born);
     if (great(i)) glint(c, x, y, r * 2.5, fade * born);
   }
@@ -60,7 +60,7 @@ function constellation(c: Ctx, age: number, wide: number): void {
 function glint(c: Ctx, x: number, y: number, r: number, alpha: number): void {
   const base = c.globalAlpha;
   c.globalAlpha = base * alpha * 0.8;
-  c.fillStyle = '#d8f2ff';
+  c.fillStyle = '#fff6cc';
   c.beginPath();
   c.ellipse(x, y, r, 0.38, 0, 0, TAU);
   c.ellipse(x, y, 0.38, r * 1.25, 0, 0, TAU);
@@ -97,7 +97,7 @@ function strike(c: Ctx, ax: number, ay: number, bx: number, by: number, seed: nu
   const len = Math.hypot(bx - ax, by - ay) || 1;
   const reach = len * 0.15;
   for (let pass = 0; pass < 3; pass++) {
-    const color = pass === 2 ? '#ffffff' : '#3c9cff';
+    const color = pass === 2 ? '#ffffff' : '#ffb800';
     const w = u * (pass === 0 ? 13 : pass === 1 ? 6 : 2.6);
     c.globalAlpha = base * k * (pass === 0 ? 0.22 : pass === 1 ? 0.7 : 1);
     sliver(c, ax, ay, bx, by, reach, seed, BENDS, w, color);
@@ -113,12 +113,12 @@ function strike(c: Ctx, ax: number, ay: number, bx: number, by: number, seed: nu
   }
   c.globalAlpha = base;
   // the splash: a pool of light on the bench and sparks that jump from it
-  soft(c, bx, by, u * 30, '#3c9cff', k * 0.75);
+  soft(c, bx, by, u * 30, '#ffb800', k * 0.75);
   soft(c, bx, by, u * 9, '#ffffff', k);
   for (let i = 0; i < 4; i++) {
     const a = -Math.PI * (0.16 + 0.68 * ((i + hash(seed + i)) / 4));
     const d = u * (12 + 30 * (1 - k));
-    soft(c, bx + Math.cos(a) * d * 1.4, by + Math.sin(a) * d, u * 4.5 * k, '#bfe8ff', k);
+    soft(c, bx + Math.cos(a) * d * 1.4, by + Math.sin(a) * d, u * 4.5 * k, '#fff0a0', k);
   }
 }
 
@@ -153,7 +153,7 @@ export default {
   motes: 'star',
   half: 78,
   constellation: STARS,
-  trail: TRAIL(['#0b2a5c', '#1e6ce0', '#7fe6ff', '#f4fcff'], 'bolt', 34, 1.5, 0.34, 0.34),
+  trail: TRAIL(['#2a2e36', '#f0a800', '#ffe63c', '#fffbe0'], 'bolt', 34, 1.5, 0.34, 0.34),
   draw(p) {
     const c = p.ctx;
     const since = sinceBlow(p);
@@ -164,10 +164,10 @@ export default {
     const rx = RX * (0.86 + 0.14 * p.spread);
     const lean = (a: number): number => Math.cos(a) * FAN * (Math.cos(a) > 0 ? 0.35 + 0.65 * p.spread : 1);
     if (!p.ghost) {
-      // a pocket of midnight, so glass and lightning keep their light on a warm bench
-      soft(c, 0, -96, 104, '#081a4c', 0.72);
+      // a pocket of dark cloud, so glass and lightning keep their light on a warm bench
+      soft(c, 0, -96, 104, '#14171d', 0.72);
       additive(c, () => {
-        soft(c, 0, -130, 78, '#2c8cff', 0.36 + 0.05 * Math.sin(run * 2.1));
+        soft(c, 0, -130, 78, '#ffb400', 0.5 + 0.05 * Math.sin(run * 2.1));
       });
       // a Perfect writes its constellation in the sky behind the hammer
       if (since < SKY && fine) additive(c, () => constellation(c, since, 0.76 + 0.24 * p.spread));
@@ -183,9 +183,9 @@ export default {
           const u = beat % 1;
           if (u > 0.4) continue;
           const x = (hash(Math.floor(beat) * 3.1 + i) - 0.5) * 46;
-          soft(c, x, -82, 17, '#8ad8ff', Math.sin((u / 0.4) * Math.PI) * 0.6);
+          soft(c, x, -82, 17, '#ffd84a', Math.sin((u / 0.4) * Math.PI) * 0.6);
         }
-        if (since < 0.5) soft(c, 0, -82, 34, '#a8e8ff', (1 - since / 0.5) * 0.6);
+        if (since < 0.5) soft(c, 0, -82, 34, '#ffe88a', (1 - since / 0.5) * 0.6);
       });
     }
     // the crown floats clear, turns slowly, and spins once round at a Perfect
@@ -233,9 +233,9 @@ export default {
         };
         const [ax, ay] = tipOf(i);
         const [bx, by] = tipOf(i + 1);
-        bolt(c, ax, ay, bx, by, Math.floor(run * 12), 0.9, '#4cc4ff', k * 0.9);
-        soft(c, ax, ay, 8, '#8ae0ff', k * 0.8);
-        soft(c, bx, by, 8, '#8ae0ff', k * 0.8);
+        bolt(c, ax, ay, bx, by, Math.floor(run * 12), 0.9, '#ffd21e', k * 0.9);
+        soft(c, ax, ay, 8, '#ffe55c', k * 0.8);
+        soft(c, bx, by, 8, '#ffe55c', k * 0.8);
       });
     }
     c.restore();
@@ -243,10 +243,10 @@ export default {
     weather(p, run, wide, true);
   },
   impact(c, seed, age, u) {
-    flash(c, age, u, '#7fd8ff');
-    shock(c, age, u, 0.6, 30, 260, 7, '#4cb8ff', 0.4);
-    shock(c, age - 0.12, u, 0.6, 20, 210, 5, '#dff6ff', 0.4);
-    puffs(c, age, 0.75, u, 5, '#3c62b4', 130, seed + 81);
+    flash(c, age, u, '#ffe27a');
+    shock(c, age, u, 0.6, 30, 260, 7, '#ffc81e', 0.4);
+    shock(c, age - 0.12, u, 0.6, 20, 210, 5, '#fff8d8', 0.4);
+    puffs(c, age, 0.75, u, 5, '#4a525e', 130, seed + 81);
     if (age < 0.42) {
       // three bolts answer from the sky, one after the other: beside the rock and behind it, not through it
       additive(c, () => {

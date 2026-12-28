@@ -1,12 +1,14 @@
 /**
  * A skin already owned: the new one comes down and melts into the old one on the plinth, and the bar to
  * the next star fills. The stone opens in the light of its rarity, so a rare copy still feels rare.
- * Epic and Legendary bring a short form of their own scene instead (see `shortSeconds`).
+ * Epic and Legendary bring a short form of their own scene instead (see `shortSeconds`); Celestial and Primordial
+ * have theirs in _copyGreat.ts.
  */
 import { silhouette } from '../cosmos';
 import { createFx } from '../fx';
 import { SKIN_RARITIES, type SkinRarity } from '../types';
 import { seg, smooth, starBar, type CopyStage } from './_props';
+import { celestialCopy, primordialCopy } from './_copyGreat';
 import { CUE, SEAM } from './roll';
 import type { VaultScene } from './types';
 
@@ -112,7 +114,7 @@ const make = (rarity: SkinRarity): VaultScene => {
   };
 };
 
-const made = new Map<SkinRarity, VaultScene>();
+const made = new Map<SkinRarity, VaultScene>([['CELESTIAL', celestialCopy], ['PRIMORDIAL', primordialCopy]]);
 export function copyScene(rarity: SkinRarity): VaultScene {
   let scene = made.get(rarity);
   if (!scene) made.set(rarity, (scene = make(rarity)));

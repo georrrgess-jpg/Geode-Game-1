@@ -959,49 +959,26 @@ def arena(name, k):
         R.layer('meteor', 'front', k, budget=44_000)
 
 
-# ---------------------------------------------------------------- the trophy: a bust of bronze on a stone
+# ---------------------------------------------------------------- the trophy: his head in his own night blue, 192 px
 
-def trophy(size=192):
-    """His head in bronze, only the eyes and the points still ice and amber."""
-    R.begin(bounce='#6B3A1E', key=1.0, rim=0.5)
+def trophy(draft=False):
+    """The pup as he is in the fight, on the stand all eight share."""
+    from titan_magma import seat
+    R.begin(bounce='#0E3A4A', key=1.2, rim=0.75)
     m = stuff()
     _skins.clear()
-    bronze = dict(rough=0.3, coat=0.4, metal=0.85, mottle=0.5, scale=1.4, worn=0.9)
-    m['head'] = m['ear'] = m['iron'] = B.cut('bronze', '#9A5E2A', '#F2C080', '#4A2610', **bronze)
-    m['pale'] = m['muzzle'] = m['face'] = B.cut('bronze-pale', '#C98E4C', '#FFE0AC', '#7A4A20', **bronze)
-    m['crust'] = B.cut('bronze-dark', '#5C341A', '#C88A4A', '#2C160A', **bronze)
-    m['rim'] = B.cut('bronze-rim', '#E0A24E', '#FFE6B0', '#8E5A22', **bronze)
-    keep = set(bpy.context.scene.objects)
+    before = set(bpy.context.scene.objects)
     head(m)
     pupils(m)
     lids(m, 'open')
     mouth(m, 'shut')
     tongue(m)
-    ear(m, -1)
-    ear(m, 1)
     for s in (-1, 1):
+        ear(m, s)
         plate(m, BROW, s, 'head', 0.6)
-    T._glows.clear()
-    grey = B.cut('plinth', '#8D8478', '#DCD2C2', '#575046', rough=0.55, coat=0.15, mottle=0.5, scale=1.6, worn=0.6)
-    turned((0, 17, 0), [(25, 0), (26, 1.4), (26, 7), (24.6, 8.4), (20.6, 9.4), (19.4, 12), (19, 19), (20.4, 21), (20.4, 23.4), (19, 24.4), (0.01, 24.6)], grey, (0, 1, 0.0), seg=72)
-    ring((0, 27.2, 0), 21.4, 1.1, m['rim'], (0, 1, 0.0))
-    twinkle(0, 22, 27.2, 3.2, m['rim'])
-    objs = [o for o in bpy.context.scene.objects if o not in keep]
-    R.PARTS['trophy'] = dict(name='trophy', joint=(0, 0), parent=None, z=0, cell=None, objs=objs, soft=False, line=0, glows=[])
-    img, _ = R.shoot('trophy', 0.6, 40)
-    img = img.crop(img.getbbox())
-    # margins: 5.5 % on every side and 8 % below; the ink line as on the other trophies
-    k = min(size * 0.88 / img.width, size * 0.855 / img.height)
-    img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
-    out = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    out.paste(img, ((size - img.width) // 2, round(size * 0.92) - img.height))
-    from PIL import ImageFilter
-    ink = Image.new('RGBA', out.size, (*rig.INK, 0))
-    ink.putalpha(out.getchannel('A').filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.7)))
-    ink.alpha_composite(out)
-    path = os.path.join(R.SHEETS, 'trophy-8.webp')
-    ink.save(path, 'WEBP', quality=88, method=6)
-    print(path, os.path.getsize(path), ink.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox())
+    turned((0, 36, -2), [(18, 0), (18, 3), (15, 7), (14, 14), (0.01, 14)], m['crust'], (0, 1, 0))
+    ring((0, 39.4, -2), 17.4, 1.3, m['rim'], (0, 1, 0))
+    seat(8, [o for o in bpy.context.scene.objects if o not in before], (0.03, 0.04, 0.97, 0.785), 188, 124, draft)
 
 
 def cold_crack(img, seed, u=1.0, crack=R.crack, **kw):
@@ -1017,6 +994,6 @@ if __name__ == '__main__':
         arena(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0)
         sys.exit()
     if sys.argv[1:2] == ['trophy']:
-        trophy()
+        trophy('draft' in sys.argv)
         sys.exit()
     R.main('meteor', build, SLOTS, CRACKS, SAME)

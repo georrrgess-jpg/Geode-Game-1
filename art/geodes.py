@@ -641,7 +641,7 @@ CRACK = {
     # down the joint of two shards and on along the edges of a third; almost white, with a dark lip
     5: {'line': zigzag([(-0.26, 1.1), (-0.21, 0.42), (0.10, 0.24), (0.32, 0.02), (0.20, -0.30), (0.30, -0.9)]),
         'wide': [(-0.85, 0.0), (-0.3, 0.05), (0.2, 0.08), (0.9, 0.09)], 'gape': 0.045, 'foot': 0.1,
-        'light': ('#5CC4FF', '#FFFFFF'), 'heart': '#4AA8FF', 'lip': '#0A2A6A',
+        'light': ('#5FB0FA', '#CDEBFF'), 'heart': '#123C94', 'lip': '#08225C', 'big': 1.45,
         'points': [((0.30, 0.0), (0.7, -0.7, 0.5), 7, 0.36), ((-0.24, -0.55), (-0.15, -0.3, 1), 4, 0.30)]},
     # along the ember seams
     6: {'line': _along_embers, 'wide': [(-1, 0.04), (0.2, 0.06), (0.9, 0.05)], 'gape': 0.045, 'foot': 0.1,
@@ -653,6 +653,7 @@ CRACK = {
     # from dent to dent, closed at both ends
     8: {'line': zigzag([(0.02, 1.0), (0.10, 0.70), (-0.36, 0.32), (-0.12, 0.10), (0.34, -0.10), (0.10, -0.30), (-0.22, -0.44), (-0.30, -0.8)]),
         'wide': [(-0.68, 0.0), (-0.45, 0.05), (0.0, 0.085), (0.35, 0.08), (0.74, 0.0)], 'gape': 0.012, 'foot': 0.0,
+        'light': ('#5FB0FA', '#CDEBFF'), 'heart': '#123C94', 'lip': '#08225C', 'big': 1.45,
         'points': [((-0.34, -0.28), (-0.7, -0.75, 0.6), 7, 0.34)]},
     # round the dome of coral
     9: {'line': zigzag([(0.02, 1.0), (-0.13, 0.66), (-0.17, 0.42), (-0.08, 0.17), (0.18, 0.02), (0.30, -0.12), (0.16, -0.36), (0.30, -0.8)]),
@@ -782,6 +783,8 @@ def make_rare(tier, meta):
     k = SIZE.get(tier, 1.0)
     line = how['line']
     wz, ww = np.array(how['wide']).T
+    big = how.get('big', 1.0)  # on blue stone the seam has to be wider to be seen
+    ww = ww * (1 + (big - 1) * 0.6)
 
     def side(p):
         return line(p / k) * k + 0.03 * fbm(p, 4.5, 2, 80 + tier)
@@ -795,8 +798,12 @@ def make_rare(tier, meta):
     paint = skin(tier, b)
     wide = gap(b.p)
     if how.get('lip'):  # on blue stone the light needs a dark edge to stand against
-        paint.put(smooth(-0.075, -0.02, wide) * (f(b.p) > -0.02), how['lip'])
+        lip = smooth(-0.165, -0.135, wide) * (f(b.p) > -0.02)
+        paint.put(lip, how['lip'], rough=0.75)
+        paint.emit = paint.emit * (1 - lip)[:, None]
     cut_paint(tier, paint, deep(b.p), *reversed(how.get('light', RARE)), b.p, f(b.p))
+    if how.get('lip'):  # and dark walls behind the crystals
+        paint.put((f(b.p) <= -0.012) * 1.0, how['lip'], rough=0.4, emit=how['lip'], k=0.15)
     foot = np.array([how.get('foot', 0.0), 0, -0.9])
 
     def part(p, s):
@@ -825,8 +832,8 @@ def make_rare(tier, meta):
             kept, girth = np.vstack([kept, p]), np.append(girth, apart)
             room = float(np.interp(b.p[i, 2] / k, wz, ww)) + 0.03
             out = norm(b.n[i] * rs.uniform(0.35, 0.8) + g.TOCAM * 0.45 + (0, 0, rs.uniform(0.1, 0.9)))
-            x.add(p - out * 0.03, out, size * room * rs.uniform(1.9, 2.7) + 0.03, size * min(0.062, room * 0.5) * rs.uniform(0.85, 1.15), *hue,
-                  glow=0.42, tip=False, point=2.4)
+            x.add(p - out * 0.03, out, size * room * rs.uniform(1.9, 2.7) + 0.03, size * min(0.062 * big, room * 0.5) * rs.uniform(0.85, 1.15), *hue,
+                  glow=0.42 / big, tip=False, point=2.4)
     # and somewhere along it, never at the same spot on two stones, the longest have found their way out
     seen = g.project(where)
     ring = np.where((np.abs(wide) < 0.03) & (deep(b.p) > 0.03) & (deep(b.p) < 0.10) & (where[:, 1] < 0.25))[0]
@@ -838,8 +845,8 @@ def make_rare(tier, meta):
             a = j * 2.4 + tier
             off = 0 if j == 0 else 0.045 + 0.011 * j
             fan = u * math.cos(a) + v * math.sin(a)
-            x.add(root + fan * off * 0.8 - w * 0.07, norm(w + fan * off * 5), long * (1.4 if j == 0 else rs.uniform(0.6, 1.1)) + 0.07,
-                  0.066 if j == 0 else rs.uniform(0.042, 0.056), *hue, glow=0.42, tip=j < 3, point=2.6)
+            x.add(root + fan * off * 0.8 - w * 0.07, norm(w + fan * off * 5), long * (1.4 if j == 0 else rs.uniform(0.6, 1.1)) * (1 + (big - 1) * 0.5) + 0.07,
+                  (0.066 if j == 0 else rs.uniform(0.042, 0.056)) * big, *hue, glow=0.42 / big, tip=j < 3, point=2.6)
     x.build(glow=1.8)
     core = Body(lambda p: smax(0.2 - deep(p), np.abs(side(p)) - 0.10, 0.03), 0.03)
     glow = Paint(len(core.p), '#0A3FA8', 0.3)
@@ -1001,17 +1008,26 @@ def one_heart(shards, k=1.0):
 
 
 def make_golden(tier, meta):
-    """The block cast in gold: large flat facets, and the last of the melt still running down."""
+    """The block under poured gold: it keeps the outline of its place, large facets are cast on it, the last of the melt
+    still runs down, and at the foot the stone of the place looks out."""
     whole_skin()
     f = one_heart(block(tier)) if tier == 5 else block(tier)
     if tier == 2:  # the melt has filled the joints between the columns
-        f = lambda p: basalt(p) - 0.02
+        f = lambda p: basalt(p) - 0.008
     raw = Body(f, 0.04)
     d = fib(24, {5: 71}.get(tier, 60 + tier), 0.14)
-    h = np.array([np.quantile(raw.p @ n, 0.992) for n in d]) * np.random.RandomState(tier).uniform(0.82, 0.92, 24)
+    h = np.array([np.quantile(raw.p @ n, 0.992) for n in d]) * np.random.RandomState(tier).uniform(0.88, 0.97, 24)
+
+    rs = np.random.RandomState(tier + 40)
+    feet = [(a + rs.uniform(-0.14, 0.14), rs.uniform(0.12, 0.19), rs.uniform(0.10, 0.42)) for a in np.linspace(-2.7, 2.7, 9)]
+
+    def poured(p):
+        """Above zero where the gold has run."""
+        a = np.arctan2(p[:, 0], -p[:, 1])
+        return p[:, 2] + 0.14 + 0.05 * np.sin(a * 3 + tier) + sum(ln * np.exp(-((a - at) / w) ** 4) for at, w, ln in feet)
 
     def cast(p):
-        return smax(f(p) * 0.9, planes(p, d, h, 0.02), 0.015)
+        return smax(f(p) * 0.9, planes(p, d, h, 0.02) - 0.2 * smooth(0.02, -0.03, poured(p)), 0.015)
 
     rs = np.random.RandomState({5: 23}.get(tier, tier + 7))
     runs = [(a + rs.uniform(-0.12, 0.12), rs.uniform(0.11, 0.17), rs.uniform(0.28, 0.85)) for a in np.linspace(-2.6, 2.6, 9)]
@@ -1022,7 +1038,7 @@ def make_golden(tier, meta):
         near = np.min([np.hypot((a - at) * 0.75, p[:, 2] - (0.42 - ln * 0.93)) for at, w, ln in runs], 0)
         return smooth(-0.01, 0.10, p[:, 2] - hem) * (0.038 + 0.03 * smooth(0.16, 0.0, near) + 0.05 * fbm(p, 2.1, 2, 67))
 
-    b = Body(lambda p: cast(p) - melt(p), LITTLE, soft=0.8)
+    b = Body(lambda p: cast(p) - melt(p) - 0.035 * smooth(-0.015, 0.05, poured(p)), LITTLE, soft=0.8)
     m = smooth(0.006, 0.02, melt(b.p))
     paint = Paint(len(b.p), '#F2A516', 0.3, 0.93)
     paint.col = two_tone(b.p, '#FFA814', '#FFB82A', '#FFC840', 1.3, 66)
@@ -1031,6 +1047,11 @@ def make_golden(tier, meta):
     paint.put(smooth(0.1, 0.6, -e) * 0.8, '#A55A06')
     paint.put(m, '#FFCB3C', rough=0.2, metal=0.9)
     paint.put(m * smooth(0.2, 0.8, e), '#FFF7D0')
+    stone, bare = skin(tier, b), smooth(0.004, -0.008, poured(b.p))
+    paint.col = mix(paint.col, stone.col, bare)
+    paint.rough, paint.metal = (x * (1 - bare) + y * bare for x, y in ((paint.rough, stone.rough), (paint.metal, stone.metal)))
+    paint.emit = stone.emit * bare[:, None]
+    paint.put(smooth(-0.06, -0.008, poured(b.p)) * bare * 0.6, '#3A1C08')  # the shade under the hem of the gold
     g.mesh(b.p, b.f, paint, g.surface(0.03, 0.6, ao=True, bump=0.0, coat_rough=0.05), normals=b.n)
     meta['fx'][f'{tier}-golden'] = {'veins': [], 'tips': [], 'win': [], 'spots': spots(b, 12)}
 
@@ -1481,7 +1502,7 @@ def shoot(tier, kind, meta):
     if kind == 'scars':
         return  # it saves its own three
     bloom = {'common': 0.5 if tier in (4, 5, 6, 8) else 0.0, 'rare': 0.75, 'epic': 0.5, 'mythic': 0.55, 'golden': 0.0}.get(kind, 0.0)
-    g.photograph(f'{tier}-{kind}', bloom=bloom, quality=80)
+    g.photograph(f'{tier}-{kind}', bloom=bloom, quality=66 if kind == 'golden' else 80, ink=6.5 if kind == 'golden' else 4.0)
 
 
 def main(args):
