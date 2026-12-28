@@ -116,11 +116,15 @@ function throwUp(pieces: readonly HTMLElement[], grade: ChestGrade, reach: numbe
   const host = pieces[0]?.closest<HTMLElement>('.rs-box');
   if (!host) return;
   const u = host.offsetWidth / 372;
+  // on a phone on its side there is less air over the chest: the whole fan flies lower, none of it leaves the screen
+  const rest = pieces[0]!.getBoundingClientRect();
+  const sky = (rest.top + rest.height / 2 - (host.closest('#shell')?.getBoundingClientRect().top ?? 0)) / u;
+  const lift = Math.min(1, Math.max(0.3, (sky - 50) / (300 * reach)));
   pieces.slice(0, THROWN[grade]).forEach((piece, i, all) => {
     // a fan from left to right, each a little off its place
     const side = ((i * 5) % all.length) / (all.length - 1) * 2 - 1;
     const far = (side * 205 + (Math.random() - 0.5) * 50) * reach;
-    const high = (150 + Math.random() * 150 - Math.abs(side) * 40) * reach;
+    const high = (150 + Math.random() * 150 - Math.abs(side) * 40) * reach * lift;
     const size = 0.8 + Math.random() * 0.6;
     const turn = (side < 0 ? -1 : 1) * (200 + Math.random() * 320);
     const ends = -230;

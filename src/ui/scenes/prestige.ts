@@ -237,7 +237,12 @@ export function prestigeScene(shards: number, total: number, calm: boolean): Big
       /** How far each wing has gone. */
       const go = open * (wide / 2 - edge * 0.4);
 
-      underneath(ctx, s.x, top + high, wide * 0.56);
+      // (flat, for the picture row ends close below the rail)
+      ctx.save();
+      ctx.translate(s.x, top + high);
+      ctx.scale(1, 0.45);
+      underneath(ctx, 0, 0, wide * 0.56);
+      ctx.restore();
       if (open > 0) rays(ctx, s.x, at, wide * 0.78 * easeOut(open), 14, calm ? 0 : time * 0.05, '#FFE9A6', 0.34 * open);
       ctx.save();
       ctx.beginPath();

@@ -44,6 +44,7 @@ import { createRewardModals } from './rewardModals';
 import { chestGrade, chestPicture, parcelPicture } from './rewardScene';
 import { GOAL_ICON, openAt, showHaul } from './sheetGoals';
 import { rankArt, rankFor, rewardTile } from './text';
+import { stageBox } from './stageBox';
 import { voice } from './voice';
 
 /** Under a lid of the dock (tutorial/staging.ts): when it opens. */
@@ -268,10 +269,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   /** The stage as it is laid out right now, in HUD coordinates. */
   const stageNow = (): Stage => {
     const none = { x: 0, y: 0 };
-    return computeStage({
-      width: root.clientWidth, height: root.clientHeight, dpr: 1,
-      safeTop: topbar.offsetHeight, safeBottom: dock.node.offsetHeight, coinTarget: none, gemTarget: none,
-    });
+    const b = stageBox(root) ?? { width: root.clientWidth, height: root.clientHeight, top: topbar.offsetHeight, bottom: dock.node.offsetHeight };
+    return computeStage({ width: b.width, height: b.height, dpr: 1, safeTop: b.top, safeBottom: b.bottom, coinTarget: none, gemTarget: none });
   };
 
   let shortAt = 0;
@@ -505,11 +504,15 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   /** The rock lies still: the prize leaves the goal bar for its purse, which counts up when it arrives. */
   function tellGoal(): void {
     showGoal();
-    const from = centreIn(root, objective.told());
-    for (const p of goalNews.prizes) {
-      if (p.kind === 'coins') flyIcons(fxLayer, from, centreIn(root, coinIco), coinIcon(), 6);
-      else if (p.kind === 'gems') flyIcons(fxLayer, from, centreIn(root, gemIco), gemIcon(), 6);
-    }
+    const prizes = goalNews.prizes.slice();
+    // measured as the next frame opens, before anything has been written to the page
+    requestAnimationFrame(() => {
+      const from = centreIn(root, objective.told());
+      for (const p of prizes) {
+        if (p.kind === 'coins') flyIcons(fxLayer, from, centreIn(root, coinIco), coinIcon(), 6);
+        else if (p.kind === 'gems') flyIcons(fxLayer, from, centreIn(root, gemIco), gemIcon(), 6);
+      }
+    });
     sound.ui('reward');
     goalNews.titles.length = goalNews.prizes.length = 0;
     // the purse lets go with the first of them
@@ -556,6 +559,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const past = (pad: string): number => { const n = parseFloat(pad) || 0; return n > 9 ? n - 4 : 0; };
     notch.left = past(air.paddingLeft);
     notch.right = past(air.paddingRight);
+    stageBox(root, true); // the side is placed by it, just below
     insetCache = { safeTop, safeBottom, coinTarget: offsetIn(coinIco), gemTarget: offsetIn(gemIco) };
     stageLayer.style.top = `${safeTop}px`;
     stageLayer.style.bottom = `${safeBottom}px`;
@@ -607,10 +611,23 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const fit = (node: HTMLElement): void => {
     node.style.fontSize = '';
     const room = node.clientWidth;
-    if (room > 0 && node.scrollWidth > room) {
-      const base = parseFloat(getComputedStyle(node).fontSize);
+    const { fontSize, fontFamily, fontWeight } = getComputedStyle(node);
+    const small = room > 0 && node.scrollWidth > room;
+    if (room > 0) wellOf.set(node, { room, font: `${fontWeight} ${fontSize} ${fontFamily}`, small });
+    if (small) {
+      const base = parseFloat(fontSize);
       node.style.fontSize = `${Math.max(11, Math.floor(((base * room) / (node.scrollWidth + 1)) * 2) / 2)}px`;
     }
+  };
+  const pen = document.createElement('canvas').getContext('2d');
+  /** Each well as fit() last found it: its room, the lettering at full size, and whether that was shrunk. */
+  const wellOf = new WeakMap<HTMLElement, { room: number; font: string; small: boolean }>();
+  /** The same without asking the page: a number that has room, and had it before, needs no layout. */
+  const roomy = (node: HTMLElement, text: string): boolean => {
+    const well = wellOf.get(node);
+    if (!pen || !well || well.small) return false;
+    pen.font = well.font;
+    return pen.measureText(text).width + 2 < well.room;
   };
   // measured only when the number changes shape or the well changes size, never per frame
   const shapes = new WeakMap<HTMLElement, string>();
@@ -631,7 +648,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const shape = text.replace(/\d/g, '0');
     if (shapes.get(c.node) !== shape) {
       shapes.set(c.node, shape);
-      fit(c.node);
+      if (!roomy(c.node, shape)) fit(c.node);
     }
   }
 
@@ -1104,8 +1121,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'streak-step':
         streak.classList.remove('is-step');
-        void streak.offsetWidth; // start the flash over
-        streak.classList.add('is-step');
+        requestAnimationFrame(() => streak.classList.add('is-step')); // start the flash over
         break;
       case 'fever-start':
         dock.pulseFever();

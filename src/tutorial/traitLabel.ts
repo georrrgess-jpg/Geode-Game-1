@@ -8,6 +8,7 @@ import { ARMORED_MULT, STUDDED_GEMS_MAX, VOLATILE_WIN_MULT } from '../game/balan
 import { stageRects, type Stage } from '../shared/layout';
 import type { RenderView, RockTrait } from '../shared/types';
 import { traitIcon } from '../ui/icons';
+import { stageBox } from '../ui/stageBox';
 import { RULES } from '../game/placeRules';
 import { ruleIcon } from '../render/fxPlaceRule';
 
@@ -92,7 +93,8 @@ export function createTraitLabel(root: HTMLElement): TraitLabel {
         placed = '';
       } else if (speaking && sign.isConnected) sign.remove();
 
-      const where = `${root.clientWidth}x${root.clientHeight}`;
+      const at = stageBox(root);
+      const where = `${at?.width ?? root.clientWidth}x${at?.height ?? root.clientHeight}`;
       if (where === placed) return;
       placed = where;
       const s = stage();
