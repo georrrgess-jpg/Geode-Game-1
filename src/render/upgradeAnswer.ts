@@ -14,13 +14,16 @@ import { addLayer } from './layers';
 import { rehearse } from './rehearse';
 
 /** Seconds from the purchase until the spark has reached its owner (upgradeShow.ts flies it). */
-export const ANSWER_WAIT = 0.38;
+export const ANSWER_WAIT = 0.26;
 /** Quick buys answer together: never sooner than this after the last answer. */
 export const ANSWER_GAP = 0.9;
 /** How long the longest answer runs. */
-export const ANSWER_TIME = 0.55;
+export const ANSWER_TIME = 0.8;
 const LIFT = 14;
-const HOP = 12;
+/** How far the hammer on the bench comes into the stage, in px, and how much it grows there. */
+const PUSH = 24;
+const GROW = 0.25;
+const HOP = 20;
 const IDLE = 99;
 
 interface Clock { wait: number; t: number; big: boolean }
@@ -46,6 +49,9 @@ export const ownerSpot = (kind: UpgradeKind): { x: number; y: number } => spots[
 /** How far the hammer is raised, in px. */
 export const liftAt = (t: number): number =>
   t < 0 || t > 0.5 || calm() ? 0 : LIFT * (t < 0.14 ? easeOutCubic(t / 0.14) : 1 - easeInOut((t - 0.14) / 0.36));
+/** How far the hammer has come forward: out fast, held while the heat runs down it, home without a jerk. */
+export const forwardAt = (t: number): number =>
+  t < 0 || t > 0.78 || calm() ? 0 : t < 0.13 ? easeOutCubic(t / 0.13) : t < 0.46 ? 1 : 1 - easeInOut((t - 0.46) / 0.32);
 export const hopAt = (t: number): number => (t < 0 || t > 0.3 || calm() ? 0 : HOP * Math.sin((t / 0.3) * Math.PI));
 /** The one swing he makes as he comes down, as the age of the blow; null while he has none. */
 export const swingAt = (t: number): number | null => (t < 0.16 || t > 0.6 ? null : t - 0.16);
@@ -73,13 +79,25 @@ export function paintHeat(ctx: Ctx, t: number, x: number, y: number, angle: numb
   const p = clamp(t / 0.34, 0, 1);
   const fade = Math.sin(p * Math.PI) ** 0.6;
   // the whole head warms as the line passes, so it reads on a dark hammer and on a pale one
-  ctx.globalAlpha = base * 0.7 * Math.max(0, 1 - Math.abs(t - 0.2) / 0.26);
-  ctx.drawImage(glowSprite('#FF7A1E'), -62, -52, 124, 104);
+  ctx.globalAlpha = base * 0.85 * Math.min(1, t / 0.12) * clamp((ANSWER_TIME - t) / 0.42, 0, 1);
+  ctx.drawImage(glowSprite('#FF7A1E'), -66, -56, 132, 112);
   if (p < 1) {
     const at = -34 + 62 * (calm() ? 0.5 : easeInOut(p));
     ctx.globalAlpha = base * fade;
-    ctx.drawImage(glowSprite('#FF9A2E'), -54, at - 17, 108, 34);
-    ctx.drawImage(glowSprite('#FFF4C0'), -50, at - 6, 100, 12);
+    ctx.drawImage(glowSprite('#FF9A2E'), -60, at - 24, 120, 48);
+    ctx.drawImage(glowSprite('#FFF4C0'), -56, at - 10, 112, 20);
+    ctx.drawImage(glowSprite('#FFFFFF'), -46, at - 5, 92, 10);
+  }
+  // what the line drives out of the metal falls off its foot
+  if (!calm()) {
+    for (let i = 0; i < 8; i++) {
+      const u = (t - 0.14 - (i % 4) * 0.045) / 0.4;
+      if (u <= 0 || u >= 1) continue;
+      const side = (i % 2 ? 1 : -1) * (12 + ((i * 17) % 23));
+      const wide = 9 * (1 - u) + 3;
+      ctx.globalAlpha = base * (1 - u * u);
+      ctx.drawImage(glowSprite(i % 3 ? '#FFB03A' : '#FFF4C0'), side * (1 + u * 1.5) - wide / 2, 10 - 26 * u + 92 * u * u - wide / 2, wide, wide);
+    }
   }
   ctx.restore();
   const k = clamp((t - 0.04) / (big ? 0.5 : 0.36), 0, 1);
@@ -156,6 +174,7 @@ function cloverPicture(dpr: number): HTMLCanvasElement {
 rehearse('the rock answers Fortune', ({ ctx, r }) => {
   seamPicture(r, dprOf(ctx));
   cloverPicture(dprOf(ctx));
+  for (const hue of ['#FF7A1E', '#FF9A2E', '#FFB03A', '#FFF4C0', '#FFFFFF', '#3F9DFF', '#48B4F5']) glowSprite(hue);
 });
 
 /** The seam lights up in Rare blue and a clover glides across it. */
@@ -164,7 +183,7 @@ export function paintSeam(ctx: Ctx, t: number, x: number, y: number, r: number, 
   const dpr = dprOf(ctx);
   ctx.save();
   const base = ctx.globalAlpha;
-  const lit = Math.min(1, t / 0.07) * clamp((0.44 - t) / 0.17, 0, 1);
+  const lit = Math.min(1, t / 0.07) * clamp((0.66 - t) / 0.26, 0, 1);
   if (lit > 0.01) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = base * lit * 0.6;
@@ -173,14 +192,19 @@ export function paintSeam(ctx: Ctx, t: number, x: number, y: number, r: number, 
     ctx.globalAlpha = base * lit;
     ctx.drawImage(seamPicture(r, dpr), x - r, y - r, r * 2, r * 2);
   }
-  const p = clamp((t - 0.05) / 0.45, 0, 1);
-  if (p > 0 && p < 1) {
+  // three clovers cross it one after another, the first the largest
+  for (let i = 0; i < (calm() ? 1 : 3); i++) {
+    const p = clamp((t - 0.04 - i * 0.11) / 0.48, 0, 1);
+    if (p <= 0 || p >= 1) continue;
     const u = calm() ? 0.5 : p;
-    const size = (big ? 84 : 64) * (0.7 + 0.3 * Math.sin(u * Math.PI));
+    const size = (big ? 92 : 76) * (1 - i * 0.24) * (0.7 + 0.3 * Math.sin(u * Math.PI));
+    const low = [0.42, 0.74, 0.08][i]!;
+    ctx.save();
     ctx.globalAlpha = base * Math.min(1, Math.sin(p * Math.PI) * 2.2);
-    ctx.translate(x + (u * 1.7 - 0.85) * r, y + (0.42 - u * 0.84) * r - Math.sin(u * Math.PI) * r * 0.2);
-    if (!calm()) ctx.rotate(-0.7 + u * 1.5);
+    ctx.translate(x + (u * 1.7 - 0.85) * r, y + (low - u * 0.84) * r - Math.sin(u * Math.PI) * r * 0.2);
+    if (!calm()) ctx.rotate(-0.7 + u * 1.5 + i);
     ctx.drawImage(cloverPicture(dpr), -size / 2, -size / 2, size, size);
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -191,20 +215,22 @@ export function paintLanding(ctx: Ctx, t: number, x: number, y: number, size: nu
   ctx.save();
   const base = ctx.globalAlpha;
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = base * 0.65 * Math.sin(clamp(t / 0.5, 0, 1) * Math.PI);
-  ctx.drawImage(glowSprite('#48B4F5'), x - size * 0.75, y - size * 1.15, size * 1.5, size * 1.5);
+  ctx.globalAlpha = base * 0.85 * Math.sin(clamp(t / 0.72, 0, 1) * Math.PI);
+  ctx.drawImage(glowSprite('#48B4F5'), x - size * 0.85, y - size * 1.25, size * 1.7, size * 1.7);
   ctx.globalCompositeOperation = 'source-over';
-  const k = clamp((t - 0.26) / 0.28, 0, 1);
-  if (k > 0 && k < 1 && !calm()) {
-    ctx.translate(x, y);
-    ctx.scale(1, 0.32);
-    ring(ctx, 0, 0, size * ((big ? 0.35 : 0.25) + 0.5 * easeOutCubic(k)), 5 * (1 - k) + 1, '#BFE8FF', base * (1 - k));
+  ctx.translate(x, y);
+  ctx.scale(1, 0.32);
+  for (const [from, wide] of [[0.27, 0.62], [0.38, 0.4]] as const) {
+    const k = clamp((t - from) / 0.34, 0, 1);
+    if (k > 0 && k < 1 && !calm()) ring(ctx, 0, 0, size * ((big ? 0.35 : 0.25) + wide * easeOutCubic(k)), 7 * (1 - k) + 1, '#BFE8FF', base * (1 - k));
   }
   ctx.restore();
 }
 
 // ---------------------------------------------------------------- on the bench (called by renderer.ts and by this layer)
 export const benchLift = (): number => liftAt(clocks.hammer.t);
+export const benchPush = (): number => PUSH * forwardAt(clocks.hammer.t);
+export const benchGrow = (): number => 1 + GROW * forwardAt(clocks.hammer.t);
 export const benchHop = (): number => hopAt(clocks.chisel.t);
 export const benchSwing = (): number | null => swingAt(clocks.chisel.t);
 

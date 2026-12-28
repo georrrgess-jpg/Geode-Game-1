@@ -390,6 +390,9 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
 // ---------- payouts ----------
 /** The next payout belongs to a goal that was just claimed. */
 let fromGoal = false;
+/** A purchase has the eye to itself: a goal it finished is told by its own bar alone, a moment later (hud.ts). */
+let boughtAt = -1e9;
+const afterBuy = (): boolean => performance.now() - boughtAt < 600;
 
 export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): void {
   const { stage, layout, vfx } = s;
@@ -422,6 +425,10 @@ export function onPayout(s: Scene, e: Extract<GameEvent, { type: 'payout' }>): v
   }
   // what a goal pays leaves its button: the rock had no part in it, and an upgrade often finishes one
   if (e.source === 'goal' && fromGoal) {
+    if (afterBuy()) {
+      fromGoal = false;
+      return;
+    }
     ({ x: ox, y: oy } = anchors(s).goal);
     spread = 60;
   }
@@ -576,6 +583,7 @@ export function celebrate(s: Scene, e: GameEvent): void {
     // the thing you improved answers; what it gained stands on the card (upgradeShow.ts)
     case 'upgrade':
       answerUpgrade(e.kind);
+      boughtAt = performance.now();
       break;
     case 'buddy-chip': {
       const c = stage.buddies[0]!;
@@ -711,13 +719,14 @@ export function celebrate(s: Scene, e: GameEvent): void {
       break;
     }
     case 'goal-done': {
+      if (e.auto && afterBuy()) break;
       beckon(s, anchors(s).goal, EMERALD);
       s.cheer();
       break;
     }
     case 'goal-claimed': {
       const g = anchors(s).goal;
-      confetti(s, g.x, g.y + 20, 20, Math.PI / 2, Math.PI * 1.4);
+      if (!afterBuy()) confetti(s, g.x, g.y + 20, 20, Math.PI / 2, Math.PI * 1.4);
       fromGoal = true;
       break;
     }

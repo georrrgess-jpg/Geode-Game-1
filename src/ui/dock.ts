@@ -157,7 +157,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
     buy.type = 'button';
     pressable(buy);
     holdToBuy(buy, () => purchase(kind));
-    card.append(info, el('i', 'up-halo'), buy, el('i', 'up-go'));
+    card.append(info, el('i', 'up-halo'), el('i', 'up-heat', '<i></i>'), buy, el('i', 'up-go'));
     cardsRow.appendChild(card);
     cards[kind] = {
       node: card,
@@ -165,6 +165,7 @@ export function createDock(ui: UiContext, fxLayer: HTMLElement, hooks: DockHooks
       info,
       pic: info.querySelector('.up-ico')!,
       picName: '',
+      name: info.querySelector('.up-name')!,
       level: info.querySelector('.up-lv')!,
       effect: info.querySelector('.up-effect')!,
       vals: info.querySelector('.up-vals')!,
