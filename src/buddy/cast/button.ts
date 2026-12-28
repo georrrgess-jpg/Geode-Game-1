@@ -221,6 +221,10 @@ const button: BuddyModule = {
             h.buddy(act, 0, y - 3 + 6 * (1 - peek), t < 2.72 ? 'blink' : 'idle', 'blink', span(t, 2.72, 2.84), t, 0.74 + 0.04 * peek);
           }
           const wide = 1 - 0.1 * pull + poke * 0.02;
+          const flaps = (c: number, alpha: number): void => {
+            h.pic('buddyhatch/button_flap', -33, y, 0.03, c, 1, alpha);
+            h.pic('buddyhatch/button_flap', 33, y, -0.03, -c, 1, alpha);
+          };
           if (open <= 0) {
             const fine = h.pic('buddyhatch/button_left', 0, y, lean, wide, 1 + 0.03 * pull) && h.pic('buddyhatch/button_right', 0, y, lean, wide, 1 + 0.03 * pull);
             if (!fine) h.egg(0, y, lean, '#C22A2E', '#5E0C14');
@@ -232,8 +236,7 @@ const button: BuddyModule = {
               h.pic('buddyhatch/button_left', 0, y, 0, Math.max(0.02, c), 1, 1, -34, 0);
               h.pic('buddyhatch/button_right', 0, y, 0, Math.max(0.02, c), 1, 1, 34, 0);
             } else {
-              h.pic('buddyhatch/button_flap', -33, y, 0.03, c, 1);
-              h.pic('buddyhatch/button_flap', 33, y, -0.03, -c, 1);
+              flaps(c, 1);
             }
           }
           if (k > 0 && open <= 0) thread(h, k, true, 0.12 * pull, 1);
@@ -245,7 +248,7 @@ const button: BuddyModule = {
             const off = easeOutCubic(span(t, TO, 2.42));
             const home = easeInOut(span(t, 3.1, 3.44));
             spot(1, at);
-            const x = at.x + (58 - at.x) * off + (46 - 58) * home;
+            const x = at.x + (58 - at.x) * off + (46 - 58) * home - 27 * Math.sin(home * Math.PI);
             const up = at.y + (-104 - at.y) * off + (-36 + 104) * home;
             line(h, at.x * (1 - 0.12 * pull), at.y, x - 6, up + 16, 16 * (1 - pull), 1 - span(t, 2.44, 2.6));
             needle(h, x, up, 1.4 - 0.95 * off + TAU * home, 0.8 + 0.2 * home);
@@ -262,6 +265,8 @@ const button: BuddyModule = {
             const py = (y - 3) * (1 - step) + 3 * step - hop;
             h.shade(x, 2, 34, hop);
             h.buddy(act, x, py + jolt(t, 3.26, 0.2, 1) * 2, cheer > 0 ? 'cheer' : 'idle', 'idle', cheer > 0 ? cheer : 1, t, size);
+            // out from between the fronts, not through them
+            flaps(Math.cos(2.45), 1 - span(t, 2.98, 3.12));
           } else {
             empty = 1;
             dart = 0;

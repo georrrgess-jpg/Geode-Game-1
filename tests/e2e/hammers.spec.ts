@@ -291,3 +291,56 @@ test('one Power below a new hammer its pictures are ready', async ({ page }) => 
   await page.waitForTimeout(2500);
   expect(await waited(page, 'evolve')).toBeLessThan(400);
 });
+
+for (const [width, height] of [[320, 568], [390, 745], [844, 390]] as const) {
+  test(`a hammer the road gives for nothing says so before gems are spent at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await shop(page, { ...RICH, artisanLevel: 29, claimedLevels: Array.from({ length: 28 }, (_, i) => i + 2) });
+    const main = page.getByTestId('hammer-action');
+    const chip = page.getByTestId('hammer-free');
+    const buy = page.getByTestId('hammer-buy');
+    const fits = async (): Promise<void> => {
+      const bad = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.hs-act .kb, .hs-free, .hs-name h3')].filter((e) => e.getClientRects().length).flatMap((e) => {
+        const r = e.getBoundingClientRect();
+        const line = e.querySelector('.kb-line');
+        const act = e.closest('.hs-act')?.getBoundingClientRect();
+        const out = (act && (r.top < act.top || r.bottom > act.bottom)) || r.right > innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1 || (line && line.scrollWidth > line.clientWidth + 1);
+        return [...(out ? [`${e.textContent} is cut`] : []), ...(e.tagName === 'BUTTON' && r.height < 44 ? [`${e.textContent} is ${r.height} high`] : [])];
+      }));
+      expect(bad).toEqual([]);
+      const [name, right] = await page.evaluate(() => ['.hs-name h3', '.hs-free'].map((q) => document.querySelector(q)!.getBoundingClientRect()));
+      if (right!.width) expect(name!.right).toBeLessThanOrEqual(right!.left);
+    };
+    // one level away: the road is the main thing, gems the plain second button
+    await page.getByTestId('hammer-card-prism').click();
+    await expect(main).toContainText('Free at level 30');
+    await expect(main).toContainText('1 level to go');
+    await expect(buy).toContainText('2,000');
+    await expect(chip).toBeHidden();
+    await fits();
+    // eleven away: buying is the main thing, and the road is told beside the name
+    await page.getByTestId('hammer-card-cosmic').click();
+    await expect(main).toContainText('5,500');
+    await expect(buy).toHaveCount(0);
+    await expect(chip).toContainText('Free at level 40');
+    await expect(chip).toContainText('11 levels to go');
+    await fits();
+    // one the road never gives says nothing of the kind
+    await page.getByTestId('hammer-card-fever').click();
+    await expect(chip).toBeHidden();
+    await expect(main).toContainText('1,200');
+    // the way there, and the second button still sells
+    await page.getByTestId('hammer-card-prism').click();
+    await main.click();
+    await expect(page.locator('[data-drawer="road"]')).toBeVisible();
+    expect((await page.evaluate(() => window.__GEODE_DEBUG__!.gems))).toBe(9000);
+  });
+}
+
+test('a free hammer that waits on the road is offered there, and buying still works', async ({ page }) => {
+  await shop(page, { ...RICH, artisanLevel: 30, claimedLevels: Array.from({ length: 28 }, (_, i) => i + 2) });
+  await page.getByTestId('hammer-card-prism').click();
+  await expect(page.getByTestId('hammer-action')).toContainText('Free on the road');
+  await page.getByTestId('hammer-buy').click();
+  await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.gems)).toBe(7000);
+});

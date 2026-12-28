@@ -32,6 +32,8 @@
   .up-gain { inset: auto 22px calc(100% - 1px) -40px; text-align: right; }
 }
 .upcard .up-pips i { position: relative; transition: background-color 0.12s; }
+/* Fortune at its top: the segments give way to the count of its stars */
+.upcard.is-star .up-pips { display: none; }
 .up-star { position: absolute; left: 50%; top: 50%; z-index: 2; width: 26px; height: 26px; margin: -13px 0 0 -13px; opacity: 0; pointer-events: none; }
 #hud .upcard .up-pips .up-star { flex: none; width: 26px; height: 26px; border-radius: 0; box-shadow: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23fffbe0' d='M10 0L11.8 8.2L20 10L11.8 11.8L10 20L8.2 11.8L0 10L8.2 8.2z'/%3E%3C/svg%3E") center / contain no-repeat; }
 /* the row is full: its gem has jumped out, the row waits for it with an empty seat */

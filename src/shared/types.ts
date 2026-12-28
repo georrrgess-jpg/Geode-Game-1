@@ -432,7 +432,7 @@ export type GameEvent =
   | { type: 'chest-opened'; rewards: Reward[] }
   | { type: 'daily-ready'; day: number }
   | { type: 'daily-claimed'; day: number; rewards: Reward[] }
-  | { type: 'boost-start'; cracks: number }
+  | { type: 'boost-start'; cracks: number; /** Out of a chest or a gift, whose page has shown it. */ onPage?: true }
   | { type: 'boost-end' }
   | { type: 'milestone'; kind: UpgradeKind; level: number; gems: number }
   // ---- v3 ----

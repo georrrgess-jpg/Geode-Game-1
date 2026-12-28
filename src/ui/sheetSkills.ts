@@ -1,6 +1,7 @@
 /**
  * The Skills page: a velvet tray of nine cut gems, one card, one button. Touch a stone, read what it gives, press
- * Learn, and it lights up where it lies. Holding the button keeps learning and moves on to the next good stone.
+ * Learn, and it lights up where it lies. Holding the button keeps learning until the
+ * stone is mastered; after its show the next good stone lies on the card.
  *
  * The nodes are made once and only patched. The engine learns at once; the picture follows it by 430 ms (the point
  * flies, the gem flashes, the pip fills), so `seen` holds the rank each stone shows. Styles: skills.css.
@@ -25,6 +26,8 @@ const BEAT_MS = 260;
 const AGAIN_MS = 150;
 const SHOW_MS = 1600;
 const ROLL_MS = 250;
+/** From this many points on, the button says that it can be held. */
+const MANY = 3;
 /** Until this many points are spent, the page says which stone is a good one. */
 const GUIDED = 5;
 
@@ -116,7 +119,8 @@ export const skillsSheet: SheetFactory = (ctx) => {
       const numbers = el('div', 'sg-numbers', `<b class="sg-now"></b><span class="sg-to">${toIcon()}</span><b class="sg-next"></b>`);
       const nowNo = numbers.querySelector<HTMLElement>('.sg-now')!;
       const nextNo = numbers.querySelector<HTMLElement>('.sg-next')!;
-      const learn = button({ kind: 'go', label: 'Learn, 1 point', testid: 'skill-learn' });
+      const learn = button({ kind: 'go', label: 'Learn, 1 point', note: 'Hold to learn more', testid: 'skill-learn' });
+      const learnMore = learn.querySelector('small')!;
       const level = button({ kind: 'later', label: 'No points', testid: 'skill-road', onClick: () => ctx.open('road') });
       const locked = el('p', 'sg-locked');
       const act = el('div', 'sg-act');
@@ -220,6 +224,7 @@ export const skillsSheet: SheetFactory = (ctx) => {
         const busy = rank < s.rank || (beat > 0 && recommend() !== null);
         setClass(card, 'is-busy', busy);
         learn.hidden = !s.canLearn && !busy;
+        learnMore.hidden = info.points < MANY || s.max - s.rank < 2;
         level.hidden = full || !!s.lockedReason || !learn.hidden;
         if (!level.hidden) setText(level.querySelector('b')!, `Level ${engine.state().artisanLevel + 1} gives a point`);
         locked.hidden = !s.lockedReason;
@@ -413,6 +418,9 @@ export const skillsSheet: SheetFactory = (ctx) => {
           window.clearTimeout(timer);
           show.classList.add('is-leaving');
           window.setTimeout(() => show.remove(), 160);
+          // points left and a stone that takes no more: the next good one, with its button, unless another was picked
+          const next = mastered && picked === id ? recommend() : null;
+          if (next) choose(next);
         };
         takeDown = close;
         const born = performance.now();
