@@ -346,7 +346,7 @@
 .toast-art, .toast-ico { flex: none; width: 30px; height: 30px; }
 .toast-body { white-space: nowrap; display: flex; flex-direction: column; min-width: 0; text-align: left; }
 .toast-body small { font-size: 11px; line-height: 1.1; color: #ffd98a; }
-.toast-body b { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.6cqw, 13.5px); line-height: 1.1; white-space: nowrap; }
+.toast-body b { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.6cqw, 13.5px); line-height: 1.1; white-space: normal; text-wrap: balance; }
 .toast-prize { display: inline-flex; align-items: center; gap: 3px; }
 .toast-prize + .toast-prize { margin-left: 8px; }
 .toast-prize > * { width: 17px; height: 17px; }
@@ -1015,19 +1015,22 @@
   height: var(--nav-h);
   border-radius: 16px;
 }
-.nav-map { --k1: #8fdcff; --k2: #2a92e0; --k3: #155592; }
-.nav-shop { --k1: #ffb09c; --k2: #e0433a; --k3: #8f171c; }
-.nav-skills { --k1: #ffdc8c; --k2: #f28a1a; --k3: #9e4804; }
-.nav-shelf { --k1: #d9b8ff; --k2: #8a4fe0; --k3: #4a2292; }
-.nav-goals { --k1: #b6ffa0; --k2: #37b848; --k3: #146a27; }
+.nav-map { --k1: #8cc4ff; --k2: #2f86f0; --k3: #123f86; }
+.nav-shop { --k1: #ffb469; --k2: #f5761f; --k3: #a83a08; }
+.nav-skills { --k1: #ffe59a; --k2: #dda032; --k3: #7e4d0e; }
+.nav-shelf { --k1: #2cc4b0; --k2: #12857d; --k3: #0a4f52; }
+.nav-goals { --k1: #a4f08c; --k2: #37b848; --k3: #146a27; }
+/* a walnut key in a brass ring; its colour is a dish of felt let into the wood behind the icon */
 #hud .nav-btn {
+  --at: 50% calc(100% - 13px - var(--nav-ico) / 2);
+  --r: calc(var(--nav-ico) * 0.6 - 2px);
   padding: 0 0 4px;
   background:
-    radial-gradient(44% 15% at 50% 63%, rgba(0, 20, 24, 0.55), transparent 100%),
-    radial-gradient(62% 74% at 50% 28%, color-mix(in srgb, var(--k1) 92%, #fff), color-mix(in srgb, var(--k2) 74%, transparent) 46%, transparent 100%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 40%, transparent 42%),
-    linear-gradient(180deg, color-mix(in srgb, var(--k2) 78%, #06343a), color-mix(in srgb, var(--k3) 84%, #04181e));
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), inset 0 -5px 0 rgba(0, 0, 0, 0.3), 0 0 0 1.5px var(--ink),
+    radial-gradient(circle at 42% 24%, rgba(255, 250, 226, 0.42), transparent 34%),
+    radial-gradient(circle at var(--at), var(--k1) 0, var(--k2) calc(var(--r) * 0.62), var(--k3) calc(var(--r) - 2px), rgba(24, 8, 2, 0.95) calc(var(--r) - 1px), rgba(24, 8, 2, 0.95) var(--r), #ffd98c calc(var(--r) + 0.7px), #b87a2c calc(var(--r) + 2px), rgba(30, 10, 2, 0.6) calc(var(--r) + 2.7px), transparent calc(var(--r) + 5px)),
+    repeating-linear-gradient(93deg, rgba(40, 14, 4, 0.2) 0 1px, transparent 1px 7px, rgba(255, 206, 140, 0.08) 7px 9px, transparent 9px 13px),
+    linear-gradient(180deg, #a8642f, #8a4a22 40%, #5c2f17);
+  box-shadow: inset 0 2px 0 rgba(255, 214, 158, 0.7), inset 0 -5px 0 rgba(30, 10, 2, 0.4), 0 0 0 1.5px var(--ink),
     0 0 0 3.5px #ecc06a, 0 0 0 5px var(--ink), 0 5px 0 4px #4a220c, 0 11px 11px 3px rgba(20, 6, 0, 0.45);
   color: var(--cream);
 }

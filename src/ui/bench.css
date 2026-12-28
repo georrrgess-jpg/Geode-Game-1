@@ -227,7 +227,7 @@
 
 /* the frenzy, the Mega rock and the re-cut dial take the whole stage: everything beside it steps out */
 #shell:is([data-frenzy], [data-mega]) #hud .stage-layer > :is(.banner, .chest-btn, .vault-btn, .dg-entry, .nest),
-#shell[data-frenzy] #hud .stage-layer > .streak { opacity: 0; pointer-events: none; }
+#shell[data-frenzy] #hud .stage-layer > .streak { opacity: 0; visibility: hidden; pointer-events: none; }
 /* a hint waits while something is being told, and while the dish it would point at has stepped out */
 #shell:is([data-news], [data-mega], [data-frenzy], :has(.mo, .tt-wake)) > .tut-nudge { visibility: hidden; }
 /* words of their own come where the sign hangs: it goes at once */

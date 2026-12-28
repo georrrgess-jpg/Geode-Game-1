@@ -21,7 +21,7 @@ if (typeof document !== 'undefined') {
 
 const pictures = new Map<string, HTMLImageElement>();
 
-/** Runs `then` with the decoded picture: at once when it is here already. */
+/** Runs `then` with the picture, decoded. */
 function withPicture(url: string, then: (img: HTMLImageElement) => void, missing: () => void): void {
   if (!url) return missing();
   let img = pictures.get(url);
@@ -31,12 +31,8 @@ function withPicture(url: string, then: (img: HTMLImageElement) => void, missing
     pictures.set(url, img);
   }
   const ready = img;
-  if (ready.complete && ready.naturalWidth > 0) then(ready);
-  else if (ready.complete) missing(); // it has failed before: no event comes any more
-  else {
-    ready.addEventListener('load', () => then(ready), { once: true });
-    ready.addEventListener('error', missing, { once: true });
-  }
+  // decoded off the main thread: a whole shelf decoded while it is painted holds the page up
+  void ready.decode().then(() => then(ready), () => (ready.naturalWidth > 0 ? then(ready) : missing()));
 }
 
 /** Without its picture a crystal is drawn, once. */

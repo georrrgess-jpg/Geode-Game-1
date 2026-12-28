@@ -9,6 +9,7 @@ import { getTier, TIERS } from '../data/catalog';
 import { placeLook } from '../render/bgPlace';
 import { addLayer } from '../render/layers';
 import { spriteUrl } from '../render/sprites';
+import { dressFlight, fetchClouds, flyingIsle } from './clouds';
 import { el, reducedMotion, type UiContext } from './dom';
 import { placeFacts } from './scenes/place';
 import './travel.css';
@@ -71,6 +72,7 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
   /** The rock waits above the clouds until its beat. */
   let rockAloft = false;
   addLayer({ takesStage: () => rockAloft });
+  window.setTimeout(fetchClouds, 9000);
 
   const at = (ms: number, fn: () => void): void => {
     timers.push(window.setTimeout(fn, ms));
@@ -108,6 +110,7 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     box.style.setProperty('--top', look.fallback[0]);
     box.style.setProperty('--mid', look.fallback[1]);
     box.style.setProperty('--glow', `rgb(${look.light})`);
+    dressFlight(box, tier);
     // under the header and the dock, over the stage: they lift off it and come back over it
     root.prepend(box);
     node = box;
@@ -207,7 +210,7 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     ui.lock('travel', true);
     // it sets off from the island that was tapped, where that is still on the screen
     const tapped = root.querySelector(`[data-testid="map-node-${tier}"] .jp-art`)?.getBoundingClientRect();
-    const isle = spriteUrl(`map/${tier}`);
+    const isle = flyingIsle(tier);
     const box = show(
       'is-first',
       `<div class="tv-air"><i class="tv-sun"></i>${isle ? `<img class="tv-isle" alt="" src="${isle}">` : ''}</div>` +

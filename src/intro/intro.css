@@ -39,7 +39,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 74%;
+  top: 60%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -49,6 +49,8 @@
   opacity: 0;
   transition: opacity 0.2s;
 }
+.intro-tap::before { content: ''; position: absolute; left: 50%; top: 50%; width: 320px; height: 150px; margin: -78px 0 0 -160px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 214, 140, 0.5), rgba(255, 190, 100, 0.2) 55%, transparent); }
+.intro-tap > * { position: relative; }
 .intro-tap b,
 .intro-strike > b {
   font-family: 'Lilita One', 'Nunito', sans-serif;

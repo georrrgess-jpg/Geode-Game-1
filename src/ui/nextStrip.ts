@@ -1,4 +1,4 @@
-/** The way to the next place, under the goal bar: a hammer walks towards its picture as you earn (placeWay in balance.ts). */
+/** The way to the next place, under the goal bar: a hammer walks towards its picture as the purse fills (placeWay in balance.ts). */
 import { getTier } from '../data/catalog';
 import type { RenderView } from '../shared/types';
 import { formatNum } from '../shared/theme';
@@ -42,22 +42,22 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
         pic.replaceChildren(spriteImg(picture, '', mapIcon()));
       }
       const full = share >= 1;
-      // the words count the purse, as the Journey does; the hammer walks with all that was ever earned
-      const rest = `${formatNum(Math.max(0, cost - s.coins))} to go`;
-      const words = `${name}: ${rest}`;
+      // words, hammer and the Journey all count the purse
+      const sum = `${formatNum(Math.min(cost, s.coins))} / ${formatNum(cost)}`;
+      const words = `${name} ${sum}`;
       const key = `${words}|${Math.floor(share * 100)}`;
       if (key === said) return;
       said = key;
       setClass(node, 'is-full', full);
-      setText(place, full ? `Travel to ${name}` : `${name}: `);
-      setText(left, full ? '' : rest);
+      setText(place, full ? `Travel to ${name}` : `${name} `);
+      setText(left, full ? '' : sum);
       // the words keep to the longer side of the hammer (bench.css), so it never walks over them; where that is
-      // too short for both, the amount stays and the picture alone says where to
+      // too short for both, the numbers stay and the picture alone says where to
       setClass(node, 'is-past', share >= 0.49);
       line.style.setProperty('--at', share.toFixed(3));
       fill.style.transform = `scaleX(${share.toFixed(3)})`;
       lane.style.transform = `translateX(${(share * 100).toFixed(1)}%)`;
-      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${words}. Open the Journey.`);
+      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${name}, ${sum} coins. Open the Journey.`);
     },
   };
 }

@@ -142,6 +142,9 @@ export interface Stage {
   close(): void;
 }
 
+/** What a Primordial stands on (art/scene_primordial.py). */
+const FOOT = 'scene/primordial_foot';
+
 export function createStage(host: HTMLElement, ui: UiContext, o: { label: string; rarity: SkinRarity; replay?: boolean }): Stage {
   const { sound, engine } = ui;
   const calm = reducedMotion();
@@ -236,8 +239,10 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     if (kind === CUE[o.rarity]) spoke = true;
     sound.ui(kind);
   };
+  /** The two rarest are won larger. A Primordial has a lower foot of its own, so it grows down to it and stays in the middle of its frame. */
+  const rank = o.rarity === 'PRIMORDIAL' ? { size: 270, lift: 40 } : o.rarity === 'CELESTIAL' ? { size: 240, lift: 53 } : { size: 210, lift: 40 };
   const geometry = (): Pick<SceneStage, 'w' | 'h' | 'x' | 'y' | 'u' | 'ground' | 'home'> => ({
-    ...at, home: { x: at.x, y: at.y - 40 * at.u, size: 210 * at.u },
+    ...at, home: { x: at.x, y: at.y - rank.lift * at.u, size: rank.size * at.u },
   });
   const base: Omit<SceneStage, 'skin' | 'shell'> = {
     ctx, dom: pieces, reduced: calm,
@@ -263,8 +268,27 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
       dimmer.style.opacity = String(k);
     },
     plinth(k) {
-      const pic = k > 0 ? sprite('vault/plinth') : null;
       if (k <= 0) return;
+      const stone = o.rarity === 'PRIMORDIAL' ? sprite(FOOT) : null;
+      if (stone) {
+        // 240 by 180 design px of stone, and under it on the sheet the light in its veins; its level top lies 104 down.
+        // Only the part with something in it is painted: from 68 down, 102 high
+        const [w, h] = [240 * at.u, 102 * at.u];
+        const low = at.y + 104 * at.u;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(at.x - w, low - h * 2, w * 2, h * 2);
+        ctx.ellipse(at.x, low, w * 0.5, 34 * at.u, 0, 0, Math.PI);
+        ctx.clip();
+        const y = at.y + 34 * at.u + (1 - easeOut(clamp01(k))) * 120 * at.u;
+        ctx.drawImage(stone, 0, 136, 480, 204, at.x - w / 2, y, w, h);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.45 + 0.35 * Math.sin(sceneTime * 2.1);
+        ctx.drawImage(stone, 0, 496, 480, 204, at.x - w / 2, y, w, h);
+        ctx.restore();
+        return;
+      }
+      const pic = sprite('vault/plinth');
       const w = 168 * at.u;
       const h = (w * 240) / 360;
       const foot = at.ground + 33 * at.u;
@@ -541,7 +565,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     size: () => at,
     shell: shellOf,
     async ready(shows) {
-      const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', ...shows.flatMap(([scene, find]) => [...scene.assets, `skins/${find.skin.id}`])]);
+      const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', ...(o.rarity === 'PRIMORDIAL' ? [FOOT] : []), ...shows.flatMap(([scene]) => scene.assets)]);
       // painted once out of sight, and again when its still has come: that fetches the model and makes its glows
       const primer = document.createElement('canvas').getContext('2d');
       const prime = (): void => {
@@ -561,7 +585,11 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
           preloadSprites(...names),
           // some scenes cut a shape from the still of the skin
           whenStills().then(() => Promise.all(shows.map(([, find]) => load(skinPic(find.skin.id)).decode()))).catch(() => undefined),
-        ]).then(() => (all = true)),
+        ]).then(() => {
+          all = true;
+          // the parts of the skins too, if they come in time: the lights they mix are then made here as well (warmSkin)
+          return preloadSprites(...shows.map(([, find]) => `skins/${find.skin.id}_`));
+        }),
         new Promise((r) => window.setTimeout(r, WAIT_MS)),
       ]);
       if (clock.dead) return;

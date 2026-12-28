@@ -53,7 +53,10 @@ export const TALL = 0.86;
  * hammer over it with FOOT on the notch. `lamp` is light on black: add it ('lighter' or `screen`) between
  * room and stand, its middle behind the head, stronger or weaker for each hammer.
  */
-export const ROOM = { pack: 'hammer-shop', room: 'hammer/shop_room', stand: 'hammer/shop_stand', lamp: 'hammer/shop_lamp' } as const;
+export const ROOM = { pack: 'hammer-shop', room: 'hammer/shop_room', stand: 'hammer/shop_stand', lamp: 'hammer/shop_lamp',
+  /** The smith's own hammer, for the upgrade scene alone. */
+  sledge: 'hammer/shop_smith',
+} as const;
 
 /** Where the hammer stands on `shop_stand`, as a share of the picture's width and height. */
 export const STAND = { x: 0.5, y: 0.3 } as const;

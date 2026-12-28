@@ -47,7 +47,7 @@ export const celestialCopy: VaultScene = {
       const close = smooth(seg(t, 0.15, MEET));
       const kick = thud(t, MEET, 0.5);
       RINGS.forEach((o, i) => {
-        const r = home.size * o.r * (1 + 1.3 * (1 - close) + 0.16 * kick);
+        const r = 210 * u * o.r * (1 + 1.15 * (1 - close) + 0.13 * kick);
         ctx.save();
         ctx.globalAlpha = seg(t, o.from, o.from + 0.35) * (0.72 + 0.28 * kick);
         ctx.translate(home.x, home.y);
@@ -66,14 +66,14 @@ export const celestialCopy: VaultScene = {
       const k = seg(t, 0.15, MEET);
       const close = smooth(k);
       const a = -2.5 + k * k * 9.2 + k * 2.2;
-      const r = home.size * 1.35 * (1 - close) * Math.min(1, w / (home.size * 2.1));
+      const r = 283 * u * (1 - close) * Math.min(1, w / (441 * u));
       const near = Math.sin(a) * (1 - close);
-      return { x: home.x + Math.cos(a) * r, y: home.y + Math.sin(a) * r * 0.42 - (1 - close) * 40 * u, near, size: home.size * (0.5 + 0.5 * close + 0.12 * near) };
+      return { x: home.x + Math.cos(a) * r, y: home.y + Math.sin(a) * r * 0.42 - (1 - close) * 40 * u, near, size: 210 * u * (0.5 + 0.12 * near) + (home.size - 105 * u) * close };
     };
     const drawComet = (t: number): void => {
       const c = comet(t);
       const a = seg(t, 0.2, 0.42);
-      fx.glow(c.x, c.y, c.size * 0.66, blue, 0.75 * a);
+      fx.glow(c.x, c.y, c.size * 0.58, blue, 0.75 * a);
       put(ctx, shape.rim, c.x, c.y, c.size, c.size, a);
       put(ctx, shape.white, c.x, c.y, c.size, c.size, a * 0.9);
     };
@@ -99,8 +99,8 @@ export const celestialCopy: VaultScene = {
         ctx.drawImage(sky, -far / 2, -far / 2, far, far);
         ctx.restore();
         const lit = seg(since, -0.25, 0.1);
-        fx.glow(home.x, home.y, 185 * u, blue, 0.6 * seg(t, 0.1, 0.5) * (1 - seg(since, -0.5, -0.25))); // the rays take over from it
-        if (lit > 0) fx.rays({ x: home.x, y: home.y, r: 250 * u, color: second, alpha: 0.36, speed: 0.2, n: 12 }, lit * (1 + 0.9 * thud(t, MEET, 0.5)));
+        fx.glow(home.x, home.y, 170 * u, blue, 0.6 * seg(t, 0.1, 0.5) * (1 - seg(since, -0.5, -0.25))); // the rays take over from it
+        if (lit > 0) fx.rays({ x: home.x, y: home.y, r: 222 * u, color: second, alpha: 0.4, speed: 0.2, n: 12 }, lit * (1 + 0.9 * thud(t, MEET, 0.5)));
         s.plinth(seg(t, 0.02, 0.26));
         if (t < 0.55) s.shell.pieces.forEach((p, i) => s.shell.piece(i, p.x * out(seg(t, 0, 0.5)) * 1.9 * u, (p.y * t * 2.6 + 560 * t * t) * u, (i % 2 ? 1 : -1) * t * 3, 1, seg(0.55 - t, 0, 0.22)));
 
@@ -108,7 +108,7 @@ export const celestialCopy: VaultScene = {
         const flies = t > 0.2 && since < 0;
         const near = flies && comet(t).near > 0;
         if (flies && !near) drawComet(t);
-        const size = home.size * (0.8 + 0.2 * out(seg(t, 0, 0.3)) + 0.13 * hump(t, MEET, MEET + 0.34));
+        const size = home.size * (0.76 + 0.24 * out(seg(t, 0, 0.6)) + 0.13 * hump(t, MEET, MEET + 0.34));
         ctx.globalAlpha = seg(t, 0, 0.12);
         s.skin.draw(home.x, home.y, size, t);
         const hot = since < 0 ? smooth(seg(t, MEET - 0.5, MEET)) * 0.8 : 1 - seg(since, 0, 0.5);
@@ -152,7 +152,9 @@ export const primordialCopy: VaultScene = {
   assets: [VEIN],
   build(stage) {
     const s = stage as CopyStage;
-    const { ctx, u, home, w, h } = s;
+    const { ctx, u, w, h } = s;
+    // a little smaller than a new one: at the landing the metal, the skin, the rays and the veins are all painted at once
+    const home = { x: s.home.x, y: s.y - 34 * u, size: 244 * u };
     // two heartbeats, as its score has them; the gold reaches the stone, the skin comes up, and stands
     const [B1, B2, BREAK, UP, LAND] = [0.35, 1.15, 1.85, 2.05, 3.05];
     const fx = createFx(ctx);
@@ -245,7 +247,7 @@ export const primordialCopy: VaultScene = {
 
         const open = seg(t, BREAK, BREAK + 0.3);
         fx.glow(home.x, home.y, 200 * u, EMBER, (0.34 * seg(t, B1, B1 + 0.2) + 0.3 * pulse + 0.2 * open) * (1 - seg(t, LAND - 0.35, LAND - 0.1)));
-        if (t > LAND - 0.1) fx.rays({ x: home.x, y: home.y, r: 270 * u, color: GOLD, alpha: 0.42, speed: 0.12, n: 12 }, seg(t, LAND - 0.1, LAND + 0.1) * (1 + slam));
+        if (t > LAND - 0.1) fx.rays({ x: home.x, y: home.y, r: 225 * u, color: GOLD, alpha: 0.46, speed: 0.12, n: 12 }, seg(t, LAND - 0.1, LAND + 0.1) * (1 + slam));
         // the column of light out of the pool
         const column = seg(t, BREAK, UP) * (1 - smooth(seg(t, LAND, LAND + 0.6)));
         if (column > 0) fx.beam(home.x, -20 * u, foot, 210 * u, GOLD, 0.75 * column);
@@ -265,7 +267,7 @@ export const primordialCopy: VaultScene = {
 
         if (t > UP) {
           const k = smooth(seg(t, UP, LAND));
-          const size = home.size * (1 + 0.14 * hump(t, LAND, LAND + 0.4));
+          const size = home.size * (1 + 0.1 * hump(t, LAND, LAND + 0.4));
           const y = home.y + (1 - k) * (foot - home.y + home.size * 0.52);
           ctx.save();
           if (k < 1) {
@@ -274,12 +276,12 @@ export const primordialCopy: VaultScene = {
             ctx.clip();
           }
           const molten = 1 - smooth(seg(t, LAND - 0.25, LAND + 0.55));
-          fx.glow(home.x, y, size * 0.6, GOLD, 0.85 * molten);
+          fx.glow(home.x, y, size * 0.47, GOLD, 0.85 * molten);
           if (molten < 1) {
             ctx.globalAlpha = 1;
             s.skin.draw(home.x, y, size, t);
           }
-          put(ctx, shape.rim, home.x, y, size, size, molten);
+          put(ctx, shape.rim, home.x, y, size, size, 1 - seg(t, LAND - 0.45, LAND - 0.25)); // gone before the skin shows through
           put(ctx, shape.white, home.x, y, size, size, molten * 0.95);
           ctx.restore();
           if (k < 1 && !s.lean) fumes(dt, () => fx.emit({ kind: 'ember', x: home.x + (Math.random() - 0.5) * 130 * u, y: foot, vx: (Math.random() - 0.5) * 90 * u, vy: -(120 + Math.random() * 220) * u, g: 260 * u, color: Math.random() < 0.5 ? GOLD : HOT, size: (4 + Math.random() * 5) * u, life: 0.9 }));

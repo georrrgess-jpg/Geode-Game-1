@@ -11,3 +11,7 @@
   "Open again" fades over the old result; with ten keys "Open 10" is green and "Open 1" wooden. Not checked: a real phone.
 - Round 2 (L8), 2026-12-28: the Rare opening has a rendered pool (`python art/scene_front.py pool`: basin, light net, splash crown, three glass drops on one sheet,
   `scene/rare_pool`, which replaces `scene/rare_drop`). `src/vault/scenes/rare.ts` repeats the places on the sheet and draws only soft rings of light itself.
+- Round 2 (S1, W7), 2026-12-28: openings keep clear of the notch and the home bar (`--in-t/r/b/l` in `src/vault/opening.css`, `insets()` in `scenes/_shell.ts`; a test in
+  `vault.spec.ts` sets the insets). A Primordial is won at 270 units on a foot of its own (`python art/scene_primordial.py foot`, `scene/primordial_foot`: stone above, the light of its
+  veins below), a Celestial at 240 (`rank` in `scenes/stage.ts`). A Primordial copy stands at 244, because its landing paints the most. Celestial and Primordial copies paint 4.4 to 4.5
+  screens of the 4.5 allowed: anything added there has to save as much. `art/sprite_bounds.py` covers only geode, buddy and hammer pictures, so it had nothing to do.

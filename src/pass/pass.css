@@ -26,9 +26,8 @@
 span.ps-plank { background: linear-gradient(180deg, transparent 14%, #b06a32 15%, #8d4f24 48%, #f0b04a 49%, #a8620c 64%, transparent 65%); }
 .ps-track { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .ps-track::-webkit-scrollbar { display: none; }
-#hud .ps-rail { display: flex; width: max-content; height: 100%; margin: 0; padding: 0; list-style: none; }
-/* the tile in the middle grows past the foot by two pixels: that is no reason for the track to scroll up and down */
-#hud .ps-rail { overflow-y: clip; }
+/* (the middle tile is enlarged: what it is taller must not make the shelf scroll up and down) */
+#hud .ps-rail { display: flex; width: max-content; height: 100%; overflow: visible clip; margin: 0; padding: 0; list-style: none; }
 /* the row begins at the edge of the shelf; the last one can stand in the middle */
 .ps-rail::before, .ps-rail::after { content: ''; flex: none; width: 16px; }
 .ps-rail::after { width: calc(50cqw - 52px); }

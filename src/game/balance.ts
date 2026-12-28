@@ -503,18 +503,8 @@ export const crackReward = (cracks: number, worth: number): number => nice(crack
 // ---------- Prestige ----------
 export const PRESTIGE_TIER = 6;
 export const PRESTIGE_DIVISOR = 19_000_000;
-/**
- * How far the way to the next place is, 0 to 1: all that was ever earned, from what the last place left behind to
- * about what the next one takes. Buying never sets it back, and it moves about evenly with the time played. Only the price in the purse makes it 1.
- */
-export function placeWay(coins: number, lifetimeCoins: number, cost: number, lastCost: number): number {
-  if (coins >= cost) return 1;
-  // after starting over the lifetime says nothing any more
-  if (lifetimeCoins > cost * 4) return Math.min(0.95, coins / cost);
-  const all = lifetimeCoins / 1.5;
-  const way = lastCost > 0 ? Math.log(Math.max(1, all / lastCost)) / Math.log(cost / lastCost) : Math.sqrt(all / cost);
-  return Math.min(0.95, way);
-}
+/** How far the way to the next place is, 0 to 1: the purse against the price, the one truth the bench and the Journey both tell. */
+export const placeWay = (coins: number, cost: number): number => Math.max(0, Math.min(1, coins / Math.max(1, cost)));
 
 /** A fourth root: lifetime coins grow a hundredfold after T6, the shard count only about threefold. */
 const shardsFor = (lifetimeCoins: number, divisor: number): number =>

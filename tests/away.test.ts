@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getCrystal, getTier } from '../src/data/catalog';
 import * as B from '../src/game/balance';
+import { FIRST_OFFER_SECONDS } from '../src/game/engine';
 import type { GeodeDebug, SaveState } from '../src/shared/types';
 import { COMMON, crack, EPIC, type Harness, HOUR, setup, strike } from './harness';
 
@@ -49,7 +50,7 @@ describe('away with a crystal in hand', () => {
       h.engine.onVisible();
       expect(h.stored().coins).toBe(value);
     }
-    h.step(B.RECUT_OFFER_SECONDS + 1);
+    h.step(FIRST_OFFER_SECONDS + 1);
     expect(h.engine.state().coins).toBe(value);
     expect(h.stored().coins).toBe(value);
   });
