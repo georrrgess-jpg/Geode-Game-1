@@ -256,13 +256,14 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     list.replaceChildren();
     const wanted = SKINS.filter((s) => (own === 'all' || (own === 'owned') === !!v.owned[s.id]) && (!rarity || s.rarity === rarity));
     const used = new Set<string>();
-    // the plain hammer has no row of its own: it leads the first one there is
+    // the plain hammer leads the first row there is, but never the Primordials': they keep a shelf to themselves
     let first: Node[] = own === 'missing' || rarity ? [] : [plain];
     if (own !== 'missing') {
       const near = [v.worn, ...v.favourites].filter((id): id is string => !!id && wanted.some((s) => s.id === id));
       for (const id of near) used.add(id);
-      section('hand', 'At hand', used.size ? [...first, ...[...used].map((id) => cards.get(id)!)] : []);
-      if (used.size) first = [];
+      const alone = used.size > 0 || wanted.some((s) => s.rarity === 'PRIMORDIAL' && inVault(s));
+      section('hand', 'At hand', alone ? [...first, ...[...used].map((id) => cards.get(id)!)] : []);
+      if (alone) first = [];
     }
     for (const r of [...SKIN_RARITIES].reverse()) {
       const all = SKINS.filter((s) => s.rarity === r && inVault(s));
@@ -371,7 +372,7 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
     stage.classList.toggle('is-gilded', !!skin && has && level >= most);
     setText(line, !skin ? 'Your own hammer, as it was forged.'
       : !has ? skin.blurb
-      : level < most ? `Copy ${copies} of ${copies + toNextStar(skin.id, copies)} to star ${level + 1}: ${STAR_LOOK[level]}`
+      : level < most ? `${toNextStar(skin.id, copies)} more ${toNextStar(skin.id, copies) === 1 ? 'copy' : 'copies'}: ${STAR_LOOK[level]}`
       : `All stars earned. ${skin.blurb}`);
     const crafts = !!skin && !has && inVault(skin);
     dust.el.hidden = !crafts;

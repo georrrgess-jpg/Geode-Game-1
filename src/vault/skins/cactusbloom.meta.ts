@@ -1,4 +1,13 @@
 // Written by art/skins_lib.py: where each rendered part sits, in hammer design units.
 import type { SkinMeta } from './_kit';
 
-export default { face: 54.0, view: [2.6, -57.6, 182.5], parts: { haft: [-14.31, -66.62, 28.12, 100.31], head: [-54.62, -131.0, 114.38, 105.62], outer: [-24.0, -24.62, 48.75, 49.06], inner: [-15.88, -15.88, 31.88, 31.56], petal: [-9.0, -13.69, 20.94, 26.25] } } satisfies SkinMeta;
+export default {
+  face: 55.8, view: [-3.9, -60.6, 181.4],
+  parts: {
+    haft: [-13.92, -61.22, 27.84, 91.33],
+    head: [-58.65, -135.03, 107.6, 99.15],
+    outer: [-26.12, -25.8, 51.92, 50.05],
+    inner: [-17.36, -17.05, 34.09, 34.09],
+    petal: [-11.1, -13.61, 22.21, 27.21],
+  },
+} satisfies SkinMeta;

@@ -364,7 +364,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
 
     const body = el('div', 'sheet-body tt-card');
     const face = el('div', 'tt-card-face');
-    face.append(titanPortrait(tier, Math.min(200, Math.max(94, screen.clientHeight * 0.6 - 247) - (slowOffer(found) ? 34 : 0) - (found.rank > 0 ? 10 : 0))));
+    face.append(titanPortrait(tier, Math.min(200, Math.max(94, screen.clientHeight * 0.6 - 247) - (slowOffer(found) ? 34 : 0) - (found.rank > 0 ? 10 : 0) - (fromHall ? 0 : 40))));
     const trick = el('p', 'tt-trick');
     trick.textContent = deckFor(tier).trick;
     const plates = el('div', 'tt-plates');
@@ -410,6 +410,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     draw();
     const facts = el('div', 'tt-facts');
     facts.append(trick, plates, win);
+    // a way on to all of them; whoever came from there goes back with the cross
+    if (!fromHall) facts.append(button({ kind: 'quiet', label: 'All Titans', testid: 'titan-all', onClick: () => { fromHall = true; showHall(); } }));
     body.append(face, facts);
     const card = page({
       title: found.def.name, body, foot: button({ kind: 'go', label: 'Fight', testid: 'titan-start', onClick: () => void start(0) }), testid: 'titan-intro', cls: 'tt-page',

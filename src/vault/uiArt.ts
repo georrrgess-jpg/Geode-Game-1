@@ -21,7 +21,9 @@ export const img = (src: string, cls: string): HTMLImageElement => {
   return node;
 };
 
-export const keyImg = (cls = 'ico'): string => `<img class="${cls}" alt="" src="${art('key')}">`;
+/** The one key of the whole game, the same as in the header and on the bench. */
+export const keyUrl = (): string => spriteUrl('icon/key') ?? '';
+export const keyImg = (cls = 'ico'): string => `<img class="${cls}" alt="" src="${keyUrl()}">`;
 
 /** Gilding dust: a heap of bright motes. */
 export const dustImg = (cls = 'ico'): string =>

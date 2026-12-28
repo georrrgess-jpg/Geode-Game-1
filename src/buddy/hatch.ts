@@ -153,12 +153,15 @@ function words(o: HatchOrder, ui: UiContext): { kicker: string; title: string; l
     const have = mine?.rocks ?? o.mastery;
     const before = masteryProgress(Math.max(0, have - o.mastery));
     const now = masteryProgress(have);
-    const top = before.next ?? MASTERY_AT[4];
+    const said = el('p', 'ht-perk', `<i>${starIcon()}</i><b>Mastery +${o.mastery}</b>`);
+    const short = def.name.replace(/,? (the|of) .*|,.*/, '');
+    // nothing is left to learn: no bar that says 12.2K of 4,500
+    if (before.next === null) return { kicker: 'An old friend again', title: `${short} is glad to see you`, lines: [said, el('span', 'ht-chip', 'Every mastery learned')], fill: null };
+    const top = before.next;
     const bar = meter(before.have, top, 'rocks');
     bar.el.classList.add('ht-bar');
-    const said = el('p', 'ht-perk', `<i>${starIcon()}</i><b>Mastery +${o.mastery}</b>`);
     return {
-      kicker: 'An old friend again', title: `${def.name.replace(/,? (the|of) .*|,.*/, '')} learned something`, lines: [said, bar.el],
+      kicker: 'An old friend again', title: `${short} learned something`, lines: [said, bar.el],
       fill: () => {
         if (now.step === before.step) return bar.set(have, top);
         bar.set(top, top);

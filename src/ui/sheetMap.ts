@@ -272,12 +272,14 @@ export function createPlaces(ctx: SheetContext): JourneyView {
   const reason = (tier: number): { icon: string; text: string } => {
     const s = engine.state();
     const titan = titanAt(tier);
-    if (awake(titan)) return { icon: titanFace(tier, true), text: `${titan!.def.name} is awake` };
+    if (awake(titan)) return { icon: titanFace(tier, true), text: 'Its Titan is awake' };
     const cracks = s.tierCracks[tier - 1] ?? 0;
     if (cracks < 25 && tier > 1) return { icon: NEW_HERE[tier]!.icon(), text: `New here: ${NEW_HERE[tier]!.text.charAt(0).toLowerCase()}${NEW_HERE[tier]!.text.slice(1)}` };
     const missing = getTier(tier).crystalIds.filter((id) => !(s.discovered[id]! > 0)).length;
-    if (missing) return { icon: crystalsIcon(), text: `${missing} ${missing === 1 ? 'crystal' : 'crystals'} missing` };
-    if (titan?.nextRank && titan.cracksToWake > 0) return { icon: titanFace(tier, titan.rank > 0), text: `Titan wakes in ${titan.cracksToWake} ${titan.cracksToWake === 1 ? 'rock' : 'rocks'}` };
+    const wakes = titan?.nextRank && titan.cracksToWake > 0 ? titan : null;
+    // a Titan close to waking is the better news
+    if (missing && !(wakes && wakes.cracksToWake <= 100)) return { icon: crystalsIcon(), text: `${missing} ${missing === 1 ? 'crystal' : 'crystals'} missing` };
+    if (wakes) return { icon: titanFace(tier, wakes.rank > 0), text: `Titan wakes in ${wakes.cracksToWake} ${wakes.cracksToWake === 1 ? 'rock' : 'rocks'}` };
     const open = engine.chapter(tier).ticks.find((t) => !t.done);
     if (open?.id === 'radiant') return { icon: crystalsIcon(), text: `${open.need - open.have} Radiants missing` };
     if (open) return { icon: starIcon(), text: tickText(open.id, tier) };
@@ -379,7 +381,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     const t = getTier(tier);
     panel.textContent = '';
     const head = el('header', '', '<h4></h4>');
-    head.querySelector('h4')!.textContent = what === 'more' ? t.place : `Chapter ${tier}: five ticks`;
+    head.querySelector('h4')!.textContent = what === 'more' ? t.place : `${t.place}: 5 tasks`;
     const x = button('close-btn', `<span>${crossIcon()}</span>`, 'place-panel-close', hidePanel);
     x.setAttribute('aria-label', 'Close');
     head.append(x);

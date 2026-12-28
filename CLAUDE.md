@@ -1,12 +1,13 @@
 # Geode Crack: instructions for every Claude chat
 
 Several Claude accounts and chats may work on this game at the same time. Read this file, then
-`docs/HANDOFF.md` (preferences and handoff notes) and `docs/V7_STATUS.md` (what is done, tested and open).
+`docs/HANDOFF.md` (preferences and handoff notes) and `docs/V8_STATUS.md` (what is done, tested and open; `docs/V7_STATUS.md` for version 7).
 
 ## Where things are
 - `README.md`: how to run, build and test, and the map of the code.
-- `docs/DESIGN_V7.md`: the newest design. Older design files still hold where it says nothing.
+- `docs/DESIGN_V8.md`: the newest design. Older design files still hold where it says nothing.
 - `docs/v7/BRIEF.md`: the player's wishes and the hard rules of the game. `docs/v7/orders/`: jobs ready to be picked up.
+- `docs/v8/BRIEF.md`, `docs/v8/orders/`, `docs/v8/notes/`: the same for version 8, and what its builders left behind.
 - `docs/CONTRACT.md` and the brief tell helper agents not to run git. That is for helpers inside one chat;
   the chat that leads them follows the rules below.
 

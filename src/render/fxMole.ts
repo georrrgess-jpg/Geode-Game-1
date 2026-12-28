@@ -12,7 +12,7 @@ import { makeCanvas, reducedMotion } from './geodeUtil';
 import { sprite } from './sprites';
 
 const FRAMES = ['critter/mole-0', 'critter/mole-1', 'critter/mole-0', 'critter/mole-2'] as const;
-const PICTURES = ['critter/mole-0', 'critter/mole-1', 'critter/mole-2', 'critter/cart', 'icon/coin', 'icon/boost', 'vault/key', 'icon/chest'];
+const PICTURES = ['critter/mole-0', 'critter/mole-1', 'critter/mole-2', 'critter/cart', 'icon/coin', 'icon/boost', 'icon/key', 'icon/chest'];
 /** Sizes of the pictures, and where his hands and feet, the handle and the wheels are in them. */
 const MOLE_W = 192;
 const MOLE_H = 160;
@@ -26,7 +26,7 @@ const PACE = 7;
 const CATCH_TIME = 1.25;
 const FLIGHT: readonly [number, number] = [0.22, 0.8];
 
-const ICON: Partial<Record<RewardKind, string>> = { coins: 'icon/coin', boost: 'icon/boost', keys: 'vault/key', chest: 'icon/chest' };
+const ICON: Partial<Record<RewardKind, string>> = { coins: 'icon/coin', boost: 'icon/boost', keys: 'icon/key', chest: 'icon/chest' };
 
 let goldCart: HTMLCanvasElement | null = null;
 /** Where he stands now: his left edge, his feet, and pixels per picture pixel. */

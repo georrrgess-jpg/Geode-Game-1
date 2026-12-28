@@ -1,0 +1,41 @@
+# Where version 8 stands
+
+Read this first when picking the work up. The rules for working beside other chats are in `CLAUDE.md`, preferences and handoffs in
+`docs/HANDOFF.md`, version 7 in `docs/V7_STATUS.md`.
+
+## In short
+- Version 8 was built on 27 and 28 December 2026 on `claude/focused-lamport-p8itqt` by one leading chat, a coordinating chat and about
+  twenty helpers on branches `claude/v8-*`. All of them are merged there. **It is not on the shared branch and not on the game link yet:**
+  merging and the update of the link are for the person to decide, and the link belongs to another account (see `CLAUDE.md`).
+- A private test copy with separate progress exists on the account that built version 8. It is not the game link.
+- Design: `docs/DESIGN_V8.md`. Work orders: `docs/v8/orders/`. What each builder left behind: `docs/v8/notes/`. Findings of the critics and what
+  became of them: `docs/v8/notes/round1.md`, `round2.md`. Every joining and its tests: `docs/v8/STATUS.md`.
+
+## What is new
+| Area | Version 8 |
+|---|---|
+| Money | three main currencies: coins for upgrades and places, gems for hammers, keys for skins. Dust stays inside the Vault, ore and lanterns inside the Deep Dig |
+| Skins | 68 (40 of them new), a new rarest kind, Primordial; keys about three times rarer; an opening of its own for each rarity |
+| Buddies | 17 with rarities, eggs to hatch, five masteries each, an own scene for each |
+| Titans | eight new bodies, arenas, special hits, finishers, best times, 72 stars in the hall |
+| Places and rocks | new rooms, new rocks, new pictures of all 54 crystals, the Journey page for places and levels |
+| Deep Dig | new floors, four depths, new bosses, "bank it or go deeper" |
+| Menus | one menu kit: Journey, Hammers, Skills, Crystals, Goals, Vault, Company, Settings |
+| Sound | new instruments for tools, metals, rarities, buddies and Titans; the coded music stays |
+| Start | new opening crack, title with the player's own rock, hammer and buddy, calmer first minutes |
+
+## Rules that must hold
+- Limits of one build (`vite.art.ts`): 480 files, 72 MB, page 6 MB. Pictures named `<group>/<owner>_<part>.webp` travel in packs.
+- After new pictures: `python art/sprite_bounds.py`. After new skins: `node tools/v8/skin-bounds.cjs`.
+- A strike paints at most 3 screens a frame, shows of prizes 4, and no canvas is made while something moves (`tests/e2e/paint-budget.spec.ts`,
+  `break-cost.spec.ts`). Never raise a budget to pass.
+- Nothing may overlap, be cut off or scroll the page behind it (`layout-gate`, `overlap` and `scroll` specs, seven sizes with `LAYOUT_FULL=1`).
+- Pay, prices, odds and keys are held by `tests/pacing*.test.ts` on three seeds. Never move a window. Radiant gems of 25 and 5 were tried and
+  taken back: the hammer rack filled 40 minutes too early.
+- The save keeps its key and `version: 2`; `tests/` holds a set of saves from every version.
+- Words in the game: "level" for the player, "place", "rocks", "mastery"; no "XP", no "rank"; no long dashes; text 11 px or more.
+
+## Not checked by anybody
+- The sounds by ear: only levels, lengths, spectrograms and voices at once were measured.
+- Frame rate, vibration, heat and battery on a real iPhone. Costs were measured as painted screens and script time on a computer.
+- The first hours played by a person who does not know the game. Critics and scripts played it; that is not the same.

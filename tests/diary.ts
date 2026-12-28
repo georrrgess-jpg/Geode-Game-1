@@ -4,11 +4,14 @@
  *
  *   npx vite build --config vitest.config.ts --ssr tests/diary.ts --outDir <work folder>/diary
  *   ALL=1 node <work folder>/diary/diary.js [seed] [hour of the prestige] [hours]
+ *   AIMS=1: once every place is open the player goes where the long aim points (src/game/aims.ts)
  */
 import { getCrystal, getTier, HAMMERS } from '../src/data/catalog';
-import { BUDDIES } from '../src/buddy/roster';
+import { BUDDIES, type BuddyId } from '../src/buddy/roster';
 import type { Engine, GameEvent } from '../src/shared/types';
+import { createAimKeeper } from '../src/game/aims';
 import { eraForLevel } from '../src/game/balance';
+import { ROAD_STOPS } from '../src/game/roadExtra';
 import { human, playDuel } from './duelBots';
 import { simulate } from './pacing';
 
@@ -26,6 +29,8 @@ let level = 0;
 const titles = new Set([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]);
 let gone = false;
 let fought = 0;
+const keeper = createAimKeeper();
+let aimed = '';
 
 function event(e: GameEvent, engine: Engine, at: number): void {
   switch (e.type) {
@@ -36,6 +41,7 @@ function event(e: GameEvent, engine: Engine, at: number): void {
       if (e.level <= level) break;
       level = e.level;
       if (titles.has(level)) note(at, 'title', `level ${level}`);
+      if (ROAD_STOPS.some((r) => r.level === level)) note(at, 'road prize', ROAD_STOPS.find((r) => r.level === level)!.name);
       if (eraForLevel(level) !== eraForLevel(level - 1)) note(at, 'room', `bench ${eraForLevel(level) + 1}`);
       break;
     case 'new-crystal': note(at, 'crystal', getCrystal(e.crystalId).name); break;
@@ -79,6 +85,14 @@ function tick(engine: Engine, at: number): number {
   }
   // gems go to the forge once the shop is empty
   if (HAMMERS.every((h) => ownedHammers.includes(h.id))) for (const id of ownedHammers) if (engine.forge(id)) break;
+  if (process.env.AIMS && engine.costs().nextTier === null) {
+    const { aim, reached } = keeper.look(engine.state());
+    if (process.env.ALL && aim && aim.id !== aimed) note(at, 'aims at', `${aim.text} ${aim.have}/${aim.need}, ${aim.rocks} rocks`);
+    aimed = aim?.id ?? '';
+    if (reached) note(at, 'long aim', reached.text, true);
+    if (aim?.place) engine.selectTier(aim.place);
+    if (aim?.buddy && engine.state().buddies.lead !== aim.buddy) engine.bring(aim.buddy as BuddyId, 0);
+  }
   if (!gone && at >= prestigeAt * 60 && engine.prestigeInfo().eligible) engine.prestige();
   return spent;
 }
@@ -104,7 +118,7 @@ function empty(name: string, counts: (l: Line) => boolean, from = 15): void {
   const gaps = at.slice(1).map((end, i) => ({ start: at[i]!, end })).sort((a, b) => b.end - b.start - (a.end - a.start));
   console.log(`${name}:`, gaps.slice(0, 6).map((g) => `${clock(g.start)} to ${clock(g.end)} (${Math.round(g.end - g.start)} min)`).join(', '));
 }
-const SMALL = new Set(['place star', 'master star', 'mastery', 'hammer mastery', 'gold crystal', 'titan wakes', 'place again', 'skin']);
+const SMALL = new Set(['aims at', 'place star', 'master star', 'mastery', 'hammer mastery', 'gold crystal', 'titan wakes', 'place again', 'skin']);
 empty('nothing new at all', () => true);
 empty('nothing new but skins and steps', (l) => !SMALL.has(l.what));
 empty('no aim reached', (l) => l.aim);
