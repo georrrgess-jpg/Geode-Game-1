@@ -5,8 +5,8 @@ Read this first when picking the work up. The rules for working beside other cha
 
 ## In short
 - Version 8 was built on 27 and 28 December 2026 on `claude/focused-lamport-p8itqt` by one leading chat, a coordinating chat and about
-  twenty helpers on branches `claude/v8-*`. All of them are merged there. **It is not on the shared branch and not on the game link yet:**
-  merging and the update of the link are for the person to decide, and the link belongs to another account (see `CLAUDE.md`).
+  twenty helpers on branches `claude/v8-*`. All of them are merged there, and on 28 December the person had it merged into the
+  shared branch. **It is not on the game link yet:** the link belongs to another account, and only that one updates it (see `CLAUDE.md`).
 - A private test copy with separate progress exists on the account that built version 8. It is not the game link.
 - Design: `docs/DESIGN_V8.md`. Work orders: `docs/v8/orders/`. What each builder left behind: `docs/v8/notes/`. Findings of the critics and what
   became of them: `docs/v8/notes/round1.md`, `round2.md`, `round3.md`. Every joining and its tests: `docs/v8/STATUS.md`.
