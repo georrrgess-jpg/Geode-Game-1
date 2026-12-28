@@ -531,7 +531,7 @@
 /* a state that stands where a button was: text with a tick, no shape */
 #hud .btn.btn-state { flex-direction: row; gap: 6px; background: none; box-shadow: none; translate: none; filter: none; color: #9df0bd; text-shadow: none; font-family: var(--body); font-size: var(--t16); font-weight: 800; }
 #hud .btn-state > span { font-size: var(--t16); }
-#hud :is(.kit-card, .is-ivory, .sk-detail) .btn-state { color: #0b6b3f; }
+#hud :is(.kit-card, .is-ivory) .btn-state { color: #0b6b3f; }
 #hud :is(.kb-go, .btn-green.btn-big) { text-shadow: var(--outline); }
 #hud :is(.kb-go, .btn-green, .btn-violet) small { color: #fff; }
 

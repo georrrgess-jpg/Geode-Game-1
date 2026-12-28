@@ -1,0 +1,518 @@
+"""The vault's front: the hall with its round door and brass track, the rough geode that rolls down it, and
+the props of the Common and Rare scenes.
+
+    python art/scene_front.py [hall door roll rest crate lid bits glass drop] [--quick]
+
+One unit is one geode radius. The hall is seen by a camera whose numbers src/vault/scenes/roll.ts repeats:
+at rest the geode is 6 units away and 100 px in radius, at the door 16 units away, with the eye 1.44 units
+above the floor. Everything else is a front view of the same objects from 13 degrees above.
+"""
+import math
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import bpy  # noqa: E402  (must come before bmesh)
+import numpy as np  # noqa: E402
+from mathutils import Matrix  # noqa: E402
+from PIL import Image, ImageChops, ImageFilter  # noqa: E402
+
+import rig  # noqa: E402
+import geodes as G  # noqa: E402
+import hammers_lib as L  # noqa: E402
+import vault as VA  # noqa: E402
+
+SCRATCH = os.environ.get('GEAR_SCRATCH', tempfile.gettempdir())
+QUICK = '--quick' in sys.argv
+R = 40  # library units in a geode radius
+
+
+def shoot(w, h, samples=24):
+    s = bpy.context.scene
+    if QUICK:
+        w, h, samples = w // 3, h // 3, 8
+    s.render.resolution_x, s.render.resolution_y = w, h
+    s.cycles.samples = samples
+    s.cycles.use_adaptive_sampling = True
+    s.cycles.adaptive_threshold = 0.04
+    s.render.use_persistent_data = True
+    s.render.threads = 4 if os.environ.get('ALONE') else 2
+    with tempfile.TemporaryDirectory() as tmp:
+        s.render.filepath = os.path.join(tmp, 'r.png')
+        bpy.ops.render.render(write_still=True)
+        return Image.open(s.render.filepath).convert('RGBA')
+
+
+def keyline(img, px=1.6):
+    k = int(px * 2) | 1
+    grown = img.getchannel('A').filter(ImageFilter.MaxFilter(max(3, k))).filter(ImageFilter.GaussianBlur(0.6))
+    base = Image.new('RGBA', img.size, (*rig.INK, 0))
+    base.putalpha(grown.point(lambda v: int(v * 0.9)))
+    base.alpha_composite(img)
+    return base
+
+
+def save(img, name, quality=82, alpha=80):
+    img.save(os.path.join(SCRATCH, name.replace('/', '_') + '.png'))
+    if QUICK:
+        return
+    path = os.path.join(rig.ASSETS, name + '.webp')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if img.getextrema()[3][0] == 255:
+        img = img.convert('RGB')
+    img.save(path, 'WEBP', quality=quality, alpha_quality=alpha, method=6)
+    print('SCENE', name, img.size, os.path.getsize(path), flush=True)
+
+
+# ------------------------------------------------------------------ the rough geode
+def seam_x(a):
+    """How far the jagged seam wanders from the middle, all the way round."""
+    knots = np.array([0.02, -0.1, 0.08, -0.06, 0.11, -0.12, 0.05, -0.04, 0.12, -0.09, 0.07, -0.11, 0.06, -0.03, 0.1, -0.07])
+    t = (a / math.tau * len(knots)) % len(knots)
+    i = t.astype(int)
+    return knots[i] * (1 - (t - i)) + knots[(i + 1) % len(knots)] * (t - i)
+
+
+def body(d):
+    """Radius for each direction: a boulder of worn flat faces."""
+    rs = np.random.RandomState(12)
+    n = G.normalize(rs.normal(size=(30, 3)))
+    h = rs.uniform(0.82, 0.97, 30)
+    dots = d @ n.T
+    cut = np.where(dots > 0.35, h / np.maximum(dots, 0.35), 9.0)
+    k = 60.0  # worn, not sharp: a soft minimum of the faces and the ball
+    return -np.log(np.exp(-k * cut).sum(1) + math.exp(-k * 1.0)) / k
+
+
+def relief(d, p0):
+    pf, _, pa, _ = G.voronoi(p0, 5.5, 5)
+    pit = (1 - G.smooth(0.1, 0.36, pf)) * (pa > 0.62)
+    ridge = np.abs(G.fbm(p0, 3.1, 3, 31))
+    return 0.02 * G.fbm(d, 2.1, 3, 4) + 0.035 * G.fbm(p0, 7.5, 4, 9) - 0.035 * (1 - G.smooth(0.0, 0.07, ridge)) - 0.045 * pit, pit, ridge
+
+
+def geode(glass=False):
+    d, faces = G.sphere(4 if QUICK else 6)
+    r = body(d)
+    p0 = d * r[:, None]
+    a = np.arctan2(d[:, 2], -d[:, 1])
+    off = np.abs(d[:, 0] - seam_x(a))
+    groove = 1 - G.smooth(0.0, 0.055, off)
+    lip = G.smooth(0.035, 0.07, off) * (1 - G.smooth(0.07, 0.15, off))
+    if glass:
+        r = 0.55 * r + 0.45 * 0.93 + 0.012 * G.fbm(d, 1.6, 2, 3)
+        return L.link(_mesh('glass', d * r[:, None], faces))
+    lumps, pit, ridge = relief(d, p0)
+    r = r + lumps - 0.085 * groove + 0.02 * lip
+    paint = G.Paint(len(d), '#8B8C93', rough=0.55)
+    paint.put(G.smooth(-0.1, 0.35, G.fbm(p0, 1.8, 3, 21)), '#64656F')
+    paint.put(G.smooth(0.05, 0.4, G.fbm(p0, 2.7, 3, 14)), '#A79F96')
+    paint.put(G.smooth(0.008, 0.035, lumps) * 0.75, '#CFC8BE')
+    paint.put((1 - G.smooth(0.0, 0.06, ridge)) * 0.85, '#3A3438')
+    paint.put(pit * 0.8, '#454046')
+    paint.put(lip * 0.75, '#D8CBB4')
+    paint.put(groove, '#2A1D16', rough=0.9)
+    speck, _, sa, _ = G.voronoi(p0, 16, 2)
+    paint.put((speck < 0.3) & (sa > 0.82), '#EFE6D4', rough=0.25)
+    return G.painted('geode', d * r[:, None], faces, paint, G.surface_material(grain=0.3, coat=0.12, bump_scale=26))
+
+
+def _mesh(name, verts, faces):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    me.update()
+    me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
+    return bpy.data.objects.new(name, me)
+
+
+def veins(obj_parent):
+    """The light in the seam and in the hairline cracks that leave it: seen alone, as white."""
+    mat = L.glow('#FFFFFF', 1.0)
+    lines = []
+    ang = np.linspace(0, math.tau, 321)
+    lines.append((ang, seam_x(ang), 0.030))
+    rs = np.random.RandomState(5)
+    for i in range(16):
+        a0 = i / 16 * math.tau
+        side = 1 if i % 2 else -1
+        n = 14
+        t = np.linspace(0, 1, n)
+        x = seam_x(np.array([a0]))[0] + side * t * rs.uniform(0.28, 0.6) + rs.uniform(-0.035, 0.035, n) * (t > 0)
+        lines.append((a0 + t * rs.uniform(-0.3, 0.3), x, 0.013))
+    out = []
+    for a, x, w in lines:
+        c = np.sqrt(np.maximum(0, 1 - x ** 2))
+        d = np.stack([x, -np.cos(a) * c, np.sin(a) * c], 1)
+        rad = body(d)
+        rad = rad + relief(d, d * rad[:, None])[0] + (-0.02 if w > 0.02 else 0.004)
+        pts = [tuple(v * R) for v in d * rad[:, None]]
+        radii = None if w > 0.02 else [w * R * (1 - 0.8 * k / (len(pts) - 1)) for k in range(len(pts))]
+        out.append(L.tube(pts, w * R, mat, radii=radii))
+    for o in out:
+        o.parent = obj_parent
+    return out
+
+
+def holdout(obj):
+    m = bpy.data.materials.new('hold')
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    h = n.new('ShaderNodeHoldout')
+    l.new(h.outputs[0], n['Material Output'].inputs['Surface'])
+    obj.data.materials[0] = m
+
+
+def lit(img, blur):
+    """Only the light: white, its strength in the alpha, with a soft halo of its own."""
+    a = img.getchannel('A')
+    halo = a.filter(ImageFilter.GaussianBlur(blur)).point(lambda v: min(255, int(v * 1.5)))
+    out = Image.new('RGBA', img.size, (255, 255, 255, 0))
+    out.putalpha(ImageChops.lighter(a, halo.point(lambda v: int(v * 0.62))))
+    return out
+
+
+def roll():
+    """24 frames of one turn toward the viewer, 6 by 4: the stone, and the light in its seam."""
+    cell = 200 if not QUICK else 66
+    for part in ('geode', 'seam'):
+        rig.reset(view=2.36, tilt=11)
+        ball = geode()
+        if part == 'seam':
+            veins(ball)
+            holdout(ball)
+        out = Image.new('RGBA', (cell * 6, cell * 4))
+        for i in range(24):
+            # frame i comes i steps before the pose it stops in
+            ball.rotation_euler = (math.radians(-15 * i), 0, 0)
+            img = shoot(200, 200, 16 if part == 'geode' else 6)
+            img = keyline(img, 1.0) if part == 'geode' else lit(img, 2.2)
+            out.paste(img, ((i % 6) * cell, (i // 6) * cell))
+        save(out, f'vault/roll_{part}', 56, 50)
+
+
+def rest():
+    """The pose it stops in, large: every scene starts from exactly this picture."""
+    rig.reset(view=2.36, tilt=11)
+    ball = geode()
+    save(keyline(shoot(560, 560, 32), 2.4), 'vault/roll_rest', 82)
+    veins(ball)
+    holdout(ball)
+    save(lit(shoot(560, 560, 8), 5.5), 'vault/roll_restseam', 78)
+
+
+# ------------------------------------------------------------------ the hall
+def hall():
+    s = rig.reset(view=4)
+    for o in list(s.collection.objects):
+        if o.type == 'LIGHT':
+            bpy.data.objects.remove(o)
+    s.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.16
+    cam = s.camera
+    cam.data.type = 'PERSP'
+    cam.data.sensor_fit = 'HORIZONTAL'
+    cam.data.sensor_width = 36
+    cam.data.lens = 600 / 900 * 36
+    cam.data.shift_y = -89 / 900
+    cam.location = (0, -6, 1.44)
+    cam.rotation_euler = (math.radians(90), 0, 0)
+    m = VA.Mats()
+    rnd = L.seeded(8)
+    stone = [L.worked('#3A1F14', c, l, rough=0.8, coat=0.05, relief='pebble', strength=0.5, scale=0.35)
+             for c, l in (('#8A5138', '#B87C58'), ('#7B4530', '#A66C4C'), ('#96603F', '#C48D64'))]
+    walnut = L.worked('#5C2F17', '#9C5A2A', '#D8924A', rough=0.38, coat=0.5, grain='z', scale=0.12)
+    planks = [L.worked('#4A2412', c, l, rough=0.55, coat=0.2, grain='x', scale=0.3) for c, l in
+              (('#8A4C22', '#C07C3C'), ('#7C421D', '#B26F34'), ('#985829', '#CC8A46'))]
+    u = lambda v: v * R  # noqa: E731
+    zc, hole = 2.72, 2.9
+    # stone courses, left out where the door is
+    for row in range(-1, 14):
+        z = row * 0.95 + 0.45
+        x = -13 + (row % 2) * 0.8
+        while x < 13:
+            w = rnd.uniform(1.4, 2.1)
+            cx = x + w / 2
+            nx = max(abs(cx) - w / 2, 0)
+            if nx * nx + (z - zc) ** 2 > (hole + 0.1) ** 2:
+                L.box(u(w - 0.07), u(0.8), u(0.88), stone[rnd.randrange(3)], at=(u(cx), u(10.4 + rnd.uniform(-0.05, 0.05)), u(z)), bevel=4)
+            x += w
+    # dressed stone closes the gaps between the courses and the round of the door
+    import bmesh
+    bm = bmesh.new()
+    n = 96
+    rims = [[bm.verts.new(L.V(math.cos(k / n * math.tau) * u(q), u(10.3), u(zc) + math.sin(k / n * math.tau) * u(q))) for k in range(n)]
+            for q in (hole - 0.05, hole + 1.75)]
+    for k in range(n):
+        bm.faces.new([rims[0][k], rims[0][(k + 1) % n], rims[1][(k + 1) % n], rims[1][k]])
+    ring = L.mesh_obj('dressed', bm, stone[1], False)
+    solid = ring.modifiers.new('s', 'SOLIDIFY')
+    solid.thickness = 0.5
+    solid.offset = 1
+    # the doorway: a deep brass-bound ring
+    face = u(9.95)
+    VA.hoop(u(hole + 0.27), u(0.3), m.wood, (0, face, u(zc)))
+    VA.hoop(u(hole + 0.56), u(0.1), m.gold, (0, face - 8, u(zc)))
+    VA.hoop(u(hole + 0.0), u(0.09), m.gold, (0, face - 8, u(zc)))
+    for i in range(16):
+        a = (i + 0.5) / 16 * math.tau
+        x, z = math.cos(a) * (hole + 0.27), zc + math.sin(a) * (hole + 0.27)
+        if z > 0.1:
+            L.ball(u(0.115), m.gold, at=(u(x), face - u(0.3), u(z)), scale=(1, 0.6, 1))
+    L.set_gem(u(0.34), u(0.34), m.aqua, m.gold, at=(0, face - u(0.36), u(zc + hole + 0.3)), claws=6)
+    # what lies behind it: a short tunnel of gold, lit from its far end
+    L.cyl(u(hole + 0.1), u(6), L.worked('#3A1A0C', '#7A421E', '#B87434', rough=0.6), at=(0, u(13.4), u(zc)), rot=(90, 0, 0), sides=64)
+    bpy.context.scene.collection.objects[-1].hide_render = True
+    for k, y in enumerate((11.2, 12.8, 14.4)):
+        VA.hoop(u(hole - 0.1), u(0.22), m.wood if k % 2 else m.brass, (0, u(y), u(zc)))
+    L.box(u(9), u(0.2), u(9), L.glow('#FFA02E', 0.75), at=(0, u(16.5), u(zc)))
+    L.box(u(9), u(7), u(0.3), planks[0], at=(0, u(13.4), u(-0.15)))
+    coin = L.metal('#FFC832', 0.22, coat=0.4)
+    for side in (-1, 1):
+        for i in range(150):
+            q = rnd.random()
+            L.cyl(u(0.17), u(0.06), coin, at=(side * u(2.0 - 1.3 * q * rnd.random()), u(rnd.uniform(11.6, 14.6)), u(0.05 + (1 - q) * 1.1 * rnd.random())),
+                  rot=(rnd.uniform(-40, 40), rnd.uniform(-40, 40), 0), bevel=0.6, sides=18)
+        for i in range(5):
+            L.jewel(u(0.22), u(0.26), (m.ruby, m.emerald, m.sapphire, m.aqua, m.amber)[i], at=(side * u(rnd.uniform(0.9, 1.7)), u(11.3), u(rnd.uniform(0.3, 0.9))), rot=(0, rnd.uniform(-40, 40), 0))
+    # timber posts and a beam
+    for side in (-1, 1):
+        for x in (6.6, 12.4):
+            L.box(u(0.7), u(0.7), u(13), walnut, at=(side * u(x), u(9.6), u(6)), bevel=5)
+            for z in (0.4, 4.2, 8.4):
+                L.box(u(0.82), u(0.82), u(0.26), m.brass, at=(side * u(x), u(9.6), u(z)), bevel=2)
+    L.box(u(26), u(0.9), u(0.62), planks[1], at=(0, u(9.5), u(8.4)), bevel=5)
+    # shelves of finds on both sides
+    gems = (m.aqua, m.ruby, m.sapphire, m.emerald, m.amber)
+    for side in (-1, 1):
+        for z in (2.1, 4.1, 6.1):
+            L.box(u(4.6), u(0.9), u(0.16), planks[0], at=(side * u(9.5), u(9.6), u(z)), bevel=2)
+            for k in range(6):
+                x = side * u(7.6 + k * 0.76)
+                g = gems[rnd.randrange(5)]
+                if rnd.random() < 0.5:
+                    L.crystal(u(rnd.uniform(0.6, 1.0)), u(0.2), g, at=(x, u(9.4), u(z + 0.1)), rot=(0, rnd.uniform(-14, 14), 0))
+                else:
+                    L.jewel(u(0.28), u(0.32), g, at=(x, u(9.4), u(z + 0.4)))
+    # lanterns on brackets beside the door
+    for side in (-1, 1):
+        x, y, z = side * 4.35, 9.0, 4.7
+        L.tube([(u(x), u(9.9), u(z + 1.5)), (u(x), u(y), u(z + 1.5)), (u(x), u(y), u(z + 0.75))], u(0.07), m.dark, smooth=False)
+        L.ball(u(0.27), L.glow('#FFB23A', 5.0), at=(u(x), u(y), u(z)), scale=(1, 1, 1.35))
+        for dz in (-0.46, 0.46):
+            L.cyl(u(0.4), u(0.14), m.gold, at=(u(x), u(y), u(z + dz)), bevel=2)
+        L.cyl(u(0.3), u(0.3), m.gold, at=(u(x), u(y), u(z + 0.66)), bevel=1, r2=u(0.06))
+        for dx, dy in ((-1, 0), (1, 0), (0, -1)):
+            L.tube([(u(x + dx * 0.36), u(y + dy * 0.36), u(z - 0.45)), (u(x + dx * 0.36), u(y + dy * 0.36), u(z + 0.45))], u(0.035), m.brass, smooth=False)
+        _point((x, y - 0.5, z), 900, '#FFB45A', 0.35)
+    # floor boards, the brass track, and the round plate where it ends
+    y = -4.6
+    i = 0
+    while y < 10.2:
+        L.box(u(27), u(0.57), u(0.3), planks[(i * 7 + i // 3) % 3], at=(u(rnd.uniform(-0.3, 0.3)), u(y), u(-0.15)), bevel=2)
+        y += 0.6
+        i += 1
+    for side in (-1, 1):
+        L.box(u(0.2), u(11.2), u(0.1), m.brass, at=(side * u(0.66), u(5.4), u(0.05)), bevel=1.6)
+        L.box(u(0.07), u(11.2), u(0.17), m.gold, at=(side * u(0.66), u(5.4), u(0.07)), bevel=1)
+        for k in range(8):
+            L.ball(u(0.065), m.pale, at=(side * u(0.66), u(1.2 + k * 1.3), u(0.16)), scale=(1, 1, 0.5))
+    for k in range(8):
+        L.box(u(1.9), u(0.24), u(0.08), m.bronze, at=(0, u(1.2 + k * 1.3), u(0.03)), bevel=1.4)
+    L.cyl(u(1.3), u(0.1), m.brass, at=(0, 0, u(0.04)), bevel=2, sides=96)
+    L.cyl(u(1.14), u(0.14), m.teal, at=(0, 0, u(0.04)), bevel=1, sides=96)
+    L.torus(u(1.14), u(0.045), m.gold, at=(0, 0, u(0.12)))
+    L.torus(u(0.86), u(0.022), m.gold, at=(0, 0, u(0.115)))
+    for k in range(12):
+        a = k / 12 * math.tau
+        L.ball(u(0.055), m.pale, at=(u(math.cos(a) * 1.22), u(math.sin(a) * 1.22), u(0.1)), scale=(1, 1, 0.6))
+    # a broad warm key from the upper left, a cool breath from the right
+    _area((-5, -3, 9), (0, 3, 1), 900, '#FFE2B8', 3.5)
+    _area((8, 0, 5), (0, 5, 2), 190, '#9CD4F0', 3.0)
+    _area((0, -4, 6.5), (0, 1, 0), 170, '#FFD9A6', 2.5)
+    img = shoot(1440, 1536, 40).convert('RGBA')
+    img = L.bloom(img, 0.35, 0.012, 225).convert('RGB')
+    # darker toward the corners, so what stands on the plate is the brightest thing in the room
+    w, h = img.size
+    yy, xx = np.mgrid[0:h, 0:w]
+    dx, dy = (xx / w - 0.5) / 0.62, (yy / h - 0.42) / 0.66
+    k = np.clip(1.08 - 0.62 * (dx * dx + dy * dy), 0.34, 1.0)[..., None]
+    arr = np.asarray(img).astype(float) * k + np.array([24, 12, 6]) * (1 - k)
+    save(Image.fromarray(arr.clip(0, 255).astype('uint8')).convert('RGBA'), 'vault/roll_hall', 76)
+
+
+def _point(at, energy, color, size):
+    d = bpy.data.lights.new('p', 'POINT')
+    d.energy, d.color, d.shadow_soft_size = energy * 0.1, rig.linear(color)[:3], size
+    o = L.link(bpy.data.objects.new('p', d))
+    o.location = at
+
+
+def _area(at, to, energy, color, size):
+    d = bpy.data.lights.new('a', 'AREA')
+    d.energy, d.color, d.size = energy, rig.linear(color)[:3], size
+    o = L.link(bpy.data.objects.new('a', d))
+    o.location = at
+    from mathutils import Vector
+    o.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
+
+
+def door():
+    """The round door, without its wheel: the game turns that on top of it."""
+    rig.reset(view=222 / R, tilt=0)
+    rig._area((-1.5, -7, 1.5), 130, (1.0, 0.95, 0.86), 6.0)
+    m = VA.Mats()
+    VA.disc(98, 10, m.dark, (0, 4, 0), 3)
+    VA.disc(94, 8, m.teal, (0, -1, 0), 2)
+    VA.hoop(92, 6.5, m.gold, (0, -5, 0))
+    VA.hoop(80, 1.8, m.brass, (0, -6, 0))
+    VA.ring_of(24, 86.2, lambda x, z, a: L.ball(2.5, m.pale, at=(x, -8, z)))
+    # eight bolts run from the lock into the frame
+    for i in range(8):
+        a = (i + 0.5) / 8 * math.tau
+        x, z = math.cos(a), math.sin(a)
+        deg = 90 - math.degrees(a)
+        L.cyl(4.6, 34, m.pewter, at=(x * 66, -8, z * 66), rot=(0, deg, 0), bevel=1.2)
+        L.box(15, 8, 8, m.gold, at=(x * 70, -9, z * 70), rot=(0, deg, 0), bevel=2)
+        L.ball(2, m.pale, at=(x * 70, -14, z * 70))
+    for i in range(8):
+        a = i / 8 * math.tau
+        L.set_gem(4.4, 4.4, m.amber if i % 2 else m.aqua, m.pale, at=(math.cos(a) * 68, -8, math.sin(a) * 68), claws=4)
+    VA.disc(50, 8, m.dark, (0, -5, 0), 2)
+    VA.hoop(50, 4, m.gold, (0, -8, 0))
+    save(keyline(shoot(560, 560, 24), 2), 'vault/roll_door', 80)
+
+
+# ------------------------------------------------------------------ Common: a crate of straw
+CRATE = (56, 47, 49)  # width, depth, height
+TURN = -24
+
+
+def _crate_mats():
+    w = [L.worked('#5C2F17', c, l, rough=0.5, coat=0.3, grain=g, scale=0.5, relief='brushed', strength=0.25)
+         for g in 'xz' for c, l in (('#A9652F', '#DDA05A'), ('#96562A', '#C98A48'))]
+    return w, L.metal('#8F7A5E', 0.42, 'hammered', 0.3), L.metal('#E8AE45', 0.24, coat=0.4)
+
+
+def _straw(n, spread, base, rnd, high=16):
+    tones = [L.worked('#9A6A1C', c, '#FFF0B4', rough=0.55, coat=0.1, name='straw') for c in ('#E8BE55', '#F5D478', '#D9A83E')]
+    out = []
+    for _ in range(n):
+        x, y = rnd.uniform(-1, 1) * spread[0], rnd.uniform(-1, 1) * spread[1]
+        lean, turn = rnd.uniform(10, 70), rnd.uniform(0, 360)
+        ln = rnd.uniform(0.6, 1.2) * high
+        a, b = math.radians(turn), math.radians(lean)
+        tip = (x + math.cos(a) * math.sin(b) * ln, y + math.sin(a) * math.sin(b) * ln, base + math.cos(b) * ln)
+        mid = ((x + tip[0]) / 2, (y + tip[1]) / 2, (base + tip[2]) / 2 + ln * 0.13)
+        out.append(L.tube([(x, y, base - 3), mid, tip], 0.62, tones[rnd.randrange(3)], res=4))
+    return out
+
+
+def _posed(objs):
+    return L.group(objs, at=(0, 0, -R), rot=(0, 0, TURN))
+
+
+def crate():
+    rig.reset(view=2.6, tilt=13)
+    wood, iron, brass = _crate_mats()
+    rnd = L.seeded(4)
+    w, d, h = CRATE
+    objs = [L.box(w - 6, d - 6, 3, wood[1], at=(0, 0, 2))]
+    for i in range(3):
+        z = h * (i + 0.5) / 3
+        for s in (-1, 1):
+            objs.append(L.box(w - 1, 4.4, h / 3 - 1.2, wood[i % 2], at=(rnd.uniform(-0.4, 0.4), s * d / 2, z), bevel=1.3))
+            objs.append(L.box(4.4, d - 1, h / 3 - 1.2, L.worked('#5C2F17', '#96562A', '#C98A48', rough=0.5, coat=0.3, grain='y', scale=0.5), at=(s * w / 2, 0, z), bevel=1.3))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            objs.append(L.box(9, 7, h + 3, wood[2], at=(sx * (w / 2 - 1.5), sy * (d / 2 + 1), h / 2), bevel=1.6))
+            for z in (6, h - 5):
+                objs.append(L.ball(1.9, brass, at=(sx * (w / 2 - 1.5), sy * (d / 2 + 5), z), scale=(1, 0.7, 1)))
+    # one diagonal brace, and a stamped plate
+    ang = math.degrees(math.atan2(h - 6, w - 12))
+    objs.append(L.box(math.hypot(w - 14, h - 10), 4, 7.4, wood[0], at=(0, -d / 2 - 3, h / 2), rot=(0, -ang, 0), bevel=1.4))
+    objs.append(L.box(18, 3, 12, brass, at=(0, -d / 2 - 5.6, h / 2), bevel=2))
+    objs.append(L.jewel(4, 4, rig.gem('a', '#FF9A12', glow=0.4), at=(0, -d / 2 - 8, h / 2)))
+    objs.append(L.box(w - 8, d - 8, 4, L.worked('#8A5C18', '#C9983A', '#F1CE74', rough=0.7), at=(0, 0, h - 9)))
+    objs += _straw(150 if not QUICK else 60, (w / 2 - 9, d / 2 - 9), h - 8, rnd, 17)
+    _posed(objs)
+    save(keyline(shoot(560, 560, 24), 2.2), 'scene/common_crate', 80)
+
+
+def lid():
+    rig.reset(view=2.6, tilt=13)
+    wood, iron, brass = _crate_mats()
+    w, d, h = CRATE
+    objs = []
+    for i in range(4):
+        objs.append(L.box(w + 6, d / 4 + 0.6, 4.4, wood[i % 2], at=(0, (i - 1.5) * (d / 4 + 1.6), h + 3), bevel=1.3))
+    for s in (-1, 1):
+        objs.append(L.box(7, d + 7, 4, wood[1], at=(s * (w / 2 - 6), 0, h + 6.5), bevel=1.3))
+        for y in (-0.38, -0.12, 0.12, 0.38):
+            objs.append(L.ball(1.6, brass, at=(s * (w / 2 - 6), y * d, h + 8.6), scale=(1, 1, 0.6)))
+    _posed(objs)
+    save(keyline(shoot(560, 560, 24), 2.2), 'scene/common_lid', 80)
+
+
+def bits():
+    """Two chips of wood, a tuft of straw, three single straws: a sheet of 2 by 2."""
+    cell = 192 if not QUICK else 64
+    out = Image.new('RGBA', (cell * 2, cell * 2))
+    for i in range(4):
+        rig.reset(view=1.3, tilt=20)
+        wood, _, _ = _crate_mats()
+        rnd = L.seeded(20 + i)
+        if i < 2:
+            L.extrude([(-20, -5), (-12, -9), (16, -7), (21, 0), (13, 3), (19, 8), (-10, 8), (-21, 4)] if i else
+                      [(-14, -8), (4, -11), (15, -4), (10, 2), (14, 9), (-6, 10), (-10, 3), (-17, 2)], 6, wood[i], rot=(18, 24, 14), bevel=1)
+        elif i == 2:
+            _straw(46, (7, 4), -12, rnd, 26)
+        else:
+            for k in range(3):
+                L.tube([(-19, 0, -7 + k * 7), (0, 0, -4 + k * 7), (19, 0, -8 + k * 8)], 1.3,
+                       L.worked('#9A6A1C', '#F5D478', '#FFF0B4', rough=0.55, name='straw'), res=6)
+        img = keyline(shoot(192, 192, 20), 1.3)
+        out.paste(img, ((i % 2) * cell, (i // 2) * cell))
+    save(out, 'scene/common_bits', 78)
+
+
+# ------------------------------------------------------------------ Rare: river glass
+def river(depth=1.0):
+    """Glass worn by water: deep blue in the middle, light gathering at the rim."""
+    m = rig.material('river', '#2F86F0', metal=0.0, rough=0.06, coat=1.0)
+    n, l, p = L._nodes(m)
+    lw = n.new('ShaderNodeLayerWeight')
+    lw.inputs['Blend'].default_value = 0.42
+    ramp = L._ramp(n, l, lw.outputs['Facing'], (0.0, '#0A3F96'), (0.3, '#1C6CD8'), (0.62, '#4FA8FF'), (0.86, '#BDE3FF'), (1.0, '#F2FBFF'))
+    socket = ramp.outputs['Color'] if hasattr(ramp, 'outputs') else ramp
+    l.new(socket, p.inputs['Base Color'])
+    l.new(socket, p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = 0.42 * depth
+    return m
+
+
+def glass():
+    rig.reset(view=2.36, tilt=11)
+    geode(glass=True).data.materials.append(river())
+    img = shoot(560, 560, 32)
+    # clear toward its heart, so what turns inside can be made out
+    w, h = img.size
+    yy, xx = np.mgrid[0:h, 0:w]
+    d = np.sqrt(((xx / w - 0.5) / 0.42) ** 2 + ((yy / h - 0.5) / 0.42) ** 2)
+    a = np.asarray(img.getchannel('A')).astype(float) * (0.7 + 0.3 * np.clip((d - 0.35) / 0.5, 0, 1))
+    img.putalpha(Image.fromarray(a.astype('uint8')))
+    save(img, 'scene/rare_glass', 82)
+
+
+def drop():
+    rig.reset(view=2.3, tilt=6)
+    prof = [(0.0, 40), (3, 30), (9, 14), (18, -2), (24, -16), (22, -29), (13, -37), (0.0, -40)]
+    L.smooth_lathe(prof, river(1.3))
+    save(keyline(shoot(192, 192, 24), 1.0), 'scene/rare_drop', 82)
+
+
+if __name__ == '__main__':
+    todo = [a for a in sys.argv[1:] if not a.startswith('-')] or ['hall', 'door', 'roll', 'rest', 'crate', 'lid', 'bits', 'glass', 'drop']
+    for name in todo:
+        globals()[name]()
+        print('done', name, flush=True)

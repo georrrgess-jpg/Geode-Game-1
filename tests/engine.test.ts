@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { getHammer, getTier, MAX_TIER } from '../src/data/catalog';
 import * as B from '../src/game/balance';
 import { OFFER_REVEAL_SECONDS } from '../src/game/engine';
+import { defaultSave } from '../src/save/storage';
 import type { GameEvent, RenderView, SaveState } from '../src/shared/types';
 import { EPIC, FINE, HOUR, T0, crack, isReady, lastPayout, setup, strike, type Harness } from './harness';
 
@@ -600,6 +601,18 @@ describe('secrets, options and reset', () => {
     h.engine.resetSave();
     expect(h.engine.state()).toMatchObject({ coins: 0, gems: 0, hammerLevel: 1 });
     expect(h.stored()).toMatchObject({ coins: 0, gems: 0, hammerLevel: 1 });
+    expect(h.of('reset')).toHaveLength(1);
+  });
+
+  it('goes on from a loaded save at once, and keeps the sound as it is here', () => {
+    const h = setup({ coins: 500, hammerLevel: 6, totalCracks: 90 });
+    h.engine.setOption('music', false);
+    const next = { ...defaultSave(), coins: 77, hammerLevel: 9, totalCracks: 190, unlockedTier: 3, selectedTier: 3, artisanLevel: 5, tutorial: B.TUTORIAL_DONE };
+    h.engine.loadSave(next);
+    const want = { coins: 77, hammerLevel: 9, totalCracks: 190, selectedTier: 3, artisanLevel: 5, music: false };
+    expect(h.engine.state()).toMatchObject(want);
+    expect(h.stored()).toMatchObject(want);
+    expect(h.engine.view()).toMatchObject({ selectedTier: 3, hammerLevel: 9, geode: { tier: 3 } });
     expect(h.of('reset')).toHaveLength(1);
   });
 

@@ -1,0 +1,5 @@
+journey: open Skills with a stone chosen: `import { wantStone } from './sheetSkills'`, then `wantStone('steady'); ctx.open('skills')`. It also reads `opts.stone`, but only on a page built for that visit: drawers.ts keeps the page, so a kept one hears of it through wantStone alone.
+sound-core: sound.ts, case 'skill-learned': the cue should go up a step with every rank, `play('skillLearn', { rate: 2 ** ((e.rank - 1) * 2 / 12) })` (use the name PlayOpts has for it). Until then the page plays `starLand` as the pip fills, which climbs by itself; take that line out of `fill()` in sheetSkills.ts when the cue climbs. Held down, a rank comes every 260 ms, so a long tail piles up.
+sound-core: the anvil, the tree and the gears of a mastery all share `learnMaster` for now.
+icons-a, icons-b: the nine `icon/skill-*.webp` are only seen now when the pack `skillgem-gem` is late or missing. They need no new render.
+break or renderer: fxCelebrations.ts, about line 312: the headline 'Streak x1.7' leaves out Combo Master, streakMult(e.streak) is called without its rank, while the pay and the Skills card (x1.7 -> x1.95) count it. Pass the rank along to make the two agree.

@@ -88,6 +88,23 @@ describe('the rig', () => {
     expect(seen.bad).toBe(0);
   });
 
+  it('lets a part go for good: it flies as a piece of its own and is gone from him, and a missing one is skipped', () => {
+    const rig = createRig(SMALL);
+    const { ctx, seen } = canvas();
+    frame(rig, ctx, 0);
+    rig.fling('handL', 40, -90, 200);
+    rig.fling('handL', 40, -90, 200);
+    rig.fling('crown', 40, -90, 200);
+    seen.pictures = 0;
+    frame(rig, ctx, 0.1);
+    expect(seen.pictures).toBe(3);
+    for (let t = 0.15; t < 4; t += 0.05) frame(rig, ctx, t);
+    seen.pictures = 0;
+    frame(rig, ctx, 4.05);
+    expect(seen.pictures).toBe(2);
+    expect(seen.bad).toBe(0);
+  });
+
   it('gives the places of the cores while he rests', () => {
     expect(coreSpots(SMALL)).toEqual([[14 / 80, -20 / 80]]);
     const spots = coreSpots(boulder(1));

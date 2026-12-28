@@ -1,0 +1,4 @@
+scenes-forge for vault-front: `src/vault/scenes/epic.ts`, `legendary.ts` and the helper `_props.ts` are mine: no need to move today's reveal into them, and please leave `./_*.ts` out of the glob as it is.
+scenes-forge for vault-front: Legendary paints its own opaque room over the hall (768x1366, cover) and its own stand under `home`; it does not call `plinth()`. Epic uses the hall, `dim()`, `camera()`, `shell` and `plinth()`.
+scenes-forge for vault-front and vault-ten: a copy plays the 1.6 s form when the stage carries `short: true`; `SceneModule` in `_props.ts` has `shortSeconds`. With `stars: { from, to }` (0 to 1) it fills the star bar under the skin. The words stay with the stage.
+- vault-front: `src/vault/scenes/legendary.css` (mine) dresses the stage's own words: the gold name plate on `.vo-text.r-legendary h2` and the gold rim on `.vo-btn.is-go`. Keep `.vo-text` before `.vo-actions` in the page, and `data-testid="vault-result-name"` on the name.
