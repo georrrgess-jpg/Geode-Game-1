@@ -35,8 +35,18 @@ const WIDE: RoomShape = {
   room: 'intro/title_wide-room', bench: 'intro/title_wide-bench', w: 1760, h: 880, units: 16, benchTop: 0.46,
   hole: [0.5656, 0.2313, 0.8844, 0.525], cups: [0.5926, 0.8727, 0.1323], pad: [0.7614, 0.6313], lamp: [0.519, 0.24],
 };
-/** Places on the shelf. The last is kept for the crystal of the great geode. */
+/** Places on the shelf. One in the middle is kept for the crystal of the great geode. */
 export const CUPS = 6;
+export const HEART_CUP = 2;
+/** Its foot and its top, down the picture. */
+export const HEART = { foot: 0.97, top: 0.027 } as const;
+
+/** The width of its picture on the shelf: larger than the rest, and clear of a logo that ends at `under`. */
+export const heartSize = (r: Room, under: number): number =>
+  Math.min(crystalSize(r) * 1.45, (atY(r, r.shape.cups[2]) - under - AIR) / (HEART.foot - HEART.top));
+const AIR = 12;
+/** On a short screen the logo comes down close to the shelf. */
+const crystalSize = (r: Room): number => r.unit * (r.shape === WIDE ? 0.66 : r.h < r.w * 1.95 ? 0.51 : 0.58);
 
 /** How far the picture reaches over every edge of the screen, so that it can slide about for depth. */
 const PAD = 16;
@@ -111,6 +121,8 @@ export interface RoomLook {
   light: number;
   /** Fewer flourishes on a phone that struggles. */
   lean: boolean;
+  /** The lower edge of the logo, in px: what stands on the shelf keeps clear of it. */
+  under: number;
   /** Px the bench and what stands on it is knocked about. */
   rattle: number;
 }
@@ -160,7 +172,8 @@ export function drawFar(ctx: Ctx, r: Room, look: RoomLook, crystals: readonly (s
 
   // the shelf
   const foot = atY(r, shape.cups[2]) + my;
-  const size = r.unit * (shape === WIDE ? 0.66 : r.h < r.w * 1.95 ? 0.51 : 0.58); // on a short screen the logo comes down close to them
+  const size = crystalSize(r);
+  const big = heartSize(r, look.under);
   const lit = calm ? -1 : Math.floor(time * 0.7) % (CUPS * 2);
   for (let i = 0; i < CUPS; i++) {
     const name = crystals[i];
@@ -168,8 +181,16 @@ export function drawFar(ctx: Ctx, r: Room, look: RoomLook, crystals: readonly (s
     if (!img) continue;
     const x = cupX(r, i) + mx;
     const ring = ringing(i);
-    const s = size * (i === CUPS - 1 ? 1.08 : 1) * (1 + ring * 0.16);
-    ctx.drawImage(img, x - s / 2, foot - s * (i === CUPS - 1 ? 0.88 : 0.96), s, s);
+    const heart = i === HEART_CUP;
+    const s = (heart ? big : size) * (1 + ring * (heart ? 0.05 : 0.16));
+    if (heart) {
+      // the light it keeps inside falls on the shelf and the wall behind
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      glow(ctx, x, foot - s * 0.42, s * 0.78, '110,240,215', 0.42 + (calm ? 0 : 0.1 * Math.sin(time * 1.6)));
+      ctx.restore();
+    }
+    ctx.drawImage(img, x - s / 2, foot - s * (heart ? HEART.foot : 0.96), s, s);
     if (lit === i || ring > 0) {
       const a = Math.max(ring, lit === i ? Math.sin(((time * 0.7) % 1) * Math.PI) : 0);
       ctx.save();

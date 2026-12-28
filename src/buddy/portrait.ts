@@ -157,6 +157,7 @@ export function fitFigure(id: BuddyId, w: number, h: number, most: number, trick
 
 /** him, her or it, as his own words have it. */
 export function themOf(def: BuddyDef): string {
+  if (def.whom) return def.whom;
   const own = `${def.blurb} ${def.trick}`;
   return /\b(she|her)\b/i.test(own) ? 'her' : /\b(he|him|his)\b/i.test(own) ? 'him' : /\bits?\b/i.test(own) ? 'it' : 'him';
 }

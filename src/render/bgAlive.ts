@@ -1,10 +1,12 @@
 /**
- * Every place has a life of its own behind the bench (a lighthouse, an aurora, fish under the water), and it
- * answers the player: a Perfect sends a gust through it, a great find throws all of it up.
- * Each thing is a small picture painted together with the scene; a frame only moves them.
+ * Every place has a life of its own behind the bench: its landmark moves (the mill wheel, the lighthouse beam),
+ * and now and then somebody comes by at the edge. It answers the player too: a Perfect sends a gust through it,
+ * a great find throws all of it up. Each thing is a small picture painted together with the scene; a frame only
+ * moves them. Positions `[x, y]` are px of the backdrop (780 x 840), where art/places_*.py put the things.
  */
-import { type Ctx, type Geo, circle, clamp, glow, ink, leaf, oval, poly, rng, sparkle } from './bgPaint';
+import { type Ctx, type Geo, circle, clamp, glow, ink, leaf, oval, poly, sparkle } from './bgPaint';
 import { type Sprite, put, sprite } from './bgSprite';
+import { sprite as picture } from './sprites';
 import { splitHold } from './fxReveal';
 import { addLayer } from './layers';
 
@@ -37,8 +39,6 @@ interface Fly {
 interface Sign {
   /** Between the far scenery and the bench. `dx`, `dy` is how far that scenery has drifted. */
   draw(ctx: Ctx, t: number, A: number, dx: number, dy: number): void;
-  /** What hangs from the canopy, in front of everything else. `hem` is the canopy's lowest point. */
-  front?(ctx: Ctx, t: number, A: number, dx: number, hem: number): void;
   /** Something larger that a blow sets off, `age` seconds after it. `big` for a great find. */
   event?(ctx: Ctx, age: number, A: number, big: boolean): void;
   a: Sprite;
@@ -109,25 +109,64 @@ const gull = (up: boolean, dpr: number): Sprite => sprite(44, 24, 22, 13, dpr, (
   }
 });
 
-/** Two gulls that cross the sky one after the other. */
-function gulls(ctx: Ctx, g: Geo, up: Sprite, down: Sprite, t: number, A: number, y0: number): void {
-  for (let i = 0; i < 2; i++) {
-    const q = frac(t / (23 + i * 6) + i * 0.46 + 0.2);
-    const x = (i ? 1 - q : q) * (g.W + 80 * g.s) - 40 * g.s;
-    const y = y0 + (i * 17 + Math.sin(t * 0.6 + i * 2) * 9) * g.s;
-    // a few beats, then a long glide
-    const beat = frac(t * 0.23 + i * 0.5) < 0.42 && frac(t * 3.1 + i * 0.3) < 0.5;
-    at(ctx, beat ? up : down, x, y, (36 - i * 9) * g.s, A * 0.95);
-  }
+// ------------------------------------------------------------------ what they have in common
+
+/** Somebody comes by this often, in seconds, the first time soon after the player arrives. */
+const VISIT = 40;
+/** How far along a visit of `len` seconds is, 0..1, or -1 while nobody is there. */
+const visit = (t: number, len: number, every = VISIT): number => {
+  const q = ((t + every - 8) % every) / len;
+  return q < 1 ? q : -1;
+};
+
+/** The middle of the strip of sky between the canopy and the rock, where a bird may cross. Null when there is none. */
+function skyLane(g: Geo, f: FarFit): number | null {
+  const hem = Math.max(g.top, f.y + 110 * f.k);
+  const crown = g.gy - g.r * 1.04;
+  return crown - hem > 14 * g.s ? hem + (crown - hem) * 0.55 : null;
 }
+
+/** One bird crosses over the rock: a few beats, then a long glide. */
+function flyBy(ctx: Ctx, g: Geo, f: FarFit, up: Sprite, down: Sprite, t: number, A: number, size: number): void {
+  const q = visit(t, 11);
+  const y = skyLane(g, f);
+  if (q < 0 || y === null) return;
+  const beat = frac(t * 0.3) < 0.4 && frac(t * 3.1) < 0.5;
+  const x = q * (g.W + 60 * g.s) - 30 * g.s;
+  at(ctx, beat ? up : down, x, y + Math.sin(q * 9) * 3 * g.s, size * g.s, A * 0.92);
+}
+
+/** A light that breathes: [x, y, size]. */
+type Glow = readonly [x: number, y: number, size: number];
+function breathe(
+  ctx: Ctx, f: FarFit, dx: number, dy: number, sp: Sprite, list: readonly Glow[], t: number, A: number, pace: number, low: number, high: number,
+): void {
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < list.length; i++) {
+    const [x, y, size] = list[i]!;
+    const p = 0.5 + 0.5 * Math.sin(t * pace - i * 1.3);
+    at(ctx, sp, f.x + dx + x * f.k, f.y + dy + y * f.k, size * f.k * (0.95 + p * 0.15), A * (low + (high - low) * p));
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+const tinted = (up: boolean, dpr: number, tone: string): Sprite => {
+  const sp = gull(up, dpr);
+  const c = sp.c.getContext('2d')!;
+  c.globalCompositeOperation = 'multiply';
+  c.fillStyle = tone;
+  c.fillRect(-sp.ax, -sp.ay, sp.w, sp.h);
+  c.globalCompositeOperation = 'destination-in';
+  put(c, gull(up, dpr), 0, 0, 1);
+  return sp;
+};
 
 // ------------------------------------------------------------------ the nine places
 
-/** The mill by the river: chimney smoke, mist along the water, dragonflies that dart and hover. */
+/** The mill by the river: its wheel turns, smoke from the chimney, a dragonfly looks in at the reeds. */
 const river: Maker = (g, f, dpr) => {
   const s = g.s;
-  const mist = bank('238,250,255', 190, 48, 0.85);
-  const puff = halo('255,250,244', 0.95);
+  const puff = halo('255,232,206', 0.8);
   const fly = (up: boolean): Sprite => sprite(52, 40, 26, 24, dpr, (c) => {
     for (const [x, back] of [[4, 0], [-1, 1]] as const) {
       const a = up ? -1.2 - back * 0.6 : -0.42 - back * 2.2;
@@ -149,16 +188,10 @@ const river: Maker = (g, f, dpr) => {
     c.fillStyle = '#ff7a4a';
     c.fill();
     ink(c, 1, 'rgba(8,60,80,0.8)');
-    circle(c, 7.6, -1.6, 0.9);
-    c.fillStyle = '#ffffff';
-    c.fill();
   });
   const up = fly(true);
   const down = fly(false);
-  const drop = seed('220,246,255', 3.6, dpr);
-  const spotX = (i: number, n: number): number =>
-    ((i + n) % 2 ? 0.63 + noise(i, n) * 0.2 : 0.2 + noise(i, n) * 0.19) * g.W;
-  const spotY = (i: number, n: number): number => g.top + (0.24 + noise(i + 9, n) * 0.4) * (g.backY - g.top);
+  const drop = seed('255,240,206', 3.4, dpr);
   return {
     a: sprite(24, 24, 12, 12, dpr, (c) => leaf(c, -9, 0, 18, 0, '#ffb2cb', 1.1)),
     b: sprite(24, 24, 12, 12, dpr, (c) => leaf(c, -9, 0, 18, 0, '#a5e35c', 1.1)),
@@ -166,39 +199,46 @@ const river: Maker = (g, f, dpr) => {
     draw(ctx, t, A, dx, dy) {
       const X = f.x + dx;
       const Y = f.y + dy;
-      for (let i = 0; i < 4; i++) {
-        const q = frac(t * 0.1 + i / 4);
-        at(ctx, puff, X + (112 + q * 52 + Math.sin(q * 6 + i) * 5) * f.k, Y + (200 - q * 84) * f.k,
-          (26 + q * 52) * f.k, A * Math.sin(q * Math.PI) * 0.7);
+      for (let i = 0; i < 2; i++) {
+        const q = frac(t * 0.07 + i / 2);
+        at(ctx, puff, X + (547 - q * 34 + Math.sin(q * 6 + i) * 4) * f.k, Y + (192 - q * 44) * f.k, (20 + q * 38) * f.k,
+          A * Math.sin(q * Math.PI) * 0.42);
       }
-      // the stream under the wheel runs
+      const wheel = picture('place/1-life');
+      if (wheel) {
+        ctx.globalAlpha = A;
+        ctx.save();
+        ctx.translate(X + 607 * f.k, Y + 332.5 * f.k);
+        ctx.scale(1, 0.99);
+        ctx.rotate(-t * 0.42);
+        const w = 131.6 * f.k;
+        ctx.drawImage(wheel, -w / 2, -w / 2, w, w);
+        ctx.restore();
+      }
+      // drops that leave the wheel on its way up
       for (let i = 0; i < 3; i++) {
-        const q = frac(t * 0.62 + i / 3);
-        at(ctx, drop, X + (206 - q * 58 + Math.sin(i * 4) * 6) * f.k, Y + (404 + q * 132) * f.k, 15 * f.k * (1.4 - q * 0.5),
-          A * Math.sin(q * Math.PI) * 0.8);
+        const q = frac(t * 0.75 + i / 3);
+        at(ctx, drop, X + (559 - q * 12 + i * 4) * f.k, Y + (344 + q * q * 40) * f.k, 9 * f.k, A * Math.sin(q * Math.PI) * 0.8);
       }
-      for (let i = 0; i < 3; i++) {
-        const q = frac(t * (0.014 + i * 0.004) + i * 0.37);
-        at(ctx, mist, (q * 1.5 - 0.25) * g.W + dx * i, Y + (486 + i * 30) * f.k, (190 + i * 44) * s, A * 0.62 * Math.sin(q * Math.PI));
-      }
-      for (let i = 0; i < 3; i++) {
-        const leg = t / (3.1 + i * 0.7) + i * 0.41;
-        const n = Math.floor(leg);
-        const e = ease(Math.min(1, (leg - n) * 3.4));
-        const from = spotX(i, n);
-        const to = spotX(i, n + 1);
-        const x = from + (to - from) * e + Math.sin(t * 2.3 + i) * 4 * s;
-        const y = spotY(i, n) + (spotY(i, n + 1) - spotY(i, n)) * e - Math.sin(e * Math.PI) * 20 * s + Math.sin(t * 3.7 + i * 2) * 3 * s;
-        const face = (leg - n < 0.5 ? to > from : spotX(i, n + 2) > to) ? 1 : -1;
-        turned(ctx, frac(t * 13 + i * 0.4) < 0.5 ? up : down, x + dx * 1.6, y, (1.12 - i * 0.14) * s, Math.sin(e * Math.PI) * 0.16 * face, face, A);
-      }
+      const q = visit(t, 12);
+      if (q < 0) return;
+      // in from the left edge, three stops over the reeds, and out again the way it came
+      const leg = q * 5;
+      const n = Math.min(4, Math.floor(leg));
+      const e = ease(Math.min(1, (leg - n) * 2.6));
+      const [x0, y0] = STOPS[n]!;
+      const [x1, y1] = STOPS[n + 1]!;
+      const x = X + (x0 + (x1 - x0) * e) * f.k;
+      const y = Y + (y0 + (y1 - y0) * e) * f.k + Math.sin(t * 3.7) * 2.5 * s;
+      const face = n < 3 ? 1 : -1;
+      turned(ctx, frac(t * 13) < 0.5 ? up : down, x, y, 0.8 * s, Math.sin(e * Math.PI) * 0.16 * face, face, A);
     },
   };
 };
+const STOPS = [[-60, 360], [70, 330], [128, 420], [150, 350], [60, 300], [-60, 250]] as const;
 
-/** The basalt coast: the lighthouse sweeps its beam, hexagon stones hang in the steam, gulls glide. */
+/** The basalt coast: every eight seconds the lighthouse swings its beam round, and a gull glides by. */
 const coast: Maker = (g, f, dpr) => {
-  const s = g.s;
   const beam = sprite(230, 110, 0, 55, 1, (c) => {
     const grad = c.createLinearGradient(0, 0, 228, 0);
     grad.addColorStop(0, 'rgba(255,246,200,0.75)');
@@ -211,110 +251,55 @@ const coast: Maker = (g, f, dpr) => {
       c.fill();
     }
   });
-  const flash = halo('255,244,196');
-  const steam = halo('255,240,226', 0.8);
-  const stone = (warm: boolean): Sprite => sprite(40, 40, 20, 20, dpr, (c) => {
-    const top: Array<[number, number]> = [[-15, -6], [-7, -12], [8, -12], [16, -5], [8, 2], [-8, 2]];
-    const side = c.createLinearGradient(-15, 0, 16, 0);
-    side.addColorStop(0, warm ? '#66738a' : '#55667a');
-    side.addColorStop(0.5, '#3c495c');
-    side.addColorStop(1, '#232c3a');
-    poly(c, [[-15, -6], [-8, 2], [8, 2], [16, -5], [15, 6], [7, 15], [-6, 16], [-13, 7]]);
-    c.fillStyle = side;
-    c.fill();
-    ink(c, 1.5, 'rgba(20,22,34,0.75)');
-    poly(c, top);
-    c.fillStyle = warm ? '#a6b3c4' : '#8ea0b2';
-    c.fill();
-    ink(c, 1.2, 'rgba(20,22,34,0.6)');
-    poly(c, [[-12, -7], [-6, -10.4], [6, -10.4]], false);
-    ink(c, 1.4, 'rgba(255,238,210,0.9)');
-    poly(c, [[-8, 2], [-6, 16]], false);
-    ink(c, 1, 'rgba(255,226,190,0.35)');
-  });
-  const one = stone(true);
-  const two = stone(false);
+  const flash = halo('255,232,176');
   const up = gull(true, dpr);
   const down = gull(false, dpr);
   return {
     a: seed('255,250,240', 4.2, dpr),
-    b: two,
-    fly: { reach: 1.9, rise: 1.9, fall: 2.2, flutter: 3, size: 17, life: 1.35, spin: 0.7 },
+    b: seed('214,236,246', 3.2, dpr),
+    fly: { reach: 1.9, rise: 1.9, fall: 2.2, flutter: 3, size: 17, life: 1.35 },
     draw(ctx, t, A, dx, dy) {
-      const lx = f.x + dx + 170 * f.k;
-      const ly = f.y + dy + 208 * f.k;
-      const a = t * 0.62;
-      const c = Math.cos(a);
-      // two beams, back to back; the lamp flares as one swings past the player
+      const lx = f.x + dx + 164 * f.k;
+      const ly = f.y + dy + 236 * f.k;
+      const q = frac(t / 8) * 2.6;
       ctx.globalCompositeOperation = 'lighter';
-      turned(ctx, beam, lx, ly, 1.25 * s, -0.05, c, A * (0.35 + 0.5 * Math.abs(c)));
-      turned(ctx, beam, lx, ly, 1.25 * s, 0.05, -c, A * (0.3 + 0.4 * Math.abs(c)));
-      const near = Math.max(0, 1 - Math.abs(c) * 2.4);
-      at(ctx, flash, lx, ly, (44 + near * 74) * s, A * (0.6 + near * 0.4));
-      ctx.globalCompositeOperation = 'source-over';
-      gulls(ctx, g, up, down, t, A, g.top + (g.backY - g.top) * 0.3);
-      for (let i = 0; i < 4; i++) {
-        const x = (i % 2 ? 0.66 + i * 0.045 : 0.25 + i * 0.045) * g.W + dx * (1.4 + i * 0.3);
-        const y = g.top + (0.36 + noise(i, 6) * 0.24) * (g.backY - g.top) + dy + Math.sin(t * 0.9 + i * 1.9) * 6 * s;
-        for (let j = 0; j < 2; j++) {
-          const q = frac(t * 0.24 + j / 2 + i * 0.29);
-          at(ctx, steam, x + Math.sin(q * 5 + i) * 7 * s, y + (8 - q * 40) * s, (20 + q * 30) * s, A * Math.sin(q * Math.PI) * 0.5);
-        }
-        turned(ctx, i % 2 ? one : two, x, y, (0.86 - i * 0.12) * s, Math.sin(t * 0.5 + i * 2.3) * 0.2, 1, A);
+      let near = 0;
+      if (q < 1) {
+        const c = -Math.cos(q * Math.PI);
+        near = Math.max(0, 1 - Math.abs(c) * 2.2);
+        // it swings from the sea on the left past the player to the sky on the right
+        turned(ctx, beam, lx, ly, f.k * 1.5, c > 0 ? -0.22 : 0.06, c, A * Math.sin(q * Math.PI) * 0.7);
       }
+      at(ctx, flash, lx, ly, (70 + near * 150) * f.k, A * (0.5 + near * 0.5));
+      ctx.globalCompositeOperation = 'source-over';
+      flyBy(ctx, g, f, up, down, t, A, 30);
     },
   };
 };
 
-/** The red canyon: sand runs over the ground, a hawk circles and its shadow crosses the rocks. */
+/** The canyon: two lanterns swing under the hanging bridge, dust turns in the light, a hawk glides over. */
 const desert: Maker = (g, f, dpr) => {
   const s = g.s;
-  const sand = bank('255,226,168', 200, 22, 0.95);
-  const streak = bank('255,236,190', 72, 7, 1);
-  const wings = (c: Ctx): void => {
+  const streak = bank('255,232,204', 72, 7, 1);
+  const lampGlow = halo('255,206,120');
+  const lamp = sprite(20, 40, 10, 0, dpr, (c) => {
     c.beginPath();
-    c.moveTo(0, -9);
-    c.quadraticCurveTo(5, -9, 7, -5);
-    c.quadraticCurveTo(19, -11, 33, -5);
-    c.lineTo(35, -1);
-    c.lineTo(31, 0);
-    c.lineTo(32, 3);
-    c.lineTo(27, 3);
-    c.quadraticCurveTo(15, 3, 6, 5);
-    c.lineTo(8, 14);
-    c.lineTo(-8, 14);
-    c.lineTo(-6, 5);
-    c.quadraticCurveTo(-15, 3, -27, 3);
-    c.lineTo(-32, 3);
-    c.lineTo(-31, 0);
-    c.lineTo(-35, -1);
-    c.lineTo(-33, -5);
-    c.quadraticCurveTo(-19, -11, -7, -5);
-    c.quadraticCurveTo(-5, -9, 0, -9);
-    c.closePath();
-  };
-  const hawk = sprite(76, 34, 38, 15, dpr, (c) => {
-    wings(c);
-    c.fillStyle = '#7a4120';
+    c.moveTo(0, 0);
+    c.lineTo(0, 16);
+    ink(c, 1.4, '#6b3c20');
+    c.beginPath();
+    c.roundRect(-6, 18, 12, 15, 3.5);
+    c.fillStyle = '#ffd98a';
     c.fill();
-    ink(c, 1.4, 'rgba(50,22,8,0.8)');
+    ink(c, 2, '#8a4a22');
     c.beginPath();
-    c.moveTo(-26, -4);
-    c.quadraticCurveTo(-14, -7, -5, -3);
-    c.moveTo(26, -4);
-    c.quadraticCurveTo(14, -7, 5, -3);
-    ink(c, 2, '#c98144');
-    circle(c, 0, -8, 3);
-    c.fillStyle = '#fff1d8';
+    c.roundRect(-5, 14.5, 10, 4, 1.5);
+    c.fillStyle = '#c98144';
     c.fill();
   });
-  // at a quarter of the size and stretched back: soft edges for nothing
-  const shade = sprite(80, 40, 40, 18, 0.5, (c) => {
-    wings(c);
-    c.fillStyle = 'rgba(52,18,8,0.55)';
-    c.fill();
-  });
-  const lampGlow = halo('255,214,120');
+  const dust = seed('255,230,190', 2.6, dpr);
+  const up = tinted(true, dpr, '#a86a44');
+  const down = tinted(false, dpr, '#a86a44');
   const weed = sprite(40, 40, 20, 20, dpr, (c) => {
     for (let i = 0; i < 9; i++) {
       oval(c, Math.cos(i * 1.9) * 2, Math.sin(i * 2.3) * 2, 14 - (i % 3) * 2.4, 6 + (i % 4) * 2.4, i * 0.7);
@@ -323,30 +308,26 @@ const desert: Maker = (g, f, dpr) => {
   });
   return {
     a: streak,
-    b: seed('255,220,150', 3.4, dpr),
+    b: dust,
     fly: { reach: 1.2, rise: 0.1, fall: 0.12, flutter: 9, size: 56, life: 1.25, across: true },
     draw(ctx, t, A, dx, dy) {
       const X = f.x + dx;
       const Y = f.y + dy;
+      for (let i = 0; i < 2; i++) {
+        const x = X + (i ? 566 : 214) * f.k;
+        const y = Y + (i ? 246 : 250) * f.k;
+        const sway = Math.sin(t * 1.1 + i * 1.7) * (0.1 + play.wind * 0.35);
+        ctx.globalCompositeOperation = 'lighter';
+        at(ctx, lampGlow, x - Math.sin(sway) * 38 * f.k, y + 38 * f.k, 92 * f.k, A * (0.42 + 0.08 * Math.sin(t * 2.3 + i * 2)));
+        ctx.globalCompositeOperation = 'source-over';
+        turned(ctx, lamp, x, y, f.k * 1.5, sway, 1, A);
+      }
+      // dust climbs slowly through the light of the arch
       for (let i = 0; i < 4; i++) {
-        at(ctx, lampGlow, X + (277 + i * 74) * f.k, Y + (i === 0 ? 124 : i === 3 ? 128 : 150) * f.k,
-          (66 + 12 * Math.sin(t * 1.9 + i * 1.7)) * f.k, A * (0.5 + 0.28 * Math.sin(t * 2.3 + i * 2.1)));
+        const q = frac(t * 0.05 + i / 4);
+        at(ctx, dust, X + (122 + noise(i, 3) * 56 + Math.sin(t * 0.5 + i) * 8) * f.k, Y + (400 - q * 110) * f.k, 11 * f.k, A * Math.sin(q * Math.PI) * 0.7);
       }
-      // it circles high up; the shadow slides along the canyon wall below, the other way in depth
-      const a = t * 0.34;
-      const hx = g.W * (0.5 + 0.44 * Math.cos(a));
-      turned(ctx, shade, g.W * (0.5 + 0.5 * Math.cos(a - 0.35)) + dx, Y + (418 + 44 * Math.sin(a)) * f.k, 1.5 * s, -0.2 * Math.sin(a), 1, A * 0.85);
-      turned(ctx, hawk, hx, Y + (196 + 36 * Math.sin(a)) * f.k, (0.66 + 0.14 * Math.sin(a)) * s, 0.24 * Math.sin(a), 1 - 0.12 * Math.abs(Math.sin(t * 0.8)), A);
-      for (let i = 0; i < 4; i++) {
-        const q = frac(t * (0.085 + i * 0.022) + i * 0.31);
-        at(ctx, sand, (q * 1.7 - 0.35) * g.W + dx * i, Y + (500 + i * 24 + Math.sin(t * 0.7 + i) * 5) * f.k, (170 + i * 30) * s, A * 0.7 * Math.sin(q * Math.PI));
-      }
-      // now and then a ball of dry twigs hops by
-      const q = frac(t / 13 + 0.62) * 2.4;
-      if (q < 1) {
-        const hop = Math.abs(Math.sin(q * 15));
-        turned(ctx, weed, (q * 1.2 - 0.1) * g.W, g.backY - (6 + hop * 16) * s, 0.62 * s, q * 17, 1, A);
-      }
+      flyBy(ctx, g, f, up, down, t, A, 32);
     },
     event(ctx, age, A, big) {
       const q = age / 1.7;
@@ -357,90 +338,54 @@ const desert: Maker = (g, f, dpr) => {
   };
 };
 
-/** The crystal cave: chimes hang from the roof and light up in turn, the great crystals breathe, spores rise. */
+/** The grotto: light runs down the chain of lanterns into the deep, water drips, a moth comes to the lamps. */
 const cave: Maker = (g, f, dpr) => {
   const s = g.s;
-  const hang = [[0.2, 20, 0], [0.265, 42, 1], [0.335, 26, 0], [0.655, 24, 1], [0.72, 44, 0]] as const;
-  const lights = [halo('226,130,255'), halo('110,255,232')];
-  const chime = hang.map(([, len, blue]) => sprite(26, len + 40, 13, 0, dpr, (c) => {
-    c.beginPath();
-    c.moveTo(0, -2);
-    c.lineTo(0, len);
-    ink(c, 1.4, 'rgba(255,226,160,0.75)');
-    const [light, mid, dark] = blue ? ['#d8fff8', '#3fe0d8', '#0d7f96'] : ['#ffe0ff', '#d266f2', '#6a1fa8'];
-    poly(c, [[0, len], [7, len + 8], [5.5, len + 25], [0, len + 34], [-5.5, len + 25], [-7, len + 8]]);
-    const grad = c.createLinearGradient(-7, 0, 7, 0);
-    grad.addColorStop(0, light!);
-    grad.addColorStop(0.45, mid!);
-    grad.addColorStop(1, dark!);
-    c.fillStyle = grad;
+  const amber = halo('255,186,96');
+  const violet = halo('176,112,255');
+  const chain: readonly Glow[] = [[138, 248, 144], [190, 276, 116], [227, 297, 90], [253, 315, 66], [272, 329, 52], [286, 339, 42]];
+  const drop = seed('178,250,226', 3, dpr);
+  const wing = (up: boolean): Sprite => sprite(24, 20, 12, 10, dpr, (c) => {
+    for (const d of [-1, 1]) {
+      oval(c, d * (up ? 3 : 5), up ? -4 : -1, up ? 3 : 5.4, up ? 5.4 : 3.6, d * 0.5);
+      c.fillStyle = '#ffe6b8';
+      c.fill();
+      ink(c, 0.9, 'rgba(90,54,22,0.7)');
+    }
+    oval(c, 0, 0, 1.6, 4.2);
+    c.fillStyle = '#8a5a32';
     c.fill();
-    ink(c, 1.2, 'rgba(30,8,60,0.75)');
-    poly(c, [[0, len + 1], [-2, len + 9], [-1.4, len + 24], [0, len + 32]], false);
-    ink(c, 1.1, 'rgba(255,255,255,0.8)');
-    oval(c, 0, len, 3.4, 2.2);
-    c.fillStyle = '#ffd36b';
-    c.fill();
-  }));
-  const spore = seed('150,255,214', 4, dpr);
-  const glows = [[175, 268, 200, 0], [719, 383, 120, 0], [229, 170, 76, 1], [470, 184, 80, 1], [643, 450, 78, 1]] as const;
+  });
+  const up = wing(true);
+  const down = wing(false);
   return {
-    a: spore,
-    b: seed('240,170,255', 4, dpr),
-    fly: { reach: 2, rise: 1.9, fall: -0.4, flutter: 15, size: 21, life: 2.2, light: true },
+    a: seed('160,255,206', 4, dpr),
+    b: seed('255,206,130', 4, dpr),
+    fly: { reach: 2, rise: 1.9, fall: -0.4, flutter: 15, size: 19, life: 2.2, light: true },
     draw(ctx, t, A, dx, dy) {
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < glows.length; i++) {
-        const [x, y, size, blue] = glows[i]!;
-        const p = 0.5 + 0.5 * Math.sin(t * 1.15 - i * 1.25);
-        at(ctx, lights[blue]!, f.x + dx + x * f.k, f.y + dy + y * f.k, size * f.k * (1.1 + p * 0.5), A * (0.12 + 0.5 * p * p));
+      const X = f.x + dx;
+      const Y = f.y + dy;
+      breathe(ctx, f, dx, dy, amber, chain, t, A, 1.1 + play.wind, 0.08, 0.5);
+      breathe(ctx, f, dx, dy, violet, [[660, 214, 260]], t, A, 0.6, 0.05, 0.22);
+      for (let i = 0; i < 2; i++) {
+        const q = frac(t / (5.2 + i * 1.6) + i * 0.4) * 5;
+        if (q >= 1) continue;
+        at(ctx, drop, X + (i ? 740 : 128) * f.k, Y + ((i ? 214 : 266) + q * q * 190) * f.k, 12 * f.k, A * Math.min(1, (1 - q) * 4));
       }
-      ctx.globalCompositeOperation = 'source-over';
-      for (let i = 0; i < 6; i++) {
-        const q = frac(t * (0.035 + noise(i, 1) * 0.03) + noise(i, 2));
-        const side = i % 2 ? 0.72 + noise(i, 3) * 0.25 : 0.03 + noise(i, 3) * 0.25;
-        at(ctx, spore, side * g.W + Math.sin(t * 0.6 + i * 2) * 14 * s + dx * 1.8, g.backY - q * (g.backY - g.top) * 0.95,
-          (13 + noise(i, 4) * 12) * s, A * Math.sin(q * Math.PI) * (0.6 + 0.4 * Math.sin(t * 2 + i)));
-      }
-    },
-    // the chimes ring one after the other, faster while the wind blows
-    front(ctx, t, A, dx, hem) {
-      for (let i = 0; i < hang.length; i++) {
-        const [u, len, blue] = hang[i]!;
-        const x = u * g.W + dx * 2;
-        const sway = Math.sin(t * 1.3 + i * 1.1) * (0.05 + play.wind * 0.34);
-        const ring = Math.max(0, Math.sin((t * 0.32 - i * 0.11) * TAU));
-        const lit = Math.min(1, ring * ring * ring * ring + play.wind * (0.5 + 0.5 * Math.sin(t * 9 - i * 1.4)));
-        const y = hem - 5 * s;
-        const tip = (len + 17) * s;
-        ctx.globalCompositeOperation = 'lighter';
-        at(ctx, lights[blue]!, x - Math.sin(sway) * tip, y + Math.cos(sway) * tip, (46 + lit * 50) * s, A * (0.34 + 0.66 * lit));
-        ctx.globalCompositeOperation = 'source-over';
-        turned(ctx, chime[i]!, x, y, s, sway, 1, A);
-      }
+      const q = visit(t, 13);
+      if (q < 0) return;
+      // round the first two lamps and off again
+      const a = q * 21;
+      const far = 1 - Math.sin(q * Math.PI);
+      at(ctx, frac(t * 9) < 0.5 ? up : down, X + (160 + Math.cos(a) * 44 - far * 220) * f.k, Y + (256 + Math.sin(a * 1.3) * 30 - far * 40) * f.k, 17 * s, A);
     },
   };
 };
 
-/** The ice cave: an aurora waves under the roof, large flakes sink past, the lantern in the arch breathes. */
+/** The ice cavern: light slides down the frozen fall, the lantern breathes, a snowy owl passes. */
 const ice: Maker = (g, f, dpr) => {
-  const s = g.s;
-  const ribbon = (one: string, two: string, n: number): Sprite => sprite(256, 96, 0, 0, 1, (c) => {
-    const rand = rng(n);
-    for (let x = 0; x < 256; x += 3) {
-      const a = 0.5 + 0.32 * Math.sin((x / 256) * TAU * 3) + rand() * 0.22;
-      const y = 14 + 12 * Math.sin((x / 256) * TAU * 2 + n);
-      const grad = c.createLinearGradient(0, y - 14, 0, 94);
-      grad.addColorStop(0, `rgba(${two},0)`);
-      grad.addColorStop(0.24, `rgba(${one},${a})`);
-      grad.addColorStop(0.55, `rgba(${two},${a * 0.45})`);
-      grad.addColorStop(1, `rgba(${two},0)`);
-      c.fillStyle = grad;
-      c.fillRect(x, 0, 3.4, 96);
-    }
-  });
-  const green = ribbon('120,255,196', '70,190,255', 3);
-  const violet = ribbon('120,226,255', '190,130,255', 8);
+  const sheen = halo('214,255,248', 0.9);
+  const lampGlow = halo('255,206,110');
   const flake = sprite(34, 34, 17, 17, dpr, (c) => {
     glow(c, 0, 0, 17, '190,232,255', 0.5);
     for (let i = 0; i < 6; i++) {
@@ -452,67 +397,46 @@ const ice: Maker = (g, f, dpr) => {
       c.moveTo(-3.6, -11);
       c.lineTo(0, -7.6);
       c.lineTo(3.6, -11);
-      c.moveTo(-2.6, -6);
-      c.lineTo(0, -3.8);
-      c.lineTo(2.6, -6);
       ink(c, 1.9, '#ffffff');
       c.restore();
     }
   });
-  const lampGlow = halo('255,206,110');
-  const SLICES = 14;
-  const wave = (ctx: Ctx, sp: Sprite, t: number, y0: number, h: number, alpha: number, ph: number): void => {
-    ctx.globalAlpha = alpha;
-    const w = g.W / SLICES;
-    const run = frac(t * 0.016 + ph) * 128;
-    for (let i = 0; i < SLICES; i++) {
-      const u = i / SLICES;
-      const y = y0 + (Math.sin(u * 5.2 + t * 0.55 + ph * 6) * 9 + Math.sin(u * 11 - t * 0.38) * 4) * s;
-      ctx.drawImage(sp.c, run + u * 128, 0, 128 / SLICES, 96, i * w, y, w + 0.7, h * (0.86 + 0.2 * Math.sin(u * 7 + t * 0.7 + ph)));
-    }
-  };
+  const twinkle = glint('206,250,255', dpr);
+  const up = gull(true, dpr);
+  const down = gull(false, dpr);
   return {
     a: flake,
     b: seed('226,246,255', 5, dpr),
     fly: { reach: 2.1, rise: 1.3, fall: 1.1, flutter: 18, size: 21, life: 2.1, spin: 0.35 },
     draw(ctx, t, A, dx, dy) {
-      const span = g.backY - g.top;
-      const y = f.y + dy + 96 * f.k;
+      const X = f.x + dx;
+      const Y = f.y + dy;
       ctx.globalCompositeOperation = 'lighter';
-      const lift = 1 + play.wind * 0.5;
-      ctx.globalCompositeOperation = 'source-over';
-      wave(ctx, violet, t, y + 22 * s, span * 0.5, A * Math.min(1, 0.66 * lift), 0.35);
-      wave(ctx, green, t * 1.15, y + 2 * s, span * 0.6, A * Math.min(1, 0.8 * lift), 0);
-      ctx.globalCompositeOperation = 'lighter';
-      at(ctx, lampGlow, f.x + dx + 170 * f.k, f.y + dy + 277 * f.k, (120 + 16 * Math.sin(t * 2.1)) * f.k, A * (0.6 + 0.12 * Math.sin(t * 5.3)));
-      ctx.globalCompositeOperation = 'source-over';
-      for (let i = 0; i < 7; i++) {
-        const q = frac(t * (0.04 + noise(i, 1) * 0.03) + noise(i, 2));
-        const side = i % 2 ? 0.7 + noise(i, 3) * 0.28 : 0.02 + noise(i, 3) * 0.28;
-        turned(ctx, flake, side * g.W + Math.sin(t * 0.5 + i * 1.7) * 18 * s + dx * 2, g.top + q * span, (0.62 + noise(i, 4) * 0.5) * s,
-          t * (i % 2 ? 0.4 : -0.3) + i, 1, A * Math.min(1, Math.min(q * 8, (1 - q) * 6)) * 0.95);
+      for (let i = 0; i < 2; i++) {
+        const q = frac(t * 0.11 + i / 2);
+        at(ctx, sheen, X + (108 + i * 54) * f.k, Y + (214 + q * 210) * f.k, 104 * f.k, A * Math.sin(q * Math.PI) * 0.34);
       }
+      ctx.globalCompositeOperation = 'source-over';
+      breathe(ctx, f, dx, dy, lampGlow, [[646, 344, 150]], t, A, 1.7, 0.3, 0.5);
+      for (let i = 0; i < 3; i++) {
+        const p = Math.max(0, Math.sin(t * 0.8 + i * 2.1));
+        at(ctx, twinkle, X + [124, 184, 146][i]! * f.k, Y + [286, 330, 408][i]! * f.k, 40 * f.k * p, A * p * p);
+      }
+      flyBy(ctx, g, f, up, down, t, A, 34);
     },
   };
 };
 
-/** The volcano: lava glows and breathes, sparks spit from it, the crater smokes and answers a great find. */
+/** The rift: the fire bowls on the gates flicker, sparks climb at the edges, a bat crosses. */
 const volcano: Maker = (g, f, dpr) => {
   const s = g.s;
   const heat = halo('255,120,30');
-  const hot = halo('255,214,110');
-  const smoke = halo('70,38,34', 0.95);
+  const hot = halo('255,206,110');
   const ember = seed('255,150,50', 4, dpr);
-  const pools = [[170, 250, 210], [150, 470, 170], [92, 560, 230], [704, 400, 120], [712, 560, 200], [449, 158, 130]] as const;
-  const jet = (ctx: Ctx, x: number, y: number, n: number, k: number, wide: number, high: number, size: number, A: number): void => {
-    for (let i = 0; i < n; i++) {
-      const q = clamp(k * 1.25 - noise(i, 5) * 0.25, 0, 1);
-      if (q <= 0 || q >= 1) continue;
-      const dir = (noise(i, 1) - 0.5) * 2;
-      at(ctx, ember, x + dir * wide * q, y - high * (0.55 + noise(i, 2) * 0.45) * (4 * q * (1 - q)) + q * q * high * 0.25,
-        size * (1.15 - q * 0.6), A * Math.min(1, (1 - q) * 2.4));
-    }
-  };
+  const bowls = [[111, 152], [215, 152], [574, 160], [670, 160]] as const;
+  const low: readonly Glow[] = [[60, 486, 220], [716, 470, 220]];
+  const up = tinted(true, dpr, '#3a3440');
+  const down = tinted(false, dpr, '#3a3440');
   return {
     a: ember,
     b: seed('255,214,110', 3.6, dpr),
@@ -520,49 +444,55 @@ const volcano: Maker = (g, f, dpr) => {
     draw(ctx, t, A, dx, dy) {
       const X = f.x + dx;
       const Y = f.y + dy;
-      for (let i = 0; i < 4; i++) {
-        const q = frac(t * 0.07 + i / 4);
-        at(ctx, smoke, X + (449 + q * 70 + Math.sin(q * 5 + i) * 12) * f.k, Y + (146 - q * 92) * f.k, (60 + q * 120) * f.k, A * Math.sin(q * Math.PI) * 0.75);
-      }
+      breathe(ctx, f, dx, dy, heat, low, t, A, 0.9, 0.16, 0.38 + play.wind * 0.2);
       ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < pools.length; i++) {
-        const [x, y, size] = pools[i]!;
-        const p = 0.5 + 0.5 * Math.sin(t * (1.1 + i * 0.13) + i * 1.7);
-        at(ctx, heat, X + x * f.k, Y + y * f.k, size * f.k * (1.15 + p * 0.35), A * (0.26 + 0.34 * p + play.wind * 0.3));
-      }
-      // light runs down the two falls
       for (let i = 0; i < 4; i++) {
-        const q = frac(t * 0.3 + i * 0.25);
-        const left = i % 2 === 0;
-        at(ctx, hot, X + (left ? 170 - q * 6 : 704 + q * 4) * f.k, Y + (left ? 240 + q * 270 : 362 + q * 170) * f.k,
-          (left ? 54 : 34) * f.k, A * Math.sin(q * Math.PI) * 0.6);
+        const [x, y] = bowls[i]!;
+        const lick = 0.5 + 0.3 * Math.sin(t * 7.3 + i * 2) + 0.2 * Math.sin(t * 12.7 + i);
+        at(ctx, hot, X + x * f.k, Y + (y - 6 - lick * 4) * f.k, (58 + lick * 22) * f.k, A * (0.45 + lick * 0.35));
       }
       ctx.globalCompositeOperation = 'source-over';
-      const q = frac(t / 2.6);
-      const left = Math.floor(t / 2.6) % 2 === 0;
-      jet(ctx, X + (left ? 150 : 708) * f.k, Y + (left ? 540 : 545) * f.k, 5, q * 1.9, 34 * s, 58 * s, 15 * s, A);
+      for (let i = 0; i < 5; i++) {
+        const q = frac(t * (0.12 + noise(i, 1) * 0.06) + noise(i, 2));
+        const x = i % 2 ? 640 + noise(i, 3) * 110 : 10 + noise(i, 3) * 130;
+        at(ctx, ember, X + (x + Math.sin(t * 1.3 + i * 2) * 9) * f.k, Y + (490 - q * 230) * f.k, (13 - q * 5) * f.k * 1.4, A * Math.sin(q * Math.PI));
+      }
+      flyBy(ctx, g, f, up, down, t, A, 26);
     },
+    // a great find makes the four bowls flare
     event(ctx, age, A, big) {
       if (!big) return;
-      const x = f.x + 449 * f.k;
-      const y = f.y + 154 * f.k;
       ctx.globalCompositeOperation = 'lighter';
-      at(ctx, hot, x, y, 190 * f.k * (1 + age * 0.3), A * clamp(1.5 - age, 0, 1));
+      for (let i = 0; i < 4; i++) {
+        const [x, y] = bowls[i]!;
+        const k = clamp((age - i * 0.12) / 1.9, 0, 1);
+        if (k <= 0 || k >= 1) continue;
+        at(ctx, hot, f.x + x * f.k, f.y + (y - 14) * f.k, 150 * f.k * Math.sin(k * Math.PI), A);
+        for (let j = 0; j < 3; j++) {
+          at(ctx, ember, f.x + (x + (j - 1) * 46 * k) * f.k, f.y + (y - 20) * f.k - (70 + j * 14) * s * k * (1.6 - k), 15 * s * (1 - k * 0.6), A * (1 - k));
+        }
+      }
       ctx.globalCompositeOperation = 'source-over';
-      jet(ctx, x, y, 12, age / 1.9, 120 * s, 74 * s, 21 * s, A);
     },
   };
 };
 
-/** The royal vault: two lanterns swing from the canopy, gold leaf turns in the air, the hoard glitters. */
+/** A bright point with four rays. */
+const glint = (rgb: string, dpr: number): Sprite => sprite(32, 32, 16, 16, dpr, (c) => {
+  glow(c, 0, 0, 12, rgb, 0.8);
+  sparkle(c, 0, 0, 15, `rgba(${rgb},0.95)`);
+  sparkle(c, 0, 0, 8, '#ffffff');
+});
+
+/** The royal vault: light stands in the crack of the round door, the hoard glints, a gold moth looks in. */
 const vault: Maker = (g, f, dpr) => {
   const s = g.s;
-  const lights = halo('255,196,90');
-  const flake = (light: string, dark: string): Sprite => sprite(20, 18, 10, 9, dpr, (c) => {
+  const light = halo('255,214,130');
+  const flake = (pale: string, dark: string): Sprite => sprite(20, 18, 10, 9, dpr, (c) => {
     poly(c, [[-8, -2], [-3, -7], [4, -5.5], [8, 0], [4.5, 6], [-2, 5], [-6.5, 6.4]]);
     const grad = c.createLinearGradient(-8, -7, 8, 7);
     grad.addColorStop(0, '#fff8d2');
-    grad.addColorStop(0.45, light);
+    grad.addColorStop(0.45, pale);
     grad.addColorStop(1, dark);
     c.fillStyle = grad;
     c.fill();
@@ -570,39 +500,8 @@ const vault: Maker = (g, f, dpr) => {
   });
   const one = flake('#ffd24a', '#d88a10');
   const two = flake('#ffe384', '#f0a422');
-  const lantern = sprite(40, 96, 20, 0, dpr, (c) => {
-    c.beginPath();
-    c.moveTo(0, -2);
-    c.lineTo(0, 44);
-    ink(c, 1.8, '#c98a2a');
-    poly(c, [[-9, 50], [9, 50], [12, 56], [9, 78], [-9, 78], [-12, 56]]);
-    const grad = c.createRadialGradient(0, 66, 1, 0, 66, 18);
-    grad.addColorStop(0, '#fffbe0');
-    grad.addColorStop(0.45, '#ffd45e');
-    grad.addColorStop(1, '#f08a1c');
-    c.fillStyle = grad;
-    c.fill();
-    ink(c, 1.6, '#7c4410');
-    for (const x of [-4, 4]) {
-      c.beginPath();
-      c.moveTo(x, 50);
-      c.lineTo(x * 1.2, 78);
-      ink(c, 1.3, '#a8641a');
-    }
-    for (const [y, w, h] of [[44, 7, 6], [78, 10, 5], [83, 4, 5]] as const) {
-      c.beginPath();
-      c.roundRect(-w, y, w * 2, h, 2);
-      c.fillStyle = '#f0b43c';
-      c.fill();
-      ink(c, 1.2, '#7c4410');
-    }
-  });
-  const twinkle = sprite(32, 32, 16, 16, dpr, (c) => {
-    glow(c, 0, 0, 13, '255,226,130', 0.8);
-    sparkle(c, 0, 0, 15, '#fff3b8');
-    sparkle(c, 0, 0, 8, '#ffffff');
-  });
-  const hoard = [[636, 430], [600, 486], [688, 474], [660, 392], [724, 520], [158, 250]] as const;
+  const twinkle = glint('255,232,150', dpr);
+  const hoard = [[640, 470], [712, 372], [690, 440], [744, 466], [26, 462], [191, 247]] as const;
   return {
     a: one,
     b: two,
@@ -610,72 +509,39 @@ const vault: Maker = (g, f, dpr) => {
     draw(ctx, t, A, dx, dy) {
       const X = f.x + dx;
       const Y = f.y + dy;
+      breathe(ctx, f, dx, dy, light, [[224, 280, 124], [700, 440, 230]], t, A, 0.7, 0.12, 0.34);
       for (let i = 0; i < hoard.length; i++) {
         const [x, y] = hoard[i]!;
-        const p = Math.max(0, Math.sin(t * 1.4 + i * 1.9));
-        at(ctx, twinkle, X + x * f.k, Y + y * f.k, 30 * s * p, A * p * p);
+        const p = Math.max(0, Math.sin(t * 0.9 + i * 1.9));
+        at(ctx, twinkle, X + x * f.k, Y + y * f.k, 46 * f.k * p, A * p * p * p);
       }
-      for (let i = 0; i < 8; i++) {
-        const q = frac(t * (0.045 + noise(i, 1) * 0.03) + noise(i, 2));
-        const side = i % 2 ? 0.7 + noise(i, 3) * 0.28 : 0.02 + noise(i, 3) * 0.28;
-        turned(ctx, i % 3 ? one : two, side * g.W + Math.sin(t * 0.9 + i * 1.7) * 20 * s + dx * 2, g.top + q * (g.backY - g.top),
-          (0.66 + noise(i, 4) * 0.45) * s, Math.sin(t * 0.8 + i) * 0.9, Math.cos(t * 2.2 + i * 1.3), A * Math.min(1, Math.min(q * 8, (1 - q) * 6)));
-      }
-    },
-    front(ctx, t, A, dx, hem) {
-      for (let i = 0; i < 2; i++) {
-        const x = (i ? 0.665 : 0.245) * g.W + dx * 2;
-        const y = hem - 16 * s;
-        const sway = Math.sin(t * 1.25 + i * 1.8) * (0.09 + play.wind * 0.3);
-        const reach = 64 * 0.86 * s;
-        ctx.globalCompositeOperation = 'lighter';
-        at(ctx, lights, x - Math.sin(sway) * reach, y + Math.cos(sway) * reach, (128 + 10 * Math.sin(t * 3 + i)) * s, A * 0.7);
-        ctx.globalCompositeOperation = 'source-over';
-        turned(ctx, lantern, x, y, 0.86 * s, sway, 1, A);
-      }
+      const q = visit(t, 12);
+      if (q < 0) return;
+      const far = 1 - Math.sin(q * Math.PI);
+      turned(ctx, two, X + (706 + Math.sin(q * 17) * 38 + far * 130) * f.k, Y + (330 + Math.cos(q * 13) * 44 - far * 50) * f.k, 0.7 * s,
+        Math.sin(q * 20) * 0.5, Math.cos(t * 17), A);
     },
   };
 };
 
-/** The night moon: stars fall, crystals breathe, small moon rocks hang over the craters. */
+/** The crater by night: the fallen star breathes, a few stars twinkle, and once a minute one falls. */
 const moon: Maker = (g, f, dpr) => {
-  const s = g.s;
   // painted at the angle it falls at, so nothing is turned while it crosses
   const fall = sprite(96, 60, 10, 50, dpr, (c) => {
     const tail = c.createLinearGradient(0, 0, 80, -42);
     tail.addColorStop(0, 'rgba(230,252,255,1)');
-    tail.addColorStop(0.3, 'rgba(120,226,255,0.6)');
-    tail.addColorStop(1, 'rgba(120,226,255,0)');
+    tail.addColorStop(0.3, 'rgba(120,226,240,0.6)');
+    tail.addColorStop(1, 'rgba(120,226,240,0)');
     poly(c, [[-1.6, -3], [80, -42], [1.6, 3]]);
     c.fillStyle = tail;
     c.fill();
     glow(c, 0, 0, 10, '190,244,255', 1);
     sparkle(c, 0, 0, 9, '#ffffff');
   });
-  const pulse = halo('110,226,255');
-  const rock = sprite(44, 36, 22, 18, dpr, (c) => {
-    poly(c, [[-17, -2], [-10, -12], [3, -14], [15, -7], [18, 3], [9, 12], [-6, 13], [-15, 7]]);
-    const grad = c.createLinearGradient(-14, -14, 14, 14);
-    grad.addColorStop(0, '#a9bfe6');
-    grad.addColorStop(0.5, '#5c76ae');
-    grad.addColorStop(1, '#27376a');
-    c.fillStyle = grad;
-    c.fill();
-    ink(c, 1.5, 'rgba(12,18,48,0.8)');
-    for (const [x, y, r] of [[-5, -4, 3.6], [7, 1, 2.6], [-3, 6, 2]] as const) {
-      oval(c, x, y, r, r * 0.75);
-      c.fillStyle = 'rgba(28,42,92,0.65)';
-      c.fill();
-    }
-    poly(c, [[-12, -8], [-8, -11], [2, -12.4]], false);
-    ink(c, 1.4, 'rgba(236,246,255,0.85)');
-  });
-  const twinkle = sprite(32, 32, 16, 16, dpr, (c) => {
-    glow(c, 0, 0, 12, '160,232,255', 0.8);
-    sparkle(c, 0, 0, 15, 'rgba(214,246,255,0.95)');
-    sparkle(c, 0, 0, 8, '#ffffff');
-  });
-  const lights = [[709, 400, 170], [97, 452, 84], [52, 536, 100], [742, 572, 90], [184, 268, 190]] as const;
+  const heat = halo('255,150,60');
+  const lampGlow = halo('255,196,100');
+  const twinkle = glint('196,246,250', dpr);
+  const stars = [[60, 190], [150, 178], [330, 190], [486, 210], [742, 220]] as const;
   return {
     a: fall,
     b: twinkle,
@@ -683,53 +549,34 @@ const moon: Maker = (g, f, dpr) => {
     draw(ctx, t, A, dx, dy) {
       const X = f.x + dx;
       const Y = f.y + dy;
-      const span = g.backY - g.top;
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < lights.length; i++) {
-        const [x, y, size] = lights[i]!;
-        const p = 0.5 + 0.5 * Math.sin(t * 1.2 + i * 1.6);
-        at(ctx, pulse, X + x * f.k, Y + y * f.k, size * f.k * (1.05 + p * 0.45), A * (0.16 + 0.46 * p));
+      breathe(ctx, f, dx, dy, heat, [[600, 290, 170], [650, 440, 170]], t, A, 1, 0.1, 0.3);
+      breathe(ctx, f, dx, dy, lampGlow, [[58, 412, 150]], t, A, 1.9, 0.26, 0.42);
+      for (let i = 0; i < stars.length; i++) {
+        const [x, y] = stars[i]!;
+        const p = Math.max(0, Math.sin(t * 0.7 + i * 1.7));
+        at(ctx, twinkle, X + x * f.k, Y + y * f.k, 30 * f.k * p, A * p * p);
       }
-      ctx.globalCompositeOperation = 'source-over';
-      for (let i = 0; i < 3; i++) {
-        const q = frac(t / (4.1 + i * 1.7) + i * 0.37) * (4.1 + i * 1.7) * 0.95;
-        if (q >= 1) continue;
-        at(ctx, fall, g.W * (1.1 - q * (0.95 + i * 0.12)) + dx, g.top + (0.02 + i * 0.09 + q * 0.52) * span, (96 - i * 16) * s, A * Math.min(1, Math.sin(q * Math.PI) * 1.7));
-      }
-      for (let i = 0; i < 4; i++) {
-        const x = (i % 2 ? 0.66 + i * 0.05 : 0.24 + i * 0.06) * g.W + dx * (1.6 + i * 0.3);
-        const y = g.top + (0.34 + noise(i, 8) * 0.26) * span + Math.sin(t * 0.7 + i * 2) * 8 * s;
-        turned(ctx, rock, x, y, (0.7 - i * 0.12) * s, t * (i % 2 ? 0.12 : -0.16) + i, 1, A);
-      }
+      const q = visit(t, 1.5, 60);
+      const y = skyLane(g, f);
+      if (q < 0 || y === null) return;
+      at(ctx, fall, g.W * (0.98 - q * 0.86) + dx, y + (q - 0.6) * 26 * g.s, 84 * g.s, A * Math.min(1, Math.sin(q * Math.PI) * 1.6));
     },
   };
 };
 
-/** The lagoon: rings of light open on the water, fish slide under it, and one leaps when the player hits well. */
+/** The sunken lagoon: light sways down from the surface, bubbles leave the bell tower, fish pass behind the rock. */
 const lagoon: Maker = (g, f, dpr) => {
-  const s = g.s;
-  const ring = sprite(96, 30, 48, 15, 1, (c) => {
-    for (const [k, w, a] of [[1, 3.6, 0.35], [0.98, 1.6, 0.95], [0.6, 1.3, 0.5]] as const) {
-      oval(c, 0, 0, 44 * k, 11.5 * k);
-      ink(c, w, `rgba(236,255,252,${a})`);
+  const shaft = sprite(90, 200, 45, 0, 0.5, (c) => {
+    const grad = c.createLinearGradient(0, 0, 0, 196);
+    grad.addColorStop(0, 'rgba(206,255,236,0.5)');
+    grad.addColorStop(1, 'rgba(160,255,232,0)');
+    c.fillStyle = grad;
+    for (const w of [1, 0.66, 0.36]) {
+      c.globalAlpha = 0.42;
+      poly(c, [[-9 * w, 0], [9 * w, 0], [40 * w, 198], [-40 * w, 198]]);
+      c.fill();
     }
   });
-  const shadowFish = (bend: number): Sprite => sprite(64, 30, 32, 15, 1, (c) => {
-    c.fillStyle = 'rgba(6,58,84,0.62)';
-    c.beginPath();
-    c.moveTo(26, 0);
-    c.bezierCurveTo(16, -9, 0, -8, -14, bend * 0.4);
-    c.lineTo(-28, -8 + bend);
-    c.lineTo(-24, bend);
-    c.lineTo(-28, 8 + bend);
-    c.lineTo(-14, bend * 0.4);
-    c.bezierCurveTo(0, 8, 16, 9, 26, 0);
-    c.fill();
-  });
-  const left = shadowFish(-3);
-  const right = shadowFish(3);
-  const glint = halo('240,255,250');
-  const drop = seed('232,252,255', 4, dpr);
   const bubble = sprite(24, 24, 12, 12, dpr, (c) => {
     circle(c, 0, 0, 9);
     c.fillStyle = 'rgba(214,250,255,0.35)';
@@ -739,18 +586,14 @@ const lagoon: Maker = (g, f, dpr) => {
     c.fillStyle = '#ffffff';
     c.fill();
   });
-  const fish = sprite(56, 34, 28, 17, dpr, (c) => {
-    poly(c, [[-14, 0], [-26, -10], [-22, 0], [-26, 10]]);
+  const fish = (bend: number): Sprite => sprite(56, 34, 28, 17, dpr, (c) => {
+    poly(c, [[-14, bend * 0.4], [-26, -10 + bend], [-22, bend], [-26, 10 + bend]]);
     c.fillStyle = '#ff9a3c';
     c.fill();
     ink(c, 1.5, 'rgba(90,34,8,0.8)');
-    poly(c, [[-4, -8], [4, -15], [9, -7]]);
-    c.fillStyle = '#ffb84e';
-    c.fill();
-    ink(c, 1.4, 'rgba(90,34,8,0.8)');
     c.beginPath();
     c.moveTo(24, 1);
-    c.bezierCurveTo(16, -11, -2, -12, -16, 0);
+    c.bezierCurveTo(16, -11, -2, -12, -16, bend * 0.4);
     c.bezierCurveTo(-2, 12, 16, 11, 24, 1);
     const grad = c.createLinearGradient(0, -10, 0, 10);
     grad.addColorStop(0, '#ff7a2a');
@@ -765,71 +608,37 @@ const lagoon: Maker = (g, f, dpr) => {
       c.quadraticCurveTo(x + 4, 0, x, 8.4);
       ink(c, 3, '#ffffff');
     }
-    circle(c, 16, -2, 2.6);
-    c.fillStyle = '#ffffff';
-    c.fill();
-    circle(c, 16.6, -2, 1.5);
+    circle(c, 16, -2, 1.9);
     c.fillStyle = '#22150e';
     c.fill();
   });
-  const up = gull(true, dpr);
-  const down = gull(false, dpr);
-  const leap = (ctx: Ctx, x: number, y: number, dir: number, q: number, high: number, k: number, A: number): void => {
-    if (q <= 0 || q >= 1.3) return;
-    if (q < 1) {
-      const climb = 4 * q * (1 - q);
-      turned(ctx, fish, x + dir * (q - 0.5) * 84 * s, y - climb * high, k * s, (q - 0.5) * 2.1 * dir, dir, A);
-    }
-    // a ring and a few drops where it leaves the water, and again where it goes back in
-    for (let i = 0; i < 2; i++) {
-      const e = (q - i) / (i ? 0.3 : 0.45);
-      if (e <= 0 || e >= 1) continue;
-      const sx = x + dir * (i ? 42 : -42) * s;
-      at(ctx, ring, sx, y, (24 + e * 62) * s, A * (1 - e));
-      for (let j = 0; j < 4; j++) {
-        at(ctx, drop, sx + (j - 1.5) * e * 13 * s, y - Math.sin(e * Math.PI) * (12 + (j % 2) * 12) * s, 11 * s, A * (1 - e));
-      }
-    }
-  };
+  const one = fish(-3);
+  const two = fish(3);
   return {
     a: bubble,
-    b: drop,
+    b: seed('232,252,255', 4, dpr),
     fly: { reach: 1.9, rise: 2, fall: 0.5, flutter: 13, size: 18, life: 1.9 },
     draw(ctx, t, A, dx, dy) {
+      const X = f.x + dx;
       const Y = f.y + dy;
-      gulls(ctx, g, up, down, t, A, Y + 176 * f.k);
-      for (let i = 0; i < 3; i++) {
-        const a = t * (0.26 + i * 0.05) * (i === 1 ? -1 : 1) + i * 2.1;
-        const x = g.W * (i === 1 ? 0.84 : 0.2 + i * 0.09) + Math.cos(a) * g.W * 0.17 + dx;
-        const y = Y + (512 + i * 20 + Math.sin(a) * 15) * f.k;
-        const dir = Math.sin(a) * (i === 1 ? -1 : 1) > 0 ? -1 : 1;
-        turned(ctx, frac(t * 1.7 + i * 0.3) < 0.5 ? left : right, x, y, (0.72 - i * 0.12) * s, Math.cos(a) * 0.12, dir * (0.35 + 0.65 * Math.abs(Math.sin(a))), A * 0.85);
-      }
-      for (let i = 0; i < 6; i++) {
-        const run = t * (0.26 + noise(i, 4) * 0.12) + noise(i, 2);
-        const q = frac(run);
-        const n = Math.floor(run);
-        const x = (i % 2 ? 0.68 + noise(i, n) * 0.3 : 0.02 + noise(i, n) * 0.34) * g.W + dx;
-        at(ctx, ring, x, Y + (488 + noise(i + 7, n) * 76) * f.k, (20 + q * 66) * s, A * Math.sin(q * Math.PI) * 0.75);
-      }
       ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 5; i++) {
-        const p = Math.max(0, Math.sin(t * 1.3 + i * 2.2));
-        const y = Y + (482 + i * 19) * f.k;
-        ctx.globalAlpha = A * p * p * 0.55;
-        ctx.drawImage(glint.c, (i % 2 ? 0.7 + i * 0.04 : 0.06 + i * 0.07) * g.W + dx - 26 * s, y - 3 * s, 52 * s, 6 * s);
+      for (let i = 0; i < 2; i++) {
+        const sway = Math.sin(t * 0.32 + i * 2.4);
+        turned(ctx, shaft, X + (i ? 640 : 190) * f.k, Y + 120 * f.k, f.k * 1.7, (i ? -0.16 : 0.2) + sway * 0.07, 1, A * (0.4 + 0.25 * sway));
       }
       ctx.globalCompositeOperation = 'source-over';
-      const q = frac(t / 9 + 0.7) * 9;
-      leap(ctx, g.W * (Math.floor(t / 9 + 0.7) % 2 ? 0.83 : 0.2), Y + 520 * f.k, Math.floor(t / 9 + 0.7) % 2 ? -1 : 1, q, 52 * s, 0.7, A);
-    },
-    event(ctx, age, A, big) {
-      const y = f.y + 520 * f.k;
-      leap(ctx, g.W * 0.2, y, 1, age / 0.95, 74 * s, 0.9, A);
-      if (!big) return;
-      leap(ctx, g.W * 0.82, y, -1, (age - 0.22) / 0.95, 92 * s, 1, A);
-      leap(ctx, g.W * 0.27, y + 8 * s, 1, (age - 0.55) / 0.95, 62 * s, 0.75, A);
-      leap(ctx, g.W * 0.76, y + 8 * s, -1, (age - 0.8) / 0.95, 70 * s, 0.75, A);
+      for (let i = 0; i < 3; i++) {
+        const q = frac(t * 0.13 + i * 0.37);
+        at(ctx, bubble, X + (158 + Math.sin(q * 11 + i * 2) * 8 + i * 9) * f.k, Y + (290 - q * 150) * f.k, (9 + i * 3) * f.k * 1.5, A * Math.sin(q * Math.PI) * 0.8);
+      }
+      // the shoal swims into the shade behind the rock and out on the other side
+      const q = visit(t, 15);
+      if (q < 0) return;
+      for (let i = 0; i < 3; i++) {
+        const x = (q * 1.5 - 0.1 - i * 0.09) * g.W;
+        const y = Y + (366 + (i % 2) * 34 + Math.sin(t * 0.8 + i) * 8) * f.k;
+        turned(ctx, frac(t * 1.9 + i * 0.3) < 0.5 ? one : two, x, y, (0.62 - i * 0.08) * g.s, 0, 1, A);
+      }
     },
   };
 };
@@ -874,14 +683,6 @@ export class PlaceSign {
     shown = this;
     ctx.save();
     this.sign.draw(ctx, t, A, dx, dy);
-    ctx.restore();
-  }
-
-  /** After the bench and the canopy are drawn. */
-  front(ctx: Ctx, t: number, A: number, dx: number, hem: number): void {
-    if (!this.sign.front) return;
-    ctx.save();
-    this.sign.front(ctx, t, A, dx, hem);
     ctx.restore();
   }
 

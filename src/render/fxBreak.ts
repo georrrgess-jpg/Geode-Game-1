@@ -50,6 +50,9 @@ export function breakZoom(view: RenderView, r: Reveal | null): number {
 /** Nothing is cut by the header: what comes near it grows faint over the last stretch. */
 const VEIL = 24;
 const under = (top: number, y: number): number => clamp((y - top) / VEIL, 0, 1);
+/** Once the find's rank is about to be said, loose stones keep out of the band it is said in. */
+const lidOver = (stage: Stage, u: number): number =>
+  stage.w > stage.h * 2 ? stage.y : stage.y + (stage.news.y + stage.news.h - VEIL * 0.5 - stage.y) * smooth((u - 0.04) / 0.14);
 
 // ---------- the points behind a find ----------
 
@@ -234,6 +237,7 @@ export function drawBreakFront(
   const color = revealColor(r);
   ctx.save();
   const base = ctx.globalAlpha;
+  const ceiling = lidOver(stage, u);
 
   if (!calm && u < FADE_FROM + FADE_FOR) {
     const n = Math.round((r.miss ? 7 : beatOf(r).stones) * (lean ? 0.6 : 1));
@@ -255,7 +259,7 @@ export function drawBreakFront(
       const size = R * (0.08 + h(4) ** 2 * 0.17) * clamp(u / 0.04, 0.5, 1) * (0.4 + 0.6 * fade);
       const tumble = 0.86 + 0.14 * Math.cos(h(5) * TAU + moved * (5 + h(6) * 9));
       ctx.save();
-      ctx.globalAlpha = base * clamp(fade * 4, 0, 1) * under(stage.y, y + py * R - size);
+      ctx.globalAlpha = base * clamp(fade * 4, 0, 1) * under(ceiling, y + py * R - size);
       ctx.translate(x + px * R, y + py * R);
       ctx.rotate(h(7) * TAU + moved * (h(8) - 0.5) * 13);
       ctx.scale(tumble, 1);
@@ -283,7 +287,7 @@ export function drawBreakFront(
       if (long < 1) continue;
       const wide = long * (SPLINTER_W / SPLINTER_H) * (0.35 + 0.65 * Math.abs(Math.cos(moved * 11 + i)));
       ctx.save();
-      ctx.globalAlpha = base * under(stage.y, y + py * R - long * 0.5);
+      ctx.globalAlpha = base * under(ceiling, y + py * R - long * 0.5);
       ctx.translate(x + px * R, y + py * R);
       // pointing along the way it flies, then tumbling to rest
       ctx.rotate(Math.atan2(vy + GRAVITY * moved, vx) + Math.PI / 2 + moved * moved * (h(5) - 0.5) * 9);

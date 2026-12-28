@@ -244,3 +244,17 @@ describe('a save from before the eggs', () => {
       expect(sanitiseBuddies(undefined, level)).toMatchObject({ lead, helpers });
     });
 });
+
+describe('the bench of an older save', () => {
+  it('keeps as many friends as stood on it, the newest first', () => {
+    const bench = (level: number): (string | null)[] => {
+      const { lead, helpers } = sanitiseBuddies(undefined, level);
+      return [lead, ...helpers];
+    };
+    expect(bench(0)).toEqual([null]);
+    expect(bench(5)).toEqual(['sprocket']);
+    expect(bench(8)).toEqual(['sprocket', 'pip']);
+    expect(bench(11)).toEqual(['golem', 'sprocket']);
+    expect(bench(22)).toEqual(['automaton', 'sprite', 'golem']);
+  });
+});

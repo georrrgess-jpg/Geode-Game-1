@@ -74,13 +74,13 @@ function fromForms(chiselLevel: number): BuddiesSave {
   for (const form of OLD_FORMS) {
     if (chiselLevel < form.level) break;
     save.owned[form.id] = { rocks: 0, seen: true };
+    if (save.lead) save.helpers.unshift(save.lead);
     save.lead = form.id;
   }
+  // as many as stood on the bench before, the newest friends first
+  save.helpers.length = Math.min(save.helpers.length, MAX_HELPERS, Math.max(0, buddyCount(chiselLevel) - 1));
   // Without a Buddy level it may be a brand new game: Pip's own egg is the welcome there.
   if (!save.lead) return save;
-  // as many as worked at the bench together: the latest leads, the ones before him stand beside him
-  save.helpers = OLD_FORMS.map((f) => f.id).filter((id) => own(save, id) && id !== save.lead).reverse()
-    .slice(0, Math.min(MAX_HELPERS, buddyCount(chiselLevel) - 1));
   save.firstDone = true;
   save.laid = 1;
   save.given = ['welcome'];

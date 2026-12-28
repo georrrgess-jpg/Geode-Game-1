@@ -1,4 +1,5 @@
 /** Plain-language words and numbers for upgrades, ranks and rewards. */
+import { eggPicture } from './egg';
 import { getHammer, getTier } from '../data/catalog';
 import { V4_RANKS } from '../data/ranks';
 import { rewardLabel, UPGRADE_INFO } from '../data/rewards';
@@ -200,7 +201,7 @@ export interface RewardTile {
 const HUES: Record<Reward['kind'], string> = {
   coins: '#FFC93C', gems: '#2FE6C8', power: '#FF8A4C', fortune: '#3FCB7C', buddy: '#48B4F5',
   boost: '#43A9F5', chest: '#E9A968', hammer: '#C98BFF', fever: '#FF6A3D', workshop: '#F2B8A0',
-  keys: '#F0C24A', skin: '#FF7FB0',
+  keys: '#F0C24A', skin: '#FF7FB0', egg: '#E8C48C', forge: '#FF8A4C',
 };
 
 export function rewardTile(x: Reward, tier: number): RewardTile {
@@ -232,5 +233,9 @@ export function rewardTile(x: Reward, tier: number): RewardTile {
       return { icon: keyIcon(), short: x.amount === 1 ? '1 key' : `${x.amount} keys`, label: rewardLabel(x), hue };
     case 'skin':
       return { icon: hammersIcon(), short: 'Skin', label: rewardLabel(x), hue };
+    case 'egg':
+      return { icon: eggPicture(x.epic ? 'EPIC' : 'COMMON', 'ico'), short: x.epic ? 'Epic egg' : 'Egg', label: rewardLabel(x), hue: x.epic ? '#C98BFF' : hue };
+    case 'forge':
+      return { icon: hammerIcon(), short: 'Forge', label: rewardLabel(x), hue };
   }
 }

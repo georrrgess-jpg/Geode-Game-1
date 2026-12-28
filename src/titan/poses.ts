@@ -20,7 +20,8 @@ const LIE = 0.7;
 const NONE: Partial<Move> = {};
 const CHUNKS = ['chunk1', 'chunk2', 'chunk3', 'chunk4', 'chunk5', 'chunk6', 'chunk7', 'chunk8'] as const;
 
-export function createActor(rig: Rig): Actor {
+/** `late`: seconds after a tap at which the hammer lands; only then does he feel it. */
+export function createActor(rig: Rig, late = 0): Actor {
   let act: DuelView['act'] | null = null;
   let id = 0;
   let seen = 0;
@@ -110,6 +111,7 @@ export function createActor(rig: Rig): Actor {
       act = v.act;
       for (; seen < v.log.length; seen++) {
         const e = v.log[seen]!;
+        if (v.time < e.at + late && !v.done) break;
         const side = e.limb === 'L' ? -1 : e.limb === 'R' ? 1 : 0;
         if (flying && e.verb === 'parry') {
           if (e.word === 'good' || e.word === 'perfect') { home = flying; homeAt = v.time; }
@@ -123,7 +125,7 @@ export function createActor(rig: Rig): Actor {
         ouch = v.time + (e.word === 'good' ? 0.22 : 0.34);
       }
       const armour = (v.armour[0]! + v.armour[1]! + v.armour[2]!) / (3 * ARMOUR);
-      rig.plates(armour > 0 ? Math.max(0.5, Math.ceil(armour * 12) / 2) : 0);
+      if (seen === v.log.length) rig.plates(armour > 0 ? Math.max(0.5, Math.ceil(armour * 12) / 2) : 0);
 
       switch (v.act) {
         case 'enter':

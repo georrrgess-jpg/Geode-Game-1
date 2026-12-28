@@ -17,7 +17,7 @@ import { formatNum } from '../shared/theme';
 import { seeHatchAgain } from './celebrate';
 import { animate, button, el, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetFactory } from './drawers';
-import { checkIcon, crownIcon, replayIcon, starIcon, trophyIcon } from './icons';
+import { checkIcon, buddyIcon, replayIcon, starIcon, trophyIcon } from './icons';
 import { button as action, stateLine } from './kit';
 import './buddies.css';
 
@@ -323,7 +323,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
         });
 
         // mastery
-        const pics = [perkIcon(chosen), starIcon(), crownIcon(), perkIcon(chosen), trophyIcon()];
+        const pics = [perkIcon(chosen), starIcon(), buddyIcon(), perkIcon(chosen), trophyIcon()];
         steps.forEach((b, i) => {
           const face = b.firstElementChild!;
           if (b.dataset.of !== `${chosen}`) {
