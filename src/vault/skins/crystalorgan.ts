@@ -13,17 +13,19 @@ const HUES = ['#ff8a5c', '#ffc53f', '#8ce870', '#4fe0d8', '#5cb0ff', '#a08cff', 
 /** The five notes of a run; every other blow plays it back down. */
 const RUN = [0, 2, 3, 4, 6];
 const STEP = 0.085;
+/** The blow throws the head out of the picture, so it plays the run again, slower, once it is back on the bench. */
+const ENCORE = 0.6;
 
 /** How brightly pipe `i` speaks, `since` seconds after the run began. */
-function speaks(i: number, since: number, down: boolean, all: boolean): number {
+function speaks(i: number, since: number, down: boolean, all: boolean, step = STEP): number {
   let best = 0;
   for (let n = 0; n < RUN.length; n++) {
     if (RUN[down ? RUN.length - 1 - n : n] !== i) continue;
-    const t = since - n * STEP;
+    const t = since - n * step;
     if (t > 0) best = clamp(t / 0.03, 0, 1) * Math.exp(-t * 3.4);
   }
   // a Perfect ends on the full chord
-  const t = since - RUN.length * STEP;
+  const t = since - RUN.length * step;
   return all && t > 0 ? Math.max(best, clamp(t / 0.05, 0, 1) * Math.exp(-t * 2.2)) : best;
 }
 
@@ -48,14 +50,16 @@ export default {
       PIPES.forEach(([x, y, k], i) => {
         // between blows it hums to itself: one soft breath wanders over the pipes
         const hum = 0.16 * Math.max(0, Math.sin(run * 1.1 - i * 0.7)) ** 3;
-        const loud = p.still || p.ghost ? 0 : Math.max(hum, speaks(i, since, down, all));
+        const loud = p.still || p.ghost ? 0 : Math.max(hum, speaks(i, since, down, all), p.menu ? 0 : speaks(i, since - ENCORE, down, all, 0.12));
         const hop = -5 * loud;
         free(p, 'pipe', x, y + hop, 0, k);
         if (loud < 0.02) return;
         const half = 29.5 * k;
+        // colour first, then light: light alone turns the pale quartz white
+        soft(c, x, y - half * 0.35 + hop, 19 * k + 4, HUES[i]!, loud);
         additive(c, () => {
-          soft(c, x, y - half * 0.2 + hop, 13 * k + 3, HUES[i]!, loud * 0.75);
-          soft(c, x, y - half * 0.72 + hop, 11 * k + 2, HUES[i]!, loud * 0.95);
+          soft(c, x, y - half * 0.2 + hop, 13 * k + 3, HUES[i]!, loud * 0.45);
+          soft(c, x, y - half * 0.72 + hop, 11 * k + 2, HUES[i]!, loud * 0.7);
           soft(c, x, y - half * 0.95 + hop, 5, '#ffffff', loud);
         });
         // a puff of lit dust leaves the top

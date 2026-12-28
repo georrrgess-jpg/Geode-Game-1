@@ -46,7 +46,7 @@ export default {
     });
     if (p.ghost) return;
     additive(c, () => {
-      soft(c, EYE[0], EYE[1] + slow * 0.9, 9, '#ffb01c', 0.34 + 0.1 * Math.sin(run * 2.2) + 0.4 * proud);
+      soft(c, EYE[0], EYE[1] + slow * 0.9, 12, '#ffb01c', 0.5 + 0.1 * Math.sin(run * 2.2) + 0.4 * proud);
       soft(c, -46, -80, 15, '#58c8ff', 0.3 + 0.12 * Math.sin(run * 1.9));
       if (breathing > 0) {
         for (let i = 0; i < 9; i++) {
