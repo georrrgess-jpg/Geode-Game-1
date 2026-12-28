@@ -10,6 +10,7 @@ import { hasSprite, spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import { BOOST_MULT, rewardCoins } from '../game/balance';
 import type { Reward, RewardKind } from '../shared/types';
+import { skinById } from '../vault/catalog';
 import { spriteImg } from './art';
 import { animate, el, reducedMotion } from './dom';
 import {
@@ -421,6 +422,15 @@ function hammerObject(id: string): HTMLElement {
   return node;
 }
 
+/** A skin lies there as itself, if its picture is in the build. */
+function skinObject(id: string): HTMLElement {
+  const name = [`skins/stills_${id}`, `skins/${id}`].find(hasSprite);
+  if (!name) return prizeObject('skin');
+  const node = el('span', 'rs-obj is-hammer');
+  node.append(spriteImg(name, 'rs-obj-art', hammersIcon()));
+  return node;
+}
+
 /** The figure and the word beside a prize. */
 export function prizeWords(r: Reward, tier: number): [string, string] {
   const many = r.amount !== 1;
@@ -435,7 +445,7 @@ export function prizeWords(r: Reward, tier: number): [string, string] {
     case 'boost': return [`${BOOST_MULT}x coins`, `${r.amount} rocks`];
     case 'fever': return ['Gold', 'Fever'];
     case 'hammer': return ['New', 'hammer'];
-    case 'skin': return ['New', 'skin'];
+    case 'skin': return ['Skin', skinById(r.skin ?? '')?.name ?? 'new'];
     case 'workshop': return ['New', 'bench'];
     case 'egg': return many ? [`${r.amount}`, 'eggs'] : ['Egg', r.epic ? 'epic' : 'for the nest'];
     case 'forge': return ['+1', 'forge step'];
@@ -481,7 +491,7 @@ function prizeTile(r: Reward, tier: number): HTMLElement {
   tile.style.setProperty('--hue', t.hue);
   tile.setAttribute('role', 'img');
   tile.setAttribute('aria-label', t.label);
-  tile.append(el('i', 'rw-tile-flare'), el('i', 'rs-under'), r.kind === 'hammer' && r.hammer ? hammerObject(r.hammer) : prizeObject(r.kind), el('b', '', figure), el('small', '', word));
+  tile.append(el('i', 'rw-tile-flare'), el('i', 'rs-under'), r.kind === 'hammer' && r.hammer ? hammerObject(r.hammer) : r.kind === 'skin' && r.skin ? skinObject(r.skin) : prizeObject(r.kind), el('b', '', figure), el('small', '', word));
   return tile;
 }
 

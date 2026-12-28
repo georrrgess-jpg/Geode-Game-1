@@ -147,6 +147,25 @@ test('ten minutes of a new game: one wish at a time', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('no upgrade card stands on the first bench before Power is taught', async ({ page }) => {
+  // looked at in every frame from the first one on, as the bench is seen through the opening title
+  await page.addInitScript(() => {
+    const w = window as unknown as { __cards: number };
+    w.__cards = 0;
+    const look = (): void => {
+      const cards = document.querySelector('.cards');
+      if (cards && getComputedStyle(cards).visibility === 'visible') w.__cards++;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
+  await page.waitForTimeout(1200);
+  await expect(page.locator('#shell')).toHaveClass(/tut-bare/);
+  expect(await page.evaluate(() => (window as unknown as { __cards: number }).__cards)).toBe(0);
+});
+
 /** Half a minute of play in which nothing may arrive. */
 async function nothingArrives(page: Page): Promise<void> {
   const before = await turn(page, 0);
