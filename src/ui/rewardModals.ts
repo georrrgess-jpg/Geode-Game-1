@@ -380,10 +380,12 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
           if (!k) n.classList.add('is-open');
           sound.ui('chestOpen');
           box.open(several ? 130 : 200);
-          stage.light();
+          const grade = gradeOf(got);
+          stage.light(grade);
+          stage.toss(grade);
           stage.makeRoom();
           const at = centreIn(ui.root, stage.show);
-          burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#2FE6C8'], several ? 12 : 26, 120);
+          burst(fxLayer, at.x, at.y - 90, ['#FFD23F', '#FFF4DC', '#2FE6C8'], several ? 12 : 26, grade === 'gold' ? 190 : 150);
         });
         if (!land) return;
         const { tiles } = land;
@@ -443,6 +445,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       later(0, () => n.classList.add('is-covering'));
       locks--;
       box.breakLock();
+      stage.warm();
       sound.ui('padlock');
       if (locks) {
         later(LOCK_EVERY, spring);

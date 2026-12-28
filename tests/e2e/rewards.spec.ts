@@ -43,7 +43,7 @@ const untidy = (page: Page): Promise<string[]> => page.evaluate(() => {
   for (const { of, r, thing } of boxes) {
     // a picture has clear air round it, a word has not
     const air = thing ? 0.06 * r.width : 0;
-    if (r.left + air < table.left || r.right - air > table.right) out.push(`${of} is off the table`);
+    if (r.left + air < Math.max(table.left, shell.left) || r.right - air > Math.min(table.right, shell.right)) out.push(`${of} is off the table`);
     if (r.top < shell.top || r.bottom > (beside ? shell.bottom : foot.top)) out.push(`${of} is cut`);
   }
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
@@ -72,6 +72,28 @@ for (const [width, height] of [[320, 568], [390, 745], [844, 390], [1280, 800]] 
     await page.getByTestId('chest-claim').click();
     await expect(page.getByTestId('chest-modal')).toBeHidden();
     expect((await readSave(page)).vault.keys).toBe(keys + 1);
+  });
+}
+
+for (const [width, height] of [[320, 568], [390, 745]] as const) {
+  test(`the chest fills the room and throws its treasure at ${width}x${height}`, async ({ page }) => {
+    await boot(page, { chestsReady: 1, chestKeys: 1 }, width, height);
+    await page.getByTestId('chest-btn').click();
+    await page.waitForTimeout(500);
+    // shut, it takes two thirds of the width, and its middle is about the middle of the screen
+    const box = (await page.locator('.rs-chest').boundingBox())!;
+    expect(box.width * 0.71).toBeGreaterThan(width * 0.64);
+    const middle = (box.y + box.height * 0.655) / height;
+    expect(middle).toBeGreaterThan(0.44);
+    expect(middle).toBeLessThan(0.62);
+    const flying = await page.waitForFunction(() => {
+      const n = [...document.querySelectorAll('.rs-piece')].filter((e) => Number(getComputedStyle(e).opacity) > 0.5).length;
+      return n >= 14 && n;
+    });
+    expect(await flying.jsonValue()).toBeLessThanOrEqual(18);
+    await expect(page.getByTestId('chest-claim')).toBeVisible();
+    const words = await page.locator('.rw-tile small').evaluateAll((all) => all.map((e) => parseFloat(getComputedStyle(e).fontSize)));
+    expect(Math.min(...words)).toBeGreaterThanOrEqual(15);
   });
 }
 
