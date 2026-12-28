@@ -24,6 +24,7 @@ const ROCK_PX = 330;
 const GIANT_PX = 512;
 /** The rock's middle lies this far below the top of its box, in radii (blit). */
 const BOX_TOP = 1.55;
+const HALF_PX = 256;
 const PLAQUE_W = 196;
 const PLAQUE_H = 58;
 const PANEL_W = 268;
@@ -32,7 +33,7 @@ const PANEL_H = 172;
 const CREST = 30;
 /** How long a hit shows on a rock, and how long a broken one takes to be gone. */
 const HIT_TIME = 0.13;
-const POP_TIME = 0.17;
+const POP_TIME = 0.27;
 /** The last rocks go off one after another, this far apart. */
 const ROW_GAP = 0.06;
 /** A rock still in the air at that moment comes down first, this many radii a second. */
@@ -48,6 +49,7 @@ const WAVE_FLY = 0.5;
 let tier = 0;
 /** Three nuggets out of one picture; turned round they make six, so no two on the bench are alike. */
 const nuggets: Array<HTMLCanvasElement | null> = [null, null, null];
+/** The two halves of each opened nugget, left and right: they part along the same tear. */
 const halves: Array<HTMLCanvasElement | null> = [null, null, null, null, null, null];
 let dent: HTMLCanvasElement | null = null;
 let drawn = false;
@@ -152,21 +154,55 @@ function bakeNugget(i: number, px: number): HTMLCanvasElement | null {
   return c;
 }
 
-/** One side of a broken nugget, parted along a jagged line. */
+/** Where the nugget tears, top to bottom: across and down, as parts of its picture. */
+const TEAR: ReadonlyArray<readonly [number, number]> = [
+  [0.52, -0.02], [0.47, 0.2], [0.55, 0.3], [0.48, 0.42], [0.56, 0.53], [0.46, 0.64], [0.53, 0.76], [0.47, 0.88], [0.51, 1.02],
+];
+
 function bakeHalf(i: number): HTMLCanvasElement | null {
-  const img = nuggets[i >> 1];
-  if (!img) return null;
-  const px = img.width;
-  const right = i % 2 === 1;
+  const small = nuggets[i >> 1];
+  const side = i % 2;
+  if (!small) return null;
+  const px = HALF_PX;
   const c = makeCanvas(px, px);
   const g = c.getContext('2d')!;
+  g.lineJoin = 'miter';
+  g.save();
   g.beginPath();
-  for (let j = 0; j <= 9; j++) g.lineTo(px * (0.5 + (j % 2 ? 0.045 : -0.045) + (hash(j * 3.1 + i) - 0.5) * 0.03), (px * j) / 9);
-  g.lineTo(right ? px : 0, px);
-  g.lineTo(right ? px : 0, 0);
+  for (const [x, y] of TEAR) g.lineTo(x * px, y * px);
+  g.lineTo(side ? px * 1.1 : -px * 0.1, px * 1.1);
+  g.lineTo(side ? px * 1.1 : -px * 0.1, -px * 0.1);
   g.closePath();
   g.clip();
-  g.drawImage(img, 0, 0);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(small, 0, 0, px, px);
+  g.restore();
+  // the broken side is clean, bright metal: facets between the tear and a rounded lip under the crust
+  g.globalCompositeOperation = 'source-atop';
+  const way = side ? 1 : -1;
+  const inner = TEAR.map(([x, y], i) => [
+    0.51 + way * (0.05 + 0.13 * Math.sin(Math.PI * Math.min(1, Math.max(0, y))) + ((i * 7) % 3) * 0.012), y + ((i * 5) % 3 - 1) * 0.02,
+  ] as const);
+  const poly = (tone: string, ...pts: ReadonlyArray<readonly [number, number]>): void => {
+    g.beginPath();
+    for (const [x, y] of pts) g.lineTo(x * px, y * px);
+    g.closePath();
+    g.fillStyle = tone;
+    g.fill();
+  };
+  poly('#6E3204', ...TEAR, ...inner.map(([x, y]) => [x + way * 0.022, y] as const).reverse());
+  const tones = ['#FFE27A', '#F2A91C', '#FFF7CF', '#FFC936', '#FFD95A', '#E08E10', '#FFEFA0'];
+  for (let i = 1; i < TEAR.length; i++) {
+    // the left half is turned to the lamp, the right one a little away from it
+    poly(tones[(i * 3 + side) % tones.length]!, TEAR[i - 1]!, TEAR[i]!, inner[i]!);
+    poly(tones[(i * 5 + 1 + side * 2) % tones.length]!, TEAR[i - 1]!, inner[i]!, inner[i - 1]!);
+  }
+  g.globalAlpha = 0.8;
+  g.lineWidth = px * 0.008;
+  g.strokeStyle = '#FFFDE8';
+  g.beginPath();
+  for (const [x, y] of TEAR) g.lineTo((x + way * 0.004) * px, y * px);
+  g.stroke();
   return c;
 }
 
@@ -652,7 +688,7 @@ addLayer({
     // the back row first
     for (const r of f.rocks) if (r.r < 0.45) drawRock(ctx, s, r);
     for (const r of f.rocks) if (r.r >= 0.45) drawRock(ctx, s, r);
-    for (const m of marks) if (m.broke && m.age < POP_TIME) drawPop(ctx, m.x, m.y, m.r, m.age / POP_TIME, m.id);
+    for (const m of marks) if (m.broke && m.age < POP_TIME) drawPop(ctx, m.x, m.y, m.r, m.age / POP_TIME, s.benchY + s.geode.r * 0.2, m.id);
     gold.draw(ctx);
     if (f.phase === 'rush' && f.count === 0 && age > 0.5) drawWords(ctx, wTap, s.geode.x, s.bar.y + s.bar.h / 2);
     if (f.phase === 'rush' && f.chain >= 3 && wChain) {
@@ -664,7 +700,7 @@ addLayer({
     }
     ctx.restore();
     if (f.phase === 'total') {
-      if (f.phaseAge < POP_TIME) drawPop(ctx, s.geode.x, s.geode.y, s.geode.r, f.phaseAge / POP_TIME, 0);
+      if (f.phaseAge < POP_TIME) drawPop(ctx, s.geode.x, s.geode.y, s.geode.r, f.phaseAge / POP_TIME, s.benchY + s.geode.r * 0.2, 0);
       if (f.phaseAge >= PANEL_AT) drawPanel(ctx, s, f.phaseAge - PANEL_AT, f.gems, 0);
     } else drawTotal(ctx, s, f);
   },
@@ -677,7 +713,7 @@ function drawRow(ctx: Ctx, s: Stage): void {
   if (rowT > ROW_GAP * 5 + POP_TIME) return;
   for (const { rock, at, done } of row) {
     if (!done) drawRock(ctx, s, rock);
-    else if (rowT < at + POP_TIME) drawPop(ctx, rockX(s, rock), rockY(s, rock), s.geode.r * rock.r, (rowT - at) / POP_TIME, rock.id);
+    else if (rowT < at + POP_TIME) drawPop(ctx, rockX(s, rock), rockY(s, rock), s.geode.r * rock.r, (rowT - at) / POP_TIME, s.benchY + s.geode.r * 0.2, rock.id);
   }
 }
 
@@ -717,25 +753,30 @@ function remember(rocks: readonly FrenzyRock[]): void {
   for (let i = 0; i < rocks.length; i++) Object.assign(was[i]!, rocks[i]!);
 }
 
-/** The shell flies apart: a flash and two jagged halves that tumble outward. */
-function drawPop(ctx: Ctx, x: number, y: number, r: number, k: number, id: number): void {
+/** The nugget opens: two halves turn away from each other, drop under the edge of the bench and are gone. */
+function drawPop(ctx: Ctx, x: number, y: number, r: number, k: number, floor: number, id: number): void {
+  const still = calm();
+  const flip = facing(id);
   const shape = shapeOf(id);
-  const out = calm() ? 0.2 * k : easeOutCubic(k);
+  const w = r * BOX_W;
+  // the picture hangs higher over the rock's middle than under it
+  const up = (w * 1.55) / 2.6 - w / 2;
+  const fall = Math.max(r * 1.1, floor - y + r * 0.7);
+  ctx.globalAlpha = clamp((1 - k) * (POP_TIME / 0.08), 0, 1);
   for (let i = 0; i < 2; i++) {
     const img = halves[shape * 2 + i] ?? halves[i];
     if (!img) continue;
-    const side = i ? 1 : -1;
+    const dir = (i ? 1 : -1) * flip;
     ctx.save();
-    ctx.globalAlpha = 1 - k ** 3;
-    ctx.translate(x + side * facing(id) * r * 0.62 * out, y - r * (0.25 * out - 0.3 * k * k));
-    ctx.rotate(side * facing(id) * out * 0.5);
-    ctx.scale(facing(id), 1);
-    blit(ctx, img, r);
+    ctx.translate(x + dir * r * (0.12 + 0.62 * easeOutCubic(k)), y - up + (still ? 0 : fall * k * k - Math.sin(Math.min(1, k * 2) * Math.PI) * r * 0.2));
+    ctx.scale(flip, 1);
+    ctx.rotate(dir * flip * (still ? 0.12 : 0.1 + 0.38 * k));
+    ctx.drawImage(img, -w / 2, -w / 2, w, w);
     ctx.restore();
   }
+  const g = r * (0.9 + k * 0.5);
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.9 * (1 - k);
-  const g = r * (1.2 + k * 0.8);
+  ctx.globalAlpha = 0.7 * clamp(1 - k * 2.2, 0, 1);
   ctx.drawImage(glowSprite('#FFE58A'), x - g, y - g, g * 2, g * 2);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;

@@ -1,82 +1,178 @@
-"""The cart mole: src/assets/critter/mole-0..2.webp (192 x 160, walking to the right) and cart.webp (160 x 128).
+"""The cart mole: src/assets/critter/mole-0..2.webp (324 x 270, walking to the right) and cart.webp (272 x 218).
 
-The same finish as the buddies. Feet and wheels stand near the bottom edge (see src/render/fxMole.ts).
+He is Delver, the mole of the Deep Dig: shovel paws, brass cap with an amber lamp, goggles, a red scarf.
+0 = between two steps, tall, looking about; 1 and 2 = the two long strides, low behind his load.
+Feet and wheels stand near the bottom edge; src/render/fxMole.ts draws them in boxes of 192 x 160 and 160 x 128.
 
-    python art/critter.py [mole-0 mole-1 mole-2 cart]
+    python art/critter.py [--preview folder] [mole-0 mole-1 mole-2 cart]
 """
 import math
 import os
+import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402,F401  (must come before bmesh)
-from PIL import Image  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
+from PIL import Image, ImageFilter  # noqa: E402
 
 import rig  # noqa: E402
 import hammers_lib as L  # noqa: E402
+import icons_lib  # noqa: E402
 from hammers_lib import U, ball, box, cyl, glow, group, metal, rivet, torus, tube  # noqa: E402
 
-SCRATCH = os.environ.get('GEAR_SCRATCH', '/tmp/claude-0/s/834942362517/scratchpad/v7/radiant')
-SIZES = {'cart': (160, 128)}
+WIDE = {'cart': 272}  # the moles are 324
 
 
-def fur(color, dark, light):
-    return L.mottled(rig.material('fur', color, rough=0.55, coat=0.15), dark, light, scale=3.0)
+def coat(name, dark, main, light):
+    m = L.mottled(rig.material(name, main, rough=0.62, coat=0.05), dark, light, scale=5.0)
+    return m
+
+
+def fur(center, scale, mat, count=1500, length=4.6, comb=(-0.55, 0.0, -0.75), rot=0.0, keep=lambda d: True, seed=1, unit=U):
+    """Short strands over an ellipsoid: thin bent blades, all in one mesh, combed one way."""
+    rnd = random.Random(seed)
+    turn = Matrix.Rotation(math.radians(rot), 3, 'Y')
+    comb = Vector(comb)
+    verts, faces = [], []
+    for i in range(count):
+        z = 1 - 2 * (i + 0.5) / count
+        a = i * 2.399963
+        d = Vector((math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z))
+        if d.y > 0.55 or not keep(d):
+            continue
+        p = turn @ Vector((d.x * scale[0], d.y * scale[1], d.z * scale[2]))
+        n = (turn @ Vector((d.x / scale[0], d.y / scale[1], d.z / scale[2]))).normalized()
+        along = comb - n * comb.dot(n)
+        along = (along.normalized() if along.length > 0.01 else Vector((0, 0, -1)))
+        k = length * rnd.uniform(0.7, 1.25)
+        along = (along + n * rnd.uniform(0.35, 0.6) + Vector((rnd.uniform(-0.2, 0.2), 0, rnd.uniform(-0.2, 0.2)))).normalized()
+        side = along.cross(n).normalized() * k * 0.26
+        base = Vector(center) + p - n * 0.6
+        tip = base + along * k
+        j = len(verts)
+        verts += [tuple(q * unit) for q in (base - side, base + side, base + n * k * 0.22, tip)]
+        faces += [(j, j + 2, j + 3), (j + 2, j + 1, j + 3), (j + 1, j, j + 3)]
+    me = bpy.data.meshes.new('fur')
+    me.from_pydata(verts, [], faces)
+    me.materials.append(mat)
+    o = bpy.data.objects.new('fur', me)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def furry(center, scale, skin, hair, rot=0.0, **kw):
+    ball(1, skin, at=center, scale=scale, rot=(0, rot, 0))
+    fur(center, scale, hair, rot=rot, **kw)
+
+
+def paw(at, skin, claw, turn=0.0, k=1.0):
+    """A broad shovel of a hand with four pale claws. turn 0 = claws forward, 90 = down."""
+    x, y, z = at
+    c, s = math.cos(math.radians(turn)), -math.sin(math.radians(turn))
+    ball(1, skin, at=at, scale=(9.5 * k, 8 * k, 8 * k))
+    for i in range(4):
+        dy, up = -5.4 + i * 3.6, (3.4, 5.6, 5.0, 2.6)[i] - 4
+        a = (x + c * 6 * k - s * up * k, y + dy * k, z + s * 6 * k + c * up * k)
+        b = (x + c * 15 * k - s * up * 1.3 * k, y + dy * 1.2 * k, z + s * 15 * k + c * up * 1.1 * k - 1.5 * k)
+        tube([a, b], 2.5 * k, claw, radii=[1.1, 0.35])
 
 
 def mole(step):
-    """step -1, 0, 1: which foot leads. He faces +x and leans into his load."""
-    brown = fur('#8A5530', '#6B3D20', '#A9703F')
-    belly = fur('#E9C08C', '#DDAE78', '#F6D8A8')
-    pink = rig.material('pink', '#FF7F96', rough=0.28, coat=1.0, emit='#FF7F96', emit_strength=0.18)
-    ink = rig.material('ink', '#1C1430', rough=0.2, coat=1.0)
+    """step 0 = tall between two steps, 1 and 2 = the strides. He faces +x."""
+    skin, hair = coat('skin', '#5A3018', '#6E3E20', '#7E4826'), coat('hair', '#55301A', '#8A5229', '#C08048')
+    cream, down = coat('cream', '#D2A068', '#EBC48E', '#F8DEB0'), coat('down', '#D8AA70', '#F0CE9A', '#FFEBC4')
+    pink = rig.material('pink', '#F07C7A', rough=0.4, coat=0.5, emit='#F07C7A', emit_strength=0.08)
+    nose = rig.material('nose', '#E8445E', rough=0.08, coat=1.0, emit='#E8445E', emit_strength=0.12)
+    claw = rig.material('claw', '#FFF0D2', rough=0.25, coat=0.6, emit='#FFF0D2', emit_strength=0.06)
+    ink = rig.material('ink', '#22120C', rough=0.12, coat=1.0)
     spark = glow('#FFFFFF', 2.0)
-    green = L.enamel('#17A866', rough=0.22, emit=0.08)
-    deep = L.enamel('#0B6B43', rough=0.3, emit=0.05)
-    brass = metal('#FFC23A', 0.18, coat=0.6)
-    lamp = glow('#FFF2B0', 3.2)
-    red = L.enamel('#E5383C', rough=0.3, emit=0.08)
-    bob = 0 if step else 2.4
+    brass, edge = metal('#F5AE2A', 0.24, coat=0.6), metal('#FFDC84', 0.2, coat=0.6)
+    lamp, wick = glow('#FFB52E', 1.3), glow('#FFF3C4', 2.2)
+    red = L.enamel('#D8283E', rough=0.45, emit=0.06)
+    strap = rig.material('strap', '#5C2F17', rough=0.5, coat=0.2)
+    white = rig.material('white', '#FFF6E6', rough=0.1, coat=1.0, emit='#FFF6E6', emit_strength=0.25)
+    stride = step != 0
+
+    # everything above the hips leans on this: low and forward in a stride, straight up between
+    def lean(x, z):
+        a = math.radians(17 if stride else -7)
+        dx, dz = x, z - 24
+        return x * 0 + dx * math.cos(a) + dz * math.sin(a), 24 + dz * math.cos(a) - dx * math.sin(a) - (3 if stride else 0)
+
+    def at(x, y, z):
+        px, pz = lean(x, z)
+        return px, y, pz
+
+    turn = 17 if stride else -7
 
     def body():
-        # feet: big pink paddles, one forward and one back
-        for side, depth in ((1, -13), (-1, 9)):
-            fx = side * step * 19 - 4
-            up = 5 if side * step < 0 else 0
-            ball(1, pink, at=(fx + 5, depth, 5 + up), scale=(13, 9, 6), rot=(0, -8 if up else 0, 0))
-            tube([(-3, depth * 0.8, 22), (fx, depth, 9 + up)], 6.5, brown)
+        # legs: in a stride one paw is thrown out in front and the other pushes off its toes behind
+        near, far = {0: ((2, 7, 0), (12, 14, -30)), 1: ((30, 7, -10), (-34, 13, 44)), 2: ((-34, 12, 44), (28, 7, -10))}[step]
+        for (fx, fz, tip), y in ((far, 11), (near, -13)):
+            hip = at(0, y * 0.8, 20)
+            tube([hip, ((hip[0] + fx) / 2 + 4, y, (hip[2] + fz) / 2 + 3), (fx - 2, y, fz + 2)], 8, skin, radii=[1.15, 1.0, 0.8])
+            paw((fx + 2, y, fz), pink, claw, turn=tip * 0.8 + 6, k=0.96)
         # tail
-        tube([(-30, 6, 25), (-42, 5, 25 + step * 3), (-51, 4, 33 + step * 4)], 3.2, pink, radii=[1.1, 0.8, 0.35])
-        ball(1, brown, at=(-4, 0, 37 + bob), scale=(31, 27, 30), rot=(0, 14, 0))
-        ball(1, belly, at=(5, -9, 32 + bob), scale=(23, 20, 21), rot=(0, 14, 0))
+        tail = at(-26, 0, 20)
+        tube([tail, (tail[0] - 9, 0, tail[2] + 1), (tail[0] - 16, 0, tail[2] + (9 if stride else 5))], 3.4, pink, radii=[1.2, 0.9, 0.3])
+        c = at(-1, 0, 39)
+        furry(c, (27, 25, 25), skin, hair, rot=turn, count=2100, length=6.0, seed=2)
+        c = at(7, -8, 37)
+        furry(c, (20.5, 20, 19.5), cream, down, rot=turn, count=1100, length=4.4, seed=3)
+        # braces and a brass buckle
+        tube([at(-20, -20, 50), at(-6, -25.4, 38), at(4, -29, 24)], 2.6, strap)
         # scarf
-        torus(20.5, 5, red, at=(5, -1, 53 + bob), rot=(0, 20, 0))
-        tube([(-12, -14, 56 + bob), (-26, -14, 53 + bob + step * 2), (-37, -12, 58 + bob + step * 4)], 4.8, red, radii=[1, 1.0, 0.45])
-        # head, with a long soft snout
-        ball(1, brown, at=(9, -2, 69 + bob), scale=(25, 23, 22))
-        ball(1, belly, at=(27, -6, 63 + bob), scale=(16, 14, 11.5), rot=(0, -6, 0))
-        ball(7.4, pink, at=(43, -8, 67 + bob), detail=5)
-        ball(2, spark, at=(41, -14.4, 70.5 + bob), detail=3)
-        # a wide smile under the snout
-        tube([(20, -18, 57 + bob), (27, -20.4, 54.4 + bob), (35, -18, 57.5 + bob)], 1.3, ink, radii=[0.6, 1.1, 0.6])
-        for x, y in ((13, -24), (28, -21)):
-            ball(1, ink, at=(x, y, 74 + bob), scale=(4.6, 3, 6.2))
-            ball(1.7, spark, at=(x - 1.2, y - 3.2, 77 + bob), detail=3)
-        ball(1, pink, at=(7, -23.6, 64 + bob), scale=(4.4, 1.5, 2.8))
-        for s in (-1, 1):
-            ball(1, brown, at=(-9, s * 17 - 3, 82 + bob), scale=(6, 4, 7))
-        # the miner's cap and its lamp
-        ball(1, green, at=(6, -2, 82 + bob), scale=(26, 24, 18), rot=(0, 7, 0))
-        torus(1, 0.1, deep, at=(8, -3, 81 + bob), rot=(0, 7, 0), scale=(27, 25, 27))
-        ball(1, deep, at=(31, -5, 79 + bob), scale=(13, 17, 3.2), rot=(0, 9, 0))
-        tube([(-18, -4, 87 + bob), (-6, -8, 98.5 + bob), (12, -8, 100 + bob), (26, -6, 90 + bob)], 2.3, deep)
-        cyl(10, 9, brass, at=(24, -17, 91 + bob), rot=(62, 0, 38), bevel=1.6)
-        ball(1, lamp, at=(27, -22, 92.5 + bob), scale=(7.4, 5, 7.4))
+        c = at(2, -2, 58)
+        torus(21.5, 5.0, red, at=c, rot=(0, turn + 6, 0))
+        a, b = at(-16, -16, 58), (14 if stride else 6)
+        tube([a, (a[0] - b, -17, a[2] + (3 if stride else -5)), (a[0] - b * 2.3, -15, a[2] + (9 if stride else -13))], 5.4, red,
+             radii=[1, 1.05, 0.55])
+
+        # head: broad, with a soft cone of a snout
+        tilt = 4 if stride else -10
+        def hd(x, y, z):
+            q = math.radians(tilt)
+            hx, hz = lean(*((0, 73) if stride else (5, 73)))
+            return hx + x * math.cos(q) + z * math.sin(q), y, hz + z * math.cos(q) - x * math.sin(q)
+
+        furry(hd(0, 0, 0), (25.5, 24, 20), skin, hair, rot=tilt, count=1900, length=5.4, seed=4)
+        for y in (-25, 20):
+            ball(1, pink, at=hd(-9, y, -1), scale=(5, 4, 6.5))
+        furry(hd(18, -5, -7), (19, 16, 12), cream, down, rot=tilt + 4, count=900, length=3.6, comb=(-1, 0, -0.1), seed=5,
+              keep=lambda d: d.x < 0.8)
+        ball(8.4, nose, at=hd(38, -7, -4), detail=5)
+        ball(1, spark, at=hd(35.4, -14.0, 0.4), scale=(2.4, 1.4, 1.8))
+        for i, dz in enumerate((-9, -12.5)):
+            tube([hd(26, -19, dz), hd(34 + i, -25, dz - 2 + i * -3)], 0.8, ink, radii=[1, 0.4])
+        tube([hd(10, -20.5, -9.6), hd(18, -22.6, -13), hd(27, -20, -10)], 1.5, ink, radii=[0.6, 1.1, 0.6])
+        if not stride:
+            ball(1, ink, at=hd(18.5, -21.0, -12.2), scale=(5.0, 2.0, 3.8))
+            ball(1, pink, at=hd(18.5, -22.4, -13.6), scale=(3.2, 1.2, 1.9))
+        # goggles: his eyes are big behind them
+        look = (1.6, 2.2) if not stride else (2.4, -0.6)
+        for x, y, r in ((3, -23.5, 9.4), (21, -19.5, 8.0)):
+            p = hd(x, y, 6)
+            ball(1, white, at=p, scale=(r * 0.94, 3.4, r * 0.94))
+            ball(1, ink, at=(p[0] + look[0], p[1] - 2.0, p[2] + look[1]), scale=(r * 0.56, 2.6, r * 0.62))
+            ball(1, spark, at=(p[0] + look[0] - r * 0.2, p[1] - 4.8, p[2] + look[1] + r * 0.26), scale=(r * 0.18, 0.9, r * 0.18))
+            torus(r, 2.3, brass, at=p, rot=(90, 0, 10 if x > 10 else 4))
+        tube([hd(-6, -22.6, 7), hd(-18, -17, 8), hd(-26, -6, 9)], 2.6, strap)
+        # the cap, its rim and the lamp
+        ball(1, brass, at=hd(-3, -1, 15), scale=(23, 22.4, 14.5), rot=(0, tilt - 4, 0))
+        torus(1, 0.11, edge, at=hd(-2, -1, 14), rot=(0, tilt - 4, 0), scale=(25.5, 24.5, 25))
+        ball(1, brass, at=hd(20, -3, 14), scale=(12, 16, 2.8), rot=(0, tilt + 8, 0))
+        tube([hd(-23, -4, 17), hd(-10, -7, 29.6), hd(6, -7, 29.4), hd(16, -6, 21)], 2.4, edge)
+        cyl(9.4, 8, strap, at=hd(13, -15, 24), rot=(70, 0, 34), bevel=1.6)
+        torus(8.6, 2.0, edge, at=hd(15, -18.6, 25), rot=(70, 0, 34))
+        ball(1, lamp, at=hd(14.6, -18.4, 25), scale=(7.6, 4.4, 7.6))
+        ball(1, wick, at=hd(14.9, -21.4, 25.4), scale=(4.0, 2.4, 4.0))
         # both arms out to the handle
-        for y, z in ((-19, 47), (12, 47)):
-            tube([(4, y, z + bob), (22, y - 2, z - 6 + bob), (42, y - 3, 44)], 5.6, brown)
-            ball(1, pink, at=(45, y - 4, 44), scale=(8, 7, 6.6))
+        for y, seed in ((14, 7), (-21, 8)):
+            a = at(6, y, 48)
+            tube([a, ((a[0] + 42) / 2 + 1, y - 3, 41), (40, y - 2, 44)], 7.4, skin, radii=[1.1, 1.0, 0.9])
+            paw((45, y - 2, 45), pink, claw, turn=34, k=0.94)
 
     group(L.collect(body), at=(-1, 0, -51), rot=(0, 0, -12))
 
@@ -109,32 +205,44 @@ def cart():
     group(L.collect(body), at=(4, 0, -36), rot=(0, 0, -7))
 
 
-def build(name):
-    wide, tall = SIZES.get(name, (192, 160))
-    view = 134 if name == 'cart' else 136
-    rig.reset(view=view * U, tilt=9.0)
-    rig._area((0.5, -6, 0.5), 90, (1.0, 0.98, 0.92), 3.0)
+def build(name, preview=None):
+    wide = WIDE.get(name, 324)
+    tall = round(wide * (0.8 if name == 'cart' else 5 / 6))
+    rig.reset(view=(141 if name == 'cart' else 144) * U, tilt=9.0)
+    rig._area((0.5, -6, 0.5), 60, (1.0, 0.94, 0.84), 3.0)
+    bpy.context.scene.cycles.adaptive_threshold = 0.04
+    bpy.context.scene.view_settings.exposure = 0.12
     if name == 'cart':
         cart()
     else:
-        mole((0, 1, -1)[int(name[-1])])
-    path, img = L.finish(f'critter/{name}', wide, outline=1.8, quality=80, samples=44,
-                         post=lambda im: L.bloom(im, 0.3, 0.02, 205))
-    # the render is square: keep the band he stands in
+        mole(int(name[-1]))
+    img = icons_lib.shoot(wide * (1 if preview else 2), 8 if preview else 28)
+    img = icons_lib.grade(img, sat=1.12, contrast=1.08, bright=1.0)
+    img = L.bloom(img, 0.3, 0.02, 205)
+    # ink with a round pen, then half the size
+    pen = 1.5 * img.width / (62 if name != 'cart' else 52)
+    a = img.getchannel('A')
+    grown = a.filter(ImageFilter.GaussianBlur(pen * 0.62)).point(lambda v: max(0, min(255, int((v - 14) * 7))))
+    line = Image.new('RGBA', img.size, (*rig.INK, 0))
+    line.putalpha(grown.point(lambda v: int(v * 0.94)))
+    line.alpha_composite(img)
+    img = line.resize((wide, wide), Image.LANCZOS)
+    # the render is square: keep the band he stands in, the same for every step, or he would hop
     box_ = img.getchannel('A').point(lambda v: 255 if v > 90 else 0).getbbox()
-    top = 4 if name == 'cart' else 16  # the same for every step, or he would hop
+    top = round(wide * (4 / 160 if name == 'cart' else 15.4 / 192))
     img = img.crop((0, top, wide, top + tall))
-    img.save(path, 'WEBP', quality=80, method=6)
-    print('CRITTER', name, box_, 'crop', top, os.path.getsize(path), flush=True)
+    path = os.path.join(preview or os.path.join(rig.ASSETS, 'critter'), name + ('.png' if preview else '.webp'))
+    if preview:
+        img.save(path)
+    else:
+        img.save(path, 'WEBP', quality=84, method=6)
+    print('CRITTER', name, img.size, box_, 'crop', top, top + tall, os.path.getsize(path), flush=True)
 
 
 if __name__ == '__main__':
-    names = sys.argv[1:] or ['mole-0', 'mole-1', 'mole-2', 'cart']
-    for n in names:
-        build(n)
-    have = [os.path.join(rig.ASSETS, 'critter', f'{n}.webp') for n in ('mole-0', 'mole-1', 'mole-2', 'cart')]
-    sheet = Image.new('RGBA', (780, 170), '#c98b52')
-    for i, p in enumerate(p for p in have if os.path.exists(p)):
-        im = Image.open(p).convert('RGBA')
-        sheet.alpha_composite(im, (i * 195, 165 - im.height))
-    sheet.convert('RGB').save(os.path.join(SCRATCH, 'critter.png'))
+    names, preview = sys.argv[1:], None
+    if names[:1] == ['--preview']:
+        preview, names = names[1], names[2:]
+        os.makedirs(preview, exist_ok=True)
+    for n in names or ['mole-0', 'mole-1', 'mole-2', 'cart']:
+        build(n, preview)

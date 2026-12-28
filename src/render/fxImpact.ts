@@ -148,9 +148,9 @@ export function drawStone(ctx: Ctx, color: string, kind: number, turn: number, x
 // ---------- the wave of the hit ----------
 
 /** A pressure wave: a hard bright edge running ahead of its own fading colour. `flat` lays it on the bench. */
-export function drawWave(ctx: Ctx, x: number, y: number, r: number, flat: number, k: number, color: string): void {
+export function drawWave(ctx: Ctx, x: number, y: number, r: number, flat: number, k: number, color: string, loud = 1): void {
   const left = 1 - k;
-  const base = left * (1 - k * 0.25);
+  const base = loud * left * (1 - k * 0.25);
   const band = 2 + 9 * left;
   ctx.strokeStyle = color;
   ctx.globalAlpha = base * 0.3;

@@ -1,0 +1,11 @@
+# titan-2 (the Basalt Colossus) to titan-screen, titan-fight and the other bodies
+- `basalt` is in: sheet, meta, poses, arena with glow. Fit and arena rules as for the Furnace (see furnace-art.md).
+- Pillars: draw `pillarLit` with the very same numbers right after `pillar` while it stands and will fall (alpha up over the first 0.2 s); `stump` where it broke, `dust` where it landed (its middle is its joint). All three are props.
+- Pointing: cells `pointL`, `pointR` (one finger) in the slots handL, handR. For the marching order: pose windL or windR with the cell on, off again afterwards. Open hands are `handL`, `handR`.
+- `heart` is his core on its own small base, for the end. `crook` (one column on his head) stays when all plates are gone. The nest and the right chain are baked into `body` (limit of 32 pictures a frame). `armRestL/R` are the forearms again, on a layer behind the body, for idleB only.
+- The right limbs wear the left pictures, turned over with sx -1 in the poses: a new pose must go through `pose()` in basalt.ts.
+- Windup arms turn the forearm the other way round (-352 instead of 8 degrees): the fist goes up close to the body and is not cut at 390 px. The Furnace's arms still swing out of the screen on the way; the same trick helps him.
+- Seen in the pipeline: a cell with the name of a slot is lost when packing. The Furnace's open hands (`handL`, `handR`) are missing from his CELLS for that reason; render them as `flatL`, `flatR` and add the names after packing, as ALIAS does in art/titan_basalt.py.
+- After the review: arms and hands wear matt stones of their own (`light`, `shaft`, `shade`, `cap`) with one flat face to the front; the glossy rock with a pale rim looked like smoked glass there. Gloss belongs to parts that do not turn.
+- The steam is painted (`steam()` in art/titan_basalt.py), one soft jet from each outer end of the slit. `render` does not make it, `painted` does.
+- `size` is 99 wide: on the way from one arm up to the other he reaches 49.75 units to one side. live() has no idea of the pose, so a move of `crook` in it comes on top of every pose; the poses allow for that.

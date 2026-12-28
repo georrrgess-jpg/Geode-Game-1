@@ -1,5 +1,5 @@
 /**
- * The buddies: five rendered characters (art/buddies.py), each with idle, blink and strike
+ * The buddies: five rendered characters (art/buddies2.py; each strike picture has the tool on the rock), each with idle, blink and strike
  * poses, brought to life here with bob, hop, lunge and small glows. The main buddy and the
  * helper on the left face right; slot 1 stands right of the geode and is mirrored.
  */
@@ -22,7 +22,6 @@ export const SECOND_TAP = 0.17;
 
 /** The sprite's box in design space: feet centre at (0,0), about 100 units tall. */
 const BOX = { x: -65, y: -124, size: 140 };
-const TIP_RAISED = { x: 58, y: -50 };
 const TIP_STRUCK = { x: 66, y: -28 };
 
 /** What he feels, set by buddyStage.ts. Ages are seconds since it began; NEVER when it has not. */
@@ -58,23 +57,19 @@ interface Form {
   spark: string;
   /** A soft light on its core: position, radius. */
   core: readonly [number, number, number];
-  /** The hand that holds the tool. */
-  grip: readonly [number, number];
 }
 
 const FORMS: readonly Form[] = [
-  { crest: [-20, -66], hover: () => 0, shadow: 30, spark: '#FFE27A', core: [3, -93, 9], grip: [42, -29] },
-  { crest: [16, -86], hover: () => 0, shadow: 27, spark: '#FFB45A', core: [-9, -106, 9], grip: [36, -29] },
-  { crest: [-27, -70], hover: () => 0, shadow: 45, spark: '#FFB03A', core: [7, -43, 17], grip: [47, -39] },
-  { crest: [-18, -82], hover: (t) => 9 + Math.sin(t * 2.3) * 4, shadow: 22, spark: '#B9F6FF', core: [6, -37, 12], grip: [33, -29] },
-  { crest: [-19, -84], hover: (t) => 2 + Math.sin(t * 1.8) * 2, shadow: 30, spark: '#8CF6FF', core: [8, -39, 14], grip: [39, -35] },
+  { crest: [-18, -74], hover: () => 0, shadow: 30, spark: '#FFE27A', core: [50, -78, 8] },
+  { crest: [-14, -92], hover: () => 0, shadow: 22, spark: '#FFD98A', core: [13, -80, 15] },
+  { crest: [-24, -68], hover: () => 0, shadow: 48, spark: '#FFB03A', core: [7, -24, 9] },
+  { crest: [-16, -70], hover: (t) => 4 + Math.sin(t * 2.3) * 3, shadow: 24, spark: '#B9F6FF', core: [4, -36, 10] },
+  { crest: [-16, -88], hover: () => 0, shadow: 24, spark: '#FFE08A', core: [59, -89, 9] },
 ];
 
 const motion = typeof window !== 'undefined' && window.matchMedia
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null;
-
-const GRIP_STRUCK = [40, -33] as const;
 
 /** A copied glow: a gradient built for three buddies in every frame is not free. */
 function light(ctx: Ctx, x: number, y: number, r: number, color: string, alpha: number): void {
@@ -127,18 +122,18 @@ function litPose(ctx: Ctx, img: HTMLImageElement, name: string, device: number):
     const y = pad - b.y0 * px;
     c.imageSmoothingQuality = 'high';
     const dark = sliver(img, x, y, px, INK, 0, 0);
-    const line = Math.max(1.4, 2.6 * u);
+    const line = Math.max(1, 1.3 * u); // the pictures bring a thin line of their own
     for (let i = 0; i < 16; i++) c.drawImage(dark, Math.cos((i / 16) * TAU) * line, Math.sin((i / 16) * TAU) * line);
     c.drawImage(img, x, y, px, px);
-    // more depth: the render was lit from the front, which flattens it
+    // a little more depth on a pale bench
     c.globalCompositeOperation = 'multiply';
-    c.globalAlpha = 0.42;
+    c.globalAlpha = 0.16;
     c.drawImage(img, x, y, px, px);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-atop';
     const low = c.createLinearGradient(0, h * 0.5, 0, h);
     low.addColorStop(0, 'rgba(58,18,40,0)');
-    low.addColorStop(1, 'rgba(58,18,40,0.34)');
+    low.addColorStop(1, 'rgba(58,18,40,0.18)');
     c.fillStyle = low;
     c.fillRect(0, 0, w, h);
     c.globalAlpha = 0.32;
@@ -204,15 +199,6 @@ function impact(ctx: Ctx, k: number, color: string): void {
     ctx.lineTo(x + Math.cos(g) * (d + 7 * k), y + Math.sin(g) * (d + 7 * k));
     inkStroke(ctx, 2.6 * k + 0.5, i % 2 ? color : '#FFFFFF');
   }
-}
-
-/** The pick's angle: down at the first tap and the second, a short bounce between them. */
-function pickTurn(t: number): number {
-  const down = 1.32;
-  if (t < 0.045) return down;
-  if (t < 0.115) return lerp(down, 0.42, easeInOut((t - 0.045) / 0.07));
-  if (t < SECOND_TAP) return lerp(0.42, down, ((t - 0.115) / (SECOND_TAP - 0.115)) ** 2);
-  return t < 0.24 ? down : lerp(down, 0.3, easeInOut(clamp((t - 0.24) / 0.18, 0, 1)));
 }
 
 /** One buddy standing on the bench. */
@@ -344,20 +330,7 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mo
 
   const [cx, cy, cr] = form.core;
   light(ctx, cx, cy, cr * (1 + charge * 0.5), form.spark, (0.12 + 0.12 * Math.sin(t * 3) + charge * charge * 0.4) * (1 - doze));
-  if (wind > 0.15) light(ctx, TIP_RAISED.x - 6, TIP_RAISED.y - 16, 14 + wind * 12 + Math.sin(t * 18) * 2, form.spark, wind * 0.8);
-  // the pick comes up over his shoulder, bites, bounces and bites again
-  if (strike !== null || wind > 0.2) {
-    const turn = strike === null ? lerp(0.35, -0.62, easeInOut(clamp((wind - 0.2) / 0.8, 0, 1))) : pickTurn(strike);
-    const size = strike === null ? easeOutBack(clamp((wind - 0.2) / 0.35, 0, 1)) : 1 - easeInOut(clamp((strike - 0.31) / 0.11, 0, 1));
-    const [gx, gy] = strike === null ? form.grip : GRIP_STRUCK;
-    if (size > 0.02) {
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(turn);
-      drawProp(ctx, 'pick', 0, 0, 0.92 * size);
-      ctx.restore();
-    }
-  }
+  if (wind > 0.15) light(ctx, cx, cy, 14 + wind * 12 + Math.sin(t * 18) * 2, form.spark, wind * 0.8);
   if (contact > 0) impact(ctx, contact, form.spark);
   // the sprite and the star robot trail motes of light
   if (index >= 3) {

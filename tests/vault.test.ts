@@ -525,7 +525,8 @@ describe('stars from copies', () => {
   });
 
   it('are never fewer than a save already had', () => {
-    for (const s of SKINS) for (let n = 0; n < 20; n++) expect(starsOf(s.id, n)).toBeGreaterThanOrEqual(starsBeforeV8(n));
+    // no older save holds a Primordial: that rarity has three stars of its own
+    for (const s of SKINS.filter((k) => k.rarity !== 'PRIMORDIAL')) for (let n = 0; n < 20; n++) expect(starsOf(s.id, n)).toBeGreaterThanOrEqual(starsBeforeV8(n));
     const old = sanitizeVault({ owned: { driftwood: 5, phoenix: 1 } });
     expect(old.starFloor).toEqual({ driftwood: 3 });
     // written once: more copies later do not move it

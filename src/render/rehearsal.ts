@@ -20,7 +20,8 @@ import { warmBanner } from './fxBanner';
 import { drawBreakBack, drawBreakFront, drawBreakNear, drawExit } from './fxBreak';
 import { celebrate, onBreak, onImpact, type Scene } from './fxCelebrations';
 import {
-  drawHero, paintFind, shellLeft, soft, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, revealColor, splitHold, stepAt, type Reveal,
+  drawHero, paintFind, shellLeft, soft, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, revealColor, splitHold,
+  stepAt, drawFindShade, type Reveal,
 } from './fxReveal';
 import { drawOutlines, outlined } from './fxRarity';
 import { warmGrades } from './fxGrade';
@@ -154,7 +155,7 @@ export class Rehearsal {
     const r = stage.geode.r;
     const rarity = g.hidden ?? g.rarity;
     const reveal = (miss: boolean, style: BreakStyle, shine: boolean): Reveal => ({
-      rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden, shine), seed: g.seed, crystal,
+      rarity, golden: g.isGolden, miss, hold: splitHold(rarity, g.isGolden, false, false, !!g.hidden, shine, g.isMega), seed: g.seed, crystal,
       twin: g.twinCrystalId ? getCrystal(g.twinCrystalId) : null, style, from: g.hidden ? g.rarity : null, quality: 3, grams: 888,
       best: false, rock: live, mega: g.isMega, isNew: true, newTwin: !!g.twinCrystalId, collected: 8, mirror: false, tilt: 0, radiant: shine, newRadiant: shine, life: 9, settle: 0,
     });
@@ -229,6 +230,7 @@ export class Rehearsal {
       }
       drawRevealFront(ctx, stage, rv, t, live.time, calm);
       drawBreakFront(ctx, stage, rv, t, g.tier, false, calm, layout.width);
+      drawFindShade(ctx, stage, rv, t);
       drawHero(ctx, stage, rv, t, live.time, calm);
       drawBreakNear(ctx, stage, rv, t, g.tier, calm);
       drawRevealPlate(ctx, stage, rv, t, calm);

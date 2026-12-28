@@ -1,0 +1,1 @@
+- skins-2b: stormglass, snowglobe, jellybell, inkwell come from `art/skins6b.py` (`--small` preview, `--export` writes pictures and measures). They share `src/vault/skins/_ringing.ts`: `ringing` (a part rings out after a blow), `whirl` (whole extra turns, no jump), `crystals` (the six crystals of an Epic).

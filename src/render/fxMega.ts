@@ -271,15 +271,11 @@ addLayer({
       hits = e.hit;
       hitAge = 0;
       if (e.grade === 'MISS') return;
-      // a real slab comes off each time, and a heavier one with each hit
-      throwSlabs(stage, 2 + e.hit, 0.35, -0.45, 0.2 + e.hit * 0.05);
-      if (e.hit >= e.hitsNeeded) {
-        // (the coins wait for the shell: see the hill)
-        throwSlabs(stage, 3, -0.2, -0.2, 0.3);
-      }
+      // a real slab comes off each time, and a heavier one with each hit; at the last one everything stands still
+      if (e.hit < e.hitsNeeded) throwSlabs(stage, 2 + e.hit, 0.35, -0.45, 0.2 + e.hit * 0.05);
     } else if (e.type === 'split' && e.result.isMega && e.result.grade !== 'MISS' && !e.result.fever && !e.result.isAuto) {
       hill = 0;
-      opens = splitHold(e.result.rarity, view.geode.isGolden, false, false, !!e.result.jumpedFrom, e.result.radiant);
+      opens = splitHold(e.result.rarity, view.geode.isGolden, false, false, !!e.result.jumpedFrom, e.result.radiant, true);
       leaves = Math.min(e.result.showTime - SLIDE - 0.5, opens + 0.72);
     } else if (e.type === 'mega-spot') {
       bonus = clamp(Math.round(e.bonus / 0.15), 1, BONUS.length);

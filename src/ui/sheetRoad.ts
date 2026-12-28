@@ -6,6 +6,7 @@
  */
 import { getHammer } from '../data/catalog';
 import { levelRewards, rewardLabel } from '../data/rewards';
+import { stopRewards, type RoadExtraView } from '../game/roadExtra';
 import * as B from '../game/balance';
 import { spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
@@ -65,11 +66,14 @@ export function unlocksAt(level: number, credit = 0): Unlock[] {
 export function mergeRewards(list: Reward[]): Reward[] {
   const by = new Map<string, Reward>();
   for (const x of list) {
-    const key = x.kind === 'hammer' ? `hammer:${x.hammer}` : x.kind;
+    const key = x.kind === 'hammer' ? `hammer:${x.hammer}` : x.kind === 'skin' ? `skin:${x.skin}` : x.kind;
     const seen = by.get(key);
     if (!seen) by.set(key, { ...x });
     else if (x.kind === 'workshop') seen.era = Math.max(seen.era ?? 0, x.era ?? 0);
-    else if (x.kind !== 'hammer') seen.amount += x.amount;
+    else if (x.kind === 'egg') {
+      seen.amount += x.amount;
+      if (x.epic) seen.epic = true;
+    } else if (x.kind !== 'hammer') seen.amount += x.amount;
   }
   return [...by.values()];
 }
@@ -137,10 +141,15 @@ interface Big {
 const hammerArt = (id: string): string => spriteHtml(`hammer/${id}`, 'ico rd-hammer', hammerIcon());
 const rewardArt = (x: Reward, tier: number): string => (x.kind === 'hammer' ? hammerArt(x.hammer!) : rewardTile(x, tier).icon);
 
+/** The thing a later stop is about, whether it is in the game yet or not. */
+const stopThing = (s: RoadExtraView): Reward => (s.what === 'entrance' ? { kind: 'workshop', amount: 1 } : stopRewards(s, true).at(-1)!);
+const stopOf = (info: LevelRoadInfo, level: number): RoadExtraView | undefined => info.extras.find((s) => s.level === level && !s.paid);
+
 /** The levels worth walking towards: a hammer, a skill row, a new room, a higher Power maximum. */
-function bigAt(level: number, credit: number): Big | null {
+function bigAt(level: number, credit: number, stop?: RoadExtraView): Big | null {
   if (level < 2 || level > B.ARTISAN_MAX) return null;
   const got = levelRewards(level);
+  if (stop) return { level, icon: rewardArt(stopThing(stop), 1), name: stop.name, hue: rewardTile(stopThing(stop), 1).hue, prime: true };
   const hammer = got.find((x) => x.kind === 'hammer');
   if (hammer) return { level, icon: hammerArt(hammer.hammer!), name: getHammer(hammer.hammer!).name, hue: getHammer(hammer.hammer!).accent, prime: true };
   if (B.SKILL_ROW_LEVELS.includes(level)) return { level, icon: skillsIcon(), name: 'New skill row', hue: '#4fe396', prime: true };
@@ -154,9 +163,9 @@ function bigAt(level: number, credit: number): Big | null {
   return chests ? { level, icon: chestIcon(), name: `${chests.amount} chests`, hue: '#ffc93c', prime: false } : null;
 }
 
-const nextBig = (level: number, credit: number): Big | null => {
-  for (let l = level + 1; l <= B.ARTISAN_MAX; l++) {
-    const big = bigAt(l, credit);
+const nextBig = (info: LevelRoadInfo, credit: number): Big | null => {
+  for (let l = info.level + 1; l <= B.ARTISAN_MAX; l++) {
+    const big = bigAt(l, credit, stopOf(info, l));
     if (big?.prime) return big;
   }
   return null;
@@ -174,6 +183,12 @@ const prizeName = (x: Reward, tier: number): string => {
     default: return t.short;
   }
 };
+
+interface Prize {
+  x: Reward;
+  name: string;
+}
+const THING = { egg: 'egg', skin: 'skin', bench: 'bench', forge: 'step', entrance: 'entrance' } as const;
 
 export const roadSheet: SheetFactory = (ctx) => {
   const { engine } = ctx;
@@ -296,11 +311,19 @@ export const roadSheet: SheetFactory = (ctx) => {
     const reached = level <= info.level;
     const claimable = info.claimable.includes(level);
     const claimed = info.claimed.includes(level);
-    const big = bigAt(level, credit);
-    const rewards = levelRewards(level);
+    const extra = stopOf(info, level);
+    const big = bigAt(level, credit, extra);
+    // whoever claimed the level before this version has only the later prize left to take
+    const pays: Prize[] = claimed ? [] : levelRewards(level).map((x) => ({ x, name: prizeName(x, tier) }));
+    if (extra) {
+      const [thing, ...rest] = stopRewards(extra, extra.ready).reverse();
+      pays.unshift({ x: stopThing(extra), name: extra.name }, ...rest.map((x) => ({ x, name: prizeName(x, tier) })));
+      if (!extra.ready) pays.push({ x: thing!, name: `${prizeName(thing!, tier)} now, the ${THING[extra.what]} follows` });
+    } else if (claimed) pays.push(...levelRewards(level).map((x) => ({ x, name: prizeName(x, tier) })));
+    const rewards = pays.map((p) => p.x);
     const cls = [
       'rd-lvl', side ? 'is-right' : 'is-left', big && 'is-big', reached && 'is-reached', claimable && 'is-claimable',
-      claimed && 'is-claimed', level === info.level && 'is-now', level === info.level + 1 && 'is-next', level === max && 'is-last',
+      claimed && !claimable && 'is-claimed', level === info.level && 'is-now', level === info.level + 1 && 'is-next', level === max && 'is-last',
     ].filter(Boolean).join(' ');
     const li = el('li', cls);
     li.dataset.level = String(level);
@@ -314,8 +337,8 @@ export const roadSheet: SheetFactory = (ctx) => {
         `<span class="rd-art">${art}</span>${sides}</span><span class="rd-plinth"><b>${level}</b></span>`);
     const note = el('div', 'rd-note');
     if (main) {
-      note.appendChild(el('b', 'rd-what', prizeName(main, tier)));
-      if (rewards.length > 1) note.appendChild(el('small', 'rd-more', rewards.slice(1).map((x) => `+ ${prizeName(x, tier)}`).join('<br>')));
+      note.appendChild(el('b', 'rd-what', pays[0]!.name));
+      if (pays.length > 1) note.appendChild(el('small', 'rd-more', pays.slice(1).map((p) => `+ ${p.name}`).join('<br>')));
     } else note.appendChild(el('b', 'rd-what', 'Your road starts here'));
     if (claimable) {
       note.appendChild(button('btn btn-gold can-buy rd-claim', 'Claim', `level-claim-${level}`, (ev) => claim(level, ev.currentTarget as Element)));
@@ -339,7 +362,7 @@ export const roadSheet: SheetFactory = (ctx) => {
     let y = 0;
     for (let level = from; level <= to; level++) {
       const side = level % 2 ? 0 : 1;
-      const tall = bigAt(level, credit) ? BIG_STEP : STEP;
+      const tall = bigAt(level, credit, stopOf(info, level)) ? BIG_STEP : STEP;
       const row = stop(level, side, info, tier, credit);
       row.style.height = `${tall}px`;
       row.style.setProperty('--i', String(level - from));
@@ -385,7 +408,7 @@ export const roadSheet: SheetFactory = (ctx) => {
     icon: trophyIcon(),
     signature() {
       const i = engine.levelRoad();
-      return [i.level, i.xp, i.claimed.length, i.claimable.join(), i.masteryStars ?? 0, engine.state().selectedTier].join('|');
+      return [i.level, i.xp, i.claimed.length, i.claimable.join(), i.extras.filter((s) => s.paid).length, i.masteryStars ?? 0, engine.state().selectedTier].join('|');
     },
     render(root) {
       const info = engine.levelRoad();
@@ -469,10 +492,10 @@ export const roadSheet: SheetFactory = (ctx) => {
       };
 
       // ---- the next thing worth walking to, always in sight ----
-      const big = topped ? null : nextBig(info.level, credit);
+      const big = topped ? null : nextBig(info, credit);
       if (big) {
         let last = info.level;
-        while (last > 1 && !bigAt(last, credit)?.prime) last--;
+        while (last > 1 && !bigAt(last, credit, info.extras.find((s) => s.level === last))?.prime) last--;
         const done = (info.level - last + Math.min(1, info.xp / Math.max(1, info.xpNeeded))) / (big.level - last);
         const far = big.level - info.level;
         const strip = button('rd-aim',
@@ -522,7 +545,10 @@ export const roadSheet: SheetFactory = (ctx) => {
 
         // the whole rank's takings, readable without opening it
         const all: Reward[] = [];
-        for (let l = from; l <= to; l++) all.push(...levelRewards(l));
+        for (let l = from; l <= to; l++) {
+          const extra = info.extras.find((s) => s.level === l);
+          all.push(...levelRewards(l), ...(extra ? stopRewards(extra, extra.ready) : []));
+        }
         const sum = el('div', 'rd-sum');
         if (all.length) sum.appendChild(tiles(mergeRewards(all), tier));
         sum.appendChild(el('div', 'rd-unlocks', chips(rankUnlocks(from, to, credit))));
@@ -550,7 +576,8 @@ export const roadSheet: SheetFactory = (ctx) => {
         const all = button('btn btn-gold can-buy rd-all', `<span>${n > 1 ? 'Claim all' : 'Claim'}</span><i>${n}</i>`, 'level-claim-all', () => claimAll(all));
         foot.appendChild(all);
       } else {
-        const gives = topped ? [] : levelRewards(info.level + 1);
+        const extra = topped ? undefined : stopOf(info, info.level + 1);
+        const gives = topped ? [] : [...(extra ? stopRewards(extra, extra.ready) : []), ...levelRewards(info.level + 1)].slice(0, 3);
         const next = el('div', 'rd-next-prize', `<span><small>${topped ? 'Road complete' : `Level ${info.level + 1} pays`}</small></span>`);
         if (gives.length) {
           next.querySelector('span')!.insertAdjacentHTML('beforeend', `<b>${gives.map((x) =>
