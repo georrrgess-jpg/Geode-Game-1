@@ -374,7 +374,9 @@ export function eyes(): void {
       // (the outermost tip of the crown is air on both sides, and the sum of a crack has its row over the foot of the dish)
       const box = { l: at.left + rock.x, t: at.top + rock.y + rock.h * 0.12, r: at.left + rock.x + rock.w, b: at.top + rock.y + rock.h * 0.62 };
       for (const c of cards) {
-        const [w, h] = over(c.r, box);
+        // a great rock says its own name as it lands: that may rest on its crown, not on its face
+        const own = /^words "(MEGA GEODE!|GOLDEN!)"$/.test(c.n);
+        const [w, h] = over(c.r, own ? { ...box, t: at.top + rock.y + rock.h * 0.27 } : box);
         if (w > 4 && h > 4) out.push(`${c.n} lies ${Math.round(w)}x${Math.round(h)} on the rock while the needle runs`);
       }
     }
