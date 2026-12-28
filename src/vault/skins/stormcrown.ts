@@ -6,13 +6,18 @@ import {
 import meta from './stormcrown.meta';
 
 /** The floating circlet: its upper edge, its radii, and the bolts that stand on it. */
-const CY = -119;
-const RX = 35;
-const RY = 9.4;
+const CY = -117;
+const RX = 50;
+const RY = 11;
 /** How far the points at the sides lean outward. */
-const FAN = 0.24;
+const FAN = 0.88;
 const POINTS = 8;
-const LOW = 0.74;
+const LOW = 0.7;
+const TALL = 0.84;
+/** Where a bolt ends, from its foot. */
+const TIP = [1.5, -66] as const;
+/** Stones on the belt: a sapphire, a diamond, a sapphire. */
+const STONES = 24;
 
 const STARS = [
   [0.1, 0.86], [0.06, 0.4], [0.2, 0.62], [0.26, 0.2], [0.38, 0.54], [0.5, 0.06], [0.62, 0.54],
@@ -126,7 +131,7 @@ function weather(p: Paint, run: number, wide: number, front: boolean): void {
     if (depth > 0 !== front) continue;
     const base = c.globalAlpha;
     c.globalAlpha = base * (0.78 + 0.22 * depth);
-    free(p, 'puff', Math.cos(a) * 47 * wide, -57 + depth * 5 + Math.sin(run * 1.7 + i) * 1.4, 0, 0.62 + 0.16 * depth + 0.1 * (i % 2));
+    free(p, 'puff', Math.cos(a) * 52 * wide, -53 + depth * 6 + Math.sin(run * 1.7 + i) * 1.4, 0, 0.72 + 0.12 * depth + 0.1 * (i % 2));
     c.globalAlpha = base;
   }
   if (p.still) return;
@@ -146,7 +151,7 @@ export default {
   meta,
   voice: 'star',
   motes: 'star',
-  half: 62,
+  half: 78,
   constellation: STARS,
   trail: TRAIL(['#0b2a5c', '#1e6ce0', '#7fe6ff', '#f4fcff'], 'bolt', 34, 1.5, 0.34, 0.34),
   draw(p) {
@@ -155,11 +160,14 @@ export default {
     const fine = wasFine(p);
     const run = p.still ? 0 : p.t;
     const wide = 0.82 + 0.18 * p.spread;
+    // near the edge of the screen the crown draws in the points on that side
+    const rx = RX * (0.86 + 0.14 * p.spread);
+    const lean = (a: number): number => Math.cos(a) * FAN * (Math.cos(a) > 0 ? 0.35 + 0.65 * p.spread : 1);
     if (!p.ghost) {
       // a pocket of midnight, so glass and lightning keep their light on a warm bench
       soft(c, 0, -96, 104, '#081a4c', 0.72);
       additive(c, () => {
-        soft(c, 0, -122, 62, '#2c8cff', 0.3 + 0.05 * Math.sin(run * 2.1));
+        soft(c, 0, -130, 78, '#2c8cff', 0.36 + 0.05 * Math.sin(run * 2.1));
       });
       // a Perfect writes its constellation in the sky behind the hammer
       if (since < SKY && fine) additive(c, () => constellation(c, since, 0.76 + 0.24 * p.spread));
@@ -188,25 +196,27 @@ export default {
     c.translate(0, CY + bob);
     c.rotate(tip);
     const place = (i: number): number => spin + (i * TAU) / POINTS;
-    const size = (i: number, depth: number): number => (0.92 + 0.08 * depth) * (i % 2 ? LOW : 0.96);
+    // the near one is the peak, those at the sides reach out, the far ones stand back
+    const size = (i: number, depth: number): number => TALL * (1 + 0.16 * depth - 0.2 * depth * depth) * (i % 2 ? LOW : 1);
     const points = (front: boolean): void => {
       // far to near, so that nearer bolts lie over farther ones
       for (let step = 0; step < 4; step++) {
         for (let i = 0; i < POINTS; i++) {
           const depth = Math.sin(place(i));
           if (depth > 0 !== front || Math.min(3, Math.floor(Math.abs(depth) * 4)) !== (front ? step : 3 - step)) continue;
-          free(p, 'spike', Math.cos(place(i)) * RX, depth * RY, Math.cos(place(i)) * FAN, size(i, depth));
+          free(p, 'spike', Math.cos(place(i)) * rx, depth * RY, lean(place(i)), size(i, depth));
         }
       }
     };
-    free(p, 'bandb', 0, 0);
+    free(p, 'bandb', 0, 0, 0, rx / RX, 1);
     points(false);
     points(true);
-    free(p, 'bandf', 0, 0);
-    for (let i = 0; i < 8; i++) {
-      const a = place(i + 0.5);
+    free(p, 'bandf', 0, 0, 0, rx / RX, 1);
+    for (let i = 0; i < STONES; i++) {
+      const a = spin + (i * TAU) / STONES + TAU / 4;
       const depth = Math.sin(a);
-      if (depth > 0.12) free(p, 'jewel', Math.cos(a) * (RX + 1.4), depth * (RY + 0.4) + 5.4, 0, (0.35 + 0.65 * depth) * 0.86, 0.86);
+      // each turns away with the belt and is gone before the edge
+      if (depth > 0.3) free(p, i % 2 ? 'diamond' : 'jewel', Math.cos(a) * (rx + 3.4), depth * (RY + 0.6) + 6.4, 0, 0.35 + 0.65 * depth, 1);
     }
     if (!p.ghost && !p.still) {
       // lightning walks round from point to point
@@ -215,9 +225,11 @@ export default {
         const i = Math.floor(beat) % POINTS;
         const k = Math.sin((beat % 1) * Math.PI);
         const tipOf = (n: number): [number, number] => {
-          const s = size(n % POINTS, Math.sin(place(n)));
-          const lean = Math.cos(place(n)) * FAN;
-          return [Math.cos(place(n)) * RX + (7 + 40 * lean) * s, Math.sin(place(n)) * RY - (40 - 7 * lean) * s];
+          const at = place(n);
+          const s = size(n % POINTS, Math.sin(at));
+          const tilt = lean(at);
+          const [x, y] = [TIP[0] * s, TIP[1] * s];
+          return [Math.cos(at) * rx + x * Math.cos(tilt) - y * Math.sin(tilt), Math.sin(at) * RY + x * Math.sin(tilt) + y * Math.cos(tilt)];
         };
         const [ax, ay] = tipOf(i);
         const [bx, by] = tipOf(i + 1);
