@@ -1201,8 +1201,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       bgView.feverActive = view.feverActive;
       const id = bg.hitTest(x, y, stage, bgView);
       if (id) {
-        bg.poke(id, bgView.time);
-        pokeFx(scene, id);
+        if (!bg.poke(id, bgView.time)) pokeFx(scene, id);
       }
       return id;
     },

@@ -12,21 +12,23 @@ export interface PlaceLook {
   ambient: AmbientKind;
   /** Sky-to-ground gradient used until the picture arrives, and when it never does. */
   fallback: [top: string, mid: string, ground: string];
+  /** The clearing behind the rock, "r,g,b": art/places_lib.py LOOKS gives the pictures the same. */
+  deep: string;
   /** Tint of the light pooled on the bench and of the Gold Fever wash, as "r,g,b". */
   light: string;
 }
 
 /** Index: tier - 1. */
 export const PLACE_LOOKS: readonly PlaceLook[] = [
-  { tier: 1, ambient: 'motes', fallback: ['#8fb7c4', '#e9bd8c', '#6f8a4a'], light: '255,222,150' },
-  { tier: 2, ambient: 'spray', fallback: ['#3b6a80', '#d69a5c', '#34404c'], light: '255,184,92' },
-  { tier: 3, ambient: 'dust', fallback: ['#7fb0b0', '#e09a5a', '#9a4c28'], light: '255,204,130' },
-  { tier: 4, ambient: 'glints', fallback: ['#0d3a42', '#17616a', '#0c3038'], light: '150,236,222' },
-  { tier: 5, ambient: 'snow', fallback: ['#a8d8ee', '#5c9cc0', '#2c5c7c'], light: '190,232,255' },
-  { tier: 6, ambient: 'embers', fallback: ['#4a1c18', '#8c3a1c', '#1e1618'], light: '255,142,60' },
-  { tier: 7, ambient: 'gold', fallback: ['#4c1420', '#8a3a28', '#38200f'], light: '255,212,112' },
-  { tier: 8, ambient: 'stars', fallback: ['#10183a', '#1f4468', '#141c2c'], light: '130,222,255' },
-  { tier: 9, ambient: 'spray', fallback: ['#2f9ad4', '#5fc4c8', '#efd29a'], light: '255,244,206' },
+  { tier: 1, ambient: 'motes', fallback: ['#8a9560', '#4f7050', '#2c5a2a'], deep: '30,54,40', light: '255,214,140' },
+  { tier: 2, ambient: 'spray', fallback: ['#5a7484', '#7c919c', '#3a4854'], deep: '36,49,62', light: '255,200,130' },
+  { tier: 3, ambient: 'dust', fallback: ['#cfae94', '#9c5a50', '#8a4c38'], deep: '68,40,38', light: '255,214,160' },
+  { tier: 4, ambient: 'glints', fallback: ['#12403e', '#1f5a54', '#1a463e'], deep: '24,48,43', light: '255,208,136' },
+  { tier: 5, ambient: 'snow', fallback: ['#1c5560', '#2f7480', '#7a9ea2'], deep: '24,49,54', light: '196,240,236' },
+  { tier: 6, ambient: 'embers', fallback: ['#2c343e', '#3c4650', '#2a2f36'], deep: '36,40,46', light: '255,158,84' },
+  { tier: 7, ambient: 'gold', fallback: ['#1a4a38', '#28624a', '#1e4a3a'], deep: '24,45,36', light: '255,212,122' },
+  { tier: 8, ambient: 'stars', fallback: ['#0c2a36', '#1c4c5a', '#234e5a'], deep: '22,43,49', light: '255,206,130' },
+  { tier: 9, ambient: 'spray', fallback: ['#3a9c9c', '#1f6c78', '#356e64'], deep: '24,54,58', light: '196,255,232' },
 ];
 
 /** The look of a place. One beyond the table borrows the last entry. */
@@ -118,8 +120,23 @@ export function placeArtMissing(tier: number): boolean {
 const PIC_W = 780;
 const PIC_H = 840;
 const FRONT_H = 260;
-/** The landmark in the back picture. */
+/** The spot in every back picture that lies at the tap spot: it decides how the picture is placed. */
 const MARK = { x: 172, y: 300, r: 95 };
+/**
+ * Where the landmark of each place stands in its back picture (art/places_*.py), and how far the light round it
+ * reaches: in the gap between the round buttons and the rock, on the right in places 1 and 8. Index: tier - 1.
+ */
+export const SPOTS: readonly { x: number; y: number; r: number }[] = [
+  { x: 607, y: 332, r: 68 }, // the mill wheel
+  { x: 164, y: 240, r: 66 }, // the lighthouse lamp
+  { x: 150, y: 330, r: 74 }, // the stone arch
+  { x: 160, y: 262, r: 68 }, // the first lanterns
+  { x: 140, y: 300, r: 78 }, // the frozen fall
+  { x: 163, y: 226, r: 72 }, // the near gate of the bridge
+  { x: 176, y: 280, r: 76 }, // the round door
+  { x: 600, y: 248, r: 64 }, // the fallen star
+  { x: 172, y: 276, r: 72 }, // the bell
+];
 /** The bench hides everything below this row. */
 const BENCH_ROW = 585;
 /** The awning: rail, foot of the seams between its scallops, and how much further they hang. */
@@ -139,8 +156,8 @@ export interface PlaceFit {
   y: number;
   /** How far the awning is lowered to hang from the HUD edge. */
   drop: number;
-  /** The landmark on screen. */
-  mark: { x: number; y: number; r: number };
+  /** The height on screen the far scenery is steadied at while it grows or drifts. */
+  pin: number;
   /** Height of the awning's rail and of its lowest point. */
   rail: number;
   hem: number;
@@ -174,11 +191,20 @@ export function placeFit(g: Geo): PlaceFit {
   const drop = hem - (y + (SEAM_ROW + SCALLOP) * k);
   return {
     k, x, y, drop,
-    mark: { x: x + MARK.x * k, y: y + MARK.y * k, r: MARK.r * k },
+    pin: y + MARK.y * k,
     rail: y + drop + RAIL_ROW * k,
     hem,
   };
 }
+
+/** The landmark of a place on screen. */
+export function placeMark(f: Pick<PlaceFit, 'k' | 'x' | 'y'>, tier: number): { x: number; y: number; r: number } {
+  const spot = SPOTS[clamp(Math.round(tier) || 1, 1, SPOTS.length) - 1]!;
+  return { x: f.x + spot.x * f.k, y: f.y + spot.y * f.k, r: spot.r * f.k };
+}
+
+/** It stands on the right of the rock: what hangs on that side makes room. */
+export const landmarkRight = (tier: number): boolean => (SPOTS[tier - 1]?.x ?? 0) > PIC_W / 2;
 
 /** Outline of the hanging canvas, to lift it off the sky it was rendered against. */
 function awningPath(ctx: Ctx, f: PlaceFit): void {
@@ -196,90 +222,18 @@ function awningPath(ctx: Ctx, f: PlaceFit): void {
 
 // --------------------------------------------------------------------- paint
 
-/**
- * What makes the rock the clearest shape in front of each place, until the backdrops are painted for it: one
- * soft pool behind it, bright behind dark stone and deep behind pale stone, and the middle tone the rest of the
- * room is pulled towards. Index: tier - 1. `pool` is "r,g,b", `a` its strength at the heart.
- */
-const CALM: ReadonlyArray<{ pool: string; a: number; mid: string; /** Radii it reaches, where the room must keep its own colour. */ reach?: number; /** A dark seam round the stone: its lit shoulder is as bright as the pool. */ seam?: number }> = [
-  { pool: '30,42,36', a: 0.86, mid: '#7d8a70' },
-  { pool: '30,34,44', a: 0.7, mid: '#6f6a66' },
-  { pool: '38,32,36', a: 0.72, mid: '#85705a' },
-  { pool: '122,92,176', a: 0.82, mid: '#2f5458', reach: 1.56, seam: 0.6 },
-  { pool: '16,44,70', a: 0.84, mid: '#6d97ae' },
-  { pool: '255,226,186', a: 0.94, mid: '#5e352a' },
-  { pool: '34,14,18', a: 0.74, mid: '#6a3a30' },
-  { pool: '58,104,170', a: 0.86, mid: '#2b3c5e', reach: 1.56, seam: 0.6 },
-  { pool: '18,46,72', a: 0.8, mid: '#6fa9b4' },
-];
-/** The pool reaches this far, in rock radii: 190 px on a phone. */
-const POOL_REACH = 1.98;
-const FADE = 0.3;
-const FLATTEN = 0.25;
-const SHADE = 0.12;
-
-/** Everything in the middle finer than about 6 px goes soft: a tenth of the picture, stretched back over it. */
-function soften(ctx: Ctx, g: Geo, img: HTMLImageElement, f: PlaceFit): void {
-  const [small, sc] = makeCanvas(Math.ceil((PIC_W * f.k) / 7), Math.ceil((PIC_H * f.k) / 7), 1);
-  sc.imageSmoothingQuality = 'high';
-  sc.drawImage(img, 0, 0, small.width, small.height);
-  const reach = Math.max(g.r * 1.62, g.W * 0.5 - 60);
-  const [soft, c] = makeCanvas(reach * 2, g.H, 0.5);
-  c.imageSmoothingQuality = 'high';
-  c.drawImage(small, f.x - g.cx + reach, f.y, PIC_W * f.k, PIC_H * f.k);
-  c.globalCompositeOperation = 'destination-in';
-  const mask = c.createLinearGradient(0, 0, reach * 2, 0);
-  mask.addColorStop(0, 'rgba(0,0,0,0)');
-  mask.addColorStop(0.17, 'rgba(0,0,0,1)');
-  mask.addColorStop(0.83, 'rgba(0,0,0,1)');
-  mask.addColorStop(1, 'rgba(0,0,0,0)');
-  c.fillStyle = mask;
-  c.fillRect(0, 0, reach * 2, g.H);
-  ctx.drawImage(soft, g.cx - reach, 0, reach * 2, g.H);
-}
-
-/** Less colour and less contrast all over, a little darker, then the pool behind the rock. */
-function quieten(ctx: Ctx, g: Geo, tier: number): void {
-  const look = CALM[clamp(Math.round(tier) || 1, 1, CALM.length) - 1]!;
-  ctx.save();
-  const all = (mode: GlobalCompositeOperation, alpha: number, fill: string): void => {
-    ctx.globalCompositeOperation = mode;
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = fill;
-    ctx.fillRect(-40, -40, g.W + 80, g.H + 80);
-  };
-  all('saturation', FADE, '#808080');
-  all('source-over', FLATTEN, look.mid);
-  all('source-over', SHADE, '#1a0c08');
-  ctx.globalAlpha = 1;
-  const R = g.r * (look.reach ?? POOL_REACH);
-  const p = ctx.createRadialGradient(g.cx, g.gy, g.r * 0.5, g.cx, g.gy, R);
-  p.addColorStop(0, `rgba(${look.pool},${look.a})`);
-  p.addColorStop(0.46, `rgba(${look.pool},${look.a * 0.9})`);
-  p.addColorStop(0.74, `rgba(${look.pool},${look.a * 0.36})`);
-  p.addColorStop(1, `rgba(${look.pool},0)`);
-  ctx.fillStyle = p;
-  ctx.fillRect(g.cx - R, g.gy - R, R * 2, R * 2);
-  if (look.seam) {
-    const end = g.r * 1.12;
-    const q = ctx.createRadialGradient(g.cx, g.gy, g.r * 0.9, g.cx, g.gy, end);
-    q.addColorStop(0, `rgba(10,6,24,${look.seam})`);
-    q.addColorStop(0.55, `rgba(10,6,24,${look.seam * 0.7})`);
-    q.addColorStop(1, 'rgba(10,6,24,0)');
-    ctx.fillStyle = q;
-    ctx.beginPath();
-    ctx.arc(g.cx, g.gy, end, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
 /** Until the picture arrives: the colours of the place, from sky to ground. */
 export function paintPlaceFallback(ctx: Ctx, g: Geo, tier: number): void {
-  const [top, mid, ground] = placeLook(tier).fallback;
+  const { deep, fallback: [top, mid, ground] } = placeLook(tier);
   ctx.fillStyle = vGrad(ctx, g.top, g.backY, [[0, top], [0.62, mid], [1, ground]]);
   ctx.fillRect(0, 0, g.W, g.H);
-  quieten(ctx, g, tier);
+  // the deep clearing behind the rock, which the pictures bring along
+  const R = g.r * 1.98;
+  const p = ctx.createRadialGradient(g.cx, g.gy, g.r, g.cx, g.gy, R);
+  p.addColorStop(0, `rgba(${deep},1)`);
+  p.addColorStop(1, `rgba(${deep},0)`);
+  ctx.fillStyle = p;
+  ctx.fillRect(g.cx - R, g.gy - R, R * 2, R * 2);
 }
 
 /** Paint the backdrop into a baked room canvas. False when the picture is missing: caller paints the room. */
@@ -290,9 +244,7 @@ export function paintPlaceBack(ctx: Ctx, g: Geo, tier: number): boolean {
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, f.x, f.y, PIC_W * f.k, PIC_H * f.k);
-  soften(ctx, g, img, f);
   ctx.restore();
-  quieten(ctx, g, tier);
   return true;
 }
 

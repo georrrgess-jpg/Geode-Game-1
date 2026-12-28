@@ -5,7 +5,7 @@ import { type Ctx, type Geo, clamp, glow, makeCanvas, rng, shadow, sparkle } fro
 import { GLASS_ASPECT } from './bgArt';
 import { MARK_POKE } from './bgAmbient';
 import { BUTTERFLY_TIME, CatVisits, drawButterfly, drawCat } from './bgCritters';
-import { placeArtMissing, placeArtReady, placeFit, placeLook, requestPlaceArt } from './bgPlace';
+import { landmarkRight, placeArtMissing, placeArtReady, placeLook, requestPlaceArt } from './bgPlace';
 import { Scene, type LampState } from './bgScene';
 import { blit, shellName } from './geodeSprites';
 import { rehearse } from './rehearse';
@@ -26,7 +26,8 @@ export interface BackgroundArt {
   /** Which hidden spot (lamp, window, cat) is under the point, if any is currently pokeable. */
   hitTest(x: number, y: number, stage: Stage, view: BackgroundView): SecretId | null;
   /** Play that spot's reaction animation. */
-  poke(id: SecretId, time: number): void;
+  /** True when the scene answers all by itself, so no other sparks are needed. */
+  poke(id: SecretId, time: number): boolean;
 }
 
 const CROSSFADE = 1.2;
@@ -102,9 +103,10 @@ export function stageGeo(stage: Stage, layout: Layout, outdoors: boolean): Geo {
 /** How far each era's shelf reaches below its top, in shelf widths: the first is a plank with stub legs. */
 const SHELF_LEGS = [0.15, 0.27, 0.27, 0.27, 0.27, 0.27];
 
-/** Stand the shelf of this era on the bench, where it is used as a rack. */
-function withRack(g: Geo, era: number): Geo {
+/** Stand the shelf of this era on the bench, where it is used as a rack, or hang it on the side without the landmark. */
+function withRack(g: Geo, era: number, tier: number): Geo {
   const { shelf } = g;
+  if (!shelf.rack && landmarkRight(tier)) return { ...g, shelf: { ...shelf, x0: g.W - shelf.x1, x1: g.W - shelf.x0 } };
   return shelf.rack ? { ...g, shelf: { ...shelf, y: g.backY - (shelf.x1 - shelf.x0) * SHELF_LEGS[era]! } } : g;
 }
 
@@ -326,7 +328,7 @@ export function createBackground(): BackgroundArt {
   };
 
   const make = (era: number, where: number, layout: Layout, staged: boolean): Scene =>
-    new Scene(where ? withRack(placeGeo!, era) : roomGeo!, era, layout.dpr, where, staged);
+    new Scene(where ? withRack(placeGeo!, era, where) : roomGeo!, era, layout.dpr, where, staged);
 
   /** Put a finished scene on show, moving there from the one before it, if any. */
   const setOff = (made: Scene, kind: Move['kind'] | null, place: number, time: number, layout: Layout): void => {
@@ -495,18 +497,9 @@ export function createBackground(): BackgroundArt {
       cat.tick(view.time);
       if (cat.rise(view.time) > 0.5 && inside(stage.cat, 8)) return 'cat';
       if (inside(stage.lamp, 6)) return 'lamp';
-      if (inside(stage.window, 4)) return 'window';
-      // The landmark may stand a little off the tap spot: everything from there to its middle counts
-      // too, clear of the rock.
-      if (scene?.where && !inside(stage.geode, 0)) {
-        const { mark } = placeFit(scene.geo);
-        const { x: wx, y: wy, r } = stage.window;
-        const dx = mark.x - wx;
-        const dy = mark.y - wy;
-        const u = clamp(((x - wx) * dx + (y - wy) * dy) / (dx * dx + dy * dy || 1), 0, 1);
-        if (Math.hypot(x - wx - u * dx, y - wy - u * dy) <= Math.min(mark.r * 0.7, r + 10)) return 'window';
-      }
-      return null;
+      if (!scene?.where) return inside(stage.window, 4) ? 'window' : null;
+      // out of doors the landmark is what answers: its own spot counts, clear of the rock
+      return !inside(stage.geode, 0) && inside(scene.landmark(), 0) ? 'window' : null;
     },
 
     poke(id, time) {
@@ -514,10 +507,11 @@ export function createBackground(): BackgroundArt {
       else if (id === 'window') {
         markPoke = time;
         greeting = false;
-        if (scene?.where) return;
+        if (scene?.where) return true;
         if (flights.length >= 3) flights.shift();
         flights.push({ at: time, variant: flightCount++ });
       } else if (id === 'cat') cat.poke(time);
+      return false;
     },
   };
 }

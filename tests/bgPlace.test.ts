@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_TIER } from '../src/data/catalog';
 import { stageGeo } from '../src/render/background';
-import { PLACE_LOOKS, placeFit, placeLook } from '../src/render/bgPlace';
-import { computeStage } from '../src/shared/layout';
+import { PLACE_LOOKS, SPOTS, placeFit, placeLook, placeMark } from '../src/render/bgPlace';
+import { computeStage, stageRects } from '../src/shared/layout';
 import type { Layout } from '../src/shared/types';
 
 /** The shell at each supported size, with the heights the header and the dock take there. */
@@ -57,14 +57,39 @@ describe.each(SHELLS)('backdrop fit at %s', (_name, w, h, top, bottom) => {
   });
 
   it('keeps the landmark in view, under the awning and round its tap spot', () => {
-    expect(f.mark.y - f.mark.r * 0.85).toBeGreaterThanOrEqual(f.hem);
-    expect(f.mark.y).toBeLessThan(g.backY);
-    const off = Math.hypot(f.mark.x - stage.window.x, f.mark.y - stage.window.y);
-    expect(off).toBeLessThan(f.mark.r);
+    // the middle of the left side, which the pictures keep for it, and the spot of every place
+    expect(f.pin - 95 * f.k * 0.85).toBeGreaterThanOrEqual(f.hem);
+    expect(f.pin).toBeLessThan(g.backY);
+    expect(Math.hypot(f.x + 172 * f.k - stage.window.x, f.pin - stage.window.y)).toBeLessThan(95 * f.k);
+    SPOTS.forEach((_, i) => {
+      const { x, y, r } = placeMark(f, i + 1);
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(w);
+      expect(y).toBeGreaterThan(f.hem);
+      expect(y - r * 0.5).toBeLessThan(g.backY); // sideways the bench hides its foot
+    });
   });
 
   it('stands the bench on the ground of the picture, not in its sky', () => {
     if (w > g.bottom - g.top + 1 && h < 540) return; // sideways the bench hides the ground
     expect((g.backY - f.y) / f.k).toBeGreaterThan(470);
+  });
+});
+
+describe.each(SHELLS.filter(([, w]) => w === 390 || w === 430))('landmarks at %s', (_name, w, h, _top, bottom) => {
+  // the header is 112 px high on both
+  const { stage, f } = at(w, h, 112, bottom);
+  const rects = stageRects(stage);
+
+  it.each(SPOTS.map((_, i) => i + 1))('shows the landmark of place %i whole, clear of the round buttons and the rock', (tier) => {
+    const { x, y, r } = placeMark(f, tier);
+    expect(x - r * 0.5).toBeGreaterThan(0);
+    expect(x + r * 0.5).toBeLessThan(w);
+    for (const name of ['chest', 'dig', 'nest', 'streak', 'vault'] as const) {
+      const b = rects[name]!;
+      const off = Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+      expect(off, name).toBeGreaterThan(r * 0.4);
+    }
+    expect(Math.hypot(x - stage.geode.x, y - stage.geode.y)).toBeGreaterThan(stage.geode.r);
   });
 });
