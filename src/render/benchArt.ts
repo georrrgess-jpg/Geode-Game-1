@@ -8,6 +8,7 @@ import type { ActiveGeode, HammerVisual } from '../shared/types';
 import { shellName } from './geodeSprites';
 import { traitArt } from './geodeTraits';
 import { forgetBefore } from './geodeUtil';
+import { warmHammer } from './hammerRenderer';
 import { hold, keep, preloadSprites, release } from './sprites';
 
 /** Seconds a place that was left stays, should the player turn back. */
@@ -59,5 +60,7 @@ export function stockPlace(tier: number): Promise<unknown> {
 /** The hammer in hand, and the look it takes next. */
 export function stockHammers(...visuals: HammerVisual[]): Promise<void> {
   forging = visuals.map((v) => `hammer/${v}`);
-  return preloadSprites(...forging);
+  return preloadSprites(...forging).then(() => {
+    if (visuals[0] && forging.includes(`hammer/${visuals[0]}`)) warmHammer(visuals[0]);
+  });
 }

@@ -90,6 +90,12 @@ function tinted(visual: HammerVisual, img: HTMLImageElement, color: string): HTM
   return c;
 }
 
+/** The white of the blow, made while nobody strikes: the mine may be entered before the bench has played a break ahead. */
+export function warmHammer(visual: HammerVisual): void {
+  const img = sprite(`hammer/${visual}`);
+  if (img) tinted(visual, img, '#FFFFFF');
+}
+
 let shineCanvas: HTMLCanvasElement | null = null;
 const SHINE_PX = 224;
 
