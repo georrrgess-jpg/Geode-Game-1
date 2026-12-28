@@ -363,7 +363,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       first.key = key;
       first.node.innerHTML = !g ? '' : `<span class="gw-show">${FIRST_ICON[g.id]()}${step === 'warm' || step === 'soon' ? '' : `<i>${HAND}</i>`}</span>
         <div class="gw-body"><h3>${g.title}</h3><p>${step ? PIP_HOW[step] : FIRST_HOW[g.id]}</p>${g.need > 1
-          ? `<div class="gw-line"><span class="gw-bar"><i style="transform:translateX(${((have / g.need) * 100 - 100).toFixed(1)}%)"></i></span><small>${have} of ${g.need}</small></div>` : ''}</div>`;
+          ? `<div class="gw-line"><span class="gw-bar"><i style="transform:translateX(${((have / g.need) * 100 - 100).toFixed(1)}%)"></i></span><small>${formatNum(have)} of ${formatNum(g.need)}</small></div>` : ''}</div>`;
       if (g) {
         const hit = button('gw-tap', '', 'first-goal-go', goFirst);
         hit.setAttribute('aria-label', `${g.title}. ${step ? PIP_HOW[step] : FIRST_HOW[g.id]}.`);
@@ -371,7 +371,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       }
     }
     first.node.hidden = !g;
-    // (the level that Power waits for has no goals of its own to stand in for)
+    // (the place to save for has no goals of its own to stand in for)
     return !!firstGoal(engine.state());
   };
 

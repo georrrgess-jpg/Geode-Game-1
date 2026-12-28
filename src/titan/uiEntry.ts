@@ -17,6 +17,8 @@ import { createTitanScreen } from './ui';
 import { fetchSheet } from './uiArena';
 import { lookOf } from './uiFight';
 
+/** Kept once any Titan's card has been open. */
+const CARD_SEEN = 'titan-card';
 /** Titans join the game with the second place. */
 const OPENS_AT = 2;
 /** The bar mentions a sleeping Titan from this many cracks before it wakes. */
@@ -80,6 +82,7 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     const t = engine.titan.view().titans.find((x) => x.tier === tier);
     if (!t?.fights) return;
     tried.add(tier * 10 + t.fights);
+    if (!engine.state().tips.includes(CARD_SEEN)) engine.markTip(CARD_SEEN);
     hooks.closeSheets();
     screen.show(tier);
   };
@@ -130,6 +133,8 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
       return {
         id: `titan-${t.tier}-${t.nextRank}`, rank: tried.has(t.tier * 10 + t.nextRank!) ? TRIED : AWAKE,
         icon: () => titanFace(t.tier, t.rank > 0), label: `Titan ${RANK_NAMES[t.nextRank!]}`, text: `${t.def.name} is awake`, act: 'Fight',
+        // a newcomer's very first one waits on the bar until his card has been opened
+        stays: engine.state().unlockedTier === OPENS_AT && !engine.state().tips.includes(CARD_SEEN) && !titans.some((x) => x.rank > 0) && !tried.has(t.tier * 10 + t.nextRank!),
         go: () => show(t.tier),
       };
     }

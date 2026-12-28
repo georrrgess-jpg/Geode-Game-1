@@ -35,6 +35,27 @@ describe('the goal bar', () => {
     expect(bar.pick([{ ...titan, id: 'titan-3-1' }, goal], 0.1)!.id).toBe('titan-3-1');
   });
 
+  it('names a place that can be paid for once, then a Titan and the goal have their turns', () => {
+    const bar = createBarPicker();
+    const all = [{ id: 'place-7', rank: RANK.place }, { id: 'titan-6-1', rank: RANK.place + 5 }, goal];
+    const held: Record<string, number> = {};
+    for (let i = 0; i < 900; i++) {
+      const { id } = bar.pick(all, 0.1)!;
+      held[id] = (held[id] ?? 0) + 0.1;
+    }
+    expect(held['place-7']).toBeLessThanOrEqual(BORROW + 0.2);
+    expect(held['titan-6-1']).toBeGreaterThan(BORROW - 0.2);
+    expect(held.goal).toBeGreaterThan(70);
+  });
+
+  it('does not count what nobody could see, and keeps what stays', () => {
+    const bar = createBarPicker();
+    const titan = { id: 'titan-1-1', rank: RANK.place + 5 };
+    for (let i = 0; i < 500; i++) bar.pick([titan, goal], 0); // a scene lies over the bench
+    expect(bar.pick([titan, goal], 0.1)!.id).toBe(titan.id);
+    for (let i = 0; i < 500; i++) expect(bar.pick([{ ...titan, stays: true }, goal], 0.1)!.id).toBe(titan.id);
+  });
+
   it('gives the goal its time between two pieces of news', () => {
     const bar = createBarPicker();
     const all = [{ id: 'titan-2-1', rank: RANK.place + 5 }, { id: 'level-9', rank: RANK.prize }, goal];
@@ -72,9 +93,9 @@ describe('the goal on the bar', () => {
     }
   });
 
-  it('is the level that Power waits for, in a new game', () => {
+  it('is the next place while Power waits for a level, in a new game', () => {
     const h = setup({ tips: [NEW_GAME, SHOW_ALL, FIRST_DONE], artisanLevel: 4, hammerLevel: 15, tutorial: 999 });
-    expect(goalNow(h.engine).first).toMatchObject({ id: 'level', need: 5 });
+    expect(goalNow(h.engine).first).toMatchObject({ id: 'place', title: 'Save for Basalt Cliffs', need: getTier(2).unlockCost });
     (h.engine.state() as SaveState).tips = [SHOW_ALL, FIRST_DONE];
     expect(goalNow(h.engine).first).toBeNull();
   });
