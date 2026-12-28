@@ -21,12 +21,14 @@ export default {
     const c = p.ctx;
     const t = p.t;
     const hit = p.still ? 99 : mood.since;
-    // two quick strokes of lightning every few seconds, and a long one with each blow
-    const beat = (t * 0.42) % 1;
-    const lit = p.still ? 0.8 : hit < 0.45 ? 1 - hit : beat < 0.05 || (beat > 0.08 && beat < 0.15) ? 1 : 0;
+    // a stroke of lightning every 1.5 s, up at once and gone softly, and a long one with each blow
+    const beat = (t * 0.66) % 1;
+    const lit = p.still ? 0.8 : hit < 0.45 ? 1 - hit : beat < 0.03 ? beat / 0.03 : beat < 0.2 ? 1 - ((beat - 0.03) / 0.17) ** 2 : 0;
+    // between strokes the storm keeps a warm light of its own
+    const ember = p.still ? 0.8 : 0.8 + 0.12 * Math.sin(t * 1.3);
     if (!p.ghost) {
       soft(c, X, Y, 78, '#16384e', 0.4);
-      soft(c, X, Y, 66, '#ffc860', 0.12 + 0.3 * lit);
+      soft(c, X, Y, 66, '#ffc860', 0.2 + 0.24 * lit);
     }
     at(p, 'haft');
     // the wind meter on the mast, three arms
@@ -73,7 +75,9 @@ export default {
           c.globalAlpha /= front ? 1 : 0.72;
         }
       };
+      soft(c, X, Y + 5, 34, '#ffc45c', ember);
       cloud(false);
+      additive(c, () => soft(c, X, Y + 3, 27, '#ffb648', 0.6 * ember));
       if (!p.still) {
         c.strokeStyle = '#bfe8f4';
         c.lineWidth = 0.8;
@@ -88,10 +92,11 @@ export default {
       }
       if (lit > 0) {
         additive(c, () => soft(c, X, Y - 4, 27, '#ffd070', 0.55 * lit));
-        const step = p.still ? 3 : Math.floor(t * 14);
-        bolt(c, X + 5 - hash(step) * 9, Y - 17, X - 6 + hash(step + 4) * 12, Y + 23, step, 1.9, '#ffbe3c', lit);
+        const step = p.still ? 3 : Math.floor(t * 0.66) * 3 + (beat > 0.09 ? 1 : 0) + (hit < 0.45 ? Math.floor(t * 9) : 0);
+        bolt(c, X + 5 - hash(step) * 9, Y - 17, X - 6 + hash(step + 4) * 12, Y + 23, step, 2.1, '#ffbe3c', lit);
       }
       cloud(true);
+      if (lit > 0) additive(c, () => soft(c, X, Y + 2, 24, '#ffca68', 0.3 * lit));
       c.restore();
       at(p, 'glass');
     });

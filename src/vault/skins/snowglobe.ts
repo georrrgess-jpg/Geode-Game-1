@@ -61,12 +61,13 @@ export default {
   },
   impact(c, seed, age, u) {
     slam(c, age, u, '#bfe0ff', 86);
-    puffs(c, age, 0.6, u, 7, '#eaf4ff', 66, seed);
+    // 24 sprites at most at a Perfect: slam 2, ring 1, puffs 6, bells 4, snow 11
+    puffs(c, age, 0.6, u, 6, '#eaf4ff', 66, seed);
     if (age < 0.8) {
       const k = clamp(age / 0.8, 0, 1);
       ring(c, 0, u * 12, u * (30 + 130 * (1 - (1 - k) ** 2)), u * 4 * (1 - k), '#d8ecff', 1 - k, 0.42);
     }
     debris(c, 'snowglobe', 'bell', age, u, mood.fine ? 4 : 3, 310, 1.15, 0.95, seed + 3);
-    sparks(c, age, u, 'snow', ['#8cc4ff', '#ffffff'], mood.fine ? 14 : 9, 300, 7.5, 1.1, 150, seed + 9);
+    sparks(c, age, u, 'snow', ['#8cc4ff', '#ffffff'], mood.fine ? 11 : 9, 300, 7.5, 1.1, 150, seed + 9);
   },
 } satisfies SkinModule;
