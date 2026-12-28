@@ -53,7 +53,7 @@ const RELIC_ART: Record<string, string> = {
 };
 export const relicImg = (id: RelicId, cls = 'ico'): string => digImg(`relic-${RELIC_ART[id] ?? 'gem'}`, cls);
 
-const GEAR_ART: Record<Exclude<GearId, 'lamp'>, string> = { picks: 'pick', satchel: 'relic-shield', rope: 'relic-rope', assay: 'relic-scales' };
+const GEAR_ART: Record<Exclude<GearId, 'lamp'>, string> = { picks: 'pick', satchel: 'satchel', rope: 'relic-rope', assay: 'relic-scales' };
 export const gearArt = (id: GearId): string => (id === 'lamp' ? lanternIcon() : digImg(GEAR_ART[id]));
 
 /** Coins, gems and ore as pills; zero entries are left out unless `all`. */
