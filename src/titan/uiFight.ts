@@ -13,7 +13,7 @@ import {
   bakeCrystal, bakeDust, bakeFlare, bakeRay, bakeWeather, lookOf, OVER_H, OVER_W, paintRoom, placeOf, type Room, type TitanPlace,
 } from './uiArena';
 import { bakeStar, breakOpen, burstOff, type Score, scoreOf } from './uiFinale';
-import { BAND_H, CORE_BIG, createSigns, softLight, type Signs } from './uiSigns';
+import { BAND_H, CORE_BIG, createSigns, ringReach, softLight, type Signs } from './uiSigns';
 
 export { lookOf };
 
@@ -913,7 +913,8 @@ export function createScene(calm: () => boolean): Scene {
           }
         }
         toScreen(spot.x, spot.y + (prop || limb === 'both' ? 0 : -3), seat);
-        const pad = r * 1.3;
+        // no part of it leaves the screen, and as it closes it comes to rest on the hand
+        const pad = ringReach(r, m.p);
         signs.ring(c, Math.max(pad, Math.min(frame.w - pad, seat.x)), seat.y, r, m);
         if (tier === 7 && !rig.body.cells.ventOn && m.real && m.left < 0.6 && rig.where('head', spot)) {
           // the gem of his crown, lit

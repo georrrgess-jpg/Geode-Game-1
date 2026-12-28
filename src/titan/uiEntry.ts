@@ -29,8 +29,8 @@ const STIRRED = RANK.goal - 1;
 
 /** Eyes of each trophy picture, for the dark shape shown before the first win. */
 const EYES: Record<number, ReadonlyArray<readonly [x: number, y: number]>> = {
-  1: [[37, 44], [61.5, 43.5]], 2: [[40, 44], [59.5, 45]], 3: [[39, 36], [61.5, 36]], 4: [[39, 48.5], [61, 48.5]],
-  5: [[41, 36.5], [59, 36]], 6: [[30, 47], [69, 46.5]], 7: [[39, 48], [60, 48]], 8: [[34.6, 45], [58.3, 45.5]],
+  1: [[37, 44], [61.5, 43.5]], 2: [[40, 44], [59.5, 45]], 3: [[39, 36], [61.5, 36]], 4: [[36.5, 41], [63.3, 41]],
+  5: [[42.4, 44], [59, 44]], 6: [[39.6, 44.8], [59.4, 44.8]], 7: [[40.4, 46], [60, 46]], 8: [[34.6, 43.8], [58.6, 43.8]],
 };
 
 /** The Titan's portrait: a dark shape with lit eyes until it has been beaten once. */

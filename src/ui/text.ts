@@ -150,7 +150,7 @@ export const RANKS: Rank[] = [
   { level: 25, name: 'Geode Sage', hue: '#6CC4FF', deep: '#2055B0' },
   { level: 30, name: 'Royal Lapidary', hue: '#C98BFF', deep: '#5B23A5' },
   { level: 35, name: 'Star Forger', hue: '#FF8AB4', deep: '#A82062' },
-  { level: 40, name: 'Cosmic Legend', hue: '#8BF5FF', deep: '#6A2FD0' },
+  { level: 40, name: 'Cosmic Legend', hue: '#8BF5FF', deep: '#0C2F72' },
   ...V4_RANKS.map((r): Rank => ({ ...r })),
 ];
 

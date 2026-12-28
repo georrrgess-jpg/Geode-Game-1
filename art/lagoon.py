@@ -3,7 +3,7 @@
     python art/lagoon.py rock [common rare epic mythic golden half]   src/assets/geode/9-*.webp + geodeMeta.ts
     python art/lagoon.py crystals [id ...]                            src/assets/crystal/<id>.webp + heroes + crystalMeta.ts
     python art/lagoon.py scene 9 [--preview DIR]                      src/assets/place/9-*.webp (places_b.py)
-    python art/lagoon.py island [--out DIR]                           src/assets/map/9.webp
+    python art/lagoon.py island [--quick] [--out DIR]                 src/assets/map/9.webp
 
 The shared scripts stay as they are: this one registers a ninth entry in their tables and calls them.
 """
@@ -163,6 +163,66 @@ def coral_druse(g):
     g.Crystals.add = add
 
 
+# ====================================================================== the place on the Journey
+def island(args):
+    """The lagoon in its ring of sand, made of the parts of art/map_islands.py."""
+    import types
+    here = os.path.dirname(os.path.abspath(__file__))
+    source = open(os.path.join(here, 'map_islands.py'), encoding='utf-8').read().rstrip()
+    assert source.endswith('main()')
+    mi = types.ModuleType('mi')  # the script draws its places when run: take its parts, not its last line
+    mi.__file__ = os.path.join(here, 'map_islands.py')
+    exec(compile(source[:-len('main()')], 'map_islands', 'exec'), mi.__dict__)
+    rig, soft, disc, ball, bar = mi.rig, mi.soft, mi.disc, mi.ball, mi.bar
+    mi.daylight('#DDF0EA', 0.45, 3.1, 0.52)
+    sand = soft('sand', ['#F0D59C', '#FAE6B8', '#FFF1CE'], 0.8, 1.2)
+    wet = soft('wet', ['#C99C62', '#DDB47A'], 0.6, 1.4)
+    stone = soft('stone', ['#D9B48E', '#EACBA6', '#F6DFC0'], 0.65, 1.8)
+    water = soft('water', ['#0AA6B4', '#1CCBC8', '#74E8DA'], 0.08, 1.3, 0.6)
+    deep = soft('deep', ['#0A88A6', '#0FA2B6'], 0.08, 1.3, 0.6)
+    foam = rig.material('foam', '#EAF8F2', rough=0.5)
+    leaves = mi.lit('leaves', ['#13854A', '#35B656', '#A2DE50'], 0.5)
+    bark = soft('bark', ['#8E5A2A', '#BC8446'], 0.7, 4)
+    nut = soft('nut', ['#7A4A1E', '#A06428'], 0.5)
+    pink = soft('pink', ['#E8465A', '#F4686C'], 0.35, 2, 0.4)
+    rose = soft('rose', ['#FFAE98', '#FFC4B0'], 0.35, 2, 0.4)
+    sun = soft('sun', ['#F08A2C', '#FFAA48'], 0.35, 2, 0.4)
+    z = mi.BASE_Z
+    disc(foam, z, z + 0.03, 1.27, 1.26, 9, bevel=0.01)
+    disc(wet, z + 0.01, -0.08, 1.23, 1.22, 9)
+    disc(sand, -0.1, 0.0, 1.22, 1.17, 9, bevel=0.045)
+    at = (0.06, -0.3)
+    disc(foam, -0.01, 0.012, 0.88, 0.87, 4, 0.05, at, 0.74, 0)
+    disc(water, 0.0, 0.02, 0.82, 0.82, 4, 0.05, at, 0.74, 0)
+    disc(deep, 0.0, 0.026, 0.52, 0.52, 6, 0.06, (0.24, -0.38), 0.62, 0)
+    ball(sand, (-0.2, -0.16, 0.0), 0.3, (1.15, 0.8, 0.3), 4)
+    mi.palm_tree(bark, leaves, nut, -0.24, -0.14, 1.42, 0.3, 3, 1.15)
+    mi.palm_tree(bark, leaves, nut, 0.74, 0.46, 0.92, 0.1, 5, 0.9)
+    for i, (x, y, s) in enumerate([(-0.74, 0.62, 0.27), (-0.36, 0.8, 0.22), (0.3, 0.84, 0.25), (0.02, 0.92, 0.17), (1.0, 0.24, 0.15)]):
+        mi.stone_at(stone, x, y, s * 0.3, s, 50 + i, (1.1, 0.9, 0.95))
+
+    def coral(m, x, y, h, seed, depth=3, thick=0.1):
+        rs = random.Random(seed)
+
+        def go(p, a, ln, r, k):
+            q = p + mi.Vector((math.sin(a) * ln, rs.uniform(-0.1, 0.1) * ln, math.cos(a) * ln))
+            bar(m if k > 1 else rose, p, q, r, r * 0.86)
+            ball(m if k > 1 else rose, q, r * (0.88 if k > 1 else 1.12))
+            if k > 1:
+                for s in (-1, 1):
+                    go(q, a + s * rs.uniform(0.36, 0.56), ln * rs.uniform(0.76, 0.88), r * 0.86, k - 1)
+
+        go(mi.Vector((x, y, -0.02)), 0.0, h * 0.4, h * thick, depth)
+
+    coral(pink, -0.76, 0.24, 0.9, 4, 4, 0.085)
+    coral(sun, 0.98, -0.1, 0.5, 8)
+    coral(pink, 0.78, -0.76, 0.44, 11)
+    coral(sun, -0.72, -0.72, 0.4, 13)
+    mi.cluster(rig.gem('teal', '#12CFC8', 0.25), (-0.98, -0.32, -0.01), 0.38, 31, 5)
+    out = args[args.index('--out') + 1] if '--out' in args else None
+    mi.shoot(TIER, out, '--quick' in args)
+
+
 if __name__ == '__main__':
     job, rest = sys.argv[1], sys.argv[2:]
     if job == 'rock':
@@ -171,6 +231,8 @@ if __name__ == '__main__':
             if kind == 'half':
                 coral_druse(geodes)
             geodes.main([f'{TIER}:{kind}'])
+    elif job == 'island':
+        island(rest)
     elif job == 'scene':  # it stands with the other rooms
         import places_b
         places_b.pl.run({TIER: places_b.lagoon}, rest)

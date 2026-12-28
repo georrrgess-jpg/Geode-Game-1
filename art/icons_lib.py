@@ -1604,15 +1604,17 @@ def haptic():
 # ---------- version 8: finishing ----------
 
 
-def finish8(img, size, shown, sparks=(), side=0.055, below=0.08, sat=1.16, contrast=1.1, bright=1.02, form=0.62):
+def finish8(img, size, shown, sparks=(), side=0.055, below=0.08, sat=1.16, contrast=1.1, bright=1.02, form=0.62,
+            frame=None):
     """Fit, a lit and a cool edge, warm ink, the soft shadow of the style guide, then half the size.
 
     shown = the CSS size the icon is mostly seen at; it sets the ink: 1.5 px from 48 up, 1.25 below.
+    frame = the part of the render to fit, when it must not be the outline of the thing itself (a badge keeps its middle).
     """
     s = size * 2
     ink = (1.5 if shown >= 48 else 1.25) * s / shown
     box_ = img.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox()
-    img = img.crop(box_)
+    img = img.crop(frame or box_)
     room_w, room_h = s * (1 - 2 * side) - 2 * ink, s * (1 - side - below) - 2 * ink
     k = min(room_w / img.width, room_h / img.height)
     img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
