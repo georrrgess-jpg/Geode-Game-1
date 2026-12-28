@@ -39,5 +39,8 @@ Watched at every joining: `geode.spec.ts`, `kit.ts`, `kit.css`, `styles.css`, `i
 | 05:29 | `9b26ad7`, leading branch | clean | 456 files, 54 MB | 1082 of 1082 | 264 of 267, every size | Celestial copy makes canvases during its show, dawnbreaker over its paint budget (both repaired later) |
 | 06:57 | `740c494`, leading branch | clean | 429 files, 55 MB, page 3.5 MB | not run here | 350 of 356, every size | next-place bar under the hammer, tier sign against the egg line, a skin card cut at the left, the word of a reminder |
 | 08:08 | `60bcde3`, leading branch, candidate for the link | clean | 434 files, 56 MB, page 3.6 MB | 1165 of 1165 | 380 of 380, every size | `overlap.spec.ts` "the word of a reminder" needs 2.5 min and ran out of time once under load; passed alone |
+| 08:58 | `39c9446`, leading branch | clean | 434 files, 56 MB | 1166 of 1166 | 395 of 395, every size | three tests of `break-cost.spec.ts`: a hit made a canvas; gone on `0021c52` |
+| 10:05 | `2ee481d`, leading branch, candidate for the link | clean | 436 files, 56 MB, page 3.6 MB | 1200 of 1200 | 425 of 425, every size, and 22 of 22 timing tests | none |
+| 10:16 | `2b486a7`, leading branch | clean | 436 files, 56 MB, page 3.7 MB | 1202 of 1202 | only the 22 timing tests, all passed | the whole suite follows at the freeze |
 
 The findings of the first critics were checked again on `60bcde3`: see "Second look" in `docs/v8/notes/round1.md`.
