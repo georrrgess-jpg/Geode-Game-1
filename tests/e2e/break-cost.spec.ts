@@ -125,6 +125,26 @@ test('a break makes no canvas and reads no pixels back', async ({ page }) => {
   expect(opened, 'rocks that opened').toBeGreaterThanOrEqual(6);
 });
 
+test('the great finds tell their stories from pictures made before', async ({ page }) => {
+  await open(page);
+  for (const what of ['Radiant', 'Golden', 'twin', 'Mega']) {
+    await page.evaluate((kind) => {
+      const game = window.__GEODE_DEBUG__!;
+      // (an Epic would open the choice to cut it, which paints its own stones while it is up)
+      game.forceRarity('COMMON');
+      if (kind === 'Radiant') game.forceRadiant();
+      else if (kind === 'Golden') game.forceGolden();
+      else if (kind === 'twin') game.forceTrait('twin');
+      else game.forceMega();
+    }, what);
+    // a Mega takes three blows, and only the last one opens it
+    let open = false;
+    for (let blow = 0; blow < 6 && !open; blow++) open = await strike(page, what);
+    expect(open, `${what} opened`).toBe(true);
+  }
+  expect(await page.evaluate(() => (window as unknown as Watched).__made)).toEqual([]);
+});
+
 test('a buddy may chip in any shade and shape of stone', async ({ page }) => {
   // menus are built ahead in idle time (ui/drawers.ts), whenever the browser finds some: a canvas made there is
   // no chip's. What the stage draws, it draws in a frame, and every one of those counts.
@@ -159,4 +179,44 @@ test('a buddy may chip in any shade and shape of stone', async ({ page }) => {
     requestAnimationFrame(tick);
   }));
   expect(made).toBe(0);
+});
+
+test('the cutting wheel and a Gold Fever make no canvas either', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __canvases: string[] };
+    w.__canvases = [];
+    const create = document.createElement.bind(document) as (tag: string, o?: ElementCreationOptions) => HTMLElement;
+    document.createElement = ((tag: string, o?: ElementCreationOptions) => {
+      const from = tag === 'canvas' ? new Error().stack ?? '' : '';
+      // menus are built ahead in idle time, whenever the browser finds some: what the stage draws, it draws in a frame
+      if (from && !from.includes('IdleCallback') && !from.includes('IdleDeadline')) {
+        w.__canvases.push(from.split('\n').slice(2, 9).map((l) => /at (?:new )?([\w$.]+)/.exec(l)?.[1] ?? '?').join(' < '));
+      }
+      return create(tag, o);
+    }) as typeof document.createElement;
+  });
+  const made = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __canvases: string[] }).__canvases.splice(0));
+  await open(page);
+  await page.evaluate(() => window.__GEODE_DEBUG__!.forceRecut());
+  expect(await strike(page, 'Epic for the wheel')).toBe(true);
+  await expect(page.getByTestId('recut-go')).toBeVisible({ timeout: 9000 });
+  await page.waitForTimeout(400);
+  await made(); // from here on
+  await page.getByTestId('recut-go').click();
+  await page.waitForTimeout(700);
+  await page.getByTestId('crack-btn').click();
+  await page.waitForTimeout(850); // a clean cut and a miss are both over by then, and no new rock has landed
+  expect(await made(), 'canvases made while the wheel is up').toEqual([]);
+
+  // the wheel ends in a sale or a miss; the next rock warms the fever's pictures while it waits
+  if (await page.getByTestId('recut-sell').isVisible()) await page.getByTestId('recut-sell').click();
+  await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.phase)).toBe('IDLE');
+  await page.waitForTimeout(3000);
+  await made();
+  await page.evaluate(() => window.__GEODE_DEBUG__!.forceFever());
+  for (let i = 0; i < 8; i++) {
+    await page.getByTestId('crack-btn').click();
+    await page.waitForTimeout(150);
+  }
+  expect(await made(), 'canvases made in a fever').toEqual([]);
 });
