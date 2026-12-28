@@ -37,11 +37,20 @@ const wakes = (t: TitanEntry): string => {
   return `Wakes after ${t.cracksToWake} more ${t.cracksToWake === 1 ? 'rock' : 'rocks'}`;
 };
 
+/** Both eyes of each head picture, in percent: left, right, how far down. */
+const HEAD_EYES = [
+  [41.7, 62.3, 49], [38.6, 61.4, 39.5], [42.5, 59.2, 41.7], [36.4, 62.7, 43.4], [37.7, 62.3, 38.6], [35.1, 61, 37.3], [37.7, 61, 41.2], [36.8, 63.2, 47.8],
+] as const;
+
 function headOf(tier: number, asleep: boolean): HTMLElement {
   const node = el('span', `th-head${asleep ? ' is-dark' : ''}`);
   node.style.setProperty('--light', lookOf(tier).light);
   node.style.setProperty('--hue', lookOf(tier).hue);
   node.append(spriteImg(`titan/head-${tier}`, 'th-pic'));
+  if (asleep) {
+    const [left, right, y] = HEAD_EYES[tier - 1]!;
+    node.insertAdjacentHTML('beforeend', `<i class="th-eye" style="left:${left}%;top:${y}%"></i><i class="th-eye" style="left:${right}%;top:${y}%"></i>`);
+  }
   return node;
 }
 

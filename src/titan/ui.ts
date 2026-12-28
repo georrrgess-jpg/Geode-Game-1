@@ -1058,7 +1058,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
           side: m.move.side ?? null, blocked: !!m.move.blocked, order: m.move.order ? m.move.order.filter((_, i) => i !== m.move.lie) : null,
           answer: m.answer, tapped: m.tapped,
         },
-        cores: scene.cores(), needle: v.needle, green: v.green, seen: v.log.length,
+        cores: scene.cores(), seals: m?.move.order ? scene.seals() : [], needle: v.needle, green: v.green, seen: v.log.length,
       };
     },
     show(tier) {

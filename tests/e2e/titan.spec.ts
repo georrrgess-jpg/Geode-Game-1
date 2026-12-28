@@ -200,6 +200,42 @@ test('Fight shows at once that it was tapped, and a card closed in the meantime 
   await expect.poll(async () => (await probe(page))?.act, { timeout: 8000 }).toBeTruthy();
 });
 
+for (const [width, height] of [[390, 745], [320, 568]] as const) {
+  test(`her riddle is answered on the seals she wears as well, ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openCard(page, 3);
+    await page.getByTestId('titan-start').click();
+    // tapped inside the page: a round trip for each seal would use up her patience
+    const told = await page.evaluate(() => new Promise<{ tapped: number; flames: number; asked: number; far: boolean }>((ok) => {
+      const root = document.querySelector('[data-testid="titan-fight"]')!;
+      let id = 0;
+      let asked = 0;
+      let next = 0;
+      let tapped = 0;
+      let far = true;
+      const look = (now: number): void => {
+        const g = window.__GEODE_DEBUG__!.titanFight!;
+        const m = g.move;
+        if (id && (!m || m.id !== id || m.answered)) return ok({ tapped, flames: g.flames, asked, far });
+        requestAnimationFrame(look);
+        if (!m?.order || !m.answer || now < next) return;
+        if (!id) { id = m.id; asked = m.order.length; }
+        const at = g.seals[m.order[m.tapped]!]!;
+        const box = root.getBoundingClientRect();
+        far &&= at.y < box.height * 0.76; // on her, not on the stones under the thumb
+        next = now + 150;
+        tapped++;
+        for (const kind of ['pointerdown', 'pointerup']) {
+          root.dispatchEvent(new PointerEvent(kind, { bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, clientX: box.left + at.x, clientY: box.top + at.y }));
+        }
+      };
+      requestAnimationFrame(look);
+    }));
+    expect(told.asked).toBeGreaterThan(1);
+    expect(told).toEqual({ tapped: told.asked, asked: told.asked, flames: 5, far: true });
+  });
+}
+
 test('stops when it should, counts back in, and is played by keys too', async ({ page }) => {
   await openCard(page);
   await page.getByTestId('titan-start').click();
