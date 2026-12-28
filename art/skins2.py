@@ -819,23 +819,35 @@ def bubblegum_haft():
 
 
 # ====================================================================== EPIC: cactusbloom
+CACTUS_TILT = (10, 0, 23)
+
+
 def _desert():
-    white = noisy(mat('#FAFBF6', rough=0.1, coat=1.0, emit='#FFFFFF', strength=0.05), [(0.34, '#DDE6E6'), (0.6, '#FFFFFF')],
-                  scale=1.6)
-    blue = mat('#1A7FA8', rough=0.12, coat=1.0)
-    goldm = gold(0.16, '#FFC83C')
-    spine = mat('#FFF6D8', rough=0.35, coat=0.5, emit='#FFF0C0', strength=0.35)
-    earth = noisy(mat('#5A3A2E', rough=0.95), [(0.4, '#3A241E'), (0.6, '#7A5442')], scale=14, bump=1.0)
-    return white, blue, goldm, spine, earth
+    brass = L.worked('#8A5210', '#E0A238', '#FFD468', edge='#FFF0B4', metal=1.0, rough=0.2, coat=0.35, relief='fine', strength=0.08,
+                     dirt=0.6, soot='#4A220A', reach=4.0)
+    pale = metal('#FFE2A0', 0.15, coat=0.5)
+    glaze = L.worked('#D8BC8C', '#F0DFBE', '#FAF0DA', edge='#FFFFFF', rough=0.12, coat=1.0, strength=0.0, dirt=0.75, soot='#6A3A1C', reach=7.0,
+                     wear=0.4)
+    blue = L.worked('#04545C', '#0C9A9C', '#30CFC4', edge='#B4FFF0', rough=0.12, coat=1.0, strength=0.0, dirt=0.4, soot='#032E34')
+    spine = gold(0.2, '#FFD05A')
+    p = glaze.node_tree.nodes['Principled BSDF']
+    p.inputs['Emission Color'].default_value = lin('#FFE6BC')
+    p.inputs['Emission Strength'].default_value = 0.13
+    return brass, pale, glaze, blue, spine
 
 
-GREEN = [lin(c) for c in ('#034028', '#087A3C', '#1FB04A', '#8CE85A')]
+def _quartz():
+    """Rose quartz in three values; a facet takes the one its slope asks for."""
+    return [mat(c, metal=0.2, rough=0.08, coat=1.0, emit=c, strength=e) for c, e in (('#CC4470', 0.22), ('#EE7090', 0.28), ('#FFA9BC', 0.32))]
 
 
-def ribbed(path, radii, ribs, spine, n=90, sides=None, step=5.2, spines=True, seed=3, keep=None):
-    """A fleshy ribbed stem: dark in the furrows, bright along the ridges, tufts of spines on them."""
-    sides = sides or ribs * 10
-    skin = vcol(rough=0.2, coat=0.9, emit=0.1)
+GREEN = [lin(c) for c in ('#02281C', '#07593A', '#17A066', '#8EF0B8')]
+
+
+def ribbed(path, radii, ribs, spine, n=90, sides=None, step=5.2, spines=True, seed=3, keep=None, size=1.0):
+    """A stem carved from malachite: deep furrows, polished ridges with the stone's bands, gold spines set along them."""
+    sides = sides or ribs * 14
+    skin = vcol(rough=0.13, coat=1.0, emit=0.07)
     pts, rs = spline(path, n), interp(radii, n)
     fr = frames(pts, normal=(0, -1, 0.02))
 
@@ -844,13 +856,14 @@ def ribbed(path, radii, ribs, spine, n=90, sides=None, step=5.2, spines=True, se
 
     def place_(i, a, lift=0.0):
         _, s, up = fr[i]
-        r = max(rs[i], 0.05) * (0.84 + 0.17 * ridge(a) ** 0.8) + lift
+        r = max(rs[i], 0.05) * (0.78 + 0.24 * ridge(a) ** 0.75) + lift
         return pts[i] + s * (math.cos(a) * r) + up * (math.sin(a) * r)
 
     def fn(u, v):
         i, a = min(n - 1, int(round(u * (n - 1)))), v * TAU
         q = place_(i, a)
-        k = ridge(a) ** 1.1 * 2.55 + 0.55 * noise.noise(q * 0.07)
+        band = math.sin(q.z * 1.15 + 3.4 * noise.noise(q * 0.075) + 1.6 * math.cos(a * ribs))
+        k = ridge(a) ** 0.9 * 2.3 + 0.34 * band * ridge(a) + 0.4 * noise.noise(q * 0.07)
         k = max(0.0, min(2.999, k))
         return tuple(q), mix(GREEN[int(k)], GREEN[int(k) + 1], k - int(k))
 
@@ -875,144 +888,161 @@ def ribbed(path, radii, ribs, spine, n=90, sides=None, step=5.2, spines=True, se
             q = place_(i, a)
             if keep and not keep(q):
                 continue
-            ball(1.15, spine, at=tuple(q + out * 0.2), detail=2)
+            ball(1.25 * size, spine, at=tuple(q + out * 0.2), detail=2)
             side = t.cross(out).normalized()
-            for w, h, ln in ((0, 0.15, 5.6), (0.62, 0.3, 4.4), (-0.62, 0.3, 4.4), (0.3, -0.6, 4.0), (-0.3, -0.6, 4.0)):
+            for w, h, ln in ((0, 0.2, 5.0), (0.8, 0.0, 3.8), (-0.8, 0.0, 3.8)):
                 d = (out + side * w + t * h).normalized()
-                tube([tuple(q), tuple(q + d * ln)], 0.44, spine, radii=[1.0, 0.25], res=2)
+                tube([tuple(q), tuple(q + d * ln * size)], 0.62 * size, spine, radii=[1.0, 0.15], res=2)
+
+
+def gem_petal(a, r0, r1, w, y0, y1, tones, mount=None, rise=2.4):
+    """A petal cut like a stone: six facets about a raised ridge, in a thin gold mount."""
+    e, s = Vector((math.cos(a), 0, math.sin(a))), Vector((-math.sin(a), 0, math.cos(a)))
+    ln = r1 - r0
+
+    def at_(u, v, lift=0.0):
+        """u along the petal, v across it; it leans from y0 at the heart to y1 at the tip."""
+        q = e * (r0 + ln * u) + s * v
+        return Vector((q.x, -(y0 + (y1 - y0) * u) - lift, q.z)) * U
+
+    if mount:
+        bm = bmesh.new()
+        ring = [bm.verts.new(at_(u, v * (w + 1.1), -0.5)) for u, v in ((-0.02, 0.35), (0.42, 1), (0.74, 0.86), (1.09, 0), (0.74, -0.86), (0.42, -1), (-0.02, -0.35))]
+        back = [bm.verts.new(q.co + Vector((0, 1.2 * U, 0))) for q in ring]
+        bm.faces.new(ring)
+        bm.faces.new(back[::-1])
+        for i in range(7):
+            bm.faces.new((ring[i], back[i], back[(i + 1) % 7], ring[(i + 1) % 7]))
+        mesh_obj('mount', bm, mount, True, 0.3)
+    bm = bmesh.new()
+    edge = [bm.verts.new(at_(u, v * w)) for u, v in ((0, 0.3), (0.42, 1), (0.74, 0.8), (1, 0), (0.74, -0.8), (0.42, -1), (0, -0.3))]
+    low, top = bm.verts.new(at_(0.12, 0, rise * 0.5)), bm.verts.new(at_(0.62, 0, rise))
+    f = [(edge[0], edge[1], low), (edge[1], top, low), (edge[1], edge[2], top), (edge[2], edge[3], top), (edge[3], edge[4], top),
+         (edge[4], edge[5], top), (edge[5], low, top), (edge[5], edge[6], low), (edge[6], edge[0], low)]
+    for q in f:
+        bm.faces.new(q)
+    obj = mesh_obj('petal', bm, None, False)
+    for t in tones:
+        obj.data.materials.append(t)
+    for p in obj.data.polygons:
+        n_ = p.normal if p.normal.y < 0 else -p.normal
+        k = n_.dot(Vector((-0.6, 0, 0.8)))
+        p.material_index = 2 if k > 0.12 else 0 if k < -0.2 else 1
+    return obj
 
 
 def cactusbloom_head():
-    white, blue, goldm, spine, earth = _desert()
-    with head(rot=(9, 0, 16)):
-        # the body and its two arms; the short thick one on the left does the striking
-        ribbed([(0, 0, -26), (0, 0, -12), (0, 0, 6), (0, 0, 22), (0, 0, 35), (0, 0, 42.5), (0, 0, 45.5)],
-               [21, 25.5, 28, 27.6, 22, 12, 1.0], 14, spine, step=7.2)
-        ribbed([(-16, -2, -7), (-27, -3, -6), (-37, -3, -4), (-45, -3, -3), (-49.4, -3, -3), (-50.6, -3, -3)],
-               [12, 13.6, 15, 14.4, 9, 1.0], 9, spine, n=60, step=6.2, seed=5, keep=lambda q: q.x < -27)
-        ribbed([(18, -1, -2), (31, -2, -2), (41, -2.5, 4), (43.5, -2.5, 16), (43.5, -2.5, 25), (43.5, -2.5, 29.5), (43.5, -2.5, 31.5)],
-               [9, 10, 10.8, 11, 9.4, 5.6, 0.8], 9, spine, n=70, step=6.2, seed=7, keep=lambda q: q.x > 28)
-        # soil and pebbles
-        cyl(27, 4, earth, at=(0, 0, -21.4), bevel=1)
+    brass, pale, glaze, blue, spine = _desert()
+    quartz = _quartz()
+    DZ, DR = -14.0, 17.0      # the drum's axis and girth
+    with head(CACTUS_TILT):
+        # the drum: a glazed pot lying on its side, bound in brass, with a striking face on the left
+        lathe([(15.4, -36), (16.6, -28), (17.4, -12), (17.6, 0), (17.4, 12), (16.6, 28), (15.4, 36)], glaze, at=(0, 0, DZ), rot=(0, 90, 0), sides=96)
+        for s in (-1, 1):
+            torus(16.6, 1.1, pale, at=(s * 29, 0, DZ), rot=(0, 90, 0))
+            # painted and gilded: a zigzag of turquoise between two gold lines, a dot in each tooth
+            m_ = 22
+            zig = [L.around(17.4, s * (24.2 if i % 2 else 15.8), 360 * i / m_, 0.05) for i in range(m_)]
+            tube([(x, y, zz + DZ) for x, y, zz in zig], 1.35, blue, closed=True, smooth=False)
+            for i in range(0, m_, 2):
+                x, y, zz = L.around(17.2, s * 23.6, 360 * i / m_, 0.2)
+                ball(1.15, pale, at=(x, y, zz + DZ), detail=2)
+            torus(17.5, 0.8, pale, at=(s * 12.4, 0, DZ), rot=(0, 90, 0))
+        lathe([(15.6, 34), (18.8, 35.4), (19.4, 38), (18.6, 40.8), (16.4, 41.6), (16.4, 43.2), (18.2, 44.2), (18.8, 48), (17.6, 51.4), (15.4, 52.2)],
+              brass, at=(0, 0, DZ), rot=(0, -90, 0), sides=88)
+        torus(13.4, 1.0, pale, at=(-52.2, 0, DZ), rot=(0, 90, 0))
+        cyl(12.4, 1.6, blue, at=(-52.2, 0, DZ), rot=(0, 90, 0), bevel=0.5)
+        set_stone(5.2, 5.2, quartz[1], pale, (-53.4, 0, DZ), rot=(0, 0, -90), sides=10)
+        lathe([(15.6, 34), (18.4, 35.4), (18.8, 39), (16.8, 42), (10, 43.6), (6, 46), (0.5, 47)], brass, at=(0, 0, DZ), rot=(0, 90, 0), sides=88)
+        # a jewel on the belly
+        set_stone(6.2, 6.2, quartz[1], pale, (0, -17.6, DZ), sides=10, claws=4)
+        torus(9.4, 1.0, brass, at=(0, -17.0, DZ), rot=(90, 0, 0))
+        # the mouth of the pot: a brass collar with pebbles of turquoise and gold
+        lathe([(17.5, -2), (20.6, -0.6), (21.4, 1.6), (20.4, 3.8), (17.4, 4.4), (14, 4.0)], brass, sides=88)
         R = seeded(4)
-        for i in range(26):
-            a = TAU * i / 26 + R.uniform(-0.1, 0.1)
-            ball(R.uniform(1.6, 3.0), [white, blue, mat('#BFD8D2', rough=0.4, coat=0.5)][i % 3],
-                 at=(26 * math.cos(a), 26 * math.sin(a), -18.8), scale=(1.1, 1, 0.75), detail=3)
-        # the pot
-        lathe([(27.4, -19.6), (30.6, -18.6), (32, -20.4), (32, -26.4), (30.4, -28.4), (28.4, -29), (27, -33), (24.4, -42),
-               (22.4, -49), (20.8, -51), (8, -51.4)], white, sides=80)
-        torus(31.7, 1.0, goldm, at=(0, 0, -27.4))
-        torus(29.6, 0.8, goldm, at=(0, 0, -18.4))
-        # a hand-painted zigzag and dots round the glaze
-        pts, m_ = [], 32
-        for i in range(m_):
-            a = TAU * i / m_
-            hi = i % 2
-            rr, h = (26.95, -35.4) if hi else (25.4, -41.0)
-            pts.append((rr * math.cos(a), rr * math.sin(a), h))
-        tube(pts, 0.95, blue, closed=True, smooth=False)
-        for i in range(16):
-            a = TAU * (i * 2) / m_
-            ball(1.25, mat('#FF5CA0', rough=0.15, coat=1.0, emit='#FF3C88', strength=0.2),
-                 at=(26.9 * math.cos(a), 26.9 * math.sin(a), -35.2), scale=(1, 1, 1), detail=3)
-        torus(23.3, 0.9, blue, at=(0, 0, -46.4))
-        # the green cups the flowers sit in
-        for at_, d, r in FLOWER_CUPS:
-            o = ball(r, mat('#5CC83C', rough=0.25, coat=0.8, emit='#3AA020', strength=0.1), at=at_, scale=(1, 1, 0.7), detail=4)
-
-
-FLOWER_CUPS = [((-2, -9, 43.5), 0, 6.0), ((43.5, -4, 32.4), 0, 3.6), ((17, -21, 27), 0, 3.2)]
-
-
-def flower(rings_, center=True):
-    """Petals in tiers, facing the viewer and a little up. rings_: (count, length, width, lift, radius, colours, turn)."""
-    skin = vcol(rough=0.24, coat=0.8, emit=0.3)
-    for count, ln, w, lift, r0, cols, turn in rings_:
-        for i in range(count):
-            a = TAU * (i + turn) / count
-            d = Vector((math.cos(a), 0, math.sin(a)))
-            loft([tuple(d * r0 + Vector((0, 0, 0))), tuple(d * (r0 + ln * 0.45) + Vector((0, -lift * 0.5, 0))),
-                  tuple(d * (r0 + ln * 0.82) + Vector((0, -lift * 0.95, 0))), tuple(d * (r0 + ln) + Vector((0, -lift * 0.9, 0)))],
-                 [w * 0.4, w * 0.92, w * 0.8, 0.4], [0.9, 1.0, 0.8, 0.25], skin, n=24, sides=16, colors=cols)
-
-
-PINKS = ['#FFE27A', '#FF6CB4', '#FF2E92', '#FF8AC6']
-PINKS2 = ['#FFE88A', '#FF9ACC', '#FF5AAA', '#FFC0E0']
+        for i in range(22):
+            a = TAU * i / 22 + R.uniform(-0.1, 0.1)
+            ball(R.uniform(1.7, 2.8), [blue, glaze, pale][i % 3], at=(17.4 * math.cos(a), 17.4 * math.sin(a), 4.6), scale=(1.1, 1, 0.75), detail=3)
+        # the plant: a stout stem and two raised arms
+        ribbed([(0, 0, 0), (0, 0, 10), (0, 0, 22), (0, 0, 34), (0, 0, 44), (0, 0, 48), (0, 0, 49.6)], [15, 18.2, 19, 18, 13, 6, 0.8], 10, spine,
+               step=7.4)
+        ribbed([(-12, -1, 13), (-22, -2, 12.4), (-32, -2.4, 16), (-34, -2.4, 24), (-34, -2.4, 30), (-34, -2.4, 34), (-34, -2.4, 35.6)],
+               [6.4, 7.2, 8.2, 8.8, 7.8, 4.6, 0.6], 8, spine, n=70, step=6.6, seed=5, keep=lambda q: q.x < -20, size=0.85)
+        ribbed([(12, -1, 18), (23, -2, 17.4), (33, -2.4, 21), (35.4, -2.4, 31), (35.4, -2.4, 39), (35.4, -2.4, 43), (35.4, -2.4, 44.6)],
+               [6.4, 7.2, 8.2, 8.8, 7.8, 4.6, 0.6], 8, spine, n=70, step=6.6, seed=7, keep=lambda q: q.x > 20, size=0.85)
+        lathe([(12.4, -28), (12.4, -33), (10, -35), (9.4, -38), (9.4, -42)], brass, sides=56)
 
 
 def cactusbloom_outer():
-    flower([(9, 19, 7.0, 3.0, 2, ['#D81070', '#F0208A', '#FF4AA4', '#FF94CC'], 0.0),
-            (9, 16.5, 6.4, 6.5, 2, ['#E01878', '#FF3A98', '#FF66B4', '#FFA8D6'], 0.5)])
+    tones, mount = _quartz(), gold(0.16, '#FFCB4A')
+    for i in range(8):
+        gem_petal(TAU * i / 8 + PI / 8, 6, 23.2, 6.6, 1.0, 2.6, tones, mount)
+    for i in range(8):
+        gem_petal(TAU * i / 8, 5, 19.2, 5.8, 4.4, 7.6, tones, mount)
 
 
 def cactusbloom_inner():
-    flower([(8, 11.5, 5.2, 8.5, 1.5, ['#FF4AA0', '#FF7ABC', '#FFA4D2', '#FFD6EA'], 0.25)])
-    pollen = mat('#FFD81E', rough=0.4, coat=0.4, emit='#FFC000', strength=0.45)
-    ball(3.6, mat('#B8E84A', rough=0.3, coat=0.7, emit='#8AC820', strength=0.2), at=(0, -7, 0), detail=4)
-    for i in range(14):
-        a = TAU * i / 14
-        r = 5.4 if i % 2 else 3.9
-        tube([(1.6 * math.cos(a), -6, 1.6 * math.sin(a)), (r * math.cos(a), -12, r * math.sin(a))], 0.4, pollen)
-        ball(1.05, pollen, at=(r * math.cos(a), -12.4, r * math.sin(a)), detail=3)
+    tones, mount = _quartz(), gold(0.16, '#FFCB4A')
+    light = [tones[1], mat('#FF94AC', metal=0.2, rough=0.08, coat=1.0, emit='#FF94AC', strength=0.3), mat('#FFD3DC', metal=0.1, rough=0.08, coat=1.0, emit='#FFC8D2', strength=0.35)]
+    for i in range(7):
+        gem_petal(TAU * i / 7 + PI / 2, 3, 14.2, 4.8, 8.6, 13.4, light, mount, rise=2.0)
+    ball(5.0, mount, at=(0, -12, 0), scale=(1, 0.7, 1), detail=4)
+    for r, n_, b in ((4.7, 10, 1.15), (2.2, 5, 1.1)):
+        for i in range(n_):
+            a = TAU * i / n_
+            ball(b, mount, at=(r * math.cos(a), -15.2 - (1.2 if r < 3 else 0), r * math.sin(a)), detail=3)
 
 
 def cactusbloom_petal():
-    skin = vcol(rough=0.24, coat=0.8, emit=0.3)
-    loft([(0, 0, -10), (1.5, 0, -3), (1.0, 0, 5), (-1, 0, 10)], [2.0, 6.0, 5.4, 0.4], [0.8, 1.2, 1.0, 0.3], skin, n=26, sides=18,
-         colors=['#FFD0E4', '#FF6CB4', '#FF3A98', '#FF9ACC'])
+    gem_petal(PI / 2, -11, 10.4, 7.4, 0, 0, _quartz(), gold(0.16, '#FFCB4A'), rise=3.2)
 
 
 def cactusbloom_haft():
-    """Thick white rope, knotted where the hand stops it slipping, with a frayed pink-dipped end."""
-    white, blue, goldm, spine, earth = _desert()
-    cord = noisy(mat('#F4F0E0', rough=0.7, coat=0.1), [(0.32, '#E2DCC0'), (0.5, '#FFFAEA'), (0.7, '#FFFFFF')], scale=9, bump=0.4)
-    pinkc = noisy(mat('#FF4FA0', rough=0.65, coat=0.1), [(0.35, '#D82878'), (0.6, '#FF6CB4')], scale=9, bump=0.5)
-    green = noisy(mat('#169A4A', rough=0.6, coat=0.2), [(0.35, '#0A6C34'), (0.6, '#2CC060')], scale=9, bump=0.5)
-    rope([(0, 0, z(-62)), (0.8, 0, z(-40)), (-0.8, 0, z(-20)), (0, 0, z(3))], cord, coil=4.3, strand=4.2, pitch=26, n=90)
-    # whipping in green and pink
-    for y0, m_ in ((-32, green), (-10, pinkc)):
-        for i in range(5):
-            torus(8.9, 1.35, m_, at=(0, 0, z(y0 + i * 2.3)))
-    # the knot: three fat turns crossing one another
-    c = z(9.5)
-    for rot in ((90, 18, 0), (90, -52, 0), (24, 0, 0)):
-        torus(7.2, 4.5, cord, at=(0, 0, c), rot=rot, scale=(1.06, 1.06, 1.1))
-    for dy, rr in ((-1.4, 8.4), (1.4, 8.4)):
-        torus(rr, 1.0, pinkc, at=(0, 0, c + 9.4 + dy))
-    # frayed end
-    R = seeded(9)
-    for i in range(26):
-        a = TAU * i / 26
-        k = R.uniform(0.3, 1.0)
-        x, y = 5.4 * k * math.cos(a), 5.4 * k * math.sin(a)
-        ln = R.uniform(12, 17)
-        tube([(x * 0.7, y * 0.7, c - 6), (x * 1.3, y * 1.3, c - 6 - ln * 0.5), (x * 1.7 + R.uniform(-1.5, 1.5), y * 1.7, c - 6 - ln)],
-             1.15, pinkc if i % 3 else cord, radii=[1, 1, 0.5])
+    """Turned walnut in terracotta leather and brass; a little malachite cactus for a pommel."""
+    brass, pale, glaze, blue, spine = _desert()
+    walnut = L.wood('#4A2210', '#8E4E26', axis='z')
+
+    def pommel():
+        lathe([(7.4, z(4)), (9.8, z(6)), (9.8, z(8.6)), (7.8, z(10.4)), (6.4, z(12))], brass)
+        ribbed([(0, 0, z(10)), (0, 0, z(14)), (0, 0, z(19)), (0, 0, z(23.4)), (0, 0, z(25.4))], [6, 8.6, 9, 5.6, 0.6], 8, spine, n=40, step=6.5, seed=2, size=0.75)
+        lathe([(4.4, z(23.6)), (4.6, z(25)), (2.6, z(27.4)), (0.4, z(29))], brass, sides=40)
+
+    haft(walnut, leather('#C05A2C'), pale, brass, pommel, top=-60)
+    torus(6.0, 1.5, blue, at=(0, 0, z(-42)))
+    for y in (-39, -45):
+        torus(5.8, 0.8, brass, at=(0, 0, z(y)))
 
 
 # ====================================================================== COMMON: acorncap
 def _oak():
-    nut = noisy(mat('#7ED321', rough=0.12, coat=1.0, emit='#58B010', strength=0.1),
-                [(0.3, '#5CB81A'), (0.52, '#80D828'), (0.76, '#B4EC4C')], scale=0.8, stretch=(0.3, 2.2, 2.2), detail=2, distort=0.2)
-    cap = noisy(mat('#EADFB4', rough=0.5, coat=0.25), [(0.36, '#C8B87C'), (0.6, '#FBF3CE')], scale=4, bump=0.3)
-    cap_d = noisy(mat('#A8A060', rough=0.6), [(0.4, '#7E8040'), (0.6, '#B8B070')], scale=5, bump=0.3)
-    bark = noisy(mat('#9AA08A', rough=0.75, coat=0.1), [(0.34, '#5C6652'), (0.5, '#96A088'), (0.64, '#CCD2BC')], scale=1.6,
-                 stretch=(4.5, 4.5, 0.5), detail=5, distort=0.8, bump=0.9)
-    moss = noisy(mat('#4E9A2C', rough=0.9), [(0.4, '#2E6A1C'), (0.6, '#94D048')], scale=12, bump=0.8)
-    return nut, cap, cap_d, bark, moss
+    """An oiled nut, a carved cap, honest brass and bark."""
+    nut = L.worked('#86641E', '#CDA544', '#F4D67E', edge='#E8C078', rough=0.26, coat=0.75, grain='z', scale=0.9, strength=0.12, wear=0.3, dirt=0.6)
+    # olive where it left the cup, chestnut towards the strike
+    n, l, p = nut.node_tree.nodes, nut.node_tree.links, nut.node_tree.nodes['Principled BSDF']
+    split = n.new('ShaderNodeSeparateXYZ')
+    l.new(n.new('ShaderNodeTexCoord').outputs['Object'], split.inputs[0])
+    span = n.new('ShaderNodeMapRange')
+    span.inputs['From Min'].default_value, span.inputs['From Max'].default_value = -4 * U, 42 * U
+    l.new(split.outputs['Z'], span.inputs['Value'])
+    tint = L._ramp(n, l, span.outputs['Result'], (0.0, '#AFD658'), (1.0, '#EE9450'), (0.52, '#F2DC74'))
+    l.new(L._mix(n, l, p.inputs['Base Color'].links[0].from_socket, tint, 1.0, 'MULTIPLY'), p.inputs['Base Color'])
+    cap = L.worked('#8E5A2C', '#DCA55E', '#F6D094', edge='#FFE2AE', rough=0.5, coat=0.25, grain='x', scale=1.6, strength=0.3, wear=0.9, dirt=0.9, reach=4)
+    cap_d = mat('#3A1C0E', rough=0.8)
+    bark = L.worked('#5E3C20', '#A67446', '#D4A874', edge='#E6C492', rough=0.7, coat=0.1, grain='z', scale=1.1, strength=0.8, wear=0.8, dirt=0.9)
+    brass = L.worked('#8A5210', '#D89A2C', '#FFD066', edge='#FFF0B4', metal=1.0, rough=0.24, coat=0.3, relief='fine', strength=0.06, wear=0.8, dirt=0.8)
+    return nut, cap, cap_d, bark, brass
 
 
 def acorncap_head():
-    nut, cap, cap_d, bark, moss = _oak()
-    with head(rot=(10, -7, 20)):
-        # the nut, lying on its side with its point to the strike
-        prof = [(0.6, 53), (2.0, 52), (3.4, 48.6), (7.5, 46.4), (14.5, 42), (21.5, 34), (26.6, 22), (28.6, 8), (28.2, -6), (26, -14)]
-        pts = spline([(r, 0, h) for r, h in prof], 90)
-        o = lathe([(max(0.3, q.x), q.z) for q in pts], nut, sides=80)
-        o.rotation_euler = (0, math.radians(-90), 0)
-        # the cap: rows of overlapping scales on a dome
-        X0, X1, R = 1.0, 31.0, 35.0
+    nut, cap, cap_d, bark, brass = _oak()
+    with head(rot=(10, -7, 17), at=(4.9, 0, 1.2)):
+        # the nut, lying on its side and shod with brass where it strikes
+        turn = (0, -90, 0)
+        L.smooth_lathe([(25, -10), (28.8, 0), (30.4, 11), (30, 21), (27.8, 27.6), (23.8, 34), (18.8, 39.4), (14.4, 43.4), (11.6, 46.4), (10.4, 49)], nut, rot=turn, sides=96)
+        # one short ferrule on the point, its face domed so it reads as solid metal, not as an open neck
+        L.smooth_lathe([(11, 42.6), (15.2, 42.8), (15.7, 43.8), (15.2, 44.9), (14.2, 45.6), (13.5, 48.8), (12.6, 51.4), (11, 53.2), (8.2, 54.7), (4.4, 55.2), (0.1, 55.4)], brass, rot=turn)
+        # the cap: rows of deep carved scales, laid like shingles from the stalk down
+        X0, X1, R = -7.0, 32.0, 33.1
 
         def cap_at(k, a, lift=0.0):
             """k = 0 at the brim, 1 at the stem."""
@@ -1020,12 +1050,12 @@ def acorncap_head():
             r = R * math.cos(t) ** 0.82 + lift * math.cos(t)
             return Vector((X0 + (X1 - X0) * math.sin(t) + lift * math.sin(t), r * math.cos(a), r * math.sin(a)))
 
-        surface(26, 72, lambda u, v: (tuple(cap_at(u, v * TAU, -1.2)), None), cap_d)
-        rows = 7
+        surface(26, 72, lambda u, v: (tuple(cap_at(u, v * TAU, -1.4)), None), cap_d)
+        rows = 6
         for j in range(rows):
-            k = 0.03 + 0.82 * j / (rows - 1)
+            k = 0.08 + 0.78 * j / (rows - 1)
             ring_r = R * math.cos(k * PI / 2 * 0.97) ** 0.82
-            count = max(9, int(TAU * ring_r / 10.6))
+            count = max(8, int(TAU * ring_r / 14.5))
             for i in range(count):
                 a = TAU * (i + 0.5 * (j % 2)) / count
                 p = cap_at(k, a)
@@ -1036,85 +1066,94 @@ def acorncap_head():
                 n = along.cross(around).normalized()
                 if n.dot(p - Vector((X0, 0, 0))) < 0:
                     n = -n
-                w = TAU * ring_r / count
-                o = ball(1, cap, at=(0, 0, 0), scale=(4.9, w * 0.56, 2.7), detail=4)
-                lean = (along - n * 0.24).normalized()
+                w = TAU * ring_r / count * 0.53
+                ln = 9.4 - 0.4 * j
+                # a shield with its point to the brim, tipped up so every row throws a shadow
+                shape = [(ln, w * 0.7), (0, w), (-ln * 0.55, w * 0.72), (-ln, 0), (-ln * 0.55, -w * 0.72), (0, -w), (ln, -w * 0.7)]
+                o = plate(shape, 3.4, cap, bevel=1.25, taper=0.78)
+                lean = (along - n * 0.34).normalized()
                 up = lean.cross(around).normalized()
                 if up.dot(n) < 0:
                     up = -up
-                oriented(o, p + n * 0.5, lean, up.cross(lean), up)
-        # thick rolled brim over the nut
-        torus(33.2, 3.0, cap, at=(X0 - 1.6, 0, 0), rot=(0, 90, 0))
-        torus(29.4, 1.6, cap_d, at=(X0 - 3.6, 0, 0), rot=(0, 90, 0))
+                oriented(o, p + n * 1.4, lean, -up, lean.cross(-up))
+        # a brass band holds cap and nut together
+        band = [(27, 9), (32.4, 9.4), (33.4, 11.2), (32, 12.8), (32, 16), (33.4, 17.6), (32.2, 19.4), (27, 20)]
+        L.smooth_lathe([(r, h - 3.6) for r, h in band], brass, rot=turn, sides=96)
+        for i in range(16):
+            p = L.around(32.2, -10.8, 360 * i / 16)
+            ball(1.5, brass, at=p, detail=3)
         # the stalk it hung by
-        loft([(29, 0, 0), (38, 0, 1.5), (45, 0, 6), (50, 0, 13)], [6.6, 4.8, 4.2, 5.2], [6.6, 4.8, 4.2, 5.2], bark, n=30, sides=22)
-        ball(5.0, mat('#E6DCB0', rough=0.6), at=(50.6, 0, 14.2), scale=(1, 1, 0.45), rot=(0, 24, 0), detail=4)
-        # moss where the twig goes in
-        for i in range(12):
-            a = TAU * i / 12
-            ball(4.4, moss, at=(2 + 9.5 * math.cos(a), 9.5 * math.sin(a), -31.5 + 1.2 * math.sin(a * 3)), scale=(1, 1, 0.8), detail=3)
+        loft([(27, 0, 0), (35, 0, 1.5), (41, 0, 6), (43.8, 0, 12.6)], [6.6, 4.8, 4.2, 5.2], [6.6, 4.8, 4.2, 5.2], bark, n=30, sides=22)
+        ball(5.0, mat('#E0B884', rough=0.6), at=(44.4, 0, 13.8), scale=(1, 1, 0.45), rot=(0, 24, 0), detail=4)
+        socket(brass, brass, 10.4, -27, -35.5)
 
 
 LEAF_ROOT = (13.5, -26.5)  # design point the leaf hangs from
 
 
 def acorncap_haft():
-    nut, cap, cap_d, bark, moss = _oak()
-    path = [(3, 0, z(-60)), (0, 0, z(-46)), (2.4, 0, z(-32)), (-1.4, 0, z(-17)), (1.2, 0, z(-3)), (-0.6, 0, z(9)), (0.5, 0, z(20))]
-    radii = [7.8, 7.4, 8.2, 7.2, 7.0, 7.6, 8.8]
+    nut, cap, cap_d, bark, brass = _oak()
+    path = [(3, 0, z(-60)), (0, 0, z(-46)), (1.6, 0, z(-32)), (-1.0, 0, z(-17)), (0.8, 0, z(-3)), (-0.4, 0, z(8)), (0.4, 0, z(15)), (0.4, 0, z(20.4))]
+    radii = [7.4, 7.0, 7.6, 6.8, 6.8, 7.2, 7.4, 7.4]
 
-    def lumpy(u, a):
-        return (1 + 0.05 * math.sin(a * 5 + u * 9) + 0.07 * math.sin(u * 31 + a),) * 2
+    def furrowed(u, a):
+        return (1 + 0.07 * abs(math.sin(a * 4.5 + u * 5 + math.sin(u * 23))) + 0.05 * math.sin(u * 31 + a),) * 2
 
-    loft(path, radii, radii, bark, n=90, sides=30, cross=lumpy)
-    # the sawn end, a knot, and the side shoot that carries the leaf
-    cyl(7.6, 1.4, mat('#EADFB0', rough=0.6), at=(0.5, 0, z(20.8)), bevel=0.5)
-    for r in (5.0, 2.6):
-        torus(r, 0.4, cap_d, at=(0.5, -0.2, z(21.5)))
+    loft(path, radii, radii, bark, n=140, sides=54, cross=furrowed)
+    # sawn off square: pale end grain, seated in the bark with a small chamfer
+    cyl(8.5, 2.8, mat('#E0B884', rough=0.6), at=(0.4, 0, z(20.2)), bevel=1.0)
+    # a leather grip, lapped and tied off
+    hide = L.worked('#4A260C', '#8E5218', '#B87A30', edge='#E0AC64', rough=0.62, coat=0.05, relief='pebble', strength=0.25, wear=0.7, dirt=0.8, reach=3)
+    o = L.binding(z(8), z(-20), 8.6, 8.2, 6.2, hide, lap=1.2)
+    cord = mat('#F0D8A8', rough=0.7)
+    for y in (8.4, -20.4):
+        for d in (-0.9, 0.9):
+            torus(8.7, 1.0, cord, at=(0, 0, z(y) + d), rot=(0, 3, 0))
+    for i in range(6):
+        h = z(5.4 - i * 4.4)
+        tube([(-2.4, -9.6, h + 1.3), (0, -10.3, h), (2.4, -9.6, h - 1.0)], 0.75, cord)
+    # the side shoot that carries the leaf, and a broken stub on the other side
     loft([(3, -1, z(-22)), (9, -3, z(-26)), (LEAF_ROOT[0], -4, z(LEAF_ROOT[1] - 2))], [4.6, 3.0, 2.0], [4.6, 3.0, 2.0], bark, n=20,
          sides=16)
-    torus(3.2, 1.3, bark, at=(-4.6, -5.0, z(-8)), rot=(90, 0, -40))
-    ball(2.0, cap_d, at=(-4.8, -5.4, z(-8)), detail=3)
-    # a broken stub lower down on the other side
-    loft([(-3, 0, z(-36)), (-9, -1, z(-40)), (-12, -1, z(-43))], [3.8, 2.6, 2.4], [3.8, 2.6, 2.4], bark, n=14, sides=14)
-    for x, y, h, r in ((4, -5.5, 6, 3.0), (6.4, -3.6, 3, 2.4), (1.6, -6.6, 9, 2.2), (5.5, -4, 10, 2.0)):
-        ball(r, moss, at=(x, y, z(h)), scale=(1, 0.6, 1), detail=3)
+    loft([(-3, 0, z(-32)), (-8.6, -1, z(-37)), (-11.0, -1, z(-40))], [3.8, 2.8, 2.6], [3.8, 2.8, 2.6], bark, n=14, sides=14)
+    ball(2.6, mat('#E0B884', rough=0.6), at=(-11.5, -1.2, z(-40.8)), scale=(0.6, 1, 1), rot=(0, 40, 0), detail=3)
 
 
 def acorncap_leaf():
     """An oak leaf with rounded lobes, hanging out to the right from the shoot."""
-    green = vcol(rough=0.22, coat=0.8, emit=0.12)
-    vein = mat('#D8F59A', rough=0.4, coat=0.5, emit='#B8E870', strength=0.2)
+    green = vcol(rough=0.34, coat=0.45, emit=0.05)
+    vein = mat('#DCD88A', rough=0.45, coat=0.3)
     before = scene_objects()
-    n, sides = 90, 26
-    L_ = 44.0
+    n, sides = 110, 30
+    L_ = 42.0
 
     def half(u):
-        """Half-width along the leaf: three rounded lobes and a tip."""
-        base = 10.5 * math.sin(PI * min(1, u * 0.94 + 0.05)) ** 0.7
-        return base * (0.74 + 0.36 * abs(math.sin(PI * (u * 3.5 + 0.12))) ** 0.8) + 0.3
+        """Half-width along the leaf: four rounded lobes, widest past the middle."""
+        base = 10.6 * math.sin(PI * min(1, u * 0.88 + 0.06)) ** 0.75
+        return base * (0.56 + 0.5 * abs(math.sin(PI * (u * 3.9 + 0.1))) ** 0.75) + 0.3
 
-    top = ramp(['#1E8A2A', '#36B834', '#7ADC40', '#B4F05A'], 50)
+    top = ramp(['#3F6E1C', '#5F9428', '#8DB83A', '#C6C450', '#D89A3C'], 50)
 
     def fn(u, v):
         w = v * 2 - 1
         hw = half(u) * (1 if u < 0.985 else 0.5)
         x, h = u * L_, w * hw
         droop = -10 * u * u
-        fold = 2.6 * abs(w) - 1.2 * math.cos(w * PI * 2.2) * 0.3
-        c = top[int(min(49, max(0, (0.25 + 0.55 * abs(w) + 0.25 * noise.noise(Vector((x * 0.12, h * 0.12, 0)))) * 49)))]
+        # each half is raised between the side veins
+        fold = 2.6 * abs(w) + 0.9 * math.sin(PI * abs(w)) * abs(math.sin(PI * (u * 3.9 + 0.1)))
+        c = top[int(min(49, max(0, (0.12 + 0.62 * abs(w) ** 1.5 + 0.12 * u + 0.25 * noise.noise(Vector((x * 0.12, h * 0.12, 0)))) * 49)))]
         return (x, -fold, h + droop), c
 
     leaf = surface(n, sides, fn, green, wrap=False, caps=False)
     so = leaf.modifiers.new('thick', 'SOLIDIFY')
     so.thickness = 1.5 * U
-    tube([(u * L_, -1.0, -10 * u * u) for u in (0, 0.2, 0.4, 0.6, 0.8, 0.94)], 0.95, vein, radii=[1.5, 1.2, 1, 0.8, 0.6, 0.3])
-    for u in (0.2, 0.42, 0.64):
+    tube([(u * L_, -1.0, -10 * u * u) for u in (0, 0.2, 0.4, 0.6, 0.8, 0.94)], 1.15, vein, radii=[1.5, 1.2, 1, 0.8, 0.6, 0.3])
+    for u in (0.1, 0.34, 0.6):
         for s in (-1, 1):
-            hw = half(u + 0.1) * 0.74
-            tube([(u * L_, -1.0, -10 * u * u), ((u + 0.13) * L_, -2.4, -10 * (u + 0.13) ** 2 + s * hw)], 0.55, vein, radii=[1, 0.35])
+            hw = half(u + 0.12) * 0.72
+            tube([(u * L_, -1.0, -10 * u * u), ((u + 0.13) * L_, -3.2, -10 * (u + 0.13) ** 2 + s * hw)], 0.75, vein, radii=[1, 0.4])
     tube([(-6, 1, -0.6), (-2, 0, 0.4), (1, -0.8, 0)], 1.3, vein)
-    group(since(before), at=(LEAF_ROOT[0], -5, z(LEAF_ROOT[1])), rot=(0, 14, 0))
+    group(since(before), at=(LEAF_ROOT[0], -5, z(LEAF_ROOT[1])), rot=(0, 13, 0))
 
 
 # ====================================================================== COMMON: sandbucket
@@ -1251,9 +1290,9 @@ SKINS = {
     'bubblegum': dict(parts=['haft', 'head', 'balls', 'glass', 'gum1', 'gum2', 'gum3'], bloom=0.2,
                       still=[P('haft'), P('head'), P('balls'), P('glass')]),
     'cactusbloom': dict(parts=['haft', 'head', 'outer', 'inner', 'petal'], bloom=0.22,
-                        still=[P('haft'), P('head'), P('outer', at=(21, -103), k=0.5), P('inner', at=(21, -103), k=0.5),
-                               P('outer', at=(43, -112), k=0.62), P('inner', at=(43, -112), k=0.62),
-                               P('outer', at=(-4, -124), k=1.0), P('inner', at=(-4, -124), k=1.0)]),
+                        still=[P('haft'), P('head'), P('outer', at=(-26.5, -115.4), k=0.4), P('inner', at=(-26.5, -115.4), k=0.4),
+                               P('outer', at=(38.0, -124.3), k=0.5), P('inner', at=(38.0, -124.3), k=0.5),
+                               P('outer', at=(8.1, -130.3), k=0.8), P('inner', at=(8.1, -130.3), k=0.8)]),
     'acorncap': dict(parts=['haft', 'leaf', 'head'], still=[P('haft'), P('leaf'), P('head')]),
     'sandbucket': dict(parts=['body', 'shell'], still=[P('body')]),
 }
