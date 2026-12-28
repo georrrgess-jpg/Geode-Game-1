@@ -4,10 +4,11 @@
  * ring of stars that stays. Everything is a function of the split's age; pictures are painted once.
  */
 import type { Stage } from '../shared/layout';
+import { FLIGHT_TIME } from '../game/find';
 import { INK, RARITY_COLOR } from '../shared/theme';
 import type { GeodeDrawOptions } from '../shared/types';
 import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, starPath, TAU, type Ctx } from './fxMath';
-import { beatOf, TWIN_LATE, twinApart, twinSize, type FindPainter, type Reveal } from './fxReveal';
+import { beatOf, flown, TWIN_LATE, twinApart, twinSize, type FindPainter, type Reveal } from './fxReveal';
 import { glowSprite } from './fxSprites';
 import { BOX_TOP, BOX_W, BOX_X, shardSprite, SHARDS, shellName } from './geodeSprites';
 import { FLOOR } from './geodeShell';
@@ -296,18 +297,25 @@ function floating(ctx: Ctx, stage: Stage, r: Reveal, ms: number, base: number): 
 
 // ---------- a pair ----------
 
+/** From one leap of the spark to the next (s). */
+const SPARK_AGAIN = 0.35;
+
 /** The two crystals know each other: a spark leaps from tip to tip as the second one stands, and once more. */
 export const twinFind: FindPainter = {
   near({ ctx, stage, reveal: r, since, calm }) {
-    if (!r.twin || calm) return;
+    if (!r.twin || calm || flown(r, since + r.hold)) return;
     const { x, y, r: R } = stage.geode;
-    const u = since - beatOf(r).alone / 1000 - TWIN_LATE - 0.26;
-    const again = u - 0.62;
+    const first = beatOf(r).alone / 1000 + TWIN_LATE + 0.26;
+    const u = since - first;
+    // the second leap is a short one, and only where it can end before the crystals set off
+    const brief = 0.22;
+    const again = r.hold + first + SPARK_AGAIN + brief <= r.life - FLIGHT_TIME ? u - SPARK_AGAIN : -1;
+    const life = again >= 0 ? brief : 0.34;
     const t = again >= 0 ? again : u;
-    const life = 0.34;
     if (t < 0 || t > life) return;
     const far = twinApart(stage);
-    const high = y + R * 0.66 - twinSize(stage) * R * 0.86;
+    // from tip to tip, or over the stamps that hang there
+    const high = Math.min(y + R * 0.66 - twinSize(stage) * R * 0.86, r.isNew || r.newTwin || r.newRadiant || r.best ? y - R * 0.82 : Infinity);
     const k = clamp(t / 0.09, 0, 1);
     const power = (1 - (t / life) ** 3) * (again >= 0 ? 0.75 : 1);
     const tick = Math.floor(t * 30);
