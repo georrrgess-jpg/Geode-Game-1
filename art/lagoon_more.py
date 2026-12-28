@@ -14,80 +14,101 @@ def crystal_shapes(k):
     L, V = k.L, k.Vector
     Z = k.BASE_Z
 
-    def outline(cx, cz, w, h, n, turn, power):
-        """A tumbled outline: a soft polygon with worn corners."""
-        out = []
-        for i in range(n):
-            a = k.rad(turn) + i * TAU / n
-            ca, sa = math.cos(a), math.sin(a)
-            out.append((cx + math.copysign(abs(ca) ** power, ca) * w, cz + math.copysign(abs(sa) ** power, sa) * h))
-        return out
+    np = k.np
 
-    def rounded(points, cx, cz, turn, size, soft=0.24):
-        """A polygon with cut corners, turned and scaled."""
-        pts, n = [], len(points)
-        for i in range(n):
-            (ax, az), (bx, bz), (ox, oz) = points[i], points[(i + 1) % n], points[i - 1]
-            pts.append((ax + (ox - ax) * soft, az + (oz - az) * soft))
-            pts.append((ax + (bx - ax) * soft, az + (bz - az) * soft))
-        return [(cx + x, cz + z) for x, z in k.spun([(x * size, z * size) for x, z in pts], 0, 0, turn)]
-
-    def worn(gem, points, cx, cz, turn, size, depth, y, seed, tips=(), tilt=0.0):
-        """A shard the sea has rolled for years: soft corners, broad quiet planes, a frosted skin that is lightest at its rim."""
+    def shard(gem, points, cx, cz, turn, size, thick, y, seed, yaw=18, nod=6, bend=0.5, ring=None, bubbles=(), chips=(), tips=()):
+        """A piece of a broken bottle that the sea has worn: a thick bent plate with its broken corners still there.
+        Its rim is thin and bright, its middle thick and dark, and the light behind it comes through low down."""
         pts = [(x * size, z * size) for x, z in points]
-        for q0 in (0.2, 0.22, 0.25, 0.25):  # cutting corners again and again rounds them, but the sides stay
-            pts = [((1 - q) * a[0] + q * b[0], (1 - q) * a[1] + q * b[1]) for a, b in zip(pts, pts[1:] + pts[:1]) for q in (q0, 1 - q0)]
-        pts = k.spun(pts, 0, 0, turn)
-        n = len(pts)
-        # a flat table, a round shoulder, a thin rim
-        rows = [(1 - 0.3 * (1 - math.cos(t * math.pi / 24)), math.sin(t * math.pi / 24)) for t in range(13)] + [(0.45, 1.03), (0.2, 1.05)]
-        phase = seed * 1.7
+        for q in (0.09, 0.25, 0.25):  # the waves took the points off the corners, no more
+            pts = [((1 - f) * a[0] + f * b[0], (1 - f) * a[1] + f * b[1]) for a, b in zip(pts, pts[1:] + pts[:1]) for f in (q, 1 - q)]
+        pts = np.array(pts)
+        after = np.roll(pts, -1, 0)
+        lean = np.array([[math.cos(k.rad(turn)), -math.sin(k.rad(turn))], [math.sin(k.rad(turn)), math.cos(k.rad(turn))]])
+        soft = 0.2 * thick
 
-        def swell(x, z):  # the flats left from the bottle it once was
-            return 1 + 0.1 * math.sin(x * 2.6 / size + phase) * math.cos(z * 2.1 / size - phase)
+        def inside(p):  # how far a point is from the rim
+            d = np.full(len(p), 9.0)
+            for a, b in zip(pts, after):
+                e = b - a
+                q = np.clip(((p - a) @ e) / (e @ e + 1e-9), 0, 1)
+                d = np.minimum(d, np.hypot(*(p - a - q[:, None] * e).T))
+            return d
 
-        verts = []
-        for side_ in (-1, 1):
-            for q, up in rows:
-                verts += [(x * q, side_ * depth * up * swell(x * q, z * q), z * q) for x, z in pts]
-        half = len(rows) * n
-        verts += [(0, -depth * swell(0, 0), 0), (0, depth * swell(0, 0), 0)]
-        faces = []
-        for h in range(2):
-            for r in range(len(rows) - 1):
-                faces += [[h * half + r * n + i, h * half + r * n + (i + 1) % n, h * half + (r + 1) * n + (i + 1) % n, h * half + (r + 1) * n + i]
-                          for i in range(n)]
-            last = h * half + (len(rows) - 1) * n
-            faces += [[last + i, last + (i + 1) % n, 2 * half + h] for i in range(n)]
+        bm = k.bmesh.new()
+        bm.faces.new([bm.verts.new((x, 0, z)) for x, z in pts])
+        for _ in range(12):
+            k.bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+            long_ = [e for e in bm.edges if e.calc_length() > 0.026]
+            if not long_:
+                break
+            k.bmesh.ops.subdivide_edges(bm, edges=long_, cuts=1)
+        k.bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+        bm.verts.index_update()
+        flat = np.array([(v.co.x, v.co.z) for v in bm.verts])
+        tris = [[v.index for v in f.verts] for f in bm.faces]
+        rim = [[v.index for v in e.verts] for e in bm.edges if len(e.link_faces) == 1]
+        bm.free()
+        far = inside(flat)
+        rise = np.sqrt(1 - (1 - np.clip(far / soft, 0, 1)) ** 2) * soft
+        curve = bend * flat[:, 0] ** 2 / size  # the round of the bottle
+        half = thick / 2 - soft
+        n = len(flat)
+        verts = [(x, c_ - half - r, z) for (x, z), c_, r in zip(flat, curve, rise)] + [(x, c_ + half + r, z) for (x, z), c_, r in zip(flat, curve, rise)]
+        faces = tris + [[n + i for i in f] for f in tris] + [[a, b, n + b, n + a] for a, b in rim]
 
-        def frost(p, nrm, tone):
-            table = max(0.0, min(1.0, (-nrm.y - 0.6) / 0.38))
-            rim = max(0.0, 1 - max(0.0, -nrm.y) * 1.5) ** 1.5
-            grain = 0.016 * math.sin(p.x * 61 + math.sin(p.z * 43) * 2) * math.sin(p.z * 57 + math.sin(p.x * 39) * 2)
-            through = 0.53 + 0.08 * (p.x - p.z) / size + 0.07 * math.sin(p.x * 3.1 / size + p.z * 4.3 / size + phase)
-            return table * through + (1 - table) * (0.38 + 0.46 * (-0.62 * nrm.x + 0.78 * nrm.z)) + 0.34 * rim + grain
+        def frost(p, nrm):
+            q = p[:, [0, 2]]
+            x, z = (q / size).T
+            d = inside(q) / size
+            face = k.smooth(0.45, 0.9, -nrm[:, 1])
+            body = 0.42 + 0.15 * k.smooth(-0.1, 0.8, x - z * 0.7) + 0.3 * np.exp(-((x - 0.18) ** 2 + (z + 0.5) ** 2) / 0.2) + 0.025 * np.sin(z * 9 + 3 * x + seed) + 0.02 * np.sin(x * 47 + 3 * np.sin(z * 31)) * np.sin(z * 41 + 3 * np.sin(x * 29))
+            body += 0.42 * (1 - k.smooth(0.03, 0.13, d)) + 0.12 * (1 - k.smooth(0.1, 0.34, d))  # thinner towards the rim
+            body -= 0.1 * np.exp(-((d - 0.19) / 0.05) ** 2)
+            sheen = -0.86 * x + 0.5 * z  # one long soft window light down the bend
+            body += 0.2 * np.exp(-((sheen - 0.42) / 0.07) ** 2) * k.smooth(0.08, 0.2, d)
+            if ring is not None:  # the raised ring that once ran round the bottle
+                at = z - ring + 0.22 * x * x
+                body += 0.3 * np.exp(-((at - 0.03) / 0.022) ** 2) - 0.2 * np.exp(-((at + 0.035) / 0.026) ** 2)
+            for bx, bz, r in bubbles:
+                e = np.hypot(x - bx, (z - bz) * 0.8) / r
+                body += 0.36 * np.exp(-((e - 1) / 0.3) ** 2) - 0.12 * (e < 0.8)
+            for bx, bz, r in chips:  # a small shell-shaped break in the rim
+                e = np.hypot(x - bx, z - bz) / r
+                body = np.where(e < 1, 0.42 + 0.34 * k.smooth(0.2, 1, e) + 0.1 * np.sin(e * 16), body) + 0.3 * np.exp(-((e - 1) / 0.12) ** 2)
+            # the broken side: deep in the thick of it, bright where it turns up to the light
+            edge = 0.42 - 0.34 * nrm[:, 0] + 0.42 * nrm[:, 2]
+            tone = face * body + (1 - face) * edge
+            deepen = k.smooth(0.1, 0.35, d) * face
+            return tone - 0.2, deepen
 
-        def deep_glow(v):  # light gathers low on the side away from the lamp
-            return max(0.0, 1 - math.hypot(v.x - 0.24 * size, v.z + 0.34 * size) / size * 1.1)
-
-        obj = k.gem_obj(verts, faces, gem, loc=(cx, y, cz), rot=(k.rad(tilt), 0, 0), seed=seed, bev=0.0, paint=frost, core=deep_glow)
-        for i in tips:
-            x, z = pts[round(i * n) % n]
-            k.TIPS.append(V((cx + x * 0.9, y - depth * 0.5, cz + z * 0.9)))
+        turn_ = k.Matrix.Rotation(k.rad(nod), 3, 'X') @ k.Matrix.Rotation(k.rad(yaw), 3, 'Z') @ k.Matrix.Rotation(-k.rad(turn), 3, 'Y')
+        verts = [turn_ @ V(v) for v in verts]
+        back = np.array(turn_)
+        obj = k.gem_obj([v[:] for v in verts], faces, gem, loc=(cx, y, cz), seed=seed, bev=0.0, paint=lambda p, m_, t_: 0.5,
+                        fine=(0.06, lambda p, m_: frost(p @ back, m_ @ back)))
+        for x, z in tips:
+            k.TIPS.append(V((cx, y, cz)) + turn_ @ V((x * size, -thick / 2, z * size)))
         return obj
 
     def sea_glass(c, m, side, deep):
-        """Three wave-worn shards of frosted glass, bedded in the rock and leaning on each other."""
+        """Three thick shards of a broken bottle, frosted by the sea, with the light coming through them."""
         s = c['seed']
-        skin = dict(clear=0.0, gloss=0.55, rough=0.42, core=0.26)
-        aqua = k.Gem('aqua', c['color'], c['color2'], **skin)
-        teal = k.Gem('teal', '#2FA9B8', '#C4F6FF', **skin)
-        amber = k.Gem('warm', '#EFA544', '#FFE9B0', **skin)
-        k.seat(0.0, -0.08, Z + 0.024, 0.86, 0.52)
-        worn(teal, [(-0.5, -0.8), (0.5, -0.8), (0.62, 0.3), (0.34, 0.92), (-0.44, 0.7)], 0.5, 0.04, 20, 0.98, 0.17, 0.16, s + 1, tips=(0.55,))
-        worn(aqua, [(-0.74, -0.8), (0.7, -0.84), (0.72, 0.0), (0.12, 1.06), (-0.46, 0.98), (-0.62, 0.2)], -0.28, 0.2, -9, 1.06, 0.24, -0.02, s,
-             tips=(0.6, 0.86))
-        worn(amber, [(-0.68, -0.44), (0.66, -0.46), (0.44, 0.5), (-0.24, 0.56)], 0.46, -0.44, 6, 0.62, 0.16, -0.38, s + 2)
+        skin = dict(clear=0.0, gloss=0.35, rough=0.5, core=1.0)
+        # (rim and skin first, then what the glass is in its thick middle)
+        aqua = k.Gem('aqua', c['color'], c['color2'], stops=['#04484E', '#0E9A92', '#3CDCC2', '#98F8E0', '#E6FFF6', '#FFFFFF'],
+                     stops2=['#034458', '#089098', '#22CEC2', '#78F2DA', '#D8FFF2', '#FFFFFF'], **skin)
+        blue = k.Gem('blue', '#2F8FD8', '#C4ECFF', stops=['#0A2A66', '#1C62B4', '#3F9CE8', '#92D0FF', '#E4F6FF', '#FFFFFF'],
+                     stops2=['#0A2A6A', '#1A62B4', '#3494E6', '#80CAFF', '#DAF3FF', '#FFFFFF'], **skin)
+        amber = k.Gem('warm', '#EFA544', '#FFE9B0', stops=['#6A2604', '#B8560C', '#F0942A', '#FFCB6E', '#FFF2CC', '#FFFFFF'],
+                      stops2=['#5A1C02', '#A04408', '#E07C18', '#FFB44C', '#FFE8B4', '#FFFFFF'], **skin)
+        k.seat(0.0, -0.08, Z + 0.024, 0.9, 0.52)
+        shard(blue, [(-0.5, -0.9), (0.52, -0.9), (0.6, 0.2), (0.22, 0.86), (-0.42, 0.6)], 0.52, 0.02, 16, 1.0, 0.34, 0.3, s + 1, yaw=-20, nod=12,
+              bubbles=((0.16, 0.3, 0.034),), tips=((0.2, 0.78),))
+        shard(aqua, [(-0.6, -0.9), (-0.72, 0.1), (-0.52, 0.98), (-0.02, 1.24), (0.4, 0.52), (0.62, -0.1), (0.52, -0.9)], -0.4, 0.18, -5, 1.06, 0.42, 0.0, s,
+              yaw=-24, nod=13, ring=-0.36, bubbles=((0.1, 0.52, 0.042), (0.04, 0.68, 0.026), (0.19, 0.36, 0.024)), chips=((0.55, 0.2, 0.13),),
+              tips=((-0.04, 1.14), (-0.5, 0.86)))
+        shard(amber, [(-0.7, -0.5), (0.72, -0.5), (0.36, 0.42), (-0.22, 0.6)], 0.5, -0.46, 4, 0.6, 0.27, -0.5, s + 2, yaw=-18, nod=8)
 
     def shell(c, m, side, deep):
         """A fan shell: ribs opening from the hinge, banded across."""
