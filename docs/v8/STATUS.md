@@ -25,4 +25,4 @@ Watched at every joining: `geode.spec.ts`, `kit.ts`, `kit.css`, `styles.css`, `i
 | Time | Base | Types | Build | Unit | Browser | Open |
 |---|---|---|---|---|---|---|
 | 02:08 | `0c7f5e6` and claims only | clean | 336 files, 32 MB, page 3.3 MB | 821 of 822 | 64 of 66 | pacing: 18 shards at the first prestige, limit 17; layout gate: place chip under 44 px, streak line cut on the re-cut screen at 390x745, contrast of the goal count (all in the base) |
-| 02:21 | `02c6013` and all helpers | clean | 344 files, 33 MB, page 3.2 MB | 830 of 830 | running | base faults of 02:08 fixed by the leading chat |
+| 02:21 | `02c6013` and all helpers | clean | 344 files, 33 MB, page 3.2 MB | 830 of 830 | 65 of 66 | layout gate, re-cut screen at 390x745: contrast of the goal count 2.3 (base, `chrome.css` line 271) |
