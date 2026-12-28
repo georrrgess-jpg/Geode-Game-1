@@ -652,13 +652,16 @@ export function createFx(): Fx {
     },
     warm(colors, visual) {
       chores = colors.map((c) => () => void soft(c));
-      chores.push(() => {
+      const white = (tries: number): void => {
         if (!ctx) return;
+        // without its picture there is nothing to whiten yet: ask again next frame, for ten seconds at most
+        if (!sprite(`hammer/${visual}`) && tries < 600) return void chores.push(() => white(tries + 1));
         ctx.save();
         ctx.globalAlpha = 0;
         drawStageHammer(ctx, visual, { x: 0, y: 0, angle: 0, length: 40, squash: 1, electric: 0, alpha: 0, flash: 1 }, clock);
         ctx.restore();
-      });
+      };
+      chores.push(() => white(0));
     },
     star(at, size, color) {
       push({ kind: 'star', x: at.x, y: at.y, size, color, life: 0.11, angle: rnd(0, 1) });
