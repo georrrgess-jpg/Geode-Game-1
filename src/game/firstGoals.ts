@@ -4,6 +4,7 @@
  * Prestige. They pay nothing: the ordinary goals run on underneath.
  */
 import { getCrystal } from '../data/catalog';
+import { isReady } from '../buddy/eggs';
 import type { SaveState } from '../shared/types';
 import { TUTORIAL_DONE } from './balance';
 
@@ -73,6 +74,7 @@ function goalOf(s: Readonly<SaveState>, id: FirstGoalId, n: number): FirstGoal {
     case 'level': return { id, title: 'Reach level 3', have: s.artisanLevel, need: 3 };
     case 'pip': {
       const egg = s.buddies.eggs.find((e) => e.from === 'first');
+      if (egg && isReady(egg)) return { id, title: "Hatch Pip's egg", have: 0, need: 1 };
       return egg
         ? { id, title: "Warm Pip's egg", have: egg.rocks, need: egg.need + 1 }
         : { id, title: "Claim Pip's egg", have: yes(s.buddies.lead !== null), need: 1 };

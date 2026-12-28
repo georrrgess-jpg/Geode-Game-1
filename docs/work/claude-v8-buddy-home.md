@@ -24,3 +24,11 @@
   the Prism Fox's tails and eyes, the Delver's eyes and lamp, Atlas's hut, trees and clouds. They are read where they stand now.
 - Softer changes from egg to buddy (Sprite, Automaton, Barnaby, Gearwing, Button); nothing cut off any more
   (Golem's fist, Sprite's wings, Button's needle).
+
+## Round 2, L6 and K4 (28 December, 06:35 UTC)
+- L6: buddies not found yet are carved walnut on walnut tiles (one filter on the same picture, light edge at the upper left),
+  with a pool of the rarity's colour behind; Legendary and Celestial tiles glow. All in `buddies.css`.
+- K4: each of the 17 scenes sends `buddyCall` exactly once, on the greeting (films at both sizes). So the timed call in
+  `sound.ts` can go. A hatching skipped before that moment has no call.
+- The strip to the next place: its new, longer words ran into the hammer about half way. The amount now has its seat first,
+  and the name shows where there is room for both (`bench.css`).

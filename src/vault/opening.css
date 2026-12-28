@@ -253,7 +253,7 @@
 }
 .vo-slot-tag.is-new { background: #2b1408; border-color: #ffc53f; color: #ffe9b0; }
 .vo-slot-tag.is-new i { width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fffbe0, #ffc53f 55%, #c47a10); }
-.vo-up { position: absolute; right: -4px; top: -5px; display: flex; align-items: center; gap: 1px; padding: 0 6px 0 2px; border: 2px solid var(--ink); border-radius: 11px; background: linear-gradient(180deg, #fff3a8, #ffb01f); color: var(--ink); font: 400 13px/18px var(--display); }
+.vo-up { position: absolute; right: 1px; top: 3px; display: flex; align-items: center; gap: 1px; padding: 0 6px 0 2px; border: 2px solid var(--ink); border-radius: 11px; background: linear-gradient(180deg, #fff3a8, #ffb01f); color: var(--ink); font: 400 13px/18px var(--display); }
 .vo-up .st { width: 15px; height: 15px; }
 .vo-ten-title { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; max-width: calc(100% - 160px); }
 .vo .vo-ten-title { font-size: clamp(18px, 5.6cqw, 24px); }

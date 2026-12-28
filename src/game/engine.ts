@@ -86,6 +86,8 @@ const GOAL_REST = 6;
 const DIAL_ARM = 0.18;
 /** A tap may dismiss the dial result after this long. */
 const RESULT_SKIP_AFTER = 0.35;
+/** Away for longer than this, a crystal in hand is sold and a Gold Fever paid. */
+const AWAY_MS = 5 * 60_000;
 const EPSILON = 1e-9;
 /** Gems paid instead of a reward that cannot be given (an owned hammer pays its full gem price). */
 const SPARE_LEVEL_GEMS = 5;
@@ -136,6 +138,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let saveTimer = 0;
   const pauses = new Set<string>(); // paused while any reason is set
   let hidden = false; // the page is in the background
+  let hiddenAt = 0; // since when, by the wall clock
 
   // ----- strike state -----
   let mode: Mode = 'ready';
@@ -423,17 +426,40 @@ export function createEngine(deps: EngineDeps): Engine {
     return out;
   }
 
+  /**
+   * The save as it would be if the crystal in hand were sold and a Gold Fever paid this moment: a tab that never comes
+   * back has lost nothing. The running game keeps both, and pays them itself once they are over.
+   */
+  function settled(): SaveState {
+    const rush = frenzy?.view();
+    const coins = held + (rush ? Math.floor(rush.total) : 0);
+    if (coins <= 0 && !rush?.count) return state;
+    const { records } = state;
+    const copy: SaveState = {
+      ...state,
+      coins: Math.min(MAX_AMOUNT, state.coins + coins),
+      lifetimeCoins: Math.min(MAX_AMOUNT, state.lifetimeCoins + coins),
+      gems: state.gems + (rush?.gems ?? 0),
+      records: {
+        ...records,
+        bestFever: Math.max(records.bestFever, Math.floor(rush?.total ?? 0)),
+        bestRecut: Math.max(records.bestRecut, cutsMade > 0 ? held : 0),
+      },
+      goals: state.goals.map((goal) => {
+        const def = goalDef(goal);
+        return def.type === 'coins' && goal.progress < def.target ? { ...goal, progress: Math.min(def.target, goal.progress + coins) } : goal;
+      }),
+    };
+    if (rush) addXp(copy, rush.count * B.FEVER_ROCK_XP);
+    return copy;
+  }
+
   function save(): void {
     saveTimer = 0;
     // A hidden page was already stamped when it left the screen.
     if (!hidden) state.lastSeen = now();
-    // Held coins are written as if sold, so a killed tab cannot lose them.
-    const owed = held + (frenzy ? Math.floor(frenzy.view().total) : 0);
-    const snapshot = owed > 0
-      ? { ...state, coins: state.coins + owed, lifetimeCoins: state.lifetimeCoins + owed }
-      : state;
     try {
-      storage.save(snapshot);
+      storage.save(settled());
     } catch (err) {
       console.warn('save failed', err);
     }
@@ -572,22 +598,30 @@ export function createEngine(deps: EngineDeps): Engine {
     return gems;
   }
 
-  function gainXp(xp: number): void {
-    state.artisanXp += xp;
-    while (state.artisanLevel < B.ARTISAN_MAX && state.artisanXp >= B.xpForLevel(state.artisanLevel)) {
-      state.artisanXp -= B.xpForLevel(state.artisanLevel);
-      const era = B.eraForLevel(state.artisanLevel);
-      state.artisanLevel++;
-      emit({ type: 'level-up', level: state.artisanLevel });
-      const nextEra = B.eraForLevel(state.artisanLevel);
-      if (nextEra !== era) emit({ type: 'era-up', era: nextEra });
+  /** Adds experience to a save, level by level. Returns the Mastery Stars it brought. */
+  function addXp(s: SaveState, xp: number, reached?: (level: number) => void): number {
+    s.artisanXp += xp;
+    while (s.artisanLevel < B.ARTISAN_MAX && s.artisanXp >= B.xpForLevel(s.artisanLevel)) {
+      s.artisanXp -= B.xpForLevel(s.artisanLevel);
+      s.artisanLevel++;
+      reached?.(s.artisanLevel);
     }
-    if (state.artisanLevel < B.ARTISAN_MAX) return;
+    if (s.artisanLevel < B.ARTISAN_MAX) return 0;
     const need = B.xpForLevel(B.ARTISAN_MAX);
-    const stars = Math.floor(state.artisanXp / need);
+    const stars = Math.floor(s.artisanXp / need);
+    if (stars <= 0) return 0;
+    s.artisanXp -= stars * need;
+    s.masteryStars = Math.min(MAX_AMOUNT, s.masteryStars + stars);
+    return stars;
+  }
+
+  function gainXp(xp: number): void {
+    const stars = addXp(state, xp, (level) => {
+      emit({ type: 'level-up', level });
+      const era = B.eraForLevel(level);
+      if (era !== B.eraForLevel(level - 1)) emit({ type: 'era-up', era });
+    });
     if (stars <= 0) return;
-    state.artisanXp -= stars * need;
-    state.masteryStars = Math.min(MAX_AMOUNT, state.masteryStars + stars);
     emit({ type: 'mastery-star', stars: state.masteryStars });
     payStars();
   }
@@ -1046,7 +1080,7 @@ export function createEngine(deps: EngineDeps): Engine {
   /** A patterned rock shows its green first: the needle waits at the end of the meter farthest from it. */
   function readyNeedle(): void {
     rules.spawn(geode, booted && !feverActive && !inTutorial());
-    geode.shine = rigRadiant || (!inTutorial() && radiantNow(getCrystal(geode.crystalId), geode.hidden ?? geode.rarity, 'JACKPOT'));
+    geode.shine = shines();
     patternAge = 0;
     if (!holdsNeedle()) return;
     refreshZones();
@@ -1141,12 +1175,34 @@ export function createEngine(deps: EngineDeps): Engine {
 
   const untouched = (): boolean => mode === 'ready' && geode.hitsDone === 0;
 
+  /** Whether a Perfect would open the waiting rock as a Radiant: its shell glints. */
+  const shines = (): boolean =>
+    rigRadiant || (!inTutorial() && radiantNow(getCrystal(geode.crystalId), geode.hidden ?? geode.rarity, 'JACKPOT'));
+
+  /** A rock between two blows, or under a falling hammer, comes along as it is: only what belongs to a place changes. */
+  function moveTouchedRock(): void {
+    const { tier } = getTier(state.selectedTier);
+    const crystalId = crystalFor(tier, geode.hidden ?? geode.rarity, rng());
+    geode = {
+      ...geode,
+      tier,
+      look: rollLook(geode.seed, tier),
+      stars: B.masteryStars(state.tierCracks[tier - 1] ?? 0),
+      crystalId,
+      twinCrystalId: geode.twinCrystalId ? twinFor(tier, getCrystal(geode.twinCrystalId).rarity, crystalId, rng()) : null,
+    };
+    geode.shine = shines();
+  }
+
   /**
    * Swap the untouched rock for one of the current tier. What shows on the shell (rarity, gold,
    * Mega) is kept, so switching places back and forth cannot fish for a better geode.
    */
   function moveToSelectedTier(): void {
-    if (!untouched()) return;
+    if (!untouched()) {
+      if (mode === 'ready' || mode === 'swing') moveTouchedRock();
+      return;
+    }
     const tier = getTier(state.selectedTier).tier;
     // A special rock stays special unless its trait is unknown at that place.
     const trait = geode.trait && tier >= B.TRAIT_PLACE[geode.trait] ? geode.trait : null;
@@ -1193,6 +1249,17 @@ export function createEngine(deps: EngineDeps): Engine {
       if (held > 0) sellHeldCoins();
       spawnNext();
     } else if (held > 0) sellHeldCoins();
+  }
+
+  /** Someone looks at the page again. A choice and a Gold Fever have waited, unless it took too long. */
+  function comeBack(): void {
+    if (hidden && now() - hiddenAt >= AWAY_MS) {
+      endFever();
+      releaseHeld();
+    }
+    hidden = false;
+    announceDaily();
+    save();
   }
 
   // ---------------------------------------------------------------- strikes
@@ -1929,6 +1996,7 @@ export function createEngine(deps: EngineDeps): Engine {
   // ---------------------------------------------------------------- actions
 
   function tap(): void {
+    if (hidden) comeBack(); // a finger on the rock: the page never said so
     if (pauses.size > 0) return;
     const pause = play - lastTapAt;
     lastTapAt = play;
@@ -1974,6 +2042,7 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   function tapAt(u: number, v: number): void {
+    if (hidden) comeBack();
     if (pauses.size > 0) return;
     if (!frenzy && spots.length === 0) return tap();
     lastTapAt = play;
@@ -2277,7 +2346,7 @@ export function createEngine(deps: EngineDeps): Engine {
         commit();
       }
       time += d;
-      if (pauses.size === 0 && d > 0) step(d);
+      if (pauses.size === 0 && !hidden && d > 0) step(d); // nothing runs out while nobody can see it
       commit();
     },
     view: () => view,
@@ -2551,17 +2620,12 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
 
     onHidden: () => op(() => {
-      if (frenzy) endFever(); // paid now: a closed tab must not lose it
       if (mode === 'swing') impact(); // the blow already thrown still counts
-      releaseHeld();
-      save();
+      save(); // with what is in hand as if it were paid: this may be the last we hear
+      if (!hidden) hiddenAt = now();
       hidden = true;
     }),
-    onVisible: () => op(() => {
-      hidden = false;
-      announceDaily();
-      save();
-    }),
+    onVisible: () => op(comeBack),
 
     resetSave: () => op(() => {
       startFrom(() => ({ ...storage.load(), born: bornNow() }));

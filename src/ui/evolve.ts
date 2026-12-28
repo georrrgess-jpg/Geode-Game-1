@@ -11,7 +11,7 @@ import { sprite } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
 import { clamp01, easeOut, easeOutBack } from './art';
 import type { Forge, ForgeOptions } from './forge';
-import { drawStand, drawStanding, STAND_LOW } from './hammerStand';
+import { drawStand, drawStanding, onItsWay, STAND_LOW, standOnItsWay } from './hammerStand';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -213,7 +213,7 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
       put(ctx, light(o.accent), cx, head, tall * 1.9 * born, tall * 1.9 * born, 0.42 + 0.4 * (1 - clamp01((u - STEAM) / 1.4)));
     } else put(ctx, light('#FF6A10'), cx, head, tall * (1.1 + heat * 0.7), tall * (1.1 + heat * 0.7), heat * 0.75);
     ctx.globalCompositeOperation = 'source-over';
-    drawStand(ctx, cx, notch, tall);
+    if (!standOnItsWay()) drawStand(ctx, cx, notch, tall);
 
     if (!out) {
       // ---- the old one: hotter with every blow, and pressed down by it
@@ -222,7 +222,7 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
       ctx.translate(cx, notch);
       ctx.scale(1 + squash, 1 - squash);
       ctx.translate(Math.sin(age * 61) * heat * 1.3, 0);
-      if (!drawStanding(ctx, o.from, 0, 0, tall)) drawHammerPreview(ctx, o.from, 0, -tall * 0.5, tall * 0.8, 0);
+      if (!drawStanding(ctx, o.from, 0, 0, tall) && !onItsWay(o.from)) drawHammerPreview(ctx, o.from, 0, -tall * 0.5, tall * 0.8, 0);
       // red heat first, then yellow heat
       const red = hot(o.from, '#FF5A1E', '#7A1E00');
       const yellow = hot(o.from, '#FFB43C', '#C06A10');
@@ -263,7 +263,7 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
       ctx.save();
       ctx.translate(cx, notch);
       ctx.scale(0.86 + 0.14 * k, 0.86 + 0.14 * k);
-      if (!drawStanding(ctx, o.visual, 0, 0, tall, swing)) drawHammerPreview(ctx, o.visual, 0, -tall * 0.5, tall * 0.8, 0);
+      if (!drawStanding(ctx, o.visual, 0, 0, tall, swing) && !onItsWay(o.visual)) drawHammerPreview(ctx, o.visual, 0, -tall * 0.5, tall * 0.8, 0);
       const white = flash(o.visual, '#FFF4DC');
       ctx.globalCompositeOperation = 'lighter';
       if (white) put(ctx, white, 0, tall * (0.5 - FOOT), tall, tall, 0.8 * (1 - clamp01((u - STEAM) / 0.3)));

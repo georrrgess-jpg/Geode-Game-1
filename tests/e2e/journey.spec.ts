@@ -269,3 +269,38 @@ test('an older save in a place it never saw the arrival of starts at the bench',
   await page.waitForTimeout(800);
   await expect(page.getByTestId('arrival')).toHaveCount(0);
 });
+
+for (const [width, height] of [[390, 745], [320, 568]] as const) {
+  test(`the Journey opens on the place whose Titan is awake, with Fight and Travel side by side, at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    // place 1 has woken its Titan; the bench stands at place 2, whose own still sleeps
+    await boot(page, { coins: 5, unlockedTier: 2, selectedTier: 2, totalCracks: 610, tierCracks: [600, 10, 0, 0, 0, 0, 0, 0, 0] });
+    await page.getByTestId('nav-map').click();
+    await expect(page.getByTestId('place-card')).toContainText(getTier(1).place);
+    await expect(page.getByTestId('map-node-1')).toContainText('Awake');
+    await expect(page.getByTestId('map-node-1')).toBeInViewport({ ratio: 0.9 });
+    await expect(page.getByTestId('map-node-2')).not.toContainText('Awake');
+    await expect(page.getByTestId('place-go')).toHaveText('Fight');
+    await page.waitForTimeout(500);
+    const [go, travel] = [(await page.getByTestId('place-go').boundingBox())!, (await page.getByTestId('place-travel').boundingBox())!];
+    for (const b of [go, travel]) {
+      expect(b.width).toBeGreaterThanOrEqual(44);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(Math.abs(go.y - travel.y)).toBeLessThan(2);
+    expect(go.x + go.width).toBeLessThanOrEqual(width);
+    for (const id of ['place-go', 'place-travel']) expect(await page.getByTestId(id).evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
+    // a fight that was looked at no longer calls: the Journey opens where the bench stands
+    await page.getByTestId('place-go').click();
+    await expect(page.getByTestId('titan-start')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('titan-start')).toBeHidden();
+    await page.getByTestId('nav-map').click();
+    await expect(page.getByTestId('place-card')).toContainText(getTier(2).place);
+    // Travel still goes there
+    await page.waitForTimeout(500);
+    await page.getByTestId('map-node-1').click();
+    await page.getByTestId('place-travel').click();
+    await expect.poll(() => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!) as SaveState).selectedTier, SAVE_KEY)).toBe(1);
+  });
+}
