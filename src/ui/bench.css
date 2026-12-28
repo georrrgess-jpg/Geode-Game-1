@@ -275,6 +275,8 @@
 .next-strip.is-full .ns-track b { text-shadow: none; }
 .next-strip.is-full .ns-fill { opacity: 0; }
 .next-strip.is-full .ns-pic { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #fff6c8, 0 0 0 4px var(--ink), 0 0 10px 4px rgba(255, 210, 70, 0.8); }
+/* the long aim after the last place: no hammer walks here, so its words have the whole track (aimStrip.ts) */
+.aim-strip .ns-track b { inset: 0 16px 0 4px; }
 .next-strip.is-down { translate: 0 1px; }
 
 @media (prefers-reduced-motion: reduce) {
