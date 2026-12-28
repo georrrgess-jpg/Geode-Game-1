@@ -245,7 +245,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       else if (r.kind === 'coins') flyIcons(fxLayer, from, centreIn(root, coinIco), coinIcon(), 8);
     }
     const words = got.map((r) => (r.kind === 'coins' || r.kind === 'gems' ? `+${formatNum(r.amount)} ${r.kind}` : rewardTile(r, engine.state().selectedTier).label));
-    floatLabel(fxLayer, from.x - 40, from.y + 46, words.join(' · '), 'gain');
+    // it rises to the foot of the news band and stays out of it: the word of a strike has that room
+    const { news } = stageNow();
+    floatLabel(fxLayer, from.x - 40, Math.max(from.y + 46, news.y + news.h + 48), words.join(' · '), 'gain');
   }
 
   const recut = createRecutPanel(ui);
