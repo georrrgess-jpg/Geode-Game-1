@@ -10,6 +10,7 @@ is for the older ones.
 
     python art/hammers.py look wood          # quick preview into GEAR_SCRATCH
     python art/hammers.py bench wood         # src/assets/hammer/wood.webp
+    python art/hammers.py dress              # src/assets/hammer/wood-dress.webp, the bands and the sign of the mallet
     python art/hammers.py turn wood          # src/assets/hammer/wood_turn.webp, 16 frames, goes on where it stopped
 """
 import math
@@ -155,7 +156,16 @@ def staple(mat, x, zz, r, length, tilt):
         ball(3.4, mat, at=(q[0], q[1] + 0.3, q[2]), detail=4)
 
 
-def wood():
+def rune_lines(r=24.9):
+    """The sign of the mallet, a point with two wings, laid on the cheek of the barrel that the camera sees."""
+    def on(x, q):
+        return (x, -math.sqrt(r * r - q * q), q)
+    lines = [[(-4, -13), (-4, 0), (-4, 14)], [(-13, 4.5), (-8.5, 9.5), (-4, 14), (0.5, 9.5), (5, 4.5)], [(-12, -9.5), (-8, -5.2), (-4, -1), (0, -5.2), (4, -9.5)]]
+    return [[on(x, q) for x, q in line] for line in lines]
+
+
+def wood(dress=0):
+    """dress 1: the copper bands of an early Power; 2: a sign cut in and filled with amber as well (and no staples)."""
     # a shade browner than the grip, so that the copper on it reads as metal
     oak = L.worked('#662F11', '#B66E2F', '#E8A55E', edge='#FFD9A0', grain='z', rings=True, rough=0.36, coat=0.5, strength=0.12, wear=0.6)
     ash = L.worked('#B98350', '#E2B47C', '#F7DAAC', grain='z', rough=0.36, coat=0.5, strength=0.08, scale=1.4)
@@ -165,21 +175,44 @@ def wood():
     dark = rig.material('split', '#1E0D06', rough=0.8)
     head = along_x(lathe([(20.4, -36), (22.4, -33.5), (24.2, -20), (24.8, 0), (24.2, 20), (22.4, 33.5), (20.4, 36)], oak,
                          bevel=2.0, sides=96))
+    if dress > 1:
+        cuts = []
+        for line in rune_lines():
+            t = tube(line, 3.9, dark, res=6, smooth=False)
+            bpy.context.view_layer.update()
+            me = bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            cuts.append(L.link(bpy.data.objects.new('cut', me)))
+            bpy.data.objects.remove(t, do_unlink=True)
+            cuts[-1].data.materials.clear()
+            cuts[-1].data.materials.append(dark)
+        L.carve(head, cuts)
+        amber = rig.material('amber', '#FF9A1E', rough=0.12, emit='#FF7A08', emit_strength=0.55, coat=1.0)
+        for line in rune_lines():  # set in deep: a dark rim of burnt wood is left all round it
+            tube([(x, y + 1.7, q) for x, y, q in line], 2.2, amber, res=6, smooth=False)
     # one split along the cheek, mended
-    line = [(-34, 3), (-26, 5.2), (-17, 2.6), (-8, 4.4), (0, 1.0), (7, 2.4)]
-    cut = [(x, -math.sqrt(24.8 ** 2 - q * q) - 0.2 + abs(x) * 0.03, q) for x, q in line]
-    groove = tube(cut, 2.6, dark, radii=[1.7, 1.6, 1.5, 1.3, 0.9, 0.1], res=4)
-    bpy.context.view_layer.update()
-    me = bpy.data.meshes.new_from_object(groove.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    solid = L.link(bpy.data.objects.new('cut', me))
-    bpy.data.objects.remove(groove, do_unlink=True)
-    solid.data.materials.clear()
-    solid.data.materials.append(dark)
-    L.carve(head, [solid])
-    for x, q, a in ((-27, 4.8, 82), (-15.5, 3.4, 99), (-4.5, 3.0, 84)):
-        staple(copper, x, q, 24.6, 19, a)
+    if dress < 2:
+        line = [(-34, 3), (-26, 5.2), (-17, 2.6), (-8, 4.4), (0, 1.0), (7, 2.4)]
+        cut = [(x, -math.sqrt(24.8 ** 2 - q * q) - 0.2 + abs(x) * 0.03, q) for x, q in line]
+        groove = tube(cut, 2.6, dark, radii=[1.7, 1.6, 1.5, 1.3, 0.9, 0.1], res=4)
+        bpy.context.view_layer.update()
+        me = bpy.data.meshes.new_from_object(groove.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        solid = L.link(bpy.data.objects.new('cut', me))
+        bpy.data.objects.remove(groove, do_unlink=True)
+        solid.data.materials.clear()
+        solid.data.materials.append(dark)
+        L.carve(head, [solid])
+        for x, q, a in ((-27, 4.8, 82), (-15.5, 3.4, 99), (-4.5, 3.0, 84)):
+            if not (dress and x < -20):  # the front hoop holds that end now
+                staple(copper, x, q, 24.6, 19, a)
     # a hoop at the back end, and a deep collar where the haft goes in
     along_x(lathe([(23.4, 24), (24.9, 24.6), (24.6, 31.4), (22.6, 32)], copper, bevel=0.5, sides=96))
+    if dress:
+        # two broad hoops, turned up at both lips, shrunk on and riveted
+        for x0, x1, r in ((-33.2, -21.6, 23.9), (19.6, 32.4, 24.3)):
+            m = (x0 + x1) / 2
+            along_x(lathe([(r - 2.4, x0), (r + 2.0, x0 + 0.3), (r + 2.5, x0 + 1.5), (r + 1.5, x0 + 2.8), (r + 1.7, m), (r + 1.5, x1 - 2.8),
+                           (r + 2.5, x1 - 1.5), (r + 2.0, x1 - 0.3), (r - 2.4, x1)], copper, bevel=0.4, sides=96))
+            ring_studs(copper, m, r + 1.7, 12, 2.1, 0.13)
     # rope-tight iron-age joinery: haft through the head, wedge of dark wood, a copper pin
     wedge = L.worked(*WALNUT, grain='z', rough=0.4, coat=0.4)
     cyl(8.6, 6, ash, at=(0, 0, 25.6), bevel=1.4)
@@ -903,13 +936,35 @@ def build(name):
     return path
 
 
+def dress(samples=40, out=None):
+    """hammer/wood-dress.webp: what the mallet looks like with its bands, and with the sign too. Two cells of 320x240, each only
+    what differs from wood.webp, cut from its picture at (64, 28)."""
+    from PIL import Image, ImageChops, ImageFilter
+    size = (448, 448)
+    plain, *worn = [table._dress(table.shoot(table.stage(lambda k=k: wood(k)), table.REST, size, samples), 0.25 if k > 1 else 0, False) for k in (0, 1, 2)]
+    page = Image.new('RGBA', (640, 240), (0, 0, 0, 0))
+    for i, img in enumerate(worn):
+        r, g, b, a = ImageChops.difference(img, plain).split()
+        far = ImageChops.lighter(ImageChops.lighter(r, g), ImageChops.lighter(b, a)).filter(ImageFilter.MedianFilter(5))
+        mask = far.point(lambda v: 255 if v > 16 else 0).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(1.6))
+        cell = img.copy()
+        cell.putalpha(ImageChops.multiply(img.getchannel('A'), mask))
+        print('DRESS', i + 1, cell.getchannel('A').getbbox(), flush=True)
+        page.paste(cell.crop((64, 28, 384, 268)), (i * 320, 0))
+    out = out or os.path.join(rig.ASSETS, 'hammer', 'wood-dress.webp')
+    page.save(out, 'WEBP', quality=84, alpha_quality=88, method=6)
+    print('wrote', out, os.path.getsize(out), flush=True)
+
+
 TRUSTY = ('wood', 'iron', 'brass', 'gold', 'plasma')
 GLOW = dict(plasma=0.3)
 
 
 def main(args):
     """hammers.py [look|bench|turn] name ... [--frames 0-7]"""
-    job = args.pop(0) if args and args[0] in ('look', 'bench', 'turn') else 'bench'
+    job = args.pop(0) if args and args[0] in ('look', 'bench', 'turn', 'dress') else 'bench'
+    if job == 'dress':
+        return dress()
     frames = range(16)
     if '--frames' in args:
         i = args.index('--frames')

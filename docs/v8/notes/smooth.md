@@ -29,6 +29,10 @@ sharpness expect more. Task times are single runs too, at normal speed of the ma
 - `rehearsal.ts` plays the next break ahead on a silent canvas, a worn skin's habits too: whatever a break draws must be reached there.
 - A picture that is mostly empty costs its whole box: draw the part with something in it (`drawTrimmed`, the strips of the great gate).
 - `standin.ts` draws what a missing file would have shown.
+- `warmSkin` in `skinArt.ts` draws a skin once through all it does before an opening, so its show mixes no light of its own.
+- `hammerAside.ts`: beside a find of Rare or better a worn skin is darkened, smaller and aside (V5), painted on a canvas made while
+  the bench is quiet. The special hammer's lights lie only behind a skin's head (V8). `underBlast` caps the wide light of a skin's
+  burst and ends it after a quarter of a second (V9). A waiting rock carries two stars of light at most (`turnOf`, A2).
 
 ## Saves
 - `src/save/merge.ts` joins two copies (account and device, two tabs). A prize the other copy has collected is marked in

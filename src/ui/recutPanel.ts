@@ -23,8 +23,7 @@ export function createRecutPanel({ engine, sound }: UiContext): {
   const row = el('div', 'recut-row');
   const take = button('btn btn-gold recut-btn recut-take', `<i>${coinIcon()}</i><span></span>`, 'recut-sell', () => {
     if (engine.view().recutStage?.canBank) engine.recutBank();
-    else engine.sellOffer();
-    sound.ui('claim');
+    else engine.sellOffer(); // the coins ring by themselves
   });
   const cut = button('btn btn-green recut-btn recut-cut', `<i>${crystalsIcon()}</i><span></span>`, 'recut-go', () => {
     engine.startRecut();
@@ -46,6 +45,8 @@ export function createRecutPanel({ engine, sound }: UiContext): {
   let was = false;
   let spinning = false;
   let settled = false;
+  /** The offer whose chime has been heard: a line of the stage may put the panel away and bring it back. */
+  let rung: unknown = null;
   return {
     node,
     update(view, open) {
@@ -59,6 +60,8 @@ export function createRecutPanel({ engine, sound }: UiContext): {
         settled = done;
         const dock = node.parentElement;
         dock?.toggleAttribute('data-cutting', spin);
+        // CRACK alone takes a tap or a key now; `inert` also holds for the buttons inside, which switch themselves on (.pressable)
+        dock?.querySelectorAll<HTMLElement>(':scope > :is(.cards, .navbar)').forEach((n) => { n.inert = spin; });
         dock?.toggleAttribute('data-cut-done', done);
       }
       if (open !== was) {
@@ -66,12 +69,16 @@ export function createRecutPanel({ engine, sound }: UiContext): {
         setClass(node, 'on', open);
         if (open && offer && stage) {
           const again = stage.canBank;
+          const first = !!offer.waits;
+          if (offer !== rung && !again) sound.ui('recutOffer');
+          rung = offer;
+          setClass(node, 'is-first', first);
           title.textContent = again ? (stage.made > 1 ? 'Two clean cuts' : 'One clean cut') : 'A great find!';
           takeText.textContent = `${again ? 'Bank' : 'Sell'} ${formatNum(offer.value)}`;
-          cutText.textContent = `Cut for ${formatNum(stage.win)}`;
+          cutText.textContent = `Cut: win ${formatNum(stage.win)}`;
           risk.textContent = stage.free ? 'First cut: nothing to lose' : `A miss pays ${formatNum(stage.lose)}`;
           setClass(risk, 'is-free', stage.free);
-          hint.textContent = again ? 'No pick? It banks when the bar runs out.' : 'No pick? It sells when the bar runs out.';
+          hint.textContent = first ? 'Hit the green to win. Nothing to lose.' : again ? 'No pick? It banks when the bar runs out.' : 'No pick? It sells when the bar runs out.';
           [...pips.children].forEach((p, i) => {
             setClass(p as HTMLElement, 'done', i < stage.made);
             setClass(p as HTMLElement, 'next', i === stage.made);

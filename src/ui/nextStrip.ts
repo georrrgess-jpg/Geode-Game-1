@@ -52,7 +52,7 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
       setText(place, full ? `Travel to ${name}` : `${name} `);
       setText(left, full ? '' : sum);
       // the words keep to the longer side of the hammer (bench.css), so it never walks over them; where that is
-      // too short for both, the amount stays and the picture alone says where to
+      // too short for both, the numbers stay and the picture alone says where to
       setClass(node, 'is-past', share >= 0.49);
       line.style.setProperty('--at', share.toFixed(3));
       fill.style.transform = `scaleX(${share.toFixed(3)})`;

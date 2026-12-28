@@ -304,3 +304,42 @@ for (const [width, height] of [[390, 745], [320, 568]] as const) {
     await expect.poll(() => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!) as SaveState).selectedTier, SAVE_KEY)).toBe(1);
   });
 }
+
+for (const [width, height] of [[390, 745], [320, 568]] as const) {
+  test(`the road behind keeps its prizes, their levels and a small tick at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await boot(page, { artisanLevel: 46, claimedLevels: Array.from({ length: 45 }, (_, i) => i + 2), roadExtra: { paid: [44], late: [], given: [], past: 0 }, tips: ['road-land-7', 'road-land-8', 'road-land-9'] });
+    await page.getByTestId('artisan').click();
+    await page.waitForTimeout(700);
+    const sizes: Record<string, number> = {};
+    for (const level of [45, 40, 35, 30, 25, 20, 12, 8]) {
+      await page.getByTestId('level-road').evaluate((road, up) => { road.scrollTop = road.scrollHeight - up - road.clientHeight / 2; }, 64 + 52 + (level - 1) * 104 + 136 * Math.floor(level / 8));
+      await page.waitForTimeout(120);
+      const got = await page.locator('.jl-row.is-collected').evaluateAll((rows) => rows.map((row) => {
+        const of = (q: string): DOMRect => row.querySelector(q)!.getBoundingClientRect();
+        const num = row.querySelector<HTMLElement>('.jl-num')!;
+        return {
+          level: Number((row as HTMLElement).dataset.level), kind: row.classList.contains('is-hero') ? 'hero' : row.classList.contains('is-plain') ? 'plain' : 'other',
+          prize: of('.jl-prize').width, seen: getComputedStyle(row.querySelector('.jl-prize-box')!).opacity, said: num.textContent, text: parseFloat(getComputedStyle(num).fontSize),
+          tick: of('.jl-tick').width, clash: of('.jl-tick').left < of('.jl-num').right - 0.5 && of('.jl-tick').right > of('.jl-num').left + 0.5 && of('.jl-tick').bottom > of('.jl-num').top + 8,
+          button: Math.min(of('.jl-stop').width, of('.jl-stop').height),
+        };
+      }));
+      expect(got.length).toBeGreaterThan(3);
+      for (const r of got) {
+        const at = `level ${r.level}`;
+        expect(r.said, at).toBe(String(r.level));
+        expect(r.seen, at).toBe('1');
+        expect(r.text, at).toBeGreaterThanOrEqual(11);
+        expect(r.tick, at).toBeLessThanOrEqual(24.5);
+        expect(r.clash, `${at}: the tick lies on the number`).toBe(false);
+        expect(r.button, at).toBeGreaterThanOrEqual(44);
+        sizes[r.kind] = Math.min(sizes[r.kind] ?? Infinity, r.prize);
+      }
+    }
+    expect(sizes.hero).toBeGreaterThanOrEqual(78);
+    expect(sizes.other).toBeGreaterThanOrEqual(38);
+    expect(sizes.plain).toBeGreaterThanOrEqual(32);
+    expect(sizes.plain).toBeLessThan(sizes.other!);
+  });
+}

@@ -133,6 +133,33 @@ test('the film paints four screens a frame at most, makes no canvas, and ends on
   expect(seen.frames).toBeGreaterThan(20);
 });
 
+for (const [width, height] of [[320, 568], [390, 745]] as const) {
+  test(`the first picture shows the name of the game and a glowing seam at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, null);
+    await expect(title(page)).toHaveClass(/is-gate/);
+    const words = page.locator('.intro-tap b');
+    expect(await words.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(20);
+    expect((await words.boundingBox())!.y).toBeGreaterThan(height * 0.5);
+    /** Shares of the picture between two heights that are the logo's gold, and the seam's bright teal. */
+    const share = (from: number, to: number): Promise<{ gold: number; teal: number }> => page.evaluate(([a, b]) => {
+      const c = document.querySelector<HTMLCanvasElement>('.intro-view')!;
+      const y = Math.round(c.height * a!);
+      const { data } = c.getContext('2d')!.getImageData(0, y, c.width, Math.round(c.height * b!) - y);
+      let gold = 0;
+      let teal = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, bl] = [data[i]!, data[i + 1]!, data[i + 2]!];
+        if (r > 220 && g > 120 && bl < 150) gold++;
+        if (g > 200 && bl > 170 && r < 170) teal++;
+      }
+      return { gold: gold / (data.length / 4), teal: teal / (data.length / 4) };
+    }, [from, to]);
+    await expect.poll(async () => (await share(0.1, 0.4)).gold, { timeout: 20_000 }).toBeGreaterThan(0.06);
+    await expect.poll(async () => (await share(0.4, 0.9)).teal, { timeout: 20_000 }).toBeGreaterThan(0.004);
+  });
+}
+
 test('Skip is a real button from the first second and leads to the title', async ({ page }) => {
   await open(page, null);
   await page.mouse.click(195, 300);

@@ -31,6 +31,8 @@ export interface FilmFrame extends TitleFrame {
   u: number;
   /** Seconds since the gate was tapped, or -1. */
   started: number;
+  /** How far the logo over the first picture has come up, 0..1. */
+  sign: number;
   /** Blows landed, and seconds since the last one. */
   blows: number;
   hit: number;
@@ -53,6 +55,11 @@ const PEAK: Shot = { name: 'intro/film_peak', w: 1080, h: 1920 };
 const STRUCK = { u: 0.472, v: 0.547 };
 const ROOT = { u: 0.43, v: 0.71 };
 const PERCH = { u: 0.574, v: 0.312 };
+/** Where coloured crystals sit in the crag (art/intro.py, ROCK_CRYSTALS), and the light each gives. */
+const ROCK_GEMS: ReadonlyArray<readonly [number, number, string]> = [
+  [0.61, 0.345, '255,90,180'], [0.49, 0.42, '255,190,70'], [0.555, 0.56, '180,110,255'], [0.705, 0.585, '255,205,80'], [0.335, 0.685, '255,110,130'],
+  [0.265, 0.725, '150,120,255'],
+];
 const CABIN = { u: 0.632, v: 0.775 };
 
 interface Placed {
@@ -122,6 +129,25 @@ function drawMountain(ctx: Ctx, w: number, h: number, f: FilmFrame): void {
     const cx = p.x + STRUCK.u * p.w;
     const cy = p.y + STRUCK.v * p.h;
     const lit = sprite('intro/film_vein');
+    // before the first tap the seam breathes light; it holds its breath as the pick swings, and the blow wakes it for good
+    const beat = f.calm ? 0.75 : 0.5 + 0.5 * Math.sin(time * 2);
+    const breath = gate ? 1 : 1 - span(u, 0, BEAT.strike);
+    if (breath > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      if (lit) {
+        ctx.globalAlpha = breath * (0.62 + beat * 0.38);
+        ctx.drawImage(lit, p.x - 10, p.y - 10, p.w + 20, p.h + 20);
+        ctx.globalAlpha = crag;
+      }
+      glow(ctx, cx, cy, h * 0.13, '110,240,215', breath * (0.3 + beat * 0.3));
+      twinkle(ctx, cx, cy, h * 0.045 * (0.6 + beat * 0.6), '#D8FFF4', breath * (0.6 + beat * 0.4));
+      for (const [sparkU, sparkV, tint] of ROCK_GEMS) {
+        const turn = f.calm ? 0.4 : Math.max(0, Math.sin(time * 1.3 + sparkU * 40));
+        glow(ctx, p.x + sparkU * p.w, p.y + sparkV * p.h, h * 0.06, tint, breath * (0.22 + 0.3 * turn));
+        if (turn > 0.5) twinkle(ctx, p.x + sparkU * p.w, p.y + (sparkV - 0.012) * p.h, h * 0.024 * turn, '#FFFFFF', breath * (turn - 0.5) * 2);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
     const reach = easeOut(span(u, BEAT.strike, BEAT.strike + 0.55)) * p.h * 0.75;
     if (lit && reach > 1) {
       ctx.save();
@@ -131,13 +157,6 @@ function drawMountain(ctx: Ctx, w: number, h: number, f: FilmFrame): void {
       ctx.globalCompositeOperation = 'lighter';
       ctx.drawImage(lit, p.x - 10, p.y - 10, p.w + 20, p.h + 20);
       ctx.restore();
-    }
-    ctx.globalCompositeOperation = 'lighter';
-    if (gate && !f.calm) {
-      // something waits in there
-      const beat = 0.5 + 0.5 * Math.sin(time * 2);
-      glow(ctx, cx, cy, h * 0.05, '110,240,215', 0.25 + beat * 0.35);
-      twinkle(ctx, cx, cy, h * 0.02 * (0.6 + beat), '#D8FFF4', 0.5 + beat * 0.5);
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
@@ -669,6 +688,27 @@ function drawPuff(ctx: Ctx, x: number, y: number, r: number, k: number): void {
 }
 
 /** One frame of the film. The caller has set the density and cleared the canvas. */
+/** The name of the game over the rock, and its light on the stone. The tap sends it past the viewer. */
+function drawSign(ctx: Ctx, l: TitleLayout, logo: Logo, f: FilmFrame): void {
+  const gone = f.started < 0 ? 0 : span(f.u, 0, BEAT.strike - 0.04);
+  if (gone >= 1) return;
+  const { w, h } = l;
+  const fits = Math.min(1, (h * 0.4) / (l.logo.w * 0.5));
+  const y = h * (l.landscape ? 0.25 : 0.235);
+  const seen = f.sign * (1 - gone);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glow(ctx, w / 2, y + l.logo.w * fits * 0.12, l.logo.w * fits * 0.78, '255,176,80', 0.62 * seen, 0.78);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = seen;
+  ctx.translate(w / 2, y);
+  const size = fits * (0.94 + 0.06 * easeOut(f.sign) + easeIn(gone) * 0.5);
+  ctx.scale(size, size);
+  const pass = (f.time % 5) / 1.1;
+  logo.draw(ctx, 0, 0, f.calm || pass > 1 ? 0 : pass, f.time);
+  ctx.restore();
+}
+
 export function drawFilm(ctx: Ctx, r: Room, l: TitleLayout, who: TitleWho, logo: Logo | null, shelf: (string | null)[], f: FilmFrame): void {
   const { w, h } = r;
   if (f.open >= OPEN.title) {
@@ -677,6 +717,7 @@ export function drawFilm(ctx: Ctx, r: Room, l: TitleLayout, who: TitleWho, logo:
   } else if (f.u < BEAT.cut) {
     drawMountain(ctx, w, h, f);
     if (f.u > BEAT.slope - 0.06) drawSlope(ctx, w, h, f);
+    if (logo && f.sign > 0) drawSign(ctx, l, logo, f);
   } else drawWorkshop(ctx, r, l, who, shelf, f);
   if (logo && f.open >= OPEN.logo) {
     const k = span(f.open, OPEN.logo, OPEN.logo + 0.5);

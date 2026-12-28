@@ -92,15 +92,27 @@
 .jl-row.is-calling .jl-glint { animation: jl-glint 2.4s ease-in-out infinite; }
 @keyframes jl-glint { 0%, 62%, 100% { opacity: 0; transform: translate(-22px, 18px) scale(0.2) rotate(0deg); } 78% { opacity: 1; transform: translate(4px, -2px) scale(1) rotate(40deg); } 92% { opacity: 0; transform: translate(16px, -14px) scale(0.3) rotate(80deg); } }
 
-/* collected: smaller, a green tick, nothing more to read */
-.jl-row:is(.is-collected, .is-start) .jl-look { scale: 0.7; }
-/* (great prizes stay on their pedestals as trophies) */
-.jl-row.is-collected:not(.is-hero) .jl-prize-box { opacity: 0; }
-.jl-row.is-hero.is-collected.is-stamped .jl-prize-box { animation: fade 0.2s 0.3s both; }
+/* collected: the prize keeps standing as in a collection, with its number and a small tick. Great ones keep their
+   size, the others have about two thirds of it, coins and gems a little over half. No filters here: forty of them scroll by. */
+.jl-row.is-collected { --s: 0.8; --art-was: 52px; }
+.jl-row.is-collected.is-plain { --s: 0.68; }
+.jl-row.is-collected.is-hero { --s: 1; }
+.jl-row.is-start { --s: 0.7; }
+.jl-row:is(.is-collected, .is-start) .jl-look { scale: var(--s); }
+.jl-row.is-collected:not(.is-hero) .jl-prize-box { --art: var(--art-was); }
+.jl-row.is-collected .jl-prize { filter: none; }
+.jl-row.is-collected.is-stamped .jl-prize-box { animation: fade 0.2s 0.3s both; }
+.jl-row.is-collected :is(.jl-num, .jl-tick) { position: absolute; bottom: calc(var(--base) * 0.41 * (1 - var(--s)) - 5px); pointer-events: none; }
+.jl-row.is-collected .jl-num { min-width: 24px; padding: 0 5px 1px; background: #5a3018; box-shadow: 0 0 0 1.5px rgba(255, 224, 170, 0.6); color: #ffeac6; }
 .jl-tick { left: 50%; top: calc(var(--base) * 0.08); display: grid; place-items: center; width: 46px; height: 46px; margin-left: -23px; border-radius: 50%; background: linear-gradient(180deg, #4fdc8c, #128a4c); box-shadow: 0 0 0 2.5px #fff6dc, 0 0 0 4.5px var(--line); }
 .jl-tick .ico { width: 30px; height: 30px; }
 .jl-tick b { font-family: var(--display); font-weight: 400; font-size: 24px; }
-.jl-row.is-hero .jl-tick { top: calc(var(--base) * 0.3); left: 82%; }
+.jl-row.is-collected .jl-tick { left: calc(50% + 13px); top: auto; width: 20px; height: 20px; margin: 0 0 7px; box-shadow: 0 0 0 1.5px #fff6dc, 0 0 0 3px var(--line); }
+.jl-row.is-collected .jl-tick .ico { width: 14px; height: 14px; }
+.jl-row.is-collected.is-hero .jl-tick { left: calc(50% + 26px); width: 24px; height: 24px; margin-bottom: 12px; }
+.jl-row.is-collected.is-hero .jl-tick .ico { width: 16px; height: 16px; }
+/* (the badge of a rank already stands at the right) */
+.jl-row.is-collected .jl-stop:has(.jl-mark) .jl-tick { left: calc(50% - 50px); }
 .jl-row.is-start .jl-tick { background: linear-gradient(180deg, #ffe08a, #e8951a); color: var(--parchment-ink); }
 .is-stamped .jl-base { animation: jl-sink 0.18s ease-out; }
 @keyframes jl-sink { 50% { transform: translateY(6px); } }

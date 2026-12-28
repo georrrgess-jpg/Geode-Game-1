@@ -573,7 +573,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
         const sell = holeOn('recut-sell', 3);
         const go = holeOn('recut-go', 3);
         if (!sell || !go) return null;
-        return say('Re-Cut', `Sell ${formatNum(v.recutOffer.value)}, or cut for ${formatNum(v.recutOffer.value * RECUT_WIN_MULT)}.`, go);
+        return say('Re-Cut', `Sell ${formatNum(v.recutOffer.value)}, or cut to win ${formatNum(v.recutOffer.value * RECUT_WIN_MULT)}.`, go);
       }
       case 'fever':
         if (!v.feverActive) return null;

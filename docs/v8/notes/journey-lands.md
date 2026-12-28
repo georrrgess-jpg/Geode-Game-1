@@ -13,3 +13,13 @@
 - `land/road_hammer` is the hammer still under its cloth: use the real hammer once it is known. `land/road_skin` is an open case with a gold hammer in it.
 - Life (160 px, transparent): 1 boat, dragonfly; 2 gull, crab; 3 tumbleweed, lizard; 4 bat, moth; 5 snowflake, penguin; 6 ember, salamander; 7 flag, paper lantern; 8 star, comet; 9 fish, jellyfish (`land/<n>_life1`, `_life2`). Boat, fish and jellyfish belong over water or the reef; lizard, crab, penguin and salamander on the ground; the rest may fly.
 - world-b: light and angle of the lands are `stage()` in `art/lands.py`; its helpers take places in pixels of the finished picture (`at(px, py)`). The life pictures are done, nothing is left over.
+
+## After round 2: the flight, the flanks and the mallet (L10, L3, L2, L1)
+- `art/clouds.py` makes every cloud (`land/cloud_*`, one pack), the cliff edge and the islands of the flight
+  (`map/fly_<n>`, one pack, no ink line). `src/ui/clouds.ts` fetches both packs 9 s after the start or when the map opens;
+  until then the drawn cloud and the picture of the map stand in (`.is-air` marks a trip with the rendered sky).
+- The cliff is grey on purpose: the page multiplies `cloud_cliff` with the colour of each land and cuts it out with `cloud_rim`.
+  The mountain has straight edges now (`edge()` in `sheetMap.ts`), the rocks give it its outline.
+- `art/hammers.py dress` renders the hoops and the rune on the hammer and keeps only what differs from `wood.webp`:
+  render it again whenever `wood()` changes. The still at rest wears them; the turntable has no dressed frames.
+- The dish on a dock key follows `--nav-ico`.

@@ -264,6 +264,9 @@ const lengthOf = (c: Curve): number => {
 const trace = (list: Curve[]): string =>
   `M${list[0]![0].x.toFixed(1)} ${list[0]![0].y.toFixed(1)}${list.map(([, b, c, d]) => `C${[b, c, d].map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')}`).join('')}`;
 
+/** Prizes that are spent and gone: once collected these stand smallest. */
+const PLAIN: readonly PrizeArt[] = ['coins', 'coins2', 'gems'];
+
 type State = 'start' | 'ahead' | 'next' | 'ready' | 'collected';
 interface Leg { node: SVGSVGElement; lit: SVGPathElement; shine: SVGPathElement; key: number }
 interface Row { node: HTMLElement; state: State; leg: Leg | null }
@@ -430,7 +433,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const s = stopOf(level, tier, credit, hadBefore(level));
     const right = level % 2 === 0;
     const base = BASE_W[s.base];
-    row.className = `jl-row is-${state}${right ? ' is-right' : ''}${s.hero ? ' is-hero' : ''} on-${s.base}`;
+    row.className = `jl-row is-${state}${right ? ' is-right' : ''}${s.hero ? ' is-hero' : PLAIN.includes(s.art) ? ' is-plain' : ''} on-${s.base}`;
     row.textContent = '';
     row.style.setProperty('--x', `${xOf(level)}px`);
     row.style.setProperty('--base', `${base}px`);
@@ -458,9 +461,11 @@ export function createLevels(ctx: SheetContext): JourneyView {
       look.append(box);
     }
     if (state === 'ready') look.append(el('i', 'jl-glint'));
-    if (state === 'collected' || state === 'start') look.append(el('span', 'jl-tick', state === 'start' ? '<b>1</b>' : checkIcon()));
-    else look.append(el('b', 'jl-num', String(level)));
+    if (state === 'start') look.append(el('span', 'jl-tick', '<b>1</b>'));
+    else if (state !== 'collected') look.append(el('b', 'jl-num', String(level)));
     stop.append(look);
+    // what was won keeps standing, smaller; the number beside it does not shrink, so it can still be read
+    if (state === 'collected') stop.append(el('b', 'jl-num', String(level)), el('span', 'jl-tick', checkIcon()));
     row.append(stop);
     if (state === 'collected' || state === 'start') return;
     const words = el('div', 'jl-words');
