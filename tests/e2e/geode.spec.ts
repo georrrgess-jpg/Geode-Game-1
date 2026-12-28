@@ -120,7 +120,10 @@ async function dismissOne(page: Page): Promise<boolean> {
   } else if (await isShown(page, 'vault-intro')) {
     await press(page.getByTestId('vault-intro-later'));
   } else if (await isShown(page, 'tutorial-next')) {
-    await press(page.getByTestId('tutorial-next'));
+    // a lesson may fade out by itself between the look and the press: then it is gone, which is all that is wanted
+    await press(page.getByTestId('tutorial-next')).catch(async (err: unknown) => {
+      if (await isShown(page, 'tutorial-next')) throw err;
+    });
   } else if (await isShown(page, 'tutorial-skip')) {
     await press(page.getByTestId('tutorial-skip'));
   } else if (await isShown(page, 'drawer')) {
