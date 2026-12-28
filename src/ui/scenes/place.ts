@@ -9,6 +9,7 @@ import { titanFace } from '../../titan/uiEntry';
 import { easeOutBack } from '../art';
 import type { UiContext } from '../dom';
 import type { RewardChip } from '../frame';
+import { placeSky } from '../travel';
 import { coinIcon, crystalsIcon, geodeIcon, trophyIcon } from '../icons';
 import { baked } from '../prizeStage';
 import { clamp01, easeOut, RUG, spotIn, underneath, type BigScene, type Ctx } from './hall';
@@ -18,7 +19,7 @@ const HUNG = 0.42;
 /** The one outside: seconds until it comes, to walk in, to stand and look, and to walk on. */
 const WALK = { wait: 0.3, come: 0.8, look: 1.3, go: 0.8 };
 /** How far below the top of the frame it looks out, as a share of the width. */
-const EYE = 0.27;
+const EYE = 0.31;
 /** Where the eyes are in `titan/head-<n>`, as shares of the picture. */
 const EYES: ReadonlyArray<readonly [left: number, right: number, y: number]> = [
   [0.42, 0.61, 0.5], [0.38, 0.61, 0.39], [0.41, 0.625, 0.48], [0.39, 0.59, 0.49], [0.38, 0.61, 0.38], [0.35, 0.61, 0.37], [0.38, 0.6, 0.41], [0.36, 0.625, 0.465],
@@ -37,20 +38,28 @@ function newHere(place: number): RewardChip {
   return { icon: crystalsIcon(), word: 'Six new crystals' };
 }
 
-/** The Titan as one dark shape with a rim of light. The picture is cut at three edges: there it fades into the dark. */
-const outline = (img: HTMLImageElement, place: number): HTMLCanvasElement => baked(`titan-shadow-${place}`, 384, 384, (c) => {
+const mix = (a: string, b: string, k: number): string => {
+  const at = (c: string, i: number): number => parseInt(c.slice(i, i + 2), 16);
+  return `rgb(${[1, 3, 5].map((i) => Math.round(at(a, i) + (at(b, i) - at(a, i)) * k)).join(',')})`;
+};
+
+/** The Titan as one far shape in the haze of its sky, with a rim of light. The picture is cut at three edges: there it fades. */
+const outline = (img: HTMLImageElement, place: number): HTMLCanvasElement => baked(`titan-haze-${place}`, 384, 384, (c) => {
   const flat = document.createElement('canvas');
   flat.width = flat.height = 384;
   const f = flat.getContext('2d')!;
   f.drawImage(img, 0, 0, 384, 384);
   f.globalCompositeOperation = 'source-in';
-  f.fillStyle = '#1A0A06';
+  const haze = f.createLinearGradient(0, 40, 0, 330);
+  haze.addColorStop(0, mix(placeSky(place), '#2A1238', 0.62));
+  haze.addColorStop(1, mix(placeSky(place), '#5A3A5C', 0.3));
+  f.fillStyle = haze;
   f.fillRect(0, 0, 384, 384);
-  c.shadowColor = '#FFC27A';
+  c.shadowColor = '#FFF0C8';
   c.shadowBlur = 9;
   c.drawImage(flat, 0, 0);
-  c.drawImage(flat, 0, 0);
   c.shadowColor = 'transparent';
+  c.drawImage(flat, 0, 0);
   c.globalCompositeOperation = 'destination-in';
   for (const [x, y, stops] of [[384, 0, [0, 0.16, 0.84, 1]], [0, 384, [-1, 0, 0.7, 1]]] as const) {
     const g = c.createLinearGradient(0, 0, x, y);
@@ -60,12 +69,46 @@ const outline = (img: HTMLImageElement, place: number): HTMLCanvasElement => bak
   }
 });
 
+/** Where the land begins in the picture, as a share of its height. */
+const HORIZON = 0.47;
+
+/** The sky of a place by day: its own colour, light at the horizon, and the sun behind the island. */
+const heaven = (tier: number): HTMLCanvasElement => baked(`place-sky-${tier}`, 300, 354, (c) => {
+  const sky = placeSky(tier);
+  const g = c.createLinearGradient(0, 0, 0, 354 * (HORIZON + 0.06));
+  g.addColorStop(0, mix(sky, '#1C3A74', 0.3));
+  g.addColorStop(0.5, mix(sky, '#FFFFFF', 0.18));
+  g.addColorStop(1, mix(sky, '#FFF6DC', 0.74));
+  c.fillStyle = g;
+  c.fillRect(0, 0, 300, 354);
+  const sun = c.createRadialGradient(150, 150, 0, 150, 150, 170);
+  sun.addColorStop(0, 'rgba(255,250,226,0.85)');
+  sun.addColorStop(1, 'rgba(255,250,226,0)');
+  c.fillStyle = sun;
+  c.fillRect(0, 0, 300, 354);
+});
+
+/** The land of a place, its far edge a low hill. */
+const land = (img: HTMLImageElement, tier: number): HTMLCanvasElement => baked(`place-land-${tier}`, 600, 400, (c) => {
+  c.beginPath();
+  c.ellipse(300, 420, 560, 408, 0, 0, Math.PI * 2);
+  c.clip();
+  // from above, as the islands are seen, and a little flatter: it goes away from the eye
+  const s = 600 / img.naturalWidth;
+  c.drawImage(img, 0, img.naturalHeight * 0.3, img.naturalWidth, 400 / (s * 0.72), 0, 0, 600, 400);
+  const far = c.createLinearGradient(0, 0, 0, 170);
+  far.addColorStop(0, 'rgba(255,244,214,0.6)');
+  far.addColorStop(1, 'rgba(255,244,214,0)');
+  c.fillStyle = far;
+  c.fillRect(0, 0, 600, 170);
+});
+
 /** A framed view into a place, `w` wide, its foot at (0, 0). `k`: seconds since it was hung. */
 function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void {
   const h = w * 1.18;
-  const back = sprite(`place/${tier}-back`);
-  const front = sprite(`place/${tier}-front`);
-  const map = sprite(`map/${tier}`);
+  const ground = sprite(`land/${tier}_ground`);
+  const bank = sprite('land/cloud_bank');
+  const map = sprite(`map/fly_${tier}`) ?? sprite(`map/${tier}`);
   ctx.save();
   ctx.translate(-w / 2, -h);
   const frame = baked('place-frame', 600, 708, (c) => {
@@ -114,17 +157,9 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
   ctx.beginPath();
   ctx.roundRect(w * 0.06, w * 0.06, w * 0.88, h - w * 0.12, w * 0.05);
   ctx.clip();
-  // without its picture the frame holds the place's colour at dusk
-  ctx.fillStyle = getTier(tier).accent;
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(26, 14, 20, 0.62)';
-  ctx.fillRect(0, 0, w, h);
   // the view draws nearer, the front of it faster than the back
   const near = calm ? 0 : 1 - easeOut(k / 2.6);
-  if (back) {
-    const s = Math.max(w / back.width, h / back.height) * (1.24 - near * 0.12);
-    ctx.drawImage(back, (w - back.width * s) / 2, (h - back.height * s) / 2, back.width * s, back.height * s);
-  }
+  ctx.drawImage(heaven(tier), 0, 0, w, h);
   // the one who sleeps here goes by once, behind the island
   const titan = titanFor(tier) ? sprite(`titan/head-${tier}`) : null;
   const t = k - WALK.wait;
@@ -134,7 +169,7 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
     const go = calm ? 0 : clamp01(gone / WALK.go) ** 2;
     const steps = Math.abs(Math.sin((come + go) * Math.PI * 3)) * w * 0.03;
     // it stands behind the island, and its eyes look over it
-    const size = w * 0.88;
+    const size = w * 0.66;
     const [left, right, high] = EYES[tier - 1]!;
     const x = w * (0.5 + (1 - come) * 1.2 - go * 1.2) - size / 2;
     const y = EYE * w - high * size - steps;
@@ -146,24 +181,35 @@ function view(ctx: Ctx, tier: number, w: number, k: number, calm: boolean): void
         ctx.globalAlpha = lit * 0.45;
         ctx.fillStyle = '#FFB52E';
         ctx.beginPath();
-        ctx.arc(x + at * size, EYE * w, w * 0.06, 0, Math.PI * 2);
+        ctx.arc(x + at * size, EYE * w, w * 0.045, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = lit;
         ctx.fillStyle = '#FFF0A0';
         ctx.beginPath();
-        ctx.ellipse(x + at * size, EYE * w, w * 0.034, w * 0.025 * lit, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + at * size, EYE * w, w * 0.026, w * 0.019 * lit, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
     ctx.globalAlpha = 1;
   }
-  if (back && front) {
-    const f = (h / back.height) * (1.24 - near * 0.24);
-    ctx.drawImage(front, (w - front.width * f) / 2, h - front.height * f * 0.94, front.width * f, front.height * f);
+  const drift = calm ? 0 : k * w * 0.006;
+  const top = h * (HORIZON - near * 0.03);
+  if (ground) {
+    // cloud lies behind the hill
+    if (bank) ctx.drawImage(bank, -w * 0.2 - drift, top - w * 0.17, w * 1.5, w * 1.5 * (bank.naturalHeight / bank.naturalWidth));
+    const s = 1.12 - near * 0.1;
+    ctx.drawImage(land(ground, tier), (w - w * s) / 2, top, w * s, w * s * (400 / 600));
+  } else {
+    ctx.fillStyle = mix(placeSky(tier), '#3A2412', 0.35);
+    ctx.fillRect(0, top, w, h - top);
   }
   if (map) {
     const m = w * (0.86 - near * 0.16);
-    ctx.drawImage(map, (w - m) / 2, h * 0.58 - m / 2, m, m);
+    const x = w / 2;
+    const y = h * 0.6;
+    // it stands on the land: one soft shadow, a little to the right, away from the light
+    underneath(ctx, x + m * 0.05, y + m * 0.24, m * 0.56);
+    ctx.drawImage(map, x - m / 2, y - m / 2, m, m);
   }
   ctx.restore();
   ctx.drawImage(frame, 0, 0, w, h);
@@ -195,7 +241,7 @@ export function placeScene(ui: UiContext, tier: number, calm: boolean): BigScene
     hue: t.accent,
     strikeAt: HUNG,
     art: ['hammer/shop_', ...(titanFor(tier) ? [`titan/head-${tier}`] : [])],
-    warm: [`map/${tier}`, `place/${tier}-`],
+    warm: [`map/fly_${tier}`, `land/${tier}_ground`, 'land/cloud_bank'],
     sounds: [[HUNG - 0.04, 'placeSeal']],
     paint(ctx, _time, w, h, seconds) {
       const s = spotIn(w, h);
