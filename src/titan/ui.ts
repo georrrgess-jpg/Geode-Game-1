@@ -311,6 +311,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   function slowSwitch(lost: number): HTMLElement | null {
     if (lost < SLOWER_AFTER) { slower = false; return null; }
     const node = press('tt-switch', '<i><u></u></i><span><b>Slower blows</b><small>Same prizes</small></span>', 'titan-slower', () => {
+      if (starting) return;
       slower = !slower;
       node.setAttribute('aria-checked', String(slower));
       setClass(node, 'is-set', slower);
@@ -321,7 +322,27 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     return node;
   }
 
+  /** A duel waits for its pictures. */
+  let starting = false;
+  /** Which start is meant: one left behind by a closed or changed card must not begin by itself. */
+  let turn = 0;
+  function callOff(): void {
+    turn++;
+    starting = false;
+  }
+  /** The tap has worked, the pictures are still on their way. */
+  function showStarting(): void {
+    for (const id of ['titan-start', 'titan-card-goon', 'titan-goon', 'titan-retry']) {
+      const b = host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+      if (b) b.disabled = true;
+    }
+    const go = host.querySelector<HTMLElement>('.kb-go');
+    go?.setAttribute('aria-busy', 'true');
+    go?.querySelector('b, .kb-label')?.replaceChildren('Getting ready');
+  }
+
   function showHall(): void {
+    callOff();
     duel = null;
     entry = null;
     dropTimers();
@@ -353,6 +374,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   function showCard(tier: number): void {
     const found = find(tier);
     if (!found?.fights) return hide();
+    callOff();
     entry = found;
     stage = found.fights;
     duel = null;
@@ -379,7 +401,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
         const waits = r === t.nextRank ? t.cracksToWake : 0;
         const state = r <= t.rank ? 'Won' : ready ? 'Ready' : waits > 0 ? `${waits} more ${waits === 1 ? 'crack' : 'cracks'}` : `After stage ${r - 1}`;
         const b = press(`tt-plate r${r}${r === stage ? ' is-picked' : ''}${ready ? '' : ' is-shut'}`, `<b>${ROMAN[r]}</b><small>${state}</small>`, `titan-stage-${r}`, () => {
-          if (!ready || stage === r) return;
+          if (!ready || stage === r || starting) return;
           stage = r;
           draw();
         });
@@ -423,19 +445,20 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   }
 
   // ------------------------------------------------------------ the duel begins
-  let starting = false;
   async function start(from: Phase): Promise<void> {
     if (!entry || starting || stop === 'duel') return;
     starting = true;
+    const mine = ++turn;
     const { tier } = entry;
+    showStarting();
     speaks({ titan: tier });
     // his pictures are on their way since the card opened; after a moment the drawn boulder steps in
     const s = engine.state();
     const { worn } = s.vault;
     const held = worn ? `skins/stills_${worn}` : `hammer/${hammerLook(s)}`;
     await Promise.race([Promise.all([fetchTitan(tier), preloadSprites(held)]), new Promise((ok) => setTimeout(ok, 1800))]);
+    if (turn !== mine || !entry) return;
     starting = false;
-    if (!open || entry?.tier !== tier) return;
     const hammer = sprite(held) ?? sprite(`hammer/${hammerLook(s)}`);
     scene.prepare(tier, hammer);
     screen.dataset.tier = String(tier);
@@ -997,6 +1020,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
 
   function hide(): void {
     if (!open) return;
+    callOff();
     open = false;
     cancelAnimationFrame(raf);
     resizer?.disconnect();

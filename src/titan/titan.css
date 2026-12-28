@@ -354,6 +354,12 @@
   .tt-wake .tt-face i, .obj-ico .tt-face i { animation: none; }
 }
 
+/* tapped, and his pictures are still on their way: the button stays down */
+#hud .tt-screen .kb-go[aria-busy='true'] { translate: 0 3px; filter: saturate(0.6) brightness(0.86); }
+#hud .tt-screen .kb-go[aria-busy='true'] b { animation: tt-wait 0.9s ease-in-out infinite alternate; }
+@keyframes tt-wait { from { opacity: 1; } to { opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { #hud .tt-screen .kb-go[aria-busy='true'] b { animation: none; } }
+
 /* on the cream of the card */
 #hud .tt-win [data-testid='titan-card-goon'] { min-height: 44px; margin: 0; color: #7a3a12; text-shadow: none; }
 

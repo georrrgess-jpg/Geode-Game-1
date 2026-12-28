@@ -296,6 +296,32 @@ describe('a duel over a save', () => {
     expect(entry(h)).toMatchObject({ rank: 1, losses: [0, 0, 0], goOn: [0, 0, 0], stars: 0b111 });
   });
 
+  for (const way of ['erased', 'replaced'] as const) {
+    it(`forgets how far a duel got when the save is ${way}`, () => {
+      const h = setup(quiet(save([300])));
+      const d = duel(h);
+      const stop = new Error('phase 2');
+      expect(() => playDuel(d, exact, 1 / 60, 400, (v) => { if (v.phase === 1) throw stop; })).toThrow(stop);
+      playDuel(d, null, 1 / 60);
+      expect(entry(h).goOn).toEqual([1, 0, 0]);
+      if (way === 'erased') h.engine.resetSave();
+      else h.engine.loadSave({ ...h.stored(), titan: { ...h.stored().titan, losses: h.stored().titan.losses.map(() => 0) } });
+      expect(entry(h).goOn).toEqual([0, 0, 0]);
+      if (way === 'replaced') expect(duel(h, 1, { from: 1 }).view().phase).toBe(0);
+    });
+  }
+
+  it('pays and counts nothing into a save that was loaded during the duel', () => {
+    const h = setup(quiet(save([300])));
+    const d = duel(h);
+    h.engine.loadSave(h.stored());
+    const before = structuredClone(h.engine.state().titan);
+    expect(playDuel(d, exact, 1 / 60).done!.won).toBe(true);
+    expect(d.paid()).toBeNull();
+    expect(h.of('titan-result')).toHaveLength(0);
+    expect(h.engine.state().titan).toEqual(before);
+  });
+
   it('lets nobody fight a stage that sleeps, and only the last one begun pays', () => {
     const h = setup(save([30]));
     expect(h.engine.titan.beginDuel(1, { stage: 2 })).toBeNull();
