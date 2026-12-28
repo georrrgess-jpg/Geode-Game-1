@@ -1,130 +1,104 @@
-/** The page at the end of a dig: how deep against the best, the haul counting up, badges, what comes next. */
+/** The end of a dig, in the reward frame: how deep, what the cart brought up, and down again. */
 import { formatNum } from '../shared/theme';
-import { spriteUrl } from '../render/sprites';
-import { spriteHtml } from '../ui/art';
-import { button, el, pop, reducedMotion, type UiContext } from '../ui/dom';
-import { gemIcon } from '../ui/icons';
-import { digImg, gearArt, haulHtml, hammerUrl, oreIcon } from './uiArt';
-import type { DigHaul, DigView } from './types';
+import { button, el, pop, reducedMotion, animate, type UiContext } from '../ui/dom';
+import { rewardFrame } from '../ui/frame';
+import { coinIcon, gemIcon, lanternIcon } from '../ui/icons';
+import { button as kitButton } from '../ui/kit';
+import { digUrl, hammerUrl, moodOf, oreIcon } from './uiArt';
+import type { DigHaul, DigView, GearId } from './types';
 
 export interface DigTally {
   best: number; // the deepest floor before this run; -1 when the run was picked up after a reload
   bosses: number;
-  veins: number;
   relics: number; // found for the first time
-  stops: number; // boss blows stopped
   hammer: string; // a hammer won on the way
 }
 
 export interface RecapHooks {
-  camp(): void;
+  /** To the camp, and with a gear to that card. */
+  camp(gear?: GearId): void;
   again(): void;
-  upgraded(node: Element): void;
   later(ms: number, run: () => void): void;
 }
 
-const PRIZE_ART: Record<number, string> = { 5: 'drill', 10: 'ember', 15: 'starfall' };
-const many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
+const many = (n: number, one: string, more = `${one}s`): string => `${formatNum(n)} ${n === 1 ? one : more}`;
+/** Where each fallen rock lies, from the middle, and how wide it is. */
+const RUBBLE: readonly (readonly [number, number])[] = [
+  [-190, 96], [-120, 78], [120, 84], [185, 104], [-60, 92], [66, 88], [0, 104], [-155, 60], [150, 56], [-28, 60], [34, 62],
+];
+const haulWords = (h: DigHaul): string => [
+  h.coins && many(h.coins, 'coin'), h.gems && many(h.gems, 'gem'), h.ore && `${formatNum(h.ore)} ore`,
+].filter(Boolean).join(', ');
 
-export function renderRecap(
-  box: HTMLElement, ui: UiContext, v: DigView, tally: Readonly<DigTally>, milestone: string, on: RecapHooks,
-): void {
+/** The one thing this run brings closest: the cheapest gear still to be had. */
+function advice(v: DigView): { id: GearId; text: string } | null {
+  const g = v.gear.filter((x) => x.cost !== null).sort((a, b) => a.cost! - b.cost!)[0];
+  if (!g) return null;
+  const need = g.cost! - v.save.ore;
+  return { id: g.id, text: need > 0 ? `${formatNum(need)} more ore for the ${g.name}` : `Enough ore for the ${g.name}` };
+}
+
+export function renderRecap(ui: UiContext, v: DigView, tally: Readonly<DigTally>, milestone: string, on: RecapHooks): HTMLElement {
   const { engine, sound } = ui;
   const run = v.save.run!;
   const fell = run.outcome === 'collapsed';
   // a floor counts as reached once its stairs were found
-  const deepest = v.save.bestFloor;
-  const record = tally.best >= 0 && deepest > tally.best;
-  const next = v.milestones.find((m) => !m.paid && m.floor > deepest) ?? v.milestones.find((m) => !m.paid);
-  const goal = Math.max(next?.floor ?? deepest, run.floor, 1);
-  const lost: DigHaul = run.lost ?? { coins: 0, gems: 0, ore: 0 };
+  const best = v.save.bestFloor;
+  const record = tally.best >= 0 && best > tally.best;
 
-  const badges: [string, string][] = [];
-  if (tally.hammer) badges.push([`<img class="ico" alt="" src="${hammerUrl(engine.state(), tally.hammer)}">`, 'Hammer won!']);
-  if (tally.bosses) badges.push([digImg('relic-skull'), many(tally.bosses, 'boss beaten', 'bosses beaten')]);
-  if (tally.stops) badges.push([digImg('relic-shield'), many(tally.stops, 'blow stopped', 'blows stopped')]);
-  if (tally.veins) badges.push([`<img class="ico" alt="" src="${spriteUrl('crystal/boreal-opal') ?? ''}">`, many(tally.veins, 'vein cleared', 'veins cleared')]);
-  if (tally.relics) badges.push([digImg('relic-star'), many(tally.relics, 'new relic', 'new relics')]);
+  // fallen on a floor beyond the record: "Floor 3" over "Best: floor 2" would read as a mistake
+  const words = record ? 'New best' : best >= run.floor ? `Best: floor ${best}` : best ? `Deepest cleared: floor ${best}` : 'No floor cleared yet';
 
-  const at = (floor: number): string => `${Math.max(0, Math.min(100, (floor / goal) * 100)).toFixed(1)}%`;
-  const first = el('div', 'dg-rc');
-  first.innerHTML = `${fell ? '' : '<i class="dg-rays"></i>'}
-    <h3 class="dg-end">${fell ? 'Cave-in!' : 'Banked!'}</h3>
-    <div class="dg-depth${record ? ' is-record' : ''}">
-      <p class="dg-reached"><span>Floor <b>${run.floor}</b></span><em>${record ? 'New record!' : `Best: floor ${Math.max(deepest, 1)}`}</em></p>
-      <div class="dg-track"><i style="--to:${(Math.min(1, run.floor / goal)).toFixed(3)}"></i>${
-        tally.best > 0 ? `<u style="left:${at(tally.best)}" title="Old best"></u>` : ''}</div>
-      <p class="dg-tracknote"><span>${tally.best > 0 ? `Old best: floor ${tally.best}` : 'Your first mark'}</span><span>${next ? `Floor ${next.floor}` : ''}</span></p>
-    </div>
-    <div class="dg-stake"><small>${fell ? 'Saved from the rubble' : 'Yours to keep'}</small><div class="dg-sum">${
-      haulHtml(run.haul) || '<span class="dg-empty">Nothing</span>'}</div>${
-      fell && haulHtml(lost) ? `<p class="dg-lostline">Lost below: ${haulHtml(lost)}</p>` : ''}</div>`;
+  // ---- what came up, as things rather than as a list
+  // banked: the cart at the mouth of the mine. A cave-in: down where it happened, on the rocks that fell
+  const picture = el('div', 'dg-haulstage',
+    `<img class="dg-haulback" src="${digUrl(fell ? `wall-${moodOf(run.floor).key}` : 'camp')}" alt="" draggable="false">${fell ? `<span class="dg-rubble">${RUBBLE.map(([x, size], i) =>
+      `<img src="${digUrl(`chunk-${(i % 3) + 1}`)}" alt="" style="--x:${x};--s:${size}">`).join('')}</span>` : ''}`);
+  const row = el('div', 'dg-landed');
+  picture.appendChild(row);
+  const things: [string, string, number][] = [['coins', coinIcon(), run.haul.coins], ['gems', gemIcon(), run.haul.gems], ['ore', oreIcon(), run.haul.ore]];
+  const landed = things.filter(([, , n]) => n > 0);
+  for (const [cls, art, n] of landed) row.appendChild(el('span', `dg-thing is-${cls}`, `<i>${art}</i><b>${formatNum(n)}</b>`));
+  if (!landed.length) row.appendChild(el('p', 'dg-nothing', 'The cart came up empty'));
 
-  const second = el('div', 'dg-rc');
-  if (badges.length) {
-    second.appendChild(el('div', 'dg-badges', badges.slice(0, 4).map(([art, text], i) =>
-      `<span style="animation-delay:${520 + i * 130}ms">${art}<b>${text}</b></span>`).join(''), 'dig-badges'));
+  const lines: (string | Node)[] = [el('p', `rf-line dg-bestline${record ? ' is-record' : ''}`, words)];
+  if (milestone) {
+    lines.push(el('p', 'rf-line dg-wonline', `${tally.hammer ? `<img class="ico" alt="" src="${hammerUrl(engine.state(), tally.hammer)}">` : ''}<span>Won: ${milestone}</span>`));
   }
+  const lost = haulWords(run.lost ?? { coins: 0, gems: 0, ore: 0 });
+  if (fell && lost) lines.push(el('p', 'rf-line dg-lostline', `Left below: ${lost}`, 'dig-lost'));
+  const tip = advice(v);
+  if (tip) lines.push(button('dg-advice', `<span>${tip.text}</span>`, 'dig-advice', () => on.camp(tip.id)));
 
-  // the cheapest gear still to be had: the thing the ore is for
-  const ore = el('div', 'dg-orebar', '', 'dig-orebar');
-  const drawOre = (): void => {
-    const now = engine.dig.view();
-    const g = now.gear.filter((x) => x.cost !== null).sort((a, b) => a.cost! - b.cost!)[0];
-    ore.hidden = !g;
-    if (!g) return;
-    const have = now.save.ore;
-    const ready = have >= g.cost!;
-    ore.innerHTML = `<span class="dg-gearico">${gearArt(g.id)}</span>
-      <span class="dg-oretext"><b>${g.name}, level ${g.level + 1}</b>
-      <span class="dg-orefill"><i style="transform:scaleX(${Math.min(1, have / g.cost!).toFixed(3)})"></i><small>${oreIcon()}${formatNum(have)} / ${formatNum(g.cost!)}</small></span></span>`;
-    if (!ready) return;
-    ore.appendChild(button('btn btn-green btn-sm can-buy', '<b>Upgrade</b>', 'dig-upgrade', () => {
-      if (!engine.dig.buyGear(g.id)) return sound.ui('denied');
-      sound.ui('buy');
-      drawOre();
-      pop(ore, 1.04, 320);
-      on.upgraded(ore);
-    }));
-  };
-  drawOre();
-  second.appendChild(ore);
+  const camp = kitButton({ kind: v.save.lanterns > 0 ? 'quiet' : 'go', label: 'Camp', testid: 'dig-camp', onClick: () => on.camp() });
+  const again = kitButton({ kind: 'go', label: 'Dig again', price: `${lanternIcon()}1`, testid: 'dig-again', onClick: on.again });
+  again.setAttribute('aria-label', 'Dig again for 1 lantern');
+  const frame = rewardFrame({
+    kicker: fell ? 'Cave-in' : 'Banked', title: `Floor ${run.floor}`, picture, lines,
+    buttons: v.save.lanterns > 0 ? [again, camp] : [camp], cls: `dg-end${fell ? ' is-fallen' : ''}`, testid: 'dig-summary',
+  });
 
-  if (milestone) second.appendChild(el('p', 'dg-warn is-prize', `${digImg('relic-hammer')}<span>Won: ${milestone}</span>`));
-  if (next) {
-    const art = PRIZE_ART[next.floor];
-    const togo = next.floor - deepest;
-    second.appendChild(el('div', 'dg-nextprize', `${art ? spriteHtml(`hammer/${art}`, 'ico', gemIcon()) : gemIcon()}
-      <span><b>Floor ${next.floor}: ${art ? `${art[0]!.toUpperCase()}${art.slice(1)} hammer` : next.label}</b><small>${
-        togo > 0 ? `${many(togo, 'floor', 'floors')} to go` : 'Right below'}</small></span>`, 'dig-next-prize'));
+  // ---- each lands in turn and its number runs up
+  if (!reducedMotion()) {
+    landed.forEach(([cls, , n], i) => {
+      const thing = row.children[i] as HTMLElement;
+      const label = thing.querySelector('b')!;
+      const at = 240 + i * 190;
+      animate(thing, [
+        { transform: 'translateY(-70px) scale(0.8)', opacity: 0 }, { transform: 'translateY(0) scale(1.08, 0.88)', opacity: 1, offset: 0.62 },
+        { transform: 'translateY(-7px) scale(0.98, 1.03)', offset: 0.8 }, { transform: 'none', opacity: 1 },
+      ], { duration: 420, delay: at, easing: 'ease-in', fill: 'backwards' });
+      label.textContent = '0';
+      const steps = Math.min(10, n);
+      for (let k = 1; k <= steps; k++) {
+        on.later(at + 270 + (k / steps) * 260, () => {
+          label.textContent = formatNum(Math.round((n * k) / steps));
+          if (k === 1) sound.ui(cls === 'coins' ? 'reward' : 'claim');
+          else if (k % 3 === 0) sound.ui('countUp');
+          if (k === steps) pop(thing, 1.1, 240);
+        });
+      }
+    });
   }
-
-  const row = el('div', 'dg-choices');
-  row.appendChild(button('btn btn-blue btn-big', '<b>To camp</b>', 'dig-camp', on.camp));
-  if (v.save.lanterns > 0) {
-    row.appendChild(button('btn btn-gold btn-big', `<b>Dig again</b><small>${many(v.save.lanterns, 'lantern', 'lanterns')}</small>`, 'dig-again', on.again));
-  }
-  second.appendChild(row);
-  box.append(first, second);
-
-  // the haul counts up, one pile after another
-  const piles: [string, number][] = [['coins', run.haul.coins], ['gems', run.haul.gems], ['ore', run.haul.ore]];
-  let wait = 260;
-  for (const [cls, n] of piles) {
-    const label = first.querySelector<HTMLElement>(`.dg-sum .is-${cls} b`);
-    if (!label || !n || reducedMotion()) continue;
-    const pill = label.parentElement!;
-    label.textContent = '0';
-    const steps = Math.min(16, n);
-    for (let k = 1; k <= steps; k++) {
-      on.later(wait + (k / steps) ** 0.8 * 520, () => {
-        label.textContent = formatNum(Math.round((n * k) / steps));
-        if (k === steps) {
-          pop(pill, 1.22, 300);
-          sound.ui(cls === 'coins' ? 'reward' : 'claim');
-        }
-      });
-    }
-    wait += 420;
-  }
+  return frame.el;
 }

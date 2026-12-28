@@ -126,7 +126,8 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
   });
   boss.append(bossImg, ...plates, weak, mark, count, eyes);
   boss.hidden = true;
-  node.appendChild(boss);
+  // the workshop's light over rock and creature alike: warm from the upper left, a cool rim on the right
+  node.append(boss, el('i', 'dg-light'));
   let bossSig = '';
 
   // ---- the creature's moods: which picture it wears from one moment to the next
