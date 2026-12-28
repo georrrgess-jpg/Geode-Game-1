@@ -526,7 +526,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     const name = el('h2', '', '', 'vault-result-name');
     name.textContent = find.skin.name;
     text.append(banner, name, el('p', 'vo-line', find.duplicate
-      ? `<span class="vo-tag">Copy ${find.copies}, ${dustImg()}+${find.dust} dust</span>`
+      ? `<span class="vo-tag">Copy ${find.copies}, ${dustImg()}+${find.dust.toLocaleString('en-US')} dust</span>`
       : '<span class="vo-tag is-new">New</span>'));
     if (find.duplicate) {
       // the stars and the dust share a line wherever both fit on it
