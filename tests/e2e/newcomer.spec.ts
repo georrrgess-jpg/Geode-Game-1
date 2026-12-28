@@ -81,7 +81,7 @@ const turn = (page: Page, t: number): Promise<Look> => page.evaluate((now) => {
     const buttons = [...screen.querySelectorAll<HTMLElement>('button')].filter((b) => b.getBoundingClientRect().width > 0);
     const does = (words: RegExp): HTMLElement | undefined => buttons.find((b) => words.test(`${b.textContent} ${b.getAttribute('aria-label')} ${b.dataset.testid}`));
     // on the road the prizes come first
-    press(does(/claim all/i) ?? does(/continue|collect|later/i) ?? does(/close/i) ?? screen);
+    press(does(/claim all/i) ?? does(/continue|\bcollect\b|later/i) ?? does(/close/i) ?? screen);
     return look;
   }
   w.open = 0;

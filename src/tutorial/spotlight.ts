@@ -9,7 +9,7 @@ import { buddyStands, drawBuddyModule, type BuddyShow } from '../buddy/draw';
 import { OLD_FORMS, type BuddyId } from '../buddy/roster';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { drawCrystal } from '../render/crystalArt';
-import { drawSprite, sprite } from '../render/sprites';
+import { sprite } from '../render/sprites';
 import { HAND } from './hand';
 
 export interface Box {
