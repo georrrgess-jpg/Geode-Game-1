@@ -19,6 +19,16 @@ export interface TitanSave {
   stars: number[];
   /** Duels lost since the last win, stage by stage: `losses[(tier - 1) * 3 + stage - 1]`. */
   losses: number[];
+  /** The chest for 24 stars has been paid: 0 or 1. */
+  starChest: number;
+  /** The local day the three fields below speak of, as 2026-01-31, or ''. */
+  restlessDay: string;
+  /** Today's restless Titan, or 0. */
+  restlessTier: number;
+  /** Its coins have been won today: 0 or 1. */
+  restlessPaid: number;
+  /** Other wins over stages already beaten that paid coins today. */
+  replays: number;
 }
 
 export interface TitanDef {
@@ -68,6 +78,15 @@ export interface TitanEntry {
   goOn: readonly [Phase, Phase, Phase];
 }
 
+/** The one Titan of today that pays more. */
+export interface RestlessView {
+  tier: number;
+  /** Beaten today already. */
+  done: boolean;
+  /** What the first win over it brings, on top of all else. */
+  coins: number;
+}
+
 export interface TitanDuelOptions extends Pick<DuelOptions, 'slower' | 'spots'> {
   /** Any stage beaten, or the next one if it is awake. Left out: the one `fights` names. */
   stage?: TitanRank;
@@ -81,6 +100,10 @@ export interface DuelPaid {
   newStars: readonly StarKind[];
   /** The first win and the new stars together, already paid. */
   rewards: readonly Reward[];
+  /** It was today's restless Titan, and this win paid its coins. */
+  restless: boolean;
+  /** A win over a stage already beaten that brought no coins: today's are used up. */
+  dry: boolean;
 }
 
 export interface TitanDuel extends Duel {
@@ -92,10 +115,18 @@ export interface TitanView {
   titans: readonly TitanEntry[];
   /** 0.05 for every rank II and rank III beaten. */
   coinBonus: number;
+  /** Stars won, of `STARS_ALL`. */
+  stars: number;
+  /** The chest for 24 stars can be taken: two joined copies of a save may reach it without a win. */
+  chestWaits: boolean;
+  /** Null while every Titan sleeps, or on an unreadable clock. */
+  restless: RestlessView | null;
 }
 
 export interface TitanController {
   view(): TitanView;
   /** Null when it can not be fought. The duel pays and saves by itself when it ends; only the one begun last counts. */
   beginDuel(tier: number, options?: TitanDuelOptions): TitanDuel | null;
+  /** Take the chest that waits; false when there is none. */
+  takeChest(): boolean;
 }

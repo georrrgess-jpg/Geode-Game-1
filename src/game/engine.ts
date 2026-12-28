@@ -820,6 +820,11 @@ export function createEngine(deps: EngineDeps): Engine {
     data: () => state.titan,
     cracks: (tier) => state.tierCracks[tier - 1] ?? 0,
     unlockedTier: () => state.unlockedTier,
+    today,
+    chest: (rewards) => op(() => {
+      grant(rewards, 'titan', (paid) => ({ type: 'titan-stars', rewards: paid }));
+      save();
+    }),
     finish: (tier, { rank, won, medal, score }, newMedal, rewards) => op(() => {
       // whoever has beaten every one of them is given their fist
       const all = won && !state.vault.owned[TITAN_FIST] && TITANS.every((t) => (state.titan.medals[t.tier - 1] ?? 0) > 0);
