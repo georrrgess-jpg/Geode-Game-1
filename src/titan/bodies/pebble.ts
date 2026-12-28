@@ -42,7 +42,7 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
   }),
   hitR: pose({
     body: [-2, 4, -8, 1.04, 1.02], head: [-3, 6, -5, 1.04, 1.04], armUpR: [-6, 2, 24, 1.05, 0.8], armLowR: [0, 0, 30, 1.15, 0.9],
-    armUpL: [7, -4, 26], armLowL: [0, 0, -38], blow: [9, 6, -5, -1], frog: [9, -2, -14], loose2: [0, 0, 16],
+    armUpL: [7, -4, 26], armLowL: [0, 0, -38], blow: [9, 6, -5, -1], frog: [5, 1, -12], loose2: [0, 0, 16],
   }),
   both: pose({
     body: [0, 1, 0, 0.98, 1.02], head: [0, 2, 0], armUpL: [4, -1, 140], armLowL: [0, 0, -320], armUpR: [-4, -1, -140], armLowR: [0, 0, 320],
@@ -51,12 +51,12 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
   // he takes the whole river into his cheeks
   breath: pose({
     body: [0, 0, 0, 1.03, 1.02], head: [0, -4, 0, 1.05, 1.03], armUpL: [2, 1, 38], armLowL: [0, 0, -98], armUpR: [-2, 1, -38], armLowR: [0, 0, 98],
-    stache: [0, -2.4, 0, 1.12, 0.8], loose1: [0, 0, 0, 1.12, 0.9], frog: [2, -1, -8],
+    stache: [0, -2.4, 0, 1.12, 0.8], loose1: [0, 0, 0, 1.12, 0.9], frog: [2, 0.4, -8],
   }),
   // he sits down for a moment
   stagger: pose({
     legs: [0, 1, 0, 1.16, 0.86], body: [-1, 11, 7, 1.05, 0.95], head: [-1, 3, -10], armUpL: [7, 1, 34], armLowL: [0, 0, -56], handL: [0, 0, 40],
-    armUpR: [-7, -3, -36], armLowR: [0, 0, 46], handR: [0, 0, -34], frog: [2, -7, -18], loose1: [0, 0, 12], loose2: [0, -1, -24],
+    armUpR: [-7, -3, -36], armLowR: [0, 0, 46], handR: [0, 0, -34], frog: [2, 1, -14], loose1: [0, 0, 12], loose2: [0, -1, -24],
   }),
   // the frog has jumped onto his hat to see what is the matter
   dizzy: pose({
@@ -66,7 +66,7 @@ const POSES: Record<DuelPose, Record<string, Move>> = {
   // all belly and no sound
   laugh: pose({
     body: [0, 0, 3, 1.04, 0.98], head: [1, -3, 12], armUpL: [2, 1, 22], armLowL: [0, 0, -82], armUpR: [-2, 1, -28], armLowR: [0, 0, 88],
-    frog: [3, -3, 10], loose1: [0, 0, -8],
+    frog: [2, 0.6, 9], loose1: [0, 0, -8],
   }),
 };
 

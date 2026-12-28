@@ -383,6 +383,17 @@ def cap(m, s):
         flower(m, x + 6.4, y + 3.4, f(x + 6.4, y + 3.4) + 2.4, 1.4)
 
 
+def perch(m):
+    """What is left under the frog when his loaf has fallen: a dark knob of the shoulder with some moss on it.
+    It keeps inside the outline of the loaf, so nothing of it shows while that is on."""
+    x, y = -30.4, 59.4
+    o = pebble(280, (x, y, 3), (9.8, 6.6, 9.5), m['limb'], dent=0.08, cuts=3, near=0.88, turn=6, sub=6)
+    f = front(o)
+    patch(281, x + 0.4, y + 4.6, 7.0, 1.9, f, 50, 1.2, m, lift=0.3)
+    tufts(282, [(x + math.cos(a) * 7.6, y + 0.4 + math.sin(a) * 6.2, 3) for a in [0.45 + 2.25 * i / 15 for i in range(16)]], 1.2, m)
+    flower(m, x + 6.4, y + 2.6, f(x + 6.4, y + 2.6) + 2.0, 1.2)
+
+
 # ---------------------------------------------------------------- head
 
 def head(m):
@@ -788,6 +799,8 @@ def build():
     for n, s in ((3, -1), (4, 1)):
         with part('plate%d' % n, (s * SHOULDER[0], SHOULDER[1]), 'body', 44, soft=False):
             cap(m, s)
+    with part('perch', (-SHOULDER[0], SHOULDER[1]), 'body', 42):
+        perch(m)
     with part('head', HEAD, 'body', 50):
         head(m)
     with part('crown', (0, 78), 'head', 51):
@@ -808,11 +821,11 @@ def build():
     for mood in ('shut', 'talk', 'roar', 'o'):
         with part('mouth' + mood.capitalize(), MOUTH, 'head', 54, cell='mouth', line=2):
             mouth(m, mood)
-    for mood in ('calm', 'hide'):
-        with part('frog' + mood.capitalize(), FROG, 'body', 57, cell='frog', line=3):
+    for mood in ('calm', 'hide'):  # before the raised forearm: he is the sign, nothing may cover him
+        with part('frog' + mood.capitalize(), FROG, 'body', 63, cell='frog', line=3):
             frog(m, mood)
     for name, full in (('ventOff', False), ('ventOn', True)):
-        with part(name, THROAT, 'frog', 58, cell='vent', line=2 if full else 0):
+        with part(name, THROAT, 'frog', 64, cell='vent', line=2 if full else 0):
             throat(m, full)
     for side, s in (('L', -1), ('R', 1)):
         with part('armUp' + side, (s * SHOULDER[0], SHOULDER[1]), 'body', 40, soft=True):
