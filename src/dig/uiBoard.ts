@@ -208,7 +208,7 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
 
   function popCrystal(btn: HTMLElement, peek: HTMLElement): void {
     const run = animate(peek, [
-      { transform: 'scale(0.55)' }, { transform: 'scale(1.5)', offset: 0.45 }, { transform: 'scale(0.9)', offset: 0.75 },
+      { transform: 'scale(0.55)' }, { transform: 'scale(1.2)', offset: 0.45 }, { transform: 'scale(0.9)', offset: 0.75 },
       { transform: 'scale(1)' },
     ], { duration: 480, easing: 'ease-out' });
     if (!run) return;

@@ -24,7 +24,7 @@ export interface Stage {
   chisel: { x: number; y: number; size: number };
   /** The spot of the one buddy who stands at the rock. */
   buddies: Array<{ x: number; y: number; size: number }>;
-  /** The two who came along: small, on the shelf behind the bench, half hidden by the rock if need be. */
+  /** The two who came along: small, each on a little perch between the rock and the dishes. Whoever has no room is not here. */
   helpers: Array<{ x: number; y: number; size: number }>;
   /** Everything that hangs beside the rock (stage buttons, streak): shell px like the rest. */
   side: { chest: Box; dig: Box; nest: Box; streak: Box; vault: Box; /** Room for the nest only while a dish above it is away. */ tight: boolean };
@@ -74,6 +74,8 @@ const NEST = 50;
 const PILL = { w: 52, h: 30 };
 /** The brass base the lead stands on, down to the meter's frame. */
 export const BASE = 9;
+/** The little plate under a helper's feet. */
+export const PERCH = 6;
 /** The vault's key count hangs this far below its dish. */
 export const KEY_TAIL = 17;
 /** The news band along the top of the stage: every passing word and ribbon lives here. */
@@ -136,12 +138,20 @@ export function computeStage(l: Layout): Stage {
   const free = wide ? r * 0.75 : Math.min(foot - under, gx - r * 0.86 - 4);
   const size = clamp(free, 34, wide ? 72 : r * 0.75);
   const main = { x: wide ? gx - r * 1.45 : Math.max(8 + size * 0.5, gx - r * 1.57), y: foot, size };
-  // the two helpers look over the back of the bench, each in the gap between a dish and the rock
-  const shelfY = gy - r * 0.55;
-  const flank = r * 0.8;
-  const leftGap = [side.chest.x + dish + 4, gx - flank] as const;
-  const rightGap = [gx + flank, side.vault.x - 4] as const;
-  const small = clamp(Math.min(leftGap[1] - leftGap[0], rightGap[1] - rightGap[0]) + 4, 24, r * 0.5);
+  // The two who came along perch in the gaps beside the rock: over the lead on the left, and between the
+  // vault and the hammer on the right. The widest rock reaches 1.1 radii to the left and 0.97 to the right, where its sign needs a little more.
+  const helpers: Stage['helpers'] = [];
+  const small = Math.min(r * 0.38, 44);
+  if (wide) {
+    // on the floor past the hammer: passing words use the other side
+    helpers.push({ x: gx + r * 2.65, y: foot, size: small }, { x: gx + r * 2.65 + small * 1.5, y: foot, size: small });
+  } else if (!tight) {
+    const gaps = [
+      { from: side.nest.x + nest, to: gx - r * 1.1, y: foot - size * 1.2 - PERCH },
+      { from: gx + r * 1.09, to: side.vault.x, y: side.vault.y + dish + KEY_TAIL - PERCH },
+    ];
+    for (const g of gaps) if (g.to - g.from >= small * 0.7) helpers.push({ x: (g.from + g.to) / 2, y: g.y, size: small });
+  }
   return {
     x, y, w, h,
     geode: { x: gx, y: gy, r },
@@ -156,10 +166,7 @@ export function computeStage(l: Layout): Stage {
     },
     chisel: main,
     buddies: [main],
-    helpers: [
-      { x: (leftGap[0] + leftGap[1]) / 2, y: shelfY, size: small },
-      { x: (rightGap[0] + rightGap[1]) / 2, y: shelfY, size: small },
-    ],
+    helpers,
     side,
     sign: { x: gx + r * 0.94, y: Math.max(gy - r * 0.86, wide ? 0 : y + NEWS_TOP + newsH + 17), r: 14 },
     floatText: { x: gx, y: Math.max(gy - r * 1.18, y + clearTop + 10) },

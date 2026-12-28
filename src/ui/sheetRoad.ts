@@ -146,7 +146,7 @@ function lateStop(level: number): Partial<Stop> | null {
     return { art: 'skin', own: skinPicture(x.skin!), name: x.name, what: 'A new look for your hammer.', sort: 'skin' };
   }
   if (x.what === 'bench' && ERAS[x.era ?? 0]) {
-    return { art: 'bench', own: `workshop/bench-${x.era}`, name: ERAS[x.era!]!.name, what: ERAS[x.era!]!.blurb, sort: 'bench' };
+    return { art: 'bench', own: `land/road_bench${x.era}`, name: ERAS[x.era!]!.name, what: ERAS[x.era!]!.blurb, sort: 'bench' };
   }
   return null;
 }
@@ -173,7 +173,7 @@ export function stopOf(level: number, tier: number, credit: number, had = false)
   } else if (late) {
     s = { base: 'pedestal', art: 'egg', name: '', what: '', sort: 'prize', ...late, more: rest, hero: true };
   } else {
-    const own = main.kind === 'hammer' ? `hammer/${main.hammer}` : main.kind === 'workshop' ? `workshop/bench-${main.era}` : undefined;
+    const own = main.kind === 'hammer' ? `hammer/${main.hammer}` : main.kind === 'workshop' ? `land/road_bench${main.era}` : undefined;
     s = {
       base: hero ? 'pedestal' : B.SKILL_ROW_LEVELS.includes(level) ? 'hexagon' : BASE[main.kind] ?? 'stone',
       art: main.kind === 'buddy' && main.amount === 1 ? 'egg' : main.kind === 'chest' && main.amount > 1 ? 'chests' : main.kind === 'coins' && level > 20 ? 'coins2' : ART[main.kind],

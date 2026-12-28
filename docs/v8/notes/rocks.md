@@ -18,3 +18,5 @@
   walnut floor mirrored in ice gives brown patches.
 - The light of the stage goes over the stone at a third of its strength: `STAGE_LIGHT` in `geodeRenderer.ts`. The
   renders bring their own key light. Do not tune `paintLit` down as well.
+- A golden rock is the place's own block under poured gold: outline kept, the stone looks out at the foot, a wider dark edge.
+- The Rare of places 5 and 8 has a dark sapphire groove and bigger pale crystals (`lip`, `light`, `big` in `CRACK`), or it reads as frost.

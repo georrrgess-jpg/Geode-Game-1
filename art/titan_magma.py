@@ -3,7 +3,7 @@
     GEAR_SCRATCH=<folder> python art/titan_magma.py render 0.25          # everything small
     GEAR_SCRATCH=<folder> python art/titan_magma.py render 1 head crown  # finals, by name
     GEAR_SCRATCH=<folder> python art/titan_magma.py twins 1 ; ... pack 1 ; ... poses out.png
-    GEAR_SCRATCH=<folder> python art/titan_magma.py arena back|mid|front|glow 1
+    GEAR_SCRATCH=<folder> python art/titan_magma.py arena back|mid|front|glow 1 ; ... trophy
 
 Drawn units: 100 high, feet at (0, 0), y up here and down in the game.
 """
@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
+from PIL import Image  # noqa: E402
 
 import rig  # noqa: E402
 import titans_b as B  # noqa: E402
@@ -713,7 +714,63 @@ def arena(name, k):
         R.layer('magma', 'front', k, budget=52_000)
 
 
+# ---------------------------------------------------------------- the trophy: his bust in his own colours, 192 px
+
+def seat(tier, bust, box, foot, wide, draft=False):
+    """Put a bust on the brass and green stand of the shelf and save it. box = where the bust goes in the frame,
+    foot = the picture's row under the stand, wide = how wide the stand comes out: both as on the neighbours on the shelf."""
+    T._fit(bust, box)
+    T._glows.clear()
+    T.plinth(0.76, 0.93)
+    for o, _ in R.begin.twin:
+        o.data.energy = 0
+    scene = bpy.context.scene
+    scene.camera.location = P(0, 50, 0) + T.TOWARD * 10
+    scene.camera.data.ortho_scale = T.V
+    big = T._finish(T._shoot(288 if draft else 512, 10 if draft else 40), 'trophy')
+    big = big.crop(big.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox())
+    a = big.getchannel('A').crop((0, round(big.height * 0.9), big.width, big.height)).point(lambda v: 255 if v > 60 else 0).getbbox()
+    q = min(wide / (a[2] - a[0]), 188 / big.width, (foot - 3) / big.height)
+    big = big.convert('RGBa').resize((round(big.width * q), round(big.height * q)), Image.LANCZOS).convert('RGBA')  # premultiplied, or the edge goes grey
+    img = Image.new('RGBA', (192, 192), (0, 0, 0, 0))
+    img.paste(big, (min(max(2, round(96 - (a[0] + a[2]) / 2 * q)), 190 - big.width), foot - big.height))
+    path = os.path.join(R.SHEETS, 'trophy-%d.webp' % tier)
+    q = 88
+    while True:
+        img.save(path, 'WEBP', quality=q, method=6, alpha_quality=90)
+        if os.path.getsize(path) <= 12_500 or q < 70:
+            break
+        q -= 2
+    print(path, img.getbbox(), q, os.path.getsize(path))
+
+
+def trophy(draft=False):
+    """The boiler himself, as he stands in the fight: iron, fire for hair, a chimney at each ear."""
+    R.begin(bounce='#A8420F', key=1.05, rim=0.6)
+    m = stuff()
+    before = set(bpy.context.scene.objects)
+    head(m)
+    crown(m)
+    vent(m)
+    pupils(m)
+    lids(m, 'open')
+    mouth(m, 'shut')
+    for s in (-1, 1):
+        old = set(bpy.context.scene.objects)
+        chimney(m, s)
+        bpy.context.view_layer.update()
+        for o in set(bpy.context.scene.objects) - old:
+            o.matrix_world = Matrix.Translation(P(s * 2.6, 6) - P(0, 0)) @ o.matrix_world
+        for x, y, r in ((25.4, 89.6, 3.0), (28.2, 91.2, 3.4), (24.8, 92.6, 3.4), (28.6, 95.0, 3.3), (26.0, 96.2, 2.9), (29.4, 98.6, 2.0)):  # smoke, or they read as ears
+            ball((s * x, y, -5), r, m['smoke'])
+    turned((0, 49, 0), [(17, 0), (17, 2), (14, 5), (0.01, 5)], m['black'], (0, 1, 0))
+    seat(6, [o for o in bpy.context.scene.objects if o not in before], (0.04, 0.02, 0.96, 0.785), 188, 124, draft)
+
+
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['trophy']:
+        trophy('draft' in sys.argv)
+        sys.exit()
     if sys.argv[1:2] == ['arena']:
         arena(sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 1.0)
         sys.exit()

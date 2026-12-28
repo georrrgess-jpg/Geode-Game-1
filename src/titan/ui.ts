@@ -5,7 +5,7 @@
  */
 import './titan.css';
 import { hammerLook } from '../dig/uiArt';
-import { sprite, spriteUrl } from '../render/sprites';
+import { preloadSprites, sprite, spriteUrl } from '../render/sprites';
 import { holdTone, speaks } from '../audio/speaks';
 import type { GeodeDebug, Reward, UiSound } from '../shared/types';
 import { animate, burst, button as press, el, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
@@ -418,12 +418,13 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     const { tier } = entry;
     speaks({ titan: tier });
     // his pictures are on their way since the card opened; after a moment the drawn boulder steps in
-    await Promise.race([fetchTitan(tier), new Promise((ok) => setTimeout(ok, 1800))]);
+    const s = engine.state();
+    const { worn } = s.vault;
+    const held = worn ? `skins/stills_${worn}` : `hammer/${hammerLook(s)}`;
+    await Promise.race([Promise.all([fetchTitan(tier), preloadSprites(held)]), new Promise((ok) => setTimeout(ok, 1800))]);
     starting = false;
     if (!open || entry?.tier !== tier) return;
-    const s = engine.state();
-    const worn = s.vault.worn;
-    const hammer = (worn ? (sprite(`skins/stills_${worn}`) ?? sprite(`skins/${worn}`)) : null) ?? sprite(`hammer/${hammerLook(s)}`);
+    const hammer = sprite(held) ?? sprite(`hammer/${hammerLook(s)}`);
     scene.prepare(tier, hammer);
     screen.dataset.tier = String(tier);
     // drifting snow is in front of the room, light is behind it
