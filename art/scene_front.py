@@ -338,7 +338,34 @@ def hall():
     dx, dy = (xx / w - 0.5) / 0.62, (yy / h - 0.42) / 0.66
     k = np.clip(1.08 - 0.62 * (dx * dx + dy * dy), 0.34, 1.0)[..., None]
     arr = np.asarray(img).astype(float) * k + np.array([24, 12, 6]) * (1 - k)
-    save(Image.fromarray(arr.clip(0, 255).astype('uint8')).convert('RGBA'), 'vault/roll_hall', 76)
+    save(Image.fromarray(soft_boards(arr).clip(0, 255).astype('uint8')).convert('RGBA'), 'vault/roll_hall', 76)
+
+
+def soft_boards(arr):
+    """The lanterns mirror in the polish as two cut-off knobs at the edges of a phone. The boards run level, so each row is
+    carried across from both sides, and only a warm breath of light stays."""
+    h, w = arr.shape[:2]
+    out = arr.copy()
+    yy, xx = np.mgrid[0:h, 0:w]
+    for x0, x1 in ((372, 492), (952, 1072)):
+        y0, y1 = 962, 1086
+        left, right = arr[:, x0 - 14:x0].mean(1), arr[:, x1:x1 + 14].mean(1)
+        k = np.linspace(0, 1, x1 - x0)[None, :, None]
+        k = k * k * (3 - 2 * k)
+        run = left[:, None] * (1 - k) + right[:, None] * k
+        soft = lambda v, a, b, e: np.clip((v - a) / e, 0, 1) * np.clip((b - v) / e, 0, 1)
+        m = (soft(np.arange(h), y0, y1, 14)[:, None] * soft(np.arange(x0, x1), x0 - 1, x1, 10)[None])[..., None]
+        out[:, x0:x1] = out[:, x0:x1] * (1 - m) + run * m
+        light = np.exp(-(((xx - (x0 + x1) / 2) / 105) ** 2 + ((yy - 1015) / 62) ** 2))[..., None]
+        out += light * np.array([30, 16, 5])
+    return out
+
+
+def boards():
+    """The same on the picture as it is, without a new render. Only once: it adds light each time."""
+    path = os.path.join(rig.ASSETS, 'vault/roll_hall.webp')
+    arr = np.asarray(Image.open(path).convert('RGB')).astype(float)
+    save(Image.fromarray(soft_boards(arr).clip(0, 255).astype('uint8')).convert('RGBA'), 'vault/roll_hall', 82)
 
 
 def _point(at, energy, color, size):
