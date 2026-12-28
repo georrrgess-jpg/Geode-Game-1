@@ -1,163 +1,168 @@
-/* Goals, the rank badges and Settings: honey wood, brass, cream and deep teal. Level Road: road.css. */
+/* Goals ("Now"), the rank badges and Settings. The pass: pass/pass.css. Level Road: road.css. */
 
-/* ====================================================================== Goals */
-.gq-layout { display: flex; flex-direction: column; gap: 14px; color: var(--cream); }
-.gq-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* ====================================================================== Goals: work orders on the walnut */
+.sheet-goals { --row: 84px; }
+#hud .sheet-body.is-goals { padding: 8px 13px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.gw-now[hidden], .gw-now [hidden] { display: none; }
+#hud .sheet-body.is-goals > * + * { margin-top: 0; }
+.gw-now, .gw-col { display: flex; flex-direction: column; min-width: 0; color: var(--cream); }
+.gw-now { gap: 14px; }
+.gw-col { gap: 8px; }
+.gw-collect { height: 56px; }
+.gw-collect > .kb { width: 100%; height: 56px; min-height: 0; }
+.gw-collect > .kit-state { display: flex; width: 100%; height: 56px; margin: 0; justify-content: center; }
+#hud .gw-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gw-head { margin: 0 0 8px 3px; font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1.1; }
 
-/* the quests: one great work order up front, the other two side by side beneath */
-#hud .gq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; padding: 7px 5px 3px; list-style: none; }
-.gq-card { position: relative; display: flex; flex-direction: column; min-width: 0; color: var(--ink); background: linear-gradient(180deg, #fffdf4, var(--parch) 70%, #ecd09a); box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 4px var(--brass-deep), 0 6px 0 3px rgba(0, 0, 0, 0.35); }
-.gq-card.is-hero { grid-column: 1 / -1; gap: 8px; padding: 0 10px 11px; border-radius: 22px; box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 6px var(--wood), 0 0 0 8px var(--wood-ink), 0 9px 0 5px rgba(0, 0, 0, 0.35); }
-.gq-card.is-side { align-items: center; gap: 7px; padding: 9px 7px 10px; border-radius: 16px; text-align: center; }
-/* the pin it hangs from */
-.gq-card.is-side::before { content: ''; position: absolute; left: 50%; top: -7px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3c0, #c98a1e 70%); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 3px 3px rgba(0, 0, 0, 0.4); }
-
-/* the prize on its stage */
-.gq-show { position: relative; display: grid; place-items: center; margin: 0 -10px; min-height: 108px; overflow: hidden; border-radius: 22px 22px 0 0; background: radial-gradient(55% 90% at 50% 62%, rgba(90, 235, 214, 0.75), transparent 75%), linear-gradient(180deg, var(--teal-deep), var(--teal-ink)); box-shadow: inset 0 -3px 0 var(--brass); color: var(--cream); }
-.gq-rays, .gq-cheer > i { position: absolute; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 240, 180, 0.34) 0 9deg, transparent 9deg 24deg); -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent); mask-image: radial-gradient(closest-side, #000 25%, transparent); animation: kit-turn 20s linear infinite; }
-.gq-rays { width: 280px; height: 280px; left: calc(50% - 140px); top: calc(56% - 140px); }
-.gq-show .gq-loot { position: relative; display: flex; gap: 26px; padding-top: 8px; }
-.gq-loot { display: flex; justify-content: center; gap: 10px; }
-.gq-prize { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
-.gq-prize .ico { width: 30px; height: 30px; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.45)); }
-.gq-prize b { font-family: var(--display); font-weight: 400; font-size: 14px; white-space: nowrap; }
-.is-hero .gq-prize .ico { width: 64px; height: 64px; filter: drop-shadow(0 8px 5px rgba(0, 0, 0, 0.5)); animation: gq-bob 2.2s ease-in-out infinite; }
-.is-hero .gq-prize b { font-size: 24px; text-shadow: var(--outline), 0 3px 0 var(--ink); }
-@keyframes gq-bob { 50% { transform: translateY(-6px); } }
-
-.gq-head { display: flex; align-items: center; gap: 11px; }
-.gq-dial { position: relative; display: grid; flex: none; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: conic-gradient(var(--jade) var(--p), #6b4a30 0); box-shadow: 0 0 0 2px var(--wood-ink), 0 3px 6px rgba(60, 26, 8, 0.4); }
-.gq-dial .kit-medal { --size: 50px; }
-.gq-dial i { position: absolute; bottom: -7px; left: 50%; display: grid; place-items: center; min-width: 34px; height: 17px; padding: 0 5px; translate: -50% 0; border-radius: 9px; background: var(--teal-ink); box-shadow: 0 0 0 1.5px var(--brass); color: var(--cream); font-style: normal; font-size: 11px; font-weight: 900; line-height: 1; }
-.gq-dial i .ico { width: 16px; height: 16px; }
-.gq-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.gq-body h3 { font-family: var(--display); font-weight: 400; font-size: 14px; line-height: 1.1; text-wrap: balance; }
-.is-hero .gq-body h3 { font-size: clamp(17px, 5.6cqw, 22px); }
-.gq-body p { font-size: 11.5px; line-height: 1.25; color: #7a4f30; }
-.is-side .gq-body { flex: 1; justify-content: center; margin-top: 3px; }
-
-/* progress you can count */
-.gq-meter { display: flex; align-items: center; gap: 8px; align-self: stretch; }
-.gq-meter > b { flex: none; font-family: var(--display); font-weight: 400; font-size: 17px; line-height: 1; white-space: nowrap; }
-.gq-meter .kit-bar { flex: 1; height: 16px; margin: 0 2px; }
-#hud .gq-pips { display: flex; flex: 1; gap: 3px; min-width: 0; padding: 0; list-style: none; }
-.gq-pips li { position: relative; flex: 1; height: 18px; border-radius: 5px; background: #5b3d27; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.55), 0 0 0 1.5px var(--wood-ink); }
-.gq-pips li.is-on { background: linear-gradient(180deg, #c8ffd9 0 18%, #31d585 45%, #0c8f54); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 0 8px 1px rgba(50, 225, 140, 0.8); }
-.gq-pips li.is-next::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #fff2a8; animation: gq-blink 0.8s ease-in-out infinite alternate; }
-@keyframes gq-blink { from { opacity: 0.1; } to { opacity: 0.85; } }
-.is-side .gq-meter { flex-direction: column; gap: 4px; }
-.is-side .gq-meter > b { font-size: 13px; }
-.is-side #hud .gq-pips, #hud .is-side .gq-pips { flex: none; align-self: stretch; }
-.is-side .gq-pips li { height: 12px; border-radius: 3px; }
-.is-side .gq-meter .kit-bar { flex: none; align-self: stretch; height: 12px; }
-/* picture and amount on one line, with air above and below */
-.is-side .gq-prize { flex-direction: row; gap: 6px; }
-.is-side .gq-prize b { font-size: 19px; text-shadow: var(--outline-sm); }
-.is-side .gq-loot { min-height: 46px; align-items: center; align-self: stretch; border-radius: 12px; background: linear-gradient(180deg, var(--teal-deep), var(--teal-ink)); box-shadow: inset 0 0 0 1.5px var(--brass); color: var(--cream); }
-
-.gq-take { display: flex; align-items: center; justify-content: center; align-self: stretch; min-height: 46px; border-radius: 14px; }
-#hud .gq-take { padding: 3px 4px; }
-.gq-take em { font-style: normal; font-family: var(--display); font-size: 14px; line-height: 1.1; white-space: nowrap; }
-.is-hero .gq-take.is-ready { min-height: 56px; }
-.is-hero .gq-take.is-ready em { font-size: 24px; letter-spacing: 0.04em; }
-.gq-take.is-ready { animation: gq-call 0.7s ease-in-out infinite alternate; }
-@keyframes gq-call { to { transform: scale(1.04); } }
-
-/* earned: the whole order turns to gold */
-.gq-card.is-done {
-  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.75) 45%, transparent 60%) no-repeat, linear-gradient(180deg, #fff6b8, #ffc93c 65%, #f49f12);
-  background-size: 250% 100%, auto;
-  box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 5px #fff0a8, 0 0 0 7px var(--wood-ink), 0 0 26px 12px rgba(255, 196, 60, 0.75);
-  animation: gq-shine 2.4s steps(6) infinite;
+.gw-row { position: relative; height: var(--row); perspective: 600px; }
+.gw-list.is-tasks { --row: 64px; }
+.gw-face {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  height: 100%;
+  padding: 0 8px 0 12px;
+  border-radius: var(--r-card);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), transparent 9%), linear-gradient(180deg, #fff4dc, #f3d9ab);
+  box-shadow: inset 0 -3px 0 rgba(168, 98, 12, 0.32), 0 0 0 1.5px var(--line), 0 4px 7px 1px rgba(20, 8, 2, 0.5);
+  color: var(--parchment-ink);
 }
-@keyframes gq-shine { from { background-position: 180% 0, 0 0; } to { background-position: -80% 0, 0 0; } }
-.gq-card.is-done .gq-show { background: radial-gradient(60% 95% at 50% 62%, #fff3a8, transparent 75%), linear-gradient(180deg, #e8890c, #8a3c06); }
-.gq-card.is-done .gq-rays { animation-duration: 7s; }
-.gq-card.is-done .gq-dial { background: #fff; }
-.gq-card.is-done .gq-body p { color: #5a2f00; font-weight: 900; }
-/* the quest that has just taken a claimed one's place */
-.gq-card.is-fresh::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #fffbe0; pointer-events: none; opacity: 0; animation: gq-fresh 0.7s ease-out; }
-@keyframes gq-fresh { from { opacity: 1; } to { opacity: 0; } }
+.gw-row:has(> .is-down) > .gw-face { transform: scale(0.97); transition: transform 0.08s; }
 
-/* the moment of a claim */
-.gq-cheer { position: absolute; z-index: 40; left: 50%; top: 46%; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 0; pointer-events: none; color: var(--cream); animation: gq-cheer-out 0.35s ease-in 1.15s forwards; }
-.gq-cheer > i { z-index: -1; width: 420px; height: 420px; left: -210px; top: -170px; animation: kit-turn 6s linear infinite; background: repeating-conic-gradient(rgba(255, 232, 130, 0.75) 0 10deg, transparent 10deg 24deg); }
-.gq-cheer strong { white-space: nowrap; padding: 4px 20px 6px; border-radius: 14px; background: linear-gradient(180deg, var(--teal-hi), var(--teal-deep)); box-shadow: 0 0 0 2px var(--wood-ink), 0 0 0 5px var(--brass), 0 0 0 7px var(--wood-ink), 0 8px 18px rgba(0, 0, 0, 0.6); font-family: var(--display); font-weight: 400; font-size: 24px; text-shadow: var(--outline); animation: gq-slam 0.45s cubic-bezier(0.2, 1.9, 0.4, 1) both; }
-.gq-cheer > div { display: flex; gap: 20px; }
-.gq-cheer span { display: flex; flex-direction: column; align-items: center; animation: gq-rise 0.55s cubic-bezier(0.2, 1.8, 0.4, 1) 0.1s both; }
-.gq-cheer span .ico { width: 92px; height: 92px; filter: drop-shadow(0 0 14px rgba(255, 230, 120, 1)); }
-.gq-cheer span b { font-family: var(--display); font-weight: 400; font-size: 34px; line-height: 1; white-space: nowrap; text-shadow: var(--outline), 0 4px 0 var(--ink); }
-.gq-cheer.is-many > div { gap: 12px; }
-.gq-cheer.is-many span .ico { width: 58px; height: 58px; }
-.gq-cheer.is-many span b { font-size: 20px; }
-@keyframes gq-slam { from { transform: scale(2.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes gq-rise { from { transform: translateY(40px) scale(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes gq-cheer-out { to { opacity: 0; translate: 0 -30px; } }
+/* the goal's own picture in a round frame of brass */
+.gm-medal { position: relative; isolation: isolate; display: grid; place-items: center; width: 52px; height: 52px; }
+.gm-medal::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(4, 40, 42, 0.55), rgba(44, 196, 176, 0.35)) padding-box, linear-gradient(#0f6a68, #0f6a68) padding-box, linear-gradient(145deg, #fff0b4, #ffc53f 32%, #a8620c 62%, #ffd873 88%) border-box;
+  border: 5px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(42, 19, 12, 0.8), inset 0 3px 4px rgba(3, 30, 32, 0.6), 0 0 0 1.5px var(--line), 0 3px 3px 1px rgba(20, 8, 2, 0.4);
+}
+.gm-pic { position: relative; grid-area: 1 / 1; display: grid; place-items: center; width: 71%; height: 71%; filter: drop-shadow(0 2px 1.5px rgba(10, 4, 0, 0.55)); }
+.gm-pic > .ico { width: 100%; height: 100%; object-fit: contain; }
+/* a rock's own picture has air around it */
+.gm-pic > img.ico { transform: scale(1.3); }
+.gw-list.is-tasks .gm-medal { width: 46px; height: 46px; justify-self: center; }
+/* a big goal wears a ribbon */
+.gm-ribbon { display: none; }
+.is-big .gm-ribbon {
+  position: absolute;
+  z-index: -1;
+  display: block;
+  left: 50%;
+  top: 72%;
+  width: 74%;
+  height: 52%;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #a01a34 0 8%, #e5324a 8% 40%, transparent 40% 60%, #e5324a 60% 92%, #a01a34 92%);
+  clip-path: polygon(0 0, 40% 0, 40% 100%, 20% 76%, 0 100%, 0 0, 60% 0, 100% 0, 100% 100%, 80% 76%, 60% 100%, 60% 0);
+}
 
-/* the treasures: a row each */
-.gt-row { display: flex; flex-direction: column; gap: 11px; padding: 2px 4px; }
-.gt-card { --hue: var(--ember-hi); position: relative; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 6px 9px 6px 5px; border-radius: 17px; background: radial-gradient(30% 90% at 10% 50%, color-mix(in srgb, var(--hue) 75%, transparent), transparent 90%), repeating-linear-gradient(90deg, rgba(40, 14, 4, 0.2) 0 2px, transparent 2px 30px), linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25), 0 0 0 2px var(--wood-ink), 0 0 0 3.5px var(--brass), 0 0 0 5px var(--wood-ink); }
-.gt-card.is-daily { --hue: #ff7a6b; }
-.gt-card.is-chest { --hue: #ffc23d; }
-.gt-card.is-road { --hue: var(--teal-hi); }
-.gt-card.is-ready { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 0 0 2px var(--wood-ink), 0 0 0 3.5px #fff3a8, 0 0 0 5px var(--wood-ink), 0 0 16px 7px rgba(255, 196, 60, 0.7); }
-.gt-art { position: relative; display: grid; flex: none; place-items: center; width: 62px; height: 62px; }
-.gt-pic { display: grid; place-items: center; width: 60px; height: 60px; filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.5)); }
-.gt-pic > .ico { width: 54px; height: 54px; }
-canvas.gt-pic { width: 62px; height: 60px; filter: none; }
-.gt-card.is-daily.is-ready .gt-pic { animation: gt-hop 1.4s ease-in-out infinite; }
-@keyframes gt-hop { 0%, 60%, 100% { transform: none; } 72% { transform: translateY(-7px) rotate(-6deg); } 84% { transform: rotate(5deg); } }
-.gt-words { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
-.gt-card h4 { font-family: var(--display); font-weight: 400; font-size: 14px; line-height: 1.1; white-space: nowrap; text-shadow: var(--outline); }
-.gt-words > .kit-bar { margin: 1px 3px; height: 10px; }
-#hud .gt-pips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 1px 0; padding: 0; list-style: none; }
-.gt-pips li { height: 10px; border-radius: 3px; background: var(--wood-ink); box-shadow: inset 0 0 0 1px rgba(255, 224, 140, 0.5); }
-.gt-pips li.is-got { background: linear-gradient(180deg, var(--jade-hi), var(--jade)); }
-.gt-pips li.is-today { background: linear-gradient(180deg, #fff6a8, #ffb514); box-shadow: 0 0 7px 2px rgba(255, 205, 50, 0.9); }
-.gt-note { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 11px; line-height: 1.2; color: #ffe9c2; }
-.gt-go { flex: none; width: 82px; min-height: 46px; font-size: 15px; white-space: nowrap; }
-#hud .gt-go { padding: 3px 2px; }
+.gw-body { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.gw-body h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1.12; text-wrap: balance; }
+.gw-list.is-tasks .gw-body { gap: 7px; }
+.gw-line { display: flex; align-items: center; gap: 9px; }
+/* a groove in walnut, filled with warm light */
+.gw-bar { display: block; flex: 1; min-width: 30px; height: 8px; overflow: hidden; border-radius: 4px; background: linear-gradient(180deg, #3a1b0b, #6d3a1a); box-shadow: 0 0 0 1px rgba(42, 19, 12, 0.7), 0 1.5px 0 1px rgba(255, 255, 255, 0.6); }
+.gw-bar i { display: block; width: 100%; height: 100%; border-radius: 4px; background: linear-gradient(180deg, #fff0b4, #ffc53f 45%, #f08a1c); box-shadow: 1px 0 0 #a83a08; transition: transform 0.25s ease-out; }
+.gw-line small { flex: none; font-size: var(--t13); font-weight: 800; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gw-line small:empty { display: none; }
 
-/* what comes after, in the order it comes */
-#hud .gq-next { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 0 3px; list-style: none; }
-.gq-next li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 9px 4px 8px; border-radius: 14px; background: linear-gradient(180deg, #17696a, #0b4346); box-shadow: inset 0 0 0 1.5px rgba(255, 214, 140, 0.4), 0 0 0 1.5px var(--wood-ink); text-align: center; }
-.gq-next li + li::before { content: ''; position: absolute; left: -11px; top: 50%; width: 0; height: 0; margin-top: -6px; border-block: 6px solid transparent; border-left: 8px solid var(--brass); }
-.gq-mini { display: block; width: 36px; height: 36px; filter: saturate(0.85) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.5)); }
-.gq-mini .ico { width: 100%; height: 100%; }
-.gq-next-title { flex: 1; font-size: 11px; line-height: 1.2; text-wrap: balance; }
-.gl-rewards { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
-.gl-chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px 0 3px; border-radius: 10px; background: rgba(46, 22, 11, 0.7); color: var(--cream); font-size: 11.5px; line-height: 20px; white-space: nowrap; }
-.gl-chip .ico, .gl-chip img { width: 17px; height: 17px; }
+/* what it pays, in a dish of teal felt */
+.gw-prize {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 60px;
+  height: calc(var(--row) - 16px);
+  padding: 0 7px;
+  border-radius: var(--r-chip);
+  background: radial-gradient(80% 60% at 50% 30%, #1fa297, #0c5a5c 80%);
+  box-shadow: inset 0 2px 4px rgba(3, 30, 32, 0.6), inset 0 0 0 1.5px rgba(3, 40, 42, 0.55), 0 1.5px 0 rgba(255, 255, 255, 0.6);
+  color: var(--cream);
+}
+.gw-prize > span { display: grid; place-items: center; width: 34px; height: 34px; }
+.gw-prize .ico { width: 100%; height: 100%; filter: drop-shadow(0 2px 1.5px rgba(3, 20, 20, 0.6)); }
+.gw-prize b { font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1; white-space: nowrap; text-shadow: var(--outline-sm); }
+.gw-list.is-tasks .gw-prize { min-width: 60px; gap: 0; }
+.gw-list.is-tasks .gw-prize > span { width: 27px; height: 27px; }
+.gw-list.is-tasks .gw-prize b { font-size: var(--t13); }
 
-.gq-tally { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 2px 4px 0; padding: 10px 4px; border-radius: 16px; background: linear-gradient(180deg, var(--wood), var(--wood-deep)); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.4), 0 0 0 2px var(--wood-ink); text-align: center; }
-.gq-tally span { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.gq-tally .ico { width: 30px; height: 30px; }
-.gq-tally b { font-family: var(--display); font-weight: 400; font-size: 17px; line-height: 1.2; }
-.gq-tally small { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #ffe2a0; }
+/* finished: it turns to gold and is the button */
+#hud .gw-hit { position: absolute; inset: 0; z-index: 2; border-radius: var(--r-card); background: none; }
+#hud .gw-hit:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
+.gw-row.is-ready > .gw-face {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), transparent 12%), linear-gradient(180deg, #ffe08a, #ffbd35 60%, #f39a1e);
+  box-shadow: inset 0 -3px 0 #c06f0c, 0 0 0 1.5px var(--line), 0 0 0 3.5px #fff0b4, 0 0 14px 6px rgba(255, 190, 60, 0.55);
+}
+/* one glint passes over it, now and then */
+.gw-hit::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.75) 50%, transparent 62%) no-repeat; opacity: 0; animation: gw-glint 2.8s ease-in-out infinite; }
+.gw-hit { overflow: hidden; overflow: clip; }
+@keyframes gw-glint { 0%, 62% { transform: translateX(-70%); opacity: 0; } 66% { opacity: 1; } 88% { opacity: 1; } 92%, 100% { transform: translateX(70%); opacity: 0; } }
+/* collected: a tick, and out of the way */
+.gw-row.is-done > .gw-face { background: linear-gradient(180deg, #cba676, #b98f5d); box-shadow: inset 0 0 0 1.5px rgba(60, 28, 10, 0.4), 0 0 0 1.5px var(--line); }
+.is-done .gw-line, .is-done .gw-prize { visibility: hidden; }
+.is-done .gw-body { gap: 0; }
+.is-done .gw-line { display: none; }
+
+.gw-foot { min-height: 20px; }
+.gw-foot p { margin: 0; font-size: var(--t13); font-weight: 800; line-height: 20px; text-align: center; color: #ffe7bd; }
+#hud .gw-gift { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 46px; padding: 0 12px; border-radius: var(--r-button); background: linear-gradient(180deg, #17908a, #0a5558); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.35), 0 0 0 1.5px var(--line), 0 3px 5px rgba(20, 8, 2, 0.45); color: var(--cream); }
+.gw-gift .ico { width: 30px; height: 30px; }
+.gw-gift b { flex: 1; font-family: var(--display); font-weight: 400; font-size: var(--t16); text-align: left; }
+.gw-gift .ico:last-child { width: 16px; height: 16px; color: #fff0b4; }
+
+/* the first ten goals: one, large, with a hand */
+.gw-first { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 14px; height: 120px; padding: 0 16px 0 10px; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), transparent 7%), linear-gradient(180deg, #fff4dc, #f3d9ab); box-shadow: inset 0 -3px 0 rgba(168, 98, 12, 0.32), 0 0 0 1.5px var(--line), 0 4px 7px 1px rgba(20, 8, 2, 0.5); color: var(--parchment-ink); }
+.gw-show { position: relative; display: grid; place-items: center; width: 104px; height: 100px; border-radius: var(--r-chip); background: radial-gradient(70% 65% at 50% 40%, #1fa297, #0c5a5c 85%); box-shadow: inset 0 2px 5px rgba(3, 30, 32, 0.6); }
+.gw-show > .ico { width: 78px; height: 78px; margin: -8px 14px 0 0; filter: drop-shadow(0 4px 3px rgba(3, 20, 20, 0.55)); }
+.gw-show > i { position: absolute; right: 7px; bottom: 3px; width: 38px; height: 48px; transform-origin: 40% 10%; animation: gw-tap 1.6s ease-in-out infinite; }
+.gw-show > i svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.gw-first h3 { font-size: var(--t20); }
+@keyframes gw-tap { 0%, 55%, 100% { transform: translate(3px, 5px); } 68% { transform: translate(-2px, -3px) scale(0.94); } 80% { transform: translate(3px, 5px); } }
+
+/* ---------------------------------------------------------------- something big is collected: a medal, then the prize */
+.gm-haul { position: absolute; z-index: 40; inset: 0; display: grid; align-content: center; justify-items: center; gap: 12px; pointer-events: none; color: var(--cream); }
+.gm-shade { position: absolute; inset: 0; background: radial-gradient(90% 60% at 50% 48%, rgba(20, 8, 2, 0.95), rgba(20, 8, 2, 0.86) 60%, rgba(20, 8, 2, 0.7)); }
+.gm-rays { position: absolute; left: 50%; top: 48%; width: 440px; height: 440px; margin: -220px 0 0 -220px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 220, 130, 0.42) 0 8deg, transparent 8deg 24deg); -webkit-mask-image: radial-gradient(closest-side, #000 22%, transparent 96%); mask-image: radial-gradient(closest-side, #000 22%, transparent 96%); animation: gm-turn 14s linear infinite; }
+@keyframes gm-turn { to { transform: rotate(1turn); } }
+.gm-haul .gm-medal { width: 148px; height: 148px; margin-bottom: 26px; }
+.gm-haul .gm-medal::before { border-width: 13px; }
+.gm-haul .gm-ribbon { height: 64%; }
+.gm-ring { position: absolute; left: 50%; top: 48%; width: 190px; height: 190px; margin: -95px 0 0 -95px; border: 5px solid #fff0b4; border-radius: 50%; opacity: 0; }
+.gm-haul strong { position: relative; max-width: 330px; padding: 0 14px; font-family: var(--display); font-weight: 400; font-size: var(--t26); line-height: 1.1; text-align: center; text-shadow: var(--outline); }
+/* light and ring come from the medal itself: it hangs this far above the middle */
+.has-medal :is(.gm-rays, .gm-ring) { top: calc(50% - 92px); }
+.gm-prizes { position: relative; display: flex; justify-content: center; gap: 22px; }
+.gm-prizes > span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.gm-prizes .ico { width: calc(104px - var(--n) * 12px); height: calc(104px - var(--n) * 12px); filter: drop-shadow(0 5px 3px rgba(10, 4, 0, 0.6)); }
+.gm-prizes b { font-family: var(--display); font-weight: 400; font-size: calc(32px - var(--n) * 4px); line-height: 1.05; white-space: nowrap; text-shadow: var(--outline); }
 
 @container shell (max-width: 344px) {
-  #hud .gq-list { gap: 16px 12px; }
-  .gq-show { min-height: 88px; }
-  .is-hero .gq-prize .ico { width: 50px; height: 50px; }
-  .is-hero .gq-prize b { font-size: 19px; }
-  .gq-dial { width: 50px; height: 50px; }
-  .gq-dial .kit-medal { --size: 42px; padding: 7px; }
-  .gq-body h3 { font-size: 13px; }
-  .gt-art, .gt-pic, canvas.gt-pic { width: 46px; height: 46px; }
-  .gt-pic > .ico { width: 42px; height: 42px; }
-  .gt-go { width: 66px; font-size: 13px; }
-  #hud .gq-next { gap: 12px; }
+  .gw-face { grid-template-columns: 46px minmax(0, 1fr) auto; gap: 8px; padding: 0 6px 0 8px; }
+  .gw-row .gm-medal { width: 46px; height: 46px; }
+  .gw-list.is-tasks .gw-row .gm-medal { width: 42px; height: 42px; }
+  .gw-prize { min-width: 54px; padding: 0 5px; }
 }
-@container shell (max-height: 700px) {
-  .gq-show { min-height: 80px; }
-  .is-hero .gq-prize .ico { width: 48px; height: 48px; }
-  .is-hero .gq-prize b { font-size: 19px; }
+@container shell (max-height: 600px) {
+  .sheet-goals { --row: 72px; }
 }
 @container shell (max-height: 540px) and (min-width: 500px) {
-  .gq-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+  .sheet-goals { --row: 66px; }
+  .gw-collect, .gw-collect > .kb, .gw-collect > .kit-state { height: 50px; }
+  .gw-now { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+  .gm-haul { gap: 4px; }
+  .gm-haul .gm-medal { width: 108px; height: 108px; margin-bottom: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gt-card.is-ready, .gq-rays, .is-hero .gq-prize .ico, .gq-pips li.is-next::after, .gq-take.is-ready, .gt-card.is-daily.is-ready .gt-pic, .gq-card.is-done, .gq-card.is-fresh::after, .gq-cheer > i, .gq-cheer strong, .gq-cheer span { animation: none; }
+  .gw-hit::after, .gw-show > i, .gm-rays { animation: none; }
+  .gw-bar i { transition: none; }
 }
 
 /* ====================================================================== rank badges */

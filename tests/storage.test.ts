@@ -214,10 +214,13 @@ describe('v2 fields', () => {
     expect(engine.goals().map((g) => [g.def.title, g.done])).toEqual([
       ['Earn 3,000,000 coins', true], ['Hit 8 Jackpots', true], ['Hit 8 Jackpots', false],
     ]);
-    // out of the lesson nobody has to claim: both are paid as the game begins, and the unfinished one stays
+    // out of the lesson an ordinary one is paid as the game begins; a big one waits to be collected, and the unfinished one stays
     const gems = engine.state().gems;
     engine.setPaused(false);
     engine.update(1 / 30);
+    expect(engine.goals().map((g) => g.done)).toEqual([false, true, false]);
+    expect(engine.goals()[1]!.def.big).toBe(true);
+    expect(engine.claimGoal(1)).not.toBeNull();
     expect(engine.state().gems).toBeGreaterThan(gems);
     expect(engine.goals()[2]).toMatchObject({ progress: 7, def: { title: 'Hit 8 Jackpots' } });
     expect(engine.goals().some((g) => g.done)).toBe(false);

@@ -1,7 +1,7 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
 import { STREAK_STEPS } from '../game/streak';
 import './chrome.css';
-import { getCrystal, getTier, HAMMERS, TIERS } from '../data/catalog';
+import { getCrystal, getTier } from '../data/catalog';
 import { createDigScreen } from '../dig/ui';
 import { createDigEntry } from '../dig/uiEntry';
 import { createTitanUi } from '../titan/uiEntry';
@@ -33,7 +33,7 @@ import { createNest } from './nest';
 import { createNextStrip } from './nextStrip';
 import { createObjective, type ObjectiveKind } from './objective';
 import { createRewardModals } from './rewardModals';
-import { GOAL_ICON } from './sheetGoals';
+import { GOAL_ICON, openAt, showHaul } from './sheetGoals';
 import { rankArt, rankFor, rewardTile, upgradeText } from './text';
 import { voice } from './voice';
 
@@ -192,7 +192,10 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     },
     giftDue: () => !newcomer || sessionAge >= NEWCOMER_SECONDS,
   });
-  installPass(ui, () => open('goals', {}, false));
+  installPass(ui, () => {
+    openAt(1);
+    open('goals', {}, false);
+  });
   // One-time announcements: a small chip in the stage's news band, so the goal stays readable.
   const toastHost = el('div', 'toasts');
   toastHost.setAttribute('aria-live', 'polite');
@@ -201,9 +204,16 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   /** Claiming from the bar pays out right there: sparks, icons into the wallet, the amount in big letters. */
   function claimGoal(button: Element, slot: number): void {
     const from = centreIn(root, button);
+    const goal = engine.goals()[slot]?.def;
     const got = engine.claimGoal(slot);
-    if (!got) return;
+    if (!got || !goal) return;
     sound.ui('claim');
+    if (goal.big) {
+      return showHaul({ root, sound, fx: fxLayer }, {
+        medal: GOAL_ICON[goal.type](), title: goal.title, rewards: got, tier: engine.state().selectedTier,
+        purse: (kind) => (kind === 'coins' ? coinIco : kind === 'gems' ? gemIco : null),
+      });
+    }
     burst(fxLayer, from.x, from.y, ['#FFD23F', '#FFF4DC', '#7CF29C'], 24, 90);
     for (const r of got) {
       if (r.kind === 'gems') flyIcons(fxLayer, from, centreIn(root, gemIco), gemIcon(), 7);
@@ -403,25 +413,20 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     }
     goalNews.age = 0;
     const [first] = goalNews.titles;
-    const title = goalNews.titles.length > 1 ? `${goalNews.titles.length} goals done` : `Goal done: ${first!.charAt(0).toLowerCase()}${first!.slice(1)}`;
-    const tier = engine.state().selectedTier;
-    const text = goalNews.prizes.map((p) => {
-      const tile = rewardTile(p, tier);
-      return `<span class="toast-prize">${tile.icon}${p.kind === 'coins' || p.kind === 'gems' ? `+${formatNum(p.amount)}` : tile.label}</span>`;
-    }).join('');
-    toast('goal', `<span class="toast-ico">${goalNews.icon}</span>`, title, text, {
-      rich: true,
-      shown: () => {
-        if (!goalNews.titles.length) return; // back after something more important: told already
-        clearGoalNews();
-        sound.ui('reward');
-        pop(coinPill, 1.1, 260);
-        const tab = dock.node.querySelector<HTMLElement>('[data-testid="nav-goals"]');
-        if (!tab) return;
-        pop(tab, 1.22, 420);
-        burstAt(tab, ['#FFD23F', '#FFF4DC', '#7CF5A0']);
-      },
-    });
+    objective.paid({ title: goalNews.titles.length > 1 ? `${goalNews.titles.length} goals` : first!, icon: goalNews.icon, rewards: goalNews.prizes.map((p) => ({ ...p })) });
+  }
+
+  /** The rock lies still: the prize leaves the goal bar for its purse, which counts up when it arrives. */
+  function tellGoal(): void {
+    const from = centreIn(root, objective.told());
+    for (const p of goalNews.prizes) {
+      if (p.kind === 'coins') flyIcons(fxLayer, from, centreIn(root, coinIco), coinIcon(), 6);
+      else if (p.kind === 'gems') flyIcons(fxLayer, from, centreIn(root, gemIco), gemIcon(), 6);
+    }
+    sound.ui('reward');
+    goalNews.titles.length = goalNews.prizes.length = 0;
+    // the purse lets go with the first of them
+    goalNews.age = GOAL_HOLD - 0.4;
   }
 
   function clearGoalNews(): void {
@@ -648,31 +653,18 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   function syncDots(): void {
     const s = engine.state();
     const road = engine.levelRoad();
-    const waits = waitingCounts(s);
-    const shelfReady = TIERS.some(
-      ({ tier, crystalIds }) => !s.shelfClaimed.includes(tier) && crystalIds.every((id) => (s.discovered[id] ?? 0) > 0),
-    );
-    const shopReady = HAMMERS.some((h) => !s.ownedHammers.includes(h.id) && s.gems >= h.gemCost);
+    // one dot, chosen together with the goal bar and the stage badge (ask.ts); a new find or a new start comes after those
     const next = engine.costs().nextTier;
-    // a place that can be opened is said by the strip under the goal bar, a chest by its own dish
-    const goals = waits.goals + engine.pass.waiting();
-    const canUnlock = next !== null && s.coins >= next;
-    const beads: Array<[NavKey, boolean, string]> = [
-      ['goals', goals > 0 || engine.daily().claimable, goals ? String(goals) : ''],
-      ['skills', waits.points > 0, String(waits.points)],
-      ['shelf', shelfReady || newCrystals, ''],
-      ['shop', shopReady, ''],
-      ['map', engine.prestigeInfo().eligible && !canUnlock, ''],
-    ];
-    const bead = beads.find(([, on]) => on);
+    const bead: NavKey | null = objective.ask().dock ?? (newCrystals ? 'shelf'
+      : engine.prestigeInfo().eligible && !(next !== null && s.coins >= next) ? 'map' : null);
     const claims = road.claimable.length;
-    const key = `${claims}|${bead?.[0]}|${bead?.[2]}`;
+    const key = `${claims}|${bead}`;
     if (key === cache.dots) return;
     cache.dots = key;
     artisanDot.hidden = !claims;
     artisanDot.textContent = claims ? String(claims) : '';
     setClass(artisan, 'has-dot', claims > 0);
-    dock.bead(bead?.[0] ?? null, bead?.[2] ?? '');
+    dock.bead(bead);
   }
 
   const titleUp = (): boolean => travel.active || !!root.parentElement?.querySelector('[data-testid="title-screen"]');
@@ -766,6 +758,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (!rewards.holding) {
       settleAloft(dt);
       if ((goalNews.age += dt) > GOAL_HOLD || drawers.kind) goalNews.coins = goalNews.gems = 0;
+      if (goalNews.titles.length && !drawers.kind && (view.phase === 'IDLE' || goalNews.age > GOAL_HOLD)) tellGoal();
       roll(coins, Math.max(0, s.coins - aloft.coins - goalNews.coins), dt);
       roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems), dt);
     }
@@ -842,6 +835,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       case 'buy-hammer':
         if (digScreen.open) dugUp.push(e.id);
+        else if (fromReward && drawers.kind === 'map') break; // the Journey shows its own great prizes
         else celebrations.push({ kind: 'hammer', id: e.id }, !fromReward);
         break;
       case 'hammer-evolve': {
@@ -884,7 +878,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         break;
       // the objective bar and the chest button say it themselves; nothing should cover their buttons
       case 'goal-done': {
-        const def = e.auto ? engine.goals().find((g) => g.slot === e.slot)?.def : undefined;
+        const def = e.auto ? e.def : undefined;
         if (!def) {
           sound.ui('reward');
           break;
@@ -896,7 +890,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       case 'chest-ready':
         chestBtn.hidden = false;
         pop(chestBtn, 1.3, 700);
-        burstAt(chestBtn, ['#FFD23F', '#FFF4DC', '#C98BFF']);
+        if (!inMenu) burstAt(chestBtn, ['#FFD23F', '#FFF4DC', '#C98BFF']);
         break;
       case 'buddy-chip':
         dock.chip();

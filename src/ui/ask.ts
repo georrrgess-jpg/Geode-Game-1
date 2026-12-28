@@ -81,10 +81,15 @@ export function stageBadge(chests: number, lanterns: number, quiet: number): Ask
 /** Under which name a button arrives on the board of a new game, where that is not its own. */
 const PIECE: Partial<Record<DockKey, string>> = { shelf: 'crystals', shop: 'vault' };
 
+/** Under Goals wait the big goals, finished tasks, prizes of the pass and the daily gift. The mark is how many. */
+const GOALS = 'goals-';
+
 /** What waits behind each button, best first; the text changes when there is more of it than at the last visit. */
-export function dockOffers(s: Readonly<SaveState>, nextTier: number | null): Array<{ key: DockKey; mark: string }> {
+export function dockOffers(s: Readonly<SaveState>, nextTier: number | null, gift = false): Array<{ key: DockKey; mark: string }> {
   const out: Array<{ key: DockKey; mark: string }> = [];
-  const { points } = waitingCounts(s);
+  const { points, goals, tasks, prizes } = waitingCounts(s);
+  const collect = goals + tasks + prizes + (gift ? 1 : 0);
+  if (collect) out.push({ key: 'goals', mark: `${GOALS}${collect}` });
   if (nextTier !== null && s.coins >= nextTier) out.push({ key: 'map', mark: `place-${s.unlockedTier + 1}` });
   const full = TIERS.filter((t) => !s.shelfClaimed.includes(t.tier) && t.crystalIds.every((id) => (s.discovered[id] ?? 0) > 0));
   if (full[0]) out.push({ key: 'shelf', mark: `shelf-${full.length}-${full[0].tier}` });
@@ -108,7 +113,7 @@ let clock = 0;
 /** A sheet was opened: its dot has done its work. */
 export function visit(key: string, engine: Engine): void {
   if (key === 'vault') seen.set('vault', 'seen');
-  for (const o of dockOffers(engine.state(), engine.costs().nextTier)) if (o.key === key) seen.set(key, o.mark);
+  for (const o of dockOffers(engine.state(), engine.costs().nextTier, engine.daily().claimable)) if (o.key === key) seen.set(key, o.mark);
 }
 /** What waited at the last look: once there is less of it, a chest was opened or a lantern used. */
 let waited = 0;
@@ -122,7 +127,15 @@ export function askRest(engine: Engine, seconds: number): Omit<Asks, 'bar'> {
   if (chests + lanterns < waited) quietFrom = clock;
   waited = chests + lanterns;
   if (keys < KEYS_WAITING) seen.delete('vault');
-  const dock = dockOffers(s, engine.costs().nextTier).find((o) => seen.get(o.key) !== o.mark)?.key ?? null;
+  const offers = dockOffers(s, engine.costs().nextTier, engine.daily().claimable);
+  // what was collected is no news: only more than there was at the last visit lights the dot again
+  const mark = seen.get('goals');
+  if (mark) {
+    const left = offers.find((o) => o.key === 'goals')?.mark;
+    if (!left) seen.delete('goals');
+    else if (Number(left.slice(GOALS.length)) < Number(mark.slice(GOALS.length))) seen.set('goals', left);
+  }
+  const dock = offers.find((o) => seen.get(o.key) !== o.mark)?.key ?? null;
   const badge = stageBadge(onBoard(s, 'chest') ? chests : 0, onBoard(s, 'dig') ? lanterns : 0, clock - quietFrom);
   return { stage: badge, dock, vault: keys >= KEYS_WAITING && !seen.has('vault') };
 }

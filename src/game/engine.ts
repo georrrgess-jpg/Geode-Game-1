@@ -467,8 +467,8 @@ export function createEngine(deps: EngineDeps): Engine {
       goal.progress = next;
       emit({ type: 'goal-progress', slot });
       if (next < def.target) return;
-      // the lesson shows how a prize is taken; after it goals pay by themselves
-      if (inTutorial()) emit({ type: 'goal-done', slot });
+      // the lesson shows how a prize is taken, a big one is collected by hand; the others pay by themselves
+      if (inTutorial() || def.big) emit({ type: 'goal-done', slot });
       goalsDue = true;
     });
   }
@@ -484,9 +484,10 @@ export function createEngine(deps: EngineDeps): Engine {
     goalsDue = false;
     let any = false;
     state.goals.forEach((goal, slot) => {
-      if (goal.progress < goalDef(goal).target) return;
+      const def = goalDef(goal);
+      if (def.big || goal.progress < def.target) return;
       any = true;
-      emit({ type: 'goal-done', slot, auto: true });
+      emit({ type: 'goal-done', slot, auto: true, def });
       payGoal(slot);
     });
     if (any) save();
@@ -823,6 +824,11 @@ export function createEngine(deps: EngineDeps): Engine {
   const passControls: PassController = {
     view: () => pass.view(),
     waiting: () => pass.waiting(),
+    collect: (id) => op(() => {
+      const stamps = pass.collect(id);
+      if (stamps) save();
+      return stamps;
+    }),
     claim: (level) => op(() => {
       const paid = pass.claim(level);
       if (!paid) return refuse();

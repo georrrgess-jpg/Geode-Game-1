@@ -1,20 +1,26 @@
 /**
- * The Level Road: the face of level scaling. Twelve ranks are twelve stretches of one winding road;
- * a rank opens into its levels, each a plinth with its prizes standing on it. You are the badge that
- * walks the road as XP comes in. On top: where you are and how far the next big prize is. Under the
- * thumb: "Jump to me" and "Claim all". Past the last level, Mastery Stars. Styles: road.css.
+ * The Journey, tab Levels: one road that climbs through nine lands, level 1 at the bottom. Its length is known before
+ * anything is built and never changes; only the stops near the window exist, each moved to its place. The shape of a
+ * stop says what kind of prize stands on it. Collecting happens on the road. Styles: road.css; the pictures: journeyArt.ts.
  */
-import { getHammer } from '../data/catalog';
-import { levelRewards, rewardLabel } from '../data/rewards';
+import { buddyModule } from '../buddy/cast';
+import { drawBuddyModule } from '../buddy/draw';
+import { ERAS, getHammer, getTier } from '../data/catalog';
+import { levelRewards } from '../data/rewards';
 import * as B from '../game/balance';
-import { spriteUrl } from '../render/sprites';
+import { stopAt } from '../game/roadExtra';
+import { hasSprite, spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Engine, LevelRoadInfo, Reward } from '../shared/types';
-import { animate, burst, button, centreIn, el, pop, reducedMotion, setClass } from './dom';
-import { spriteHtml } from './art';
-import type { SheetFactory } from './drawers';
-import { checkIcon, chestIcon, chevronIcon, hammerIcon, lockIcon, masteryStarIcon, pinIcon, skillsIcon, trophyIcon, workshopIcon } from './icons';
-import { bar, medal } from './kit';
+import { skinById } from '../vault/catalog';
+import { spriteImg } from './art';
+import { animate, burst, button, centreIn, el, pop, reducedMotion, setClass, setText } from './dom';
+import type { SheetContext } from './drawers';
+import { rewardFrame, type RewardFrame } from './frame';
+import { chestIcon, checkIcon, giftIcon, hammerIcon, masteryStarIcon, pinIcon, skillsIcon } from './icons';
+import type { JourneyView } from './journey';
+import { BASE_W, basePicture, landOf, LANDS, paintLand, type BaseKind, type PrizeArt, prizePicture, TILE_H, TILE_W } from './journeyArt';
+import { button as act } from './kit';
 import { type Rank, rankEmblem, RANKS, rewardTile, rankFor } from './text';
 import './goals.css';
 import './road.css';
@@ -74,95 +80,42 @@ export function mergeRewards(list: Reward[]): Reward[] {
   return [...by.values()];
 }
 
-/** Everything a whole rank opens, said once each. */
-function rankUnlocks(from: number, to: number, credit: number): Unlock[] {
-  const out: Unlock[] = [];
-  const cap = B.powerCap(to);
-  if (from === 1 || cap > B.powerCap(from - 1)) {
-    out.push({ key: 'power', icon: hammerIcon(), text: Number.isFinite(cap) ? `Power max ${cap + credit}` : 'Power: no limit' });
-  }
-  let points = 0;
-  let row = false;
-  for (let l = from; l <= to; l++) {
-    for (const u of unlocksAt(l, credit)) {
-      if (u.key === 'skill') points++;
-      if (u.key === 'row') row = true;
-    }
-  }
-  if (row) out.push({ key: 'row', icon: skillsIcon(), text: 'New skill row' });
-  if (points) out.push({ key: 'skill', icon: skillsIcon(), text: `+${points} skill ${points === 1 ? 'point' : 'points'}` });
-  if (to >= B.ARTISAN_MAX) out.push({ key: 'mastery', icon: masteryStarIcon(), text: 'Mastery Stars' });
-  return out;
-}
-
-// ---------- the road itself ----------
-/** Room a level takes on the road; a big prize stands on a bigger plinth. */
-const STEP = 114;
-const BIG_STEP = 150;
-/** Where the stops stand across the road, in hundredths of its width. */
-const SIDES = [27, 73] as const;
-
-interface Spot {
-  x: number;
-  y: number;
-}
-type Curve = [Spot, Spot, Spot, Spot];
-
-/** From one stop to the next: straight out of the first, sweeping over, straight into the second. */
-const curve = (a: Spot, b: Spot): Curve => {
-  const k = (b.y - a.y) * 0.56;
-  return [a, { x: a.x, y: a.y + k }, { x: b.x, y: b.y - k }, b];
-};
-const mix = (a: Spot, b: Spot, t: number): Spot => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-/** The first `t` of a curve. Its last point is the spot on the road there. */
-const cut = ([a, b, c, d]: Curve, t: number): Curve => {
-  const ab = mix(a, b, t);
-  const bc = mix(b, c, t);
-  const abc = mix(ab, bc, t);
-  return [a, ab, abc, mix(abc, mix(bc, mix(c, d, t), t), t)];
-};
-const at = (p: Spot): string => `${p.x.toFixed(2)} ${p.y.toFixed(1)}`;
-const trace = (list: Curve[]): string =>
-  list.length ? `M${at(list[0]![0])}${list.map(([, b, c, d]) => `C${at(b)} ${at(c)} ${at(d)}`).join('')}` : '';
-
-interface Big {
-  level: number;
-  icon: string;
+// ---------------------------------------------------------------- what stands at a level
+interface Stop {
+  base: BaseKind;
+  art: PrizeArt;
+  /** Its own picture, where the game has one. */
+  own?: string;
   name: string;
-  hue: string;
-  /** Worth naming at the top of the road while it is still far off. */
-  prime: boolean;
+  /** What comes with it, in a few words each. */
+  more: string[];
+  what: string;
+  hero: boolean;
+  /** For "Next hammer: 3 levels". */
+  sort: string;
 }
 
-const hammerArt = (id: string): string => spriteHtml(`hammer/${id}`, 'ico rd-hammer', hammerIcon());
-const rewardArt = (x: Reward, tier: number): string => (x.kind === 'hammer' ? hammerArt(x.hammer!) : rewardTile(x, tier).icon);
-
-/** The levels worth walking towards: a hammer, a skill row, a new room, a higher Power maximum. */
-function bigAt(level: number, credit: number): Big | null {
-  if (level < 2 || level > B.ARTISAN_MAX) return null;
-  const got = levelRewards(level);
-  const hammer = got.find((x) => x.kind === 'hammer');
-  if (hammer) return { level, icon: hammerArt(hammer.hammer!), name: getHammer(hammer.hammer!).name, hue: getHammer(hammer.hammer!).accent, prime: true };
-  if (B.SKILL_ROW_LEVELS.includes(level)) return { level, icon: skillsIcon(), name: 'New skill row', hue: '#4fe396', prime: true };
-  if (level === B.ARTISAN_MAX) return { level, icon: masteryStarIcon(), name: 'Mastery Stars', hue: '#ffc93c', prime: true };
-  if (got.some((x) => x.kind === 'workshop')) return { level, icon: workshopIcon(), name: 'New workshop room', hue: '#ff9a6a', prime: true };
-  const cap = B.powerCap(level);
-  if (cap > B.powerCap(level - 1)) {
-    return { level, icon: hammerIcon(), name: Number.isFinite(cap) ? `Power max ${cap + credit}` : 'Power: no limit', hue: '#ff9440', prime: false };
-  }
-  const chests = got.find((x) => x.kind === 'chest' && x.amount >= 3);
-  return chests ? { level, icon: chestIcon(), name: `${chests.amount} chests`, hue: '#ffc93c', prime: false } : null;
-}
-
-const nextBig = (level: number, credit: number): Big | null => {
-  for (let l = level + 1; l <= B.ARTISAN_MAX; l++) {
-    const big = bigAt(l, credit);
-    if (big?.prime) return big;
-  }
-  return null;
+const WHAT: Record<Reward['kind'], (x: Reward) => string> = {
+  coins: () => 'Coins buy upgrades and places.',
+  gems: () => 'Gems buy and forge hammers.',
+  power: () => 'Every crack pays more.',
+  fortune: () => 'More rare rocks.',
+  buddy: (x) => (x.amount === 1 ? 'Crack rocks to warm it. Your first buddy hatches from it.' : 'Your buddies chip for more.'),
+  boost: (x) => `Double coins for ${x.amount} rocks.`,
+  chest: (x) => (x.amount === 1 ? 'A chest with three prizes.' : 'Three prizes in every chest.'),
+  hammer: (x) => `${getHammer(x.hammer!).perk}.`,
+  fever: () => 'A burst of Gold Fever.',
+  workshop: (x) => ERAS[x.era ?? 0]?.blurb ?? 'A new bench to work at.',
+  keys: () => 'Keys open skins in the Vault.',
+  skin: () => 'A new look for your hammer.',
 };
+const ART: Record<Reward['kind'], PrizeArt> = {
+  coins: 'coins', gems: 'gems', power: 'power', fortune: 'fortune', buddy: 'buddy', boost: 'double', chest: 'chest', hammer: 'hammer', fever: 'fever',
+  workshop: 'bench', keys: 'key', skin: 'skin',
+};
+const BASE: Partial<Record<Reward['kind'], BaseKind>> = { power: 'tile', fortune: 'tile', buddy: 'tile', chest: 'crate' };
 
-/** A prize in a few plain words, short enough to stand beside its plinth. */
+/** A prize in a few plain words. */
 const prizeName = (x: Reward, tier: number): string => {
   const t = rewardTile(x, tier);
   switch (x.kind) {
@@ -170,395 +123,768 @@ const prizeName = (x: Reward, tier: number): string => {
     case 'gems': return `${t.short} gems`;
     case 'fever': return 'Gold Fever';
     case 'hammer': return getHammer(x.hammer!).name;
-    case 'boost': return t.label;
+    case 'boost': return `Double coins, ${x.amount} rocks`;
+    case 'buddy': return x.amount === 1 ? "Pip's egg" : t.short;
+    case 'chest': return x.amount === 1 ? 'Geode chest' : t.short;
+    case 'workshop': return ERAS[x.era ?? 0]?.name ?? 'New bench';
     default: return t.short;
   }
 };
 
-export const roadSheet: SheetFactory = (ctx) => {
-  const { engine } = ctx;
-  /** The ranks folded out; null until the first render has picked them. Kept across redraws. */
-  let open: Set<number> | null = null;
-  /** Prizes in the air, and what they add up to once they land. */
-  let haul: Reward[] = [];
-  let hauled: number[] = [];
-  let landing = 0;
+const skinPicture = (id: string): string | undefined => [`skins/stills_${id}`, `skins/${id}`].find(hasSprite);
 
-  const range = (i: number, max: number): [number, number] => [
-    ALL_RANKS[i]!.level,
-    Math.min(max, i + 1 < ALL_RANKS.length ? ALL_RANKS[i + 1]!.level - 1 : max),
-  ];
+/** What the engine pays at a stop from level 42 on while the thing itself is still to come (LATE_GEMS). */
+function lateStop(level: number): Partial<Stop> | null {
+  const x = stopAt(level);
+  if (!x) return null;
+  if (x.what === 'egg') return { art: 'egg', name: x.name, what: 'Crack rocks to warm it, then a buddy hatches.', sort: 'egg' };
+  if (x.what === 'skin' && skinById(x.skin ?? '')) {
+    return { art: 'skin', own: skinPicture(x.skin!), name: x.name, what: 'A new look for your hammer.', sort: 'skin' };
+  }
+  if (x.what === 'bench' && ERAS[x.era ?? 0]) {
+    return { art: 'bench', own: `workshop/bench-${x.era}`, name: ERAS[x.era!]!.name, what: ERAS[x.era!]!.blurb, sort: 'bench' };
+  }
+  return null;
+}
 
-  const spray = (x: number, y: number, count: number, radius = 90): void =>
-    burst(ctx.fx, x, y, ['#FFD23F', '#FFF4DC', '#7CF0A0', '#FFB347'], count, radius);
-
-  /** A prize leaps off its plinth, swells, and flies to the middle, where the reward opens. */
-  const leap = (prize: HTMLElement, wait: number): number => {
-    if (reducedMotion()) return 0;
-    const art = prize.querySelector<HTMLElement>('.rd-art');
-    const w = art?.offsetWidth ?? 0;
-    if (!art || !w) return 0;
-    const from = centreIn(ctx.root, art);
-    const to = { x: ctx.root.clientWidth / 2 - from.x, y: ctx.root.clientHeight * 0.42 - from.y };
-    const flyer = el('div', 'rd-flyer', `<i></i>${art.innerHTML}`);
-    flyer.style.width = flyer.style.height = `${w}px`;
-    flyer.style.left = `${from.x - w / 2}px`;
-    flyer.style.top = `${from.y - w / 2}px`;
-    ctx.fx.appendChild(flyer);
-    const run = animate(flyer, [
-      { transform: 'scale(0.9, 1.1)', opacity: 1, easing: 'cubic-bezier(.2,.8,.3,1.2)' },
-      { transform: 'translateY(-46px) scale(1.55) rotate(-8deg)', opacity: 1, offset: 0.38, easing: 'ease-in-out' },
-      { transform: 'translateY(-40px) scale(1.45) rotate(5deg)', opacity: 1, offset: 0.55, easing: 'cubic-bezier(.5,0,.8,.5)' },
-      { transform: `translate(${to.x}px, ${to.y}px) scale(0.75) rotate(0deg)`, opacity: 0.9 },
-    ], { duration: 620, delay: wait, fill: 'both' });
-    if (!run) {
-      flyer.remove();
-      return 0;
-    }
-    run.onfinish = () => flyer.remove();
-    window.setTimeout(() => spray(from.x, from.y, 14, 74), wait);
-    return wait + 600;
-  };
-
-  /** Once everything in the air is down, one card shows the lot. */
-  const land = (rewards: Reward[], levels: number[], wait: number): void => {
-    haul.push(...rewards);
-    hauled.push(...levels);
-    window.clearTimeout(landing);
-    const show = (): void => {
-      const all = haul;
-      const n = hauled;
-      haul = [];
-      hauled = [];
-      if (!all.length) return;
-      if (wait) spray(ctx.root.clientWidth / 2, ctx.root.clientHeight * 0.42, 24, 120);
-      ctx.rewards.granted(n.length > 1 ? `${n.length} level rewards` : `Level ${n[0]} reward`, n.length > 1 ? mergeRewards(all) : all);
+function stopOf(level: number, tier: number, credit: number): Stop {
+  const list = levelRewards(level);
+  const title = RANKS.find((r) => r.level === level && level > 1);
+  const late = lateStop(level);
+  const extra = stopAt(level);
+  const lead = list.find((x) => x.kind === 'hammer') ?? list.find((x) => x.kind === 'workshop') ?? list.find((x) => x.kind === 'buddy' && x.amount === 1);
+  const main = lead ?? list[0];
+  const rest = list.filter((x) => x !== main || late).map((x) => prizeName(x, tier));
+  // (the thing is named once it can be handed over; before that the stop says what it really pays)
+  if (extra?.chests) rest.push(`${extra.chests} more ${extra.chests === 1 ? 'chest' : 'chests'}`);
+  if (extra?.what === 'forge') rest.unshift('a free forge step');
+  else if (extra && !late) rest.unshift('500 gems more');
+  const opens = unlocksAt(level, credit).filter((u) => u.key === 'power' || u.key === 'row').map((u) => u.text);
+  const hero = !!(late || lead);
+  let s: Stop;
+  if (level === 1 || !main) {
+    s = { base: 'stone', art: 'point', name: 'Your road starts here', more: [], what: 'Crack rocks to climb.', hero: false, sort: 'prize' };
+  } else if (late) {
+    s = { base: 'pedestal', art: 'egg', name: '', what: '', sort: 'prize', ...late, more: rest, hero: true };
+  } else {
+    const own = main.kind === 'hammer' ? `hammer/${main.hammer}` : main.kind === 'workshop' ? `workshop/bench-${main.era}` : undefined;
+    s = {
+      base: hero ? 'pedestal' : B.SKILL_ROW_LEVELS.includes(level) ? 'hexagon' : BASE[main.kind] ?? 'stone',
+      art: main.kind === 'buddy' && main.amount === 1 ? 'egg' : main.kind === 'chest' && main.amount > 1 ? 'chests' : main.kind === 'coins' && level > 20 ? 'coins2' : ART[main.kind],
+      own, name: prizeName(main, tier), more: rest, what: WHAT[main.kind](main), hero,
+      sort: main.kind === 'hammer' ? 'hammer' : main.kind === 'workshop' ? 'bench' : main.kind === 'buddy' ? 'egg' : 'prize',
     };
-    if (wait) landing = window.setTimeout(show, wait);
-    else show();
+  }
+  if (title) {
+    // a new title is a stop of its own rank: the prize stands on it, or the badge itself
+    s.base = 'crown';
+    if (s.hero) s.more.unshift(`Title: ${title.name}`);
+    else {
+      s = {
+        ...s, art: 'title', own: `rank/${RANKS.indexOf(title) + 1}`, name: title.name, more: [prizeName(main!, tier), ...s.more], what: 'Your new title and badge.',
+        hero: true, sort: 'title',
+      };
+    }
+  }
+  if (level === B.ARTISAN_MAX) s = { ...s, base: 'crown', hero: true };
+  s.more.push(...opens);
+  return s;
+}
+
+// ---------------------------------------------------------------- where everything stands
+/** Room of a level, of the bridge between two lands, and of the master road at the top. */
+const STEP = 104;
+const GATE = 72;
+const MASTER = 160;
+/** Open ground under level 1, so nothing that floats at the foot of the page covers it. */
+const FOOT = 64;
+const TOP_LEVEL = B.ARTISAN_MAX;
+export const ROAD_HEIGHT = TOP_LEVEL * STEP + (LANDS.length - 1) * GATE + MASTER + FOOT;
+/** How far outside the window stops are kept. */
+const NEAR = 700;
+/** The road is never wider than this, however wide the screen. */
+const WIDE = 460;
+/** Kept free at the right edge for the rail. */
+const RAIL = 28;
+
+const yOf = (level: number): number => ROAD_HEIGHT - FOOT - STEP / 2 - (level - 1) * STEP - (landOf(level) - 1) * GATE;
+/** The middle of the bridge above land `n`; for the last land the top of the world. */
+const seamOf = (n: number): number => (n >= LANDS.length ? 0 : n <= 0 ? ROAD_HEIGHT : yOf(LANDS[n - 1]!.to) - STEP / 2 - GATE / 2);
+
+interface Spot { x: number; y: number }
+type Curve = [Spot, Spot, Spot, Spot];
+const curve = (a: Spot, b: Spot): Curve => {
+  const k = (b.y - a.y) * 0.56;
+  return [a, { x: a.x, y: a.y + k }, { x: b.x, y: b.y - k }, b];
+};
+const mix = (a: Spot, b: Spot, t: number): Spot => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+const along = ([a, b, c, d]: Curve, t: number): Spot => {
+  const bc = mix(b, c, t);
+  return mix(mix(mix(a, b, t), bc, t), mix(bc, mix(c, d, t), t), t);
+};
+const trace = (list: Curve[]): string =>
+  `M${list[0]![0].x.toFixed(1)} ${list[0]![0].y.toFixed(1)}${list.map(([, b, c, d]) => `C${[b, c, d].map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')}`).join('')}`;
+
+type State = 'start' | 'ahead' | 'next' | 'ready' | 'collected';
+interface Leg { node: SVGSVGElement; lit: SVGPathElement; shine: SVGPathElement; key: number }
+interface Row { node: HTMLElement; state: State; leg: Leg | null }
+
+const SVG = 'http://www.w3.org/2000/svg';
+const levels = (n: number): string => `${n} ${n === 1 ? 'level' : 'levels'}`;
+const totalXp = (level: number, xp: number): number => {
+  let sum = xp;
+  for (let l = 1; l < level; l++) sum += B.xpForLevel(l);
+  return sum;
+};
+
+export function createLevels(ctx: SheetContext): JourneyView {
+  const { engine, sound } = ctx;
+  const node = el('section', 'jl');
+
+  // ---- who you are
+  const head = el('header', 'jl-head',
+    '<span class="jl-badge"></span><div class="jl-who"><p><b></b><span></span></p><span class="jl-xp" role="progressbar" aria-label="Way to the next level"><i></i></span></div><span class="jl-goal"></span>');
+  const badge = head.querySelector<HTMLElement>('.jl-badge')!;
+  const levelText = head.querySelector('b')!;
+  const titleText = head.querySelector('p span')!;
+  const xpBar = head.querySelector<HTMLElement>('.jl-xp')!;
+  const xpFill = xpBar.firstElementChild as HTMLElement;
+  const goalPic = head.querySelector<HTMLElement>('.jl-goal')!;
+
+  // ---- the road
+  const stage = el('div', 'jl-stage');
+  const scroller = el('div', 'scroller jl-scroll', '', 'level-road');
+  scroller.setAttribute('aria-label', 'All levels and their prizes');
+  const world = el('div', 'jl-world');
+  world.style.height = `${ROAD_HEIGHT}px`;
+  const ground = el('div', 'jl-ground');
+  const paths = el('div', 'jl-paths',
+    '<svg width="0" height="0" aria-hidden="true"><defs><linearGradient id="jl-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc83d"/><stop offset="1" stop-color="#f08a1c"/></linearGradient></defs></svg>');
+  const stops = el('div', 'jl-stops');
+  const me = el('div', 'jl-me', '<i></i><span class="jl-me-badge"></span><span class="jl-me-pal"></span>');
+  me.setAttribute('aria-hidden', 'true');
+  const master = el('div', 'jl-master');
+  stops.append(me);
+  world.append(ground, master, paths, stops);
+  scroller.append(world);
+
+  const rail = el('div', 'jl-rail', `<span class="jl-rail-track"><u></u>${LANDS.map((l) => `<i style="--gem:${l.gem}"></i>`).join('')}<s></s></span><b class="jl-rail-name" hidden></b>`, 'road-rail');
+  rail.tabIndex = 0;
+  rail.setAttribute('role', 'slider');
+  rail.setAttribute('aria-orientation', 'vertical');
+  rail.setAttribute('aria-label', 'Jump to a land');
+  rail.setAttribute('aria-valuemin', '1');
+  rail.setAttribute('aria-valuemax', String(LANDS.length));
+  const thumb = rail.querySelector<HTMLElement>('u')!;
+  const railMe = rail.querySelector<HTMLElement>('s')!;
+  const railName = rail.querySelector<HTMLElement>('b')!;
+
+  const foot = el('div', 'jl-foot');
+  const collectAll = act({ kind: 'claim', label: 'Collect', testid: 'level-claim-all', onClick: () => takeAll() });
+  const toBig = button('jl-chip', '<span></span>', 'road-next-big', () => jump(bigLevel));
+  const toMe = button('jl-chip', `${pinIcon()}<span>Back to me</span>`, 'road-jump', () => jump(0));
+  foot.append(toMe, toBig, collectAll);
+  stage.append(scroller, rail, foot);
+  node.append(head, stage);
+
+  // ---------------------------------------------------------------- state
+  let info: LevelRoadInfo = engine.levelRoad();
+  let tier = engine.state().selectedTier;
+  let credit = powerCredit(engine);
+  let wide = 0;
+  let high = 0;
+  let left = 0;
+  const rows = new Map<number, Row>();
+  const lands = new Map<number, HTMLElement[]>();
+  /** Paid already, still standing there until its turn in "Collect all". */
+  const waiting = new Set<number>();
+  let bigLevel = 0;
+  let card: { node: HTMLElement; at: number } | null = null;
+  let hero: RewardFrame | null = null;
+
+  const pace = { time: engine.view().time, xp: totalXp(info.level, info.xp) };
+  /** Minutes to a level at the pace of this visit, once there is enough of it to go by. */
+  const minutesTo = (level: number): number | null => {
+    const played = (engine.view().time - pace.time) / 60;
+    const now = totalXp(info.level, info.xp);
+    if (played < 3 || now <= pace.xp) return null;
+    return ((totalXp(level, 0) - now) / (now - pace.xp)) * played;
   };
 
-  const claim = (level: number, from: Element): void => {
-    const prize = from.closest('.rd-lvl')?.querySelector<HTMLElement>('.rd-prize');
+  const stateOf = (level: number): State => {
+    if (level === 1) return 'start';
+    if (waiting.has(level) || info.claimable.includes(level)) return 'ready';
+    if (level <= info.level) return 'collected';
+    return level === info.level + 1 ? 'next' : 'ahead';
+  };
+  const xOf = (level: number): number => Math.round((wide - RAIL) * (level % 2 ? 0.27 : 0.68));
+  const part = (): number => Math.min(1, info.xp / Math.max(1, info.xpNeeded));
+
+  const legOf = (level: number): { list: Curve[]; high: number } => {
+    const from = { x: xOf(level), y: 0 };
+    if (level >= TOP_LEVEL) {
+      const y = MASTER - 26 - yOf(level);
+      return { list: [curve(from, { x: wide / 2 - RAIL / 2, y })], high: -y };
+    }
+    const to = { x: xOf(level + 1), y: yOf(level + 1) - yOf(level) };
+    if (landOf(level) === landOf(level + 1)) return { list: [curve(from, to)], high: -to.y };
+    // over the bridge in a straight line
+    const mid = to.y / 2;
+    const x = (wide - RAIL) / 2;
+    return {
+      list: [curve(from, { x, y: mid + GATE / 2 }), [{ x, y: mid + GATE / 2 }, { x, y: mid + 10 }, { x, y: mid - 10 }, { x, y: mid - GATE / 2 }], curve({ x, y: mid - GATE / 2 }, to)],
+      high: -to.y,
+    };
+  };
+
+  /** How much of the stretch above a level is gold: all of it, none, or up to where you stand. */
+  const WALK = 0.4;
+  const walked = (level: number): number => (level < info.level ? 1 : level > info.level ? 0 : level >= TOP_LEVEL ? 0.5 : WALK + 0.2 * part());
+
+  const makeLeg = (level: number): Leg => {
+    const { list, high: h } = legOf(level);
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', `0 ${-h} ${wide} ${h}`);
+    svg.setAttribute('width', String(wide));
+    svg.setAttribute('height', String(h));
+    svg.setAttribute('class', 'jl-leg');
+    svg.style.setProperty('--stone', LANDS[landOf(level) - 1]!.path);
+    svg.style.transform = `translate(${left}px, ${yOf(level) - h}px)`;
+    const d = trace(list);
+    svg.innerHTML = `<path class="p-ink" d="${d}"/><path class="p-kerb" d="${d}"/><path class="p-bed" d="${d}"/><path class="p-joint" d="${d}"/>` +
+      `<path class="p-lit" pathLength="100" d="${d}"/><path class="p-shine" pathLength="100" d="${d}"/>`;
+    paths.append(svg);
+    const leg: Leg = { node: svg, lit: svg.querySelector('.p-lit')!, shine: svg.querySelector('.p-shine')!, key: -1 };
+    return leg;
+  };
+  const paintLeg = (leg: Leg, level: number): void => {
+    const p = walked(level);
+    if (p === leg.key) return;
+    leg.key = p;
+    for (const line of [leg.lit, leg.shine]) {
+      line.style.strokeDasharray = `${(p * 100).toFixed(1)} 200`;
+      line.style.display = p > 0 ? '' : 'none';
+    }
+  };
+
+  const fillRow = (row: HTMLElement, level: number, state: State): void => {
+    const s = stopOf(level, tier, credit);
+    const right = level % 2 === 0;
+    const base = BASE_W[s.base];
+    row.className = `jl-row is-${state}${right ? ' is-right' : ''}${s.hero ? ' is-hero' : ''} on-${s.base}`;
+    row.textContent = '';
+    row.style.setProperty('--x', `${xOf(level)}px`);
+    row.style.setProperty('--base', `${base}px`);
+    row.style.setProperty('--room', `${right ? xOf(level) - base / 2 - 18 : wide - RAIL - xOf(level) - base / 2 - 18}px`);
+    const stop = button('jl-stop', '', `road-stop-${level}`, () => {
+      const now = stateOf(level);
+      if (now === 'ready') take(level);
+      else tell(level);
+    });
+    stop.setAttribute('aria-label', `Level ${level}: ${s.name}${s.more.length ? `, ${s.more.join(', ')}` : ''}. ${
+      state === 'ready' ? 'Collect it.' : state === 'collected' ? 'Collected.' : state === 'start' ? '' : 'Ahead.'}`);
+    if (s.hero && state !== 'collected') stop.append(el('i', 'jl-rays'));
+    stop.append(basePicture(s.base));
+    if (state === 'next') {
+      const ring = el('span', 'jl-ring', '<svg viewBox="0 0 100 62" aria-hidden="true"><ellipse cx="50" cy="31" rx="46" ry="27" pathLength="100"/><ellipse class="r-fill" cx="50" cy="31" rx="46" ry="27" pathLength="100"/></svg>');
+      stop.append(ring);
+    }
+    if (state !== 'start') {
+      const prize = prizePicture(s.art, 'jl-prize', s.own);
+      const box = el('span', 'jl-prize-box');
+      box.append(prize);
+      if (s.base === 'crown' && s.art !== 'title') box.append(spriteImg(`rank/${RANKS.findIndex((r) => r.level === level) + 1}`, 'jl-mark'));
+      stop.append(box);
+    }
+    if (state === 'ready') stop.append(el('i', 'jl-glint'));
+    if (state === 'collected' || state === 'start') stop.append(el('span', 'jl-tick', state === 'start' ? '<b>1</b>' : checkIcon()));
+    else stop.append(el('b', 'jl-num', String(level)));
+    row.append(stop);
+    if (state === 'collected' || state === 'start') return;
+    const words = el('div', 'jl-words');
+    const name = el('b');
+    name.textContent = s.name;
+    words.append(name);
+    if (state === 'ready') {
+      words.append(button('jl-take', '<span>Collect</span>', `level-claim-${level}`, () => take(level)));
+    } else if (s.more.length) {
+      const more = el('small');
+      more.textContent = `+ ${s.more.slice(0, s.hero ? 1 : 2).join(', ')}`;
+      words.append(more);
+    }
+    row.append(words);
+  };
+
+  const patchRow = (level: number): void => {
+    const row = rows.get(level);
+    if (!row) return;
+    const state = stateOf(level);
+    if (row.state !== state) {
+      const was = row.state;
+      row.state = state;
+      fillRow(row.node, level, state);
+      setClass(row.node, 'is-stamped', was === 'ready' && state === 'collected');
+    }
+    if (state === 'next') row.node.querySelector<SVGElement>('.r-fill')!.style.strokeDasharray = `${(part() * 100).toFixed(1)} 200`;
+    if (row.leg) paintLeg(row.leg, level);
+  };
+
+  /** A land, and the bridge that leaves it. */
+  const makeLand = (n: number): HTMLElement[] => {
+    const top = seamOf(n);
+    const h = seamOf(n - 1) - top;
+    const land = LANDS[n - 1]!;
+    const box = el('div', `jl-land is-${n}`);
+    box.style.cssText = `height:${h}px;background-color:${land.ground};background-size:max(100%, ${TILE_W}px) auto;--tile:${TILE_H}px;transform:translateY(${top}px)`;
+    paintLand(box, n);
+    ground.append(box);
+    const out: HTMLElement[] = [box];
+    if (n < LANDS.length) {
+      const gate = el('div', 'jl-gate');
+      gate.style.transform = `translate(${left - RAIL / 2}px, ${top - 55}px)`;
+      gate.style.width = `${wide}px`;
+      if (hasSprite('land/gate')) gate.append(spriteImg('land/gate', 'jl-gate-pic'));
+      else gate.append(el('span', 'jl-gate-drawn', '<i></i><i></i><u></u>'));
+      const sign = el('b', 'jl-gate-sign');
+      sign.textContent = getTier(n + 1).place;
+      gate.append(sign);
+      const mist = el('div', 'jl-mist');
+      mist.style.transform = `translateY(${top - 48}px)`;
+      ground.append(mist);
+      paths.append(gate);
+      out.push(gate, mist);
+    }
+    return out;
+  };
+
+  let first = 0;
+  let last = -1;
+  /** Build what comes near the window and take away what has left it. */
+  const sync = (): void => {
+    if (!high) return;
+    const top = scroller.scrollTop;
+    const from = top - NEAR;
+    const to = top + high + NEAR;
+    let a = 0;
+    let b = -1;
+    for (let l = 1; l <= TOP_LEVEL; l++) {
+      const y = yOf(l);
+      if (y < from || y > to) continue;
+      a ||= l;
+      b = l;
+    }
+    if (a !== first || b !== last) {
+      first = a;
+      last = b;
+      for (const [l, row] of rows) {
+        if (l >= a && l <= b) continue;
+        row.node.remove();
+        row.leg?.node.remove();
+        rows.delete(l);
+      }
+      for (let l = a; l <= b; l++) {
+        if (rows.has(l)) continue;
+        const state = stateOf(l);
+        const n = el('div', '');
+        fillRow(n, l, state);
+        n.dataset.level = String(l);
+        n.style.transform = `translate(${left}px, ${yOf(l)}px)`;
+        n.style.zIndex = String(TOP_LEVEL + 1 - l);
+        stops.append(n);
+        rows.set(l, { node: n, state, leg: makeLeg(l) });
+        patchRow(l);
+      }
+      LANDS.forEach((_, i) => {
+        const n = i + 1;
+        const seen = seamOf(n) - 60 < to && seamOf(n - 1) > from;
+        if (seen && !lands.has(n)) lands.set(n, makeLand(n));
+        else if (!seen && lands.has(n)) {
+          lands.get(n)!.forEach((x) => x.remove());
+          lands.delete(n);
+        }
+      });
+    }
+    thumb.style.transform = `translateY(${((top / ROAD_HEIGHT) * railHigh()).toFixed(1)}px)`;
+    syncFoot(top);
+    if (card && Math.abs(card.at - top) > 60) hush();
+  };
+  /** Where you stand in the window: low, so what is ahead shows, but over what floats at the foot. */
+  const stand = (): number => Math.min(high * 0.7, high - 150);
+  const railHigh = (): number => high - 24;
+
+  const meSpot = (): Spot => {
+    const level = Math.min(info.level, TOP_LEVEL);
+    const { list } = legOf(level);
+    const p = level >= TOP_LEVEL ? along(list[0]!, 0.5) : list.length > 1 ? along(list[0]!, 0.5 + 0.35 * part()) : along(list[0]!, walked(level));
+    return { x: p.x, y: yOf(level) + p.y };
+  };
+
+  const syncFoot = (top: number): void => {
+    const y = meSpot().y;
+    const lost = y < top + 20 || y > top + high - 10;
+    const ready = info.claimable.length - [...waiting].filter((l) => info.claimable.includes(l)).length;
+    const seen = info.claimable.some((l) => yOf(l) > top + 30 && yOf(l) < top + high - 20);
+    collectAll.hidden = !(ready > 1 || (ready === 1 && !seen));
+    if (!collectAll.hidden) setText(collectAll.querySelector('b')!, `Collect ${ready}`);
+    toMe.hidden = !lost;
+    setClass(foot, 'is-dim', !collectAll.hidden);
+    toBig.hidden = lost || !bigLevel || (yOf(bigLevel) > top + 60 && yOf(bigLevel) < top + high);
+  };
+
+  // ---------------------------------------------------------------- moving about
+  /** Scroll so that this level (0: where you are) stands at a good height. */
+  function jump(level: number): void {
+    sound.ui('tick');
+    const y = level ? yOf(level) : meSpot().y;
+    scroller.scrollTo({ top: y - (level ? high * 0.5 : stand()), behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }
+
+  const railTo = (clientY: number): void => {
+    const box = rail.getBoundingClientRect();
+    const share = Math.max(0, Math.min(1, (clientY - box.top - 12) / Math.max(1, box.height - 24)));
+    const y = share * ROAD_HEIGHT;
+    scroller.scrollTop = y - high / 2;
+    nameLand(LANDS.findIndex((_, i) => y >= seamOf(i + 1)) + 1, share);
+  };
+  let nameAway = 0;
+  const nameLand = (n: number, share: number): void => {
+    const land = Math.max(1, n);
+    railName.hidden = false;
+    setText(railName, getTier(land).place);
+    railName.style.transform = `translateY(${(share * railHigh()).toFixed(0)}px)`;
+    rail.setAttribute('aria-valuenow', String(land));
+    rail.setAttribute('aria-valuetext', getTier(land).place);
+    window.clearTimeout(nameAway);
+    nameAway = window.setTimeout(() => (railName.hidden = true), 900);
+  };
+  rail.addEventListener('pointerdown', (ev) => {
+    ev.stopPropagation();
+    ev.preventDefault();
+    rail.setPointerCapture?.(ev.pointerId);
+    railTo(ev.clientY);
+  });
+  rail.addEventListener('pointermove', (ev) => {
+    if (ev.buttons) railTo(ev.clientY);
+  });
+  rail.addEventListener('keydown', (ev) => {
+    const step = ev.key === 'ArrowUp' ? 1 : ev.key === 'ArrowDown' ? -1 : 0;
+    if (!step) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const n = Math.max(1, Math.min(LANDS.length, Number(rail.getAttribute('aria-valuenow') ?? landOf(info.level)) + step));
+    jump(LANDS[n - 1]!.from);
+    nameLand(n, yOf(LANDS[n - 1]!.from) / ROAD_HEIGHT);
+  });
+  scroller.addEventListener('scroll', sync, { passive: true });
+  scroller.addEventListener('click', () => hush());
+
+  // ---------------------------------------------------------------- what is this?
+  const hush = (): void => {
+    card?.node.remove();
+    card = null;
+  };
+  const tell = (level: number): void => {
+    const open = card?.node.dataset.of === String(level);
+    hush();
+    if (open) return;
+    sound.ui('tick');
+    const s = stopOf(level, tier, credit);
+    const box = el('div', 'jl-card', '<b></b><p></p><small></small>');
+    box.dataset.of = String(level);
+    box.setAttribute('role', 'status');
+    box.querySelector('b')!.textContent = s.name;
+    box.querySelector('p')!.textContent = s.more.length ? `${s.what} With ${s.more.join(', ')}.` : s.what;
+    const mins = minutesTo(level);
+    const far = level - info.level;
+    box.querySelector('small')!.textContent = level === 1 ? 'Level 1' : far <= 0 ? `Level ${level}, collected`
+      : `Level ${level}, ${mins === null ? `${levels(far)} to go` : mins < 90 ? `about ${Math.max(1, Math.round(mins / 5) * 5 || Math.ceil(mins))} minutes` : `about ${Math.round(mins / 60)} hours`}`;
+    const w = Math.min(260, wide - RAIL - 24);
+    box.style.width = `${w}px`;
+    stops.append(box);
+    const x = left + Math.max(8, Math.min(wide - RAIL - w - 8, xOf(level) - w / 2));
+    const up = (s.hero && far > 0 ? 82 : 56) + box.offsetHeight;
+    const y = yOf(level);
+    const above = y - up > scroller.scrollTop + 6;
+    box.style.transform = `translate(${x}px, ${above ? y - up : y + 40}px)`;
+    animate(box, [{ opacity: 0, scale: '0.9' }, { opacity: 1, scale: '1.03', offset: 0.7 }, { opacity: 1, scale: '1' }], { duration: 200, easing: 'ease-out' });
+    card = { node: box, at: scroller.scrollTop };
+  };
+
+  // ---------------------------------------------------------------- collecting
+  /** The prize leaves its stop: up, larger, and away to your badge. */
+  const fly = (level: number): void => {
+    const row = rows.get(level)?.node;
+    const prize = row?.querySelector<HTMLElement>('.jl-prize');
+    const w = prize?.offsetWidth ?? 0;
+    if (!prize || !w || reducedMotion()) return;
+    const from = centreIn(ctx.root, prize);
+    const view = centreIn(ctx.root, scroller);
+    if (Math.abs(from.y - view.y) > high / 2 + 20) return;
+    const to = centreIn(ctx.root, badge);
+    const flyer = el('div', 'jl-flyer');
+    flyer.style.cssText = `width:${w}px;height:${w}px;left:${from.x - w / 2}px;top:${from.y - w / 2}px`;
+    const copy = prize.cloneNode(true) as HTMLElement;
+    copy.className = 'jl-flyer-pic';
+    flyer.append(copy);
+    ctx.fx.append(flyer);
+    const [dx, dy] = [to.x - from.x, to.y - from.y];
+    const run = animate(flyer, [
+      { transform: 'translateY(6px) scale(1)', easing: 'cubic-bezier(.2,.8,.3,1.2)' },
+      { transform: 'translateY(-26px) scale(1.35)', offset: 0.28, easing: 'cubic-bezier(.5,0,.9,.6)' },
+      { transform: `translate(${dx * 0.35 + (dx < 0 ? 30 : -30)}px, ${dy * 0.5 - 20}px) scale(1.05)`, offset: 0.66, easing: 'linear' },
+      { transform: `translate(${dx}px, ${dy}px) scale(0.35)` },
+    ], { duration: 580, delay: 60, fill: 'backwards' });
+    if (!run) return flyer.remove();
+    run.onfinish = () => {
+      flyer.remove();
+      pop(badge, 1.14, 240);
+    };
+    burst(ctx.fx, from.x, from.y, ['#FFD23F', '#FFF4DC', LANDS[landOf(level) - 1]!.gem], 10, 52);
+  };
+
+  function take(level: number): void {
+    if (waiting.has(level)) return;
+    hush();
+    const s = stopOf(level, tier, credit);
     const got = engine.claimLevel(level);
-    if (!got) return;
-    const wait = prize ? leap(prize, 0) : 0;
+    if (!got) return ctx.denied(rows.get(level)?.node ?? collectAll);
+    sound.ui('roadStep');
+    window.setTimeout(() => sound.ui('roadStamp'), 240);
+    fly(level);
     ctx.refresh();
-    land(got, [level], wait);
-  };
+    // drawn at once, whatever else the signature waits for
+    patch();
+    if (s.hero) window.setTimeout(() => show(level, s, got), reducedMotion() ? 0 : 380);
+  }
 
-  const claimAll = (from: Element): void => {
-    const view = from.closest('.rd-body')?.querySelector('.rd-road')?.getBoundingClientRect();
-    // only what stands in sight leaps; the rest is simply taken along
-    const seen = [...(from.closest('.rd-body')?.querySelectorAll<HTMLElement>('.rd-lvl.is-claimable .rd-prize') ?? [])]
-      .filter((n) => {
-        const r = n.getBoundingClientRect();
-        return !!view && r.bottom > view.top && r.top < view.bottom;
-      }).slice(0, 7);
+  function takeAll(): void {
+    const due = info.claimable.filter((l) => !waiting.has(l));
+    if (!due.length) return;
+    if (due.length === 1) {
+      if (!rows.has(due[0]!)) jump(due[0]!);
+      return take(due[0]!);
+    }
+    hush();
     const all: Reward[] = [];
-    const levels: number[] = [];
-    for (const level of engine.levelRoad().claimable) {
-      const got = engine.claimLevel(level);
-      if (!got) continue;
-      levels.push(level);
-      all.push(...got);
-    }
-    if (!levels.length) return;
-    const wait = seen.reduce((most, n, i) => Math.max(most, leap(n, i * 80)), 0);
-    if (!wait) {
-      const p = centreIn(ctx.root, from);
-      spray(p.x, p.y, 34);
-    }
+    const paid = due.filter((l) => {
+      const got = engine.claimLevel(l);
+      if (got) all.push(...got);
+      return !!got;
+    });
+    paid.forEach((l) => waiting.add(l));
+    const gap = reducedMotion() ? 0 : Math.min(90, 1200 / paid.length);
     ctx.refresh();
-    land(all, levels, wait);
+    paid.forEach((l, i) => window.setTimeout(() => {
+      waiting.delete(l);
+      if (node.isConnected) {
+        if (i % 3 === 0) sound.ui('roadStamp');
+        fly(l);
+      }
+      patchRow(l);
+      if (i < paid.length - 1) return;
+      patch();
+      if (all.length) window.setTimeout(() => ctx.rewards.granted(`${paid.length} level rewards`, mergeRewards(all)), reducedMotion() ? 0 : 420);
+    }, i * gap));
+  }
+
+  /** A great prize fills the page for a moment, with one button that puts it to use. */
+  function show(level: number, s: Stop, got: Reward[]): void {
+    if (!node.isConnected) return;
+    hero?.el.remove();
+    const done = (): void => {
+      void hero?.close();
+      hero = null;
+      ctx.page.el.classList.remove('has-prize');
+    };
+    const hammer = got.find((x) => x.kind === 'hammer')?.hammer;
+    const skin = got.find((x) => x.kind === 'skin')?.skin;
+    const points = engine.skills().points;
+    const use: [string, () => void] | null =
+      hammer ? ['Equip', () => void engine.equipHammer(hammer)]
+        : skin ? ['Use it', () => void engine.vault.wear(skin)]
+          : s.sort === 'egg' || s.sort === 'bench' ? [s.sort === 'egg' ? 'To the egg' : 'To the bench', () => ctx.close()]
+            : points > 0 ? ['Spend point', () => ctx.open('skills')] : null;
+    const picture = el('div', 'jl-hero');
+    picture.append(el('i', 'jl-hero-rays'), prizePicture(s.art, 'jl-hero-pic', s.own));
+    const main = act({ kind: 'go', label: use ? use[0] : 'Continue', testid: 'road-prize-ok', onClick: () => { sound.ui('tap'); done(); use?.[1](); } });
+    // a hammer that was owned already is forged a step instead
+    const forged = s.art === 'hammer' && !hammer;
+    const tiles = got.filter((x) => !['hammer', 'skin'].includes(x.kind) && !(x.kind === 'workshop' && s.sort === 'bench') && !(x.kind === 'buddy' && s.sort === 'egg'));
+    hero = rewardFrame({
+      kicker: `Level ${level}`, title: s.name, picture,
+      lines: [forged ? 'You had it already, so it is forged one step.' : s.what],
+      chips: mergeRewards(tiles).slice(0, 3).map((x) => ({ icon: rewardTile(x, tier).icon, word: rewardTile(x, tier).short })),
+      buttons: use ? [main, act({ kind: 'quiet', label: 'Later', testid: 'road-prize-later', onClick: done })] : [main],
+      cls: 'jl-frame', testid: 'road-prize',
+    });
+    ctx.page.el.append(hero.el);
+    hero.fit();
+    sound.ui('claim');
+    main.focus({ preventScroll: true });
+    const pic = picture.querySelector('.jl-hero-pic')!;
+    animate(pic, [
+      { transform: 'translateY(60px) scale(0.3)', opacity: 0 }, { transform: 'translateY(-10px) scale(1.12)', opacity: 1, offset: 0.55 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: 460, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    window.setTimeout(() => {
+      if (!pic.isConnected) return;
+      const p = centreIn(ctx.root, pic);
+      burst(ctx.fx, p.x, p.y, ['#FFD23F', '#FFF4DC', '#7CF0A0', '#FFB347'], 24, 130);
+    }, 240);
+  }
+
+  // ---------------------------------------------------------------- bringing it up to date
+  let headKey = '';
+  const patchHead = (): void => {
+    const top = info.level >= TOP_LEVEL;
+    const rank = rankAt(info.level);
+    const stars = info.masteryStars ?? 0;
+    const key = `${info.level}|${stars}`;
+    if (key !== headKey) {
+      headKey = key;
+      badge.innerHTML = rankBadge(info.level);
+      levelText.textContent = top ? `Master level ${TOP_LEVEL + stars}` : `Level ${info.level}`;
+      titleText.textContent = top ? '' : rank.name; // (the badge tells it; both do not fit)
+      goalPic.textContent = '';
+      if (top) goalPic.innerHTML = masteryStarIcon('jl-goal-pic');
+      else {
+        const s = stopOf(info.level + 1, tier, credit);
+        goalPic.append(prizePicture(s.art, 'jl-goal-pic', s.own), el('small', '', String(info.level + 1)));
+      }
+      me.querySelector('.jl-me-badge')!.innerHTML = rankBadge(info.level);
+      drawMaster(stars, top);
+    }
+    const p = part();
+    xpFill.style.transform = `translateX(${(p * 100 - 100).toFixed(2)}%)`;
+    xpBar.setAttribute('aria-valuenow', String(Math.round(p * 100)));
+    xpBar.title = `${formatNum(Math.floor(info.xp))} of ${formatNum(info.xpNeeded)} XP`;
   };
 
-  /** The takings of a rank still folded, side by side. */
-  const tiles = (rewards: Reward[], tier: number): HTMLElement => {
-    const box = el('span', 'rd-tiles');
-    for (const x of rewards) {
-      const t = rewardTile(x, tier);
-      const tile = el('span', 'rd-tile', `${rewardArt(x, tier)}<b>${t.short}</b>`);
-      tile.style.setProperty('--hue', t.hue);
-      tile.title = t.label;
-      tile.setAttribute('aria-label', rewardLabel(x));
-      box.appendChild(tile);
+  /** Past the last stop the road goes on in steps of ten: a chest at the fifth, a skin at the tenth. */
+  function drawMaster(stars: number, top: boolean): void {
+    const from = Math.floor(stars / 10) * 10;
+    const dots = Array.from({ length: 10 }, (_, i) => {
+      const n = from + i + 1;
+      const prize = i === 4 ? chestIcon() : i === 9 ? giftIcon() : '';
+      return `<i class="${n <= stars ? 'is-done' : ''}${prize ? ' has-prize' : ''}">${prize}${prize ? `<small>${TOP_LEVEL + n}</small>` : ''}</i>`;
+    }).join('');
+    master.innerHTML = `<b>${top ? 'The master road' : 'Past level 60'}</b><p>${top ? `Every level: +1% coins. You have +${formatNum(stars)}%.` : 'The road goes on: +1% coins a level'}</p><span class="jl-master-road">${dots}</span>`;
+  }
+
+  let palKey = '';
+  const patchMe = (): void => {
+    const p = meSpot();
+    me.style.transform = `translate(${left + p.x}px, ${p.y}px)`;
+    railMe.style.transform = `translateY(${((p.y / ROAD_HEIGHT) * railHigh()).toFixed(1)}px)`;
+    const lead = engine.state().buddies.lead ?? '';
+    if (lead === palKey) return;
+    palKey = lead;
+    const form = PALS.indexOf(lead);
+    const pal = me.querySelector('.jl-me-pal')!;
+    pal.textContent = '';
+    const built = buddyModule(lead);
+    if (form >= 0) pal.append(spriteImg(`buddy/${form}-idle`, 'jl-pal'));
+    else if (built) {
+      pal.append(ctx.canvas('jl-pal', (c, time, w, h) => {
+        c.translate(w / 2, h * 0.96);
+        c.scale(h / 118, h / 118);
+        drawBuddyModule(c, built, 'idle', 'idle', 1, time);
+      }));
     }
-    return box;
   };
 
-  const chips = (unlocks: Unlock[]): string =>
-    unlocks.map((u) => `<span class="rd-unlock is-${u.key}">${u.icon}<span>${u.text}</span></span>`).join('');
-
-  /** One level: its prizes on a plinth, and beside them what they are and how to have them. */
-  const stop = (level: number, side: number, info: LevelRoadInfo, tier: number, credit: number): HTMLElement => {
-    const max = info.maxLevel ?? B.ARTISAN_MAX;
-    const reached = level <= info.level;
-    const claimable = info.claimable.includes(level);
-    const claimed = info.claimed.includes(level);
-    const big = bigAt(level, credit);
-    const rewards = levelRewards(level);
-    const cls = [
-      'rd-lvl', side ? 'is-right' : 'is-left', big && 'is-big', reached && 'is-reached', claimable && 'is-claimable',
-      claimed && 'is-claimed', level === info.level && 'is-now', level === info.level + 1 && 'is-next', level === max && 'is-last',
-    ].filter(Boolean).join(' ');
-    const li = el('li', cls);
-    li.dataset.level = String(level);
-    if (level === info.level) li.dataset.focus = '';
-    const main = rewards[0];
-    li.style.setProperty('--hue', big?.hue ?? (main ? rewardTile(main, tier).hue : '#ffc93c'));
-    const art = main ? rewardArt(main, tier) : trophyIcon();
-    const sides = rewards.slice(1, 3).map((x, i) => `<span class="rd-side${i ? ' is-2' : ''}">${rewardArt(x, tier)}</span>`).join('');
-    const stand = el('span', 'rd-stand',
-      `<span class="rd-prize">${claimable || (big && !claimed) ? '<i class="rd-rays"></i>' : ''}<i class="rd-halo"></i>` +
-        `<span class="rd-art">${art}</span>${sides}</span><span class="rd-plinth"><b>${level}</b></span>`);
-    const note = el('div', 'rd-note');
-    if (main) {
-      note.appendChild(el('b', 'rd-what', prizeName(main, tier)));
-      if (rewards.length > 1) note.appendChild(el('small', 'rd-more', rewards.slice(1).map((x) => `+ ${prizeName(x, tier)}`).join('<br>')));
-    } else note.appendChild(el('b', 'rd-what', 'Your road starts here'));
-    if (claimable) {
-      note.appendChild(button('btn btn-gold can-buy rd-claim', 'Claim', `level-claim-${level}`, (ev) => claim(level, ev.currentTarget as Element)));
-    } else if (claimed) note.appendChild(el('span', 'rd-state is-done', `${checkIcon()}<small>Claimed</small>`));
-    else if (!reached) {
-      // a skill point comes with every level: only what is rarer gets a sign
-      const signs = unlocksAt(level, credit).filter((u) => u.key !== 'skill');
-      if (signs.length) note.appendChild(el('div', 'rd-unlocks', chips(signs)));
-      const far = level - info.level;
-      note.appendChild(el('span', 'rd-state', `${lockIcon()}<small>${far === 1 ? 'Next level' : `${far} levels to go`}</small>`));
+  const read = (): void => {
+    info = engine.levelRoad();
+    tier = engine.state().selectedTier;
+    credit = powerCredit(engine);
+    bigLevel = 0;
+    for (let l = info.level + 1; l <= TOP_LEVEL && !bigLevel; l++) if (['hammer', 'egg', 'bench', 'skin'].includes(stopOf(l, tier, credit).sort)) bigLevel = l;
+    if (bigLevel) {
+      const { sort } = stopOf(bigLevel, tier, credit);
+      toBig.querySelector('span')!.textContent = `Next ${sort}: ${levels(bigLevel - info.level)}`;
     }
-    li.append(stand, note);
-    return li;
   };
 
-  /** The stretch of road a rank covers: paved in gold as far as you have come. */
-  const stretch = (from: number, to: number, info: LevelRoadInfo, tier: number, credit: number, topped: boolean): HTMLElement => {
-    const path = el('div', 'rd-path');
-    const list = el('ol', 'rd-levels');
-    const spots: Spot[] = [{ x: 50, y: 0 }];
-    let y = 0;
-    for (let level = from; level <= to; level++) {
-      const side = level % 2 ? 0 : 1;
-      const tall = bigAt(level, credit) ? BIG_STEP : STEP;
-      const row = stop(level, side, info, tier, credit);
-      row.style.height = `${tall}px`;
-      row.style.setProperty('--i', String(level - from));
-      list.appendChild(row);
-      spots.push({ x: SIDES[side]!, y: y + tall - 32 });
-      y += tall;
-    }
-    // standing on a rank's last level you need road left to stand on
-    const height = y + (info.level === to && !topped ? 80 : 26);
-    spots.push({ x: 50, y: height });
-    const legs = spots.slice(1).map((s, i) => curve(spots[i]!, s));
+  function patch(): void {
+    read();
+    patchHead();
+    if (!high) return;
+    for (const l of rows.keys()) patchRow(l);
+    let lowest = 0;
+    for (const [l, row] of rows) if (row.state === 'ready' && (!lowest || l < lowest)) lowest = l;
+    for (const [l, row] of rows) setClass(row.node, 'is-calling', l === lowest);
+    patchMe();
+    syncFoot(scroller.scrollTop);
+  }
 
-    // leg i ends at level from + i, so the leg you are walking is the one after your level's stop
-    const walked = info.level - from + 1;
-    let lit: Curve[] = [];
-    let me: Spot | null = null;
-    if (walked >= legs.length) lit = legs;
-    else if (walked > 0) {
-      const part = topped ? 0 : Math.min(1, info.xp / Math.max(1, info.xpNeeded));
-      const leg = cut(legs[walked]!, 0.47 + 0.33 * part);
-      lit = [...legs.slice(0, walked), leg];
-      me = leg[3];
+  /** The room there is. False while the page has none. */
+  const measure = (): boolean => {
+    const w = scroller.clientWidth;
+    const h = scroller.clientHeight;
+    if (!w || !h) return false;
+    if (w === wide + left * 2 && h === high) return true;
+    high = h;
+    wide = Math.min(WIDE, w);
+    left = Math.round((w - wide) / 2);
+    for (const row of rows.values()) {
+      row.node.remove();
+      row.leg?.node.remove();
     }
-    const full = trace(legs);
-    path.innerHTML =
-      `<svg class="rd-way" viewBox="0 0 100 ${height}" preserveAspectRatio="none" aria-hidden="true" style="height:${height}px">` +
-      `<path class="w-edge" d="${full}"/><path class="w-bed" d="${full}"/>${lit.length ? `<path class="w-lit" d="${trace(lit)}"/><path class="w-shine" d="${trace(lit)}"/>` : ''}` +
-      `<path class="w-dash" d="${full}"/></svg>`;
-    path.appendChild(list);
-    path.style.height = `${height}px`;
-    if (me) {
-      const mark = el('div', 'rd-me', `<span class="rd-me-pin"><i></i>${rankBadge(info.level, 'is-pin')}</span><small>You</small>`);
-      mark.style.left = `${me.x}%`;
-      mark.style.top = `${me.y}px`;
-      mark.setAttribute('aria-hidden', 'true');
-      path.appendChild(mark);
-    }
-    return path;
+    rows.clear();
+    lands.forEach((list) => list.forEach((x) => x.remove()));
+    lands.clear();
+    first = 0;
+    last = -1;
+    thumb.style.height = `${Math.max(14, (high / ROAD_HEIGHT) * railHigh())}px`;
+    rail.querySelectorAll<HTMLElement>('i').forEach((gem, i) => {
+      gem.style.transform = `translateY(${(((seamOf(i) + seamOf(i + 1)) / 2 / ROAD_HEIGHT) * railHigh()).toFixed(1)}px)`;
+    });
+    hush();
+    return true;
   };
+  if (typeof ResizeObserver === 'function') {
+    const watch = new ResizeObserver(() => {
+      const keep = (scroller.scrollTop + high * 0.7) || 0;
+      const was = high;
+      if (!was || !measure()) return;
+      if (first !== 0) return;
+      scroller.scrollTop = keep - high * 0.7;
+      sync();
+      patch();
+    });
+    watch.observe(scroller);
+  }
 
   return {
-    title: 'Level Road',
-    icon: trophyIcon(),
-    signature() {
-      const i = engine.levelRoad();
-      return [i.level, i.xp, i.claimed.length, i.claimable.join(), i.masteryStars ?? 0, engine.state().selectedTier].join('|');
+    node,
+    sign: () => {
+      const s = engine.state();
+      return [s.artisanLevel, s.artisanXp, s.claimedLevels.length, s.roadExtra.paid.length, s.masteryStars, s.selectedTier, s.buddies.lead].join('|');
     },
-    render(root) {
-      const info = engine.levelRoad();
-      const tier = engine.state().selectedTier;
-      const max = info.maxLevel ?? B.ARTISAN_MAX;
-      const stars = info.masteryStars ?? 0;
-      const topped = info.level >= max;
-      const credit = powerCredit(engine);
-      const rank = rankAt(info.level);
-      const here = ALL_RANKS.indexOf(rank);
-      const nextRank = ALL_RANKS[here + 1];
-      if (open === null) {
-        open = new Set([here]);
-        // the oldest rank with something still waiting opens too
-        const waiting = info.claimable[0];
-        if (waiting !== undefined) open.add(ALL_RANKS.indexOf(rankAt(waiting)));
+    waits: () => engine.levelRoad().claimable.length > 0,
+    patch,
+    arrive() {
+      hero?.el.remove();
+      hero = null;
+      read();
+      if (!measure()) return;
+      const land = landOf(Math.min(TOP_LEVEL, info.level));
+      const y = meSpot().y - stand();
+      scroller.scrollTop = y;
+      sync();
+      patch();
+      // the first look at a new land is a climb into it; every other time it is a short glide
+      const fresh = land > 1 && !engine.state().tips.includes(`road-land-${land}`);
+      if (fresh) engine.markTip(`road-land-${land}`);
+      const room = ROAD_HEIGHT - high - scroller.scrollTop;
+      const by = Math.min(fresh ? 620 : 260, Math.max(0, room));
+      if (by > 20) {
+        animate(world, [{ transform: `translateY(${-by}px)` }, { transform: 'none' }],
+          { duration: fresh ? 1600 : 450, easing: fresh ? 'cubic-bezier(.45,.05,.3,1)' : 'cubic-bezier(.2,.8,.3,1)' });
       }
-      const opened = open;
-      root.classList.add('is-split', 'rd-body');
-      const land = spriteUrl('map/backdrop');
-      if (land) root.style.setProperty('--rd-land', `url("${land}")`);
-
-      // ---- where you are ----
-      const head = el('div', 'rd-head');
-      head.style.setProperty('--hue', rank.hue);
-      head.innerHTML = rankBadge(info.level, 'is-hero', true);
-      const words = el('div', 'rd-hero-text',
-        `<small class="rd-kicker">Artisan level ${info.level}<i> · Rank ${here + 1} of ${ALL_RANKS.length}</i></small><h3>${rank.name}</h3>`);
-      words.appendChild(
-        bar(info.xp / Math.max(1, info.xpNeeded), {
-          tone: topped ? 'violet' : 'xp',
-          label: `${formatNum(Math.floor(info.xp))} / ${formatNum(info.xpNeeded)} XP`,
-        }).node,
-      );
-      words.appendChild(el('small', 'rd-goal',
-        topped ? `${masteryStarIcon()}<span>${stars ? `${formatNum(stars)} ${stars === 1 ? 'star' : 'stars'}: +${formatNum(stars)}% coins` : 'Next Mastery Star: +1% coins'}</span>`
-          : nextRank ? `<span>Next rank: <b>${nextRank.name}</b> at level ${nextRank.level}</span>`
-            : `<span>Top rank. Level ${max} opens Mastery Stars</span>`));
-      head.appendChild(words);
-      root.appendChild(head);
-
-      // ---- the road ----
-      const scroller = el('div', 'scroller rd-road', '', 'level-road');
-      scroller.dataset.scroll = '';
-      scroller.setAttribute('aria-label', 'All ranks and their rewards');
-      const chapters = el('ol', 'rd-chapters');
-
-      const fill = (ch: HTMLElement, i: number, fresh: boolean): void => {
-        if (ch.querySelector('.rd-path')) return;
-        const path = stretch(...range(i, max), info, tier, credit, topped);
-        setClass(path, 'is-unfolding', fresh);
-        ch.appendChild(path);
-      };
-
-      const setOpen = (ch: HTMLElement, i: number, on: boolean, fresh: boolean): void => {
-        if (on) {
-          opened.add(i);
-          fill(ch, i, fresh);
-        } else {
-          opened.delete(i);
-          ch.querySelector('.rd-path')?.remove();
-        }
-        setClass(ch, 'is-open', on);
-        ch.querySelector('.rd-ch-head')!.setAttribute('aria-expanded', String(on));
-      };
-
-      /** Bring one level to the middle of the road, opening its rank if need be. */
-      const show = (level: number): void => {
-        const i = ALL_RANKS.indexOf(rankAt(level));
-        const ch = chapters.children[i] as HTMLElement;
-        setOpen(ch, i, true, false);
-        const row = ch.querySelector<HTMLElement>(`[data-level="${level}"]`);
-        if (!row) return;
-        const t = row.getBoundingClientRect();
-        const s = scroller.getBoundingClientRect();
-        scroller.scrollTo({
-          top: scroller.scrollTop + t.top - s.top - Math.max(0, (s.height - t.height) / 2),
-          behavior: reducedMotion() ? 'auto' : 'smooth',
-        });
-        pop(row.querySelector('.rd-stand') ?? row, 1.14, 620);
-      };
-
-      // ---- the next thing worth walking to, always in sight ----
-      const big = topped ? null : nextBig(info.level, credit);
-      if (big) {
-        let last = info.level;
-        while (last > 1 && !bigAt(last, credit)?.prime) last--;
-        const done = (info.level - last + Math.min(1, info.xp / Math.max(1, info.xpNeeded))) / (big.level - last);
-        const far = big.level - info.level;
-        const strip = button('rd-aim',
-          `<span class="rd-aim-art"><i></i>${big.icon}</span><span class="rd-aim-words"><small>Next big prize</small><b>${big.name}</b>` +
-            `<span class="rd-aim-bar"><i style="transform:scaleX(${Math.max(0.03, Math.min(1, done)).toFixed(3)})"></i></span></span>` +
-            `<span class="rd-aim-far"><b>${far}</b><small>${far === 1 ? 'level to go' : 'levels to go'}</small></span>`,
-          'road-next-big', () => {
-            ctx.sound.ui('tick');
-            show(big.level);
-          });
-        strip.style.setProperty('--hue', big.hue);
-        strip.setAttribute('aria-label', `Next big prize: ${big.name} at level ${big.level}, ${far} ${far === 1 ? 'level' : 'levels'} to go. Show it on the road.`);
-        head.appendChild(strip);
-      }
-      const track = el('div', 'rd-track', ALL_RANKS.map((r, i) =>
-        `<i class="${i < here ? 'is-past' : i === here ? 'is-here' : ''}" style="--hue:${r.hue}"></i>`).join(''));
-      track.setAttribute('aria-hidden', 'true');
-      head.appendChild(track);
-
-      ALL_RANKS.forEach((r, i) => {
-        const [from, to] = range(i, max);
-        const waiting = info.claimable.filter((l) => l >= from && l <= to).length;
-        const reached = info.level >= from;
-        const state = i === here ? 'is-here' : reached ? 'is-done' : i === here + 1 ? 'is-next is-ahead' : 'is-ahead';
-        const ch = el('li', `rd-ch ${state}${waiting ? ' has-prize' : ''}`);
-        ch.style.setProperty('--hue', r.hue);
-        ch.style.setProperty('--deep', r.deep);
-        // each rank is a country further up the map
-        ch.style.setProperty('--land', `${(100 - (i * 100) / (ALL_RANKS.length - 1)).toFixed(1)}%`);
-
-        const status = waiting ? `<em class="rd-status is-claim">Claim ${waiting}</em>`
-          : i === here ? `<em class="rd-status is-you">${pinIcon()}You</em>`
-            : reached ? `<em class="rd-status is-done">${checkIcon()}Done</em>`
-              : `<em class="rd-status">${lockIcon()}${from - info.level} ${from - info.level === 1 ? 'level' : 'levels'}</em>`;
-        const headBtn = button(
-          'rd-ch-head',
-          `${rankBadge(from, 'is-chapter')}<span class="rd-ch-words"><small>Levels ${from} to ${to}</small><b>${r.name}</b>${status}</span>` +
-            `<span class="rd-fold">${chevronIcon()}</span>`,
-          `road-rank-${i + 1}`,
-          () => {
-            ctx.sound.ui('tick');
-            setOpen(ch, i, !opened.has(i), true);
-          },
-        );
-        headBtn.setAttribute('aria-label', `${r.name}, levels ${from} to ${to}${waiting ? `, ${waiting} rewards waiting` : ''}`);
-        ch.appendChild(headBtn);
-
-        // the whole rank's takings, readable without opening it
-        const all: Reward[] = [];
-        for (let l = from; l <= to; l++) all.push(...levelRewards(l));
-        const sum = el('div', 'rd-sum');
-        if (all.length) sum.appendChild(tiles(mergeRewards(all), tier));
-        sum.appendChild(el('div', 'rd-unlocks', chips(rankUnlocks(from, to, credit))));
-        ch.appendChild(sum);
-        chapters.appendChild(ch);
-        setOpen(ch, i, opened.has(i), false);
-      });
-      scroller.appendChild(chapters);
-
-      const mastery = el('div', `rd-mastery${topped ? ' is-open' : ''}`);
-      mastery.append(
-        medal(masteryStarIcon(), 'lg', topped ? 'is-lit' : 'is-off'),
-        el('div', '', `<h4>Mastery Stars${stars ? `\u00a0×\u00a0${formatNum(stars)}` : ''}</h4>` +
-          `<p>Past level ${max}, every ${formatNum(B.xpForLevel(max))} XP earns a star: <b>+1% coins</b>, without end.</p>`),
-        el('span', 'rd-mastery-chest', chestIcon()),
-      );
-      scroller.appendChild(mastery);
-      root.appendChild(scroller);
-
-      // ---- under the thumb ----
-      const foot = el('div', 'rd-foot');
-      foot.appendChild(button('btn btn-plate rd-jump', `${pinIcon()}<span>Jump to me</span>`, 'road-jump', () => show(info.level)));
-      if (info.claimable.length) {
-        const n = info.claimable.length;
-        const all = button('btn btn-gold can-buy rd-all', `<span>${n > 1 ? 'Claim all' : 'Claim'}</span><i>${n}</i>`, 'level-claim-all', () => claimAll(all));
-        foot.appendChild(all);
-      } else {
-        const gives = topped ? [] : levelRewards(info.level + 1);
-        const next = el('div', 'rd-next-prize', `<span><small>${topped ? 'Road complete' : `Level ${info.level + 1} pays`}</small></span>`);
-        if (gives.length) {
-          next.querySelector('span')!.insertAdjacentHTML('beforeend', `<b>${gives.map((x) =>
-            `<span>${rewardArt(x, tier)}${rewardTile(x, tier).short}</span>`).join('')}</b>`);
-        }
-        foot.appendChild(next);
-      }
-      root.appendChild(foot);
     },
   };
-};
+}
+
+/** The five buddies with one still picture each; the others are built of parts and drawn. */
+const PALS: readonly string[] = ['pip', 'sprocket', 'golem', 'sprite', 'automaton'];
