@@ -5,7 +5,7 @@ import meta from './rubberduck.meta';
 let jolted = -9;
 
 export default {
-  def: { id: 'rubberduck', name: 'Rubber Duck', rarity: 'COMMON', blurb: 'Squeaks on every hit.', order: 21 },
+  def: { id: 'rubberduck', name: 'Lacquer Duck', rarity: 'COMMON', blurb: 'Squeaks on every hit.', order: 21 },
   meta,
   voice: 'beast',
   motes: 'spark',
