@@ -123,7 +123,7 @@ describe('sanitizeSave', () => {
     const rest = Array(MAX_TIER - 8).fill(0);
     expect(s).toEqual({
       ...old, tierCracks: [...old.tierCracks, ...rest],
-      titan: { medals: [...old.titan.medals, ...rest], best: [...eight, ...rest], attempts: [...eight, ...rest], woken: [11, 82], stars: s.titan.stars, losses: s.titan.losses },
+      titan: { ...defaultSave(NOW).titan, medals: [...old.titan.medals, ...rest], best: [...eight, ...rest], attempts: [...eight, ...rest], woken: [11, 82] },
     });
     expect(Object.keys(s.discovered)).toHaveLength(48);
   });

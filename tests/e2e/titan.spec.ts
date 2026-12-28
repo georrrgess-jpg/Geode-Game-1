@@ -274,3 +274,44 @@ for (const [width, height] of [[320, 568], [375, 667], [390, 745], [390, 844], [
     expect(faults).toEqual([]);
   });
 }
+
+test('the hall shows all eight, today\'s restless one and the chest for the stars, and leads back to itself', async ({ page }) => {
+  const FULL = 0b111_111_111;
+  await openCard(page, FURNACE, { medals: [3, 3, 3, 1, 0, 0, 0, 0, 0], stars: [FULL, FULL, FULL, 1, 0, 0, 0, 0, 0] });
+  await page.getByTestId('drawer-close').click();
+  await expect(page.getByTestId('titan-fight')).toHaveCount(0);
+  await page.getByTestId('nav-map').click();
+  await page.getByTestId('titans-open').click();
+  const hall = page.getByTestId('titan-hall');
+  await expect(hall).toBeVisible();
+  await expect(page.getByTestId('titan-star-count')).toHaveText('28 of 72 stars');
+  await expect(hall.locator('.th-card')).toHaveCount(8);
+
+  const chests = () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!) as SaveState).chestsReady, SAVE_KEY);
+  const before = await chests();
+  await page.getByTestId('titan-star-chest').click();
+  await expect(page.getByTestId('titan-star-chest')).toHaveCount(0);
+  await expect.poll(chests).toBe(before + 1);
+
+  await page.getByTestId('titan-restless-go').click();
+  await expect(page.getByTestId('titan-intro')).toContainText('Restless today');
+  await page.keyboard.press('Escape');
+  await expect(hall).toBeVisible();
+  for (const [width, height] of [[320, 568], [375, 667], [390, 745], [844, 390], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    const wrong = await hall.evaluate((root) => {
+      const bad: string[] = [];
+      for (const box of root.querySelectorAll<HTMLElement>('.th-card, .th-restless, .th-mark')) {
+        const b = box.getBoundingClientRect();
+        for (const n of box.querySelectorAll<HTMLElement>('b, small, p, .th-sleeps, .th-head')) {
+          const r = n.getBoundingClientRect();
+          if (r.right > b.right + 1 || r.bottom > b.bottom + 1 || r.left < b.left - 1 || r.top < b.top - 1) bad.push(n.textContent || n.className);
+        }
+      }
+      return bad;
+    });
+    expect(wrong, `${width}x${height}`).toEqual([]);
+  }
+  await page.getByTestId('drawer-close').click();
+  await expect(page.getByTestId('titan-fight')).toHaveCount(0);
+});

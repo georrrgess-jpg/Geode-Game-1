@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { MAX_TIER } from '../src/data/catalog';
 import { sanitizeSave } from '../src/save/storage';
 import type { SaveState } from '../src/shared/types';
-import { rankPrize, RANKS, TITAN_WAKE, titanFor, TITANS } from '../src/titan/data';
+import { minuteCoins, rankPrize, RANKS, REPLAYS_PAID, STAR_PRIZES, TITAN_WAKE, titanFor, TITANS } from '../src/titan/data';
 import { DECKS } from '../src/titan/decks';
 import type { DuelView } from '../src/titan/duel';
 import { defaultTitan, lossAt, mergeTitan, sanitizeTitan, starBit } from '../src/titan/save';
 import { exact, playDuel } from './duelBots';
-import { crack, type Harness, setup } from './harness';
+import { COMMON, crack, DAY, type Harness, setup } from './harness';
 
 const TIERS = TITANS.map((t) => t.tier);
 
@@ -28,6 +28,11 @@ const save = (tierCracks: number[], medals: number[] = [], more: Partial<SaveSta
   unlockedTier: Math.max(1, tierCracks.length), tierCracks,
   titan: { ...defaultTitan(), medals } as SaveState['titan'], ...more,
 });
+
+/** Today's restless Titan has had its win: what is left is what a stage itself pays. */
+const DAY0 = (() => { const d = new Date(1_750_000_000_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+const quiet = (s: Partial<SaveState>, tier = 1): Partial<SaveState> =>
+  ({ ...s, titan: { ...s.titan!, restlessDay: DAY0, restlessTier: tier, restlessPaid: 1, replays: REPLAYS_PAID } });
 
 const entry = (h: Harness, tier = 1) => h.engine.titan.view().titans[tier - 1]!;
 /** A duel without a mistake at the stage that is next. */
@@ -119,7 +124,7 @@ describe('ranks and rewards', () => {
   });
 
   it('pays every rank once', () => {
-    const h = setup(save([0, 300], [], { selectedTier: 2 }));
+    const h = setup(quiet(save([0, 300], [], { selectedTier: 2 }), 2));
     const { keys } = h.engine.state().vault;
     const { gems } = h.engine.state();
 
@@ -243,7 +248,7 @@ describe('a duel over a save', () => {
   const duel = (h: Harness, tier = 1, options = {}) => h.engine.titan.beginDuel(tier, options)!;
 
   it('pays the medal and its stars once', () => {
-    const h = setup(save([300]));
+    const h = setup(quiet(save([300])));
     const { gems } = h.engine.state();
     const d = duel(h);
     expect(d.view()).toMatchObject({ tier: 1, stage: 1 });
@@ -256,7 +261,7 @@ describe('a duel over a save', () => {
 
     const again = duel(h, 1, { stage: 1 });
     playDuel(again, exact, 1 / 60);
-    expect(again.paid()).toEqual({ newMedal: false, newStars: [], rewards: [] });
+    expect(again.paid()).toEqual({ newMedal: false, newStars: [], rewards: [], restless: false, dry: true });
     expect(h.engine.state().gems).toBe(gems + 30);
 
     // stage 2 pays gems of its own: one sum
@@ -268,7 +273,7 @@ describe('a duel over a save', () => {
   });
 
   it('counts losses, goes on from the phase reached for the medal and its prize, and gives stars only to a whole duel', () => {
-    const h = setup(save([300]));
+    const h = setup(quiet(save([300])));
     playDuel(duel(h), null, 1 / 60);
     playDuel(duel(h), null, 1 / 60);
     expect(entry(h)).toMatchObject({ losses: [2, 0, 0], goOn: [0, 0, 0], attempts: 2, rank: 0 });
@@ -282,7 +287,7 @@ describe('a duel over a save', () => {
     expect(on.view().phase).toBe(1);
     playDuel(on, exact, 1 / 60);
     expect(on.view().done).toMatchObject({ won: true, counts: false });
-    expect(on.paid()).toEqual({ newMedal: true, newStars: [], rewards: rankPrize(1, 1).rewards });
+    expect(on.paid()).toEqual({ newMedal: true, newStars: [], rewards: rankPrize(1, 1).rewards, restless: false, dry: false });
     expect(entry(h)).toMatchObject({ rank: 1, stars: 0, losses: [0, 0, 0], goOn: [0, 0, 0], best: 0 });
     // the prize once, the stars still to be won
     const again = duel(h, 1, { stage: 1, slower: true });
@@ -334,5 +339,140 @@ describe('two copies of one save', () => {
     expect(sanitizeTitan(old).medals.slice(0, 3)).toEqual([3, 1, 0]);
     expect(new Set(sanitizeTitan(old).stars)).toEqual(new Set([0]));
     expect(sanitizeTitan({ stars: [9999, -1], losses: 'x' }).stars.slice(0, 2)).toEqual([511, 0]);
+  });
+});
+
+describe('the restless Titan', () => {
+  const day = (h: Harness) => h.engine.titan.view().restless!;
+  const coinsOf = (h: Harness): number => h.of('titan-result').at(-1)!.rewards.filter((r) => r.kind === 'coins').reduce((n, r) => n + r.amount, 0);
+  const all = (): Partial<SaveState> => save(Array(8).fill(300), Array(8).fill(1));
+
+  it('is another one every day, always one that is awake, and one alone stays', () => {
+    const h = setup(all());
+    const seen: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const { tier } = day(h);
+      expect(entry(h, tier).fights).not.toBeNull();
+      expect(tier).not.toBe(seen.at(-1));
+      expect(day(h).tier).toBe(tier);
+      seen.push(tier);
+      crack(h); // writes it down
+      h.clock += DAY;
+    }
+    expect(new Set(seen).size).toBe(8);
+    const one = setup(save([25]));
+    expect(day(one).tier).toBe(1);
+    one.clock += DAY;
+    expect(day(one).tier).toBe(1);
+    expect(setup(save([3])).engine.titan.view().restless).toBeNull();
+    one.clock = NaN;
+    expect(one.engine.titan.view().restless).toBeNull();
+  });
+
+  it('stays the same when another one wakes during the day', () => {
+    const h = setup(save([300, 24], [1], { selectedTier: 2 }));
+    crack(h);
+    expect(entry(h, 2).fights).toBe(1);
+    const { tier } = day(h);
+    for (let i = 0; i < 5; i++) crack(h);
+    h.reload();
+    expect(day(h).tier).toBe(tier);
+  });
+
+  it('pays three minutes once a day, and one minute for three other wins', () => {
+    const h = setup(save([300, 300], [3, 3]));
+    const { tier } = day(h);
+    const other = 3 - tier;
+    const [three, one] = [minuteCoins(3, 2).amount, minuteCoins(1, 2).amount];
+    expect(day(h)).toMatchObject({ done: false, coins: three });
+    beat(h, tier);
+    expect(coinsOf(h)).toBe(three);
+    expect(day(h).done).toBe(true);
+    h.reload();
+    for (let i = 0; i < REPLAYS_PAID; i++) {
+      beat(h, i % 2 ? tier : other);
+      expect(coinsOf(h)).toBe(one);
+    }
+    const last = h.engine.titan.beginDuel(other)!;
+    playDuel(last, exact, 1 / 60);
+    expect(last.paid()).toMatchObject({ dry: true, restless: false });
+    expect(coinsOf(h)).toBe(0);
+    h.clock += DAY;
+    expect(day(h)).toMatchObject({ tier: other, done: false });
+    beat(h, other);
+    expect(coinsOf(h)).toBe(three);
+  });
+
+  it('is paid beside the first win, never instead of it, and nothing for a loss', () => {
+    const h = setup(save([25]));
+    playDuel(h.engine.titan.beginDuel(1)!, null, 1 / 30);
+    expect(day(h).done).toBe(false);
+    beat(h);
+    expect(coinsOf(h)).toBe(minuteCoins(3, 1).amount + rankPrize(1, 1).rewards.find((r) => r.kind === 'coins')!.amount);
+  });
+
+  it('does not start again with a clock set back by a day', () => {
+    const h = setup(save([300, 300], [3, 3]));
+    beat(h, day(h).tier);
+    h.clock -= DAY;
+    expect(day(h).done).toBe(true);
+    h.clock -= 5 * DAY; // a wrong clock put right does not lock the days until then
+    expect(day(h).done).toBe(false);
+  });
+
+  it('joins with another copy: the later day, and what either was paid', () => {
+    const a = { ...defaultTitan(), restlessDay: '2026-03-02', restlessTier: 4, restlessPaid: 1, replays: 1 };
+    const b = { ...defaultTitan(), restlessDay: '2026-03-02', restlessTier: 4, replays: 3 };
+    for (const m of [mergeTitan(a, b), mergeTitan(b, a)]) expect(m).toMatchObject({ restlessTier: 4, restlessPaid: 1, replays: 3 });
+    const next = { ...defaultTitan(), restlessDay: '2026-03-03', restlessTier: 6 };
+    for (const m of [mergeTitan(a, next), mergeTitan(next, a)]) {
+      expect(m).toMatchObject({ restlessDay: '2026-03-03', restlessTier: 6, restlessPaid: 0, replays: 0 });
+    }
+    expect(sanitizeTitan({ restlessDay: 'soon', restlessTier: 3, restlessPaid: 1 })).toEqual(defaultTitan());
+    expect(sanitizeTitan({ restlessDay: '2026-13-41', starChest: 7, replays: -2 })).toMatchObject({ restlessDay: '', starChest: 1, replays: 0 });
+  });
+});
+
+describe('stars over all Titans', () => {
+  const FULL = 0b111_111_111;
+  const stars = (n: number): Partial<SaveState> => {
+    const s = quiet(save(Array(8).fill(300), Array(8).fill(3)), 8);
+    s.titan!.stars = Array.from({ length: 9 }, (_, i) => (i < n ? FULL : 0));
+    return s;
+  };
+  const chests = (h: Harness): number => h.engine.state().chestsReady;
+
+  it('pay one chest with the star that makes 24', () => {
+    const s = stars(2);
+    s.titan!.stars[2] = 0b000_111_000; // 21: a clean win at stage 3 brings the last three
+    const h = setup(s);
+    expect(h.engine.titan.view()).toMatchObject({ stars: 21, chestWaits: false });
+    expect(h.engine.titan.takeChest()).toBe(false);
+    const before = chests(h);
+    beat(h, 3);
+    expect(h.engine.titan.view()).toMatchObject({ stars: STAR_PRIZES[0], chestWaits: false });
+    expect(h.of('titan-result').at(-1)!.rewards).toContainEqual({ kind: 'chest', amount: 1 });
+    expect(chests(h)).toBe(before + 1);
+    beat(h, 4);
+    expect(chests(h)).toBe(before + 1);
+    expect(h.engine.titan.takeChest()).toBe(false);
+  });
+
+  it('that only two joined copies make 24 of leave the chest to be taken, once', () => {
+    const a = sanitizeTitan({ stars: [FULL, 0b111_111] });
+    const b = sanitizeTitan({ stars: [0, 0, FULL] });
+    const h = setup({ ...stars(0), titan: { ...mergeTitan(a, b), medals: Array(9).fill(3) as number[] } }, COMMON);
+    expect(h.engine.titan.view()).toMatchObject({ stars: 24, chestWaits: true });
+    const before = chests(h);
+    expect(h.engine.titan.takeChest()).toBe(true);
+    expect(h.engine.titan.takeChest()).toBe(false);
+    h.reload();
+    expect(h.engine.titan.view().chestWaits).toBe(false);
+    expect(chests(h)).toBe(before + 1);
+    expect(h.of('titan-stars')).toHaveLength(1);
+    // the copy that has not had it does not bring it back
+    const joined = mergeTitan(sanitizeTitan(h.stored().titan), a);
+    expect(joined.starChest).toBe(1);
+    expect(mergeTitan(a, sanitizeTitan(h.stored().titan)).starChest).toBe(1);
   });
 });
