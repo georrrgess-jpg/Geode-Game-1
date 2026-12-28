@@ -166,7 +166,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     icon: done ? () => rewardTile(g.def.rewards[0]!, engine.state().selectedTier).icon : GOAL_ICON[g.def.type],
     // the coin reward grows with Power, so its amount is part of what was drawn
     key: `g|${g.slot}|${g.def.title}|${g.progress}|${done}|${engine.state().selectedTier}|${g.def.rewards[0]?.amount}`,
-    label: done ? (g.def.big ? 'Big goal done!' : 'Goal done!') : g.def.big ? 'Big goal' : 'Your goal',
+    label: done ? (g.def.big ? 'Big goal done!' : 'Goal done!') : g.def.big ? 'Big goal' : g.done ? 'Goal done!' : 'Your goal',
     text: g.def.title,
     count: done ? '' : `${formatNum(Math.min(g.progress, g.def.target))}/${formatNum(g.def.target)}`,
     ratio: done ? null : Math.min(1, g.progress / Math.max(1, g.def.target)),
@@ -189,7 +189,8 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       return {
         kind: 'goal', slot: 0, icon: FIRST_ICON[g.id], key: `f|${g.id}|${coins}|${price}`, label: 'Your goal',
         text: rich ? g.title : `Earn coins for ${what}`, count: rich ? '' : `${formatNum(coins)}/${formatNum(price)}`,
-        ratio: coins / price, reward: '', act: '', target: FIRST_TARGET[g.id],
+        // a full bar would say it is done: the price is there, buying is not
+        ratio: rich ? null : coins / price, reward: '', act: '', target: FIRST_TARGET[g.id],
       };
     }
     if (g.id === 'level' && have < g.need) {
@@ -250,7 +251,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   // during a break it only stands full; it turns gold as the prize flies, when the eye is free
   const paidState = (n: PaidGoals): State => ({
     kind: 'goal', slot: 0, icon: () => n.icon, key: `${turnAt ? 'paid' : 'full'}|${n.title}|${n.rewards.map((r) => r.amount).join()}`,
-    label: turnAt ? 'Goal done!' : 'Your goal',
+    label: 'Goal done!',
     text: n.title, count: '', ratio: 1, reward: rewardHtml(n.rewards), act: '',
   });
 
@@ -321,7 +322,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     act.setAttribute('aria-label', `${st.act}: ${st.text}`);
     // something new to do: make it noticed
     const topic = st.entry?.id ?? st.kind;
-    if (shown && shown !== topic && (st.act || st.entry)) pop(node, 1.05, 420);
+    if (shown && shown !== topic && (st.act || st.entry)) pop(node, 1.02, 420);
     shown = topic;
   };
 
@@ -332,7 +333,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     node,
     update,
     bump() {
-      pop(main.firstElementChild!, 1.05, 300);
+      pop(main.firstElementChild!, 1.02, 300);
     },
     ask,
     paid(n) {

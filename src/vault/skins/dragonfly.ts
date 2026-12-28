@@ -20,6 +20,9 @@ export default {
       soft(c, -8, -84, 66, '#3cffb8', 0.2 + 0.06 * Math.sin(run * 1.6));
     }
     const slow = Math.sin(run * 1.5) ** 3; // a long pause at each end of the beat
+    // now and then a shiver runs through the wings, and light runs out along the glass with it
+    const since = run % 3.2;
+    const shiver = p.still || since > 0.8 ? 0 : 0.034 * Math.sin(run * 44) * Math.sin((since / 0.8) * Math.PI);
     const wings = (tall: number, lean: number): void => {
       for (const side of [1, -1]) {
         c.save();
@@ -41,19 +44,18 @@ export default {
           wings(0.98 - i * 0.2 + 0.05 * Math.sin(run * 70 + i * 2), -0.1 + i * 0.12);
         }
         c.globalAlpha = base;
-      } else wings(0.93 + 0.07 * slow, 0.055 * slow);
+      } else wings(0.93 + 0.07 * slow + shiver, 0.055 * slow + shiver);
       headPart(p, 3.4);
     });
     if (p.ghost) return;
     additive(c, () => {
-      // light slides along the glass
-      const g = (run * 0.42) % 1;
-      const a = Math.sin(g * Math.PI) * 0.5;
+      const g = p.still ? 0.5 : Math.min(1, since / 1.3);
+      const a = Math.sin(g * Math.PI) * (p.still ? 0.4 : 0.85);
       for (const side of [1, -1]) {
         soft(c, -24 - g * 20, HY - side * (14 + g * 58), 10, '#a8ffe4', a);
         soft(c, -4 + g * 32, HY - side * (14 + g * 46), 10, '#a8e4ff', a);
       }
-      soft(c, -14, -80, 15, '#ff6aa8', 0.22 + 0.16 * Math.sin(run * 2.6));
+      soft(c, -10, -80, 15, '#ff4a8c', 0.22 + 0.16 * Math.sin(run * 2.6));
     });
     if (!p.still) {
       const u = (run % 5) / 3.6;
@@ -65,7 +67,7 @@ export default {
       }
     }
     drift(p, 7, 0, -84, 110, 60, 26, 0.26, '#a8ffd8', 1.4, 68);
-    glints(p, [[-41, -150], [28, -140], [-14, -84], [-44, -92], [36, -80]], 6.5, '#b8ffe8');
+    glints(p, [[-45, -147], [22, -137], [-12, -84], [-37, -96], [-56, -84]], 6.5, '#b8ffe8');
   },
   impact(c, _seed, age, u) {
     slam(c, age, u, '#5cffbe', 106);

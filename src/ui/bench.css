@@ -16,9 +16,12 @@
 }
 /* the ribbon is slim, the place to tap is not */
 /* (the header's rail lies over the upper part of it, so it reaches further down) */
-#hud .banner::before { content: ''; position: absolute; inset: -6px -3px -22px; }
-#hud .stage-layer > .banner { transition: opacity 0.35s, translate 0.12s, scale 0.12s; }
-#hud .stage-layer > .banner.is-away { opacity: 0; pointer-events: none; transition-duration: 0.08s; }
+#hud .banner::before { content: ''; position: absolute; inset: -6px -3px -25px; }
+/* (it comes back when the line that sent it away has gone) */
+#hud .stage-layer > .banner { transition: opacity 0.35s 0.2s, translate 0.12s, scale 0.12s; }
+#hud .stage-layer > .banner.is-away { opacity: 0; pointer-events: none; transition-duration: 0.08s; transition-delay: 0s; }
+/* one line at a time in the band; a hint worn by the dish beside it needs the room as well */
+#shell:is([data-toast], :has(> .tut-nudge), :has(.tt-wake)) #hud .stage-layer > .banner { opacity: 0; transition-duration: 0.08s; transition-delay: 0s; }
 .banner-face, .banner-face::before, .banner-face::after { position: absolute; pointer-events: none; }
 /* ink, brass and cream, one inside the other; the lowest layer is the shadow it casts */
 .banner-face, .banner-face::before, .banner-face::after { clip-path: polygon(11px 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0 50%); }

@@ -7,7 +7,7 @@ import { sprite } from '../../render/sprites';
 import { el } from '../../ui/dom';
 import type { UiSound } from '../../shared/types';
 import { createFx } from '../fx';
-import { art, img } from '../uiArt';
+import { art, img, keyUrl } from '../uiArt';
 import { SKIN_RARITIES, type SkinRarity } from '../types';
 import { canvas, EMBER, GOLD, REST, restPicture, tintSeam } from './_shell';
 import type { ScenePlayer, SceneStage } from './types';
@@ -67,7 +67,7 @@ export function hangDoor(set: HTMLElement): { turn(deg: number): void; swing(deg
   leaf.append(img(art('roll_door') || art('dial'), 'vo-plate'), img(art('dial'), 'vo-dial'), wheel, lock, el('i', 'vo-shade'));
   const light = el('i', 'vo-light');
   gate.append(leaf);
-  const key = img(art('key'), 'vo-key');
+  const key = img(keyUrl(), 'vo-key');
   set.append(light, gate, key);
   const shade = leaf.lastElementChild as HTMLElement;
   return {

@@ -134,14 +134,21 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
     wake.querySelector('.tt-wake-face')!.innerHTML = titanFace(tier, t.rank > 0);
     wake.querySelector('b')!.textContent = t.def.name;
     wake.querySelector('small')!.textContent = `${RANK_NAMES[rank]} is awake`;
+    // in the band of news, like every other line: the rock, the dishes and the needle stay in sight
+    const band = ui.root.querySelector<HTMLElement>('.toasts');
+    if (band) {
+      const at = band.getBoundingClientRect();
+      const from = layer.getBoundingClientRect();
+      Object.assign(wake.style, { left: `${at.left - from.left}px`, top: `${at.top - from.top}px`, width: `${at.width}px`, height: `${at.height}px` });
+    }
     layer.append(wake);
     ui.sound.ui('bossEnter');
     const bar = ui.root.querySelector('.objective')?.getBoundingClientRect();
     const own = wake.getBoundingClientRect();
     const up = bar ? bar.top + bar.height / 2 - own.top - own.height / 2 : -160;
     const run = animate(wake, [
-      { transform: 'translateX(-110%)', opacity: 1 },
-      { transform: 'translateX(2%)', opacity: 1, offset: 0.09 },
+      { transform: 'scale(0.6)', opacity: 0 },
+      { transform: 'scale(1.04)', opacity: 1, offset: 0.09 },
       { transform: 'none', opacity: 1, offset: 0.12 },
       { transform: 'none', opacity: 1, offset: 0.86 },
       { transform: `translateY(${up}px) scale(0.5)`, opacity: 0 },
@@ -158,10 +165,15 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
   sync();
   engine.on((e) => {
     if (e.type === 'titan-result' || e.type === 'reset' || e.type === 'unlock-tier' || e.type === 'chapter-prize' || e.type === 'select-tier') sync();
-    if (e.type === 'titan-woke' && met(engine)) {
+    // (one of another place is told by the goal bar alone)
+    if (e.type === 'titan-woke' && met(engine) && e.tier === engine.state().selectedTier) {
       // one of the stage's lines: it waits until the crystal has had its moment and the bench is still
       unsay?.();
-      unsay = voice.say({ kind: 'news', seconds: 2.6, show: () => announce(e.tier, e.rank), hide: () => wake.remove() });
+      let told = false; // cut off by a blow it does not start again: the goal bar has it
+      unsay = voice.say({ kind: 'news', seconds: 2.6, show: () => {
+        if (!told) announce(e.tier, e.rank);
+        told = true;
+      }, hide: () => wake.remove() });
     }
     if (e.type === 'reset') {
       tried.clear();

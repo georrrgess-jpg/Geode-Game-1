@@ -13,7 +13,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402  (must come before bmesh)
-from mathutils import Euler, Vector, noise  # noqa: E402
+import bmesh  # noqa: E402
+from mathutils import Euler, Matrix, Vector, noise  # noqa: E402
 from PIL import Image  # noqa: E402
 
 import rig  # noqa: E402
@@ -202,159 +203,296 @@ TILT_T = (9, 0, 17)
 TITAN_COLORS = ['#1EE8A0', '#2E74FF', '#FF9A1E', '#B040FF', '#5CE4FF', '#FF3418', '#FF4CB0', '#A4FF2E']
 
 
-def cracked(tones_, scale=2.1, heat=5.0, lo=0.4, hi=0.56, width=0.045, rough=0.62):
-    """Stone whose cracks glow: thin seams of light along a warped cell pattern, only here and there."""
-    m = mat('#8884A0', rough=rough, coat=0.16)
-    nodes, links, p = L._nodes(m)
+def _titan():
+    """Near-black basalt, chipped and dry, with a thin warm edge; old gold with dirt in its grooves; the molten gold inside."""
+    stone = _basalt('#120D0A', '#1E1713', '#3A2D25')
+    pale = _basalt('#2A1F18', '#4A392D', '#77604E')
+    goldm = L.worked('#A8620C', '#F6B02C', '#FFD468', edge='#FFF4C4', metal=1.0, rough=0.2, coat=0.45, strength=0.06, wear=0.8, dirt=0.8, reach=2.6)
+    groove = L.worked('#6A3206', '#A8600E', '#C87E1C', metal=1.0, rough=0.34, coat=0.2, strength=0.1, wear=0, dirt=0.6)
+    melt = L.ember_glow('#FF7E10', '#B83000', 0.85)
+    return stone, pale, goldm, groove, melt
 
-    def math_(op, a, b, clamp=True):
-        k = nodes.new('ShaderNodeMath')
-        k.operation, k.use_clamp = op, clamp
-        for sock, v in zip(k.inputs, (a, b)):
-            if isinstance(v, (int, float)):
-                sock.default_value = v
-            else:
-                links.new(v, sock)
-        return k.outputs[0]
 
-    def noise_(s, detail=4.0):
-        t = nodes.new('ShaderNodeTexNoise')
-        t.inputs['Scale'].default_value, t.inputs['Detail'].default_value = s, detail
-        links.new(at, t.inputs['Vector'])
-        return t
-
-    at = nodes.new('ShaderNodeTexCoord').outputs['Object']
-    body = noise_(2.6, 8.0)
-    ramp_ = nodes.new('ShaderNodeValToRGB')
-    el = ramp_.color_ramp.elements
-    el[0].position, el[0].color = tones_[0][0], lin(tones_[0][1])
-    el[1].position, el[1].color = tones_[-1][0], lin(tones_[-1][1])
-    for pos, col in tones_[1:-1]:
-        el.new(pos).color = lin(col)
-    links.new(body.outputs['Fac'], ramp_.inputs['Fac'])
-    # warp the cells so no crack runs straight
-    warp = nodes.new('ShaderNodeVectorMath')
-    warp.operation = 'MULTIPLY_ADD'
-    links.new(noise_(3.4).outputs['Color'], warp.inputs[0])
-    warp.inputs[1].default_value = (0.26,) * 3
-    links.new(at, warp.inputs[2])
-    cells = nodes.new('ShaderNodeTexVoronoi')
-    cells.feature = 'DISTANCE_TO_EDGE'
-    cells.inputs['Scale'].default_value = scale
-    links.new(warp.outputs[0], cells.inputs['Vector'])
-    dist = cells.outputs['Distance']
-    seam = math_('SUBTRACT', 1.0, math_('DIVIDE', dist, width))
-    where = math_('DIVIDE', math_('SUBTRACT', noise_(1.1, 1.0).outputs['Fac'], lo), hi - lo)
-    light = math_('MULTIPLY', seam, where)
-    blend = nodes.new('ShaderNodeMix')
-    blend.data_type = 'RGBA'
-    links.new(light, blend.inputs['Factor'])
-    links.new(ramp_.outputs['Color'], blend.inputs['A'])
-    blend.inputs['B'].default_value = lin('#FFB41E')
-    links.new(blend.outputs['Result'], p.inputs['Base Color'])
-    p.inputs['Emission Color'].default_value = lin('#FFA414')
-    links.new(math_('MULTIPLY', light, heat, clamp=False), p.inputs['Emission Strength'])
-    # grooves along the seams, grit everywhere else
-    groove = math_('DIVIDE', dist, width * 1.9)
-    b = nodes.new('ShaderNodeBump')
-    b.inputs['Strength'].default_value, b.inputs['Distance'].default_value = 0.8, 0.07
-    links.new(math_('ADD', groove, math_('MULTIPLY', body.outputs['Fac'], 0.55), clamp=False), b.inputs['Height'])
-    links.new(b.outputs['Normal'], p.inputs['Normal'])
+def _basalt(dark, main, light):
+    m = L.worked(dark, main, light, edge='#D9A878', rough=0.5, coat=0.0, relief='hammered', strength=1.0, scale=1.3, wear=0.55, dirt=0.75, reach=4.0)
+    next(n for n in m.node_tree.nodes if n.type == 'BUMP').inputs['Distance'].default_value = 0.3  # chips, not dents
+    # black stone that mirrors the bright sky turns to grey milk
+    m.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0.16
     return m
 
 
-def _titan():
-    stone = cracked([(0.3, '#5E5890'), (0.47, '#9A92C4'), (0.62, '#CEC8E6'), (0.75, '#F2ECFA')], lo=0.46, hi=0.6)
-    dark = cracked([(0.3, '#332E5C'), (0.5, '#5C5488'), (0.7, '#8E86B4')], scale=2.6)
-    pale = cracked([(0.3, '#7A74A8'), (0.46, '#B4ACD8'), (0.6, '#E2DCF4'), (0.75, '#FFFFFF')], scale=1.5, lo=0.5, hi=0.62)
-    goldm = gold(0.17, '#FFC02A')
-    return stone, dark, pale, goldm
+def lit(o, material, edge=None):
+    """Bright warm bevels: the thin worn edges are what makes black stone readable when it is small."""
+    name = 'hewn edge ' + material.name
+    edge = edge or bpy.data.materials.get(name) or L.worked('#4A3222', '#77543A', '#A87C58', edge='#FFDCA8', rough=0.42, coat=0.0, strength=0.3, wear=0.9, dirt=0.75, reach=3.0, name=name)
+    o.data.materials.append(edge)
+    for m in o.modifiers:
+        if m.type == 'BEVEL':
+            m.material = 1
+    return o
 
 
-def hewn(path, half, thick, material, normal=(0, 0, 1), power=0.6, seed=0):
-    """A finger of rock: square in section, never quite even."""
-    def bumps(u, a, s=seed):
-        k = 1 + 0.07 * noise.noise(Vector((u * 5 + s * 3.7, math.cos(a) * 1.4, math.sin(a) * 1.4))) + 0.03 * noise.noise(
-            Vector((u * 14 + s, math.cos(a) * 4, math.sin(a) * 4)))
-        return k, k
+def block(sx, sy, sz, material, at=(0, 0, 0), rot=(0, 0, 0), seed=0, bevel=1.7, off=0.05):
+    """A hewn block: a box whose corners are each a little out of true, with one crisp bevel."""
+    R = seeded(seed + 40)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * sx + R.uniform(-off, off) * sx, v.co.y * sy + R.uniform(-off, off) * sy, v.co.z * sz + R.uniform(-off, off) * sz)) * U
+    o = L.mesh_obj('block', bm, material, False, bevel, 1)
+    o.location, o.rotation_euler = V(*at), tuple(math.radians(a) for a in rot)
+    return lit(o, material) if material.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value < 0.5 else o
 
-    return loft(path, half, thick, material, n=70, sides=48, power=power, normal=normal, cross=bumps)
+
+FINGER = [(-20, -21), (-35.4, -25.4), (-45, -25), (-55, -17.5), (-59, -6), (-58.4, 9), (-51, 16.5), (-20, 17)]
+KNUCKLE = [(-47.5, -24.6), (-55.6, -18.4), (-59.9, -6.4), (-59.2, 9.4), (-51, 17.3), (-47.5, 17.3)]
 
 
-KNUCKLES = [(-59.6, -12.4, zz) for zz in (20.2, 6.8, -6.6, -19.2)]
-CUFF_X, CUFF_R = 20.5, 24.4
-CUFF = [(CUFF_X, -CUFF_R * math.cos(math.radians(a)), CUFF_R * math.sin(math.radians(a))) for a in (48, 8, -32)]
-THUMB = (-23.5, -35.4, 9.6)
+def finger(h, back, w, material, seed=0, plan=FINGER):
+    """One shut finger, cut like a column: flat to the rock, a broad chamfer for its jewel, a flat back to the camera."""
+    R = seeded(seed + 60)
+    bm = bmesh.new()
+    rows = []
+    for k in (-0.5, 0.5):
+        rows.append([bm.verts.new(Vector((x + back + R.uniform(-0.7, 0.7), y + R.uniform(-0.6, 0.6), h + k * (w + R.uniform(-0.9, 0.5)))) * U) for x, y in plan])
+    n = len(plan)
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[1][::-1])
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((rows[0][j], rows[0][i], rows[1][i], rows[1][j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = L.mesh_obj('finger', bm, material, False, 1.6, 1)
+    return lit(o, material, None if plan is FINGER else mat('#FFCE4A', metal=0.9, rough=0.2, coat=0.4, emit='#FFB020', strength=0.16))
+
+
+def limb(a, b, w, d, material, seed=0, bevel=1.9, taper=0.9, facing=(0, -1, 0)):
+    """A hewn block from a to b, w wide and d deep, its broad side towards `facing`."""
+    a, b = Vector(a), Vector(b)
+    t = (b - a).normalized()
+    f = (Vector(facing) - t * Vector(facing).dot(t)).normalized()
+    o = block(w, d, (b - a).length, material, seed=seed, bevel=bevel, off=0.035)
+    for v in o.data.vertices:
+        if v.co.z > 0:
+            v.co.x, v.co.y = v.co.x * taper, v.co.y * taper
+    o.rotation_euler = Matrix((f.cross(t), -f, t)).transposed().to_euler()
+    o.location = (a + b) / 2 * U
+    return o
+
+
+def cracks(runs):
+    """Cracks cut into the stone, each (points, half width, seed[, wander]), with molten gold lying at the bottom.
+
+    The points are (x, height) as the camera sees them. Every ray is cast before the first cut, or a branch
+    that starts on a crack would lie at the bottom of it.
+    """
+    sc = bpy.context.scene
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    cuts = []
+    for points, r, seed, *more in runs:
+        R = seeded(seed + 9)
+        wander = more[0] if more else 0.9
+        path = []
+        for (x0, h0), (x1, h1) in zip(points, points[1:]):
+            n = max(2, round(math.hypot(x1 - x0, h1 - h0) / 3.0))
+            for i in range(n):
+                k = i / n
+                j = (lambda: wander * R.uniform(-1, 1)) if path else (lambda: 0)
+                path.append((x0 + (x1 - x0) * k + j(), h0 + (h1 - h0) * k + j()))
+        path.append(points[-1])
+        n = len(path)
+        # broad where it starts, a hair where it ends, and uneven between
+        wide = [r * max(0.16, (1.15 - i / (n - 1)) * R.uniform(0.7, 1.3)) for i in range(n)]
+        run, last = [], None
+        for (x, h), w in zip(path, wide):
+            ok, hit, _, _, o, _ = sc.ray_cast(dg, V(x, -90, h), Vector((0, 1, 0)))
+            y = hit.y / U if ok else None
+            if run and (not ok or o.original != last or abs(y - run[-1][1]) > 4):
+                cuts.append((last, run))
+                run = []
+            if ok:
+                run.append((x, y, h, w))
+                last = o.original
+        cuts.append((last, run))
+    wall = mat('#1C0803', rough=0.8, emit='#E03C00', strength=0.34)
+    gold_ = bpy.data.materials.new('ember crack')
+    gold_.use_nodes = True
+    n_, l_, p_ = gold_.node_tree.nodes, gold_.node_tree.links, gold_.node_tree.nodes['Principled BSDF']
+    at_ = n_.new('ShaderNodeAttribute')
+    at_.attribute_name = 'col'
+    l_.new(at_.outputs['Color'], p_.inputs['Emission Color'])
+    p_.inputs['Emission Strength'].default_value = 1.0
+    p_.inputs['Base Color'].default_value = (0.05, 0.01, 0, 1)
+    for target, run in cuts:
+        if len(run) < 2:
+            continue
+        side = []
+        for i in range(len(run)):
+            a, b = run[max(0, i - 1)], run[min(len(run) - 1, i + 1)]
+            d = math.hypot(b[0] - a[0], b[2] - a[2]) or 1
+            side.append((-(b[2] - a[2]) / d, (b[0] - a[0]) / d))
+        # the cutter: a wedge, open to the front
+        bm = bmesh.new()
+        rows = []
+        for (x, y, h, w), (sx, sz) in zip(run, side):
+            rows.append([bm.verts.new(V(x + sx * w * k, y + dy, h + sz * w * k)) for k, dy in ((-1.6, -1.6), (1.6, -1.6), (0.8, 2.4), (-0.8, 2.4))])
+        for a, b in zip(rows, rows[1:]):
+            for i in range(4):
+                bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
+        bm.faces.new(rows[0])
+        bm.faces.new(rows[-1][::-1])
+        cutter = L.mesh_obj('cutter', bm, wall, False)
+        cut = target.modifiers.new('crack', 'BOOLEAN')
+        cut.operation, cut.solver, cut.use_self, cut.material_mode, cut.object = 'DIFFERENCE', 'EXACT', True, 'TRANSFER', cutter
+        bpy.context.view_layer.update()
+        done = bpy.data.meshes.new_from_object(target.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        target.modifiers.clear()
+        target.data = done
+        bpy.data.objects.remove(cutter)
+        # the gold: pale in the middle, deep orange where it meets the wall
+        bm = bmesh.new()
+        cols, rows = [], []
+        for (x, y, h, w), (sx, sz) in zip(run, side):
+            rows.append([bm.verts.new(V(x + sx * w * k, y + dy, h + sz * w * k)) for k, dy in ((-1.15, 1.1), (-0.26, 0.7), (0.26, 0.7), (1.15, 1.1))])
+            hot = min(1, 0.2 + w / 1.1)
+            core = tuple(p + (q - p) * hot for p, q in zip(lin('#FF7A08'), lin('#FFCB4A')))
+            cols += [lin('#C83000'), core, core, lin('#C83000')]
+        for a, b in zip(rows, rows[1:]):
+            for i in range(3):
+                bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+        paint(L.mesh_obj('ember', bm, gold_, True).data, cols)
+
+
+# height, how far the finger is drawn back, how thick it is
+FINGERS = ((21.4, 1.8, 11.6), (7.2, -1.4, 11.6), (-6.9, -0.2, 11.4), (-20.6, 4.4, 10.8))
+KNUCKLES = [(-50.6 + b, -24.8, h) for h, b, _ in FINGERS]
+KNUCKLE_TURN = -30
+CUFF_X, CUFF_R = 22.5, 23.4
+CUFF_AT = (50, 6, -38)
+CUFF = [(CUFF_X, -(CUFF_R + 1.6) * math.cos(math.radians(a)), (CUFF_R + 1.6) * math.sin(math.radians(a))) for a in CUFF_AT]
+THUMB = (0.4, -32.2, 16.6)
 
 
 def titanfist_head():
-    stone, dark, pale, goldm = _titan()
-    jewels = [gem(c, 0.42) for c in TITAN_COLORS]
+    """A Titan's fist, shut: four squared fingers with a jewel on each knuckle, the thumb across them, a gold cuff."""
+    stone, pale, goldm, groove, melt = _titan()
+    # flat faces of polished gold mirror one dull patch of sky: these are satin and a little lit from within
+    shoe = L.worked('#B8680A', '#F6A00E', '#FFC23A', metal=0.94, rough=0.36, coat=0.0, relief='hammered', strength=0.35, scale=0.8, wear=0.6, dirt=0.8, reach=6.0)
+    glow_ = shoe.node_tree.nodes['Principled BSDF'].inputs
+    glow_['Emission Color'].default_value, glow_['Emission Strength'].default_value = lin('#F09A10'), 0.2
+    jewels = [gem(c, 0.5) for c in TITAN_COLORS]
     with head(rot=TILT_T):
-        # the hand
-        rock(25, 20, 27.5, dark, at=(-9, 1, 0), amp=0.07, freq=1.4, seed=3, detail=5)
-        box(36, 33, 48, dark, at=(-8, 2, 0), bevel=9)
-        box(34, 26, 49, dark, at=(-37, 0, 0.5), bevel=6)  # no daylight inside the fist
-        for i, (zz, h) in enumerate(((20.2, 7.0), (6.8, 7.1), (-6.6, 6.9), (-19.4, 6.4))):
-            hewn([(-22, 14, zz), (-43, 14.5, zz), (-54, 1, zz), (-46.5, -15, zz * 0.99), (-22, -18.5, zz * 0.97)],
-                 [7.4, 7.8, 8.2, 7.8, 6.6], [h, h * 1.02, h * 1.04, h, h * 0.9], stone, seed=i)
-        hewn([(6, -13, 17), (-6, -22, 19.5), (-21, -27.5, 13), (-32, -29, 2.5), (-36, -28, -6)], [7.6, 8.0, 7.8, 7.6, 6.2],
-             [7.0, 7.4, 7.4, 7.0, 5.8], pale, normal=(0, -1, 0), seed=9)
-        # the wrist: a gold band, and rock that was once part of something larger
-        bar(15, 20.5, 14, dark, sides=64)
-        bar(CUFF_X, 22.6, 11.5, goldm, sides=96, bevel=2.6)
-        for x in (CUFF_X - 5.4, CUFF_X + 5.4):
-            torus(22.6, 1.9, goldm, at=(x, 0, 0), rot=(0, 90, 0))
-        rock(17, 19, 20, dark, at=(33, 0, 0), amp=0.2, freq=2.0, seed=6, detail=5)
-        amber = fresnel('#C85A00', '#FFF0A0', emit=0.9, mid='#FFA81E')
-        for ln, r, at_, rot_ in ((17, 4.0, (39, -6, 5), (0, 72, 8)), (13, 3.2, (38, -9, -6), (0, 104, -6)), (14, 3.4, (36, -2, 13), (0, 44, 0)),
-                                 (10, 2.6, (37, -11, 1), (24, 84, 0)), (11, 2.8, (36, -4, -14), (0, 132, 0))):
+        # the gold that runs through the whole hand shows wherever two stones meet
+        box(30, 24, 47, melt, at=(-34, -5, 0.2), bevel=4)
+        block(40, 32, 51, stone, at=(-8, 3, 0.4), seed=1, bevel=1.8, off=0.03)
+        for i, (h, back, w) in enumerate(FINGERS):
+            finger(h, back, w, stone, seed=i)
+            finger(h, back, w + 0.7, shoe, seed=i, plan=KNUCKLE)  # shod with gold where the blow lands
+        # heel of the hand
+        block(25, 17, 29, stone, at=(-5.5, -15.5, -11.5), rot=(0, 5, 0), seed=31, bevel=1.6)
+        # the thumb: a root, a bent joint, a tip shod with gold, thick enough to throw a shadow on the fingers
+        limb((13, -21.5, 15.6), (-9.5, -23.4, 17.2), 21, 18, pale, seed=33, bevel=2.4, taper=0.92)
+        limb((-6.5, -28, 20.6), (-18.4, -29.4, 12.4), 18.5, 18.5, pale, seed=37, bevel=3.4, taper=0.94, facing=(-0.05, -1, 0.1))
+        limb((-16.6, -28.4, 12.4), (-28.6, -29.4, -5), 15.6, 15, pale, seed=34, bevel=2.4, taper=0.94, facing=(-0.1, -1, 0.1))
+        limb((-26, -29.4, -1.4), (-31.8, -29.8, -10.4), 16.4, 16.6, shoe, seed=36, bevel=2.6, taper=0.74, facing=(-0.1, -1, 0.1))
+        cracks([([(-40, 26), (-37.4, 21), (-30, 21.5), (-24, 16)], 0.95, 1),
+                ([(-39, -15), (-35, -20), (-28, -19), (-22, -25.6)], 0.85, 4),
+                ([(-14, -1), (-9, -8), (-7, -14), (-11, -21), (-6, -28)], 1.25, 7), ([(-9, -8), (-3, -3), (2, -5), (7, -1)], 1.0, 8),
+                ([(-7, -14), (1, -13), (7, -20)], 1.0, 9), ([(-11, -21), (-17, -19)], 0.7, 13)])
+        # the cuff: two heavy rims, a sunk band with a key pattern, three stones
+        bar(CUFF_X, CUFF_R - 2.2, 21, groove, sides=96, bevel=1)
+        for sx in (-1, 1):
+            bar(CUFF_X + sx * 9.6, CUFF_R + 1.4, 4.4, goldm, sides=96, bevel=1.6)
+            torus(CUFF_R - 0.6, 1.3, goldm, at=(CUFF_X + sx * 6.6, 0, 0), rot=(0, 90, 0))
+        for phi in (-80, -60, -16, 28, 72, 90):
+            key = [(-4.4, -3.6), (-4.4, 2.8), (4.2, 2.8), (4.2, -1.6), (-0.8, -1.6), (-0.8, 0.6)]
+            tube([L.around(CUFF_R - 1.6, CUFF_X + kx, phi + kz * 1.75) for kx, kz in key], 0.95, goldm, smooth=False)
+        # where the arm broke off: columns of basalt with the gold still hot between them
+        bar(33.4, 19.6, 4, melt, sides=48)
+        R = seeded(4)
+        for q in range(-3, 4):
+            for s in range(-3, 4):
+                cy_, cz_ = 8.7 * (q + s / 2), 7.55 * s
+                d = math.hypot(cy_, cz_)
+                if d < 20:
+                    ln = 22 - 0.5 * d + R.uniform(-4, 4)
+                    cyl(4.55, ln, pale if (q + 2 * s) % 3 == 0 else stone, at=(31.5 + ln / 2, cy_, cz_), rot=(0, 90, 0), sides=6, bevel=0.8, smooth=False)
+        amber = fresnel('#C85A00', '#FFE88C', emit=0.8, mid='#FFA01A')
+        for ln, r, at_, rot_ in ((17, 3.6, (36, -17, 8), (0, 78, 12)), (14, 3.2, (36, -19, -5), (0, 100, 14)), (13, 3.0, (36, -8, 17), (0, 62, 0)), (11, 2.6, (36, -10, -16), (0, 116, 0))):
             L.crystal(ln, r, amber, at=at_, rot=rot_)
         # eight stones, one won from each Titan
         for i, q in enumerate(KNUCKLES):
-            L.set_gem(4.4, 4.4, jewels[i], goldm, at=q, rot=(0, 0, -44), claws=4)
-        for i, (q, a) in enumerate(zip(CUFF, (48, 8, -32))):
-            L.set_gem(4.4, 4.4, jewels[4 + i], goldm, at=q, rot=(-a, 0, 0), claws=4)
-        L.set_gem(5.4, 5.4, jewels[7], goldm, at=THUMB, rot=(-22, 0, -14), claws=6)
+            w = FINGERS[i][2]
+            plate([(w * 0.5 * a, w * 0.5 * b) for a, b in ((-0.62, -1), (0.62, -1), (1, -0.62), (1, 0.62), (0.62, 1), (-0.62, 1), (-1, 0.62), (-1, -0.62))], 6.4, goldm,
+                  at=(q[0] + 1.6, q[1] + 2.8, q[2]), rot=(0, 0, KNUCKLE_TURN), bevel=1.2)
+            L.set_gem(4.5, 4.5, jewels[i], goldm, at=q, rot=(0, 0, KNUCKLE_TURN), claws=4, sides=8)
+        for i, (q, a) in enumerate(zip(CUFF, CUFF_AT)):
+            L.set_gem(5.0, 5.0, jewels[4 + i], goldm, at=q, rot=(-a, 0, 0), claws=4, sides=8)
+        L.set_gem(5.6, 5.6, jewels[7], goldm, at=THUMB, rot=(-6, 0, -12), claws=6, sides=8)
 
 
-RUNES = [
-    [[(-3, 3.4), (0, 0.2), (3, 3.4)], [(0, 0.2), (0, -3.6)]],
-    [[(-2.6, -3.4), (-2.6, 3.4), (2.6, 0), (-2.6, 0)]],
-    [[(0, 3.8), (3, 0), (0, -3.8), (-3, 0), (0, 3.8)]],
-    [[(-2.8, 3.2), (2.8, 3.2), (-2.8, -3.2), (2.8, -3.2)]],
-    [[(-2.6, 3.4), (-2.6, -3.4)], [(-2.6, 0.4), (2.6, 3.4)], [(-2.6, 0.4), (2.6, -3.4)]],
-]
+def titanfist_vein():
+    """Only the molten gold of the head, cut out by everything that stands before it: the game lets it breathe."""
+    titanfist_head()
+    hole = bpy.data.materials.new('hole')
+    hole.use_nodes = True
+    nodes = hole.node_tree.nodes
+    out = next(n for n in nodes if n.type == 'OUTPUT_MATERIAL')
+    hole.node_tree.links.new(nodes.new('ShaderNodeHoldout').outputs[0], out.inputs['Surface'])
+    for o in bpy.context.scene.objects:
+        for i, m in enumerate(getattr(o.data, 'materials', None) or []):
+            if m and not m.name.startswith('ember'):
+                o.data.materials[i] = hole
+
+
+def embered(head_, vein):
+    """The finished head and vein, from their raw renders: heat round the cracks, on the head for good and in the vein to breathe.
+
+    Black stone takes too little light from the gold to show it when it is small. Gold and gems, bright already, keep their colour.
+    """
+    from PIL import ImageChops, ImageFilter
+    k = head_.width / SPAN
+    body, line = head_.getchannel('A'), vein.getchannel('A')
+    near, far = (line.filter(ImageFilter.GaussianBlur(r * k)) for r in (0.9, 2.6))
+    heat = ImageChops.multiply(ImageChops.lighter(near.point(lambda v: v * 0.62), far.point(lambda v: min(255, v * 1.1) * 0.55)), body)
+    r, g, b, _ = head_.split()
+    dark = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: max(0, 255 - v * 1.5))
+    lit_ = ImageChops.multiply(heat, dark)
+    warm = [ImageChops.screen(c, lit_.point(lambda v, q=q: v * q)) for c, q in ((r, 0.85), (g, 0.27), (b, 0.03))]
+    glow_ = Image.new('RGBA', vein.size, (255, 96, 8, 0))
+    glow_.putalpha(heat)
+    glow_.alpha_composite(vein)
+    return Image.merge('RGBA', (*warm, body)), glow_
 
 
 def titanfist_haft():
-    """A cairn of rune stones, each a little out of true, light in the joints."""
-    stone, dark, pale, goldm = _titan()
-    ember = glow('#FFB01E', 2.6)
-    cyl(7.0, 70, ember, at=(0, 0, z(-18)))
-    R = seeded(5)
-    y, h = -50.0, 12.2
-    for i, strokes in enumerate(RUNES):
-        w = 19.6 + R.uniform(-1.2, 1.2)
-        yaw = (-9, 7, -5, 9, -7)[i]
-        cz = z(y + h / 2)
-        box(w, 17.5, h - 1.6, stone if i % 2 else dark, at=(0, 0, cz), rot=(0, R.uniform(-1.6, 1.6), yaw), bevel=2.9)
-        for s in strokes:
-            for a, b in zip(s, s[1:]):
-                turn = math.radians(yaw)
-                pts = [(px * math.cos(turn) + 9.0 * math.sin(turn), -9.0 * math.cos(turn) + px * math.sin(turn), cz + pz) for px, pz in (a, b)]
-                tube(pts, 0.95, ember)
-        y += h
-    # the foot
-    lathe([(9, z(11)), (12.4, z(11.6)), (13, z(14)), (12, z(18)), (8, z(22.4)), (1, z(23.4))], goldm)
-    torus(12.6, 1.6, goldm, at=(0, 0, z(13.2)))
-    L.set_gem(3.6, 3.6, gem('#FFB01E', 0.5), goldm, at=(0, -12.4, z(16.4)), rot=(14, 0, 0))
-    torus(11.0, 2.2, goldm, at=(0, 0, z(-50)))
+    """A column of basalt in gold, a leather grip, a heavy foot with an amber."""
+    stone, pale, goldm, groove, melt = _titan()
+    hide = L.worked('#5A1A0C', '#96381A', '#BC5A2C', edge='#E8A060', rough=0.55, coat=0.15, relief='pebble', strength=0.25, wear=0.7, dirt=0.7)
+    # the collar under the fist
+    lathe([(8, z(-58)), (13.4, z(-57)), (14, z(-54.6)), (12.6, z(-52.6)), (11.6, z(-50)), (12.6, z(-48.4)), (12.6, z(-46.4)), (9, z(-45.4))], goldm, sides=72)
+    cyl(10.6, 14, stone, at=(0, 0, z(-39.5)), rot=(0, 0, 14), sides=6, bevel=1.3, smooth=False)
+    cracks([([(-7, z(-46)), (-3, z(-41)), (-6, z(-33))], 1.0, 21, 0.6), ([(-3, z(-41)), (3, z(-37)), (8, z(-43))], 0.9, 22, 0.6)])
+    for y in (-31.5, 3.5):
+        lathe([(8, z(y + 3)), (10.6, z(y + 2.4)), (11.4, z(y)), (10.6, z(y - 2.4)), (8, z(y - 3))], goldm, sides=64)
+    L.binding(z(1.5), z(-29.5), 8.4, 9.0, 5.2, hide)
+    for sign in (1, -1):
+        pts = []
+        for i in range(56):
+            a = sign * i * 0.4 + (0 if sign > 0 else PI)
+            pts.append((9.9 * math.cos(a), 9.9 * math.sin(a), z(0.4 - i * 28.8 / 55)))
+        tube(pts, 0.8, goldm)
+    cyl(9.6, 6, stone, at=(0, 0, z(9)), rot=(0, 0, 14), sides=6, bevel=1.0, smooth=False)
+    lathe([(8, z(10.6)), (12.6, z(11.4)), (14, z(14)), (13.2, z(18)), (8.6, z(22.6)), (3, z(24)), (0.6, z(24.2))], goldm, sides=72)
+    torus(13.7, 1.1, goldm, at=(0, 0, z(12.6)))
+    L.set_gem(4.8, 4.8, gem('#FF9A1E', 0.55), goldm, at=(0, -13.2, z(17)), rot=(14, 0, 0), sides=8)
 
 
 def titanfist_chip():
-    stone = _titan()[0]
-    rock(9, 7, 7.6, stone, amp=0.42, freq=1.5, seed=11, detail=2, smooth=False)
+    stone, pale, goldm, groove, melt = _titan()
+    rock(9, 7, 7.6, pale, amp=0.42, freq=1.5, seed=11, detail=1, smooth=False)
+    cracks([([(-7, 2), (-2, -1), (1, 2.5), (6, 0)], 1.1, 3)])
 
 
 # ====================================================================== assembly
@@ -362,7 +500,9 @@ def titanfist_chip():
 CHIPS = [P('chip', at=(-46, -123), k=0.62, rot=20), P('chip', at=(-6, -128), k=0.8, rot=115), P('chip', at=(40, -120), k=0.52, rot=200)]
 SKINS = {
     'rocketfist': dict(parts=['haft', 'head', 'fist'], bloom=0.18),
-    'titanfist': dict(parts=['haft', 'head', 'chip'], bloom=0.24, still=[*CHIPS, P('haft'), P('head')]),
+    # 'vein' is light laid over the head: no keyline, and it is not in the still
+    # head and vein pass through embered() before skins_lib.export()
+    'titanfist': dict(parts=['haft', 'head', 'vein', 'chip'], bloom=0.24, still=[*CHIPS, P('haft'), P('head')]),
 }
 SPRITES = {'chip'}
 # the part that lands the blow, where it is not the head itself, and how far it shoots out (skinArt.ts, PUNCH)
