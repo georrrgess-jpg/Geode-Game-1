@@ -14,7 +14,7 @@ export default {
   motes: 'star',
   half: 82,
   constellation: STARS,
-  trail: TRAIL(['#0b2a5c', '#1c78d8', '#6cd4ff', '#f2fcff'], 'drop', 30, 1.4, 0.36, 0.34),
+  trail: TRAIL(['#3c0f4a', '#d8408e', '#4ce0cc', '#fff2f6'], 'drop', 30, 1.4, 0.36, 0.34),
   draw(p) {
     const c = p.ctx;
     const run = p.still ? 0 : p.t;
@@ -26,16 +26,16 @@ export default {
     const near = 1 - p.spread;
     tuck(p, 13);
     if (!p.ghost) {
-      soft(c, 4, HY, 88, '#081c44', 0.6);
+      soft(c, 4, HY, 88, '#2a0a34', 0.6);
       additive(c, () => {
-        soft(c, 0, HY, 78, '#2c8ce8', 0.32 + 0.05 * wave + 0.16 * leap);
-        // the current it swims in: three bands of blue light, slow, behind it
+        soft(c, 0, HY, 78, '#d8408e', 0.32 + 0.05 * wave + 0.16 * leap);
+        // the current it swims in: bands of rose and teal light, slow, behind it
         for (let i = 0; i < 3; i++) {
           c.save();
           c.translate(10 + 18 * Math.sin(run * 0.3 + i * 2), HY - 22 + i * 24 + 4 * Math.sin(run * 0.5 + i));
           c.rotate(-0.12 + 0.05 * Math.sin(run * 0.4 + i));
           c.scale(1, 0.13);
-          soft(c, 0, 0, 74, i % 2 ? '#7fe6ff' : '#2f86f0', 0.42);
+          soft(c, 0, 0, 74, i % 2 ? '#3ce0cc' : '#e8509c', 0.42);
           c.restore();
         }
       });
@@ -55,7 +55,7 @@ export default {
         for (let i = 0; i < 7; i++) {
           const u = (run * 0.07 + i / 7) % 1;
           const x = 34 - 74 * u;
-          mote(c, x, HY - 12 + 9 * Math.sin(i * 2.1 + u * 5) + 2 * i, 0.9 + 0.5 * (i % 2), '#bfeaff', Math.sin(u * Math.PI) * (0.65 + 0.35 * Math.sin(run * 3 + i)));
+          mote(c, x, HY - 12 + 9 * Math.sin(i * 2.1 + u * 5) + 2 * i, 0.9 + 0.5 * (i % 2), '#ffe0ee', Math.sin(u * Math.PI) * (0.65 + 0.35 * Math.sin(run * 3 + i)));
         }
       }
       heat(p, 'head');
@@ -87,19 +87,19 @@ export default {
     const life = 0.85;
     if (age >= life) return;
     const k = age / life;
-    additive(c, () => soft(c, 0, 0, u * (46 + 34 * k), '#2c8ce8', 0.34 * (1 - k)));
+    additive(c, () => soft(c, 0, 0, u * (46 + 34 * k), '#d8408e', 0.34 * (1 - k)));
     // one note: three rings, each a little later and lower
     for (let i = 0; i < 3; i++) {
       const t = (age - i * 0.13) / 0.72;
       if (t <= 0 || t >= 1) continue;
-      ring(c, 0, u * 10, u * (24 + (230 - i * 46) * (1 - (1 - t) ** 3)), u * (8 - i * 1.6) * (1 - t), i % 2 ? '#d8f6ff' : '#4ab4ff', 1 - t, 0.42);
+      ring(c, 0, u * 10, u * (24 + (230 - i * 46) * (1 - (1 - t) ** 3)), u * (8 - i * 1.6) * (1 - t), i % 2 ? '#5ce8d4' : '#ff6cae', 1 - t, 0.42);
     }
-    // the splash: a crown of blue water with stars in it
+    // the splash: a crown of teal water with stars in it
     if (age < 0.7) {
       const t = age / 0.7;
       const base = c.globalAlpha;
       c.globalAlpha = base * (1 - t);
-      c.strokeStyle = '#8fe0ff';
+      c.strokeStyle = '#7cf0dc';
       c.lineCap = 'round';
       const n = mood.fine ? 11 : 7;
       for (let i = 0; i < n; i++) {

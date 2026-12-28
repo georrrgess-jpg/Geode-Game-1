@@ -215,7 +215,9 @@ export function createSkinsPage(ui: UiContext, hooks: { craft(id: string): void;
   {
     const look = hammerVisual(engine.state().hammerLevel, engine.state().equippedHammer);
     const face = el('span', 'vc-face');
-    face.append(el('i', 'vc-bg'), img(spriteUrl(`hammer/${look}`) || spriteUrl('hammer/wood') || '', 'vc-pic'), img(art('frame-common'), 'vc-frame'));
+    const pic = img(spriteUrl(`hammer/${look}`) || spriteUrl('hammer/wood') || '', 'vc-pic');
+    pic.style.transform = 'scale(1.42)'; // the hammers' pictures have wide margins; beside the skins this one looked tiny
+    face.append(el('i', 'vc-bg'), pic, img(art('frame-common'), 'vc-frame'));
     plain.append(face, el('span', 'vk-in', checkIcon()));
     plain.setAttribute('aria-label', 'Plain hammer, no skin');
     cards.set(PLAIN, plain);

@@ -40,128 +40,160 @@ TILT_R = (9, 0, 15)
 
 
 def _paintwork():
-    white = mat('#F2F6FF', rough=0.12, coat=1.0, emit='#C8DCFF', strength=0.08)
-    lime = mat('#7CE80E', rough=0.13, coat=1.0, emit='#58D400', strength=0.2)
-    navy = mat('#1A2348', rough=0.32, coat=0.7)
-    orange = mat('#FF6410', rough=0.14, coat=1.0, emit='#FF4400', strength=0.22)
-    chrome = metal('#D2DCF0', 0.14)
-    return white, lime, navy, orange, chrome
+    """Fired enamel over metal: deep green, a darker green for the seams, brass, copper and oiled leather."""
+    green = mat('#0A9450', metal=0.4, rough=0.16, coat=1.0, emit='#06904A', strength=0.16)
+    deep = mat('#043A28', metal=0.5, rough=0.2, coat=1.0)
+    brass = metal('#FFC24A', 0.2, coat=0.4)
+    copper = metal('#E0713A', 0.22, coat=0.4)
+    hide = L.worked('#3A1A0C', '#7A3E1C', '#B0683A', edge='#D89A5E', rough=0.55, coat=0.15, relief='pebble', strength=0.3, scale=1.2)
+    return green, deep, brass, copper, hide
 
 
 HULL = [(-23, 14.2), (-13, 18.0), (0, 20.4), (12, 20.2), (24, 17.4), (33, 13.6), (40, 11.0)]
 
 
+def heated(profile, at=(0, 0, 0), lo=38.0, hi=54.0):
+    """A copper bell that has been hot: straw, rose, violet and blue towards the mouth."""
+    tint = [lin(c) for c in ('#E8803C', '#F2A046', '#E8604E', '#A04CB8', '#3C70E0', '#58C8E8')]
+    line = spline([(r, 0, x) for r, x in profile], 60)
+
+    def fn(u, v):
+        q, a = line[min(59, int(round(u * 59)))], v * TAU
+        k = max(0.0, min(0.999, (q.z - lo) / (hi - lo))) * 5
+        i = int(k)
+        c = tuple(tint[i][j] + (tint[i + 1][j] - tint[i][j]) * (k - i) for j in range(4))
+        return (at[0] + q.z, at[1] + q.x * math.cos(a), at[2] + q.x * math.sin(a)), c
+
+    return surface(60, 72, fn, vcol(rough=0.2, metal_=1.0, coat=0.5, emit=0.1), caps=False)
+
+
 def rocketfist_head():
-    white, lime, navy, orange, chrome = _paintwork()
+    green, deep, brass, copper, hide = _paintwork()
     n = 190
     line = spline([(x, 0, r) for x, r in HULL], n)
-    W, G, K, S = lin('#F4F8FF'), lin('#74E40A'), lin('#1A2348'), lin('#A8B8D8')
-    skin = vcol(rough=0.12, coat=1.0, emit=0.1)
+
+    def radius(x):
+        return min(line, key=lambda q: abs(q.x - x)).z
+
+    G, D = lin('#0A9C54'), lin('#045034')
+    skin = vcol(rough=0.15, metal_=0.4, coat=1.0, emit=0.15)
     with head(rot=TILT_R):
         def hull(u, v):
             q = line[min(n - 1, int(round(u * (n - 1))))]
             x, r, a = q.x, q.z, v * TAU
-            c = W
-            if -20.5 < x < -13.5 or x > 31.5 or -11.6 < x < -10.2:
-                c = G
-            elif 19.5 < x < 28.5:
-                c = G if (int(x > 24) + int(v * 24)) % 2 else W
-            elif abs(x - 14.6) < 0.45 or abs(x + 21.4) < 0.5:
-                c = S
+            # a darker flute between the ribs of the tail
+            c = D if 18.6 < x < 30 and (v * 12) % 1 < 0.5 or -11.6 < x < -10.4 else G
             return (x, r * math.cos(a), r * math.sin(a)), c
 
         surface(n, 144, hull, skin)
-        # fins, swept back
-        fin = [(11, 15), (23, 32), (36, 41), (49, 42), (47, 29), (39, 9), (26, 11)]
+        # brass straps with rivets hold the shell together
+        for x, w in ((-18.6, 4.2), (15.8, 3.2), (32.2, 3.4)):
+            prof = [(radius(x - w / 2) - 0.6, x - w / 2), (radius(x - w / 2) + 1.0, x - w / 2 + 0.4),
+                    (radius(x + w / 2) + 1.0, x + w / 2 - 0.4), (radius(x + w / 2) - 0.6, x + w / 2)]
+            lathe(prof, brass, rot=(0, 90, 0))
+            for d in range(-80, 81, 20):
+                a, r = math.radians(d), radius(x) + 1.2
+                ball(1.05, brass, at=(x, -r * math.cos(a), r * math.sin(a)), detail=3)
+        # fins, swept back: enamel in a frame of brass
+        fin = [(q.x, q.z) for q in spline([(11, 0, 15), (22, 0, 31), (35, 0, 40), (49, 0, 42)], 14) + spline([(48.4, 0, 39), (46, 0, 26), (39, 0, 9)], 8)]
         for s in (1, -1):
             k = 1.0 if s > 0 else 0.9
-            plate([(x, z_ * s * k) for x, z_ in fin][::s], 6.2, lime, bevel=2.4)
-            round_tube([(24.5, 0, s * 33 * k), (36, 0, s * 40.6 * k), (48.4, 0, s * 41.6 * k)], 1.7, white, radii=[0.8, 1, 1])
+            out = [(x, z_ * s * k) for x, z_ in fin][::s]
+            mx, mz = 30.0, 24.0 * s * k
+            plate(out, 5.0, brass, bevel=1.4)
+            plate([(mx + (x - mx) * 0.8, mz + (h - mz) * 0.82) for x, h in out], 6.6, green, bevel=1.0)
+            for x, h in ((29, 20), (35, 27), (41, 34)):
+                tube([(x - 5, -3.5, h * s * k + 2.5 * s), (x + 4.5, -3.5, h * s * k - 2.5 * s)], 0.7, brass)
         # the main bell and the strapped-on booster
-        lathe([(6.8, 38), (8.4, 41), (7.2, 43.5), (9.4, 47), (12.2, 53.5), (11, 54), (7, 47)], chrome, rot=(0, 90, 0))
-        torus(11.8, 1.3, orange, at=(53.4, 0, 0), rot=(0, 90, 0))
+        heated([(6.8, 38), (8.4, 41), (7.2, 43.5), (9.4, 47), (12.2, 53.5), (11, 54), (7, 47)])
+        torus(12.0, 1.0, copper, at=(53.4, 0, 0), rot=(0, 90, 0))
+        torus(8.2, 1.2, brass, at=(41.2, 0, 0), rot=(0, 90, 0))
         by, bz = -17.2, -10.5
-        lathe([(0.4, 1), (3.4, 4), (5.6, 10), (6.1, 14)], orange, at=(0, by, bz), rot=(0, 90, 0))
-        lathe([(6.1, 14), (6.3, 20), (6.2, 36), (5.4, 38.5)], white, at=(0, by, bz), rot=(0, 90, 0))
-        lathe([(4.2, 38), (4.6, 40), (6.8, 46), (6.0, 46.4), (4, 41)], chrome, at=(0, by, bz), rot=(0, 90, 0))
-        for x in (19, 33):
-            torus(6.3, 0.95, navy, at=(x, by, bz), rot=(0, 90, 0))
+        lathe([(0.4, 1), (3.4, 4), (5.6, 10), (6.1, 14)], brass, at=(0, by, bz), rot=(0, 90, 0))
+        lathe([(6.1, 14), (6.3, 20), (6.2, 36), (5.4, 38.5)], copper, at=(0, by, bz), rot=(0, 90, 0))
+        heated([(4.2, 38), (4.6, 40), (6.8, 46), (6.0, 46.4), (4, 41)], at=(0, by, bz), lo=37, hi=46.4)
+        for x in (15.5, 25, 34.5):
+            torus(6.3, 1.0, brass, at=(x, by, bz), rot=(0, 90, 0))
         # the porthole
         el = math.radians(17)
         nrm = Vector((0, -math.cos(el), math.sin(el)))
         c = nrm * 19.7 + Vector((-0.5, 0, 0))
-        torus(8.7, 2.5, orange, at=tuple(c), rot=(90 - 17, 0, 0))
-        ball(8.2, fresnel('#0A1E7A', '#8CF0FF', emit=0.5, mid='#1E84F0'), at=tuple(c), scale=(1, 0.42, 1), rot=(-17, 0, 0), detail=5)
-        ball(1.9, glow('#FFFFFF', 1.8), at=tuple(c + nrm * 3.3 + Vector((-3.4, 0, 3.4))), scale=(1.25, 0.4, 0.9), detail=3)
-        ball(0.9, glow('#D8FBFF', 1.6), at=tuple(c + nrm * 3.4 + Vector((3.2, 0, -3.4))), detail=2)
+        torus(8.7, 2.5, brass, at=tuple(c), rot=(90 - 17, 0, 0))
+        torus(6.9, 0.8, copper, at=tuple(c + nrm * 1.6), rot=(90 - 17, 0, 0))
+        ball(7.6, fresnel('#FF7A10', '#8A1E04', emit=1.0, metal_=0.0, mid='#F0560A'), at=tuple(c), scale=(1, 0.5, 1), rot=(-17, 0, 0), detail=5)
+        ball(1.7, glow('#FFF4D8', 1.8), at=tuple(c + nrm * 3.6 + Vector((-3.0, 0, 3.0))), scale=(1.25, 0.4, 0.9), detail=3)
         for i in range(8):
             a = TAU * (i + 0.5) / 8
             e2 = Vector((0, math.sin(el), math.cos(el)))
-            ball(1.0, chrome, at=tuple(c + nrm * 2.2 + Vector((math.cos(a) * 8.9, 0, 0)) + e2 * math.sin(a) * 8.9), detail=2)
-        # rivets along the seams that face us
-        for x, r in ((-21.4, 15.2), (17.0, 19.7)):
-            for d in range(-70, 71, 20):
-                a = math.radians(d)
-                ball(0.9, chrome, at=(x, -r * math.cos(a), r * math.sin(a)), detail=2)
-        # the collar and the bellows the fist rides on
-        torus(13.9, 2.5, chrome, at=(-23.4, 0, 0), rot=(0, 90, 0))
+            ball(1.0, copper, at=tuple(c + nrm * 2.2 + Vector((math.cos(a) * 8.9, 0, 0)) + e2 * math.sin(a) * 8.9), detail=2)
+        # the collar and the leather bellows the fist rides on
+        torus(13.9, 2.5, brass, at=(-23.4, 0, 0), rot=(0, 90, 0))
         for i in range(5):
-            torus(9.8, 2.5, navy, at=(-26.4 - 3.4 * i, 0, 0), rot=(0, 90, 0))
-        cyl(9, 22, navy, at=(-31, 0, 0), rot=(0, 90, 0))
-        socket(chrome, lime, r=8.6, top=-15, bottom=-28, at_x=0)
+            torus(9.8, 2.5, hide, at=(-26.4 - 3.4 * i, 0, 0), rot=(0, 90, 0))
+        cyl(9, 22, hide, at=(-31, 0, 0), rot=(0, 90, 0))
+        socket(brass, copper, r=8.6, top=-15, bottom=-28, at_x=0)
 
 
 def rocketfist_fist():
-    """The glove at the nose: four rolled fingers, the thumb laid over them."""
-    white, lime, navy, orange, chrome = _paintwork()
+    """The glove at the nose: four rolled fingers of enamel, the thumb over them, brass on every knuckle."""
+    green, deep, brass, copper, hide = _paintwork()
     with head(rot=TILT_R):
-        for zz, r in ((15.0, 5.5), (5.2, 5.75), (-4.8, 5.5), (-14.2, 5.0)):
-            round_tube([(-32, 9, zz), (-50, 9.5, zz), (-57.5, -0.5, zz), (-52, -11.5, zz * 0.98), (-36, -13, zz * 0.94)], r, lime,
-                       radii=[1, 1.03, 1.06, 1.02, 0.95])
-        ball(1, lime, at=(-34, 0.5, 0), scale=(14.5, 15.5, 19.5), detail=5)
-        box(20, 26, 35, lime, at=(-34, 0.5, 0), bevel=9)
-        box(24, 19, 38, lime, at=(-43.5, -0.5, 0.4), bevel=6)  # no daylight inside the fist
-        round_tube([(-25, -9, 14), (-32, -16, 15), (-42.5, -20.5, 8.5), (-47.5, -20.8, -1.5)], 6.1, lime, radii=[1.25, 1.18, 1.04, 0.95])
-        torus(13.0, 4.7, white, at=(-22.8, 0, 0), rot=(0, 90, 0))
-        torus(13.6, 1.1, orange, at=(-27.6, 0, 0), rot=(0, 90, 0), scale=(1.12, 1.12, 1))
+        for zz, r in ((15.0, 5.3), (5.2, 5.5), (-4.8, 5.3), (-14.2, 4.8)):
+            path = [(-32, 9, zz), (-51.5, 9.5, zz), (-58.4, -0.5, zz), (-53.5, -11.0, zz * 0.98), (-36, -12.6, zz * 0.94)]
+            round_tube(path, r, green, radii=[1, 1.03, 1.06, 1.02, 0.95])
+            # the knuckle: a brass shield bound over the finger where it strikes
+            band = spline(path, 41)
+            tube([tuple(q) for q in band[15:30]], r * 1.17, brass, radii=[0.86, 1.02] + [1.05] * 11 + [1.02, 0.86])
+            ball(1.5, copper, at=tuple(band[27] + Vector((-1.5, -r * 1.12, 0))), detail=3)
+        ball(1, deep, at=(-34, 0.5, 0), scale=(14.5, 15.0, 19.0), detail=5)
+        box(20, 26, 35, green, at=(-34, 0.5, 0), bevel=9)
+        box(22, 18, 37, deep, at=(-42.5, -0.5, 0.4), bevel=6)  # no daylight inside the fist
+        thumb = [(-25, -9, 14), (-32, -16, 15), (-42.5, -20.5, 8.5), (-47.5, -20.8, -1.5)]
+        round_tube(thumb, 6.0, green, radii=[1.25, 1.18, 1.04, 0.95])
+        q = spline(thumb, 31)
+        tube([tuple(p) for p in q[18:23]], 7.0, brass, radii=[0.95, 1, 1, 1, 0.95])
+        torus(13.0, 4.5, green, at=(-22.8, 0, 0), rot=(0, 90, 0))
+        torus(13.4, 1.5, brass, at=(-27.4, 0, 0), rot=(0, 90, 0), scale=(1.12, 1.12, 1))
+        torus(16.6, 1.5, brass, at=(-20.8, 0, 0), rot=(0, 90, 0))
+        for d in range(-70, 80, 28):
+            a = math.radians(d)
+            ball(1.3, brass, at=(-24.2, -17.2 * math.cos(a), 17.2 * math.sin(a)), detail=3)
 
 
 def rocketfist_haft():
-    """The launch gantry: an orange lattice round a fuel line, standing on its pad."""
-    white, lime, navy, orange, chrome = _paintwork()
-    top, foot, w, d = -50, 6, 6.6, 5.4
-    cyl(3.6, 74, chrome, at=(0, 0, z(-16)), bevel=0.6)
-    levels = 5
-    step = (foot - top) / levels
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            tube([(sx * w, sy * d, z(top)), (sx * w, sy * d, z(foot))], 1.55, orange)
-    for i in range(levels + 1):
-        y = top + step * i
-        box(2 * w + 4.4, 2 * d + 3.6, 2.3, white if i % 2 else lime, at=(0, 0, z(y)), bevel=0.9)
-        if i < levels:
-            tube([(-w, -d - 0.4, z(y + 0.8)), (w, -d - 0.4, z(y + step - 0.8))], 0.95, orange)
-            tube([(w, -d - 0.4, z(y + 0.8)), (-w, -d - 0.4, z(y + step - 0.8))], 0.95, orange)
-    # three lamps for the countdown; the game lights them
+    """A grip of stitched leather between brass bands, three lamps for the countdown let into its front."""
+    green, deep, brass, copper, hide = _paintwork()
+    thread = mat('#F2D6A0', rough=0.6)
+    cyl(7.4, 62, hide, at=(0, 0, z(-22)), bevel=0.5)
+    L.binding(z(6), z(-50), 7.5, 7.5, 7.0, hide, lap=1.1)
+    for y, r in ((-49.5, 9.2), (4.5, 9.6)):
+        cyl(r, 6, brass, at=(0, 0, z(y)), bevel=1.2)
+        for dy in (-3, 3):
+            torus(r, 1.0, brass, at=(0, 0, z(y + dy * 0.85)))
+        for d in range(-75, 80, 30):
+            a = math.radians(d)
+            ball(1.15, copper, at=(r * math.sin(a), -r * math.cos(a), z(y)), detail=3)
+    # a brass strip down the front carries the lamps; the game lights them
+    box(8.6, 5, 40, brass, at=(0, -6.6, z(-22)), bevel=1.6)
+    box(6.0, 5.6, 37, deep, at=(0, -6.8, z(-22)), bevel=1.0)
     for y in (-33.2, -22, -10.8):
-        ball(2.7, mat('#4A1410', rough=0.08, coat=1.0, emit='#5A1008', strength=0.3), at=(0, -d - 1.6, z(y)), scale=(1, 0.7, 1), detail=4)
-        torus(3.1, 0.85, chrome, at=(0, -d - 1.2, z(y)), rot=(90, 0, 0))
-    # a hose for the fuel, looped up the side
-    tube([(8, -4, z(10)), (12.5, -5, z(0)), (10.5, -6, z(-14)), (12.8, -5, z(-28)), (8, -4, z(-44))], 1.8, navy)
-    # the pad, with its warning stripes
-    A, B = lin('#FFC81E'), lin('#1A2348')
-    stripes = vcol(rough=0.2, coat=0.9, emit=0.08)
-
-    def pad(u, v):
-        a = v * TAU
-        return (11.6 * math.cos(a), 11.6 * math.sin(a), z(8 + 8.4 * u)), A if (v * 12 + u * 0.75) % 1 < 0.5 else B
-
-    surface(40, 240, pad, stripes)
-    for y, r in ((7.4, 12.2), (17, 12.2)):
-        torus(r - 1.2, 1.7, white, at=(0, 0, z(y)))
-    lathe([(11, z(17)), (10.4, z(20)), (7.4, z(23.6)), (1, z(24.6))], lime)
-    ball(3.0, glow('#FF3A1E', 1.3), at=(0, -11.2, z(12.2)), scale=(1, 0.6, 1), detail=4)
-    torus(3.6, 0.9, chrome, at=(0, -11.6, z(12.2)), rot=(90, 0, 0))
+        ball(3.0, mat('#5A1808', rough=0.08, coat=1.0, emit='#7A2408', strength=0.35), at=(0, -9.8, z(y)), scale=(1, 0.7, 1), detail=4)
+        torus(3.4, 1.0, brass, at=(0, -9.8, z(y)), rot=(90, 0, 0))
+    for sx in (-1, 1):
+        for i in range(11):
+            y = -40 + i * 3.7
+            tube([(sx * 5.3, -7.0, z(y)), (sx * 6.7, -5.4, z(y + 1.5))], 0.5, thread)
+    # a copper fuel line, looped up the side
+    tube(spline([(7, -5, z(8)), (11.4, -5, z(0)), (10.4, -6, z(-14)), (11.6, -5, z(-28)), (8, -4, z(-46))], 40), 1.7, copper)
+    for y in (-3, -26):
+        torus(2.2, 0.9, brass, at=(11.0, -5.2, z(y)))
+    # the pommel: enamel in brass, with a ruby at its heart
+    lathe([(8.6, z(7)), (11.6, z(9)), (11.8, z(16)), (10.6, z(18.6))], green)
+    for y, r in ((8.2, 11.2), (17.4, 11.2)):
+        torus(r, 1.4, brass, at=(0, 0, z(y)))
+    lathe([(11, z(17.6)), (10.0, z(20.0)), (7.0, z(22.6)), (3, z(24.0)), (0.2, z(24.2))], brass)
+    ball(3.4, fresnel('#8E0418', '#FFB0A0', emit=0.8, mid='#F02A2A'), at=(0, -11.2, z(12.8)), scale=(1, 0.6, 1), detail=4)
+    torus(4.0, 1.1, brass, at=(0, -11.6, z(12.8)), rot=(90, 0, 0))
 
 
 # ====================================================================== LEGENDARY: titanfist

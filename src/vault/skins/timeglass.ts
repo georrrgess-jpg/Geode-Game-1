@@ -4,9 +4,9 @@ import {
 } from './_kit';
 import meta from './timeglass.meta';
 
-const ICE = '#7fe6ff';
+const SPARK = '#ff9a4c';
 const GOLD = '#ffe08a';
-const DEEP = '#0b2a5c';
+const DEEP = '#33140c';
 /** How far the two worlds sit from the throat, and the wheel the sun and the moon ride on. */
 const BULB = 24.4;
 const WHEEL = 55;
@@ -90,7 +90,7 @@ function sky(c: Ctx, size: number, drawn: number, lit: number): void {
   c.translate(-size / 2, HY - size / 2);
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  for (const [color, w, a] of [['#3f9dff', 4, 0.35], ['#dff8ff', 1.3, 0.95]] as const) {
+  for (const [color, w, a] of [['#ffa030', 4, 0.35], ['#fff4d8', 1.3, 0.95]] as const) {
     c.globalAlpha = base * lit * a;
     c.strokeStyle = color;
     c.lineWidth = w;
@@ -108,7 +108,7 @@ function sky(c: Ctx, size: number, drawn: number, lit: number): void {
   c.globalAlpha = base;
   for (let i = 0; i < n; i++) {
     const k = clamp(drawn * n - i + 1, 0, 1) * lit;
-    mote(c, STARS[i]![0] * size, STARS[i]![1] * size, i % 3 ? 2 : 3.2, ICE, k);
+    mote(c, STARS[i]![0] * size, STARS[i]![1] * size, i % 3 ? 2 : 3.2, SPARK, k);
   }
   c.restore();
 }
@@ -120,7 +120,7 @@ export default {
   motes: 'star',
   half: 62,
   constellation: STARS,
-  trail: TRAIL(['#0b2a8c', '#2f9cff', '#8cf0ff', '#fff4cf'], 'star', 40, 1.5, 0.34, 0.34),
+  trail: TRAIL(['#7a1c10', '#f0701c', '#ffd060', '#fff4cf'], 'star', 40, 1.5, 0.34, 0.34),
   draw(p) {
     const c = p.ctx;
     const run = timeNow(p);
@@ -141,13 +141,13 @@ export default {
     const sunX = Math.cos(wheel - 2.36) * WHEEL;
     const sunY = HY + Math.sin(wheel - 2.36) * WHEEL;
     if (!p.ghost) {
-      // a well of night, so white gold and starlight show on the pale bench too
+      // a well of warm dark, so brass and starlight show on the pale bench too
       soft(c, 0, -80, 116, DEEP, 0.8);
       additive(c, () => {
-        soft(c, 0, -80, 108 + 4 * breath, '#2f7cff', 0.3 + 0.2 * power);
+        soft(c, 0, -80, 108 + 4 * breath, '#ff8a24', 0.3 + 0.2 * power);
         soft(c, sunX, sunY, 40, '#ffb01e', 0.42);
-        soft(c, -sunX, 2 * HY - sunY, 40, '#5cc8ff', 0.42);
-        rays(c, 0, -80, 34, 108 + 16 * power, 12, ICE, 0.2 + 0.3 * power, run * 0.09);
+        soft(c, -sunX, 2 * HY - sunY, 40, '#ffe4b8', 0.3);
+        rays(c, 0, -80, 34, 108 + 16 * power, 12, SPARK, 0.2 + 0.3 * power, run * 0.09);
       });
       dust(c, run, p, false);
     }
@@ -180,14 +180,14 @@ export default {
         }
         additive(c, () => {
           soft(c, -dx, HY - dy, 25, '#ffd060', 0.1 + 0.05 * breath);
-          soft(c, dx, HY + dy, 25, '#5c9cff', 0.14 - 0.05 * breath);
+          soft(c, dx, HY + dy, 25, '#8a6cff', 0.14 - 0.05 * breath);
         });
       }
       frame(p, 'head', turn, k);
       if (!p.ghost && k >= 1) shine(p, 'head', 3.4);
       if (k >= 1 || p.flash > 0.5) heat(p, 'head');
       if (p.ghost) return;
-      additive(c, () => soft(c, 1, HY, 13 + 3 * breath + 10 * power, ICE, 0.36 + 0.5 * power));
+      additive(c, () => soft(c, 1, HY, 13 + 3 * breath + 10 * power, SPARK, 0.36 + 0.5 * power));
     });
     if (p.ghost) return;
     dust(c, run, p, true);
@@ -195,21 +195,21 @@ export default {
       if (held) sky(c, 142, clamp(since / 0.12, 0, 1), 1);
       else if (fresh > 0) sky(c, 142 + 30 * (1 - fresh), 1, fresh);
     });
-    drift(p, 10, 0, -84, 120, 70, 24, 0.2, '#bfeeff', 1.3, 121);
+    drift(p, 10, 0, -84, 120, 70, 24, 0.2, '#ffe8b8', 1.3, 121);
   },
   impact(c, seed, now, u) {
     const great = mood.fine;
     // at a Perfect everything that flies hangs in the air for the same moment the glass stands still
     const stop = 0.09;
     const age = great ? (now < stop ? now : now < stop + HOLD ? stop + (now - stop) * 0.06 : now - HOLD * 0.94) : now;
-    slam(c, age, u, great ? GOLD : ICE, great ? 150 : 126);
+    slam(c, age, u, great ? GOLD : SPARK, great ? 150 : 126);
     if (age < 0.95) {
       const k = 1 - age / 0.95;
       const out = 1 - k ** 3;
       additive(c, () => {
-        soft(c, -u * 40 * out, 0, u * (60 + 90 * out), '#ffb01e', k * 0.5);
-        soft(c, u * 40 * out, 0, u * (60 + 90 * out), '#2f7cff', k * 0.65);
-        rays(c, 0, 0, u * 20, u * (70 + 210 * out), 12, ICE, k * 0.6, age * 0.6);
+        soft(c, -u * 40 * out, 0, u * (60 + 90 * out), '#ffb01e', k * 0.4);
+        soft(c, u * 40 * out, 0, u * (60 + 90 * out), '#ff5a24', k * 0.35);
+        rays(c, 0, 0, u * 20, u * (70 + 210 * out), 12, SPARK, k * 0.45, age * 0.6);
       });
       // a clock face opens on the bench; its hands run a whole day and stop
       const r = u * (30 + 150 * out);
@@ -224,7 +224,7 @@ export default {
       c.beginPath();
       c.arc(0, 0, r, 0, TAU);
       c.stroke();
-      c.strokeStyle = ICE;
+      c.strokeStyle = SPARK;
       c.lineWidth = u * 3 * (0.3 + 0.7 * k);
       c.beginPath();
       c.arc(0, 0, r * 0.84, 0, TAU);
@@ -247,7 +247,7 @@ export default {
       c.restore();
       if (great) {
         ring(c, 0, u * 8, u * (20 + 300 * out), u * 6 * k, GOLD, k, 0.46);
-        ring(c, 0, u * 8, u * (10 + 240 * out), u * 4 * k, '#5cc8ff', k, 0.46);
+        ring(c, 0, u * 8, u * (10 + 240 * out), u * 4 * k, '#ff7a3c', k, 0.46);
       }
     }
     // the sun and the moon spring out of the blow and go round it once
@@ -280,8 +280,8 @@ export default {
         const left = 1 - age / own;
         const x = Math.cos(a) * v * drag * 1.2;
         const y = Math.sin(a) * v * drag + 300 * u * age * age;
-        soft(c, x, y, u * 13 * left, i % 3 ? '#ffb01e' : '#2f9cff', left * 0.8);
-        star(c, x, y, u * (4 + 5 * hash(seed + i * 1.9)) * (0.4 + 0.6 * left), age * 6 + i, i % 3 ? '#ffd65a' : '#d8f6ff', left * 2);
+        soft(c, x, y, u * 13 * left, i % 3 ? '#ffb01e' : '#ff6a2c', left * 0.8);
+        star(c, x, y, u * (4 + 5 * hash(seed + i * 1.9)) * (0.4 + 0.6 * left), age * 6 + i, i % 3 ? '#ffd65a' : '#fff0d8', left * 2);
       }
     }
   },
@@ -293,7 +293,7 @@ function dust(c: Ctx, run: number, p: Paint, front: boolean): void {
     const o = orbit(run, i % 2 ? 0.42 : -0.38, (60 + (i % 3) * 7) * (0.8 + 0.2 * p.spread), 0.36, i % 2 ? 0.62 : -0.5, i * 1.9);
     if (o.depth > 0 !== front) continue;
     const near = 0.7 + 0.3 * o.depth;
-    soft(c, o.x, o.y, 7 * near, i % 2 ? '#ffb01e' : ICE, 0.7);
-    star(c, o.x, o.y, (2 + (i % 3) * 0.7) * near, run + i, i % 2 ? '#fff0b4' : '#e4fbff', 0.95);
+    soft(c, o.x, o.y, 7 * near, i % 2 ? '#ffb01e' : SPARK, 0.7);
+    star(c, o.x, o.y, (2 + (i % 3) * 0.7) * near, run + i, i % 2 ? '#fff0b4' : '#ffe0c8', 0.95);
   }
 }
