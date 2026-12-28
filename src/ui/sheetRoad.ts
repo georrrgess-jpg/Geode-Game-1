@@ -877,6 +877,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
       headKey = key;
       badge.innerHTML = rankBadge(info.level);
       levelText.textContent = top ? `Master level ${TOP_LEVEL + stars}` : `Level ${info.level}`;
+      setClass(levelText, 'is-long', top);
       titleText.textContent = top ? '' : rank.name; // (the badge tells it; both do not fit)
       goalPic.textContent = '';
       if (top) goalPic.innerHTML = masteryStarIcon('jl-goal-pic');

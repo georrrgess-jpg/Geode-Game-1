@@ -1,5 +1,5 @@
 /**
- * Getting there. The first time a place is entered the interface lifts away, the camera flies through
+ * Getting there. The first time a place that was just bought is entered the interface lifts away, the camera flies through
  * the clouds into the island, the scenery slides in, the place's name is stamped in its own colours and
  * the first rock drops; then three tiles say what the place brings. A tap jumps to the tiles, the next one goes on.
  * Every later trip is one quick swoosh of cloud.
@@ -11,7 +11,7 @@ import { addLayer } from '../render/layers';
 import { spriteUrl } from '../render/sprites';
 import { dressFlight, fetchClouds, flyingIsle } from './clouds';
 import { el, reducedMotion, type UiContext } from './dom';
-import { placeFacts } from './scenes/place';
+import { placeFacts } from './placeFacts';
 import './travel.css';
 
 /** The sky over each place (the data accents are meant for rocks; some are too pale for a sky). */
@@ -30,7 +30,7 @@ if (typeof document !== 'undefined') document.documentElement.style.setProperty(
 
 /** This place was reached and its facts were told to the end. */
 const arrivalTip = (tier: number): string => `arrive-${tier}`;
-/** This place was bought: until `arrivalTip` follows, its arrival is still owed, also after the app was closed. */
+/** This place was bought and is new: until `arrivalTip` follows, its arrival is still owed, also after the app was closed. */
 const owedTip = (tier: number): string => `bought-${tier}`;
 
 /** The beats of an arrival in ms; travel.css counts on the same ones. */
@@ -41,6 +41,8 @@ const READ = 4400;
 const LEAVE = { back: 170, end: 470 };
 /** A second tap of the same impatience does not wipe the tiles away unread. */
 const TAP_REST = 350;
+/** How askew the name comes in: 7 degrees, as in tv-stamp. */
+const TILT = (7 * Math.PI) / 180;
 const SWOOSH = { cover: 230, end: 620 };
 const CALM = { cover: 30, back: 400, read: 3200, end: 400 };
 
@@ -123,7 +125,7 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
   };
 
   const facts = (tier: number): string =>
-    `<div class="tv-facts rf-chips">${placeFacts(ui, tier).map((c) => `<span class="rf-chip"><i>${c.icon}</i><b>${c.word}</b></span>`).join('')}</div>`;
+    `<div class="tv-facts rf-chips">${placeFacts(engine, tier).map((c) => `<span class="rf-chip"><i>${c.icon}</i><b>${c.word}</b></span>`).join('')}</div>`;
 
   /** A tap on an arrival: first to the tiles, then on to the bench. */
   let onTap: (() => void) | null = null;
@@ -204,6 +206,12 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     node.style.setProperty('--bank-top', `${Math.round(safeTop)}px`);
     node.style.setProperty('--bank-bottom', `${Math.round(safeBottom)}px`);
     if (roof < 128) node.classList.add('is-mid');
+    // it is stamped down from as large as there is room for, askew and with its rim: never cut at the sides
+    const name = node.querySelector<HTMLElement>('.tv-name h2 span');
+    if (!name) return;
+    const [w, h] = [name.offsetWidth + 10, name.offsetHeight + 10];
+    const room = (node.offsetWidth - 8) / Math.max(1, w * Math.cos(TILT) + h * Math.sin(TILT));
+    node.style.setProperty('--from', Math.min(1.6, room).toFixed(3));
   }
 
   const arrive = (tier: number): void => {
@@ -258,9 +266,15 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
     at(BEAT.tell, tell);
   };
 
+  /** Riverbank, where everyone starts, and places an older save already knows are never bought anew: they get the short trip. */
+  const owed = (tier: number): boolean => {
+    const { tips } = engine.state();
+    return tips.includes(owedTip(tier)) && !tips.includes(arrivalTip(tier));
+  };
+
   const start = (tier: number): void => {
     if (node) finish();
-    const first = !engine.state().tips.includes(arrivalTip(tier));
+    const first = owed(tier);
     if (reducedMotion()) (first ? calmArrive : calm)(tier);
     else (first ? arrive : swoosh)(tier);
   };
@@ -282,11 +296,12 @@ export function createTravel(ui: UiContext, hooks: Hooks): Travel {
       if (node) finish();
     },
     bought(tier) {
-      engine.markTip(owedTip(tier));
+      // (bought again after a prestige it is no new place)
+      if (!(engine.state().tierCracks[tier - 1]! > 0)) engine.markTip(owedTip(tier));
     },
     resume() {
-      const { tips, selectedTier } = engine.state();
-      if (tips.includes(owedTip(selectedTier)) && !tips.includes(arrivalTip(selectedTier))) waiting = selectedTier;
+      const { selectedTier } = engine.state();
+      if (owed(selectedTier)) waiting = selectedTier;
     },
     get active() { return node !== null; },
   };
