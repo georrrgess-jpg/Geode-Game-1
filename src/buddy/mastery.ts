@@ -9,8 +9,6 @@ export type MasteryStep = 0 | 1 | 2 | 3 | 4 | 5;
 
 /** Rocks opened with the buddy as lead. */
 export const MASTERY_AT = [100, 400, 1_000, 2_200, 4_500] as const;
-/** What each step gives, in order. */
-export const MASTERY_GIFTS = ['perk', 'trick', 'outfit', 'fullPerk', 'aura'] as const;
 /** A buddy with its perk at full strength can lend it to atlas. */
 export const LEND_STEP = 4;
 
