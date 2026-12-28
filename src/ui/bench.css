@@ -251,6 +251,8 @@
 }
 .ns-track b { position: absolute; inset: 0; display: grid; place-items: center; font: 400 13px/1 var(--display); text-shadow: var(--outline-sm); white-space: nowrap; }
 .ns-lane { position: absolute; inset: 0 40px 0 0; transition: transform 0.4s; pointer-events: none; }
+/* its name is read over the hammer that walks past it */
+.ns-track b { z-index: 1; }
 .ns-walker { position: absolute; left: -3px; top: -3px; width: 25px; height: 25px; filter: drop-shadow(0 1px 1px rgba(20, 6, 0, 0.7)); }
 .ns-walker > * { width: 100%; height: 100%; }
 .ns-pic {

@@ -22,8 +22,8 @@ const OPENS_AT = 2;
 const STIRS = 30;
 /** After place, before goals; once it has been tried it lets everything else go first. */
 const AWAKE = RANK.place + 5;
-const TRIED = RANK.hammer + 5;
-const ASLEEP = RANK.hammer + 10;
+const TRIED = RANK.last + 5;
+const ASLEEP = RANK.last + 10;
 /** The restless Titan of the day is spoken of from this place on, after everything else that is new. */
 const RESTLESS_FROM = 3;
 const STIRRED = RANK.goal - 1;

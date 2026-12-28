@@ -504,6 +504,19 @@ export const crackReward = (cracks: number, worth: number): number => nice(crack
 export const PRESTIGE_TIER = 6;
 export const PRESTIGE_DIVISOR = 19_000_000;
 /** A fourth root: lifetime coins grow a hundredfold after T6, the shard count only about threefold. */
+/**
+ * How far the way to the next place is, 0 to 1: all that was ever earned, from what the last place left behind to
+ * about what the next one takes. Buying never sets it back, and it moves about evenly with the time played. Only the price in the purse makes it 1.
+ */
+export function placeWay(coins: number, lifetimeCoins: number, cost: number, lastCost: number): number {
+  if (coins >= cost) return 1;
+  // after starting over the lifetime says nothing any more
+  if (lifetimeCoins > cost * 4) return Math.min(0.95, coins / cost);
+  const all = lifetimeCoins / 1.5;
+  const way = lastCost > 0 ? Math.log(Math.max(1, all / lastCost)) / Math.log(cost / lastCost) : Math.sqrt(all / cost);
+  return Math.min(0.95, way);
+}
+
 const shardsFor = (lifetimeCoins: number, divisor: number): number =>
   Math.floor(Math.sqrt(Math.sqrt(Math.max(0, lifetimeCoins) / divisor)) + 1e-9);
 /** `floor` is what a save had already earned before the price went up (see legacyShardFloor). */
