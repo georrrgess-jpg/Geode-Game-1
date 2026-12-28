@@ -470,12 +470,12 @@ function drawCallout(ctx: Ctx, stage: Stage, layout: Layout): void {
   const { x: gx, y: gy, r } = stage.geode;
   if (gy + r * 0.62 - arc.limit < 62 && x - half < gx + 112) {
     // a small phone: the pay of the crack needs the room, so only the gain is said, under the streak badge
-    const px = 16;
+    const px = 14;
     const w = gain ? (gainW * px) / 21 + 19 : (k.gives?.w ?? 0) * 0.8;
-    const cx = layout.width - w / 2 - 4;
+    const cx = layout.width - w / 2 - 7;
     const cy = arc.limit + 5 + (stepAge < 1.2 ? 20 : 0);
     if (gain) {
-      stamp(ctx, picture(3), cx - w / 2 + 8, cy, 18);
+      stamp(ctx, picture(3), cx - w / 2 + 7, cy, 16);
       drawFigures(ctx, gain, cx + 9, cy, px);
     } else drawWords(ctx, k.gives, cx, cy, 0.8 * pop);
     ctx.globalAlpha = 1;
@@ -614,7 +614,7 @@ addLayer({
       const w = (age - (id === 'cosmic' ? 0.24 : GATHER)) / 0.45;
       if (w > 0 && w < 1) {
         // the magnet pulls its ring in, the others throw theirs out
-        const s = r * (0.9 + 1.1 * (id === 'magnet' ? 1 - easeInCubic(w) : easeOutCubic(w)));
+        const s = r * (0.9 + 0.85 * (id === 'magnet' ? 1 - easeInCubic(w) : easeOutCubic(w)));
         ctx.globalAlpha = id === 'magnet' ? Math.sin(w * Math.PI) : 1 - w * w;
         ctx.drawImage(kit.ring, x - s, y - s, s * 2, s * 2);
       }

@@ -78,7 +78,8 @@ export function drawMoodEdges(
   const foot = stage.h * (0.14 + 0.12 * h);
   const bottom = stage.y + stage.h;
   ctx.save();
-  ctx.globalAlpha = Math.max(0.14 * heat, (0.35 + 0.45 * h) * beat * Math.min(1, h * 2));
+  const lit = (0.35 + 0.45 * h) * beat * Math.min(1, h * 2);
+  ctx.globalAlpha = lit;
   ctx.drawImage(across, 0, stage.y, side, stage.h);
   ctx.save();
   ctx.translate(layout.width, 0);
@@ -87,6 +88,7 @@ export function drawMoodEdges(
   ctx.restore();
   ctx.translate(0, bottom);
   ctx.scale(1, -1);
+  ctx.globalAlpha = Math.max(0.14 * heat, lit); // the foot dies down to the ember, the sides to nothing
   ctx.drawImage(down, 0, 0, layout.width, foot);
   ctx.restore();
   // a frame of running sparks of light in Gold Fever

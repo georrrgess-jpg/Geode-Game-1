@@ -16,3 +16,8 @@ recut-fever: a stone won through all three cuts keeps its light 1.5 s (`RECUT_FU
 - **Golden melt**: the even cream outline is gone. Light lies on the crest, thick in the middle and gone at the ends (`crestLight`).
 - **Hammer perk**: its ring runs behind the rock, so the find stays in view; the magnet draws its ring in. Its gain no longer touches the screen's edge.
 - On narrow phones the prize words of a streak step are smaller, so they clear the words on the rock.
+- Paint, 60 rocks in a row at places 1, 5 and 9, both phone sizes, no errors. That film was taken just before the last trim of
+  the Common flash and the perk's ring. At rest 2 to 2.6 screens, 3 to 4 with a hot streak (4.7 before a Mega).
+  Peak of a strike: Common 2.6 to 4, Rare and Armoured 3.4 to 4.6, Golden 4 to 5.8, perk or Mega 4.5 to 6. So 3 screens is met only by plain rocks early
+  in a streak. The room alone is 1 to 1.3; what is left to cut is the streak's fire and glow (0.7), the golden aura (0.47)
+  and the coloured room behind a great find (0.47).

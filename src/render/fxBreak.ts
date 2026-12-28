@@ -169,7 +169,7 @@ export function drawBreakBack(ctx: Ctx, stage: Stage, r: Reveal, t: number, calm
   }
   if (!rank && !calm && u < 0.24) {
     // a plain rock too lets its light out at once, for a blink
-    const s = R * (1.05 + 0.7 * easeOutCubic(u / 0.24));
+    const s = R * (0.85 + 0.4 * easeOutCubic(u / 0.24));
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = base * 0.8 * (1 - u / 0.24);
     ctx.drawImage(glowSprite(color), x - s, y - s, s * 2, s * 2);
