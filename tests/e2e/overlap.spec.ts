@@ -292,6 +292,8 @@ test('a level of three digits clears the arrow, and leaves the picture in sight'
         if (go?.width && meet(at, go) > 1) out.push(`${lv.textContent} meets the arrow`);
         const ico = card.querySelector('.up-ico')!.getBoundingClientRect();
         const share = meet(at, ico) / (ico.width * ico.height);
+        const word = card.querySelector('.up-name')!.getBoundingClientRect();
+        if (word.top < at.bottom - 1 && meet(at, word) > 1) out.push(`${lv.textContent} lies on the name ${card.querySelector('.up-name')!.textContent}`);
         if (share > 0.25) out.push(`${lv.textContent} hides ${Math.round(share * 100)} % of its picture`);
       }
       return out;

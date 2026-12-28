@@ -1096,6 +1096,10 @@
   /* the level pips stay on the details sheet, so the rock gets their room */
   .up-pips, .up-effect { display: none; }
   .up-plate { padding-bottom: 2px; }
+  /* a full card keeps its name on the same line as its neighbours, clear of the level */
+  .upcard.is-max .up-plate { padding-block: 0 2px; }
+  /* a tall rock comes close to the word beside the chest */
+  .tut-nudge b { margin-top: -5px; }
   /* low cards: the whole picture and its name share the first row */
   .up-ico { left: 5px; top: -6px; margin-left: 0; }
   .up-hammer .up-img { transform: translate(4%, 20%) rotate(20deg) scale(1.3); }
