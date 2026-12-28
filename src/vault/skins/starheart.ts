@@ -115,10 +115,10 @@ export default {
         soft(c, 0, 0, u * (80 + 190 * out), '#c030ff', k * 0.7);
         rays(c, 0, 0, u * 16, u * (90 + 230 * out), 10, '#ffd050', k, age * 1.4);
         rays(c, 0, 0, u * 16, u * (60 + 180 * out), 10, '#ff40a0', k, -age * 1.8 + 0.3);
-        if (age < 0.24) {
+        if (age < 0.16) {
           const base = c.globalAlpha;
-          c.globalAlpha = base * (1 - age / 0.24) * 0.7;
-          sparkle(c, 0, 0, u * 130, '#ffe8a8', age * 2);
+          c.globalAlpha = base * (1 - age / 0.16) * 0.7;
+          sparkle(c, 0, 0, u * 74, '#ffe8a8', age * 2);
           c.globalAlpha = base;
         }
       });
@@ -134,6 +134,6 @@ export default {
     }
     debris(c, 'starheart', 'planet1', age, u, 2, 330, 0.8, 1.05, 44);
     debris(c, 'starheart', 'planet2', age, u, 3, 290, 0.8, 1.0, 45);
-    sparks(c, age, u, 'star', ['#ffd050', '#ff5cb0', '#80e0ff', '#ffffff'], 40, 420, 5, 1.1, 130, 46);
+    sparks(c, age, u, 'star', ['#ffd050', '#ff5cb0', '#80e0ff', '#ffffff'], 20, 420, 5, 1.1, 130, 46);
   },
 } satisfies SkinModule;

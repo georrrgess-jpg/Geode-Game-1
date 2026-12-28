@@ -14,7 +14,7 @@ import { additive, bolt, drawTrail, rays, ring, soft, starBurst, starHalo, starR
 import { BURST, drawLadder, trailOf, warmLadder } from './skinLadder';
 import { skinModule } from './skins';
 import { HY, ready, tellMood } from './skins/_kit';
-import type { SkinRarity } from './types';
+import { SKIN_RARITIES, type SkinRarity } from './types';
 
 let worn: string | null = null;
 let settled = false;
@@ -223,9 +223,12 @@ export function drawSkinImpact(ctx: CanvasRenderingContext2D, x: number, y: numb
     const u = (r / 100) * BURST;
     // the wide light of it is gone in a quarter of a second: the rock and its cracks are what the player looks for
     underBlast(r * BLAST, share * CORE * clamp((0.25 - age) / 0.12, 0, 1), () => {
-      look.impact(ctx, mood.blows, age, u * starReach());
+      const tier = SKIN_RARITIES.indexOf(look.def.rarity);
+      // what flies on after that steps back, so that the rock is seen to open
+      ctx.globalAlpha *= 1 - 0.55 * clamp((age - 0.18) / 0.14, 0, 1);
+      look.impact(ctx, mood.blows, age, u * starReach(tier));
       drawLadder(ctx, look, age, u);
-      starBurst(ctx, age, u);
+      starBurst(ctx, age, u, tier, look.trail);
     });
   }
   ctx.restore();

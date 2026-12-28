@@ -212,7 +212,7 @@ export default {
         rays(c, 0, 0, u * 20, u * (70 + 210 * out), 12, SPARK, k * 0.45, age * 0.6);
       });
       // a clock face opens on the bench; its hands run a whole day and stop
-      const r = u * (30 + 150 * out);
+      const r = u * (30 + 84 * out); // as wide as the rock at most
       c.save();
       c.translate(0, u * 8);
       c.scale(1, 0.46);
@@ -246,8 +246,8 @@ export default {
       c.stroke();
       c.restore();
       if (great) {
-        ring(c, 0, u * 8, u * (20 + 300 * out), u * 6 * k, GOLD, k, 0.46);
-        ring(c, 0, u * 8, u * (10 + 240 * out), u * 4 * k, '#ff7a3c', k, 0.46);
+        ring(c, 0, u * 8, u * (20 + 150 * out), u * 6 * k, GOLD, k, 0.46);
+        ring(c, 0, u * 8, u * (10 + 120 * out), u * 4 * k, '#ff7a3c', k, 0.46);
       }
     }
     // the sun and the moon spring out of the blow and go round it once
