@@ -334,7 +334,7 @@
 .vk-card.is-selected::before { opacity: 1; background: none; box-shadow: 0 0 0 3px #ffe27a, 0 0 12px 3px rgba(255, 190, 60, 0.7); }
 .vk-card.r-primordial { z-index: 1; }
 /* the rarest family has a shelf of its own: three across, larger than any other card */
-.vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; padding: 15px 9px 24px; }
+.vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; padding: 15px 14px 24px; }
 /* a Primordial lights its neighbours */
 .vk-card.r-primordial .vc-face::before { content: ''; position: absolute; inset: -14%; background: radial-gradient(closest-side, rgba(255, 110, 40, 0.75) 62%, transparent); }
 /* missing: its own shape in the dark, with a rim in the colour of its rarity */
