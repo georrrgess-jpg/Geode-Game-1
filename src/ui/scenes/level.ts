@@ -12,7 +12,7 @@ import { easeOutBack, glow, sparkle } from '../art';
 import type { UiContext } from '../dom';
 import { displayFont } from '../../shared/theme';
 import { baked, levelStamp, PLATE_H, PLATE_W } from '../prizeStage';
-import { powerCredit, rankAt, rankSprite, unlocksAt } from '../sheetRoad';
+import { opensNow, rankAt, rankSprite } from '../sheetRoad';
 import { rewardTile } from '../text';
 import { anvil, clamp01, easeOut, RUG, settle, spotIn, underneath, type BigScene, type Ctx, type Spot } from './hall';
 
@@ -124,7 +124,7 @@ export function levelScene(ui: UiContext, level: number, calm: boolean): BigScen
   const before = rankSprite(level - 1);
   const after = rankSprite(level);
   const isNew = rankAt(level - 1) !== rank;
-  const opens = unlocksAt(level, powerCredit(ui.engine));
+  const opens = opensNow(ui.engine, level);
   const here = last ? guests(state.buddies.lead, Object.keys(state.buddies.owned)) : [];
   const prizes = levelRewards(level).map((x) => rewardTile(x, state.selectedTier));
 

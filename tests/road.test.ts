@@ -1,8 +1,9 @@
 /** What the Level Road shows for the later prizes (levels 42 to 60), and that what is collected can be told. */
 import { describe, expect, it } from 'vitest';
+import { LADDER, NEW_GAME } from '../src/game/firstGoals';
 import { ROAD_STOPS } from '../src/game/roadExtra';
 import type { Reward } from '../src/shared/types';
-import { mergeRewards, stopOf } from '../src/ui/sheetRoad';
+import { mergeRewards, opensNow, stopOf } from '../src/ui/sheetRoad';
 import { rewardTile } from '../src/ui/text';
 import { setup } from './harness';
 
@@ -30,6 +31,24 @@ describe('later prizes on the road', () => {
       expect(h.engine.claimLevel(level)).toBeNull();
     }
     expect(h.engine.levelRoad().claimable).toEqual([]);
+  });
+
+  it('promise what they pay, whatever a crack is worth', () => {
+    for (const hammerLevel of [1, 7, 30]) {
+      const { engine } = setup({ artisanLevel: 12, hammerLevel, selectedTier: 2, unlockedTier: 2 });
+      for (const level of [2, 11]) {
+        const { name } = stopOf(level, 2, 0);
+        const coins = engine.claimLevel(level)!.find((x) => x.kind === 'coins')!;
+        expect(name, `level ${level}, Power ${hammerLevel}`).toBe(`${rewardTile(coins, 2).short} coins`);
+      }
+    }
+  });
+
+  it('do not speak of skill points before the Skills button is there', () => {
+    const fresh = setup({ artisanLevel: 3, tips: [NEW_GAME, LADDER] }).engine;
+    expect(opensNow(fresh, 2).map((u) => u.key)).not.toContain('skill');
+    const later = setup({ artisanLevel: 3, tips: [NEW_GAME, LADDER, 'v7-show-skills'] }).engine;
+    expect(opensNow(later, 2).map((u) => u.key)).toContain('skill');
   });
 
   it('say egg for an egg', () => {

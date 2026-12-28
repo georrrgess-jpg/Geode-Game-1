@@ -5,6 +5,7 @@ import { keep, release } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import type { Reward } from '../shared/types';
 import { KEY_REWARD } from '../vault/types';
+import { onBoard } from '../game/firstGoals';
 import { spriteImg } from './art';
 import { animate, burst, button as press, centreIn, el, flyIcons, pop, reducedMotion, slam, type UiContext } from './dom';
 import { rewardFrame, type RewardFrame } from './frame';
@@ -14,7 +15,7 @@ import { grandeur, worthOf } from './prizeStage';
 import {
   chestActor, chestGrade, gradeOf, landPrizes, leapOut, type Landing, parcelActor, parcelPicture, prizeWords, rewardStage, type RewardStage,
 } from './rewardScene';
-import { mergeRewards, powerCredit, rankAt, rankSprite, unlocksAt } from './sheetRoad';
+import { mergeRewards, opensNow, rankAt, rankSprite } from './sheetRoad';
 import './rewards.css';
 
 export interface RewardModals {
@@ -486,7 +487,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const tier = engine.state().selectedTier;
     // one level: its number is struck on the badge, and what it opens is dealt as cards
     const level = Number(/^Level (\d+)/.exec(title)?.[1] ?? 0) || null;
-    const opens = level ? unlocksAt(level, powerCredit(engine)) : [];
+    const opens = level ? opensNow(engine, level) : [];
     // the rewards are already in the purse: show it as it was before them
     const now = purseNow();
     const sum = (kind: Reward['kind']): number => rewards.reduce((s, r) => s + (r.kind === kind ? (kind === 'coins' ? rewardCoins(r.amount, tier) : r.amount) : 0), 0);
@@ -500,6 +501,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const eggs = got.filter((r) => r.kind === 'egg').length;
     const notes = [
       ...(eggs ? [eggs > 1 ? `${eggs} eggs are in your nest` : 'An egg is in your nest'] : []),
+      ...(sum('keys') && !onBoard(engine.state(), 'vault') ? ['Keys open the Vault. It comes later.'] : []),
       ...got.flatMap((r) => (r.follows ? [`${r.follows} follows later, free`] : [])),
     ];
     if (cards.length) {

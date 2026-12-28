@@ -131,6 +131,7 @@ describe('the first ten goals', () => {
     h.engine.claimLevel(3);
     expect(firstGoal(s)).toMatchObject({ id: 'pip', title: "Warm Pip's egg" });
     s.buddies.eggs[0]!.rocks = 15;
+    expect(firstGoal(s)).toMatchObject({ id: 'pip', title: "Hatch Pip's egg", have: 0, need: 1 });
     h.engine.hatch();
     expect(now()).toBe('chest');
     s.chestsReady = 1;

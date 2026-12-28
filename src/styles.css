@@ -201,6 +201,9 @@ body {
 .icon-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 .ico { display: block; width: 100%; height: 100%; overflow: visible; }
+img.ico { object-fit: contain; }
+/* (the stand lies in the middle of a wide picture) */
+img.is-stand { transform: scale(1.7); }
 img.ico { object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
 
 /* press: down in 80 ms; dom.ts brings it back over 1.03 */

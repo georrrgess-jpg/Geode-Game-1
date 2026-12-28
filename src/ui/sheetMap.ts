@@ -11,12 +11,12 @@ import { drawGeodePreview } from '../render/geodeRenderer';
 import { formatNum } from '../shared/theme';
 import { openTitan, openTitans, titanCalls, titanFace, titansMet, titanSign } from '../titan/uiEntry';
 import type { TitanEntry } from '../titan/types';
-import { glow, spriteImg } from './art';
+import { glow, placeEggIcon, spriteImg, standIcon } from './art';
 import { rockPays } from './text';
 import { animate, button, el, reducedMotion, setClass } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
 import {
-  buddyIcon, checkIcon, coinIcon, crossIcon, crystalsIcon, hammersIcon, lockIcon, mapIcon, shardIcon, starIcon, toIcon, traitIcon, trophyIcon,
+  checkIcon, coinIcon, crossIcon, crystalsIcon, lockIcon, mapIcon, shardIcon, starIcon, toIcon, traitIcon, trophyIcon,
 } from './icons';
 import type { JourneyView } from './journey';
 import { LANDS, paintLand, paintMist } from './journeyArt';
@@ -398,7 +398,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
         body.append(row);
       }
       const prizes = CHAPTER_PRIZES.map((p) => `<p class="${ch.done >= p.at ? 'is-done' : ''}">${ch.done >= p.at ? checkIcon() : `<b>${p.at}</b>`}${
-        p.trophy ? `${trophyIcon()}<span>Trophy for your bench</span>` : `${hammersIcon()}${buddyIcon()}<span>Hammer stand and a place egg</span>`}</p>`).join('');
+        p.trophy ? `${trophyIcon()}<span>Trophy for your bench</span>` : `${standIcon()}${placeEggIcon()}<span>Hammer stand and a place egg</span>`}</p>`).join('');
       body.append(el('div', 'jp-prizes', prizes));
     } else {
       const worth = rockPays(engine, tier);
