@@ -568,10 +568,8 @@ export function createLevels(ctx: SheetContext): JourneyView {
     syncFoot(top);
     if (card && Math.abs(card.at - top) > 60) hush();
   };
-  /** Where you stand in the window: low, so what is ahead shows, but over what floats at the foot. */
-  const stand = (): number => Math.min(high * 0.7, high - 150 - under());
-  /** So far above the lower edge a stop's words come clear of the buttons there; on a narrow road they take two lines. */
-  const under = (): number => (wide < 350 ? 38 : 30);
+  /** Where you stand in the window: low, so what is ahead shows. */
+  const stand = (): number => Math.min(high * 0.7, high - 150);
   const railHigh = (): number => high - 24;
 
   const meSpot = (): Spot => {
@@ -588,12 +586,11 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const seen = info.claimable.some((l) => yOf(l) > top + 30 && yOf(l) < top + high - 20);
     collectAll.hidden = !(ready > 1 || (ready === 1 && !seen));
     if (!collectAll.hidden) setText(collectAll.querySelector('b')!, `Collect ${ready}`);
-    toMe.hidden = !lost;
-    setClass(foot, 'is-dim', !collectAll.hidden);
-    toBig.hidden = lost || !bigLevel || (yOf(bigLevel) > top + 60 && yOf(bigLevel) < top + high);
-    // words do not shine through what floats at the foot; they are back as soon as the stop comes clear of it
-    const clear = collectAll.hidden && toMe.hidden && toBig.hidden ? Infinity : top + high - under();
-    for (const [l, row] of rows) row.node.toggleAttribute('data-under', yOf(l) > clear);
+    // one gold button at a time: while this one shows, the stops keep theirs back
+    setClass(stage, 'has-all', !collectAll.hidden);
+    // the strip under the road is never empty, so the road never changes its height
+    toBig.hidden = lost || !bigLevel;
+    toMe.hidden = !toBig.hidden;
   };
 
   // ---------------------------------------------------------------- moving about
@@ -889,7 +886,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     for (let l = info.level + 1; l <= TOP_LEVEL && !bigLevel; l++) if (['hammer', 'egg', 'bench', 'skin'].includes(stopOf(l, tier, credit).sort)) bigLevel = l;
     if (bigLevel) {
       const { sort } = stopOf(bigLevel, tier, credit);
-      toBig.querySelector('span')!.textContent = `Next ${sort}: ${levels(bigLevel - info.level)}`;
+      toBig.querySelector('span')!.textContent = `Next ${sort === 'bench' ? 'workshop' : sort}: level ${bigLevel}`;
     }
   };
 
