@@ -10,7 +10,7 @@ import { ROOM } from '../render/hammerSheets';
 import { sprite } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
 import { clamp01, easeOut } from './art';
-import { drawParts, drawStand, drawStanding, drawStill, STAND_LOW, stillBox } from './hammerStand';
+import { drawParts, drawStand, drawStanding, drawStill, onItsWay, STAND_LOW, standOnItsWay, stillBox } from './hammerStand';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -327,7 +327,7 @@ export function createForge(o: ForgeOptions): Forge {
     ctx.save();
     ctx.translate(cx, floor);
     ctx.scale(1 + ring * 0.015, 1 - ring * 0.035);
-    drawStand(ctx, 0, notch - floor, tall);
+    if (!standOnItsWay()) drawStand(ctx, 0, notch - floor, tall);
     ctx.restore();
 
     // ---- the gems go in
@@ -375,7 +375,7 @@ export function createForge(o: ForgeOptions): Forge {
     };
     const stand = (visual: HammerVisual, degrees: number, steps: number): void => {
       // (the drawn one while its picture is not here)
-      if (!drawStanding(ctx, visual, 0, 0, tall, degrees, steps)) drawHammerPreview(ctx, visual, 0, -tall * 0.5, tall * 0.8, 0);
+      if (!drawStanding(ctx, visual, 0, 0, tall, degrees, steps) && !onItsWay(visual)) drawHammerPreview(ctx, visual, 0, -tall * 0.5, tall * 0.8, 0);
     };
     // two strikes of its own: lifted off the stand, and down
     let lift = 0;
@@ -420,7 +420,7 @@ export function createForge(o: ForgeOptions): Forge {
       const swell = 1 + hot * hot * 0.06;
       ctx.scale(swell, swell);
       ctx.translate(Math.sin(t * 61) * hot * hot * 3, 0);
-      if (!drawStill(ctx, o.from, 0, 0, tall)) drawHammerPreview(ctx, o.from, 0, -tall * 0.5, tall * 0.8, 0);
+      if (!drawStill(ctx, o.from, 0, 0, tall) && !onItsWay(o.from)) drawHammerPreview(ctx, o.from, 0, -tall * 0.5, tall * 0.8, 0);
       white(o.from, clamp01(hot * 1.25));
     } else if (t >= beat.rise || calm) {
       const k = calm || o.from ? 1 : easeOut(hot);

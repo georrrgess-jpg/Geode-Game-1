@@ -10,6 +10,11 @@
 @keyframes name-in { from { opacity: 0; transform: scale(1.12); } }
 .reveal-more { display: flex; justify-content: center; width: 100%; max-width: 380px; }
 
+/* the pictures are still being decoded: only the dark, warm room. The words come in once the show begins */
+.reveal.is-waiting { background: linear-gradient(180deg, #2c160a, #1c0e07 60%, #3a1d0d 62%, #1c0e07); }
+.reveal.is-waiting > * { visibility: hidden; }
+.reveal.is-waiting * { animation: none !important; }
+
 /* hammer mastery */
 .reveal-pips { display: flex; justify-content: center; gap: 7px; }
 .reveal-pips span { width: 30px; height: 30px; animation: reveal-pip 0.24s var(--ease-land) both; }
@@ -28,10 +33,28 @@
 .is-hall .reveal-stage { width: min(86cqw, 92cqh, 380px); }
 .is-hall .reveal-art { left: calc(50% - 50cqw); top: calc(50% - 50cqh); width: 100cqw; height: 100cqh; }
 #hud .k-tier .rf-title { font-size: var(--t26); }
+/* prestige: what is kept and what begins again, side by side, one after the other */
+.pg-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.pg-two > section { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 7px 6px 8px; border-radius: var(--r-chip); background: linear-gradient(180deg, #17807c, #0c4a4c); box-shadow: 0 0 0 1.5px var(--brass-lo), 0 3px 0 rgba(20, 8, 2, 0.5); color: var(--cream); animation: rf-land 0.4s var(--ease-land) calc(var(--burst) + 0.5s) both; }
+.pg-two > .is-again { background: linear-gradient(180deg, #a4552a, #6b2f14); animation-delay: calc(var(--burst) + 1.3s); }
+.pg-two h3 { font: 400 var(--t16)/1.1 var(--display); }
+.pg-two div { display: flex; justify-content: center; gap: 2px; }
+.pg-two i { width: 25px; height: 25px; }
+.pg-two i > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+.pg-two p { font-size: 12px; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+/* on a short phone the wall is worth more than the words that the chips say as well */
+@container shell (max-height: 640px) {
+  .k-prestige .rf-line { display: none; }
+  .k-prestige .rf-foot { gap: 9px; padding-top: 11px; }
+  .k-prestige .rf-chip { flex-direction: row; justify-content: center; gap: 5px; padding: 4px 6px; text-align: left; }
+  .k-prestige .rf-chip i { flex: none; width: 26px; height: 26px; }
+}
+.rf.is-tight .pg-two > section { gap: 2px; padding: 5px 4px 6px; }
+.rf.is-tight .pg-two i { width: 21px; height: 21px; }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal-flash { display: none; }
-  .reveal .rf-title { animation: none; }
+  .reveal .rf-title, .pg-two > section { animation: none; }
 }
 
 /* ---------- the forging of a hammer (forge.ts): words stay unseen until it is raised ---------- */

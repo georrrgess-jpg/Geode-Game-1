@@ -5,9 +5,8 @@
 import { getTier } from '../../data/catalog';
 import { drawSprite, sprite } from '../../render/sprites';
 import { ROOM } from '../../render/hammerSheets';
-import { sparkle } from '../art';
+import { placeEggIcon, sparkle, standIcon } from '../art';
 import type { UiContext } from '../dom';
-import { buddyIcon, hammerIcon } from '../icons';
 import { baked } from '../prizeStage';
 import { clamp01, RUG, settle, spotIn, underneath, type BigScene, type Ctx } from './hall';
 
@@ -126,7 +125,7 @@ export function chapterScene(_ui: UiContext, place: number, calm: boolean): BigS
     kicker: 'Chapter complete',
     title: t.place,
     lines: ['All five done. Its hammer stand and its egg are yours.'],
-    chips: [{ icon: hammerIcon(), word: 'Hammer stand' }, { icon: buddyIcon(), word: 'Place egg' }],
+    chips: [{ icon: standIcon(), word: 'Hammer stand' }, { icon: placeEggIcon(), word: 'Place egg' }],
     hue: '#FFC53F',
     strikeAt: EGG,
     art: ['hammer/shop_', 'land/road_egg'],

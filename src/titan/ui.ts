@@ -9,6 +9,7 @@ import { preloadSprites, sprite, spriteUrl } from '../render/sprites';
 import { holdTone, speaks } from '../audio/speaks';
 import type { GeodeDebug, Reward, UiSound } from '../shared/types';
 import { animate, burst, button as press, el, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
+import { placeEggIcon, spriteHtml } from '../ui/art';
 import { coinIcon } from '../ui/icons';
 import { button, page } from '../ui/kit';
 import { formatNum } from '../shared/theme';
@@ -86,7 +87,6 @@ function medalHtml(tier: number, rank: TitanRank): string {
   return `<span class="tt-medal r${rank}${rank === 3 && url ? ' is-cup' : ''}">${pic}${rank === 3 && url ? '' : `<em>${ROMAN[rank]}</em>`}</span>`;
 }
 
-const EGG = '<svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4c9 0 15 12 15 21 0 11-6 18-15 18S9 36 9 25C9 16 15 4 24 4z" fill="#c98f4e" stroke="#2a130c" stroke-width="3"/><path d="M13 20c3-8 7-13 11-13 1 6-3 13-11 13z" fill="#ffe9b0"/><path d="M15 30l6-6 5 5 6-8 5 5c0 9-5 14-13 14-5 0-8-4-9-10z" fill="#2cc4b0"/><path d="M21 24l5 5-2 11-5-9z" fill="#c9fff2"/></svg>';
 const HAND = '<svg viewBox="0 0 48 56" aria-hidden="true"><path d="M17 5c3 0 5 2 5 5v15l3-1c2-.6 4 .4 5 2 2-1 5 0 6 2 3-1 6 1 6 4v9c0 9-6 13-13 13-8 0-12-3-16-10L6 32c-1.500-3 .5-5 3-5 1.500 0 2.500.8 3 1.500V10c0-3 2-5 5-5z"/></svg>';
 
 export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScreen {
@@ -290,12 +290,12 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     });
     if (!first) return list;
     // the feat of the Furnace lays an egg of its own (buddy/eggs.ts)
-    if (tier === FEAT_TITAN && r === 1 && !engine.state().buddies.owned.emberpup) list.push(tile(EGG, 'Rare egg'));
+    if (tier === FEAT_TITAN && r === 1 && !engine.state().buddies.owned.emberpup) list.push(tile(spriteHtml('nest/egg_legendary', 'ico', placeEggIcon()), 'Rare egg'));
     if (prize.coinBonus) list.push(tile(coinIcon(), `+${Math.round(prize.coinBonus * 100)}% pay`, 'is-bonus'));
     if (prize.trophy) {
       const url = spriteUrl(`titan/trophy-${tier}`);
       list.push(tile(url ? `<span class="tt-cup" style="background-image:url('${url}')"></span>` : '', 'Trophy', 'is-trophy'));
-      list.push(tile(EGG, 'Place egg'));
+      list.push(tile(placeEggIcon(), 'Place egg'));
     }
     return list;
   }
@@ -311,6 +311,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   function slowSwitch(lost: number): HTMLElement | null {
     if (lost < SLOWER_AFTER) { slower = false; return null; }
     const node = press('tt-switch', '<i><u></u></i><span><b>Slower blows</b><small>Same prizes</small></span>', 'titan-slower', () => {
+      if (starting) return;
       slower = !slower;
       node.setAttribute('aria-checked', String(slower));
       setClass(node, 'is-set', slower);
@@ -321,7 +322,27 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     return node;
   }
 
+  /** A duel waits for its pictures. */
+  let starting = false;
+  /** Which start is meant: one left behind by a closed or changed card must not begin by itself. */
+  let turn = 0;
+  function callOff(): void {
+    turn++;
+    starting = false;
+  }
+  /** The tap has worked, the pictures are still on their way. */
+  function showStarting(): void {
+    for (const id of ['titan-start', 'titan-card-goon', 'titan-goon', 'titan-retry']) {
+      const b = host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+      if (b) b.disabled = true;
+    }
+    const go = host.querySelector<HTMLElement>('.kb-go');
+    go?.setAttribute('aria-busy', 'true');
+    go?.querySelector('b, .kb-label')?.replaceChildren('Getting ready');
+  }
+
   function showHall(): void {
+    callOff();
     duel = null;
     entry = null;
     dropTimers();
@@ -353,6 +374,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   function showCard(tier: number): void {
     const found = find(tier);
     if (!found?.fights) return hide();
+    callOff();
     entry = found;
     stage = found.fights;
     duel = null;
@@ -379,7 +401,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
         const waits = r === t.nextRank ? t.cracksToWake : 0;
         const state = r <= t.rank ? 'Won' : ready ? 'Ready' : waits > 0 ? `${waits} more ${waits === 1 ? 'crack' : 'cracks'}` : `After stage ${r - 1}`;
         const b = press(`tt-plate r${r}${r === stage ? ' is-picked' : ''}${ready ? '' : ' is-shut'}`, `<b>${ROMAN[r]}</b><small>${state}</small>`, `titan-stage-${r}`, () => {
-          if (!ready || stage === r) return;
+          if (!ready || stage === r || starting) return;
           stage = r;
           draw();
         });
@@ -423,19 +445,20 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   }
 
   // ------------------------------------------------------------ the duel begins
-  let starting = false;
   async function start(from: Phase): Promise<void> {
     if (!entry || starting || stop === 'duel') return;
     starting = true;
+    const mine = ++turn;
     const { tier } = entry;
+    showStarting();
     speaks({ titan: tier });
     // his pictures are on their way since the card opened; after a moment the drawn boulder steps in
     const s = engine.state();
     const { worn } = s.vault;
     const held = worn ? `skins/stills_${worn}` : `hammer/${hammerLook(s)}`;
     await Promise.race([Promise.all([fetchTitan(tier), preloadSprites(held)]), new Promise((ok) => setTimeout(ok, 1800))]);
+    if (turn !== mine || !entry) return;
     starting = false;
-    if (!open || entry?.tier !== tier) return;
     const hammer = sprite(held) ?? sprite(`hammer/${hammerLook(s)}`);
     scene.prepare(tier, hammer);
     screen.dataset.tier = String(tier);
@@ -997,6 +1020,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
 
   function hide(): void {
     if (!open) return;
+    callOff();
     open = false;
     cancelAnimationFrame(raf);
     resizer?.disconnect();

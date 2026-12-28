@@ -2,6 +2,8 @@
 import { hasSprite, spriteArrived, spriteUrl } from '../render/sprites';
 import { INK } from '../shared/theme';
 import { el, reducedMotion } from './dom';
+import { eggPicture } from './egg';
+import { hammersIcon } from './icons';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -44,6 +46,14 @@ export function spriteHtml(name: string, cls: string, fallback = ''): string {
   }
   return `<span class="${cls}" data-awaits="${name}">${fallback}</span>`;
 }
+
+/** Pip's egg is the one that lies in the nest on the bench: the same shell wherever it is spoken of. */
+export const PIP_EGG = 'nest/egg_common';
+/** An egg nobody has laid yet, as the road and the places promise it. */
+export const PLACE_EGG = 'land/road_egg';
+export const pipEggIcon = (): string => spriteHtml(PIP_EGG, 'ico', eggPicture('COMMON', 'ico'));
+export const placeEggIcon = (): string => spriteHtml(PLACE_EGG, 'ico', eggPicture('COMMON', 'ico'));
+export const standIcon = (): string => spriteHtml('hammer/shop_stand', 'ico is-stand', hammersIcon());
 
 export const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 export const easeOut = (k: number): number => 1 - Math.pow(1 - clamp01(k), 3);

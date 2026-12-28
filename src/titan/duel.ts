@@ -26,7 +26,8 @@ export const LAUGH = 1.8;
 export const RECOVER = 0.6;
 export const TIRED_AT = 90;
 export const CORE_EVERY = 0.35;
-const CORE_FIRST = 0.25;
+/** An opening is this old when its first core lights up. */
+export const CORE_FIRST = 0.25;
 const CORE_LIFE = 1.25;
 const CORES = [6, 8] as const;
 /** A Perfect answer keeps him open this much longer, up to a second. */

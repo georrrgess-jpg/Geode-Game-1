@@ -12,3 +12,5 @@
 
 **Needed with the new trophy:** in `src/titan/uiEntry.ts`, `EYES`, entry 8 changes from `[[48, 56]]` to `[[34.6, 45], [58.3, 45.5]]`.
 Without it the unbeaten Titan on the Map shows one light on his nose.
+
+Built since: in part 2 both front paws circle him (`orbit` in poses.ts, `rig.carry` in rig.ts), each under its light: pads before him, backs behind him.

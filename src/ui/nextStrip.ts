@@ -15,12 +15,13 @@ export interface NextStrip {
 export function createNextStrip({ engine }: UiContext, open: (tier: number, fromKeyboard: boolean) => void): NextStrip {
   const node = button(
     'next-strip',
-    `<span class="ns-track"><i class="ns-fill"></i><b></b></span><span class="ns-lane"><i class="ns-walker">${hammerIcon()}</i></span><span class="ns-pic"></span>`,
+    `<span class="ns-track"><i class="ns-fill"></i><b><span></span><span></span></b></span><span class="ns-lane"><i class="ns-walker">${hammerIcon()}</i></span><span class="ns-pic"></span>`,
     'next-place',
     (ev) => open(engine.state().unlockedTier + 1, ev.detail === 0),
   );
   const fill = node.querySelector<HTMLElement>('.ns-fill')!;
   const line = node.querySelector('b')!;
+  const [place, left] = [...line.children] as [HTMLElement, HTMLElement];
   const lane = node.querySelector<HTMLElement>('.ns-lane')!;
   const pic = node.querySelector<HTMLElement>('.ns-pic')!;
   let art = '';
@@ -41,16 +42,17 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
         pic.replaceChildren(spriteImg(picture, '', mapIcon()));
       }
       const full = share >= 1;
-      // words, hammer and the Journey all count the purse; around half way there is only room for the
-      // numbers beside the hammer, and the picture stands for the name
+      // words, hammer and the Journey all count the purse
       const sum = `${formatNum(Math.min(cost, s.coins))} / ${formatNum(cost)}`;
-      const words = share > 0.24 && share < 0.72 ? sum : `${name} ${sum}`;
+      const words = `${name} ${sum}`;
       const key = `${words}|${Math.floor(share * 100)}`;
       if (key === said) return;
       said = key;
       setClass(node, 'is-full', full);
-      setText(line, full ? `Travel to ${name}` : words);
-      // the words keep to the longer side of the hammer (bench.css), so it never walks over them
+      setText(place, full ? `Travel to ${name}` : `${name} `);
+      setText(left, full ? '' : sum);
+      // the words keep to the longer side of the hammer (bench.css), so it never walks over them; where that is
+      // too short for both, the amount stays and the picture alone says where to
       setClass(node, 'is-past', share >= 0.49);
       line.style.setProperty('--at', share.toFixed(3));
       fill.style.transform = `scaleX(${share.toFixed(3)})`;

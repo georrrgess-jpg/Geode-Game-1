@@ -74,7 +74,7 @@ export function createOpenPage(
   const sure = el('p', 'vd-sure', '', 'vault-sure');
   const opens = el('div', 'vd-opens');
   const one = kitButton({ kind: 'go', label: 'Open 1', price: `${keyImg()}<span>1 key</span>`, testid: 'vault-open-1', onClick: () => hooks.open(1, one) });
-  const ten = kitButton({ kind: 'later', label: 'Open 10', price: `${keyImg()}<span>10 keys</span>`, testid: 'vault-open-10', onClick: () => hooks.open(10, ten) });
+  const ten = kitButton({ kind: 'go', label: 'Open 10', price: `${keyImg()}<span>10 keys</span>`, testid: 'vault-open-10', onClick: () => hooks.open(10, ten) });
   opens.append(ten, one);
 
   const facts = el('div', 'vd-facts');
@@ -108,7 +108,9 @@ export function createOpenPage(
       }
       const epic = v.pity.epic;
       sure.innerHTML = `${gemSvg('EPIC')}<span>${epic === 1 ? 'Epic or better on the next open' : `Epic or better within ${epic} opens`}</span>`;
-      for (const c of ['kb-go', 'kb-later']) one.classList.toggle(c, (c === 'kb-go') === v.keys >= 1);
+      // one green button: the ten once they can be opened. Slate is only for what is out of reach
+      const face = v.keys >= 10 ? 'is-wood' : v.keys >= 1 ? 'kb-go' : 'kb-later';
+      for (const c of ['kb-go', 'is-wood', 'kb-later']) one.classList.toggle(c, c === face);
       one.setAttribute('aria-disabled', String(v.keys < 1));
       // beside nine keys it would look like a near miss: it is there once it can be used
       ten.hidden = v.keys < 10;

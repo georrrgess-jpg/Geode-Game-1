@@ -126,16 +126,19 @@ export const buddiesSheet: SheetFactory = (ctx) => {
       });
       let was = 0;
       let size = 0;
+      let below = 58;
       let sizedFor = '';
       const canvas = ctx.canvas('bd-canvas', (c, _t, w, h, age) => {
         const dt = Math.min(0.05, Math.max(0, age - was));
         was = age;
         if (!figure) return;
-        const y = h - (h < 200 ? 50 : 58); // his feet clear of his name
         if (sizedFor !== `${chosen}|${w}|${h}`) {
           sizedFor = `${chosen}|${w}|${h}`;
-          size = fitFigure(chosen, w - 40, y - (h < 200 ? 6 : 22), 260, masteryProgress(save().owned[chosen]?.rocks ?? 0).step >= TRICK_FROM);
+          // his feet clear of his name, also where it takes two lines
+          below = Math.max(h < 200 ? 50 : 58, plate.offsetHeight + (h < 200 ? 20 : 23));
+          size = fitFigure(chosen, w - 40, h - below - (h < 200 ? 6 : 22), 260, masteryProgress(save().owned[chosen]?.rocks ?? 0).step >= TRICK_FROM);
         }
+        const y = h - below;
         drawCushion(c, w / 2, y, size / 100);
         figure.draw(c, w / 2, y + 2, size, dt);
       });

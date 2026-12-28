@@ -220,6 +220,7 @@
 .vd-sure .vg { width: 18px; height: 18px; }
 .vd-opens { display: flex; gap: 12px; width: 100%; max-width: 380px; padding-bottom: 5px; }
 #hud .vd-opens .kb { flex: 1 1 0; min-height: 60px; padding-inline: 8px; }
+#hud .vd-opens .is-wood { --edge: #3a1c0b; background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 32%), linear-gradient(180deg, #9a5a2a, #6f3a18); color: #fff; text-shadow: var(--outline-sm); }
 #hud .vd-opens .kb[hidden] { display: none; }
 .vd-opens .kb-line { flex-wrap: wrap; gap: 0 8px; }
 .vd-opens .kb-price { font: 800 13px/1.2 var(--body); }
@@ -290,7 +291,7 @@
 .vk-tools { display: flex; gap: 6px; width: 100%; }
 #hud .vk-tool { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 44px; max-width: 78px; min-height: 46px; padding: 3px 2px 4px; border-radius: 12px; background: linear-gradient(180deg, #8d5128, #5c2f17); box-shadow: inset 0 1.5px 0 rgba(255, 224, 170, 0.4), 0 0 0 1.5px var(--line), 0 3px 0 1.5px #2a130c; color: var(--cream); }
 .vk-tool .ico { width: 21px; height: 21px; }
-.vk-tool small { font-size: 11px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.vk-tool small { font-size: 11px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
 .vk-tool path[d^='M12 21'] { fill: rgba(24, 9, 2, 0.5); stroke: #ffd9c0; stroke-width: 1.8; }
 .vk-tool[aria-pressed='true'] path[d^='M12 21'] { fill: #ff4d5e; stroke: #ffe3d2; }
 #hud .vk-tool[aria-pressed='true'] { background: linear-gradient(180deg, #b0702f, #84471d); box-shadow: inset 0 0 0 1.5px var(--brass-mid), 0 0 0 1.5px var(--line), 0 3px 0 1.5px #2a130c; }
@@ -334,7 +335,7 @@
 .vk-card.is-selected::before { opacity: 1; background: none; box-shadow: 0 0 0 3px #ffe27a, 0 0 12px 3px rgba(255, 190, 60, 0.7); }
 .vk-card.r-primordial { z-index: 1; }
 /* the rarest family has a shelf of its own: three across, larger than any other card */
-.vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; padding: 15px 14px 24px; }
+.vk-list > .r-primordial > .vk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 22px; padding: 15px calc(var(--side) + 9px) 24px; }
 /* a Primordial lights its neighbours */
 .vk-card.r-primordial .vc-face::before { content: ''; position: absolute; inset: -14%; background: radial-gradient(closest-side, rgba(255, 110, 40, 0.75) 62%, transparent); }
 /* missing: its own shape in the dark, with a rim in the colour of its rarity */
@@ -409,6 +410,7 @@
 @container vault (max-height: 620px) and (max-aspect-ratio: 23 / 20) {
   .vp-skins { --stage: 114px; } /* a name of two lines, the stars, and whole buttons under them */
   .vk-words { top: 6px; bottom: 8px; }
+  .vk-tools { gap: 4px; }
   .vk-stage :is(.vk-rank, .vk-line), .vk-stage.is-missing .kit-meter { display: none; }
   .vk-foot:has(.kit-state) { height: calc(40px + env(safe-area-inset-bottom, 0px)); }
 }

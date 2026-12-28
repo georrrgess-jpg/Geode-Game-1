@@ -204,8 +204,8 @@ export function createVaultEntry(
       pop(badge, 1.45, 420);
       pop(node, 1.12, 420);
       burst(layers.fx, to.x, to.y, ['#FFD23F', '#FFF4DC', '#2CC4B0'], 12, 44);
+      sound.ui('vaultKey'); // as it lands, not as it takes off
     }, 430);
-    sound.ui('claim');
     const words = from ? SOURCE[from] : undefined;
     from = null;
     if (words) hooks.said(amount, words);

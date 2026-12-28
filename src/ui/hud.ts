@@ -1,5 +1,7 @@
 /** The HUD: top bar, stage overlays and the glue to the dock, sheets and reward sequences. */
-import { onBoard } from '../game/firstGoals';
+import { firstGoal, onBoard } from '../game/firstGoals';
+import { pipEggIcon, placeEggIcon } from './art';
+import { claimPip } from './goalNow';
 import { STREAK_STEPS } from '../game/streak';
 import './chrome.css';
 import { getCrystal, getTier } from '../data/catalog';
@@ -29,7 +31,7 @@ import { reducedMotion, animate,
 import { installPass } from '../pass/ui';
 import { createDrawers, type DrawerKind, type OpenOptions } from './drawers';
 import {
-  buddyIcon, coinIcon, flameIcon, gearIcon, gemIcon, hammerIcon, installIconDefs, keyIcon, lanternIcon, starIcon, trophyIcon, boostIcon,
+  coinIcon, flameIcon, gearIcon, gemIcon, hammerIcon, installIconDefs, keyIcon, lanternIcon, starIcon, trophyIcon, boostIcon,
 } from './icons';
 import { createNest } from './nest';
 import { createNextStrip } from './nextStrip';
@@ -208,6 +210,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     act(kind, from, slot) {
       if (kind === 'claim') claimGoal(from, slot);
       else if (kind === 'level') {
+        const egg = firstGoal(engine.state())?.id === 'pip' ? claimPip(engine) : null;
+        if (egg) return rewards.granted(egg.title, egg.got);
         const level = engine.levelRoad().claimable[0];
         const got = level === undefined ? null : engine.claimLevel(level);
         if (got) rewards.granted(`Level ${level} reward`, got);
@@ -307,7 +311,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     open: () => { used('dig'); digScreen.show(); },
     news: (title, text) => { if (onBoard(engine.state(), 'dig')) icoToast('dig', lanternIcon(), title, text); },
   });
-  const nest = createNest(ui, () => open('buddies', {}, false), (title, text) => icoToast('nest', buddyIcon(), title, text));
+  const nest = createNest(ui, () => open('buddies', {}, false), (title, text) => icoToast('nest', pipEggIcon(), title, text));
   stageLayer.append(digEntry.node, nest.node);
   // a picture that cannot be fetched leaves its place empty, never the browser's broken frame
   root.addEventListener('error', (ev) => {
@@ -825,7 +829,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (!welcomed && sessionAge < 10) {
       welcomed = true;
       greeting = WELCOME_SECONDS;
-      toast('eggs', `<span class="toast-ico">${buddyIcon()}</span>`, 'Welcome back!', `${eggsLaid === 1 ? 'An egg waits' : `${eggsLaid} eggs wait`} in the nest`, {
+      toast('eggs', `<span class="toast-ico">${placeEggIcon()}</span>`, 'Welcome back!', `${eggsLaid === 1 ? 'An egg waits' : `${eggsLaid} eggs wait`} in the nest`, {
         // it may have to wait for the title or another line
         shown: () => { greeting = WELCOME_SECONDS; },
       }, WELCOME_SECONDS);
