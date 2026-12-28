@@ -19,7 +19,7 @@ import {
 import { FLIGHT_TIME } from '../game/find';
 import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
-import { type Box, computeStage, stageRects, type Stage } from '../shared/layout';
+import { type Box, computeStage, notch, stageRects, type Stage } from '../shared/layout';
 import { formatNum } from '../shared/theme';
 import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, Reward, SoundSystem } from '../shared/types';
 import { createCelebrations, forceReveal } from './celebrate';
@@ -519,6 +519,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const safeTop = topbar.offsetHeight;
     const safeBottom = dock.node.offsetHeight;
     if (!width || !height || !safeTop || !safeBottom) return;
+    // (the header keeps 9 px of air of its own, a dish 6)
+    const air = getComputedStyle(topbar);
+    const past = (pad: string): number => { const n = parseFloat(pad) || 0; return n > 9 ? n - 4 : 0; };
+    notch.left = past(air.paddingLeft);
+    notch.right = past(air.paddingRight);
     insetCache = { safeTop, safeBottom, coinTarget: offsetIn(coinIco), gemTarget: offsetIn(gemIco) };
     stageLayer.style.top = `${safeTop}px`;
     stageLayer.style.bottom = `${safeBottom}px`;

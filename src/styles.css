@@ -94,6 +94,9 @@ body {
   overflow: clip;
   background: #6a4128;
   container: shell / size;
+  /* what a notch takes of the shell itself: on a wide phone the air beside the shell has already taken some of it */
+  --in-l: max(0px, env(safe-area-inset-left, 0px) - max(0px, (100vw - 800px) / 2));
+  --in-r: max(0px, env(safe-area-inset-right, 0px) - max(0px, (100vw - 800px) / 2));
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
