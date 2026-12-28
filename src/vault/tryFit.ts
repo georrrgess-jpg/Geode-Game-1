@@ -49,7 +49,7 @@ export function swingAt(at: number, blows: readonly number[], calm: boolean, out
       const k = easeInCubic((p - 0.72) / 0.28);
       angle = lerp(BACK, HIT, k);
       squash = lerp(0.9, 1.3, k);
-      stretch = 1 + 0.12 * Math.sin(k * Math.PI);
+      stretch = 1 + 0.08 * Math.sin(k * Math.PI);
     }
   } else angle = lerp(HIT, REST, easeInOut(clamp((age - BITE) / 0.5, 0, 1)));
   out.angle = angle;
