@@ -1,19 +1,20 @@
 # Version 8: state of the work
 Kept by the coordinating chat. Every round adds what is new; times in UTC.
+Plan since 02:47: building ends at 04:30, or earlier when the usage plan asks for it; joining until 05:15, then a test version and the revision rounds.
 
 | Branch | Orders | State | Last commit | Open point |
 |---|---|---|---|---|
 | v8-skins-a | skins-2, skins-3 | finished, 18 skins | 072efaf | none |
 | v8-skins-b | skins-4, skins-5 | 11 skins or more in, going on | e7703b2 | none |
-| v8-titans-a | titan-1, 2, 3 | working | 2398c65 | nothing pushed yet, asked at 02:43 |
+| v8-titans-a | titan-1, 2, 3 | Titan 2 finished; 1 and 3 drafts, saved, not to be merged yet | d306555 | none |
 | v8-titans-b | titan-4, 5, 7 | Titan 5 in, 7 being repaired | cf2840c | none |
 | v8-icons-lands | icons-a, journey-lands, titan-8, icons-b | icons-a, journey-lands, titan-8 in | 46da04e | none |
 | v8-world | rocks, places, chest-gifts (pictures) | rocks and places working, chest pictures in | 9667ef3 | none |
 | v8-vault | vault-front, scenes-forge, scene-primordial, skins-menu, vault-ten | pictures of three scenes in | e52f4aa | stills scale, see above; scene pictures not read yet |
-| v8-menus | skills, hammer-shop, dig-page, crystals-settings | working | 92c798a | nothing pushed yet, asked at 02:43 |
-| v8-sound | sound-core, sound-rare, sound-voices | working | 8a2530c | nothing pushed yet, asked at 02:43 |
-| v8-duel | titan-screen, titan-more | working | 44e0b61 | nothing pushed yet, asked at 02:43; entrance: name cut at both edges, flash too white |
-| v8-journey | journey, goals | working | 79b09d7 | nothing pushed yet, asked at 02:43; land pictures wait for it |
+| v8-menus | skills, hammer-shop, dig-page, crystals-settings | skills finished; shop, dig page, crystals saved unfinished | 6b48ca0 | sheetShop.ts: base changed the guard icon, take the new file |
+| v8-sound | sound-core, sound-rare, sound-voices | sound-core saved unfinished | 3f32a9d | 3 of 25 sound tests fail until the packs are baked again; not to be merged yet |
+| v8-duel | titan-screen, titan-more | first round of the new fight in | 8d34232 | none |
+| v8-journey | journey, goals | saved unfinished | 0b57aa1 | not reviewed, not to be merged yet |
 | v8-break | break-rare | working | 8d95908 | none |
 | v8-upgrades | upgrades, chest-gifts (screens) | working | 6217bc7 | none |
 | v8-buddies | buddies-b, buddies-c | working | 31ab1e5 | none |
