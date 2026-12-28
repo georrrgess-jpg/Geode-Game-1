@@ -3,8 +3,9 @@
  * rarity in its nest, and a living figure for pages and cards. Whoever has no pictures of his own is shown by
  * the old form he grew from, or by his egg.
  */
+import { goldRockIcon } from '../ui/art';
 import { spriteArrived, drawSprite, hasSprite, preloadSprites, spriteUrl } from '../render/sprites';
-import { boostIcon, chestIcon, coinIcon, crystalsIcon, flameIcon, gemIcon, geodeIcon, hammerIcon, lanternIcon, shardIcon, starIcon, streakIcon, xpIcon } from '../ui/icons';
+import { boostIcon, chestIcon, coinIcon, crystalsIcon, gemIcon, geodeIcon, hammerIcon, lanternIcon, shardIcon, starIcon, streakIcon, xpIcon } from '../ui/icons';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { standIn } from '../render/standin';
 import { buddyModule } from './cast';
@@ -35,7 +36,7 @@ export function wearHue(node: HTMLElement, rarity: BuddyRarity): void {
 }
 
 const PERK: Readonly<Record<PerkKind, () => string>> = {
-  coins: coinIcon, xp: xpIcon, chipPay: coinIcon, fever: flameIcon, feverTime: flameIcon, golden: geodeIcon, boostTime: boostIcon,
+  coins: coinIcon, xp: xpIcon, chipPay: coinIcon, fever: () => goldRockIcon(), feverTime: () => goldRockIcon(), golden: geodeIcon, boostTime: boostIcon,
   radiant: crystalsIcon, recut: shardIcon, extraChip: hammerIcon, streakKeep: streakIcon, gem: gemIcon, luckyPerfect: starIcon,
   chest: chestIcon, digSwing: hammerIcon, digLamp: lanternIcon, borrow: starIcon,
 };
