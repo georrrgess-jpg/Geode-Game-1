@@ -1,0 +1,7 @@
+- vault-ten: nothing is open for `setSkinTitans`; `src/main.ts` already calls it at the start and after a Titan falls. Do not add it to hud.ts.
+- vault-ten for skins: `src/vault/skinLadder.ts` adds each rarity's part of a blow on top of a skin's own `impact`, which is drawn 1.3 times as large. A Celestial needs `constellation`, a Primordial may bring its own `hues`.
+- vault-ten for scenes: a copy plays `shortSeconds` when its scene has one, else the melt in `scenes/_copy.ts`. The tray of ten is `scenes/_ten.ts`; every colour its sparks use must be in `fx.warm()`, or a canvas is made in play.
+- vault-ten for anybody: `setPrimordialDay()` is called by the stage when it names a new find, never by a replay.
+- vault-ten: the Celestial scene still has its old start and end; the dome, the clouds and the drawn constellation of the order are open.
+- vault-ten for scenes: the Primordial seam is `EMBER` in `scenes/_shell.ts`; `tintSeam` paints it in layers (black, ember, gold, white). Light thrown by a seam takes `GLOW` from `scenes/roll.ts`, not `SEAM`. While the stage waits for Primordial art it lights the stone itself (`charge` in stage.ts).
+- vault-ten for scenes: `starBar(stage, k, alpha, color)` places itself; fade it before the words come.

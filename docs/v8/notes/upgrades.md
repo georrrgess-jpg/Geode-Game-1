@@ -1,6 +1,6 @@
 # upgrades
 - Stage: `src/render/upgradeAnswer.ts` owns how hammer, rock and lead answer a buy; it hooks into `renderer.ts` in four places (import, `benchLift` in `hammerPose`, `benchHop`/`benchSwing` in `drawBuddyAt`, `benchHeat` after `drawStageHammer`). Keep them when that file is rebuilt.
-- Buddy home: the sheet shows the lead's portrait and mastery at Buddy 20. There is no buddies sheet to open yet; the button "Open buddies" belongs under the prize strip in `sheetUpgrade.ts` once a drawer kind exists. `leadForm` in `upgradeShow.ts` is the place to swap in own portraits.
+- Buddy home: the sheet shows the lead's portrait and mastery at Buddy 20. "All buddies" beside Details opens the buddies page once one is owned. `leadForm` in `upgradeShow.ts` is the place to swap in own portraits.
 - Goals: a claimed goal no longer rings the rock, and its gems start at the Goals button (`fxCelebrations.ts`).
 - Clean-up: `.up-boom`, `.up-ring`, `.up-stamp`, `.upcard.bought`, `.up-glint`, `swing-ico`, `spin-ico`, `jig-ico` in `chrome.css` and the `.up-body`, `.up-hero` family in `styles.css` have no user left.
 - Buddy level brings nobody and changes no look (eggs do), so the sheet no longer says so. `leadPicture` in `upgradeShow.ts` gives the lead's `buddy/<id>_still`; card and sheet use it, `buddyPortrait` can replace it. Left with the old promise: `SECOND_BUDDY`, `BUDDY_FORMS` and "A new buddy joins!" in `src/ui/text.ts` and the `buddy` reveal in `celebrate.ts`; check whether anything still shows them.

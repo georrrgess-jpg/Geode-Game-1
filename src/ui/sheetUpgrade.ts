@@ -532,6 +532,10 @@ export const upgradeSheet: SheetFactory = (ctx) => {
         if (open) animate(back, [{ transform: 'translateY(20px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.2,.9,.3,1.1)' });
       } });
       more.append(amount, details);
+      // the way to everybody: who comes along, how the next one is met
+      if (kind === 'chisel' && Object.keys(engine.state().buddies.owned).length) {
+        more.append(kitButton({ kind: 'quiet', label: 'All buddies', testid: 'all-buddies', onClick: () => ctx.open('buddies') }));
+      }
       foot.append(buy, state, more);
       root.append(front, back, foot);
 

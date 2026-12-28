@@ -4,7 +4,8 @@
  * player's title is the same room with the smith, his wooden mallet and the first plain stone in it.
  */
 import { buddyModule } from '../buddy/cast';
-import { buddyReady, drawBuddyModule, type BuddyShow } from '../buddy/draw';
+import { buddyStands, drawBuddyModule, type BuddyShow } from '../buddy/draw';
+import { masteryLook } from '../buddy/stage';
 import { drawBuddy } from '../render/buddyArt';
 import { sprite } from '../render/sprites';
 import type { Logo } from './logo';
@@ -71,6 +72,8 @@ export interface TitleWho {
   lead: string | null;
   buddyForm: number;
   buddyCount: number;
+  /** The lead's mastery step: what he wears. */
+  leadStep?: number;
   /** Ids of up to five crystals, the best first. */
   best: readonly string[];
   chest: boolean;
@@ -236,7 +239,7 @@ function drawKeeper(ctx: Ctx, l: TitleLayout, f: TitleFrame, hop: number): void 
 let glad: HTMLCanvasElement | null = null;
 export function warmLead(ctx: Ctx, l: TitleLayout, who: TitleWho): void {
   const module = who.lead ? buddyModule(who.lead) : undefined;
-  if ((who.lead === null && !who.buddyCount) || (module && buddyReady(module, show))) return;
+  if ((who.lead === null && !who.buddyCount) || (module && buddyStands(module))) return;
   const { x, y, size } = l.buddy;
   const base = { x, y, size, form: who.buddyForm, slot: 1, charge: 0, strikeAge: null };
   ctx.save();
@@ -257,7 +260,9 @@ function drawLead(ctx: Ctx, l: TitleLayout, who: TitleWho, f: TitleFrame, hop: n
   const { x, y, size } = l.buddy;
   const module = who.lead ? buddyModule(who.lead) : undefined;
   show.still = f.calm;
-  if (module && buddyReady(module, show)) {
+  show.glow = 0.9;
+  masteryLook(who.leadStep ?? 0, show);
+  if (module && buddyStands(module)) {
     shadowAt(ctx, x, y, size * 0.4, 0.6);
     const s = (size * module.size) / 100;
     const k = hop >= 0 ? Math.sin(hop * Math.PI) : cheer !== null ? clamp(cheer * 6) : 0;

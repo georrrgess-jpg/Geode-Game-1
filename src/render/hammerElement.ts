@@ -4,6 +4,7 @@
  * flash, every ten levels). Every picture is painted once, while the bench is idle; a frame only copies.
  */
 import type { HammerId, HammerVisual } from '../shared/types';
+import { wornSkin } from '../vault/skinArt';
 import { clamp, easeOutBack, easeOutCubic, hash, poly, roundRect, TAU, type Ctx } from './fxMath';
 import { addLayer } from './layers';
 
@@ -797,6 +798,8 @@ export function drawElementFront(ctx: Ctx, visual: HammerVisual, pose: Held, tim
 }
 
 // ---------------------------------------------------------------- the trail and the blow
+/** What is left of the element's burst under the burst of a worn skin: that one is what the player chose to see. */
+const BESIDE_SKIN = 0.3;
 
 const DUST = 8;
 const dustX = new Float32Array(DUST);
@@ -883,7 +886,7 @@ function drawBlow(ctx: Ctx, x: number, y: number, r: number, a: Art): void {
   const size = r * (0.44 + 0.016 * blowForce);
   if (k < 1) {
     const open = still ? 1 : 0.72 + 0.4 * easeOutCubic(k);
-    stamp(ctx, a.burst, x, y, size * open, (0.8 + 0.02 * blowForce) * (1 - k * k), still ? 0 : k * 0.35);
+    stamp(ctx, a.burst, x, y, size * open, (0.8 + 0.02 * blowForce) * (1 - k * k) * (wornSkin() ? BESIDE_SKIN : 1), still ? 0 : k * 0.35);
     if (flare && !still && blowForce >= 1) {
       const long = size * (1.1 + 0.06 * blowForce) * (0.6 + 0.6 * k);
       stamp(ctx, flare, x, y, long, 1 - k, -0.38);

@@ -1,10 +1,10 @@
 /**
- * The four special rocks, each readable at a glance. Studded: cut gems set in the stone. Volatile:
- * scorched, split by pulsing red fissures and spitting sparks. Armored: riveted plate that flies off
- * at the first blow. Twin: two colours, two clusters and two lights circling each other.
- * Overlays are renders of an average body (art/geodes.py), fitted to each place's silhouette.
+ * The four special rocks, each readable at a glance. Studded: five cut gems on a gold chain. Volatile:
+ * swollen, split by pulsing hot seams and spitting sparks. Armored: iron bands and a lock that fly off
+ * at the first blow. Twin: two stones grown together at the waist, one cyan and one magenta.
+ * The bands and the chain are rendered on each place's own stone (art/geodes.py).
  */
-import type { GeodeDrawOptions } from '../shared/types';
+import type { GeodeDrawOptions, RockTrait } from '../shared/types';
 import {
   TAU, type Ctx, type Pt, type RGB, clamp, css, dprOf, easeOutCubic, fillPoly, glint, lerp, orb, reducedMotion, rng,
   strokeLine, tracePoly, bucket,
@@ -31,54 +31,28 @@ export function heartbeat(time: number): number {
   return Math.exp(-((t - 0.12) ** 2) / 0.004) + 0.7 * Math.exp(-((t - 0.38) ** 2) / 0.006);
 }
 
-// ---------- Fitting an overlay to a place ----------
-interface Fit {
-  sx: number;
-  sy: number;
-  dx: number;
-  dy: number;
+// ---------- The pictures ----------
+const WORN: Partial<Record<RockTrait, (tier: number) => string>> = {
+  studded: (tier) => `geode/${tier}-studded`,
+  armored: (tier) => `geode/${tier}-armor`,
+  twin: () => 'geode/trait-twin',
+};
+
+/** The picture a special rock of this place wears, if it has one. */
+export function traitArt(tier: number, trait: RockTrait): string[] {
+  const name = WORN[trait]?.(tier);
+  return name ? [name] : [];
 }
 
-const fits = new Map<number, Fit>();
-
-/** Maps the average body's silhouette box onto this place's. */
-function fitOf(tier: number): Fit {
-  let f = fits.get(tier);
-  if (f) return f;
-  const out = pairs(META.outline[String(tier)] ?? []);
-  const [gx0, gy0, gx1, gy1] = META.trait.box as [number, number, number, number];
-  if (!out.length) return { sx: 1, sy: 1, dx: 0, dy: 0 };
-  const xs = out.map((p) => p[0]);
-  const ys = out.map((p) => p[1]);
-  const x0 = Math.min(...xs);
-  const x1 = Math.max(...xs);
-  const y0 = Math.min(...ys);
-  const y1 = Math.max(...ys);
-  const sx = (x1 - x0) / (gx1 - gx0);
-  const sy = (y1 - y0) / (gy1 - gy0);
-  f = { sx, sy, dx: (x0 + x1) / 2 - ((gx0 + gx1) / 2) * sx, dy: (y0 + y1) / 2 - ((gy0 + gy1) / 2) * sy };
-  fits.set(tier, f);
-  return f;
-}
-
-/** Run `fn` with the context in the overlay's own canvas units (the context is already in radii). */
-function fitted(ctx: Ctx, tier: number, fn: () => void): void {
-  const f = fitOf(tier);
-  ctx.save();
-  ctx.translate(f.dx, f.dy);
-  ctx.scale(f.sx, f.sy);
-  fn();
-  ctx.restore();
-}
+const worn = (o: GeodeDrawOptions): HTMLImageElement | null => sprite(WORN[o.trait!]!(o.tier));
 
 const paintOverlay = (ctx: Ctx, img: CanvasImageSource): void => {
   ctx.drawImage(img, -BOX_X, -BOX_TOP, BOX_W, BOX_W);
 };
 
-/** Make sure the overlay of the waiting rock's trait is decoding. */
+/** Make sure the picture of the waiting rock's trait is decoding. */
 export function warmTrait(o: GeodeDrawOptions): void {
-  if (o.trait === 'studded' || o.trait === 'twin') sprite(`geode/trait-${o.trait}`);
-  else if (o.trait === 'armored') sprite('geode/trait-armor');
+  if (o.trait && WORN[o.trait]) worn(o);
 }
 
 // ---------- Behind the stone ----------
@@ -186,96 +160,68 @@ function volatileSkin(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
   ctx.restore();
 }
 
-/** Trace one armour plate, grown a little so its brass edge comes with it. */
-function platePath(ctx: Ctx, poly: readonly Pt[], cx: number, cy: number): void {
-  ctx.beginPath();
-  tracePoly(ctx, poly.map(([x, y]) => [cx + (x - cx) * 1.07, cy + (y - cy) * 1.07] as Pt));
-}
-
 function armorSkin(ctx: Ctx, o: GeodeDrawOptions): void {
-  const img = sprite('geode/trait-armor');
-  if (!img || o.hitsDone > 0) return;
+  if (o.hitsDone > 0) return;
+  const img = worn(o);
+  if (!img) return;
   ctx.save();
   ctx.scale(o.r, o.r);
-  fitted(ctx, o.tier, () => {
-    paintOverlay(ctx, img);
-    if (reducedMotion()) return;
-    // light sliding over the steel
-    const k = ((o.time + (o.seed % 31) / 10) % 2.6) / 0.8;
-    if (k >= 1) return;
-    ctx.beginPath();
-    for (const flat of META.trait.armor) tracePoly(ctx, pairs(flat));
-    ctx.clip();
-    ctx.rotate(0.6);
-    const x = lerp(-1.6, 1.6, k);
-    const g = ctx.createLinearGradient(x - 0.28, 0, x + 0.28, 0);
-    g.addColorStop(0, 'rgba(200,225,255,0)');
-    g.addColorStop(0.5, 'rgba(235,245,255,0.75)');
-    g.addColorStop(1, 'rgba(200,225,255,0)');
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = g;
-    ctx.fillRect(x - 0.28, -1.8, 0.56, 3.6);
-  });
+  paintOverlay(ctx, img);
+  // the lock catches the lamp now and then
+  const lock = META.trait.armor[String(o.tier)]?.[5];
+  const k = ((o.time + (o.seed % 31) / 10) % 3.4) / 0.6;
+  if (lock && k < 1 && !reducedMotion()) {
+    const a = Math.sin(k * Math.PI);
+    glint(ctx, lock[0]! + 0.12, lock[1]! + 0.16, 0.2 * a, '#FFF8DC', a);
+  }
   ctx.restore();
 }
 
 function studdedSkin(ctx: Ctx, o: GeodeDrawOptions): void {
-  const img = sprite('geode/trait-studded');
+  const img = worn(o);
   if (!img) return;
   const { r, time } = o;
   ctx.save();
   ctx.scale(r, r);
-  fitted(ctx, o.tier, () => {
-    paintOverlay(ctx, img);
-    const g = META.trait.gems;
-    const calm = reducedMotion();
-    for (let i = 0; i * 3 < g.length; i++) {
-      const x = g[i * 3]!;
-      const y = g[i * 3 + 1]!;
-      const size = g[i * 3 + 2]!;
-      const a = calm ? (i < 3 ? 0.8 : 0) : clamp(Math.sin(time * 2.5 + i * 2.2) * 2 - 0.85);
-      if (a <= 0) continue;
-      ctx.globalCompositeOperation = 'lighter';
-      orb(ctx, x, y, size * 1.5, [255, 250, 230], a * 0.55);
-      ctx.globalCompositeOperation = 'source-over';
-      glint(ctx, x - size * 0.2, y - size * 0.3, size * 1.7 * (0.5 + a * 0.5), GEM_GLINT[i % GEM_GLINT.length]!, a);
-    }
-  });
+  paintOverlay(ctx, img);
+  const g = META.trait.gems[String(o.tier)] ?? [];
+  const calm = reducedMotion();
+  for (let i = 0; i * 3 < g.length; i++) {
+    const x = g[i * 3]!;
+    const y = g[i * 3 + 1]!;
+    const size = g[i * 3 + 2]!;
+    const a = calm ? (i < 2 ? 0.8 : 0) : clamp(Math.sin(time * 2.1 + i * 2.2) * 2 - 1);
+    if (a <= 0) continue;
+    orb(ctx, x, y, size * 1.7, [255, 250, 230], a * 0.4);
+    glint(ctx, x - size * 0.25, y - size * 0.35, size * 1.8 * (0.5 + a * 0.5), GEM_GLINT[i % GEM_GLINT.length]!, a);
+  }
   ctx.restore();
 }
+
+/** The waist: top to foot, in radii. */
+const SEAM: Pt[] = [[0, -0.3], [0.03, -0.12], [-0.03, 0.08], [0.03, 0.28], [-0.02, 0.5], [0, 0.7]];
 
 function twinSkin(ctx: Ctx, o: GeodeDrawOptions): void {
   const { r, time } = o;
   const calm = reducedMotion();
-  const tint = tintSprite(o.tier, o.rarity, o.golden, 'twin', bucket(r * dprOf(ctx)));
-  const img = sprite('geode/trait-twin');
+  const img = worn(o);
   ctx.save();
   ctx.scale(r, r);
-  if (tint) paintOverlay(ctx, tint);
-  if (img) {
-    fitted(ctx, o.tier, () => {
-      paintOverlay(ctx, img);
-      const seam = pairs(META.trait.seam);
-      const beat = calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 3.6);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.globalCompositeOperation = 'lighter';
-      strokeLine(ctx, seam, `rgba(190,160,255,${(0.14 + beat * 0.2).toFixed(3)})`, 0.14);
-      strokeLine(ctx, seam, `rgba(255,250,255,${(0.2 + beat * 0.3).toFixed(3)})`, 0.045);
-      if (!calm) {
-        // two sparks running the seam from opposite ends
-        for (const [from, col] of [[0, CYAN], [1, MAGENTA]] as const) {
-          const u = (time * 0.6) % 1;
-          const k = (from ? 1 - u : u) * (seam.length - 1);
-          const p = seam[Math.floor(k)]!;
-          const q = seam[Math.min(seam.length - 1, Math.floor(k) + 1)]!;
-          const x = lerp(p[0], q[0], k % 1);
-          const y = lerp(p[1], q[1], k % 1);
-          orb(ctx, x, y, 0.2, col, 0.95);
-          glint(ctx, x, y, 0.11, '#FFFFFF', 0.95);
-        }
-      }
-    });
+  if (img) paintOverlay(ctx, img);
+  if (!calm) {
+    // two sparks running the waist from opposite ends
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [from, tone] of [[0, CYAN], [1, MAGENTA]] as const) {
+      const u = (time * 0.6) % 1;
+      const k = (from ? 1 - u : u) * (SEAM.length - 1);
+      const p = SEAM[Math.floor(k)]!;
+      const q = SEAM[Math.min(SEAM.length - 1, Math.floor(k) + 1)]!;
+      const x = lerp(p[0], q[0], k % 1);
+      const y = lerp(p[1], q[1], k % 1);
+      const a = Math.sin(u * Math.PI);
+      orb(ctx, x, y, 0.18, tone, 0.8 * a);
+      glint(ctx, x, y, 0.1, '#FFFFFF', a);
+    }
   }
   ctx.restore();
 }
@@ -323,17 +269,17 @@ function volatileSparks(ctx: Ctx, o: GeodeDrawOptions): void {
 
 /** The plates knocked off by the first blow, tumbling away. */
 function armorBurst(ctx: Ctx, o: GeodeDrawOptions): void {
-  const img = sprite('geode/trait-armor');
   const age = o.hitAge;
-  if (!img || age === null || age >= BREAK_TIME || o.hitsDone < 1) return;
+  const img = o.trait === 'armored' ? worn(o) : null;
+  if (!img || age === null || age >= BREAK_TIME || o.hitsDone !== 1) return;
   const { r } = o;
   const calm = reducedMotion();
   const rand = rng(o.seed ^ 0xa4a4);
   ctx.save();
   ctx.translate(o.x, o.y);
   ctx.scale(r, r);
-  fitted(ctx, o.tier, () => {
-    META.trait.armor.forEach((flat, i) => {
+  {
+    (META.trait.armor[String(o.tier)] ?? []).forEach((flat, i) => {
       const poly = pairs(flat);
       const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
       const cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
@@ -347,7 +293,8 @@ function armorBurst(ctx: Ctx, o: GeodeDrawOptions): void {
       ctx.translate(cx + vx * t, cy + vy * t + 3.6 * t * t);
       ctx.rotate(spin * t);
       ctx.translate(-cx, -cy);
-      platePath(ctx, poly, cx, cy);
+      ctx.beginPath();
+      tracePoly(ctx, poly);
       ctx.clip();
       paintOverlay(ctx, img);
       ctx.restore();
@@ -369,7 +316,7 @@ function armorBurst(ctx: Ctx, o: GeodeDrawOptions): void {
         }
       }
     }
-  });
+  }
   if (age < 0.22) {
     ctx.globalCompositeOperation = 'lighter';
     orb(ctx, 0, -0.05, 1.3, [220, 235, 255], (1 - age / 0.22) * 0.9);
@@ -455,9 +402,9 @@ export function traitSplit(ctx: Ctx, o: GeodeDrawOptions, t: number, halfX: numb
     }
   } else if (o.trait === 'studded' && !miss) {
     // the set stones pop loose and arc away
-    const img = sprite('geode/trait-studded');
+    const img = worn(o);
     if (!img || t > 1.1) return;
-    const g = META.trait.gems;
+    const g = META.trait.gems[String(o.tier)] ?? [];
     const rand = rng(o.seed ^ 0x6e3);
     ctx.save();
     ctx.translate(x, y);

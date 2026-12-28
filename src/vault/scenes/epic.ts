@@ -336,7 +336,8 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
       c.globalCompositeOperation = 'lighter';
       put(c, pale, x, y, size * (1 + 0.5 * (1 - flare)), undefined, flare * 0.75);
       c.globalCompositeOperation = 'source-over';
-      if (s.stars) starBar(c, x, y + size * 0.5 + 12 * u, u, s.stars.from + (s.stars.to - s.stars.from) * smooth(seg(copy, 1.05, 1.5)), '#b05cf5', seg(copy, 0.6, 0.8));
+      // gone when the words come with their own row of stars
+      starBar(s, smooth(seg(copy, 1.03, 1.3)), seg(copy, 0.6, 0.8) * (1 - seg(copy, SHORT - 0.22, SHORT)), '#b05cf5');
       return;
     }
     const k = seg(t, RISE, RISE + 0.42);

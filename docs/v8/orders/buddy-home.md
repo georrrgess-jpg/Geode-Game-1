@@ -63,3 +63,17 @@ E2E_PORT=4349 npx playwright test <your specs>
 - Reduced motion, a blocked `art/` folder and muted sound must still give a playable screen. No console errors. Nothing overlaps, is cut, or grows while scrolling.
 - Report: what the player sees now, pictures or film strips (paths under S), numbers measured, lines you need from others, what you left out.
 - Never run git commands that write. Public repository: no names, addresses, private links or model names in any file. No em dashes in the interface.
+
+## Added after a player critic saw the old hatching (half B; replaces what the text above says differently)
+1. No cut edges: every buddy is fitted to the widest extent of its cheer pose (at most 86 % of the width with raised arms, scale worked out per module). Glow and rays fade to zero before the canvas edge, or the canvas fills the whole upper panel. Check all modules in the cheer pose at 320x568 and 390x745, and add a test for edge pixels.
+2. The egg is the hero: it flies from the nest to the stage, rocks, cracks, opens, and the buddy comes out by its module's own scene. Never an empty podium. The first egg is the emotional high point of the early game.
+3. Words afterwards: big, what the buddy does now ("Brings chests sooner"); a small chip "0 of 100 rocks together". Buttons "Take him to the bench" and "Later". Never the word "lead" in the interface, on the page either. The rarity chip in its rarity colour.
+4. Confetti starts from the screen edges and never lies over the prize, 320x568 above all.
+
+## Added after a critic saw the first five on the bench (half A; item 3 for both halves)
+1. The generic "pick" prop of src/render/buddyArt.ts is never drawn over a buddy's own tool, and litPose's multiply layer and ink line go, also for the old still pictures in the fallback (they already have a keyline).
+2. In src/buddy/draw.ts a part with when 'effect' is drawn only while a trick runs (show.trick defined), faded in and out over its first and last 0.12 s. The leading chat makes the same small change in draw.ts and types.ts, so keep it minimal.
+3. Never preload all of 'buddy/': only the parts of the buddies on the bench; the page and the hatching load theirs and release them afterwards.
+4. An old save that had three buddies on the bench still has three: one ahead, two beside. Check it with a real old save.
+
+**Time: everything ends at 04:30 UTC, fixers finish by 04:10. Be lean.**

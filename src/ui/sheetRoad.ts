@@ -11,7 +11,7 @@ import * as B from '../game/balance';
 import { LATE_GEMS, stopAt } from '../game/roadExtra';
 import { hasSprite, spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
-import type { Engine, LevelRoadInfo, Reward } from '../shared/types';
+import type { Engine, HammerId, LevelRoadInfo, Reward } from '../shared/types';
 import { skinById } from '../vault/catalog';
 import { spriteImg } from './art';
 import { animate, burst, button, centreIn, el, pop, reducedMotion, setClass, setText } from './dom';
@@ -19,7 +19,7 @@ import type { SheetContext } from './drawers';
 import { rewardFrame, type RewardFrame } from './frame';
 import { chestIcon, checkIcon, giftIcon, hammerIcon, masteryStarIcon, pinIcon, skillsIcon } from './icons';
 import type { JourneyView } from './journey';
-import { BASE_W, basePicture, landOf, LANDS, paintLand, type BaseKind, type PrizeArt, prizePicture, TILE_H, TILE_W } from './journeyArt';
+import { BASE_W, basePicture, landOf, LANDS, paintLand, paintMist, type BaseKind, type PrizeArt, prizePicture, TILE_H, TILE_W } from './journeyArt';
 import { button as act } from './kit';
 import { type Rank, rankEmblem, RANKS, rewardTile, rankFor } from './text';
 import './goals.css';
@@ -67,18 +67,15 @@ export function unlocksAt(level: number, credit = 0): Unlock[] {
   return out;
 }
 
-/** Rewards of several claims as one hand: amounts added up, one card per kind or hammer. */
+/** Rewards of several claims as one hand: amounts added up, one card per kind, and one each per hammer and skin. */
 export function mergeRewards(list: Reward[]): Reward[] {
   const by = new Map<string, Reward>();
   for (const x of list) {
-    const key = x.kind === 'hammer' ? `hammer:${x.hammer}` : x.kind === 'skin' ? `skin:${x.skin}` : x.kind;
+    const key = x.kind === 'hammer' ? `hammer:${x.hammer}` : x.kind === 'skin' ? `skin:${x.skin}` : x.kind === 'egg' && x.epic ? 'egg:epic' : x.kind;
     const seen = by.get(key);
     if (!seen) by.set(key, { ...x });
     else if (x.kind === 'workshop') seen.era = Math.max(seen.era ?? 0, x.era ?? 0);
-    else if (x.kind === 'egg') {
-      seen.amount += x.amount;
-      if (x.epic) seen.epic = true;
-    } else if (x.kind !== 'hammer') seen.amount += x.amount;
+    else if (x.kind !== 'hammer') seen.amount += x.amount;
   }
   return [...by.values()];
 }
@@ -94,6 +91,7 @@ interface Stop {
   more: string[];
   what: string;
   hero: boolean;
+  hammer?: HammerId;
   /** For "Next hammer: 3 levels". */
   sort: string;
 }
@@ -163,7 +161,7 @@ export function stopOf(level: number, tier: number, credit: number, had = false)
   const main = lead ?? list[0];
   const rest = list.filter((x) => x !== main || late).map((x) => prizeName(x, tier));
   // (the thing is named once it can be handed over; before that the stop says what it really pays)
-  if (extra?.chests) rest.push(`${extra.chests} more ${extra.chests === 1 ? 'chest' : 'chests'}`);
+  if (extra?.chests) rest.push(`${extra.chests}${had ? '' : ' more'} ${extra.chests === 1 ? 'chest' : 'chests'}`);
   if (extra && !late && !had) rest.unshift(`${LATE_GEMS} gems more`);
   const opens = had ? [] : unlocksAt(level, credit).filter((u) => u.key === 'power' || u.key === 'row').map((u) => u.text);
   const hero = !!(late || lead);
@@ -179,7 +177,7 @@ export function stopOf(level: number, tier: number, credit: number, had = false)
     s = {
       base: hero ? 'pedestal' : B.SKILL_ROW_LEVELS.includes(level) ? 'hexagon' : BASE[main.kind] ?? 'stone',
       art: main.kind === 'buddy' && main.amount === 1 ? 'egg' : main.kind === 'chest' && main.amount > 1 ? 'chests' : main.kind === 'coins' && level > 20 ? 'coins2' : ART[main.kind],
-      own, name: prizeName(main, tier), more: rest, what: WHAT[main.kind](main), hero,
+      own, hammer: main.hammer, name: prizeName(main, tier), more: rest, what: WHAT[main.kind](main), hero,
       sort: main.kind === 'hammer' ? 'hammer' : main.kind === 'workshop' ? 'bench' : main.kind === 'buddy' ? 'egg' : 'prize',
     };
   }
@@ -202,12 +200,16 @@ export function stopOf(level: number, tier: number, credit: number, had = false)
 // ---------------------------------------------------------------- where everything stands
 /** Room of a level, of the bridge between two lands, and of the master road at the top. */
 const STEP = 104;
-const GATE = 72;
-const MASTER = 160;
+const GATE = 136;
+/** On either side of the seam the road runs straight this far: over the planks. */
+const PLANKS = 55;
+const MASTER = 230;
+/** The summit over it: the end of the climb. */
+const PEAK = 300;
 /** Open ground under level 1, so nothing that floats at the foot of the page covers it. */
 const FOOT = 64;
 const TOP_LEVEL = B.ARTISAN_MAX;
-export const ROAD_HEIGHT = TOP_LEVEL * STEP + (LANDS.length - 1) * GATE + MASTER + FOOT;
+export const ROAD_HEIGHT = TOP_LEVEL * STEP + (LANDS.length - 1) * GATE + MASTER + PEAK + FOOT;
 /** How far outside the window stops are kept. */
 const NEAR = 700;
 /** The road is never wider than this, however wide the screen. */
@@ -230,12 +232,24 @@ const along = ([a, b, c, d]: Curve, t: number): Spot => {
   const bc = mix(b, c, t);
   return mix(mix(mix(a, b, t), bc, t), mix(bc, mix(c, d, t), t), t);
 };
+const lengthOf = (c: Curve): number => {
+  let sum = 0;
+  for (let i = 0, p = c[0]; i < 12; i++) {
+    const q = along(c, (i + 1) / 12);
+    sum += Math.hypot(q.x - p.x, q.y - p.y);
+    p = q;
+  }
+  return sum;
+};
 const trace = (list: Curve[]): string =>
   `M${list[0]![0].x.toFixed(1)} ${list[0]![0].y.toFixed(1)}${list.map(([, b, c, d]) => `C${[b, c, d].map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')}`).join('')}`;
 
 type State = 'start' | 'ahead' | 'next' | 'ready' | 'collected';
 interface Leg { node: SVGSVGElement; lit: SVGPathElement; shine: SVGPathElement; key: number }
 interface Row { node: HTMLElement; state: State; leg: Leg | null }
+
+/** Which of its two living pictures stands at the entrance of a land: those that are at home on the ground or in the air. */
+const LIFE: readonly number[] = [2, 2, 2, 1, 2, 2, 2, 2];
 
 const SVG = 'http://www.w3.org/2000/svg';
 const levels = (n: number): string => `${n} ${n === 1 ? 'level' : 'levels'}`;
@@ -244,6 +258,10 @@ const totalXp = (level: number, xp: number): number => {
   for (let l = 1; l < level; l++) sum += B.xpForLevel(l);
   return sum;
 };
+
+/** True while a prize of the road is being paid: the road shows it itself, so nobody else opens a page for it. */
+let paying = false;
+export const roadIsPaying = (): boolean => paying;
 
 export function createLevels(ctx: SheetContext): JourneyView {
   const { engine, sound } = ctx;
@@ -333,7 +351,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
   const legOf = (level: number): { list: Curve[]; high: number } => {
     const from = { x: xOf(level), y: 0 };
     if (level >= TOP_LEVEL) {
-      const y = MASTER - 26 - yOf(level);
+      const y = PEAK + 108 - yOf(level);
       return { list: [curve(from, { x: wide / 2 - RAIL / 2, y })], high: -y };
     }
     const to = { x: xOf(level + 1), y: yOf(level + 1) - yOf(level) };
@@ -342,14 +360,25 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const mid = to.y / 2;
     const x = (wide - RAIL) / 2;
     return {
-      list: [curve(from, { x, y: mid + GATE / 2 }), [{ x, y: mid + GATE / 2 }, { x, y: mid + 10 }, { x, y: mid - 10 }, { x, y: mid - GATE / 2 }], curve({ x, y: mid - GATE / 2 }, to)],
+      list: [curve(from, { x, y: mid + PLANKS }), [{ x, y: mid + PLANKS }, { x, y: mid + 18 }, { x, y: mid - 18 }, { x, y: mid - PLANKS }], curve({ x, y: mid - PLANKS }, to)],
       high: -to.y,
     };
   };
 
   /** How much of the stretch above a level is gold: all of it, none, or up to where you stand. */
   const WALK = 0.4;
-  const walked = (level: number): number => (level < info.level ? 1 : level > info.level ? 0 : level >= TOP_LEVEL ? 0.5 : WALK + 0.2 * part());
+  /** On a bridge you stand on its first planks, under the sign and clear of the prizes on both sides. */
+  const ONTO = 0.1;
+  /** At the top: past the last prize, just under the master road. */
+  const LAST = 0.72;
+  const walked = (level: number): number => {
+    if (level !== info.level) return level < info.level ? 1 : 0;
+    if (level >= TOP_LEVEL) return LAST;
+    const { list } = legOf(level);
+    if (list.length === 1) return WALK + 0.2 * part();
+    const [a, b, c] = list.map(lengthOf) as [number, number, number];
+    return (a + b * ONTO * part()) / (a + b + c);
+  };
 
   const makeLeg = (level: number): Leg => {
     const { list, high: h } = legOf(level);
@@ -422,7 +451,8 @@ export function createLevels(ctx: SheetContext): JourneyView {
       words.append(button('jl-take', '<span>Collect</span>', `level-claim-${level}`, () => take(level)));
     } else if (s.more.length) {
       const more = el('small');
-      more.textContent = `+ ${s.more.slice(0, s.hero ? 1 : 2).join(', ')}`;
+      const also = s.more.slice(0, s.hero ? 1 : 2).join(', ');
+      more.textContent = also.startsWith('+') ? also : `+ ${also}`;
       words.append(more);
     }
     row.append(words);
@@ -456,16 +486,33 @@ export function createLevels(ctx: SheetContext): JourneyView {
       const gate = el('div', 'jl-gate');
       gate.style.transform = `translate(${left - RAIL / 2}px, ${top - 55}px)`;
       gate.style.width = `${wide}px`;
-      if (hasSprite('land/gate')) gate.append(spriteImg('land/gate', 'jl-gate-pic'));
+      if (hasSprite('land/gate')) gate.append(spriteImg('land/gate', 'jl-gate-pic', '<span class="jl-gate-drawn"><i></i><i></i><u></u></span>'));
       else gate.append(el('span', 'jl-gate-drawn', '<i></i><i></i><u></u>'));
       const sign = el('b', 'jl-gate-sign');
       sign.textContent = getTier(n + 1).place;
       gate.append(sign);
       const mist = el('div', 'jl-mist');
-      mist.style.transform = `translateY(${top - 48}px)`;
+      mist.style.transform = `translateY(${top - 47}px)`;
+      paintMist(mist);
       ground.append(mist);
       paths.append(gate);
       out.push(gate, mist);
+    } else if (hasSprite('land/peak')) {
+      const peak = el('div', 'jl-peak');
+      peak.append(spriteImg('land/peak', 'jl-peak-pic'));
+      ground.append(peak);
+      out.push(peak);
+    }
+    // something alive just inside each land, where neither the road nor the words go
+    const beast = LIFE[n - 1];
+    if (beast && hasSprite(`land/${n}_life${beast}`)) {
+      const right = land.from % 2 === 1;
+      const pic = el('span', 'jl-life');
+      pic.append(spriteImg(`land/${n}_life${beast}`, 'jl-life-pic'));
+      const y = n === 1 ? yOf(1) - 40 : seamOf(n - 1) - 98;
+      pic.style.transform = `translate(${left + (right ? wide - RAIL - 74 : 26)}px, ${y}px)`;
+      paths.append(pic);
+      out.push(pic);
     }
     return out;
   };
@@ -522,13 +569,15 @@ export function createLevels(ctx: SheetContext): JourneyView {
     if (card && Math.abs(card.at - top) > 60) hush();
   };
   /** Where you stand in the window: low, so what is ahead shows, but over what floats at the foot. */
-  const stand = (): number => Math.min(high * 0.7, high - 180);
+  const stand = (): number => Math.min(high * 0.7, high - 150 - under());
+  /** So far above the lower edge a stop's words come clear of the buttons there; on a narrow road they take two lines. */
+  const under = (): number => (wide < 350 ? 38 : 30);
   const railHigh = (): number => high - 24;
 
   const meSpot = (): Spot => {
     const level = Math.min(info.level, TOP_LEVEL);
     const { list } = legOf(level);
-    const p = level >= TOP_LEVEL ? along(list[0]!, 0.5) : list.length > 1 ? along(list[0]!, 0.5 + 0.35 * part()) : along(list[0]!, walked(level));
+    const p = level >= TOP_LEVEL ? along(list[0]!, LAST) : list.length > 1 ? along(list[1]!, ONTO * part()) : along(list[0]!, walked(level));
     return { x: p.x, y: yOf(level) + p.y };
   };
 
@@ -542,6 +591,9 @@ export function createLevels(ctx: SheetContext): JourneyView {
     toMe.hidden = !lost;
     setClass(foot, 'is-dim', !collectAll.hidden);
     toBig.hidden = lost || !bigLevel || (yOf(bigLevel) > top + 60 && yOf(bigLevel) < top + high);
+    // words do not shine through what floats at the foot; they are back as soon as the stop comes clear of it
+    const clear = collectAll.hidden && toMe.hidden && toBig.hidden ? Infinity : top + high - under();
+    for (const [l, row] of rows) row.node.toggleAttribute('data-under', yOf(l) > clear);
   };
 
   // ---------------------------------------------------------------- moving about
@@ -655,11 +707,24 @@ export function createLevels(ctx: SheetContext): JourneyView {
     burst(ctx.fx, from.x, from.y, ['#FFD23F', '#FFF4DC', LANDS[landOf(level) - 1]!.gem], 10, 52);
   };
 
+  /** Collect a level. `forged`: the hammer that went a step further by it. */
+  const pay = (level: number): { got: Reward[] | null; forged?: HammerId } => {
+    const before = engine.state().forge;
+    paying = true;
+    try {
+      const got = engine.claimLevel(level);
+      const after = engine.state().forge;
+      return { got, forged: (Object.keys(after) as HammerId[]).find((id) => after[id] !== before[id]) };
+    } finally {
+      paying = false;
+    }
+  };
+
   function take(level: number): void {
     if (waiting.has(level)) return;
     hush();
     const s = stopOf(level, tier, credit, hadBefore(level));
-    const got = engine.claimLevel(level);
+    const { got, forged } = pay(level);
     if (!got) return ctx.denied(rows.get(level)?.node ?? collectAll);
     sound.ui('roadStep');
     window.setTimeout(() => sound.ui('roadStamp'), 240);
@@ -667,7 +732,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     ctx.refresh();
     // drawn at once, whatever else the signature waits for
     patch();
-    if (s.hero) window.setTimeout(() => show(level, s, got), reducedMotion() ? 0 : 380);
+    if (s.hero) window.setTimeout(() => show(level, s, got, forged), reducedMotion() ? 0 : 380);
   }
 
   function takeAll(): void {
@@ -680,8 +745,10 @@ export function createLevels(ctx: SheetContext): JourneyView {
     hush();
     const all: Reward[] = [];
     const paid = due.filter((l) => {
-      const got = engine.claimLevel(l);
+      const { got, forged } = pay(l);
       if (got) all.push(...got);
+      // a hammer that was owned already is forged a step; the engine lists only what lies in the hand
+      if (forged && !got?.some((x) => x.kind === 'forge')) all.push({ kind: 'forge', amount: 1 });
       return !!got;
     });
     paid.forEach((l) => waiting.add(l));
@@ -696,12 +763,12 @@ export function createLevels(ctx: SheetContext): JourneyView {
       patchRow(l);
       if (i < paid.length - 1) return;
       patch();
-      if (all.length) window.setTimeout(() => ctx.rewards.granted(`${paid.length} level rewards`, mergeRewards(all)), reducedMotion() ? 0 : 420);
+      if (all.length) window.setTimeout(() => ctx.rewards.granted(`${paid.length} level rewards`, all), reducedMotion() ? 0 : 420);
     }, i * gap));
   }
 
   /** A great prize fills the page for a moment, with one button that puts it to use. */
-  function show(level: number, s: Stop, got: Reward[]): void {
+  function show(level: number, s: Stop, got: Reward[], forged?: HammerId): void {
     if (!node.isConnected) return;
     hero?.el.remove();
     const done = (): void => {
@@ -709,25 +776,29 @@ export function createLevels(ctx: SheetContext): JourneyView {
       hero = null;
       ctx.page.el.classList.remove('has-prize');
     };
-    const hammer = got.find((x) => x.kind === 'hammer')?.hammer;
+    const fresh = got.find((x) => x.kind === 'hammer')?.hammer;
+    const inHand = fresh ?? forged ?? s.hammer;
+    const hammer = inHand && inHand !== engine.state().equippedHammer ? inHand : undefined;
     const skin = got.find((x) => x.kind === 'skin')?.skin;
     const points = engine.skills().points;
     const use: [string, () => void] | null =
       hammer ? ['Equip', () => void engine.equipHammer(hammer)]
+        : fresh ? ['Try it', () => ctx.close()] // (it took the place of the plain hammer by itself)
         : skin ? ['Use it', () => void engine.vault.wear(skin)]
           : s.sort === 'egg' || s.sort === 'bench' ? [s.sort === 'egg' ? 'To the egg' : 'To the bench', () => ctx.close()]
             : points > 0 ? ['Spend point', () => ctx.open('skills')] : null;
     const picture = el('div', 'jl-hero');
-    picture.append(el('i', 'jl-hero-rays'), prizePicture(s.art, 'jl-hero-pic', s.own));
+    picture.append(el('i', 'jl-hero-rays'), forged ? prizePicture('hammer', 'jl-hero-pic', `hammer/${forged}`) : prizePicture(s.art, 'jl-hero-pic', s.own));
     const main = act({ kind: 'go', label: use ? use[0] : 'Continue', testid: 'road-prize-ok', onClick: () => { sound.ui('tap'); done(); use?.[1](); } });
-    // a hammer that was owned already is forged a step instead
-    const forged = s.art === 'hammer' && !hammer;
+    const step = forged ? 'I'.repeat(engine.state().forge[forged] ?? 1) : '';
     const tiles = got.filter((x) => !['hammer', 'skin', 'egg', 'forge'].includes(x.kind) && !(x.kind === 'workshop' && s.sort === 'bench') && !(x.kind === 'buddy' && s.sort === 'egg'));
     hero = rewardFrame({
       kicker: `Level ${level}`, title: s.name, picture,
-      lines: [forged ? 'You had it already, so it is forged one step.'
+      lines: [forged ? `${s.hammer ? 'You had it already, so it' : getHammer(forged).name} is forged to step ${step}.`
+        : s.hammer && !fresh ? 'It is forged as far as it goes, so it pays gems.'
         : s.sort === 'skin' && !skin ? 'You own it already, so it pays gems.'
-          : s.sort === 'forge' && !got.some((x) => x.kind === 'forge') ? 'Nothing is left to forge, so it pays gems.' : s.what],
+          : got.some((x) => x.follows) ? `${got.find((x) => x.follows)!.follows} follows later, free.`
+            : s.sort === 'forge' && !got.some((x) => x.kind === 'forge') ? 'Nothing is left to forge, so it pays gems.' : s.what],
       chips: mergeRewards(tiles).slice(0, 3).map((x) => ({ icon: rewardTile(x, tier).icon, word: rewardTile(x, tier).short })),
       buttons: use ? [main, act({ kind: 'quiet', label: 'Later', testid: 'road-prize-later', onClick: done })] : [main],
       cls: 'jl-frame', testid: 'road-prize',
@@ -790,6 +861,8 @@ export function createLevels(ctx: SheetContext): JourneyView {
   const patchMe = (): void => {
     const p = meSpot();
     me.style.transform = `translate(${left + p.x}px, ${p.y}px)`;
+    // the buddy walks on the side away from the prize you have just passed
+    setClass(me, 'is-turned', info.level >= TOP_LEVEL || (info.level % 2 === 0 && landOf(info.level) !== landOf(info.level + 1)));
     railMe.style.transform = `translateY(${((p.y / ROAD_HEIGHT) * railHigh()).toFixed(1)}px)`;
     const lead = engine.state().buddies.lead ?? '';
     if (lead === palKey) return;

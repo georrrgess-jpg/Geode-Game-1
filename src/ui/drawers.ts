@@ -13,6 +13,7 @@ import { createParts, type Parts } from './parts';
 import { formatNum } from '../shared/theme';
 import { visit } from './ask';
 import type { RewardModals } from './rewardModals';
+import { buddiesSheet } from './sheetBuddies';
 import { goalsSheet } from './sheetGoals';
 import { journeySheet } from './journey';
 import { prestigeSheet } from './sheetMap';
@@ -22,7 +23,7 @@ import { shopSheet } from './sheetShop';
 import { skillsSheet } from './sheetSkills';
 import { upgradeSheet } from './sheetUpgrade';
 
-export type DrawerKind = 'map' | 'shop' | 'shelf' | 'goals' | 'road' | 'upgrade' | 'settings' | 'prestige' | 'skills';
+export type DrawerKind = 'map' | 'shop' | 'shelf' | 'goals' | 'road' | 'upgrade' | 'settings' | 'prestige' | 'skills' | 'buddies';
 
 export interface OpenOptions {
   tier?: number;
@@ -70,6 +71,8 @@ export interface Sheet {
    * it is open, and closing keeps it for the next visit. Return false to be rendered anew all the same.
    */
   patch?(root: HTMLElement): boolean | void;
+  /** Closed, but kept for the next visit: let go of what weighs. patch() is called when it opens again. */
+  away?(): void;
   /** The one currency this page uses. */
   currency?: Currency;
   /** HTML for the pill in the header, where the count is no currency. */
@@ -92,6 +95,7 @@ const FACTORIES: Record<DrawerKind, SheetFactory> = {
   settings: settingsSheet,
   prestige: prestigeSheet,
   skills: skillsSheet,
+  buddies: buddiesSheet,
 };
 
 /** The way out, as drawn in kit.css. */
@@ -224,7 +228,8 @@ export function createDrawers(layer: HTMLElement, fxLayer: HTMLElement, ui: UiCo
     } else o.wrap.querySelectorAll('[data-testid]').forEach((n) => n.removeAttribute('data-testid'));
     o.leaving = window.setTimeout(() => {
       o.wrap.remove();
-      if (!keep) drop(o);
+      if (keep) o.sheet.away?.();
+      else drop(o);
     }, SHEET_OUT_MS);
     sound.ui('close');
     ui.lock('drawer', false);

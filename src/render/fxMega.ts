@@ -5,10 +5,11 @@
 import { MEGA_SPOT_TIME } from '../game/megaSpots';
 import { SPAWN_TIME } from '../game/balance';
 import type { Stage } from '../shared/layout';
-import type { ActiveGeode, Rarity } from '../shared/types';
+import type { ActiveGeode, Layout, Rarity } from '../shared/types';
 import { bakeWords, calm, claimStage, drawWords, GoldSpray, IdleBaker, type Words } from './fxGold';
 import { clamp, easeOutBack, easeOutCubic, TAU, type Ctx } from './fxMath';
-import { glowSprite, puffSprite } from './fxSprites';
+import { splitHold } from './fxReveal';
+import { coinSprite, glowSprite, puffSprite } from './fxSprites';
 import { shardSprite } from './geodeSprites';
 import { makeCanvas } from './geodeUtil';
 import { addLayer } from './layers';
@@ -124,7 +125,7 @@ function bakePlate(): HTMLCanvasElement {
 
 const baker = new IdleBaker([
   () => ((plate ??= bakePlate()), (pipOff ??= pip(false)), (pipOn ??= pip(true)), true),
-  () => ((wound ??= bakeWound()), gold.bake(), glowSprite('#FFE58A'), puffSprite(DUST), true),
+  () => ((wound ??= bakeWound()), gold.bake(), glowSprite('#FFE58A'), glowSprite('#FF7A10'), puffSprite(DUST), true),
   ...BONUS.map((text, i) => () => ((bonuses[i] ??= bakeWords(text, 16, true)), true)),
 ]);
 
@@ -205,6 +206,61 @@ function drawPips(ctx: Ctx, s: Stage, g: ActiveGeode): void {
   }
 }
 
+// ---------- the hill of coins ----------
+
+const HILL = 44;
+/** Seconds after the shell gives in which the coins pour out, and in which they slide off to the wallet. */
+const POUR = 0.34;
+const SLIDE = 0.5;
+let hill = -1;
+let opens = 0;
+let leaves = 0;
+
+/** A broad heap in front of the stand, low in the middle, so the crystal is never hidden. */
+function drawHill(ctx: Ctx, s: Stage, layout: Layout): void {
+  const u = hill - opens;
+  const { x, y, r } = s.geode;
+  const foot = Math.min(y + r * 0.88, s.bar.y - 24);
+  const coin = coinSprite();
+  const size = r * 0.28;
+  const still = calm();
+  for (let i = 0; i < HILL; i++) {
+    // both flanks fill from the outside in, each new row resting on the last
+    const side = i % 2 ? 1 : -1;
+    const n = i >> 1;
+    const row = n < 8 ? 0 : n < 14 ? 1 : n < 18 ? 2 : n < 21 ? 3 : 4;
+    const inRow = n - [0, 8, 14, 18, 21][row]!;
+    const hx = side * r * (0.16 + row * 0.2 + inRow * 0.185 + ((i * 7) % 5) * 0.012);
+    const hy = -row * size * 0.46 - ((i * 3) % 4) * 0.012 * r;
+    const come = still ? 1 : clamp((u - 0.04 - i * 0.011) / POUR, 0, 1);
+    if (come <= 0) continue;
+    const go = clamp((hill - leaves - (HILL - i) * 0.014) / SLIDE, 0, 1);
+    if (go >= 1) continue;
+    // out of the foot of each half, never across the crystal
+    let px = x + (hx - side * r * 0.75) * easeOutCubic(come) + side * r * 0.75;
+    let py = foot + hy - Math.sin(come * Math.PI) * r * (0.2 + ((i * 5) % 7) * 0.05) - (1 - come) * r * 0.45;
+    let k = 1;
+    ctx.globalAlpha = 1;
+    if (go > 0) {
+      const g = go * go;
+      px += (layout.coinTarget.x - px) * g;
+      py += (layout.coinTarget.y - py) * g - Math.sin(g * Math.PI) * r * 0.2;
+      k = 1 - 0.35 * g;
+      if (still) ctx.globalAlpha = 1 - go;
+    }
+    const lying = come >= 1 && go <= 0;
+    const w = size * k * (lying ? 1 : 0.3 + 0.7 * Math.abs(Math.cos((u + i) * 13)));
+    const h = size * k * (lying ? 0.62 : 1);
+    ctx.drawImage(coin, px - w / 2, py - h / 2, w, h);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** The hill, if there is one now. No coin of it may pass before the find. */
+export function drawMegaHill(ctx: Ctx, stage: Stage, layout: Layout): void {
+  if (hill >= opens && hill >= 0) drawHill(ctx, stage, layout);
+}
+
 let clock = 0;
 /** The engine drops its list with the last tap, and the burst still needs the place. */
 const lastSpots: Array<{ u: number; v: number; index: number } | undefined> = [];
@@ -222,6 +278,10 @@ addLayer({
       if (e.grade === 'MISS') return;
       // a real slab comes off each time, and a heavier one with each hit; at the last one everything stands still
       if (e.hit < e.hitsNeeded) throwSlabs(stage, 2 + e.hit, 0.35, -0.45, 0.2 + e.hit * 0.05);
+    } else if (e.type === 'split' && e.result.isMega && e.result.grade !== 'MISS' && !e.result.fever && !e.result.isAuto) {
+      hill = 0;
+      opens = splitHold(e.result.rarity, view.geode.isGolden, false, false, !!e.result.jumpedFrom, e.result.radiant, true);
+      leaves = Math.min(e.result.showTime - SLIDE - 0.5, opens + 0.72);
     } else if (e.type === 'mega-spot') {
       bonus = clamp(Math.round(e.bonus / 0.15), 1, BONUS.length);
       bonusAge = 0;
@@ -235,6 +295,7 @@ addLayer({
       gold.coins(calm() ? 2 : 6, x + s.u * r, y + s.v * r, 20, 520, 1);
     } else if (e.type === 'reset') {
       hits = bonus = 0;
+      hill = -1;
       gold.clear();
     }
   },
@@ -246,6 +307,9 @@ addLayer({
     bonusAge += dt;
     for (const b of burst) b.age += dt;
     gold.update(dt);
+    // (a tap that brings the next rock sends what is left of it on its way)
+    if (hill >= 0) hill = view.split ? view.split.t : Math.max(hill + dt, leaves);
+    if (hill > leaves + SLIDE + HILL * 0.014) hill = -1;
     const g = view.geode;
     const here = g.isMega && !view.frenzy;
     if (here !== up) {
@@ -267,7 +331,7 @@ addLayer({
     if (up && !view.split) drawLanding(ctx, stage);
   },
 
-  drawFront(ctx, view, stage) {
+  drawFront(ctx, view, stage, layout) {
     if (up) {
       const g = view.geode;
       const { x, y, r } = stage.geode;
@@ -295,6 +359,8 @@ addLayer({
       if (!view.split) drawPips(ctx, stage, g);
     }
     gold.draw(ctx);
+    // (while the find stands there the renderer draws it, behind the crystal)
+    if (!view.split) drawMegaHill(ctx, stage, layout);
   },
 });
 

@@ -46,7 +46,8 @@
 .is-honour .rs-shadow { left: calc(var(--u) * -66); width: calc(var(--u) * 140); bottom: calc(var(--u) * -20); height: calc(var(--u) * 40); }
 .rs-dust { position: absolute; left: calc(var(--u) * -60); bottom: calc(var(--u) * -34); width: calc(var(--u) * 120); height: calc(var(--u) * 46); border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(240, 214, 168, 0.55), transparent); }
 /* chests and parcels have their shadow in the picture */
-.is-chest .rs-shadow, /* light standing up out of what was opened: soft, and never more than a third of white */
+.is-chest .rs-shadow, .is-gift .rs-shadow { display: none; }
+/* light standing up out of what was opened: soft, and never more than a third of white */
 .rs-cone { position: absolute; left: calc(var(--u) * -170); bottom: calc(var(--u) * 96); width: calc(var(--u) * 340); height: calc(var(--u) * 260); pointer-events: none; opacity: 0; transform: scaleY(0.3); transform-origin: 50% 100%; background: conic-gradient(from -40deg at 50% 100%, transparent 0deg, rgba(255, 214, 110, 0.5) 22deg, rgba(255, 244, 200, 0.85) 40deg, rgba(255, 214, 110, 0.5) 58deg, transparent 80deg); -webkit-mask-image: linear-gradient(0deg, #000 12%, transparent 96%); mask-image: linear-gradient(0deg, #000 12%, transparent 96%); }
 .rs-cone.is-art { left: calc(var(--u) * -122); bottom: calc(var(--u) * 58); width: calc(var(--u) * 244); height: calc(var(--u) * 300); background: none; -webkit-mask: none; mask: none; }
 .rs-cone-art { display: block; width: 100%; height: 100%; }
