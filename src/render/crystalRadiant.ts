@@ -106,6 +106,33 @@ function artOf(c: CrystalDef, px: number, css: number): HTMLCanvasElement {
   return remember(arts, key, art, KEEP);
 }
 
+const shades = new Map<string, HTMLCanvasElement>();
+/** Its shadow behind glass: the shape alone, deep blue, small and a little soft. */
+function shadeOf(c: CrystalDef): HTMLCanvasElement {
+  const key = keyOf(c, 192);
+  const hit = shades.get(key);
+  if (hit) return hit;
+  // (its own pictures first: a ration may run out between two)
+  shape(c, 192, 96, '#123A63');
+  const img = makeCanvas(192, 192);
+  img.getContext('2d')!.drawImage(scratch!, 0, 0);
+  return remember(shades, key, img, 4);
+}
+
+/** The crystal still shut in its shell, at (x, y): a shadow, and `wake` (0 to 1) of the light that wakes in it. */
+export function drawRadiantShade(ctx: Ctx, c: CrystalDef, x: number, y: number, size: number, wake: number, mirror: boolean): void {
+  const h = size / 2;
+  ctx.save();
+  ctx.translate(x, y);
+  if (mirror) ctx.scale(-1, 1);
+  ctx.drawImage(shadeOf(c), -h, -h, size, size);
+  if (wake > 0) {
+    ctx.globalAlpha *= wake * 0.8;
+    drawSpecimenSprite(ctx, c, 0, 0, size, size, false);
+  }
+  ctx.restore();
+}
+
 /** Paint it ahead of time, on a quiet frame. */
 export function warmRadiant(ctx: Ctx, c: CrystalDef, rest: number): void {
   glowSprite(RADIANT_LIGHT);

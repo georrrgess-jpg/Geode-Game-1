@@ -1,247 +1,127 @@
-/* The Hammer Forge: stage, strengths, mastery, armoury. */
-.sheet-body.fg-body { color: var(--cream); }
+/* The hammer room: stage, name, facts, rack, one button, on one page that never scrolls. */
+.sheet-body.hs {
+  --accent: #ffd23f;
+  /* a row of the rack: as high as its picture allows (252 to 1080), less where the page is short */
+  --row: min(23.33cqw, 12.6cqh);
+  display: grid;
+  grid-template: minmax(0, 1fr) auto auto auto auto / minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0 0 env(safe-area-inset-bottom, 0px);
+  color: var(--cream);
+}
+.sheet-body.hs > * { min-width: 0; margin: 0; }
 
-/* ====================================================================== the stage: an alcove in the smithy wall */
-.fg-showcase { --accent: #ffd23f; flex: none; position: relative; z-index: 2; display: flex; flex-direction: column; border-bottom: 2px solid var(--wood-ink); box-shadow: 0 2px 0 var(--brass), 0 3.5px 0 var(--wood-ink), 0 10px 18px rgba(1, 12, 14, 0.55); }
-.fg-stage { position: relative; overflow: hidden; cursor: grab; touch-action: pan-y; background: #241008; }
-.fg-art { display: block; width: 100%; height: clamp(170px, 36cqh, 330px); touch-action: pan-y; }
-.fg-room { position: absolute; left: 0; top: 0; width: 100%; height: clamp(170px, 36cqh, 330px); }
-.fg-art { position: relative; }
-/* a veil, not a filter: a filter would be worked out again on every frame of the stage */
-.fg-showcase.is-locked .fg-stage > canvas + canvas { opacity: 0.9; }
-.fg-top { position: absolute; z-index: 2; top: 8px; left: 8px; right: 8px; display: flex; align-items: flex-start; justify-content: flex-start; gap: 6px; pointer-events: none; }
-.fg-state { display: flex; align-items: center; gap: 3px; margin-right: auto; padding: 2px 10px; border-radius: 12px; box-shadow: 0 0 0 1.5px var(--ink); font-style: normal; font-size: 11px; font-weight: 900; line-height: 18px; letter-spacing: 0.06em; text-transform: uppercase; }
-.fg-state .ico { width: 13px; height: 13px; }
-.is-equipped .fg-state { background: linear-gradient(180deg, #8dffc2, #15b36c); color: var(--ink); }
-.is-owned .fg-state { background: linear-gradient(180deg, #fff2a8, #ffb81f); color: var(--ink); }
-.is-locked .fg-state { background: linear-gradient(180deg, #5d4a3c, #2c2019); color: #fff; }
-/* the strengths hang as little wax seals */
-.fg-chip { display: flex; flex-direction: column; align-items: center; min-width: 56px; padding: 3px 7px 4px; border-radius: 10px 10px 16px 16px; background: linear-gradient(180deg, #fff6c4, #ffc43a 70%, #e8890a); box-shadow: 0 0 0 1.5px var(--wood-ink), 0 4px 8px rgba(0, 0, 0, 0.5); color: var(--ink); line-height: 1.1; text-align: center; }
-.fg-chip b { font-family: var(--display); font-weight: 400; font-size: 14px; white-space: nowrap; }
-.fg-chip small { max-width: 74px; font-size: 11px; line-height: 1.05; }
-/* the engraved name plate */
-.fg-banner { position: absolute; z-index: 2; left: 50%; bottom: 7px; translate: -50% 0; display: flex; flex-direction: column; align-items: center; width: max-content; max-width: calc(100% - 26px); min-width: 62%; padding: 3px 18px 4px; border-radius: 12px; background: linear-gradient(180deg, #ffe9a8, #d99b31 55%, #a86c14); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 3px rgba(110, 66, 8, 0.45), 0 0 0 2px var(--wood-ink), 0 6px 10px rgba(0, 0, 0, 0.55); color: var(--wood-ink); text-align: center; pointer-events: none; }
-.fg-banner::before, .fg-banner::after { content: ''; position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6d0, #7a4c0c 75%); }
-.fg-banner::before { left: 6px; }
-.fg-banner::after { right: 6px; }
-.fg-banner h3 { font-family: var(--display); font-weight: 400; font-size: clamp(18px, 6.6cqw, 27px); line-height: 1.08; white-space: nowrap; }
-.fg-banner p { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-.fg-banner small { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; line-height: 1.2; text-transform: uppercase; }
-.fg-rank { display: flex; gap: 1px; padding: 0 5px; border-radius: 10px; background: rgba(46, 22, 4, 0.75); }
-.fg-rank i { width: 13px; height: 13px; }
-.fg-rank .ico { display: block; width: 100%; height: 100%; filter: grayscale(1) brightness(0.45); }
-.fg-rank i.is-on .ico { filter: drop-shadow(0 0 3px #ffc432); }
-#hud .fg-arrow { position: absolute; z-index: 3; top: 56%; width: 46px; height: 46px; margin-top: -23px; padding: 13px; border-radius: 50%; background: linear-gradient(180deg, #fff2a8, #ffb81f); box-shadow: inset 0 -3px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--ink), 0 0 0 3.5px #fff0b0, 0 0 0 5px var(--ink), 0 5px 10px rgba(0, 0, 0, 0.5); color: var(--ink); }
-.fg-arrow .ico { display: block; width: 100%; height: 100%; }
-.fg-arrow.is-prev { left: 9px; }
-.fg-arrow.is-prev .ico { transform: scaleX(-1); }
-.fg-arrow.is-next { right: 9px; }
+/* ====================================================================== the stage */
+.hs-stage { position: relative; min-height: 0; overflow: hidden; overflow: clip; background: linear-gradient(180deg, #4a2813, #381c0d 76%, #6b3d1e 78%, #3a1d0d); cursor: grab; touch-action: none; }
+.hs-stage:active { cursor: grabbing; }
+.hs-stage > * { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.hs-room { opacity: 0; }
+.hs-room.is-ready { opacity: 1; }
+/* the lamp takes a little of the hammer's own colour */
+.hs-tint { background: radial-gradient(46% 52% at 50% 42%, color-mix(in srgb, var(--accent) 34%, transparent), transparent), linear-gradient(180deg, rgba(20, 7, 1, 0.42), transparent 16%, transparent 84%, rgba(20, 7, 1, 0.5)); opacity: 0.6; pointer-events: none; }
+.hs-stage::after { content: ''; position: absolute; inset: auto 0 0; width: auto; height: 2px; background: linear-gradient(90deg, var(--brass-lo), var(--brass-mid) 30%, var(--brass-hi) 50%, var(--brass-mid) 70%, var(--brass-lo)); }
 
-/* what it is made of, under the state */
+/* ====================================================================== name and facts */
+.hs-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 48px; padding: 4px 12px 0 16px; }
+#hud .hs-name h3 { min-width: 0; text-wrap: nowrap; font-family: var(--display); font-weight: 400; font-size: var(--t26); line-height: 1.1; white-space: nowrap; }
+#hud .hs-notches { display: flex; flex: none; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 44px; padding: 0 4px; }
+#hud .hs-notches[hidden] { display: none; }
+.hs-notches i { display: grid; place-items: center; min-width: 25px; height: 25px; border-radius: 7px; background: #24100a; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.65), 0 0 0 1.5px #a87a3c; color: #e2bd86; font-family: var(--display); font-size: var(--t13); font-style: normal; line-height: 1; }
+.hs-notches i.is-on { background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid) 45%, #e08e18); box-shadow: inset 0 -2px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--line); color: var(--parchment-ink); }
+.hs-notches .hs-dot { min-width: 14px; height: 14px; border-radius: 4px; rotate: 45deg; }
+.hs-facts { display: flex; flex-direction: column; gap: 5px; padding: 0 16px 14px; }
+.hs-line { display: flex; align-items: center; gap: 18px; height: 24px; }
+.hs-fact { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.hs-fact .ico { flex: none; width: 24px; height: 24px; }
+.hs-fact b { font-size: var(--t16); font-weight: 800; line-height: 1.2; white-space: nowrap; }
 
-/* ====================================================================== the perk: its picture in a ring of eight gems */
-.fg-power { position: relative; display: flex; align-items: center; gap: 15px; min-height: 68px; padding: 7px 12px 7px 18px; border-top: 2px solid var(--kit-gold); background: radial-gradient(110px 90px at 44px 50%, color-mix(in srgb, var(--accent) 78%, transparent), transparent 75%), linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, #10262e), #071d24); box-shadow: inset 0 2px 0 var(--ink); }
-.fg-orb { position: relative; flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 50% 32%, color-mix(in srgb, var(--accent) 65%, #16343c), #051a20 78%); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.6), 0 0 0 1.5px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink), 0 5px 10px rgba(0, 0, 0, 0.5); }
-.fg-orb-art { width: 30px; height: 30px; object-fit: contain; }
-.fg-orb i { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 1.5px; background: linear-gradient(135deg, #35545c, #0a1a20 70%); box-shadow: 0 0 0 1.5px #c9983e, 0 0 0 2.5px var(--ink); transform: rotate(var(--a)) translateY(-27px) rotate(45deg); }
-.fg-orb i.is-on { background: linear-gradient(135deg, #fff 18%, color-mix(in srgb, var(--accent) 80%, #fff) 62%, var(--accent)); box-shadow: 0 0 0 1.5px #fff0b8, 0 0 0 2.5px var(--ink), 0 0 9px 3px var(--accent); }
-.fg-power.is-ready .fg-orb::after { content: ''; position: absolute; inset: -16px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 85%, #fff), transparent); opacity: 0; pointer-events: none; animation: fg-pulse 0.8s ease-in-out infinite alternate; mix-blend-mode: screen; }
-.fg-power-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.fg-power-text p { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.fg-power-text b { font-family: var(--display); font-weight: 400; font-size: 17px; line-height: 1.15; color: var(--kit-gold-lite); text-shadow: var(--outline-sm); white-space: nowrap; }
-.fg-power-text em { flex: none; padding: 0 8px; border-radius: 10px; background: var(--cream); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); font-size: 11px; font-style: normal; font-weight: 900; line-height: 18px; white-space: nowrap; }
-.fg-power.is-ready em { background: linear-gradient(180deg, #8dffc2, #15b36c); }
-.fg-power-text small { font-size: 12px; font-weight: 700; line-height: 1.25; color: #fff; text-wrap: balance; }
-.fg-power.is-none { min-height: 46px; gap: 9px; justify-content: center; }
-.fg-power.is-none p { font-size: 12px; font-weight: 800; line-height: 1.25; color: #fff; }
-.fg-power-art { flex: none; width: 28px; height: 28px; object-fit: contain; }
+/* ====================================================================== the rack: rendered wood, a hammer in every niche */
+.hs-rack { container-type: inline-size; background: #6b3a1c; box-shadow: 0 -1px 0 var(--line), 0 3px 0 rgba(20, 8, 2, 0.55); }
+#hud .hs-rack ul { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: var(--row); padding: 0; list-style: none; }
+/* (the picture is cut from above, so the ledge stays whole) */
+.hs-wood { position: absolute; inset: 0; overflow: hidden; overflow: clip; pointer-events: none; }
+.hs-wood > * { position: absolute; left: 0; bottom: 0; width: 100%; }
+.hs-rack li { position: relative; min-width: 0; }
+/* the notch lies 74 of the picture's 1080 parts above its lower edge */
+#hud .hs-cell { --foot: 6.85cqw; position: absolute; inset: 0; display: block; width: 100%; min-height: 0; padding: 0; background: none; }
+.hs-cell::before { content: ''; position: absolute; left: 14%; right: 14%; top: 6%; bottom: calc(var(--foot) - 4px); border-radius: 60px 60px 4px 4px; background: radial-gradient(80% 70% at 50% 45%, #ffe48c, #f7a72c 52%, #b9600f); opacity: 0; transition: opacity 0.16s; }
+.hs-cell.is-selected::before { opacity: 1; }
+.hs-peg { position: relative; display: block; }
+.hs-cell .hs-peg { position: absolute; z-index: 1; left: 0; right: 0; bottom: var(--foot); height: calc(100% - var(--foot) - 5px); transition: transform 0.18s var(--ease-land); }
+.hs-cell.is-selected .hs-peg { transform: translateY(-5px); }
+.hs-pic { position: absolute; left: 50%; bottom: var(--sink); height: var(--size); width: auto; aspect-ratio: 1; max-width: none; translate: -50% 0; pointer-events: none; }
+/* (only when its picture has not come after a while) */
+.hs-pic em { position: absolute; inset: 0; display: grid; place-items: center; color: var(--cream); font-family: var(--display); font-size: var(--t13); font-style: normal; text-shadow: var(--outline-sm); animation: hs-late 0.2s 1.5s backwards; }
+@keyframes hs-late { from { opacity: 0; } }
+/* what it costs, on the front of the ledge */
+.hs-tag { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 3px; height: 5.4cqw; color: var(--cream); font-family: var(--display); font-size: var(--t13); line-height: 1; white-space: nowrap; text-shadow: var(--outline-sm); }
+.hs-tag .ico { width: 15px; height: 15px; }
+/* in the hand: a green ring round the niche and a tick */
+.hs-cell::after { content: ''; position: absolute; left: 11%; right: 11%; top: 3px; bottom: calc(var(--foot) - 6px); border: 3px solid #35dc7c; border-radius: 60px 60px 8px 8px; box-shadow: 0 0 0 1.5px var(--line), inset 0 0 0 1.5px var(--line); opacity: 0; }
+.hs-cell.is-held::after { opacity: 1; }
+.hs-flag { position: absolute; left: 50%; bottom: 3px; width: 20px; height: 20px; margin-left: -10px; opacity: 0; }
+.hs-cell.is-held .hs-flag { opacity: 1; }
+.hs-flag .ico { display: block; width: 100%; height: 100%; }
 
-.fg-foot { display: flex; align-items: center; gap: 10px; padding: 8px 13px 10px; border-top: 2px solid var(--kit-gold); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 34%, #0a3738), #083234); box-shadow: inset 0 2px 0 var(--ink); }
-.fg-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.fg-perk { font-size: 13px; font-weight: 900; line-height: 1.25; text-wrap: balance; }
-.fg-save { display: flex; flex-direction: column; gap: 3px; }
-.fg-save .kit-bar { margin: 0 4px; height: 10px; }
-.fg-save small { font-size: 11px; line-height: 1.2; color: #ffd98a; }
-.fg-btn { flex: none; flex-direction: column; gap: 0; min-width: 122px; min-height: 52px; }
-#hud .fg-btn { margin: 0 3px 3px 0; }
-.fg-held { flex: none; justify-content: center; min-width: 108px; }
-.fg-btn:not(:has(small)) { flex-direction: row; gap: 6px; }
-.fg-btn .ico { width: 20px; height: 20px; }
-.fg-cost { display: flex; align-items: center; gap: 4px; font-size: 20px; }
-.fg-cost .ico { width: 21px; height: 21px; }
-.fg-btn small { display: flex; align-items: center; justify-content: center; gap: 3px; }
-.fg-btn small .ico { width: 13px; height: 13px; }
+/* ====================================================================== the one button */
+.hs-act { display: grid; place-items: center; height: 74px; padding: 7px 16px 10px; }
+#hud .hs-act .kb { width: 100%; max-width: 420px; min-height: 56px; }
 
-/* ====================================================================== the wall under the stage */
-.fg-scroll { display: flex; flex-direction: column; gap: 14px; padding: 13px 10px calc(14px + env(safe-area-inset-bottom, 0px)); background: repeating-linear-gradient(90deg, rgba(30, 10, 2, 0.35) 0 2px, rgba(255, 200, 140, 0.07) 2px 4px, transparent 4px 46px), linear-gradient(180deg, #5c2c14, #3a180a); }
-.fg-scroll > * { flex: none; }
+/* ====================================================================== the small card over the rack */
+.hs-veil { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end; background: rgba(24, 9, 2, 0.45); }
+.hs-card { width: 100%; max-height: 100%; padding: 6px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; background: radial-gradient(90% 60px at 50% -10px, #fff, transparent), linear-gradient(180deg, #fffaf0, var(--parchment) 60%, #f5dcaa); box-shadow: 0 -2px 0 var(--brass-mid), 0 -4px 0 var(--line), 0 -12px 24px rgba(20, 8, 2, 0.5); color: var(--parchment-ink); }
+.hs-card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.hs-card h4 { font-family: var(--display); font-weight: 400; font-size: var(--t20); line-height: 1.1; }
+.hs-card.is-hint h4 { font-size: var(--t16); }
+.hs-card.is-hint .kb { width: 100%; margin-top: 8px; }
+#hud .hs-x { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin-right: -10px; padding: 14px; color: var(--parchment-ink); }
+.hs-x .ico { width: 16px; height: 16px; }
+.hs-card p { font-size: var(--t13); font-weight: 800; line-height: 1.25; }
+.hs-card p b { font-weight: 900; color: #0b6b3f; }
+#hud .hs-mastery ol { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-bottom: 6px; padding: 0; list-style: none; }
+.hs-mastery li { height: 12px; overflow: hidden; overflow: clip; border-radius: 4px; background: #cfae7c; box-shadow: inset 0 1.5px 2px rgba(80, 40, 5, 0.5); }
+.hs-mastery li i { display: block; height: 100%; background: linear-gradient(180deg, #ffd873, #f0a01e 60%, #c97708); transform: scaleX(var(--p)); transform-origin: 0 50%; }
+.hs-forge-line { margin-top: 14px; }
+#hud :is(.hs-steps, .hs-looks) { display: grid; gap: 8px; margin-top: 8px; padding: 0; list-style: none; }
+#hud .hs-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hs-steps li { position: relative; height: 104px; overflow: hidden; overflow: clip; border-radius: var(--r-chip); background: radial-gradient(circle at 50% 38%, #12857d, #0a4f52 75%); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45); }
+.hs-steps li.is-made { box-shadow: inset 0 0 0 2.5px var(--brass-mid); }
+.hs-step-art { position: absolute; inset: 0 0 24px; width: 100%; height: calc(100% - 24px); }
+.hs-steps b { position: absolute; left: 6px; top: 6px; display: grid; place-items: center; min-width: 25px; height: 25px; border-radius: 7px; background: #24100a; color: #ffe0ac; font-family: var(--display); font-size: var(--t13); font-weight: 400; }
+.hs-steps li.is-made b { background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid) 45%, #e08e18); color: var(--parchment-ink); }
+.hs-steps small:empty { display: none; }
+.hs-steps small { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 4px; height: 24px; background: rgba(24, 9, 2, 0.78); color: var(--cream); font-family: var(--display); font-size: var(--t13); }
+.hs-steps small .ico { width: 16px; height: 16px; }
+#hud .hs-looks { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.hs-looks li { position: relative; container-type: inline-size; padding: 8px 0 0; border-radius: var(--r-chip); background: radial-gradient(circle at 50% 38%, #12857d, #0a4f52 75%); color: var(--cream); text-align: center; }
+.hs-looks li.is-now { box-shadow: 0 0 0 3px #22b866; }
+/* (a head is at most 0.83 of the height wide: it stays inside its tile) */
+.hs-looks .hs-peg { height: min(84px, 115cqi); }
+.hs-looks small { display: grid; place-items: center; height: 26px; font-size: var(--t11); font-weight: 900; white-space: nowrap; }
 
-/* ====================================================================== mastery */
-.fg-mastery { margin: 0 3px; padding: 9px 10px 10px; border-radius: 17px; background: var(--kit-lattice), linear-gradient(180deg, #227b7e, #093a3c); box-shadow: inset 0 0 0 1.5px rgba(255, 224, 140, 0.55), 0 0 0 2px var(--ink), 0 0 0 3.5px var(--kit-gold), 0 0 0 5px var(--ink); text-align: center; }
-.fg-mastery-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.fg-mastery-head h4 { font-family: var(--display); font-weight: 400; font-size: 15px; color: var(--kit-gold-lite); white-space: nowrap; }
-#hud .fg-stars { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 8px 0 4px; list-style: none; }
-.fg-stars::before, .fg-stars::after { content: ''; position: absolute; left: 0; top: 15px; height: 9px; border-radius: 5px; }
-.fg-stars::before { right: 10%; background: #051d20; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.7), 0 0 0 1.5px var(--kit-gold-deep), 0 0 0 2.5px var(--ink); }
-.fg-stars::after { width: min(var(--fill), 90%); background: linear-gradient(180deg, #fff6a8, #f29a14); box-shadow: 0 0 9px rgba(255, 196, 40, 0.9); }
-.fg-stars li { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.fg-stars i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #2f6264, #093537); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px #409194, 0 0 0 4px var(--ink); }
-.fg-stars .ico { width: 30px; height: 30px; filter: grayscale(1) brightness(0.6); }
-.fg-stars li.is-won i { background: radial-gradient(circle at 50% 35%, #fff6c0, #e8920c); box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold-lite), 0 0 0 4px var(--ink), 0 0 12px 4px rgba(255, 196, 50, 0.65); }
-.fg-stars li.is-won .ico { width: 36px; height: 36px; filter: drop-shadow(0 2px 2px rgba(80, 30, 0, 0.6)); }
-.fg-stars li.is-next i { position: relative; box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 3px var(--kit-gold), 0 0 0 4px var(--ink); }
-.fg-stars li.is-next i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 3px var(--kit-gold-lite), 0 0 14px 6px rgba(255, 196, 50, 0.7); opacity: 0; animation: fg-pulse 1s ease-in-out infinite alternate; }
-.fg-stars li.is-next .ico { filter: grayscale(0.5) brightness(0.85); }
-.fg-stars span { margin-top: 3px; font-size: 11px; font-weight: 900; color: var(--kit-dim); }
-.fg-stars li.is-won span { color: var(--kit-gold-lite); }
-.fg-mastery-text { font-size: 11.5px; line-height: 1.3; color: var(--kit-dim); text-wrap: balance; }
-.fg-mastery-text b { font-family: var(--display); font-weight: 400; font-size: 13.5px; color: var(--cream); }
-
-/* ====================================================================== the armoury: shelves of hammers, a collection at a time */
-.fg-wall { display: flex; flex-direction: column; min-width: 0; border-radius: 16px; background: radial-gradient(90% 55% at 50% 0%, rgba(255, 214, 140, 0.3), transparent 70%), linear-gradient(180deg, #123b41, #071f25); box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--wood-ink), 0 0 0 4px var(--brass-deep), 0 0 0 6px var(--wood-ink); }
-.fg-wall.is-dug { background: radial-gradient(90% 55% at 50% 0%, rgba(255, 130, 40, 0.3), transparent 70%), repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 8px, transparent 8px 19px), linear-gradient(180deg, #33231f, #170d0b); }
-.fg-wall header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px 5px; border-bottom: 1.5px solid rgba(255, 224, 140, 0.3); }
-.fg-wall h4 { font-family: var(--display); font-weight: 400; font-size: 15px; line-height: 1.2; color: var(--kit-gold-lite); white-space: nowrap; }
-.fg-wall header span { padding: 0 9px; border-radius: 10px; background: rgba(0, 0, 0, 0.45); font-size: 11px; font-weight: 900; line-height: 19px; white-space: nowrap; }
-/* every row of hammers stands on its own plank */
-#hud .fg-shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: var(--row, 146px); padding: 0; list-style: none; }
-.fg-slot { position: relative; display: flex; align-items: flex-end; justify-content: center; padding: 0 5px 11px; }
-.fg-slot::after { content: ''; position: absolute; left: 0; right: 0; bottom: 6px; height: 17px; background: linear-gradient(180deg, #d69a55 0 3px, #9c5c2a 3px 9px, #5f3114 9px 15px, rgba(0, 0, 0, 0.55) 15px); }
-#hud .fg-card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 100%; max-width: 128px; min-width: 0; height: 100%; min-height: 44px; padding: 6px 0 0; border-radius: 40px 40px 6px 6px; background: transparent; box-shadow: none; color: var(--cream); }
-.fg-card-art { width: 100%; flex: 1; min-height: 0; }
-.fg-card b { z-index: 1; min-width: 74%; max-width: 100%; margin-top: -2px; padding: 0 6px; border-radius: 7px; background: linear-gradient(180deg, #ffe9a8, #d99b31 60%, #a86c14); box-shadow: 0 0 0 1.5px var(--wood-ink); color: var(--wood-ink); font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.5cqw, 14px); line-height: 1.35; white-space: nowrap; }
-/* not owned yet: the same plate in dark steel, its words as bright as any other */
-#hud .fg-card.is-locked b { background: linear-gradient(180deg, #2f6266, #123a40 60%, #0b2b31); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 0 1.5px var(--wood-ink), 0 0 0 2.5px #b8873a; color: var(--cream); text-shadow: var(--outline-sm); }
-#hud .fg-card:is(.is-can, .is-near) b { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 0 1.5px var(--wood-ink), 0 0 0 3px var(--kit-gold), 0 0 10px 3px rgba(255, 200, 60, 0.6); }
-.fg-tag { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 17px; margin-top: 2px; padding: 0 7px; border-radius: 9px; background: var(--cream); box-shadow: 0 0 0 1.5px var(--wood-ink); color: var(--ink); font-size: 11px; font-weight: 900; white-space: nowrap; rotate: -3deg; }
-.fg-tag.is-dig { background: #ffcf8a; }
-.fg-tag .ico { width: 13px; height: 13px; }
-.fg-pips { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 17px; margin-top: 2px; }
-.fg-pips i { width: 6px; height: 6px; transform: rotate(45deg); background: #051d20; box-shadow: 0 0 0 1px #c99a4a; }
-.fg-pips i.is-on { background: #ffd23f; box-shadow: 0 0 0 1px #fff0b0, 0 0 6px 1px rgba(255, 200, 40, 0.9); }
-/* pulses fade a ready-made layer in and out, which costs far less than animating a filter or shadow */
-.fg-card.is-can:not(.is-selected)::after { content: ''; position: absolute; inset: 4px 4px 34px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 226, 130, 0.6), transparent); opacity: 0; pointer-events: none; animation: fg-pulse 1s ease-in-out infinite alternate; }
-@keyframes fg-pulse { to { opacity: 1; } }
-#hud .fg-card.is-equipped { background: radial-gradient(75% 55% at 50% 38%, rgba(70, 240, 165, 0.45), transparent 75%); }
-#hud .fg-card.is-selected { background: radial-gradient(80% 60% at 50% 36%, color-mix(in srgb, var(--accent) 80%, transparent), transparent 75%), linear-gradient(180deg, rgba(255, 244, 200, 0.22), rgba(255, 244, 200, 0.04)); box-shadow: inset 0 0 0 2px var(--kit-gold-lite), 0 0 14px 4px rgba(255, 200, 60, 0.6); }
-.fg-card.is-selected .fg-card-art { animation: fg-hover 1.2s ease-in-out infinite alternate; }
-@keyframes fg-hover { from { transform: translateY(1px); } to { transform: translateY(-5px) rotate(-3deg); } }
-.fg-flag { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: linear-gradient(180deg, #8dffc2, #15b36c); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
-.fg-flag .ico { width: 15px; height: 15px; }
-.fg-lock { position: absolute; top: 6px; right: 8px; width: 19px; height: 19px; }
-.fg-lock .ico { width: 100%; height: 100%; }
-
-/* the trusty hammer's stand: the hammer, and the forms it grows into */
-.fg-stand { display: flex; align-items: stretch; }
-#hud .fg-stand .fg-shelf { flex: none; grid-template-columns: minmax(0, 1fr); width: 33.33%; }
-.fg-evo { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 7px; min-width: 0; padding: 8px 9px 10px 5px; text-align: center; }
-.fg-evo p { font-size: 12px; line-height: 1.25; }
-.fg-evo p b { color: var(--kit-gold-lite); font-weight: 900; }
-.fg-evo > .kit-bar { margin: 0 4px; height: 11px; }
-#hud .fg-track { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 0; list-style: none; }
-.fg-step { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 2px 0 3px; border-radius: 9px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.18); font-size: 11px; font-weight: 900; }
-.fg-step:not(.is-reached) .fg-step-art { filter: brightness(0.35) saturate(0.5); }
-.fg-step.is-reached { background: #0b3537; box-shadow: inset 0 0 0 2px var(--accent); }
-.fg-step.is-now { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--accent), 0 0 10px 3px color-mix(in srgb, var(--accent) 70%, transparent); }
-.fg-step-art { width: 100%; height: 38px; }
-.fg-note { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; font-size: 11px; line-height: 1.35; color: #f5d9b4; text-align: center; }
-.fg-note .ico { flex: none; width: 18px; height: 18px; }
-
-/* ====================================================================== small screens */
+/* ====================================================================== other sizes */
+/* (the longest name still stands on one line) */
+@container shell (max-width: 384px) { #hud .hs-name h3 { font-size: var(--t20); } }
 @container shell (max-width: 344px) {
-  .fg-scroll { padding-left: 8px; padding-right: 8px; }
-  .fg-slot { padding-left: 3px; padding-right: 3px; }
-  .fg-btn { min-width: 96px; }
-  #hud .fg-btn { padding-left: 7px; padding-right: 7px; }
-  .fg-perk { font-size: 12px; }
-  .fg-stars i { width: 34px; height: 34px; }
-  .fg-stars .ico { width: 26px; height: 26px; }
-  .fg-stars li.is-won .ico { width: 30px; height: 30px; }
-  .fg-stars::before, .fg-stars::after { top: 13px; }
-  .fg-banner small { display: none; }
-  .fg-evo { padding-left: 2px; padding-right: 6px; }
-  #hud .fg-track { gap: 2px; }
+  #hud .hs-notches { gap: 4px; padding: 0; }
+  .hs-flag { bottom: 1px; width: 15px; height: 15px; margin-left: -7.5px; }
+  .hs-line { gap: 10px; }
+  .hs-fact { gap: 5px; }
+  .hs-fact b { font-size: var(--t13); }
+  .hs-fact .ico { width: 20px; height: 20px; }
 }
-@container shell (max-height: 700px) {
-  .fg-art, .fg-room { height: 172px; }
-  .fg-power { min-height: 58px; padding-top: 6px; padding-bottom: 6px; }
-  .fg-orb { width: 44px; height: 44px; }
-  .fg-orb-art { width: 25px; height: 25px; }
-  .fg-orb i { width: 8px; height: 8px; margin: -4px; transform: rotate(var(--a)) translateY(-23px) rotate(45deg); }
-  .fg-power-text b { font-size: 15.5px; }
-  .fg-power-text small { font-size: 11.5px; }
-  #hud .fg-showcase.is-can .fg-btn { min-height: 50px; }
-  .fg-foot { padding-top: 6px; padding-bottom: 7px; }
-  .fg-perk { font-size: 11.5px; }
-  .fg-btn { min-height: 46px; }
-  #hud .fg-shelf { --row: 124px; }
+@container shell (max-height: 640px) {
+  .hs-name { height: 40px; padding-top: 0; }
+  .hs-facts { gap: 2px; padding-bottom: 8px; }
+  .hs-act { height: 64px; padding: 5px 16px 9px; }
+  #hud .hs-act .kb { min-height: 48px; }
 }
-@container shell (max-height: 600px) and (max-width: 499px) {
-  .fg-art, .fg-room { height: 138px; }
-        .fg-power { min-height: 52px; gap: 12px; padding: 5px 9px 5px 14px; }
-  .fg-power.is-none { min-height: 38px; }
-  .fg-orb { width: 38px; height: 38px; }
-  .fg-orb-art { width: 21px; height: 21px; }
-  .fg-orb i { width: 7px; height: 7px; margin: -3.5px; transform: rotate(var(--a)) translateY(-20px) rotate(45deg); }
-  .fg-power-text { gap: 1px; }
-  .fg-power-text b { font-size: 14px; }
-  .fg-power-text em { padding: 0 6px; line-height: 16px; }
-  .fg-power-text small { font-size: 11px; line-height: 1.2; }
-  #hud .fg-showcase.is-can .fg-btn { min-width: 100px; min-height: 46px; }
-  .fg-showcase.is-can .fg-cost { font-size: 17px; }
-  .fg-top { top: 5px; }
-  .fg-chip { min-width: 0; padding: 2px 6px 3px; }
-  .fg-chip b { font-size: 12px; }
-  .fg-chip small { display: none; }
-  .fg-banner { bottom: 4px; padding-top: 1px; padding-bottom: 2px; }
-  .fg-banner h3 { font-size: 15px; }
-  .fg-banner p { display: none; }
-  #hud .fg-arrow { width: 44px; height: 44px; margin-top: -22px; padding: 13px; }
-  .fg-foot { gap: 7px; padding: 4px 10px 6px; }
-  .fg-perk { font-size: 11px; line-height: 1.2; }
-  .fg-save { gap: 2px; }
-  .fg-btn { min-height: 44px; min-width: 88px; }
-  .fg-cost { font-size: 16px; }
-  .fg-scroll { gap: 11px; padding-top: 10px; }
-  #hud .fg-shelf { --row: 112px; }
-}
+/* a phone on its side: the stage takes the left half */
 @container shell (max-height: 540px) and (min-width: 500px) {
-  .sheet-body.fg-body { flex-direction: row; }
-  .fg-showcase { width: 46%; border-bottom: 0; border-right: 2px solid var(--wood-ink); box-shadow: 2px 0 0 var(--brass), 3.5px 0 0 var(--wood-ink); }
-  .fg-stage { flex: 1; min-height: 0; }
-  .fg-art, .fg-room { position: absolute; inset: 0; height: 100%; }
-  .fg-banner h3 { font-size: 17px; }
-  .fg-banner small { display: none; }
-  .fg-chip small { display: none; }
-  .fg-power { min-height: 46px; gap: 12px; padding: 4px 9px 4px 14px; }
-  .fg-orb { width: 36px; height: 36px; }
-  .fg-orb-art { width: 20px; height: 20px; }
-  .fg-orb i { width: 7px; height: 7px; margin: -3.5px; transform: rotate(var(--a)) translateY(-19px) rotate(45deg); }
-  .fg-power-text { gap: 0; }
-  .fg-power-text b { font-size: 14px; }
-  .fg-power-text em { padding: 0 6px; line-height: 15px; }
-  .fg-power-text small { font-size: 11px; line-height: 1.15; }
-  #hud .fg-showcase.is-can .fg-btn { min-height: 44px; }
-  .fg-foot { flex-wrap: wrap; justify-content: center; text-align: center; gap: 4px; padding: 5px 9px 7px; }
-  .fg-text { flex-basis: 100%; gap: 3px; }
-  .fg-btn { min-height: 44px; }
-  .fg-scroll { min-width: 0; }
-  #hud .fg-shelf { --row: 116px; }
+  .sheet-body.hs { --row: min(23.33cqw, 23cqh); grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .hs-stage { grid-row: 1 / -1; }
+  .hs-stage::after { inset: 0 0 0 auto; width: 2px; height: auto; background: linear-gradient(180deg, var(--brass-lo), var(--brass-mid) 30%, var(--brass-hi) 50%, var(--brass-mid) 70%, var(--brass-lo)); }
+  .hs-rack { align-self: center; }
+  .hs-veil { left: 50%; }
 }
-
-/* ====================================================================== the buy moment */
-.fg-showcase.is-can .fg-stage::after { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 70% at 50% 45%, color-mix(in srgb, var(--accent) 55%, #fff6c0), transparent 75%); mix-blend-mode: screen; opacity: 0; pointer-events: none; animation: fg-warm 1.1s ease-in-out infinite alternate; }
-@keyframes fg-warm { to { opacity: 0.3; } }
-#hud .fg-showcase.is-can .fg-btn { min-width: 132px; min-height: 58px; animation: fg-call 1.1s ease-in-out infinite alternate; }
-.fg-showcase.is-can .fg-foot { padding-right: 18px; }
-.fg-showcase.is-can .fg-cost { font-size: 23px; }
-.fg-showcase.is-can .fg-save small { color: #b8ffcf; font-weight: 900; }
-@keyframes fg-call { from { transform: scale(1); } to { transform: scale(1.045); } }
-@media (prefers-reduced-motion: reduce) {
-  .fg-power.is-ready .fg-orb::after, .fg-showcase.is-can .fg-stage::after, #hud .fg-showcase.is-can .fg-btn { animation: none; }
-}
-
-/* the workbench is hidden behind the shop: its endless animations wait */
-#hud:has(.drawer-layer:not(.closing) .sheet-shop) > :not(.layer-drawer, .layer-reveal, .layer-fx) *,
-#hud:has(.drawer-layer:not(.closing) .sheet-shop) > :not(.layer-drawer, .layer-reveal, .layer-fx) *::before,
-#hud:has(.drawer-layer:not(.closing) .sheet-shop) > :not(.layer-drawer, .layer-reveal, .layer-fx) *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { .hs-cell::before, .hs-cell .hs-peg { transition: none; } }

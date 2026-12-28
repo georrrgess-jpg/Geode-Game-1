@@ -5,3 +5,5 @@
 - Landmarks stand in the gap between the round buttons and the rock: middle near column 170, or 600 in places 1 and 8. `SPOTS` in `src/render/bgPlace.ts` holds each one; the tap, its ring and the greeting use it. Move a landmark in `art/places_*.py` and move its spot, its `mark` in `LOOKS` and its light in `bgAlive.ts` with it. `tests/bgPlace.test.ts` keeps every spot clear of the dishes at 390 and 430: a dish moved in `layout.ts` may need this too.
 - Out of doors only the landmark answers a tap ('window'), no longer the old spot on the left.
 - Rocks: the new Golden shells of places 2, 4 and 5 are dark at the edge; beside their own rays only 59 to 65 % of the outline steps by 45 (the room did not get brighter). A paler rim on those three would do.
+- Still needed in `src/render/renderer.ts`, landmark tap after `bg.hitTest`: replace `bg.poke(id, bgView.time); pokeFx(scene, id);` with
+  `if (!bg.poke(id, bgView.time)) pokeFx(scene, id);`. Without it a second row of sparkles shows at the old spot.

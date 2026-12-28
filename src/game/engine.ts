@@ -1624,6 +1624,40 @@ export function createEngine(deps: EngineDeps): Engine {
     if (queue.length > known) save();
   }
 
+  /** What a save is owed when it starts to be played. */
+  function greet(): void {
+    announceDaily();
+    welcomeKeys();
+    payRadiantRows();
+    catchUp();
+  }
+
+  /** The game goes on from another save, a new one or one brought along; what was under way here is over. */
+  function startFrom(find: () => SaveState): void {
+    if (held > 0) sellHeldCoins();
+    const { muted, music, musicVol, sfxVol, haptics } = state;
+    resetSession();
+    catReadyAt = 0;
+    try {
+      storage.clear();
+    } catch (err) {
+      console.warn('clear failed', err);
+    }
+    Object.assign(state, find(), { muted, music, musicVol, sfxVol, haptics });
+    state.selectedTier = Math.max(1, Math.min(state.selectedTier, state.unlockedTier));
+    extras = null;
+    settleEggs(state.buddies, eggs);
+    refreshPerk();
+    dig.sync();
+    dailyAnnounced = '';
+    lessonRareDone = false;
+    goalsDue = false;
+    goalRest = 0;
+    tipsSeen = -1;
+    fillGoals();
+    emit({ type: 'reset' });
+  }
+
   /** Shelves that were full before there were eggs. */
   function oldShelves(): void {
     const { given } = state.buddies;
@@ -2178,10 +2212,7 @@ export function createEngine(deps: EngineDeps): Engine {
         booted = true;
         geode.spawnedAt = time; // drop in now, not behind the title screen
         emit({ type: 'spawn', geode });
-        announceDaily();
-        welcomeKeys();
-        payRadiantRows();
-        catchUp();
+        greet();
         commit();
       }
       time += d;
@@ -2472,26 +2503,17 @@ export function createEngine(deps: EngineDeps): Engine {
     }),
 
     resetSave: () => op(() => {
-      if (held > 0) sellHeldCoins();
-      const { muted, music, musicVol, sfxVol, haptics } = state;
-      resetSession();
-      catReadyAt = 0;
-      try {
-        storage.clear();
-      } catch (err) {
-        console.warn('clear failed', err);
-      }
-      Object.assign(state, storage.load(), { muted, music, musicVol, sfxVol, haptics });
-      refreshPerk();
-      dig.sync();
-      dailyAnnounced = '';
-      lessonRareDone = false;
-      goalsDue = false;
-      goalRest = 0;
-      tipsSeen = -1;
-      fillGoals();
-      emit({ type: 'reset' });
+      startFrom(() => storage.load());
       spawnNext();
+      save();
+    }),
+    // Never by way of a reload: where the browser keeps nothing, that would lose both games.
+    loadSave: (next: SaveState) => op(() => {
+      startFrom(() => next);
+      goalsDue = true; // finished ones are paid, as when a game is opened
+      emit({ type: 'select-tier', tier: state.selectedTier });
+      spawnNext();
+      if (booted) greet();
       save();
     }),
 

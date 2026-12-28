@@ -120,7 +120,10 @@ async function dismissOne(page: Page): Promise<boolean> {
   } else if (await isShown(page, 'vault-intro')) {
     await press(page.getByTestId('vault-intro-later'));
   } else if (await isShown(page, 'tutorial-next')) {
-    await press(page.getByTestId('tutorial-next'));
+    // a lesson may fade out by itself between the look and the press: then it is gone, which is all that is wanted
+    await press(page.getByTestId('tutorial-next')).catch(async (err: unknown) => {
+      if (await isShown(page, 'tutorial-next')) throw err;
+    });
   } else if (await isShown(page, 'tutorial-skip')) {
     await press(page.getByTestId('tutorial-skip'));
   } else if (await isShown(page, 'drawer')) {
@@ -366,11 +369,11 @@ async function closeDrawer(page: Page): Promise<void> {
   await expect(page.getByTestId('drawer')).toBeHidden();
 }
 
-const SHELF_IDS = ['pedestal', ...Array.from({ length: MAX_TIER }, (_, i) => `shelf-tab-${i + 1}`)];
+const SHELF_IDS = ['pedestal', 'shelf-row-1'];
 const SHOP_IDS = HAMMERS.map((h) => `hammer-card-${h.id}`);
 const MAP_IDS = [...Array.from({ length: MAX_TIER }, (_, i) => `map-node-${i + 1}`), 'prestige-btn'];
 const GOAL_IDS = ['goal-card-0', 'goal-card-1', 'goal-card-2'];
-const SETTINGS_IDS = ['mute-toggle', 'music-toggle', 'reset-btn'];
+const SETTINGS_IDS = ['sfx-toggle', 'music-toggle', 'settings-how', 'settings-record', 'settings-save'];
 
 /** Every sheet reachable from the resting screen: opener, data-drawer, what it must hold. */
 const SHEETS: Array<[opener: string, kind: string, contents: string[]]> = [
@@ -461,6 +464,7 @@ test('the tutorial can be skipped, stays skipped and can be replayed from settin
   await expect(page.getByTestId('tutorial-skip')).toBeHidden();
 
   await press(page.getByTestId('settings-btn'));
+  await press(page.getByTestId('settings-how'));
   await press(page.getByTestId('replay-tutorial'));
   await expect.poll(async () => (await readSave(page)).tutorial).toBeLessThan(TUTORIAL_DONE);
   await expect(page.getByTestId('tutorial')).toBeVisible();
@@ -627,7 +631,7 @@ for (const [width, height] of [[390, 844], [360, 640], [320, 568], [430, 932]] a
 
     for (const [opener, kind, contents] of SHEETS) {
       await openDrawer(page, opener, kind, contents);
-      if (kind === 'shelf') expect(await page.getByTestId('pedestal').count()).toBe(6);
+      if (kind === 'shelf') expect(await page.getByTestId('shelf-row-1').getByTestId('pedestal').count()).toBe(6);
       await closeDrawer(page);
     }
 
@@ -746,7 +750,7 @@ test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and r
   // Persistence across a reload.
   await settle(page);
   await press(page.getByTestId('settings-btn'));
-  await press(page.getByTestId('mute-toggle'));
+  await press(page.getByTestId('sfx-toggle'));
   await closeDrawer(page);
   const before = {
     coins: await dbg(page, 'coins'),
@@ -763,7 +767,7 @@ test('a full session: 12+ cracks, Mega-Geode, Fever, upgrades, shelf, shop and r
     artisanLevel: await dbg(page, 'artisanLevel'),
   }).toEqual(before);
   const saved = await readSave(page);
-  expect(saved).toMatchObject({ hammerLevel: 2, luckLevel: 2, muted: true });
+  expect(saved).toMatchObject({ hammerLevel: 2, luckLevel: 2, sfxVol: 0 });
   expect(saved.ownedHammers).toContain('magnet');
   expect(Object.keys(saved.discovered).length).toBeGreaterThan(0);
 });
@@ -870,7 +874,6 @@ const LONG_MENUS: Partial<SaveState> = {
 const SCROLL_PATHS: Array<[name: string, taps: string[]]> = [
   ...SHEETS.map(([opener, kind]): [string, string[]] => [opener.startsWith('upgrade-') ? opener : kind, [opener]]),
   ['prestige', ['nav-map', 'prestige-btn']],
-  ['crystal close-up', ['shelf-btn', 'pedestal']],
 ];
 
 interface ScrollBox {

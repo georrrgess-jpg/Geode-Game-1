@@ -706,6 +706,8 @@ export interface Engine {
   onHidden(): void; // page hidden: stamp lastSeen and save
   onVisible(): void; // page visible again: compute offline earnings
   resetSave(): void;
+  /** Another save takes the place of this one, on the spot; the sound settings of this phone stay. */
+  loadSave(next: SaveState): void;
   flush(): void; // save now
   // ---- v4 ----
   skills(): SkillsInfo;
