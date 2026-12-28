@@ -32,6 +32,11 @@ function dotSprite(color: string): HTMLCanvasElement | null {
   return c;
 }
 
+/** Bake the lights of these colours now, so that no frame has to. */
+export function warmDots(colors: readonly string[]): void {
+  for (const color of colors) dotSprite(color);
+}
+
 /** A soft round light. `color` is '#rrggbb'. */
 export function soft(ctx: Ctx, x: number, y: number, r: number, color: string, alpha = 1): void {
   if (!(alpha > 0.004) || !(r > 0)) return;

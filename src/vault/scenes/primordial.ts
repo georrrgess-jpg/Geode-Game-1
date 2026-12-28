@@ -10,7 +10,6 @@ import { hasSprite, tally } from '../../render/sprites';
 import { SKIN_MODULES } from '../skins';
 import { additive, clamp, hash, lerp, mote, ready, soft, TAU, twinkle, type Ctx } from '../skins/_kit';
 import { SKIN_RARITY } from '../types';
-import { setPrimordialDay } from './_day';
 import { corner, CORNERS, crackPath, makeShards, shardPath, type Shard } from './_shards';
 import { REST } from './_shell';
 import { PLATES } from './primordial.meta';
@@ -1276,7 +1275,6 @@ function build(s: SceneStage): ScenePlayer {
     ...PLATES.map((_, i): [number, () => void] => [OPEN + i * EACH, () => s.buzz(8)]),
     [FORGE, () => s.buzz(60)],
     [home(8), () => s.buzz([20, 40, 60])],
-    [NAME, setPrimordialDay],
   ];
   let cue = -1;
   let done = false;
@@ -1302,7 +1300,6 @@ function build(s: SceneStage): ScenePlayer {
         if (time > 0.3 && !done) {
           if (here) went = 0;
           while (cue < cues.length && cues[cue]![0] < time) cue++;
-          if (time > NAME) setPrimordialDay();
         }
       }
       const t = done ? Math.max(END + 0.2, time) : s.reduced ? time : ownTime(time);
@@ -1314,7 +1311,7 @@ function build(s: SceneStage): ScenePlayer {
         if (t >= STILL - 0.4 && here && own()) while (jobs.length) jobs.shift()!();
       }
       while (cue < cues.length && t >= cues[cue]![0]) {
-        if (!done || cue === cues.length - 1) cues[cue]![1]();
+        if (!done) cues[cue]![1]();
         cue++;
       }
       if (s.reduced) {

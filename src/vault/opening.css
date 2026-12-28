@@ -76,6 +76,7 @@
 
 /* ---------- what was found: under the plinth */
 .vo-text {
+  isolation: isolate; /* the shade behind the words lies over the canvas, not under it */
   position: absolute;
   left: 12px;
   right: 12px;
@@ -110,6 +111,34 @@
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
   box-shadow: 0 0 0 1.5px #ffe89a inset, 0 2px 0 var(--ink);
 }
+/* the word Primordial: white-hot metal on a black plate with a gold rim, like the frame its scene lands */
+.vo .r-primordial .vo-rarity { position: relative; margin-bottom: 9px; font-size: 42px; letter-spacing: 0.035em; text-shadow: none; }
+.vo-text.r-primordial .vo-rarity::before {
+  content: '';
+  position: absolute;
+  inset: -6px -20px -7px;
+  z-index: -1;
+  border: 2.5px solid #ffc53f;
+  border-radius: 13px;
+  background: radial-gradient(120% 130% at 50% 118%, #7a2408 0, #2a0d05 38%, #0a0403 74%);
+  box-shadow: 0 0 0 2px #140604, 0 0 0 3.5px #8a5512, inset 0 0 0 1.5px #5c2f08, 0 0 26px 3px rgba(255, 130, 30, 0.55);
+}
+.vo-text.r-primordial .vo-rarity::after {
+  content: '';
+  position: absolute;
+  inset: -6px -20px -7px;
+  border-radius: 13px;
+  background: radial-gradient(closest-side, #fff, #ffd36a 40%, transparent) 0 0 / 34px 5px no-repeat, radial-gradient(closest-side, #fff, #ffd36a 40%, transparent) 100% 100% / 34px 5px no-repeat;
+  animation: vo-ember 1.8s ease-in-out infinite;
+}
+@keyframes vo-ember { 50% { opacity: 0.35; } }
+.r-primordial .vo-rarity span {
+  background: linear-gradient(180deg, #fff 0.2em, #fff6cf 0.42em, #ffce4a 0.62em, #ff8a1f 0.92em);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 5px rgba(255, 150, 40, 0.75));
+}
 /* the burnt letters of the Primordial scene, which stand here before these take their place (scenes/primordial.ts) */
 .vo-text.r-primordial:not(.is-gilded) h2 {
   background: linear-gradient(180deg, #fff4c8 0.18em, #ffc53f 0.59em, #e0662a 1em);
@@ -130,6 +159,12 @@
 .vo-stars .st { width: 25px; height: 25px; }
 .vo-next { color: #ffe6bb; font-size: 13px; font-weight: 800; line-height: 1.2; text-shadow: 0 1.5px 0 var(--ink); }
 .vo-next.is-up { color: #ffe14d; }
+/* where the dust of a copy goes */
+.vo-goal { display: inline-flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%; color: #ffe6bb; font-size: 13px; font-weight: 800; line-height: 1.2; text-shadow: 0 1.5px 0 var(--ink); }
+.vo-goal .ico { width: 18px; height: 18px; }
+.vo-goal b { color: #fff4dc; }
+.vo-goal-bar { flex: 0 0 58px; height: 11px; overflow: hidden; border: 2px solid var(--ink); border-radius: 6px; background: #5c2f17; }
+.vo-goal-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(180deg, #fff0b4, #ffb01f); transform-origin: 0 50%; }
 .vo-star-fly { position: absolute; left: 0; top: 0; width: 25px; height: 25px; pointer-events: none; will-change: transform, opacity; }
 .vo-star-fly .st { width: 100%; height: 100%; }
 .vo-star-fly .st path { fill: #ffe14d; }
@@ -172,12 +207,12 @@
 .vo-skip[hidden], .vo-hint[hidden] { display: none; }
 .vo .vo-hint { position: absolute; left: 0; right: 0; bottom: 18px; color: #ffe6bb; font-size: 13px; font-weight: 800; opacity: 0.8; text-shadow: 0 1.5px 0 var(--ink); pointer-events: none; }
 
-/* ---------- ten at once */
-.vo-content.is-ten { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px 84px; }
-/* laid out behind the shut door, shown when the stone breaks */
+/* ---------- ten at once: the cards over the painted tray (scenes/_ten.ts) */
+.vo-content.is-ten { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 6px 8px 108px; }
+/* laid out behind the shut door, shown when the stones lie still */
 .vo-content.is-waiting { visibility: hidden; }
-.vo-ten { display: flex; flex-direction: column; align-items: center; gap: 7px; }
-.vo-row { display: flex; justify-content: center; gap: 8px; }
+.vo-ten { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.vo-row { display: flex; justify-content: center; gap: 12px; }
 .vo-slot {
   position: relative;
   display: flex;
@@ -192,47 +227,18 @@
   color: var(--cream);
   pointer-events: auto;
 }
+.vo-slot.is-shut { visibility: hidden; }
 .vo-turn { position: relative; display: block; width: 100%; aspect-ratio: 100 / 130; }
 .vo-turn > .vc { position: absolute; inset: 0; }
-.vo-slot.r-epic .vo-turn::before, .vo-slot.r-legendary .vo-turn::before, .vo-slot.r-celestial .vo-turn::before, .vo-slot.is-finest .vo-turn::before {
-  content: '';
-  position: absolute;
-  inset: -16%;
-  background: radial-gradient(closest-side, var(--rar) 30%, transparent);
-  opacity: 0.6;
-}
-.vo-slot.is-down-face .vo-turn::before { display: none; }
 /* the best of the ten breathes a little */
 .vo-slot.is-finest { animation: vo-breathe 2.2s ease-in-out infinite; }
-@keyframes vo-breathe { 50% { transform: scale(1.05); } }
-/* the back of a card: teal and brass like the doors, cut to the frame */
-.vo-back {
-  position: absolute;
-  inset: 0;
-  display: none;
-  grid-template: 100% / 100%;
-  place-items: center;
-  overflow: hidden;
-  border: 2px solid var(--ink);
-  border-radius: 12px;
-  background: radial-gradient(circle at 50% 42%, #36d6c2, #0a4f52 82%);
-  box-shadow: inset 0 0 0 3px var(--brass), inset 0 0 0 5px var(--ink);
-}
-.vo-back-key { width: 62%; height: 58%; object-fit: contain; }
-.vo-rim { position: absolute; inset: 0; border: 4px solid var(--rar); border-radius: 10px; box-shadow: inset 0 0 14px 2px var(--rar); opacity: 0; }
-.r-celestial .vo-rim { border-color: #ffd9f2; box-shadow: inset 0 0 12px 3px #8fe8ff, inset 0 0 22px 4px #ff8fd0; }
-.vo-cracks { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.vo-cracks path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
-.vo-cracks .is-glow { stroke: var(--rar); stroke-width: 8; opacity: 0.75; }
-.vo-slot.is-down-face .vc { visibility: hidden; }
-.vo-slot.is-down-face .vo-back { display: grid; }
-.vo-slot.is-down-face .vo-slot-tag, .vo-slot.is-down-face .vo-up { visibility: hidden; }
+@keyframes vo-breathe { 50% { transform: scale(1.04); } }
 .vo-slot-tag {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   min-height: 18px;
-  margin-top: -3px;
+  margin-top: -9px;
   padding: 0 7px;
   position: relative;
   border: 1.5px solid var(--ink);
@@ -244,22 +250,22 @@
   line-height: 15px;
   white-space: nowrap;
 }
-.vo-slot-tag.is-new { background: linear-gradient(180deg, #fff3a8, #ffb01f); }
-.vo-slot-tag .ico { width: 14px; height: 14px; }
+.vo-slot-tag.is-new { background: #2b1408; border-color: #ffc53f; color: #ffe9b0; }
+.vo-slot-tag.is-new i { width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fffbe0, #ffc53f 55%, #c47a10); }
 .vo-up { position: absolute; right: -4px; top: -5px; display: flex; align-items: center; gap: 1px; padding: 0 6px 0 2px; border: 2px solid var(--ink); border-radius: 11px; background: linear-gradient(180deg, #fff3a8, #ffb01f); color: var(--ink); font: 400 13px/18px var(--display); }
 .vo-up .st { width: 15px; height: 15px; }
 .vo-ten-title { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; max-width: calc(100% - 160px); }
 .vo .vo-ten-title { font-size: clamp(18px, 5.6cqw, 24px); }
 .vo-ten-title small { color: var(--rar); font: 900 12px/1.1 var(--body); }
-.vo-total { display: flex; flex-direction: column; align-items: center; min-height: 36px; font-size: 13px; font-weight: 900; text-shadow: 0 1.5px 0 var(--ink); }
+/* it has its own place over the buttons, so the tray does not move when it comes */
+.vo .vo-total { position: absolute; left: 12px; right: 12px; bottom: 80px; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 22px; font-size: 14px; font-weight: 900; text-shadow: 0 1.5px 0 var(--ink); }
 .vo-total b { font: 400 18px/1.2 var(--display); color: #ffe14d; }
 .vo-total span { display: flex; align-items: center; gap: 3px; }
 .vo-total .ico { width: 17px; height: 17px; }
-.vo.is-wide .vo-content.is-ten { gap: 3px; padding: 4px 10px 74px; }
-.vo.is-wide .vo-ten { gap: 4px; }
-.vo.is-wide .vo-row { gap: 12px; }
-.vo.is-wide .vo-ten-title, .vo.is-wide .vo-total { flex-direction: row; gap: 8px; min-height: 24px; }
-.vo.is-wide .vo-ten-title { font-size: 20px; }
+.vo-content.is-ten .vo-btn { flex-basis: auto; min-width: 176px; }
+.vo.is-wide .vo-content.is-ten { gap: 22px; padding: 2px 10px 66px; }
+.vo.is-wide .vo-ten-title { flex-direction: row; gap: 8px; min-height: 26px; font-size: 20px; }
+.vo.is-side .vo-content.is-ten .vo-total { left: 16px; right: auto; bottom: 30px; }
 
 /* ---------- low screens */
 /* wide and low: the words stand beside the skin */
@@ -276,7 +282,14 @@
   .vo-tag .ico { width: 16px; height: 16px; }
   .vo-stars { margin-top: 2px; }
   .vo-stars .st, .vo-star-fly { width: 18px; height: 18px; }
-  .vo-next { font-size: 11px !important; }
+  .vo-next, .vo-goal { font-size: 11px !important; }
+  .vo-goal .ico { width: 14px; height: 14px; }
+  .vo-goal-bar { flex-basis: 40px; height: 9px; }
+  .vo .r-primordial .vo-rarity { font-size: 28px; }
+  .vo-text.r-primordial .vo-rarity::before, .vo-text.r-primordial .vo-rarity::after { inset: -3px -14px -4px; }
+  .vo-content.is-ten { gap: 14px; padding: 2px 8px 92px; }
+  .vo .vo-ten-title { min-height: 30px; }
+  .vo .vo-total { bottom: 68px; }
   .vo-actions { bottom: 10px; }
 }
 @container opening (max-width: 370px) {
@@ -285,5 +298,5 @@
   .vo-btn .ico { width: 20px; height: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vo, .vo-slot.is-finest { animation: none; }
+  .vo, .vo-slot.is-finest, .vo-text.r-primordial .vo-rarity::after { animation: none; }
 }

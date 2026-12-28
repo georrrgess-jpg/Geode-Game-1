@@ -219,25 +219,74 @@ export function createStills(s: SceneStage, draw: (moment: number) => void, stil
   };
 }
 
-/** The bar to the next star under a copy. */
-export function starBar(c: Ctx, x: number, y: number, u: number, k: number, color: string, alpha = 1): void {
-  if (alpha <= 0) return;
-  const w = 150 * u;
-  c.globalAlpha = alpha;
-  const bar = (len: number, fill: string, h: number): void => {
-    c.strokeStyle = fill;
-    c.lineWidth = h * u;
-    c.lineCap = 'round';
+/**
+ * The bar to the next star, in the floor before the plinth: a notch for every copy, and the star at its end
+ * that lights when it is full. `k` is how far this copy has filled its own notch.
+ */
+export function starBar(s: CopyStage, k: number, alpha: number, color: string): void {
+  if (!s.stars || alpha <= 0) return;
+  const { ctx: c, u } = s;
+  const { from, to } = s.stars;
+  const w = 156 * u;
+  const h = 11 * u;
+  const x = s.x - w / 2 - 8 * u;
+  // on a low, wide screen the plinth stands on the lower edge: there the bar goes over the skin
+  const y = s.ground + 66 * u < s.h ? s.ground + 47 * u : s.home.y - s.home.size * 0.5 - 20 * u;
+  const now = from + (to - from) * k;
+  c.save();
+  c.globalAlpha = Math.min(1, alpha);
+  const pill = (grow: number, len: number, fill: string | CanvasGradient): void => {
+    c.fillStyle = fill;
     c.beginPath();
-    c.moveTo(x - w / 2, y);
-    c.lineTo(x - w / 2 + w * len, y);
-    c.stroke();
+    c.roundRect(x - grow, y - h / 2 - grow, len + grow * 2, h + grow * 2, h / 2 + grow);
+    c.fill();
   };
-  bar(1, '#2a130c', 13);
-  bar(1, '#5c2f17', 8);
-  if (k > 0.01) bar(k, color, 8);
-  c.lineCap = 'butt';
-  c.globalAlpha = 1;
+  const brass = c.createLinearGradient(0, y - h, 0, y + h);
+  brass.addColorStop(0.1, '#fff0b4');
+  brass.addColorStop(0.45, '#e0a02c');
+  brass.addColorStop(0.9, '#8a5512');
+  pill(5 * u, w, '#2a130c');
+  pill(3.4 * u, w, brass);
+  pill(1 * u, w, '#2a130c');
+  pill(0, w, '#4a2412');
+  if (now > 0.01) {
+    c.save();
+    c.beginPath();
+    c.roundRect(x, y - h / 2, w, h, h / 2);
+    c.clip();
+    c.fillStyle = color;
+    c.fillRect(x, y - h / 2, w * now, h);
+    c.fillStyle = 'rgba(255,255,255,.5)';
+    c.fillRect(x, y - h * 0.36, w * now, h * 0.22);
+    c.fillStyle = 'rgba(30,8,0,.22)';
+    c.fillRect(x, y + h * 0.2, w * now, h * 0.3);
+    c.restore();
+  }
+  const steps = to > from ? Math.round(1 / (to - from)) : 1;
+  if (steps <= 12) {
+    c.fillStyle = '#2a130c';
+    for (let i = 1; i < steps; i++) c.fillRect(x + (w * i) / steps - 0.9 * u, y - h / 2, 1.8 * u, h);
+  }
+  // the star it fills
+  const full = now >= 0.995;
+  const r = (full ? 15 + 5 * Math.sin(Math.PI * clamp((k - 0.9) / 0.1, 0, 1)) : 14) * u;
+  c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const q = i % 2 ? r * 0.5 : r;
+    c.lineTo(x + w + 8 * u + Math.cos(a) * q, y + Math.sin(a) * q);
+  }
+  c.closePath();
+  c.lineJoin = 'round';
+  c.lineWidth = 5 * u;
+  c.strokeStyle = '#2a130c';
+  c.stroke();
+  c.lineWidth = 2 * u;
+  c.strokeStyle = full ? '#fff0b4' : '#b47718';
+  c.stroke();
+  c.fillStyle = full ? '#ffd23f' : '#5c2f17';
+  c.fill();
+  c.restore();
 }
 
 export { clamp, hash, TAU };
