@@ -1,16 +1,15 @@
 /**
  * The Titans over a save: which rank of each can be fought, one fight at a time, what a win pays. The
- * engine hands over what a crack changed and pays the rewards; the fight itself is in fight.ts.
+ * engine hands over what a crack changed and pays the rewards; the duel itself is in duel.ts.
  */
 import type { Reward } from '../shared/types';
 import {
-  type Phase, RANK_COIN_PERCENT, rankPrize, RANKS, SPOT_COUNT, STAR_FLAMES, STAR_GEMS, TITAN_WAKE, titanFor, TITANS,
+  type Phase, RANK_COIN_PERCENT, rankPrize, RANKS, STAR_FLAMES, STAR_GEMS, TITAN_WAKE, titanFor, TITANS,
 } from './data';
 import { createDuel, type DuelResult } from './duel';
-import { createFight } from './fight';
 import { lossAt, type StarKind, starBit, titanCode } from './save';
 import type {
-  DuelPaid, FightResult, TitanController, TitanDef, TitanDuel, TitanEntry, TitanFight, TitanMedal, TitanRank, TitanSave,
+  DuelPaid, FightResult, TitanController, TitanDef, TitanDuel, TitanEntry, TitanMedal, TitanRank, TitanSave,
 } from './types';
 
 export interface TitanDeps {
@@ -35,7 +34,7 @@ export interface TitanModel extends TitanController {
 }
 
 export function createTitans(deps: TitanDeps): TitanModel {
-  let current: TitanFight | TitanDuel | null = null;
+  let current: TitanDuel | null = null;
   const reached = new Map<number, Phase>(); // how far the last lost duel got, by lossAt()
   let cracked = false; // since the game was loaded
 
@@ -88,27 +87,23 @@ export function createTitans(deps: TitanDeps): TitanModel {
   const stands = (tier: number, rank: TitanRank): boolean =>
     tier <= deps.unlockedTier() && missing(tier, rank) === 0 && beaten(tier) >= rank - 1;
 
-  function settle(tier: number, result: FightResult): void {
-    const { won, rank, score } = result;
-    if (!stands(tier, rank)) return;
-    const save = deps.data();
-    const i = tier - 1;
-    const newMedal = won && rank > beaten(tier);
-    if (newMedal) save.medals[i] = rank;
-    save.best[i] = Math.max(save.best[i] ?? 0, score);
-    deps.finish(tier, result, newMedal, newMedal ? rankPrize(tier, rank).rewards : []);
-  }
-
   function settleDuel(tier: number, r: DuelResult): DuelPaid | null {
     const { won, stage, counts } = r;
     if (!stands(tier, stage)) return null;
     const save = deps.data();
     const i = tier - 1;
     const n = lossAt(tier, stage);
-    const wins = won && counts;
-    const newMedal = wins && stage > beaten(tier);
+    const newMedal = won && stage > beaten(tier);
     const newStars: StarKind[] = [];
-    if (wins) {
+    // A win that went on from a later phase is a win; only stars, and the score, need a whole duel.
+    if (won) {
+      save.losses[n] = 0;
+      reached.delete(n);
+    } else {
+      save.losses[n] = Math.min(99, (save.losses[n] ?? 0) + 1);
+      reached.set(n, r.reached);
+    }
+    if (won && counts) {
       const earned: StarKind[] = ['win'];
       if (r.flames >= STAR_FLAMES) earned.push('flames');
       if (r.clean) earned.push('clean');
@@ -118,12 +113,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
         save.stars[i] = (save.stars[i] ?? 0) | bit;
         newStars.push(kind);
       }
-      save.losses[n] = 0;
       save.best[i] = Math.max(save.best[i] ?? 0, r.score);
-      reached.delete(n);
-    } else if (!won) {
-      save.losses[n] = Math.min(99, (save.losses[n] ?? 0) + 1);
-      reached.set(n, r.reached);
     }
     if (newMedal) save.medals[i] = stage;
     const rewards = newMedal ? rankPrize(tier, stage).rewards : [];
@@ -135,8 +125,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
       else rewards.push({ kind: 'gems', amount });
     }
     deps.finish(tier, {
-      won, rank: stage, medal: wins ? stage : 0, score: r.score, perfect: r.perfect, good: r.good, glance: 0,
-      miss: r.hurt, fooled: r.fooled,
+      won, rank: stage, medal: won ? stage : 0, score: r.score, perfect: r.perfect, good: r.good, hurt: r.hurt, fooled: r.fooled,
     }, newMedal, rewards);
     return { newMedal, newStars, rewards };
   }
@@ -164,43 +153,6 @@ export function createTitans(deps: TitanDeps): TitanModel {
         if (announce(def.tier, rank)) return { tier: def.tier, rank };
       }
       return null;
-    },
-    begin(tier) {
-      const def = titanFor(tier);
-      const rank = def ? fights(tier) : null;
-      if (!def || !rank) return null;
-      const fight = createFight(def, tier, rank);
-      const view = fight.view();
-      let counted = false;
-      const follow = (): void => {
-        if (!counted && view.spots.length + view.spent.length > 0) {
-          counted = true;
-          const { attempts } = deps.data();
-          attempts[tier - 1] = (attempts[tier - 1] ?? 0) + 1;
-          // Whoever is fighting it needs no notice any more.
-          announce(tier, rank);
-        }
-        if (!view.done) return;
-        current = null;
-        settle(tier, view.done);
-      };
-      // Only the fight begun last goes on: an abandoned one stands still and can no longer pay.
-      const mine: TitanFight = {
-        view: fight.view,
-        update(dt) {
-          if (current !== mine) return;
-          fight.update(dt);
-          follow();
-        },
-        tap(x, y, late) {
-          if (current !== mine) return null;
-          const hit = fight.tap(x, y, late);
-          if (hit) follow();
-          return hit;
-        },
-      };
-      current = mine;
-      return mine;
     },
     beginDuel(tier, options = {}) {
       const at = titanFor(tier) ? fights(tier) : null;
@@ -251,23 +203,4 @@ export function createTitans(deps: TitanDeps): TitanModel {
   };
 }
 
-export const RANK_NAMES = ['', 'Rank I', 'Rank II', 'Rank III'] as const;
-
-/** The headline and one line for the end of a fight. */
-export function titanText(result: FightResult): { headline: string; line: string } {
-  const { won, rank, perfect, good, glance, miss, fooled } = result;
-  const taps = perfect + good + glance;
-  if (won) {
-    const line =
-      miss === 0 && perfect === taps ? 'Flawless.'
-        : miss === 0 ? 'You never missed a spot.'
-        : fooled > 0 && miss === fooled ? (fooled === 1 ? 'Only a false spot fooled you.' : 'Only false spots fooled you.')
-          : `${perfect} of ${taps} taps were Perfect.`;
-    return { headline: `${RANK_NAMES[rank]} beaten`, line };
-  }
-  const line =
-    fooled >= 3 ? 'Leave the false spots alone.'
-      : miss * 2 >= SPOT_COUNT ? 'Tap each spot as its ring meets the edge.'
-        : 'Perfect taps break it fastest.';
-  return { headline: 'The Titan holds', line };
-}
+export const RANK_NAMES = ['', 'Stage 1', 'Stage 2', 'Stage 3'] as const;

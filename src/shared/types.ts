@@ -10,7 +10,9 @@ import type { BuddiesSave, Egg } from '../buddy/save';
 import type { ChapterSave, ChapterView } from '../game/chapters';
 import type { ForgeSave, ForgeStep } from '../game/forging';
 import type { RoadExtraSave, RoadExtraView } from '../game/roadExtra';
+import type { DuelAct } from '../titan/duel';
 import type { TitanController, TitanMedal, TitanRank, TitanSave } from '../titan/types';
+import type { Side, Verb } from '../titan/verbs';
 import type { DigController, DigSave } from '../dig/types';
 import type { KeySource, OpenResult, SkinRarity, VaultController, VaultSave } from '../vault/types';
 
@@ -891,8 +893,15 @@ export interface GeodeDebug {
   openDig(ore?: number): void;
   /** Wake a place's Titan at this rank (rank I by default) and open its fight. */
   openTitan(tier: number, rank?: TitanRank): void;
-  /** The Titan fight on screen, with its spots in shell pixels; null outside one. */
-  readonly titanFight: { hp: number; phase: number; spots: Array<{ x: number; y: number; ring: number; trap: boolean }> } | null;
+  /** The Titan duel on screen, with everything a test needs to play it (places in shell pixels); null outside one. */
+  readonly titanFight: {
+    act: DuelAct; stage: TitanRank; phase: number; time: number; flames: number; armour: number[]; opening: string; dial: number;
+    move: {
+      id: number; verb: Verb; left: number; answered: boolean; held: boolean; beam: number; real: boolean; side: Side | null; blocked: boolean;
+      order: number[] | null; answer: boolean; tapped: number;
+    } | null;
+    cores: Array<{ id: number; x: number; y: number }>; needle: number | null; green: number; seen: number;
+  } | null;
   /** Open every place up to this one and go there. */
   forcePlace(tier: number): void;
   // ---- v8 ----

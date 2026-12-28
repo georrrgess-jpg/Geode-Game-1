@@ -44,7 +44,8 @@ const RAD = Math.PI / 180;
 const BREATH = 2.4;
 const HABIT = 6;
 const BLOW_OUT = 0.13;
-const BLOW_STAY = 0.07;
+/** Long enough for the hammer to meet it: a tap that is just in time lands 90 ms later. */
+const BLOW_STAY = 0.13;
 const BLOW_BACK = 0.12;
 /** The fade of a blow that was stopped. */
 const BLOW_CUT = 0.06;

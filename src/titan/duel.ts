@@ -114,7 +114,7 @@ export interface DuelResult {
   stage: TitanRank;
   /** The phase the duel ended in. */
   reached: Phase;
-  /** It began at phase 1: only then it counts for a medal and stars. */
+  /** It began at phase 1: only then it counts for stars. */
   counts: boolean;
   flames: number;
   /** The last blow was Perfect. */
