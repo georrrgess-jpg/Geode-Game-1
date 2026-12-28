@@ -63,7 +63,7 @@ export function unlocksAt(level: number, credit = 0): Unlock[] {
   }
   if (B.SKILL_ROW_LEVELS?.includes(level)) out.push({ key: 'row', icon: skillsIcon(), text: 'New skill row' });
   if (level - 1 <= (B.SKILL_POINTS_MAX ?? 0)) out.push({ key: 'skill', icon: skillsIcon(), text: '+1 skill point' });
-  if (level === B.ARTISAN_MAX) out.push({ key: 'mastery', icon: masteryStarIcon(), text: 'Mastery Stars begin' });
+  if (level === B.ARTISAN_MAX) out.push({ key: 'mastery', icon: masteryStarIcon(), text: 'Master levels begin' });
   return out;
 }
 
@@ -307,9 +307,10 @@ export function createLevels(ctx: SheetContext): JourneyView {
 
   const foot = el('div', 'jl-foot');
   const collectAll = act({ kind: 'claim', label: 'Collect', testid: 'level-claim-all', onClick: () => takeAll() });
-  const toBig = button('jl-chip', '<span></span>', 'road-next-big', () => jump(bigLevel));
   const toMe = button('jl-chip', `${pinIcon()}<span>Back to me</span>`, 'road-jump', () => jump(0));
-  foot.append(toMe, toBig, collectAll);
+  foot.append(toMe);
+  // several prizes at once are taken in the head, where nothing lies under the button
+  head.append(collectAll);
   stage.append(scroller, rail, foot);
   node.append(head, stage);
 
@@ -326,7 +327,6 @@ export function createLevels(ctx: SheetContext): JourneyView {
   const lands = new Map<number, HTMLElement[]>();
   /** Paid already, still standing there until its turn in "Collect all". */
   const waiting = new Set<number>();
-  let bigLevel = 0;
   let card: { node: HTMLElement; at: number } | null = null;
   let hero: RewardFrame | null = null;
 
@@ -568,10 +568,8 @@ export function createLevels(ctx: SheetContext): JourneyView {
     syncFoot(top);
     if (card && Math.abs(card.at - top) > 60) hush();
   };
-  /** Where you stand in the window: low, so what is ahead shows, but over what floats at the foot. */
-  const stand = (): number => Math.min(high * 0.7, high - 150 - under());
-  /** So far above the lower edge a stop's words come clear of the buttons there; on a narrow road they take two lines. */
-  const under = (): number => (wide < 350 ? 38 : 30);
+  /** Where you stand in the window: low, so what is ahead shows. */
+  const stand = (): number => Math.min(high * 0.7, high - 150);
   const railHigh = (): number => high - 24;
 
   const meSpot = (): Spot => {
@@ -588,11 +586,11 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const seen = info.claimable.some((l) => yOf(l) > top + 30 && yOf(l) < top + high - 20);
     collectAll.hidden = !(ready > 1 || (ready === 1 && !seen));
     if (!collectAll.hidden) setText(collectAll.querySelector('b')!, `Collect ${ready}`);
+    // one gold button at a time: while this one shows, those at the stops are quiet
+    setClass(node, 'has-all', !collectAll.hidden);
     toMe.hidden = !lost;
-    setClass(foot, 'is-dim', !collectAll.hidden);
-    toBig.hidden = lost || !bigLevel || (yOf(bigLevel) > top + 60 && yOf(bigLevel) < top + high);
-    // words do not shine through what floats at the foot; they are back as soon as the stop comes clear of it
-    const clear = collectAll.hidden && toMe.hidden && toBig.hidden ? Infinity : top + high - under();
+    // words do not shine through the way back; they return as soon as the stop comes clear of it
+    const clear = toMe.hidden ? Infinity : top + high - (wide < 350 ? 38 : 30);
     for (const [l, row] of rows) row.node.toggleAttribute('data-under', yOf(l) > clear);
   };
 
@@ -843,7 +841,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const p = part();
     xpFill.style.transform = `translateX(${(p * 100 - 100).toFixed(2)}%)`;
     xpBar.setAttribute('aria-valuenow', String(Math.round(p * 100)));
-    xpBar.title = `${formatNum(Math.floor(info.xp))} of ${formatNum(info.xpNeeded)} XP`;
+    xpBar.title = `${Math.floor((info.xp / Math.max(1, info.xpNeeded)) * 100)}% to the next level`;
   };
 
   /** Past the last stop the road goes on in steps of ten: a chest at the fifth, a skin at the tenth. */
@@ -885,12 +883,6 @@ export function createLevels(ctx: SheetContext): JourneyView {
     info = engine.levelRoad();
     tier = engine.state().selectedTier;
     credit = powerCredit(engine);
-    bigLevel = 0;
-    for (let l = info.level + 1; l <= TOP_LEVEL && !bigLevel; l++) if (['hammer', 'egg', 'bench', 'skin'].includes(stopOf(l, tier, credit).sort)) bigLevel = l;
-    if (bigLevel) {
-      const { sort } = stopOf(bigLevel, tier, credit);
-      toBig.querySelector('span')!.textContent = `Next ${sort}: ${levels(bigLevel - info.level)}`;
-    }
   };
 
   function patch(): void {

@@ -220,7 +220,7 @@
 .vd-opens .kb-price { font: 800 13px/1.2 var(--body); }
 .vd-facts { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 380px; padding: 10px 14px; border-radius: 16px; background: rgba(38, 16, 6, 0.86); box-shadow: inset 0 1px 0 rgba(255, 224, 170, 0.2); }
 .vd-facts > [hidden] { display: none; }
-.vd-wanted { display: flex; align-items: center; gap: 10px; }
+.vd-wanted { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; color: inherit; text-align: left; }
 .vd-wanted img:first-child { width: 38px; height: 38px; object-fit: contain; }
 .vd-wanted p { flex: 1; min-width: 0; line-height: 1.2; }
 .vd-wanted p b, .vd-goal b { font: 400 16px/1.15 var(--display); }
@@ -319,6 +319,8 @@
 .vk-head > i { flex: 1; max-width: 120px; height: 6px; margin-left: auto; overflow: hidden; border-radius: 3px; background: rgba(24, 9, 2, 0.7); }
 .vk-head u { display: block; height: 100%; transform-origin: left center; border-radius: 3px; background: var(--mid); }
 .vk-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; padding: 9px 0 15px; }
+/* the wings of a picture reach over the edge of the page: they are not to make the list any wider */
+.vk-grid { --side: 12px; overflow-x: clip; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); }
 #hud .vk-card { position: relative; display: block; padding: 0; border-radius: 12px; }
 .vk-card .vc-face { overflow: visible; }
 .vk-card.is-plain .vc-pic { left: 12%; top: 13%; width: 76%; height: 74%; }
@@ -371,6 +373,7 @@
   .vq-odds li { gap: 5px; }
   .vi-card.is-facts { padding-inline: 13px; }
   .vk-list { padding-inline: 10px; }
+  .vk-grid { --side: 10px; }
   .vk-head { margin-inline: -10px !important; }
   #hud .vd-quiet .kb { padding-inline: 6px; font-size: 13px; }
 }
@@ -386,6 +389,13 @@
   .vk-stars .st { width: 15px; height: 15px; }
   .vp-open { justify-content: flex-start; gap: 8px; }
   .vd-facts { order: 1; } /* the odds are in sight without scrolling */
+}
+/* very low phones: the skins come first, the stage is a strip with the name, the stars and the buttons */
+@container vault (max-height: 620px) and (max-aspect-ratio: 23 / 20) {
+  .vp-skins { --stage: 100px; }
+  .vk-words { top: 6px; bottom: 8px; }
+  .vk-stage :is(.vk-rank, .vk-line), .vk-stage.is-missing .kit-meter { display: none; }
+  .vk-foot:has(.kit-state) { height: calc(40px + env(safe-area-inset-bottom, 0px)); }
 }
 /* a wide screen: the stage on the left, the cabinet on the right */
 @container vault (min-aspect-ratio: 23 / 20) {

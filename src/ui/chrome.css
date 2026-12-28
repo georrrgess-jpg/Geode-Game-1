@@ -507,11 +507,9 @@
 .up-vals.is-longest { font-size: clamp(14px, 4.4cqw, 18px); }
 .up-vals.is-longest > span { font-size: 12px; }
 .up-effect { display: block; height: 12px; font-size: 11px; font-weight: 800; line-height: 12px; color: #7a5338; white-space: nowrap; }
-/* chips on the waiting rock (the Buddy sheet) and Fortune's odds, now and next (the Fortune sheet) */
+/* chips on the waiting rock (the Buddy sheet) */
 .up-chip { width: 7px; height: 7px; margin: 0 1px; transform: rotate(45deg); border: 1.5px solid var(--ink); border-radius: 2px; background: #cbb189; }
 .up-chip.on { background: linear-gradient(135deg, #c6fbff, #1f9fe0); box-shadow: 0 0 5px #5cc8ff; }
-.odds-bar { display: flex; gap: 1px; height: 7px; padding: 1px; overflow: hidden; border-radius: 4px; background: var(--ink); }
-.odds-bar i { flex-basis: 0; min-width: 2px; border-radius: 1px; }
 /* levels to the next big step, its gem waiting at the end */
 .up-pips { display: flex; align-items: center; gap: 2.5px; position: absolute; left: 7px; right: 7px; bottom: -1px; height: 9px; }
 .up-pips i { flex: 1; height: 7px; border-radius: 4px; background: #d3bd92; box-shadow: 0 0 0 1px #6b4a2c, inset 0 1.5px 1px rgba(90, 50, 10, 0.4); }

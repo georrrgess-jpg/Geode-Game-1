@@ -10,7 +10,7 @@ import { arrivalTip, createTravel } from './travel';
 import { setWornSkin } from '../vault/skinArt';
 import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
-import { visit } from './ask';
+import { fullRow, visit } from './ask';
 import {
   BOOST_MULT, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
@@ -190,7 +190,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         goal: 'goals', claim: 'goals', place: 'map', level: 'road', shelf: 'shelf', hammer: 'shop',
       };
       const sheet = sheets[kind];
-      if (sheet) open(sheet, {}, fromKeyboard);
+      if (sheet) open(sheet, kind === 'place' ? { tier: engine.state().unlockedTier + 1 } : {}, fromKeyboard);
       else if (kind === 'chest') rewards.chest();
       else rewards.daily();
     },
@@ -200,9 +200,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         const level = engine.levelRoad().claimable[0];
         const got = level === undefined ? null : engine.claimLevel(level);
         if (got) rewards.granted(`Level ${level} reward`, got);
+      } else if (kind === 'shelf') {
+        const tier = fullRow(engine.state());
+        if (tier && engine.claimShelf(tier)) sound.ui('claim');
       } else this.open(kind, false);
     },
-    giftDue: () => !newcomer || sessionAge >= NEWCOMER_SECONDS,
   });
   installPass(ui, () => {
     openAt(1);
@@ -258,7 +260,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   });
 
   // The goal bar is the header's second row, directly under the wallet; the way to the next place runs along its foot.
-  const nextStrip = createNextStrip(ui, (fromKeyboard) => open('map', {}, fromKeyboard));
+  const nextStrip = createNextStrip(ui, (tier, fromKeyboard) => open('map', { tier }, fromKeyboard));
   topbar.append(objective.node, nextStrip.node);
   // The sell or re-cut offer stands over the upgrade cards and CRACK, clear of the new crystal.
   dock.node.append(recut.node);
@@ -291,12 +293,18 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   });
   const nest = createNest(ui, () => open('buddies', {}, false), (title, text) => icoToast('nest', buddyIcon(), title, text));
   stageLayer.append(digEntry.node, nest.node);
+  // a picture that cannot be fetched leaves its place empty, never the browser's broken frame
+  root.addEventListener('error', (ev) => {
+    if (ev.target instanceof HTMLImageElement) ev.target.style.visibility = 'hidden';
+  }, true);
   // a page that shows the way down (sheetBuddies.ts)
   root.addEventListener('go-dig', () => {
     drawers.close();
     used('dig');
     digScreen.show();
   });
+  // the Vault shows where its wanted crystal is found (openPage.ts)
+  root.addEventListener('go-place', (ev) => open('map', { tier: (ev as CustomEvent<number>).detail }, false));
   setWornSkin(engine.state().vault.worn);
   const vaultScreen = createVaultScreen(vaultLayer, ui);
   const vaultEntry = createVaultEntry(ui, { fx: fxLayer, screen: vaultLayer }, {
@@ -459,6 +467,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   // ------------------------------------------------------------ measuring
   /** A low stage: the nest borrows the place of a dish. */
   let tight = false;
+  let nestUpper = false;
   let insetCache: { safeTop: number; safeBottom: number; coinTarget: Point; gemTarget: Point } | null = null;
 
   const offsetIn = (node: HTMLElement): Point => {
@@ -499,7 +508,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     put(chestBtn, side.chest);
     put(giftBtn, side.chest);
     put(digEntry.node, side.dig);
-    put(nest.node, side.nest);
+    put(nest.node, nestUpper ? side.chest : side.nest);
     put(vaultEntry.node, side.vault);
     const { news } = stage;
     for (const [k, v] of [['left', news.x], ['top', news.y], ['width', news.w], ['height', news.h]] as const) toastHost.style[k] = `${v}px`;
@@ -642,10 +651,15 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     giftBtn.hidden = !giftDay || chests > 0;
     nest.update(view);
     const dig = digEntry.node;
-    // on a low stage they share one place: an egg that is ready goes first, a warming one last
-    const digAway = tight && nest.ready;
+    // on a low stage the nest takes whichever place is free. With both taken an egg that is ready goes before the dig, a warming one waits
+    const upper = tight && chestBtn.hidden && giftBtn.hidden;
+    const digAway = tight && nest.ready && !upper;
     setClass(dig, 'is-giving-way', digAway);
-    const nestAway = !nest.full || (tight && !nest.ready && !dig.hidden);
+    const nestAway = !nest.full || (tight && !upper && !nest.ready && !dig.hidden);
+    if (upper !== nestUpper) {
+      nestUpper = upper;
+      placeSide();
+    }
     if (nest.node.hidden !== nestAway) nest.node.hidden = nestAway;
     nextStrip.update(view);
 

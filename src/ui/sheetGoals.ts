@@ -9,7 +9,7 @@ import { firstGoal, onBoard } from '../game/firstGoals';
 import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
 import { HAND } from '../tutorial/hand';
-import { animate, burst, button, centreIn, el, flyIcons, reducedMotion, setClass, setText, slam, type UiContext } from './dom';
+import { animate, burst, button, centreIn, el, floatLabel, flyIcons, pop, reducedMotion, setClass, setText, slam, type UiContext } from './dom';
 import type { SheetFactory } from './drawers';
 import { FIRST_HOW, FIRST_ICON } from './goalNow';
 import {
@@ -22,6 +22,7 @@ import { passPart, stampIcon, TASK_ICON } from '../pass/ui';
 import { PASS_OPEN_LEVEL } from '../pass/data';
 import { dayWords } from './rewardModals';
 import { chestGrade, chestPicture, parcelPicture } from './rewardScene';
+import { mergeRewards } from './sheetRoad';
 import { rewardTile } from './text';
 import './goals.css';
 
@@ -245,14 +246,27 @@ export const goalsSheet: SheetFactory = (ctx) => {
   };
 
   /** Stamps fly to the pass: its word is right there in the tabs. */
-  const takeTask = (id: string, from: { x: number; y: number }): void => {
+  const takeTask = (id: string, from: { x: number; y: number }): number => {
     const stamps = engine.pass.collect(id);
-    if (!stamps) return;
+    if (!stamps) return 0;
     sound.ui('passClaim');
     burst(ctx.fx, from.x, from.y, ['#FFC53F', '#FFF0B4', '#2CC4B0'], 16, 60);
     const to = ctx.page.el.querySelector('[data-testid="goals-tab-pass"]');
     if (to) flyIcons(ctx.fx, from, centreIn(ctx.root, to), stampIcon(), 5);
+    collect.stamps += stamps;
     ctx.refresh();
+    return stamps;
+  };
+  /** They have arrived: the tab says how many. */
+  const stampsHome = (stamps: number): void => {
+    if (!stamps) return;
+    window.setTimeout(() => {
+      const to = ctx.page.el.querySelector('[data-testid="goals-tab-pass"]');
+      if (!to?.isConnected) return;
+      const at = centreIn(ctx.root, to);
+      pop(to, 1.08, 320);
+      floatLabel(ctx.fx, at.x, at.y + 46, `+${stamps} stamps`, 'stamps');
+    }, reducedMotion() ? 0 : 560);
   };
 
   const collectAll = (): void => {
@@ -271,11 +285,13 @@ export const goalsSheet: SheetFactory = (ctx) => {
         else got.push({ ...r });
       }
     }
+    let stamps = 0;
     for (const q of engine.pass.view().quests) {
       if (!q.ready) continue;
       const prize = ctx.find(`pass-quest-${q.id}`)?.querySelector('.gw-prize');
-      takeTask(q.id, centreIn(ctx.root, prize ?? collect.node));
+      stamps += takeTask(q.id, centreIn(ctx.root, prize ?? collect.node));
     }
+    stampsHome(stamps);
     if (got.length) {
       sound.ui('claim');
       haul(done > 1 ? `${done} goals done` : 'Goal done', got, medal);
@@ -284,7 +300,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
   };
 
   // ---------------------------------------------------------------- the parts of "Now"
-  const collect = { node: el('div', 'gw-collect'), shown: '' };
+  const collect = { node: el('div', 'gw-collect'), shown: '', stamps: 0 };
   collect.node.hidden = true;
   const goalList = el('ol', 'gw-list');
   const goalRows: Row[] = [];
@@ -310,12 +326,20 @@ export const goalsSheet: SheetFactory = (ctx) => {
   const syncCollect = (): void => {
     const c = waitingCounts(engine.state());
     const ready = c.goals + c.tasks;
-    const say = !offered ? '' : ready ? (ready > 1 ? `Collect all, ${ready}` : 'Collect') : 'All collected';
+    // the button names what it gives, all rows together
+    const prizes = mergeRewards(engine.goals().filter((g) => g.done).flatMap((g) => g.def.rewards)).map((r) => {
+      const t = rewardTile(r, engine.state().selectedTier);
+      return t.icon + t.short;
+    });
+    const stamps = c.tasks ? engine.pass.view().quests.reduce((n, q) => n + (q.ready ? q.xp : 0), 0) : 0;
+    if (stamps) prizes.unshift(`${stampIcon()}${stamps}`);
+    const price = prizes.slice(0, 3).join('');
+    const say = !offered ? '' : ready ? `Collect${price}` : collect.stamps ? `${collect.stamps} stamps added to your Pass` : 'All collected';
     if (say === collect.shown) return;
     collect.shown = say;
     collect.node.hidden = !say;
     collect.node.replaceChildren(...(!say ? [] : ready
-      ? [kitButton({ kind: 'claim', label: say, testid: 'goals-collect', onClick: collectAll })]
+      ? [kitButton({ kind: 'claim', label: 'Collect', price, testid: 'goals-collect', onClick: collectAll })]
       : [stateLine(say)]));
   };
 
@@ -361,7 +385,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       taskKey = key;
       tasks.clear();
       taskList.replaceChildren(...v.quests.map((q) => {
-        const row = makeRow('is-task', `pass-quest-${q.id}`, `task-claim-${q.id}`, (from) => takeTask(q.id, from), () => ctx.root);
+        const row = makeRow('is-task', `pass-quest-${q.id}`, `task-claim-${q.id}`, (from) => stampsHome(takeTask(q.id, from)), () => ctx.root);
         tasks.set(q.id, row);
         return row.node;
       }));
@@ -450,6 +474,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
       visits++;
       const c = waitingCounts(engine.state());
       offered = c.goals + c.tasks;
+      collect.stamps = 0;
       scroll[0] = scroll[1] = 0;
       const to = wanted;
       wanted = 0;

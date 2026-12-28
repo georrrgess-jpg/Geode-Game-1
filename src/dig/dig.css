@@ -619,6 +619,13 @@
 .dg-waywords em { font-style: normal; font-size: 13px; line-height: 18px; color: #ffe7bd; white-space: nowrap; }
 .dg-waywords small { grid-column: 1 / 3; font-size: 13px; line-height: 1.2; }
 
+/* before the first dig: no tabs, no gear, one picture and one sentence */
+.dg-camp > .page-tabs[hidden], .dg-camp.is-fresh .dg-waywords { display: none; }
+.dg-camp.is-fresh > .dg-body { display: grid; place-items: center; }
+.dg-first { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 300px; text-align: center; }
+.dg-screen .dg-firstpic { width: clamp(76px, 15cqh, 120px); height: clamp(76px, 15cqh, 120px); object-fit: contain; filter: drop-shadow(0 6px 6px rgba(20, 8, 2, 0.5)); }
+.dg-first p { margin: 0; font: 400 20px/1.2 var(--display); text-wrap: balance; text-shadow: var(--outline-sm); }
+
 .dg-camp > .page-tabs { box-shadow: 0 1px 0 rgba(255, 224, 170, 0.14), 0 -1px 0 rgba(255, 224, 170, 0.14); }
 .dg-body { flex: 1 1 200px; min-height: 0; overflow-x: hidden; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 10px 12px; scrollbar-width: thin; }
 .dg-gears { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

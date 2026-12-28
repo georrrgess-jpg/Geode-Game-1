@@ -344,38 +344,6 @@
 .obj-ico .tt-face i { animation: tt-blink 3.6s infinite; }
 @keyframes tt-blink { 0%, 90%, 100% { transform: none; } 95% { transform: scaleY(0.1); } }
 
-/* ---------- on the Map ---------- */
-.tt-map {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  align-self: stretch;
-  justify-content: center;
-  gap: 5px 8px;
-  margin: 1px 0;
-  padding: 6px 7px 7px;
-  border-radius: 12px;
-  color: var(--cream);
-  background: linear-gradient(180deg, #4d3a4c, #2a1c2b);
-  box-shadow: inset 0 1.5px 0 rgba(255, 230, 190, 0.3), 0 0 0 1.5px var(--ink);
-}
-.tt-map.is-tamed { background: linear-gradient(180deg, #7b5220, #3e240c); }
-.tt-map .tt-face { flex: none; width: 48px; }
-.tt-map-words { display: flex; flex: 1 1 82px; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
-.tt-map-words > b { font: 400 14px/1.05 var(--display); color: #fff3cf; text-wrap: balance; }
-.tt-map .tt-pips i { width: 19px; height: 15px; }
-#hud .tt-map small { color: #ffe3b0; font-size: 12px; font-weight: 900; line-height: 1.1; }
-.tt-map-prize { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px 7px; }
-.tt-map-prize span { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
-.tt-map-prize .ico { flex: none; width: 17px; height: 17px; }
-#hud .tt-map-go { flex: 1 1 100%; min-height: 44px; padding: 3px 6px; font-size: 15px; }
-.tt-map-wait { flex: 1 1 100%; }
-.is-here .tt-map-words { align-items: flex-start; text-align: left; }
-.is-here .tt-map .tt-face { width: 58px; }
-.is-here .tt-map-words > b { font-size: 16px; }
-.is-here .tt-map-prize { justify-content: flex-start; }
-#hud .is-here .tt-map-go { flex: 0 1 auto; min-width: 106px; }
-
 @media (prefers-reduced-motion: reduce) {
   .tt-hand svg { animation: none !important; }
   .tt-fire, .tt-armour i, .tt-switch u, .tt-lit { transition: none; }

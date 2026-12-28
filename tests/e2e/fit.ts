@@ -166,7 +166,7 @@ export async function walk(page: Page, steps: Screen['open'], pause: () => Promi
 
 /** Every reward: raise() puts it up with the longest words it can carry. */
 export const REWARDS = [
-  'tier', 'hammer', 'evolve', 'era', 'crystal', 'shelf-complete', 'shelf-claim', 'prestige', 'level10', 'level20', 'level30', 'buddy',
+  'tier', 'hammer', 'evolve', 'era', 'shelf-complete', 'shelf-claim', 'prestige', 'level10', 'level20', 'level30',
   'hammer-mastery', 'crystal-star', 'mastery-star', 'hatch', 'forge', 'chapter', 'level15', 'level60', 'chapter3', 'place-star', 'granted', 'many', 'daily',
 ] as const;
 
