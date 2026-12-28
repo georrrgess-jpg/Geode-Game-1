@@ -14,7 +14,7 @@ import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
 import { fullRow, visit } from './ask';
 import {
-  BOOST_MULT, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel, POWER_SURGE_MULT,
+  BOOST_MULT, HAMMER_LOOK_LEVELS, hammerVisual, masteryProgress, POWER_SURGE_MULT, TUTORIAL_DONE, xpForLevel,
 } from '../game/balance';
 import { FLIGHT_TIME } from '../game/find';
 import { waitingCounts } from '../game/waiting';
@@ -24,6 +24,7 @@ import { formatNum } from '../shared/theme';
 import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, Reward, SoundSystem } from '../shared/types';
 import { createCelebrations, forceReveal } from './celebrate';
 import { createDock, type NavKey } from './dock';
+import { warmRoom } from './hammerStand';
 import { createRecutPanel } from './recutPanel';
 import { reducedMotion, animate,
   burst, button, centreIn, createArtLoop, el, floatLabel, flyIcons, pop, setClass, setText, type UiContext,
@@ -271,15 +272,30 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     });
   };
 
+  let shortAt = 0;
   const dock = createDock(ui, fxLayer, {
     coinIcon: coinIco,
     coinPill,
+    short: (missing) => {
+      // said once, not at every tap
+      if (performance.now() < shortAt) return;
+      shortAt = performance.now() + 4000;
+      toast('coins', `<span class="toast-ico">${coinIcon()}</span>`, `${formatNum(missing)} short`, 'Crack rocks to earn coins');
+    },
     info: (kind, fromKeyboard) => open('upgrade', { upgrade: kind }, fromKeyboard),
     buddies: (fromKeyboard) => open('buddies', {}, fromKeyboard),
     nav: (key: NavKey, fromKeyboard) => open(key, {}, fromKeyboard),
     // a lid answers too: what lies under it, and when it opens
     lid: (key, icon, label) => toast('lid', `<span class="toast-ico">${icon}</span>`, label, LID_OPENS[key]),
   });
+
+  // the hammer room is fetched while the finger is still down, so that the page comes up whole
+  for (const way of [gemPill, dock.node.querySelector('.nav-shop')!]) {
+    way.addEventListener('pointerdown', () => {
+      const s = engine.state();
+      if (onBoard(s, 'hammers')) warmRoom(hammerVisual(s.hammerLevel, s.equippedHammer));
+    }, { passive: true });
+  }
 
   // The goal bar is the header's second row, directly under the wallet; the way to the next place runs along its foot.
   const nextStrip = createNextStrip(ui, (tier, fromKeyboard) => open('map', { tier }, fromKeyboard));

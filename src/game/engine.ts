@@ -43,7 +43,7 @@ import { installDebugHook } from './debugHook';
 import { createFives, FRIEND_GEMS, FRIEND_STEPS, GIFT_MAX } from './buddies';
 import { chapterDeed, chapterOf, payChapter } from './chapters';
 import { createCritter, MOLE_FROM_PLACE } from './critter';
-import { forgeBonus, forgeHammer, forgeStep, roadHammer, type ForgeStep } from './forging';
+import { allForged, forgeBonus, forgeHammer, forgeStep, GEM_BOOST, gemBoostsLeft, roadHammer, type ForgeStep } from './forging';
 import { LATE_GEMS, payPast, roadStops, stopAt, stopRewards, stopsDue, stopsLate, type ClaimMark, type RoadStop } from './roadExtra';
 import { breakLook, disguise, findMult, rollFind, rollLook, showTime } from './find';
 import { CHEST_OPENED, countFirstHit, onBoard, settleFirstGoals, stepFirstGoals } from './firstGoals';
@@ -2684,6 +2684,18 @@ export function createEngine(deps: EngineDeps): Engine {
     forge: (id) => op(() => {
       if (!forgeHammer(state, id)) return deny();
       emit({ type: 'hammer-forged', id, step: forgeStep(state, id) });
+      save();
+      return true;
+    }),
+    gemBoostsLeft: () => (allForged(state) ? gemBoostsLeft(state.gemBoosts, today()) : null),
+    buyGemBoost: () => op(() => {
+      const day = today();
+      const left = gemBoostsLeft(state.gemBoosts, day);
+      if (!day || !allForged(state) || left <= 0 || state.gems < GEM_BOOST.cost || state.boostCracks + GEM_BOOST.rocks > MAX_BOOST) return deny();
+      state.gems -= GEM_BOOST.cost;
+      state.gemBoosts = { day, n: GEM_BOOST.perDay - left + 1 };
+      state.boostCracks += GEM_BOOST.rocks;
+      emit({ type: 'boost-start', cracks: state.boostCracks, onPage: true });
       save();
       return true;
     }),

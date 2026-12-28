@@ -8,7 +8,7 @@ import type { HatchResult } from '../buddy/eggs';
 import type { BuddyId, BuddyRarity } from '../buddy/roster';
 import type { BuddiesSave, Egg } from '../buddy/save';
 import type { ChapterSave, ChapterView } from '../game/chapters';
-import type { ForgeSave, ForgeStep } from '../game/forging';
+import type { ForgeSave, ForgeStep, GemBoostSave } from '../game/forging';
 import type { RoadExtraSave, RoadExtraView } from '../game/roadExtra';
 import type { DuelAct } from '../titan/duel';
 import type { TitanController, TitanMedal, TitanRank, TitanSave } from '../titan/types';
@@ -193,6 +193,8 @@ export interface SaveState {
   buddies: BuddiesSave;
   /** Steps forged into the special hammers. */
   forge: ForgeSave;
+  /** Double coins bought with gems on one day (game/forging.ts); absent until the first. */
+  gemBoosts?: GemBoostSave;
   /** What each place's chapter has paid. */
   chapters: ChapterSave;
   /** The later prizes of the level road, kept apart from `claimedLevels`. */
@@ -732,6 +734,9 @@ export interface Engine {
   meet(id: BuddyId): void;
   /** Pays gems for the next forge step of an owned hammer. */
   forge(id: HammerId): boolean;
+  /** Double coins for gems, once every hammer has its third step: how many are left today, null while it is not on offer. */
+  gemBoostsLeft(): number | null;
+  buyGemBoost(): boolean;
   chapter(place: number): ChapterView;
   // ---- v5 ----
   readonly dig: DigController;
