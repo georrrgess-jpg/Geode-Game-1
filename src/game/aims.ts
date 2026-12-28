@@ -109,7 +109,7 @@ export function aims(s: SaveState): Aim[] {
   } else if (at >= ARTISAN_MAX) {
     const need = (Math.floor(s.masteryStars / PAST_CHEST_EVERY) + 1) * PAST_CHEST_EVERY;
     const rocks = Math.ceil(((need - s.masteryStars) * xpForLevel(ARTISAN_MAX) - s.artisanXp) / ROCK_XP);
-    add({ id: `stars-${need}`, kind: 'level', text: 'Mastery Stars to a chest', have: s.masteryStars, need, rocks });
+    add({ id: `stars-${need}`, kind: 'level', text: 'Master levels to a chest', have: s.masteryStars, need, rocks });
   }
 
   if (s.titan.medals.some((m) => m >= 3)) {

@@ -12,7 +12,7 @@ import { RADIANT_PAY } from '../game/radiant';
 import { FLIGHT_TIME, isGreat, JUMP_HOLD, QUALITY_NAME, QUALITY_SCALE } from '../game/find';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
 import { drawRadiantGlints, drawRadiantSprite, RADIANT_GOLD, warmRadiant } from './crystalRadiant';
-import { drawRarityBadge } from './rarity';
+import { drawRadiantBadge, drawRarityBadge } from './rarity';
 import { clamp, easeInOut, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
 import { drawPoints } from './fxBreak';
 import { gradeOf, MYTHIC_WORD, mythicFind, mythicTurn, ROOM_ALPHA, roomOf, roomSprite, twinFind, type Grade } from './fxRarity';
@@ -447,7 +447,7 @@ const TWIN_SIZE = 1.42;
 export const TWIN_LATE = 0.26;
 const TWIN_GAP = 20;
 /** Where the finds stand at most: their foot, below the rock's centre. */
-const STAND = 0.66;
+export const STAND = 0.66;
 /** How high the sum stands above the plate. */
 const PAY_GAP = 8;
 /** The row of the sum: its lower edge. */
@@ -536,6 +536,11 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
   paintFind('near', ctx, stage, r, t, stage.w, calm);
 }
 
+/** A plain find's leap: how high (radii), when it is at the top and when it lands (s after it shows). */
+const LEAP = 0.42;
+const LEAP_TOP = 0.13;
+export const LEAP_LAND = 0.25;
+
 function drawFind(
   ctx: Ctx, r: Reveal, c: CrystalDef, x: number, foot: number, full: number, R: number, u: number, time: number, calm: boolean,
   light: string, lean: number,
@@ -543,10 +548,17 @@ function drawFind(
   if (u <= 0) return;
   const bare = soft(r) && !r.twin && r.hold > 0.1;
   const mythic = r.rarity === 'MYTHIC' && !r.golden && !r.radiant && !r.twin;
-  const rise = bare ? 1 : easeOutCubic(clamp(u / 0.34, 0, 1));
-  const size = bare ? full : full * easeOutBack(clamp(u / (mythic ? 0.42 : 0.32), 0, 1), mythic ? 1.2 : 1.7);
+  // a plain find is thrown up and comes down on the bench with its whole weight
+  const plain = !calm && r.rarity === 'COMMON' && !soft(r) && !r.mega && !r.twin;
+  const up = clamp(u / LEAP_TOP, 0, 1);
+  const down = clamp((u - LEAP_TOP) / (LEAP_LAND - LEAP_TOP), 0, 1);
+  const leap = plain ? R * LEAP * (up * (2 - up) - down * down) : 0;
+  const since = u - LEAP_LAND;
+  const give = plain && since > 0 ? 0.17 * Math.cos(since * 24) * Math.exp(-since * 13) : 0;
+  const rise = bare ? 1 : easeOutCubic(clamp(u / (plain ? LEAP_TOP : 0.34), 0, 1));
+  const size = bare ? full : plain ? full * (0.35 + 0.65 * rise) : full * easeOutBack(clamp(u / (mythic ? 0.42 : 0.32), 0, 1), mythic ? 1.2 : 1.7);
   const bob = calm ? 0 : Math.sin(time * 2.1) * R * 0.022 * clamp((u - 0.5) / 0.3, 0, 1);
-  const cy = foot - size / 2 + (1 - rise) * R * 0.25 + bob;
+  const cy = foot - (size * (1 - give)) / 2 + (1 - rise) * R * 0.25 + bob - leap;
   const back = clamp(u / 0.12, 0, 1);
   const good = r.quality;
   ctx.save();
@@ -582,7 +594,7 @@ function drawFind(
   ctx.save();
   ctx.translate(x, cy);
   ctx.rotate(lean);
-  ctx.scale(face * (r.mirror ? -1 : 1), 1);
+  ctx.scale(face * (r.mirror ? -1 : 1) * (1 + give * 0.6), 1 - give);
   const shines = !!r.radiant && c === r.crystal;
   const rim = size / RIM_FILL;
   ctx.globalAlpha = base * back;
@@ -671,14 +683,17 @@ function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanv
     ctx.fillRect(width / 2 - 1, h * 0.18, 2, h * 0.64);
     [r.crystal, r.twin].forEach((c, i) => {
       const left = (width / 2) * i;
-      drawRarityBadge(ctx, c.rarity, left + (i ? h * 0.42 : h * 0.5), h / 2, h * 0.34);
+      const at = left + (i ? h * 0.42 : h * 0.5);
+      if (r.radiant && !i) drawRadiantBadge(ctx, at, h / 2, h * 0.34);
+      else drawRarityBadge(ctx, c.rarity, at, h / 2, h * 0.34);
       const from = left + h * (i ? 0.82 : 0.9);
       const to = left + width / 2 - h * (i ? 0.4 : 0.14);
       writeLine(ctx, [[c.name, h * 0.36, c.rarity === 'COMMON' ? '#FFF4DC' : RARITY_COLOR[c.rarity]]], (from + to) / 2, h * 0.53, to - from, 0);
     });
     return remember(plates, key, canvas, 8);
   }
-  drawRarityBadge(ctx, r.crystal.rarity, h * 0.54, h / 2, h * 0.5);
+  if (r.radiant) drawRadiantBadge(ctx, h * 0.52, h / 2, h * 0.42);
+  else drawRarityBadge(ctx, r.crystal.rarity, h * 0.54, h / 2, h * 0.5);
   const free = stamped(r) ? STAMP : 0;
   const rank: readonly [string, number, string] = r.radiant
     ? [`Radiant x${RADIANT_PAY}`, h * 0.33, '#8A2B04'] : r.golden

@@ -9,7 +9,7 @@ import type { CrystalDef, GeodeDrawOptions, RenderView } from '../shared/types';
 import { drawSpecimenSprite } from './crystalArt';
 import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, shade, sparkle, TAU, type Ctx } from './fxMath';
 import { drawRankFrame } from './fxRarity';
-import { beatOf, paintFind, rankOf, revealColor, soft, type Reveal } from './fxReveal';
+import { LEAP_LAND, STAND, beatOf, paintFind, rankOf, revealColor, soft, type Reveal } from './fxReveal';
 import { FLARE_H, FLARE_W, flareSprite, glowSprite, SPLINTER_H, SPLINTER_W, splinterSprite } from './fxSprites';
 import { drawGeodeExit } from './geodeRenderer';
 import { shardSprite, SHARDS } from './geodeSprites';
@@ -344,6 +344,21 @@ export function drawBreakFront(
         const px = x + side * R * (0.75 + i * 0.26 + easeOutCubic(land) * (0.2 + i * 0.12));
         ctx.globalAlpha = base * (1 - land) * 0.55;
         ctx.drawImage(img, px - s, stage.benchY - s * 0.2, s * 2, s * 0.8);
+      }
+    }
+  }
+  // a plain find comes down with a thud: dust leaps out from under its foot
+  const thud = (u - beatOf(r).alone / 1000 - LEAP_LAND) / 0.34;
+  if (!calm && !rank && !r.miss && !r.mega && !r.twin && thud > 0 && thud < 1) {
+    const img = glowSprite('#E8CFA8');
+    const go = easeOutCubic(thud);
+    ctx.globalAlpha = base * Math.min(1, (1 - thud) * 1.4);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const s = R * (0.2 + 0.16 * go) * (1 - i * 0.15);
+        const px = x + side * R * (0.66 + go * (0.24 + i * 0.2));
+        const py = y + R * (STAND - 0.02 - go * i * 0.09);
+        ctx.drawImage(img, px - s * 1.25, py - s * 0.7, s * 2.5, s * 1.4);
       }
     }
   }
