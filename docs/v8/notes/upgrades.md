@@ -15,3 +15,8 @@
 - The sledge is `hammer/shop_smith` (not `hammer/smith`): under that name it loads and leaves with the hammer room. Script: `art/hammer_smith.py`. `CROWN` in `evolve.ts` says where each old hammer is struck.
 - The first offer of a save shows no clock (`recutOffer.waits`); left alone it sells after 20 seconds, so the bench never stands still. The tip `v8-cut-asked` remembers it; a save that had the coach's tip `recut` or has cut before is not new.
 - `recutPanel.ts` rings `recutOffer` as the buttons come. The coins ring from the payout alone: `sell`, `recutBank` for a win taken home, `recutWin` for the last cut.
+
+## W1, W5, W13
+- While the blade runs, `recutPanel.ts` makes the cards and the menu `inert`. `pointer-events: none` on a row is not enough here: `.pressable` switches every button inside on again.
+- A purchase answers in this order: the card (level where the name stood, the number lands, a light of its own kind: `MOVES` in `upgradeShow.ts`), then its owner on the bench after 0.26 s (`benchPush` and `benchGrow` bring the hammer forward). A goal it finished waits: `AFTER_BUY_MS` in `hud.ts`, `afterBuy` in `fxCelebrations.ts`. Quick buys keep only the number.
+- The empty wheel: a cut chosen in the moment it was offered never planned its stones. The wheel now plans them itself, and paints them again when a picture arrives late.

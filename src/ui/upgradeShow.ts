@@ -176,6 +176,10 @@ export function payGems(layer: HTMLElement, from: Point, to: Point, pill: Elemen
 export interface ShowCard {
   node: HTMLElement;
   buy: HTMLElement;
+  pic: HTMLElement;
+  /** Says the new level in its place for a moment (`data-level`). */
+  name: HTMLElement;
+  level: HTMLElement;
   /** The window the number rolls in; it stands over the card's own two numbers. */
   roll: HTMLElement;
   gain: HTMLElement;
@@ -190,6 +194,28 @@ export interface UpgradeShow {
   /** That level filled the fifth segment: its gems go home. */
   prize(kind: UpgradeKind): void;
 }
+
+/**
+ * How each card takes it, its body, its picture and the light that crosses it: Power is struck, Fortune turns over
+ * for luck, the buddy jumps.
+ */
+const MOVES: Record<UpgradeKind, readonly [Keyframe[], Keyframe[], Keyframe[]]> = {
+  hammer: [
+    [{ transform: 'none' }, { transform: 'translateY(6px) scale(1.04,0.94)', offset: 0.22 }, { transform: 'translateY(-5px) scale(0.99,1.03)', offset: 0.55 }, { transform: 'none' }],
+    [{ transform: 'none' }, { transform: 'rotate(-24deg) scale(1.15)', offset: 0.24 }, { transform: 'rotate(16deg) scale(1.3)', offset: 0.46 }, { transform: 'none' }],
+    [{ transform: 'translateY(-60%)', opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.75 }, { transform: 'translateY(60%)', opacity: 0 }],
+  ],
+  luck: [
+    [{ transform: 'none' }, { transform: 'translateY(-4px) rotate(-1.8deg) scale(1.03)', offset: 0.3 }, { transform: 'translateY(-3px) rotate(1.4deg) scale(1.03)', offset: 0.62 }, { transform: 'none' }],
+    [{ transform: 'none' }, { transform: 'rotate(200deg) scale(1.35)', offset: 0.5 }, { transform: 'rotate(360deg)' }],
+    [{ transform: 'translateX(-110%) skewX(-18deg)', opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.75 }, { transform: 'translateX(110%) skewX(-18deg)', opacity: 0 }],
+  ],
+  chisel: [
+    [{ transform: 'none' }, { transform: 'translateY(4px)', offset: 0.18 }, { transform: 'translateY(-7px)', offset: 0.48 }, { transform: 'translateY(2px)', offset: 0.78 }, { transform: 'none' }],
+    [{ transform: 'none' }, { transform: 'scale(1.18,0.8)', offset: 0.14 }, { transform: 'translateY(-13px) scale(1.12,1.24)', offset: 0.42 }, { transform: 'scale(1.16,0.86)', offset: 0.74 }, { transform: 'none' }],
+    [{ transform: 'translateY(40%) scale(0.4)', opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: 'translateY(0) scale(1.5)', opacity: 0 }],
+  ],
+};
 
 interface Chain { from: number; at: number; last: number; timer: number; spark: number; sparked: number }
 /** Buys closer together than this are one purchase that adds up. */
@@ -257,13 +283,24 @@ export function createUpgradeShow(o: {
       }
       c.last = now;
       payCoins(fx, centreIn(root, o.coin), centreIn(root, card.buy), quick);
+      const text = worthText(engine, kind, level);
       if (!quick) {
-        animate(card.node, [{ transform: 'none' }, { transform: 'translateY(3px)', offset: 0.35 }, { transform: 'translateY(-1px)', offset: 0.75 }, { transform: 'none' }],
-          { duration: 180, delay: 120, easing: 'ease-out' });
+        const [body, pic, light] = MOVES[kind];
+        animate(card.node, body, { duration: 420, delay: 90, easing: 'ease-out' });
+        animate(card.pic, pic, { duration: 520, delay: 110, easing: 'ease-out' });
+        const heat = card.node.querySelector<HTMLElement>('.up-heat > i');
+        if (heat) animate(heat, light, { duration: 460, delay: 90, easing: 'ease-in-out' });
+        // the new number lands as the last digit has turned
+        const top = text.length > 6 || root.clientHeight <= 600 ? 1.12 : 1.3; // (no more room than that)
+        animate(card.roll, [{ scale: 1 }, { scale: 1, offset: 0.4 }, { scale: top, offset: 0.62 }, { scale: top, offset: 0.76 }, { scale: 1 }], { duration: 640, easing: 'ease-out' });
+        animate(card.level, [{ scale: 1 }, { scale: 1.3, offset: 0.4 }, { scale: 1 }], { duration: 420, delay: 120, easing: 'ease-out' });
+      } else {
+        animate(card.roll, [{ scale: 1.14 }, { scale: 1 }], { duration: 120, easing: 'ease-out' });
       }
       // the number: what you had turns into what you have, green, in the middle of the card
-      const text = worthText(engine, kind, level);
       card.roll.innerHTML = rollHtml(worthText(engine, kind, c.at), text);
+      if (starred) delete card.name.dataset.level;
+      else card.name.dataset.level = `Level ${level}`;
       setClass(card.roll, 'is-long', text.length > 6);
       setClass(card.roll, 'is-quick', quick);
       setText(card.gain, starred ? `+${Math.round(FORTUNE_STAR_STEP * 100)}% Mythic` : gainText(engine, kind, c.from, level));

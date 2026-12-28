@@ -1,6 +1,7 @@
 /** Buying Power, Fortune and Buddy: the number, the pile of quick buys, the sheet, and a new hammer. */
 import { expect, test, type Page } from '@playwright/test';
 import { hammerCost, LUCK_MAX, priceTo } from '../../src/game/balance';
+import { goalFor, isBigGoal } from '../../src/data/rewards';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { SaveState } from '../../src/shared/types';
 
@@ -41,6 +42,7 @@ test('a buy turns the number over in its card and leaves the bench free', async 
     await expect(card).toHaveClass(/is-rolling/);
     expect(await card.locator('.up-roll b').allTextContents().then((t) => t.join(''))).toBe(then);
     await expect(card.locator('.up-gain')).toHaveText(/^\+/);
+    await expect(card.locator('.up-name')).toHaveAttribute('data-level', `Level ${level + 1}`);
     expect(await page.evaluate(() => window.__GEODE_DEBUG__!.phase), 'the rock can still be hit').toBe('IDLE');
     await expect(card).not.toHaveClass(/is-rolling/, { timeout: 2000 });
     await expect.poll(async () => (await read(page))[FIELD[kind]]).toBe(level + 1);
@@ -377,3 +379,52 @@ for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
     expect(problems).toEqual([]);
   });
 }
+
+test('the find lies on the wheel however soon the cut is chosen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 745 });
+  const problems = await bench(page, { freeCut: false, chestsReady: 0, unlockedTier: 4, selectedTier: 4, tierCracks: [150, 150, 100, 60] });
+  // the cut is asked for in the very moment there is one, before the stage has drawn the offer
+  await page.evaluate(() => {
+    window.__GEODE_DEBUG__!.forceRecut();
+    const timer = setInterval(() => {
+      if (window.__GEODE_DEBUG__!.phase === 'RECUT') clearInterval(timer);
+      else document.querySelector<HTMLElement>('[data-testid="recut-go"]')?.click();
+    }, 0);
+  });
+  await page.waitForTimeout(700);
+  await page.getByTestId('crack-btn').dispatchEvent('pointerdown', { button: 0, clientX: 1, clientY: 1 });
+  await page.getByTestId('crack-btn').dispatchEvent('pointerup');
+  await expect.poll(() => page.evaluate(() => window.__GEODE_DEBUG__!.phase), { timeout: 9000 }).toBe('RECUT');
+  await page.waitForTimeout(450);
+  // the disc is blue; the finds of this place are violet
+  const violet = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="stage-canvas"]')!;
+    const k = canvas.width / canvas.clientWidth;
+    const { left, top } = canvas.getBoundingClientRect();
+    const { data } = canvas.getContext('2d')!.getImageData((150 - left) * k, (205 - top) * k, 90 * k, 80 * k);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i]! > 110 && data[i]! > data[i + 1]! * 1.35) n++;
+    return n / (data.length / 4);
+  });
+  expect(violet).toBeGreaterThan(0.12);
+  expect(problems).toEqual([]);
+});
+
+test('a goal that a purchase finished waits until the purchase has had its answer', async ({ page }) => {
+  const index = Array.from({ length: 60 }, (_, i) => i).find((i) => i > 10 && !isBigGoal(i) && goalFor(i, 3).type === 'upgrade')!;
+  const other = Array.from({ length: 60 }, (_, i) => i).filter((i) => i > 10 && goalFor(i, 3).type === 'crack');
+  const { target } = goalFor(index, 3);
+  const problems = await bench(page, {
+    chestsReady: 0, nextGoalIndex: 60,
+    goals: [{ index, tier: 3, progress: target - 1, target }, { index: other[0]!, tier: 3, progress: 0 }, { index: other[1]!, tier: 3, progress: 0 }] as SaveState['goals'],
+  });
+  const told = await page.evaluate(async () => {
+    const from = performance.now();
+    document.querySelector<HTMLElement>('[data-testid="upgrade-luck"]')!.click();
+    while (!document.querySelector('.objective.is-paid') && performance.now() - from < 6000) await new Promise(requestAnimationFrame);
+    return performance.now() - from;
+  });
+  expect(told, 'the bar speaks after the card').toBeGreaterThan(800);
+  expect(told, 'and it does speak').toBeLessThan(4000);
+  expect(problems).toEqual([]);
+});
