@@ -5,16 +5,10 @@
  * The one rule: the account copy is never written before it has been read, so a slow or failed read
  * can not replace real progress with an empty workshop.
  */
-import { mergeBuddies } from '../buddy/save';
-import { mergeChapters, sanitiseChapters } from '../game/chapters';
-import { legacyShardFloor } from '../game/balance';
-import { mergeForge, sanitiseForge } from '../game/forging';
-import { mergeRoadExtra, sanitiseRoadExtra } from '../game/roadExtra';
-import type { SaveState } from '../shared/types';
-import { mergeTitan, sanitizeTitan } from '../titan/save';
-import { mergeVault, sanitizeVault } from '../vault/model';
-import type { VaultSave } from '../vault/types';
-import { buddiesOf, SAVE_KEY } from './storage';
+import { otherCopy, withOther, type OtherCopy } from './merge';
+import { SAVE_KEY } from './storage';
+
+export { otherCopy, withOther, withVault } from './merge';
 
 interface Snapshot {
   exists: boolean;
@@ -47,80 +41,43 @@ export const savingToAccount = (): boolean => linked;
 interface Progress {
   totalCracks: number;
   lastSeen: number;
+  /** Written while the account could not be reached: nobody has compared this copy with it yet. */
+  apart: boolean;
 }
+
+/** What marks such a copy in the browser. The game itself never sees it. */
+const APART = 'apart';
+const mark = (json: string, on: boolean): string => {
+  try {
+    const { [APART]: was, ...save } = JSON.parse(json) as Record<string, unknown>;
+    return on || was !== undefined ? JSON.stringify(on ? { ...save, [APART]: true } : save) : json;
+  } catch {
+    return json;
+  }
+};
 
 function progress(json: string | null): Progress | null {
   if (json === null) return null;
   try {
     const s = JSON.parse(json) as Partial<Progress>;
-    return { totalCracks: Number(s.totalCracks) || 0, lastSeen: Number(s.lastSeen) || 0 };
+    // a clock that ran ahead must not make a copy the newest for ever
+    return { totalCracks: Number(s.totalCracks) || 0, lastSeen: Math.min(Date.now(), Number(s.lastSeen) || 0), apart: s.apart === true };
   } catch {
     return null;
   }
 }
 
-/** The copy written last; either may be missing. */
-function newest(a: string | null, b: string | null): string | null {
-  const pa = progress(a);
-  const pb = progress(b);
-  if (!pa) return pb ? b : null;
-  if (!pb) return a;
-  return pb.lastSeen > pa.lastSeen ? b : a;
-}
-
-type Raw = Record<string, unknown>;
-/** What another copy of the save adds to the one being played: never coins or levels, only things that are had once. */
-type Sections = Pick<SaveState, 'vault' | 'titan' | 'buddies' | 'forge' | 'chapters' | 'roadExtra'>;
-
-const sectionsOf = (raw: Raw): Sections => ({
-  vault: sanitizeVault(raw.vault), titan: sanitizeTitan(raw.titan), buddies: buddiesOf(raw), forge: sanitiseForge(raw.forge),
-  chapters: sanitiseChapters(raw.chapters), roadExtra: sanitiseRoadExtra(raw.roadExtra),
-});
-
-/** Merges the other copy into the one being played, section by section: nothing is lost and nothing counts twice. */
-const mergeSections = (mine: Sections, other: Sections): Sections => ({
-  vault: mergeVault(mine.vault, other.vault), titan: mergeTitan(mine.titan, other.titan),
-  buddies: mergeBuddies(mine.buddies, other.buddies), forge: mergeForge(mine.forge, other.forge),
-  chapters: mergeChapters(mine.chapters, other.chapters), roadExtra: mergeRoadExtra(mine.roadExtra, other.roadExtra),
-});
-
-const parsed = (json: string | null): Raw | null => {
-  if (json === null) return null;
-  try {
-    const raw: unknown = JSON.parse(json);
-    return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Raw) : null;
-  } catch {
-    return null;
-  }
-};
-
-/** The sections of a stored save, or null where there is nothing to speak of. */
-export function otherCopy(json: string | null): Sections | null {
-  const raw = parsed(json);
-  return raw && Object.keys(sectionsOf(raw)).some((k) => raw[k] !== undefined) ? sectionsOf(raw) : null;
-}
-
-const amountOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0);
-
-/** `json`, the save being played, with what only the other copy has. The same text when that is nothing. */
-export function withOther(json: string | null, other: Sections | null): string | null {
-  const save = other && parsed(json);
-  if (!save || !other) return json;
-  const mine = sectionsOf(save);
-  const before = JSON.stringify(mine); // the merges may hand parts of either on
-  const merged = JSON.stringify(mergeSections(mine, other));
-  if (merged === before && save.vault !== undefined) return json;
-  // A save of version 7 is known by its missing `forge`, which is about to be added: note what its shards were worth
-  // first. Without any floor it is older still, and is known by that.
-  const floor = save.forge === undefined && save.shardFloor !== undefined
-    ? { shardFloor: Math.max(amountOf(save.shardFloor), legacyShardFloor(amountOf(save.lifetimeCoins), true)) } : null;
-  return JSON.stringify({ ...save, ...floor, ...(JSON.parse(merged) as Sections) });
-}
-
-/** The same for the vault alone. */
-export function withVault(json: string | null, other: VaultSave | null): string | null {
-  const save = other && parsed(json);
-  return save ? withOther(json, { ...sectionsOf(save), vault: other }) : json;
+/**
+ * The copy to go on with: the one written last; either may be missing. A browser copy that was begun or played without
+ * the account may be a new game beside years of play: then it is the one with more rocks, whatever the clock says.
+ */
+function newest(local: string | null, account: string | null): string | null {
+  const pa = progress(local);
+  const pb = progress(account);
+  if (!pa) return pb ? account : null;
+  if (!pb) return local;
+  if (pa.apart && pa.totalCracks !== pb.totalCracks) return pb.totalCracks > pa.totalCracks ? account : local;
+  return pb.lastSeen > pa.lastSeen ? account : local;
 }
 
 function localCopy(): Backend | null {
@@ -167,7 +124,7 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
   let lastWrite = 0;
   let started = false;
   /** What the account copy has, folded into every write of this visit so that none of it can be lost. */
-  let theirs: Sections | null = null;
+  let theirs: OtherCopy | null = null;
   let wiped = false;
 
   const push = async (): Promise<void> => {
@@ -199,13 +156,15 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
       if (!account) return;
       if (!started) {
         const picked = newest(current, account.json);
-        current = withOther(picked, otherCopy(picked === current ? account.json : current));
+        const joined = withOther(picked, otherCopy(picked === current ? account.json : current));
+        current = joined && mark(joined, false);
       } else {
         // The game is already running. If the account is further along, leave it for the next visit.
         const far = progress(account.json);
         if (far && far.totalCracks > (progress(current)?.totalCracks ?? 0)) return;
         if (!wiped) theirs = otherCopy(account.json);
-        current = withOther(current, theirs);
+        const joined = withOther(current, theirs);
+        current = joined && mark(joined, false);
       }
       doc = account.doc;
       written = account.json;
@@ -222,7 +181,8 @@ export async function openCloudBackend(claude: ClaudeHost, waitMs: number): Prom
     setItem(_key: string, value: string): void {
       current = withOther(value, theirs) ?? value;
       try {
-        local?.setItem(SAVE_KEY, current);
+        // starting over is meant, so that game does not have to prove itself
+        local?.setItem(SAVE_KEY, mark(current, !doc && !wiped));
       } catch {
         // full or blocked: the account and memory still hold it
       }
