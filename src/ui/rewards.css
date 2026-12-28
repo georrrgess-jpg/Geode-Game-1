@@ -127,7 +127,7 @@
 
 /* more than the table holds: a felt tray across the room, the badge above it */
 .rs.is-tray .rs-table, .rs.is-tray .rs-shadow { display: none; }
-.rs.is-tray .rs-back { bottom: calc(var(--u) * 286); transform: scale(0.56); }
+.rs.is-tray .rs-back { bottom: calc(var(--u) * 296); transform: scale(0.56); }
 .rs-prizes.is-tray { inset: auto calc(var(--u) * 12) calc(var(--u) * 6); display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: calc(var(--u) * 6) calc(var(--u) * 2); height: calc(var(--u) * 282); padding: 8px 2px; border-radius: 16px; background: radial-gradient(90% 70% at 40% 20%, #17908a, #0a4f52 70%, #07383b); box-shadow: 0 0 0 2px var(--ink), 0 0 0 6px var(--brass-mid), 0 0 0 8px var(--ink), 0 12px 16px 6px rgba(20, 8, 2, 0.5); }
 .rs-prizes.is-tray .rw-tile { position: relative; left: auto; bottom: auto; width: calc(var(--u) * 66); height: auto; }
 .rs-prizes.is-tray .rs-obj { --size: calc(var(--u) * 38); position: relative; left: auto; bottom: 0; display: block; margin: 0 auto; }

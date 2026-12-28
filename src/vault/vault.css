@@ -290,7 +290,7 @@
 .vk-tools { display: flex; gap: 6px; width: 100%; }
 #hud .vk-tool { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 44px; max-width: 78px; min-height: 46px; padding: 3px 2px 4px; border-radius: 12px; background: linear-gradient(180deg, #8d5128, #5c2f17); box-shadow: inset 0 1.5px 0 rgba(255, 224, 170, 0.4), 0 0 0 1.5px var(--line), 0 3px 0 1.5px #2a130c; color: var(--cream); }
 .vk-tool .ico { width: 21px; height: 21px; }
-.vk-tool small { font-size: 11px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.vk-tool small { font-size: 11px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
 .vk-tool path[d^='M12 21'] { fill: rgba(24, 9, 2, 0.5); stroke: #ffd9c0; stroke-width: 1.8; }
 .vk-tool[aria-pressed='true'] path[d^='M12 21'] { fill: #ff4d5e; stroke: #ffe3d2; }
 #hud .vk-tool[aria-pressed='true'] { background: linear-gradient(180deg, #b0702f, #84471d); box-shadow: inset 0 0 0 1.5px var(--brass-mid), 0 0 0 1.5px var(--line), 0 3px 0 1.5px #2a130c; }
@@ -408,6 +408,7 @@
 @container vault (max-height: 620px) and (max-aspect-ratio: 23 / 20) {
   .vp-skins { --stage: 114px; } /* a name of two lines, the stars, and whole buttons under them */
   .vk-words { top: 6px; bottom: 8px; }
+  .vk-tools { gap: 4px; }
   .vk-stage :is(.vk-rank, .vk-line), .vk-stage.is-missing .kit-meter { display: none; }
   .vk-foot:has(.kit-state) { height: calc(40px + env(safe-area-inset-bottom, 0px)); }
 }
