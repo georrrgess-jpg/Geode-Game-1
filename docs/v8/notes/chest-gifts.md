@@ -53,3 +53,7 @@ Prizes should come out **after** the lid, from the mouth. `gift/shelf` (768x128)
 ## For the lead
 - All of `chest/` travels as one pack (about 0.6 MB). If the first chest should open sooner, give the grades their own packs in `packOf` of `vite.art.ts`.
 - Dust, flying coins and rays stay with code.
+
+## Which chest shows when (decided by the lead)
+The chest shows what is truly inside, so the player learns to read it. Gold: a key or an egg. Silver: gems above the usual amount, a boost or a lantern. Walnut: everything else. Contents are drawn as today; pay and odds do not change. If they are drawn only on opening, draw them when the chest is earned and keep them in the save (old saves: draw on opening, show walnut), and only if that is a small safe change. Otherwise show walnut before opening and let the bands turn silver or gold as the last padlock breaks.
+Prizes of power, fortune, buddy, workshop and skin use the icons or the skin's still. Day 4's teal parcel needs a light rim against the teal felt.

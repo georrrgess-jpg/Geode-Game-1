@@ -1,64 +1,141 @@
-/* Chest opening, level reward and daily gift: a painted stage (rewardScene.ts) behind the reward frame (.rf in kit.css), with the prizes and the week in its foot. */
-.rw-modal { background: #1c0e07; }
-.rw-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-/* once a scene has faded in it covers the workbench entirely: spare the screen from laying that over too */
+/* Chests, level rewards and the daily gift: a lit table (rewardScene.ts) in the reward frame (.rf in kit.css). Transform and opacity only. */
+/* a room of quilted leather (chest/stage_room), dark at the foot */
+.rw-modal { background: radial-gradient(90% 50% at 50% 56%, #4a2817, transparent 80%), linear-gradient(180deg, #1c0d06, #2e170c 46%, #150905); }
+.rw-room { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+/* once it has faded in it covers the workbench entirely: spare the screen from drawing that too */
 #shell:has(.rw-modal.is-covering:not(.leaving)) > #stage-canvas { visibility: hidden; }
-/* light, never a white screen */
-.rw-flash { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, #fff, #ffe28a 45%, transparent 80%); }
-.chest-modal.is-open .rw-flash, .daily-modal.is-burst .rw-flash, .granted-modal.is-struck .rw-flash { animation: rw-flash 0.5s ease-out; }
-@keyframes rw-flash { 0% { opacity: 0; } 14% { opacity: 0.4; } 100% { opacity: 0; } }
-.chest-modal { cursor: pointer; }
-.chest-modal.is-open { cursor: auto; }
-/* the empty room in the layout where the chest, the present or the trophy is painted */
-.rw-zone { width: 100%; height: 100%; }
+.chest-modal:not(.is-filling) { cursor: pointer; }
 
 /* the purse */
-.rw-wallet { display: flex; flex: none; gap: 8px; }
-.rw-chip { display: flex; align-items: center; gap: 5px; min-width: 84px; height: 34px; padding: 0 12px 0 6px; border-radius: 17px; background: rgba(24, 9, 2, 0.66); color: var(--cream); font-family: var(--display); font-size: var(--t16); }
+.rw-wallet { display: flex; flex: none; justify-content: center; gap: 8px; }
+.rw-chip { display: flex; align-items: center; gap: 5px; min-width: 78px; height: 34px; padding: 0 12px 0 6px; border-radius: 17px; background: #160a04; box-shadow: 0 0 0 1.5px var(--brass-lo); color: var(--cream); font-family: var(--display); font-size: var(--t16); }
 .rw-chip i { display: grid; width: 24px; height: 24px; }
 .rw-chip i > * { width: 100%; height: 100%; }
 .rw-chip b { flex: 1; font-weight: 400; text-align: center; }
-
-.rf-title.is-cheer { animation: rw-cheer 0.3s var(--ease-land) both; }
-@keyframes rw-cheer { from { opacity: 0; transform: scale(1.25); } }
 #hud .granted-modal .rf-title { font-size: var(--t26); }
+#hud .rw-close { position: absolute; top: calc(6px + env(safe-area-inset-top, 0px)); right: 6px; z-index: 5; }
+
+/* the cross has its own corner */
+.daily-modal .rw-wallet { margin-right: 34px; }
 
 /* one line where the button will stand, so nothing moves when it comes */
 .rw-hint { display: grid; place-items: center; min-height: 54px; font-size: var(--t16); font-weight: 800; }
 .rw-done { min-height: 54px; }
 
-/* ---------- prizes ---------- */
-/* a flare behind each prize as it lands; it stays, faintly, round the greater ones */
-.rw-tile-flare { position: absolute; inset: -22px; z-index: -1; border-radius: 50%; pointer-events: none; opacity: 0; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 60%, #fff) 0, color-mix(in srgb, var(--hue) 70%, transparent) 45%, transparent 100%); }
-.rw-tile.is-landed .rw-tile-flare { animation: rw-flare 0.62s ease-out both; }
-.rw-tile.is-landed:is(.is-g2, .is-g3) .rw-tile-flare { animation: rw-flare-stay 0.62s ease-out both; }
-@keyframes rw-flare { 0% { opacity: 0.95; transform: scale(0.5); } 100% { opacity: 0; transform: scale(1.35); } }
-@keyframes rw-flare-stay { 0% { opacity: 1; transform: scale(0.5); } 100% { opacity: 0.6; transform: scale(1.1); } }
-/* the greater the prize, the richer its frame */
-.rw-tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.1) 26%, transparent 42%); -webkit-mask: linear-gradient(#000, #000); }
-.rw-tile.is-g2 { box-shadow: 0 0 0 2px var(--brass-mid), 0 4px 0 2px var(--brass-lo); }
-.rw-tile.is-g3 { box-shadow: 0 0 0 3px var(--brass-hi), 0 5px 0 3px var(--brass-lo); }
-.rw-prizes { position: relative; z-index: 2; display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; max-width: 400px; }
-.rw-tile { position: relative; display: flex; flex-direction: column; align-items: center; width: min((100% - 20px) / 3, 112px); min-width: 0; padding: 4px 4px 6px; border-radius: 18px; background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 82%, #fff) 0, color-mix(in srgb, var(--hue) 70%, #3a1c0a) 56%, #241006 100%); box-shadow: 0 0 0 2px var(--line), 0 4px 0 2px #170a04; color: var(--cream); text-align: center; }
-.rw-tile.is-hidden { visibility: hidden; }
-.rw-tile-art { position: relative; display: grid; place-items: center; width: 58px; height: 58px; isolation: isolate; }
-.rw-tile-img { display: grid; place-items: center; width: 100%; height: 100%; object-fit: contain; animation: rw-bob 1.4s ease-in-out infinite alternate; }
-.rw-tile-img > * { width: 100%; height: 100%; object-fit: contain; }
-@keyframes rw-bob { from { transform: translateY(2px); } to { transform: translateY(-3px); } }
-.rw-tile-burst { position: absolute; inset: -10px; z-index: -1; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 255, 255, 0.6) 0 11deg, transparent 11deg 36deg); -webkit-mask-image: radial-gradient(#000 30%, transparent 70%); mask-image: radial-gradient(#000 30%, transparent 70%); }
-.rw-tile b { font-family: var(--display); font-weight: 400; font-size: var(--t20); line-height: 1.05; white-space: nowrap; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
-.rw-tile b.is-long { font-size: 16px; }
-.rw-tile small { font-size: 12px; font-weight: 900; white-space: nowrap; color: #ffe9b8; text-shadow: 0 1.5px 0 var(--ink); }
-.rw-prizes.is-many { --across: 4; gap: 10px; padding: 0 4px; }
-.rw-prizes.is-many .rw-tile { width: calc((100% - (var(--across) - 1) * 10px) / var(--across)); min-width: 0; padding: 4px 2px 5px; border-radius: 13px; }
-.rw-prizes.is-many .rw-tile-art { width: 42px; height: 42px; }
-.rw-prizes.is-many .rw-tile b { font-size: 18px; }
-.rw-prizes.is-many .rw-tile b.is-long { font-size: 12px; }
-.rw-prizes.is-many .rw-tile small { max-width: 100%; overflow: hidden; font-size: 11px; letter-spacing: 0; }
-/* a whole road claimed at once: five across and shorter, so the trophy keeps its room */
-.rw-prizes.is-huge { --across: 5; gap: 10px; }
-.rw-prizes.is-many.is-huge .rw-tile-art { width: 32px; height: 32px; }
-.rw-prizes.is-preview .rw-tile { opacity: 0.82; transform: scale(0.9); }
+/* ====================================================================== the stage */
+.rs { --high: 420; position: relative; display: grid; align-items: end; justify-items: center; width: 100%; height: 100%; min-height: 0; container-type: size; }
+.rs.is-gift { --high: 316; }
+.rs.is-honour { --high: 372; }
+/* 1 u: the stage is 372 u wide and --high u tall, and as large as its room allows */
+.rs-box { --u: min(100cqw / 372, 100cqh / var(--high), 1.3px); position: relative; width: calc(var(--u) * 372); height: calc(var(--u) * var(--high)); margin-bottom: min(calc((100cqh - var(--u) * var(--high)) * 0.42), 90px); }
+/* one lamp, from the upper left */
+.rs-lamp { position: absolute; left: -10%; right: -10%; top: -90px; bottom: 0; pointer-events: none; opacity: 0.8; background: conic-gradient(from 118deg at 4% 0%, transparent 0deg, rgba(255, 206, 120, 0.08) 7deg, rgba(255, 214, 138, 0.46) 22deg, rgba(255, 220, 150, 0.4) 34deg, rgba(255, 226, 164, 0.05) 50deg, transparent 58deg); -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent 92%); mask-image: linear-gradient(180deg, #000 30%, transparent 92%); }
+/* a glow on the wall behind, so that wood stands clear of leather */
+.rs-box::before { content: ''; position: absolute; left: calc(var(--u) * -30); bottom: calc(var(--u) * 40); width: calc(var(--u) * 432); height: calc(var(--u) * 360); border-radius: 50%; background: radial-gradient(closest-side, rgba(66, 214, 194, 0.42), rgba(24, 140, 130, 0.24) 48%, transparent); }
+.is-gift > .rs-box::before { height: calc(var(--u) * 300); }
+/* the middle of the table top is 112 u above the foot of the box */
+.rs-table { position: absolute; left: calc(var(--u) * 10); bottom: calc(var(--u) * -9); width: calc(var(--u) * 352); height: calc(var(--u) * 209); }
+.rs-table.is-drawn { left: calc(var(--u) * 16); bottom: calc(var(--u) * -29); width: calc(var(--u) * 340); height: calc(var(--u) * 210); }
+.rs-table-art, .rs-table-art > svg { display: block; width: 100%; height: 100%; }
+.rs-back { position: absolute; left: 50%; bottom: calc(var(--u) * 112); width: 0; height: 0; transition: transform 0.32s cubic-bezier(0.3, 0, 0.2, 1); }
+.rs.is-giving .rs-back { transform: translateY(calc(var(--u) * -38)) scale(0.88); }
+.rs.is-gift.is-giving .rs-back { transform: translateY(calc(var(--u) * -30)) scale(0.8); }
+.rs.is-honour .rs-back { transform: translateY(calc(var(--u) * -30)); }
+.rs-show { position: absolute; }
+.rs-shadow { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, rgba(30, 10, 2, 0.72) 35%, transparent); }
+.is-honour .rs-shadow { left: calc(var(--u) * -66); width: calc(var(--u) * 140); bottom: calc(var(--u) * -20); height: calc(var(--u) * 40); }
+.rs-dust { position: absolute; left: calc(var(--u) * -60); bottom: calc(var(--u) * -34); width: calc(var(--u) * 120); height: calc(var(--u) * 46); border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(240, 214, 168, 0.55), transparent); }
+/* chests and parcels have their shadow in the picture */
+.is-chest .rs-shadow, /* light standing up out of what was opened: soft, and never more than a third of white */
+.rs-cone { position: absolute; left: calc(var(--u) * -170); bottom: calc(var(--u) * 96); width: calc(var(--u) * 340); height: calc(var(--u) * 260); pointer-events: none; opacity: 0; transform: scaleY(0.3); transform-origin: 50% 100%; background: conic-gradient(from -40deg at 50% 100%, transparent 0deg, rgba(255, 214, 110, 0.5) 22deg, rgba(255, 244, 200, 0.85) 40deg, rgba(255, 214, 110, 0.5) 58deg, transparent 80deg); -webkit-mask-image: linear-gradient(0deg, #000 12%, transparent 96%); mask-image: linear-gradient(0deg, #000 12%, transparent 96%); }
+.rs-cone.is-art { left: calc(var(--u) * -122); bottom: calc(var(--u) * 58); width: calc(var(--u) * 244); height: calc(var(--u) * 300); background: none; -webkit-mask: none; mask: none; }
+.rs-cone-art { display: block; width: 100%; height: 100%; }
+.is-gift .rs-cone.is-art { left: calc(var(--u) * -80); bottom: calc(var(--u) * 46); width: calc(var(--u) * 160); height: calc(var(--u) * 200); }
+.is-honour .rs-cone { bottom: calc(var(--u) * 0); }
+.rs.is-lit .rs-cone { animation: rs-cone 1.5s ease-out both; }
+@keyframes rs-cone { 0% { opacity: 0; transform: scaleY(0.3); } 16% { opacity: 0.45; transform: none; } 100% { opacity: 0.34; transform: none; } }
+
+/* ---------- the chest ---------- */
+/* the layers of a chest: its foot (0.5, 0.802) stands on the middle of the table */
+.rs-chest { position: absolute; left: calc(var(--u) * -158); bottom: calc(var(--u) * -76); width: calc(var(--u) * 316); height: calc(var(--u) * 316); transform-origin: 50% 80.2%; }
+/* the one picture that stands in until they arrive */
+.rs-chest.is-whole { left: calc(var(--u) * -122); bottom: calc(var(--u) * -44); width: calc(var(--u) * 240); height: calc(var(--u) * 240); transform-origin: 50% 90%; }
+.rs-frame { position: absolute; inset: 0; opacity: 0; transform-origin: 45.2% 49.3%; }
+.rs-frame.is-on { opacity: 1; }
+.rs-frame-art { display: block; width: 100%; height: 100%; }
+.rs-lock { position: absolute; width: 16.8%; height: 16.8%; margin: -4.41% 0 0 -8.4%; transform-origin: 50% 26.25%; }
+.rs-lock-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rs-lock-art.is-sprung, .rs-lock.is-broken .rs-lock-art { opacity: 0; }
+.rs-lock.is-broken .rs-lock-art.is-sprung { opacity: 1; }
+/* a chest that holds a key says so: light falls through the keyhole */
+.rs-keyhole { position: absolute; width: 21.8%; height: 21.8%; margin: -10.9% 0 0 -10.9%; pointer-events: none; animation: rs-keyhole 1.2s ease-in-out infinite alternate; }
+.is-whole .rs-keyhole { width: 24.7%; height: 24.7%; margin: -12.35% 0 0 -12.35%; }
+.rs-keylight { display: block; width: 100%; height: 100%; }
+.rs-keylight > i { display: block; width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(closest-side, #fff 0 14%, rgba(255, 226, 120, 0.95) 24%, rgba(255, 180, 40, 0.4) 52%, transparent); }
+@keyframes rs-keyhole { from { opacity: 0.78; transform: scale(0.94); } }
+.rs-chest.is-open .rs-keyhole { display: none; }
+/* a small still of it, for a dish: its layers fill six tenths of their picture */
+.rs-still { position: relative; display: block; width: 100%; height: 100%; }
+.rs-still > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.rs-still > .rs-still-part { inset: -26% -26% -26% -24%; width: 150%; height: 150%; }
+
+/* ---------- a parcel ---------- */
+.rs-tap { position: absolute; left: calc(var(--u) * -100); bottom: calc(var(--u) * -42); width: calc(var(--u) * 200); height: calc(var(--u) * 200); padding: 0; border: 0; background: none; cursor: pointer; }
+.rs-gift { position: absolute; inset: 0; transform-origin: 50% 92%; }
+.rs-gift > .rs-parcel { position: absolute; inset: 0; }
+.rs-parcel { position: relative; display: block; }
+.rs-parcel[hidden] { display: none; }
+.rs-parcel-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+.rs-parcel-art > * { width: 100%; height: 100%; }
+
+/* on the daily card of the Goals page */
+.gt-pic > .rs-parcel { width: 100%; height: 100%; }
+
+/* ---------- a rank badge with its number ---------- */
+.rs-badge { position: absolute; left: calc(var(--u) * -84); bottom: calc(var(--u) * -14); width: calc(var(--u) * 168); height: calc(var(--u) * 168); transform-origin: 50% 94%; }
+.rs-badge-art, .rs-badge-art > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+.rs-level { position: absolute; left: 0; right: 0; top: 32%; opacity: 0; color: #fff0a0; font: 400 calc(var(--u) * 62)/0.94 var(--display); -webkit-text-stroke: calc(var(--u) * 11) var(--ink); paint-order: stroke fill; }
+.is-struck .rs-level { opacity: 1; }
+
+/* ====================================================================== prizes: things on the table */
+.rs-prizes { position: absolute; inset: 0; pointer-events: none; }
+/* its box is the room of its words; the object stands on the upper edge */
+.rw-tile { position: absolute; left: calc(50% + var(--u) * (var(--x, 0) - 30)); bottom: calc(var(--u) * (112 - var(--y, 0)) - 36px); width: calc(var(--u) * 60); height: 36px; color: var(--cream); }
+.rs-obj { --size: calc(var(--u) * 74); position: absolute; left: calc(50% - var(--size) / 2); bottom: 100%; width: var(--size); height: var(--size); }
+.is-close .rs-obj { --size: calc(var(--u) * 59); }
+.rs-obj-one { position: absolute; display: block; }
+.rs-obj-art, .rs-obj-art > *, .rs-obj-one > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+.rs-under { position: absolute; left: calc(50% - var(--u) * 38); bottom: calc(100% - var(--u) * 8); width: calc(var(--u) * 80); height: calc(var(--u) * 22); border-radius: 50%; background: radial-gradient(closest-side, rgba(30, 10, 2, 0.7) 30%, transparent); }
+.rw-tile > :is(b, small) { position: absolute; left: 50%; width: max-content; transform: translateX(-50%); font-family: var(--display); font-weight: 400; white-space: nowrap; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+.rw-tile > b { top: 1px; font-size: var(--t16); line-height: 19px; }
+.rw-tile > small { top: 19px; font: 900 12px/15px var(--body); -webkit-text-stroke: 3.5px var(--ink); color: #ffe9b8; }
+/* a rendered object stands on 0.92 of its picture and brings its shadow */
+.rs-obj.is-art { bottom: calc(100% - var(--size) * 0.07); }
+.rw-tile:has(.rs-obj.is-art) > .rs-under { display: none; }
+/* until it lands there is nothing to read, and until it leaps nothing to see */
+.rw-tile > :is(b, small, .rs-under) { opacity: 0; transition: opacity 0.12s; }
+.rw-tile.is-landed > :is(b, small, .rs-under) { opacity: 1; }
+.rw-tile.is-waiting > .rs-obj { opacity: 0; }
+.rw-tile-flare { position: absolute; left: calc(50% - var(--u) * 62); bottom: calc(100% - var(--u) * 28); width: calc(var(--u) * 124); height: calc(var(--u) * 124); border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 45%, #fff) 0, color-mix(in srgb, var(--hue) 70%, transparent) 45%, transparent 100%); }
+.rw-tile.is-landed .rw-tile-flare { animation: rw-flare 0.6s ease-out both; }
+@keyframes rw-flare { 0% { opacity: 0.9; transform: scale(0.4); } 100% { opacity: 0; transform: scale(1.3); } }
+/* the best of them stands in a beam of its own colour */
+.rw-tile.is-best::before { content: ''; position: absolute; left: calc(50% - var(--u) * 40); bottom: calc(100% - var(--u) * 8); width: calc(var(--u) * 80); height: calc(var(--u) * 210); opacity: 0; transform-origin: 50% 100%; background: radial-gradient(60% 9% at 50% 97%, color-mix(in srgb, var(--hue) 60%, #fff), transparent), linear-gradient(0deg, color-mix(in srgb, var(--hue) 80%, #fff), transparent 88%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(90deg, transparent, #000 32%, #000 68%, transparent); }
+.rw-tile.is-best.is-landed::before { opacity: 0.55; animation: rw-beam 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes rw-beam { from { opacity: 0; transform: scale(0.3, 0.2); } }
+
+/* more than the table holds: a felt tray across the room, the badge above it */
+.rs.is-tray .rs-table, .rs.is-tray .rs-shadow { display: none; }
+.rs.is-tray .rs-back { bottom: calc(var(--u) * 286); transform: scale(0.56); }
+.rs-prizes.is-tray { inset: auto calc(var(--u) * 12) calc(var(--u) * 6); display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: calc(var(--u) * 6) calc(var(--u) * 2); height: calc(var(--u) * 282); padding: 8px 2px; border-radius: 16px; background: radial-gradient(90% 70% at 40% 20%, #17908a, #0a4f52 70%, #07383b); box-shadow: 0 0 0 2px var(--ink), 0 0 0 6px var(--brass-mid), 0 0 0 8px var(--ink), 0 12px 16px 6px rgba(20, 8, 2, 0.5); }
+.rs-prizes.is-tray .rw-tile { position: relative; left: auto; bottom: auto; width: calc(var(--u) * 66); height: auto; }
+.rs-prizes.is-tray .rs-obj { --size: calc(var(--u) * 38); position: relative; left: auto; bottom: 0; display: block; margin: 0 auto; }
+.rs-prizes.is-tray .rs-under { display: none; }
+.rs-prizes.is-tray .rw-tile > :is(b, small) { position: relative; top: auto; left: auto; display: block; width: auto; transform: none; }
+.rs-prizes.is-tray .rw-tile > b { font-size: 14px; line-height: 15px; }
+.rs-prizes.is-tray .rw-tile > small { font-size: 11px; line-height: 12px; }
+.rs-prizes.is-tray .rw-tile.is-best::before { content: none; }
+.rs-prizes.is-tray .rw-tile-flare { left: 0; bottom: 0; width: 100%; height: 100%; }
 
 /* ---------- what a level opens: one line of small cards under the prizes ---------- */
 .rw-unlocks { position: relative; display: flex; flex: none; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 8px; width: 100%; max-width: 400px; perspective: 700px; }
@@ -70,52 +147,57 @@
 .rw-unlock i > * { width: 100%; height: 100%; object-fit: contain; }
 .rw-unlock b { font-size: var(--t13); font-weight: 900; line-height: 1.1; white-space: nowrap; }
 
-/* ---------- daily gift: the present on its stand, the prize under it, the week along the foot ---------- */
-.rw-prize { position: relative; z-index: 3; display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-.rw-next { font-size: var(--t13); font-weight: 900; color: #ffdf94; }
-#hud .rw-close { position: absolute; top: calc(6px + env(safe-area-inset-top, 0px)); right: 6px; z-index: 5; }
-#hud .rw-week { position: relative; display: grid; flex: none; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; width: 100%; max-width: 400px; }
-.rw-week::before { content: ''; position: absolute; left: 7%; right: 7%; top: 38px; height: 4px; border-radius: 2px; background: #1c0e07; box-shadow: 0 1px 0 rgba(255, 224, 170, 0.2); }
-.rw-day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; color: var(--cream); }
-.rw-day small { position: relative; z-index: 1; font-size: 11px; font-weight: 900; line-height: 14px; white-space: nowrap; color: #ffe2ae; }
-.rw-node { position: relative; display: grid; place-items: center; width: min(100%, 44px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #1c857c, #063538 75%); box-shadow: 0 0 0 2px var(--line); }
-.rw-node-art { display: block; width: 74%; height: 74%; object-fit: contain; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.45)); }
-.rw-node-art > .ico, .rw-node-art > img { width: 100%; height: 100%; object-fit: contain; }
-.rw-day b { font-family: var(--display); font-weight: 400; font-size: 11.5px; line-height: 1.1; white-space: nowrap; text-shadow: 0 1.5px 0 var(--ink); }
-.rw-day.is-grand .rw-node { background: radial-gradient(circle at 50% 30%, #ffc078, #9a2e0c 75%); box-shadow: 0 0 0 2px var(--brass-mid), 0 0 12px 4px rgba(255, 150, 60, 0.6); }
-.rw-day.is-grand small, .rw-day.is-grand b { color: #fff0a8; }
-.rw-day.is-got .rw-node { background: radial-gradient(circle at 50% 30%, #2f8a72, #0a3a34 75%); box-shadow: 0 0 0 2px #4fe0a8; }
-.rw-day.is-today .rw-node { background: radial-gradient(circle at 50% 30%, #fff, #ffd034 55%, #f08a10); box-shadow: 0 0 0 2px var(--brass-hi), 0 0 14px 5px rgba(255, 205, 50, 0.7); animation: rw-today 0.9s ease-in-out infinite alternate; }
-.rw-day.is-today small, .rw-day.is-today b { color: #fff0a0; }
-@keyframes rw-today { to { transform: scale(1.06); } }
-.rw-stamp { position: absolute; inset: -2px; display: none; place-items: center; }
-.rw-stamp .ico, .rw-stamp img { width: 92%; height: 92%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
-.rw-day.is-got .rw-stamp { display: grid; }
-.rw-day.is-got .rw-node-art { opacity: 0.35; }
-.rw-day.just-got .rw-stamp { animation: rw-stamp 0.45s var(--spring) both; }
-@keyframes rw-stamp { from { opacity: 0; transform: scale(1.5) rotate(-12deg); } }
+/* ====================================================================== a chest that is still filling */
+.rw-key { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.rw-key i { width: 26px; height: 26px; }
+.rw-key i > * { width: 100%; height: 100%; }
+.rw-always { font-size: var(--t13); color: #ffdf94; }
+.rw-odds { display: flex; justify-content: center; gap: 8px; width: 100%; max-width: 380px; margin: -4px 0 0; padding: 0; list-style: none; }
+.rw-odds li { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 7px 4px 8px; border-radius: var(--r-chip); background: var(--parchment); box-shadow: 0 3px 0 rgba(20, 8, 2, 0.5); color: var(--parchment-ink); }
+.rw-odds i { width: 34px; height: 34px; }
+.rw-odds i > * { width: 100%; height: 100%; }
+.rw-odds span { font-size: 12px; font-weight: 900; }
+.rw-odds b { font: 400 var(--t16)/1.1 var(--display); }
+.is-filling .kit-meter { width: 100%; max-width: 380px; }
+
+/* ====================================================================== daily gift: the week's parcels on their plank */
+#hud .rw-week { position: relative; display: flex; flex: none; align-items: flex-end; justify-content: space-between; gap: 2px; width: 100%; max-width: 372px; min-height: 89px; margin: 0; padding: 0 2px; list-style: none; }
+.rw-week::before { content: ''; position: absolute; left: -6px; right: -6px; bottom: 0; height: 22px; border-radius: 5px; background: linear-gradient(180deg, #d8924a, #9c5a2a 22%, #5c2f17); box-shadow: 0 0 0 2px var(--ink), 0 5px 7px rgba(20, 8, 2, 0.55); }
+.rw-week:has(> img)::before { content: none; }
+.rw-plank { position: absolute; left: -10px; bottom: -12px; width: calc(100% + 20px); height: 52px; }
+.rw-day { position: relative; display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; color: var(--cream); }
+.rw-day .rs-parcel { width: 49px; height: 49px; margin: 0 -2px -7px; }
+.rw-day.is-today .rs-parcel { width: 72px; height: 72px; }
+.rw-day.is-got .rs-parcel { width: 44px; height: 44px; opacity: 0.75; }
+.rw-day.is-today.is-got .rs-parcel { width: 60px; height: 60px; opacity: 1; }
+.rw-day > b { position: relative; min-width: 24px; height: 18px; margin-bottom: 2px; border-radius: 9px; background: var(--ink); color: #ffe2ae; font: 400 var(--t13)/18px var(--display); text-align: center; }
+.rw-day.is-today > b { background: linear-gradient(180deg, #fff0b4, #ffc53f); color: var(--ink); }
+.rw-soon { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; font-size: var(--t13); font-weight: 800; line-height: 1.3; color: #ffdf94; }
+.rw-soon b { color: var(--cream); font-weight: 900; }
+.rf-line.rw-sub { max-width: none; font-size: var(--t13); }
+.rw-sub span { display: inline-block; margin: 0 3px; }
 
 /* what gives way on a short screen (frame.ts decides when) */
-.rf.is-tight .rw-prizes { --across: 3; gap: 8px; }
-.rf.is-tight .rw-prizes.is-huge { --across: 4; }
-.rf.is-tight .rw-tile { width: calc((100% - (var(--across) - 1) * 8px) / var(--across)); max-width: 112px; flex-direction: row; flex-wrap: wrap; justify-content: center; column-gap: 5px; padding: 3px 4px 4px; }
-.rf.is-tight .rw-tile .rw-tile-art { width: 28px; height: 28px; }
-.rf.is-tight .rw-tile b { font-size: var(--t16); }
-.rf.is-tight .rw-tile small { width: 100%; line-height: 1.1; }
 .rf.is-tight .rw-unlocks > small { display: none; }
 .rf.is-tight .rw-unlock { min-height: 30px; padding: 2px 8px 2px 4px; }
 .rf.is-tight .rw-unlock i { width: 20px; height: 20px; }
-.rf.is-tight .rw-next { display: none; }
-.rf.is-tight .rw-node { width: 32px; }
-.rf.is-tight .rw-week::before { top: 32px; }
-.rf.is-tight .rw-day { gap: 3px; }
+.rf.is-tight .rw-week { min-height: 77px; }
+.rf.is-tight .rw-day.is-today .rs-parcel { width: 60px; height: 60px; }
+.rf.is-tight .rw-odds li { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 5px; padding: 4px; }
+.rf.is-tight .rw-odds i { width: 22px; height: 22px; }
+.rf.is-tight .rw-odds span { order: 3; width: 100%; }
 .rf.no-lines .rw-wallet { visibility: hidden; height: 0; }
 @container shell (max-width: 344px) {
-  .rw-node { width: min(100%, 38px); }
-  .rw-week::before { top: 35px; }
-  .rw-day b { font-size: 11px; }
+  .rw-day .rs-parcel { width: 40px; height: 40px; }
+  .rw-day.is-got .rs-parcel { width: 37px; height: 37px; }
+  .rw-day.is-today .rs-parcel { width: 60px; height: 60px; }
+  #hud .rw-week { min-height: 77px; }
+  .rw-chip { min-width: 70px; padding-right: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rw-unlock { opacity: 1; animation: none; }
-  .rw-tile.is-landed .rw-tile-flare, .rf-title.is-cheer { animation: none; }
+  .rs-back { transition: none; }
+  .rs-obj, .rs-frame { transition: opacity 0.2s; }
+  .rs.is-lit .rs-cone { animation: none; opacity: 0.26; transform: none; }
+  .rw-tile.is-landed .rw-tile-flare, .rs-keyhole, .rw-tile.is-best.is-landed::before { animation: none; }
 }

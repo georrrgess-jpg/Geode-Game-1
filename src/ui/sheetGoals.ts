@@ -7,12 +7,13 @@ import { paintChest } from './art';
 import { burst, button, centreIn, el, flyIcons, pop } from './dom';
 import type { SheetFactory } from './drawers';
 import {
-  checkIcon, coinIcon, flameIcon, gemIcon, geodeIcon, giftIcon, goalsIcon, hammerIcon, hammersIcon, starIcon, crystalsIcon,
+  checkIcon, coinIcon, flameIcon, gemIcon, geodeIcon, goalsIcon, hammerIcon, hammersIcon, starIcon, crystalsIcon,
   trophyIcon,
 } from './icons';
 import { badge, bar, divider, medal } from './kit';
 import { passPart } from '../pass/ui';
 import { rankAt, rankBadge } from './sheetRoad';
+import { parcelPicture } from './rewardScene';
 import { rewardTile } from './text';
 import './goals.css';
 
@@ -182,7 +183,8 @@ export const goalsSheet: SheetFactory = (ctx) => {
       const got = day < daily.day || (day === daily.day && !daily.claimable);
       pips.appendChild(el('li', `${got ? 'is-got' : ''}${day === daily.day && daily.claimable ? ' is-today' : ''}`));
     }
-    const art = el('span', 'gt-pic', giftIcon());
+    const art = el('span', 'gt-pic');
+    art.append(parcelPicture(daily.claimable ? daily.day : (daily.day % 7) + 1, 'closed'));
     const act = button(`btn ${daily.claimable ? 'btn-gold can-buy' : 'btn-plate'} gt-go`, daily.claimable ? 'Open' : 'See week', undefined,
       () => ctx.rewards.daily());
     return treasure('is-daily', 'Daily Gift', art,
@@ -195,8 +197,7 @@ export const goalsSheet: SheetFactory = (ctx) => {
     const left = Math.max(0, chest.need - chest.charge);
     const art = ctx.canvas('gt-pic', (c, _time, w, h, age) => paintChest(c, w, h, { age, since: -1, shake: null, ajar: ready }));
     const meter = bar(ready ? 1 : chest.charge / chest.need, { tone: 'gold' }).node;
-    const act = button(`btn ${ready ? 'btn-gold can-buy' : 'btn-wait'} gt-go`, 'Open', undefined, () => ctx.rewards.chest());
-    act.disabled = !ready;
+    const act = button(`btn ${ready ? 'btn-gold can-buy' : 'btn-wait'} gt-go`, ready ? 'Open' : 'Look', undefined, () => ctx.rewards.chest());
     act.style.setProperty('--p', String(chest.charge / chest.need));
     return treasure('is-chest', 'Geode Chest', art,
       ready ? `${chest.ready} ready to open` : `${left} more ${left === 1 ? 'crack' : 'cracks'}`, meter, act, ready);

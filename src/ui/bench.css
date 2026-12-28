@@ -276,3 +276,7 @@
   /* no height for it: the Journey key leads there */
   .topbar .next-strip { display: none; }
 }
+/* the day's parcel stands in the chest's dish while no chest waits; a chest with a key in it shines through its keyhole */
+#hud .stage-layer .gift-btn .rs-parcel { position: absolute; inset: -6%; }
+#hud .stage-layer .chest-btn.has-key .chest-ico::after { content: ''; position: absolute; left: 38%; top: 64%; width: 37%; height: 37%; border-radius: 50%; background: radial-gradient(closest-side, #fff 0 18%, rgba(255, 226, 120, 0.9) 34%, rgba(255, 180, 40, 0.35) 62%, transparent); animation: rs-keyhole 1.3s ease-in-out infinite alternate; }
+#hud .stage-layer .chest-ico .rs-still { position: absolute; inset: 0; }
