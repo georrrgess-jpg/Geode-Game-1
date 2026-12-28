@@ -18,7 +18,7 @@ const HEART = 0.56;
 const summit = (img: HTMLImageElement): HTMLCanvasElement => baked('prestige-summit', 780, 700, (c) => {
   c.drawImage(img, 0, 0, 780, 700);
   c.globalCompositeOperation = 'destination-in';
-  const g = c.createRadialGradient(390, 300, 190, 390, 300, 330);
+  const g = c.createRadialGradient(390, 300, 160, 390, 300, 298);
   g.addColorStop(0, '#000');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   c.fillStyle = g;
@@ -55,8 +55,8 @@ export function prestigeScene(shards: number, total: number, calm: boolean): Big
 
       // ---- the Great Geode comes out of the dark as the light reaches it
       if (img) {
-        const wide = s.r * 2.2;
-        const high = wide * (700 / 780);
+        const high = Math.min(s.r * 2.2 * (700 / 780), (at - 4) / HEART); // whole, up to the title and no further
+        const wide = high * (780 / 700);
         ctx.save();
         ctx.globalAlpha = easeOut(clamp01((age - 0.2) / 0.9));
         ctx.drawImage(summit(img), s.x - wide / 2, at - high * HEART, wide, high);

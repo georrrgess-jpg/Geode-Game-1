@@ -392,7 +392,7 @@
 }
 /* very low phones: the skins come first, the stage is a strip with the name, the stars and the buttons */
 @container vault (max-height: 620px) and (max-aspect-ratio: 23 / 20) {
-  .vp-skins { --stage: 100px; }
+  .vp-skins { --stage: 114px; } /* a name of two lines, the stars, and whole buttons under them */
   .vk-words { top: 6px; bottom: 8px; }
   .vk-stage :is(.vk-rank, .vk-line), .vk-stage.is-missing .kit-meter { display: none; }
   .vk-foot:has(.kit-state) { height: calc(40px + env(safe-area-inset-bottom, 0px)); }
