@@ -3,6 +3,8 @@
   --accent: #ffd23f;
   /* a row of the rack: as high as its picture allows (252 to 1080), less where the page is short */
   --row: min(23.33cqw, 12.6cqh);
+  /* the dark rail under each row carries the prices */
+  --rail: 18px;
   display: grid;
   grid-template: minmax(0, 1fr) auto auto auto auto / minmax(0, 1fr);
   overflow: hidden;
@@ -32,39 +34,55 @@
 .hs-free small { color: var(--cream); font-size: 12px; font-weight: 700; }
 .hs-notches i { display: grid; place-items: center; min-width: 25px; height: 25px; border-radius: 7px; background: #24100a; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.65), 0 0 0 1.5px #a87a3c; color: #e2bd86; font-family: var(--display); font-size: var(--t13); font-style: normal; line-height: 1; }
 .hs-notches i.is-on { background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid) 45%, #e08e18); box-shadow: inset 0 -2px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--line); color: var(--parchment-ink); }
-.hs-notches .hs-dot { min-width: 14px; height: 14px; border-radius: 4px; rotate: 45deg; }
 .hs-facts { display: flex; flex-direction: column; gap: 5px; padding: 0 16px 14px; }
 .hs-line { display: flex; align-items: center; gap: 18px; height: 24px; }
 .hs-fact { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .hs-fact .ico { flex: none; width: 24px; height: 24px; }
 .hs-fact b { font-size: var(--t16); font-weight: 800; line-height: 1.2; white-space: nowrap; }
+/* the own hammer: what it earns stands beside its name, its five forms in the place of the two lines */
+.hs.is-own .hs-facts { position: relative; min-height: 67px; }
+.hs.is-own .hs-line:first-child { position: absolute; right: 16px; bottom: 100%; height: 44px; }
+.hs.is-own .hs-line + .hs-line { display: none; }
+#hud .hs.is-own .hs-notches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; height: 53px; padding: 0; }
+.hs-form { position: relative; height: 100%; overflow: hidden; overflow: clip; border-radius: var(--r-chip); background: radial-gradient(circle at 50% 45%, #7fc9a4, #2f7a58 70%, #1d5a40); box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.6); }
+.hs-form .hs-peg { position: absolute; left: 14%; right: 14%; top: 4px; bottom: 0; }
+.hs-form:not(.is-on, .is-next) { background: #3a2013; }
+.hs-form:not(.is-on, .is-next) .hs-peg { opacity: 0.5; }
+.hs-form.is-now { box-shadow: inset 0 0 0 2.5px #35dc7c; }
+.hs-form.is-next { background: radial-gradient(circle at 50% 40%, #fff0c4, #f3b549 72%, #c9821c); box-shadow: inset 0 0 0 2.5px var(--brass-hi); }
+.hs-form small { position: absolute; inset: auto 0 0; height: 17px; background: rgba(24, 9, 2, 0.82); color: var(--cream); font-size: 11px; font-weight: 900; line-height: 17px; white-space: nowrap; }
 
 /* ====================================================================== the rack: rendered wood, a hammer in every niche */
-.hs-rack { container-type: inline-size; background: #6b3a1c; box-shadow: 0 -1px 0 var(--line), 0 3px 0 rgba(20, 8, 2, 0.55); }
-#hud .hs-rack ul { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: var(--row); padding: 0; list-style: none; }
+.hs-rack { container-type: inline-size; background: #2b1308; box-shadow: 0 -1px 0 var(--line), 0 3px 0 rgba(20, 8, 2, 0.55); }
+#hud .hs-rack ul { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: calc(var(--row) + var(--rail)); padding: 0; list-style: none; }
 /* (the picture is cut from above, so the ledge stays whole) */
-.hs-wood { position: absolute; inset: 0; overflow: hidden; overflow: clip; pointer-events: none; }
+.hs-wood { position: absolute; inset: 0 0 var(--rail); overflow: hidden; overflow: clip; pointer-events: none; }
 .hs-wood > * { position: absolute; left: 0; bottom: 0; width: 100%; }
 .hs-rack li { position: relative; min-width: 0; }
 /* the notch lies 74 of the picture's 1080 parts above its lower edge */
-#hud .hs-cell { --foot: 6.85cqw; position: absolute; inset: 0; display: block; width: 100%; min-height: 0; padding: 0; background: none; }
-/* chosen: a lamp shines into the niche; its felt and its brass stay as they are */
-.hs-cell::before { content: ''; position: absolute; left: 12%; right: 12%; top: 6%; bottom: var(--foot); border-radius: 50cqw 50cqw 0 0; background: radial-gradient(64% 56% at 50% 45%, rgba(255, 235, 204, 0.8), rgba(255, 206, 128, 0.36) 48%, rgba(255, 190, 90, 0)); opacity: 0; transition: opacity 0.16s; }
-.hs-cell.is-selected::before { opacity: 1; }
+#hud .hs-cell { --foot: calc(6.85cqw + var(--rail)); position: absolute; inset: 0; display: block; overflow: hidden; overflow: clip; width: 100%; min-height: 0; padding: 0; background: none; }
+/* light in every niche, so that a dark head stands out from the felt; a warm lamp in the chosen one */
+.hs-cell::before { content: ''; position: absolute; left: 12%; right: 12%; top: 6%; bottom: var(--foot); border-radius: 50cqw 50cqw 0 0; background: radial-gradient(70% 62% at 50% 50%, rgba(214, 255, 226, 0.62), rgba(150, 226, 184, 0.36) 60%, rgba(120, 200, 160, 0.12)); }
+.hs-cell.is-selected::before { background: radial-gradient(70% 62% at 50% 50%, rgba(255, 240, 205, 0.95), rgba(255, 210, 130, 0.6) 60%, rgba(255, 190, 90, 0.15)); }
 .hs-peg { position: relative; display: block; }
-.hs-cell .hs-peg { position: absolute; z-index: 1; left: 0; right: 0; bottom: var(--foot); height: calc(100% - var(--foot) - 5px); transition: transform 0.18s var(--ease-land); }
-.hs-cell.is-selected .hs-peg { transform: translateY(-5px); }
+/* from close by: the head fills the niche, the haft runs down behind the ledge */
+.hs-cell .hs-peg { position: absolute; z-index: 1; left: 8%; right: 8%; top: 5px; bottom: var(--foot); clip-path: inset(-12px -12px 0); transform-origin: 50% 100%; transition: transform 0.18s var(--ease-land); }
+.hs-cell.is-selected .hs-peg { transform: scale(1.07); }
+.hs-head { position: absolute; left: 50%; top: 0; width: var(--wide); height: auto; aspect-ratio: 1; max-width: none; translate: var(--mid) var(--top); pointer-events: none; }
+.hs-head .ico { width: 100%; height: 100%; }
 .hs-pic { position: absolute; left: 50%; bottom: var(--sink); height: var(--size); width: auto; aspect-ratio: 1; max-width: none; translate: -50% 0; pointer-events: none; }
-/* (only when its picture has not come after a while) */
-.hs-pic em { position: absolute; inset: 0; display: grid; place-items: center; color: var(--cream); font-family: var(--display); font-size: var(--t13); font-style: normal; text-shadow: var(--outline-sm); animation: hs-late 0.2s 1.5s backwards; }
 @keyframes hs-late { from { opacity: 0; } }
-/* what it costs, on the front of the ledge */
-.hs-tag { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 3px; height: 5.4cqw; color: var(--cream); font-family: var(--display); font-size: var(--t13); line-height: 1; white-space: nowrap; text-shadow: var(--outline-sm); }
-.hs-tag .ico { width: 15px; height: 15px; }
+/* its name on the front of the ledge, what it costs on the rail below */
+.hs-word, .hs-tag { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: center; color: var(--cream); font-family: var(--display); font-weight: 400; line-height: 1; white-space: nowrap; }
+.hs-word { bottom: var(--rail); height: 5.4cqw; font-size: var(--t13); text-shadow: var(--outline-sm); }
+/* the chosen one's name on a plate of brass */
+.hs-cell.is-selected .hs-word { left: 6%; right: 6%; bottom: calc(var(--rail) + 1px); height: calc(5.4cqw - 2px); min-height: 16px; border-radius: 5px; background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid) 50%, #e08e18); box-shadow: 0 0 0 1.5px var(--line); color: var(--parchment-ink); text-shadow: none; }
+.hs-tag { bottom: 0; gap: 3px; height: var(--rail); font-size: 12px; color: #ffe0ac; }
+.hs-tag .ico { width: 14px; height: 14px; }
 /* in the hand: a ring of bright brass round the niche, and a tick on the ledge */
 .hs-cell::after { content: ''; position: absolute; left: 11%; right: 11%; top: 3px; bottom: var(--foot); border: solid #ffd873; border-width: 3px 3px 0; border-radius: 50cqw 50cqw 0 0; box-shadow: 0 0 9px 2px rgba(255, 200, 90, 0.55), inset 0 0 0 1px rgba(122, 71, 8, 0.7); opacity: 0; }
 .hs-cell.is-held::after { opacity: 1; }
-.hs-flag { position: absolute; left: 50%; bottom: 3px; width: 20px; height: 20px; margin-left: -10px; opacity: 0; }
+.hs-flag { position: absolute; left: 50%; bottom: 0; width: 18px; height: 18px; margin-left: -9px; opacity: 0; }
 .hs-cell.is-held .hs-flag { opacity: 1; }
 .hs-flag .ico { display: block; width: 100%; height: 100%; }
 
@@ -112,7 +130,7 @@
 @container shell (max-width: 344px) {
   #hud .hs-act:has(> .kb-quiet) .kb { padding-inline: 6px; font-size: var(--t16); white-space: nowrap; }
   #hud .hs-notches { gap: 4px; padding: 0; }
-  .hs-flag { bottom: 1px; width: 15px; height: 15px; margin-left: -7.5px; }
+  .hs-word { font-size: 12px; }
   .hs-line { gap: 10px; }
   .hs-fact { gap: 5px; }
   .hs-fact b { font-size: var(--t13); }
@@ -121,15 +139,20 @@
 @container shell (max-height: 640px) {
   .hs-name { height: 40px; padding-top: 0; }
   .hs-facts { gap: 2px; padding-bottom: 8px; }
+  .hs.is-own .hs-facts { min-height: 58px; }
+  .hs.is-own .hs-line:first-child { height: 40px; }
+  #hud .hs.is-own .hs-notches { height: 50px; }
   .hs-act { height: 64px; padding: 5px 16px 9px; }
   #hud .hs-act .kb { min-height: 48px; }
 }
 /* a phone on its side: the stage takes the left half */
 @container shell (max-height: 540px) and (min-width: 500px) {
-  .sheet-body.hs { --row: min(23.33cqw, 23cqh); grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .sheet-body.hs { --rail: 16px; --row: min(23.33cqw, (100cqh - 250px) / 2); grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); }
   .hs-stage { grid-row: 1 / -1; }
   .hs-stage::after { inset: 0 0 0 auto; width: 2px; height: auto; background: linear-gradient(180deg, var(--brass-lo), var(--brass-mid) 30%, var(--brass-hi) 50%, var(--brass-mid) 70%, var(--brass-lo)); }
   .hs-rack { align-self: center; }
+  /* (the niches are lower here) */
+  .hs-cell .hs-peg { left: 17%; right: 17%; top: 4px; }
   .hs-veil { left: 50%; }
 }
-@media (prefers-reduced-motion: reduce) { .hs-cell::before, .hs-cell .hs-peg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hs-cell .hs-peg { transition: none; } }
