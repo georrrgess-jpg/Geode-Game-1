@@ -129,7 +129,9 @@ const REST = [0, 0, 0, 1, 1] as const;
 const PARKED = 1500;
 
 /** This much of a light's width can be seen. */
-const LIT = 0.8;
+const LIT = 0.86;
+/** Goes round its joint all the time: it may be anywhere on its circle. */
+const ROUND = /^star$/;
 
 /** How far his pictures reach from his feet in drawn units (his own size counted in): resting, and with his arms up. */
 export function reachOf(m: BuddyModule, outfit = true): Reach {
@@ -162,7 +164,8 @@ export function reachOf(m: BuddyModule, outfit = true): Reach {
       placed.set(p.name, at);
       const light = LIGHT.test(p.name);
       if (Math.abs(at[4]!) > PARKED || Math.abs(at[5]!) > PARKED) continue;
-      const [bx, y, bw, h] = p.box;
+      const far = ROUND.test(p.name) ? Math.hypot(Math.max(jx - p.box[0], p.box[0] + p.box[2] - jx), Math.max(jy - p.box[1], p.box[1] + p.box[3] - jy)) : 0;
+      const [bx, y, bw, h] = far ? [jx - far, jy - far, far * 2, far * 2] : p.box;
       // light ends in nothing by itself: only its brighter middle has to stay on the screen, and it makes nobody taller
       const w = light ? bw * LIT : bw;
       const x = bx + (bw - w) / 2;
