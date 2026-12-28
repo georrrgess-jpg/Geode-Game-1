@@ -16,6 +16,8 @@ export interface BigScene {
   kicker: string;
   title: string;
   lines: string[];
+  /** Markup of its own between the lines and the chips. */
+  extra?: string;
   chips: RewardChip[];
   hue: string;
   /** Seconds until the thing that matters is there. */

@@ -1776,6 +1776,7 @@ export function createEngine(deps: EngineDeps): Engine {
     settleEggs(state.buddies, eggs);
     refreshPerk();
     dig.sync();
+    titans.reset();
     dailyAnnounced = '';
     lessonRareDone = false;
     goalsDue = false;

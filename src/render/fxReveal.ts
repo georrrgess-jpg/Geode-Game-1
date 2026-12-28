@@ -387,11 +387,14 @@ export function drawRevealFront(ctx: Ctx, stage: Stage, r: Reveal, t: number, ti
 
 /** How far the opened shell goes into shade while the find stands before it. */
 const SHADE = 0.42;
+/** A shell in loose pieces is out of the way by itself: the same shade on it would only turn stone into a ghost. */
+const SHADE_LOOSE = 0.15;
 let shadeImg: HTMLCanvasElement | null = null;
 /** Over the opened shell, under the crystal: whatever colour the two share, one is lit and the other is not. */
 export function drawFindShade(ctx: Ctx, stage: Stage, r: Reveal, t: number): void {
   if (r.miss) return;
-  const u = t - r.hold - beatOf(r).alone / 1000 + 0.06;
+  const loose = r.style === 'shatter' || r.style === 'spin' || r.style === 'peel';
+  const u = t - r.hold - beatOf(r).alone / 1000 + (loose ? -0.12 : 0.06);
   if (u <= 0) return;
   if (!shadeImg) {
     const img = makeCanvas(128, 128);
@@ -409,7 +412,7 @@ export function drawFindShade(ctx: Ctx, stage: Stage, r: Reveal, t: number): voi
   const wide = R * 1.95;
   const top = y - R * 1.35;
   ctx.save();
-  ctx.globalAlpha *= SHADE * clamp(u / 0.16, 0, 1);
+  ctx.globalAlpha *= (loose ? SHADE_LOOSE : SHADE) * clamp(u / 0.16, 0, 1);
   ctx.drawImage(shadeImg, x - wide, top, wide * 2, stage.benchY + R * 0.42 - top);
   ctx.restore();
 }

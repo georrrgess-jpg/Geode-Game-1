@@ -68,7 +68,7 @@ const UI_CUE: Record<UiSound, CueName> = {
   mineHit: 'mineHit', mineBreak: 'mineBreak', mineFind: 'mineFind', mineStairs: 'mineStairs', mineBoss: 'mineBoss',
   titanIntro: 'titanIntro', titanSpot: 'titanSpot', titanPerfect: 'titanPerfect', titanGood: 'titanGood',
   titanGlance: 'titanGlance', titanTrap: 'titanTrap', titanPhase: 'titanPhase', titanBreak: 'titanBreak',
-  titanHeld: 'titanHeld', titanPrize: 'titanPrize',
+  titanHeld: 'titanHeld', titanPrize: 'titanPrize', titanWake: 'titanGrunt',
   radiantHush: 'radiantHush', radiantChime: 'radiantChime', moleRoll: 'moleRoll', moleCatch: 'moleCatch',
   buddyPick: 'buddyPick', highFive: 'highFive', passClaim: 'passClaim', arrival: 'arrival', bossEnter: 'bossEnter',
   bossPhase: 'bossPhase', bossDown: 'bossDown', perkFull: 'perkFull', perkSpend: 'perkSpend', ruleHit: 'ruleHit',
@@ -208,8 +208,8 @@ const SECOND_BEAT = 0.42;
 const HELD_BREATH = 0.2;
 /** So long after that blow the Titan is still coming down (seconds). */
 const FALLING = 4;
-/** From the shell flying apart to the buddy's first look at you, where it calls (seconds). */
-const FIRST_LOOK = 1.5;
+/** Heavy blows further apart than this belong to different openings (seconds). */
+const OPENING = 2.5;
 /** A buddy at work says something this often, and this much more quietly than when it is asked (seconds, dB). */
 const CHATTER = [40, 60] as const;
 const CHATTER_LEVEL = -12;
@@ -219,6 +219,10 @@ const FLOOR_GAP = 0.09;
 const TIRED_IN = 2;
 const TIRED = -1.5;
 const TIRED_MOST = -6;
+/** Bought in a row (seconds between two): the first is the deed, the others only count along (dB). */
+const BUYS_ON = 1.6;
+const UPGRADES: ReadonlySet<CueName> = new Set<CueName>(['upHammer', 'upLuck', 'upChisel']);
+const ONE_MORE = -5;
 /** Legendary and better over everything else. */
 const GRAND = db(-14);
 /** A find of that kind blooms this long before anything else a rock earned is told (seconds). */
@@ -250,7 +254,7 @@ const COOLDOWN: Partial<Record<CueName, number>> = {
   buddyPick: 0.12, highFive: 0.25, passClaim: 0.12, arrival: 1.5, bossEnter: 1.5, bossPhase: 1, bossDown: 2,
   perkFull: 0.6, perkSpend: 0.3, ruleHit: 0.05, rulePiece: 0.05, starLand: 0.08, cardFlip: 0.05, sealStep: 0.05,
   vaultRoll: 1.2, rollStep: 0.05, skinPrimordial: 2, dustPour: 0.6, skinEquip: 0.1, skinBlow: 0.05, countUp: 0.35, tabTick: 0.05,
-  learnMaster: 1, placeSeal: 1, roadStep: 0.06, parcel: 0.4, pageTurn: 0.1,
+  learnMaster: 1, levelUp: 1, eraUp: 1, masteryStar: 1, placeSeal: 1, roadStep: 0.06, parcel: 0.4, pageTurn: 0.1,
 };
 /** Plain button rewards that step aside when the matching game fanfare is playing. */
 const GENERIC: ReadonlySet<CueName> = new Set<CueName>(['buy', 'claim', 'celebrate']);
@@ -702,6 +706,9 @@ export function createSound(): SoundSystem {
   let beat = { at: -10, second: true };
   /** The blow that ended a Titan, and an egg that is ready. */
   let finishAt = -10;
+  /** The last heavy blow in a duel, and how many more the Titan takes without a cry. */
+  let struckAt = -10;
+  let bears = 0;
   let eggAt = -10;
   /** Who comes along, as far as the game has said. */
   let lead: string | null = null;
@@ -1259,13 +1266,24 @@ export function createSound(): SoundSystem {
   function jingle(cue: CueName, delay: number, rate = 1, step = 0): void {
     if (!live()) return;
     const now = graph!.ctx.currentTime;
-    let at = Math.min(Math.max(now + delay, nextJingle, floorUntil), Math.max(now + 2.6, floorUntil + 1));
+    const last = Math.max(now + 2.6, floorUntil + 1);
+    let at = Math.min(Math.max(now + delay, nextJingle, floorUntil), last);
+    // At the end of the queue there is room for one, not for all who are left: the weightiest is told.
+    if (at >= last) {
+      const there = voices.filter((v) => v.news && Math.abs(v.startAt - at) < 0.4);
+      if (there.some((v) => v.prio >= CUES[cue].prio)) return;
+      for (const v of there) {
+        kill(v);
+        lastStart.delete(v.cue);
+      }
+    }
     if (isGrand(cue) && delay > 0) {
       for (const v of voices) if (isGrand(v.cue)) at = Math.max(at, v.startAt + (v.endAt - v.startAt) * SAID);
     }
-    nextJingle = at + 0.5;
     const voice = play(cue, { at, rate, step });
-    if (voice) voice.news = { rate, step };
+    if (!voice) return;
+    nextJingle = at + 0.5;
+    voice.news = { rate, step };
   }
 
   /** Take back all news that has not begun: a great find is about to have the floor. */
@@ -1542,6 +1560,9 @@ export function createSound(): SoundSystem {
 
   const buddyNow = (): string => (speaking.buddy ?? lead ?? 'pip');
 
+  /** What has a throat never says it twice alike. */
+  const living = (): { rate: number; vol: number } => ({ rate: 0.95 + Math.random() * 0.1, vol: 0.8 + Math.random() * 0.2 });
+
   /** The names that mean someone: the scene says who (speaks.ts), and here they get their voice. */
   function someone(kind: UiSound): boolean {
     const now = graph!.ctx.currentTime;
@@ -1562,6 +1583,10 @@ export function createSound(): SoundSystem {
         finishAt = -10; // the fall ends here: the next one to step in roars again
         play('thud', { beside: true });
         return true;
+      case 'titanWake':
+        // Only a breath behind the bench: the walk-in belongs to the duel.
+        play('titanGrunt', { step: who * GRUNTS + gruntTake(), ...living() });
+        return true;
       case 'titanIntro': case 'titanPhase': case 'titanHeld': case 'duelLaugh':
         if (kind === 'titanIntro') finishAt = -10;
         play(UI_CUE[kind], { step: who });
@@ -1569,12 +1594,13 @@ export function createSound(): SoundSystem {
       case 'duelWindup': {
         const second = speaking.beat ? speaking.beat === 2 : !beat.second && now - beat.at < SECOND_BEAT;
         // A new string of blows: it draws breath.
-        if (now - beat.at > 1.6) play('titanGrunt', { step: who * GRUNTS + gruntTake(), vol: db(-6) });
+        if (now - beat.at > 1.6) play('titanGrunt', { step: who * GRUNTS + gruntTake(), rate: living().rate, vol: db(-6) * living().vol });
         beat = { at: now, second };
         const verb = Math.max(0, VERBS.indexOf(speaking.verb));
         const side = Math.sign(speaking.side) || 0;
         play('duelWindup', {
           step: verb * 2 + (second ? 1 : 0),
+          rate: 0.99 + Math.random() * 0.02, // so little that a rise stays a rise
           pan: speaking.verb === 'dodge' ? (second ? [side * 0.45, side] : [0, side * 0.45]) : undefined,
         });
         return true;
@@ -1600,7 +1626,7 @@ export function createSound(): SoundSystem {
           play('eggCrack', { step: 2 });
           return true;
         }
-        // Asked for by the scene: then the one that was to follow the shell by itself is not needed.
+        // Asked for by name: one that was only booked (at the trick, at work) gives way.
         for (const v of voices.filter((x) => x.cue === 'buddyCall' && x.startAt > now)) kill(v);
         lastStart.delete('buddyCall');
         play('buddyCall', { step: Math.max(0, CALLERS.indexOf(buddyNow())) });
@@ -1608,7 +1634,7 @@ export function createSound(): SoundSystem {
       case 'buddyHatch': {
         const rank = BUDDIES.find((b) => b.id === buddyNow())?.rarity ?? 'COMMON';
         play('buddyHatch', { step: ['COMMON', 'RARE', 'EPIC', 'LEGENDARY', 'CELESTIAL'].indexOf(rank) });
-        play('buddyCall', { step: Math.max(0, CALLERS.indexOf(buddyNow())), delay: FIRST_LOOK });
+        // Its call belongs to the first look, and the scene knows when that is: it sends `buddyCall` itself.
         return true;
       }
       case 'buddyEquip':
@@ -1714,6 +1740,7 @@ export function createSound(): SoundSystem {
       }
       case 'swing':
         striking = Date.now();
+        if (!titanFight) silence('titanGrunt', 0.12); // one that woke behind the bench lets the blow have the word
         // The gust passes 30 ms into the cue and the hammer lands a frame or so late: it is to be heard 90 ms before the hammer lands.
         if (!e.isAuto) {
           startBlow();
@@ -1930,9 +1957,14 @@ export function createSound(): SoundSystem {
       case 'upgrade': {
         const cue: CueName = e.kind === 'hammer' ? 'upHammer' : e.kind === 'luck' ? 'upLuck' : 'upChisel';
         const now = graph?.ctx.currentTime ?? 0;
-        upgradeRun = now - upgradeAt < 1.6 ? upgradeRun + 1 : 0;
+        upgradeRun = now - upgradeAt < BUYS_ON ? upgradeRun + 1 : 0;
         upgradeAt = now;
-        play(cue, { rate: Math.pow(2, UPGRADE_STEPS[upgradeRun % UPGRADE_STEPS.length]! / 12) });
+        // The last one may finish its answer under the new one; the one before that is through.
+        for (const v of voices.filter((x) => UPGRADES.has(x.cue)).slice(0, -1)) kill(v, 0.16);
+        play(cue, {
+          rate: Math.pow(2, UPGRADE_STEPS[upgradeRun % UPGRADE_STEPS.length]! / 12),
+          vol: upgradeRun ? db(Math.max(ONE_MORE + TIRED_MOST / 2, ONE_MORE + TIRED * Math.max(0, upgradeRun - 2))) : 1,
+        });
         buzz(18);
         break;
       }
@@ -2269,7 +2301,15 @@ export function createSound(): SoundSystem {
         // What hits it, it says so; a beaten one only falls, whatever still bursts out of it.
         const falls = graph.ctx.currentTime - finishAt < FALLING;
         if (!falls && (kind === 'titanPerfect' || kind === 'duelPerfect' || kind === 'duelStrike')) {
-          play('titanHurt', { step: onStage() * HURTS + hurtTake(), delay: 0.09, vol: db(-3) });
+          // The first blow of an opening makes it cry, then every second or third.
+          const t = graph.ctx.currentTime;
+          if (t - struckAt > OPENING) bears = 0;
+          struckAt = t;
+          if (bears-- <= 0) {
+            bears = 1 + Math.round(Math.random());
+            const own = living();
+            play('titanHurt', { step: onStage() * HURTS + hurtTake(), delay: 0.09, rate: own.rate, vol: db(-3) * own.vol });
+          }
         }
         if (kind === 'titanPerfect') {
           play('titanPerfect', { step: titanRun++ });
