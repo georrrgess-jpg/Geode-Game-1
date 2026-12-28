@@ -347,7 +347,6 @@
 .vk-list > .r-primordial > .vk-grid { gap: 20px 0; padding: 15px 3px 14px; }
 #hud .vk-list > .r-primordial .vk-card { --name: 27px; padding-inline: 10px; }
 .vk-list > .r-primordial .vk-name { left: 0; right: 0; }
-@container vault (max-width: 370px) { .vk-list > .r-primordial .vk-name { font-size: 11px; } }
 .vk-list > .r-primordial .vk-card::before { inset-inline: 1px; }
 .vk-list > .r-primordial .vk-loved { left: 7px; }
 .vk-list > .r-primordial .vk-lock { right: 10px; width: 26px; height: 26px; }
@@ -419,7 +418,8 @@
   .vk-grid { --side: 10px; column-gap: 14px; }
   .vk-name { font-size: 11px; letter-spacing: -0.03em; }
   #hud .vk-list > .r-primordial .vk-card { padding-inline: 8px; }
-  .vk-list > .r-primordial .vk-name { letter-spacing: -0.07em; word-spacing: 0.06em; }
+  /* a long name takes two lines rather than touch its frame */
+  .vk-list > .r-primordial .vk-name { height: 26px; line-height: 13px; white-space: normal; }
   .vk-head { margin-inline: -10px !important; }
   #hud .vd-quiet .kb { padding-inline: 6px; font-size: 13px; }
 }
