@@ -5,7 +5,7 @@
 
 Two sources: FluidSynth with the FluidR3 GM soundfont (MIT) for the tuned instruments,
 numpy synthesis for rock, metal, air and sparkle. Every stem gets its own room, a gentle
-top-end roll-off and a peak of -1 dBFS. The game layers them into cues (src/audio/cues.ts),
+top-end roll-off (up to 14 kHz where the thing itself is bright) and a peak of -1 dBFS. The game layers them into cues (src/audio/cues.ts),
 so one stem serves many sounds. Needs numpy, fluidsynth and ffmpeg.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-SR = 32000
+SR = 48000
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'src' / 'assets' / 'sfx'
 SF2 = os.environ.get('SF2', '/usr/share/sounds/sf2/FluidR3_GM.sf2')
@@ -112,7 +112,7 @@ def room(x: np.ndarray, rt: float, wet: float, rng, predelay: float = 0.008, dam
     noise = rng.standard_normal(n)
     low = shape(noise, 150, damp * 0.45) * decay(rt)
     mid = shape(noise, damp * 0.45, damp) * decay(rt * 0.6)
-    high = shape(noise, damp, 9000) * decay(rt * 0.28)
+    high = shape(noise, damp, 13000) * decay(rt * 0.28)
     tail = (low + mid * 0.8 + high * 0.5) * np.minimum(1.0, t / 0.012)
     tail /= np.sqrt(np.sum(tail ** 2))
     ir = np.concatenate([np.zeros(secs(predelay)), tail])
@@ -148,11 +148,11 @@ def pebble(rng, size: float = 1.0) -> np.ndarray:
     base = rng.uniform(900, 2600) / size
     y = modes([base, base * rng.uniform(1.4, 1.9), base * rng.uniform(2.3, 3.1)],
               [1.0, 0.5, 0.25], [0.006 * size, 0.004 * size, 0.003], 0.05, rng)
-    y[:secs(0.012)] += click(0.012, 800, 5000, 0.0015, rng) * 0.35
+    y[:secs(0.012)] += click(0.012, 1500, 9000, 0.0015, rng) * 0.4
     return y
 
 
-def grit(dur: float, count: int, rng, lo: float = 700, hi: float = 5000) -> np.ndarray:
+def grit(dur: float, count: int, rng, lo: float = 700, hi: float = 7500) -> np.ndarray:
     """Fracture noise: a shower of tiny breaks, dense at first."""
     y = blank(dur)
     for _ in range(count):
@@ -168,7 +168,7 @@ def grit(dur: float, count: int, rng, lo: float = 700, hi: float = 5000) -> np.n
 
 def stone_crack(rng, f0: float, weight: float, grains: int, dur: float = 0.34) -> np.ndarray:
     y = blank(dur)
-    place(y, click(0.02, 900, 6000, 0.0022, rng), 0.0, 1.5)
+    place(y, click(0.02, 1800, 11000, 0.0022, rng), 0.0, 1.7)
     ratios = [1.0, 1.62, 2.21, 3.05, 4.3]
     place(y, modes([f0 * r * rng.uniform(0.95, 1.05) for r in ratios], [1.0, 0.8, 0.55, 0.35, 0.2],
                    [0.024, 0.016, 0.011, 0.008, 0.005], 0.16, rng), 0.0, 0.55)
@@ -257,15 +257,16 @@ def knock(rng) -> np.ndarray:
 
 
 def coin(rng, f0: float) -> np.ndarray:
-    ratios = [1.0, 1.483, 2.072, 2.71]
-    y = blank(0.3)
-    place(y, modes([f0 * r for r in ratios], [1.0, 0.55, 0.28, 0.12], [0.055, 0.04, 0.024, 0.014], 0.28, rng,
-                   0.0012), 0.0, 1.0)
-    place(y, modes([f0 * r * 1.006 for r in ratios[:2]], [0.5, 0.3], [0.05, 0.035], 0.25, rng, 0.0012), 0.0, 1.0)
-    # The second tiny bounce of a landing coin.
-    place(y, modes([f0 * 1.19, f0 * 1.19 * 1.483], [1.0, 0.4], [0.03, 0.02], 0.15, rng, 0.001), 0.038, 0.35)
-    place(y, click(0.01, 1800, 5000, 0.0012, rng), 0.0, 0.25)
-    return room(y, 0.35, 0.16, rng)
+    """A brass disc dropped on wood: its five modes, then two bounces."""
+    ratios = [1.0, 1.47, 2.09, 2.56, 3.4]
+    disc = lambda g: modes([f0 * r * rng.uniform(0.997, 1.003) for r in ratios], [1.0, 0.7, 0.5, 0.36, 0.22],
+                           [t * g for t in (0.05, 0.042, 0.034, 0.028, 0.02)], 0.3, rng, 0.0006)
+    y = blank(0.4)
+    place(y, disc(1.0), 0.0, 1.0)
+    place(y, disc(0.7), 0.055, 0.42)
+    place(y, disc(0.5), 0.085, 0.22)
+    place(y, click(0.01, 3000, 12000, 0.0009, rng), 0.0, 0.3)
+    return room(y, 0.35, 0.12, rng)
 
 
 def anvil(rng) -> np.ndarray:
@@ -337,9 +338,10 @@ def sparkle(rng) -> np.ndarray:
         n = secs(0.3)
         t = np.arange(n) / SR
         g = np.sin(TAU * f * t) + 0.18 * np.sin(TAU * f * 1.502 * t)
-        g *= env(n, 0.006, rng.uniform(0.03, 0.09))
-        place(y, g, at, rng.uniform(0.3, 1.0) * (1 - 0.55 * i / count) * (2600 / f) ** 0.7)
-    return room(y, 1.4, 0.65, rng, damp=5200, early=4)
+        g += 0.3 * np.sin(TAU * f * 2.76 * t) * np.exp(-t / 0.02) * (f * 2.76 < 14000)
+        g *= env(n, 0.003, rng.uniform(0.03, 0.09))
+        place(y, g, at, rng.uniform(0.3, 1.0) * (1 - 0.55 * i / count) * (2600 / f) ** 0.4)
+    return room(y, 1.4, 0.5, rng, damp=7000, early=4)
 
 
 def riser(rng) -> np.ndarray:
@@ -429,7 +431,7 @@ def one(program: int, key: int, vel: int, hold: float, dur: float):
     return [(0, program, [(0.0, hold, key, vel)], None)], dur
 
 
-def mallet(rng, program, key, vel, dur, rt=1.0, wet=0.22, air=-3.0, attack=0.0, fade=0.3, lp=9000.0):
+def mallet(rng, program, key, vel, dur, rt=1.0, wet=0.22, air=0.0, attack=0.0, fade=0.3, lp=14000.0):
     y = fluid([(0, program, [(0.0, dur, key, vel)], None)], dur)
     if attack:
         n = secs(attack)
@@ -449,7 +451,7 @@ def horns(rng) -> np.ndarray:
         (1, 57, [(0.0, 1.35, k, 80) for k in (48, 55)], swell),
         (2, 48, [(0.0, 1.35, k, 70) for k in (76, 79)], swell),
     ], 2.0)
-    y = biquad(biquad(y, 'highshelf', 3500, 0.7, -5), 'lp', 7000)
+    y = biquad(biquad(y, 'highshelf', 4500, 0.7, -3), 'lp', 11000)
     return room(y, 1.5, 0.3, rng)
 
 
@@ -458,21 +460,21 @@ def brass_stab(rng) -> np.ndarray:
         (0, 61, [(0.0, 0.16, 72, 104)], None),
         (1, 60, [(0.0, 0.18, 67, 96), (0.0, 0.18, 60, 92)], None),
     ], 0.55)
-    y = biquad(biquad(y, 'highshelf', 3500, 0.7, -5), 'lp', 7000)
+    y = biquad(biquad(y, 'highshelf', 4500, 0.7, -3), 'lp', 11000)
     return room(y, 0.9, 0.24, rng)
 
 
 def choir(rng) -> np.ndarray:
     swell = [(0.0, 30), (0.15, 70), (0.35, 105), (0.6, 127), (1.5, 110), (1.9, 70)]
     y = fluid([(0, 52, [(0.0, 1.9, k, v) for k, v in ((60, 84), (67, 80), (72, 86), (76, 78))], swell)], 2.6)
-    y = biquad(biquad(y, 'highshelf', 4000, 0.7, -4), 'lp', 7500)
+    y = biquad(biquad(y, 'highshelf', 5000, 0.7, -2), 'lp', 12000)
     return room(y, 1.9, 0.45, rng)
 
 
 def strings(rng) -> np.ndarray:
     swell = [(0.0, 40), (0.2, 80), (0.5, 112), (0.9, 127), (1.5, 100), (1.9, 60)]
     y = fluid([(0, 49, [(0.0, 1.9, k, 88) for k in (48, 55, 64, 72, 79)], swell)], 2.6)
-    y = biquad(biquad(y, 'highshelf', 3500, 0.7, -5), 'lp', 6500)
+    y = biquad(biquad(y, 'highshelf', 4500, 0.7, -2), 'lp', 11000)
     return room(y, 1.8, 0.4, rng)
 
 
@@ -480,7 +482,7 @@ def harp_gliss(rng) -> np.ndarray:
     keys = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96]
     notes = [(i * 0.033, 1.6, k, 58 + i * 3) for i, k in enumerate(keys)]
     y = fluid([(0, 46, notes, None)], 2.1)
-    y = biquad(biquad(y, 'highshelf', 4500, 0.7, -4), 'lp', 8000)
+    y = biquad(biquad(y, 'highshelf', 5000, 0.7, -1), 'lp', 13000)
     n = secs(0.5)
     y[-n:] *= np.linspace(1, 0, n)
     return room(y, 1.6, 0.35, rng)
@@ -502,9 +504,9 @@ def timp_roll(rng) -> np.ndarray:
 
 
 def cymbal(rng) -> np.ndarray:
-    """A soft cymbal swell (reverse cymbal), rolled off so it breathes instead of hissing."""
+    """A soft cymbal swell (reverse cymbal), rolled off just under where it would hiss."""
     y = fluid([(0, 119, [(0.0, 1.5, 60, 96)], None)], 1.5)
-    y = biquad(biquad(y, 'hp', 500), 'lp', 5200)
+    y = biquad(biquad(y, 'hp', 500), 'lp', 13000)
     n = secs(0.09)
     y[-n:] *= np.linspace(1, 0, n)
     return y
@@ -514,42 +516,42 @@ def cymbal(rng) -> np.ndarray:
 
 # name: (builder, roll-off Hz)
 STEMS = {
-    'crackA': (lambda r: stone_crack(r, 760, 0.55, 26), 8500),
-    'crackB': (lambda r: stone_crack(r, 940, 0.45, 34), 8500),
-    'crackC': (lambda r: stone_crack(r, 640, 0.7, 22), 8500),
-    'break': (stone_break, 8000),
-    'debrisA': (lambda r: debris(r, 24, 0.85), 7500),
-    'debrisB': (lambda r: debris(r, 34, 1.05), 7500),
-    'thudA': (lambda r: thud(r, 138), 6000),
-    'thudB': (lambda r: thud(r, 118), 6000),
-    'thudC': (lambda r: thud(r, 156), 6000),
+    'crackA': (lambda r: stone_crack(r, 760, 0.55, 26), 13000),
+    'crackB': (lambda r: stone_crack(r, 940, 0.45, 34), 13000),
+    'crackC': (lambda r: stone_crack(r, 640, 0.7, 22), 12000),
+    'break': (stone_break, 12000),
+    'debrisA': (lambda r: debris(r, 24, 0.85), 11000),
+    'debrisB': (lambda r: debris(r, 34, 1.05), 11000),
+    'thudA': (lambda r: thud(r, 138), 9000),
+    'thudB': (lambda r: thud(r, 118), 9000),
+    'thudC': (lambda r: thud(r, 156), 9000),
     'boom': (boom, 4000),
-    'whoosh': (whoosh, 4500),
-    'knock': (knock, 6000),
-    'coinA': (lambda r: coin(r, 1568.0), 7000),
-    'coinB': (lambda r: coin(r, 1760.0), 7000),
-    'anvil': (anvil, 7000),
-    'shatter': (shatter, 7500),
-    'fizz': (fizz, 5500),
-    'blast': (blast, 5500),
-    'sparkle': (sparkle, 7000),
-    'riser': (riser, 6500),
+    'whoosh': (whoosh, 9000),
+    'knock': (knock, 8000),
+    'coinA': (lambda r: coin(r, 2093.0), 14000),
+    'coinB': (lambda r: coin(r, 2349.3), 14000),
+    'anvil': (anvil, 13000),
+    'shatter': (shatter, 13000),
+    'fizz': (fizz, 11000),
+    'blast': (blast, 9000),
+    'sparkle': (sparkle, 14000),
+    'riser': (riser, 11000),
     # tuned: the number is the MIDI note it sounds at
-    'celesta72': (lambda r: mallet(r, 8, 72, 104, 1.5, 1.1, 0.24), 8500),
-    'celesta84': (lambda r: mallet(r, 8, 84, 96, 1.2, 1.1, 0.26, -4), 8500),
-    'vibes60': (lambda r: mallet(r, 11, 60, 92, 1.7, 1.2, 0.2, -3), 7000),
-    'harp60': (lambda r: mallet(r, 46, 60, 100, 1.5, 1.0, 0.2, -3), 7500),
-    'harp72': (lambda r: mallet(r, 46, 72, 100, 1.25, 1.0, 0.22, -3), 8000),
-    'marimba72': (lambda r: mallet(r, 12, 72, 92, 0.45, 0.4, 0.14, -4, fade=0.12), 6500),
-    'bell72': (lambda r: mallet(r, 14, 72, 92, 2.3, 1.6, 0.24, -6, attack=0.004, fade=0.7, lp=6500), 7000),
-    'horns': (horns, 7000),
-    'stab': (brass_stab, 7000),
-    'choir': (choir, 7000),
-    'strings': (strings, 6500),
-    'gliss': (harp_gliss, 7500),
+    'celesta72': (lambda r: mallet(r, 8, 72, 104, 1.5, 1.1, 0.24), 13000),
+    'celesta84': (lambda r: mallet(r, 8, 84, 96, 1.2, 1.1, 0.26), 14000),
+    'vibes60': (lambda r: mallet(r, 11, 60, 92, 1.7, 1.2, 0.2), 11000),
+    'harp60': (lambda r: mallet(r, 46, 60, 100, 1.5, 1.0, 0.2), 12000),
+    'harp72': (lambda r: mallet(r, 46, 72, 100, 1.25, 1.0, 0.22), 13000),
+    'marimba72': (lambda r: mallet(r, 12, 72, 92, 0.45, 0.4, 0.14, fade=0.12), 10000),
+    'bell72': (lambda r: mallet(r, 14, 72, 92, 2.3, 1.6, 0.24, -1, attack=0.002, fade=0.7), 12000),
+    'horns': (horns, 10000),
+    'stab': (brass_stab, 11000),
+    'choir': (choir, 12000),
+    'strings': (strings, 11000),
+    'gliss': (harp_gliss, 13000),
     'timp': (timp, 4000),
     'roll': (timp_roll, 4000),
-    'cymbal': (cymbal, 5500),
+    'cymbal': (cymbal, 13000),
 }
 
 # MP3 quality (libmp3lame VBR, lower is better). Long soft beds can take more compression.
