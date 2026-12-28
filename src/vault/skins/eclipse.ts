@@ -14,7 +14,7 @@ export default {
   motes: 'star',
   half: 66,
   constellation: STARS,
-  trail: TRAIL(['#0b2a5c', '#2c8ce8', '#8fe0ff', '#ffffff'], 'star', 26, 1.4, 0.3, 0.4),
+  trail: TRAIL(['#3a0d04', '#ff6a10', '#ffb83c', '#fff4cc'], 'star', 26, 1.4, 0.3, 0.4),
   draw(p) {
     const c = p.ctx;
     const run = p.still ? 0 : p.t;
@@ -24,8 +24,8 @@ export default {
     const breath = Math.sin(run * 0.9);
     const turn = run * 0.1 + part * 0.25;
     if (!p.ghost) {
-      soft(c, 0, HY, 86, '#081c44', 0.62);
-      additive(c, () => soft(c, 0, HY, 74 + 4 * breath, '#4ab4ff', 0.34 + 0.06 * breath + 0.2 * part));
+      soft(c, 0, HY, 86, '#2e0d04', 0.62);
+      additive(c, () => soft(c, 0, HY, 74 + 4 * breath, '#ff7a18', 0.52 + 0.06 * breath + 0.2 * part));
       // the corona: eight petals of glass, and eight fainter ones a step behind them
       const base = c.globalAlpha;
       c.globalAlpha = base * 0.72;
@@ -40,8 +40,8 @@ export default {
     head(p, () => {
       at(p, 'sun');
       if (!p.ghost) additive(c, () => {
-        soft(c, 0, HY, 50, '#4ab4ff', 0.6 + 0.12 * breath);
-        soft(c, 0, HY, 34, '#e8f8ff', 0.34 + 0.1 * breath + 0.3 * part);
+        soft(c, 0, HY, 50, '#ff7a18', 0.6 + 0.12 * breath);
+        soft(c, 0, HY, 34, '#fff0c4', 0.34 + 0.1 * breath + 0.3 * part);
       });
       free(p, 'arm', 0, HY, -run * 0.22);
       // nearly shut at rest: a thin bow of light on the left
@@ -53,11 +53,11 @@ export default {
       if (p.ghost) return;
       // the diamond on the ring: small and sharp
       const gem = part > 0 ? clamp(part * 1.4, 0, 1) : 0.4 + 0.25 * breath;
-      twinkle(c, -21, HY + 15, 7 + 11 * gem * (part > 0 ? 1 : 0.6), '#bfeaff', gem, run * 0.2);
+      twinkle(c, -21, HY + 15, 7 + 11 * gem * (part > 0 ? 1 : 0.6), '#ffe9b0', gem, run * 0.2);
     });
     if (p.ghost) return;
     constellation(c, STARS, 0, HY + 4, 148, since);
-    drift(p, 10, 0, HY, 130 * (0.7 + 0.3 * p.spread), 110, 14, 0.14, '#cfefff', 1.1, 91);
+    drift(p, 10, 0, HY, 130 * (0.7 + 0.3 * p.spread), 110, 14, 0.14, '#ffc874', 1.1, 91);
   },
   impact(c, seed, age, u) {
     const life = 0.5; // gone before the crystal stands there
@@ -72,10 +72,10 @@ export default {
     const r = u * 25;
     const glow = clamp((1 - k) * 1.7, 0, 1); // the light outlasts the disc, so it never hangs there as a ball
     additive(c, () => {
-      soft(c, 0, 0, u * (58 + 34 * out), '#2c8ce8', 0.5 * (1 - k));
+      soft(c, 0, 0, u * (58 + 34 * out), '#e8480c', 0.5 * (1 - k));
       // the corona: long and short needles of light, longest when the sun is covered
       c.globalAlpha = base * glow;
-      c.fillStyle = '#7fd4ff';
+      c.fillStyle = '#ff9a2a';
       c.beginPath();
       const n = fine ? 18 : 12;
       for (let i = 0; i < n; i++) {
@@ -89,18 +89,18 @@ export default {
       }
       c.fill();
       c.globalAlpha = base;
-      soft(c, 0, 0, r * (1.5 + 0.7 * shut), '#4ab4ff', glow * glow);
-      soft(c, 0, 0, r * 1.5, '#e8f8ff', clamp((0.56 - k) * 6, 0, 1));
+      soft(c, 0, 0, r * (1.5 + 0.7 * shut), '#ff7a18', glow * glow);
+      soft(c, 0, 0, r * 1.5, '#fff0c4', clamp((0.56 - k) * 6, 0, 1));
     });
     c.globalAlpha = base * clamp((0.64 - k) * 7, 0, 0.94);
-    c.fillStyle = '#0a1a3c';
+    c.fillStyle = '#140a06';
     c.beginPath();
     c.arc(r * 1.5 * (1 - shut), -r * 0.9 * (1 - shut), r * 0.94, 0, TAU);
     c.fill();
     c.globalAlpha = base;
-    ring(c, 0, 0, r, u * 9 * (1 - 0.5 * k), '#4ab4ff', glow * 0.4, 1);
-    ring(c, 0, 0, r, u * 4 * (1 - 0.6 * k), '#c4eeff', glow, 1);
-    ring(c, 0, 0, u * (40 + 200 * out), u * 4 * (1 - k), '#5ab8ff', (1 - k) * 0.8, 0.6);
+    ring(c, 0, 0, r, u * 9 * (1 - 0.5 * k), '#ff7a18', glow * 0.4, 1);
+    ring(c, 0, 0, r, u * 4 * (1 - 0.6 * k), '#ffe2a0', glow, 1);
+    ring(c, 0, 0, u * (40 + 200 * out), u * 4 * (1 - k), '#ff8a2a', (1 - k) * 0.8, 0.6);
     // a few petals of the glass break loose, turn over and are gone
     const img = pic('eclipse', 'petal');
     const b = meta.parts.petal;
@@ -121,6 +121,6 @@ export default {
     }
     // the diamond on the ring
     const spark = fine ? clamp(1 - Math.abs(age - 0.22) / 0.13, 0, 1) : 0;
-    if (spark > 0) twinkle(c, -r * 0.92, -r * 0.7, u * 34 * spark, '#bfeaff', spark, 0.3);
+    if (spark > 0) twinkle(c, -r * 0.92, -r * 0.7, u * 34 * spark, '#ffe9b0', spark, 0.3);
   },
 } satisfies SkinModule;

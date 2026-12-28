@@ -27,6 +27,21 @@ const { chromium } = require('playwright');
         }
         return [x0, y0, x1, y1, n];
       };
+      /* The head: from the top down to where the picture narrows to its haft. Columns that hold next to nothing
+         (an aerial, a wing tip) do not count for its width. */
+      const headOf = ([x0, y0, x1, y1]) => {
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        const on = (x, y) => d[(y * c.width + x) * 4 + 3] > 50;
+        const row = [];
+        for (let y = y0; y < y1; y++) { let n = 0; for (let x = x0; x < x1; x++) if (on(x, y)) n++; row.push(n); }
+        const even = row.map((_, i) => { let n = 0; for (let j = i - 4; j <= i + 4; j++) n += row[j] ?? 0; return n / 9; });
+        const most = Math.max(...even);
+        let foot = even.indexOf(most);
+        while (foot < even.length - 1 && even[foot] > most * 0.42) foot++;
+        const cols = [];
+        for (let x = x0; x < x1; x++) { let n = 0; for (let y = y0; y < y0 + foot; y++) if (on(x, y)) n++; if (n >= foot * 0.1) cols.push(x); }
+        return [cols[0], y0, cols[cols.length - 1] - cols[0] + 1, foot];
+      };
       const out = {};
       for (const [id, m] of Object.entries(SKIN_MODULES)) {
         const pic = new Image();
@@ -35,6 +50,7 @@ const { chromium } = require('playwright');
         c.width = pic.naturalWidth; c.height = pic.naturalHeight;
         g.drawImage(pic, 0, 0);
         const still = bounds(50);
+        const head = headOf(still);
         const size = [c.width, c.height];
         for (let i = 0; i < 100 && !ready(id, m.meta); i++) await new Promise((r) => setTimeout(r, 60));
         const S = 360, [cx, cy, side] = m.meta.view, k = (S * 0.9) / side;
@@ -59,14 +75,15 @@ const { chromium } = require('playwright');
         setWornSkin(null); setSkinTitans(0); setSkinMood(0, null, 99);
         g.setTransform(1, 0, 0, 1, 0, 0);
         const r = (v) => Math.round(v * 1000) / 1000;
-        out[id] = [[size[0], size[1], still[0], still[1], still[2] - still[0], still[3] - still[1], r(still[4] / ((still[2] - still[0]) * (still[3] - still[1])))],
+        out[id] = [[size[0], size[1], still[0], still[1], still[2] - still[0], still[3] - still[1], ...head],
           [r((live[0] + live[2]) / 2 / S - 0.8), r((live[1] + live[3]) / 2 / S - 0.8), r((live[2] - live[0]) / S), r((live[3] - live[1]) / S)], far.flatMap(([, x, y]) => [Math.round(x / U), Math.round(y / U)])];
       }
       return out;
     });
     const lines = Object.entries(table).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, b]) => `  ${id}: ${JSON.stringify(b).replace(/,/g, ', ')},`);
     fs.writeFileSync(path.join(root, 'src/vault/skinBounds.ts'), `/** Written by tools/v8/skin-bounds.cjs. What of its picture each skin fills. */
-type Still = readonly [picW: number, picH: number, x: number, y: number, w: number, h: number, full: number];
+type Still = readonly [picW: number, picH: number, x: number, y: number, w: number, h: number,
+  headX: number, headY: number, headW: number, headH: number];
 /** Middle and size of the living portrait, as shares of the size it is drawn at, from its centre. */
 type Live = readonly [cx: number, cy: number, w: number, h: number];
 /** Its outline in the hand, x, y, x, y..., round the grip: 100 = one hammer length (tryFit.ts). */

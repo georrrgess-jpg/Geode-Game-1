@@ -48,22 +48,26 @@ export function paintSkin(ctx: CanvasRenderingContext2D, id: string, x: number, 
 
 export const rarityClass = (r: SkinRarity): string => `r-${r.toLowerCase()}`;
 
-/** The card face, and the part of it a skin may fill, in the same units. */
+/** The card face, in the units used below: 100 wide. */
 const FACE = [100, 130] as const;
-const ROOM = [73, 98] as const;
-/** The share of its outline a well-filled skin covers: thin ones may stand a little over the room, full ones stay under it. */
-const FULL = 0.45;
+/** How wide a skin's head may stand on its card: the rarer, the larger. From Rare up it rises out of the frame. */
+const HEAD: Record<SkinRarity, number> = { COMMON: 70, RARE: 76, EPIC: 82, LEGENDARY: 90, CELESTIAL: 90, PRIMORDIAL: 92 };
+const HEAD_AT = 54;
+/** Where the lower rail of each frame begins: the handle goes behind it. */
+const RAIL: Record<SkinRarity, number> = { COMMON: 119.5, RARE: 116, EPIC: 115.5, LEGENDARY: 113, CELESTIAL: 111.5, PRIMORDIAL: 115 };
 
-/** Lays a still over the card by what is drawn in it, so skins look equally large whatever their picture's margins. */
-function fitPic(pic: HTMLImageElement, id: string): void {
-  const [w, h, x, y, bw, bh, full] = SKIN_BOUNDS[id]?.[0] ?? [320, 320, 30, 20, 260, 280, FULL];
-  const even = Math.max(0.94, Math.min(1.09, Math.sqrt(FULL / full)));
-  const k = Math.min(ROOM[0] / bw, ROOM[1] / bh) * even;
+/** Lays a still over the card by its head, so a long handle never makes a skin small. */
+function fitPic(pic: HTMLImageElement, skin: SkinDef): void {
+  const [w, h, , , , , hx, hy, hw, hh] = SKIN_BOUNDS[skin.id]?.[0] ?? [320, 320, 30, 20, 260, 280, 60, 20, 200, 170];
+  const wide = HEAD[skin.rarity];
+  const k = Math.min(wide / hw, (wide * 0.96) / hh);
+  const top = Math.max(4, HEAD_AT - (hh * k) / 2) - hy * k;
   const s = pic.style;
   s.width = `${((w * k) / FACE[0]) * 100}%`;
   s.height = `${((h * k) / FACE[1]) * 100}%`;
-  s.left = `${50 - (((x + bw / 2) * k) / FACE[0]) * 100}%`;
-  s.top = `${50 - (((y + bh / 2) * k) / FACE[1]) * 100}%`;
+  s.left = `${50 - (((hx + hw / 2) * k) / FACE[0]) * 100}%`;
+  s.top = `${(top / FACE[1]) * 100}%`;
+  s.clipPath = `inset(0 0 ${Math.max(0, 100 - ((RAIL[skin.rarity] - top) / (h * k)) * 100)}% 0)`;
 }
 
 /**
@@ -79,11 +83,12 @@ export function cardNode<T extends HTMLElement>(node: T, skin: SkinDef, locked =
   const place = (): void => {
     if (!skinImageUrl(skin.id)) return;
     pic.src = skinImageUrl(skin.id);
-    fitPic(pic, skin.id);
+    fitPic(pic, skin);
   };
   if (skinImageUrl(skin.id)) place();
   else void whenStills().then(place);
-  face.append(el('i', 'vc-bg'), pic, img(art(`frame-${skin.rarity.toLowerCase()}`), 'vc-frame'));
+  // the picture lies over the frame, so a wide head stands out of it
+  face.append(el('i', 'vc-bg'), img(art(`frame-${skin.rarity.toLowerCase()}`), 'vc-frame'), pic);
   node.append(face);
   if (!small) node.append(el('span', 'vc-name', `<b></b><small>${SKIN_RARITY[skin.rarity].label}</small>`));
   const name = node.querySelector('.vc-name b');

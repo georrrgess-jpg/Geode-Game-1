@@ -26,7 +26,7 @@ function constellation(c: Ctx, age: number): void {
   c.beginPath();
   c.moveTo(x(0), y(0));
   for (let i = 1; i <= Math.floor(drawn); i++) c.lineTo(x(i), y(i));
-  for (const [color, w, a] of [['#58c8ff', 3.4, 0.24], ['#f2fcff', 0.9, 0.9]] as const) {
+  for (const [color, w, a] of [['#ffb84a', 3.4, 0.24], ['#fff8e4', 0.9, 0.9]] as const) {
     c.strokeStyle = color;
     c.lineWidth = w;
     c.globalAlpha = base * alpha * a;
@@ -34,7 +34,7 @@ function constellation(c: Ctx, age: number): void {
   }
   c.globalAlpha = base;
   for (let i = 0; i <= drawn; i++) {
-    soft(c, x(i), y(i), 6, '#58c8ff', alpha * 0.8);
+    soft(c, x(i), y(i), 6, '#ffb84a', alpha * 0.8);
     soft(c, x(i), y(i), 2.6, '#ffffff', alpha);
   }
 }
@@ -46,7 +46,7 @@ export default {
   motes: 'star',
   half: 62,
   constellation: STARS,
-  trail: TRAIL(['#0b2a5c', '#1e7ce8', '#7fe6ff', '#ffffff'], 'star', 40, 1.5, 0.34, 0.36),
+  trail: TRAIL(['#3a1a3c', '#e08a1c', '#ffd878', '#fffaea'], 'star', 40, 1.5, 0.34, 0.36),
   draw(p) {
     const c = p.ctx;
     const run = p.still ? 0 : p.t;
@@ -60,16 +60,16 @@ export default {
       }
     };
     if (!p.ghost) {
-      soft(c, 0, -88, 112, '#0b2a5c', 0.86);
+      soft(c, 0, -88, 112, '#1e0e28', 0.86);
       additive(c, () => {
-        soft(c, 0, HY, 74, '#2c8cff', 0.24 + 0.05 * slow);
-        // a slow aurora stands behind the ring
+        soft(c, 0, HY, 74, '#e8902c', 0.24 + 0.05 * slow);
+        // slow veils of gold and rose light stand behind the ring
         for (let i = 0; i < 5; i++) {
           const s = Math.sin(run * 0.7 + i * 1.3);
           c.save();
           c.translate(-44 + i * 23 + s * 5, -128 - 6 * s);
           c.scale(0.34, 1.25);
-          soft(c, 0, 0, 40, i % 2 ? '#30e0d0' : '#4c9cff', 0.2 + 0.09 * s);
+          soft(c, 0, 0, 40, i % 2 ? '#ffc860' : '#c0508c', 0.2 + 0.09 * s);
           c.restore();
         }
       });
@@ -84,7 +84,7 @@ export default {
         for (let i = 0; i < 9; i++) {
           const v = (run * (0.16 + 0.14 * hash(i + 9)) + hash(i * 4.1)) % 1;
           const y = (hash(i * 6.7) - 0.5) * 40;
-          soft(c, -26 + v * 52 + 2, HY + y, 1.5 + 1.6 * hash(i), '#e8faff', Math.sin(v * Math.PI));
+          soft(c, -26 + v * 52 + 2, HY + y, 1.5 + 1.6 * hash(i), '#fff4d8', Math.sin(v * Math.PI));
         }
       }
     });
@@ -103,10 +103,10 @@ export default {
       if (!p.ghost) {
         const b = Math.sin(clamp((age - 0.12) / 0.5, 0, 1) * Math.PI);
         additive(c, () => {
-          soft(c, 0, HY, 44 * b, '#58c8ff', 0.7 * b);
+          soft(c, 0, HY, 44 * b, '#ffb84a', 0.7 * b);
           soft(c, 0, HY, 18 * b, '#ffffff', 0.6 * b);
         });
-        ring(c, 0, HY, 12 + 46 * clamp(age / LEAP, 0, 1), 3 * b, '#a8ecff', b, 1);
+        ring(c, 0, HY, 12 + 46 * clamp(age / LEAP, 0, 1), 3 * b, '#ffe4a0', b, 1);
       }
     }
     if (show > 0) {
@@ -134,24 +134,24 @@ export default {
         const v = (run * (0.24 + 0.1 * hash(i + 5)) + hash(i * 2.3)) % 1;
         fleck(
           c, 'drop', -2 + v * 78 * (0.7 + 0.3 * p.spread), -142 - Math.sin(v * 2.3) * 12 + v * v * 62 + (hash(i * 7.3) - 0.5) * 24,
-          (0.8 + 1.1 * hash(i)) * (1 - 0.5 * v), i % 3 ? '#7fe6ff' : '#ffffff', Math.sin(v * Math.PI) * 0.8, i,
+          (0.8 + 1.1 * hash(i)) * (1 - 0.5 * v), i % 3 ? '#ffd878' : '#fffaea', Math.sin(v * Math.PI) * 0.8, i,
         );
       }
       if (age < 1.2) additive(c, () => constellation(c, age));
     }
-    glints(p, [[-34, -104], [32, -110], [-46, -84], [40, -80], [0, 14]], 7, '#a8ecff');
+    glints(p, [[-34, -104], [32, -110], [-46, -84], [40, -80], [0, 14]], 7, '#ffe8b0');
   },
   impact(c, seed, age, u) {
-    slam(c, age, u, '#58c8ff', 78);
+    slam(c, age, u, '#ffc04c', 78);
     const fine = mood.fine;
     if (age < 0.8) {
       const k = 1 - age / 0.8;
       const out = 1 - k ** 3;
-      // hoops of sky, tipped like the ring he leaps through
+      // hoops of light, tipped like the ring he leaps through
       for (let i = 0; i < (fine ? 3 : 2); i++) {
         c.save();
         c.rotate([-0.3, 0.42, 0][i]!);
-        ring(c, 0, 0, u * (30 + (260 - i * 44) * out), u * (9 - i) * k, i === 1 ? '#7fe6ff' : '#2c8cff', k * 0.9, 0.36 + i * 0.07);
+        ring(c, 0, 0, u * (30 + (260 - i * 44) * out), u * (9 - i) * k, i === 1 ? '#ffe4a0' : '#f0a030', k * 0.9, 0.36 + i * 0.07);
         c.restore();
       }
       // comets fly out in long arcs
@@ -164,17 +164,17 @@ export default {
         const near = far * (0.35 + 0.5 * out);
         const drop = u * 70 * age * age;
         c.globalAlpha = base * k * 0.8;
-        c.strokeStyle = i % 2 ? '#7fe6ff' : '#3c9cff';
+        c.strokeStyle = i % 2 ? '#ffd878' : '#f0a030';
         c.lineWidth = u * 8 * k;
         c.beginPath();
         c.moveTo(Math.cos(a) * near, Math.sin(a) * near + drop * 0.6);
         c.lineTo(Math.cos(a) * far, Math.sin(a) * far + drop);
         c.stroke();
         c.globalAlpha = base;
-        soft(c, Math.cos(a) * far, Math.sin(a) * far + drop, u * 20 * k + u * 3, '#c8f4ff', k);
+        soft(c, Math.cos(a) * far, Math.sin(a) * far + drop, u * 20 * k + u * 3, '#fff0c4', k);
       }
     }
     debris(c, 'cometstag', 'star', age, u, fine ? 7 : 4, 410, 1.5, 1.1, 80 + (seed % 9));
-    sparks(c, age, u, 'drop', ['#7fe6ff', '#ffffff', '#3c9cff'], fine ? 14 : 9, 440, 5, 1.0, 150, 81);
+    sparks(c, age, u, 'drop', ['#ffd878', '#fffaea', '#c868a0'], fine ? 14 : 9, 440, 5, 1.0, 150, 81);
   },
 } satisfies SkinModule;

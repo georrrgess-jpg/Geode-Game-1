@@ -7,14 +7,14 @@ let jolted = -9;
 /** Where the boombox's cones sit, and the ends of its display (art/skins3.py prints them). */
 const CONES: ReadonlyArray<readonly [number, number]> = [[-14.59, -73.42], [28.91, -73.42]];
 
-const EQ_COLORS = ['#2cf5d8', '#2cf5d8', '#ffe22e', '#ff4aa4'] as const;
+const EQ_COLORS = ['#2cc4b0', '#2cc4b0', '#ffc53f', '#f5761f'] as const;
 
 export default {
   def: { id: 'boombox', name: 'Boombox', rarity: 'RARE', blurb: 'Turn it up.', order: 22 },
   meta,
   voice: 'metal',
   motes: 'star',
-  trail: TRAIL(['#ff1f8c', '#1fe0cc', '#fff6b8'], 'star', 9),
+  trail: TRAIL(['#f5761f', '#2cc4b0', '#fff0b4'], 'star', 9),
   draw(p) {
     const c = p.ctx;
     if (p.flash > 0.5 && !p.ghost) jolted = p.t;
@@ -24,7 +24,7 @@ export default {
     // two beats a second, the second one softer
     const b = (p.t * 2) % 2;
     const kick = Math.exp(-(b % 1) * 6) * (b < 1 ? 1 : 0.6);
-    if (!p.ghost) soft(c, 0, -82, 76 + 6 * kick, '#ff3c9c', 0.3 + 0.14 * kick * loud);
+    if (!p.ghost) soft(c, 0, -82, 76 + 6 * kick, '#ffa63c', 0.26 + 0.14 * kick * loud);
     at(p, 'haft');
     head(p, () => {
       headPart(p, 3.8);
@@ -46,12 +46,12 @@ export default {
     c.globalAlpha = base * Math.sin(u * Math.PI);
     free(p, 'note', -34 + Math.sin(u * 8) * 5, -112 - u * 30, Math.sin(u * 8) * 0.25, 0.42);
     c.globalAlpha = base;
-    glints(p, [[52, -152], [-44, -98], [-40, -58]], 6, '#c8fff6');
+    glints(p, [[52, -152], [-44, -98], [-40, -58]], 6, '#ffeec4');
   },
   impact(c, _seed, age, u) {
-    slam(c, age, u, '#ff5cb4', 92);
+    slam(c, age, u, '#ffb24a', 92);
     // four beats of sound roll over the bench
-    const cols = ['#ff2a92', '#20e0cc', '#ffe22e', '#ff2a92'];
+    const cols = ['#f5761f', '#2cc4b0', '#ffc53f', '#f5761f'];
     for (let i = 0; i < 4; i++) {
       const t = age - i * 0.11;
       if (!(t > 0 && t < 0.55)) continue;
@@ -59,6 +59,6 @@ export default {
       ring(c, 0, u * 6, u * (22 + 290 * t), u * 9 * k, cols[i]!, k, 0.5);
     }
     debris(c, 'boombox', 'note', age, u, 9, 380, 1.05, 1.1, 66);
-    sparks(c, age, u, 'star', ['#ff8ac6', '#8ffff0', '#fff08a'], 12, 300, 3.4, 0.6, 260, 67);
+    sparks(c, age, u, 'star', ['#ffb46b', '#7fe6d6', '#fff0b4'], 12, 300, 3.4, 0.6, 260, 67);
   },
 } satisfies SkinModule;
